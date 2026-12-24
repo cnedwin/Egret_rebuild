@@ -10,12 +10,28 @@ import {promisify} from 'node:util';
 import {exportProject} from '../android/player/export-project.mjs';
 const run=promisify(execFile);
 
-import {analyzeGameCapabilities, enforceGameCapabilities, readNativeCapabilityRequirements, readNativeFrameRate} from './game-capabilities.mjs';
+import {analyzeGameCapabilities, enforceGameCapabilities, readNativeCapabilityRequirements, readNativeFrameRate, readNativeSenses} from './game-capabilities.mjs';
 
 test('native frame-rate opt-in admits only supported integer requests',()=>{
   assert.equal(readNativeFrameRate(undefined),undefined);
   for(const rate of [30,60,90,120])assert.equal(readNativeFrameRate(rate),rate);
   for(const rate of [null,0,24,59.94,144,'60',[],{},true])assert.throws(()=>readNativeFrameRate(rate),/nativeFrameRate/);
+});
+test('a package asks for the senses that its game names, and gives a reason for the location',()=>{
+  assert.deepEqual(readNativeSenses({}),{senses:[]});
+  assert.deepEqual(readNativeSenses({nativeSenses:['motion','vibrate']}),{senses:['motion','vibrate']});
+  const {locationPurpose}=readNativeSenses({nativeSenses:['location']});
+  assert.match(locationPurpose,/位置.*location/);
+  assert.equal(readNativeSenses({nativeSenses:['location'],locationPurpose:'在图上标出您的位置'}).locationPurpose,'在图上标出您的位置');
+  for(const nativeSenses of [null,'motion',['camera'],['motion','motion']])assert.throws(()=>readNativeSenses({nativeSenses}),/nativeSenses/);
+  for(const purpose of ['',' ','a\nb','$(HOME)','x'.repeat(201),5])
+    assert.throws(()=>readNativeSenses({nativeSenses:['location'],locationPurpose:purpose}),/locationPurpose/);
+  assert.throws(()=>readNativeSenses({locationPurpose:'where you are'}),/needs location/);
+  const metafile={inputs:{}},required=['host.motion'];
+  for(const target of ['android','ios','harmonyos']){
+    assert.equal(analyzeGameCapabilities({target,required,metafile}).admitted,false,target);
+    assert.equal(analyzeGameCapabilities({target,required,metafile,senses:['motion']}).admitted,true,target);
+  }
 });
 test('window and keyboard availability belong only to the explicit standalone Android profile',()=>{
   const required=['host.windowControls','input.keyboard'],metafile={inputs:{'game.mjs':{imports:[]}}};
@@ -83,6 +99,7 @@ test('target profiles distinguish explicit rendering and network admission', () 
     assert.deepEqual(android.unsupportedRequirements,['network','world3d.future']);
   assert.equal(android.profile.instancingVersion,1);
   assert.ok(android.available.includes('world3d.instancing'));
+  assert.ok(['host.textEditorPassword','host.textEditorValue'].every(name=>android.available.includes(name)));
   assert.deepEqual(analyzeGameCapabilities({target:'android',required,metafile:metadata,networkEnabled:true}).unsupportedRequirements,
     ['world3d.future']);
   const ios=analyzeGameCapabilities({target:'ios',required,metafile:metadata});
@@ -91,6 +108,7 @@ test('target profiles distinguish explicit rendering and network admission', () 
   const iosNetwork=analyzeGameCapabilities({target:'ios',required,metafile:metadata,networkEnabled:true});
   assert.ok(!iosNetwork.unsupportedRequirements.includes('network'));
   const harmony=analyzeGameCapabilities({target:'harmonyos',required,metafile:metadata,networkEnabled:true,advancedWorld3D:true});
+  assert.ok(['host.textEditorPassword','host.textEditorValue'].every(name=>harmony.available.includes(name)));
   assert.deepEqual(harmony.unsupportedRequirements,['world3d.customFragment','world3d.future',
     'world3d.planarReflection','world3d.transparent']);
   const oh=analyzeGameCapabilities({target:'openharmony-api20',required,metafile:metadata,advancedWorld3D:false});
@@ -127,6 +145,18 @@ test('actual dependency graph identifies browser-only entries, including relativ
   assert.doesNotThrow(() => JSON.stringify(report));
   assert.throws(() => enforceGameCapabilities(report), error =>
     error.code==='NATIVE_CAPABILITY_UNSUPPORTED' && error.report===report && /@egret\/engine\/play/.test(error.message));
+});
+
+test('the session alias alone reaches into the browser entries, and only for the modules it names', () => {
+  const root='C:/kit', edge=(original,file)=>({original,path:root+'/packages/engine/dist/web/'+file,kind:'import-statement'});
+  const report=(importer,edges)=>analyzeGameCapabilities({target:'ios',workspaceRoot:root,projectRoot:'C:/game',
+    metafile:{inputs:{[importer]:{imports:edges}}}}).unsupportedImports.map(finding=>finding.resolved);
+  const alias=root+'/runtime-sdk/project/native-play3d-session.mjs', web='workspace/packages/engine/dist/web/';
+  const named=['play.js','skin.js','kit.js','screen.js','gamepad.js','loop.js','world3d/OrbitControls3D.js'].map(file=>edge('../../packages/engine/dist/web/'+file,file));
+  assert.deepEqual(report(alias,named),[]);
+  assert.deepEqual(report(alias,[edge('../../packages/engine/dist/web/webgl2.js','webgl2.js')]),[web+'webgl2.js']);
+  // A game that takes the skin UI from its browser entry is told of the shared definition instead.
+  assert.deepEqual(report('C:/game/main.mjs',[edge('@egret/engine/web/skin','skin.js')]),[web+'skin.js']);
 });
 
 test('reports unsupported declarations without treating optional warnings as proof', () => {
@@ -347,10 +377,10 @@ test('iOS exporter stages a canonical network profile only after explicit opt-in
 
 test('each source exporter declares the new pair of capabilities for affine native clipping',()=>{
   for(const target of ['android','ios','harmonyos','openharmony-api20']){
-    const report=analyzeGameCapabilities({target,required:['ui','ui.affineClip','ui.spineTintScreen'],metafile:{inputs:{}}});
+    const report=analyzeGameCapabilities({target,required:['ui','ui.affineClip','ui.spineTintScreen','ui.groupErase'],metafile:{inputs:{}}});
     assert.equal(report.admitted,true,target);
     assert.equal(report.profile.projectFrameVersion,8);
-    assert.equal(report.profile.projectTintVersion,1);
+    assert.equal(report.profile.projectTintVersion,2);
     assert.equal(report.profile.projectClipVersion,1);
   }
 });

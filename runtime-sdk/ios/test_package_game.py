@@ -123,6 +123,18 @@ else:
             verify()
         (app / "Assets.car").write_bytes(b"fixture")
         self.assertEqual(verify()[1], args.display_name)
+        # The reason for the location is the prepared one, and only a game that asks has any.
+        (self.project / "purposes.xml").write_text(
+            "<key>NSLocationWhenInUseUsageDescription</key><string>Storms &amp; tides near you 附近</string>\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "location"):
+            verify()
+        said = {**info, "NSLocationWhenInUseUsageDescription": "Storms & tides near you 附近"}
+        (app / "Info.plist").write_bytes(plistlib.dumps(said))
+        verify()
+        (self.project / "purposes.xml").unlink()
+        with self.assertRaisesRegex(ValueError, "location"):
+            verify()
+        (app / "Info.plist").write_bytes(plistlib.dumps(info))
         args.build_number = 43
         with self.assertRaisesRegex(ValueError, "build number"):
             verify()

@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/light-in-steps.json",
+      "originRole": "First-party bilingual changelog entry for the glow that the kit of egret-migrate rewrite paints in steps. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

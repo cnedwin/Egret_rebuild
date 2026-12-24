@@ -5,9 +5,13 @@ import android.app.Activity;
 import android.content.Context;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.LocaleList;
 import com.caoccao.javet.annotations.V8Function;
 import com.caoccao.javet.enums.JSRuntimeType;
+import com.caoccao.javet.enums.JavetPromiseRejectEvent;
+import com.caoccao.javet.exceptions.BaseJavetScriptingException;
 import com.caoccao.javet.exceptions.JavetException;
+import com.caoccao.javet.exceptions.JavetScriptingError;
 import com.caoccao.javet.interop.options.V8RuntimeOptions;
 import com.caoccao.javet.values.reference.V8Script;
 import org.json.JSONObject;
@@ -18,9 +22,11 @@ import com.caoccao.javet.values.primitive.V8ValueBoolean;
 import com.caoccao.javet.values.reference.V8ValueArrayBuffer;
 import com.caoccao.javet.values.reference.V8ValueDataView;
 import com.caoccao.javet.values.reference.V8ValueObject;
+import com.caoccao.javet.values.reference.V8ValuePromise;
 import com.caoccao.javet.values.reference.V8ValueTypedArray;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -44,6 +50,7 @@ public final class JavetProjectScripts extends ScriptSession {
     private int candidates, recordsRead, recordsWritten, compileFallbacks;
     private long compileNanos, cacheNanos;
     private final Set<String> requestedGroups = new HashSet<>();
+    private final List<V8ValuePromise> rejections = new ArrayList<>();
     private boolean retired;
     private volatile boolean deadlineExpired;
 
@@ -95,15 +102,20 @@ public final class JavetProjectScripts extends ScriptSession {
         runtime.getGlobalObject().set("EgretNativePlayer", servicesObject);
         runtime.getExecutor(ProjectV8Assets.read(context, "bootstrap.js", 65536))
             .setResourceName("egret-project-bootstrap.js").executeVoid();
+        if (owner.log.debug) {
+            runtime.getExecutor("Error.stackTraceLimit=50;EgretRuntimeErrors.openConsole()").executeVoid();
+            watchRejections();
+        }
         tasks = runtime.getGlobalObject().get("EgretRuntimeTasks");
         execute(scripts.startup());
         if (owner.ending) return;
         runtime.getExecutor("for (const k of ['start','frame','input','pause','resume','close']) "
             + "if (typeof globalThis.EgretPlayerProject?.[k] !== 'function') throw Error('Missing project method '+k)")
             .executeVoid();
-        game = runtime.getGlobalObject().get("EgretPlayerProject");
+        game = runtime.getExecutor("EgretRuntimeErrors.watch(EgretPlayerProject,"
+            + "['frame','recoverWorldFrame','takeDeferredLayerFrame','worldGeometryBatch'])").execute();
         if (!owner.ending) runtime.getExecutor("Promise.resolve().then(()=>EgretPlayerProject.start())"
-            + ".then(()=>EgretNativePlayer.started(),e=>EgretNativePlayer.failure(String(e)))").executeVoid();
+            + ".then(()=>EgretNativePlayer.started(),e=>EgretNativePlayer.failure(EgretRuntimeErrors.text(e)))").executeVoid();
     }
 
     private void execute(List<String> files) throws Exception {
@@ -170,13 +182,56 @@ public final class JavetProjectScripts extends ScriptSession {
             job.run();
             if (runtime != null) runtime.await();
         } catch (Exception | LinkageError e) {
-            if (owner.ending) finish(null, e.toString());
-            else owner.reportFailure(e.toString());
+            if (owner.ending) finish(null, describe(e));
+            else owner.reportFailure(describe(e));
         }
+        if (owner.log.debug) tellRejections();
+    }
+
+    /**
+     * What went wrong, then the calls that led to it. A script error also has the line of its source, which stays out:
+     * the call that hands an input to the game holds what the player typed.
+     */
+    private String describe(Throwable failure) {
+        JavetScriptingError script = failure instanceof BaseJavetScriptingException
+            ? ((BaseJavetScriptingException) failure).getScriptingError() : null;
+        if (script == null) return android.util.Log.getStackTraceString(failure);
+        try {
+            String text = game == null || runtime == null ? null : runtime.getExecutor("EgretRuntimeErrors.take()").executeString();
+            if (text != null) return text;
+        } catch (JavetException unavailable) { /* The error itself tells the most of it. */ }
+        String said = script.getDetailedMessage(), stack = script.getStack();
+        int calls = stack == null ? -1 : stack.indexOf("\n    at ");
+        return (said == null ? failure.toString() : said) + (calls >= 0 ? stack.substring(calls)
+            : "\n    at " + script.getResourceName() + ":" + script.getLineNumber() + ":" + (script.getStartColumn() + 1));
+    }
+
+    /** A page tells of a rejection that nobody handles in its console. The log of a debug build does. */
+    private void watchRejections() {
+        runtime.setPromiseRejectCallback((event, promise, reason) -> {
+            if (event != JavetPromiseRejectEvent.PromiseRejectWithNoHandler || rejections.size() >= 16) return;
+            try { rejections.add(promise.toClone()); }
+            catch (JavetException unavailable) { /* The game goes on without the note. */ }
+        });
+    }
+
+    // The code that rejected a promise may still handle it before it lets go of the thread.
+    private void tellRejections() {
+        if (rejections.isEmpty()) return;
+        for (V8ValuePromise promise : rejections) {
+            try (V8ValuePromise held = promise) {
+                if (runtime == null || held.hasHandler()) continue;
+                try (V8Value reason = held.getResult(); V8ValueObject errors = runtime.getGlobalObject().get("EgretRuntimeErrors")) {
+                    owner.log.write(android.util.Log.ERROR, "Nobody handled the rejection of a promise: " + errors.invokeString("text", reason));
+                }
+            } catch (JavetException unavailable) { /* The next one may still have something to tell. */ }
+        }
+        rejections.clear();
     }
 
     @Override void invoke(String expression) {
-        worker.post(() -> run(() -> { if (game != null && !owner.ending) runtime.getExecutor(expression).executeVoid(); }));
+        String watched = "try{" + expression + "}catch(e){EgretNativePlayer.failure(EgretRuntimeErrors.text(e))}";
+        worker.post(() -> run(() -> { if (game != null && !owner.ending) runtime.getExecutor(watched).executeVoid(); }));
     }
 
     @Override void frame(int epoch, double elapsedMs, long previousFrame, long retryId) {
@@ -242,7 +297,7 @@ public final class JavetProjectScripts extends ScriptSession {
             if (game == null) { finish(null, null); return; }
             runtime.getExecutor("Promise.resolve().then(()=>EgretPlayerProject.close())"
                 + ".then(r=>EgretNativePlayer.finished(JSON.stringify(r??null)))"
-                + ".catch(e=>EgretNativePlayer.closeFailure(String(e)))").executeVoid();
+                + ".catch(e=>EgretNativePlayer.closeFailure(EgretRuntimeErrors.text(e)))").executeVoid();
         }));
         return true;
     }
@@ -303,7 +358,7 @@ public final class JavetProjectScripts extends ScriptSession {
                 if (owner.ending) return;
                 String error = null;
                 try { execute(files); }
-                catch (Exception failure) { error = failure.toString(); }
+                catch (Exception failure) { error = owner.log.told(describe(failure)); }
                 if (!owner.ending) tasks.invokeVoid("scriptGroupResult", name, error);
             }));
         }
@@ -365,6 +420,10 @@ public final class JavetProjectScripts extends ScriptSession {
         @V8Function public void releasePage(int id) { pages.release(id); }
         @V8Function public boolean hostStart(int id, String action, String json) { return owner.hostServices.start(id, action, json); }
         @V8Function public int windowControlsVersion(){return owner.windowControlsVersion();}
+        @V8Function public int textEditorPasswordVersion(){return 1;}
+        @V8Function public int textEditorValueVersion(){return 1;}
+        @V8Function public String senses() { return owner.senses.names; }
+        @V8Function public String languages() { return LocaleList.getDefault().toLanguageTags(); }
         @V8Function public void hostCancel(int id) { owner.hostServices.cancel(id); }
         @V8Function public String hostTake(int id) { return owner.hostServices.take(id); }
         @V8Function public String saveRead(String key) { return readSave(key); }
@@ -397,11 +456,26 @@ public final class JavetProjectScripts extends ScriptSession {
         @V8Function public boolean audioStop(double id) { return owner.portableAudio.stop(id); }
         @V8Function public boolean audioAlive(double id) { return owner.portableAudio.alive(id); }
         @V8Function public boolean audioMaster(double gain) { return owner.portableAudio.master(gain); }
+        @V8Function public int audioVoiceVersion() { return owner.portableAudio.voiceVersion(); }
+        @V8Function public int audioVoice(String path, double first, double count, double start, boolean loop, double gain,
+                double pan, double rate) {
+            return owner.ending ? 0 : owner.portableAudio.voice(project, path, first, count, start, loop, gain, pan, rate);
+        }
+        @V8Function public boolean audioVoiceBegin() { return owner.portableAudio.begin(); }
+        @V8Function public boolean audioVoiceGain(double id, double value, double seconds) { return owner.portableAudio.level(id, value, seconds); }
+        @V8Function public boolean audioVoiceRate(double id, double value) { return owner.portableAudio.rate(id, value); }
+        @V8Function public boolean audioVoicePan(double id, double value) { return owner.portableAudio.pan(id, value); }
+        @V8Function public double audioVoicePosition(double id) { return owner.portableAudio.position(id); }
+        @V8Function public boolean audioStore(String name, V8ValueArrayBuffer wav) {
+            return name != null && wav != null && !owner.ending && owner.portableAudio.store(name, wav.getByteBuffer());
+        }
+        @V8Function public boolean audioForget(String name) { return name != null && owner.portableAudio.forget(name); }
         @V8Function public int audioLimiterVersion(){return owner.portableAudio.limiterVersion();}
         @V8Function public boolean audioLimiter(boolean enabled,double threshold,double knee,double ratio,double attack,double release){return owner.portableAudio.configureLimiter(enabled,threshold,knee,ratio,attack,release);}
         @V8Function public void state(String json) { owner.ui.post(() -> owner.projectState(json)); }
         @V8Function public void started() { owner.ui.post(owner::started); }
         @V8Function public void failure(String message) { owner.reportFailure(message); }
+        @V8Function public void log(String level, String text) { owner.log.said(level, text); }
         @V8Function public void finished(String receipt) { worker.post(() -> { if (owner.ending) finish(receipt, null); }); }
         @V8Function public void closeFailure(String reason) { worker.post(() -> { if (owner.ending) finish(null, reason); }); }
     }

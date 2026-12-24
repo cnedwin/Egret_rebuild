@@ -301,6 +301,25 @@ export function checkIntegrity(bytes, integrity, what) {
   return algorithm + '-' + expected;
 }
 
+/**
+ * The archive of one exact release of a package on an npm registry, whose bytes match the SHA-512 that the registry
+ * gives for it. A registry that gives none is refused.
+ */
+export async function fetchNpmPackage(registry, name, version, { fetchImpl = globalThis.fetch } = {}) {
+  const document = await fetchJson(fetchImpl, npmDocumentUrl(registry, name), {
+    accept: NPM_ACCEPT,
+    timeoutMs: DOWNLOAD_TIMEOUT_MS
+  });
+  const dist = document?.versions?.[version]?.dist;
+  if (!dist) throw new EngineError('ENGINE_NOT_FOUND', `npm 上没有 ${name}@${version}`);
+  if (typeof dist.tarball !== 'string')
+    throw new EngineError('ENGINE_SOURCE', `npm 没有给出 ${name}@${version} 的下载地址`);
+  if (!/(?:^|\s)sha512-/.test(String(dist.integrity ?? '')))
+    throw new EngineError('ENGINE_UNVERIFIED', `npm 没有给出 ${name}@${version} 的 SHA-512 校验值，已拒绝`);
+  const bytes = await fetchBytes(fetchImpl, dist.tarball);
+  return { url: dist.tarball, bytes, integrity: checkIntegrity(bytes, dist.integrity, `${name}@${version}`) };
+}
+
 // ---- Unpacking --------------------------------------------------------------------------------------------------
 
 function tarString(block, start, length) {
@@ -375,7 +394,7 @@ export function extractPackage(tgz, dest, what = 'package') {
 }
 
 /** A package's manifest as unpacked under `dir`, which must name `name` at `version`. */
-function checkManifest(dir, name, version) {
+export function checkManifest(dir, name, version) {
   let manifest;
   try {
     manifest = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
@@ -390,13 +409,15 @@ function checkManifest(dir, name, version) {
   return manifest;
 }
 
-function removeTree(dir) {
+/** Removes a folder of Wing's own, however long another process holds a file of it. */
+export function removeTree(dir) {
   try {
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   } catch {}
 }
 
-async function renameWithRetry(from, to) {
+/** Moves a folder, waiting while Windows still holds a file of it. */
+export async function renameWithRetry(from, to) {
   for (let attempt = 0; ; attempt++) {
     try {
       fs.renameSync(from, to);
@@ -601,6 +622,8 @@ export class EngineVersions {
           fallback: '',
           wants: null
         };
+      // Wing ships this very release: the game has what it asked for, and nothing has to be downloaded.
+      if (choice === builtin.version && !BUILTIN_ENGINE_UNRELEASED) return own();
       if (!compatibility.compatible)
         return own({ fallback: `这个游戏选的 ${choice} 不能用：${compatibility.reason}暂用 Wing 自带引擎。` });
       return own({

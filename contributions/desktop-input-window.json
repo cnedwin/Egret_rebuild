@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/desktop-input-window.json",
+      "originRole": "First-party bilingual change notes for the mouse, the window, the input methods and the clipboard of the desktop host. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/clipboard.rs",
+      "originRole": "First-party desktop host clipboard: the text of the macOS and Windows clipboards, and one of its own for runs without a window; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/clipboard_x11.rs",
+      "originRole": "First-party desktop host clipboard for Linux: the text that programs of one X server pass to each other; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/pointer.rs",
+      "originRole": "First-party desktop host mouse: its buttons and moves as a page tells them, and the distance its wheel scrolls; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/room.rs",
+      "originRole": "First-party desktop host window: the room that a game which fills the window has in it, and the bars beside one made for the other orientation; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/typing.rs",
+      "originRole": "First-party desktop host text input: what the input method of the system holds and types in a text field of a game; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/scene.test.mjs",
+      "originRole": "First-party Regression controls for native mobile publishing, Wing sessions, asset preparation and host boundaries. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/wing-hover.mjs",
+      "originRole": "First-party Native Wing runtime bridge for authored Play and Play3D projects. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

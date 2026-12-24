@@ -33,7 +33,7 @@ _Static_assert(sizeof(ClipParams)==332,"Metal affine clip uniform block layout")
 typedef struct {vector_float4 rectangle,bounds,multiply,add;vector_float2 viewport;uint32_t hasEffect,reserved;} LayerParams;
 _Static_assert(sizeof(LayerParams)==80 && sizeof(EgretLayerPlacement2D)==72,"Metal retained layer uniform layout");
 
-enum { Normal, Add, Multiply, Screen, Replace };
+enum { Normal, Add, Multiply, Screen, Erase, Replace };
 enum { BlurHorizontal, BlurVertical, SpreadHorizontal, Composite };
 
 static BOOL fail(NSError **error, NSString *reason) {
@@ -89,6 +89,8 @@ static id<MTLRenderPipelineState> pipelineWithFormat(id<MTLDevice> device, id<MT
     color.destinationRGBBlendFactor = color.destinationAlphaBlendFactor =
         blend == Add ? MTLBlendFactorOne : MTLBlendFactorOneMinusSourceAlpha;
     if (blend == Screen) color.destinationRGBBlendFactor = MTLBlendFactorOneMinusSourceColor;
+    // Leaves the plane of a group with less of what it holds, colour and alpha alike.
+    if (blend == Erase) color.sourceRGBBlendFactor = color.sourceAlphaBlendFactor = MTLBlendFactorZero;
     return [device newRenderPipelineStateWithDescriptor:desc error:error];
 }
 
@@ -109,7 +111,7 @@ static NSUInteger alignLane(NSUInteger length) { return (length+255)&~(NSUIntege
     id<MTLDevice> _device;
     id<MTLLibrary> _library;
     id<MTLBuffer> _premultipliedCodes;
-    id<MTLRenderPipelineState> _draw[4], _tintDraw[4], _filter, _composite, _layers,_codedDraw;
+    id<MTLRenderPipelineState> _draw[5], _tintDraw[5], _filter, _composite, _layers,_codedDraw;
     NSMutableArray<id<MTLTexture>> *_planes;
 }
 
@@ -260,17 +262,18 @@ static NSUInteger alignLane(NSUInteger length) { return (length+255)&~(NSUIntege
     const EgretDarkColor2D *darkSource=egret_frame2d_get_vertex_darks(decoder,&darkCount);
     if(darkSource&&darkCount!=scene->vertex_count)return fail(error,@"Invalid decoded vertex dark lane");
     uint32_t tintModes=egret_frame2d_project_tint_modes(decoder);
-    BOOL twoColor=(tintModes&2)!=0,hasScreen=(tintModes&1)!=0;
+    BOOL twoColor=(tintModes&2)!=0,uses[Replace]={YES,YES,YES,(tintModes&1)!=0,(tintModes&4)!=0};
     // Keep old neutral Metal pipelines unchanged. Compile only the new
     // explicitly used mode(s), before submitting any project render pass.
-    if(twoColor){
-        for(int blend=Normal;blend<=(hasScreen?Screen:Multiply);++blend){
+    for(int blend=Normal;blend<Replace;++blend){
+        if(!uses[blend])continue;
+        if(twoColor){
             if(!_tintDraw[blend])_tintDraw[blend]=pipeline(_device,_library,@"projectTintVertex",@"projectTintFragment",blend,error);
             if(!_tintDraw[blend])return NO;
+        }else if(!_draw[blend]){
+            _draw[blend]=pipeline(_device,_library,@"projectVertex",@"projectFragment",blend,error);
+            if(!_draw[blend])return NO;
         }
-    }else if(hasScreen&&!_draw[Screen]){
-        _draw[Screen]=pipeline(_device,_library,@"projectVertex",@"projectFragment",Screen,error);
-        if(!_draw[Screen])return NO;
     }
     // The Rust decoder bounds all four lanes. Share one command-owned allocation
     // and align each binding for both Apple GPUs and the simulator.
@@ -361,7 +364,7 @@ static NSUInteger alignLane(NSUInteger length) { return (length+255)&~(NSUIntege
             [encoder setFragmentBuffer:_premultipliedCodes offset:0 atIndex:1];
             bindGeometry = NO;
         }
-        int blend = draw->policy & EGRET_2D_SCREEN ? Screen : (draw->policy & EGRET_2D_MULTIPLY ? Multiply : (draw->policy & EGRET_2D_ADD ? Add : Normal));
+        int blend = draw->policy & EGRET_2D_ERASE ? Erase : (draw->policy & EGRET_2D_SCREEN ? Screen : (draw->policy & EGRET_2D_MULTIPLY ? Multiply : (draw->policy & EGRET_2D_ADD ? Add : Normal)));
         if(coded&&(draw->policy&~EGRET_2D_LINEAR)){[encoder endEncoding];return fail(error,@"Coded UI only admits normal source-over");}
         [encoder setRenderPipelineState:coded?_codedDraw:(twoColor?_tintDraw[blend]:_draw[blend])];
         if(twoColor){

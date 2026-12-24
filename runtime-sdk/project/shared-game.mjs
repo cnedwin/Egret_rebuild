@@ -67,7 +67,7 @@ function missingCapabilities(missing) {
 
 function validateInstance(game, world) {
   if (!game || typeof game !== 'object' ||
-      ['update','input','pause','resume','close','closedSnapshot','world3D','worldPages'].some(key => game[key] !== undefined && typeof game[key] !== 'function'))
+      ['update','input','hover','wheel','pause','resume','resize','close','closedSnapshot','world3D','worldPages'].some(key => game[key] !== undefined && typeof game[key] !== 'function'))
     throw new TypeError('Invalid shared game instance');
   if (world !== (typeof game.world3D === 'function') || (!world && game.worldPages !== undefined))
     throw new TypeError('Shared game World3D declaration and factory must agree');
@@ -84,15 +84,17 @@ function requireWorldView(game) {
  * Browser presentation is supplied by its caller; native presentation uses
  * the existing PortableGame contract, including native page ownership.
  */
+/** The most labels that an atlas takes. A page has no such limit, and a label too many is not drawn at all. */
+const maxLabels = 2048;
 /**
- * Label atlas options for a host that draws game text at a density other than
- * two. Its labels take more pixels, so the byte budgets grow with the square
- * of the density and hold as many labels as the defaults hold at two.
+ * Label atlas options. A host that draws game text at a density other than two
+ * has labels of more pixels, so the byte budgets grow with the square of the
+ * density and hold as many labels as the defaults hold at two.
  */
 function labelOptions(density) {
-  if (typeof density !== 'number' || !Number.isFinite(density) || density < 1 || density > 4 || density === 2) return {};
+  if (typeof density !== 'number' || !Number.isFinite(density) || density < 1 || density > 4 || density === 2) return {maxLabels};
   const growth = Math.max(1, (density / 2) ** 2);
-  return {pixelRatio:density, maxLabelBytes:Math.round(16*1024*1024*growth), maxPageBytes:Math.round(24*1024*1024*growth)};
+  return {maxLabels, pixelRatio:density, maxLabelBytes:Math.round(16*1024*1024*growth), maxPageBytes:Math.round(24*1024*1024*growth)};
 }
 
 export async function openSharedGame(definition, host, {
@@ -172,10 +174,15 @@ export async function openSharedGame(definition, host, {
             screen:{width,height,scale:1,safe:{x:0,y:0,width,height}},allowConfirm:gameDefinition.requires.includes('ui.confirm')&&available.includes('ui.confirm'),allowDragAndDrop:gameDefinition.requires.includes('ui.dragAndDrop')&&available.includes('ui.dragAndDrop'),
             labelOptions:labelOptions(host.textDensity)});
         }
+        // The frames and the native views above them always have the same stage, also where an observer of it fails.
+        function resizeStage(screen){
+          try{nativeUi?.resize(screen);}
+          finally{services.resizeStage(nativeUi?.game.frame??screen);}
+        }
         let candidate;
         try {
           candidate=await gameDefinition.create(Object.freeze({
-            ...services, sharedGameCapabilities:available, network,...(nativeUi&&{views:nativeUi.game})
+            ...services, resizeStage, sharedGameCapabilities:available, network,...(nativeUi&&{views:nativeUi.game})
           }));
         } catch(error) {
           try{nativeUi?.dispose();}
@@ -202,7 +209,8 @@ export async function openSharedGame(definition, host, {
           async close(){try{await candidate.close?.();}finally{nativeUi.dispose();}}
         };
       }
-    },host,{raster,clock,state,subtreeEffects,alphaMask:available.includes('ui.alphaMask'),affineClip:available.includes('ui.affineClip'),spineTintScreen:available.includes('ui.spineTintScreen'),transparentStage:hasWorld,projectPageLimit:gameDefinition.requires.includes("ui.views")?191:255});
+    },host,{raster,clock,state,subtreeEffects,alphaMask:available.includes('ui.alphaMask'),affineClip:available.includes('ui.affineClip'),spineTintScreen:available.includes('ui.spineTintScreen'),groupErase:available.includes('ui.groupErase'),transparentStage:hasWorld,projectPageLimit:gameDefinition.requires.includes("ui.views")?191:255,
+      codedFrames:present!==undefined&&gameDefinition.blendSpace==='srgb'});
     host.signal.throwIfAborted();
     if (hasWorld) currentWorld3D();
     if (world3D?.kind === 'native') {
@@ -377,7 +385,7 @@ export async function openSharedGame(definition, host, {
       catch (error) { lastError = error; captureFailed = true; throw error; }
     }
     return Object.freeze({
-      width:gameDefinition.width,height:gameDefinition.height,...(gameDefinition.blendSpace==="srgb"&&{blendSpace:"srgb"}),get pages(){return currentPages();},currentPages,currentWorld3D,
+      get width(){return project.width;},get height(){return project.height;},...(gameDefinition.blendSpace==="srgb"&&{blendSpace:"srgb"}),get pages(){return currentPages();},currentPages,currentWorld3D,
       ...(nativeFacade && {world3D:nativeFacade}),
       capture,
       ...(present && {present(tick) {return present(capture(tick),currentWorld3D(),tick);}}),
@@ -387,12 +395,28 @@ export async function openSharedGame(definition, host, {
       // release, so that none it saw go down stays held.
       ...((nativeUi||keys&&typeof instance?.key==='function')&&{dispatchKey(type,sample){
         if(closing)return false;
+        // A field that is open types with the keyboard, as a page's does: its keys go nowhere else.
+        if(instance?.typing?.(type,sample)===true)return true;
         if(!keys)return nativeUi.dispatchKey(type,sample);
         const taken=nativeUi?.dispatchKey(type,sample)===true,game=instance;
         return (typeof game?.key==='function'&&(type==='up'||!taken)&&game.key(type,sample)===true)||taken;
       }}),
+      // Where the mouse is while it holds no button, and its wheel, are for such a game alone. A native view under the
+      // mouse has the wheel first.
+      ...(keys&&{
+        hover(event) {if (!closing) instance.hover?.(event);},
+        wheel(event) {
+          if (closing) return false;
+          return (!event.ctrlKey&&event.deltaY!==0&&nativeUi?.dispatchViewWheel(event.x,event.y,event.deltaY,0)===true)||
+            instance.wheel?.(event)===true;
+        }
+      }),
       pause() {if (!closing) project.pause();},
       resume() {if (!closing) project.resume();},
+      ...(typeof instance.resize==='function'&&{resize(viewport) {
+        if (closing) throw new Error('Shared game closed');
+        instance.resize(viewport);
+      }}),
       close() {
         closing ??= Promise.resolve().then(()=>project.close()).finally(()=>{
           instance = nativeView = nativeFacade = nativeUi = previousHud = previousWorld = previousUi = mergedPages = lastFrame = lastError = undefined;

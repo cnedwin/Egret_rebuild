@@ -51,9 +51,11 @@ napi_value Invoke(napi_env env, Callback callback) noexcept {
 }
 napi_value Open(napi_env env, napi_callback_info info) {
     return Invoke(env, [&] {
-        napi_value args[3];
-        ReadArgs(env, info, 3, args);
+        napi_value args[6];
+        ReadArgs(env, info, 6, args);
         if (host) throw std::runtime_error("Harmony game already active");
+        bool fillsWindow = false;
+        Require(napi_get_value_bool(env, args[3], &fillsWindow));
         const auto filesDirectory = ReadText(env, args[1], 4096);
         size_t length = 0, offset = 0;
         napi_typedarray_type type;
@@ -64,7 +66,8 @@ napi_value Open(napi_env env, napi_callback_info info) {
         auto candidate = std::make_unique<RuntimeHost>();
         HarmonyResources resources(OH_ResourceManager_InitNativeResourceManager(env, args[2]),
             OH_ResourceManager_ReleaseNativeResourceManager);
-        candidate->Open(static_cast<const uint8_t*>(data), length, filesDirectory, std::move(resources));
+        candidate->Open(static_cast<const uint8_t*>(data), length, filesDirectory, std::move(resources), fillsWindow, ReadText(env, args[4]),
+            ReadText(env, args[5], 4096));
         host = std::move(candidate);
         return Undefined(env);
     });
@@ -74,6 +77,20 @@ napi_value Surface(napi_env env, napi_callback_info info) {
         napi_value args[1];
         ReadArgs(env, info, 1, args);
         Host().Surface(ReadSurface(env, args[0]));
+        return Undefined(env);
+    });
+}
+napi_value Viewport(napi_env env, napi_callback_info info) {
+    return Invoke(env, [&] {
+        napi_value args[8];
+        ReadArgs(env, info, 8, args);
+        SurfaceMeasure measured{};
+        Require(napi_get_value_uint32(env, args[0], &measured.revision));
+        Require(napi_get_value_uint32(env, args[1], &measured.width));
+        Require(napi_get_value_uint32(env, args[2], &measured.height));
+        Require(napi_get_value_double(env, args[3], &measured.density));
+        for (size_t i = 0; i < 4; ++i) Require(napi_get_value_double(env, args[4 + i], &measured.insets[i]));
+        Host().Viewport(measured);
         return Undefined(env);
     });
 }
@@ -146,6 +163,11 @@ napi_value Tick(napi_env env, napi_callback_info info) {
             Require(napi_set_element(env, pending, i, job));
         }
         if (pending) Require(napi_set_named_property(env, result, "reads", pending));
+        const auto place = Host().Place();
+        if (!place.empty()) {
+            Require(napi_create_string_utf8(env, place.data(), place.size(), &value));
+            Require(napi_set_named_property(env, result, "place", value));
+        }
         const auto jobs = Host().NetworkRequests();
         if (!jobs.empty() && jobs != "[]") {
             Require(napi_create_string_utf8(env, jobs.data(), jobs.size(), &value));
@@ -155,6 +177,11 @@ napi_value Tick(napi_env env, napi_callback_info info) {
         if (!editors.empty() && editors != "[]") {
             Require(napi_create_string_utf8(env, editors.data(), editors.size(), &value));
             Require(napi_set_named_property(env, result, "editorJobs", value));
+        }
+        const auto senses = Host().SenseRequests();
+        if (!senses.empty() && senses != "[]") {
+            Require(napi_create_string_utf8(env, senses.data(), senses.size(), &value));
+            Require(napi_set_named_property(env, result, "senseJobs", value));
         }
         const auto audioJobs = Host().AudioRequests();
         if (!audioJobs.empty() && audioJobs != "[]") {
@@ -207,6 +234,32 @@ napi_value NetworkResult(napi_env env, napi_callback_info info) {
         return Undefined(env);
     });
 }
+napi_value SenseResult(napi_env env, napi_callback_info info) {
+    return Invoke(env, [&] {
+        napi_value args[3];
+        ReadArgs(env, info, 3, args);
+        uint32_t id;
+        bool ok;
+        Require(napi_get_value_uint32(env, args[0], &id));
+        Require(napi_get_value_bool(env, args[1], &ok));
+        Host().SenseResult(id, ok, ReadText(env, args[2], 65536));
+        return Undefined(env);
+    });
+}
+napi_value AudioPlace(napi_env env, napi_callback_info info) {
+    return Invoke(env, [&] {
+        napi_value args[3];
+        ReadArgs(env, info, 3, args);
+        uint32_t id = 0;
+        double seconds = 0;
+        bool playing = false;
+        Require(napi_get_value_uint32(env, args[0], &id));
+        Require(napi_get_value_double(env, args[1], &seconds));
+        Require(napi_get_value_bool(env, args[2], &playing));
+        if (host) host->AudioPlace(id, seconds, playing);
+        return Undefined(env);
+    });
+}
 napi_value AudioEnded(napi_env env, napi_callback_info info) {
     return Invoke(env, [&] {
         napi_value args[1];
@@ -250,6 +303,7 @@ napi_value Init(napi_env env, napi_value exports) {
     napi_property_descriptor descriptors[] = {
         { "open", nullptr, Open, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "surface", nullptr, Surface, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "viewport", nullptr, Viewport, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "destroySurface", nullptr, DestroySurface, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "active", nullptr, Active, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "cancelPointers", nullptr, CancelPointers, nullptr, nullptr, nullptr, napi_default, nullptr },
@@ -259,6 +313,8 @@ napi_value Init(napi_env env, napi_value exports) {
         { "editorResult", nullptr, EditorResult, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "editorEvent", nullptr, EditorEvent, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "networkResult", nullptr, NetworkResult, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "senseResult", nullptr, SenseResult, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "audioPlace", nullptr, AudioPlace, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "audioEnded", nullptr, AudioEnded, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "close", nullptr, Close, nullptr, nullptr, nullptr, napi_default, nullptr }
     };

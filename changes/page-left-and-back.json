@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "A game goes on when its player comes back after a while",
+    "body": "A phone stops the page of an app its player leaves, a browser gives a lost context back only to a page in view, and a computer put to sleep stops everything. The WebGL2 Host counted that time as waiting: with a frame at the GPU as the page stopped, a game ended with `WEBGL2_SYNC_TIMEOUT` once more than thirty seconds had passed, and one whose context was lost meanwhile with `WEBGL2_RESTORE_TIMEOUT` after ten. The picture stood still for good. Now only the time a page runs in view counts, in the WebGL2 Host and in the recovery of a WebGPU device; the limits themselves are the same."
+  },
+  "zh": {
+    "title": "玩家离开一阵再回来，游戏接着运行",
+    "body": "玩家切到别的应用后，手机会停住原来的页面；浏览器只把丢失的上下文还给可见的页面；电脑休眠时一切都停下。WebGL2 Host 以前把这些时间也算作等待：页面停住时若有一帧还在 GPU 上，超过三十秒后游戏就以 `WEBGL2_SYNC_TIMEOUT` 结束；其间丢了上下文的，十秒后以 `WEBGL2_RESTORE_TIMEOUT` 结束，画面从此不动。现在 WebGL2 Host 和 WebGPU 设备的恢复都只计算页面在运行且可见的时间，时限本身不变。"
+  },
+  "guide": [
+    "context-loss"
+  ]
+}

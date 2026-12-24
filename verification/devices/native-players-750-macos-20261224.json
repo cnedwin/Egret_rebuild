@@ -1,0 +1,707 @@
+{
+  "check": "Final check of the desktop build before release",
+  "date": "2026-12-24",
+  "machine": {
+    "model": "Mac mini (Apple M4 Pro, 64 GB)",
+    "system": "macOS 27.2.1",
+    "graphics": "Metal"
+  },
+  "code": {
+    "commitTested": "3170f4184",
+    "commitAfter": "d0c033f6c",
+    "difference": "one sentence in the two desktop guides",
+    "engine": "7.5.0",
+    "host": "egret-desktop 0.2.0, release build, offline, 6 jobs",
+    "hostSha256": "5aad7d814cd3b6de8afe052555e0c882b3410b07e115321388d01cb7b8b105c7",
+    "commitNote": "Commits of the release branch. The pull request joins them into one commit of main."
+  },
+  "conditions": "All runs were headless with scripted input, a fixed 1/60 s clock and no pacing. No window was opened. The machine was shared and its load average was between 450 and 1000, so times are upper bounds.",
+  "packages": {
+    "games": [
+      "Night Lantern (720x1280, 2D)",
+      "Wind Isle Postman (1280x720, 2D)"
+    ],
+    "templates": [
+      "tidelight (2D)",
+      "fogharbor-lamplighter (2D)",
+      "kitewake (3D)",
+      "cloudlight-watch (3D)"
+    ],
+    "postInGames": false
+  },
+  "items": [
+    {
+      "what": "Every panel, scene and battle against the web build, same script, clock and random numbers",
+      "result": "pass",
+      "pairs": 1177,
+      "meanDifferenceLevels": 2.39,
+      "medianLargestColourBlockLevels": 19,
+      "note": "Pairs with larger blocks were looked at: animation phase, time zone of the daily offers, simulated position, no network, and the two blending differences under known differences."
+    },
+    {
+      "what": "Guide spotlight: circle, square, tall, moving, in the hall and on the chart",
+      "result": "pass",
+      "note": "As bright as on the page, dark around it."
+    },
+    {
+      "what": "Archive exhibits",
+      "result": "pass",
+      "exhibits": 30
+    },
+    {
+      "what": "Mouse: left, right, middle, back, forward, drag with two buttons, leave, wheel both ways",
+      "result": "pass",
+      "sent": 34,
+      "heard": 34
+    },
+    {
+      "what": "Keyboard, input method, copy and paste, length limit, several lines, password dots",
+      "result": "pass"
+    },
+    {
+      "what": "Gamepad: A starts, left stick moves",
+      "result": "pass",
+      "game": "fogharbor-lamplighter"
+    },
+    {
+      "what": "Window: tall to wide, square, zero size and back, scale 1 and 2",
+      "result": "pass",
+      "games": 2
+    },
+    {
+      "what": "Sound record of the mix, 40 s a game",
+      "result": "pass",
+      "NightLantern": {
+        "audibleSeconds": 40.0,
+        "refused": 0,
+        "failed": 0
+      },
+      "Windisle": {
+        "audibleSeconds": 38.2,
+        "refused": 0,
+        "failed": 0
+      }
+    },
+    {
+      "what": "Panels opened and closed 20 times each, 900 presses at random places in one minute of game time, long play",
+      "result": "pass",
+      "errors": 0,
+      "NightLantern": {
+        "frames": 36593,
+        "battlesWon": 9,
+        "memory": [
+          {
+            "at": "home",
+            "frame": 151,
+            "heapUsedMB": 35,
+            "externalMB": 28,
+            "residentMB": 172,
+            "privateMB": 456
+          },
+          {
+            "at": "notice 1",
+            "frame": 191,
+            "heapUsedMB": 35,
+            "externalMB": 28,
+            "residentMB": 185,
+            "privateMB": 443
+          },
+          {
+            "at": "notice 20",
+            "frame": 951,
+            "heapUsedMB": 37,
+            "externalMB": 34,
+            "residentMB": 154,
+            "privateMB": 461
+          },
+          {
+            "at": "sign-in 1",
+            "frame": 991,
+            "heapUsedMB": 27,
+            "externalMB": 21,
+            "residentMB": 167,
+            "privateMB": 467
+          },
+          {
+            "at": "sign-in 20",
+            "frame": 1751,
+            "heapUsedMB": 27,
+            "externalMB": 21,
+            "residentMB": 161,
+            "privateMB": 473
+          },
+          {
+            "at": "ranking 1",
+            "frame": 1791,
+            "heapUsedMB": 45,
+            "externalMB": 24,
+            "residentMB": 170,
+            "privateMB": 475
+          },
+          {
+            "at": "ranking 20",
+            "frame": 2551,
+            "heapUsedMB": 29,
+            "externalMB": 19,
+            "residentMB": 131,
+            "privateMB": 479
+          },
+          {
+            "at": "settings 1",
+            "frame": 2591,
+            "heapUsedMB": 43,
+            "externalMB": 22,
+            "residentMB": 141,
+            "privateMB": 479
+          },
+          {
+            "at": "settings 20",
+            "frame": 3351,
+            "heapUsedMB": 40,
+            "externalMB": 24,
+            "residentMB": 130,
+            "privateMB": 484
+          },
+          {
+            "at": "wardrobe 1",
+            "frame": 3391,
+            "heapUsedMB": 32,
+            "externalMB": 22,
+            "residentMB": 152,
+            "privateMB": 486
+          },
+          {
+            "at": "wardrobe 20",
+            "frame": 4151,
+            "heapUsedMB": 46,
+            "externalMB": 24,
+            "residentMB": 148,
+            "privateMB": 484
+          },
+          {
+            "at": "collection 1",
+            "frame": 4191,
+            "heapUsedMB": 40,
+            "externalMB": 28,
+            "residentMB": 157,
+            "privateMB": 486
+          },
+          {
+            "at": "collection 20",
+            "frame": 4951,
+            "heapUsedMB": 38,
+            "externalMB": 23,
+            "residentMB": 144,
+            "privateMB": 490
+          },
+          {
+            "at": "tasks 1",
+            "frame": 4991,
+            "heapUsedMB": 33,
+            "externalMB": 26,
+            "residentMB": 156,
+            "privateMB": 492
+          },
+          {
+            "at": "tasks 20",
+            "frame": 5751,
+            "heapUsedMB": 40,
+            "externalMB": 26,
+            "residentMB": 161,
+            "privateMB": 498
+          },
+          {
+            "at": "shop 1",
+            "frame": 5791,
+            "heapUsedMB": 55,
+            "externalMB": 28,
+            "residentMB": 166,
+            "privateMB": 499
+          },
+          {
+            "at": "shop 20",
+            "frame": 6551,
+            "heapUsedMB": 44,
+            "externalMB": 28,
+            "residentMB": 149,
+            "privateMB": 501
+          },
+          {
+            "at": "presses 300",
+            "frame": 7751,
+            "heapUsedMB": 58,
+            "externalMB": 44,
+            "residentMB": 152,
+            "privateMB": 542
+          },
+          {
+            "at": "presses 600",
+            "frame": 8951,
+            "heapUsedMB": 48,
+            "externalMB": 43,
+            "residentMB": 136,
+            "privateMB": 597
+          },
+          {
+            "at": "presses 900",
+            "frame": 10151,
+            "heapUsedMB": 49,
+            "externalMB": 43,
+            "residentMB": 128,
+            "privateMB": 611
+          },
+          {
+            "at": "round 0 won",
+            "frame": 3013,
+            "heapUsedMB": 46,
+            "externalMB": 51,
+            "residentMB": 103,
+            "privateMB": 486
+          },
+          {
+            "at": "round 1 won",
+            "frame": 5926,
+            "heapUsedMB": 50,
+            "externalMB": 53,
+            "residentMB": 146,
+            "privateMB": 502
+          },
+          {
+            "at": "round 2 won",
+            "frame": 8839,
+            "heapUsedMB": 39,
+            "externalMB": 52,
+            "residentMB": 153,
+            "privateMB": 500
+          },
+          {
+            "at": "round 3 won",
+            "frame": 11752,
+            "heapUsedMB": 51,
+            "externalMB": 61,
+            "residentMB": 107,
+            "privateMB": 505
+          },
+          {
+            "at": "round 4 won",
+            "frame": 14665,
+            "heapUsedMB": 50,
+            "externalMB": 61,
+            "residentMB": 125,
+            "privateMB": 515
+          },
+          {
+            "at": "round 5 won",
+            "frame": 17578,
+            "heapUsedMB": 40,
+            "externalMB": 61,
+            "residentMB": 146,
+            "privateMB": 520
+          },
+          {
+            "at": "round 6 won",
+            "frame": 20491,
+            "heapUsedMB": 52,
+            "externalMB": 62,
+            "residentMB": 125,
+            "privateMB": 521
+          },
+          {
+            "at": "round 7 won",
+            "frame": 23404,
+            "heapUsedMB": 40,
+            "externalMB": 61,
+            "residentMB": 159,
+            "privateMB": 526
+          },
+          {
+            "at": "round 8 won",
+            "frame": 26317,
+            "heapUsedMB": 34,
+            "externalMB": 61,
+            "residentMB": 164,
+            "privateMB": 526
+          },
+          {
+            "at": "end",
+            "frame": 26442,
+            "heapUsedMB": 46,
+            "externalMB": 63,
+            "residentMB": 156,
+            "privateMB": 525
+          }
+        ]
+      },
+      "Windisle": {
+        "frames": 34874,
+        "flights": 8,
+        "memory": [
+          {
+            "at": "hall",
+            "frame": 172,
+            "heapUsedMB": 42,
+            "externalMB": 76,
+            "residentMB": 242,
+            "privateMB": 521
+          },
+          {
+            "at": "shop 1",
+            "frame": 208,
+            "heapUsedMB": 48,
+            "externalMB": 57,
+            "residentMB": 237,
+            "privateMB": 532
+          },
+          {
+            "at": "shop 20",
+            "frame": 892,
+            "heapUsedMB": 84,
+            "externalMB": 64,
+            "residentMB": 191,
+            "privateMB": 589
+          },
+          {
+            "at": "mail 1",
+            "frame": 952,
+            "heapUsedMB": 94,
+            "externalMB": 68,
+            "residentMB": 203,
+            "privateMB": 590
+          },
+          {
+            "at": "mail 20",
+            "frame": 1636,
+            "heapUsedMB": 71,
+            "externalMB": 58,
+            "residentMB": 227,
+            "privateMB": 611
+          },
+          {
+            "at": "sign 1",
+            "frame": 1696,
+            "heapUsedMB": 79,
+            "externalMB": 64,
+            "residentMB": 240,
+            "privateMB": 615
+          },
+          {
+            "at": "sign 20",
+            "frame": 2380,
+            "heapUsedMB": 96,
+            "externalMB": 71,
+            "residentMB": 193,
+            "privateMB": 622
+          },
+          {
+            "at": "task 1",
+            "frame": 2440,
+            "heapUsedMB": 110,
+            "externalMB": 77,
+            "residentMB": 191,
+            "privateMB": 629
+          },
+          {
+            "at": "task 20",
+            "frame": 3124,
+            "heapUsedMB": 124,
+            "externalMB": 81,
+            "residentMB": 187,
+            "privateMB": 679
+          },
+          {
+            "at": "album 1",
+            "frame": 3184,
+            "heapUsedMB": 96,
+            "externalMB": 69,
+            "residentMB": 240,
+            "privateMB": 680
+          },
+          {
+            "at": "album 20",
+            "frame": 3868,
+            "heapUsedMB": 137,
+            "externalMB": 74,
+            "residentMB": 267,
+            "privateMB": 711
+          },
+          {
+            "at": "rank 1",
+            "frame": 3928,
+            "heapUsedMB": 146,
+            "externalMB": 76,
+            "residentMB": 264,
+            "privateMB": 711
+          },
+          {
+            "at": "rank 20",
+            "frame": 4612,
+            "heapUsedMB": 130,
+            "externalMB": 71,
+            "residentMB": 309,
+            "privateMB": 741
+          },
+          {
+            "at": "notice 1",
+            "frame": 4672,
+            "heapUsedMB": 141,
+            "externalMB": 91,
+            "residentMB": 333,
+            "privateMB": 749
+          },
+          {
+            "at": "notice 20",
+            "frame": 5356,
+            "heapUsedMB": 154,
+            "externalMB": 104,
+            "residentMB": 363,
+            "privateMB": 781
+          },
+          {
+            "at": "radio 1",
+            "frame": 5416,
+            "heapUsedMB": 170,
+            "externalMB": 107,
+            "residentMB": 368,
+            "privateMB": 784
+          },
+          {
+            "at": "radio 20",
+            "frame": 6100,
+            "heapUsedMB": 154,
+            "externalMB": 67,
+            "residentMB": 377,
+            "privateMB": 852
+          },
+          {
+            "at": "gauge 1",
+            "frame": 6160,
+            "heapUsedMB": 147,
+            "externalMB": 108,
+            "residentMB": 455,
+            "privateMB": 927
+          },
+          {
+            "at": "gauge 20",
+            "frame": 6844,
+            "heapUsedMB": 217,
+            "externalMB": 134,
+            "residentMB": 357,
+            "privateMB": 963
+          },
+          {
+            "at": "archive 1",
+            "frame": 6904,
+            "heapUsedMB": 186,
+            "externalMB": 167,
+            "residentMB": 387,
+            "privateMB": 996
+          },
+          {
+            "at": "archive 20",
+            "frame": 7588,
+            "heapUsedMB": 265,
+            "externalMB": 177,
+            "residentMB": 306,
+            "privateMB": 959
+          },
+          {
+            "at": "setting 1",
+            "frame": 7648,
+            "heapUsedMB": 203,
+            "externalMB": 135,
+            "residentMB": 397,
+            "privateMB": 959
+          },
+          {
+            "at": "setting 20",
+            "frame": 8332,
+            "heapUsedMB": 218,
+            "externalMB": 128,
+            "residentMB": 400,
+            "privateMB": 1001
+          },
+          {
+            "at": "bag 1",
+            "frame": 8392,
+            "heapUsedMB": 232,
+            "externalMB": 133,
+            "residentMB": 311,
+            "privateMB": 1001
+          },
+          {
+            "at": "bag 20",
+            "frame": 9076,
+            "heapUsedMB": 295,
+            "externalMB": 140,
+            "residentMB": 205,
+            "privateMB": 1020
+          },
+          {
+            "at": "presses 300",
+            "frame": 10300,
+            "heapUsedMB": 85,
+            "externalMB": 177,
+            "residentMB": 248,
+            "privateMB": 823
+          },
+          {
+            "at": "presses 600",
+            "frame": 11500,
+            "heapUsedMB": 96,
+            "externalMB": 192,
+            "residentMB": 291,
+            "privateMB": 849
+          },
+          {
+            "at": "presses 900",
+            "frame": 12700,
+            "heapUsedMB": 94,
+            "externalMB": 231,
+            "residentMB": 411,
+            "privateMB": 924
+          },
+          {
+            "at": "flight 0",
+            "frame": 14810,
+            "heapUsedMB": 112,
+            "externalMB": 207,
+            "residentMB": 173,
+            "privateMB": 991
+          },
+          {
+            "at": "flight 1",
+            "frame": 17792,
+            "heapUsedMB": 106,
+            "externalMB": 207,
+            "residentMB": 159,
+            "privateMB": 887
+          },
+          {
+            "at": "flight 2",
+            "frame": 20951,
+            "heapUsedMB": 89,
+            "externalMB": 209,
+            "residentMB": 218,
+            "privateMB": 922
+          },
+          {
+            "at": "flight 3",
+            "frame": 23255,
+            "heapUsedMB": 114,
+            "externalMB": 212,
+            "residentMB": 223,
+            "privateMB": 922
+          },
+          {
+            "at": "flight 4",
+            "frame": 26237,
+            "heapUsedMB": 102,
+            "externalMB": 211,
+            "residentMB": 249,
+            "privateMB": 925
+          },
+          {
+            "at": "flight 5",
+            "frame": 29396,
+            "heapUsedMB": 112,
+            "externalMB": 216,
+            "residentMB": 259,
+            "privateMB": 942
+          },
+          {
+            "at": "flight 6",
+            "frame": 31700,
+            "heapUsedMB": 123,
+            "externalMB": 218,
+            "residentMB": 272,
+            "privateMB": 947
+          },
+          {
+            "at": "flight 7",
+            "frame": 34680,
+            "heapUsedMB": 134,
+            "externalMB": 220,
+            "residentMB": 288,
+            "privateMB": 963
+          },
+          {
+            "at": "end",
+            "frame": 34874,
+            "heapUsedMB": 90,
+            "externalMB": 214,
+            "residentMB": 291,
+            "privateMB": 924
+          }
+        ]
+      }
+    },
+    {
+      "what": "Panels opened by code without any press, heap after a forced collection",
+      "result": "grows, on the page too",
+      "desktopMB": [
+        33.6,
+        129.8
+      ],
+      "webMB": [
+        17.2,
+        87.6
+      ],
+      "openings": 84,
+      "withAPressAfterEveryTenOpeningsMB": [
+        33.6,
+        46.4
+      ],
+      "cause": "The play session of the engine lets go of disposed things that can be pressed only at the next press."
+    },
+    {
+      "what": "Postcard: six quick presses, closed while it is made four times, opened again",
+      "result": "pass with a limit",
+      "note": "The picture shows the scene of the moment. No file can be saved; the game says so, but tells the player to hold the picture, which does nothing on a computer."
+    },
+    {
+      "what": "Another app in front, and back",
+      "result": "pass",
+      "note": "Pause and resume calls of the host; no real window was covered."
+    },
+    {
+      "what": "Longest frame when a scene opens, three times each",
+      "result": "measured under heavy load",
+      "rows": [
+        "chart 1 longest 415 ms, 120 frames 5014 ms",
+        "flight 1 longest 578 ms, 120 frames 3580 ms",
+        "hall 1 longest 185 ms, 120 frames 1604 ms",
+        "chart 2 longest 205 ms, 120 frames 2106 ms",
+        "flight 2 longest 153 ms, 120 frames 2232 ms",
+        "hall 2 longest 131 ms, 120 frames 1395 ms",
+        "chart 3 longest 182 ms, 120 frames 2292 ms",
+        "flight 3 longest 169 ms, 120 frames 2041 ms",
+        "hall 3 longest 61 ms, 120 frames 1370 ms"
+      ],
+      "mediansMs": {
+        "chart": 205,
+        "takeOff": 169,
+        "backToHall": 131
+      }
+    },
+    {
+      "what": "Four templates, post effects on and off, title and play",
+      "result": "pass",
+      "runs": 16,
+      "failures": 0
+    }
+  ],
+  "knownDifferences": [
+    "Bright translucent colours over dark ground are lighter than on the page: the ring of the bell over the sea is (161,161,207) against (109,136,204).",
+    "Dark translucent banners over a bright sky are greyer: (98,122,120) against (79,118,112)."
+  ],
+  "notChecked": [
+    "A real window: a real mouse, input method, clipboard, dragged edge, full screen",
+    "Sound from a speaker",
+    "Frame rate on an idle machine",
+    "Windows and Linux",
+    "Pinch on the route map and the picture board",
+    "Replies of a real server in the telegraph room",
+    "A text of 30 to 40 lines made for this check",
+    "Entering a battle was not timed on its own"
+  ]
+}

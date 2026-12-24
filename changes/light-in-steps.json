@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "The kit of `egret-migrate rewrite` paints a glow without holding the game up",
+    "body": "`haloed` paints the light or the shadow of a picture eleven times as fast where scripts are not compiled, as in a native export for iOS, and in steps of about 8 ms, so that a progress bar goes on meanwhile. The pixels are the same to the last bit. A project that was begun earlier gets this with the new `src/kit/effects.ts`."
+  },
+  "zh": {
+    "title": "`egret-migrate rewrite` 的套件画外发光时，游戏不再停住",
+    "body": "脚本没有即时编译的地方，例如 iOS 原生应用，`haloed` 给图片画外发光或投影的速度是原来的 11 倍，并且每画约 8 毫秒就让游戏走一下，进度条照常动。画出来的像素与原来逐字节相同。以前生成的工程换上新的 `src/kit/effects.ts` 就有。"
+  }
+}

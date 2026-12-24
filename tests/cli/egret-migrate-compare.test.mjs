@@ -389,6 +389,25 @@ test('what can be pressed is found by where it is and what it says, whichever co
     { ...found },
     { kind: 'tap', name: '/Object::/game.Main::/Start::Play', words: 'Play', label: 'Start Play', x: 80, y: 110 }
   );
+  // A drawing may lie far from the corner of its object, where the middle of its width and height is not on it.
+  class Pad {}
+  const pad = show(new Pad(), {
+    width: 400,
+    height: 200,
+    hasEventListener: name => name === 'touchTap',
+    localToGlobal: (x, y) => ({ x, y }),
+    getBounds: () => ({ x: 0, y: 600, width: 400, height: 200 })
+  });
+  main.$children = [button, pad];
+  stage.$hitTest = (x, y) => (y >= 600 ? pad : x < 200 ? button : null);
+  assert.deepEqual(
+    Array.from(ask(findTargets), ({ label, x, y }) => [label, x, y]),
+    [
+      ['Start Play', 80, 110],
+      ['Pad', 110, 350]
+    ]
+  );
+  main.$children = [button];
   assert.equal(ask(stageState), 'empty');
   button.$renderNode = { drawData: [], renderCount: 1 };
   assert.equal(ask(stageState), 'draws');

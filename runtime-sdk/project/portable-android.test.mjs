@@ -37,6 +37,31 @@ test('opted standalone Android forwards bounded keyboard samples without treatin
   }finally{await player.close();}
 });
 
+test('a player offers the senses of the phone that it names, and an older player none',async()=>{
+  const native={page(){},releasePage(){},hostStart(){return false;},hostCancel(){},hostTake(){}};
+  for(const [names,expected] of [[undefined,[]],['',[]],['vibrate motion location',['host.vibrate','host.motion','host.location']],
+    ['location camera',['host.location']],['keepAwake',['host.keepAwake']]]){
+    let offered;
+    const player=createAndroidPortableProject({width:8,height:8,openGame(host){offered=host.sharedGameCapabilities;
+      return {width:8,height:8,pages:[],capture(){},close(){}};}},names===undefined?native:{...native,senses:()=>names});
+    await player.start();
+    assert.deepEqual(offered.filter(name=>['host.vibrate','host.motion','host.location','host.keepAwake'].includes(name)),expected);
+    await player.close();
+  }
+});
+
+test('a player tells the languages of its system as a page does, and an older player none',async()=>{
+  for(const [tags,expected] of [[undefined,undefined],['zh-Hans-CN,en-US,zh-CN',['zh-CN','en-US']],['zh-Hant-TW',['zh-TW']],
+    ['sr-Latn-RS,fr',['sr-RS','fr']],['',[]]]){
+    let told;
+    const player=createAndroidPortableProject({width:8,height:8,openGame(host){told=host.languages;
+      return {width:8,height:8,pages:[],capture(){},close(){}};}},{page(){},releasePage(){},...(tags!==undefined&&{languages:()=>tags})});
+    await player.start();
+    assert.deepEqual(told,expected);
+    await player.close();
+  }
+});
+
 test('the same portable Egret game publishes one fixed Android atlas and emits the shared EGR2 bytes', async () => {
   const reference = await createScene();
   const uploads = [], releases = [];
@@ -116,6 +141,15 @@ test('mismatched or closing portable project retires the owner without publishin
   await closing;
   assert.equal(closed,2);
   assert.equal(releases,0);
+});
+
+test('a game that cannot open tells why once, in its own words',async () => {
+  const wrong=new Error('No such picture'), released=[];
+  const native={page(){},releasePage(slot){released.push(slot);}};
+  const player=createAndroidPortableProject({width:32,height:32,async openGame(){throw wrong;}},native);
+  await assert.rejects(player.start(),error=>error===wrong);
+  assert.deepEqual(await player.close(),{pagesReleased:0});
+  assert.deepEqual(released,[]);
 });
 
 test('portable opening can consume Android packaged bytes through the common asynchronous asset bridge',async () => {
@@ -287,6 +321,9 @@ test('portable Android exposes bounded image decode, raster and owned native edi
   }};
   player=createAndroidPortableProject(definition,native);
   await player.start();
+  assert.ok(host.sharedGameCapabilities.includes('host.textEditor'));
+  assert.ok(!host.sharedGameCapabilities.includes('host.textEditorPassword'));
+  assert.ok(!host.sharedGameCapabilities.includes('host.textEditorValue'));
   const edit=host.host.call('egret.editText',{editorId:12});
   assert.equal(reply.editorId,12);
   assert.equal(player.input({type:'editorFocus',id:12}),true);
@@ -307,6 +344,11 @@ test('portable Android exposes bounded image decode, raster and owned native edi
   assert.equal(closed,1);
   assert.deepEqual(cancels,[reply.id]);
   assert.throws(()=>host.images.decode(new Uint8Array([2,3,4])),{name:'AbortError'});
+  // A player whose editor hides what is typed says so.
+  const hiding=createAndroidPortableProject(definition,{...native,textEditorPasswordVersion:()=>1,textEditorValueVersion:()=>1});
+  await hiding.start();
+  assert.ok(['host.textEditorPassword','host.textEditorValue'].every(name=>host.sharedGameCapabilities.includes(name)));
+  await hiding.close();
   const legacy=createAndroidPortableProject({width:32,height:32,openGame(oldHost){
     assert.equal(oldHost.raster,undefined);
     assert.equal(oldHost.images,undefined);

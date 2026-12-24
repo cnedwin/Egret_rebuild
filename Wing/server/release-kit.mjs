@@ -87,6 +87,35 @@ const secureUrl = value => {
   if (url.startsWith('https:')) return url;
   return url && /^(?:localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(url).hostname) ? url : '';
 };
+/** The most servers a game may name; a native package lists 32 at most, the one of its tuning updates among them. */
+const MAX_SERVERS = 31;
+/**
+ * The servers a game talks to, each as its origin, from a list or a text with one a line: https for requests and wss
+ * for sockets, as neither a native player nor a mini-game's host takes another. A path is left off. Throws on an
+ * address that is neither.
+ */
+export function gameServers(value) {
+  const origins = new Set();
+  for (const given of Array.isArray(value) ? value : String(value ?? '').split(/[\s,，、;；]+/)) {
+    const text = line(given, 400);
+    if (!text) continue;
+    const url = URL.canParse(text) ? new URL(text) : undefined;
+    if (!url || !['https:', 'wss:'].includes(url.protocol) || url.username || url.password || url.port === '0')
+      throw new Error('服务器地址要以 https:// 或 wss:// 开头：' + text.slice(0, 120));
+    origins.add(url.origin);
+  }
+  if (origins.size > MAX_SERVERS) throw new Error(`服务器地址最多写 ${MAX_SERVERS} 个`);
+  return [...origins].sort();
+}
+/** The servers that `release.json` names, for an export, which refuses a wrong one rather than leave it out. */
+export const projectServers = dir => gameServers(readJson(path.join(dir, RELEASE_FILE), {}).servers);
+const readableServers = value => {
+  try {
+    return gameServers(value);
+  } catch {
+    return [];
+  }
+};
 const platformId = value => {
   const text = line(value, LIMITS.id);
   return SAFE_ID.test(text) ? text : '';
@@ -132,6 +161,8 @@ function releaseFields(doc, project, game, tables) {
     storeUrl: webUrl(doc.storeUrl),
     privacyContact: line(doc.privacyContact, LIMITS.contact),
     analyticsUrl: secureUrl(doc.analyticsUrl),
+    servers: readableServers(doc.servers),
+    pc: { post: doc.pc?.post !== false },
     mobile: { appId: doc.mobile?.appId ?? '', versionCode: doc.mobile?.versionCode ?? 1 },
     wechat: platform(doc.wechat),
     douyin: platform(doc.douyin),
@@ -145,7 +176,17 @@ function releaseFields(doc, project, game, tables) {
 }
 
 /** The fields of `release.json` the creator fills in the publish panel, which an agent's edit never takes away. */
-const CREATOR_FIELDS = ['egs', 'storeUrl', 'privacyContact', 'analyticsUrl', 'wechat', 'douyin', 'mobile'];
+const CREATOR_FIELDS = [
+  'egs',
+  'storeUrl',
+  'privacyContact',
+  'analyticsUrl',
+  'servers',
+  'wechat',
+  'douyin',
+  'mobile',
+  'pc'
+];
 
 // A common subset of Java package names, Apple bundle identifiers and HarmonyOS bundle names.
 const reserved = new Set(
@@ -181,6 +222,8 @@ export function writeRelease(dir, patch = {}) {
   const next = { ...doc };
   if ('egs' in patch) next.egs = updateOnlineSettings(patch.egs, readRelease(dir).egsRequired);
   if ('mobile' in patch) next.mobile = validateMobileIdentity({ ...readRelease(dir).mobile, ...patch.mobile });
+  // The richer look of a PC package is what a game has that says nothing of it.
+  if ('pc' in patch) next.pc = patch.pc?.post === false ? { post: false } : undefined;
   if ('version' in patch) {
     const version = line(patch.version, 20);
     if (version && !VERSION.test(version)) throw new Error('版本号要写成 1.0.0 这样的三段数字');
@@ -198,6 +241,10 @@ export function writeRelease(dir, patch = {}) {
     const url = secureUrl(raw);
     if (raw && !url) throw new Error('数据上报地址要以 https:// 开头');
     next.analyticsUrl = url || undefined;
+  }
+  if ('servers' in patch) {
+    const servers = gameServers(patch.servers);
+    next.servers = servers.length ? servers : undefined;
   }
   for (const [key, read, max] of [
     ['name', line, LIMITS.name],
@@ -332,7 +379,9 @@ export function codeFacts(code) {
       /\bfetch\s*\(|\bXMLHttpRequest\b|\bnew\s+WebSocket\b|\bsendBeacon\s*\(|\b(?:wx|tt)\.(?:request|connectSocket|uploadFile)\s*\(/.test(
         text
       ),
-    ads: /\.commercial\.rewardedAd\s*\(/.test(text)
+    ads: /\.commercial\.rewardedAd\s*\(/.test(text),
+    location: /\bgeolocation\b/.test(text),
+    motion: /device(?:orientation|motion)\b/.test(text)
   };
 }
 
@@ -388,7 +437,8 @@ export function privacyNote(release, facts = {}, lang = 'zh') {
           ? '- 游戏会连接网络。发布前请在这里写明它发送什么、发给谁、为什么。'
           : reports
             ? null
-            : '- 游戏不连接网络，不收集你的姓名、联系方式、位置或设备标识。',
+            : `- 游戏不连接网络，不收集你的姓名、联系方式${facts.location ? '' : '、位置'}或设备标识。`,
+        facts.location ? '- 经你同意后，游戏会读取设备的位置。发布前请在这里写明用来做什么。' : null,
         facts.ads
           ? '- 你选择观看时，游戏会播放平台的激励视频广告。广告由微信或抖音的广告平台提供，按平台自己的隐私政策处理数据。'
           : null,
@@ -407,7 +457,10 @@ export function privacyNote(release, facts = {}, lang = 'zh') {
           ? '- The game connects to the network. Before release, say here what it sends, to whom and why.'
           : reports
             ? null
-            : '- The game does not connect to the network and collects no name, contact, location or device identifier.',
+            : `- The game does not connect to the network and collects no name, contact${facts.location ? '' : ', location'} or device identifier.`,
+        facts.location
+          ? '- When you allow it, the game reads the location of your device. Before release, say here what for.'
+          : null,
         facts.ads
           ? "- When you choose to watch one, the game plays a rewarded video ad of its platform. The ads come from WeChat's or Douyin's ad platform, which handles data under its own privacy policy."
           : null,
@@ -510,6 +563,7 @@ export function releaseProblems(release, icon, facts = {}) {
   if (!icon?.drawn) all('还没有画好的图标（icon 槽位），导出时用游戏名的第一个字生成图标');
   if (!release.privacyContact) all('隐私说明里还没有联系方式');
   if (facts.network) all('游戏代码会联网，隐私说明需要写明发送了什么、发给谁');
+  if (facts.location) all('游戏会读取位置，隐私说明需要写明用来做什么');
   for (const [host, label] of [
     ['wechat', '微信'],
     ['douyin', '抖音']
@@ -530,6 +584,11 @@ export function releaseProblems(release, icon, facts = {}) {
     }
     if (facts.ads && !ids.rewardedAdUnit) {
       problems.push({ target: host, text: `游戏会播放激励视频，但没填${label}广告单元 ID：不放广告，奖励直接发放` });
+    }
+    const senses = [facts.motion && '方向和加速度', facts.location && '位置'].filter(Boolean).join('、');
+    if (senses) {
+      const text = `游戏会读取手机的${senses}：请在${label}小游戏后台写进隐私保护指引，并按后台的提示开通相应的接口`;
+      problems.push({ target: host, text });
     }
   }
   if (!release.storeUrl) problems.push({ target: 'playable', text: '没填商店链接：试玩广告的下载按钮没有去处' });
@@ -609,16 +668,50 @@ export function gameCode(dir) {
   return texts.join('\n');
 }
 
+/** The servers that the code of a game names, where it has a network, as origins: each text that starts with one. */
+export function namedServers(dir) {
+  const code = gameCode(dir);
+  if (!codeFacts(code).network) return [];
+  const origins = [...code.matchAll(/['"\x60]((?:https?|wss?):\/\/[^'"\x60\s/?#]+)/gi)]
+    .map(hit => (URL.canParse(hit[1]) ? new URL(hit[1]).origin : ''))
+    // The names of SVG and the like are no servers.
+    .filter(origin => origin && !/^https?:\/\/www\.w3\.org$/.test(origin));
+  return [...new Set(origins)];
+}
+
+/**
+ * The servers that the game's code names and its native package would not reach, each with why, for its author to hear
+ * of as it is packed.
+ */
+export function unlistedServers(dir) {
+  const listed = projectServers(dir);
+  return namedServers(dir)
+    .filter(server => !listed.includes(server))
+    .map(server => ({
+      server,
+      reason: /^(?:https|wss):/.test(server)
+        ? '没有写进「发布」面板的服务器地址，游戏在包里连不上它。'
+        : '安装包只能连接 https:// 和 wss:// 开头的服务器。'
+    }));
+}
+
 /**
  * What the publish panel shows of the game in `dir`: its release, its icon (as a data address, and whether it was
  * drawn), the screenshots it kept, and what still keeps it from a store.
  */
 export function releaseState(dir, release = readRelease(dir)) {
-  const icon = gameIcon(dir, release);
+  const icon = gameIcon(dir, release),
+    problems = releaseProblems(release, icon, codeFacts(gameCode(dir)));
+  try {
+    for (const { server, reason } of unlistedServers(dir))
+      problems.push({ target: 'native', text: `${server} ${reason}` });
+  } catch (error) {
+    problems.push({ target: 'all', text: error.message });
+  }
   return {
     release,
     icon: { name: icon.name, drawn: icon.drawn, src: `data:${icon.mime};base64,${icon.bytes.toString('base64')}` },
     shots: storeShots(dir).map(shot => shot.name),
-    problems: releaseProblems(release, icon, codeFacts(gameCode(dir)))
+    problems
   };
 }

@@ -12,6 +12,12 @@ const whole = value => Number.isSafeInteger(value) && value >= 0;
 const validPath = path => typeof path === 'string' && path.length > 0 && path.length <= 512 &&
   !path.includes('\\') && !path.includes(':') && !/[\x00-\x1f\x7f]/.test(path) && path.split('/').every(part=>part && part!=='.' && part!=='..');
 const unsupported = message => Object.assign(new Error(message), {name:'NotSupportedError'});
+// Voices with a speed and a place, on a player that has them. One without them plays packaged sounds at their own speed.
+const VOICES = ['play','begin','gain','rate','pan','position','store','forget'];
+/** Shorter than a click can be heard, long enough that a step in volume makes none: as on the web. */
+const SMOOTH = .005;
+/** How far ahead a moving level is told, so that the player draws the line between two frames. */
+const AHEAD = 1/60;
 
 function nativeLimiter(value){
   if(value===undefined||value===false)return undefined;
@@ -50,6 +56,41 @@ function wave(bytes) {
       data.getUint32(format+8,true)!==rate*block || data.getUint16(format+12,true)!==block ||
       !length || length%block) throw Error('Invalid native PCM sample format');
   return {rate,channels,block,offset,frames:length/block};
+}
+
+/** The samples a decoder gives of a Layer III file, counted by its frames, for a file may change its bit rate; or 0. */
+function mpegLength(bytes,first) {
+  const KBPS={3:[0,32,40,48,56,64,80,96,112,128,160,192,224,256,320],2:[0,8,16,24,32,40,48,56,64,80,96,112,128,144,160]};
+  const size=at=>{
+    if(at+4>bytes.byteLength || bytes[at]!==0xff || (bytes[at+1]&0xe6)!==0xe2) return 0;
+    const version=(bytes[at+1]>>3)&3,bits=bytes[at+2]>>4,hertz=(bytes[at+2]>>2)&3;
+    if(version===1 || bits===0 || bits===15 || hertz===3) return 0;
+    const rate=[44100,48000,32000][hertz]>>(version===3 ? 0 : version===2 ? 1 : 2);
+    return Math.floor((version===3 ? 144000 : 72000)*KBPS[version===3 ? 3 : 2][bits]/rate)+((bytes[at+2]>>1)&1);
+  };
+  const version=(bytes[first+1]>>3)&3,each=version===3 ? 1152 : 576;
+  let frames=0,at=first,skipped=0;
+  for(let length=size(at);length && at+length<=bytes.byteLength;length=size(at)) {frames++;at+=length;}
+  // What does not end in frames, but for a tag, is not read as they are counted here.
+  if(!frames || bytes.byteLength-at>Math.max(256,(at-first)/50)) return 0;
+  // The first frame may hold no sound but what the encoder says of the file, and of the silence it added.
+  const mono=(bytes[first+3]>>6)===3,tag=first+4+(version===3 ? (mono ? 17 : 32) : (mono ? 9 : 17));
+  const name=String.fromCharCode(...bytes.subarray(tag,tag+4));
+  if(name==='Xing' || name==='Info') {
+    frames--;
+    const flags=bytes[tag+7],lame=tag+8+(flags&1 ? 4 : 0)+(flags&2 ? 4 : 0)+(flags&4 ? 100 : 0)+(flags&8 ? 4 : 0);
+    if(/^L(?:AME|avc|avf)/.test(String.fromCharCode(...bytes.subarray(lame,lame+4))))
+      skipped=(bytes[lame+21]<<4 | bytes[lame+22]>>4)+((bytes[lame+22]&15)<<8 | bytes[lame+23]);
+  }
+  return Math.max(0,frames*each-skipped);
+}
+
+/** The samples of an AAC file without the silence its encoder added, where the file says so, as Apple's do; or 0. */
+function gaplessFrames(bytes,from,to) {
+  const text=String.fromCharCode(...bytes.subarray(from,Math.min(to,from+4096)));
+  const said=/iTunSMPB[^]{16,24}? 00000000 [0-9A-F]{8} [0-9A-F]{8} ([0-9A-F]{16}) /.exec(text);
+  const frames=said ? parseInt(said[1],16) : 0;
+  return Number.isSafeInteger(frames) ? frames : 0;
 }
 
 function compressedContainer(bytes,path) {
@@ -91,8 +132,7 @@ function compressedContainer(bytes,path) {
           :[0,32,40,48,56,64,80,96,112,128,160,192,224,256,320])
         :(layer===3?[0,32,48,56,64,80,96,112,128,144,160,176,192,224,256]
           :[0,8,16,24,32,40,48,56,64,80,96,112,128,144,160]);
-      const seconds=Math.max(0.001,((bytes.byteLength-i)*8)/(kbpsTable[brIdx]*1000));
-      return {rate,channels,frames:Math.max(1,Math.round(seconds*rate)),compressed:true};
+      return {rate,channels,frames:mpegLength(bytes,i) || Math.max(1,Math.round((bytes.byteLength-i)*8/(kbpsTable[brIdx]*1000)*rate)),compressed:true};
     }
     throw Error('Invalid MPEG audio frame header');
   }
@@ -116,8 +156,9 @@ function compressedContainer(bytes,path) {
     const frames=granule>0?granule:Math.max(1,Math.round(((bytes.byteLength*8)/nominalBr)*rate));
     return {rate,channels,frames,compressed:true};
   }
-  if(ext==='m4a' && bytes.byteLength>=16 && fourcc(view,4,0x66747970)) {
-    let rate=0, channels=0, durationSec=0;
+  // The package of an iOS game holds an Ogg file as AAC, under the name that the game gives it.
+  if((ext==='m4a' || ext==='ogg') && fourcc(view,4,0x66747970)) {
+    let rate=0, channels=0, durationSec=0, exact=0;
     const walk=(start,end)=>{
       for(let off=start;off+8<=end;) {
         let size=view.getUint32(off,false), hdr=8;
@@ -136,7 +177,8 @@ function compressedContainer(bytes,path) {
             ?view.getUint32(body+24,false)*4294967296+view.getUint32(body+28,false)
             :view.getUint32(body+16,false);
           if(scale>0 && dur>0) durationSec=dur/scale;
-        } else if(type===0x73747364 && body+16<=boxEnd) {
+        } else if(type===0x75647461) exact||=gaplessFrames(bytes,body,boxEnd);
+        else if(type===0x73747364 && body+16<=boxEnd) {
           const entry=body+8;
           if(entry+36<=boxEnd) {
             const ch=view.getUint16(entry+24,false), sr=view.getUint16(entry+32,false);
@@ -151,13 +193,25 @@ function compressedContainer(bytes,path) {
     if(!rate) rate=44100;
     if(!channels) channels=2;
     if(durationSec<=0) durationSec=Math.max(0.001,(bytes.byteLength*8)/128000);
-    return {rate,channels,frames:Math.max(1,Math.round(durationSec*rate)),compressed:true};
+    const frames=Math.abs(exact/rate-durationSec)<.2 ? exact : Math.round(durationSec*rate);
+    return {rate,channels,frames:Math.max(1,frames),compressed:true};
   }
   throw Error('Invalid compressed native audio container');
 }
 
+/** Whether two files hold the same bytes. They are read by fours where they lie so: a player may have no JIT. */
 function equal(a,b) {
-  return a.byteLength===b.byteLength && a.every((value,index)=>value===b[index]);
+  const size=a.byteLength;
+  if(b.byteLength!==size) return false;
+  let i=0;
+  if(a.byteOffset%4===0 && b.byteOffset%4===0) {
+    const words=size>>2,left=new Uint32Array(a.buffer,a.byteOffset,words),right=new Uint32Array(b.buffer,b.byteOffset,words);
+    while(i<words && left[i]===right[i]) i++;
+    if(i<words) return false;
+    i*=4;
+  }
+  while(i<size && a[i]===b[i]) i++;
+  return i===size;
 }
 
 function envelope(value,time) {
@@ -171,20 +225,23 @@ function envelope(value,time) {
 const owners = new WeakSet();
 
 /**
- * Native backend for Egret's existing audio mixer. Only declared, read-only
- * package assets or byte-exact PCM bank ranges are admitted; it is not a
- * general-purpose Web Audio implementation or dynamic PCM upload interface.
+ * Native backend for Egret's existing audio mixer: packaged files, ranges of
+ * PCM banks and, where the player has voices for them, 16-bit PCM sounds that
+ * the game makes itself. It is no general-purpose Web Audio implementation.
  */
 export function createNativeAudio(host, {buses,volume,muted,limiter,requireLimiter=false,ranges=[],aliases={},
-  maxVoices=24,maxSounds=256,maxDecodedBytes,clock=()=>performance.now()/1000}={}) {
+  maxVoices,maxSounds=256,maxDecodedBytes,clock=()=>performance.now()/1000}={}) {
   const {audio,assets,signal}=host??{};
+  const voices=VOICES.every(key=>typeof audio?.voices?.[key]==='function') ? audio.voices : undefined;
+  const mostVoices=voices ? 32 : 24;
+  maxVoices??=mostVoices;
   if (!signal || typeof signal.throwIfAborted!=='function' ||
       !['play','gain','stop','alive','master','subscribe','onTick'].every(key=>typeof audio?.[key]==='function') ||
       typeof assets?.readChunks!=='function' || typeof assets.readText!=='function' ||
       !['running','suspended'].includes(audio.state)) throw unsupported('Native mixer host unavailable');
   signal.throwIfAborted();
   const dynamics=nativeLimiter(limiter);if(typeof requireLimiter!=='boolean'||(requireLimiter&&!dynamics))throw TypeError('Expected requested native limiter');
-  if(typeof clock!=='function' || !finite(clock()) || !whole(maxVoices) || maxVoices<1 || maxVoices>24 ||
+  if(typeof clock!=='function' || !finite(clock()) || !whole(maxVoices) || maxVoices<1 || maxVoices>mostVoices ||
       !Array.isArray(ranges) || ranges.length>MAX_RANGES || !aliases || typeof aliases!=='object' || Array.isArray(aliases) ||
       Object.keys(aliases).length>MAX_RANGES)
     throw TypeError('Invalid native mixer options');
@@ -207,8 +264,10 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,requireLimit
   const lifetime=new AbortController();
   let sources=new WeakMap();
   const banks=new Map(), prepared=new Map(), clips=new WeakMap(), rawVoices=new Set(), provenanceSnapshots=new Map();
+  let made=0, starting=false;
   let bankBytes=0, provenanceBytes=0, hostRefused=0, closed=false, mixer, unsubscribe, untick, masterBus, appliedMaster,limiterInstalled=false;
-  const gamePauseSupported=typeof audio.pauseGame==='function';
+  // A player that does not pause a game has its voices taken away for as long, if each can begin again at its place.
+  const playerPauses=typeof audio.pauseGame==='function',gamePauseSupported=playerPauses || voices!==undefined;
   let gamePaused=false,lastWall=clock(), elapsed=0, active=audio.state==='running';
   function time() {
     const wall=Math.max(lastWall,clock());
@@ -281,6 +340,16 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,requireLimit
     return loading;
   }
 
+  /** What the player plays of a packaged file: all of it, or of the PCM that was prepared for it. */
+  async function clipOf(source,bytes) {
+    const path=aliasPaths.get(source)??source;
+    const info=path!==source
+      ? await aliasMetadata(path)
+      : (!limiterInstalled && /\.(?:mp3|ogg|m4a|aac)$/i.test(path) ? compressedContainer(bytes,path) : wave(bytes));
+    lifetime.signal.throwIfAborted();
+    return {path,first:0,count:info.frames,rate:info.rate,channels:info.channels,compressed:info.compressed===true};
+  }
+
   async function descriptor(bytes) {
     lifetime.signal.throwIfAborted();
     const provenance=sources.get(bytes.buffer);
@@ -288,12 +357,7 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,requireLimit
       const snapshot=provenanceSnapshots.get(provenance);
       if(!snapshot) throw Error('Packaged audio provenance expired; read the asset again');
       if(!equal(bytes,snapshot)) throw Error('Packaged audio bytes were changed');
-      const path=aliasPaths.get(provenance.path)??provenance.path;
-      const info=path!==provenance.path
-        ? await aliasMetadata(path)
-        : (!limiterInstalled && /\.(?:mp3|ogg|m4a|aac)$/i.test(path) ? compressedContainer(bytes,path) : wave(bytes));
-      lifetime.signal.throwIfAborted();
-      return {path,first:0,count:info.frames,rate:info.rate,channels:info.channels,compressed:info.compressed===true};
+      return clipOf(provenance.path,bytes);
     }
     const info=wave(bytes);
     const samples=bytes.subarray(info.offset,info.offset+info.frames*info.block);
@@ -307,15 +371,20 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,requireLimit
           return {path,first:cue.first,count:cue.count,rate:info.rate,channels:info.channels};
       }
     }
-    throw unsupported('PCM bytes do not equal an explicitly declared packaged cue');
+    if(!voices) throw unsupported('PCM bytes do not equal an explicitly declared packaged cue');
+    // A sound the game made. The player keeps a copy of it until the game gives the sound back.
+    const path='pcm:'+ ++made;
+    if(!voices.store(path,bytes.byteLength===bytes.buffer.byteLength ? bytes.buffer : bytes.slice().buffer))
+      throw RangeError('The player has no room for another sound');
+    return {path,first:0,count:info.frames,rate:info.rate,channels:info.channels,made:true};
   }
 
   function gainOf(bus,at) {return bus.gain.sample(at);}
   function applyMaster(at) {
     if(!masterBus || closed || !active) return;
-    const value=gainOf(masterBus,at);
+    const known=appliedMaster!==undefined,value=gainOf(masterBus,voices && known ? at+AHEAD : at);
     if(appliedMaster!==value) {
-      if(!audio.master(value)) throw Error('Native master gain refused');
+      if(!(voices && known ? voices.gain(0,value,AHEAD) : audio.master(value))) throw Error('Native master gain refused');
       appliedMaster=value;
     }
   }
@@ -326,10 +395,42 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,requireLimit
     voice.nativeId=0;
     voice.ended();
   }
+  /** What was launched since the last time is heard, together: the parts of a piece of music keep time. */
+  function begin() {
+    if(starting) voices.begin();
+    starting=false;
+  }
+  /** The place in its sound a voice is heard at, by the player that plays it or else by the clock. */
+  function placeOf(voice) {
+    const place=voice.nativeId ? voices.position(voice.nativeId) : -1,{duration}=voice;
+    const passed=place>=0 ? place : voice.from+(voice.nativeId ? (time()-voice.since)*voice.rate : 0);
+    return voice.loop ? passed%duration : Math.min(passed,duration);
+  }
+  function launchVoice(voice,at) {
+    const {clip,loop,pan,rate}=voice;
+    voice.since=at;
+    const id=voices.play(clip.path,{first:clip.compressed ? 0 : clip.first,count:clip.compressed ? 0 : clip.count,
+      start:voice.from,loop,gain:voice.applied,pan,rate});
+    if(!Number.isSafeInteger(id) || id<=0) {hostRefused++;finish(voice,false);return;}
+    voice.nativeId=id;
+    if(starting) return;
+    starting=true;
+    void Promise.resolve().then(begin);
+  }
+  /** Takes a voice from the player and keeps its place. One that is over by now is found to be so later. */
+  function hold(voice) {
+    if(!voice.nativeId || !audio.alive(voice.nativeId)) return;
+    voice.from=placeOf(voice);
+    audio.stop(voice.nativeId);
+    voice.nativeId=0;
+  }
   function launch(voice,at) {
     if(!active || voice.nativeId || !rawVoices.has(voice)) return;
-    const {clip,offset,loop,pan}=voice;
+    const {clip,offset,pan}=voice;
     voice.applied=gainOfVoice(voice,at);
+    if(voices) {launchVoice(voice,at);return;}
+    // A player goes round all of a range. What goes round from a place within it is first heard to its end.
+    const loop=voice.loop && offset===0;
     const range=clip.compressed ? {first:0,count:0} : {first:clip.first+offset,count:clip.count-offset};
     const id=audio.play(clip.path,{...range,loop,gain:voice.applied,pan});
     if(!Number.isSafeInteger(id) || id<=0) {hostRefused++;finish(voice,false);return;}
@@ -344,24 +445,38 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,requireLimit
       if(voice.stopAt!==undefined && at>=voice.stopAt) {finish(voice,true);continue;}
       launch(voice,at);
       if(!rawVoices.has(voice)) continue;
-      if(!audio.alive(voice.nativeId)) {finish(voice,false);continue;}
-      const value=gainOfVoice(voice,at);
+      if(!audio.alive(voice.nativeId)) {
+        if(voices || !voice.loop || voice.offset===0) {finish(voice,false);continue;}
+        voice.offset=voice.nativeId=0;
+        launch(voice,at);
+        if(!rawVoices.has(voice)) continue;
+      }
+      const value=gainOfVoice(voice,voices ? at+AHEAD : at);
       if(value!==voice.applied) {
-        if(!audio.gain(voice.nativeId,value)) {finish(voice,true);continue;}
+        if(!(voices ? voices.gain(voice.nativeId,value,AHEAD) : audio.gain(voice.nativeId,value))) {finish(voice,true);continue;}
         voice.applied=value;
       }
     }
+    begin();
   }
 
+  function admit(clip,streamed) {
+    const raw={duration:clip.count/clip.rate,sampleRate:clip.rate,channels:clip.channels,
+      ...(streamed && {streamed}),release() {
+        if(clips.delete(raw) && clip.made && !closed && !signal.aborted) voices.forget(clip.path);
+      }};
+    clips.set(raw,clip);
+    return raw;
+  }
   const backend = {
     get time() {return time();},
     async decode(bytes) {
       const clip=await descriptor(bytes);
       lifetime.signal.throwIfAborted();
-      const raw={duration:clip.count/clip.rate,sampleRate:clip.rate,channels:clip.channels,release() {clips.delete(raw);}};
-      clips.set(raw,clip);
-      return raw;
+      return admit(clip);
     },
+    // A player reads every file itself as it plays it. A stream is a packaged file, by its path, in one place at a time.
+    async openStream(path) {return admit(await clipOf(path,await readAll(path)),true);},
     createBus(parent) {
       const bus={gain:envelope(1,time()),setGain(value,seconds) {
         bus.gain.set(value,seconds,time());
@@ -373,20 +488,42 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,requireLimit
     },
     start(request,ended) {
       const clip=clips.get(request.sound);
-      if(!clip || request.rate!==1 || (request.loop && request.offset!==0) || (clip.compressed && request.offset!==0))
-        throw unsupported('Native audio does not support changing speed or seeking into a loop or compressed asset');
-      const offset=Math.round(request.offset*clip.rate);
-      if(offset>=clip.count) throw RangeError('Native audio offset exceeds its clip');
-      const at=time(),voice={clip,offset,bus:request.bus,loop:request.loop,pan:request.pan,
+      if(!clip || (request.rate!==1 && !voices)) throw unsupported('Native audio does not support changing speed');
+      // An older player goes to no place in a compressed file, so that is heard from its beginning again.
+      const offset=clip.compressed ? 0 : Math.min(clip.count-1,Math.round(request.offset*clip.rate));
+      const at=time(),voice={clip,offset,bus:request.bus,loop:request.loop,pan:request.pan,rate:request.rate,
+        from:request.offset,since:at,duration:request.sound.duration,
         gain:envelope(request.fadeIn>0 ? 0 : request.gain,at),ended,nativeId:0};
       if(request.fadeIn>0) voice.gain.set(request.gain,request.fadeIn,at);
       rawVoices.add(voice);
       try {launch(voice,at);}
       catch(error) {rawVoices.delete(voice);throw error;}
       return {
-        setGain(value,seconds) {voice.gain.set(value,seconds,time()); if(!seconds && !closed) update();},
-        setRate(value) {if(value!==1) throw unsupported('Native audio playback rate is fixed');},
-        setPan(value) {if(value!==voice.pan) throw unsupported('Native stereo pan is fixed for one voice');},
+        setGain(value,seconds) {
+          const now=time();
+          voice.gain.set(value,seconds,now);
+          if(seconds || closed) return;
+          if(!voices) {update();return;}
+          const level=gainOfVoice(voice,now);
+          if(voice.nativeId && level!==voice.applied && voices.gain(voice.nativeId,level,SMOOTH)) voice.applied=level;
+        },
+        setRate(value) {
+          if(!voices) {
+            if(value!==1) throw unsupported('Native audio playback rate is fixed');
+            return;
+          }
+          voice.from=placeOf(voice);voice.since=time();voice.rate=value;
+          if(voice.nativeId) voices.rate(voice.nativeId,value);
+        },
+        setPan(value) {
+          if(!voices) {
+            if(value!==voice.pan) throw unsupported('Native stereo pan is fixed for one voice');
+            return;
+          }
+          voice.pan=value;
+          if(voice.nativeId) voices.pan(voice.nativeId,value);
+        },
+        ...(voices && {position:()=>placeOf(voice)}),
         stop(seconds) {
           if(!seconds) finish(voice,true);
           else voice.stopAt=time()+seconds;
@@ -410,7 +547,7 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,requireLimit
       unsubscribe?.();untick?.();signal.removeEventListener('abort',retire);
       // A failed reset must not admit another mixer into stale native processing.
       if(limiterInstalled&&audio.state!=='closed'&&!signal.aborted&&!audio.limiter(null))throw Error('Native PCM dynamics could not retire');
-      if(gamePaused&&audio.state!=='closed'&&!signal.aborted&&!audio.pauseGame(false))throw Error('Native game audio pause could not retire');
+      if(playerPauses&&gamePaused&&audio.state!=='closed'&&!signal.aborted&&!audio.pauseGame(false))throw Error('Native game audio pause could not retire');
       owners.delete(audio);
     }
   };
@@ -430,7 +567,8 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,requireLimit
   function applyGamePause(wanted){
     if(wanted===gamePaused)return;
     time();
-    if(audio.pauseGame(wanted)!==true)throw Error('Native game audio transport refused');
+    if(!playerPauses) {if(wanted) rawVoices.forEach(hold);}
+    else if(audio.pauseGame(wanted)!==true)throw Error('Native game audio transport refused');
     gamePaused=wanted;active=audio.state==='running'&&!gamePaused;appliedMaster=undefined;
   }
   function gameTransport(method,reason='game'){
@@ -476,7 +614,7 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,requireLimit
   return Object.freeze({mixer:publicMixer,readBytes,readJson,dispose:retire,
     // This is the native linked-stereo PCM curve, not waveform-identical Web Audio.
     limitations:Object.freeze({limiterRequested:dynamics!==undefined,limiter:limiterInstalled,
-      dynamicPcm:false,arbitraryCodec:false,dynamicPan:false,playbackRate:false,
+      dynamicPcm:voices!==undefined,arbitraryCodec:false,dynamicPan:voices!==undefined,playbackRate:voices!==undefined,
       gamePause:gamePauseSupported,
       audioClock:'frame-observed host transport'}),
     snapshot:()=>Object.freeze({hostRefused,pendingVoices:[...rawVoices].filter(voice=>!voice.nativeId).length,

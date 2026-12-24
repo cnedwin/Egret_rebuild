@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/src/main/ets/pages/SurfaceViewport.ets",
+      "originRole": "First-party arithmetic of the HarmonyOS page that tells a game the size of its surface and what system bars and a cutout cover of it; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/harmonyos/viewport.test.mjs",
+      "originRole": "First-party behavior tests of a HarmonyOS game that fills its window, with the actual page arithmetic, genuine Engine and Wing sessions; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

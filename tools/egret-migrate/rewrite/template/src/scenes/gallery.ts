@@ -32,7 +32,9 @@ export function registerGallery(wing: WingContext): void {
         // What is larger than the room is shown smaller.
         const scale = Math.min(1, room.width / Math.max(1, root.width), room.height / Math.max(1, root.height));
         root.place({ scale });
-        words.set({ text: `${at + 1} / ${names.length}  ${name}` });
+        words.set({ text: `${at + 1} / ${names.length}  ${name}`, scale: 1 });
+        // On a narrow stage a long name is wider than the room between the buttons.
+        words.set({ scale: Math.min(1, (foot.width - 224) / Math.max(1, words.width)) });
         wing.state({ scene: 'gallery', skin: name });
       };
       if (names.length === 0) return;

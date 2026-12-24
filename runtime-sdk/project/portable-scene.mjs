@@ -13,6 +13,15 @@ import {createTextureResidency,materialColorPages} from './world-texture-residen
 const INSTANCE_MAGIC=0x39443345, MIXED_MAGIC=0x41443345, COMPOSABLE_MAGIC=0x42443345;
 
 const dimension = value => Number.isInteger(value) && value > 0 && value <= 16384;
+// The contact of a mouse, which a host has beside its fingers or alone.
+const MOUSE = 1;
+
+const voiceServices=['audioVoice','audioVoiceBegin','audioVoiceGain','audioVoiceRate','audioVoicePan','audioVoicePosition','audioStore','audioForget'];
+/** Whether a player has voices of version 1: a speed, a place to start from, and sounds that the game makes itself. */
+const hasAudioVoices=bridge=>bridge.audioVoiceVersion?.()===1&&voiceServices.every(key=>typeof bridge[key]==='function');
+
+/** The languages of the system as a page tells them: the language and the country of each, the preferred one first. */
+const pageLanguages=tags=>Object.freeze([...new Set(String(tags).split(',').filter(Boolean).map(tag=>tag.replace(/^([a-z]{2,3})-[A-Z][a-z]{3}(?=-)/,'$1')))]);
 
 // Native hosts consume an entire ArrayBuffer. Do not expose other packets or
 // image data from the same backing store when the game returns a subarray.
@@ -65,13 +74,15 @@ function bindPages(snapshot,platform,compressedEtc2Admitted) {
 }
 
 // Each immutable atlas snapshot belongs to the game. Fixed layouts bind only at open.
-export function createPortableScene(bridge, openGame, platform = 'Native', {dynamicViewport = false, advanced2D = false, alphaMask = false, affineClip = false, spineTintScreen=false, staticLayers=false, staticLayersWorldHud=false,srgbBlend=false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks = false,composableMetalHooks=false, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableMetalPost=false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false, composableSceneScale = false, composableIbl = false, composableAdvancedShadows = false, composableUvTransform = false, composableBillboards = false, composableLinearFog = false, composableSkyCube = false, composableWater=false, composableThinTransmission=false, waterRequiresPost=false,thinTransmissionRequiresPost=false, segmentedGeometry=false, adaptiveSamplers=false, adaptiveAnisotropy=false, sharedGameCapabilities = []} = {}) {
+export function createPortableScene(bridge, openGame, platform = 'Native', {dynamicViewport = false, advanced2D = false, alphaMask = false, affineClip = false, spineTintScreen=false, groupErase=false, staticLayers=false, staticLayersWorldHud=false,srgbBlend=false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks = false,composableMetalHooks=false, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableMetalPost=false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false, composableSceneScale = false, composableIbl = false, composableAdvancedShadows = false, composableUvTransform = false, composableBillboards = false, composableLinearFog = false, composableSkyCube = false, composableWater=false, composableThinTransmission=false, waterRequiresPost=false,thinTransmissionRequiresPost=false, segmentedGeometry=false, adaptiveSamplers=false, adaptiveAnisotropy=false, sharedGameCapabilities = []} = {}) {
   const synchronousLayers=typeof bridge.layerBake==='function'&&typeof bridge.layerRelease==='function'&&typeof bridge.layerEpoch==='function'&&typeof bridge.layerEnsure==='function';
   const asyncLayers=typeof bridge.hostStartLayer==='function'&&typeof bridge.hostCancel==='function'&&typeof bridge.hostTake==='function';
   const layersAdmitted=advanced2D===true&&staticLayers===true&&(synchronousLayers||asyncLayers);
   const maskAdmitted = advanced2D === true && alphaMask === true;
   const clipAdmitted = advanced2D === true && affineClip === true;
   const tintAdmitted=advanced2D===true&&spineTintScreen===true;
+  // The frames of tint version 2: they say what an eraser takes out of its effect group.
+  const eraseAdmitted=tintAdmitted&&groupErase===true;
   const compressedEtc2Admitted=compressedEtc2===true&&typeof bridge.uploadEtc2==='function';
   const mixedAdmitted = instancedWorld3D === true && mixedWorld3D === true;
   const composableAdmitted = mixedAdmitted && advanced2D === true && composableWorld3D === true;
@@ -122,14 +133,16 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
   const {assets,textResult}=createPlayerAssets(bridge,lifetime.signal);
   const {host: services, hostResult, callLayer} = createHostServices(bridge,lifetime.signal);
   const host = Object.freeze({
-    assets, signal:lifetime.signal, host:services,
+    assets, signal:lifetime.signal, host:services, platform,
+    ...(typeof bridge.languages==='function' && {languages:pageLanguages(bridge.languages())}),
     ...(fitAnisotropy && {worldAdaptiveAnisotropy:true}),
     ...(platform==='iOS' && typeof bridge.uploadMaterial==='function' && {worldMaterialCache:true}),
     sharedGameCapabilities:portableSharedGameCapabilities(bridge,[
-      ...Array.from(sharedGameCapabilities).filter(id=>id!=='world3d.instancing' && id!=='world3d.mixedMaterials' && id!=='world3d.composable' && id!=='world3d.composableLighting' && id!=='world3d.composableShadows' && id!=='world3d.composablePbrMaps' && id!=='world3d.composableParticles' && id!=='world3d.composableReflection' && id!=='world3d.composablePost' && id!=='world3d.composableSamplers' && id!=='world3d.composableAdvancedTransparency' && id!=='world3d.composableGlslHooks' && id!=='world3d.composableMetalHooks' && id!=='world3d.composableMetalPost' && id!=='world3d.composableTiledLights' && id!=='world3d.composableSsao' && id!=='world3d.composableCustomPost' && id!=='world3d.composableLargeInstances' && id!=='world3d.composableHdrInstances' && id!=='world3d.compressedEtc2' && id!=='world3d.composableSceneScale' && id!=='world3d.composableIbl' && id!=='world3d.composableAdvancedShadows' && id!=='world3d.composableUvTransform' && id!=='world3d.composableBillboards' && id!=='world3d.composableLinearFog' && id!=='world3d.composableSkyCube' && id!=='world3d.composableWater' && id!=='world3d.composableThinTransmission' && id!=='world3d.segmentedGeometry' && id!=='ui.alphaMask' && id!=='ui.affineClip' && id!=='ui.spineTintScreen' && id!=='ui.staticLayers' && id!=='ui.staticLayersWorldHud' && id!=='ui.srgbBlend'),
+      ...Array.from(sharedGameCapabilities).filter(id=>id!=='world3d.instancing' && id!=='world3d.mixedMaterials' && id!=='world3d.composable' && id!=='world3d.composableLighting' && id!=='world3d.composableShadows' && id!=='world3d.composablePbrMaps' && id!=='world3d.composableParticles' && id!=='world3d.composableReflection' && id!=='world3d.composablePost' && id!=='world3d.composableSamplers' && id!=='world3d.composableAdvancedTransparency' && id!=='world3d.composableGlslHooks' && id!=='world3d.composableMetalHooks' && id!=='world3d.composableMetalPost' && id!=='world3d.composableTiledLights' && id!=='world3d.composableSsao' && id!=='world3d.composableCustomPost' && id!=='world3d.composableLargeInstances' && id!=='world3d.composableHdrInstances' && id!=='world3d.compressedEtc2' && id!=='world3d.composableSceneScale' && id!=='world3d.composableIbl' && id!=='world3d.composableAdvancedShadows' && id!=='world3d.composableUvTransform' && id!=='world3d.composableBillboards' && id!=='world3d.composableLinearFog' && id!=='world3d.composableSkyCube' && id!=='world3d.composableWater' && id!=='world3d.composableThinTransmission' && id!=='world3d.segmentedGeometry' && id!=='ui.alphaMask' && id!=='ui.affineClip' && id!=='ui.spineTintScreen' && id!=='ui.groupErase' && id!=='ui.staticLayers' && id!=='ui.staticLayersWorldHud' && id!=='ui.srgbBlend'),
       ...(maskAdmitted ? ['ui.alphaMask'] : []),
       ...(clipAdmitted ? ['ui.affineClip'] : []),
       ...(tintAdmitted ? ['ui.spineTintScreen'] : []),
+      ...(eraseAdmitted ? ['ui.groupErase'] : []),
       ...(layersAdmitted ? ['ui.staticLayers'] : []),
       ...(layeredHudAdmitted?['ui.staticLayersWorldHud']:[]),
       ...(codedAdmitted?['ui.srgbBlend']:[]),
@@ -175,6 +188,18 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
       alive:id=>!lifetime.signal.aborted && Boolean(bridge.audioAlive(id)),
       stop:id=>!lifetime.signal.aborted && Boolean(bridge.audioStop(id)),
       master:value=>!lifetime.signal.aborted && Boolean(bridge.audioMaster(value)),
+      ...(hasAudioVoices(bridge)&&{voices:Object.freeze({
+        play(path,{first=0,count=0,start=0,loop=false,gain=1,pan=0,rate=1}={}) {
+          return paused || audioRetiring || lifetime.signal.aborted ? 0 : bridge.audioVoice(path,first,count,start,loop,gain,pan,rate);
+        },
+        begin:()=>!lifetime.signal.aborted && Boolean(bridge.audioVoiceBegin()),
+        gain:(id,value,seconds=0)=>!lifetime.signal.aborted && Boolean(bridge.audioVoiceGain(id,value,seconds)),
+        rate:(id,value)=>!lifetime.signal.aborted && Boolean(bridge.audioVoiceRate(id,value)),
+        pan:(id,value)=>!lifetime.signal.aborted && Boolean(bridge.audioVoicePan(id,value)),
+        position:id=>lifetime.signal.aborted ? -1 : bridge.audioVoicePosition(id),
+        store:(name,bytes)=>!lifetime.signal.aborted && Boolean(bridge.audioStore(name,bytes)),
+        forget:name=>!lifetime.signal.aborted && Boolean(bridge.audioForget(name))
+      })}),
       ...(typeof bridge.audioGamePause==='function'&&{pauseGame:paused=>typeof paused==='boolean'&&!lifetime.signal.aborted&&!audioRetiring&&bridge.audioGamePause(paused)===true}),
       ...(typeof bridge.audioLimiter==='function'&&{limiter:settings=>!lifetime.signal.aborted&&Boolean(settings===null
         ?bridge.audioLimiter(false,0,0,1,0,0):bridge.audioLimiter(true,settings.threshold,settings.knee,settings.ratio,settings.attack,settings.release))})
@@ -187,10 +212,10 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
       return () => globalThis.clearTimeout(id);
     }
   });
-  const encoder = createCapturedProjectEncoder({alphaMask:maskAdmitted,affineClip:clipAdmitted,spineTintScreen:tintAdmitted});
+  const encoder = createCapturedProjectEncoder({alphaMask:maskAdmitted,affineClip:clipAdmitted,spineTintScreen:tintAdmitted,groupErase:eraseAdmitted});
   const contacts = new Map();
   const resident = new Map();
-  let opening, game, closing, layout, atlas=bindPages([],platform,compressedEtc2Admitted), pendingCapture, issuedFrame, pagesDirty = false, paused = false, retiringContacts = false;
+  let opening, game, closing, layout, atlas=bindPages([],platform,compressedEtc2Admitted), pendingCapture, issuedFrame, pagesDirty = false, paused = false, retiringContacts = false, mouseOver = false;
   // A timing window belongs to this foreground native session. The controller itself
   // stays in the optional World3D adapter, outside every 2D-only dependency graph.
   let worldTiming;
@@ -346,9 +371,10 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
     return layerPlanner.recover().then(()=>true);
   }
 
-  function emit(type, id, point, previous = point) {
+  function emit(type, id, point, previous = point, held) {
     game?.input?.(Object.freeze({
-      type, id, x:point.x, y:point.y, dx:point.x-previous.x, dy:point.y-previous.y
+      type, id, x:point.x, y:point.y, dx:point.x-previous.x, dy:point.y-previous.y,
+      ...(point.pointerType && {pointerType:point.pointerType}), ...held
     }));
   }
 
@@ -386,6 +412,50 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
       else emit(type,id,point,previous);
     }
     return true;
+  }
+
+  const stagePoint = (x, y, width, height) => layout && [x,y,width,height].every(Number.isFinite) && width > 0 && height > 0
+    ? {x:x/width*layout.width, y:y/height*layout.height, inside:x >= 0 && y >= 0 && x < width && y < height} : undefined;
+
+  /**
+   * What the mouse of a computer does: `button` is the one that went down or up, by its number in a page, and `buttons`
+   * has a bit for each that is held. While it holds one it is a contact, for which another button is a move, as in a
+   * page. When it holds none the game is told where it is, and when it has left the stage.
+   */
+  function pointer(type, x, y, width, height, button, buttons, keys) {
+    const at = stagePoint(x,y,width,height);
+    if (!game || paused || closing || retiringContacts || !at || !['down','move','up','leave','cancel'].includes(type)) return false;
+    const point = {x:at.x, y:at.y, pointerType:'mouse'}, previous = contacts.get(MOUSE), held = {button, buttons, ...keys};
+    if (!previous && type !== 'down') {
+      const over = at.inside && type !== 'leave' && type !== 'cancel';
+      if (typeof game.hover !== 'function' || (!over && !mouseOver)) return false;
+      mouseOver = over;
+      game.hover(Object.freeze({type:over ? 'move' : 'leave', id:MOUSE, ...point, buttons, ...keys}));
+    } else if (!previous) {
+      if (!at.inside || contacts.size >= 10) return false;
+      contacts.set(MOUSE,point);
+      emit('down',MOUSE,point,point,held);
+    } else if (type === 'cancel') {
+      contacts.delete(MOUSE);
+      emit('cancel',MOUSE,previous);
+    } else {
+      if (type === 'leave') return false;
+      const last = type === 'up' && !buttons;
+      if (last) contacts.delete(MOUSE);
+      else contacts.set(MOUSE,point);
+      emit(last ? 'up' : 'move',MOUSE,point,previous,held);
+      // Let go of beside the stage, it is no longer over it.
+      if (last && !at.inside) pointer('leave',x,y,width,height,-1,0,keys);
+    }
+    return true;
+  }
+
+  /** The wheel of that mouse, or two fingers on a trackpad, in the pixels of a page. True when the game took it. */
+  function wheel(x, y, width, height, deltaX, deltaY, keys) {
+    const at = stagePoint(x,y,width,height);
+    if (!game || paused || closing || !at?.inside || typeof game.wheel !== 'function' ||
+        !Number.isFinite(deltaX) || !Number.isFinite(deltaY)) return false;
+    return game.wheel(Object.freeze({x:at.x, y:at.y, deltaX, deltaY, ...keys})) === true;
   }
 
   function validateWorldProfile(world) {
@@ -750,7 +820,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
     return layout;
   }
   return Object.freeze({
-    start, publish, touch, cancelTouches, textResult, hostResult, confirmFrame, retireFrame, resize, captureReady,hasStaticLayers:()=>Boolean(layerPlanner),
+    start, publish, touch, pointer, wheel, cancelTouches, textResult, hostResult, confirmFrame, retireFrame, resize, captureReady,hasStaticLayers:()=>Boolean(layerPlanner),
     restoreLayers:epoch=>prepareLayerEpoch(epoch,false),restoreLayersSync:epoch=>prepareLayerEpoch(epoch,true),
     keyEvent(type,sample){if(!game||paused||closing||typeof game.dispatchKey!=='function')return false;return game.dispatchKey(type,sample)===true;},
     editorEvent(event) {

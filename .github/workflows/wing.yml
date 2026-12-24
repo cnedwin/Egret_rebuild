@@ -41,18 +41,20 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        # Keep one browser process per test file. Windows software rendering
-        # can take over six minutes for the studio replay alone.
-        part: [1, 2, 3, 4, 5, 6]
+        # Keep one browser process per test file. Enough parts that each usually
+        # takes half of the deadline: one runner can be twice as slow as another.
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
         exclude:
-          - { os: ubuntu-latest, part: 5 }
-          - { os: ubuntu-latest, part: 6 }
+          - { os: ubuntu-latest, part: 7 }
+          - { os: ubuntu-latest, part: 8 }
+          - { os: ubuntu-latest, part: 9 }
+          - { os: ubuntu-latest, part: 10 }
         include:
           - os: ubuntu-latest
-            total: 4
+            total: 6
             browser: /usr/bin/google-chrome
           - os: windows-latest
-            total: 6
+            total: 10
             browser: C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe
     runs-on: ${{ matrix.os }}
     # Keep the same job deadline and run the full suite on each OS.
@@ -79,7 +81,7 @@ jobs:
       - run: test -f "$WING_TEST_BROWSER_EXE"
       # The runner's browser version, WebGL renderer and WebGPU, for a log to tell a runner without a GPU from a fault.
       - run: node scripts/browser-info.mjs
-      - run: node scripts/test-shard.mjs ${{ matrix.part }}/${{ matrix.total }}
+      - run: node scripts/test-shard.mjs ${{ matrix.part }}/${{ matrix.total }} --runner ${{ matrix.os }}
 
   windows-installer:
     if: (github.ref_type != 'tag' || github.repository == 'cnedwin/Egret_rebuild') && !inputs.tag && !inputs.source_commit

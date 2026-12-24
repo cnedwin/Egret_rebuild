@@ -100,8 +100,13 @@ declare module '@egret/android-player-project' {
     /** Claim the next system Back once. A newer overlay resolves the previous wait with false. */
     waitForBack(signal?: AbortSignal): Promise<boolean>;
     edit(text: string): void;
+    /**
+     * `password` hides what is typed, on a host with the capability `host.textEditorPassword`. It has one line. On a host
+     * with `host.textEditorValue`, `onFocus` gets what writes into the field while it is open. Words that are being
+     * composed stay until they are done.
+     */
     editText(options?: {text?: string; multiline?: boolean; inputMode?: 'text' | 'tel'; maxLength?: number;
-      digitsOnly?: boolean; onFocus?: () => void; onChange?: (value: string) => void}, signal?: AbortSignal): Promise<
+      digitsOnly?: boolean; password?: boolean; onFocus?: (editor?: {setText(text: string): void}) => void; onChange?: (value: string) => void}, signal?: AbortSignal): Promise<
       {status: 'confirmed'; text: string} | {status: 'canceled'}>;
     state(value: unknown): void;
     playSound(assetPath: string): void;
@@ -146,6 +151,7 @@ declare module '@egret/android-player-project' {
     projectMaskVersion?(): number;
     /** Independent actual EGR7 rendering capability. */
     projectClipVersion?(): number;
+    /** Independent actual EGR8 rendering capability. 2 also draws the erasers of an effect group. */
     projectTintVersion?(): number;
     /** Replies are retrieved once by request ID. */
     hostStart?(id: number, action: string, json: string): boolean;

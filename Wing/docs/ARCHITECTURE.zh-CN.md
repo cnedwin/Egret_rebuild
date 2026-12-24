@@ -90,7 +90,11 @@ Wing/
 │   ├── model-cli.mjs             # 用 Tripo 或 Meshy 的命令行工具为槽位做模型
 │   ├── multimodal-byok.mjs       # 13 家多模态厂商网关与本地 CLI 自动检测/安装管理器
 │   ├── memory-engine.mjs         # 四层活体记忆、@pinned 手感锁与修订历史引擎
-│   ├── legacy-migrator.mjs       # Egret 5.x (EXML/RES/EUI) 工程扫描与升维迁移器
+│   ├── egret5-check.mjs          # 一个白鹭 5 工程文件夹能不能导入，缺什么
+│   ├── egret5-import.mjs         # 白鹭 5 游戏进入 Wing 的过程：看原作、建工程、重写、对照
+│   ├── egret5-rewrite.mjs        # Agent 一轮轮重写游戏，每轮之后由 Wing 检查
+│   ├── egret5-steps.mjs          # 在碰不到别处的进程里播放 Agent 写的步骤脚本
+│   ├── migrate-tool.mjs          # Wing 怎样运行 Egret Migrate：用仓库里的，或者下载并核对
 │   ├── codirector.mjs            # 主动副导演与三角色体检建议生成器
 │   ├── mcp-server.mjs            # Streamable HTTP (/mcp) JSON-RPC 调度器
 │   └── qr-svg.mjs                # 零依赖局域网扫码 SVG 二维码生成器
@@ -184,6 +188,7 @@ Wing/
 | 回收站 | `POST /api/projects/:id/delete`、`GET /api/trash`、`POST /api/trash/:entry/restore`、`purge` | 把项目移入回收站、恢复或彻底删除 |
 | 构建 | `GET /api/builds`、`POST /api/builds/:id/stop`、`POST /api/builds/:id/resume`、`GET /api/build-queue` | 进行中和已结束的构建；停止一次构建；让暂停的构建继续，或接管没做完的新游戏构建；这个主目录的全部构建列表 |
 | 引擎版本 | `GET /api/engines?project=:id`、`POST /api/projects/:id/engine` | 游戏可用的发布版与它自己的选择；选择一个发布版或 Wing 自带引擎 |
+| 白鹭 5 游戏 | `POST /api/egret5/check`、`GET`/`POST /api/egret5/imports`、`GET /api/egret5/imports/:id`、`POST /api/egret5/imports/:id/stop`、`resume`、`rewrite`、`review`、`remove`、`GET /api/egret5/imports/:id/files/…` | 检查旧工程的文件夹、导入、重写、和原作对照，读取画面和报告 |
 | 体检 | `GET /api/projects/:id/health`、`POST /api/projects/:id/health/check`、`GET /api/health-summary` | 游戏的上线准备、搭建步骤、最近的试玩与评审、商店与玩家数据；项目主页的摘要 |
 | 新建游戏 | `POST /api/projects/spark-create` | 按描述一次写出新游戏 |
 | 开工前的一页说明 | `POST /api/briefs`、`GET`/`DELETE /api/briefs/:id`、`POST /api/briefs/:id/looks`、`revise`、`build`、`GET /api/briefs/:id/files/:name`、`GET /api/projects/:id/brief` | 把描述读成一页说明，画目标画面，修改它，按它开工，以后再看 |
@@ -223,7 +228,7 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
 
 每个游戏使用自己的引擎版本，在工作台项目切换框旁的引擎菜单里选择。菜单列出白鹭引擎最新的五个发布版（新版在前）和 Wing 自带的引擎。更换只影响这一个游戏；这款游戏正在搭建时，要等搭建结束才能换。
 
-- **选择。** `wing.project.json` 里的 `engine` 是一个发布版，例如 `"7.0.7"`，或者 `"builtin"`，即 `vendor/` 里 Wing 自带的引擎。没有这一项的游戏使用这台 Wing 已准备好的最新兼容发布版；在有这样的版本之前使用 Wing 自带引擎。打开引擎菜单时，如果有更新的兼容发布版，Wing 开始下载它。游戏的副本保留原来的选择。为只读模板选择引擎时，Wing 先把它复制到创作者的工作区，和修改模板的其他操作一样。
+- **选择。** `wing.project.json` 里的 `engine` 是一个发布版，例如 `"7.0.7"`，或者 `"builtin"`，即 `vendor/` 里 Wing 自带的引擎。写明的发布版正好是 Wing 自带的那一版时，在下载它之前就用自带的这一份。没有这一项的游戏使用这台 Wing 已准备好的最新兼容发布版；在有这样的版本之前使用 Wing 自带引擎。打开引擎菜单时，如果有更新的兼容发布版，Wing 开始下载它。游戏的副本保留原来的选择。为只读模板选择引擎时，Wing 先把它复制到创作者的工作区，和修改模板的其他操作一样。
 - **最低版本。** `server/engine-versions.mjs` 里的 `ENGINE_MINIMUM` 是 Wing 运行时能用的最早发布版，即 7.0.7：`public/runtime/wing-sdk.mjs` 用到 7.0.6 之后才合并的 CSS 字体列表与 `game.fontFamily`、`afterFrame`、模态界面下让位的触屏按键、3D 游戏重开时清理场景和音乐修复。更早的发布版以灰色列出并写明原因，不能选择，服务端也拒绝它们。打包之后，发布版还必须提供 Wing 打包的每个入口和 Wing 运行时读取的每个名称（`server/engine-packer.mjs` 里的 `WING_ENGINE_EXPORTS`），否则按缺少的部分判为不兼容。
 - **版本列表。** 读取 npm 仓库里 `@egret/engine` 的文档，只取正式发布版，不取预发布版。连不上 npm 时，读取本仓库在 GitHub 上的发布：标签为 `v<版本>` 且附有引擎 npm 包的发布；其他产品的标签不算引擎发布。列表保存在 `<Wing 主目录>/engines/versions.json`，六小时内不重读；离线时无论多旧都照用。
 - **下载。** 发布版的五个软件包（`@egret/contracts`、`runtime`、`engine`、`project`、`spine`）从 npm 下载，逐个按 npm 的 `dist.integrity` 校验。连不上 npm 时，从 GitHub 发布的 `npm-egret-*.tgz` 文件下载，逐个按 GitHub 给出的 SHA-256 摘要校验，没有摘要时按该发布的 `release.json` 校验。Wing 拒绝缺少校验值的文件，只复用已校验的下载。与记录不符的文件被拒绝，也不会改从别处再取。解包时不运行任何东西：没有生命周期脚本，不接受链接，不接受软件包以外的路径。引擎导入的第三方包（robust-predicates 3.0.3）使用 Wing 自己同一确切版本的副本，没有时从 npm 下载并同样校验。
@@ -614,7 +619,7 @@ Wing 做出的游戏画面可能看起来完成了，却仍让玩家去猜：订
 
 Wing 导出的游戏此前带着引擎的图标，标题里也是引擎的名字。小游戏用的是游客 AppID 和占位的广告单元，试玩广告的按钮会把玩家带到引擎的代码仓库，源码包里既没有游戏的美术和音效，也没有它的测试，还在游戏画面底部盖了一条引擎的署名。现在商店展示的游戏信息都是游戏自己的（`server/release-kit.mjs`）。
 
-- **release.json。** 游戏的名字、一句话简介和商店详细介绍（中英文各一份）、关键词和版本号，由 Agent 在做完游戏时写好：上线准备会连同一个图片槽位 `icon` 一起要求它，修改时 Agent 写的 `release.json` 也会和其余改动一起带回。平台发给创作者的编号（微信和抖音的 AppID 与激励视频广告单元）、商店链接和隐私联系方式属于创作者，在发布面板里填写（`src/ReleasePanel.tsx`，`GET`/`PUT /api/projects/:id/release`）。Agent 的修改不会抹掉它们；商店不接受的内容会被拒绝：不是三段数字的版本号、不是网址的链接、含有字母、数字、`-` 和 `_` 以外字符的编号。文件里缺的项取自游戏本身：名字取自文字表的 `title` 行和 `wing.project.json`，简介取自 `wing.game.json`。
+- **release.json。** 游戏的名字、一句话简介和商店详细介绍（中英文各一份）、关键词和版本号，由 Agent 在做完游戏时写好：上线准备会连同一个图片槽位 `icon` 一起要求它，修改时 Agent 写的 `release.json` 也会和其余改动一起带回。平台发给创作者的编号（微信和抖音的 AppID 与激励视频广告单元）、商店链接、隐私联系方式和游戏要访问的服务器属于创作者，在发布面板里填写（`src/ReleasePanel.tsx`，`GET`/`PUT /api/projects/:id/release`）。Agent 的修改不会抹掉它们；商店不接受的内容会被拒绝：不是三段数字的版本号、不是网址的链接、含有字母、数字、`-` 和 `_` 以外字符的编号、不以 `https://` 或 `wss://` 开头的服务器。文件里缺的项取自游戏本身：名字取自文字表的 `title` 行和 `wing.project.json`，简介取自 `wing.game.json`。
 - **图标。** 槽位 `icon`（或 `app-icon`、`game-icon`）画好的图；没有时用游戏名的第一个字，配上由名字算出的颜色，生成一个 SVG 图标。
 - **导出。** 试玩网页和源码包以游戏第一语言的名字作为标题，以简介作为描述，并使用游戏的图标和这种语言。试玩广告的按钮跳到商店链接，没有链接就不跳转。小游戏带上对应平台的 AppID 和广告单元：为抖音启动开发者工具时用抖音的。没有广告单元时不放广告，直接发放奖励；包里的 README 会写明上传前还差什么。源码包现在包含完整的游戏：`assets/`（序列帧表里的帧改用页面的相对地址）、每个槽位都指向自己文件的 `slots.json`、规则测试、design.md、plan.json 和 release.json。它的页面带有网页应用清单，手机可以把游戏添加到主屏幕；画面上不再盖任何东西，引擎的署名放在游戏的制作人员表和许可声明里。
 - **浏览器模块打包。** 单文件 HTML 和源码 ZIP 的试玩页都用 esbuild 打包从 `src/main.ts` 引用到的模块，保留模块的私有作用域、导入别名和顶层 `await`。HTML 使用嵌入页面的所选引擎。通过 HTTP 打开源码 ZIP 的试玩页时，页面加载包内的引擎、Wing 运行时和素材。两种导出都会收录素材槽所指向的本地文件。
@@ -801,6 +806,19 @@ Wing 同时记录相机变化和截图前后的帧号。对于能唯一确定且
 - **游戏**保留它的 id、名字、`assets/` 中的图片、锁定参数和 Wing 对它的记忆。新的模块、手感参数、数据表、槽位、设计文档、计划和规则测试替换旧的，商店页也用新的，其中创作者自己填的编号和链接保留；布局清空。以前旧的规则测试会留下来，然后因为模块已经不在而失败。设定集里记的规模、系统这类做法换成新游戏的，创作者自己写的内容保留。新版本是下一个修订版本，旧版本留在修订历史里。
 
 没有 AI 时，请求以 `AI_UNAVAILABLE` 拒绝，不会用离线玩法顶替这个游戏。
+
+### 白鹭 5 游戏
+
+一次导入把 [Egret Migrate](../../tools/egret-migrate/README.zh-CN.md) 1.5.0 当命令来运行，每次都是一个单独的进程，停止时连同它的浏览器一起结束。旧工程的任何东西都不会载入服务端。Wing 主目录的 `imports/<id>/` 里，`import.json` 记着导入做到哪里，`study/` 放着画面，还有最近几次对照。中途关掉 Wing，再打开时这次导入是停下的状态，可以接着做。
+
+- **工具**（`migrate-tool.mjs`）。在仓库里运行时用 `tools/egret-migrate`。装好的 Wing 从 npm 把 `@egret/migrate` 1.5.0 和 TypeScript 5.9.3 下载到主目录的 `tools/`，逐个按 `dist.integrity` 核对；编译器还要和迁移工具核对过的那一份摘要一致。Wing 自带的引擎就是 7.5.0 时直接用它，否则由 `EngineVersions` 提供。每个工具都用路径写给命令，命令不会到旧工程里去找。
+- **检查**（`egret5-check.mjs`）只读文件夹，不运行任何东西：是哪个工程，有没有源码和引擎模块，版本够不够新、能不能运行原作。工具后来自己拒绝的情况，也换成好懂的话，和它的原话放在一起。
+- **看原作和建工程**（`egret5-import.mjs`）。`study` 在断网的无头浏览器里运行原作。运行不了的工程仍然可以建，但要等原作运行过、对照过，这次导入才会算作完成。每条命令都写进一个新的文件夹，Wing 意外退出后还在运行的旧命令因此弄不坏下一次的结果。`rewrite` 的文件夹 Wing 不会列出来，写完整了才变成工程。工程有第一个版本“白鹭 5 导入基线”，对话里的第一条说明游戏还没有重写。接着做时，只要旧工程文件的名字、大小和时间都没变，就沿用拍好的画面；它自己的工具生成的东西不算。没有画面时建好的工程，等原作运行过以后，画面会放进 `design/original/screens`，工程里别的东西不动。
+- **一轮轮重写**（`egret5-rewrite.mjs`）。先留一个备份，Agent 就在工程文件夹里写；一次最多 40 轮，同一个会话最多五轮。请求里点明文件夹中的说明、计划和台账，说明在 Wing 里有什么不同（它自己不运行命令，步骤脚本放在 `design/steps`），再列出上一次检查的结果：类型错误、没通过的测试、工具不认的台账条目、对照的文字和差得最多的三个画面的图，以及还有条目没着落的文件。通过接口调用的模型，除了任何游戏里都能写的文件，在这里还可以写台账和步骤脚本。
+- **每轮之后的检查**：类型检查、游戏的测试、导出网页版，再用全部步骤脚本运行 `egret-migrate review`。台账都有着落、画面也一致时，再换两种屏幕各对照一次。有条目有了着落、有画面更接近、有错误消失，这一轮就算有进展；连着两轮没有进展就停下。
+- **步骤脚本**（`egret5-steps.mjs`）是 Agent 写的程序，而 Egret Migrate 会把要播放的文件载入自己。所以交给它的是 Wing 的文件，再由这个文件在带 `--permission` 的 Node 进程里运行 Agent 的脚本：那个进程只能读 `design/steps` 的一份副本，没有网络，读不了别的文件，不能启动进程，也看不到 Wing 的环境变量。播放器的调用走一条通道，要在页面里运行的函数以文本传过去。
+- **完成**的意思是：台账每一条都有着落，最后一次对照连同另外两种屏幕都通过，而且对照的就是现在这个游戏，这由 `src/`、`assets/`、数据文件和台账的摘要判断。怎样算有着落由 Egret Migrate 决定：没写位置、写的位置不在游戏里，或者少了原因的条目，都算没有着落，工作台会列出来。工作台只看导入记录，不看 Agent 怎么说。没到这一步就结束的重写，算作没有做完的构建。
+- **报告**在显示时带有内容策略，只允许它自己的样式和图片，不允许脚本。通过 Wing 只能读到导入的画面和报告，读不到旧游戏的网页。
 
 ### 玩法基因
 

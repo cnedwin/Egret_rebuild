@@ -3,6 +3,7 @@
 // owned by the test that behaves as WeChat documents it. The keyboard is passed as an option; no global is replaced.
 // WeChat itself, its keyboard and its input methods are met only on a phone or in WeChat DevTools, not here.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { createWechatTextInput } from '@egret/engine/web/wechat-text-input';
 
@@ -222,4 +223,33 @@ test('WT05 dispose leaves nothing on wx; errors of callbacks are reported; what 
   // In Node there is no wx: the input needs one given.
   assert.throws(() => createWechatTextInput(), { code: 'BROWSER_TEXT_INPUT_SURFACE' });
   other.dispose();
+});
+
+// Break caught: a Douyin mini game, which has the keyboard of WeChat under the name tt, given none.
+test('WT06 without a keyboard given, the one of the platform is used, in WeChat and in Douyin', () => {
+  // A process of its own has the global of a platform; this one keeps its globals as they are.
+  const program = `
+    const calls = [], listeners = {}, listen = name => listener => (listeners[name] = listener);
+    globalThis[process.argv[1]] = {
+      showKeyboard: options => calls.push(['show', options.defaultValue, options.maxLength]),
+      hideKeyboard: () => calls.push(['hide']),
+      onKeyboardInput: listen('input'), onKeyboardConfirm: listen('confirm'), onKeyboardComplete: listen('complete')
+    };
+    const { createWechatTextInput } = await import('@egret/engine/web/wechat-text-input');
+    createWechatTextInput().open({
+      x: 0, y: 0, width: 100, height: 40, value: 'a', maxLength: 3, onCommit: value => calls.push(['commit', value])
+    });
+    listeners.input({ value: 'abcd' });
+    listeners.confirm({ value: 'abc' });
+    console.log(JSON.stringify(calls));
+  `;
+  for (const name of ['wx', 'tt']) {
+    const { status, stdout, stderr } = spawnSync(
+      process.execPath,
+      ['--input-type=module', '--eval', program, '--', name],
+      { cwd: new URL('../..', import.meta.url), encoding: 'utf8' }
+    );
+    assert.equal(status, 0, stderr);
+    assert.deepEqual(JSON.parse(stdout), [['show', 'a', 3], ['hide'], ['commit', 'abc']], name);
+  }
 });

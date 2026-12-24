@@ -11,6 +11,7 @@ import { buildMobile, exportMobile, mobileDoctor } from '../server/mobile-build.
 import { mobileCli } from '../server/mobile-cli.mjs';
 import { encodePng } from '../server/motionforge/lib/png.mjs';
 import { needPcKit, pcDoctor, pcPlatform } from '../server/pc-build.mjs';
+import { writeRelease } from '../server/release-kit.mjs';
 import { bundler } from '../server/rsdk-build.mjs';
 import { isolateWingHome } from './wing-home.mjs';
 
@@ -162,6 +163,7 @@ test('a PC build packages the game with the host it is given', {
     disc.set([240, 200, 60, (x - 63.5) ** 2 + (y - 63.5) ** 2 < 64 ** 2 ? 255 : 0], at);
   }
   fs.writeFileSync(path.join(projectDir, 'assets', 'icon.png'), encodePng({ width: 128, height: 128, data: disc }));
+  writeRelease(projectDir, { pc: { post: false } });
   const hostDir = fs.mkdtempSync(path.join(home, 'host-'));
   t.after(() => fs.rmSync(hostDir, { recursive: true, force: true }));
   const host = path.join(hostDir, process.platform === 'win32' ? 'egret-desktop.exe' : 'egret-desktop');
@@ -202,6 +204,9 @@ test('a PC build packages the game with the host it is given', {
   assert.equal(scene.id, result.appId);
   assert.equal(scene.title, result.name);
   assert.ok(fs.statSync(path.join(data, 'scene', 'scene.js')).size > 1000);
+  // The game asks for the look of the page.
+  assert.equal(scene.post, false);
+  assert.equal(result.postSkipped, undefined);
   // The drawn icon is the package's: the window's on every system, and the bundle's or the executable's.
   assert.equal(scene.icon, 'desktop-icon.png');
   assert.equal(result.package.icon.edge, 128);

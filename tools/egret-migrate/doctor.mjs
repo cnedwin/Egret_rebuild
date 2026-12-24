@@ -147,7 +147,8 @@ export function engineFeatures(bytes) {
     textInput: /\bcreateBrowserTextInput\b/.test(text),
     particles: /\bcreateParticleEmitter\b/.test(text),
     gestures: /\bcreateGestures\b/.test(text),
-    semantics: /\bcreateUiSemantics\b/.test(text) && /\bcreateBrowserSemantics\b/.test(text)
+    semantics: /\bcreateUiSemantics\b/.test(text) && /\bcreateBrowserSemantics\b/.test(text),
+    skinUi: /\bcreateSkinUi\b/.test(text)
   };
 }
 
@@ -274,7 +275,9 @@ export async function runDoctor({ cwd = process.cwd(), engine } = {}) {
     );
   if (!esbuildVersion)
     recommendations.push(
-      'Install esbuild (`npm i -D esbuild`) or pass `--esbuild <path>` for `convert` and `rebuild`.'
+      lacks.renderer
+        ? 'Install esbuild (`npm i -D esbuild`): `study` and `port` build their renderer with it in a checkout of the sources, and `convert` and `rebuild` need it everywhere.'
+        : 'Only `convert` and `rebuild` need esbuild (`npm i -D esbuild`, or `--esbuild <path>`). `port` and a rewrite (`study`, `rewrite`, `review`) do without it.'
     );
   if (!engineInfo) recommendations.push(engineInstallHint(engine));
   else if (!engineInfo.version || !engineInfo.version.startsWith('7.'))
@@ -283,7 +286,11 @@ export async function runDoctor({ cwd = process.cwd(), engine } = {}) {
     );
   else if (!engineInfo.features.bitmapfont || !engineInfo.features.textInput)
     recommendations.push(
-      'For `convert` and `rebuild`, rebuild `egret2d.mjs` with `--with migrate-full` if your game uses BitmapLabel/BitmapText or EditableText/TextInput. `port` works with the plain bundle.'
+      'Only `convert` and `rebuild` need an `egret2d.mjs` built with `--with migrate-full`, if your game uses BitmapLabel/BitmapText or EditableText/TextInput. `port` and a rewrite work with the plain bundle.'
+    );
+  if (!lacks.engine && !engineInfo.features.skinUi)
+    recommendations.push(
+      'A rewrite draws its interfaces with `createSkinUi`, which this `egret2d.mjs` does not have. Egret 7.5.0 and newer have it: install `@egret/2d@7.5.0` anew. In Wing, the project needs that version too.'
     );
   if (lacks.playwright)
     recommendations.push(

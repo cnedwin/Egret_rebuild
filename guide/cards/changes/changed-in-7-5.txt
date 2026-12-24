@@ -1,0 +1,34 @@
+---
+id: changed-in-7-5
+title: What changed in 7.5 for screens, text, pictures and effects
+applies: [play, engine, web]
+triggers: ["7.5", "7.5.0", "升级到 7.5", "7.5 release notes", "升级到 7.5.0", "7.5 有什么变化", "7.5 新功能"]
+local: []
+baseline: 7.5.0
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/skin.ts, line: 4, commit: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141, pin: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141 }
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/skin-ui.md, line: 1, commit: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141, pin: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141 }
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/play/playText.ts, line: 63, commit: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141, pin: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141 }
+engine: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141
+---
+
+# What changed in 7.5 for screens, text, pictures and effects
+
+Engine 7.5.0 adds screens built from a design and lifts limits that games ran into with older art.
+
+- Build menus, shops, bags and settings with `createSkinUi(game, …)`: skins with states, lists that make only the rows in view, popups, toasts and text fields. See `skin-ui`, `skin-lists` and `skin-windows`, and `eui-to-skin-ui` for the EXML of Egret 5.
+- Pass `stroke`, `strokeColor` and `shadow` to `game.text`. See `text-outline`.
+- Load PNGs as they are. Palettes, greys, 16-bit channels, interlacing and colour profiles need no conversion. See `picture-decode`.
+- Put up to 32 blurs, colour changes, glows and shape masks in a frame, and four times as many triangles inside clips. A frame over a budget is not drawn, `onWarning` is told why, and the game goes on; it used to stop. See `effect-groups` and `hud-geometry-budget`.
+- Pass `orientation: 'portrait'` or `'landscape'` to `play` or `createBrowserGame` for a game that is made for one way of holding a phone. The picture turns by a right angle when the window lies the other way. See `screen-orientation`.
+- Pass `frameRate: 30` to save power, and set `game.frameRate` to change it in the settings of a game. See `frame-rate`.
+- Pass `pixelRatio: 'screen'` to draw as many pixels as the screen shows, also in a large window. See `play-resolution`.
+- Leave a game for minutes and come back: it goes on, where the WebGL2 Host used to stop with `WEBGL2_SYNC_TIMEOUT` after thirty seconds. See `context-loss`.
+- Fill the window with `fit: 'expand'` or a `fixed` fit without a line of the page at its edges. See `mobile-viewport`.
+- Change large titles as often as you like. Words that are gone make room for new ones, where new ones used to stay away once 16 MiB had been drawn.
+- Rely on `game.after` and `game.every` for whole frames: a timer of six frames rings on the sixth.
+- Fill shapes with gradients of any size. They follow the shape without stray colours, and a glow costs tens of triangles instead of thousands. See `geometry-budget-2d`.
+- Check gradient boxes that are turned and no square. `Matrix.createGradientBox` turns first and scales afterwards. If you swapped the width and height to make up for the old order, swap them back.
+- Centre a line of an Egret 5 bitmap font with `BitmapGlyph.lineHeight`. See `bitmap-fonts`.
+
+升级到 7.5.0 后，新的界面用 `createSkinUi` 搭建，旧的界面照常运行。过去为转了角度的渐变框调换过宽和高的，请改回来。一帧超出上限不再让游戏停住，测试时接上 `onWarning` 才看得到。只能竖着或横着玩的游戏写 `orientation`，想省电的写 `frameRate: 30`。

@@ -7,7 +7,19 @@ import manifest from 'egret-harmony:assets';
 import networkEnabled from 'egret-harmony:network';
 
 const session = createHarmonySession(openGame, manifest, globalThis.EgretHarmonySave,
-  {networkEnabled,projectFrameVersion:globalThis.EgretHarmonyProjectFrameVersion,projectClipVersion:globalThis.EgretHarmonyProjectClipVersion,projectTintVersion:globalThis.EgretHarmonyProjectTintVersion,alphaMask:Number.isInteger(globalThis.EgretHarmonyProjectMaskVersion) && globalThis.EgretHarmonyProjectMaskVersion>=1,advancedWorld3D:typeof EGRET_HARMONY_ADVANCED_WORLD3D !== 'undefined' && EGRET_HARMONY_ADVANCED_WORLD3D,
+  {networkEnabled,
+    // The page of the host measures the surface of a package that asked for it. An older host does not, and shows the design.
+    dynamicViewport:typeof EGRET_HARMONY_DYNAMIC_VIEWPORT !== 'undefined' && EGRET_HARMONY_DYNAMIC_VIEWPORT &&
+      globalThis.EgretHarmonyViewportVersion === 1,
+    // An older host has an editor that shows a password.
+    textEditorPassword:globalThis.EgretHarmonyTextEditorPasswordVersion === 1,
+    // An older host keeps what a game takes away from the words in its editor.
+    textEditorValue:globalThis.EgretHarmonyTextEditorValueVersion === 1,
+    // The names of what the phone has for this game. An older host has none.
+    senses:globalThis.EgretHarmonySenses,
+    // The languages of the system. An older host tells none.
+    languages:globalThis.EgretHarmonyLanguages,
+    projectFrameVersion:globalThis.EgretHarmonyProjectFrameVersion,projectClipVersion:globalThis.EgretHarmonyProjectClipVersion,projectTintVersion:globalThis.EgretHarmonyProjectTintVersion,alphaMask:Number.isInteger(globalThis.EgretHarmonyProjectMaskVersion) && globalThis.EgretHarmonyProjectMaskVersion>=1,advancedWorld3D:typeof EGRET_HARMONY_ADVANCED_WORLD3D !== 'undefined' && EGRET_HARMONY_ADVANCED_WORLD3D,
     instancedWorld3D:Number.isInteger(globalThis.EgretHarmonyWorldInstancingVersion) && globalThis.EgretHarmonyWorldInstancingVersion>=1,
     mixedWorld3D:Number.isInteger(globalThis.EgretHarmonyWorldMixedMaterialsVersion) && globalThis.EgretHarmonyWorldMixedMaterialsVersion>=1,
     composableWorld3D:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion) && globalThis.EgretHarmonyWorldComposableVersion>=1,
@@ -47,9 +59,10 @@ globalThis.EgretHarmonyHasNetwork = networkEnabled;
 let closed = false;
 const failure = error => { globalThis.EgretHarmonyStatus = { state: 'error', message: String(error) }; };
 globalThis.EgretHarmonyStatus = { state: 'opening' };
-session.ready.then(layout => {
-  if (!closed && globalThis.EgretHarmonyStatus.state === 'opening')
-    globalThis.EgretHarmonyStatus = { state: 'ready', ...layout };
+session.ready.then(() => {
+  // The stage takes another size with its surface, and the host reads it before every frame.
+  if (!closed && globalThis.EgretHarmonyStatus.state === 'opening') globalThis.EgretHarmonyStatus =
+    { state: 'ready', get width() { return session.layout.width; }, get height() { return session.layout.height; } };
 }, failure);
 // Each native call runs on the same owning thread, and borrows returned ArrayBuffers only
 // until upload or draw has completed. The session owns all underlying game assets.
@@ -62,6 +75,8 @@ globalThis.EgretHarmonyEditorResult = (id, confirmed, text) => session.editorRes
 globalThis.EgretHarmonyEditorEvent = (id,type,text) => session.editorEvent(id,type,text);
 globalThis.EgretHarmonyNetworkRequests = () => JSON.stringify(session.networkRequests());
 globalThis.EgretHarmonyNetworkResult = (id, ok, text) => session.networkResult(id, ok, text);
+globalThis.EgretHarmonySenseRequests = () => JSON.stringify(session.senseRequests());
+globalThis.EgretHarmonySenseResult = (id, ok, text) => session.senseResult(id, ok, text);
 globalThis.EgretHarmonyProgramRequests = () => session.programRequests();
 globalThis.EgretHarmonyProgramResult = (id,count) => session.programResult(id,count);
 globalThis.EgretHarmonyLayerRequests = () => session.layerRequests();
@@ -71,6 +86,13 @@ globalThis.EgretHarmonyLayerFramePresented = index => session.confirmLayerFrame(
 globalThis.EgretHarmonyFrame = (tick, epoch, previous) => session.frame(tick, epoch, previous);
 globalThis.EgretHarmonyWorldGeometryBatch = (epoch, frameId, ordinal) => session.worldGeometryBatch(epoch, frameId, ordinal);
 globalThis.EgretHarmonyRecoverWorldFrame = (epoch, frameId) => session.recoverWorldFrame(epoch, frameId);
+// In pixels of the surface, with what bars and a cutout cover at its edges.
+globalThis.EgretHarmonyViewport = (revision, pixelWidth, pixelHeight, pixelRatio, left, top, right, bottom) => session.viewport({
+  revision, width: pixelWidth / pixelRatio, height: pixelHeight / pixelRatio, pixelWidth, pixelHeight, pixelRatio,
+  insets: { left: left / pixelRatio, top: top / pixelRatio, right: right / pixelRatio, bottom: bottom / pixelRatio }
+});
+// How many pixels the game leaves free on each side of its page, when that has changed.
+globalThis.EgretHarmonyPlace = () => session.place();
 globalThis.EgretHarmonyPointer = (phase, id, x, y) => session.pointer(phase, id, x, y);
 globalThis.EgretHarmonyCancel = () => session.cancelPointers();
 globalThis.EgretHarmonyPause = () => session.pause();

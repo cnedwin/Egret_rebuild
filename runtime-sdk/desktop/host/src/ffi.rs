@@ -59,6 +59,7 @@ pub const POLICY_MULTIPLY: u32 = 4;
 pub const POLICY_ADD: u32 = 8;
 pub const POLICY_LINEAR: u32 = 16;
 pub const POLICY_SCREEN: u32 = 512;
+pub const POLICY_ERASE: u32 = 4096;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]

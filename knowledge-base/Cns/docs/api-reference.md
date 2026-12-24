@@ -1150,7 +1150,7 @@
 | `GestureOptions` | 接口 | What to recognize on an object, and what is called. |
 | `GesturePinch` | 接口 | Two fingers: how far apart against how they started, how far they turned, in degrees, and their middle. |
 | `GesturePoint` | 接口 | Where a gesture is: on the stage, and in the object's own units. |
-| `Gestures` | 接口 | Recognized gestures of an object; ended with `dispose` or with its scope. |
+| `Gestures` | 接口 | Recognized gestures of an object; ended with `dispose`, with its scope, or some time after the object has ended. |
 | `GestureSwipe` | 接口 | A swipe: its main direction, its speed in stage units a second, and how far it went. |
 
 ## `@egret/engine/ui/view-session`

@@ -11,14 +11,15 @@ pub(crate) use affine::EgretAffineClip2D;
 use affine::AFFINE_MAGIC;
 #[path = "frame_spine_tint.rs"]
 mod tint;
-pub(crate) use tint::{EgretDarkColor2D,EgretMaterialTint2D,SCREEN};
+pub(crate) use tint::{EgretDarkColor2D,EgretMaterialTint2D,ERASE,SCREEN};
 /// Highest project packet version this native renderer decodes. No GL context is needed.
 #[no_mangle]
 pub extern "C" fn egret_renderer_project_frame_version() -> u32 { 8 }
 
 /// Actual native two-color and screen renderer, distinct from affine clipping.
+/// Version 2 also draws the erasers of an effect group.
 #[no_mangle]
-pub extern "C" fn egret_renderer_project_tint_version()->u32{1}
+pub extern "C" fn egret_renderer_project_tint_version()->u32{2}
 
 /// Advertise actual affine rectangle rendering independently of the EGR7 codec.
 #[no_mangle]
@@ -690,6 +691,39 @@ mod indexed_tests {
         let many=(0..9).flat_map(|_| [enter.clone(),exit.clone()]).collect::<Vec<_>>();
         assert!(parse(&layered(&many)).is_err());
         assert!(parse(&packet(&[enter,exit])).is_err());
+    }
+
+    #[test]
+    fn erases_only_what_a_group_holds_and_never_batches_with_a_painted_draw() {
+        let (enter, exit) = (effect(0.), EFFECT_EXIT.to_le_bytes().to_vec());
+        let typed = |draw: Vec<u8>, flags: u32| {
+            let tag = word(&draw, 0) | flags;
+            [tag.to_le_bytes().to_vec(), draw[4..].to_vec()].concat()
+        };
+        let packet = |records: &[Vec<u8>]| {
+            let mut bytes = layered(records);
+            bytes[..4].copy_from_slice(b"EGR8");
+            bytes.splice(24..24, [0, 0, 0, 0, 8, 0, 0, 0]); // No affine clips.
+            bytes
+        };
+        let hole = typed(mesh(2, 1), ERASE);
+        let good = packet(&[quad(false), enter.clone(), quad(false), typed(quad(false), ERASE | LINEAR), hole.clone(),
+            hole.clone(), mesh(2, 1), exit.clone(), quad(false)]);
+        let (mut vertices, mut batches, mut indices) = (Vec::new(), Vec::new(), Vec::new());
+        let header = prepare_frame(&good, &[[16, 8]; PAGE_SLOTS], &mut vertices, &mut batches, &mut indices).unwrap();
+        assert!(!header.two_color, "an eraser alone keeps the ordinary programs");
+        assert_eq!(batches.iter().map(|b| (b.policy, b.count)).collect::<Vec<_>>(), [(0, 6), (EFFECT_ENTER, 0), (0, 6),
+            (ERASE | LINEAR, 6), (ERASE, 12), (0, 6), (EFFECT_EXIT, 0), (0, 6)]);
+        // It would cut through the stage: before, between and after the groups.
+        for records in [vec![hole.clone()], vec![hole.clone(), enter.clone(), exit.clone()],
+            vec![enter.clone(), exit.clone(), hole.clone()]] {
+            assert_eq!(parse(&packet(&records)).err(), Some(Error::Invalid));
+        }
+        for other in [MULTIPLY, ADD, SCREEN] {
+            assert_eq!(parse(&packet(&[enter.clone(), typed(quad(false), ERASE | other), exit.clone()])).err(), Some(Error::Invalid));
+        }
+        // The older layered formats never carry it.
+        assert_eq!(parse(&layered(&[enter, hole, exit])).err(), Some(Error::Invalid));
     }
 
     #[test]

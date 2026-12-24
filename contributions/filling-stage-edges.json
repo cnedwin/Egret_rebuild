@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/filling-stage-edges.json",
+      "originRole": "First-party bilingual changelog entry for a stage that fills the window to its edges. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "examples/play/verify-screen-pixels.mjs",
+      "originRole": "First-party opt-in browser check of the edges of a stage that fills its element, and of words at every pixel ratio. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

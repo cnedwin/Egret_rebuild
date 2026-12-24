@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isFile, isFolder, litter, withoutQuery } from '../classic-project.mjs';
+import { mapText, readMap } from './maps.mjs';
 import { createNames, readPicture, takePictures } from './pictures.mjs';
 import { jsonKind, keysUnder, pictureKind, pictureSize } from './resources.mjs';
 
@@ -68,6 +69,13 @@ function fontData(text, file) {
   return Object.keys(frames).length ? { file, frames } : text;
 }
 
+/** What the prompt of a slot says of a picture with borders. */
+export const borderNote = (slice, say) =>
+  say(
+    ` Its borders keep their size when it is stretched: ${slice.join(', ')} from the left, top, right and bottom.`,
+    ` 拉伸时四边不变形：左、上、右、下依次是 ${slice.join('、')}。`
+  );
+
 /** A picture of one clear dot. */
 const EMPTY = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABpfZFQAAAAABJRU5ErkJggg==',
@@ -101,6 +109,8 @@ export async function takeAssets({
     fonts = {},
     clips = {},
     texts = {},
+    particles = {},
+    maps = {},
     data = [],
     skip = new Set(),
     carried = new Set();
@@ -163,13 +173,7 @@ export async function takeAssets({
       (part
         ? say(`The part ${part} of ${file} in the original.`, `原作 ${file} 里的 ${part}。`)
         : say(`${file} of the original.`, `原作的 ${file}。`)) +
-      (slice
-        ? ' ' +
-          say(
-            `Its borders keep their size when it is stretched: ${slice.join(', ')} from the left, top, right and bottom.`,
-            `拉伸时四边不变形：左、上、右、下依次是 ${slice.join('、')}。`
-          )
-        : '');
+      (slice ? borderNote(slice, say) : '');
     pictures.set(name, {
       ...one,
       id: addSlot({ name, kind: 'sprite2d', file: one.file, prompt, from, made: part ? 'cut' : 'copied' })
@@ -293,6 +297,85 @@ export async function takeAssets({
       made: 'copied'
     });
   };
+  /** What is in a JSON file that no list holds. */
+  const holds = file => {
+    try {
+      return /\.json$/i.test(file) && jsonKind(JSON.parse(readText(path.join(owner, file))));
+    } catch {
+      return undefined;
+    }
+  };
+  /**
+   * A particle system. Its picture is the one that it names, or that goes by its name: `fire.png` beside `fire.json`, or
+   * `fire_png` in the list for `fire_json`.
+   */
+  const particle = (name, from) => {
+    const value = JSON.parse(readText(path.join(owner, from))),
+      base = path.posix.basename(from).replace(/\.\w+$/, ''),
+      stem = name.replace(/_json$/, ''),
+      file = [value.texture, ...['png', 'webp', 'jpg', 'jpeg'].map(kind => `${base}.${kind}`)].find(
+        one => typeof one === 'string' && isFile(path.join(owner, inFolder(from), one))
+      ),
+      listed = [`${stem}_png`, `${stem}_jpg`, `${stem}_webp`, stem, base].find(one => pictures.has(one)),
+      { id: picture, kept } = (file ? { id: besides(from, file) } : pictures.get(listed)) ?? {};
+    if (!picture)
+      problems.push(
+        say(
+          `${from} is a particle system, and no picture goes by its name. Give \`particles\` the one that the game shows with it.`,
+          `${from} 是粒子配置，但没有找到和它同名的图。请把游戏里和它一起用的那张图传给 \`particles\`。`
+        )
+      );
+    // Egret 5 put a particle at the middle of what the sheet had kept, and drew that as far off as its borders were wide.
+    particles[name] = {
+      ...(picture && { picture }),
+      ...(kept && { middle: { x: kept[0] / 2, y: kept[1] / 2 } }),
+      ...value
+    };
+    carried.add(from);
+  };
+  /** A map of Tiled, which becomes a slot in Tiled's own JSON form. One that cannot stays a text. */
+  const told = [];
+  const map = (name, from) => {
+    const text = readText(path.join(owner, from));
+    carried.add(from);
+    told.push(text);
+    try {
+      const file = names(homeOf(from), name.replace(/_\w{1,4}$/, ''), '.json'),
+        { map, notes } = readMap(text, {
+          file: from,
+          say,
+          read(file) {
+            if (!isFile(path.join(owner, file))) return undefined;
+            carried.add(file);
+            return readText(path.join(owner, file));
+          },
+          picture(picture, beside) {
+            const slot = besides(beside, path.posix.relative(inFolder(beside), picture));
+            if (!slot) return undefined;
+            const there = slots.find(one => one.id === slot).file;
+            return { slot, address: path.posix.relative(path.posix.dirname(`assets/${file}`), there) };
+          }
+        });
+      fs.mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });
+      fs.writeFileSync(path.join(folder, file), mapText(map));
+      maps[name] = addSlot({
+        ...{ name, kind: 'sprite2d', file, from, made: 'converted' },
+        prompt: say(
+          `${map.width}x${map.height} cells. ${from} of the original, as Tiled exports it to JSON.`,
+          `${map.width}x${map.height} 格。原作的 ${from}，转成了 Tiled 导出的 JSON 格式。`
+        )
+      });
+      problems.push(...notes.map(note => `${from}: ${note}`));
+    } catch (error) {
+      texts[name] = text;
+      problems.push(
+        say(
+          `${from} was not turned into a map: ${error.message} Its text is in \`TEXTS\`.`,
+          `${from} 没有转成地图：${error.message}原文放在 \`TEXTS\` 里。`
+        )
+      );
+    }
+  };
   const armatures = [],
     atlases = [];
   for (const one of resources.items.values()) {
@@ -331,7 +414,9 @@ export async function takeAssets({
       clips[name] = { picture, mc: value.mc, res: value.res };
     } else if (one.holds === 'bones') armatures.push(one);
     else if (one.holds === 'bones-atlas') atlases.push(one);
-    else if (one.holds === 'data' || one.holds === 'particle') {
+    else if (one.holds === 'particle') particle(name, file);
+    else if (/\.tmx$/i.test(file)) map(name, file);
+    else if (one.holds === 'data') {
       data.push({ name, value: JSON.parse(readText(at)), from: file });
       carried.add(file);
     } else if (one.type === 'text' || one.type === 'xml' || TEXT.test(file)) {
@@ -351,7 +436,7 @@ export async function takeAssets({
         !/\.(?:exml|thm\.json|res\.json)$/.test(file) &&
         !resources.lists.some(one => one.file === file)
     );
-  let text = [mentions, ...data.map(one => JSON.stringify(one.value)), ...Object.values(texts)].join('\n');
+  let text = [mentions, ...data.map(one => JSON.stringify(one.value)), ...Object.values(texts), ...told].join('\n');
   while (text) {
     const beginnings = [...new Set(beginningsIn(text))].filter(one => !shared.includes(one)),
       asked = new Set(
@@ -363,6 +448,8 @@ export async function takeAssets({
     for (const file of asked)
       if (SOUND.test(file)) sound(nameOf(file), file);
       else if (PICTURE.test(file)) besides(file, path.posix.basename(file));
+      else if (/\.tmx$/i.test(file)) map(nameOf(file), file);
+      else if (holds(file) === 'particle') particle(nameOf(file), file);
       else plainFile(nameOf(file), file);
     text = [...asked]
       .filter(file => /\.(?:json|fnt|atlas)$/i.test(file) || TEXT.test(file))
@@ -391,6 +478,8 @@ export async function takeAssets({
     fonts,
     clips,
     texts,
+    particles,
+    maps,
     data,
     armatures,
     ids,

@@ -64,6 +64,8 @@ test('system overlays use the session host and cancel outstanding input on close
     assert.deepEqual(calls[2].value, {text: '灯\n楼', multiline: true});
     finish(2, {status: 'canceled'});
     assert.deepEqual(await edit, {status: 'canceled'});
+    assert.throws(() => services.editText({password: true, multiline: true}), /one line/);
+    assert.equal(calls.length, 3);
     const playing = services.music.play('song.wav', {loop: false});
     assert.deepEqual(calls[3].value, {path: 'song.wav', loop: false});
     finish(3, true);

@@ -3,6 +3,7 @@ package org.egret.runtime.player;
 
 import android.app.Activity;
 import android.content.pm.ApplicationInfo;
+import android.os.LocaleList;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceError;
@@ -16,6 +17,8 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
 final class PlayerScripts extends ScriptSession {
+    /** What went wrong, then the calls that led to it. */
+    private static final String ERROR_TEXT = "String(e&&e.stack||e)";
     private WebView web;
     private boolean starting;
 
@@ -53,7 +56,7 @@ final class PlayerScripts extends ScriptSession {
                     + "for(const k of ['start','frame','input','pause','resume','close'])"
                     + "if(!p||typeof p[k]!=='function')throw Error('Missing project method '+k);"
                     + "return p.start()});"
-                    + "__egretStartup.then(()=>EgretNativePlayer.started(),e=>EgretNativePlayer.failure(String(e)))");
+                    + "__egretStartup.then(()=>EgretNativePlayer.started(),e=>EgretNativePlayer.failure(" + ERROR_TEXT + "))");
             }
         });
         // WebView runs trusted bundled scripts and never becomes the visible game surface.
@@ -65,7 +68,7 @@ final class PlayerScripts extends ScriptSession {
     }
 
     void invoke(String expression) {
-        evaluate("try{" + expression + "}catch(e){EgretNativePlayer.failure(String(e))}");
+        evaluate("try{" + expression + "}catch(e){EgretNativePlayer.failure(" + ERROR_TEXT + ")}");
     }
 
     void frame(int epoch, double elapsedMs, long previousFrame, long retryId) {
@@ -111,7 +114,7 @@ final class PlayerScripts extends ScriptSession {
         web.onResume();
         evaluate("Promise.resolve().then(()=>EgretPlayerProject.close())"
             + ".then(r=>EgretNativePlayer.finished(JSON.stringify(r==null?null:r)),"
-            + "e=>EgretNativePlayer.closeFailure(String(e)))");
+            + "e=>EgretNativePlayer.closeFailure(" + ERROR_TEXT + "))");
         return true;
     }
 
@@ -170,6 +173,10 @@ final class PlayerScripts extends ScriptSession {
         @JavascriptInterface public void releasePage(int id) { pages.release(id); }
         @JavascriptInterface public boolean hostStart(int id, String action, String json) { return owner.hostServices.start(id, action, json); }
         @JavascriptInterface public int windowControlsVersion(){return owner.windowControlsVersion();}
+        @JavascriptInterface public int textEditorPasswordVersion(){return 1;}
+        @JavascriptInterface public int textEditorValueVersion(){return 1;}
+        @JavascriptInterface public String senses() { return owner.senses.names; }
+        @JavascriptInterface public String languages() { return LocaleList.getDefault().toLanguageTags(); }
         @JavascriptInterface public void hostCancel(int id) { owner.hostServices.cancel(id); }
         @JavascriptInterface public String hostTake(int id) { return owner.hostServices.take(id); }
         @JavascriptInterface public String saveRead(String key) { return readSave(key); }

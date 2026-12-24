@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tools/egret-migrate/rewrite/kit/shared-canvas.ts",
+      "originRole": "First-party way to show the canvas of WeChat's open data domain in a rewritten game, on WebGL 2, on WebGPU and in the mini games that Wing packs. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

@@ -597,6 +597,33 @@ const LEAVES_WHEN_IT_ENDS = {
     ways: { dispose: { end: value => value.dispose() } },
     finish: ({ cache }) => cache.dispose()
   },
+  'engine/web/gestures#createGestures': {
+    async prepare({ engine }) {
+      const { createPointerInput } = await import('@egret/engine/input');
+      const { createGestures } = await import('@egret/engine/web/gestures');
+      const inputs = engine.createScope(),
+        target = inputs.use(new Sprite());
+      return { createGestures, target, input: createPointerInput({ engine, scope: inputs, width: 100, height: 100 }) };
+    },
+    make: ({ engine, scope, createGestures, target, input }) =>
+      createGestures({ engine, scope, input, target, onHold: () => undefined }),
+    ways: { dispose: { end: value => value.dispose() } }
+  },
+  'engine/web/gestures#createDragAndDrop': {
+    async prepare({ engine }) {
+      const { createPointerInput } = await import('@egret/engine/input');
+      const { createDragAndDrop } = await import('@egret/engine/web/gestures');
+      const inputs = engine.createScope(),
+        layer = inputs.use(new Sprite());
+      return {
+        createDragAndDrop,
+        layer,
+        input: createPointerInput({ engine, scope: inputs, width: 100, height: 100 })
+      };
+    },
+    make: ({ engine, scope, createDragAndDrop, layer, input }) => createDragAndDrop({ engine, scope, input, layer }),
+    ways: { dispose: { end: value => value.dispose() } }
+  },
   'engine/paragraph#createParagraph': {
     async prepare({ engine }) {
       const paragraph = await import('@egret/engine/paragraph');
@@ -696,10 +723,6 @@ const PENDING_MIGRATION = {
     file: 'packages/engine/src/input/pointerInput.ts',
     retire: 'retire'
   },
-  'engine/web/gestures#createDragAndDrop': {
-    file: 'packages/engine/src/input/gameDragDrop.ts',
-    retire: 'the drag-and-drop dispose (registered in createDragAndDrop)'
-  },
   'engine/web/input/MouseInput#createMouseInput': {
     file: 'packages/engine/src/input/mouseInput.ts',
     retire: 'retire'
@@ -715,10 +738,6 @@ const PENDING_MIGRATION = {
   'engine/web/input/BrowserPointerInput#createBrowserPointerInput': {
     file: 'packages/engine/src/input/pointerInput.ts',
     retire: 'retire (through createPointerInput)'
-  },
-  'engine/web/gestures#createGestures': {
-    file: 'packages/engine/web/gestures.ts',
-    retire: 'the gestures dispose (registered in createGestures)'
   },
   'engine/ui/uiRoot#createUiRoot': {
     file: 'packages/engine/src/ui/uiRoot.ts',

@@ -51,6 +51,21 @@ public final class ProjectAudioClipTest {
         rejected(stereo, 0, 4, "Oversized range was accepted");
         rejected(stereo, 3, 0, "Empty suffix was accepted");
         rejected(stereo, -1, 1, "Negative frame offset was accepted");
+
+        check(ProjectAudioClip.mixes(mono) && ProjectAudioClip.mixes(stereo), "The mixer reads PCM of 16 bits");
+        // The format, the channels and the bits of a sample, each as the mixer does not read it.
+        for (int[] other : new int[][]{{20, 3}, {20, 0xfffe}, {22, 6}, {34, 24}, {34, 8}}) {
+            byte[] file = stereo.clone();
+            ByteBuffer.wrap(file).order(ByteOrder.LITTLE_ENDIAN).putShort(other[0], (short)other[1]);
+            check(!ProjectAudioClip.mixes(file), "The mixer was given a file that it does not read");
+        }
+        byte[] late = new byte[mono.length + 10];
+        System.arraycopy(mono, 0, late, 0, 12);
+        ByteBuffer.wrap(late).order(ByteOrder.LITTLE_ENDIAN).putInt(12, 0x5453494c).putInt(16, 1);
+        System.arraycopy(mono, 12, late, 22, mono.length - 12);
+        check(ProjectAudioClip.mixes(late), "The format was not found after another chunk");
+        check(!ProjectAudioClip.mixes(compressed) && !ProjectAudioClip.mixes(new byte[0])
+            && !ProjectAudioClip.mixes(Arrays.copyOf(mono, 30)), "The mixer was given what is no whole WAV");
         System.out.println("ProjectAudioClipTest passed");
     }
 }

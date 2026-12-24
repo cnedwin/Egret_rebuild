@@ -35,7 +35,7 @@ export type ParagraphBackendReason =
 export interface ParagraphDevice {
   /** Whether a `WebAssembly` global with `instantiate` exists. */
   readonly webAssembly?: boolean;
-  /** Whether the code runs in a WeChat mini game: a `wx` global with `getSystemInfoSync`. */
+  /** Whether the code runs in a mini game: a global `wx` (WeChat) or `tt` (Douyin) with `getSystemInfoSync`. */
   readonly miniGame?: boolean;
   /** `navigator.deviceMemory`, in gigabytes, where the browser gives it. */
   readonly deviceMemory?: number;
@@ -73,6 +73,7 @@ function read(device: ParagraphDevice | undefined): Required<Pick<ParagraphDevic
   const global = globalThis as {
     readonly WebAssembly?: { readonly instantiate?: unknown };
     readonly wx?: { readonly getSystemInfoSync?: unknown };
+    readonly tt?: { readonly getSystemInfoSync?: unknown };
     readonly navigator?: { readonly deviceMemory?: unknown };
   };
   const memory = device?.deviceMemory ?? global.navigator?.deviceMemory;
@@ -80,7 +81,7 @@ function read(device: ParagraphDevice | undefined): Required<Pick<ParagraphDevic
     webAssembly:
       device?.webAssembly ??
       (typeof global.WebAssembly === 'object' && typeof global.WebAssembly?.instantiate === 'function'),
-    miniGame: device?.miniGame ?? (typeof global.wx === 'object' && typeof global.wx?.getSystemInfoSync === 'function'),
+    miniGame: device?.miniGame ?? typeof (global.wx ?? global.tt)?.getSystemInfoSync === 'function',
     deviceMemory: typeof memory === 'number' && Number.isFinite(memory) && memory > 0 ? memory : undefined
   };
 }

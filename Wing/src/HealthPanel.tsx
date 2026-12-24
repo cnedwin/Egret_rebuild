@@ -72,7 +72,13 @@ export interface GameHealth {
 
 const SEVERITY: Record<string, string> = { blocker: '阻断', major: '重要', minor: '次要' };
 const PHASE: Record<string, string> = { plan: '规划', build: '搭建', fix: '修改', review: '评审' };
-const TARGETS: Record<string, string> = { all: '所有平台', wechat: '微信', douyin: '抖音', playable: '试玩广告' };
+const TARGETS: Record<string, string> = {
+  all: '所有平台',
+  wechat: '微信',
+  douyin: '抖音',
+  playable: '试玩广告',
+  native: '安装包'
+};
 
 /** When something happened, in the creator's words. */
 function when(at: string | undefined) {

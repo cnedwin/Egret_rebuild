@@ -8,12 +8,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { deliveredFiles, filesUnder, isFile, isFolder, readClassicProject } from '../classic-project.mjs';
+import { deliveredFiles, filesUnder, isFile, isFolder, isInside, readClassicProject } from '../classic-project.mjs';
 import { json, refuse } from '../inspect.mjs';
 import { findCompiler } from '../port.mjs';
-import { takeAssets } from './assets.mjs';
+import { borderNote, takeAssets } from './assets.mjs';
+import { takeBorders } from './borders.mjs';
 import { briefText } from './brief.mjs';
 import { controlsOf, controlText } from './controls.mjs';
+import { findPrograms, PROGRAM, takeProgram } from './friends.mjs';
 import { declaredNames, exportedTypes, libraryModule, needsClassicEngine } from './libraries.mjs';
 import { quietFields, toModules } from './modules.mjs';
 import { keysUnder, readResources } from './resources.mjs';
@@ -28,7 +30,7 @@ const BESIDE = path.dirname(fileURLToPath(import.meta.url)),
   // What a new project begins with lies beside this file. The published commands are one file, with it in `rewrite`.
   HERE = [BESIDE, path.join(BESIDE, 'rewrite')].find(folder => fs.existsSync(path.join(folder, 'template'))),
   NOT_SKINS = /^(?:bin-debug|bin-release|libs|node_modules|template|scripts)\//,
-  OFFICIAL = /^(?:egret|eui|res|assetsmanager|tween|game|socket|dragonBones|particle|gui|promise)$/i,
+  OFFICIAL = /^(?:egret|eui|res|assetsmanager|tween|game|socket|dragonBones|particle|tiled|gui|promise)$/i,
   posix = file => file.split(path.sep).join('/'),
   readText = file => fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
 
@@ -266,6 +268,43 @@ function notesOf(ts, program, own) {
   return notes;
 }
 
+/** The borders in the code that a person has to write: those of pictures that the code does not name, and several of one. */
+function bordersLeft(rest, say) {
+  const unknown = rest.filter(one => one.open),
+    several = rest.filter(one => !one.open),
+    lines = [];
+  if (unknown.length) {
+    const places = unknown.map(
+      ({ place, says, known }) =>
+        `\`${place}\` \`${says}\`` +
+        (known.length
+          ? say(
+              ` (beside ${known.map(id => `\`${id}\``).join(', ')})`,
+              `（${known.map(id => `\`${id}\``).join('、')}以外的图）`
+            )
+          : '')
+    );
+    lines.push(
+      say(
+        `The code gives borders to pictures with \`scale9Grid\` in ${unknown.length} places where it does not say which pictures, or how wide: ${places.join(', ')}. They are not in \`src/data/pictures.ts\`. Where you write such a place anew, say \`slice: [left, top, right, bottom]\` of its \`ui.picture\`: the first two numbers, the width of the picture − x − width, and its height − y − height.`,
+        `代码里有 ${unknown.length} 处用 \`scale9Grid\` 给图片定了拉伸时不变形的边，但看不出是哪张图或是多宽：${places.join('、')}。它们没有写进 \`src/data/pictures.ts\`。重写到那里时，给 \`ui.picture\` 写上 \`slice: [左, 上, 右, 下]\`：左、上就是前两个数，右是图宽 − x − 宽，下是图高 − y − 高。`
+      )
+    );
+  }
+  if (several.length) {
+    const places = several.map(({ place, pictures }) =>
+      pictures.map(({ id, slice }) => `\`${place}\` \`${id}\` \`slice: [${slice.join(', ')}]\``)
+    );
+    lines.push(
+      say(
+        `The original stretches these pictures with other borders in other places, or whole. They are not in \`src/data/pictures.ts\`. Say the borders where you write such a place anew: ${places.flat().join(', ')}`,
+        `这些图片在原作的别处用了不同的边，或者整张拉伸，所以没有写进 \`src/data/pictures.ts\`。重写到那里时写上那一处的边：${places.flat().join('、')}`
+      )
+    );
+  }
+  return lines;
+}
+
 /**
  * The ledger to be filled in. Files that came over as they are have settled what was in them; `homes` tells where each
  * of them stands now.
@@ -356,6 +395,7 @@ async function begin(options, out) {
     { owner } = project;
   if (project.kind !== 'project')
     refuse('REWRITE_INPUT', 'A rewrite begins from the sources of a game. This folder holds a published build.');
+  if (isInside(owner, out)) refuse('REWRITE_OUTPUT', 'Write the output outside the project.');
   const { compiler } = findCompiler(options.typescript, owner);
   if (!compiler)
     refuse(
@@ -375,6 +415,15 @@ async function begin(options, out) {
       ? { 'content-width': 480, 'content-height': 800, 'scale-mode': 'noScale', ...settings }
       : undefined,
     html = project.page?.html ?? '';
+  // Two games have a few file names in common. What was edited since the study is still the same game.
+  const studied = [...new Set(ledger.units.map(unit => unit.file))],
+    known = new Set(sources.values()),
+    met = studied.filter(file => known.has(file)).length;
+  if (met * 2 < studied.length)
+    refuse(
+      'REWRITE_INPUT',
+      `--study is of another game: --source holds ${met} of the ${studied.length} files that it tells of. Run \`egret-migrate study --source ${options.source} --out <new-folder>\`, and pass that folder.`
+    );
   const words = ledger.units
     .flatMap(unit => unit.words)
     .concat(ledger.skins.flatMap(skin => skin.words ?? []))
@@ -460,6 +509,19 @@ async function begin(options, out) {
   });
   problems.push(...assets.problems);
   const idOf = name => assets.ids.get(name) ?? name;
+  /** Whether the code of a source names what the open data domain of WeChat draws on. What only a note says is no code. */
+  const isFriendly = node =>
+      ((ts.isIdentifier(node) || ts.isStringLiteralLike(node)) &&
+        /^(?:openDataContext|getOpenDataContext|sharedCanvas)$/.test(node.text)) ||
+      ts.forEachChild(node, isFriendly),
+    /** The files that show it. The template of Egret 5 for WeChat speaks of that domain in every project; the sources decide. */
+    friends = own.filter(file => isFriendly(program.getSourceFile(file))).map(file => `\`${sources.get(file)}\``),
+    given = options['open-data-context'],
+    hasFriends = friends.length > 0 || given !== undefined,
+    programs = findPrograms(owner, given),
+    /** Those that may draw it. The first one comes along. */
+    rankings = hasFriends ? programs : [],
+    whereIs = one => posix(path.relative(path.dirname(owner), one.folder));
   // A browser asks for the icon by itself. A name without an ending, as `OK`, is a word more often than a file.
   const beside = (project.page ? deliveredFiles(project, own.map(readText)).copies : [])
     .map(({ from, key }) => (isFolder(from) ? `${key}/` : key))
@@ -467,6 +529,7 @@ async function begin(options, out) {
       (key, _, all) =>
         /[./]/.test(key) &&
         !/^(?:resource\/$|libs\/modules\/|favicon\.ico$)/.test(key) &&
+        !rankings.some(one => key === `${posix(path.relative(owner, one.folder))}/`) &&
         !all.some(one => one !== key && one.endsWith('/') && key.startsWith(one))
     );
   if (beside.length)
@@ -477,7 +540,7 @@ async function begin(options, out) {
       )
     );
 
-  const actors = takeSkeletons({ owner, resources, assets, projectId, say, problems });
+  const actors = takeSkeletons({ owner, resources, assets, projectId, say, problems, engine: ledger.engine });
 
   // The project itself, whose own files come before any other.
   const width = Number(page?.['content-width']) || 640,
@@ -524,16 +587,107 @@ async function begin(options, out) {
       '    // As in the original: a number may begin a line of words, and these signs never do.\n    neverFirst: /[!),.:?\\]}…”、。，！）》】]/,\n',
     ofItsTime = (name, text) =>
       older && name === 'src/app/ui.ts' ? text.replace('    fonts: FONTS,\n', line => line + rule) : text;
-  for (const folder of ['template', ...(actors.length ? ['template-actors'] : [])])
+  const [ranking, ...others] = rankings,
+    taken = ranking && takeProgram(ranking, owner, out);
+  /** The canvas of the open data domain is drawn over every frame, and only the entry hears of those from the engine. */
+  const withFriends = (name, text) => {
+    if (!hasFriends || name !== 'src/main.ts') return text;
+    const names = taken?.isAskedToLoad ? 'drawSharedCanvas, postToSharedCanvas' : 'drawSharedCanvas',
+      main = text
+        .replace('import { registerGallery }', `import { ${names} } from './kit/shared-canvas.ts';\n$&`)
+        .replace(
+          '  pauseButton: false,\n',
+          '$&  // The ranking of friends is drawn over each frame of the engine.\n  onFrameTiming: drawSharedCanvas,\n'
+        );
+    // The first screen may show the ranking, so this comes before any.
+    return taken?.isAskedToLoad
+      ? main.replace(
+          'await wingPlay({',
+          "// The program that draws the ranking loads its pictures at this message, and draws nothing without them.\npostToSharedCanvas({ command: 'loadRes' });\n$&"
+        )
+      : main;
+  };
+  if (hasFriends) {
+    const files = friends.length ? say(` (${friends.join(', ')})`, `（${friends.join('、')}）`) : '',
+      named = one => `\`${whereIs(one)}\``,
+      listed = names => firstOf(names.map(name => `\`${name}\``)),
+      en = [
+        `The ranking of friends, which the open data domain of WeChat draws on a canvas of its own${files}: \`showSharedCanvas\` of \`src/kit/shared-canvas.ts\` shows it, in the place of \`openDataContext.createDisplayObject\`.`
+      ],
+      zh = [
+        `好友排行由微信的开放数据域画在单独一张画布上${files}：用 \`src/kit/shared-canvas.ts\` 的 \`showSharedCanvas\` 显示，代替 \`openDataContext.createDisplayObject\`。`
+      ];
+    if (ranking) {
+      en.push(
+        `The program that draws it came along as it is, from ${named(ranking)} to \`${PROGRAM}\`, and Wing packs it with the mini game.`
+      );
+      zh.push(`画排行的程序已经从 ${named(ranking)} 原样带到 \`${PROGRAM}\`，Wing 导出小游戏时会带上它。`);
+      if (ranking.isOwn === false) {
+        en.push(
+          'The project that it comes from goes by another name than this one, so see that it is the one of this game.'
+        );
+        zh.push('它所在的工程和原作的名字对不上，请核对它是不是这款游戏的。');
+      }
+    } else {
+      en.push(
+        `No program that draws it was found in the project or beside it, so \`${PROGRAM}\` holds a simple one: it lists the scores that players keep under \`score\`. When the original has one, begin anew with \`--open-data-context <folder>\`.`
+      );
+      zh.push(
+        `工程里和旁边都没有找到画排行的程序，\`${PROGRAM}\` 里先放了一份能用的：列出玩家存在 \`score\` 下的成绩。原作另有这段程序时，请用 \`--open-data-context <目录>\` 指明并重新开始。`
+      );
+    }
+    if (taken?.isAskedToLoad) {
+      en.push("It loads its pictures at `{ command: 'loadRes' }`, which `src/main.ts` sends at its start.");
+      zh.push("它收到 `{ command: 'loadRes' }` 才加载图片，`src/main.ts` 一开始就发这条消息。");
+    }
+    if (others.length) {
+      en.push(
+        `Others were left where they are: ${others.map(named).join(', ')}. To take one of them, begin anew with \`--open-data-context <folder>\`.`
+      );
+      zh.push(
+        `另外还有 ${others.map(named).join('、')}，没有带来。要换成其中一份，请用 \`--open-data-context <目录>\` 指明并重新开始。`
+      );
+    }
+    if (taken?.outside.length) {
+      en.push(`Pictures that it names beside its folder came along in it: ${listed(taken.outside)}.`);
+      zh.push(`它用到的、放在目录外面的图片也一起放了进去：${listed(taken.outside)}。`);
+    }
+    if (taken?.lost.length) {
+      en.push(`It names pictures that the original does not have: ${listed(taken.lost)}.`);
+      zh.push(`它还写了原作里没有的图片：${listed(taken.lost)}。`);
+    }
+    problems.push(say(en.join(' '), zh.join('')));
+  } else if (programs[0]?.isOwn) {
+    // Egret 5 put one into every project for WeChat. A game may still ask for it from a script beside its sources.
+    problems.push(
+      say(
+        `The original has a program that draws a ranking of friends, \`${whereIs(programs[0])}\`, and no source of the game shows one, so it did not come along. If the game does show it, begin anew with \`--open-data-context <folder>\`.`,
+        `原作有一份画好友排行的程序 \`${whereIs(programs[0])}\`，但游戏源码里没有显示排行，所以没有带来。游戏确实要显示排行时，请用 \`--open-data-context <目录>\` 指明并重新开始。`
+      )
+    );
+  }
+  const templates = [
+    'template',
+    actors.length && 'template-actors',
+    hasFriends && !rankings.length && 'template-friends'
+  ];
+  for (const folder of templates.filter(Boolean))
     for (const file of filesUnder(path.join(HERE, folder))) {
       const name = posix(path.relative(path.join(HERE, folder), file));
-      write(name, ofItsTime(name, fs.readFileSync(file, 'utf8')));
+      write(name, withFriends(name, ofItsTime(name, fs.readFileSync(file, 'utf8'))));
     }
   // Wing writes these anew whenever it opens and checks the project.
   write('.gitignore', 'types/\n.wing/health.json');
+  // These parts of the kit are for games that have such things, or whose code asks for them.
+  const asksFor = name => own.some(file => new RegExp(`\\b${name}\\.[A-Z]`).test(readText(file))),
+    unused = [
+      ...(actors.length ? [] : ['actor.ts']),
+      ...(hasFriends ? [] : ['shared-canvas.ts']),
+      ...(Object.keys(assets.particles).length || asksFor('particle') ? [] : ['particles.ts']),
+      ...(Object.keys(assets.maps).length || asksFor('tiled') ? [] : ['tilemap.ts'])
+    ];
   for (const file of filesUnder(path.join(HERE, 'kit')))
-    if (actors.length || path.basename(file) !== 'actor.ts')
-      write(`src/kit/${path.basename(file)}`, fs.readFileSync(file, 'utf8'));
+    if (!unused.includes(path.basename(file))) write(`src/kit/${path.basename(file)}`, fs.readFileSync(file, 'utf8'));
   write(
     'src/stage.ts',
     [
@@ -560,6 +714,16 @@ async function begin(options, out) {
     ].join('\n')
   );
 
+  // What only the code says of the interfaces and of the pictures.
+  const wired = wireSkins({ ts, program, own, units: ledger.units, skins, nameOf }),
+    borders = takeBorders({
+      ...{ ts, program, own, skins, pictures: assets.pictures },
+      nameOf: file => sources.get(path.resolve(file)),
+      wornBy: name => wired.wornBy(name).filter(Boolean)
+    });
+  for (const { id, slice } of borders.taken) assets.slots.find(one => one.id === id).prompt += borderNote(slice, say);
+  problems.push(...bordersLeft(borders.rest, say));
+
   // Data. What the project asks for by name is called so, and a file of the original that is called the same makes way.
   const slices = [...new Map([...assets.pictures.values()].filter(one => one.slice).map(one => [one.id, one.slice]))],
     isPicture = name => assets.pictures.get(name)?.id,
@@ -581,7 +745,9 @@ async function begin(options, out) {
     const pictures = [
         ...new Set(
           keys.flatMap(name =>
-            resources.items.get(name)?.holds === 'sheet' ? partsOf(name) : [isPicture(name)].filter(Boolean)
+            resources.items.get(name)?.holds === 'sheet'
+              ? partsOf(name)
+              : [isPicture(name) ?? assets.particles[name]?.picture].filter(Boolean)
           )
         )
       ],
@@ -601,7 +767,8 @@ async function begin(options, out) {
     [
       '/**',
       ' * The borders of pictures that keep their size when they are stretched: from the left, top, right and bottom. The',
-      ' * interfaces of the original give these. What its code gives as `scale9Grid` is written where that code goes.',
+      ' * resource lists of the original give these, and its code does. They hold wherever a picture is shown: a place that',
+      ' * stretches one whole says `slice: [0, 0, 0, 0]`.',
       ' */',
       `export const SLICES: Readonly<Record<string, readonly [number, number, number, number]>> = {\n${slices.map(([name, slice]) => `  ${key(name)}: [${slice.join(', ')}]`).join(',\n')}\n};`,
       '',
@@ -631,7 +798,12 @@ async function begin(options, out) {
         '/**',
         ' * The characters with bones, each by the name of its armature, or of its slot where several have one name: its slot,',
         ' * its clips with how often each plays, 0 for ever, what a part of it can show instead of what it shows at first, and',
-        ' * the marks that stand in its clips.',
+        ...(actors.some(one => one.sums.sounds)
+          ? [
+              ' * the marks that stand in its clips. `sounds` are the sounds that stand there: a scene plays them when they are due',
+              ' * with `cast.onSound(({ name }) => playSound(name))`, where the name becomes that of the slot.'
+            ]
+          : [' * the marks that stand in its clips.']),
         ' */',
         `export const ACTORS = ${valueText(Object.fromEntries(actors.map(one => [actorName(one), one.sums])))} as const;`
       ].join('\n')
@@ -640,6 +812,11 @@ async function begin(options, out) {
     write(
       'src/data/clips.ts',
       `/** Pictures shown one after another: the slot of the sheet, the clips on it, and where each picture lies. */\nexport const CLIPS = ${valueText(assets.clips)};\n`
+    );
+  if (Object.keys(assets.particles).length)
+    write(
+      'src/data/particles.ts',
+      `/** The particle systems by name, as the editor of Egret 5 wrote them: \`particles\` in \`src/kit/particles.ts\` shows one. */\nexport const PARTICLES = ${valueText(assets.particles)};\n`
     );
   if (Object.keys(assets.texts).length)
     write(
@@ -651,8 +828,7 @@ async function begin(options, out) {
   write('tables.json', json(tables));
 
   // Skins become code. The classes of the game that they name become functions beside them.
-  const wired = wireSkins({ ts, program, own, units: ledger.units, skins, nameOf }),
-    controls = controlsOf(ledger.units, file => freePlace(inSource(file), true)),
+  const controls = controlsOf(ledger.units, file => freePlace(inSource(file), true)),
     wornBy = new Map(),
     /** What a class wears by itself. One that does not say so may still name one skin alone. */
     wearsOf = unit => {
@@ -928,7 +1104,9 @@ async function begin(options, out) {
       version: '2.0.0',
       name: { zh: title, en: title },
       summary: { zh: '', en: '' },
-      description: { zh: '', en: '' }
+      description: { zh: '', en: '' },
+      // On a PC too it looks as the original does. True, or left out, adds a glow and deeper colours.
+      pc: { post: false }
     })
   );
   write('design/assets.json', json(assets.origins));
@@ -948,7 +1126,10 @@ async function begin(options, out) {
   /** Where what a file of the original does is written: with the control that is there of it, or beside what has its place now. */
   const placeOf = (file, source) => {
     const own = [...controls.values()].filter(one => one.unit.file === source).map(one => one.file),
-      isEntry = ledger.units.some(unit => unit.kind === 'entry' && unit.file === source);
+      units = ledger.units.filter(unit => unit.file === source),
+      isEntry = units.some(unit => unit.kind === 'entry');
+    // The template of Egret 5 calls its loading screen so. The new project has one that runs already.
+    if (units.length > 0 && units.every(unit => unit.class === 'LoadingUI')) return 'src/scenes/loading';
     return isEntry || own.includes(file) || !places.has(`${file}.ts`.toLowerCase())
       ? file
       : (own[0] ?? freePlace(file));

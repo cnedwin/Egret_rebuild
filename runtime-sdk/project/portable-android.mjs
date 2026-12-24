@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createPortableScene } from './portable-scene.mjs';
-import { withSharedGameMedia } from './shared-game-capabilities.mjs';
+import { senseCapabilities, withSharedGameMedia } from './shared-game-capabilities.mjs';
 import { createPortableRasterGlyphs } from './portable-android-text.mjs';
 import { createPlayerRaster } from './player-raster.mjs';
 import { createPortableImages } from './portable-images.mjs';
@@ -9,9 +9,12 @@ import {readAndroidViewport,waitAndroidViewport} from './portable-viewport.mjs';
 
 const nativeServices = [
   'saveRead', 'saveWrite', 'saveRemove',
-  'readText', 'readBytes', 'openChunks', 'openRangeChunks', 'nextChunk', 'takeTextResult', 'cancelReadText'
+  'readText', 'readBytes', 'openChunks', 'openRangeChunks', 'nextChunk', 'takeTextResult', 'cancelReadText',
+  'languages'
 ];
 const audioServices = ['audioPlay', 'audioGain', 'audioStop', 'audioAlive', 'audioMaster'];
+const voiceServices = ['audioVoiceVersion', 'audioVoice', 'audioVoiceBegin', 'audioVoiceGain', 'audioVoiceRate', 'audioVoicePan',
+  'audioVoicePosition', 'audioStore', 'audioForget'];
 const hostServices = ['hostStart', 'hostCancel', 'hostTake'];
 
 const dimension = value => Number.isInteger(value) && value > 0 && value <= 16384;
@@ -90,6 +93,7 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
     for (const key of audioServices) bridge[key] = (...args) => native[key](...args);
     if(native.audioLimiterVersion?.()===1&&typeof native.audioLimiter==='function')bridge.audioLimiter=(...args)=>native.audioLimiter(...args);
     if(native.audioGamePauseVersion?.()===1&&typeof native.audioGamePause==='function')bridge.audioGamePause=paused=>native.audioGamePause(paused);
+    if(voiceServices.every(key=>typeof native[key]==='function'))for(const key of voiceServices)bridge[key]=(...args)=>native[key](...args);
   }
   if (hostServices.every(key => typeof native[key] === 'function')) {
     for (const key of hostServices) bridge[key] = (...args) => native[key](...args);
@@ -110,6 +114,7 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
   const clipVersion=typeof native.projectClipVersion==='function' ? native.projectClipVersion() : 0;
   const tintVersion=typeof native.projectTintVersion==='function' ? native.projectTintVersion():0;
   const spineTintScreen=Number.isInteger(frameVersion)&&frameVersion>=8&&Number.isInteger(tintVersion)&&tintVersion>=1;
+  const groupErase=spineTintScreen&&tintVersion>=2;
   const affineClip=Number.isInteger(frameVersion) && frameVersion>=7 && Number.isInteger(clipVersion) && clipVersion>=1;
   // EGR6 existed before World3D lighting/HUD support; negotiate the latter separately.
   const worldVersion = advanced && typeof native.portableWorldVersion === 'function' ? native.portableWorldVersion() : 0;
@@ -159,6 +164,9 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
     ...(worldVersion >= 9 ? ['world3d.customFragment'] : []),
     ...(worldVersion >= 10 ? ['world3d.planarReflection'] : []),
     ...(hostServices.every(key => typeof bridge[key] === 'function') ? ['network','host.textEditor',
+      ...(native.textEditorPasswordVersion?.()===1?['host.textEditorPassword']:[]),
+      ...(native.textEditorValueVersion?.()===1?['host.textEditorValue']:[]),
+      ...senseCapabilities(native.senses?.()),
       ...(composableWorld3D&&typeof native.worldProgramPrewarmVersion==='function'&&native.worldProgramPrewarmVersion()>=1?['world3d.nativeProgramPrewarm']:[]),
       ...(native.windowControlsVersion?.()===1?['host.windowControls','input.keyboard']:[])] : [])
   ];
@@ -171,9 +179,9 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
       ...(images && {images}),
       ...(dynamicViewport && {viewport:viewportService})
     }));
-  },'Android',{dynamicViewport,advanced2D:advanced,alphaMask,affineClip,spineTintScreen,staticLayers,staticLayersWorldHud:staticLayers&&layerVersion>=2,srgbBlend:advanced&&Number.isInteger(srgbBlendVersion)&&srgbBlendVersion>=1,atomicPageReplacement:false,advancedWorld3D:advancedWorld,
+  },'Android',{dynamicViewport,advanced2D:advanced,alphaMask,affineClip,spineTintScreen,groupErase,staticLayers,staticLayersWorldHud:staticLayers&&layerVersion>=2,srgbBlend:advanced&&Number.isInteger(srgbBlendVersion)&&srgbBlendVersion>=1,atomicPageReplacement:false,advancedWorld3D:advancedWorld,
     transparentWorld3D:worldVersion>=8,portableWorldVersion:worldVersion,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,composableAdvancedTransparency,composableGlslHooks,composableTiledLights,composableSsao,composableCustomPost,composableLargeInstances,composableHdrInstances,compressedEtc2,composableSceneScale,composableIbl,composableAdvancedShadows,composableUvTransform,composableBillboards,composableLinearFog,composableSkyCube,composableWater,composableThinTransmission,segmentedGeometry,adaptiveSamplers,adaptiveAnisotropy,sharedGameCapabilities});
-  let opening, retirement, stopped = false, ready = false, tick = 0, captureEpoch, deferredLayerFrame=false;
+  let opening, refused, retirement, stopped = false, ready = false, tick = 0, captureEpoch, deferredLayerFrame=false;
 
   function retire() {
     if (!retirement) {
@@ -185,7 +193,8 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
       (async () => {
         const failures = [];
         let result;
-        try { result = await scene.close(); } catch(error) { failures.push(error); }
+        // A scene that could not open closes with the error that `start` has told of already.
+        try { result = await scene.close(); } catch(error) { if (error !== refused) failures.push(error); }
         const pages = [...resident];
         resident.clear();
         for (const slot of pages) {
@@ -207,6 +216,7 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
         if (!scene.publish()) throw new Error('Portable atlas publication failed');
         ready = true;
       }).catch(async error => {
+        refused = error;
         try { await retire(); }
         catch (cleanup) { throw new AggregateError([error,cleanup],'Portable initialization and retirement failed'); }
         throw error;
@@ -224,7 +234,8 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
       }
       if(!scene.captureReady()){deferredLayerFrame=true;return null;}
       if(dynamicViewport){
-        const candidate=readAndroidViewport(native);
+        // A surface may lose its size since the frame was asked for. This one keeps the former, and the player retires it.
+        const candidate=readAndroidViewport(native,{allowPending:true})??viewport;
         if(candidate.revision!==viewport.revision) {
           if(candidate.revision<viewport.revision)throw Error('Android viewport revision regressed');
           const previous=viewport;viewport=candidate;
@@ -259,8 +270,6 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
           ctrlKey:event.ctrlKey===true,altKey:event.altKey===true,metaKey:event.metaKey===true});
         return scene.keyEvent(event.type==='keyDown'?'down':'up',sample);
       }
-      // A pending physical layout invalidates positional contacts, not key releases.
-      if(dynamicViewport&&readAndroidViewport(native,{allowPending:true})?.revision!==viewport.revision)return false;
       if (event.type==='editorFocus' || event.type==='editorChange') {
         // Editor sessions already carry shared positive IDs, not MotionEvent IDs.
         if (!Number.isInteger(event.id) || event.id<1 || event.id>0x7fffffff ||
@@ -272,7 +281,13 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
       // the common positive IDs and derives deltas from lifetime-tracked contacts.
       if (!Number.isInteger(event.id) || event.id < 0 || event.id >= 0x7fffffff)
         return false;
-      return scene.touch(event.type,event.id + 1,event.x,event.y,width,height);
+      let {type} = event;
+      // While the layout changes, a place on the screen means nothing. A finger that leaves is let go without a click.
+      if(dynamicViewport&&readAndroidViewport(native,{allowPending:true})?.revision!==viewport.revision) {
+        if(type==='up')type='cancel';
+        if(type!=='cancel')return false;
+      }
+      return scene.touch(type,event.id + 1,event.x,event.y,width,height);
     },
     textResult(id,status) {
       if (!stopped) scene.textResult?.(id,status);

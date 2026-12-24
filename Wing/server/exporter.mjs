@@ -20,6 +20,7 @@ import { bundleModularTsProject, ENGINE_DECLARATIONS, listProjectSourceFiles } f
 import { connectWechatPlatform } from './weapp-platform.mjs';
 import { createWechatPacks, readWechatLoading } from './weapp-loading.mjs';
 import { wechatAssets } from './weapp-assets.mjs';
+import { OPEN_DATA_ROOT, OPEN_DATA_SOURCE, openDataFiles, openDataNames } from './weapp-open-data.mjs';
 import {
   bootMeta,
   gamePlaysMusic,
@@ -37,10 +38,12 @@ import { bonesModules, projectUsesBones } from './playable-bundle.mjs';
 import { SPINE_LICENSE_FILE, projectUsesSpine, spineLicense, spineRuntimeFiles } from './spine-runtime.mjs';
 import { engineVersionOfDir } from './engine-versions.mjs';
 import { projectFile } from './project-modules.mjs';
+import { sensesOf } from './native-project.mjs';
 import { referenceGuard, withoutPictures } from './design-folder.mjs';
 import {
   codeFacts,
   gameIcon,
+  namedServers,
   readRelease,
   releaseBoot,
   releaseProblems,
@@ -607,16 +610,60 @@ function wechatRealm(root, api, key) {
   return host;
 }
 
-function scopedWechatScript(source, scope, platform) {
+/** A platform shows up to 30 characters of why a game asks for the location. */
+function locationReason({ locationPurpose }) {
+  const isShort = typeof locationPurpose === 'string' && locationPurpose && [...locationPurpose].length <= 30;
+  return isShort ? locationPurpose : '只在需要位置的玩法里读取您的位置';
+}
+
+/** What a game asks of its phone by the names of a page. The vibration is part of every mini-game. */
+const miniGameSenses = code =>
+  /device(?:orientation|motion)|geolocation/.test(code) ? sensesOf(code).filter(name => name !== 'vibrate') : [];
+
+/** What a page has and a mini-game on a phone does not. A game brings along what it uses of it. */
+const PAGE_NAMES = ['Path2D', 'ImageData', 'HTMLAudioElement', 'TextEncoder', 'TextDecoder', 'atob', 'btoa'];
+const pageNamesOf = code => PAGE_NAMES.filter(name => new RegExp(`(?<![.\\w$])${name}\\b`).test(code));
+
+function connectNames(names) {
+  if (!names.length) return '';
+  const { text } = buildSync({
+    entryPoints: [path.join(import.meta.dirname, 'weapp-names.mjs')],
+    bundle: true,
+    write: false,
+    format: 'iife',
+    globalName: 'wingNames'
+  }).outputFiles[0];
+  return `\n(function() {\n${text}wingNames.connectNames(globalThis, ${JSON.stringify(names)});\n})();`;
+}
+
+function connectSenses(names, api) {
+  if (!names.length) return '';
+  const { text } = buildSync({
+    entryPoints: [path.join(import.meta.dirname, 'weapp-senses.mjs')],
+    bundle: true,
+    write: false,
+    format: 'iife',
+    globalName: 'wingSenses',
+    // These are the ones of the adapter: a mini-game has none, or another.
+    define: { AbortController: 'globalThis.AbortController', performance: 'globalThis.performance' }
+  }).outputFiles[0];
+  return `\n(function() {\n${text}wingSenses.connectSenses(${api}, globalThis, ${JSON.stringify(names)});\n})();`;
+}
+
+function scopedWechatScript(source, scope, platform, senses = [], pageNames = []) {
   // The IDE's ambient OffscreenCanvas rejects host ImageBitmaps.
   // Out-of-realm raster work must use the game document's tt-backed canvas.
   const names =
+    (senses.length ? 'DeviceOrientationEvent DeviceMotionEvent GeolocationPositionError ' : '') +
+    pageNames.map(name => name + ' ').join('') +
     (platform === 'douyin' ? 'OffscreenCanvas ' : '') +
-    'window self document navigator performance location localStorage requestAnimationFrame cancelAnimationFrame matchMedia getComputedStyle fetch Image Element HTMLElement HTMLCanvasElement CanvasRenderingContext2D Document Node EventTarget Event PointerEvent MouseEvent KeyboardEvent DOMRectReadOnly CSSStyleDeclaration ResizeObserver Audio AudioContext URL URLSearchParams Blob ImageBitmap createImageBitmap AbortController AbortSignal DOMException queueMicrotask';
+    'window self document navigator performance location localStorage requestAnimationFrame cancelAnimationFrame matchMedia getComputedStyle fetch Headers WebSocket Image Element HTMLElement HTMLCanvasElement CanvasRenderingContext2D Document Node EventTarget Event PointerEvent MouseEvent KeyboardEvent DOMRectReadOnly CSSStyleDeclaration ResizeObserver Audio AudioContext URL URLSearchParams Blob ImageBitmap createImageBitmap AbortController AbortSignal DOMException queueMicrotask';
   return `(function(globalThis) {\nconst {${names.split(' ').join(',')}} = globalThis;\n(function(){\n${source}\n}).call(globalThis);\n})(${scope} || globalThis);\n`;
 }
 
 function wechatCanvasHost(api, resolve, image, host) {
+  // The adapter makes an element of a page of each canvas, which hides what the platform gives it by its prototype.
+  const calls = ['requestAnimationFrame', 'cancelAnimationFrame', 'toDataURL', 'toTempFilePath', 'toTempFilePathSync'];
   // Douyin's native canvas keeps its context cache on its prototype. Its
   // simulator also checks the original receiver and canvas identity on draw.
   // Decorate a separate surface, leaving the host object and its GL context intact.
@@ -636,7 +683,7 @@ function wechatCanvasHost(api, resolve, image, host) {
       }
     });
     host.__WING_NATIVE_CANVASES__.set(surface, native);
-    for (const key of ['requestAnimationFrame', 'cancelAnimationFrame']) {
+    for (const key of calls) {
       if (typeof native[key] === 'function') surface[key] = native[key].bind(native);
     }
     const contexts = new WeakMap();
@@ -673,7 +720,7 @@ function wechatCanvasHost(api, resolve, image, host) {
   function createCanvas() {
     const canvas = api.createCanvas();
     if (host.__WING_NATIVE_CANVASES__) return douyinSurface(canvas);
-    for (const key of ['getContext', 'requestAnimationFrame', 'cancelAnimationFrame']) {
+    for (const key of ['getContext', ...calls]) {
       if (!Object.prototype.hasOwnProperty.call(canvas, key) && typeof canvas[key] === 'function') {
         Object.defineProperty(canvas, key, { value: canvas[key].bind(canvas), writable: true, configurable: true });
       }
@@ -698,47 +745,6 @@ function installWechatHost(is3d, resolve, landscape) {
   // Game UI may distinguish a Wing stage from a packaged game by its path. Never impersonate the editor.
   if (!window.location) window.location = { pathname: '/game.js', search: '', hash: '' };
   host.queueMicrotask ??= callback => Promise.resolve().then(callback);
-  // The bundled modules use relative asset URLs. The 3D loader uses localhost as its page-less base.
-  if (typeof host.URLSearchParams !== 'function') {
-    host.URLSearchParams = class extends Map {
-      constructor(query = '') {
-        super();
-        for (const item of String(query).replace(/^\?/, '').split('&')) {
-          if (!item) continue;
-          const [key, value = ''] = item.split('=');
-          this.set(decodeURIComponent(key), decodeURIComponent(value));
-        }
-      }
-      get(key) {
-        return super.get(key) ?? null;
-      }
-    };
-  }
-  if (typeof host.URL !== 'function') {
-    host.URL = Object.assign(
-      class {
-        constructor(input, base = '') {
-          const text = String(input);
-          const absolute = /^[a-z][\w+.-]*:/i.test(text);
-          const root = absolute ? '' : String(base).replace(/[^/]*$/, '');
-          const url = root + text;
-          const origin = url.match(/^https?:\/\/[^/]+/i)?.[0] || '';
-          const parts = [];
-          for (const part of url.slice(origin.length).split('/')) {
-            if (part === '..') parts.pop();
-            else if (part !== '.') parts.push(part);
-          }
-          this.pathname = parts.join('/');
-          this.href = origin + this.pathname;
-        }
-        toString() {
-          return this.href;
-        }
-      },
-      host.URL
-    );
-  }
-
   const read = host.fetch;
   host.fetch = window.fetch = async (input, options) => {
     const url = resolve(String(input?.url ?? input));
@@ -771,7 +777,9 @@ function installWechatHost(is3d, resolve, landscape) {
     if (signal?.aborted) throw stopped();
     res.blob ??= async () => new Blob([bytes.buffer]);
     let consumed = false;
-    res.headers = { get: name => (name.toLowerCase() === 'content-length' ? String(bytes.length) : null) };
+    // Of what has come, not of what was sent, which can have been packed.
+    res.headers ??= new host.Headers();
+    res.headers.set('content-length', bytes.length);
     res.body = {
       getReader: () => ({
         async read() {
@@ -827,6 +835,7 @@ function installWechatHost(is3d, resolve, landscape) {
       }
       if (type === '2d' && ctx && ctx !== drawing) {
         drawing = ctx;
+        host.__WING_TAKE_PATHS__?.(ctx);
         // DevTools can return ImageData from a different JS realm. Normalize only
         // genuine clamped byte views. Leave size, format and color checks to Egret.
         if (typeof ctx.getImageData === 'function') {
@@ -930,23 +939,29 @@ function installWechatHost(is3d, resolve, landscape) {
   }
   // Where such a game placed its canvas. One with as many pixels as it covers is shown pixel for pixel, as a picture
   // stretched by a pixel is blurred all over. The canvas and the screen are rounded each on their own, and where a pixel
-  // ratio is no whole number the two sides of the screen are not quite as dense: that comes to three pixels at most.
+  // ratio is no whole number the two sides of the screen are not quite as dense: that comes to three pixels at most. A
+  // stage that fills the window reaches its edges, whatever its whole units leave of it: a picture of a few pixels more
+  // is cut there, and one of fewer is stretched, so that no line of the window is left black.
   function placed(canvas) {
     const { style } = canvas;
+    const filled = fills();
     const along = (start, length, pixels, density) => {
       const covered = length * density;
-      const size = Math.abs(pixels - covered) <= 3 ? pixels : Math.round(covered);
+      const more = pixels - covered;
+      const exact = filled ? more >= -0.5 && more <= 3 + covered / 100 : Math.abs(more) <= 3;
+      const size = exact ? pixels : Math.round(covered);
       return [Math.round((start + length / 2) * density - size / 2) / density, size / density];
     };
+    const own = (value, otherwise) => (filled ? otherwise : parseFloat(value) || otherwise);
     const [x, w] = along(
-      area.x + (parseFloat(style.marginLeft) || 0),
-      parseFloat(style.width) || area.width,
+      area.x + own(style.marginLeft, 0),
+      own(style.width, area.width),
       canvas.width,
       screen.width / width
     );
     const [y, h] = along(
-      area.y + (parseFloat(style.marginTop) || 0),
-      parseFloat(style.height) || area.height,
+      area.y + own(style.marginTop, 0),
+      own(style.height, area.height),
       canvas.height,
       screen.height / height
     );
@@ -1098,6 +1113,8 @@ function installWechatHost(is3d, resolve, landscape) {
   const longest = 4096;
   const largest = 5.58e6;
   let stage, pixelRatio, look;
+  // Whether the stage takes all of its element, as the engine decides it.
+  const fills = () => !stage.wholeScale && (stage.fit ?? 'contain') !== 'contain';
   // The game has the window, or the middle of it where its canvas would grow too large, which ends a game: the canvas
   // keeps the pixels a unit it started with, whatever becomes of the window. A game that chose them is left to it.
   function follow() {
@@ -1107,11 +1124,12 @@ function installWechatHost(is3d, resolve, landscape) {
     for (let looks = 2; pixelRatio && looks > 0; looks--) {
       try {
         const plan = host.Egret.planScreen({ ...stage, box: { width: w, height: h } });
-        const most = side =>
-          plan.scale * Math.floor(Math.min(longest, largest / (side * pixelRatio)) / pixelRatio + 1e-9);
-        // The stage is fitted by one side of the design, and the other follows the window.
-        if (plan.scale === w / plan.design.width) h = Math.min(h, most(plan.width));
-        else w = Math.min(w, most(plan.height));
+        const most = side => Math.floor(Math.min(longest, largest / (side * pixelRatio)) / pixelRatio + 1e-9);
+        // The stage is fitted by one side of the design, and the other follows the window. It has whole units: a window
+        // of a part of one more is still filled.
+        if (plan.scale === w / plan.design.width) {
+          if (plan.height > most(plan.width)) h = plan.scale * most(plan.width);
+        } else if (plan.width > most(plan.height)) w = plan.scale * most(plan.height);
       } catch {}
     }
     area = new host.DOMRectReadOnly((width - w) / 2, (height - h) / 2, w, h);
@@ -1145,11 +1163,16 @@ function installWechatHost(is3d, resolve, landscape) {
     if (asked.pixelRatio === undefined && !asked.wholeScale) {
       try {
         const { design, portrait, fit } = asked;
-        const box = turning() ? { width: height, height: width } : { width, height };
+        const turned = turning();
+        const box = turned ? { width: height, height: width } : { width, height };
+        const [across, down] = turned ? [screen.height, screen.width] : [screen.width, screen.height];
         const plan = host.Egret.planScreen({ ...asked, box });
-        // As many pixels as the picture covers. The engine draws words at half a pixel to four pixels a unit. The bounds
-        // hold for other windows too, where the stage takes a side of either design that the fit goes by, and with the
-        // three fits that never show less than the design all of either.
+        // As many pixels as the picture covers. Whole units leave less than one of them of a window that they fill, so
+        // there it is as many as reach the edges both ways.
+        const covers = fills() ? Math.max(across / plan.width, down / plan.height) : plan.scale * (across / box.width);
+        // The engine draws words at half a pixel to four pixels a unit. The bounds hold for other windows too, where the
+        // stage takes a side of either design that the fit goes by, and with the three fits that never show less than
+        // the design all of either.
         const fitted = ({ width, height }) =>
           fit === 'fixedWidth' ? [width] : fit === 'fixedHeight' ? [height] : [width, height];
         const sizes = portrait && !/^fixed[WH]/.test(fit) ? [plan, design, portrait] : [plan];
@@ -1158,7 +1181,7 @@ function installWechatHost(is3d, resolve, landscape) {
           longest / Math.max(plan.width, plan.height, ...fitted(design), ...fitted(portrait ?? design)),
           ...sizes.map(size => Math.sqrt(largest / (size.width * size.height)))
         );
-        pixelRatio = Math.max(0.5, Math.min(plan.scale * (screen.width / width) * (1 - 1e-9), most));
+        pixelRatio = Math.max(0.5, Math.min(covers * (1 - 1e-9), most));
       } catch {}
     }
     follow();
@@ -1175,6 +1198,8 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath, platfo
   const release = readRelease(projectDir);
   if (!['wechat', 'douyin'].includes(platform)) throw Error('Unsupported mini-game platform');
   const ids = release[platform];
+  // The program that draws the ranking of friends, which the platform runs beside the game.
+  const openData = openDataFiles(projectDir, platform);
   const api = platform === 'wechat' ? 'wx' : 'tt';
   const hooks = platform === 'wechat' ? 'WingWeChat' : 'WingDouyin';
   const scope =
@@ -1223,18 +1248,26 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath, platfo
     new Set(filesBelow(projectDir, 'assets').filter(name => name.split('/').every(validSegment))),
     { code: bundledGameCode, tables: tablesDoc, platform, config: readWechatLoading(projectDir, platform) }
   );
+  const senses = miniGameSenses(bundledGameCode);
+  const pageNames = pageNamesOf(bundledGameCode);
   files['game.json'] = strToU8(
     JSON.stringify(
       {
         deviceOrientation: exportOrientation(project),
+        ...(senses.includes('location') && {
+          permission: { 'scope.userLocation': { desc: locationReason(project) } },
+          ...(wechat && { requiredPrivateInfos: ['getLocation'] })
+        }),
         ...(wechat ? { showStatusBar: false } : {}),
-        networkTimeout: { request: 10000, downloadFile: 10000 },
-        [wechat ? 'subpackages' : 'subPackages']: bakedAtlas.subpackages
+        networkTimeout: { request: 10000, downloadFile: 10000, connectSocket: 10000 },
+        [wechat ? 'subpackages' : 'subPackages']: bakedAtlas.subpackages,
+        ...(openData && { openDataContext: OPEN_DATA_ROOT })
       },
       null,
       2
     )
   );
+  Object.assign(files, openData);
 
   files['weapp-commercial-bridge.js'] = strToU8(`// Egret Wing 微信/抖音小游戏商业化与存储自动桥接层
 (function() {
@@ -1275,7 +1308,7 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath, platfo
   const weappSlotMap = bakedAtlas.slotMap ?? {};
   const adapter = generateEgret7WeappAdapterJs(platform);
   files['egret7-weapp-adapter.js'] = strToU8(
-    `(function(globalThis) {\n(function(resolve) {\n(function(${api}) {\n${adapter}\n})((${wechatCanvasHost.toString()})(${api}, resolve, ${mappedImage.toString()}, globalThis));\n(function(window, document, HTMLCanvasElement, Element, PointerEvent, Blob) {\n(${installWechatHost.toString()})(${is3D}, resolve, ${exportOrientation(project) === 'landscape'});\n(${installAudio.toString()})(${api}, resolve);\n(${connectWechatPlatform.toString()})(${api},globalThis,${JSON.stringify(release.name.zh || project.title)});\n})(globalThis,globalThis.document,globalThis.HTMLCanvasElement,globalThis.Element,globalThis.PointerEvent,globalThis.Blob);\n})(${assetPath.toString()});\n})(${scope} = (${wechatRealm.toString()})(globalThis, ${api}, '${api}'));\n`
+    `(function(globalThis) {\n(function(resolve) {\n(function(${api}) {\n${adapter}\n})((${wechatCanvasHost.toString()})(${api}, resolve, ${mappedImage.toString()}, globalThis));\n(function(window, document, HTMLCanvasElement, Element, PointerEvent, Blob) {\n(${installWechatHost.toString()})(${is3D}, resolve, ${exportOrientation(project) === 'landscape'});\n(${installAudio.toString()})(${api}, resolve);\n(${connectWechatPlatform.toString()})(${api},globalThis,${JSON.stringify(release.name.zh || project.title)});${connectSenses(senses, api)}${connectNames(pageNames)}\n})(globalThis,globalThis.document,globalThis.HTMLCanvasElement,globalThis.Element,globalThis.PointerEvent,globalThis.Blob);\n})(${assetPath.toString()});\n})(${scope} = (${wechatRealm.toString()})(globalThis, ${api}, '${api}'));\n`
   );
 
   // 2. Engine UMD Bundle with explicit globalThis.Egret & CommonJS exports binding
@@ -1384,7 +1417,9 @@ try {
       const source = Buffer.from(files[name]).toString('utf8');
       // Keep the selected engine's version and license first. Only the comment can precede the isolated host.
       const banner = name === 'vendor/egret.js' ? (source.match(/^\/\*! Egret engine [\s\S]*?\*\/\s*/)?.[0] ?? '') : '';
-      files[name] = strToU8(banner + scopedWechatScript(source.slice(banner.length), scope, platform));
+      files[name] = strToU8(
+        banner + scopedWechatScript(source.slice(banner.length), scope, platform, senses, pageNames)
+      );
     }
     const entry = Buffer.from(files['game.js']).toString('utf8');
     const start = entry.indexOf("require('./weapp-commercial-bridge.js')");
@@ -1438,6 +1473,9 @@ try {
   const missing = releaseProblems(release, gameIcon(projectDir, release), codeFacts(bundledGameCode)).filter(
     problem => problem.target === 'all' || problem.target === (platform === 'douyin' ? 'douyin' : 'wechat')
   );
+  const servers = [...new Set([...release.servers, ...namedServers(projectDir)])].filter(origin =>
+    /^(?:https|wss):/.test(origin)
+  );
   files['README-WECHAT.md'] = strToU8(
     [
       `# 《${release.name.zh || project.title}》${label}小游戏发布包 ${release.version}`,
@@ -1452,6 +1490,17 @@ try {
       ...(release.analyticsUrl
         ? [
             `6. 游戏会把匿名的游玩记录发到 ${release.analyticsUrl}：请把 ${new URL(release.analyticsUrl).host} 加入小游戏后台的 request 合法域名。`
+          ]
+        : []),
+      ...(servers.length
+        ? [
+            `${release.analyticsUrl ? 7 : 6}. 游戏会连接下面的服务器，请在小游戏后台登记：https 开头的加入 request 合法域名，wss 开头的加入 socket 合法域名。`,
+            ...servers.map(origin => '   - ' + origin)
+          ]
+        : []),
+      ...(openData
+        ? [
+            `${6 + (release.analyticsUrl ? 1 : 0) + (servers.length ? 1 : 0)}. 好友排行由 \`${OPEN_DATA_ROOT}/\` 里的程序绘制，${label}单独运行它，game.json 的 openDataContext 已经指向这个目录。读取好友数据要按${label}当前的要求取得玩家授权，并写进隐私说明。`
           ]
         : []),
       ...(missing.length ? ['', '## 上传前还差', '', ...missing.map(problem => `- ${problem.text}`)] : [])
@@ -1531,6 +1580,8 @@ export async function exportProjectSourceZip({ projectDir, vendorDir, sdkPath })
   }
   // The game's rule tests, its design, its plan, its slots and its release travel with its source.
   for (const name of filesBelow(projectDir, 'tests')) files[name] = fs.readFileSync(path.join(projectDir, name));
+  for (const name of openDataNames(projectDir).map(name => `${OPEN_DATA_SOURCE}/${name}`))
+    files[name] = fs.readFileSync(path.join(projectDir, name));
   for (const platform of ['wechat', 'douyin']) {
     const config = platform + '.loading.json';
     if (fs.lstatSync(path.join(projectDir, config), { throwIfNoEntry: false })?.isFile())

@@ -209,28 +209,21 @@ test('native World3D adapter must opt into the declared profile, not just target
   assert.equal(closed,2);
 });
 
-test('Harmony does not claim full-run text when its JSVM lacks grapheme segmentation', async () => {
+test('a game with text opens in a HarmonyOS JSVM that has no Unicode data', async () => {
   const descriptor=Object.getOwnPropertyDescriptor(globalThis,'EgretHarmonyRaster');
   const segmenter=Object.getOwnPropertyDescriptor(Intl,'Segmenter');
-  let observed, opened=0, session;
+  let letters, session;
   try {
     Object.defineProperty(Intl,'Segmenter',{configurable:true,value:undefined});
     globalThis.EgretHarmonyRaster={
       decodeImage(){},measureText(){},measureTextInk(){},drawText(){}
     };
-    session=createHarmonySession(async host=>{
-      observed=host;
-      // Existing callers can still explicitly use the narrower raster adapter.
-      assert.equal(typeof host.raster.drawText,'function');
-      assert.throws(()=>host.raster.graphemes('中文'),{name:'NotSupportedError'});
-      const definition=defineSharedGame({width:1,height:1,requires:['ui.text'],create(){opened++;return {};}});
-      await assert.rejects(openSharedGame(definition,host),{code:'SHARED_GAME_CAPABILITY_MISSING',missing:['ui.text']});
-      return openSharedGame(defineSharedGame({width:1,height:1,requires:['ui','ui.glyphs'],create(){return {};}}),host);
-    },{});
+    session=createHarmonySession(host=>openSharedGame(defineSharedGame({width:1,height:1,requires:['ui','ui.text','ui.glyphs'],create(){
+      letters=host.raster.graphemes('夜航e\u0301灯');
+      return {};
+    }}),host),{});
     await session.ready;
-    assert.equal(opened,0);
-    assert.ok(observed.sharedGameCapabilities.includes('ui.glyphs'));
-    assert.ok(!observed.sharedGameCapabilities.includes('ui.text'));
+    assert.deepEqual(letters,['夜','航','e\u0301','灯']);
   } finally {
     if (session) {
       try {await session.close();} catch { /* Failed setup is already reported by ready. */ }
@@ -617,10 +610,10 @@ test('an E3DB adapter cannot return an affine HUD to a renderer without the actu
   await probe.close();
 });
 
-test('native Spine tint requires frame8 plus independent tint version, not inherently clip version',async()=>{
+test('native Spine tint requires frame8 plus independent tint version, not inherently clip version, and erasers its second one',async()=>{
   const offered={},sessions=[];
   const open=name=>async host=>{offered[name]=host.sharedGameCapabilities;return {width:1,height:1,pages:[],capture(){},close(){}};};
-  for(const [frame,tint,clip] of [[undefined,undefined,undefined],[7,1,1],[8,0,1],[8,'1',1],[8,1,0],[8,1,1]]){
+  for(const [frame,tint,clip] of [[undefined,undefined,undefined],[7,1,1],[8,0,1],[8,'1',1],[8,1,0],[8,1,1],[7,2,1],[8,'2',1],[8,2,0],[8,2,1]]){
     const label=String(frame)+'-'+String(tint)+'-'+typeof tint+'-'+String(clip);
     const probes={projectFrameVersion:()=>frame,projectTintVersion:()=>tint,projectClipVersion:()=>clip};
     const a=createAndroidPortableProject({width:1,height:1,openGame:open('android'+label)},{page(){},releasePage(){},...probes});
@@ -630,7 +623,10 @@ test('native Spine tint requires frame8 plus independent tint version, not inher
   }
   try{
     await Promise.all(sessions.map(([,ready])=>ready));
-    for(const [name,available] of Object.entries(offered))assert.equal(available.includes('ui.spineTintScreen'),/8-1-number-[01]$/.test(name),name);
+    for(const [name,available] of Object.entries(offered)){
+      assert.equal(available.includes('ui.spineTintScreen'),/8-[12]-number-[01]$/.test(name),name);
+      assert.equal(available.includes('ui.groupErase'),/8-2-number-[01]$/.test(name),name);
+    }
   }finally{await Promise.all(sessions.map(([session])=>session.close()));}
 });
 
@@ -702,6 +698,24 @@ test('retained project pages coexist with the opt-in view partition and capabili
     assert.deepEqual(layerPages().map(page=>page.slot),[191]);
     game.input({type:'down',id:1,x:20,y:20,dx:0,dy:0});game.input({type:'up',id:1,x:20,y:20,dx:0,dy:0});assert.equal(received,1);
   }finally{await game.close();}
+});
+
+test('a game that fills its surface gives its frames another stage, before it opens and when the surface changes', async () => {
+  const told = [], safe = {x:0,y:0,width:1,height:1};
+  const game = await openSharedGame(defineSharedGame({width:32,height:16,requires:['ui'],create({resizeStage}) {
+    resizeStage({width:48,height:16,scale:1,safe});
+    assert.throws(()=>resizeStage({width:48,height:4097,scale:1,safe}),/stage dimensions/);
+    return {resize(viewport){told.push(viewport.revision);resizeStage({width:20,height:40,scale:1,safe});}};
+  }}),host(),{capabilities:['ui']});
+  const sizes = tick => { const {width,height} = game.capture(tick); return [width,height,game.width,game.height]; };
+  assert.deepEqual(sizes(0),[48,16,48,16]);
+  game.resize({revision:2});
+  assert.deepEqual([sizes(1),told],[[20,40,20,40],[2]]);
+  await game.close();
+  assert.throws(()=>game.resize({revision:3}),/closed/);
+  const fixed = await openSharedGame(defineSharedGame({width:32,height:16,requires:['ui'],create(){return {};}}),host(),{capabilities:['ui']});
+  assert.deepEqual([fixed.width,fixed.height,fixed.resize],[32,16,undefined]);
+  await fixed.close();
 });
 
 test('a game takes keys only on a host with a keyboard and a mouse, and may keep its own member named key', async () => {

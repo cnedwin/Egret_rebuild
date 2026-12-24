@@ -93,6 +93,8 @@ Pass the full path of your game directory to `--project`. The project can live o
 
 Add `"orientation": "landscape"` for a game that supports both landscape directions, or `"orientation": "portrait"` for upright portrait. Omit the property to let Android select the orientation. The generated app declares the game category when an orientation is specified so Android 16 can respect it on large displays. [Android orientation behavior](https://developer.android.com/about/versions/16/behavior-changes-16#adaptive-layouts)
 
+The game goes on when its window changes: when a phone is unfolded or turned, the screen is split, the dark theme starts, or a keyboard or gamepad is connected. A game with `dynamicViewport` gets the new size and is laid out again. Any other game keeps its aspect ratio in the new window.
+
 Use `<script src="./game.js"></script>` in `index.html`. The exporter bundles the script and its imports into `game.js`. For image files, add entries such as `{"id":1,"src":"assets/herbs.png","width":240,"height":60}` to `pages`. List short sound files and other runtime assets under `assets`. The game loads its resources, creates engine textures and publishes their image identities. The packaged Moon Herbarium game shows two PNG pages, rasterized Chinese text, an animated character, a clipped list, touch/scroll, a native name editor and a sound effect when an order is filled.
 
 ```ts
@@ -116,7 +118,7 @@ Use `@egret/engine` types and include `runtime-sdk/project/android-player-projec
 
 The V8 player exposes the optional `host.audio` service to `openGame` from `@egret/android-player-portable`. List audio paths under `assets` in `project.json`. Playing a declared asset returns a positive voice handle while the Android player prepares it, or zero if the request is refused. Use `alive(handle)` to check a pending or playing voice, `gain(handle, value)` to adjust it, `stop(handle)` to retire it, and `master(value)` to set the session volume. The player supports looping and stereo pan.
 
-Android uses its platform decoder for whole assets. Set `first` and `count` in source samples per channel for exact cue ranges from mono or stereo PCM16 WAV. A zero count plays from the selected frame to the end. Each game view supports up to 24 simultaneous voices and a 16 MiB limit per packaged audio asset. Moving the view to the background pauses playback, returning to the foreground resumes it, and closing the view releases its voices.
+Android uses its platform decoder for whole assets. Set `first` and `count` in source samples per channel for exact cue ranges from mono or stereo PCM16 WAV. A zero count plays from the selected frame to the end. Each game view supports up to 32 simultaneous voices and a 16 MiB limit per packaged audio asset. Moving the view to the background pauses playback, returning to the foreground resumes it, and closing the view releases its voices.
 
 ## Save and resume a game
 
@@ -282,7 +284,9 @@ Copy the AAR to the app module's `libs/egret-player.aar` and add `implementation
 node runtime-sdk/android/player/export-project.mjs --project /projects/my-game --esbuild /path/to/node_modules/esbuild --out /projects/my-app/app/src/main/assets/game
 ```
 
-Construct `new org.egret.runtime.player.EgretPlayerView(activity, "game", listener)` on the main thread and add it to a layout. Forward Activity `onResume()` and `onPause()` to the view. Call `close()` when retiring it. Wait for `listener.onClosed()` before opening a replacement. `onReady()` acknowledges the first successful native submission. `onError(String)` reports failures and `onState(String)` receives game-supplied JSON. `getDiagnostics()` returns a snapshot of session counters and the project close receipt. The complete Activity implementations are in `runtime-sdk/android/player/consumers/`.
+Construct `new org.egret.runtime.player.EgretPlayerView(activity, "game", listener)` on the main thread and add it to a layout. Forward Activity `onResume()` and `onPause()` to the view. Call `close()` when retiring it. Wait for `listener.onClosed()` before opening a replacement. `onReady()` acknowledges the first successful native submission. `onError(String)` reports a failure in one line for a developer, and `onState(String)` receives game-supplied JSON. `getDiagnostics()` returns a snapshot of session counters and the project close receipt. The complete Activity implementations are in `runtime-sdk/android/player/consumers/`.
+
+**Errors.** A debuggable app writes the whole of an error to its log under the tag `Egret`: what went wrong, the calls that led to it with their places in `game.js`, and its causes. The log also has what the game writes to `console` and the rejections of promises that nobody handles. Read it with `adb logcat -s Egret`. A release build logs one line of an error, without the paths of files, and nothing that the game says. On the screen both show a sentence in English and Chinese: that the game cannot open, or that it has stopped. Such a game opens anew when its player leaves the app and comes back. The names of functions in `game.js` are short ones of the packager.
 
 ## Rendering scope and evidence
 

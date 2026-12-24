@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "A HarmonyOS game fills the screen when its `fit` says so",
+    "body": "A Wing game that asks for `fit: 'expand'`, `'fixedWidth'`, `'fixedHeight'`, `'fixedNarrow'` or `'fixedWide'` now has the whole window of its HarmonyOS app, without bars beside it, as an Android app has since the same release. The system bars are put away. `game.safe` leaves out what they, a cutout and the navigation indicator still cover. When the window changes, as when a phone unfolds or two apps share the screen, `game.browser.onScreenChange` tells the game and `arrange` runs again.\n\nAs on iOS, a game that takes `viewport-fit=cover` out of the `viewport` meta tag of its page stays clear of a cutout and the navigation indicator, with its `background` around it. A game with `orientation: 'landscape'` or `'portrait'` is shown whole, with bars, in a window of the other shape.\n\nExport and build the game again to have it. A project that was exported earlier keeps its shape and its bars.\n\nA game that uses the Runtime SDK by itself writes `\"dynamicViewport\": true` in `project.json`, as on Android."
+  },
+  "zh": {
+    "title": "鸿蒙游戏写了 `fit` 就能占满屏幕",
+    "body": "Wing 游戏写了 `fit: 'expand'`、`'fixedWidth'`、`'fixedHeight'`、`'fixedNarrow'` 或 `'fixedWide'` 时，在鸿蒙应用里会占满整个窗口，不再留黑边，与同一版本里的 Android 应用一样。状态栏和导航栏会收起，`game.safe` 会让开它们、挖孔和导航条仍然盖住的部分。窗口变化时（例如展开折叠屏、分屏），`game.browser.onScreenChange` 会通知游戏，`arrange` 会重新执行。\n\n与 iOS 上一样，游戏如果从网页的 `viewport` meta 标签里去掉 `viewport-fit=cover`，画面就避开挖孔和导航条，周围填游戏的 `background` 颜色。写了 `orientation: 'landscape'` 或 `'portrait'` 的游戏，在另一种形状的窗口里完整显示，四周留边。\n\n请重新导出并打包游戏。以前导出的工程保持原来的画面比例和黑边。\n\n直接使用 Runtime SDK 的游戏，和 Android 一样在 `project.json` 里写 `\"dynamicViewport\": true`。"
+  }
+}

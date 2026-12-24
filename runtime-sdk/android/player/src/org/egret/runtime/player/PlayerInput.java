@@ -6,11 +6,18 @@ import android.app.AlertDialog;
 import android.graphics.PointF;
 import android.opengl.GLSurfaceView;
 import android.text.Editable;
+import android.text.InputType;
+import android.text.SpanWatcher;
+import android.text.Spannable;
+import android.text.Spanned;
 import android.text.TextWatcher;
+import android.text.method.PasswordTransformationMethod;
 import android.util.SparseArray;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.View;
 import android.view.WindowManager;
+import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import org.json.JSONException;
@@ -22,7 +29,15 @@ final class PlayerInput {
     private final SparseArray<PointF> pointers = new SparseArray<>();
     private final java.util.LinkedHashMap<Integer,String> pressedKeys=new java.util.LinkedHashMap<>();
     private AlertDialog editor;
+    /** The field of the open dialog, which session of the game types in it, and whether the game writes into it right now. */
+    private EditText field;
+    private int fieldSession;
+    private boolean writing;
+    /** What the game wrote while a keyboard still composed, and the words of the field that it wrote it for. */
+    private String draft, draftWas;
     int events, edits;
+    /** {@code MotionEvent.FLAG_CANCELED} of Android 13. An older one never sets it. */
+    private static final int FLAG_CANCELED = 0x20;
 
     PlayerInput(EgretPlayerView owner, Activity activity, GLSurfaceView surface, ProjectAssets project) {
         this.owner = owner;
@@ -39,6 +54,8 @@ final class PlayerInput {
             int at = event.getActionIndex();
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
+                    // The first finger of a new gesture: none of an earlier one is left, whatever became of its end.
+                    cancelPointers();
                 case MotionEvent.ACTION_POINTER_DOWN:
                     point("down", event.getPointerId(at), event.getX(at) * sx, event.getY(at) * sy);
                     return true;
@@ -48,7 +65,9 @@ final class PlayerInput {
                     return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_POINTER_UP:
-                    point("up", event.getPointerId(at), event.getX(at) * sx, event.getY(at) * sy);
+                    // Android 13 takes one finger back this way, such as a palm, while the others go on.
+                    point((event.getFlags() & FLAG_CANCELED) != 0 ? "cancel" : "up", event.getPointerId(at),
+                        event.getX(at) * sx, event.getY(at) * sy);
                     pointers.remove(event.getPointerId(at));
                     return true;
                 case MotionEvent.ACTION_CANCEL:
@@ -169,12 +188,77 @@ final class PlayerInput {
         edits++;
     }
 
+    /** Dots stand for what is typed. The field cannot be copied, no keyboard learns from it and no service offers to keep it. */
+    private static void hide(EditText field, boolean digits) {
+        field.setRawInputType(digits ? InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        field.setTransformationMethod(PasswordTransformationMethod.getInstance());
+        field.setImeOptions(field.getImeOptions() | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+    }
+
+    /**
+     * Has a field show other words than it does. Only what is different is taken away and put in, so the caret stays where
+     * it is among the others.
+     */
+    private static void replace(Editable words, String text) {
+        int length = words.length(), first = 0, last = 0, least = Math.min(length, text.length());
+        while (first < least && words.charAt(first) == text.charAt(first)) first++;
+        while (last < least - first && words.charAt(length - 1 - last) == text.charAt(text.length() - 1 - last)) last++;
+        words.replace(first, length - last, text, first, text.length() - last);
+    }
+
+    /**
+     * What a game writes into its open field, as one that takes away characters does. It follows the words that the game was
+     * told last: where the field has others by now, the game is told of those and writes again. Words that a keyboard still
+     * composes are left alone until they are done.
+     */
+    Runnable writeEditor(String json, ProjectHostServices.Reply reply) {
+        try {
+            JSONObject options = new JSONObject(json);
+            String text = options.getString("text"), was = options.getString("was");
+            Editable words = editor != null && field != null && options.getInt("editorId") == fieldSession ? field.getText() : null;
+            if (words != null) {
+                draft = text;
+                draftWas = was;
+                writeDraft(words);
+            }
+            reply.resolve("true");
+        } catch (JSONException error) { reply.reject("Invalid editor text"); }
+        return null;
+    }
+
+    /** Has the open field show what the game wrote, unless it has other words by now or a keyboard composes some of them. */
+    private void writeDraft(Editable words) {
+        if (draft == null || BaseInputConnection.getComposingSpanStart(words) >= 0) return;
+        String text = draft;
+        draft = null;
+        if (!words.toString().equals(draftWas)) return;
+        writing = true;
+        try { replace(words, text); }
+        finally { writing = false; }
+    }
+
+    /** A keyboard may be done with its words without changing them, as when the caret is put elsewhere: tells so from its marks. */
+    private void watchComposing(EditText field) {
+        field.getText().setSpan(new SpanWatcher() {
+            @Override public void onSpanAdded(Spannable words, Object what, int start, int end) { }
+            @Override public void onSpanChanged(Spannable words, Object what, int s, int e, int start, int end) { }
+            @Override public void onSpanRemoved(Spannable words, Object what, int start, int end) {
+                // After the change that takes the mark away, which may put other words in.
+                if (draft != null) field.post(() -> { if (field == PlayerInput.this.field) writeDraft(field.getText()); });
+            }
+        }, 0, field.length(), Spanned.SPAN_INCLUSIVE_INCLUSIVE);
+    }
+
     /** A dialog is a single input session. Dismissal and submission settle the same reply once. */
     Runnable openEditor(String json, ProjectHostServices.Reply reply) {
         try {
             JSONObject options = new JSONObject(json);
             String initial = options.optString("text", "");
             boolean multiline = options.optBoolean("multiline", false);
+            boolean password = options.optBoolean("password", false);
+            if (password && multiline) { reply.reject("Invalid editor request"); return null; }
             if (!owner.isPlaying() || activity.isFinishing() || activity.isDestroyed()) {
                 reply.reject("Editor requires a foreground game");
                 return null;
@@ -187,7 +271,9 @@ final class PlayerInput {
             int session = options.optInt("editorId", 0);
             boolean digitsOnly = options.optBoolean("digitsOnly", false);
             if (digitsOnly) field.setKeyListener(android.text.method.DigitsKeyListener.getInstance("0123456789"));
-            if ("tel".equals(options.optString("inputMode"))) field.setRawInputType(android.text.InputType.TYPE_CLASS_PHONE);
+            boolean telephone = "tel".equals(options.optString("inputMode"));
+            if (password) hide(field, digitsOnly || telephone);
+            else if (telephone) field.setRawInputType(InputType.TYPE_CLASS_PHONE);
             int maxLength = options.optInt("maxLength", 8192);
             if (maxLength < 1 || maxLength > 8192) { reply.reject("Invalid editor length"); return null; }
             field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(maxLength)});
@@ -202,6 +288,9 @@ final class PlayerInput {
                     })
                     .setNegativeButton(android.R.string.cancel, null).create();
             editor = dialog;
+            this.field = field;
+            fieldSession = session;
+            draft = null;
             if (session > 0) {
                 final boolean[] focused = {false};
                 Runnable reportFocus = () -> {
@@ -216,12 +305,18 @@ final class PlayerInput {
                     @Override public void beforeTextChanged(CharSequence s, int st, int count, int after) { }
                     @Override public void onTextChanged(CharSequence s, int st, int before, int count) { }
                     @Override public void afterTextChanged(Editable s) {
-                        if (editor == dialog && focused[0]) send("editorChange", session, 0, 0, 0, 0, s.toString());
+                        if (editor != dialog || !focused[0] || writing) return;
+                        draft = null;
+                        send("editorChange", session, 0, 0, 0, 0, s.toString());
                     }
                 });
+                watchComposing(field);
             }
             dialog.setOnDismissListener(d -> {
-                if (editor == dialog) editor = null;
+                if (editor == dialog) {
+                    editor = null;
+                    this.field = null;
+                }
                 reply.resolve("{\"status\":\"canceled\"}");
             });
             field.setOnEditorActionListener((v, action, event) -> {
@@ -244,5 +339,6 @@ final class PlayerInput {
         cancelPointers();
         cancelKeys();
         if (editor != null) { editor.dismiss(); editor = null; }
+        field = null;
     }
 }

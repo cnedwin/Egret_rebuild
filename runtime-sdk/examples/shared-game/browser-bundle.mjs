@@ -2,6 +2,7 @@
 // Bundle a browser page module together with a prepared portable game. The
 // page imports the game as `egret-shared:game` and the game's project.json as
 // `egret-shared:manifest`; engine and runtime modules resolve to this checkout.
+import {existsSync,readFileSync} from 'node:fs';
 import path from 'node:path';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
@@ -23,8 +24,17 @@ const portableModules={
 };
 
 /**
+ * How a page mixes the colours of a game. A 2D game of Wing is made for a page, which mixes their codes unless the game
+ * asks for linear light. Any other portable game looks as a native player draws it, and that mixes linear light.
+ */
+function blendSpaceOf(project,entry) {
+  const isFlatWing=!project.nativeCapabilities?.required?.includes('world3d')&&existsSync(path.join(path.dirname(entry),'wing-session.mjs'));
+  return isFlatWing&&!/\bblendSpace\s*:\s*(["'`])linear\1/.test(readFileSync(entry,'utf8'))?'srgb':'linear';
+}
+
+/**
  * Bundle `page` into `outfile` with esbuild, resolving the game to `entry`
- * and the manifest to `project`.
+ * and the manifest to `project`, with the page's `blendSpace` for the game.
  */
 export async function bundleSharedBrowserPage(bundler,{page,outfile,project,entry}) {
   const spineRequire=createRequire(path.join(root,'packages/spine/package.json'));
@@ -38,7 +48,7 @@ export async function bundleSharedBrowserPage(bundler,{page,outfile,project,entr
     plugins:[{name:'shared-browser',setup(builder){
       builder.onResolve({filter:/^egret-shared:game$/},()=>({path:entry}));
       builder.onResolve({filter:/^egret-shared:manifest$/},()=>({path:'manifest',namespace:'shared-manifest'}));
-      builder.onLoad({filter:/.*/,namespace:'shared-manifest'},()=>({contents:JSON.stringify(project),loader:'json'}));
+      builder.onLoad({filter:/.*/,namespace:'shared-manifest'},()=>({contents:JSON.stringify({...project,blendSpace:blendSpaceOf(project,entry)}),loader:'json'}));
       builder.onResolve({filter:/^@esotericsoftware\/spine-core$/},()=>({path:spineRequire.resolve('@esotericsoftware/spine-core')}));
       builder.onResolve({filter:/^(@egret\/|#)/},args=>{const found=modules.get(args.path);return found?{path:found}:undefined;});
     }}]});

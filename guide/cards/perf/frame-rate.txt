@@ -5,14 +5,14 @@ applies: [play, engine, web]
 triggers: [frameRate, "game.frameRate", "frame rate", "frames a second", "frames per second", "30 fps", "60 fps", "fps limit", "limit fps", "cap fps", "120 Hz", "high refresh rate", "battery", "phone gets hot", "overheating", "data frame rate", "stage.frameRate", "限制帧率", "帧率", "30 帧", "60 帧", "120 赫兹", "高刷", "手机发烫", "发热", "省电", "耗电"]
 local: [frameRate, nativeFrameRate]
 evidence:
-  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/platform/BrowserFrameLoop.ts, line: 197, commit: 9768838eb9ff6caf9549a7fef10e0eb034404c48, pin: 9768838eb9ff6caf9549a7fef10e0eb034404c48 }
-  - { repo: cnedwin/Egret_rebuild, path: tests/web/play-frame-rate-browser.mjs, line: 2, commit: 9768838eb9ff6caf9549a7fef10e0eb034404c48, pin: 9768838eb9ff6caf9549a7fef10e0eb034404c48 }
-engine: 9768838eb9ff6caf9549a7fef10e0eb034404c48
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/platform/BrowserFrameLoop.ts, line: 197, commit: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141, pin: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141 }
+  - { repo: cnedwin/Egret_rebuild, path: tests/web/play-frame-rate-browser.mjs, line: 2, commit: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141, pin: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141 }
+engine: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141
 ---
 
 # Take 30 frames a second where a phone runs warm
 
-`play` and `createBrowserGame` update and draw on every frame of the display, 120 times a second on a 120 Hz phone. Engines after 7.4.0 take `frameRate`, the most updates and frames a second, a number from 10 to 1000:
+`play` and `createBrowserGame` update and draw on every frame of the display, 120 times a second on a 120 Hz phone. Engine 7.5.0 and later take `frameRate`, the most updates and frames a second, a number from 10 to 1000:
 
 ```js
 const game = await play({ width: 720, height: 1280, frameRate: 30, setup, update });

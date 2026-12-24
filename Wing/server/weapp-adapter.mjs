@@ -4,10 +4,26 @@
  * safe areas to the game. The local verifier models host calls, not actual GPU pixels.
  */
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { Worker, parentPort, workerData } from 'node:worker_threads';
+import { buildSync } from 'esbuild';
 import { pictureSize } from './art-weight.mjs';
+import { createWakeLock } from './native-senses.mjs';
+import { createOpenDataRealm, openDataPackageProblem, savedScores } from './weapp-open-data.mjs';
 import { unzipSync, strFromU8 } from 'fflate';
+
+let network;
+/** The network of a mini-game as one text, which leaves its `install` in `wingNetwork`. */
+const networkText = () =>
+  (network ??= buildSync({
+    entryPoints: [fileURLToPath(new URL('./weapp-network.mjs', import.meta.url))],
+    bundle: true,
+    write: false,
+    format: 'iife',
+    globalName: 'wingNetwork',
+    legalComments: 'none'
+  }).outputFiles[0].text);
 
 export function generateEgret7WeappAdapterJs(platform = 'wechat') {
   if (!['wechat', 'douyin'].includes(platform)) throw new Error('Unsupported mini-game platform');
@@ -94,9 +110,9 @@ export function generateEgret7WeappAdapterJs(platform = 'wechat') {
       if (!m.has(key)) m.set(key, []);
       const capture = typeof opts === 'boolean' ? opts : Boolean(opts?.capture);
       const arr = m.get(key);
-      if (!arr.some(item => item.fn === fn && item.capture === capture)) {
-        arr.push({ fn, capture });
-      }
+      if (opts?.signal?.aborted || arr.some(item => item.fn === fn && item.capture === capture)) return;
+      arr.push({ fn, capture, once: Boolean(opts?.once) });
+      opts?.signal?.addEventListener('abort', () => this.removeEventListener(type, fn, capture));
     }
     removeEventListener(type, fn, opts) {
       const m = _getEtMap(this);
@@ -115,6 +131,7 @@ export function generateEgret7WeappAdapterJs(platform = 'wechat') {
       const arr = m?.get(String(evt.type));
       if (arr && arr.length) {
         for (const item of arr.slice()) {
+          if (item.once) this.removeEventListener(evt.type, item.fn, item.capture);
           try { item.fn.call(this, evt); } catch (err) { console.error('[Egret7 Adapter Event Error]', err); }
         }
       }
@@ -266,6 +283,14 @@ export function generateEgret7WeappAdapterJs(platform = 'wechat') {
       }
       return child;
     };
+    el.append = function(...items) {
+      for (const item of items) if (item && typeof item === 'object') el.appendChild(item);
+    };
+    if (el.tagName === 'A') {
+      el.click = function() {
+        throw Error('A mini-game opens no address and saves no file of a link. Save a picture with saveImageToPhotosAlbum of the platform.');
+      };
+    }
     el.removeChild = function(child) {
       const idx = el.childNodes.indexOf(child);
       if (idx >= 0) el.childNodes.splice(idx, 1);
@@ -416,6 +441,7 @@ export function generateEgret7WeappAdapterJs(platform = 'wechat') {
       if (lower === 'img') {
         const im = hostApi.createImage();
         im.style = new CSSStyleDeclaration();
+        im.remove = function() { im._parentNode?.removeChild(im); };
         return im;
       }
       const generic = decorateElement({}, lower, false);
@@ -458,10 +484,29 @@ export function generateEgret7WeappAdapterJs(platform = 'wechat') {
     language: sys.language || 'zh-CN',
     maxTouchPoints: 5
   };
+  if (typeof hostApi.setKeepScreenOn === 'function' && !globalThis.navigator.wakeLock && Object.isExtensible(globalThis.navigator)) {
+    globalThis.navigator.wakeLock = (${createWakeLock.toString()})({
+      document: doc,
+      turn: async on => new Promise((resolve, reject) => hostApi.setKeepScreenOn({
+        keepScreenOn: on,
+        success: resolve,
+        fail: error => reject(new Error(error?.errMsg))
+      })),
+      EventTarget,
+      tell(lock) {
+        lock.addEventListener('release', lock.onrelease);
+        lock.dispatchEvent(new globalThis.Event('release'));
+      }
+    });
+  }
+  // The counter of a phone counts microseconds, and that of the developer tools milliseconds, as a page's does. The
+  // engine measures how long it waits for the GPU with it: counted a thousand times too fast, a slow frame ended a game.
+  const counter = typeof hostApi.getPerformance === 'function' ? hostApi.getPerformance() : undefined;
+  const device = (typeof hostApi.getDeviceInfo === 'function' ? hostApi.getDeviceInfo() : null)
+    || (typeof hostApi.getSystemInfoSync === 'function' ? hostApi.getSystemInfoSync() : null) || {};
+  const perMillisecond = device.platform === 'devtools' ? 1 : 1000;
   globalThis.performance = globalThis.performance || {
-    now: (typeof hostApi.getPerformance === 'function' && hostApi.getPerformance()?.now)
-      ? () => hostApi.getPerformance().now()
-      : () => Date.now()
+    now: typeof counter?.now === 'function' ? () => counter.now() / perMillisecond : () => Date.now()
   };
   globalThis.requestAnimationFrame = globalThis.requestAnimationFrame
     || mainCanvas.requestAnimationFrame?.bind(mainCanvas)
@@ -687,6 +732,25 @@ export function generateEgret7WeappAdapterJs(platform = 'wechat') {
     return binary;
   }
 
+  // Some game VMs omit TextDecoder. Decode complete UTF-8 sequences in bounded
+  // chunks. Spreading an entire level into fromCharCode can exceed the VM stack.
+  function responseText(buffer) {
+    if (typeof TextDecoder === 'function') return new TextDecoder().decode(buffer);
+    const bytes = new Uint8Array(buffer);
+    const chunks = [];
+    let start = bytes[0] === 239 && bytes[1] === 187 && bytes[2] === 191 ? 3 : 0;
+    while (start < bytes.length) {
+      let end = Math.min(start + 4096, bytes.length);
+      while (end > start && end < bytes.length && (bytes[end] & 192) === 128) end--;
+      if (end === start) throw Error('Invalid UTF-8 text');
+      let encoded = '';
+      for (let i = start; i < end; i++) encoded += '%' + (bytes[i] + 256).toString(16).slice(1);
+      chunks.push(decodeURIComponent(encoded));
+      start = end;
+    }
+    return chunks.join('');
+  }
+
   if (typeof globalThis.Blob !== 'function') {
     globalThis.Blob = class Blob {
       constructor(parts = [], opts = {}) {
@@ -700,6 +764,7 @@ export function generateEgret7WeappAdapterJs(platform = 'wechat') {
         this.size = total;
       }
       async arrayBuffer() { return this._bytes.buffer; }
+      async text() { return responseText(this._bytes.buffer); }
     };
     win.Blob = globalThis.Blob;
   }
@@ -757,46 +822,13 @@ export function generateEgret7WeappAdapterJs(platform = 'wechat') {
     win.AudioContext = globalThis.AudioContext;
   }
 
+  ${networkText()}
+  const server = wingNetwork.install({ api: hostApi, host: globalThis, textOf: responseText });
+  for (const name of ['URL', 'URLSearchParams', 'Headers', 'WebSocket']) win[name] ??= globalThis[name];
   if (typeof globalThis.fetch !== 'function') {
-    // Some game VMs omit TextDecoder. Decode complete UTF-8 sequences in bounded
-    // chunks. Spreading an entire level into fromCharCode can exceed the VM stack.
-    function responseText(buffer) {
-      if (typeof TextDecoder === 'function') return new TextDecoder().decode(buffer);
-      const bytes = new Uint8Array(buffer);
-      const chunks = [];
-      let start = bytes[0] === 239 && bytes[1] === 187 && bytes[2] === 191 ? 3 : 0;
-      while (start < bytes.length) {
-        let end = Math.min(start + 4096, bytes.length);
-        while (end > start && end < bytes.length && (bytes[end] & 192) === 128) end--;
-        if (end === start) throw Error('Invalid UTF-8 text');
-        let encoded = '';
-        for (let i = start; i < end; i++) encoded += '%' + (bytes[i] + 256).toString(16).slice(1);
-        chunks.push(decodeURIComponent(encoded));
-        start = end;
-      }
-      return chunks.join('');
-    }
-    globalThis.fetch = function(input) {
-      const rawUrl = typeof input === 'string' ? input : String(input?.url || '');
-      if (/^https?:\\/\\//i.test(rawUrl) && typeof hostApi.request === 'function') {
-        return new Promise((resolve, reject) => {
-          hostApi.request({
-            url: rawUrl,
-            responseType: 'arraybuffer',
-            success(res) {
-              const ab = res.data instanceof ArrayBuffer ? res.data : new ArrayBuffer(0);
-              resolve({
-                ok: res.statusCode >= 200 && res.statusCode < 300,
-                status: res.statusCode,
-                arrayBuffer: async () => ab,
-                text: async () => responseText(ab),
-                json: async () => JSON.parse(responseText(ab))
-              });
-            },
-            fail: reject
-          });
-        });
-      }
+    globalThis.fetch = function(input, options) {
+      const rawUrl = typeof input === 'string' ? input : String(input?.url ?? input ?? '');
+      if (/^https?:\\/\\//i.test(rawUrl) && typeof hostApi.request === 'function') return server(rawUrl, options);
 
       const cleanPath = rawUrl.replace(/^\\.?\\/+/, '').split('?')[0];
       const fsMgr = typeof hostApi.getFileSystemManager === 'function' ? hostApi.getFileSystemManager() : null;
@@ -873,8 +905,10 @@ export async function verifyWeappBundleInJsvmSandbox(zipBuffer, platform = 'wech
   if (typeof platform === 'object') platform = platform?.platform;
   if (!['wechat', 'douyin'].includes(platform)) throw Error('Unsupported mini-game platform');
   const bytes = new Uint8Array(zipBuffer);
+  // Set while the program that draws the ranking of friends runs. One that never ends could not tell so itself.
+  const ranking = new Int32Array(new SharedArrayBuffer(4));
   const worker = new Worker(new URL(import.meta.url), {
-    workerData: { wingWeappZip: bytes, platform },
+    workerData: { wingWeappZip: bytes, platform, ranking },
     execArgv: [],
     env: {}
   });
@@ -903,8 +937,14 @@ export async function verifyWeappBundleInJsvmSandbox(zipBuffer, platform = 'wech
       // A loaded software renderer may yield very little CPU to the verifier. Bound each
       // silent phase and the complete job separately. Only the verifier can report progress.
       let phase = 'worker';
-      const stalled = setTimeout(() => fail('Mini-game sandbox stalled during ' + phase), 15000);
-      const deadline = setTimeout(() => fail('Mini-game sandbox deadline during ' + phase), 60000);
+      const stop = what =>
+        fail(
+          ranking[0]
+            ? '好友排行程序一直没有运行完，请检查里面的循环。'
+            : 'Mini-game sandbox ' + what + ' during ' + phase
+        );
+      const stalled = setTimeout(() => stop('stalled'), 15000);
+      const deadline = setTimeout(() => stop('deadline'), 60000);
       worker.on('message', message => {
         if (typeof message === 'string') {
           phase = message;
@@ -925,10 +965,12 @@ export async function verifyWeappBundleInJsvmSandbox(zipBuffer, platform = 'wech
 
 if (parentPort && workerData?.wingWeappZip) {
   parentPort.postMessage('unpacking');
-  runWeappSandbox(workerData.wingWeappZip, workerData.platform).then(report => parentPort.postMessage(report));
+  runWeappSandbox(workerData.wingWeappZip, workerData.platform, workerData.ranking).then(report =>
+    parentPort.postMessage(report)
+  );
 }
 
-async function runWeappSandbox(zipBuffer, platform) {
+async function runWeappSandbox(zipBuffer, platform, isRanking) {
   const entries = unzipSync(zipBuffer);
   const root = 'subpackages/assets/';
   const leakedSvgs = Object.keys(entries).filter(k => k.startsWith('subpackages/') && /\.svg$/i.test(k));
@@ -1058,6 +1100,7 @@ async function runWeappSandbox(zipBuffer, platform) {
   checkProps(layout?.props);
   const packageReady = !missing.size && !runtimeErrors.length && !leakedSvgs.length;
   const startupAssets = new Set();
+  const servers = new Set();
   function assetBytes(name) {
     const clean = String(name)
       .replace(/^\.?\/+/, '')
@@ -1228,8 +1271,12 @@ async function runWeappSandbox(zipBuffer, platform) {
         activeTexture() {},
         bindTexture() {},
         texParameteri() {},
-        texImage2D() {},
-        texSubImage2D() {},
+        texImage2D(...given) {
+          showRanking(given.at(-1), canvasObj);
+        },
+        texSubImage2D(...given) {
+          showRanking(given.at(-1), canvasObj);
+        },
         texStorage2D() {},
         generateMipmap() {},
         deleteTexture: killHandle,
@@ -1317,6 +1364,8 @@ async function runWeappSandbox(zipBuffer, platform) {
       lineJoin: 'miter',
       setTransform() {},
       resetTransform() {},
+      transform() {},
+      getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
       font: '14px sans-serif',
       textBaseline: 'alphabetic',
       textAlign: 'left',
@@ -1338,8 +1387,11 @@ async function runWeappSandbox(zipBuffer, platform) {
       bezierCurveTo() {},
       arc() {},
       arcTo() {},
+      ellipse() {},
       rect() {},
       clip() {},
+      isPointInPath: () => false,
+      isPointInStroke: () => false,
       setLineDash() {},
       getLineDash: () => [],
       createLinearGradient: () => ({ addColorStop() {} }),
@@ -1350,6 +1402,7 @@ async function runWeappSandbox(zipBuffer, platform) {
       fillText() {},
       strokeText() {},
       drawImage(source) {
+        showRanking(source, canvasObj);
         if (canvasObj !== screen) return;
         if (rendered.has(source) || cleared.has(source)) presented.add(source);
         if (rendered.has(source)) drawCalls++;
@@ -1380,7 +1433,44 @@ async function runWeappSandbox(zipBuffer, platform) {
   const landscape = game?.deviceOrientation === 'landscape';
   const width = landscape ? 844 : 390;
   const height = landscape ? 390 : 844;
+  // The program that draws the ranking of friends runs beside the game, with a canvas that the game can only show. The
+  // game goes on when that program fails, and is checked to its end.
+  const rankingErrors = [];
+  const rankingWarnings = [];
+  const savedByGame = new Map();
+  const misplaced = openDataPackageProblem(
+    game?.openDataContext,
+    new Set(Object.keys(entries)),
+    [...packages.values()].map(prefix => ({ root: prefix }))
+  );
+  if (misplaced) runtimeErrors.push(misplaced.detail);
+  const ranking =
+    game?.openDataContext === undefined || misplaced
+      ? null
+      : createOpenDataRealm({
+          entries,
+          root: game.openDataContext,
+          douyin,
+          width,
+          height,
+          pen: createMock2DContext,
+          sizeOf: pictureSize,
+          kept: savedByGame,
+          fail: text => rankingErrors.push(text),
+          warn: text => rankingWarnings.push(text),
+          onRun: isOn => void (isRanking[0] = Number(isOn))
+        });
+  process.on('unhandledRejection', (reason, promise) => {
+    if (!ranking?.failed(promise, reason)) throw reason;
+  });
+  function showRanking(source, canvas) {
+    if (ranking && source === ranking.shown) ranking.drawnTo(canvas === screen);
+  }
   const mockHost = {
+    ...(ranking && {
+      getOpenDataContext: () => ({ canvas: ranking.shown, postMessage: message => ranking.postMessage(message) })
+    }),
+    ...savedScores(douyin ? 'tt' : 'wx', text => rankingWarnings.push(text), savedByGame),
     arrayBufferToBase64: bytes => Buffer.from(bytes).toString('base64'),
     // Check local clip resolution without decoding or playing audio.
     createInnerAudioContext() {
@@ -1502,6 +1592,12 @@ async function runWeappSandbox(zipBuffer, platform) {
       };
       return img;
     },
+    // The check has no network. A game that asks its server hears what it hears on a phone that is offline.
+    request({ url, fail }) {
+      servers.add(/^[a-z]+:\/\/[^/?#]+/i.exec(url)?.[0] ?? url);
+      queueMicrotask(() => fail?.({ errMsg: 'request:fail 导出检查不连接网络' }));
+      return { abort() {} };
+    },
     getStorageSync: k => (storageMap.has(k) ? storageMap.get(k) : ''),
     setStorageSync: (k, v) => storageMap.set(k, v),
     removeStorageSync: k => storageMap.delete(k),
@@ -1576,7 +1672,11 @@ async function runWeappSandbox(zipBuffer, platform) {
     console: {
       log() {},
       info() {},
-      warn() {},
+      warn(text, reason) {
+        // Said by `shared-canvas.ts`, with which a game shows the ranking. The game goes on without it.
+        if (String(text).startsWith('The canvas of the open data domain is not shown'))
+          rankingWarnings.push(`游戏没有把好友排行显示出来：${reason?.message ?? reason}`);
+      },
       error(...args) {
         runtimeErrors.push(args.map(a => a?.message || String(a)).join(' '));
       }
@@ -1697,6 +1797,7 @@ async function runWeappSandbox(zipBuffer, platform) {
       for (const [id, callback] of [...rafQueue]) {
         if (rafQueue.delete(id)) callback(simulationMs);
       }
+      ranking?.frame(simulationMs);
       await new Promise(resolve => setImmediate(resolve));
       const state = runtime();
       const hud = nativeCanvas(state?.rawGame?.canvas);
@@ -1743,6 +1844,8 @@ async function runWeappSandbox(zipBuffer, platform) {
   } catch (err) {
     runtimeErrors.push(err?.message || String(err));
   }
+  const openData = await ranking?.report();
+  runtimeErrors.push(...rankingErrors);
 
   const state = runtime();
   const messages = values =>
@@ -1750,7 +1853,7 @@ async function runWeappSandbox(zipBuffer, platform) {
       ? [...new Set(values.map(value => String(value?.message ?? value).slice(0, 500)))].slice(0, 10)
       : [];
   const gameErrors = messages(state?.errors);
-  const warnings = messages(state?.warnings);
+  const warnings = [...messages(state?.warnings), ...messages(rankingWarnings)];
   const earlyPackages = startupPackages.filter(name => !startup.includes(name));
   for (const name of earlyPackages) {
     const stage = declared?.find(p => p.name === name)?.stage;
@@ -1779,6 +1882,8 @@ async function runWeappSandbox(zipBuffer, platform) {
   for (const name of Object.values(sandbox.__WING_INLINE_BOOT__?.slots ?? {})) checkAsset(name);
   for (const name of Object.values(sandbox.__WING_INLINE_BOOT__?.assetPaths ?? {})) checkAsset(name);
   checkProps(sandbox.__WING_INLINE_BOOT__?.layout?.props);
+  if (servers.size)
+    warnings.push(`检查时没有连接网络，请在真机上核对游戏与 ${[...servers].slice(0, 5).join('、')} 的通信。`);
   if (missing.size) runtimeErrors.push('Missing assets: ' + [...missing].slice(0, 5).join(', '));
   runtimeErrors.push(...gameErrors);
   return {
@@ -1799,6 +1904,7 @@ async function runWeappSandbox(zipBuffer, platform) {
     earlyPackages,
     gameplayPackages,
     startupAssets: [...startupAssets].sort(),
+    ...(openData && { openData }),
     controllerReady,
     bootPhase,
     frameCount: previous,

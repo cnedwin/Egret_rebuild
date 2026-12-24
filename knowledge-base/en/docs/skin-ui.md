@@ -20,7 +20,7 @@ The engine has two other ways to build a screen, and a game can use more than on
 
 A control of `@egret/engine/ui` knows whether it is pressed, checked or focused, and draws nothing. A control here is a part on the screen: it wears a skin, has a place and lays out what is in it. Both other ways can move a focus with the keyboard or a gamepad and tell a screen reader what is on the screen. The skin UI cannot do so yet.
 
-`createSkinUi` is in the engines after 7.4.0. Import it from `@egret/engine/web/skin`; the kit `@egret/engine/web/kit` has the same names. In a project of Wing, `@egret/2d` and `@egret/3d` have them as well. The npm packages of these names and the published single files leave them out, to stay small: pack a single file of your own with `--with skin`.
+`createSkinUi` came with Engine 7.5.0. Import it from `@egret/engine/web/skin`; the kit `@egret/engine/web/kit` has the same names. In a project of Wing, `@egret/2d` and `@egret/3d` have them as well. The npm packages of these names and the published single files leave them out, to stay small: pack a single file of your own with `--with skin`.
 
 ## A first panel
 
@@ -669,7 +669,7 @@ ui.input({ in: root, centerX: 0, y: 320, prompt: 'Digits only', restrict: '0-9',
 name.text = 'Bean Hill'; // calls nothing back
 ```
 
-While somebody types, a text field of the browser lies over the box with the same font, size, colour and place, and goes with it when the box moves. An input method, a phone's keyboard, paste and undo are therefore those of the platform; [Text input over a canvas](text-input.md) says more. In a WeChat mini game the keyboard of WeChat comes up by itself.
+While somebody types, a text field of the browser lies over the box with the same font, size, colour and place, and goes with it when the box moves. An input method, a phone's keyboard, paste and undo are therefore those of the platform; [Text input over a canvas](text-input.md) says more. In a WeChat or Douyin mini game the keyboard of the platform comes up by itself. It has a field of its own above the keys, and the box goes on showing the words while they are typed.
 
 | Option | What it says |
 | --- | --- |

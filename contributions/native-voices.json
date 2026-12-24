@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/src/SilentSounds.tsx",
+      "originRole": "First-party Wing Studio interface. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/android/player/src/org/egret/runtime/player/ProjectAudioClock.java",
+      "originRole": "First-party Android player source. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/android/player/test/org/egret/runtime/player/ProjectAudioClockTest.java",
+      "originRole": "First-party test of the Android player. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/app/VoiceFiles.h",
+      "originRole": "First-party iOS player source. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/app/VoiceFiles.m",
+      "originRole": "First-party iOS player source. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/check-voice-files.mjs",
+      "originRole": "First-party check of the iOS player. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/test-voice-files.m",
+      "originRole": "First-party check of the iOS player. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/src/main/ets/pages/AudioPlayers.ets",
+      "originRole": "First-party HarmonyOS player source. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/harmonyos/audio-players.test.mjs",
+      "originRole": "First-party test of the HarmonyOS player. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/harmonyos/check-audio.mjs",
+      "originRole": "First-party check of the HarmonyOS player. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/harmonyos/test-audio-host.h",
+      "originRole": "First-party check of the HarmonyOS player. Independently authored with AI assistance under Apache-2.0. The names of the calls it answers are those of the HarmonyOS SDK.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/harmonyos/test-audio.cpp",
+      "originRole": "First-party check of the HarmonyOS player. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

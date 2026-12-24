@@ -205,6 +205,8 @@ export async function takePictures({
         height: sourceH,
         from: `${one.picture}#${name}`,
         cut: true,
+        // How much the sheet had kept of a picture that it had cut off its empty borders.
+        ...((w !== sourceW || h !== sourceH) && { kept: [w, h] }),
         ...(scale9grid && { slice: edgesOf(scale9grid, sourceW, sourceH) })
       };
       if (!pictures.has(name)) pictures.set(name, made);

@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tools/egret-migrate/rewrite/maps.mjs",
+      "originRole": "First-party converter of Tiled maps in XML to Tiled's JSON form, with the slots of their pictures, for the rewrite command. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/kit/particles.ts",
+      "originRole": "First-party player of the files of the Egret 5 particle editor for a rewritten game. It behaves as the classic library, whose source was read and whose results were measured in a browser. No classic library code is included. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/kit/tilemap.ts",
+      "originRole": "First-party view of Tiled maps for a rewritten game: square, diamond and hexagonal cells, moving tiles, objects and pictures. It behaves as the classic library, whose source was read and whose results were measured in a browser. No classic library code is included. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-rewrite-extras.test.mjs",
+      "originRole": "First-party checks of the particle systems and Tiled maps that `rewrite` brings over, and of the parts of its kit that show them, on a genuine engine. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/fixtures/egret5-particles.json",
+      "originRole": "First-party particle systems with the values that the Egret 5 particle library showed for them, measured in a browser. No classic library code is included. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tests/fixtures/egret5-tilemap.json",
+      "originRole": "First-party maps with the places and picture parts that the Egret 5 `tiled` library gave their tiles, measured in a browser. No classic library code is included. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "changes/migrate-particles-and-maps.json",
+      "originRole": "First-party bilingual change entry for particle systems and Tiled maps in rewritten games. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

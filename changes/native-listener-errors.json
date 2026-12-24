@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "An error in a listener no longer ends a native game",
+    "body": "On iOS, Android, HarmonyOS and PC, a game goes on when a listener on its canvas throws, or a callback of `game.browser.onScreenChange`. The other listeners are still called, and the player's log has the error, as the console of a page has. Before, such an error could end the whole game at a touch, a key or a new size of its window."
+  },
+  "zh": {
+    "title": "监听函数出错不再让原生游戏停掉",
+    "body": "在 iOS、Android、HarmonyOS 和 PC 上，画布上的监听函数或 `game.browser.onScreenChange` 的回调抛错时，游戏继续运行。其他监听照常执行，播放器的日志里会有这个错误，与网页的控制台一样。以前，一次触摸、一个按键或一次窗口大小变化引出的这种错误，可能让整个游戏停掉。"
+  }
+}

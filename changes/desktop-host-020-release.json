@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Desktop host 0.2.0 plays games with a skin UI in the whole window",
+    "body": "PC games made with `createSkinUi` run in the desktop host, fill its window, and take the whole mouse, the input method of the system and the clipboard. Sounds change their pitch, speed and pan while they play. Prebuilt hosts remain unsigned prototypes for Windows x64, Linux x64 and Apple silicon Macs."
+  },
+  "zh": {
+    "title": "桌面宿主 0.2.0 能运行皮肤界面的游戏，并占满窗口",
+    "body": "用 `createSkinUi` 做的 PC 游戏能在桌面宿主里运行并占满窗口，支持整只鼠标、系统输入法和剪贴板。声音的音高、速度和左右在播放中可以改。Windows x64、Linux x64 和 Apple 芯片 Mac 的预构建宿主仍为未签名原型。"
+  }
+}

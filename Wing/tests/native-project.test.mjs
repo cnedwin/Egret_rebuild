@@ -12,6 +12,7 @@ import { nativeProject } from '../server/native-project.mjs';
 import { createSurface, canvasObservers } from '../server/native-surface.mjs';
 import { projectBoot, projectSlots, slotStageUrl } from '../server/play-preview.mjs';
 import { OFFICIAL_TEMPLATE_IDS } from '../server/workspace-manager.mjs';
+import { readsOgg } from '../../runtime-sdk/ios/packed-audio.mjs';
 
 const wing = path.resolve(import.meta.dirname, '..');
 const sources = {
@@ -140,6 +141,113 @@ test('module URLs, edits, UTF-8 table boundaries, native tuning and immutable pa
   await assert.rejects(build, /Unsupported Wing export import/);
 });
 
+// Break caught: a game with a sound that its player does not play, which only its players would find out.
+test('a package names the sounds that its player would not play', async t => {
+  const { options, put, dir } = sample(t);
+  const wav = (format, channels, bits, size = 8) => {
+    const file = Buffer.alloc(44 + size);
+    file.write('RIFF', 0, 'latin1');
+    file.writeUInt32LE(36 + size, 4);
+    file.write('WAVEfmt ', 8, 'latin1');
+    file.writeUInt32LE(16, 16);
+    file.writeUInt16LE(format, 20);
+    file.writeUInt16LE(channels, 22);
+    file.writeUInt32LE(22050, 24);
+    file.writeUInt32LE((22050 * channels * bits) / 8, 28);
+    file.writeUInt16LE((channels * bits) / 8, 32);
+    file.writeUInt16LE(bits, 34);
+    file.write('data', 36, 'latin1');
+    file.writeUInt32LE(size, 40);
+    return file;
+  };
+  put('assets/song.m4a', 'an M4A file');
+  const files = {
+    'good.wav': wav(1, 2, 16),
+    'deep.wav': wav(1, 1, 24),
+    'float.wav': wav(3, 1, 32),
+    'long.wav': wav(1, 1, 16, 16 * 1024 * 1024),
+    'song.mp3': Buffer.from('an MP3 file'),
+    '雨.ogg': Buffer.from('OggS and vorbis'),
+    'voice.ogg': Buffer.from('OggS and OpusHead'),
+    'rain.flac': Buffer.from('fLaC')
+  };
+  for (const [name, bytes] of Object.entries(files)) fs.writeFileSync(path.join(dir, 'assets', name), bytes);
+  const silent = async target => {
+    const { receipt } = await nativeProject(options, target);
+    return (receipt.silentSounds ?? []).map(({ file, reason }) => file.slice(7) + ' ' + /^[^。]+/.exec(reason)[0]);
+  };
+  const everywhere = [
+    'deep.wav 不是 16 位单声道或双声道的 PCM WAV',
+    'float.wav 不是 16 位单声道或双声道的 PCM WAV',
+    'long.wav 大于 16 MiB'
+  ];
+  const unpacked = 'rain.flac 安装包不收这种格式';
+  assert.deepEqual(await silent('android'), [...everywhere, unpacked]);
+  assert.deepEqual(await silent('harmonyos'), [...everywhere, unpacked]);
+  assert.deepEqual(await silent('pc'), [
+    ...everywhere,
+    'song.m4a PC 版不带 AAC 解码器',
+    'voice.ogg PC 版不带 Opus 解码器',
+    unpacked
+  ]);
+  // An Ogg file is packed as AAC for iOS, where this computer can read it.
+  const music = path.resolve(import.meta.dirname, '../games/fogharbor-lamplighter/assets/bgm-berth.ogg');
+  fs.copyFileSync(music, path.join(dir, 'assets/berth.ogg'));
+  const unread = readsOgg(music) ? ['voice.ogg', '雨.ogg'] : ['berth.ogg', 'voice.ogg', '雨.ogg'];
+  assert.deepEqual(
+    (await silent('ios')).filter(line => line.includes('.ogg')),
+    unread.map(name => name + ' iOS 不能播放 Ogg，这台电脑也不能把它转换成 AAC')
+  );
+  for (const name of [...Object.keys(files), 'song.m4a', 'berth.ogg']) fs.rmSync(path.join(dir, 'assets', name));
+  assert.equal((await nativeProject(options, 'pc')).receipt.silentSounds, undefined);
+});
+
+test('a bare name that a page would find on its window is read from the window of the native game', async t => {
+  const { options, put } = sample(t);
+  const packaged = async lines => {
+    put('src/main.ts', ["import {wingPlay} from '@egret/wing/runtime';", ...lines, 'await wingPlay({});'].join('\n'));
+    const code = (await nativeProject(options, 'pc')).entries['game.mjs'].toString();
+    // The game itself, without the engine names above it, so that a refusal can be read.
+    return code.slice(code.lastIndexOf('globalThis.Egret'));
+  };
+  const code = await packaged([
+    'declare const platform: any, account: any, build: any;',
+    'Object.assign(window, { account: { id: 7 } });',
+    "Object.defineProperty(globalThis, 'build', { value: 'pc-3' });",
+    '(window as any).platform = { login() {} };',
+    'platform.login(account.id, build);',
+    "const share = (platform: string) => platform + '-shared';",
+    "addEventListener('blur', () => console.log(share('own'), typeof platform, self.innerWidth, { platform }));"
+  ]);
+  assert.ok(code.includes('window.platform.login(window.account.id,window.build)'));
+  assert.match(code, /window\.addEventListener\)?\("blur"/);
+  assert.ok(code.includes('typeof window.platform,window.self.innerWidth,{platform:window.platform}'));
+  // A name of the game itself, and one that nobody puts on the window, are left alone.
+  assert.match(code, /(\w+)=>\1\+"-shared"/);
+  assert.doesNotMatch(await packaged(['declare const platform: any;', 'platform.login();']), /window\.platform/);
+});
+
+test('a game that fills its window asks for the whole surface of a player that tells its size', async t => {
+  const { options, put } = sample(t);
+  const asked = async (target, fit) => {
+    put(
+      'src/main.ts',
+      `import {wingPlay} from '@egret/wing/runtime';await wingPlay({width:320,height:400,${fit}setup(){}});`
+    );
+    const { entries } = await nativeProject(options, target);
+    return [
+      JSON.parse(entries['project.json']).dynamicViewport,
+      String(entries['main.mjs']).includes('dynamicViewport:true')
+    ];
+  };
+  for (const target of ['android', 'ios', 'harmonyos', 'pc']) {
+    for (const fit of ["fit:'fixedWidth',", "fit:innerWidth>700?'expand':'contain',"])
+      assert.deepEqual(await asked(target, fit), [true, true], target + fit);
+    for (const fit of ['', "fit:'contain',"])
+      assert.deepEqual(await asked(target, fit), [undefined, false], target + fit);
+  }
+});
+
 test('a legacy entry stays native and a missing slot or link never falls back to HTML', async t => {
   const { options, dir, put } = sample(t);
   fs.rmSync(path.join(dir, 'src'), { recursive: true });
@@ -179,6 +287,88 @@ test('scratch textures own their RGBA bytes and respect transforms, opacity and 
   assert.throws(() => createSurface(undefined, 4096, 4096), /megapixels/);
   surface.width = 2;
   assert.ok(surface.data.every(n => n === 0));
+});
+
+test('the music of a native game is held and goes on from its place, as in a page', async t => {
+  const { dir } = sample(t);
+  const kit = path.join(wing, 'vendor/egret2d/egret2d.mjs');
+  const entry = path.join(dir, 'ports.mjs');
+  await build({
+    entryPoints: [path.join(wing, 'server/native-ports.mjs')],
+    outfile: entry,
+    bundle: true,
+    format: 'esm',
+    alias: {
+      '@egret/engine/audio': kit,
+      '@egret/engine': kit,
+      '@egret/native-audio': path.join(sources.rsdkRoot, 'runtime-sdk/project/native-audio.mjs')
+    }
+  });
+  const { createWingPorts } = await import(pathToFileURL(entry));
+  const { encodeWav } = await import(pathToFileURL(kit));
+  const files = {
+    'wing-effects.wav': encodeWav([Float32Array.of(0, 0.5)], 22050),
+    'packed/music.wav': encodeWav([new Float32Array(44100).fill(0.25)], 22050)
+  };
+  const plays = [];
+  const live = new Set();
+  const lifetime = new AbortController();
+  t.after(() => lifetime.abort());
+  const host = {
+    signal: lifetime.signal,
+    assets: {
+      async readText() {
+        throw Error('unexpected text read');
+      },
+      async *readChunks(name) {
+        yield new Uint8Array(files[name]);
+      }
+    },
+    audio: {
+      state: 'running',
+      subscribe: () => () => {},
+      onTick: () => () => {},
+      master: () => true,
+      gain: () => true,
+      stop: id => live.delete(id),
+      alive: id => live.has(id),
+      play(name, { first, loop }) {
+        live.add(plays.push({ name, first, loop }));
+        return plays.length;
+      }
+    }
+  };
+  const ports = await createWingPorts(
+    { services: {}, hostPorts: { host } },
+    { tuning: {} },
+    {
+      width: 320,
+      height: 200,
+      assets: { 'assets/music.wav': 'packed/music.wav' },
+      ranges: [{ path: 'wing-effects.wav', first: 0, count: 2 }]
+    }
+  );
+  // A game of a page asks for its sound in these steps.
+  const audio = ports.Egret.createBrowserAudio({ maxSounds: 1024 });
+  const { mixer } = audio;
+  const stream = await mixer.stream('assets/music.wav');
+  assert.deepEqual([stream.duration, stream.streamed], [2, true]);
+  stream.release();
+  const sound = await mixer.decode(await (await ports.fetch('assets/music.wav')).arrayBuffer());
+  const music = mixer.playMusic(sound, { volume: 0.4, offset: 0.5 });
+  assert.deepEqual(plays, [{ name: 'packed/music.wav', first: 11025, loop: false }]);
+  music.pause();
+  assert.equal(live.size, 0);
+  music.resume();
+  assert.equal(music.state, 'playing');
+  assert.equal(plays.length, 2);
+  assert.ok(plays[1].first >= 11025);
+  mixer.resume();
+  await assert.rejects(mixer.stream('assets/none.wav'), /Missing Wing asset/);
+  const kept = await mixer.stream('assets/music.wav');
+  audio.dispose();
+  assert.deepEqual([sound.state, kept.state, live.size], ['released', 'released', 0]);
+  await assert.rejects(mixer.stream('assets/music.wav'), /closed/);
 });
 
 test('the native mixer admits exact generated cues from the packaged bank and refuses altered samples', async t => {

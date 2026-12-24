@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "A fill or a gradient that has all but faded no longer stops a native game",
+    "body": "In a native player a shape whose opacity was so small that it left the ground unchanged, as the last step of a fade or the outer corners of a gradient may be, had no colour that could be worked out, and the game stopped with “Unsupported project material”, “Unsupported project mesh vertex tint” or “Invalid project alpha”. Taking a tenth from an opacity ten times is enough for that, as 0.00000000000000014 is left. Such a fill or gradient now leaves the ground as it is."
+  },
+  "zh": {
+    "title": "几乎淡出完的填充和渐变不再让原生游戏停止",
+    "body": "在原生播放器里，如果图形的不透明度小到不改变底色（例如淡出的最后一步，或渐变最外圈的角），就算不出它的颜色，游戏会报“Unsupported project material”“Unsupported project mesh vertex tint”或“Invalid project alpha”并停止。不透明度每次减 0.1、减十次，剩下的不是 0 而是 0.00000000000000014，就会遇到这种情况。现在这样的填充和渐变不改变底色，游戏照常运行。"
+  }
+}

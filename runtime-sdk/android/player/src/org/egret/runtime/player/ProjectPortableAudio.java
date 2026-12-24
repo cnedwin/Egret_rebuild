@@ -3,11 +3,15 @@ package org.egret.runtime.player;
 
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
+import android.media.PlaybackParams;
 import android.os.Handler;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
@@ -18,18 +22,20 @@ import org.json.JSONObject;
 
 /** Owns the portable game's declared audio. Reads run off both the UI and game threads. */
 final class ProjectPortableAudio {
-    private static final int MAX_VOICES = 24;
+    private static final int MAX_VOICES = 32;
     private static final int MAX_ASSET_BYTES = 16 << 20;
     private static final int MAX_VOICE_BYTES = 32 << 20;
     private static final int MAX_CACHE_BYTES = 24 << 20;
     private static final int MAX_CACHE_ENTRIES = 24;
+    private static final double MAX_START = 86400;
+    private static final long OUTPUT_RETRY_NS = 500_000_000L;
     private static final AudioAttributes ATTRIBUTES = new AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build();
 
     private final Handler ui;
     private final PlayerPcmAudio pcm = new PlayerPcmAudio();
     private final ThreadPoolExecutor reader = new ThreadPoolExecutor(0, 1, 15, TimeUnit.SECONDS,
-        new ArrayBlockingQueue<>(MAX_VOICES + 1), task -> new Thread(task, "Egret portable audio"));
+        new ArrayBlockingQueue<>(MAX_VOICES + 2), task -> new Thread(task, "Egret portable audio"));
     private final Map<Integer, Voice> voices = new HashMap<>();
     private final Map<String, byte[]> cache = new LinkedHashMap<>(8, .75f, true);
     private int next, sourceBytes, cacheBytes, starts, releases, refused;
@@ -37,11 +43,14 @@ final class ProjectPortableAudio {
     private long transportRevision;
     private double master = 1;
     private boolean dynamicsRequired;
+    private boolean outputQueued;
+    private int outputFailures;
+    private long outputRetry;
 
     private static final class Voice {
         final int id;
         final boolean loop;
-        final double pan;
+        double pan;
         final ProjectAssets project;
         final String path;
         final int first, count;
@@ -51,6 +60,12 @@ final class ProjectPortableAudio {
         int pcmId;
         MediaPlayer player;
         boolean prepared, started, stopped, preparing, deferred;
+        /** One made by voice(): it begins at a place, at a speed. */
+        boolean placed;
+        double start, tuned = 1;
+        /** Of a MediaPlayer, and whether that is to be asked for its place. */
+        final ProjectAudioClock clock;
+        boolean measuring;
         Voice(int id, ProjectAssets project, String path, int first, int count, boolean loop, double gain, double pan) {
             this.id = id;
             this.project = project;
@@ -60,7 +75,10 @@ final class ProjectPortableAudio {
             this.loop = loop;
             this.gain = gain;
             this.pan = pan;
+            clock = new ProjectAudioClock(loop);
         }
+        double place() { return clock.place(System.nanoTime()); }
+        boolean measure(boolean goesOn) { return clock.hear(player.getCurrentPosition() / 1000.0, goesOn, System.nanoTime()); }
     }
 
     ProjectPortableAudio(Handler ui) { this.ui = ui; }
@@ -77,6 +95,160 @@ final class ProjectPortableAudio {
         if (queuePreparation(voice)) return voice.id;
         voices.remove(voice.id);
         return 0;
+    }
+
+    int voiceVersion() { return pcm.voiceVersion(); }
+
+    /**
+     * Makes a voice that begins at a place in its sound, at a speed. PCM is mixed, and is heard after begin() on the same
+     * frame as the other voices made since the last; loops wait for one another's files. A compressed file has a
+     * MediaPlayer, which begins when it is ready.
+     */
+    synchronized int voice(ProjectAssets project, String path, double first, double count, double start, boolean loop,
+            double gain, double pan, double rate) {
+        prunePcm();
+        if (!transportActive() || voices.size() >= MAX_VOICES || next == Integer.MAX_VALUE || !whole(first) || !whole(count)
+                || !volume(gain) || !(pan >= -1 && pan <= 1) || !(start >= 0 && start <= MAX_START) || !speed(rate)) return 0;
+        // No path of a package has a colon, and every sound that the game made has one.
+        boolean made = path.indexOf(':') >= 0;
+        try {
+            if (!made && !project.declares(path)) return 0;
+        } catch (IllegalArgumentException invalid) { return 0; }
+        Voice voice = new Voice(++next, project, path, (int)first, (int)count, loop, gain, pan);
+        voice.placed = true;
+        voice.start = start;
+        voice.clock.set(start, false, System.nanoTime());
+        voice.clock.rate(rate, System.nanoTime());
+        if (made || mixable(path)) {
+            voice.pcmId = pcm.voice(voice.first, voice.count, start, loop, gain, pan, rate);
+            int held = voice.pcmId == 0 ? 2 : pcm.attach(voice.pcmId, path);
+            // It begins where its sound is over, or there is no such sound.
+            if (voice.pcmId != 0 ? held == 2 || (made && held == 0) : made) {
+                if (voice.pcmId != 0) pcm.stop(voice.pcmId);
+                return 0;
+            }
+            if (held == 1) {
+                voices.put(voice.id, voice);
+                starts++;
+                needOutput();
+                return voice.id;
+            }
+        }
+        voices.put(voice.id, voice);
+        try {
+            reader.execute(() -> supply(voice));
+            return voice.id;
+        } catch (RejectedExecutionException unavailable) {
+            if (voice.pcmId != 0) pcm.stop(voice.pcmId);
+            voices.remove(voice.id);
+            return 0;
+        }
+    }
+
+    /** Whether the mixer plays a file. Without an output a MediaPlayer does. */
+    private boolean mixable(String path) {
+        return outputFailures < 3 && path.toLowerCase(Locale.ROOT).endsWith(".wav")
+            && path.getBytes(StandardCharsets.UTF_8).length <= 128;
+    }
+
+    /** On the asset worker: gives a voice the sound of its file. */
+    private void supply(Voice voice) {
+        try {
+            byte[] bytes;
+            int mixed;
+            synchronized (this) {
+                if (!current(voice)) return;
+                bytes = cache.get(voice.path);
+                mixed = voice.pcmId;
+            }
+            if (mixed != 0) {
+                boolean attached = pcm.attach(mixed, voice.path) == 1;
+                if (!attached) {
+                    bytes = voice.project.readDeclared(voice.path, MAX_ASSET_BYTES);
+                    attached = ProjectAudioClip.mixes(bytes) && pcm.load(mixed, voice.path, bytes);
+                }
+                synchronized (this) {
+                    trimCache(MAX_CACHE_BYTES - pcm.cachedBytes());
+                    if (!current(voice)) return;
+                    if (attached) { starts++; needOutput(); return; }
+                    // A MediaPlayer plays what the mixer does not read.
+                    pcm.stop(mixed);
+                    voice.pcmId = 0;
+                }
+            }
+            if (bytes == null) bytes = voice.project.readDeclared(voice.path, MAX_ASSET_BYTES);
+            openLater(voice, bytes);
+        } catch (IOException | RuntimeException invalid) {
+            synchronized (this) { if (current(voice)) refuse(voice); }
+        }
+    }
+
+    /** Lets the voices that were made since the last time be heard, together. */
+    synchronized boolean begin() { pcm.begin(); return !closed; }
+
+    /** Moves the level of a voice, or of all that is heard for 0, in a line. A MediaPlayer smooths its own steps. */
+    synchronized boolean level(double id, double value, double seconds) {
+        if (closed || !volume(value) || !(seconds >= 0 && seconds <= 60)) return false;
+        if (id == 0) {
+            master = value;
+            queueVolume();
+            return pcm.fade(0, value, seconds);
+        }
+        Voice voice = voice(id);
+        if (voice == null || (voice.pcmId != 0 && !pcm.fade(voice.pcmId, value, seconds))) return false;
+        voice.gain = value;
+        if (voice.pcmId == 0) queueVolume();
+        return true;
+    }
+
+    synchronized boolean rate(double id, double value) {
+        Voice voice = voice(id);
+        if (voice == null || !speed(value)) return false;
+        if (voice.pcmId != 0) return pcm.speed(voice.pcmId, value);
+        voice.clock.rate(value, System.nanoTime());
+        return ui.post(() -> retune(voice));
+    }
+
+    synchronized boolean pan(double id, double value) {
+        Voice voice = voice(id);
+        if (voice == null || !(value >= -1 && value <= 1)) return false;
+        voice.pan = value;
+        if (voice.pcmId != 0) return pcm.pan(voice.pcmId, value);
+        queueVolume();
+        return true;
+    }
+
+    /** Seconds into its sound that a voice is heard at, or less than 0 for one that is over. */
+    synchronized double position(double id) {
+        Voice voice = voice(id);
+        if (voice == null) return -1;
+        return voice.pcmId != 0 ? pcm.position(voice.pcmId) : voice.place();
+    }
+
+    synchronized boolean store(String name, ByteBuffer wav) {
+        return !closed && name.indexOf(':') > 0 && name.length() <= 64 && wav.isDirect() && pcm.store(name, wav);
+    }
+    synchronized boolean forget(String name) { return !closed && pcm.forget(name); }
+
+    /** The mixer has an output while voices wait for one. One that was lost, as with its headphones, is replaced. */
+    private void needOutput() {
+        if (outputQueued || outputFailures >= 3 || !transportActive() || pcm.outputLive()
+                || (outputFailures > 0 && System.nanoTime() - outputRetry < OUTPUT_RETRY_NS)) return;
+        outputQueued = true;
+        try { reader.execute(this::openOutput); }
+        catch (RejectedExecutionException busy) { outputQueued = false; }
+    }
+
+    private void openOutput() {
+        boolean open = pcm.openOutput();
+        synchronized (this) {
+            outputQueued = false;
+            if (open) { outputFailures = 0; return; }
+            if (!transportActive()) return;
+            outputRetry = System.nanoTime();
+            if (++outputFailures < 3) return;
+            for (Voice voice : new ArrayList<>(voices.values())) if (voice.placed && voice.pcmId != 0) refuse(voice);
+        }
     }
 
     /** Keep one bounded pending request per voice across a transport pause. */
@@ -129,16 +301,7 @@ final class ProjectPortableAudio {
             synchronized(this){if(deferInterrupted(voice, revision))return;if(dynamicsRequired){if(current(voice))refuse(voice);return;}}
             // AAudio or the shared PCM format may be unavailable. Keep the existing
             // MediaPlayer path for whole compressed clips and unsupported WAV formats.
-            byte[] sound = ProjectAudioClip.frames(bytes, first, count);
-            synchronized (this) {
-                if (!current(voice)) return;
-                if (!cache.containsKey(path)) remember(path, bytes);
-                if (sound.length > MAX_VOICE_BYTES - sourceBytes) { refuse(voice); return; }
-                voice.source = sound;
-                voice.bytes = sound.length;
-                sourceBytes += voice.bytes;
-                if (!ui.post(() -> open(voice))) refuse(voice);
-            }
+            openLater(voice, bytes);
         } catch (IOException | RuntimeException invalid) {
             synchronized (this) { if (current(voice)) refuse(voice); }
         } finally {
@@ -147,6 +310,20 @@ final class ProjectPortableAudio {
                 // Resume may have raced the reader before it noticed the pause.
                 if (current(voice) && voice.deferred && transportActive() && !queuePreparation(voice)) refuse(voice);
             }
+        }
+    }
+
+    /** Gives a voice a MediaPlayer on the UI thread. */
+    private void openLater(Voice voice, byte[] bytes) {
+        byte[] sound = ProjectAudioClip.frames(bytes, voice.first, voice.count);
+        synchronized (this) {
+            if (!current(voice)) return;
+            if (!cache.containsKey(voice.path)) remember(voice.path, bytes);
+            if (sound.length > MAX_VOICE_BYTES - sourceBytes) { refuse(voice); return; }
+            voice.source = sound;
+            voice.bytes = sound.length;
+            sourceBytes += voice.bytes;
+            if (!ui.post(() -> open(voice))) refuse(voice);
         }
     }
 
@@ -168,9 +345,13 @@ final class ProjectPortableAudio {
 
     /** Completed/terminal native voices retire before admission or observation. */
     private void prunePcm() {
+        boolean mixed = false;
         for (Voice voice : new ArrayList<>(voices.values())) {
-            if (voice.pcmId != 0 && !pcm.alive(voice.pcmId)) release(voice);
+            if (voice.pcmId == 0) continue;
+            if (!(voice.placed ? pcm.holds(voice.pcmId) : pcm.alive(voice.pcmId))) release(voice);
+            else mixed |= voice.placed;
         }
+        if (mixed) needOutput();
     }
     private void remember(String path, byte[] bytes) {
         int available = MAX_CACHE_BYTES - pcm.cachedBytes();
@@ -209,6 +390,25 @@ final class ProjectPortableAudio {
         if (!current(voice)) return;
         try {
             voice.player.setLooping(voice.loop);
+            long start = Math.round(voice.start * 1000);
+            int length = voice.placed ? voice.player.getDuration() : 0;
+            if (length > 0) {
+                voice.clock.length(length / 1000.0);
+                // A loop goes on from its place in the round. What is over is not heard.
+                if (start >= length && !voice.loop) { release(voice); return; }
+                start %= length;
+            }
+            voice.clock.set(start / 1000.0, false, System.nanoTime());
+            if (start == 0) { ready(voice); return; }
+            voice.player.setOnSeekCompleteListener(there -> ready(voice));
+            voice.player.seekTo(start, MediaPlayer.SEEK_CLOSEST);
+        } catch (RuntimeException unavailable) { refuse(voice); }
+    }
+
+    private synchronized void ready(Voice voice) {
+        if (!current(voice) || voice.prepared) return;
+        try {
+            voice.player.setOnSeekCompleteListener(null);
             voice.prepared = true;
             updateVolume(voice);
             if (transportActive()) start(voice);
@@ -217,7 +417,40 @@ final class ProjectPortableAudio {
 
     private void start(Voice voice) {
         voice.player.start();
-        if (!voice.started) { voice.started = true; starts++; }
+        if (voice.clock.rate() != voice.tuned) tune(voice);
+        voice.clock.set(voice.place(), true, System.nanoTime());
+        // It is heard a moment after it is told to start: the clock is set by the player once it is.
+        if (voice.placed) measureLater(voice, 400);
+        if (voice.started) return;
+        voice.started = true;
+        starts++;
+    }
+
+    private void measureLater(Voice voice, long wait) {
+        if (!voice.measuring) voice.measuring = ui.postDelayed(() -> measure(voice), wait);
+    }
+
+    private void tune(Voice voice) {
+        float rate = (float)voice.clock.rate();
+        voice.player.setPlaybackParams(new PlaybackParams().allowDefaults().setSpeed(rate).setPitch(rate));
+        voice.tuned = voice.clock.rate();
+    }
+
+    private synchronized void retune(Voice voice) {
+        // To set a speed starts a player, so one that is held has it when it goes on.
+        if (!current(voice) || !voice.clock.running()) return;
+        try { tune(voice); }
+        catch (RuntimeException unavailable) { refuse(voice); }
+    }
+
+    private synchronized void measure(Voice voice) {
+        voice.measuring = false;
+        if (!current(voice) || !voice.clock.running()) return;
+        try {
+            boolean known = voice.measure(true);
+            // The clock does not know how long the player is silent between two rounds.
+            if (voice.loop) measureLater(voice, known ? 1000 : 150);
+        } catch (RuntimeException unavailable) { refuse(voice); }
     }
 
     private synchronized void complete(Voice voice, boolean failed) {
@@ -288,6 +521,7 @@ final class ProjectPortableAudio {
         if (closed || foreground == active) return;
         boolean before = transportActive();
         foreground = active;
+        if (active) outputFailures = 0;
         if (before != transportActive()) queueTransport(true);
     }
 
@@ -344,7 +578,10 @@ final class ProjectPortableAudio {
             try {
                 if (active) {
                     if (!voice.player.isPlaying()) start(voice);
-                } else if (voice.player.isPlaying()) voice.player.pause();
+                } else if (voice.player.isPlaying()) {
+                    voice.measure(false);
+                    voice.player.pause();
+                }
             } catch (RuntimeException unavailable) { refuse(voice); }
         }
     }
@@ -382,6 +619,7 @@ final class ProjectPortableAudio {
         MediaPlayer player = voice.player;
         voice.player = null;
         player.setOnPreparedListener(null);
+        player.setOnSeekCompleteListener(null);
         player.setOnCompletionListener(null);
         player.setOnErrorListener(null);
         player.release();
@@ -396,6 +634,7 @@ final class ProjectPortableAudio {
     }
     private static boolean whole(double value) { return value >= 0 && value <= Integer.MAX_VALUE && value == Math.floor(value); }
     private static boolean volume(double value) { return value >= 0 && value <= 1; }
+    private static boolean speed(double value) { return value >= .25 && value <= 4; }
 
     synchronized JSONObject snapshot() throws JSONException {
         prunePcm();

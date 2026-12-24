@@ -4,6 +4,8 @@ import {createTextRasterCache} from '@egret/engine/text';
 
 let registryId=0;
 const GAP=2;
+/** The longest side of the picture of a text, and so of a page. */
+const LONGEST=4096;
 const DEFAULTS=Object.freeze({text:'',fontFamily:'sans-serif',fontSize:24,fontWeight:400,
   italic:false,lineHeight:0,color:0xffffff,strokeWidth:0,strokeColor:0,locale:'en',direction:'ltr'});
 const rgb=value=>'#'+value.toString(16).padStart(6,'0');
@@ -15,22 +17,25 @@ export function createNativeTextRasterProvider(raster) {
   if(!['measureTextInk','drawText'].every(name=>typeof raster?.[name]==='function'))
     throw TypeError('Native atlas text requires the whole-run raster service');
   const plans=new WeakMap();
-  const run=(request,source)=>({
+  const run=(request,source,density)=>({
     text:request.text.slice(source.start,source.end),fontFamily:request.fontFamily,
-    size:request.fontSize*request.density,weight:request.fontWeight,italic:request.fontStyle==='italic'
+    size:request.fontSize*density,weight:request.fontWeight,italic:request.fontStyle==='italic'
   });
+  const inkOf=runs=>{
+    const metrics=raster.measureTextInk(runs);
+    if(!Array.isArray(metrics)||metrics.length!==runs.length||metrics.some(value=>!value||
+      !['width','ascent','descent','left','top','right','bottom'].every(key=>Number.isFinite(value[key]))||
+      value.width<0||value.ascent<0||value.descent<0||value.left>value.right||value.top>value.bottom))
+      throw Error('Invalid native atlas text metrics');
+    return metrics;
+  };
   return Object.freeze({
     identity:'egret-native-run-raster-v1',profile:'canvas-explicit-lines-v1',supportsStroke:true,
     async measure(request,context) {
       cancel(context.signal);
       if(request.direction!=='ltr')throw TypeError('Explicit native atlas direction must be ltr');
-      const runs=request.sourceLines.map(source=>run(request,source));
-      const metrics=raster.measureTextInk(runs);
-      if(!Array.isArray(metrics)||metrics.length!==runs.length||metrics.some(value=>!value||
-        !['width','ascent','descent','left','top','right','bottom'].every(key=>Number.isFinite(value[key]))||
-        value.width<0||value.ascent<0||value.descent<0||value.left>value.right||value.top>value.bottom))
-        throw Error('Invalid native atlas text metrics');
       const density=request.density,stroke=request.strokeWidth??0;
+      const metrics=inkOf(request.sourceLines.map(source=>run(request,source,density)));
       const lines=metrics.map(item=>{
         const hasInk=item.right>item.left&&item.bottom>item.top;
         return {advance:item.width/density,hasInk,
@@ -44,17 +49,20 @@ export function createNativeTextRasterProvider(raster) {
     },
     async rasterize(plan,context) {
       cancel(context.signal);
-      const metrics=plans.get(plan),request=plan.request,placement=plan.metrics.raster;
-      if(!metrics)throw Error('Native atlas text plan was not issued');
+      const issued=plans.get(plan),{request,metrics:{lines,raster:placement}}=plan;
+      if(!issued)throw Error('Native atlas text plan was not issued');
       if(!placement)return undefined;
+      // The density of the plan: the one that was asked for, or a lower one when the words would not fit a picture at it.
+      const {density}=placement;
+      const metrics=density===request.density?issued:inkOf(lines.map(line=>run(request,line.source,density)));
       const runs=[];
-      for(const [index,line] of plan.metrics.lines.entries()) {
+      for(const [index,line] of lines.entries()) {
         const info=metrics[index];
         if(info.width<=0||!line.inkBounds)continue;
-        runs.push({...run(request,line.source),x:-placement.pixelLeft,
-          y:line.baselineY*request.density-placement.pixelTop-info.ascent,
-          maxWidth:Math.min(4096,Math.max(1,info.width)),color:rgb(request.fillColor),
-          strokeWidth:(request.strokeWidth??0)*request.density,strokeColor:rgb(request.strokeColor??0)});
+        runs.push({...run(request,line.source,density),x:-placement.pixelLeft,
+          y:line.baselineY*density-placement.pixelTop-info.ascent,
+          maxWidth:Math.min(LONGEST,Math.max(1,info.width)),color:rgb(request.fillColor),
+          strokeWidth:(request.strokeWidth??0)*density,strokeColor:rgb(request.strokeColor??0)});
       }
       const image=raster.drawText(placement.width,placement.height,runs);cancel(context.signal);return image;
     },
@@ -62,27 +70,34 @@ export function createNativeTextRasterProvider(raster) {
   });
 }
 
+/**
+ * Pages for these pictures, the highest ones first. A page is `edge` wide and high. Lines longer than that stand below
+ * each other in one as wide as the longest: a page of its own for each would take, for the lines of one notice, more
+ * pages than there are.
+ */
 function pack(records,edge) {
   const pending=[...records].sort((a,b)=>b.height-a.height||b.width-a.width);
   const result=[];
   while(pending.length) {
     const first=pending[0],placed=[];
     let width=0,height=0;
-    if(first.width+GAP>edge||first.height+GAP>edge) {
+    if(first.height+GAP>edge) {
       width=first.width;height=first.height;placed.push({record:pending.shift(),x:0,y:0});
     } else {
+      const across=first.width+GAP>edge?Math.max(...pending.map(record=>record.width))+GAP:edge;
       let x=0,y=0,row=0;
       for(let i=0;i<pending.length;) {
         const record=pending[i],w=record.width+GAP,h=record.height+GAP;
-        if(w>edge||h>edge){i++;continue;}
-        if(x+w>edge){x=0;y+=row;row=0;}
+        if(w>across||h>edge){i++;continue;}
+        if(x+w>across){x=0;y+=row;row=0;}
         if(y+h>edge)break;
         placed.push({record,x,y});pending.splice(i,1);x+=w;row=Math.max(row,h);
         width=Math.max(width,x);height=Math.max(height,y+row);
       }
     }
     if(!placed.length)throw Error('Native atlas could not place a text raster');
-    result.push({width,height,placed});
+    // No picture is wider than LONGEST. The gap behind one that is as wide has no use at the end of its page.
+    result.push({width:Math.min(width,LONGEST),height,placed});
   }
   return result;
 }
@@ -171,6 +186,9 @@ export function createNativeAtlasLabels({engine,scope,raster,pixelRatio=2,sampli
     try{prepared=await cache.acquire(words,{signal:row.owner.signal});}
     catch(error) {
       if(error?.code!=='TEXT_CACHE_BUDGET'||!current(row,revision))throw error;
+      // The cache lets old rasters go by their number, not by their size, so a few large texts would fill it for good.
+      // Each label has its own pixels, so no words on the stage need the cache.
+      cache.invalidate();
       await cache.whenIdle();prepared=await cache.acquire(words,{signal:row.owner.signal});
     }
     try {
@@ -277,6 +295,21 @@ export function createNativeAtlasLabels({engine,scope,raster,pixelRatio=2,sampli
     }
   }
 
+  /** Shows these labels. A text too many is refused alone: a batch without room changes nothing, so its halves go in. */
+  async function admit(changes) {
+    try{await commit(changes);}
+    catch(error) {
+      if(error instanceof RangeError&&changes.size>1) {
+        const all=[...changes],half=all.length>>1;
+        await admit(new Map(all.slice(0,half)));
+        await admit(new Map(all.slice(half)));
+        return;
+      }
+      refusals++;
+      for(const [row,record] of changes)if(current(row,record.revision))settle(row,error);
+    }
+  }
+
   async function drain() {
     const prepared=new Map();let preparedBytes=0;
     try {
@@ -293,10 +326,7 @@ export function createNativeAtlasLabels({engine,scope,raster,pixelRatio=2,sampli
           }
         } catch(error) {if(current(row,revision)){refusals++;settle(row,error);}}
       }
-      if(!closed)await commit(prepared);
-    } catch(error) {
-      refusals++;
-      for(const [row,record] of prepared)if(current(row,record.revision))settle(row,error);
+      if(!closed)await admit(prepared);
     } finally {
       draining=false;
       if(!closed&&queued.size){draining=true;queueMicrotask(drain);}

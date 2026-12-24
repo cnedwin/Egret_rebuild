@@ -7,7 +7,14 @@ declare module '@egret/android-player-portable' {
   import type { PlayerAssets, PlayerRaster, PlayerServices } from '@egret/android-player-project';
   import type { PortableWorldView } from '@egret/native-world3d';
 
-  export type NativeTouch = Readonly<{type:'down'|'move'|'up'|'cancel';id:number;x:number;y:number;dx:number;dy:number}>;
+  /** A contact of a finger, or of the mouse of a computer, which tells its buttons as a page does. */
+  export type NativeTouch = Readonly<{type:'down'|'move'|'up'|'cancel';id:number;x:number;y:number;dx:number;dy:number;
+    pointerType?:'mouse';button?:number;buttons?:number}>&Partial<NativeModifiers>;
+  export type NativeModifiers = Readonly<{shiftKey:boolean;ctrlKey:boolean;altKey:boolean;metaKey:boolean}>;
+  /** Where the mouse of a computer is while it presses nothing on the stage, and when it has left it. */
+  export type NativeHover = Readonly<{type:'move'|'leave';id:number;x:number;y:number;pointerType:'mouse';buttons:number}>&Partial<NativeModifiers>;
+  /** The wheel of that mouse, or two fingers on a trackpad: where it is on the stage, and how far it turned in the pixels of a page. */
+  export type NativeWheel = Readonly<{x:number;y:number;deltaX:number;deltaY:number}>&Partial<NativeModifiers>;
   export type NativeViewport=Readonly<{
     revision:number;width:number;height:number;pixelWidth:number;pixelHeight:number;pixelRatio:number;
     insets:Readonly<{left:number;top:number;right:number;bottom:number}>;
@@ -78,6 +85,9 @@ declare module '@egret/android-player-portable' {
     capture(tick:number):ReturnType<Engine['captureSharedFrame']>;
     input?(event:NativeTouch|NativeEditorEvent):void;
     dispatchKey?(type:'down'|'up',sample:NativeKeyboardSample):boolean;
+    /** On a computer: its mouse while it is no contact, and its wheel. The second returns true for a wheel that the game took. */
+    hover?(event:NativeHover):void;
+    wheel?(event:NativeWheel):boolean;
     pause?():void;
     resume?():void;
     /** Dynamic viewport games recompute their logical stage from the actual measured native surface. */

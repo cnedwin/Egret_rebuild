@@ -62,6 +62,7 @@ const gameEntries = [
   '../keyboard.js',
   './BrowserGameTextures.js',
   './browserGameScreen.js',
+  './browserGameDensity.js',
   './browserGameFrameUsage.js',
   '../text.js',
   './BrowserStatsPanel.js',
@@ -200,8 +201,8 @@ const gameImports = {
   'dist/web/game/browserGameOrientation.js': ['../shared/canvasTurn.js'],
   'dist/web/game/browserGameOrientation.d.ts': ['../shared/canvasTurn.js', '../screen.js'],
   // How many pixels a unit of the stage has, on the canvas and in words; it plans the screen as the game will.
-  'web/game/browserGameDensity.ts': ['../screen.js', './browserGameOrientation.js'],
-  'dist/web/game/browserGameDensity.js': ['../screen.js', './browserGameOrientation.js'],
+  'web/game/browserGameDensity.ts': ['../screen.js', './browserGameOrientation.js', './browserGameScreen.js'],
+  'dist/web/game/browserGameDensity.js': ['../screen.js', './browserGameOrientation.js', './browserGameScreen.js'],
   'dist/web/game/browserGameDensity.d.ts': ['../screen.js'],
   // The quarter turn a canvas is shown with, and where the points of the page then are on its stage.
   'web/shared/canvasTurn.ts': [],
@@ -354,20 +355,22 @@ const gameAllowed = {
     'dist/web/game/BrowserGameTextures.js',
     'dist/web/game/BrowserGameTextures.d.ts'
   ],
-  'web/game/browserGameScreen.js': ['web/game/BrowserGame.ts'],
-  'dist/web/game/browserGameScreen.js': ['dist/web/game/BrowserGame.js'],
+  'web/game/browserGameScreen.js': ['web/game/BrowserGame.ts', 'web/game/browserGameDensity.ts'],
+  'dist/web/game/browserGameScreen.js': ['dist/web/game/BrowserGame.js', 'dist/web/game/browserGameDensity.js'],
   'web/game/browserGameOrientation.js': ['web/game/browserGameScreen.ts', 'web/game/browserGameDensity.ts'],
   'dist/web/game/browserGameOrientation.js': [
     'dist/web/game/browserGameScreen.js',
     'dist/web/game/browserGameDensity.js'
   ],
-  // The canvas of `play`, and every module that asks for pictures of words.
+  // The frames of a game, the canvas of `play`, and every module that asks for pictures of words.
   'web/game/browserGameDensity.js': [
+    'web/game/BrowserGame.ts',
     'web/game/browserGameLabels.ts',
     'web/play/BrowserPlay.ts',
     'web/play/playText.ts'
   ],
   'dist/web/game/browserGameDensity.js': [
+    'dist/web/game/BrowserGame.js',
     'dist/web/game/browserGameLabels.js',
     'dist/web/play/BrowserPlay.js',
     'dist/web/play/playText.js'

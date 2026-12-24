@@ -58,7 +58,7 @@ That is the whole game. `setup` builds it; `update` runs once a frame with the s
 | Option | Meaning | Without it |
 | --- | --- | --- |
 | `width`, `height` | The size of the stage in the game's own units: whole numbers above 0. The canvas is scaled to fit and keeps this shape | Required |
-| `background` | The colour a frame is cleared to, and that of the line of less than a unit that a stage filling the window may leave at its edges | Black |
+| `background` | The colour a frame is cleared to, and that behind the canvas of a stage that fills the window | Black |
 | `transparent` | `true` clears a frame to nothing, so what the page has under the canvas shows through | The background is drawn |
 | `audio` | Built-in effects and music. `true` requires Web Audio; `false` leaves sound to the game | Automatic when a live Web Audio constructor is available |
 | `setup(game)` | Builds the game; may be `async` | Nothing is built |
@@ -113,7 +113,7 @@ const game = await play({ width: 720, height: 1280, frameRate: 30, setup, update
 game.frameRate = game.load('frameRate', 30);
 ```
 
-Without `frameRate` the game steps and draws on every frame of the display, 120 times a second on a 120 Hz phone. With `frameRate: 30` it takes at most 30 of them a second, which spares the battery and keeps the phone cooler. Engines after 7.4.0 have it.
+Without `frameRate` the game steps and draws on every frame of the display, 120 times a second on a 120 Hz phone. With `frameRate: 30` it takes at most 30 of them a second, which spares the battery and keeps the phone cooler. Engine 7.5.0 and later have it.
 
 - **The game goes as fast as before.** `update(seconds)` is given the time since the update before, and tweens, timers and sound go by the clock. What moves by a fixed amount an update goes half as fast at 30 as at 60: multiply by `seconds`.
 - **It is a setting, not a part of a round.** Set `game.frameRate` at any time; `undefined` is no limit, and `game.restart()` keeps it. What is not a number from 10 to 1000 is refused with `PLAY_OPTIONS_INVALID`.
@@ -478,7 +478,7 @@ if (game.wakeLock === 'denied') game.toast('The screen may dim');
 game.keepAwake(false);                                        // when the scene ends
 ```
 
-`game.keepAwake(on)` asks for the page's screen wake lock (`navigator.wakeLock`) within the call, so a call from a tap is made within the tap. Asking again while the lock is held or asked for asks nothing. A browser lets the lock go while the page is hidden, and Play asks for it again when the page is shown. The promise gives what came of it once the platform has answered, and `game.wakeLock` reads it at any time: `'held'`, `'pending'` while the platform has not answered or, just after the page is shown again, before the lock is asked for again, `'hidden'`, `'denied'` when the platform refused the lock or took it back, `'unavailable'` on a page without the lock (a browser without it, or a page served over plain HTTP from a host other than `localhost`), and `'off'`. Nothing is thrown into the game; without the lock the screen dims as the system decides. A restart leaves the lock as it is, and `dispose` lets it go. In a [WeChat mini game](wechat-minigame.md) the same call keeps the screen on through `wx.setKeepScreenOn`. A game made without `play` uses `createBrowserWakeLock` of the [browser kit](game-kit.md).
+`game.keepAwake(on)` asks for the page's screen wake lock (`navigator.wakeLock`) within the call, so a call from a tap is made within the tap. Asking again while the lock is held or asked for asks nothing. A browser lets the lock go while the page is hidden, and Play asks for it again when the page is shown. The promise gives what came of it once the platform has answered, and `game.wakeLock` reads it at any time: `'held'`, `'pending'` while the platform has not answered or, just after the page is shown again, before the lock is asked for again, `'hidden'`, `'denied'` when the platform refused the lock or took it back, `'unavailable'` on a page without the lock (a browser without it, or a page served over plain HTTP from a host other than `localhost`), and `'off'`. Nothing is thrown into the game; without the lock the screen dims as the system decides. A restart leaves the lock as it is, and `dispose` lets it go. In a [WeChat mini game](wechat-minigame.md) the same call keeps the screen on through `wx.setKeepScreenOn`, and in the [app packages of Wing](wing-mobile-builds.md) through the system of the phone. A game made without `play` uses `createBrowserWakeLock` of the [browser kit](game-kit.md).
 
 `tests/web/browser-wake-lock.test.mjs` and `tests/native/wechat-keep-awake.test.mjs` run in Node against a page and a `wx` that the tests own: they check what is asked of the wake lock and of `wx`, and when. Build the workspace, then run `node tests/web/play-keep-awake-browser.mjs <absolute Playwright index.mjs> <new absolute output directory> <absolute browser executable>`. The fixture starts Play in a real browser with a wake lock it scripts in place of the page's own, and checks what Play asks of it from `keepAwake`, `restart` and `dispose`. Neither shows that a phone's screen stays on; Android Chrome, iOS Safari and WeChat on a phone are checked on the phone.
 

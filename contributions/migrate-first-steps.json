@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/migrate-first-steps.json",
+      "originRole": "First-party bilingual change entry for what a first user of the packed migration tool ran into. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

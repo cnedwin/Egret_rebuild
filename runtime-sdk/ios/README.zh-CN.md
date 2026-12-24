@@ -405,7 +405,7 @@ PR #584 的 695435c 在 iOS 26.2 模拟器复验了 Metal 与实际屏幕采样�
 
 完整图页的位图 Alpha 遮罩通过 `ui.alphaMask` 和宿主 `projectMaskVersion` 探针独立准入。设置 `sprite.renderEffect = { alphaMask: bitmap, maskRect: { x, y, width, height } }` 并发布遮罩图片拥有的纹理页。遮罩矩形属于被影响节点的局部坐标，与 Bitmap 自身的舞台变换无关。Metal 从实际像素中心映射到逻辑舞台及效果局部坐标，半开区间内最近邻采样透明度，并在模糊、颜色矩阵和发光完成后乘到最终预乘色上。不新增离屏目标；遮罩驻留和原槽位替换复用现有图页生命周期。该能力适用于独立 EGR6 和 E3DB 高级 HUD。Metal CI 夹具用真实显示列表捕获验证五个场景、三十个解析像素、缺页拒绝、替换及同拍恢复；实体 iPhone 验收另行记录。
 
-从浏览器版移植游戏时，应核对遮罩、裁剪和材质。自动生成的形状遮罩图页发布、旋转后边缘不再平行于屏幕坐标轴或经过斜切的裁剪矩形、滤色和擦除混合，以及可跨帧复用的 GPU 缓存层，仍需扩展便携宿主。普通 Graphics 填充路径使用索引网格绘制。参见[浏览器共享帧契约](../../knowledge-base/Cns/docs/shared-render-profile-contract.md)。
+从浏览器版移植游戏时，应核对遮罩、裁剪和材质。自动生成的形状遮罩图页发布、旋转后边缘不再平行于屏幕坐标轴或经过斜切的裁剪矩形、效果组以外的擦除，以及可跨帧复用的 GPU 缓存层，仍需扩展便携宿主。滤色混合，以及从效果组里擦除，由 [EGR8](../../knowledge-base/Cns/docs/rsdk-native-spine-tint.md) 绘制。普通 Graphics 填充路径使用索引网格绘制。参见[浏览器共享帧契约](../../knowledge-base/Cns/docs/shared-render-profile-contract.md)。
 
 iOS 提供 `host.images.decode(bytes, signal?)`，可解码完整的单帧 PNG、JPEG 和静态 WebP 并应用方向信息。返回值是引擎的图像对象，像素原点在左上，采用非预乘 Alpha 的 sRGB 格式。编码数据最大 16 MiB，宽和高分别至多 4,096 像素，总像素数至多 4,194,304。`host.assets.readBytes(path, signal)` 可读取不超过 256 KiB 的已声明包内资源。较大文件可用 `host.assets.readChunks(path, signal)` 分块读取，在编码数据限额内合并后同步解码。若信号已中止，解码会拒绝。场景关闭后，宿主的图像服务随之结束。
 
@@ -457,7 +457,7 @@ const result = await services.editText({
 if (result.status === 'confirmed') saveName(result.text);
 ```
 
-UIKit 面板使用 UITextField 或 UITextView、系统键盘和原生选区。安全区域与键盘约束随视口变化调整。单行回车确认；多行回车插入换行；两种布局均有独立的完成和取消按钮。标记态输入法候选不被过滤，也不会发布为已提交文字；候选存在时按完成只提交候选，再次明确操作才确认对话框。支持 `inputMode: 'tel'`、`digitsOnly` 及 1–8192 UTF-16 单位上限。新请求替换旧请求；切后台取消，Abort 或关闭时移除面板并拒绝迟到回调。编辑不依赖网络服务，不改变完整文字段栅格契约。
+UIKit 面板使用 UITextField 或 UITextView、系统键盘和原生选区。安全区域与键盘约束随视口变化调整。单行回车确认；多行回车插入换行；两种布局均有独立的完成和取消按钮，文字由 UIKit 按系统语言给出。应用的 `CFBundleLocalizations` 声明了英文、简体中文和繁体中文，其他语言显示英文。声明了 `host.textEditorValue` 的宿主，`onFocus` 会收到带 `setText(text)` 的对象，用它可以改写打开着的输入框，例如去掉游戏不允许的字符；标记态文字在提交前不改写。标记态输入法候选不被过滤，也不会发布为已提交文字；候选存在时按完成只提交候选，再次明确操作才确认对话框。支持 `inputMode: 'tel'`、`digitsOnly` 及 1–8192 UTF-16 单位上限。新请求替换旧请求；切后台取消，Abort 或关闭时移除面板并拒绝迟到回调。编辑不依赖网络服务，不改变完整文字段栅格契约。
 
 Node 回归覆盖已有公共接口、取消、替换、回调顺序、UTF-16 及能力握手。iOS 模拟器参考应用两次启动均运行受控 UIKit 检查，涵盖实际首响应者、文字和选区、标记态抑制与提交、确认和取消、数字输入及过期控件。其 `nativeEditor` 回执是 `verify-simulator.py` 的必须条件，测试与生产环境使用同一 UIKit 所有者。模拟器与实体 iPhone 的结果需分别记录；真人中文输入法、实体键盘及真实 iPhone 布局仍需单独验收。
 

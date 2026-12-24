@@ -382,12 +382,14 @@ export async function createWorld3DOverlay(
       Object.freeze({ placementMs: placedAt - started, readyMs: ready - started, game: game.getStartupTiming() }),
     get box() {
       if (!fills) return placed;
-      const screen = game.screen;
+      const screen = game.screen,
+        // The overlay is as large as the 3D canvas is, to the part of a unit that the whole units of the stage leave.
+        size = (written: string, units: number): number => Number.parseFloat(written) || units * screen.scale;
       return Object.freeze({
         x: screen.left,
         y: screen.top,
-        width: screen.width * screen.scale,
-        height: screen.height * screen.scale,
+        width: size(overlay.style.width, screen.width),
+        height: size(overlay.style.height, screen.height),
         scale: screen.scale
       });
     },

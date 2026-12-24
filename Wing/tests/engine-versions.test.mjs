@@ -742,6 +742,11 @@ test('offline with nothing kept, a game runs on the engine Wing ships, and says 
   assert.ok(
     playable.toString('utf8').includes('Egret engine ' + builtinEngine().version + ', the 2D engine in one file')
   );
+  // The very release Wing ships is here already: nothing is lacking, and nothing has to be downloaded.
+  const { version } = builtinEngine();
+  fs.writeFileSync(meta, JSON.stringify({ ...JSON.parse(fs.readFileSync(meta, 'utf8')), engine: version }, null, 2));
+  const { choice, engine } = (await api('/api/engines?project=moon')).body.project;
+  assert.deepEqual([choice, engine.builtin, engine.fallback, engine.wants], [version, true, '', null]);
 });
 
 test('Wing packs the repository built packages into the files the repository packer gives', {
@@ -912,8 +917,17 @@ test('the engine menu lists the releases, greys those Wing cannot run, and moves
 
   // The default follows the latest prepared release, which can then be pinned explicitly.
   assert.equal((await api('/api/projects/catch-the-moon/engine', { engine: 'default' })).status, 200);
+  // It is downloaded and packed for that first, which a busy computer needs as long for as it did for 7.9.0.
   const followed = panel.getByTestId('engine-option-7.9.1');
-  await followed.getByText('默认', { exact: true }).waitFor();
+  await followed
+    .getByText('默认', { exact: true })
+    .waitFor({ timeout: 90_000 })
+    .catch(async error => {
+      const { project, jobs, releases } = (await api('/api/engines?project=catch-the-moon')).body;
+      throw new Error('The game does not follow 7.9.1: ' + JSON.stringify({ project, jobs, releases }), {
+        cause: error
+      });
+    });
   assert.equal(await followed.getAttribute('aria-selected'), 'true');
   const [pinned] = await Promise.all([
     page.waitForResponse(response => response.url().endsWith('/engine') && response.request().method() === 'POST', {

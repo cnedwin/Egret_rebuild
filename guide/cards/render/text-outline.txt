@@ -5,14 +5,14 @@ applies: [play]
 triggers: ["outline text", "text outline", "stroke text", "text stroke", "text border", "stroked label", "text shadow", "drop shadow text", "text glow", "hard to read text", "strokeColor", "strokeWidth", "文字描边", "描边", "文字投影", "文字阴影", "文字发光", "看不清文字", "TextField.stroke"]
 local: []
 evidence:
-  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/game/browserGameLabels.ts, line: 40, commit: 21d8c3006b27e7ce710b744bdf760cb599738de6, pin: 21d8c3006b27e7ce710b744bdf760cb599738de6 }
-  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/text/CanvasTextRasterProvider.ts, line: 128, commit: 21d8c3006b27e7ce710b744bdf760cb599738de6, pin: 21d8c3006b27e7ce710b744bdf760cb599738de6 }
-engine: 21d8c3006b27e7ce710b744bdf760cb599738de6
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/game/browserGameLabels.ts, line: 40, commit: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141, pin: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141 }
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/text/CanvasTextRasterProvider.ts, line: 128, commit: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141, pin: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141 }
+engine: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141
 ---
 
 # Give the words of a text an outline or a shadow
 
-An outline keeps words readable over a picture that is light in one place and dark in another. Engines after 7.4.0 take it as an option of `game.text`.
+An outline keeps words readable over a picture that is light in one place and dark in another. Engine 7.5.0 and later take it as an option of `game.text`.
 
 ```js
 const level = game.text('Lv. 12', { x: 360, y: 80, size: 30, bold: true, align: 'center', color: 0xffe8a0, stroke: 3, strokeColor: 0x5a2a10 });

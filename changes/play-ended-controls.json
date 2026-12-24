@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Buttons, gestures and cards that have ended are let go of",
+    "body": "What a game gives to `onTap`, `gestures`, `createGestures` and drag and drop used to be kept after the object had ended.\n\n- `play` lists the objects that take taps. Ended ones left the list only at the next press, so a game played with keys or a gamepad alone kept every button it had ever made: opening and closing panels 84 times without a press took a web game from 17 MB to 88 MB.\n- Gestures stayed with their scope until it closed, even after they had been stopped. `dispose` takes them out of the scope now, and the gestures of ended objects go as more are made.\n- Drag and drop takes up to 4,096 sources and as many targets, and counted the ended ones, so a card game that ran for hours stopped with `GESTURE_OPTIONS_INVALID`. Only those of living objects count now.\n\nNothing changes for objects that live."
+  },
+  "zh": {
+    "title": "已经销毁的按钮、手势和卡片会被放掉",
+    "body": "交给 `onTap`、`gestures`、`createGestures` 和拖放的东西，以前在物件销毁以后还会一直留着。\n\n- `play` 会记下能点的物件，销毁的要等下一次按下才去掉。只用键盘或手柄玩的游戏，会把做过的每个按钮一直留着：不点屏幕、开关面板 84 次，网页游戏占的内存从 17 MB 涨到 88 MB。\n- 手势会一直留在作用域里，直到作用域关闭，主动停掉的也一样。现在 `dispose` 会把它从作用域里取下来，物件已经销毁的手势，也会在新建更多手势时清掉。\n- 拖放最多登记 4,096 个来源和同样多的目标，以前销毁了的也算在内，牌类游戏玩上几个小时就会以 `GESTURE_OPTIONS_INVALID` 停下。现在只算还在的物件。\n\n没有销毁的物件不受影响。"
+  }
+}

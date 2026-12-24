@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "RSDK 1.3.0 for Engine 7.5.0",
+    "body": "The Android, iOS and HarmonyOS source kits pair with Engine 7.5.0. Games with a skin UI, among them those that Egret Migrate rewrites from Egret 5, run as installed apps and look, sound and behave as in a page. They can fill the screen, take passwords, vibrate, feel how the device is held and find its place. Keep RSDK 1.2.1 with the default Engine 7.4.0 in Wing 1.7.0."
+  },
+  "zh": {
+    "title": "配套引擎 7.5.0 的 RSDK 1.3.0",
+    "body": "Android、iOS 和 HarmonyOS 源码套件配套引擎 7.5.0。用皮肤界面做的游戏，包括 Egret Migrate 从白鹭 5 重写出来的游戏，能打成安装包，画面、声音和操作与网页一致。游戏能占满屏幕、输入密码、震动、感应手机的方向、取得位置。使用 Wing 1.7.0 默认引擎 7.4.0 的项目请保留 RSDK 1.2.1。"
+  }
+}

@@ -97,6 +97,10 @@ def stage_metadata(args, scene):
     (scene / "app-settings.xml").write_bytes(xml.encode())
 
 
+def location_purpose(xml):
+    return plistlib.loads(f"<plist><dict>{xml}</dict></plist>".encode()).get("NSLocationWhenInUseUsageDescription")
+
+
 def verify_identity(app, bundle, scene, expected_name, named_project, version=None, build_number=None):
     with (app / "Info.plist").open("rb") as source:
         info = plistlib.load(source)
@@ -108,6 +112,11 @@ def verify_identity(app, bundle, scene, expected_name, named_project, version=No
                     "portrait": ["UIInterfaceOrientationPortrait"]}
         if orientation not in expected or info.get("UISupportedInterfaceOrientations") != expected[orientation]:
             raise ValueError("The signed game orientation differs from the prepared project.")
+    # A player for one game must not ask for the place in the words of another, or without any.
+    purposes = scene / "purposes.xml"
+    purpose = purposes.read_text(encoding="utf-8") if purposes.is_file() else ""
+    if location_purpose(purpose) != info.get("NSLocationWhenInUseUsageDescription"):
+        raise ValueError("The reason for the location differs from the prepared project.")
     display_name = info.get("CFBundleDisplayName") if named_project else info.get("CFBundleDisplayName", info.get("CFBundleName"))
     if expected_name is not None and display_name != expected_name:
         raise ValueError("The application's signed display name differs from the game project.")

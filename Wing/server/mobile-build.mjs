@@ -10,7 +10,7 @@ import { buildRsdk, rsdkTools } from './rsdk-build.mjs';
 import { androidTools, buildAndroid } from './mobile/android.mjs';
 import { publishIosEvidence } from './mobile/ios-evidence.mjs';
 import { assetSummary } from './mobile/ios-asset-packs.mjs';
-import { iosTools, buildIos } from './mobile/ios.mjs';
+import { iosTools, missingIosProfile, buildIos } from './mobile/ios.mjs';
 import { harmonyosTools, buildHarmonyos } from './mobile/harmonyos.mjs';
 import { buildPc, pcDoctor } from './pc-build.mjs';
 
@@ -279,11 +279,14 @@ async function buildFrozen(
   if (missing.length) throw Object.assign(new Error(missing.join(' ')), { diagnostics });
   if (fs.existsSync(out)) throw new Error('输出目录已存在，请指定新目录');
   const { entries, receipt, directDir } = await releaseProject(options, target, runtime, env);
+  // A store takes no example identifier. An IPA for the devices of the developer has the one of a local profile.
   if (
-    ['release-apk', 'aab', 'ipa', 'archive', 'app-store', 'signed-hap'].includes(format) &&
+    ['release-apk', 'aab', 'archive', 'app-store', 'signed-hap'].includes(format) &&
     receipt.appId.startsWith('org.example.')
   )
     throw new Error('请先在上架信息中保存正式应用标识');
+  const unsigned = target === 'ios' && format === 'ipa' && missingIosProfile({ appId: receipt.appId, env });
+  if (unsigned) throw new Error(unsigned);
   if (confirm) await confirm(receipt, format, target === 'ios' && runtime === 'native' && assetSummary(entries));
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-build-'));
   const cwd = path.join(temp, 'game');
@@ -356,6 +359,13 @@ async function buildFrozen(
   }
 }
 
+/** The servers that the package may reach, of which the first are named. */
+function serverText({ servers = [] }) {
+  if (!servers.length) return '';
+  const more = servers.length > 4 ? ` 等 ${servers.length} 个` : '';
+  return '\n可以连接 · ' + servers.slice(0, 4).join('  ') + more;
+}
+
 function pcConfirmText(receipt) {
   return (
     'Wing · PC · ' +
@@ -367,6 +377,7 @@ function pcConfirmText(receipt) {
     '\nSHA-256 ' +
     receipt.sha256.slice(0, 16) +
     (receipt.tuning ? '\nHTTPS · ' + receipt.tuning.url : '') +
+    serverText(receipt) +
     '\n仅为你信任的游戏继续。将用本机 Node 准备场景并打包。PC 宿主优先使用与本套件源码一致、逐个文件核对 SHA-256 的预构建版本，没有时用本机 Rust 构建。'
   );
 }
@@ -391,6 +402,7 @@ export async function confirmMobile(receipt, format, packs) {
         ')\nSHA-256 ' +
         receipt.sha256.slice(0, 16) +
         (receipt.tuning ? '\nHTTPS · ' + receipt.tuning.url : '') +
+        serverText(receipt) +
         (packs ? '\n资源分包 · ' + packs.packCount + ' 个 · 未上传\n' + packs.baseURL : '') +
         (format === 'app-store' ? '\n将导出发行 IPA，私有符号留在本机。不会上传至 Apple。' : '') +
         '\n仅为你信任的游戏继续。将使用本机工具和所选格式需要的签名。';

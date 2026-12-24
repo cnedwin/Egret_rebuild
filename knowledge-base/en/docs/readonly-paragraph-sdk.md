@@ -180,7 +180,7 @@ const { provider, backend, reason } = await chooseParagraphProvider({
 const cache = createParagraphCache(engine.assets, { provider });
 ```
 
-- With no `WebAssembly` global, in a WeChat mini game, or with `navigator.deviceMemory` at or below `lowMemory` (2 by default), it gives the canvas provider. `loadCanvasKit` is not called, so neither the module nor the font bytes are downloaded.
+- With no `WebAssembly` global, in a WeChat or Douyin mini game, or with `navigator.deviceMemory` at or below `lowMemory` (2 by default), it gives the canvas provider. `loadCanvasKit` is not called, so neither the module nor the font bytes are downloaded.
 - Otherwise it loads CanvasKit. If loading or starting it fails, it gives the canvas provider, with `reason: 'load-failed'` and the error as `cause`.
 - `prefer: 'canvas'` or `prefer: 'canvaskit'` decides instead. CanvasKit asked for by name throws when it fails. `device` states what is known of the device in place of what the global object says.
 

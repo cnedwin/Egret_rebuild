@@ -1304,11 +1304,28 @@ export class AgentOrchestrator {
    * How the studio runs an agent in `dir`, played on the stage as `studioId`, and checks its work: the agent's turns,
    * the engine check (leaving out the problems in `known`, which the game had before an edit) and the playtests.
    * Progress is reported for `progressId`, the game being changed, or a new game when null. `looks` is the preview bench
-   * lent for the build of a 3D game (`lendModelLook`).
+   * lent for the build of a 3D game (`lendModelLook`). `writes` names files a model reached by its API may write besides
+   * those of any game, and `onActivity` hears what the agent does as well.
    */
-  studioRunners({ cli, studioId, dir, width, height, progressId = null, writing, known = new Set(), looks = null }) {
+  studioRunners({
+    cli,
+    studioId,
+    dir,
+    width,
+    height,
+    progressId = null,
+    writing,
+    known = new Set(),
+    looks = null,
+    writes = null,
+    onActivity = () => {}
+  }) {
     const tell = (phase, detail, extra = {}) =>
       this.reportProgress(progressId, phase, detail, { agent: cli.name, ...extra });
+    const active = activity => {
+      tell('cli-activity', '', activity);
+      onActivity(activity);
+    };
     const raw = this.byok.loadRawConfig?.() || {};
     const autoplaySeconds = Number.isInteger(raw.studioAutoplaySeconds)
       ? Math.max(0, Math.min(60, raw.studioAutoplaySeconds))
@@ -1318,8 +1335,9 @@ export class AgentOrchestrator {
         ? createModelAgent({
             byok: this.byok,
             dir,
-            onActivity: activity => tell('cli-activity', '', activity),
-            look: looks?.look
+            onActivity: active,
+            look: looks?.look,
+            writes
           })
         : null;
     // The first turn writes the plan or the change; every later one works on what Wing found, in the session it
@@ -1359,7 +1377,7 @@ export class AgentOrchestrator {
           sandbox: codexSandboxMode(this.byok.loadRawConfig?.()),
           look: Boolean(looks),
           timeoutMs: turnTimeoutMs(phase, choice.effort),
-          onActivity: activity => tell('cli-activity', '', activity)
+          onActivity: active
         });
       },
       // Whether the agent's environment works, checked without a model before a paused build goes on.
@@ -3277,8 +3295,10 @@ export class AgentOrchestrator {
     fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
     let declared;
     if (studio) {
-      for (const name of ['src', 'assets', 'types', 'tests', STEPS_DIR]) {
+      for (const name of ['src', 'assets', 'minigame', 'types', 'tests', STEPS_DIR]) {
         if (fs.existsSync(path.join(studio.dir, name))) {
+          // A program beside the game is taken whole: no file of the old one stays in it.
+          if (name === 'minigame') fs.rmSync(path.join(dir, name), { recursive: true, force: true });
           fs.cpSync(path.join(studio.dir, name), path.join(dir, name), { recursive: true });
         }
       }

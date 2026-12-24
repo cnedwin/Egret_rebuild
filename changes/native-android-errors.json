@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "An Android game says what went wrong",
+    "body": "A game that cannot open, or stops while it is played, used to show a line that Android cut off. The screen now says so in a sentence, in English and Chinese.\n\n- **A debug package has the whole error in its log**, under the tag `Egret`: what went wrong, the calls that led to it with their places in `game.js`, and its causes. What the game writes to `console` is there too, and the rejections of promises that nobody handles. A player with the embedded V8 used to keep all of it to itself.\n- **A release package shows no more than the sentence.** Its log has one line of the error, without the paths of files.\n- **A game that has stopped opens anew when its player leaves the app and comes back.** From Android 12 on, Back only puts an app away, so the notice of a stopped game stayed until the app was swiped off the list.\n- A game that cannot open is told of once, with its own error first.\n- A finger that Android takes back, such as a palm, and one that leaves while the layout of the screen changes, are let go without a click. They could hold a button down before."
+  },
+  "zh": {
+    "title": "Android 游戏会说清楚出了什么错",
+    "body": "游戏打不开或中途停止时，以前只弹出一行被系统截断的提示。现在屏幕上用一句中英文说明情况。\n\n- **调试包把完整的错误写进日志**，标签是 `Egret`：出了什么错、经过哪些调用（带 `game.js` 里的位置），以及它的起因。游戏写到 `console` 的内容、没有人处理的 Promise 拒绝也在里面。以前内嵌 V8 的播放器不会把这些写到任何地方。\n- **正式包只显示那一句话。** 日志里只有一行错误，不带文件路径。\n- **停止的游戏会在玩家离开应用再回来时重新打开。** Android 12 起，返回键只是把应用放到后台，停止的提示会一直留在屏幕上，直到从最近任务里划掉应用。\n- 游戏打不开时只报告一次，最先写出的就是游戏自己的错误。\n- 系统收回的手指（例如误触的手掌），以及屏幕布局变化时抬起的手指，都会松开，不算点击。以前按钮可能一直停在按下的状态。"
+  }
+}

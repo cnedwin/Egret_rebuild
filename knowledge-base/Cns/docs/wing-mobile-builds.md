@@ -2,7 +2,7 @@
 
 [English](../../en/docs/wing-mobile-builds.md) | 简体中文
 
-本页适用于 [Wing 1.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.7.0)。内置引擎 7.4.0 配套 [RSDK 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.1)。已锁定引擎 7.3.2 的项目请保留 [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0)。已锁定引擎 7.3.1 的项目继续使用 [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1)。打包前核对 `kit.json` 中的 `engineVersion` 是否与项目一致。同机有多个套件时，将 `EGRET_RSDK_ROOT` 指向对应平台解压后含 `kit.json` 的目录。
+本页适用于 [Wing 1.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.7.0)。内置引擎 7.4.0 配套 [RSDK 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.1)。项目选用引擎 7.5.0 时，请改用 [RSDK 1.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.0)。已锁定引擎 7.3.2 的项目请保留 [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0)。已锁定引擎 7.3.1 的项目继续使用 [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1)。打包前核对 `kit.json` 中的 `engineVersion` 是否与项目一致。同机有多个套件时，将 `EGRET_RSDK_ROOT` 指向对应平台解压后含 `kit.json` 的目录。
 
 在 **发布与测试 → 移动应用** 选择已保存且可信的游戏。面板和 CLI 默认使用 **原生发行**。Wing 将入口、模块、布局、素材、调参值和数据表打进可移植的 RSDK 工程。iOS 使用 JavaScriptCore 和 Metal，Android 使用 V8 和 OpenGL ES，鸿蒙使用 JSVM 和 OpenGL ES。原生构建失败时会报错停止，不会自动切换到网页容器。
 
@@ -42,19 +42,21 @@ npm install --prefix work/bundler --ignore-scripts --no-save esbuild@0.28.2
 启动 Wing 前在本地环境配置工具路径和签名，修改环境变量后重启。密钥和密码不要写入工程、共享命令、截图或日志。也可导出 H5 工程后在 IDE 内签名。构建时下载 SDK 依赖可能需要联网。
 
 - Android 使用 `JAVA_HOME`、`ANDROID_HOME` 和 `GRADLE_HOME`。正式签名请在私有环境提供密钥库绝对路径 `EGRET_ANDROID_KEYSTORE`、`EGRET_ANDROID_KEY_ALIAS`、`EGRET_ANDROID_STORE_PASSWORD`、`EGRET_ANDROID_KEY_PASSWORD`。
-- Mac 配置 `APPLE_TEAM_ID`。先在 Xcode 设好证书和描述文件。CLI 不会注册设备或创建描述文件。
+- Mac 配置 `APPLE_TEAM_ID`。先在 Xcode 设好证书和描述文件。CLI 不会注册设备或创建描述文件。打 `ipa` 之前，Wing 先在本机查找能给这个应用标识签名的开发描述文件；没有或已经到期时，立刻说明该怎么做，并列出本机已有描述文件的标识。免费的个人团队就够用，它的描述文件 7 天到期。这种开发包可以使用 `org.example` 开头的标识。
 - 按需指定 `DEVECO_STUDIO_HOME`。将 `WING_HARMONY_SIGN_DIR` 设为已有 DevEco `.sign` 目录的绝对路径，其中须有 `sign-config.json5`。签名材料使用绝对路径，配置名称不是 `default` 时设置 `WING_HARMONY_SIGN_NAME`。
 
 若要使用独立本机签名，显式设置 `WING_HARMONY_SIGN_MODE=local`。使用 DevEco JDK 17 或更高版本，将 `app.p12`、`app.cer` 和 `app.p7b` 放入外置的 `WING_HARMONY_SIGN_DIR`。通过本机秘密管理工具提供 `WING_HARMONY_KEY_ALIAS`、`WING_HARMONY_KEY_PASSWORD` 和 `WING_HARMONY_STORE_PASSWORD`。使用 SHA256withECDSA 和严格匹配包名的发布描述文件。测试凭据不能用于商店发布。
 
 ## PC 包（原型）
 
-**发布与测试** 里移动应用下方的 **PC 版** 是 Wing 1.7.0 的原型功能。将 `EGRET_RSDK_ROOT` 指向包含 `runtime-sdk/desktop` 的完整配套引擎源码目录，按上文步骤完成构建。移动套件不含桌面工具。使用 [桌面宿主 0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1) 时，请选用 `desktop-host-v0.1.1` 标签对应的完整源码，或核对源码摘要与 `desktop-host.json` 一致。与旧版摘要匹配的项目请继续使用 [桌面宿主 0.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.0)。**本机构建** 为 Wing 所在的系统打包已保存的游戏：一个文件夹，里面是游戏的可执行文件、场景和宿主的第三方许可声明，macOS 上则是应用包。`runtime-sdk/desktop/steam.mjs` 把这个文件夹（也可以连同其他系统的包）暂存到本地，供后续通过 SteamCMD 单独上传，并打印 Steamworks 需要的 depot、启动选项和自动云设置。命令行也能完成与 **本机构建** 同样的事：
+**发布与测试** 里移动应用下方的 **PC 版** 是 Wing 1.7.0 的原型功能。将 `EGRET_RSDK_ROOT` 指向包含 `runtime-sdk/desktop` 的完整配套引擎源码目录，按上文步骤完成构建。移动套件不含桌面工具。使用 [桌面宿主 0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0) 时，请选用 `desktop-host-v0.2.0` 标签对应的完整源码，或核对源码摘要与 `desktop-host.json` 一致。与旧版摘要匹配的项目请继续使用 [桌面宿主 0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1)。**本机构建** 为 Wing 所在的系统打包已保存的游戏：一个文件夹，里面是游戏的可执行文件、场景和宿主的第三方许可声明，macOS 上则是应用包。`runtime-sdk/desktop/steam.mjs` 把这个文件夹（也可以连同其他系统的包）暂存到本地，供后续通过 SteamCMD 单独上传，并打印 Steamworks 需要的 depot、启动选项和自动云设置。命令行也能完成与 **本机构建** 同样的事：
 
 ```sh
 egret-wing mobile doctor pc --format folder
 egret-wing mobile build pc "./game" --format folder --out "./pc-42"
 ```
+
+PC 包会让亮处发光、压暗四角、加深颜色。想和网页版一样，就在「发布」面板取消勾选“PC 版画面增强”，也就是在工程的 `release.json` 里写 `"pc": {"post": false}`。Egret Migrate 从白鹭 5 重写出来的工程一开始就是这样写的。要调成自己的效果，修改 `desktop-scene.json` 里 `post` 的各项数值，见 `runtime-sdk/desktop/README.zh-CN.md`。
 
 可执行文件取上架信息里的英文名，存档放在以应用标识命名的目录里，窗口标题显示游戏名称。游戏手绘的图标（至少 64 像素宽的正方形 PNG）会成为可执行文件、窗口和 macOS 应用包的图标；用不了时 `wing-build.json` 的 `iconSkipped` 写明原因，没有手绘图标的游戏沿用系统默认图标。Windows 上游戏启动时不再弹出控制台窗口。如果引擎 GitHub 发布页 `desktop-host-v<版本>` 里的宿主由套件自己的宿主源码构建，Wing 就下载本系统的宿主，按 SHA-256 核对后保存在 `<Wing 目录>/desktop-hosts/`，供之后的构建使用。离线或没有这样的发布时，Wing 用 Rust 从 `runtime-sdk/desktop/host` 构建宿主，并在 `wing-build.json` 的 `hostReleaseSkipped` 写明原因；这样的第一次构建要下载依赖包和 V8 静态库，需要几分钟。把 `EGRET_DESKTOP_HOST` 设为已构建宿主的绝对路径，两者都可跳过。在 Windows 上，`EGRET_DESKTOP_DXC_DIR` 和 `EGRET_DESKTOP_ANGLE_DIR` 从附有许可文件的目录加入 DXC 和 ANGLE。包没有签名。所有第三方许可声明，包括 V8 静态库以及 DXC、ANGLE 的许可文本，都在同一个文件 `licenses/egret-desktop-third-party.txt` 里。和原生手机目标一样，使用 EGS 联机服务的工程会被拒绝。包的结构和检查见 `runtime-sdk/desktop/README.zh-CN.md`。
 
@@ -120,13 +122,75 @@ TestFlight 验收需要实际安装。先安装 A，创建存档并关闭游戏�
 
 ## 发布前验证
 
-逐端检查首次操作、持续游玩、音频、前后台切换、冷启动和存档。原生模式支持 Wing Play 和 Play3D 程序。任意 DOM、WebGL、浏览器插件和实时合成配乐需要单独适配。Wing 会预生成支持的音效。使用 Spine 的项目请先核对套件的对应能力。部分原生效果会简化，例如聚光灯可能以点光源近似，体积雾转为距离雾，多面反射可能共用一个平面，未注册的着色器使用基础材质。播放器在 CPU 上计算支持的 GPU 粒子运动，并使实例朝向主相机。投影贴花仅保留几何偏移。设备不支持各向异性采样时使用可用的过滤方式。可查看原生会话上的 `game.adaptations`，各名称的含义见[替代效果](#原生-3d-场景的替代效果)，并对照实机画面。
+逐端检查首次操作、持续游玩、音频、前后台切换、冷启动和存档。原生模式支持 Wing Play 和 Play3D 程序。任意 DOM、WebGL 和浏览器插件需要单独适配。Wing 会预生成支持的音效。使用 Spine 的项目请先核对套件的对应能力。部分原生效果会简化，例如聚光灯可能以点光源近似，体积雾转为距离雾，多面反射可能共用一个平面，未注册的着色器使用基础材质。播放器在 CPU 上计算支持的 GPU 粒子运动，并使实例朝向主相机。投影贴花仅保留几何偏移。设备不支持各向异性采样时使用可用的过滤方式。可查看原生会话上的 `game.adaptations`，各名称的含义见[替代效果](#原生-3d-场景的替代效果)，并对照实机画面。
 
 显示伤害数字和分数时，用最多 64 个互不重复的字符调用一次 `game.browser.createGlyphFont`。原生播放器使用首选字体和平台回退字体完成测量和绘制，多个计数器共享一张位图。逐端检查字符是否齐全，先销毁全部计数器，再释放共享页面。排查贴图问题时，对比标题、实际游玩和切回前台三处画面。即使启动成功，插画也可能缺失。
 
-使用 `createInput` 可以合奏包内录音。循环分轨在同一宿主时钟回调启动，各自控制音量变化。请使用录音原速，每个循环允许半个 PCM 采样点以内的时长舍入误差。原生混音器不保证采样级同步，也不支持变调和完整的 Web Audio 音频图。
+使用 `createInput` 可以合奏包内录音。循环分轨在同一宿主时钟回调启动，各自控制音量变化。[声音](#原生播放器里的-2d-游戏和皮肤界面)和网页一致的播放器让它们从同一个采样点开始，`playbackRate` 可取 0.25 到 4。原生混音器没有完整的 Web Audio 音频图。
+
+Android 包打不开或中途停止时，屏幕上会用中英文说明。此后玩家离开应用再回来时，游戏会重新打开。调试包还会把完整的错误和游戏写到 `console` 的内容记进日志，用 `adb logcat -s Egret` 查看。
 
 原生构建压缩应用脚本，默认不内嵌源码映射。工程 ZIP 内含可读的构建输入，请妥善保存。用实际玩法、资源、交互和审核备注说明产品价值。Wing 不添加随机代码或针对审核改变行为。核对 [Apple 审核指南](https://developer.apple.com/cn/app-store/review/guidelines/) 中的 2.5.2、4.2、4.3 和 4.7 的单独适用条件。使用原生包不能保证通过审核。
+
+## 原生播放器里的 2D 游戏和皮肤界面
+
+从引擎 7.5.0 起，用 `createSkinUi` 做界面的 Wing 游戏不改代码就能打成原生应用。使用配套套件时，部件、列表和弹窗的位置和大小与网页导出相同，点击也落在相同的部件上，字体相同时断行也相同。已有的原生宿主在重新导出游戏后同样可以运行。原生播放器在以下几方面与网页不同。
+
+**名字。** `@egret/2d` 和 `@egret/3d` 的名字全部可用。其中少数是只有网页才能做的事，例如 `createTouchButton`、`createBrowserVideo` 和 `createBrowserStatsPanel`。调用时会抛出 `NotSupportedError`，说明该改用什么，例如 `game.touchButton()`。
+
+**网页里的名字。** 脚本在网页里能直接用的名字在这里同样可用，写不写 `window.` 都行：`document`、`navigator`、`location`、`localStorage`、`sessionStorage`、`matchMedia`、`fetch`、`WebSocket`、`URL`、`Event`、`Audio`、`Image`、`Path2D`、`TextEncoder`、`atob`、`createImageBitmap`、`requestAnimationFrame`、各种定时器等。没有 `crypto`、`Blob`、`OffscreenCanvas`、`XMLHttpRequest`、`Worker` 和 `indexedDB`，使用前请先用 `typeof` 判断。播放器只显示舞台，游戏加进 `document.body` 的内容不显示，日志会提示一次。`document.createElement` 只能创建画布、图片、声音和链接，创建其他元素会报错。
+
+**出错。** 定时器、`requestAnimationFrame` 的回调和监听函数里没有接住的错误，只会中断抛错的那一次调用，与网页一样，游戏继续运行。播放器的日志会记下这个错误。定时器和 `requestAnimationFrame` 回调里的错误还会让 `window` 收到 `error` 事件，调用 `preventDefault()` 后就不写进日志。游戏的 `update` 里或第一帧之前的错误会让游戏停下，iOS 应用会把错误显示在屏幕上。没有 `unhandledrejection` 事件，所以请自己接住 `Promise` 的失败。
+
+**画布。** 游戏自己画的画布与网页上画出来的一致，路径、描边、渐变、图案、阴影、裁剪、混合方式、`blur()`、图片和文字都支持，可以交给 `browser.textureFromCanvas`。用它做出的贴图不再显示时，要调用 `release()`：一个游戏同时最多装 48 MiB 图片，装满以后新的图片就读不进来。画布单边最多 4,096 像素，总共最多 400 万像素。混合方式 `hue`、`saturation`、`color` 和 `luminosity`，`oklch()` 之类的颜色写法，以及 `toBlob` 会抛出 `NotSupportedError`。`devicePixelRatio` 是舞台上一个单位对应的像素数，`game.canvas` 的 `width` 和 `height` 也按像素给出，都与网页上一样；画布按这个倍数加大再画，就和屏幕一样清晰。像素由脚本逐个计算，没有显卡加速。在 Apple M4 Pro 上填满 1,280 × 720 像素，常见的画法用不到 20 毫秒；换成 iOS 那样不带编译器的脚本引擎，纯色和竖直的渐变约需 1 毫秒，其他渐变约需 200 毫秒，把一张图片放大到这么大约需 300 毫秒。请在载入场景时画一次，之后重复使用。
+
+**服务器。** `fetch` 可以读取包内文件和 `data:` 地址。游戏要用 `fetch` 或 `WebSocket` 访问自己的服务器，请把地址写进 Wing「发布」面板的“服务器地址”，也就是工程 `release.json` 的 `servers`，写一次，四个平台的安装包都能用：
+
+```json
+{ "servers": ["https://api.example.com", "wss://play.example.com"] }
+```
+
+只需要协议和域名，最多 31 个。[数值更新](#可选的数值更新)用的地址会自动加上。iOS 工程如果自带 `native/ios/network.json`，这些地址也要写在里面，否则打包时会提示缺哪一个。代码里写了却没有登记的服务器，打包结果和「发布」面板会逐个列出。访问没有登记的服务器时，请求会失败，`WebSocket` 以 1006 关闭，与网页连不上服务器时一样，游戏继续运行。只能使用 `https:` 和 `wss:`，不支持子协议。
+
+**字体。** 文字用设备自带的字体测量和绘制，因此 `createSkinUi` 不需要 `measureText`。各平台都从 `fontFamily` 列表里取系统已有的第一个字体。在 PC 上，装有 Arial 时 `system-ui` 就是 Arial，而网页用的是系统界面字体，所以断行的位置可能不同。需要各端字形一致时，请使用位图字体。
+
+**输入框。** 在手机上，输入框打开设备自己的文字编辑器，并显示其中输入的内容。游戏用 `restrict` 去掉的字，也会从编辑器里消失，不占 `maxLength` 的字数；输入法还在组词的文字，等它上屏后再去掉。iOS 上编辑器的按钮用系统语言，有中文和英文，其他语言显示英文。带 `password` 的输入框在编辑器里和舞台上都只显示圆点。在 PC 上，键盘直接向输入框打字：方向键、Home 和 End 移动光标，按住 Shift 选取，Backspace 和 Delete 删除，点击放置光标，拖动选取。单行输入框按回车完成，按 Escape 取消。系统的输入法可以在其中输入中文、日文和韩文，还没上屏的文字显示在框里，下面有一条线。按住 Command（Mac）或 Ctrl（其他系统）再按 C、X、V、A 就能复制、剪切、粘贴和全选。带 `password` 的输入框在 PC 上显示圆点，不启用输入法，也不能复制。
+
+**声音。** `createBrowserAudio` 给出播放器的混音器，它的 `decode` 和 `stream` 读取包内的文件，`decode` 也接受游戏自己算出的 16 位 PCM WAV。在 PC、Android 和 iOS 上，声音和网页一致：
+
+- 音效的 `pitch`、`rate`、`pan` 和音量在播放中随时可改。
+- `game.sfx.define` 的音效和 `game.music` 现场生成的音乐会响。
+- 音乐和循环暂停后从原位置继续，也可以从指定位置开始，WAV、MP3 和 Ogg 都是如此，Android 和 iOS 上还有 AAC。
+- `mixer.suspend()` 让全部声音停在原位，`mixer.resume()` 之后接着响。
+- 同时最多播放 32 个声音，超出时按网页的规则停掉最不重要的一个。
+
+Android 用系统自带的播放器播放 MP3、Ogg 和 AAC，有两处和网页不同：循环每次回到开头时有约 0.15 秒的空隙，开始播放也比 WAV 晚约 0.1 秒。需要无缝循环或立刻响起的声音，请用 WAV。
+
+在鸿蒙上，WAV 文件和游戏自己算出的声音也是如此。MP3、Ogg 和 AAC 由系统自带的播放器播放：暂停后从原位置继续，也可以从指定位置开始，但 `pan` 不起作用，`rate` 只改变速度，音高由系统决定，循环接头处可能有短暂的静音。API 20 以前的系统按原速播放。这些行为只在电脑上检查过，还没有在鸿蒙真机上核对。
+
+`Audio` 元素的 `playbackRate` 会连音高一起改变，网页默认保持音高。原生混音器没有网页版 `play` 的限幅器，很多响亮的声音叠在一起时可能削波。`game.music` 第一次播放一首曲子时要先算出它，画面在这段时间停住：在 iPhone 15 Pro Max 上约一秒，Android 手机上约 0.1 秒。请先在加载画面里播放它；最近的三首不用再算。
+
+播放器放不了的声音文件，打包时会逐个列出原因，写在结果和 `wing-build.json` 的 `silentSounds` 里：大于 16 MiB 的文件，16 位单双声道 PCM 以外的 WAV，安装包不收的格式（如 `.opus` 和 `.flac`），PC 上的 AAC、M4A 和 Opus，以及 iOS 上无法转换的 Ogg。iOS 不能播放 Ogg，打包时由 Mac 系统把它转换成 AAC，长度不变；系统读不了这个文件时才会列出。
+
+**鼠标。** PC 游戏能收到鼠标的五个键、不按键时的移动和悬停、滚轮和触控板双指滚动，按键编号与网页相同。画布上没有 `click` 和 `contextmenu` 事件，右键请看 `pointerdown` 的 `button`。`createSkinUi` 的列表和滚动区随滚轮滚动，光标形状取 `game.canvas.style.cursor`。这些，以及 PC 上的输入法、剪贴板和占满窗口，需要桌面宿主 0.2.0。更早的宿主只把左键传给游戏。
+
+**颜色。** 网页按 sRGB 编码值混合颜色，原生播放器按光的强度混合。只盖住一部分底色的内容，以及叠加发光的内容，都会先按下面的底色换算，使画面与网页一致。填充、渐变、图片以及 `'add'` 和 `'screen'` 混合都是如此。下面的底色大致是一种颜色时，单色填充与网页几乎没有差别（约 1 级，满级 255），画好后不再改动的多色图形也是这样，其中可以有渐变；半透明的图片按整张图的平均颜色换算，颜色接近平均值的部分同样准确；骨骼人物淡入淡出时，每个部件按自己的平均颜色换算；用颜色矩阵让一组内容整体半透明时，按这组内容的平均颜色换算。下面有深有浅时，占到舞台面积 1/64 的单色填充（例如弹窗后面的遮罩），以及更小但颜色鲜艳的单色填充，在一帧里算两次绘制，与网页平均相差 1 到 7 级，最多约 26 级，出现在黑底上；放不下时，或者更小的鲜艳填充超过 48 处时，算一次。图形和它的描边可以是不同的颜色，一个图形里最多四种。在带效果的节点里面，填充总是算一次。如果这个效果不改变颜色，例如带亮洞的遮罩，其中的单色矩形会按下面的全部底色，取最接近网页的颜色和不透明度：下面有深有浅时，平均相差 2 到 10 级，颜色鲜艳的约 20 级。其余的内容，即渐变、其他算一次的填充、深浅底色上的半透明图片、图片里半透明的像素，以及正在移动、不到舞台面积 1/1024 的小图形和小图片，三个颜色通道共用一个不透明度：平均相差约 7 级；其中渐变所在的图形没有自己叠自己的部分时，按下面底色的平均亮度换算，只差几级；颜色鲜艳的盖在黑底上时，可能有一个通道偏亮约 70 级。叠加的发光按下面底色的平均颜色换算，同时盖住深浅两种底色时，浅的一侧会偏亮。画在滤镜、遮罩或颜色矩阵里面的内容，按里面已经画好的底色换算；其中的发光只在下面有不透明的矩形图片或图形时换算，伸到它外面的部分保持原样。叠加在 3D 游戏世界上的发光不换算。模糊、发光和投影这类滤镜的软边也不换算，比网页略亮、略宽。`'erase'` 混合在舞台上露出游戏的背景色，与网页一样；在带效果的节点里面，它擦掉这个节点此前画出的内容；在 3D 游戏的界面上，它擦掉界面此前画出的内容，后面的画面随之露出来。深色遮罩上的亮洞就是这样做的。只擦掉一部分的，例如软边、渐变和半透明的图片，按被擦内容的平均颜色和透过它看到的底色换算。这需要桌面宿主 0.2.0，或 RSDK 1.3.0 的播放器；更早的播放器会略去这样的擦除，`onWarning` 会说明一次。3D 游戏的界面用到擦除时，占用一帧里八个带效果节点中的一个。每张用来发光的图片在播放器的 64 MiB 里多占两页，骨骼闪光用到的最多四页，放不下时按原样叠加。要求 `blendSpace: 'linear'` 的游戏不经换算，两边看起来相同。
+
+**`fit`。** `fit: 'expand'`、`'fixedWidth'`、`'fixedHeight'`、`'fixedNarrow'` 和 `'fixedWide'` 在 Android、iOS 和鸿蒙上占满应用在屏幕上的区域，在 PC 上占满整个窗口，与网页占满窗口一样。在鸿蒙上，状态栏和导航栏会收起，`game.safe` 会让开挖孔、导航条和仍然显示的系统栏。区域变化时，例如在 iPad 上改变窗口大小，`game.browser.onScreenChange` 会通知游戏，`arrange` 重新执行。打包时会在游戏代码里查找 `fit: 'fixedWidth'` 这样的写法，所以请直接写出这个词。
+
+**震动、方向感应和定位。** 在 Android、iOS 和鸿蒙上，`navigator.vibrate`、`deviceorientation` 和 `devicemotion` 事件、`navigator.geolocation` 照网页的写法就能用，单位、角度范围和三种错误码都与网页相同。三个角度按设备本身计算，不随画面转动。`alpha` 的零点由系统决定，不一定指北，所以 `absolute` 是 `false`。手机平放、屏幕朝上时，`accelerationIncludingGravity.z` 约为 9.8；iPhone 的 Safari 给出的这组数符号相反。有代码监听这两种事件时传感器才工作，应用切到后台就停。iPad 不会震动，PC 上三样都没有。缺少的功能在 `navigator` 和 `window` 上也没有名字，请先判断再用，例如 `navigator.vibrate?.(60)`。鸿蒙这一部分只在电脑上检查过，还没有在真机上核对。
+
+打包时会在游戏代码里查找这些名字，只为用到的功能申请权限，没用到的游戏不会多出任何权限。游戏第一次读取位置时，系统会询问玩家；玩家不同意，游戏收到错误码 1。iOS 和鸿蒙会同时显示一句用途说明，请在 `wing.project.json` 里用 `"locationPurpose"` 写明，限一行，最多 200 个字符。不写时用一句通用的中英文说明。上架时请在商店的隐私问卷里如实填写位置的用途。游戏把位置发到服务器时，iOS 还要在 `native/ios/PrivacyInfo.xcprivacy` 里声明。微信和抖音小游戏也能读取方向和位置，做法见 `Wing/README.zh-CN.md` 的“调试微信小游戏”一节。
+
+**屏幕常亮。** 玩家只看不点的时候，`game.keepAwake(true)` 让屏幕不自动熄灭。它在 Android、iOS、鸿蒙安装包和微信、抖音小游戏里都与网页一样有效，不需要申请权限。生效时 `game.wakeLock` 是 `'held'`；切到后台时是 `'hidden'`，回到游戏后自动恢复常亮。`navigator.wakeLock.request('screen')` 和 `createBrowserWakeLock()` 同样能用。PC 版和早于 RSDK 1.3.0 的播放器没有这项功能，`game.wakeLock` 是 `'unavailable'`，游戏照常运行。鸿蒙部分只在电脑上编译并检查过，小游戏用模拟的平台接口检查过。
+
+**iOS 和鸿蒙的刘海、挖孔和底部横条。** 舞台会延伸到它们下面，`game.safe` 是没被遮住的部分。游戏如果从网页的 `viewport` meta 标签里去掉 `viewport-fit=cover`，舞台就避开它们，与浏览器里一样，周围填游戏的 `background` 颜色。iPhone 上保持工程设定的方向。iPad 的窗口可以是任何形状，鸿蒙设备展开或分屏时也一样：写了 `orientation: 'landscape'` 或 `'portrait'` 的游戏，在另一种形状的窗口里完整显示，四周留边。
+
+**帧率和清晰度。** `frameRate`、`renderMode: 'on-demand'`、`onFrameTiming`、`beforeRender`、`afterFrame` 和 `renderRetry` 的作用与网页相同。屏幕刷新得更快时，两帧之间保持上一帧画面。画面总是按播放器自己的像素绘制，`pixelRatio` 只决定文字的精细程度、`game.canvas` 的像素数和 `devicePixelRatio`，`'screen'` 也可以用。
+
+**没有作用的选项。** `play` 的 `orientation`、`wholeWindow`、`backend`、`webgl2PageBatching`、`webgl2Sampling`、`inputMaxNodes`、`staticLayers`、`textWorkBudgetMs`、`textWorkBudgetWhen`、`measureSharedFrames` 和 `semantics` 在这里写了不报错，也没有作用；`browser.staticLayers` 和 `browser.scheduleTextWork` 不存在，使用前请先判断。屏幕横竖由工程的画面比例决定。`browser.drawFrame`、`browser.createParagraphLabel` 和 `browser.textureFromStaticGraphics` 会抛出 `NotSupportedError`。迁移工具改写的游戏仍然可以用 `photograph` 拍照：那一刻舞台上的内容会画进一张画布，交给 `browser.textureFromCanvas` 使用；每帧最多用掉一半时间来画，游戏照常进行，在手机上可能要等一秒以上。这张画布的 `toDataURL` 会抛出错误，因为播放器没有地方保存图片。播放器不能载入 KTX2 图片，请在包里放 PNG 或 JPEG。
+
+**放不下的帧。** 一帧最多容纳 4,096 次绘制、合计约 350 KB 的顶点和绘制数据、64 张共 64 MiB 像素的图片，以及 8 个带滤镜、遮罩等效果的节点。游戏加载的图片可以超过这个量：播放器里留着这一帧的图片和最近画过的图片，其余的等再画到时重新交给它。同时存在的文字标签最多 2,048 个，再多的不显示，`createSkinUi` 的 `onError` 会收到错误。效果超出时，先保留遮罩，再保留滤镜。网页没有顶点上限，所以顶点超出的帧会先设法缩小，画面上看不出差别：舞台外和裁剪区外的内容不占空间；顶点很多的图形会压紧；多帧保持不变的图形里，占用最多的那些会画进图页，之后从图页绘制，图页最多 4 张，每张 4 MiB。面积超过一整张图页的图形保持原样。游戏每帧重画的图形不会画进图页，因此不变的内容请只画一次，要移动时移动它的节点。绘制次数、顶点或图片仍然超出的一帧不画，画面停在上一帧，`onWarning` 和播放器的日志说明超出的是哪项上限，`game.browser.getFrameUsage().refusedFrames` 计数，游戏继续运行。
 
 ## 原生 3D 场景的替代效果
 

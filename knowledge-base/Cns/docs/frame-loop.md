@@ -61,7 +61,7 @@ loop.start();
 
 ## 限制帧率
 
-120 赫兹的屏幕每秒要 120 帧。手机全画出来更热、更费电，而很多游戏 30 帧就够了。7.4.0 之后的引擎可以用 `frameRate` 给出每秒最多几帧：
+120 赫兹的屏幕每秒要 120 帧。手机全画出来更热、更费电，而很多游戏 30 帧就够了。引擎 7.5.0 起可以用 `frameRate` 给出每秒最多几帧：
 
 ```js
 const loop = createBrowserFrameLoop({ engine, host, frame, update, frameRate: 30 });

@@ -119,9 +119,21 @@ node build.mjs --hap --sdk /path/to/public-sdk
 - Surface 重建时重新上传固定图集，为标有 `worldColor: true` 的图页重建多级纹理。下一帧包含完整 3D 场景。共享渲染器管理每个 Surface 的颜色和深度目标，最后叠加 2D 界面。
 - 分批路径支持 E3G1 几何、E3D7 绘制、法线和金属度／粗糙度贴图、顶点色和自发光颜色。扩展光照与混合 World3D 高级界面通过下文可选通用 GLES 档位启用。网络、包内音频与原生栅格是独立宿主服务。白鹭 5 兼容和真机帧调度性能仍待验收。
 
+## 占满窗口的游戏
+
+在 `project.json` 里写 `"dynamicViewport": true`，游戏就会占满整个窗口，不再按舞台比例居中留边。应用会收起系统栏，页面铺到系统栏下面。页面测量绘制表面的大小，以及系统栏、挖孔和导航条盖住的部分；游戏打开时就能从 `host.viewport.current` 读到这些数值，单位是屏幕单位（vp）。窗口大小变化时（例如展开折叠屏、分屏），游戏在下一帧之前通过 `resize(viewport)` 得到新的数值。游戏还没有按新大小画出画面时，落在上面的触摸会被丢弃。游戏需要提供的接口与 [Android 播放器](../../knowledge-base/Cns/docs/runtime-sdk-android-parity.md)的同名选项相同。Wing 游戏自带这些接口，写了 `fit` 就会占满窗口。
+
+游戏可以用 `host.viewport.cover({whole, color, shape})` 只占窗口的一部分。`whole` 为假时，画面避开被盖住的部分；窗口方向与 `shape`（带 `width` 和 `height`）相反时，画面保持 `shape` 的比例。`host.viewport.current` 立即变成这一部分的大小，页面把绘制表面移到那里，周围填 `color`（写成 `0xrrggbb`）。Wing 游戏按网页的 `viewport` meta 标签和 `orientation` 自动这样做。
+
+```sh
+node --test runtime-sdk/harmonyos/viewport.test.mjs
+```
+
+这条命令运行页面里实际使用的计算代码和宿主会话。手机在挖孔、折叠和分屏时上报的数值，还没有在真机上核对。
+
 ## 独立高级 2D
 
-独立的 `openGame(host)` 入口可使用共享 GLES3 渲染器执行不透明的项目帧。EGR3 处理裁边与旋转图集，EGR4 按绘制顺序交错索引贴图网格及四边形，EGR5 增加已支持的相乘／相加混合、线性采样及逐顶点颜色，EGR6 为颜色矩阵及光晕等已支持的隔离子树特效提供边界。普通 EGR2 保留原路径。混合 World3D 场景仍使用透明 EGR2 界面。渲染器沿用单包 2 MiB、图集页数及页字节上限。
+独立的 `openGame(host)` 入口可使用共享 GLES3 渲染器执行不透明的项目帧。EGR3 处理裁边与旋转图集，EGR4 按绘制顺序交错索引贴图网格及四边形，EGR5 增加已支持的相乘／相加混合、线性采样及逐顶点颜色，EGR6 为颜色矩阵及光晕等已支持的隔离子树特效提供边界，EGR8 增加滤色混合、双色着色和组内擦除。普通 EGR2 保留原路径。混合 World3D 场景仍使用透明 EGR2 界面。渲染器沿用单包 2 MiB、图集页数及页字节上限。
 
 游戏可通过 `currentPages()` 发布新的不可变快照。独立 2D 的变化槽位由原生上传替换纹理，移除的槽位在绘制前释放。进入新 EGL 代次后，下一帧之前重新上传完整的当前快照。
 
@@ -187,7 +199,7 @@ const glyphs = host.text.rasterizeGlyphs('A中', 32, 22);
 
 `images.decode(encodedUint8Array, signal)` 接收已有资源读取器获取的完整编码字节，不接收路径或任意 URL。桥接复制选定的字节视图，返回直通 Alpha RGBA 像素；`images.updateRegion` 创建新图页描述，不修改旧图页。解码上限为 16 MiB 编码字节、单边 4096 像素和总计 4 Mi 像素。可移植 PNG 接口读取清单指定的包内文件，编码字节上限 8 MiB、总像素上限 1 Mi；BitmapData Base64 工具的 PNG 上限为 64 KiB。图像输出根据实际 Alpha 方式将预乘颜色还原为直通 Alpha（存在整数舍入误差），拒绝未知 Alpha 类型而不做假设。API 20 及以上使用 PixelMap 当前 Alpha 方式读取接口，不使用旧接口的信息对象默认值。接口拒绝不合法的尺寸，尊重游戏生命周期；异步包内读取支持取消。原生解码和文字绘制本身为同步调用，不打断已经进入的原生调用。
 
-文字输入按单行塑形；多行布局、换行和文字图片缓存由调用方负责。原生绘制测量文字推进宽度，在有界临时位图中计算墨迹边界。可指定系统字体族、字号、字重、斜体和颜色；绘制支持横向宽度限制和可选描边。一次最多 256 个文字段，绘制与墨迹探测总像素上限均为 1 Mi。共享字形图集辅助函数使用测量后的字形单元；`raster.graphemes` 需要 JSVM 支持 `Intl.Segmenter`，不支持时明确报错。不同系统的字体度量、回退字形、图片颜色管理和方向处理可能不同。本节只涵盖图文栅格接口；包内音频和文字编辑由其他宿主服务负责。按文件路径同步解码内嵌图片仍不支持。
+文字输入按单行塑形；多行布局、换行和文字图片缓存由调用方负责。原生绘制测量文字推进宽度，在有界临时位图中计算墨迹边界。可指定系统字体族、字号、字重、斜体和颜色；绘制支持横向宽度限制和可选描边。一次最多 256 个文字段，绘制与墨迹探测总像素上限均为 1 Mi。测得的宽度包含文字末尾的空格。共享字形图集辅助函数使用测量后的字形单元。`raster.graphemes` 先用系统的 ICU 库，再用 JSVM 的 `Intl.Segmenter`，两者都没有时按自带的规则分字，因此带文字的游戏在任何 JSVM 上都能打开。不同系统的字体度量、回退字形、图片颜色管理和方向处理可能不同。本节只涵盖图文栅格接口；包内音频和文字编辑由其他宿主服务负责。按文件路径同步解码内嵌图片仍不支持。
 
 自制栅格示例生成一张 4 × 4 透明 PNG，绘制中英文文字，并发布真实的白鹭 Bitmap。使用前文相同的 esbuild 和 HAP 构建流程：
 
@@ -205,9 +217,9 @@ node --test runtime-sdk/harmonyos/raster.test.mjs
 
 通过统一的 `host.audio` 播放包内 PCM16 WAV 片段。例如 `const voice = host.audio.play('cues.wav', { first: 4800, count: 19200, loop: true, gain: 0.5, pan: -1 })`；`first` 和 `count` 的单位为源音频采样帧，不是字节或毫秒。count 为零表示剩余部分。可在同一 audio 对象上调用 `gain(voice, 0.25)`、`master(0.5)`、`alive(voice)` 和 `stop(voice)`。异步播放请求被接纳后返回非零 ID；解码失败、取消以及单次播放结束会使它失效。未声明资源、非法范围/增益/声道参数或活跃音轨达到上限时返回零。
 
-鸿蒙宿主通过原生工作线程读取 HAP 清单中对应的资源分块，将单声道或立体声 PCM16（8–192 kHz）混合为一条 48 kHz 立体声 OHAudio 输出。限制为每个输入音频 16 MiB、24 条活跃音轨、24 MiB 解码缓存。音频回调不读文件、不分配、不调用 JavaScript，也不等待混音锁。同一游戏音频生命周期支持前后台暂停和恢复，并在关闭时释放输出器、工作线程和音频数据。
+鸿蒙宿主通过原生工作线程读取 HAP 清单中对应的资源分块，将单声道或立体声 PCM16（8–192 kHz）混合为一条 48 kHz 立体声 OHAudio 输出。限制为每个输入音频 16 MiB、32 条活跃音轨、24 MiB 解码缓存。音频回调不读文件、不分配、不调用 JavaScript，也不等待混音锁。同一游戏音频生命周期支持前后台暂停和恢复，并在关闭时释放输出器、工作线程和音频数据。
 
-复跑方法和验收边界见[音频探针与验收说明](../../knowledge-base/Cns/docs/runtime-sdk-harmony-audio.md)。本方案尚不含压缩音频解码、流式媒体、音频输入及不同设备的低延迟验收。
+复跑方法和验收边界见[音频探针与验收说明](../../knowledge-base/Cns/docs/runtime-sdk-harmony-audio.md)。完整的 MP3、Ogg 或 AAC 文件由系统自带的播放器播放。本方案尚不含音频输入及不同设备的低延迟验收。`node runtime-sdk/harmonyos/check-audio.mjs` 在电脑上用内存里的输出运行原生部分，并测量混音结果。
 
 ## 可选高级 World3D（GLES3）
 
@@ -295,7 +307,7 @@ const result = await editText({
 if (result.status === 'confirmed') saveLabel(result.text);
 ```
 
-底层可移植游戏可以直接调用 `host.host.call('egret.editText', {text, multiline, maxLength}, signal)`，结果为 `{status:'confirmed', text}` 或 `{status:'canceled'}`。支持最多 8192 个 UTF-16 代码单元、调用者指定的长度上限、可选 `inputMode: 'text' | 'tel'` 及 `digitsOnly`。截断时不切断末尾代理对。单行支持键盘完成及确定/取消按钮；多行保留实际换行，使用确定/取消。上层 player 在游戏已打开时通过已有编辑会话 ID 接收焦点和修改回调。此接口不暴露原生输入法组字候选，也不提供密码输入框。
+底层可移植游戏可以直接调用 `host.host.call('egret.editText', {text, multiline, maxLength}, signal)`，结果为 `{status:'confirmed', text}` 或 `{status:'canceled'}`。支持最多 8192 个 UTF-16 代码单元、调用者指定的长度上限、可选 `inputMode: 'text' | 'tel'` 及 `digitsOnly`。截断时不切断末尾代理对。单行支持键盘完成及确定/取消按钮；多行保留实际换行，使用确定/取消。上层 player 在游戏已打开时通过已有编辑会话 ID 接收焦点和修改回调。加上 `password: true` 后，弹窗里是单行圆点，弹出密码键盘；输入框要求数字时弹出数字密码键盘。内容不能复制，系统不自动填充，也不提示保存。能这样隐藏内容的宿主会声明 `host.textEditorPassword`。声明了 `host.textEditorValue` 的宿主允许游戏在输入过程中改写弹窗里的文字，例如去掉不允许的字符。此接口不暴露原生输入法组字候选。
 
 一个弹窗持有一个请求，新请求会退休前一个弹窗，Abort 取消时请求以 AbortError 拒绝。切后台取消编辑且不提交文本，重新前台后可重新发起编辑；关闭时拒绝未完成调用，移除的 UI 不再持有键盘。UI 同时按请求 ID 和页面代次隔离过期回调。打开遮罩时取消已按下的游戏触点，编辑触控不会触发背后的游戏。本地文字编辑不增加网络授权，离线 origin 政策保持不变。
 

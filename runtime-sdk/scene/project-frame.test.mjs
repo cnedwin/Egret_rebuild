@@ -74,6 +74,35 @@ test('indexed project encoding follows current geometry, page binding and page-d
   assert.deepEqual(writer.encode({...frame, commands: [solid]}, 42, ids), new Uint8Array(encode([solid]).buffer));
 });
 
+test('a mesh that stays where it is keeps its corners while its opacity, clip and slot change', () => {
+  const tinted = {...patchGeometry, lightColors: Array.from({length: 16}, (_, i) => i % 4 === 3 ? 0.5 : 1)};
+  const at = {...matrix, tx: 3, ty: 4}, clips = [{matrix, rect: {x: 0, y: 0, width: 9, height: 9}}];
+  // The layout asks only how many indices there are. Each is read when the corners are written.
+  let reads = 0;
+  const counted = {...patchGeometry, indices: new Proxy(patchGeometry.indices, {
+    get(list, key) { if (key !== 'length') reads++; return list[key]; }
+  })};
+  const steps = [
+    {}, {opacity: 0.5}, {opacity: 0.25}, {opacity: 1, clips}, {matrix: at}, {matrix: at}, {matrix: at, opacity: 0.5},
+    {geometry: tinted}, {geometry: tinted, opacity: 0.5}, {geometry: tinted, opacity: 0.125}, {regionIndex: 1}, {},
+  ];
+  const writer = createCapturedProjectEncoder(), pages = [ids, new Map([[other, 6], [page, 18]])];
+  steps.forEach(({geometry = patchGeometry, ...changes}, i) => {
+    for (const slots of pages) {
+      const current = {...frame, commands: [solid, {...meshDraw, ...changes}, solid], geometries: [geometry],
+        regions: [region, {...region, packed: {...region.packed, x: 4, y: 0}}]};
+      assert.deepEqual(writer.encode(current, i, slots), encodeProjectFrame(current, i, slots), 'step ' + i);
+    }
+  });
+  const seen = [];
+  for (let i = 0; i < 5; i++) {
+    reads = 0;
+    writer.encode({...frame, commands: [{...meshDraw, opacity: i / 5}], geometries: [counted]}, i, ids);
+    seen.push(reads);
+  }
+  assert.deepEqual(seen, [6, 6, 0, 0, 0]);
+});
+
 test('a public Mesh2D deforms and replaces its leased atlas between UI layers', async () => {
   const {createEngine, createAssetType, createAssetRef, createImageData2D, createTextureView, isTexture,
     createTexturedGeometry2D, Mesh2D, Sprite} = await import('@egret/engine');
@@ -140,6 +169,57 @@ test('indexed mesh validation checks shape, local indices, coordinates, finite t
   const count = Math.floor((360472 - 24) / 140);
   assert.equal(encode(Array(count).fill(meshDraw), {geometries: [patchGeometry]}).byteLength, 24 + 140*count);
   assert.throws(() => encode(Array(count + 1).fill(meshDraw), {geometries: [patchGeometry]}), /limit/);
+});
+
+// A mesh of this many corners, with numbers that a float of 32 bits holds, and with colours at them where it is told to.
+function meshOf(vertexCount, {hasLight = false, hasDark = false, Index = Uint16Array} = {}) {
+  let seed = 7;
+  const next = () => (seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) / 0x7fffffff;
+  const floats = (count, value) => Float32Array.from({length: count}, value), triangleCount = 2 * vertexCount, indexCount = 3 * triangleCount;
+  return {vertexCount, triangleCount, indexCount, positions: floats(2 * vertexCount, () => 90*next() - 20), uvs: floats(2 * vertexCount, (_, i) => i < 4 ? i % 2 : next()),
+    lightColors: floats(4 * vertexCount, () => hasLight ? next() : 1), darkColors: floats(3 * vertexCount, () => hasDark ? next() : 0),
+    indices: Index.from({length: indexCount}, () => Math.floor(next() * vertexCount))};
+}
+const lists = mesh => Object.fromEntries(Object.entries(mesh).map(([name, value]) => [name, ArrayBuffer.isView(value) ? [...value] : value]));
+const turned = {...region, trimX: 1, trimY: 2, logicalWidth: 4, logicalHeight: 8, quarterTurn: 1};
+
+test('a mesh in typed arrays takes the bytes of one in lists, and is refused for the same numbers', () => {
+  const put = (geometry, on = {}) => {
+    try { return encodeProjectFrame({...frame, commands: [solid, {...meshDraw, ...on}, solid], geometries: [geometry], regions: [region, turned]}, 42, ids, {spineTintScreen: true}); }
+    catch (error) { return `${error.name}: ${error.message}`; }
+  };
+  for (const mesh of [meshOf(3), meshOf(5, {hasLight: true}), meshOf(6, {hasDark: true, Index: Uint32Array}), meshOf(9, {hasLight: true, hasDark: true}), meshOf(4500)])
+    for (const regionIndex of [0, 1]) assert.deepEqual(put(mesh, {regionIndex}), put(lists(mesh), {regionIndex}));
+  // A number in a place of a mesh, the last of which is behind what one call to the engine looks through.
+  const small = meshOf(6, {hasLight: true, hasDark: true}), large = meshOf(2100);
+  const refused = [], changed = (mesh, name, at, value) => ({...mesh, [name]: Object.assign(mesh[name].slice(), {[at < 0 ? mesh[name].length + at : at]: value})});
+  for (const [mesh, name, at, value] of [[small, 'indices', 4, 6], [large, 'indices', -1, 2100], [small, 'positions', 3, NaN], [small, 'positions', 2, 2 ** 25],
+    [small, 'uvs', 5, 1 + 2 ** -23], [large, 'uvs', -1, -.25], [small, 'uvs', 5, NaN], [small, 'lightColors', 1, 1.5], [small, 'lightColors', 1, -Infinity], [small, 'darkColors', 7, -.5]]) {
+    const found = put(changed(mesh, name, at, value));
+    assert.match(found, /mesh/, `${name} ${value}`);
+    assert.equal(found, put(lists(changed(mesh, name, at, value))));
+    refused.push(found);
+  }
+  assert.equal(new Set(refused).size, 3);
+  // What is 0 with a sign is not refused, and keeps it.
+  for (const name of ['positions', 'uvs', 'lightColors', 'darkColors']) assert.deepEqual(put(changed(small, name, 3, -0)), put(lists(changed(small, name, 3, -0))));
+});
+
+test('a mesh that stays at its place takes the bytes of one that is encoded anew, whatever else changes', () => {
+  const writer = createCapturedProjectEncoder({spineTintScreen: true}), moved = {...meshDraw, matrix: {...meshDraw.matrix, tx: 3}}, mapped = {...meshDraw, regionIndex: 1};
+  const [one, two] = [meshOf(7, {hasLight: true}), meshOf(5, {hasDark: true})], at = geometryIndex => ({...moved, geometryIndex, opacity: .5});
+  const bound = new Map([[page, 29], [other, 11]]), next = {...region, packed: {...region.packed, x: 4}};
+  const steps = [[[meshDraw]], [[meshDraw]], [[meshDraw]], [[moved]], [[meshDraw]], [[meshDraw, moved]], [[meshDraw, moved]], [[moved, meshDraw]], [[moved, meshDraw]], [[meshDraw]],
+    [[mapped]], [[mapped]], [[mapped]], [[meshDraw]], [[meshDraw]], [[meshDraw], {regions: [next, turned]}], [[meshDraw], {regions: [next, turned]}], [[meshDraw], {regions: [next, turned]}],
+    [[meshDraw, at(1)]], [[at(1), meshDraw]], [[at(1), at(1), solid, at(1)]], [[at(1), at(1), solid, at(1)]], [[at(1), at(1), solid, at(1)]], [[solid]], [[at(1)]], [[at(1)], {}, bound], [[at(1)], {}, bound],
+    [[{...at(1), opacity: .25, clips: []}], {}, bound], [[at(1)], {geometries: [one, one]}, bound], [[at(1)], {geometries: [one, one]}, bound], [[at(0)], {}, bound], [[at(0)]]];
+  steps.forEach(([commands, override, pages = ids], step) => {
+    const now = {...frame, regions: [region, turned], geometries: [one, two], commands, ...override};
+    // What cannot be drawn takes all that is kept with it.
+    if (step === 14) assert.throws(() => writer.encode({...now, commands: [meshDraw, {...meshDraw, geometryIndex: 2}]}, 42, pages), /geometry/i);
+    if (step === 21) writer.clear();
+    assert.deepEqual(writer.encode(now, 42, pages), encodeProjectFrame(now, 42, pages, {spineTintScreen: true}), `step ${step}`);
+  });
 });
 
 test('project records preserve device page identity, fractional opacity, affine corners and nested scroll clips', () => {

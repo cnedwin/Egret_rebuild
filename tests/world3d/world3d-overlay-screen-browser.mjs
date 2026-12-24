@@ -116,7 +116,7 @@ function arrange() {
 arrange();
 game.onScreenChange(()=>{projection.sync(game.frame);arrange();});
 globalThis.witness={
-  get:()=>({screen:game.screen,canvas:overlay.canvas.getBoundingClientRect().toJSON(),scene:scene.getBoundingClientRect().toJSON(),widgetCount,sceneCount,
+  get:()=>({screen:game.screen,box:overlay.box,canvas:overlay.canvas.getBoundingClientRect().toJSON(),scene:scene.getBoundingClientRect().toJSON(),widgetCount,sceneCount,
     dpr:devicePixelRatio,...(fold?{fold:fold.values()}:{}),sameOverlay:game===overlay.game&&overlay.canvas===document.querySelector('.egret-world3d-overlay')}),
   overlap:()=>{overlap.visible=true;semantics.publish();},
   modal:visible=>{blocker.visible=visible;modalButton.visible=visible;semantics.publish();},
@@ -144,6 +144,9 @@ const server=http.createServer((request,response)=>{
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const { chromium }=await import(pathToFileURL(playwright).href), browser=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const insets={top:0,right:59,bottom:21,left:59};
+// The overlay is as large as the 3D canvas. What whole units of its stage leave of it, less than one, makes each that
+// little larger than the scale: a size on the page is measured by the canvas as it is shown.
+const stretch=({canvas,screen})=>({x:canvas.width/(screen.width*screen.scale),y:canvas.height/(screen.height*screen.scale)});
 try{
   const page=await browser.newPage({viewport:{width:852,height:393},hasTouch:true});
   const errors=[];page.on('pageerror',cause=>errors.push(String(cause)));
@@ -156,6 +159,10 @@ try{
   let state=await page.evaluate(()=>witness.get());
   assert.equal(state.screen.scale,.9,'native overlay scale is independent of the scene');
   assert.deepEqual([state.scene.width,state.scene.height],[852,393]);
+  assert.deepEqual([state.canvas.width,state.canvas.height],[852,393],'the overlay leaves no line of the 3D canvas uncovered');
+  assert.deepEqual([state.box.x,state.box.y,state.box.width,state.box.height],[0,0,852,393],'box tells the place it has');
+  let drawn=stretch(state);
+  assert.ok(drawn.x>=1&&drawn.x<1+1/state.screen.width&&drawn.y>=1&&drawn.y<1+1/state.screen.height,'its units grow by less than one of them in all');
   const receipt=async previous=>{
     await page.waitForFunction(n=>screenReceipt.count>n,previous??0,{timeout:5000});
     return page.evaluate(()=>screenReceipt);
@@ -163,7 +170,7 @@ try{
   let told=await receipt(await page.evaluate(()=>screenReceipt.count));
   const target=told.controls.find(c=>c.name==='Actual 50px target');
   assert.ok(target,'native semantic projection names the reported target');
-  assert.ok(Math.abs(target.width-45)<.01&&Math.abs(target.height-45)<.01,'the report uses hitArea, not painted shadow');
+  assert.ok(Math.abs(target.width-45*drawn.x)<.01&&Math.abs(target.height-45*drawn.y)<.01,'the report uses hitArea, not painted shadow');
   assert.equal(told.controls.some(c=>c.name==='Hidden target'),false);
   const warnings=controlFindings(told.controls,told.screen.safe,true);
   assert.ok(warnings.some(x=>x.check==='inSafeArea'&&x.control==='Small outside notch'));
@@ -177,7 +184,7 @@ try{
   assert.deepEqual(told.controls.map(c=>c.name),['Modal action'],'transparent full-stage pointer barrier and modal state hide the covered native buttons');
   await page.evaluate(()=>{witness.modal(false);witness.clip(true);});told=await receipt(await page.evaluate(()=>screenReceipt.count));
   const clipped=told.controls.find(c=>c.name==='Actual 50px target');
-  assert.ok(clipped&&Math.abs(clipped.width-36)<.01,'explicit clip reduces the true interactive area');
+  assert.ok(clipped&&Math.abs(clipped.width-36*drawn.x)<.01,'explicit clip reduces the true interactive area');
   await page.evaluate(()=>witness.clip(false));told=await receipt(await page.evaluate(()=>screenReceipt.count));
   await page.evaluate(()=>{__egretAgent.insets={top:59,right:0,bottom:34,left:0};witness.stop();});
   await page.setViewportSize({width:393,height:852});
@@ -218,16 +225,20 @@ try{
     return foldPage.evaluate(()=>screenReceipt);
   };
   const close=(a,b,tolerance=.05)=>Math.abs(a-b)<tolerance;
-  const sized=(controls,w,h)=>controls.find(c=>close(c.width,w)&&close(c.height,h));
+  const measures=(c,w,h)=>close(c.width,w*drawn.x)&&close(c.height,h*drawn.y);
+  const sized=(controls,w,h)=>controls.find(c=>measures(c,w,h));
   function checkFold(receipt,width,height){
+    drawn=stretch(foldState);
+    assert.ok(close(foldState.canvas.width,width)&&close(foldState.canvas.height,height),'the overlay follows the 3D canvas to its edges');
+    assert.ok(close(foldState.box.width,width)&&close(foldState.box.height,height),'box follows it too');
     const controls=receipt.controls, safe=receipt.screen.safe;
     assert.ok(close(safe.width,width,1)&&close(safe.height,height,1),'native safe rectangle follows the viewport');
     const main=controls.find(c=>c.name==='Actual 50px target'),compact=controls.find(c=>c.name==='Compact 42.3px button'),outside=controls.find(c=>c.name==='Full-size outside safe');
     const steering=controls.find(c=>c.name==='Range-only steering'),anonAction=sized(controls,42.3,49.5),anonRange=sized(controls,81,42.3);
-    assert.ok(main&&close(main.width,45)&&close(main.height,45),'compliant native target');
-    assert.ok(compact&&close(compact.width,42.3)&&close(compact.height,42.3),'actual compact control below 44 CSS px');
-    assert.ok(outside&&close(outside.width,45)&&close(outside.height,45),'separate full-size target outside safe area');
-    assert.ok(steering&&close(steering.width,108)&&close(steering.height,45),'touch-only range semantics names the native hit rectangle, not its small painted mark');
+    assert.ok(main&&measures(main,45,45),'compliant native target');
+    assert.ok(compact&&measures(compact,42.3,42.3),'actual compact control below 44 CSS px');
+    assert.ok(outside&&measures(outside,45,45),'separate full-size target outside safe area');
+    assert.ok(steering&&measures(steering,108,45),'touch-only range semantics names the native hit rectangle, not its small painted mark');
     assert.equal(anonAction?.name,'action control','unnamed native action reports even beside semantic controls');
     assert.equal(anonRange?.name,'range control','unnamed native range reports even beside semantic controls');
     assert.equal(sized(controls,46.8,46.8)?.name,'movement control','unnamed native movement reports');

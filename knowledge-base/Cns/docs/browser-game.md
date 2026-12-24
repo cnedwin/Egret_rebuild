@@ -71,7 +71,7 @@ game.loop.start();
 
 **文本。** `const label = await game.createLabel({ text: '金币 0', fontSize: 14, color: 0xf0c030, locale: 'zh' })` 创建一行文本；把 `label.display` 加到舞台上并定位，之后文字变化时设置 `label.text`。新文字准备好后才画出来，在此之前保留旧文字；`await label.ready` 可以等它完成。可以同时创建或修改任意多个 label：它们每次画两个，其余排队；正在绘制时文字又变了的 label，接着画最新的文字。`ready` 之后，`label.display.width` 和 `.height` 就是文字的大小，所以 `label.display.x = centre - label.display.width / 2` 可以让它居中。字体用页面自己的：系统字体族，或页面已加载的字体。label 默认属于 `game.scope`，`scope` 可以指定别的：在 UI 叶子内容的 `prepare` 里写 `game.createLabel({ text: '声音', scope: context.scope })`，得到的 label 就能放进这个叶子，并随那个 scope 一起结束。第一个 label 会加载页面的文本光栅化器，所以 import map 需要 `@egret/engine/text`、`@egret/engine/web/text` 和 `@egret/runtime/text`。
 
-**很多短标签。** `createLabel` 的每个 label 都是一张独立纹理，显示期间还占着文本缓存里的一个位置。缓存最多容纳 64 段不同的文字、128 个 label，而一帧最多从 64 张不同的图片里取图。五十个字签再加一个场景，就会超出这些上限。`await game.createAtlasLabel({ text: '仵作' })` 接受同样的选项，摆放方式也一样：`label.display` 是一个精灵，`label.bounds` 是文字的框（`label.display.x = centre - label.bounds.width / 2`），`text`、`set`、`ready`、`setRasterActive` 和 `dispose` 与上面相同。它的文字由同一个缓存画出，再复制到一张页上，与同时画出的文字共用这张页，缓存里的位置当即归还。2026 年 11 月 26 日在无头 Chromium 里，100 段不同的两字文字全部画出，只用到一张页；换成 `createLabel` 的 label，有 13 段没有画出来，而且没有任何提示。[play](play.md) 的 `game.text` 就用这种方式画字。共用的页达到 16 张时，所有 label 的文字会重新打包到尽量少的页上。放到页上的文字沿用已结束文字的资源 ID，因此 Engine 保留的 ID 不会多于同时显示的文字。等同时画的 label 都交出文字后才做成一张页，最多等四分之一秒。
+**很多短标签。** `createLabel` 的每个 label 都是一张独立纹理，显示期间还占着文本缓存里的一个位置。缓存最多容纳 64 段不同的文字、128 个 label 和 16 MiB 的文字图片（每像素四字节），而一帧最多从 64 张不同的图片里取图。五十个字签再加一个场景，就会超出这些上限。`await game.createAtlasLabel({ text: '仵作' })` 接受同样的选项，摆放方式也一样：`label.display` 是一个精灵，`label.bounds` 是文字的框（`label.display.x = centre - label.bounds.width / 2`），`text`、`set`、`ready`、`setRasterActive` 和 `dispose` 与上面相同。它的文字由同一个缓存画出，再复制到一张页上，与同时画出的文字共用这张页，缓存里的位置当即归还。2026 年 11 月 26 日在无头 Chromium 里，100 段不同的两字文字全部画出，只用到一张页；换成 `createLabel` 的 label，有 13 段没有画出来，而且没有任何提示。[play](play.md) 的 `game.text` 就用这种方式画字。共用的页达到 16 张时，所有 label 的文字会重新打包到尽量少的页上。放到页上的文字沿用已结束文字的资源 ID，因此 Engine 保留的 ID 不会多于同时显示的文字。等同时画的 label 都交出文字后才做成一张页，最多等四分之一秒。
 
 **限宽标签和明确的候选字体。** `createParagraphLabel` 使用原生 Paragraph，不再由游戏把若干测算出来的短标签拼在一起。传入以舞台单位计量的换行宽度 `width`，以及可选的行高 `lineHeight`、对齐 `textAlign` 和最大行数 `maxLines`。现有 Canvas 段落提供者按实际字体测量和换行，包括中、日、英文的断行规则；限制行数时使用它的固定省略号。等待 `label.ready` 后，`label.metrics` 是已提交的段落度量（包括各行和有行数上限时的 `truncated`），`label.bounds` 是逻辑宽高。新请求准备期间旧图和旧度量一起保留；修改之后重新读取 `ready`，被下一请求取代的 Promise 以 `PARAGRAPH_STALE` 拒绝。用 `set({ maxLines: undefined })` 取消行数限制。标签持有同一个原生 Paragraph 显示对象，使用本游戏的段落缓存，随指定 scope（默认为 game.scope）结束。它支持现有 Canvas 段落提供者的左到右、普通字重样式；其他文字排版或丰富字体样式请配置其他段落提供者。不会增加 HTML 文字控件。三种标签都接受以舞台单位表示的 `shadow: { color, alpha, offsetX, offsetY, blur }`，按游戏的像素比绘制；`set({ shadow: undefined })` 会去掉阴影。见[段落中的链接与阴影](paragraph-links-and-shadows.md#浏览器游戏的标签)。
 
@@ -148,7 +148,7 @@ score.text = '37/100'; // 使用同一张图页
 | `orientation` | 在 `'none'` 以外的模式下，只为一个方向做的游戏写 `'landscape'` 或 `'portrait'`。手机拿反时，画面转 90 度；用鼠标时不转，放在元素中间。见[只为一个方向做的游戏](screen-fit.md#只为一个方向做的游戏) | `'any'` |
 | `wholeScale` | 同样的模式下：每个单位是整数个设备像素，画布按每单位一个像素绘制并清晰放大，其余部分是黑边 | `false` |
 | `autoStart` | 给 `false` 则由 `game.loop.start()` 启动循环 | 循环立即启动 |
-| `frameRate` | 每秒最多走几步、画几帧，10 到 1000，7.4.0 之后的引擎才有；之后用 `game.frameRate` 读取和修改。见[帧循环](frame-loop.md#限制帧率) | 屏幕的每一帧 |
+| `frameRate` | 每秒最多走几步、画几帧，10 到 1000，引擎 7.5.0 起提供；之后用 `game.frameRate` 读取和修改。见[帧循环](frame-loop.md#限制帧率) | 屏幕的每一帧 |
 
 无效的选项在创建任何东西之前就以 `BROWSER_GAME_OPTIONS_INVALID` 被拒绝。
 
@@ -165,6 +165,8 @@ Host 已经取得画布之后的 WebGPU 失败（它自己的设备、限制或�
 浏览器可能收回游戏的 WebGL2 上下文或 WebGPU 设备：驱动重置、GPU 进程重启或手机内存不足时都会这样。WebGL2 Host 在浏览器归还上下文后恢复它。游戏的 WebGPU Host 会自己创建新设备：设备归游戏所有，只要页面有恢复所需读取的 `GPUDevice` 接口（所有支持 WebGPU 的浏览器都有），Host 就以[自动恢复](resource-recovery-contract.md#稳定-host-与代次恢复)创建。
 
 在此期间循环照常继续。时间、`update` 和输入照常推进，不绘制任何东西；在 Host 恢复之前，浏览器可能把画布显示为空白。`onFrameTiming` 把这样的一轮报告为 `retained`，把丢失发生时正在绘制的那一帧报告为 `refused`，且不报错。恢复后的第一帧完整绘制，图片从 Engine 保留的副本重新上传，`renderMode: 'on-demand'` 也是如此。在 WebGL2 上，指针和悬停输入从丢失起一直等到这一帧：指针适配器替 Host 暂停输入，悬停适配器让悬停中的对象以原因 `viewport` 离开并丢弃事件，游戏在恢复后的上下文上画出这一帧后结束这两种等待。应用自己用 `setInteractive(false)` 暂停的输入保持暂停。保留的图层会失效，见[下文](#保留在-gpu-中的背景显式启用)。没能恢复的丢失（WebGL2 Host 的恢复期限已过，或 WebGPU Host 唯一一次重建设备的尝试失败）会作为下一帧的失败告知 `onError`，并停止循环。
+
+**玩家离开过的页面。** Host 等待丢失的上下文或设备十秒，WebGL2 Host 等待 GPU 完成一帧三十秒，超过才放弃，游戏随之停止。只有页面在运行且可见的时间才算数。玩家切到别的应用，或电脑休眠，无论多久，回来后游戏都接着运行。
 
 `game.onContextChange(listener)` 告知这两端：游戏的循环或要求游戏绘制的一帧最先发现上下文或设备已经不在时告知 `'lost'`；游戏在 Host 重新建立的上下文或设备上画出第一帧后告知 `'restored'`，此时指针和悬停输入已经恢复。游戏还没发现就已结束的丢失随恢复一起告知，`'lost'` 紧接在 `'restored'` 之前。此时保留的图层已经失效，放置它们的游戏就在这里重新烘焙。调用返回移除这个监听函数的函数，监听函数随游戏结束。抛错的监听函数会告知 `onError` 或页面，其他监听函数和游戏照常继续。`onError` 本身也抛错时，两个错误都会上报给页面。
 

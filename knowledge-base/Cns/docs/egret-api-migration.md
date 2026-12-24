@@ -26,7 +26,7 @@
 | `index.html` 里的 `scaleMode` | `createBrowserGame` 的 `fit`：`'contain'`（showAll）、`'cover'`（noBorder）、`'stretch'`（exactFit），以及同名的 `'fixedWidth'`、`'fixedHeight'`、`'fixedNarrow'`、`'fixedWide'` | fixed 模式下舞台大小跟随窗口：读 `game.screen`，用 `game.onScreenChange` 监听。不提供 `noScale`。见[把舞台适配到屏幕](screen-fit.md) |
 | `index.html` 里的 `data-orientation` | `play` 或 `createBrowserGame` 的 `orientation`：`'landscape'`、`'portrait'`，`auto` 对应 `'any'` | 手机拿反时，画面转过来的方向与白鹭 5 相同。用鼠标时不转，放在窗口中间。没有 `landscapeFlipped`，`'landscape'` 的转向与它相反。见[只为一个方向做的游戏](screen-fit.md#只为一个方向做的游戏) |
 | `egret.startTick(fn)`、`Event.ENTER_FRAME` | `createBrowserGame` 或[帧循环](frame-loop.md)的 `update(seconds)` | `seconds` 是距上一步的时间，最多 0.1 |
-| `index.html` 里的 `data-frame-rate`、`stage.frameRate` | `play` 或 `createBrowserGame` 的 `frameRate`，运行中用 `game.frameRate`，7.4.0 之后的引擎才有 | 每秒最多几帧，10 到 1000。不写时，屏幕每显示一帧就走一步，120 赫兹的手机每秒 120 次，所以请写上旧页面里的数。每次 `ENTER_FRAME` 移动固定距离的代码，应改为按 `seconds` 计算。见[限制帧率](play.md#限制帧率) |
+| `index.html` 里的 `data-frame-rate`、`stage.frameRate` | `play` 或 `createBrowserGame` 的 `frameRate`，运行中用 `game.frameRate`，引擎 7.5.0 起提供 | 每秒最多几帧，10 到 1000。不写时，屏幕每显示一帧就走一步，120 赫兹的手机每秒 120 次，所以请写上旧页面里的数。每次 `ENTER_FRAME` 移动固定距离的代码，应改为按 `seconds` 计算。见[限制帧率](play.md#限制帧率) |
 | `new egret.Timer(1000, 5)` 与 `TimerEvent.TIMER`、`TIMER_COMPLETE` | `createTimer(engine, scope, 1, 5).onTimer(count => …).onComplete(() => …).start()` | 来自 `@egret/engine`。单位是秒而不是毫秒。它走引擎时钟，时钟暂停时它也停，随 scope 结束。有 `stop`、`reset`、`delay`、`repeatCount`、`currentCount` 和 `running`。一帧比间隔长时，欠下的每次调用都会补上 |
 | `egret.setTimeout(fn, this, 500)`、`egret.clearTimeout(key)` | `const later = after(engine, scope, 0.5, fn)`；`later.cancel()` | 来自 `@egret/engine`，走引擎时钟 |
 | `egret.getTimer()` | `performance.now()`，或累加 `update` 的 `seconds` | |

@@ -1,0 +1,338 @@
+{
+  "schemaVersion": 1,
+  "subject": "Egret Migrate 1.5.0 from the packed command line: study, rewrite and review of four Egret 5 games, as a first user would do it",
+  "date": "2026-12-24",
+  "host": {
+    "model": "Mac mini (Apple M4 Pro, 64 GB)",
+    "system": "macOS 27.2.1",
+    "node": "26.7.0",
+    "browser": "Microsoft Edge 159.0.4402.72, headless",
+    "typescript": "5.9.3",
+    "playwrightCore": "1.65.2",
+    "note": "The machine was shared with other checks and heavily loaded, so the times are upper bounds."
+  },
+  "commits": {
+    "tested": "b44eb6e7761e500b97e659903f3551612c78b0fa",
+    "fixes": [
+      "0edc58bbc",
+      "96b29dd8a",
+      "bb84e3249",
+      "90fc5df55"
+    ],
+    "package": "bb84e3249; the last fix is one line of the guide and came after it",
+    "note": "Commits of the release branch. The pull request joins them into one commit of main."
+  },
+  "engine": "@egret/2d 7.5.0, packed from the merged engine build by the file list of the release tool; the whole engine release procedure was not run",
+  "network": "The browser had no way out: every name but 127.0.0.1 was mapped to nothing. The study of hunter lists the one server that it asked in vain.",
+  "checks": [
+    {
+      "item": "Pack by the release procedure",
+      "result": "pass",
+      "numbers": {
+        "packageBytes": 1504852,
+        "packageSha256": "0f402240dd431851851eb4e93959ad860a50b282b3db7d027676c128ef021a11",
+        "files": 94
+      },
+      "note": "Packed from bb84e3249; only one line of the guide was changed after that. No local path is in the packed command line."
+    },
+    {
+      "item": "Install into an empty folder without a network",
+      "result": "pass",
+      "numbers": {
+        "packages": 4,
+        "seconds": 7
+      }
+    },
+    {
+      "item": "doctor",
+      "result": "pass",
+      "note": "study, rewrite, review, port and compare are ready; convert asks for esbuild, as the guide says."
+    },
+    {
+      "item": "study in a browser, without a steps file",
+      "result": "pass",
+      "games": {
+        "Lantern (Egret 5.4.1)": {
+          "status": "studied",
+          "units": 64,
+          "things": 328,
+          "reached": 126,
+          "interfaces": 52,
+          "seconds": 22.9
+        },
+        "Wind Isle (Egret 5.3.10)": {
+          "status": "studied",
+          "units": 269,
+          "things": 1922,
+          "reached": 339,
+          "interfaces": 123,
+          "seconds": 50.3
+        },
+        "kunai (Egret 5.2.10, public project)": {
+          "status": "studied",
+          "units": 16,
+          "things": 103,
+          "reached": 54,
+          "interfaces": 13,
+          "seconds": 50.2
+        },
+        "hunter (Egret 5.2.29, public project)": {
+          "status": "studied",
+          "units": 1467,
+          "things": 10236,
+          "reached": 360,
+          "interfaces": 856,
+          "resources": 13477,
+          "seconds": 91.9,
+          "note": "It stops at its login: its server could not be reached from here."
+        }
+      }
+    },
+    {
+      "item": "study without a browser",
+      "result": "pass",
+      "note": "All four end as incomplete with exit code 1 and name the browser as the reason, and rewrite begins a project from each.",
+      "seconds": {
+        "Lantern": 7,
+        "Wind Isle": 14,
+        "kunai": 7,
+        "hunter": 72
+      }
+    },
+    {
+      "item": "rewrite",
+      "result": "pass",
+      "games": {
+        "Lantern": {
+          "slots": 92,
+          "interfaces": 52,
+          "tables": 5,
+          "skeletons": 4
+        },
+        "Wind Isle": {
+          "slots": 152,
+          "interfaces": 123,
+          "tables": 16,
+          "skeletons": 5
+        },
+        "hunter": {
+          "slots": 12226,
+          "interfaces": 856,
+          "filesToWrite": 994,
+          "filesKept": 16,
+          "tiledMaps": 7,
+          "seconds": 170
+        },
+        "kunai": {
+          "interfaces": 13,
+          "seconds": 8
+        }
+      }
+    },
+    {
+      "item": "Type check of the new projects",
+      "result": "pass",
+      "numbers": {
+        "errors": {
+          "Lantern": 0,
+          "Wind Isle": 0,
+          "kunai": 0,
+          "hunter": 0
+        }
+      }
+    },
+    {
+      "item": "Test that a new project brings",
+      "result": "pass",
+      "numbers": {
+        "passed": 4,
+        "failed": 0
+      }
+    },
+    {
+      "item": "Export of web pages and of WeChat and Douyin packages with the export modules of Wing",
+      "result": "pass",
+      "wechatMiB": {
+        "Lantern": 4.94,
+        "Wind Isle": 8.07,
+        "kunai": 1.86,
+        "hunter": 126.87
+      },
+      "note": "The Wing server was not started. The packages were not run here. That of hunter is far above what WeChat takes: such a game has to load most of its pictures from a server."
+    },
+    {
+      "item": "The exported pages open in a browser",
+      "result": "pass",
+      "numbers": {
+        "pages": 6,
+        "errors": 0,
+        "failedRequests": 0,
+        "firstScreenSeconds": [
+          0.6,
+          1.2
+        ]
+      },
+      "note": "The gallery of all four games on WebGPU, and the sample on WebGPU and WebGL 2."
+    },
+    {
+      "item": "Sample made for this check with older bones, particles, a Tiled map and the ranking of friends, written with nothing but the guide",
+      "result": "pass",
+      "numbers": {
+        "review": {
+          "status": "close",
+          "same": 1,
+          "close": 2,
+          "different": 0,
+          "missing": 0
+        },
+        "typeErrors": 0
+      },
+      "note": "Bones of version 4.0 were compared with the original. Bones of version 2.3 were only looked at, for the runtime of Egret 5.4.1 does not read them."
+    },
+    {
+      "item": "The ranking of friends on a canvas of the test",
+      "result": "pass",
+      "note": "It appears with its window, leaves the close button uncovered and goes with the window, on WebGPU and on WebGL 2. The WeChat and Douyin packages hold the program that draws the ranking."
+    },
+    {
+      "item": "Skeletons of hunter",
+      "result": "pass",
+      "numbers": {
+        "tried": 586,
+        "converted": 584,
+        "version40": 327,
+        "version55": 259,
+        "withLosses": 4,
+        "nearly": 160
+      },
+      "note": "The project keeps them outside its resource list. They were put beside their atlases and named in the list, as the tool says to do. Two are refused with the reason: one atlas names a picture that the project does not have, and one skeleton has none of its pictures in its atlas. The four with losses ask for pictures that no atlas of the project has. The converted skeletons were not looked at one by one."
+    },
+    {
+      "item": "Mistakes on the command line",
+      "result": "pass after three fixes",
+      "note": "Missing folders, a folder that is no Egret project, an existing output, a wrong id, a misspelled option, a missing steps file, a missing ledger and an unfinished ledger are each told in words."
+    },
+    {
+      "item": "review of hunter, whose new project is only begun",
+      "result": "pass",
+      "numbers": {
+        "seconds": 25,
+        "openEntries": 11600
+      },
+      "note": "It ends with exit code 1, says that nothing was compared for want of steps, prints 500 open entries and leaves the others to its text file."
+    },
+    {
+      "item": "review of the finished rewrites of kunai and Lantern with the packed command line, some of the steps files",
+      "result": "pass",
+      "numbers": {
+        "kunai": {
+          "exit": 0,
+          "status": "close",
+          "same": 25,
+          "close": 1,
+          "explained": 4,
+          "different": 0,
+          "missing": 0,
+          "sounds": "same",
+          "ledger": "complete",
+          "seconds": 117.4
+        },
+        "Lantern": {
+          "exit": 0,
+          "status": "close",
+          "same": 18,
+          "close": 2,
+          "explained": 1,
+          "different": 0,
+          "missing": 0,
+          "sounds": "same",
+          "ledger": "complete",
+          "seconds": 108.6
+        }
+      },
+      "note": "The rewrite of kunai was exported anew on the merged engine; its type check has no errors and its WeChat package has 1.74 MiB."
+    },
+    {
+      "item": "review of the finished rewrite of Wind Isle with the packed command line, the steps of its sign-in book",
+      "result": "the tool passes, the game differs in two screens",
+      "numbers": {
+        "Wind Isle": {
+          "exit": 1,
+          "status": "different",
+          "same": 13,
+          "close": 13,
+          "explained": 0,
+          "different": 2,
+          "missing": 0,
+          "sounds": "same",
+          "ledger": "complete",
+          "seconds": 103.4
+        }
+      },
+      "note": "As the stamp comes down, the right page shakes for a quarter of a second in the new game and stands still in the original. The original calls for the shake too, but eui lays the page out again in the same frame and undoes it. The guide of the tool did not tell of this and now does. The rewrite itself was not changed."
+    },
+    {
+      "item": "review of Lantern and Wind Isle with the steps files that go through the whole game",
+      "result": "pass, run by the lead of the release and only read here",
+      "numbers": {
+        "Lantern": {
+          "runs": 4,
+          "same": 131,
+          "close": 24,
+          "explained": 4,
+          "different": 0,
+          "missing": 0
+        },
+        "Wind Isle": {
+          "runs": 5,
+          "same": 192,
+          "close": 60,
+          "explained": 13,
+          "different": 0,
+          "missing": 0
+        }
+      },
+      "note": "On the tested commit, from the sources of the tool. Sounds are the same and both ledgers are complete. These steps do not stop at the shake of the sign-in book."
+    },
+    {
+      "item": "The gallery of a narrow stage after its fix, in a browser",
+      "result": "pass",
+      "numbers": {
+        "pages": 4,
+        "errors": 0
+      },
+      "note": "kunai at two window sizes, hunter and Lantern. Long names shrink and no longer reach under the buttons."
+    }
+  ],
+  "fixed": [
+    "rewrite wrote into the old project when --out lay inside it.",
+    "rewrite took the study of another game without a word.",
+    "A misspelled command or a missing option was answered with the usage of all commands in one line.",
+    "study --out inside the old project was refused in the words of port.",
+    "On a narrow stage a long name ran under the buttons of the gallery.",
+    "Hundreds of rewritten atlases were told one by one; they are one line now, and the line about atlases without a skeleton says what to do.",
+    "The README of the package did not name particles, Tiled maps or the ranking of friends."
+  ],
+  "tests": {
+    "filesRun": [
+      "egret-migrate",
+      "egret-migrate-intake",
+      "egret-migrate-lobby-profile",
+      "egret-migrate-port",
+      "egret-migrate-study",
+      "egret-migrate-rewrite",
+      "egret-migrate-rewrite-assets",
+      "egret-migrate-rewrite-bones"
+    ],
+    "failed": 0
+  },
+  "notChecked": [
+    "A phone",
+    "The window and the server of Wing, whose addresses and menu names were only compared with its sources",
+    "A finished rewrite of hunter: there is none",
+    "The WeChat and Douyin packages in the real developer tools",
+    "Windows and Linux",
+    "Installation from the npm registry",
+    "The other 16 calls of the same shake in Wind Isle, one by one"
+  ]
+}

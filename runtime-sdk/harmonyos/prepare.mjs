@@ -8,6 +8,7 @@ import { parseArgs } from 'node:util';
 import { workspaceModules } from '../../tools/pack-single-file.mjs';
 import { readProject } from '../ios/packaged-assets.mjs';
 import { stageRawAssets } from './packaged-assets.mjs';
+import { stageSenses } from './senses.mjs';
 import { readNetworkProfile } from '../project/network-profile.mjs';
 import {analyzeGameCapabilities, enforceGameCapabilities} from '../project/game-capabilities.mjs';
 
@@ -74,13 +75,15 @@ try {
     profile.app.products[0].compatibleSdkVersion = '6.1.0(23)';
     await writeFile(profileFile, JSON.stringify(profile, null, 2) + '\n');
   }
-  if (project?.orientation || values.target === 'openharmony-api20' || origins || values['js-inspector']) {
+  const permissions = [...(origins || values['js-inspector'] ? [{name:'ohos.permission.INTERNET'}] : []),
+    ...await stageSenses(stage, project)];
+  if (project?.orientation || values.target === 'openharmony-api20' || permissions.length) {
     const moduleFile = path.join(stage, 'entry/src/main/module.json5');
     const module = JSON.parse(await readFile(moduleFile, 'utf8'));
     if (project?.orientation) module.module.abilities[0].orientation = project.orientation;
     // The public SDK publishes the handheld system capabilities as "default".
     if (values.target === 'openharmony-api20') module.module.deviceTypes = ['default'];
-    if (origins || values['js-inspector']) module.module.requestPermissions = [{name:'ohos.permission.INTERNET'}];
+    if (permissions.length) module.module.requestPermissions = permissions;
     await writeFile(moduleFile, JSON.stringify(module, null, 2) + '\n');
   }
   if (values['advanced-world3d'] || values['js-inspector']) {
@@ -101,12 +104,17 @@ try {
   await mkdir(raw, { recursive: true });
   await stageRawAssets(raw, project?.assets);
   await writeFile(path.join(raw,'frame-rate.txt'),String(project?.nativeFrameRate??0)+'\n');
+  // The window and the page read it before the game opens: 1 gives the game the whole window, 0 its own shape between bars.
+  await writeFile(path.join(raw,'viewport.txt'),String(Number(project?.dynamicViewport===true))+'\n');
   const spineRequire = createRequire(path.join(root, 'packages/spine/package.json'));
   const result = await esbuild.build({
     entryPoints: [path.join(root, 'runtime-sdk/harmonyos/entry.mjs')],
     outfile: path.join(raw, 'scene.js'), bundle: true, minify: true, ...(values.sourcemap && { sourcemap: 'inline' }), target: 'es2022',
     platform: 'neutral', format: 'iife', legalComments: 'eof', metafile: true,
-    define: { EGRET_HARMONY_ADVANCED_WORLD3D: String(values['advanced-world3d']) },
+    // A JSVM without Unicode data refuses a whole script for one literal such as /\p{L}/u. Made as it is used, it stops no game.
+    supported: { 'regexp-sticky-and-unicode-flags': false },
+    define: { EGRET_HARMONY_ADVANCED_WORLD3D: String(values['advanced-world3d']),
+      EGRET_HARMONY_DYNAMIC_VIEWPORT: String(project?.dynamicViewport===true) },
     plugins: [{ name: 'built-egret-modules', setup(builder) {
       builder.onResolve({ filter: /^egret-harmony:game$/ }, () => ({ path: gameEntry }));
       builder.onResolve({ filter: /^egret-harmony:assets$/ }, () => ({ path: path.join(raw, 'assets.json') }));
@@ -145,7 +153,7 @@ try {
   }
   if (project?.capabilities !== undefined || values['capability-report']) {
     const report=analyzeGameCapabilities({target:values.target,required:project?.capabilities,metafile:result.metafile,
-      projectRoot:values.project ?? path.dirname(gameEntry),workspaceRoot:root,networkEnabled:Boolean(origins),
+      projectRoot:values.project ?? path.dirname(gameEntry),workspaceRoot:root,networkEnabled:Boolean(origins),senses:project?.senses,
       advancedWorld3D:values['advanced-world3d'],enforced:project?.capabilities!==undefined});
     if (project?.capabilities !== undefined) enforceGameCapabilities(report);
     await writeFile(path.join(stage,'native-capabilities.json'),JSON.stringify(report,null,2)+'\n');

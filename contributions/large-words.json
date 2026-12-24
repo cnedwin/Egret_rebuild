@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/large-words.json",
+      "originRole": "First-party bilingual changelog entry for large words of a browser game that went missing. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

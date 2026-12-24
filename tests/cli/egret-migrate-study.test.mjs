@@ -132,6 +132,11 @@ test(
     assert.deepEqual([exit, report.status], [1, 'incomplete']);
     assert.ok(report.stops.some(one => /libs\/modules/.test(one.path)));
     await assert.rejects(studyProject({ source, out, typescript: compiler }), { code: 'STUDY_OUTPUT' });
+    await assert.rejects(studyProject({ source, out: path.join(source, 'study'), typescript: compiler }), {
+      code: 'STUDY_OUTPUT',
+      message: 'Write the output outside the project.'
+    });
+    assert.equal(fs.existsSync(path.join(source, 'study')), false);
     const ledger = JSON.parse(fs.readFileSync(path.join(out, 'ledger.json'), 'utf8')),
       [unit, keeper, ...others] = ledger.units;
     assert.deepEqual(others, []);
@@ -641,6 +646,34 @@ new Shop();
       ['this.btnBack', false]
     ]
   );
+});
+
+test('addresses that gave the original nothing are named, and a study from before that has none', () => {
+  const told = (play, zh) =>
+    readme(
+      {
+        ...{
+          page: {},
+          modules: [],
+          skins: [],
+          resources: [],
+          drawn: [],
+          missing: [],
+          outside: [],
+          stops: [],
+          notes: []
+        },
+        ...{ play: { scenes: [], sounds: [], failures: [], errors: [], ...play }, problems: [], units: [] }
+      },
+      zh
+    );
+  const unanswered = ['https://faces.test', 'wss://shop.test'];
+  assert.match(
+    told({ unanswered }),
+    /^## Addresses that gave nothing\n\n.+\n\n- https:\/\/faces\.test\n- wss:\/\/shop\.test$/m
+  );
+  assert.match(told({ unanswered }, true), /^## 没有取到东西的网址\n\n.+\n\n- https:\/\/faces\.test$/m);
+  assert.doesNotMatch(told({}), /Addresses/);
 });
 
 test('what may not have run is told beside what did not, unless nothing was counted', () => {

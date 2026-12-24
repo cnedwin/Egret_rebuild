@@ -26,7 +26,7 @@ Three rules come before all others.
 
 ## 2. Step by step
 
-1. **Look.** Read `design.md` to its end. Look at every picture in `design/original/screens`. The original itself stands in the folder `original/web` that `study` wrote, and runs on any local web server.
+1. **Look.** Read `design.md` to its end. Look at every picture in `design/original/screens`. The original itself stands in the folder `original/web` that `study` wrote, and runs on any local web server. Opened there, Egret 7 draws its stage. The pictures and `review` show it as its own renderer draws it: where the two differ, go by the pictures. With an empty `js/egret7-classic.js` in a copy of the folder, its own renderer draws in your browser too.
 2. **Put the folder under Git, let Wing fetch engine 7.5.0, and only then open the project in its window.** The commands below fetch the engine and write `types/`, which the type check needs. The first screen is the gallery: turn it with the arrow keys and compare each interface with its picture.
 3. **Write the steps.** A steps file plays the game as a player does, and the same file plays the original and the new game. It finds things by what they show. Write one for each way through the game: the first start, every window, a round won and a round lost, another app and back, coming back with an old save.
 4. **Write the common layer**, on which all others stand: words, events, save, sound, the change of screens, windows, short notes, the loading screen, `src/main.ts`. Section 3 has a small one.
@@ -78,13 +78,23 @@ export default async player => {
 | `tapOn(what)`, `dragOn(what, [0, -260])` | Presses or drags it, once nothing lies over it |
 | `step(60)`, `wait(1000)` | Goes on by frames, or by milliseconds |
 | `shot('home')` | Takes a picture in both games, and goes on for 42 frames to see what moves. For two moments of one movement, do the movement twice |
-| `state('coins', read)` | Compares what a function reads in the page. `player.name` is `new` in the new game, where nothing is global: put what the steps read on `window`, in one small file. Do not compare what changes in every frame |
+| `state('coins', read)` | Compares what a function reads in the page. In the new game nothing is global. What it gives `wing.state` is read as in the code after this table; put anything else on `window`, in one small file. Do not compare what changes in every frame |
 | `part('shop', run)` | Steps that may fail without stopping those after them |
-| `reload()`, `resize(390, 844)` | Closes the game and opens it again with its save; gives the window another size |
+| `reload()`, `resize(390, 844)` | Closes the game and opens it again with its save; gives the window another size. What `evaluate` put into the page is gone after `reload`. `await player.page.addInitScript(run)` before it puts it in at every start |
 | `tap(x, y)`, `down(x, y)`, `move(x, y)`, `up()` | A finger at a place in the page |
 | `shows(what)`, `find(what)`, `evaluate(run)` | Asks whether something is there, where it is, or anything else |
 
-`what` is the words that are shown, or `{ text, has, picture, name, class, near, nth }`: `has` is a part of the words, `near` takes the one closest to something else. `query` and `storage`, which the file may export, give both games the same address and the same save, and `--language` gives both the same language of the browser. Put `await` in front of every call.
+`what` is the words that are shown, or `{ text, has, picture, name, class, near, nth }`: `has` is a part of the words, `near` takes the one closest to something else. `query` and `storage`, which the file may export, give both games the same address and the same save, and `--language` gives both the same language of the browser. A file that plays the steps of another one passes them on, or both games begin without a save and look alike for that alone: `export { query, storage } from './veteran.mjs'`. `review.txt` says at the top how each file began. Put `await` in front of every call.
+
+```js
+// `player.name` is `old` or `new`. The new game says how it stands with `wing.state({ coins, … })`.
+await player.state(
+  'coins',
+  player.name === 'new' ? () => window.__wingController.runtime.latestState.coins : () => window.game.coins
+);
+```
+
+**What only a platform gives**, such as the name and picture of a player, is missing in both games while they run offline, and an empty place equals an empty place. `review.txt` names the servers that gave nothing. Give both the same invented answers, with `addInitScript` and `reload` or with `evaluate`, and compare those screens once more.
 
 **Rules with chance in them** get a test as well: play the old rules with fixed seeds, keep the answers in a file under `tests/`, and hold the new rules to them.
 
@@ -122,6 +132,7 @@ await wingPlay({
   ...STAGE,
   pixelRatio: engineIsReady ? 'screen' : 1,
   pauseButton: false,
+  // A game with the ranking of friends of WeChat keeps this line of the template too: onFrameTiming: drawSharedCanvas,
   async setup(game, wing) {
     if (!engineIsReady) {
       game.text('Egret 7.5.0 …', { x: STAGE.width / 2, y: STAGE.height / 2, align: 'center', size: 32 });
@@ -441,17 +452,47 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | `X.instance`, static classes | a module that exports one object |
 | `namespace`, `reference`, the order in `tsconfig.json` | `import` and `export` |
 | `enum`, parameter properties | fine in the game. A module that a test loads has none: Node only takes types away |
-| `RES.loadGroup('battle')` | `await loadGroup('battle')` |
+| `RES.loadGroup('battle')`, `GROUP_PROGRESS`, `PromiseTaskReporter` | `await loadGroup('battle', share => {})`, with a share from 0 to 1 |
+| `RES.createGroup('mine', names)`, `destroyRes` | `await ui.load(names)`. What was loaded stays until the game ends, and is not given back |
+| `RES.hasRes('light_png')` | `wing.asset('light_png') !== null` |
 | `RES.getRes('light_png')`, `getResAsync` | `ui.pictures.art('light_png')` after `await ui.load('light_png')` |
+| `SpriteSheet`, `getTexture('coin')` | each part of a sheet has a name of its own: `ui.pictures.art('coin')`. A sheet of more than 1000 parts stays whole, and `design.md` names it. To cut a part from a picture: `const { x, y } = art.value.sourceRect; node.sourceRect = { x: x + 16, y, width: 16, height: 16 }` |
 | `RES.getRes('quests_json')` | `readConfig(wing).quests_json` |
-| `RES.getResByUrl(url)`, a picture from elsewhere | `await game.browser.loadTexture(url)` |
+| `RES.getResByUrl(url)`, `egret.ImageLoader`, a picture from elsewhere | `await game.browser.loadTexture(url)` |
 | A file read while the game runs | `await (await fetch(wing.asset('notice_json')!)).json()` |
 | `egret.localStorage` | `SaveData` of section 3; `wing.save.set('best', 12)` for one value |
-| `HttpRequest`, `URLLoader`, `WebSocket`, `ByteArray` | `await fetch(url)`, `new WebSocket(url)`, `new DataView(new ArrayBuffer(8))` |
+| `HttpRequest`, `URLLoader`, `URLRequest`, `URLVariables` | `const reply = await fetch(url, { method: 'POST', body: new URLSearchParams({ id: '2' }) })`, then `await reply.json()`. JSON needs `headers: { 'Content-Type': 'application/json' }`. A 404 throws nothing: look at `reply.ok`. From Wing 1.8.0 the same in a mini game, whose domains you register on the console of the platform, and in a native package, which needs `"servers": ["https://…", "wss://…"]` in `release.json` |
+| `egret.WebSocket`, `TYPE_BINARY` | `const socket = new WebSocket(url)`, `socket.binaryType = 'arraybuffer'`, `socket.onmessage = ({ data }) => {}`, `socket.send(bytes)`. The same in a mini game and in a native package, by the rules of `fetch` |
+| `ByteArray` | `const view = new DataView(buffer)`, `view.getInt32(0)`, with the high byte first as before. `readUTF()`: `getUint16(at)` says how many bytes follow, for `new TextDecoder().decode(bytes)` |
+| `egret.XML.parse(text)` | `new DOMParser().parseFromString(text, 'text/xml')`. A mini game and a native package have none: turn the XML into JSON beforehand |
+| `Capabilities.language`, `os`, `runtimeType` | `navigator.language`, `/Android/.test(navigator.userAgent)`, which in a native app names Android, iOS, HarmonyOS or Desktop, `'wx' in window` |
+| `DeviceOrientation`, `Motion`, `Geolocation` | `window.addEventListener('deviceorientation', ({ beta, gamma }) => {})`, `window.addEventListener('devicemotion', event => {})`, `navigator.geolocation.watchPosition(({ coords }) => {}, error => {})`. The same in a mini game and in a native package. A computer has none of them, nor has an iPad `navigator.vibrate`: ask first, as in `navigator.vibrate?.(60)`, and give the game another way |
+| `Point.distance(a, b)`, `Rectangle` | `Math.hypot(a.x - b.x, a.y - b.y)`, plain objects |
+| `egret.getDefinitionByName(name)`, `getQualifiedClassName(view)` | `const VIEWS = { BattleView: openBattle }`, then `VIEWS[name]()`; `view.name = 'BattleView'` |
 | `egret.getOption('seed')` | `new URLSearchParams(location.search).get('seed')` |
 | `egret.lifecycle.onPause`, `DEACTIVATE` | `whenAway(wing.scenes.scope, done, draw, { blur: true })`. Without `blur`, another window in front does not count |
+| `egret.ticker.pause()` there, as in the template of Egret 5 | `whenAway(game.scope, () => holdTime(game, true), () => holdTime(game, false), { blur: true })`, once in `main.ts`. What moves stands still, and makes up for the whole time when the player is back. Without it Egret 7 leaves that time out. `update` goes on while only another window is in front: stop the rules that run there yourself |
 | `window.platform`, `wx.*`, scripts of an SDK | the module that held them, with the same calls: `src/Platform.ts`, `src/sdk/`. Always write `window.platform`, and `window.innerWidth`, `window.devicePixelRatio`: a mini game does not find them without `window` |
+| `platform.openDataContext.createDisplayObject(null, w, h)`, `postMessage(data)` | `const board = showSharedCanvas(game, { in: box, message: data, free: [btnClose] })` of `src/kit/shared-canvas.ts`, with the message that opens the ranking; `board.post(data)` for any other, and `postToSharedCanvas(data)` for what is sent before that. More below this table |
 | `ExternalInterface` | `src/Platform.ts` too; name in `design.md` what the app around the game has to offer |
+
+**The ranking of friends** in WeChat is drawn by a second program, the open data domain, onto the shared canvas. The game may put that canvas on the screen and may not read it, so no texture of the engine can hold it. When the sources use it, `rewrite` adds `src/kit/shared-canvas.ts`, and `src/main.ts` has the line `onFrameTiming: drawSharedCanvas`. Without that line nothing is drawn, and the console says so.
+
+- `message` is what has the ranking drawn. `showSharedCanvas` gives the canvas as many pixels as its place has on the screen, and then sends it. When the window or the part changes its size, the canvas follows, which empties it, and the message is sent once more. Until then the last picture is shown whole, and nothing is stretched. Any other message that has something drawn comes after the call: sent sooner, what it had drawn is gone.
+- So the program has to draw at every one of these messages, by the size that `sharedCanvas` has then. The one of Egret 5's template measures once and draws once. In its `open`, measure again and mark it for drawing: `hasCreateScene = createScene(); renderDirty = true;`. The check of a mini game in Wing says when a program does not draw again.
+- What the program has to hear before the ranking opens goes to it with `postToSharedCanvas(data)`. The one of Egret 5's template loads its pictures at `{ command: 'loadRes' }`, and draws nothing without them. When the program knows that message, `rewrite` has `src/main.ts` send it at its start. Keep that line.
+- `board.post({ command: 'close' })` sends any other message. The ranking ends with its part, or with `board.dispose()`.
+- It covers whatever the game draws in its place, except the parts in `free`: `{ part: btnClose, radius: 40 }` for one with round corners. Hide its part before a window or a toast opens above it.
+- An old program is mostly laid out for the whole stage, and its own buttons are found as if its canvas filled the window. Show such a one on a part as large as the screen, as the original did.
+- Leave `sharedCanvasMode` at its default. With `screenCanvas` WeChat shows the canvas by itself, and the game cannot draw it.
+- A browser has no such canvas: the console says so once, and the game goes on. To see the place of the ranking there, pass any other canvas as `canvas`.
+
+**The second program** is in `minigame/openDataContext/`, as it was in the original, and `design.md` says from where. `rewrite` looks in `<project>_wxgame` beside the project, or in `<project>_ttgame`, then in the project, then in the other projects for WeChat beside it. A program from one of those may belong to another game, and `design.md` asks you to check. `--open-data-context <folder>` names another one. When no source shows a ranking, none is taken, and `design.md` says which one stands there. When the sources show one and no program is found, a simple one is put there. It lists the friends by what they have under the key `score`, which the game saves with `wx.setUserCloudStorage({ KVDataList: [{ key: 'score', value: String(score) }] })`, and it hears `{ command: 'open', key, title }`, `next`, `previous` and `close`.
+
+- The platform runs this program apart from the game, so the game does not import it, and it does not become TypeScript. `index.js` is its entry. Its pictures lie in the same folder and are named from the root of the package: `openDataContext/icon.png`.
+- Wing packs it: every WeChat and Douyin mini game that Wing exports, previews, uploads or checks has the folder at its root, in the main package, and names it in `game.json`. Do not copy it in by hand.
+- What a platform does not run stops the export, with the file and the line: a syntax error, `window`, `wx.request`, a canvas other than 2D. The check of a mini game then runs the program, sends it messages and tells of its errors.
+- What friends see is known on a phone alone. Try it there with friends who have played. The simple program asks Douyin for friends by the name `getCloudStorageByRelation`; check that in the current documents of Douyin first.
 
 ### Interface
 
@@ -460,22 +501,25 @@ The skins are converted. This is for the code that works with their parts. [Skin
 | Egret 5 | Egret 7 |
 | --- | --- |
 | `Group`, `Component`, `skinName` | `ui.box({ in: root })`, `ui.view(homeSkin, { name: 'Home' })` |
+| `childrenCreated`, `partAdded`, `CREATION_COMPLETE` | the lines after `openPanel(...)` or `ui.view(...)`: every part is there at once |
 | `new eui.Button()` in code | `ui.button({ in: root, text: 'Go' })`, which wears what the old theme gave to buttons (`src/skins/theme.ts`), or a `skin` of its own: `skin: buttonSubSkin`. A control that the theme does not dress wears a plain look of the engine |
 | `Image.source` | `icon.set({ picture: 'ic_dust' })`, and `ui.picture({ in: root, picture: 'panel_bg' })` for a new one |
 | `Label.text`, `textFlow`, `HtmlTextParser` | `label.text = 'Hello'`, `label.set({ text: textRuns('<b>Hello</b>'), onLink: draw })` |
 | `BitmapLabel` | `digits.text = 12` |
+| `new eui.Rect()` in code | `ui.shape({ in: root, width: 80, height: 60, color: 0xff8844, radius: 12 })` |
 | `Button`, `TOUCH_TAP`, `enabled` | `button.onTap = draw`, `button.text = 'Go'`, `button.enabled = false` |
-| `CheckBox`, `ToggleSwitch`, `CHANGE` | `toggle.isOn = true`, `toggle.onChange = isOn => {}` |
+| `CheckBox`, `ToggleSwitch`, `ToggleButton`, `CHANGE` | `toggle.isOn = true`, `toggle.onChange = isOn => {}` |
 | `RadioButton`, `RadioButtonGroup` | `ui.group('language').value = 'en'`, `ui.group('language').onChange = value => {}` |
 | `HSlider`, `VSlider`, `CHANGE_END` | `slider.value = 40`, `slider.onChange = value => {}`, `slider.onEnd = value => {}` |
 | `ProgressBar`, `labelFunction`, `slideDuration` | `bar.value = 40`, `words: (value, max) => value + '/' + max`, `seconds: 0.2` |
 | `Scroller`, `viewport.scrollV`, `scrollPolicyH` | `scroll.scrollY = 0`, `scroll.scrollTo({ y: 300 }, 0.3)`, `horizontal: false` |
+| `egret.ScrollView`, `setContent(list)`, `setScrollTop(300, 200)` | `const scroll = ui.scroll({ in: root, width: 200, height: 300 })`, `ui.box({ in: scroll, width: 200, height: 900 }).addChild(list)`, `scroll.scrollTo({ y: 300 }, 0.2)` |
 | `List`, `dataProvider`, `ArrayCollection` | `list.items = items`, `list.splice(0, 1)`, `list.refresh(2)` |
 | `ItemRenderer`, `dataChanged` | `update(item)` in the skin of the row, and `list.fill(items, { onShow: ({ parts }, item) => parts.look(item.ready ? 'ready' : 'doing') })` |
 | `ITEM_TAP`, `CHANGE`, `selectedIndex` | `list.fill(items, { onTap: (item, index, onButton) => {}, onSelect: index => {} })`, `list.selected = 0` |
 | `itemRendererFunction` | `itemFor: item => RowSkin` |
 | `TabBar` with `ViewStack` | `tabs.pages = pages`, `pages.selected = 1` |
-| `TextInput`, `restrict`, `FOCUS_OUT` | `input.text = 'Mango'`, `maxLength: 8`, `restrict: '0-9'`, `input.onBlur = value => {}` |
+| `TextInput`, `EditableText`, `restrict`, `FOCUS_OUT` | `input.text = 'Mango'`, `maxLength: 8`, `restrict: '0-9'`, `input.onBlur = value => {}`. In code: `ui.input({ in: root })`, or `ui.field({ in: root })` without a frame |
 | `TweenGroup.play()`, `play(0)`, `stop()` | `void motion.play()`, which always starts over with the parts as they were at first; `motion.stop()` |
 | `currentState = 'ready'` | the function that the skin gives back, `look` or `show`: `parts.look('ready')`. It writes every state in full |
 | `{data.name}`, `Binding`, `Watcher` | write the value where it changes: `update(data)` of the skin, `root.own(on('dust', draw))` |
@@ -508,8 +552,11 @@ part.on(pointer.events.move, ({ payload }) => {
 | Egret 5 | Egret 7 |
 | --- | --- |
 | `new egret.Bitmap(texture)` | `picture(game, { art, x: 40, y: 60, layer: box })` |
+| `anchorOffsetX`, `skewX`, `getBounds()`, `localToGlobal()`, `getChildByName()`, `setChildIndex()`, `beginGradientFill()` | the same. `swapChildren` is two calls of `setChildIndex`. One exception: a part of eui that stood by `left`, `right` or `horizontalCenter`, or in a layout such as `HorizontalLayout`, stayed where it was when only its `anchorOffsetX` changed, because eui laid it out again in the same frame and made up for it. Here it does move aside. Leave out a shake that the original never showed |
+| `hitTestPoint(x, y)` | `const at = node.globalToLocal(x, y)`, and compare it with `node.getBounds()` |
+| `removeChild(node)`, `removeChildren()`, `REMOVED_FROM_STAGE` | `node.dispose()`: what lies in it, its listeners and its motions end with it. `removeChild` only takes it off, to be put back later, and its motions go on. What else has to end with a part: `part.own(done)` |
 | `bitmap.texture = other`, `width`, `height` | `node.textureLease = art; resize(node, 96, 96)` |
-| `scale9Grid` of x, y, w, h | `sliced(game, { art, width: 300, height: 90, insets: { left: 24, top: 24, right: 24, bottom: 24 } })`: right is the width of the picture − x − w |
+| `scale9Grid` of x, y, w, h | Borders with fixed numbers are in `SLICES` already, and `ui.picture` uses them by itself; `design.md` names those that could not be read. Outside of `ui`: `sliced(game, { art, width: 300, height: 90, insets: { left: 24, top: 24, right: 24, bottom: 24 } })`. Right is the width of the picture − x − w |
 | `fillMode = 'repeat'` | `tiled(game, { art, width: 720, height: 64 })` |
 | `Shape`, `graphics` | `game.sprite(g => g.beginFill(0x120e30, 0.7).drawRect(0, 0, 100, 40).endFill(), box)` |
 | Circles, curves | the same calls with `shape.graphics.smoothing = 0.5`, or their edges are hard. It is counted in units of the node: one that is shown smaller needs more |
@@ -527,7 +574,7 @@ part.on(pointer.events.move, ({ payload }) => {
 | A shape as `mask` of a picture | `cutOut(game, { art, width: 90, height: 90, layer: box, draw: g => g.drawCircle(45, 45, 44) })`. The edge it cuts is a stair of pixels: cover it with a ring |
 | A shape as `mask` of a group | `box.mask = shape` |
 | `cacheAsBitmap` | leave it out. For a group that fades as one: `setEffect(box, { alpha: 0.5 })` |
-| `RenderTexture.drawToTexture` | `await game.browser.textureFromCanvas(await photograph(game, box, { width: 200, height: 180 }))`, which a native export refuses |
+| `RenderTexture.drawToTexture` | `await game.browser.textureFromCanvas(await photograph(game, box, { width: 200, height: 180 }))`, which may take a second or more in a native export |
 | `CustomFilter` | nothing of the kind: make the effect anew from pictures or a clip, and write it down |
 | `TextField`, `BitmapText` in the world | `ui.label({ in: box, text: 'Hello', size: 24 })`, `ui.digits({ in: box, text: 12, font: 'num_dmg_fnt' })` |
 
@@ -536,6 +583,7 @@ part.on(pointer.events.move, ({ payload }) => {
 | Egret 5 | Egret 7 |
 | --- | --- |
 | `Tween.get(node).to({ x: 9 }, 300, Ease.backOut).wait(200).call(done)` | `move(game, node, [{ to: { x: 9 }, seconds: 0.3, ease: 'backOut' }, { wait: 0.2 }, { call: done }])` |
+| `Ease.getPowOut(4)`, `Ease.getBackOut(3)` | a function: `ease: t => 1 - (1 - t) ** 4`, `ease: t => 1 + (t - 1) ** 2 * (4 * (t - 1) + 3)` |
 | `Tween.get(node, { loop: true })`; the last argument `true` | `move(game, node, [{ to: { alpha: 0 }, seconds: 1 }], { loop: true })`; `replace: true` |
 | A tween of `left`, `bottom` or a number of your own | `move(game, PLAIN, [{ to: { x: 40 }, seconds: 0.3 }], { owner: part, onChange: () => part.place({ left: PLAIN.x }) })` |
 | `Tween.removeTweens(node)`, `pauseTweens` | `stopMoves(game, node)`, `move(game, node, []).paused = true` |
@@ -546,14 +594,19 @@ part.on(pointer.events.move, ({ payload }) => {
 | `stage.frameRate`, `data-frame-rate` | `frameRate` in `src/stage.ts`, and `game.frameRate = 30` at any time. It says how often the game is drawn at most, and changes no speed. What the old game counted in frames is done in steps as long as its frames; the code after this table shows how |
 | `egret.getTimer()` | `game.time * 1000`, which stands still in a pause |
 | `MovieClip`, `gotoAndPlay('burst', 1)` | `clip(game, { file: CLIPS.mc_fog_json, name: 'fog', art, layer: box, onEnd: done }).play('burst', 1)` |
-| Particles | `createParticleEmitter({ texture: art, maxParticles: 60, rate: 30, lifetime: [0.4, 0.8], speed: [40, 90] })`, `box.addChild(sparks.display)`, `sparks.update(seconds)` |
+| `FRAME_LABEL`, `LOOP_COMPLETE`, `gotoAndStop(3)`, `frameRate` | `onLabel: name => {}`, `onLap: draw`, `mc.stop(3)`, `mc.rate = 10`. `mc.frame` and `mc.frames` tell where it is |
+| `particle.GravityParticleSystem`, `tiled.TMXTilemap` | the next part, “Particles and maps of Tiled” |
+| Particles that no file describes | `createParticleEmitter({ texture: art, maxParticles: 60, rate: 30, lifetime: [0.4, 0.8], speed: [40, 90] })`, `box.addChild(sparks.display)`, `sparks.update(seconds)` |
+| `egret.ticker.pause()`, `resume()` | `game.pause()`, `game.resume()`. A page in the background stands still by itself |
+| `egret.Video` | `const film = game.scope.use(createBrowserVideo({ assets: game.engine.assets, src: wing.asset('intro_mp4')! }))`, `box.addChild(film.display)`, `void film.play()`, `film.onEnded(done)`, and in `update`: `void film.update()`. It makes no sound unless `muted: false`. A mini game and a native package have no video |
 | `addEventListener(TOUCH_TAP, f, this)` | `game.onTap(node, draw)`. Buttons and rows have an `onTap` of their own |
-| `TOUCH_BEGIN`, `TOUCH_MOVE`, `TOUCH_END` | `node.on(pointer.events.begin, ({ payload }) => {})`; move and end go to the thing that was pressed |
+| `TOUCH_BEGIN`, `TOUCH_MOVE`, `TOUCH_END`, `TOUCH_RELEASE_OUTSIDE`, `TOUCH_CANCEL` | `node.touchEnabled = true`, `node.on(pointer.events.begin, ({ payload }) => {})`. What follows goes to the thing that was pressed: `move`, then `end`, also outside of it, or `cancel` |
 | `stageX`, `localX`, `touchPointID` | `payload.globalX`, `box.globalToLocal(x, y)`, `payload.session` |
 | A listener on the stage | `pointer.observe(({ kind, contact }) => {})` |
 | `touchEnabled = false` for a whole group | `box.touchEnabled = false; box.touchChildren = false` |
 | A group that is touched as one | `box.touchEnabled = true; box.touchChildren = false; box.hitArea = { x: 0, y: 0, width: 300, height: 80 }` |
-| Two fingers; dragging into a slot | `game.gestures(box, { pinch: () => {} })`; `game.dragAndDrop()` |
+| Two fingers, `GestureManager`; dragging into a slot | `game.gestures(box, { pinch: ({ scale }) => {}, doubleTap: done, hold: done, swipe: ({ direction }) => {} })`; `game.dragAndDrop()`. `scale` counts from where the fingers began, and `dScale` did from the last event |
+| `mouse.MouseEvent.ROLL_OVER`, `MOUSE_MOVE`, `MOUSE_WHEEL`, `setButtonMode` | in `update`: `game.pointer.over(node)`, `game.pointer.x`, `game.pointer.wheel`, `game.canvas.style.cursor = 'pointer'` |
 
 A rule that has to come out the same on every computer runs in steps of one length, apart from the drawing:
 
@@ -568,6 +621,37 @@ function update(seconds: number): void {
 }
 ```
 
+### Particles and maps of Tiled
+
+`rewrite` brings over the files of the particle editor, in `src/data/particles.ts`, and the `.tmx` maps, each as a slot. `src/kit/particles.ts` and `src/kit/tilemap.ts` show them as the old libraries did.
+
+```ts
+const file = PARTICLES.fire_json;
+await ui.load(file.picture);
+const fire = particles(game, { file, art: ui.pictures.art(file.picture)!, layer: box, x: 320, y: 500, onEnd: done });
+fire.start(1.5);
+fire.emitterX = 40;
+fire.stop(true);
+
+const cave = tilemap(game, { tiles: await loadTiles(ui, wing.asset('cave_tmx')), layer: box });
+const { column, row } = cave.cellAt(100, 80);
+cave.layer('floor').set(column, row, 0);
+const doors = cave.layer('marks').objects.filter(one => one.type === 'door');
+```
+
+| Egret 5 | Egret 7 |
+| --- | --- |
+| `start(1500)`, `Event.COMPLETE` | `fire.start(1.5)`, in seconds; `onEnd: done` |
+| `emitterX`, `gravityY`, `maxParticles`, `startSize` and the like | the same names, in milliseconds and degrees as in the file |
+| `changeTexture(texture)` | `fire.art = art` |
+| `getLayers()`, `getObjects()` | `cave.layers`, `cave.layer('marks').objects` |
+| `getTileId(x, y)`, for a place on the map | `cave.cellAt(x, y)`, then `cave.layer('floor').at(column, row)` |
+| `setTile(3, 4, 12)`, `clearTile(3, 4)` | `cave.layer('floor').set(3, 4, 12)`, `cave.layer('floor').set(3, 4, 0)` |
+| `getTile(3, 4).properties` | `cave.tileOf(cave.layer('floor').at(3, 4)).properties`. What Tiled calls `int` or `bool` is a number or a yes or no, and no longer a word |
+| `showHideBackground(true)` | a rectangle of your own under the map, in `cave.file.backgroundcolor` |
+
+A map comes over in the JSON form of Tiled. The property `slot` in it says which picture is meant. As before, a group of layers is not shown, and the offset of a layer has no effect. Where the margin and the spacing of a tileset differ, its tiles are cut as in Tiled, which Egret 5 did not do. Some 30,000 tiles can be seen at once.
+
 ### Skeletons and sound
 
 | Egret 5 | Egret 7 |
@@ -581,10 +665,16 @@ function update(seconds: number): void {
 | `slot.display = node` | `hero.attach(spark, 'fx')` |
 | `bone.offset`, `invalidUpdate()`, `bone.global` | `hero.nudge('head', { rotation: 10 })`, in degrees; `hero.bone('head')` |
 | `FRAME_EVENT`, `LOOP_COMPLETE`, `COMPLETE` | `hero.onEvent(({ name }) => {})`, `hero.onLoop(done)`, `hero.onEnd(done)` |
+| `SOUND_EVENT`, for the sounds in the clips | `cast.onSound(({ name }) => playSound(name + '_mp3'))`, once for all figures |
+| An action in a clip that plays another one | nothing: the actor does so by itself |
+| `armature.containsPoint(x, y)`, `intersectsSegment(0, 0, 90, 40)` | the same two on `hero`, for the areas that were drawn to be hit. They always go with their bones |
+| IK, path constraints, surfaces | worked into the keys. To change a motion, move the bones and meshes themselves |
 | A colour filter on the figure | `hero.paint(0xff8080)` |
 | `getTextureDisplay('hat_b')` | `hero.rig.picture('hat_b')` |
 | `sound.play(0, 1)`, `channel.volume` | `playSound('sfx_coin_wav', 0.8)` |
 | Music, `play(12, 0)`, `channel.position` | `playMusic('bgm_home_wav', 0.6, 12)`, `musicTime()`; `setMusicVolume(0.3)`, `holdMusic(true)`, `stopMusic()` |
+| `SOUND_COMPLETE`, to begin the music again | nothing: `playMusic` goes round by itself |
+| `SOUND_COMPLETE` of an effect | in `src/app/sound.ts`, `mixer.play(sound, { volume: 0.8 })` gives a voice: `void voice.ended.then(done)` |
 
 ## 5. What to keep, and what Egret 7 cannot do
 
@@ -616,7 +706,7 @@ The skins and `src/kit` already do what Egret 5 did. Know it all the same, for c
 
 - **An error in `update`, in `game.after` or in a listener of a node stops the game.** One in a button, a list or a motion of `src/kit` ends that call alone, as in Egret 5, and the page hears of it.
 - **A removed node throws when it is written to.** Give `owner` to a `repeat` and to a `move` of a plain object, tie listeners with `part.own`, and look at `root.isDisposed` after every `await`.
-- **Show the game in Wing's window only while it runs.** When the stage reports an error, be it a half-written file or an engine before 7.5.0, Wing 1.7.0 repairs the game by itself and may replace `game.mjs` with a small game of its own. That file holds one line, `import './src/main.ts';`. Put it back from Git.
+- **Show the game in Wing's window only while it runs.** When the stage reports an error, be it a half-written file or an engine before 7.5.0, Wing repairs the game by itself and may replace `game.mjs` with a small game of its own. That file holds one line, `import './src/main.ts';`. Put it back from Git.
 - `setup` in `main.ts` runs again at every change of screen, and nothing of the old screen is left by then.
 - What `game.sprite` makes ends with the screen, not with the window that it lies in. In a window write `box.addChild(new Sprite())` and draw into its `graphics`: it ends with the window, and its motions with it.
 - Rows are used again: a listener added in `onShow` is added once more each time. Set the `onTap` of a button there, or use that of the list. Take away what you put into the row the last time.
@@ -628,6 +718,7 @@ The skins and `src/kit` already do what Egret 5 did. Know it all the same, for c
 - Effects are measured on the stage. For a scaled node pass its `scale`.
 - `touchChildren = false` needs a `hitArea`. An error inside `pointer.observe` is told to the page, as one that nobody caught, and the touch goes on.
 - Words changed in `update` are drawn a frame later. Numbers that roll are `ui.digits`.
+- `pixelRatio: 'screen'` in `main.ts` stays. Without it a unit has two pixels at most, and in a window larger than the design words and pictures are blurred. Egret 5 drew every pixel of the screen.
 - `game.text` sits lower than an old label at the same `y`. `ui.label` sits where the old one did.
 - The old (0, 0) is the corner of the window, the new one that of the design. `ui.screen()` is as large as the window.
 - `wing.slot2d` lets a still picture breathe. Use `picture` or `ui.picture`.
@@ -639,7 +730,7 @@ The skins and `src/kit` already do what Egret 5 did. Know it all the same, for c
 
 - Every file in the table of `design.md` is written, or its unit says why not.
 - `design/ledger.json` has an answer for every unit and every thing in it, and `review` calls the ledger complete.
-- `review` with steps for every way through the game says `same` or `close`, also in a longer or wider window (`--view 720x1560`) and on a phone's screen (`--view 390x844 --density 3`), and you have looked at the pictures of every screen that is `close`.
+- `review` with steps for every way through the game says `same` or `close`, also in a longer or wider window (`--view 720x1560`) and on a phone's screen (`--view 390x844 --density 3`), and you have looked at the pictures of every screen that is `close`. Take even numbers: Egret 5 makes its canvas even, and at an odd size the edges differ for that alone.
 - No type error, no failed test, no error in the console, no missing file.
 - The gallery, `src/skins/all.ts` and unused slots are gone. Wing's own check of the project finds no error: `curl -s -H "$JSON" -d '{}' $WING/projects/sample-game/health/check`. Of what it says about a launch, take what the original had. The tests run there without `assets/` and `design/`.
 

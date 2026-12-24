@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { iosInputs, iosPlugins } from './rsdk-project.mjs';
+import { iosInputs, iosPlugins, reachesServers } from './rsdk-project.mjs';
 import { invalidIosReceipt as fail, iosFailure, readIosRecord, verifyIosEvidence } from './mobile/ios-evidence.mjs';
 import { iosTools, parseIosSettings } from './mobile/ios.mjs';
 import { assetPlan, verifyAssetPacks } from './mobile/ios-asset-packs.mjs';
@@ -84,9 +84,11 @@ export async function buildRsdkIos({
   if (profile) {
     if (receipt.tuning && !profile.origins.includes(new URL(receipt.tuning.url).origin))
       throw new Error('请将数值更新服务的 HTTPS 来源加入 native/ios/network.json。');
+    const missing = (receipt.servers ?? []).filter(origin => !profile.origins.includes(origin));
+    if (missing.length) throw new Error(`请将 ${missing.join('、')} 加入 native/ios/network.json。`);
     // Earlier kits only support the explicit flag. Pass the same file to every kit.
     args.push('--network', path.resolve(projectDir, 'native/ios/network.json'));
-  } else if (receipt.tuning) args.push('--network', path.join(cwd, 'network.json'));
+  } else if (reachesServers(receipt)) args.push('--network', path.join(cwd, 'network.json'));
   if (iconSha256) {
     const icon = path.join(cwd, 'icon.png');
     const stat = fs.lstatSync(icon);

@@ -28,7 +28,10 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     public interface Listener {
         /** Called once, after the first successful native draw submission. */
         default void onReady() {}
-        /** Session or teardown failure, reported on the main thread. */
+        /**
+         * Session or teardown failure, reported on the main thread. The message is one line for a developer. A debuggable
+         * app has the whole error in its log, under the tag Egret; in another app no path of a file is in the message.
+         */
         default void onError(String message) {}
         /** JSON supplied by the game's EgretNativePlayer.state call. */
         default void onState(String json) {}
@@ -37,6 +40,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     }
 
     final Handler ui = new Handler(Looper.getMainLooper());
+    final ProjectLog log;
     private final Listener listener;
     final ProjectHostServices hostServices;
     private final Activity activity;
@@ -62,6 +66,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     private PlayerInput controls;
     private final ProjectMusic music = new ProjectMusic();
     private final ProjectBack back;
+    ProjectSenses senses;
     private final PlayerAudio audio = new PlayerAudio(this);
     final ProjectPortableAudio portableAudio = new ProjectPortableAudio(ui);
     private final Choreographer.FrameCallback tick = this::tick;
@@ -108,6 +113,8 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         super(activity);
         mainThread();
         this.activity=activity;
+        ApplicationInfo app = activity.getApplicationInfo();
+        log = new ProjectLog(app != null && (app.flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0);
         this.listener = listener != null ? listener : new Listener() {};
         back = new ProjectBack(activity);
         java.util.Map<String, ProjectHostServices.Handler> registered = new java.util.HashMap<>(actions);
@@ -116,6 +123,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         }
         registered.put("egret.waitForBack", (json, reply) -> back.waitForBack(reply));
         registered.put("egret.editText", (json, reply) -> controls.openEditor(json, reply));
+        registered.put("egret.setEditorText", (json, reply) -> controls.writeEditor(json, reply));
         registered.put("egret.music.describe", (json, reply) -> music.describe(project, json, reply));
         registered.put("egret.music.once", (json, reply) -> music.once(project, json, reply));
         registered.put("egret.music.volume", music::volume);
@@ -124,12 +132,17 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         registered.put("egret.music.stop", (json, reply) -> { music.stop(); reply.resolve("true"); return null; });
         registered.put("egret.prepareWorldPrograms", this::prepareWorldPrograms);
         registered.put("egret.windowControl",this::windowControl);
+        registered.put("egret.vibrate", (json, reply) -> senses.vibrate(json, reply));
+        registered.put("egret.motion", (json, reply) -> senses.motion(json, reply));
+        registered.put("egret.location", (json, reply) -> senses.location(json, reply));
+        registered.put("egret.keepAwake", (json, reply) -> senses.keepAwake(json, reply));
         hostServices = new ProjectHostServices(registered, task -> ui.post(task), (id, ok) -> {
             if (!ending && scripts != null) scripts.invoke("EgretPlayerProject.hostResult(" + id + "," + ok + ")");
         }, error -> ui.post(() -> notifyError("Channel cleanup failed: " + error.getClass().getSimpleName())));
         setBackgroundColor(Color.BLACK);
         try {
             project = new ProjectAssets(activity, projectAssetDir);
+            senses = new ProjectSenses(activity, project.senses);
             framePacer = new PlayerFramePacer(project.nativeFrameRate, project.adaptiveFrames);
             graphics = new PlayerGraphics(this);
             surface = new GLSurfaceView(activity);
@@ -279,6 +292,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
             surfacePaused = false;
         }
         back.setForeground(true);
+        senses.setForeground(true);
         music.setForeground(true);
         portableAudio.setForeground(true);
         scripts.resumeVm();
@@ -290,6 +304,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     private void deactivate() {
         if (!foreground) return;
         back.setForeground(false);
+        senses.setForeground(false);
         music.setForeground(false);
         portableAudio.setForeground(false);
         controls.stop();
@@ -694,8 +709,8 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     }
 
     private void notifyError(String message) {
-        lastError = message == null ? "Project session failed" : message.substring(0, Math.min(512, message.length()));
-        listener.onError(message);
+        lastError = log.failure(message);
+        listener.onError(lastError);
     }
 
     void scriptProcessLost() {
@@ -713,6 +728,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         invalidatePresentation();
         back.clear();
         hostServices.close();
+        if (senses != null) senses.close();
         music.stop();
         portableAudio.close();
         wanted = false;

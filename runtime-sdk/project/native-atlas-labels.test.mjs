@@ -249,6 +249,26 @@ test('a new native atlas page survives a sibling being hidden during the same co
   } finally {atlas.dispose();scope.dispose();await engine.dispose();}
 });
 
+test('a label goes on showing its words when it has held more large texts than the text cache keeps',async()=>{
+  const engine=await createEngine({host:captureHost()}),scope=engine.createScope(),provider=raster();
+  const atlas=createNativeAtlasLabels({engine,scope,raster:provider,pixelRatio:2});
+  try {
+    const score=await atlas.createAtlasLabel({text:'0'});await score.ready;
+    const label=await atlas.createAtlasLabel({text:' ',fontSize:24});
+    // Two megabytes each: the cache takes sixteen, and lets the oldest go by their number alone.
+    for(let i=1;i<=24;i++) {
+      const line='Line '+i+' of a letter, as wide as its page.';
+      label.set({text:Array(6).fill(line).join('\n')});await label.ready;
+      assert.equal(label.display.numChildren,1,'letter '+i);
+      assert(label.bounds.width>600&&label.bounds.height>150);
+    }
+    assert.equal(score.display.numChildren,1,'what is shown besides stays');
+    assert.equal(atlas.snapshot().refusals,0);
+    label.set({text:'The end'});await label.ready;
+    assert(label.bounds.height<40);
+  } finally {atlas.dispose();scope.dispose();await engine.dispose();}
+});
+
 test('the byte limits grow with the square of a density above two and stay as they were at two and below',async()=>{
   const MiB=1024*1024;
   const admitted=async options=>{
@@ -262,4 +282,77 @@ test('the byte limits grow with the square of a density above two and stay as th
   assert.equal(await admitted({pixelRatio:1,maxPageBytes:48*MiB+1}),false);
   assert.equal(await admitted({pixelRatio:4,maxLabelBytes:64*MiB,maxPageBytes:96*MiB}),true);
   assert.equal(await admitted({pixelRatio:4,maxLabelBytes:128*MiB+1}),false);
+});
+
+test('a label too large for one picture at its density is drawn whole with fewer pixels, not cut off',async()=>{
+  const lines=Array.from({length:30},(_,i)=>'Line '+(i+1)+' of a long page').join('\n');
+  const shown=async(pixelRatio,strokeWidth)=>{
+    const engine=await createEngine({host:captureHost()}),scope=engine.createScope(),provider=raster(),pictures=[];
+    const atlas=createNativeAtlasLabels({engine,scope,pixelRatio,raster:{measureTextInk:provider.measureTextInk,drawText(width,height,runs){
+      pictures.push({width,height,runs});return provider.drawText(width,height,runs);
+    }}});
+    try {
+      const label=await atlas.createAtlasLabel({text:lines,fontSize:24,strokeWidth});await label.ready;
+      return {picture:pictures.at(-1),bounds:label.bounds};
+    } finally {atlas.dispose();scope.dispose();await engine.dispose();}
+  };
+  const small=await shown(1,3),{picture:{width,height,runs},bounds}=await shown(4,3);
+  assert.equal(runs.length,30);
+  const {size}=runs[0],density=size/24;
+  assert(density>1&&density<4,'drawn with '+density+' pixels for a unit');
+  for(const [i,{text,x,y,strokeWidth,maxWidth,...run}] of runs.entries()) {
+    assert.equal(run.size,size);
+    assert(Math.abs(strokeWidth-3*density)<1e-9);
+    // The font of this raster takes .8 of its size above the line and .2 below it, and .8 for a letter.
+    assert(x>=strokeWidth&&x+text.length*size*.8+strokeWidth<=width,'line '+(i+1)+' is as wide as the picture allows');
+    assert(maxWidth>=text.length*size*.8-1e-9,'line '+(i+1)+' is not made narrower');
+    assert(y>=strokeWidth&&y+size+strokeWidth<=height,'line '+(i+1)+' stands in the picture');
+  }
+  for(const side of ['width','height'])assert(Math.abs(bounds[side]-small.bounds[side])<4,side+' as at a density of one');
+});
+
+test('the lines of a long notice share pages, although each is longer than a page is wide',async()=>{
+  const engine=await createEngine({host:captureHost()}),scope=engine.createScope();
+  const atlas=createNativeAtlasLabels({engine,scope,raster:raster(),pixelRatio:2});
+  try {
+    const texts=['Notice','x'.repeat(200),...Array.from({length:40},(_,i)=>'Line '+(i+1)+' of a notice, as wide as its board')];
+    const labels=await Promise.all(texts.map(text=>atlas.createAtlasLabel({text,fontSize:22})));
+    await Promise.all(labels.map(label=>label.ready));
+    assert.equal(atlas.snapshot().refusals,0);
+    assert(atlas.pages.length<=3,atlas.pages.length+' pages');
+    assert(atlas.pages.every(page=>page.width<=4096&&page.height<=1024));
+    const placed=labels.map(({display})=>{
+      const {sourceRect:{x,y,width,height},textureLease}=display.getChildAt(0),image=textureLease.value.imageData;
+      assert(x>=0&&y>=0&&x+width<=image.width&&y+height<=image.height,'a picture lies in its page');
+      return {x,y,width,height,image};
+    });
+    assert(placed.slice(1).every(({width})=>width>1024));
+    for(const [i,a] of placed.entries())for(const b of placed.slice(i+1))
+      assert(a.image!==b.image||a.x+a.width<b.x||b.x+b.width<a.x||a.y+a.height<b.y||b.y+b.height<a.y,'no picture touches another');
+  } finally {atlas.dispose();scope.dispose();await engine.dispose();}
+});
+
+test('a text for which there is no room is refused alone, and the others of its turn are shown',async()=>{
+  const within=async(options,use)=>{
+    const engine=await createEngine({host:captureHost()}),scope=engine.createScope();
+    const atlas=createNativeAtlasLabels({engine,scope,raster:raster(),pixelRatio:1,...options});
+    const several=async number=>{
+      const labels=await Promise.all(Array.from({length:number},()=>atlas.createAtlasLabel({text:'A line'})));
+      const errors=await Promise.all(labels.map(label=>label.ready.then(()=>undefined,error=>error)));
+      return labels.map((label,i)=>({label,error:errors[i],shown:label.display.numChildren===1}));
+    };
+    try{return await use(several,atlas);}
+    finally {atlas.dispose();scope.dispose();await engine.dispose();}
+  };
+  const {width,height}=await within({},async several=>(await several(1))[0].label.display.getChildAt(0).sourceRect);
+  await within({maxLabelBytes:7*width*height*4},async(several,atlas)=>{
+    const before=await several(4),after=await several(5);
+    assert.deepEqual(before.map(({shown})=>shown),[true,true,true,true]);
+    assert.deepEqual(after.map(({shown})=>shown),[true,true,true,false,false]);
+    assert.deepEqual(after.map(({error})=>error instanceof RangeError),[false,false,false,true,true]);
+    assert.equal(atlas.snapshot().refusals,2);
+    before[0].label.dispose();
+    const last=after.at(-1).label;last.text='A word';await last.ready;
+    assert.equal(last.display.numChildren,1,'there is room again');
+  });
 });

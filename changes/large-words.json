@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Large words no longer go missing",
+    "body": "A game that showed one large title after another, as the number of each level, stopped showing them after a while. In a 720 × 1280 design on a phone, at the usual pixel ratio, titles of 120 units were gone from the fifteenth on, with the warning `LABEL_NOT_DRAWN`: the text cache kept the pictures of words that no label showed any more, and had no room for others. And of several large titles made at once with `pixelRatio: 'screen'`, some were never drawn, as two of their pictures drawn together passed what the cache may hold.\n\nPictures that nobody shows now make room for new ones, the one asked for longest ago first. Words that find no room beside others are drawn alone, one label after another.\n\nThe cache still holds 16 MiB at most. A label of `createLabel` keeps its picture there while it lives, so many large ones can still be refused, with the same warning. `game.text`, `ui.label` and `createAtlasLabel` give the room back once the words are drawn."
+  },
+  "zh": {
+    "title": "大字不再丢失",
+    "body": "游戏里接连显示很大的标题，例如每一关的“第几关”，过一阵就再也不显示了。设计尺寸 720 × 1280、120 号字，在手机上按默认像素比，从第 15 个标题起就没有了，并给出警告 `LABEL_NOT_DRAWN`。原因是文字缓存一直留着已经没有标签在用的图，新的图放不进去。另外，用 `pixelRatio: 'screen'` 时一起建几个大标题，会有几个一直不显示，因为两张大图同时画就超过了缓存的上限。\n\n现在，没人在用的图会给新图让出位置，从最久没用到的开始。和别的文字一起放不下的，会一个一个单独画。\n\n缓存仍最多存 16 MiB。`createLabel` 的标签在结束之前一直占着自己的图，所以大字很多时仍可能画不出来，警告相同。`game.text`、`ui.label` 和 `createAtlasLabel` 画好后就把位置让出来。"
+  }
+}

@@ -2,7 +2,7 @@
 import path from 'node:path';
 import {validateSharedGameCapabilities} from './shared-game-capabilities.mjs';
 
-const shared = ['assets','input.touch','storage','audio','ui','ui.glyphs','ui.text','ui.views','ui.confirm','ui.dragAndDrop','ui.alphaMask','ui.affineClip','ui.spineTintScreen','ui.staticLayers','ui.staticLayersWorldHud','ui.srgbBlend','images','world3d',
+const shared = ['assets','input.touch','storage','audio','ui','ui.glyphs','ui.text','ui.views','ui.confirm','ui.dragAndDrop','ui.alphaMask','ui.affineClip','ui.spineTintScreen','ui.groupErase','ui.staticLayers','ui.staticLayersWorldHud','ui.srgbBlend','images','world3d',
   'world3d.skinning','world3d.residentGeometry','world3d.streamGeometry','world3d.instancing','world3d.mixedMaterials','world3d.composable','world3d.composableLighting','world3d.composableShadows','world3d.composablePbrMaps','world3d.composableParticles','world3d.composableReflection','world3d.composablePost','world3d.composableSamplers','world3d.composableAdvancedTransparency','world3d.composableTiledLights','world3d.composableSsao','world3d.composableLargeInstances','world3d.composableHdrInstances','world3d.compressedEtc2','world3d.segmentedGeometry','world3d.composableIbl','world3d.composableAdvancedShadows','world3d.composableUvTransform','world3d.composableBillboards','world3d.composableLinearFog','world3d.composableSkyCube','world3d.composableWater','world3d.composableThinTransmission'];
 const androidEffects = ['world3d.advanced','world3d.transparent','world3d.customFragment','world3d.planarReflection'];
 const targets = ['android','ios','harmonyos','openharmony-api20'];
@@ -15,6 +15,27 @@ export function readNativeFrameRate(value) {
   if(value===undefined)return undefined;
   if(![30,60,90,120].includes(value))throw new TypeError('nativeFrameRate must be 30, 60, 90 or 120');
   return value;
+}
+
+const nativeSenses = ['vibrate','motion','location'];
+const locationWords = '游戏在您玩的时候读取手机的位置，只用于需要位置的玩法。 The game reads the location of your phone while you play, only for the parts that need it.';
+
+/**
+ * What a game uses of its phone. A package asks the system for these permissions and no others. The system shows
+ * `locationPurpose` when it asks the user for the location.
+ */
+export function readNativeSenses({nativeSenses:senses = [], locationPurpose}) {
+  if (!Array.isArray(senses) || senses.some(name => !nativeSenses.includes(name)) || new Set(senses).size !== senses.length)
+    throw new TypeError('nativeSenses must be a list of vibrate, motion and location');
+  if (!senses.includes('location')) {
+    if (locationPurpose !== undefined) throw new TypeError('locationPurpose needs location in nativeSenses');
+    return {senses};
+  }
+  const purpose = locationPurpose ?? locationWords;
+  // A dollar sign would be a variable of a build.
+  if (typeof purpose !== 'string' || !purpose.trim() || purpose.length > 200 || /[\x00-\x1f\x7f$\u2028\u2029]/.test(purpose))
+    throw new TypeError('locationPurpose must be one line of up to 200 characters without a dollar sign');
+  return {senses, locationPurpose:purpose};
 }
 
 function requirementList(values) {
@@ -34,7 +55,7 @@ export function readNativeCapabilityRequirements(value) {
   return requirementList(value.required);
 }
 
-function targetProfile(target, networkEnabled, advancedWorld3D, v8Profile,windowControlsEnabled) {
+function targetProfile(target, networkEnabled, advancedWorld3D, v8Profile,windowControlsEnabled,senses) {
   if (!targets.includes(target)) throw Error('Unknown native capability target: '+target);
   if (typeof networkEnabled !== 'boolean' || typeof advancedWorld3D !== 'boolean'||typeof windowControlsEnabled!=='boolean') throw Error('Invalid native capability profile flags');
   if (networkEnabled && target === 'openharmony-api20')
@@ -56,18 +77,19 @@ function targetProfile(target, networkEnabled, advancedWorld3D, v8Profile,window
     mixedMaterialsVersion:1,
     composableVersion:20,waterRequiresPost:target==='ios',thinTransmissionRequiresPost:target==='ios',
     composableGlslHooksVersion:android||harmony?1:0,composableMetalHooksVersion:target==='ios'?1:0,composableMetalPostVersion:target==='ios'?1:0,
-    projectMaskVersion:1,projectFrameVersion:8,projectClipVersion:1,projectTintVersion:1,projectLayerVersion:2,projectSrgbBlendVersion:1,
+    projectMaskVersion:1,projectFrameVersion:8,projectClipVersion:1,projectTintVersion:2,projectLayerVersion:2,projectSrgbBlendVersion:1,
     compressedEtc2Version:1,compressedEtc2DeviceConditional:target==='ios',
     segmentedGeometryVersion:1,...(windowControlsEnabled&&{windowControlsEnabled:true})
   };
   const available = [...shared];
-  available.push('host.textEditor');
+  available.push('host.keepAwake','host.textEditor','host.textEditorValue',...(android||harmony?['host.textEditorPassword']:[]));
   if(android||harmony)available.push('world3d.composableGlslHooks','world3d.nativeProgramPrewarm','audio.nativeDynamics');
   if(target!=='ios')available.push('world3d.composableCustomPost','world3d.composableSceneScale');
   else available.push('world3d.composableMetalHooks','world3d.composableMetalPost');
   if (android) available.push(...androidEffects,'host.canvas2d','audio.gamePause',...(windowControlsEnabled?['host.windowControls','input.keyboard']:[]));
   else if (harmony && advancedWorld3D) available.push('world3d.advanced');
   if (networkEnabled) available.push('network');
+  available.push(...senses.map(name => 'host.'+name));
   return {profile, available:[...validateSharedGameCapabilities(available)].sort(sort)};
 }
 
@@ -103,11 +125,11 @@ function isBrowserOnly(specifier, resolved) {
  * host-independent dependency. For opaque copied bundles we warn, not assert.
  */
 export function analyzeGameCapabilities({
-  target, required=[], metafile, networkEnabled=false, advancedWorld3D=false, v8Profile='trimmed', enforced=false,windowControlsEnabled=false,
+  target, required=[], metafile, networkEnabled=false, advancedWorld3D=false, v8Profile='trimmed', enforced=false,windowControlsEnabled=false,senses=[],
   projectRoot, workspaceRoot, workingDirectory=process.cwd()
 }) {
   const requiredIds = requirementList(required);
-  const {profile,available} = targetProfile(target,networkEnabled,advancedWorld3D,v8Profile,windowControlsEnabled);
+  const {profile,available} = targetProfile(target,networkEnabled,advancedWorld3D,v8Profile,windowControlsEnabled,senses);
   const unsupportedRequirements = requiredIds.filter(id => !available.includes(id)||(id==='ui.srgbBlend'&&(requiredIds.includes('ui.staticLayers')||(requiredIds.includes('world3d')&&!requiredIds.includes('world3d.composable'))))||(id==='ui.staticLayers'&&requiredIds.includes('world3d')&&!requiredIds.includes('ui.staticLayersWorldHud'))||(id==='ui.staticLayersWorldHud'&&(!requiredIds.includes('ui.staticLayers')||!requiredIds.includes('world3d.composable'))));
   const unsupportedImports=[], potentialBrowserBundles=[];
   let unsupportedImportCount=0, potentialBrowserBundleCount=0;
@@ -129,7 +151,9 @@ export function analyzeGameCapabilities({
         (importer === 'workspace/runtime-sdk/project/native-world3d-helpers.mjs' &&
           ['screen.js','world3d/app3D.js','world3d/post3D.js'].some(name=>resolved==='workspace/packages/engine/dist/web/'+name)) ||
         (importer === 'workspace/runtime-sdk/project/native-play3d-session.mjs' &&
-          resolved === 'workspace/packages/engine/dist/web/world3d/BrowserPlay3D.js');
+          ['play.js','gestures.js','screen.js','skin.js','gamepad.js','kit.js','loop.js',
+            ...['BrowserPlay3D','FollowControls3D','OrbitControls3D','TransformControls3D','app3D','frameTrace3D','post3D','regionStream3D']
+              .map(name=>'world3d/'+name+'.js')].some(name=>resolved==='workspace/packages/engine/dist/web/'+name));
       if (!adapterInternal && isBrowserOnly(specifier,resolved)) {
         unsupportedImportCount++;
         if (unsupportedImports.length < maxFindings) unsupportedImports.push({...finding,

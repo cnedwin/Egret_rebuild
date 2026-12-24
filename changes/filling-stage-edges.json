@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "A stage that fills the window leaves no line of the page at its edges",
+    "body": "With `fit: 'expand'`, `'fixedWidth'`, `'fixedHeight'`, `'fixedNarrow'` or `'fixedWide'`, a line of about one pixel of the page showed at one or two edges of the game in many windows. The canvas is now as large as the element it is in, also in the window of an Android phone that is 411.43 CSS pixels wide.\n\nThe stage still has whole units, and pointers reach what is seen under them. What whole units leave of a side, less than one unit, is shared by all of them, as in Egret 5. With these fits, `screen.left` and `screen.top` of a `createBrowserGame` game are 0.\n\nOn a desktop shown at 125 % or 150 %, or in a page shown at 67 % or 110 %, the last column or row of the canvas could show the `background` colour. A canvas no longer has a last pixel that the stage covers by about half or less, and can be one pixel narrower or lower than before.\n\n`'contain'` and `wholeScale` keep their bars."
+  },
+  "zh": {
+    "title": "舞台铺满窗口时，边上不再露出一条页面底色",
+    "body": "用 `fit: 'expand'`、`'fixedWidth'`、`'fixedHeight'`、`'fixedNarrow'` 或 `'fixedWide'` 时，许多窗口大小下，游戏有一两条边会露出约一个像素宽的页面底色。现在画布和它所在的元素一样大；安卓手机的窗口宽 411.43 个 CSS 像素这样的情形也一样。\n\n舞台仍是整数个单位，指针点到的仍是看到的东西。取整后每边剩下不到一个单位，由这一边的所有单位分摊，和白鹭 5 一样。用这几种模式时，`createBrowserGame` 的 `screen.left` 和 `screen.top` 是 0。\n\n桌面缩放为 125% 或 150%，或者网页缩放到 67% 或 110% 时，画布最后一列或一行可能露出 `background` 的颜色。现在舞台盖住约一半或更少的最后一个像素不再算进画布，画布可能比以前窄或矮一个像素。\n\n`'contain'` 和 `wholeScale` 照旧留黑边。"
+  },
+  "guide": [
+    "mobile-viewport"
+  ]
+}

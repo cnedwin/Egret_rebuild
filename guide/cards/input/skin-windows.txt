@@ -5,9 +5,9 @@ applies: [play, web]
 triggers: [SkinToasts, SkinInput, SkinSlider, "window from a panel picture", "pause menu stands still", "slide-in panel", "toast message", "text box for a name", "type a name", "chinese input box", "health bar picture", "volume slider", "progress bar picture", "做一个弹窗", "暂停菜单不动", "弹出窗口", "弹出一个窗口", "侧边栏滑入", "飘字提示", "吐司", "输入框", "输入名字", "血条", "音量滑条", "进度条图片"]
 local: []
 evidence:
-  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/skin-ui.md, line: 655, commit: 21d8c3006b27e7ce710b744bdf760cb599738de6, pin: 21d8c3006b27e7ce710b744bdf760cb599738de6 }
-  - { repo: cnedwin/Egret_rebuild, path: tests/web/skin-ui.test.mjs, line: 1, commit: 21d8c3006b27e7ce710b744bdf760cb599738de6, pin: 21d8c3006b27e7ce710b744bdf760cb599738de6 }
-engine: 21d8c3006b27e7ce710b744bdf760cb599738de6
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/skin-ui.md, line: 655, commit: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141, pin: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141 }
+  - { repo: cnedwin/Egret_rebuild, path: tests/web/skin-ui.test.mjs, line: 1, commit: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141, pin: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141 }
+engine: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141
 ---
 
 # Windows, toasts, text boxes, bars and sliders in the skin UI

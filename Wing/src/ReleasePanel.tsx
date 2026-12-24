@@ -18,6 +18,8 @@ export type ReleaseInfo = {
   storeUrl: string;
   privacyContact: string;
   analyticsUrl: string;
+  servers: string[];
+  pc: { post: boolean };
   wechat: PlatformIds;
   douyin: PlatformIds;
   given: { version: boolean; name: boolean; summary: boolean; description: boolean };
@@ -30,7 +32,13 @@ type ReleaseState = {
   problems: { target: string; text: string }[];
 };
 
-const TARGETS: Record<string, string> = { all: '所有平台', wechat: '微信', douyin: '抖音', playable: '试玩广告' };
+const TARGETS: Record<string, string> = {
+  all: '所有平台',
+  wechat: '微信',
+  douyin: '抖音',
+  playable: '试玩广告',
+  native: '安装包'
+};
 
 const inputStyle = {
   width: '100%',
@@ -154,6 +162,8 @@ export function ReleasePanel({
             storeUrl: draft.storeUrl,
             privacyContact: draft.privacyContact,
             analyticsUrl: draft.analyticsUrl,
+            servers: draft.servers,
+            pc: draft.pc,
             wechat: draft.wechat,
             douyin: draft.douyin
           }
@@ -389,6 +399,25 @@ export function ReleasePanel({
             data-testid="release-analytics-url"
           />
         </Field>
+        <Field label="服务器地址（联网的游戏填写，一行一个；安装包只能连接这里列出的服务器）">
+          <textarea
+            style={{ ...inputStyle, resize: 'vertical' }}
+            rows={2}
+            value={(draft.servers ?? []).join('\n')}
+            onChange={text(value => ({ ...draft, servers: value.split('\n') }))}
+            placeholder={'https://api.example.com\nwss://game.example.com'}
+            data-testid="release-servers"
+          />
+        </Field>
+        <label className="egs-choice">
+          <input
+            type="checkbox"
+            data-testid="release-pc-post"
+            checked={draft.pc?.post !== false}
+            onChange={e => setDraft({ ...draft, pc: { post: e.target.checked } })}
+          />
+          PC 版画面增强：亮处发光，四角压暗，颜色更浓。取消勾选后，PC 版与网页版的画面一样。
+        </label>
       </div>
 
       <div

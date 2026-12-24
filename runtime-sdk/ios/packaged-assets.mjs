@@ -4,7 +4,7 @@ import {createReadStream} from 'node:fs';
 import {copyFile, readFile, writeFile, stat} from 'node:fs/promises';
 import path from 'node:path';
 import {inputFile, relativeName} from '../project/input-files.mjs';
-import {readNativeCapabilityRequirements,readNativeFrameRate} from '../project/game-capabilities.mjs';
+import {readNativeCapabilityRequirements,readNativeFrameRate,readNativeSenses} from '../project/game-capabilities.mjs';
 
 export async function readProject(project, ios = false) {
   const desc=JSON.parse(await readFile(await inputFile(project,'project.json'),'utf8'));
@@ -29,12 +29,16 @@ export async function readProject(project, ios = false) {
   if (orientation !== undefined && orientation !== 'landscape' && orientation !== 'portrait') {
     throw Error('Project orientation must be landscape or portrait');
   }
+  const {dynamicViewport}=desc;
+  if (dynamicViewport !== undefined && typeof dynamicViewport !== 'boolean') throw Error('Expected dynamicViewport boolean');
   const capabilities = readNativeCapabilityRequirements(desc.nativeCapabilities);
   const nativeFrameRate=readNativeFrameRate(desc.nativeFrameRate);
   return {entry,assets,orientation,
+    ...(dynamicViewport!==undefined && {dynamicViewport}),
     ...(ios && desc.nativeModels!==undefined && {nativeModels:models}),
     ...(desc.nativeMetal!==undefined && {nativeMetal:desc.nativeMetal}),
     ...(nativeFrameRate!==undefined && {nativeFrameRate}),
+    ...readNativeSenses(desc),
     ...(capabilities!==undefined && {capabilities})};
 }
 

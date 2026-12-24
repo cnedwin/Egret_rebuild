@@ -11,9 +11,9 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-VERSION = "1.2.1"
+VERSION = "1.3.0"
 # Mobile kits can target a newer engine than the one bundled with a released Wing.
-ENGINE_VERSION = "7.4.0"
+ENGINE_VERSION = "7.5.0"
 README = f"""# Egret Runtime SDK build toolkit {VERSION}
 
 [Build and run the shared game](knowledge-base/en/docs/rsdk-developer-preview.md) · [构建并运行共用示例](knowledge-base/Cns/docs/rsdk-developer-preview.md)

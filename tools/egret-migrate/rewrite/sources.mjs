@@ -66,6 +66,7 @@ const MADE = [
   [/^egret\.(?:Geolocation|DeviceOrientation|Motion)$/, 'sensor'],
   [/^eui\.(?:TextInput|EditableText)$/, 'input'],
   [/^particle\.\w*System$/, 'particles'],
+  [/^tiled\.TMXTilemap$/, 'map'],
   [/^(?:Image|Worker|FileReader)$/, 'page']
 ];
 /** What a call of an engine function says about the game. */
@@ -78,6 +79,7 @@ const CALLED = [
   [/^egret\.MovieClip\.(?:play|gotoAndPlay|gotoAndStop)$/, 'frames'],
   [/^dragonBones\.\w+\.(?:play\w*|fadeIn\w*|gotoAnd\w+)$/, 'bones'],
   [/^particle\.\w+\.start$/, 'particles'],
+  [/^tiled\.TMXUtils\.create$/, 'map'],
   [/^egret\.localStorage\.|^Storage\./, 'save'],
   [/^(?:egret\.)?set(?:Timeout|Interval)$/, 'timer'],
   [/^egret\.startTick$|^requestAnimationFrame$/, 'frame'],
@@ -136,7 +138,7 @@ const BONES_PLAY = /\.animation\.(?:play|fadeIn|gotoAnd\w+)$/;
 const DATA_NAME = /_(?:json|txt|xml|csv)$/;
 const WORDS_NAME = /(?:^|[_-])(?:lang|language|locale|i18n)(?:[_-]|$)/i;
 /** The names of the engine, and one that its tools put on the page. */
-const ENGINE = /^(?:egret|eui|RES|dragonBones|particle|JSONParseClass)$/;
+const ENGINE = /^(?:egret|eui|RES|dragonBones|particle|tiled|JSONParseClass)$/;
 /** The modules that came with Egret 5. Every other one is a library of somebody else. */
 const ENGINE_MODULES = new Set([
   'egret',
@@ -149,6 +151,7 @@ const ENGINE_MODULES = new Set([
   'socket',
   'dragonbones',
   'particle',
+  'tiled',
   'promise',
   'mouse'
 ]);

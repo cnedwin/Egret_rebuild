@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "A HarmonyOS game opens on any script engine, and its music stops as it leaves the screen",
+    "body": "- **A game with text needs no Unicode data in the script engine of the phone.** The host asks the ICU library of the system where the characters of a text end. Without it, and without `Intl.Segmenter`, the game goes on with rules of its own. It used to refuse to open.\n- **Spaces at the end of a text have their width.** In a line of several styles, the next part no longer moves up against the one before it.\n- **The words of a skin interface stand where a page puts them** in HarmonyOS Sans, the font of the system. They stood a tenth of their size too high.\n- `fontFamily` takes a list, as in a page, and the first font that the phone has is used. Words in `Menlo, monospace` used to have the default font.\n- **Music in MP3, Ogg or AAC stops as soon as the game leaves the screen, and goes on when it is back.** It could stay silent after that.\n- **Plays of one short MP3, Ogg or AAC sound no longer get in each other's way.** They shared one handle of the system, which its players must not do. Each now reads a file of its own.\n- A game that cannot open, or stops, shows the words of the script error. It used to show only the number of a status."
+  },
+  "zh": {
+    "title": "鸿蒙游戏不再依赖手机脚本引擎的 Unicode 数据，离开画面时音乐立即停下",
+    "body": "- **带文字的游戏不需要手机的脚本引擎自带 Unicode 数据。** 宿主向系统的 ICU 库询问每个字在哪里结束；没有这个库、也没有 `Intl.Segmenter` 时，游戏按自带的规则分字。以前这种情况下游戏打不开。\n- **文字末尾的空格也算宽度。** 一行里有多种样式时，后一段不会再贴到前一段上。\n- **皮肤界面的文字用系统字体 HarmonyOS Sans 时，与网页上的高低一致。** 以前会偏高十分之一个字高。\n- `fontFamily` 能像网页那样写成列表，取手机里有的第一个字体。以前写 `Menlo, monospace` 的文字用的是默认字体。\n- **MP3、Ogg 和 AAC 音乐在游戏离开画面时立即停下，回来后继续播放。** 以前回来后可能一直没有声音。\n- **同一段短的 MP3、Ogg 或 AAC 声音接连播放时，不再互相干扰。** 以前几次播放共用系统里的同一个文件句柄，而系统的播放器不允许这样用。现在每次播放各读一份文件。\n- 游戏打不开或中途停止时，会显示脚本错误的原文。以前只显示一个状态编号。"
+  }
+}

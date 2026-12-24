@@ -28,10 +28,11 @@ egret-migrate doctor
 egret-migrate study --source ./old-game --out ./study
 ```
 
-`study` 会编译游戏并且玩一遍，所以 `doctor` 里的 `commands.port.ready` 和 `commands.compare.ready` 都要是 true。先读结果里的 `README.zh-CN.md`，再看图，并且用本地服务器打开 `original/web`，自己玩一遍。
+`study` 会编译游戏并且玩一遍，`review` 还要再玩，所以 `doctor` 里的 `commands.study.ready`、`commands.rewrite.ready` 和 `commands.review.ready` 都要是 true。`doctor` 关于 esbuild 和 `--with migrate-full` 的话只和 `convert` 有关。先读结果里的 `README.zh-CN.md`，再看图，并且用本地服务器打开 `original/web`，自己玩一遍。这样打开时画面由白鹭 7 来画，截图用的是原作自己的渲染器。
 
 - “还没走到的地方”列出运行时没有走到的代码位置。写步骤脚本走到那里，用 `--steps` 输出到新目录，再运行一次 `study`。以后对照两边的游戏，用的也是这些脚本。`PORT.zh-CN.md` 的“对照两边的游戏”一节说明了写法。
-- 状态是 `incomplete`，表示源码读完了，但原作没能运行。“What stops it from running”写着原因，例如缺少白鹭 5 模块（用 `--classic-modules` 指定）。写上 `--old`，`study` 就改玩一份能运行的旧版。没有能运行的原作，就没有东西可以对照：先告诉用户，再往下做。
+- 状态是 `incomplete`，表示源码读完了，但原作没能运行。“为什么跑不起来”写着原因，例如缺少白鹭 5 模块（用 `--classic-modules` 指定）。写上 `--old`，`study` 就改玩一份能运行的旧版。没有能运行的原作，就没有东西可以对照：先告诉用户，再往下做。
+- “为什么跑不起来”里有一条以 `browser` 开头，表示打不开浏览器。源码里能看出来的都已经在了，`rewrite` 也能用它建出工程，可以接着做。一有浏览器就再运行一次 `study`，把那个目录交给 `review`。
 
 **完成标准：** 状态是 `studied`，每个画面和窗口都有图，仍列为没走到或缺少的，都知道原因。
 
@@ -45,7 +46,7 @@ egret-migrate rewrite --source ./old-game --study ./study --out ./new-game --id 
 
 `--id` 只能用小写字母、数字和连字符。每个素材的地址和存档都用到它，所以一次定好。
 
-工程指定使用引擎 7.5.0，而 Wing 1.7.0 自带的是 7.4.0。先让 Wing 取回 7.5.0，再在它的窗口里打开工程，命令在 `design/how.md` 里。打开之前先把目录交给 Git。舞台一报错，例如缺少 `createSkinUi`，或者文件写到一半，Wing 1.7.0 就会自动修复，可能把 `game.mjs` 换成它自带的一款小游戏。这个文件本来只有一行 `import './src/main.ts';`，从 Git 里恢复它。
+工程指定使用引擎 7.5.0，Wing 1.8.0 自带的就是它。用 Wing 1.7.0 时，先让 Wing 取回 7.5.0，再在它的窗口里打开工程，命令在 `design/how.md` 里。打开之前先把目录交给 Git。舞台一报错，例如缺少 `createSkinUi`，或者文件写到一半，Wing 就会自动修复，可能把 `game.mjs` 换成它自带的一款小游戏。这个文件本来只有一行 `import './src/main.ts';`，从 Git 里恢复它。
 
 **完成标准：** Wing 能打开这个目录，图廊里的每份界面都和截图一样，类型检查通过，`design.md` 里要留意的都已经处理或记下，目录已经交给 Git。
 
@@ -76,7 +77,7 @@ egret-migrate review --study ./study --game ./pages --project ./new-game --steps
 
 ### 5. 在 Wing 里继续
 
-拿掉图廊和没有用到的槽位，运行 Wing 自己的工程检查。导出网页、单个 HTML 文件或微信小游戏，每一种都要启动看看：各个平台有各自的条件。手机和电脑上的原生应用还不能显示 `createSkinUi` 的界面。用户想要的正是这些时，动手之前先说明。
+拿掉图廊和没有用到的槽位，运行 Wing 自己的工程检查。导出网页、单个 HTML 文件、小游戏或安装包，每一种都要启动看看：各个平台有各自的条件。Android、iOS、鸿蒙和电脑的安装包需要 Wing 1.8.0 或更新版本，以及各平台自己的工具。安装包里一帧最多画 8 个效果或任意形状的遮罩，文字没有投影，所以每个画面都要在安装包里再看一遍。其余见[打包说明](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/Cns/docs/wing-mobile-builds.md)。
 
 **完成标准：** Wing 没有查出错误；网页版在普通浏览器里不带可控时钟也能玩；在旧游戏的地址下，真实存档的副本能够读取，不能读取的话写进报告；报告写好了。
 

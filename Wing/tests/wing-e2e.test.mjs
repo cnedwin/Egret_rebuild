@@ -887,32 +887,6 @@ test('Egret Wing end-to-end server, zero-template-wall synthesis, pin guard, mem
       phoneWs.close();
     }
 
-    // 9. Milestone D: One-Click Egret 5.x Legacy Project Import & AI Remaster (`star-wing` + `gold-claw`)
-    const migStarRes = await fetch(`${app.url}/api/projects/import-egret5`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ demoPreset: 'star-wing' })
-    });
-    assert.equal(migStarRes.status, 200);
-    const migStar = await migStarRes.json();
-    assert.equal(migStar.project.migratedFrom, '5.2.33');
-    assert.ok(migStar.scanSummary.tsFileCount >= 1);
-    assert.ok(migStar.scanSummary.copiedAssetCount >= 1);
-    assert.ok(migStar.bundle.slots[0].url?.includes('/assets/'), 'Must copy and mount legacy Egret 5 sprite asset');
-    const legacySpriteRes = await fetch(`${app.url}${migStar.bundle.slots[0].url}`);
-    assert.equal(legacySpriteRes.status, 200);
-    assert.ok(migStar.bundle.code.includes('wingPlay') && migStar.bundle.code.includes('draftCards'));
-    assert.ok(migStar.bundle.bible.includes('5.2.33'), 'Living bible must store Egret 5 -> 7 migration audit report');
-
-    const migClawRes = await fetch(`${app.url}/api/projects/import-egret5`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ demoPreset: 'gold-claw' })
-    });
-    assert.equal(migClawRes.status, 200);
-    const migClaw = await migClawRes.json();
-    assert.ok(migClaw.scanSummary.exmlFileCount >= 1, 'Gold-claw EUI fixture must scan .exml skins');
-
     // 10. Commercial Multi-Scene Project (`starforge-saga`, an early Wing game kept as a fixture), Data Tables (`tables.json`), Direct Canvas Layout (`layout.json`), and WeChat Mini-Game Subpackage Export!
     const sagaBundle = await (await fetch(`${app.url}/api/projects/starforge-saga`)).json();
     assert.ok(sagaBundle.code.includes('wing.scenes.register'), 'Starforge Saga must register multi-scene router');

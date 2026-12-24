@@ -13,7 +13,7 @@ import {readIcon, SCENE_ICON, sceneIconBytes} from './icons.mjs';
 const {values} = parseArgs({options: {
   esbuild: {type: 'string'}, out: {type: 'string'}, entry: {type: 'string'}, project: {type: 'string'},
   network: {type: 'string'}, sourcemap: {type: 'boolean', default: false}, id: {type: 'string'}, title: {type: 'string'},
-  icon: {type: 'string'}
+  icon: {type: 'string'}, post: {type: 'string'}
 }});
 if (values.entry && values.project) throw Error('Supply either --entry or --project, not both');
 if (!values.esbuild || !values.out) throw Error('Supply --esbuild <module-directory> --out <new-directory>');
@@ -24,6 +24,8 @@ if (values.id !== undefined && !/^(?!\.)(?!.*\.\.)[A-Za-z0-9._-]{1,128}$/.test(v
 const title = values.title?.trim();
 if (values.title !== undefined && (!title || [...title].length > 128 || /\p{Cc}/u.test(title)))
   throw Error('--title takes 1 to 128 characters without control characters');
+// A game that is to look on a PC as it does in a page goes without the PC post chain.
+if (values.post !== undefined && !['on', 'off'].includes(values.post)) throw Error('--post takes on or off');
 // The game's icon, a square PNG: the host shows it on its window, and
 // package.mjs gives it to the Windows executable or the macOS bundle.
 const icon = values.icon === undefined ? null : readIcon(await readFile(path.resolve(values.icon)), '--icon');
@@ -31,6 +33,11 @@ const root = fileURLToPath(new URL('../..', import.meta.url));
 const target = path.resolve(values.out);
 const projectRoot = values.project ? await realpath(path.resolve(values.project)) : undefined;
 const project = projectRoot ? await readProject(projectRoot) : undefined;
+// A game that fills the window says so, and with it the size that its window opens with.
+const fills = project?.dynamicViewport === true;
+const {width, height} = fills ? JSON.parse(await readFile(path.join(projectRoot, 'project.json'), 'utf8')) : {};
+if (fills && ![width, height].every(side => Number.isInteger(side) && side > 0 && side <= 4096))
+  throw Error('A project with dynamicViewport requires a width and a height of 1 to 4096');
 const gameEntry = project?.entry ?? (values.entry ? path.resolve(values.entry) : path.join(root, 'runtime-sdk/ios/fixture-game.mjs'));
 // The same canonical origin profile as the iOS and Android exports. Without
 // one the host offers no network, so a project that requires it stops here.
@@ -67,6 +74,9 @@ try {
     platform: 'browser', format: 'iife', legalComments: 'eof', metafile: true,
     plugins: [{name: 'built-egret-modules', setup(builder) {
       builder.onResolve({filter: /^egret-desktop:game$/}, () => ({path: gameEntry}));
+      builder.onResolve({filter: /^egret-desktop:options$/}, () => ({path: 'options', namespace: 'egret-desktop'}));
+      builder.onLoad({filter: /^options$/, namespace: 'egret-desktop'}, () =>
+        ({loader: 'json', contents: JSON.stringify({dynamicViewport: fills})}));
       builder.onResolve({filter: /^@esotericsoftware\/spine-core$/}, () => ({path: spineRequire.resolve('@esotericsoftware/spine-core')}));
       builder.onResolve({filter: /^(@egret\/|#)/}, args => {
         const local = portable[args.path];
@@ -93,7 +103,7 @@ try {
   if (icon) await writeFile(path.join(stage, SCENE_ICON), sceneIconBytes(icon), {flag: 'wx'});
   await writeFile(path.join(stage, 'desktop-scene.json'), JSON.stringify({schemaVersion: 1,
     ...(values.id && {id: values.id}), ...(title && {title}), ...(icon && {icon: SCENE_ICON}),
-    ...(project?.orientation && {orientation: project.orientation}),
-    ...(project?.nativeFrameRate && {frameRate: project.nativeFrameRate})}, null, 2) + '\n');
+    ...(project?.orientation && {orientation: project.orientation}), ...(fills && {dynamicViewport: true, width, height}),
+    ...(project?.nativeFrameRate && {frameRate: project.nativeFrameRate}), ...(values.post === 'off' && {post: false})}, null, 2) + '\n');
   await rename(stage, target);
 } finally { await rm(stage, {recursive: true, force: true}); }

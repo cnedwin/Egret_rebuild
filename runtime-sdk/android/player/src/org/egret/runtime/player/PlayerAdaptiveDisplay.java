@@ -64,9 +64,8 @@ final class PlayerAdaptiveDisplay {
                 pacer.thermalStatus(Thermal29.read(activity));
             }
             Display display=view.getDisplay();
-            if(display==null||!pacer.isAdaptive()){
-                pacer.displayRate(display==null?0:display.getRefreshRate());
-            }else{
+            if(display==null)pacer.displayRate(0);
+            else{
                 int rates=PlayerFramePacer.RATE_60;
                 Display.Mode active=display.getMode();
                 // Prefer modes at the same physical resolution. A cadence hint must
@@ -77,7 +76,8 @@ final class PlayerAdaptiveDisplay {
                     if(Math.abs(hz-90)<2)rates|=PlayerFramePacer.RATE_90;
                     if(Math.abs(hz-120)<2)rates|=PlayerFramePacer.RATE_120;
                 }
-                pacer.displayRates(rates,active.getRefreshRate());
+                if(pacer.isAdaptive())pacer.displayRates(rates,active.getRefreshRate());
+                else pacer.displayRate(display.getRefreshRate(),rates);
             }
         }
         apply();

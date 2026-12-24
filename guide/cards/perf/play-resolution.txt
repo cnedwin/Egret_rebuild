@@ -28,6 +28,6 @@ Rules:
 - Lower `pixelRatio` before cutting what the game draws, and keep text large enough to read at the lower ratio: words drawn at 0.75 are softer.
 - Do not scale `game.world` or a root sprite to fake a smaller stage any more; the old workaround moved every play-drawn effect off its place.
 - The default follows `devicePixelRatio` up to 2. At a default of 2, choosing 1 draws a quarter as many pixels. `wholeScale` requires a ratio of 1.
-- The default does not follow the window: a 1280 × 720 stage that fills a 1920 × 1080 window at a device ratio of 1 is drawn at 1280 × 720 and enlarged, which is blurry. Engines after 7.4.0 take `pixelRatio: 'screen'`, which draws as many pixels as a unit covers on the screen when the game begins, rounded up, as Egret 5 does. Measure it on a large screen, where it draws several times as many pixels.
+- The default does not follow the window: a 1280 × 720 stage that fills a 1920 × 1080 window at a device ratio of 1 is drawn at 1280 × 720 and enlarged, which is blurry. Engine 7.5.0 and later take `pixelRatio: 'screen'`, which draws as many pixels as a unit covers on the screen when the game begins, rounded up, as Egret 5 does. Measure it on a large screen, where it draws several times as many pixels.
 
 Learnt from Taiwan Sixteen-Tile Mahjong (ENGINE-NOTES 3); `pixelRatio` came with engine `e7184a8`.

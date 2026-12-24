@@ -26,7 +26,7 @@
 
 ## 2. 一步一步来
 
-1. **先看。** 把 `design.md` 读完，把 `design/original/screens` 里的图都看一遍。原作本身在 `study` 写出的 `original/web` 目录里，用任何一个本机网页服务器都能运行。
+1. **先看。** 把 `design.md` 读完，把 `design/original/screens` 里的图都看一遍。原作本身在 `study` 写出的 `original/web` 目录里，用任何一个本机网页服务器都能运行。这样打开时，画面由白鹭 7 来画；截图和 `review` 用的是原作自己的渲染器。两者不一样时，以截图为准。复制一份，把里面的 `js/egret7-classic.js` 清空，在你的浏览器里也由它自己来画。
 2. **把工程目录交给 Git，让 Wing 先取回引擎 7.5.0，然后才在它的窗口里打开工程。** 下面的命令会取回引擎，并写出类型检查要用的 `types/`。第一屏是图廊：用方向键翻，每份界面都和它的截图比一比。
 3. **写步骤脚本。** 步骤脚本像玩家一样玩游戏，同一份脚本既玩原作，也玩新游戏。它按画面上显示的内容找东西。游戏里能走的每条路都写一份：第一次进入、每个窗口、赢一局、输一局、切到别的应用再回来、带着旧存档回来。
 4. **写公共层**，其余代码都靠它：文字、事件、存档、声音、切换画面、窗口、飘字提示、加载画面、`src/main.ts`。第 3 节有一份小的。
@@ -78,13 +78,23 @@ export default async player => {
 | `tapOn(what)`、`dragOn(what, [0, -260])` | 等到没有东西挡着它，再点它或拖它 |
 | `step(60)`、`wait(1000)` | 往前走多少帧，或多少毫秒 |
 | `shot('home')` | 在两边各拍一张，再往前走 42 帧，看哪些东西在动。同一个动作要拍两个时刻，就把动作做两遍 |
-| `state('coins', read)` | 比较一个函数在页面里读到的值。在新游戏里，`player.name` 是 `new`，而且没有全局的东西：把步骤要读的放到 `window` 上，写在一个小文件里。每帧都在变的数不要比 |
+| `state('coins', read)` | 比较一个函数在页面里读到的值。新游戏里没有全局的东西：交给 `wing.state` 的，照表后面的代码读；别的放到 `window` 上，写在一个小文件里。每帧都在变的数不要比 |
 | `part('shop', run)` | 这里面失败了，后面的步骤照常走 |
-| `reload()`、`resize(390, 844)` | 关掉游戏再打开，存档还在；改变窗口大小 |
+| `reload()`、`resize(390, 844)` | 关掉游戏再打开，存档还在；改变窗口大小。`reload` 以后，用 `evaluate` 放进页面的东西就没有了；先写 `await player.page.addInitScript(run)`，每次打开都会放进去 |
 | `tap(x, y)`、`down(x, y)`、`move(x, y)`、`up()` | 手指落在页面上的某个位置 |
 | `shows(what)`、`find(what)`、`evaluate(run)` | 问一样东西在不在、在哪里，或者问别的 |
 
-`what` 是显示出来的文字，或者 `{ text, has, picture, name, class, near, nth }`：`has` 是文字的一部分，`near` 取离另一样东西最近的那个。脚本可以导出 `query` 和 `storage`，给两边同样的网址参数和存档；`--language` 给两边同样的浏览器语言。每次调用前面都写 `await`。
+`what` 是显示出来的文字，或者 `{ text, has, picture, name, class, near, nth }`：`has` 是文字的一部分，`near` 取离另一样东西最近的那个。脚本可以导出 `query` 和 `storage`，给两边同样的网址参数和存档；`--language` 给两边同样的浏览器语言。一份脚本借用另一份的步骤时，要把它们一起转出：`export { query, storage } from './veteran.mjs'`，不然两边都从没有存档开始，画面当然一样。`review.txt` 开头写着每份脚本是怎样开始的。每次调用前面都写 `await`。
+
+```js
+// `player.name` is `old` or `new`. The new game says how it stands with `wing.state({ coins, … })`.
+await player.state(
+  'coins',
+  player.name === 'new' ? () => window.__wingController.runtime.latestState.coins : () => window.game.coins
+);
+```
+
+**只有平台才给的东西**，例如玩家的名字和头像，断网运行时两边都没有，空的和空的当然一样。`review.txt` 会写出哪些服务器没有给东西。用 `addInitScript` 加 `reload`，或者用 `evaluate`，给两边同样的假数据，把这些画面再对照一遍。
 
 **带随机数的规则**还要有测试：用固定的种子跑旧规则，把结果存成 `tests/` 里的一个文件，新规则要得出同样的结果。
 
@@ -122,6 +132,7 @@ await wingPlay({
   ...STAGE,
   pixelRatio: engineIsReady ? 'screen' : 1,
   pauseButton: false,
+  // A game with the ranking of friends of WeChat keeps this line of the template too: onFrameTiming: drawSharedCanvas,
   async setup(game, wing) {
     if (!engineIsReady) {
       game.text('Egret 7.5.0 …', { x: STAGE.width / 2, y: STAGE.height / 2, align: 'center', size: 32 });
@@ -441,17 +452,47 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | `X.instance`、静态类 | 导出一个对象的模块 |
 | `namespace`、`reference`、`tsconfig.json` 里的顺序 | `import` 和 `export` |
 | `enum`、构造函数里的参数属性 | 游戏里照用。测试要读的模块里不能有：Node 只会去掉类型 |
-| `RES.loadGroup('battle')` | `await loadGroup('battle')` |
+| `RES.loadGroup('battle')`、`GROUP_PROGRESS`、`PromiseTaskReporter` | `await loadGroup('battle', share => {})`，`share` 从 0 到 1 |
+| `RES.createGroup('mine', names)`、`destroyRes` | `await ui.load(names)`。读过的一直留到游戏结束，不用归还 |
+| `RES.hasRes('light_png')` | `wing.asset('light_png') !== null` |
 | `RES.getRes('light_png')`、`getResAsync` | 先 `await ui.load('light_png')`，再 `ui.pictures.art('light_png')` |
+| `SpriteSheet`、`getTexture('coin')` | 图集里的每张小图都有自己的名字：`ui.pictures.art('coin')`。超过 1000 张小图的图集保留整张，`design.md` 里点了名。要从一张图里切一块：`const { x, y } = art.value.sourceRect; node.sourceRect = { x: x + 16, y, width: 16, height: 16 }` |
 | `RES.getRes('quests_json')` | `readConfig(wing).quests_json` |
-| `RES.getResByUrl(url)`、别处的图片 | `await game.browser.loadTexture(url)` |
+| `RES.getResByUrl(url)`、`egret.ImageLoader`、别处的图片 | `await game.browser.loadTexture(url)` |
 | 游戏运行时才读的文件 | `await (await fetch(wing.asset('notice_json')!)).json()` |
 | `egret.localStorage` | 第 3 节的 `SaveData`；单个的值用 `wing.save.set('best', 12)` |
-| `HttpRequest`、`URLLoader`、`WebSocket`、`ByteArray` | `await fetch(url)`、`new WebSocket(url)`、`new DataView(new ArrayBuffer(8))` |
+| `HttpRequest`、`URLLoader`、`URLRequest`、`URLVariables` | `const reply = await fetch(url, { method: 'POST', body: new URLSearchParams({ id: '2' }) })`，再 `await reply.json()`。发送 JSON 要加 `headers: { 'Content-Type': 'application/json' }`。遇到 404 不会抛错，要看 `reply.ok`。Wing 1.8.0 起，小游戏和安装包里也这样用：小游戏要在平台后台登记域名，安装包要在 `release.json` 里写 `"servers": ["https://…", "wss://…"]` |
+| `egret.WebSocket`、`TYPE_BINARY` | `const socket = new WebSocket(url)`、`socket.binaryType = 'arraybuffer'`、`socket.onmessage = ({ data }) => {}`、`socket.send(bytes)`。小游戏和安装包里也这样用，规则和 `fetch` 一样 |
+| `ByteArray` | `const view = new DataView(buffer)`、`view.getInt32(0)`，和以前一样高位字节在前。`readUTF()`：`getUint16(at)` 是后面的字节数，这些字节用 `new TextDecoder().decode(bytes)` 解开 |
+| `egret.XML.parse(text)` | `new DOMParser().parseFromString(text, 'text/xml')`。小游戏和原生安装包里没有它，XML 要事先转成 JSON |
+| `Capabilities.language`、`os`、`runtimeType` | `navigator.language`、`/Android/.test(navigator.userAgent)`（安装包里写着 Android、iOS、HarmonyOS 或 Desktop）、`'wx' in window` |
+| `DeviceOrientation`、`Motion`、`Geolocation` | `window.addEventListener('deviceorientation', ({ beta, gamma }) => {})`、`window.addEventListener('devicemotion', event => {})`、`navigator.geolocation.watchPosition(({ coords }) => {}, error => {})`。小游戏和原生安装包里写法相同。电脑没有这几样，iPad 没有 `navigator.vibrate`：用之前先判断，例如 `navigator.vibrate?.(60)`，并给游戏留一条别的路 |
+| `Point.distance(a, b)`、`Rectangle` | `Math.hypot(a.x - b.x, a.y - b.y)`、普通对象 |
+| `egret.getDefinitionByName(name)`、`getQualifiedClassName(view)` | `const VIEWS = { BattleView: openBattle }`，再 `VIEWS[name]()`；`view.name = 'BattleView'` |
 | `egret.getOption('seed')` | `new URLSearchParams(location.search).get('seed')` |
 | `egret.lifecycle.onPause`、`DEACTIVATE` | `whenAway(wing.scenes.scope, done, draw, { blur: true })`。不带 `blur` 时，别的窗口挡在前面不算离开 |
+| 在那里写 `egret.ticker.pause()`，白鹭 5 的模板就是这样 | `whenAway(game.scope, () => holdTime(game, true), () => holdTime(game, false), { blur: true })`，在 `main.ts` 里写一次。正在动的都停住，回来时把离开的时间一次补上。不写的话，白鹭 7 会略过这段时间。`update` 不归它管，只是被别的窗口挡住时照样在走：写在那里的规则要自己停下 |
 | `window.platform`、`wx.*`、各种 SDK 的脚本 | 原来放它们的模块，调用不变：`src/Platform.ts`、`src/sdk/`。一律写 `window.platform`，`window.innerWidth`、`window.devicePixelRatio` 也一样：小游戏里不写 `window` 就找不到 |
+| `platform.openDataContext.createDisplayObject(null, w, h)`、`postMessage(data)` | `const board = showSharedCanvas(game, { in: box, message: data, free: [btnClose] })`，它在 `src/kit/shared-canvas.ts` 里，`message` 写打开排行的那条消息；其他消息用 `board.post(data)` 发，排行打开之前的用 `postToSharedCanvas(data)`。表后有说明 |
 | `ExternalInterface` | 也放进 `src/Platform.ts`；外面的 App 要提供什么，写进 `design.md` |
+
+**微信好友排行**由另一段程序画在共享画布上，它叫开放数据域。游戏只能把这张画布放到屏幕上，不能读取，所以引擎的贴图装不了它。源码用到它时，`rewrite` 会放入 `src/kit/shared-canvas.ts`，并在 `src/main.ts` 里写好 `onFrameTiming: drawSharedCanvas`。少了这一行，什么都画不出来，控制台会提示。
+
+- `message` 是让排行程序画排行的那条消息。`showSharedCanvas` 先按它在屏幕上的位置给共享画布定好像素大小，再把消息发出去。窗口或部件的大小变了，画布会跟着重设，内容随之清空，同一条消息会再发一次。在这之前显示的是上一次的画面，完整、不拉伸。其他会画东西的消息放在这个调用之后：发早了，画好的内容会被清空。
+- 所以排行程序每次收到这条消息，都要按 `sharedCanvas` 当时的宽高重画。白鹭 5 模板里的那份只量一次、只画一次，请在它的 `open` 里重新量并标记重画：`hasCreateScene = createScene(); renderDirty = true;`。在 Wing 里检查小游戏时，程序没有重画会有提示。
+- 排行打开之前就要让程序知道的事，用 `postToSharedCanvas(data)` 发。白鹭 5 模板里的那份收到 `{ command: 'loadRes' }` 才加载图片，没有图片什么都画不出来。程序认得这条消息时，`rewrite` 会让 `src/main.ts` 一开始就发。请保留这一行。
+- 其他消息用 `board.post({ command: 'close' })` 发。排行随部件一起关闭，也可以用 `board.dispose()` 提前关掉。
+- 游戏画在同一位置的内容都会被盖住，只有 `free` 里的部件露出来，圆角的写 `{ part: btnClose, radius: 40 }`。要在上面打开窗口或弹出提示，先把排行所在的部件藏起来。
+- 老的排行程序大多按整个舞台排版，自己画的按钮也按画布铺满窗口来找触点。请把这样的排行放在和屏幕一样大的部件上，和原作一样。
+- `sharedCanvasMode` 保持默认。选了 `screenCanvas`，画布由微信自己显示，游戏画不了。
+- 浏览器里没有这张画布：控制台提示一次，游戏照常运行。想在浏览器里看它的位置，把别的画布传给 `canvas`。
+
+**画排行的程序**在 `minigame/openDataContext/` 里，和原作的一样，`design.md` 里写着它从哪里来。`rewrite` 先找工程旁边的 `<工程名>_wxgame` 或 `<工程名>_ttgame`，再找工程里面，最后找旁边其他的微信工程。从其他工程里找到的可能是别的游戏的，`design.md` 会提醒核对。`--open-data-context <目录>` 可以指定另一份。源码里没有显示排行时不带，`design.md` 会写明原作的那份在哪里。源码显示排行、却找不到程序时，会放一份简单的：按键名 `score` 下的成绩给好友排名，成绩由游戏用 `wx.setUserCloudStorage({ KVDataList: [{ key: 'score', value: String(score) }] })` 保存；它认得 `{ command: 'open', key, title }`、`next`、`previous` 和 `close`。
+
+- 这段程序由平台单独运行，所以游戏不引用它，也不改成 TypeScript。入口是 `index.js`。它用的图片放在同一个目录里，路径从包的根目录写起：`openDataContext/icon.png`。
+- 它由 Wing 打包：Wing 导出、预览、上传或检查的微信和抖音小游戏，根目录里都有这个目录，放在主包里，`game.json` 也写好了。不要再手工复制。
+- 平台不能运行的写法会让导出停下来，并报出文件和行号：语法错误、`window`、`wx.request`、2D 以外的画布等。检查小游戏时还会运行这段程序，给它发消息，报出其中的错误。
+- 好友实际看到什么，只有在手机上才知道，请和玩过的好友一起试。简单的那份按 `getCloudStorageByRelation` 这个名字向抖音要好友数据，用之前请先对照抖音当前的文档。
 
 ### 界面
 
@@ -460,22 +501,25 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | 白鹭 5 | 白鹭 7 |
 | --- | --- |
 | `Group`、`Component`、`skinName` | `ui.box({ in: root })`、`ui.view(homeSkin, { name: 'Home' })` |
+| `childrenCreated`、`partAdded`、`CREATION_COMPLETE` | 直接写在 `openPanel(...)` 或 `ui.view(...)` 后面：各个部件当时就有了 |
 | 代码里的 `new eui.Button()` | `ui.button({ in: root, text: 'Go' })`，穿的是旧主题给按钮的皮肤（`src/skins/theme.ts`）；要别的皮肤就写 `skin: buttonSubSkin`。旧主题没有给皮肤的控件是引擎自带的朴素样子 |
 | `Image.source` | `icon.set({ picture: 'ic_dust' })`，新建一张用 `ui.picture({ in: root, picture: 'panel_bg' })` |
 | `Label.text`、`textFlow`、`HtmlTextParser` | `label.text = 'Hello'`、`label.set({ text: textRuns('<b>Hello</b>'), onLink: draw })` |
 | `BitmapLabel` | `digits.text = 12` |
+| 代码里的 `new eui.Rect()` | `ui.shape({ in: root, width: 80, height: 60, color: 0xff8844, radius: 12 })` |
 | `Button`、`TOUCH_TAP`、`enabled` | `button.onTap = draw`、`button.text = 'Go'`、`button.enabled = false` |
-| `CheckBox`、`ToggleSwitch`、`CHANGE` | `toggle.isOn = true`、`toggle.onChange = isOn => {}` |
+| `CheckBox`、`ToggleSwitch`、`ToggleButton`、`CHANGE` | `toggle.isOn = true`、`toggle.onChange = isOn => {}` |
 | `RadioButton`、`RadioButtonGroup` | `ui.group('language').value = 'en'`、`ui.group('language').onChange = value => {}` |
 | `HSlider`、`VSlider`、`CHANGE_END` | `slider.value = 40`、`slider.onChange = value => {}`、`slider.onEnd = value => {}` |
 | `ProgressBar`、`labelFunction`、`slideDuration` | `bar.value = 40`、`words: (value, max) => value + '/' + max`、`seconds: 0.2` |
 | `Scroller`、`viewport.scrollV`、`scrollPolicyH` | `scroll.scrollY = 0`、`scroll.scrollTo({ y: 300 }, 0.3)`、`horizontal: false` |
+| `egret.ScrollView`、`setContent(list)`、`setScrollTop(300, 200)` | `const scroll = ui.scroll({ in: root, width: 200, height: 300 })`、`ui.box({ in: scroll, width: 200, height: 900 }).addChild(list)`、`scroll.scrollTo({ y: 300 }, 0.2)` |
 | `List`、`dataProvider`、`ArrayCollection` | `list.items = items`、`list.splice(0, 1)`、`list.refresh(2)` |
 | `ItemRenderer`、`dataChanged` | 行皮肤里的 `update(item)`，加上 `list.fill(items, { onShow: ({ parts }, item) => parts.look(item.ready ? 'ready' : 'doing') })` |
 | `ITEM_TAP`、`CHANGE`、`selectedIndex` | `list.fill(items, { onTap: (item, index, onButton) => {}, onSelect: index => {} })`、`list.selected = 0` |
 | `itemRendererFunction` | `itemFor: item => RowSkin` |
 | `TabBar` 配 `ViewStack` | `tabs.pages = pages`、`pages.selected = 1` |
-| `TextInput`、`restrict`、`FOCUS_OUT` | `input.text = 'Mango'`、`maxLength: 8`、`restrict: '0-9'`、`input.onBlur = value => {}` |
+| `TextInput`、`EditableText`、`restrict`、`FOCUS_OUT` | `input.text = 'Mango'`、`maxLength: 8`、`restrict: '0-9'`、`input.onBlur = value => {}`。在代码里新建：`ui.input({ in: root })`，不要外框的是 `ui.field({ in: root })` |
 | `TweenGroup.play()`、`play(0)`、`stop()` | `void motion.play()`，总是从头放，部件先回到原来的样子；`motion.stop()` |
 | `currentState = 'ready'` | 皮肤交回来的函数，叫 `look` 或 `show`：`parts.look('ready')`。每个状态都写全 |
 | `{data.name}`、`Binding`、`Watcher` | 值在哪里变，就在哪里写：皮肤的 `update(data)`、`root.own(on('dust', draw))` |
@@ -508,8 +552,11 @@ part.on(pointer.events.move, ({ payload }) => {
 | 白鹭 5 | 白鹭 7 |
 | --- | --- |
 | `new egret.Bitmap(texture)` | `picture(game, { art, x: 40, y: 60, layer: box })` |
+| `anchorOffsetX`、`skewX`、`getBounds()`、`localToGlobal()`、`getChildByName()`、`setChildIndex()`、`beginGradientFill()` | 不变。`swapChildren` 写成两次 `setChildIndex`。有一处例外：原作的 eui 部件如果写了 `left`、`right`、`horizontalCenter`，或者放在 `HorizontalLayout` 这类布局里，只改 `anchorOffsetX` 是看不出移动的，因为 eui 在同一帧就重新排版，把位置补了回来。新工程里它会真的移开。原作里看不到的抖动，重写时不要加 |
+| `hitTestPoint(x, y)` | `const at = node.globalToLocal(x, y)`，再和 `node.getBounds()` 比 |
+| `removeChild(node)`、`removeChildren()`、`REMOVED_FROM_STAGE` | `node.dispose()`：里面的东西、监听和动作跟着一起结束。`removeChild` 只是先拿下来，以后还能放回去，动作照样在走。别的事也要跟着一个部件结束，就写 `part.own(done)` |
 | `bitmap.texture = other`、`width`、`height` | `node.textureLease = art; resize(node, 96, 96)` |
-| `scale9Grid` 的 x、y、w、h | `sliced(game, { art, width: 300, height: 90, insets: { left: 24, top: 24, right: 24, bottom: 24 } })`：右边等于图宽 − x − w |
+| `scale9Grid` 的 x、y、w、h | 写死的数已经在 `SLICES` 里，`ui.picture` 自己会用；读不出来的，`design.md` 里点了名。不用 `ui` 时写 `sliced(game, { art, width: 300, height: 90, insets: { left: 24, top: 24, right: 24, bottom: 24 } })`，右边等于图宽 − x − w |
 | `fillMode = 'repeat'` | `tiled(game, { art, width: 720, height: 64 })` |
 | `Shape`、`graphics` | `game.sprite(g => g.beginFill(0x120e30, 0.7).drawRect(0, 0, 100, 40).endFill(), box)` |
 | 圆、曲线 | 画法不变，加上 `shape.graphics.smoothing = 0.5`，否则边缘是硬的。它按节点自己的单位算，缩小显示的要给大一些 |
@@ -527,7 +574,7 @@ part.on(pointer.events.move, ({ payload }) => {
 | 用图形做一张图的 `mask` | `cutOut(game, { art, width: 90, height: 90, layer: box, draw: g => g.drawCircle(45, 45, 44) })`。剪出来的边是硬的，用一圈边框盖住 |
 | 用图形做一组东西的 `mask` | `box.mask = shape` |
 | `cacheAsBitmap` | 去掉。整组一起变淡的：`setEffect(box, { alpha: 0.5 })` |
-| `RenderTexture.drawToTexture` | `await game.browser.textureFromCanvas(await photograph(game, box, { width: 200, height: 180 }))`，原生导出里不能用 |
+| `RenderTexture.drawToTexture` | `await game.browser.textureFromCanvas(await photograph(game, box, { width: 200, height: 180 }))`，原生导出里可能要等一秒以上 |
 | `CustomFilter` | 没有对应的：用图片或序列帧重做效果，并写进记录 |
 | 世界里的 `TextField`、`BitmapText` | `ui.label({ in: box, text: 'Hello', size: 24 })`、`ui.digits({ in: box, text: 12, font: 'num_dmg_fnt' })` |
 
@@ -536,6 +583,7 @@ part.on(pointer.events.move, ({ payload }) => {
 | 白鹭 5 | 白鹭 7 |
 | --- | --- |
 | `Tween.get(node).to({ x: 9 }, 300, Ease.backOut).wait(200).call(done)` | `move(game, node, [{ to: { x: 9 }, seconds: 0.3, ease: 'backOut' }, { wait: 0.2 }, { call: done }])` |
+| `Ease.getPowOut(4)`、`Ease.getBackOut(3)` | 写成函数：`ease: t => 1 - (1 - t) ** 4`、`ease: t => 1 + (t - 1) ** 2 * (4 * (t - 1) + 3)` |
 | `Tween.get(node, { loop: true })`；最后一个参数写 `true` | `move(game, node, [{ to: { alpha: 0 }, seconds: 1 }], { loop: true })`；`replace: true` |
 | 缓动 `left`、`bottom` 或自己的一个数 | `move(game, PLAIN, [{ to: { x: 40 }, seconds: 0.3 }], { owner: part, onChange: () => part.place({ left: PLAIN.x }) })` |
 | `Tween.removeTweens(node)`、`pauseTweens` | `stopMoves(game, node)`、`move(game, node, []).paused = true` |
@@ -546,14 +594,19 @@ part.on(pointer.events.move, ({ payload }) => {
 | `stage.frameRate`、`data-frame-rate` | `src/stage.ts` 里的 `frameRate`，随时可以写 `game.frameRate = 30`。它只管每秒最多画几次，不改快慢。旧游戏按帧数算的事，按它一帧的长度分步做，写法在这张表后面 |
 | `egret.getTimer()` | `game.time * 1000`，暂停时不走 |
 | `MovieClip`、`gotoAndPlay('burst', 1)` | `clip(game, { file: CLIPS.mc_fog_json, name: 'fog', art, layer: box, onEnd: done }).play('burst', 1)` |
-| 粒子 | `createParticleEmitter({ texture: art, maxParticles: 60, rate: 30, lifetime: [0.4, 0.8], speed: [40, 90] })`、`box.addChild(sparks.display)`、`sparks.update(seconds)` |
+| `FRAME_LABEL`、`LOOP_COMPLETE`、`gotoAndStop(3)`、`frameRate` | `onLabel: name => {}`、`onLap: draw`、`mc.stop(3)`、`mc.rate = 10`。`mc.frame`、`mc.frames` 是现在第几幅、一共几幅 |
+| `particle.GravityParticleSystem`、`tiled.TMXTilemap` | 见下一小节“粒子和 Tiled 地图” |
+| 没有配置文件的粒子 | `createParticleEmitter({ texture: art, maxParticles: 60, rate: 30, lifetime: [0.4, 0.8], speed: [40, 90] })`、`box.addChild(sparks.display)`、`sparks.update(seconds)` |
+| `egret.ticker.pause()`、`resume()` | `game.pause()`、`game.resume()`。页面切到后台时自己就会停 |
+| `egret.Video` | `const film = game.scope.use(createBrowserVideo({ assets: game.engine.assets, src: wing.asset('intro_mp4')! }))`、`box.addChild(film.display)`、`void film.play()`、`film.onEnded(done)`，还要在 `update` 里写 `void film.update()`。不写 `muted: false` 就没有声音。小游戏和原生安装包里放不了视频 |
 | `addEventListener(TOUCH_TAP, f, this)` | `game.onTap(node, draw)`。按钮和列表的行有自己的 `onTap` |
-| `TOUCH_BEGIN`、`TOUCH_MOVE`、`TOUCH_END` | `node.on(pointer.events.begin, ({ payload }) => {})`；移动和抬起都交给最初按住的那个 |
+| `TOUCH_BEGIN`、`TOUCH_MOVE`、`TOUCH_END`、`TOUCH_RELEASE_OUTSIDE`、`TOUCH_CANCEL` | `node.touchEnabled = true`、`node.on(pointer.events.begin, ({ payload }) => {})`。之后的事都交给最初按住的那个：先是 `move`，再是 `end`（在它外面抬起也一样）或 `cancel` |
 | `stageX`、`localX`、`touchPointID` | `payload.globalX`、`box.globalToLocal(x, y)`、`payload.session` |
 | 加在舞台上的监听 | `pointer.observe(({ kind, contact }) => {})` |
 | 整组都不接触摸的 `touchEnabled = false` | `box.touchEnabled = false; box.touchChildren = false` |
 | 当成一整块来点的一组东西 | `box.touchEnabled = true; box.touchChildren = false; box.hitArea = { x: 0, y: 0, width: 300, height: 80 }` |
-| 双指；拖进格子 | `game.gestures(box, { pinch: () => {} })`；`game.dragAndDrop()` |
+| 双指、`GestureManager`；拖进格子 | `game.gestures(box, { pinch: ({ scale }) => {}, doubleTap: done, hold: done, swipe: ({ direction }) => {} })`；`game.dragAndDrop()`。`scale` 从两指按下时算起，旧的 `dScale` 是和上一次比 |
+| `mouse.MouseEvent.ROLL_OVER`、`MOUSE_MOVE`、`MOUSE_WHEEL`、`setButtonMode` | 在 `update` 里读：`game.pointer.over(node)`、`game.pointer.x`、`game.pointer.wheel`、`game.canvas.style.cursor = 'pointer'` |
 
 有的规则要在每台电脑上得出同样的结果，这种规则每步走固定的时间，和画面分开：
 
@@ -568,6 +621,37 @@ function update(seconds: number): void {
 }
 ```
 
+### 粒子和 Tiled 地图
+
+粒子编辑器的配置已经写进 `src/data/particles.ts`，`.tmx` 地图各是一个槽位。`src/kit/particles.ts` 和 `src/kit/tilemap.ts` 照旧库的样子显示它们。
+
+```ts
+const file = PARTICLES.fire_json;
+await ui.load(file.picture);
+const fire = particles(game, { file, art: ui.pictures.art(file.picture)!, layer: box, x: 320, y: 500, onEnd: done });
+fire.start(1.5);
+fire.emitterX = 40;
+fire.stop(true);
+
+const cave = tilemap(game, { tiles: await loadTiles(ui, wing.asset('cave_tmx')), layer: box });
+const { column, row } = cave.cellAt(100, 80);
+cave.layer('floor').set(column, row, 0);
+const doors = cave.layer('marks').objects.filter(one => one.type === 'door');
+```
+
+| 白鹭 5 | 白鹭 7 |
+| --- | --- |
+| `start(1500)`、`Event.COMPLETE` | `fire.start(1.5)`，单位是秒；`onEnd: done` |
+| `emitterX`、`gravityY`、`maxParticles`、`startSize` 等 | 名字不变，和配置里一样用毫秒和度 |
+| `changeTexture(texture)` | `fire.art = art` |
+| `getLayers()`、`getObjects()` | `cave.layers`、`cave.layer('marks').objects` |
+| `getTileId(x, y)`，给的是地图上的位置 | 先 `cave.cellAt(x, y)`，再 `cave.layer('floor').at(column, row)` |
+| `setTile(3, 4, 12)`、`clearTile(3, 4)` | `cave.layer('floor').set(3, 4, 12)`、`cave.layer('floor').set(3, 4, 0)` |
+| `getTile(3, 4).properties` | `cave.tileOf(cave.layer('floor').at(3, 4)).properties`。Tiled 里写成 `int`、`bool` 的属性现在就是数字、真假值，不再是文字 |
+| `showHideBackground(true)` | 自己在地图下面画一个矩形，颜色在 `cave.file.backgroundcolor` |
+
+转好的地图是 Tiled 的 JSON 格式，里面的属性 `slot` 写明用哪张图。和旧库一样，图层组不显示，图层的偏移不起作用。图块集的边距和间距不相等时按 Tiled 的规则切图，白鹭 5 不是这样切的。屏幕上最多同时显示约三万格。
+
 ### 骨骼和声音
 
 | 白鹭 5 | 白鹭 7 |
@@ -581,10 +665,16 @@ function update(seconds: number): void {
 | `slot.display = node` | `hero.attach(spark, 'fx')` |
 | `bone.offset`、`invalidUpdate()`、`bone.global` | `hero.nudge('head', { rotation: 10 })`，单位是度；`hero.bone('head')` |
 | `FRAME_EVENT`、`LOOP_COMPLETE`、`COMPLETE` | `hero.onEvent(({ name }) => {})`、`hero.onLoop(done)`、`hero.onEnd(done)` |
+| `SOUND_EVENT`，动画里自带的声音 | `cast.onSound(({ name }) => playSound(name + '_mp3'))`，写一次管所有角色 |
+| 动画里安排的、跳到另一段动画的动作 | 不用写，角色自己会跳 |
+| `armature.containsPoint(x, y)`、`intersectsSegment(0, 0, 90, 40)` | `hero` 上有同样的两个方法，用的是原来画好的碰撞框。框总是跟着骨骼走 |
+| IK、路径约束、曲面 | 都算进了关键帧。要改动作，就直接改骨骼和网格 |
 | 整个人物上的颜色滤镜 | `hero.paint(0xff8080)` |
 | `getTextureDisplay('hat_b')` | `hero.rig.picture('hat_b')` |
 | `sound.play(0, 1)`、`channel.volume` | `playSound('sfx_coin_wav', 0.8)` |
 | 音乐，`play(12, 0)`、`channel.position` | `playMusic('bgm_home_wav', 0.6, 12)`、`musicTime()`；`setMusicVolume(0.3)`、`holdMusic(true)`、`stopMusic()` |
+| 用 `SOUND_COMPLETE` 让音乐重新开始 | 不用写：`playMusic` 自己会循环 |
+| 音效播完的 `SOUND_COMPLETE` | 在 `src/app/sound.ts` 里，`mixer.play(sound, { volume: 0.8 })` 会给出这一次的声音：`void voice.ended.then(done)` |
 
 ## 5. 哪些要保留，白鹭 7 做不到什么
 
@@ -616,7 +706,7 @@ function update(seconds: number): void {
 
 - **`update`、`game.after` 或节点的监听里抛了错，整局游戏就停下。** 按钮、列表和 `src/kit` 的动画里抛错，和白鹭 5 一样只丢掉那一次，页面会知道。
 - **往已经拆掉的东西上写值会报错。** `repeat` 要给 `owner`，`move` 动的是普通对象时也要给；监听用 `part.own` 绑在部件上；每个 `await` 之后先看 `root.isDisposed`。
-- **游戏能运行的时候，才在 Wing 的窗口里打开它。** 舞台一报错，不管是文件写到一半，还是引擎早于 7.5.0，Wing 1.7.0 都会自动修复，可能把 `game.mjs` 换成它自带的一款小游戏。这个文件本来只有一行 `import './src/main.ts';`，从 Git 里恢复它。
+- **游戏能运行的时候，才在 Wing 的窗口里打开它。** 舞台一报错，不管是文件写到一半，还是引擎早于 7.5.0，Wing 都会自动修复，可能把 `game.mjs` 换成它自带的一款小游戏。这个文件本来只有一行 `import './src/main.ts';`，从 Git 里恢复它。
 - 每次换画面，`main.ts` 里的 `setup` 都会再运行一遍，那时旧画面的东西已经全没了。
 - `game.sprite` 做出来的东西跟着画面结束，不跟着它所在的窗口结束。在窗口里写 `box.addChild(new Sprite())`，再往它的 `graphics` 里画：窗口关掉时，它和它身上的动作一起结束。
 - 行会反复使用：在 `onShow` 里加监听，每次都会多加一个。应当在那里设按钮的 `onTap`，或者用列表自己的。上一次往行里放的东西要先拿掉。
@@ -628,6 +718,7 @@ function update(seconds: number): void {
 - 效果的大小按舞台算。节点缩放过，就把它的 `scale` 传进去。
 - `touchChildren = false` 要配 `hitArea`。`pointer.observe` 里抛的错会像没人接住的错误一样报在页面上，触摸照常。
 - 在 `update` 里改的文字晚一帧才画出来。滚动的数字用 `ui.digits`。
+- `main.ts` 里的 `pixelRatio: 'screen'` 要留着。没有它，一个单位最多画两个像素，窗口比设计稿大时，字和图都会发虚。白鹭 5 按屏幕的像素来画。
 - 同样的 `y`，`game.text` 比旧文字低一些，`ui.label` 和旧的一样。
 - 旧的 (0, 0) 是窗口的角，新的是设计稿的角。`ui.screen()` 和窗口一样大。
 - `wing.slot2d` 会让静止的图轻轻起伏。用 `picture` 或 `ui.picture`。
@@ -639,7 +730,7 @@ function update(seconds: number): void {
 
 - `design.md` 表里的每个文件都写好了，没写的在台账里说明了原因。
 - `design/ledger.json` 里每个条目、条目里的每件事都有答案，`review` 说台账完整。
-- 每条路的步骤脚本都跑过 `review`，结果是 `same` 或 `close`，换成更长或更宽的窗口（`--view 720x1560`）和手机的高清屏（`--view 390x844 --density 3`）也一样，而且凡是 `close` 的画面，你都亲眼看过图。
+- 每条路的步骤脚本都跑过 `review`，结果是 `same` 或 `close`，换成更长或更宽的窗口（`--view 720x1560`）和手机的高清屏（`--view 390x844 --density 3`）也一样，而且凡是 `close` 的画面，你都亲眼看过图。宽和高都用双数：白鹭 5 的画布总是双数，窗口是单数时，光是这一点就会让边缘不同。
 - 没有类型错误，没有失败的测试，控制台没有错误，没有缺文件。
 - 图廊、`src/skins/all.ts` 和没有用到的槽位都删掉了。Wing 自己的工程检查没有错误：`curl -s -H "$JSON" -d '{}' $WING/projects/sample-game/health/check`。它关于上线的建议，原作有的才要做。测试在那里运行时，读不到 `assets/` 和 `design/`。
 

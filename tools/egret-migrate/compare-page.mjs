@@ -591,11 +591,20 @@ export function findTargets() {
     return typeof words === 'string' && words ? words.slice(0, 12) : object.name || '';
   };
   const place = (object, kind, name, reach) => {
-    const { x, y } = object.localToGlobal(object.width / 2, object.height / 2);
-    if (!(x > 0 && y > 0 && x < stage.stageWidth && y < stage.stageHeight)) return;
-    let under = stage.$hitTest(x, y);
-    while (under && under !== object) under = under.parent;
-    if (!under) return;
+    const takesPress = ({ x, y }) => {
+      if (!(x > 0 && y > 0 && x < stage.stageWidth && y < stage.stageHeight)) return false;
+      let under = stage.$hitTest(x, y);
+      while (under && under !== object) under = under.parent;
+      return Boolean(under);
+    };
+    let at = object.localToGlobal(object.width / 2, object.height / 2);
+    if (!takesPress(at)) {
+      // A drawing may lie anywhere beside the corner of its object.
+      const { x, y, width, height } = object.getBounds(undefined, false);
+      at = object.localToGlobal(x + width / 2, y + height / 2);
+      if (!takesPress(at)) return;
+    }
+    const { x, y } = at;
     found.push({
       kind,
       name,

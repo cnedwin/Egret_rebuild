@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "A Wing game sounds in its player as it does in a page",
+    "body": "Some sounds of a page were missing once the game was packed. On PC, Android and iOS they are now heard:\n\n- Effects with a `pitch` or `rate` other than 1, whose pitch, pan and volume can change while they play.\n- Effects of `game.sfx.define`, and the music that `game.music` composes.\n- MP3 and Ogg music that goes on from its place after a pause, or begins at a place that the game gives.\n\n`mixer.suspend()` holds every sound in its place until `resume()`. On PC, iOS and HarmonyOS it stopped the music only, and other loops went on.\n\nUp to 32 sounds play at once, as in a page. A player from before this change plays what it played before.\n\niOS does not play Ogg files. A package for iOS now holds them as AAC, so their music is heard there too.\n\nOn HarmonyOS the same holds for WAV files and computed sounds. The system's player plays MP3, Ogg and AAC files there, which now go on from their place but take no `pan`. No HarmonyOS device has run this yet.\n\nThe packer also names the sound files that the chosen platform cannot play, such as AAC on PC, or that no package takes, such as FLAC, with the reason."
+  },
+  "zh": {
+    "title": "Wing 游戏打包后，声音和网页里一样",
+    "body": "有些声音在网页里有，打包后就没有了。现在 PC、Android 和 iOS 上都能听到：\n\n- `pitch` 或 `rate` 不为 1 的音效。播放中可以改变音高、声像和音量。\n- `game.sfx.define` 的音效，以及 `game.music` 现场生成的音乐。\n- MP3 和 Ogg 音乐暂停后从原位置继续，也可以从游戏指定的位置开始。\n\n`mixer.suspend()` 现在让全部声音停在原位，`resume()` 之后接着响。以前在 PC、iOS 和鸿蒙上只有音乐停下，其他循环照响。\n\n同时最多播放 32 个声音，与网页相同。旧播放器仍按原来的方式播放。\n\niOS 不能播放 Ogg 文件。现在 iOS 包把它们存成 AAC，里面的音乐也能听到了。\n\n鸿蒙上的 WAV 和现场算出的声音也是如此。MP3、Ogg 和 AAC 在鸿蒙上由系统播放器播放，现在能从原位置继续，但 `pan` 不起作用。鸿蒙部分还没有在真机上运行过。\n\n打包时还会列出所选平台放不了的声音文件和原因，例如 PC 上的 AAC，以及任何安装包都不收的格式，例如 FLAC。"
+  }
+}

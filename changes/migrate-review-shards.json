@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "`egret-migrate review` finds small moving parts of another shape",
+    "body": "Sparks and leaves fly somewhere else each time a game is played, so `review` does not hold the new game to their places. It took other small moving parts for the same chance: glass that breaks into other shards than in the original counted as `same`. The report now looks at the second run of the original. Where its two runs are alike, small parts that move elsewhere in the new game are `different`, or `close` if they come where they belong a moment earlier or later. Where chance scatters parts, the new game may scatter up to about twice as many of the same kind. With more of them the picture is `close`, and so it is if both runs of the original have such parts and the new game has hardly any."
+  },
+  "zh": {
+    "title": "`egret-migrate review` 能发现形状不同的会动小碎块",
+    "body": "火花和落叶每次玩都飞到不同的地方，所以 `review` 不要求新游戏里它们的位置和原作一样。但它也把别的会动的小东西当成了随机：玻璃碎成和原作不同的形状，也被判成 `same`。现在报告会参考原作的第二遍运行：原作两遍都一样的地方，新游戏里会动的小东西到了别处，就是 `different`；只是早一点或晚一点到位，是 `close`。确实随机的地方，新游戏里同类的小东西不超过平常的两倍左右，都算一致；更多就是 `close`。原作两遍都有、新游戏里却几乎没有的，也是 `close`。"
+  }
+}

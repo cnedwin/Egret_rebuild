@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "An Android game goes on when its window changes, and a warm phone keeps 60 frames",
+    "body": "- **Unfolding the phone, splitting the screen or connecting a gamepad no longer starts the game again.** Android used to close the game and open it anew, and a battle was lost. The game now goes on in the new window, laid out for its size. It also goes on while a window has no size for a moment, or a bar of the system covers all of it.\n- A game on a 120 Hz phone fell from 60 to 30 frames per second when the phone was warm and nobody touched the screen. It stays at 60 there. A phone that is hot, or whose display has no more than 60 Hz, still gets 30."
+  },
+  "zh": {
+    "title": "Android 游戏在窗口变化后继续运行，手机发热时保持 60 帧",
+    "body": "- **展开折叠屏、分屏、接上手柄时，游戏不再重新开始。** 以前 Android 会把游戏关掉再打开，打到一半的战斗就没了。现在游戏在新窗口里继续，并按新的尺寸布局。窗口有一瞬间没有大小，或者被系统栏整个盖住时，游戏也不会停。\n- 在 120 Hz 的手机上，手机发热且没有人碰屏幕时，游戏会从每秒 60 帧掉到 30 帧。现在保持 60 帧。手机很烫，或者屏幕最高只有 60 Hz 时，仍是 30 帧。"
+  }
+}

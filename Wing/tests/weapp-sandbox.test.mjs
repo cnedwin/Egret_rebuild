@@ -332,6 +332,36 @@ for (const name of ['catch-the-moon', 'snow-shrine-3d']) {
   });
 }
 
+// Break caught: the microseconds of a phone's counter handed to the game as milliseconds. The engine lets a frame wait
+// thirty seconds for the GPU, and thirty looks at one slow frame then ended the game.
+test('an exported game counts milliseconds, whatever its phone counts', t => {
+  const projectDir = temporaryGame(t);
+  for (const [platform, name, realm] of [
+    ['wechat', 'wx', '__WING_WECHAT_HOST__'],
+    ['douyin', 'tt', '__WING_DOUYIN_HOST__']
+  ]) {
+    const files = unzipSync(exportWechatMiniGameZip({ ...options, projectDir, platform }));
+    const adapter = strFromU8(files['egret7-weapp-adapter.js']);
+    const counts = api => {
+      const canvas = { getContext: () => canvas };
+      const context = { [name]: { createCanvas: () => canvas, ...api }, setTimeout };
+      vm.runInNewContext(adapter, context);
+      return context[realm].performance.now();
+    };
+    const window = { windowWidth: 390, windowHeight: 844 };
+    const counter = value => ({ getPerformance: () => ({ now: () => value }) });
+    assert.equal(counts({ ...counter(250_000), getSystemInfoSync: () => ({ ...window, platform: 'ios' }) }), 250);
+    assert.equal(
+      counts({ ...counter(250_000), getWindowInfo: () => window, getDeviceInfo: () => ({ platform: 'android' }) }),
+      250
+    );
+    // The developer tools count as a page does.
+    assert.equal(counts({ ...counter(250), getSystemInfoSync: () => ({ ...window, platform: 'devtools' }) }), 250);
+    const before = Date.now();
+    assert.ok(counts({ getSystemInfoSync: () => window }) >= before, 'a phone without a counter has the date');
+  }
+});
+
 test('WeChat projects native image uploads and touch input into the same safe viewport', async t => {
   const files = unzipSync(exportWechatMiniGameZip({ ...options, projectDir: temporaryGame(t) }));
   let down, frame;

@@ -7,6 +7,7 @@ extern crate egret_runtime_native;
 
 mod assets;
 mod audio;
+mod clipboard;
 mod ffi;
 mod fixtures;
 mod gpu;
@@ -14,25 +15,31 @@ mod icon;
 mod images;
 mod js;
 mod json;
+mod languages;
 mod libraries;
 mod memory;
 mod mips;
 mod net;
 mod pads;
 mod pipelines;
+mod pointer;
 mod post;
 mod render2d;
+mod room;
 mod save;
 mod text;
+mod typing;
 mod world3d;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
-use winit::event::{ElementState, MouseButton, WindowEvent};
+use winit::dpi::{PhysicalPosition, PhysicalSize};
+use winit::event::{ElementState, Ime, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
-use winit::window::{Window, WindowId};
+use winit::keyboard::ModifiersState;
+use winit::window::{CursorIcon, Window, WindowId};
 
 /// A fixed-step run's own Date and Math.random(), shared with the browser
 /// comparison page.
@@ -74,8 +81,17 @@ struct Options {
     check_fixtures: Option<PathBuf>,
     /// Headless taps: frame index and logical point, pressed for two frames.
     taps: Vec<(u32, f64, f64)>,
+    /// Headless: the steps of a mouse and its wheel, by frame.
+    mouse_steps: Vec<(u32, pointer::Step)>,
     /// Headless keys: frame index, pressed or released, and the key's code.
     keys: Vec<(u32, bool, String)>,
+    /// Headless: what an input method does, by frame.
+    typing_steps: Vec<(u32, Vec<Ime>)>,
+    /// Headless: the text on the clipboard of the run at its start.
+    clipboard: Option<String>,
+    /// Headless: the size the window takes in a frame, in points of the
+    /// screen, and the pixels of a point where they are others than before.
+    resizes: Vec<(u32, (f64, f64), Option<f64>)>,
     /// Headless: the steps of a scripted pad.
     pad_steps: Vec<pads::Step>,
     /// Headless: write the sound mix here, one frame interval per frame.
@@ -113,7 +129,11 @@ fn usage() -> ! {
         \x20      [--diagnostics] [--post on|off] [--post-look JSON] [--supersample 1|2|auto] [--power high|low]\n\
         \x20      [--swapchain auto|srgb|linear] [--no-dialog] [--test-ca ca.pem] [--warm-pipelines on|off]\n\
         \x20      [--tap FRAME:X:Y ...]   (headless, logical coordinates) [--fixed-step] [--v8-flags \"...\"]\n\
+        \x20      [--mouse FRAME:move|down|up:X:Y[:left|middle|right|back|forward] ...] [--mouse FRAME:leave ...]\n\
+        \x20      [--wheel FRAME:X:Y:DX:DY ...]   (headless, logical coordinates)\n\
         \x20      [--key FRAME:down|up:CODE ...] [--pad FRAME:CONTROL=VALUE ...] [--audio-out mix.wav]   (headless)\n\
+        \x20      [--compose FRAME:TEXT ...] [--commit FRAME:TEXT ...] [--clipboard TEXT]   (headless)\n\
+        \x20      [--resize FRAME:WIDTH:HEIGHT[:PIXELS_PER_POINT] ...]   (headless)\n\
         \x20      egret-desktop --check-fixtures <dir> [--backend ...] [--dx12-compiler ...] [--library-dir <dir> ...]\n\
         \x20      [--allow-software]");
     std::process::exit(2)
@@ -123,8 +143,8 @@ fn parse_options() -> Options {
     let mut options = Options {
         scene: PathBuf::new(), backend: gpu::BackendChoice::Auto, compiler: gpu::ShaderCompiler::Auto, library_dirs: Vec::new(),
         software: false, headless: false, frames: None, screenshot: None, report: None, save_dir: None, scale: 1.0, vsync: true,
-        paced: true, diagnostics: false, check_fixtures: None, taps: Vec::new(), keys: Vec::new(), pad_steps: Vec::new(),
-        audio_out: None,
+        paced: true, diagnostics: false, check_fixtures: None, taps: Vec::new(), mouse_steps: Vec::new(), keys: Vec::new(),
+        typing_steps: Vec::new(), clipboard: None, resizes: Vec::new(), pad_steps: Vec::new(), audio_out: None,
         v8_flags: None, fixed_step: false,
         post: true, post_look: None, supersample: None, power: wgpu::PowerPreference::HighPerformance,
         linear_swapchain: None, dialog: true, test_ca: None, warm_pipelines: true,
@@ -181,6 +201,8 @@ fn parse_options() -> Options {
                     .flatten().filter(|(_, x, y): &(u32, f64, f64)| x.is_finite() && y.is_finite());
                 options.taps.push(tap.unwrap_or_else(|| usage()));
             }
+            "--mouse" => options.mouse_steps.push(pointer::parse_mouse(&value()).unwrap_or_else(|| usage())),
+            "--wheel" => options.mouse_steps.push(pointer::parse_wheel(&value()).unwrap_or_else(|| usage())),
             "--key" => {
                 let value = value();
                 let mut parts = value.splitn(3, ':');
@@ -196,6 +218,10 @@ fn parse_options() -> Options {
                 })();
                 options.keys.push(key.unwrap_or_else(|| usage()));
             }
+            "--compose" => options.typing_steps.push(typing::parse_step(&value(), false).unwrap_or_else(|| usage())),
+            "--commit" => options.typing_steps.push(typing::parse_step(&value(), true).unwrap_or_else(|| usage())),
+            "--clipboard" => options.clipboard = Some(value()),
+            "--resize" => options.resizes.push(parse_resize(&value()).unwrap_or_else(|| usage())),
             "--pad" => options.pad_steps.push(pads::parse_step(&value()).unwrap_or_else(|| usage())),
             "--audio-out" => options.audio_out = Some(PathBuf::from(value())),
             _ => usage(),
@@ -217,6 +243,20 @@ fn parse_options() -> Options {
         usage();
     }
     options
+}
+
+/// `FRAME:WIDTH:HEIGHT[:PIXELS_PER_POINT]`. A side of 0 is that of a window
+/// which is minimised.
+fn parse_resize(text: &str) -> Option<(u32, (f64, f64), Option<f64>)> {
+    let mut parts = text.split(':');
+    let frame = parts.next()?.parse().ok()?;
+    let mut side = || parts.next()?.parse().ok().filter(|side: &f64| (0.0..=8192.0).contains(side));
+    let size = (side()?, side()?);
+    let ratio = match parts.next() {
+        Some(ratio) => Some(ratio.parse().ok().filter(|ratio: &f64| (0.25..=8.0).contains(ratio))?),
+        None => None,
+    };
+    parts.next().is_none().then_some((frame, size, ratio))
 }
 
 /// The folder a game's saves go in: named by the identifier the scene was
@@ -264,6 +304,8 @@ struct SceneFile {
     title: Option<String>,
     /// The scene's icon, a PNG the window shows where the executable has none.
     icon: Option<PathBuf>,
+    /// The size a game was designed in, if it fills whatever window it has.
+    fills: Option<(u32, u32)>,
 }
 
 /// A file name of the scene's folder that its icon may have.
@@ -287,7 +329,32 @@ fn read_scene_file(scene: &Path) -> SceneFile {
         .filter(|title| (1..=128).contains(&title.chars().count()) && !title.chars().any(char::is_control))
         .map(str::to_string);
     let icon = value.get("icon").and_then(|v| v.as_str()).filter(|name| valid_icon_name(name)).map(|name| scene.join(name));
-    SceneFile { frame_rate, post: value.get("post").cloned(), supersample: value.get("supersample").cloned(), id, title, icon }
+    let side = |name: &str| value.get(name).and_then(|v| v.as_f64()).filter(|side| (1.0..=4096.0).contains(side)).map(|side| side as u32);
+    let fills = matches!(value.get("dynamicViewport"), Some(json::Value::Bool(true))).then(|| side("width").zip(side("height"))).flatten();
+    SceneFile { frame_rate, post: value.get("post").cloned(), supersample: value.get("supersample").cloned(), id, title, icon, fills }
+}
+
+/// The size a window opens with, in pixels: that of the game, smaller on a
+/// monitor that has no room for it. The monitor is given by its size and the
+/// pixels in one of its points.
+fn opening_size((width, height): (u32, u32), monitor: Option<(PhysicalSize<u32>, f64)>, scale: f64) -> PhysicalSize<u32> {
+    let (width, height) = (width as f64, height as f64);
+    let fit = monitor.map_or(1.0, |(size, ratio)| {
+        (0.85 * size.width as f64 / width).min(0.85 * size.height as f64 / height).min(scale * ratio)
+    });
+    PhysicalSize::new((width * fit).round() as u32, (height * fit).round() as u32)
+}
+
+/// Where the stage is in a window of this size: all over it for a game that
+/// fills it, and else as large as the window can hold it.
+fn place_stage(runtime: &js::Runtime, logical: (u32, u32), window: (u32, u32), ratio: f64) -> Option<gpu::Viewport> {
+    match runtime.state.borrow_mut().room.as_mut() {
+        Some(room) => {
+            room.measure(window, ratio);
+            Some(room.place())
+        }
+        None => gpu::fit(logical, window),
+    }
 }
 
 /// How far the stage is supersampled in each direction.
@@ -344,10 +411,18 @@ fn text_density(factor: u32, density: f64) -> f64 {
     ((factor as f64 * density * 4.0).round() / 4.0).clamp(2.0, 3.0)
 }
 
+/// The most pixels of a supersampled stage: those of a 4K window of 3840 by
+/// 2400, doubled in each direction. Up to there the working set of the renderer
+/// has room for the planes of a 3D frame with post effects of its own.
+const SUPERSAMPLED_PIXELS: u64 = 4 * 3840 * 2400;
+
 /// The supersampling factor the device can hold for an output size: the
-/// requested one unless the stage would pass the largest texture.
+/// requested one unless the stage would pass the largest texture, or have
+/// more pixels than the renderer has room for.
 fn stage_factor(requested: u32, output: (u32, u32), limit: u32) -> u32 {
-    if output.0.saturating_mul(requested) <= limit && output.1.saturating_mul(requested) <= limit { requested } else { 1 }
+    let (width, height) = (output.0.saturating_mul(requested), output.1.saturating_mul(requested));
+    let fits = width <= limit && height <= limit && u64::from(width) * u64::from(height) <= SUPERSAMPLED_PIXELS;
+    if fits { requested } else { 1 }
 }
 
 /// Window frames drawn before automatic supersampling starts to sample them,
@@ -459,8 +534,9 @@ fn open_pipelines(gpu: &gpu::Gpu, format: wgpu::TextureFormat, ahead: bool, meas
     Some(library)
 }
 
-/// `world3d` says the GPU draws World3D; the scene then declares it.
-fn load_runtime(options: &Options, text_density: f64, world3d: bool) -> Result<js::Runtime, String> {
+/// `world3d` says the GPU draws World3D; the scene then declares it. A game
+/// that fills the window has `room`.
+fn load_runtime(options: &Options, text_density: f64, world3d: bool, room: Option<room::Room>) -> Result<js::Runtime, String> {
     let assets = assets::Assets::open(&options.scene)?;
     let save_dir = options.save_dir.clone().unwrap_or_else(|| default_save_dir(&options.scene));
     let save = save::SaveStore::open(&save_dir);
@@ -474,8 +550,10 @@ fn load_runtime(options: &Options, text_density: f64, world3d: bool) -> Result<j
     if !options.headless {
         state.audio.open_device();
     }
+    state.clipboard = clipboard::Clipboard::own(options.clipboard.clone());
     state.text_density = text_density;
     state.world3d = world3d;
+    state.room = room;
     if let Some(profile) = net::Profile::read(&options.scene)? {
         state.network = Some(net::Network::start(profile, net::Tls::new(options.test_ca.as_deref())?)?);
     }
@@ -547,10 +625,19 @@ struct Measure {
     /// Injected headless touches the scene accepted, of those sent.
     taps_accepted: u32,
     taps_sent: u32,
+    /// What the scene was told of the mouse and of its wheel, how much of
+    /// the first the game heard, and what scrolled something.
+    mouse_sent: u32,
+    mouse_heard: u32,
+    wheel_sent: u32,
+    wheel_taken: u32,
     /// Keys sent to the scene, and those a listener took: Play takes the
     /// arrows, Space, Tab and the keys a game claims.
     keys_sent: u32,
     keys_taken: u32,
+    /// What the scene was told of an input method, and what a field took.
+    typing_sent: u32,
+    typing_heard: u32,
     /// How pads were read, why gilrs did not start, the most connected at
     /// once and the updates the scene was given.
     pad_reader: Option<&'static str>,
@@ -580,6 +667,8 @@ struct Measure {
     /// Frames that started more than STALL_MS after the one before, as JSON
     /// objects.
     stalls: Vec<String>,
+    /// The size of the window and where the stage is in it.
+    window: Option<((u32, u32), gpu::Viewport)>,
     /// The report's `swapchain` value, as JSON: the window's format and
     /// whether the surface or the present shader encodes sRGB.
     swapchain: Option<String>,
@@ -663,6 +752,9 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
     if let Some((factor, (w, h))) = measure.supersample {
         fields.push(format!("\"supersample\":{factor},\"output\":[{w},{h}]"));
     }
+    if let Some(((width, height), place)) = measure.window {
+        fields.push(format!("\"window\":[{width},{height}],\"place\":[{},{},{},{}]", place.x, place.y, place.width, place.height));
+    }
     if let Some(density) = measure.text_density {
         fields.push(format!("\"textDensity\":{density}"));
     }
@@ -694,7 +786,10 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
         fields.push(format!("\"virtualReadyMs\":{ms:.3}"));
     }
     fields.push(format!("\"taps\":{{\"sent\":{},\"accepted\":{}}}", measure.taps_sent, measure.taps_accepted));
+    fields.push(format!("\"mouse\":{{\"sent\":{},\"heard\":{}}}", measure.mouse_sent, measure.mouse_heard));
+    fields.push(format!("\"wheel\":{{\"sent\":{},\"taken\":{}}}", measure.wheel_sent, measure.wheel_taken));
     fields.push(format!("\"keys\":{{\"sent\":{},\"taken\":{}}}", measure.keys_sent, measure.keys_taken));
+    fields.push(format!("\"typing\":{{\"sent\":{},\"heard\":{}}}", measure.typing_sent, measure.typing_heard));
     fields.push(format!("\"gamepads\":{{\"reader\":{},\"error\":{},\"most\":{},\"updates\":{}}}",
         measure.pad_reader.map_or("null".to_string(), json::quote),
         measure.pad_error.as_deref().map_or("null".to_string(), json::quote), measure.pad_most, measure.pad_updates));
@@ -725,7 +820,12 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
                 fields.push(format!("\"worldPipelines\":{world_pipelines}"));
             }
         }
+        fields.push(format!("\"viewport\":{}", state.room.as_ref().map_or("null".into(), room::Room::json)));
         fields.push(format!("\"jsLogLines\":{}", state.logs.len()));
+        fields.push(format!("\"cursor\":{}", state.cursor.as_deref().map_or("null".into(), json::quote)));
+        fields.push(format!("\"textField\":{}",
+            state.field.map_or("null".into(), |field| format!("[{},{},{},{}]", field.x, field.y, field.width, field.height))));
+        fields.push(format!("\"clipboard\":{{\"reads\":{},\"writes\":{}}}", state.clipboard.reads, state.clipboard.writes));
         fields.push(format!("\"audio\":{}", state.audio.describe()));
         if let Some(network) = state.network.as_ref() {
             fields.push(format!("\"network\":{}", network.report()));
@@ -901,7 +1001,10 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
     let (mut post, format) = open_post(look, &gpu, &mut measure);
     let library = open_pipelines(&gpu, format, options.warm_pipelines, &mut measure);
     let started = Instant::now();
-    let mut runtime = match load_runtime(&options, density, gpu.world3d) {
+    let scaled = |(width, height): (u32, u32)|
+        (((width as f64) * options.scale).round() as u32, ((height as f64) * options.scale).round() as u32);
+    let room = scene_file.fills.map(|design| room::Room::new(scaled(design), options.scale));
+    let mut runtime = match load_runtime(&options, density, gpu.world3d, room) {
         Ok(runtime) => runtime,
         Err(error) => {
             finish(&options, report(&options, Some(&gpu), None, &measure, None, None, Some(&error)));
@@ -926,24 +1029,33 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
     let mut stage_size = None;
     let outcome = (|| -> Result<(), String> {
         let started = Instant::now();
-        let (width, height) = wait_ready(&mut runtime, Duration::from_secs(30))?;
+        let mut size = wait_ready(&mut runtime, Duration::from_secs(30))?;
         measure.phases.push(("sceneReady", gpu::elapsed_ms(started)));
-        logical = Some((width, height));
+        logical = Some(size);
         measure.ready_ms = Some(process_start.elapsed().as_secs_f64() * 1000.0);
         measure.virtual_ready_ms = runtime.state.borrow().virtual_ms;
-        let output = (((width as f64) * options.scale).round() as u32, ((height as f64) * options.scale).round() as u32);
-        let factor = stage_factor(factor, output, gpu.device.limits().max_texture_dimension_2d);
-        let stage = gpu::Stage::new(&gpu.device, output.0 * factor, output.1 * factor, format);
-        stage_size = Some((stage.width, stage.height));
-        measure.supersample = Some((factor, output));
-        let mut resolve = (post.is_none() && factor > 1).then(|| post::Resolve::new(&gpu.device));
-        measure.stage_bytes = Some(stage_bytes(&stage, format, output, resolve.is_some()));
+        let (mut window, mut ratio) = (scaled(scene_file.fills.unwrap_or(size)), options.scale);
+        let mut place = runtime.state.borrow().room.as_ref().map_or(gpu::Viewport::whole(window), room::Room::place);
+        let resolves = post.is_none();
+        let mut open_stage = |place: gpu::Viewport, measure: &mut Measure| {
+            let output = (place.width, place.height);
+            let factor = stage_factor(factor, output, gpu.device.limits().max_texture_dimension_2d);
+            let stage = gpu::Stage::new(&gpu.device, output.0 * factor, output.1 * factor, format);
+            stage_size = Some((stage.width, stage.height));
+            measure.supersample = Some((factor, output));
+            measure.stage_bytes = Some(stage_bytes(&stage, format, output, resolves && factor > 1));
+            (stage, factor)
+        };
+        let (mut stage, mut factor) = open_stage(place, &mut measure);
+        let mut resolve = (resolves && factor > 1).then(|| post::Resolve::new(&gpu.device));
         let started = Instant::now();
         publish(&mut runtime, true)?;
         measure.phases.push(("publish", gpu::elapsed_ms(started)));
         measure.published_ms = Some(process_start.elapsed().as_secs_f64() * 1000.0);
         let frames = options.frames.unwrap_or(120);
         let mut pad = None;
+        let (mut mouse, mut modifiers) = (pointer::Mouse::default(), ModifiersState::empty());
+        let (mut method, mut field) = (typing::Method::default(), None);
         if !options.pad_steps.is_empty() {
             measure.pad_reader = Some("script");
         }
@@ -968,30 +1080,61 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
                 return Err(failure);
             }
             let pumped = Instant::now();
+            // Pixels of the window to a unit of the stage.
+            let unit = (place.width as f64 / size.0 as f64, place.height as f64 / size.1 as f64);
             for &(at, x, y) in &options.taps {
                 let phase = if index == at { "down" } else if index == at + 2 { "up" } else { continue };
-                let args = [js::Arg::Text(phase.into()), js::Arg::Number(1.0), js::Arg::Number(x * options.scale),
-                    js::Arg::Number(y * options.scale), js::Arg::Number(output.0 as f64), js::Arg::Number(output.1 as f64)];
+                let args = [js::Arg::Text(phase.into()), js::Arg::Number(1.0), js::Arg::Number(x * unit.0),
+                    js::Arg::Number(y * unit.1), js::Arg::Number(place.width as f64), js::Arg::Number(place.height as f64)];
                 let accepted = runtime.call_bool("EgretDesktopScene", "touch", &args)?;
                 eprintln!("egret: tap {phase} at frame {index} ({x}, {y}) accepted={accepted}");
                 measure.taps_sent += 1;
                 measure.taps_accepted += accepted as u32;
+            }
+            for (at, step) in &options.mouse_steps {
+                if *at == index {
+                    let place = pointer::Place { x: 0.0, y: 0.0, width: place.width as f64, height: place.height as f64 };
+                    step_mouse(&mut runtime, &mut mouse, *step, (unit, ratio), place, pointer::held(modifiers), &mut measure)?;
+                }
             }
             for (at, down, code) in &options.keys {
                 if *at != index {
                     continue;
                 }
                 let phase = if *down { "down" } else { "up" };
-                let sample = key_sample(code, &key_of_code(code), Default::default(), false);
+                // A modifier holds for the keys, the mouse and the wheel until it is let go of.
+                modifiers.set(modifier_of(code), *down);
+                let key = key_of_code(code);
+                let key = if modifiers.shift_key() && key.len() == 1 { key.to_ascii_uppercase() } else { key };
+                let sample = key_sample(code, &key, modifiers, false);
                 let taken = runtime.call_bool("EgretDesktopScene", "keyEvent", &[js::Arg::Text(phase.into()), js::Arg::Json(sample)])?;
                 eprintln!("egret: key {phase} {code} at frame {index} taken={taken}");
                 measure.keys_sent += 1;
                 measure.keys_taken += u32::from(taken);
             }
+            for (_, events) in options.typing_steps.iter().filter(|(at, _)| *at == index) {
+                for event in events {
+                    let told = method.hear(event.clone());
+                    tell_typing(&mut runtime, &method, told, &mut measure)?;
+                }
+                let told = method.settle();
+                tell_typing(&mut runtime, &method, told, &mut measure)?;
+                eprintln!("egret: input method at frame {index} heard={}", measure.typing_heard);
+            }
             if pads::script(&mut pad, &options.pad_steps, index) {
                 runtime.call_void("EgretDesktopScene", "gamepads", &[js::Arg::Json(pads::to_json(pad.as_slice(), false))])?;
                 measure.pad_updates += 1;
                 measure.pad_most = 1;
+            }
+            // What was pressed above was pressed on the stage before it.
+            for &(_, (width, height), pixels) in options.resizes.iter().filter(|(at, ..)| *at == index) {
+                ratio = pixels.unwrap_or(ratio);
+                let asked = ((width * ratio).round() as u32, (height * ratio).round() as u32);
+                if let Some(next) = place_stage(&runtime, size, asked, ratio).filter(|_| asked.0 > 0 && asked.1 > 0) {
+                    (window, place) = (asked, next);
+                    (stage, factor) = open_stage(place, &mut measure);
+                }
+                eprintln!("egret: window at frame {index} {asked:?} by {ratio}, stage {place:?}");
             }
             runtime.state.borrow_mut().audio.advance(1.0 / scene_file.frame_rate);
             let frame_start = Instant::now();
@@ -1008,10 +1151,20 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
             }
             let mut encoder = gpu.device.create_command_encoder(&Default::default());
             capture_and_encode(&mut runtime, index, 1, &stage, &mut encoder, &mut measure)?;
+            size = runtime.state.borrow().ready.unwrap_or(size);
+            logical = Some(size);
+            let now = runtime.state.borrow().field;
+            if now != field {
+                field = now;
+                method.follow(field.map(|field| field.id));
+                eprintln!("egret: text field at frame {index} {field:?}");
+            }
             let encoded = Instant::now();
             if let Some(post) = post.as_mut() {
-                post.encode(&gpu.device, &gpu.queue, &mut encoder, &stage, options.scale * factor as f64, factor);
-            } else if let Some(resolve) = resolve.as_mut() {
+                let density = (place.height * factor) as f64 / size.1 as f64;
+                post.encode(&gpu.device, &gpu.queue, &mut encoder, &stage, density, factor);
+            } else if factor > 1 {
+                let resolve = resolve.get_or_insert_with(|| post::Resolve::new(&gpu.device));
                 resolve.encode(&gpu.device, &mut encoder, &stage, factor);
             }
             let recorded = Instant::now();
@@ -1029,10 +1182,16 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
                 measure.phases.push(("firstFrame", gpu::elapsed_ms(frame_start)));
             }
         }
+        measure.window = Some((window, place));
         if let Some(path) = &options.screenshot {
             let shown = post.as_ref().and_then(|post| post.output())
-                .or_else(|| resolve.as_ref().and_then(|resolve| resolve.output())).unwrap_or(&stage);
-            screenshot(path, &gpu.device, &gpu.queue, shown)?;
+                .or_else(|| resolve.as_ref().filter(|_| factor > 1).and_then(|resolve| resolve.output())).unwrap_or(&stage);
+            if place == gpu::Viewport::whole(window) {
+                screenshot(path, &gpu.device, &gpu.queue, shown)?;
+            } else {
+                let bars = runtime.state.borrow().room.as_ref().map_or(0, |room| room.bars);
+                screenshot(path, &gpu.device, &gpu.queue, &window_picture(&gpu, shown, window, place, bars))?;
+            }
         }
         runtime.state.borrow_mut().audio.finish()
     })();
@@ -1049,12 +1208,67 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
     if failure.is_some() { 1 } else { 0 }
 }
 
+/// What a window shows around a stage that does not fill it, and the stage.
+fn window_picture(gpu: &gpu::Gpu, shown: &gpu::Stage, window: (u32, u32), place: gpu::Viewport, bars: u32) -> gpu::Stage {
+    let picture = gpu::Stage::new(&gpu.device, window.0, window.1, render2d::STAGE_FORMAT);
+    let mut encoder = gpu.device.create_command_encoder(&Default::default());
+    gpu::Presenter::new(&gpu.device, render2d::STAGE_FORMAT)
+        .record(&gpu.device, &gpu.queue, &mut encoder, shown, &picture.view, window, place, bars);
+    gpu.queue.submit([encoder.finish()]);
+    picture
+}
+
+/// Tells the scene what the mouse of a run without a window does. The scale is
+/// how many pixels there are to a unit of the stage and to a point.
+fn step_mouse(runtime: &mut js::Runtime, mouse: &mut pointer::Mouse, step: pointer::Step, (unit, ratio): ((f64, f64), f64),
+    place: pointer::Place, held: u32, measure: &mut Measure) -> Result<(), String> {
+    use pointer::Step;
+    let mut told = Vec::new();
+    match step {
+        Step::Move(x, y) | Step::Press(x, y, ..) | Step::Turn(x, y, ..) => {
+            mouse.moved((x * unit.0, y * unit.1));
+            told.extend(mouse.take_move());
+        }
+        Step::Leave => told.extend(mouse.leave()),
+    }
+    if let Step::Press(_, _, button, down) = step {
+        told.extend(mouse.press(button, down));
+    }
+    for told in told {
+        let heard = pointer::tell(runtime, told, place, held)?;
+        eprintln!("egret: mouse {} ({}, {}) button={} buttons={} heard={heard}", told.kind, told.at.0, told.at.1, told.button, told.buttons);
+        measure.mouse_sent += 1;
+        measure.mouse_heard += u32::from(heard);
+    }
+    if let Step::Turn(_, _, dx, dy) = step {
+        mouse.turn((dx * ratio, dy * ratio));
+    }
+    if let Some((at, by)) = mouse.take_turn() {
+        let taken = pointer::tell_turn(runtime, at, by, place, held)?;
+        eprintln!("egret: wheel ({}, {}) at ({}, {}) taken={taken}", by.0, by.1, at.0, at.1);
+        measure.wheel_sent += 1;
+        measure.wheel_taken += u32::from(taken);
+    }
+    Ok(())
+}
+
+/// Gives the scene what an input method did, if anything.
+fn tell_typing(runtime: &mut js::Runtime, method: &typing::Method, told: Option<typing::Told>, measure: &mut Measure)
+    -> Result<(), String> {
+    let Some(told) = told.filter(|_| method.types()) else { return Ok(()) };
+    measure.typing_sent += 1;
+    measure.typing_heard += u32::from(method.tell(runtime, told)?);
+    Ok(())
+}
+
 struct App {
     options: Options,
     /// The window's title: the game's name, or Egret.
     title: String,
     /// The scene's icon.
     icon: Option<PathBuf>,
+    /// The design of a game that fills the window.
+    fills: Option<(u32, u32)>,
     process_start: Instant,
     frame_interval: Duration,
     runtime: Option<js::Runtime>,
@@ -1085,10 +1299,14 @@ struct App {
     epoch: u32,
     tick: u32,
     next_frame: Instant,
-    pointer: Option<(f64, f64)>,
-    pressed: bool,
+    mouse: pointer::Mouse,
+    /// How far a page scrolls by one notch of the wheel.
+    notch: (f64, f64),
     /// The codes of the keys the scene was told went down and not up.
     keys_down: Vec<String>,
+    /// The input method, and where it was told last that the caret is.
+    method: typing::Method,
+    caret: Option<((i32, i32), (u32, u32))>,
     focused: bool,
     pads: pads::Pads,
     paused: bool,
@@ -1145,26 +1363,83 @@ impl App {
         event_loop.exit();
     }
 
-    fn touch(&mut self, phase: &str) {
-        let (Some(runtime), Some(viewport), Some((x, y))) = (self.runtime.as_mut(), self.viewport, self.pointer) else { return };
-        if !self.published || self.paused {
+    /// Where the stage is in the window, while the scene hears of the mouse.
+    fn stage_place(&self) -> Option<pointer::Place> {
+        let place = |v: gpu::Viewport| pointer::Place { x: v.x as f64, y: v.y as f64, width: v.width as f64, height: v.height as f64 };
+        self.viewport.filter(|_| self.published && !self.paused && self.closing.is_none()).map(place)
+    }
+
+    fn tell_mouse(&mut self, told: Option<pointer::Told>) {
+        let (Some(told), Some(place), Some(runtime)) = (told, self.stage_place(), self.runtime.as_mut()) else { return };
+        let heard = pointer::tell(runtime, told, place, pointer::held(self.modifiers)).unwrap_or(false);
+        self.measure.mouse_sent += 1;
+        self.measure.mouse_heard += u32::from(heard);
+    }
+
+    /// Tells the scene where the mouse went and how far its wheel was turned
+    /// since the last time: once a frame, and before anything that comes
+    /// after them.
+    fn flush_mouse(&mut self) {
+        let moved = self.mouse.take_move();
+        self.tell_mouse(moved);
+        let Some((at, by)) = self.mouse.take_turn() else { return };
+        let (Some(place), Some(runtime)) = (self.stage_place(), self.runtime.as_mut()) else { return };
+        let taken = pointer::tell_turn(runtime, at, by, place, pointer::held(self.modifiers)).unwrap_or(false);
+        self.measure.wheel_sent += 1;
+        self.measure.wheel_taken += u32::from(taken);
+    }
+
+    /// Gives the window the shape of the mouse that the game asked for.
+    fn show_cursor(&mut self) {
+        let (Some(runtime), Some(window)) = (self.runtime.as_ref(), self.window.as_ref()) else { return };
+        let mut state = runtime.state.borrow_mut();
+        if !std::mem::take(&mut state.cursor_asked) {
             return;
         }
-        let args = [
-            js::Arg::Text(phase.into()), js::Arg::Number(1.0), js::Arg::Number(x - viewport.x as f64),
-            js::Arg::Number(y - viewport.y as f64), js::Arg::Number(viewport.width as f64),
-            js::Arg::Number(viewport.height as f64),
-        ];
-        let accepted = runtime.call_bool("EgretDesktopScene", "touch", &args).unwrap_or(false);
-        if phase == "down" {
-            self.pressed = accepted;
-        } else if phase == "up" || phase == "cancel" {
-            self.pressed = false;
+        let name = state.cursor.as_deref().unwrap_or("auto");
+        window.set_cursor_visible(name != "none");
+        window.set_cursor(name.parse::<CursorIcon>().unwrap_or_default());
+    }
+
+    /// Has the input method of the system type in the text field that the
+    /// game has open, where its caret is. A password is typed without one.
+    fn guide_typing(&mut self) {
+        let (Some(runtime), Some(window), Some(place), Some(logical)) =
+            (self.runtime.as_ref(), self.window.as_ref(), self.stage_place(), self.logical) else { return };
+        let field = runtime.state.borrow().field;
+        let typed = self.method.types();
+        if self.method.follow(field.map(|field| field.id)) {
+            if typed {
+                window.set_ime_allowed(false);
+                typing::forget();
+            }
+            window.set_ime_allowed(field.is_some());
+            self.caret = None;
+        }
+        let caret = field.map(|field| field.seen(place, logical));
+        if self.caret != caret {
+            self.caret = caret;
+            if let Some((corner, size)) = caret {
+                window.set_ime_cursor_area(PhysicalPosition::<i32>::from(corner), PhysicalSize::<u32>::from(size));
+            }
         }
     }
 
+    fn tell_typing(&mut self, told: Option<typing::Told>) {
+        if let Some(runtime) = self.runtime.as_mut().filter(|_| self.published && !self.paused) {
+            let _ = tell_typing(runtime, &self.method, told, &mut self.measure);
+        }
+    }
+
+    /// Words that the input method let go of are gone before anything else
+    /// happens.
+    fn settle_typing(&mut self) {
+        let told = self.method.settle();
+        self.tell_typing(told);
+    }
+
     fn cancel_touches(&mut self) {
-        self.pressed = false;
+        self.mouse.cancel();
         if let Some(runtime) = self.runtime.as_mut() {
             if self.published {
                 let _ = runtime.call_void("EgretDesktopScene", "cancelTouches", &[]);
@@ -1172,9 +1447,12 @@ impl App {
         }
     }
 
-    /// Recompute the letterbox; a new viewport retires contacts and the stage.
+    /// Find where the stage is in the window; a new place retires contacts
+    /// and the stage.
     fn layout(&mut self) {
-        let (Some(window), Some(logical)) = (self.window.as_ref(), self.logical) else { return };
+        let (Some(window), Some(runtime), Some(logical)) = (self.window.as_ref(), self.runtime.as_ref(), self.logical) else {
+            return;
+        };
         // Lay out in the configured surface, not the requested window size:
         // after a resize request the window may report its new size before
         // the surface has been reconfigured for it.
@@ -1182,7 +1460,8 @@ impl App {
             let size = window.inner_size();
             (size.width, size.height)
         });
-        let viewport = gpu::fit(logical, size);
+        let viewport = place_stage(runtime, logical, size, window.scale_factor());
+        self.measure.window = viewport.map(|place| (size, place));
         if viewport != self.viewport {
             self.viewport = viewport;
             self.cancel_touches();
@@ -1213,9 +1492,10 @@ impl App {
                     self.paused = hidden;
                     runtime.state.borrow().audio.set_active(!hidden);
                     self.next_frame = Instant::now();
-                    // A paused game lets go of its keys; a resumed one
-                    // is told of the pads again.
+                    // A paused game lets go of its keys and of the mouse; a
+                    // resumed one is told of the pads again.
                     self.keys_down.clear();
+                    self.mouse.cancel();
                     self.pads.changed = true;
                 }
             }
@@ -1297,6 +1577,10 @@ impl App {
         if let Err(error) = capture_and_encode(runtime, index, self.epoch, stage, &mut encoder, &mut self.measure) {
             return self.fail(event_loop, error);
         }
+        // The stage of a game that fills the window has another size since the
+        // window has.
+        let logical = runtime.state.borrow().ready.unwrap_or(logical);
+        self.logical = Some(logical);
         let script = self.measure.capture.last().copied().unwrap_or(0.0);
         self.tick += 1;
         let factor = self.stage_factor;
@@ -1322,7 +1606,8 @@ impl App {
             let view = texture.texture.create_view(&Default::default());
             if let Some(presenter) = self.presenter.as_mut() {
                 let target = (texture.texture.width(), texture.texture.height());
-                presenter.record(&gpu.device, &gpu.queue, &mut encoder, shown, &view, target, viewport);
+                let bars = runtime.state.borrow().room.as_ref().map_or(0, |room| room.bars);
+                presenter.record(&gpu.device, &gpu.queue, &mut encoder, shown, &view, target, viewport, bars);
             }
         }
         gpu.queue.submit([encoder.finish()]);
@@ -1386,12 +1671,21 @@ impl App {
         let winit::keyboard::PhysicalKey::Code(code) = event.physical_key else { return };
         let code = dom_code(code);
         let down = event.state == ElementState::Pressed;
+        let mut key = dom_key(&event.logical_key);
+        // An input method may type something else than what is on the key.
+        let typed = if down { typing::direct::take() } else { None };
+        let typed = typed.filter(|text| *text != key || text.chars().nth(1).is_some());
+        if typed.is_some() {
+            key = "Process".to_string();
+        }
         let held = self.keys_down.iter().position(|held| *held == code);
         // On focus winit presses the keys already held, which the game never
         // saw go down. Only a key the scene holds is released.
         if (down && synthetic) || (!down && held.is_none()) || !self.published || self.paused {
             return;
         }
+        self.flush_mouse();
+        self.settle_typing();
         match (down, held) {
             (true, None) => self.keys_down.push(code.clone()),
             (false, Some(at)) => {
@@ -1399,7 +1693,8 @@ impl App {
             }
             _ => {}
         }
-        self.send_key(&code, &dom_key(&event.logical_key), down, event.repeat);
+        self.send_key(&code, &key, down, event.repeat);
+        self.tell_typing(typed.map(typing::Told::Typed));
     }
 
     fn send_key(&mut self, code: &str, key: &str, down: bool, repeat: bool) {
@@ -1454,6 +1749,17 @@ fn key_sample(code: &str, key: &str, modifiers: winit::keyboard::ModifiersState,
         modifiers.super_key(), repeat)
 }
 
+/// The modifier that a key is, or none.
+fn modifier_of(code: &str) -> ModifiersState {
+    match code {
+        "ShiftLeft" | "ShiftRight" => ModifiersState::SHIFT,
+        "ControlLeft" | "ControlRight" => ModifiersState::CONTROL,
+        "AltLeft" | "AltRight" => ModifiersState::ALT,
+        "MetaLeft" | "MetaRight" => ModifiersState::SUPER,
+        _ => ModifiersState::empty(),
+    }
+}
+
 /// The DOM `key` of a scripted key and of a release on losing focus: the
 /// unshifted text of a letter, a digit or Space, a modifier's name, or else
 /// the code itself, as for the arrows, Enter and Escape.
@@ -1497,9 +1803,17 @@ impl ApplicationHandler for App {
             return;
         }
         // Hidden until the game gives its size, so that the window opens once,
-        // at that size.
-        let attributes = Window::default_attributes().with_title(self.title.as_str())
-            .with_inner_size(winit::dpi::LogicalSize::new(960.0, 640.0)).with_visible(false);
+        // at that size. A game that fills the window is made for the size that
+        // it has from the start.
+        let attributes = Window::default_attributes().with_title(self.title.as_str()).with_visible(false);
+        let attributes = match self.fills {
+            Some(design) => {
+                let monitor = event_loop.primary_monitor().or_else(|| event_loop.available_monitors().next());
+                attributes.with_inner_size(opening_size(design, monitor.map(|monitor| (monitor.size(), monitor.scale_factor())),
+                    self.options.scale.max(1.0)))
+            }
+            None => attributes.with_inner_size(winit::dpi::LogicalSize::new(960.0, 640.0)),
+        };
         let started = Instant::now();
         let window = match event_loop.create_window(attributes) {
             Ok(window) => Arc::new(window),
@@ -1524,7 +1838,9 @@ impl ApplicationHandler for App {
                 let density = text_density(self.factor, self.options.scale.max(1.0) * window.scale_factor());
                 self.measure.text_density = Some(density);
                 let started = Instant::now();
-                let runtime = match load_runtime(&self.options, density, gpu.world3d) {
+                let size = window.inner_size();
+                let room = self.fills.map(|_| room::Room::new((size.width, size.height), window.scale_factor()));
+                let runtime = match load_runtime(&self.options, density, gpu.world3d, room) {
                     Ok(runtime) => runtime,
                     Err(error) => {
                         self.window = Some(window);
@@ -1545,6 +1861,8 @@ impl ApplicationHandler for App {
                 }
                 runtime.state.borrow_mut().renderer = Some(renderer);
                 self.measure.phases.push(("renderer", gpu::elapsed_ms(started)));
+                runtime.state.borrow_mut().clipboard = clipboard::Clipboard::of(&window);
+                typing::direct::listen("WinitView");
                 self.runtime = Some(runtime);
                 self.gpu = Some(gpu);
                 self.surface = surface;
@@ -1589,29 +1907,51 @@ impl ApplicationHandler for App {
                 self.configure();
                 self.layout();
             }
-            WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
-            WindowEvent::CursorMoved { position, .. } => {
-                self.pointer = Some((position.x, position.y));
-                if self.pressed {
-                    self.touch("move");
-                }
+            WindowEvent::ModifiersChanged(modifiers) => {
+                self.flush_mouse();
+                self.modifiers = modifiers.state();
             }
-            WindowEvent::MouseInput { state, button: MouseButton::Left, .. } => match state {
-                ElementState::Pressed if !self.pressed => self.touch("down"),
-                ElementState::Released if self.pressed => self.touch("up"),
-                _ => {}
-            },
+            WindowEvent::CursorMoved { position, .. } => {
+                // The wheel turned where the mouse was.
+                if self.mouse.is_turned() {
+                    self.flush_mouse();
+                }
+                self.mouse.moved((position.x, position.y));
+            }
+            WindowEvent::CursorLeft { .. } => {
+                self.flush_mouse();
+                let left = self.mouse.leave();
+                self.tell_mouse(left);
+            }
+            WindowEvent::MouseInput { state, button, .. } => {
+                self.flush_mouse();
+                self.settle_typing();
+                let told = self.mouse.press(button, state == ElementState::Pressed);
+                self.tell_mouse(told);
+            }
+            WindowEvent::MouseWheel { delta, .. } => {
+                let scale = self.window.as_ref().map_or(1.0, |window| window.scale_factor());
+                self.mouse.turn(pointer::scrolled(delta, scale, self.notch, self.modifiers.shift_key()));
+            }
             WindowEvent::Focused(focused) => {
                 self.focused = focused;
                 self.pads.changed = true;
-                if !focused {
-                    if self.pressed {
-                        self.touch("cancel");
-                    }
+                if focused {
+                    self.notch = pointer::notch();
+                } else {
+                    self.flush_mouse();
+                    let cancelled = self.mouse.cancel();
+                    self.tell_mouse(cancelled);
+                    let left = self.mouse.leave();
+                    self.tell_mouse(left);
                     self.release_keys();
                 }
             }
             WindowEvent::KeyboardInput { event, is_synthetic, .. } => self.key(&event, is_synthetic),
+            WindowEvent::Ime(event) => {
+                let told = self.method.hear(event);
+                self.tell_typing(told);
+            }
             WindowEvent::Occluded(occluded) => {
                 self.occluded = occluded;
                 self.update_hidden();
@@ -1651,16 +1991,14 @@ impl ApplicationHandler for App {
             }
         }
         if !self.published {
-            if let (Some((width, height)), Some(_)) = (ready, self.gpu.as_ref()) {
-                self.logical = Some((width, height));
+            if let (Some(size), Some(_)) = (ready, self.gpu.as_ref()) {
+                self.logical = Some(size);
                 self.measure.ready_ms = Some(self.process_start.elapsed().as_secs_f64() * 1000.0);
                 if let Some(window) = self.window.as_ref() {
-                    // Open at the game's own size, scaled down to fit the monitor.
-                    let fit = window.current_monitor().map(|m| m.size()).map(|s| {
-                        (0.85 * s.width as f64 / width as f64).min(0.85 * s.height as f64 / height as f64).min(self.options.scale.max(1.0) * window.scale_factor())
-                    }).unwrap_or(1.0);
-                    let _ = window.request_inner_size(winit::dpi::PhysicalSize::new(
-                        (width as f64 * fit).round() as u32, (height as f64 * fit).round() as u32));
+                    if self.fills.is_none() {
+                        let monitor = window.current_monitor().map(|monitor| (monitor.size(), window.scale_factor()));
+                        let _ = window.request_inner_size(opening_size(size, monitor, self.options.scale.max(1.0)));
+                    }
                     // Shown once its first frame is presented: building the
                     // pipelines can take a third of a second, during which
                     // a shown window would be white.
@@ -1680,6 +2018,9 @@ impl ApplicationHandler for App {
                 self.next_frame = Instant::now();
             }
         }
+        // Emoji from the character viewer and dictation come without a key.
+        self.settle_typing();
+        self.tell_typing(typing::direct::take().map(typing::Told::Typed));
         self.pads.poll();
         if self.published && !self.paused && self.pads.changed {
             self.send_pads();
@@ -1690,7 +2031,10 @@ impl ApplicationHandler for App {
             if now > self.next_frame + self.frame_interval * 4 {
                 self.next_frame = now + self.frame_interval;
             }
+            self.flush_mouse();
             self.draw(event_loop);
+            self.show_cursor();
+            self.guide_typing();
         }
         let Some(runtime) = self.runtime.as_ref() else { return };
         let state = runtime.state.borrow();
@@ -1755,6 +2099,7 @@ fn main() {
     let frame_rate = scene_file.frame_rate;
     let title = scene_file.title.clone().unwrap_or_else(|| "Egret".to_string());
     let icon = scene_file.icon.clone();
+    let fills = scene_file.fills;
     let event_loop = EventLoop::new().unwrap_or_else(|error| {
         eprintln!("egret: event loop: {error}");
         std::process::exit(1)
@@ -1762,12 +2107,13 @@ fn main() {
     let pads = pads::Pads::open();
     let (pad_reader, pad_error) = (Some(if pads.reading() { "gilrs" } else { "none" }), pads.error.clone());
     let mut app = App {
-        options, title, icon, process_start, frame_interval: Duration::from_secs_f64(1.0 / frame_rate), runtime: None,
+        options, title, icon, fills, process_start, frame_interval: Duration::from_secs_f64(1.0 / frame_rate), runtime: None,
         window: None, gpu: None, surface: None, config: None, presenter: None, stage: None, look, post: None,
         stage_format: render2d::STAGE_FORMAT, factor: mode.factor(), stage_factor: 1,
         adapt: (mode == Supersample::Auto).then(Adapt::default), parts: None, pump_ms: 0.0, resolve: None,
-        viewport: None, logical: None, published: false, epoch: 1, tick: 0, next_frame: Instant::now(), pointer: None,
-        pressed: false, keys_down: Vec::new(), focused: true, pads, paused: false, occluded: false, minimized: false,
+        viewport: None, logical: None, published: false, epoch: 1, tick: 0, next_frame: Instant::now(),
+        mouse: pointer::Mouse::default(), notch: pointer::notch(), keys_down: Vec::new(),
+        method: typing::Method::default(), caret: None, focused: true, pads, paused: false, occluded: false, minimized: false,
         modifiers: Default::default(),
         closing: None, measure: Measure { supersample_mode: Some(mode.name()), pad_reader, pad_error, ..Measure::default() },
         failure: None, exit_code: 0, ended: false, reveal: None, proxy: event_loop.create_proxy(),
@@ -1890,6 +2236,44 @@ mod tests {
     }
 
     #[test]
+    fn a_game_that_fills_the_window_says_the_size_that_it_was_designed_in() {
+        let dir = std::env::temp_dir().join(format!("egret-fills-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for (text, fills) in [
+            ("{\"dynamicViewport\":true,\"width\":720,\"height\":1280}", Some((720, 1280))),
+            ("{\"dynamicViewport\":false,\"width\":720,\"height\":1280}", None),
+            ("{\"width\":720,\"height\":1280}", None),
+            ("{\"dynamicViewport\":true,\"width\":720}", None),
+            ("{\"dynamicViewport\":true,\"width\":0,\"height\":5000}", None),
+        ] {
+            std::fs::write(dir.join("desktop-scene.json"), text).unwrap();
+            assert_eq!(read_scene_file(&dir).fills, fills, "{text}");
+        }
+        std::fs::remove_file(dir.join("desktop-scene.json")).unwrap();
+        std::fs::remove_dir(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_window_opens_as_large_as_the_game_or_as_the_monitor_has_room_for() {
+        let monitor = |width, height, ratio| Some((PhysicalSize::new(width, height), ratio));
+        let open = |design, monitor, scale| <(u32, u32)>::from(opening_size(design, monitor, scale));
+        // Two pixels to the point, as the game asks for one unit in a point.
+        assert_eq!(open((1280, 720), monitor(5120, 2880, 2.0), 1.0), (2560, 1440));
+        assert_eq!(open((1280, 720), monitor(5120, 2880, 2.0), 1.5), (3840, 2160));
+        assert_eq!(open((720, 1280), monitor(1920, 1080, 1.0), 1.0), (516, 918));
+        assert_eq!(open((720, 1280), None, 1.0), (720, 1280));
+    }
+
+    #[test]
+    fn a_run_without_a_window_is_given_the_sizes_of_one() {
+        assert_eq!(parse_resize("30:1000:500.5"), Some((30, (1000.0, 500.5), None)));
+        assert_eq!(parse_resize("0:0:0:1.25"), Some((0, (0.0, 0.0), Some(1.25))));
+        for text in ["", "3", "3:100", "3:-1:100", "3:100:100:0", "3:100:100:2:1", "a:100:100", "3:NaN:100", "3:9000:100"] {
+            assert_eq!(parse_resize(text), None, "{text}");
+        }
+    }
+
+    #[test]
     fn a_failure_dialog_leaves_the_stack_out_and_speaks_the_player_s_language() {
         let failure = js::explain_failure(
             "NotSupportedError: Shared game requires unsupported capabilities: world3d\n    at start (game.js:1:2)\n    at run (game.js:3:4)".into(),
@@ -1996,5 +2380,19 @@ mod tests {
         assert_eq!(Supersample::Auto.name(), "auto");
         assert_eq!(text_density(Supersample::Auto.factor(), 1.5), 3.0);
         assert_eq!(text_density(1, 1.5), 2.0);
+    }
+
+    #[test]
+    fn a_stage_is_supersampled_while_the_device_and_the_renderer_have_room() {
+        // Windows over the whole of a laptop, and of a 4K display of either shape.
+        for output in [(1, 1), (3456, 2234), (3840, 2160), (3840, 2400), (2160, 3840)] {
+            assert_eq!(stage_factor(2, output, 16384), 2);
+            assert_eq!(stage_factor(1, output, 16384), 1);
+        }
+        // Those of a 5K, a 6K and an 8K display, which are as fine without it, and one past the largest texture.
+        for output in [(5120, 2880), (6016, 3384), (7680, 4320), (8193, 100), (u32::MAX, u32::MAX)] {
+            assert_eq!(stage_factor(2, output, 16384), 1);
+        }
+        assert_eq!(stage_factor(2, (3840, 2160), 4096), 1);
     }
 }

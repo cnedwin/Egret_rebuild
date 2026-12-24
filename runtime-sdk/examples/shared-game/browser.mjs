@@ -54,12 +54,15 @@ async function launch() {
     run.adapter=await createReferenceBrowserHost(project,life.signal,new URL('./',location.href),backend);
     life.signal.throwIfAborted();
     const alpha=worldMode?'premultiplied':'opaque';
-    const effects=project.nativeCapabilities.required.some(id=>id==='ui.alphaMask'||id==='ui.affineClip'||id==='ui.spineTintScreen');
-    run.hud=backend==='webgpu'?createSharedWebGPUHost({canvas:hud,pixelRatio:1,outputAlpha:alpha,enableEffects:effects,enableReadback:true}):
-      createSharedWebGL2Host({canvas:hud,pixelRatio:1,outputAlpha:alpha,enableEffects:effects,enableReadback:true});
+    const effects=project.nativeCapabilities.required.some(id=>id==='ui.alphaMask'||id==='ui.affineClip'||id==='ui.spineTintScreen'||id==='ui.groupErase');
+    const options={canvas:hud,pixelRatio:1,outputAlpha:alpha,blendSpace:project.blendSpace,enableEffects:effects,enableReadback:true};
+    run.hud=backend==='webgpu'?createSharedWebGPUHost(options):createSharedWebGL2Host(options);
     await run.hud.start();
     life.signal.throwIfAborted();
-    run.game=await openGame(run.adapter.host,{capabilities:run.adapter.host.capabilities,...(worldMode&&{world3D:{kind:'browser'}}),
+    const capabilities=[...run.adapter.host.capabilities,...(project.blendSpace==='srgb'?['ui.srgbBlend']:[])];
+    run.game=await openGame(run.adapter.host,{capabilities,...(worldMode&&{world3D:{kind:'browser'}}),
+      // A host of the engine draws the frames as they are captured. A Wing game changes its own for a native player.
+      present:frame=>frame,
       state:value=>{observe.state=structuredClone(value);}});
     life.signal.throwIfAborted();
     if(worldMode) {
@@ -98,7 +101,7 @@ async function launch() {
       if(document.hidden||run.hud.getStatus().pendingFrames!==0)return;
       try {
         run.adapter.tick();
-        const captured=run.game.capture(frameId++);
+        const id=frameId++,captured=run.game.present?.(id)??run.game.capture(id);
         let worldAccepted=true;
         if(run.renderer) {
           const drawn=drawReferenceWorld(run.renderer,run.game.currentWorld3D(),project,run.output);

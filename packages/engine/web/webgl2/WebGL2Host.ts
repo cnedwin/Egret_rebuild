@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { AwakeWait } from '../shared/awakeWait.js';
 import { deferred } from '../shared/sharedHostDeferred.js';
 import { SharedLayerLedger2D } from '../shared/sharedLayerLedger2D.js';
 import type { SharedLayerSlot2D, SharedLayerWrite2D } from '../shared/sharedLayerLedger2D.js';
@@ -139,6 +140,8 @@ const schedule = globalThis.setTimeout.bind(globalThis),
   cancel = globalThis.clearTimeout.bind(globalThis);
 const invoke = Reflect.apply;
 const clock = (): number => performance.now();
+/** How long the fence of a frame or an upload is waited for before its Host gives up. */
+const FENCE_WAIT_MS = 30000;
 const TIMING_CAPACITY = 2048;
 const TIMING_PHASES = [
   'texture-prepare',
@@ -375,7 +378,8 @@ interface Record2D {
   sync: GLNativeOwner | undefined;
   failure: unknown;
   retired: boolean;
-  deadline: number;
+  /** How long its fence is waited for. */
+  wait: AwakeWait;
   layerWrite?: LayerWrite;
   layerReads?: LayerRead[];
   upload?: UploadWork;
@@ -468,7 +472,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   private resolveVAO: WebGLVertexArrayObject | undefined;
   private pump: ReturnType<typeof schedule> | undefined;
   private restoreTimer: ReturnType<typeof schedule> | undefined;
-  private restoreDeadline = 0;
+  private restoreWait: AwakeWait | undefined;
   private restoreAttempt = false;
   private removeListeners: (() => void) | undefined;
   private unsafe = false;
@@ -639,7 +643,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     }
     // The captured native loss observation may itself reenter the Host.
     this.generationState(token);
-    if (this.state === 'restoring' && clock() >= this.restoreDeadline) throw glFailure('WEBGL2_RESTORE_TIMEOUT');
+    if (this.state === 'restoring' && this.restoreWait!.isOver()) throw glFailure('WEBGL2_RESTORE_TIMEOUT');
   }
   private note(
     code: WebGL2HostErrorCode,
@@ -785,6 +789,19 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     b = true;
     add('webglcontextrestored', restored);
   }
+  private watchRestore(wait: AwakeWait): void {
+    this.restoreTimer = schedule(() => {
+      this.restoreTimer = undefined;
+      if (this.state !== 'lost' && this.state !== 'restoring') return;
+      if (!wait.isOver()) {
+        this.watchRestore(wait);
+        return;
+      }
+      const failure = this.note('WEBGL2_RESTORE_TIMEOUT', undefined, 'restore');
+      this.state = 'failed';
+      this.ready!.reject(failure);
+    }, wait.nextLookMs);
+  }
   private onLoss(): void {
     if (this.state === 'closed' || this.state === 'lost' || this.lossToken === this.token) return;
     const wasClosing = this.state === 'closing',
@@ -814,14 +831,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       this.state = 'lost';
       this.ready = deferred<void>();
       this.restoreAttempt = false;
-      this.restoreDeadline = clock() + this.options.restoreTimeoutMs;
-      this.restoreTimer = schedule(() => {
-        this.restoreTimer = undefined;
-        if (this.state !== 'lost' && this.state !== 'restoring') return;
-        const failure = this.note('WEBGL2_RESTORE_TIMEOUT', undefined, 'restore');
-        this.state = 'failed';
-        this.ready!.reject(failure);
-      }, this.options.restoreTimeoutMs);
+      this.restoreWait = new AwakeWait(this.surface, this.options.restoreTimeoutMs, clock);
+      this.watchRestore(this.restoreWait);
     } else {
       this.state = wasClosing ? 'closing' : wasStopped ? 'stopped' : 'failed';
       this.ready?.reject(cause);
@@ -846,7 +857,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     try {
       if ((restoring && this.state !== 'restoring') || (!restoring && this.state !== 'starting'))
         throw this.stateError();
-      if (restoring && (clock() >= this.restoreDeadline || this.records.size || this.unsafe))
+      if (restoring && (this.restoreWait!.isOver() || this.records.size || this.unsafe))
         throw glFailure('WEBGL2_RESTORE_TIMEOUT');
       if (this.generation >= Number.MAX_SAFE_INTEGER || (restoring && this.attempt >= Number.MAX_SAFE_INTEGER))
         throw glFailure('WEBGL2_GENERATION_EXHAUSTED');
@@ -1645,7 +1656,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       sync: undefined,
       failure: undefined,
       retired: false,
-      deadline: 0
+      wait: this.fenceWait()
     };
     record.upload = {
       control,
@@ -1920,7 +1931,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       try {
         this.detachContainers(native);
         record.sync = native.create('Sync');
-        record.deadline = clock() + 30000;
+        record.wait = this.fenceWait();
         native.gl.flush();
         native.check();
       } catch (cause) {
@@ -2045,7 +2056,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       sync: undefined,
       failure: undefined,
       retired: false,
-      deadline: clock() + 30000
+      wait: this.fenceWait()
     };
     for (const lease of plan.leases) record.leases[lease.requestId] = lease;
     this.records.add(record);
@@ -2175,7 +2186,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       try {
         this.detachContainers(native);
         record.sync = native.create('Sync');
-        record.deadline = clock() + 30000;
+        record.wait = this.fenceWait();
         gl.flush();
         native.check();
       } catch (cause) {
@@ -2651,6 +2662,9 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     this.settledHandles.add(handle);
     if (!safe) this.unsafe = true;
   }
+  private fenceWait(): AwakeWait {
+    return new AwakeWait(this.surface, FENCE_WAIT_MS, clock);
+  }
   private schedulePump(): void {
     if (
       this.pump !== undefined ||
@@ -2742,7 +2756,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         }
         if (!record.sync) continue;
         try {
-          if (clock() >= record.deadline) throw glFailure('WEBGL2_SYNC_TIMEOUT');
+          if (record.wait.isOver()) throw glFailure('WEBGL2_SYNC_TIMEOUT');
           const native = record.native,
             gl = native.gl,
             started = native.startTiming();
@@ -2754,7 +2768,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
             native.finishTiming('fence-poll', started);
           }
           if (result === gl.TIMEOUT_EXPIRED) {
-            if (clock() < record.deadline) continue;
+            if (!record.wait.isOver()) continue;
             throw glFailure('WEBGL2_SYNC_TIMEOUT');
           }
           if (result !== gl.ALREADY_SIGNALED && result !== gl.CONDITION_SATISFIED)
@@ -2765,7 +2779,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
           } finally {
             native.finishTiming('completion-error-query', checked);
           }
-          if (clock() >= record.deadline) throw glFailure('WEBGL2_SYNC_TIMEOUT');
+          if (record.wait.isOver()) throw glFailure('WEBGL2_SYNC_TIMEOUT');
           if (work && !work.control.transferred) {
             const sync = record.sync;
             record.sync = undefined;
@@ -2814,7 +2828,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
                 bytes[a] = bytes[b]!;
                 bytes[b] = temp;
               }
-            if (clock() >= record.deadline) throw glFailure('WEBGL2_SYNC_TIMEOUT');
+            if (record.wait.isOver()) throw glFailure('WEBGL2_SYNC_TIMEOUT');
             record.readback = Object.freeze({
               generation: record.generation,
               serial: record.serial,

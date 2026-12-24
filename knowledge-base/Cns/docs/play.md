@@ -58,7 +58,7 @@ await play({
 | 选项 | 含义 | 不给时 |
 | --- | --- | --- |
 | `width`、`height` | 舞台大小，使用游戏自己的单位：大于 0 的整数。画布会缩放以适应页面，并保持这个比例 | 必填 |
-| `background` | 每帧清除成的颜色。舞台铺满窗口时，边上可能剩下不到一个单位的细缝，也是这个颜色 | 黑色 |
+| `background` | 每帧清除成的颜色。舞台铺满窗口时，画布后面也是这个颜色 | 黑色 |
 | `transparent` | `true` 时每帧清为透明，页面上位于画布下面的内容会透出来 | 绘制背景色 |
 | `audio` | 内置音效和音乐；`true` 要求 Web Audio，`false` 交给游戏自行管理 | 有可用实时 Web Audio 构造器时自动启用 |
 | `setup(game)` | 搭建游戏；可以是 `async` | 什么都不搭建 |
@@ -113,7 +113,7 @@ const game = await play({ width: 720, height: 1280, frameRate: 30, setup, update
 game.frameRate = game.load('frameRate', 30);
 ```
 
-不写 `frameRate` 时，屏幕每显示一帧，游戏就更新并绘制一次，120 赫兹的手机上就是每秒 120 次。写 `frameRate: 30`，每秒最多取其中 30 帧，手机省电，也不容易发烫。7.4.0 之后的引擎才有这个选项。
+不写 `frameRate` 时，屏幕每显示一帧，游戏就更新并绘制一次，120 赫兹的手机上就是每秒 120 次。写 `frameRate: 30`，每秒最多取其中 30 帧，手机省电，也不容易发烫。引擎 7.5.0 起有这个选项。
 
 - **游戏的快慢不变。** `update(seconds)` 收到的是距上一次更新的时间，补间、计时器和声音都按时钟走。每次更新移动固定距离的东西，30 帧时的速度只有 60 帧时的一半：请乘以 `seconds`。
 - **它是设置，不是一局里的状态。** 随时可以给 `game.frameRate` 赋值；`undefined` 表示不限制，`game.restart()` 以后保持不变。不是 10 到 1000 之间的数，会以 `PLAY_OPTIONS_INVALID` 被拒绝。
@@ -478,7 +478,7 @@ if (game.wakeLock === 'denied') game.toast('屏幕可能会变暗');
 game.keepAwake(false);                                        // 场景结束时
 ```
 
-`game.keepAwake(on)` 在调用之内请求页面的屏幕唤醒锁（`navigator.wakeLock`），所以在一次点击中调用时，请求也在这次点击之内发出。锁已持有或正在请求时再次请求，不会再发出请求。页面隐藏时浏览器会释放这把锁，页面重新显示时 Play 会再次请求。返回的 promise 在平台答复后给出结果，`game.wakeLock` 随时可以读取：`'held'`；平台尚未答复时，以及页面刚重新显示、还未再次请求时为 `'pending'`；`'hidden'`；平台拒绝或收回这把锁时为 `'denied'`；页面没有这把锁时为 `'unavailable'`（浏览器不支持，或页面通过普通 HTTP 从 `localhost` 以外的主机提供），以及 `'off'`。不会有异常抛进游戏；没有这把锁时，屏幕按系统的设置变暗。重新开始（restart）不改变这把锁，`dispose` 会释放它。在[微信小游戏](wechat-minigame.md)中，同一调用通过 `wx.setKeepScreenOn` 保持屏幕常亮。不使用 `play` 的游戏使用[浏览器工具包](game-kit.md)的 `createBrowserWakeLock`。
+`game.keepAwake(on)` 在调用之内请求页面的屏幕唤醒锁（`navigator.wakeLock`），所以在一次点击中调用时，请求也在这次点击之内发出。锁已持有或正在请求时再次请求，不会再发出请求。页面隐藏时浏览器会释放这把锁，页面重新显示时 Play 会再次请求。返回的 promise 在平台答复后给出结果，`game.wakeLock` 随时可以读取：`'held'`；平台尚未答复时，以及页面刚重新显示、还未再次请求时为 `'pending'`；`'hidden'`；平台拒绝或收回这把锁时为 `'denied'`；页面没有这把锁时为 `'unavailable'`（浏览器不支持，或页面通过普通 HTTP 从 `localhost` 以外的主机提供），以及 `'off'`。不会有异常抛进游戏；没有这把锁时，屏幕按系统的设置变暗。重新开始（restart）不改变这把锁，`dispose` 会释放它。在[微信小游戏](wechat-minigame.md)中，同一调用通过 `wx.setKeepScreenOn` 保持屏幕常亮；在 [Wing 的手机安装包](wing-mobile-builds.md)中，由手机系统保持常亮。不使用 `play` 的游戏使用[浏览器工具包](game-kit.md)的 `createBrowserWakeLock`。
 
 `tests/web/browser-wake-lock.test.mjs` 和 `tests/native/wechat-keep-awake.test.mjs` 在 Node 中针对测试自己的页面和 `wx` 运行：它们检查向唤醒锁和 `wx` 请求了什么、何时请求。先构建工作区，再运行 `node tests/web/play-keep-awake-browser.mjs <Playwright index.mjs 的绝对路径> <新的输出目录的绝对路径> <浏览器可执行文件的绝对路径>`。该测试夹具在真实浏览器中启动 Play，用它自己编写的唤醒锁代替页面原有的唤醒锁，检查 `keepAwake`、`restart` 和 `dispose` 向它请求了什么。两者都不能说明手机屏幕确实保持常亮；Android Chrome、iOS Safari 和手机上的微信要在手机上检查。
 

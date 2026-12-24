@@ -1189,6 +1189,29 @@ public final class ProjectReplayTapeTest {
         for(float v:new float[]{1,.5f,1,1,.2f,0,0})b.putFloat(v);
         return b.array();
     }
+    /** A group whose only draw takes away from it. */
+    private static byte[] erasePacket(int id){
+        byte[] old=isolatedPacket(id);
+        ByteBuffer b=ByteBuffer.allocate(24+8+28+68+4).order(ByteOrder.LITTLE_ENDIAN);
+        b.put(old,0,24).putInt(0,0x38524745);
+        b.putInt(0).putInt(8).put(old,24,28).putInt(4096).put(old,56,64).putInt(129);
+        return b.array();
+    }
+    private static void groupEraseReplay(File file)throws Exception{
+        ProjectReplayTape.Recorder tape=new ProjectReplayTape.Recorder(W,H);
+        byte[] valid=erasePacket(0);
+        for(int blend:new int[]{4,8,512,1024}){
+            byte[] bad=valid.clone();ByteBuffer.wrap(bad).order(ByteOrder.LITTLE_ENDIAN).putInt(60,4096|blend);
+            reject(()->tape.add(new PlayerGraphics.Frame(1,bad,Collections.emptyMap())));
+        }
+        // The stage itself has nothing under it to show.
+        byte[] bare=tintPacket(0,false);ByteBuffer.wrap(bare).order(ByteOrder.LITTLE_ENDIAN).putInt(32,4096|2048);
+        reject(()->tape.add(new PlayerGraphics.Frame(1,bare,Collections.emptyMap())));
+        require(tape.size()==0);
+        for(int i=0;i<ProjectReplayTape.FRAMES;i++)tape.add(new PlayerGraphics.Frame(7,erasePacket(i),Collections.emptyMap()));
+        tape.write(file);
+        require(Arrays.equals(ProjectReplayTape.read(file,W,H).frame(1,5).bytes,erasePacket(1)));
+    }
     private static void spineTintReplay(File file)throws Exception{
         ProjectReplayTape.Recorder rejected=new ProjectReplayTape.Recorder(W,H);
         byte[] valid=tintPacket(0,false);
@@ -1281,6 +1304,7 @@ public final class ProjectReplayTapeTest {
             maskReplay(file);
             affineReplay(file);
             spineTintReplay(file);
+            groupEraseReplay(file);
             expandedBudget();
             residentReplay(file);
             skinnedReplay(file);

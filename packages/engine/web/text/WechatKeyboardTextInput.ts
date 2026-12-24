@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Text input in a WeChat mini game, through the keyboard WeChat shows with its own field: wx.showKeyboard, and the
 // keyboard's input, confirm and complete events. It gives a game the same object as createBrowserTextInput, so one
-// game can type into a page's field in a browser and into WeChat's keyboard in a mini game.
+// game can type into a page's field in a browser and into WeChat's keyboard in a mini game. A Douyin mini game has the
+// same calls under the name tt.
 import { EgretError } from '@egret/runtime';
 import type {
   BrowserTextInput,
@@ -38,7 +39,7 @@ export interface WechatKeyboard {
 }
 /** WeChat text input to make: the keyboard to use, and where errors of the game's callbacks go. */
 export interface WechatTextInputOptions {
-  /** By default the global `wx`. */
+  /** By default the global `wx`, or `tt` in a Douyin mini game. */
   readonly keyboard?: WechatKeyboard;
   readonly onError?: (error: unknown) => void;
 }
@@ -107,7 +108,8 @@ interface Session {
  */
 export function createWechatTextInput(options: WechatTextInputOptions = {}): BrowserTextInput {
   if (!options || typeof options !== 'object') throw fault('OPTIONS');
-  const keyboard = options.keyboard ?? (globalThis as { readonly wx?: WechatKeyboard }).wx;
+  const { wx, tt } = globalThis as { readonly wx?: WechatKeyboard; readonly tt?: WechatKeyboard };
+  const keyboard = options.keyboard ?? wx ?? tt;
   const onError = options.onError;
   if (
     !keyboard ||

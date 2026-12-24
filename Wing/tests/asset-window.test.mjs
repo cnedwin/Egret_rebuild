@@ -50,7 +50,10 @@ test('large asset lists release distant media, keep focused controls and yield s
   );
   app = await createWingServer({ gamesRoot, port: 0, protectTemplates: true });
   browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
-  const page = await browser.newPage();
+  // The stage shares a thread with the workbench and waits there for the graphics process with each frame. Without a
+  // graphics card a click has waited its full 30 seconds behind it. Nothing here looks at how sharp the picture is, so
+  // draw half as many pixels to a side.
+  const page = await browser.newPage({ deviceScaleFactor: 0.5 });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   const opened = await page.request.post(app.url + '/api/workspace/opened', { data: { projectId } });

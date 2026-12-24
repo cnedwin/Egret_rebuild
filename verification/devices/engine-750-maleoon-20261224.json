@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-24",
+  "device": {
+    "gpu": "Maleoon 910",
+    "os": "HarmonyOS 7.0.0.111",
+    "browser": "Huawei Browser 6.11.2.300, ArkWeb 7.0.0.111 (Chrome 144)",
+    "backend": "WebGL2. The browser offers no WebGPU adapter."
+  },
+  "scope": "The browser checks of the Engine 7.5.0 work on a real Huawei phone, read from the report of the machine that ran them.",
+  "commit": "0d9c86532beeca14610157ef765aeefedecd7f3e",
+  "commitNote": "A head of pull request 943, which main holds as 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141.",
+  "method": "The scripts ran unmodified against a stand-in for Playwright that drives one tab over USB. Pictures were read back from the canvas. Pictures of frames that were left out were read from a screenshot of the phone. The system injected the taps.",
+  "runs": [
+    {
+      "check": "examples/play/verify-shapes-and-effects.mjs",
+      "result": "PASS",
+      "gradientGapOf255": 2.5,
+      "circleEdgePixels": 0.28,
+      "effectGroups": {
+        "drawn": 32,
+        "gapOf255": 0,
+        "thirtyThird": "FRAME_EFFECT_BUDGET, the frame before stays"
+      },
+      "clip": {
+        "triangles": 24000,
+        "pointsChecked": 115150,
+        "wrong": 0
+      },
+      "tooManyTriangles": "FRAME_BUDGET_EXCEEDED, then it recovers"
+    },
+    {
+      "check": "examples/play/verify-png-kinds.mjs",
+      "result": "PASS",
+      "kinds": 22,
+      "largestDifferenceOf255": 2,
+      "damagedFilesRefused": 5
+    },
+    {
+      "check": "tests/web/play-frame-rate-browser.mjs",
+      "result": "PASS",
+      "checks": 24,
+      "framesASecond": {
+        "unlimited": 62.7,
+        "limit60": 59.3,
+        "limit30": 30
+      },
+      "taps": "12 of 12"
+    },
+    {
+      "check": "The scene, standing and drawing checks of examples/play/verify-orientation.mjs",
+      "result": "PASS",
+      "held": "upright",
+      "scenes": "Landscape and portrait games, fit expand and contain, five targets each seen and tapped where expected."
+    }
+  ],
+  "effectGroupCost": "verification/devices/webgl2-effect-queries-maleoon-20261224.json holds the cost of effect groups on this phone.",
+  "notCovered": [
+    "The phone turned on its side",
+    "The stick, a drag, a text field and a notch in a turned game",
+    "WebGPU, which this browser does not offer"
+  ]
+}

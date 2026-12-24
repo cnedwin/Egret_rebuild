@@ -164,6 +164,33 @@ test('where the original does not look like itself, chance decides and the new g
   assert.deepEqual([found.status, found.apart], ['different', true]);
 });
 
+test('sparks may fly elsewhere only as far as the original strews its own', t => {
+  const screen = painter(t),
+    /** Three moments of sparks that fall from their places. */
+    run = (...places) =>
+      screen(...[0, 30, 60].map(fallen => [button, ...places.map(([x, y]) => [x, y + fallen, 24, 24, light])]));
+  const old = run([60, 60], [300, 100], [560, 60]),
+    next = run([60, 60], [420, 100], [560, 300]),
+    judge = again => compareScreens(old, next, { again }).status;
+  assert.equal(judge(run([180, 60], [300, 300], [630, 200])), 'same');
+  // Both runs of the original have them in the same places, so it was not chance that put them elsewhere.
+  assert.equal(judge(run([60, 60], [300, 100], [560, 60])), 'different');
+  // Wherever chance puts them, a new game that has none lacks them.
+  const again = run([180, 60], [300, 300], [630, 200]),
+    without = compareScreens(old, run(), { again });
+  assert.deepEqual([without.status, without.regions.map(one => [one.kind, one.alone])], ['close', [['moves', 'old']]]);
+  assert.equal(compareScreens(old, old, { again }).status, 'same');
+  // One run of the original may have none, and then the new game may be without them as well.
+  assert.equal(compareScreens(old, run(), { again: run() }).status, 'same');
+  assert.equal(compareScreens(run(), run(), { again: old }).status, 'same');
+  // What both runs have in one place was not put there by chance. A new game that only lacks it is told so.
+  const lacking = compareScreens(old, run([300, 100], [560, 60]), { again: run([60, 60], [300, 300], [630, 200]) });
+  assert.deepEqual(
+    [lacking.status, lacking.regions.at(-1).kind, lacking.regions.at(-1).alone],
+    ['close', 'moves', 'old']
+  );
+});
+
 /** A described stage that holds some objects next to each other. */
 const stageWith = (...children) => ({
     stage: [size, size],
@@ -868,7 +895,8 @@ test('an error that only the new game has makes it different, also one that its 
 
 /**
  * A browser as far as a review needs one. The page of a game holds what it answers, by the name of the function that asks
- * it, and `reports`, what it says to the browser. `saved` is what else it answers a player who has been there before.
+ * it, `reports`, what it says to the browser, and `lost`, the addresses that gave it nothing with the error of the
+ * browser. `saved` is what else it answers a player who has been there before.
  */
 const standInBrowser = () => {
   const png = new PNG({ width: 40, height: 40 });
@@ -889,6 +917,9 @@ const open = () => {
       const { saved: more, ...rest } = await (await fetch(url)).json();
       says = { ...rest, ...(saved && more) };
       for (const error of says.reports ?? []) tell.pageerror(error);
+      for (const [address, errorText] of says.lost ?? [])
+        if (address.startsWith('ws')) tell.websocket({ url: () => address, on: (name, run) => run() });
+        else tell.requestfailed({ url: () => address, failure: () => ({ errorText }) });
     },
     evaluate: async run => says[run.name] ?? null
   };
@@ -979,6 +1010,63 @@ test('how the new game drew is told, and so is each steps file when it begins', 
     code: 'REVIEW_INPUT',
     message: /webgpu or webgl2/
   });
+});
+
+test('a report says how each steps file began, and what blurs or shifts all pictures', async t => {
+  const steps = {
+      first: shots('home'),
+      veteran: `export const storage = { save: 'old', skin: '2' };\nexport const query = 'seed=7';\n${shots('home')}`
+    },
+    drawn = fineness => ({ gameState: { ready: true, fineness } });
+  const coarse = await playedWith(t, steps, { next: drawn(0.5), view: '40x41', query: ['key=secret'] });
+  assert.equal(coarse.fineness, 0.5);
+  assert.deepEqual(coarse.starts, [
+    { name: 'first', saved: 0, parameters: ['key'] },
+    { name: 'veteran', saved: 2, parameters: ['seed', 'key'] }
+  ]);
+  const text = reviewText(coarse);
+  assert.match(text, /^The steps began so: first without a save and key in the address; veteran with 2 saved values/m);
+  assert.doesNotMatch(text, /secret/);
+  assert.match(text, /^The new game draws 50% of the pixels .*`pixelRatio: 'screen'`/m);
+  assert.match(text, /^The window has an odd width or height\./m);
+  assert.match(reviewPage(coarse), /veteran 带 2 项存档，网址里有 seed、key。/);
+  // A game may draw finer than the screen, and nothing is wrong with an even window.
+  const fine = reviewText(await playedWith(t, { first: steps.first }, { next: drawn(1.2) }));
+  assert.match(fine, /^The steps began so: first without a save\.$/m);
+  assert.doesNotMatch(fine, /of the pixels that|odd width/);
+});
+
+test('an address that gave nothing is told, for what comes from there is missing in both games alike', async t => {
+  const none = 'net::ERR_NAME_NOT_RESOLVED',
+    old = [
+      ['https://faces.test/7.png?key=secret', none],
+      ['https://faces.test/8.png', none],
+      ['wss://shop.test/goods', none]
+    ],
+    // The page goes away before the last one answers, and the picture in the code never leaves the computer.
+    next = [
+      old[0],
+      ['https://top.test/list', 'net::ERR_FAILED'],
+      ['https://ads.test/', 'net::ERR_ABORTED'],
+      ['data:,x', none]
+    ],
+    told = await playedWith(t, { home: shots('home') }, { old: { lost: old }, next: { lost: next } });
+  assert.equal(told.status, 'same');
+  assert.deepEqual(told.unanswered, {
+    old: ['https://faces.test', 'wss://shop.test'],
+    new: ['https://faces.test', 'https://top.test']
+  });
+  assert.match(
+    reviewText(told),
+    /^Nothing came from https:\/\/faces\.test, wss:\/\/shop\.test \(asked by the original alone\), https:\/\/top\.test \(asked by the new game alone\)\. /m
+  );
+  assert.match(
+    reviewPage(told),
+    /从 https:\/\/faces\.test、wss:\/\/shop\.test（只有原版去取）、https:\/\/top\.test（只有重写版去取） 没有/
+  );
+  const { unanswered, ...quiet } = await playedWith(t, { home: shots('home') });
+  assert.equal(unanswered, undefined);
+  assert.doesNotMatch(reviewText(quiet), /Nothing came from/);
 });
 
 test('a review in which nobody saw the original is not the same', async t => {

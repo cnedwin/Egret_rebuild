@@ -41,8 +41,10 @@ const ALLOWED = {
     'Files of an update slot inside its staging folder before the one rename that publishes it, the rollback archive and the appended crash log; the update state goes through the helper.'
   ],
   'durable-file.mjs': [2, "The helper's own exclusive, flushed temporary and kept-aside files."],
+  'egret5-rewrite.mjs': [1, 'The export of a game that a comparison plays, unpacked again for every comparison.'],
+  'egret5-steps.mjs': [1, "Files that play a rewrite's steps, written again for every comparison."],
   'engine-check.mjs': [2, 'A scratch game in a temporary folder, for the engine check.'],
-  'engine-knowledge.mjs': [2, "Generated guides for an agent's working folder."],
+  'engine-knowledge.mjs': [3, "Generated guides for an agent's working folder, and a module it may copy from there."],
   'engine-packer.mjs': [2, "Packed engine files and the packer's report in its output folder."],
   'engine-versions.mjs': [
     2,
@@ -58,7 +60,6 @@ const ALLOWED = {
     "A guided creation's draft and its generated pictures and sounds, rewritten at each step."
   ],
   'index.mjs': [1, 'An uploaded asset under a new name; manifests, slots and tuning go through the helper.'],
-  'legacy-migrator.mjs': [8, 'A migrated Egret 5 project written into a new folder before it is listed.'],
   'live-insights.mjs': [2, "Players' live data, appended line by line and trimmed when it grows."],
   'local-agents.mjs': [1, "A picture handed to an agent, in the agent's own folder."],
   'mobile-build.mjs': [4, 'Outputs and receipts of a phone build in its output folder.'],

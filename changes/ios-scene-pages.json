@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "An iPhone or iPad game goes on when its next scene shows other pictures",
+    "body": "The iOS app now lets go of the pictures that a game no longer shows before it takes the ones that come in their place. Until now a game stopped with `iOS atlas publication refused` when the pictures of the scene it left and those of the scene it opened were more than 64 MiB together. Each scene may have that much, as on Android and HarmonyOS. Export the game again to have this."
+  },
+  "zh": {
+    "title": "iPhone 和 iPad 游戏换场景时换图片不再中断",
+    "body": "iOS 应用现在先放掉游戏不再显示的图片，再接收换上来的图片。以前离开的场景和打开的场景合起来超过 64 MiB 图片时，游戏会停下，报 `iOS atlas publication refused`。现在每个场景都可以用满这么多，与 Android 和鸿蒙一样。重新导出游戏后生效。"
+  }
+}

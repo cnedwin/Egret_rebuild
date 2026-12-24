@@ -100,7 +100,7 @@ export async function packMigrate(options) {
       for (const name of ['SKILL.md', 'SKILL.zh-CN.md', 'rewrite.md', 'rewrite.zh-CN.md'])
         fs.copyFileSync(path.join(here, 'skill', name), path.join(stage, 'skill', name));
       // What `rewrite` puts into the project it begins.
-      for (const name of ['template', 'template-actors', 'kit'])
+      for (const name of ['template', 'template-actors', 'template-friends', 'kit'])
         fs.cpSync(path.join(here, 'rewrite', name), path.join(stage, 'rewrite', name), { recursive: true });
       fs.copyFileSync(path.join(root, 'LICENSE'), path.join(stage, 'LICENSE'));
       fs.copyFileSync(path.join(root, 'NOTICE'), path.join(stage, 'NOTICE'));

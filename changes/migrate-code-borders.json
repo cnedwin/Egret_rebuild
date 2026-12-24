@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "`egret-migrate rewrite` takes the nine-slice borders that only the code gives",
+    "body": "A game of Egret 5 may say how a picture stretches in its code, as `panel.scale9Grid = new egret.Rectangle(20, 20, 8, 8)`. `rewrite` now finds the pictures that such a line belongs to and writes their borders into `SLICES` in `src/data/pictures.ts`, where `ui.picture` finds them by itself. It follows names in quotes, conditions, and names that callers hand to a function. A line whose picture or numbers are only known while the game runs is named in `design.md` with its file and line, and so is a picture that the original stretches with other borders elsewhere."
+  },
+  "zh": {
+    "title": "`egret-migrate rewrite` 会抽出只写在代码里的九宫边",
+    "body": "白鹭 5 的游戏可能在代码里规定图片怎样拉伸，例如 `panel.scale9Grid = new egret.Rectangle(20, 20, 8, 8)`。现在 `rewrite` 会找出这样一行属于哪些图片，把它们的边写进 `src/data/pictures.ts` 的 `SLICES`，`ui.picture` 自己会用。写在引号里的名字、条件分支里的名字、调用时传进函数的名字都认得出。图片或数字要到运行时才知道的，在 `design.md` 里写明文件和行号；同一张图在原作别处用了不同的边，也会在那里点名。"
+  }
+}
