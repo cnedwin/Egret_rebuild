@@ -231,6 +231,15 @@ export function groundOf({width, height, clearColor, outputAlpha, materials, reg
   let group = STAGE;
   /** The part of a box that is seen, of a draw with these clips in the group that is open. */
   const seenOf = (matrix, rect, clips) => shownOf(matrix, rect, group.clips.length > 0 ? [...clips, ...group.clips] : clips);
+  /** The part of it that is on the stage. Beside the stage nothing is drawn, so nothing there tells what is under a draw. */
+  function groundBoxOf(matrix, rect, clips) {
+    const box = seenOf(matrix, rect, clips);
+    if (box.left < 0) box.left = 0;
+    if (box.top < 0) box.top = 0;
+    if (box.right > width) box.right = width;
+    if (box.bottom > height) box.bottom = height;
+    return box;
+  }
   /** What the colour of a draw is made of, which is the same at all of its places. */
   function lookOf({command:{kind, matrix, opacity, materialIndex, regionIndex, geometryIndex, fillColor, fillAlpha}, rect}) {
     const {light} = materials[materialIndex], tones = codes[materialIndex] ??= [codeOf(light[0]), codeOf(light[1]), codeOf(light[2]), 1];
@@ -415,8 +424,8 @@ export function groundOf({width, height, clearColor, outputAlpha, materials, reg
         const near = (value, size) => Math.max(0, Math.min(size - .5, value));
         for (let i = 0; i < 2 * vertexCount; i += 2 * step)
           look(near(a * positions[i] + c * positions[i + 1] + tx, width), near(b * positions[i] + d * positions[i + 1] + ty, height));
-      } else if (grid) for (const [x, y] of gridOf(seenOf(matrix, rect, clips), grid)) look(x, y);
-      else lookAround(seenOf(matrix, rect, clips), look);
+      } else if (grid) for (const [x, y] of gridOf(groundBoxOf(matrix, rect, clips), grid)) look(x, y);
+      else lookAround(groundBoxOf(matrix, rect, clips), look);
       return {codes:sum.map(value => value / all.length), spread:Math.max(...high.map((value, i) => value - low[i])), all,
         ...(open?.length > 0 && {solid, open})};
     },
@@ -428,7 +437,7 @@ export function groundOf({width, height, clearColor, outputAlpha, materials, reg
     held({matrix, rect, clips}) {
       const sum = [0, 0, 0, 0];
       let most = 0, beyond = 0, through = 0;
-      lookAround(seenOf(matrix, rect, clips), (x, y) => {
+      lookAround(groundBoxOf(matrix, rect, clips), (x, y) => {
         const {all, own} = shownAt(x, y);
         for (let i = 0; i < 4; i++) sum[i] += own[i];
         for (let i = 0; i < 3; i++) beyond += (all[i] + (1 - all[3]) * clear[i] - own[i]) / 3;

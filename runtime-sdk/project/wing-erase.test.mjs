@@ -202,6 +202,25 @@ test('a fill in a group that is laid over the stage as it is looks as in a page 
   for (const ground of [night,day,0xffffff]) assert.ok(Math.max(...await off([ground],0x1d3532,.72,blur))<1,ground.toString(16));
 });
 
+test('what reaches beyond the stage is converted for what is under it on the stage, where alone a page shows it',async()=>{
+  const far = async(build,points)=>{
+    const page = await still(build,{isRaw:true}), player = await still(build);
+    return Math.max(...points.map(([x,y])=>apart(seen(page,x,y,true).codes,seen(player,x,y,false).codes)));
+  };
+  // A dark panel with four rims that has its lower right corner on the stage, and a veil with a faint hole there.
+  for (const effect of [undefined,{colorMatrix:PLAIN}]) assert.ok(await far(({game,add})=>{
+    add(game.ui,graphics=>graphics.beginFill(0xffffff).drawRect(0,0,320,200));
+    add(game.ui,graphics=>{
+      for (const [out,alpha] of [[12,.12],[9,.12],[6,.12],[3,.12],[0,.5]]) graphics.beginFill(0x24423f,alpha).drawRect(-900-out,-600-out,1100+2*out,720+2*out);
+    }).renderEffect = effect;
+  },[[20.3,30.7],[150.3,90.7],[190.3,110.7]])<2);
+  assert.ok(await far(({game,eraser,add})=>{
+    add(game.ui,graphics=>graphics.beginFill(0xf0f0f0).drawRect(0,0,320,200));
+    const dim = add(game.ui,graphics=>graphics.beginFill(0x1d3532,.72).drawRect(-400,-300,1200,900)), hole = add(dim,graphics=>graphics.beginFill(0,.5).drawRect(-900,-600,1100,720));
+    [dim.renderEffect,hole.sharedMaterial] = [{colorMatrix:PLAIN},eraser];
+  },[[20.3,30.7],[190.3,110.7],[290.3,150.7]])<4);
+});
+
 test('a hole in a veil looks in a player as in a page: bright in it, dim beside it, and near that where its edge is soft',async()=>{
   for (const [ground,far] of [[0x203040,1],[0x808080,4],[0xffffff,14]]) for (const name of ['round','rims','side','picture','sparks','trail']) {
     const build = scene(ground,0x1d3532,.72,name), page = await still(build,{isRaw:true}), player = await still(build);
