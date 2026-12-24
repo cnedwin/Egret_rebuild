@@ -110,6 +110,11 @@
       "path": "guide/cards/perf/ready-textures.txt",
       "originRole": "First-party guide card on prepared and writable textures and texture diagnostics; Apache-2.0.",
       "criticalComment": false
+    },
+    {
+      "path": "guide/cards/perf/texture-status.txt",
+      "originRole": "First-party guide card on texture diagnostics and memory pressure; Apache-2.0.",
+      "criticalComment": false
     }
   ],
   "documents": [
