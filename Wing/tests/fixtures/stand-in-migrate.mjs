@@ -62,6 +62,7 @@ process.on('SIGTERM', () => {
 /** Does what the old project asks for in place of the command's work. */
 async function asAsked({ hang, fail }) {
   if (fail === command) refuse('STAND_IN_FAILED', 'The stand-in was told to fail.');
+  if (fail === `${command} breaks off`) throw new TypeError('The stand-in broke off.');
   if (hang !== command) return;
   log({ hanging: true });
   await new Promise(resolve => setTimeout(resolve, 60_000));

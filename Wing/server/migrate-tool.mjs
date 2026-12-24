@@ -332,12 +332,18 @@ export async function runMigrate(tools, command, args, { cwd, signal, onLine = (
       reject(
         new MigrateError(
           said?.code ?? 'MIGRATE_FAILED',
-          said?.message ?? ((told + last).trim().split('\n').slice(-3).join(' ') || `迁移工具意外结束（${code}）`),
+          said?.message ?? (lastWords(told + last) || `迁移工具意外结束（${code}）`),
           { details: said?.details }
         )
       );
     });
   });
+}
+
+/** What a program that broke off wrote last. Node puts the error above the lines that tell where it came from. */
+function lastWords(text) {
+  const lines = text.trim().split('\n');
+  return lines.findLast(line => /^\w*Error(?: \[\w+\])?: ./.test(line)) ?? lines.slice(-3).join(' ');
 }
 
 /** The last line of `text` that is a JSON object. */

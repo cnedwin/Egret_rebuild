@@ -339,6 +339,11 @@ test('without a browser, or where the tool fails, the import says so and claims 
   const failed = await settled(waiting.id);
   assert.deepEqual([failed.state, failed.project, failed.error.code], ['failed', null, 'STAND_IN_FAILED']);
   assert.match(failed.says, /没有做成，停在“建白鹭 7 工程”/);
+  // A tool that breaks off tells no reason of its own, and what Node writes below the error would say nothing.
+  fs.writeFileSync(path.join(source, 'stand-in.json'), JSON.stringify({ fail: 'rewrite breaks off' }));
+  await ask(`/api/egret5/imports/${waiting.id}/resume`, { withoutPlaying: true });
+  const { state, project, error } = await settled(waiting.id);
+  assert.deepEqual([state, project, error.message], ['failed', null, 'TypeError: The stand-in broke off.']);
   const { body: catalog } = await ask('/api/bootstrap');
   assert.ok(!catalog.projects.some(project => project.title === 'Paper Boat'), 'no half-made project is listed');
 });
