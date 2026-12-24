@@ -95,12 +95,15 @@ export function island(g: Game, c: Content) {
     if(c.level.terrain) return carved('island-'+c.level.id,p=>archipelago(p,c.level.landscape,c.level.terrain!),{floats:true}).add(g);
     return carved('island-cape', p => {
         surface(p);
+        // One grain serves both: mottled where a face looks up, as turf, and ribbed down the cliffs. The spring laid on
+        // it next stays clear water.
+        p.m.all().surface('bark');
         capeSpring(p);
         // Shored piers, copper cleats and two ruined signal masts mark the headlands.
         const pier=defineModel('cape-pier',m=>{
             function rail(){
                 const posts=m.row(3,[0,0,.7],()=>{
-                    const post=m.box(.12,.76,.12,0x755c46).ground().move(.78).name('栈柱');
+                    const post=m.box(.12,.76,.12,0x755c46).ground().move(.78).surface('wood').name('栈柱');
                     const cleat=m.prism(.095,.07,brass,5).on(post).sink(.015).name('系缆钉');
                     return m.group(post,cleat);
                 });
@@ -129,13 +132,13 @@ export function island(g: Game, c: Content) {
         const crag=carved('cape-crag',q=>{
             const spine=q.gem([0,.28,0],[.67,.82,.55],0x52636a,[.1,.5,.2]).name('岩脊');
             jewel(q.m,[.42,.38,.39],0x798375).beside(spine,'right',{y:-.18,z:.12}).sink(.50).name('矮石');
-        },{floats:true});
+        },{floats:true,surface:'bark'});
         for(const [x,h,z] of crags) p.m.instance(crag,[x,0,z],[1,h/2.4,1]);
         for (const [x, z, h] of [[-8, -.8, 1.5], [-7.5, -1.3, 1.1], [4.8, -6.3, 1.75], [4.3, -5.8, 1.1], [3.8, 2.1, 1.4], [-4.4, 5.7, 1.1], [-2.5, 4.7, .9], [.3, -8.5, 1.1]]) {
             p.m.instance(pine('cape',0x294e49,0x486958),[x,0,z],[h,h/1.3,h]);
         }
         for (const [x, z, h] of [[-8, 2, 3.2], [-4, 5.4, 3.5], [2.3, -8, 3], [4.5, .8, 2.6]]) {
-            p.drum([x, -3.3, z], [.6, h, .7], 0x3c4f61, 1.8, 5).name('hanging-spine');
+            p.drum([x, -3.3, z], [.6, h, .7], 0x3c4f61, 1.8, 5).surface('bark').name('hanging-spine');
             p.gem([x, -3.6, z + .84], [.22, 1.15, .18], 0x6d9292).name('mineral');
         }
     },{floats:true}).add(g);
@@ -194,7 +197,7 @@ function archipelago(p:Carving,id:string,s:IslandTerrain) {
         // The piers follow the mouths of the two sea windows. Their bronze
         // caps and transverse struts read from the low boss-arrival camera.
         const pier=carved('ring-pier',q=>{
-            const post=q.drum([0,-1.6,0],[.34,3.35,.34],0x617a7b,.91,6).name('桥墩');
+            const post=q.drum([0,-1.6,0],[.34,3.35,.34],0x617a7b,.91,6).surface('brick').name('桥墩');
             q.m.prism(.39,.16,0xa9885e,6).at(0,-.82,0).name('铜箍');
             q.m.taper(.39,.343,.26,0x84918a,6).on(post).sink(.075).name('墩帽');
         },{floats:true});
@@ -214,7 +217,7 @@ function archipelago(p:Carving,id:string,s:IslandTerrain) {
         const buttress=defineModel('crown-buttress',m=>{
             const head=m.taper(1,.89,1,0x646671,6).ground().name('台头');
             m.prism(.91,.09,0x8a897d,6).on(head).name('压顶石');
-        });
+        },{surface:'stone'});
         for(const [x,z,width,length,height,turn] of [[-1.47,-10.18,.90,.56,.34,-.13],[2.73,-9.74,.65,.69,.44,.26],[-2.79,10.3,.72,.67,.71,.21],[1.81,10.25,.55,.66,.48,-.12]]){
             p.m.instance(buttress,[x,0,z],[width,height,length],turn);
         }
@@ -224,18 +227,19 @@ function archipelago(p:Carving,id:string,s:IslandTerrain) {
                 .on(foot).sink(.04).name('岩柱');
             q.drum([0,0,0],[.32,.10,.31],0xae9577,.83,5,[.10,0,.10])
                 .on(rock,{x:.04}).sink(.05).name('岩帽');
-        });
+        },{surface:'stone'});
         for(const [x,z,h,a] of [[-9.85,3.45,1.0,.0],[-8.95,3.65,.62,.25],[-1.35,-10.05,1.70,.12],[2.52,-9.75,2.05,-.12],[11.08,-2.75,1.26,-.14],[9.65,-3.00,.80,-.35],[-2.7,10.1,2.3,.18],[1.77,10.12,1.42,-.30],[-4.8,6.1,1.06,.24],[5.52,-5.9,1.13,-.25]]){
             p.m.instance(spire,[x,0,z],[1,h,1],a);
         }
         p.drum([0,.055,0],[1.54,.11,1.54],0xb69768,.985,10).name('dais');
         p.drum([0,.117,0],[1.34,.045,1.34],0x686459,1,10).name('platform');
     }
+    p.m.all().surface('bark');
     const outcrops=ring?[[-4.9,1,1.6,1.32],[-2.32,-5.8,1.64,1.23],[3.6,-2.3,1.87,1.21],[-3.9,5.0,1.25,.85],[7.6,-.6,1.32,1.05]]:
         [[-7.3,.22,2.12,1.16],[-2.42,-4.48,1.9,1.2],[2.5,-7.1,1.53,1.53],[5.45,-1.15,1.89,1.36],[3.6,4.18,1.48,1.25],[-2.0,6.95,1.63,1.01],[-2,1.27,1.7,1.3]];
     for(const [i,[x,z,rx,rz]] of outcrops.entries()){
         const slab:V[]=[[-1,-.15],[-.63,-.79],[.42,-.83],[1.02,.08],[.44,.72],[-.48,.93]].map(([u,v])=>[x+u*rx,.012,z+v*rz]);
-        slab.forEach((v,j)=>p.facet(slab[(j+1)%slab.length],v,[x,.012,z],s.turf[1+(i+j%3)%3]).name('苔地'));
+        slab.forEach((v,j)=>p.facet(slab[(j+1)%slab.length],v,[x,.012,z],s.turf[1+(i+j%3)%3]).surface('bark').name('苔地'));
     }
     const groves=ring?[[-10.45,-2.2,.83],[-7.15,-4.15,1.35],[-4.4,-7.9,1.05],[-.1,-7.25,1.32],[5.65,-5.75,1.55],[8.3,-1.55,1.1],[8.25,3.35,1.03],[1.55,4.45,.93],[-5.4,6.1,1.33],[-8,3.42,.97]]:
         [[-8.65,-2.42,.97],[-5.13,-5.82,1.13],[-2.35,-7.42,1.21],[3.02,-8.25,.79],[5.6,-4.38,1.4],[9.0,-2.82,.92],[8.95,1.65,1.25],[4.54,4.75,.93],[2.42,6.8,1.36],[-2.8,8.55,.9],[-5.1,5.47,1.35],[-7.1,3.47,1.1]];
@@ -254,7 +258,7 @@ function archipelago(p:Carving,id:string,s:IslandTerrain) {
     }
     const roots=ring?[[-9,1,2.4],[-3.4,-8.2,2.7],[8.5,.8,2.1],[-3.7,5.2,2.65]]:[[-7.65,1.35,2.5],[.7,-7.45,3.0],[7.7,-1.2,2.35],[-.8,7.65,3.5],[.55,.55,2.55]];
     for(const [x,z,h] of roots){
-        p.drum([x,-s.depth+.25,z],[.45,h*.9,.68],s.rock[2],2.6,5,[.07,.64,-.09]).name('keel-root');
+        p.drum([x,-s.depth+.25,z],[.45,h*.9,.68],s.rock[2],2.6,5,[.07,.64,-.09]).surface('bark').name('keel-root');
         p.gem([x+.38,-s.depth-.38,z+.38],[.19,h*.4,.19],ring?0x6baba9:0xa99a82,[.08,.32,-.17]).name('hanging-mineral');
     }
 }
@@ -273,7 +277,7 @@ export function crystal(g: Game, broken=false) {
 
 export function foundation(g:Game) {
     return defineModel('plot',m=>{
-        const base=m.taper(.8,.744,.25,0x3b4c59,8).ground().name('八角塔基');
+        const base=m.taper(.8,.744,.25,0x3b4c59,8).ground().surface('brick').name('八角塔基');
         const rim=m.prism(.68,.065,brass,8).on(base).sink(.027).name('黄铜缘');
         const cap=m.prism(.56,.05,0x374c52,8).on(rim).sink(.013).name('嵌板');
         m.box(.43,.04,.10,0xdac292).on(cap).sink(.005).name('横标');
@@ -285,9 +289,9 @@ export function gate(g:Game) {
     return defineModel('gate',m=>{
         function pier(){
             const shoe=m.taper(.33,.3,.30,stone,6).ground().move(.85).name('门墩');
-            const post=m.box(.28,1.65,.35,slate).turn(0,0,4.87).on(shoe).sink(.14).name('斜门柱');
+            const post=m.box(.28,1.65,.35,slate).turn(0,0,4.87).on(shoe).sink(.14).surface('brick').name('斜门柱');
             const cap=m.box(.4,.15,.46,brass).on(post).sink(.12).name('灯台');
-            const light=jewel(m,[.21,.28,.21],0xff8051).on(cap).sink(.085).name('警灯');
+            const light=jewel(m,[.21,.28,.21],0xff8051).on(cap).sink(.085).glow().name('警灯');
             return m.group(shoe,post,cap,light);
         }
         const right=pier();
@@ -338,16 +342,17 @@ export function rockMortar(tower: ReturnType<Game['add']>, pitch: number, recoil
 export function ballista(g:Game) {
     return battery(g,'arrow',p=>{
         const m=p.m;
-        const base=m.taper(.7,.574,.9,slate,8).ground().name('石塔脚');
-        const shaft=m.taper(.55,.49,.65,stone,8).on(base).sink(.105).name('塔身');
+        const base=m.taper(.7,.574,.9,slate,8).ground().surface('brick').name('石塔脚');
+        const shaft=m.taper(.55,.49,.65,stone,8).on(base).sink(.105).surface('brick').name('塔身');
         m.prism(.64,.14,brass,8).on(shaft).sink(.08).name('转盘座');
-        m.mirror('x',m.box(.13,.72,.36,0x7f715d).beside(shaft,'right').sink(.09).name('侧撑'));
+        m.mirror('x',m.box(.13,.72,.36,0x7f715d).beside(shaft,'right').sink(.09).surface('wood').name('侧撑'));
         m.mirror('x',m.box(.15,.38,.06,0x1a3444).at(.23,.43,-.59).name('箭孔'));
         const flag=m.box(.35,.68,.055,0xba6850).beside(shaft,'back').sink(.015).name('旗幅');
         m.box(.07,.43,.025,0xf4c071).beside(flag,'back',{y:-.07}).sink(.006).name('旗纹');
     },p=>{
         const m=p.m;
-        const stock=m.box(.64,.45,.68,0x684733).at(0,1.68,0).name('弩座');
+        // The turntable aims by turning, and its planks turn with it: the grain lies in the model's own coordinates.
+        const stock=m.box(.64,.45,.68,0x684733).at(0,1.68,0).surface('wood').name('弩座');
         const rail=m.box(.27,.23,1.65,brass).turn(-6.3).on(stock,{z:-.07}).sink(.04).name('箭槽');
         const arm=p.beam([0,2.1,-.48],[.84,2.07,-.15],.12,0xe3b77a).name('弓臂');
         const tip=p.beam([.84,2.07,-.15],[.99,2.01,.22],.10,0xac713e).name('弓梢');
@@ -441,17 +446,17 @@ export function distant(g:Game) {
 
 export function mortar(g:Game) {
     const tower = battery(g,'cannon',p=>{
-        const base=p.m.taper(.9,.756,.44,slate,8).ground().name('矮炮座');
+        const base=p.m.taper(.9,.756,.44,slate,8).ground().surface('brick').name('矮炮座');
         p.m.taper(.73,.70,.16,brass,8).on(base).sink(.01).name('转盘');
     },p=>{
         const m=p.m;
-        const cheek=m.box(.24,.65,.65,stone).at(.50,.82,.04).name('耳轴架');
+        const cheek=m.box(.24,.65,.65,stone).at(.50,.82,.04).surface('brick').name('耳轴架');
         const pin=jewel(m,[.15,.23,.22],brass).beside(cheek,'right',{y:.18,z:-.02}).sink(.12).name('铜耳轴');
         m.mirror('x',cheek,pin);
         const tube=m.taper(.42,.496,1.26,0x384055,10).ground().name('炮管');
         const rim=m.prism(.54,.19,brass,10).on(tube).sink(.09).name('炮口箍');
         const bore=m.prism(.40,.035,0x562e28,10).on(rim).sink(.018).name('炮膛');
-        const ember=m.prism(.25,.035,0xff7a35,10).on(bore).sink(.019).name('膛火');
+        const ember=m.prism(.25,.035,0xff7a35,10).on(bore).sink(.019).glow().name('膛火');
         m.group(tube,rim,bore,ember).turn(-39).at(0,1.23,-.14);
     });
     registerMortar(tower.node,'cannon');
@@ -459,7 +464,7 @@ export function mortar(g:Game) {
 }
 export function tesla(g:Game) {
     return battery(g,'tesla',p=>{
-        p.drum([0,.24,0],[.76,.48,.76],slate,.82,8).name('plinth');
+        p.drum([0,.24,0],[.76,.48,.76],slate,.82,8).surface('brick').name('plinth');
     },p=>{
         p.drum([0,1.03,0],[.34,1.38,.34],0x38375b,.92,8).name('insulator');
         p.m.row(4,[0,.29,0],i=>p.drum([0,1.045,0],[.53-i*.035,.14,.53-i*.035],i%2?0x8472ad:0x5e548c,.8,8).name('coil'));
@@ -467,7 +472,7 @@ export function tesla(g:Game) {
             const h=side<0?2.62:2.88;
             p.beam([0,1.65,0],[side*.47,1.97,0],.18,brass).name('fork');
             p.beam([side*.47,1.97,0],[side*.35,h,0],.14,0xe1bb78).name('electrode');
-            p.gem([side*.35,h,0],[.15,.20,.15],0xe6dcff).name('terminal');
+            p.gem([side*.35,h,0],[.15,.20,.15],0xe6dcff).glow().name('terminal');
         }
     });
 }
@@ -480,7 +485,7 @@ export function shell(g:Game) {
 
 export function ice(g: Game) {
     return battery(g,'ice',p=>{
-        p.drum([0,.26,0],[.72,.52,.72],slate,.83,6).name('foot');
+        p.drum([0,.26,0],[.72,.52,.72],slate,.83,6).surface('brick').name('foot');
         p.drum([0,.57,0],[.60,.14,.60],brass,.9,6).name('bearing');
     },p=>{
         p.drum([0,1.03,0],[.43,.91,.43],0x527682,.73,6).name('socket');
@@ -496,11 +501,11 @@ export function ice(g: Game) {
 
 export function support(g: Game) {
     return battery(g,'support',p=>{
-        p.drum([0,.17,0],[.72,.34,.72],slate,.91,6).name('foot');
-        p.m.ring(3,.395,()=>p.beam([0,.3,.175],[0,1.35,-.175],.19,0xb88a52).name('tripod'));
+        p.drum([0,.17,0],[.72,.34,.72],slate,.91,6).surface('brick').name('foot');
+        p.m.ring(3,.395,()=>p.beam([0,.3,.175],[0,1.35,-.175],.19,0xb88a52).surface('wood').name('tripod'));
     },p=>{
         p.drum([0,1.35,0],[.62,.21,.62],brass,.90,8).name('lamp-tray');
-        p.gem([0,1.77,0],[.42,.38,.42],0xd9e886).name('lantern');
+        p.gem([0,1.77,0],[.42,.38,.42],0xd9e886).glow().name('lantern');
         p.m.ring(6,.475,()=>p.beam([0,1.43,.005],[0,2.12,-.005],.072,0x80654e).name('window-bar'));
         p.drum([0,2.19,0],[.66,.25,.66],0x597166,.48,6).name('roof');
         p.gem([0,2.40,0],[.16,.23,.16],gold).name('finial');
@@ -540,5 +545,5 @@ export function roads(g: Game, c: Content) {
                 m.group(roadbed,stones).turn(0,a*180/Math.PI).move((x+ex)/2,.035,(z+ez)/2);
             }
         }
-    },{floats:true}).add(g);
+    },{floats:true,surface:'stone'}).add(g);
 }

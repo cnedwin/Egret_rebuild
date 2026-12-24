@@ -4,8 +4,9 @@ import {crownPrice} from './research.ts';
 import type {Run,Tower} from './state.ts';
 import type {Game,Wing} from './data.ts';
 import {action,arenaArt,bundled,label,panel,amber,muted,ivory} from './interface.ts';
+import type {Layer} from './edges.ts';
 
-export function crownPalette(g:Game,w:Wing,c:Content,run:Run,refresh:()=>void){
+export function crownPalette(g:Game,w:Wing,c:Content,run:Run,refresh:()=>void,foot:Layer){
     let index=0, active:Tower|undefined;
     const alternatives=()=>c.branches.filter(b=>b.tower===active?.type);
     const current=()=>active?.branch?alternatives().find(b=>b.id===active!.branch):alternatives()[index];
@@ -27,9 +28,9 @@ export function crownPalette(g:Game,w:Wing,c:Content,run:Run,refresh:()=>void){
     }
     const tiles=[0,1].map(column=>{
         const x=22+column*460;
-        const stripe=panel(g,x,319,448,4,amber);
-        const title=label(g,'',x+75,325,22,ivory,true);
-        const description=label(g,'',x+75,355,17,muted);
+        const stripe=panel(g,x,319,448,4,amber,.95,foot);
+        const title=label(g,'',x+75,325,22,ivory,true,'left',{layer:foot});
+        const description=label(g,'',x+75,355,17,muted,false,'left',{layer:foot});
         for(const n of [stripe,title,description])n.touchEnabled=false;
         const base=g.button(w.text('chooseCrown'),{x:x+224,y:369,width:448,height:99,size:21,color:0x213e4b,textColor:ivory},()=>{
             g.sfx.play('button');
@@ -40,8 +41,7 @@ export function crownPalette(g:Game,w:Wing,c:Content,run:Run,refresh:()=>void){
             refresh();
         });
         base.label.alpha=0;
-        const layer=stripe.parent;
-        if(layer)layer.setChildIndex(base,layer.getChildIndex(stripe));
+        foot.addChildAt(base,foot.getChildIndex(stripe));
         return {x,base,stripe,title,description};
     });
     const badges=new Map<string,Awaited<ReturnType<typeof arenaArt>>>();
@@ -50,7 +50,7 @@ export function crownPalette(g:Game,w:Wing,c:Content,run:Run,refresh:()=>void){
             index=(Math.floor(index/2)+1)*2;
             if(index>=alternatives().length)index=0;
             refresh();
-        }):null;
+        },'secondary',foot):null;
     function show(tower?:Tower){
         if(active?.plot!==tower?.plot)index=0;
         active=tower;

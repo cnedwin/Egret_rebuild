@@ -2,7 +2,7 @@
 //
 // A model is parts: boxes, prisms, tapers, balls, wedges, limbs, turned and extruded outlines, each one colour, each
 // placed against another rather than at guessed coordinates. `defineModel(kind, m => { ... })` builds a kind once and
-// every thing of the kind shares it: one mesh of flat faces coloured part by part, so a hundred soldiers are a hundred
+// every thing of the kind shares it: a mesh of flat faces coloured part by part, so a hundred soldiers are a hundred
 // draws, not a hundred times thirty.
 //
 //   import { defineModel } from '../kit/model3d.ts';
@@ -56,10 +56,13 @@
 // - Things of a kind share its colours. A kind that looks different, as each side's soldiers, is a kind of its own
 //   (`soldier(side, TEAM[side])` above): `defineModel` is built once for each name it is given. `.glow()` makes a
 //   part shine with its own colour, as a lamp or a crystal.
-// - A model is one mesh: a part that moves of its own, as a turret that turns or a wheel that spins, is a kind of its
-//   own, added as a thing that follows its body.
-import type { Geometry3D, Material3D, Play3DGame, PlayThing3D } from '@egret/3d';
-import { InstancedMesh3D, Mesh3D, Object3D, createGeometry3D, createStandardMaterial3D, createUnlitMaterial3D } from '@egret/3d';
+// - Say what a part is made of: `m.prism(...).surface('brick')`, or `{ surface: 'bark' }` for a whole model. The shader
+//   draws the grain over the part's colour, finer than its triangles, and in the model's own coordinates: the planks of
+//   a turntable turn with it. Each surface a model wears is one mesh more, so two or three to a model are enough.
+// - A model is one mesh for each surface: a part that moves of its own, as a turret that turns or a wheel that spins, is
+//   a kind of its own, added as a thing that follows its body.
+import type { Geometry3D, Material3D, Play3DGame, PlayThing3D, SurfaceKind3D } from '@egret/3d';
+import { InstancedMesh3D, Mesh3D, Object3D, createGeometry3D, createStandardMaterial3D, createSurfaceMaterial3D, createUnlitMaterial3D } from '@egret/3d';
 
 export type Vec3 = readonly [number, number, number];
 export type Side = 'left' | 'right' | 'front' | 'back' | '+x' | '-x' | '+z' | '-z';
@@ -79,12 +82,16 @@ export interface ModelOptions {
   readonly floats?: boolean;
   /** The triangles it may have; 3000 unless given. */
   readonly budget?: number;
+  /** What its parts are made of, but for those that say otherwise; plain unless given. */
+  readonly surface?: SurfaceKind3D;
 }
 
 interface PartData {
   name: string;
   color: number;
   glow: boolean;
+  /** What it is made of: plain colour unless given. */
+  surface?: SurfaceKind3D;
   readonly twoSided: boolean;
   apart: boolean;
   /** Its triangles' corners, x, y and z in a row, in the model's space. */
@@ -644,6 +651,12 @@ class ModelPiece {
     return this;
   }
 
+  /** Makes it of wood, brick, stone, bark, cloth or metal: a grain over its colour that stays on it as it moves. */
+  surface(surface: SurfaceKind3D): this {
+    for (const part of this.#parts) part.surface = surface;
+    return this;
+  }
+
   /** Marks it as meant to float apart from the rest, as a halo: Wing's check does not call it loose. */
   apart(): this {
     for (const part of this.#parts) part.apart = true;
@@ -904,9 +917,37 @@ function arrays(parts: readonly PartData[]): { positions: Float32Array; normals:
   return { positions, normals, colors };
 }
 
-const solidSurface = createStandardMaterial3D({ vertexColors: true, roughness: 0.85, flatShading: true });
-const cutSurface = createStandardMaterial3D({ vertexColors: true, roughness: 0.85, flatShading: true, side: 'double' });
+/**
+ * The grain of each surface: how many of its units go into one unit of the model, how much it darkens the colour and how
+ * deep it looks under the sun. The camera stands some thirty units off, so the grain is coarse; finer lines than these
+ * turn to noise on a phone. Raise `scale` for a camera that comes closer.
+ */
+const GRAIN: Readonly<Partial<Record<SurfaceKind3D, { scale: number; strength: number; bump: number }>>> = {
+  brick: { scale: 1.75, strength: 0.62, bump: 0.55 }, // ashlar blocks some 0.57 wide and 0.29 high
+  stone: { scale: 1.3, strength: 0.6, bump: 0.5 },
+  bark: { scale: 0.9, strength: 0.5, bump: 0.35 }, // ribs down a cliff, and mottled turf where the face looks up
+  wood: { scale: 1.6, strength: 0.6, bump: 0.4 },
+  metal: { scale: 1.6, strength: 0.4, bump: 0.2 },
+  cloth: { scale: 7, strength: 0.45, bump: 0.3 }
+};
+const surfaces = new Map<string, Material3D>();
+
+/** The material of a surface, made once and shared by every model that wears it. */
+function materialOf(surface: SurfaceKind3D | undefined, twoSided: boolean): Material3D {
+  const key = `${surface ?? 'plain'}${twoSided ? '-cut' : ''}`;
+  let made = surfaces.get(key);
+  if (!made) {
+    const base = { vertexColors: true, roughness: 0.85, flatShading: true, side: twoSided ? 'double' : 'front' } as const;
+    made = surface
+      ? createSurfaceMaterial3D({ ...base, ...GRAIN[surface], surface, space: 'object', metallic: surface === 'metal' ? 0.35 : 0 })
+      : createStandardMaterial3D(base);
+    surfaces.set(key, made);
+  }
+  return made;
+}
+/** Brighter than the brightest wall, so that the light of a lamp or a crystal spills over its edges where bloom is on. */
 const glowingSurface = createUnlitMaterial3D({ vertexColors: true });
+glowingSurface.color.set([1.35, 1.35, 1.35]);
 
 interface Built {
   readonly instances: ModelBuilder['instances'];
@@ -985,12 +1026,16 @@ class ModelKind {
       return expanded;
     };
     const meshes = [];
-    const solid = ownParts.filter(part => !part.glow);
-    if (solid.length)
-      meshes.push({
-        geometry: createGeometry3D(arrays(solid)),
-        material: solid.some(part => part.twoSided) ? cutSurface : solidSurface
-      });
+    const worn = new Map<SurfaceKind3D | undefined, PartData[]>();
+    for (const part of ownParts) {
+      if (part.glow) continue;
+      const surface = part.surface ?? this.#options.surface;
+      const parts = worn.get(surface);
+      if (parts) parts.push(part);
+      else worn.set(surface, [part]);
+    }
+    for (const [surface, parts] of worn)
+      meshes.push({ geometry: createGeometry3D(arrays(parts)), material: materialOf(surface, parts.some(part => part.twoSided)) });
     const glowing = ownParts.filter(part => part.glow);
     if (glowing.length)
       meshes.push({ geometry: createGeometry3D(arrays(glowing)), material: glowingSurface });

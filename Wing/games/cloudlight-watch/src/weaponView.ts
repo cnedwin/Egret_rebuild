@@ -5,6 +5,7 @@ import type {Run} from './state.ts';
 import type {Content} from './content.ts';
 import type {Fact} from './rules.ts';
 import {shell as makeShell, frostBolt} from './models.ts';
+import {ribbon, ribbonMaterial, type SoftLights} from './softLight.ts';
 
 interface Point3 {x:number;y:number;z:number}
 function stretch(body:PlayThing3D,a:Point3,b:Point3) {
@@ -14,17 +15,18 @@ function stretch(body:PlayThing3D,a:Point3,b:Point3) {
     if(Math.hypot(dx,dy,dz)>.0001)body.node.lookAt(b.x,b.y,b.z);
 }
 
-// Each jump still has its five bends and two widths. All segments of one
-// luminous layer fade together, so they can share one draw and one material.
-const arcOuterGeometry=createBoxGeometry3D({width:.17,height:.17,depth:1});
+// Each jump still has its five bends and two widths: a white core, and round it a violet light that fades across the
+// width of a ribbon. All segments of one layer fade together, so they share one draw and one material.
 const arcCoreGeometry=createBoxGeometry3D({width:.067,height:.067,depth:1});
+const arcWidth=1.05;
 function arcLayer(g:Game,outer:boolean,capacity:number) {
-    const color=outer?0x8652ff:0xf6f0ff;
-    const material=createStandardMaterial3D({color,emissive:color,emissiveIntensity:outer?.65:1.2,roughness:.75,fog:false});
-    const mesh=new InstancedMesh3D(outer?arcOuterGeometry:arcCoreGeometry,material,capacity);
-    mesh.receiveShadow=true;
+    const material=outer?ribbonMaterial(0x8a5cff,1.5)
+        :createStandardMaterial3D({color:0xf6f0ff,emissive:0xf6f0ff,emissiveIntensity:1.2,roughness:.75,fog:false});
+    const mesh=new InstancedMesh3D(outer?ribbon:arcCoreGeometry,material,capacity);
+    mesh.receiveShadow=!outer;
     mesh.frustumCulled=false;
     g.add(mesh);
+    if(outer)return {mesh,fade(opacity:number){material.opacity=opacity;}};
     return {mesh,fade(opacity:number){
         const opaque=opacity>=1;
         material.opacity=opacity;
@@ -36,7 +38,7 @@ function arcLayer(g:Game,outer:boolean,capacity:number) {
     }};
 }
 
-export function weaponView(g:Game,w:Wing, muzzleAt:(x:number,z:number)=>Point3 | undefined) {
+export function weaponView(g:Game,w:Wing, soft:SoftLights, muzzleAt:(x:number,z:number)=>Point3 | undefined) {
     interface ShotView {ball:PlayThing3D; tail:PlayThing3D[]; ring:PlayThing3D[]; flight:ReturnType<typeof shellFlight>}
     const shots=new Map<number,ShotView>();
     const arcLifetime=.19;
@@ -90,11 +92,17 @@ export function weaponView(g:Game,w:Wing, muzzleAt:(x:number,z:number)=>Point3 |
             pose.setScale(1,1,Math.max(.001,segmentLength));
             if(segmentLength>.0001)pose.lookAt(next.x,next.y,next.z);
             pose.updateWorldMatrix();
-            pair.outer.mesh.setMatrixAt(i-1,pose.matrix);
             pair.core.mesh.setMatrixAt(i-1,pose.matrix);
+            pose.setScale(arcWidth,arcWidth,Math.max(.001,segmentLength)*1.12);
+            pose.updateWorldMatrix();
+            pair.outer.mesh.setMatrixAt(i-1,pose.matrix);
             prev=next;
         }
-        if(segments>1)g.burst(end.x,end.y,end.z,{color:0xd2baff,count:5});
+        if(segments>1){
+            g.burst(end.x,end.y,end.z,{color:0xd2baff,count:5});
+            soft.flash(start.x,start.y,start.z,2.3,0xa98bff,.9,.24);
+            soft.flash(end.x,end.y,end.z,2.1,0xb49aff,1,.26);
+        }
         let bead:PlayThing3D|undefined;
         if(featured && segments>1){
             bead=g.sphere(.14,0xfbebff,end);
@@ -110,6 +118,7 @@ export function weaponView(g:Game,w:Wing, muzzleAt:(x:number,z:number)=>Point3 |
         shot.rotationX=-Math.atan2(start.y-end.y,Math.hypot(end.x-start.x,end.z-start.z))*180/Math.PI;
         g.tween(shot).to({x:end.x,y:end.y,z:end.z},.095,'quadOut').call(()=>{
             g.burst(end.x,end.y,end.z,{color:0xb9f3ff,count:6});g.remove(shot);
+            if(!battleMotion(w.settings.values.calm,g.reducedMotion).still)soft.flash(end.x,end.y,end.z,1.7,0x8fe4ff,.75,.24);
         });
     }
     function heal(e:Fact,targetY:number){
@@ -159,7 +168,10 @@ export function weaponView(g:Game,w:Wing, muzzleAt:(x:number,z:number)=>Point3 |
                 ball.scale=1.28;
                 const flight = shellFlight(s,muzzleAt(s.x,s.z),motion.still);
                 const flash = flight.flash;
-                if (flash) g.burst(flash.x,flash.y,flash.z,{color:0xffdc94,count:5});
+                if (flash) {
+                    g.burst(flash.x,flash.y,flash.z,{color:0xffdc94,count:5});
+                    soft.flash(flash.x,flash.y,flash.z,2.4,0xffa64b,1.1,.2);
+                }
                 const ring=Array.from({length:12},(_,i)=>{
                     // Copper reads against sunlit paving where additive yellow washes out.
                     const a=i*Math.PI/6, b=stroke(.085,i%3===0 ? 0xb4421c : 0xff8626);
@@ -202,7 +214,11 @@ export function weaponView(g:Game,w:Wing, muzzleAt:(x:number,z:number)=>Point3 |
             }
             if(e.kind==='impact'){
                 g.burst(e.x!,.40,e.z!,{color:0xffa247,count:motion.still?2:7});
-                if(!motion.still)g.shake(.065,.09);
+                if(!motion.still){
+                    g.shake(.065,.09);
+                    soft.flash(e.x!,.62,e.z!,3.7,0xff9b3d,1.15,.26);
+                    soft.flash(e.x!,.19,e.z!,5.2,0xff7a26,.8,.36,true);
+                }
             }
         }
     };

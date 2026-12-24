@@ -23,7 +23,7 @@
 | --- | --- |
 | 战场 | `src/world.ts` 的 `makeWorld` 搭出岛（槽位 `island-` 加关卡的 `landscape`，模型是 `src/models.ts` 的 `island`）、晶核、塔基、门、岸灯（槽位 `beacon`）和道路；`src/sky.ts` 在下面铺上 `cloud-sea` 图片。`src/camera.ts` 的 `cameraFrame` 绕关卡 `lens` 的中心旋转；拖动、双指、滚轮和按键经 `src/interface.ts` 的 `controls` 传给它 |
 | 闪电的规则 | `src/weapons.ts` 的 `lockChain` 从第一个目标起，把 `jumpRange` 内还没入链的最近可见敌人加进来，直到 `links` 个目标。`discharge` 依次击中它们，间隔 `hopDelay`，伤害为 `damage` × `retention` 的跳数次方，无视护甲。第一跳之后的伤害计入 `secondaryShockDamage` |
-| 闪电的画法 | `src/weaponView.ts` 把每一跳画成五道折（每处偏移不超过 0.30 与 0.13 × 跳长中较小的一个），分外层和内芯两条，落点有一团火花。`src/combatFrames.ts` 的 `combatFrames` 让相邻两跳至少间隔 0.085 秒显示，快进时每次接触也按顺序看得到。`link` 音效每跳升高 0.18 的音高；从一条路跳到另一条路的电链发出 `milestone` |
+| 闪电的画法 | `src/weaponView.ts` 把每一跳画成五道折（每处偏移不超过 0.30 与 0.13 × 跳长中较小的一个），内芯是一条白线，外面一圈紫光向两侧淡出（`src/softLight.ts` 的 `ribbon`），起点和落点各闪一下，落点有一团火花。`src/combatFrames.ts` 的 `combatFrames` 让相邻两跳至少间隔 0.085 秒显示，快进时每次接触也按顺序看得到。`link` 音效每跳升高 0.18 的音高；从一条路跳到另一条路的电链发出 `milestone` |
 | 炮弹的规则 | `fireTowers` 让炮塔瞄准目标在 `flight`（0.72 秒）之后的位置，已计入减速，从不瞄准空中敌人。落地时（`impact`），`splash` 范围内所有可见的地面敌人受到伤害 |
 | 炮弹的画法 | `shellPosition(shell, age, height)`：炮口处高 2.12，终点高 0.18，中途再加 4 × height × u × (1 − u)。滑块 `shellArc`（2.8）设定这个高度，只影响画面。一颗弹丸，七段尾迹显示最近 `shellTrail`（0.22 秒）的轨迹，落点外圈十二个标记随炮弹下落逐渐变亮 |
 | 负山鲸登场 | 每座岛最后一波的末尾是一组标了 `afterEscorts` 的 `boss`，其余各组全部出完、它们的敌人都不在场后才出发。`bossArrival`，`bossPhase` 为 1：战斗暂停，音乐转为 `tense`，播放 `boss` 音效，`arrivalCamera` 让视点沿一圈环绕全岛的轨道，从玩家的视角飞到负山鲸的入口再飞回，用时 `bossSweep`（2.4 秒显示时间）。按「回战场」、回车、空格、A、B 或拖动可以跳过 |
@@ -312,7 +312,7 @@
 | 暂停 | `wingPlay3d` 的 `pauseButton`、Esc 和 Start；经 `wing.pause.items` 加入「保存并回港」 |
 | 存档 | `wing.progress.configure` 版本 9，带迁移；战斗可精确续玩；存档失败时播放 `deny` 音效并提示 |
 | 界面 | 经 `wing.ui.theme` 使用 `interfaceTheme`，每个画面一个主操作，卡片说明缺什么，塔基、塔、入口、卡片、塔冠、晶核和负山鲸都有名字（`wing.tag`） |
-| 手机 | 960×540 横屏，单指环岛，双指缩放，44 像素触控目标 |
+| 手机 | 横屏，铺满 16:9 到 20:9 的屏幕，控件贴安全区的边（`src/edges.ts`）；单指环岛，双指缩放，44 像素触控目标 |
 | 新玩家 | 第一波等第一座塔；按键提示说明怎样选塔基；标题上有一个标签指出可以点的塔基 |
 | 音乐与音效 | 三段配乐，五个兼容替换槽，30 个音效 |
 | 平静模式 | `calm` 或 `game.reducedMotion`：直线闪电、没有炮弹尾迹、没有慢镜、岸灯立即亮起、固定全景 |
@@ -331,7 +331,7 @@
 
 | API | 用途 | 位置 |
 | --- | --- | --- |
-| `wingPlay3d`（`@egret/wing/runtime`） | 舞台、背景、暂停按钮、`setup`、`update` | `main.ts` |
+| `wingPlay3d`（`@egret/wing/runtime`） | 舞台、背景、暂停按钮、`fit`、`pixelRatio`、`arrange`、`setup`、`update` | `main.ts`、`edges.ts` |
 | `wing.scenes` | 七个画面，标题上的 `front` | `scenes/*` |
 | `wing.table`、`wing.tune` | 表和滑块，滑块也实时读取 | `data.ts`、`interface.ts`、`world.ts`、`weaponView.ts`、`scenes/arena.ts` |
 | `wing.text`、`wing.language` | 两种语言 | 各处 |
@@ -341,10 +341,23 @@
 | `wing.slot3d`、`wing.asset`、`wing.act`、`wing.tag` | 可替换的模型和图片、动作片段、有名字的物体 | `world.ts`、`whaleView.ts`、`specialistView.ts`、`buildPalette.ts`、`crownPalette.ts`、各画面 |
 | `wing.commercial.track`、`wing.emitEvent`、`wing.state`、`wing.autoplay` | 数据统计、事件、每帧数值、自动试玩 | `data.ts`、`scenes/arena.ts`、`main.ts`、`autoplay.ts` |
 | `createGestures`（`@egret/engine/input`）、`game.pointer`、`game.keys`、`game.hints`、`game.confirm`、`game.button` | 点击、拖动和双指；滚轮；按键；按键提示；确认框 | `interface.ts`、`scenes/arena.ts`、`scenes/screens.ts` |
-| `Object3D`、`Mesh3D`、`InstancedMesh3D`、`createGeometry3D`、`createStandardMaterial3D`、`createUnlitMaterial3D`、`loadTexture3D`（`@egret/3d`） | 建模工具的网格、实例化的景物和特效、云海 | `kit/model3d.ts`、`modelEffects.ts`、`weaponView.ts`、`whaleView.ts`、`sky.ts` |
+| `Object3D`、`Mesh3D`、`InstancedMesh3D`、`createGeometry3D`、`createStandardMaterial3D`、`createSurfaceMaterial3D`、`createUnlitMaterial3D`、`Texture3D`、`loadTexture3D`（`@egret/3d`） | 建模工具的网格和石、木、树皮纹理，实例化的景物和特效，柔光，云海 | `kit/model3d.ts`、`softLight.ts`、`modelEffects.ts`、`weaponView.ts`、`whaleView.ts`、`sky.ts` |
 | `game.look`、`game.sun`、`game.lamp`、`game.camera` | 光照、阴影、灯、视场角 | `world.ts`、`whaleView.ts` |
 | `game.tween`、`burst`、`shake`、`hitStop`、`flash`、`timeScale`、`reducedMotion` | 动效与反馈、慢镜、平静模式 | `world.ts`、`weaponView.ts`、`scenes/arena.ts` |
 | `game.sfx`、`createBrowserAudio` | 合成音效与分场配乐 | `audio.ts` |
+
+## 用到的新能力
+
+- **铺满各种屏幕。** `src/main.ts` 写了 `fit: 'expand'` 和 `pixelRatio: 'screen'`，手机和宽屏没有黑边，字按屏幕的实际像素画；坐标仍按 960×540 写，玩法区域不变形。
+- **控件贴边。** 新控件放进 `src/edges.ts` 的 `corner(g, 'right', 'bottom')` 这类分组就会贴着安全区的角；整条的底板用 `acrossWindow`，整屏的图用 `coverWindow`。窗口变化时 `arrange: placeEdges` 重新摆一遍。
+- **手势换算。** `createGestures` 给的是舞台坐标，`src/interface.ts` 的 `controls` 先用 `g.fromStage(x, y)` 换成设计坐标，再判断点中了哪块塔基。
+- **压在画面上的字带描边。** `label(…, { stroke: 4 })` 把描边画进字里，不占滤镜，网页和安装包都一样清楚。小字用 4，标题用 7 到 8；底板上的字不用描边。
+- **关键数字突出。** `game.text` 一段字只有一种样子，所以 `src/interface.ts` 的 `figures` 把几段排成一行，`change('伤害 {n}', '18', '27', amber)` 让升级后的数字更大、更亮。放大的倍数是 `figures` 里的 1.34。
+- **伤害数字和波次大标题。** 都在 `src/battleWords.ts`：`life` 是数字停留的秒数，`fan` 是一炮打中多个敌人时数字错开的位置，颜色按武器分。大标题的停留时间是 `tell` 的最后一个参数。
+- **数字变化时不闪。** 会变的读数加 `retainLastText: true`，新字画好之前一直显示旧字。按钮上的字不要加。
+- **石、木、草皮的纹理。** `m.prism(…).surface('brick')` 或 `{ surface: 'bark' }` 让部件带上纹理，纹理固定在模型自己的坐标里，炮塔转动时木纹跟着转。粗细、深浅和凹凸在 `src/kit/model3d.ts` 的 `GRAIN` 表里调，镜头更近时把 `scale` 调大。一个模型用两三种就够，每多一种多画一次。
+- **会衰减的光。** `src/softLight.ts` 用代码画一张中间亮、边缘为零的小图，岸灯、晶核、雷塔、警灯和爆点的光都是它的实例，全岛一次画完。塔上灯光的大小、颜色和强弱在 `src/world.ts` 的 `towerLights` 里；打开“减少晃动和闪光”后光不再脉动，爆点也不闪。
+- **高窗口不裁岛。** `src/world.ts` 设了 `g.camera.keepWidthBelow`，平板这类偏方的屏幕会多看到上下的天空，岛的左右保持完整。
 
 ## 制作过程
 

@@ -7,12 +7,17 @@ import { fitShellButton, interfaceTheme } from './interface.ts';
 import { sounds } from './audio.ts';
 import { report } from './state.ts';
 import { W, H } from './stage.ts';
+import { clearEdges, onWindow, placeEdges, spare } from './edges.ts';
 import { loadCloud } from './sky.ts';
 let loaded = false;
 let shownLanguage = '';
 let shellScene = '';
-await wingPlay3d({ width: W, height: H, background: 0x192b43, pauseButton: true,
+// The world fills a phone or a wide monitor to its edges, and `pixelRatio: 'screen'` draws words and pictures at the
+// size they are shown at rather than enlarging a 960 × 540 picture. `edges.ts` keeps each control at its corner.
+await wingPlay3d({ width: W, height: H, fit: 'expand', pixelRatio: 'screen', background: 0x192b43, pauseButton: true,
+    arrange: placeEdges,
     async setup(game, wing) {
+        clearEdges();
         if (!loaded) {
             const defaults = await projectDefaults().catch(() => undefined);
             loadData(wing, defaults?.tables, defaults?.tuning);
@@ -40,9 +45,13 @@ await wingPlay3d({ width: W, height: H, background: 0x192b43, pauseButton: true,
                 if (!('label' in node)) continue;
                 const button = node as ReturnType<typeof game.button>;
                 if (button.label.text === 'II' && button.x > W-80 && button.y < 72) {
-                    button.x = W-50;
-                    button.y = 48;
                     fitShellButton(button,76);
+                    onWindow(() => {
+                        if (button.isDisposed) return;
+                        const edge = spare(game);
+                        button.x = W-50+edge.right;
+                        button.y = 48+edge.top;
+                    });
                     break;
                 }
             }
