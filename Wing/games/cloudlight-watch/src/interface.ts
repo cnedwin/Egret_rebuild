@@ -58,8 +58,8 @@ export interface Piece {
 type Words = ReturnType<Game['text']>;
 
 /**
- * Runs `lay` now and again once the words that were just set are drawn. Words that keep their last picture keep its
- * width as well until the new one is ready, so what is laid out by their width is laid out twice.
+ * Runs `lay` again once the words that were just set are drawn. Words that keep their last picture keep its width as
+ * well until the new one is ready, so what is laid out by their width is laid out twice: at once, and then.
  */
 function settled(text: Words, lay: () => void) {
     text.ready.then(lay, lay);
