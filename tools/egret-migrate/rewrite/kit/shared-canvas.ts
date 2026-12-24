@@ -15,22 +15,22 @@ const platform = (): Platform | undefined => (typeof wx !== 'undefined' ? wx : t
 
 /** Where the ranking is shown, and what stays free of it. */
 export interface SharedCanvasOptions {
-  /** The part of the interface that it lies on. It moves, grows and fades with that, is hidden with it and ends with it. */
+  /** The part of the interface that it lies on. It moves, grows and fades with that part, and is hidden and removed with it. */
   readonly in: SkinPart;
-  /** Its place on the part, in the units of that: all of it unless given. */
+  /** Its place on the part, in the units of the part: all of it unless given. */
   readonly x?: number;
   readonly y?: number;
   readonly width?: number;
   readonly height?: number;
   /**
-   * Parts that are seen above it, such as the button that closes it. Where the corners of one are round, say how round:
-   * `{ part: btnClose, radius: 40 }`. Half of its size makes a circle.
+   * Parts that are seen above it, such as the button that closes it. Where a part has round corners, say how round:
+   * `{ part: btnClose, radius: 40 }`. Half the size of the part makes a circle.
    */
   readonly free?: readonly (SkinPart | { readonly part: SkinPart; readonly radius: number })[];
   /** The canvas: that of the platform unless given. A browser has none, and any other canvas can stand in for it there. */
   readonly canvas?: Source | null;
 }
-/** What is drawn after a frame: the canvas, its place on its part, and where that and the parts above it are on the stage. */
+/** What is drawn after a frame: the canvas, its place on its part, and where that part and those above it are on the stage. */
 interface Board {
   readonly canvas: Source;
   readonly box: readonly [x: number, y: number, width: number, height: number];
@@ -38,82 +38,79 @@ interface Board {
   readonly alpha: number;
   readonly free: readonly { readonly at: Matrix; readonly width: number; readonly height: number; readonly radius: number }[];
 }
-/** One way to draw it. It is asked after every frame, without a board while there is nothing to see. */
+/** One way to draw a board. It is called after every frame, without a board while there is nothing to see. */
 interface Painter {
   draw(board: Board | undefined): void;
   end(): void;
 }
 
-const shown = new Set<() => void>();
+const shown = new Set<{ draw(): void }>();
 let told = false;
 /**
  * Shows the ranking on a part of the interface: `const board = showSharedCanvas(game, { in: box, free: [btnClose] })`.
- * `board.dispose()` ends it sooner than the part. What it shows is asked for as before, with
+ * `board.dispose()` takes it away sooner than the part. The game asks for what it shows as before, with
  * `wx.getOpenDataContext().postMessage(…)`.
  *
- * It lies over the whole game: whatever else is in its place is covered, also what comes there later. Hide the part before
- * a window or a toast opens above it. Nothing cuts it off either, as a scroll area does with what it holds. Without such a
- * canvas, or where the platform will not have it drawn, the game goes on, and the console says so once.
+ * It lies over the whole game. Whatever else is in its place is covered, also what comes there later: hide the part before a
+ * window or a toast opens above it. A scroll area does not cut it off either. Where there is no such canvas, or the platform
+ * refuses to draw it, the game goes on, and the console says so once.
  */
 export function showSharedCanvas(game: PlayGame, options: SharedCanvasOptions): { dispose(): void } {
-  const { in: part, x = 0, y = 0, free = [] } = options;
-  let painter: Painter | undefined;
-  const end = (): void => {
-      shown.delete(draw);
-      painter?.end();
-      painter = undefined;
+  let canvas: Source | null | undefined, painter: Painter | undefined;
+  const board = {
+      draw(): void {
+        try {
+          painter?.draw(boardOf(canvas!, options));
+        } catch (error) {
+          fail(error);
+        }
+      },
+      dispose(): void {
+        shown.delete(board);
+        painter?.end();
+        painter = undefined;
+      }
     },
     fail = (reason: unknown): void => {
-      end();
+      board.dispose();
       if (!told) console.warn('The canvas of the open data domain is not shown.', reason);
       told = true;
-    },
-    boardOf = (canvas: Source): Board | undefined => {
-      const seen = canvas.width > 0 && canvas.height > 0 ? standing(part) : undefined;
-      if (seen === undefined) return undefined;
-      const { width = part.area.width - x, height = part.area.height - y } = options,
-        above = free.flatMap(one => {
-          const { part, radius } = 'area' in one ? { part: one, radius: 0 } : one,
-            { width, height } = part.area,
-            at = standing(part)?.at;
-          return at === undefined ? [] : [{ at, width, height, radius: Math.min(radius, width / 2, height / 2) }];
-        });
-      return width > 0 && height > 0 ? { canvas, ...seen, box: [x, y, width, height], free: above } : undefined;
     };
-  let draw = (): void => {};
   try {
-    const canvas = options.canvas ?? platform()?.getOpenDataContext?.().canvas,
-      // In a mini game the first canvas of the page is the one on the screen, and the game may draw on another.
-      screen = platform()?.getOpenDataContext === undefined ? null : document.querySelector('canvas');
+    canvas = options.canvas ?? platform()?.getOpenDataContext?.().canvas;
     if (!canvas) throw new Error('The platform gives none.');
-    painter =
-      screen !== null && screen !== game.canvas
-        ? onScreen(game, screen, fail)
-        : game.browser.backend === 'webgl2'
-          ? withWebGL(game, free.length)
-          : withEngine(game, fail);
-    draw = () => {
-      try {
-        painter?.draw(boardOf(canvas));
-      } catch (error) {
-        fail(error);
-      }
-    };
-    shown.add(draw);
-    part.own(end);
+    // In a mini game the first canvas is the one on the screen, and the game may draw on another.
+    const screen = platform()?.getOpenDataContext === undefined ? null : document.querySelector('canvas');
+    if (screen !== null && screen !== game.canvas) painter = onScreen(game, screen, fail);
+    else painter = game.browser.backend === 'webgl2' ? withWebGL(game, options.free?.length ?? 0) : withEngine(game, fail);
+    shown.add(board);
+    options.in.own(() => board.dispose());
   } catch (error) {
     fail(error);
   }
-  return { dispose: end };
+  return board;
 }
 /**
- * Draws the ranking over the frame that the engine has just drawn: `src/main.ts` hands it to the engine as
- * `onFrameTiming`. When the engine left a frame out, the canvas is empty, or has the last one with the ranking in it.
+ * Draws the ranking over the frame that the engine has just drawn. `src/main.ts` gives it to the engine as `onFrameTiming`.
+ * When the engine left a frame out, the screen still shows the last one, with the ranking in it.
  */
 export function drawSharedCanvas({ outcome }: { readonly outcome: string }): void {
-  if (outcome === 'submitted') for (const draw of [...shown]) draw();
+  if (outcome === 'submitted') for (const board of [...shown]) board.draw();
 }
 
+/** What there is to draw now; nothing while the part, or what holds it, is hidden or the canvas is empty. */
+function boardOf(canvas: Source, { in: part, x = 0, y = 0, free = [], ...size }: SharedCanvasOptions): Board | undefined {
+  const { width = part.area.width - x, height = part.area.height - y } = size,
+    seen = standing(part);
+  if (seen === undefined || Math.min(width, height, canvas.width, canvas.height) <= 0) return undefined;
+  const above = free.flatMap(one => {
+    const { part, radius } = 'area' in one ? { part: one, radius: 0 } : one,
+      { width, height } = part.area,
+      at = standing(part)?.at;
+    return at === undefined ? [] : [{ at, width, height, radius: Math.min(radius, width / 2, height / 2) }];
+  });
+  return { canvas, ...seen, box: [x, y, width, height], free: above };
+}
 /** Where a part is on the stage, from its own units, and how strongly it is seen; nothing while it is not seen at all. */
 function standing(part: SkinPart): { readonly at: Matrix; readonly alpha: number } | undefined {
   if (part.isDisposed || !part.isShown) return undefined;
@@ -130,22 +127,22 @@ function reachOf(game: PlayGame): readonly [across: number, down: number] {
     whole = (units: number): number => Math.ceil(units * density - 0.01) / density;
   return [whole(width), whole(height)];
 }
-/** Draws a board with the pen of a 2D canvas that is measured in units of the stage. */
+/** Draws a board with the pen of a 2D canvas that counts in units of the stage. */
 function paint(pen: CanvasRenderingContext2D, { canvas, box, at, free }: Board): void {
   const go = ({ a, b, c, d, tx, ty }: Matrix): void => pen.transform(a, b, c, d, tx, ty);
   for (const { at, width, height, radius } of free) {
+    // Everywhere but in that part. Its outline runs the other way round than that of everywhere, so that no rule fills it.
     pen.beginPath();
     pen.rect(-1e5, -1e5, 2e5, 2e5);
     pen.save();
     go(at);
     pen.moveTo(radius, 0);
-    pen.arcTo(width, 0, width, height, radius);
-    pen.arcTo(width, height, 0, height, radius);
-    pen.arcTo(0, height, 0, 0, radius);
-    pen.arcTo(0, 0, width, 0, radius);
+    pen.arcTo(0, 0, 0, height, radius);
+    pen.arcTo(0, height, width, height, radius);
+    pen.arcTo(width, height, width, 0, radius);
+    pen.arcTo(width, 0, 0, 0, radius);
     pen.closePath();
     pen.restore();
-    // Everywhere but in that part.
     pen.clip('evenodd');
   }
   go(at);
@@ -153,8 +150,8 @@ function paint(pen: CanvasRenderingContext2D, { canvas, box, at, free }: Board):
 }
 
 /**
- * In the packages that Wing makes for WeChat and Douyin, the game draws on a canvas beside the screen, and the package
- * copies that to the one on the screen, where alone the ranking may go. So it follows each time that the game is copied.
+ * In the packages that Wing makes for WeChat and Douyin, the game draws on a canvas beside the screen, and the package copies
+ * that to the canvas on the screen, the only one that the ranking may be drawn to. So it is drawn after each of those copies.
  */
 function onScreen(game: PlayGame, screen: HTMLCanvasElement, fail: (reason: unknown) => void): Painter {
   const pen = screen.getContext('2d')!,
@@ -192,8 +189,8 @@ function onScreen(game: PlayGame, screen: HTMLCanvasElement, fail: (reason: unkn
 }
 
 /**
- * Where the engine draws with WebGPU, as only browsers can, it shows a picture of the canvas over everything, and gets a
- * new one five times a second.
+ * Where the engine draws with WebGPU, as only browsers can, the engine shows a picture of the canvas over everything else and
+ * is given a new one five times a second.
  */
 function withEngine(game: PlayGame, fail: (reason: unknown) => void): Painter {
   const copy = document.createElement('canvas'),
@@ -208,7 +205,7 @@ function withEngine(game: PlayGame, fail: (reason: unknown) => void): Painter {
     else {
       view = game.browser.stage.addChild(new Bitmap(art));
       view.sharedMaterial = look();
-      // It is put in its place after the next frame.
+      // The next call of `draw` puts it in its place.
       view.visible = false;
     }
     last?.release();
@@ -230,13 +227,12 @@ function withEngine(game: PlayGame, fail: (reason: unknown) => void): Painter {
       // From the pixels of the picture to the stage.
       const place = new Matrix(width / copy.width, 0, 0, height / copy.height, x, y);
       place.concat(at);
-      const { a, b, c, d, tx, ty } = place,
-        degrees = (down: number, across: number): number => (Math.atan2(down, across) * 180) / Math.PI;
-      if (view !== undefined)
-        Object.assign(view, {
-          ...{ x: tx, y: ty, alpha, scaleX: Math.hypot(a, b), scaleY: Math.hypot(c, d) },
-          ...{ skewX: degrees(-c, d), skewY: degrees(b, a) }
-        });
+      const { a, b, c, d, tx, ty } = place;
+      if (view !== undefined) {
+        const degrees = (down: number, across: number): number => (Math.atan2(down, across) * 180) / Math.PI,
+          [scaleX, scaleY, skewX, skewY] = [Math.hypot(a, b), Math.hypot(c, d), degrees(-c, d), degrees(b, a)];
+        Object.assign(view, { x: tx, y: ty, scaleX, scaleY, skewX, skewY, alpha });
+      }
       if (!isDue) return;
       due = Infinity;
       place.invert();
@@ -274,14 +270,15 @@ in vec2 texel, spot;
 out vec4 color;
 void main() {
   color = texture(board, texel) * alpha;
-  // How far outside of each part above it this is, in pixels. The edge of the part is as soft as half a pixel on each side.
+  // How far outside of each part above it this is, in pixels: from half a pixel inside its edge to half a pixel outside, the
+  // board begins.
   for (int i = 0; i < count; i++) {
     vec2 far = abs((into[i] * vec3(spot, 1.0)).xy) - shape[i].xy + shape[i].z;
     color *= clamp((length(max(far, 0.0)) + min(max(far.x, far.y), 0.0) - shape[i].z) * shape[i].w + 0.5, 0.0, 1.0);
   }
 }`,
   columns = ({ a, b, c, d, tx, ty }: Matrix): number[] => [a, b, 0, c, d, 0, tx, ty, 1];
-/** Where the engine draws with WebGL 2 on the canvas that is on the screen, the ranking is drawn there after it. */
+/** Where the engine draws with WebGL 2 on the canvas that is on the screen, the ranking is drawn there after each frame. */
 function withWebGL(game: PlayGame, most: number): Painter {
   const gl = game.canvas.getContext('webgl2')!;
   let made: ReturnType<typeof make> | undefined;
@@ -290,7 +287,7 @@ function withWebGL(game: PlayGame, most: number): Painter {
       if (board === undefined || gl.isContextLost()) return;
       const putBack = setUp(gl);
       try {
-        // A context that was lost and came back has nothing of it any more.
+        // A context that was lost and has come back holds nothing that was made before.
         if (made === undefined || !gl.isProgram(made.program)) made = make(gl, most);
         const { program, texture, corners } = made,
           { canvas, box, at, alpha, free } = board,
@@ -355,8 +352,8 @@ function make(gl: WebGL2RenderingContext, most: number) {
   return { program, texture, corners };
 }
 /**
- * Sets WebGL up to lay a canvas over the frame, and gives back what puts everything back. The engine remembers how it left
- * WebGL: with any of it changed, its next frame would come out wrong.
+ * Sets WebGL up to lay a canvas over the frame, and returns the function that puts everything back. The engine remembers how
+ * it left WebGL: with any of that changed, its next frame would come out wrong.
  */
 function setUp(gl: WebGL2RenderingContext): () => void {
   const get = (name: number) => gl.getParameter(name),
