@@ -123,6 +123,30 @@ const SITES = [
     MKDTEMP + ', checked by its name'
   ],
   [
+    'tools/egret-migrate/port.mjs',
+    'fs.rmSync(stage, { recursive: true, force: true });',
+    'temporary',
+    MKDTEMP + ' beside the output, after a failure; a finished port is renamed to the output'
+  ],
+  [
+    'tools/egret-migrate/rewrite/project.mjs',
+    'fs.rmSync(out, { recursive: true, force: true });',
+    'temporary',
+    'the new project of a run that failed; the folder must not exist when the run begins'
+  ],
+  [
+    'tools/egret-migrate/rewrite/review.mjs',
+    "fs.rmSync(path.join(out, 'again'), { recursive: true });",
+    'new-output',
+    'the pictures of the second run of the old game, once they have been compared'
+  ],
+  [
+    'tools/egret-migrate/rewrite/study.mjs',
+    'fs.rmSync(out, { recursive: true, force: true });',
+    'temporary',
+    'the folder of a study or a review that failed; it must not exist when the run begins'
+  ],
+  [
     'tools/lib/owned-files.mjs',
     'fs.rmSync(temporary, { force: true });',
     'temporary',

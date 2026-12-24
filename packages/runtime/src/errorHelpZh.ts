@@ -306,8 +306,10 @@ export const ZH_WRITTEN: Readonly<Record<string, string>> = {
   FRAME_RENDER_FAILED:
     'Host 拒绝或未能绘制这一帧。原因在 cause 中：以 _BACKPRESSURE 结尾的错误码表示 Host 还在处理之前的帧，使用 @egret/engine/web/loop 的帧循环可以避免。',
   FRAME_BUDGET_EXCEEDED:
-    '舞台上的内容超出了一帧的上限：65,536 个节点或命令、256 种材质、4,096 个不同的几何体或 65,536 个网格三角形。半径 40 的圆是 32 个三角形。',
+    '舞台上的内容超出了一帧的上限：65,536 个节点或命令、256 种材质、4,096 个不同的几何体或 65,536 个网格三角形。半径 40 的圆是 32 个三角形。藏起来的内容也计入：不显示的页要从舞台上取下来。',
   FRAME_IMAGE_BUDGET: '这一帧使用的图片超出上限：64 页、4,096 个区域或 64 MiB 的不同像素。请把图片合并到更少的图集中。',
+  FRAME_EFFECT_BUDGET:
+    '这一帧的效果组超出上限：最多 32 个带渲染效果的节点（遮罩、模糊、颜色矩阵、发光或描边），最多嵌套 4 层。请隐藏屏幕外的节点；几个节点的效果相同时，放进同一个容器，只给容器设置效果。',
   FRAME_IMAGES_NEAR_LIMIT:
     '这是浏览器游戏的告警，不是错误：一帧用到的图片已达上限的五分之四（64 页、4,096 个区域、64 MiB）。createAtlasLabel 的标签共用纹理页。',
   PLAY_MADE_EVERY_FRAME:

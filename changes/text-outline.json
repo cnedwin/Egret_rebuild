@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-23",
+  "en": {
+    "title": "`game.text` draws outlines and shadows",
+    "body": "`game.text(words, { stroke: 3, strokeColor: 0x5a2a10 })` draws an outline that reaches three units past the letters, and `shadow: { color, alpha, offsetX, offsetY, blur }` puts a shadow or a glow under them. Only the labels of a browser game could do so before. `stroke` means what it means on a `TextField` of Egret 5. New words, another color and another size keep both, and `label.stroke`, `label.strokeColor` and `label.shadow` change them later.\n\nBoth count in the `width` and `height` a text has as it is made. Neither moves the letters, whatever `align` and `baseline` are, and neither costs an extra draw. The iOS, Android, HarmonyOS and desktop hosts draw the outline and leave the shadow out."
+  },
+  "zh": {
+    "title": "`game.text` 可以画描边和投影",
+    "body": "`game.text(words, { stroke: 3, strokeColor: 0x5a2a10 })` 画出超出字形 3 个单位的描边，`shadow: { color, alpha, offsetX, offsetY, blur }` 在文字下面画投影或发光。以前只有浏览器游戏的标签能这样画。`stroke` 与白鹭 5 `TextField` 的 `stroke` 含义相同。更换文字、颜色或字号后两者都保留，之后可用 `label.stroke`、`label.strokeColor` 和 `label.shadow` 修改。\n\n两者都计入文字创建时的 `width` 和 `height`；无论 `align` 和 `baseline` 是什么，都不会移动字形，也不增加绘制次数。iOS、Android、HarmonyOS 和桌面宿主会画描边，不画投影。"
+  },
+  "guide": [
+    "text-outline"
+  ]
+}

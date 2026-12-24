@@ -30,6 +30,7 @@ function page() {
     state = {
       rect: { left: 10, top: 20, width: 200, height: 160 },
       offset: { x: 0, y: 0 },
+      eased: false,
       writes: 0,
       focused: [],
       failInsert: false,
@@ -69,12 +70,14 @@ function page() {
       let css = '',
         text = '';
       this.style = {
+        transition: '',
         get cssText() {
           return css;
         },
         set cssText(value) {
           state.writes++;
           css = value;
+          this.transition = '';
         }
       };
       Object.defineProperty(this, 'textContent', {
@@ -129,7 +132,9 @@ function page() {
     }
     /** A fixed element lands where its style says, moved by whatever ancestor it is placed against. */
     getBoundingClientRect() {
-      const read = name => Number(new RegExp('(?:^|;)' + name + ':(-?[\\d.]+)px').exec(this.style.cssText)?.[1]);
+      // On a page that eases all it shows it is where it was still, unless its own style has no transition.
+      if (!state.eased || this.shown === undefined || this.style.transition === 'none') this.shown = this.style.cssText;
+      const read = name => Number(new RegExp('(?:^|;)' + name + ':(-?[\\d.]+)px').exec(this.shown)?.[1]);
       return {
         left: read('left') + state.offset.x,
         top: read('top') + state.offset.y,
@@ -896,6 +901,24 @@ test('BS03b a scroll anywhere in the page is heard, and a page without a visual 
       }
     );
 });
+
+test('BS03c on a page that eases all it shows the container is measured in its new place', () =>
+  fixture(({ window, state, semantics, add, create }) => {
+    add('go', 'button', { name: 'Go' });
+    semantics.publish();
+    state.eased = true;
+    const { style } = create().container;
+    for (const [offset, expected] of [
+      [{ x: 0, y: 0 }, /^position:fixed;left:210px;top:20px;/],
+      [{ x: 7, y: -3 }, /^position:fixed;left:403px;top:23px;/]
+    ]) {
+      state.offset = offset;
+      state.rect = { ...state.rect, left: state.rect.left + 200 };
+      window.dispatchEvent(new Event('resize'));
+      assert.match(style.cssText, expected);
+      assert.equal(style.transition, '', 'the page has its own transition back');
+    }
+  }));
 
 test('BS04 the elements keep the reading order, and a node that is no longer published has no element', () =>
   fixture(({ semantics, described, add, create, document }) => {

@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/gradients-inside-their-shapes.json",
+      "originRole": "First-party bilingual changelog entry for the cutting of gradient fills. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

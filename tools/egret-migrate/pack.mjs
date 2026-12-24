@@ -12,6 +12,7 @@ import { basisFiles } from './ktx2.mjs';
 import { bonesPlayerFiles } from './bones7.mjs';
 import { browserAdapterFiles } from './browser-adapter-files.mjs';
 import { hash, json } from './inspect.mjs';
+import { rendererFiles } from './port.mjs';
 import { ownerRelativePath, samePhysicalPath } from '../lib/file-identity.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -44,7 +45,13 @@ export async function packMigrate(options) {
       'compat/README.md',
       'compat/README.zh-CN.md',
       'README.md',
-      'README.zh-CN.md'
+      'README.zh-CN.md',
+      'PORT.md',
+      'PORT.zh-CN.md',
+      'DIAGNOSTICS.md',
+      'DIAGNOSTICS.zh-CN.md',
+      'REWRITE.md',
+      'REWRITE.zh-CN.md'
     ])
   ];
   fs.mkdirSync(out);
@@ -83,14 +90,18 @@ export async function packMigrate(options) {
         const sourceBase = name === 'README.md' || name === 'README.zh-CN.md' ? readmeRoot : here;
         fs.copyFileSync(path.join(sourceBase, name), path.join(stage, name));
       }
-      for (const { key, bytes } of [...bonesPlayerFiles(), ...basisFiles()]) {
+      const renderer = await rendererFiles(esbuild.build ? esbuild : esbuild.default);
+      for (const { key, bytes } of [...bonesPlayerFiles(), ...basisFiles(), ...renderer]) {
         const file = path.join(stage, key);
         fs.mkdirSync(path.dirname(file), { recursive: true });
         fs.writeFileSync(file, bytes);
       }
       fs.mkdirSync(path.join(stage, 'skill'));
-      for (const name of ['SKILL.md', 'SKILL.zh-CN.md'])
+      for (const name of ['SKILL.md', 'SKILL.zh-CN.md', 'rewrite.md', 'rewrite.zh-CN.md'])
         fs.copyFileSync(path.join(here, 'skill', name), path.join(stage, 'skill', name));
+      // What `rewrite` puts into the project it begins.
+      for (const name of ['template', 'template-actors', 'kit'])
+        fs.cpSync(path.join(here, 'rewrite', name), path.join(stage, 'rewrite', name), { recursive: true });
       fs.copyFileSync(path.join(root, 'LICENSE'), path.join(stage, 'LICENSE'));
       fs.copyFileSync(path.join(root, 'NOTICE'), path.join(stage, 'NOTICE'));
       fs.copyFileSync(path.join(root, 'third-party/pngjs-7.0.0.LICENSE'), path.join(stage, 'pngjs.LICENSE'));
@@ -119,10 +130,23 @@ export async function packMigrate(options) {
           './scene': { types: './compat/scene.d.mts', import: './compat/scene.mjs' },
           './skill': './skill/SKILL.md',
           './skill/zh-CN': './skill/SKILL.zh-CN.md',
+          './skill/rewrite': './skill/rewrite.md',
+          './skill/rewrite/zh-CN': './skill/rewrite.zh-CN.md',
           './package.json': './package.json'
         },
         engines: { node: '>=26.0.0' },
-        files: ['cli.mjs', ...engineTools, 'bones7', 'basis', 'skill', 'LICENSE', 'NOTICE', ...transitive]
+        files: [
+          'cli.mjs',
+          ...engineTools,
+          'bones7',
+          'basis',
+          'classic',
+          'rewrite',
+          'skill',
+          'LICENSE',
+          'NOTICE',
+          ...transitive
+        ]
       };
       if (scope === 'github') {
         packageManifest.publishConfig = { registry: 'https://npm.pkg.github.com' };

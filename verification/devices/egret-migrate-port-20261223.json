@@ -1,0 +1,931 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-23",
+  "scope": "Egret Migrate 1.5.0 `port` and `compare` on one Apple computer: two original games written for this check on Egret 5.4.1 and 5.3.10, and public Egret 5 projects. Each comparison plays the project with its own classic renderer and the port in one browser under one virtual clock, with the same random numbers, input and load order. The network is off. The games and the public projects are not in this repository.",
+  "reading": "A picture is `same` when no colour value differs by more than 4 of 255, and `close` when at most 1 pixel in 100 differs by more than 4, at most 1 in 2,000 by more than 16, and no square of 16 by 16 pixels has more than 48 of the latter. `largestDifference` is the largest difference of one colour value in any picture of the run. `covered` counts pictures that the classic renderer had shown.",
+  "environment": {
+    "computer": "Apple M4 Pro",
+    "os": "macOS 27.2.1",
+    "browser": "Microsoft Edge 159.0.4402.72, headless",
+    "device": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Pro, Unspecified Version)",
+    "node": "26.7.0",
+    "typescript": "5.9.3"
+  },
+  "migrate": "1.5.0",
+  "engine": {
+    "version": "7.4.0",
+    "sha256": "26525ce0c620806666a654a72cf3d1e9e080908567b109df111f52394a8e68c0",
+    "file": "egret2d.mjs of the v7.4.0 release"
+  },
+  "backend": "WebGL 2",
+  "games": [
+    {
+      "name": "Night Lantern",
+      "orientation": "portrait",
+      "skins": 52,
+      "debug": {
+        "mode": "debug",
+        "classicEngine": "5.4.1",
+        "renderMode": "webgl",
+        "sources": 43,
+        "lines": 3495,
+        "typeErrors": 0,
+        "resources": 97,
+        "keptModuleBytes": 3848790,
+        "egret7Bytes": 1056478,
+        "rendererBytes": 171827,
+        "gameScriptBytes": 171123,
+        "notes": []
+      },
+      "release": {
+        "mode": "release",
+        "classicEngine": "5.4.1",
+        "renderMode": "webgl",
+        "sources": 43,
+        "lines": 3495,
+        "typeErrors": 0,
+        "resources": 97,
+        "keptModuleBytes": 892754,
+        "egret7Bytes": 1056478,
+        "rendererBytes": 75830,
+        "gameScriptBytes": 100613,
+        "notes": []
+      },
+      "runs": [
+        {
+          "route": "every panel, debug build",
+          "view": "720x1280@1",
+          "raster": "gpu",
+          "frames": 1769,
+          "pictures": {
+            "same": 21,
+            "close": 0,
+            "different": 0,
+            "unsteady": 0,
+            "covered": 0
+          },
+          "largestDifference": 4,
+          "valuesCompared": 10,
+          "soundsPlayed": 27,
+          "status": "same"
+        },
+        {
+          "route": "a full battle, debug build",
+          "view": "720x1280@1",
+          "raster": "gpu",
+          "frames": 2749,
+          "pictures": {
+            "same": 10,
+            "close": 0,
+            "different": 0,
+            "unsteady": 0,
+            "covered": 0
+          },
+          "largestDifference": 4,
+          "valuesCompared": 3,
+          "soundsPlayed": 169,
+          "status": "same"
+        },
+        {
+          "route": "every panel, debug build",
+          "view": "720x1280@1",
+          "raster": "cpu",
+          "frames": 1769,
+          "pictures": {
+            "same": 21,
+            "close": 0,
+            "different": 0,
+            "unsteady": 0,
+            "covered": 0
+          },
+          "largestDifference": 3,
+          "valuesCompared": 10,
+          "soundsPlayed": 27,
+          "status": "same"
+        },
+        {
+          "route": "a full battle, debug build",
+          "view": "720x1280@1",
+          "raster": "cpu",
+          "frames": 2749,
+          "pictures": {
+            "same": 10,
+            "close": 0,
+            "different": 0,
+            "unsteady": 0,
+            "covered": 0
+          },
+          "largestDifference": 3,
+          "valuesCompared": 3,
+          "soundsPlayed": 169,
+          "status": "same"
+        },
+        {
+          "route": "every panel, debug build",
+          "view": "412x892@2.625",
+          "raster": "gpu",
+          "frames": 1769,
+          "pictures": {
+            "same": 21,
+            "close": 0,
+            "different": 0,
+            "unsteady": 0,
+            "covered": 0
+          },
+          "largestDifference": 3,
+          "valuesCompared": 10,
+          "soundsPlayed": 26,
+          "status": "same"
+        },
+        {
+          "route": "a full battle, debug build",
+          "view": "390x844@3",
+          "raster": "gpu",
+          "frames": 2749,
+          "pictures": {
+            "same": 10,
+            "close": 0,
+            "different": 0,
+            "unsteady": 0,
+            "covered": 0
+          },
+          "largestDifference": 3,
+          "valuesCompared": 3,
+          "soundsPlayed": 169,
+          "status": "same"
+        },
+        {
+          "route": "every panel, release build, original with the same release modules",
+          "view": "720x1280@1",
+          "raster": "gpu",
+          "frames": 1749,
+          "pictures": {
+            "same": 21,
+            "close": 0,
+            "different": 0,
+            "unsteady": 0,
+            "covered": 0
+          },
+          "largestDifference": 4,
+          "valuesCompared": 10,
+          "soundsPlayed": 27,
+          "status": "same"
+        },
+        {
+          "route": "a full battle, release build, original with the same release modules",
+          "view": "720x1280@1",
+          "raster": "gpu",
+          "frames": 2729,
+          "pictures": {
+            "same": 10,
+            "close": 0,
+            "different": 0,
+            "unsteady": 0,
+            "covered": 0
+          },
+          "largestDifference": 4,
+          "valuesCompared": 3,
+          "soundsPlayed": 169,
+          "status": "same"
+        }
+      ]
+    },
+    {
+      "name": "Windisle Post",
+      "orientation": "landscape",
+      "skins": 122,
+      "publicMembersUsed": 837,
+      "publicMembersInReferenceList": 1274,
+      "debug": {
+        "mode": "debug",
+        "classicEngine": "5.3.10",
+        "renderMode": "webgl",
+        "sources": 108,
+        "lines": 23597,
+        "typeErrors": 0,
+        "resources": 221,
+        "keptModuleBytes": 3864404,
+        "egret7Bytes": 1056478,
+        "rendererBytes": 171827,
+        "gameScriptBytes": 1266717,
+        "notes": [
+          "PORT_THEME_LIST"
+        ]
+      },
+      "release": {
+        "mode": "release",
+        "classicEngine": "5.3.10",
+        "renderMode": "webgl",
+        "sources": 108,
+        "lines": 23597,
+        "typeErrors": 0,
+        "resources": 221,
+        "keptModuleBytes": 894307,
+        "egret7Bytes": 1056478,
+        "rendererBytes": 75830,
+        "gameScriptBytes": 617830,
+        "notes": [
+          "PORT_THEME_LIST"
+        ]
+      },
+      "runs": [
+        {
+          "route": "every panel, debug build",
+          "view": "1280x720@1",
+          "raster": "gpu",
+          "frames": 6321,
+          "pictures": {
+            "same": 73,
+            "close": 0,
+            "different": 0,
+            "unsteady": 0,
+            "covered": 0
+          },
+          "largestDifference": 4,
+          "valuesCompared": 0,
+          "soundsPlayed": 111,
+          "status": "same"
+        },
+        {
+          "route": "a new player's first session, debug build",
+          "view": "1280x720@1",
+          "raster": "gpu",
+          "frames": 5660,
+          "pictures": {
+            "same": 23,
+            "close": 0,
+            "different": 0,
+            "unsteady": 0,
+            "covered": 0
+          },
+          "largestDifference": 4,
+          "valuesCompared": 4,
+          "soundsPlayed": 1,
+          "status": "same"
+        },
+        {
+          "route": "mini-games and flights, debug build",
+          "view": "1280x720@1",
+          "raster": "gpu",
+          "frames": 8306,
+          "pictures": {
+            "same": 23,
+            "close": 0,
+            "different": 0,
+            "unsteady": 0,
+            "covered": 0
+          },
+          "largestDifference": 4,
+          "valuesCompared": 3,
+          "soundsPlayed": 271,
+          "status": "same"
+        },
+        {
+          "route": "every panel, release build, original with the same release modules",
+          "view": "1280x720@1",
+          "raster": "gpu",
+          "frames": 6301,
+          "pictures": {
+            "same": 73,
+            "close": 0,
+            "different": 0,
+            "unsteady": 0,
+            "covered": 0
+          },
+          "largestDifference": 4,
+          "valuesCompared": 0,
+          "soundsPlayed": 111,
+          "status": "same"
+        },
+        {
+          "route": "a new player's first session, release build, original with the same release modules",
+          "view": "1280x720@1",
+          "raster": "gpu",
+          "frames": 5629,
+          "pictures": {
+            "same": 23,
+            "close": 0,
+            "different": 0,
+            "unsteady": 0,
+            "covered": 0
+          },
+          "largestDifference": 4,
+          "valuesCompared": 4,
+          "soundsPlayed": 1,
+          "status": "same"
+        },
+        {
+          "route": "mini-games and flights, release build, original with the same release modules",
+          "view": "1280x720@1",
+          "raster": "gpu",
+          "frames": 8296,
+          "pictures": {
+            "same": 23,
+            "close": 0,
+            "different": 0,
+            "unsteady": 0,
+            "covered": 0
+          },
+          "largestDifference": 4,
+          "valuesCompared": 3,
+          "soundsPlayed": 271,
+          "status": "same"
+        },
+        {
+          "route": "every panel, debug build",
+          "view": "844x390@3",
+          "raster": "gpu",
+          "frames": 6321,
+          "pictures": {
+            "same": 73,
+            "close": 0,
+            "different": 0,
+            "unsteady": 0,
+            "covered": 0
+          },
+          "largestDifference": 3,
+          "valuesCompared": 0,
+          "soundsPlayed": 111,
+          "status": "same"
+        },
+        {
+          "route": "a new player's first session, debug build",
+          "view": "844x390@3",
+          "raster": "gpu",
+          "frames": 5660,
+          "pictures": {
+            "same": 23,
+            "close": 0,
+            "different": 0,
+            "unsteady": 0,
+            "covered": 0
+          },
+          "largestDifference": 3,
+          "valuesCompared": 4,
+          "soundsPlayed": 1,
+          "status": "same"
+        },
+        {
+          "route": "mini-games and flights, debug build",
+          "view": "844x390@3",
+          "raster": "gpu",
+          "frames": 8306,
+          "pictures": {
+            "same": 23,
+            "close": 0,
+            "different": 0,
+            "unsteady": 0,
+            "covered": 0
+          },
+          "largestDifference": 3,
+          "valuesCompared": 3,
+          "soundsPlayed": 271,
+          "status": "same"
+        }
+      ]
+    }
+  ],
+  "publicProjects": {
+    "compared": [
+      {
+        "project": "public project a",
+        "input": "project",
+        "declaredEngine": "5.2.29",
+        "modulesUsed": "5.2.29",
+        "renderMode": "webgl",
+        "sources": 1010,
+        "lines": 283743,
+        "view": "960x640@1",
+        "pictures": {
+          "same": 25,
+          "close": 0,
+          "different": 0,
+          "unsteady": 0,
+          "covered": 0
+        },
+        "largestDifference": 2,
+        "soundsPlayed": 3,
+        "status": "same",
+        "atPhoneSize": {
+          "view": "892x412@2.625",
+          "pictures": {
+            "same": 25,
+            "close": 0,
+            "different": 0,
+            "unsteady": 0,
+            "covered": 0
+          },
+          "largestDifference": 3,
+          "status": "same"
+        }
+      },
+      {
+        "project": "public project b",
+        "input": "project",
+        "declaredEngine": "5.2.33",
+        "modulesUsed": "5.2.33",
+        "renderMode": "webgl",
+        "sources": 429,
+        "lines": 235275,
+        "view": "960x540@1",
+        "pictures": {
+          "same": 25,
+          "close": 0,
+          "different": 0,
+          "unsteady": 0,
+          "covered": 0
+        },
+        "largestDifference": 3,
+        "soundsPlayed": 19,
+        "status": "same",
+        "atPhoneSize": {
+          "view": "892x412@2.75",
+          "pictures": {
+            "same": 25,
+            "close": 0,
+            "different": 0,
+            "unsteady": 0,
+            "covered": 0
+          },
+          "largestDifference": 3,
+          "status": "same"
+        }
+      },
+      {
+        "project": "public project c",
+        "input": "project",
+        "declaredEngine": "5.2.13",
+        "modulesUsed": "5.2.13",
+        "renderMode": "webgl",
+        "sources": 82,
+        "lines": 5322,
+        "view": "1334x750@1",
+        "pictures": {
+          "same": 25,
+          "close": 0,
+          "different": 0,
+          "unsteady": 0,
+          "covered": 0
+        },
+        "largestDifference": 2,
+        "soundsPlayed": 0,
+        "status": "same",
+        "atPhoneSize": {
+          "view": "757x411@2.625",
+          "pictures": {
+            "same": 25,
+            "close": 0,
+            "different": 0,
+            "unsteady": 0,
+            "covered": 0
+          },
+          "largestDifference": 2,
+          "status": "same"
+        }
+      },
+      {
+        "project": "public project d",
+        "input": "project",
+        "declaredEngine": "5.2.9",
+        "modulesUsed": "5.2.9",
+        "renderMode": "webgl",
+        "sources": 135,
+        "lines": 11627,
+        "view": "720x1280@1",
+        "pictures": {
+          "same": 25,
+          "close": 0,
+          "different": 0,
+          "unsteady": 0,
+          "covered": 0
+        },
+        "largestDifference": 1,
+        "soundsPlayed": 0,
+        "status": "same",
+        "atPhoneSize": {
+          "view": "393x851@1.5",
+          "pictures": {
+            "same": 25,
+            "close": 0,
+            "different": 0,
+            "unsteady": 0,
+            "covered": 0
+          },
+          "largestDifference": 1,
+          "status": "same"
+        }
+      },
+      {
+        "project": "public project e",
+        "input": "project",
+        "declaredEngine": "5.2.18",
+        "modulesUsed": "5.3.10",
+        "renderMode": "webgl",
+        "sources": 34,
+        "lines": 4797,
+        "view": "640x1136@1",
+        "pictures": {
+          "same": 25,
+          "close": 0,
+          "different": 0,
+          "unsteady": 0,
+          "covered": 0
+        },
+        "largestDifference": 2,
+        "soundsPlayed": 0,
+        "status": "same",
+        "atPhoneSize": {
+          "view": "411x757@2.625",
+          "pictures": {
+            "same": 25,
+            "close": 0,
+            "different": 0,
+            "unsteady": 0,
+            "covered": 0
+          },
+          "largestDifference": 2,
+          "status": "same"
+        }
+      },
+      {
+        "project": "public project f",
+        "input": "project",
+        "declaredEngine": "5.0.14",
+        "modulesUsed": "5.3.10",
+        "renderMode": "webgl",
+        "sources": 77,
+        "lines": 6379,
+        "view": "1136x640@1",
+        "pictures": {
+          "same": 25,
+          "close": 0,
+          "different": 0,
+          "unsteady": 0,
+          "covered": 0
+        },
+        "largestDifference": 2,
+        "soundsPlayed": 1,
+        "status": "same",
+        "atPhoneSize": {
+          "view": "757x411@2.625",
+          "pictures": {
+            "same": 25,
+            "close": 0,
+            "different": 0,
+            "unsteady": 0,
+            "covered": 0
+          },
+          "largestDifference": 3,
+          "status": "same"
+        }
+      },
+      {
+        "project": "public project g",
+        "input": "project",
+        "declaredEngine": "5.2.33",
+        "modulesUsed": "5.2.33",
+        "renderMode": "webgl",
+        "sources": 14,
+        "lines": 741,
+        "view": "640x1136@1",
+        "pictures": {
+          "same": 25,
+          "close": 0,
+          "different": 0,
+          "unsteady": 0,
+          "covered": 0
+        },
+        "largestDifference": 2,
+        "soundsPlayed": 0,
+        "status": "same",
+        "atPhoneSize": {
+          "view": "411x757@2.625",
+          "pictures": {
+            "same": 25,
+            "close": 0,
+            "different": 0,
+            "unsteady": 0,
+            "covered": 0
+          },
+          "largestDifference": 2,
+          "status": "same"
+        }
+      },
+      {
+        "project": "public project h",
+        "input": "project",
+        "declaredEngine": "5.2.10",
+        "modulesUsed": "5.2.10",
+        "renderMode": "canvas",
+        "sources": 16,
+        "lines": 1850,
+        "view": "414x736@1",
+        "pictures": {
+          "same": 0,
+          "close": 25,
+          "different": 0,
+          "unsteady": 0,
+          "covered": 0
+        },
+        "largestDifference": 7,
+        "soundsPlayed": 0,
+        "status": "close",
+        "atPhoneSize": {
+          "view": "411x757@2.625",
+          "pictures": {
+            "same": 0,
+            "close": 25,
+            "different": 0,
+            "unsteady": 0,
+            "covered": 0
+          },
+          "largestDifference": 6,
+          "status": "close"
+        }
+      },
+      {
+        "project": "public project i",
+        "input": "project",
+        "declaredEngine": "5.2.4",
+        "modulesUsed": "5.3.10",
+        "renderMode": "canvas",
+        "sources": 49,
+        "lines": 4066,
+        "view": "1400x788@1",
+        "pictures": {
+          "same": 25,
+          "close": 0,
+          "different": 0,
+          "unsteady": 0,
+          "covered": 0
+        },
+        "largestDifference": 2,
+        "soundsPlayed": 0,
+        "status": "same",
+        "atPhoneSize": {
+          "view": "892x412@2.75",
+          "pictures": {
+            "same": 25,
+            "close": 0,
+            "different": 0,
+            "unsteady": 0,
+            "covered": 0
+          },
+          "largestDifference": 2,
+          "status": "same"
+        }
+      },
+      {
+        "project": "public project j",
+        "input": "published build",
+        "declaredEngine": "5.2.20",
+        "modulesUsed": "5.2.20",
+        "renderMode": "webgl",
+        "sources": null,
+        "lines": null,
+        "view": "1280x720@1",
+        "pictures": {
+          "same": 25,
+          "close": 0,
+          "different": 0,
+          "unsteady": 0,
+          "covered": 0
+        },
+        "largestDifference": 2,
+        "soundsPlayed": 11,
+        "status": "same",
+        "atPhoneSize": {
+          "view": "892x412@2.625",
+          "pictures": {
+            "same": 25,
+            "close": 0,
+            "different": 0,
+            "unsteady": 0,
+            "covered": 0
+          },
+          "largestDifference": 2,
+          "status": "same"
+        }
+      }
+    ],
+    "longerRoutes": [
+      {
+        "project": "public project a",
+        "route": "the first battle, which the game explains",
+        "view": "960x640@1",
+        "pictures": {
+          "same": 50,
+          "close": 4,
+          "different": 0,
+          "unsteady": 0,
+          "covered": 0
+        },
+        "largestDifference": 20,
+        "status": "close"
+      },
+      {
+        "project": "public project a",
+        "route": "a skill that swings a chain",
+        "view": "960x640@1",
+        "pictures": {
+          "same": 2,
+          "close": 7,
+          "different": 0,
+          "unsteady": 0,
+          "covered": 0
+        },
+        "largestDifference": 93,
+        "status": "close"
+      }
+    ],
+    "longerRoutesNote": "What differs are single pixels at the edges of long slanted pictures.",
+    "portedWithoutComparison": [
+      "two mini-games whose originals have no web page",
+      "one project whose sources lack a class, so the original shows no picture",
+      "one project that waits for values from its platform"
+    ],
+    "refused": [
+      {
+        "code": "PORT_LIBRARY_MISSING",
+        "reason": "two libraries named by the project are not in its repository"
+      }
+    ]
+  },
+  "recovery": {
+    "how": "Before each picture in turn, the port loses both of its graphics devices, goes on for 8 frames and gets them back. The original loses nothing and takes the same number of frames. Both are compared 3 frames after the return, when the classic renderer usually shows the stage, and 150 frames later. The losses of one route were spread over several runs.",
+    "runs": [
+      {
+        "game": "Night Lantern",
+        "route": "every panel",
+        "runs": 3,
+        "pictures": {
+          "same": 34,
+          "close": 0,
+          "different": 0,
+          "unsteady": 0,
+          "covered": 50
+        }
+      },
+      {
+        "game": "Windisle Post",
+        "route": "every panel",
+        "runs": 4,
+        "pictures": {
+          "same": 115,
+          "close": 0,
+          "different": 2,
+          "unsteady": 0,
+          "covered": 248
+        }
+      }
+    ],
+    "different": "Both pictures of one screen of Windisle Post, the stamp editor. The game draws some of its icons once into render textures and shows them only inside filters and masks. They are empty after the loss.",
+    "original": "An original game stays blank after its device was lost."
+  },
+  "webkit": {
+    "how": "Two of the routes in the WebKit engine that macOS 27.2.1 gives to applications, with 2 device pixels to a point. A small program drove it with the clock and the judge of `compare`. That program is not part of Egret Migrate.",
+    "runs": [
+      {
+        "game": "Night Lantern",
+        "route": "every panel, debug build",
+        "canvas": [
+          1440,
+          2560
+        ],
+        "frames": 1769,
+        "pictures": {
+          "same": 21
+        },
+        "largestDifference": 4
+      },
+      {
+        "game": "Windisle Post",
+        "route": "a new player's first session, debug build",
+        "canvas": [
+          2560,
+          1440
+        ],
+        "frames": 5660,
+        "pictures": {
+          "same": 23
+        },
+        "largestDifference": 4
+      }
+    ]
+  },
+  "cost": {
+    "how": "Release builds with the real clock at 60 Hz on a computer with nothing else to do, each scene three times. The numbers are the medians. Main thread time is the task time the browser reports, divided by the frames of the interval.",
+    "scenes": [
+      {
+        "scene": "Night Lantern, the busiest battle, 720x1280",
+        "seconds": 6,
+        "original": {
+          "frames": 360,
+          "mainThreadMs": 0.41
+        },
+        "port": {
+          "frames": 360,
+          "mainThreadMs": 3.21,
+          "shownByClassicRenderer": 0
+        }
+      },
+      {
+        "scene": "Windisle Post, the hall, 1280x720",
+        "seconds": 5,
+        "original": {
+          "frames": 300,
+          "mainThreadMs": 0.19
+        },
+        "port": {
+          "frames": 300,
+          "mainThreadMs": 1.14,
+          "shownByClassicRenderer": 0
+        }
+      },
+      {
+        "scene": "Windisle Post, a flight through a storm with a colour filter over the whole world, 1280x720",
+        "seconds": 6,
+        "original": {
+          "frames": 360,
+          "mainThreadMs": 0.28
+        },
+        "port": {
+          "frames": 361,
+          "mainThreadMs": 2.69,
+          "shownByClassicRenderer": 295
+        },
+        "note": "Reading the filtered world back takes more than 10 ms a frame, so the port hands the stage to the classic renderer until the scene is quiet."
+      },
+      {
+        "scene": "200 text fields that change in every frame, 640x1136",
+        "seconds": 5,
+        "original": {
+          "frames": 104,
+          "mainThreadMs": 4.41
+        },
+        "port": {
+          "frames": 301,
+          "mainThreadMs": 4.6,
+          "shownByClassicRenderer": 0
+        }
+      }
+    ]
+  },
+  "corners": {
+    "how": "Where this graphics device puts a corner that lies next to the middle between two of its places. The shader of the classic renderer drew an edge that is almost level, and the pixels under it tell the place of its end. A place is 1/256 of a pixel. `nearest` counts the corners that go elsewhere when each product is rounded to the nearest single precision number, and `port` those that go elsewhere by the reckoning of the port.",
+    "canvasSizes": [
+      390,
+      640,
+      720,
+      750,
+      828,
+      844,
+      1080,
+      1125,
+      1136,
+      1170,
+      1179,
+      1206,
+      1242,
+      1280,
+      1284,
+      1290,
+      1334,
+      1344,
+      1440,
+      1500,
+      1600,
+      1792,
+      1920,
+      1989,
+      2001,
+      2048,
+      2342,
+      2436,
+      2532,
+      2556,
+      2622,
+      2668,
+      2688,
+      2778,
+      2796,
+      3116,
+      3200,
+      3840
+    ],
+    "corners": 84018,
+    "wrong": {
+      "nearest": 521,
+      "port": 30
+    },
+    "wrongSizesOfThePort": [
+      1284
+    ]
+  },
+  "limits": [
+    "One computer. Every run but the two under `webkit` used Microsoft Edge. Windows 11 and two phones are in `egret-migrate-port-windows-phones-20261223.json`. Firefox and other graphics devices were not measured.",
+    "The sounds are compared as calls with file, loop and volume, not as audio.",
+    "The public projects ran without their servers, so only what they show offline was compared. Where modulesUsed differs from declaredEngine, the repository has no engine modules, and both sides ran with the official modules named there.",
+    "Frame times were measured with the real clock in a headless browser on this computer."
+  ]
+}

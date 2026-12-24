@@ -11,6 +11,7 @@ import { controlledFixture, runProvider } from '../resources/browser-png-fixture
 import { host } from '../helpers/engine.mjs';
 import { glPorts, until } from '../fixtures/gl-shared-rendering.mjs';
 import { withPorts } from '../fixtures/gpu-shared-rendering.mjs';
+import { laidOutPage } from '../helpers/laid-out-page.mjs';
 
 const coded = code => error => error?.code === code;
 /** As much of a page as the panel uses: a body that takes children, and elements with a style, attributes and text. */
@@ -76,6 +77,9 @@ test('BG01 what is not a game is refused before a Host is made', async () => {
     { ...good, autoStart: 0 },
     { ...good, fit: 'fill' },
     { ...good, fit: 'noScale' },
+    { ...good, fit: 'contain', orientation: 'square' },
+    { ...good, fit: 'contain', orientation: null },
+    { ...good, orientation: true },
     { ...good, fit: 'fixedWidth', wholeScale: 'yes' },
     { ...good, fit: 'stretch', wholeScale: true },
     { ...good, wholeScale: true },
@@ -87,7 +91,10 @@ test('BG01 what is not a game is refused before a Host is made', async () => {
     { ...good, insets: { top: 0, right: 0, bottom: 0 } },
     { ...good, webgl2PageBatching: 'bogus' },
     { ...good, webgl2Sampling: 'bogus' },
-    { ...good, webgl2Sampling: null }
+    { ...good, webgl2Sampling: null },
+    { ...good, frameRate: 5 },
+    { ...good, frameRate: '30' },
+    { ...good, frameRate: null }
   ])
     await assert.rejects(createBrowserGame(bad), coded('BROWSER_GAME_OPTIONS_INVALID'));
   // The message says what the code means.
@@ -395,8 +402,8 @@ test('opt-in static GPU background remains cached while normal stage geometry ch
   }
 });
 
-// Original 2 x 1 PNGs. Only the image admission and exact decoded input are under test.
-// The opaque caBX payload carries no credential assertion.
+// Original 2 x 1 PNGs. What a game does with a file is under test here: the decoders are the test's own, and
+// examples/play/verify-png-kinds.mjs shows real pictures in a browser. The caBX payload carries no credential assertion.
 function pngPart(type, data = Buffer.alloc(0)) {
   const chunk = Buffer.alloc(12 + data.length);
   chunk.writeUInt32BE(data.length);
@@ -407,36 +414,80 @@ function pngPart(type, data = Buffer.alloc(0)) {
 }
 
 const pngSignature = Buffer.from('89504e470d0a1a0a', 'hex');
-const pngHeader = color => pngPart('IHDR', Buffer.from([0, 0, 0, 2, 0, 0, 0, 1, 8, color, 0, 0, 0]));
+const pngHeader = (color, { width = 2, height = 1, depth = 8, interlace = 0 } = {}) => {
+  const data = Buffer.from([0, 0, 0, 0, 0, 0, 0, 0, depth, color, 0, 0, interlace]);
+  data.writeUInt32BE(width);
+  data.writeUInt32BE(height, 4);
+  return pngPart('IHDR', data);
+};
 const pngData = color =>
   pngPart('IDAT', deflateSync(Buffer.from(color === 2 ? [0, 255, 0, 0, 0, 255, 0] : [0, 255, 0, 0, 255, 0, 0, 0, 0])));
 const manifest = pngPart('caBX', Buffer.from('sample'));
 const srgb = pngPart('sRGB', Buffer.of(0));
+const palette = [pngPart('PLTE', Buffer.from([255, 0, 0, 0, 255, 0])), pngPart('tRNS', Buffer.of(255, 9))];
 const pngEnd = pngPart('IEND');
 const picture = (color, ...before) =>
   Buffer.concat([pngSignature, pngHeader(color), ...before, pngData(color), pngEnd]);
+const pictureOf = (color, header, ...before) =>
+  Buffer.concat([pngSignature, pngHeader(color, header), ...before, pngData(color), pngEnd]);
 
 test('the strict provider still refuses a PNG with a caBX chunk before decode', async () => {
   await runProvider(createBrowserTextureProvider, async (_provider, fixture) => {
     fixture.bytes = picture(6, srgb);
     await fixture.load();
-    fixture.bytes = picture(6, srgb, manifest);
-    await assert.rejects(fixture.load(), coded('WEB_PNG_PROFILE_UNSUPPORTED'));
+    for (const other of [picture(6, srgb, manifest), picture(3, ...palette)]) {
+      fixture.bytes = other;
+      await assert.rejects(fixture.load(), coded('WEB_PNG_PROFILE_UNSUPPORTED'));
+    }
     assert.equal(fixture.decodeCalls.length, 1);
   });
 });
 
-test('game textures omit only one intact pre-image caBX and charge the complete PNG', async t => {
-  const fixture = controlledFixture();
+/**
+ * A game whose pictures come from a loopback server, on a page with two decoders of the test's own: `strict` is asked
+ * by the strict PNG provider, and `browser` records what is left to the browser and gives `browser.decode()`.
+ */
+async function pictureGame(t) {
+  const strict = controlledFixture();
   const doc = page().document;
   const createElement = doc.createElement;
-  doc.createElement = name => (name === 'canvas' ? fixture.makeCanvas() : createElement(name));
+  const elements = [];
+  doc.createElement = name => {
+    elements.push(name);
+    return name === 'canvas' ? strict.makeCanvas() : createElement(name);
+  };
+  const browser = {
+    calls: [],
+    bitmaps: [],
+    drawn: [],
+    pixels: new Uint8ClampedArray([9, 8, 7, 255, 6, 5, 4, 3]),
+    async decode() {
+      const bitmap = { width: 2, height: 1, closed: 0, close: () => bitmap.closed++ };
+      browser.bitmaps.push(bitmap);
+      return bitmap;
+    }
+  };
   const globals = {
     document: doc,
-    window: { document: doc, createImageBitmap: fixture.ports.decode.bind(fixture.ports) },
+    window: { document: doc, createImageBitmap: strict.ports.decode.bind(strict.ports) },
     ImageBitmap: class {
       close() {
         this.closed++;
+      }
+    },
+    createImageBitmap(...args) {
+      browser.calls.push(args);
+      return browser.decode();
+    },
+    OffscreenCanvas: class {
+      constructor(width, height) {
+        Object.assign(this, { width, height });
+      }
+      getContext() {
+        return {
+          drawImage: (...args) => browser.drawn.push(args),
+          getImageData: () => ({ data: browser.pixels })
+        };
       }
     }
   };
@@ -447,18 +498,11 @@ test('game textures omit only one intact pre-image caBX and charge the complete 
     );
     Object.defineProperty(globalThis, name, { configurable: true, value });
   }
-
-  // Each request reads a distinct resource except for the two concurrent acquisitions below.
   const { createServer } = await import('node:http');
   let payload,
     sequence = 0;
   const server = createServer((_request, response) => response.end(payload));
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => {
-    server.closeAllConnections();
-    return new Promise(resolve => server.close(resolve));
-  });
-  const address = () => 'http://127.0.0.1:' + server.address().port + '/pixels.bin?' + ++sequence;
   const { canvas } = glPorts();
   canvas.getBoundingClientRect = () => ({ width: 128, height: 64 });
   const game = await createBrowserGame({
@@ -470,66 +514,157 @@ test('game textures omit only one intact pre-image caBX and charge the complete 
     pointer: false,
     keyboard: false
   });
-  try {
-    const accepted = async (bytes, expected) => {
-      const url = address();
+  t.after(async () => {
+    await game.dispose();
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  });
+  return {
+    game,
+    strict,
+    browser,
+    elements,
+    /** Serves the bytes at an address of their own. */
+    at(bytes) {
       payload = bytes;
-      const count = fixture.decodeCalls.length;
-      const [first, second] = await Promise.all([game.loadTexture(url), game.loadTexture(url)]);
-      assert.equal(first.value, second.value);
-      assert.equal(fixture.decodeCalls.length, count + 1);
-      assert.deepEqual(Buffer.from(await fixture.decodeCalls.at(-1).blob.arrayBuffer()), expected);
-      assert.equal(fixture.bitmaps.at(-1).closed, 1);
-      assert.deepEqual(fixture.canvases.at(-1).resets, ['width', 'height']);
-    };
-    const refused = async (bytes, code = 'WEB_PNG_PROFILE_UNSUPPORTED') => {
-      payload = bytes;
-      const count = fixture.decodeCalls.length;
-      await assert.rejects(game.loadTexture(address()), error => {
+      return 'http://127.0.0.1:' + server.address().port + '/pixels.bin?' + ++sequence;
+    },
+    /** The bytes are refused with this code, before either decoder is asked unless `decoded` says otherwise. */
+    async refused(bytes, code, decoded = 0) {
+      const asked = strict.decodeCalls.length + browser.calls.length;
+      let cause;
+      await assert.rejects(game.loadTexture(this.at(bytes)), error => {
         assert.equal(error.code, 'ASSET_LOAD_FAILED');
-        assert.equal(error.cause?.code, code);
+        cause = error.cause;
+        assert.equal(cause?.code, code);
         return true;
       });
-      assert.equal(fixture.decodeCalls.length, count);
-    };
-    await accepted(picture(2, manifest, srgb), picture(2, srgb));
-    await accepted(picture(6, srgb, manifest), picture(6, srgb));
-    await accepted(picture(6), picture(6));
-
-    const badCrc = chunk => {
-      const bad = Buffer.from(chunk);
-      bad[bad.length - 1] ^= 1;
-      return bad;
-    };
-    const chunks = [pngHeader(6), manifest, srgb, pngData(6), pngEnd];
-    for (const target of chunks) {
-      await refused(Buffer.concat([pngSignature, ...chunks.map(chunk => (chunk === target ? badCrc(chunk) : chunk))]));
+      assert.equal(strict.decodeCalls.length + browser.calls.length, asked + decoded);
+      return cause;
     }
-    await refused(picture(6, pngPart('caBX')));
-    await refused(picture(6, manifest, manifest));
-    await refused(picture(0, manifest));
-    await refused(picture(6, manifest, pngPart('vpAg')));
-    await refused(picture(6, srgb, manifest, srgb), 'WEB_PNG_STRUCTURE_INVALID');
-    await refused(picture(6, manifest, pngPart('sRGB', Buffer.of(4))));
-    await refused(Buffer.concat([pngSignature, pngHeader(6), pngData(6), manifest, pngEnd]));
-    await refused(picture(6, pngPart('IDAT'), manifest), 'WEB_PNG_STRUCTURE_INVALID');
-    await refused(Buffer.concat([pngSignature, manifest, picture(6).subarray(8)]), 'WEB_PNG_STRUCTURE_INVALID');
-    const brokenSignature = picture(6, manifest);
-    brokenSignature[7] ^= 1;
-    await refused(brokenSignature, 'WEB_PNG_STRUCTURE_INVALID');
-    await refused(picture(6, manifest).subarray(0, -1), 'WEB_PNG_STRUCTURE_INVALID');
-    await refused(Buffer.concat([picture(6, manifest), Buffer.of(0)]), 'WEB_PNG_STRUCTURE_INVALID');
+  };
+}
 
-    const empty = pngPart('IDAT');
-    const padding = Array(1020).fill(empty);
-    await accepted(picture(6, manifest, ...padding), picture(6, ...padding));
-    await refused(picture(6, manifest, ...padding, empty), 'WEB_PNG_INPUT_LIMIT');
-    const room = 8 * 1024 * 1024 - picture(6).length - 12;
-    await accepted(picture(6, pngPart('caBX', Buffer.alloc(room))), picture(6));
-    await refused(picture(6, pngPart('caBX', Buffer.alloc(room + 1))), 'WEB_PNG_INPUT_LIMIT');
-  } finally {
-    await game.dispose();
+test('a game reads 8-bit RGB and RGBA strictly and leaves every other intact PNG to the browser, as it is', async t => {
+  const { game, strict, browser, at } = await pictureGame(t);
+  const load = async bytes => {
+    const url = at(bytes);
+    const [first, second] = await Promise.all([game.loadTexture(url), game.loadTexture(url)]);
+    assert.equal(first.value, second.value);
+    return first.value;
+  };
+  for (const bytes of [picture(6), picture(2, srgb), picture(6, srgb, pngPart('gAMA', Buffer.of(0, 0, 177, 143)))]) {
+    const asked = strict.decodeCalls.length;
+    await load(bytes);
+    assert.equal(strict.decodeCalls.length, asked + 1);
+    assert.deepEqual(Buffer.from(await strict.decodeCalls.at(-1).blob.arrayBuffer()), bytes);
+    assert.equal(strict.bitmaps.at(-1).closed, 1);
+    assert.deepEqual(strict.canvases.at(-1).resets, ['width', 'height']);
   }
+  assert.equal(browser.calls.length, 0);
+
+  const read = strict.decodeCalls.length,
+    late = Buffer.concat([pngSignature, pngHeader(6), pngData(6), manifest, pngEnd]),
+    empty = Array(1020).fill(pngPart('IDAT')),
+    // 8 MiB with its caBX chunk.
+    room = Buffer.alloc(8 * 1024 * 1024 - picture(6).length - 12);
+  for (const bytes of [
+    ...[1, 2, 4, 8].map(depth => pictureOf(3, { depth }, ...palette)),
+    pictureOf(3, { interlace: 1 }, ...palette),
+    ...[1, 2, 4, 8, 16].map(depth => pictureOf(0, { depth })),
+    ...[2, 4, 6].map(color => pictureOf(color, { depth: 16 })),
+    pictureOf(4, {}),
+    pictureOf(6, { interlace: 1 }),
+    picture(2, pngPart('tRNS', Buffer.alloc(6))),
+    picture(6, pngPart('iCCP', Buffer.from('p'))),
+    picture(6, pngPart('gAMA', Buffer.of(0, 0, 177, 143))),
+    picture(6, srgb, pngPart('gAMA', Buffer.of(0, 1, 134, 160))),
+    picture(6, pngPart('sRGB', Buffer.of(4))),
+    picture(6, pngPart('tEXt', Buffer.from('a')), pngPart('iTXt', Buffer.from('b')), pngPart('pHYs', Buffer.alloc(9))),
+    picture(6, pngPart('acTL', Buffer.alloc(8))),
+    picture(2, manifest, srgb),
+    picture(6, srgb, manifest, manifest),
+    picture(6, pngPart('caBX')),
+    late,
+    picture(6, manifest, ...empty),
+    picture(6, pngPart('caBX', room))
+  ]) {
+    const asked = browser.calls.length;
+    const texture = await load(bytes);
+    assert.equal(browser.calls.length, asked + 1);
+    const call = browser.calls.at(-1);
+    assert.equal(
+      call.length,
+      1,
+      'no option of decoding: the browser turns an embedded profile into sRGB, as it does for an <img>'
+    );
+    assert.ok(Buffer.from(await call[0].arrayBuffer()).equals(bytes));
+    assert.deepEqual(browser.drawn.at(-1), [browser.bitmaps.at(-1), 0, 0, 2, 1]);
+    assert.deepEqual([...egret.copyImageData2DPixels(texture.imageData)], [...browser.pixels]);
+    assert.equal(browser.bitmaps.at(-1).closed, 1);
+  }
+  assert.equal(strict.decodeCalls.length, read);
+});
+
+test('a game refuses a damaged PNG of any kind, and one too large by its header, before a decoder sees it', async t => {
+  const pictures = await pictureGame(t);
+  const bad = 'WEB_PNG_STRUCTURE_INVALID';
+  const flipped = chunk => {
+    const copy = Buffer.from(chunk);
+    copy[copy.length - 1] ^= 1;
+    return copy;
+  };
+  for (const chunks of [
+    [pngHeader(6), manifest, srgb, pngData(6), pngEnd],
+    [pngHeader(3), ...palette, pngPart('tEXt', Buffer.from('a')), pngData(3), pngEnd]
+  ]) {
+    const whole = Buffer.concat([pngSignature, ...chunks]);
+    for (const target of chunks)
+      await pictures.refused(Buffer.concat([pngSignature, ...chunks.map(c => (c === target ? flipped(c) : c))]), bad);
+    for (const target of [chunks[0], chunks.at(-2), chunks.at(-1)])
+      await pictures.refused(Buffer.concat([pngSignature, ...chunks.filter(c => c !== target)]), bad);
+    for (const end of [-1, -13, 40]) await pictures.refused(whole.subarray(0, end), bad);
+    await pictures.refused(Buffer.concat([whole, Buffer.of(0)]), bad);
+    const signature = Buffer.from(whole);
+    signature[7] ^= 1;
+    await pictures.refused(signature, bad);
+  }
+  await pictures.refused(picture(6, srgb, manifest, srgb), bad);
+  await pictures.refused(picture(6, pngPart('IDAT'), manifest), bad);
+
+  const limit = 'WEB_PNG_INPUT_LIMIT';
+  await pictures.refused(pictureOf(3, { width: 4097 }, ...palette), limit);
+  await pictures.refused(pictureOf(3, { width: 2049, height: 2048 }, ...palette), limit);
+  await pictures.refused(pictureOf(3, { width: 0x7fffffff, height: 0x7fffffff, depth: 1 }, ...palette), limit);
+  await pictures.refused(picture(6, manifest, ...Array(1021).fill(pngPart('IDAT'))), limit);
+  await pictures.refused(picture(6, pngPart('caBX', Buffer.alloc(8 * 1024 * 1024 - picture(6).length - 11))), limit);
+});
+
+test('a PNG the browser cannot decode is refused, and one that comes after its game has ended is let go', async t => {
+  const pictures = await pictureGame(t);
+  const { game, browser, elements } = pictures,
+    decode = browser.decode,
+    broken = new Error('no zlib stream');
+  browser.decode = async () => {
+    throw broken;
+  };
+  const cause = await pictures.refused(picture(3, ...palette), 'WEB_PNG_DECODE_FAILED', 1);
+  assert.equal(cause.cause, broken);
+  assert.ok(!elements.includes('img'), 'an <img> would show the picture blank, or half of it');
+
+  let open;
+  browser.decode = () => new Promise(resolve => (open = resolve));
+  const pending = game.loadTexture(pictures.at(picture(3, ...palette)));
+  const outcome = pending.then(
+    () => assert.fail('the game has ended'),
+    error => error
+  );
+  await until(() => open !== undefined);
+  const disposed = game.dispose();
+  open(await decode());
+  await disposed;
+  assert.ok(await outcome);
+  assert.equal(browser.bitmaps.at(-1).closed, 1);
 });
 
 test('game image jobs wait in a bounded FIFO and canceled waiting work does not reach the transport', async t => {
@@ -1876,4 +2011,1500 @@ test('BG22 a listener that throws while onError throws too is told to the page, 
   } finally {
     await game.dispose();
   }
+});
+
+// Break caught: the option stops at the game, a frame drawn on demand is taken on a callback that is left out, or a
+// setting the loop refuses is refused with the loop's code.
+test('a game takes frameRate, drawn on demand too, and lets it be read and set while it runs', async t => {
+  const steps = [];
+  const { game, errors, outcomes, step } = await steppedGame(t, glCanvas(), false, {
+    renderMode: 'on-demand',
+    frameRate: 30,
+    update: seconds => steps.push(+seconds.toFixed(3))
+  });
+  try {
+    assert.deepEqual([game.frameRate, game.loop.frameRate], [30, 30]);
+    const box = game.stage.getChildAt(0);
+    let now = 0;
+    /** Some callbacks of a display of 60 Hz: what each step was given, and what became of its frame. */
+    const after = count => {
+      steps.length = outcomes.length = 0;
+      for (let i = 0; i < count; i++) step((now += 1000 / 60));
+      return [[...steps], [...outcomes]];
+    };
+    game.loop.start();
+    assert.deepEqual(after(3), [
+      [0, 0.033],
+      ['submitted', 'retained']
+    ]);
+    // What changes is drawn when the next frame is due, not before.
+    box.x = 5;
+    assert.deepEqual(after(1), [[], []]);
+    assert.deepEqual(after(3), [
+      [0.033, 0.033],
+      ['submitted', 'retained']
+    ]);
+    game.frameRate = undefined;
+    assert.deepEqual(after(3)[0], [0.017, 0.017, 0.017]);
+    game.frameRate = 20;
+    assert.deepEqual([game.loop.frameRate, after(6)[0]], [20, [0.05, 0.05]]);
+    for (const bad of [9, 1001, NaN, '30', null])
+      assert.throws(
+        () => (game.frameRate = bad),
+        error => coded('BROWSER_GAME_OPTIONS_INVALID')(error) && error.message.includes('from 10 to 1000'),
+        String(bad)
+      );
+    assert.equal(game.frameRate, 20);
+    assert.deepEqual(errors, []);
+  } finally {
+    await game.dispose();
+  }
+});
+
+// Break caught: the frame was refused by the Host instead, with an error that stopped the loop for good.
+test('BG23 a frame of more than 32 effects is not drawn, which is told once, and the game goes on once it has 32', async t => {
+  const warnings = [];
+  const { game, errors, outcomes, step } = await steppedGame(t, glCanvas(), false, {
+    effects: true,
+    onWarning: warning => warnings.push(warning)
+  });
+  try {
+    const icons = Array.from({ length: 33 }, (_, i) => {
+      const icon = game.stage.addChild(game.scope.use(new egret.Sprite()));
+      icon.graphics
+        .beginFill(0xffffff)
+        .drawRect(2 * i, 8, 1, 1)
+        .endFill();
+      icon.renderEffect = { outline: { color: i, width: 1 } };
+      return icon;
+    });
+    game.loop.start();
+    step(0);
+    step(16);
+    assert.deepEqual(outcomes, ['refused', 'refused']);
+    assert.equal(game.getFrameUsage().refusedFrames, 2);
+    assert.deepEqual(
+      warnings.map(w => [w.code, w.cause.code, w.usage.refusedFrames]),
+      [['FRAME_EFFECT_BUDGET', 'FRAME_EFFECT_BUDGET', 1]]
+    );
+    assert.match(
+      warnings[0].message,
+      /^A frame held more effects than a frame may \(32 nodes with .*, and was not drawn/
+    );
+    icons[32].visible = false;
+    step(32);
+    assert.deepEqual(outcomes, ['refused', 'refused', 'submitted']);
+    // Over the limit again, it is told again.
+    icons[32].visible = true;
+    step(48);
+    icons[32].renderEffect = undefined;
+    step(64);
+    assert.deepEqual(outcomes.slice(3), ['refused', 'submitted']);
+    assert.equal(warnings.length, 2);
+    assert.equal(game.loop.state, 'running');
+    assert.deepEqual(errors, []);
+  } finally {
+    await game.dispose();
+  }
+});
+
+/** Adds sprites of 2,400 triangles each: 400 dots of 6. */
+function dots(game, parent, sprites) {
+  for (let i = 0; i < sprites; i++) {
+    const { graphics } = parent.addChild(game.scope.use(new egret.Sprite()));
+    graphics.beginFill(0xffffff);
+    for (let dot = 0; dot < 400; dot++) graphics.drawCircle(2 + (dot % 20) / 10, 2 + Math.floor(dot / 20) / 10, 1);
+    graphics.endFill();
+  }
+}
+/** Adds six of them inside twelve clips. Each triangle is compared 6 times, and 24 more for each clip and the canvas. */
+function clippedDots(game) {
+  const pages = game.stage.addChild(game.scope.use(new egret.DisplayObjectContainer()));
+  let inner = pages;
+  for (let i = 0; i < 12; i++) {
+    inner.clipRect = { x: 0, y: 0, width: 8 - i / 8, height: 8 };
+    inner = inner.addChild(game.scope.use(new egret.DisplayObjectContainer()));
+  }
+  dots(game, inner, 6);
+  return pages;
+}
+/** Steps a game with too much on its stage, then without it, and checks that only the first frames were not drawn. */
+function refusedThenDrawn({ game, errors, outcomes, step }, warnings, tooMuch) {
+  game.loop.start();
+  step(0);
+  step(16);
+  game.stage.removeChild(tooMuch);
+  step(32);
+  assert.deepEqual(outcomes, ['refused', 'refused', 'submitted']);
+  assert.equal(game.getFrameUsage().refusedFrames, 2);
+  assert.deepEqual(
+    warnings.map(w => [w.code, w.usage.refusedFrames]),
+    [['FRAME_BUDGET_EXCEEDED', 1]]
+  );
+  assert.match(warnings[0].message, /^A frame held more shapes than a frame may, .*, and was not drawn/);
+  assert.equal(game.loop.state, 'running');
+  assert.deepEqual(errors, []);
+  return warnings[0].cause;
+}
+
+// Break caught: the error of the capture went on to the loop, which stopped for good.
+test('BG24 a frame of more triangles than a frame may hold is not drawn, and the game goes on', async t => {
+  const warnings = [],
+    stepped = await steppedGame(t, glCanvas(), false, { onWarning: warning => warnings.push(warning) }),
+    { game } = stepped;
+  try {
+    const field = game.stage.addChild(game.scope.use(new egret.DisplayObjectContainer()));
+    dots(game, field, 28);
+    const cause = refusedThenDrawn(stepped, warnings, field);
+    assert.equal(cause.code, 'FRAME_BUDGET_EXCEEDED');
+  } finally {
+    await game.dispose();
+  }
+});
+
+// Break caught: what the Host refuses comes back inside FRAME_RENDER_FAILED, which stopped the loop and told onError.
+test('BG25 a frame whose shapes lie in too many clips is not drawn, and the game goes on', async t => {
+  const warnings = [],
+    stepped = await steppedGame(t, glCanvas(), false, { onWarning: warning => warnings.push(warning) }),
+    { game } = stepped;
+  try {
+    const cause = refusedThenDrawn(stepped, warnings, clippedDots(game));
+    assert.deepEqual([cause.code, cause.cause.code], ['FRAME_RENDER_FAILED', 'WEBGL2_GEOMETRY_RANGE']);
+  } finally {
+    await game.dispose();
+  }
+  // WebGPU has another code for it.
+  await withPorts(async f => {
+    warnings.length = 0;
+    stand(t, gamePage());
+    let looked = false;
+    globalThis.navigator.gpu.requestAdapter = () =>
+      Promise.resolve({
+        requestDevice() {
+          const device = looked ? f.device : { destroy() {} };
+          looked = true;
+          return Promise.resolve(device);
+        }
+      });
+    f.device.destroy = () => {};
+    f.canvas.getBoundingClientRect = () => ({ width: 8, height: 8 });
+    const errors = [];
+    const game = await pumped(
+      f,
+      createBrowserGame({
+        ...{ ...quietGame, width: 8, height: 8, canvas: f.canvas },
+        onWarning: warning => warnings.push(warning),
+        onError: error => errors.push(error)
+      })
+    );
+    try {
+      assert.equal(game.backend, 'webgpu');
+      const pages = clippedDots(game);
+      assert.equal(game.drawFrame(game.frame), undefined);
+      game.stage.removeChild(pages);
+      assert.ok(game.drawFrame(game.frame));
+      await pumped(f, game.host.whenIdle());
+      assert.deepEqual(
+        warnings.map(({ code, cause }) => [code, cause.cause.code]),
+        [['FRAME_BUDGET_EXCEEDED', 'WEBGPU_FRAME_BUDGET']]
+      );
+      assert.deepEqual(errors, []);
+    } finally {
+      await pumped(f, game.dispose());
+    }
+  });
+});
+
+test('BG26 effects over too large an area leave a frame out, and a canvas too large by itself still stops the game', async t => {
+  const large = side => {
+    const ports = glCanvas();
+    ports.canvas.getBoundingClientRect = () => ({ width: side, height: side });
+    return ports;
+  };
+  const warnings = [],
+    onWarning = warning => warnings.push(warning);
+  await t.test('two levels of effects over a canvas of 16 MiB', async t => {
+    const stepped = await steppedGame(t, large(2048), false, {
+        ...{ width: 2048, height: 2048 },
+        effects: true,
+        onWarning
+      }),
+      { game } = stepped;
+    try {
+      const outer = game.stage.addChild(game.scope.use(new egret.DisplayObjectContainer())),
+        inner = outer.addChild(game.scope.use(new egret.Sprite()));
+      inner.graphics.beginFill(0xffffff).drawRect(0, 0, 2048, 2048).endFill();
+      outer.renderEffect = inner.renderEffect = { blur: 2 };
+      const { cause } = refusedThenDrawn(stepped, warnings, outer);
+      assert.deepEqual([cause.code, cause.details.reason, cause.details.depth], ['WEBGL2_FRAME_BUDGET', 'color', 2]);
+    } finally {
+      await game.dispose();
+    }
+  });
+  await t.test('a canvas of 100 MiB', async t => {
+    warnings.length = 0;
+    const { game, errors, step } = await steppedGame(t, large(5120), false, {
+      ...{ width: 5120, height: 5120 },
+      onWarning
+    });
+    try {
+      game.loop.start();
+      step(0);
+      assert.deepEqual([game.loop.state, warnings.length], ['failed', 0]);
+      assert.ok(errors.length > 0 && errors.every(error => /WEBGL2_BACKING_LIMIT/.test(error.message)));
+    } finally {
+      await game.dispose();
+    }
+  });
+});
+
+// Break caught: `play` keeping the size of a CSS pixel that the window had when the game started.
+test('BG27 play tells how many units a CSS pixel is in the window as it is now', async t => {
+  const { play } = await import('@egret/engine/play');
+  const page = laidOutPage({ ports: glPorts({ workingEncoding: 0x2601 }), width: 390, height: 844, empty: true });
+  stand(t, { ...page.globals, requestAnimationFrame: () => 1, cancelAnimationFrame: () => {} });
+  const game = await play({
+    width: 720,
+    height: 1280,
+    backend: 'webgl2',
+    audio: false,
+    parent: page.holder,
+    setup() {}
+  });
+  try {
+    for (const [width, height] of [
+      [390, 844],
+      [844, 390],
+      [360, 640]
+    ]) {
+      page.resize(width, height);
+      const unit = game.browser.unitsPerCssPixel;
+      assert.ok(Math.abs(unit - Math.max(720 / width, 1280 / height)) < 1e-6, `${width} x ${height}: ${unit}`);
+    }
+  } finally {
+    game.dispose();
+  }
+});
+
+// A game made for one orientation in an element of the other: turned a quarter on a phone, upright in a box beside a
+// mouse. The page lays out the styles the engine writes, so where a point of the stage is on it follows from the CSS
+// and not from what the engine says. examples/play/verify-orientation.mjs shows the same in a browser.
+
+const FITS = ['contain', 'expand', 'fixedWidth', 'fixedHeight', 'fixedNarrow', 'fixedWide', 'cover', 'stretch'];
+/** For each orientation its design, a phone held the other way, and how the game is turned there. */
+const MADE_FOR = [
+  {
+    orientation: 'landscape',
+    design: { width: 1280, height: 720 },
+    phone: { width: 390, height: 844 },
+    turn: '0, 1, -1, 0'
+  },
+  {
+    orientation: 'portrait',
+    design: { width: 720, height: 1280 },
+    phone: { width: 844, height: 390 },
+    turn: '0, -1, 1, 0'
+  }
+];
+/** The corners of a stage and its middle, and a point that is on no axis of it, as parts of its sides. */
+const POINTS = [
+  [0, 0],
+  [1, 0],
+  [0, 1],
+  [1, 1],
+  [0.5, 0.5],
+  [0.25, 0.7]
+];
+const near = (actual, expected, message, within = 1e-6) => {
+  assert.equal(actual.length, expected.length, message);
+  assert.ok(
+    actual.every((value, index) => Math.abs(value - expected[index]) <= within),
+    message + ': ' + actual.join(', ') + ' against ' + expected.join(', ')
+  );
+};
+const sides = box => [box.left, box.top, box.left + box.width, box.top + box.height];
+/** A game on a page laid out for it, whose objects are under the global names while `use` runs. */
+async function onPage(look, options, use) {
+  const page = laidOutPage({ ports: glPorts(), ...look }),
+    names = Object.keys(page.globals).map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
+  for (const [name, value] of Object.entries(page.globals))
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+  try {
+    const game = await createBrowserGame({
+      ...quietGame,
+      canvas: page.canvas,
+      fitTo: page.holder,
+      backend: 'webgl2',
+      ...options
+    });
+    try {
+      return await use({ game, page });
+    } finally {
+      await game.dispose();
+    }
+  } finally {
+    for (const [name, descriptor] of names)
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else Reflect.deleteProperty(globalThis, name);
+  }
+}
+/** What a game shows and what it draws on: its plan, its frame, the canvas's size on the page and its pixels. */
+function shown({ game, page: { canvas } }) {
+  assert.ok(game.drawFrame(game.frame));
+  return {
+    screen: game.screen,
+    frame: game.frame,
+    size: [canvas.style.width, canvas.style.height],
+    pixels: [canvas.width, canvas.height]
+  };
+}
+/** The engine's way from the page to the stage is the way back of the page's own CSS, at every corner. */
+function mapsBack({ game, page }, message) {
+  const { width, height } = game.frame;
+  for (const [across, down] of POINTS) {
+    const at = page.pointOf(game.frame, across * width, down * height),
+      back = game.toStage(at.x, at.y);
+    near([back.x, back.y], [across * width, down * height], message + ' at ' + across + ', ' + down);
+  }
+}
+
+test('BG28 a game on a phone held the other way is turned to fill it, planned for the phone turned, with every fit', async () => {
+  for (const { orientation, design, phone, turn } of MADE_FOR)
+    for (const fit of FITS) {
+      const name = orientation + ' with fit ' + fit,
+        turned = { width: phone.height, height: phone.width };
+      // What the same game is without the option, on the phone held its way.
+      const [expected, size, unit] = await onPage(turned, { ...design, fit }, it => [
+        shown(it),
+        it.page.boxOf(it.page.canvas),
+        it.game.unitsPerCssPixel
+      ]);
+      // The page shrinks a canvas wider than its element, as `max-width: 100%` does.
+      await onPage({ ...phone, shrinks: true }, { ...design, fit, orientation }, it => {
+        const { game, page } = it,
+          box = page.boxOf(page.canvas);
+        assert.deepEqual(shown(it), expected, name);
+        assert.ok(
+          page.canvas.style.transform.startsWith('matrix(' + turn + ', '),
+          name + ': ' + page.canvas.style.transform
+        );
+        // It lies as it did in the middle of the phone, on its side: neither shrunk nor moved.
+        near([box.width, box.height], [size.height, size.width], name);
+        near([box.left + box.width / 2, box.top + box.height / 2], [phone.width / 2, phone.height / 2], name);
+        // Clockwise the top of a landscape game is on the phone's right, and that of a portrait game on its left.
+        const { width, height } = game.frame,
+          top = page.pointOf(game.frame, width / 2, 0),
+          bottom = page.pointOf(game.frame, width / 2, height);
+        assert.ok(orientation === 'landscape' ? top.x > bottom.x : top.x < bottom.x, name);
+        near([top.y], [bottom.y], name);
+        mapsBack(it, name);
+        // A finger's size is the same number of units whichever way the phone is held.
+        const icon = game.stage.addChild(game.scope.use(new egret.Sprite()));
+        icon.graphics.beginFill(1).drawRect(0, 0, 8, 8).endFill();
+        icon.touchEnabled = true;
+        const across = game.frame.width / box.height,
+          down = game.frame.height / box.width,
+          area = game.padHitArea(icon, 44);
+        near([area.width, area.height], [Math.max(8, 44 * across), Math.max(8, 44 * down)], name);
+        near([game.unitsPerCssPixel], [unit], name);
+      });
+    }
+  // Without a fit the page sizes the canvas, and the engine leaves it as it is.
+  await onPage({ width: 390, height: 844 }, { width: 1280, height: 720, orientation: 'landscape' }, it => {
+    assert.deepEqual(it.page.written, []);
+    mapsBack(it, 'no fit');
+  });
+});
+
+test('BG29 beside a mouse such a game stays upright, in the largest box of its shape in the middle of the element', async () => {
+  const cases = [
+    { orientation: 'landscape', design: { width: 1280, height: 720 }, window: [600, 900], box: [600, 337.5] },
+    { orientation: 'portrait', design: { width: 720, height: 1280 }, window: [1440, 900], box: [506.25, 900] },
+    // The shape is that of the design the game has in its orientation.
+    {
+      orientation: 'portrait',
+      design: { width: 1280, height: 720, portrait: { width: 720, height: 1280 } },
+      window: [1440, 900],
+      box: [506.25, 900],
+      fits: ['contain', 'expand', 'fixedWidth']
+    },
+    // A design wide for its orientation is held by the sides of the element.
+    { orientation: 'portrait', design: { width: 1280, height: 720 }, window: [1000, 900], box: [1000, 900] },
+    { orientation: 'landscape', design: { width: 720, height: 1280 }, window: [900, 1000], box: [900, 1000] }
+  ];
+  // It is in the middle of an element that centres what it holds too, and not that much further to the right, of one
+  // that the margin above it moves, which stays where it is, and of one whose lines begin at the right.
+  const places = [{}, { centred: true }, { joined: true }, { written: 'right' }, { written: 'down' }];
+  for (const { orientation, design, window, box, fits = FITS } of cases)
+    for (const fit of fits) {
+      const [width, height] = box,
+        inX = (window[0] - width) / 2,
+        inY = (window[1] - height) / 2;
+      // Without the option, in an element of that box. A portrait design applies there as in the window.
+      const [expected, lies] = await onPage({ width, height, hand: 'mouse' }, { ...design, fit }, it => [
+        shown(it),
+        it.page.boxOf(it.page.canvas)
+      ]);
+      for (const place of fit === 'contain' ? places : places.slice(0, 1))
+        await onPage(
+          { width: window[0], height: window[1], hand: 'mouse', ...place },
+          { ...design, fit, orientation },
+          it => {
+            const { page } = it,
+              planned = fit !== 'cover' && fit !== 'stretch',
+              is = shown(it),
+              name = [orientation, fit, window, JSON.stringify(place)].join(' ');
+            assert.deepEqual(
+              is,
+              planned
+                ? {
+                    ...expected,
+                    screen: { ...expected.screen, left: inX + expected.screen.left, top: inY + expected.screen.top }
+                  }
+                : expected,
+              name
+            );
+            assert.equal(page.canvas.style.transform, '', name);
+            near(
+              sides(page.boxOf(page.canvas)),
+              [lies.left + inX, lies.top + inY, lies.left + inX + lies.width, lies.top + inY + lies.height],
+              name
+            );
+            near(sides(page.boxOf(page.holder)), [0, 0, ...window], name);
+            mapsBack(it, name);
+          }
+        );
+    }
+  // In a window of its own shape it is laid out as always again.
+  for (const [written, moved] of [
+    ['left', ['', '', '', '', '']],
+    ['right', ['relative', '-466.875px', '0px', 'auto', 'auto']]
+  ])
+    await onPage(
+      { width: 1440, height: 900, hand: 'mouse', written },
+      { width: 720, height: 1280, fit: 'contain', orientation: 'portrait' },
+      ({ page }) => {
+        const { style } = page.canvas,
+          sizes = () => [style.minWidth, style.maxWidth, style.minHeight, style.maxHeight, style.transition],
+          place = () => [style.position, style.left, style.top, style.right, style.bottom];
+        assert.deepEqual(sizes(), ['506.25px', '506.25px', '900px', '900px', 'none']);
+        assert.deepEqual(place(), moved);
+        page.resize(600, 900);
+        assert.deepEqual([sizes(), place()], [Array(5).fill(''), Array(5).fill('')]);
+      }
+    );
+});
+
+test('BG30 in an element of its own orientation, and with orientation any, a game is as it is without the option', async () => {
+  const log = it => ({
+    ...shown(it),
+    unit: it.game.unitsPerCssPixel,
+    box: it.page.boxOf(it.page.canvas),
+    written: it.page.written
+  });
+  for (const { orientation, design, phone } of MADE_FOR)
+    for (const fit of ['none', ...FITS])
+      for (const hand of ['finger', 'mouse']) {
+        const name = [orientation, fit, hand].join(' ');
+        // The phone held the game's way, and a square element, which is of both orientations.
+        for (const look of [
+          { width: phone.height, height: phone.width, hand },
+          { width: 500, height: 500, hand }
+        ]) {
+          const before = await onPage(look, { ...design, fit }, log);
+          assert.deepEqual(await onPage(look, { ...design, fit, orientation }, log), before, name);
+        }
+        // With `any` the engine asks the page for nothing else either, whichever way the phone is held.
+        const turning = it => {
+          const { page } = it,
+            told = [];
+          it.game.onScreenChange(screen => told.push(screen));
+          const first = log(it);
+          page.resize(phone.height, phone.width);
+          page.resize(phone.width, phone.height);
+          return { first, last: log(it), asked: page.asked, told };
+        };
+        assert.deepEqual(
+          await onPage({ ...phone, hand }, { ...design, fit, orientation: 'any' }, turning),
+          await onPage({ ...phone, hand }, { ...design, fit }, turning),
+          name
+        );
+      }
+});
+
+test('BG31 what covers the edges of the window is out of the safe part of a turned stage, and of one in its box', async () => {
+  // A phone's notch, its home bar and two rounded corners, each of another size.
+  const covered = { top: 47, right: 5, bottom: 34, left: 11 },
+    element = { left: 20, top: 30, width: 350, height: 780 };
+  const free = ({ width, height }) => [covered.left, covered.top, width - covered.right, height - covered.bottom],
+    inner = (a, b) => [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])];
+  /** The safe part as the page has it, which is what the window leaves free of the canvas and its element. */
+  const holds = (it, look, message, open = free(look)) => {
+    const { game, page } = it,
+      { x, y, width, height } = game.screen.safe,
+      a = page.pointOf(game.frame, x, y),
+      b = page.pointOf(game.frame, x + width, y + height);
+    near(
+      [Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y)],
+      inner(open, sides(page.boxOf(page.canvas))),
+      message,
+      1e-3
+    );
+  };
+  for (const { orientation, design, phone } of MADE_FOR)
+    for (const fit of FITS.slice(0, 6))
+      for (const hand of ['finger', 'mouse']) {
+        const name = [orientation, fit, hand].join(' '),
+          look = { ...phone, hand },
+          options = { ...design, fit, orientation };
+        await onPage({ ...look, insets: covered }, options, it => holds(it, look, name + ', the page says'));
+        await onPage(look, { ...options, insets: covered }, it => holds(it, look, name + ', the game says'));
+        // A tool stands in for the phone, whatever the page says.
+        const before = Object.getOwnPropertyDescriptor(globalThis, '__egretAgent');
+        Object.defineProperty(globalThis, '__egretAgent', { configurable: true, value: { insets: covered } });
+        try {
+          await onPage({ ...look, insets: { ...covered, top: 0 } }, options, it =>
+            holds(it, look, name + ', a tool says')
+          );
+        } finally {
+          if (before) Object.defineProperty(globalThis, '__egretAgent', before);
+          else delete globalThis.__egretAgent;
+        }
+      }
+  // The insets are the window's: an element in from its edges is covered by less of them, and on the right by none.
+  const look = { width: 390, height: 844 },
+    { orientation, design } = MADE_FOR[0];
+  for (const fit of ['contain', 'expand'])
+    await onPage({ ...look, element, insets: covered }, { ...design, fit, orientation }, it =>
+      holds(it, look, 'an element in the window, ' + fit)
+    );
+  // Turned clockwise the stage's left is the window's top, and what covers it there is all the notch.
+  await onPage({ ...look, insets: covered }, { ...design, fit: 'expand', orientation }, ({ game }) => {
+    const { safe, scale, width, height } = game.screen;
+    // A stage of whole units leaves up to half a unit on each side of the window.
+    near([safe.x, safe.y], [47 / scale, 5 / scale], 'landscape', 0.5);
+    near([width - safe.x - safe.width, height - safe.y - safe.height], [34 / scale, 11 / scale], 'landscape', 0.5);
+  });
+  await onPage(
+    { width: 844, height: 390, insets: covered },
+    { ...MADE_FOR[1].design, fit: 'expand', orientation: 'portrait' },
+    ({ game }) => {
+      const { safe, scale, width, height } = game.screen;
+      near([safe.x, safe.y], [34 / scale, 11 / scale], 'portrait', 0.5);
+      near([width - safe.x - safe.width, height - safe.y - safe.height], [47 / scale, 5 / scale], 'portrait', 0.5);
+    }
+  );
+});
+
+test('BG32 a game tells of every turn of the phone, there and back, once the canvas lies as it says', async () => {
+  for (const { orientation, design, phone } of MADE_FOR)
+    for (const fit of FITS)
+      await onPage(phone, { ...design, fit, orientation }, it => {
+        const { game, page } = it,
+          name = orientation + ' ' + fit,
+          told = [];
+        const first = game.screen;
+        game.onScreenChange(screen => {
+          assert.equal(screen, game.screen);
+          mapsBack(it, name);
+          told.push([page.canvas.style.transform === '' ? 'upright' : 'turned', screen]);
+        });
+        for (let twice = 0; twice < 2; twice++) {
+          page.resize(phone.height, phone.width);
+          page.resize(phone.width, phone.height);
+        }
+        // The game is as large either way: only the canvas is turned.
+        assert.deepEqual(
+          told,
+          ['upright', 'turned', 'upright', 'turned'].map(way => [way, first]),
+          name
+        );
+        assert.equal(first.orientation, orientation, name);
+        // The same size again is no news.
+        page.resize(phone.width, phone.height);
+        assert.equal(told.length, 4, name);
+      });
+  // A phone's bars give the turned stage another size.
+  await onPage(
+    { width: 390, height: 844 },
+    { width: 1280, height: 720, fit: 'expand', orientation: 'landscape' },
+    ({ game, page }) => {
+      const told = [];
+      game.onScreenChange(({ width, height }) => told.push([width, height]));
+      page.resize(390, 700);
+      page.resize(390, 844);
+      assert.deepEqual(told, [
+        [1292, 720],
+        [1558, 720]
+      ]);
+      assert.deepEqual([game.frame.width, game.frame.height], [1558, 720]);
+    }
+  );
+});
+
+test('BG33 while text is typed a game stays turned, or not turned, as it was', async () => {
+  const upright = ({ canvas }) => canvas.style.transform === '';
+  const portrait = { width: 720, height: 1280, fit: 'contain', orientation: 'portrait' },
+    landscape = { width: 1280, height: 720, fit: 'contain', orientation: 'landscape' };
+  // The keyboard leaves an upright phone a wide window: a portrait game stays upright in it.
+  await onPage({ width: 390, height: 844 }, portrait, ({ game, page }) => {
+    const field = page.focus('input', { type: 'text' });
+    page.resize(390, 380);
+    assert.ok(upright(page));
+    near([game.screen.scale], [380 / 1280], 'planned for what the keyboard leaves');
+    for (let i = 0; i < 3; i++) assert.equal(page.pass(), 1, 'a field that is typed in is looked at again');
+    assert.ok(upright(page));
+    // The field goes first and the keyboard after it.
+    field.remove();
+    page.pass();
+    assert.ok(upright(page), 'the window has not its height again');
+    assert.equal(page.pass(), 0, 'nothing is waited for once nothing is typed');
+    page.resize(390, 600);
+    assert.ok(upright(page));
+    page.resize(390, 844);
+    page.resize(844, 390);
+    assert.ok(!upright(page), 'the phone was turned');
+  });
+  // A landscape game that is turned stays turned, where the same window would have it upright.
+  await onPage({ width: 390, height: 844 }, landscape, ({ page }) => {
+    assert.ok(!upright(page));
+    page.focus('textarea');
+    page.resize(390, 380);
+    assert.ok(!upright(page));
+    page.document.activeElement = page.document.body;
+    page.pass();
+    assert.ok(!upright(page));
+    page.resize(390, 844);
+    assert.ok(!upright(page));
+  });
+  // The phone itself turned with a field open: the game follows once the field is gone, though no event tells of it.
+  await onPage({ width: 390, height: 844 }, portrait, ({ page }) => {
+    const field = page.focus('div', { isContentEditable: true });
+    page.resize(844, 390);
+    assert.ok(upright(page));
+    page.pass();
+    assert.ok(upright(page));
+    field.remove();
+    page.pass();
+    assert.ok(!upright(page));
+  });
+  // A field in a component's own tree is one too. One that is pressed or picked from opens no keyboard.
+  for (const [tag, fields, typed] of [
+    ['x-form', { shadowRoot: { activeElement: { tagName: 'INPUT', type: 'search' } } }, true],
+    ['input', { type: 'number' }, true],
+    ['input', { type: 'checkbox' }, false],
+    ['input', { type: 'button' }, false],
+    ['button', {}, false],
+    ['a', {}, false]
+  ])
+    await onPage({ width: 390, height: 844 }, portrait, ({ page }) => {
+      page.focus(tag, fields);
+      page.resize(844, 390);
+      assert.equal(upright(page), typed, tag + ' ' + JSON.stringify(fields));
+    });
+  // A game that ends waits for nothing.
+  let left;
+  await onPage({ width: 390, height: 844 }, portrait, ({ page }) => {
+    left = page;
+    page.focus('input', { type: 'text' });
+    page.resize(844, 390);
+  });
+  assert.equal(left.pass(), 0);
+});
+
+test('BG34 a page that turns nothing has the game as it is, and the main pointer says who holds the device', async () => {
+  const landscape = { width: 1280, height: 720, orientation: 'landscape' },
+    phone = { width: 390, height: 844 };
+  /** What the game wrote to its canvas, and what it left in the page. */
+  const log = it => ({
+    ...shown(it),
+    written: it.page.written.filter(([tag]) => tag === 'CANVAS'),
+    left: it.page.document.body.children.length
+  });
+  for (const fit of FITS) {
+    const { orientation: _made, ...plain } = landscape;
+    // A mini-game's stand-in for a page computes no transform. Its host turns the screen.
+    const before = await onPage(phone, { ...plain, fit }, log);
+    for (const hand of ['finger', 'mouse'])
+      assert.deepEqual(
+        await onPage({ ...phone, hand, turns: false }, { ...landscape, fit }, log),
+        before,
+        fit + ' ' + hand
+      );
+  }
+  // Nor does one without a body, or without computed styles, get a failure for it.
+  for (const lacks of [
+    ({ document }) => (document.body = null),
+    ({ window }) => (window.getComputedStyle = undefined),
+    ({ window }) => (window.getComputedStyle = () => null)
+  ])
+    await onPage({ width: 844, height: 390 }, { ...landscape, fit: 'cover' }, ({ page }) => {
+      lacks(page);
+      page.resize(390, 844);
+      assert.equal(page.canvas.style.transform, '');
+      page.document.body = page.holder.parentNode.parentNode;
+    });
+  // Without media queries, or with a stub that answers none, whether the device takes a touch says whether it is held.
+  for (const media of [false, () => undefined])
+    for (const [hand, turned] of [
+      ['finger', true],
+      ['mouse', false]
+    ])
+      await onPage({ ...phone, hand, media }, { ...landscape, fit: 'contain' }, ({ page }) => {
+        assert.equal(page.canvas.style.transform !== '', turned, hand);
+        assert.equal(page.canvas.style.height, turned ? '390px' : 390 * 0.5625 + 'px', hand);
+      });
+  // A tablet that gets a mouse, and gives it back.
+  await onPage(phone, { ...landscape, fit: 'contain' }, ({ page }) => {
+    assert.notEqual(page.canvas.style.transform, '');
+    page.take('mouse');
+    assert.equal(page.canvas.style.transform, '');
+    page.take('finger');
+    assert.notEqual(page.canvas.style.transform, '');
+  });
+});
+
+test('BG35 a finger, a mouse and a pen are where they are on a turned stage, and a finger as wide as it is high', async () => {
+  for (const { orientation, design, phone } of MADE_FOR) {
+    const told = [];
+    await onPage(
+      phone,
+      { ...design, fit: 'contain', orientation, pointer: true, hover: true, onError: error => told.push(error) },
+      ({ game, page }) => {
+        const { width, height } = game.frame,
+          hovered = [];
+        // A target in each corner of the stage and one in its middle, 40 units wide.
+        const targets = POINTS.slice(0, 5).map(([across, down], index) => {
+          const node = game.stage.addChild(game.scope.use(new egret.Sprite()));
+          node.graphics.beginFill(1).drawRect(0, 0, 40, 40).endFill();
+          node.hitArea = { x: 0, y: 0, width: 40, height: 40 };
+          node.touchEnabled = true;
+          node.x = across * (width - 40);
+          node.y = down * (height - 40);
+          const { begin, tap } = game.pointer.events;
+          node.on(begin, ({ payload }) => told.push(['down', index, payload.globalX, payload.globalY]));
+          node.on(tap, () => told.push(['tap', index]));
+          return node;
+        });
+        game.hover.observe(({ kind, target }) => hovered.push([kind, targets.indexOf(target)]));
+        targets.forEach((node, index) => {
+          const x = node.x + 10,
+            y = node.y + 25,
+            at = page.pointOf(game.frame, x, y);
+          page.pointer('pointerdown', at.x, at.y, { width: 9, height: 13 });
+          const [contact] = game.pointer.contacts;
+          near([contact.globalX, contact.globalY, contact.width, contact.height], [x, y, 13, 9], orientation);
+          // Dragged ten units along the stage and five down it.
+          const next = page.pointOf(game.frame, x + 10, y + 5);
+          page.pointer('pointermove', next.x, next.y, { width: 9, height: 13 });
+          near([game.pointer.contacts[0].globalX, game.pointer.contacts[0].globalY], [x + 10, y + 5], orientation);
+          page.pointer('pointermove', at.x, at.y);
+          page.pointer('pointerup', at.x, at.y);
+          assert.equal(game.pointer.contacts.length, 0);
+          const [begun, tap, ...more] = told.splice(0);
+          assert.deepEqual([begun.slice(0, 2), tap, more], [['down', index], ['tap', index], []]);
+          near(begun.slice(2), [x, y], orientation);
+          for (const [pointerId, pointerType] of [
+            [7, 'mouse'],
+            [8, 'pen']
+          ])
+            page.pointer('pointermove', at.x, at.y, { pointerId, pointerType, buttons: 0 });
+        });
+        assert.deepEqual(
+          hovered.filter(([kind]) => kind === 'enter').map(([, index]) => index),
+          [0, 0, 1, 1, 2, 2, 3, 3, 4, 4]
+        );
+        // The canvas's own first pixel is on the stage, whose far sides are not.
+        const box = page.boxOf(page.canvas);
+        page.pointer('pointerdown', box.left, box.top);
+        assert.equal(told.length, 1, orientation);
+        assert.equal(told[0][1], orientation === 'landscape' ? 2 : 1, 'the corner of the stage that is there');
+        page.pointer('pointerup', box.left, box.top);
+        told.length = 0;
+        // Turned back it is pressed as any canvas is, and turned once more as before.
+        for (const [wide, high] of [
+          [phone.height, phone.width],
+          [phone.width, phone.height]
+        ]) {
+          page.resize(wide, high);
+          const at = page.pointOf(game.frame, targets[3].x + 1, targets[3].y + 1);
+          page.pointer('pointerdown', at.x, at.y);
+          page.pointer('pointerup', at.x, at.y);
+          assert.deepEqual(
+            told.splice(0).map(row => row.slice(0, 2)),
+            [
+              ['down', 3],
+              ['tap', 3]
+            ]
+          );
+        }
+      }
+    );
+    assert.deepEqual(told, []);
+  }
+});
+
+test("BG36 a turn that is not the engine's own is refused as before, and says why", async () => {
+  const words =
+    'the canvas has a CSS transform that rotates, skews or mirrors it; only moving and positive scaling are supported';
+  const design = { width: 1280, height: 720, fit: 'contain', orientation: 'landscape' };
+  /** What a press and a movement of the mouse are told once the page has this style. */
+  const refused = async (look, change, options = design) => {
+    const told = [];
+    await onPage(
+      look,
+      { ...options, pointer: true, hover: true, onError: error => told.push(error) },
+      ({ game, page }) => {
+        const at = page.pointOf(game.frame, 640, 360);
+        change(page);
+        page.pointer('pointerdown', at.x, at.y);
+        assert.equal(game.pointer.contacts.length, 0);
+        page.pointer('pointermove', at.x, at.y, { pointerId: 7, pointerType: 'mouse', buttons: 0 });
+      }
+    );
+    assert.deepEqual(told.map(error => error.code).sort(), [
+      'HOVER_INPUT_SURFACE_INVALID',
+      'POINTER_INPUT_SURFACE_INVALID'
+    ]);
+    return told.find(error => error.code === 'POINTER_INPUT_SURFACE_INVALID').cause.message;
+  };
+  const phone = { width: 390, height: 844 },
+    turned = 'matrix(0, 1, -1, 0, 0, 0)';
+  // The page turns a canvas the engine has upright, with the option and without it.
+  const own = page => (page.canvas.style.transform = turned);
+  assert.equal(await refused({ width: 844, height: 390 }, own), words);
+  assert.equal(await refused(phone, own, { ...design, orientation: 'any' }), words);
+  // It turns one the engine has turned the other way, further, or to another size.
+  for (const other of ['matrix(0, -1, 1, 0, 0, 0)', 'matrix(-1, 0, 0, -1, 0, 0)', 'matrix(0, 2, -2, 0, 0, 0)', 'none'])
+    assert.equal(await refused(phone, page => (page.canvas.style.transform = other)), words, other);
+  // Or an element around it.
+  assert.equal(
+    await refused(phone, page => (page.holder.style.transform = turned)),
+    words.replace('the canvas', 'an element around the canvas')
+  );
+});
+
+test('BG37 the older mouse input and a touch stick read a turned canvas too', async () => {
+  const { createMouseInput } = await import('@egret/engine/web/input'),
+    { createInputActions } = await import('@egret/engine/kit'),
+    { createTouchStick } = await import('@egret/engine/web/kit');
+  for (const { orientation, design, phone } of MADE_FOR)
+    await onPage(phone, { ...design, fit: 'contain', orientation }, ({ game, page }) => {
+      const { width, height } = game.frame,
+        mouse = createMouseInput({ engine: game.engine, scope: game.scope, width, height }),
+        tapped = [];
+      POINTS.slice(0, 5).forEach(([across, down], index) => {
+        const node = game.stage.addChild(game.scope.use(new egret.Sprite()));
+        node.hitArea = { x: 0, y: 0, width: 40, height: 40 };
+        node.touchEnabled = true;
+        node.x = across * (width - 40);
+        node.y = down * (height - 40);
+        node.on(mouse.events.activate, () => tapped.push(index));
+        const at = page.pointOf(game.frame, node.x + 10, node.y + 25);
+        page.pointer('pointerdown', at.x, at.y, { pointerType: 'mouse' });
+        page.pointer('pointerup', at.x, at.y, { pointerType: 'mouse' });
+      });
+      assert.deepEqual(tapped, [0, 1, 2, 3, 4], orientation);
+      mouse.dispose();
+      // A stick in the left half of the stage, pushed to the right and then down as the game is seen.
+      const actions = createInputActions({
+          move: { kind: 'vector', up: [], down: [], left: [], right: [], sticks: ['Touch:stick'] }
+        }),
+        stick = createTouchStick(page.canvas, actions, { radius: 20 });
+      const pushed = (x, y, ...to) => {
+        const at = page.pointOf(game.frame, x, y),
+          next = page.pointOf(game.frame, x + to[0], y + to[1]);
+        page.pointer('pointerdown', at.x, at.y);
+        page.pointer('pointermove', next.x, next.y);
+        const { x: right, y: down } = actions.vector('move');
+        page.pointer('pointerup', next.x, next.y);
+        return [right, down];
+      };
+      near(pushed(width * 0.2, height * 0.8, 200, 0), [1, 0], orientation);
+      near(pushed(width * 0.2, height * 0.8, 0, 200), [0, 1], orientation);
+      near(pushed(width * 0.7, height * 0.2, 200, 0), [0, 0], orientation + ', outside its half');
+      stick.dispose();
+      // Any other turn is refused here as before.
+      page.canvas.style.transform = 'matrix(0, 2, -2, 0, 0, 0)';
+      assert.throws(
+        () => createMouseInput({ engine: game.engine, scope: game.scope, width, height }),
+        coded('MOUSE_INPUT_SURFACE_INVALID')
+      );
+    });
+});
+
+test('BG38 the text field, the semantic tree and the stats panel lie over a turned canvas, turned with it', async () => {
+  const { createBrowserTextInput } = await import('@egret/engine/web/text-input'),
+    { createUiSemantics } = await import('@egret/engine/ui/semantics'),
+    { createBrowserSemantics } = await import('@egret/engine/web/semantics');
+  const place = { x: 90, y: 40, width: 300, height: 50 };
+  /** Runs with a game that has a field open and a control in its tree, and with `lies`, which holds them to its canvas. */
+  const overlaid = (look, options, name, use) =>
+    onPage(look, options, ({ game, page }) => {
+      const { width, height } = game.frame;
+      const input = createBrowserTextInput({ canvas: page.canvas, logicalWidth: width, logicalHeight: height }),
+        semantics = createUiSemantics();
+      // What an application does with another size of its stage.
+      game.onScreenChange(screen => {
+        input.resize(screen.width, screen.height);
+        tree.sync(screen);
+      });
+      semantics.add({ id: 'go', role: 'button', describe: () => ({ name: 'Go', bounds: place }) });
+      semantics.publish();
+      const tree = createBrowserSemantics({ semantics, canvas: page.canvas, width, height });
+      input.open({ ...place, value: 'abc' });
+      const field = page.document.activeElement;
+      /** Each lies on what the CSS of the canvas makes of the same rectangle of the stage. */
+      const lies = (way, message) => {
+        const stage = game.frame,
+          rect = ({ x, y, width: wide, height: high }) => {
+            const a = page.pointOf(stage, x, y),
+              b = page.pointOf(stage, x + wide, y + high);
+            return [Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y)];
+          };
+        near(sides(page.boxOf(field)), rect(place), name + ', the field ' + message, 1e-6);
+        near(sides(page.boxOf(tree.container)), sides(page.boxOf(page.canvas)), name + ', the tree ' + message);
+        near(sides(page.boxOf(tree.elementOf('go'))), rect(place), name + ', a control ' + message);
+        // Its lines run along the stage, not only its box: the same quarter turn, whatever its size.
+        const signs = node =>
+          (/^matrix\((.*)\)$/.exec(node.style.transform)?.[1] ?? '1, 0, 0, 1, 0, 0')
+            .split(', ')
+            .slice(0, 4)
+            .map(value => Math.sign(Number(value)) + 0)
+            .join(', ');
+        assert.deepEqual([signs(field), signs(tree.container)], [way, way], name + ' ' + message);
+      };
+      use({ game, page, lies });
+      tree.dispose();
+      semantics.dispose();
+      input.dispose();
+    });
+  // The page may show the element that holds the game at half its size: what is fixed in it is then laid out in it.
+  for (const { orientation, design, phone, turn } of MADE_FOR)
+    for (const scale of [1, 0.5]) {
+      const name = orientation + ' at ' + scale,
+        options = { ...design, fit: 'expand', orientation, stats: true };
+      await overlaid({ ...phone, scale }, options, name, ({ game, page, lies }) => {
+        lies(turn, 'at first');
+        // With the field open the game stays turned: the window is as wide as it was high, and so is the stage.
+        page.resize(phone.height, phone.width);
+        assert.ok(Math.abs(game.frame.width / game.frame.height - phone.width / phone.height) < 1e-2, name);
+        lies(turn, 'while text is typed');
+        page.document.activeElement = page.document.body;
+        page.pass();
+        lies('1, 0, 0, 1', 'turned back');
+        page.resize(phone.width, phone.height);
+        lies(turn, 'turned again');
+        // The panel is moved at a frame: its corner is the stage's.
+        if (scale === 1) {
+          const { element } = game.stats,
+            corner = page.pointOf(game.frame, 0, 0);
+          game.stats.sample({ now: 1000 });
+          assert.deepEqual(
+            [element.style.transform, element.style.transformOrigin],
+            [`matrix(${turn}, 0, 0)`, '0 0'],
+            name
+          );
+          near(
+            [Number.parseFloat(element.style.left), Number.parseFloat(element.style.top)],
+            [corner.x, corner.y],
+            name
+          );
+          page.resize(phone.height, phone.width);
+          game.stats.sample({ now: 2000 });
+          assert.equal(element.style.transform, 'none', name);
+        }
+      });
+    }
+  // Beside a mouse the window may only move the game, whose canvas keeps its size and tells no observer of it.
+  await overlaid(
+    { width: 1440, height: 900, hand: 'mouse' },
+    { ...MADE_FOR[1].design, fit: 'contain', orientation: 'portrait' },
+    'beside a mouse',
+    ({ page, lies }) => {
+      const { width, height } = page.canvas.style;
+      lies('1, 0, 0, 1', 'at first');
+      for (const wide of [600, 1100, 1440]) {
+        page.resize(wide, 900);
+        assert.deepEqual([page.canvas.style.width, page.canvas.style.height], [width, height]);
+        lies('1, 0, 0, 1', 'in a window ' + wide + ' wide');
+      }
+    }
+  );
+});
+
+test('BG39 a turned canvas lies in the middle of its element wherever the page puts it, and the page has it back', async () => {
+  const design = { width: 1688, height: 780, orientation: 'landscape' },
+    phone = { width: 390, height: 844 };
+  for (const look of [
+    { element: { left: 20, top: 30, width: 350, height: 780 } },
+    { element: { left: 20, top: 30, width: 340, height: 770 }, border: 5 },
+    { centred: true },
+    { centred: true, border: 5, element: { left: 20, top: 30, width: 340, height: 770 }, scale: 0.5 },
+    { scale: 1.5, element: { left: 0, top: 0, width: 260, height: 560 } },
+    // One in a page that is written down and to the left, and one that the page's own rules would stretch.
+    { written: 'down', element: { left: 20, top: 30, width: 350, height: 780 } },
+    { forces: true }
+  ])
+    for (const fit of ['contain', 'expand', 'cover', 'stretch'])
+      await onPage({ ...phone, ...look }, { ...design, fit }, it => {
+        const { page } = it,
+          around = page.boxOf(page.holder),
+          box = page.boxOf(page.canvas),
+          name = fit + ' in ' + JSON.stringify(look);
+        near(
+          [box.left + box.width / 2, box.top + box.height / 2],
+          [around.left + around.width / 2, around.top + around.height / 2],
+          name,
+          0.02
+        );
+        mapsBack(it, name);
+      });
+  // What the page itself gave the canvas is what it has again once the game has ended.
+  const ports = glPorts(),
+    page = laidOutPage({ ports, ...phone }),
+    { canvas } = page;
+  const its = {
+    transform: 'none',
+    transformOrigin: '0 0',
+    transition: 'all 1s',
+    minWidth: '10px',
+    minHeight: '20px',
+    maxWidth: '2000px',
+    maxHeight: '3000px',
+    marginRight: '3px',
+    marginBottom: '4px'
+  };
+  Object.assign(canvas.style, its);
+  const own = () => Object.fromEntries(Object.keys(its).map(name => [name, canvas.style[name]]));
+  const names = Object.keys(page.globals).map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
+  for (const [name, value] of Object.entries(page.globals))
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+  try {
+    const options = { ...quietGame, ...design, fit: 'contain', fitTo: page.holder, canvas, backend: 'webgl2' };
+    // A game after another on the same canvas begins with one that lies upright, and its input takes it.
+    for (let i = 0; i < 2; i++) {
+      const game = await createBrowserGame({ ...options, pointer: true });
+      assert.deepEqual(own(), {
+        transform: 'matrix(0, 1, -1, 0, 227, 227)',
+        transformOrigin: '50% 50%',
+        transition: 'none',
+        minWidth: '844px',
+        minHeight: '390px',
+        maxWidth: '844px',
+        maxHeight: '390px',
+        marginRight: '0px',
+        marginBottom: '0px'
+      });
+      page.resize(844, 390);
+      assert.deepEqual(own(), its, 'upright it is laid out as the page has it');
+      page.resize(390, 844);
+      await game.dispose();
+      assert.deepEqual(own(), its);
+      page.resize(400, 800);
+      assert.deepEqual(own(), its, 'a game that has ended places nothing');
+      page.resize(390, 844);
+    }
+    // One that does not start gives it back too.
+    await assert.rejects(createBrowserGame({ ...options, autoStart: true }), error => error instanceof Error);
+    assert.deepEqual(own(), its);
+  } finally {
+    for (const [name, descriptor] of names)
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else Reflect.deleteProperty(globalThis, name);
+  }
+});
+
+// Break caught: a canvas that is laid out as wide as the phone is high and holds its element open to that, or one that
+// was upright before the phone was turned and does: the element is then square, and the game upright and out of view.
+test('BG41 a phone turned there and back finds the game in all of an element that grows with what it holds', async () => {
+  for (const { orientation, design, phone, turn } of MADE_FOR)
+    for (const fit of FITS.filter(fit => fit !== 'cover'))
+      for (const look of [{}, { centred: true }, { written: 'right' }]) {
+        const name = [orientation, fit, JSON.stringify(look)].join(' '),
+          ports = glPorts();
+        // The page's canvas is large before a game is on it.
+        ports.canvas.width = ports.canvas.height = 2000;
+        await onPage({ ...phone, ...look, ports, grows: true }, { ...design, fit, orientation }, it => {
+          const { game, page } = it,
+            told = [];
+          game.onScreenChange(screen => told.push(screen));
+          const lies = ({ width, height }, turned) => {
+            assert.deepEqual([page.holder.clientWidth, page.holder.clientHeight], [width, height], name);
+            assert.equal(page.canvas.style.transform.startsWith('matrix(' + turn), turned, name);
+            const around = page.boxOf(page.holder),
+              box = page.boxOf(page.canvas);
+            // Upright it lies as it does without the option: moved by an element that centres it, or at the right.
+            if (turned || Object.keys(look).length === 0)
+              near(
+                [box.left + box.width / 2, box.top + box.height / 2],
+                [around.left + around.width / 2, around.top + around.height / 2],
+                name,
+                1e-3
+              );
+            mapsBack(it, name);
+            const { width: wide, height: high } = page.canvas.style;
+            return { screen: game.screen, frame: game.frame, size: [wide, high] };
+          };
+          // The game is as large either way, and only the canvas is turned.
+          const first = lies(phone, true);
+          for (let twice = 0; twice < 2; twice++) {
+            page.resize(phone.height, phone.width);
+            assert.deepEqual(lies({ width: phone.height, height: phone.width }, false), first, name);
+            page.resize(phone.width, phone.height);
+            assert.deepEqual(lies(phone, true), first, name);
+          }
+          assert.equal(told.length, 4, name);
+          // Turned while text was typed, it follows once the field is gone. The canvas that held the element open until
+          // then takes nothing from the safe part of the stage.
+          const field = page.focus('input', { type: 'text' });
+          page.resize(phone.height, phone.width);
+          assert.ok(page.canvas.style.transform.startsWith('matrix(' + turn), name);
+          field.remove();
+          page.pass();
+          assert.deepEqual(lies({ width: phone.height, height: phone.width }, false), first, name);
+        });
+      }
+  // Of a window that is made less wide only, or less high, the element shows nothing: the canvas holds it open.
+  for (const { orientation, design } of MADE_FOR)
+    for (const fit of ['contain', 'expand', 'stretch'])
+      for (const hand of ['mouse', 'finger'])
+        for (const written of ['left', 'right'])
+          await onPage(
+            { width: 1440, height: 900, grows: true, hand, written },
+            { ...design, fit, orientation },
+            it => {
+              const { page } = it;
+              for (const [wide, high] of [
+                [600, 900],
+                [1440, 900],
+                [1440, 500],
+                [600, 500],
+                [1440, 900]
+              ]) {
+                const name = [orientation, fit, hand, written, wide, high].join(' ');
+                page.resize(wide, high);
+                near(sides(page.boxOf(page.holder)), [0, 0, wide, high], name);
+                mapsBack(it, name);
+              }
+            }
+          );
+  // An element as high as what it holds, with a line of text above the canvas, has no height of its own that a game
+  // could be fitted to. In a window that is lower the game comes to the size it has without the option, and to rest.
+  for (const { orientation, design, phone } of MADE_FOR)
+    for (const hand of ['finger', 'mouse'])
+      for (const high of [150, 2000]) {
+        const rests = made => {
+          const ports = glPorts(),
+            element = { left: 0, top: 0, width: phone.width, height: 0 };
+          Object.assign(ports.canvas, { width: 300, height: high });
+          return onPage(
+            { ...phone, ports, hand, element, beside: 40 },
+            { ...design, fit: 'contain', orientation: made },
+            ({ page }) => {
+              page.resize(phone.width, phone.height);
+              const { width, height } = page.boxOf(page.canvas);
+              return [page.holder.clientHeight, width, height];
+            }
+          );
+        };
+        near(await rests(orientation), await rests('any'), [orientation, hand, high].join(' '), 0.1);
+      }
+  // An element that has no size but its canvas's keeps that one.
+  const ports = glPorts();
+  Object.assign(ports.canvas, { width: 960, height: 540 });
+  await onPage(
+    { ...MADE_FOR[0].phone, ports, element: { left: 0, top: 0, width: 0, height: 0 }, grows: true },
+    { ...MADE_FOR[0].design, fit: 'contain', orientation: 'landscape' },
+    ({ page }) => assert.deepEqual([page.holder.clientWidth, page.holder.clientHeight], [960, 540])
+  );
+  // The canvas is taken out for a moment to see what size the element is without it, and not where the page is scrolled
+  // down, which would lose its place.
+  const { design, phone } = MADE_FOR[0],
+    side = { width: phone.height, height: phone.width };
+  for (const scrollY of [0, 10])
+    await onPage({ ...side, grows: true }, { ...design, fit: 'contain', orientation: 'landscape' }, ({ page }) => {
+      page.window.scrollY = scrollY;
+      page.written.length = 0;
+      page.resize(phone.width, phone.height);
+      const out = page.written.some(([, name, value]) => name === 'position' && value === 'absolute');
+      assert.equal(out, scrollY === 0);
+    });
+});
+
+// Break caught: a turned canvas half a pixel of the screen off, whose enlarged art has squares of three sizes, and one
+// laid out between two pixels, which a browser paints a pixel beside its rectangle: a line of the page is seen there.
+test('BG42 a turned canvas lies in the middle of its element to a pixel of the screen, and begins on one', async () => {
+  for (const { orientation, design, phone } of MADE_FOR)
+    for (const [width, height] of [
+      [391, 845],
+      [393, 852],
+      [412, 915]
+    ])
+      for (const ratio of [1, 1.5, 2, 2.625, 3])
+        for (const options of [
+          { ...design, fit: 'expand' },
+          { width: design.width / 8, height: design.height / 8, fit: 'contain', wholeScale: true },
+          { ...design, fit: 'stretch' }
+        ])
+          for (const look of [{}, { centred: true, border: 5, scale: 0.5 }, { written: 'right', grows: true }]) {
+            const window = phone.width < phone.height ? { width, height } : { width: height, height: width };
+            await onPage({ ...window, ...look, ratio }, { ...options, orientation }, it => {
+              const { page } = it,
+                name = [orientation, width, ratio, options.fit, JSON.stringify(look)].join(' '),
+                around = page.boxOf(page.holder),
+                box = page.boxOf(page.canvas),
+                corner = [box.left * ratio, box.top * ratio];
+              near(corner, corner.map(Math.round), name, 0.011 * ratio);
+              near(
+                [(box.left + box.width / 2) * ratio, (box.top + box.height / 2) * ratio],
+                [(around.left + around.width / 2) * ratio, (around.top + around.height / 2) * ratio],
+                name,
+                0.5 + 0.011 * ratio
+              );
+              mapsBack(it, name);
+              page.canvas.style.transform = 'none';
+              const { left, top } = page.boxOf(page.canvas),
+                pixels = (Number.isInteger(ratio) ? 1 : ratio) / (look.scale ?? 1),
+                from = [left * pixels, top * pixels];
+              near(from, from.map(Math.round), name + ', as it is laid out', 0.011 * pixels);
+            });
+          }
+});
+
+test('BG43 the way a page moves its canvas and eases it does not move a turned one, nor show it out of the window', async () => {
+  for (const { orientation, design, phone, turn } of MADE_FOR)
+    for (const fit of ['contain', 'expand', 'stretch'])
+      for (const look of [
+        { begins: [0.5, 0.5] },
+        { begins: [0.5, 0.5], centred: true },
+        { eased: true, centred: true },
+        { eased: true }
+      ]) {
+        const name = [orientation, fit, JSON.stringify(look)].join(' ');
+        await onPage(
+          { ...phone, ...look },
+          { ...design, fit, orientation, pointer: true, onError: assert.ifError },
+          it => {
+            const { game, page } = it;
+            const turned = () => {
+              const box = page.boxOf(page.canvas);
+              const seen = page.window.getComputedStyle(page.canvas).transform;
+              assert.ok(seen.startsWith('matrix(' + turn), name + ': ' + seen);
+              near([box.left + box.width / 2, box.top + box.height / 2], [phone.width / 2, phone.height / 2], name);
+              // Never, while its place was sought, did it reach out of the window.
+              assert.ok(
+                page.reached.right <= phone.width + 1e-6 && page.reached.bottom <= phone.height + 1e-6,
+                name + ' ' + JSON.stringify(page.reached)
+              );
+              const { width, height } = game.frame,
+                at = page.pointOf(game.frame, width / 4, height / 4);
+              page.pointer('pointerdown', at.x, at.y);
+              near([game.pointer.contacts[0].globalX, game.pointer.contacts[0].globalY], [width / 4, height / 4], name);
+              page.pointer('pointerup', at.x, at.y);
+            };
+            turned();
+            page.resize(phone.height, phone.width);
+            assert.equal(page.window.getComputedStyle(page.canvas).transform, 'none', name + ', upright at once');
+            if (look.eased && !look.centred) {
+              // What lies over the canvas is placed now, and hears of no transition's end.
+              const box = page.boxOf(page.canvas);
+              near([box.left + box.width / 2, box.top + box.height / 2], [phone.height / 2, phone.width / 2], name);
+            }
+            page.reached.right = page.reached.bottom = 0;
+            page.resize(phone.width, phone.height);
+            turned();
+          }
+        );
+      }
+  // An element shown as nothing yet is not measured: the canvas is in its place once the element is shown.
+  for (const { orientation, design, phone } of MADE_FOR)
+    await onPage({ ...phone, centred: true, scale: 0 }, { ...design, fit: 'contain', orientation }, ({ page }) => {
+      page.holder.parentNode.style.transform = '';
+      const box = page.boxOf(page.canvas);
+      near([box.left + box.width / 2, box.top + box.height / 2], [phone.width / 2, phone.height / 2], orientation);
+    });
+});
+
+// Break caught: a game whose phone was turned behind a menu of the page came back out of its place, and its input and
+// semantic tree took its turn for one that the page had made.
+test('BG44 a canvas that the page hides, or takes out, while the window turns is in its place once it is back', async () => {
+  const { createUiSemantics } = await import('@egret/engine/ui/semantics'),
+    { createBrowserSemantics } = await import('@egret/engine/web/semantics');
+  const ways = {
+    hidden: [canvas => (canvas.style.display = 'none'), canvas => (canvas.style.display = 'block')],
+    'taken out': [canvas => canvas.remove(), (canvas, holder) => holder.appendChild(canvas)]
+  };
+  const places = [
+    {},
+    { centred: true },
+    { joined: true },
+    { grows: true },
+    { written: 'right' },
+    { written: 'down' },
+    { border: 5, scale: 0.5 }
+  ];
+  for (const { orientation, design, phone, turn } of MADE_FOR)
+    for (const hand of ['finger', 'mouse'])
+      for (const [way, [hide, show]] of Object.entries(ways))
+        for (const place of places) {
+          const name = [orientation, hand, way, JSON.stringify(place)].join(' '),
+            errors = [],
+            onError = error => errors.push(error);
+          await onPage(
+            { width: phone.height, height: phone.width, hand, ...place },
+            { ...design, fit: 'expand', orientation, pointer: true, hover: true, onError },
+            it => {
+              const { game, page } = it,
+                semantics = createUiSemantics(),
+                { width, height } = game.frame,
+                tree = createBrowserSemantics({ semantics, canvas: page.canvas, width, height, onError });
+              if (way === 'hidden') game.onScreenChange(screen => tree.sync(screen));
+              hide(page.canvas);
+              page.resize(phone.width, phone.height);
+              page.window.dispatchEvent(new Event('orientationchange'));
+              show(page.canvas, page.holder);
+              page.pass();
+              const [around, box] = [page.holder, page.canvas].map(node => page.boxOf(node));
+              near(
+                [box.left + box.width / 2, box.top + box.height / 2],
+                [around.left + around.width / 2, around.top + around.height / 2],
+                name
+              );
+              assert.equal(
+                page.window.getComputedStyle(page.canvas).transform.startsWith('matrix(' + turn),
+                hand === 'finger',
+                name
+              );
+              mapsBack(it, name);
+              const { frame } = game,
+                at = page.pointOf(frame, frame.width / 4, frame.height / 4);
+              page.pointer('pointerdown', at.x, at.y);
+              const [contact] = game.pointer.contacts;
+              near([contact.globalX, contact.globalY], [frame.width / 4, frame.height / 4], name);
+              page.pointer('pointerup', at.x, at.y);
+              assert.deepEqual([errors, tree.state], [[], 'active'], name);
+              tree.dispose();
+              semantics.dispose();
+            }
+          );
+        }
+});
+
+test('BG40 play gives a turned game its pointer, its touch controls, and what it tells a tool, as they are seen', async t => {
+  const { play } = await import('@egret/engine/play');
+  for (const { orientation, design, phone, turn } of MADE_FOR)
+    await t.test(orientation, async t => {
+      const page = laidOutPage({ ports: glPorts({ workingEncoding: 0x2601 }), ...phone, empty: true }),
+        frames = [],
+        errors = [],
+        turned = [],
+        told = {};
+      stand(t, {
+        ...page.globals,
+        requestAnimationFrame: callback => frames.push(callback),
+        cancelAnimationFrame: () => (frames.length = 0),
+        __egretAgent: { controls: (controls, screen) => Object.assign(told, { controls, screen }) }
+      });
+      let icon,
+        now = 0,
+        moved = [0, 0];
+      const game = await play({
+        ...design,
+        fit: 'expand',
+        orientation,
+        backend: 'webgl2',
+        audio: false,
+        parent: page.holder,
+        onError: error => errors.push(error),
+        setup(g) {
+          icon = g.rect(200, 300, 90, 40, 0xff0000);
+          g.onTap(icon, () => told.tapped++, { name: 'Go' });
+          g.touchButton('A', { x: 500, y: 500, key: 'space', radius: 40, always: true });
+          g.touchStick({ x: 200, y: 600, radius: 52, always: true });
+          g.touchStick({ radius: 100, floating: { area: { x: 560, y: 40, width: 150, height: 150 }, deadZonePx: 8 } });
+        },
+        arrange: g => turned.push([g.orientation, g.browser.unitsPerCssPixel]),
+        update: (_seconds, g) => (moved = [moved[0] + g.pointer.dx, moved[1] + g.pointer.dy])
+      });
+      const step = () => {
+        for (const callback of frames.splice(0)) callback((now += 300));
+        assert.deepEqual(errors, []);
+      };
+      const stage = () => game.browser.frame,
+        at = ({ x, y }) => page.pointOf(stage(), x, y);
+      /** The rectangle on the page of one of the stage. */
+      const seen = ({ x, y, width, height }) => {
+        const a = at({ x, y }),
+          b = at({ x: x + width, y: y + height });
+        return [Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y)];
+      };
+      const box = ({ x, y, width, height }) => [x, y, x + width, y + height];
+      /** Everything play works out from where the canvas is, in the window as it is now. */
+      const holds = (way, message) => {
+        const name = orientation + ', ' + message,
+          { width, height } = page.boxOf(page.canvas),
+          own = way ? { width: height, height: width } : { width, height };
+        assert.equal(page.canvas.style.transform.startsWith('matrix(' + turn), way, name);
+        assert.equal(game.orientation, orientation, name);
+        const unit = Math.max(stage().width / own.width, stage().height / own.height);
+        near([game.browser.unitsPerCssPixel], [unit], name);
+        // A tool is told a few times a second where the control and the safe part are on the page.
+        delete told.controls;
+        for (let i = 0; i < 8 && told.controls === undefined; i++) step();
+        const go = told.controls.find(control => control.name === 'Go');
+        near(box(go), seen({ ...icon.localToGlobal(-45, -20), width: 90, height: 40 }), name, 1e-3);
+        near(box(told.screen.safe), seen(game.browser.screen.safe), name);
+        // The mouse is where it is seen, and moves the way it is seen to move.
+        const design = { x: 300, y: 210 },
+          from = at(game.toStage(design.x - 20, design.y - 8)),
+          to = at(game.toStage(design.x, design.y)),
+          mouse = { pointerId: 9, pointerType: 'mouse', buttons: 0 };
+        page.pointer('pointermove', from.x, from.y, mouse);
+        step();
+        moved = [0, 0];
+        page.pointer('pointermove', to.x, to.y, { ...mouse, movementX: to.x - from.x, movementY: to.y - from.y });
+        step();
+        near([game.pointer.x, game.pointer.y], [design.x, design.y], name);
+        near(moved, [20 / unit, 8 / unit], name);
+        // A finger on the button holds its key, one on the stick pushes it, and one on the icon taps it.
+        const press = (x, y, ...to) => {
+          const point = at(game.toStage(x, y));
+          page.pointer('pointerdown', point.x, point.y);
+          if (to.length > 0) {
+            const next = at(game.toStage(x + to[0], y + to[1]));
+            page.pointer('pointermove', next.x, next.y);
+          }
+          step();
+          const { x: across, y: down } = game.keys.axis(),
+            is = [game.keys.down('space'), across, down];
+          const last = at(game.toStage(x + (to[0] ?? 0), y + (to[1] ?? 0)));
+          page.pointer('pointerup', last.x, last.y);
+          step();
+          return is;
+        };
+        assert.deepEqual(press(500, 500), [true, 0, 0], name);
+        near(press(200, 600, 300, 0).slice(1), [1, 0], name + ', the stick to the right');
+        near(press(200, 600, 0, 300).slice(1), [0, 1], name + ', the stick down');
+        // A stick that starts under the finger moves once the finger has gone 8 CSS pixels, whichever way.
+        near(press(600, 100, 60, 0).slice(1), [(60 - 8 * unit) / 100, 0], name + ', a floating stick to the right');
+        near(press(600, 100, 0, 60).slice(1), [0, (60 - 8 * unit) / 100], name + ', a floating stick down');
+        told.tapped = 0;
+        press(240, 315);
+        assert.equal(told.tapped, 1, name);
+      };
+      try {
+        step();
+        holds(true, 'at first');
+        page.resize(phone.height, phone.width);
+        holds(false, 'the phone turned');
+        page.resize(phone.width + 40, phone.height);
+        holds(true, 'turned back, in another window');
+        // Both turns were told, each with the size a unit has then.
+        assert.deepEqual(new Set(turned.map(([is]) => is)), new Set([orientation]));
+        near([turned.at(-1)[1]], [game.browser.unitsPerCssPixel], orientation);
+      } finally {
+        game.dispose();
+      }
+    });
 });

@@ -52,13 +52,14 @@ npx --no-install egret-wing --no-open
 | --- | --- |
 | 制作 2D 游戏 | [`play`](knowledge-base/Cns/docs/play.md) 负责创建画布和游戏循环。打开[示例](examples/README.zh-CN.md)，试试输入、碰撞和音效。 |
 | 组合 3D 场景和界面 | 用 [`play3d`](knowledge-base/Cns/docs/play3d.md) 搭建可操作的场景，再用 [World3D](knowledge-base/Cns/docs/world3d.md) 加载 glTF 模型、设置灯光和阴影。 |
+| 用自己的图片做界面 | [皮肤界面](knowledge-base/Cns/docs/skin-ui.md)有按钮、滚动列表、弹窗和输入框，长什么样由你的图片决定。7.4.0 之后的引擎才有。 |
 | 制作角色动画 | 在 [Wing 中调整角色动作](Wing/README.zh-CN.md#调整角色动作并用于场景)，将导出的动画交给 [龙骨播放器](Bones/README.zh-CN.md)，通过白鹭 Mesh2D 绘制。 |
 | 调整 3D 模型 | 在 [Wing 中预览和精修模型](Wing/README.zh-CN.md#制作和检查-3d-模型)。符合条件的静态 GLB 文件可[生成远景层级](knowledge-base/Cns/docs/world3d-offline-lod.md)。 |
 | 与 AI 编码助手协作 | 用 [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.4.0) 新建游戏，或给已有工程添加 [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.4.0)。参见[离线指南](knowledge-base/Cns/docs/agent-guide.md#不使用-wing-的离线项目)、[llms.txt](llms.txt) 和[首次交互指南](guide/cards/game/first-playable-world.txt)。 |
 | 开一局多人游戏 | [白鹭游戏服务器](GameServer/README.zh-CN.md) 用 Rust 宿主运行 TypeScript 玩法规则。打开两个玩家窗口和一个观战窗口，再试试断线重连。 |
 | 导出小游戏 | 在 Wing 检查资源和分包，再用[微信](Wing/README.zh-CN.md#5-调试微信小游戏)或[抖音](Wing/README.zh-CN.md#51-调试抖音小游戏)官方开发者工具预览。 |
 | 打包手机应用 | 为 Android、iOS 或 HarmonyOS [选择 Wing 或 RSDK](#移动应用打包)。 |
-| 迁移白鹭 5 游戏 | 用 [Egret Migrate](tools/egret-migrate/README.zh-CN.md#安装和运行) 检查 Web 2D 工程，核对尚未支持的 API，再对照原版试玩迁移后的游戏。 [Agent 技能包 ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/migrate-v1.4.1/egret-migrate-skill-1.4.1.zip) |
+| 迁移白鹭 5 游戏 | 用 [Egret Migrate](tools/egret-migrate/PORT.zh-CN.md) 保留原工程，由白鹭 7 画出舞台，再逐张画面对照两边的游戏。它也能把受支持的工程改写成白鹭 7 的显示对象。 [Agent 技能包 ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/migrate-v1.5.0/egret-migrate-skill-1.5.0.zip) |
 
 ## 移动应用打包
 
@@ -91,7 +92,7 @@ npx --no-install egret-wing --no-open
 | [RSDK 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.1) | [`@egret/rsdk`](https://www.npmjs.com/package/@egret/rsdk/v/1.2.1) · [`@egret/rsdk-build-tools`](https://www.npmjs.com/package/@egret/rsdk-build-tools/v/1.2.1) | 适用于引擎 7.4.0。引擎 7.3.2 请用 [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0)，7.3.1 请用 [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1)。 |
 | [桌面宿主 0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1) | — | Windows x64、Linux x64 和 Apple 芯片 Mac 的未签名原型。修复背面法线贴图的凹凸方向。Wing 打包 PC 版需要宿主源码匹配的完整工程。 |
 | [白鹭游戏服务器（EGS）0.8.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.2) | [`@egret/egs`](https://www.npmjs.com/package/@egret/egs/v/0.8.2) · [`@egret/egs-client`](https://www.npmjs.com/package/@egret/egs-client/v/0.8.2) | 固定桌号可连续开局，裁判不占座。支持跨主机调度、备用入口重连和集群监控。客户端和新工程使用引擎 7.4.0。[安装与升级](GameServer/release/README.zh-CN.md) |
-| [Egret Migrate 1.4.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.4.1) | [`@egret/migrate`](https://www.npmjs.com/package/@egret/migrate/v/1.4.1) | 新工程默认使用引擎 7.4.0。Web 迁移会原样保留 RES 中声明的、符合要求的独立 KTX2 图片。重建沿用已锁定的引擎。 |
+| [Egret Migrate 1.5.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.5.0) | [`@egret/migrate`](https://www.npmjs.com/package/@egret/migrate/v/1.5.0) | `study`、`rewrite` 和 `review` 把白鹭 5.1 到 5.4 的网页游戏变成使用引擎 7.5.0 的 Wing 工程，并逐屏对照新旧两版。`port` 让老游戏原样运行。受支持的工程仍可用 `convert` 按规则转换。 |
 
 [全部发行版](https://github.com/cnedwin/Egret_rebuild/releases) · [下载与校验](knowledge-base/Cns/docs/release-archives.md) · [npm](https://www.npmjs.com/package/@egret/engine) · [GitHub Packages](https://github.com/cnedwin?tab=packages&repo_name=Egret_rebuild)
 

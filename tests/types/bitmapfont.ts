@@ -5,6 +5,7 @@ import type {BitmapFont,BitmapGlyph,BitmapText,BitmapTextGlyph,BitmapTextLayout,
 import type {AssetLease,Scope,Texture} from '@egret/engine';
 declare const scope:Scope,page:AssetLease<Texture>,source:string;
 const font:BitmapFont=parseBitmapFont(source),first:BitmapGlyph|undefined=font.glyph(65),pair:number=font.kerning(65,66);void first;void pair;
+const high:number|undefined=first?.lineHeight;void high;
 const layoutOptions:BitmapTextLayoutOptions={maxWidth:200,align:'center',letterSpacing:1,lineSpacing:4,kerning:true,fallback:null};
 const laid:BitmapTextLayout=layoutBitmapText(font,'武林天下',layoutOptions),lines:readonly BitmapTextLine[]=laid.lines,glyphs:readonly BitmapTextGlyph[]=laid.glyphs;void lines;void glyphs;
 const options:BitmapTextOptions={font,pages:[page],text:'Score 100',color:0xffd34d,align:'right',maxWidth:120};

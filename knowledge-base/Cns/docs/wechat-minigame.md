@@ -31,7 +31,7 @@
 
 标签（`game.text`、`createLabel`）画在 2D 画布上。段落使用不需要 WebAssembly 的画布提供者：在小游戏里，`chooseParagraphProvider` 会选它。CanvasKit 需要 WebAssembly，体积也超过 4 MB 主包，因此不会加载。见[不需要 WebAssembly 的提供者](readonly-paragraph-sdk.md#不需要-webassembly-的提供者)。游戏自带的字体用 `wx.loadFont` 注册，使用它返回的字体族名。不注册时用手机自带的字体。
 
-网页的文本框在小游戏里显示不出来。`@egret/engine/web/wechat-text-input` 的 `createWechatTextInput` 给出与 `createBrowserTextInput` 相同的对象，文字输入到微信的键盘里。见[在微信小游戏里输入文字](text-input.md#在微信小游戏里)。
+网页的文本框在小游戏里显示不出来。`@egret/engine/web/wechat-text-input` 的 `createWechatTextInput` 给出与 `createBrowserTextInput` 相同的对象，文字输入到微信的键盘里。[皮肤界面](skin-ui.md#输入框)的输入框会自动用它。见[在微信小游戏里输入文字](text-input.md#在微信小游戏里)。
 
 ## 导出
 
@@ -43,7 +43,7 @@ node tools/wechat/export-wechat.mjs --esbuild <已安装的 esbuild> --game <游
 
 - 游戏的 `index.html` 提供导入映射，说明引擎每个模块在哪里。它也提供游戏要查找的元素。入口默认是 `src/main.mjs`，可用 `--entry` 指定别的。
 - 游戏和引擎打成一个脚本，降到 ES2017。除非给了 `--no-minify`，脚本会被压缩。
-- `game.json` 设定方向、隐藏状态栏，并申请 iOS 高性能模式（`iOSHighPerformance`）。`project.config.json` 把它设为游戏项目，AppID 用给定的值，没给就用 `touristappid`。
+- `game.json` 设定方向、隐藏状态栏，并申请 iOS 高性能模式（`iOSHighPerformance`）。横屏游戏导出时加上 `--orientation landscape`；`play` 和 `createBrowserGame` 的 [`orientation` 选项](screen-fit.md#只为一个方向做的游戏)在小游戏里不改变任何东西。`project.config.json` 把它设为游戏项目，AppID 用给定的值，没给就用 `touristappid`。
 - 游戏的其他文件，微信接受的类型会被复制。会被拒绝的文件列出来，不放进包里。
 - 代码打进 `game.js` 进入包里：脚本、页面、样式表和 source map 不放进包里，以点开头的名字和顶层目录 `vendor`、`test`、`tests`、`tools`、`node_modules`、`dist` 也不放。游戏根目录或 `src` 下的数据文件，名字出现在代码或 `index.html` 里时会被复制，因为游戏会在运行时加载它。被代码导入的数据文件（例如 JSON 文件）已经在 `game.js` 里：esbuild 写在其模块上方的注释不算，只有代码或页面在别处提到它的名字时（例如游戏还会 fetch 它）才会复制。两处都没有出现名字的不放进包里，并在警告里列出；游戏用运行时拼出的名字加载的文件，应放在 `assets/` 这样的目录里。报告列出每个没放进包里的条目及其原因（`left`），并给出每种原因的数目（`leftCounts`）。
 - 部分手机上的微信不能解码 WebP。给了 `--playwright` 时，每个 `.webp` 由无头 Chromium 重新写一遍：像素全部不透明的写成质量 0.9 的 JPEG，否则写成 PNG。适配器会按新名字找到它。游戏里已有同名文件时，图片保留完整的原名，再加上新扩展名：`hero.jpg` 旁边的 `hero.webp` 写成 `hero.webp.jpg`。不给这个选项时，导出会列出 WebP 文件。

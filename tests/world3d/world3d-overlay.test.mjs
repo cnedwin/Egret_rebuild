@@ -28,6 +28,17 @@ test('OV02 a fit the overlay does not have is refused before anything is made', 
   });
 });
 
+// Break caught: an overlay turned over a 3D picture that is not, so that a press meets another thing than is seen there.
+test('OV02b an orientation is refused, whatever the fit', async () => {
+  const placed = { getBoundingClientRect: () => ({}), parentElement: {} };
+  for (const fit of [undefined, 'contain', 'expand'])
+    for (const orientation of ['landscape', 'portrait', 'any'])
+      await assert.rejects(
+        webgl2.createWorld3DOverlay(placed, { width: 640, height: 360, fit, orientation }),
+        error => error.code === 'WORLD3D_OVERLAY_OPTIONS_INVALID' && /orientation/.test(String(error.cause))
+      );
+});
+
 // Break caught: a portrait size or insets given with a fit whose stage never changes, which would do nothing.
 test('OV03 portrait and insets go with a fit that fills the 3D canvas, and the fixed modes are fits', async () => {
   const placed = { getBoundingClientRect: () => ({}), parentElement: {} };

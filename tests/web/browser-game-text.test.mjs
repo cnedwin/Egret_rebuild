@@ -8,7 +8,7 @@ import { createBitmapText } from '@egret/engine/bitmapfont';
 import { glPorts } from '../fixtures/gl-shared-rendering.mjs';
 import { realm } from '../text/canvas-text-provider-double-helpers.mjs';
 
-async function fixture(t) {
+async function fixture(t, pixelRatio = 1) {
   const strokes = [];
   const double = realm(t, {
     measure(text, call) {
@@ -49,7 +49,7 @@ async function fixture(t) {
     width: 320,
     height: 180,
     backend: 'webgl2',
-    pixelRatio: 1,
+    pixelRatio,
     autoStart: false,
     pointer: false,
     keyboard: false
@@ -190,4 +190,33 @@ test('the public conveniences refuse ambiguous or unbounded requests before rast
   } finally {
     await game.dispose();
   }
+});
+
+// Break caught: a canvas with more than four pixels for a unit, as of a small stage in a large window, having no words
+// at all, because their pictures were asked for with as many.
+test('words are drawn whatever the pixel ratio of the canvas, with four pixels for a unit at most', async t => {
+  for (const [pixelRatio, line, paragraph] of [
+    [0.3, 0.5, 0.3],
+    [1.5, 1.5, 1.5],
+    [4.64, 4, 4]
+  ])
+    await t.test(String(pixelRatio), async t => {
+      const { game, double } = await fixture(t, pixelRatio);
+      try {
+        for (const [make, density, look] of [
+          ['createLabel', line, { text: 'AB' }],
+          ['createAtlasLabel', line, { text: 'CD' }],
+          ['createParagraphLabel', paragraph, { text: 'EF', width: 90 }]
+        ]) {
+          const from = double.fills.length,
+            label = await game[make]({ ...look, fontSize: 10 });
+          await label.ready;
+          const drawn = double.fills.slice(from);
+          assert.ok(drawn.length > 0, make);
+          for (const { transform } of drawn) assert.deepEqual([transform[0], transform[3]], [density, density], make);
+        }
+      } finally {
+        await game.dispose();
+      }
+    });
 });

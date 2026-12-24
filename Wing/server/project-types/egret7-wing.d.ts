@@ -532,6 +532,13 @@ export interface WingContext<Game = PlayGame> {
 export interface WingPlayOptions extends Omit<PlayOptions, 'width' | 'height' | 'setup' | 'update'> {
   /** A pause button on the screen, for a phone: true at the top right, or where given. */
   readonly pauseButton?: boolean | { readonly x?: number; readonly y?: number };
+  /**
+   * In a WeChat or Douyin mini-game, take the whole window for `fit`, as in a page, and follow it when it changes.
+   * `game.safe` then keeps clear of the platform's own button too. Without it the game keeps the shape of its design
+   * and stands clear of that button. The game keeps the pixels a unit it started with, so a window that becomes much
+   * longer or wider can have bars. It makes no difference in a page or an app.
+   */
+  readonly wholeWindow?: boolean;
   /** 960 unless given. */
   readonly width?: number;
   /** 540 unless given. */
@@ -542,6 +549,8 @@ export interface WingPlayOptions extends Omit<PlayOptions, 'width' | 'height' | 
 
 export interface WingPlay3dOptions extends Omit<Play3DOptions, 'width' | 'height' | 'setup' | 'update'> {
   readonly pauseButton?: boolean | { readonly x?: number; readonly y?: number };
+  /** For `wingPlay`. It has no effect here: in a mini-game a 3D game stands clear of the platform's own button. */
+  readonly wholeWindow?: boolean;
   readonly width?: number;
   readonly height?: number;
   readonly setup?: (game: Play3DGame, wing: WingContext<Play3DGame>) => void | Promise<void>;

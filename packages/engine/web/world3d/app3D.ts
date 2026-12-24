@@ -411,6 +411,9 @@ export async function createWorld3DApp(
     options.presentationResize !== 'auto'
   )
     throw new World3DError('WORLD3D_INPUT_INVALID', 'presentation resize');
+  // An option of the 2D game that a 3D picture does not follow: refused, so that it is not taken for one that works.
+  if ((options as { readonly orientation?: unknown }).orientation !== undefined)
+    throw new World3DError('WORLD3D_INPUT_INVALID', 'orientation');
   const asked = options.backend ?? pickWorld3DBackend(options.query);
   if (asked !== 'webgl2' && asked !== 'webgpu') throw new World3DError('WORLD3D_INPUT_INVALID', 'backend');
   const askedQuality = options.quality ?? 'auto';

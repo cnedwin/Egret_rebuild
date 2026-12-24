@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/told-listener-mistakes.json",
+      "originRole": "First-party bilingual changelog entry for mistakes in listeners of pointer and hover input. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

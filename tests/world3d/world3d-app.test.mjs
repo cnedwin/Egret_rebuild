@@ -110,6 +110,12 @@ test('WA06 bad arguments are refused before anything is made', async () => {
     code: 'WORLD3D_INPUT_INVALID',
     message: /presentation resize/
   });
+  // An option of the 2D game only.
+  for (const orientation of ['landscape', 'any'])
+    await assert.rejects(createWorld3DApp({}, { orientation }), {
+      code: 'WORLD3D_INPUT_INVALID',
+      message: /orientation/
+    });
 });
 
 import {

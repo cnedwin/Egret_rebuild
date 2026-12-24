@@ -96,6 +96,7 @@ input.open({
 - 窗口、可视视口或画布尺寸变化时，以及任何内容滚动时，文本框会重新定位。输入框在舞台上移动时调用 `move(rectangle)`；舞台逻辑尺寸变化时调用 `resize(logicalWidth, logicalHeight)`；发生页面无法观察到的变化（例如给祖先元素设置了 CSS transform）之后调用 `sync()`。
 - 文本框添加到画布的父元素里，或添加到 `options.parent`。**全屏时请对包含画布的容器请求全屏，不要对画布本身请求**：全屏的画布之外什么都不显示。
 - 祖先元素用 CSS transform 平移或缩放画布是允许的。**旋转画布不受支持**：文本框按包围盒定位。
+- 引擎因游戏的 [`orientation`](screen-fit.md#只为一个方向做的游戏) 把画布转过来时，文本框跟着转。手机的键盘不会转。
 
 ## 手机
 
@@ -133,6 +134,8 @@ const input =
     : createBrowserTextInput({ canvas, logicalWidth: 720, logicalHeight: 1280 });
 input.open({ x: 60, y: 1000, width: 600, height: 60, maxLength: 12, onCommit: name => (player.name = name) });
 ```
+
+[皮肤界面](skin-ui.md#输入框)的输入框会自己选：在小游戏里弹出的就是微信的键盘。
 
 - 请求的检查方式与网页输入相同。其中的值、`multiline`、`maxLength` 和 `enterKeyHint` 会交给键盘。输入框由微信自己绘制，所以位置和外观不使用，`move`、`resize` 和 `sync` 也没有东西可放置。
 - 每次变化都会告诉 `onChange`，`composing` 总是 false：微信告知的是输入框里的文字，不告知组字过程。

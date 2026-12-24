@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-23",
+  "en": {
+    "title": "A gradient is right wherever it lies in its shape",
+    "body": "A gradient smaller than its shape was drawn wrong on both WebGPU and WebGL2. A radial gradient whose circle lay inside a rectangle left much of the rectangle with colours that are not in the gradient, or was not drawn at all, and could spend all 16,384 triangles of a fill in one place, so that two of them used up a frame. The shape is now cut along the gradient's own lines and circles. Its colour is within a few parts in 255 of the gradient a 2D canvas draws, and beyond the gradient it is exactly the last stop's colour.\n\nFills with gradients take fewer triangles as well: a linear one of two colours about 20 instead of 100 to 180, a glow that fades out 32 to 100, and a disc of three colours at a radius of 200 about 1,500 instead of 15,296, cut in two milliseconds instead of 18. A fill that would still need more than 16,384 is cut more coarsely all over, instead of being left unfinished on one side.\n\nTwo stops at one offset change the colour there at once, as on a canvas, so a gradient can have hard bands."
+  },
+  "zh": {
+    "title": "渐变在形状里的任何位置都画得正确",
+    "body": "比形状小的渐变，以前在 WebGPU 和 WebGL2 上都会画错。圆形范围落在矩形里面的径向渐变，会让矩形的大片区域出现渐变里没有的颜色，或者整个渐变不显示；它还可能把一次填充的 16,384 个三角形全部花在一处，两个这样的渐变就会用完一帧的预算。现在形状沿渐变自身的直线和圆切开，颜色与 2D canvas 画出的渐变只差 255 分之几，渐变范围之外正好是最后一个色标的颜色。\n\n渐变填充用的三角形也少了：两种颜色的线性渐变约 20 个，以前是 100 到 180 个；渐隐的光晕 32 到 100 个；半径 200、三种颜色的圆约 1,500 个，以前是 15,296 个，切分时间从 18 毫秒降到 2 毫秒。仍然需要超过 16,384 个的填充，会整体切得粗一些，不再留下一侧没有切完。\n\n两个色标的 offset 相同时，颜色在那里立即改变，与 canvas 相同，因此渐变可以有清晰的色带。"
+  },
+  "guide": [
+    "geometry-budget-2d"
+  ]
+}

@@ -51,6 +51,7 @@
 | 带样式的多语言段落 | `createParagraph`、`createParagraphCache` | `@egret/engine/paragraph` |
 | ……由 CanvasKit 排版 | `createCanvasKitParagraphProvider`、`createCanvasKitFontSetProvider` | `@egret/engine/web/paragraph` |
 | 盖在舞台上的平台文本框 | `createBrowserTextInput` | `@egret/engine/web/text-input` |
+| 用游戏自己的图片做按钮、列表、弹窗和输入框 | [`createSkinUi`](skin-ui.md) | `@egret/engine/web/skin` |
 | 按钮、开关、滑块、列表、滚动、弹层、主题 | `createUiRoot`、`createActionControl`、`createToggleControl`、`createRangeControl`、`createScrollControl`、`createSelectionGroup`、`createUiLayerManager`、`createUiTheme` | `@egret/engine/ui` |
 | 行和列布局 | `planLinearLayout` | `@egret/engine/layout` |
 | 托管 UI 内的文本编辑 | `createUiTextEditor` | `@egret/engine/ui/editing` |

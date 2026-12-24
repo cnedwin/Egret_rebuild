@@ -208,6 +208,8 @@ test('a slow primary preview yields for its own template write and wakes on rele
   });
   await frame.waitForFunction(n => window.steps >= n + 9, initial);
   const held = await yieldPreview();
+  // With the cover of the start still in it, this picture would differ from the later one whatever the canvas shows.
+  await frame.locator('#egret-boot-splash').waitFor({ state: 'detached' });
   const before = await canvas.screenshot();
   const stopped = await frame.evaluate(() => {
     window.slowFrames = 0;

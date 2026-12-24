@@ -23,8 +23,10 @@
 | `egret.runEgret({ ... })` 和 `Main` 文档类 | `@egret/engine/web/game` 的 `await createBrowserGame({ canvas, width, height, update })` | 见[一次调用启动页面里的游戏](browser-game.md) |
 | `this.stage` | `game.stage` 或 `engine.stage` | 一个 Engine 一个舞台 |
 | `stage.stageWidth`、`stage.stageHeight` | 你给出的 `width` 和 `height` | 舞台大小固定，使用自己的单位 |
-| `index.html` 里的 `scaleMode` | `createBrowserGame` 的 `fit`：`'contain'`（showAll）、`'cover'`（noBorder）、`'stretch'`（exactFit），以及同名的 `'fixedWidth'`、`'fixedHeight'`、`'fixedNarrow'`、`'fixedWide'` | fixed 模式下舞台大小跟随窗口：读 `game.screen`，用 `game.onScreenChange` 监听。不提供 `noScale`。`orientation` 由页面设置。见[把舞台适配到屏幕](screen-fit.md) |
+| `index.html` 里的 `scaleMode` | `createBrowserGame` 的 `fit`：`'contain'`（showAll）、`'cover'`（noBorder）、`'stretch'`（exactFit），以及同名的 `'fixedWidth'`、`'fixedHeight'`、`'fixedNarrow'`、`'fixedWide'` | fixed 模式下舞台大小跟随窗口：读 `game.screen`，用 `game.onScreenChange` 监听。不提供 `noScale`。见[把舞台适配到屏幕](screen-fit.md) |
+| `index.html` 里的 `data-orientation` | `play` 或 `createBrowserGame` 的 `orientation`：`'landscape'`、`'portrait'`，`auto` 对应 `'any'` | 手机拿反时，画面转过来的方向与白鹭 5 相同。用鼠标时不转，放在窗口中间。没有 `landscapeFlipped`，`'landscape'` 的转向与它相反。见[只为一个方向做的游戏](screen-fit.md#只为一个方向做的游戏) |
 | `egret.startTick(fn)`、`Event.ENTER_FRAME` | `createBrowserGame` 或[帧循环](frame-loop.md)的 `update(seconds)` | `seconds` 是距上一步的时间，最多 0.1 |
+| `index.html` 里的 `data-frame-rate`、`stage.frameRate` | `play` 或 `createBrowserGame` 的 `frameRate`，运行中用 `game.frameRate`，7.4.0 之后的引擎才有 | 每秒最多几帧，10 到 1000。不写时，屏幕每显示一帧就走一步，120 赫兹的手机每秒 120 次，所以请写上旧页面里的数。每次 `ENTER_FRAME` 移动固定距离的代码，应改为按 `seconds` 计算。见[限制帧率](play.md#限制帧率) |
 | `new egret.Timer(1000, 5)` 与 `TimerEvent.TIMER`、`TIMER_COMPLETE` | `createTimer(engine, scope, 1, 5).onTimer(count => …).onComplete(() => …).start()` | 来自 `@egret/engine`。单位是秒而不是毫秒。它走引擎时钟，时钟暂停时它也停，随 scope 结束。有 `stop`、`reset`、`delay`、`repeatCount`、`currentCount` 和 `running`。一帧比间隔长时，欠下的每次调用都会补上 |
 | `egret.setTimeout(fn, this, 500)`、`egret.clearTimeout(key)` | `const later = after(engine, scope, 0.5, fn)`；`later.cancel()` | 来自 `@egret/engine`，走引擎时钟 |
 | `egret.getTimer()` | `performance.now()`，或累加 `update` 的 `seconds` | |
@@ -49,7 +51,7 @@
 | `touchEnabled`、`touchChildren` | 名字相同 | 开启 touch 的对象按它画出的内容命中：形状的三角形、矩形、位图的矩形。设置了 `hitArea` 时改用 `hitArea` |
 | `hitTestPoint` | `stage.hitTest(x, y)` | |
 | `localToGlobal`、`globalToLocal` | 名字相同 | 返回 `{ x, y }` |
-| `egret.Point`、`egret.Rectangle`、`egret.Matrix` | `@egret/engine` 中的 `Point`、`Rectangle`、`Matrix` | 方法与以前相同：`clone`、`distance`、`polar`、`contains`、`intersection`、`union`、`concat`、`invert`、`rotate`、`transformPoint`、`createGradientBox` 等。角度用弧度。它们同时也是引擎接受的普通对象 `{ x, y }`、`{ x, y, width, height }` 或 `{ a, b, c, d, tx, ty }`，可以直接传入 |
+| `egret.Point`、`egret.Rectangle`、`egret.Matrix` | `@egret/engine` 中的 `Point`、`Rectangle`、`Matrix` | 方法与以前相同：`clone`、`distance`、`polar`、`contains`、`intersection`、`union`、`concat`、`invert`、`rotate`、`transformPoint`、`createGradientBox` 等。只有矩阵的 `append` 和 `prepend` 与以前对调了：现在 `append` 把变换加在已有变换之后，和 `concat` 一样；`prepend` 加在已有变换之前。角度用弧度。它们同时也是引擎接受的普通对象 `{ x, y }`、`{ x, y, width, height }` 或 `{ a, b, c, d, tx, ty }`，可以直接传入 |
 
 ## 绘图
 
@@ -120,7 +122,7 @@
 | 白鹭 5 | 现在 | 说明 |
 | --- | --- | --- |
 | `eui.Button`、`eui.ToggleButton`、`eui.HSlider`、`eui.Scroller`、`eui.List` | `@egret/engine/ui` 的控件：`createActionControl`、`createToggleControl`、`createRangeControl`、`createScrollControl`、列表 | 见 [UI 控件](ui-controls.md)。控件提供行为，外观由你绘制 |
-| EXML 皮肤、`eui.Skin`、数据绑定 | 没有 | 用代码构建界面树 |
+| EXML 皮肤、`eui.Skin`、`eui.Group` 和它的布局、`eui.List`、`eui.ViewStack` | `@egret/engine/web/skin` 的 `createSkinUi`：控件穿皮肤，盒子负责摆放 | 见[皮肤界面](skin-ui.md#从-eui-改写)，每个控件和属性现在怎么写都在那里。没有数据绑定：值在哪里改，就在哪里写 |
 | 带 `HorizontalLayout`、`VerticalLayout` 的 `eui.Group` | `@egret/engine/layout` 的 `planLinearLayout` | |
 | `eui.UILayer`、弹窗 | `createUiLayerManager` | 见 [UI 层](ui-layers.md) |
 | `egret.Sound`、`SoundChannel` | `@egret/engine/audio` 的 `createAudioMixer`，由 `@egret/engine/web/audio` 的 `createBrowserAudio` 播放 | 见[音频](audio.md) |

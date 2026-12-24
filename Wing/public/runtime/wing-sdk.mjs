@@ -1212,6 +1212,12 @@ function createWingShell(deps) {
           { x: at.x ?? width - 36, y: at.y ?? 36, width: 48, height: 48, color: theme.panel, textColor: theme.onPanel },
           paused
         );
+        // The corner of a mini-game that fills the whole window is under the platform's own button.
+        if (runtime.wholeWindow)
+          g.pin?.(button, {
+            ...(at.x === undefined ? { right: 12 } : {}),
+            ...(at.y === undefined ? { top: 12 } : {})
+          });
         deps.describeButton?.(button, words('paused'), paused);
       }
       front(g);
@@ -1949,8 +1955,10 @@ function createWingController(mode, initialConfig, kit = null) {
     }
     return layout.overrides[id];
   }
+  /** An edit is for the screen it was made on, but for a part of a panel, which more than one screen may open. */
   function setLayoutOverride(id, patch) {
-    const key = activeSceneId ? `${activeSceneId}:${id}` : id;
+    const here = activeSceneId ? `${activeSceneId}:${id}` : id;
+    const key = entities.get(id)?.shared && !layout.overrides[here] ? id : here;
     layout.overrides[key] = { ...(layout.overrides[key] || layout.overrides[id] || {}), ...patch };
   }
   const audioSlotUrls = new Map();
@@ -2504,6 +2512,8 @@ function createWingController(mode, initialConfig, kit = null) {
     wrappedGame: null,
     designWidth: 960,
     designHeight: 540,
+    /** Whether this is a mini-game that fills the whole window by its own `fit`, up to the platform's own button. */
+    wholeWindow: false,
     frameCount: 0,
     fps: 60,
     fpsAccum: 0,
@@ -2553,6 +2563,8 @@ function createWingController(mode, initialConfig, kit = null) {
   let screenScope = null;
   /** Whether the setup of the screen shown now has finished; until it has, a restart joins it rather than ending it. */
   let screenSetUp = false;
+  /** Whether a frame of it has ended since: a part of a skin that comes later is of a panel opened over the screen. */
+  let screenShown = false;
   /** The modal views the game has open of its own (`game.show` with `modal: true`): Escape is theirs. */
   const gameModals = new Set();
   /** The methods of each game as it is first handed to the game's setup, by name. */
@@ -2611,6 +2623,7 @@ function createWingController(mode, initialConfig, kit = null) {
     replay.forget();
     runtime.round += 1;
     screenSetUp = false;
+    screenShown = false;
     nextControl = 0;
     awaitingControls = false;
     endScreenScope();
@@ -2660,6 +2673,7 @@ function createWingController(mode, initialConfig, kit = null) {
     // Editing and play share a loop. Keep the normal cadence throughout play and replay,
     // including static frames used for timeline pictures.
     if (runtime.retainPausedFrame && (!runtime.previewPaused || runtime.replaying)) g.invalidate?.();
+    screenShown = screenSetUp;
     try {
       if (awaitingControls && nextControl) {
         awaitingControls = false;
@@ -2927,15 +2941,76 @@ function createWingController(mode, initialConfig, kit = null) {
     if (!label?.text || !rec.layoutId || rec.signature || !rec.node.parent?.localToGlobal) return;
     const n = rec.node;
     const position = n.parent.localToGlobal(n.x, n.y);
-    const signature = JSON.stringify([rec.kind, label.text, n.x, n.y, Math.round(position.x), Math.round(position.y)]);
+    // In the game's units, which are the same in a window of any shape.
+    const { x, y } = shownRect();
+    const at = [Math.round(position.x + x), Math.round(position.y + y)];
+    const signature = JSON.stringify([rec.kind, label.text, n.x, n.y, ...at]);
     if (signature.length <= 300) rec.signature = signature;
+  }
+
+  /** What says where a part of a skin stands in its box. */
+  const SPOT = ['x', 'y', 'left', 'right', 'top', 'bottom', 'centerX', 'centerY'];
+
+  /** Whether it is what a scrolling area scrolls, which stands where the area has come to. */
+  const isScrolled = node => node.parent?.content === node;
+
+  /**
+   * What the box of a skin has left beside a part of it, or undefined for any other object. A part that its skin keeps
+   * in the middle is measured as it is shown, since it grows to both sides.
+   */
+  function roomBeside(node) {
+    const { spot, area, parent } = node;
+    if (!spot || !parent?.area || isScrolled(node)) return undefined;
+    const frame = node.frame();
+    return {
+      width: parent.area.width - (spot.centerX === undefined ? area.width : 2 * frame.x + frame.width),
+      height: parent.area.height - (spot.centerY === undefined ? area.height : 2 * frame.y + frame.height)
+    };
+  }
+
+  /**
+   * Puts an object where a hand put it. The box of a skin places its parts anew whenever something in it changes or
+   * the screen takes another shape, so a part is held: it goes back each time, and stays as far from the side or the
+   * middle that its skin ties it to as it was when the box had `room` beside it.
+   */
+  function putByHand(node, { x, y, room }) {
+    const now = roomBeside(node);
+    if (!now) {
+      if (Number.isFinite(x)) node.x = x;
+      if (Number.isFinite(y)) node.y = y;
+      return;
+    }
+    const at = { x: Number.isFinite(x) ? x : node.x, y: Number.isFinite(y) ? y : node.y };
+    const then = Number.isFinite(room?.width) && Number.isFinite(room.height) ? room : now;
+    const { spot: skin, parent } = node;
+    const { moveTo } = Object.getPrototypeOf(node);
+    /** The share of what the box gains that comes before the part. */
+    const share = (near, far, middle) =>
+      skin[middle] !== undefined ? 0.5 : skin[near] === undefined && skin[far] !== undefined ? 1 : 0;
+    const across = share('left', 'right', 'centerX');
+    const down = share('top', 'bottom', 'centerY');
+    node.moveTo = (left, top) => {
+      // The game has put it elsewhere since, and has it back.
+      if (node.parent !== parent || SPOT.some(key => node.spot[key] !== skin[key])) {
+        delete node.moveTo;
+        return node.moveTo(left, top);
+      }
+      const { width, height } = roomBeside(node);
+      const frame = node.frame();
+      moveTo.call(
+        node,
+        frame.x + at.x + Math.round(across * (width - then.width)),
+        frame.y + at.y + Math.round(down * (height - then.height))
+      );
+    };
+    node.moveTo();
   }
 
   function applyControl(rec) {
     const n = rec.node;
     const patch = layoutOverrideFor(rec.layoutId || rec.id);
     const original = rec.original;
-    if (!patch && !original) return;
+    if (!patch && !original && !Object.hasOwn(n, 'moveTo')) return;
     const guarded = rec.layoutId ? rec.signature && patch?.signature === rec.signature : !patch?.signature;
     const values = guarded ? patch : null;
     const field = (node, name, next) => {
@@ -2950,8 +3025,15 @@ function createWingController(mode, initialConfig, kit = null) {
         delete original[name];
       }
     };
-    for (const key of ['x', 'y', 'scaleX', 'scaleY'])
-      field(n, key, Number.isFinite(values?.[key]) ? values[key] : undefined);
+    const number = key => (Number.isFinite(values?.[key]) ? values[key] : undefined);
+    if (!roomBeside(n)) for (const key of ['x', 'y']) field(n, key, number(key));
+    else if (number('x') !== undefined || number('y') !== undefined) putByHand(n, values);
+    else if (Object.hasOwn(n, 'moveTo')) {
+      // Its box has it back.
+      delete n.moveTo;
+      n.place({});
+    }
+    for (const key of ['scaleX', 'scaleY']) field(n, key, number(key));
     const text = uiText(rec);
     if (text) {
       field(text, 'text', typeof values?.text === 'string' ? values.text : undefined);
@@ -3030,6 +3112,7 @@ function createWingController(mode, initialConfig, kit = null) {
       layerKind: meta.layerKind || prev?.layerKind || 'world',
       isSpawnedProp: Boolean(meta.isSpawnedProp ?? prev?.isSpawnedProp),
       isUiWidget: Boolean(meta.isUiWidget ?? prev?.isUiWidget),
+      shared: prev?.shared ?? Boolean(meta.id && node.area && screenShown),
       uiSpec: meta.uiSpec ?? prev?.uiSpec ?? null,
       source:
         (retro && !meta.isUiWidget && (layoutId || meta.id) && (prev?.source || controlSite())) ||
@@ -3042,8 +3125,7 @@ function createWingController(mode, initialConfig, kit = null) {
       // Apply after setup, once the game has positioned its controls. Late named controls apply on creation.
       if (screenSetUp) applyControl(record);
     } else if (existingOv && !existingOv.signature && runtime.mode === '2d') {
-      if (typeof existingOv.x === 'number') node.x = existingOv.x;
-      if (typeof existingOv.y === 'number') node.y = existingOv.y;
+      putByHand(node, existingOv);
       if (typeof existingOv.scaleX === 'number') node.scaleX = existingOv.scaleX;
       if (typeof existingOv.scaleY === 'number') node.scaleY = existingOv.scaleY;
     }
@@ -3053,37 +3135,83 @@ function createWingController(mode, initialConfig, kit = null) {
   }
 
   /**
-   * The buttons the game made with `game.button` that a player can press now, for a playtest to press them: each with
-   * its words and its middle in the page. A button is pressable when it and every container it sits in are shown,
-   * and its middle, found through its container's transform, lies on the canvas.
+   * What the canvas shows, in the game's units: the design, and more or less of it where the game fits its width or
+   * its height (`fit`) to a screen of another shape.
+   */
+  function shownRect() {
+    const { x, y, width, height } = runtime.rawGame?.screen ?? {};
+    if (width > 0 && height > 0) return { x, y, width, height };
+    return { x: 0, y: 0, width: runtime.designWidth, height: runtime.designHeight };
+  }
+
+  /**
+   * The canvas in the page, what it shows, and the CSS pixels a unit takes there. A place on the stage, such as
+   * `localToGlobal` gives, counts from the canvas's corner. Null while the canvas has no size.
+   */
+  function stageOnPage() {
+    const rect = runtime.rawGame?.canvas?.getBoundingClientRect?.();
+    if (!rect?.width || !rect.height) return null;
+    const screen = shownRect();
+    return { rect, screen, scaleX: rect.width / screen.width, scaleY: rect.height / screen.height };
+  }
+
+  /** What an object covers in its own units: a widget its card, a part of a skin its room, any other what it draws. */
+  function ownBounds({ node, uiSpec, approxW, approxH }) {
+    if (uiSpec) return { x: -approxW / 2, y: -approxH / 2, width: approxW, height: approxH };
+    const { area } = node;
+    if (area?.width > 0 && area.height > 0) return { x: 0, y: 0, width: area.width, height: area.height };
+    return node.getBounds?.();
+  }
+
+  /** The box on the stage around bounds given in a node's own units, through every transform it sits in. */
+  function boxOnStage(node, { x, y, width, height }) {
+    const corners = [
+      node.localToGlobal(x, y),
+      node.localToGlobal(x + width, y),
+      node.localToGlobal(x, y + height),
+      node.localToGlobal(x + width, y + height)
+    ];
+    const xs = corners.map(point => point.x);
+    const ys = corners.map(point => point.y);
+    const left = Math.min(...xs);
+    const top = Math.min(...ys);
+    return { left, top, width: Math.max(...xs) - left, height: Math.max(...ys) - top };
+  }
+
+  /** Where an object is on the stage: the box it covers, the point its own `x` and `y` place, and its middle. */
+  function placeOnStage(rec) {
+    const { node, approxW, approxH } = rec;
+    const own = ownBounds(rec);
+    const drawn = own?.width > 0 && own.height > 0;
+    const box = boxOnStage(node, drawn ? own : { x: -approxW / 2, y: -approxH / 2, width: approxW, height: approxH });
+    const origin = node.parent.localToGlobal(node.x, node.y);
+    // A text and a part of a skin begin at their corner. Anything else is drawn around its origin.
+    const corner = rec.kind === 'text' || node.area;
+    return { box, origin, middle: corner ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : origin };
+  }
+
+  /** The words of a text or a button as one line of plain text: a label of a skin takes a number or runs as well. */
+  function plainWords(node) {
+    const words = node?.text ?? '';
+    return (Array.isArray(words) ? words.map(run => run?.text ?? run).join('') : String(words)).trim();
+  }
+
+  /**
+   * The buttons that a player can press now, for a playtest to press them: each with its words and its middle in the
+   * page. A button is pressable when it and every container it sits in are shown, and its middle lies on the canvas.
    */
   function getButtonTargets() {
-    const g = runtime.rawGame;
-    if (!g?.canvas) return [];
-    const rect = g.canvas.getBoundingClientRect();
-    if (!rect.width || !rect.height) return [];
-    const scaleX = rect.width / runtime.designWidth;
-    const scaleY = rect.height / runtime.designHeight;
+    const stage = stageOnPage();
+    if (!stage) return [];
+    const { rect, scaleX, scaleY } = stage;
     const out = [];
     for (const rec of entities.values()) {
-      const n = rec.node;
-      if (rec.kind !== 'button' || !n) continue;
-      let shown = true;
-      for (let at = n; at; at = at.parent) {
-        if (at.isDisposed || at.removed || at.visible === false || (typeof at.alpha === 'number' && at.alpha <= 0.05)) {
-          shown = false;
-          break;
-        }
-      }
-      if (!shown) continue;
-      let middle = { x: Number(n.x) || 0, y: Number(n.y) || 0 };
-      try {
-        if (n.parent?.localToGlobal) middle = n.parent.localToGlobal(middle.x, middle.y);
-      } catch {}
+      if (rec.kind !== 'button' || !rec.node || !shownOnStage(rec.node)) continue;
+      const { middle } = placeOnStage(rec);
       const x = rect.left + middle.x * scaleX;
       const y = rect.top + middle.y * scaleY;
       if (x < rect.left || y < rect.top || x > rect.right || y > rect.bottom) continue;
-      out.push({ words: n.label?.text ?? String(rec.label || '').replace(/^按钮: /, ''), x, y });
+      out.push({ words: plainWords(rec.node.label) || String(rec.label || '').replace(/^按钮: /, ''), x, y });
     }
     return out;
   }
@@ -3112,7 +3240,7 @@ function createWingController(mode, initialConfig, kit = null) {
     for (const rec of entities.values()) {
       const n = rec.kind === 'text' ? rec.node : rec.kind === 'button' ? rec.node?.label : null;
       if (!n || !shownOnStage(n)) continue;
-      const words = String(n.text ?? '').trim();
+      const words = plainWords(n);
       if (words && !out.includes(words)) out.push(words);
       if (out.length === 120) break;
     }
@@ -3129,7 +3257,7 @@ function createWingController(mode, initialConfig, kit = null) {
     for (const rec of entities.values()) {
       const n = rec.node;
       if (rec.kind !== 'text' || !n || !shownOnStage(n)) continue;
-      const words = String(n.text ?? '').trim();
+      const words = plainWords(n);
       if (!words) continue;
       try {
         const bounds = n.getBounds();
@@ -3240,19 +3368,44 @@ function createWingController(mode, initialConfig, kit = null) {
     return out;
   }
 
-  // The layout editor works in the game's design space. Report the actual local bounds (including
+  /** Where an object is drawn among all others: its place in each container it sits in, from the stage down. */
+  function drawOrder(node) {
+    const order = [];
+    for (let at = node; at?.parent?.getChildIndex; at = at.parent) order.unshift(at.parent.getChildIndex(at));
+    return order;
+  }
+
+  /** Below 0 where the first is drawn before the second, and so under it. */
+  function compareOrder(a, b) {
+    const at = a.findIndex((place, i) => place !== b[i]);
+    return at < 0 ? a.length - b.length : a[at] - (b[at] ?? -1);
+  }
+
+  /** What takes the touches of the whole stage, from corner to corner, or null: an open panel's shade does. */
+  function stageCover() {
+    const { width, height } = shownRect();
+    try {
+      const { stage } = runtime.rawGame.browser;
+      const top = stage.hitTest(1, 1);
+      return top === stage.hitTest(width - 1, height - 1) ? top : null;
+    } catch {
+      // A scene of too many objects is not searched.
+      return null;
+    }
+  }
+
+  // The layout editor works in the game's units. Report the actual local bounds (including
   // text alignment) through every ancestor transform, then convert them to canvas-relative CSS pixels.
   function retroBoxes(rect) {
-    const sx = rect.width / runtime.designWidth;
-    const sy = rect.height / runtime.designHeight;
-    const boxes = [];
+    const screen = shownRect();
+    const sx = rect.width / screen.width;
+    const sy = rect.height / screen.height;
+    const found = [];
     for (const rec of entities.values()) {
       const n = rec.node;
       if (!uiEntity(rec) || !shownOnStage(n)) continue;
       // A popup's full-screen dimmer is not the card the user is trying to drag.
-      let bounds = rec.uiSpec
-        ? { x: -rec.approxW / 2, y: -rec.approxH / 2, width: rec.approxW, height: rec.approxH }
-        : n.getBounds?.();
+      let bounds = ownBounds(rec);
       if (rec.kind === 'text') {
         // Select-all then Backspace must not remove the inspector before the new words are typed.
         if (bounds?.width && bounds.height) rec.lastBounds = bounds;
@@ -3260,19 +3413,11 @@ function createWingController(mode, initialConfig, kit = null) {
           bounds = rec.lastBounds || { x: 0, y: 0, width: n.size, height: n.size };
       }
       if (!bounds || !(bounds.width > 0 && bounds.height > 0)) continue;
-      const { x, y, width, height } = bounds;
-      const corners = [
-        n.localToGlobal(x, y),
-        n.localToGlobal(x + width, y),
-        n.localToGlobal(x, y + height),
-        n.localToGlobal(x + width, y + height)
-      ];
-      const xs = corners.map(point => point.x * sx);
-      const ys = corners.map(point => point.y * sy);
-      const left = Math.min(...xs),
-        top = Math.min(...ys),
-        right = Math.max(...xs),
-        bottom = Math.max(...ys);
+      const box = boxOnStage(n, bounds);
+      const left = box.left * sx,
+        top = box.top * sy,
+        right = left + box.width * sx,
+        bottom = top + box.height * sy;
       if (!(right > left && bottom > top)) continue;
       // Numeric position edits may put a control outside the canvas. Keep its layer available for reset.
       const onCanvas = right > 0 && bottom > 0 && left < rect.width && top < rect.height;
@@ -3284,11 +3429,13 @@ function createWingController(mode, initialConfig, kit = null) {
       const aligned = Math.abs(px.y - origin.y) < 1e-6 && Math.abs(py.x - origin.x) < 1e-6;
       const text = uiText(rec);
       const spec = rec.uiSpec;
+      const words = text?.text ?? spec?.text;
       const editable = Boolean(rec.isUiWidget || (rec.layoutId ? rec.signature : !/^ent_\d+$/.test(rec.id)));
-      boxes.push({
+      const entry = {
         id: rec.layoutId || rec.id,
         signature: rec.signature,
-        editable: aligned && editable && !rec.dynamic,
+        shared: rec.shared || undefined,
+        editable: aligned && editable && !rec.dynamic && !isScrolled(n),
         dynamic: rec.dynamic,
         label: rec.original?.text !== undefined ? text.text || rec.label : rec.label,
         role: rec.role,
@@ -3315,15 +3462,18 @@ function createWingController(mode, initialConfig, kit = null) {
           alpha: n.alpha,
           parentScaleX: px.x - origin.x,
           parentScaleY: py.y - origin.y,
-          text: text?.text ?? spec?.text,
+          room: roomBeside(n),
+          // Words in runs of several looks are not one line to type over.
+          text: words === undefined || Array.isArray(words) ? undefined : String(words),
           color: hexString(text?.color) ?? spec?.color,
           fontSize: text?.size ?? spec?.fontSize
         }
-      });
+      };
+      // A large read-only background must not intercept a drag on an editable control.
+      found.push({ entry, order: [entry.isUiWidget ? 2 : entry.editable ? 1 : 0, ...drawOrder(n)] });
     }
-    // A large read-only background must not intercept a drag on an editable control.
-    const rank = box => (box.isUiWidget ? 2 : box.editable ? 1 : 0);
-    return boxes.sort((a, b) => rank(a) - rank(b));
+    // The editor lays its boxes over each other in this order, as the game draws what they stand for.
+    return found.sort((a, b) => compareOrder(a.order, b.order)).map(({ entry }) => entry);
   }
 
   // A drag can send dozens of snapshots. Reuse the art and its text rasters while only
@@ -3337,11 +3487,9 @@ function createWingController(mode, initialConfig, kit = null) {
       for (const { container, spec } of spawnedUiWidgets) {
         const next = byId.get(spec.id);
         Object.assign(spec, { x: next.x, y: next.y, scale: next.scale });
-        const point = resolveUiWidgetCoords(spec);
-        container.x = point.x;
-        container.y = point.y;
         container.scaleX = container.scaleY = next.scale ?? 1;
       }
+      placeUiWidgets();
       return;
     }
     for (const { container, spec } of spawnedUiWidgets) {
@@ -3441,6 +3589,7 @@ function createWingController(mode, initialConfig, kit = null) {
     return {
       designWidth: runtime.designWidth,
       designHeight: runtime.designHeight,
+      screen: shownRect(),
       rect,
       currentScene: activeSceneId,
       scenes: wing.scenes.list(),
@@ -3451,11 +3600,9 @@ function createWingController(mode, initialConfig, kit = null) {
 
   function getEntityScreenBoxes() {
     const g = runtime.rawGame;
-    if (!g || !g.canvas) return [];
-    const rect = g.canvas.getBoundingClientRect();
-    if (!rect.width || !rect.height) return [];
-    const scaleX = rect.width / runtime.designWidth;
-    const scaleY = rect.height / runtime.designHeight;
+    const stage = stageOnPage();
+    if (!stage) return [];
+    const { rect, scaleX, scaleY } = stage;
     const out = [];
 
     for (const [id, rec] of entities.entries()) {
@@ -3503,34 +3650,9 @@ function createWingController(mode, initialConfig, kit = null) {
         continue;
       }
 
-      // 2D DisplayObject (account for nested parent transforms via localToGlobal)
-      const isUi = rec.layerKind === 'ui';
-      const vx = isUi ? 0 : g.view?.x || 0;
-      const vy = isUi ? 0 : g.view?.y || 0;
-      let accScaleX = 1;
-      let accScaleY = 1;
-      for (let cur = n; cur; cur = cur.parent) {
-        accScaleX *= Math.abs(cur.scaleX ?? 1);
-        accScaleY *= Math.abs(cur.scaleY ?? 1);
-      }
-      const rawW = Math.max(24, Number(n.width) || rec.approxW || 44) * accScaleX;
-      const rawH = Math.max(24, Number(n.height) || rec.approxH || 44) * accScaleY;
-      let stageX = (Number(n.x) || 0) - vx;
-      let stageY = (Number(n.y) || 0) - vy;
-      try {
-        if (n.parent?.localToGlobal) {
-          const gp = n.parent.localToGlobal(Number(n.x) || 0, Number(n.y) || 0);
-          if (Number.isFinite(gp?.x) && Number.isFinite(gp?.y)) {
-            stageX = gp.x;
-            stageY = gp.y;
-          }
-        }
-      } catch {}
-      const cx = stageX * scaleX;
-      const cy = stageY * scaleY;
-      const w = rawW * scaleX;
-      const h = rawH * scaleY;
-      const isTopAlignedText = rec.kind === 'text';
+      // 2D DisplayObject
+      if (!shownOnStage(n)) continue;
+      const { box, origin, middle } = placeOnStage(rec);
       out.push({
         id,
         label: rec.label,
@@ -3543,12 +3665,15 @@ function createWingController(mode, initialConfig, kit = null) {
         uiSpec: rec.uiSpec ? { ...rec.uiSpec } : null,
         source: rec.source,
         color: hexString(rec.color),
-        cx,
-        cy: isTopAlignedText ? cy + h * 0.5 : cy,
-        left: isTopAlignedText ? cx - w * 0.5 : cx - w * 0.5,
-        top: isTopAlignedText ? cy : cy - h * 0.5,
-        width: w,
-        height: h,
+        cx: middle.x * scaleX,
+        cy: middle.y * scaleY,
+        left: box.left * scaleX,
+        top: box.top * scaleY,
+        width: box.width * scaleX,
+        height: box.height * scaleY,
+        // Where its own x and y put it on the stage: `moveEntity` takes such a place.
+        stageX: origin.x,
+        stageY: origin.y,
         props: {
           x: Math.round(Number(n.x) || 0),
           y: Math.round(Number(n.y) || 0),
@@ -6264,8 +6389,8 @@ function createWingController(mode, initialConfig, kit = null) {
         gr.lineStyle(2, 0xfecdd3).moveTo(0, -14).lineTo(13, 12).lineTo(-13, 12).lineTo(0, -14);
       }
     });
-    sp.x = Number(propSpec.x) || runtime.designWidth / 2;
-    sp.y = Number(propSpec.y) || runtime.designHeight / 2;
+    sp.x = Number.isFinite(propSpec.x) ? propSpec.x : runtime.designWidth / 2;
+    sp.y = Number.isFinite(propSpec.y) ? propSpec.y : runtime.designHeight / 2;
     if (typeof propSpec.scale === 'number') {
       sp.scaleX = propSpec.scale;
       sp.scaleY = propSpec.scale;
@@ -6300,72 +6425,91 @@ function createWingController(mode, initialConfig, kit = null) {
   // =========================================================================
   // COMMERCIAL SUBSYSTEM 5: Visual 2D UI / HUD Prefab Builder (Scale9 + Red-Dot + Safe-Area Anchor)
   // =========================================================================
+  /**
+   * How far in from the sides of `area` Wing's own widgets stay clear. In a mini-game that fills the whole window that
+   * is where `game.safe` begins, clear of the platform's button. It can reach beyond `area`, a side then being below 0.
+   */
+  function widgetInsets({ x, y, width, height }) {
+    const safe = runtime.wholeWindow && runtime.rawGame?.safe;
+    if (safe)
+      return {
+        top: safe.y - y,
+        right: x + width - safe.x - safe.width,
+        bottom: y + height - safe.y - safe.height,
+        left: safe.x - x
+      };
+    return (
+      (typeof globalThis !== 'undefined' && globalThis.__WING_SAFE_INSETS__) || { top: 0, right: 0, bottom: 0, left: 0 }
+    );
+  }
+
+  /** Where a widget of Wing's own stands: docked to a side of the screen, or where it was put, all of it in sight. */
   function resolveUiWidgetCoords(spec) {
     const scale = Math.abs(spec.scale || 1);
     const w = (Number(spec.width) || 140) * scale;
     const h = (Number(spec.height) || 44) * scale;
-    const dw = runtime.designWidth || 960;
-    const dh = runtime.designHeight || 540;
-    const narrow = dw < 620;
-    const insets = (typeof globalThis !== 'undefined' && globalThis.__WING_SAFE_INSETS__) || {
-      top: 0,
-      right: 0,
-      bottom: 0,
-      left: 0
-    };
+    const { x: left, y: top, width: dw, height: dh } = shownRect();
+    const narrow = runtime.designWidth < 620;
+    const at = (x, y) => ({ x: Math.round(left + x), y: Math.round(top + y) });
+    const insets = widgetInsets({ x: left, y: top, width: dw, height: dh });
+    // Where the safe part is clear of the platform's button, a control needs no more room than that at the top, and at
+    // the side as much as the button takes there.
+    const topInset = least => (runtime.wholeWindow ? insets.top : Math.max(insets.top, least));
+    const besideCapsule = (usual, margin) => (runtime.wholeWindow ? Math.max(usual, margin + insets.right) : usual);
     const anchor = spec.anchor || 'free';
     if (anchor === 'top-left-safe') {
       const marginX = narrow ? 12 : 18;
       const marginY = narrow ? 14 : 16;
-      return { x: Math.round(marginX + insets.left + w * 0.5), y: Math.round(marginY + insets.top + h * 0.5) };
+      return at(marginX + insets.left + w * 0.5, marginY + insets.top + h * 0.5);
     }
     if (anchor === 'top-center-safe') {
       // On narrow portrait screens (e.g. 450x800), stack top-center below the left currency pill & right capsule row so HUD bars never collide.
-      const rowY = narrow ? 66 + Math.max(insets.top, 4) : 16 + insets.top;
-      return { x: Math.round(dw * 0.5), y: Math.round(rowY + h * 0.5) };
+      const rowY = narrow ? 66 + topInset(4) : 16 + insets.top;
+      return at(dw * 0.5, rowY + h * 0.5);
     }
     if (anchor === 'top-right-capsule-safe') {
       // Automatically avoids WeChat / Douyin Mini-Game top-right 87x32 capsule button while keeping clear of top-left HUD on portrait screens!
       if (narrow) {
-        const rightEdge = dw - 102;
+        const rightEdge = dw - besideCapsule(102, 12);
         const minLeft = 166 + insets.left;
         if (rightEdge - w >= minLeft) {
-          return { x: Math.round(rightEdge - w * 0.5), y: Math.round(14 + Math.max(insets.top, 4) + h * 0.5) };
+          return at(rightEdge - w * 0.5, 14 + topInset(4) + h * 0.5);
         }
-        return {
-          x: Math.round(dw - 14 - insets.right - w * 0.5),
-          y: Math.round(66 + Math.max(insets.top, 4) + h * 0.5)
-        };
+        return at(dw - 14 - insets.right - w * 0.5, 66 + topInset(4) + h * 0.5);
       }
-      return { x: Math.round(dw - 116 - w * 0.5), y: Math.round(16 + Math.max(insets.top, 6) + h * 0.5) };
+      return at(dw - besideCapsule(116, 20) - w * 0.5, 16 + topInset(6) + h * 0.5);
     }
     if (anchor === 'bottom-left-safe') {
       const marginX = narrow ? 12 : 20;
-      return { x: Math.round(marginX + insets.left + w * 0.5), y: Math.round(dh - 18 - insets.bottom - h * 0.5) };
+      return at(marginX + insets.left + w * 0.5, dh - 18 - insets.bottom - h * 0.5);
     }
     if (anchor === 'bottom-right-safe') {
       const marginX = narrow ? 12 : 20;
-      return { x: Math.round(dw - marginX - insets.right - w * 0.5), y: Math.round(dh - 18 - insets.bottom - h * 0.5) };
+      return at(dw - marginX - insets.right - w * 0.5, dh - 18 - insets.bottom - h * 0.5);
     }
     if (anchor === 'bottom-center-safe') {
-      return { x: Math.round(dw * 0.5), y: Math.round(dh - 18 - insets.bottom - h * 0.5) };
+      return at(dw * 0.5, dh - 18 - insets.bottom - h * 0.5);
     }
     if (anchor === 'left-center-safe' || anchor === 'right-center-safe') {
       const gap = (narrow ? 12 : 20) + w * 0.5;
       const x = anchor === 'left-center-safe' ? gap + insets.left : dw - gap - insets.right;
-      return { x: Math.round(x), y: Math.round(dh * 0.5) };
+      return at(x, dh * 0.5);
     }
     if (anchor === 'center') {
-      return { x: Math.round(dw * 0.5), y: Math.round(dh * 0.5) };
+      return at(dw * 0.5, dh * 0.5);
     }
-    const clamp = (value, limit, span) => {
+    const clamp = (value, first, limit, span) => {
       const margin = Math.min(limit / 2, span / 2 + 6);
-      return Math.round(Math.max(margin, Math.min(limit - margin, Number(value ?? limit / 2))));
+      const last = first + limit - margin;
+      return Math.round(Math.max(first + margin, Math.min(last, Number(value ?? first + limit / 2))));
     };
-    return {
-      x: clamp(spec.x, dw, w),
-      y: clamp(spec.y, dh, h)
-    };
+    return { x: clamp(spec.x, left, dw, w), y: clamp(spec.y, top, dh, h) };
+  }
+
+  /** Puts Wing's own widgets in their places on the screen as it is now. */
+  function placeUiWidgets() {
+    for (const { container, spec } of spawnedUiWidgets)
+      if (!container.isDisposed && !container.removed) Object.assign(container, resolveUiWidgetCoords(spec));
   }
 
   function hitTestUiWidget(uw, px, py) {
@@ -7703,6 +7847,7 @@ function createWingController(mode, initialConfig, kit = null) {
     wing,
     cleanupJuiceOverlays,
     spawnSavedLevelProps,
+    placeUiWidgets,
     beginRound,
     finishRound,
     frameEnded,
@@ -7712,6 +7857,31 @@ function createWingController(mode, initialConfig, kit = null) {
     advanceReplay: replay.advance,
     stepModels,
     getEntityScreenBoxes,
+    stageOnPage,
+    /**
+     * The object that a click in the page means: the smallest of those under it, eight pixels around each included,
+     * and of two as large, as a box and the one thing in it are, the upper one. A widget of Wing's own hides what is
+     * under it. While something takes the touches of the whole stage, as the shade of an open panel does, what lies
+     * over that comes first.
+     */
+    pickEntity(clientX, clientY) {
+      const stage = stageOnPage();
+      if (!stage) return null;
+      const x = clientX - stage.rect.left;
+      const y = clientY - stage.rect.top;
+      const near = (b, by) =>
+        x >= b.left - by && x <= b.left + b.width + by && y >= b.top - by && y <= b.top + b.height + by;
+      const hits = getEntityScreenBoxes().filter(b => b.role !== 'backdrop' && near(b, 8));
+      const hides = b => b.isUiWidget && near(b, 0);
+      const order = b => drawOrder(entities.get(b.id).node);
+      const size = b => Math.round(b.width * b.height);
+      const shade = drawOrder(stageCover());
+      const over = hits.filter(b => compareOrder(order(b), shade) >= 0);
+      const [first = null] = (over.length ? over : hits).sort(
+        (a, b) => hides(b) - hides(a) || size(a) - size(b) || compareOrder(order(b), order(a))
+      );
+      return first;
+    },
     getButtonTargets,
     getTextOverlaps,
     getShownWords,
@@ -7802,33 +7972,26 @@ function createWingController(mode, initialConfig, kit = null) {
       runtime.lowEndSim = Boolean(enabled);
       postToWorkbench('lowend-changed', { lowEndSim: runtime.lowEndSim });
     },
+    /**
+     * Puts the point that an object's `x` and `y` place at a place on the stage: on the grid of 4 of the game's units,
+     * or of 1 without `snap`. Its middle stays on the canvas.
+     */
     moveEntity(entityId, stageX, stageY, snap = true) {
       const rec = entities.get(entityId);
-      if (!rec || !rec.node || runtime.mode !== '2d') return null;
-      const g = runtime.rawGame;
-      const vx = rec.layerKind === 'ui' ? 0 : g?.view?.x || 0;
-      const vy = rec.layerKind === 'ui' ? 0 : g?.view?.y || 0;
-      const targetStageX = Math.max(
-        12,
-        Math.min(runtime.designWidth - 12, snap ? Math.round(stageX / 4) * 4 : Math.round(stageX))
+      if (!rec?.node?.parent || runtime.mode !== '2d' || isScrolled(rec.node)) return null;
+      const { box, origin } = placeOnStage(rec);
+      const screen = shownRect();
+      const step = snap ? 4 : 1;
+      // `first` is the game's unit at the edge of the canvas, `half` how far the middle lies from the point.
+      const within = (to, first, half, room) =>
+        Math.max(12 - half, Math.min(room - 12 - half, Math.round((to + first) / step) * step - first));
+      const at = rec.node.parent.globalToLocal(
+        within(stageX, screen.x, box.left + box.width / 2 - origin.x, screen.width),
+        within(stageY, screen.y, box.top + box.height / 2 - origin.y, screen.height)
       );
-      const targetStageY = Math.max(
-        12,
-        Math.min(runtime.designHeight - 12, snap ? Math.round(stageY / 4) * 4 : Math.round(stageY))
-      );
-      let nx = targetStageX + vx;
-      let ny = targetStageY + vy;
-      try {
-        if (rec.node.parent?.globalToLocal) {
-          const lp = rec.node.parent.globalToLocal(targetStageX, targetStageY);
-          if (Number.isFinite(lp?.x) && Number.isFinite(lp?.y)) {
-            nx = Math.round(lp.x * 100) / 100;
-            ny = Math.round(lp.y * 100) / 100;
-          }
-        }
-      } catch {}
-      rec.node.x = nx;
-      rec.node.y = ny;
+      const nx = Math.round(at.x * 100) / 100;
+      const ny = Math.round(at.y * 100) / 100;
+      putByHand(rec.node, { x: nx, y: ny });
 
       const uiEntry = layout.uiWidgets.find(w => w.id === entityId);
       const propEntry = layout.props.find(p => p.id === entityId);
@@ -7841,7 +8004,7 @@ function createWingController(mode, initialConfig, kit = null) {
         propEntry.x = nx;
         propEntry.y = ny;
       } else {
-        setLayoutOverride(entityId, { x: nx, y: ny });
+        setLayoutOverride(entityId, { x: nx, y: ny, room: roomBeside(rec.node) });
       }
       return { layout: JSON.parse(JSON.stringify(layout)), boxes: getEntityScreenBoxes() };
     },
@@ -7896,15 +8059,16 @@ function createWingController(mode, initialConfig, kit = null) {
       postToWorkbench('layout-changed', { layout: JSON.parse(JSON.stringify(layout)), boxes: getEntityScreenBoxes() });
       return { widget: updated, layout: JSON.parse(JSON.stringify(layout)), boxes: getEntityScreenBoxes() };
     },
+    /** Puts a prop in the game's world, which a camera may have moved, at a place on the stage, else in its middle. */
     addLevelProp(kind, stageX, stageY) {
       if (runtime.mode !== '2d') return null;
-      const x = Math.round((stageX ?? runtime.designWidth * 0.5) / 8) * 8;
-      const y = Math.round((stageY ?? runtime.designHeight * 0.5) / 8) * 8;
+      const { width, height } = shownRect();
+      const at = runtime.rawGame.world.globalToLocal(stageX ?? width / 2, stageY ?? height / 2);
       const spec = {
         id: `prop_${kind}_${Date.now().toString(36)}`,
         kind,
-        x,
-        y,
+        x: Math.round(at.x / 8) * 8,
+        y: Math.round(at.y / 8) * 8,
         sceneId: activeSceneId || null
       };
       layout.props.push(spec);
@@ -8197,6 +8361,20 @@ async function fetchInitialProjectBoot() {
   return res.json();
 }
 
+/** The codes of a frame the engine left out, for holding more than a frame may. */
+const LEFT_OUT = new Set(['FRAME_IMAGE_BUDGET', 'FRAME_EFFECT_BUDGET', 'FRAME_BUDGET_EXCEEDED']);
+/**
+ * What a game does with a warning of the engine. A frame that was left out is an error to Wing as well: the game goes on
+ * behind the last picture drawn, and the stage and a playtest look among the errors for why nothing moves.
+ */
+function warningOf(ctrl, options) {
+  return warning => {
+    ctrl.runtime.warnings.push(String(warning?.message || warning));
+    if (LEFT_OUT.has(warning?.code)) ctrl.runtime.errors.push(String(warning.cause?.message || warning.message));
+    if (options.onWarning) options.onWarning(warning);
+  };
+}
+
 export async function wingPlay(options) {
   const boot = await fetchInitialProjectBoot();
   const egret2d =
@@ -8211,7 +8389,7 @@ export async function wingPlay(options) {
       : egret2d
   );
   // Wing's own options, which the engine does not take.
-  const { pauseButton, ...playOptions } = options;
+  const { pauseButton, wholeWindow, ...playOptions } = options;
   // Some games take a copy of every submitted frame in their timing callback.
   const defaultDrawing =
     playOptions.renderMode === undefined &&
@@ -8257,10 +8435,36 @@ export async function wingPlay(options) {
       ? (globalThis.__WING_WEAPP_PLAY_CANVAS__ ?? globalThis.__WING_WEAPP_MAIN_CANVAS__)
       : undefined;
   const weappInsets = typeof globalThis !== 'undefined' ? globalThis.__WING_SAFE_INSETS__ : undefined;
+  // A mini-game that asks for the whole window makes its canvas in an element of that size and fits it there, as in a
+  // page. Without that it is given the canvas which the package fits below the platform's button.
+  const fillWindow =
+    wholeWindow && !options.canvas && !options.parent && typeof globalThis !== 'undefined'
+      ? globalThis.__WING_WEAPP_WHOLE_WINDOW__
+      : undefined;
+  // As many pixels as the screen shows is what such a window chooses by itself.
+  const pixelRatio = options.pixelRatio === 'screen' ? undefined : options.pixelRatio;
+  const weappWindow =
+    fillWindow &&
+    (await fillWindow({
+      design: { width: options.width, height: options.height },
+      portrait: options.portrait,
+      fit: options.fit,
+      wholeScale: options.wholeScale,
+      pixelRatio
+    }));
+  ctrl.runtime.wholeWindow = Boolean(weappWindow);
   const rawGame = await egret2d.play({
     ...playOptions,
-    ...(weappCanvas && !options.canvas ? { canvas: weappCanvas } : {}),
-    ...(weappInsets && !options.insets ? { insets: weappInsets } : {}),
+    ...(weappWindow
+      ? {
+          parent: weappWindow.parent,
+          insets: options.insets ?? weappWindow.insets,
+          pixelRatio: pixelRatio ?? weappWindow.pixelRatio
+        }
+      : {
+          ...(weappCanvas && !options.canvas ? { canvas: weappCanvas } : {}),
+          ...(weappInsets && !options.insets ? { insets: weappInsets } : {})
+        }),
     seed: options.seed ?? boot.seed ?? 'egret-wing-7',
     onError(err) {
       const msg = err?.message || String(err);
@@ -8271,10 +8475,7 @@ export async function wingPlay(options) {
       }
       if (options.onError) options.onError(err);
     },
-    onWarning(warn) {
-      ctrl.runtime.warnings.push(String(warn?.message || warn));
-      if (options.onWarning) options.onWarning(warn);
-    },
+    onWarning: warningOf(ctrl, options),
     async setup(g) {
       ctrl.beginRound(g);
       ctrl.cleanupJuiceOverlays();
@@ -8307,6 +8508,7 @@ export async function wingPlay(options) {
     }
   });
 
+  rawGame.browser?.onScreenChange?.(ctrl.placeUiWidgets);
   ctrl.runtime.stepOne = stepOne;
   ctrl.runtime.semantics = playOptions.semantics ?? null;
   ctrl.runtime.semanticsProjection = projectSemantics(
@@ -8353,7 +8555,9 @@ export async function wingPlay3d(options) {
     boot,
     typeof window !== 'undefined' && window.__WING_STANDALONE_EGRET__ && window.Egret?.play3d ? window.Egret : egret3d
   );
+  // Wing's own options, which the engine does not take. Only a 2D game fills the whole window of a mini-game.
   const { pauseButton, ...playOptions } = options;
+  delete playOptions.wholeWindow;
   ctrl.runtime.canRetainWorld =
     !options.beforeRender && !options.afterFrame && !options.onFrameTiming && options.renderMode === undefined;
   // Every game's views and named taps are a tree for assistive technology and UI testers, unless it brings its own.
@@ -8386,6 +8590,7 @@ export async function wingPlay3d(options) {
   const rawGame = await egret3d.play3d({
     ...playOptions,
     seed: options.seed ?? boot.seed ?? 'egret-wing-7-3d',
+    onWarning: warningOf(ctrl, options),
     onError(err) {
       const msg = err?.message || String(err);
       ctrl.runtime.errors.push(msg);

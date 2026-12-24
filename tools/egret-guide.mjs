@@ -505,7 +505,7 @@ export function search(cards, query, mode) {
   const product = [
     ['ship-wechat-minigame', /微信(?:小游戏)?|\bwechat\b/i],
     ['douyin-export', /抖音|字节小游戏|\bdouyin\b/i],
-    ['migrate-web', /\begret[- ]migrate\b|\begret\s*5\b|白鹭\s*5|旧项目迁移|迁移报告|\bMIGRATE_/i],
+    ['migrate-web', /\begret[- ]migrate\b|\begret\s*5\b|白鹭\s*5|旧项目迁移|迁移报告|\bMIGRATE_|\bPORT_[A-Z]/i],
     ['egs-session', /\begs\b|\begret game server\b|登录领票|房间(?:断线)?重连/i],
     ...(workflow ? [[workflow, /./]] : []),
     ['wing-engine-selection', /\bwing\b.*(?:引擎版本|升级引擎|选择引擎|engine (?:selection|version|upgrade))/i],

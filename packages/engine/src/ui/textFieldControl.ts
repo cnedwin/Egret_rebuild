@@ -196,8 +196,8 @@ export function createTextFieldControl<Presentation extends TextFieldRectangle>(
         failed = true;
       }
     }
-    // The text is kept even when the listener of the edit failed.
-    if (!closed) assign(next);
+    // The text is kept even when the listener of the edit failed, but not where that listener has set another one.
+    if (!closed && draft === next) assign(next);
     if (failed) throw failure;
   }
   function begin(): boolean {

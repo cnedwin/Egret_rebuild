@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/text-outline.json",
+      "originRole": "First-party bilingual changelog entry for the outline and the shadow of a play text. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "guide/cards/render/text-outline.txt",
+      "originRole": "First-party guide card on the outline and the shadow of a play text. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "packages/engine/web/text/textInk.ts",
+      "originRole": "First-party reach of a text's outline and shadow past the ink of its letters, asked by the canvas that draws a text and by the game that measures one. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

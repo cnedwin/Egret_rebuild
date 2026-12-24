@@ -621,6 +621,9 @@ const ENDS_ONLY_WITH_ITS_SCOPE = {
     'a callback the application writes; it receives a scope and is not a factory',
   'engine/ui/types#VirtualDataSource.bind':
     'a callback the application writes; it receives a scope and is not a factory',
+  'engine/web/skin/ui#createSkinUi':
+    'an interface lasts as long as its game: it registers one watch of the clock, which looks at the size of the screen',
+  'engine/web/skin/ui#SkinUi.constructor': 'what createSkinUi calls',
   'engine/web/play/BrowserPlay#PlayOptions.setup':
     'a callback the application writes; it receives the game and its scope',
   'engine/web/play/BrowserPlay#PlayOptions.update':

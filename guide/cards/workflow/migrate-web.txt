@@ -2,7 +2,7 @@
 id: migrate-web
 title: Move an Egret 5 game to a checked Egret 7 browser bundle
 applies: [engine, web]
-triggers: ["egret migrate", "egret 5 migration", "migration report", "migrate engine features", "migrate res unsupported", "白鹭5迁移", "白鹭 5 升级", "旧项目迁移", "迁移报告", "dragonbones migration", "龙骨迁移", "migrate verify bones"]
+triggers: ["egret migrate", "egret 5 migration", "rewrite an egret 5 game", "port an egret 5 game", "egret-migrate study", "egret-migrate port", "port refused", "重写白鹭 5 游戏", "移植白鹭 5 游戏", "migration report", "migrate engine features", "migrate res unsupported", "白鹭5迁移", "白鹭 5 升级", "旧项目迁移", "迁移报告", "dragonbones migration", "龙骨迁移", "migrate verify bones"]
 local: []
 evidence:
   - { repo: cnedwin/Egret_rebuild, path: tools/egret-migrate/README.md, line: 206, commit: 34299ab11cca321aac39e3529e320a5d6ca3bc12, pin: 34299ab11cca321aac39e3529e320a5d6ca3bc12 }
@@ -12,12 +12,24 @@ engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
 
 # Move an Egret 5 game to a checked Egret 7 browser bundle
 
-Keep the original game playable. Start with `egret-migrate doctor --engine ./egret2d.mjs`. Run `gap-report` and `inspect` on a copy of the source before converting to a new directory. Check the actual script order, resource manifest, dynamic calls and host dependencies.
+Keep the original playable. `egret-migrate` has three routes.
 
-For MIGRATE_ENGINE_FEATURES, compare the reported features with the selected browser bundle. Migrate 1.4.1 targets 7.4.0 by default. Rebuilds keep the pinned engine. Use `upgrade` in a fresh directory to change it. Match the doctor version and SHA-256 with the conversion receipt and run `convert` with `--strict-api`. Bundles of the same version can have different bitmap font and text editing support. Select the required ports and repeat the strict API check. For MIGRATE_RES_UNSUPPORTED, inspect the named resource and how the game loads it. Do not silently drop it.
+**Rewrite**, the default: a genuine Egret 7 game as a Wing project, made from the sources.
 
-For standalone RES `image` files ending in `.ktx2`, use a 7.4.0 Web bundle with KTX2 support. Pinned 7.3.2 Web projects can keep their existing KTX2 images. Check `ktx2` in `conversion.json`, keep `web/basis/` with its licences and test loading over HTTP. Keep PNGs for atlases, fonts, pixel reads and native targets.
+1. `study --source ./old-game --out ./study` reads the original and plays it. Add `--steps` files until each entry under "Not reached yet" in its README.md has a reason.
+2. `rewrite --source ./old-game --study ./study --out ./new-game` begins the project: assets, skins as code, tables and skeletons. `design.md` lists the files that are left.
+3. Write those anew after `design/original`, in that order. Never imitate the old API; card `eui-to-skin-ui` says what each part of EUI becomes. Answer every entry of `design/ledger.json`.
+4. Export the web pages, then `review --study ./study --game ./pages --project ./new-game --steps ./play.mjs --out ./review`. Accept only `same` or `close` and a complete ledger.
 
-For DragonBones 5.x, pass `--auto-bones` during inspection and conversion or use the same reviewed `--bones` map. Read `original.bones[].playback` per rig. Preserve each `compat` reason and test animation events, loop boundaries and slot order. To keep an old rig, set `"compatibilityOnly": true` on its mapping. For MIGRATE_VERIFY_BONES rebuild into a fresh folder and check the player, skeleton, atlas and page hashes.
+Its screens need engine 7.5.0. Native apps do not show them yet. `REWRITE.md` and `skill/rewrite.md` of `@egret/migrate` say how each step is done.
 
-Run one trusted scenario against both games. Compare the first action, round end, restart, first action after restart and restored save using observable state and matched pictures. Record unsupported paths separately. Conversion alone does not establish parity.
+**Port**, when the game only has to run again or only a published build is left: `port --source ./old-game --out ./ported` keeps its code and Egret 5 modules (5.1.0 to 5.4.1), and Egret 7 draws the stage. On PORT_REFUSED settle every entry of `details.problems`. Check with `compare --ported ./ported --old ./old-game --steps ./play.mjs --out ./compared`. A `covered` picture checks nothing. The result stays an Egret 5 project: Wing, native players and mini-game packages do not take it.
+
+**Convert**, to go on with an earlier conversion: run `doctor`, `gap-report` and `inspect` on a copy, then `convert --strict-api` into a new directory.
+
+- MIGRATE_ENGINE_FEATURES: compare the reported features with the bundle. Migrate 1.5.0 targets 7.5.0 by default. `rebuild` keeps the pinned engine, `upgrade` changes it in a fresh directory. Bundles of one version can differ in bitmap font and text editing support.
+- MIGRATE_RES_UNSUPPORTED: inspect the named resource and how the game loads it. Do not silently drop it.
+- RES `image` files ending in `.ktx2` need a bundle with KTX2 support. Check `ktx2` in `conversion.json` and keep `web/basis/` with its licences. Keep PNGs for atlases, fonts, pixel reads and native targets.
+- DragonBones 5.x: pass `--auto-bones` or one reviewed `--bones` map. Read `original.bones[].playback` per rig, preserve each `compat` reason, and test events, loops and slot order. To keep an old rig, set `"compatibilityOnly": true`. For MIGRATE_VERIFY_BONES rebuild into a fresh folder and check the player, skeleton, atlas and page hashes.
+
+Compare the first action, round end, restart and restored save in both games. Conversion alone does not establish parity.

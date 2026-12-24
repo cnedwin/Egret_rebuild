@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "The elements a screen reader reads lie over the canvas on a page that eases all it shows",
+    "body": "On a page whose styles give every element a transition, as `* { transition: all 0.4s }` does, `createBrowserSemantics` measured its elements while they were on their way to a new place. After the window had changed, they lay beside the canvas. They are now measured in their place, and lie over the canvas."
+  },
+  "zh": {
+    "title": "页面给所有元素加了过渡动画时，读屏软件读到的元素也盖在画布上",
+    "body": "页面的样式给每个元素都加了过渡动画时（例如 `* { transition: all 0.4s }`），`createBrowserSemantics` 会在它的元素还没移动到位时量位置。窗口变化以后，这些元素就停在画布旁边。现在量的是移动到位后的位置，这些元素都盖在画布上。"
+  }
+}

@@ -51,6 +51,7 @@
     "./web/loop": "web/loop",
     "./web/screen": "web/screen",
     "./kit": "kit",
+    "./web/skin": "web/skin",
     "./web/kit": "web/kit",
     "./web/game": "web/game",
     "./play": "web/play",

@@ -71,8 +71,15 @@ const hoverImports = {
   'web/hover.ts': ['./input/BrowserHoverInput.js', './input/BrowserHoverInput.js'],
   'dist/web/hover.js': ['./input/BrowserHoverInput.js'],
   'dist/web/hover.d.ts': ['./input/BrowserHoverInput.js', './input/BrowserHoverInput.js'],
-  'web/input/BrowserHoverInput.ts': ['@egret/runtime', '@egret/engine/input/hover', '@egret/engine/input/hover'],
-  'dist/web/input/BrowserHoverInput.js': ['@egret/runtime', '@egret/engine/input/hover'],
+  // The shared module says where a point of the page is on a canvas the engine shows a quarter turned.
+  'web/input/BrowserHoverInput.ts': [
+    '@egret/runtime',
+    '@egret/engine/input/hover',
+    '@egret/engine/input/hover',
+    '../shared/canvasTurn.js',
+    '../shared/canvasTurn.js'
+  ],
+  'dist/web/input/BrowserHoverInput.js': ['@egret/runtime', '@egret/engine/input/hover', '../shared/canvasTurn.js'],
   'dist/web/input/BrowserHoverInput.d.ts': ['@egret/engine/input/hover']
 };
 for (const [file, expected] of Object.entries(hoverImports)) {

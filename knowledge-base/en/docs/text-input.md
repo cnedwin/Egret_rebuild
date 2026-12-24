@@ -96,6 +96,7 @@ The field keeps its logical size and is scaled with the canvas, so its text is a
 - The field is placed again when the window, the visual viewport or the canvas changes size, and when anything scrolls. Call `move(rectangle)` when the box moves on the stage, `resize(logicalWidth, logicalHeight)` when the logical size of the stage changes, and `sync()` after a change the page cannot observe, such as a CSS transform set on an ancestor.
 - The field is added to the parent of the canvas, or to `options.parent`. **For fullscreen, request it on a container that holds the canvas, not on the canvas itself**: a fullscreen canvas shows nothing else.
 - An ancestor that moves or scales the canvas with a CSS transform is allowed. **One that rotates it is not supported**: the field is placed on the bounding box.
+- A canvas that the engine turns for the [`orientation`](screen-fit.md#a-game-made-for-one-orientation) of a game has its field turned with it. The phone's keyboard is not turned.
 
 ## Phones
 
@@ -133,6 +134,8 @@ const input =
     : createBrowserTextInput({ canvas, logicalWidth: 720, logicalHeight: 1280 });
 input.open({ x: 60, y: 1000, width: 600, height: 60, maxLength: 12, onCommit: name => (player.name = name) });
 ```
+
+The text boxes of the [skin UI](skin-ui.md#text-boxes) choose by themselves: in a mini game they open WeChat's keyboard.
 
 - The request is checked as the browser input checks it. Its value, `multiline`, `maxLength` and `enterKeyHint` reach the keyboard. WeChat draws its own field, so the place and the look are not used, and `move`, `resize` and `sync` have nothing to place.
 - `onChange` is told of each change, with `composing` always false: WeChat tells of the field's text, not of a composition.

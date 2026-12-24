@@ -101,6 +101,11 @@ export function discoverModulePath(explicitValue, pkgName, envName, cwd = proces
   return undefined;
 }
 
+/** Playwright, or playwright-core, which has no browser of its own and starts the Chrome or Edge of the computer. */
+export const discoverPlaywright = (explicitValue, cwd) =>
+  discoverModulePath(explicitValue, 'playwright', 'EGRET_MIGRATE_PLAYWRIGHT', cwd) ??
+  discoverModulePath(undefined, 'playwright-core', undefined, cwd);
+
 /** Import a module resolved via `discoverModulePath`. */
 export async function importDiscoveredModule(explicitValue, pkgName, envName, cwd = process.cwd()) {
   const resolved = discoverModulePath(explicitValue, pkgName, envName, cwd);
@@ -146,6 +151,42 @@ export function engineFeatures(bytes) {
   };
 }
 
+/** What the renderer of ported games takes from the browser bundle. */
+const PORT_NAMES = [
+  'createBrowserGame',
+  'Mesh2D',
+  'createSharedGeometry2D',
+  'createSharedMaterial2D',
+  'copyImageData2DPixels'
+];
+
+/** The names `port` needs that the text of a browser bundle does not export. */
+export function missingForPort(text) {
+  const exported = new Set(
+    [...text.matchAll(/\bexport\s*\{([^}]*)\}/g)].flatMap(([, names]) =>
+      names.split(',').map(name =>
+        name
+          .trim()
+          .split(/\s+as\s+/)
+          .at(-1)
+      )
+    )
+  );
+  return PORT_NAMES.filter(name => !exported.has(name));
+}
+
+/** The version a TypeScript package names, read without running it. */
+function compilerVersion(file) {
+  for (const folder of [path.dirname(file), path.dirname(path.dirname(file))])
+    try {
+      const { name, version } = JSON.parse(fs.readFileSync(path.join(folder, 'package.json'), 'utf8'));
+      if (name === 'typescript') return version;
+    } catch {
+      // A copied typescript.js stands alone.
+    }
+  return /\bversionMajorMinor = "(\d+\.\d+)"/.exec(fs.readFileSync(file, 'utf8'))?.[1] ?? null;
+}
+
 export function engineInstallHint(explicitEngine) {
   if (explicitEngine || process.env.EGRET_MIGRATE_ENGINE)
     return 'Check the path to the selected browser bundle (--engine or EGRET_MIGRATE_ENGINE).';
@@ -181,13 +222,13 @@ export function discoverEngineBundle(explicitEngine, cwd = process.cwd()) {
   return null;
 }
 
-/** Run `egret-migrate doctor` environment readiness check. */
+/** Run `egret-migrate doctor`: what this computer has, and which commands can run with it. */
 export async function runDoctor({ cwd = process.cwd(), engine } = {}) {
   const base = path.resolve(cwd);
   const esbuildPath = discoverModulePath(undefined, 'esbuild', 'EGRET_MIGRATE_ESBUILD', base);
-  const playwrightPath = discoverModulePath(undefined, 'playwright', 'EGRET_MIGRATE_PLAYWRIGHT', base);
+  const playwrightPath = discoverPlaywright(undefined, base);
   const qrPath = discoverModulePath(undefined, 'qrcode-generator', 'EGRET_MIGRATE_QR', base);
-  const tsPath = discoverModulePath(undefined, 'typescript', undefined, base);
+  const tsPath = discoverModulePath(undefined, 'typescript', 'EGRET_MIGRATE_TYPESCRIPT', base);
   const engineInfo = discoverEngineBundle(engine, base);
 
   let esbuildVersion = null;
@@ -201,7 +242,36 @@ export async function runDoctor({ cwd = process.cwd(), engine } = {}) {
     }
   }
 
+  const isFile = file => typeof file === 'string' && fs.existsSync(file) && fs.statSync(file).isFile(),
+    tsVersion = isFile(tsPath) ? compilerVersion(tsPath) : null;
+  const lacks = {
+    engine: !engineInfo?.version?.startsWith('7.'),
+    '@egret/2d': engineInfo !== null && missingForPort(fs.readFileSync(engineInfo.path, 'utf8')).length > 0,
+    typescript: !tsVersion?.startsWith('5.'),
+    esbuild: !esbuildVersion,
+    // A checkout of the sources builds the renderer that the installed package carries.
+    renderer: !esbuildVersion && !isFile(path.join(here, 'classic/egret7-classic.js')),
+    playwright: !isFile(playwrightPath)
+  };
+  const command = (...tools) => {
+    const needs = tools.filter(tool => lacks[tool]).map(tool => (tool === 'renderer' ? 'esbuild' : tool));
+    return { ready: needs.length === 0, needs };
+  };
+  const commands = {
+    study: command('engine', '@egret/2d', 'typescript', 'renderer', 'playwright'),
+    rewrite: command('typescript'),
+    review: command('playwright'),
+    port: command('engine', '@egret/2d', 'typescript', 'renderer'),
+    compare: command('playwright'),
+    convert: command('engine', 'esbuild')
+  };
+
   const recommendations = [];
+  if (lacks.typescript)
+    recommendations.push(
+      '`study`, `rewrite` and `port` read the sources with TypeScript 5. Install it (`npm install --save-dev typescript@5.9.3`) or pass `--typescript <package>`. Without it, `port` uses the scripts in bin-debug.' +
+        (tsVersion ? ` Found ${tsVersion}.` : '')
+    );
   if (!esbuildVersion)
     recommendations.push(
       'Install esbuild (`npm i -D esbuild`) or pass `--esbuild <path>` for `convert` and `rebuild`.'
@@ -213,16 +283,16 @@ export async function runDoctor({ cwd = process.cwd(), engine } = {}) {
     );
   else if (!engineInfo.features.bitmapfont || !engineInfo.features.textInput)
     recommendations.push(
-      'Rebuild `egret2d.mjs` with `--with migrate-full` if your game uses BitmapLabel/BitmapText or EditableText/TextInput.'
+      'For `convert` and `rebuild`, rebuild `egret2d.mjs` with `--with migrate-full` if your game uses BitmapLabel/BitmapText or EditableText/TextInput. `port` works with the plain bundle.'
     );
-  if (!playwrightPath)
+  if (lacks.playwright)
     recommendations.push(
-      'Install `playwright` (`npm i -D playwright`) if you plan to run automated `verify` browser checkpoints.'
+      'Install Playwright (`npm install --save-dev playwright-core`) for `study`, `review` and `compare`, which play the games in Chrome or Edge. `verify` needs `playwright` itself or `--playwright <module>`.'
     );
 
   return {
     schemaVersion: 1,
-    status: esbuildVersion && engineInfo?.version?.startsWith('7.') ? 'ready' : 'incomplete',
+    status: commands.port.ready || commands.convert.ready ? 'ready' : 'incomplete',
     node: process.version,
     platform: process.platform,
     cwd: base,
@@ -230,8 +300,9 @@ export async function runDoctor({ cwd = process.cwd(), engine } = {}) {
       esbuild: esbuildPath ? { found: true, path: esbuildPath, version: esbuildVersion } : { found: false },
       playwright: playwrightPath ? { found: true, path: playwrightPath } : { found: false },
       qrcodeGenerator: qrPath ? { found: true, path: qrPath } : { found: false },
-      typescript: tsPath ? { found: true, path: tsPath } : { found: false }
+      typescript: tsVersion ? { found: true, path: tsPath, version: tsVersion } : { found: false }
     },
+    commands,
     engine: engineInfo ?? { found: false },
     recommendations
   };

@@ -7,6 +7,14 @@ import { bindTextEditorHost, requireEditorEngine } from '#egret-text-editor';
 import type { TextEditorHostPort, EditorPresentation } from '#egret-text-editor';
 import type { BrowserEditorFontSet, EditorFontLease } from '../paragraph/editorFonts.js';
 import { assertEditorFonts, borrowEditorFonts } from '../paragraph/editorFonts.js';
+import {
+  canvasTurn,
+  isTurnTransform,
+  onCanvasTurn,
+  overTransform,
+  pageCorner,
+  uprightSize
+} from '../shared/canvasTurn.js';
 
 /** A browser text editor to make: its editor, root and target, its canvas, fonts and size, its label and keyboard, and what it calls. */
 export interface BrowserTextEditorOptions {
@@ -97,6 +105,7 @@ export function createBrowserTextEditor(options: BrowserTextEditorOptions): Brow
     lease: EditorFontLease | undefined;
   let removeRoot = () => {},
     removeLayer = () => {},
+    removeTurn = () => {},
     observer: ResizeObserver | undefined,
     mutation: MutationObserver | undefined;
   let retained: { release(): void } | undefined;
@@ -367,6 +376,7 @@ export function createBrowserTextEditor(options: BrowserTextEditorOptions): Brow
       } catch (cause) {
         report(cause);
       }
+      removeTurn();
       try {
         removeLayer();
       } catch (cause) {
@@ -525,7 +535,11 @@ export function createBrowserTextEditor(options: BrowserTextEditorOptions): Brow
           !['1', 'normal'].includes(style.zoom)
         )
           throw fault('PLACEMENT_UNSUPPORTED');
-        if (style.transform !== 'none') {
+        const turn = node === canvas ? canvasTurn(canvas) : 0;
+        if (turn !== 0) {
+          // The one turn there may be is the engine's own, of the canvas.
+          if (!isTurnTransform(style.transform, turn)) throw fault('PLACEMENT_UNSUPPORTED');
+        } else if (style.transform !== 'none') {
           const match = /^matrix\(([^)]+)\)$/u.exec(style.transform),
             values = match?.[1]!.split(',').map(Number);
           if (
@@ -589,14 +603,19 @@ export function createBrowserTextEditor(options: BrowserTextEditorOptions): Brow
     place = presentation => {
       if (!node || !overlay) return;
       const { rectangle, left, top, right, bottom } = bounds(),
-        sx = rectangle.width / width,
-        sy = rectangle.height / height;
-      const x = rectangle.left + presentation.box.x * sx,
-        y = rectangle.top + presentation.box.y * sy;
-      const clipLeft = Math.max(left, rectangle.left + presentation.clip.x * sx),
-        clipTop = Math.max(top, rectangle.top + presentation.clip.y * sy);
-      const clipRight = Math.min(right, rectangle.left + (presentation.clip.x + presentation.clip.width) * sx),
-        clipBottom = Math.min(bottom, rectangle.top + (presentation.clip.y + presentation.clip.height) * sy);
+        turn = canvasTurn(canvas),
+        size = uprightSize(rectangle, turn),
+        sx = size.width / width,
+        sy = size.height / height;
+      const { box, clip } = presentation,
+        { x, y } = pageCorner(rectangle, turn, box.x * sx, box.y * sy);
+      // Two opposite corners of what may be seen; turned with the canvas, they are other corners on the page.
+      const from = pageCorner(rectangle, turn, clip.x * sx, clip.y * sy),
+        to = pageCorner(rectangle, turn, (clip.x + clip.width) * sx, (clip.y + clip.height) * sy);
+      const clipLeft = Math.max(left, Math.min(from.x, to.x)),
+        clipTop = Math.max(top, Math.min(from.y, to.y));
+      const clipRight = Math.min(right, Math.max(from.x, to.x)),
+        clipBottom = Math.min(bottom, Math.max(from.y, to.y));
       if (clipRight <= clipLeft || clipBottom <= clipTop) {
         end('cancel', true);
         return;
@@ -612,7 +631,10 @@ export function createBrowserTextEditor(options: BrowserTextEditorOptions): Brow
         top: y - clipTop + 'px',
         width: presentation.localWidth + 'px',
         height: presentation.localHeight + 'px',
-        transform: 'scale(' + sx * presentation.scaleX + ',' + sy * presentation.scaleY + ')'
+        transform:
+          turn === 0
+            ? 'scale(' + sx * presentation.scaleX + ',' + sy * presentation.scaleY + ')'
+            : overTransform(turn, sx * presentation.scaleX, sy * presentation.scaleY)
       });
     };
     authentic();
@@ -639,6 +661,7 @@ export function createBrowserTextEditor(options: BrowserTextEditorOptions): Brow
       observer = new ResizeObserver(() => perform(() => {}));
       observer.observe(canvas);
     }
+    removeTurn = onCanvasTurn(canvas, () => perform(() => {}));
     function activate(point?: Readonly<{ x: number; y: number }>): void {
       if (closed || !interactive || !root.editorInteractive()) throw fault('INACTIVE');
       if (busy) throw fault('BUSY');

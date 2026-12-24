@@ -20,38 +20,58 @@ export function generateEgret7WeappAdapterJs(platform = 'wechat') {
   globalThis.__EGRET7_WEAPP_ADAPTED__ = true;
 
   // 1. Query screen metrics, Notch Safe-Area & Top-Right Capsule Button
-  const sys = (typeof hostApi.getWindowInfo === 'function' ? hostApi.getWindowInfo() : null)
-    || (typeof hostApi.getSystemInfoSync === 'function' ? hostApi.getSystemInfoSync() : {})
-    || {};
-  const screenW = Number(sys.windowWidth || sys.screenWidth || 375);
-  const screenH = Number(sys.windowHeight || sys.screenHeight || 667);
-  const dpr = Number(sys.pixelRatio || 2);
-  const safe = sys.safeArea || { left: 0, top: Number(sys.statusBarHeight || 0), right: screenW, bottom: screenH };
-  // Douyin Mini Games expose logical coordinates via getMenuButtonLayout.
-  const menu = hostApi.${platform === 'douyin' ? 'getMenuButtonLayout' : 'getMenuButtonBoundingClientRect'};
-  let measured;
-  try { if (typeof menu === 'function') measured = menu.call(hostApi); } catch {}
-  const capsule = measured && Number.isFinite(measured.bottom) ? measured : { top: 8, right: screenW - 10, bottom: 40, left: screenW - 97, width: 87, height: 32 };
+  let sys, screenW, screenH, dpr, answered;
+  // Set for a game that fills the whole window. Nothing but its safe part keeps such a game clear of the platform's
+  // button, so what either platform leaves out, or tells of the phone held another way, is then made good.
+  let whole = false;
+  // told is the size a window event gives. The host's own answers can still be those of the window before it, so the
+  // insets are taken from the edges of the window they describe.
+  function measureWindow(told) {
+    sys = (typeof hostApi.getWindowInfo === 'function' ? hostApi.getWindowInfo() : null)
+      || (typeof hostApi.getSystemInfoSync === 'function' ? hostApi.getSystemInfoSync() : {})
+      || {};
+    const across = Number(sys.windowWidth || sys.screenWidth || 375);
+    const down = Number(sys.windowHeight || sys.screenHeight || 667);
+    answered = across + 'x' + down;
+    screenW = Number(told?.windowWidth) || across;
+    screenH = Number(told?.windowHeight) || down;
+    dpr = Number(sys.pixelRatio || 2);
+    const safe = sys.safeArea || { left: 0, top: Number(sys.statusBarHeight || 0), right: across, bottom: down };
+    // Douyin Mini Games expose logical coordinates via getMenuButtonLayout.
+    const menu = hostApi.${platform === 'douyin' ? 'getMenuButtonLayout' : 'getMenuButtonBoundingClientRect'};
+    let measured;
+    try { if (typeof menu === 'function') measured = menu.call(hostApi); } catch {}
+    // A platform can answer with a button of zeros before it has placed it.
+    const found = measured && Number.isFinite(measured.bottom) && !(whole && !measured.bottom && !measured.right);
 
-  // A capsule reported wholly inside the status strip uses an origin
-  // relative to the safe top in the portrait simulator.
-  const offset = ${platform === 'douyin'} && screenH > screenW && measured && capsule.bottom <= safe.top ? safe.top : 0;
-  globalThis.__WING_WEAPP_CAPSULE__ = offset ? { ...capsule, top: capsule.top + offset, bottom: capsule.bottom + offset } : capsule;
-  // Some Douyin simulators report portrait safe bounds in a landscape
-  // window. Only rotate when the old rectangle demonstrably does not fit.
-  const swapped = ${platform === 'douyin'} && screenW > screenH && safe.bottom > screenH + 1
-    && safe.bottom <= screenW + 1 && safe.right <= screenH + 1;
-  const side = swapped ? Math.max(0, safe.top || 0, screenW - safe.bottom) : 0;
-  // The direction of rotation is unknown. Protect the larger inset on both sides of each axis.
-  const edge = swapped ? Math.max(0, safe.left || 0, screenH - safe.right) : 0;
-  globalThis.__WING_SAFE_INSETS__ = swapped ? {
-    top: edge, bottom: edge, left: side, right: side
-  } : {
-    top: Math.max(0, Number(safe.top || 0)),
-    left: Math.max(0, Number(safe.left || 0)),
-    right: Math.max(0, screenW - Number(safe.right || screenW)),
-    bottom: Math.max(0, screenH - Number(safe.bottom || screenH))
-  };
+    // Some Douyin simulators report portrait safe bounds in a landscape
+    // window. Only rotate when the old rectangle demonstrably does not fit.
+    const swapped = (whole || ${platform === 'douyin'}) && across > down && safe.bottom > down + 1
+      && safe.bottom <= across + 1 && safe.right <= down + 1;
+    const side = swapped ? Math.max(0, safe.top || 0, across - safe.bottom) : 0;
+    // The direction of rotation is unknown. Protect the larger inset on both sides of each axis.
+    const edge = swapped ? Math.max(0, safe.left || 0, down - safe.right) : 0;
+    globalThis.__WING_SAFE_INSETS__ = swapped ? {
+      top: edge, bottom: edge, left: side, right: side
+    } : {
+      top: Math.max(0, Number(safe.top || 0)),
+      left: Math.max(0, Number(safe.left || 0)),
+      right: Math.max(0, across - Number(safe.right || across)),
+      bottom: Math.max(0, down - Number(safe.bottom || down))
+    };
+
+    // Where the button is when the host does not tell: in the corner of the safe area, and below the status bar of an
+    // upright phone.
+    const { top, right } = globalThis.__WING_SAFE_INSETS__;
+    const low = whole ? Math.max(top, (down > across && Number(sys.statusBarHeight)) || 0) : 0;
+    const far = across - (whole ? right : 0);
+    const capsule = found ? measured : { top: low + 8, right: far - 10, bottom: low + 40, left: far - 97, width: 87, height: 32 };
+    // A capsule reported wholly inside the status strip uses an origin
+    // relative to the safe top in the portrait simulator.
+    const offset = (whole ? found : ${platform === 'douyin'} && measured) && down > across && capsule.bottom <= safe.top ? safe.top : 0;
+    globalThis.__WING_WEAPP_CAPSULE__ = offset ? { ...capsule, top: capsule.top + offset, bottom: capsule.bottom + offset } : capsule;
+  }
+  measureWindow();
 
   // 2. Complete DOM / CSSOM / EventTarget Prototype Hierarchy matching Egret 7 Reflect.apply Host Checks
   const _etStore = new WeakMap();
@@ -464,20 +484,81 @@ export function generateEgret7WeappAdapterJs(platform = 'wechat') {
   };
   globalThis.matchMedia = win.matchMedia;
 
+  const observers = new Set();
   if (typeof globalThis.ResizeObserver !== 'function') {
     globalThis.ResizeObserver = class ResizeObserver {
-      constructor(cb) { this._cb = cb; }
+      constructor(cb) { this._cb = cb; this._targets = new Set(); }
       observe(target) {
+        this._targets.add(target);
+        observers.add(this);
+        this._tell(target);
+      }
+      unobserve(target) { this._targets.delete(target); }
+      disconnect() { this._targets.clear(); observers.delete(this); }
+      _tell(target) {
         if (typeof this._cb === 'function') {
           const rect = target?.getBoundingClientRect ? target.getBoundingClientRect() : { width: screenW, height: screenH };
           this._cb([{ target, contentRect: rect }]);
         }
       }
-      unobserve() {}
-      disconnect() {}
     };
     win.ResizeObserver = globalThis.ResizeObserver;
   }
+
+  // A game that fills the whole window asks to follow it, and is given what looks at it again. Others keep the window
+  // they started in.
+  globalThis.__WING_WEAPP_FOLLOW_WINDOW__ = function(changed) {
+    whole = true;
+    const seen = () => JSON.stringify([screenW, screenH, dpr, globalThis.__WING_SAFE_INSETS__, globalThis.__WING_WEAPP_CAPSULE__]);
+    let told, answeredThen, later;
+    function look() {
+      const before = seen();
+      measureWindow(told);
+      // The size an event gave counts until the host answers otherwise than it did at the time.
+      if (told) {
+        answeredThen ??= answered;
+        if (answered !== answeredThen) {
+          told = undefined;
+          measureWindow();
+        }
+      }
+      if (seen() === before) return;
+      win.innerWidth = screenW;
+      win.innerHeight = screenH;
+      win.devicePixelRatio = dpr;
+      for (const el of [docEl, bodyEl, mainCanvas]) {
+        el.clientWidth = screenW;
+        el.clientHeight = screenH;
+      }
+      // A canvas is cleared by any size it is given, its own as well.
+      const [wide, high] = [Math.round(screenW * dpr), Math.round(screenH * dpr)];
+      if (mainCanvas.width !== wide) mainCanvas.width = wide;
+      if (mainCanvas.height !== high) mainCanvas.height = high;
+      changed();
+      win.dispatchEvent(new globalThis.Event('resize'));
+      for (const observer of [...observers]) {
+        for (const target of [...observer._targets]) {
+          try { observer._tell(target); } catch (err) { console.error('[Egret7 Adapter Event Error]', err); }
+        }
+      }
+    }
+    // The insets can move after the event does, so look once more.
+    function follow(size) {
+      if (size) {
+        told = size;
+        answeredThen = undefined;
+      }
+      look();
+      clearTimeout(later);
+      later = setTimeout(look, 300);
+    }
+    if (typeof hostApi.onWindowResize === 'function') hostApi.onWindowResize(follow);
+    if (typeof hostApi.onDeviceOrientationChange === 'function') hostApi.onDeviceOrientationChange(() => follow());
+    // A phone can be folded or turned while the game is in the background.
+    if (typeof hostApi.onShow === 'function') hostApi.onShow(() => follow());
+    follow();
+    return look;
+  };
 
   // 4. Event / MouseEvent / PointerEvent Prototype Getters & Image / Blob / ImageBitmap / URL Polyfills
   class WingDomEvent {
@@ -1254,7 +1335,16 @@ async function runWeappSandbox(zipBuffer, platform) {
       moveTo() {},
       lineTo() {},
       quadraticCurveTo() {},
+      bezierCurveTo() {},
       arc() {},
+      arcTo() {},
+      rect() {},
+      clip() {},
+      setLineDash() {},
+      getLineDash: () => [],
+      createLinearGradient: () => ({ addColorStop() {} }),
+      createRadialGradient: () => ({ addColorStop() {} }),
+      createPattern: () => ({}),
       fill() {},
       stroke() {},
       fillText() {},
@@ -1278,6 +1368,10 @@ async function runWeappSandbox(zipBuffer, platform) {
       },
       getImageData(_x, _y, w, h) {
         return { width: w, height: h, data: new Uint8ClampedArray(Math.max(4, w * h * 4)) };
+      },
+      createImageData(w, h) {
+        const [width, height] = typeof w === 'object' ? [w.width, w.height] : [w, h];
+        return { width, height, data: new Uint8ClampedArray(width * height * 4) };
       },
       putImageData() {}
     };

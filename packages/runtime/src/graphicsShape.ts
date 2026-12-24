@@ -4,8 +4,8 @@
 import { createImageData2D, createSharedGeometry2D } from '@egret/contracts';
 import type { ImageData2D, Matrix2D, Rectangle2D, SharedGeometry2D } from '@egret/contracts';
 import { decodeSRGBByte } from '@egret/contracts';
-import { fillNonZero, gradientColor, outlineCrosses, refineForGradient } from './graphicsFill.js';
-import type { ShapeGradient } from './graphicsFill.js';
+import { circleSides, cutForGradient, fillNonZero, gradientColor, outlineCrosses } from './graphicsFill.js';
+import type { FillPiece, ShapeGradient } from './graphicsFill.js';
 import type { AssetLease } from './AssetLease.js';
 import type { Texture } from './Texture.js';
 
@@ -308,12 +308,18 @@ function originalBoundary(target: Target, firstIndex: number): number[] {
     }
   return masks;
 }
-/** The triangles added to a target since a mark, taken back out of it as x, y of each corner. */
-function takeTriangles(target: Target, vertices: number, indices: number): number[] {
-  const out: number[] = [];
-  for (let i = indices; i < target.indices.length; i++) {
-    const v = target.indices[i]!;
-    out.push(target.positions[2 * v]!, target.positions[2 * v + 1]!);
+/** The triangles added to a target since a mark, taken back out of it. Their sides are told apart only for an edge that fades. */
+function takeTriangles(target: Target, vertices: number, indices: number, fades: boolean): FillPiece[] {
+  const masks = fades ? originalBoundary(target, indices) : undefined,
+    out: FillPiece[] = [];
+  for (let i = indices; i < target.indices.length; i += 3) {
+    const mask = masks?.[(i - indices) / 3] ?? 0,
+      points: number[] = [];
+    for (let k = 0; k < 3; k++) {
+      const v = target.indices[i + k]!;
+      points.push(target.positions[2 * v]!, target.positions[2 * v + 1]!);
+    }
+    out.push({ points, edges: [(mask & 1) !== 0, (mask & 2) !== 0, (mask & 4) !== 0] });
   }
   target.positions.length = 2 * vertices;
   target.colors.length = 4 * vertices;
@@ -324,7 +330,7 @@ function takeTriangles(target: Target, vertices: number, indices: number): numbe
 /**
  * What closed outlines cover, filled. One outline that does not cross itself is cut into ears; several, or one that
  * crosses itself, are filled by the non-zero rule, so an outline drawn the other way round inside another is a hole.
- * A gradient is given as the colours of the corners, with triangles cut until that is close enough.
+ * A gradient is given as the colours of the corners, with the fill cut where that takes a corner.
  * False when the fill would take more triangles than one fill may.
  */
 export function fillOutlines(
@@ -351,9 +357,15 @@ export function fillOutlines(
   const feather = edge && bitmap === undefined ? (color.feather ?? 0) : 0;
   let boundary: number[] | undefined;
   if (color.gradient !== undefined) {
-    if (feather > 0) boundary = originalBoundary(target, indices);
-    const refined = refineForGradient(takeTriangles(target, vertices, indices), color.gradient, max, boundary);
-    addTriangles(target, refined, color, boundary);
+    let pieces = takeTriangles(target, vertices, indices, feather > 0);
+    // A convex outline is cut whole: each of the long triangles of its fan would be cut again by every ray and ring.
+    if (convex && closed.length === 1 && pieces.length !== 0) {
+      const points = closed[0]!;
+      pieces = [{ points, edges: new Array<boolean>(points.length / 2).fill(true) }];
+    }
+    const cut = cutForGradient(pieces, color.gradient, max);
+    boundary = cut.boundary;
+    addTriangles(target, cut.triangles, color, boundary);
   }
   // An image that repeats is drawn no farther than this many of its pixels from its start: beyond it a frame cannot place it exactly.
   if (bitmap !== undefined)
@@ -513,7 +525,7 @@ function strokeSolid(target: Target, points: readonly number[], loop: boolean, s
   const count = points.length / 2,
     half = style.width / 2,
     segments = loop ? count : count - 1,
-    arc = curveSegments(half);
+    arc = curveSegments(half, style.feather);
   const out: number[] = [],
     triangles: number[] = [];
   const add = (x: number, y: number): number => {
@@ -645,26 +657,28 @@ function strokeSolid(target: Target, points: readonly number[], loop: boolean, s
     from = target.indices.length;
   for (const index of triangles) target.indices.push(first + index);
   const feather = style.bitmap === undefined && style.feather !== undefined && style.feather > 0 ? style.feather : 0;
-  // A line of a gradient is cut, as a fill of one is, until the colours of its corners are close enough to it.
+  // A line of a gradient is cut as a fill of one is.
   let boundary: number[] | undefined;
   if (style.gradient !== undefined) {
-    if (feather > 0) boundary = originalBoundary(target, from);
-    const refined = refineForGradient(
-      takeTriangles(target, vertices, from),
-      style.gradient,
-      GRAPHICS_SHAPE_LIMITS.maxFillTriangles,
-      boundary
-    );
-    addTriangles(target, refined, style, boundary);
+    const pieces = takeTriangles(target, vertices, from, feather > 0),
+      cut = cutForGradient(pieces, style.gradient, GRAPHICS_SHAPE_LIMITS.maxFillTriangles);
+    boundary = cut.boundary;
+    addTriangles(target, cut.triangles, style, boundary);
   }
   if (feather > 0) featherEdges(target, from, feather, boundary);
 }
 
-/** How many straight pieces a curve of this radius is drawn with: each is within a quarter unit of the curve. */
-export function curveSegments(radius: number): number {
-  if (!(radius > 0.25)) return 8;
-  // A multiple of four, so that a whole circle has a corner at each of its four extremes.
-  return Math.max(8, Math.min(128, 4 * Math.ceil(Math.PI / Math.acos(1 - 0.25 / radius) / 4)));
+/**
+ * How fine the curves of a shape with this soft edge are, against those of a shape without one. An edge narrower than a
+ * unit is meant for a screen with more than one pixel to the unit, where a piece a quarter unit off shows as a side.
+ */
+const fineness = (feather: number): number => (feather > 0 ? Math.min(1, feather) : 1);
+/**
+ * How many straight pieces a circle of this radius is drawn with: each is within a quarter unit of the curve, and under
+ * a soft edge narrower than a unit within a quarter of the edge's width.
+ */
+export function curveSegments(radius: number, feather = 0): number {
+  return circleSides(radius, 0.25 * fineness(feather));
 }
 /** The cosine and sine of a quarter-turn multiple are whole numbers here, so an extreme of a circle is where it is told. */
 function unitAt(step: number, count: number): [number, number] {
@@ -675,8 +689,8 @@ function unitAt(step: number, count: number): [number, number] {
   return [Math.cos(angle), Math.sin(angle)];
 }
 /** An ellipse as an outline, starting at its right and going on through its bottom. */
-export function ellipseOutline(cx: number, cy: number, rx: number, ry: number): number[] {
-  const count = curveSegments(Math.max(rx, ry)),
+export function ellipseOutline(cx: number, cy: number, rx: number, ry: number, feather = 0): number[] {
+  const count = curveSegments(Math.max(rx, ry), feather),
     out: number[] = [];
   for (let i = 0; i < count; i++) {
     const [cos, sin] = unitAt(i, count);
@@ -691,10 +705,11 @@ export function roundRectOutline(
   width: number,
   height: number,
   rx: number,
-  ry: number
+  ry: number,
+  feather = 0
 ): number[] {
   if (rx <= 0 || ry <= 0) return [x, y, x + width, y, x + width, y + height, x, y + height];
-  const count = curveSegments(Math.max(rx, ry)) / 4,
+  const count = curveSegments(Math.max(rx, ry), feather) / 4,
     out: number[] = [];
   // Each corner is a quarter of the ellipse, from the top right round through the bottom to the top left.
   const corners: [number, number, number][] = [
@@ -717,7 +732,8 @@ export function arcPoints(
   radius: number,
   start: number,
   end: number,
-  anticlockwise: boolean
+  anticlockwise: boolean,
+  feather = 0
 ): number[] {
   let sweep = end - start;
   const turn = 2 * Math.PI;
@@ -729,7 +745,7 @@ export function arcPoints(
     if (sweep === 0 && end !== start) sweep = turn;
   }
   if (Math.abs(end - start) >= turn) sweep = anticlockwise ? -turn : turn;
-  const count = Math.max(1, Math.ceil((curveSegments(radius) * Math.abs(sweep)) / turn)),
+  const count = Math.max(1, Math.ceil((curveSegments(radius, feather) * Math.abs(sweep)) / turn)),
     out: number[] = [];
   for (let i = 1; i <= count; i++) {
     const angle = start + (sweep * i) / count;
@@ -741,13 +757,15 @@ export function arcPoints(
 export function bezierPoints(
   from: readonly [number, number],
   controls: readonly number[],
-  to: readonly [number, number]
+  to: readonly [number, number],
+  feather = 0
 ): number[] {
   const xs = [from[0], ...controls.filter((_, i) => i % 2 === 0), to[0]],
     ys = [from[1], ...controls.filter((_, i) => i % 2 === 1), to[1]];
   let length = 0;
   for (let i = 1; i < xs.length; i++) length += Math.hypot(xs[i]! - xs[i - 1]!, ys[i]! - ys[i - 1]!);
-  const count = Math.max(4, Math.min(96, Math.ceil(length / 6))),
+  // Twice as many pieces lie four times as near to the curve.
+  const count = Math.max(4, Math.min(96, Math.ceil(length / 6 / Math.sqrt(fineness(feather))))),
     out: number[] = [];
   for (let step = 1; step <= count; step++) {
     const t = step / count,
@@ -801,42 +819,58 @@ export function shapeFits(vertices: number, indices: number): boolean {
   );
 }
 
-// Shapes drawn the same way, on any number of nodes, are one geometry: a frame admits 4,096 of them.
-const shared = new Map<string, ResolvedShape>(),
-  leases = new WeakMap<object, number>();
-// What each shared drawing was made from, to tell a true match of its key from a chance one.
-const sources = new WeakMap<ResolvedShape, readonly ShapeBatch[]>();
+// Shapes drawn the same way, on any number of nodes, are one geometry: a frame admits 4,096 of them. What is kept here
+// names no image: a drawing that was cleared long ago would keep the picture it was filled with, and all that holds.
+interface KeptDrawing {
+  /** What it was made from, to tell a true match of its key from a chance one. Only a batch over an image has `uvs`. */
+  readonly batches: readonly {
+    readonly positions: readonly number[];
+    readonly colors: readonly number[];
+    readonly indices: readonly number[];
+    readonly uvs: readonly number[] | undefined;
+  }[];
+  readonly shape: ResolvedShape;
+  /** How many numbers all of that is. */
+  readonly size: number;
+}
+/** The drawings kept, the one asked for longest ago first. */
+const shared = new Map<string, KeptDrawing>();
+/** How many of them there may be, and how many numbers together: a big shape that is another in every frame adds up fast. */
+const KEPT_DRAWINGS = 512,
+  KEPT_NUMBERS = 1 << 20;
+let keptNumbers = 0;
+/** Keeps a drawing as the one asked for last, and lets those go that were asked for longest ago while there is too much. */
+function keepDrawing(key: string, kept: KeptDrawing): void {
+  keptNumbers += kept.size - (shared.get(key)?.size ?? 0);
+  shared.delete(key);
+  shared.set(key, kept);
+  for (const [old, { size }] of shared) {
+    if (old === key || (shared.size <= KEPT_DRAWINGS && keptNumbers <= KEPT_NUMBERS)) return;
+    shared.delete(old);
+    keptNumbers -= size;
+  }
+}
 function sameNumbers(a: readonly number[], b: readonly number[]): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
   return true;
 }
-function sameDrawing(made: readonly ShapeBatch[] | undefined, batches: readonly ShapeBatch[]): boolean {
-  if (made === undefined || made.length !== batches.length) return false;
+function sameDrawing({ batches: made }: KeptDrawing, batches: readonly ShapeBatch[]): boolean {
+  if (made.length !== batches.length) return false;
   for (let i = 0; i < made.length; i++) {
     const a = made[i]!,
       b = batches[i]!;
     if (
-      a.bitmap?.lease !== b.bitmap?.lease ||
-      a.bitmap?.repeat !== b.bitmap?.repeat ||
+      (a.uvs === undefined) !== (b.bitmap === undefined) ||
       !sameNumbers(a.positions, b.positions) ||
       !sameNumbers(a.colors, b.colors) ||
       !sameNumbers(a.indices, b.indices) ||
-      (b.bitmap !== undefined && !sameNumbers(a.uvs, b.uvs))
+      (a.uvs !== undefined && !sameNumbers(a.uvs, b.uvs))
     )
       return false;
   }
   return true;
 }
-let nextLease = 1;
-const leaseNumber = (lease: object): number => {
-  let n = leases.get(lease);
-  if (n === undefined) {
-    n = nextLease++;
-    leases.set(lease, n);
-  }
-  return n;
-};
 /** Whether a drawing is one a node may hold: every batch within what one geometry takes, and no more batches than a node has. */
 export function drawingFits(drawing: ShapeDrawing): boolean {
   if (drawing.done.length >= GRAPHICS_SHAPE_LIMITS.maxBatches) return false;
@@ -873,23 +907,19 @@ export function resolveShape(shape: ShapeState): ResolvedShape | undefined {
       mix(list.length);
       for (let i = 0; i < list.length; i++) mix(list[i]!);
     }
-    if (batch.bitmap !== undefined) {
-      for (let i = 0; i < batch.uvs.length; i++) mix(batch.uvs[i]!);
-      mix(leaseNumber(batch.bitmap.lease));
-      mix(batch.bitmap.repeat ? 1 : 2);
-    }
+    if (batch.bitmap !== undefined) for (let i = 0; i < batch.uvs.length; i++) mix(batch.uvs[i]!);
   }
   const key = count + ':' + (h1 >>> 0) + ':' + (h2 >>> 0);
-  let resolved = shared.get(key);
+  let kept = shared.get(key);
   // A key that matches a different drawing is not that drawing: it is made anew and takes the key.
-  if (resolved !== undefined && !sameDrawing(sources.get(resolved), batches)) resolved = undefined;
-  if (resolved === undefined) {
+  if (kept !== undefined && !sameDrawing(kept, batches)) kept = undefined;
+  if (kept === undefined) {
     let left = Infinity,
       top = Infinity,
       right = -Infinity,
       bottom = -Infinity;
     const parts: ResolvedPart[] = [];
-    for (const { positions, colors, uvs, indices, bitmap } of batches) {
+    for (const { positions, colors, uvs, indices } of batches) {
       const vertices = positions.length / 2;
       for (let i = 0; i < positions.length; i += 2) {
         const x = positions[i]!,
@@ -901,7 +931,7 @@ export function resolveShape(shape: ShapeState): ResolvedShape | undefined {
       }
       parts.push(
         Object.freeze({
-          bitmap,
+          bitmap: undefined,
           geometry: createSharedGeometry2D({
             positions: Float64Array.from(positions),
             uvs: Float64Array.from(uvs),
@@ -912,24 +942,29 @@ export function resolveShape(shape: ShapeState): ResolvedShape | undefined {
         })
       );
     }
-    resolved = Object.freeze({
-      parts: Object.freeze(parts),
-      bounds: Object.freeze({ x: left, y: top, width: right - left, height: bottom - top })
-    });
-    if (shared.size >= 512) shared.clear();
-    shared.set(key, resolved);
-    sources.set(
-      resolved,
-      batches.map(batch => ({
+    kept = {
+      batches: batches.map(batch => ({
         positions: batch.positions.slice(),
         colors: batch.colors.slice(),
-        uvs: batch.bitmap === undefined ? [] : batch.uvs.slice(),
         indices: batch.indices.slice(),
-        bitmap: batch.bitmap
-      }))
-    );
+        uvs: batch.bitmap === undefined ? undefined : batch.uvs.slice()
+      })),
+      shape: Object.freeze({
+        parts: Object.freeze(parts),
+        bounds: Object.freeze({ x: left, y: top, width: right - left, height: bottom - top })
+      }),
+      size: count
+    };
   }
-  return (shape.resolved = resolved);
+  keepDrawing(key, kept);
+  const { parts, bounds } = kept.shape;
+  shape.resolved = batches.every(({ bitmap }) => bitmap === undefined)
+    ? kept.shape
+    : Object.freeze({
+        parts: Object.freeze(parts.map(({ geometry }, i) => Object.freeze({ geometry, bitmap: batches[i]!.bitmap }))),
+        bounds
+      });
+  return shape.resolved;
 }
 
 // A mask of vector shapes: what a Sprite's Graphics covers, as an image of its alpha that the effect group of the
@@ -1010,14 +1045,14 @@ function reuse(kept: KeptMask, matrix: Matrix2D): ShapeMaskImage | undefined {
     })
   });
 }
-// A drawing resolved once is one object for as long as it is the same; its number stands for it in a key.
-const drawings = new WeakMap<object, number>();
-let nextDrawing = 1;
-const drawingNumber = (drawing: object | undefined): number => {
-  if (drawing === undefined) return 0;
-  let number = drawings.get(drawing);
-  if (number === undefined) drawings.set(drawing, (number = nextDrawing++));
-  return number;
+// The geometry of a drawing is one object for as long as the drawing is the same; its number stands for it in a key.
+const geometryNumbers = new WeakMap<object, number>();
+let nextGeometry = 1;
+const geometryNumber = ({ geometry, bitmap }: ResolvedPart): string => {
+  let number = geometryNumbers.get(geometry);
+  if (number === undefined) geometryNumbers.set(geometry, (number = nextGeometry++));
+  // A part over an image covers where it is drawn, whichever image that is.
+  return bitmap === undefined ? `${number}` : `${number}i`;
 };
 
 function regionOf(width: number, height: number): ShapeMaskImage['region'] {
@@ -1052,7 +1087,7 @@ export function shapeMaskImage(
   const wanted = Math.max(1e-6, Number.isFinite(scale) && scale > 0 ? scale : 1),
     step = 2 ** (Math.round(4 * Math.log2(wanted)) / 4);
   const key = [
-    drawingNumber(shape),
+    (shape?.parts ?? []).map(geometryNumber).join('+'),
     step,
     ...primitives.flatMap(({ rect, alpha }) => [rect.x, rect.y, rect.width, rect.height, alpha])
   ].join(',');

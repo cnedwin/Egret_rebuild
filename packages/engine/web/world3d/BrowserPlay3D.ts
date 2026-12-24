@@ -44,6 +44,11 @@ export { wrapPlayWords, synthesizeSfx } from '../play.js';
 export { createGestures } from '../gestures.js';
 
 const invalid = (why: string): EgretError => new EgretError('PLAY_OPTIONS_INVALID', { cause: new TypeError(why) });
+/** A 2D game with an orientation may be shown turned, which a 3D picture is not: the two would no longer lie together. */
+function refuseOrientation(options: object, of: string): void {
+  if ((options as { readonly orientation?: unknown }).orientation !== undefined)
+    throw invalid(of + ' takes no orientation: a 3D picture is not turned');
+}
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const above = (value: unknown): value is number => finite(value) && value > 0;
 const colour = (value: unknown): value is number =>
@@ -519,7 +524,7 @@ export function chosenLook3D(given: PlayLookName3D | PlayLook3D): PlayLook3D {
 export interface Play3DGame
   extends Omit<
     PlayGame,
-    'remove' | 'near' | 'overlaps' | 'hits' | 'hitsAll' | 'pushOut' | 'burst' | 'shake' | 'onTap'
+    'remove' | 'near' | 'overlaps' | 'hits' | 'hitsAll' | 'pushOut' | 'burst' | 'shake' | 'onTap' | 'frameRate'
   > {
   /**
    * The world's scene. What the game adds to it itself is taken out of it by a restart, which keeps only the camera,
@@ -593,14 +598,18 @@ export interface Play3DGame
    */
   weather(kind: PlayWeather3D, options?: PlayWeatherOptions3D): void;
 }
-/** A small 3D game to start: its setup and update, and the options of a 2D play game. */
-export interface Play3DOptions extends Omit<PlayOptions, 'setup' | 'update' | 'canvas' | 'renderMode'> {
+/**
+ * A small 3D game to start: its setup and update, and the options of a 2D play game but two. It takes no `frameRate`, for
+ * its world is drawn in every frame of the display, and no `orientation`.
+ */
+export interface Play3DOptions
+  extends Omit<PlayOptions, 'setup' | 'update' | 'canvas' | 'renderMode' | 'frameRate' | 'orientation'> {
   readonly setup?: (game: Play3DGame) => void | Promise<void>;
   readonly update?: (seconds: number, game: Play3DGame) => void;
 }
 
-/** A Play interface over a caller-configured 3D surface, sharing the Play clock and Scope. */
-export interface Play3DAttachedOptions extends Omit<PlayOptions, 'transparent'> {
+/** A Play interface over a caller-configured 3D surface, sharing the Play clock and Scope. It takes no `orientation`. */
+export interface Play3DAttachedOptions extends Omit<PlayOptions, 'transparent' | 'orientation'> {
   /**
    * After optional Play setup, returns the borrowed world to draw. It may load art asynchronously before becoming
    * active, or return undefined to leave just the native interface visible (for example, a retry panel).
@@ -627,6 +636,7 @@ const attachedRenderers = new WeakMap<Renderer3D, World3DView>();
  */
 export async function play3dAttached(options: Play3DAttachedOptions): Promise<Play3DAttachedSession> {
   if (options === null || typeof options !== 'object') throw invalid('play3dAttached takes an object of options');
+  refuseOrientation(options, 'play3dAttached');
   const { world, setup, arrange, ...flatOptions } = options;
   if (typeof world !== 'function') throw invalid('world is a function');
   if (setup !== undefined && typeof setup !== 'function') throw invalid('setup is a function');
@@ -888,6 +898,10 @@ function browserSurface(given: PlayGame, options: Play3DOptions): Play3DSurface 
   }
 }
 
+// It would hold back the game and its interface alone: the app below them draws the world by a loop of its own.
+const noFrameRate = (): EgretError =>
+  invalid('play3d takes no frameRate: its world is drawn in every frame of the display');
+
 /** Starts a 3D game in the page. See the guide `play3d.md`. */
 export function play3d(options: Play3DOptions): Promise<Play3DGame> {
   return createPlay3DSession(options, play, browserSurface);
@@ -904,7 +918,9 @@ export async function createPlay3DSession(
   if (!colour(background)) throw invalid('background is a colour from 0 to 0xffffff');
   if (setup !== undefined && typeof setup !== 'function') throw invalid('setup is a function');
   if (update !== undefined && typeof update !== 'function') throw invalid('update is a function');
+  if ((options as { frameRate?: unknown }).frameRate !== undefined) throw noFrameRate();
   if ((options as { canvas?: unknown }).canvas !== undefined) throw invalid('play3d makes its own canvases');
+  refuseOrientation(options, 'play3d');
 
   let game: Play3DGame | undefined,
     // The flat game the 3D game is made from.
@@ -1586,6 +1602,12 @@ export async function createPlay3DSession(
       app: {
         get: () => app,
         enumerable: true
+      },
+      frameRate: {
+        get: () => undefined,
+        set(value: unknown) {
+          if (value !== undefined) throw noFrameRate();
+        }
       }
     }) as Play3DGame;
     return whole;

@@ -69,8 +69,8 @@ const size = (...values: readonly unknown[]): void => {
 /**
  * Drawing state belongs to one node; every shape snapshots its fill and its line. A node that draws only filled
  * rectangles keeps them as rectangles. Any other shape, and any line, makes the node's drawing one list of triangles
- * in drawing order, and a curve is drawn as straight pieces within a quarter unit of it. Edges are a stair of pixels
- * unless `smoothing` is set.
+ * in drawing order, and a curve is drawn as straight pieces within a quarter unit of it, or nearer under a `smoothing`
+ * below 1. Edges are a stair of pixels unless `smoothing` is set.
  */
 export class Graphics {
   private fill: ShapePaint | undefined;
@@ -83,7 +83,8 @@ export class Graphics {
    * How far, in the node's units, the edge of each shape and line drawn from now on fades to nothing: 0, which it is
    * at first, to 8. One unit smooths an edge at the size it was drawn. A band of triangles is added around the shape,
    * which is that much larger. A fill under a line has no band of its own. Filled rectangles alone stay rectangles,
-   * and an image fill has no band.
+   * and an image fill has no band. For a screen with more pixels to the unit, set one divided by their number: curves
+   * are then drawn finer as well, within a quarter of that width.
    */
   public get smoothing(): number {
     return this.soft;
@@ -251,7 +252,7 @@ export class Graphics {
     numbers(x, y);
     size(radius);
     this.paintRequired();
-    return this.outline(ellipseOutline(x, y, radius, radius), true);
+    return this.outline(ellipseOutline(x, y, radius, radius, this.soft), true);
   }
 
   /** An ellipse inside the rectangle of this corner and size. */
@@ -260,7 +261,7 @@ export class Graphics {
     numbers(x, y);
     size(width, height);
     this.paintRequired();
-    return this.outline(ellipseOutline(x + width / 2, y + height / 2, width / 2, height / 2), true);
+    return this.outline(ellipseOutline(x + width / 2, y + height / 2, width / 2, height / 2, this.soft), true);
   }
 
   /** A rectangle whose corners are quarter ellipses: `ellipseWidth` and `ellipseHeight` are the whole widths and heights of those ellipses. */
@@ -277,7 +278,15 @@ export class Graphics {
     size(width, height, ellipseWidth, ellipseHeight);
     this.paintRequired();
     return this.outline(
-      roundRectOutline(x, y, width, height, Math.min(ellipseWidth, width) / 2, Math.min(ellipseHeight, height) / 2),
+      roundRectOutline(
+        x,
+        y,
+        width,
+        height,
+        Math.min(ellipseWidth, width) / 2,
+        Math.min(ellipseHeight, height) / 2,
+        this.soft
+      ),
       true
     );
   }
@@ -306,7 +315,7 @@ export class Graphics {
     const mark = this.mark(),
       points = this.current(),
       n = points.length;
-    points.push(...bezierPoints([points[n - 2]!, points[n - 1]!], [controlX, controlY], [anchorX, anchorY]));
+    points.push(...bezierPoints([points[n - 2]!, points[n - 1]!], [controlX, controlY], [anchorX, anchorY], this.soft));
     return this.changed(mark);
   }
 
@@ -328,7 +337,8 @@ export class Graphics {
       ...bezierPoints(
         [points[n - 2]!, points[n - 1]!],
         [controlX1, controlY1, controlX2, controlY2],
-        [anchorX, anchorY]
+        [anchorX, anchorY],
+        this.soft
       )
     );
     return this.changed(mark);
@@ -353,7 +363,9 @@ export class Graphics {
       startY = y + radius * Math.sin(startAngle);
     if (path.subpaths.length === 0) path.subpaths.push([startX, startY]);
     else path.subpaths[path.subpaths.length - 1]!.push(startX, startY);
-    path.subpaths[path.subpaths.length - 1]!.push(...arcPoints(x, y, radius, startAngle, endAngle, anticlockwise));
+    path.subpaths[path.subpaths.length - 1]!.push(
+      ...arcPoints(x, y, radius, startAngle, endAngle, anticlockwise, this.soft)
+    );
     return this.changed(mark);
   }
 
@@ -567,7 +579,7 @@ export class Graphics {
       indices = shape.indices.length;
     if (path !== undefined) {
       const line = path.line,
-        round = line === undefined ? 0 : curveSegments(line.width / 2) / 2 + 2;
+        round = line === undefined ? 0 : curveSegments(line.width / 2, line.feather) / 2 + 2;
       if (path.fill !== undefined) {
         vertices += pending;
         indices += 3 * pending;
@@ -721,6 +733,31 @@ function gradientStops(stops: readonly GradientColorStop[]): GradientStop[] {
     if (!finite(offset) || offset < before || offset > 1 || !color(stop.color) || alpha === undefined) throw invalid();
     out.push({ offset, color: stop.color, alpha });
     before = offset;
+  }
+  return apart(out);
+}
+/**
+ * Stops with no two at one place. Of several given one place only the first and the last are seen, as a canvas has it:
+ * the colour changes there at once. They are put a hair apart, so that every place has one colour.
+ */
+function apart(stops: readonly GradientStop[]): GradientStop[] {
+  const out: GradientStop[] = [],
+    hair = 2 ** -20;
+  for (let i = 0; i < stops.length; i++) {
+    const { offset } = stops[i]!,
+      first = i;
+    while (stops[i + 1]?.offset === offset) i++;
+    if (i === first) {
+      out.push(stops[i]!);
+      continue;
+    }
+    // A stop nearer than a hair is not passed: they meet it halfway.
+    const before = out.length === 0 ? -1 : out[out.length - 1]!.offset,
+      after = stops[i + 1]?.offset ?? 2;
+    out.push(
+      { ...stops[first]!, offset: offset === 0 ? 0 : Math.max(offset - hair, (before + offset) / 2) },
+      { ...stops[i]!, offset: offset === 1 ? 1 : Math.min(offset + hair, (offset + after) / 2) }
+    );
   }
   return out;
 }

@@ -1146,4 +1146,13 @@ for (const stem of [
 m15DeepClauses['packages/engine/dist/web/play/playConfirm.d.ts'] = [
   { operation: 'import', kind: 'value', members: ['gameViewRuntime'], target: '@egret/engine/ui' }
 ];
-export { m15ClauseKey, m15DeepClauses, m32ParagraphDeepClauses, nativeEditingDeepClauses };
+// The public entries that the modules of web/skin/ are built on; ./skin.mjs checks what else they use.
+const skinEntries = [
+  '@egret/runtime',
+  '@egret/engine',
+  '@egret/engine/ui',
+  '@egret/engine/input',
+  '@egret/engine/input/hover',
+  '@egret/engine/bitmapfont'
+];
+export { m15ClauseKey, m15DeepClauses, m32ParagraphDeepClauses, nativeEditingDeepClauses, skinEntries };

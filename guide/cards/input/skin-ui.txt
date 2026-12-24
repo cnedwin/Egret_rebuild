@@ -1,0 +1,48 @@
+---
+id: skin-ui
+title: Buttons, panels and menus that wear the game's own pictures
+applies: [play, web]
+triggers: [createSkinUi, SkinUiOptions, "skin function", "picture button", "image button", "button changes its picture when pressed", "nine slice panel", "stretch a panel picture", "menu from our own art", "own ui art", "put buttons in a row", "皮肤界面", "控件皮肤", "图片按钮", "按钮换图", "按下换图", "九宫格面板", "自己的图片做界面", "美术图做界面"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/skin-ui.md, line: 25, commit: 21d8c3006b27e7ce710b744bdf760cb599738de6, pin: 21d8c3006b27e7ce710b744bdf760cb599738de6 }
+  - { repo: cnedwin/Egret_rebuild, path: tests/web/skin-ui.test.mjs, line: 1, commit: 21d8c3006b27e7ce710b744bdf760cb599738de6, pin: 21d8c3006b27e7ce710b744bdf760cb599738de6 }
+engine: 21d8c3006b27e7ce710b744bdf760cb599738de6
+---
+
+# Buttons, panels and menus that wear the game's own pictures
+
+Where buttons and panels are drawn by an artist, do not place sprites and tap areas by hand. `createSkinUi` of `@egret/engine/web/skin` (engines after 7.4.0; in a project of Wing also from `@egret/2d`) has controls that wear a skin: a function that puts pictures and words into a box and says how each state looks.
+
+```js
+import { createSkinUi } from '@egret/engine/web/skin';
+
+const Main = (ui, root) => {
+  root.natural({ width: 220, height: 80 });
+  const back = ui.picture({ in: root, width: '100%', height: '100%', picture: 'button_up' }),
+    label = ui.label({ in: root, centerX: 0, centerY: -4, size: 28 });
+  return { label, show(state) {
+    back.set({ picture: { up: 'button_up', down: 'button_down', disabled: 'button_off' }[state] });
+    label.set({ centerY: state === 'down' ? -1 : -4 });
+  } };
+};
+const ui = createSkinUi(game, { picture: name => `art/${name}.png`, skins: { button: Main },
+  // Edges that are not stretched: left, top, right, bottom.
+  slices: { button_up: [40, 30, 40, 30], button_down: [40, 30, 40, 30], button_off: [40, 30, 40, 30] } });
+await ui.load(['button_up', 'button_down', 'button_off']);
+const menu = ui.box({ in: ui.screen({ area: 'safe' }), centerX: 0, bottom: 40, layout: 'column', align: 'center', gap: 20 }),
+  seeds = ui.label({ in: menu, text: 'One seed left' }),
+  plant = ui.button({ in: menu, text: 'Plant', onTap: () => { seeds.text = 'No seeds'; plant.enabled = false; } });
+```
+
+Rules:
+
+- Say where a part stands, never count it out: `left`, `right`, `top`, `bottom` from the edges, `centerX: 0` in the middle, `width: '50%'`, or `layout: 'row'`, `'column'`, `'grid'` with `gap`, `padding`, `align` and `justify`. A background takes `loose: true`.
+- A box is as large as what it holds. Words turn over where something gives them a width.
+- The control knows `label`, `icon` and `show` by these names. `show` writes every value of every state.
+- `set({ … })` changes a part. Changes by code call nothing back.
+- `ui.onTap(part, run)` makes any part take taps as a button does, however far the finger strays in between. `game.onTap` gives up after 12 units.
+- Load pictures before a screen appears. Without a skin a control is plain, so work can begin without art.
+- For menus without art, and for focus by keyboard or gamepad, use `game.show` (`game-screens`).
+
+Types: `SkinUi`, `SkinUiOptions`, `SkinControls`, `Skin`, `SkinBox`, `SkinBoxOptions`, `SkinNatural`, `SkinScreenOptions`, `SkinPart`, `SkinPartOptions`, `SkinPlace`, `SkinLength`, `SkinSize`, `SkinLayout`, `SkinAlign`, `SkinPicture`, `SkinPictureLook`, `SkinPictureOptions`, `SkinArt`, `SkinFontData`, `SkinSlice`, `SkinButton`, `SkinButtonLook`, `SkinButtonOptions`, `SkinButtonParts`, `SkinPressState`, `SkinMeasureText`. Guide: `knowledge-base/en/docs/skin-ui.md`.

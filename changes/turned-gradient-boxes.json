@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "A turned gradient fills a box that is no square",
+    "body": "`Matrix.createGradientBox` and `Matrix.createBox` scaled first and turned afterwards. For a box whose width and height differ, a gradient turned by a quarter therefore ran over the width instead of the height: in a night sky 720 wide and 1,280 high, the colours changed only between 280 and 1,000. They turn first and scale afterwards now, as in Egret 5, and the gradient reaches from the top to the bottom.\n\nA box that is square or not turned is what it was. Code that made up for the old order, by giving a turned box its width and height the wrong way round, gives them the right way round now."
+  },
+  "zh": {
+    "title": "转了角度的渐变能铺满不是正方形的框",
+    "body": "`Matrix.createGradientBox` 和 `Matrix.createBox` 以前先缩放、后旋转。框的宽和高不相等时，转了 90 度的渐变因此按宽度铺开，而不是按高度：一片宽 720、高 1,280 的夜空，颜色只在 280 到 1,000 之间变化。现在与白鹭 5 一样先旋转、后缩放，渐变从顶端铺到底端。\n\n正方形的框和没有旋转的框与以前相同。如果代码为了迁就旧的顺序，给转过的框把宽和高写反了，现在要改回来。"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "A timer of whole frames comes with the last of them",
+    "body": "`game.after(0.05, …)` came with the fourth frame of a sixtieth of a second and not with the third. Three sixtieths add up to a little less than 0.05 in the numbers of a computer, and the timer waited for the rest. The same happened after 0.4, 0.5, 0.6, 0.8 and 1 second. `game.after` and `game.every` now let a millionth of a second pass, so such a timer comes with the frame it was meant for. On a screen whose frames are not all of one length nothing else changes."
+  },
+  "zh": {
+    "title": "时长正好是整数帧的定时器，不再晚一帧",
+    "body": "以前 `game.after(0.05, …)` 在每帧六十分之一秒时，要到第四帧才来，而不是第三帧：三个六十分之一秒在计算机里加起来比 0.05 略小一点，定时器便多等了一帧。0.4、0.5、0.6、0.8 和 1 秒也是这样。现在 `game.after` 和 `game.every` 容许百万分之一秒的误差，这样的定时器就在该来的那一帧来。帧长本来就不齐的屏幕上，其他都不变。"
+  }
+}

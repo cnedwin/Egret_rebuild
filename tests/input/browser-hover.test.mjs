@@ -558,6 +558,25 @@ test('HB11 a failing listener closes the input, removes the listeners and is rep
       }
     }
   );
+  // One of `observe` closes nothing: the page is told, and the others and the input go on.
+  await fixture(({ canvas, create, emit, failures }) => {
+    const told = [],
+      heard = [],
+      saved = globalThis.reportError;
+    globalThis.reportError = cause => told.push(cause);
+    try {
+      const input = create();
+      input.observe(() => {
+        throw failure;
+      });
+      input.observe(({ kind }) => heard.push(kind));
+      emit(canvas, 'pointermove', over.a);
+      assert.deepEqual([input.state, told, failures], ['active', heard.map(() => failure), []]);
+      assert.ok(heard.length > 0);
+    } finally {
+      globalThis.reportError = saved;
+    }
+  });
   // An event the platform should not produce is treated the same way.
   await fixture(({ canvas, create, emit, live, failures }) => {
     const input = create();

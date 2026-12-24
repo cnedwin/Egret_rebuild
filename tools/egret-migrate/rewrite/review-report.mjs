@@ -1,0 +1,477 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * What `review` found, as lines of text for an agent and as a page for people. Every sentence of the page stands in
+ * English and in Chinese, and a switch at the top shows one of them.
+ */
+
+const escape = text => String(text).replace(/[&<>"]/g, char => `&#${char.charCodeAt(0)};`);
+const rank = { missing: 0, different: 1, explained: 2, close: 3, same: 4 };
+const cut = (text, most = 60) => (text.length > most ? text.slice(0, most) + '…' : text);
+const quoted = text => JSON.stringify(cut(String(text), 40));
+
+/** Every function below gives a sentence as `[English, Chinese]`. */
+const WORDS = {
+  same: ['same', '一致'],
+  close: ['close', '接近'],
+  different: ['different', '不同'],
+  explained: ['different on purpose', '有意不同'],
+  missing: ['missing', '缺画面'],
+  'not compared': ['not compared', '没有对照']
+};
+
+export function wordNote({ kind, words, at, object, now, ...told }) {
+  const text = quoted(words),
+    place = at.join(',');
+  if (kind === 'missing')
+    return told.sometimes
+      ? [
+          `words that the original shows only sometimes, and the new game not now: ${text} at ${place}`,
+          `原版有时才出现的文字，重写版这时没有：${text}，在 ${place}`
+        ]
+      : [
+          `words missing: ${text} at ${place} (${object.split(' ')[0]})`,
+          `缺文字：${text}，在 ${place}（${object.split(' ')[0]}）`
+        ];
+  if (kind === 'other')
+    return [
+      `the original says something else each time at ${place}, but no file of it holds ${text}`,
+      `原版在 ${place} 每次说的不一样，但它的文件里没有 ${text} 这样的文字`
+    ];
+  if (kind === 'extra')
+    return told.inPicture
+      ? [
+          `words where the original shows a picture that it painted itself, which may have them too: ${text} at ${place}`,
+          `原版在这里放的是自己拍成的一张图，图里可能就有这些文字：${text}，在 ${place}`
+        ]
+      : [`words that the original does not show: ${text} at ${place}`, `原版没有的文字：${text}，在 ${place}`];
+  if (kind === 'late')
+    return [
+      `words that come later than in the original: ${text} at ${place}`,
+      `比原版晚出现的文字：${text}，在 ${place}`
+    ];
+  if (kind === 'running')
+    return [
+      `words that change by themselves on one side only: ${text} at ${place}, new ${quoted(now)}`,
+      `只有一边会自己变化的文字：${text}，在 ${place}，重写版是 ${quoted(now)}`
+    ];
+  const parts = [
+    told.off && [`moved by ${told.off.join(',')}`, `偏了 ${told.off.join(',')}`],
+    told.width && [`width ${told.width.join(' → ')}`, `宽 ${told.width.join(' → ')}`],
+    told.height && [`height ${told.height.join(' → ')}`, `高 ${told.height.join(' → ')}`],
+    told.color && [`colour ${told.color.join(' → ')}`, `颜色 ${told.color.join(' → ')}`],
+    told.bold !== undefined && (told.bold ? ['bold now', '变成了粗体'] : ['no longer bold', '不再是粗体']),
+    told.alpha && [`alpha ${told.alpha.join(' → ')}`, `透明度 ${told.alpha.join(' → ')}`]
+  ].filter(Boolean);
+  return [
+    `words ${text} at ${place}: ${parts.map(one => one[0]).join(', ')}`,
+    `文字 ${text}，在 ${place}：${parts.map(one => one[1]).join('，')}`
+  ];
+}
+
+export function placeNote({ at: [x, y, width, height], kind, status, old, new: next, ...told }) {
+  const place = `${x},${y} ${width}x${height}`,
+    there = [
+      `Original: ${old.join('; ') || 'nothing named'}. New: ${next.join('; ') || 'nothing named'}`,
+      `原版：${old.join('；') || '没有名字的东西'}。重写版：${next.join('；') || '没有名字的东西'}`
+    ],
+    say = (en, zh) => [`${en}. ${there[0]}`, `${zh}。${there[1]}`];
+  if (kind === 'moved')
+    return say(`stands ${told.moved.join(',')} aside at ${place}`, `${place} 处偏了 ${told.moved.join(',')}`);
+  if (kind === 'shade')
+    return say(
+      `another shade at ${place}: ${told.shades.join(' → ')}`,
+      `${place} 处的明暗或颜色不同：${told.shades.join(' → ')}`
+    );
+  if (kind === 'chance')
+    return say(
+      `looks different at ${place}, where the original does not look the same each time`,
+      `${place} 处不同，不过原版每次运行也不一样`
+    );
+  if (kind === 'late') {
+    const { more, when } = told,
+      [where, wo] = [
+        `${place}${more ? ` and ${more} more ${more > 1 ? 'places' : 'place'}` : ''}`,
+        `${place}${more ? ` 等 ${more + 1} 处` : ' 处'}`
+      ];
+    return when === 'sooner'
+      ? say(`is alike at ${where}, and changes some frames later on one side only`, `${wo}当时一样，过几帧只有一边变了`)
+      : say(`differs at ${where}, and is alike some frames later`, `${wo}当时不同，过几帧就一样了`);
+  }
+  if (kind === 'scattered')
+    return [
+      `small things move by themselves in other places, ${told.count[0]} in the original and ${told.count[1]} in the new game, within ${place}: chance, or a wrong place`,
+      `${place} 里会自己动的小东西位置不同，原版 ${told.count[0]} 处，重写版 ${told.count[1]} 处：可能是随机，也可能是放错了地方`
+    ];
+  if (kind === 'moves') {
+    if (told.alone === 'old')
+      return say(`moves by itself in the original only, at ${place}`, `${place} 处只有原版会自己动`);
+    if (told.alone === 'new')
+      return say(`moves by itself in the new game only, at ${place}`, `${place} 处只有重写版会自己动`);
+    if (status === 'different')
+      return say(`moves on both sides and looks different at ${place}`, `${place} 处两边都会动，但看上去不同`);
+    if (told.large)
+      return say(
+        `so much moves by itself at ${place} that you have to look at it yourself`,
+        `${place} 处自己动得太多，要自己看一眼`
+      );
+    return say(`moves on both sides at ${place}, but not quite alike`, `${place} 处两边都会动，但动得不太一样`);
+  }
+  return say(`looks different at ${place}, ${told.pixels} pixels`, `${place} 处不同，${told.pixels} 个像素`);
+}
+
+const pressesOf = list => {
+  const names = [...new Set(list.map(one => cut(one.press, 24)))];
+  return names.slice(0, 8).join(' / ') + (names.length > 8 ? ' …' : '');
+};
+const orNone = (list, none) => list.join(' + ') || none;
+const presses = number => (number === 1 ? 'one press' : `${number} presses`);
+const timesOf = number => (number === 1 ? 'once' : `${number} times`);
+
+export function soundNote({ kind, sound, ...told }) {
+  const long = told.seconds ? `${Math.round(told.seconds * 100) / 100} s` : '?';
+  if (kind === 'never')
+    return [
+      `${sound} is never heard in the new game. The original plays it ${timesOf(told.times)}`,
+      `重写版里始终没有 ${sound}，原版放了 ${told.times} 次`
+    ];
+  if (kind === 'own') {
+    const { times, asLong } = told;
+    return [
+      `${sound} (${long}) is none of the original's sounds, or one it did not play. The new game plays it ${timesOf(times)}${asLong ? `. It is as long as ${asLong}` : ''}`,
+      `${sound}（${long}）不是原版放过的声音，重写版放了 ${times} 次${asLong ? `，和 ${asLong} 一样长` : ''}`
+    ];
+  }
+  if (kind === 'silent')
+    return [
+      `${sound} is missing at ${presses(told.presses.length)}: ${pressesOf(told.presses)}`,
+      `按下 ${told.presses.length} 处时缺少 ${sound}：${pressesOf(told.presses)}`
+    ];
+  if (kind === 'uncalled')
+    return [
+      `${sound} comes at ${presses(told.presses.length)}, where the original is silent: ${pressesOf(told.presses)}`,
+      `按下 ${told.presses.length} 处时多了 ${sound}，原版没有：${pressesOf(told.presses)}`
+    ];
+  if (kind === 'twice')
+    return [
+      `${sound} plays more often than in the original at ${presses(told.presses.length)}: ${pressesOf(told.presses)}`,
+      `按下 ${told.presses.length} 处时 ${sound} 响的次数比原版多：${pressesOf(told.presses)}`
+    ];
+  if (kind === 'volume') {
+    const { at, more } = told,
+      [where, wo] = at
+        ? [` at "${at}"${more ? ` and ${more} more` : ''}`, `在“${at}”${more ? `等 ${more + 1} 处` : ''}`]
+        : ['', ''];
+    return [
+      `${sound} is ${Math.abs(told.decibels)} dB ${told.decibels > 0 ? 'louder' : 'softer'}${where}: volume ${told.old} → ${told.new}`,
+      `${sound} ${wo}${told.decibels > 0 ? '响' : '轻'}了 ${Math.abs(told.decibels)} 分贝：音量 ${told.old} → ${told.new}`
+    ];
+  }
+  if (kind === 'times')
+    return [
+      `${sound} plays ${timesOf(told.new)} instead of ${told.old}`,
+      `${sound} 放了 ${told.new} 次，原版 ${told.old} 次`
+    ];
+  if (kind === 'replaced')
+    return [
+      `${sound} has another recording now (${long}). Listen to both`,
+      `${sound} 换成了另一段声音（${long}），要自己听一听`
+    ];
+  return [
+    `other music ${told.screens.length > 1 ? `at ${told.screens.length} pictures, from` : 'at'} "${told.screens[0]}": original ${orNone(told.old, 'silence')}, new ${orNone(told.new, 'silence')}`,
+    `${told.screens.length > 1 ? `从“${told.screens[0]}”起 ${told.screens.length} 幅画面` : `“${told.screens[0]}”这幅画面`}的音乐不同：原版 ${orNone(told.old, '没有')}，重写版 ${orNone(told.new, '没有')}`
+  ];
+}
+
+/** A finding about sounds, with the reason that the ledger gives for it. */
+const heard = note =>
+  note.purpose
+    ? soundNote(note).map((text, i) => text + (i ? `。有意为之：${note.purpose}` : `. On purpose: ${note.purpose}`))
+    : soundNote(note);
+
+const REASONS = {
+  empty: () => ['it is not filled in', '还没有填'],
+  status: ({ status }) => [
+    `its status is ${JSON.stringify(status)}, and not done, changed or dropped`,
+    `状态写的是 ${JSON.stringify(status)}，不是 done、changed 或 dropped`
+  ],
+  'no reason': ({ status }) =>
+    status === 'dropped'
+      ? ['it was dropped without a reason', '写了 dropped，没有说明原因']
+      : ['it was changed, and the note does not say how', '写了 changed，没有说明改了什么'],
+  'no place': () => ['it does not say where it is now', '没有写现在在哪里'],
+  plan: ({ place }) => [`${place} belongs to the plan and not to the game`, `${place} 是计划文件，不是游戏的一部分`],
+  'no file': ({ place }) => [`there is no file ${place}`, `没有 ${place} 这个文件`],
+  'no words': ({ place, words }) => [`${place} does not hold ${JSON.stringify(words)}`, `${place} 里没有“${words}”`],
+  'no line': ({ place, lines }) => [
+    `the file has ${lines} lines, and ${place} is none of them`,
+    `文件只有 ${lines} 行，没有 ${place}`
+  ]
+};
+/** One entry of the ledger: which one it is, and what is the matter with it. */
+export function ledgerNote({ unit, thing, what, why, note, ...rest }) {
+  const name = `${unit}${thing ? ` > ${thing}` : ''}${what ? ` (${cut(what, 80)})` : ''}`;
+  return why
+    ? REASONS[why]({ ...rest, ...(rest.place && { place: rest.place }) }).map(
+        (text, i) => `${name}${i ? '：' : ': '}${text}`
+      )
+    : [`${name}: ${rest.status}. ${note}`, `${name}：${rest.status}。${note}`];
+}
+
+function ledgerHead({ status, units, does, done, changed, dropped, unfinished, missing, blank }) {
+  const count = units + does,
+    all = `${done} done, ${changed} changed, ${dropped} dropped`,
+    alle = `完成 ${done}，改动 ${changed}，去掉 ${dropped}`;
+  if (missing)
+    return [
+      `There is no ${missing}, so none of the ${units} units with ${does} things of the original is accounted for. Copy ${blank} there and fill it in. Pass --project if --game holds only the pages.`,
+      `没有 ${missing}，原作的 ${units} 个单元、${does} 件事都还没有着落。请把 ${blank} 复制过去填写。--game 如果只是网页目录，请用 --project 指明工程。`
+    ];
+  return status === 'complete'
+    ? [
+        `The ledger is complete. Of ${count} entries, ${units} units and ${does} things that they do: ${all}.`,
+        `台账已经填完，共 ${count} 条（${units} 个单元、${does} 件事）：${alle}。`
+      ]
+    : [
+        `The ledger is not complete. Of ${count} entries, ${units} units and ${does} things that they do: ${unfinished.length} open, ${all}.`,
+        `台账没有填完，共 ${count} 条（${units} 个单元、${does} 件事）：还差 ${unfinished.length}，${alle}。`
+      ];
+}
+
+const STALE = [
+  'The project has changed since the pages were made of it. Export the game again.',
+  '工程在导出网页以后改过，对照的不是现在这一版，请重新导出。'
+];
+function heads({ status, view, backend, screens, sounds, states, failures, errors, stale }) {
+  const lines = [];
+  if (status === 'not compared')
+    lines.push(['The screens were not compared: there were no --steps.', '没有对照画面：没有给 --steps。']);
+  else
+    lines.push(
+      [
+        `Result: ${status}. ${screens.same} screens are the same, ${screens.close} close, ${screens.explained ? `${screens.explained} different on purpose, ` : ''}${screens.different} different, ${screens.missing} missing on one side. View ${view}${backend ? `, the new game drawn with ${backend}` : ''}.`,
+        `结果：${WORDS[status][1]}。${screens.same} 幅画面一致，${screens.close} 幅接近，${screens.explained ? `${screens.explained} 幅有意不同，` : ''}${screens.different} 幅不同，${screens.missing} 幅只有一边有。视口 ${view}${backend ? `，重写版用 ${backend} 画` : ''}。`
+      ],
+      [
+        `Sounds: ${sounds.status}. The original played ${sounds.old.length}, the new game ${sounds.new.length}.`,
+        `声音：${WORDS[sounds.status][1]}。原版放了 ${sounds.old.length} 次，重写版放了 ${sounds.new.length} 次。`
+      ],
+      [
+        'The original ran twice, the second time with other random numbers. Where its two runs differ, the new game is free to differ too.',
+        '原版跑了两遍，第二遍换了随机数。原版自己两遍都不一样的地方，重写版不一样也不算错。'
+      ]
+    );
+  if (stale) lines.push(STALE);
+  for (const [side, en, zh] of [
+    ['old', 'original', '原版里停下了'],
+    ['new', 'new game', '重写版里停下了'],
+    [
+      'again',
+      'second run of the original, and chance is not told apart after that',
+      '原版的第二遍里停下了，之后没有区分随机'
+    ]
+  ])
+    for (const line of failures[side] ?? [])
+      lines.push([`The steps stopped in the ${en}: ${line}`, `步骤在${zh}：${line}`]);
+  for (const line of errors.new) lines.push([`The new game reports: ${line}`, `重写版报告：${line}`]);
+  for (const one of states)
+    if (one.status !== 'same')
+      lines.push([
+        `${one.name} is ${JSON.stringify(one.new)}, and ${JSON.stringify(one.old)} in the original${one.purpose ? `. On purpose: ${one.purpose}` : ''}`,
+        `${one.name} 是 ${JSON.stringify(one.new)}，原版是 ${JSON.stringify(one.old)}${one.purpose ? `。有意为之：${one.purpose}` : ''}`
+      ]);
+  return lines;
+}
+
+/** Everything that is worth a line about a screen, the worst first. */
+function screenNotes({ words = [], regions = [], sizes, slower, apart, errors = [], purpose }) {
+  const order = one => rank[one.status] ?? rank.same,
+    told = regions.filter(one => one.status !== 'same'),
+    alike = regions.length - told.length;
+  return [
+    ...(purpose ? [[`on purpose: ${purpose}`, `有意为之：${purpose}`]] : []),
+    ...errors.map(one => [`the new game reported an error here: ${one}`, `重写版在这里报错：${one}`]),
+    ...(sizes
+      ? [
+          [
+            `the pictures are ${sizes[0]}x${sizes[1]} and ${sizes[2]}x${sizes[3]}`,
+            `两张图的大小是 ${sizes[0]}x${sizes[1]} 和 ${sizes[2]}x${sizes[3]}`
+          ]
+        ]
+      : []),
+    ...(apart
+      ? [
+          [
+            'the two runs of the original show something else here, so chance is not told apart',
+            '原版的两遍在这里走到了不同的画面，所以没有区分随机'
+          ]
+        ]
+      : []),
+    ...(slower
+      ? [
+          [
+            `comes ${Math.abs(slower)} s ${slower > 0 ? 'later' : 'sooner'} than in the original`,
+            `比原版${slower > 0 ? '晚' : '早'} ${Math.abs(slower)} 秒`
+          ]
+        ]
+      : []),
+    ...[...words].sort((one, other) => order(one) - order(other)).map(wordNote),
+    ...told.sort((one, other) => order(one) - order(other)).map(placeNote),
+    ...(alike
+      ? [
+          [
+            `${alike} ${alike === 1 ? 'place moves' : 'places move'} by itself on both sides, much alike`.replace(
+              'places move by itself',
+              'places move by themselves'
+            ),
+            `${alike} 处两边都会自己动，动得差不多`
+          ]
+        ]
+      : [])
+  ];
+}
+
+export function reviewText(result) {
+  const { screens, sounds, ledger } = result,
+    lines = [...heads(result), ledgerHead(ledger)].map(([en]) => en);
+  const section = (title, rows) => {
+    if (rows.length) lines.push('', `# ${title}`, ...rows.map(([en]) => `- ${en}`));
+  };
+  section('Sounds', sounds.notes.map(heard));
+  for (const one of [...screens.list].sort((a, b) => rank[a.status] - rank[b.status])) {
+    if (one.status === 'same') continue;
+    lines.push(
+      '',
+      `# ${one.name}: ${WORDS[one.status][0]}${one.on ? `, only the ${one.on} side showed it` : ''}${one.share ? `, ${(one.share * 100).toFixed(2)}% of the pixels` : ''}`
+    );
+    if (!one.on) lines.push(`old-${one.file}.png new-${one.file}.png${one.mark ? ` ${one.mark}` : ''}`);
+    const notes = screenNotes(one);
+    lines.push(...notes.slice(0, 16).map(([en]) => `- ${en}`));
+    if (notes.length > 16) lines.push(`- … and ${notes.length - 16} more in review.json`);
+  }
+  const same = screens.list.filter(one => one.status === 'same').map(one => one.name);
+  if (same.length) lines.push('', `Same: ${same.join(', ')}`);
+  // These may be hundreds of lines.
+  section('Open entries of the ledger', ledger.missing ? [] : ledger.unfinished.map(ledgerNote));
+  section('Changed or dropped', ledger.reasons.map(ledgerNote));
+  section(
+    'Entries that the original does not know',
+    ledger.others.map(one => [one])
+  );
+  section(
+    'Reasons for a difference that is not there',
+    (ledger.idle ?? []).map(one => [one])
+  );
+  return lines.join('\n').trimEnd() + '\n';
+}
+
+const style = `body { font: 15px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 1500px; padding: 24px; color: #1c2430; background: #f4f6f8 }
+:root[lang=en] [lang=zh], :root[lang=zh] [lang=en] { display: none }
+section, .head { background: #fff; border-left: 5px solid #2e9e6b; border-radius: 6px; padding: 12px 16px; margin: 16px 0 }
+.close { border-color: #c9a227 } .explained { border-color: #3f78c4 } .different, .missing, .incomplete { border-color: #d0402b }
+section div { display: flex; gap: 12px; flex-wrap: wrap } figure { margin: 0; flex: 1 1 240px; max-width: 460px }
+h1, h2 { line-height: 1.25 } h2 { font-size: 16px } small { font-weight: 400; color: #5b6776 } img { width: 100%; background: #dfe4ea }
+li, p { overflow-wrap: anywhere } details { margin-top: 8px } button { float: right; font: inherit; padding: 4px 12px }`;
+
+export function reviewPage(result) {
+  const { status, screens, sounds, ledger } = result,
+    both = ([en, zh]) =>
+      zh === undefined || en === zh
+        ? escape(en)
+        : `<span lang="en">${escape(en)}</span><span lang="zh">${escape(zh)}</span>`,
+    list = rows => `<ul>${rows.map(row => `<li>${both(row)}</li>`).join('')}</ul>`,
+    folded = (title, rows, open) =>
+      rows.length ? `<details${open ? ' open' : ''}><summary>${both(title)}</summary>${list(rows)}</details>` : '';
+  const row = one => {
+    const picture = (file, title) =>
+        `<figure><a href="${encodeURIComponent(file)}.png"><img loading="lazy" src="${encodeURIComponent(file)}.png" alt=""></a><figcaption>${both(title)}</figcaption></figure>`,
+      shown = [];
+    if (one.on !== 'new') shown.push(picture(`old-${one.file}`, ['Original', '原版']));
+    if (one.on !== 'old') shown.push(picture(`new-${one.file}`, ['Written anew', '重写版']));
+    if (one.mark)
+      shown.push(
+        picture(one.mark.slice(0, -4), ['Red: different. Blue: moves by itself', '红色：不同。蓝色：会自己动'])
+      );
+    const notes = screenNotes(one);
+    return `<section class="${one.status}"><h2>${escape(one.name)} <small>${both(WORDS[one.status])}</small></h2><div>${shown.join('')}</div>${folded([`${notes.length} notes`, `${notes.length} 条说明`], notes, one.status === 'different')}</section>`;
+  };
+  const [first, ...rest] = heads(result);
+  return `<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>The original and the game written anew: ${status}</title>
+<style>
+${style}
+</style>
+<script>
+const speak = name => (document.documentElement.lang = name);
+speak(/^zh/.test(navigator.language) ? 'zh' : 'en');
+</script>
+<button onclick="speak(document.documentElement.lang === 'zh' ? 'en' : 'zh')"><span lang="en">中文</span><span lang="zh">English</span></button>
+<h1>${both(['The original and the game written anew', '原版与重写版的对照'])}</h1>
+<div class="head ${status === 'not compared' ? '' : status}"><p>${both(first)}</p>${list(rest)}</div>
+<section class="${ledger.status === 'complete' ? 'same' : 'incomplete'}"><h2>${both(['Ledger', '台账'])}</h2><p>${both(ledgerHead(ledger))}</p>
+${folded([`${ledger.unfinished.length} open entries`, `${ledger.unfinished.length} 条没有完成`], ledger.missing ? [] : ledger.unfinished.map(ledgerNote), ledger.unfinished.length <= 20)}
+${folded([`${ledger.reasons.length} changed or dropped`, `${ledger.reasons.length} 条改动或去掉`], ledger.reasons.map(ledgerNote))}
+${folded(
+  [`${ledger.others.length} entries that the original does not know`, `${ledger.others.length} 条原版里没有的条目`],
+  ledger.others.map(one => [one])
+)}
+${folded(
+  [
+    `${ledger.idle?.length} reasons for a difference that is not there`,
+    `${ledger.idle?.length} 条差异说明现在没有对应的差异`
+  ],
+  (ledger.idle ?? []).map(one => [one])
+)}</section>
+${status === 'not compared' ? '' : `<section class="${sounds.status}"><h2>${both(['Sounds', '声音'])} <small>${both(WORDS[sounds.status])}</small></h2>${list(sounds.notes.map(heard))}</section>`}
+${[...screens.list]
+  .sort((one, other) => rank[one.status] - rank[other.status])
+  .map(row)
+  .join('\n')}
+</html>
+`;
+}
+
+/** What the command prints: all that is open, and where to read the rest. */
+export function reviewSummary({
+  screens: { list, ...screens },
+  sounds,
+  ledger,
+  errors,
+  failures,
+  states,
+  status,
+  view,
+  stale,
+  out,
+  seconds
+}) {
+  const most = 500,
+    open = ledger.missing ? [] : ledger.unfinished.map(one => ledgerNote(one)[0]);
+  return {
+    ...{ status, report: `${out}/index.html`, text: `${out}/review.txt`, view },
+    ...(stale && { stale: STALE[0] }),
+    screens: {
+      ...screens,
+      look: list.filter(one => one.status === 'different' || one.status === 'missing').map(one => one.name)
+    },
+    sounds: { status: sounds.status, notes: sounds.notes.map(note => heard(note)[0]) },
+    states: states.filter(one => one.status !== 'same').map(one => one.name),
+    failures,
+    errors: errors.new,
+    ledger: {
+      ...{
+        status: ledger.status,
+        units: ledger.units,
+        does: ledger.does,
+        done: ledger.done,
+        changed: ledger.changed,
+        dropped: ledger.dropped
+      },
+      ...(ledger.missing && { missing: ledger.missing, blank: ledger.blank }),
+      open: open.length > most ? [...open.slice(0, most), `… and ${open.length - most} more in review.txt`] : open
+    },
+    seconds
+  };
+}

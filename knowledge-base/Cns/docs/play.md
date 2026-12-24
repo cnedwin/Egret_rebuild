@@ -58,7 +58,7 @@ await play({
 | 选项 | 含义 | 不给时 |
 | --- | --- | --- |
 | `width`、`height` | 舞台大小，使用游戏自己的单位：大于 0 的整数。画布会缩放以适应页面，并保持这个比例 | 必填 |
-| `background` | 每帧清除成的颜色 | 黑色 |
+| `background` | 每帧清除成的颜色。舞台铺满窗口时，边上可能剩下不到一个单位的细缝，也是这个颜色 | 黑色 |
 | `transparent` | `true` 时每帧清为透明，页面上位于画布下面的内容会透出来 | 绘制背景色 |
 | `audio` | 内置音效和音乐；`true` 要求 Web Audio，`false` 交给游戏自行管理 | 有可用实时 Web Audio 构造器时自动启用 |
 | `setup(game)` | 搭建游戏；可以是 `async` | 什么都不搭建 |
@@ -69,18 +69,20 @@ await play({
 | `onWarning(warning)` | 告知接近图片上限的帧、因超限没画的帧、没画出来的文字，以及 `update` 在最近 60 帧里每帧都新建的文字、形状或精灵（`PLAY_MADE_EVERY_FRAME`）；见[浏览器游戏](browser-game.md) | 不告知 |
 | `onFrameTiming(sample)` | 可选的实际 Play 循环 CPU 时序观察器：更新、判定、宿主受理、准备、绘制及 `submitted`、`refused`、`retained`、`backpressure` 等结果；见[浏览器时序](browser-game.md) | 不测量 |
 | `afterFrame()` | 实际 2D 浏览器回合结束后的同步工作，也包含保留／拒绝帧；适用于独立显示层 | 不调用 |
+| `frameRate` | 每秒最多更新几次、画几帧，10 到 1000；之后用 `game.frameRate` 修改。见[限制帧率](#限制帧率) | 屏幕的每一帧 |
 | `seed` | `game.random` 的种子 | 每次都不同 |
 | `saveKey` | `game.save` 保存数据时用的名字 | 页面的路径 |
 | `semantics` | 来自 `@egret/engine/ui/semantics` 的 `createUiSemantics` 创建的语义树：`game.show` 的视图会把有名字的部件加进去，每帧结束时发布，供 [UI 测试器](ui-testing.md)和辅助技术使用 | 没有语义树 |
 | `backend` | `'auto'`、`'webgpu'` 或 `'webgl2'` | `'auto'` |
 | `webgl2PageBatching` | WebGL2 的 2D 批处理选项：`'single-page'` 在启动和绘制时均不使用多页着色程序，保留绘制顺序与效果，但跨纹理页时可能增加提交次数。WebGPU 忽略此项；应实测启动与帧耗时后选择。 | `'multi-page'` |
-| `pixelRatio` | 2D 绘制缓冲区的正数倍率。舞台、布局、输入和语义区域始终使用同一套逻辑坐标 | 浏览器设备像素比，上限为 2 |
+| `pixelRatio` | 2D 绘制缓冲区的正数倍率。舞台、布局、输入和语义区域始终使用同一套逻辑坐标。写 `'screen'` 时，一个单位开局时在屏幕上占多少像素就画多少，向上取整，窗口再大，文字和图片也清晰；屏幕特别大时会少一些，好让整个舞台的特效仍放得进一帧。用在页面已有的 `canvas` 上时，和不写一样 | 浏览器设备像素比，上限为 2 |
 | `inputMaxNodes` | 指针输入为找出接触点下的对象最多可访问的显示节点数，取 1 到 65,536 的整数，即[浏览器游戏](browser-game.md)的 `inputMaxNodes`。超过该数量时会报告这次接触，它不命中任何对象，输入继续工作 | 65,536 |
 | `blendSpace` | 半透明颜色的混合方式：`'srgb'` 与 2D canvas 和白鹭 5 一致，深色底上 10% 的白仍是淡淡的白；`'linear'` 按光线混合，同样的白看起来更强 | `'srgb'` |
 | `fit` | `'expand'` 铺满窗口：缩放比不变，舞台越过 `width` × `height` 一直延伸到窗口边缘。`'fixedWidth'`、`'fixedHeight'`、`'fixedNarrow'`、`'fixedWide'` 按白鹭 5 的方式铺满窗口。见[任意形状的屏幕](#任意形状的屏幕) | `'contain'`：窗口形状不同时留黑边 |
 | `wholeScale` | 像素风用 `true`：每个单位是整数个设备像素，按 `pixelRatio` 1 绘制并清晰放大。只用于 `play` 自己创建的画布 | `false` |
 | `uiScale` | `{ min, max }`：`game.show`、`confirm`、`hints` 和 `loading` 的视图每单位保持的 CSS 像素范围，与游戏画面分开。大尺寸设计在小手机上视图变大，手机设计在桌面上视图变小；`game.uiScale` 是当前倍数，描述里写了 `uiScale: false` 的视图保持游戏的缩放。见[视图按自己的尺寸显示](ui-views.md#视图按自己的尺寸显示) | 跟随游戏本身的缩放 |
 | `portrait` | `{ width, height }`：窗口高大于宽时的舞台大小 | 两种方向都用 `width` × `height` |
+| `orientation` | 只为一个方向做的游戏写 `'landscape'` 或 `'portrait'`。手机拿反时，画面转 90 度铺满屏幕；用鼠标时不转，放在中间。见[只为一个方向做的游戏](screen-fit.md#只为一个方向做的游戏) | `'any'` |
 | `insets` | `{ top, right, bottom, left }`，单位是 CSS 像素：刘海、圆角或底部横条挡住的部分 | 页面的 `safe-area-inset` 值 |
 | `arrange(game)` | 摆放跟屏幕有关的东西：在 `setup` 之后调用，窗口尺寸变化或旋转时再调用 | 什么都不移动 |
 
@@ -102,6 +104,24 @@ game.invalidate();
 本地复跑先构建工作区，再运行 `node examples/play/verify-demand-render.mjs <Playwright index.mjs> <新的 output.json> [webgl2|webgpu] [Chromium 可执行文件] [software|hardware]`。夹具记录帧提交量，并检查第一帧、输入、尺寸、异步资源、文字和补间的暂停及恢复。应当闲置的时间窗口，要等帧循环不再绘制、也不再推迟帧之后才开始测量：Host 忙时请求的帧会稍后补画，较慢的 Host 可能推迟很多个动画帧。使用 `webgpu` 时，夹具先截图一个不经过引擎的 WebGPU 画布。如果浏览器根本不显示它（例如 SwiftShader 上的无头 Chromium），夹具仍会检查所有帧相关用例，但结果记为 `INCOMPLETE`，不算通过。
 
 在 Windows Chrome for Testing 157.0.8103.6 上，在 1280 × 800 浏览器视口和 640 × 400 设计尺寸下，夹具测了 30 个闲置帧间隔。连续绘制提交 31 次，按需模式提交 0 次，两组引擎都更新了 31 步。SwiftShader WebGL2 与 NVIDIA Blackwell WebGPU 两条路径都得到这一结果。鼠标、触摸、空格键、尺寸变化、显式重绘、贴图及文字就绪都恢复了绘制。补间暂停时提交为零，恢复后到达目标。自制场景的软件 WebGL2 闲置帧间隔 P95 两组均为 4.2 ms。外部游戏标题场景、手机浏览器及软件 WebGPU 性能仍需单独测量。
+
+## 限制帧率
+
+```js
+const game = await play({ width: 720, height: 1280, frameRate: 30, setup, update });
+// 30 或 60，由玩家在游戏设置里选：
+game.frameRate = game.load('frameRate', 30);
+```
+
+不写 `frameRate` 时，屏幕每显示一帧，游戏就更新并绘制一次，120 赫兹的手机上就是每秒 120 次。写 `frameRate: 30`，每秒最多取其中 30 帧，手机省电，也不容易发烫。7.4.0 之后的引擎才有这个选项。
+
+- **游戏的快慢不变。** `update(seconds)` 收到的是距上一次更新的时间，补间、计时器和声音都按时钟走。每次更新移动固定距离的东西，30 帧时的速度只有 60 帧时的一半：请乘以 `seconds`。
+- **它是设置，不是一局里的状态。** 随时可以给 `game.frameRate` 赋值；`undefined` 表示不限制，`game.restart()` 以后保持不变。不是 10 到 1000 之间的数，会以 `PLAY_OPTIONS_INVALID` 被拒绝。
+- **输入不用等。** 按下和拖动到来时立即处理；两次更新之间一按就松开，下一次更新也能看到。手柄每次更新读一次。
+- **菜单的快慢不变。** [`createSkinUi`](skin-ui.md) 的菜单走自己的时间，游戏暂停时也一样。
+- **可以和 `renderMode: 'on-demand'` 一起用。** 时钟和 `update` 按限制的次数运行，画面有变化时才画一帧。
+
+[`play3d`](play3d.md#选项) 没有 `frameRate`：屏幕每显示一帧，它的世界就画一次。Runtime SDK 的原生播放器按工程清单里的 [`nativeFrameRate`](rsdk-native-full-runtime.md#r6-原生帧节奏目标) 决定帧率；`game.frameRate` 在那里只记下给它的值，不起作用。取哪些帧、测到了什么，见[帧循环](frame-loop.md#限制帧率)。
 
 ## 任意形状的屏幕
 
@@ -142,6 +162,8 @@ setup(g) {
 
 自己适配舞台的游戏可以用同样的计算：[把舞台适配到屏幕](screen-fit.md#把盒子固定在边上)里的 `pinBox`。
 
+**只适合一个方向的游戏**不必再做另一版设计，写上 `orientation: 'landscape'` 或 `'portrait'` 就行。手机拿反时，画面转 90 度显示，玩家把手机转过来玩。`game.screen`、`game.safe`、指针、摇杆、按钮、视图和输入框都跟着转，并会调用 `arrange`；页面自己盖在游戏上的 HTML 不会转。规则见[只为一个方向做的游戏](screen-fit.md#只为一个方向做的游戏)。
+
 `game.orientation` 是 `'portrait'` 或 `'landscape'`，`game.width` 和 `game.height` 是当前所用的设计尺寸。对话框、菜单、提示和触屏摇杆会自动放在 `game.safe` 里。只有视口 meta 标签写了 `viewport-fit=cover`，页面才会给出 `safe-area-inset` 值；页面或宿主更清楚安全区时，用 `insets` 直接给出。[把舞台适配到屏幕](screen-fit.md)讲了其中的计算，供自己适配舞台的游戏使用。
 
 ## 在页面控件旁嵌入游戏
@@ -152,7 +174,7 @@ setup(g) {
 
 嵌入的画布没有 `tabindex` 时，游戏会在运行期间补上 `0`；已有的值（如 `-1`）会保留。如果舞台只作装饰、交互全部由 HTML 控件负责，可给舞台容器设置 `inert`。`transparent: true` 会让渲染表面和引擎创建的容器都透出页面背景。调用方提供的画布保留自有样式。
 
-固定比例的游戏可以使用 `fit: 'contain'` 留边，再用 `@egret/engine/web/semantics` 的 `createBrowserSemantics({ semantics, canvas: game.canvas, width, height })` 传入舞台逻辑宽高。语义投影按留边区域内的画布实测位置和尺寸换算。祖先支持沿坐标轴的正向 CSS 缩放和平移。如果只改了祖先的 CSS 变换，尺寸未发生变化，请调用 `projection.sync()`。旋转、倾斜、镜像和透视会被拒绝。
+固定比例的游戏可以使用 `fit: 'contain'` 留边，再用 `@egret/engine/web/semantics` 的 `createBrowserSemantics({ semantics, canvas: game.canvas, width, height })` 传入舞台逻辑宽高。语义投影按留边区域内的画布实测位置和尺寸换算。祖先支持沿坐标轴的正向 CSS 缩放和平移。如果只改了祖先的 CSS 变换，尺寸未发生变化，请调用 `projection.sync()`。页面自己加上的旋转、倾斜、镜像和透视会被拒绝。引擎因 [`orientation`](screen-fit.md#只为一个方向做的游戏) 转过来的画布，投影会跟着转。
 
 运行 `pnpm example:browser --port 4173`，在本地打开 `/examples/play/index.html?game=semantic-letterbox`，可查看固定比例的工坊示例。示例源码位于 `examples/play/semantic-letterbox.mjs`，舞台为 640 × 360，绘制缓冲为 480 × 270。`play3d` 的 `pixelRatio` 控制前景 UI，3D 背景由独立的画质设置控制。
 
@@ -167,7 +189,7 @@ setup(g) {
 | `game.rect(x, y, width, height, color, layer?)` | 一个填充矩形，**中心**在 (x, y) |
 | `game.circle(x, y, radius, color, layer?)` | 一个填充圆，中心在 (x, y) |
 | `game.sprite(g => …)` | 一个精灵，内容由函数绘制：`g` 是它的 [Graphics](graphics.md)，例如 `g.beginFill(0xff0000).drawRoundRect(-20, -10, 40, 20, 6).endFill()` |
-| `game.text(words, { x, y, size, color, align, bold })` | 一行文字，见下文 |
+| `game.text(words, { x, y, size, color, align, bold, stroke })` | 一行文字，见下文 |
 | `game.button(words, { x, y, width, height, color }, onTap)` | `ui` 层里的一个按钮，中心在 (x, y)，文字居中；用 `button.label.text` 修改文字 |
 | `game.remove(sprite)` | 立刻把它连同里面的内容从舞台上拿掉，并在这次更新结束时结束它。重复移除不会出错 |
 | `game.toFront(sprite)` | 把它放到同一层其他精灵的前面 |
@@ -180,9 +202,11 @@ setup(g) {
 
 **文字。** `const score = game.text('分数 0', { x: 240, y: 8, align: 'center' })` 画在 `ui` 层，创建后立刻可用；内容变化时设置 `score.text = '分数 ' + n`（直接给数字也可以）。`align` 说明 `x` 是文字的哪一部分：`'left'`、`'center'` 或 `'right'`。不指定时 `size` 为 24，`color` 为白色；之后可以用 `score.color` 和 `score.size` 修改。`y` 是文字的顶部，加上 `baseline: 'middle'` 则是文字的中线。文字里的 `\n` 会换行。`{ layer: 'world' }` 把文字放进世界层，例如命中后向上飘的数字；`{ layer: tile, align: 'center', baseline: 'middle' }` 把文字放在一个精灵上，位于精灵的原点，并跟着它移动。文字就是一个精灵，可以像精灵一样移动、淡出、缓动和移除。字体用页面自己的，设备上有中文、日文、韩文字体时就能显示。所有文字都画在少数几张共用的页上，所以一屏上百段短文字也不会超出一帧能容纳的图片数。`{ vertical: true }` 把文字从上往下写，各列从右往左排，用于标题或印文。`，。（）《》「」` 这类标点会换成竖排的形式，`\n` 开始新的一列，`{ vertical: { column: 4 } }` 让每列最多四个字。`align` 和 `baseline` 摆放整块文字，`text` 仍是原来给的文字。这是简化版：一个字在另一个字下面，中文和日文的字宽一致，所以列是直的。拉丁字母直立排列，不会旋转；段落还不支持竖排排版，也不给出列的几何。`verticalPlayWords(words, column)` 给出这段文字实际画出的各行。
 
-用 `fontFamily`、`fontWeight`（1–1000，优先于 `bold`）和 `italic` 设置短文字字形。`fontFamily` 是 CSS 字体族列表，例如 `'Georgia, "Times New Roman", serif'`：每个字符由设备上第一个能画出它的字体来画，`sans-serif` 这样的通用字体族就是浏览器自己的字体。没有指定字体的文字使用 `game.fontFamily`，它来自 `play` 的选项 `fontFamily`（未提供时为 `'sans-serif'`），游戏也可以修改它；按钮、视图、提示和询问框同样使用它，文字保留创建时的字体。文字从创建那一刻起，`width` 和 `height` 就是按它的字体、以将要绘制的样子量出的文字尺寸，所以 `score.scaleX = 120 / score.width` 立即就能让它适配；文字画好之前，一个从不绘制的子节点占在文字将要出现的位置。在舞台上被隐藏的文字（它或它的上级 `visible` 为 false 或 `alpha` 为 0）仍保留画好的文字，面板显示的那一帧就能看到；被隐藏的文字合计最多保留 1,048,576 个设备像素（4 MiB），最近显示过的优先，其余的交还文字图像，等显示时再画。从舞台上移开的文字会交还文字图像，放回时重新绘制。`await score.ready` 等待当前文字、颜色、字号版本就绪；更新后重新读取该 Promise。未完成的版本若被替换或移除，会以 `AbortError` 拒绝；交还文字图像的文字的未完成版本也是如此。 构建工作区后运行 `node examples/play/verify-text-size.mjs <Playwright index.mjs 的绝对路径> <新的输出目录绝对路径> <Chromium 可执行文件绝对路径>`：它在像素比 1 和 2 下于每帧提交后读回画面，检查文字创建时量出的尺寸与画好后一致，默认字体是通用的 `sans-serif`、字体列表用它的第一个字体绘制，创建时就适配的文字留在框内，用 `visible` 或 `alpha` 隐藏的面板在显示的那一帧就有文字，被隐藏文字的预算，以及移出舞台又放回的文字。就绪不表示帧已经呈现。轴对齐 UI 文字的栅格原点对齐实际像素；精灵声明位置和世界文字仍可连续移动。
+用 `fontFamily`、`fontWeight`（1–1000，优先于 `bold`）和 `italic` 设置短文字字形。`fontFamily` 是 CSS 字体族列表，例如 `'Georgia, "Times New Roman", serif'`：每个字符由设备上第一个能画出它的字体来画，`sans-serif` 这样的通用字体族就是浏览器自己的字体。没有指定字体的文字使用 `game.fontFamily`，它来自 `play` 的选项 `fontFamily`（未提供时为 `'sans-serif'`），游戏也可以修改它；按钮、视图、提示和询问框同样使用它，文字保留创建时的字体。文字从创建那一刻起，`width` 和 `height` 就是按它的字体、以将要绘制的样子量出的文字尺寸，所以 `score.scaleX = 120 / score.width` 立即就能让它适配；文字画好之前，一个从不绘制的子节点占在文字将要出现的位置。在舞台上被隐藏的文字（它或它的上级 `visible` 为 false 或 `alpha` 为 0）仍保留画好的文字，面板显示的那一帧就能看到；被隐藏的文字合计最多保留 1,048,576 个设备像素（4 MiB），最近显示过的优先，其余的交还文字图像，等显示时再画。从舞台上移开的文字会交还文字图像，放回时重新绘制。`await score.ready` 等待当前文字、颜色、字号版本就绪；更新后重新读取该 Promise。未完成的版本若被替换或移除，会以 `AbortError` 拒绝；交还文字图像的文字的未完成版本也是如此。 构建工作区后运行 `node examples/play/verify-text-size.mjs <Playwright index.mjs 的绝对路径> <新的输出目录绝对路径> <Chromium 可执行文件绝对路径>`：它在像素比 1 和 2 下于每帧提交后读回画面，检查文字创建时量出的尺寸与画好后一致，默认字体是通用的 `sans-serif`、字体列表用它的第一个字体绘制，创建时就适配的文字留在框内，描边和投影计入尺寸、换了文字仍在、不移动字形，用 `visible` 或 `alpha` 隐藏的面板在显示的那一帧就有文字，被隐藏文字的预算，以及移出舞台又放回的文字。就绪不表示帧已经呈现。轴对齐 UI 文字的栅格原点对齐实际像素；精灵声明位置和世界文字仍可连续移动。
 
-非操作型 HUD 读数可用 `game.text(0, { retainLastText: true })`：准备新字形时保留最近一次已提交的文字图像。同一文字仅保有一个正在进行的图集请求，后续赋值合并到最新文字，持续变化的数字也能逐步呈现，不会因反复替换而一直无字。当前可见文字可能短暂落后于 `text` 属性；当前版本的 `ready` 仍只等最新赋值，未完成的旧版本仍以 `AbortError` 拒绝。文字为空、更改颜色或字号、交还文字图像、被移除或最终准备失败时不会保留旧图。描述操作或安全关键状态的文字不可使用此选项；普通文字与按钮标题保持严格替换。每帧变化的数字也可使用[生成的定宽字形集](browser-game.md)。
+`stroke` 给字形加描边，数值是描边超出字形的宽度，按舞台单位，0 到 512；颜色用 `strokeColor`，不指定时为黑色。例如 `game.text('Lv. 12', { bold: true, color: 0xffe8a0, stroke: 3, strokeColor: 0x5a2a10 })` 在花哨的画面上也看得清。它和白鹭 5 `TextField` 的 `stroke` 含义相同。`shadow: { color, alpha, offsetX, offsetY, blur }` 在字形和描边下面画投影，只有 `color` 必须给；只给 `blur`、不给偏移就是发光。更换文字、颜色或字号后两者都保留；之后可用 `label.stroke`、`label.strokeColor` 和 `label.shadow` 修改，把 `shadow` 设为 `undefined` 就去掉投影。两者都计入 `width` 和 `height`，无论 `align` 和 `baseline` 是什么，都不会移动字形。它们画在文字图像里，不增加绘制次数。iOS、Android、HarmonyOS 和桌面宿主会画描边，不画投影。
+
+非操作型 HUD 读数可用 `game.text(0, { retainLastText: true })`：准备新字形时保留最近一次已提交的文字图像。同一文字仅保有一个正在进行的图集请求，后续赋值合并到最新文字，持续变化的数字也能逐步呈现，不会因反复替换而一直无字。当前可见文字可能短暂落后于 `text` 属性；当前版本的 `ready` 仍只等最新赋值，未完成的旧版本仍以 `AbortError` 拒绝。文字为空、更改颜色、字号、描边或投影、交还文字图像、被移除或最终准备失败时不会保留旧图。描述操作或安全关键状态的文字不可使用此选项；普通文字与按钮标题保持严格替换。每帧变化的数字也可使用[生成的定宽字形集](browser-game.md)。
 
 ## 输入
 
@@ -276,6 +300,7 @@ for (const block of blocks) {
 | `await game.wait(seconds)` | 等游戏进行这么久 |
 | `game.time` | 游戏已进行的秒数 |
 | `game.timeScale = 0.5` | 慢动作；1 为正常速度 |
+| `game.frameRate = 30` | 每秒最多更新几次、画几帧，游戏快慢不变；`undefined` 表示不限制。见[限制帧率](#限制帧率) |
 | `game.pause()`、`game.resume()`、`game.paused` | 停止和恢复 update 与定时器。暂停时不调用 `update`；按钮的 `onTap` 仍然会调用，暂停的游戏就靠它恢复 |
 | `game.restart()` | 移除世界层和 `ui` 层里的所有内容，取消定时器和缓动，然后重新运行 `setup` |
 
@@ -305,7 +330,7 @@ for (const block of blocks) {
 
 ## 图片
 
-`await game.image(url, { x, y, width, height, smooth, layer })` 读取图片，以中心放在 `x`、`y`，默认使用 world 层。PNG 沿用严格校验。JPEG、WebP、GIF 和 AVIF 由支持相应格式的浏览器解码。引擎根据文件字节识别格式。每个游戏最多同时读取四张图，每张编码数据上限为 8 MiB。关闭游戏时会取消未完成的网络读取，并释放取消后才返回的解码结果。精灵结束时释放图片的纹理：`game.remove` 移除它或包含它的精灵、该精灵被销毁、本局重新开始以及游戏结束时都会如此。该精灵及其图片不属于任何作用域，因此无论包含它们的精灵是否由 `play` 创建，它们都随该精灵一起结束：普通的 `new Sprite()` 或其他作用域的精灵被销毁时，它们也随之结束，与 `play` 创建的精灵相同。7.3 之前它们属于 `game.scope`：这样的精灵只会把它们移出，纹理一直保留到游戏结束。仍在显示的图片保留纹理，再次请求同一地址得到的是同一纹理。
+`await game.image(url, { x, y, width, height, smooth, layer })` 读取图片，以中心放在 `x`、`y`，默认使用 world 层。[任何完好的 PNG](browser-game.md) 都能显示，不论种类；动图 PNG 显示第一帧。JPEG、WebP、GIF 和 AVIF 由支持相应格式的浏览器解码。引擎根据文件字节识别格式。每个游戏最多同时读取四张图，每张编码数据上限为 8 MiB。关闭游戏时会取消未完成的网络读取，并释放取消后才返回的解码结果。精灵结束时释放图片的纹理：`game.remove` 移除它或包含它的精灵、该精灵被销毁、本局重新开始以及游戏结束时都会如此。该精灵及其图片不属于任何作用域，因此无论包含它们的精灵是否由 `play` 创建，它们都随该精灵一起结束：普通的 `new Sprite()` 或其他作用域的精灵被销毁时，它们也随之结束，与 `play` 创建的精灵相同。7.3 之前它们属于 `game.scope`：这样的精灵只会把它们移出，纹理一直保留到游戏结束。仍在显示的图片保留纹理，再次请求同一地址得到的是同一纹理。
 
 只给 `width` 或 `height` 之一会保持比例，都省略时使用原尺寸。默认缩小绘制时使用[多级缩小副本](shared-render-profile-contract.md)。像素风可以使用 `smooth: false`。同一地址的图片在纹理租约有效时共享纹理。
 

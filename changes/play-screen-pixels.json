@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "`play` can draw as many pixels as the screen shows",
+    "body": "`play` draws as many pixels for a stage unit as the device has for a CSS pixel, two at most, however large the window shows the stage. A 1280 × 720 game that fills a 1920 × 1080 window on a common display was therefore drawn at 1280 × 720 and enlarged, and its words were blurry.\n\n`pixelRatio: 'screen'` draws as many pixels as a unit covers on the screen when the game begins, rounded up, as Egret 5 does. On a very large screen it draws a little less, so that an effect on the whole stage still fits a frame. The default has not changed. A window that is made larger after the game began keeps the pixels of the beginning.\n\nA stage that fills the window in whole units can leave less than one of them at its edges. That line was black, and has the colour of `background` now. Bars stay black.\n\nWords are now drawn on a canvas with more than four pixels for a unit, or fewer than half a pixel. Before, it had pictures and no words."
+  },
+  "zh": {
+    "title": "`play` 可以按屏幕实际显示的大小来画",
+    "body": "舞台的一个单位画多少像素，`play` 以前只看设备像素比，最多 2，不管窗口把舞台放大了多少。1280 × 720 的游戏在普通显示器上铺满 1920 × 1080 的窗口时，仍按 1280 × 720 画，再放大，文字就发糊了。\n\n现在可以写 `pixelRatio: 'screen'`：一个单位开局时在屏幕上占多少像素就画多少，向上取整，和白鹭 5 一样。屏幕特别大时会少画一些，好让整个舞台的特效仍放得进一帧。默认值没有改变。游戏开始以后再把窗口拉大，仍用开局时的像素数。\n\n舞台按整数个单位铺满窗口，边上可能剩下不到一个单位的细缝。这条缝以前是黑的，现在是 `background` 的颜色。黑边仍是黑色。\n\n画布每个单位超过四个像素、或不到半个像素时，文字现在也会画出来。以前只有图片，没有文字。"
+  },
+  "guide": [
+    "play-resolution"
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/text-set-as-edit-ends.json",
+      "originRole": "First-party bilingual changelog entry for a text that a listener sets as an edit ends. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

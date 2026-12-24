@@ -3,42 +3,62 @@ import path from 'node:path';
 import { indexProject } from './intake.mjs';
 import { createInventoryProgram, loadTypeScript } from './semantic-usage.mjs';
 
-// Reconstruct only a missing classic script list. Eager reads constrain the
-// order, whereas references inside a method run later and can be cyclic.
-export function inferSourceOrder(owner, read, limit, compiler) {
-  const ts = loadTypeScript(compiler);
-  function fail(code, message, details) {
-    throw Object.assign(new Error(message), { code, details });
+/**
+ * Finds what a name in a script leads to. The checker ties a global name that a declaration file also has, such as the
+ * browser's Animation or Lock, to that file. On the page the script of the game defines the name, so the game counts.
+ */
+export function nameResolver(ts, checker, files) {
+  const own = new Map();
+  function add(name, declaration) {
+    if (ts.isIdentifier(name)) own.set(name.text, [...(own.get(name.text) ?? []), declaration]);
+    else for (const element of name.elements ?? []) if (ts.isBindingElement(element)) add(element.name, element);
   }
-  const names = [...indexProject(owner, { sourceOnly: true })]
-    .filter(p => p.startsWith('src/') && p.endsWith('.ts') && !p.endsWith('.d.ts'))
-    .sort();
-  if (names.length > limit)
-    fail('MIGRATE_SOURCE_LIMIT', 'The inferred program exceeds the source limit.', { count: names.length, limit });
-  if (!names.length) fail('MIGRATE_SOURCE_ORDER', 'No executable scripts found under src/.');
-  let total = 0;
-  const sources = names.map(name => {
-    const bytes = read(name).bytes;
-    total += bytes.length;
-    if (total > 64 * 1024 * 1024) fail('MIGRATE_INVENTORY_LIMIT', 'The inferred TypeScript program exceeds 64 MiB.');
-    return { path: name, text: bytes.toString('utf8') };
-  });
-  const { program, files } = createInventoryProgram(ts, sources);
-  const checker = program.getTypeChecker();
-  const dependencies = new Map();
-  for (const [key, source] of files) {
-    const file = key.slice(1);
-    const refs = new Set();
-    dependencies.set(file, refs);
-    if (program.getSyntacticDiagnostics(source).length)
-      fail('MIGRATE_SOURCE_ORDER', 'Resolve syntax diagnostics before inferring script order.', { file });
-    for (const ref of source.referencedFiles) {
-      if (ref.fileName.endsWith('.d.ts')) continue;
-      const resolved = path.posix.join(path.posix.dirname(file), ref.fileName);
-      if (ref.fileName.includes('\\') || path.posix.isAbsolute(ref.fileName) || !files.has('/' + resolved))
-        fail('MIGRATE_SOURCE_ORDER', 'Reference outside the admitted script set.', { file, reference: ref.fileName });
-      refs.add(resolved);
+  for (const source of files.values())
+    for (const node of ts.isExternalModule(source) ? [] : source.statements) {
+      if (ts.canHaveModifiers(node) && ts.getModifiers(node)?.some(m => m.kind === ts.SyntaxKind.DeclareKeyword))
+        continue;
+      if (ts.isVariableStatement(node)) for (const one of node.declarationList.declarations) add(one.name, one);
+      else if (ts.isClassDeclaration(node) || ts.isEnumDeclaration(node) || ts.isModuleDeclaration(node))
+        add(node.name, node);
+      else if (ts.isFunctionDeclaration(node) && node.body) add(node.name, node);
     }
+  function isDeclaredGlobal(node) {
+    if (!node?.getSourceFile().isDeclarationFile) return false;
+    while (!ts.isSourceFile(node) && !ts.isModuleDeclaration(node)) node = node.parent;
+    return ts.isSourceFile(node);
+  }
+  return function resolve(node) {
+    let symbol =
+      ts.isIdentifier(node) && ts.isShorthandPropertyAssignment(node.parent)
+        ? checker.getShorthandAssignmentValueSymbol(node.parent)
+        : checker.getSymbolAtLocation(node);
+    if (symbol?.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+    const access = ts.isPropertyAccessExpression(node.parent) && node.parent.name === node ? node.parent : node;
+    if (ts.isPropertyAccessExpression(access)) {
+      const { expression: base, name } = access;
+      if (symbol || !(ts.isIdentifier(base) || ts.isPropertyAccessExpression(base))) return symbol;
+      return resolve(base)?.exports?.get(name.escapedText);
+    }
+    const declarations = ts.isIdentifier(node) ? own.get(node.text) : undefined;
+    if (!declarations || !isDeclaredGlobal(symbol?.valueDeclaration)) return symbol;
+    return {
+      valueDeclaration: declarations.find(one => !ts.isModuleDeclaration(one)) ?? declarations[0],
+      declarations,
+      exports: new Map(declarations.flatMap(one => [...(checker.getSymbolAtLocation(one.name)?.exports ?? [])]))
+    };
+  };
+}
+
+/**
+ * What each script needs from the others while it loads: `files` maps a name to its source file, and the result maps the
+ * same names to the names they read. Code inside a method that nothing calls yet does not count.
+ */
+export function eagerReads(ts, checker, files) {
+  const reads = new Map(),
+    resolve = nameResolver(ts, checker, files);
+  for (const [key, source] of files) {
+    const refs = new Set();
+    reads.set(key, refs);
     const invoked = new Set();
     const pending = [];
     // Follow direct initializers, including an immediately called function or
@@ -50,21 +70,18 @@ export function inferSourceOrder(owner, read, limit, compiler) {
       pending.push(callable.body);
     }
     function symbolAt(node) {
-      let symbol;
-      if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression)) {
-        symbol = checker.getPropertyOfType(checker.getTypeAtLocation(node.expression), node.argumentExpression.text);
-      } else
-        symbol =
-          ts.isIdentifier(node) && ts.isShorthandPropertyAssignment(node.parent)
-            ? checker.getShorthandAssignmentValueSymbol(node.parent)
-            : checker.getSymbolAtLocation(node);
+      if (!ts.isElementAccessExpression(node) || !ts.isStringLiteralLike(node.argumentExpression)) return resolve(node);
+      const symbol = checker.getPropertyOfType(
+        checker.getTypeAtLocation(node.expression),
+        node.argumentExpression.text
+      );
       return symbol?.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
     }
     function readValue(symbol) {
       const decl = symbol?.valueDeclaration;
       if (!decl || ts.isModuleDeclaration(decl)) return;
       const target = decl.getSourceFile().fileName;
-      if (target !== key && files.has(target)) refs.add(target.slice(1));
+      if (target !== key && files.has(target)) refs.add(target);
       const getter = symbol.declarations?.find(d => ts.isGetAccessorDeclaration(d));
       if (getter) invoke(getter);
     }
@@ -153,6 +170,47 @@ export function inferSourceOrder(owner, read, limit, compiler) {
     ts.forEachChild(source, eager);
     while (pending.length) eager(pending.pop());
   }
+  return reads;
+}
+
+// Reconstruct only a missing classic script list. Eager reads constrain the
+// order, whereas references inside a method run later and can be cyclic.
+export function inferSourceOrder(owner, read, limit, compiler) {
+  const ts = loadTypeScript(compiler);
+  function fail(code, message, details) {
+    throw Object.assign(new Error(message), { code, details });
+  }
+  const names = [...indexProject(owner, { sourceOnly: true })]
+    .filter(p => p.startsWith('src/') && p.endsWith('.ts') && !p.endsWith('.d.ts'))
+    .sort();
+  if (names.length > limit)
+    fail('MIGRATE_SOURCE_LIMIT', 'The inferred program exceeds the source limit.', { count: names.length, limit });
+  if (!names.length) fail('MIGRATE_SOURCE_ORDER', 'No executable scripts found under src/.');
+  let total = 0;
+  const sources = names.map(name => {
+    const bytes = read(name).bytes;
+    total += bytes.length;
+    if (total > 64 * 1024 * 1024) fail('MIGRATE_INVENTORY_LIMIT', 'The inferred TypeScript program exceeds 64 MiB.');
+    return { path: name, text: bytes.toString('utf8') };
+  });
+  const { program, files } = createInventoryProgram(ts, sources);
+  const dependencies = new Map();
+  for (const [key, source] of files) {
+    const file = key.slice(1);
+    const refs = new Set();
+    dependencies.set(file, refs);
+    if (program.getSyntacticDiagnostics(source).length)
+      fail('MIGRATE_SOURCE_ORDER', 'Resolve syntax diagnostics before inferring script order.', { file });
+    for (const ref of source.referencedFiles) {
+      if (ref.fileName.endsWith('.d.ts')) continue;
+      const resolved = path.posix.join(path.posix.dirname(file), ref.fileName);
+      if (ref.fileName.includes('\\') || path.posix.isAbsolute(ref.fileName) || !files.has('/' + resolved))
+        fail('MIGRATE_SOURCE_ORDER', 'Reference outside the admitted script set.', { file, reference: ref.fileName });
+      refs.add(resolved);
+    }
+  }
+  for (const [key, read] of eagerReads(ts, program.getTypeChecker(), files))
+    for (const target of read) dependencies.get(key.slice(1)).add(target.slice(1));
   // Stable tie breaking is important for reproducible builds on all hosts.
   const ordered = [];
   const remaining = new Set(names);

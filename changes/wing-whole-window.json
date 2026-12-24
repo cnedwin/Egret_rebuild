@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "A 2D game can fill the whole window of a WeChat or Douyin mini-game",
+    "body": "The mini-games that Egret Wing exports show a game in the shape of its design, clear of the platform's own button, so a long phone has bars above and below it. With the new option `wholeWindow: true` of `wingPlay`, a 2D game takes the whole window by its own `fit`, as it does in a page, and follows the window when it changes size or the phone turns. `game.safe` keeps clear of the notch, the home bar and that button, also where the platform does not tell where the button is. Touches land where the picture shows them, and the picture has as many pixels as it covers on the screen, up to four for each unit of the design. The game keeps that density, so a window that later becomes much longer or wider, as when a phone is folded, can have bars until the game is started again.\n\nWithout the option an export looks and behaves as before. The option makes no difference in a page, an app or a native package, and a 3D game does not use it. Wing 1.7.0 takes it and ignores it. It was run in Wing's stand-in of both platforms, and in Microsoft Edge with a stand-in of WeChat. WeChat and Douyin themselves and a phone were not tried."
+  },
+  "zh": {
+    "title": "二维游戏可以铺满微信和抖音小游戏的整个窗口",
+    "body": "Egret Wing 导出的小游戏按设计比例显示，避开平台自带的胶囊按钮，所以长屏手机上下会留黑边。现在给 `wingPlay` 加上选项 `wholeWindow: true`，二维游戏就按自己的 `fit` 使用整个窗口，和在网页里一样，窗口改变大小或手机转向时也跟着变。`game.safe` 会让开刘海、底部横条和胶囊按钮，平台没有给出按钮位置时也会留出它的位置。触点与画面的位置一致，画面的像素数与它在屏幕上占的像素数相同，上限是设计尺寸每个单位 4 个像素。游戏会一直使用这个密度，所以窗口之后变得长很多或宽很多时，例如折叠手机合上之后，可能留出黑边，重新启动游戏后恢复。\n\n不写这个选项时，导出的游戏与以前一样。它在网页、应用和原生包里没有区别，三维游戏也不使用它。Wing 1.7.0 遇到这个选项会忽略，不会报错。目前在 Wing 模拟的两个平台里运行过，也在 Microsoft Edge 里用模拟的微信接口运行过，还没有在微信、抖音和手机上试。"
+  }
+}

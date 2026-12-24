@@ -2,11 +2,40 @@
 
 English | [简体中文](README.zh-CN.md)
 
-Egret Migrate is a local CLI for supported classic Egret 5 Web 2D source projects. It uses the Egret 7 project store and the existing browser verifier. Keep the old project and its runnable browser build alongside the new project.
+Egret Migrate is a local command-line tool and agent skill that turns classic Egret 5 web games into Egret 7 games. Keep the old project and its runnable browser build alongside the new one.
 
-Migrate 1.4.1 targets Egret 7.4.0 by default for new conversions in the CLI and agent skill. Automatic discovery only selects local `egret2d.mjs` or `@egret/2d` builds marked 7.4.0. Use `--engine` or `EGRET_MIGRATE_ENGINE` to select another build explicitly. `rebuild` keeps the pinned engine. To change it, follow the [migration checks](#check-an-egret-740-migration) with `upgrade` and retest gameplay and saves in a fresh directory.
+## Choose a route
 
-Rebuilds pinned to 7.3.2 still support qualifying standalone RES KTX2 images. When upgrading to 7.4.0, keep the old directory and compare project IDs. Save progress in the old game, then load it in the upgraded game using the same browser profile, scheme, host and port.
+| | `rewrite` | `port` | `convert` |
+| --- | --- | --- | --- |
+| Choose it when | You want to go on developing the game | The old game has to run again soon and will hardly change | You go on with an earlier conversion |
+| What happens | Pictures, sounds, data, interfaces and skeletons come over by rule. You or a coding agent write what the game does anew, with the original beside it | The project stays as it is. Egret 7 draws the stage in place of the classic renderer | The old sources are moved by rule onto Egret 7 display objects and its project store |
+| What it takes | Web projects with their sources, for Egret 5.1.0 to 5.4.1, and programming work | Web projects and published web builds for Egret 5.1.0 to 5.4.1, with their own modules and third-party libraries | Projects that use only the supported APIs, skins and resources |
+| Does it look and play as before | `review` compares both games screen by screen and lists what is still missing | Yes, and `compare` checks it picture by picture | Closely. Text, layout and timing can differ |
+| What you get | An Egret 7 game as a project of Wing | A web game that still contains the classic modules | An editable Egret 7 project without them |
+| Changing the game later | Edit the new project, in Wing or in its code | Edit the old project and port it again. Wing and the exports to mini-games, native apps and the desktop do not take a port | Edit the new project |
+| Guide | [Rewrite an Egret 5 game](REWRITE.md) | [Port an Egret 5 game](PORT.md) | [The convert route](#the-convert-route) |
+
+Start with `rewrite`:
+
+```sh
+npm install --save-dev @egret/migrate @egret/2d@7.5.0 typescript@5.9.3 playwright-core
+npx egret-migrate doctor
+npx egret-migrate study --source ./old-game --out ./study
+npx egret-migrate rewrite --source ./old-game --study ./study --out ./new-game
+```
+
+`study` reads the original and plays it. `rewrite` begins a project that you can open in Wing, with every interface of the old game in it. Then you write what the game does, and `review` compares the two screen by screen. [The guide](REWRITE.md) goes through each step, and the [skill](#use-with-an-agent) lets a coding agent do the work.
+
+[Diagnostics](DIAGNOSTICS.md) explains every error code.
+
+## The convert route
+
+`convert` is for supported classic Egret 5 Web 2D source projects. It uses the Egret 7 project store and the existing browser verifier. When it refuses a project, `port` usually takes it without changes.
+
+Migrate 1.5.0 targets Egret 7.5.0 by default for new conversions in the CLI and agent skill. Automatic discovery only selects local `egret2d.mjs` or `@egret/2d` builds marked 7.5.0. Use `--engine` or `EGRET_MIGRATE_ENGINE` to select another build and give its version, for example `--engine ./egret2d-7.4.0.mjs --engine-version 7.4.0`. `rebuild` keeps the pinned engine. To change it, follow the [migration checks](#check-an-egret-750-migration) with `upgrade` and retest gameplay and saves in a fresh directory.
+
+Rebuilds pinned to 7.3.2 or 7.4.0 still support qualifying standalone RES KTX2 images. When upgrading to 7.5.0, keep the old directory and compare project IDs. Save progress in the old game, then load it in the upgraded game using the same browser profile, scheme, host and port.
 
 An optional local package, `@egret/legacy`, exposes the browser bindings under `@egret/legacy/web` and the DOM-free packet codec under `@egret/legacy/protocol`. From a source checkout, install it with `npm install ./tools/egret-migrate`. Generated games already include these bindings. Read the [packet guide](compat/README.md) for wire types and limits.
 
@@ -99,10 +128,10 @@ Use the project's real readiness property and namespaces. Each theme build recor
 
 ## Install and run
 
-Look for `migrate-v1.4.1` on [GitHub Releases](https://github.com/cnedwin/Egret_rebuild/releases) to download the CLI archive when available. Once the chosen registry lists the version, install `@egret/migrate@1.4.1` from public npm or `@cnedwin/egret-migrate@1.4.1` from GitHub Packages. The CLI can export the bundled skill for Codex, Claude Code or WorkBuddy.
+Look for `migrate-v1.5.0` on [GitHub Releases](https://github.com/cnedwin/Egret_rebuild/releases) to download the CLI archive when available. Once the chosen registry lists the version, install `@egret/migrate@1.5.0` from public npm or `@cnedwin/egret-migrate@1.5.0` from GitHub Packages. The CLI can export the bundled skill for Codex, Claude Code or WorkBuddy.
 
 ```text
-npm install --save-exact @egret/migrate@1.4.1
+npm install --save-exact @egret/migrate@1.5.0
 npx --no-install egret-migrate skill --out ./.claude/skills
 ```
 
@@ -110,7 +139,7 @@ From an Egret source checkout with built packages, you can also pack the local C
 
 ```text
 node tools/egret-migrate/pack.mjs --esbuild <esbuild-module> --npm <npm-cli.js> --out <new-package-dir>
-npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-1.4.1.tgz
+npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-1.5.0.tgz
 ```
 
 Use the installed `egret-migrate` command or invoke `node <tool-folder>/node_modules/@egret/migrate/bin.mjs` directly. The CLI works outside the engine checkout. Supply a pinned Egret 7 `egret2d.mjs` (7.0.2 or later; from 7.2.0 a repeat fill of a sheet frame tiles, and on 7.0 it is stretched), an installed esbuild module, Playwright with Chromium and, for preview, qrcode-generator 2.0.4. These tools are selected explicitly.
@@ -225,27 +254,27 @@ Use one self-contained verify-game scenario with the steps `first-action`, `roun
 
 For a LAN test, choose a private local address and install the [qrcode-generator module](https://www.npmjs.com/package/qrcode-generator/v/2.0.4), then pass its `dist/qrcode.mjs`. On a USB-authorized Android device, a preview on `127.0.0.1` can use the printed port with `adb reverse`. Preview expires after 15 minutes. The displayed build SHA-256 identifies the browser files checked on desktop.
 
-## Check an Egret 7.4.0 migration
+## Check an Egret 7.5.0 migration
 
-Run `egret-migrate --version` to confirm 1.4.1. From a built checkout you can use `node tools/egret-migrate/bin.mjs` in place of `egret-migrate`. Work on a copy and keep the original release playable. The commands assume that esbuild and Playwright are installed and the scenario is trusted.
+Run `egret-migrate --version` to confirm 1.5.0. From a built checkout you can use `node tools/egret-migrate/bin.mjs` in place of `egret-migrate`. Work on a copy and keep the original release playable. The commands assume that esbuild and Playwright are installed and the scenario is trusted.
 
 ```sh
 egret-migrate doctor --engine ./egret2d.mjs
 egret-migrate gap-report --source ./original --auto-bones
 egret-migrate inspect --source ./original --auto-bones
-egret-migrate convert --source ./original --auto-bones --engine ./egret2d.mjs --engine-version 7.4.0 --strict-api --out ./converted
+egret-migrate convert --source ./original --auto-bones --engine ./egret2d.mjs --engine-version 7.5.0 --strict-api --out ./converted
 egret-migrate verify --old ./original/index.html --converted ./converted --scenario ./scenario.mjs --out ./comparison
 ```
 
-- Check `engine.version` and `engine.sha256` in the `doctor` report for the 7.4.0 bundle. After conversion, match these against `target.version` and `target.sha256` in `conversion.json` and confirm `versions.engineVersion` in `web/project.json` is 7.4.0. Keep the 7.2.7, 7.3.0, 7.3.1 and 7.3.2 results separately and rerun the same scenario for 7.4.0.
+- Check `engine.version` and `engine.sha256` in the `doctor` report for the 7.5.0 bundle. After conversion, match these against `target.version` and `target.sha256` in `conversion.json` and confirm `versions.engineVersion` in `web/project.json` is 7.5.0. Keep the 7.2.7, 7.3.0, 7.3.1, 7.3.2 and 7.4.0 results separately and rerun the same scenario for 7.5.0.
 - `gap-report` scans the wider tree and checks project admission with the selected entry, manifest and script order. `inspect` separates structural eligibility from `routes.web.apiReview` for the selected scripts. Positions use one-based lines and UTF-16 columns. Literal indexed calls and template expressions are checked. Dynamic names need review. For aliases and shadowed names, use the optional semantic analysis below.
 - `convert` records `apiReview` and `engineReview`. With `--strict-api`, unsupported uses, host adapter notices and missing detected browser features stop conversion before compilation. Optional entries differ even at the same version. The current checks cover bitmap fonts and text editing via EUI `TextInput` / `EditableText` or `egret.TextFieldType.INPUT`. The default npm 2D build can lack both ports. Use a bundle built with `--with migrate-full` when required. Static name checks can miss custom or dynamically selected controls. Exercise them in the browser.
-- To move an existing conversion, use `egret-migrate upgrade --source ./converted --engine ./egret2d.mjs --engine-version 7.4.0 --out ./upgraded`. The old digest must still match. Without visual flags this preserves the existing profile, project ID and save namespace. Review `previousTarget`, `target` and `inputChanges`. A custom file without a version banner needs a declared version. Ordinary `rebuild` keeps the pinned engine. Changing origins or storage formats can still require a save migration.
+- To move an existing conversion, use `egret-migrate upgrade --source ./converted --engine ./egret2d.mjs --engine-version 7.5.0 --out ./upgraded`. The old digest must still match. Without visual flags this preserves the existing profile, project ID and save namespace. Review `previousTarget`, `target` and `inputChanges`. A custom file without a version banner needs a declared version. Ordinary `rebuild` keeps the pinned engine. Changing origins or storage formats can still require a save migration.
 - Have the scenario call `await player.picture(name)` once for each of the five required checkpoints, alongside `player.checkpoint(name)`. In a paired run, `comparison.json` reports dimensions, digests and the fraction of pixels whose absolute RGB channel differences sum to more than 36. For a stable scene, `--max-changed 0.02` illustrates a per-checkpoint limit of 2%. Enforcement requires `--old` and one comparable image per side for every checkpoint. Missing, repeated or mismatched captures fail that check. Without a limit, the pictures are diagnostic. Verify scores, actions, restart and saved state with separate assertions.
 
 ### Standalone KTX2 images on the Web
 
-Use an Engine 7.4.0 browser bundle with KTX2 support. For an existing compressed picture, add an entry like this to the RES `resources` array. Use the lowercase `.ktx2` extension.
+Use an Engine 7.5.0 browser bundle with KTX2 support. For an existing compressed picture, add an entry like this to the RES `resources` array. Use the lowercase `.ktx2` extension.
 
 ```json
 {"name":"hall","type":"image","url":"assets/hall.ktx2"}
@@ -267,7 +296,7 @@ egret-migrate convert --source ./original --engine ./egret2d.mjs --typescript "$
 egret-migrate rebuild --source ./reviewed --typescript "$TS_API" --out ./rebuilt
 ```
 
-Omit `--symbol` to list the Web adapter catalog for 7.4.0. The source version selects a declaration rule. Check the actual project with `inspect`, including the specific Wing 5.0.14 profiles, Wing 5.0.15, matching 5.1.7 or 5.1.9, two 5.2.x declarations or matching 5.3.x with inventory review. The catalog checks 160 first-level names against enabled bindings. All 20 additional public members verified against 5.2.7 are now bound, subject to the listed module and host requirements. It does not establish availability in every old SDK or the behavior of arbitrary methods.
+Omit `--symbol` to list the Web adapter catalog for 7.5.0. The source version selects a declaration rule. Check the actual project with `inspect`, including the specific Wing 5.0.14 profiles, Wing 5.0.15, matching 5.1.7 or 5.1.9, two 5.2.x declarations or matching 5.3.x with inventory review. The catalog checks 160 first-level names against enabled bindings. All 20 additional public members verified against 5.2.7 are now bound, subject to the listed module and host requirements. It does not establish availability in every old SDK or the behavior of arbitrary methods.
 
 - `binding` marks an adapter name. `conditional` lists prerequisites in `requires`. For example, `eui.TextInput` requires a theme and the text input port. `adapter-needed` requires host work. `unsupported` identifies a known runtime gap. `typeOnly` permits an erased annotation. Treat `unknown` as unverified.
 - `strictSourceReady` covers the full source scan, including notices. A selected script set can have different findings. Consult `apiReview` and the exact bundle's `engineReview` before packaging. Check individual members such as `egret.Event.ADDED` separately from `egret.Event`.
@@ -282,7 +311,7 @@ Keep the original project intact. For classic scripts that share namespaces, con
 - **Check host APIs** in `gap-report`. The `adapters` array lists modules needing review and groups repeated host calls by symbol, with the first location and usage count. Implement the required host behavior before retrying strict conversion.
 - **Check EUI screens** before and after stage entry. Nested inline skin parts are available when the skin is assigned. Creation callbacks still run on stage entry. With `--typescript`, the converter can precompile an anonymous EXML string assigned to `.skinName` on a recognized EUI control. Use a literal directly or assign it to a `const` in the same file. Verify dynamic bindings and state changes in the player. Interpolated or downloaded XML needs project adaptation. The player only looks up precompiled strings.
 - **Shared image and binary files**. RES `image` and `bin` entries may share a PNG when the Web build can keep the original bytes. If the image needs re-encoding, use separate image and binary copies at distinct paths, even across manifests. Keep the original bytes for `bin`.
-- **PNGs with content credentials**. `gap-report` checks the default 7.4.0 target. For 7.2.6, 7.2.7, 7.3.0, 7.3.1, 7.3.2 and 7.4.0, `convert` and `rebuild` preserve an otherwise supported noninterlaced RGB8 or RGBA8 image with one nonempty `caBX` before the first `IDAT` and valid CRCs throughout. The original file must fit the Web limits of 8 MiB, 1,024 chunks, 4,096 pixels per edge and 4,194,304 pixels in total. Both the editable project and the Web directory keep the original bytes. When the game loads a texture by URL, it omits that chunk only in the temporary decode copy. Neither the migration tool nor the engine authenticates credentials. Earlier targets and images that require re-encoding or splitting still need separate preparation.
+- **PNGs with content credentials**. `gap-report` checks the default 7.5.0 target. For 7.2.6, 7.2.7, 7.3.0, 7.3.1, 7.3.2, 7.4.0 and 7.5.0, `convert` and `rebuild` preserve an otherwise supported noninterlaced RGB8 or RGBA8 image with one nonempty `caBX` before the first `IDAT` and valid CRCs throughout. The original file must fit the Web limits of 8 MiB, 1,024 chunks, 4,096 pixels per edge and 4,194,304 pixels in total. Both the editable project and the Web directory keep the original bytes. When the game loads a texture by URL, it omits that chunk only in the temporary decode copy. Neither the migration tool nor the engine authenticates credentials. Earlier targets and images that require re-encoding or splitting still need separate preparation.
 - **Review PNG color profiles** under `issues.assets` in the output of `gap-report`. Supported standard sRGB profiles are recognized by digest. If `requiredOption` names `--allow-legacy-srgb`, review the historical white point before using that flag on `gap-report` and `convert`. It admits only recognized historical sRGB profiles. Re-export unknown or non-sRGB profiles in standard sRGB. Review `resourceTransforms` in `conversion.json` for the affected files and digests.
 
 `rebuild` and `upgrade` retain strict checking, automatic order inference and historical color approval when recorded. Repeat `--typescript "$TS_API"` for semantic conversions. Recheck startup and colors after edits.
@@ -301,11 +330,11 @@ Implementation and regression work used AI assistance. Behavioral references inc
 
 ## Use with an Agent
 
-Use the `skill/SKILL.md` shipped in the package in each client. Install the same instructions under `.agents/skills/egret-migrate` for Codex or `.claude/skills/egret-migrate` for Claude Code. Import the skill folder through WorkBuddy's local skill upload. Each client uses its own local file and command permissions. For example, ask “Migrate this Egret 5 project to Egret 7.4.0, preserve its gameplay and save, verify one whole round, and synthesize an upgraded HD experience.”
+Use the `skill/SKILL.md` shipped in the package in each client. Install the same instructions under `.agents/skills/egret-migrate` for Codex or `.claude/skills/egret-migrate` for Claude Code. Import the skill folder through WorkBuddy's local skill upload. Each client uses its own local file and command permissions. For example, ask “Turn this Egret 5 project into an Egret 7 game with Egret Migrate. Keep its gameplay and its saves, and compare every screen with the original.”
 
 ### Agent-driven diagnosis & experience synthesis
 
-- `egret-migrate doctor [--cwd <dir>] [--engine <egret2d.mjs>]`: Zero-config readiness check that discovers `egret2d.mjs` / `@egret/2d`, `esbuild`, `playwright`, and `qrcode-generator`, and checks for export names associated with `--with migrate-full` subsystems (`bitmapfont`, `textInput`, `particles`, `gestures`, `semantics`).
+- `egret-migrate doctor [--cwd <dir>] [--engine <egret2d.mjs>]`: Zero-config readiness check that discovers `egret2d.mjs` / `@egret/2d`, `esbuild`, `playwright` or `playwright-core`, and `qrcode-generator`, and checks for export names associated with `--with migrate-full` subsystems (`bitmapfont`, `textInput`, `particles`, `gestures`, `semantics`).
 - `egret-migrate gap-report --source <old-project> [--merge-manifests] [--auto-bones] [--max-sources 4095]`: Static scanner (requiring **no** proprietary Egret 5 compiler) over TypeScript sources, EXML skins, `.res.json` manifests, and DragonBones triples, reporting exact `file:line:column`, `suggestedAction`, and `egret7Equivalent` guidance alongside auto-discovered DragonBones mappings (`discoveredBones`).
 - `egret-migrate convert` & `rebuild`: Supports automatic `const enum` expansion and `egret.registerClass` metadata injection, exact `src/*.ts:line` compile error mapping, `.res.json` & spritesheet `scale9grid` and rotated frames, BMFont text/XML/JSON/multi-page fonts, `particle.GravityParticleSystem`, supported EUI controls/constraints/virtualized `List` & `TileLayout` + `Scroller` throw inertia, multi-filter chains (`ColorMatrixFilter`, `BlurFilter`, `GlowFilter`, `DropShadowFilter`), concurrent `Sound.EFFECT` SFX + `Sound.MUSIC` BGM, `URLLoader`, and DragonBones `EventObject`/curves/crossfades/slot tints.
 - `egret-migrate verify [--old <old-index.html>] --converted <new-project> --scenario <scenario.mjs> --out <evidence-dir>`: Runs side-by-side baseline comparison when `--old` is provided, or standalone converted-only checkpoint verification when no old HTML build exists.

@@ -18,7 +18,14 @@ hud.addChild(score.display);
 score.text = String(points);
 ```
 
-`parseBitmapFont(source)` takes a string or a parsed object. A string is read as XML when it starts with `<`, as JSON when it starts with `{`, and as BMFont's text form otherwise. An object with `frames` is Egret's form, one page named by `file`, each frame named by its character: its `x`, `y`, `w`, `h` on the page, its `offX` and `offY`, and its `sourceW` (the advance) and `sourceH` (the tallest is the height of a line). Any other object is BMFont's JSON: `pages`, `chars`, `common`, and `info` and `kernings` where it has them. The font is frozen: `face`, `size`, `lineHeight`, `base`, `pages` (the file names), `glyphs`, `format`, `glyph(codePoint)` and `kerning(first, second)`.
+`parseBitmapFont(source)` takes a string or a parsed object. A string is read as XML when it starts with `<`, as JSON when it starts with `{`, and as BMFont's text form otherwise. An object with `frames` is Egret's form, one page named by `file`, each frame named by its character: its `x`, `y`, `w`, `h` on the page, its `offX` and `offY`, and its `sourceW` (the advance) and `sourceH` (its height, and the tallest is the height of a line). Without the last two a frame is as large as its offset and its picture together. Any other object is BMFont's JSON: `pages`, `chars`, `common`, and `info` and `kernings` where it has them. The font is frozen: `face`, `size`, `lineHeight`, `base`, `pages` (the file names), `glyphs`, `format`, `glyph(codePoint)` and `kerning(first, second)`.
+
+A glyph of Egret's form has a `lineHeight` of its own, its `sourceH`; one of BMFont has none. Every line is as high as the font's `lineHeight`, while Egret 5 gave each line the height of the tallest character in it. To centre a line as Egret 5 did, in a font of digits that also holds a taller picture, say, measure it by its own characters:
+
+```js
+const high = Math.max(0, ...Array.from(score.text, c => font.glyph(c.codePointAt(0))?.lineHeight ?? 0));
+score.display.y = Math.round((boxHeight - high) / 2);
+```
 
 | Text option | Meaning | Default |
 | --- | --- | --- |
@@ -48,7 +55,7 @@ A page draws up to 16,384 characters of one text. The pages are drawn as they ar
 
 | What | Where | Result |
 | --- | --- | --- |
-| The three forms of BMFont read alike, escaped XML, Egret's frames, fonts refused for each part that is wrong, advances and kerning, offsets, lines and their spacing, wrapping after spaces, between ideographs and around closing marks, words too wide, alignment, missing characters and the fallback, options, the meshes page by page with their positions, texture coordinates and tint in linear light, the edges of the scripts broken between characters and of what a font may name, setters that refuse without changing anything, pages that do not fit, the most characters on a page, disposal, a strict TypeScript consumer with five refused misuses, and the exports | Node, [`tests/text/bitmap-font.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/text/bitmap-font.test.mjs) | 15 cases |
+| The three forms of BMFont read alike, escaped XML, Egret's frames with the height of each character, fonts refused for each part that is wrong, advances and kerning, offsets, lines and their spacing, wrapping after spaces, between ideographs and around closing marks, words too wide, alignment, missing characters and the fallback, options, the meshes page by page with their positions, texture coordinates and tint in linear light, the edges of the scripts broken between characters and of what a font may name, setters that refuse without changing anything, pages that do not fit, the most characters on a page, disposal, a strict TypeScript consumer with five refused misuses, and the exports | Node, [`tests/text/bitmap-font.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/text/bitmap-font.test.mjs) | 15 cases |
 | Every comparison, boolean, logical and arithmetic operator of the two built modules changed one at a time | Node | 227 changes, 223 caught; the rest change nothing that can be seen |
 | The example: a BMFont read from XML and an Egret font of frames painted by the page, the title in white, a score that grows from its right edge in gold, a dialog wrapped, aligned three ways and tinted, a missing character drawn as `?`, kerning, a tap on a phone profile | Headless Chromium 153, software WebGL2 | 5 scenarios |
 | Fonts saved by the generators themselves, Chinese in the example, a hardware GPU, a real phone | — | Not run |

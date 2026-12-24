@@ -1,0 +1,51 @@
+---
+id: eui-to-skin-ui
+title: Rewrite the EUI screens and EXML skins of an Egret 5 game
+applies: [play, web]
+triggers: [textRuns, "exml", "eui", "exml skin", "eui component", "eui list", "eui scroller", "item renderer", "view stack", "skin states", "horizontalCenter verticalCenter", "rewrite eui", "data group", "skin parts", "html text parser", "EXML 皮肤", "EXML 改写", "EUI 界面", "EUI 控件", "EUI 改写", "旧界面重写", "皮肤状态", "皮肤部件"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/skin-ui.md, line: 816, commit: 21d8c3006b27e7ce710b744bdf760cb599738de6, pin: 21d8c3006b27e7ce710b744bdf760cb599738de6 }
+  - { repo: cnedwin/Egret_rebuild, path: tests/web/skin-ui.test.mjs, line: 1, commit: 21d8c3006b27e7ce710b744bdf760cb599738de6, pin: 21d8c3006b27e7ce710b744bdf760cb599738de6 }
+engine: 21d8c3006b27e7ce710b744bdf760cb599738de6
+---
+
+# Rewrite the EUI screens and EXML skins of an Egret 5 game
+
+An EXML skin becomes a function that puts parts into a box, and an EUI control a control of `createSkinUi` (`@egret/engine/web/skin`, engines after 7.4.0; `skin-ui` has the start).
+
+| Egret 5 | Now |
+| --- | --- |
+| Group, Component, a whole skin | `ui.box`, `ui.view(ShopSkin)` |
+| Image, Rect, Label, BitmapLabel | `ui.picture`, `ui.shape`, `ui.label`, `ui.digits` |
+| Button; CheckBox, ToggleSwitch; RadioButton | `ui.button`; `ui.toggle`; `ui.radio` |
+| ProgressBar, HSlider, Scroller, List | `ui.bar`, `ui.slider`, `ui.scroll`, `ui.list` |
+| TabBar with ViewStack, TextInput, TweenGroup | `ui.tabs` with `ui.pages`, `ui.input`, `ui.motion` |
+| labelDisplay, iconDisplay, thumb of a bar | `label`, `icon`, `fill` of the skin |
+| horizontalCenter, percentWidth, anchorOffsetX | `centerX`, `width: '50%'`, `anchor: [x, y]` |
+| includeInLayout="false", includeIn | `loose: true`, `visible` with `collapse: true` |
+| scale9Grid="x,y,w,h" | `slices`: `[x, y, width − x − w, height − y − h]` |
+| {data.name}, Watcher | written where it changes, in a row in `update(item)` |
+| TOUCH_TAP, CHANGE, ITEM_TAP | `onTap`, `onChange`, `onTap(item, index, onButton)` of a list; `ui.onTap(part, run)` for any other part |
+
+```js
+// States of a skin become a function that writes every value of every state.
+const GiftSkin = (ui, root) => {
+  root.natural({ width: 180, height: 180 });
+  const back = ui.picture({ in: root, width: '100%', height: '100%', picture: 'card_on' }),
+    taken = ui.label({ in: root, centerX: 0, bottom: 20, size: 24, text: 'Taken' });
+  return { look(state) { back.set({ picture: state === 'taken' ? 'card' : 'card_on' }); taken.set({ visible: state === 'taken' }); } };
+};
+const gift = ui.view(GiftSkin, { in: ui.screen(), x: 40, y: 40 });
+gift.look('open');
+```
+
+Rules:
+
+- `gap` is 0 where EUI had 6, and times are seconds.
+- A touch that the system ends is no tap, and scrolling lets a held button go.
+- `textRuns` reads the markup of HtmlTextParser for a `ui.label`.
+- A game of Egret 5.3 or before lets digits begin a line: give `neverFirst: /[!),.:?\]}…”、。，！）》】]/`.
+- To compare with the old game first, see `migrate-web`.
+
+Types: `SkinLabel`, `SkinLabelLook`, `SkinLabelOptions`, `SkinTextStyle`, `SkinWordOptions`, `TextRun`, `SkinDigits`, `SkinDigitsLook`, `SkinDigitsOptions`, `SkinShape`, `SkinShapeLook`, `SkinShapeOptions`, `SkinToggle`, `SkinToggleLook`, `SkinToggleOptions`, `SkinRadio`, `SkinRadioOptions`, `SkinGroup`, `SkinAmong`. All tables: `knowledge-base/en/docs/skin-ui.md`.

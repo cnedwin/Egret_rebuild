@@ -88,7 +88,7 @@ test('caBX stays intact only for a displayable target PNG with one nonempty pre-
   assert.deepEqual(sample, original);
   const rgb = PNG.sync.write({ width: 3, height: 1, data: pixels }, { colorType: 2, inputColorType: 6 });
   const taggedRgb = Buffer.concat([rgb.subarray(0, 33), srgb(1), credential, rgb.subarray(33)]);
-  for (const engineVersion of ['7.2.6', '7.2.7', '7.3.0', '7.3.1', '7.3.2', '7.4.0'])
+  for (const engineVersion of ['7.2.6', '7.2.7', '7.3.0', '7.3.1', '7.3.2', '7.4.0', '7.5.0'])
     assert.equal(normalizeLegacyPng(taggedRgb, key, { engineVersion }), taggedRgb);
   for (const engineVersion of [
     '7.2.5',
@@ -98,6 +98,7 @@ test('caBX stays intact only for a displayable target PNG with one nonempty pre-
     '7.3.1-beta.1',
     '7.3.2-beta.1',
     '7.4.0-beta.1',
+    '7.5.0-beta.1',
     '7.4.1'
   ])
     assert.throws(() => normalizeLegacyPng(sample, key, { engineVersion }), { code: 'MIGRATE_RES_UNSUPPORTED' });

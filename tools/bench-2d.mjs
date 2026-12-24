@@ -43,7 +43,7 @@ const PREPARE = {
   maxClipEdgeTests: 4194304,
   maxSourceTriangles: 65536,
   maxFrameGeometryBytes: 16777216,
-  maxTupleComparisons: 1048576
+  maxTupleComparisons: 4194304
 };
 const host = () => ({
   surface: {},

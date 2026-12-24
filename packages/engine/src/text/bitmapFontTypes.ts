@@ -17,6 +17,8 @@ export interface BitmapGlyph {
   readonly xAdvance: number;
   /** The index of its page. */
   readonly page: number;
+  /** How high a line of this character alone is. Only Egret's own fonts of frames say so; the font's `lineHeight` is then the greatest. */
+  readonly lineHeight?: number;
 }
 
 /** A bitmap font read from a file: frozen, with its characters and the kerning between pairs of them. */

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "A text set as an edit ends is kept",
+    "body": "A listener of a text field may set a text when it hears `onEditingChange(false)`, as a name that may not be empty is put back. `createTextFieldControl` wrote the text that had been typed over it a moment later. It leaves the text that was set now."
+  },
+  "zh": {
+    "title": "编辑结束时设置的文字会保留",
+    "body": "输入框的监听函数收到 `onEditingChange(false)` 时可以设置文字，例如名字不能为空，就放回原来的名字。`createTextFieldControl` 以前会紧接着用刚输入的文字把它盖掉，现在保留设置的文字。"
+  }
+}

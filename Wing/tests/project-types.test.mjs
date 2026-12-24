@@ -168,6 +168,28 @@ test('a 3D stand-in takes the clips of a rig the engine makes, and nothing that 
   );
 });
 
+test('a stage that asks for the whole window of a mini-game is taken by a 2D game and by a 3D one', t => {
+  const dir = scaffold(tempDir(t, 'project-types-window'), "import { wingPlay } from '/runtime/wing-sdk.mjs';\n", {
+    id: 'probe',
+    title: 'Probe'
+  });
+  fs.writeFileSync(
+    path.join(dir, 'src', 'probe.ts'),
+    [
+      "import { wingPlay, wingPlay3d } from '@egret/wing/runtime';",
+      "const STAGE = { width: 720, height: 1280, fit: 'fixedWidth', wholeWindow: true } as const;",
+      'await wingPlay({ ...STAGE, setup() {} });',
+      'await wingPlay3d({ ...STAGE, setup() {} });',
+      "await wingPlay({ width: 720, height: 1280, wholeWindow: 'yes' });",
+      ''
+    ].join('\n')
+  );
+  assert.deepEqual(
+    typeCheck(dir).map(line => line.replace(/^.*(probe\.ts\(\d+).*(error TS\d+).*$/, '$1) $2')),
+    ['probe.ts(5) error TS2322']
+  );
+});
+
 test("an earlier Wing's type file and tsconfig are replaced, a developer's are kept", t => {
   const root = tempDir(t, 'project-types-migrate');
   const legacyTypes = fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'legacy-egret7-wing.d.ts'), 'utf8');

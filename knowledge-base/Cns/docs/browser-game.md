@@ -55,9 +55,13 @@ game.loop.start();
 | 帧循环 | `game.loop` | `createBrowserFrameLoop`，见[帧循环](frame-loop.md) |
 | 面板（如果要求） | `game.stats` | `createBrowserStatsPanel`，见下文 |
 
-`await game.loadTexture(url)` 加载图片并给出其纹理的租约，可用于 `new Bitmap(lease)` 或 `graphics.beginBitmapFill(lease)`；租约属于 `game.scope`，同一地址加载两次得到同一张纹理。PNG 使用严格解码器；其他识别为浏览器图片的格式（JPEG、WebP、GIF、AVIF）采用浏览器解码。上述格式之外的源素材请使用[内容构建](content-build-pipeline.md)。`game.host` 是 Host，可读取它的状态。
+`await game.loadTexture(url)` 加载图片并给出其纹理的租约，可用于 `new Bitmap(lease)` 或 `graphics.beginBitmapFill(lease)`；租约属于 `game.scope`，同一地址加载两次得到同一张纹理。图片是什么格式看字节，不看文件名：PNG 见下文；JPEG、WebP、GIF 和 AVIF 由浏览器解码；KTX2 需要 [`ktx2` 选项](compressed-textures-2d.md)。上述格式之外的源素材请使用[内容构建](content-build-pipeline.md)。`game.host` 是 Host，可读取它的状态。
 
-**带内容凭证的 PNG。** `game.loadTexture(url)` 和 [Play](play.md) 的 `game.image(url)` 支持在首个 `IDAT` 前含一个非空 `caBX` 块的非交错 PNG，限每通道 8 位的 RGB 或 RGBA 图像。游戏会核对每个块的 CRC，仅从内存副本中移除 `caBX`，再交给[严格 PNG 解码器](浏览器PNG纹理Provider契约.md)。8 MiB 和 1,024 个块的上限均按原文件计算。加载图片不会修改原文件，也不会验证内容凭证。
+**各种 PNG。** `game.loadTexture(url)` 和 [Play](play.md) 的 `game.image(url)` 能显示任何完好的 PNG：带调色板的、灰度的或彩色的、指定了一种透明色的、每通道 1 到 16 位的、隔行的，以及带色彩配置、文字、内容凭证（`caBX`）或其他块的。颜色与同一浏览器里 `<img>` 显示的相同，因此白鹭 5 游戏的美术保持原样。动图 PNG 只显示第一帧。加载图片不会验证内容凭证。
+
+不带这些块的 8 位 RGB 和 RGBA 走[严格 PNG 解码](浏览器PNG纹理Provider契约.md)，校验和由浏览器核对；其余的由浏览器解码。过大的 PNG 在解码之前就以 `WEB_PNG_INPUT_LIMIT` 拒绝：文件超过 8 MiB 或 1,024 个块，或者文件头写明的图片任一边超过 4,096 像素、总数超过 4,194,304 像素。损坏的 PNG 也会拒绝：文件截断、结尾之后还有内容、缺少 `IHDR`、`IDAT` 或 `IEND`、校验和不对，以 `WEB_PNG_STRUCTURE_INVALID` 拒绝；由浏览器发现损坏时，以 `WEB_PNG_DECODE_FAILED` 拒绝。资源清单和直接调用的严格 provider 仍然只读 8 位 RGB 和 RGBA。
+
+2026-12-23，在 Mac 上的无头 Edge 159 中，游戏加载了白鹭 5 游戏的 13,707 张不同的 PNG，其中 12,526 张属于以前会被拒绝的种类。对照的是白鹭 5 做出的纹理，即把 `<img>` 预乘透明度后交给 WebGL：13,677 张完全相同；30 张带色彩配置或 gamma 的图，有些半透明像素相差 255 分之 1。`examples/play/verify-png-kinds.mjs` 用 22 种图在 WebGL2 和 WebGPU 上重复这一对照，并比较屏幕上的画面。没有在 Safari、Firefox 和手机上运行。
 
 **有界图片准入。** 单个游戏最多同时接纳四个不同的图片操作（网络读取、编码字节检查、解码及退休）。额外最多 256 个等待操作，按照 FIFO 次序进入，不提前发出网络请求或占用已解码图片额度。所属资源取得操作取消时，尚在等待的操作会被移除；游戏 Scope 释放也取消剩余等待工作。进行中的操作取消后仍保留占用，直到其原始网络/解码工作实际结束，不能因取消提前退还原生工作额度。等待队列已满时，新请求的资源失败原因是 `WEB_PNG_JOB_LIMIT`（指出等待队列上限）。既有单图编码／解码限制、严格资源／manifest provider 的独立准入机制保持不变。普通头像组可直接 `await Promise.all(urls.map(url => game.loadTexture(url)))`，无需应用自己实现四并发节流，但仍受有限队列及资源限制约束。
 
@@ -104,7 +108,9 @@ score.text = '37/100'; // 使用同一张图页
 
 **一帧的图片。** 一帧最多从 64 张不同的图片里取图，最多 4,096 个矩形，共 64 MiB。`game.getFrameUsage()` 给出上一帧用到的量：`pages`、`regions`、`imageBytes`、`limits`，以及 `refusedFrames`。超出上限的帧不画，循环照常继续：屏幕上保留上一帧，直到有一帧放得下。给了 `onWarning` 时：
 - 一帧用到某项上限的五分之四时，告知 `FRAME_IMAGES_NEAR_LIMIT`；
-- 有帧没画时，告知 `FRAME_IMAGE_BUDGET`；
+- 有帧因图片超限没画时，告知 `FRAME_IMAGE_BUDGET`；
+- 遮罩等[渲染效果](filters.md#一帧能画多少组)超过 32 个，或嵌套超过 4 层的帧同样不画，告知 `FRAME_EFFECT_BUDGET`，也计入 `refusedFrames`；
+- 形状太多的帧同样不画，告知 `FRAME_BUDGET_EXCEEDED`，也计入 `refusedFrames`：超过 65,536 个三角形、节点或命令，4,096 个不同的图形，或 256 种材质；形状外面套的裁剪框太多，一帧裁不完；或者效果覆盖的面积太大，需要超过 64 MiB 的像素。告警的 `cause` 说明是哪一项。7.4.0 及以前这样的一帧会让循环停住；仍想停住的游戏，可以在 `onWarning` 里自己停；
 - label 占用文本缓存的五分之四时，告知 `LABEL_CACHE_NEAR_LIMIT`；
 - 有 label 的文字画不出来时，告知 `LABEL_NOT_DRAWN`；
 - `play` 的 `update` 在最近 60 帧里每帧都新建文字、形状或精灵时，告知 `PLAY_MADE_EVERY_FRAME`：这些应当建一次，之后只修改；
@@ -116,7 +122,7 @@ score.text = '37/100'; // 使用同一张图页
 
 **给工具的 insets 和控件。** 页面的 `globalThis.__egretAgent` 上有 `insets`（`{ top, right, bottom, left }`，单位是窗口的 CSS 像素）时，除非游戏自己给了 `insets`，游戏会用它代替页面自己的值作为窗口的安全区 insets。无头浏览器没有刘海，`tools/verify-screens.mjs` 就是这样代替刘海的。`play` 游戏还会大约每秒四次调用这个对象的 `controls(controls, { safe, canvas })`，传入每个正在显示、接受点击的节点：它的名字和它在页面上的矩形，单位是 CSS 像素。盖满整块画布的节点（例如模态视图的遮罩）不传入，被它盖住的节点也不传入。`safe` 和 `canvas` 也是页面上的矩形。这两个函数抛出的错误都属于工具自己。
 
-**画布适配。** 给了 `fit` 之后，游戏会把画布居中放在它的元素里，并在该元素大小变化时重新调整。这个元素需要有自己的大小：高度由画布撑开的元素没有可适配的尺寸。`'cover'` 时画布比元素大，元素应当隐藏溢出的部分。`'cover'` 和 `'stretch'` 时舞台保持自己单位的宽高。`'contain'`、`'expand'` 和白鹭 5 的 fixed 模式下，舞台跟随[屏幕适配的结果](screen-fit.md)：`game.screen` 是当前结果，`game.onScreenChange(listener)` 在结果变化时通知，舞台在高窗口时换成竖版尺寸，`'expand'` 和 fixed 模式下铺满元素。`wholeScale: true` 时每个单位是整数个设备像素，适合像素风。任何模式下指针位置都跟随画布。元素没有尺寸时（它或某个祖先元素被隐藏，或者尚未完成布局），任何模式下画布都保持原样，等元素重新有了尺寸再适配。
+**画布适配。** 给了 `fit` 之后，游戏会把画布居中放在它的元素里，并在该元素大小变化时重新调整。这个元素需要有自己的大小：高度由画布撑开的元素没有可适配的尺寸。`'cover'` 时画布比元素大，元素应当隐藏溢出的部分。`'cover'` 和 `'stretch'` 时舞台保持自己单位的宽高。`'contain'`、`'expand'` 和白鹭 5 的 fixed 模式下，舞台跟随[屏幕适配的结果](screen-fit.md)：`game.screen` 是当前结果，`game.onScreenChange(listener)` 在结果变化时通知，舞台在高窗口时换成竖版尺寸，`'expand'` 和 fixed 模式下铺满元素。`wholeScale: true` 时每个单位是整数个设备像素，适合像素风。写了 `orientation` 时，只为一个方向做的游戏在拿反的手机上会[转 90 度显示](screen-fit.md#只为一个方向做的游戏)。任何模式下指针位置都跟随画布。元素没有尺寸时（它或某个祖先元素被隐藏，或者尚未完成布局），任何模式下画布都保持原样，等元素重新有了尺寸再适配。
 `game.frame` 是循环绘制的那一帧；`game.toStage(clientX, clientY)` 把页面上的位置（页面的指针事件给出的坐标）换算成舞台上的位置。
 
 **触控区。** 手指大约需要 44 个 CSS 像素。`game.unitsPerCssPixel` 是按画布当前显示大小，一个 CSS 像素等于多少舞台单位；`game.padHitArea(node, cssPixels = 44)` 给节点一个至少这么大的点击区域，以它画出的内容为中心，且不小于画出的内容，所以手机上缩小显示的画布里，一个 20 单位的图标也容易按到。祖先节点缩放、镜像或旋转时，点击区域仍覆盖所需的 CSS 正方形。修改节点或祖先的变换、绘制边界或画布尺寸后，请重新调用。如果变换把图标压成一条线或一个点，屏幕上就没有二维点击区域。
@@ -131,7 +137,7 @@ score.text = '37/100'; // 使用同一张图页
 | `pixelRatio` | 画布自身宽度的每个单位对应多少画布像素 | 设备的像素比，最多 2；`wholeScale` 时为 1，且不接受其他值 |
 | `clearColor`、`clearAlpha` | 每帧先清成什么颜色 | `0x000000` 和 1 |
 | `update(seconds)` | 游戏的一步，在每帧之前调用 | 没有这一步 |
-| `onWarning(warning)` | 告知接近图片上限的帧、因超限没画的帧、接近文本缓存上限的 label、没画出来的文字，以及 `'auto'` 时用不了的 WebGPU：`{ code, message, usage?, cause? }` | 不告知 |
+| `onWarning(warning)` | 告知接近图片上限的帧、图片、效果或形状超限而没画的帧、接近文本缓存上限的 label、没画出来的文字，以及 `'auto'` 时用不了的 WebGPU：`{ code, message, usage?, cause? }` | 不告知 |
 | `onError(error)` | 循环被什么停下时收到通知；Engine 只能上报的错误也会通知，例如点击的监听函数抛错并因此结束了指针输入，或 `onContextChange` 的监听函数抛错 | 失败会抛出或上报给页面，在控制台能看到 |
 | `pointer`、`keyboard` | 给 `false` 则不创建该输入 | 两者都创建 |
 | `hover` | 给 `true` 则创建悬停和滚轮输入，即 `game.hover`；只有这时才加载它的模块 | 不创建悬停输入 |
@@ -139,8 +145,10 @@ score.text = '37/100'; // 使用同一张图页
 | `stats` | 给 `true` 则显示面板 | 没有面板 |
 | `fit`、`fitTo` | 画布怎样填充一个元素：`'contain'` 完整放入，`'cover'` 盖满，`'stretch'` 拉伸成它的形状，`'expand'` 用围绕设计区域延伸的舞台铺满它，或按白鹭 5 的 `'fixedWidth'`、`'fixedHeight'`、`'fixedNarrow'`、`'fixedWide'`。`fitTo` 就是那个元素 | `'none'`，以及画布的父元素 |
 | `portrait`、`insets` | 在 `'none'`、`'cover'`、`'stretch'` 以外的模式下：元素高大于宽时的舞台大小，以及挡住边缘的部分（CSS 像素）。见[把舞台适配到屏幕](screen-fit.md) | `width` × `height`，以及页面的 `safe-area-inset` 值 |
+| `orientation` | 在 `'none'` 以外的模式下，只为一个方向做的游戏写 `'landscape'` 或 `'portrait'`。手机拿反时，画面转 90 度；用鼠标时不转，放在元素中间。见[只为一个方向做的游戏](screen-fit.md#只为一个方向做的游戏) | `'any'` |
 | `wholeScale` | 同样的模式下：每个单位是整数个设备像素，画布按每单位一个像素绘制并清晰放大，其余部分是黑边 | `false` |
 | `autoStart` | 给 `false` 则由 `game.loop.start()` 启动循环 | 循环立即启动 |
+| `frameRate` | 每秒最多走几步、画几帧，10 到 1000，7.4.0 之后的引擎才有；之后用 `game.frameRate` 读取和修改。见[帧循环](frame-loop.md#限制帧率) | 屏幕的每一帧 |
 
 无效的选项在创建任何东西之前就以 `BROWSER_GAME_OPTIONS_INVALID` 被拒绝。
 
@@ -227,7 +235,7 @@ if (cache) {
 
 ## 帧循环与宿主分别观测
 
-`createBrowserGame({ ..., onFrameTiming })` 转发[帧循环 CPU 计时](frame-loop.md)样本，并区分 SDK 已提交的 `submitted` 与超图像预算未绘制的 `refused`；其他结果名称不变。按需保留帧时仿真和时钟仍推进。传入 `measureSharedFrames: true` 可启用已有的有界 WebGL2 宿主阶段计时；将 `game.host` 缩窄为 WebGL2 宿主后读取 `getSharedFrameTiming()`。该报告含原生阶段和提交序号，包括提交、栅栏轮询和退役，不能解释为 GPU 执行耗时。WebGPU 不提供这个 WebGL2 专用报告。诊断选项不改变宿主准入、画质、更新频率或绘制策略。观察者应简短同步、保留有限记录。浏览器合成调度及真实呈现需单独追踪。
+`createBrowserGame({ ..., onFrameTiming })` 转发[帧循环 CPU 计时](frame-loop.md)样本，并区分 SDK 已提交的 `submitted` 与内容超限而未绘制的 `refused`；其他结果名称不变。按需保留帧时仿真和时钟仍推进。传入 `measureSharedFrames: true` 可启用已有的有界 WebGL2 宿主阶段计时；将 `game.host` 缩窄为 WebGL2 宿主后读取 `getSharedFrameTiming()`。该报告含原生阶段和提交序号，包括提交、栅栏轮询和退役，不能解释为 GPU 执行耗时。WebGPU 不提供这个 WebGL2 专用报告。诊断选项不改变宿主准入、画质、更新频率或绘制策略。观察者应简短同步、保留有限记录。浏览器合成调度及真实呈现需单独追踪。
 
 **一帧里重建了多少界面？** 给 `createBrowserGame`、`play` 或 `createWorld3DOverlay` 设置 `measureSharedFrames: true`。WebGL2 和 WebGPU 都会在 `onFrameTiming` 的已提交样本中附上冻结的 `preparation`。保留上一帧等其他结果省略该字段。手动绘制时，`game.getFrameUsage().preparation` 记录上次提交成功的统计。首次成功提交前或未启用采样时没有该字段。
 

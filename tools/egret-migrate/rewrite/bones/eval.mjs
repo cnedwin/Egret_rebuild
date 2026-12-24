@@ -1,0 +1,639 @@
+// SPDX-License-Identifier: Apache-2.0
+// Reads DragonBones JSON (4.x, 5.0, 5.5) and works out what the Egret 5 runtime shows at any moment of a clip.
+// It is written from the published data format and from measurements of the running engine, not from its source.
+// The converter samples it, and every number it gives was compared with the original engine.
+//
+// Conventions: positions in pixels, Y down, angles in radians, time in frames. A matrix is [a, b, c, d, tx, ty].
+
+const RAD = Math.PI / 180;
+const TAU = Math.PI * 2;
+/** What messages say, in the language of whoever reads them. */
+export const words = { say: en => en };
+const say = (en, zh) => words.say(en, zh);
+/** The short way round. Exactly half a turn goes the positive way, whichever sign it was written with. */
+export const wrapAngle = a => {
+  a %= TAU;
+  return a > Math.PI ? a - TAU : a <= -Math.PI ? a + TAU : a;
+};
+export const multiply = (p, l) => [
+  p[0] * l[0] + p[2] * l[1],
+  p[1] * l[0] + p[3] * l[1],
+  p[0] * l[2] + p[2] * l[3],
+  p[1] * l[2] + p[3] * l[3],
+  p[0] * l[4] + p[2] * l[5] + p[4],
+  p[1] * l[4] + p[3] * l[5] + p[5]
+];
+export const invert = m => {
+  const d = m[0] * m[3] - m[1] * m[2];
+  if (!d) return [0, 0, 0, 0, 0, 0];
+  const a = m[3] / d,
+    b = -m[1] / d,
+    c = -m[2] / d,
+    e = m[0] / d;
+  return [a, b, c, e, -(a * m[4] + c * m[5]), -(b * m[4] + e * m[5])];
+};
+export const apply = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+/** A transform has x, y, rotation (of its x axis), skew (extra turn of its y axis), sx, sy. */
+export const toMatrix = t => {
+  const r = t.rotation,
+    q = t.rotation + t.skew;
+  return [Math.cos(r) * t.sx, Math.sin(r) * t.sx, -Math.sin(q) * t.sy, Math.cos(q) * t.sy, t.x, t.y];
+};
+/** The rotation the runtime reads back from a matrix: that of its x axis. */
+const turnOf = m => Math.atan2(m[1], m[0]);
+
+/** Some exporters wrote numbers and yes or no as texts; the runtime took those too. */
+const num = (v, d) => {
+  if (typeof v === 'string') v = v === 'NaN' ? NaN : Number(v) || 0;
+  return typeof v === 'number' && Number.isFinite(v) ? v : d;
+};
+const yes = (v, d) =>
+  v === undefined || v === null
+    ? d
+    : typeof v === 'string'
+      ? !['', '0', 'false', 'NaN', 'null', 'undefined'].includes(v)
+      : !!v;
+const readTransform = t => ({
+  x: num(t?.x, 0),
+  y: num(t?.y, 0),
+  rotation: num(t?.skY, num(t?.rotate, 0)) * RAD,
+  skew: t && ('skX' in t || 'skY' in t) ? (num(t.skX, 0) - num(t.skY, 0)) * RAD : num(t?.skew, 0) * RAD,
+  sx: num(t?.scX, 1),
+  sy: num(t?.scY, 1)
+});
+const readColor = c => [
+  num(c?.aM, 100) / 100,
+  num(c?.rM, 100) / 100,
+  num(c?.gM, 100) / 100,
+  num(c?.bM, 100) / 100,
+  num(c?.aO, 0),
+  num(c?.rO, 0),
+  num(c?.gO, 0),
+  num(c?.bO, 0)
+];
+export const PLAIN = Object.freeze([1, 1, 1, 1, 0, 0, 0, 0]);
+
+// ---- Easing -------------------------------------------------------------------------------------------------------
+
+const bezier = (a, b, c, d, t) => {
+  const u = 1 - t;
+  return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d;
+};
+/**
+ * The runtime does not follow a curve: it samples it once per frame of the tween and joins the samples with straight
+ * lines. A curve of several pieces is also read in a way of its own: the first piece always ends at (1, 1) and the last
+ * always starts at (0, 0). A game was tuned by eye against exactly this, so it is kept.
+ */
+function sampleCurve(curve, frames) {
+  const count = Math.max(1, Math.round(frames)) + 1;
+  const closed = curve.length % 3 === 1; // x1 y1 x2 y2 [x y x1 y1 x2 y2 ...]; the end points are not written
+  const samples = [];
+  let at = closed ? -2 : 0;
+  for (let i = 0; i < count; i++) {
+    const x = (i + 1) / (count + 1);
+    while ((at + 6 < curve.length ? curve[at + 6] : 1) < x) at += 6;
+    const inner = closed ? at >= 0 && at + 6 < curve.length : true;
+    const p = inner ? curve.slice(at, at + 8) : [0, 0, ...curve.slice(at + 2, at + 6), 1, 1];
+    let low = 0,
+      high = 1,
+      t = 0.5;
+    while (high - low > 0.0001) {
+      t = (low + high) / 2;
+      if (bezier(p[0], p[2], p[4], p[6], t) < x) low = t;
+      else high = t;
+    }
+    samples.push(Math.round(bezier(p[1], p[3], p[5], p[7], t) * 10000) / 10000);
+  }
+  return samples;
+}
+/** Returns null for a key that holds, or an easing `{ kind, at(p) }`. */
+export function readEasing(key, frames) {
+  if (Array.isArray(key.curve) && key.curve.length >= 4) {
+    const samples = sampleCurve(key.curve, frames);
+    const all = [0, ...samples, 1],
+      pieces = all.length - 1;
+    return {
+      kind: 'curve',
+      curve: key.curve,
+      at(p) {
+        if (p <= 0) return 0;
+        if (p >= 1) return 1;
+        const i = Math.min(pieces - 1, Math.floor(p * pieces));
+        return all[i] + (all[i + 1] - all[i]) * (p * pieces - i);
+      }
+    };
+  }
+  const e = key.tweenEasing;
+  if (typeof e !== 'number' || !Number.isFinite(e) || e < -1 || e > 2) return null;
+  if (e === 0) return { kind: 'linear', at: p => p };
+  if (e < 0) return { kind: 'quadIn', at: p => p + (p * p - p) * -e };
+  if (e <= 1) return { kind: 'quadOut', at: p => p + (1 - (1 - p) * (1 - p) - p) * e };
+  return { kind: 'sineInOut', at: p => p + (0.5 * (1 - Math.cos(p * Math.PI)) - p) * (e - 1) };
+}
+
+// ---- Tracks -------------------------------------------------------------------------------------------------------
+
+/** Keys become `{ f, n, v, ease }`: start frame, length, values, easing towards the next key. */
+function track(frames, read) {
+  let f = 0;
+  const keys = [];
+  for (const raw of frames ?? []) {
+    const n = Math.max(0, num(raw.duration, 1));
+    keys.push({ f, n, v: read(raw), ease: n > 0 ? readEasing(raw, n) : null, raw });
+    f += n;
+  }
+  return keys.length ? keys : null;
+}
+/** Angles take the short way round unless a key asks for full turns. */
+function unwind(keys, column, spins) {
+  if (!keys) return keys;
+  for (let i = 1; i < keys.length; i++) {
+    const before = keys[i - 1].v[column];
+    let turns = num(spins(keys[i - 1].raw), 0),
+      now = keys[i].v[column];
+    if (!turns) now = before + wrapAngle(now - before);
+    else {
+      if (turns > 0 ? now >= before : now <= before) turns += turns > 0 ? -1 : 1;
+      now += TAU * turns;
+    }
+    keys[i].v[column] = now;
+  }
+  return keys;
+}
+/** The values of a track at a frame. A looping clip whose last key has a length tweens back to the first key. */
+export function sample(keys, frame, loop, angles = []) {
+  let i = keys.length - 1;
+  while (i > 0 && keys[i].f > frame) i--;
+  const key = keys[i];
+  if (!key.ease || !(key.n > 0)) return key.v;
+  const next = keys[i + 1] ?? (loop && keys.length > 1 ? keys[0] : null);
+  if (!next) return key.v;
+  const e = key.ease.at((frame - key.f) / key.n);
+  return key.v.map((v, k) => {
+    let d = next.v[k] - v;
+    if (!keys[i + 1] && angles.includes(k)) d = wrapAngle(d);
+    return v + d * e;
+  });
+}
+
+// ---- Reading ------------------------------------------------------------------------------------------------------
+
+function readClip(raw, armature, problems) {
+  const clip = {
+    name: raw.name,
+    duration: Math.max(1, num(raw.duration, 1)),
+    playTimes: num(raw.playTimes, 1),
+    fadeIn: num(raw.fadeInTime, 0),
+    // A clip with scale 2 takes twice as long.
+    stretch: num(raw.scale, 1) || 1,
+    bones: new Map(),
+    slots: new Map(),
+    deforms: [],
+    order: null,
+    events: [],
+    ik: new Map()
+  };
+  const boneOf = new Map(armature.bones.map((b, i) => [b.name, i]));
+  const shifted = ['bone', 'slot', 'ffd', 'ik']
+    .flatMap(k => raw[k] ?? [])
+    .filter(t => num(t.scale, 1) !== 1 || num(t.offset, 0) !== 0);
+  if (shifted.length)
+    problems.push(
+      say(
+        `In the clip ${raw.name} the tracks of ${shifted.map(t => t.name).join(', ')} have a scale or an offset of their own, which was left out.`,
+        `动画 ${raw.name} 里 ${shifted.map(t => t.name).join('、')} 的时间轴有自己的 scale 或 offset，没有照做`
+      )
+    );
+  for (const b of raw.bone ?? []) {
+    if (!boneOf.has(b.name)) continue;
+    const row = {};
+    if (b.frame) {
+      const all = unwind(
+        track(b.frame, k => {
+          const t = readTransform(k.transform);
+          return [t.x, t.y, t.rotation, t.skew, t.sx, t.sy];
+        }),
+        2,
+        k => k.tweenRotate
+      );
+      if (all) {
+        const pick = columns => all.map(k => ({ ...k, v: columns.map(c => k.v[c]) }));
+        row.move = pick([0, 1]);
+        row.turn = pick([2, 3]);
+        row.size = pick([4, 5]);
+      }
+    }
+    row.move ??= track(b.translateFrame, k => [num(k.x, 0), num(k.y, 0)]);
+    row.turn ??= unwind(
+      track(b.rotateFrame, k => [num(k.rotate, 0) * RAD, num(k.skew, 0) * RAD]),
+      0,
+      k => k.clockwise
+    );
+    row.size ??= track(b.scaleFrame, k => [num(k.x, 1), num(k.y, 1)]);
+    clip.bones.set(boneOf.get(b.name), row);
+  }
+  for (const s of raw.slot ?? []) {
+    const slot = armature.slots.findIndex(x => x.name === s.name);
+    if (slot < 0) continue;
+    const row = {};
+    if (s.frame) {
+      row.show = track(s.frame, k => [num(k.displayIndex, 0)]);
+      row.color = track(s.frame, k => readColor(k.color));
+    }
+    if (s.displayFrame) row.show = track(s.displayFrame, k => [num(k.value, num(k.displayIndex, 0))]);
+    // Another picture comes at once, whatever easing its key has for the colour.
+    row.show?.forEach(k => (k.ease = null));
+    if (s.colorFrame) row.color = track(s.colorFrame, k => readColor(k.value ?? k.color));
+    clip.slots.set(slot, row);
+  }
+  for (const d of raw.ffd ?? []) {
+    const slot = armature.slots.findIndex(x => x.name === d.slot);
+    const keys = track(d.frame, k => ({ from: num(k.offset, 0), values: k.vertices ?? [] }));
+    if (slot >= 0 && keys) clip.deforms.push({ slot, display: d.name, skin: d.skin ?? '', keys });
+  }
+  for (const c of raw.ik ?? []) {
+    const keys = track(c.frame, k => [num(k.weight, 1), yes(k.bendPositive, true) ? 1 : 0]);
+    if (keys) clip.ik.set(c.name, keys);
+  }
+  if (raw.zOrder?.frame?.length) clip.order = track(raw.zOrder.frame, k => k.zOrder ?? []);
+  let f = 0;
+  for (const k of raw.frame ?? []) {
+    const list = (k.events ?? []).map(e => ({ frame: f, ...e }));
+    if (k.event) list.push({ frame: f, name: k.event });
+    if (k.sound)
+      problems.push(
+        say(
+          `The clip ${raw.name} plays the sound ${k.sound} at frame ${f}. Play it from the code of the game.`,
+          `动画 ${raw.name} 第 ${f} 帧的声音 ${k.sound} 不会转过去，请在代码里放声音`
+        )
+      );
+    if (k.action || k.actions?.length)
+      problems.push(
+        say(
+          `The clip ${raw.name} starts another clip at frame ${f}. Do that from the code of the game.`,
+          `动画 ${raw.name} 第 ${f} 帧的跳转动作不会转过去，请在代码里切换动画`
+        )
+      );
+    clip.events.push(...list);
+    f += num(k.duration, 1);
+  }
+  return clip;
+}
+
+/** Reads one `*_ske.json`. `problems` collects what the data asks for and this reader leaves out. */
+export function readDragonBones(ske) {
+  if (!ske || !Array.isArray(ske.armature))
+    throw new TypeError(
+      say('This is no DragonBones skeleton: it has no armature.', '不是龙骨骨架 JSON（缺 armature）')
+    );
+  const major = parseInt(String(ske.version ?? ske.compatibleVersion ?? '5.5'), 10);
+  if (major < 4 || ske.isGlobal === 1 || ske.isGlobal === true)
+    throw new TypeError(
+      say(
+        `The data is of version ${ske.version}${ske.isGlobal ? ' with global coordinates' : ''}, which is too old. Save it as 5.5 with DragonBones Pro first.`,
+        `龙骨数据版本 ${ske.version}${ske.isGlobal ? '（全局坐标）' : ''} 太旧，请先用 DragonBones Pro 另存为 5.5`
+      )
+    );
+  const armatures = ske.armature.map(a => {
+    const problems = [];
+    const bones = (a.bone ?? []).map(b => ({
+      name: b.name,
+      parentName: b.parent ?? null,
+      bind: readTransform(b.transform),
+      length: num(b.length, 0),
+      moves: yes(b.inheritTranslation, true),
+      turns: yes(b.inheritRotation, true),
+      scales: yes(b.inheritScale, true),
+      type: b.type
+    }));
+    // Parents first, otherwise in the file's order.
+    const sorted = [],
+      left = [...bones];
+    while (left.length) {
+      const i = left.findIndex(b => !b.parentName || sorted.some(s => s.name === b.parentName));
+      if (i < 0)
+        throw new TypeError(
+          say(
+            `The bones of the armature ${a.name} hang on each other in a ring, or on one that is not there.`,
+            `骨架 ${a.name} 的骨骼层级有环或缺父骨骼`
+          )
+        );
+      sorted.push(...left.splice(i, 1));
+    }
+    for (const b of sorted) {
+      b.parent = b.parentName ? sorted.findIndex(s => s.name === b.parentName) : -1;
+      if (b.type && b.type !== 'bone')
+        problems.push(
+          say(
+            `The bone ${b.name} is a ${b.type}. It moves as a plain bone.`,
+            `骨骼 ${b.name} 是“${b.type}”类型（曲面），按普通骨骼处理`
+          )
+        );
+    }
+    const slots = (a.slot ?? []).map(s => ({
+      name: s.name,
+      bone: sorted.findIndex(b => b.name === s.parent),
+      show: num(s.displayIndex, 0),
+      blend: s.blendMode ?? 'normal',
+      color: readColor(s.color)
+    }));
+    const skins = (a.skin?.length ? a.skin : [{ name: '', slot: [] }]).map(sk => ({
+      name: !sk.name || sk.name === 'default' ? 'default' : sk.name,
+      displays: new Map(
+        (sk.slot ?? []).map(s => [s.name, (s.display ?? []).map(d => readDisplay(d, sorted, a.bone ?? [], problems))])
+      )
+    }));
+    const ik = (a.ik ?? []).map(k => {
+      const bone = sorted.findIndex(b => b.name === k.bone);
+      return {
+        name: k.name,
+        bone,
+        root: num(k.chain, 0) > 0 && bone >= 0 ? sorted[bone].parent : -1,
+        target: sorted.findIndex(b => b.name === k.target),
+        bend: yes(k.bendPositive, true),
+        weight: num(k.weight, 1)
+      };
+    });
+    if (a.path?.length)
+      problems.push(
+        say(
+          `The path constraints ${a.path.map(p => p.name).join(', ')} were left out.`,
+          `路径约束 ${a.path.map(p => p.name).join('、')} 没有实现`
+        )
+      );
+    const armature = {
+      name: a.name,
+      type: a.type,
+      fps: num(a.frameRate, num(ske.frameRate, 24)),
+      bones: sorted,
+      slots,
+      skins,
+      ik,
+      problems,
+      aabb: a.aabb
+    };
+    const start = (a.defaultActions ?? [])[0];
+    armature.start = start?.gotoAndPlay ?? start?.name ?? null;
+    armature.clips = (a.animation ?? []).map(n => readClip(n, armature, problems));
+    return armature;
+  });
+  return { name: ske.name, version: ske.version, armatures };
+}
+
+function readDisplay(d, bones, rawBones, problems) {
+  if (!d) return null;
+  const type = d.type ?? 'image';
+  const out = { type, name: d.name, path: d.path ?? d.name, matrix: toMatrix(readTransform(d.transform)) };
+  if (type === 'image') out.pivot = [num(d.pivot?.x, 0.5), num(d.pivot?.y, 0.5)];
+  else if (type === 'mesh') {
+    if (d.share) {
+      out.share = d.share;
+      return out;
+    }
+    out.vertices = d.vertices;
+    out.uvs = d.uvs;
+    out.triangles = d.triangles;
+    if (d.weights?.length) {
+      // weights: per vertex a count, then pairs of (bone index in the file's bone list, weight).
+      const binds = new Map();
+      for (let i = 0; i + 6 < d.bonePose.length; i += 7)
+        binds.set(d.bonePose[i], {
+          bone: bones.findIndex(b => b.name === rawBones[d.bonePose[i]].name),
+          inverse: invert(d.bonePose.slice(i + 1, i + 7))
+        });
+      out.slotPose = d.slotPose;
+      out.influences = [];
+      for (let i = 0; i < d.weights.length; ) {
+        const list = [];
+        for (let left = d.weights[i++]; left > 0; left--, i += 2)
+          list.push({ ...binds.get(d.weights[i]), weight: d.weights[i + 1] });
+        out.influences.push(list);
+      }
+    }
+  } else if (type !== 'armature') {
+    problems.push(
+      say(
+        `The display ${d.name} (${type}) is only there to be hit, and was left out.`,
+        `显示对象 ${d.name}（${type}）只用于碰撞检测，不会转过去`
+      )
+    );
+    out.type = 'none';
+  }
+  return out;
+}
+
+// ---- Posing -------------------------------------------------------------------------------------------------------
+
+/** The local transform of every bone at a frame, before parents and constraints. */
+export function localPose(armature, clip, frame, loop = clip?.playTimes === 0) {
+  return armature.bones.map((b, i) => {
+    const t = { ...b.bind },
+      row = clip?.bones.get(i);
+    if (row?.move) [t.x, t.y] = sample(row.move, frame, loop).map((v, k) => v + (k ? b.bind.y : b.bind.x));
+    if (row?.turn) {
+      const [r, s] = sample(row.turn, frame, loop, [0]);
+      t.rotation += r;
+      t.skew += s;
+    }
+    if (row?.size) {
+      const [x, y] = sample(row.size, frame, loop);
+      t.sx *= x;
+      t.sy *= y;
+    }
+    return t;
+  });
+}
+
+/** World matrices from local transforms: how a bone inherits, then the IK constraints in their order. */
+export function worldPose(armature, locals, weights = null) {
+  const { bones, ik } = armature;
+  const world = [],
+    turn = [];
+  const place = i => {
+    const b = bones[i],
+      t = locals[i];
+    if (b.parent < 0) {
+      world[i] = toMatrix(t);
+      turn[i] = t.rotation;
+      return;
+    }
+    const p = world[b.parent];
+    // What counts is where the x axis of the parent points: a negative width turns it round. A bone without width points nowhere.
+    const above = Math.abs(p[0]) + Math.abs(p[1]) > 1e-9 ? turnOf(p) : turn[b.parent];
+    if (b.scales) {
+      const own = b.turns ? t : { ...t, rotation: t.rotation - above };
+      world[i] = multiply(p, toMatrix(own));
+      if (!b.moves) world[i] = [...world[i].slice(0, 4), t.x, t.y];
+      turn[i] = turnOf(world[i]);
+    } else {
+      // Keeps its own size: only the place and, unless told otherwise, the turn of the parent count.
+      const [x, y] = b.moves ? apply(p, t.x, t.y) : [t.x, t.y];
+      const own = { ...t, x, y };
+      if (b.turns) {
+        const mirrored = p[0] * p[3] - p[1] * p[2] < 0;
+        own.rotation = mirrored ? above - t.rotation : t.rotation + above;
+        if (mirrored) own.skew += Math.PI;
+      }
+      world[i] = toMatrix(own);
+      turn[i] = own.rotation;
+    }
+  };
+  for (let i = 0; i < bones.length; i++) place(i);
+  for (const c of ik) {
+    if (c.bone < 0 || c.target < 0) continue;
+    const weight = weights?.get(c.name)?.[0] ?? c.weight;
+    const bend = weights?.has(c.name) ? !!weights.get(c.name)[1] : c.bend;
+    solve(armature, world, turn, { ...c, weight, bend });
+    // Everything below the turned bones follows, the turned bones themselves stay as solved.
+    const solved = new Set([c.bone, c.root]);
+    for (let i = 0; i < bones.length; i++) {
+      let p = bones[i].parent;
+      while (p >= 0 && !solved.has(p)) p = bones[p].parent;
+      if (p >= 0 && !solved.has(i)) place(i);
+    }
+  }
+  return world;
+}
+
+/** Turns a matrix so that its x axis points along `angle`; its scale and skew stay. */
+function face(m, angle) {
+  const d = angle - turnOf(m),
+    c = Math.cos(d),
+    s = Math.sin(d);
+  return [c * m[0] - s * m[1], s * m[0] + c * m[1], c * m[2] - s * m[3], s * m[2] + c * m[3], m[4], m[5]];
+}
+function solve(armature, world, turn, c) {
+  const tip = world[c.bone],
+    goal = [world[c.target][4], world[c.target][5]];
+  const length = Math.hypot(tip[0], tip[1]) * armature.bones[c.bone].length;
+  if (c.root < 0) {
+    const want = Math.atan2(goal[1] - tip[5], goal[0] - tip[4]);
+    turn[c.bone] += wrapAngle(want - turn[c.bone]) * c.weight;
+    world[c.bone] = face(tip, turn[c.bone]);
+    return;
+  }
+  const root = world[c.root];
+  const upper = Math.hypot(tip[4] - root[4], tip[5] - root[5]);
+  const reach = Math.hypot(goal[0] - root[4], goal[1] - root[5]);
+  const straight = Math.atan2(goal[1] - root[5], goal[0] - root[4]);
+  let want = straight;
+  if (upper + length > reach && reach + length > upper && reach + upper > length) {
+    // The law of cosines gives the angle at the root; `bend` says on which side of the straight line the knee is.
+    const corner = Math.acos(
+      Math.max(-1, Math.min(1, (upper * upper + reach * reach - length * length) / (2 * upper * reach)))
+    );
+    const above = armature.bones[c.root].parent;
+    const mirrored = above >= 0 && world[above][0] * world[above][3] - world[above][1] * world[above][2] < 0;
+    want = straight + (c.bend === mirrored ? corner : -corner);
+  } else if (upper + length > reach && upper < length) want = straight + Math.PI;
+  const now = Math.atan2(tip[5] - root[5], tip[4] - root[4]);
+  const swing = wrapAngle(want - now) * c.weight;
+  turn[c.root] += swing;
+  world[c.root] = face(root, turn[c.root]);
+  const knee = [root[4] + Math.cos(now + swing) * upper, root[5] + Math.sin(now + swing) * upper];
+  const aim = Math.atan2(goal[1] - knee[1], goal[0] - knee[0]);
+  turn[c.bone] += wrapAngle(aim - turn[c.bone]) * c.weight;
+  world[c.bone] = face([...tip.slice(0, 4), ...knee], turn[c.bone]);
+}
+
+/**
+ * How strong a constraint is while a clip has keys for it. Measured, not what an editor shows: only a key with an easing
+ * towards a next key sets the strength, at once and without a transition, and until such a key comes the constraint is off.
+ */
+function strengthAt(keys, frame) {
+  for (let i = keys.length - 2; i >= 0; i--) if (keys[i].ease && keys[i].f <= frame) return keys[i].v;
+  return [0, 1];
+}
+
+/** Bones, slots and draw order of one clip at one frame. */
+export function poseAt(armature, clip, frame, { loop = clip?.playTimes === 0, skin = 'default', displays = {} } = {}) {
+  const locals = localPose(armature, clip, frame, loop);
+  let weights = null;
+  if (clip?.ik.size) weights = new Map([...clip.ik].map(([n, keys]) => [n, strengthAt(keys, frame)]));
+  const world = worldPose(armature, locals, weights);
+  const slots = armature.slots.map((s, i) => {
+    const row = clip?.slots.get(i);
+    const list = displaysOf(armature, skin, s.name);
+    const show = list.length ? (displays[s.name] ?? (row?.show ? sample(row.show, frame, loop)[0] : s.show)) : -1;
+    return {
+      name: s.name,
+      bone: s.bone,
+      show,
+      display: list[show] ?? null,
+      color: row?.color ? sample(row.color, frame, loop) : s.color,
+      blend: s.blend,
+      matrix: world[s.bone]
+    };
+  });
+  return { locals, world, slots, order: orderAt(armature, clip, frame) };
+}
+export const displaysOf = (armature, skin, slot) =>
+  armature.skins.find(k => k.name === skin)?.displays.get(slot) ??
+  armature.skins.find(k => k.name === 'default')?.displays.get(slot) ??
+  armature.skins[0]?.displays.get(slot) ??
+  [];
+
+/** Slot indices from back to front. A key lists moved slots as pairs of slot index and places moved. */
+export function orderAt(armature, clip, frame) {
+  const plain = armature.slots.map((_, i) => i);
+  if (!clip?.order) return plain;
+  let i = clip.order.length - 1;
+  while (i > 0 && clip.order[i].f > frame) i--;
+  return orderOf(armature, clip.order[i].v);
+}
+export function orderOf(armature, pairs) {
+  const count = armature.slots.length,
+    result = new Array(count).fill(-1),
+    moved = new Set();
+  for (let k = 0; k + 1 < pairs.length; k += 2) {
+    result[pairs[k] + pairs[k + 1]] = pairs[k];
+    moved.add(pairs[k]);
+  }
+  let next = 0;
+  for (let i = 0; i < count; i++) {
+    if (moved.has(i)) continue;
+    while (result[next] !== -1) next++;
+    result[next] = i;
+  }
+  return result;
+}
+
+/** The offsets a deform track gives each vertex of a mesh at a frame, in the mesh's own space, or null. */
+export function deformAt(clip, slot, display, frame, count, loop = clip?.playTimes === 0) {
+  const d = clip?.deforms.find(x => x.slot === slot && x.display === display);
+  if (!d) return null;
+  const full = d.keys.map(k => ({ ...k, v: spread(k.v, count) }));
+  return sample(full, frame, loop);
+}
+export const spread = (key, count) => {
+  const v = new Array(count * 2).fill(0);
+  for (let i = 0; i < key.values.length && key.from + i < v.length; i++) v[key.from + i] = key.values[i];
+  return v;
+};
+
+/** Mesh vertices in armature space. */
+export function meshPoints(mesh, world, slotMatrix, offsets) {
+  const out = [];
+  const at = i => [
+    mesh.vertices[i * 2] + (offsets?.[i * 2] ?? 0),
+    mesh.vertices[i * 2 + 1] + (offsets?.[i * 2 + 1] ?? 0)
+  ];
+  const count = mesh.vertices.length / 2;
+  if (!mesh.influences) {
+    const m = multiply(slotMatrix, mesh.matrix);
+    for (let i = 0; i < count; i++) out.push(...apply(m, ...at(i)));
+    return out;
+  }
+  for (let i = 0; i < count; i++) {
+    const p = apply(mesh.slotPose, ...at(i));
+    let x = 0,
+      y = 0;
+    for (const w of mesh.influences[i]) {
+      const q = apply(world[w.bone], ...apply(w.inverse, ...p));
+      x += q[0] * w.weight;
+      y += q[1] * w.weight;
+    }
+    out.push(x, y);
+  }
+  return out;
+}

@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-23",
+  "en": {
+    "title": "Characters of an Egret 5 bitmap font say how high they are",
+    "body": "A glyph that `parseBitmapFont` reads from Egret's own form, a JSON of frames, now has a `lineHeight`: the height of its frame before it was trimmed. Egret 5 made each line as high as the tallest character in it, while the entry lays every line out at the greatest height in the font. With the height of each character a game can centre a line of digits as the old one did, in a font that also holds taller pictures. The layout itself, and fonts in BMFont's text, XML and JSON forms, are as they were.\n\nA frame that does not state its size before trimming is now as large as its offset and its picture together, as in Egret 5. Its offset was left out of its advance."
+  },
+  "zh": {
+    "title": "白鹭 5 位图字体的每个字符会说明自己的高度",
+    "body": "`parseBitmapFont` 从 Egret 自己的格式（由帧组成的 JSON）读出的字形，现在带有 `lineHeight`，即这一帧裁边之前的高度。白鹭 5 的每一行取该行最高字符的高度，而本入口按整个字体的最大高度排每一行。有了每个字符的高度，如果字体里还有更高的图片，游戏也能按旧游戏的方式把一行数字垂直居中。排版本身不变，BMFont 的文本、XML 和 JSON 格式也不变。\n\n没有写明裁边前大小的帧，现在按偏移加上图片本身计算大小，与白鹭 5 一致；以前计算前进宽度时漏掉了偏移。"
+  },
+  "guide": [
+    "bitmap-fonts"
+  ]
+}

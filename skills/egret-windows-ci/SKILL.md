@@ -29,6 +29,7 @@ It preserves saved-input hashes, refuses overwrite and produces diagnostic candi
 | Missing workspace package after branch/dependency changes | Declared dependencies, installed workspace links and the actual import origin | Restore the pinned frozen-lockfile setup before expensive checks; do not hand-create aliases or alter source pins |
 | Module resolution / stale copied fixture | The real dependency closure and file owner | Repair the fixture/closure and its focused control |
 | Raw-byte/path hygiene | Actual bytes and explicit Windows physical-path semantics | Canonical authoring and shared identity helpers; never normalize hashes |
+| A path in a `shell: bash` step holds `C:/Program Files/Git` | A `/` in an argument of a native program, such as `node -p`: Git Bash turns it into its own folder | Let the shell make the path, as in `${RUNNER_TEMP//\\//}`, or use `cygpath -m` |
 | Assertion / compiler diagnostic | Product, policy and fixture separately | Minimal reproducer and the affected regression |
 | Missing logs / unfinished job | Job status, actual steps and service evidence | Keep incomplete; absence of logs does not establish capacity failure |
 

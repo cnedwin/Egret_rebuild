@@ -204,21 +204,27 @@ test('FI04 both hosts have the spread pass, and the composite reads the spread, 
   assert.match(spread, /-int\(params\[30\]\.y\)/);
 });
 
-test('FI05 a frame of more than eight effect groups is refused, and says so; effects off say that instead', async () => {
+test('FI05 a frame has at most 32 effect groups, on the two targets of one; more, or effects off, are refused and say so', async () => {
   const engine = await egret.createEngine({ host: host().adapter }),
     scope = engine.createScope();
   try {
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 32; i++) {
       const group = engine.stage.addChild(scope.use(new egret.DisplayObjectContainer()));
       const sprite = group.addChild(scope.use(new egret.Sprite()));
       sprite.graphics.beginFill(0xff0000).drawRect(0, 0, 4, 4).endFill();
-      group.renderEffect = { blurRadius: 1 };
+      group.renderEffect = { glow: { color: i } };
     }
-    const frame = engine.captureSharedFrame({ width: 32, height: 32 });
-    assert.throws(() => prepareEffects2D(frame, 1, true), /more than 8 effect groups in one frame/);
+    const frame = engine.captureSharedFrame({ width: 32, height: 32 }),
+      plan = prepareEffects2D(frame, 1, true);
+    assert.deepEqual([plan.groups.length, plan.targetCount, plan.uniformBytes], [32, 2, 32 * EFFECT_UNIFORM_BYTES]);
+    assert.deepEqual(
+      plan.groups.map(group => group.uniform[118]),
+      Array.from({ length: 32 }, (_, i) => Math.fround(decode(i / 255)))
+    );
     assert.throws(() => prepareEffects2D(frame, 1, false), /effects are off/);
-    engine.stage.getChildAt(0).renderEffect = undefined;
-    assert.equal(prepareEffects2D(engine.captureSharedFrame({ width: 32, height: 32 }), 1, true).groups.length, 8);
+    // A Host counts the groups of the frame it is given, as well as the capture of it.
+    const twice = { ...frame, commands: [...frame.commands, ...frame.commands] };
+    assert.throws(() => prepareEffects2D(twice, 1, true), /more than 32 effect groups in one frame/);
   } finally {
     scope.dispose();
     await engine.dispose();

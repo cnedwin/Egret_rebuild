@@ -1,0 +1,1582 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * Turns a DragonBones skeleton of an Egret 5 game into Egret Bones files that a Wing project plays with `wing.slot2d`,
+ * that Wing's skeleton editor opens, and that `src/kit/actor.ts` of the new project drives. Every file it gives was read
+ * back by Wing's own evaluator and compared, bone by bone, with what the old engine shows.
+ */
+import { createHash } from 'node:crypto';
+import { importDragonBones } from '../../../../Wing/server/dragonbones-import.mjs';
+import { parseAtlas } from '../../../../Wing/server/motionforge/lib/atlas.mjs';
+import { decodePng, encodePng } from '../../../../Wing/server/motionforge/lib/png.mjs';
+import { createBonesRig } from '../../../../Wing/server/motionforge/lib/pose.mjs';
+import {
+  PLAIN,
+  apply,
+  deformAt,
+  displaysOf,
+  invert,
+  localPose,
+  meshPoints,
+  multiply,
+  orderOf,
+  poseAt,
+  readDragonBones,
+  spread,
+  toMatrix,
+  words,
+  wrapAngle
+} from './eval.mjs';
+import { Channel, SUB, fitChannel } from './fit.mjs';
+
+const say = (en, zh) => words.say(en, zh),
+  listOf = names => names.join(', ');
+const DEG = 180 / Math.PI,
+  EPS = 1e-6;
+const FLASH = '.flash',
+  SIZE = '.size';
+const round = (v, n = 4) => {
+  const r = Math.round(v * 10 ** n) / 10 ** n;
+  return Object.is(r, -0) ? 0 : r;
+};
+/** Stored sRGB code (0..1) to light and back. Egret 7 multiplies light, Egret 5 multiplied the stored codes. */
+const decode = c => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const byte = v =>
+  Math.round(Math.max(0, Math.min(1, v)) * 255)
+    .toString(16)
+    .padStart(2, '0');
+const hex = list => list.map(byte).join('');
+const BLENDS = { normal: 'normal', add: 'additive', 0: 'normal', 1: 'additive' };
+
+// ---- Parts: an armature with the armatures nested in its slots ----------------------------------------------------
+
+/** One armature of the result: its bones and slots carry `prefix`, `parent` is the slot of the outer part it sits in. */
+function collectParts(data, armature, skin, note, prefix = '', parent = null, depth = 0) {
+  const part = { armature, prefix, parent, children: [] };
+  if (depth > 4)
+    throw Error(
+      say('Armatures are nested too deep, perhaps in each other: ', '嵌套骨架套得太深（可能互相嵌套）：') +
+        armature.name
+    );
+  armature.slots.forEach((slot, at) => {
+    const list = displaysOf(armature, skin, slot.name);
+    list.forEach((d, show) => {
+      if (d?.type !== 'armature') return;
+      const inner = data.armatures.find(a => a.name === d.path) ?? data.armatures.find(a => a.name === d.name);
+      if (!inner)
+        return note(
+          'lost',
+          say(
+            `The armature ${d.path} nested in the slot ${slot.name} is not in this file.`,
+            `插槽 ${slot.name} 里嵌套的骨架 ${d.path} 不在这份文件里，没有转`
+          )
+        );
+      part.children.push(
+        collectParts(
+          data,
+          inner,
+          'default',
+          note,
+          prefix + slot.name + '/',
+          { part, slot: at, show, matrix: d.matrix },
+          depth + 1
+        )
+      );
+    });
+  });
+  return part;
+}
+const eachPart = (part, visit) => {
+  visit(part);
+  part.children.forEach(child => eachPart(child, visit));
+};
+/** The clip a nested armature plays by itself from the moment it is there. */
+const startOf = part =>
+  part.parent
+    ? (part.armature.clips.find(c => c.name === part.armature.start) ?? part.armature.clips[0] ?? null)
+    : null;
+/** What a part shows while nothing is asked of it: the pose it was drawn in, or the first frame of the clip it starts by itself. */
+const restPose = part => poseAt(part.armature, part.start, part.start ? 1e-7 : 0);
+
+// ---- Bones --------------------------------------------------------------------------------------------------------
+
+const isPlain = m =>
+  m[0] * m[3] - m[1] * m[2] > 0 &&
+  Math.abs(Math.hypot(m[0], m[1]) - 1) < EPS &&
+  Math.abs(Math.hypot(m[2], m[3]) - 1) < EPS &&
+  Math.abs(m[0] * m[2] + m[1] * m[3]) < EPS;
+
+/**
+ * Egret Bones knows one kind of bone: it takes over place, turn and size of its parent. Where the old skeleton differs
+ * the difference goes into the keys. A bone whose size changes while a child must not follow it becomes two: the bone
+ * itself without its size, and below it one that has only the size and carries the pictures. The child then hangs on
+ * the first and keeps the keys it always had.
+ */
+function planBones(part) {
+  const { armature } = part,
+    { bones, ik, clips } = armature;
+  const sized = bones.map(() => false);
+  for (const clip of [null, ...clips])
+    for (let f = 0; f <= (clip?.duration ?? 0); f++)
+      poseAt(armature, clip, Math.min(f, (clip?.duration ?? 1) - 1e-3)).world.forEach(
+        (m, i) => (sized[i] ||= !isPlain(m))
+      );
+  const split = bones.map(() => false);
+  bones.forEach(b => {
+    if (!b.scales && b.parent >= 0 && sized[b.parent]) split[b.parent] = true;
+  });
+  // The part of a bone without its size hangs on the same part of its parent.
+  for (let again = true; again; ) {
+    again = false;
+    bones.forEach((b, i) => {
+      if (split[i] && b.parent >= 0 && sized[b.parent] && !split[b.parent]) split[b.parent] = again = true;
+    });
+  }
+  const solved = new Set(ik.flatMap(c => [c.bone, c.root]).filter(i => i >= 0));
+  const nodes = [],
+    full = [],
+    bare = [];
+  bones.forEach((b, i) => {
+    const up = b.parent < 0 ? null : b.scales ? full[b.parent] : (bare[b.parent] ?? full[b.parent]);
+    const add = node => nodes.push({ part, bone: i, length: b.length, ...node }) - 1;
+    if (split[i]) {
+      bare[i] = add({
+        name: part.prefix + b.name,
+        up: b.parent < 0 ? null : (bare[b.parent] ?? full[b.parent]),
+        kind: 'bare',
+        authored: false
+      });
+      full[i] = add({ name: part.prefix + b.name + SIZE, up: bare[i], kind: 'size', authored: false, length: 0 });
+      return;
+    }
+    // Keys can be taken over as they are when the bone behaves as a bone of Egret Bones does.
+    const authored =
+      b.turns &&
+      b.moves &&
+      !solved.has(i) &&
+      (b.scales || b.parent < 0 || !sized[b.parent]) &&
+      !(b.parent < 0 && part.parent);
+    full[i] = add({ name: part.prefix + b.name, up, kind: 'full', authored });
+  });
+  Object.assign(part, { nodes, full, bare, sized, split, solved });
+}
+
+/** The world matrix of every node of a part, relative to where the part hangs. */
+function nodeWorlds(part, world) {
+  return part.nodes.map(n => {
+    const m = world[n.bone];
+    if (n.kind !== 'bare') return m;
+    const r = Math.atan2(m[1], m[0]) + (part.signs[n.bone][0] < 0 ? Math.PI : 0);
+    return [Math.cos(r), Math.sin(r), -Math.sin(r), Math.cos(r), m[4], m[5]];
+  });
+}
+/** x, y, turn, shear, width and height of a local matrix, Y up and in degrees. Signs follow the old bone's sizes. */
+function takeApart(m, [sx, sy]) {
+  const turn = Math.atan2(m[1] * sx, m[0] * sx),
+    slant = Math.atan2(-m[2] * sy, m[3] * sy);
+  return [
+    m[4],
+    -m[5],
+    -turn * DEG,
+    -wrapAngle(slant - turn) * DEG,
+    sx * Math.hypot(m[0], m[1]),
+    sy * Math.hypot(m[2], m[3])
+  ];
+}
+const authoredLocal = t => [t.x, -t.y, -t.rotation * DEG, -t.skew * DEG, t.sx, t.sy];
+const FIELDS = ['x', 'y', 'rotation', 'shearY', 'scaleX', 'scaleY'];
+const TIMELINES = ['translatex', 'translatey', 'rotate', 'sheary', 'scalex', 'scaley'];
+
+/** The six local numbers of every node of a part at a frame. */
+function nodeLocals(part, clip, frame) {
+  const { armature } = part,
+    pose = poseAt(armature, clip, frame),
+    worlds = nodeWorlds(part, pose.world);
+  return part.nodes.map((n, i) => {
+    if (n.authored) return authoredLocal(pose.locals[n.bone]);
+    const sign = n.kind === 'bare' ? [1, 1] : part.signs[n.bone];
+    if (n.up === null) return takeApart(part.parent ? multiply(part.parent.matrix, worlds[i]) : worlds[i], sign);
+    const up = worlds[n.up];
+    // At the instant a parent is squeezed flat nothing can be said about its child.
+    if (Math.abs(up[0] * up[3] - up[1] * up[2]) < 1e-7) return [NaN, NaN, NaN, NaN, NaN, NaN];
+    return takeApart(multiply(invert(up), worlds[i]), sign);
+  });
+}
+
+/** How far a node reaches: from its origin to the furthest point of a picture that hangs on it or below it. */
+function measureReach(ctx, part) {
+  const { armature } = part,
+    count = part.nodes.length,
+    reach = new Array(count).fill(10);
+  const at = new Map(ctx.slots.filter(s => s.part === part).map(s => [s.at, s]));
+  for (const clip of [null, ...armature.clips])
+    for (let f = 0; f < (clip?.duration ?? 1); f += Math.max(1, Math.floor((clip?.duration ?? 1) / 6))) {
+      const pose = poseAt(armature, clip, f + 1e-3),
+        worlds = nodeWorlds(part, pose.world),
+        own = part.nodes.map((_, i) => [[worlds[i][4], worlds[i][5]]]);
+      for (const [i, s] of at) {
+        const node = part.full[s.slot.bone];
+        for (const d of displaysOf(armature, 'default', s.slot.name)) {
+          if (d?.type === 'mesh' && d.vertices && !d.influences)
+            for (let k = 0; k < d.vertices.length; k += 2)
+              own[node].push(apply(multiply(worlds[node], d.matrix), d.vertices[k], d.vertices[k + 1]));
+          const region = d && ctx.regions.get(d.path);
+          if (d?.type === 'image' && region)
+            for (const [u, v] of [
+              [0, 0],
+              [1, 0],
+              [1, 1],
+              [0, 1]
+            ])
+              own[node].push(
+                apply(
+                  multiply(worlds[node], d.matrix),
+                  u * region.originalWidth - region.frame.x - d.pivot[0] * region.frame.width,
+                  v * region.originalHeight - region.frame.y - d.pivot[1] * region.frame.height
+                )
+              );
+          if (d?.type === 'mesh' && d.influences) {
+            const points = meshPoints(d, pose.world, pose.world[s.slot.bone], null);
+            d.influences.forEach((list, k) =>
+              list.forEach(w => own[part.full[w.bone]].push([points[k * 2], points[k * 2 + 1]]))
+            );
+          }
+        }
+      }
+      for (let i = count - 1; i >= 0; i--) {
+        for (const p of own[i]) reach[i] = Math.max(reach[i], Math.hypot(p[0] - worlds[i][4], p[1] - worlds[i][5]));
+        if (part.nodes[i].up !== null) own[part.nodes[i].up].push(...own[i]);
+      }
+    }
+  part.reach = reach;
+}
+
+/** Frames at which the old clip has keys that move a node. */
+function anchorsOf(part, clip, node, channel) {
+  const frames = new Set(),
+    kinds = channel < 2 ? ['move'] : channel < 4 ? ['turn'] : ['size'];
+  const take = (bone, wanted) => {
+    const row = clip.bones.get(bone);
+    for (const k of wanted) for (const key of row?.[k] ?? []) frames.add(key.f);
+  };
+  take(node.bone, kinds);
+  const parent = part.armature.bones[node.bone].parent;
+  if (channel < 2 && parent >= 0 && !part.armature.bones[node.bone].scales) take(parent, ['size']);
+  return [...frames];
+}
+/** The curve of an old key as Wing's four numbers, where it has one. */
+function hintsOf(part, clip, node, channel) {
+  const keys = clip.bones.get(node.bone)?.[channel < 2 ? 'move' : channel < 4 ? 'turn' : 'size'];
+  return new Map((keys ?? []).map(k => [k.f, handles(k.ease)]).filter(([, h]) => h));
+}
+function handles(ease) {
+  if (!ease) return null;
+  if (ease.kind === 'curve')
+    return ease.curve.length === 4 && ease.curve[0] >= 0 && ease.curve[2] <= 1 ? ease.curve : null;
+  if (ease.kind === 'sineInOut') return [0.3642, 0, 0.6358, 1];
+  return null; // straight lines and squares are found by the fit
+}
+
+// ---- Slots --------------------------------------------------------------------------------------------------------
+
+/** What the old slot colour asks of the new one: light to multiply, opacity, and an added colour drawn on top. */
+function splitColor(c) {
+  // Taking away cannot be drawn on top: a negative offset becomes a darker multiplier, right at full brightness.
+  const times = [1, 2, 3].map(i => Math.max(0, Math.min(1, c[i] + Math.min(0, c[i + 4]) / 255)));
+  const add = [5, 6, 7].map(i => Math.max(0, Math.min(1, c[i] / 255))),
+    most = Math.max(...add);
+  // Added light is a full colour and a strength; at rest the colour is white, which nobody sees.
+  return {
+    light: times.map(decode),
+    alpha: Math.max(0, Math.min(1, c[0] + c[4] / 255)),
+    most,
+    hue: add.map(v => (most > 1e-9 ? decode(v / most) : 1))
+  };
+}
+const mixColors = (outer, inner) => {
+  if (outer === PLAIN) return inner;
+  return [0, 1, 2, 3].map(i => outer[i] * inner[i]).concat([4, 5, 6, 7].map(i => outer[i - 4] * inner[i] + outer[i]));
+};
+
+/** Slots of all parts from back to front, the nested ones where their slot is. */
+function planSlots(part, out = []) {
+  part.armature.slots.forEach((slot, at) => {
+    out.push({ part, at, slot, name: part.prefix + slot.name });
+    part.children.filter(c => c.parent.slot === at).forEach(c => planSlots(c, out));
+  });
+  return out;
+}
+
+/** Attachment names by display index; the same in every skin, so that a skin changes the picture and not the name. */
+function nameDisplays(part, regions, note) {
+  part.names = part.armature.slots.map(slot => {
+    const lists = part.armature.skins.map(s => s.displays.get(slot.name) ?? []),
+      names = [],
+      used = new Set();
+    for (let i = 0; i < Math.max(0, ...lists.map(l => l.length)); i++) {
+      const drawn = lists.map(l => l[i]).filter(x => x && (x.type === 'image' || x.type === 'mesh')),
+        d = drawn.find(x => regions.has(x.path));
+      if (!d) {
+        // Egret 5 showed nothing for a picture that the sheet does not have.
+        if (drawn.length)
+          note(
+            'lost',
+            say(
+              `The atlas has no picture ${drawn[0].path} (slot ${slot.name}, display ${i}). Nothing is shown there.`,
+              `图集里没有图片 ${drawn[0].path}（插槽 ${slot.name} 第 ${i} 个），这里什么都不显示`
+            )
+          );
+        names.push(null);
+        continue;
+      }
+      let name = d.name || d.path;
+      for (let n = 2; used.has(name); n++) name = `${d.name}#${n}`;
+      used.add(name);
+      names.push(name);
+    }
+    return names;
+  });
+}
+
+function attachmentOf(part, display, regions, regionName, slotNode, note) {
+  const region = regions.get(display.path);
+  if (!region) {
+    note(
+      'lost',
+      say(
+        `The atlas has no picture ${display.path} for the display ${display.name}.`,
+        `图集里没有图片 ${display.path}，显示对象 ${display.name} 没有转`
+      )
+    );
+    return null;
+  }
+  // `frame` is the box the old pivots count from; the picture may reach beyond it.
+  const { originalWidth: width, originalHeight: height, frame } = region,
+    D = display.matrix;
+  if (display.type === 'image') {
+    const t = { r: Math.atan2(D[1], D[0]), q: Math.atan2(-D[2], D[3]) },
+      flipped = D[0] * D[3] - D[1] * D[2] < 0;
+    const box = [-display.pivot[0] * frame.width - frame.x, -display.pivot[1] * frame.height - frame.y];
+    // A slanted picture is no rectangle any more: four corners say it exactly.
+    if (Math.abs(wrapAngle(t.q - t.r)) > 1e-6 && Math.abs(Math.abs(wrapAngle(t.q - t.r)) - Math.PI) > 1e-6) {
+      const corners = [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 1]
+      ].map(([u, v]) => apply(D, box[0] + u * width, box[1] + v * height));
+      return {
+        type: 'mesh',
+        path: regionName,
+        uvs: [0, 0, 1, 0, 1, 1, 0, 1],
+        triangles: [0, 1, 2, 2, 3, 0],
+        vertices: corners.flatMap(p => [round(p[0]), round(-p[1])]),
+        hull: 4,
+        width,
+        height
+      };
+    }
+    const middle = apply(D, box[0] + width / 2, box[1] + height / 2);
+    const out = {
+      type: 'region',
+      path: regionName,
+      x: round(middle[0]),
+      y: round(-middle[1]),
+      rotation: round(-t.r * DEG),
+      width,
+      height
+    };
+    const sx = Math.hypot(D[0], D[1]),
+      sy = Math.hypot(D[2], D[3]) * (flipped ? -1 : 1);
+    if (Math.abs(sx - 1) > EPS) out.scaleX = round(sx, 5);
+    if (Math.abs(sy - 1) > EPS) out.scaleY = round(sy, 5);
+    return out;
+  }
+  const mesh = display;
+  const trimmed = [region.offsetX, region.originalHeight - region.offsetY - region.height, region.width, region.height];
+  const out = {
+    type: 'mesh',
+    path: regionName,
+    // The old runtime spread a mesh over the packed part of a trimmed picture, Egret Bones over the whole picture.
+    uvs: mesh.uvs.map((v, i) => round((trimmed[i % 2] + v * trimmed[2 + (i % 2)]) / (i % 2 ? height : width), 6)),
+    triangles: mesh.triangles,
+    vertices: [],
+    hull: 0,
+    width,
+    height
+  };
+  const count = mesh.vertices.length / 2;
+  for (let i = 0; i < count; i++) {
+    if (!mesh.influences) {
+      const p = apply(D, mesh.vertices[i * 2], mesh.vertices[i * 2 + 1]);
+      out.vertices.push(round(p[0]), round(-p[1]));
+      continue;
+    }
+    const p = apply(mesh.slotPose, mesh.vertices[i * 2], mesh.vertices[i * 2 + 1]);
+    out.vertices.push(mesh.influences[i].length);
+    for (const w of mesh.influences[i]) {
+      const q = apply(w.inverse, ...p);
+      out.vertices.push(part.base + part.full[w.bone], round(q[0]), round(-q[1]), round(w.weight, 5));
+    }
+  }
+  return out;
+}
+/** Vertex offsets of a mesh in the numbers its attachment is written in: one pair a vertex, or one a bone it follows. */
+function offsetsOf(mesh, values) {
+  const out = [],
+    turn = (m, x, y) => [m[0] * x + m[2] * y, m[1] * x + m[3] * y];
+  for (let i = 0; i < values.length; i += 2) {
+    if (!mesh.influences) {
+      const p = turn(mesh.matrix, values[i], values[i + 1]);
+      out.push(p[0], -p[1]);
+      continue;
+    }
+    const p = turn(mesh.slotPose, values[i], values[i + 1]);
+    for (const w of mesh.influences[i / 2]) {
+      const q = turn(w.inverse, ...p);
+      out.push(q[0], -q[1]);
+    }
+  }
+  return out;
+}
+
+// ---- Clips --------------------------------------------------------------------------------------------------------
+
+/** Fills channels by calling `read(frame)`, which gives a list of numbers, over the grid of the fitter; NaN is filled in from both sides. */
+function gather(frames, count, read, turning = () => false) {
+  const list = Array.from({ length: count }, () => new Channel(frames));
+  const last = new Float64Array(count);
+  const keep = (values, write) =>
+    values.forEach((v, i) => {
+      if (v === v) {
+        if (turning(i) && write.started) v = last[i] + wrapAngle((v - last[i]) / DEG) * DEG;
+        last[i] = v;
+      }
+      write(list[i], v);
+    });
+  const at = u => Object.assign((c, v) => (c.at[u] = v), { started: u > 0 });
+  const before = k => Object.assign((c, v) => (c.before[k] = v), { started: true });
+  for (let u = 0; u < frames * SUB; u++) {
+    if (u && u % SUB === 0) keep(read(u / SUB - 1e-7), before(u / SUB));
+    keep(read(u / SUB + (u % SUB ? 0 : 1e-7)), at(u));
+  }
+  keep(read(frames - 1e-7), before(frames));
+  for (const c of list) fillGaps(c);
+  list.forEach((c, i) => {
+    c.at[frames * SUB] = c.before[frames];
+    c.before[0] = c.at[0];
+  });
+  return list;
+}
+
+/** Straight lines over the steps at which a channel has no number. */
+function fillGaps(c) {
+  const last = c.at.length - 1,
+    known = u => (u === last ? c.before[c.frames] : c.at[u]);
+  for (let u = 0; u <= last; u++) {
+    if (known(u) === known(u)) continue;
+    let a = u - 1,
+      b = u + 1;
+    while (b <= last && known(b) !== known(b)) b++;
+    const from = a >= 0 ? known(a) : b <= last ? known(b) : 0,
+      to = b <= last ? known(b) : from;
+    for (let k = u; k < b; k++) {
+      const v = from + ((to - from) * (k - a)) / (b - a);
+      if (k < last) c.at[k] = v;
+      if (k % SUB === 0 && k > 0) c.before[k / SUB] = v;
+    }
+    u = b;
+  }
+  for (let k = 1; k <= c.frames; k++)
+    if (c.before[k] !== c.before[k]) c.before[k] = k < c.frames ? c.at[k * SUB] : c.at[last - 1];
+}
+
+function convertClip(ctx, part, clip) {
+  const { note, tolerance, duration: seconds } = ctx,
+    frames = clip.duration;
+  const time = f => round(seconds(clip, f), 6);
+  const out = {},
+    bones = {},
+    slots = {};
+  const curveOf = (curve, scale, base) =>
+    typeof curve === 'string'
+      ? curve
+      : [
+          round(seconds(clip, curve[0]), 6),
+          round(curve[1] * scale + base),
+          round(seconds(clip, curve[2]), 6),
+          round(curve[3] * scale + base)
+        ];
+
+  // Bones: only what differs from the resting pose gets keys.
+  const count = part.nodes.length;
+  const numbers = gather(
+    frames,
+    count * 6,
+    f => nodeLocals(part, clip, f).flat(),
+    i => i % 6 === 2 || i % 6 === 3
+  );
+  part.nodes.forEach((node, n) => {
+    const row = {};
+    for (let c = 0; c < 6; c++) {
+      const channel = numbers[n * 6 + c],
+        rest = part.rest[n][c],
+        size = c > 3;
+      if (c === 2 || c === 3) {
+        // Whole turns of the first key do not matter.
+        const off = Math.round((channel.at[0] - rest) / 360) * 360;
+        if (off) [channel.at, channel.before].forEach(a => a.forEach((v, i) => (a[i] = v - off)));
+      }
+      // The tolerance is meant in pixels, at the far end of what hangs on the bone.
+      const tol = c < 2 ? tolerance : size ? tolerance / part.reach[n] : (tolerance / part.reach[n]) * DEG;
+      if (channel.spread(rest) <= tol * 0.1) continue;
+      const anchors =
+        node.authored || node.kind !== 'full' || !part.solved.has(node.bone) ? anchorsOf(part, clip, node, c) : null;
+      const base = size ? 0 : -rest,
+        scale = size ? 1 / (rest || 1) : 1,
+        digits = size ? 5 : 4;
+      const keys = fitChannel(channel, tol, { anchors, hints: anchors && hintsOf(part, clip, node, c) });
+      row[TIMELINES[c]] = tidy(keys, tol).map(k => ({
+        time: time(k.f),
+        value: round(k.v * scale + base, digits),
+        ...(k.curve ? { curve: curveOf(k.curve, scale, base) } : {})
+      }));
+    }
+    if (Object.keys(row).length) bones[node.name] = row;
+  });
+
+  // Slots: which picture, its colour, and the colour added on top.
+  const attachments = {};
+  for (const s of ctx.slots) {
+    const own = s.part === part,
+      inside = !own && isInside(s.part, part);
+    if (!own && !inside) continue;
+    const state = f => slotState(ctx, s, part, clip, f);
+    const steps = [];
+    let any = false;
+    for (let k = 0; k < frames; k++) {
+      const now = state(k + 1e-7);
+      any ||= now.color !== s.rest.color && now.color.some((v, i) => Math.abs(v - s.rest.color[i]) > 1e-9);
+      if (!steps.length || steps.at(-1).name !== now.attachment) steps.push({ f: k, name: now.attachment });
+    }
+    const row = {};
+    if (own ? clip.slots.get(s.at)?.show || steps.length > 1 : steps.length > 1 || steps[0].name !== s.rest.attachment)
+      row.attachment = steps.map(k => ({ time: time(k.f), name: k.name }));
+    if (!any)
+      for (let k = 0; k < frames && !any; k++)
+        any = state(k + 0.5).color.some((v, i) => Math.abs(v - s.rest.color[i]) > 1e-9);
+    if (any) {
+      const [r, g, b, a, strength, fr, fg, fb] = gather(frames, 8, f => {
+        const c = splitColor(state(f).color);
+        return [...c.light, c.alpha, c.most * c.alpha, ...c.hue];
+      });
+      const marks = colorAnchors(s, part, clip),
+        rest = splitColor(s.rest.color),
+        tol = 0.004;
+      const rgb = colorKeys([r, g, b], marks, tol, clip);
+      if (rgb.some(k => k.v.some((v, i) => Math.abs(v - rest.light[i]) > tol / 2)))
+        row.rgb = rgb.map(k => ({ time: time(k.f), color: hex(k.v), ...(k.curve ? { curve: k.curve } : {}) }));
+      if (a.spread(rest.alpha) > tol / 2)
+        row.alpha = tidy(fitChannel(a, tol, { anchors: marks }), tol).map(k => ({
+          time: time(k.f),
+          value: round(k.v, 4),
+          ...(k.curve ? { curve: curveOf(k.curve, 1, 0) } : {})
+        }));
+      if (s.flash && strength.spread(0) > 1e-6) {
+        const glow = {},
+          lit = k => {
+            for (let u = k * SUB; u < (k + 1) * SUB; u++) if (strength.at[u] > 1e-6) return true;
+            return false;
+          };
+        // The slot shows only while there is something to add: at rest it costs nothing.
+        const show = [];
+        for (let k = 0; k < frames; k++) {
+          const name = lit(k) ? (steps.filter(x => x.f <= k).at(-1)?.name ?? null) : null;
+          if (!show.length || show.at(-1).name !== name) show.push({ time: time(k), name });
+        }
+        if (show.at(-1).name && clip.playTimes !== 0 && strength.before[frames] <= 1e-6)
+          show.push({ time: time(frames), name: null });
+        glow.attachment = show;
+        // The colour stays, its strength moves: added light then changes as evenly as the old offsets did.
+        const hue = colorKeys([fr, fg, fb], marks, tol, clip);
+        glow.rgb = (
+          hue.length > 1 && hue.every(k => k.v.every((v, i) => Math.abs(v - hue[0].v[i]) < 1e-4))
+            ? hue.slice(0, 1)
+            : hue
+        ).map(k => ({ time: time(k.f), color: hex(k.v), ...(k.curve ? { curve: k.curve } : {}) }));
+        glow.alpha = tidy(fitChannel(strength, 0.002, { anchors: marks }), 0.002).map(k => ({
+          time: time(k.f),
+          value: round(k.v, 4),
+          ...(k.curve ? { curve: curveOf(k.curve, 1, 0) } : {})
+        }));
+        slots[s.name + FLASH] = glow;
+      }
+    }
+    if (Object.keys(row).length) slots[s.name] = row;
+  }
+
+  // Meshes that are bent by hand.
+  for (const d of clip.deforms) {
+    const slot = part.armature.slots[d.slot],
+      skin = part.armature.skins.find(k => k.name === (d.skin || 'default')) ?? part.armature.skins[0];
+    const list = skin.displays.get(slot.name) ?? [],
+      index = list.findIndex(x => x?.type === 'mesh' && x.name === d.display);
+    if (index < 0) {
+      note(
+        'lost',
+        say(
+          `The clip ${clip.name} bends a mesh ${d.display} that is not there.`,
+          `动画 ${clip.name} 里网格 ${d.display} 的自由变形找不到对应的网格`
+        )
+      );
+      continue;
+    }
+    const mesh = resolveShare(list[index], list),
+      size = mesh.vertices.length / 2,
+      name = part.names[d.slot][index];
+    if (name === null) continue; // the sheet lacks its picture
+    const vectors = d.keys.map(k => spread(k.v, size));
+    if (vectors.every(v => v.every(x => !x))) continue;
+    const keys = [];
+    d.keys.forEach((k, i) => {
+      const next = vectors[i + 1] ?? (clip.playTimes === 0 && k.n > 0 && k.ease ? vectors[0] : null);
+      const change = next ? Math.max(...next.map((v, j) => Math.abs(v - vectors[i][j]))) : 0;
+      const put = (f, share, more) =>
+        keys.push({ f, values: share ? vectors[i].map((v, j) => v + (next[j] - v) * share) : vectors[i], ...more });
+      if (!next || !change || !k.n) return put(k.f, 0, k.n && next && !k.ease ? { curve: 'stepped' } : {});
+      if (!k.ease) return put(k.f, 0, { curve: 'stepped' });
+      const [ease] = gather(k.n, 1, f => [k.ease.at(Math.min(1, f / k.n))]);
+      const hint = handles(k.ease),
+        part2 = fitChannel(ease, Math.min(0.5, tolerance / change), {
+          anchors: [],
+          hints: hint ? new Map([[0, hint]]) : null
+        });
+      part2.slice(0, -1).forEach((q, j) => {
+        const to = part2[j + 1],
+          span = to.v - q.v;
+        // Between two deform keys one number runs from 0 to 1 for all vertices.
+        const curve =
+          Array.isArray(q.curve) && Math.abs(span) > 1e-9
+            ? { curve: [k.f + q.curve[0], (q.curve[1] - q.v) / span, k.f + q.curve[2], (q.curve[3] - q.v) / span] }
+            : {};
+        put(k.f + q.f, q.v, curve);
+      });
+    });
+    if (keys.at(-1).f < frames && clip.playTimes === 0) keys.push({ f: frames, values: keys.at(-1).values });
+    const track = keys.map(k => {
+      const values = offsetsOf(mesh, k.values).map(v => round(v, 3)),
+        key = { time: time(k.f) };
+      let from = values.findIndex(v => v),
+        to = values.length;
+      if (from >= 0) {
+        while (!values[to - 1]) to--;
+        if (from) key.offset = from;
+        key.vertices = values.slice(from, to);
+      }
+      if (k.curve)
+        key.curve =
+          typeof k.curve === 'string'
+            ? k.curve
+            : [
+                round(seconds(clip, k.curve[0]), 6),
+                round(k.curve[1], 5),
+                round(seconds(clip, k.curve[2]), 6),
+                round(k.curve[3], 5)
+              ];
+      return key;
+    });
+    const target = ((attachments[skin.name] ??= {})[part.prefix + slot.name] ??= {});
+    target[name] = { deform: track };
+    if (ctx.slots.find(s => s.part === part && s.at === d.slot)?.flash)
+      (attachments[skin.name][part.prefix + slot.name + FLASH] ??= {})[name] = { deform: track };
+  }
+
+  if (Object.keys(slots).length) out.slots = slots;
+  if (Object.keys(bones).length) out.bones = bones;
+  if (Object.keys(attachments).length) out.attachments = attachments;
+  if (clip.order) {
+    const at = new Map(ctx.list.map((s, i) => [s, i])),
+      keys = [];
+    for (const k of clip.order) {
+      const wanted = [];
+      for (const i of orderOf(part.armature, k.v)) wanted.push(...ctx.groups.get(part)[i]);
+      // Slots of outer parts keep their places around this part's block.
+      const block = ctx.groups.get(part).flat(),
+        start = Math.min(...block.map(n => ctx.list.indexOf(n)));
+      const offsets = wanted.map((name, i) => ({ slot: name, offset: start + i - at.get(name) })).filter(x => x.offset);
+      keys.push({ time: time(k.f), ...(offsets.length ? { offsets } : {}) });
+    }
+    out.drawOrder = keys;
+  }
+  if (clip.events.length) {
+    out.events = clip.events.map(e => ({
+      time: time(e.frame),
+      name: e.name,
+      ...(e.ints?.length ? { int: Math.round(e.ints[0]) } : {}),
+      ...(e.floats?.length ? { float: e.floats[0] } : {}),
+      ...(e.strings?.length ? { string: e.strings[0] } : {})
+    }));
+    for (const e of clip.events) {
+      ctx.events.set(e.name, {});
+      if (e.bone || e.slot || e.ints?.length > 1 || e.floats?.length > 1 || e.strings?.length > 1)
+        ctx.eventDetails.push({
+          clip: part.prefix + clip.name,
+          time: time(e.frame),
+          name: e.name,
+          ...(e.bone ? { bone: e.bone } : {}),
+          ...(e.slot ? { slot: e.slot } : {}),
+          ints: e.ints ?? [],
+          floats: e.floats ?? [],
+          strings: e.strings ?? []
+        });
+    }
+  }
+  // A clip lasts until its last key. Hold the root there if nothing else does.
+  const end = time(frames);
+  if (!reaches(out, end)) {
+    const root = part.nodes[0].name,
+      row = ((out.bones ??= {})[root] ??= {});
+    const track = (row.rotate ??= [{ time: 0, value: 0 }]);
+    track.push({ time: end, value: track.at(-1).value });
+  }
+  return out;
+}
+const reaches = (o, end) =>
+  Array.isArray(o)
+    ? (o.at(-1)?.time ?? -1) >= end - 1e-6
+    : !!o && typeof o === 'object' && Object.values(o).some(v => reaches(v, end));
+const isInside = (part, outer) => {
+  for (let p = part; p; p = p.parent?.part) if (p === outer) return true;
+  return false;
+};
+const resolveShare = (d, list) =>
+  d.share ? { ...list.find(x => x?.name === d.share), name: d.name, path: d.path } : d;
+
+/** A run of keys with the same value needs only its ends. */
+function tidy(keys, tolerance) {
+  const flat = keys.every(k => Math.abs(k.v - keys[0].v) <= tolerance * 0.2 && !Array.isArray(k.curve));
+  if (flat) return [{ f: 0, v: keys[0].v }];
+  return keys.filter((k, i) => {
+    const a = keys[i - 1],
+      b = keys[i + 1];
+    return !a || !b || a.curve || k.curve || Math.abs(a.v - k.v) > 1e-6 || Math.abs(b.v - k.v) > 1e-6;
+  });
+}
+/** Three colour numbers share their keys. Each stretch is straight or, where that is not close enough, cut again. */
+function colorKeys(channels, anchors, tolerance, clip) {
+  const frames = channels[0].frames,
+    at = new Set([0]);
+  for (const c of channels) for (const k of fitChannel(c, tolerance, { anchors })) at.add(k.f);
+  const marks = [...at].sort((a, b) => a - b),
+    keys = [];
+  const value = f =>
+    channels.map(c =>
+      f >= frames ? c.before[frames] : Number.isInteger(f * SUB) ? c.at[f * SUB] : c.before[Math.round(f)]
+    );
+  marks.forEach((f, i) => {
+    const next = marks[i + 1],
+      v = value(f),
+      key = { f, v };
+    if (next !== undefined && next - f > 0.01) {
+      const to = Math.round(next * SUB),
+        from = Math.round(f * SUB),
+        end = channels.map(c => c.end(to));
+      const still = channels.every((c, j) => {
+        for (let u = from; u < to; u++) if (Math.abs(c.at[u] - v[j]) > tolerance) return false;
+        return true;
+      });
+      if (still && channels.some((c, j) => Math.abs((next >= frames ? c.before[frames] : c.at[to]) - v[j]) > tolerance))
+        key.curve = 'stepped';
+      else if (!still) {
+        // Straight between its ends or bent: halve until straight is close enough.
+        const worst = Math.max(
+          ...channels.map((c, j) => {
+            let e = 0;
+            for (let u = from + 1; u < to; u++)
+              e = Math.max(e, Math.abs(v[j] + ((end[j] - v[j]) * (u - from)) / (to - from) - c.at[u]));
+            return e;
+          })
+        );
+        if (worst > tolerance && to - from > 2) {
+          keys.push(key);
+          const pieces = Math.min(to - from, Math.ceil(Math.sqrt(worst / tolerance)) + 1);
+          for (let p = 1; p < pieces; p++) {
+            const u = from + Math.round(((to - from) * p) / pieces);
+            keys.push({ f: u / SUB, v: channels.map(c => c.at[u]) });
+          }
+          return;
+        }
+      }
+    }
+    keys.push(key);
+  });
+  return keys.filter((k, i) => {
+    const a = keys[i - 1],
+      b = keys[i + 1],
+      same = (p, q) => p.v.every((v, j) => Math.abs(v - q.v[j]) < 1e-6);
+    return !a || !b || a.curve || k.curve || !same(a, k) || !same(b, k);
+  });
+}
+function colorAnchors(s, part, clip) {
+  const frames = new Set();
+  // A nested slot takes the colour of every slot around it.
+  for (let p = s.part, at = s.at; p; at = p.parent?.slot, p = p.parent?.part) {
+    if (p === part) for (const k of clip.slots.get(at)?.color ?? []) frames.add(k.f);
+    if (p === part) break;
+  }
+  return [...frames];
+}
+/** Picture and colour of a slot while `part` plays `clip` and every other part rests. */
+function slotState(ctx, s, part, clip, frame) {
+  const at = p => (p === part ? poseAt(p.armature, clip, frame) : restPose(p)),
+    own = at(s.part).slots[s.at];
+  let color = own.color,
+    visible = true;
+  for (let p = s.part; p.parent; p = p.parent.part) {
+    const outer = at(p.parent.part).slots[p.parent.slot];
+    color = mixColors(outer.color, color);
+    if (outer.show !== p.parent.show) visible = false;
+  }
+  // Egret 5 rubs a picture out with "erase". On a picture without see-through places that is the same as painting it black.
+  if (s.slot.blend === 'erase') color = [color[0], 0, 0, 0, color[4], 0, 0, 0];
+  const name = visible && own.show >= 0 ? (s.part.names[s.at][own.show] ?? null) : null;
+  return { attachment: name, color };
+}
+
+// ---- One armature -------------------------------------------------------------------------------------------------
+
+export function convertArmature(data, armature, regions, { tolerance = 0.1, flash = true } = {}) {
+  const notes = { lost: new Set(), near: new Set(), note: new Set() };
+  const note = (kind, text) => notes[kind].add(text);
+  const root = collectParts(data, armature, 'default', note),
+    parts = [];
+  eachPart(root, p => parts.push(p));
+  const duration = (clip, f) => (f / armature.fps) * clip.stretch;
+  const ctx = { note, tolerance, duration, events: new Map(), eventDetails: [], parts };
+
+  // Bones, with the resting pose of the old skeleton as the setup pose.
+  const bones = [];
+  for (const part of parts) {
+    part.armature.problems.forEach(p => note('lost', p));
+    part.signs = part.armature.bones.map(b => [b.bind.sx < 0 ? -1 : 1, b.bind.sy < 0 ? -1 : 1]);
+    planBones(part);
+    nameDisplays(part, regions, note);
+    part.base = bones.length;
+    // A size of nothing could not be multiplied back: then the pose it was drawn in has to do.
+    part.start = startOf(part);
+    if (part.start && nodeLocals(part, part.start, 1e-7).some(v => Math.abs(v[4]) < 1e-3 || Math.abs(v[5]) < 1e-3))
+      part.start = null;
+    part.rest = nodeLocals(part, part.start, part.start ? 1e-7 : 0);
+    const hang = part.parent
+      ? part.parent.part.nodes[part.parent.part.full[part.parent.part.armature.slots[part.parent.slot].bone]].name
+      : null;
+    part.nodes.forEach((n, i) => {
+      const bone = { name: n.name },
+        up = n.up === null ? hang : part.nodes[n.up].name,
+        rest = part.rest[i];
+      if (up !== null) bone.parent = up;
+      if (n.length) bone.length = n.length;
+      FIELDS.forEach((f, c) => {
+        const v = round(rest[c], c > 3 ? 5 : 4);
+        if (v !== (c > 3 ? 1 : 0)) bone[f] = v;
+      });
+      bones.push(bone);
+    });
+    if (part.split.some(Boolean))
+      note(
+        'note',
+        say(
+          `These bones became two each, for some of their children do not grow with them: the one of the old name moves and turns, the one with ${SIZE} grows. ${listOf(part.split.flatMap((s, i) => (s ? [part.armature.bones[i].name] : [])))}`,
+          `骨骼 ${part.split.flatMap((s, i) => (s ? [part.armature.bones[i].name] : [])).join('、')} 拆成了两根：原名的管位置和转动，加 ${SIZE} 的管大小（旧数据里有子骨骼不跟着变大小）`
+        )
+      );
+    const baked = [...part.solved].map(i => part.armature.bones[i].name);
+    if (baked.length)
+      note(
+        'near',
+        say(
+          `The IK constraints ${listOf(part.armature.ik.map(c => c.name))} are worked into the keys of ${listOf(baked)}. They play the same, but a limb does not follow by itself when its end is moved in the editor.`,
+          `IK 约束 ${part.armature.ik.map(c => c.name).join('、')} 已经算进骨骼 ${baked.join('、')} 的关键帧：播放一样，但在编辑器里改了髋部或脚的目标点，腿不会自动跟着算`
+        )
+      );
+    const alone = part.armature.bones.filter(b => !b.moves).map(b => b.name);
+    if (alone.length)
+      note(
+        'near',
+        say(
+          `${listOf(alone)} did not move with the bone above. What undoes that is worked into the keys: they play the same, and need new keys once that bone moves otherwise.`,
+          `骨骼 ${alone.join('、')} 旧数据里不跟父骨骼移动（inheritTranslation=false），反向的位移已经算进关键帧：播放一样，改了父骨骼的动作要重新调这根骨骼`
+        )
+      );
+    const still = part.armature.bones.filter(b => !b.turns).map(b => b.name);
+    if (still.length)
+      note(
+        'near',
+        say(
+          `${listOf(still)} did not turn with the bone above. What undoes that is worked into the keys: they play the same, and need new keys once that bone turns otherwise.`,
+          `骨骼 ${still.join('、')} 旧数据里不跟父骨骼转（inheritRotation=false），反向的转动已经算进关键帧：播放一样，改了父骨骼的转动要重新调这根骨骼`
+        )
+      );
+  }
+
+  const named = parts.flatMap(p => p.names.flat());
+  if (named.length && named.every(n => n === null))
+    throw Error(
+      say(
+        `The atlas has none of the pictures of the armature ${armature.name}. Is this its atlas?`,
+        `图集里没有骨架 ${armature.name} 要用的任何一张图片：是不是配错了 _tex.json？`
+      )
+    );
+
+  // Slots, with one more on top of every slot that is ever lit up.
+  const slots = (ctx.slots = planSlots(root));
+  for (const s of slots) {
+    const node = s.part.nodes[s.part.full[s.slot.bone]];
+    s.bone = node.name;
+    s.rest = slotState(ctx, s, null, null, 0);
+    s.flash =
+      flash &&
+      parts.some(p =>
+        p.armature.clips.some(clip => {
+          for (let q = s.part, at = s.at; q; at = q.parent?.slot, q = q.parent?.part)
+            if (q === p && clip.slots.get(at)?.color?.some(k => k.v[5] > 0 || k.v[6] > 0 || k.v[7] > 0)) return true;
+          return false;
+        })
+      );
+    const blend = BLENDS[s.slot.blend];
+    if (!blend)
+      note(
+        s.slot.blend === 'erase' ? 'near' : 'note',
+        s.slot.blend === 'erase'
+          ? say(
+              `The slot ${s.name} took its shape out of the picture. It is drawn black instead, which looks the same on a stage that nothing shows through, and differs in a texture, a filter or a mask.`,
+              `插槽 ${s.name} 的“擦除”混合换成了涂黑：直接画在不透明的画面上看起来一样；旧游戏若把这个骨架画进离屏贴图、滤镜或遮罩里，要另外处理`
+            )
+          : say(
+              `Egret 5 never had the blend mode ${s.slot.blend} of the slot ${s.name}. It is drawn as usual.`,
+              `插槽 ${s.name} 的混合模式 ${s.slot.blend} 白鹭 5 本来就不支持，按普通显示`
+            )
+      );
+    if (s.slot.color.slice(4).some(v => v))
+      note(
+        'near',
+        say(
+          `The slot ${s.name} has an added colour at rest. Only what multiplies its colour came over.`,
+          `插槽 ${s.name} 静止时就有加色偏移，只转了乘色部分`
+        )
+      );
+  }
+  ctx.regions = regions;
+  for (const part of parts) measureReach(ctx, part);
+  if (
+    !flash &&
+    slots.some(s =>
+      s.part.armature.clips.some(c =>
+        [...c.slots.values()].some(r => r.color?.some(k => k.v.slice(5).some(v => v > 0)))
+      )
+    )
+  )
+    note(
+      'lost',
+      say('Added colours, as in a flash when hit, were left out as asked.', '受击发亮（颜色偏移）按要求没有转')
+    );
+  const list = (ctx.list = slots.flatMap(s => (s.flash ? [s.name, s.name + FLASH] : [s.name])));
+  ctx.groups = new Map(
+    parts.map(p => [
+      p,
+      p.armature.slots.map((_, at) =>
+        slots.filter(s => covers(s, p, at)).flatMap(s => (s.flash ? [s.name, s.name + FLASH] : [s.name]))
+      )
+    ])
+  );
+  const slotRows = slots.flatMap(s => {
+    const c = splitColor(s.rest.color),
+      color = hex([...c.light, c.alpha]);
+    const row = {
+      name: s.name,
+      bone: s.bone,
+      attachment: s.rest.attachment,
+      ...(BLENDS[s.slot.blend] === 'additive' ? { blend: 'additive' } : {}),
+      ...(color !== 'ffffffff' ? { color } : {})
+    };
+    // Black light adds nothing, so the picture may stay pinned in this slot.
+    return s.flash
+      ? [row, { name: s.name + FLASH, bone: s.bone, attachment: null, blend: 'additive', color: '000000ff' }]
+      : [row];
+  });
+
+  // Pictures and meshes, skin by skin.
+  const skins = [],
+    glowing = new Set();
+  const skinNames = [...new Set(parts.flatMap(p => p.armature.skins.map(k => k.name)))].sort(
+    (a, b) => (b === 'default') - (a === 'default')
+  );
+  for (const name of skinNames) {
+    const attachments = {};
+    for (const s of slots) {
+      const lists = s.part.armature.skins.find(k => k.name === name)?.displays.get(s.slot.name);
+      (lists ?? []).forEach((d, i) => {
+        if (!d || (d.type !== 'image' && d.type !== 'mesh')) return;
+        const display = resolveShare(d, lists),
+          key = s.part.names[s.at][i];
+        if (key === null) return;
+        const made = attachmentOf(s.part, display, regions, display.path, s, note);
+        if (!made) return;
+        if (made.path === key) delete made.path;
+        (attachments[s.name] ??= {})[key] = made;
+        if (s.flash) {
+          glowing.add(display.path);
+          (attachments[s.name + FLASH] ??= {})[key] = { ...made, path: display.path + FLASH };
+        }
+      });
+    }
+    skins.push({ name, attachments });
+  }
+
+  // Clips. A nested armature runs by its own clock, so its clips stand beside the others under its slot's name.
+  const animations = {},
+    clips = {};
+  for (const part of parts)
+    for (const clip of part.armature.clips) {
+      const name = part.prefix + clip.name;
+      animations[name] = convertClip(ctx, part, clip);
+      clips[name] = { plays: clip.playTimes, ...(clip.fadeIn ? { fade: clip.fadeIn } : {}) };
+      if (part.parent && (clip.slots.size || clip.deforms.length || clip.order))
+        note(
+          'near',
+          say(
+            `The clip ${name} of a nested armature changes pictures, colours or shapes besides its bones. src/kit/actor.ts plays all of it, except that a slot with colours of its own does not flash or fade with the armature around it; wing.slot2d moves the bones alone.`,
+            `嵌套骨架的动画 ${name} 除了骨骼还动了图片、颜色或变形：src/kit/actor.ts 都会动，但自己变色的插槽收不到外层的发亮和淡出；wing.slot2d 叠加播放时只有骨骼会动`
+          )
+        );
+    }
+  const layers = parts
+    .filter(p => p.parent && (p.armature.start || p.armature.clips.length))
+    .map(p => ({ clip: p.prefix + (p.armature.start ?? p.armature.clips[0].name), bones: [p.nodes[0].name] }));
+  if (layers.length)
+    note(
+      'note',
+      say(
+        `The nested armatures ${listOf(parts.filter(p => p.parent).map(p => p.prefix.slice(0, -1)))} are part of the outer one now. They kept time by themselves: src/kit/actor.ts plays them so, and with wing.slot2d it takes wing.setAnimationLayers(actor, ${JSON.stringify(layers.map(l => ({ animation: l.clip, mask: l.bones, loop: true })))}).`,
+        `嵌套骨架 ${parts
+          .filter(p => p.parent)
+          .map(p => p.prefix.slice(0, -1))
+          .join(
+            '、'
+          )} 并进了外层。它原来自己走时间：src/kit/actor.ts 会自动这样播；用 wing.slot2d 时要加叠加层 wing.setAnimationLayers(角色, ${JSON.stringify(layers.map(l => ({ animation: l.clip, mask: l.bones, loop: true })))})`
+      )
+    );
+  if (slots.some(s => s.flash))
+    note(
+      'note',
+      say(
+        `Above each slot that flashes stands one of the same name with ${FLASH}, which adds the light as a white shape. It is hidden at other times.`,
+        `有颜色偏移（发亮）的插槽上面多了一个同名加 ${FLASH} 的插槽，用白色剪影叠加出亮光；平时不显示`
+      )
+    );
+  if (
+    parts.some(p =>
+      p.armature.clips.some(c =>
+        [...c.slots.values()].some(r => r.color?.some(k => k.v[5] < 0 || k.v[6] < 0 || k.v[7] < 0))
+      )
+    )
+  )
+    note(
+      'near',
+      say(
+        'Colours that are taken away became a factor, which is the same only where the picture is brightest.',
+        '负的颜色偏移（压暗）换成了乘色，只在最亮处一样'
+      )
+    );
+  if (ctx.eventDetails.some(e => e.ints.length > 1 || e.floats.length > 1 || e.strings.length > 1))
+    note(
+      'near',
+      say(
+        'An event carries several numbers or texts, of which the format holds one each. All of them are in _wingBonesMeta.dragonBones.events, where src/kit/actor.ts finds them.',
+        '有事件带了多个整数、小数或文字，骨骼格式每种只放得下一个；完整内容在 _wingBonesMeta.dragonBones.events，src/kit/actor.ts 会读'
+      )
+    );
+
+  const box = armature.aabb ?? {};
+  const skeleton =
+    box.width > 0 && box.height > 0 && Number.isFinite(box.x) && Number.isFinite(box.y)
+      ? {
+          x: round(box.x, 2),
+          y: round(-(box.y + box.height), 2),
+          width: round(box.width, 2),
+          height: round(box.height, 2),
+          fps: armature.fps
+        }
+      : null;
+  const document = {
+    format: 'egret.bones/1',
+    skeleton: skeleton ?? { x: 0, y: 0, width: 100, height: 100, fps: armature.fps },
+    bones,
+    slots: slotRows,
+    skins,
+    events: Object.fromEntries(ctx.events),
+    animations
+  };
+  const info = {
+    clips,
+    displays: Object.fromEntries(
+      slots
+        .filter(s => s.part.names[s.at].length > 1 || s.rest.attachment === null)
+        .map(s => [s.name, s.part.names[s.at]])
+    ),
+    ...(parts.some(p => p.split.some(Boolean))
+      ? {
+          sizes: Object.fromEntries(
+            parts.flatMap(p =>
+              p.split.flatMap((x, i) => (x ? [[p.nodes[p.bare[i]].name, p.nodes[p.full[i]].name]] : []))
+            )
+          )
+        }
+      : {}),
+    ...(layers.length ? { layers } : {}),
+    // Bones that keep their own direction, which kit/actor.ts honours under a layer or a nudge as well.
+    ...(armature.bones.some(b => !b.turns) ? { upright: armature.bones.filter(b => !b.turns).map(b => b.name) } : {}),
+    ...(ctx.eventDetails.length ? { events: ctx.eventDetails } : {}),
+    ...(armature.start ? { start: armature.start } : {})
+  };
+  return { document, info, glowing, notes, parts, slots, ctx, fitted: !!skeleton };
+}
+/** Whether a slot of the result stands inside slot `at` of a part, or is it. */
+function covers(s, part, at) {
+  for (let p = s.part, k = s.at; p; k = p.parent?.slot, p = p.parent?.part) if (p === part) return k === at;
+  return false;
+}
+
+// ---- Checking -----------------------------------------------------------------------------------------------------
+
+/** Plays the result with Wing's evaluator and compares bones and mesh points with the old pose. */
+export function compare(result, rig, { perFrame = 4 } = {}) {
+  const rows = [];
+  for (const part of result.parts)
+    for (const clip of part.armature.clips) {
+      const row = { clip: part.prefix + clip.name, bone: 0, mesh: 0, at: '', samples: 0, sum: 0, points: 0 };
+      const seconds = result.ctx.duration(clip, clip.duration);
+      for (let k = 0; k < clip.duration * perFrame; k++) {
+        const frame = k / perFrame + 0.03,
+          old = poseAt(part.armature, clip, frame),
+          hang = hangOf(part);
+        const now = rig.pose({ animation: row.clip, time: Math.min(seconds, result.ctx.duration(clip, frame)) });
+        const byName = new Map(now.bones.map(b => [b.name, b]));
+        const worlds = old.world.map(m => multiply(hang, m));
+        part.armature.bones.forEach((b, i) => {
+          const n = byName.get(part.nodes[part.full[i]].name),
+            m = worlds[i],
+            far = Math.max(b.length, 20);
+          for (const [x, y] of [
+            [0, 0],
+            [far, 0],
+            [0, far]
+          ]) {
+            const p = apply(m, x, y),
+              e = Math.hypot(n.a * x - n.b * y + n.worldX - p[0], n.c * x - n.d * y + n.worldY + p[1]);
+            row.sum += e;
+            row.points++;
+            if (e > row.bone)
+              [row.bone, row.at] = [
+                e,
+                say(`${b.name}, frame ${frame.toFixed(1)}`, `${b.name} 第 ${frame.toFixed(1)} 帧`)
+              ];
+          }
+        });
+        for (const [i, s] of old.slots.entries()) {
+          if (s.display?.type !== 'mesh') continue;
+          const lists = displaysOf(part.armature, 'default', s.name),
+            mesh = resolveShare(s.display, lists),
+            draw = now.draws.find(d => d.slot === part.prefix + s.name);
+          if (!draw) continue;
+          const points = meshPoints(
+            mesh,
+            worlds,
+            worlds[s.bone],
+            deformAt(clip, i, mesh.name, frame, mesh.vertices.length / 2)
+          );
+          for (let j = 0; j < points.length; j += 2)
+            row.mesh = Math.max(
+              row.mesh,
+              Math.hypot(points[j] - draw.positions[j], points[j + 1] + draw.positions[j + 1])
+            );
+        }
+        row.samples++;
+      }
+      rows.push(row);
+    }
+  return rows;
+}
+function hangOf(part) {
+  if (!part.parent) return [1, 0, 0, 1, 0, 0];
+  const outer = part.parent.part,
+    world = restPose(outer).world[outer.armature.slots[part.parent.slot].bone];
+  return multiply(multiply(hangOf(outer), world), part.parent.matrix);
+}
+
+// ---- Files --------------------------------------------------------------------------------------------------------
+
+/**
+ * Where a packed picture lay in the whole one, and the box around both: some packers trimmed a picture that reaches
+ * beyond the frame they wrote down, and an atlas cannot say that.
+ */
+function boxOf(s) {
+  const { width, height } = sizeOf(s),
+    framed = s.frameWidth !== undefined && s.frameWidth !== null;
+  const left = framed ? -Math.round(s.frameX ?? 0) : 0,
+    top = framed ? -Math.round(s.frameY ?? 0) : 0,
+    w = framed ? Math.round(s.frameWidth) : width,
+    h = framed ? Math.round(s.frameHeight) : height;
+  const x = Math.min(0, left),
+    y = Math.min(0, top);
+  return {
+    left: left - x,
+    top: top - y,
+    width: Math.max(w, left + width) - x,
+    height: Math.max(h, top + height) - y,
+    frame: { x: -x, y: -y, width: w, height: h },
+    framed
+  };
+}
+/** The size of a packed picture when it stands upright. That of a turned one is written down as it lies on the sheet. */
+function sizeOf(s) {
+  const width = Math.round(s.width),
+    height = Math.round(s.height);
+  return turned(s) ? { width: height, height: width } : { width, height };
+}
+const turned = s => s.rotated === true || s.rotated === 'true';
+/** The pictures of an atlas by name, as Wing reads them, each with the frame its old pivots count from. */
+export function regionsOf(tex, text) {
+  const boxes = new Map((tex.SubTexture ?? []).map(s => [s.name, boxOf(s).frame]));
+  return new Map(
+    parseAtlas(text).regions.map(r => [
+      r.name,
+      { ...r, frame: boxes.get(r.name) ?? { x: 0, y: 0, width: r.originalWidth, height: r.originalHeight } }
+    ])
+  );
+}
+/** Wing's own importer reads the atlas; it is asked with the smallest skeleton it takes, once per atlas. */
+export function atlasOf(tex, page) {
+  const scale = tex.scale ?? 1;
+  if (scale !== 1)
+    throw Error(
+      say(
+        `The atlas is scaled by ${scale}. Export it at its full size first.`,
+        `图集缩放是 ${scale}，请先导出原尺寸的图集`
+      )
+    );
+  const entries = tex.SubTexture ?? [];
+  // Some packers write fractions or an explicit null; the picture itself is on whole pixels.
+  const clean = entries.map(s => {
+    const o = {
+      name: s.name,
+      x: Math.round(s.x),
+      y: Math.round(s.y),
+      ...sizeOf(s),
+      ...(turned(s) ? { rotated: true } : {})
+    };
+    const box = boxOf(s);
+    if (box.framed)
+      Object.assign(o, { frameX: 0 - box.left, frameY: 0 - box.top, frameWidth: box.width, frameHeight: box.height });
+    return o;
+  });
+  const first = clean[0]?.name;
+  if (!first) throw Error(say('The atlas holds no pictures.', '图集里没有图片'));
+  const stub = {
+    name: 'atlas',
+    version: '5.5',
+    compatibleVersion: '5.5',
+    frameRate: 24,
+    armature: [
+      {
+        type: 'Armature',
+        name: 'atlas',
+        frameRate: 24,
+        bone: [{ name: 'root' }],
+        slot: [{ name: 's', parent: 'root' }],
+        skin: [{ slot: [{ name: 's', display: [{ name: first, type: 'image', path: first }] }] }],
+        animation: [{ name: 'idle', duration: 1, playTimes: 0 }]
+      }
+    ]
+  };
+  return importDragonBones(
+    stub,
+    { name: tex.name, imagePath: page, width: tex.width, height: tex.height, SubTexture: clean },
+    { page }
+  ).atlasText;
+}
+
+/** Pictures of which most can be seen through; the actor of the kit brightens those with more care. */
+function softPictures(image, atlas, names) {
+  const some = (x, y) => {
+    const a = image.data[(y * image.width + x) * 4 + 3];
+    return a > 20 && a < 235;
+  };
+  return atlas.regions
+    .filter(r => names.has(r.name))
+    .filter(r => {
+      const turned = r.rotate === 90 || r.rotate === 270,
+        w = turned ? r.height : r.width,
+        h = turned ? r.width : r.height;
+      let seen = 0,
+        soft = 0;
+      for (let y = r.y; y < r.y + h; y++)
+        for (let x = r.x; x < r.x + w; x++) {
+          if (image.data[(y * image.width + x) * 4 + 3] > 20) seen++;
+          // Edges are soft in every picture: count what is soft all around too.
+          if (
+            x > 0 &&
+            y > 0 &&
+            x < image.width - 1 &&
+            y < image.height - 1 &&
+            some(x, y) &&
+            some(x - 1, y) &&
+            some(x + 1, y) &&
+            some(x, y - 1) &&
+            some(x, y + 1)
+          )
+            soft++;
+        }
+      return soft > seen / 2;
+    })
+    .map(r => r.name);
+}
+
+/** White shapes of the pictures that light up, on a page of their own with the layout of the first. */
+function flashPage(image, atlas, names, page) {
+  const { width, height } = image,
+    data = new Uint8Array(width * height * 4),
+    text = [page, `size: ${width},${height}`, 'filter: Linear,Linear'];
+  for (const r of atlas.regions) {
+    if (!names.has(r.name)) continue;
+    const turned = r.rotate === 90 || r.rotate === 270,
+      w = turned ? r.height : r.width,
+      h = turned ? r.width : r.height;
+    for (let y = Math.max(0, r.y - 1); y < Math.min(height, r.y + h + 1); y++)
+      for (let x = Math.max(0, r.x - 1); x < Math.min(width, r.x + w + 1); x++) {
+        const i = (y * width + x) * 4;
+        data[i] = data[i + 1] = data[i + 2] = 255;
+        data[i + 3] = image.data[i + 3];
+      }
+    text.push(
+      r.name + FLASH,
+      `bounds: ${r.x},${r.y},${r.width},${r.height}`,
+      `offsets: ${r.offsetX},${r.offsetY},${r.originalWidth},${r.originalHeight}`
+    );
+    if (r.rotate) text.push('rotate: ' + r.rotate);
+  }
+  return { png: encodePng({ width, height, data }), text: text.join('\n') + '\n' };
+}
+
+/** JSON that a person can read and compare: short objects and lists stay on one line. */
+export function print(value, indent = '') {
+  if (!value || typeof value !== 'object') return JSON.stringify(value);
+  const flat = JSON.stringify(value);
+  if (flat.length + indent.length <= 140 || (Array.isArray(value) && value.every(v => typeof v !== 'object')))
+    return flat;
+  const inner = indent + ' ';
+  const rows = Array.isArray(value)
+    ? value.map(v => inner + print(v, inner))
+    : Object.entries(value)
+        .filter(([, v]) => v !== undefined)
+        .map(([k, v]) => inner + JSON.stringify(k) + ':' + print(v, inner));
+  return (Array.isArray(value) ? '[\n' : '{\n') + rows.join(',\n') + '\n' + indent + (Array.isArray(value) ? ']' : '}');
+}
+
+/**
+ * Whether Egret 7 loads a PNG as it is: 8 bits a channel, RGB or RGBA, not interlaced and no chunks beyond the usual.
+ * Pictures that went through a palette tool are something else and are written anew.
+ */
+function readsAsIs(png) {
+  const view = new DataView(png.buffer, png.byteOffset, png.byteLength);
+  if (view.getUint8(24) !== 8 || ![2, 6].includes(view.getUint8(25)) || view.getUint8(28) !== 0) return false;
+  for (let at = 8; at + 12 <= png.length; at += 12 + view.getUint32(at))
+    if (!['IHDR', 'IDAT', 'IEND', 'sRGB'].includes(String.fromCharCode(...png.subarray(at + 4, at + 8)))) return false;
+  return true;
+}
+const LARGEST_EDGE = 4096,
+  LARGEST_PICTURE = 4096 * 1024;
+
+/** Names an editor or exporter gives by itself. Most real files have one of these, so the file's name has to serve. */
+const NAMELESS = /^armature([ _-]?(name|\d+))?$/i;
+/** The name an armature gets in the project: its own, or the file's where its own says nothing. */
+export function nameOf(armature, stem, alone) {
+  const name = NAMELESS.test(armature) ? (alone ? stem : `${stem}-${armature}`) : armature;
+  return (
+    name
+      .replace(/[^\p{L}\w.-]+/gu, '-')
+      .replace(/^[.-]+/, '')
+      .slice(0, 56) || stem
+  );
+}
+
+/** The pictures that a converted skeleton takes from its sheet. */
+const picturesOf = file =>
+  (file.skins ?? []).flatMap(s =>
+    Object.values(s.attachments ?? {}).flatMap(list => Object.entries(list).map(([key, a]) => a.path ?? a.name ?? key))
+  );
+
+/** Tells whether somebody has worked on a file since it was written: a print of all that Wing's editor can change. */
+const printOf = ({ bones, slots, skins, animations, expressions }) =>
+  createHash('sha256')
+    .update(JSON.stringify({ bones, slots, skins, animations, expressions }))
+    .digest('hex')
+    .slice(0, 16);
+
+/** Reads the three old files and gives the new ones: `{ files: Map(name → text or bytes), actors, slots, nested, remarks }`. */
+export function convertFiles(
+  ske,
+  tex,
+  png,
+  {
+    name,
+    project = 'project',
+    prefix = 'actor-',
+    tolerance = 0.1,
+    only = null,
+    flash = true,
+    folder = '',
+    say: speak
+  } = {}
+) {
+  words.say = speak ?? (en => en);
+  const data = readDragonBones(ske),
+    image = decodePng(png),
+    files = new Map();
+  // An atlas that does not say its size is as large as its picture.
+  tex = { ...tex, width: tex.width || image.width, height: tex.height || image.height };
+  if (image.width !== tex.width || image.height !== tex.height)
+    throw Error(
+      say(
+        `The atlas is written for a picture of ${tex.width}×${tex.height}, and this one has ${image.width}×${image.height}.`,
+        `图集写的尺寸 ${tex.width}×${tex.height} 和图片 ${image.width}×${image.height} 不一致`
+      )
+    );
+  const stem = name.replace(/[^\w.-]+/g, '-'),
+    page = `${stem}.png`,
+    glowPage = `${stem}.flash.png`;
+  const plain = atlasOf(tex, page),
+    atlas = parseAtlas(plain),
+    regions = regionsOf(tex, plain);
+  const nested = new Set(
+    data.armatures.flatMap(a =>
+      a.skins.flatMap(k =>
+        [...k.displays.values()]
+          .flat()
+          .filter(d => d?.type === 'armature')
+          .map(d => d.path)
+      )
+    )
+  );
+  const wanted = data.armatures.filter(a => (only ? only.includes(a.name) : !nested.has(a.name) && a.slots.length));
+  const made = wanted.map(a => ({ armature: a, ...convertArmature(data, a, regions, { tolerance, flash }) }));
+  const glowing = new Set(made.flatMap(m => [...m.glowing]));
+  // All skeletons of the file share one sheet: it holds the light of those that were not asked for too.
+  for (const a of only ? data.armatures.filter(a => !wanted.includes(a) && !nested.has(a.name) && a.slots.length) : [])
+    try {
+      convertArmature(data, a, regions, { tolerance, flash }).glowing.forEach(n => glowing.add(n));
+    } catch {
+      // It cannot be converted, so nothing needs its light.
+    }
+  const glow = glowing.size ? flashPage(image, atlas, glowing, glowPage) : null,
+    soft = softPictures(image, atlas, glowing);
+  const atlasText = glow ? plain.trimEnd() + '\n\n' + glow.text : plain;
+  const url = file => `/games-live/${encodeURIComponent(project)}/assets/${folder}${file}`;
+  const remarks = [];
+  if (image.width > LARGEST_EDGE || image.height > LARGEST_EDGE || image.width * image.height > LARGEST_PICTURE)
+    remarks.push(
+      say(
+        `The atlas of ${image.width}×${image.height} is larger than a 2D picture of Egret 7 may be (${LARGEST_EDGE} on a side, ${LARGEST_PICTURE} pixels in all). Export it as two, or smaller.`,
+        `图集 ${image.width}×${image.height} 超过白鹭 7 二维图片的上限（边长 ${LARGEST_EDGE}，总共 ${LARGEST_PICTURE} 像素），会加载失败：请先在龙骨编辑器里分成两张或缩小再转`
+      )
+    );
+  const ready = readsAsIs(png) ? png : Buffer.from(encodePng(image));
+  if (ready !== png)
+    remarks.push(
+      say(
+        `The atlas was a palette picture, or carried other data, and is written anew as 8-bit RGBA: the same picture, ${(png.length / 1024).toFixed(0)} KB before and ${(ready.length / 1024).toFixed(0)} KB now.`,
+        `图集是压缩过的调色板图片（或带了别的附加数据），白鹭 7 不直接读，已经重写成 8 位 RGBA：画面不变，文件从 ${(png.length / 1024).toFixed(0)} KB 变成 ${(ready.length / 1024).toFixed(0)} KB`
+      )
+    );
+  files.set(page, ready);
+  if (glow) files.set(glowPage, glow.png);
+  files.set(stem + '.atlas', atlasText);
+  const actors = [],
+    slots = [];
+  for (const m of made) {
+    const id = prefix + nameOf(m.armature.name, stem, made.length === 1),
+      file = id + '.bones.json';
+    if (files.has(file))
+      throw Error(say(`Two armatures of this file would both be called ${id}.`, `这份文件里有两个骨架都会叫 ${id}`));
+    const meta = {
+      generator: 'dragonbones',
+      atlasUrl: url(stem + '.atlas'),
+      pageUrls: { [page]: url(page), ...(glow ? { [glowPage]: url(glowPage) } : {}) },
+      textureUrl: url(page),
+      previewUrl: url(page),
+      clips: Object.keys(m.document.animations),
+      dragonBones: {
+        source: `${name}/${m.armature.name}`,
+        ...m.info,
+        ...(soft.some(n => m.glowing.has(n)) ? { soft: soft.filter(n => m.glowing.has(n)) } : {})
+      }
+    };
+    const rig = createBonesRig(m.document, atlasText);
+    if (!m.fitted) m.document.skeleton = { ...boundsOf(rig), fps: m.armature.fps };
+    meta.dragonBones.print = printOf(m.document);
+    const text = print({ ...m.document, _wingBonesMeta: meta }) + '\n';
+    if (Buffer.byteLength(text) > 8 * 1024 * 1024)
+      throw Error(say(`${file} is larger than the 8 MiB that Wing opens.`, `${file} 超过 Wing 能打开的 8 MiB`));
+    files.set(file, text);
+    const errors = compare(m, rig);
+    slots.push({
+      id,
+      label: id.slice(prefix.length),
+      kind: 'spine2d',
+      prompt: say(
+        `The armature ${meta.dragonBones.source} of the original.`,
+        `原作的龙骨 ${meta.dragonBones.source}。`
+      ),
+      url: url(file),
+      previewUrl: url(page),
+      animated: true,
+      lastProvider: 'DragonBones',
+      spineMeta: {
+        animations: meta.clips,
+        boneCount: m.document.bones.length,
+        generator: 'dragonbones',
+        runtime: 'Egret Bones 1'
+      }
+    });
+    actors.push({
+      id,
+      file,
+      source: meta.dragonBones.source,
+      armature: m.armature.name,
+      bones: m.document.bones.length,
+      slots: m.document.slots.length,
+      clips: m.info.clips,
+      errors,
+      notes: m.notes,
+      keys: countKeys(m.document.animations),
+      bytes: Buffer.byteLength(text),
+      height: m.document.skeleton.height / 1.15
+    });
+  }
+  return { files, actors, slots, nested: [...nested], remarks };
+}
+const countKeys = o =>
+  Array.isArray(o) ? o.length : o && typeof o === 'object' ? Object.values(o).reduce((n, v) => n + countKeys(v), 0) : 0;
+function boundsOf(rig) {
+  const all = rig.pose({}).draws.flatMap(d => [...d.positions]),
+    xs = all.filter((_, i) => i % 2 === 0),
+    ys = all.filter((_, i) => i % 2);
+  if (!xs.length) return { x: 0, y: 0, width: 100, height: 100 };
+  const x = Math.min(...xs),
+    y = Math.min(...ys);
+  return {
+    x: round(x, 2),
+    y: round(y, 2),
+    width: round(Math.max(...xs) - x, 2),
+    height: round(Math.max(...ys) - y, 2)
+  };
+}

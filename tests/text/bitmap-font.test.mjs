@@ -111,6 +111,11 @@ test('BF01 the text, XML and JSON forms of BMFont are read alike, with their pag
     );
     assert.deepEqual(glyphRow(read.glyph(65)), CHARS[1]);
     assert.equal(read.glyph(64), undefined);
+    // These say how high a line is for the whole font alone.
+    assert.ok(
+      read.glyphs.every(g => !('lineHeight' in g)),
+      format
+    );
     assert.deepEqual([read.kerning(65, 66), read.kerning(66, 65), read.kerning(65, 65)], [-2, 0, 0]);
     assert.ok(
       Object.isFrozen(read) &&
@@ -145,11 +150,18 @@ test("BF02 Egret's own fonts of frames are read: the size before trimming is the
     [49, 0, 0, 8, 12, 1, 2, 10, 0],
     [50, 8, 0, 9, 14, 0, 1, 10, 0]
   ]);
+  const { xAdvance, lineHeight } = parseBitmapFont(
+    JSON.stringify({ file: 'f.png', frames: { '武': { x: 0, y: 0, w: 20, h: 22, offX: 2, offY: 3 } } })
+  ).glyph(WU);
+  assert.deepEqual([xAdvance, lineHeight], [22, 25], 'without the size before trimming, the offset and the picture');
+  // Each character says how high it is before trimming, and every line is still as high as the tallest of them all.
   assert.deepEqual(
-    parseBitmapFont(JSON.stringify({ file: 'f.png', frames: { '武': { x: 0, y: 0, w: 20, h: 22 } } })).glyph(WU)
-      .xAdvance,
-    20
+    read.glyphs.map(g => g.lineHeight),
+    [4, 16, 16]
   );
+  assert.ok(Object.isFrozen(read.glyph(49)));
+  const dots = layoutBitmapText(read, '..\n12');
+  assert.deepEqual([dots.height, dots.lines.map(line => line.y)], [32, [0, 16]]);
 });
 
 test('BF03 a font that cannot be read is refused with its own code', () => {

@@ -14,7 +14,7 @@ engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 
 # Fit the page to a phone screen and its safe areas
 
-`play`/`play3d`: `fit: 'expand'` fills the window; `portrait` fits turns. Pin edge controls with `game.pin(node, { right: 16, top: 16 })` or use `game.safe` in `arrange(game)` (see `knowledge-base/en/docs/screen-fit.md`). Self-laid page:
+`play`/`play3d`: `fit: 'expand'` fills the window; `portrait` fits turns; a 2D game for one orientation takes `orientation` (`screen-orientation`). Pin edge controls with `game.pin(node, { right: 16, top: 16 })` or use `game.safe` in `arrange(game)` (see `knowledge-base/en/docs/screen-fit.md`). Self-laid page:
 
 ```html
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">

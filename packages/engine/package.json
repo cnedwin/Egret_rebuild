@@ -176,6 +176,10 @@
       "types": "./dist/kit.d.ts",
       "import": "./dist/kit.js"
     },
+    "./web/skin": {
+      "types": "./dist/web/skin.d.ts",
+      "import": "./dist/web/skin.js"
+    },
     "./web/kit": {
       "types": "./dist/web/kit.d.ts",
       "import": "./dist/web/kit.js"

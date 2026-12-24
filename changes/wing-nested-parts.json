@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Wing edits and playtests a nested interface where the page shows it",
+    "body": "In a game that fits its width or its height to the window (`fit: 'fixedWidth'` or `'fixedHeight'`), Wing's frames, picks, drags and playtest presses now land where the page shows each object, through every box it lies in. An object dragged inside a box goes as far as the hand; it used to jump away. Parts of the engine's skinned interfaces can be moved and given other words and colours. A moved part stays where it was put when its row or column is laid out again, and in a window of another shape it keeps its distance from the side its skin ties it to. An edit of a panel opened over a screen holds on every screen that opens it. Widgets added in Wing dock to the edges that the page shows, and one put beside the design stays there. The stage also serves a game's `.fnt`, `.txt` and `.xml` files, as the exports do, and a game folder without `tuning.json` opens with no sliders instead of failing."
+  },
+  "zh": {
+    "title": "Wing 按画面上的实际位置编辑和试玩层层嵌套的界面",
+    "body": "游戏按宽或按高适配窗口（`fit: 'fixedWidth'` 或 `'fixedHeight'`）时，Wing 的选框、点选、拖动和自动试玩的点击，现在都落在对象在画面上的实际位置，不论它套在几层盒子里。在盒子里拖动的对象跟着手走，不再跳开。引擎皮肤界面的部件可以移动、改字、改色。拖过的部件在所在的行列重新排布后仍留在原处；换一种窗口比例，它与皮肤规定的那条边保持同样的距离。在一个画面上修改它打开的面板，对每个会打开这个面板的画面都有效。在 Wing 里添加的界面组件按画面实际显示的边缘停靠；拖到设计稿范围以外的组件，重新打开后仍在原处。舞台也提供游戏的 `.fnt`、`.txt` 和 `.xml` 文件，与导出的结果一致；没有 `tuning.json` 的游戏文件夹可以正常打开，当作没有滑杆。"
+  }
+}

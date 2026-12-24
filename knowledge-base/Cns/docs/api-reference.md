@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 52 个入口、1759 个导出，其中 73 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 53 个入口、1947 个导出，其中 73 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -877,7 +877,7 @@
 | `Play3DAttachedOptions` | 接口 | A Play interface over a caller-configured 3D surface, sharing the Play clock and Scope. |
 | `Play3DAttachedSession` | 接口 |  |
 | `Play3DGame` | 接口 | Everything a small 3D game is given: its scene and camera, its input, and calls that make, move and light things. |
-| `Play3DOptions` | 接口 | A small 3D game to start: its setup and update, and the options of a 2D play game. |
+| `Play3DOptions` | 接口 | A small 3D game to start: its setup and update, and the options of a 2D play game but two. |
 | `PLAY_LOOKS_3D` | 值 | The looks every game is given, by name. |
 | `PlayBurst3D` | 接口 | A burst of particles: its color and count, how fast and how long they fly, their size and gravity. |
 | `PlayCamera3D` | 接口 | The camera: where it is and what it looks at, by plain numbers. |
@@ -1260,7 +1260,7 @@
 
 | 名字 | 种类 | 说明 |
 | --- | --- | --- |
-| `createBrowserPointerInput` | 函数 | Pointer Events adapter for the explicit connected, untransformed Canvas profile. |
+| `createBrowserPointerInput` | 函数 | Pointer Events adapter for the explicit connected Canvas profile, untransformed but for the engine's own turn. |
 | `PointerInput` | 接口 | Scope-owned input for an explicitly supplied logical host stream. |
 | `PointerInputOptions` | 接口 | Pointer input to make: its engine and scope, the surface's size, its limits, and what is called. |
 
@@ -1527,7 +1527,7 @@
 | 名字 | 种类 | 说明 |
 | --- | --- | --- |
 | `BrowserHoverInputOptions` | 接口 | Browser hover input to make: its canvas, how far a page of wheel scrolls, and what is called on an error. |
-| `createBrowserHoverInput` | 函数 | Hover and wheel of the page for the canvas of a started Engine, in the same connected, untransformed profile as the pointer adapter. |
+| `createBrowserHoverInput` | 函数 | Hover and wheel of the page for the canvas of a started Engine, in the same connected profile as the pointer adapter, untransformed but for the engine's own turn. |
 | `WheelPagePolicy` | 类型 | Whether a wheel over the canvas also scrolls the page: only when nothing consumed it, never (the canvas owns the wheel), or always (the listener is passive and cannot hold the page). |
 
 ## `@egret/engine/input/gamepad`
@@ -1693,7 +1693,7 @@
 
 | 名字 | 种类 | 说明 |
 | --- | --- | --- |
-| `BrowserFrameLoop` | 接口 | Steps the Engine and draws a frame on each animation frame of the browser. |
+| `BrowserFrameLoop` | 接口 | Steps the Engine and draws a frame on each animation frame of the browser, or on as many as `frameRate` allows. |
 | `BrowserFrameLoopOptions` | 接口 | A frame loop to run: its engine, frame and host, its update, how long a step and a catch-up may be, and its frame requests. |
 | `BrowserFrameLoopSnapshot` | 接口 | A frame loop as it is now: its state, its steps, frames and skipped frames, its seconds and any failure. |
 | `BrowserFrameLoopState` | 类型 | Whether a frame loop is idle, running, failed or closed. |
@@ -1776,6 +1776,105 @@
 | `TextTableWords` | 类型 | The words of one language, by key. |
 | `writeAssetBundle` | 函数 | One file holding every input, in the order given, each starting at a multiple of four bytes. |
 
+## `@egret/engine/web/skin`
+
+| 名字 | 种类 | 说明 |
+| --- | --- | --- |
+| `createSkinUi` | 函数 | The interface of a game. |
+| `Skin` | 类型 | Puts parts in a box, and gives back by name those that the control, or the game, has to know. |
+| `SkinAlign` | 类型 | `'stretch'` gives a thing the whole room; `'grow'` does too, unless it is larger by itself. |
+| `SkinAmong` | 类型 | Parts that a control knows, among others that only the game knows. |
+| `SkinArt` | 类型 | A loaded picture. |
+| `SkinBar` | 类 | Shows how much there is of something. |
+| `SkinBarLook` | 接口 | How a bar shows its value. |
+| `SkinBarOptions` | 接口 | With what a bar is made. |
+| `SkinBarParts` | 接口 | What a skin gives a bar. |
+| `SkinBox` | 类 | A part that holds others and places them. |
+| `SkinBoxOptions` | 接口 | With what a box is made. |
+| `SkinButton` | 类 | Something to tap. |
+| `SkinButtonLook` | 接口 | What a button shows and whether it can be tapped. |
+| `SkinButtonOptions` | 接口 | With what a button is made. |
+| `SkinButtonParts` | 接口 | What a skin gives a button or a switch. |
+| `SkinControls` | 接口 | What controls wear that are given no skin of their own. |
+| `SkinDigits` | 类 | Words in a bitmap font, whose characters are pictures. |
+| `SkinDigitsLook` | 接口 | What digits show, and how. |
+| `SkinDigitsOptions` | 接口 | With what digits are made. |
+| `SkinField` | 类 | Words that are typed, without a frame. |
+| `SkinFieldLook` | 接口 | What a field shows. |
+| `SkinFieldOptions` | 接口 | With what a field is made. |
+| `SkinFontData` | 接口 | A bitmap font whose description comes with the code of the game. |
+| `SkinGroup` | 类 | Several radio buttons of which one is on. |
+| `SkinInput` | 类 | A box to type in, with a frame. |
+| `SkinInputLook` | 接口 | What a box to type in shows and takes. |
+| `SkinInputOptions` | 接口 | With what a box to type in is made. |
+| `SkinInputParts` | 接口 | What a skin gives a box to type in. |
+| `SkinLabel` | 类 | Words. |
+| `SkinLabelLook` | 接口 | What a label says, and how. |
+| `SkinLabelOptions` | 接口 | With what a label is made. |
+| `SkinLayout` | 接口 | How a box places the parts in it. |
+| `SkinLength` | 类型 | A length in stage units, or a share of the box around it such as `'50%'`. |
+| `SkinList` | 类 | Rows, one for each item. |
+| `SkinListContent` | 接口 | What a list shows, and what is selected. |
+| `SkinListLook` | 接口 | What a tap on a row does. |
+| `SkinListOptions` | 接口 | With what a list is made. |
+| `SkinListWork` | 接口 | What a game does with the items of a list. |
+| `SkinMeasureText` | 类型 | How much room words take in a CSS font, and how far a baseline lies below the top of their letters. |
+| `SkinMotion` | 类 | Several parts that move together, as a skin describes them. |
+| `SkinMotionStep` | 接口 | One step of a motion: to some values over seconds, or at once without them; or a wait. |
+| `SkinMotionTrack` | 类型 | What one part does in a motion: its steps, one after another, and whether they begin again at the end, each time with what the part had at first. |
+| `SkinNatural` | 接口 | The size that a skin gives a box whose own place says none: in all, at least, or at most. |
+| `SkinPages` | 类 | Holds pages, each a part in it, and shows one of them. |
+| `SkinPagesLook` | 接口 | Which page is seen. |
+| `SkinPagesOptions` | 接口 | With what pages are made. |
+| `SkinPart` | 类 | A sprite with a place in a box. |
+| `SkinPartOptions` | 接口 | Where a part is put, and with what it begins. |
+| `SkinPicture` | 类 | A picture. |
+| `SkinPictureLook` | 接口 | Which picture is shown, and how. |
+| `SkinPictureOptions` | 接口 | With what a picture is made. |
+| `SkinPlace` | 接口 | Where a part stands in its box, and how large it is. |
+| `SkinPopup` | 类 | A window: put parts in its `body`. |
+| `SkinPopupMove` | 接口 | Where a window comes from, or goes to, against its place in the end, and how long that takes. |
+| `SkinPopupOptions` | 接口 | With what one window is opened. |
+| `SkinPopups` | 类 | The windows of a screen. |
+| `SkinPopupStyle` | 接口 | How windows look and move. |
+| `SkinPressState` | 类型 | `'down'` while a finger holds it, and `'disabled'` while it takes no taps. |
+| `SkinRadio` | 类 | One of several of which one is on. |
+| `SkinRadioOptions` | 接口 | With what a radio button is made. |
+| `SkinRangeLook` | 接口 | The numbers of a bar or a slider. |
+| `SkinRow` | 类 | One row, which shows one item after another. |
+| `SkinRowParts` | 接口 | What a skin gives a row of a list. |
+| `SkinScreenOptions` | 接口 | With what a box as large as the window is made. |
+| `SkinScroll` | 类 | A window onto something larger: what is put in it is scrolled by a finger or a wheel. |
+| `SkinScrollBar` | 类 | The bar of a scroll area: its thumb shows where the content is. |
+| `SkinScrollBarOptions` | 接口 | With what a scroll bar is made. |
+| `SkinScrollBarParts` | 接口 | What a skin gives a scroll bar. |
+| `SkinScrollLook` | 接口 | How a finger scrolls an area. |
+| `SkinScrollOptions` | 接口 | With what a scroll area is made. |
+| `SkinScrollParts` | 接口 | What a skin gives a scroll area. |
+| `SkinShape` | 类 | A rectangle in one colour. |
+| `SkinShapeLook` | 接口 | How a shape is filled and outlined. |
+| `SkinShapeOptions` | 接口 | With what a shape is made. |
+| `SkinSize` | 接口 | How large something is. |
+| `SkinSlice` | 类型 | How far the borders of a picture reach inwards. |
+| `SkinSlider` | 类 | Sets a number with a thumb that is dragged. |
+| `SkinSliderLook` | 接口 | The numbers of a slider and whether it can be dragged. |
+| `SkinSliderOptions` | 接口 | With what a slider is made. |
+| `SkinSliderParts` | 接口 | What a skin gives a slider. |
+| `SkinTabs` | 类 | A row of tabs of which one is always selected. |
+| `SkinTabsOptions` | 接口 | With what tabs are made. |
+| `SkinTextStyle` | 接口 | How a stretch of words looks. |
+| `SkinToastOptions` | 接口 | How toasts look, where they stand and how long they stay. |
+| `SkinToasts` | 类 | Short notes that come up over everything, take no touch and go by themselves. |
+| `SkinToggle` | 类 | A switch, or a box to tick. |
+| `SkinToggleLook` | 接口 | What a switch shows. |
+| `SkinToggleOptions` | 接口 | With what a switch is made. |
+| `SkinTyping` | 接口 | What can be typed. |
+| `SkinUi` | 类 | Makes the parts of an interface: `ui.button({ in: ui.screen(), text: 'Start' })`. |
+| `SkinUiOptions` | 接口 | What an interface needs to know of its game. |
+| `SkinWordOptions` | 接口 | Words, their style and how they fill lines. |
+| `TextRun` | 接口 | A stretch of words in a style of its own. |
+| `textRuns` | 函数 | Reads words with marks: b, i, u, font (color, size, stroke, strokecolor), a (href) and br. |
+
 ## `@egret/engine/web/kit`
 
 | 名字 | 种类 | 说明 |
@@ -1804,6 +1903,7 @@
 | `BundleCache` | 接口 | Where fetched bundle entries are kept between visits; used as `cache` of `openBrowserAssetBundle`. |
 | `createBrowserImageTextureProvider` | 函数 | An asset provider that reads bytes with `readBytes` and decodes them with the browser, or KTX2 bytes with the `ktx2` option, which is checked here. |
 | `createBrowserWakeLock` | 函数 | Keeps a page's screen awake while it is asked to: for an idle game, a replay or a long scene that the player watches without touching. |
+| `createSkinUi` | 函数 | The interface of a game. |
 | `createTouchButton` | 函数 | Makes `element` an on-screen button that holds `binding` (such as `Touch:jump`) while a finger is on it. |
 | `createTouchStick` | 函数 | A stick that appears where a finger lands in its zone of `element` and follows it. |
 | `decodeBrowserImage` | 函数 | Decodes PNG, JPEG, WebP, GIF or AVIF bytes with the browser and returns a texture of them. |
@@ -1816,7 +1916,100 @@
 | `openIndexedDBSaveStorage` | 函数 | A save storage over IndexedDB. |
 | `pickBrowserTextFile` | 函数 | Show the platform's single-file chooser from a fresh user activation. |
 | `prefersReducedMotion` | 函数 | Whether the player has asked the system for less motion (`prefers-reduced-motion: reduce`): then leave out shakes, flashes, parallax and large moves that are only for show. |
+| `Skin` | 类型 | Puts parts in a box, and gives back by name those that the control, or the game, has to know. |
+| `SkinAlign` | 类型 | `'stretch'` gives a thing the whole room; `'grow'` does too, unless it is larger by itself. |
+| `SkinAmong` | 类型 | Parts that a control knows, among others that only the game knows. |
+| `SkinArt` | 类型 | A loaded picture. |
+| `SkinBar` | 类 | Shows how much there is of something. |
+| `SkinBarLook` | 接口 | How a bar shows its value. |
+| `SkinBarOptions` | 接口 | With what a bar is made. |
+| `SkinBarParts` | 接口 | What a skin gives a bar. |
+| `SkinBox` | 类 | A part that holds others and places them. |
+| `SkinBoxOptions` | 接口 | With what a box is made. |
+| `SkinButton` | 类 | Something to tap. |
+| `SkinButtonLook` | 接口 | What a button shows and whether it can be tapped. |
+| `SkinButtonOptions` | 接口 | With what a button is made. |
+| `SkinButtonParts` | 接口 | What a skin gives a button or a switch. |
+| `SkinControls` | 接口 | What controls wear that are given no skin of their own. |
+| `SkinDigits` | 类 | Words in a bitmap font, whose characters are pictures. |
+| `SkinDigitsLook` | 接口 | What digits show, and how. |
+| `SkinDigitsOptions` | 接口 | With what digits are made. |
+| `SkinField` | 类 | Words that are typed, without a frame. |
+| `SkinFieldLook` | 接口 | What a field shows. |
+| `SkinFieldOptions` | 接口 | With what a field is made. |
+| `SkinFontData` | 接口 | A bitmap font whose description comes with the code of the game. |
+| `SkinGroup` | 类 | Several radio buttons of which one is on. |
+| `SkinInput` | 类 | A box to type in, with a frame. |
+| `SkinInputLook` | 接口 | What a box to type in shows and takes. |
+| `SkinInputOptions` | 接口 | With what a box to type in is made. |
+| `SkinInputParts` | 接口 | What a skin gives a box to type in. |
+| `SkinLabel` | 类 | Words. |
+| `SkinLabelLook` | 接口 | What a label says, and how. |
+| `SkinLabelOptions` | 接口 | With what a label is made. |
+| `SkinLayout` | 接口 | How a box places the parts in it. |
+| `SkinLength` | 类型 | A length in stage units, or a share of the box around it such as `'50%'`. |
+| `SkinList` | 类 | Rows, one for each item. |
+| `SkinListContent` | 接口 | What a list shows, and what is selected. |
+| `SkinListLook` | 接口 | What a tap on a row does. |
+| `SkinListOptions` | 接口 | With what a list is made. |
+| `SkinListWork` | 接口 | What a game does with the items of a list. |
+| `SkinMeasureText` | 类型 | How much room words take in a CSS font, and how far a baseline lies below the top of their letters. |
+| `SkinMotion` | 类 | Several parts that move together, as a skin describes them. |
+| `SkinMotionStep` | 接口 | One step of a motion: to some values over seconds, or at once without them; or a wait. |
+| `SkinMotionTrack` | 类型 | What one part does in a motion: its steps, one after another, and whether they begin again at the end, each time with what the part had at first. |
+| `SkinNatural` | 接口 | The size that a skin gives a box whose own place says none: in all, at least, or at most. |
+| `SkinPages` | 类 | Holds pages, each a part in it, and shows one of them. |
+| `SkinPagesLook` | 接口 | Which page is seen. |
+| `SkinPagesOptions` | 接口 | With what pages are made. |
+| `SkinPart` | 类 | A sprite with a place in a box. |
+| `SkinPartOptions` | 接口 | Where a part is put, and with what it begins. |
+| `SkinPicture` | 类 | A picture. |
+| `SkinPictureLook` | 接口 | Which picture is shown, and how. |
+| `SkinPictureOptions` | 接口 | With what a picture is made. |
+| `SkinPlace` | 接口 | Where a part stands in its box, and how large it is. |
+| `SkinPopup` | 类 | A window: put parts in its `body`. |
+| `SkinPopupMove` | 接口 | Where a window comes from, or goes to, against its place in the end, and how long that takes. |
+| `SkinPopupOptions` | 接口 | With what one window is opened. |
+| `SkinPopups` | 类 | The windows of a screen. |
+| `SkinPopupStyle` | 接口 | How windows look and move. |
+| `SkinPressState` | 类型 | `'down'` while a finger holds it, and `'disabled'` while it takes no taps. |
+| `SkinRadio` | 类 | One of several of which one is on. |
+| `SkinRadioOptions` | 接口 | With what a radio button is made. |
+| `SkinRangeLook` | 接口 | The numbers of a bar or a slider. |
+| `SkinRow` | 类 | One row, which shows one item after another. |
+| `SkinRowParts` | 接口 | What a skin gives a row of a list. |
+| `SkinScreenOptions` | 接口 | With what a box as large as the window is made. |
+| `SkinScroll` | 类 | A window onto something larger: what is put in it is scrolled by a finger or a wheel. |
+| `SkinScrollBar` | 类 | The bar of a scroll area: its thumb shows where the content is. |
+| `SkinScrollBarOptions` | 接口 | With what a scroll bar is made. |
+| `SkinScrollBarParts` | 接口 | What a skin gives a scroll bar. |
+| `SkinScrollLook` | 接口 | How a finger scrolls an area. |
+| `SkinScrollOptions` | 接口 | With what a scroll area is made. |
+| `SkinScrollParts` | 接口 | What a skin gives a scroll area. |
+| `SkinShape` | 类 | A rectangle in one colour. |
+| `SkinShapeLook` | 接口 | How a shape is filled and outlined. |
+| `SkinShapeOptions` | 接口 | With what a shape is made. |
+| `SkinSize` | 接口 | How large something is. |
+| `SkinSlice` | 类型 | How far the borders of a picture reach inwards. |
+| `SkinSlider` | 类 | Sets a number with a thumb that is dragged. |
+| `SkinSliderLook` | 接口 | The numbers of a slider and whether it can be dragged. |
+| `SkinSliderOptions` | 接口 | With what a slider is made. |
+| `SkinSliderParts` | 接口 | What a skin gives a slider. |
+| `SkinTabs` | 类 | A row of tabs of which one is always selected. |
+| `SkinTabsOptions` | 接口 | With what tabs are made. |
+| `SkinTextStyle` | 接口 | How a stretch of words looks. |
+| `SkinToastOptions` | 接口 | How toasts look, where they stand and how long they stay. |
+| `SkinToasts` | 类 | Short notes that come up over everything, take no touch and go by themselves. |
+| `SkinToggle` | 类 | A switch, or a box to tick. |
+| `SkinToggleLook` | 接口 | What a switch shows. |
+| `SkinToggleOptions` | 接口 | With what a switch is made. |
+| `SkinTyping` | 接口 | What can be typed. |
+| `SkinUi` | 类 | Makes the parts of an interface: `ui.button({ in: ui.screen(), text: 'Start' })`. |
+| `SkinUiOptions` | 接口 | What an interface needs to know of its game. |
+| `SkinWordOptions` | 接口 | Words, their style and how they fill lines. |
 | `sniffBrowserImageFormat` | 函数 | The picture format the bytes start with, or undefined when they start like none of them. |
+| `TextRun` | 接口 | A stretch of words in a style of its own. |
+| `textRuns` | 函数 | Reads words with marks: b, i, u, font (color, size, stroke, strokecolor), a (href) and br. |
 | `textureFromCanvas` | 函数 | Reads a canvas, image or bitmap as a texture of straight RGBA bytes, scaled down when it is larger than the limits. |
 | `TouchControl` | 接口 | Touch controls on the page: their elements; dispose of them to take them off. |
 | `TouchStickOptions` | 接口 | A touch stick to put on the page: its binding, radius, the zone it appears in and its class. |
@@ -1830,7 +2023,7 @@
 | `BrowserGameAtlasLabel` | 接口 | A line of text drawn on a page of images shared with other such labels. |
 | `BrowserGameBackend` | 类型 | Which GPU interface a browser game draws with. |
 | `BrowserGameFit` | 类型 | How the canvas fills the element it is in: not at all, whole inside it, covering it, stretched to it, filling it with a stage that grows around the design (`'expand'`), or filling it as the stage scale modes of Egret 5 did (`'fixedWidth'`, `'fixedHeight'`, `'fixedNarrow'`, `'fixedWide'`; see `planScreen` of `@egret/engine/web/screen`). |
-| `BrowserGameFrameTiming` | 接口 | A loop sample with the game's image-budget refusal distinguished from a submitted frame. |
+| `BrowserGameFrameTiming` | 接口 | A loop sample with a frame refused for holding too much distinguished from a submitted frame. |
 | `BrowserGameFrameUsage` | 接口 | What the last frame drawn held of a frame's images, against what one frame may hold. |
 | `BrowserGameGlyphFont` | 接口 | Spread font and pages into createBitmapText; retire all borrowers before releasing the shared page. |
 | `BrowserGameGlyphFontOptions` | 接口 |  |
@@ -1843,7 +2036,7 @@
 | `BrowserGameParagraphLabelOptions` | 接口 | Style and width for a wrapped native label. |
 | `BrowserGameRenderMode` | 类型 | Continuous presentation or a retained frame, with the same simulation clock in either mode. |
 | `BrowserGameStartupTiming` | 接口 | Wall-clock preparation durations, and the first accepted SDK submission (not GPU completion or presentation). |
-| `BrowserGameWarning` | 接口 | Something to know before it shows: `FRAME_IMAGES_NEAR_LIMIT` when a frame holds four fifths of what a frame may hold of images, `FRAME_IMAGE_BUDGET` when a frame held more and was not drawn (the loop goes on), `LABEL_NOT_DRAWN` when a label's words could not be drawn, `LABEL_CACHE_NEAR_LIMIT` when the labels hold four fifths of the text cache, and from `play`, `PLAY_MADE_EVERY_FRAME` when `update` made a text, a shape or a sprite in each of the last 60 frames. |
+| `BrowserGameWarning` | 接口 | Something to know before it shows: `FRAME_IMAGES_NEAR_LIMIT` when a frame holds four fifths of what a frame may hold of images, `FRAME_IMAGE_BUDGET` when a frame held more and was not drawn (the loop goes on), `FRAME_EFFECT_BUDGET` when a frame held more than 32 effect groups, or groups nested more than 4 deep, and was not drawn (the loop goes on), `FRAME_BUDGET_EXCEEDED` when a frame held more shapes than a frame may, or effects over a larger area, and was not drawn (the loop goes on; `cause` tells which limit it was), `LABEL_NOT_DRAWN` when a label's words could not be drawn, `LABEL_CACHE_NEAR_LIMIT` when the labels hold four fifths of the text cache, and from `play`, `PLAY_MADE_EVERY_FRAME` when `update` made a text, a shape or a sprite in each of the last 60 frames. |
 | `BrowserStatsPanel` | 接口 | A panel over the canvas showing frame rate and frame times: sample each frame. |
 | `BrowserStatsPanelOptions` | 接口 | A stats panel to make: the canvas it sits over, its label, and how often it updates. |
 | `BrowserStatsSample` | 接口 | What a game knows at one frame of the display. |
@@ -1893,7 +2086,7 @@
 | `PlayStickOptions` | 接口 | A touch stick to show: where, how large, and whether it shows without touch. |
 | `PlayTapActivation` | 类型 | The information supplied to game.onTap. |
 | `PlayText` | 类 | A line of text: a sprite to place, fade, tween and remove like any other, with words that can be changed. |
-| `PlayTextOptions` | 接口 | Text to show: where, how large, its color and alignment, whether bold, its layer, baseline and locale. |
+| `PlayTextOptions` | 接口 | Text to show: where, how large, its color, outline, shadow and alignment, whether bold, its layer and locale. |
 | `PlayTiles` | 接口 | A map of tiles: read and change its cells, and push a sprite out of its solid ones. |
 | `PlayTilesOptions` | 接口 | A map of tiles to make: the size of a tile, where its top left corner is, its colours, which characters are solid, and its layer. |
 | `PlayToastHandle` | 接口 |  |

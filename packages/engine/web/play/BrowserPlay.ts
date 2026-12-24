@@ -12,6 +12,7 @@ import type { Random } from '@egret/engine/kit';
 import { createBrowserGamepadInput } from '../gamepad.js';
 import type { BrowserGamepadInput } from '../gamepad.js';
 import { createBrowserGame } from '../game.js';
+import { screenDensity } from '../game/browserGameDensity.js';
 import { isScreenPin, pinBox } from '../screen.js';
 import type { ScreenPin } from '../screen.js';
 import { createBrowserFrameLoop } from '../loop.js';
@@ -57,6 +58,7 @@ import { pointerTapActivation, semanticTapActivation } from './playActivation.js
 import type { PlayTapActivation } from './playActivation.js';
 import { collectNativeScreenControls } from '../screen/screenControlGeometry.js';
 import { boundsOf } from '../internal/stageQueries.js';
+import { canvasTurn, pageRect, stageMove, uprightSize } from '../shared/canvasTurn.js';
 import { readBrowserKtx2Options } from '../ktx2/ktx2Textures.js';
 
 /** The size on the screen that play's views keep: at least `min` and at most `max` CSS pixels a unit of theirs. */
@@ -112,6 +114,16 @@ export interface PlayOptions {
    */
   readonly portrait?: { readonly width: number; readonly height: number };
   /**
+   * The orientation the game is made for. `'any'` unless given: the game fills the window whatever its shape. With
+   * `'landscape'` or `'portrait'`, a window of the other shape shows the game a quarter turned on a phone or a tablet,
+   * where the main pointer is a finger: it fills the screen, and the player turns the device. `game.screen`,
+   * `game.safe`, the pointer, touch controls, views and text fields are turned with it; elements of the page's own over
+   * the game are not. Beside a mouse the game stays upright, in the largest box of its design's shape in the middle of
+   * the window. While text is typed the game stays turned, or not turned, as it was. In a mini-game the host turns the
+   * screen, and this changes nothing; nor does it with `canvas`, which the page places itself.
+   */
+  readonly orientation?: 'any' | 'portrait' | 'landscape';
+  /**
    * What covers the edges of the window, in CSS pixels: a notch, rounded corners, a home bar. The page's own
    * `safe-area-inset` values unless given, which a page has when its viewport meta tag says `viewport-fit=cover`.
    */
@@ -127,7 +139,7 @@ export interface PlayOptions {
    * parts by name, and `@egret/engine/web/semantics` shows them to assistive technology.
    */
   readonly semantics?: UiSemantics;
-  /** What a frame is cleared to. Black unless given. */
+  /** What a frame is cleared to, and the colour at the edges of a stage that fills its window. Black unless given. */
   readonly background?: number;
   /** Clears a frame to nothing, so that what the page has under the canvas shows through. `background` is then not drawn. */
   readonly transparent?: boolean;
@@ -153,9 +165,15 @@ export interface PlayOptions {
   readonly measureSharedFrames?: boolean;
   /**
    * Continuous draws each display frame (the default). On-demand retains a static 2D frame until the scene, input
-   * or canvas size changes. The clock and update still run on each display frame.
+   * or canvas size changes. The clock and update still run on each display frame, or on as many as `frameRate` allows.
    */
   readonly renderMode?: 'continuous' | 'on-demand';
+  /**
+   * The most steps and frames a second, a number from 10 to 1000: 30 spares a phone's battery and keeps it cooler. It
+   * sets how often the game steps, not how fast it goes: `update` is given the time since the step before. Without it
+   * every frame of the display is one, 120 a second on a 120 Hz screen. `game.frameRate` changes it later.
+   */
+  readonly frameRate?: number | undefined;
   /** Opt-in budget for Canvas label and paragraph work; omitted keeps the existing immediate path. */
   readonly textWorkBudgetMs?: number;
   /** With a text budget, pace new Canvas jobs only while this predicate returns true. */
@@ -170,7 +188,8 @@ export interface PlayOptions {
   readonly onError?: (error: unknown) => void;
   /**
    * Told of what the game should know before it shows: a frame near its limit of images, a frame not drawn for holding
-   * more, words that could not be drawn. Without it they are not told; the engine writes nothing to the console.
+   * more images, effects or shapes than a frame may, words that could not be drawn. Without it they are not told; the
+   * engine writes nothing to the console.
    */
   readonly onWarning?: (warning: BrowserGameWarning) => void;
   /** The seed of `game.random`. A different one each time unless given. */
@@ -189,8 +208,14 @@ export interface PlayOptions {
   readonly inputMaxNodes?: number;
   /** Opt into explicit retained GPU backgrounds, on WebGL2 or WebGPU (game.browser.staticLayers). */
   readonly staticLayers?: boolean;
-  /** Render pixels per stage unit. Layout, input and semantic bounds stay in stage units. */
-  readonly pixelRatio?: number;
+  /**
+   * Render pixels per stage unit. Layout, input and semantic bounds stay in stage units. The device's ratio unless
+   * given, and then never more than 2, however large the window shows the stage. `'screen'`: as many as a unit covers on
+   * the screen when the game begins, rounded up, as Egret 5 draws, so that words and pictures stay sharp in a large
+   * window; fewer on a very large screen, where a frame could not hold an effect on the whole stage. With a `canvas` of
+   * the page's own, and in a native app, `'screen'` is as when it is not given.
+   */
+  readonly pixelRatio?: number | 'screen';
   /**
    * How translucent things mix with what is under them. `'srgb'` unless given: as a 2D canvas and Egret 5 mix
    * them, so a white at 10% over a dark ground is a faint white. `'linear'` mixes light as it is, as the engine
@@ -273,7 +298,7 @@ export interface PlayPointer {
   over(node: DisplayObject): boolean;
   /**
    * How far the mouse moved since the last update, in pixels of the screen: for looking about with the mouse. It
-   * goes on counting at the edge of the screen while the pointer is locked.
+   * goes on counting at the edge of the screen while the pointer is locked. To the right and down as the game is seen.
    */
   readonly dx: number;
   readonly dy: number;
@@ -561,7 +586,10 @@ export interface PlayGame {
   /** The size of the design: `width` × `height` as given, or the portrait size while the window is taller than wide. */
   readonly width: number;
   readonly height: number;
-  /** `'portrait'` while the window is taller than it is wide, `'landscape'` otherwise. */
+  /**
+   * `'portrait'` while the window is taller than it is wide, `'landscape'` otherwise. Shown turned, as the option
+   * `orientation` has it, the game is what the player sees: a landscape game says `'landscape'` in an upright window.
+   */
   readonly orientation: 'landscape' | 'portrait';
   /**
    * What the window shows, in the game's units: `(0, 0, width, height)` with `fit: 'contain'`; with `'expand'` it
@@ -588,6 +616,12 @@ export interface PlayGame {
   readonly random: Random;
   /** 1 as played; 0.5 is slow motion. */
   timeScale: number;
+  /**
+   * The most steps and frames a second, as the option `frameRate` gives it, or undefined for every frame of the display.
+   * It can be set at any time, as by a choice of 30 or 60 in the game's settings, and a restart keeps it. A number
+   * outside 10 to 1000 is refused.
+   */
+  frameRate: number | undefined;
   /**
    * The font of the texts made from now on that name none, as the option `fontFamily` gives it: a CSS font family
    * list. A text keeps the font it was made with. What is not a list of at most 256 characters is refused.
@@ -663,7 +697,7 @@ export interface PlayGame {
   mix(a: number, b: number, t: number): number;
   /** Moves numbers of an object over time: `game.tween(s).to({ x: 100, alpha: 0 }, 0.3, 'quadOut')`. It starts by itself. */
   tween<T extends object>(target: T): PlayMotion<T>;
-  /** Calls a function once, after seconds of play. The function returned calls it off. */
+  /** Calls a function once, in the first step that ends after so many seconds of play. The function returned calls it off. */
   after(seconds: number, callback: () => void): () => void;
   /** A promise that resolves after seconds of play: `await game.wait(0.3)`. */
   wait(seconds: number): Promise<void>;
@@ -797,6 +831,11 @@ export interface PlayGame {
 
 const invalid = (why: string): EgretError => new EgretError('PLAY_OPTIONS_INVALID', { cause: new Error(why) });
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+/** The most frames a second, as given; what the loop would refuse is refused here, with Play's own code. */
+const readFrameRate = (value: number | undefined): number | undefined => {
+  if (value === undefined || (finite(value) && value >= 10 && value <= 1000)) return value;
+  throw invalid('frameRate is a number from 10 to 1000 frames a second, or undefined for no limit');
+};
 const colour = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 0xffffff;
 const KEY_NAMES: Readonly<Record<string, string>> = {
@@ -925,6 +964,7 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
   const renderMode = options.renderMode ?? 'continuous';
   if (renderMode !== 'continuous' && renderMode !== 'on-demand')
     throw invalid("renderMode is 'continuous' or 'on-demand'");
+  const frameRate = readFrameRate(options.frameRate);
   const pageBatching = options.webgl2PageBatching;
   if (pageBatching !== undefined && pageBatching !== 'single-page' && pageBatching !== 'multi-page')
     throw invalid("webgl2PageBatching is 'single-page' or 'multi-page'");
@@ -955,6 +995,8 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
     )
       throw invalid('uiScale is { min, max }, CSS pixels a unit above 0, min not above max');
   }
+  if (typeof options.pixelRatio === 'string' && options.pixelRatio !== 'screen')
+    throw invalid("pixelRatio is a number above 0 or 'screen'");
   if (typeof wholeScale !== 'boolean') throw invalid('wholeScale is true or false');
   if (wholeScale && (options.canvas !== undefined || (options.pixelRatio !== undefined && options.pixelRatio !== 1)))
     throw invalid('wholeScale needs a canvas of play itself, drawn at pixelRatio 1');
@@ -968,6 +1010,9 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
       options.portrait.height <= 0)
   )
     throw invalid('portrait is { width, height } of whole numbers above 0');
+  const { orientation = 'any' } = options;
+  if (orientation !== 'any' && orientation !== 'portrait' && orientation !== 'landscape')
+    throw invalid("orientation is 'any', 'portrait' or 'landscape'");
   if (
     options.insets !== undefined &&
     (options.insets === null ||
@@ -1023,6 +1068,7 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
 
   // The canvas: the caller's as it stands, or one of our own in a holder it is fitted into.
   const embedded = options.parent !== undefined || options.canvas !== undefined;
+  const shape = orientation === 'portrait' && options.portrait !== undefined ? options.portrait : { width, height };
   let holder: HTMLElement | undefined,
     canvas = driver?.surface ?? options.canvas;
   if (canvas === undefined) {
@@ -1034,8 +1080,11 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
         ? 'position:fixed;left:0;top:0;width:100%;height:100%;overflow:hidden'
         : 'position:relative;width:100%;overflow:hidden;' +
           // A parent with no height of its own is given the stage's shape.
-          (parent.clientHeight > 0 ? 'height:100%' : `aspect-ratio:${width}/${height}`);
-    holder.style.background = options.transparent === true ? 'transparent' : '#000';
+          (parent.clientHeight > 0 ? 'height:100%' : `aspect-ratio:${shape.width}/${shape.height}`);
+    // Bars are black. A stage that fills the window in whole units can leave less than one of them at its edges, which
+    // would be a black line there: that has the colour of the stage.
+    const around = fitAsked === 'contain' || wholeScale ? 0 : background;
+    holder.style.background = options.transparent === true ? 'transparent' : '#' + around.toString(16).padStart(6, '0');
     canvas = page.createElement('canvas');
     canvas.style.cssText = 'display:block;touch-action:none';
     if (!embedded) canvas.style.outline = 'none';
@@ -1045,8 +1094,24 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
   const surface = canvas;
 
   let api: PlayGame | undefined;
-  const deviceDensity = Number(globalThis.devicePixelRatio);
-  const playDensity = options.pixelRatio ?? (wholeScale ? 1 : deviceDensity > 0 ? Math.min(deviceDensity, 2) : 1);
+  const pageDensity = Number(globalThis.devicePixelRatio),
+    deviceDensity = pageDensity > 0 ? pageDensity : 1,
+    usualDensity = wholeScale ? 1 : Math.min(deviceDensity, 2);
+  const playDensity =
+    options.pixelRatio !== 'screen'
+      ? (options.pixelRatio ?? usualDensity)
+      : ((holder &&
+          screenDensity({
+            canvas: surface,
+            holder,
+            fit: fitAsked,
+            design: { width, height },
+            portrait: options.portrait,
+            orientation,
+            shape,
+            deviceRatio: deviceDensity
+          })) ??
+        usualDensity);
   const baseBrowser =
     driver?.game ??
     (await createBrowserGame({
@@ -1063,7 +1128,9 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
       autoStart: false,
       renderMode,
       keyboard: false,
-      ...(holder === undefined ? {} : { fit: fitAsked, fitTo: holder, ...(wholeScale ? { wholeScale } : {}) }),
+      ...(holder === undefined
+        ? {}
+        : { fit: fitAsked, fitTo: holder, orientation, ...(wholeScale ? { wholeScale } : {}) }),
       ...(options.portrait === undefined ? {} : { portrait: options.portrait }),
       ...(options.insets === undefined ? {} : { insets: options.insets }),
       ...(options.backend === undefined ? {} : { backend: options.backend }),
@@ -1200,16 +1267,27 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
     },
     ...(onError === undefined ? {} : { onError })
   });
+  // Set rather than given above, so that it reads back from the loop of an injected host that has no limit of its own.
+  if (frameRate !== undefined) playLoop.frameRate = frameRate;
   const browser: BrowserGame = Object.freeze({
     ...baseBrowser,
-    // The frame and the screen change with the window; these read the game's own.
+    // These change with the window, so they are read of the game's own each time they are asked for.
     get frame() {
       return baseBrowser.frame;
     },
     get screen() {
       return baseBrowser.screen;
     },
+    get unitsPerCssPixel() {
+      return baseBrowser.unitsPerCssPixel;
+    },
     loop: playLoop,
+    get frameRate() {
+      return playLoop.frameRate;
+    },
+    set frameRate(value: number | undefined) {
+      playLoop.frameRate = readFrameRate(value);
+    },
     dispose() {
       playLoop.dispose();
       stopMotions();
@@ -1463,12 +1541,17 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
   let pointerKind: string | undefined;
   const ownsLock = (): boolean => page?.pointerLockElement === surface;
   const mouse = playMouseButtons(surface, ownsLock);
+  // What the pointer moved by, along the stage's axes: on a turned canvas they are the page's the other way about.
+  const addMove = (event: PointerEvent): void => {
+    const by = stageMove(canvasTurn(surface), event.movementX, event.movementY);
+    if (finite(by.x)) point.dx += by.x;
+    if (finite(by.y)) point.dy += by.y;
+  };
   const moved = (event: PointerEvent): void => {
     touch.move(event);
     mouse.move(event);
     if (event.pointerType === 'mouse' && ownsLock()) {
-      if (finite(event.movementX)) point.dx += event.movementX;
-      if (finite(event.movementY)) point.dy += event.movementY;
+      addMove(event);
       seenMove = true;
       place(event);
       return;
@@ -1479,10 +1562,7 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
         : event.pointerType === 'touch' || event.buttons !== 0
     )
       return;
-    if (seenMove || page?.pointerLockElement === surface) {
-      if (finite(event.movementX)) point.dx += event.movementX;
-      if (finite(event.movementY)) point.dy += event.movementY;
-    }
+    if (seenMove || page?.pointerLockElement === surface) addMove(event);
     seenMove = true;
     place(event);
   };
@@ -1600,16 +1680,11 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
     toldControls = 0;
     try {
       const box = surface.getBoundingClientRect(),
-        across = box.width / shown.width,
-        down = box.height / shown.height;
+        turn = canvasTurn(surface);
       const canvas = { x: box.left, y: box.top, width: box.width, height: box.height };
       if (!(canvas.width > 0 && canvas.height > 0)) return;
-      const page = (r: { x: number; y: number; width: number; height: number }) => ({
-        x: box.left + r.x * across,
-        y: box.top + r.y * down,
-        width: r.width * across,
-        height: r.height * down
-      });
+      const page = (r: { x: number; y: number; width: number; height: number }) =>
+        pageRect(box, turn, shown.width, shown.height, r);
       const registered = new Set(tappable);
       const claims = options.semantics?.snapshot.nodes;
       const controls = collectNativeScreenControls({
@@ -1903,7 +1978,10 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
     if (typeof ResizeObserver === 'function') {
       // An observer's first notice tells the size the canvas already had, after the first frame may have been drawn
       // at it. A draw is asked for when the size is another than the last one known; unknown, it is.
-      const box = typeof surface.getBoundingClientRect === 'function' ? surface.getBoundingClientRect() : undefined;
+      const box =
+        typeof surface.getBoundingClientRect === 'function'
+          ? uprightSize(surface.getBoundingClientRect(), canvasTurn(surface))
+          : undefined;
       let knownWidth = box?.width ?? Number.NaN,
         knownHeight = box?.height ?? Number.NaN;
       resizeObserver = new ResizeObserver(entries => {
@@ -1943,6 +2021,8 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
    * of 8, which holds 192 calls of the shortest repeat; this guards a frame against a timer that would never end it.
    */
   const MOST_REPEATS_PER_STEP = 1000;
+  /** Seconds of steps round when they are added up, so three sixtieths of a second may come to a little less than 0.05. */
+  const ROUNDING = 1e-6;
   const timer = (seconds: number, callback: () => void, repeat: boolean): (() => void) => {
     if (!finite(seconds) || seconds < 0 || typeof callback !== 'function')
       throw invalid('a timer is a number of seconds, 0 or more, and a function');
@@ -2197,12 +2277,12 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
         timers = [];
         for (let index = 0; index < due.length; index++) {
           const entry = due[index]!;
-          for (let calls = 0; entry.live && entry.at <= time; calls++) {
+          for (let calls = 0; entry.live && entry.at <= time + ROUNDING; calls++) {
             if (entry.every <= 0) entry.live = false;
             else if (calls < MOST_REPEATS_PER_STEP) entry.at += entry.every;
             else {
               // More than a step should hold: the rest of the calls due now are left out, and the next comes in phase.
-              entry.at += Math.floor((time - entry.at) / entry.every + 1) * entry.every;
+              entry.at += Math.floor((time + ROUNDING - entry.at) / entry.every + 1) * entry.every;
               break;
             }
             entry.callback();
@@ -2398,6 +2478,12 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
     },
     set timeScale(value: number) {
       if (finite(value) && value >= 0) timeScale = Math.min(value, 8);
+    },
+    get frameRate() {
+      return playLoop.frameRate;
+    },
+    set frameRate(value: number | undefined) {
+      playLoop.frameRate = readFrameRate(value);
     },
     get fontFamily() {
       return fontFamily;
@@ -2947,7 +3033,7 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
       return { x: at.x - shown.designRect.x, y: at.y - shown.designRect.y };
     },
     cssScale() {
-      const box = surface.getBoundingClientRect();
+      const box = uprightSize(surface.getBoundingClientRect(), canvasTurn(surface));
       return { x: box.width / browser.frame.width, y: box.height / browser.frame.height };
     },
     allowFloating: () => !disposed && !paused && !widgets.asking && !views.modalActive,

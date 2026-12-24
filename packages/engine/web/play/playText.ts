@@ -6,14 +6,33 @@
 import { EgretError } from '@egret/runtime';
 import { Sprite } from '@egret/engine';
 import type { DisplayObject, Scope } from '@egret/engine';
-import type { BrowserGame, BrowserGameAtlasLabel } from '../game.js';
+import type { BrowserGame, BrowserGameAtlasLabel, BrowserGameLabelOptions } from '../game.js';
+import { textDensity } from '../game/browserGameDensity.js';
 import { cssFontFamilies, firstCssFontFamily } from '../text/cssFontFamilies.js';
+import { inkReach } from '../text/textInk.js';
 import { verticalPlayWords } from './playWidgets.js';
 
+type TextShadow = NonNullable<BrowserGameLabelOptions['shadow']>;
 const invalid = (why: string): EgretError => new EgretError('PLAY_OPTIONS_INVALID', { cause: new Error(why) });
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const colour = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 0xffffff;
+const within = (value: unknown, low: number, high: number): value is number =>
+  finite(value) && value >= low && value <= high;
+/** How far an outline may reach past the letters, as the text cache takes it. */
+const strokeWidth = (value: unknown): value is number => within(value, 0, 512);
+/** A shadow with every part of it, kept from later changes; undefined for what is not one. */
+function textShadow(value: unknown): Required<TextShadow> | undefined {
+  if (value === null || typeof value !== 'object') return undefined;
+  const { color, alpha = 1, offsetX = 0, offsetY = 0, blur = 0 } = value as Partial<TextShadow>;
+  return colour(color) &&
+    within(alpha, 0, 1) &&
+    within(offsetX, -512, 512) &&
+    within(offsetY, -512, 512) &&
+    within(blur, 0, 128)
+    ? Object.freeze({ color, alpha, offsetX, offsetY, blur })
+    : undefined;
+}
 /**
  * The device pixels of words that the texts hidden on the stage keep drawn, ready to show: those last shown are kept
  * first, and the rest give their words back until they are shown. Four MiB of pixels, a page of the shared pages.
@@ -27,7 +46,7 @@ export function playFontFamily(value: unknown): string {
   return value;
 }
 
-/** Text to show: where, how large, its color and alignment, whether bold, its layer, baseline and locale. */
+/** Text to show: where, how large, its color, outline, shadow and alignment, whether bold, its layer and locale. */
 export interface PlayTextOptions {
   readonly x?: number;
   readonly y?: number;
@@ -35,6 +54,18 @@ export interface PlayTextOptions {
   readonly size?: number;
   /** White unless given. */
   readonly color?: number;
+  /**
+   * An outline around the letters: how far it reaches past them, from 0 to 512 stage units. None unless given. It and
+   * the shadow are drawn around the letters, which stand where they stand without them.
+   */
+  readonly stroke?: number;
+  /** The colour of the outline. Black unless given. */
+  readonly strokeColor?: number;
+  /**
+   * A shadow under the letters and their outline: its `color`, its `alpha` from 0 to 1, how far right and down it
+   * falls (`offsetX`, `offsetY`) and how soft it is (`blur`, 0 to 128), in stage units. None unless given.
+   */
+  readonly shadow?: BrowserGameLabelOptions['shadow'];
   /** Which part of the words `x` is: their left end (the default), their middle or their right end. */
   readonly align?: 'left' | 'center' | 'right';
   readonly bold?: boolean;
@@ -67,13 +98,18 @@ export interface PlayTextOptions {
    */
   readonly vertical?: boolean | { readonly column?: number };
 }
+/** What of a text's look can be set after it is made. */
+type TextLook = Pick<PlayTextOptions, 'color' | 'size' | 'stroke' | 'strokeColor' | 'shadow'>;
 /** A line of text: a sprite to place, fade, tween and remove like any other, with words that can be changed. */
 export class PlayText extends Sprite {
   #text: string;
   #color: number;
   #size: number;
+  #stroke: number;
+  #strokeColor: number;
+  #shadow: Required<TextShadow> | undefined;
   #changed: (text: string) => void;
-  #styled: (style: { readonly color?: number; readonly size?: number }) => void;
+  #styled: (style: TextLook) => void;
   #readReady: () => Promise<void>;
   #ended: () => void;
   public constructor(
@@ -81,15 +117,19 @@ export class PlayText extends Sprite {
     changed: (text: string) => void,
     color = 0xffffff,
     size = 24,
-    styled: (style: { readonly color?: number; readonly size?: number }) => void = () => {},
+    styled: (style: TextLook) => void = () => {},
     readReady: () => Promise<void> = () => Promise.resolve(),
-    ended: () => void = () => {}
+    ended: () => void = () => {},
+    outline: Pick<TextLook, 'stroke' | 'strokeColor' | 'shadow'> = {}
   ) {
     super();
     this.#text = text;
     this.#changed = changed;
     this.#color = color;
     this.#size = size;
+    this.#stroke = outline.stroke ?? 0;
+    this.#strokeColor = outline.strokeColor ?? 0;
+    this.#shadow = textShadow(outline.shadow);
     this.#styled = styled;
     this.#readReady = readReady;
     this.#ended = ended;
@@ -136,6 +176,43 @@ export class PlayText extends Sprite {
     if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value === this.#size) return;
     this.#size = value;
     this.#styled({ size: value });
+  }
+  /** How far the outline reaches past the letters; 0 is none. What is not from 0 to 512 is not taken. */
+  public get stroke(): number {
+    return this.#stroke;
+  }
+  public set stroke(value: number) {
+    if (!strokeWidth(value) || value === this.#stroke) return;
+    this.#stroke = value;
+    this.#styled({ stroke: value });
+  }
+  /** The colour of the outline, `0xRRGGBB`, kept while there is none. What is not a colour is not taken. */
+  public get strokeColor(): number {
+    return this.#strokeColor;
+  }
+  public set strokeColor(value: number) {
+    if (!colour(value) || value === this.#strokeColor) return;
+    this.#strokeColor = value;
+    if (this.#stroke > 0) this.#styled({ strokeColor: value });
+  }
+  /** The shadow under the letters and their outline; `undefined` takes it away. What is not a shadow is not taken. */
+  public get shadow(): TextShadow | undefined {
+    return this.#shadow;
+  }
+  public set shadow(value: TextShadow | undefined) {
+    const next = textShadow(value),
+      now = this.#shadow;
+    if (value !== undefined && next === undefined) return;
+    if (
+      next?.color === now?.color &&
+      next?.alpha === now?.alpha &&
+      next?.offsetX === now?.offsetX &&
+      next?.offsetY === now?.offsetY &&
+      next?.blur === now?.blur
+    )
+      return;
+    this.#shadow = next;
+    this.#styled({ shadow: next });
   }
 }
 
@@ -198,6 +275,8 @@ export function createPlayTexts(context: PlayTextsContext): PlayTexts {
     disposed,
     made
   } = context;
+  // Pixels for a unit in the pictures of words, which the canvas may have more or fewer of.
+  const rasterDensity = textDensity(playDensity);
   // A promise published before code that may change or end the text runs.
   function pending() {
     let resolve!: () => void, reject!: (cause: unknown) => void;
@@ -207,10 +286,14 @@ export function createPlayTexts(context: PlayTextsContext): PlayTexts {
     });
     return { promise, resolve, reject };
   }
+  interface Size {
+    readonly width: number;
+    readonly height: number;
+  }
   /** What a text's words take, as the text cache will draw them, measured as the text is made. */
   interface Measured {
-    /** The box the words are laid out in: what `align` and `baseline` place. */
-    readonly content: { readonly width: number; readonly height: number };
+    /** The box the letters are laid out in: what `align` and `baseline` place. An outline and a shadow reach past it. */
+    readonly content: Size;
     /** The picture of the words in their own units, or undefined for words without ink. */
     readonly picture:
       | { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
@@ -225,6 +308,8 @@ export function createPlayTexts(context: PlayTextsContext): PlayTexts {
     readonly italic: boolean;
     readonly lineHeight: number;
     readonly locale: string;
+    readonly stroke: number;
+    readonly shadow: TextShadow | undefined;
   }
   // Match the atlas provider, placing each line's ink on the pixels of the game's density.
   let ruler: CanvasRenderingContext2D | null | undefined;
@@ -278,21 +363,23 @@ export function createPlayTexts(context: PlayTextsContext): PlayTexts {
       }
       const height = lines.length * style.lineHeight;
       if (!ink) return { content: { width: advance, height }, picture: undefined, pixels: 0 };
-      // The plan of the text cache: the ink on the device's pixels, two clear pixels around it.
-      const pixelLeft = Math.floor(left * playDensity) - 2,
-        pixelTop = Math.floor(top * playDensity) - 2,
-        pixelWidth = Math.ceil(right * playDensity) + 2 - pixelLeft,
-        pixelHeight = Math.ceil(bottom * playDensity) + 2 - pixelTop;
+      // The plan of the text cache: the ink, its outline and its shadow on the device's pixels, two clear pixels around
+      // them. A host that measures for itself draws no shadow.
+      const reach = inkReach(style.stroke, native ? undefined : style.shadow),
+        pixelLeft = Math.floor((left - reach.left) * rasterDensity) - 2,
+        pixelTop = Math.floor((top - reach.top) * rasterDensity) - 2,
+        pixelWidth = Math.ceil((right + reach.right) * rasterDensity) + 2 - pixelLeft,
+        pixelHeight = Math.ceil((bottom + reach.bottom) * rasterDensity) + 2 - pixelTop;
       return {
         content: {
           width: Math.max(advance, right) - Math.min(0, left),
           height: Math.max(height, bottom) - Math.min(0, top)
         },
         picture: {
-          x: pixelLeft / playDensity,
-          y: pixelTop / playDensity,
-          width: pixelWidth / playDensity,
-          height: pixelHeight / playDensity
+          x: pixelLeft / rasterDensity,
+          y: pixelTop / rasterDensity,
+          width: pixelWidth / rasterDensity,
+          height: pixelHeight / rasterDensity
         },
         pixels: pixelWidth * pixelHeight
       };
@@ -358,6 +445,14 @@ export function createPlayTexts(context: PlayTextsContext): PlayTexts {
     if (!Number.isInteger(fontWeight) || fontWeight < 1 || fontWeight > 1000 || typeof italic !== 'boolean')
       throw invalid('fontWeight is an integer from 1 to 1000, italic is true or false');
     if (!finite(size) || size <= 0 || !colour(color)) throw invalid('a text has a size above 0 and a colour');
+    const { stroke = 0, strokeColor = 0 } = o;
+    if (!strokeWidth(stroke) || !colour(strokeColor))
+      throw invalid('stroke is a width from 0 to 512 and strokeColor a colour');
+    const shadow = textShadow(o.shadow);
+    if (o.shadow !== undefined && shadow === undefined)
+      throw invalid(
+        'shadow is { color } with an alpha from 0 to 1, offsetX and offsetY from -512 to 512, blur from 0 to 128'
+      );
     if (align !== 'left' && align !== 'center' && align !== 'right')
       throw invalid("align is 'left', 'center' or 'right'");
     const vertical = o.vertical;
@@ -388,6 +483,7 @@ export function createPlayTexts(context: PlayTextsContext): PlayTexts {
       alignRaster = false,
       wasAligned = false,
       onceOnStage = false,
+      restyled = false,
       rasterReleasedAfterFailure = false;
     const round = generation();
     const newRevision = () => {
@@ -422,25 +518,31 @@ export function createPlayTexts(context: PlayTextsContext): PlayTexts {
         const bounds = label?.bounds;
         return bounds === undefined
           ? 0
-          : Math.ceil(bounds.width * playDensity) * Math.ceil(bounds.height * playDensity);
+          : Math.ceil(bounds.width * rasterDensity) * Math.ceil(bounds.height * rasterDensity);
       },
       seen: looks
     };
-    // The size of the words now, measured in their font: the box the text takes until a picture of them stands in it.
-    const measureNow = (words: string, wordsSize: number): Measured | undefined =>
-      measureWords(drawn(words), {
+    // The size of drawn words in a look, measured in their font: the box the text takes until a picture of them stands
+    // in it.
+    const measureNow = (
+      words: string,
+      look: { readonly size: number; readonly stroke: number; readonly shadow: TextShadow | undefined }
+    ): Measured | undefined =>
+      measureWords(words, {
         family: fontFamily,
-        size: wordsSize,
+        size: look.size,
         weight: fontWeight,
         italic,
-        lineHeight: wordsSize * (upright ? 1.1 : 1.25),
-        locale
+        lineHeight: look.size * (upright ? 1.1 : 1.25),
+        locale,
+        stroke: look.stroke,
+        shadow: look.shadow
       });
-    let measured = measureNow(String(given), size),
+    let measured = measureNow(drawn(String(given)), { size, stroke, shadow }),
       box: Sprite | undefined,
       boxed: Measured['picture'];
     // Where the words are placed in the text: by `align` and `baseline`, from the box they are laid out in.
-    const offset = (content: { readonly width: number; readonly height: number }) => ({
+    const offset = (content: Size) => ({
       x: align === 'center' ? -content.width / 2 : align === 'right' ? -content.width : 0,
       y: o.baseline === 'middle' ? -content.height / 2 : 0
     });
@@ -483,8 +585,9 @@ export function createPlayTexts(context: PlayTextsContext): PlayTexts {
     // origin by half a physical pixel, producing inconsistent sampling (notably missing stems at density 1).
     // Snap only the atlas display, in device pixels, not the authored PlayText/layout position. Keep the transform
     // continuous in the world or under rotated/skewed parents. Reapply after scroll, layout or surface size changes.
+    let laidOut: Size | undefined;
     const position = (made: BrowserGameAtlasLabel): void => {
-      const at = offset(made.bounds);
+      const at = offset(laidOut ?? made.bounds);
       let x = at.x,
         y = at.y;
       if (alignRaster && made.display.numChildren > 0) {
@@ -513,6 +616,12 @@ export function createPlayTexts(context: PlayTextsContext): PlayTexts {
     };
     const showLabel = (made: BrowserGameAtlasLabel): void => {
       if (made.display.parent !== node) node.addChildAt(made.display, 0);
+      // The label's bounds take in an outline and a shadow, which must not move the letters: the letters' own box
+      // places them. The label can be a step behind the words of a text that keeps its last ones.
+      laidOut =
+        node.stroke === 0 && node.shadow === undefined
+          ? undefined
+          : (made.text === drawn(node.text) ? measured : measureNow(made.text, node))?.content;
       position(made);
       made.display.visible = true;
       fitBox();
@@ -570,7 +679,7 @@ export function createPlayTexts(context: PlayTextsContext): PlayTexts {
         next => {
           if (gone) return;
           const latest = drawn(next);
-          measured = measureNow(next, node.size);
+          measured = measureNow(latest, node);
           const keep =
             retainLastText && rasterActive && label !== undefined && /\S/u.test(label.text) && /\S/u.test(latest);
           // Preserve the one underlying flight, but reject every superseded public revision as before.
@@ -594,9 +703,12 @@ export function createPlayTexts(context: PlayTextsContext): PlayTexts {
         size,
         style => {
           if (gone) return;
-          if (style.size !== undefined) measured = measureNow(node.text, style.size);
+          // A colour takes no more room than another.
+          if (style.color === undefined && style.strokeColor === undefined)
+            measured = measureNow(drawn(node.text), node);
           changeRevision();
           if (label === undefined) {
+            restyled = true;
             fitBox();
             return;
           }
@@ -604,9 +716,7 @@ export function createPlayTexts(context: PlayTextsContext): PlayTexts {
           label.set({
             // A retained text revision may still be queued when a strict style change supersedes it.
             ...(retainLastText && label.text !== drawn(node.text) ? { text: drawn(node.text) } : {}),
-            ...(style.color === undefined ? {} : { color: style.color }),
-            ...(style.size === undefined ? {} : { fontSize: style.size }),
-            ...(style.size !== undefined && upright ? { lineHeight: style.size * 1.1 } : {})
+            ...labelLook()
           });
           if (rasterReleasedAfterFailure && rasterActive) {
             rasterReleasedAfterFailure = false;
@@ -615,9 +725,20 @@ export function createPlayTexts(context: PlayTextsContext): PlayTexts {
           settle();
         },
         () => revision.promise,
-        removeText
+        removeText,
+        { stroke, strokeColor, shadow }
       )
     );
+    /** The look of the text now, as its label takes it. */
+    const labelLook = () => ({
+      fontSize: node.size,
+      // A column's characters stand one under another, as close as their size.
+      ...(upright ? { lineHeight: node.size * 1.1 } : {}),
+      color: node.color,
+      strokeWidth: node.stroke,
+      strokeColor: node.strokeColor,
+      shadow: node.shadow
+    });
     node.x = finite(o.x) ? o.x : 0;
     node.y = finite(o.y) ? o.y : 0;
     into.addChild(node);
@@ -691,10 +812,7 @@ export function createPlayTexts(context: PlayTextsContext): PlayTexts {
     browser
       .createAtlasLabel({
         text: drawn(words),
-        fontSize: size,
-        // A column's characters stand one under another, as close as their size.
-        ...(upright ? { lineHeight: size * 1.1 } : {}),
-        color,
+        ...labelLook(),
         fontFamily,
         fontWeight,
         italic,
@@ -715,12 +833,10 @@ export function createPlayTexts(context: PlayTextsContext): PlayTexts {
           if (node.text !== words && !(retainLastText && rasterActive && /\S/u.test(words) && /\S/u.test(node.text)))
             made.text = drawn(node.text);
           // What was set while the words were being made.
-          if (node.color !== color || node.size !== size)
+          if (restyled)
             made.set({
               ...(retainLastText && made.text !== drawn(node.text) ? { text: drawn(node.text) } : {}),
-              color: node.color,
-              fontSize: node.size,
-              ...(upright ? { lineHeight: node.size * 1.1 } : {})
+              ...labelLook()
             });
           settle();
         },

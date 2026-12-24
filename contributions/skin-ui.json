@@ -1,0 +1,158 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/web/skin.ts",
+      "originRole": "First-party optional browser entry for interfaces that wear a game's own pictures; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/skin/box.ts",
+      "originRole": "First-party boxes of the skin UI that place what they hold, and the screens as large as the window; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/skin/button.ts",
+      "originRole": "First-party buttons, switches and radio buttons of the skin UI, and what a skin gives back to them; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/skin/digits.ts",
+      "originRole": "First-party words of the skin UI in a bitmap font; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/skin/input.ts",
+      "originRole": "First-party text boxes of the skin UI, typed in through the platform's own field or WeChat's keyboard; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/skin/label.ts",
+      "originRole": "First-party words of the skin UI: outlines, broken lines, links and stretches of another style; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/skin/layout.ts",
+      "originRole": "First-party rows, columns and grids of the skin UI, worked out from numbers alone; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/skin/list.ts",
+      "originRole": "First-party lists of the skin UI that make the rows in sight and use them again; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/skin/moves.ts",
+      "originRole": "First-party timed changes of the skin UI that go on while the game is paused; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/skin/pages.ts",
+      "originRole": "First-party pages, tabs and described motions of the skin UI; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/skin/part.ts",
+      "originRole": "First-party parts of the skin UI: their size, their place in the box around them and what they own; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/skin/picture.ts",
+      "originRole": "First-party pictures of the skin UI: stretched, sliced, repeated or clipped; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/skin/pictures.ts",
+      "originRole": "First-party loading of the pictures and bitmap fonts of the skin UI, and pages that small pictures share; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/skin/popup.ts",
+      "originRole": "First-party windows over a shade and toasts of the skin UI; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/skin/range.ts",
+      "originRole": "First-party bars and sliders of the skin UI; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/skin/scroll.ts",
+      "originRole": "First-party scroll areas and scroll bars of the skin UI, with dragging, throwing and the wheel; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/skin/shape.ts",
+      "originRole": "First-party filled and outlined rectangles of the skin UI; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/skin/text.ts",
+      "originRole": "First-party line breaking, styles and markup of the words of the skin UI, apart from any stage; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/skin/touch.ts",
+      "originRole": "First-party decision of which part of the skin UI a touch belongs to; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/skin/ui.ts",
+      "originRole": "First-party interface object of the skin UI: its options, its plain looks and the making of every part; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/skin.mjs",
+      "originRole": "First-party boundary of the skin UI entry: its exports, its modules and what they may import; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/web/skin-ui.test.mjs",
+      "originRole": "First-party public behavior tests of the skin UI with a genuine engine, clock and pointer input and a game object of their own; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/types/skin-ui.json",
+      "originRole": "First-party strict compiler configuration for the skin UI entry; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/types/skin-ui.ts",
+      "originRole": "First-party positive and negative public type checks of the skin UI entry; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/en/docs/skin-ui.md",
+      "originRole": "First-party English guide to the skin UI: placing, skins, controls, touches, a map from EUI and what was checked; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/skin-ui.md",
+      "originRole": "First-party Chinese guide to the skin UI: placing, skins, controls, touches, a map from EUI and what was checked; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "guide/cards/input/skin-ui.txt",
+      "originRole": "First-party guide card on buttons, panels and menus that wear a game's own pictures; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "guide/cards/input/skin-lists.txt",
+      "originRole": "First-party guide card on scrolling lists, bags, tabs and pages of the skin UI; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "guide/cards/input/skin-windows.txt",
+      "originRole": "First-party guide card on windows, toasts, text boxes, bars and sliders of the skin UI; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "guide/cards/input/eui-to-skin-ui.txt",
+      "originRole": "First-party guide card on what EUI controls and EXML skins become in the skin UI; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "changes/skin-ui.json",
+      "originRole": "First-party bilingual release note for the skin UI entry; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/skin-ui.md",
+      "zh": "knowledge-base/Cns/docs/skin-ui.md"
+    }
+  ]
+}

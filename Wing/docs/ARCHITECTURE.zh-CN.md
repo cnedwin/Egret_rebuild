@@ -166,6 +166,7 @@ Wing/
 2. **微信/抖音小游戏真机零报错机制**：
    - `egret7-weapp-adapter.js` 抢先保留第一次 `wx.createCanvas()` 作为 `__WING_WEAPP_MAIN_CANVAS__`，确保 `egret2d` 内部创建文字测量画布时不抢占主屏显示顺位；
    - 完整实现 `Reflect.apply` 原型链属性描述符、`WebGLRenderingContext` 帧缓冲位深/精度归一化、`DOMException` / `AbortController` 文本中断和 `wx.onTouch* -> PointerEvent` 捕获映射；
+   - 二维游戏按设计比例显示，避开平台的胶囊按钮，触点按同一个矩形换算。游戏写了 `wholeWindow` 时，`wingPlay` 让引擎在与窗口同样大的元素里创建画布，按游戏的 `fit` 摆放，并跟随窗口变化。这个元素、像素密度和 `game.safe` 用到的边距由 `exporter.mjs` 的 `installWechatHost` 给出。引擎沿用游戏启动时的像素密度，画布如果会超过单边 4096 像素，或大到容不下铺满画面的效果，这个元素就只取窗口中间的一块。平台没有给全胶囊和安全区信息时，适配层只为这种游戏补上；
    - 导出前自动预烘焙 `atlas-0.png` + `atlas-0.json`，保证 `subpackages/assets/` 内零 `.svg` 文件残留。
 3. **免环境桌面端与热更新安全性**：
    - `desktop/win32/EgretWingLauncher.cs` 内嵌 Watchdog 守护线程，通过 `--no-open` 启动内嵌 `runtime/node.exe`，子进程崩溃后 `<0.6s` 自动重生并上报 `watchdogRestarts`；

@@ -23,8 +23,10 @@ Five things change in every file. Knowing them saves most of the guessing.
 | `egret.runEgret({ ... })` and a `Main` document class | `await createBrowserGame({ canvas, width, height, update })` from `@egret/engine/web/game` | See [one call for a game in a page](browser-game.md) |
 | `this.stage` | `game.stage`, or `engine.stage` | One stage for an Engine |
 | `stage.stageWidth`, `stage.stageHeight` | The `width` and `height` you gave | The stage has a fixed size in its own units |
-| `scaleMode` in `index.html` | `fit` of `createBrowserGame`: `'contain'` (showAll), `'cover'` (noBorder), `'stretch'` (exactFit), and `'fixedWidth'`, `'fixedHeight'`, `'fixedNarrow'`, `'fixedWide'` by the same names | With the fixed modes the stage's size follows the window: read `game.screen` and listen with `game.onScreenChange`. `noScale` is not there. `orientation` is the page's to set. See [Fitting a stage to a screen](screen-fit.md) |
+| `scaleMode` in `index.html` | `fit` of `createBrowserGame`: `'contain'` (showAll), `'cover'` (noBorder), `'stretch'` (exactFit), and `'fixedWidth'`, `'fixedHeight'`, `'fixedNarrow'`, `'fixedWide'` by the same names | With the fixed modes the stage's size follows the window: read `game.screen` and listen with `game.onScreenChange`. `noScale` is not there. See [Fitting a stage to a screen](screen-fit.md) |
+| `data-orientation` in `index.html` | `orientation` of `play` or `createBrowserGame`: `'landscape'`, `'portrait'`, and `'any'` for `auto` | A phone held the other way shows the game turned the same way as in Egret 5. Beside a mouse the game stays upright, in the middle of the window. `landscapeFlipped` is not there: `'landscape'` turns the other way. See [A game made for one orientation](screen-fit.md#a-game-made-for-one-orientation) |
 | `egret.startTick(fn)`, `Event.ENTER_FRAME` | `update(seconds)` of `createBrowserGame` or of [the frame loop](frame-loop.md) | `seconds` is the time since the step before, at most 0.1 |
+| `data-frame-rate` in `index.html`, `stage.frameRate` | `frameRate` of `play` or `createBrowserGame`, and `game.frameRate` while it runs, in engines after 7.4.0 | The most frames a second, from 10 to 1000. Without it the game steps on every frame of the display, 120 times a second on a 120 Hz phone, so give the number the old page had. Code that moved something by a fixed amount in each `ENTER_FRAME` should go by `seconds`. See [Fewer frames a second](play.md#fewer-frames-a-second) |
 | `new egret.Timer(1000, 5)` with `TimerEvent.TIMER` and `TIMER_COMPLETE` | `createTimer(engine, scope, 1, 5).onTimer(count => …).onComplete(() => …).start()` | From `@egret/engine`. Seconds, not milliseconds. It runs on the Engine's clock, so it holds while the clock is paused, and ends with its scope. `stop`, `reset`, `delay`, `repeatCount`, `currentCount` and `running` are there. A frame longer than the delay makes every call it owes |
 | `egret.setTimeout(fn, this, 500)`, `egret.clearTimeout(key)` | `const later = after(engine, scope, 0.5, fn)`; `later.cancel()` | From `@egret/engine`, on the Engine's clock |
 | `egret.getTimer()` | `performance.now()`, or sum the `seconds` of `update` | |
@@ -49,7 +51,7 @@ Five things change in every file. Knowing them saves most of the guessing.
 | `touchEnabled`, `touchChildren` | The same names | A touch enabled object is hit on what it draws: its shapes' triangles, its rectangles, its bitmap's rectangle. `hitArea`, when set, is used instead |
 | `hitTestPoint` | `stage.hitTest(x, y)` | |
 | `localToGlobal`, `globalToLocal` | The same names | They return `{ x, y }` |
-| `egret.Point`, `egret.Rectangle`, `egret.Matrix` | `Point`, `Rectangle`, `Matrix` from `@egret/engine` | Their methods as before: `clone`, `distance`, `polar`, `contains`, `intersection`, `union`, `concat`, `invert`, `rotate`, `transformPoint`, `createGradientBox` and the rest. Angles in radians. Each is also a plain object the engine takes, `{ x, y }`, `{ x, y, width, height }` or `{ a, b, c, d, tx, ty }`, so it can be passed where one is asked for |
+| `egret.Point`, `egret.Rectangle`, `egret.Matrix` | `Point`, `Rectangle`, `Matrix` from `@egret/engine` | Their methods as before: `clone`, `distance`, `polar`, `contains`, `intersection`, `union`, `concat`, `invert`, `rotate`, `transformPoint`, `createGradientBox` and the rest. Only `append` and `prepend` of a matrix have changed places: `append` now adds a change after the ones that are there, as `concat` does, and `prepend` adds it before them. Angles in radians. Each is also a plain object the engine takes, `{ x, y }`, `{ x, y, width, height }` or `{ a, b, c, d, tx, ty }`, so it can be passed where one is asked for |
 
 ## Drawing
 
@@ -120,7 +122,7 @@ Edges are not smoothed, and a curve is drawn as straight pieces. See the [graphi
 | Egret 5 | Now | Notes |
 | --- | --- | --- |
 | `eui.Button`, `eui.ToggleButton`, `eui.HSlider`, `eui.Scroller`, `eui.List` | Controls of `@egret/engine/ui`: `createActionControl`, `createToggleControl`, `createRangeControl`, `createScrollControl`, lists | See [UI controls](ui-controls.md). Controls give behaviour; you draw their look |
-| EXML skins, `eui.Skin`, data binding | Not there | Build the tree in code |
+| EXML skins, `eui.Skin`, `eui.Group` with its layouts, `eui.List`, `eui.ViewStack` | `createSkinUi` from `@egret/engine/web/skin`: controls wear skins, and boxes place what they hold | See [the skin UI](skin-ui.md#coming-from-eui) for what each control and attribute becomes. There is no data binding: write a value where it changes |
 | `eui.Group` with `HorizontalLayout`, `VerticalLayout` | `planLinearLayout` from `@egret/engine/layout` | |
 | `eui.UILayer`, popups | `createUiLayerManager` | See [UI layers](ui-layers.md) |
 | `egret.Sound`, `SoundChannel` | `createAudioMixer` from `@egret/engine/audio`, played by `createBrowserAudio` from `@egret/engine/web/audio` | See [audio](audio.md) |

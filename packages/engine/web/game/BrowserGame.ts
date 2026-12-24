@@ -22,7 +22,7 @@ import type { BrowserGameStaticLayers } from '../shared/browserStaticLayers.js';
 import { createGameTextures } from './BrowserGameTextures.js';
 import { readBrowserKtx2Options } from '../ktx2/ktx2Textures.js';
 import type { BrowserKtx2Options } from '../ktx2/BrowserKtx2.js';
-import { createGameFrameUsage } from './browserGameFrameUsage.js';
+import { createGameFrameUsage, heldTooMuch } from './browserGameFrameUsage.js';
 import type { BrowserGameFrameUsage, BrowserGameWarning } from './browserGameFrameUsage.js';
 import type { StaticGraphicsTextureOptions } from '../shared/staticGraphicsTexture.js';
 import { boundsOf } from '../internal/stageQueries.js';
@@ -46,6 +46,7 @@ type BrowserGameHoverInput = ReturnType<typeof createBrowserHoverInput>;
 import { createBrowserStatsPanel } from './BrowserStatsPanel.js';
 import type { BrowserStatsPanel } from './BrowserStatsPanel.js';
 import { planScreen } from '../screen.js';
+import { canvasTurn, stagePoint, uprightSize } from '../shared/canvasTurn.js';
 import { fitGameCanvas } from './browserGameScreen.js';
 import type { ScreenFit, ScreenInsets, ScreenPlan, ScreenSize, ScreenUiScale } from '../screen.js';
 import type { SharedWebGL2StartupTiming, SharedWebGL2PageBatching } from '../webgl2.js';
@@ -93,7 +94,7 @@ export interface BrowserGameStartupTiming {
   readonly firstSubmitMs?: number;
   readonly webgl2?: SharedWebGL2StartupTiming;
 }
-/** A loop sample with the game's image-budget refusal distinguished from a submitted frame. */
+/** A loop sample with a frame refused for holding too much distinguished from a submitted frame. */
 export interface BrowserGameFrameTiming extends Omit<BrowserFrameTiming, 'outcome'> {
   readonly outcome: Exclude<BrowserFrameTiming['outcome'], 'rendered'> | 'submitted' | 'refused';
   /** Only for this loop's own submitted frame with measureSharedFrames enabled. */
@@ -128,6 +129,7 @@ export interface BrowserGameOptions {
   readonly blendSpace?: 'linear' | 'srgb';
   /**
    * Whether render effects are drawn: blurs, colour matrices, glows, outlines, and masks of images or of shapes.
+   * A frame has at most 32 nodes with one, nested at most 4 deep; one with more is not drawn, and the loop goes on.
    * Off unless given; a frame with an effect is refused without it.
    */
   readonly effects?: boolean;
@@ -135,6 +137,12 @@ export interface BrowserGameOptions {
   readonly staticLayers?: boolean;
   /** On demand retains the last frame until visual, screen, native-generation or explicit invalidation changes. */
   readonly renderMode?: BrowserGameRenderMode;
+  /**
+   * The most steps and frames a second, a number from 10 to 1000: 30 spares a phone's battery and keeps it cooler. It
+   * sets how often the game steps, not how fast it goes: `update` is given the time since the step before. Without it
+   * every frame of the display is one, 120 a second on a 120 Hz screen. `game.frameRate` changes it later.
+   */
+  readonly frameRate?: number | undefined;
   /** Opt-in Canvas text work budget (milliseconds between display frames, > 0 and <= 16). */
   readonly textWorkBudgetMs?: number;
   /** With a budget, pace new Canvas jobs only while this predicate returns true. */
@@ -159,8 +167,9 @@ export interface BrowserGameOptions {
   readonly onError?: (error: unknown) => void;
   /**
    * Told of what a game should know before it shows: a frame near its limit of images, a frame not drawn for holding
-   * more, a label whose words could not be drawn. Each is told when it begins, not on every frame. Without it they are
-   * not told: the engine writes nothing to the console.
+   * more images, effects or shapes than a frame may, a label whose words could not be drawn. Each is told when it
+   * begins, not on every frame. Without it they are not told: the engine writes nothing to the console. A game that is
+   * to stop where a frame holds too much stops here.
    */
   readonly onWarning?: (warning: BrowserGameWarning) => void;
   /** Touch, mouse and pen on display objects, and the keyboard. Both are made unless false is given. */
@@ -191,6 +200,17 @@ export interface BrowserGameOptions {
    * `game.onScreenChange` tells of it.
    */
   readonly portrait?: ScreenSize;
+  /**
+   * The orientation the game is made for, with any fit other than "none". "any" unless given: the element is filled
+   * whatever its shape. With "portrait" or "landscape", an element of the other shape shows the game a quarter turned on
+   * a device whose main pointer is a finger, so that it fills the element and the player turns the device: the stage is
+   * planned for the element turned, "landscape" clockwise and "portrait" the other way. Input, `toStage`, the safe part,
+   * and the text fields, semantic tree and stats panel the engine lays over the canvas are turned with it; elements of
+   * the page's own over the canvas are not. Beside a mouse the game stays upright, in the largest box of its design's
+   * shape in the middle of the element. While text is typed in a field of the page the game stays turned, or not turned,
+   * as it was. In a mini-game the host turns the screen, and this changes nothing.
+   */
+  readonly orientation?: 'any' | 'portrait' | 'landscape';
   /**
    * What covers the edges of the element, in CSS pixels, for `game.screen.safe`. The page's own `safe-area-inset`
    * values unless given, which the page has when its viewport meta tag says `viewport-fit=cover`. A page whose
@@ -252,6 +272,11 @@ export interface BrowserGame {
    */
   onContextChange(listener: (change: 'lost' | 'restored') => void): () => void;
   readonly loop: BrowserFrameLoop;
+  /**
+   * The most steps and frames a second, as the option `frameRate` gives it, or undefined for every frame of the display.
+   * It can be set at any time. A number outside 10 to 1000 is refused.
+   */
+  frameRate: number | undefined;
   readonly pointer: PointerInput | undefined;
   readonly keyboard: KeyboardInput | undefined;
   /** The hover and wheel input, when `hover: true` was given. */
@@ -302,8 +327,8 @@ export interface BrowserGame {
   getFrameUsage(): BrowserGameFrameUsage;
   /**
    * Draws one frame as the game's loop draws it, for a loop of the game's own: it ends labels whose display is gone,
-   * measures what the frame holds, and leaves a frame of more images than a frame may hold undrawn, with a warning, and
-   * gives undefined for it. Other failures are thrown.
+   * measures what the frame holds, and leaves a frame of more images, effects or shapes than a frame may hold undrawn,
+   * with a warning, and gives undefined for it. Other failures are thrown.
    */
   drawFrame(frame: SharedFrameOptions2D): SharedRenderFrame2D | undefined;
   /**
@@ -346,6 +371,13 @@ const invalid = (): EgretError => new EgretError('BROWSER_GAME_OPTIONS_INVALID')
 const whole = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+/** The most frames a second, as given; what the loop would refuse is refused here, with the game's own code. */
+function readFrameRate(value: number | undefined): number | undefined {
+  if (value === undefined || (finite(value) && value >= 10 && value <= 1000)) return value;
+  throw new EgretError('BROWSER_GAME_OPTIONS_INVALID', {
+    cause: new Error('frameRate is a number from 10 to 1000 frames a second, or undefined for no limit')
+  });
+}
 
 // WebKit may discard a one-off frame or stop presenting after a backing resize. Chromium also advertises
 // AppleWebKit in its compatibility UA; these presentation policies apply only to WebKit.
@@ -613,11 +645,13 @@ function readGameOptions(options: BrowserGameOptions) {
     (options.inputMaxNodes !== undefined &&
       (!Number.isInteger(options.inputMaxNodes) || options.inputMaxNodes < 1 || options.inputMaxNodes > 65536)) ||
     !GAME_FITS.includes(options.fit ?? 'none') ||
+    (options.orientation !== undefined && !['any', 'portrait', 'landscape'].includes(options.orientation)) ||
     typeof wholeScale !== 'boolean' ||
     (wholeScale && (plannedFit(options.fit ?? 'none') === undefined || pixelRatio !== 1)) ||
     (options.fitTo !== undefined && (options.fitTo === null || typeof options.fitTo !== 'object'))
   )
     throw invalid();
+  const frameRate = readFrameRate(options.frameRate);
   let ktx2: BrowserKtx2Options | undefined;
   try {
     ktx2 = readBrowserKtx2Options(options.ktx2);
@@ -653,6 +687,7 @@ function readGameOptions(options: BrowserGameOptions) {
     blendSpace,
     enableEffects,
     renderMode,
+    frameRate,
     wholeScale,
     pixelRatio,
     planFor,
@@ -680,6 +715,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
     blendSpace,
     enableEffects,
     renderMode,
+    frameRate,
     wholeScale,
     pixelRatio,
     planFor,
@@ -743,7 +779,11 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
       engine = await createEngineForProfile(
         {
           host: staticCache?.adapter ?? host,
-          onDiagnostic: gameDiagnostics(onError, diagnostic => diagnostic.code === 'FRAME_RENDER_FAILED' && restoring())
+          // A frame that held too much is told as a warning, where it is refused.
+          onDiagnostic: gameDiagnostics(
+            onError,
+            ({ code, cause }) => code === 'FRAME_RENDER_FAILED' && (restoring() || heldTooMuch(cause) !== undefined)
+          )
         },
         SHARED_FRAME_PROFILE_2D
       );
@@ -782,6 +822,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
   let ready = engineOpened,
     firstSubmit: number | undefined;
   let loop: BrowserFrameLoop | undefined, stats: BrowserStatsPanel | undefined, disposal: Promise<void> | undefined;
+  let unfit = (): void => {};
   try {
     const scope = engine.createScope(),
       initialFrame: SharedFrameOptions2D = Object.freeze({ width, height, clearColor, clearAlpha });
@@ -884,11 +925,11 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
         onError(cause);
       }
     };
-    // What the last frame drawn held of a frame's images, and the frames not drawn for holding more.
+    // What the last frame drawn held of a frame's images, and the frames not drawn for holding too much.
     const frameUsage = createGameFrameUsage(warn);
     // Each frame is drawn through this, which ends the labels whose display is gone, keeps the frame for the usage and
-    // the panel, and lets a frame that holds more images than a frame may go undrawn, with a warning, rather than stop
-    // the game.
+    // the panel, and lets a frame that holds more images, effects or shapes than a frame may go undrawn, with a warning,
+    // rather than stop the game.
     const drawFrame = (given: SharedFrameOptions2D): SharedRenderFrame2D | undefined => {
       // Only the running on-demand loop prepares labels before deciding whether to draw. External draws
       // (including Play, whose own clock drives this game) must still perform that maintenance here.
@@ -916,8 +957,9 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
             noteLoss();
             return undefined;
           }
-          if (!(cause instanceof EgretError) || cause.code !== 'FRAME_IMAGE_BUDGET') throw cause;
-          frameUsage.refuse(cause);
+          const code = heldTooMuch(cause);
+          if (code === undefined) throw cause;
+          frameUsage.refuse(code, cause);
           return undefined;
         }
         drawn = frame;
@@ -955,6 +997,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
       engine: drawing,
       host,
       frame: frameNow,
+      frameRate,
       ...(revision === undefined
         ? // While the Host restores its context or device, nothing is drawn; time and input still advance.
           {
@@ -1028,13 +1071,18 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
     // The canvas in its element: sized now and whenever the element changes size. With the planned fits the
     // stage follows the plan of the screen: its size, and, with a portrait size, its shape.
     const screenListeners = new Set<(screen: ScreenPlan) => void>();
-    const unfit = fitGameCanvas({
+    unfit = fitGameCanvas({
       canvas,
       holder: options.fitTo ?? canvas.parentElement,
       fit: options.fit ?? 'none',
       width,
       height,
       wholeScale,
+      orientation: options.orientation ?? 'any',
+      shape:
+        options.orientation === 'portrait' && plannedFit(options.fit ?? 'none') !== undefined
+          ? (options.portrait ?? { width, height })
+          : { width, height },
       insets: options.insets,
       plan: planFor,
       current: () => screen,
@@ -1111,6 +1159,12 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
         };
       },
       loop: made,
+      get frameRate() {
+        return made.frameRate;
+      },
+      set frameRate(value: number | undefined) {
+        made.frameRate = readFrameRate(value);
+      },
       pointer,
       keyboard,
       hover,
@@ -1139,7 +1193,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
         )
           throw invalid();
         const drawn = boundsOf(node),
-          box = canvas.getBoundingClientRect();
+          box = uprightSize(canvas.getBoundingClientRect(), canvasTurn(canvas));
         const laidOut = box.width > 0 && box.height > 0;
         const halfX = (cssPixels / 2) * (laidOut ? frame.width / box.width : 1);
         const halfY = (cssPixels / 2) * (laidOut ? frame.height / box.height : 1);
@@ -1173,16 +1227,13 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
         return area;
       },
       get unitsPerCssPixel() {
-        const box = canvas.getBoundingClientRect();
+        const box = uprightSize(canvas.getBoundingClientRect(), canvasTurn(canvas));
         // Before the page lays the canvas out, one unit is one pixel.
         return box.width > 0 && box.height > 0 ? Math.max(frame.width / box.width, frame.height / box.height) : 1;
       },
       toStage(clientX: number, clientY: number) {
         const box = canvas.getBoundingClientRect();
-        return {
-          x: ((clientX - box.left) * frame.width) / box.width,
-          y: ((clientY - box.top) * frame.height) / box.height
-        };
+        return stagePoint(box, canvasTurn(canvas), frame.width, frame.height, clientX, clientY);
       },
       dispose() {
         // The scope ends the input it was given; the Engine ends its scopes and its Host.
@@ -1208,6 +1259,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
   } catch (cause) {
     loop?.dispose();
     stats?.dispose();
+    unfit();
     try {
       await engine.dispose();
     } catch {

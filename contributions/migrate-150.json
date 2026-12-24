@@ -1,0 +1,480 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tools/egret-migrate/port.mjs",
+      "originRole": "First-party `port` command: compiles a classic project's scripts, adds the Egret 7 renderer to its page and writes the port with a record of what was kept. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/classic-project.mjs",
+      "originRole": "First-party reader of classic Egret 5 projects and published web builds: modules, libraries, pages, scripts, themes and build steps, with every problem reported at once. Behaviour was studied by running official Egret 5 releases in a browser. No classic engine code is included. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/classic-sources.mjs",
+      "originRole": "First-party compile step for classic Egret TypeScript with the separately supplied TypeScript 5: load order, class registration and release constants. Behaviour was studied by running official Egret 5 releases in a browser. No classic engine code is included. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/compare.mjs",
+      "originRole": "First-party `compare` command: plays the original and the port in one browser under one clock and compares pictures, values, sounds, errors and requests. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/compare-judge.mjs",
+      "originRole": "First-party judgement of `compare`: how far two pictures are apart, which values and sounds differ, which messages count and what the whole run says. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/compare-report.mjs",
+      "originRole": "First-party page that shows the pictures, values and errors of a `compare` run side by side. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/compare-page.mjs",
+      "originRole": "First-party page script of `compare`: the controlled clock, random numbers, ordered loading, recorded sounds and the search for things to tap. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/classic/entry.mjs",
+      "originRole": "First-party entry of the renderer bridge that is loaded after a project's own egret.web.js. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/classic/host.mjs",
+      "originRole": "First-party renderer bridge: hands the stage of the classic modules to Egret 7 and lets the classic renderer show it where Egret 7 cannot. Behaviour was studied by running official Egret 5 releases in a browser. No classic engine code is included. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/classic/root-pass.mjs",
+      "originRole": "First-party walk over the classic display tree that lists what Egret 7 draws in a frame. Behaviour was studied by running official Egret 5 releases in a browser. No classic engine code is included. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/classic/draw-list.mjs",
+      "originRole": "First-party list of the triangles of a frame, cut to their clips on the pixels a device picks. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/classic/scene.mjs",
+      "originRole": "First-party step that gives a frame's draw list to public Egret 7 meshes and leaves unchanged ones as they are. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/classic/pages.mjs",
+      "originRole": "First-party texture pages of the renderer bridge, packed and released within the public frame limits of Egret 7. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/classic/pictures.mjs",
+      "originRole": "First-party sources of pictures for the texture pages, painted and read as a browser canvas does it. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/classic/drawings.mjs",
+      "originRole": "First-party sources of painted drawings, kept whole or cut into the parts the stage shows. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/classic/node-pictures.mjs",
+      "originRole": "First-party sources of classic text and shapes, painted by the project's own canvas renderer. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/classic/node-version.mjs",
+      "originRole": "First-party change counter for classic render nodes that both renderers read. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/classic/parts.mjs",
+      "originRole": "First-party comparison of what a classic subtree is made of, to tell whether its picture is still right. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/classic/repeats.mjs",
+      "originRole": "First-party recognition of plain fills and repeated cells in vector shapes, which need few pixels. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/classic/subtree.mjs",
+      "originRole": "First-party step that has the project's own WebGL renderer paint filters, masks and render textures off the page for Egret 7. Behaviour was studied by running official Egret 5 releases in a browser. No classic engine code is included. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/classic/canvas-subtree.mjs",
+      "originRole": "First-party counterpart of the subtree step for projects that ask for the classic canvas renderer. Behaviour was studied by running official Egret 5 releases in a browser. No classic engine code is included. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/classic/stills.mjs",
+      "originRole": "First-party pictures of text and shapes painted where the stage has them, for projects that ask for the classic canvas renderer. Behaviour was studied by running official Egret 5 releases in a browser. No classic engine code is included. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/classic/canvas-edges.mjs",
+      "originRole": "First-party model of the edges a browser gives to images on a 2D canvas, on the graphics card, in memory and in WebKit, measured in browsers. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/classic/device-cuts.mjs",
+      "originRole": "First-party cutter that shortens triangles to a clip without changing which pixels a device fills, on its grid of 256 places a pixel. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/classic/tints.mjs",
+      "originRole": "First-party copies of pictures that have a tint in their pixels, as the classic renderer multiplies them. Behaviour was studied by running official Egret 5 releases in a browser. No classic engine code is included. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/classic/readback.mjs",
+      "originRole": "First-party reading of many painted regions from a WebGL canvas in one go. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/classic/recovery.mjs",
+      "originRole": "First-party handling of a lost WebGL context of the project's own renderer. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/classic/pace.mjs",
+      "originRole": "First-party rule that hands a stage to the classic renderer while Egret 7 needs too long, and back once the stage is quiet. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-port.test.mjs",
+      "originRole": "First-party checks of `port` with generated projects and stand-in tools, and of the compile step with TypeScript 5.9.3 when it is given. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-compare.test.mjs",
+      "originRole": "First-party checks of how `compare` judges pictures, serves both pages, keeps the clock and ends. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-classic-renderer.test.mjs",
+      "originRole": "First-party unit checks of the renderer bridge without a browser or a graphics device. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-side-by-side.test.mjs",
+      "originRole": "First-party optional check that ports a small generated project and compares it in a real browser. It needs a folder of official Egret 5 modules and is skipped without one. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-diagnostics.test.mjs",
+      "originRole": "First-party check that the diagnostics guides explain every error code of the Migrate sources, in both languages. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/PORT.md",
+      "originRole": "First-party English guide to porting an Egret 5 web game with its classic modules, comparing both games and publishing the port. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tools/egret-migrate/PORT.zh-CN.md",
+      "originRole": "First-party Chinese guide to porting an Egret 5 web game with its classic modules, comparing both games and publishing the port. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tools/egret-migrate/DIAGNOSTICS.md",
+      "originRole": "First-party English explanation of every Egret Migrate error and note code, with what to do about each. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tools/egret-migrate/DIAGNOSTICS.zh-CN.md",
+      "originRole": "First-party Chinese explanation of every Egret Migrate error and note code, with what to do about each. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "verification/devices/egret-migrate-port-20261223.json",
+      "originRole": "First-party record of two original Egret 5 games and public classic projects compared with their ports on one Apple computer. No pictures, code or assets of the projects are included. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "verification/devices/egret-migrate-port-windows-phones-20261223.json",
+      "originRole": "First-party record of ports of official Egret 5 samples and a generated game on a Windows computer and two phones. No pictures, code or assets of the projects are included. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tests/cli/egret-migrate-review.test.mjs",
+      "originRole": "First-party checks of how `review` judges screens, words, sounds and values, applies the reasons of the ledger and checks where each entry points. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-rewrite-assets.test.mjs",
+      "originRole": "First-party checks of how pictures, sheets, fonts, sounds and armatures of a classic project come over. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-rewrite-code.test.mjs",
+      "originRole": "First-party checks of how global scripts, script libraries and data files become modules and tables, run beside the originals. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-rewrite-skins.test.mjs",
+      "originRole": "First-party checks of how EUI skins become functions of Egret 7, run with a stand-in interface that records what it is told. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-rewrite.test.mjs",
+      "originRole": "First-party checks of `rewrite` from end to end with a small generated Egret 5 project, with a type check of the new project. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-study.test.mjs",
+      "originRole": "First-party checks of `study`: what it reads in the sources of a small generated Egret 5 project, and how it plays it with stand-in tools. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/REWRITE.md",
+      "originRole": "First-party English guide to rewriting an Egret 5 web game as an Egret 7 project of Wing: reading the original, beginning the project, writing, comparing and going on in Wing. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tools/egret-migrate/REWRITE.zh-CN.md",
+      "originRole": "First-party Chinese guide to rewriting an Egret 5 web game as an Egret 7 project of Wing: reading the original, beginning the project, writing, comparing and going on in Wing. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/assets.mjs",
+      "originRole": "First-party writer of the pictures, sounds and fonts of a classic project as slots of the new one. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/bones/convert.mjs",
+      "originRole": "First-party conversion of DragonBones 4.0 to 5.5 JSON into the skeleton format of Egret 7. The formats were studied from their data and by playing them; no classic runtime code is included. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/bones/eval.mjs",
+      "originRole": "First-party evaluation of a classic skeleton at a time, against which the conversion is checked. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/bones/fit.mjs",
+      "originRole": "First-party fitting of keys and curves to the poses of a classic skeleton. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/brief.mjs",
+      "originRole": "First-party writer of the design notes of a begun project: what is ready, what is to be written and in which order. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/controls.mjs",
+      "originRole": "First-party writer of the controls that a classic project made of its own, as functions that build parts. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/coverage.mjs",
+      "originRole": "First-party counter of what the original ran while it was studied, by the functions of its sources. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/drawn.mjs",
+      "originRole": "First-party collection of the pictures that a classic game cuts or draws for itself, taken while it runs. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/find.mjs",
+      "originRole": "First-party search for a part of a screen by its words, its picture or its place, shared by both games of a review. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/game-page.mjs",
+      "originRole": "First-party page script that drives a game of Egret 7 under the controlled clock and describes what its stage shows. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/kit/actor.ts",
+      "originRole": "First-party player of converted skeletons for a rewritten game: clips, fades, overlays, slots, skins and marks. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/kit/effects.ts",
+      "originRole": "First-party effects for a rewritten game: tints, glows, cut-outs, painted pictures and photographs of a part of the stage. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/kit/motion.ts",
+      "originRole": "First-party moves for a rewritten game: tweens in steps, repeats and frame clips. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/kit/picture.ts",
+      "originRole": "First-party pictures for a rewritten game: single, sliced, tiled and in glyphs. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/libraries.mjs",
+      "originRole": "First-party wrapper that makes the script libraries of a classic project modules with their declarations; the libraries themselves stay as they are. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/modules.mjs",
+      "originRole": "First-party conversion of classic global scripts and namespaces into modules that import what they use. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/pictures.mjs",
+      "originRole": "First-party cutter of classic sprite sheets, movie clips and bitmap fonts into single pictures and frame lists. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/png.mjs",
+      "originRole": "First-party reader and writer of PNG pixels for the pictures that are cut. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/project.mjs",
+      "originRole": "First-party `rewrite` command: begins an Egret 7 project from a studied classic one, with its skins, data, pictures, sounds, skeletons, rules and libraries carried over. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/resources.mjs",
+      "originRole": "First-party reader of classic resource lists: names, groups, files and sheets. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/review-judge.mjs",
+      "originRole": "First-party judgement of `review`: which parts belong together and how far two screens are apart. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/review-report.mjs",
+      "originRole": "First-party page and texts that show the findings of a `review` run in two languages. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/review.mjs",
+      "originRole": "First-party `review` command: plays the original and the rewritten game by the same steps, compares their screens, words and sounds, and checks the ledger. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/scene-page.mjs",
+      "originRole": "First-party page script that describes what the stage of a classic game shows: parts, places, words and pictures. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/skeletons.mjs",
+      "originRole": "First-party writer of the converted skeletons of a project and of the list of actors. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/skins.mjs",
+      "originRole": "First-party reader of classic EXML skins: parts, layouts, states, bindings and moves. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/sources.mjs",
+      "originRole": "First-party reader of the classes, handlers, sounds, saves, requests and outside calls of a classic project, with the line of each. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/study.mjs",
+      "originRole": "First-party `study` command: reads a classic project, plays it in a browser by the steps given and writes the ledger, the screens and a page of the original that runs. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/tables.mjs",
+      "originRole": "First-party writer of classic JSON configuration and language files as data tables, and of the module that reads them back. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/template-actors/src/app/actors.ts",
+      "originRole": "First-party file of the project that `egret-migrate rewrite` begins. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/template/game.mjs",
+      "originRole": "First-party file of the project that `egret-migrate rewrite` begins. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/template/src/app/away.ts",
+      "originRole": "First-party file of the project that `egret-migrate rewrite` begins. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/template/src/app/editable.ts",
+      "originRole": "First-party file of the project that `egret-migrate rewrite` begins. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/template/src/app/page.ts",
+      "originRole": "First-party file of the project that `egret-migrate rewrite` begins. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/template/src/app/sound.ts",
+      "originRole": "First-party file of the project that `egret-migrate rewrite` begins. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/template/src/app/ui.ts",
+      "originRole": "First-party file of the project that `egret-migrate rewrite` begins. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/template/src/main.ts",
+      "originRole": "First-party file of the project that `egret-migrate rewrite` begins. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/template/src/scenes/gallery.ts",
+      "originRole": "First-party file of the project that `egret-migrate rewrite` begins. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/template/src/scenes/loading.ts",
+      "originRole": "First-party file of the project that `egret-migrate rewrite` begins. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/template/tests/data.test.ts",
+      "originRole": "First-party file of the project that `egret-migrate rewrite` begins. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/template/tsconfig.json",
+      "originRole": "First-party file of the project that `egret-migrate rewrite` begins. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/views.mjs",
+      "originRole": "First-party writer of the skins as TypeScript for the skin interfaces of Egret 7. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/wiring.mjs",
+      "originRole": "First-party reader of what the code of a classic project sets on its skins: item skins, touch areas, loops and the skins that controls wear. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/skill/rewrite.md",
+      "originRole": "First-party English reference for writing the behaviour of an Egret 5 game anew for Egret 7: a small common layer, the rules of a Wing project, tables from the old code to the new, and limits. Behaviour of the old engine was studied by running official Egret 5 releases in a browser. No classic engine code is included. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tools/egret-migrate/skill/rewrite.zh-CN.md",
+      "originRole": "First-party Chinese reference for writing the behaviour of an Egret 5 game anew for Egret 7: a small common layer, the rules of a Wing project, tables from the old code to the new, and limits. Behaviour of the old engine was studied by running official Egret 5 releases in a browser. No classic engine code is included. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tests/cli/egret-migrate-rewrite-kit.test.mjs",
+      "originRole": "First-party checks of the motions, timers and clips that `rewrite` puts into a new project, on a genuine engine. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/fixtures/egret5-motion.json",
+      "originRole": "First-party programs of motions, clips and timers with the values that Egret 5.4.1 showed for them after every frame, measured in a browser. No classic engine code is included. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "tools/egret-migrate/PORT.md",
+      "zh": "tools/egret-migrate/PORT.zh-CN.md"
+    },
+    {
+      "en": "tools/egret-migrate/DIAGNOSTICS.md",
+      "zh": "tools/egret-migrate/DIAGNOSTICS.zh-CN.md"
+    },
+    {
+      "en": "tools/egret-migrate/REWRITE.md",
+      "zh": "tools/egret-migrate/REWRITE.zh-CN.md"
+    },
+    {
+      "en": "tools/egret-migrate/skill/rewrite.md",
+      "zh": "tools/egret-migrate/skill/rewrite.zh-CN.md"
+    }
+  ]
+}

@@ -1866,6 +1866,7 @@ export default function App() {
         notify('修复完成，锁定的参数没有改动');
       } else {
         if (wasStopped(res.status, data)) notify('已停止修复');
+        else if (manual && data.error) notify(data.error);
         setStageError(errText);
       }
     } catch {

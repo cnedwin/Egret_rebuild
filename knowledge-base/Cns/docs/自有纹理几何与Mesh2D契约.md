@@ -187,7 +187,7 @@ Pass B 按 Graphics → Bitmap → Mesh → authored-order children 发出。Inv
 | Prepared vertices / maxPreparedVertices | — | 1,048,576 | rect/image/mesh 共用；fan append 前 3*(corners-2)。 |
 | Robust predicates / maxClipEdgeTests | — | 4,194,304 | 每次 prepare/pack orientation，含旧 rect/image 工作。 |
 | Mesh polygon corners | — | 64 固定 | clipping append 前；旧 rect/image 保留 1,024。 |
-| Mesh tuple comparisons / maxTupleComparisons | — | 1,048,576 | 每次 XY/全属性 pair，含提前 mismatch/嵌套扫描。 |
+| Mesh tuple comparisons / maxTupleComparisons | — | 4,194,304 | 每次 XY/全属性 pair，含提前 mismatch/嵌套扫描。 |
 | Upload / maxUploadBytes | — | 33,554,432 | prepared rect*24 + image*16 + mesh*32 +16（每 prepared 非空 image/mesh draw）。 |
 | Pending upload / maxPendingUploadBytes | — | 67,108,864 | 每 pending submission/replay 的相同准入上界。 |
 | Pending geometry / maxPendingGeometryBytes | — | 33,554,432 | 每 submission 唯一 emitted 逻辑字节；不同 pending 帧分别收费。 |

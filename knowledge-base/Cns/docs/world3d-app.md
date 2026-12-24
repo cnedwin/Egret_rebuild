@@ -29,7 +29,7 @@ scene.addChild(camera);
 app.show(scene, camera, { onUpdate: (seconds) => game.update(seconds) });
 ```
 
-`app.show` 替换当前显示的内容并启动循环。`app.stop()` 和 `app.start()` 暂停和恢复。`app.dispose()` 结束循环、视图、渲染器和 Engine。
+`app.show` 替换当前显示的内容并启动循环，屏幕每显示一帧就画一次：和 [`play`](play.md#限制帧率) 不同，它没有 `frameRate`。`app.stop()` 和 `app.start()` 暂停和恢复。`app.dispose()` 结束循环、视图、渲染器和 Engine。
 
 ## 后端
 
@@ -302,7 +302,7 @@ place();
 ui.game.onScreenChange(place);
 ```
 
-`portrait` 和 `insets` 与 `stretch`、`contain`、`cover` 一起给出时，以 `WORLD3D_OVERLAY_OPTIONS_INVALID` 拒绝。
+`portrait` 和 `insets` 与 `stretch`、`contain`、`cover` 一起给出时，以 `WORLD3D_OVERLAY_OPTIONS_INVALID` 拒绝。`orientation` 也以这个错误码拒绝：2D 游戏的[转 90 度显示](screen-fit.md#只为一个方向做的游戏)不适用于 3D。`createWorld3DApp` 以 `WORLD3D_INPUT_INVALID` 拒绝它。
 
 `examples/world3d/verify-overlay.mjs` 在无头 Chromium（SwiftShader WebGL2）里检查这些，刘海的 insets 通过 `__egretAgent.insets` 给出：
 
@@ -311,7 +311,7 @@ ui.game.onScreenChange(place);
 
 没有在手机、Safari、Firefox 或 WebGPU 叠加层上运行。
 
-按压或滚轮落在开启 `touchEnabled` 的 2D 节点上时，由覆盖层接收。起点在空白处的按压及后续拖动交给 3D 画布。浏览器原生主指针点击只有在按下已归属场景且释放仍在空白处时，才会将 DOM 事件副本交给场景。从 2D 控件拖到空白处会保留原手势归属。空白处转发悬停移动。设置 `passThrough: false` 可让所有事件留在覆盖层。`ui.dispose()` 结束 2D 游戏并移除覆盖层。Windows 鼠标和 Fold7 触摸自动化在双后端都验证了点击和拖动路由。
+按压或滚轮落在开启 `touchEnabled` 的 2D 节点上时，由覆盖层接收。起点在空白处的按压及后续拖动交给 3D 画布。浏览器原生主指针点击只有在按下已归属场景且释放仍在空白处时，才会将 DOM 事件副本交给场景。从 2D 控件拖到空白处会保留原手势归属。空白处转发悬停移动。设置 `passThrough: false` 可让所有事件留在覆盖层。`ui.dispose()` 结束 2D 游戏并移除覆盖层。`onWarning` 会收到 [2D 游戏](browser-game.md)的告警：界面的一帧内容超限时不画，场景继续，上面保留最后画出的那一帧界面。Windows 鼠标和 Fold7 触摸自动化在双后端都验证了点击和拖动路由。
 
 2D 舞台默认用 WebGL2，这样 3D 渲染器使用 WebGPU 时不必共用。两块画布由页面合成，彼此之间不复制任何内容。
 

@@ -321,6 +321,36 @@ test('TF07 setting the text is not an edit, and replaces the text of an open fie
       assert.throws(() => field.setValue(value), coded('UI_CONTROL_OPTIONS'));
   }));
 
+test('TF07b a text that is set as the edit ends is kept: the text that was typed does not come back over it', async () =>
+  fixture(({ platform, events, press, create }) => {
+    // A name may not be empty: the listener puts the last good one back.
+    const field = create({
+      value: '阿芒',
+      onEditingChange(editing) {
+        events.push(['editing', editing, field.draft]);
+        if (!editing && field.draft === '') field.setValue('阿芒');
+      }
+    });
+    press(20, 15);
+    platform.type('');
+    platform.enter();
+    assert.deepEqual([field.value, field.draft, field.editing], ['阿芒', '阿芒', false]);
+    assert.deepEqual(events.slice(2), [
+      ['editing', true, '阿芒'],
+      ['input', '', false],
+      ['editing', false, '']
+    ]);
+    // Any other text is what it was before: told after the end of the edit.
+    press(20, 15);
+    platform.type('小灯塔');
+    platform.enter();
+    assert.deepEqual([field.value, field.draft], ['小灯塔', '小灯塔']);
+    assert.deepEqual(events.slice(-2), [
+      ['editing', false, '小灯塔'],
+      ['change', '小灯塔', '阿芒']
+    ]);
+  }));
+
 test('TF08 a disabled field opens nothing, and disabling one that is open cancels its edit', async () =>
   fixture(({ platform, events, press, create }) => {
     const field = create({ value: 'a' });

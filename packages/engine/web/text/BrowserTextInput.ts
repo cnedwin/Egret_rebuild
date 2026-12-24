@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { EgretError } from '@egret/runtime';
+import { canvasTurn, onCanvasTurn, overTransform, pageCorner, uprightSize } from '../shared/canvasTurn.js';
 
 /** Rectangle in logical stage units, the units of the display tree and of pointer input. */
 export interface BrowserTextInputRectangle {
@@ -248,15 +249,19 @@ export function createBrowserTextInput(options: BrowserTextInputOptions): Browse
     const probe = current.wrapper.getBoundingClientRect();
     const ax = probe.width > 0 ? probe.width / PROBE : 1,
       ay = probe.height > 0 ? probe.height / PROBE : 1;
-    const sx = box.width / logicalWidth,
-      sy = box.height / logicalHeight,
-      place = current.place;
+    // Over a canvas the engine has turned, the field is turned with it: its lines run the way the game is read.
+    const turn = canvasTurn(canvas),
+      size = uprightSize(box, turn);
+    const sx = size.width / logicalWidth,
+      sy = size.height / logicalHeight,
+      place = current.place,
+      corner = pageCorner(box, turn, place.x * sx, place.y * sy);
     style.visibility = 'visible';
-    style.left = (box.left + place.x * sx - probe.left) / ax + 'px';
-    style.top = (box.top + place.y * sy - probe.top) / ay + 'px';
+    style.left = (corner.x - probe.left) / ax + 'px';
+    style.top = (corner.y - probe.top) / ay + 'px';
     style.width = place.width + 'px';
     style.height = place.height + 'px';
-    style.transform = 'scale(' + sx / ax + ',' + sy / ay + ')';
+    style.transform = turn === 0 ? 'scale(' + sx / ax + ',' + sy / ay + ')' : overTransform(turn, sx / ay, sy / ax);
   }
   function limit(current: Session): void {
     const node = current.node,
@@ -556,6 +561,11 @@ export function createBrowserTextInput(options: BrowserTextInputOptions): Browse
           observer.observe(canvas);
           current.removals.push(() => observer.disconnect());
         }
+        current.removals.push(
+          onCanvasTurn(canvas, () => {
+            if (session === current) guard(layout);
+          })
+        );
         wrapper.appendChild(node);
         parent.appendChild(wrapper);
         layout();

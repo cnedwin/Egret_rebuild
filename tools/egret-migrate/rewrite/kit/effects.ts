@@ -1,0 +1,311 @@
+// Light, shadow, blur and colour on a part of the stage, pictures painted once by code, and photographs of the stage.
+import { Matrix, Sprite, copyImageData2DPixels, type DisplayObject, type Graphics, type PlayGame, type RenderEffect2D } from '@egret/2d';
+import { look, type Art } from './picture.ts';
+
+/** The light around a thing, or its shadow, in the numbers that the glow and shadow filters of Egret 5 take. */
+export interface Halo {
+  readonly color: number;
+  /** 1 unless given. */
+  readonly alpha?: number;
+  /** How far it reaches, in stage units; 6 unless given. */
+  readonly blur?: number;
+  /** How far it reaches up and down when that differs; only `haloed` keeps to it. */
+  readonly blurY?: number;
+  /** 2 unless given. */
+  readonly strength?: number;
+  /** A shadow lies this far away, in the direction `angle`: degrees, clockwise from the right. */
+  readonly distance?: number;
+  readonly angle?: number;
+}
+/** What `setEffect` does to a node and to everything in it, taken as one picture. */
+export interface Effect {
+  /** 1 to 8. */
+  readonly blur?: number;
+  /** Four rows of five numbers: what red, green, blue and alpha come from, and what is added, 0 to 255. */
+  readonly matrix?: readonly number[];
+  readonly halo?: Halo;
+  /** Fades the node as a whole, so that things that overlap in it do not show through each other. */
+  readonly alpha?: number;
+  /** The scale the node is shown at: effects are measured on the stage, and do not shrink with the node. */
+  readonly scale?: number;
+}
+
+const PLAIN = [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0],
+  parts = (color: number): number[] => [(color >> 16) & 255, (color >> 8) & 255, color & 255],
+  /** Where a point lies that is so far away in a direction in degrees. */
+  away = (degrees: number, far: number): [number, number] => {
+    const turn = (degrees * Math.PI) / 180;
+    return [Math.cos(turn) * far, Math.sin(turn) * far];
+  },
+  beside = ({ distance = 0, angle = 0 }: Halo): [number, number] => away(angle, distance);
+/** The matrix that takes colours away. */
+export const GRAY: readonly number[] = [0.3, 0.6, 0.1, 0, 0, 0.3, 0.6, 0.1, 0, 0, 0.3, 0.6, 0.1, 0, 0, 0, 0, 0, 1, 0];
+/** The matrix that multiplies by a colour. */
+export const tinted = (color: number): number[] => PLAIN.map((v, i) => (i % 6 || i > 12 ? v : parts(color)[i / 6]! / 255));
+/** The matrix that leaves only the outline, filled with a colour. */
+export const filled = (color: number): number[] => PLAIN.map((v, i) => (i > 14 ? v : i % 5 === 4 ? parts(color)[(i - 4) / 5]! : 0));
+
+/**
+ * Gives a node an effect, or none when `effect` is left out; a mask it has stays. With `{}` it is only drawn apart, so
+ * that what erases inside it leaves the stage alone. A frame takes 32 nodes with an effect or a shape for a mask, and a
+ * native export takes 8. One with more is not drawn, and the last one stays on the screen: use `haloed` for things that
+ * come in numbers.
+ */
+export function setEffect(node: DisplayObject, effect?: Effect): void {
+  const mask = node.renderEffect?.shapeMask,
+    kept = mask === undefined ? {} : { shapeMask: mask };
+  if (effect === undefined) {
+    node.renderEffect = mask === undefined ? undefined : kept;
+    return;
+  }
+  const { blur = 0, matrix = PLAIN, halo, alpha = 1, scale = 1 } = effect,
+    made: { -readonly [Key in keyof RenderEffect2D]: RenderEffect2D[Key] } = { ...kept };
+  if (blur > 0) made.blurRadius = Math.max(1, Math.min(8, Math.round(blur * scale)));
+  if (blur <= 0 || matrix !== PLAIN || alpha !== 1) made.colorMatrix = matrix.map((v, i) => (i > 14 ? v * alpha : v));
+  if (halo !== undefined) {
+    const [x, y] = beside(halo);
+    // This light falls off in a straight line, that of Egret 5 in a curve: half the reach comes closest. Its strength
+    // and alpha are one number there, and what is more than 1 of it is lost.
+    made.glow = {
+      color: halo.color,
+      blur: Math.min(16, ((halo.blur ?? 6) / 2) * scale),
+      strength: (halo.strength ?? 2) * (halo.alpha ?? 1),
+      offsetX: x * scale,
+      offsetY: y * scale
+    };
+  }
+  node.renderEffect = made;
+}
+
+/** Where the light at a point comes from, as measured in Egret 5: six rings, weaker further out, and a little more from the right. */
+const LOOKS = [1, 2, 3, 4, 5, 6].flatMap(ring => {
+  const share = (7 - ring) / 22.75 / 24,
+    around = Array.from({ length: 24 }, (_, i) => [...away(i * 15, ring / 7), share] as const),
+    more = Array.from({ length: 4 }, (_, i) => [...away(-3.75 - i * 7.5, ring / 7), share / 2] as const);
+  return [...around, ...more];
+});
+/** A picture with its light in it, and how far it reaches beyond the old one. */
+export interface Lit {
+  readonly art: Art;
+  readonly left: number;
+  readonly top: number;
+}
+/**
+ * Paints a light or a shadow into a picture, once. The new picture is larger: put it `left` and `top` nearer to the
+ * corner than the old one. It may be blended, and any number of them costs no effect.
+ */
+export async function haloed(game: PlayGame, art: Art, halo: Halo): Promise<Lit> {
+  const { color, alpha = 1, blur = 6, blurY = blur, strength = 2 } = halo,
+    { imageData, sourceRect, width, height } = art.value,
+    [dx, dy] = beside(halo),
+    [left, top] = [Math.max(0, Math.ceil(blur - dx)), Math.max(0, Math.ceil(blurY - dy))],
+    across = width + left + Math.max(0, Math.ceil(blur + dx)),
+    down = height + top + Math.max(0, Math.ceil(blurY + dy)),
+    from = copyImageData2DPixels(imageData),
+    pixel = (x: number, y: number): number => ((y + sourceRect.y) * imageData.width + x + sourceRect.x) * 4,
+    light = new Float32Array(across * down),
+    reach = new Map<string, [number, number, number]>();
+  for (const [lookX, lookY, share] of LOOKS) {
+    // What is seen in one direction lights a point in the other. Between pixels, the four around have their part.
+    const x = dx - lookX * blur,
+      y = dy - lookY * blurY;
+    for (const [px, py] of [[0, 0], [1, 0], [0, 1], [1, 1]].map(([cx, cy]) => [Math.floor(x) + cx!, Math.floor(y) + cy!] as const)) {
+      const key = `${px} ${py}`,
+        part = share * (1 - Math.abs(x - px)) * (1 - Math.abs(y - py)),
+        known = reach.get(key);
+      if (known !== undefined) known[2] += part;
+      else if (part > 0) reach.set(key, [px, py, part]);
+    }
+  }
+  for (const [x, y, part] of reach.values())
+    for (let row = 0; row < height; row++) {
+      let at = pixel(0, row) + 3,
+        to = (row + y + top) * across + x + left;
+      for (let column = 0; column < width; column++, at += 4, to++) light[to]! += part * from[at]!;
+    }
+  const page = new Uint8Array(across * down * 4);
+  for (let y = 0; y < down; y++)
+    for (let x = 0; x < across; x++) {
+      const inside = x >= left && y >= top && x < left + width && y < top + height,
+        at = inside ? pixel(x - left, y - top) : 0,
+        own = inside ? from[at + 3]! / 255 : 0,
+        lit = Math.min(1, (light[y * across + x]! / 255) * strength * alpha) * (1 - own),
+        to = (y * across + x) * 4;
+      if (own + lit === 0) continue;
+      parts(color).forEach((v, i) => (page[to + i] = Math.round(((inside ? from[at + i]! * own : 0) + v * lit) / (own + lit))));
+      page[to + 3] = Math.round((own + lit) * 255);
+    }
+  return { art: await game.browser.textureFromPixels(across, down, page), left, top };
+}
+
+/** A picture to paint: its size in stage units, and the pixels to a unit, those of the screen unless given. */
+export interface PaintOptions {
+  readonly width: number;
+  readonly height: number;
+  readonly density?: number;
+  readonly draw: (pen: CanvasRenderingContext2D) => void;
+}
+/**
+ * Paints a picture once with the calls of a 2D canvas: gradients, soft edges and thin lines that do not change. Show it
+ * at `width` and `height`. A native export has only boxes, gradients and single plain shapes, without soft edges.
+ */
+export async function painted(game: PlayGame, given: PaintOptions): Promise<Art> {
+  const { width, height, density = densityOf(game), draw } = given;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(width * density);
+  canvas.height = Math.ceil(height * density);
+  // Its pixels are read back once: a canvas that lies on the graphics card would have to be fetched from there.
+  const pen = canvas.getContext('2d', { willReadFrequently: true })!;
+  pen.scale(density, density);
+  draw(pen);
+  return game.browser.textureFromCanvas(canvas);
+}
+/**
+ * Draws a box with corners rounded as Egret 5 rounds them, which is a little fuller than `drawRoundRect`; `corner` is
+ * twice the radius, as there. Corners that meet on every side make an ellipse.
+ */
+export function roundBox(g: Graphics, x: number, y: number, width: number, height: number, corner: number, cornerY = corner): Graphics {
+  if (corner >= width && cornerY >= height) return g.drawEllipse(x, y, width, height);
+  const [rx, ry, right, bottom] = [Math.min(corner, width) / 2, Math.min(cornerY, height) / 2, x + width, y + height];
+  g.moveTo(right, bottom - ry).curveTo(right, bottom, right - rx, bottom).lineTo(x + rx, bottom).curveTo(x, bottom, x, bottom - ry);
+  return g.lineTo(x, y + ry).curveTo(x, y, x + rx, y).lineTo(right - rx, y).curveTo(right, y, right, y + ry).lineTo(right, bottom - ry);
+}
+/** Draws the outline of what is seen, from the corner of the picture. The fill is set already. */
+type Outline = (g: Graphics) => void;
+/** A picture and the shape that is seen of it. */
+export interface CutOptions {
+  readonly art: Art;
+  readonly x?: number;
+  readonly y?: number;
+  /** The size of the whole picture: its own unless given. */
+  readonly width?: number;
+  readonly height?: number;
+  /** `game.ui` unless given. */
+  readonly layer?: Sprite;
+  readonly draw: Outline;
+}
+/**
+ * Puts a picture on the stage cut to a shape, by drawing the shape filled with the picture. It is no mask, so any number
+ * may be shown. `draw` of what it returns gives it another shape, every frame if need be.
+ */
+export function cutOut(game: PlayGame, given: CutOptions): { readonly view: Sprite; draw(shape: Outline): void } {
+  const { art, x = 0, y = 0, width = art.value.width, height = art.value.height, layer = game.ui, draw } = given,
+    view = layer.addChild(new Sprite()),
+    size = new Matrix(width / art.value.width, 0, 0, height / art.value.height),
+    drawn = (shape: Outline): void => {
+      view.graphics.clear().beginBitmapFill(art, size, false);
+      shape(view.graphics);
+      view.graphics.endFill();
+    };
+  view.x = x;
+  view.y = y;
+  view.sharedMaterial = look();
+  drawn(draw);
+  return { view, draw: drawn };
+}
+
+/** What a photograph takes: a box in the node's own units, and the pixels to a unit, those of the screen unless given. */
+export interface Shot {
+  readonly x?: number;
+  readonly y?: number;
+  readonly width: number;
+  readonly height: number;
+  readonly density?: number;
+}
+let taken: Promise<unknown> = Promise.resolve();
+/**
+ * Takes a photograph of a node and all in it on a clear ground, wherever the node is, or while it is on no stage. Make a
+ * picture of it with `game.browser.textureFromCanvas`. The game holds still for a moment: it is drawn once without the
+ * rest, and once more as it was before the screen shows either. A native export cannot do it and refuses the promise, so
+ * have something else to show there.
+ */
+export function photograph(game: PlayGame, node: DisplayObject, shot: Shot): Promise<HTMLCanvasElement> {
+  const photo = taken.then(() => take(game, node, shot));
+  taken = photo.catch(() => undefined);
+  return photo;
+}
+/** How a node is taken, wherever it stands and also while it is hidden or faded. */
+const UNMOVED = { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, anchorOffsetX: 0, anchorOffsetY: 0, alpha: 1, visible: true };
+async function take(game: PlayGame, node: DisplayObject, shot: Shot): Promise<HTMLCanvasElement> {
+  // Asked first in any case: it may draw a frame, and two more are drawn after each wait.
+  const screen = densityOf(game),
+    { x = 0, y = 0, width, height, density = screen } = shot,
+    { browser, canvas } = game,
+    { stage, loop, host } = browser,
+    running = loop.state === 'running',
+    photo = document.createElement('canvas');
+  photo.width = Math.ceil(width * density);
+  photo.height = Math.ceil(height * density);
+  const pen = photo.getContext('2d')!;
+  loop.stop();
+  try {
+    // What is larger than the canvas of the game is taken in parts.
+    for (let down = 0; down < photo.height; down += canvas.height)
+      for (let across = 0; across < photo.width; across += canvas.width) {
+        await host.whenIdle();
+        if (node.isDisposed) throw new Error('What was to be photographed has been disposed of.');
+        const home = node.parent,
+          index = home?.getChildIndex(node) ?? 0,
+          // A part of an interface forgets its sides as it is moved, so its `spot` is given back after the rest.
+          was = Object.fromEntries([...Object.keys(UNMOVED), 'spot'].filter(key => key in node).map(key => [key, node[key as keyof typeof UNMOVED]])),
+          others = Array.from({ length: stage.numChildren }, (_, i) => stage.getChildAt(i)),
+          shown = others.map(other => other.visible),
+          holder = new Sprite();
+        try {
+          holder.scaleX = holder.scaleY = density / screen;
+          holder.x = -x * holder.scaleX - across / screen;
+          holder.y = -y * holder.scaleY - down / screen;
+          stage.addChild(holder);
+          holder.addChild(node);
+          others.forEach(other => (other.visible = false));
+          Object.assign(node, UNMOVED);
+          const drawn = browser.drawFrame({ ...browser.frame, clearAlpha: 0 });
+          if (drawn === undefined) throw new Error('A photograph can show no more than 64 images.');
+          pen.drawImage(canvas, across, down);
+        } finally {
+          others.forEach((other, i) => (other.visible = shown[i]!));
+          Object.assign(node, was);
+          if (home) home.addChildAt(node, index);
+          else if (node.parent) holder.removeChild(node);
+          holder.dispose();
+          // In `setup` the player sees nothing yet, so what is half made stays unseen.
+          if (running || game.time > 0) browser.drawFrame(browser.frame);
+          else drawBlank(game);
+        }
+      }
+  } finally {
+    if (running) loop.start();
+  }
+  return photo;
+}
+
+/** Draws a frame with nothing on it. */
+function drawBlank({ browser }: PlayGame): void {
+  const { stage, frame } = browser,
+    { visible } = stage;
+  stage.visible = false;
+  try {
+    browser.drawFrame(frame);
+  } finally {
+    stage.visible = visible;
+  }
+}
+const densities = new WeakMap<PlayGame, number>();
+/**
+ * Pixels of the canvas to a stage unit: the `pixelRatio` of the game. The canvas is still 300 pixels wide until the first
+ * frame, which a game draws only after `setup`, so a blank one is drawn when this is asked for sooner.
+ */
+export function densityOf(game: PlayGame): number {
+  const { browser, canvas } = game;
+  let density = densities.get(game);
+  if (density === undefined) {
+    if (browser.getStartupTiming().firstSubmitMs === undefined) drawBlank(game);
+    // The canvas is rounded up to whole pixels, so the usual ratios are tried before it is measured.
+    const { width, height } = browser.frame,
+      measured = Math.min(canvas.width / width, canvas.height / height),
+      fits = (ratio: number): boolean => Math.ceil(width * ratio) === canvas.width && Math.ceil(height * ratio) === canvas.height;
+    density = [Math.min(globalThis.devicePixelRatio, 2), Math.round(measured)].find(fits) ?? measured;
+    densities.set(game, density);
+  }
+  return density;
+}

@@ -740,6 +740,12 @@ export async function createWingServer(options = {}) {
     return slotJournal.readProject(resolved.dir, () => readBundle(projectId, resolved));
   }
 
+  /** The sliders of a game. A game made elsewhere may have none, and no file of them. */
+  function projectTuning(dir) {
+    const file = path.join(dir, 'tuning.json');
+    return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : { parameters: [] };
+  }
+
   function readBundle(projectId, resolved) {
     const dir = resolved.dir;
     const metaFile = path.join(dir, 'wing.project.json');
@@ -748,7 +754,7 @@ export async function createWingServer(options = {}) {
     const entry = project.isModularTs ? 'src/main.ts' : 'game.mjs';
     if (!sourceLocation(dir, entry)?.info)
       throw new RetroError(409, 'PROJECT_ENTRY_INVALID', '无法确认工程入口 ' + entry + '，请检查文件及其归属。');
-    const tuning = JSON.parse(fs.readFileSync(path.join(dir, 'tuning.json'), 'utf8'));
+    const tuning = projectTuning(dir);
     const tables = projectTables(dir);
     const layoutFile = path.join(dir, 'layout.json');
     const layout = fs.existsSync(layoutFile)
@@ -1874,6 +1880,13 @@ export async function createWingServer(options = {}) {
       if (autoHealMatch && req.method === 'POST') {
         const busy = jobs.runningFor(autoHealMatch[1]);
         if (busy) throw new BuildBusy(jobs.get(busy.id));
+        // The repair writes `game.mjs`, which only starts a game in modules: another entry there would take it away.
+        if (fs.existsSync(path.join(workspace.requireProject(autoHealMatch[1]).dir, 'src', 'main.ts')))
+          throw new RetroError(
+            409,
+            'HEAL_IN_MODULES',
+            '这个游戏的代码在 src/ 里，没有自动改动。请用「对话定向修复」。'
+          );
         const target = await ensureWritableTarget(autoHealMatch[1]);
         const body = await readBodyJson(req);
         const job = jobs.start({ id: body.buildId, kind: 'heal', projectId: target.id, title: '修复舞台报错' });
@@ -2185,16 +2198,15 @@ export async function createWingServer(options = {}) {
           )
             throw new RetroError(409, 'TUNING_CONFLICT', '参数已在其他窗口变化，请核对后重新调整。');
         };
-        const read = dir => JSON.parse(fs.readFileSync(path.join(dir, 'tuning.json'), 'utf8'));
-        if (source.isTemplate && guarded) check(read(source.dir));
+        if (source.isTemplate && guarded) check(projectTuning(source.dir));
         const target = source.isTemplate
           ? await (guarded ? workspace.writableProject(source.id) : ensureWritableTarget(source.id))
           : source;
         const projectId = target.id;
         const dir = target.dir;
         const tuningPath = path.join(dir, 'tuning.json');
-        if (source.isTemplate && guarded) check(read(editorProject(workspace, source.id, owner).dir));
-        const cur = read(dir);
+        if (source.isTemplate && guarded) check(projectTuning(editorProject(workspace, source.id, owner).dir));
+        const cur = projectTuning(dir);
         check(cur);
         cur.parameters = (cur.parameters || []).map(p =>
           Object.prototype.hasOwnProperty.call(values, p.key) ? { ...p, value: values[p.key] } : p

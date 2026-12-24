@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/wing-nested-parts.json",
+      "originRole": "First-party bilingual changelog entry for where Wing's stage finds, frames and moves the objects of a game. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/external-folder.test.mjs",
+      "originRole": "First-party Egret Wing test of a game that was made elsewhere and opened from a folder of its own; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/stage-places.test.mjs",
+      "originRole": "First-party Egret Wing test of where the objects of a game are in its page; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

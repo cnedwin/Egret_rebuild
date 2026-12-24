@@ -138,6 +138,44 @@ test('a host text density measures and draws Play text at that density and keeps
   assert.ok(Math.abs(three.width-two.width)<1,`${two.width} ${three.width}`);
 });
 
+test('an outlined Play text reaches the raster, keeps its outline and stands where the plain words stand',async()=>{
+  const seen=[];
+  const {open,host} = fixture('2d',async({play})=>{
+    await play({...design,async setup(game){
+      const at = {size:20,x:150,y:60,align:'center',baseline:'middle'};
+      const plain = game.text('Play',at);
+      const title = game.text('Play',{...at,stroke:3,strokeColor:0x5a2a10,shadow:{color:0,offsetY:4}});
+      const made = [title.width,title.height];
+      await Promise.all([plain.ready,title.ready]);
+      // Three units more on each side as soon as it is made; the native raster draws no shadow, which takes no room.
+      assert.deepEqual([made[0]-plain.width,made[1]-plain.height],[6,6]);
+      assert.deepEqual([title.width,title.height],made);
+      const place = text=>{const label=text.getChildAt(0);return [label.x,label.y];};
+      assert.deepEqual(place(title),place(plain));
+      title.text='Go';
+      await title.ready;
+      title.color=0xff0000;
+      await title.ready;
+      title.stroke=0;
+      await title.ready;
+      for (const [wrong,why] of [[{stroke:-1},/^stroke is/],[{strokeColor:'red'},/strokeColor a colour$/],
+        [{shadow:{}},/^shadow is/],[{shadow:null},/^shadow is/]])
+        assert.throws(()=>game.text('Play',wrong),error=>error.code==='PLAY_OPTIONS_INVALID'&&why.test(error.cause.message));
+    }});
+  });
+  const draw = host.raster.drawText;
+  host.raster.drawText = (w,h,runs) => {
+    for (const {text,color,strokeWidth,strokeColor} of runs) seen.push([text,color,strokeWidth,strokeColor]);
+    return draw(w,h,runs);
+  };
+  const game = await open();
+  try {
+    // The raster is at twice the size of the stage, and so is the outline.
+    assert.deepEqual(seen.toSorted(),[['Play','#ffffff',0,'#000000'],['Play','#ffffff',6,'#5a2a10'],
+      ['Go','#ffffff',6,'#5a2a10'],['Go','#ff0000',6,'#5a2a10'],['Go','#ff0000',0,'#000000']].toSorted());
+  } finally { await game.close(); }
+});
+
 test('Wing Play drives the original tap, gesture surface, scaled engine clock, assets and storage',async()=>{
   let active,marker,taps=0;
   const events=[],steps=[];
@@ -193,6 +231,26 @@ test('Wing Play drives the original tap, gesture surface, scaled engine clock, a
     ]);
   } finally {await game.close();}
   assert.throws(()=>game.capture(4),/closed/i);
+});
+
+test('a timer of whole frames comes with the last of them, however their seconds round',async()=>{
+  const lengths=[1/60,.05,.1,.4,.5,.6,.8,1], calls=new Map(lengths.map(seconds=>[seconds,[]])), beats=[];
+  let step=0;
+  const {open,elapse} = fixture('2d',async({play})=>{
+    await play({...design,setup(game) {
+      for (const seconds of lengths) game.after(seconds,()=>calls.get(seconds).push(step));
+      game.every(.1,()=>beats.push(step));
+    }});
+  });
+  const game=await open();
+  try {
+    while (step<62) {step++;elapse(1000/60);game.capture(step);}
+    assert.deepEqual([...calls.values()].map(steps=>steps.length),lengths.map(()=>1));
+    // The first capture only starts the clock of some hosts, so all are held to the shortest one.
+    const [first]=calls.get(1/60);
+    assert.deepEqual([...calls.values()].map(([at])=>at-first+1),lengths.map(seconds=>Math.round(seconds*60)));
+    assert.deepEqual(beats.map(at=>at-first+1),[6,12,18,24,30,36,42,48,54,60]);
+  } finally {await game.close();}
 });
 
 test('Wing shares eight packaged reads and frees chunk permits on early return and abort',async()=>{
@@ -396,10 +454,9 @@ test('Wing refuses a missing lane before setup and rejects mismatched or duplica
 test('Wing replaces repeated large alpha gradients with a shared bounded native page',async()=>{
   const {open} = fixture('2d',({play})=>play({...design,setup(game) {
     for (let i=0; i<6; i++) {
-      const node = game.sprite(g=>g.beginRadialGradientFill(0,-3,34,[
-        {offset:0,color:0x123456,alpha:.98},{offset:.61,color:0x123456,alpha:.8},
-        {offset:1,color:0x123456,alpha:0}
-      ],39).drawEllipse(-35,-44,70,82).endFill());
+      // A glow whose falloff takes nine stops, so that its mesh is heavy enough to be drawn as a page.
+      const node = game.sprite(g=>g.beginRadialGradientFill(0,-3,34,Array.from({length:9},(_,index)=>(
+        {offset:index/8,color:0x123456,alpha:.98*(1-(index/8)**2)})),39).drawEllipse(-35,-44,70,82).endFill());
       node.x=40+i*45;node.y=90;
     }
   }}));
@@ -578,4 +635,27 @@ test('a host with a keyboard and a mouse sends keys and clicks to Play and start
   assert.deepEqual(phone.held,[false,0,'touch']);
   assert.equal(phone.pointed,'touch');
   assert.deepEqual(phone.events,['pointerdown:touch','pointerup:touch']);
+});
+
+// Break caught: a native player that shows a game made for one orientation turned, or refuses it. The app sets how its
+// screen is held; the game is drawn, and pressed, as one that says nothing of it.
+test('a game made for one orientation is drawn and pressed as the native host holds the screen',async()=>{
+  const run = async given => {
+    let active;
+    const {open,elapse} = fixture('2d',async({play})=>{
+      active = await play({...design,...given,setup(game){game.rect(60,50,72,48,0xe85a31);}});
+    });
+    const game = await open();
+    try {
+      const bytes = encode(game,0);
+      game.input({type:'down',id:7,x:220,y:50,dx:0,dy:0});
+      elapse(50);game.capture(1);
+      const {screen,safe,orientation,pointer:{x,y}} = active;
+      return {bytes,screen:{...screen},safe:{...safe},orientation,pointer:{x,y}};
+    } finally {await game.close();}
+  };
+  const plain = await run({});
+  assert.deepEqual([plain.orientation,plain.pointer],['landscape',{x:220,y:50}]);
+  assert.ok(plain.bytes.length>24);
+  for (const orientation of ['any','landscape','portrait']) assert.deepEqual(await run({orientation}),plain,orientation);
 });

@@ -78,12 +78,16 @@ export const STUDIO_ENTRIES = Object.freeze([
   '@egret/engine/web/resources',
   '@egret/engine/web/screen',
   '@egret/engine/web/semantics',
+  '@egret/engine/web/skin',
   '@egret/engine/web/text',
   '@egret/engine/web/text-input',
   '@egret/engine/web/video',
   '@egret/engine/web/view',
   '@egret/engine/webgl2'
 ]);
+
+/** Those that engines which run in Wing may lack: `background` came with 7.4.0 and `skin` with 7.5.0. */
+const LATER_ENTRIES = new Set(['@egret/engine/web/background', '@egret/engine/web/skin']);
 /** The packages the files are made from, as `tools/pack-single-file.mjs` makes them. */
 export const PACKED_PACKAGES = Object.freeze(['contracts', 'runtime', 'engine']);
 
@@ -327,10 +331,10 @@ export async function packStudioEngine({ packagesDir, out, version, llms, esbuil
   for (const entry of SINGLE_FILE_ENTRIES_3D)
     if (!present(entry)) throw refuse('ENGINE_PACK_ENTRY', entry + ' is not in the engine ' + version);
   const studio = STUDIO_ENTRIES.filter(present);
-  // Older engines do not declare the optional background layer. If a release does
-  // declare it, a missing file still makes that release incomplete.
+  // Older engines do not declare the entries that came later. If a release does declare one, a missing file still makes
+  // that release incomplete.
   const missingEntries = STUDIO_ENTRIES.filter(
-    entry => !present(entry) && (entry !== '@egret/engine/web/background' || modules.has(entry))
+    entry => !present(entry) && (!LATER_ENTRIES.has(entry) || modules.has(entry))
   );
 
   // The banner names each third-party package the files hold, as the repository's packer names robust-predicates.

@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "More shapes fit inside clips",
+    "body": "A shape inside a clip costs a frame far less of its budget. Every triangle is compared once for each clip it lies in, whether the clip cuts it or not, and the budget for those comparisons ran out at about 19,000 triangles inside one clip and 13,000 inside two, a quarter of the 65,536 triangles a frame takes. The game then stopped with `WEBGL2_GEOMETRY_RANGE` or `WEBGPU_FRAME_BUDGET`. A scrolling page of drawn cards is enough to come to that.\n\n`maxTupleComparisons` is now 4,194,304 by default and at most, the same as `maxClipEdgeTests` beside it: all 65,536 triangles fit inside one clip and about 53,000 inside two. A frame that was drawn before is prepared with the same work as before."
+  },
+  "zh": {
+    "title": "裁剪框里能放下更多形状",
+    "body": "裁剪框里的形状不再那么快用完一帧的预算。每个三角形都要针对它所在的每一层裁剪框做一次比较，不管有没有被裁到。这种比较的预算，以前在一层裁剪框里约 19,000 个三角形、两层里约 13,000 个就会用完，只有一帧 65,536 个三角形上限的四分之一左右；用完后游戏会以 `WEBGL2_GEOMETRY_RANGE` 或 `WEBGPU_FRAME_BUDGET` 停住。一页可以滚动、由图形画成的卡片就可能达到这个数量。\n\n`maxTupleComparisons` 的默认值和最大值现在都是 4,194,304，与旁边的 `maxClipEdgeTests` 相同：一层裁剪框里可以放满 65,536 个三角形，两层里约 53,000 个。以前能画出来的一帧，准备它的计算量不变。"
+  },
+  "guide": [
+    "hud-geometry-budget"
+  ]
+}

@@ -29,7 +29,7 @@ scene.addChild(camera);
 app.show(scene, camera, { onUpdate: (seconds) => game.update(seconds) });
 ```
 
-`app.show` replaces what was shown and starts the loop. `app.stop()` and `app.start()` pause and resume it. `app.dispose()` ends the loop, the view, the renderer and the Engine.
+`app.show` replaces what was shown and starts the loop, which draws on every frame of the display: an app takes no `frameRate`, unlike [`play`](play.md#fewer-frames-a-second). `app.stop()` and `app.start()` pause and resume it. `app.dispose()` ends the loop, the view, the renderer and the Engine.
 
 ## Backend
 
@@ -302,7 +302,7 @@ place();
 ui.game.onScreenChange(place);
 ```
 
-`portrait` and `insets` with `stretch`, `contain` or `cover` are refused with `WORLD3D_OVERLAY_OPTIONS_INVALID`.
+`portrait` and `insets` with `stretch`, `contain` or `cover` are refused with `WORLD3D_OVERLAY_OPTIONS_INVALID`. So is `orientation`: the [quarter turn](screen-fit.md#a-game-made-for-one-orientation) of a 2D game is not there for 3D. `createWorld3DApp` refuses it with `WORLD3D_INPUT_INVALID`.
 
 `examples/world3d/verify-overlay.mjs` checks this in headless Chromium (SwiftShader WebGL2), with the insets of a notch given as `__egretAgent.insets`:
 
@@ -311,7 +311,7 @@ ui.game.onScreenChange(place);
 
 No phone, Safari, Firefox or WebGPU overlay was run.
 
-A press or wheel over a 2D node with `touchEnabled` stays on the overlay. A press in an empty area and the rest of its drag go to the 3D canvas. A browser-native primary click goes to the scene only if it comes from a scene-owned press that also ended in an empty area. The forwarded event is a DOM copy. A drag from a 2D control into an empty area keeps its original ownership. Hover moves go where the interface is empty. `passThrough: false` keeps every event on the overlay. `ui.dispose()` ends the 2D game and removes the overlay. Windows mouse and Fold7 touch automation verified click routing and the drag control on both backends.
+A press or wheel over a 2D node with `touchEnabled` stays on the overlay. A press in an empty area and the rest of its drag go to the 3D canvas. A browser-native primary click goes to the scene only if it comes from a scene-owned press that also ended in an empty area. The forwarded event is a DOM copy. A drag from a 2D control into an empty area keeps its original ownership. Hover moves go where the interface is empty. `passThrough: false` keeps every event on the overlay. `ui.dispose()` ends the 2D game and removes the overlay. `onWarning` is told what [the 2D game](browser-game.md) warns of: an interface frame that holds too much is left out, and the scene goes on under the last one drawn. Windows mouse and Fold7 touch automation verified click routing and the drag control on both backends.
 
 The 2D stage uses WebGL2 by default, so the 3D renderer keeps WebGPU for itself where it uses it. The two canvases are composited by the page; nothing is copied between them.
 

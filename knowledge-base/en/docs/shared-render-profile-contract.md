@@ -208,7 +208,7 @@ These are logical admission/ownership ledgers, not exact JavaScript heap or driv
 | Regions/materials | ≤4,096 distinct regions and ≤256 complete materials. A Host admits at most its `maxFrameRegions` regions |
 | Tree/commands | ≤65,536 nodes, authoring units, occurrence-charged source triangles and draw-plus-barrier commands; ≤262,144 ordered clip references |
 | Geometry | V≤65,536, I≤196,608; indices in triples; new payload 88V+4I bytes, old payload 64V+4I; each ≤4,980,736 bytes, ≤128 unique values/16 MiB per frame |
-| Preparation | ≤1,048,576 vertices, 4,194,304 predicates, 1,048,576 tuple comparisons, 64 clip polygon corners |
+| Preparation | ≤1,048,576 vertices, 4,194,304 predicates, 4,194,304 tuple comparisons (1,048,576 through Engine 7.4.0), 64 clip polygon corners |
 | Upload | Default 32 MiB per call/64 MiB pending; 52-byte new 2D vertices, 128-byte non-dynamic draw uniforms and 48 bytes for each region of the frame, plus generated indices/B1 charges |
 | Page transient/ready | Pending texture and CPU conversion/upload scratch are each at most twice the Host's `maxFramePageBytes`, so 128 MiB by default. A shared Host keeps ready pages up to its `maxReadyPageBytes`, 128 MiB by default, and 256 entries; a WebGPU Host of another profile keeps 32 MiB/256 entries |
 | Kept records | Per display node, the records the capture derived from it; per Host, the prepared and packed draws and the joined batches of its last frame, at most 65,536 draws and 48 MiB |
