@@ -1,6 +1,6 @@
 import { mobilePresentation, phoneMedia } from './stage.ts';
 import { passive } from './artStats.ts';
-import { displayFont } from './interface.ts';
+import { displayFont, onStage } from './interface.ts';
 import { artUrl, localName } from './data.ts';
 import { projectToViewport3D, type Play3DGame } from '@egret/3d';
 import type { WingContext } from '@egret/wing/runtime';
@@ -380,7 +380,8 @@ export function arenaHud(g: Game, w: Wing, c: Content, r: Run) {
   }
   w.scenes.scope.use({ dispose() { if (hintOpen)
       hint.dispose(); } });
-  layout();
+  // A window can change its shape while a hand of cards is open, too: the pause button above them moves at once.
+  onStage(g,w,layout);
   function updateGrowth() {
     const forged=Object.keys(r.evolutions);
     const stamp = [r.level,r.xp,Object.entries(r.weapons).join(','),forged.join(',')].join('/');
