@@ -46,7 +46,8 @@ export function harborOffice(g:PlayGame,w:WingContext,kind:'character'|'map',
       const weapon=data.weapons.find(a=>a.id===r.starter)!;
       lamp(card,145,80,112);
       g.sprite(p=>p.lineStyle(1.2,gold,.4).drawCircle(145,83,62).endFill(),card);
-      const actor=actorArt(w,r.slot,{x:145,y:80,width:125,height:145,layer:card,label:r[lang],role:'character'});
+      // Nothing stands in for the keeper while the picture loads: a plain block would flash on a slow phone.
+      const actor=actorArt(w,r.slot,{x:145,y:80,width:125,height:145,layer:card,label:r[lang],role:'character',fallbackDraw:()=>{}});
       if(r.id==='cen') {
         stand=g.sprite(undefined,card);cenIndex=i;
         stand.x=145;stand.y=101;
