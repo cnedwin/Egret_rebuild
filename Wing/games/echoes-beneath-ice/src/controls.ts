@@ -11,6 +11,7 @@ import type { WingContext } from '@egret/wing/runtime';
 import { installArt } from './hudArt.ts';
 import {choosingDeparture} from './shellLayout.ts';
 import {duelButtonSize} from './interfaceLayout.ts';
+import { outline,screenEdges,strokeOf } from './presentation.ts';
 type Action = 'light' | 'heavy' | 'dodge' | 'guard';
 type Owner = Action | 'stick' | 'look';
 type Edge = Exclude<Action, 'guard'> | 'art';
@@ -199,7 +200,7 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>, 
             .lineStyle(1.5,0xffedc8,.95).drawCircle(0,0,spec.r+7),button);halo.touchEnabled=false;halo.visible=false;
         // Draw words after the art layer so they remain legible across replacement slots.
 
-        const label=game.text(wing.text(spec.text), { x: 0, y: spec.r * .43, size: 23, retainLastText:true, color: 0xf0f5ef, align: 'center', baseline: 'middle', layer: button, bold: true, fontFamily: '"Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif' });
+        const label=game.text(wing.text(spec.text), { x: 0, y: spec.r * .43, size: 23, retainLastText:true, color: 0xf0f5ef, align: 'center', baseline: 'middle', layer: button, bold: true, stroke: strokeOf(23), strokeColor: outline, fontFamily: '"Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif' });
         label.touchEnabled=false;
         const executionArt=spec.id==='heavy'?installArt(game,button,wing.asset('key-execute'),'key-execute',0,-10,32):undefined;
         const fullArt=spec.id==='heavy'?installArt(game,button,wing.asset('key-art'),'key-art',0,-10,32):undefined;
@@ -207,13 +208,16 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>, 
         // Inset the current binding into the seal. Keep the art as a watermark on desktop
         // and restore its full contrast for touch without changing the target or its label.
         const keyText=game.text('',{x:0,y:-13,size:spec.id==='dodge'?16:21,bold:true,
-            color:0xffdf9c,align:'center',baseline:'middle',layer:button});
+            color:0xffdf9c,align:'center',baseline:'middle',layer:button,stroke:strokeOf(21),strokeColor:outline});
         keyText.touchEnabled=keyText.visible=false;
         return { spec, button, pair, label,baseArt,executionArt,fullArt,halo,keyText };
     });
     const position = () => {
-        const safe = game.safe, left = Math.max(0, safe.x), right = Math.min(960, safe.x + safe.width);
-        const floor = Math.min(540, safe.y + safe.height);
+        const { left, right, bottom: floor } = screenEdges(game);
+        // A drag to look round may begin anywhere on the lake, out to the edges of the screen.
+        const from = options.front ? 330 : left;
+        lookArea.x = (from + right) / 2;
+        lookArea.scaleX = (right - from) / (options.front ? 595 : 960);
         movePad.x = left + 88;
         movePad.y = floor - 95;
         for (const { spec, button } of buttons) {

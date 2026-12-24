@@ -10,8 +10,10 @@ import { dodgePrompt,formButtons,recoveryPrompt,ripostePrompt,type GuideDevice,t
 import { riposteFraction } from './posture.ts';
 import type { GameState } from './state.ts';
 import type { CombatEvent } from './duelInput.ts';
+import { outline,screenEdges,strokeOf } from './presentation.ts';
 const fg = 0xfff7e7, muted = 0xc1d8e0, hudCopper = 0xfec986, ice = 0x7ce8ff, hudInk = 0x09192d;
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
+const NUMBERS='"Arial Rounded MT Bold", "Avenir Next", "Segoe UI", system-ui, sans-serif';
 const write = (label: PlayText, value: string) => { if (label.text !== value)
     label.text = value; };
 /* Plates, notches and ink rules are UI geometry. The people and every action icon are painted slots. */
@@ -27,7 +29,7 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
     const boss = sprite(root), tell = sprite(root);
     function words(parent: Sprite, text: string, x: number, y: number, size: number, color: number, align: 'left' | 'center' | 'right' = 'left', bold = false, compactOnly = false) {
         const label = game.text(text, { x, y, size: Math.max(17, size), color, bold, align, baseline: 'middle', layer: parent,
-            locale: wing.language, retainLastText: true, fontFamily: '"Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif' });
+            stroke: strokeOf(size), strokeColor: outline, locale: wing.language, retainLastText: true, fontFamily: '"Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif' });
         if (!compactOnly && !controls.compactLayout) label.size = Math.max(14, size);
         return label;
     }
@@ -44,60 +46,10 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
             .lineStyle(1, ice, .45).moveTo(41, 1).lineTo(w-10, 1)
             .moveTo(w-8, 4).lineTo(w-4, 8).lineTo(w-8, 12).lineTo(w-12, 8).lineTo(w-8, 4);
     }
-    // A hand-lettered score occupies one graphics node. Exact meter values change on the
-    // simulation tick, even when the browser is still rasterizing a new string of text.
+    // A reading at the end of its line. The old figure stays until the new one is drawn, so it never blinks.
     function score(parent: Sprite, x: number, y: number, size: number, color: number) {
-        const ink=sprite(parent);
-        ink.x=x;ink.y=y;ink.scaleX=ink.scaleY=size/17;
-        let previous='', fallback:PlayText|undefined;
-        return (value:string)=>{
-            if(value===previous)return;
-            previous=value;
-            ink.visible=/^[0-9 /−]+$/.test(value);
-            if(fallback)fallback.visible=!ink.visible;
-            // Edited tables can replace the default fraction with localized words.
-            if(!ink.visible){
-                fallback??=words(parent,value,x,y,size,color,'right');
-                write(fallback,value);
-                return;
-            }
-            const g=ink.graphics.clear();
-            g.smoothing=.85;
-            let at=0;
-            for(let i=value.length-1;i>=0;i--){
-                const digit=value[i];
-                if(digit===' '){at-=4;continue;}
-                const u=at-5;
-                at-=digit==='/'?7:10;
-                g.lineStyle(1.15,color);
-                switch(digit){
-                    case '/':g.moveTo(u+3,-6.5).lineTo(u-2,6.5);break;
-                    case '−':g.moveTo(u-3.5,0).lineTo(u+3.5,0);break;
-                    case '0':g.moveTo(u,-6).curveTo(u+3.5,-6,u+3.5,0).curveTo(u+3.5,6,u,6)
-                        .curveTo(u-3.5,6,u-3.5,0).curveTo(u-3.5,-6,u,-6);break;
-                    case '1':g.moveTo(u-2.8,-3.5).lineTo(u+.5,-6).lineTo(u+.5,6).moveTo(u-2.5,6).lineTo(u+3.5,6);break;
-                    case '2':g.moveTo(u-3.3,-3).curveTo(u-2.8,-6,u,-6).curveTo(u+3.3,-6,u+3.3,-3)
-                        .curveTo(u+3.3,-.8,u-3.3,5).lineTo(u-3.3,6).lineTo(u+3.7,6);break;
-                    case '3':g.moveTo(u-3.1,-5).curveTo(u+3,-8,u+3,-3.3).curveTo(u+3,0,u-1.8,0)
-                        .curveTo(u+3.5,-.5,u+3.5,3).curveTo(u+3.5,7.5,u-3.5,5.3);break;
-                    case '4':g.moveTo(u+1.8,6.5).lineTo(u+1.8,-6).lineTo(u+1,-6).lineTo(u-3.8,1.8).lineTo(u+4,1.8);break;
-                    case '5':g.moveTo(u+3.4,-6).lineTo(u-2.6,-6).lineTo(u-3,-.7).curveTo(u+3.4,-2,u+3.4,2.6)
-                        .curveTo(u+3.4,7.4,u-3.5,5.4);break;
-                    case '6':case '9':{
-                        const d=digit==='6'?1:-1;
-                        g.moveTo(u+2.6*d,-6*d).curveTo(u-3.8*d,-6.4*d,u-3.4*d,2.3*d)
-                            .curveTo(u-3.2*d,6*d,u,6*d).curveTo(u+3.4*d,6*d,u+3.4*d,2.4*d)
-                            .curveTo(u+3.4*d,-1.1*d,u,-1.1*d).curveTo(u-2.1*d,-1.1*d,u-3.4*d,1.2*d);
-                        break;
-                    }
-                    case '7':g.moveTo(u-3.6,-6).lineTo(u+3.6,-6).lineTo(u-1.9,6.5);break;
-                    case '8':g.moveTo(u,0).curveTo(u-3.1,-1,u-3.1,-3.3).curveTo(u-3.1,-6,u,-6)
-                        .curveTo(u+3.1,-6,u+3.1,-3.3).curveTo(u+3.1,-1,u,0)
-                        .curveTo(u-3.5,1,u-3.5,3.2).curveTo(u-3.5,6,u,6)
-                        .curveTo(u+3.5,6,u+3.5,3.2).curveTo(u+3.5,1,u,0);break;
-                }
-            }
-        };
+        const label=words(parent,'',x,y,size,color,'right',true,true);
+        return (value:string)=>write(label,value);
     }
     function meter(parent: Sprite, x: number, y: number, w: number, h: number, color: number) {
         rect(parent, x, y, w, h, 0x08161c);
@@ -233,6 +185,10 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
     const contactTip=sprite(root),contactWidth=wing.language==='en'?460:360;
     plate(contactTip,contactWidth,34);
     const contactLabel=words(contactTip,'',contactWidth/2,17,17,ice,'center');
+    // The engine's own key hint follows the player's device; the plate under it keeps it readable over bright ice.
+    const hintPlate=sprite(root),hintWidth=wing.language==='en'?304:236;
+    plate(hintPlate,hintWidth,36);
+    hintPlate.visible=false;
     const hints = game.hints([]);
     const water=sprite(root);
     // "Leave the ripples · Seek still ice" needs a wider plate than its Chinese.
@@ -250,12 +206,12 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
     const wounds=[0,1].map(i=>{
         const node=sprite(root);
         const back=sprite(node);
-        const face=sprite(node);
-        const number=score(face,0,0,24,i?0xffe4a6:0xffbaa2);
-        back.graphics.beginFill(hudInk,.9).moveTo(-42,15).lineTo(-29,-16).lineTo(45,-16)
-          .lineTo(32,15).endFill().lineStyle(2,i?hudCopper:0xfa7958).moveTo(-42,15).lineTo(29,15);
+        const number=game.text('',{size:34,color:i?0xffe4a6:0xffc3a8,bold:true,align:'center',baseline:'middle',layer:node,
+            stroke:6,strokeColor:i?0x3a1c0a:0x4a0f12,locale:wing.language,fontFamily:NUMBERS});
+        back.graphics.beginFill(hudInk,.72).moveTo(-50,19).lineTo(-35,-20).lineTo(53,-20)
+          .lineTo(38,19).endFill().lineStyle(2,i?hudCopper:0xfa7958).moveTo(-50,19).lineTo(35,19);
         node.visible=false;
-        return {node,face,number,life:0,value:i?initial.bossHp:initial.playerHp};
+        return {node,back,number,told:0,life:0,value:i?initial.bossHp:initial.playerHp};
     });
     const glint=game.sprite(g=>{
         g.smoothing=.85;
@@ -269,10 +225,11 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
     glint.visible=false;
     let contactSeconds=0;
     function update(s: GameState, dt: number, events:readonly CombatEvent[] = [],counter?:RiposteCue,contact?:readonly [number,number,number]) {
-        const safe = game.safe, top = Math.max(0, safe.y), bottom = Math.min(540, safe.y + safe.height);
-        boss.x = Math.max(0,safe.x) + 330;
+        const {left,right,top,bottom,middle}=screenEdges(game);
+        boss.x = Math.max(left+330,middle-plateWidth/2);
         boss.y = top + 14;
-        tell.x = 430 - tellWidth/2;
+        // Between the stick and the keys, which leave more room on the left.
+        tell.x = middle - 50 - tellWidth/2;
         tell.y = bottom - 45;
         // 读数贴上沿，招式提示位于下方两组操作之间，中央留给人物和冰纹。
         const compact=controls.compactLayout;
@@ -280,17 +237,16 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
         const {hero,heroHp,hpBar,staBar,qiBar,staLabel,qiLabel}=compact?phoneVitals:desktopVitals;
         rail.visible=compact;boss.visible=!compact;
         if(compact){
-            const layout=compactDuelLayout(english,Math.max(0,safe.x),top,bottom);
-            rail.x=layout.meters.x;rail.y=layout.meters.y;
-            tell.x=layout.cue.x;tell.y=layout.cue.y;
+            const layout=compactDuelLayout(english,left,top,bottom);
+            const pauseLeft=right-wing.ui.tokens.height.secondary-20,room=pauseLeft-layout.meters.x-layout.meters.width;
+            rail.x=layout.meters.x+Math.max(0,room/2);rail.y=layout.meters.y;
             hero.x=layout.vitals.x;hero.y=layout.vitals.y;
-            const pauseLeft=Math.min(960,safe.x+safe.width)-wing.ui.tokens.height.secondary-12;
-            if(rail.x+layout.meters.width>pauseLeft){
+            if(room<0){
                 hero.y=top+4;
                 rail.y=hero.y+layout.vitals.height+5;
             }
         }else{
-            hero.x=Math.max(0,safe.x)+12;hero.y=top+14;
+            hero.x=left+12;hero.y=top+14;
         }
         const interval = Math.max(0, Math.min(.15, dt));
         const quiet=game.reducedMotion||wing.settings.values.calm;
@@ -299,8 +255,9 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
             const [x,y,z]=contact,m=game.camera.node.viewProjectionMatrix;
             const w=m[3]*x+m[7]*y+m[11]*z+m[15];
             if(w>.01){
-                glint.x=480*(1+(m[0]*x+m[4]*y+m[8]*z+m[12])/w);
-                glint.y=270*(1-(m[1]*x+m[5]*y+m[9]*z+m[13])/w);
+                const shown=game.screen;
+                glint.x=shown.x+shown.width*.5*(1+(m[0]*x+m[4]*y+m[8]*z+m[12])/w);
+                glint.y=shown.y+shown.height*.5*(1-(m[1]*x+m[5]*y+m[9]*z+m[13])/w);
                 glint.visible=true;
             }
         }
@@ -309,10 +266,14 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
             const loss=wound.value-health;
             wound.value=health;
             if(loss>0&&events.some(e=>i?(e.kind==='hit'||e.kind==='executeHit'):(e.kind==='hurt'||e.kind==='floodHit'))){
-                const text='−'+Math.ceil(loss);
-                wound.number(text);
-                wound.face.x=text.length*7;
-                wound.life=.50;
+                // Show the blow once its own figure is drawn: the one before it is another number.
+                const told=++wound.told;
+                wound.number.visible=wound.back.visible=false;
+                wound.number.text='−'+Math.ceil(loss);
+                void wound.number.ready.then(()=>{
+                    if(!root.isDisposed&&told===wound.told)wound.number.visible=wound.back.visible=true;
+                },()=>{ /* A later blow owns the figure. */ });
+                wound.life=.62;
             }else wound.life=Math.max(0,wound.life-interval);
             const chip=wound.node;
             chip.visible=wound.life>0 && s.campaignStage==='duel';
@@ -371,7 +332,7 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
         const inFlood=!!flood && !!floodPush(s,s.heroX,s.heroZ);
         water.visible=!diving && inFlood && s.outcome==='playing';
         if(water.visible){
-            water.x=Math.max(10,safe.x+10);water.y=top+(compact?151:134);
+            water.x=left+10;water.y=top+(compact?151:134);
             write(waterText,t(flood.rightHintKey && floodBounds(s).side>0 ? flood.rightHintKey : flood.hintKey));
             waterText.color=s.floodStage==='active'?0xffc89e:ice;
         }
@@ -434,12 +395,12 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
               recover?1-(s.bossActionFrame-1)/attack!.recovery:s.bossActionFrame/windupFor(attack!.id,s.bossPhase,s.signatureBeat);
             clock(fraction, interval, true);
         }
-        voice.x=364;voice.y=bottom-195;
+        voice.x=middle-108;voice.y=bottom-195;
         voice.visible=s.openingSweep && s.frame<catalog.duelRules[0].fps*1.35;
         if(counter || broken)contactSeconds=0;
         contactTip.visible=(contactSeconds>0 || formSeconds>0&&postureNotice) && s.campaignStage==='duel';
         if(contactTip.visible){
-            contactTip.x=407-contactWidth/2;contactTip.y=tell.y-40;
+            contactTip.x=middle-73-contactWidth/2;contactTip.y=tell.y-40;
             write(contactLabel,contactSeconds>0?t('firstParryContact',{button:formButtons(controls.inputDevice,t).guard}):formMessage);
         }
         // 新手提示只对当前可做的事亮起；弹反与跪地由上方机会条单独提示。
@@ -455,9 +416,10 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
         if(next!==lesson||device!==priorDevice){
             lesson=next;priorDevice=device;hints.set(!touch && lesson>=0?[lessons[lesson]]:[]);
             tipPlate.visible=touch && lesson>=0;
+            hintPlate.visible=!touch && lesson>=0;
             if(tipPlate.visible)write(touchTip,lessons[lesson].touch);
         }
-        tipPlate.x=480-tipWidth/2;tipPlate.y=bottom-43;
+        tipPlate.x=middle-tipWidth/2;hintPlate.x=middle-hintWidth/2;tipPlate.y=hintPlate.y=bottom-43;
         readyText.visible=action==='ultimate' && !(recover && tell.visible);
         if(readyText.visible){readyText.x=hero.x+(english?6:148);readyText.y=hero.y+(compact?113:132)+(water.visible?42:0);write(readyText,t(touch?'artTouch':device==='gamepad'?'artPad':'artKey'));}
 

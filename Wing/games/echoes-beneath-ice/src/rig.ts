@@ -1,6 +1,7 @@
-import { loadGltfFromUrl3D, AnimationMixer3D, Bone3D, Mesh3D, Object3D, createAnimationClip3D, createAnimationStateMachine3D, createGeometry3D, createStandardMaterial3D, createUnlitMaterial3D, type Geometry3D, type Material3D, type Play3DGame } from '@egret/3d';
+import { loadGltfFromUrl3D, AnimationMixer3D, Bone3D, Mesh3D, Object3D, createAnimationClip3D, createAnimationStateMachine3D, createGeometry3D, createMaterialPreset3D, createStandardMaterial3D, createSurfaceMaterial3D, createUnlitMaterial3D, type Geometry3D, type Material3D, type Play3DGame, type SurfaceMaterialOptions3D } from '@egret/3d';
 import { carving, heroModel, parentBone, pivots, travellerHinges, poleModel, type Joint } from './models.ts';
 import { smoothNormals, type Painting, type Vec3 } from './kit/model3d.ts';
+import { hangStrands, strands } from './strands.ts';
 
 import { guardianModels,backBellCenter,hinges,skeletons,type FigureJoint } from './guardians.ts';
 import { createGuardianMotion } from './guardianMotion.ts';
@@ -337,7 +338,9 @@ function meshBank(kind:Fighter,layout:ReturnType<typeof figureBones>){
   if(jointMeshes[kind])return jointMeshes[kind]!;
   // 读取建模器同一次雕刻的命名部件；几何按种类缓存，每位角色只分配骨架、姿势与受击材质。
   void figureModel(kind).triangles;
-  const parts=carving[kind]!;
+  // Loose silk and hair are drawn by strands.ts, so the parts that stand for them are left out.
+  const standIns=strands[kind]?.standIns;
+  const parts=carving[kind]!.filter(part=>!standIns?.has(part.name));
   const bank=new Map<FigureJoint,BankEntry[]>();
   for(const [joint,{at:origin}] of layout){
     const batch:BankEntry[]=[];
@@ -413,17 +416,30 @@ function quat([a,b,c]:Turn){
  const k=Math.PI/360, x=Math.sin(a*k),y=Math.sin(b*k),z=Math.sin(c*k), w=Math.cos(a*k),v=Math.cos(b*k),u=Math.cos(c*k);
  return [x*v*u+w*y*z,w*y*u-x*v*z,w*v*z+x*y*u,w*v*u-x*y*z];
 }
+/** The stuff each figure is made of: `scale` sets how fine it is, `strength` how dark and `bump` how deep. */
+const GRAIN:Record<Fighter,Pick<SurfaceMaterialOptions3D,'surface'|'space'|'scale'|'strength'|'bump'>>={
+  hero:{surface:'cloth',space:'object',scale:70,strength:.24,bump:.4},
+  pole:{surface:'cloth',space:'object',scale:44,strength:.3,bump:.5},
+  heron:{surface:'wood',space:'object',scale:9,strength:.3,bump:.4},
+  winch:{surface:'wood',space:'object',scale:7,strength:.32,bump:.45},
+  cup:{surface:'plaster',space:'object',scale:16,strength:.12,bump:.16},
+  eave:{surface:'cloth',space:'object',scale:58,strength:.24,bump:.38},
+  bell:{surface:'cloth',space:'object',scale:44,strength:.3,bump:.5}
+};
 export function makeFighter(g:Play3DGame,kind:Fighter,costumeUrl?:string|null){
  const root=new Object3D(), bones=new Map<FigureJoint,Bone3D>();
  root.name='model3d:'+(kind==='hero'?'hero':'boss-'+kind);
  const anchors=skeletons[kind]??pivots;
  const layout=figureBones(kind),bank=meshBank(kind,layout);
- const solid=createStandardMaterial3D({vertexColors:true,map:printPlate('cloth'),roughness:.69});
+ // What a figure is made of. The pattern lies in the coordinates of each part (`space: 'object'`), so the weave of a
+ // sleeve and the grain of a bamboo feather stay where they are while the joint swings.
+ const grain=GRAIN[kind];
+ const solid=createSurfaceMaterial3D({...grain,vertexColors:true,map:printPlate('cloth'),roughness:.69});
  const glow=createUnlitMaterial3D({vertexColors:true});
  const metal=createStandardMaterial3D({vertexColors:true,metallic:.82,roughness:.22});
  const skin=kind==='hero'?createStandardMaterial3D({vertexColors:true,roughness:.82}):solid;
- const reed=kind==='pole'?createStandardMaterial3D({vertexColors:true,map:printPlate('reed'),roughness:.89}):solid;
- const wood=kind==='pole'?createStandardMaterial3D({vertexColors:true,roughness:.44,metallic:.05}):solid;
+ const reed=kind==='pole'?createSurfaceMaterial3D({...GRAIN.pole,vertexColors:true,map:printPlate('reed'),roughness:.89}):solid;
+ const wood=kind==='pole'?createSurfaceMaterial3D({...GRAIN.heron,vertexColors:true,roughness:.44,metallic:.05}):solid;
  const gem=createStandardMaterial3D({vertexColors:true,roughness:.14,metallic:.08});
  const palette:Material3D[]=[solid,glow,metal,skin,reed,wood,gem];
  const litSurfaces:{mat:Material3D;bounce:number;costume?:boolean}[]=[{mat:solid,bounce:0},{mat:metal,bounce:.018},{mat:gem,bounce:.026}];
@@ -435,6 +451,16 @@ export function makeFighter(g:Play3DGame,kind:Fighter,costumeUrl?:string|null){
    const joint=new Bone3D(); joint.name=id;joint.setPosition(at[0]-prev[0],at[1]-prev[1],at[2]-prev[2]);parent.addChild(joint);bones.set(id,joint);
    for(const part of bank.get(id)!){const mesh=new Mesh3D(part.g,palette[part.surface]);mesh.castShadow=true;mesh.receiveShadow=true;joint.addChild(mesh);meshes.push({mesh,entry:part});}
  }
+ // Loose silk and hair keep their own colours. The weave lies in the coordinates of the cloth itself, so it bends and
+ // flies with a band, and the brush strokes of the hair run along each lock.
+ const silk=createSurfaceMaterial3D({surface:'cloth',space:'object',scale:46,strength:.3,bump:.3,map:printPlate('cloth'),roughness:.62});
+ const hair=createMaterialPreset3D('hair',{side:'front',alphaMode:'opaque',vertexColors:true,map:printPlate('reed'),roughness:.5,environmentIntensity:.55});
+ hair.sheen=.06;
+ const cape=createSurfaceMaterial3D({surface:'cloth',space:'object',scale:62,strength:.34,bump:.45,map:printPlate('cloth'),roughness:.84});
+ const loose=[silk,hair,cape];
+ const hung=hangStrands(kind,root,bone=>bones.get(bone as FigureJoint)!,bone=>layout.get(bone as FigureJoint)!.at,{silk,hair,cape});
+ for(const mat of loose)litSurfaces.push({mat,bounce:.03});
+ const showBody=(on:boolean)=>{for(const {mesh,entry} of meshes)mesh.visible=on||entry.held;for(const mesh of hung.meshes)mesh.visible=on;};
  // 设定图读好后，身体换成带画稿的几何与材质；材质沿用各自的粗糙、金属度与微光，入水变湿、受击泛白也照旧。
  let disposed=false;
  const model=figureModel(kind),paintedMaterials=new Map<Material3D,Material3D>();
@@ -444,7 +470,11 @@ export function makeFighter(g:Play3DGame,kind:Fighter,costumeUrl?:string|null){
      if(!entry.printColors)continue;
      const base=palette[entry.surface];
      let material=paintedMaterials.get(base);
-     if(!material){material=createStandardMaterial3D({vertexColors:true,map:painting.texture,roughness:base.roughness,metallic:base.metallic});paintedMaterials.set(base,material);litSurfaces.push({mat:material,bounce:litSurfaces.find(s=>s.mat===base)?.bounce??0});}
+     if(!material){
+       const look={vertexColors:true,map:painting.texture,roughness:base.roughness,metallic:base.metallic};
+       // Bronze and iron are cast, so they take no weave.
+       material=base===metal?createStandardMaterial3D(look):createSurfaceMaterial3D({...grain,...look});paintedMaterials.set(base,material);litSurfaces.push({mat:material,bounce:litSurfaces.find(s=>s.mat===base)?.bounce??0});
+     }
      mesh.geometry=paintedGeometry(entry,painting);mesh.material=material;
    }
  };
@@ -544,7 +574,7 @@ export function makeFighter(g:Play3DGame,kind:Fighter,costumeUrl?:string|null){
    }
    root.addChild(asset.scene);
    costume=asset;
-   for(const {mesh,entry} of meshes)mesh.visible=entry.held;
+   showBody(false);
    waitingPaint.get(kind)?.delete(paint);
    return true;
  }
@@ -555,16 +585,16 @@ export function makeFighter(g:Play3DGame,kind:Fighter,costumeUrl?:string|null){
      if(!attachCostume(cached,prefix))console.warn('Keeping the carved fallback for '+kind+': incompatible bind pose');
    }else{
      // Hide non-held low-poly body parts while awaiting decode so no low-to-high model swap ever flashes on screen.
-     for(const {mesh,entry} of meshes)mesh.visible=entry.held;
+     showBody(false);
      void loadCostumeAsset(costumeUrl).then(asset=>{
        if(disposed)return;
        if(!attachCostume(asset,prefix)){
-         for(const {mesh} of meshes)mesh.visible=true;
+         showBody(true);
          console.warn('Keeping the carved fallback for '+kind+': incompatible bind pose');
        }
      }).catch(error=>{
        if(!disposed){
-         for(const {mesh} of meshes)mesh.visible=true;
+         showBody(true);
          console.warn('Keeping the carved fallback for '+kind,error);
        }
      });
@@ -596,6 +626,7 @@ export function makeFighter(g:Play3DGame,kind:Fighter,costumeUrl?:string|null){
    elapsed+=dt;
    secondary(pose,cue.phase??machine.normalizedTime,elapsed,dt,cue,wet,gait);
    if(biped&&cue.focus)meetTarget(grip,tip,cue.focus);
+   hung.update(dt,!!cue.quiet);
    const ownsCostume=Boolean(costume && costume.scene.parent===root);
    if(ownsCostume)dress();
    solid.roughness=.91-.24*wet;metal.roughness=(kind==='hero'?.34:.22)-.07*wet;
@@ -622,5 +653,5 @@ export function makeFighter(g:Play3DGame,kind:Fighter,costumeUrl?:string|null){
      costume.scene.removeFromParent();
    }
    costume=undefined;
-   waitingPaint.get(kind)?.delete(paint);new Set([...palette,...paintedMaterials.values()]).forEach(m=>m.dispose());}};
+   waitingPaint.get(kind)?.delete(paint);new Set([...palette,...paintedMaterials.values(),...loose]).forEach(m=>m.dispose());}};
 }
