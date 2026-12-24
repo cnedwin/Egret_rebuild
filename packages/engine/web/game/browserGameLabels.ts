@@ -244,6 +244,39 @@ export function createGameLabels(context: GameLabelsContext): GameLabels {
     return new Promise(resolve => atlasLaneWaiting.push(resolve));
   };
   const leaveAtlasLane = leaveLabelLane;
+  // Two large pictures can together pass what the cache may hold while it draws them, though each of them fits. Words
+  // that were refused are asked for again with nothing else being drawn, and the words after them wait.
+  let alone: Promise<void> | undefined;
+  /** Asks the cache for words as long as they are wanted, and gives nothing for those that no longer are. */
+  const askCache = async <T>(
+    cache: TextRasterCache,
+    wanted: () => boolean,
+    ask: () => Promise<T>
+  ): Promise<T | undefined> => {
+    while (alone !== undefined) await alone;
+    if (!wanted()) return undefined;
+    try {
+      return await ask();
+    } catch (cause) {
+      if (!wanted()) return undefined;
+      if (!(cause instanceof EgretError) || cause.code !== 'TEXT_CACHE_BUDGET') throw cause;
+    }
+    while (alone !== undefined) await alone;
+    let end!: () => void;
+    alone = new Promise(resolve => (end = resolve));
+    try {
+      // What was drawn beside them gives its room back a little after it was handed over.
+      await cache.whenIdle();
+      return wanted() ? await ask() : undefined;
+    } catch (cause) {
+      if (!wanted()) return undefined;
+      if (cause instanceof EgretError && cause.code === 'TEXT_CACHE_BUDGET') labelRefusals++;
+      throw cause;
+    } finally {
+      alone = undefined;
+      end();
+    }
+  };
   async function createLabel(options: BrowserGameLabelCreateOptions = {}): Promise<BrowserGameLabel> {
     if (options === null || typeof options !== 'object') throw invalid();
     const { scope: owner = scope, ...given } = options;
@@ -326,20 +359,11 @@ export function createGameLabels(context: GameLabelsContext): GameLabels {
           shown = asked;
           preparing = epoch;
           try {
-            await field.prepare();
-          } catch (cause) {
-            if (!current(epoch)) return;
-            if (!(cause instanceof EgretError) || cause.code !== 'TEXT_CACHE_BUDGET') throw cause;
-            // Delivery can precede actor retirement. Retry once after actual settlement, without polling.
-            await cache.whenIdle();
-            if (!current(epoch)) return;
-            try {
-              await field.prepare();
-            } catch (retry) {
-              if (!current(epoch)) return;
-              if (retry instanceof EgretError && retry.code === 'TEXT_CACHE_BUDGET') labelRefusals++;
-              throw retry;
-            }
+            await askCache(
+              cache,
+              () => current(epoch),
+              () => field.prepare()
+            );
           } finally {
             if (preparing === epoch) preparing = undefined;
           }
@@ -679,17 +703,12 @@ export function createGameLabels(context: GameLabelsContext): GameLabels {
             strokeColor: now.strokeColor,
             ...shadowOf(now)
           } as const;
-          let prepared: Awaited<ReturnType<TextRasterCache['acquire']>>;
-          try {
-            prepared = await cache.acquire(words, { signal: owner.signal });
-          } catch (cause) {
-            if (!current(epoch)) return;
-            if (!(cause instanceof EgretError) || cause.code !== 'TEXT_CACHE_BUDGET') throw cause;
-            // Delivery can precede actor retirement. Retry once after actual settlement, as labels do.
-            await cache.whenIdle();
-            if (!current(epoch)) return;
-            prepared = await cache.acquire(words, { signal: owner.signal });
-          }
+          const prepared = await askCache(
+            cache,
+            () => current(epoch),
+            () => cache.acquire(words, { signal: owner.signal })
+          );
+          if (prepared === undefined) return;
           let copied: { readonly width: number; readonly height: number; readonly pixels: Uint8Array } | undefined;
           try {
             if (prepared.kind === 'image') {

@@ -795,6 +795,23 @@ test('T38: output reservations admit 480, refuse 479 and include live retired ge
   release(await retained.cache.acquire(request({ text: 'B' })));
 });
 
+test('T38: pictures nobody holds make room for new ones, the one asked for longest ago first', async (t) => {
+  const f = await fixture(t, {}, { maxLogicalImageBytes: 3 * 480 });
+  const ask = async (text) => { const value = await f.cache.acquire(request({ text })); await f.cache.whenIdle(); return value; };
+  const held = await ask('held'), texture = assertImage(held);
+  release(await ask('A')); release(await ask('B')); release(await ask('A'));
+  assert.equal(f.state.raster, 3); assert.equal(f.cache.getStatus().liveImageBytes, 1440);
+  const c = await ask('C'); assertImage(c); assert.equal(f.state.raster, 4);
+  assert.equal(f.cache.getStatus().liveImageBytes, 1440); assert.equal(f.cache.getStatus().residentEntries, 3);
+  const a = await ask('A'); assertImage(a); assert.equal(f.state.raster, 4, 'only the picture asked for longest ago went');
+  const before = f.cache.getStatus();
+  await rejected(f.cache.acquire(request({ text: 'D' })), 'TEXT_CACHE_BUDGET'); await f.cache.whenIdle();
+  assert.equal(f.state.raster, 4); assert.equal(held.lease.value, texture);
+  assert.deepEqual(f.cache.getStatus(), before); release(a);
+  release(await ask('D')); assert.equal(f.state.raster, 5); assert.equal(held.lease.value, texture);
+  release(held); release(c);
+});
+
 test('T39: scratch reservations admit 960, refuse 959 and preserve exact concurrent actor charges', async (t) => {
   const exact = await fixture(t, {}, { maxPendingRasterBytes: 960, maxResidentEntries: 0 });
   release(await exact.cache.acquire(request())); assert.equal(exact.state.rasterContexts[0].reservedScratchBytes, 960);

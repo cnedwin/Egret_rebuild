@@ -80,7 +80,7 @@ One committed cache lifetime belongs to one authentic AssetManager. It reserves 
 | `maxLogicalImageBytes` | 16777216 | 1 |
 | `maxPendingRasterBytes` | 8388608 | 1 |
 
-All options are safe integers; undefined selects the default, while null is invalid. Retained generations include current and retired records. Old live callers, late actors and quarantined records continue consuming their respective caps. Logical metadata/image/scratch units are separate from physical JS, font, Canvas or GPU memory measurements. Raster admission checks output before scratch and commits neither reservation when a later proposal fails. Cancellation does not refund an actor that still uses its record. Up to 8 pending idle observers are admitted.
+All options are safe integers; undefined selects the default, while null is invalid. Retained generations include current and retired records. Old live callers, late actors and quarantined records continue consuming their respective caps. Logical metadata/image/scratch units are separate from physical JS, font, Canvas or GPU memory measurements. Raster admission checks output before scratch and commits neither reservation when a later proposal fails. A picture whose output would pass `maxLogicalImageBytes` first makes the cache drop resident pictures that no caller holds, the one asked for longest ago first, until it fits; held ones stay, and it is refused when they alone leave no room. Cancellation does not refund an actor that still uses its record. Up to 8 pending idle observers are admitted.
 
 ## Genuine leases and honest terminal cleanup
 
