@@ -44,7 +44,7 @@ export interface PictureOptions extends Look {
 const PAGE = 1024,
   SMALL = 256;
 let loads = 0;
-/** Loads pictures by name. Small ones share pages, because one frame may show no more than 64 images. */
+/** Loads pictures by name. Small ones share pages, because what is on one page is drawn at once. */
 export async function loadPictures<Name extends string>(game: PlayGame, files: Readonly<Record<Name, string>>): Promise<Record<Name, Art>> {
   const names = Object.keys(files) as Name[],
     art = {} as Record<Name, Art>,

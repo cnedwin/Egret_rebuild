@@ -34,6 +34,30 @@ function inOrder(modules, units) {
   return done;
 }
 
+/** Ways of Egret 5 to make a picture in code, by the text of a file, and what each becomes. */
+const DRAWINGS = [
+  [
+    /\bColorMatrixFilter\b/,
+    '`ColorMatrixFilter`: `setEffect(node, { matrix: GRAY })`, on as many nodes as you like.',
+    '`ColorMatrixFilter`：`setEffect(node, { matrix: GRAY })`，要多少个都行。'
+  ],
+  [
+    /\bBlurFilter\b/,
+    '`BlurFilter`: `setEffect(node, { blur: 16, blurY: 0 })`; leave `blurY` out where both are the same.',
+    '`BlurFilter`：`setEffect(node, { blur: 16, blurY: 0 })`；两个方向一样时不写 `blurY`。'
+  ],
+  [
+    /\bRenderTexture\b|\bdrawToTexture\b/,
+    '`RenderTexture`: `photograph` for a picture taken once; `game.browser.createWritableTexture` for one that changes again and again.',
+    '`RenderTexture`：只拍一次的用 `photograph`；反复改的用 `game.browser.createWritableTexture`。'
+  ],
+  [
+    /\bnew (?:egret\.)?BitmapData\b|\bgetPixels?32\b|\bgetPixels\b|\b(?:get|put)ImageData\b/,
+    'Pixels in code: colours are a `matrix` or a shader, and what must be written goes into one `game.browser.createWritableTexture`, only the part that changed.',
+    '用代码读写像素：改颜色用 `matrix` 或着色器；非写不可的，写进同一张 `game.browser.createWritableTexture`，只写改过的一块。'
+  ]
+];
+
 /**
  * `modules` are the files that are written anew, as `{ file, place, source, uses }`: what they are called among the
  * originals, and where the new one goes. `kept` are those that came over as they are.
@@ -57,6 +81,7 @@ export function briefText({
   problems,
   different,
   skinFile,
+  textOf = () => '',
   guide = false
 }) {
   const units = ledger.units,
@@ -91,6 +116,10 @@ export function briefText({
   const lost = actors.flatMap(one =>
     ['lost', 'near'].flatMap(kind => (one.notes[kind] ?? []).map(text => `\`${one.id}\`: ${text}`))
   );
+  const drawings = DRAWINGS.map(([pattern, en, zh]) => [
+    modules.filter(({ source }) => pattern.test(textOf(source))).map(({ source }) => `\`${source}\``),
+    say(en, zh)
+  ]).filter(([files]) => files.length);
   return [
     say(`# ${title}: from Egret ${version} to Egret 7`, `# ${title}：从白鹭 ${version} 到白鹭 7`),
     '',
@@ -178,6 +207,19 @@ export function briefText({
           ),
           '',
           ...shaders.flatMap(one => one.lines),
+          ''
+        ]
+      : []),
+    ...(drawings.length
+      ? [
+          say('## Pictures that code makes', '## 用代码做的画面'),
+          '',
+          say(
+            'The graphics card does these. Do not go through pixels as a screen opens or in every frame, and do not put a clip or a set of coloured copies in the place of an effect.',
+            '这些事都交给显卡做。进场时和每一帧都不要逐像素算图，也不要用序列帧或多存几份换了色的图顶替效果。'
+          ),
+          '',
+          ...drawings.map(([files, text]) => `- ${text} ${files.join(', ')}`),
           ''
         ]
       : []),

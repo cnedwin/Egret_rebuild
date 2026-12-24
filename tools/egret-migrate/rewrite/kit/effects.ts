@@ -348,18 +348,24 @@ async function take(game: PlayGame, node: DisplayObject, shot: Shot): Promise<HT
     // What is larger than the canvas of the game is taken in parts.
     for (let down = 0; down < photo.height; down += canvas.height)
       for (let across = 0; across < photo.width; across += canvas.width) {
-        await host.whenIdle();
-        check();
-        try {
-          alone(across, down, () => {
-            const drawn = browser.drawFrame({ ...browser.frame, clearAlpha: 0 });
-            if (drawn === undefined) throw new Error('A photograph can show no more than 64 images.');
-            pen.drawImage(canvas, across, down);
-          });
-        } finally {
-          // In `setup` the player sees nothing yet, so what is half made stays unseen.
-          if (running || game.time > 0) browser.drawFrame(browser.frame);
-          else drawBlank(game);
+        for (let tries = 0, isDrawn = false; !isDrawn; tries++) {
+          await host.whenIdle();
+          check();
+          try {
+            isDrawn = alone(across, down, () => {
+              if (browser.drawFrame({ ...browser.frame, clearAlpha: 0 }) === undefined) return false;
+              pen.drawImage(canvas, across, down);
+              return true;
+            });
+          } finally {
+            // In `setup` the player sees nothing yet, so what is half made stays unseen.
+            if (running || game.time > 0) browser.drawFrame(browser.frame);
+            else drawBlank(game);
+          }
+          if (isDrawn) break;
+          // Many large pictures that come at once are on their way to the card for a moment.
+          if (tries > 20) throw new Error('What is photographed is more than one frame can show.');
+          await new Promise(go => setTimeout(go, 20));
         }
       }
   } finally {
