@@ -1587,6 +1587,16 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
   // The sprites a tap is given to. A press on one of them is the sprite's, and is not also told as `pressed`: a game
   // that places something wherever the stage is pressed would place it under its own buttons.
   let tappable: DisplayObject[] = [];
+  let tappableLimit = 64;
+  const listTappable = (node: DisplayObject): void => {
+    if (tappable.includes(node)) return;
+    // A press lets go of the ended ones as well, but a game played with keys or a gamepad may never be pressed.
+    if (tappable.length >= tappableLimit) {
+      tappable = tappable.filter(listed => !listed.isDisposed);
+      tappableLimit = Math.max(64, tappable.length * 2);
+    }
+    tappable.push(node);
+  };
   // Sprites that take taps or gestures and have children but no hit area of their own: each is given its bounds,
   // children included, as its area, again at each step while they move, and until the game sets an area itself.
   const boundsAreas = new Map<DisplayObject, { x: number; y: number; width: number; height: number } | undefined>();
@@ -2628,7 +2638,7 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
       node.touchEnabled = true;
       node.on(browser.pointer.events.tap, event => tap(pointerTapActivation(node, event)));
       areaFromBounds(node);
-      if (!tappable.includes(node)) tappable.push(node);
+      listTappable(node);
     },
     toStage(x, y) {
       if (!finite(x) || !finite(y)) throw invalid('toStage takes two numbers');
@@ -2648,7 +2658,7 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
       if (input === undefined) return () => {};
       node.touchEnabled = true;
       areaFromBounds(node);
-      if (!tappable.includes(node)) tappable.push(node);
+      listTappable(node);
       const round = generation;
       // Places in the game's units; what a handler throws stops the game, as a tap's does.
       const told = <A>(handler: ((value: A) => void) | undefined, place: (value: A) => A) =>
@@ -2699,7 +2709,7 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
             throw invalid('source takes a sprite and { data, ghost }');
           node.touchEnabled = true;
           areaFromBounds(node);
-          if (!tappable.includes(node)) tappable.push(node);
+          listTappable(node);
           return made.source({ node, data: o.data, ...(o.ghost === undefined ? {} : { ghost: o.ghost }) });
         },
         target(node: DisplayObject, o: Parameters<PlayDragAndDrop<T>['target']>[1]) {
