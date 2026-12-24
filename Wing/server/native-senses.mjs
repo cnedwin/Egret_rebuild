@@ -60,6 +60,8 @@ export function vibrationPattern(pattern) {
   return list.some((time, at) => at % 2 === 0 && time > 0) ? list : [];
 }
 
+const why = error => String(error?.message ?? error);
+
 /** An error of the game in one of its functions stops nothing else. The log of the player has it. */
 function tell(listener, value) {
   try {
@@ -70,29 +72,34 @@ function tell(listener, value) {
   }
 }
 
+/**
+ * A player refuses a question while it has too many others. It is asked again after this many milliseconds: a page that
+ * asks at once, and again at once, does nothing else any more.
+ */
+const AGAIN = 500;
+const again = () => new Promise(done => setTimeout(done, AGAIN));
+
 /** Asks a player for one thing after another: it answers when it has a newer one than the last that it gave. */
 function conversation(call, action) {
   let current;
-  /** Asks this from now on, and nothing more without a question. `onLost` hears why there is no answer. */
-  return (question, hear, onLost) => {
-    const isOpen = current !== undefined;
+  /** Asks this from now on, and without a question lets the player rest. `onLost` hears once why there is no answer. */
+  return async (question, hear, onLost) => {
     current?.abort();
-    if (!question) {
-      current = undefined;
-      if (isOpen) call(action, { stop: true }).catch(() => {});
-      return;
-    }
-    const own = (current = new AbortController());
-    (async () => {
-      let after = 0;
-      while (!own.signal.aborted) {
-        const answer = await call(action, { ...question, after }, own.signal);
-        after = answer.at;
-        if (!own.signal.aborted) hear(answer);
+    const { signal } = (current = new AbortController());
+    let after = 0,
+      isLost = false;
+    while (!signal.aborted)
+      try {
+        const answer = await call(action, question ? { ...question, after } : { stop: true }, signal);
+        if (!question || signal.aborted) return;
+        [after, isLost] = [answer.at, false];
+        hear(answer);
+      } catch (error) {
+        if (signal.aborted) return;
+        if (!isLost) onLost?.(error);
+        [after, isLost] = [0, true];
+        await again();
       }
-    })().catch(error => {
-      if (current === own) onLost?.(error);
-    });
   };
 }
 
@@ -168,16 +175,13 @@ function createGeolocation(call, document) {
     answer(item, item.failure, new GeolocationPositionError(code, message));
     follow();
   }
-  /** One conversation serves every request, and ends with the last. A new request begins it anew, for a place of now. */
+  /** One conversation serves every request, and ends with the last. A fresh one begins it anew, for a place of now. */
   function follow(isFresh = false) {
     const open = [...requests.values()].filter(item => item.isAllowed);
     const next = document.hidden || open.length === 0 ? '' : open.some(item => item.isExact) ? 'exact' : 'near';
     if (next === asked && !(isFresh && next)) return;
     asked = next;
-    ask(next && { highAccuracy: next === 'exact' }, hear, error => {
-      asked = '';
-      for (const item of open) fail(item, UNAVAILABLE, String(error?.message ?? error));
-    });
+    ask(next && { highAccuracy: next === 'exact' }, hear, error => hear({ error: UNAVAILABLE, message: why(error) }));
   }
   function hear({ error, message = '', ...place }) {
     const open = [...requests.values()].filter(item => item.isAllowed);
@@ -198,16 +202,24 @@ function createGeolocation(call, document) {
       });
       isAllowed = (await allowing).granted === true;
     } catch (error) {
-      return fail(item, UNAVAILABLE, String(error?.message ?? error));
+      if (item.isWaiting) fail(item, UNAVAILABLE, why(error));
+      await again();
+      // A watch is still there after an error, and begins anew.
+      item.hasBegun = false;
+      if (requests.has(item.id) && !document.hidden) begin(item);
+      return;
     }
     if (!requests.has(item.id)) return;
     if (!isAllowed) return fail(item, DENIED, 'User denied Geolocation');
+    // While another waits, the phone looks for a place of now already. It would never find one for a game that asks more
+    // often than that takes, if each of them began it anew.
+    const isFresh = ![...requests.values()].some(other => other.isAllowed && other.isWaiting);
     item.isAllowed = true;
     const isKnown = latest?.position.timestamp > Date.now() - item.maximumAge && (latest.isExact || !item.isExact);
     if (isKnown) answer(item, item.success, latest.position);
     if (!requests.has(item.id)) return;
     if (!document.hidden) run(item);
-    follow(true);
+    follow(isFresh);
   }
   function request(success, failure, options, isOnce) {
     if (typeof success !== 'function') throw new TypeError('A place needs a function that takes it');
