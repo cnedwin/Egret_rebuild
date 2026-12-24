@@ -7,7 +7,7 @@ import {copyImageData2DPixels, createImageData2D} from '@egret/engine';
 import {toCode, toLight} from './wing-glow.mjs';
 import {outlineOf} from './wing-ground.mjs';
 
-// The side of a page of shapes, and how many pages there are at most: 16 MiB.
+// The side of a page of shapes, and how many pages there are where nobody tells: 16 MiB.
 const EDGE = 1024, PAGES = 4;
 // What a picture takes of the packet besides what every mesh does, what each other part of it takes where it is wider or
 // higher than a page, and what a shape has to spare for it at least.
@@ -120,10 +120,10 @@ function picturesque(material) {
 
 /**
  * The pictures of the shapes of a game. `publish` puts an image in a page of the player, or gives nothing when none is
- * free, `hasRoom` tells whether the player holds so many bytes of these with the pictures of the frame, and `density` is
- * its dots in a unit.
+ * free, `hasRoom` tells whether the player holds so many bytes of these with the pictures of the frame, `density` is its
+ * dots in a unit, and `most` how many pages there may be.
  */
-export function wingBakes({publish, hasRoom, density}) {
+export function wingBakes({publish, hasRoom, density, most = PAGES}) {
   // What is known of a shape: the first frame that had it and the last one, for how many it was as large as it is, and
   // its picture.
   const known = new WeakMap(), pages = new Set();
@@ -152,9 +152,9 @@ export function wingBakes({publish, hasRoom, density}) {
 
   /**
    * The shapes of a frame for which a picture spares something, those first that spare most for their size. `isNew` tells
-   * that there are others, which no frame had before.
+   * that there are others, which no frame had before. They are among the shapes where `takesNew` tells so.
    */
-  function shapesOf(frame, cornersOf) {
+  function shapesOf(frame, cornersOf, takesNew = false) {
     const all = new Map(), list = [];
     let isNew = false, isMoving = false;
     for (const command of frame.commands) {
@@ -191,15 +191,16 @@ export function wingBakes({publish, hasRoom, density}) {
       const about = known.get(mesh), picture = pictureOf(mesh), size = across / density;
       if (about.since === serial) {
         isNew = true;
-        continue;
+        if (!takesNew) continue;
       }
-      const isGrowing = isMoving && Math.abs(across - down) < 1e-4 * across && size > GROWING.least && size < GROWING.most;
+      const isWrong = picture !== undefined && about.still > 0 && about.still % STILL === 0 &&
+        Math.max(Math.abs(across / picture.across - 1), Math.abs(down / picture.down - 1)) > NEAR;
+      // One that has come to rest has its own size from then on, whatever else still grows.
+      const isGrowing = isMoving && !isWrong && Math.abs(across - down) < 1e-4 * across && size > GROWING.least && size < GROWING.most;
       const look = isGrowing ? lookOf(outlineOf(mesh), density, density, 0, 0) : lookOf(outlineOf(mesh), across, down, right, under);
       const {width, height} = look, spared = most - PART * uses * (Math.ceil(width / EDGE) * Math.ceil(height / EDGE) - 1);
       // One that covers more than a page would leave no room to the others, which spare more for their size.
       if (spared < LEAST || width * height > EDGE * EDGE || mesh.darkColors?.some(value => value !== 0)) continue;
-      const isWrong = picture !== undefined && about.still > 0 && about.still % STILL === 0 &&
-        Math.max(Math.abs(across / picture.across - 1), Math.abs(down / picture.down - 1)) > NEAR;
       list.push({mesh, about, look, spared, isWrong, dots:width * height});
     }
     return {isNew, list:list.sort((a, b) => b.spared / b.dots - a.spared / a.dots)};
@@ -218,7 +219,7 @@ export function wingBakes({publish, hasRoom, density}) {
         return {page, x:0, y:page.end - height};
       }
     }
-    if (pages.size === PAGES) return undefined;
+    if (pages.size === most) return undefined;
     pages.add({rows:[], end:0, image:undefined, handle:undefined, drawn:serial});
     return placeFor(width, height);
   }
