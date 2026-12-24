@@ -10,6 +10,9 @@ export const outline=0x0b222b;
 /** How wide that edge is for a size of type, in quarters of a unit: finer on small words, whose strokes stay open. */
 export const strokeOf=(size:number)=>Math.max(2.5,Math.round(size*.48)/4);
 
+/** How far a plain ground runs on above and below the design, so that a phone held upright shows no edge of it. */
+export const beyond=1100;
+
 const placements=new Set<()=>void>();
 /**
  * Places what depends on the shape of the screen: now, and again whenever main.ts tells of a change, until the scene

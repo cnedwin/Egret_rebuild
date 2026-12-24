@@ -10,7 +10,7 @@ import { gridLoadouts } from '../state.ts';
 import { buildCourse, clamp } from '../course.ts';
 import { dockModel, gateModel, shedModel, willowModel } from '../models.ts';
 import { playMood } from '../audio.ts';
-import { corner, edged, forButtons } from '../screen.ts';
+import { beyond, corner, edged, forButtons } from '../screen.ts';
 
 type Game = Play3DGame;
 type Wing = WingContext<Game>;
@@ -91,7 +91,7 @@ export function registerGarage(wing:Wing) {
       // The loadout keeps to the left edge of the screen and the readings to the right, which opens the bay between
       // them on a long phone. The grounds run on past the design, to every edge of the glass.
       const bar=game.sprite(pen=>{
-        pen.beginFill(deep,.94).drawRect(-480,456,1920,300).endFill();
+        pen.beginFill(deep,.94).drawRect(-480,456,1920,84+beyond).endFill();
         pen.lineStyle(1,garageGold,.32).moveTo(-480,456).lineTo(1440,456);
       },game.ui);
       const left=corner(game,w,{x:'left'}),right=corner(game,w,{x:'right'});
@@ -107,8 +107,8 @@ export function registerGarage(wing:Wing) {
       // Keep the rider portrait and comparison panel clear of the kart.
       const chrome=game.sprite(pen=>{
         // Left loadout column backdrop
-        pen.beginFill(deep,.92).drawRect(-480,-300,906,756).endFill();
-        pen.lineStyle(1.5,garageGold,.35).moveTo(426,-300).lineTo(426,456);
+        pen.beginFill(deep,.92).drawRect(-480,-beyond,906,456+beyond).endFill();
+        pen.lineStyle(1.5,garageGold,.35).moveTo(426,-beyond).lineTo(426,456);
 
         // Prominent Guofeng Driver Half-Body Portrait Showcase Frame (top-center-right, x=442..608, y=14..184)!
         pen.lineStyle().beginFill(0x0e232a,.84).drawRoundRect(442,14,166,172,16).endFill();

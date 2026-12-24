@@ -9,7 +9,7 @@ import { courseBackdrop, registerCups } from './cups.ts';
 import { createMenuFocus } from './menu-focus.ts';
 import { registerGarage, openGarage } from './garage.ts';
 import { createTitleShowcase } from '../world.ts';
-import { corner, edged, forButtons } from '../screen.ts';
+import { beyond, corner, edged, forButtons } from '../screen.ts';
 export { openGarage, garageStep, startFromGarage } from './garage.ts';
 
 type Wing = WingContext<Play3DGame>;
@@ -168,7 +168,7 @@ function regatta(game:Game,w:Wing,cup:boolean,left:Sprite,right:Sprite) {
     g.beginLinearGradientFill(0,0,404,0,[
       {offset:0,color:0x102639,alpha:.86},{offset:.66,color:0x1b2033,alpha:.6},
       {offset:1,color:0x082742,alpha:0}
-    ]).drawRect(edge,-300,404-edge,685).endFill();
+    ]).drawRect(edge,-beyond,404-edge,385+beyond).endFill();
     // A tail crossing the mast, with two strands whipping above the title.
     g.beginFill(0xc33b20).moveTo(edge,19).lineTo(364,19).lineTo(317,37)
       .lineTo(343,55).lineTo(edge,63).lineTo(edge,19).endFill();
@@ -363,7 +363,7 @@ export function registerScreens(wing: Wing): void {
       // Small type stands over a painting here: a shade that thins out towards the list keeps the ground quiet.
       game.sprite(g=>g.beginLinearGradientFill(0,0,430,0,[
         {offset:0,color:color.deep,alpha:.86},{offset:.6,color:color.deep,alpha:.6},{offset:1,color:color.deep,alpha:0}
-      ]).drawRect(-480,-300,910,1140).endFill(),left).touchEnabled=false;
+      ]).drawRect(-480,-beyond,910,540+2*beyond).endFill(),left).touchEnabled=false;
       playMood(game,won?'pier':'reprise'); game.sfx.play(won?'silk-win':'silk-lose');
 
       const stageName=cup?w.text('cup.route',{n:cup.tracks.indexOf(race.trackId)+1,total:cup.tracks.length}):difficulty?.[w.language];
