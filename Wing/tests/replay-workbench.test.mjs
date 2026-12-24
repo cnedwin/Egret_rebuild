@@ -78,7 +78,7 @@ test('an acknowledged pause waits for its pointer events and still rejects a mis
 
 const skip = !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to play the workbench in Chromium';
 
-async function workbench(t, project, source) {
+async function workbench(t, project, source, { deviceScaleFactor } = {}) {
   const { chromium } = await import('playwright-core');
   const previous = process.env.EGRET_WING_HOME;
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-replay-'));
@@ -103,7 +103,7 @@ async function workbench(t, project, source) {
   app = await startWorkbenchServer({ gamesRoot, home });
   assert.notEqual(app.pid, process.pid);
   browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN' });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN', deviceScaleFactor });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   return { app, page, gamesRoot, errors };
@@ -113,7 +113,14 @@ test('a saved moment survives reload, refuses a different scene and replays with
   skip
 }, async t => {
   const project = 'echoes-beneath-ice';
-  const { app, page, errors } = await workbench(t, project, '../games');
+  // The stage and the workbench share a thread, and the engine asks for GL errors with each frame, which waits until
+  // the graphics process has worked through everything sent to it. Without a graphics card that takes seconds, and a
+  // click waits with it. Nothing here looks at how sharp the picture is, so draw half as many pixels to a side.
+  const { app, page, errors } = await workbench(t, project, '../games', { deviceScaleFactor: 0.5 });
+  // Fewer pixels do not shorten every wait. The first drawing of a scene stops for as long at any density, and a
+  // Windows runner has spent 19 seconds on five frames; some clicks had not arrived after the usual 30. Opening the
+  // dialog and reloading only have to happen, not to be quick, so they may take as long as a replay.
+  const unhurried = { timeout: 90_000 };
   // Keep the full desktop toolbar and the game's 960 × 540 UI. Limit the
   // 3D preview surface so software rasterization leaves time for controls.
   await page.setViewportSize({ width: 1280, height: 600 });
@@ -246,7 +253,8 @@ test('a saved moment survives reload, refuses a different scene and replays with
   }
   async function openSpark(label) {
     const testId = 'open-quick-spark';
-    return input.click(get(testId), { label: label + ' quick spark', testId, opens: get('quick-spark-input') });
+    const opens = get('quick-spark-input');
+    return input.click(get(testId), { label: label + ' quick spark', testId, opens, ...unhurried });
   }
   async function play(frame) {
     await get('main-stage-iframe').focus();
@@ -310,7 +318,7 @@ test('a saved moment survives reload, refuses a different scene and replays with
   t.diagnostic(`Saved ${clip.actions.length} actions, skip ${clip.skip}, last guard at ${lastGuard}.`);
   assert.ok(lastGuard >= clip.skip, 'the guard must play after the checkpoint pre-roll');
 
-  await page.reload();
+  await page.reload(unhurried);
   const second = await stage('Reload');
   await openSpark('Reload');
   assert.match(await replayResult(get('spark-replay'), 'Reject different scene'), /场景|关卡/);
