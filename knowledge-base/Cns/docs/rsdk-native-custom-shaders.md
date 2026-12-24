@@ -94,7 +94,7 @@ iOS 的画面默认不允许复制。登记了要读屏幕的程序时，播放�
 
 ## 检查
 
-`runtime-sdk/scene/project-shader-fixtures.mjs` 写出十三帧画面、按上面公式算出的颜色，以及三种语言的程序。电脑版这样画：
+`runtime-sdk/scene/project-shader-fixtures.mjs` 写出十六帧画面、按上面公式算出的颜色，以及三种语言的程序。电脑版这样画：
 
 ```sh
 node runtime-sdk/desktop/check-wgpu-project.mjs --host <egret-desktop>

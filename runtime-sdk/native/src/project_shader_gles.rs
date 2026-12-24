@@ -129,6 +129,10 @@ pub(super) struct Surroundings<'a> {
     pub opaque: &'a [bool; PAGE_SLOTS],
 }
 
+/// What a draw with a custom shader has left bound besides its page.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) struct Bound { shader: EgretShaderUse2D, smooth: bool, clip: u32 }
+
 #[derive(Default)]
 pub(super) struct Shaders {
     list: Option<Arc<EgretShaders>>,
@@ -347,19 +351,33 @@ impl Shaders {
         glActiveTexture(TEXTURE0);
     }
 
-    /// Draws a batch into the target that is bound. The blend is set already.
-    pub unsafe fn draw(&self, around: &Surroundings<'_>, batch: &Batch, shader: &EgretShaderUse2D, target: u32, scissor: [i32; 4], clips: &[EgretAffineClip2D]) {
-        let Some(uniforms) = self.begin(around, shader, target, if batch.policy & LINEAR != 0 { SMOOTH } else { 0 }) else { return };
-        if let Some(affine) = &uniforms.affine {
-            affine.stage(around.header.size, around.physical);
-            affine.bind(clips);
+    /// Draws a batch into the target that is bound. The blend is set already. `bound` is what the draw before it has left
+    /// bound: a crowd whose pictures are on several pages is as many draws of one program, and only the page is new to
+    /// each. What is bound stays so until `leave`.
+    pub unsafe fn draw(&self, around: &Surroundings<'_>, batch: &Batch, shader: &EgretShaderUse2D, target: u32, scissor: [i32; 4], clips: &[EgretAffineClip2D], bound: &mut Option<Bound>) {
+        let next = Bound { shader: *shader, smooth: batch.policy & LINEAR != 0, clip: batch.clip_id };
+        if *bound != Some(next) {
+            self.leave(around, bound);
+            let Some(uniforms) = self.begin(around, shader, target, if next.smooth { SMOOTH } else { 0 }) else { return };
+            if let Some(affine) = &uniforms.affine {
+                affine.stage(around.header.size, around.physical);
+                affine.bind(clips);
+            }
+            glEnable(SCISSOR_TEST);
+            glBindVertexArray(self.vao);
+            *bound = Some(next);
         }
-        glEnable(SCISSOR_TEST);
         glScissor(scissor[0], scissor[1], scissor[2], scissor[3]);
         glBindTexture(TEXTURE_2D, around.pages[batch.page]);
-        glBindVertexArray(self.vao);
         glDrawElements(TRIANGLES, batch.count, UNSIGNED_INT, (batch.first as usize * 4) as *const c_void);
-        self.end(around, shader);
+        // The next draw may read what this one has drawn, and needs another copy of the screen.
+        let number = around.frame.programs[shader.program as usize].number;
+        if self.programs[&number].source.description.uses_screen { self.leave(around, bound); }
+    }
+
+    /// Ends a run of draws with one use of a program.
+    pub unsafe fn leave(&self, around: &Surroundings<'_>, bound: &mut Option<Bound>) {
+        if let Some(bound) = bound.take() { self.end(around, &bound.shader); }
     }
 
     /// Draws what a filter makes of a plane into another one. False where it cannot, and the plane stays as it is.
