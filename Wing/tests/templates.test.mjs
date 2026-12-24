@@ -248,6 +248,67 @@ test('the hub lists the official templates, each with a guide and a cover', asyn
   assert.ok(!fs.existsSync(path.join(copy, 'design.zh-CN.md')));
 });
 
+test('Cloudlight Watch answers a press on each button of its title, and a drag on the harbour under them', {
+  skip: !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to press the title in Chromium'
+}, async t => {
+  const { chromium } = await import('playwright-core');
+  let browser;
+  const app = await createWingServer({ port: 0, engineSources: null });
+  t.after(async () => {
+    await browser?.close();
+    await app.close();
+  });
+  const { previewOrigin } = await (await fetch(app.url + '/api/bootstrap')).json();
+  browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
+  const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(previewOrigin + '/stage.html?project=cloudlight-watch');
+  const shown = scene =>
+    page.waitForFunction(
+      name => {
+        if (window.__stageBootError) throw Error(window.__stageBootError);
+        const runtime = window.__wingController?.runtime;
+        return runtime?.latestState?.scene === name && !!runtime.rawGame.canvas;
+      },
+      scene,
+      { timeout: 60_000 }
+    );
+  // The title makes its buttons once its picture has loaded.
+  const title = async () => {
+    await shown('title');
+    await page.waitForFunction(() => {
+      const { ui, canvas } = window.__wingController.runtime.rawGame;
+      const buttons = Array.from({ length: ui.numChildren }, (_, i) => ui.getChildAt(i));
+      return buttons.some(n => n.x === 760 && n.y === 397) && document.elementFromPoint(760, 397) === canvas;
+    });
+  };
+  for (const [scene, x] of [
+    ['chart', 114],
+    ['workshop', 302]
+  ]) {
+    await title();
+    await page.mouse.click(x, 397);
+    await shown(scene);
+    await page.evaluate(() => window.__wingController.wing.scenes.goto('title'));
+  }
+  await title();
+  // The compass is the only turned thing on the title: it shows where the camera of the harbour looks.
+  const compass = await page.evaluateHandle(() => {
+    const { ui } = window.__wingController.runtime.rawGame;
+    return Array.from({ length: ui.numChildren }, (_, i) => ui.getChildAt(i)).find(n => n.rotation !== 0);
+  });
+  const before = await compass.evaluate(n => n.rotation);
+  await page.mouse.move(640, 200);
+  await page.mouse.down();
+  await page.mouse.move(740, 200, { steps: 5 });
+  await page.mouse.up();
+  await page.waitForFunction(([n, rotation]) => n.rotation !== rotation, [compass, before]);
+  await page.mouse.click(760, 397);
+  await shown('arena');
+  assert.deepEqual(errors, []);
+});
+
 test('Lantern Bay merges adjacent tiles when their hidden names extend beyond the cells', {
   skip: !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to check the board in Chromium'
 }, async t => {
