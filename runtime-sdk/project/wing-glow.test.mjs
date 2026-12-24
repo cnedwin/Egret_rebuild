@@ -4,7 +4,7 @@ import test from 'node:test';
 import {copyImageData2DPixels,createImageData2D} from '@egret/engine';
 import {design,draws,encode,fixture,renderer} from './wing-session.fixture.mjs';
 import {finer,lightAdded,toCode,toLight,wingGlow} from './wing-glow.mjs';
-import {groundOf} from './wing-ground.mjs';
+import {groundOf,groundsOf} from './wing-ground.mjs';
 
 const codes = color => [color>>>16,color>>>8&255,color&255].map(value=>value/255);
 /** A picture whose dots `dot` tells by their column, as four bytes. */
@@ -303,4 +303,86 @@ test('the ground is told by what covers it: pictures and shapes in parts, and no
   // What is wide is told at more places, and how far they differ.
   assert.ok(at(90,80,60,30).spread<.01);
   assert.ok(at(160,80,60,30).spread>.5);
+});
+test('what is in an effect is told as its colour matrix makes it, and only where its mask and its clips show it',async()=>{
+  const day = [143,211,232,255], dim = [.42,.1,.04,0,-8, .04,.5,.06,0,-6, .04,.14,.5,0,6, 0,0,0,1,0], turned = [-1,0,0,0,255, 0,-1,0,0,255, 0,0,-1,0,255, 0,0,0,1,0];
+  const mixed = (color,matrix)=>[0,5,10].map(row=>Math.max(0,Math.min(255,color.reduce((sum,value,i)=>sum+matrix[row+i]*value,matrix[row+4]))));
+  await using view = await open(async scene=>{
+    const {egret,stage} = scene, box = (parent,color,x,y,width,height)=>{
+      const made = parent.addChild(new egret.Bitmap(color));
+      return Object.assign(made,{x,y,scaleX:width/16,scaleY:height/16});
+    };
+    const [sky,mark] = await Promise.all([day,[200,40,20,255]].map(color=>
+      scene.game.browser.textureFromPixels(16,16,Uint8Array.from({length:4*16*16},(_,i)=>color[i%4]))));
+    box(stage,sky,0,0,320,200).renderEffect = {colorMatrix:dim};
+    // One effect in another: the inner one is first.
+    const outer = stage.addChild(new egret.Sprite());
+    outer.renderEffect = {colorMatrix:turned};
+    box(outer,sky,0,0,80,100).renderEffect = {colorMatrix:dim};
+    // A picture that a mask shows a part of, and one in a clip.
+    box(stage,mark,100,0,80,100).renderEffect = {alphaMask:new egret.Bitmap(sky),maskRect:{x:0,y:0,width:16,height:8}};
+    const list = stage.addChild(new egret.Sprite());
+    list.clipRect = {x:200,y:0,width:80,height:50};
+    box(list,mark,200,0,80,100).renderEffect = {colorMatrix:turned};
+    // What comes after an effect is not in it.
+    box(stage,mark,0,120,320,80);
+    shape(scene,graphics=>graphics.beginFill(0,.5).drawRect(0,0,320,200).endFill());
+  },{options:{blendSpace:'linear'}});
+  const frame = view.frame(), last = frame.commands.at(-1);
+  const under = (x,y)=>groundsOf(frame,command=>command===last ? {kind:'rect',matrix:{a:1,b:0,c:0,d:1,tx:x-2,ty:y-2},rect:{x:0,y:0,width:4,height:4},clips:[]} : undefined,toCode)
+    .get(last).codes.map(code=>255*code);
+  const near = (at,expected)=>assert.ok(apart(under(...at),expected)<=2,at+' '+under(...at)+' '+expected), night = mixed(day.slice(0,3),dim);
+  near([300,75],night);
+  near([40,50],night.map(value=>255-value));
+  near([140,25],[200,40,20]);
+  near([140,75],night);
+  near([240,25],[55,215,235]);
+  near([240,75],night);
+  near([160,160],[200,40,20]);
+});
+
+test('what is drawn in a group of an effect is told as it is there, with what is under the group where that shows through',async()=>{
+  const day = [143,211,232], mark = [200,40,20], turned = [-1,0,0,0,255, 0,-1,0,0,255, 0,0,-1,0,255, 0,0,0,1,0];
+  let light;
+  await using view = await open(async scene=>{
+    const {egret,stage,game} = scene, box = (parent,texture,x,y,width,height)=>
+      Object.assign(parent.addChild(new egret.Bitmap(texture)),{x,y,scaleX:width/16,scaleY:height/16});
+    const [sky,red] = await Promise.all([day,mark].map(color=>
+      game.browser.textureFromPixels(16,16,Uint8Array.from({length:4*16*16},(_,i)=>[...color,255][i%4]))));
+    box(stage,sky,0,0,320,200);
+    const group = stage.addChild(new egret.Sprite());
+    group.renderEffect = {colorMatrix:turned};
+    box(group,red,0,0,160,200);
+    // A group in the group, which is done before the last draw.
+    box(group,red,0,100,80,100).renderEffect = {colorMatrix:turned};
+    light = box(group,sky,0,0,16,16);
+  },{options:{blendSpace:'linear'}});
+  const frame = view.frame(), last = frame.commands.findLast(({kind})=>kind==='image');
+  const under = (x,y)=>groundsOf(frame,command=>command===last ? {kind:'rect',matrix:{a:1,b:0,c:0,d:1,tx:x-2,ty:y-2},rect:{x:0,y:0,width:4,height:4},clips:[]} : undefined,toCode).get(last);
+  const near = (at,color,inside)=>{
+    const found = under(...at);
+    assert.ok(apart(found.codes.map(code=>255*code),color)<=2,at+' '+found.codes.map(code=>255*code)+' '+color);
+    assert.equal(found.inside,inside);
+  };
+  near([120,50],mark,1);
+  near([40,150],mark.map(value=>255-value),1);
+  near([240,50],day,0);
+  assert.ok(light);
+});
+
+test('a glow in the group of an effect that covers what is under it looks there as it does on the stage',async()=>{
+  const night = [30,40,70], glow = [90,60,30], seen = [];
+  for (const isGroup of [false,true]) {
+    await using view = await open(async({egret,stage,game,add})=>{
+      const [sky,lamp] = await Promise.all([night,glow].map(color=>
+        game.browser.textureFromPixels(16,16,Uint8Array.from({length:4*16*16},(_,i)=>[...color,255][i%4]))));
+      const group = stage.addChild(new egret.Sprite());
+      if (isGroup) group.renderEffect = {blurRadius:1};
+      Object.assign(group.addChild(new egret.Bitmap(sky)),{scaleX:20,scaleY:12.5});
+      Object.assign(group.addChild(new egret.Bitmap(lamp)),{scaleX:20,scaleY:12.5,sharedMaterial:add('add-accumulate')});
+    });
+    seen.push(shown(view.frame()));
+  }
+  assert.deepEqual(seen[1],seen[0]);
+  assert.ok(apart(seen[1],night.map((value,i)=>value+glow[i]))<=5,String(seen[1]));
 });

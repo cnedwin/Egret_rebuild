@@ -124,6 +124,20 @@ function shownOf(matrix, rect, clips) {
   }
   return box;
 }
+// What is drawn into: the stage, or the group of an effect in it, which a matrix may give other colours once it is done.
+const STAGE = {clips:[]};
+/** The group of an effect in another one or in the stage. No more is seen of it than its clips and its mask show. */
+const groupIn = (outer, {colorMatrix, matrix, maskRect, clips}) => ({outer, colorMatrix,
+  clips:[...outer.clips, ...clips, ...(maskRect ? [{matrix, rect:maskRect}] : [])]});
+/** A colour as the colour matrix of an effect makes it, whose offsets are levels of 255. */
+export function graded(colour, matrix) {
+  const cover = colour[3];
+  if (cover === 0) return colour;
+  const own = [colour[0] / cover, colour[1] / cover, colour[2] / cover, cover, 1 / 255];
+  const [red, green, blue, alpha] = [0, 5, 10, 15].map(row =>
+    Math.max(0, Math.min(1, own.reduce((sum, value, i) => sum + matrix[row + i] * value, 0))));
+  return [red * alpha, green * alpha, blue * alpha, alpha];
+}
 const codesOf = colour => [colour >>> 16, colour >>> 8 & 255, colour & 255].map(value => value / 255);
 
 const seen = new WeakSet();
@@ -153,7 +167,8 @@ export function groundOf({width, height, clearColor, materials, regions, pages, 
     return colour.map((value, i) => value * opacity * light[3] * (i === 3 ? 1 : codeOf(light[i])));
   }
   return {
-    cover(command) {
+    /** Tells of a draw, and of the group that it is in. */
+    cover(command, group = STAGE) {
       const {kind, matrix, rect, clips, regionIndex, geometryIndex} = command, mesh = kind === 'mesh' ? geometries[geometryIndex] : undefined;
       // A mesh that moves by itself is a new one with every frame, so none is looked at until it comes again.
       if (mesh !== undefined && !seen.has(mesh)) return void seen.add(mesh);
@@ -161,29 +176,35 @@ export function groundOf({width, height, clearColor, materials, regions, pages, 
         const {source, builtin} = pages[regions[regionIndex].pageIndex];
         if (builtin === undefined && !isImageData2D(source)) return;
       }
-      const drawn = {command, rect:rect ?? outlineOf(mesh), box:undefined}, {left, right, top, bottom} = drawn.box = shownOf(matrix, drawn.rect, clips);
+      const drawn = {command, rect:rect ?? outlineOf(mesh), box:undefined, group}, {left, right, top, bottom} = drawn.box = shownOf(matrix, drawn.rect, [...clips, ...group.clips]);
       if (!(left < right && top < bottom) || right <= 0 || bottom <= 0 || left >= width || top >= height) return;
       const first = cellOf(left, across), last = cellOf(right, across), lower = cellOf(bottom, down);
       for (let y = cellOf(top, down); y <= lower; y++) for (let x = first; x <= last; x++) cells[y * across + x].push(drawn);
     },
     /**
      * The colour under a draw, at its middle and around it, or at some corners of a mesh, and how far it differs between
-     * these places: `{codes, spread}`.
+     * these places: `{codes, spread, inside}`. In a group it is what was drawn there before, with what is under the group
+     * where that shows through, and `inside` is the part of it that is in the group.
      */
-    under({kind, matrix, rect, clips, geometryIndex}) {
-      const sum = [0, 0, 0], low = [1, 1, 1], high = [0, 0, 0];
-      let count = 0;
+    under({kind, matrix, rect, clips, geometryIndex}, group = STAGE) {
+      const sum = [0, 0, 0], low = [1, 1, 1], high = [0, 0, 0], around = new Set();
+      for (let each = group; each !== undefined; each = each.outer) around.add(each);
+      let count = 0, inside = 1;
       function look(x, y) {
         const codes = [0, 0, 0], here = cells[cellOf(y, down) * across + cellOf(x, across)];
-        let through = 1;
+        let through = 1, beyond;
         for (let i = here.length - 1; i >= 0 && through > HIDDEN; i--) {
           const {left, right, top, bottom} = here[i].box;
           if (x < left || x >= right || y < top || y >= bottom) continue;
-          const colour = colourAt(here[i], x, y);
+          let colour = colourAt(here[i], x, y), from = here[i].group;
           if (colour === undefined) continue;
+          // A group that is done has the colours that its matrix makes, and one that is not has those that are drawn.
+          for (; !around.has(from); from = from.outer) if (from.colorMatrix) colour = graded(colour, from.colorMatrix);
+          if (from !== group) beyond ??= through;
           for (let j = 0; j < 3; j++) codes[j] += through * colour[j];
           through *= 1 - colour[3];
         }
+        if (group !== STAGE) inside = Math.min(inside, 1 - (beyond ?? through));
         for (let i = 0; i < 3; i++) {
           const code = Math.min(1, codes[i] + through * clear[i]);
           sum[i] += code;
@@ -204,21 +225,27 @@ export function groundOf({width, height, clearColor, materials, regions, pages, 
         // What is small has one place under it.
         if (Math.max(wide, tall) > size / 2) for (const [x, y] of [[.3, .3], [.7, .3], [.3, .7], [.7, .7]]) look(left + x * wide, top + y * tall);
       }
-      return {codes:sum.map(value => value / count), spread:Math.max(...high.map((value, i) => value - low[i]))};
+      return {codes:sum.map(value => value / count), spread:Math.max(...high.map((value, i) => value - low[i])), inside};
     }
   };
 }
 
 /** What `under` tells of the draws of a frame for which `placeOf` gives a place to look at, by their commands. */
 export function groundsOf(frame, placeOf, codeOf) {
-  const grounds = new Map(), {commands, materials} = frame;
+  const grounds = new Map(), groups = [STAGE], {commands, materials} = frame;
   let stage, next = 0;
   commands.forEach((command, i) => {
     const place = placeOf(command);
     if (place === undefined) return;
     stage ??= groundOf(frame, codeOf);
-    for (; next < i; next++) if (commands[next].kind !== 'barrier' && materials[commands[next].materialIndex].blend === 'normal') stage.cover(commands[next]);
-    grounds.set(command, stage.under(place));
+    for (; next < i; next++) {
+      const {kind, reason, effect, materialIndex} = commands[next];
+      if (kind !== 'barrier') {
+        if (materials[materialIndex].blend === 'normal') stage.cover(commands[next], groups.at(-1));
+      } else if (reason === 'effect-enter') groups.push(groupIn(groups.at(-1), effect));
+      else if (reason === 'effect-exit') groups.pop();
+    }
+    grounds.set(command, stage.under(place, groups.at(-1)));
   });
   return grounds;
 }
