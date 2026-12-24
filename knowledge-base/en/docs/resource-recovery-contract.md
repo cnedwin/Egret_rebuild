@@ -122,7 +122,7 @@ The collector serves only the reviewed local module/asset graph, uses first-part
 
 Until scene3d was removed, the integrated scene drew one bounded B1 triangle inside the shared Host's own frame, at the `b1` reference point (136, 152), and every stage, loss and replay carried it. The shared Hosts no longer draw 3D, and World3D, the engine's 3D renderer, cannot draw into their target: it renders on its own canvas and device, and its recovery differs (the WebGL2 renderer rebuilds after a restored context; a WebGPU renderer reports the loss and is replaced). So the triangle and its `b1` point were removed, and the seven cases use `createSharedWebGL2Host` and `createSharedWebGPUHost` from the `@egret/engine/webgl2` and `@egret/engine/webgpu` entries. World3D's core and its two backend entries, which carry Play, would also add about 190 modules and 720 KB of gzip JavaScript, taking the application past this gate's fixed 1 MiB budget and 256-module input bound. World3D drawing is checked by the G cases of the [shared WebGPU gate](shared-render-profile-contract.md#reproducible-finite-native-matrix).
 
-Both Hosts now keep 128 MiB of READY pages unless told otherwise. The fixture passes `maxReadyPageBytes` from the catalog's frozen 32 MiB READY policy, so the forty 1 MiB pressure pages still have to be evicted and uploaded again.
+Both Hosts decide for themselves how many READY pages they keep unless told otherwise, starting at 128 MiB. The fixture passes `maxReadyPageBytes` from the catalog's frozen 32 MiB READY policy, so the forty 1 MiB pressure pages still have to be evicted and uploaded again.
 
 ### Runs of 2026-12-08
 

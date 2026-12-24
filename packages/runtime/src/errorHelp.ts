@@ -355,11 +355,11 @@ const WRITTEN: Readonly<Record<string, string>> = {
   FRAME_BUDGET_EXCEEDED:
     'The stage holds more than one frame takes: 65,536 nodes or commands, 256 materials, 4,096 different geometries or 65,536 mesh triangles. A circle of radius 40 is 32 triangles. What is hidden counts too: take a page that does not show off the stage.',
   FRAME_IMAGE_BUDGET:
-    'The frame uses more images than it takes: 64 pages, 4,096 regions or 64 MiB of distinct pixels. Pack images into fewer atlases.',
+    'The frame draws from more images than one frame may: 4,096 different regions of them, or 1 GiB of distinct pixels. Pack small images into atlases, and take what is not on the screen off the stage.',
   FRAME_EFFECT_BUDGET:
     'The frame has more effect groups than it takes: 32 nodes with a render effect (a mask, a blur, a color matrix, a glow or an outline), nested 4 deep. Hide what is off the screen, and give nodes that share an effect one container with it.',
   FRAME_IMAGES_NEAR_LIMIT:
-    'A warning of the browser game, not an error: a frame holds four fifths of the images a frame takes (64 pages, 4,096 regions, 64 MiB). Labels of createAtlasLabel share pages.',
+    'A warning of the browser game, not an error: a frame draws from four fifths of the images one may (4,096 regions, 1 GiB). Labels of createAtlasLabel share pages.',
   PLAY_MADE_EVERY_FRAME:
     'A warning of play, not an error: update made a text, a shape or a sprite in each of the last 60 frames. Make it once in setup and change its words, place or colour when they change.',
   FRAME_TRANSFORM_INVALID:
@@ -475,7 +475,8 @@ const WRITTEN: Readonly<Record<string, string>> = {
     'The browser gave no WebGL2 context for the canvas. The canvas may already have another kind of context, or WebGL2 is turned off.',
   WEBGL2_CONTEXT_LOST:
     'The browser took the WebGL2 context away. The Host restores it when the browser gives it back; frames are refused until then.',
-  WEBGL2_OUT_OF_MEMORY: 'The graphics device ran out of memory. Use fewer or smaller textures.',
+  WEBGL2_OUT_OF_MEMORY:
+    'The graphics device had no memory for a frame. The frame is not drawn, and the Host goes on: it deletes textures nothing draws, then keeps the largest at half their size, then leaves some out. Use fewer or smaller textures if this comes back.',
   WEBGL2_FRAME_BUDGET:
     'The frame is larger than the Host was made to take. Its limits are options of createSharedWebGL2Host.',
   WEBGL2_NOT_STARTED:
@@ -484,7 +485,8 @@ const WRITTEN: Readonly<Record<string, string>> = {
   WEBGPU_UNAVAILABLE: 'The browser has no WebGPU. Use the WebGL2 Host instead.',
   WEBGPU_DEVICE_LOST:
     'The browser took the WebGPU device away. The Host recovers where recovery is enabled; frames are refused until then.',
-  WEBGPU_OUT_OF_MEMORY: 'The graphics device ran out of memory. Use fewer or smaller textures.',
+  WEBGPU_OUT_OF_MEMORY:
+    'The graphics device had no memory for a frame. The frame is not drawn, and the Host goes on: it deletes textures nothing draws, then keeps the largest at half their size, then leaves some out. Use fewer or smaller textures if this comes back.',
   WEBGPU_FRAME_BUDGET:
     'The frame is larger than the Host was made to take. Its limits are options of createSharedWebGPUHost.',
   WEBGPU_NOT_STARTED:

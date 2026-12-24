@@ -2,7 +2,7 @@
 id: changed-in-7-5
 title: What changed in 7.5 for screens, text, pictures and effects
 applies: [play, engine, web]
-triggers: ["7.5", "7.5.0", "升级到 7.5", "7.5 release notes", "升级到 7.5.0", "7.5 有什么变化", "7.5 新功能"]
+triggers: ["7.5", "7.5.0", "升级到 7.5", "7.5 release notes", "升级到 7.5.0", "7.5 有什么变化", "7.5 新功能", "large pictures", "大图", "显存不够"]
 local: []
 baseline: 7.5.0
 evidence:
@@ -20,6 +20,7 @@ Engine 7.5.0 adds screens built from a design and lifts limits that games ran in
 - Pass `stroke`, `strokeColor` and `shadow` to `game.text`. See `text-outline`.
 - Load PNGs as they are. Palettes, greys, 16-bit channels, interlacing and colour profiles need no conversion. See `picture-decode`.
 - Put up to 32 blurs, colour changes, glows and shape masks in a frame, and four times as many triangles inside clips. A frame over a budget is not drawn, `onWarning` is told why, and the game goes on; it used to stop. See `effect-groups` and `hud-geometry-budget`.
+- Draw many large pictures in one frame: five of 2048 by 2048 used to be refused. Leave `maxFramePageBytes` and `maxReadyPageBytes` out. See `large-pictures`.
 - Pass `orientation: 'portrait'` or `'landscape'` to `play` or `createBrowserGame` for a game that is made for one way of holding a phone. The picture turns by a right angle when the window lies the other way. See `screen-orientation`.
 - Pass `frameRate: 30` to save power, and set `game.frameRate` to change it in the settings of a game. See `frame-rate`.
 - Pass `pixelRatio: 'screen'` to draw as many pixels as the screen shows, also in a large window. See `play-resolution`.
@@ -31,4 +32,4 @@ Engine 7.5.0 adds screens built from a design and lifts limits that games ran in
 - Check gradient boxes that are turned and no square. `Matrix.createGradientBox` turns first and scales afterwards. If you swapped the width and height to make up for the old order, swap them back.
 - Centre a line of an Egret 5 bitmap font with `BitmapGlyph.lineHeight`. See `bitmap-fonts`.
 
-升级到 7.5.0 后，新的界面用 `createSkinUi` 搭建，旧的界面照常运行。过去为转了角度的渐变框调换过宽和高的，请改回来。一帧超出上限不再让游戏停住，测试时接上 `onWarning` 才看得到。只能竖着或横着玩的游戏写 `orientation`，想省电的写 `frameRate: 30`。
+升级到 7.5.0 后，新的界面用 `createSkinUi` 搭建，旧的界面照常运行。过去为转了角度的渐变框调换过宽和高的，请改回来。一帧超出上限不再让游戏停住，测试时接上 `onWarning` 才看得到。一帧可以画很多张大图。只能竖着或横着玩的游戏写 `orientation`，想省电的写 `frameRate: 30`。

@@ -54,7 +54,7 @@ A node with a `renderEffect` (a mask, a blur, a colour matrix, a glow or an outl
 
 - **A frame with more is not drawn, and the game goes on.** `play` and `createBrowserGame` tell `onWarning` when it begins, with `FRAME_EFFECT_BUDGET`, keep the last frame on the screen, and draw again as soon as a frame fits. `engine.captureSharedFrame` throws an `EgretError` with that code, for a loop of your own to catch.
 - **Nodes that share an effect can share a group.** Put the grey icons in one container and give the container the matrix. Put a row of round pictures in one container and mask it by one sprite that draws a circle for each.
-- **A shape mask costs more than its group.** It is drawn on the CPU when it first shows: 32 circles of 96 units took 0.6 s on a Mac with an M4 Pro. It is also one of the 64 images a frame may hold, so 32 avatars, each with a picture and a mask of its own, fill a frame. A circle filled with the picture, `graphics.beginBitmapFill(lease, …).drawCircle(…)`, needs neither a group nor a mask; its edge is stepped.
+- **A shape mask costs more than its group.** It is drawn on the CPU when it first shows: 32 circles of 96 units took 0.6 s on a Mac with an M4 Pro. It is also an image of its own, which takes memory of the device. A circle filled with the picture, `graphics.beginBitmapFill(lease, …).drawCircle(…)`, needs neither a group nor a mask; its edge is stepped.
 - Up to 7.4.0 a frame had at most eight groups, and a ninth stopped the frame loop. The native players of the Runtime SDK still take eight.
 
 ## How it is drawn

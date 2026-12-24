@@ -122,7 +122,7 @@ node tools/browser-verify.mjs --suite resource-recovery --playwright <absolute-i
 
 在 scene3d 移除之前，集成场景在共享 Host 自己的帧内绘制一个有界 B1 三角形，位于 `b1` 参考点 (136, 152)，每次 stage、丢失和重放都包含它。共享 Host 已不再绘制三维；引擎的三维渲染器 World3D 也无法画进它们的目标：World3D 使用自己的 canvas 和设备，恢复方式也不同（WebGL2 渲染器在 context 恢复后重建，WebGPU 渲染器报告丢失后由新渲染器替换）。因此该三角形及 `b1` 点已移除，七个用例改用 `@egret/engine/webgl2` 与 `@egret/engine/webgpu` 入口中的 `createSharedWebGL2Host` 和 `createSharedWebGPUHost`。World3D 核心及其两个后端入口带有 Play，还会增加约 190 个模块和约 720 KB gzip JavaScript，使应用超过本门禁固定的 1 MiB 预算和 256 模块输入上限。World3D 绘制由[共享 WebGPU 门禁](shared-render-profile-contract.md#可复现的有限原生矩阵)的 G 组用例检查。
 
-两个 Host 未指定时现在保留 128 MiB 的 READY 页。夹具从目录冻结的 32 MiB READY 策略传入 `maxReadyPageBytes`，因此 40 个 1 MiB 压力页仍必须被淘汰并重新上传。
+两个 Host 未指定时自行决定保留多少 READY 页，从 128 MiB 起。夹具从目录冻结的 32 MiB READY 策略传入 `maxReadyPageBytes`，因此 40 个 1 MiB 压力页仍必须被淘汰并重新上传。
 
 ### 2026-12-08 的运行
 

@@ -34,7 +34,7 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 | `DISPLAY_VALUE_INVALID` | A value given to a display object is not valid: positions, scales, rotation and alpha are finite numbers (an alpha is held to 0 and 1) and visible is a boolean. |
 | `FRAME_TRANSFORM_INVALID` | A display object is placed where its corners are not finite numbers. Check its x, y, scale and rotation, and those of its parents. |
 | `FRAME_BUDGET_EXCEEDED` | The stage holds more than one frame takes: 65,536 nodes or commands, 256 materials, 4,096 different geometries or 65,536 mesh triangles. A circle of radius 40 is 32 triangles. What is hidden counts too: take a page that does not show off the stage. |
-| `FRAME_IMAGE_BUDGET` | The frame uses more images than it takes: 64 pages, 4,096 regions or 64 MiB of distinct pixels. Pack images into fewer atlases. |
+| `FRAME_IMAGE_BUDGET` | The frame draws from more images than one frame may: 4,096 different regions of them, or 1 GiB of distinct pixels. Pack small images into atlases, and take what is not on the screen off the stage. |
 | `FRAME_EFFECT_BUDGET` | The frame has more effect groups than it takes: 32 nodes with a render effect (a mask, a blur, a color matrix, a glow or an outline), nested 4 deep. Hide what is off the screen, and give nodes that share an effect one container with it. |
 | `GRAPHICS_FILL_REQUIRED` | A shape needs a fill or a line. Call beginFill or lineStyle before drawing it. |
 | `GRAPHICS_VALUE_INVALID` | A value given to graphics is not valid: coordinates are finite numbers, sizes are not negative, a colour is 0 to 0xffffff and an alpha is a finite number (held to 0 and 1). |
@@ -502,8 +502,8 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 | `FRAME_BUDGET_EXCEEDED` | The stage holds more than one frame takes: 65,536 nodes or commands, 256 materials, 4,096 different geometries or 65,536 mesh triangles. A circle of radius 40 is 32 triangles. What is hidden counts too: take a page that does not show off the stage. |
 | `FRAME_EFFECT_BUDGET` | The frame has more effect groups than it takes: 32 nodes with a render effect (a mask, a blur, a color matrix, a glow or an outline), nested 4 deep. Hide what is off the screen, and give nodes that share an effect one container with it. |
 | `FRAME_ID_EXHAUSTED` | The id counter of a frame ran out. Make a new one. |
-| `FRAME_IMAGES_NEAR_LIMIT` | A warning of the browser game, not an error: a frame holds four fifths of the images a frame takes (64 pages, 4,096 regions, 64 MiB). Labels of createAtlasLabel share pages. |
-| `FRAME_IMAGE_BUDGET` | The frame uses more images than it takes: 64 pages, 4,096 regions or 64 MiB of distinct pixels. Pack images into fewer atlases. |
+| `FRAME_IMAGES_NEAR_LIMIT` | A warning of the browser game, not an error: a frame draws from four fifths of the images one may (4,096 regions, 1 GiB). Labels of createAtlasLabel share pages. |
+| `FRAME_IMAGE_BUDGET` | The frame draws from more images than one frame may: 4,096 different regions of them, or 1 GiB of distinct pixels. Pack small images into atlases, and take what is not on the screen off the stage. |
 | `FRAME_PROFILE_METADATA_UNSUPPORTED` | The profile metadata is not supported by a frame. |
 | `FRAME_REENTRANT` | A frame was asked for while another was being captured. Draw from the frame loop, not from inside a callback of the capture. |
 | `FRAME_RENDER_FAILED` | The Host refused or failed to draw the frame. The reason is in cause: a code ending in _BACKPRESSURE means the Host was still busy with earlier frames, which the frame loop of @egret/engine/web/loop avoids. |
@@ -1401,7 +1401,7 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 | `WEBGL2_GEOMETRY_RANGE` | The geometry is out of range for the WebGL2 Host. |
 | `WEBGL2_NOT_STARTED` | The Host has not started. An Engine starts its Host; wait for createEngine to resolve before drawing. |
 | `WEBGL2_OPTIONS_INVALID` | The options given to the WebGL2 Host are not valid: one is missing, of the wrong type or out of range. |
-| `WEBGL2_OUT_OF_MEMORY` | The graphics device ran out of memory. Use fewer or smaller textures. |
+| `WEBGL2_OUT_OF_MEMORY` | The graphics device had no memory for a frame. The frame is not drawn, and the Host goes on: it deletes textures nothing draws, then keeps the largest at half their size, then leaves some out. Use fewer or smaller textures if this comes back. |
 | `WEBGL2_PRECISION_UNSUPPORTED` | The precision is not supported by the WebGL2 Host. |
 | `WEBGL2_REENTRANT` | The WebGL2 Host was called again from inside one of its own callbacks. |
 | `WEBGL2_RENDER_FAILED` | The render of the WebGL2 Host failed. The cause is in cause. |
@@ -1471,7 +1471,7 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 | `WEBGPU_INTERNAL` | WebGPU reported an internal error. The cause is in cause. |
 | `WEBGPU_NOT_STARTED` | The Host has not started. An Engine starts its Host; wait for createEngine to resolve before drawing. |
 | `WEBGPU_OPTIONS_INVALID` | The options given to the WebGPU Host are not valid: one is missing, of the wrong type or out of range. |
-| `WEBGPU_OUT_OF_MEMORY` | The graphics device ran out of memory. Use fewer or smaller textures. |
+| `WEBGPU_OUT_OF_MEMORY` | The graphics device had no memory for a frame. The frame is not drawn, and the Host goes on: it deletes textures nothing draws, then keeps the largest at half their size, then leaves some out. Use fewer or smaller textures if this comes back. |
 | `WEBGPU_PRECISION_UNSUPPORTED` | The precision is not supported by the WebGPU Host. |
 | `WEBGPU_QUEUE_FAILED` | The queue of the WebGPU Host failed. The cause is in cause. |
 | `WEBGPU_REENTRANT` | The WebGPU Host was called again from inside one of its own callbacks. |

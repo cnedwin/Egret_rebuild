@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/web/shared/sharedPageResidency2D.ts",
+      "originRole": "First-party rules and accounts of the page textures both shared Hosts keep: budget, order of eviction, half size and left-out pages after a refusal; metadata only; independently implemented with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/rendering/shared-page-residency-private.test.mjs",
+      "originRole": "First-party CPU UNIT of the private page residency rules with seeded sequences of frames, refusals and losses; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/rendering/shared-page-conversion.test.mjs",
+      "originRole": "First-party CPU UNIT that compares page conversion and smaller copies byte for byte with a scalar statement of their rules; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/rendering/shared-texture-pressure.test.mjs",
+      "originRole": "First-party public behavior regressions for large pictures, memory refusals and page limits on both shared Hosts with test-owned ports; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/fixtures/texture-pressure.mjs",
+      "originRole": "First-party fixture: shared Hosts on test-owned WebGL2 and WebGPU ports whose textures take room of a stated capacity; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/large-pictures/index.html",
+      "originRole": "First-party page of the large picture example; Apache-2.0.",
+      "criticalComment": false
+    },
+    {
+      "path": "examples/large-pictures/main.mjs",
+      "originRole": "First-party example that draws five pictures, four of them 2048 by 2048, on either backend; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/large-pictures/verify.mjs",
+      "originRole": "First-party real browser check of large pictures and refused textures on both backends; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "guide/cards/perf/large-pictures.txt",
+      "originRole": "First-party guide card on large pictures and texture memory; Apache-2.0.",
+      "criticalComment": false
+    }
+  ],
+  "documents": []
+}
