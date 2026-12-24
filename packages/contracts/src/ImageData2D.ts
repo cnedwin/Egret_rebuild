@@ -57,13 +57,14 @@ const setBytes = typedArrayPrototype.set;
 const weakHas = WeakMap.prototype.has;
 const weakGet = WeakMap.prototype.get;
 const weakSet = WeakMap.prototype.set;
-/** The bytes of an image, or what reads them again for one that holds none. */
+/** What was written to an image whose pixels may change. */
 const writes = new WeakMap<object, ImageWrites2D>();
+/** The bytes of an image, or what reads them again for one that holds none. */
 const owned = new WeakMap<object, Uint8Array<ArrayBuffer> | (() => Uint8Array<ArrayBuffer>)>();
 
 /** The largest image accepted: its longest edge and its number of pixels. */
 export const IMAGE_LIMITS_2D = freeze({
-  // One image is at most 2048 x 2048 pixels, or any other shape of that area within the edge bound.
+  // One image is at most 4096 x 4096 pixels.
   maxSourceEdge: 4096,
   maxSourcePixels: 16777216,
   maxImagesPerFrame: 64,

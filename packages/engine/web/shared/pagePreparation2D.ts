@@ -109,10 +109,12 @@ export class PagePreparation2D<R extends object> {
   /** When the picture on the screen began to stay for a frame, and when it may again. */
   private heldSince: number | undefined;
   private holdAgainAt = -Infinity;
+  /** The images nobody else waits for that it stays for. */
+  private readonly heldFor = new Set<PageImage>();
   /** Bytes written in a millisecond, conversion included. */
   private rate: number | undefined;
-  /** Bytes of the last frame written to pages whose pixels were replaced. */
-  private updatedBytes = 0;
+  /** Bytes a frame wrote beside the pages it made: the rest of pages begun before it, and pixels replaced in others. */
+  private frameBytes = 0;
 
   public constructor(
     private readonly residency: SharedPageResidency2D<R>,
@@ -138,7 +140,7 @@ export class PagePreparation2D<R extends object> {
       bytes: Object.freeze({
         sources,
         drawn: pages.workingBytes,
-        uploaded: pages.madeBytes + this.updatedBytes,
+        uploaded: pages.madeBytes + this.frameBytes,
         waiting,
         resident: pages.allocatedBytes - pages.releasingBytes,
         releasing: pages.releasingBytes,
@@ -247,6 +249,8 @@ export class PagePreparation2D<R extends object> {
       try {
         if (!this.advance(task, end, true) || this.now() >= end) return this.next(awaitedOnly) !== undefined;
       } catch (cause) {
+        // The context went while the page was written: `restart` was called, and the next one is sent the whole page.
+        if (task.entry === undefined && this.tasks.has(task)) throw cause;
         this.drop(task);
         this.end(task, false);
         if ((cause as { code?: unknown } | undefined)?.code !== 'IMAGE_DATA_UNREADABLE') throw cause;
@@ -267,6 +271,7 @@ export class PagePreparation2D<R extends object> {
    * answered for is left to the frame.
    */
   public finish(needs: readonly SharedPageNeed2D[]): void {
+    this.frameBytes = 0;
     if (this.tasks.size === 0) return;
     let begun = false;
     for (const need of needs) {
@@ -292,6 +297,12 @@ export class PagePreparation2D<R extends object> {
    */
   public holds(needs: readonly SharedPageNeed2D[], waitMs: number): boolean {
     if (waitMs === 0) return false;
+    if (this.heldSince === undefined) {
+      // Most frames name less than that in all, whatever of it is new.
+      let named = 0;
+      for (const need of needs) named += need.bytes;
+      if (named <= LARGE_FRAME_BYTES) return false;
+    }
     const now = this.now(),
       missing = needs.filter(need => need.encoding === 'page' && this.residency.lacks(need));
     let bytes = 0;
@@ -300,6 +311,7 @@ export class PagePreparation2D<R extends object> {
       if (bytes <= LARGE_FRAME_BYTES || now < this.holdAgainAt) return false;
       this.heldSince = now;
     }
+    this.leave(needs);
     if (bytes > LAST_BYTES && now - this.heldSince < waitMs) {
       const batch: Batch = { images: new Set(), mipmaps: false, left: Infinity, all: true, resolve: () => undefined };
       for (const { source, levels } of missing) {
@@ -311,14 +323,33 @@ export class PagePreparation2D<R extends object> {
           task = undefined;
         }
         task ??= this.queue(image, levels, false);
-        if (task.batches.length === 0) task.batches.push(batch);
+        if (task.batches.length === 0) {
+          task.batches.push(batch);
+          this.heldFor.add(image);
+        }
       }
       this.step(HOLD_TURN_MS, true);
       if (missing.some(({ source }) => this.bySource.has(source))) return true;
     }
     this.heldSince = undefined;
+    this.heldFor.clear();
     this.holdAgainAt = this.now() + HOLD_AGAIN_MS;
     return false;
+  }
+  /** Images a picture stayed for that this frame does not draw wait like any others: another scene is shown. */
+  private leave(needs: readonly SharedPageNeed2D[]): void {
+    if (this.heldFor.size === 0) return;
+    const drawn = new Set(needs.map(need => need.source));
+    for (const image of this.heldFor) {
+      if (drawn.has(image)) continue;
+      this.heldFor.delete(image);
+      this.residency.forgo(image);
+      const task = this.bySource.get(image);
+      if (task === undefined) continue;
+      // The batch of a picture that stays has no images of its own, and nobody is told of it.
+      task.batches.splice(0, task.batches.length, ...task.batches.filter(batch => batch.images.size > 0));
+      if (task.batches.length === 0 && typeof WeakRef === 'function') task.source = new WeakRef(image);
+    }
   }
   /** Returns false when the time is over or the device has to answer first. */
   private advance(task: Task<R>, end: number, ask: boolean): boolean {
@@ -389,6 +420,7 @@ export class PagePreparation2D<R extends object> {
         bytesPerRow,
         data
       });
+      if (!ask) this.frameBytes += data.byteLength;
       task.row += count;
       if (task.row === rows) {
         task.level++;
@@ -417,7 +449,6 @@ export class PagePreparation2D<R extends object> {
    */
   public refresh(needs: readonly SharedPageNeed2D[], plan: SharedPagePlan2D<R>): void {
     let begun = false;
-    this.updatedBytes = 0;
     for (const { index, source, encoding } of needs) {
       const made = plan.made.get(index),
         entry = made ?? plan.hits.get(index) ?? plan.standins.get(index),
@@ -464,7 +495,7 @@ export class PagePreparation2D<R extends object> {
     data: Uint8Array<ArrayBuffer>
   ): void {
     this.port.write(resource, image, { level, ...rect, bytesPerRow: 4 * rect.width, data });
-    this.updatedBytes += data.byteLength;
+    this.frameBytes += data.byteLength;
   }
   /** The next rows of a level, converted. */
   private rows(
@@ -520,10 +551,14 @@ export class PagePreparation2D<R extends object> {
         task.batches.push(batch);
       }
   }
-  /** The Host ends. Its textures go with it. */
+  /** The Host ends. What was begun is deleted here: the device may be the application's, and live on. */
   public close(): void {
     for (const task of [...this.tasks]) {
-      task.entry = undefined;
+      try {
+        this.drop(task);
+      } catch {
+        /* The Host has noted a texture it could not delete, and whoever waits is told all the same. */
+      }
       this.end(task, false);
     }
   }
@@ -548,6 +583,8 @@ export interface PreparationHost {
 }
 /** A frame that long ago says nothing of the next one: the page is loading, or draws only when something changes. */
 const DRAWING_MS = 100;
+/** How often a Host without a device is asked whether it still waits for one, while a call waits for pictures. */
+const LOOK_MS = 1000;
 /** How long pictures wait after the system was short of memory. */
 const PAUSE_MS = 10000;
 /**
@@ -579,16 +616,25 @@ export class PreparationTurns<R extends object> {
     this.cancel = undefined;
     this.schedule(0);
   }
+  /** The Host can upload, for the first time or again. */
+  public resume(): void {
+    this.cancel?.();
+    this.cancel = undefined;
+    this.schedule();
+  }
   /** Sees to it that a turn comes while images wait. */
   public schedule(ms = this.isDrawing ? DRAWING_MS / 2 : 4): void {
     if (this.pages.waiting === 0 || this.cancel !== undefined) return;
     const state = this.host.state();
     if (state === 'ended') this.stop();
-    if (state !== 'active') return;
-    this.cancel = this.host.later(() => {
-      this.cancel = undefined;
-      this.run();
-    }, ms);
+    if (state === 'ended' || (state === 'waiting' && !this.pages.isAwaited)) return;
+    this.cancel = this.host.later(
+      () => {
+        this.cancel = undefined;
+        this.run();
+      },
+      state === 'active' ? ms : LOOK_MS
+    );
   }
   private run(): void {
     if (this.host.state() !== 'active' || this.host.isBusy()) {
@@ -602,7 +648,8 @@ export class PreparationTurns<R extends object> {
       this.host.turn(() => {
         more = this.pages.step(this.isDrawing ? (this.gap > 22 ? 2 : 4) : 12, awaitedOnly);
       });
-    if (more) this.schedule();
+    // A turn that failed ends the Host, and whoever waits is told.
+    if (more || this.host.state() !== 'active') this.schedule();
     else if (awaitedOnly) this.schedule(1000);
   }
   /** The system is short of memory: nothing is uploaded ahead for ten seconds, and nobody waits for it meanwhile. */

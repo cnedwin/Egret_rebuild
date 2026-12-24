@@ -18,10 +18,6 @@
       "reason": "Part of a captured frame between the engine and its Hosts; custom-shaders-2d.md describes it for writers of Hosts."
     },
     {
-      "name": "SharedPage2D.encoding",
-      "reason": "Part of a captured frame between the engine and its Hosts; custom-shaders-2d.md describes it for writers of Hosts."
-    },
-    {
       "name": "SharedRectangleCommand2D.shader",
       "reason": "Part of a captured frame between the engine and its Hosts; custom-shaders-2d.md describes it for writers of Hosts."
     },

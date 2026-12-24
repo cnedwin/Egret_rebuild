@@ -66,9 +66,13 @@ for (const [name, pressure] of backends) {
       for (let i = 0; i < 20; i++) write(40, 40, 32, 32);
       assert.equal(draw(node).uploaded, 4 * 32 * 32);
       await idle();
-      // More writes than are remembered: all of it.
+      // More writes than are remembered one by one: what is around them, and not all of the picture.
       for (let i = 0; i < 40; i++) write(i, i, 1, 1);
-      assert.equal(draw(node).uploaded, 4 * MiB);
+      assert.ok(draw(node).uploaded <= 4 * 40 * 40);
+      await idle();
+      for (let i = 0; i < 100; i++) write(100 * (i % 10), 100 * Math.floor(i / 10), 16, 16);
+      const { uploaded } = draw(node);
+      assert.ok(uploaded >= 100 * 4 * 16 * 16 && uploaded < 1.5 * MiB, uploaded + ' bytes for a hundred small ones');
       await idle();
       assert.equal(images().readyBytes, 4 * MiB, 'it is one texture throughout');
       assert.equal([...held.values()].filter(({ width }) => width === 1024).length, 1);

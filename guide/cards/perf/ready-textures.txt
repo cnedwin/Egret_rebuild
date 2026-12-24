@@ -14,8 +14,8 @@ engine: 6459d4b7fd1023e8cf2e8ce65dd46f845fe7f176
 
 ```js
 const board = await game.browser.loadTexture('board.png');
-await game.prepareTextures([board]);                       // before the scene is shown
-const map = await game.createWritableTexture(256, 256);    // a lease; map.value is the texture
+await game.browser.prepareTextures([board]);               // before the scene is shown
+const map = await game.browser.createWritableTexture(256, 256); // a lease; map.value is the texture
 map.value.write({ x: 32, y: 0, width: 16, height: 16 }, pixels); // 16 * 16 * 4 bytes, straight RGBA
 ```
 

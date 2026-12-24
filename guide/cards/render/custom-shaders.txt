@@ -34,9 +34,7 @@ enemy.setShaderParameter('amount', 1);
 
 `node tools/shader-2d/check.mjs <file> --preview out` (`.egret/tools/…` in a new game) tells mistakes by line and draws three moments; `skill/SKILL.md` beside it leads the work.
 
-A mistake never stops the game: the object is drawn without the shader. `Shader2D.ready` and `Shader2D.messages` give line, column and what to write instead. `Shader2D.replaceSource` changes the function while the game runs. `await prepareShaders2D(game, [material])` compiles before a scene shows; `SHADER2D_UNSUPPORTED` there means that this Host has none. A build tool may pass the result of `compileShader2D(options)` as `compiled`: the game then loads no translator.
-
-`SharedHostResourceStatus.shaders` counts programs and copies of the screen.
+A mistake never stops the game: the object is drawn without the shader. `Shader2D.ready` and `Shader2D.messages` give line, column and what to write instead. `Shader2D.replaceSource` changes the function while the game runs. `await prepareShaders2D(game, [material])` compiles before a scene shows; `SHADER2D_UNSUPPORTED` there means that this Host has none. `SharedHostResourceStatus.shaders` counts programs, refusals and the copies made for `screen`. A build tool may pass the result of `compileShader2D(options)` as `compiled`: the game then loads no translator.
 
 **Replay.** Put 200 sprites of one atlas under one material with a value each: the draw calls stay as they were.
 

@@ -21,32 +21,34 @@ A picture that a frame draws is never let go, however many there are. When the d
 
 ## Have a picture there before it is drawn
 
+`game` on this page is what `play` gives; for a game made with `createBrowserGame`, write `game` for `game.browser`.
+
 ```js
 const board = await game.browser.loadTexture('board.png');
 const pieces = await game.browser.loadTexture('pieces.png');
 // Behind a loading screen: resolves when both are on the device.
-const all = await game.prepareTextures([board, pieces]);
+const all = await game.browser.prepareTextures([board, pieces]);
 ```
 
 `prepareTextures(textures, { mipmaps })` takes textures or their leases. It works between frames in short turns: 4 ms after a frame, 2 ms when the game already runs slower than about 45 frames a second, and 12 ms while nothing is drawn. It resolves to `true` when every picture is on the device, and to `false` when one has no room without letting go of what is in use, or when the game closes. Give `mipmaps: true` for pictures drawn with smaller copies. A prepared picture is kept for about a minute before a frame draws it. A picture drawn before its turn is not sent twice: the frame sends what is missing.
 
 A picture loaded without this call is sent ahead too, but only into spare room, and not for ten seconds after the system asked for memory.
 
-**A new scene all at once.** When a frame would send more than 64 MiB of new pictures, the game keeps the last frame on the screen and sends them over a few frames, at most 250 ms, then draws. `game.drawFrame()` returns `undefined` for a frame that waits, and the loop asks again by itself. Prepare the pictures of a scene first and there is no wait. A Host made by hand draws every frame at once unless it is told to wait: `host.holdLargeFrames(250)`.
+**A new scene all at once.** When a frame would send more than 64 MiB of new pictures, the game keeps the last frame on the screen and sends them over a few frames, at most 250 ms, then draws. `game.browser.drawFrame()` returns `undefined` for a frame that waits, and the loop asks again by itself. Prepare the pictures of a scene first and there is no wait. A Host made by hand draws every frame at once unless it is told to wait: `host.holdLargeFrames(250)`.
 
 ## Change part of a picture
 
 ```js
-const lease = await game.createWritableTexture(256, 256); // transparent
+const lease = await game.browser.createWritableTexture(256, 256); // transparent
 minimap.texture = lease.value;
 lease.value.write({ x: 32, y: 0, width: 16, height: 16 }, pixels); // 16 * 16 * 4 bytes, straight RGBA
 ```
 
-Use one writable texture for what changes often, such as a minimap or a drawing, instead of a new texture for each change. The next frame sends the written rectangles alone. Writes that lie close together are sent as one, and more than eight apart as the one rectangle around them. A texture drawn with smaller copies, or held at half its size, is sent whole. The engine keeps the pixels, so the picture is right after a lost context. A layer drawn once and kept, such as a static layer, does not follow writes: draw the texture outside it. Outside a game, `createWritableTexture(width, height)` of `@egret/engine` gives the same texture, and its owner disposes it.
+Use one writable texture for what changes often, such as a minimap or a drawing, instead of a new texture for each change. The next frame sends the written rectangles alone. Writes that lie close together are sent as one, and of more than eight apart the nearest are joined: at most eight rectangles are sent. A texture drawn with smaller copies, or held at half its size, is sent whole. The engine keeps the pixels, so the picture is right after a lost context. A layer drawn once and kept, such as a static layer, does not follow writes: draw the texture outside it. Outside a game, `createWritableTexture(width, height)` of `@egret/engine` gives the same texture, and its owner disposes it.
 
 ## Read the diagnostics
 
-`game.host.getTextureStatus()` counts each byte in one place:
+`game.browser.host.getTextureStatus()` counts each byte in one place:
 
 | Field | What it says |
 | --- | --- |
