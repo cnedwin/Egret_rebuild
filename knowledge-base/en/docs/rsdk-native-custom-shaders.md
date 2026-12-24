@@ -25,6 +25,8 @@ Blends are 0 normal, 1 add, 2 multiply, 3 screen, 4 erase, and 5 for a filter, w
 
 No frame waits for a driver. The scene writes a program into a frame only when the player has said that it is ready for that blend. Until then the object is drawn without it, as also when it failed. A packet can name a program that is not ready only after the graphics card was lost: the player keeps the descriptions, builds them again, and waits in that one frame. A draw whose program failed there is left out, and the rest of the frame is drawn.
 
+Wing puts the reader and the printers of the language into a package only where a module of the game has one of their names, such as `createShader2D` or `CustomFilter`. A game that puts the name together as it runs is told so by an error.
+
 ## The packet
 
 A frame with shaders is EGR9. A frame in which none is ready has the bytes that it always had. All values are little-endian.

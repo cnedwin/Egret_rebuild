@@ -4,6 +4,7 @@ import {registerHooks} from 'node:module';
 import {createImageData2D} from '@egret/engine';
 import {encodeProjectFrame} from '../scene/project-frame.mjs';
 import {wingCapabilities} from './wing-profile.mjs';
+import * as shaders from './wing-shaders.mjs';
 
 // A player for the tests of Wing's native session: genuine engine objects on services that the test owns, without a
 // platform font renderer or GPU. Resolve exactly the public aliases injected by the standalone game packers.
@@ -57,7 +58,7 @@ export function fixture(mode,start,extras={}) {
       drawText(width,height){return createImageData2D({width,height,pixels:new Uint8Array(width*height*4).fill(255)});}
     }
   };
-  const project = {...design,mode,start,assets:{'assets/a.png':'assets/packed.png'},...extras};
+  const project = {...design,mode,start,shaders,assets:{'assets/a.png':'assets/packed.png'},...extras};
   return {host,reads,abort:()=>controller.abort(),open:options=>openWingGame(host,project,{clock:()=>now,...options}),elapse:delta=>{now+=delta;}};
 }
 

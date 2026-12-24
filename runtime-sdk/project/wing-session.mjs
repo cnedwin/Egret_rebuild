@@ -19,7 +19,6 @@ import * as tilemap from '@egret/engine/tilemap';
 import * as ui from '@egret/engine/ui';
 import * as editing from '@egret/engine/ui/editing';
 import * as semantics from '@egret/engine/ui/semantics';
-import * as shaders from '@egret/engine/shader2d';
 import * as view from '@egret/engine/ui/view';
 import * as viewSession from '@egret/engine/ui/view-session';
 import * as video from '@egret/engine/video';
@@ -218,7 +217,7 @@ const MOST_PIXELS = 5.5e6;
 /** How many dots a player shows of a unit of the stage at most: two, unless it says otherwise. */
 const densityOf = ({textDensity:given}) => typeof given === 'number' && Number.isFinite(given) && given >= 1 && given <= 4 ? given : 2;
 
-async function run(host, services, {width,height,mode,background = 0,language,start}, world, frames, {readText,spare,...media}) {
+async function run(host, services, {width,height,mode,background = 0,language,start, shaders}, world, frames, {readText,spare,...media}) {
   const spatial = mode === '3d';
   const hostPorts = {host};
   // A desktop host has a keyboard and a mouse: keys reach Play, a click is a
@@ -382,7 +381,7 @@ async function run(host, services, {width,height,mode,background = 0,language,st
   const play3d = options => launch('3d', options);
   const play3dAttached = options => launch('3d', options, true);
   const egret = {
-    ...absentNames(mode), ...core, ...kit, ...animation, ...audio, ...bitmapfont, ...camera, ...contacts, ...editing, ...gamepad,
+    ...absentNames(mode, shaders !== undefined), ...core, ...kit, ...animation, ...audio, ...bitmapfont, ...camera, ...contacts, ...editing, ...gamepad,
     ...hover, ...layout, ...paragraph, ...particles, ...physics, ...resources, ...semantics, ...shaders, ...text, ...tilemap, ...ui, ...video,
     ...view, ...viewSession, ...(spatial && scene), ...helpers, ...wingPage({services,surface,ports:hostPorts,textInputs}),
     ...(desk && {createBrowserHoverInput:options => surfaceHoverInput(options,surface,report)}),

@@ -80,6 +80,10 @@
       "criticalComment": true
     },
     {
+      "path": "runtime-sdk/project/wing-shaders.mjs",
+      "originRole": "First-party module with the shader names of the engine for a native Wing game that uses them; independently authored with AI assistance; Apache-2.0."
+    },
+    {
       "path": "runtime-sdk/scene/project-shader-fixtures.mjs",
       "originRole": "First-party frames with custom shaders and their computed colours for the renderers of native players; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
