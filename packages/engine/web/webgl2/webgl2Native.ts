@@ -457,6 +457,34 @@ export class GLNativeSession {
     else this.cleanupFailure ??= { cause: owner.cleanupCause };
     return owner.outcome !== 'unknown';
   }
+  /** Deletes objects with one question for errors after all of them. An error leaves the outcome of each unknown. */
+  public cleanupTogether(owners: readonly GLNativeOwner[]): boolean {
+    const [last, ...others] = owners.filter(({ outcome, value }) => outcome === 'owned' && value);
+    if (last === undefined || others.length === 0 || this.invalidated) {
+      let safe = true;
+      for (const owner of owners) if (!this.cleanup(owner)) safe = false;
+      return safe;
+    }
+    for (const owner of others) {
+      owner.outcome = 'unknown';
+      try {
+        this.calls.get('delete' + owner.kind)!(owner.value);
+      } catch (cause) {
+        owner.cleanupCause = cause;
+      }
+    }
+    this.cleanup(last);
+    for (const owner of others) {
+      if (owner.cleanupCause === undefined) {
+        owner.outcome = last.outcome;
+        owner.cleanupCause = last.cleanupCause;
+      }
+      this.observeResource(owner);
+      if (owner.outcome !== 'unknown') this.owners.delete(owner);
+      else this.cleanupFailure ??= { cause: owner.cleanupCause };
+    }
+    return others.every(({ outcome }) => outcome !== 'unknown') && last.outcome !== 'unknown';
+  }
   public lose(): void {
     this.invalidated = true;
     for (const owner of this.owners)

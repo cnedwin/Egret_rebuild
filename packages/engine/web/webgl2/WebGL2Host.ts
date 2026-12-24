@@ -1305,7 +1305,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
           settings: { coded: this.options.blendSpace === 'srgb', hardware: this.options.sampling === 'hardware' },
           active: () => this.state === 'active',
           whenReady: () => this.whenReady(),
-          schedule: (run, delayMs) => void schedule(run, delayMs)
+          schedule: (run, delayMs) => void schedule(run, delayMs),
+          now: () => performance.now()
         });
         this.shading = shading;
         if (this.state === 'active') shading.begin(this.native!);
