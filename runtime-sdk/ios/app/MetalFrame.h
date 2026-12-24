@@ -40,6 +40,8 @@
 + (BOOL)supportsCompressedEtc2:(id<MTLDevice>)device;
 - (BOOL)uploadEtc2:(NSData *)packet slot:(NSUInteger)slot;
 @property(nonatomic,readonly) NSUInteger residentTexturePayloadBytes;
+/// What textures and retained layers may take together. 64 MiB unless the host sets it.
+@property(nonatomic) NSUInteger textureLimit;
 @property(nonatomic,readonly) NSUInteger residentLayerBytes,readyLayers,layerBakeCount,layerDrawCalls;
 /// Complete and acknowledge one GPU-only retained layer bake/replacement.
 - (BOOL)bakeLayer:(NSData *)packet error:(NSError **)error;

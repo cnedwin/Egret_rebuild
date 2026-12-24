@@ -49,6 +49,8 @@ struct SurfaceMeasure { uint32_t revision, width, height; double density; double
 struct HarmonyAssetRead { uint32_t id; std::string resource; };
 
 /** The script side of the host. It draws one picture after another, and says which it was asked for and which the player saw. */
+/** Whether the script says that it does with fewer pictures, each time a page or a frame has failed. */
+inline bool givesWay = false;
 class JsScene {
 public:
     using ApplyPage = std::function<int32_t(uint32_t, uint32_t, uint32_t, const uint8_t*, size_t, bool, bool, bool)>;
@@ -80,6 +82,8 @@ public:
     void Pointer(const char* phase, int32_t id, double x, double y) { std::printf("%s %d at %g,%g\n", phase, id, x, y); }
     void CancelPointers() { std::printf("let go\n"); }
     void Pause() { std::printf("pause\n"); }
+    bool GaveWay() { return givesWay; }
+    void MemoryPressure(const std::string& level) { std::printf("memory %s\n", level.c_str()); }
     void Resume() { std::printf("resume\n"); }
     void Close() { std::printf("close\n"); }
     std::vector<HarmonyAssetRead> ReadRequests(uint32_t) { return {}; }
@@ -183,6 +187,8 @@ int main() {
             else if (name == "place") std::printf("place %s\n", host.Place().c_str());
             else if (name == "touch") host.Pointer("down", 1, 5, 6);
             else if (name == "draw-fails") drawStatus = int32_t(value);
+            else if (name == "gives-way") givesWay = value != 0;
+            else if (name == "memory") host.MemoryPressure("critical");
             else if (name == "swap-fails") swapFails = true;
             else if (name == "close") host.Close();
             else if (name == "tick") {

@@ -61,6 +61,9 @@ public:
     int32_t RecoverFrame(uint32_t epoch, uint32_t frameId, uint8_t expectedFormat, uint32_t resetFlags, const DrawPacket& draw);
     void Pointer(const char* phase, int32_t id, double x, double y);
     void CancelPointers();
+    /** Whether the game does with fewer pictures since the graphics card had no memory for one. Asked once. */
+    bool GaveWay();
+    void MemoryPressure(const std::string& level);
     void Pause();
     void Resume();
     void Close();
@@ -72,6 +75,7 @@ private:
     bool hasAssets_ = false;
     bool hasNetwork_ = false;
     bool hasSenses_ = false;
+    bool gaveWay_ = false;
     SaveBindings saves_;
     RasterBindings raster_;
 

@@ -89,6 +89,7 @@ Add `--project <dir>` to bundle a prepared project, and `--network <network-prof
 | `--test-ca <ca.pem>` | Development only: check loopback origins against the certificate authorities in this PEM file, and no other origin. See [Network](#network). |
 | `--scale S`, `--no-vsync`, `--unpaced`, `--v8-flags "..."` | Offscreen stage scale, presentation and pacing, extra V8 flags. |
 | `--post on\|off`, `--post-look JSON` | The PC post chain, on by default; `--post-look` sets look fields for one run. See [PC post chain](#pc-post-chain). |
+| `--texture-budget MIB` | How much of pictures stays on the graphics card between frames, from 64 to 1024 MiB. The default follows from the memory of the computer; see [Pictures and memory in native players](../../knowledge-base/en/docs/native-texture-memory.md). The report has it as `textureBudgetBytes`, and the most that was there as `peakPageBytes`. |
 | `--warm-pipelines on\|off` | Build every World3D pipeline on background threads from the start, the default, or each on the render thread when a frame first needs it. See [World3D](#world3d). |
 | `--supersample 1\|2\|auto` | Stage pixels per output pixel in each direction. `auto`, the default, starts at 2 and in a window falls back to 1 when frames cannot keep up. See [Supersampling and text density](#supersampling-and-text-density). |
 | `--power high\|low` | On a machine with two GPUs, ask for the discrete one, the default, or the integrated one. |

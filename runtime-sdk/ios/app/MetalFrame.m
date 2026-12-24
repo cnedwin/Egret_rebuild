@@ -18,7 +18,8 @@ static double linear(uint8_t code) {
     double c = code / 255.0;
     return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4);
 }
-static const NSUInteger TextureBudget=64*1024*1024;
+// What pictures and what is made of them may take, unless the host tells of more.
+static const NSUInteger TextureBudget=64*1024*1024,LargestPage=64*1024*1024;
 static BOOL hasLayeredWorldHud(NSData *packet){
     if(packet.length<172||memcmp(packet.bytes,"E3DB",4)!=0)return NO;
     const uint8_t *bytes=packet.bytes;uint32_t hud=0;memcpy(&hud,bytes+8,4);
@@ -89,6 +90,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     if (!(self = [super init])) return nil;
     _buffers = [EgretFrameBuffers new];
     _confirmedFrameId = -1;
+    _textureLimit = TextureBudget;
     _metalCache = cache;
     _device = cache.device;
     _queue = [_device newCommandQueue];
@@ -155,10 +157,10 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     worldColor:(BOOL)worldColor worldData:(BOOL)worldData {
     // Charge both generations during replacement. The previous texture can still be retained by GPU work.
     if (slot == 0 || slot > 255 || width == 0 || width > 16384 || height == 0 || height > 16384
-        || width*height*4 != rgba.length || rgba.length > 16*1024*1024)
+        || width*height*4 != rgba.length || rgba.length > LargestPage)
         return NO;
     NSUInteger bytes = pageBytes(width,height,worldColor) + (worldData ? pageBytes(width,height,YES) : 0);
-    if (self.residentTexturePayloadBytes + bytes > TextureBudget) return NO;
+    if (self.residentTexturePayloadBytes + bytes > _textureLimit) return NO;
     id<MTLTexture> replacement = [self texture:rgba width:width height:height mipmapped:worldColor linearData:NO];
     id<MTLTexture> maps = worldData ? [self texture:rgba width:width height:height mipmapped:YES linearData:YES] : nil;
     if (!replacement || (worldData && !maps) ||
@@ -203,7 +205,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     EgretEtc2Info info={0};
     if(slot<1||slot>255||![MetalFrame supportsCompressedEtc2:_device]||egret_etc2_page_info(packet.bytes,packet.length,&info))return NO;
     NSUInteger bytes=info.payload_bytes*((info.roles&1?1:0)+(info.roles&2?1:0));
-    if(self.residentTexturePayloadBytes+bytes>TextureBudget)return NO;
+    if(self.residentTexturePayloadBytes+bytes>_textureLimit)return NO;
     id<MTLTexture> color=info.roles&1?[self blockTexture:packet offset:20 width:info.width height:info.height format:MTLPixelFormatEAC_RGBA8_sRGB]:nil;
     id<MTLTexture> linearData=info.roles&2?[self blockTexture:packet offset:20 width:info.width height:info.height format:MTLPixelFormatEAC_RGBA8]:nil;
     if(((info.roles&1)&&!color)||((info.roles&2)&&!linearData))return NO;
@@ -231,7 +233,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
             _astcCandidates++;
             NSUInteger resident=self.residentTexturePayloadBytes;
             NSUInteger offset=0;
-            NSData *blocks=resident<TextureBudget ? astcPayload(_astcPages,rgba,width,height,TextureBudget-resident,&offset) : nil;
+            NSData *blocks=resident<_textureLimit ? astcPayload(_astcPages,rgba,width,height,_textureLimit-resident,&offset) : nil;
             if (blocks) {
                 NSUInteger bytes=blocks.length-offset;
                 id<MTLTexture> color=[self blockTexture:blocks offset:offset width:width height:height format:MTLPixelFormatASTC_4x4_sRGB];
@@ -340,7 +342,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     if(!_layerTextures)_layerTextures=[NSMutableDictionary new];
     EgretLayerBake2D bake={0};EgretProjectFrame2D frame={0};
     int status=egret_layers2d_begin_bake(_layerCache,_decoder,packet.bytes,packet.length,
-        _residentBytes+_world.environmentCubeBytes,TextureBudget,&bake,&frame);
+        _residentBytes+_world.environmentCubeBytes,_textureLimit,&bake,&frame);
     if(status){if(error)*error=[NSError errorWithDomain:@"EgretLayer" code:status userInfo:nil];return NO;}
     MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB
         width:bake.width height:bake.height mipmapped:NO];
@@ -608,7 +610,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         // residency budget. The independent World/HUD attachment budget is
         // still enforced by the decoder; neither one substitutes the other.
         if(!_world)return nil;
-        if(![_world canPrepareEnvironment:egret_world3d_get_ibl(_worldDecoder) remainingBytes:TextureBudget-_residentBytes-self.residentLayerBytes]){
+        if(![_world canPrepareEnvironment:egret_world3d_get_ibl(_worldDecoder) remainingBytes:_textureLimit-_residentBytes-self.residentLayerBytes]){
             if(error)*error=failure(@"Metal environment cube exceeds texture residency budget");return nil;
         }
         if (![_world encode:&world delta:delta streamed:stream retainHidden:((flags & 2) != 0) mixed:mixed composable:composable decoder:_worldDecoder

@@ -89,6 +89,7 @@ node runtime-sdk/desktop/prepare.mjs --esbuild ./work/desktop-bundler/node_modul
 | `--test-ca <ca.pem>` | 仅供开发：回环源按这个 PEM 文件里的证书机构校验，其他源不受影响。见[网络](#网络)。 |
 | `--scale S`、`--no-vsync`、`--unpaced`、`--v8-flags "..."` | 离屏舞台缩放、呈现与节奏、额外的 V8 参数。 |
 | `--post on\|off`、`--post-look JSON` | PC 后期链，默认开启；`--post-look` 只对本次运行设置效果字段。见 [PC 后期链](#pc-后期链)。 |
+| `--texture-budget MIB` | 两帧之间在显卡里保留多少图片，64 到 1024 MiB。默认值取决于电脑内存，见[原生播放器的图片与内存](../../knowledge-base/Cns/docs/native-texture-memory.md)。报告中的 `textureBudgetBytes` 是这个值，`peakPageBytes` 是最多时的占用。 |
 | `--warm-pipelines on\|off` | 从启动起就在后台线程建好所有 World3D 管线（默认），或在某帧第一次需要时由渲染线程创建。见 [World3D](#world3d)。 |
 | `--supersample 1\|2\|auto` | 每个方向上一个输出像素对应的舞台像素数。默认的 `auto` 从 2 开始，在窗口中帧跟不上时退回 1。见 [超采样与文字密度](#超采样与文字密度)。 |
 | `--power high\|low` | 在有两块 GPU 的机器上，选用独立显卡（默认）或集成显卡。 |

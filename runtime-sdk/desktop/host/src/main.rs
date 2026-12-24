@@ -74,6 +74,9 @@ struct Options {
     screenshot: Option<PathBuf>,
     report: Option<PathBuf>,
     save_dir: Option<PathBuf>,
+    /// MiB of pictures to keep on the graphics card, in place of what goes
+    /// with the memory of the computer.
+    texture_budget: Option<u64>,
     scale: f64,
     vsync: bool,
     paced: bool,
@@ -128,6 +131,7 @@ fn usage() -> ! {
         \x20      [--screenshot out.png] [--report out.json] [--save-dir <dir>] [--scale S] [--no-vsync] [--unpaced]\n\
         \x20      [--diagnostics] [--post on|off] [--post-look JSON] [--supersample 1|2|auto] [--power high|low]\n\
         \x20      [--swapchain auto|srgb|linear] [--no-dialog] [--test-ca ca.pem] [--warm-pipelines on|off]\n\
+        \x20      [--texture-budget MIB]\n\
         \x20      [--tap FRAME:X:Y ...]   (headless, logical coordinates) [--fixed-step] [--v8-flags \"...\"]\n\
         \x20      [--mouse FRAME:move|down|up:X:Y[:left|middle|right|back|forward] ...] [--mouse FRAME:leave ...]\n\
         \x20      [--wheel FRAME:X:Y:DX:DY ...]   (headless, logical coordinates)\n\
@@ -142,7 +146,7 @@ fn usage() -> ! {
 fn parse_options() -> Options {
     let mut options = Options {
         scene: PathBuf::new(), backend: gpu::BackendChoice::Auto, compiler: gpu::ShaderCompiler::Auto, library_dirs: Vec::new(),
-        software: false, headless: false, frames: None, screenshot: None, report: None, save_dir: None, scale: 1.0, vsync: true,
+        software: false, headless: false, frames: None, screenshot: None, report: None, save_dir: None, texture_budget: None, scale: 1.0, vsync: true,
         paced: true, diagnostics: false, check_fixtures: None, taps: Vec::new(), mouse_steps: Vec::new(), keys: Vec::new(),
         typing_steps: Vec::new(), clipboard: None, resizes: Vec::new(), pad_steps: Vec::new(), audio_out: None,
         v8_flags: None, fixed_step: false,
@@ -168,6 +172,7 @@ fn parse_options() -> Options {
             "--test-ca" => options.test_ca = Some(PathBuf::from(value())),
             "--scale" => options.scale = value().parse().ok().filter(|s: &f64| *s > 0.0 && *s <= 8.0).unwrap_or_else(|| usage()),
             "--no-vsync" => options.vsync = false,
+            "--texture-budget" => options.texture_budget = Some(value().parse().ok().filter(|mib| (64..=1024).contains(mib)).unwrap_or_else(|| usage())),
             "--no-dialog" => options.dialog = false,
             "--unpaced" => options.paced = false,
             "--diagnostics" => options.diagnostics = true,
@@ -544,6 +549,9 @@ fn load_runtime(options: &Options, text_density: f64, world3d: bool, room: Optio
         eprintln!("egret: saves are unavailable in {}", save_dir.display());
     }
     let mut state = js::HostState::new(assets, save, options.diagnostics, options.headless);
+    if let Some(mib) = options.texture_budget {
+        state.texture_budget = mib * 1024 * 1024;
+    }
     if options.headless && options.fixed_step {
         state.virtual_ms = Some(0.0);
     }
@@ -804,6 +812,8 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
         if let Some(renderer) = state.renderer.as_ref() {
             let stats = renderer.stats;
             fields.push(format!("\"pageBytes\":{}", renderer.resident_bytes()));
+            fields.push(format!("\"peakPageBytes\":{}", renderer.peak_bytes()));
+            fields.push(format!("\"textureBudgetBytes\":{}", state.texture_budget));
             fields.push(format!("\"pageCount\":{}", renderer.page_count()));
             fields.push(format!("\"planeBytes\":{}", renderer.plane_bytes()));
             if let Some((digest, bytes)) = renderer.input_digest() {

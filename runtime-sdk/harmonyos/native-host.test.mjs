@@ -67,6 +67,13 @@ test('the native HarmonyOS host shows, repeats and gives up frames as the script
     assert.deepEqual(errors([...fails, ...fails, ...fails]), ['error: Harmony GLES recovery exhausted']);
     assert.deepEqual(errors(['draw-fails 1', 'tick']), ['error: Rust rejected Harmony frame']);
   });
+  await t.test('a game that gives way to a small graphics card has more contexts to do so', () => {
+    const fails = Array.from({ length: 11 }, () => ['draw-fails 3', 'tick']).flat(), errors = commands =>
+      host('open 1', ...start, 'tick', 'gives-way 1', ...commands).flat().filter(line => line.startsWith('error'));
+    assert.deepEqual(errors([...fails, 'tick', ...fails]), []);
+    assert.deepEqual(errors([...fails, 'draw-fails 3', 'tick']), ['error: Harmony GLES recovery exhausted']);
+    assert.deepEqual(host('open 1', 'memory', ...start, 'tick', 'memory').filter((_, i) => i === 1 || i === 5), [[], ['memory critical']]);
+  });
   await t.test('a hidden page frees its context and draws nothing until it is shown', () => {
     assert.deepEqual(host('open 1', ...start, 'tick', 'active 0', 'tick', 'touch', 'active 1', 'tick').slice(4), [['renderer freed', 'pause'], ['not ready'], [], ['resume'],
       ['renderer', 'pages', 'frame 1 of context 2', 'seen 1']]);

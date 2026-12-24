@@ -75,6 +75,11 @@ void RuntimeHost::Active(bool active) {
     } else if (open_) scene_.Resume();
 }
 
+void RuntimeHost::MemoryPressure(const std::string& level) {
+    CheckThread();
+    if (open_ && ready_) scene_.MemoryPressure(level);
+}
+
 void RuntimeHost::CancelPointers() {
     CheckThread();
     if (open_) scene_.CancelPointers();
@@ -128,12 +133,17 @@ bool RuntimeHost::Attach() {
         presentedWorld_ = -1;
         if (ready_ && !scene_.Publish(PageWriter())) {
             Detach();
-            if (++recoveryFailures_ >= 3) throw std::runtime_error("Harmony atlas recovery exhausted");
+            if (!Retry()) throw std::runtime_error("Harmony atlas recovery exhausted");
             return false;
         }
         pagesPublished_=ready_;
         return true;
     } catch (...) { Detach(); throw; }
+}
+
+/** Whether to go on with a new context after this one failed. A game that gives way to a small card may need a few of them. */
+bool RuntimeHost::Retry() {
+    return ++recoveryFailures_ < (scene_.GaveWay() ? 12u : 3u);
 }
 
 void RuntimeHost::Detach(bool lost) noexcept {
@@ -188,7 +198,7 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
     if(ready_){
         if(!pagesPublished_){
             if(!scene_.Publish(PageWriter(),!layerPagesDuringOpening_)){
-                Detach();if(++recoveryFailures_>=3)throw std::runtime_error("Harmony atlas recovery exhausted");return true;
+                Detach();if(!Retry())throw std::runtime_error("Harmony atlas recovery exhausted");return true;
             }
             pagesPublished_=true;layerPagesDuringOpening_=false;
         }
@@ -200,7 +210,7 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
         const bool complete=scene_.LayerCommands(epoch_,PageWriter(),[this](bool bake,const uint8_t *bytes,size_t length){
             return bake?egret_renderer_bake_layer(renderer_,bytes,length):egret_renderer_release_layer(renderer_,bytes,length);
         });
-        if(!complete){Detach();if(++recoveryFailures_>=3)throw std::runtime_error("Harmony layer page recovery exhausted");return ready_;}
+        if(!complete){Detach();if(!Retry())throw std::runtime_error("Harmony layer page recovery exhausted");return ready_;}
         if(!ready_)layerPagesDuringOpening_=true;
     }
     if(!ready_)return false;
@@ -312,7 +322,7 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
         // Rust reports a GPU failure, which may also be a failed allocation.
         // Retire the whole EGL generation without issuing more GL calls on it.
         Detach(true);
-        if (++recoveryFailures_ >= 3) throw std::runtime_error("Harmony GLES recovery exhausted");
+        if (!Retry()) throw std::runtime_error("Harmony GLES recovery exhausted");
         return true;
     }
     if(drawStatus==5)throw std::runtime_error("Native trusted GLSL hook catalog failed to compile; see renderer diagnostics");

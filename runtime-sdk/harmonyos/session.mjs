@@ -82,7 +82,7 @@ function placeOn(surface, {whole, shape}) {
 }
 
 export function createHarmonySession(openGame, manifest = {}, saves, options = false, audio) {
-  const {networkEnabled = false, dynamicViewport = false, textEditorPassword = false, textEditorValue = false, senses: named = '', languages = '', alphaMask = false, projectFrameVersion = 0, projectClipVersion = 0, projectTintVersion = 0, projectLayerVersion = 0,projectSrgbBlendVersion=0, advancedWorld3D = false, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, adaptiveAnisotropy = false, composableAdvancedTransparency = false, composableGlslHooks = false, composableTiledLights = false, composableSsao = false, composableCustomPost = false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false,nativeProgramPrewarm=false,composableSceneScale=false,composableIbl=false,composableAdvancedShadows=false,composableUvTransform=false,composableBillboards=false,composableLinearFog=false,composableSkyCube=false,composableWater=false,composableThinTransmission=false,segmentedGeometry=false} = typeof options === 'boolean' ? {networkEnabled:options} : options;
+  const {networkEnabled = false, dynamicViewport = false, textEditorPassword = false, textEditorValue = false, senses: named = '', languages = '', textureBudget, textureLimit, alphaMask = false, projectFrameVersion = 0, projectClipVersion = 0, projectTintVersion = 0, projectLayerVersion = 0,projectSrgbBlendVersion=0, advancedWorld3D = false, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, adaptiveAnisotropy = false, composableAdvancedTransparency = false, composableGlslHooks = false, composableTiledLights = false, composableSsao = false, composableCustomPost = false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false,nativeProgramPrewarm=false,composableSceneScale=false,composableIbl=false,composableAdvancedShadows=false,composableUvTransform=false,composableBillboards=false,composableLinearFog=false,composableSkyCube=false,composableWater=false,composableThinTransmission=false,segmentedGeometry=false} = typeof options === 'boolean' ? {networkEnabled:options} : options;
   let published;
   let closing;
   let layout;
@@ -172,6 +172,8 @@ export function createHarmonySession(openGame, manifest = {}, saves, options = f
       audioStore: (name, wav) => audio.store(name, wav),
       audioForget: name => audio.forget(name)
     }),
+    // How much of pictures the phone keeps on its graphics card. An older host tells nothing.
+    ...(Number.isInteger(textureBudget) && Number.isInteger(textureLimit) && {textureBudget:() => textureBudget, textureLimit:() => textureLimit}),
     upload(slot, width, height, data, worldColor = false, worldData = false) {
       (published ??= []).push({ slot, width, height, data, ...(worldColor && { worldColor }), ...(worldData && { worldData }) });
       return true;
@@ -289,6 +291,12 @@ export function createHarmonySession(openGame, manifest = {}, saves, options = f
       return surface.latest.revision === viewport.revision && scene.touch(type, id, x, y, viewport.width, viewport.height);
     },
     cancelPointers() { scene.cancelTouches(); },
+    /** The phone is short of memory: `moderate` for what can be made again, or `critical`. */
+    memoryPressure(level) { if (layout && !closing) scene.memoryPressure(level); },
+    /** The graphics card had no memory for the page in `slot`. True where the pages are fewer when they are asked for again. */
+    textureRefused(slot) { return layout !== undefined && !closing && scene.textureRefused(slot); },
+    /** What the game has of pictures, and how much of them is on the graphics card. */
+    textureMemory() { return layout && !closing ? scene.textureMemory() : undefined; },
     pause() {
       editor.pause();
       if (dynamicViewport) scene.retireFrame();

@@ -135,10 +135,12 @@ napi_value List() { napi_value list; napi_create_array(env, &list); return list;
 void Add(napi_value list, napi_value value) { uint32_t length = 0; napi_get_array_length(env, list, &length); napi_set_element(env, list, length, value); }
 
 /** What the device is told to do with a page: its slot and its size, or its slot alone where it is taken away. */
+/** The page of this slot is one that the graphics card has no memory for. */
+uint32_t refused = 0;
 JsScene::ApplyPage Pages(napi_value list) {
     return [list](uint32_t slot, uint32_t width, uint32_t height, const uint8_t* data, size_t, bool, bool, bool) {
         Add(list, Value(std::to_string(slot) + (data ? ":" + std::to_string(width) + "x" + std::to_string(height) : "")));
-        return 0;
+        return data && slot == refused ? 3 : 0;
     };
 }
 
@@ -164,6 +166,9 @@ napi_value Command(napi_env caller, napi_callback_info info) {
                 {Number(args[5]), Number(args[6]), Number(args[7]), Number(args[8])}});
         else if (name == "place") result = Value(scene.Place());
         else if (name == "publish") scene.Publish(Pages(result = List()), Flag(args[1]));
+        else if (name == "refuse") refused = uint32_t(Number(args[1]));
+        else if (name == "gaveWay") result = Value(scene.GaveWay());
+        else if (name == "memory") scene.MemoryPressure(Text(args[1]));
         else if (name == "layers") {
             result = Value(double(scene.LayerRestoreState(uint32_t(Number(args[1])))));
             if (scene.HasLayerCommands()) throw std::runtime_error("Unexpected layer commands");

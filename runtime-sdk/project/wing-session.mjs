@@ -454,13 +454,16 @@ export async function openWingGame(host, project, options = {}) {
   // frames alone. It takes the frames as they are captured.
   const blendSpace = mode === '2d' && options.present !== undefined && [...options.capabilities ?? []].includes('ui.srgbBlend') ? 'srgb' : 'linear';
   if (blendSpace === 'srgb') requires.push('ui.srgbBlend');
-  let compact, frames, world;
+  const memory = host.textureMemory ?? {managed:false};
+  let compact, frames, world, trimAssets, assetReport;
   const game = await openSharedGame({
     width, height, clearColor:background, blendSpace, requires,
     create(services) {
-      const {publish,...media} = wingAssets(services,project.assets,mode === '3d');
+      const {publish,takePage,trim,report:reportAssets,...media} = wingAssets(services,project.assets,mode === '3d',memory);
+      trimAssets = trim;
+      assetReport = reportAssets;
       compact = wingVectors(services);
-      frames = wingFrames(services,{publish,currentPages:()=>game.currentPages(),report,density:densityOf(host)});
+      frames = wingFrames(services,{publish,currentPages:()=>game.currentPages(),report,density:densityOf(host),memory,takePage});
       if (mode === '3d') world = wingWorld(services,width,height,report,hooks,
         host.worldAdaptiveAnisotropy===true,host.worldMaterialCache===true);
       return run(host,services,project,world,frames,media);
@@ -473,5 +476,15 @@ export async function openWingGame(host, project, options = {}) {
   const currentPages = () => frames.blend.pages(frames.hold());
   return Object.freeze({...game,get width(){return game.width;},get height(){return game.height;},
     get pages(){return currentPages();},currentPages,get adaptations(){return [...adaptations];},
+    // What the player asks of a game that shares its graphics card and its memory: see `portable-scene.mjs`.
+    ...(memory.managed && {
+      pageRefused:page=>frames.refuse(page),
+      pagesLost:()=>frames.renew(),
+      textureMemory:()=>({...frames.memory(),...assetReport()})
+    }),
+    memoryPressure(level) {
+      trimAssets();
+      frames.trim(level);
+    },
     capture:tick=>frames.draw(tick,()=>game.capture(tick),frame=>compact(frames.blend(frame)))});
 }

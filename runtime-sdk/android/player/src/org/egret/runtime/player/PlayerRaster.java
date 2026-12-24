@@ -27,6 +27,8 @@ final class PlayerRaster {
     private final ProjectAssets assets;
     private static final int MAX_PIXELS = 1024 * 1024;
     private static final int MAX_IMAGE_PIXELS = 4 * MAX_PIXELS;
+    // A picture that a script host takes as bytes is as large as a page may be. One in JSON is held to a quarter of that.
+    private static final int MAX_BINARY_PIXELS = 4096 * 4096;
     private static final int MAX_IMAGE_BYTES = 16 * 1024 * 1024;
     private static final int MAX_RUNS = 256;
 
@@ -38,7 +40,7 @@ final class PlayerRaster {
         catch(IllegalArgumentException|IllegalStateException|OutOfMemoryError failure){return false;}
     }
     String canvasDiagnostics(){return canvas.diagnostics();}
-    void close() { canvas.close(); }
+    void close() { dropDecoded(); canvas.close(); }
 
     String request(String encoded) {
         try {
@@ -79,30 +81,72 @@ final class PlayerRaster {
         try {
             if (encoded == null || encoded.isEmpty() || encoded.length() > (MAX_IMAGE_BYTES + 2) / 3 * 4)
                 throw new IOException("Invalid encoded image size");
-            byte[] bytes = Base64.decode(encoded, Base64.NO_WRAP);
-            if (bytes.length == 0 || bytes.length > MAX_IMAGE_BYTES) throw new IOException("Invalid encoded image size");
-            BitmapFactory.Options options = new BitmapFactory.Options();
-            options.inJustDecodeBounds = true;
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
-            int width = options.outWidth, height = options.outHeight;
-            String format = options.outMimeType;
-            // PNG and JPEG are the shared portable formats. Android also
-            // accepts stationary WebP through its platform image decoder.
-            if (!("image/png".equals(format) || "image/jpeg".equals(format) || "image/webp".equals(format)) ||
-                    width < 1 || height < 1 || width > 4096 || height > 4096 ||
-                    (long) width * height > MAX_IMAGE_PIXELS)
-                throw new IOException("Unsupported portable image size or format");
-            if (!completeImage(bytes, format)) throw new IOException("Incomplete portable image");
-            int orientation = ExifInterface.ORIENTATION_NORMAL;
-            if ("image/jpeg".equals(format)) {
-                ExifInterface exif = new ExifInterface(new ByteArrayInputStream(bytes));
-                orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
-                if (orientation < 1 || orientation > 8) orientation = ExifInterface.ORIENTATION_NORMAL;
-            }
-            return decode(bytes, options, "portable image", orientation);
+            Decoded image = open(Base64.decode(encoded, Base64.NO_WRAP), MAX_IMAGE_PIXELS);
+            try { return pixels(image.bitmap, image.orientation); }
+            finally { image.bitmap.recycle(); }
         } catch (IOException | IllegalArgumentException error) {
             return "{\"error\":" + JSONObject.quote(error.toString()) + "}";
         }
+    }
+
+    /** A decoded picture that waits for the script host to give it room. */
+    private static final class Decoded {
+        final Bitmap bitmap;
+        final int orientation;
+        Decoded(Bitmap bitmap, int orientation) { this.bitmap = bitmap; this.orientation = orientation; }
+        int width() { return orientation > 4 ? bitmap.getHeight() : bitmap.getWidth(); }
+        int height() { return orientation > 4 ? bitmap.getWidth() : bitmap.getHeight(); }
+    }
+    private Decoded waiting;
+
+    /** Decodes a picture and tells its size, as `{width,height}`, or why it cannot be shown. */
+    String decodeBinary(ByteBuffer encoded) {
+        dropDecoded();
+        try {
+            if (encoded.remaining() > MAX_IMAGE_BYTES) throw new IOException("Invalid encoded image size");
+            byte[] bytes = new byte[encoded.remaining()];
+            encoded.get(bytes);
+            waiting = open(bytes, MAX_BINARY_PIXELS);
+            return "{\"width\":" + waiting.width() + ",\"height\":" + waiting.height() + "}";
+        } catch (IOException | IllegalArgumentException | OutOfMemoryError error) {
+            return "{\"error\":" + JSONObject.quote(error.toString()) + "}";
+        }
+    }
+
+    /** Writes the pixels of the picture decoded last into `target`, and lets the picture go. */
+    boolean takeDecoded(ByteBuffer target) {
+        Decoded image = waiting;
+        if (image == null || target.remaining() != 4 * image.width() * image.height()) return false;
+        try { write(image.bitmap, image.orientation, target); return true; }
+        finally { dropDecoded(); }
+    }
+
+    private void dropDecoded() {
+        if (waiting != null) waiting.bitmap.recycle();
+        waiting = null;
+    }
+
+    private static Decoded open(byte[] bytes, int mostPixels) throws IOException {
+        if (bytes.length == 0 || bytes.length > MAX_IMAGE_BYTES) throw new IOException("Invalid encoded image size");
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
+        int width = options.outWidth, height = options.outHeight;
+        String format = options.outMimeType;
+        // PNG and JPEG are the shared portable formats. Android also
+        // accepts stationary WebP through its platform image decoder.
+        if (!("image/png".equals(format) || "image/jpeg".equals(format) || "image/webp".equals(format)) ||
+                width < 1 || height < 1 || width > 4096 || height > 4096 ||
+                (long) width * height > mostPixels)
+            throw new IOException("Unsupported portable image size or format");
+        if (!completeImage(bytes, format)) throw new IOException("Incomplete portable image");
+        int orientation = ExifInterface.ORIENTATION_NORMAL;
+        if ("image/jpeg".equals(format)) {
+            ExifInterface exif = new ExifInterface(new ByteArrayInputStream(bytes));
+            orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+            if (orientation < 1 || orientation > 8) orientation = ExifInterface.ORIENTATION_NORMAL;
+        }
+        return new Decoded(bitmap(bytes, options, "portable image"), orientation);
     }
 
     static boolean completeImage(byte[] bytes, String format) {
@@ -190,10 +234,12 @@ final class PlayerRaster {
     }
 
     private static String decode(byte[] bytes, BitmapFactory.Options options, String path) throws IOException {
-        return decode(bytes, options, path, ExifInterface.ORIENTATION_NORMAL);
+        Bitmap bitmap = bitmap(bytes, options, path);
+        try { return pixels(bitmap); }
+        finally { bitmap.recycle(); }
     }
 
-    private static String decode(byte[] bytes, BitmapFactory.Options options, String path, int orientation) throws IOException {
+    private static Bitmap bitmap(byte[] bytes, BitmapFactory.Options options, String path) throws IOException {
         options.inJustDecodeBounds = false;
         options.inScaled = false;
         // Unassociated channels survive decode of translucent PNG texels.
@@ -202,8 +248,7 @@ final class PlayerRaster {
         options.inPreferredColorSpace = ColorSpace.get(ColorSpace.Named.SRGB);
         Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
         if (bitmap == null) throw new IOException("Image decode failed: " + path);
-        try { return pixels(bitmap, orientation); }
-        finally { bitmap.recycle(); }
+        return bitmap;
     }
 
     private static JSONArray runs(JSONObject job) throws JSONException {
@@ -312,6 +357,14 @@ final class PlayerRaster {
     private static String pixels(Bitmap bitmap, int orientation) {
         int w = bitmap.getWidth(), h = bitmap.getHeight();
         int outputWidth = orientation > 4 ? h : w, outputHeight = orientation > 4 ? w : h;
+        byte[] rgba = new byte[w * h * 4];
+        write(bitmap, orientation, ByteBuffer.wrap(rgba));
+        return "{\"width\":" + outputWidth + ",\"height\":" + outputHeight + ",\"pixels\":\"" + Base64.encodeToString(rgba, Base64.NO_WRAP) + "\"}";
+    }
+
+    /** Writes straight RGBA rows into a buffer that has room for all of them, turned as `orientation` tells. */
+    private static void write(Bitmap bitmap, int orientation, ByteBuffer target) {
+        int w = bitmap.getWidth(), h = bitmap.getHeight();
         // Integer EXIF transforms preserve the original straight channels and
         // avoid allocating a second rotated Android bitmap.
         int first = 0, step = 1, rowStep = w;
@@ -325,7 +378,8 @@ final class PlayerRaster {
             case 8: first = (w-1)*h; step = -h; rowStep = 1; break;
             default: break;
         }
-        byte[] rgba = new byte[w * h * 4];
+        java.nio.IntBuffer out = target.duplicate().order(java.nio.ByteOrder.LITTLE_ENDIAN).slice()
+            .order(java.nio.ByteOrder.LITTLE_ENDIAN).asIntBuffer();
         int rows = Math.min(h, 32);
         int[] colors = new int[w * rows];
         for (int y = 0; y < h; y += rows) {
@@ -333,16 +387,15 @@ final class PlayerRaster {
             // getPixels gives straight ARGB ints regardless of Android's backing storage.
             bitmap.getPixels(colors, 0, w, 0, y, w, count);
             for (int row = 0; row < count; row++) {
-                int offset = 4 * (first + (y + row) * rowStep);
-                for (int x = 0; x < w; x++, offset += 4*step) {
-                    int c = colors[row*w+x];
-                    rgba[offset] = (byte)(c >>> 16);
-                    rgba[offset+1] = (byte)(c >>> 8);
-                    rgba[offset+2] = (byte)c;
-                    rgba[offset+3] = (byte)(c >>> 24);
+                int offset = first + (y + row) * rowStep, from = row * w;
+                // ARGB to the bytes R, G, B, A, which are ABGR as a little-endian word.
+                for (int x = 0; x < w; x++) {
+                    int c = colors[from+x];
+                    colors[from+x] = c & 0xff00ff00 | (c & 255) << 16 | c >>> 16 & 255;
                 }
+                if (step == 1) { out.position(offset); out.put(colors, from, w); }
+                else for (int x = 0; x < w; x++, offset += step) out.put(offset, colors[from+x]);
             }
         }
-        return "{\"width\":" + outputWidth + ",\"height\":" + outputHeight + ",\"pixels\":\"" + Base64.encodeToString(rgba, Base64.NO_WRAP) + "\"}";
     }
 }

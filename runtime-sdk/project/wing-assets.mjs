@@ -134,8 +134,11 @@ export function wingHost(host) {
   }};
 }
 
-/** Packaged bytes only. No URL is forwarded to a network or a filesystem provider. */
-export function wingAssets(services, paths, spatial) {
+/**
+ * Packaged bytes only. No URL is forwarded to a network or a filesystem provider. `memory` is what the player says it keeps
+ * of pictures. A player from before says nothing, and has 48 MiB of them loaded at most, each in a page of its own.
+ */
+export function wingAssets(services, paths, spatial, memory = {managed:false}) {
   // Play games may use a loaded lease in game.scope again. Match that owner
   // so both the implicit lease and an authored scope.use retire with the UI.
   const {engine, views:{scope}, assets, images, signal} = services;
@@ -205,7 +208,7 @@ export function wingAssets(services, paths, spatial) {
   function publish(image) {
     let slot = spatial ? 96 : 1;
     while (uploads.has(slot)) slot++;
-    if (slot > LAST_PICTURE_PAGE) return undefined;
+    if (slot > LAST_PICTURE_PAGE) return idle.size > 0 && forgetIdle() ? publish(image) : undefined;
     const handle = services.publishPage(slot, image);
     uploads.add(slot);
     return {release() {
@@ -216,31 +219,77 @@ export function wingAssets(services, paths, spatial) {
   // A shared image is published once for as long as the engine has leases.
   const type = createAssetType('egret.wing.upload', isTexture);
   let serial = 0, resident = 0;
+  // What all loaded pictures may take together here, apart from what the graphics card has.
+  const most = memory.managed ? memory.limit : 48 * MiB, largest = memory.managed ? memory.page : 16 * MiB;
+  // The pictures that no lease holds any more and that a scene may ask for again, the oldest first, and all that are loaded.
+  const idle = new Map(), loaded = new Set(), sizeOf = ({width, height}) => 4 * width * height;
+  const idleMost = memory.managed ? memory.budget / 4 : 0;
+  let idleBytes = 0;
+  /** Lets the picture go that nobody has asked for the longest time. */
+  function forgetIdle() {
+    const [[id, record]] = idle;
+    idle.delete(id);
+    idleBytes -= sizeOf(record.image);
+    resident -= record.bytes;
+    record.page?.release();
+    return true;
+  }
+  /** Takes the page of a loaded picture, of the one that `rankOf` puts lowest, for another that a frame shows. */
+  function takePage(rankOf) {
+    let lowest;
+    for (const record of loaded) if (record.page !== undefined && rankOf(record.image) < Infinity &&
+        (lowest === undefined || rankOf(record.image) < rankOf(lowest.image))) lowest = record;
+    if (lowest === undefined) return false;
+    lowest.page.release();
+    lowest.page = undefined;
+    return true;
+  }
   engine.assets.register(type, {
     async load(ref, context) {
-      const image = pending.get(ref.id) ?? await images.decode(
-        await imageBytes(ref.id, context.signal), context.signal);
-      if (context.signal.aborted) throw context.signal.reason;
-      const bytes = image.width * image.height * 4;
-      if (image.width > 4096 || image.height > 4096 || bytes > 16 * MiB || bytes + resident > 48 * MiB)
-        throw RangeError('Wing texture memory budget reached');
-      const texture = createTexture(image);
-      try {
-        const page = publish(image);
-        if (!page) throw RangeError('Wing texture page budget reached');
+      let record = idle.get(ref.id);
+      if (record !== undefined) {
+        idle.delete(ref.id);
+        idleBytes -= sizeOf(record.image);
+      } else {
+        const image = pending.get(ref.id) ?? await images.decode(
+          await imageBytes(ref.id, context.signal), context.signal);
+        if (context.signal.aborted) throw context.signal.reason;
+        const bytes = images.residentBytes?.(image) ?? sizeOf(image);
+        while (bytes + resident > most && idle.size > 0) forgetIdle();
+        if (image.width > 4096 || image.height > 4096 || sizeOf(image) > largest || bytes + resident > most)
+          throw RangeError('Wing texture memory budget reached');
         resident += bytes;
-        owned.set(texture, {page, bytes});
+        record = {id:ref.id, image, bytes, page:undefined, isNew:true};
+      }
+      const texture = createTexture(record.image);
+      try {
+        // Where all pages are taken, the first frame that shows the picture finds one for it.
+        if (record.isNew) record.page = publish(record.image);
+        record.isNew = false;
+        if (!record.page && !memory.managed) throw RangeError('Wing texture page budget reached');
+        loaded.add(record);
+        owned.set(texture, record);
         return texture;
       } catch (error) {
+        resident -= record.bytes;
+        record.page?.release();
         texture.dispose();
         throw error;
       }
     },
     dispose(texture) {
-      const {page, bytes} = owned.get(texture);
-      page.release();
-      resident -= bytes;
+      const record = owned.get(texture), size = sizeOf(record.image);
+      loaded.delete(record);
       texture.dispose();
+      // Pixels that the game made have no name by which it could ask for them again.
+      if (record.id.startsWith('pixels:') || size > idleMost) {
+        record.page?.release();
+        resident -= record.bytes;
+        return;
+      }
+      idle.set(record.id, record);
+      idleBytes += size;
+      while (idleBytes > idleMost) forgetIdle();
     }
   });
   async function lease(id, owner = scope) {
@@ -308,6 +357,12 @@ export function wingAssets(services, paths, spatial) {
   }
   return {
     async loadTexture(url) { return lease(imageKey(url)); },
-    textureFromPixels, textureFromCanvas, loadTexture3D, loadGltfFromUrl3D, readText, publish
+    textureFromPixels, textureFromCanvas, loadTexture3D, loadGltfFromUrl3D, readText, publish, takePage,
+    /** The system is short of memory: what only waits to be asked for again goes, and so do pixels that can be decoded again. */
+    trim() {
+      while (idle.size > 0) forgetIdle();
+      images.trim?.();
+    },
+    report:() => ({loadedPictures:loaded.size, loadedBytes:resident, idlePictures:idle.size, idleBytes})
   };
 }

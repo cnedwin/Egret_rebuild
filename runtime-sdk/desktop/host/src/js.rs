@@ -44,6 +44,8 @@ pub struct HostState {
     pub failure: Option<String>,
     pub closed: Option<String>,
     pub renderer: Option<Renderer2D>,
+    /// Bytes of pictures that stay on the graphics card between frames.
+    pub texture_budget: u64,
     pub assets: Assets,
     pub save: Option<SaveStore>,
     pub audio: Audio,
@@ -84,6 +86,7 @@ impl HostState {
             text: TextRaster::new(), diagnostics, logs: Vec::new(), virtual_ms: None, text_density: 2.0, world3d: false,
             network: None, network_wake: false, cursor: None, cursor_asked: false, field: None,
             clipboard: Clipboard::own(None), room: None,
+            texture_budget: crate::memory::texture_budget(crate::memory::physical_memory()),
         }
     }
     pub fn now_ms(&self) -> f64 {
@@ -296,9 +299,20 @@ fn bridge_upload(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, 
     }
     // World3D pages also keep every level: an sRGB colour view, a linear data copy.
     let (world_color, world_data) = (args.get(4).is_true(), args.get(5).is_true());
-    let accepted = with_bytes(args.get(3), 16 * 1024 * 1024,
+    let accepted = with_bytes(args.get(3), 64 * 1024 * 1024,
         |pixels| renderer.upload(slot as u32, width as u32, height as u32, pixels, world_color, world_data)).unwrap_or(false);
     rv.set_bool(accepted);
+}
+
+/// How much of pictures stays on the graphics card between frames.
+fn bridge_texture_budget(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let state = shared(scope);
+    let budget = state.borrow().texture_budget;
+    rv.set_double(budget as f64);
+}
+/// How much one frame may need.
+fn bridge_texture_limit(_scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    rv.set_double(crate::render2d::TEXTURE_LIMIT as f64);
 }
 
 fn bridge_release(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
@@ -781,6 +795,7 @@ impl Runtime {
                 "ready" => bridge_ready, "fail" => bridge_fail, "failure" => bridge_fail, "closed" => bridge_closed,
                 "log" => bridge_log, "upload" => bridge_upload, "release" => bridge_release,
                 "decodeImage" => bridge_decode_image,
+                "textureBudget" => bridge_texture_budget, "textureLimit" => bridge_texture_limit,
                 "projectMaskVersion" => bridge_mask_version, "projectClipVersion" => bridge_clip_version,
                 "projectTintVersion" => bridge_tint_version, "projectFrameVersion" => bridge_frame_version,
                 "worldInstancingVersion" => bridge_world_instancing, "worldMixedMaterialsVersion" => bridge_world_mixed,
