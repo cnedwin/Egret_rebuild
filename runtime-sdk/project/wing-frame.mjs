@@ -47,7 +47,7 @@ function isBlank(lane) {
  * A mesh with its numbers in typed arrays. The engine tells them in frozen lists, which JavaScriptCore is slow to make
  * and to read, most of all in an iOS app, where it compiles nothing. One that nothing tints has no dark colours.
  */
-function numbersOf(mesh) {
+export function numbersOf(mesh) {
   let found = numbers.get(mesh);
   if (found === undefined) {
     const {vertexCount, indexCount, triangleCount} = mesh;

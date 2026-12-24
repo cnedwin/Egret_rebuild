@@ -267,14 +267,19 @@ export interface Shot {
 let taken: Promise<unknown> = Promise.resolve();
 /**
  * Takes a photograph of a node and all in it on a clear ground, wherever the node is, or while it is on no stage. Make a
- * picture of it with `game.browser.textureFromCanvas`. The game holds still for a moment: it is drawn once without the
- * rest, and once more as it was before the screen shows either. A native export cannot do it and refuses the promise, so
- * have something else to show there.
+ * picture of it with `game.browser.textureFromCanvas`. In a page the game holds still for a moment: it is drawn once
+ * without the rest, and once more as it was before the screen shows either. An installed game goes on. What it shows at
+ * this moment is painted a little with every frame, which may take a second or more on a phone, and the `toDataURL` of
+ * the photograph is refused there, as an installed game has nowhere to save a picture.
  */
 export function photograph(game: PlayGame, node: DisplayObject, shot: Shot): Promise<HTMLCanvasElement> {
   const photo = taken.then(() => take(game, node, shot));
   taken = photo.catch(() => undefined);
   return photo;
+}
+/** The canvas of an installed game has no pixels to read. It paints what is on the stage on another one. */
+interface PlayerCanvas {
+  readonly photograph?: (size: { readonly width: number; readonly height: number; readonly density: number }) => Promise<HTMLCanvasElement>;
 }
 /** How a node is taken, wherever it stands and also while it is hidden or faded. */
 const UNMOVED = { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, anchorOffsetX: 0, anchorOffsetY: 0, alpha: 1, visible: true };
@@ -284,42 +289,58 @@ async function take(game: PlayGame, node: DisplayObject, shot: Shot): Promise<HT
     { x = 0, y = 0, width, height, density = screen } = shot,
     { browser, canvas } = game,
     { stage, loop, host } = browser,
-    running = loop.state === 'running',
-    photo = document.createElement('canvas');
-  photo.width = Math.ceil(width * density);
-  photo.height = Math.ceil(height * density);
-  const pen = photo.getContext('2d')!;
+    size = { width: Math.ceil(width * density), height: Math.ceil(height * density) };
+  /** Draws the stage with nothing on it but the node, so many pixels further to the left and up, and puts all back. */
+  function alone<Drawn>(across: number, down: number, draw: () => Drawn): Drawn {
+    const home = node.parent,
+      index = home?.getChildIndex(node) ?? 0,
+      // A part of an interface forgets its sides as it is moved, so its `spot` is given back after the rest.
+      was = Object.fromEntries([...Object.keys(UNMOVED), 'spot'].filter(key => key in node).map(key => [key, node[key as keyof typeof UNMOVED]])),
+      others = Array.from({ length: stage.numChildren }, (_, i) => stage.getChildAt(i)),
+      shown = others.map(other => other.visible),
+      holder = new Sprite();
+    try {
+      holder.scaleX = holder.scaleY = density / screen;
+      holder.x = -x * holder.scaleX - across / screen;
+      holder.y = -y * holder.scaleY - down / screen;
+      stage.addChild(holder);
+      holder.addChild(node);
+      others.forEach(other => (other.visible = false));
+      Object.assign(node, UNMOVED);
+      return draw();
+    } finally {
+      others.forEach((other, i) => (other.visible = shown[i]!));
+      Object.assign(node, was);
+      if (home) home.addChildAt(node, index);
+      else if (node.parent) holder.removeChild(node);
+      holder.dispose();
+    }
+  }
+  const check = (): void => {
+    if (node.isDisposed) throw new Error('What was to be photographed has been disposed of.');
+  };
+  const player: PlayerCanvas = canvas as PlayerCanvas;
+  if (player.photograph) {
+    check();
+    return alone(0, 0, () => player.photograph!({ ...size, density: screen }));
+  }
+  const running = loop.state === 'running',
+    photo = Object.assign(document.createElement('canvas'), size),
+    pen = photo.getContext('2d')!;
   loop.stop();
   try {
     // What is larger than the canvas of the game is taken in parts.
     for (let down = 0; down < photo.height; down += canvas.height)
       for (let across = 0; across < photo.width; across += canvas.width) {
         await host.whenIdle();
-        if (node.isDisposed) throw new Error('What was to be photographed has been disposed of.');
-        const home = node.parent,
-          index = home?.getChildIndex(node) ?? 0,
-          // A part of an interface forgets its sides as it is moved, so its `spot` is given back after the rest.
-          was = Object.fromEntries([...Object.keys(UNMOVED), 'spot'].filter(key => key in node).map(key => [key, node[key as keyof typeof UNMOVED]])),
-          others = Array.from({ length: stage.numChildren }, (_, i) => stage.getChildAt(i)),
-          shown = others.map(other => other.visible),
-          holder = new Sprite();
+        check();
         try {
-          holder.scaleX = holder.scaleY = density / screen;
-          holder.x = -x * holder.scaleX - across / screen;
-          holder.y = -y * holder.scaleY - down / screen;
-          stage.addChild(holder);
-          holder.addChild(node);
-          others.forEach(other => (other.visible = false));
-          Object.assign(node, UNMOVED);
-          const drawn = browser.drawFrame({ ...browser.frame, clearAlpha: 0 });
-          if (drawn === undefined) throw new Error('A photograph can show no more than 64 images.');
-          pen.drawImage(canvas, across, down);
+          alone(across, down, () => {
+            const drawn = browser.drawFrame({ ...browser.frame, clearAlpha: 0 });
+            if (drawn === undefined) throw new Error('A photograph can show no more than 64 images.');
+            pen.drawImage(canvas, across, down);
+          });
         } finally {
-          others.forEach((other, i) => (other.visible = shown[i]!));
-          Object.assign(node, was);
-          if (home) home.addChildAt(node, index);
-          else if (node.parent) holder.removeChild(node);
-          holder.dispose();
           // In `setup` the player sees nothing yet, so what is half made stays unseen.
           if (running || game.time > 0) browser.drawFrame(browser.frame);
           else drawBlank(game);
