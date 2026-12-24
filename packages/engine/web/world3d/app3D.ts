@@ -17,6 +17,7 @@ import { World3DView } from './World3DView.js';
 import { suspendProbePost3D } from './probe3D.js';
 import { setDetailTier3D } from '../../rendering/world3d/detail3D.js';
 import { createAdaptiveQuality3D } from './adaptiveQuality3D.js';
+import { readDeviceMemory } from '../shared/memoryPressure.js';
 // Reuse the same timing policy from the existing native host helper. The browser entry exports stay unchanged.
 export { createAdaptiveQuality3D, setDetailTier3D };
 export {
@@ -127,15 +128,12 @@ export function pickWorld3DQuality(hints: World3DDeviceHints = {}): World3DQuali
   const asked = params(hints.query)?.get('quality');
   if (isQuality(asked)) return asked;
   if (isQuality(hints.stored)) return hints.stored;
-  const g = globalThis as {
-    matchMedia?: (query: string) => { matches: boolean };
-    navigator?: { deviceMemory?: number };
-  };
+  const g = globalThis as { matchMedia?: (query: string) => { matches: boolean } };
   // Drawn by the processor, every effect is paid for many times over.
   if (hints.softwareRenderer === true) return 'low';
   const coarse = hints.coarsePointer ?? g.matchMedia?.('(pointer: coarse)').matches ?? false;
   if (coarse) return 'low';
-  const memory = hints.deviceMemory ?? g.navigator?.deviceMemory;
+  const memory = hints.deviceMemory ?? readDeviceMemory();
   if (typeof memory === 'number' && memory <= 4) return 'medium';
   return 'high';
 }
@@ -430,13 +428,13 @@ export async function createWorld3DApp(
   const page = 'ownerDocument' in canvas ? canvas.ownerDocument : undefined;
   const software = fixed === undefined && isSoftwareRendered3D(page);
   const coarse = fixed === undefined && globalThis.matchMedia?.('(pointer: coarse)').matches === true;
-  const memory = (globalThis.navigator as { deviceMemory?: number } | undefined)?.deviceMemory;
+  const memory = readDeviceMemory();
   let quality = fixed ?? pickWorld3DQuality({ query: '', softwareRenderer: software, coarsePointer: coarse });
   // Explicit settings own their policy. A touch screen starts conservatively.
   // A small browser window says nothing about the speed of its graphics device.
   const useDisplayTime = options.dynamicResolution === undefined || options.dynamicResolution === true;
   const automatic = fixed === undefined && !software && useDisplayTime;
-  const ceiling = typeof memory === 'number' && memory > 0 && memory <= 4 ? 'medium' : 'high';
+  const ceiling = memory !== undefined && memory <= 4 ? 'medium' : 'high';
   let adaptation = automatic
     ? createAdaptiveQuality3D(coarse || mobileAppleWebKit3D(canvas) ? 'mobile' : 'desktop', quality, ceiling)
     : undefined;

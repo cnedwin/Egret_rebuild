@@ -29,10 +29,10 @@ test('owned-tight-bytes', () => {
 test('source caps, numeric types and exact byte length',()=>{
   const {createImageData2D:create,IMAGE_LIMITS_2D:limits}=api();
   const image=create({width:4096,height:256,pixels:new Uint8Array(4194304)});assert.equal(image.byteLength,4194304);
-  // The largest image: 4,194,304 pixels, as a square or at the full edge.
-  for(const [width,height]of [[2048,2048],[4096,1024]])assert.equal(create({width,height,pixels:new Uint8Array(16777216)}).byteLength,16777216);
-  assert.deepEqual(limits,{maxSourceEdge:4096,maxSourcePixels:4194304,maxImagesPerFrame:64,maxViewsPerFrame:128,maxImageTableBytes:16777216,maxProjectionBytes:16777216,maxImageScratchBytes:33554432,maxPendingTextureBytes:33554432});assert.equal(Object.isFrozen(limits),true);
-  for(const overrides of [{width:4097,height:1},{width:2049,height:2048},{width:4096,height:1025},{width:-0},{height:-0},{width:0},{height:1.5},{width:NaN},{height:Infinity},{width:Number.MAX_SAFE_INTEGER+1},{pixels:new Uint8Array(7)}])assert.throws(()=>create(input(overrides)),RangeError);
+  // An image may fill the full edge both ways.
+  for(const [width,height]of [[2049,2048],[4096,4096]])assert.equal(create({width,height,pixels:new Uint8Array(4*width*height)}).byteLength,4*width*height);
+  assert.deepEqual(limits,{maxSourceEdge:4096,maxSourcePixels:16777216,maxImagesPerFrame:64,maxViewsPerFrame:128,maxImageTableBytes:16777216,maxProjectionBytes:16777216,maxImageScratchBytes:33554432,maxPendingTextureBytes:33554432});assert.equal(Object.isFrozen(limits),true);
+  for(const overrides of [{width:4097,height:1},{width:1,height:4097},{width:-0},{height:-0},{width:0},{height:1.5},{width:NaN},{height:Infinity},{width:Number.MAX_SAFE_INTEGER+1},{pixels:new Uint8Array(7)}])assert.throws(()=>create(input(overrides)),RangeError);
   for(const overrides of [{width:'2'},{height:'1'}])assert.throws(()=>create(input(overrides)),TypeError);
   for(const value of [null,undefined,1,'record',true,()=>{}])assert.throws(()=>create(value),TypeError);
 });
@@ -105,4 +105,19 @@ test('duplicate isolated module has independent image identity',async()=>{
   const {createImageData2D:create,isImageData2D:guard,copyImageData2DPixels:copy}=api();
   const duplicate=await import(new URL('../../packages/contracts/dist/ImageData2D.js?isolated-task1',import.meta.url));
   const foreign=duplicate.createImageData2D(input()),local=create(input());assert.equal(guard(foreign),false);assert.throws(()=>copy(foreign),TypeError);assert.equal(duplicate.isImageData2D(local),false);assert.throws(()=>duplicate.copyImageData2DPixels(local),TypeError);
+});
+
+test('an image that keeps no pixels reads them again for each copy, and says so when it cannot',()=>{
+  const {createImageData2D:create,isImageData2D:guard,copyImageData2DPixels:copy}=api();
+  const key=Symbol.for('egret.contracts.imageData2D.reloadable'),slot=Object.getOwnPropertyDescriptor(create,key);
+  assert.deepEqual({...slot,value:typeof slot.value},{value:'function',writable:false,enumerable:false,configurable:false});
+  let reads=0,give=()=>new Uint8Array(bytes);const image=slot.value(2,1,()=>{reads++;return give();});
+  assert.equal(guard(image),true);assert.deepEqual({...image},{...create(input())});assert.equal(Object.isFrozen(image),true);assert.equal(reads,0);
+  const a=copy(image);a.fill(9);assert.deepEqual([...copy(image)],bytes);assert.equal(reads,2);
+  const unreadable=cause=>error=>error instanceof TypeError&&error.code==='IMAGE_DATA_UNREADABLE'&&cause(error.cause);
+  for(const wrong of [()=>new Uint8Array(7),()=>new Uint8ClampedArray(8),()=>undefined,()=>new Uint8Array(new ArrayBuffer(8,{maxByteLength:16}))]){give=wrong;assert.throws(()=>copy(image),unreadable(cause=>cause instanceof Error));}
+  const fault=new Error('gone');give=()=>{throw fault;};assert.throws(()=>copy(image),unreadable(cause=>cause===fault));
+  give=()=>new Uint8Array(bytes);assert.deepEqual([...copy(image)],bytes);
+  for(const [width,height] of [[4097,1],[1,4097],[1.5,1],[0,1]])assert.throws(()=>slot.value(width,height,()=>new Uint8Array(bytes)),RangeError);
+  assert.throws(()=>slot.value(2,1),TypeError);
 });

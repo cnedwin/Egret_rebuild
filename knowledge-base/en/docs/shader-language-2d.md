@@ -4,7 +4,7 @@ English | [简体中文](../../Cns/docs/shader-language-2d.md)
 
 An effect for a 2D object is one function in a subset of GLSL ES 3.00. The engine reads it once into a checked tree and prints it as GLSL ES 3.00 for WebGL2 and OpenGL ES, as WGSL for WebGPU and as Metal for iOS and macOS. A mistake is found while reading, with its line, its column and what to write instead, and not by the driver of one player's phone.
 
-This page describes the language. The reader and the printers are internal modules under `packages/engine/rendering/shader2d/`; the public entry that takes a source and gives a material is a separate change and documents itself.
+This page describes the language. The reader and the printers are internal modules under `packages/engine/rendering/shader2d/`; [custom 2D shaders](custom-shaders-2d.md) describes `@egret/engine/shader2d`, the entry that takes a source and gives materials and filters.
 
 ## One function
 
@@ -15,7 +15,7 @@ vec4 customFragment(vec4 color, vec2 uv) {
 }
 ```
 
-- `color` is what the engine would draw here: the picture with its tint and alpha. Return it to change nothing.
+- `color` is what the engine would draw here: the picture with its tint. Return it to change nothing. The alpha of the object, and of what it is in, is multiplied after the function.
 - `uv` runs from 0 to 1 over the object's own picture, from the top left, also in an atlas.
 - Colours are the values on screen, 0 to 1, with straight alpha unless the shader says `alpha: 'premultiplied'`.
 

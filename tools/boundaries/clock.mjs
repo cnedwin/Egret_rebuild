@@ -135,7 +135,16 @@ const expectedRuntimeValues = [
   'createNineSliceGeometry2D',
   'createSpriteSheet'
 ].sort();
-const completeRuntimeValues = [...expectedRuntimeValues, 'createTextureView', 'collectSharedFrameContent'].sort();
+const completeRuntimeValues = [
+  ...expectedRuntimeValues,
+  'createTextureView',
+  'createWritableTexture',
+  'collectSharedFrameContent',
+  // What @egret/engine/shader2d needs of the nodes; the engine's own root has none of them.
+  'readShaderPicture2D',
+  'recordShaderChange',
+  'registerShaderPort2D'
+].sort();
 if (JSON.stringify(Object.keys(runtimeFacade)) !== JSON.stringify(completeRuntimeValues))
   throw new Error('runtime: unchanged default-root export surface mismatch');
 for (const [entry, values, emittedEntry, valueTarget, typeTarget] of [

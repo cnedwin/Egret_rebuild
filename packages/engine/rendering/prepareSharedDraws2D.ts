@@ -34,6 +34,8 @@ import {
   sharedPageChainBytes2D,
   sharedPageLevels2D
 } from './sharedColor2D.js';
+import { SharedShading2D } from './sharedShading2D.js';
+import type { SharedShaderAdmission2D } from './sharedShading2D.js';
 import type { RetainedSharedDraw2D, SharedPreparationRetention2D } from './sharedPreparationRetention2D.js';
 import {
   expandSharedContainedQuad2D,
@@ -222,6 +224,8 @@ export interface PreparedSharedFrame2D {
   readonly upload: number;
   readonly retention?: SharedPreparationRetention2D;
   readonly retained?: readonly (RetainedSharedDraw2D | undefined)[];
+  /** Present while a program of the frame runs: the table of parameters, once the frame is packed. */
+  readonly shading?: SharedShading2D;
 }
 function unit(value: number): number {
   if (!Number.isFinite(value) || value < 0 || value > 1) sharedFailure('precision');
@@ -538,7 +542,8 @@ export function sharedBackingExtent2D(
 }
 /**
  * The browser Host consumes these private representations synchronously during submission. `compressedPageFormats`
- * are the compressed formats the Host samples now: a compressed page of another format is refused.
+ * are the compressed formats the Host samples now: a compressed page of another format is refused. `admitShader` says
+ * which custom shaders run in this frame; without it none does, and every draw is an ordinary one.
  */
 export function prepareSharedDrawsForSubmission2D(
   frame: SharedRenderFrame2D,
@@ -546,9 +551,20 @@ export function prepareSharedDrawsForSubmission2D(
   height: number,
   options: SharedPreparationOptions2D,
   retention?: SharedPreparationRetention2D,
-  compressedPageFormats: readonly CompressedImageFormat2D[] = []
+  compressedPageFormats: readonly CompressedImageFormat2D[] = [],
+  admitShader?: SharedShaderAdmission2D
 ): PreparedSharedFrame2D {
-  return prepareSharedGeometry(frame, width, height, options, retention, true, true, compressedPageFormats);
+  return prepareSharedGeometry(
+    frame,
+    width,
+    height,
+    options,
+    retention,
+    true,
+    true,
+    compressedPageFormats,
+    admitShader
+  );
 }
 function prepareSharedGeometry(
   frame: SharedRenderFrame2D,
@@ -558,7 +574,8 @@ function prepareSharedGeometry(
   retention: SharedPreparationRetention2D | undefined,
   engineOwned: boolean,
   forSubmission: boolean,
-  compressedPageFormats: readonly CompressedImageFormat2D[] = []
+  compressedPageFormats: readonly CompressedImageFormat2D[] = [],
+  admitShader?: SharedShaderAdmission2D
 ): PreparedSharedFrame2D {
   if (frame.profile !== 'egret.shared-frame2d/1' || sharedBlendSpace2D(frame) === undefined) sharedFailure('profile');
   if (
@@ -673,8 +690,11 @@ function prepareSharedGeometry(
       budget.admitSourceTriangles(geometry.triangleCount);
     }
   }
+  const shading = SharedShading2D.of(frame, width, height, options.pixelRatio, admitShader, () =>
+    sharedFailure('frame')
+  );
   const entries: PreparedSharedEntry2D[] = [];
-  let upload = 0;
+  let upload = shading?.bytes ?? 0;
   const retained: (RetainedSharedDraw2D | undefined)[] | undefined = retention ? [] : undefined;
   retention?.begin(frame.commands.length, width, height, options.pixelRatio, options);
   // One clip policy and one predicate ledger serve every command; the ledger's per-command count restarts at each draw.
@@ -689,7 +709,9 @@ function prepareSharedGeometry(
     red = 0,
     green = 0,
     blue = 0;
+  // `margin` is how far over the edge of the frame draws are cut: 0 unless a filter or moving corners need more.
   let viewport: PreparedPoint2D[] | undefined,
+    margin = 0,
     ratio = 0;
   // The state of the command being prepared, read by `accept` below.
   let command: SharedDrawCommand2D,
@@ -1027,7 +1049,15 @@ function prepareSharedGeometry(
       // A kept draw with these inputs gives its geometry, if its charges fit. Otherwise the draw is prepared below, as without retention.
       const page = pageIndex === undefined ? undefined : sharedPageImage(frame.pages[pageIndex]!),
         geometry = command.kind === 'mesh' ? frame.geometries[command.geometryIndex]! : undefined;
-      const found = retention?.find(command.ordinal, command, material, region, page, geometry);
+      const grid = command.kind === 'mesh' ? undefined : shading?.gridOf(command.ordinal),
+        far = shading?.marginOf(command.ordinal) ?? 0,
+        variant = far + (grid === undefined ? 0 : (grid[0] - 1 + 64 * (grid[1] - 1)) * 2097152);
+      if (far !== margin) {
+        margin = far;
+        viewport = undefined;
+        previousClipList = undefined;
+      }
+      const found = retention?.find(command.ordinal, command, material, region, page, geometry, variant);
       if (found !== undefined && found.polygons !== undefined && budget.tryReplayStageCost(found.geometryCost!)) {
         // The record of the last frame is given again while it would be the same in every field that is read.
         let kept = retention!.rest(found, command, pageIndex);
@@ -1067,10 +1097,10 @@ function prepareSharedGeometry(
       }
       // The viewport corners are the same for every command; they are checked when the first draw reaches them.
       viewport ??= [
-        { x: 0, y: 0 },
-        { x: coordinate(width), y: 0 },
-        { x: coordinate(width), y: coordinate(height) },
-        { x: 0, y: coordinate(height) }
+        { x: 0 - margin, y: 0 - margin },
+        { x: coordinate(width + margin), y: 0 - margin },
+        { x: coordinate(width + margin), y: coordinate(height + margin) },
+        { x: 0 - margin, y: coordinate(height + margin) }
       ];
       if (!reuseClips) {
         previousClipList = engineOwned ? command.clips : undefined;
@@ -1152,6 +1182,7 @@ function prepareSharedGeometry(
         // A rotated or cropped page-domain atlas retains its authored UV conversion.
         if (
           forSubmission &&
+          grid === undefined &&
           (!region ||
             material.samplingDomain !== 'page' ||
             (region.quarterTurn === 0 &&
@@ -1163,41 +1194,72 @@ function prepareSharedGeometry(
           compact = containedQuad(rect.x, rect.y, right, bottom, a);
         if (compact !== undefined) vertexReservation = 6;
         else {
-          const points: OwnedPoint[] = [];
-          for (let corner = 0; corner < 4; corner++) {
-            // Corner order: top-left, top-right, bottom-right, bottom-left.
-            let u = corner === 1 || corner === 2 ? 1 : 0,
-              v = corner >= 2 ? 1 : 0;
-            if (region && material.samplingDomain === 'page') {
-              const p = region.packed,
-                odd = region.quarterTurn === 1 || region.quarterTurn === 3,
-                w = odd ? p.height : p.width,
-                h = odd ? p.width : p.height,
-                s = u * w,
-                t = v * h;
-              const x =
-                region.quarterTurn === 1 ? h - t : region.quarterTurn === 2 ? w - s : region.quarterTurn === 3 ? t : s;
-              const y =
-                region.quarterTurn === 1 ? s : region.quarterTurn === 2 ? h - t : region.quarterTurn === 3 ? w - s : t;
-              const page = sharedPageImage(frame.pages[pageIndex!]!);
-              u = (p.x + x) / page.width;
-              v = (p.y + y) / page.height;
+          const across = grid?.[0] ?? 1,
+            cells = across * (grid?.[1] ?? 1);
+          // A program that moves corners has the rectangle in cells, each a draw's own piece; any other in one.
+          for (let cell = 0; cell < cells; cell++) {
+            const column = cell % across,
+              line = (cell - column) / across,
+              down = cells / across,
+              points: OwnedPoint[] = [];
+            for (let corner = 0; corner < 4; corner++) {
+              // Corner order: top-left, top-right, bottom-right, bottom-left.
+              let u = corner === 1 || corner === 2 ? 1 : 0,
+                v = corner >= 2 ? 1 : 0;
+              let x = corner === 1 || corner === 2 ? right : rect.x,
+                y = corner >= 2 ? bottom : rect.y;
+              if (cells > 1) {
+                // The edges of the rectangle stay the exact numbers they are, and cells beside each other share theirs.
+                u = (column + u) / across;
+                v = (line + v) / down;
+                if (u !== 0 && u !== 1) x = rect.x + rect.width * u;
+                if (v !== 0 && v !== 1) y = rect.y + rect.height * v;
+                else y = v === 0 ? rect.y : bottom;
+                if (u === 0 || u === 1) x = u === 0 ? rect.x : right;
+              }
+              if (region && material.samplingDomain === 'page') {
+                const p = region.packed,
+                  odd = region.quarterTurn === 1 || region.quarterTurn === 3,
+                  w = odd ? p.height : p.width,
+                  h = odd ? p.width : p.height,
+                  s = u * w,
+                  t = v * h;
+                const px =
+                  region.quarterTurn === 1
+                    ? h - t
+                    : region.quarterTurn === 2
+                      ? w - s
+                      : region.quarterTurn === 3
+                        ? t
+                        : s;
+                const py =
+                  region.quarterTurn === 1
+                    ? s
+                    : region.quarterTurn === 2
+                      ? h - t
+                      : region.quarterTurn === 3
+                        ? w - s
+                        : t;
+                const page = sharedPageImage(frame.pages[pageIndex!]!);
+                u = (p.x + px) / page.width;
+                v = (p.y + py) / page.height;
+              }
+              points.push({
+                x,
+                y,
+                u,
+                v,
+                r: red,
+                g: green,
+                b: blue,
+                a,
+                dr: 0,
+                dg: 0,
+                db: 0
+              });
             }
-            points.push({
-              x: corner === 1 || corner === 2 ? right : rect.x,
-              y: corner >= 2 ? bottom : rect.y,
-              u,
-              v,
-              r: red,
-              g: green,
-              b: blue,
-              a,
-              dr: 0,
-              dg: 0,
-              db: 0
-            });
+            accept(points);
           }
-          accept(points);
         }
       }
       upload = add(upload, 52 * vertexReservation + 128, Number.MAX_SAFE_INTEGER);
@@ -1224,7 +1286,8 @@ function prepareSharedGeometry(
         made,
         budget.preparedVerticesCharged - verticesBefore,
         budget.predicatesCharged - predicatesBefore,
-        budget.tupleComparisonsCharged - tuplesBefore
+        budget.tupleComparisonsCharged - tuplesBefore,
+        variant
       );
       retained?.push(saved);
       entries.push(saved?.prepared ?? made);
@@ -1236,7 +1299,7 @@ function prepareSharedGeometry(
   retention?.commit();
   // The region table is uploaded with the frame: 48 bytes for each of its regions.
   return {
-    effects: fitEffectTargets2D(effects, entries, width, height),
+    effects: fitEffectTargets2D(effects, entries, width, height, retention?.targets, shading),
     frame,
     width,
     height,
@@ -1246,6 +1309,7 @@ function prepareSharedGeometry(
     pageBytes,
     pageLevels,
     upload: upload + 48 * frame.regions.length + effects.uniformBytes,
-    ...(retention ? { retention, retained: retained! } : {})
+    ...(retention ? { retention, retained: retained! } : {}),
+    ...(shading ? { shading } : {})
   };
 }

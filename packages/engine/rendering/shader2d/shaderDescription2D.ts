@@ -29,6 +29,8 @@ export interface ShaderTextureInput2D {
   readonly wrap?: 'clamp' | 'repeat';
   /** `linear` (default) blends neighbouring texels, `nearest` reads one. */
   readonly filter?: 'linear' | 'nearest';
+  /** `color` (default): a picture, read in the shader's alpha convention. `data`: its bytes as they are, 0 to 1. */
+  readonly kind?: 'color' | 'data';
 }
 export interface ShaderInput2D {
   /** Shown in reports and editors. */
@@ -42,6 +44,10 @@ export interface ShaderInput2D {
    * by alpha. Pictures are read and the result is returned in the same way.
    */
   readonly alpha?: 'straight' | 'premultiplied';
+  /** How far `customVertex` moves a corner at most, in units of the node that has the material. */
+  readonly reach?: number;
+  /** Columns and rows an image or a rectangle is divided into for `customVertex`; one of each without it. */
+  readonly grid?: readonly [columns: number, rows: number];
 }
 
 export interface ShaderParameter2D {
@@ -57,8 +63,10 @@ export interface ShaderDescription2D {
   readonly fragment?: string;
   readonly vertex?: string;
   readonly uniforms: ReadonlyMap<string, ShaderParameter2D>;
-  readonly textures: ReadonlyMap<string, { readonly wrap: 'clamp' | 'repeat'; readonly filter: 'linear' | 'nearest' }>;
+  readonly textures: ReadonlyMap<string, Required<ShaderTextureInput2D>>;
   readonly alpha: 'straight' | 'premultiplied';
+  readonly reach: number;
+  readonly grid: readonly [columns: number, rows: number];
 }
 
 /**
@@ -126,7 +134,7 @@ const isName = (value: unknown, most: number): value is string =>
 
 /** Checks and copies the input of createShader2D. The sources themselves are read by checkShader2D. */
 export function describeShader2D(input: ShaderInput2D): ShaderDescription2D {
-  const own = fields(input, 'shader', ['name', 'fragment', 'vertex', 'uniforms', 'textures', 'alpha']);
+  const own = fields(input, 'shader', ['name', 'fragment', 'vertex', 'uniforms', 'textures', 'alpha', 'reach', 'grid']);
   const name = own.get('name');
   if (!isName(name, 64)) return refuse('name', 'must be 1 to 64 visible characters');
   const fragment = sourceOf(own.get('fragment'), 'fragment'),
@@ -185,24 +193,35 @@ export function describeShader2D(input: ShaderInput2D): ShaderDescription2D {
     );
   }
   if (!fitsShaderSlots2D(types)) refuse('uniforms', `take more than ${SHADER_LIMITS_2D.slots} slots of four numbers`);
-  const textures = new Map<string, { readonly wrap: 'clamp' | 'repeat'; readonly filter: 'linear' | 'nearest' }>();
+  const textures = new Map<string, Required<ShaderTextureInput2D>>();
   for (const [key, value] of fields(own.get('textures') ?? {}, 'textures')) {
     const field = `textures.${key}`;
     checkName(key, field, taken);
-    const one = fields(value, field, ['wrap', 'filter']);
+    const one = fields(value, field, ['wrap', 'filter', 'kind']);
     textures.set(
       key,
       Object.freeze({
         wrap: choice(one.get('wrap'), `${field}.wrap`, ['clamp', 'repeat']),
-        filter: choice(one.get('filter'), `${field}.filter`, ['linear', 'nearest'])
+        filter: choice(one.get('filter'), `${field}.filter`, ['linear', 'nearest']),
+        kind: choice(one.get('kind'), `${field}.kind`, ['color', 'data'])
       })
     );
   }
   if (textures.size > SHADER_LIMITS_2D.textures) refuse('textures', `are more than ${SHADER_LIMITS_2D.textures}`);
+  const reach = own.get('reach') ?? 0,
+    grid = own.get('grid') ?? [1, 1];
+  if (vertex === undefined && (own.has('reach') || own.has('grid')))
+    refuse(own.has('reach') ? 'reach' : 'grid', 'belongs to a shader with a vertex function');
+  if (typeof reach !== 'number' || !(reach >= 0 && reach <= 4096)) return refuse('reach', 'must be 0 to 4096');
+  if (!Array.isArray(grid) || grid.length !== 2 || !grid.every(n => Number.isInteger(n) && n >= 1 && n <= 64))
+    return refuse('grid', 'must be [columns, rows], 1 to 64 each');
+  const [columns, rows] = grid as [number, number];
   return Object.freeze({
     name,
     uniforms,
     textures,
+    reach,
+    grid: Object.freeze([columns, rows] as const),
     alpha: choice(own.get('alpha'), 'alpha', ['straight', 'premultiplied']),
     ...(fragment === undefined ? {} : { fragment }),
     ...(vertex === undefined ? {} : { vertex })

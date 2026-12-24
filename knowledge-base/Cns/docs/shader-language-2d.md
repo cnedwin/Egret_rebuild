@@ -4,7 +4,7 @@
 
 2D 对象的一个特效就是一个函数，用 GLSL ES 3.00 的一个子集来写。引擎把它读一遍，得到一棵检查过的语法树，再输出三种文本：给 WebGL2 和 OpenGL ES 的 GLSL ES 3.00、给 WebGPU 的 WGSL、给 iOS 和 macOS 的 Metal。写错的地方在读的时候就能发现，带行号、列号和该怎么写，不会等到某个玩家的手机驱动才报错。
 
-本页讲的是这门语言。解析和输出是 `packages/engine/rendering/shader2d/` 下的内部模块；接收源码、给出材质的公开入口是另一项改动，有自己的文档。
+本页讲的是这门语言。解析和输出是 `packages/engine/rendering/shader2d/` 下的内部模块；接收源码、给出材质和滤镜的公开入口是 `@egret/engine/shader2d`，见[自定义 2D 着色器](custom-shaders-2d.md)。
 
 ## 一个函数
 
@@ -15,7 +15,7 @@ vec4 customFragment(vec4 color, vec2 uv) {
 }
 ```
 
-- `color` 是引擎本来要画的颜色，已经算上 tint 和透明度。原样返回就什么都不变。
+- `color` 是引擎本来要画的颜色，已经算上 tint。原样返回就什么都不变。对象及其父级的透明度在函数之后再乘。
 - `uv` 在对象自己的图上从 0 到 1，左上角是起点，图在图集里也一样。
 - 颜色是屏幕上看到的数值，0 到 1，默认不预乘透明度；着色器写了 `alpha: 'premultiplied'` 时才是预乘的。
 

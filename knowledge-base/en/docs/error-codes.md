@@ -507,6 +507,7 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 | `FRAME_PROFILE_METADATA_UNSUPPORTED` | The profile metadata is not supported by a frame. |
 | `FRAME_REENTRANT` | A frame was asked for while another was being captured. Draw from the frame loop, not from inside a callback of the capture. |
 | `FRAME_RENDER_FAILED` | The Host refused or failed to draw the frame. The reason is in cause: a code ending in _BACKPRESSURE means the Host was still busy with earlier frames, which the frame loop of @egret/engine/web/loop avoids. |
+| `FRAME_SHADER_BUDGET` | The frame uses custom shaders in more than 1,024 combinations of a shader and its extra pictures. Share one material between objects and give each its own values with setShaderParameter. |
 | `FRAME_STAGE_INVALID` | A frame is captured from the stage of an Engine, and this is not one. |
 | `FRAME_TRANSFORM_INVALID` | A display object is placed where its corners are not finite numbers. Check its x, y, scale and rotation, and those of its parents. |
 
@@ -931,6 +932,15 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 | `SEQ_PLAYER_DISPOSED` | A sequence player was disposed and takes nothing more. |
 | `SEQ_PLAYER_INVALID` | What was given to a sequence player is not valid. |
 
+### SHADER2D
+
+| Code | Meaning |
+| --- | --- |
+| `SHADER2D_COMPILE_FAILED` | A custom 2D shader has a mistake or the device cannot compile it. Objects that use it are drawn without it. The file, line and column and what to do are in cause, and all findings are in shader.messages. |
+| `SHADER2D_INPUT_INVALID` | What was given to a custom 2D shader is not valid: a field of createShader2D, a texture, or an option of a material or filter. Which one and the rule are in cause. |
+| `SHADER2D_PARAMETER_INVALID` | A parameter of a custom 2D shader got a name it does not declare, or a value of another type. Give a float a number, a vec2, vec3 or vec4 a list of as many numbers, and a color 0xRRGGBB. Which one is in cause. |
+| `SHADER2D_UNSUPPORTED` | This renderer or this place does not run custom 2D shaders, or not one of this kind: a static layer, for one, takes no shader that reads the time or the screen. What is not supported is in cause. |
+
 ### SHARED_MATERIAL
 
 | Code | Meaning |
@@ -1092,6 +1102,7 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 | `TEXTURE_IMAGE_COMPRESSED` | The texture shows a compressed image, which has no pixels to read. Read texture.compressedImageData instead. |
 | `TEXTURE_IMAGE_INVALID` | The image given to a texture is not valid. |
 | `TEXTURE_INVALID` | What was given to a texture is not valid. |
+| `TEXTURE_MEMORY_SHORT` | A warning of the browser game, not an error: the device had no room for the pictures a frame draws, so some are drawn at half their size or left out; draw fewer or smaller pictures at once, or use KTX2 pictures. |
 | `TEXTURE_REGION_INVALID` | The region given to a texture is not valid. |
 
 ### TEXTURE_VIEW
@@ -1399,6 +1410,7 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 | `WEBGL2_FRAME_PROFILE_UNSUPPORTED` | The frame profile is not supported by the WebGL2 Host. |
 | `WEBGL2_GENERATION_EXHAUSTED` | The generation counter of the WebGL2 Host ran out. Make a new one. |
 | `WEBGL2_GEOMETRY_RANGE` | The geometry is out of range for the WebGL2 Host. |
+| `WEBGL2_IMAGE_UNREADABLE` | A picture that keeps no pixels in memory could not be read again when a frame was to upload it; the cause says why. The frame is drawn without that picture, the Host goes on, and the picture is asked for again some frames later. |
 | `WEBGL2_NOT_STARTED` | The Host has not started. An Engine starts its Host; wait for createEngine to resolve before drawing. |
 | `WEBGL2_OPTIONS_INVALID` | The options given to the WebGL2 Host are not valid: one is missing, of the wrong type or out of range. |
 | `WEBGL2_OUT_OF_MEMORY` | The graphics device had no memory for a frame. The frame is not drawn, and the Host goes on: it deletes textures nothing draws, then keeps the largest at half their size, then leaves some out. Use fewer or smaller textures if this comes back. |
@@ -1468,6 +1480,7 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 | `WEBGPU_FRAME_PROFILE_UNSUPPORTED` | The frame profile is not supported by the WebGPU Host. |
 | `WEBGPU_GENERATION_EXHAUSTED` | The generation counter of the WebGPU Host ran out. Make a new one. |
 | `WEBGPU_GEOMETRY_RANGE` | The geometry is out of range for the WebGPU Host. |
+| `WEBGPU_IMAGE_UNREADABLE` | A picture that keeps no pixels in memory could not be read again when a frame was to upload it; the cause says why. The frame is drawn without that picture, the Host goes on, and the picture is asked for again some frames later. |
 | `WEBGPU_INTERNAL` | WebGPU reported an internal error. The cause is in cause. |
 | `WEBGPU_NOT_STARTED` | The Host has not started. An Engine starts its Host; wait for createEngine to resolve before drawing. |
 | `WEBGPU_OPTIONS_INVALID` | The options given to the WebGPU Host are not valid: one is missing, of the wrong type or out of range. |

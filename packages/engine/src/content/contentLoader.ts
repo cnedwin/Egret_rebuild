@@ -286,7 +286,7 @@ export function createContentLoader(
               if (e.resourceKind === 'image') {
                 const lease = raw.get(bindings.get(e.id) as ManifestAssetBinding<Texture>),
                   value = lease.value;
-                if (value.width > 4096 || value.height > 4096 || value.width * value.height > 4194304)
+                if (value.width > 4096 || value.height > 4096 || value.width * value.height > 16777216)
                   throw contentFault('IMAGE', e.id);
                 images.set(e.id, lease);
               } else {

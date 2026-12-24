@@ -78,3 +78,13 @@ export type {
 } from './ProjectFormat.generated.js';
 
 export type { SharedEffect2D, SharedGlow2D } from './SharedRenderFrame2D.js';
+export type {
+  SharedShader2D,
+  SharedShaderCall2D,
+  SharedShaderFilter2D,
+  SharedShaderFinding2D,
+  SharedShaderTarget2D,
+  SharedShaderText2D,
+  SharedShaderTexture2D,
+  SharedShaderUse2D
+} from './SharedRenderFrame2D.js';

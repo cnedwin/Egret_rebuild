@@ -48,7 +48,7 @@ export function parseAtlasPagesArtifact(text: string, id: string, dependencyCoun
       page.pageDependency !== index ||
       !artifactInteger(page.width, 1, 4096) ||
       !artifactInteger(page.height, 1, 4096) ||
-      page.width * page.height > 4194304 ||
+      page.width * page.height > 16777216 ||
       !Array.isArray(page.frames) ||
       !artifactInteger(page.frames.length, 1, 1024)
     )

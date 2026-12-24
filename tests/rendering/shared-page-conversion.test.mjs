@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { createImageData2D, decodeSRGBByte } from '@egret/contracts';
 import {
   copySharedPagePixels,
+  copySharedPageRows,
   decodeSharedSRGB,
   encodeSharedSRGB,
   halveSharedPagePixels,
@@ -66,6 +67,15 @@ const alphas = {
   ends: next => (next() < 128 ? 0 : 255),
   'almost opaque': next => (next() < 250 ? 255 : next())
 };
+
+test('PC00 the bytes of an image held as data are uploaded as they are, whatever its alphas', () => {
+  const next = sequence(7),
+    pixels = Uint8Array.from({ length: 4 * 31 * 9 }, next),
+    image = createImageData2D({ width: 31, height: 9, pixels });
+  assert.deepEqual(copySharedPagePixels(image, undefined, 1, 'data'), pixels);
+  assert.notDeepEqual(copySharedPagePixels(image), pixels);
+  assert.throws(() => copySharedPagePixels(image, undefined, 2, 'data'), RangeError);
+});
 
 test('PC01 a converted page is the rule applied to each texel, whatever its alphas and its size', () => {
   for (const [name, alpha] of Object.entries(alphas))
@@ -172,4 +182,19 @@ test('PC06 the memory of a conversion is charged and given back as it is held', 
     ],
     [256 + 340, 0, 256, 256 + 340 + 256]
   );
+});
+
+test('PC07 a page converted some rows at a time is the page converted whole', () => {
+  const width = 7,
+    height = 9,
+    pixels = Uint8Array.from({ length: 4 * width * height }, (_, i) => (i * 37) & 255),
+    image = createImageData2D({ width, height, pixels }),
+    whole = copySharedPagePixels(image),
+    parts = [
+      [0, 1],
+      [1, 5],
+      [6, 3]
+    ].flatMap(([y, rows]) => [...copySharedPageRows(image, y, rows)]);
+  assert.deepEqual(parts, [...whole]);
+  assert.throws(() => copySharedPageRows(image, 8, 2), RangeError);
 });
