@@ -3,6 +3,7 @@
 // The test puts this file behind the names JsScene.h, EGL/egl.h and native_window/external_window.h.
 #ifndef EGRET_HOST_FIXTURE
 #define EGRET_HOST_FIXTURE
+#include "egret_runtime.h"
 #include <cstdint>
 #include <cstdio>
 #include <functional>
@@ -51,8 +52,15 @@ struct HarmonyAssetRead { uint32_t id; std::string resource; };
 /** The script side of the host. It draws one picture after another, and says which it was asked for and which the player saw. */
 /** Whether the script says that it does with fewer pictures, each time a page or a frame has failed. */
 inline bool givesWay = false;
+/** How many shaders the script waits for, and whether it has any. */
+inline int waitsForShaders = 0;
+inline bool givesShaders = false;
+/** The last character of the format that the script draws with. */
+inline char frameFormat = '5';
+inline bool scriptReady = true;
 class JsScene {
 public:
+    const EgretShaders* Shaders() { return givesShaders ? reinterpret_cast<const EgretShaders*>(&givesShaders) : nullptr; }
     using ApplyPage = std::function<int32_t(uint32_t, uint32_t, uint32_t, const uint8_t*, size_t, bool, bool, bool)>;
     using DrawPacket = std::function<int32_t(const uint8_t*, size_t)>;
     bool ready = true;
@@ -60,14 +68,14 @@ public:
     void Viewport(const SurfaceMeasure& m) { std::printf("viewport %u %ux%u\n", m.revision, m.width, m.height); }
     std::string Place() { return "part"; }
     void Advance(double) {}
-    bool Ready(uint32_t& width, uint32_t& height) { width = 720; height = 1280; return ready; }
+    bool Ready(uint32_t& width, uint32_t& height) { width = 720; height = 1280; return ready && scriptReady; }
     bool Publish(const ApplyPage& apply, bool = true) {
         const uint8_t pixel[4]{};
         std::printf("pages\n");
         return apply(1, 1, 1, pixel, sizeof pixel, false, false, false) == 0;
     }
     int32_t Frame(uint32_t tick, uint32_t epoch, int64_t, const ApplyPage&, const DrawPacket& draw) {
-        uint8_t packet[32]{'E', 'G', 'R', '5'};
+        uint8_t packet[32]{'E', 'G', 'R', uint8_t(frameFormat)};
         packet[16] = 255;
         std::printf("frame %u of context %u\n", tick, epoch);
         return draw(packet, sizeof packet);
@@ -111,6 +119,7 @@ public:
 namespace {
 // What the next draw and the next swap answer. Each happens once.
 int32_t drawStatus = 0;
+uint32_t shaderVersion = 1;
 bool swapFails = false;
 EGLint error = EGL_SUCCESS;
 EGLContext current = nullptr;
@@ -158,6 +167,10 @@ uint32_t egret_renderer_project_clip_version(void) { return 1; }
 uint32_t egret_renderer_project_tint_version(void) { return 1; }
 uint32_t egret_renderer_project_layer_version(void) { return 2; }
 uint32_t egret_renderer_project_srgb_blend_version(void) { return 1; }
+uint32_t egret_renderer_project_shader_version(void) { return shaderVersion; }
+int32_t egret_shaders_pending(const EgretShaders*) { return waitsForShaders > 0; }
+int32_t egret_renderer_build_shaders(EgretRenderer*, const EgretShaders*) { std::printf("shader built\n"); return --waitsForShaders; }
+int32_t egret_renderer_adopt_shaders(EgretRenderer*, const EgretShaders*) { std::printf("shaders known\n"); return 0; }
 int32_t egret_renderer_draw(EgretRenderer*, const uint8_t*, size_t, uint32_t, uint32_t) {
     const auto status = drawStatus;
     drawStatus = 0;
@@ -188,6 +201,10 @@ int main() {
             else if (name == "touch") host.Pointer("down", 1, 5, 6);
             else if (name == "draw-fails") drawStatus = int32_t(value);
             else if (name == "gives-way") givesWay = value != 0;
+            else if (name == "shaders") { givesShaders = true; waitsForShaders = int(value); }
+            else if (name == "shader-version") shaderVersion = uint32_t(value);
+            else if (name == "format") frameFormat = char('0' + value);
+            else if (name == "opening") scriptReady = value == 0;
             else if (name == "memory") host.MemoryPressure("critical");
             else if (name == "swap-fails") swapFails = true;
             else if (name == "close") host.Close();

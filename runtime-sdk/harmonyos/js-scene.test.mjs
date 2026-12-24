@@ -17,14 +17,14 @@ const skip = compiler === undefined ? 'no C++ compiler on this machine' : !exist
 async function build(t) {
   const folder = await mkdtemp(path.join(tmpdir(), 'egret-harmony-scene-'));
   t.after(() => rm(folder, { recursive: true, force: true }));
-  for (const name of ['JsScene.cpp', 'JsScene.h', 'RuntimeProfile.h']) await cp(path.join(sources, name), path.join(folder, name));
+  for (const name of ['JsScene.cpp', 'JsScene.h', 'RuntimeProfile.h', 'ShaderBindings.cpp', 'ShaderBindings.h']) await cp(path.join(sources, name), path.join(folder, name));
   await cp(path.join(here, 'js-scene.fixture.cpp'), path.join(folder, 'js-scene.fixture.cpp'));
   await mkdir(path.join(folder, 'ark_runtime'));
   for (const name of ['ark_runtime/jsvm.h', 'SaveBindings.h', 'RasterBindings.h', 'AudioBindings.h'])
     await writeFile(path.join(folder, name), '#include "js-scene.fixture.cpp"\n');
   await writeFile(path.join(folder, 'addon.cpp'), '#define EGRET_SCENE_ADDON 1\n#include "js-scene.fixture.cpp"\n');
   const made = spawnSync(compiler, ['-std=c++17', '-shared', '-fPIC', ...(process.platform === 'darwin' ? ['-undefined', 'dynamic_lookup'] : []),
-    '-I', folder, '-I', headers, '-I', path.join(here, '../native/include'), path.join(folder, 'addon.cpp'), path.join(folder, 'JsScene.cpp'),
+    '-I', folder, '-I', headers, '-I', path.join(here, '../native/include'), path.join(folder, 'addon.cpp'), path.join(folder, 'JsScene.cpp'), path.join(folder, 'ShaderBindings.cpp'),
     '-o', path.join(folder, 'scene.node')], { encoding: 'utf8' });
   assert.equal(made.status, 0, made.stderr);
   await writeFile(path.join(folder, 'run.cjs'), `const command = require('./scene.node'), answers = [];
@@ -94,6 +94,16 @@ test('the bridge between the HarmonyOS host and the script of a game', { skip },
     assert.deepEqual(JSON.parse(rest[0]), [[1 << 28, 0, true], ['Refused', 2], ['Refused', 1], ['Memory', 'critical']]);
     // A package from before hears of neither.
     assert.deepEqual(host(['open', sceneOf(''), true], ['memory', 'moderate'], ['close']).slice(1, 2), [null]);
+  });
+  await t.test('a script registers its shaders, asks for them and hears why one failed, in any language', () => {
+    const scene = sceneOf('') + `const shaders = globalThis.EgretHarmonyShaders, attempt = call => { try { return call(); } catch (error) { return error.message; } };
+      globalThis.EgretHarmonyPause = () => heard.push(shaders.version, shaders.state(5, 1), shaders.log(5), shaders.register(5, '{"name":"\u6ce2"}'), shaders.state(5, 1), shaders.log(5),
+        attempt(() => shaders.register(6)), attempt(() => shaders.state('5', 0)));
+      globalThis.EgretHarmonyResume = () => { shaders.release(5); heard.length = 0; heard.push(shaders.state(5, 1)); };`;
+    const [, none, , some, first, , last, , closed] = host(['open', scene, true], ['hasShaders'], ['pause'], ['hasShaders'], ['editors'], ['resume'], ['editors'], ['close'], ['hasShaders']);
+    assert.deepEqual([none, some, closed], [false, true, false]);
+    assert.deepEqual(JSON.parse(first), [1, 2, '', true, 1, '{"name":"\u6ce2"}', 'Invalid Harmony shader arguments', 'Invalid Harmony shader call']);
+    assert.deepEqual(JSON.parse(last), [2]);
   });
   await t.test('the packaged script defines every function that the bridge calls', async () => {
     const bridge = await readFile(path.join(sources, 'JsScene.cpp'), 'utf8'), entry = await readFile(path.join(here, 'entry.mjs'), 'utf8');

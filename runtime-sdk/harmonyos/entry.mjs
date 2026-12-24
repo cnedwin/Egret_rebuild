@@ -45,6 +45,8 @@ const session = createHarmonySession(openGame, manifest, globalThis.EgretHarmony
     compressedEtc2:Number.isInteger(globalThis.EgretHarmonyWorldCompressedEtc2Version)&&globalThis.EgretHarmonyWorldCompressedEtc2Version>=1,
     projectLayerVersion:globalThis.EgretHarmonyProjectLayerVersion,
     projectSrgbBlendVersion:globalThis.EgretHarmonyProjectSrgbBlendVersion,
+    // What takes the custom shaders of the game. An older host has none.
+    shaders:globalThis.EgretHarmonyShaders,
     nativeProgramPrewarm:Number.isInteger(globalThis.EgretHarmonyWorldProgramPrewarmVersion)&&globalThis.EgretHarmonyWorldProgramPrewarmVersion>=1,
     composableAdvancedShadows:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion)&&globalThis.EgretHarmonyWorldComposableVersion>=14,
     composableUvTransform:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion)&&globalThis.EgretHarmonyWorldComposableVersion>=15,

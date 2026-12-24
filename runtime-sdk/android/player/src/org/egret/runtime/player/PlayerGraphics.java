@@ -20,6 +20,8 @@ import javax.microedition.khronos.opengles.GL10;
 final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLContextFactory {
     static final int MAX_QUADS = 4096, QUAD_BYTES = 64, ATLAS_BYTES = 24;
     static final int MAX_FRAME_BYTES = 24 + MAX_QUADS * (QUAD_BYTES + ATLAS_BYTES);
+    /** What a frame with custom shaders may have besides: a suffix for each draw, the filters of its groups and the trailer. */
+    static final int SHADER_FRAME_BYTES = MAX_FRAME_BYTES + MAX_QUADS * 12 + 4096 * 16 + 64 * 8 + 16 + 8 * (4 + 4 * 28);
     static final int MAX_PAGE_BYTES = 64 << 20, MAX_RESIDENT_BYTES = 256 << 20;
     private final EgretPlayerView owner;
     private final AtomicReference<Frame> pending = new AtomicReference<>();
@@ -57,7 +59,7 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
     private int projectFrameVersion,projectClipVersion,projectTintVersion;
     private int worldComposableVersion;
     private boolean projectLayerSupported;
-    private int projectLayerVersion,projectSrgbBlendVersion;
+    private int projectLayerVersion,projectSrgbBlendVersion,projectShaderVersion;
     private static final long[] RETIRED_INSTANCE_STATS = {0,0,0,0,0,0,0,0,-1,0,0,0,0,0,0,0,0};
     private final long[] worldInstanceTotals = new long[8];
     // Immutable JNI result, published atomically to the UI diagnostics reader.
@@ -75,6 +77,13 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
         if(handle==0 || context==null || !context.equals(EGL14.eglGetCurrentContext()))return -1;
         ByteBuffer buffer=ByteBuffer.allocateDirect(catalog.length);buffer.put(catalog).flip();
         return PlayerGpu.prepareWorldPrograms(handle,buffer);
+    }
+
+    /** On the thread of the context. Without one, the next one builds what its frames need. */
+    void buildShaders(PlayerShaders shaders) {
+        if (handle == 0 || context == null || !context.equals(EGL14.eglGetCurrentContext())) return;
+        try { shaders.step(handle, true); }
+        catch (RuntimeException | LinkageError e) { owner.reportFailure(e.toString()); }
     }
 
     // Called on the actual GL owner before the layer bake or ordinary frame.
@@ -358,6 +367,7 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
             worldComposableVersion = PlayerGpu.worldComposableVersion();
             projectFrameVersion=PlayerGpu.projectFrameVersion();projectClipVersion=PlayerGpu.projectClipVersion();projectTintVersion=PlayerGpu.projectTintVersion();
             projectSrgbBlendVersion=PlayerGpu.projectSrgbBlendVersion();
+            projectShaderVersion=PlayerGpu.projectShaderVersion();
             projectLayerVersion=PlayerGpu.projectLayerVersion();projectLayerSupported=projectLayerVersion>=1;
             Arrays.fill(worldInstanceTotals, 0);
             resourceSamplingCountdown=0;
@@ -400,6 +410,11 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
             // before changing the resident page or geometry generation.
             ByteBuffer data = frame.packet.view();
             if(projectFrameVersion<8||projectClipVersion<1||projectTintVersion<1)WorldProjectPacket.requireProjectExtensions(data,projectFrameVersion,projectClipVersion,projectTintVersion);
+            if(WorldProjectPacket.hasShaders(data)){
+                PlayerShaders shaders=owner.shaders();
+                if(projectShaderVersion<1||shaders==null)throw new IllegalArgumentException("Custom 2D shaders require native shader version 1");
+                shaders.step(handle,false);
+            }
             if(!projectLayerSupported&&data.getInt(0)==WorldProjectPacket.LAYER_FRAME_MAGIC)throw new IllegalArgumentException("Native retained layer profile unavailable");
             if(projectSrgbBlendVersion<1)WorldProjectPacket.requireSrgbBlend(data,0);
             if(projectLayerVersion<2)WorldProjectPacket.requireLayeredHud(data,projectLayerVersion);

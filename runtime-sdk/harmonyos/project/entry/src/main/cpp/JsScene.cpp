@@ -154,6 +154,7 @@ void JsScene::Open(const uint8_t* source, size_t length, const std::string& file
 
         Scope active(*this);
         saves_.Install(env_, filesDirectory);
+        shaders_.Install(env_);
         raster_.Install(env_);
 
         audio_.Install(env_, std::move(resources));
@@ -626,4 +627,5 @@ void JsScene::Dispose() noexcept {
     OH_JSVM_DestroyVM(vm_);
     vm_ = nullptr;
     saves_.Reset();
+    shaders_.Reset();
 }

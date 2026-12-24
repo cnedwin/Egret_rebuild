@@ -385,6 +385,14 @@ test('each source exporter declares the new pair of capabilities for affine nati
   }
 });
 
+test('the Android and HarmonyOS exporters admit a game that requires custom 2D shaders',()=>{
+  for(const target of ['android','harmonyos','openharmony-api20']){
+    const report=analyzeGameCapabilities({target,required:['ui','ui.customShader2D'],metafile:{inputs:{}}});
+    assert.equal(report.admitted,true,target);
+    assert.equal(report.profile.projectShaderVersion,1);
+  }
+});
+
 test('source exporters negotiate layered World3D HUD separately and refuse incomplete declarations',()=>{
   const required=['world3d','world3d.composable','ui.staticLayers','ui.staticLayersWorldHud'];
   for(const target of ['android','ios','harmonyos','openharmony-api20']){

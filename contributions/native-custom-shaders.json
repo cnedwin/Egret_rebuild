@@ -10,6 +10,11 @@
       "originRole": "First-party guide to custom 2D shaders in native players, English edition; independently authored with AI assistance; Apache-2.0."
     },
     {
+      "path": "runtime-sdk/android/player/src/org/egret/runtime/player/PlayerShaders.java",
+      "originRole": "First-party custom 2D shaders of a game in the Android player; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
       "path": "runtime-sdk/desktop/host/src/shader2d.rs",
       "originRole": "First-party registration and background compilation of custom 2D shaders in the PC host; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
@@ -17,6 +22,16 @@
     {
       "path": "runtime-sdk/desktop/host/src/shaders/custom.wgsl",
       "originRole": "First-party WGSL template around the functions of a custom 2D shader; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/ShaderBindings.cpp",
+      "originRole": "First-party script bindings of custom 2D shaders in the HarmonyOS host; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/ShaderBindings.h",
+      "originRole": "First-party script bindings of custom 2D shaders in the HarmonyOS host; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {

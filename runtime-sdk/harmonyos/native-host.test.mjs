@@ -56,6 +56,15 @@ test('the native HarmonyOS host shows, repeats and gives up frames as the script
     for (const failure of ['swap-fails', 'draw-fails 3'])
       assert.deepEqual(host('open 1', ...start, 'tick', failure, 'tick', 'viewport 2', 'tick', 'tick').slice(5), [lost, ['viewport 2 1260x2720'], next, ['frame 3 of context 2', 'seen 3']]);
   });
+  await t.test('custom shaders are built one step for each frame, before the first one too, and known to every new context', () => {
+    const [building, first, drawn, , next] = host('open 1', ...start, 'opening 1', 'shaders 2', 'format 9', 'tick', 'opening 0', 'tick', 'tick', 'swap-fails', 'tick', 'tick')
+      .filter((_, i) => [6, 8, 9, 11, 12].includes(i));
+    assert.deepEqual([building, first, drawn], [['renderer', 'shader built', 'not ready'], ['shader built', 'pages', 'frame 0 of context 1', 'seen 0'],
+      ['shaders known', 'frame 1 of context 1', 'seen 1']]);
+    assert.deepEqual(next, ['renderer', 'pages', 'shaders known', 'frame 3 of context 2', 'seen 3']);
+    const old = host('open 1', ...start, 'shaders 0', 'format 9', 'shader-version 0', 'tick').at(-1);
+    assert.ok(!old.includes('seen 0'), 'a renderer without custom shaders is given no frame that has them');
+  });
   await t.test('a game between bars gets the same frame again', () => {
     assert.deepEqual(host('open 0', ...start, 'tick', 'swap-fails', 'tick', 'tick').slice(3), [['renderer', 'pages', 'frame 0 of context 1'], [],
       ['frame 1 of context 1', 'renderer abandoned'], ['renderer', 'pages', 'frame 1 of context 2']]);

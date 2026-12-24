@@ -2,6 +2,7 @@
 #include <jni.h>
 #include <limits.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include "egret_runtime.h"
 
 // Both Android hosts compile the same buffer checks. Each library exports its own JNI namespace.
@@ -44,6 +45,46 @@ JNIEXPORT jint JNICALL METHOD(projectClipVersionNative)(JNIEnv *env, jclass cls)
 
 JNIEXPORT jint JNICALL METHOD(projectTintVersionNative)(JNIEnv *env,jclass cls) {
     return (jint)egret_renderer_project_tint_version();
+}
+
+JNIEXPORT jint JNICALL METHOD(projectShaderVersionNative)(JNIEnv *env,jclass cls) {
+    return (jint)egret_renderer_project_shader_version();
+}
+#define SHADERS(handle) ((const EgretShaders *)(intptr_t)(handle))
+JNIEXPORT jlong JNICALL METHOD(createShaders)(JNIEnv *env,jclass cls) {
+    return (jlong)(intptr_t)egret_shaders_create();
+}
+JNIEXPORT void JNICALL METHOD(destroyShaders)(JNIEnv *env,jclass cls,jlong shaders) {
+    egret_shaders_destroy(SHADERS(shaders));
+}
+JNIEXPORT jboolean JNICALL METHOD(registerShader)(JNIEnv *env,jclass cls,jlong shaders,jint number,jbyteArray description) {
+    const jsize length=description?(*env)->GetArrayLength(env,description):0;
+    jbyte *bytes=length?(*env)->GetByteArrayElements(env,description,NULL):NULL;
+    if (!bytes) return JNI_FALSE;
+    const int32_t taken=egret_shaders_register(SHADERS(shaders),(uint32_t)number,(const uint8_t *)bytes,(size_t)length);
+    (*env)->ReleaseByteArrayElements(env,description,bytes,JNI_ABORT);
+    return taken==1;
+}
+JNIEXPORT jint JNICALL METHOD(shaderState)(JNIEnv *env,jclass cls,jlong shaders,jint number,jint blend) {
+    return (jint)egret_shaders_state(SHADERS(shaders),(uint32_t)number,(uint32_t)blend);
+}
+JNIEXPORT jbyteArray JNICALL METHOD(shaderLog)(JNIEnv *env,jclass cls,jlong shaders,jint number) {
+    const size_t length=egret_shaders_log(SHADERS(shaders),(uint32_t)number,NULL,0);
+    uint8_t *text=length&&length<=1u<<20?malloc(length):NULL;
+    // Another log of the same number would be of the same program, and has the same length.
+    if (!text || egret_shaders_log(SHADERS(shaders),(uint32_t)number,text,length)!=length) { free(text); return NULL; }
+    jbyteArray result=(*env)->NewByteArray(env,(jsize)length);
+    if (result) (*env)->SetByteArrayRegion(env,result,0,(jsize)length,(const jbyte *)text);
+    free(text);
+    return result;
+}
+JNIEXPORT void JNICALL METHOD(releaseShader)(JNIEnv *env,jclass cls,jlong shaders,jint number) {
+    egret_shaders_release(SHADERS(shaders),(uint32_t)number);
+}
+// On the thread of the context, with that context current.
+JNIEXPORT jint JNICALL METHOD(buildShaders)(JNIEnv *env,jclass cls,jlong renderer,jlong shaders,jboolean builds) {
+    EgretRenderer *target=(EgretRenderer *)(intptr_t)renderer;
+    return builds?egret_renderer_build_shaders(target,SHADERS(shaders)):egret_renderer_adopt_shaders(target,SHADERS(shaders));
 }
 
 JNIEXPORT jint JNICALL METHOD(projectSrgbBlendVersionNative)(JNIEnv *env,jclass cls){

@@ -9,10 +9,12 @@ const PENDING = 0, READY = 1, FAILED = 2;
 const KEPT = 64, UNSEEN = 300, NUMBERS = 65535;
 const STAGES = ['compile', 'link', 'device'];
 
+/** What a host has for the custom shaders of its game. */
+export const SHADER_SERVICES = Object.freeze(['projectShaderVersion', 'shader2dLanguage', 'shader2d', 'shader2dState', 'shader2dLog', 'releaseShader2d']);
+
 /** Whether a player draws custom shaders: it names the language that it builds, and takes, tells of and gives back programs. */
 export function hasPlayerShaders(bridge) {
-  return ['projectShaderVersion', 'shader2dLanguage', 'shader2d', 'shader2dState', 'shader2dLog', 'releaseShader2d']
-    .every(name => typeof bridge?.[name] === 'function') && bridge.projectShaderVersion() >= 1;
+  return SHADER_SERVICES.every(name => typeof bridge?.[name] === 'function') && bridge.projectShaderVersion() >= 1;
 }
 
 /** `softened` tells of a page whether its opacities are those for linear light: see `wing-blend.mjs`. */

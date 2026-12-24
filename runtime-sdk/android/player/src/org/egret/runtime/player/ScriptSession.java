@@ -11,6 +11,7 @@ abstract class ScriptSession {
     final PlayerRaster raster;
     final ProjectAssetReads assetReads;
     final PlayerGraphics.Pages pages = new PlayerGraphics.Pages();
+    final PlayerShaders shaders;
 
     private final WorldProjectPacket.Batches geometry = new WorldProjectPacket.Batches();
     volatile long geometryBatchPackets, geometryBatchBridgeBytes, streamedDraws, streamedDrawBridgeBytes;
@@ -22,6 +23,7 @@ abstract class ScriptSession {
         this.owner = owner;
         this.project = project;
         this.raster = new PlayerRaster(project);
+        shaders = new PlayerShaders(owner::buildShaders);
         assetReads = new ProjectAssetReads(project::openDeclared, owner.ui::post, (id, status) -> {
             if (!owner.ending) invoke("EgretPlayerProject.textResult(" + id + ",'" + status + "')");
         });
