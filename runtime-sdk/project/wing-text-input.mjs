@@ -267,10 +267,11 @@ function drawField(request, {stage, scope, createAtlasLabel, measureText, charac
 }
 
 /**
- * The text inputs of one game. `editText` types with the editor of the device; without it, `keys` types with the keys
- * that the session hands to `key`, one character a key: a computer's input method and its clipboard do not reach a game yet.
+ * The text inputs of one game. `editText` types with the editor of the device, and a password too where the device
+ * `hidesPassword`; without it, `keys` types with the keys that the session hands to `key`, one character a key: a
+ * computer's input method and its clipboard do not reach a game yet.
  */
-export function wingTextInputs({stage, scope, pointer, createAtlasLabel, measureText, graphemes, editText, keys = false, report}) {
+export function wingTextInputs({stage, scope, pointer, createAtlasLabel, measureText, graphemes, editText, hidesPassword = false, keys = false, report}) {
   // The device has one keyboard, so only one field of the game is typed in, whichever input opened it.
   let open;
   // The keys that a field has taken. Their repeats and their release are no keys of the game, even when it has closed.
@@ -372,7 +373,7 @@ export function wingTextInputs({stage, scope, pointer, createAtlasLabel, measure
       let edit;
       try {
         edit = editText({
-          text:request.value, multiline:request.multiline, maxLength:units,
+          text:request.value, multiline:request.multiline, maxLength:units, ...(request.password && {password:true}),
           inputMode:request.inputMode === 'numeric' || request.inputMode === 'tel' ? 'tel' : 'text',
           digitsOnly:request.inputMode === 'numeric' && !/[^0-9]/.test(request.value),
           onFocus(){}, onChange(text) { if (own === session) session.change(text); }
@@ -405,7 +406,7 @@ export function wingTextInputs({stage, scope, pointer, createAtlasLabel, measure
         if (disposed) throw fault('DISPOSED');
         if (own || open) throw fault('REENTRANT');
         const refused = editText === undefined && !keys ? 'This player has neither a text editor nor a keyboard to type with'
-          : editText !== undefined && wanted.password ? 'The text editor of this device does not hide what is typed, so no password is typed in it' : undefined;
+          : editText !== undefined && wanted.password && !hidesPassword ? 'The text editor of this device does not hide what is typed, so no password is typed in it' : undefined;
         if (refused === undefined) return begin(wanted);
         // The game goes on without an edit. An error thrown here would end the touch that asked for it, and the game with it.
         tell(Object.assign(new Error(refused), {name:'NotSupportedError'}));

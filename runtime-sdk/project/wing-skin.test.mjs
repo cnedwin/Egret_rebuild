@@ -126,9 +126,9 @@ test('a finger of the player holds and taps a button, and a list goes with it an
 });
 
 /** A device with a text editor, which answers when a case says so. */
-function editorOf(host) {
+function editorOf(host, hides = false) {
   const editor = {requests:[]};
-  host.sharedGameCapabilities = [...host.sharedGameCapabilities,'host.textEditor'];
+  host.sharedGameCapabilities = [...host.sharedGameCapabilities,'host.textEditor',...(hides ? ['host.textEditorPassword'] : [])];
   host.host = {call(action,request,signal){
     assert.equal(action,'egret.editText');
     editor.requests.push(request);
@@ -189,11 +189,43 @@ test('an input types with the text editor of the device',async()=>{
   session.resume();
   assert.deepEqual(view.errors,[]);
 
-  // The editors of the hosts show what is typed, so a password is not typed in them. The game is told and goes on.
+  // An editor that shows what is typed takes no password. The game is told and goes on.
   await view.tap(180,480);
   assert.equal(secret.editing,false);
   assert.equal(editor.requests.length,4);
   assert.match(view.errors.splice(0).join(),/NotSupportedError: The text editor of this device does not hide/);
+});
+
+test('a password is typed with an editor that hides it, and stands on the stage as dots',async()=>{
+  const told = [];
+  let editor;
+  await using view = await open(view=>{
+    const {ui,root} = view;
+    view.secret = ui.input({in:root,x:30,y:100,width:300,height:60,password:true,maxLength:8,onBlur:text=>told.push(text)});
+    view.pin = ui.input({in:root,x:30,y:200,width:300,height:60,password:true,inputMode:'numeric',restrict:'0-9'});
+    view.name = ui.input({in:root,x:30,y:300,width:300,height:60});
+  },{player(host){editor = editorOf(host,true);}});
+  const {secret,pin,name,session} = view;
+  await view.pass(.1);
+  view.drawn.length = 0;
+  await view.tap(180,130);
+  const [{editorId,...request}] = editor.requests;
+  assert.deepEqual(request,{text:'',multiline:false,inputMode:'text',maxLength:8,password:true});
+  session.input({type:'editorChange',id:editorId,text:'ab灯'});
+  await view.pass(.04);
+  editor.answer({status:'confirmed',text:'ab灯9'});
+  await view.pass(.04);
+  assert.deepEqual([secret.editing,secret.text,told],[false,'ab灯9',['ab灯9']]);
+  assert.deepEqual([...new Set(view.drawn.flatMap(text=>[...text]))],['•']);
+
+  await view.tap(180,230);
+  assert.deepEqual([pin.editing,editor.requests.at(-1).password,editor.requests.at(-1).digitsOnly],[true,true,true]);
+  editor.answer({status:'canceled'});
+  await view.pass(.04);
+  // Another field of the same game is not hidden.
+  await view.tap(180,330);
+  assert.deepEqual([name.editing,'password' in editor.requests.at(-1)],[true,false]);
+  assert.deepEqual(view.errors,[]);
 });
 
 test('the keyboard of a computer types into an input, and the game hears none of it',async()=>{

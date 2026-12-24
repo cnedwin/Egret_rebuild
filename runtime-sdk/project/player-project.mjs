@@ -233,6 +233,11 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
                 request.maxLength = options.maxLength;
               }
               if (options.digitsOnly === true) request.digitsOnly = true;
+              // Only a host with `host.textEditorPassword` hides what is typed. Another one shows it.
+              if (options.password === true) {
+                if (request.multiline) throw new TypeError('A password has one line');
+                request.password = true;
+              }
               const {onFocus,onChange} = options;
               if (onFocus === undefined && onChange === undefined) return editHost.call('egret.editText',request,signal ?? lifetime.signal);
               if ((onFocus !== undefined && typeof onFocus !== 'function') || (onChange !== undefined && typeof onChange !== 'function'))

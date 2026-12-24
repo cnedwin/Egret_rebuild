@@ -196,6 +196,7 @@ async function run(host, services, {width,height,mode,background = 0,start}, wor
   const measureText = hostPorts.measureText = wingMeasureText(services.raster,density);
   const textInputs = wingTextInputs({stage:services.engine.stage,scope:services.views.scope,pointer,createAtlasLabel,measureText,
     graphemes:services.raster.graphemes,keys:desk,report,
+    hidesPassword:host.sharedGameCapabilities?.includes('host.textEditorPassword') === true,
     editText:host.sharedGameCapabilities?.includes('host.textEditor') ? services.editText : undefined});
 
   /** Where the stage goes: over the whole surface of a player that tells its size, as in a page, and else as it was designed. */
