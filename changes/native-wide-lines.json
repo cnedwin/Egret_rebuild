@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Show every line of a long notice in a native game",
+    "body": "In a native package, each line of formatted text wider than about half a thousand units took a picture page of its own, and there are sixteen. A notice or a letter with more such lines was left blank, and so was every other text that appeared with it, such as the title of its panel. Such lines now share pages. If a game shows more text than there is room for, only the texts that do not fit are missing."
+  },
+  "zh": {
+    "title": "原生游戏完整显示行数多的公告",
+    "body": "在原生安装包里，带格式的文字每一行只要宽过约五百个单位，就要独占一张图页，而图页一共只有十六张。行数更多的公告或信件会整段空白，同时出现的其他文字（例如面板标题）也一起不见。现在这样的长行会合用图页。如果游戏同时显示的文字多到放不下，也只有放不下的那几段不显示。"
+  }
+}
