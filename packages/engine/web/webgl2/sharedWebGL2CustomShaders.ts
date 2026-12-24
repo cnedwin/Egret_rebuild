@@ -44,7 +44,11 @@ vec3 s2d_decode(vec3 c) {
 }
 `;
 /** From premultiplied light, or from the premultiplied codes of a coded target, to what the author reads. */
-const shown = (name: string, light: boolean, premultiplied: boolean): string => `vec4 ${name}(vec4 c) {
+const shown = (name: string, light: boolean, premultiplied: boolean): string =>
+  // Codes that a target holds are what such an author writes: color above its alpha, light that one filter adds, too.
+  !light && premultiplied
+    ? `vec4 ${name}(vec4 c) { return c; }\n`
+    : `vec4 ${name}(vec4 c) {
     float a = clamp(c.a, 0.0, 1.0);
     if (a <= 0.0) { return vec4(0.0); }
     vec3 u = clamp(c.rgb / a, vec3(0.0), vec3(1.0));
@@ -185,13 +189,15 @@ ${
 ${
   text === undefined
     ? ''
-    : `    s2d_texel = ${solid ? 'vec2(1.0)' : 'vec2(1.0) / vec2(logicalTrim.xy)'};
+    : `    s2d_texel = ${solid ? 'vec2(1.0)' : 'vec2(1.0) / (domain.w == 1u ? vec2(pageOfRegion.yz) : vec2(logicalTrim.xy))'};
     vec2 move = s2d_vertex(s2d_local, uv) - s2d_local;
     float far = length(move);
     if (far > down.w) { move *= down.w / far; }
     move = across.w * vec2(down.y * move.x - across.y * move.y, across.x * move.y - down.x * move.x);
     at += move;
-    s2d_place += move;`
+    s2d_place += move;
+    // As for every pixel, the place it is drawn at counts, not the one its corner came from.
+    s2d_local = vec2(dot(across.xyz, vec3(s2d_place, 1.0)), dot(down.xyz, vec3(s2d_place, 1.0)));`
 }
     // Prepared positions use top-left backing pixels; the GL viewport starts at (0, 0).
     gl_Position = vec4(2.0 * at.x / viewport.x - 1.0, 1.0 - 2.0 * at.y / viewport.y, 0.0, 1.0);
