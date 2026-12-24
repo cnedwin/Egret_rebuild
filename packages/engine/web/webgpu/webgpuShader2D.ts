@@ -293,7 +293,10 @@ interface Program {
   /** When a frame with it was first submitted on this device, and when the device had finished that frame. */
   drawn: number | undefined;
   finished: number | undefined;
-  strikes: number;
+  /** Whether the device has that frame so long that a loop in it may have no end. */
+  held: boolean;
+  /** Where that frame was when a device was lost that this program alone may have been lost by. */
+  doubt: 'drawing' | 'drawn' | undefined;
 }
 /** A program that no frame asked for in this many is dropped, looked for once in so many. */
 const IDLE_FRAMES = 3600,
@@ -310,6 +313,7 @@ export class WebGPUShaderPrograms2D {
   readonly #host: object;
   readonly #coded: boolean;
   readonly #now: () => number;
+  readonly #watch: (isDone: () => boolean, over: () => void) => void;
   /** Draws made without a shader that is fine but waits to be tried, all told. */
   public heldBack = 0;
   readonly #programs = new Map<string, Program>();
@@ -327,10 +331,17 @@ export class WebGPUShaderPrograms2D {
   public screenCopies = 0;
   public screenCopiesSkipped = 0;
 
-  public constructor(host: object, coded: boolean, now: () => number) {
+  /** `watch` calls `over` when the device has had something as long as only a loop without an end takes. */
+  public constructor(
+    host: object,
+    coded: boolean,
+    now: () => number,
+    watch: (isDone: () => boolean, over: () => void) => void
+  ) {
     this.#host = host;
     this.#coded = coded;
     this.#now = now;
+    this.#watch = watch;
   }
   public status(): {
     readonly programs: number;
@@ -371,7 +382,8 @@ export class WebGPUShaderPrograms2D {
         one => one.drawn !== undefined && (one.finished === undefined || now - one.finished < SUSPECT_MS)
       ),
       unfinished = recent.filter(one => one.finished === undefined),
-      pool = unfinished.length > 0 ? unfinished : recent;
+      pool = unfinished.length > 0 ? unfinished : recent,
+      held = unfinished.some(one => one.held);
     const known = new Set([...this.#programs.values()].filter(one => one.finished !== undefined));
     this.#device = undefined;
     this.#layouts.clear();
@@ -379,6 +391,7 @@ export class WebGPUShaderPrograms2D {
     this.#copy = this.copy = undefined;
     for (const program of this.#programs.values()) {
       program.drawn = program.finished = undefined;
+      program.held = false;
       for (const made of program.variants.values()) {
         if (made.role !== undefined && program.finding === undefined) made.settled = deferred();
         made.role = undefined;
@@ -389,16 +402,21 @@ export class WebGPUShaderPrograms2D {
     if (!lost) return;
     // The others have drawn long enough to be trusted.
     for (const program of this.#programs.values())
-      if (known.has(program) && !pool.includes(program)) program.strikes = 0;
+      if (known.has(program) && !pool.includes(program)) program.doubt = undefined;
+    // A device is also lost for reasons of its own, twice in a row at times. One program is off when its frame held the
+    // device as a loop without an end does, or when it is the only one it can be for the second time.
     for (const program of pool) {
-      program.strikes++;
-      if (pool.length === 1 && (unfinished.length === 1 || program.strikes > 1))
+      const alone = pool.length === 1;
+      if (alone && (held || program.doubt !== undefined))
         this.#refuse(program, {
           stage: 'device',
           target: 'wgsl',
           log: 'The graphics device was lost while it drew with this shader for the first time. The shader is off on this Host; look for a loop that is too long.'
         });
-      else this.#suspects.add(program);
+      else {
+        if (alone) program.doubt = unfinished.length === 1 ? 'drawing' : 'drawn';
+        this.#suspects.add(program);
+      }
     }
   }
   /** The Host stopped or failed: nobody waits any longer. */
@@ -484,18 +502,28 @@ export class WebGPUShaderPrograms2D {
     }
     if (first.length === 0) return;
     const device = this.#device;
+    let settled = false;
+    this.#watch(
+      () => settled || this.#device !== device,
+      () => {
+        for (const program of first) program.held = true;
+      }
+    );
     done.then(
       () => {
+        settled = true;
         if (this.#device !== device) return;
         for (const program of first) {
           program.finished = this.#now();
+          // The same frame is done this time, so the device was not lost by it before.
+          if (program.doubt === 'drawing') program.doubt = undefined;
           if (!this.#suspects.delete(program)) continue;
           // The next one may be tried: a game that draws on demand has to draw for it.
           this.#trial = undefined;
           for (const waiting of this.#suspects) for (const shader of waiting.shaders) shader.compiled(this.#host);
         }
       },
-      () => undefined
+      () => void (settled = true)
     );
   }
   #mayTry(program: Program): boolean {
@@ -520,7 +548,8 @@ export class WebGPUShaderPrograms2D {
           used: this.#frame,
           drawn: undefined,
           finished: undefined,
-          strikes: 0
+          held: false,
+          doubt: undefined
         })
       );
     if (!program.shaders.has(shader)) {

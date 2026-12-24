@@ -296,7 +296,9 @@ test('a lost context compiles its programs again, and draws the ordinary way unt
   }));
 
 const green = 'vec4 customFragment(vec4 color, vec2 uv) { return vec4(0.0, 1.0, 0.0, color.a); }';
-test('the shader whose first frame loses the context is off, and the others go on', () =>
+/** As long as a loop without an end holds the device before the context is lost, with time to spare. */
+const holdTheDevice = () => pause(2500);
+test('the shader whose first frame holds the device and loses the context is off, and the others go on', () =>
   using(async ({ f, host, scope, add, draw }) => {
     const good = createShader2D({ name: 'good', fragment: red }),
       bad = createShader2D({ name: 'bad', fragment: green });
@@ -306,6 +308,7 @@ test('the shader whose first frame loses the context is off, and the others go o
     add(8).material = createShaderMaterial2D(scope, { shader: bad });
     f.autoSignal = false;
     await draw(false);
+    await holdTheDevice();
     f.lose();
     f.restore();
     await host.whenReady();
@@ -326,6 +329,7 @@ test('of two shaders whose first frame loses the context, each is tried alone un
     const lose = async () => {
       f.autoSignal = false;
       const drawn = customDraws(await draw(false));
+      await holdTheDevice();
       f.lose();
       f.restore();
       await host.whenReady();
@@ -339,6 +343,54 @@ test('of two shaders whose first frame loses the context, each is tried alone un
     assert.equal(await lose(), 2, 'and the second, once the first had finished a frame');
     assert.deepEqual([shaders(host).refused, good.state, bad.state], [1, 'ready', 'failed']);
     assert.equal(customDraws(await draw()), 1);
+  }));
+
+// Break caught: a browser that took the context twice in a row turned off for good a shader that was just drawn again.
+test('a shader that was just drawn again when the context went once more stays on, unless that happens twice', () =>
+  using(async ({ f, host, scope, add, draw }) => {
+    const both = [red, green].map((fragment, i) => createShader2D({ name: `s${i}`, fragment }));
+    for (const shader of both) add().material = createShaderMaterial2D(scope, { shader });
+    await prepare(host, scope, ...both);
+    const lose = async () => {
+      f.lose();
+      f.restore();
+      await host.whenReady();
+      f.autoSignal = true;
+      await compiled(host);
+    };
+    const loseWhileDrawn = async () => {
+      f.autoSignal = false;
+      assert.equal(customDraws(await draw(false)), 1, 'one alone');
+      await lose();
+    };
+    for (let round = 0; round < 3; round++) {
+      for (let i = 0; i < 3; i++) await draw();
+      assert.equal(customDraws(await draw()), 2, 'both, after each was drawn alone');
+      // Right after both were drawn, and again while the first of them is.
+      await lose();
+      await loseWhileDrawn();
+      assert.equal(shaders(host).refused, 0);
+    }
+    // Without a frame that was done in between it is the same one again.
+    await loseWhileDrawn();
+    assert.deepEqual([shaders(host).refused, ...both.map(({ state }) => state)], [1, 'failed', 'ready']);
+    assert.equal(customDraws(await draw()), 1);
+  }));
+
+test('the only shader is off when the context is lost right after its first frame for the second time', () =>
+  using(async ({ f, host, scope, add, draw }) => {
+    const shader = createShader2D({ name: 'only', fragment: red });
+    add().material = createShaderMaterial2D(scope, { shader });
+    await prepare(host, scope, shader);
+    for (const refused of [0, 1]) {
+      assert.equal(customDraws(await draw()), 1);
+      f.lose();
+      f.restore();
+      await host.whenReady();
+      await compiled(host);
+      assert.equal(shaders(host).refused, refused);
+    }
+    assert.equal(customDraws(await draw()), 0);
   }));
 
 test('a shader for a repeated picture is replaced by one that is compiled for it too', () =>
@@ -435,6 +487,12 @@ test('a context lost while the driver has several programs gets them one at a ti
       const sent = linked(from).map(([, program]) => program);
       assert.equal(sent.findIndex(isGreen), sent.length - 1, 'nothing goes to the driver beside it');
       assert.equal(shaders(host).refused, 0);
+      // Gone at once it may have gone for another reason: the program is compiled alone once more.
+      from = f.events.length;
+      f.lose();
+      f.restore();
+      await until(() => linked(from).some(([, program]) => isGreen(program)));
+      assert.equal(shaders(host).refused, 0);
       f.lose();
       f.restore();
       const reports = await ready;
@@ -449,6 +507,34 @@ test('a context lost while the driver has several programs gets them one at a ti
       assert.equal(customDraws(await draw()), 3);
     },
     { ports: linksWhen(program => !hold(program)) }
+  );
+});
+
+test('a program that holds the device when it is compiled alone after a loss is off at once', () => {
+  let done = () => true;
+  return using(
+    async ({ f, host, scope }) => {
+      const given = [red, green].map((fragment, i) => createShader2D({ name: `s${i}`, fragment })),
+        linked = from => named(f.events.slice(from), 'linkProgram').filter(([, program]) => isCustom(program));
+      done = () => false;
+      let from = f.events.length;
+      const ready = prepare(host, scope, ...given);
+      await until(() => linked(from).length === 4);
+      done = program => !isGreen(program);
+      from = f.events.length;
+      f.lose();
+      f.restore();
+      await until(() => linked(from).some(([, program]) => isGreen(program)));
+      await holdTheDevice();
+      assert.equal(shaders(host).refused, 0);
+      f.lose();
+      f.restore();
+      assert.deepEqual(
+        (await ready).map(({ state }) => state),
+        ['ready', 'failed']
+      );
+    },
+    { ports: linksWhen(program => done(program)) }
   );
 });
 
