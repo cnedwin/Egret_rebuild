@@ -3,6 +3,7 @@ import { lampwright, contactInk, damageLabelX } from './lampwright.ts';
 import { actorArt } from '../actorArt.ts';
 // Rendering and input are adapters. The same fixed-step combat rules also run without Egret.
 import type { PlayGame } from '@egret/2d';
+import type { ShaderFilter2D } from '@egret/engine/shader2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { music, sfx, speakKeeper } from '../audio.ts';
 import { autoplayRescue, chooseAutoplayCard, followDischarge, showAutoplayDraft, steer, tour, voyagePlaybackSpeed } from '../autoplay.ts';
@@ -25,6 +26,7 @@ import { makeEncounterView } from './encounterView.ts';
 import { guardLeft, beacons } from '../beacons.ts';
 import { makeBeaconView } from './beaconView.ts';
 import { harborAir } from './harborAir.ts';
+import { lampShaders, loadLampShaders } from './lampShaders.ts';
 import { makeShore } from './shore.ts';
 import { makeSwarm,spriteSheetBatch } from './swarm.ts';
 import { makeTideSignals } from './tideSignals.ts';
@@ -72,6 +74,7 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
   const swarm=makeSwarm(game,wing,foeLayer);
   const signals=makeTideSignals(game,wing,zone,chrome);
   const artLoads:Promise<unknown>[]=[numbers.ready,readings.ready,air.ready,beaconView.ready,cardArt.ready,shore.ready,swarm.ready,signals.ready,river.ready];
+  void loadLampShaders(game);
   const hero = actorArt(wing,data.character.slot, { layer: heroLayer, x: 0, y: 0,
     width: 44, height: 51, label: data.character[wing.language], role: 'player', fallbackDraw: () => {} });
   const joints=data.character.id==='cen' ? lampwright(game,wing,heroLayer,hero) : undefined;
@@ -122,6 +125,15 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
   const fusion=makeEvolutionView(game,wing,cardArt,lens,plate,zone);
   // While a choice is laid over it, the field stands still behind frosted glass. A host that leaves filters out shows it
   // sharp under the same dark sheet.
+  // While the light protects the keeper, it shows on the whole figure: warm from a beacon, white from the relit lamp.
+  let keeperRim:ShaderFilter2D|undefined;
+  function lightKeeper() {
+    const guard=Math.max(run.reviveProtectionLeft,guardLeft(run)),shaders=lampShaders(game);
+    if(!(guard>0) || !shaders || run.phase==='rescue'){if(heroLayer.filters)heroLayer.filters=null;return;}
+    keeperRim??=shaders.rim(0xffe0a0);
+    keeperRim.uniforms.strength=Math.min(1,guard*2)*(game.reducedMotion?.75:.82+.18*Math.sin(realTime*6));
+    if(!heroLayer.filters)heroLayer.filters=[keeperRim];
+  }
   let frost=0,frosted=false;
   function cover(on:boolean){
     hud.cover(on);frosted=on;
@@ -302,6 +314,7 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
         break;
       case 'kill': {
         encounters.act(e.targetId,'die');
+        encounters.fall(e.targetId);
         const elite=data.encounters.find(row=>row.enemy===e.enemy);
         if(elite){
           signals.announce(wing.language==='zh'?elite.fallZh:elite.fallEn);
@@ -311,6 +324,7 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
           if(!run.strongAlive)music(game,data.map.music);
         }
         if(onScreen) swarm.act(e.targetId,'die',realTime);
+        if(onScreen && !elite)swarm.fall(e.enemy,e.x,e.y,e.x<run.x?1:-1,run.foes.length>90);
         if (!(e.castId && game.reducedMotion) && visible(game,e) && realTime - lastBurst > 0.055) {
           lastBurst = realTime;
           game.burst(e.x,e.y - 5,{ color: salt, count: 6, life: 0.26 * game.timeScale, speed: 74, size: 1.8 });
@@ -438,7 +452,8 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
     const opening=beaconView.paint(run,compact);
     air.paint(run,realDt,compact,opening,beaconView.light);
     swarm.paint(run,compact,beaconView.light);
-    encounters.paint(run);
+    swarm.drift(realDt);
+    encounters.paint(run,realDt);
     if(run.bossSpawned&&!run.bossDefeated&&!whaleEnraged){
       const whale=run.foes.find(f=>f.rank==='boss');
       if(whale && whale.hp<(whale.maxHp??whale.hp)*data.rules.bossEnrageFraction){
@@ -479,6 +494,7 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
     heroLayer.y = run.y - 19;
     heroLayer.scaleY = 1.17;
     heroLayer.scaleX = run.facing*heroLayer.scaleY;
+    lightKeeper();
     hero.y = -Math.abs(pace) * walk * 2;
     hero.scaleY = 1 + Math.sin(realTime * 3.2) * 0.018 + Math.abs(pace) * walk * 0.025;
     hero.rotation = pace * walk * 2.3;

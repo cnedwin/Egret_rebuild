@@ -4,6 +4,7 @@ import type { WingContext } from '@egret/wing/runtime';
 import { data } from '../data.ts';
 import { waterfront } from './waterfront.ts';
 import { sightOf } from './sight.ts';
+import { lampShaders } from './lampShaders.ts';
 import type { Run } from '../state.ts';
 
 export function makeShore(game:PlayGame,wing:WingContext,layer:Sprite) {
@@ -50,6 +51,9 @@ export function makeShore(game:PlayGame,wing:WingContext,layer:Sprite) {
   function update(r:Run,dt:number) {
     if(previousRing!==r.ring){elapsed=previousRing?0:2;previousRing=r.ring;}
     elapsed=Math.min(2,elapsed+dt);
+    // The floor sways under the water. For players who asked for less movement it lies still.
+    const ripple=game.reducedMotion?null:lampShaders(game)?.ripple??null;
+    if(tiles.material!==ripple)tiles.material=ripple;
     const {left,right,top,bottom}=sightOf(game);
     const p=game.reducedMotion?1:1-(1-Math.min(1,elapsed/1.3))**3;
     const hw=r.halfWidth-(1-p)*map.expandWidth/2,hh=r.halfHeight-(1-p)*map.expandHeight/2;

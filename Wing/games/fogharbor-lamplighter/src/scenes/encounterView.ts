@@ -1,5 +1,6 @@
 import { actorArt } from '../actorArt.ts';
 import { createSharedMaterial2D, type Graphics, type PlayGame, type Sprite } from '@egret/2d';
+import type { ShaderFilter2D } from '@egret/engine/shader2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { data, enemyOf } from '../data.ts';
 import type { Hazard, Run } from '../state.ts';
@@ -7,6 +8,7 @@ import { cream, gold, ink, mist, type } from './paper.ts';
 import type { Readings } from './readings.ts';
 import { inSight, sightOf } from './sight.ts';
 import { edgeLayer } from './view.ts';
+import { lampShaders } from './lampShaders.ts';
 
 const rust=0xf08051, foam=0xa8e9d6, flare=0xffda81;
 const light=createSharedMaterial2D({light:[1,.97,.85,1],dark:[.93,.86,.75]});
@@ -100,7 +102,19 @@ export function makeEncounterView(game:PlayGame,wing:WingContext,floor:Sprite,bo
   const positionMarker=game.sprite(undefined,chrome);
   const clockMarks=game.sprite(undefined,head);
   let lastClock='',lastHp=-1;
-  function paint(r:Run) {
+  // A strong enemy that was beaten stays for a second while the mist takes it.
+  const falling=new Map<Sprite,number>();
+  const rims=new Map<Sprite,ShaderFilter2D>();
+  /** A rim that grows with the wind-up says how close the strike is, without hiding the figure or the mark on the sea. */
+  function warn(actor:Sprite,hazard:Hazard|undefined) {
+    const shaders=lampShaders(game);
+    if(!hazard || !shaders){if(actor.filters)actor.filters=null;return;}
+    let rim=rims.get(actor);
+    if(!rim)rims.set(actor,rim=shaders.rim(rust));
+    rim.uniforms.strength=hazard.phase==='active'?1:.2+.8*Math.min(1,hazard.elapsed/Math.max(.01,hazard.windupDuration));
+    if(!actor.filters)actor.filters=[rim];
+  }
+  function paint(r:Run,dt=0) {
     const g=charts.graphics.clear(),sea=sightOf(game),{safe}=game;positionMarker.graphics.clear();
     for(const a of actors.values()) a.visible=false;
     for(const p of plates.values())p.visible=false;
@@ -139,7 +153,11 @@ export function makeEncounterView(game:PlayGame,wing:WingContext,floor:Sprite,bo
       const x=f.x-game.view.x,y=f.y-game.view.y;
       actor.visible=inSight(sea,f.x,f.y,100);actor.x=f.x;actor.y=f.y-(boss?17:10);
       actor.scaleX=f.facing*(1+Math.sin(r.time*2.8)*.012);actor.scaleY=1+Math.cos(r.time*3.3)*.024;
-      actor.alpha=f.telegraph>0?.6:1;actor.sharedMaterial=f.flash>0?light:null;
+      actor.alpha=f.telegraph>0?.6:1;
+      const struck=f.flash>0,flash=struck?lampShaders(game)?.flash??null:null;
+      actor.sharedMaterial=struck&&!flash?light:null;actor.material=flash;
+      if(flash)actor.setShaderParameter('amount',.3+.4*Math.min(1,f.flash/data.rules.hitFlash));
+      warn(actor,f.hazard);
       slotsById.set(f.id,actor);
       if(f.hazard)drawHazard(g,f.hazard,boss&&f.hp<(f.maxHp??2400)/2);
       g.lineStyle(1,boss?gold:mist,.55).drawEllipse(f.x-width*.29,f.y-3,width*.58,9).endFill();
@@ -171,9 +189,30 @@ export function makeEncounterView(game:PlayGame,wing:WingContext,floor:Sprite,bo
           .lineTo(px-6*dx-5*dy,py-6*dy+5*dx).lineTo(px-6*dx+5*dy,py-6*dy-5*dx).lineTo(px+8*dx,py+8*dy).endFill();
       }
     }
+    sink(dt);
+  }
+  function sink(dt:number) {
+    for(const [actor,age] of falling) {
+      const next=age+dt/1.1;
+      actor.visible=next<1;
+      if(next<1){falling.set(actor,next);actor.setShaderParameter('progress',next);actor.y-=dt*9;continue;}
+      falling.delete(actor);actor.material=null;
+      for(const name of ['grain','progress'])actor.setShaderParameter(name,undefined);
+    }
   }
   function act(id:number|undefined,move:'attack'|'hit'|'die'){
     const actor=id===undefined?undefined:slotsById.get(id);if(actor?.visible)wing.act(actor,move);
   }
-  return {paint,act,dim(value:number){strip.alpha=positionMarker.alpha=clockMarks.alpha=1-value;}};
+  /** Leaves the figure of a beaten enemy where it stood. */
+  function fall(id:number|undefined) {
+    const actor=id===undefined?undefined:slotsById.get(id),mist=lampShaders(game)?.mist;
+    if(!actor?.visible || !mist || game.reducedMotion)return;
+    actor.filters=null;actor.sharedMaterial=null;actor.material=null;actor.alpha=1;
+    actor.setShaderParameter('amount',undefined);
+    actor.material=mist;
+    actor.setShaderParameter('grain',24);
+    actor.setShaderParameter('progress',0);
+    falling.set(actor,0);
+  }
+  return {paint,act,fall,dim(value:number){strip.alpha=positionMarker.alpha=clockMarks.alpha=1-value;}};
 }

@@ -11,6 +11,7 @@ import { harborTheme, warmHarbor } from './scenes/paper.ts';
 import { fitShellViews } from './scenes/shellViews.ts';
 import { registerScreens } from './scenes/screens.ts';
 import { registerField } from './scenes/field.ts';
+import { loadLampShaders } from './scenes/lampShaders.ts';
 
 let sizePauseButton=false;
 let pauseControl:import('@egret/2d').PlayButton | undefined;
@@ -90,6 +91,8 @@ await wingPlay({
     registerScreens(wing);
     registerField(wing);
     await wing.scenes.start('title', game);
+    // They are compiled while the title stands, and the first voyage finds them ready.
+    void loadLampShaders(game);
   },
   update(seconds, game, wing) {
     if(sizePauseButton){
