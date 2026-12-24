@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/LogBindings.cpp",
+      "originRole": "First-party HarmonyOS bridge that writes the console of a game to the system log of a debug package; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/LogBindings.h",
+      "originRole": "First-party HarmonyOS bridge that writes the console of a game to the system log of a debug package; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}
