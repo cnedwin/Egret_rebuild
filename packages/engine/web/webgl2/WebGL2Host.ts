@@ -1331,7 +1331,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
                   region: { x: 0, y: 0, width: image.width, height: image.height },
                   byteLength:
                     levels === 1 ? image.byteLength : sharedPageChainBytes2D(image.width, image.height, levels),
-                  levels
+                  levels,
+                  encoding: page.encoding ?? ('page' as const)
                 };
               }),
               commandViews: [],
@@ -1358,6 +1359,10 @@ class SharedGLHost implements SharedLayerWebGL2Host {
             }
             materialized = pages.canonicalBytes;
             this.active();
+            for (const { index, cause } of pages.unread) {
+              this.residency.unread(pagePlan, index);
+              this.reportFrame('WEBGL2_IMAGE_UNREADABLE', cause, staging ? null : this.serial + 1);
+            }
             // A staged frame writes its rows after later frames are prepared, so it is given batches of its own.
             batch = prepareSharedBatches2D(
               packed,
@@ -1781,7 +1786,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   private makePage(record: Record2D, index: number, entry: PageEntry): void {
     const native = record.native,
       gl = native.gl,
-      { image, levels = 1 } = record.storage.projectionPlan.views[index]!,
+      { image, levels = 1, encoding } = record.storage.projectionPlan.views[index]!,
       {
         width,
         height,
@@ -1797,7 +1802,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       wrapS: gl.CLAMP_TO_EDGE,
       wrapT: gl.CLAMP_TO_EDGE
     });
-    if (image.format === 'rgba8unorm') native.texture(owner, width, height, false, kept);
+    if (image.format === 'rgba8unorm') native.texture(owner, width, height, encoding === 'data' ? 'data' : false, kept);
     else native.texture(owner, width, height, false, 1, image.format);
   }
   private unmakePage(record: Record2D, entry: PageEntry): void {
@@ -1836,7 +1841,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
           this.reservePage(record, (verdict === 'half' ? entry.bytes : 0) - bytes);
           if (verdict !== 'half') break;
         }
-      if (short) this.reportMemory(record.serial || null);
+      if (short) this.reportFrame('WEBGL2_OUT_OF_MEMORY', undefined, record.serial || null);
     }
     for (const [index, entry] of pagePlan.hits) layout.pageTextures.set(index, entry.resource!);
     for (const [index, entry] of pagePlan.made) layout.pageTextures.set(index, entry.resource!);
@@ -1901,16 +1906,13 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     }
     return writes;
   }
-  private reportMemory(serial: number | null): void {
-    this.report(
-      Object.freeze({
-        code: 'WEBGL2_OUT_OF_MEMORY',
-        cause: undefined,
-        phase: 'frame',
-        serial,
-        generation: this.generation
-      })
-    );
+  /** Tells of a frame drawn with less than it asked for, or not at all, after which the Host goes on. */
+  private reportFrame(
+    code: 'WEBGL2_OUT_OF_MEMORY' | 'WEBGL2_IMAGE_UNREADABLE',
+    cause: unknown,
+    serial: number | null
+  ): void {
+    this.report(Object.freeze({ code, cause, phase: 'frame', serial, generation: this.generation }));
   }
   /** Deletes every page, buffer and target no frame uses. Returns whether there was one. */
   private releaseIdle(native: GLNativeSession): boolean {
@@ -1931,7 +1933,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     if (this.state !== 'active' || this.unsafe || native.invalidated || !native.isOutOfMemory(cause)) return false;
     if (record.failure) return true;
     record.failure = glFailure('WEBGL2_OUT_OF_MEMORY', isGLFailure(cause) ? cause.cause : cause);
-    this.reportMemory(record.serial || null);
+    this.reportFrame('WEBGL2_OUT_OF_MEMORY', undefined, record.serial || null);
     const again = this.residency.wasRelieved(record.pagePlan),
       released = this.releaseIdle(native);
     // A frame still being drawn gives its room back; one that failed as this did gave it already.

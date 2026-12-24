@@ -290,21 +290,24 @@ function premultiplyInPlace(bytes: Uint8Array<ArrayBuffer>, length: number): voi
 /**
  * The bytes a Host uploads for a page: a copy of its pixels, converted where they lie, and each smaller copy after
  * them when the page has levels, for which the copy is held beside the whole page while it is moved. A compressed
- * page is already in the page's colours: its blocks are copied as they are, and it has one level.
+ * page is already in the page's colours: its blocks are copied as they are, and it has one level. So are the bytes of
+ * an image held as `data`.
  */
 export function copySharedPagePixels(
   image: ImageData2D | CompressedImageData2D,
   diagnostics?: SharedPageCopyDiagnostics2D,
-  levels = 1
+  levels = 1,
+  encoding: 'page' | 'data' = 'page'
 ): Uint8Array<ArrayBuffer> {
-  if (isCompressedImageData2D(image) && levels !== 1) throw new RangeError('A compressed page has one level');
+  if ((encoding === 'data' || isCompressedImageData2D(image)) && levels !== 1)
+    throw new RangeError('A compressed page has one level, and so has one of data');
   const copy = isCompressedImageData2D(image) ? copyCompressedImageData2DBlocks(image) : copyImageData2DPixels(image);
   if (levels === 1) {
     if (diagnostics) {
       diagnostics.canonicalBytes += copy.byteLength;
       sampleCopy(diagnostics);
     }
-    if (!isCompressedImageData2D(image)) premultiplyInPlace(copy, copy.byteLength);
+    if (!isCompressedImageData2D(image) && encoding === 'page') premultiplyInPlace(copy, copy.byteLength);
     return copy;
   }
   let chain: Uint8Array<ArrayBuffer> | undefined;

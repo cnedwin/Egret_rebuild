@@ -24,11 +24,11 @@ async function scene(host, uploads, body, extra) {
     load: ref => Promise.resolve(egret.createTexture(images[Number(ref.id)])),
     dispose: texture => texture.dispose()
   });
-  /** A node that draws one pixel of an image of its own, at `x`. */
-  const page = async (width, height = width, { x = 0, pixels, material } = {}) => {
+  /** A node that draws one pixel of an image of its own, at `x`, or of the `image` given. */
+  const page = async (width, height = width, { x = 0, pixels, material, image } = {}) => {
     const id = images.length;
     images.push(
-      egret.createImageData2D({ width, height, pixels: pixels ?? new Uint8Array(4 * width * height).fill(255) })
+      image ?? egret.createImageData2D({ width, height, pixels: pixels ?? new Uint8Array(4 * width * height).fill(255) })
     );
     const lease = scope.use(
       await engine.assets.acquire(egret.createAssetRef(type, String(id)), { signal: scope.signal })

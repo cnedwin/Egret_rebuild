@@ -61,6 +61,9 @@ interface Slot<R extends object> {
   grade: SharedPageGrade2D;
   /** The frame it was let go in to keep to the budget. */
   evictedIn: number;
+  /** Until which frame an image that could not be read is not asked again, and how long the last wait was. */
+  unreadUntil: number;
+  unreadWait: number;
 }
 /** What a frame takes from the residence and what it has to upload, by the index of the page in the frame. */
 export interface SharedPagePlan2D<R extends object> {
@@ -88,8 +91,8 @@ interface Plan<R extends object> extends SharedPagePlan2D<R> {
   /** Pages held at half size while a whole one is tried in their place. */
   readonly standins: Map<number, Entry<R>>;
   readonly revision: number;
-  readonly bytes: number;
-  readonly working: number;
+  bytes: number;
+  working: number;
   retried: Slot<R> | undefined;
   reserved: number;
   /** The frame that took the plan. */
@@ -159,6 +162,9 @@ const RETURNS_TO_GROW = 4;
 /** Frames before a page the device refused is tried whole again; each failure doubles them. */
 const RETRY_FRAMES = 120,
   LONGEST_RETRY_FRAMES = 7680;
+/** Frames before an image that could not be read is asked again; each failure doubles them. Reading may cost much. */
+const UNREAD_FRAMES = 30,
+  LONGEST_UNREAD_FRAMES = 3840;
 /** The longest wait before a ceiling that makes pages come back too soon is raised again. */
 const LONGEST_CEILING_FRAMES = 15360;
 /** A context that is lost within this many frames while it holds much is taken to have run out of memory. */
@@ -250,7 +256,13 @@ export class SharedPageResidency2D<R extends object> {
   private slot(need: SharedPageNeed2D): Slot<R> {
     let slots = this.slots.get(need.source);
     if (slots === undefined) this.slots.set(need.source, (slots = {}));
-    return (slots[need.encoding] ??= { held: undefined, grade: 'whole', evictedIn: -Infinity });
+    return (slots[need.encoding] ??= {
+      held: undefined,
+      grade: 'whole',
+      evictedIn: -Infinity,
+      unreadUntil: 0,
+      unreadWait: 0
+    });
   }
   private entry(slot: Slot<R>, need: SharedPageNeed2D, grade: 'whole' | 'half'): Entry<R> {
     return {
@@ -291,7 +303,14 @@ export class SharedPageResidency2D<R extends object> {
       let held = slot.held;
       if (held !== undefined && (held.levels < need.levels || (held.state !== 'ready' && !borrow))) held = undefined;
       let grade = slot.grade;
-      if (grade !== 'whole' && retried === undefined && this.frame >= this.retryAt && (borrow || !this.answersLater)) {
+      if (this.frame < slot.unreadUntil) {
+        if (held === undefined) grade = 'none';
+      } else if (
+        grade !== 'whole' &&
+        retried === undefined &&
+        this.frame >= this.retryAt &&
+        (borrow || !this.answersLater)
+      ) {
         retried = slot;
         if (this.answersLater) {
           // One left out is asked for at half its size first: a device with room for no more would never show it.
@@ -358,6 +377,35 @@ export class SharedPageResidency2D<R extends object> {
       state: 'planned'
     };
     return plan;
+  }
+  /**
+   * The image of a page this plan makes could not be read: what is held of it is drawn, or its draws are left out,
+   * and it is asked again some frames later. Called before `begin`; the plan stays current.
+   */
+  public unread(input: SharedPagePlan2D<R>, index: number): void {
+    const plan = input as Plan<R>,
+      made = plan.made.get(index),
+      entry = made ?? (plan.trial?.index === index ? plan.trial.entry : undefined);
+    if (plan.state !== 'planned' || entry === undefined) return;
+    const { slot } = entry;
+    slot.unreadWait = Math.min(LONGEST_UNREAD_FRAMES, Math.max(UNREAD_FRAMES, 2 * slot.unreadWait));
+    slot.unreadUntil = this.frame + 1 + slot.unreadWait;
+    entry.state = 'failed';
+    plan.bytes -= entry.bytes;
+    if (made === undefined) {
+      plan.trial = undefined;
+      return;
+    }
+    plan.made.delete(index);
+    plan.working -= entry.bytes;
+    const standin = plan.standins.get(index);
+    if (standin === undefined) {
+      plan.missing.add(index);
+      return;
+    }
+    plan.standins.delete(index);
+    plan.hits.set(index, standin);
+    plan.working += standin.bytes;
   }
   /** Whether nothing has changed since `plan` was made. */
   public isCurrent(plan: SharedPagePlan2D<R>): boolean {
@@ -645,6 +693,7 @@ export class SharedPageResidency2D<R extends object> {
       if (held.pins === 0) this.replaced.push(held);
     }
     slot.held = entry;
+    slot.unreadWait = 0;
     entry.state = 'submitted';
     if (slot.grade === 'none' || (entry.grade === 'whole' && slot.grade !== 'whole')) {
       slot.grade = entry.grade;

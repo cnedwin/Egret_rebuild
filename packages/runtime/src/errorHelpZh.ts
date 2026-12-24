@@ -409,6 +409,8 @@ export const ZH_WRITTEN: Readonly<Record<string, string>> = {
   WEBGL2_CONTEXT_LOST: '浏览器收回了 WebGL2 上下文。浏览器归还后 Host 会恢复；在此之前帧会被拒绝。',
   WEBGL2_OUT_OF_MEMORY:
     '图形设备的内存放不下这一帧。这一帧不画，Host 继续工作：先删掉没有用到的纹理，再把最大的几张改成一半大小，仍放不下时才略过一些图。反复出现时，请减少纹理数量或尺寸。',
+  WEBGL2_IMAGE_UNREADABLE:
+    '有一张图不在内存里保留像素，这一帧要上传它时重新读取失败，原因见 cause。这一帧照常画出，只是少了这张图；Host 继续工作，过一些帧会再读一次。',
   WEBGL2_FRAME_BUDGET: '这一帧超出了 Host 创建时设定的上限。上限是 createSharedWebGL2Host 的选项。',
   WEBGL2_NOT_STARTED: 'Host 还没有启动。Engine 会启动它的 Host；请等 createEngine 完成后再绘制。',
   WEBGPU_ADAPTER_UNAVAILABLE: '浏览器没有提供 WebGPU 适配器。请改用 WebGL2 Host。',
@@ -416,6 +418,8 @@ export const ZH_WRITTEN: Readonly<Record<string, string>> = {
   WEBGPU_DEVICE_LOST: '浏览器收回了 WebGPU 设备。开启恢复时 Host 会恢复；在此之前帧会被拒绝。',
   WEBGPU_OUT_OF_MEMORY:
     '图形设备的内存放不下这一帧。这一帧不画，Host 继续工作：先删掉没有用到的纹理，再把最大的几张改成一半大小，仍放不下时才略过一些图。反复出现时，请减少纹理数量或尺寸。',
+  WEBGPU_IMAGE_UNREADABLE:
+    '有一张图不在内存里保留像素，这一帧要上传它时重新读取失败，原因见 cause。这一帧照常画出，只是少了这张图；Host 继续工作，过一些帧会再读一次。',
   WEBGPU_FRAME_BUDGET: '这一帧超出了 Host 创建时设定的上限。上限是 createSharedWebGPUHost 的选项。',
   WEBGPU_NOT_STARTED: 'Host 还没有启动。Engine 会启动它的 Host；请等 createEngine 完成后再绘制。'
 };

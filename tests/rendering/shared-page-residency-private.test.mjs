@@ -532,3 +532,36 @@ test('UNIT PRS16 a page left out by a Host that is told after the frame comes ba
   while (d.pages.status().halved === 1 && ++frames < 2000) assert.equal(frame(16 * MiB), false);
   assert.deepEqual([d.pages.status().halved, d.pages.status().missing], [0, 0]);
 });
+
+test('UNIT PRS17 an image that could not be read is left out, and asked again after a wait that doubles', () => {
+  const d = new Device(),
+    asked = [];
+  let readable = false;
+  const draw = (...needs) => {
+    const plan = d.pages.plan(indexed(needs));
+    for (const [index, entry] of [...plan.made]) {
+      asked.push(d.pages.status().misses + d.pages.status().hits);
+      if (!readable && index === 1) d.pages.unread(plan, index);
+      else assert.equal(entry.state, 'converting');
+    }
+    assert.equal(d.pages.isCurrent(plan), true);
+    d.pages.begin(plan);
+    for (const entry of plan.made.values()) assert.equal(d.make(plan, entry), true);
+    d.end(plan);
+    return plan;
+  };
+  const needs = [need('kept'), need('gone')],
+    retries = [];
+  for (let frame = 0; frame < 200; frame++) {
+    const before = asked.length,
+      plan = draw(...needs);
+    assert.deepEqual([...plan.missing], [1]);
+    if (asked.length > before) retries.push(frame);
+    d.check();
+  }
+  assert.deepEqual(retries, [0, 31, 92]);
+  readable = true;
+  for (let frame = 0; frame < 20 && draw(...needs).missing.size; frame++);
+  assert.equal(draw(...needs).hits.size, 2);
+  assert.equal(d.check().missing, 0);
+});

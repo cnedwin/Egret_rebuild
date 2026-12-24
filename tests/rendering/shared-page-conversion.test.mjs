@@ -67,6 +67,15 @@ const alphas = {
   'almost opaque': next => (next() < 250 ? 255 : next())
 };
 
+test('PC00 the bytes of an image held as data are uploaded as they are, whatever its alphas', () => {
+  const next = sequence(7),
+    pixels = Uint8Array.from({ length: 4 * 31 * 9 }, next),
+    image = createImageData2D({ width: 31, height: 9, pixels });
+  assert.deepEqual(copySharedPagePixels(image, undefined, 1, 'data'), pixels);
+  assert.notDeepEqual(copySharedPagePixels(image), pixels);
+  assert.throws(() => copySharedPagePixels(image, undefined, 2, 'data'), RangeError);
+});
+
 test('PC01 a converted page is the rule applied to each texel, whatever its alphas and its size', () => {
   for (const [name, alpha] of Object.entries(alphas))
     for (const [width, height] of [

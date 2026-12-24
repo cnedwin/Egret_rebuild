@@ -165,6 +165,7 @@ export type WebGPUHostErrorCode =
   | 'WEBGPU_RENDER_FAILED'
   | 'WEBGPU_VALIDATION'
   | 'WEBGPU_OUT_OF_MEMORY'
+  | 'WEBGPU_IMAGE_UNREADABLE'
   | 'WEBGPU_INTERNAL'
   | 'WEBGPU_SCOPE_FAILED'
   | 'WEBGPU_QUEUE_FAILED'
@@ -396,7 +397,9 @@ function compressedFormatsOf(features: unknown, gate: () => void): readonly Comp
  * of 4 x 4 blocks of 16 bytes for a compressed format.
  */
 function pageRowLayout(format: ImageResidencyFormat, width: number): { bytes: number; texels: 1 | 4 } {
-  return format === 'rgba8unorm-srgb' ? { bytes: 4 * width, texels: 1 } : { bytes: 16 * (width / 4), texels: 4 };
+  return format === 'rgba8unorm-srgb' || format === 'rgba8unorm'
+    ? { bytes: 4 * width, texels: 1 }
+    : { bytes: 16 * (width / 4), texels: 4 };
 }
 const DEVICE_LIMIT_KEYS = [
   'maxTextureDimension2D',
@@ -2119,10 +2122,10 @@ class WebGPUHostImplementation {
   /** Makes and writes the texture of a page, or queues its rows for a staged frame. */
   private makePage(record: Submission, gate: () => void, index: number, entry: PageEntry): WebGPUPage {
     const use = record.imageUse!,
-      { image, levels: wanted = 1 } = record.projectionPlan!.views[index]!,
+      { image, levels: wanted = 1, encoding } = record.projectionPlan!.views[index]!,
       half = entry.grade === 'half' ? sharedHalfPage2D(image, wanted)! : undefined,
       size = half ?? { width: image.width, height: image.height, levels: wanted },
-      page = this.pageTexture(record, gate, sharedWebGPUPageFormat(image), size, entry.bytes, made => {
+      page = this.pageTexture(record, gate, sharedWebGPUPageFormat(image, encoding), size, entry.bytes, made => {
         record.textures.push(made.resource);
         this.residency.allocated(use.plan, entry, made);
         this.sampleResourceImages();
@@ -2469,6 +2472,10 @@ class WebGPUHostImplementation {
             );
             materialized = pages.canonicalBytes;
             this.active();
+            for (const { index, cause } of pages.unread) {
+              this.residency.unread(imagePlan, index);
+              this.diagnose(Object.freeze({ code: 'WEBGPU_IMAGE_UNREADABLE', cause, phase: 'frame', serial: null }));
+            }
             // A staged frame writes its rows after later frames are prepared, so it is given batches of its own.
             batch = prepareSharedBatches2D(
               packed,
@@ -3380,6 +3387,8 @@ class WebGPUHostImplementation {
     for (const draw of batch.draws) for (const index of draw.pages) realize(index);
     for (const { maskPageIndex } of p.storage.prepared.effects.groups)
       if (maskPageIndex !== undefined) realize(maskPageIndex);
+    // And what the frame uploads for its shaders, which no draw names.
+    for (const index of plan.made.keys()) realize(index);
     this.tryPage(record, gate, outcomes);
     if (record.layerWrite) record.layerWrite.short = plan.missing.size > 0;
     // The buffers of the frame's uploads, in the order the submission asked for them: its vertex buffers, then its

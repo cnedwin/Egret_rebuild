@@ -361,3 +361,52 @@ test('TP16 a frame in flight does not fail for the memory another had not', asyn
     await idle();
   });
 });
+
+// Break caught: a picture that keeps no pixels was read for every frame, or its failure ended the frame or the Host.
+for (const [name, pressure] of backends)
+  test(`TP17 ${name}: a picture that keeps no pixels is read once for each upload, and one that cannot be read is left out`, () =>
+    pressure({ maxReadyPageBytes: 640 * 1024 }, async ({ page, draw, idle, host, diagnostics }) => {
+      const reloadable = egret.createImageData2D[Symbol.for('egret.contracts.imageData2D.reloadable')];
+      let reads = 0,
+        fault;
+      const image = edge =>
+        reloadable(edge, edge, () => {
+          reads++;
+          if (fault) throw fault;
+          return new Uint8Array(4 * edge * edge).fill(255);
+        });
+      const a = await page(256, 256, { image: image(256) }),
+        b = await page(256),
+        c = await page(256);
+      assert.equal(draw(a).uploaded, 262144);
+      await idle();
+      assert.equal(draw(a).uploaded, 0);
+      await idle();
+      assert.equal(reads, 1);
+      // Two others take its place, and it is read again when it is drawn again.
+      draw(b, c);
+      await idle();
+      assert.equal(draw(a).uploaded, 262144);
+      await idle();
+      assert.equal(reads, 2);
+      fault = new Error('no memory to decode');
+      const lost = await page(300, 300, { image: image(300) });
+      assert.deepEqual(draw(a, lost), { ok: true, pages: 2, uploaded: 0 });
+      await idle();
+      assert.equal(draw(a, lost).ok, true);
+      await idle();
+      assert.equal(reads, 3, 'it is not asked for in every frame');
+      assert.deepEqual(
+        diagnostics.map(({ code, phase, cause }) => [code.replace(/^WEB[A-Z0-9]+_/, ''), phase, cause.cause]),
+        [['IMAGE_UNREADABLE', 'frame', fault]]
+      );
+      assert.equal(host.getStatus().state, 'active');
+      assert.equal(host.getStatus().firstFailure, null);
+      fault = undefined;
+      let uploaded = 0;
+      for (let i = 0; i < 40; i++) {
+        uploaded += draw(a, lost).uploaded;
+        await idle();
+      }
+      assert.equal(uploaded, 360000);
+    }));
