@@ -247,17 +247,12 @@ async function exercise(t, platform, output, { cancelOnOpen = false, account, te
     scene = android ? context.EgretPlayerProject : context.EgretIosScene;
     const opening = android ? scene.start() : ready.promise;
     if (stalled) {
-      const cancelled = opening.then(() => false, () => true);
+      const cancelled = opening.then(() => false, error => !android || error.name === 'AbortError');
       await stalled.promise;
       // No native timer may be needed to drain a close during the handshake.
-      const closing = scene.close().then(() => 'closed', error => {
-        if (!android) return error.name;
-        // The Android project aggregates failures from all retiring services.
-        assert.equal(error.name, 'AggregateError');
-        assert.equal(error.errors.length, 1);
-        return error.errors[0].name;
-      });
-      assert.equal(await Promise.race([closing, nextTurn('still waiting')]), 'AbortError');
+      const closing = scene.close().then(() => 'closed', error => error.name);
+      // An Android project tells the caller of `start` that it was cancelled, and closes without telling it again.
+      assert.equal(await Promise.race([closing, nextTurn('still waiting')]), android ? 'closed' : 'AbortError');
       assert.equal(await cancelled, true);
       assert.equal(timers.size, 0);
       assert.deepEqual(host.commands, []);

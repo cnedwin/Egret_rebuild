@@ -478,6 +478,7 @@ async function page(t, { files = {}, boot = {}, desk = false, voices = false, ..
       canvas,
       host: {
         signal: life.signal,
+        platform: desk ? 'Desktop' : 'Android',
         keyboardAndMouse: desk,
         assets: {
           readText: async name => new TextDecoder().decode(packed[name]),
@@ -576,7 +577,7 @@ test('the names of a page are there, and what a player cannot do says so', async
     [true, false]
   );
   assert.deepEqual([window.navigator.maxTouchPoints, window.navigator.onLine], [1, false]);
-  assert.match(window.navigator.userAgent, /Mobile/);
+  assert.equal(window.navigator.userAgent, 'EgretPlayer (Android; Mobile)');
   assert.match(window.navigator.language, /^[a-z]{2}/);
   const canvas = document.createElement('CANVAS');
   assert.ok(canvas instanceof window.HTMLCanvasElement && canvas.getContext('2d').fillRect);
@@ -610,7 +611,7 @@ test('the names of a page are there, and what a player cannot do says so', async
   assert.deepEqual([window.sessionStorage.getItem('kept'), window.localStorage.getItem('kept')], [null, 'yes']);
   const { window: big } = await page(t, { desk: true });
   assert.deepEqual([big.navigator.maxTouchPoints, big.matchMedia('(pointer: fine)').matches], [0, true]);
-  assert.match(big.navigator.userAgent, /Desktop/);
+  assert.equal(big.navigator.userAgent, 'EgretPlayer (Desktop)');
   life.abort();
   assert.deepEqual(log, []);
 });

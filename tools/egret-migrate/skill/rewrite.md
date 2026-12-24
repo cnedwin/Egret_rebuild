@@ -465,7 +465,7 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | `egret.WebSocket`, `TYPE_BINARY` | `const socket = new WebSocket(url)`, `socket.binaryType = 'arraybuffer'`, `socket.onmessage = ({ data }) => {}`, `socket.send(bytes)`. The same in a mini game and in a native package, by the rules of `fetch` |
 | `ByteArray` | `const view = new DataView(buffer)`, `view.getInt32(0)`, with the high byte first as before. `readUTF()`: `getUint16(at)` says how many bytes follow, for `new TextDecoder().decode(bytes)` |
 | `egret.XML.parse(text)` | `new DOMParser().parseFromString(text, 'text/xml')`. A mini game and a native package have none: turn the XML into JSON beforehand |
-| `Capabilities.language`, `os`, `runtimeType` | `navigator.language`, `/Android/.test(navigator.userAgent)`, `'wx' in window` |
+| `Capabilities.language`, `os`, `runtimeType` | `navigator.language`, `/Android/.test(navigator.userAgent)`, which in a native app names Android, iOS, HarmonyOS or Desktop, `'wx' in window` |
 | `Point.distance(a, b)`, `Rectangle` | `Math.hypot(a.x - b.x, a.y - b.y)`, plain objects |
 | `egret.getDefinitionByName(name)`, `getQualifiedClassName(view)` | `const VIEWS = { BattleView: openBattle }`, then `VIEWS[name]()`; `view.name = 'BattleView'` |
 | `egret.getOption('seed')` | `new URLSearchParams(location.search).get('seed')` |

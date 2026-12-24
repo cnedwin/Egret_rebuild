@@ -675,8 +675,8 @@ export async function createWingPorts(
   const navigator = {
     maxTouchPoints: desk ? 0 : 1,
     userActivation: { hasBeenActive: false },
-    // A page that asks here whether it is on a phone looks for this word.
-    userAgent: 'EgretPlayer (' + (desk ? 'Desktop' : 'Mobile') + ')',
+    // A page that asks here whether it is on a phone, or on which, looks for these words.
+    userAgent: `EgretPlayer (${desk ? 'Desktop' : [host?.platform, 'Mobile'].filter(Boolean).join('; ')})`,
     get language() {
       try {
         return Intl.DateTimeFormat().resolvedOptions().locale || 'en';
