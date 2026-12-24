@@ -6,9 +6,9 @@ triggers: [maxFramePageBytes, maxReadyPageBytes, FRAME_IMAGE_BUDGET, WEBGL2_OUT_
 local: [canvas, engineOptions]
 baseline: 7.5.0
 evidence:
-  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/shared-render-profile-contract.md, line: 213, commit: e9dad73e82a92044c30dd7993cd1b2c150b12914, pin: e9dad73e82a92044c30dd7993cd1b2c150b12914 }
-  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/webgl2/WebGL2Host.ts, line: 1, commit: e9dad73e82a92044c30dd7993cd1b2c150b12914, pin: e9dad73e82a92044c30dd7993cd1b2c150b12914 }
-engine: e9dad73e82a92044c30dd7993cd1b2c150b12914
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/shared-render-profile-contract.md, line: 213, commit: 06247a3d7f498a855988d165e77d0b2f3ae343e9, pin: 06247a3d7f498a855988d165e77d0b2f3ae343e9 }
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/webgl2/WebGL2Host.ts, line: 1, commit: 06247a3d7f498a855988d165e77d0b2f3ae343e9, pin: 06247a3d7f498a855988d165e77d0b2f3ae343e9 }
+engine: 06247a3d7f498a855988d165e77d0b2f3ae343e9
 ---
 
 # Many large pictures in one frame: what the device keeps, and what happens when it has no room
