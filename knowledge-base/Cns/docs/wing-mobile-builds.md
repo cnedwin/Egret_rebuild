@@ -134,6 +134,12 @@ TestFlight 验收需要实际安装。先安装 A，创建存档并关闭游戏�
 
 **名字。** `@egret/2d` 和 `@egret/3d` 的名字全部可用。其中少数是只有网页才能做的事，例如 `createTouchButton`、`createBrowserVideo` 和 `createBrowserStatsPanel`。调用时会抛出 `NotSupportedError`，说明该改用什么，例如 `game.touchButton()`。
 
+**网页里的名字。** 脚本在网页里能直接用的名字在这里同样可用，写不写 `window.` 都行：`document`、`navigator`、`location`、`localStorage`、`sessionStorage`、`matchMedia`、`fetch`、`WebSocket`、`URL`、`Event`、`Audio`、`Image`、`Path2D`、`TextEncoder`、`atob`、`createImageBitmap`、`requestAnimationFrame`、各种定时器等。没有 `crypto`、`Blob`、`OffscreenCanvas`、`XMLHttpRequest`、`Worker` 和 `indexedDB`，使用前请先用 `typeof` 判断。播放器只显示舞台，游戏加进 `document.body` 的内容不显示，日志会提示一次。`document.createElement` 只能创建画布、图片、声音和链接，创建其他元素会报错。
+
+**画布。** 游戏自己画的画布与网页上画出来的一致，路径、描边、渐变、图案、阴影、裁剪、混合方式、`blur()`、图片和文字都支持，可以交给 `browser.textureFromCanvas`。画布单边最多 4,096 像素，总共最多 400 万像素。混合方式 `hue`、`saturation`、`color` 和 `luminosity`，`oklch()` 之类的颜色写法，以及 `toBlob` 会抛出 `NotSupportedError`。像素由脚本逐个计算，没有显卡加速。在 Apple M4 Pro 上填满 1,280 × 720 像素最多用 18 毫秒；换成 iOS 那样不带编译器的脚本引擎，画这么大的渐变约需 200 毫秒，把一张图片放大到这么大约需 500 毫秒。请在载入场景时画一次，之后重复使用。
+
+**服务器。** `fetch` 可以读取包内文件和 `data:` 地址。只有安装包列出了某个服务器的来源，才能用 `fetch` 和 `WebSocket` 访问它。iOS 包列出 `native/ios/network.json` 里的来源，其他平台只列出[数值更新](#可选的数值更新)用的来源。访问其他服务器时，请求会失败，`WebSocket` 以 1006 关闭，与网页连不上服务器时一样，游戏继续运行。只能使用 `https:` 和 `wss:`，不支持子协议。
+
 **字体。** 文字用设备自带的字体测量和绘制，因此 `createSkinUi` 不需要 `measureText`。iOS 和 PC 从 `fontFamily` 列表里取系统已有的第一个字体。在 PC 上，装有 Arial 时 `system-ui` 就是 Arial，而网页用的是系统界面字体，所以断行的位置可能不同。Android 和鸿蒙把整串列表当作一个字体名查找，找不到时使用默认字体。需要各端字形一致时，请使用位图字体。
 
 **输入框。** 在手机上，输入框打开设备自己的文字编辑器，并显示其中输入的内容。该编辑器不能隐藏文字，所以带 `password` 的输入框不会打开，原因由 `onError` 告知。在 PC 上，键盘直接向输入框打字：方向键、Home 和 End 移动光标，按住 Shift 选取，Backspace 和 Delete 删除，点击放置光标，拖动选取。单行输入框按回车完成，按 Escape 取消。PC 游戏目前还收不到输入法和剪贴板的内容，因此玩家不能在其中输入中文。

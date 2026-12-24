@@ -625,3 +625,48 @@ test('a game made for one orientation is drawn and pressed as the native host ho
   assert.ok(plain.bytes.length>24);
   for (const orientation of ['any','landscape','portrait']) assert.deepEqual(await run({orientation}),plain,orientation);
 });
+
+test('the window hears of a touch before the canvas and after it, and each of them can keep it from the rest',async()=>{
+  const told=[],page={keep:undefined};
+  const {open} = fixture('2d',async({play,hostPorts})=>{
+    const hear = place => event => {
+      told.push([place,event.type,event.stopped].join(' ').trim());
+      if (page.keep===place) event.stopPropagation();
+    };
+    hostPorts.events = {capture:hear('before'),emit(type,event){if(type!=='tick')hear('after')(event);}};
+    hostPorts.canvas.addEventListener('pointerdown',event=>{
+      hear('canvas')(event);
+      if (page.keep==='now') event.stopImmediatePropagation();
+    });
+    hostPorts.canvas.addEventListener('pointerdown',hear('canvas too'));
+    await play(design);
+  });
+  const game = await open();
+  const touch = keep => {
+    page.keep = keep;
+    game.input({type:'down',id:1,x:5,y:5,dx:0,dy:0});
+    page.keep = undefined;
+    game.input({type:'cancel',id:1,x:5,y:5,dx:0,dy:0});
+    return told.splice(0).filter(line=>line.includes('pointerdown')).map(line=>line.replace(' pointerdown',''));
+  };
+  try {
+    assert.deepEqual(touch(),['before','canvas','canvas too','after']);
+    assert.deepEqual(touch('before'),['before']);
+    assert.deepEqual(touch('canvas'),['before','canvas','canvas too here']);
+    assert.deepEqual(touch('now'),['before','canvas']);
+  } finally {await game.close();}
+});
+
+test('a game reaches the network of a player that reports one, and none of a player that does not',async()=>{
+  const network = {request(){},connect(){},
+    capabilities:async()=>({httpMethods:['GET','POST'],httpHeaders:true,webSocket:true,webSocketRedirects:'reject'})};
+  for (const reported of [true,false]) {
+    let services;
+    const {open,host} = fixture('2d',async session=>{services=session.services;await session.play(design);});
+    if (reported) Object.assign(host,{network,sharedGameCapabilities:[...host.sharedGameCapabilities,'network']});
+    const game = await open();
+    try {
+      assert.equal(services.network,reported?network:undefined);
+    } finally {await game.close();}
+  }
+});

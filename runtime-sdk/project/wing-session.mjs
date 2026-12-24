@@ -55,16 +55,21 @@ function inputSurface(width, height, ports, pointer = 'touch') {
     listeners.get(type).delete(callback);
     held.signal?.removeEventListener('abort', held.cancel);
   }
+  // The window hears of what happens to the canvas after it, and those of its listeners that ask for `capture` before.
+  // `stopped` is 'here' for an event that goes no further than those who hear it, and 'now' for one that goes nowhere.
   function emit(type, sample) {
-    const event = {type, target:surface, currentTarget:surface, defaultPrevented:false,
-      preventDefault(){this.defaultPrevented = true;}, ...sample};
-    for (const [callback, record] of [...(listeners.get(type) ?? [])]) {
+    const event = {type, target:surface, currentTarget:surface, defaultPrevented:false, stopped:undefined,
+      preventDefault(){this.defaultPrevented = true;}, stopPropagation(){this.stopped ??= 'here';},
+      stopImmediatePropagation(){this.stopped = 'now';}, ...sample};
+    ports.events?.capture?.(event);
+    for (const [callback, record] of event.stopped ? [] : [...(listeners.get(type) ?? [])]) {
+      if (event.stopped === 'now') break;
       if (listeners.get(type)?.get(callback) !== record) continue;
       if (record.once) removeEventListener(type, callback);
       if (typeof callback === 'function') callback.call(surface, event);
       else callback.handleEvent(event);
     }
-    ports.events?.emit(type,event);
+    if (!event.stopped) ports.events?.emit(type,event);
     return event;
   }
   const surface = {
@@ -187,7 +192,8 @@ async function run(host, services, {width,height,mode,background = 0,start}, wor
     else services.state({wingLog:{level,message:String(error).slice(0,1024)}});
   }
   const {pointer,createAtlasLabel} = services.views;
-  const measureText = wingMeasureText(services.raster,density);
+  // The canvases that the game paints on measure words as its labels do.
+  const measureText = hostPorts.measureText = wingMeasureText(services.raster,density);
   const textInputs = wingTextInputs({stage:services.engine.stage,scope:services.views.scope,pointer,createAtlasLabel,measureText,
     graphemes:services.raster.graphemes,keys:desk,report,
     editText:host.sharedGameCapabilities?.includes('host.textEditor') ? services.editText : undefined});
@@ -364,7 +370,8 @@ export async function openWingGame(host, project, options = {}) {
       return run(host,services,project,world,frames,media);
     }
   }, host, {
-    ...options, subtreeEffects:true,
+    // What the player can do besides is there for the game too, such as the network of a package that lists its servers.
+    ...options, capabilities:options.capabilities ?? host.sharedGameCapabilities, subtreeEffects:true,
     ...(mode === '3d' && {world3D:{kind:'native',compose:current => world.compose(current)}})
   });
   const currentPages = () => frames.blend.pages(game.currentPages());

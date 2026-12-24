@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/server/native-codec.mjs",
+      "originRole": "First-party Wing compiler and platform adapters for local game code, assets and effects. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/native-events.mjs",
+      "originRole": "First-party Wing compiler and platform adapters for local game code, assets and effects. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/native-network.mjs",
+      "originRole": "First-party Wing compiler and platform adapters for local game code, assets and effects. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/native-paint.mjs",
+      "originRole": "First-party Wing compiler and platform adapters for local game code, assets and effects. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/native-path.mjs",
+      "originRole": "First-party Wing compiler and platform adapters for local game code, assets and effects. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/native-png.mjs",
+      "originRole": "First-party Wing compiler and platform adapters for local game code, assets and effects. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/native-url.mjs",
+      "originRole": "First-party Wing compiler and platform adapters for local game code, assets and effects. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/native-canvas.test.mjs",
+      "originRole": "First-party Regression controls for native mobile publishing, Wing sessions, asset preparation and host boundaries. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/native-page.test.mjs",
+      "originRole": "First-party Regression controls for native mobile publishing, Wing sessions, asset preparation and host boundaries. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

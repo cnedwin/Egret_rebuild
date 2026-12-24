@@ -160,7 +160,7 @@ function splitText(text, entries, prefix, first) {
 }
 
 const portNames =
-  'window, globalThis, document, navigator, localStorage, location, CustomEvent, URL, URLSearchParams, Audio, Image, ImageData, HTMLCanvasElement, ResizeObserver, matchMedia, createImageBitmap, fetch, requestAnimationFrame, cancelAnimationFrame, setInterval, clearInterval, structuredClone, console';
+  'window, globalThis, document, navigator, localStorage, sessionStorage, location, Event, CustomEvent, EventTarget, URL, URLSearchParams, WebSocket, TextEncoder, TextDecoder, atob, btoa, Audio, HTMLAudioElement, Image, HTMLImageElement, ImageData, HTMLCanvasElement, Path2D, ResizeObserver, matchMedia, createImageBitmap, fetch, requestAnimationFrame, cancelAnimationFrame, setInterval, clearInterval, structuredClone, console';
 
 // What a game has under these names comes from its `window` too, as in a page.
 const windowNames =
@@ -241,21 +241,26 @@ function launchModule(source, settings, tuningSpec, bootFiles) {
   return Buffer.from(result);
 }
 
+/** A module of the package, and each that it imports from beside it, read one after another. */
+function withImports(entries, name, read) {
+  if (Object.hasOwn(entries, name)) return;
+  entries[name] = read(name);
+  for (const [, next] of entries[name].toString().matchAll(/ from '\.\/([\w-]+\.mjs)';/g))
+    withImports(entries, next, read);
+}
+
 export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVersion, rsdkRoot, tuningSpec }, target) {
   if (!['ios', 'android', 'harmonyos', 'pc'].includes(target)) throw new Error('未知移动平台');
   const dir = fs.realpathSync.native(projectDir);
   const runtime = path.join(rsdkRoot ?? path.resolve(import.meta.dirname, '../..'), 'runtime-sdk/project');
-  // The session of the chosen build kit, with each module that it imports from beside it.
-  const modules = ['wing-session.mjs'];
   const entries = Object.create(null);
-  for (const file of modules) {
+  // The session is that of the chosen build kit.
+  withImports(entries, 'wing-session.mjs', file => {
     const full = path.join(runtime, file);
     if (!fs.lstatSync(full, { throwIfNoEntry: false })?.isFile() || !fs.readdirSync(runtime).includes(file))
       throw new Error('请安装含 Wing 原生运行时的 RSDK 构建套件。缺少 ' + file);
-    entries[file] = fs.readFileSync(full);
-    for (const [, name] of entries[file].toString().matchAll(/ from '\.\/([\w-]+\.mjs)';/g))
-      if (!modules.includes(name)) modules.push(name);
-  }
+    return fs.readFileSync(full);
+  });
   validateMetadata(dir);
   const { surfacePlayers = [], wingCapabilities } = await import(
     pathToFileURL(path.join(runtime, 'wing-profile.mjs')).href
@@ -345,9 +350,10 @@ export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVers
       ''
     ].join('\n')
   );
-  entries['wing-ports.mjs'] = fs.readFileSync(new URL('./native-ports.mjs', import.meta.url));
-  entries['native-stems.mjs'] = fs.readFileSync(new URL('./native-stems.mjs', import.meta.url));
-  entries['native-surface.mjs'] = fs.readFileSync(new URL('./native-surface.mjs', import.meta.url));
+  // The page that the game sees, which it has under another name in the package.
+  withImports(entries, 'wing-ports.mjs', file =>
+    fs.readFileSync(new URL(file === 'wing-ports.mjs' ? './native-ports.mjs' : './' + file, import.meta.url))
+  );
   const inventory = Object.keys(entries)
     .sort()
     .map(file => [file, entries[file].length, sha(entries[file])]);
