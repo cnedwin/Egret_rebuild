@@ -7,7 +7,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { Worker, parentPort, workerData } from 'node:worker_threads';
 import { pictureSize } from './art-weight.mjs';
-import { createOpenDataRealm, openDataPackageProblem } from './weapp-open-data.mjs';
+import { createOpenDataRealm, openDataPackageProblem, savedScores } from './weapp-open-data.mjs';
 import { unzipSync, strFromU8 } from 'fflate';
 
 export function generateEgret7WeappAdapterJs(platform = 'wechat') {
@@ -1415,6 +1415,7 @@ async function runWeappSandbox(zipBuffer, platform) {
     ...(ranking && {
       getOpenDataContext: () => ({ canvas: ranking.shown, postMessage: message => ranking.postMessage(message) })
     }),
+    ...savedScores(douyin ? 'tt' : 'wx', text => rankingWarnings.push(text)),
     arrayBufferToBase64: bytes => Buffer.from(bytes).toString('base64'),
     // Check local clip resolution without decoding or playing audio.
     createInnerAudioContext() {

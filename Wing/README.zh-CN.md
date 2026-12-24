@@ -301,6 +301,38 @@ node bin/wing-wechat.mjs five-lanterns --open
 - 微信导出层按胶囊下方的可用区域等比显示，触点使用同一块区域。按宿主能力接入存档、前后台切换、触点取消、分享菜单与短振动。画面、声音、性能与生命周期仍需在手机上验收。没有激励广告单元时，备用逻辑会直接发奖，发行前请核对。
 - **铺满整个窗口。** 给 `wingPlay` 加上选项 `wholeWindow: true`，二维游戏在微信和抖音小游戏里就按自己的 `fit` 使用整个窗口，和在网页里一样，窗口改变大小或手机转向时也跟着变。`fit` 写 `'expand'` 或四种以 `fixed` 开头的方式时，画面和触点到达窗口四边。重要内容请放在 `game.safe` 里，它会让开刘海、底部横条和胶囊。窗口宽大于高时，它或者让开胶囊下沿以上的整条区域，或者让开胶囊左沿以右的区域并在左边留出同样的宽度，取剩余面积更大的那种。不写 `fit` 或写 `'contain'` 时，游戏保持设计比例，在窗口中居中显示，胶囊可能盖住它的一角。启动时窗口如果还没转到导出包要求的方向，游戏最多等一秒。画面的像素数与它在屏幕上占的像素数相同，上限是设计尺寸每个单位 4 个像素、总共约 560 万个，另外写了 `portrait` 时两套设计都不能超过这个上限。这个密度一直用到游戏重新启动。因此窗口之后改变大小时，画面可能不如启动时清晰。窗口变得长很多或宽很多时，例如折叠手机合上之后，可能留出黑边。这个选项在网页、单文件网页、桌面应用和原生包里没有区别，三维游戏仍像以前一样避开胶囊显示。发布面板里的「试玩与安全区」也是网页，横屏时画上去的胶囊会盖住 `game.safe` 的一角，导出的小游戏里不会这样。
 
+**显示好友排行。** 微信和抖音的好友排行由游戏之外的一小段程序绘制，它叫开放数据域，只有它能读到好友的成绩。把这段程序放在工程的 `minigame/openDataContext/` 里，入口是 `index.js`。两种导出都会把它放进包的根目录，计入主包大小，并写进 `game.json`；预览、上传和检查时也一样带上。平台不能运行的写法，例如语法错误、`window`、`wx.request`，会让导出停下来，并报出文件和行号。沙盒检查会运行这段程序，给它发消息，报出其中的错误。
+
+先放两个文件。[`index.js`](../tools/egret-migrate/rewrite/template-friends/minigame/openDataContext/index.js) 按成绩列出好友。[`shared-canvas.ts`](../tools/egret-migrate/rewrite/kit/shared-canvas.ts) 放进 `src/`，它把这段程序的画布显示在游戏里，清晰度和所在位置的像素一致。窗口大小变了，会再发一次同样的消息，让程序重画。
+
+```ts
+import { wingPlay } from '@egret/wing/runtime';
+import { drawSharedCanvas, showSharedCanvas } from './shared-canvas.ts';
+
+declare const wx: any;
+
+await wingPlay({
+  width: 720,
+  height: 1280,
+  onFrameTiming: drawSharedCanvas,
+  setup(game) {
+    // 好友看到的是这里保存的成绩。抖音的同名接口在 `tt` 里。
+    if (typeof wx !== 'undefined') wx.setUserCloudStorage({ KVDataList: [{ key: 'score', value: '128' }] });
+    // 位置的单位和 `game.ui` 相同。游戏画在这里的内容会被盖住，所以按钮放在它外面。
+    const board = showSharedCanvas(game, {
+      ...{ x: 80, y: 160, width: 560, height: 760 },
+      message: { command: 'open', key: 'score', title: '好友排行' }
+    });
+    game.onTap(game.text('下一页', { x: 260, y: 980 }), () => board.post({ command: 'next' }));
+    game.onTap(game.text('关闭', { x: 460, y: 980 }), () => board.dispose());
+  }
+});
+```
+
+- 三维游戏用 `wingPlay3d`，并把 `shared-canvas.ts` 里的 `'@egret/2d'` 改成 `'@egret/3d'`。
+- 网页里没有这张画布，也没有好友。游戏照常运行，控制台提示一次。
+- 真实的排行要在手机上和玩过的好友一起看。发布到抖音之前，请先对照抖音当前的文档核对这几个接口。
+
 **安排首屏与后续关卡。** 先按默认设置导出，在加载计划面板或 CLI、MCP 返回的 `inspection.loading` 查看结果。Wing 读取代码里直接写明的场景注册与启动调用、levels 或 stages 表的首行及资源字段、布局图片，以及 `assets/levels/<id>/` 和 `assets/stages/<id>/` 两种目录。共享资源和无法归类的文件保留在启动组。静态分析无法推断所有动态拼接的路径，遇到这类场景可在项目根目录添加 `wechat.loading.json`，把示例里的槽位和路径替换成随包导出的资源。
 
 ```json

@@ -300,6 +300,38 @@ The default only checks. `--build` refreshes the folder and `--open` also asks D
 - The WeChat target fits the screen below the capsule and maps touches to the same rectangle. It connects storage, hide/show, input cancellation, sharing and short vibration where available. Verify platform-specific rendering, sound, performance and lifecycle on a device. Without a rewarded ad unit, the local fallback grants the reward. Check this before distribution.
 - **Fill the whole window.** Give `wingPlay` the option `wholeWindow: true` and a 2D game takes the whole window of a WeChat or Douyin mini-game by its own `fit`, as in a page, and follows the window when it changes size or turns. With `fit: 'expand'` or one of the four `fixed` fits, the picture and the touches reach every edge. Keep what matters inside `game.safe`, which clears the notch, the home bar and the capsule. In a window wider than tall it leaves out either all that is above the lower edge of the capsule, or all that is beyond its left edge and as much on the other side, whichever leaves more of the window. Without a `fit`, or with `'contain'`, the game keeps the shape of its design in the middle of the window, where the capsule can cover a corner of it. A game that starts before its window has turned the way the package asks waits up to a second for that. The picture has as many pixels as it covers on the screen, up to four for each unit of the design and about 5.6 million in all, with room for a second design given as `portrait`. It keeps that density until the game is started again. In a window that changes size later it can look softer, and a window that becomes much longer or wider, as when a phone is folded, can have bars. The option makes no difference in a page, a single-file page, a desktop app or a native package, and a 3D game is shown clear of the capsule as before. The web trial in the publish panel is a page too: in landscape the capsule drawn there covers a corner of `game.safe`, which the real one does not in the exported game.
 
+**Show a ranking of friends.** WeChat and Douyin have it drawn by a small program beside the game, the open data domain, which alone may read what friends have scored. Keep that program in `minigame/openDataContext/` of the project, with `index.js` as its entry. Both exports then hold it at the root of the package, count it in the main package and name it in `game.json`, and previews, uploads and checks have it too. What a platform does not run, such as a syntax error, `window` or `wx.request`, stops the export with the file and the line. The sandbox runs the program, sends it messages and tells of its errors.
+
+Begin with two files. [`index.js`](../tools/egret-migrate/rewrite/template-friends/minigame/openDataContext/index.js) lists friends by their scores. [`shared-canvas.ts`](../tools/egret-migrate/rewrite/kit/shared-canvas.ts) goes to `src/` and shows the canvas of that program in the game, as sharp as its place on the screen. When the window changes its size, the message is sent again and the program draws anew.
+
+```ts
+import { wingPlay } from '@egret/wing/runtime';
+import { drawSharedCanvas, showSharedCanvas } from './shared-canvas.ts';
+
+declare const wx: any;
+
+await wingPlay({
+  width: 720,
+  height: 1280,
+  onFrameTiming: drawSharedCanvas,
+  setup(game) {
+    // Friends see what is saved here. Douyin has the same call in `tt`.
+    if (typeof wx !== 'undefined') wx.setUserCloudStorage({ KVDataList: [{ key: 'score', value: '128' }] });
+    // Its place is in units of `game.ui`. It covers what the game draws there, so the buttons are beside it.
+    const board = showSharedCanvas(game, {
+      ...{ x: 80, y: 160, width: 560, height: 760 },
+      message: { command: 'open', key: 'score', title: '好友排行' }
+    });
+    game.onTap(game.text('Next', { x: 260, y: 980 }), () => board.post({ command: 'next' }));
+    game.onTap(game.text('Close', { x: 460, y: 980 }), () => board.dispose());
+  }
+});
+```
+
+- In a 3D game, use `wingPlay3d` and change the import in `shared-canvas.ts` from `'@egret/2d'` to `'@egret/3d'`.
+- A page has no such canvas and no friends. The game goes on without them, and the console says so once.
+- See the real ranking on a phone, with friends who have played. Before a Douyin release, compare the calls with the current documents of Douyin.
+
 **Plan the first screen and later stages.** Start with the default export. Check the loading panel or `inspection.loading` in the CLI or MCP response. Wing reads literal scene registrations and start calls, the first row and resource fields of the levels or stages tables, layout sprites and the `assets/levels/<id>/` and `assets/stages/<id>/` conventions. Shared resources and unclassified files stay in the startup group. Static analysis cannot predict all computed paths. For dynamic scenes, add an optional `wechat.loading.json` beside the project files. Replace the example slot IDs and paths with resources that ship.
 
 ```json

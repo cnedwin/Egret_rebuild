@@ -8,6 +8,8 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { checkProjectEngineUse } from '../server/engine-check.mjs';
+import { packEngineKnowledge, writeEngineKnowledge } from '../server/engine-knowledge.mjs';
 import { exportProjectSourceZip, exportWechatMiniGameZip } from '../server/exporter.mjs';
 import { verifyWeappBundleInJsvmSandbox as verify } from '../server/weapp-adapter.mjs';
 import { prepareWechat } from '../server/weapp-delivery.mjs';
@@ -280,6 +282,26 @@ test('a program that does not draw again on a canvas of another size is told so'
     assert.deepEqual((await verify(pack(answer(body), 'wechat'))).warnings, []);
 });
 
+test('a score that the game keeps for friends is taken as words, by either platform and without a program too', async t => {
+  const save = (value, more = '') =>
+    `(globalThis.wx ?? globalThis.tt).setUserCloudStorage({ KVDataList: [{ key: 'score', value: ${value} }] ${more} });`;
+  const kept = project(t, {}, save('String(16)', ', success: () => { globalThis.isKept = true; }')).dir;
+  for (const platform of platforms) {
+    const report = await verify(pack(kept, platform), platform);
+    assert.deepEqual([report.ok, report.errors, report.warnings], [true, [], []]);
+  }
+  const { warnings } = await verify(pack(project(t, {}, save('16')).dir, 'douyin'), 'douyin');
+  assert.match(warnings.join('\n'), /^tt\.setUserCloudStorage 只保存文字：.*String\(score\)。$/);
+});
+
+test('a ranking that the game has closed is not asked to draw again by that word', async t => {
+  const body =
+    'const ranking = globalThis.wx.getOpenDataContext(); for (const command of ["open", "close"]) ranking.postMessage({ command });';
+  const report = await verify(pack(project(t, { 'index.js': program, 'art/icon.png': picture }, body).dir, 'wechat'));
+  assert.deepEqual([report.ok, report.warnings], [true, []]);
+  assert.deepEqual(report.openData, { root: 'openDataContext', listens: true, messages: 2, drawn: true });
+});
+
 test('a program that fails is told of by its file and line, and the game may only show its canvas', async t => {
   const failing = program.replace("'open') return", "'open') return void 0;\n  return missing(message); return");
   const { dir } = project(t, { 'index.js': failing, 'art/icon.png': picture }, showing.replace('API', 'wx'));
@@ -346,4 +368,43 @@ test('a game that shows a ranking without a program for it is told where to put 
     []
   );
   assert.equal(answered.report.openData.messages, 1);
+});
+
+test('a game of Wing, flat or in 3D, shows a ranking with the two files that an AI and the README are given', async t => {
+  const packed = project(t).dir;
+  // A Wing without a checkout beside it has them too.
+  packEngineKnowledge(packed);
+  for (const mode of ['2d', '3d']) {
+    const { dir, put } = project(t);
+    const guide = path.join(dir, 'guide');
+    const { written } = writeEngineKnowledge(guide, { mode, root: mode === '3d' ? packed : undefined });
+    const files = {
+      'openDataContext/index.js': 'minigame/openDataContext/index.js',
+      'shared-canvas.ts': 'src/shared-canvas.ts'
+    };
+    const index = fs.readFileSync(path.join(guide, 'README.md'), 'utf8');
+    for (const [name, place] of Object.entries(files)) {
+      assert.ok(written.includes('friends/' + name));
+      assert.ok(index.includes(`\`friends/${name}\` to \`${place}\``), index);
+      put(place, fs.readFileSync(path.join(guide, 'friends', name)));
+    }
+    assert.match(fs.readFileSync(path.join(dir, 'src/shared-canvas.ts'), 'utf8'), new RegExp(`from '@egret/${mode}'`));
+    fs.rmSync(guide, { recursive: true });
+    // The program of the README, in the language of the page that it stands on.
+    for (const page of ['README.md', 'README.zh-CN.md']) {
+      const code = /```ts\n([^`]*showSharedCanvas[^]*?)```/.exec(fs.readFileSync(path.join(wing, page), 'utf8'))[1];
+      put('src/main.ts', mode === '3d' ? code.replaceAll('wingPlay', 'wingPlay3d') : code);
+      put('wing.project.json', JSON.stringify({ id: 'test-ranking', title: 'Ranking', mode, aspect: '9:16' }));
+      if (page === 'README.md') {
+        const checked = await checkProjectEngineUse(dir);
+        assert.deepEqual(checked, { checked: true, problems: [] });
+      }
+      for (const platform of platforms) {
+        const report = await verify(pack(dir, platform), platform);
+        assert.equal(report.ok, true, JSON.stringify(report.errors));
+        assert.deepEqual(report.warnings, []);
+        assert.deepEqual(report.openData, { root: 'openDataContext', listens: true, messages: 1, drawn: true });
+      }
+    }
+  }
 });

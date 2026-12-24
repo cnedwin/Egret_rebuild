@@ -321,6 +321,32 @@ export function openDataPackageProblem(root, paths, parts) {
 }
 
 /**
+ * The calls of a simulated platform that keep a score where friends see it, which the game has and this program too.
+ * Nothing is kept. A score that is no word, which the platforms refuse, is told of with `warn`.
+ */
+export function savedScores(host, warn, later = work => void setTimeout(work, 0)) {
+  const isWord = value => typeof value === 'string';
+  const call = isRight => given => {
+    const answer = { errMsg: isRight(given) ? 'ok' : 'fail' };
+    if (answer.errMsg !== 'ok')
+      warn(
+        `${host}.setUserCloudStorage 只保存文字：KVDataList 里每一项的 key 和 value 都要是字符串，例如 String(score)。`
+      );
+    if (!given?.success && !given?.fail && !given?.complete) return Promise.resolve(answer);
+    later(() => {
+      given[answer.errMsg === 'ok' ? 'success' : 'fail']?.(answer);
+      given.complete?.(answer);
+    });
+  };
+  return {
+    setUserCloudStorage: call(
+      given => Array.isArray(given?.KVDataList) && given.KVDataList.every(one => isWord(one?.key) && isWord(one.value))
+    ),
+    removeUserCloudStorage: call(() => true)
+  };
+}
+
+/**
  * The open data domain of a simulated platform: the program of a package in a realm of its own, with the calls that the
  * platform documents for it. `shown` is its canvas as the game has it. Nothing here is drawn or asked of a network.
  */
@@ -332,7 +358,8 @@ export function createOpenDataRealm({ entries, root, douyin, width, height, pen,
   const unknown = new Set();
   let nextFrame = 0;
   let messages = 0;
-  let last = { command: 'open' };
+  /** The first messages that this program was sent, each once. */
+  const sent = new Map();
   let drawn = false;
   let probing = false;
   // The size belongs to the game, and a new one empties the canvas.
@@ -376,7 +403,6 @@ export function createOpenDataRealm({ entries, root, douyin, width, height, pen,
     }));
     later(() => (given?.success?.({ data, errMsg: 'ok' }), given?.complete?.({ data })));
   };
-  const kept = given => later(() => (given?.success?.({ KVDataList: [], errMsg: 'ok' }), given?.complete?.({})));
   const info = () => ({
     windowWidth: width,
     windowHeight: height,
@@ -425,9 +451,9 @@ export function createOpenDataRealm({ entries, root, douyin, width, height, pen,
       ),
     [douyin ? 'getCloudStorageByRelation' : 'getFriendCloudStorage']: scores,
     ...(douyin ? {} : { getGroupCloudStorage: scores }),
-    getUserCloudStorage: kept,
-    setUserCloudStorage: kept,
-    removeUserCloudStorage: kept
+    getUserCloudStorage: given =>
+      later(() => (given?.success?.({ KVDataList: [], errMsg: 'ok' }), given?.complete?.({}))),
+    ...savedScores(douyin ? 'tt' : 'wx', warn, work => later(work))
   };
   for (const [name, list] of Object.entries(touched)) {
     const word = `Touch${name[0].toUpperCase()}${name.slice(1)}`;
@@ -497,6 +523,7 @@ export function createOpenDataRealm({ entries, root, douyin, width, height, pen,
   const send = message => {
     // The platform hands over a copy.
     const text = JSON.stringify(message ?? null);
+    if (sent.size < 10) sent.set(text, message);
     later(() => {
       for (const handler of heard) run(handler, vm.runInContext('JSON.parse', realm)(text));
     });
@@ -505,7 +532,6 @@ export function createOpenDataRealm({ entries, root, douyin, width, height, pen,
     shown,
     postMessage(message) {
       messages++;
-      last = message;
       send(message);
     },
     /** A frame of this domain, beside one of the game. */
@@ -540,8 +566,11 @@ export function createOpenDataRealm({ entries, root, douyin, width, height, pen,
         // A window that changes its size empties the canvas, and the game says the same once more.
         probing = true;
         shown.width = size.width + 60;
-        send(last);
-        await pass();
+        for (const message of [...sent.values()]) {
+          if (drawn) break;
+          send(message);
+          await pass();
+        }
         if (!drawn)
           warn(
             '窗口大小变化时，共享画布会清空，游戏再发一次同样的消息，好友排行程序没有重画。请在收到消息时按 sharedCanvas 当时的宽高重新画。'

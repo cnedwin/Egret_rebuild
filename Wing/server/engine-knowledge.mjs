@@ -108,6 +108,15 @@ const ENTRY_EXAMPLES = {
   '3d': ['world3d']
 };
 
+/**
+ * A ranking of friends for a mini game, by the names an AI finds in its workspace: the program that draws it, and the
+ * module that shows its canvas in the game. They are the files that Egret Migrate gives a game.
+ */
+const FRIENDS = {
+  'friends/openDataContext/index.js': 'tools/egret-migrate/rewrite/template-friends/minigame/openDataContext/index.js',
+  'friends/shared-canvas.ts': 'tools/egret-migrate/rewrite/kit/shared-canvas.ts'
+};
+
 /** The files of an entry example worth reading: its modules and its English README, not its checks. */
 function entryExampleFiles(root, folder) {
   const dir = path.join(root, 'examples', folder);
@@ -200,6 +209,7 @@ export function packEngineKnowledge(target, root = engineKnowledgeRoot()) {
   // The whole guide: an AI's workspace still takes the cards of CARD_AREAS alone (writeEngineKnowledge).
   for (const name of ['index.txt', 'resolved.json', 'cases.json', 'areas', 'cards']) copy(path.join('guide', name));
   for (const name of GUIDE_TOOLS) copy(path.join('tools', name));
+  for (const name of Object.values(FRIENDS)) copy(name);
   copy(path.join('knowledge-base', 'Cns', 'docs', 'error-codes.md'));
   copy(path.join('knowledge-base', 'en', 'docs', 'api-reference.md'));
 }
@@ -308,7 +318,7 @@ export function recipesFor({ brief = '', mode = '2d', kinds = [] } = {}, cards =
 }
 
 /** What a workspace's `engine/README.md` says: what lies where, and how a game in Wing differs from the guide's. */
-function knowledgeIndex({ mode, docs, entryDocs, examples, entryExamples, cards, recipes }) {
+function knowledgeIndex({ mode, docs, entryDocs, examples, entryExamples, friends, cards, recipes }) {
   const areas = [...new Set(cards.map(card => card.area))];
   return `# Egret Engine 7, for a game in Egret Wing
 
@@ -332,6 +342,10 @@ ${recipes.length ? `\nRecipes that may suit this game: ${recipes.map(card => `\`
 - The guide's commands (\`node vendor/egret.mjs …\`, \`npm test\`, \`verify-game\`) are not available here, nor the examples' \`index.html\` pages and their own canvas: a game in Wing has its stage from \`wingPlay\`. Where an entry's example makes an engine, a scope, a host or a canvas for itself, use \`game.engine\`, \`game.scope\` and \`game.canvas\`, and add what it builds to \`game.world\` or, for screens over the world, \`game.ui\`. Wing checks the code against the engine's declarations and plays the game in a browser, then sends you what it found and pictures of the game.
 - Import what a card, a recipe or a document imports from \`@egret/engine/...\` as it names it: Wing serves every entry a browser game may import from the one engine of the game's mode (\`@egret/engine/ui\`, \`@egret/engine/input\`, \`@egret/engine/web/gamepad\`, \`@egret/engine/bitmapfont\`, \`@egret/engine/video\` and the others), typed, and the game may use all of it. Where a card names \`src/sim\` files, keep the idea: rules apart from the picture, data in tables, the view drawing the state.
 ${
+  friends
+    ? `- **A ranking of friends** in a WeChat or Douyin mini-game is drawn by a small program beside the game, which alone may read what friends have scored. Copy \`friends/openDataContext/index.js\` to \`minigame/openDataContext/index.js\`, where Wing finds it for both platforms, and \`friends/shared-canvas.ts\` to \`src/shared-canvas.ts\`. Give \`${mode === '3d' ? 'wingPlay3d' : 'wingPlay'}\` the option \`onFrameTiming: drawSharedCanvas\`. Where there is a \`wx\`, or a \`tt\` in Douyin, save each best score as words: \`wx.setUserCloudStorage({ KVDataList: [{ key: 'score', value: String(score) }] })\`. Show the ranking with \`const board = showSharedCanvas(game, { x, y, width, height, message: { command: 'open', key: 'score', title: '好友排行' } })\`, its place in units of \`game.ui\`. It covers all that the game draws there, so put the buttons beside it: \`board.post({ command: 'next' })\` and \`'previous'\` turn its pages, \`board.dispose()\` takes it away. The program draws anew at every message, by the size that \`sharedCanvas\` has then: keep that when you change its look. A browser has no such canvas and no friends, so the game must go on without them, and only a phone shows the real ranking.\n`
+    : ''
+}${
   mode === '3d'
     ? `- What \`world3d.md\` imports from \`@egret/engine/world3d\` may be imported so, or from \`'@egret/3d'\`: one engine. Under \`play3d\` the world is already made: add what you build to \`game.scene\`, reach the renderer as \`game.app.renderer\` (its \`postProcess\` sets the mood after \`game.look\`), and call an animation mixer's \`update(dt)\` in \`update\`. \`findGridPath3D\` finds a way across a grid of tiles, for units that walk a map.
 - Your task's section on art says what to build the world's models with and how to look at one while you work. \`examples/models\`, \`tools/model-preview.mjs\` and \`tools/bake-models.mjs\`, which the documents name, are not here.
@@ -418,6 +432,13 @@ export function writeEngineKnowledge(
       )
     : [];
   if (root) copy(path.join(root, 'guide', 'cases.json'), path.join(dir, 'guide', 'cases.json'));
+  const friends =
+    root !== null && Object.entries(FRIENDS).every(([name, file]) => copy(path.join(root, file), path.join(dir, name)));
+  if (friends && mode === '3d') {
+    // One engine: that of a 3D game has all that the module takes.
+    const file = path.join(dir, 'friends', 'shared-canvas.ts');
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace("from '@egret/2d'", "from '@egret/3d'"));
+  }
   const cards = readEngineCards(root);
   for (const card of cards) copy(card.file, path.join(dir, 'guide', 'cards', card.area, card.name));
   const guideFile = engineGuidePath(mode, engineDir);
@@ -427,7 +448,7 @@ export function writeEngineKnowledge(
   }
   fs.writeFileSync(
     path.join(dir, 'README.md'),
-    knowledgeIndex({ mode, docs, entryDocs, examples, entryExamples, cards, recipes: recipes.slice(0, 2) })
+    knowledgeIndex({ mode, docs, entryDocs, examples, entryExamples, friends, cards, recipes: recipes.slice(0, 2) })
   );
   written.push('README.md');
   return {
