@@ -295,6 +295,12 @@ export class PagePreparation2D<R extends object> {
    */
   public holds(needs: readonly SharedPageNeed2D[], waitMs: number): boolean {
     if (waitMs === 0) return false;
+    if (this.heldSince === undefined) {
+      // Most frames name less than that in all, whatever of it is new.
+      let named = 0;
+      for (const need of needs) named += need.bytes;
+      if (named <= LARGE_FRAME_BYTES) return false;
+    }
     const now = this.now(),
       missing = needs.filter(need => need.encoding === 'page' && this.residency.lacks(need));
     let bytes = 0;
