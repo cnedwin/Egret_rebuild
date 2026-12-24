@@ -11,7 +11,7 @@ import unittest
 import zipfile
 
 ENTRY = Path(__file__).with_name("pack.py").resolve()
-VERSION = "1.2.1"
+VERSION = "1.3.0"
 
 
 class PreviewKitTest(unittest.TestCase):
@@ -176,7 +176,7 @@ class PreviewKitTest(unittest.TestCase):
                     self.assertFalse(any("/.sign/" in name or name.endswith(".p12") for name in members))
                     archive.extractall(kit)
                 manifest = json.loads((kit / "kit.json").read_bytes())
-                self.assertEqual(manifest["engineVersion"], "7.4.0")
+                self.assertEqual(manifest["engineVersion"], "7.5.0")
                 self.assertEqual((manifest["platform"], manifest["version"], manifest["sourceCommit"]),
                                  (target, VERSION, commit))
                 for language in ("en", "Cns"):

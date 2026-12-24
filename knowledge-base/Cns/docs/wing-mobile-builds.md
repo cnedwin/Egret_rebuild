@@ -2,7 +2,7 @@
 
 [English](../../en/docs/wing-mobile-builds.md) | 简体中文
 
-本页适用于 [Wing 1.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.7.0)。内置引擎 7.4.0 配套 [RSDK 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.1)。已锁定引擎 7.3.2 的项目请保留 [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0)。已锁定引擎 7.3.1 的项目继续使用 [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1)。打包前核对 `kit.json` 中的 `engineVersion` 是否与项目一致。同机有多个套件时，将 `EGRET_RSDK_ROOT` 指向对应平台解压后含 `kit.json` 的目录。
+本页适用于 [Wing 1.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.7.0)。内置引擎 7.4.0 配套 [RSDK 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.1)。项目选用引擎 7.5.0 时，请改用 [RSDK 1.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.0)。已锁定引擎 7.3.2 的项目请保留 [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0)。已锁定引擎 7.3.1 的项目继续使用 [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1)。打包前核对 `kit.json` 中的 `engineVersion` 是否与项目一致。同机有多个套件时，将 `EGRET_RSDK_ROOT` 指向对应平台解压后含 `kit.json` 的目录。
 
 在 **发布与测试 → 移动应用** 选择已保存且可信的游戏。面板和 CLI 默认使用 **原生发行**。Wing 将入口、模块、布局、素材、调参值和数据表打进可移植的 RSDK 工程。iOS 使用 JavaScriptCore 和 Metal，Android 使用 V8 和 OpenGL ES，鸿蒙使用 JSVM 和 OpenGL ES。原生构建失败时会报错停止，不会自动切换到网页容器。
 
@@ -49,7 +49,7 @@ npm install --prefix work/bundler --ignore-scripts --no-save esbuild@0.28.2
 
 ## PC 包（原型）
 
-**发布与测试** 里移动应用下方的 **PC 版** 是 Wing 1.7.0 的原型功能。将 `EGRET_RSDK_ROOT` 指向包含 `runtime-sdk/desktop` 的完整配套引擎源码目录，按上文步骤完成构建。移动套件不含桌面工具。使用 [桌面宿主 0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1) 时，请选用 `desktop-host-v0.1.1` 标签对应的完整源码，或核对源码摘要与 `desktop-host.json` 一致。与旧版摘要匹配的项目请继续使用 [桌面宿主 0.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.0)。**本机构建** 为 Wing 所在的系统打包已保存的游戏：一个文件夹，里面是游戏的可执行文件、场景和宿主的第三方许可声明，macOS 上则是应用包。`runtime-sdk/desktop/steam.mjs` 把这个文件夹（也可以连同其他系统的包）暂存到本地，供后续通过 SteamCMD 单独上传，并打印 Steamworks 需要的 depot、启动选项和自动云设置。命令行也能完成与 **本机构建** 同样的事：
+**发布与测试** 里移动应用下方的 **PC 版** 是 Wing 1.7.0 的原型功能。将 `EGRET_RSDK_ROOT` 指向包含 `runtime-sdk/desktop` 的完整配套引擎源码目录，按上文步骤完成构建。移动套件不含桌面工具。使用 [桌面宿主 0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0) 时，请选用 `desktop-host-v0.2.0` 标签对应的完整源码，或核对源码摘要与 `desktop-host.json` 一致。与旧版摘要匹配的项目请继续使用 [桌面宿主 0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1)。**本机构建** 为 Wing 所在的系统打包已保存的游戏：一个文件夹，里面是游戏的可执行文件、场景和宿主的第三方许可声明，macOS 上则是应用包。`runtime-sdk/desktop/steam.mjs` 把这个文件夹（也可以连同其他系统的包）暂存到本地，供后续通过 SteamCMD 单独上传，并打印 Steamworks 需要的 depot、启动选项和自动云设置。命令行也能完成与 **本机构建** 同样的事：
 
 ```sh
 egret-wing mobile doctor pc --format folder

@@ -158,9 +158,9 @@ steamcmd +login <账号> +run_app_build "$PWD/work/kite-steam/scripts/app_build_
 
 ## 预构建宿主
 
-[桌面宿主 0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1) 修正了双面材质背面的法线贴图方向。正面看起来凸起的细节，从背面看会呈现为凹陷。计算直接光照、水面折射、薄层透射和平面反射的菲涅耳项时，World3D 着色器先将点积限制在 [0, 1] 范围内。
+[桌面宿主 0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0) 能运行用 `createSkinUi` 做界面的 Wing 游戏。游戏写明后就占满窗口，并跟着窗口改变大小。游戏能收到整只鼠标的操作，玩家可以用系统的输入法输入中文、日文和韩文，也能复制和粘贴。声音的音高、速度和左右在播放中可以改，大段文字不再消失。
 
-使用 `desktop-host-v0.1.1` 标签对应的完整源码，或宿主构建输入与该标签一致的完整源码。在根目录运行 `node runtime-sdk/desktop/release.mjs source`，将版本和摘要与 `desktop-host.json` 核对。若源码摘要与 [桌面宿主 0.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.0) 匹配，请继续使用旧版。两个版本均为未签名原型。
+使用 `desktop-host-v0.2.0` 标签对应的完整源码，或宿主构建输入与该标签一致的完整源码。在根目录运行 `node runtime-sdk/desktop/release.mjs source`，将版本和摘要与 `desktop-host.json` 核对。若源码摘要与[桌面宿主 0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1) 匹配，请继续使用旧版。两个版本均为未签名原型。
 
 玩家的包需要为其系统构建的宿主，而构建宿主需要 Rust，第一次还要几分钟。[`desktop-host-release.yml`](../../.github/workflows/desktop-host-release.yml) 为 Windows x64、Linux x64 和 Apple 芯片的 macOS 构建宿主。遇到标签 `desktop-host-v<版本>`（版本即宿主 `Cargo.toml` 里的版本）时，它把这些宿主发布到该标签的 GitHub 发布页：
 

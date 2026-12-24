@@ -158,9 +158,9 @@ On the Windows development machine on 2026-12-21, the folder Wing wrote for `tid
 
 ## Prebuilt hosts
 
-[Desktop host 0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1) corrects the direction of normal-map detail on back faces. A bump on one side of a double-sided surface appears as a dent on the other. The World3D shaders clamp dot products to [0, 1] before computing Fresnel terms for direct lighting, water refraction, thin transmission and planar reflections.
+[Desktop host 0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0) runs Wing games whose interface is made with `createSkinUi`. A game that asks for it fills the window and follows its size. It is told of the whole mouse, its players type Chinese, Japanese and Korean with the input method of the system, and copy and paste. Sounds change their pitch, speed and pan while they play, and long texts no longer go missing.
 
-Use the full `desktop-host-v0.1.1` checkout or a checkout with identical host build inputs. Run `node runtime-sdk/desktop/release.mjs source` from its root and compare the version and digest with `desktop-host.json`. Keep [Desktop host 0.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.0) for checkouts matching its digest. Both versions are unsigned prototypes.
+Use the full `desktop-host-v0.2.0` checkout or a checkout with identical host build inputs. Run `node runtime-sdk/desktop/release.mjs source` from its root and compare the version and digest with `desktop-host.json`. Keep [Desktop host 0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1) for checkouts matching its digest. Both versions are unsigned prototypes.
 
 A player's package needs a host built for its system, and building one takes Rust, and several minutes the first time. [`desktop-host-release.yml`](../../.github/workflows/desktop-host-release.yml) builds the host for Windows x64, Linux x64 and macOS on Apple silicon. For a tag `desktop-host-v<version>`, whose version is the one in the host's `Cargo.toml`, it publishes them on a GitHub release of that tag:
 
