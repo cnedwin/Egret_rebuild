@@ -321,11 +321,14 @@ export class SkinGroup {
   get members(): readonly SkinRadio[] {
     return [...this.#members.keys()];
   }
-  /** The value of the one that is on. Setting it turns that one on and calls nothing back. */
+  /**
+   * The value of the one that is on. Setting it turns that one on and calls nothing back. Of several with the value it is
+   * the one made last: a panel that is opened again stands beside the old one until that has left.
+   */
   get value(): string | number | undefined {
     return this.members.find(member => member.isOn)?.value;
   }
   set value(value: string | number | undefined) {
-    this.choose(this.members.find(member => member.value === value));
+    this.choose([...this.members].reverse().find(member => member.value === value));
   }
 }

@@ -1550,3 +1550,21 @@ test('SK46 words that fail to be drawn are told, and matter no more once there a
     assert.deepEqual(linesOf(other), ['right']);
   });
 });
+
+// Break caught: a panel opened again while the last one still leaves, and none of its choices marked: the group turned on
+// the button of the panel that leaves.
+test('SK47 a group turns on the button made last, of several with one value', async () =>
+  fixture(async ({ ui, root }) => {
+    const panel = () =>
+      ['red', 'blue'].map((value, i) => ui.radio({ in: root, x: i * 50, y: 0, group: 'paint', value }));
+    const old = panel(),
+      group = ui.group('paint');
+    group.value = 'blue';
+    const again = panel();
+    group.value = 'blue';
+    assert.deepEqual(
+      [...old, ...again].map(one => one.isOn),
+      [false, false, false, true]
+    );
+    assert.equal(group.value, 'blue');
+  }));
