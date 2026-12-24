@@ -83,7 +83,7 @@ test('the advanced native receiver accepts a real EGR6 capture while the baselin
   } finally {await Promise.all([ios.close(),baseline.close()]);}
 });
 
-test('an iOS 2D slot retains its published page across a refused replacement and retries the same capture',async()=>{
+test('a 2D slot of a player that takes the new page first keeps its page across a refusal and retries the same capture',async()=>{
   const page=(source,value)=>({source,slot:1,width:1,height:1,pixels:()=>Uint8Array.of(value,0,0,255)});
   const previous=page({},1),next=page({},2);
   let current=[previous], epoch=0, refused=true, captures=0;
@@ -109,6 +109,31 @@ test('an iOS 2D slot retains its published page across a refused replacement and
     assert.equal(Buffer.from(scene.frame(2)).subarray(0,4).toString(),'EGR6');
     assert.equal(epoch,2);assert.equal(captures,1);
     assert.deepEqual(signals,[['upload',1],['upload',2],['upload',2]]);
+  } finally {await scene.close();}
+});
+
+test('a new scene of an iOS game may take all of the room that the pages of the old one had',async()=>{
+  // As Metal counts them: a page takes its room while another one is in its slot.
+  const pages=new Map(),room=10,held=()=>[...pages.values()].reduce((sum,bytes)=>sum+bytes,0);
+  const page=(slot,width)=>({source:{},slot,width,height:1,pixels:()=>new Uint8Array(width*4).fill(255)});
+  let current=[page(1,1),page(2,4),page(3,5)];
+  const scene=createIosScene({
+    upload(slot,width,height){
+      if(held()+width*height>room)return false;
+      pages.set(slot,width*height);return true;
+    },
+    release:slot=>pages.delete(slot)
+  },async host=>({...await openEffect(host),currentPages:()=>current}));
+  try {
+    await scene.start();
+    assert.equal(scene.publish(),true);
+    current=[page(1,6),page(2,1),page(4,1)];
+    scene.frame(1);
+    assert.deepEqual([...pages],[[1,6],[2,1],[4,1]]);
+    current=[page(1,3),page(2,7)];
+    scene.frame(2);
+    assert.deepEqual([...pages],[[1,3],[2,7]]);
+    assert.equal(held(),room);
   } finally {await scene.close();}
 });
 
