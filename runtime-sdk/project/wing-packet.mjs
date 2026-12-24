@@ -3,8 +3,7 @@
 // has one: it gets all their corners in every frame. A frame that is larger is made smaller here in ways that nobody
 // sees: without what is beside the stage, with colours told once for many corners, and with shapes painted into pages.
 import {EgretError} from '@egret/engine';
-import {outlineOf} from './wing-bake.mjs';
-import {boxOf} from './wing-ground.mjs';
+import {boxOf, outlineOf} from './wing-ground.mjs';
 
 // What a packet takes of a frame: draws, bytes of them, and different stacks of clips that are turned.
 const DRAWS = 4096, BYTES = 24 + DRAWS * 88, TURNED = 128;
