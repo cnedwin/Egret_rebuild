@@ -143,6 +143,8 @@ const isOver = ({ x, y, width, height }: PreparedEffect2D['rect'], w: number, h:
 
 export class SharedWebGL2Shading {
   readonly #host: ShadingHost;
+  /** Draws made without a shader that is fine but waits to be tried, all told. */
+  public heldBack = 0;
   readonly #entries = new Map<string, ShaderEntry>();
   #native: GLNativeSession | undefined;
   #queue: Variant[] = [];
@@ -309,7 +311,10 @@ export class SharedWebGL2Shading {
     }
     // After a loss the sources it may be due to are tried one at a time, to know which it is.
     if (entry.strikes === 0 || entry.finished !== undefined) return true;
-    if (this.#sent.some(({ variant }) => variant !== undefined && variant.jams > 0)) return false;
+    if (this.#sent.some(({ variant }) => variant !== undefined && variant.jams > 0)) {
+      this.heldBack++;
+      return false;
+    }
     const trial = this.#trial;
     if (
       trial === undefined ||
@@ -318,6 +323,7 @@ export class SharedWebGL2Shading {
       trial.used < this.#frame - 1
     )
       this.#trial = entry;
+    if (this.#trial !== entry) this.heldBack++;
     return this.#trial === entry;
   }
   /**

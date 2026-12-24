@@ -57,7 +57,7 @@ enemy.setShaderParameter('progress', 0.4);
 `createShaderMaterial2D(scope, { shader, uniforms, textures })` 和 `createShaderFilter2D(scope, { shader, uniforms, textures, padding })` 随 scope 结束，也可以调用 `dispose()`。
 
 - `uniforms` 按名字读写参数。类型不对或名字不存在时抛出 `SHADER2D_PARAMETER_INVALID`。
-- `setTexture(name, picture)` 更换额外贴图，可以给租约、纹理或图像数据，必须是整张图，不能是图集里的一块。
+- `setTexture(name, picture)` 更换额外贴图，可以给租约、纹理或图像数据，必须是整张图，不能是图集里的一块。这张图的租约结束，或者材质自己结束后，用它的对象就按没有着色器的样子画。
 - 滤镜的 `padding` 是 0 到 256，单位是对象自己的单位，表示画面每边多留多少。滤镜会画到对象外面时要给，例如发光和波浪。
 
 **参数从哪里来。** 对象使用往上最近的材质。参数先取材质的值，再从设材质的对象到这个对象，依次叠加各自用 `setShaderParameter` 设的值，离得最近的最后生效。`setShaderParameter(name, undefined)` 撤销自己的值。对象在某个材质之下时，材质没有的名字会被拒绝；不在材质之下时先记着。
@@ -91,7 +91,7 @@ enemy.setShaderParameter('progress', 0.4);
 - 滤镜的结果按普通方式叠到背后的画面上。对象自己和里面内容的 `blendMode` 只在分组里起作用：`add` 不会加亮背后的画面；分组里只有一个 `multiply` 或 `erase` 的对象时，什么也看不到。
 - 滤镜读得到的是对象的画面加上 `padding`。要读画布边缘以外的内容，也要给 `padding`。
 - 按光混合颜色（`linear-srgb`）的游戏里，预乘颜色超过 alpha 的部分不会从一个滤镜传到下一个。
-- 静态层这类保留下来的层，不接受读取 `time` 或 `screen` 的着色器，也不接受滤镜分组。它只画一次，所以 `update` 会等着色器编好。如果抓帧时源码还没读好，会以 `WEBGL2_LAYER_NOT_READY` 或 `WEBGPU_LAYER_NOT_READY` 拒绝：先等 `shader.ready`，再抓帧。
+- 静态层这类保留下来的层，不接受读取 `time` 或 `screen` 的着色器，也不接受滤镜分组。它只画一次，所以 `update` 会等着色器编好；丢失上下文或设备之后，还会等可能与此有关的着色器逐个试完。如果抓帧时源码还没读好，会以 `WEBGL2_LAYER_NOT_READY` 或 `WEBGPU_LAYER_NOT_READY` 拒绝：先等 `shader.ready`，再抓帧。
 - 点按检测不知道被移动过的角：仍按对象没有着色器时的样子判断。
 
 ## 帧与 Host

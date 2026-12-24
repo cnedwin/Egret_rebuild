@@ -57,7 +57,7 @@ The result has `state` (`compiling`, `ready`, `failed`), `ready`, a promise that
 `createShaderMaterial2D(scope, { shader, uniforms, textures })` and `createShaderFilter2D(scope, { shader, uniforms, textures, padding })` end with their scope, or with `dispose()`.
 
 - `uniforms` holds the values, read and written by name. A value of a wrong type or an unknown name throws `SHADER2D_PARAMETER_INVALID`.
-- `setTexture(name, picture)` changes an extra picture. It takes a lease, a texture or image data, always a whole picture and not a part of an atlas.
+- `setTexture(name, picture)` changes an extra picture. It takes a lease, a texture or image data, always a whole picture and not a part of an atlas. When the lease of the picture ends, or the material does, its objects are drawn without the shader.
 - `padding` of a filter is 0 to 256 units of the object by which the picture is larger on each side. Give it when the filter draws outside the object, as a glow or a wave does.
 
 **Where a value comes from.** An object is drawn with the nearest material on the way up. The values are those of the material, then those that `setShaderParameter` gave to each object from the one with the material down to this one, the nearest last. `setShaderParameter(name, undefined)` takes a value back. A name the material does not have is refused while the object is under a material, and otherwise left aside.
@@ -91,7 +91,7 @@ Text and meshes on their own count from 0 to 1 over their own picture. The langu
 - What a filter made is put on what is behind it the ordinary way. The `blendMode` of the object and of what is in it works inside the group: `add` adds nothing to what is behind, and an object with `multiply` or `erase` alone in its group shows nothing.
 - A filter reads the picture of its object with the `padding`. Give a `padding` also when it reads beyond the edge of the canvas.
 - In a game that mixes colors as light (`linear-srgb`), a premultiplied color above its alpha is not kept from one filter to the next.
-- A layer that is kept, such as a static layer, takes no shader that reads `time` or `screen`, and no filter group. It is drawn once, so `update` waits until the shaders are compiled. A frame captured while a source was still being read is refused with `WEBGL2_LAYER_NOT_READY` or `WEBGPU_LAYER_NOT_READY`: await `shader.ready`, then capture.
+- A layer that is kept, such as a static layer, takes no shader that reads `time` or `screen`, and no filter group. It is drawn once, so `update` waits until the shaders are compiled and, after a lost context or device, until each that may be the cause has been tried. A frame captured while a source was still being read is refused with `WEBGL2_LAYER_NOT_READY` or `WEBGPU_LAYER_NOT_READY`: await `shader.ready`, then capture.
 - Corners that move are not found by touch: hit testing uses the object without its shader.
 
 ## Frames and Hosts

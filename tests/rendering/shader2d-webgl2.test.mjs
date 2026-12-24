@@ -4,6 +4,7 @@
 // examples/custom-shaders/verify.mjs compares pixels in a browser.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { reportMemoryPressure } from '@egret/engine/web/game';
 import { createSharedWebGL2Host } from '@egret/engine/webgl2';
 import { createShader2D, createShaderFilter2D, createShaderMaterial2D, prepareShaders2D } from '@egret/engine/shader2d';
 import { egret, glPorts, until } from '../fixtures/gl-shared-rendering.mjs';
@@ -252,6 +253,33 @@ test('what is drawn is copied for a shader that reads it, once for readers in a 
     assert.equal(shaders(host).screenCopies, 3);
   }));
 
+// Break caught: the copy, as large as the canvas, stayed until 120 more frames were drawn.
+test('the copy a shader reads goes with the idle targets when memory is short, and is made again', () =>
+  using(async ({ f, host, scope, add, draw }) => {
+    const shader = createShader2D({
+      name: 'behind',
+      fragment: 'vec4 customFragment(vec4 color, vec2 uv) { return texture(screen, screenUv); }'
+    });
+    // The page of the picture stays: this one draws from it in every frame.
+    add();
+    const reader = add(8);
+    reader.material = createShaderMaterial2D(scope, { shader });
+    await prepare(host, scope, shader);
+    const left = async () => {
+      reader.visible = false;
+      await draw();
+      reportMemoryPressure('critical');
+      return f.live().filter(({ kind }) => kind === 'Texture').length;
+    };
+    const before = await left();
+    for (let i = 0; i < 2; i++) {
+      reader.visible = true;
+      await draw();
+      assert.equal(await left(), before);
+    }
+    assert.equal(shaders(host).screenCopies, 2);
+  }));
+
 test('a lost context compiles its programs again, and draws the ordinary way until it has', () =>
   using(async ({ f, host, scope, add, draw }) => {
     const shader = createShader2D({ name: 'red', fragment: red });
@@ -488,6 +516,26 @@ test('a kept layer waits for the shaders of its frame, and refuses a frame that 
     // The first draw of all has the shader: nothing was compiled for this Host before.
     assert.equal(customDraws(f.events.slice(from)), 1);
     assert.equal(layer.state, 'ready');
+  }));
+
+// Break caught: the layer was drawn once, with the first shader that is tried and the other object plain, and kept so.
+test('a layer drawn after a loss that either of two shaders may have caused is ready with both of them', () =>
+  using(async ({ f, host, engine, scope, add, draw }) => {
+    const both = [red, green].map((fragment, i) => createShader2D({ name: `s${i}`, fragment }));
+    for (const shader of both) add().material = createShaderMaterial2D(scope, { shader });
+    await prepare(host, scope, ...both);
+    assert.equal(customDraws(await draw()), 2);
+    f.lose();
+    f.restore();
+    await host.whenReady();
+    await compiled(host);
+    const layer = host.createSharedLayer2D(),
+      frame = engine.captureSharedFrame({ ...SIZE, clearColor: 0, clearAlpha: 0, outputAlpha: 'premultiplied' });
+    const from = f.events.length;
+    await layer.update(frame);
+    assert.equal(layer.state, 'ready');
+    assert.equal(customDraws(f.events.slice(from)), 3, 'the first alone, and then the two');
+    assert.deepEqual([shaders(host).refused, both.map(({ state }) => state)], [0, ['ready', 'ready']]);
   }));
 
 test('programs of sources that nothing draws any more are let go', () =>
