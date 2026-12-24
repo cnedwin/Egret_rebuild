@@ -12,6 +12,8 @@ add_library(egret_rust STATIC IMPORTED)
 set_target_properties(egret_rust PROPERTIES IMPORTED_LOCATION "${EGRET_ARCHIVE}")
 add_library(egret_runtime SHARED JsScene.cpp RuntimeHost.cpp Napi.cpp SaveBindings.cpp RasterBindings.cpp AudioBindings.cpp)
 target_include_directories(egret_runtime PRIVATE "${EGRET_NATIVE}/include")
+# A package for tests goes through the pixels of pictures and words as fast as one for release. Without this it takes ten times as long.
+target_compile_options(egret_runtime PRIVATE $<$<CONFIG:Debug>:-O2>)
 # Rust prints these native-static-libs for aarch64-unknown-linux-ohos, in order.
 target_link_libraries(egret_runtime PRIVATE egret_rust unwind c libGLESv3.so
   libace_napi.z.so libjsvm.so libnative_window.so libEGL.so
