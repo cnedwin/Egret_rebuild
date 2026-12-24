@@ -150,7 +150,7 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
   }
   services.scope.use({dispose() {
     giveBack();
-    last = result = table = sources = undefined;
+    last = latest = result = table = sources = undefined;
   }});
 
   const sizeOf = ({width, height}) => 4 * width * height;
@@ -255,12 +255,14 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
     return made;
   }
 
+  /** Shows the last frame again. The loaders may have given more pictures since. */
+  function repeat() {
+    look();
+    if (bytes > HELD) supply(result.pages);
+    return true;
+  }
   function adapt(captured) {
-    if (captured === last) {
-      look();
-      if (bytes > HELD) supply(result.pages);
-      return true;
-    }
+    if (captured === last) return repeat();
     let frame = captured;
     const fewer = roomFor(frame.commands);
     if (fewer !== undefined) {
@@ -312,8 +314,10 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
     bakes.settle(frame.pages);
     return true;
   }
+  const hasPictures = () => result.pages.every(({source, builtin}) => builtin !== undefined || sources.has(source));
   /** Goes on with the last frame. One of another stage, or that shows a picture which has gone since, leaves no more than its background. */
   function stay() {
+    latest = undefined;
     look();
     // A player ends a game that holds more pictures than it takes, and what the loaders gave stays. So the rest goes.
     if (bytes > HELD) {
@@ -321,12 +325,13 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
       look();
     }
     const {width, height} = services.views.frame;
-    if (width === result.width && height === result.height && result.pages.every(({source, builtin}) => builtin !== undefined || sources.has(source))) return;
+    if (width === result.width && height === result.height && hasPictures()) return;
     result = {...result, width, height, materials:[], commands:[], geometries:[], regions:[], pages:[]};
     last = undefined;
   }
   const told = new Set();
-  let refusedFrames = 0, shown;
+  // The frame shown last, as the engine gave it.
+  let refusedFrames = 0, shown, latest;
   function usage() {
     const {pages = [], regions = []} = result ?? {};
     return Object.freeze({pages:pages.length, regions:regions.length, imageBytes:pages.reduce((sum, {source}) => sum + (source ? sizeOf(source) : 0), 0),
@@ -340,6 +345,12 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
     usage,
     /** What is shown before the game has drawn anything: the empty stage. */
     begin(empty) { result = empty; },
+    /** Whether the frame shown last can be shown again as it is, with all of its pictures. */
+    canKeep() {
+      if (latest === undefined) return false;
+      look();
+      return bytes <= HELD && hasPictures();
+    },
     /**
      * The frame that `capture` gives for a tick, with the draws that `shade` makes of its own, made for the player. Where
      * it holds too much, the last one stays, as in a page.
@@ -347,15 +358,17 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
     draw(tick, capture, shade = frame => frame) {
       if (tick === shown && result !== undefined) return result;
       try {
-        const captured = capture();
-        let isDrawn;
+        const next = capture();
+        let isDrawn = next === latest ? repeat() : undefined;
         while (isDrawn === undefined) try {
-          isDrawn = adapt(shade(captured));
+          isDrawn = adapt(shade(next));
         } catch (cause) {
           if (!frames.blend.leave(cause?.code)) throw cause;
         }
-        if (isDrawn) told.clear();
-        else stay();
+        if (isDrawn) {
+          told.clear();
+          latest = next;
+        } else stay();
       } catch (cause) {
         const code = cause?.code;
         if (TOO_MUCH[code] === undefined) throw cause;
