@@ -13,7 +13,7 @@ import { hangThread } from './shadow-thread.ts';
 import { hangLamp } from './lamp.ts';
 import { hangVent } from './vent.ts';
 import { hangPrint, puppetTextureUrl } from './curtain-art.ts';
-import { lampLight, rim } from './chrome.ts';
+import { lampColor, lampLight, rim } from './chrome.ts';
 import { acrossScreen, onScreen } from './screen-fit.ts';
 
 /** How far out of focus the painted cloths behind the stage are, in stage units; 0 draws them sharp. */
@@ -88,7 +88,7 @@ export async function hangStage(game: PlayGame, wing: WingContext) {
       {offset:0,color:0x2a0d12,alpha:0},{offset:.5,color:0x2a0d12,alpha:.06},{offset:.8,color:0x220a10,alpha:.42},
       {offset:1,color:0x16060b,alpha:.74}],height*.86).drawRect(x,y,width,height).endFill();
   });
-  const glow=lampLight(game,game.world,490,250,430,300,.34);
+  const glow=lampLight(game,game.world,490,250,430,300,.34,lampColor);
   // The window onto the stage is as wide as the screen and as high as the design; on a squarer screen it stands at the
   // foot, where the thumbs are. The camera moves the world inside it.
   const view=game.sprite(undefined,game.world), world=game.sprite(undefined,view);

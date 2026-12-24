@@ -139,6 +139,10 @@ export function band(game: PlayGame, from: number | 'head', to: number | 'foot',
 /** The lamp shines past the edges of the leather. One filter on the sprite that holds the puppets lights them all. */
 export const rim = { glow: { color: 0xfff3c4, blur: 5, strength: 1.5, alpha: .95 } };
 
+/** The lamp behind a whole cloth. The cloth is pale yellow, and a light as yellow as that would turn it lemon: this one is
+ * redder, so that the middle of the cloth comes out a warm white. */
+export const lampColor = 0xff7c62;
+
 /** Light on the cloth. It is added to what lies under it, so the cloth itself grows brighter, as before a lamp. A
  * gradient of any size costs the same few triangles, and one sprite of light needs no filter. */
 export function lampLight(game: PlayGame, layer: Sprite, x: number, y: number, across: number, down: number,

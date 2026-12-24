@@ -14,7 +14,7 @@ import { music } from '../audio.ts';
 import { bindCredits } from '../credits.ts';
 import { changeSet, smallPrint } from './curtain-art.ts';
 import { currentLevel, restore, selectHero, snapshot, startRun, state } from '../state.ts';
-import { band, board, box, button, cream, gold, ink, label, lampLight, line, mark, notice, page, passage, puppet, rim, sidebar, stage,
+import { band, board, box, button, cream, gold, ink, label, lampColor, lampLight, line, mark, notice, page, passage, puppet, rim, sidebar, stage,
   theme, told, troupeName, wine } from './chrome.ts';
 import { paperUi } from './paper-ui.ts';
 import { sceneCards } from './scene-cards.ts';
@@ -179,7 +179,7 @@ function title(game: PlayGame, w: WingContext) {
 
   // The lamp behind the silk stays lit as the player changes actors. Its light is added to the cloth, so the weave shows
   // through; the casts move before it on separate rods, and all three silhouettes are replaceable artwork.
-  const lamp = lampLight(game, page(game), 596, 236, 300, 235, .46, 0xff9250);
+  const lamp = lampLight(game, page(game), 596, 236, 300, 235, .46, lampColor);
   const flame = lampLight(game, page(game), 596, 228, 150, 150, .42, 0xffd2b0);
   // Keep the original stencil untouched. The low shadow and control rods
   // follow each carriage, while its touch target stays on the destination peg.
