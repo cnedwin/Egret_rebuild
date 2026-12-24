@@ -25,9 +25,10 @@ declare module '@egret/native-audio' {
   export interface NativeAudioOutput {
     /**
      * Existing core mixer. `stream` takes the path of a packaged file. `decode` takes the bytes of a packaged file, and
-     * of a 16-bit PCM WAV the game made itself where `limitations.dynamicPcm` is true. A player without voices of
-     * version 1 plays packaged sounds alone, at their own speed, keeps the pan of a voice, and hears a compressed file
-     * from its beginning after a pause. Game pause requires the optional host transport.
+     * of a 16-bit PCM WAV the game made itself where `limitations.dynamicPcm` is true. `suspend` holds every voice in
+     * its place where `limitations.gamePause` is true. A player without voices of version 1 plays packaged sounds alone,
+     * at their own speed, keeps the pan of a voice, hears a compressed file from its beginning after a pause, and
+     * suspends only with the optional host transport.
      */
     readonly mixer: AudioMixer;
     readBytes(path:string):Promise<ArrayBuffer>;

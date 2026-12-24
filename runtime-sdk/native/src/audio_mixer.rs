@@ -225,7 +225,7 @@ struct Voice {
     playing: bool,
     /// Made, and waiting for the others that are to begin with it.
     held: bool,
-    /// Those that begin together, until the last of them has its sound.
+    /// The loops that begin together, until the last of them has its sound.
     group: u32,
     sound: Option<Sound>,
 }
@@ -524,7 +524,8 @@ impl Mixer {
                 };
                 evicted.push(state.cache.remove(c));
             }
-            if !state.voices[i].attach(Sound::Clip(clip.clone())) {
+            // A file is kept though the voice that it was read for was to begin beyond its end, and is over.
+            if !state.voices[i].attach(Sound::Clip(clip.clone())) && state.voices[i].start == 0.0 {
                 return false;
             }
             state.cache.push((path.to_owned(), clip.clone()));
@@ -661,14 +662,15 @@ impl Mixer {
     fn position(&self, id: u32) -> f64 {
         self.state().voices.iter().find(|v| v.id == id && v.alive).map_or(-1.0, Voice::position)
     }
-    /// Lets every voice that was made since be heard, all from the same frame: once the last of them has its sound.
+    /// Lets every voice that was made since be heard, all that have their sounds from the same frame. Loops keep time
+    /// with one another, so they wait for the last of them. What is heard once, such as a click, waits for none.
     fn begin(&self) {
         let mut state = self.state();
         let group = state.groups.wrapping_add(1).max(1);
         state.groups = group;
         for voice in state.voices.iter_mut().filter(|voice| voice.held) {
             voice.held = false;
-            voice.group = group;
+            voice.group = if voice.repeat { group } else { 0 };
         }
     }
     /// Keeps a sound a script made, under a name no packaged file has.
@@ -1391,6 +1393,15 @@ mod tests {
         });
         assert_eq!(mixer.cached(over, "pcm:1"), 2);
         assert!(!mixer.alive(over));
+        // Nor is it the fault of a file that is read for such a voice: the next one plays it.
+        mixer.clear();
+        let over = mixer.reserve_voice(Request {
+            first: 0, count: 0, repeat: false, gain: 1.0, pan: 0.0, start: 1.0, speed: 1.0, playing: true, held: true,
+        });
+        assert!(mixer.load(over, "a file", &wav(&[1000, 2000], 1, 48000)) && !mixer.alive(over));
+        voice(&mixer, "a file", 1.0 / 48000.0, false, 1.0);
+        mixer.begin();
+        assert_eq!(left(&mixer, 2), [2000, 0]);
     }
 
     #[test]
@@ -1403,25 +1414,46 @@ mod tests {
         mixer.begin();
         assert_eq!(left(&mixer, 3), [2000, 4000, 6000]);
         assert!(!mixer.alive(first) && !mixer.alive(second));
-        // One whose clip is still read holds the others back, and one that is given up does not.
-        let made = |mixer: &Mixer| mixer.reserve_voice(Request {
-            first: 0, count: 0, repeat: false, gain: 1.0, pan: 0.0, start: 0.0, speed: 1.0, playing: true, held: true,
+        // A loop whose clip is still read holds the other loops back, and one that is given up does not.
+        let made = |repeat| mixer.reserve_voice(Request {
+            first: 0, count: 0, repeat, gain: 1.0, pan: 0.0, start: 0.0, speed: 1.0, playing: true, held: true,
         });
-        let (ready, late) = (voice(&mixer, "pcm:1", 0.0, false, 1.0), made(&mixer));
+        let (ready, late) = (voice(&mixer, "pcm:1", 0.0, true, 1.0), made(true));
         mixer.begin();
-        let alone = voice(&mixer, "pcm:1", 2.0 / 48000.0, false, 1.0);
+        let alone = voice(&mixer, "pcm:1", 2.0 / 48000.0, true, 1.0);
         mixer.begin();
-        assert_eq!(left(&mixer, 2), [3000, 0]);
-        assert!(!mixer.alive(alone) && mixer.alive(ready));
+        assert_eq!(left(&mixer, 2), [3000, 1000]);
+        assert!(mixer.stop(alone) && mixer.alive(ready));
         assert_eq!(mixer.position(ready), 0.0);
         assert!(mixer.load(late, "a file", &wav(&[100, 200, 300], 1, 48000)));
-        assert_eq!(left(&mixer, 3), [1100, 2200, 3300]);
-        voice(&mixer, "pcm:1", 0.0, false, 1.0);
-        let never = made(&mixer);
+        assert_eq!(left(&mixer, 4), [1100, 2200, 3300, 1100]);
+        assert!(mixer.stop(ready) && mixer.stop(late));
+        let ready = voice(&mixer, "pcm:1", 0.0, true, 1.0);
+        let never = made(true);
         mixer.begin();
         assert_eq!(left(&mixer, 1), [0]);
         assert!(mixer.stop(never));
         assert_eq!(left(&mixer, 1), [1000]);
+        assert!(mixer.stop(ready));
+    }
+
+    // Break caught: the click of a button that is heard only once the music that begins with it was read and decoded.
+    #[test]
+    fn a_sound_that_is_heard_once_waits_for_no_other() {
+        let mixer = Mixer::new();
+        assert!(mixer.store("pcm:1", &wav(&[1000, 2000, 3000], 1, 48000)));
+        let made = |repeat| mixer.reserve_voice(Request {
+            first: 0, count: 0, repeat, gain: 1.0, pan: 0.0, start: 0.0, speed: 1.0, playing: true, held: true,
+        });
+        let (click, music, late) = (voice(&mixer, "pcm:1", 0.0, false, 1.0), made(true), made(false));
+        mixer.begin();
+        assert_eq!(left(&mixer, 4), [1000, 2000, 3000, 0]);
+        assert!(!mixer.alive(click));
+        // Nor does it hold back the music.
+        assert!(mixer.load(music, "a file", &wav(&[100, 200], 1, 48000)));
+        assert_eq!(left(&mixer, 2), [100, 200]);
+        assert!(mixer.load(late, "another", &wav(&[10], 1, 48000)));
+        assert_eq!(left(&mixer, 2), [110, 200]);
     }
 
     #[test]
@@ -1502,9 +1534,9 @@ mod tests {
         mixer.clear();
         assert_eq!(mixer.stream(slow, 48000, 1, 4, 3), None);
         let slow = mixer.reserve_voice(Request {
-            first: 0, count: 0, repeat: false, gain: 1.0, pan: 0.0, start: 0.0, speed: 1.0, playing: true, held: true,
+            first: 0, count: 0, repeat: true, gain: 1.0, pan: 0.0, start: 0.0, speed: 1.0, playing: true, held: true,
         });
-        voice(&mixer, "pcm:1", 0.0, false, 1.0);
+        voice(&mixer, "pcm:1", 0.0, true, 1.0);
         mixer.begin();
         assert_eq!(mixer.stream(slow, 48000, 1, 4, 3), Some(0));
         assert_eq!((left(&mixer, 2), mixer.stream_room(slow)), (vec![0, 0], Some(3)));
@@ -1512,9 +1544,17 @@ mod tests {
         // The last frame that was given waits for the one after it.
         assert_eq!(left(&mixer, 4), [1100, 2100, 100, 100]);
         assert_eq!((mixer.position(slow), mixer.stream_room(slow)), (2.0 / 48000.0, Some(2)));
-        assert!(mixer.stream_feed(slow, &[4000]));
-        assert_eq!(left(&mixer, 3), [3100, 4000, 0]);
-        assert_eq!((mixer.alive(slow), mixer.stream_room(slow)), (false, None));
+        assert!(mixer.stream_feed(slow, &[4000, 1000]));
+        assert_eq!(left(&mixer, 3), [3100, 4100, 100]);
+        // One that is heard once ends with its last frame.
+        let once = mixer.reserve_voice(Request {
+            first: 0, count: 0, repeat: false, gain: 1.0, pan: 0.0, start: 0.0, speed: 1.0, playing: true, held: true,
+        });
+        mixer.begin();
+        assert_eq!(mixer.stream(once, 48000, 1, 2, 3), Some(0));
+        assert!(mixer.stop(slow) && mixer.stream_feed(once, &[1000, 2000]));
+        assert_eq!(left(&mixer, 3), [1100, 2100, 100]);
+        assert_eq!((mixer.alive(once), mixer.stream_room(once)), (false, None));
     }
 
     #[test]

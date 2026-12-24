@@ -118,7 +118,7 @@ Use `@egret/engine` types and include `runtime-sdk/project/android-player-projec
 
 The V8 player exposes the optional `host.audio` service to `openGame` from `@egret/android-player-portable`. List audio paths under `assets` in `project.json`. Playing a declared asset returns a positive voice handle while the Android player prepares it, or zero if the request is refused. Use `alive(handle)` to check a pending or playing voice, `gain(handle, value)` to adjust it, `stop(handle)` to retire it, and `master(value)` to set the session volume. The player supports looping and stereo pan.
 
-Android uses its platform decoder for whole assets. Set `first` and `count` in source samples per channel for exact cue ranges from mono or stereo PCM16 WAV. A zero count plays from the selected frame to the end. Each game view supports up to 24 simultaneous voices and a 16 MiB limit per packaged audio asset. Moving the view to the background pauses playback, returning to the foreground resumes it, and closing the view releases its voices.
+Android uses its platform decoder for whole assets. Set `first` and `count` in source samples per channel for exact cue ranges from mono or stereo PCM16 WAV. A zero count plays from the selected frame to the end. Each game view supports up to 32 simultaneous voices and a 16 MiB limit per packaged audio asset. Moving the view to the background pauses playback, returning to the foreground resumes it, and closing the view releases its voices.
 
 ## Save and resume a game
 

@@ -152,9 +152,20 @@ function playback(host, pathFor, ranges) {
     descriptors.decode.value = async bytes => keep(await mixer.decode(bytes));
     descriptors.stream.value = async url => keep(await mixer.stream(pathFor(url)));
     const stems = nativeStems(host, mixer, descriptors.decode.value);
-    // A host that cannot suspend individual buses keeps its transport on
-    // lifecycle events. Pause only the current music voice for game menus.
-    if (!player.limitations.gamePause) {
+    // The mixer goes on for the next scene, so what this one suspended does not outlive it.
+    const held = new Set();
+    if (player.limitations.gamePause) {
+      descriptors.suspend.value = (reason = 'game') => {
+        mixer.suspend(reason);
+        held.add(reason);
+      };
+      descriptors.resume.value = (reason = 'game') => {
+        mixer.resume(reason);
+        held.delete(reason);
+      };
+    } else {
+      // A host that cannot suspend individual buses keeps its transport on
+      // lifecycle events. Pause only the current music voice for game menus.
       descriptors.suspend.value = () => {
         stems.mute(true);
         mixer.music?.pause();
@@ -173,6 +184,8 @@ function playback(host, pathFor, ranges) {
         stems.dispose();
         for (const clip of clips) clip.release();
         clips.clear();
+        for (const reason of held) mixer.resume(reason);
+        held.clear();
       }
     };
   }

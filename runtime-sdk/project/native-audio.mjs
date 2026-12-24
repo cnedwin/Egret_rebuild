@@ -266,7 +266,8 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,requireLimit
   const banks=new Map(), prepared=new Map(), clips=new WeakMap(), rawVoices=new Set(), provenanceSnapshots=new Map();
   let made=0, starting=false;
   let bankBytes=0, provenanceBytes=0, hostRefused=0, closed=false, mixer, unsubscribe, untick, masterBus, appliedMaster,limiterInstalled=false;
-  const gamePauseSupported=typeof audio.pauseGame==='function';
+  // A player that does not pause a game has its voices taken away for as long, if each can begin again at its place.
+  const playerPauses=typeof audio.pauseGame==='function',gamePauseSupported=playerPauses || voices!==undefined;
   let gamePaused=false,lastWall=clock(), elapsed=0, active=audio.state==='running';
   function time() {
     const wall=Math.max(lastWall,clock());
@@ -416,6 +417,13 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,requireLimit
     starting=true;
     void Promise.resolve().then(begin);
   }
+  /** Takes a voice from the player and keeps its place. One that is over by now is found to be so later. */
+  function hold(voice) {
+    if(!voice.nativeId || !audio.alive(voice.nativeId)) return;
+    voice.from=placeOf(voice);
+    audio.stop(voice.nativeId);
+    voice.nativeId=0;
+  }
   function launch(voice,at) {
     if(!active || voice.nativeId || !rawVoices.has(voice)) return;
     const {clip,offset,pan}=voice;
@@ -539,7 +547,7 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,requireLimit
       unsubscribe?.();untick?.();signal.removeEventListener('abort',retire);
       // A failed reset must not admit another mixer into stale native processing.
       if(limiterInstalled&&audio.state!=='closed'&&!signal.aborted&&!audio.limiter(null))throw Error('Native PCM dynamics could not retire');
-      if(gamePaused&&audio.state!=='closed'&&!signal.aborted&&!audio.pauseGame(false))throw Error('Native game audio pause could not retire');
+      if(playerPauses&&gamePaused&&audio.state!=='closed'&&!signal.aborted&&!audio.pauseGame(false))throw Error('Native game audio pause could not retire');
       owners.delete(audio);
     }
   };
@@ -559,7 +567,8 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,requireLimit
   function applyGamePause(wanted){
     if(wanted===gamePaused)return;
     time();
-    if(audio.pauseGame(wanted)!==true)throw Error('Native game audio transport refused');
+    if(!playerPauses) {if(wanted) rawVoices.forEach(hold);}
+    else if(audio.pauseGame(wanted)!==true)throw Error('Native game audio transport refused');
     gamePaused=wanted;active=audio.state==='running'&&!gamePaused;appliedMaster=undefined;
   }
   function gameTransport(method,reason='game'){

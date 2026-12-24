@@ -13,6 +13,21 @@ final class ProjectAudioClip {
 
     private ProjectAudioClip() {}
 
+    /** Whether the mixer reads a file: a WAV of 16-bit PCM in mono or stereo, and not one of 24 bits or of floats. */
+    static boolean mixes(byte[] bytes) {
+        ByteBuffer wave = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+        for (long at = 12; at + 24 <= bytes.length;) {
+            int chunk = (int)at;
+            if (wave.getInt(chunk) == FORMAT) {
+                int channels = wave.getShort(chunk + 10);
+                return wave.getShort(chunk + 8) == 1 && (channels == 1 || channels == 2) && wave.getShort(chunk + 22) == 16;
+            }
+            long length = unsigned(wave, chunk + 4);
+            at += 8 + length + (length & 1);
+        }
+        return false;
+    }
+
     static byte[] frames(byte[] bytes, int first, int count) {
         if (bytes.length == 0 || first < 0 || count < 0) throw new IllegalArgumentException("Invalid audio range");
         if (first == 0 && count == 0) return bytes;

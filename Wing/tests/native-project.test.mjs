@@ -168,7 +168,8 @@ test('a package names the sounds that its player would not play', async t => {
     'long.wav': wav(1, 1, 16, 16 * 1024 * 1024),
     'song.mp3': Buffer.from('an MP3 file'),
     '雨.ogg': Buffer.from('OggS and vorbis'),
-    'voice.ogg': Buffer.from('OggS and OpusHead')
+    'voice.ogg': Buffer.from('OggS and OpusHead'),
+    'rain.flac': Buffer.from('fLaC')
   };
   for (const [name, bytes] of Object.entries(files)) fs.writeFileSync(path.join(dir, 'assets', name), bytes);
   const silent = async target => {
@@ -180,12 +181,14 @@ test('a package names the sounds that its player would not play', async t => {
     'float.wav 不是 16 位单声道或双声道的 PCM WAV',
     'long.wav 大于 16 MiB'
   ];
-  assert.deepEqual(await silent('android'), everywhere);
-  assert.deepEqual(await silent('harmonyos'), everywhere);
+  const unpacked = 'rain.flac 安装包不收这种格式';
+  assert.deepEqual(await silent('android'), [...everywhere, unpacked]);
+  assert.deepEqual(await silent('harmonyos'), [...everywhere, unpacked]);
   assert.deepEqual(await silent('pc'), [
     ...everywhere,
     'song.m4a PC 版不带 AAC 解码器',
-    'voice.ogg PC 版不带 Opus 解码器'
+    'voice.ogg PC 版不带 Opus 解码器',
+    unpacked
   ]);
   // An Ogg file is packed as AAC for iOS, where this computer can read it.
   const music = path.resolve(import.meta.dirname, '../games/fogharbor-lamplighter/assets/bgm-berth.ogg');

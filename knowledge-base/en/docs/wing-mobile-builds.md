@@ -157,13 +157,16 @@ The scheme and the host are all that counts, and 31 is the most. The address for
 - The `pitch`, `rate`, `pan` and volume of an effect can change while it plays.
 - The effects of `game.sfx.define` and the music that `game.music` composes are heard.
 - Music and loops go on from their place after a pause, or begin at a place that you give: WAV, MP3 and Ogg files alike, and AAC on Android and iOS.
+- `mixer.suspend()` holds every sound in its place, and `mixer.resume()` lets them go on.
 - Up to 32 sounds play at once. One more stops the least important, by the rules of a page.
+
+On Android the system's player plays MP3, Ogg and AAC files, and differs from a page in two ways. A loop is silent for about 0.15 seconds each time that it goes round, and a sound begins about 0.1 seconds later than a WAV file does. Use WAV files for loops without a gap and for sounds that must be heard at once.
 
 On HarmonyOS the same holds for WAV files and for the sounds that a game computes. The system's player plays MP3, Ogg and AAC files. They go on from their place after a pause and begin at a place that you give, but they take no `pan`, `rate` changes their speed and leaves the pitch to the system, and a loop can be silent for a moment where it joins. Before API 20 they keep their own speed. This was checked on a computer only, and not yet on a HarmonyOS device.
 
 The `playbackRate` of an `Audio` element changes the pitch as well, which a page keeps by default. The native mixer has no limiter as `play` has in a page, so many loud sounds at once can clip. `game.music` computes a piece before it first plays it, and the picture stands still for that time: about a second on an iPhone 15 Pro Max and about 0.1 seconds on an Android phone. Play it first on a loading screen. The last three pieces are kept.
 
-The packer names each sound file that the player cannot play, with the reason, in its result and under `silentSounds` in `wing-build.json`: files over 16 MiB, WAV files other than 16-bit PCM in mono or stereo, AAC, M4A and Opus on PC, and Ogg files for iOS that cannot be converted. iOS does not play Ogg, so the Mac that packs the game turns such a file into AAC of the same length, and only one that its system cannot read is named.
+The packer names each sound file that the player cannot play, with the reason, in its result and under `silentSounds` in `wing-build.json`: files over 16 MiB, WAV files other than 16-bit PCM in mono or stereo, formats that no package takes such as `.opus` and `.flac`, AAC, M4A and Opus on PC, and Ogg files for iOS that cannot be converted. iOS does not play Ogg, so the Mac that packs the game turns such a file into AAC of the same length, and only one that its system cannot read is named.
 
 **Mouse.** A PC game is told of five mouse buttons, moves and hover while none is held, the wheel and two fingers on a trackpad, with the button numbers of a page. The canvas hears no `click` and no `contextmenu`: for the right button, read `button` in `pointerdown`. The lists and scroll areas of `createSkinUi` follow the wheel, and the cursor takes `game.canvas.style.cursor`. This, and the input methods, the clipboard and the whole window of a PC, need the desktop host 0.2.0. An earlier host tells a game of the left button only.
 

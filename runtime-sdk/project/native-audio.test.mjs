@@ -410,6 +410,34 @@ test('compressed music goes on from its place after a pause and starts at a plac
   f.output.dispose();
 });
 
+// Break caught: loops and effects that play on behind the pause menu of a game whose player has no pause of its own.
+test('a game that suspends its sound holds every voice in its place, whatever the app does meanwhile',async()=>{
+  const f=voiced({files:{'engine.wav':wave([0,.5,-.5,.25])}}),{mixer,readBytes}=f.output;
+  assert.equal(f.output.limitations.gamePause,true);
+  const engine=await mixer.decode(await readBytes('engine.wav')),bell=await mixer.decode(wave(Array(16000).fill(.1)));
+  const loop=mixer.play(engine,{loop:true,rate:2}),once=mixer.play(bell,{pan:-1}),over=mixer.play(bell);
+  mixer.playMusic(engine,{fade:1});
+  await undefined;
+  f.tick(.5);
+  f.live.get(1).place=.0003;f.live.get(2).place=.75;f.live.delete(3);
+  mixer.suspend();mixer.suspend('menu');
+  assert.deepEqual([f.live.size,mixer.state,loop.state,loop.position,once.position],[0,'suspended','playing',.0003,.75]);
+  // The app is away and comes back, and the game still holds its sound.
+  f.setState('suspended',1);f.setState('running',9);
+  const {length}=f.calls;
+  f.tick(9);mixer.resume();f.tick(10);
+  assert.deepEqual([f.calls.length,f.live.size],[length,0]);
+  mixer.resume('menu');f.tick(10);
+  const again=f.calls.slice(length).filter(([name])=>name==='play' || name==='begin');
+  assert.deepEqual(again.map(([name,path,spec])=>path ? [path,spec.start,spec.loop,spec.pan,spec.rate] : name),
+    [['engine.wav',.0003,true,0,2],['pcm:1',.75,false,-1,1],['engine.wav',again[2][2].start,true,0,1],'begin']);
+  // The fade goes on where it was, and what was over when the game paused is over.
+  assert.equal(again[2][2].gain,.5);
+  assert.equal(await over.ended,'finished');
+  f.output.dispose();
+  assert.equal(f.live.size,0);
+});
+
 test('as many voices as on the web are played at once by a player that has them',async()=>{
   const f=voiced(),{mixer}=f.output,sound=await mixer.decode(wave([.1,.2]));
   const loops=Array.from({length:33},()=>mixer.play(sound,{loop:true}));

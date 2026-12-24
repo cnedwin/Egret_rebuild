@@ -426,6 +426,8 @@ static uint32_t mixed(int voice) { return voice>EgretMixed ? (uint32_t)(voice-Eg
 - (void)resume {
     if (!_suspended || _closed) return;
     _suspended=NO;
+    // The end of an interruption is not always told. A game that is in front again takes its sound back.
+    _interrupted=NO;
     if ((_voices.count || _files.voices) && [self startEngine]) [self reschedulePendingLoops];
 }
 - (void)close {

@@ -7,6 +7,16 @@
       "criticalComment": true
     },
     {
+      "path": "runtime-sdk/android/player/src/org/egret/runtime/player/ProjectAudioClock.java",
+      "originRole": "First-party Android player source. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/android/player/test/org/egret/runtime/player/ProjectAudioClockTest.java",
+      "originRole": "First-party test of the Android player. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
       "path": "runtime-sdk/ios/app/VoiceFiles.h",
       "originRole": "First-party iOS player source. Independently authored with AI assistance under Apache-2.0.",
       "criticalComment": true
