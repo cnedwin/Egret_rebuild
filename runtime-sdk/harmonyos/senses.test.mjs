@@ -19,7 +19,7 @@ const createSenses=new Function('vibrator','sensor','geoLocationManager','abilit
   await ets('./project/'+pages+'/PhoneSenses.ets'),
   // Each file has names of its own.
   ...await Promise.all(['PhoneVibration','PhoneMotion','PhoneLocation'].map(async type=>`const ${type}=(()=>{${await ets(`./senses/${type}.ets`)}\nreturn ${type};})();`)),
-  'return {PhoneSenses,PhoneVibration,PhoneMotion,PhoneLocation};'
+  'return {PhoneSenses,PhoneAwake,PhoneVibration,PhoneMotion,PhoneLocation};'
 ].join('\n'));
 
 function fixture({lacks=[],allows=[0,0],locationFails}={}) {
@@ -155,6 +155,34 @@ test('a place that the user or the phone refuses has the error of a page',async(
   assert.deepEqual(denied.told(),[[9,false,'Invalid question to a sense']]);
 });
 
+test('the window keeps its screen on while the game asks for that and is seen',async()=>{
+  const told=[],kept=[];
+  let isBusy=false;
+  const window={async setWindowKeepScreenOn(on){if(isBusy)throw Error('busy');kept.push(on);}};
+  const {PhoneSenses,PhoneAwake}=createSenses(),reply=(...answer)=>told.push(answer);
+  const page={windowStage:{getMainWindowSync:()=>window}};
+  const senses=new PhoneSenses([new PhoneAwake(page,reply)],reply);
+  const ask=async(id,on)=>{senses.dispatch(JSON.stringify([{id,action:'egret.keepAwake',json:JSON.stringify({on})}]));await settle();};
+  const heard=()=>[told.splice(0),kept.splice(0)];
+  assert.equal(senses.names,'keepAwake');
+  senses.stop();senses.resume();
+  assert.deepEqual(heard(),[[],[]]);
+  await ask(1,true);
+  assert.deepEqual(heard(),[[[1,true,'true']],[true]]);
+  // A game that still loads while its page is away asks no second time.
+  senses.stop();senses.resume();
+  assert.deepEqual(heard(),[[],[false,true]]);
+  await ask(2,false);
+  senses.stop();senses.resume();
+  assert.deepEqual(heard(),[[[2,true,'true']],[false]]);
+  isBusy=true;
+  await ask(3,true);
+  page.windowStage.getMainWindowSync=()=>{throw Error('no window');};
+  await ask(4,true);
+  senses.stop();
+  assert.deepEqual(heard(),[[[3,false,'The window lets its screen dim'],[4,false,'The window lets its screen dim']],[]]);
+});
+
 test('a game has the senses that its page names, and they hear no question of another',async()=>{
   const open=async options=>{
     let host;
@@ -162,8 +190,9 @@ test('a game has the senses that its page names, and they hear no question of an
     await session.ready;
     return {session,host};
   };
-  const all=['host.vibrate','host.motion','host.location'];
-  for(const [options,expected] of [[{},[]],[{senses:undefined},[]],[{senses:''},[]],[{senses:'location camera vibrate'},['host.vibrate','host.location']]]) {
+  const all=['host.vibrate','host.motion','host.location','host.keepAwake'];
+  for(const [options,expected] of [[{},[]],[{senses:undefined},[]],[{senses:''},[]],[{senses:'location camera vibrate'},['host.vibrate','host.location']],
+    [{senses:'keepAwake'},['host.keepAwake']]]) {
     const {session,host}=await open(options);
     assert.deepEqual(all.filter(name=>host.sharedGameCapabilities.includes(name)),expected);
     assert.deepEqual(session.senseRequests(),[]);

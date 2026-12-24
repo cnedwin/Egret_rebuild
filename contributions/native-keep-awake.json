@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/project/wing-awake.test.mjs",
+      "originRole": "First-party behavior tests of a screen that a packaged game keeps awake, from the game to what the player of a phone is told, with a simulated player; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

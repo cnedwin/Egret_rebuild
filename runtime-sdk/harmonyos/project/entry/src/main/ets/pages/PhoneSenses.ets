@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// What a game asks of its phone: to vibrate, how it is held and moves, and where it is. The native host hands the
-// questions over frame by frame. SenseList has the senses that the game uses, and no package has the code of another.
+// What a game asks of its phone: to vibrate, how it is held and moves, where it is, and to keep its screen awake. The
+// native host hands the questions over frame by frame. SenseList has the senses that the game uses, and no package has
+// the code of another. The screen is there for every game.
+import type common from '@ohos.app.ability.common';
 
 /** Answers a question of the game by its number, with JSON or with what went wrong. */
 export type SenseReply = (request: number, ok: boolean, text: string) => void;
@@ -12,6 +14,8 @@ export interface SenseQuestion {
   motion?: boolean;
   permission?: boolean;
   highAccuracy?: boolean;
+  /** Whether the screen stays awake. */
+  on?: boolean;
   /** The number of the last answer that the game has. It begins with none. */
   after?: number;
   stop?: boolean;
@@ -67,6 +71,31 @@ export class SenseFeed {
     if (request === 0 || this.newest === undefined || this.count <= this.after) return;
     this.request = 0;
     this.reply(request, true, JSON.stringify(this.newest));
+  }
+}
+
+/** The screen, which does not dim while the game asks for that and is seen. */
+export class PhoneAwake implements PhoneSense {
+  readonly name: string = 'keepAwake';
+  private readonly context: common.UIAbilityContext;
+  private readonly reply: SenseReply;
+  private on: boolean = false;
+
+  constructor(context: common.UIAbilityContext, reply: SenseReply) {
+    this.context = context;
+    this.reply = reply;
+  }
+  ask(request: number, question: SenseQuestion): void {
+    this.on = question.on === true;
+    this.turn(this.on, (ok: boolean) => { this.reply(request, ok, ok ? 'true' : 'The window lets its screen dim'); });
+  }
+  cancel(_request: number): void { /* The window has been told already. */ }
+  stop(): void { if (this.on) this.turn(false, () => {}); }
+  resume(): void { if (this.on) this.turn(true, () => {}); }
+  private turn(on: boolean, told: (ok: boolean) => void): void {
+    try {
+      this.context.windowStage.getMainWindowSync().setWindowKeepScreenOn(on).then(() => { told(true); }, () => { told(false); });
+    } catch { told(false); }
   }
 }
 

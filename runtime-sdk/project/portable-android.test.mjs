@@ -40,12 +40,12 @@ test('opted standalone Android forwards bounded keyboard samples without treatin
 test('a player offers the senses of the phone that it names, and an older player none',async()=>{
   const native={page(){},releasePage(){},hostStart(){return false;},hostCancel(){},hostTake(){}};
   for(const [names,expected] of [[undefined,[]],['',[]],['vibrate motion location',['host.vibrate','host.motion','host.location']],
-    ['location camera',['host.location']]]){
+    ['location camera',['host.location']],['keepAwake',['host.keepAwake']]]){
     let offered;
     const player=createAndroidPortableProject({width:8,height:8,openGame(host){offered=host.sharedGameCapabilities;
       return {width:8,height:8,pages:[],capture(){},close(){}};}},names===undefined?native:{...native,senses:()=>names});
     await player.start();
-    assert.deepEqual(offered.filter(name=>['host.vibrate','host.motion','host.location'].includes(name)),expected);
+    assert.deepEqual(offered.filter(name=>['host.vibrate','host.motion','host.location','host.keepAwake'].includes(name)),expected);
     await player.close();
   }
 });

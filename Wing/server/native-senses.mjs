@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// What a native game has of its phone under the names of a page: the vibration, how it is held and moves, and where it
-// is. A player declares each that it has. A game finds no name of any other, as in a page that has none.
-import { awaits, Event } from './native-events.mjs';
+// What a native game has of its phone under the names of a page: the vibration, how it is held and moves, where it is,
+// and a screen that stays awake. A player declares each that it has. A game finds no name of any other, as in a page
+// that has none.
+import { awaits, Event, EventTarget, fire } from './native-events.mjs';
 
 const DEGREES = 180 / Math.PI;
 
@@ -269,6 +270,54 @@ function createGeolocation(call, document) {
   };
 }
 
+/**
+ * The `wakeLock` of a page for a screen that `turn(true)` keeps awake and `turn(false)` lets dim. As in a browser, a page
+ * that is not seen has no lock, and loses those that it holds. It uses only what it is given: a mini-game has its text.
+ */
+export function createWakeLock({ document, turn, EventTarget, tell }) {
+  const held = new Set();
+  // With the questions that wait for an answer. The screen may dim once there is none of either.
+  let wanted = 0;
+  const leave = () => {
+    if (--wanted === 0) turn(false).catch(() => {});
+  };
+  class WakeLockSentinel extends EventTarget {
+    get type() {
+      return 'screen';
+    }
+    get released() {
+      return !held.has(this);
+    }
+    async release() {
+      if (!held.delete(this)) return;
+      leave();
+      tell(this);
+    }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) for (const lock of [...held]) lock.release();
+  });
+  return {
+    async request(type = 'screen') {
+      if (type !== 'screen') throw new TypeError("A wake lock is one of the 'screen'");
+      const refusal = why => Object.assign(new Error('The screen may dim: ' + why), { name: 'NotAllowedError' });
+      if (document.hidden) throw refusal('the game is not seen');
+      wanted++;
+      try {
+        await turn(true);
+        if (document.hidden) throw new Error('the game is not seen any more');
+      } catch (error) {
+        leave();
+        throw refusal(error.message);
+      }
+      const lock = new WakeLockSentinel();
+      lock.onrelease = null;
+      held.add(lock);
+      return lock;
+    }
+  };
+}
+
 /** What a player that declares its senses adds to the page of a game: names of `navigator` and of `window`. */
 export function createSenses(host, document) {
   const has = name =>
@@ -291,6 +340,13 @@ export function createSenses(host, document) {
       call('egret.vibrate', { pattern: list }).catch(() => {});
       return true;
     };
+  if (has('keepAwake'))
+    navigator.wakeLock = createWakeLock({
+      document,
+      turn: on => call('egret.keepAwake', { on }),
+      EventTarget,
+      tell: lock => fire(lock, 'release')
+    });
   const move = has('motion') ? createMotion(call) : undefined;
   if (move)
     Object.assign(window, {

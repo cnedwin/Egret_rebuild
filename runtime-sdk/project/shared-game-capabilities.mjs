@@ -5,13 +5,13 @@ export const SHARED_GAME_CAPABILITIES = Object.freeze([
   'world3d', 'world3d.skinning', 'world3d.residentGeometry', 'world3d.streamGeometry',
   'world3d.advanced', 'world3d.transparent', 'world3d.customFragment', 'world3d.planarReflection', 'world3d.instancing', 'world3d.mixedMaterials', 'world3d.composable', 'world3d.composableLighting', 'world3d.composableShadows', 'world3d.composablePbrMaps', 'world3d.composableParticles', 'world3d.composableReflection', 'world3d.composablePost', 'world3d.composableSamplers', 'world3d.composableAdvancedTransparency', 'world3d.composableGlslHooks','world3d.composableMetalHooks','world3d.composableMetalPost','world3d.composableTiledLights','world3d.composableSsao','world3d.composableCustomPost','world3d.composableLargeInstances','world3d.composableHdrInstances','world3d.compressedEtc2','world3d.composableSceneScale','world3d.segmentedGeometry','world3d.composableIbl','world3d.composableAdvancedShadows','world3d.composableUvTransform','world3d.composableBillboards','world3d.composableLinearFog','world3d.composableSkyCube','world3d.composableWater','world3d.composableThinTransmission',
   'host.textEditor','host.textEditorPassword','host.textEditorValue','host.gameCenter','host.storeKit','host.signInWithApple','world3d.nativeProgramPrewarm','host.windowControls','input.keyboard','host.canvas2d',
-  'host.vibrate','host.motion','host.location'
+  'host.vibrate','host.motion','host.location','host.keepAwake'
 ]);
 const known = new Set(SHARED_GAME_CAPABILITIES);
 
 /** What a native host has of the senses of a phone. It names them with a space between; an older host names none. */
 export const senseCapabilities = names =>
-  ['vibrate','motion','location'].filter(name => String(names ?? '').split(' ').includes(name)).map(name => 'host.' + name);
+  ['vibrate','motion','location','keepAwake'].filter(name => String(names ?? '').split(' ').includes(name)).map(name => 'host.' + name);
 
 export function validateSharedGameCapabilities(values, label = 'Shared game capabilities') {
   if (!Array.isArray(values) && !(values instanceof Set)) throw new TypeError(label + ' must be an array or Set');
@@ -47,7 +47,7 @@ export function usableSharedGameCapabilities(host, declared, raster = host.raste
       case 'images': return methods(host.images,['decode','page','updateRegion']);
       case 'network': return methods(host.network,['capabilities','request','connect']) || methods(host.host,['call']);
       case 'host.storeKit': case 'host.signInWithApple':
-      case 'host.vibrate': case 'host.motion': case 'host.location':
+      case 'host.vibrate': case 'host.motion': case 'host.location': case 'host.keepAwake':
       case 'host.gameCenter': case 'host.textEditor': case 'host.textEditorPassword': case 'host.textEditorValue': return methods(host.host,['call']);
       default: return true;
     }
