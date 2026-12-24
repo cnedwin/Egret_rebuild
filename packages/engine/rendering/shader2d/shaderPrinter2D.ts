@@ -188,7 +188,8 @@ export function printShader2D(module: ShaderModule2D, layout: ShaderLayout2D, wo
       first = wrap(a, left >= own);
       second = wrap(b, right > own);
     } else if (own === 2) {
-      first = wrap(a, left > 5 || (left === 2 && a.kind === 'binary' && a.name === name));
+      // `a ^^ b ^^ c` may stand without brackets in GLSL only, because the others write it with `!=`.
+      first = wrap(a, left > 5 || (left === 2 && a.kind === 'binary' && a.name === name && (glsl || name !== '^^')));
       second = wrap(b, right > 5);
     } else {
       const compare = /^[<>=!]=?$/.test(name);
@@ -211,7 +212,7 @@ export function printShader2D(module: ShaderModule2D, layout: ShaderLayout2D, wo
     const [test, a, b] = e.args as readonly [ShaderExpression2D, ShaderExpression2D, ShaderExpression2D];
     if (!wgsl) return `${wrap(test, level(test) > 5)} ? ${wrap(a, level(a) > 3)} : ${wrap(b, level(b) > 3)}`;
     if (!heavy(a) && !heavy(b) && SHADER_TYPES_2D[e.type]?.[2] === 1)
-      return `select(${expression(b)}, ${expression(a)}, ${expression(test)})`;
+      return `select(${argument(b)}, ${argument(a)}, ${argument(test)})`;
     const name = temporary();
     const condition = expression(test);
     put(e.line, `var ${name}: ${words.type(e.type)};`);
@@ -261,15 +262,40 @@ export function printShader2D(module: ShaderModule2D, layout: ShaderLayout2D, wo
     put(line, `let ${name} = ${value};`);
     [...to.name].forEach((letter, i) => put(line, `${base}.${letter} = ${name}.${'xyzw'[i]};`));
   }
+  /**
+   * The same place with its indexes kept in variables. `f(i, a[i])` writes the element that `i` named before the call,
+   * even when the call changes `i`, and results are written back one after the other here.
+   */
+  function fixed(e: ShaderExpression2D): ShaderExpression2D {
+    if (e.kind !== 'swizzle' && e.kind !== 'index') return e;
+    const args = [fixed(e.args[0]!), ...e.args.slice(1)];
+    const place = args[1];
+    if (place && place.kind !== 'literal') {
+      const { type, line } = place;
+      const variable: ShaderVariable2D = {
+        name: temporary(),
+        type,
+        mode: '',
+        global: false,
+        read: true,
+        written: false
+      };
+      put(line, `${words.local(variable.name, type, expression(place))};`);
+      args[1] = { kind: 'variable', type, variable, line };
+    }
+    return { ...e, args };
+  }
   /** The value of a statement. A call that writes its arguments goes through variables where GLSL's rule is missing. */
   function valueOf(e: ShaderExpression2D): string {
     if (e.kind !== 'call' || !words.reference) return expression(e);
     const back: (() => void)[] = [];
     const { reference } = words;
     const params = e.callee.params;
-    const args = e.args.map((arg, i) => {
+    const several = params.filter(of => of.mode === 'out' || of.mode === 'inout').length > 1;
+    const args = e.args.map((given, i) => {
       const { mode } = params[i]!;
-      if (mode !== 'out' && mode !== 'inout') return argument(arg);
+      if (mode !== 'out' && mode !== 'inout') return argument(given);
+      const arg = several ? fixed(given) : given;
       const name = temporary();
       put(e.line, `${words.local(name, arg.type, expression(mode === 'out' ? zeroValue2D(arg.type, e.line) : arg))};`);
       back.push(() => assign(arg, name, e.line));

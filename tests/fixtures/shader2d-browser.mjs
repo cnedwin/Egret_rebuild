@@ -5,7 +5,8 @@
 // printed GLSL ES 3.00 with WebGL2 and the printed WGSL with WebGPU, 64 x 64 pixels into 32-bit float targets. The
 // largest difference of each pair is recorded, in units of the value and in steps of an 8-bit colour. The printed
 // texts are kept in the output directory for `xcrun metal` and Naga, and pixels.json holds the inputs and the WebGPU
-// results for a run on Metal itself.
+// results for a run on Metal itself. `--random <count>` (100) and `--from <number>` (0) choose the random programs,
+// whose pixels are also compared with what the same program gives in JavaScript.
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -14,6 +15,8 @@ import { createRequire } from 'node:module';
 import { shaderCorpus2D } from './shader2d-corpus.mjs';
 import { shaderEffects2D } from './shader2d-effects.mjs';
 import { shaderFilters2D } from './shader2d-filters.mjs';
+import { randomShader2D } from './shader2d-random.mjs';
+import { filterStyles2D, shaderStyles2D } from './shader2d-styles.mjs';
 import { glslTemplate, glslVertexTemplate, mslTemplate, nativeTemplate, wgslTemplate } from './shader2d-templates.mjs';
 
 const dist = new URL('../../packages/engine/dist/rendering/shader2d/', import.meta.url);
@@ -47,7 +50,11 @@ function add(name, checked, row, native, alpha) {
     fs.writeFileSync(path.join(output, `${name}.${extension}`), texts[kind]);
   jobs.push({ name, ...texts, native, alpha, row: [...row] });
 }
-for (const input of [...shaderEffects2D, ...shaderCorpus2D]) {
+const number = (name, otherwise) => (process.argv.includes(`--${name}`) ? Number(option(name)) : otherwise);
+const first = number('from', 0);
+const random = Array.from({ length: number('random', 100) }, (_, i) => randomShader2D(first + i));
+const programs = random.map(({ name, fragment }) => ({ name, fragment }));
+for (const { native = true, ...input } of [...shaderEffects2D, ...shaderCorpus2D, ...shaderStyles2D, ...programs]) {
   const shader = describeShader2D(input);
   const checked = checkShader2D(shader);
   const values = Object.fromEntries(
@@ -56,10 +63,10 @@ for (const input of [...shaderEffects2D, ...shaderCorpus2D]) {
       type === 'color' ? [16, 8, 0].map(shift => ((value >> shift) & 255) / 255) : [value].flat()
     ])
   );
-  add(input.name, checked, defaultShaderRow2D(shader, checked.layout), { text: nativeTemplate(input), values }, 'straight');
+  add(input.name, checked, defaultShaderRow2D(shader, checked.layout), native && { text: nativeTemplate(input), values }, 'straight');
 }
 const { writeShaderParameter2D } = await load('shaderParameters2D.js');
-for (const filter of shaderFilters2D)
+for (const { native = true, ...filter } of [...shaderFilters2D, ...filterStyles2D])
   for (const drawing of ['direct', 'offscreen']) {
     const checked = checkLegacyShader2D({ ...filter, drawing });
     const row = new Float32Array(checked.layout.slots * 4);
@@ -68,7 +75,7 @@ for (const filter of shaderFilters2D)
     const values = Object.fromEntries(
       Object.entries(filter.uniforms).map(([name, value]) => [name, typeof value === 'object' ? Object.values(value) : [value]])
     );
-    add(`${filter.name}-${drawing}`, checked, row, { ...filter, values, drawing }, 'premultiplied');
+    add(`${filter.name}-${drawing}`, checked, row, native && { ...filter, values, drawing }, 'premultiplied');
   }
 
 /** Runs in the page. */
@@ -170,7 +177,7 @@ async function draw({ jobs, vertex, size }) {
     for (let i = 0; i < 5; i++) gl.uniform1i(gl.getUniformLocation(made, `S2D_${i}`), i);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    if (job.usesValues)
+    if (job.native)
       for (const [name, value] of Object.entries(job.native.values)) {
         const place = gl.getUniformLocation(made, name);
         if (place) gl[`uniform${value.length}fv`](place, value);
@@ -276,17 +283,16 @@ async function draw({ jobs, vertex, size }) {
   };
   const results = [];
   for (const job of jobs) {
-    const legacy = job.native.vertex !== undefined;
-    job.usesValues = true;
-    const own = legacy ? program(job.native.vertex, job.native.fragment) : program(vertex, job.native.text);
+    const legacy = job.native && job.native.vertex !== undefined;
+    const own = !job.native ? undefined : legacy ? program(job.native.vertex, job.native.fragment) : program(vertex, job.native.text);
     const printed = program(vertex, job.glsl);
     const gpu = await drawGpu(job);
     if (typeof own === 'string' || typeof printed === 'string' || typeof gpu === 'string') {
       results.push({ name: job.name, failure: { native: own, glsl: printed, wgsl: gpu } });
       continue;
     }
-    const a = drawGl(job, own, legacy),
-      b = drawGl(job, printed, false);
+    const b = drawGl(job, printed, false),
+      a = own ? drawGl(job, own, legacy) : b;
     let plain = 0;
     for (let i = 0; i < count; i++) if (Math.abs(b[i]) > 0.001) plain++;
     results.push({ name: job.name, drawn: plain, native: compare(a, b), wgsl: compare(b, gpu), pixels: Array.from(gpu) });
@@ -320,17 +326,41 @@ try {
     path.join(output, 'pixels.json'),
     JSON.stringify({ pixels, inputs: report.inputs, blocks: report.blocks })
   );
+  // One pixel in nine, against the JavaScript of the same program. A GPU may round a value over an edge at a few of them.
+  for (const { name, run } of random) {
+    if (!pixels[name]) continue;
+    let missed = 0,
+      looked = 0;
+    for (let y = 1; y < 64; y += 3)
+      for (let x = 1; x < 64; x += 3, looked++) {
+        const at = (y * 64 + x) * 4;
+        const color = report.inputs.body.slice(at, at + 4).map(value => Math.fround(value / 255));
+        const value = run([(x + 0.5) / 64, (y + 0.5) / 64], color);
+        // 0 and 4 are neighbours in the last remainder a program takes.
+        const far = value.some((v, i) => {
+          const step = Math.abs(v - pixels[name][at + i]);
+          return !(Math.min(step, Math.abs(4 - step)) < 0.01);
+        });
+        if (far) missed++;
+      }
+    report.results.find(one => one.name === name).script = { missed, looked };
+  }
   delete report.inputs;
   delete report.blocks;
   fs.writeFileSync(path.join(output, 'report.json'), `${JSON.stringify(report, null, 1)}\n`);
   console.log(report.renderer, `GL error ${report.glError}`);
   for (const one of report.results)
     if (one.failure) console.log(`FAIL ${one.name}`, JSON.stringify(one.failure).slice(0, 700));
-    else
+    else if (one.script && one.script.missed > one.script.looked * 0.03)
+      console.log(`FAIL ${one.name} differs from its JavaScript at ${one.script.missed} of ${one.script.looked} pixels`);
+    else if (!one.script || one.native.bytes + one.wgsl.bytes > 0)
       console.log(
         `${one.name.padEnd(24)} drawn ${String(one.drawn).padStart(5)}  native/GLSL ${one.native.value.toExponential(1)} ${one.native.bytes} (${one.native.over}) odd ${one.native.odd}  GLSL/WGSL ${one.wgsl.value.toExponential(1)} ${one.wgsl.bytes} (${one.wgsl.over}) odd ${one.wgsl.odd}`
       );
-  if (report.results.some(one => one.failure)) process.exitCode = 1;
+  const checked = report.results.filter(one => one.script);
+  const wrong = checked.filter(one => one.script.missed > one.script.looked * 0.03);
+  console.log(`${checked.length} random programs, ${wrong.length} differ from their JavaScript`);
+  if (wrong.length > 0 || report.results.some(one => one.failure)) process.exitCode = 1;
 } finally {
   await context.close();
   server.close();

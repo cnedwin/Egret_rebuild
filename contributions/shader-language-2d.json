@@ -85,6 +85,16 @@
       "originRole": "First-party original filters written the way an Egret 5 CustomFilter is; independently authored with AI assistance; Apache-2.0."
     },
     {
+      "path": "tests/fixtures/shader2d-styles.mjs",
+      "originRole": "First-party original 2D shaders and filters in different ways of writing; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/fixtures/shader2d-random.mjs",
+      "originRole": "First-party generator of random 2D shader programs with the same program in JavaScript; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
       "path": "tests/fixtures/shader2d-templates.mjs",
       "originRole": "First-party minimal templates that define the bridge of the 2D shader language in GLSL, WGSL and Metal; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
@@ -102,6 +112,11 @@
     {
       "path": "tests/rendering/shader2d-parameters.test.mjs",
       "originRole": "First-party unit of the description and the parameters of a 2D shader; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/rendering/shader2d-mistakes.test.mjs",
+      "originRole": "First-party unit of common slips, hostile texts and language differences in the 2D shader language; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {

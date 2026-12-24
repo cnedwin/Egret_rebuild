@@ -8,6 +8,7 @@ import {
   SHADER_ALIASES_2D,
   SHADER_BUILTINS_2D,
   SHADER_LIBRARY_2D,
+  SHADER_OTHER_WORDS_2D,
   SHADER_REFUSED_FUNCTIONS_2D
 } from './shaderBuiltins2D.js';
 import {
@@ -83,6 +84,7 @@ interface Source {
   readonly params: readonly { readonly name: string; readonly type: string; readonly mode: ShaderVariable2D['mode'] }[];
   readonly tokens: readonly ShaderToken2D[];
   readonly start: number;
+  readonly library: boolean;
   /** Finished copies by the pictures they were given; null while one is being read. */
   readonly made: Map<string, ShaderFunction2D | null>;
 }
@@ -126,8 +128,21 @@ const KEYWORDS = new Set([
 ]);
 /** Words GLSL ES 1.00 leaves free for names. */
 const LATER_WORDS = new Set(['smooth', 'centroid', 'layout']);
+/** What the engine gives a source under a fixed name. */
+const ENGINE: Readonly<Record<string, readonly [type: string, stages: ShaderStage2D | 'both']>> = {
+  source: ['sampler2D', 'both'],
+  screen: ['sampler2D', 'both'],
+  time: ['float', 'both'],
+  pixelSize: ['vec2', 'both'],
+  localPosition: ['vec2', 'fragment'],
+  screenUv: ['vec2', 'fragment']
+};
+const START: ShaderToken2D = { kind: 'e', text: '', line: 1, column: 1, row: 1, spaced: false };
 const isAssignment = (text: string): boolean => /^([-+*/%&|^]|<<|>>)?=$/.test(text);
 
+/** The entry of a table under a name an author wrote, which may be `constructor` or another word every object knows. */
+const entry = <T>(table: Readonly<Record<string, T>>, name: string): T | undefined =>
+  Object.hasOwn(table, name) ? table[name] : undefined;
 const none: readonly ShaderExpression2D[] = [];
 const literal = (type: string, value: readonly number[], line: number): ShaderExpression2D => ({
   kind: 'literal',
@@ -175,17 +190,21 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
   const globals: ShaderVariable2D[] = [];
   const attributes = new Map<string, ShaderVariable2D>();
   const varyings = new Map<string, ShaderVariable2D>();
+  const declared = new Map<string, ShaderToken2D>();
   /** Functions whose effect reaches past their own parameters. */
   const spreading = new Set<ShaderFunction2D>();
   const order: ShaderFunction2D[] = [];
+  const heights = new WeakMap<ShaderExpression2D, number>();
   const root: Scope = { names: new Map() };
   let tokens: readonly ShaderToken2D[] = [];
   let at = 0,
     names = 0,
     depth = 0,
+    stack = 0,
     copies = 0;
   // What is being read: the function, its scopes, how often this place runs and how many branches surround it.
   let scopes: Scope[] = [root];
+  let inLibrary = false;
   let current: Builder;
   let weight = 1,
     branches = 0,
@@ -212,13 +231,15 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
   function report(failure: unknown): void {
     if (!(failure instanceof ShaderFailure2D)) throw failure;
     const { code, token, words, hint } = failure;
+    // Counted apart, so that a row of warnings never hides the error that leaves a statement out.
+    const severity = SHADER_WARNINGS_2D.has(code) ? 'warning' : 'error';
     if (
-      findings.length < SHADER_LIMITS_2D.diagnostics &&
+      findings.filter(one => one.severity === severity).length < SHADER_LIMITS_2D.diagnostics &&
       !findings.some(one => one.code === code && one.line === token.line && one.column === token.column)
     )
       findings.push({
         code,
-        severity: SHADER_WARNINGS_2D.has(code) ? 'warning' : 'error',
+        severity,
         stage,
         line: token.line,
         column: token.column,
@@ -230,14 +251,17 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
   const warn = (code: ShaderDiagnosticCode2D, token: ShaderToken2D, words: readonly string[]): void =>
     report(new ShaderFailure2D(code, token, words));
   function expect(text: string): ShaderToken2D {
+    const last = tokens[at - 1];
     const token = next();
     if (token.kind !== 'e' && token.text === text) return token;
     if (isAssignment(token.text) || token.text === '++' || token.text === '--')
       fail('ASSIGN_IN_EXPRESSION', token, [token.text]);
+    // The mistake is where the line ends, not at the first word of the next one.
+    if (text === ';' && last && token.line > last.line) fail('UNEXPECTED', last, ['";"', token.text || 'end'], 'line');
     return fail('UNEXPECTED', token, [`"${text}"`, token.text || 'end']);
   }
   function nested<T>(run: () => T): T {
-    if (++depth > SHADER_LIMITS_2D.nesting) {
+    if (++depth > SHADER_LIMITS_2D.nesting || ++stack > SHADER_LIMITS_2D.depth * 2) {
       depth--;
       fail('TOO_COMPLEX', peek(), [String(SHADER_LIMITS_2D.nesting)], 'nesting');
     }
@@ -245,6 +269,7 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
       return run();
     } finally {
       depth--;
+      stack--;
     }
   }
   function scoped<T>(run: () => T): T {
@@ -303,7 +328,7 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
     here.set(token.text, lookup);
   }
   const isKeyword = (text: string): boolean => KEYWORDS.has(text) && !(legacy && LATER_WORDS.has(text));
-  const isType = (text: string): boolean => text in SHADER_TYPES_2D && !(legacy && /^u(int|vec\d)$/.test(text));
+  const isType = (text: string): boolean => !!entry(SHADER_TYPES_2D, text) && !(legacy && /^u(int|vec\d)$/.test(text));
   function newName(): ShaderToken2D {
     const token = next();
     if (token.kind !== 'i' || isKeyword(token.text) || isType(token.text) || token.text.startsWith('gl_'))
@@ -317,22 +342,33 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
     return e.value[0]!;
   }
   /** The type with the array length that may stand here; `count` fills an empty pair of brackets. */
-  function sized(type: string, count?: number): string {
+  function sized(type: string, count?: number, open = false): string {
     const token = peek();
     if (!accept('[')) return type;
+    if (open && !type.includes('[') && accept(']')) return `${type}[]`;
     if (type.includes('[')) fail('UNSUPPORTED', token, ['[][]'], 'arrays');
     const length = is(']') && count !== undefined ? count : wholeConstant();
     expect(']');
     if (length < 1 || length > SHADER_LIMITS_2D.array) fail('ARRAY_LENGTH', token, [String(SHADER_LIMITS_2D.array)]);
     return sized(`${type}[${length}]`);
   }
+  /** Fails for a word that stands where a type belongs, naming the type it is a slip of. */
+  function noType(token: ShaderToken2D): never {
+    const { text } = token;
+    const small = text.toLowerCase();
+    const meant = entry(SHADER_OTHER_WORDS_2D, text) ?? (isType(small) ? small : undefined);
+    return meant
+      ? fail('UNKNOWN_NAME', token, [text, meant], 'alias')
+      : fail('UNEXPECTED', token, ['a type', text || 'end'], isKeyword(text) ? undefined : 'types');
+  }
   function typeName(): string {
     while (PRECISIONS.has(peek().text)) next();
     const token = next();
-    if (token.text in REFUSED_WORDS) fail('UNSUPPORTED', token, [token.text], REFUSED_WORDS[token.text]);
+    const refused = entry(REFUSED_WORDS, token.text);
+    if (refused) fail('UNSUPPORTED', token, [token.text], refused);
     if (REFUSED_TYPES.test(token.text) && !isType(token.text))
       fail('UNSUPPORTED', token, [token.text], token.text.startsWith('mat') ? 'type' : 'sampler');
-    if (token.kind !== 'i' || !isType(token.text)) fail('UNEXPECTED', token, ['a type', token.text || 'end']);
+    if (token.kind !== 'i' || !isType(token.text)) noType(token);
     return token.text;
   }
 
@@ -342,14 +378,28 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
   function mismatch(want: string, got: string, token: ShaderToken2D): never {
     const a = infoOf(want),
       b = infoOf(got);
+    if (b[0] === 's') fail('SAMPLER_USE', token, [legacy ? 'texture2D' : 'texture']);
     if (a[0] === 'f' && (b[0] === 'i' || b[0] === 'u') && a[1] === b[1]) fail('INT_FOR_FLOAT', token);
-    return fail('TYPE_MISMATCH', token, [want, got]);
+    const hint = a[0] === 'f' && b[0] === 'f' && a[2] === 1 && b[2] === 1;
+    return fail(
+      'TYPE_MISMATCH',
+      token,
+      [want, got],
+      !hint ? undefined : b[1] === 1 ? 'spread' : a[1] < b[1] ? 'part' : 'fill'
+    );
   }
   function plain(e: ShaderExpression2D, token: ShaderToken2D): ShaderExpression2D {
     if (e.kind === 'call' && e.callee.effects) fail('CALL_POSITION', token, [sourceName(e.callee)]);
     return e;
   }
   const sourceName = (of: ShaderFunction2D): string => of.name.replace(/^[xy]\d+_?/, '') || of.name;
+  /** Notes how deep an expression is. Drivers and printers walk it by calling themselves, so there is an end to it. */
+  function grown<T extends ShaderExpression2D>(node: T, args: readonly ShaderExpression2D[], token: ShaderToken2D): T {
+    const height = 1 + Math.max(0, ...args.map(arg => heights.get(arg) ?? 0));
+    if (height > SHADER_LIMITS_2D.depth) fail('TOO_COMPLEX', token, [String(SHADER_LIMITS_2D.depth)], 'nesting');
+    heights.set(node, height);
+    return node;
+  }
   /** Makes a node, or the constant it stands for. */
   function make(
     kind: 'unary' | 'binary' | 'builtin' | 'construct' | 'swizzle' | 'index' | 'choose',
@@ -372,7 +422,7 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
       if (/^(<<|>>)$/.test(name) && right.value.some(x => x < 0 || x > 31))
         fail('INDEX', token, [String(right.value[0]), '0-31']);
     }
-    return node;
+    return grown(node, args, token);
   }
   function convert(e: ShaderExpression2D, base: ShaderBase2D, token: ShaderToken2D): ShaderExpression2D {
     const [from, size] = infoOf(e.type);
@@ -437,13 +487,13 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
     if (an === 0 || bn === 0) bad();
     if (ab !== bb && !(shift && ab !== 'f' && bb !== 'f' && ab !== 'b' && bb !== 'b')) {
       if ((ab === 'f' && bb === 'i') || (ab === 'i' && bb === 'f')) fail('INT_FOR_FLOAT', token);
-      bad();
+      bad(ab === 'b' && a.kind === 'binary' && /^[<>]=?$/.test(name) ? 'chain' : undefined);
     }
     if (name === '==' || name === '!=') {
       if (a.type !== b.type || ac > 1) bad();
       return make('binary', 'bool', [a, b], token, name);
     }
-    if (ab === 'b') bad();
+    if (ab === 'b') bad(name === '&' || name === '|' ? 'logic' : undefined);
     if ('<=>='.includes(name) && !shift) {
       if (an > 1 || bn > 1) bad('compare');
       return make('binary', 'bool', [a, b], token, name);
@@ -595,6 +645,8 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
       if (name === 'dot') return binary('*', a!, b!, token);
       if (name === 'normalize') return builtin('sign', wide, token);
     }
+    // The compiler of WGSL works this one out and stops.
+    if (name === 'normalize' && a!.kind === 'literal' && a!.value.every(x => x === 0)) fail('NOT_FINITE', token);
     if (name === 'sign' && base !== 'f') {
       if (base === 'u') fail('ARGUMENTS', token, [name, a!.type]);
       return builtin('clamp', [a!, literal('int', [-1], token.line), literal('int', [1], token.line)], token);
@@ -662,7 +714,7 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
     tokens = list;
     at = 0;
     const type = typeName();
-    const source = functionHead(type, newName())!;
+    const source = functionHead(type, newName(), true)!;
     [tokens, at] = saved;
     return source;
   }
@@ -677,7 +729,14 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
     current.inputs.add(picture.name);
     current.samples += weight;
     const place = options.flipped ? own('flip', 'vec2', [uv], token, 2) : plain(uv, token);
-    return { kind: 'sample', type: 'vec4', name: picture.name.slice(1), args: [place], line: token.line };
+    const taken = {
+      kind: 'sample',
+      type: 'vec4',
+      name: picture.name.slice(1),
+      args: [place],
+      line: token.line
+    } as const;
+    return grown(taken, taken.args, token);
   }
 
   function call(source: Source, args: readonly ShaderExpression2D[], token: ShaderToken2D): ShaderExpression2D {
@@ -696,13 +755,8 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
       if (branches > 0) warn('DERIVATIVE_BRANCH', token, [source.name.text]);
       current.derivatives = true;
     }
-    return {
-      kind: 'call',
-      type: made.type,
-      callee: made,
-      args: args.filter(arg => arg.type !== 'sampler2D'),
-      line: token.line
-    };
+    const given = args.filter(arg => arg.type !== 'sampler2D');
+    return grown({ kind: 'call', type: made.type, callee: made, args: given, line: token.line } as const, given, token);
   }
   function limitRounds(token: ShaderToken2D): void {
     if (current.rounds > SHADER_LIMITS_2D.rounds) fail('LOOP_TOTAL', token, [String(SHADER_LIMITS_2D.rounds)]);
@@ -714,18 +768,22 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
 
   function apply(token: ShaderToken2D, args: readonly ShaderExpression2D[]): ShaderExpression2D {
     const name = token.text;
-    const mine = functions.get(name);
+    // The library means the built-in functions, whatever an author defines under their names.
+    const mine = inLibrary ? undefined : functions.get(name);
     const exact = mine?.find(
       one => one.params.length === args.length && one.params.every((param, i) => param.type === args[i]!.type)
     );
     if (exact) return call(exact, args, token);
     if (legacy ? /^texture2D(Lod(EXT)?)?$/.test(name) : name === 'texture') return sample(name, args, token);
     const picture = args.findIndex(arg => arg.type === 'sampler2D');
-    const refused = SHADER_REFUSED_FUNCTIONS_2D[name];
+    const refused = entry(SHADER_REFUSED_FUNCTIONS_2D, name);
     if (!mine && refused) fail('UNSUPPORTED', token, [name], refused);
     if (picture >= 0 && !mine) fail('SAMPLER_USE', token, [legacy ? 'texture2D' : 'texture']);
     if (SHADER_BUILTINS_2D.has(name)) return builtin(name, args, token);
-    if (!mine) return fail('UNKNOWN_FUNCTION', token, [name]);
+    if (!mine) {
+      const other = entry(SHADER_OTHER_WORDS_2D, name);
+      return fail('UNKNOWN_FUNCTION', token, other ? [name, other] : [name], other && 'alias');
+    }
     const near = mine.find(one => one.params.length === args.length);
     const wrong = near?.params.findIndex((param, i) => param.type !== args[i]!.type) ?? -1;
     if (near && infoOf(near.params[wrong]!.type)[0] === 'f' && infoOf(args[wrong]!.type)[0] === 'i')
@@ -747,7 +805,7 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
     const whole = /^(0[xX][\da-fA-F]+|\d+)([uU]?)$/.exec(text);
     if (whole) {
       const value = /^0\d/.test(whole[1]!) ? parseInt(whole[1]!, 8) : Number(whole[1]);
-      if (!(value <= 0xffffffff) || (whole[2] && legacy)) fail('NUMBER', token, [text]);
+      if (!(value <= 0xffffffff) || /^0\d*[89]/.test(text) || (whole[2] && legacy)) fail('NUMBER', token, [text]);
       return whole[2] ? literal('uint', [value], line) : literal('int', [value | 0], line);
     }
     if (!/^(\d+\.\d*|\.\d+|\d+(?=[eE]))([eE][+-]?\d+)?[fF]?$/.test(text))
@@ -779,12 +837,12 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
       const found = scopes[i]!.names.get(text);
       if (found) return found(token);
     }
-    if (text in REFUSED_WORDS || isKeyword(text)) fail('UNEXPECTED', token, ['a value', text]);
+    if (isKeyword(text)) fail('UNEXPECTED', token, ['a value', text]);
     if (REFUSED_TYPES.test(text)) fail('UNSUPPORTED', token, [text], text.startsWith('mat') ? 'type' : 'sampler');
     if (text === 'gl_FragColor' || text.startsWith('gl_FragData'))
       fail('UNSUPPORTED', token, [text], legacy ? 'legacy' : 'output');
     if (text === 'gl_FragCoord' && legacy) fail('UNSUPPORTED', token, [text], 'coordinate');
-    const alias = SHADER_ALIASES_2D[text];
+    const alias = entry(SHADER_ALIASES_2D, text);
     if (alias && !legacy) fail('UNKNOWN_NAME', token, [text, alias], 'alias');
     if (text.startsWith('gl_')) fail('UNSUPPORTED', token, [text], 'depth');
     return fail('UNKNOWN_NAME', token, [text], text === 'uv' || text === 'color' ? 'uv' : undefined);
@@ -815,6 +873,8 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
       if (text === '+') return plain(e, token);
       // WGSL has no minus in front of a matrix.
       if (columns > 1) return binary('*', e, literal('float', [-1], token.line), token);
+      // Nor one in front of an unsigned number.
+      if (text === '-' && base === 'u') return binary('-', zeroValue2D(e.type, token.line), e, token);
       return make('unary', e.type, [e], token, text);
     }
     if (text === '++' || text === '--') fail('ASSIGN_IN_EXPRESSION', token, [text]);
@@ -917,14 +977,15 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
   function valueOf(type: string, token: ShaderToken2D): ShaderExpression2D {
     if (is('{')) fail('UNEXPECTED', peek(), [`${type}(...)`, '{']);
     const e = expression();
-    if (e.type !== type) mismatch(type, e.type, token);
+    if (type.endsWith('[]') ? type !== `${elementType2D(e.type)}[]` || !arrayLength2D(e.type) : e.type !== type)
+      mismatch(type, e.type, token);
     return e;
   }
   const isConstant = (e: ShaderExpression2D): boolean =>
     e.kind === 'literal' || (e.kind === 'construct' && arrayLength2D(e.type) > 0 && e.args.every(isConstant));
   const startsDeclaration = (): boolean => {
     const { text } = peek();
-    if (text === 'const' || PRECISIONS.has(text) || text in REFUSED_WORDS) return true;
+    if (text === 'const' || PRECISIONS.has(text) || entry(REFUSED_WORDS, text)) return true;
     const after = tokens[at + 1];
     if (REFUSED_TYPES.test(text) && after?.kind === 'i') return true;
     if (!isType(text)) return false;
@@ -945,9 +1006,11 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
       let value: ShaderExpression2D | undefined;
       let failure: unknown;
       try {
-        full = sized(type);
+        full = sized(type, undefined, true);
         if (accept('=')) value = valueOf(full, token);
+        else if (full.endsWith('[]')) expect('=');
         else if (constant) expect('=');
+        if (value) full = value.type;
       } catch (error) {
         // The name still exists with its type, so that one mistake is not reported again at every use.
         failure = error;
@@ -977,11 +1040,12 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
   }
   function declaration(into: ShaderStatement2D[]): void {
     const constant = accept('const');
-    declarations(sized(typeName()), constant, false, into);
+    declarations(sized(typeName(), undefined, true), constant, false, into);
   }
   function condition(): ShaderExpression2D {
     const token = peek();
     const e = plain(expression(), token);
+    if (is('=')) fail('ASSIGN_IN_EXPRESSION', peek(), ['='], 'equal');
     return e.type === 'bool' ? e : mismatch('bool', e.type, token);
   }
   function guarded(into: ShaderStatement2D[], run: (into: ShaderStatement2D[]) => void): void {
@@ -1072,6 +1136,7 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
         return;
     }
     if (startsDeclaration()) declaration(into);
+    else if (token.kind === 'i' && tokens[at + 1]!.kind === 'i') noType(token);
     else simple(into);
     expect(';');
   }
@@ -1104,13 +1169,26 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
     let x = value.value[0]!,
       times = 0;
     const range: [number, number] = [x, x];
+    // `i < 8 && more` runs at most as often as its known half says.
+    let open = false;
+    const goes = (e: ShaderExpression2D): boolean | undefined => {
+      if (e.kind === 'binary' && e.name === '&&') {
+        const a = goes(e.args[0]!),
+          b = goes(e.args[1]!);
+        return a === false || b === false ? false : (a ?? b);
+      }
+      const value = evaluateShader2D(e, known(x));
+      open ||= !value;
+      return value && value[0] !== 0;
+    };
     for (;;) {
-      const go = evaluateShader2D(test, known(x));
-      if (!go) return;
-      if (!go[0]) return { of, times, range };
+      const go = goes(test);
+      if (go === undefined) return;
+      if (!go) return { of, times, range };
       range[0] = Math.min(range[0], x);
       range[1] = Math.max(range[1], x);
-      if (++times > SHADER_LIMITS_2D.loop) fail('LOOP_LIMIT', token, [String(SHADER_LIMITS_2D.loop)], 'LOOP_TOTAL');
+      if (++times > SHADER_LIMITS_2D.loop && open) return;
+      if (times > SHADER_LIMITS_2D.loop) fail('LOOP_LIMIT', token, [String(SHADER_LIMITS_2D.loop)], 'LOOP_TOTAL');
       const moved = evaluateShader2D(by, known(x));
       if (!moved) return;
       x = moved[0]!;
@@ -1183,7 +1261,7 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
   // ---- functions and the top level
 
   /** Reads parameters and steps over the body. Gives nothing for a prototype. */
-  function functionHead(type: string, name: ShaderToken2D): Source | undefined {
+  function functionHead(type: string, name: ShaderToken2D, library = false): Source | undefined {
     const params: { name: string; type: string; mode: ShaderVariable2D['mode'] }[] = [];
     expect('(');
     if (is('void') && tokens[at + 1]?.text === ')') next();
@@ -1191,7 +1269,9 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
       do {
         const constant = accept('const');
         const mode = is('in') || is('out') || is('inout') ? (next().text as 'in' | 'out' | 'inout') : 'in';
+        const token = peek();
         const own = sized(typeName());
+        if (infoOf(own)[0] === 'v' && !own.includes('[')) fail('UNEXPECTED', token, ['a type', own]);
         const named = peek().kind === 'i' ? newName().text : '';
         params.push({ name: named, type: sized(own), mode: constant ? 'const' : mode });
       } while (accept(','));
@@ -1204,7 +1284,7 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
       if (token.kind === 'e') fail('UNEXPECTED', token, ['"}"', 'end']);
       open += token.text === '{' ? 1 : token.text === '}' ? -1 : 0;
     }
-    return { name, type, params, tokens, start, made: new Map() };
+    return { name, type, params, tokens, start, library, made: new Map() };
   }
   function builder(name: string, type: string, params: readonly ShaderVariable2D[], line: number): Builder {
     return {
@@ -1236,7 +1316,7 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
     if (++copies > SHADER_LIMITS_2D.functions)
       fail('TOO_COMPLEX', token, [String(SHADER_LIMITS_2D.functions)], 'tokens');
     source.made.set(key, null);
-    const saved = { tokens, at, scopes, current, weight, branches, loops, breaks, leaves, depth };
+    const saved = { tokens, at, scopes, current, inLibrary, weight, branches, loops, breaks, leaves, depth };
     scopes = [root, { names: new Map() }];
     const params: ShaderVariable2D[] = [];
     for (const [i, param] of source.params.entries()) {
@@ -1252,7 +1332,7 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
       }
     }
     const made = builder(exact ?? variable(source.name.text, '').name, source.type, params, source.name.line);
-    ({ tokens, start: at } = source);
+    ({ tokens, start: at, library: inLibrary } = source);
     current = made;
     [weight, branches, loops, breaks, leaves, depth] = [1, 0, 0, 0, 0, 0];
     try {
@@ -1262,7 +1342,7 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
     } catch (error) {
       report(error);
     } finally {
-      ({ tokens, at, scopes, current, weight, branches, loops, breaks, leaves, depth } = saved);
+      ({ tokens, at, scopes, current, inLibrary, weight, branches, loops, breaks, leaves, depth } = saved);
     }
     if (params.some(param => param.mode === 'out' || param.mode === 'inout')) made.effects = true;
     order.push(made);
@@ -1276,21 +1356,26 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
       const full = sized(type);
       const name = token.text;
       if (!legacy) {
-        // Repeating a declared parameter is harmless; anything else would have no value.
+        // Repeating a declared parameter or an input of the engine is harmless; anything else would have no value.
         const list = type === 'sampler2D' ? 'textures' : 'uniforms';
-        const known = type === 'sampler2D' ? options.textures.includes(name) : parameters.get(name) === full;
-        if (!known) fail('DECLARE_PARAMETER', token, [name, list], 'declaration');
+        const known = options.textures.includes(name) ? 'sampler2D' : parameters.get(name);
+        if ((known ?? entry(ENGINE, name)?.[0]) !== full) fail('DECLARE_PARAMETER', token, [name, list], 'declaration');
         continue;
       }
       if (type === 'sampler2D') {
-        if (name !== 'uSampler') fail('LEGACY_SAMPLER', token, [name]);
-        define(token, use => input('$source', 'sampler2D', use.line));
+        // Egret 5 never noticed a uniform its shader declares and does not use.
+        define(token, use =>
+          name === 'uSampler' ? input('$source', 'sampler2D', use.line) : fail('LEGACY_SAMPLER', token, [name])
+        );
       } else if (name === 'projectionVector') attribute(token, type);
       else if (name === 'uTextureSize' && full === 'vec2')
         define(token, use => binary('/', literal('float', [1], use.line), input('$pixelSize', 'vec2', use.line), use));
       else {
         const [base] = infoOf(full);
-        if (base === 'v' || base === 'u') fail('LEGACY_UNIFORM', token, [name, full]);
+        if (base === 'v' || base === 'u') {
+          define(token, () => fail('LEGACY_UNIFORM', token, [name, full]));
+          continue;
+        }
         if ((parameters.get(name) ?? full) !== full) fail('REDEFINED', token, [name]);
         parameters.set(name, full);
         define(token, use => input(name, full, use.line));
@@ -1314,7 +1399,7 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
       if ('const uniform varying attribute in out inout'.split(' ').includes(text)) kind = text;
     }
     if (kind === 'invariant') return;
-    const type = sized(typeName());
+    const type = sized(typeName(), undefined, true);
     if (kind === 'uniform') return uniforms(type);
     if (kind !== '' && kind !== 'const') {
       if (!legacy || (kind !== 'varying' && !(kind === 'attribute' && stage === 'vertex')))
@@ -1325,6 +1410,7 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
         else {
           const made = variable(name.text, type, stage === 'vertex' ? '' : 'const', true);
           varyings.set(name.text, made);
+          declared.set(name.text, name);
           define(name, use(made));
         }
       } while (accept(','));
@@ -1354,12 +1440,7 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
       );
     };
     if (legacy) return;
-    engine('source', 'sampler2D', 'both');
-    engine('screen', 'sampler2D', 'both');
-    engine('time', 'float', 'both');
-    engine('pixelSize', 'vec2', 'both');
-    engine('localPosition', 'vec2', 'fragment');
-    engine('screenUv', 'vec2', 'fragment');
+    for (const [name, [type, stages]] of Object.entries(ENGINE)) engine(name, type, stages);
     for (const [name, type] of parameters) root.names.set(name, token => input(name, type, token.line));
     for (const [i, name] of options.textures.entries())
       root.names.set(name, token => ({ kind: 'input', type: 'sampler2D', name: `$texture${i}`, line: token.line }));
@@ -1430,7 +1511,8 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
               ? { type: 'vec4', from: 'tint' }
               : undefined;
         if (!known || known.type !== of.type) {
-          report(new ShaderFailure2D('LEGACY_VARYING', token, [name]));
+          // GL links a varying nobody writes as long as nobody reads it.
+          if (of.read) report(new ShaderFailure2D('LEGACY_VARYING', declared.get(name)!, [name]));
           continue;
         }
         const { from } = known;
@@ -1455,9 +1537,7 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
 
   try {
     if (options.source.length > SHADER_LIMITS_2D.source)
-      fail('SOURCE_TOO_LONG', { kind: 'e', text: '', line: 1, column: 1, row: 1, spaced: false }, [
-        String(SHADER_LIMITS_2D.source)
-      ]);
+      fail('SOURCE_TOO_LONG', START, [String(SHADER_LIMITS_2D.source)]);
     tokens = preprocessShader2D(readShaderTokens2D(options.source), legacy ? 100 : 300, [
       'GL_OES_standard_derivatives'
     ]);
@@ -1560,7 +1640,12 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
       }
     }
   } catch (error) {
-    report(error);
+    // The limits keep the reader far from the end of the stack; a runtime with a small one still gets a finding.
+    report(
+      error instanceof RangeError
+        ? new ShaderFailure2D('TOO_COMPLEX', tokens[at] ?? START, [String(SHADER_LIMITS_2D.nesting)], 'nesting')
+        : error
+    );
   }
   return { findings };
 }

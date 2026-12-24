@@ -97,6 +97,21 @@ const FIXES: Readonly<Record<string, Pair>> = {
     '需要更多贴图时改用 createShader2D 的 textures。'
   ],
   LEGACY_UNIFORM: ['Use single float or vec uniforms.', '拆成单个的 float 或 vec。'],
+  CHARACTER: [
+    'Outside comments a source holds plain ASCII letters, digits and punctuation.',
+    '注释以外只能用英文半角的字母、数字和标点，全角的逗号、分号、括号要改成半角。'
+  ],
+  line: ['End this line with ;', '在这一行末尾加上英文分号 ;'],
+  spread: ['Write {0}(value) to fill every component.', '写成 {0}(值)，每个分量都用这个数。'],
+  part: ['Take the components you need, such as .x or .xy.', '只取需要的分量，例如 .x 或 .xy。'],
+  fill: ['Add the missing components, as in vec4(rgb, 1.0).', '补上缺的分量，例如 vec4(rgb, 1.0)。'],
+  equal: ['Compare with ==.', '比较要写 ==，一个 = 是赋值。'],
+  logic: ['Use && and || between conditions.', '条件之间用 && 和 ||。'],
+  chain: ['Write both comparisons: a < b && b < c.', '拆成两个比较：a < b && b < c。'],
+  types: [
+    'Check the spelling. Types are float, int, bool, vec2, vec3, vec4 and mat2 to mat4.',
+    '检查拼写和大小写。类型有 float、int、bool、vec2、vec3、vec4 和 mat2 到 mat4。'
+  ],
   mod: ['Use mod(a, b).', '用 mod(a, b)。'],
   compare: [
     'Use lessThan(a, b) with any or all, or compare one component.',
@@ -176,7 +191,7 @@ export function describeShaderDiagnostic2D(
   const fill = (pair: Pair | undefined): string =>
     (pair?.[column] ?? '').replace(/\{(\d)\}/g, (_, index: string) => {
       const word = finding.words[Number(index)] ?? '';
-      return (column && WORDS[word]) || word;
+      return column && Object.hasOwn(WORDS, word) ? WORDS[word]! : word;
     });
   return { message: fill(MESSAGES[finding.code]), fix: fill(FIXES[finding.hint ?? finding.code]) };
 }

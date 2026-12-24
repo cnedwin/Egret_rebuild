@@ -74,7 +74,7 @@ const refused = [
   ],
   ['SOURCE_TOO_LONG', `§${' '.repeat(SHADER_LIMITS_2D.source)}x`],
   // Grammar
-  ['UNEXPECTED', 'vec4 customFragment(vec4 color, vec2 uv) {\n  return color\n§}'],
+  ['UNEXPECTED', 'vec4 customFragment(vec4 color, vec2 uv) {\n  return color * §}'],
   ['UNEXPECTED', inside('return color * §;')],
   ['UNEXPECTED', inside('float §while = 1.0; return color;')],
   ['UNEXPECTED', inside('§break; return color;')],
@@ -206,8 +206,8 @@ test('every code has a message and all words in both languages', () => {
     'precision lowp float;\nvarying vec2 vTextureCoord;\nvoid main() { gl_FragColor = vec4(vTextureCoord, 0.0, 1.0); }';
   legacy(plain);
   legacy(plain.replaceAll('vTextureCoord', 'vPlace'));
-  legacy(`uniform sampler2D uMask;\n${plain}`);
-  legacy(`uniform float weights[4];\n${plain}`);
+  legacy(`uniform sampler2D uMask;\n${plain.replace('vec4(', 'texture2D(uMask, vTextureCoord) + vec4(')}`);
+  legacy(`uniform float weights[4];\n${plain.replace('vec4(', 'weights[0] + vec4(')}`);
   legacy(plain, 'void main() { gl_Position = vec4(0.0); }');
   const declared = /ShaderDiagnosticCode2D = ([^;]+);/.exec(
     readFileSync(new URL('shaderDiagnostics2D.d.ts', dist), 'utf8')
@@ -637,13 +637,19 @@ void main() {
     printShaderMsl2D(fragment, layout).text,
     /float3x3\(s2d_param\(\d\)\.xyz, s2d_param\(\d\)\.xyz, s2d_param\(\d\)\.xyz\)/
   );
-  for (const [line, code] of [
-    ['uniform sampler2D uSamplerAlphaMask;', 'LEGACY_SAMPLER'],
-    ['uniform float weights[9];', 'LEGACY_UNIFORM'],
-    ['varying vec3 vNormal;', 'LEGACY_VARYING'],
-    ['attribute vec2 place;', 'UNSUPPORTED']
-  ])
-    assert.equal(legacy(`${line}\n${picture}`).findings[0].code, code, line);
+  // Egret 5 drew with declarations left over from another filter, so only the use of one is refused, at its place.
+  for (const [line, code, use] of [
+    ['uniform sampler2D uSamplerAlphaMask;', 'LEGACY_SAMPLER', 'texture2D(uSamplerAlphaMask, vec2(0.0)).r'],
+    ['uniform float weights[9];', 'LEGACY_UNIFORM', 'weights[2]'],
+    ['varying vec3 vNormal;', 'LEGACY_VARYING', 'vNormal.x']
+  ]) {
+    assert.deepEqual(legacy(`${line}\n${picture}`).findings, [], line);
+    const used = picture.replace('void main() {', `void main() { float used = ${use};`);
+    assert.notEqual(used, picture);
+    const [first] = legacy(`${line}\n${used}`).findings;
+    assert.deepEqual([first.code, first.line], [code, 1], line);
+  }
+  assert.equal(legacy(`attribute vec2 place;\n${picture}`).findings[0].code, 'UNSUPPORTED');
   assert.equal(legacy(picture.replace('vTextureCoord +', 'gl_FragCoord.xy +')).findings[0].code, 'UNSUPPORTED');
   assert.equal(legacy(picture.replace('texture2D(', 'texture2DProj(')).findings[0].code, 'UNSUPPORTED');
 });

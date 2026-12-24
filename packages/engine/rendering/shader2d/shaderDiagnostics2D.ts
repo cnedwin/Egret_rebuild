@@ -79,6 +79,8 @@ export const SHADER_LIMITS_2D = Object.freeze({
   tokens: 16384,
   /** Expressions and blocks inside one another. */
   nesting: 48,
+  /** Operations inside one another in one expression, brackets or not. */
+  depth: 192,
   /** Functions in one source, including the copies made for each picture passed to a function. */
   functions: 128,
   /** Elements of one array. */

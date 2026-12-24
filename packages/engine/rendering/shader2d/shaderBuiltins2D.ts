@@ -63,6 +63,24 @@ export const SHADER_ALIASES_2D: Readonly<Record<string, string>> = {
   uSampler: 'source'
 };
 
+/** Words of HLSL, Metal, C and node editors and what stands for them here. */
+export const SHADER_OTHER_WORDS_2D: Readonly<Record<string, string>> = {
+  lerp: 'mix',
+  frac: 'fract',
+  saturate: 'clamp(x, 0.0, 1.0)',
+  fmod: 'mod',
+  atan2: 'atan',
+  rsqrt: 'inversesqrt',
+  tex2D: 'texture',
+  ddx: 'dFdx',
+  ddy: 'dFdy',
+  half: 'float',
+  double: 'float',
+  float2: 'vec2',
+  float3: 'vec3',
+  float4: 'vec4'
+};
+
 /** Functions of GLSL that have no counterpart here, with the entry of the fix table that says what to write. */
 export const SHADER_REFUSED_FUNCTIONS_2D: Readonly<Record<string, string>> = {
   texture2D: 'texture',

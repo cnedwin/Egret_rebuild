@@ -94,12 +94,13 @@ GLSL does not turn whole numbers into floats: write `2.0`, not `2`.
 
 ## Loops and limits
 
-A loop that counts with a constant start, end and step may run 256 rounds. Any other loop is stopped after 256 rounds, so a loop that never ends cannot hang a phone; one that visibly never ends is refused. Loops inside one another multiply, functions included, and one pixel may run 4096 rounds, so a `while` inside a `while` is refused: give one of them a constant end.
+A loop that counts with a constant start, end and step may run 256 rounds. Any other loop is stopped after 256 rounds, so a loop that never ends cannot hang a phone; one that visibly never ends is refused. A second condition, as in `i < 8 && s < 1.0`, does not change the count. Loops inside one another multiply, functions included, and one pixel may run 4096 rounds, so a `while` inside a `while` is refused: give one of them a constant end.
 
 | Limit | Value |
 | --- | --- |
 | Source | 32 768 characters, 16 384 tokens after macros |
 | Brackets and blocks inside one another | 48 |
+| Operations inside one another in one expression | 192 |
 | Functions | 128 |
 | Elements of an array | 256 |
 | Rounds of a loop, of all loops for one pixel | 256, 4096 |
@@ -143,7 +144,7 @@ void main() {
 ```
 
 - The vertex shader may be left out, be the default one in any spelling, or scale and move the texture coordinates. One that moves the corners is refused with `LEGACY_VERTEX`; write that part as `customVertex`.
-- Only `uSampler` has a picture. Uniforms may be `float`, `int`, `bool`, vectors and matrices, but not arrays.
+- Only `uSampler` has a picture. Uniforms may be `float`, `int`, `bool`, vectors and matrices, but not arrays. A declaration that nothing uses is ignored.
 - Colours are premultiplied, as in Egret 5.
 - Everything is computed in `highp`. A shader that asked for less gets the warning `LOW_PRECISION`.
 

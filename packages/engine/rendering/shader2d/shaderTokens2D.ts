@@ -56,7 +56,8 @@ export function readShaderTokens2D(source: string): ShaderToken2D[] {
     const start = at + space.length;
     TOKEN.lastIndex = start;
     const match = TOKEN.exec(source);
-    const text = match?.[0] ?? source[start] ?? '';
+    const point = source.codePointAt(start);
+    const text = match?.[0] ?? (point === undefined ? '' : String.fromCodePoint(point));
     const token: ShaderToken2D = {
       kind: text === '' ? 'e' : match?.[1] ? 'i' : match?.[2] ? 'n' : 'p',
       text,
@@ -103,11 +104,19 @@ export function preprocessShader2D(
     macros.set(name, { body: [number('1', first)] });
   macros.set('__VERSION__', { body: [number(String(version), first)] });
   const out: ShaderToken2D[] = [];
-  let work = 0;
+  let work = 0,
+    depth = 0;
+  const deep = (token: ShaderToken2D): never => {
+    throw new ShaderFailure2D('TOO_COMPLEX', token, [String(SHADER_LIMITS_2D.depth)], 'nesting');
+  };
 
   function expand(list: readonly ShaderToken2D[], hidden: readonly string[], into: ShaderToken2D[]): void {
+    if (++depth > SHADER_LIMITS_2D.depth) deep(list[0]!);
+    // A macro may end with the name of another one, whose arguments then stand after it in this list.
+    let left: ShaderToken2D | undefined;
     for (let i = 0; i < list.length; i++) {
-      const token = list[i]!;
+      const token = left ?? list[i]!;
+      left = undefined;
       // Counting every token looked at bounds macros that double themselves, not only the ones that remain.
       if (++work > SHADER_LIMITS_2D.tokens * 4 || into.length > SHADER_LIMITS_2D.tokens)
         throw new ShaderFailure2D('TOO_COMPLEX', token, [String(SHADER_LIMITS_2D.tokens)], 'tokens');
@@ -119,13 +128,13 @@ export function preprocessShader2D(
       let body = macro.body;
       if (macro.params) {
         const args: ShaderToken2D[][] = [[]];
-        let depth = 0;
+        let open = 0;
         for (i++; ; i++) {
           const next = list[i];
           if (!next || next.kind === 'e') throw new ShaderFailure2D('MACRO', token, [token.text]);
-          if (next.text === '(' && depth++ === 0) continue;
-          if (next.text === ')' && --depth === 0) break;
-          if (next.text === ',' && depth === 1) args.push([]);
+          if (next.text === '(' && open++ === 0) continue;
+          if (next.text === ')' && --open === 0) break;
+          if (next.text === ',' && open === 1) args.push([]);
           else args[args.length - 1]!.push(next);
         }
         const { params } = macro;
@@ -135,10 +144,16 @@ export function preprocessShader2D(
           expand(arg, hidden, done);
           return done;
         });
-        body = body.flatMap(part => {
+        const filled: ShaderToken2D[] = [];
+        for (const part of body) {
           const index = part.kind === 'i' ? params.indexOf(part.text) : -1;
-          return index < 0 ? [part] : ready[index]!;
-        });
+          if (index < 0) filled.push(part);
+          else for (const one of ready[index]!) filled.push(one);
+          // Stops before the copies of a long argument fill the memory.
+          if (filled.length > SHADER_LIMITS_2D.tokens)
+            throw new ShaderFailure2D('TOO_COMPLEX', token, [String(SHADER_LIMITS_2D.tokens)], 'tokens');
+        }
+        body = filled;
       }
       const own = new Set(macro.body);
       expand(
@@ -146,7 +161,18 @@ export function preprocessShader2D(
         [...hidden, token.text],
         into
       );
+      const last = body.length > 0 ? into[into.length - 1] : undefined;
+      if (
+        last?.kind === 'i' &&
+        list[i + 1]?.text === '(' &&
+        !hidden.includes(last.text) &&
+        macros.get(last.text)?.params
+      ) {
+        left = into.pop();
+        i--;
+      }
     }
+    depth--;
   }
 
   /** The value of an `#if` line. Names that are no macros are 0, as in C. */
@@ -164,13 +190,16 @@ export function preprocessShader2D(
     }
     const tokens: ShaderToken2D[] = [];
     expand(plain, [], tokens);
-    let i = 0;
+    let i = 0,
+      open = 0;
     const bad = (): never => {
       throw new ShaderFailure2D('PREPROCESSOR', tokens[i] ?? directive, [directive.text]);
     };
     const read = (level: number): number => {
       if (level === PRECEDENCE.length) {
         const token = tokens[i++];
+        // Brackets and signs call this again, so their number is the depth; a line with this many values is no less odd.
+        if (++open > SHADER_LIMITS_2D.depth) deep(token ?? directive);
         if (token?.kind === 'i') return 0;
         if (token?.kind === 'n' && /^(0[xX][\da-fA-F]+|\d+)$/.test(token.text)) return Number(token.text);
         if (token?.text === '!') return read(level) ? 0 : 1;
@@ -294,7 +323,8 @@ export function preprocessShader2D(
         }
     }
   }
-  if (open.length > 0) throw new ShaderFailure2D('PREPROCESSOR', open[open.length - 1]!.at, ['if'], 'endif');
+  if (open.length > 0)
+    throw new ShaderFailure2D('PREPROCESSOR', open[open.length - 1]!.at, [open[open.length - 1]!.at.text], 'endif');
   expand(run, [], out);
   out.push(source[i]!);
   return out;
