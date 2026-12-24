@@ -267,10 +267,11 @@ export interface Shot {
 let taken: Promise<unknown> = Promise.resolve();
 /**
  * Takes a photograph of a node and all in it on a clear ground, wherever the node is, or while it is on no stage. Make a
- * picture of it with `game.browser.textureFromCanvas`. In a page the game holds still for a moment: it is drawn once
- * without the rest, and once more as it was before the screen shows either. An installed game goes on. What it shows at
- * this moment is painted a little with every frame, which may take a second or more on a phone, and the `toDataURL` of
- * the photograph is refused there, as an installed game has nowhere to save a picture.
+ * picture of it with `game.browser.textureFromCanvas`, and release that when it is no longer shown: an installed game
+ * has room for 48 MiB of pictures, and loads no other one when they are full. In a page the game holds still for a
+ * moment: it is drawn once without the rest, and once more as it was before the screen shows either. An installed game
+ * goes on. What it shows at this moment is painted a little with every frame, which may take a second or more on a
+ * phone, and the `toDataURL` of the photograph is refused there, as an installed game has nowhere to save a picture.
  */
 export function photograph(game: PlayGame, node: DisplayObject, shot: Shot): Promise<HTMLCanvasElement> {
   const photo = taken.then(() => take(game, node, shot));
