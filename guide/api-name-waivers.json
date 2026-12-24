@@ -466,6 +466,10 @@
       "reason": "Part of a captured frame between the engine and its Hosts; custom-shaders-2d.md describes it for writers of Hosts."
     },
     {
+      "name": "SharedWebGPUHost.prepareShaders2D",
+      "reason": "Part of a captured frame between the engine and its Hosts; custom-shaders-2d.md describes it for writers of Hosts."
+    },
+    {
       "name": "CapturedSharedContent2D.shaderRows",
       "reason": "Joins @egret/engine/shader2d to the runtime; a game never calls it."
     },
