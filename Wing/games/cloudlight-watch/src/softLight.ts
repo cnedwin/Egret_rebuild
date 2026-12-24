@@ -27,6 +27,12 @@ const round = picture('soft-round', (u, v) => falloff(u * u + v * v));
 const pane = createPlaneGeometry3D({ width: 1, height: 1 });
 const level = [-Math.SQRT1_2, 0, 0, Math.SQRT1_2];
 
+/**
+ * A phone starts without post-processing, and light is then added to finished screen colours instead of to the light of
+ * the scene, where the same amount is several times as bright. This share of it looks the same there.
+ */
+const ON_SCREEN = .2;
+
 export function softLights(g: Game, capacity = 96) {
     const mesh = new InstancedMesh3D(pane, lightMaterial(round), capacity);
     mesh.name = 'soft-lights';
@@ -34,13 +40,14 @@ export function softLights(g: Game, capacity = 96) {
     g.add(mesh);
     const eye = new Object3D(), toward = [0, 0, 0], tint = new Float32Array(3), at = [0, 0, 0];
     const flashes: Flash[] = [];
-    let used = 0;
+    let used = 0, share = 1;
     function put(x: number, y: number, z: number, size: number, color: number, strength: number, turn: ArrayLike<number>) {
         if (used >= capacity || strength <= .004 || size <= 0) return;
         at[0] = x; at[1] = y; at[2] = z;
         mesh.setTransformAt(used, at, turn, size);
         setColor3D(tint, color);
-        mesh.setColorAt(used, tint[0] * strength, tint[1] * strength, tint[2] * strength);
+        const power = strength * share;
+        mesh.setColorAt(used, tint[0] * power, tint[1] * power, tint[2] * power);
         used++;
     }
     /** A glow round what shines, turned to the camera and set a little in front of it. */
@@ -56,6 +63,9 @@ export function softLights(g: Game, capacity = 96) {
         /** Starts a frame, for the camera that will draw it. */
         begin(view: View) {
             used = 0;
+            // A packaged game leaves drawing to its player, which always adds light to the light of the scene.
+            const { renderer } = g.app;
+            share = 'render' in renderer && !renderer.postProcess.enabled ? ON_SCREEN : 1;
             const x = view.x - view.tx, y = view.y - view.ty, z = view.z - view.tz, far = Math.hypot(x, y, z) || 1;
             toward[0] = x / far; toward[1] = y / far; toward[2] = z / far;
             eye.lookAt(x, y, z);

@@ -46,6 +46,7 @@ export function label(g: Game, words: string, x: number, y: number, size = 24, c
 
 /** One piece of a line: the words around a figure, the figure that was, or the one that matters. */
 export interface Piece {
+    /** A space at either end keeps the piece apart from the next one; a unit such as "%" follows without. */
     readonly text: string;
     readonly color?: number;
     /** The figure to look at: larger, heavier and outlined. */
@@ -57,8 +58,8 @@ export interface Piece {
 type Words = ReturnType<Game['text']>;
 
 /**
- * Runs `lay` now and again once the words that were just set are drawn. Words that keep their last picture keep its
- * width as well until the new one is ready, so what is laid out by their width is laid out twice.
+ * Runs `lay` again once the words that were just set are drawn. Words that keep their last picture keep its width as
+ * well until the new one is ready, so what is laid out by their width is laid out twice: at once, and then.
  */
 function settled(text: Words, lay: () => void) {
     text.ready.then(lay, lay);
@@ -81,22 +82,22 @@ export function fit(text: Words, room: number, squeeze = false) {
  * single look, so each piece is a text of its own, set one after the other by its width.
  */
 export function figures(g: Game, x: number, y: number, look: LabelLook & { readonly size?: number } = {}) {
-    const size = look.size ?? interfaceTheme.font.body, large = Math.round(size * 1.34), gap = Math.round(size * .26);
+    const size = look.size ?? interfaceTheme.font.body, large = Math.round(size * 1.34), space = size * .3;
     const row = g.sprite(undefined, look.layer ?? g.ui);
     row.x = x;
     row.y = y;
     const texts: Words[] = [];
-    let shown = '', count = 0;
+    let shown = '', line: readonly Piece[] = [];
     const lay = () => {
-        const line = texts.slice(0, count);
-        if (row.isDisposed || line.some(text => text.isDisposed)) return;
-        // From picture to picture, for the outline of the large figure counts in its width. What follows that figure is
-        // its unit, or words that begin with a space of their own.
-        let at = -(line[0]?.stroke ?? 0);
-        for (const text of line) {
+        if (row.isDisposed || texts.some(text => text.isDisposed)) return;
+        // From picture to picture: the outline of the large figure counts in its width, a space at an end does not.
+        let at = -(texts[0]?.stroke ?? 0);
+        line.forEach((piece, i) => {
+            const text = texts[i];
+            if (piece.text.startsWith(' ')) at += space;
             text.x = at + text.stroke;
-            at += text.width + (text.stroke ? 0 : gap);
-        }
+            at += text.width + (piece.text.endsWith(' ') ? space : 0);
+        });
     };
     return {
         row,
@@ -104,17 +105,17 @@ export function figures(g: Game, x: number, y: number, look: LabelLook & { reado
             const key = JSON.stringify(pieces);
             if (key === shown) return;
             shown = key;
-            count = pieces.length;
+            line = pieces;
             pieces.forEach((piece, i) => {
                 const text = texts[i] ??= g.text('', { x: 0, y: 0, size, bold: true, layer: row, strokeColor: outline, baseline: 'middle', retainLastText: true });
                 text.size = piece.size ?? (piece.strong ? large : size);
                 text.stroke = piece.strong ? 5 : 0;
                 text.color = piece.color ?? ivory;
-                text.text = piece.text;
+                text.text = piece.text.trim();
             });
-            texts.forEach((text, i) => { text.visible = i < count; });
+            texts.forEach((text, i) => { text.visible = i < pieces.length; });
             lay();
-            for (const text of texts.slice(0, count)) settled(text, lay);
+            for (const text of texts.slice(0, pieces.length)) settled(text, lay);
         }
     };
 }
@@ -123,7 +124,7 @@ export function figures(g: Game, x: number, y: number, look: LabelLook & { reado
 export function change(words: string, from: string, to: string | undefined, color: number, after = ''): Piece[] {
     const [before = '', rest = ''] = words.split('{n}');
     if (to === undefined || to === from) return [{ text: before + from + rest + after }];
-    return [{ text: before + from }, { text: '→' }, { text: to, color, strong: true }, ...(rest + after ? [{ text: rest + after }] : [])];
+    return [{ text: before + from + ' ' }, { text: '→ ' }, { text: to, color, strong: true }, ...(rest + after ? [{ text: rest + after }] : [])];
 }
 
 // Wing's button names the 2D entry's sprite as its layer; a 3D game's interface is made of the same sprites.

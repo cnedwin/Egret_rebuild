@@ -266,7 +266,7 @@ export function registerArena(w: Wing) {
                 shownLife += (r.hp - shownLife) * Math.min(1, dt * 12);
                 shownSand += (r.sand - shownSand) * Math.min(1, dt * 12);
                 lifeHurt = Math.max(0, lifeHurt - dt);
-                life.set([{text:String(Math.round(shownLife)),color:lifeHurt>0?banner.hurt:ivory,size:30},{text:'/ '+c.level.hp,color:muted}]);
+                life.set([{text:String(Math.round(shownLife)),color:lifeHurt>0?banner.hurt:ivory,size:30},{text:' / '+c.level.hp,color:muted}]);
                 sand.set([{text:String(Math.round(shownSand)),color:amber,size:30}]);
                 drawForecast(bossVisible);
                 drawGates(dt,forecastLetters,!bossVisible && !volleys.shot && r.outcome==='playing',world.frame());

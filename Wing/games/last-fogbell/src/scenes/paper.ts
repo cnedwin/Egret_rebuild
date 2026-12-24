@@ -89,7 +89,13 @@ export function numbers(text:string,color=gold,quiet=muted):Piece[] {
   return text.split(/(\d[\d.:]*)/).filter(Boolean).map(part=>/^\d/.test(part)?{text:part,color,strong:true}:{text:part,color:quiet});
 }
 export function button(g: Game,w: Wing,key:string,x:number,y:number,width:number,fn:()=>void,role:NonNullable<WingUiButtonOptions['role']>='secondary',parent=g.ui,height=role==='primary'?buttonHeight.primary:buttonHeight.secondary,why='') {
-  return w.ui.button(w.text(key),{x,y,width,height:Math.max(buttonHeight.secondary,height),size:role==='primary'?font.body:font.caption,disabled:!!why,why,role,layer:uiLayer(parent)},()=>{g.sfx.play('paperClick',{volume:.55});fn()});
+  const made=w.ui.button(w.text(key),{x,y,width,height:Math.max(buttonHeight.secondary,height),size:role==='primary'?font.body:font.caption,disabled:!!why,why,role,layer:uiLayer(parent)},()=>{g.sfx.play('paperClick',{volume:.55});fn()});
+  // A text button has no plate: an edge keeps its words clear of the planks the lamp lights up.
+  if(role==='text'&&'label' in made.sprite){
+    const words=made.sprite.label as ReturnType<Game['text']>;
+    words.stroke=4;words.strokeColor=edge;
+  }
+  return made;
 }
 export function clock(n:number) {
   n=Math.max(0,Math.ceil(n));
