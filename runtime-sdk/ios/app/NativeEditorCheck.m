@@ -65,6 +65,11 @@ NSDictionary *EgretCheckNativeEditor(UIView *view) {
     // UIKit empties a hidden field at the first key. The words that the game gave it stay.
     [field insertText:@"x"];
     BOOL hidden=field.secureTextEntry && [field.text isEqual:@"old1x"] && [events.lastObject isEqual:@[@4,@"change",@"old1x"]];
+    // So does what was typed before the keyboard was put away.
+    [field resignFirstResponder];
+    [field becomeFirstResponder];
+    [field insertText:@"y"];
+    hidden=hidden && [field.text isEqual:@"old1xy"] && [events.lastObject isEqual:@[@4,@"change",@"old1xy"]];
     [editor applyRequests:@[@{@"id":@4,@"cancel":@YES},@{@"id":@5,@"options":@{@"text":@"",@"password":@YES,@"multiline":@YES}}]];
     hidden=hidden && !editor.active && results.count==3 && [results.lastObject isEqual:@[@5,@NO,@""]];
     [editor retire];
