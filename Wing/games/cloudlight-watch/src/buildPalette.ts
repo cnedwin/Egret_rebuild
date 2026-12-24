@@ -169,7 +169,7 @@ export function buildPalette(g:Game,w:Wing,c:Content,run:Run,buy:(type:string)=>
             const quiet=(pieces:Piece[])=>pieces.map(piece=>piece.strong?piece:{...piece,color:muted});
             const traits=type[w.language==='zh'?'traitZh':'traitEn'];
             trait.set(quiet([
-                ...compare(w.text('range',{n:'{n}'}),rank.range,next?.range,' · '+traits),
+                ...compare(w.text('range',{n:'{n}'}),rank.range,next?.range,' · '+traits+' '),
                 ...(type.attack==='frost'?compare('{n}',effect(rank),next&&effect(next),'%'):[])
             ]));
             detail.text=next?w.text('upgrade',{n:tierName(next.level)}):w.text('maxed');
