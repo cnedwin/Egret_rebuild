@@ -230,17 +230,20 @@ export function installWingShaders({
     redraw();
   }
 
-  /** `at` is a point of the stage page, for a shader dropped there: the object under it wears it. */
-  async function apply({ path, object: given, at, values, textures }) {
+  /**
+   * `at` is a point of the stage page, for a shader dropped there: the object under it wears it. `place` comes back from
+   * a panel that asks once more because its stage started anew.
+   */
+  async function apply({ path, object: given, at, values, textures, place }) {
     const found = given === undefined && at ? controller()?.pickEntity(at.x, at.y) : undefined;
     const object = given ?? found?.id;
-    const label = found ? { label: found.label } : {};
+    const about = { ...(found ? { label: found.label } : {}), place: controller()?.shaderPlace?.(object) };
     // Reading and compiling the shader may take a while. The panel knows at once that the stage is at it.
-    post('shader-applying', { path, object, ...label });
+    post('shader-applying', { path, object, ...about });
     const answer = (ok, problems = [], lasts = ok, seen = true) =>
-      post('shader-applied', { path, object, ...label, ok, problems, pictures: true, lasts, seen });
+      post('shader-applied', { path, object, ...about, ok, problems, pictures: true, lasts, seen });
     try {
-      const { layout, lasts, seen } = await controller().setEntityShader(object, path ?? null, values, textures);
+      const { layout, lasts, seen } = await controller().setEntityShader(object, path ?? null, values, textures, place);
       redraw();
       answer(true, [], lasts, seen);
       post('layout-updated', { layout });

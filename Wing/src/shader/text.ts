@@ -91,6 +91,10 @@ const words = {
   },
   off: { zh: '已经取下', en: 'Taken off' },
   wearFailed: { zh: '没能用上', en: 'It could not be put on' },
+  wearLost: {
+    zh: '舞台重新开始了，刚才的效果没有留下，请再用一次。',
+    en: 'The stage started anew and the effect was not kept. Please put it on again.'
+  },
   cost: { zh: '画起来多费劲', en: 'What drawing it takes' },
   live: { zh: '舞台这一帧', en: 'This frame of the stage' },
   draws: { zh: '绘制次数', en: 'Draws' },

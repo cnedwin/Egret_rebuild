@@ -216,16 +216,34 @@ test('a preview that draws slowly rests while the panel waits, and the editor op
   // The panel goes on asking for the counters. That wakes no preview.
   await page.waitForTimeout(1500);
   assert.equal(await loop(), 'idle');
+  // A command is shown. After it the preview rests again, since it is still slow.
+  await id('main-stage-iframe').evaluate(frame =>
+    frame.contentWindow.postMessage({ target: 'egret-wing-stage', type: 'set-paused', paused: false }, '*')
+  );
+  await until('the command is shown', async () => (await loop()) === 'running');
+  await until('the preview rests again', async () => (await loop()) === 'idle');
 
   await hold('shaders', listed);
+  // The sample of the shader is a second picture, and as slow as the preview.
+  const sample = page.locator('.sh-sample canvas');
+  await page.evaluate(() => {
+    const slow = () => {
+      const end = performance.now() + 60;
+      while (!document.querySelector('.sh-sample [data-rests]') && performance.now() < end);
+      requestAnimationFrame(slow);
+    };
+    slow();
+  });
   written.resolve();
   await id('shader-editor').waitFor();
+  await until('the sample rests', async () => (await sample.getAttribute('data-rests')) !== null);
   await until('every platform', async () => (await page.locator('[data-target][data-state=passed]').count()) === 3);
   await page.locator('[data-param=progress] input[type=number]').fill('0.4');
   await id('shader-save').waitFor();
   assert.equal(await loop(), 'idle');
   listed.resolve();
   await until('the preview goes on', async () => (await loop()) === 'running');
+  await until('the sample goes on', async () => (await sample.getAttribute('data-rests')) === null);
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   assert.deepEqual([asked, errors], [[], []]);
 });

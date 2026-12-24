@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { beginSave, beginWait, observeWaits, workbenchFetch } from '../src/workbench/request.ts';
+import { beginSave, beginWait, observeWaits, restWithPreview, workbenchFetch } from '../src/workbench/request.ts';
 import { SlotInbox } from '../src/workbench/slot-inbox.ts';
 import { SlotStream, sendBounded } from '../server/workbench/slot-stream.mjs';
 
@@ -66,11 +66,17 @@ test('only matching writes and waits share a preview hold, including failure and
   assert.equal(beginWait('moon', 'other'), undefined);
   assert.equal(beginWait('next', 'mine'), undefined);
   const made = beginWait('moon', 'mine');
+  // Another picture of the page rests at the same times, one that comes later as well, until it is closed.
+  const sample = [];
+  const leave = restWithPreview(active => sample.push(active));
+  assert.deepEqual(sample, [true]);
   const listed = beginWait('moon', 'mine');
   made();
   assert.deepEqual(events, [true]);
   listed();
   assert.deepEqual(events, [true, false]);
+  assert.deepEqual(sample, [true, false]);
+  leave();
   writes = true;
   await post('/api/projects/moon/layout');
   assert.deepEqual(events, [true, false, true, false]);

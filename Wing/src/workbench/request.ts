@@ -9,24 +9,38 @@ let freeze: { nonce: string; socket: WebSocket; inert: boolean } | undefined;
 // the server's answers come late. Give only this tab's own work a chance to relieve that pressure, without waiting for the
 // frame or sharing editor credentials. `writes`: whether every save counts, or only what is begun with `beginWait`.
 let preview: { project: string; key: string; writes: () => boolean; begin: () => () => void } | undefined;
+let waiting = false;
+const others = new Set<(active: boolean) => void>();
 export function observeWaits(project: string, key: string, writes: () => boolean, notify: (active: boolean) => void) {
   let pending = 0;
+  const tell = (active: boolean) => {
+    waiting = active;
+    notify(active);
+    for (const other of others) other(active);
+  };
   const owner = {
     project: encodeURIComponent(project),
     key,
     writes,
     begin() {
-      if (++pending === 1) notify(true);
+      if (++pending === 1) tell(true);
       return () => {
-        if (--pending === 0 && preview === owner) notify(false);
+        if (--pending === 0 && preview === owner) tell(false);
       };
     }
   };
   preview = owner;
   return () => {
     if (preview === owner) preview = undefined;
-    if (pending) notify(false);
+    if (pending) tell(false);
   };
+}
+
+// Anything else on the page that draws all the time, like the sample of a shader, may rest at the same times.
+export function restWithPreview(rest: (active: boolean) => void) {
+  others.add(rest);
+  if (waiting) rest(true);
+  return () => void others.delete(rest);
 }
 
 // Work of several requests holds them together, like a new shader and the list that is read after it.

@@ -3057,6 +3057,11 @@ function createWingController(mode, initialConfig, kit = null) {
     const size = [width, height].map(one => (Number.isFinite(one) ? Math.round(one) : 0));
     return JSON.stringify([typeof node.text === 'string' ? node.text.slice(0, 80) : '', ...size]);
   }
+  /** Where the layout keeps the shader of an object, and what tells the object from another one there. */
+  function shaderPlace(id) {
+    const rec = entities.get(id);
+    return rec && { at: rec.layoutId || id, looks: rec.looks ?? null };
+  }
   function setShaderValue(node, owner, name, value) {
     // A filter that Wing put on is this object's alone.
     if (typeof owner?.padding === 'number') owner.uniforms[name] = value;
@@ -8030,13 +8035,15 @@ function createWingController(mode, initialConfig, kit = null) {
      * Puts a shader on an object, or with null takes it off, and gives the layout that keeps it. An object without a
      * name is known by its number, which counts the objects made: `lasts` is false, and what it looked like when it was
      * made is kept too, so that no other object with this number ever wears the shader. `seen` is false for an object
-     * that is hidden at the moment, which looks no different until it appears.
+     * that is hidden at the moment, which looks no different until it appears. `place` is what `shaderPlace` said of
+     * the object on a stage before this one: another object that is there now is left as it is.
      */
-    async setEntityShader(id, key, values = undefined, textures = undefined) {
+    async setEntityShader(id, key, values = undefined, textures = undefined, place = undefined) {
       const rec = entities.get(id);
       if (!rec?.node) throw Error('The object is not on this screen: ' + id);
+      const { at, looks } = shaderPlace(id);
+      if (place && (place.at !== at || place.looks !== looks)) throw Error('Another object is there now: ' + id);
       await wearShader(rec.node, { shader: key, shaderValues: values, shaderTextures: textures }, true);
-      const at = rec.layoutId || id;
       const numbered = /^ent_\d+$/.test(at);
       setLayoutOverride(at, {
         ...(rec.layoutId ? { signature: rec.signature } : {}),
@@ -8082,6 +8089,7 @@ function createWingController(mode, initialConfig, kit = null) {
       }
       postToWorkbench('tables-applied', { tables: JSON.parse(JSON.stringify(tables)) });
     },
+    shaderPlace,
     async switchScene(sceneId) {
       await wing.scenes.goto(sceneId);
     },

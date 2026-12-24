@@ -966,9 +966,13 @@
     }
     function yieldPreview(who) {
       waiting.add(who);
+      measurePreview();
+    }
+    function measurePreview() {
       const runtime = window.__wingController?.runtime;
       const loop = runtime?.rawGame?.browser?.loop;
-      if (sampleTimer || yieldedLoop || !ready || !runtime?.canYieldPreview || loop?.state !== 'running') return;
+      if (!waiting.size || sampleTimer || yieldedLoop) return;
+      if (!ready || !runtime?.canYieldPreview || loop?.state !== 'running') return;
       const started = performance.now();
       const frames = loop.snapshot().frames;
       sampleTimer = setTimeout(() => {
@@ -1090,9 +1094,12 @@
         if (msg.active === false) endWait('workbench');
         return;
       }
-      // An edit, capture or replay takes priority over background work. The counters, which the shader panel asks for
-      // every second, are read as they are.
-      if (msg.type !== 'shader-stats') releasePreview();
+      // An edit, capture or replay takes priority over background work, and the preview rests again only when it is
+      // still slow after that. The counters, which the shader panel asks for every second, are read as they are.
+      if (msg.type !== 'shader-stats') {
+        releasePreview();
+        measurePreview();
+      }
       const finish = worldPreview?.begin();
       try {
         await applyCommand(ctrl, msg, e.origin);

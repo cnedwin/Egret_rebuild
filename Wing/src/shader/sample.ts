@@ -121,6 +121,8 @@ export async function openSample(canvas: HTMLCanvasElement, backend: Backend, on
   let made: { shader: any; owner: any; filter: boolean } | undefined;
   let turn = 0;
   let closed = false;
+  let measuring: number | undefined;
+  let rested = false;
   const put = (owner: any, filter: boolean) => {
     holder.filters = filter ? [owner] : null;
     holder.material = filter ? null : owner;
@@ -183,8 +185,29 @@ export async function openSample(canvas: HTMLCanvasElement, backend: Backend, on
           // The draft no longer declares this one.
         }
     },
+    /** While an answer is waited for, a sample that draws slowly leaves the processor to whoever works on it. */
+    rest(on: boolean) {
+      window.clearTimeout(measuring);
+      if (!on) {
+        if (rested && !closed) game.loop.start();
+        rested = false;
+        canvas.removeAttribute('data-rests');
+        return;
+      }
+      if (closed || rested) return;
+      const started = performance.now();
+      const { frames } = game.loop.snapshot();
+      measuring = window.setTimeout(() => {
+        const drawn = game.loop.snapshot().frames - frames;
+        if (closed || game.loop.state !== 'running' || drawn * 1000 >= (performance.now() - started) * 45) return;
+        game.loop.stop();
+        rested = true;
+        canvas.setAttribute('data-rests', '');
+      }, 600);
+    },
     close() {
       closed = true;
+      window.clearTimeout(measuring);
       game.dispose();
     }
   };
