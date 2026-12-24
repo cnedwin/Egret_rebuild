@@ -22,30 +22,34 @@ bool Read(JSVM_Env env, JSVM_Value value, std::string& text) {
 }
 
 // What cannot be written is left out: a log stops no game.
-JSVM_Value JSVM_CDECL Write(JSVM_Env env, JSVM_CallbackInfo info) noexcept {
+JSVM_Value JSVM_CDECL FromScript(JSVM_Env env, JSVM_CallbackInfo info) noexcept {
     try {
         JSVM_Value args[2];
         size_t count = 2;
         std::string level, text;
         if (OH_JSVM_GetCbInfo(env, info, &count, args, nullptr, nullptr) != JSVM_OK || count != 2 ||
             !Read(env, args[0], level) || !Read(env, args[1], text)) return nullptr;
-        for (size_t from = 0; from < text.size();) {
-            const size_t line = text.find('\n', from);
-            size_t end = line == std::string::npos ? text.size() : line;
-            if (end - from > Longest) {
-                end = from + Longest;
-                while ((uint8_t(text[end]) & 0xc0) == 0x80) --end;
-            }
-            if (end > from) OH_LOG_Print(LOG_APP, LevelOf(level), Domain, "EgretGame", "%{public}s", text.substr(from, end - from).c_str());
-            from = end + (end == line);
-        }
+        LogBindings::Write(level, text);
     } catch (...) {}
     return nullptr;
 }
 }
 
+void LogBindings::Write(const std::string& level, const std::string& text) {
+    for (size_t from = 0; from < text.size();) {
+        const size_t line = text.find('\n', from);
+        size_t end = line == std::string::npos ? text.size() : line;
+        if (end - from > Longest) {
+            end = from + Longest;
+            while ((uint8_t(text[end]) & 0xc0) == 0x80) --end;
+        }
+        if (end > from) OH_LOG_Print(LOG_APP, LevelOf(level), Domain, "EgretGame", "%{public}s", text.substr(from, end - from).c_str());
+        from = end + (end == line);
+    }
+}
+
 void LogBindings::Install(JSVM_Env env) {
-    callback_ = {Write, nullptr};
+    callback_ = {FromScript, nullptr};
     JSVM_Value function, global;
     if (OH_JSVM_CreateFunction(env, "EgretHarmonyLog", JSVM_AUTO_LENGTH, &callback_, &function) == JSVM_OK &&
         OH_JSVM_GetGlobal(env, &global) == JSVM_OK) OH_JSVM_SetNamedProperty(env, global, "EgretHarmonyLog", function);

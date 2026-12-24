@@ -27,7 +27,7 @@ function compile(folder, ...files) {
 /** Compiles the packaged RuntimeHost.cpp with a script, an EGL and a renderer that only take notes. */
 async function build(t) {
   const folder = await newFolder(t);
-  for (const name of ['RuntimeHost.cpp', 'RuntimeHost.h', 'RuntimeProfile.h']) await cp(path.join(sources, name), path.join(folder, name));
+  for (const name of ['RuntimeHost.cpp', 'RuntimeHost.h', 'RuntimeProfile.h', 'FrameTimes.h']) await cp(path.join(sources, name), path.join(folder, name));
   for (const name of ['JsScene.h', 'EGL/egl.h', 'native_window/external_window.h']) {
     await mkdir(path.dirname(path.join(folder, name)), { recursive: true });
     await writeFile(path.join(folder, name), '#include "native-host.fixture.cpp"\n');
@@ -94,6 +94,50 @@ test('the native HarmonyOS host shows, repeats and gives up frames as the script
   await t.test('a closed host frees everything once and hears nothing more', () => {
     assert.deepEqual(host('open 1', ...start, 'tick', 'close', 'viewport 2', 'touch', 'tick', 'close').slice(4), [['renderer freed', 'close'], [], [], ['not ready'], []]);
   });
+});
+
+test('a package for tests tells every two seconds how long each step of its frames took, and how much they drew', { skip }, async t => {
+  const folder = await newFolder(t);
+  await cp(path.join(sources, 'FrameTimes.h'), path.join(folder, 'FrameTimes.h'));
+  // The clock stands still but for what each step is said to take. A step inside another is not counted as a part of it.
+  await writeFile(path.join(folder, 'main.cpp'), `#include "FrameTimes.h"
+struct HeldClock {
+    using duration = std::chrono::duration<double, std::milli>;
+    using rep = double;
+    using period = std::milli;
+    using time_point = std::chrono::time_point<HeldClock>;
+    static constexpr bool is_steady = true;
+    static inline double at = 0;
+    static time_point now() { return time_point(duration(at)); }
+};
+int main() {
+    using Times = FrameTimes<HeldClock>;
+    Times times;
+    const auto spend = [&](Times::Step step, double ms) { const Times::Span span(times, step); HeldClock::at += ms; };
+    for (int frame = 0; frame < 250; ++frame) {
+        HeldClock::at += 3;
+        spend(Times::Timers, 1);
+        {
+            const Times::Span script(times, Times::Script);
+            HeldClock::at += frame == 40 ? 9 : 4;
+            spend(Times::Pages, frame == 7 ? 10 : 0);
+            if (frame != 90) times.Holds(180 + frame % 2);
+            spend(Times::Draw, 6);
+            HeldClock::at += 1;
+        }
+        spend(Times::Swap, 5);
+        const auto line = times.Shown(2);
+        if (!line.empty()) std::printf("%d %s\\n", frame, line.c_str());
+    }
+}
+`);
+  const said = spawnSync(compile(folder, 'main.cpp'), { encoding: 'utf8' }).stdout.trimEnd().split('\n');
+  assert.deepEqual(said, [
+    '99 49.6 frames a second | ms, mean and longest: timers 1.0 1.0, script 5.0 10.0, pictures 0.1 10.0, drawing 6.0 6.0, showing 5.0 5.0, rest 3.0 3.0 | ' +
+      '2D draws: mean 179, fewest 0, none in 1 of 100 frames | context 2',
+    '199 50.0 frames a second | ms, mean and longest: timers 1.0 1.0, script 5.0 5.0, pictures 0.0 0.0, drawing 6.0 6.0, showing 5.0 5.0, rest 3.0 3.0 | ' +
+      '2D draws: mean 180, fewest 180, none in 0 of 100 frames | context 2'
+  ]);
 });
 
 test('the native text rules know a space at the end of a text and the fonts of a list, and find each character with the ICU of the system', { skip }, async t => {

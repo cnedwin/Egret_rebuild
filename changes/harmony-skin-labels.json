@@ -2,10 +2,10 @@
   "date": "2026-12-25",
   "en": {
     "title": "Labels of the skin interface are drawn on HarmonyOS, and a debug package says what a game reports",
-    "body": "No label of `createSkinUi` was shown in a HarmonyOS package: the interface first measures a letter of 256 pixels, which was refused as too large, and nothing said so. Letters of any size and longer lines are measured now. A debug package writes the console of the game to the system log under the tag `EgretGame`. A game with bars at its sides no longer has a white strip where the system draws its own bar."
+    "body": "No label of `createSkinUi` was shown in a HarmonyOS package: the interface first measures a letter of 256 pixels, which was refused as too large, and nothing said so. Letters of any size and longer lines are measured now. A debug package writes the console of the game to the system log under the tag `EgretGame`, and every two seconds how long each step of a frame takes. A game with bars at its sides no longer has a white strip where the system draws its own bar."
   },
   "zh": {
     "title": "鸿蒙上能显示皮肤界面的文字，调试包会写出游戏报的错",
-    "body": "鸿蒙安装包里，`createSkinUi` 的文字标签全都不显示：界面先要量一个 256 像素的字母，这个尺寸被当作过大而拒绝，也没有任何提示。现在任意字号和更长的行都能量。调试包会把游戏的 console 写进系统日志，标签是 `EgretGame`。两侧留边的游戏，在系统横条的位置不再露出一条白色。"
+    "body": "鸿蒙安装包里，`createSkinUi` 的文字标签全都不显示：界面先要量一个 256 像素的字母，这个尺寸被当作过大而拒绝，也没有任何提示。现在任意字号和更长的行都能量。调试包会把游戏的 console 写进系统日志，标签是 `EgretGame`，并每两秒写明一帧里每一步的耗时。两侧留边的游戏，在系统横条的位置不再露出一条白色。"
   }
 }
