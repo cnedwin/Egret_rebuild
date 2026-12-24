@@ -17,14 +17,25 @@ const skip = compiler === undefined ? 'no C++ compiler on this machine' : !exist
 async function build(t) {
   const folder = await mkdtemp(path.join(tmpdir(), 'egret-harmony-scene-'));
   t.after(() => rm(folder, { recursive: true, force: true }));
-  for (const name of ['JsScene.cpp', 'JsScene.h', 'RuntimeProfile.h', 'ShaderBindings.cpp', 'ShaderBindings.h']) await cp(path.join(sources, name), path.join(folder, name));
+  for (const name of ['JsScene.cpp', 'JsScene.h', 'RuntimeProfile.h', 'ShaderBindings.cpp', 'ShaderBindings.h', 'LogBindings.cpp', 'LogBindings.h']) await cp(path.join(sources, name), path.join(folder, name));
   await cp(path.join(here, 'js-scene.fixture.cpp'), path.join(folder, 'js-scene.fixture.cpp'));
-  await mkdir(path.join(folder, 'ark_runtime'));
+  for (const name of ['ark_runtime', 'hilog']) await mkdir(path.join(folder, name));
   for (const name of ['ark_runtime/jsvm.h', 'SaveBindings.h', 'RasterBindings.h', 'AudioBindings.h'])
     await writeFile(path.join(folder, name), '#include "js-scene.fixture.cpp"\n');
+  await writeFile(path.join(folder, 'hilog/log.h'), `#pragma once
+#include <string>
+#include <vector>
+enum LogType { LOG_APP };
+enum LogLevel { LOG_DEBUG = 3, LOG_INFO, LOG_WARN, LOG_ERROR };
+inline std::vector<std::string> systemLog;
+inline int OH_LOG_Print(LogType, LogLevel level, unsigned, const char* tag, const char*, const char* text) {
+    systemLog.push_back(std::to_string(level) + ' ' + tag + ' ' + text);
+    return 0;
+}
+`);
   await writeFile(path.join(folder, 'addon.cpp'), '#define EGRET_SCENE_ADDON 1\n#include "js-scene.fixture.cpp"\n');
-  const made = spawnSync(compiler, ['-std=c++17', '-shared', '-fPIC', ...(process.platform === 'darwin' ? ['-undefined', 'dynamic_lookup'] : []),
-    '-I', folder, '-I', headers, '-I', path.join(here, '../native/include'), path.join(folder, 'addon.cpp'), path.join(folder, 'JsScene.cpp'), path.join(folder, 'ShaderBindings.cpp'),
+  const made = spawnSync(compiler, ['-std=c++17', '-DEGRET_HARMONY_LOG=1', '-shared', '-fPIC', ...(process.platform === 'darwin' ? ['-undefined', 'dynamic_lookup'] : []),
+    '-I', folder, '-I', headers, '-I', path.join(here, '../native/include'), path.join(folder, 'addon.cpp'), path.join(folder, 'JsScene.cpp'), path.join(folder, 'ShaderBindings.cpp'), path.join(folder, 'LogBindings.cpp'),
     '-o', path.join(folder, 'scene.node')], { encoding: 'utf8' });
   assert.equal(made.status, 0, made.stderr);
   await writeFile(path.join(folder, 'run.cjs'), `const command = require('./scene.node'), answers = [];
@@ -104,6 +115,14 @@ test('the bridge between the HarmonyOS host and the script of a game', { skip },
     assert.deepEqual([none, some, closed], [false, true, false]);
     assert.deepEqual(JSON.parse(first), [1, 2, '', true, 1, '{"name":"\u6ce2"}', 'Invalid Harmony shader arguments', 'Invalid Harmony shader call']);
     assert.deepEqual(JSON.parse(last), [2]);
+  });
+  await t.test('a package for tests writes the console of the game to the log of the system, line by line', () => {
+    const scene = sceneOf('') + `const log = globalThis.EgretHarmonyLog;
+      log('warn', 'Harmony raster exceeds pixel budget\\n    at label'); log('info', ''); log('error', '\u706f'.repeat(1500)); log('debug', 'a\\n\\nb'); log('odd');`;
+    const [, said] = host(['open', scene, true], ['log']);
+    assert.deepEqual(said.map(line => line.slice(0, 48)), ['5 EgretGame Harmony raster exceeds pixel budget', '5 EgretGame     at label',
+      '6 EgretGame ' + '\u706f'.repeat(36), '6 EgretGame ' + '\u706f'.repeat(36), '3 EgretGame a', '3 EgretGame b']);
+    assert.deepEqual(said.slice(2, 4).map(line => line.length - 12), [1000, 500]);
   });
   await t.test('the packaged script defines every function that the bridge calls', async () => {
     const bridge = await readFile(path.join(sources, 'JsScene.cpp'), 'utf8'), entry = await readFile(path.join(here, 'entry.mjs'), 'utf8');

@@ -1,0 +1,19 @@
+{
+  "date": "2026-12-25",
+  "guide": {
+    "files": [
+      "packages/engine/web/webgl2/WebGL2Host.ts",
+      "packages/engine/web/webgl2/webgl2Native.ts",
+      "packages/engine/web/webgl2/webgl2Shading.ts"
+    ],
+    "internal": "Ask for errors of a warm frame once after its fence, and compile several awaited custom programs at once. 普通帧在围栏完成后查询一次错误；有人等待时几个自定义程序一起编译。"
+  },
+  "en": {
+    "title": "Submit WebGL2 frames with less waiting, and find an error of a frame after its fence",
+    "body": "The WebGL2 Host asked for errors several times in every frame, and each question waits for the browser's GPU process. A frame that makes nothing new now asks once, after its fence. On a HarmonyOS phone with a Maleoon 910 GPU a trial build of this rule went from about 32 to 53 frames a second with 400 moving sprites, and from about 37 to 58 with 60 sprites and four blurs.\n\nAn error in such a frame is now found a little later: that frame and at most one more may have been shown. The Host then fails as before, and the next submission throws the same code. A frame that makes objects, gives the canvas a new size, writes a layer, is read back or was uploaded in stages is still refused before it reaches the canvas. Pictures are unchanged.\n\nCustom 2D shaders that something waits for, as with `prepareShaders2D`, go to the driver several at a time. On the same phone the 55 programs of the example page took about 5 seconds instead of 13."
+  },
+  "zh": {
+    "title": "WebGL2 提交一帧时等待更少，出错改为在围栏完成后发现",
+    "body": "过去 WebGL2 Host 每帧要查询几次错误，每次都要等待浏览器的 GPU 进程。现在没有新建任何东西的帧只在围栏完成后查询一次。在一台使用 Maleoon 910 显卡的 HarmonyOS 手机上，采用这条规则的试验版画 400 个移动的精灵，从约每秒 32 帧提高到 53 帧；画 60 个精灵加四组模糊，从约 37 帧提高到 58 帧。\n\n这类帧里的错误会晚一点才发现：出错的这一帧和最多再一帧可能已经显示。之后 Host 照旧判为失败，下一次提交抛出同样的错误码。新建对象、改变画布尺寸、写入图层、需要读回或分段上传的帧，仍在到达画布之前被拒绝。画面没有变化。\n\n有人等待的自定义 2D 着色器（例如调用 `prepareShaders2D`）会几个一起交给驱动。在同一台手机上，示例页面的 55 个程序从约 13 秒缩短到约 5 秒。"
+  }
+}

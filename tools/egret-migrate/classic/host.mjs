@@ -6,7 +6,7 @@ import { createDrawings, drawnOnDevice } from './drawings.mjs';
 import { createNodeSources } from './node-pictures.mjs';
 import { drawAsClassic } from './node-version.mjs';
 import { createPace } from './pace.mjs';
-import { createPages } from './pages.mjs';
+import { createPages, roomOf } from './pages.mjs';
 import { edgesOfCanvas } from './canvas-edges.mjs';
 import { createImages, createPagePainter } from './pictures.mjs';
 import { createRecovery } from './recovery.mjs';
@@ -16,8 +16,6 @@ import { createStills } from './stills.mjs';
 import { createSubtrees } from './subtree.mjs';
 import { createTints } from './tints.mjs';
 
-/** What the pictures of one frame may take, below what the engine reads in a frame. */
-const FRAME_BYTES = 48 * 1024 * 1024;
 /** The engine draws no canvas of more pixels. A phone has as many on a page that does not tell it the page is for phones. */
 const MOST_PIXELS = 4096 * 4096;
 /** After this many frames, images left to the classic renderer are tried as pictures again. */
@@ -115,7 +113,8 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
           paint: painter,
           lease: (width, height, bytes) => game.textureFromPixels(width, height, bytes),
           copy: lease => sdk.copyImageData2DPixels(lease.value.imageData),
-          onTrouble: report
+          onTrouble: report,
+          room: () => roomOf(sdk)
         }),
         drawings = createDrawings({ pages, createCanvas, onDevice: drawnOnDevice(createCanvas) }),
         tints = createTints(pages),
@@ -156,6 +155,7 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
        * no more than what shows. First the ones that gain the most. Returns whether the stage must be walked again.
        */
       const relieve = pictures => {
+        const { relief } = roomOf(sdk);
         let bytes = 0;
         const owners = new Map();
         for (const picture of pictures) {
@@ -163,11 +163,11 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
           bytes += size;
           if (picture.owner !== undefined) owners.set(picture.owner, (owners.get(picture.owner) ?? 0) + size);
         }
-        if (heavy.size > 0 && bytes + gained < 0.8 * FRAME_BYTES) {
+        if (heavy.size > 0 && bytes + gained < 0.8 * relief) {
           heavy.clear();
           gained = 0;
         }
-        if (bytes <= FRAME_BYTES || owners.size === 0) return false;
+        if (bytes <= relief || owners.size === 0) return false;
         for (let i = 0; i < list.length; i++) {
           const { picture } = list.draws[i];
           if (picture.owner !== undefined)
@@ -178,7 +178,7 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
         }
         let some = false;
         for (const [owner, gain] of [...owners].sort((one, other) => other[1] - one[1])) {
-          if (bytes <= FRAME_BYTES || gain < LEAST_GAIN) break;
+          if (bytes <= relief || gain < LEAST_GAIN) break;
           heavy.add(owner);
           gained += gain;
           bytes -= gain;
@@ -288,6 +288,17 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
         pace.looked(performance.now() - from, changed);
       };
       const isHeld = size => size?.width === this.width && size.height === this.height;
+      /** The next frame of the classic ticker takes the place of this one, or it is drawn again if none comes. */
+      const drawLater = () => {
+        owed = true;
+        status.behind++;
+        if (asked) return;
+        asked = true;
+        requestAnimationFrame(() => {
+          asked = false;
+          again();
+        });
+      };
       const show = () => {
         const from = performance.now();
         let drawn = false;
@@ -300,6 +311,9 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
             drawn = true;
             held = { width: this.width, height: this.height };
             if (missed === undefined) uncover();
+          } else if (game.host.getTextureStatus?.().bytes.waiting > 0) {
+            // More than 64 MiB of new pictures go to the device over a few frames, for a quarter of a second at most.
+            drawLater();
           } else giveUpFrame();
           if (drawn) {
             still++;
@@ -308,16 +322,7 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
           if (good >= ROOMY_FRAMES) crowded = 0;
         } catch (cause) {
           if (isBehind(cause)) {
-            // The next frame of the classic ticker takes its place, or this one is drawn again if none comes.
-            owed = true;
-            status.behind++;
-            if (!asked) {
-              asked = true;
-              requestAnimationFrame(() => {
-                asked = false;
-                again();
-              });
-            }
+            drawLater();
           } else if (held !== undefined && !isHeld(held)) return renew();
           else throw cause;
         }

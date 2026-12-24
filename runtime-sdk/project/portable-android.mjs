@@ -283,6 +283,10 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
     /** A new graphics context has none of the pages whose pixels only the former one had. */
     restorePages() {
       if (!ready || stopped) return;
+      // The game sends what its next frame shows, and the rest later or not at all. A page that stayed in the table of the
+      // player without its pixels would keep every frame from being drawn.
+      for (const slot of resident) native.releasePage(slot);
+      resident.clear();
       if (!scene.publish(true)) throw new Error('Portable atlas publication failed');
     },
     /** What the game has of pictures, and how much of them is on the graphics card. */

@@ -156,6 +156,9 @@ void JsScene::Open(const uint8_t* source, size_t length, const std::string& file
         saves_.Install(env_, filesDirectory);
         shaders_.Install(env_);
         raster_.Install(env_);
+#if defined(EGRET_HARMONY_LOG) && EGRET_HARMONY_LOG
+        log_.Install(env_);
+#endif
 
         audio_.Install(env_, std::move(resources));
         // Negotiate E3D9/E3DA/E3DB from the actual linked renderer, not the build profile.

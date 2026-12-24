@@ -57,6 +57,9 @@ pub const FRAMEBUFFER_COMPLETE: u32 = 0x8cd5;
 pub const COLOR_ATTACHMENT0: u32 = 0x8ce0;
 pub const SRGB8_ALPHA8: i32 = 0x8c43;
 pub const SRGB: i32 = 0x8c40;
+/// Of GL_EXT_texture_sRGB_decode.
+pub const TEXTURE_SRGB_DECODE: u32 = 0x8a48;
+pub const SKIP_DECODE: i32 = 0x8a4a;
 pub const BACK: u32 = 0x0405;
 pub const FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING: u32 = 0x8210;
 pub const BLEND: u32 = 0x0be2;
