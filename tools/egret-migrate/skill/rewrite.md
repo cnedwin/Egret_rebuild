@@ -512,7 +512,7 @@ part.on(pointer.events.move, ({ payload }) => {
 | `filters = null` | `setEffect(box)` |
 | `matrix.append(…)`, `matrix.prepend(…)` | they have changed places: write `prepend` for the old `append`, and `append` for the old `prepend` |
 | `scrollRect`, a rectangle as `mask` | `box.clipRect = { x: 0, y: 0, width: 300, height: 200 }` |
-| A shape as `mask` of a picture | `cutOut(game, { art, width: 90, height: 90, layer: box, draw: g => g.drawCircle(45, 45, 44) })` |
+| A shape as `mask` of a picture | `cutOut(game, { art, width: 90, height: 90, layer: box, draw: g => g.drawCircle(45, 45, 44) })`. The edge it cuts is a stair of pixels: cover it with a ring |
 | A shape as `mask` of a group | `box.mask = shape` |
 | `cacheAsBitmap` | leave it out. For a group that fades as one: `setEffect(box, { alpha: 0.5 })` |
 | `RenderTexture.drawToTexture` | `await game.browser.textureFromCanvas(await photograph(game, box, { width: 200, height: 180 }))`, which a native export refuses |

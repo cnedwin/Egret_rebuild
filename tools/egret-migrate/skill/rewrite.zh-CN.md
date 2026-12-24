@@ -512,7 +512,7 @@ part.on(pointer.events.move, ({ payload }) => {
 | `filters = null` | `setEffect(box)` |
 | `matrix.append(…)`、`matrix.prepend(…)` | 两个方法对调了：旧的 `append` 改写成 `prepend`，旧的 `prepend` 改写成 `append` |
 | `scrollRect`、用矩形做 `mask` | `box.clipRect = { x: 0, y: 0, width: 300, height: 200 }` |
-| 用图形做一张图的 `mask` | `cutOut(game, { art, width: 90, height: 90, layer: box, draw: g => g.drawCircle(45, 45, 44) })` |
+| 用图形做一张图的 `mask` | `cutOut(game, { art, width: 90, height: 90, layer: box, draw: g => g.drawCircle(45, 45, 44) })`。剪出来的边是硬的，用一圈边框盖住 |
 | 用图形做一组东西的 `mask` | `box.mask = shape` |
 | `cacheAsBitmap` | 去掉。整组一起变淡的：`setEffect(box, { alpha: 0.5 })` |
 | `RenderTexture.drawToTexture` | `await game.browser.textureFromCanvas(await photograph(game, box, { width: 200, height: 180 }))`，原生导出里不能用 |
