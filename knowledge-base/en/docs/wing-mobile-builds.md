@@ -140,7 +140,13 @@ From Engine 7.5.0 on, a Wing game whose interface is made with `createSkinUi` be
 
 **Canvases.** A canvas that the game paints itself comes out as in a page, with paths, strokes, gradients, patterns, shadows, clips, blend modes, `blur()`, pictures and words, and `browser.textureFromCanvas` takes it. It has up to 4,096 pixels on a side and four million in all. The blend modes `hue`, `saturation`, `color` and `luminosity`, colours such as `oklch()`, and `toBlob` throw a `NotSupportedError`. `devicePixelRatio` tells how many pixels a unit of the stage takes, and the `width` and `height` of `game.canvas` are in pixels, both as in a page. A canvas made that much larger is as sharp as the screen. The script computes each pixel, without a graphics card. On an Apple M4 Pro the usual ways to fill 1,280 × 720 pixels took less than 20 ms. In a script engine without a compiler, such as the one on iOS, one colour or a gradient straight down took about 1 ms, other gradients about 200 ms, and a picture enlarged to that size about 300 ms. Paint such canvases once, while a scene loads.
 
-**Servers.** `fetch` reads the files of the package and `data:` addresses. It reaches a server, and a `WebSocket` opens, when the package lists the origin of that server. An iOS build lists those of `native/ios/network.json`. The other targets list only the one for [balance updates](#optional-balance-updates). Elsewhere a request fails, and a socket closes with the code 1006, as in a page whose server cannot be reached, and the game goes on. Only `https:` and `wss:` are possible, without subprotocols.
+**Servers.** `fetch` reads the files of the package and `data:` addresses. For `fetch` and `WebSocket` to reach the game's own servers, name them under “服务器地址” in the publish panel of Wing, which is `servers` in the project's `release.json`. Once is enough for the packages of all four platforms:
+
+```json
+{ "servers": ["https://api.example.com", "wss://play.example.com"] }
+```
+
+The scheme and the host are all that counts, and 31 is the most. The address for [balance updates](#optional-balance-updates) is added by itself. An iOS project with a `native/ios/network.json` of its own must name them there too, and the build says which is missing. The publish panel and the result of a build list each server that the code names and the project does not. There a request fails, and a socket closes with the code 1006, as in a page whose server cannot be reached, and the game goes on. Only `https:` and `wss:` are possible, without subprotocols.
 
 **Fonts.** Words are measured and drawn with the fonts of the device, so `createSkinUi` needs no `measureText`. Every platform takes the first font of a `fontFamily` list that the system has. On PC, `system-ui` is Arial where that is installed, and lines may break elsewhere than in a page, which takes the font of the system. For letters that look the same everywhere, use a bitmap font.
 

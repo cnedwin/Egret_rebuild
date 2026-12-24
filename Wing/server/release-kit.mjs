@@ -87,6 +87,35 @@ const secureUrl = value => {
   if (url.startsWith('https:')) return url;
   return url && /^(?:localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(url).hostname) ? url : '';
 };
+/** The most servers a game may name; a native package lists 32 at most, the one of its tuning updates among them. */
+const MAX_SERVERS = 31;
+/**
+ * The servers a game talks to, each as its origin, from a list or a text with one a line: https for requests and wss
+ * for sockets, as neither a native player nor a mini-game's host takes another. A path is left off. Throws on an
+ * address that is neither.
+ */
+export function gameServers(value) {
+  const origins = new Set();
+  for (const given of Array.isArray(value) ? value : String(value ?? '').split(/[\s,，、;；]+/)) {
+    const text = line(given, 400);
+    if (!text) continue;
+    const url = URL.canParse(text) ? new URL(text) : undefined;
+    if (!url || !['https:', 'wss:'].includes(url.protocol) || url.username || url.password || url.port === '0')
+      throw new Error('服务器地址要以 https:// 或 wss:// 开头：' + text.slice(0, 120));
+    origins.add(url.origin);
+  }
+  if (origins.size > MAX_SERVERS) throw new Error(`服务器地址最多写 ${MAX_SERVERS} 个`);
+  return [...origins].sort();
+}
+/** The servers that `release.json` names, for an export, which refuses a wrong one rather than leave it out. */
+export const projectServers = dir => gameServers(readJson(path.join(dir, RELEASE_FILE), {}).servers);
+const readableServers = value => {
+  try {
+    return gameServers(value);
+  } catch {
+    return [];
+  }
+};
 const platformId = value => {
   const text = line(value, LIMITS.id);
   return SAFE_ID.test(text) ? text : '';
@@ -132,6 +161,7 @@ function releaseFields(doc, project, game, tables) {
     storeUrl: webUrl(doc.storeUrl),
     privacyContact: line(doc.privacyContact, LIMITS.contact),
     analyticsUrl: secureUrl(doc.analyticsUrl),
+    servers: readableServers(doc.servers),
     mobile: { appId: doc.mobile?.appId ?? '', versionCode: doc.mobile?.versionCode ?? 1 },
     wechat: platform(doc.wechat),
     douyin: platform(doc.douyin),
@@ -145,7 +175,7 @@ function releaseFields(doc, project, game, tables) {
 }
 
 /** The fields of `release.json` the creator fills in the publish panel, which an agent's edit never takes away. */
-const CREATOR_FIELDS = ['egs', 'storeUrl', 'privacyContact', 'analyticsUrl', 'wechat', 'douyin', 'mobile'];
+const CREATOR_FIELDS = ['egs', 'storeUrl', 'privacyContact', 'analyticsUrl', 'servers', 'wechat', 'douyin', 'mobile'];
 
 // A common subset of Java package names, Apple bundle identifiers and HarmonyOS bundle names.
 const reserved = new Set(
@@ -198,6 +228,10 @@ export function writeRelease(dir, patch = {}) {
     const url = secureUrl(raw);
     if (raw && !url) throw new Error('数据上报地址要以 https:// 开头');
     next.analyticsUrl = url || undefined;
+  }
+  if ('servers' in patch) {
+    const servers = gameServers(patch.servers);
+    next.servers = servers.length ? servers : undefined;
   }
   for (const [key, read, max] of [
     ['name', line, LIMITS.name],
@@ -609,16 +643,50 @@ export function gameCode(dir) {
   return texts.join('\n');
 }
 
+/** The servers that the code of a game names, where it has a network, as origins: each text that starts with one. */
+export function namedServers(dir) {
+  const code = gameCode(dir);
+  if (!codeFacts(code).network) return [];
+  const origins = [...code.matchAll(/['"\x60]((?:https?|wss?):\/\/[^'"\x60\s/?#]+)/gi)]
+    .map(hit => (URL.canParse(hit[1]) ? new URL(hit[1]).origin : ''))
+    // The names of SVG and the like are no servers.
+    .filter(origin => origin && !/^https?:\/\/www\.w3\.org$/.test(origin));
+  return [...new Set(origins)];
+}
+
+/**
+ * The servers that the game's code names and its native package would not reach, each with why, for its author to hear
+ * of as it is packed.
+ */
+export function unlistedServers(dir) {
+  const listed = projectServers(dir);
+  return namedServers(dir)
+    .filter(server => !listed.includes(server))
+    .map(server => ({
+      server,
+      reason: /^(?:https|wss):/.test(server)
+        ? '没有写进「发布」面板的服务器地址，游戏在包里连不上它。'
+        : '安装包只能连接 https:// 和 wss:// 开头的服务器。'
+    }));
+}
+
 /**
  * What the publish panel shows of the game in `dir`: its release, its icon (as a data address, and whether it was
  * drawn), the screenshots it kept, and what still keeps it from a store.
  */
 export function releaseState(dir, release = readRelease(dir)) {
-  const icon = gameIcon(dir, release);
+  const icon = gameIcon(dir, release),
+    problems = releaseProblems(release, icon, codeFacts(gameCode(dir)));
+  try {
+    for (const { server, reason } of unlistedServers(dir))
+      problems.push({ target: 'native', text: `${server} ${reason}` });
+  } catch (error) {
+    problems.push({ target: 'all', text: error.message });
+  }
   return {
     release,
     icon: { name: icon.name, drawn: icon.drawn, src: `data:${icon.mime};base64,${icon.bytes.toString('base64')}` },
     shots: storeShots(dir).map(shot => shot.name),
-    problems: releaseProblems(release, icon, codeFacts(gameCode(dir)))
+    problems
   };
 }

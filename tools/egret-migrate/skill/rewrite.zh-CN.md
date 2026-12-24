@@ -447,7 +447,7 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | `RES.getResByUrl(url)`、别处的图片 | `await game.browser.loadTexture(url)` |
 | 游戏运行时才读的文件 | `await (await fetch(wing.asset('notice_json')!)).json()` |
 | `egret.localStorage` | 第 3 节的 `SaveData`；单个的值用 `wing.save.set('best', 12)` |
-| `HttpRequest`、`URLLoader`、`WebSocket`、`ByteArray` | `await fetch(url)`、`new WebSocket(url)`、`new DataView(new ArrayBuffer(8))` |
+| `HttpRequest`、`URLLoader`、`WebSocket`、`ByteArray` | `await fetch(url)`、`new WebSocket(url)`、`new DataView(new ArrayBuffer(8))`。小游戏和安装包里（Wing 1.8.0 起）也一样用；安装包要先在 `release.json` 里写 `"servers": ["https://…", "wss://…"]`，小游戏要在平台后台登记域名 |
 | `egret.getOption('seed')` | `new URLSearchParams(location.search).get('seed')` |
 | `egret.lifecycle.onPause`、`DEACTIVATE` | `whenAway(wing.scenes.scope, done, draw, { blur: true })`。不带 `blur` 时，别的窗口挡在前面不算离开 |
 | `window.platform`、`wx.*`、各种 SDK 的脚本 | 原来放它们的模块，调用不变：`src/Platform.ts`、`src/sdk/`。一律写 `window.platform`，`window.innerWidth`、`window.devicePixelRatio` 也一样：小游戏里不写 `window` 就找不到 |

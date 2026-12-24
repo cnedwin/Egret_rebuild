@@ -54,6 +54,8 @@ export interface WingEntityMeta {
   readonly role?: string;
   readonly kind?: string;
   readonly tunableKeys?: readonly string[];
+  /** Where the code is that made it, as `src/home/HomeScene.ts:50`. Omit for the line that calls `tag`. */
+  readonly source?: string;
   readonly [field: string]: unknown;
 }
 

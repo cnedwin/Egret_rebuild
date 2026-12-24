@@ -356,6 +356,13 @@ async function buildFrozen(
   }
 }
 
+/** The servers that the package may reach, of which the first are named. */
+function serverText({ servers = [] }) {
+  if (!servers.length) return '';
+  const more = servers.length > 4 ? ` 等 ${servers.length} 个` : '';
+  return '\n可以连接 · ' + servers.slice(0, 4).join('  ') + more;
+}
+
 function pcConfirmText(receipt) {
   return (
     'Wing · PC · ' +
@@ -367,6 +374,7 @@ function pcConfirmText(receipt) {
     '\nSHA-256 ' +
     receipt.sha256.slice(0, 16) +
     (receipt.tuning ? '\nHTTPS · ' + receipt.tuning.url : '') +
+    serverText(receipt) +
     '\n仅为你信任的游戏继续。将用本机 Node 准备场景并打包。PC 宿主优先使用与本套件源码一致、逐个文件核对 SHA-256 的预构建版本，没有时用本机 Rust 构建。'
   );
 }
@@ -391,6 +399,7 @@ export async function confirmMobile(receipt, format, packs) {
         ')\nSHA-256 ' +
         receipt.sha256.slice(0, 16) +
         (receipt.tuning ? '\nHTTPS · ' + receipt.tuning.url : '') +
+        serverText(receipt) +
         (packs ? '\n资源分包 · ' + packs.packCount + ' 个 · 未上传\n' + packs.baseURL : '') +
         (format === 'app-store' ? '\n将导出发行 IPA，私有符号留在本机。不会上传至 Apple。' : '') +
         '\n仅为你信任的游戏继续。将使用本机工具和所选格式需要的签名。';

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { zipSync } from 'fflate';
 import { engineVersionOfDir } from './engine-versions.mjs';
 import { checkedIcon, mobileSettings, nativeIcon, mobileProject } from './mobile-project.mjs';
-import { readRelease, validateMobileIdentity } from './release-kit.mjs';
+import { projectServers, readRelease, validateMobileIdentity } from './release-kit.mjs';
 import { onlineProblem } from './egs-release.mjs';
 import { nativeProject, validateMetadata } from './native-project.mjs';
 import { tuningSpec } from './rsdk-tuning.mjs';
@@ -58,8 +58,7 @@ export const needKit =
 // Bind the application identity and its tuning scope to the exported bytes.
 // This detects editing and mismatched kits. Only build projects you trust.
 function inventory(entries, receipt) {
-  const { schema, target, runtime, engine, appId, name, version, versionCode, orientation, iconSha256, tuning } =
-    receipt;
+  const { schema, target, runtime, engine, appId, name, version, versionCode, orientation, iconSha256 } = receipt;
   const identity = {
     schema,
     target,
@@ -71,7 +70,8 @@ function inventory(entries, receipt) {
     versionCode,
     orientation,
     iconSha256,
-    tuning
+    tuning: receipt.tuning,
+    servers: receipt.servers
   };
   const rows = Object.keys(entries)
     .sort()
@@ -212,6 +212,9 @@ function readGame(dir, includeNetwork, hasIcon) {
   return entries;
 }
 
+/** Whether a package lists servers: those that the game names, and the one of its tuning updates. */
+export const reachesServers = receipt => Boolean(receipt.tuning || receipt.servers);
+
 function settings({ name, appId, version, versionCode, orientation }) {
   validateMobileIdentity({ appId, versionCode });
   if (
@@ -235,7 +238,7 @@ function portableInput({ projectDir, appId, version, versionCode, iconPath }, ta
     const record = JSON.parse(readFile(projectDir, 'wing-mobile.json'));
     if (record.schema !== 2 || record.target !== target || record.runtime !== 'native')
       throw new Error('请使用目标平台对应的 Wing 原生工程');
-    const entries = readGame(projectDir, !!record.tuning, !!record.iconSha256);
+    const entries = readGame(projectDir, reachesServers(record), !!record.iconSha256);
     checkVersion(root, record.engine);
     if (record.iconSha256 && (!checkedIcon(entries['icon.png']) || sha(entries['icon.png']) !== record.iconSha256))
       throw new Error('原生工程图标已改变');
@@ -286,7 +289,8 @@ export async function releaseProject(options, target, runtime, env = process.env
   checkVersion(rsdkRoot, options.engineVersion || engineVersionOfDir(options.vendorDir));
   validateMetadata(options.projectDir);
   const meta = mobileSettings(options.projectDir);
-  const tuning = tuningSpec(options.projectDir, meta);
+  const tuning = tuningSpec(options.projectDir, meta),
+    servers = projectServers(options.projectDir);
   const game = await nativeProject({ ...options, rsdkRoot, tuningSpec: tuning }, target);
   const icon = nativeIcon(options.projectDir);
   const entries = Object.create(null);
@@ -299,13 +303,14 @@ export async function releaseProject(options, target, runtime, env = process.env
     assetPlan(entries, true);
   }
   if (icon) entries['icon.png'] = icon;
-  if (tuning) {
+  if (tuning)
+    entries['game/rsdk-tuning-runtime.mjs'] = fs.readFileSync(new URL('./rsdk-tuning-runtime.mjs', import.meta.url));
+  if (tuning || servers.length) {
     entries['network.json'] = json({
       schemaVersion: 2,
-      origins: [new URL(tuning.url).origin],
+      origins: [...new Set([...servers, ...(tuning ? [new URL(tuning.url).origin] : [])])],
       webSocketRedirects: 'reject'
     });
-    entries['game/rsdk-tuning-runtime.mjs'] = fs.readFileSync(new URL('./rsdk-tuning-runtime.mjs', import.meta.url));
     const manifest = JSON.parse(entries['game/project.json']);
     if (!manifest.nativeCapabilities.required.includes('network')) manifest.nativeCapabilities.required.push('network');
     entries['game/project.json'] = json(manifest);
@@ -316,7 +321,8 @@ export async function releaseProject(options, target, runtime, env = process.env
     schema: 2,
     icon: icon ? 'project' : 'default',
     iconSha256: icon ? sha(icon) : undefined,
-    ...(tuning && { tuning: { url: tuning.url, keys: Object.keys(tuning.limits) } })
+    ...(tuning && { tuning: { url: tuning.url, keys: Object.keys(tuning.limits) } }),
+    ...(servers.length && { servers })
   };
   Object.assign(receipt, inventory(entries, receipt));
   entries['wing-mobile.json'] = json(receipt);
@@ -353,10 +359,10 @@ export function syncNative(dir, { entries, receipt }, writeNew) {
       'iconSha256',
       'engine'
     ].some(key => old[key] !== receipt[key]) ||
-    JSON.stringify(old.tuning) !== JSON.stringify(receipt.tuning)
+    JSON.stringify([old.tuning, old.servers]) !== JSON.stringify([receipt.tuning, receipt.servers])
   )
     throw new Error('应用配置已改变，请导出到新目录');
-  const actual = inventory(readGame(base, !!old.tuning, !!old.iconSha256), old).sha256;
+  const actual = inventory(readGame(base, reachesServers(old), !!old.iconSha256), old).sha256;
   if (actual !== old.sha256) throw new Error('原生游戏文件已有手工修改，已保留原文件');
   if (actual === receipt.sha256) return false;
   const stage = fs.mkdtempSync(path.join(base, '.wing-stage-'));

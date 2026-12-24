@@ -2732,7 +2732,7 @@ function createWingController(mode, initialConfig, kit = null) {
 
   let pixelProbe = null;
 
-  /** Whether a canvas shows anything now, read from a small copy of it. */
+  /** Whether a canvas shows anything now, read from a small copy of it. An opaque one that was cleared reads as black. */
   function showsPixels(layer) {
     if (!pixelProbe) {
       pixelProbe = document.createElement('canvas');
@@ -2743,7 +2743,8 @@ function createWingController(mode, initialConfig, kit = null) {
     probe.clearRect(0, 0, 24, 14);
     probe.drawImage(layer, 0, 0, 24, 14);
     const data = probe.getImageData(0, 0, 24, 14).data;
-    for (let at = 3; at < data.length; at += 4) if (data[at] > 8) return true;
+    for (let at = 0; at < data.length; at += 4)
+      if (data[at + 3] > 8 && data[at] + data[at + 1] + data[at + 2] > 0) return true;
     return false;
   }
 
@@ -3115,6 +3116,7 @@ function createWingController(mode, initialConfig, kit = null) {
       shared: prev?.shared ?? Boolean(meta.id && node.area && screenShown),
       uiSpec: meta.uiSpec ?? prev?.uiSpec ?? null,
       source:
+        meta.site ||
         (retro && !meta.isUiWidget && (layoutId || meta.id) && (prev?.source || controlSite())) ||
         meta.source ||
         prev?.source ||
@@ -5590,7 +5592,10 @@ function createWingController(mode, initialConfig, kit = null) {
       return subscribe(tuneListeners, key, listener, options);
     },
     tag(node, meta = {}) {
-      return registerEntity(node, { ...meta, source: parseCallerLine() });
+      // A helper that tags what others made says where that is, as `src/home/HomeScene.ts:50`.
+      const site =
+        typeof meta.source === 'string' && /^src\/[^\s:]+\.ts:\d+$/.test(meta.source) ? meta.source : undefined;
+      return registerEntity(node, { ...meta, site, source: parseCallerLine() });
     },
     slot2d(slotId, opts = {}) {
       feel.slotActors += 1;

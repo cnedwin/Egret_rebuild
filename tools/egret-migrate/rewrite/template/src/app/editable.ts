@@ -12,9 +12,15 @@ import type { WingContext } from '@egret/wing/runtime';
 
 const kindOf = (part: object): string => ('reveal' in part ? 'text' : 'label' in part ? 'button' : 'sprite');
 
+/** The line of the game that opens the view, as `src/home/HomeScene.ts:50`: the editor goes there from each part. */
+const opener = (): string | undefined =>
+  /\/(src\/(?!app\/)[^?:()\s]+\.ts)(?:\?[^:()\s]*)?:(\d+)/.exec(new Error().stack ?? '')?.slice(1).join(':');
+
 export function letWingEdit(wing: WingContext, view: SkinBox, parts: Readonly<Record<string, SkinPart>>): void {
   const { name: screen } = view;
   if (screen === '') return;
+  const source = opener(),
+    place = source === undefined ? {} : { source };
   const found = new Map<object, string>(Object.entries(parts).map(([name, part]) => [part, name])),
     counts = new Map<string, number>();
   /** Those that the skin gave no name. What a control is made of belongs to the control. */
@@ -38,7 +44,7 @@ export function letWingEdit(wing: WingContext, view: SkinBox, parts: Readonly<Re
       if ('isDisposed' in part && part.isDisposed) continue;
       // The editor of Wing 1.7.0 shows plain words only, and fails on a list of runs.
       if ('text' in part && Array.isArray(part.text)) continue;
-      wing.tag(part, { id: `${screen}-${name}`, label: name, role: 'ui', kind: kindOf(part) });
+      wing.tag(part, { id: `${screen}-${name}`, label: name, role: 'ui', kind: kindOf(part), ...place });
     }
   });
 }

@@ -1263,3 +1263,30 @@ test('what was changed in the editor reaches the parts of a view also when the c
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(changed, ['Shop-coins', 'Shop-btnClose']);
 });
+
+test('the editor is told which line of the game opened the view that a part is in', async t => {
+  const { game, add } = await kitGame(t),
+    view = add(game.ui, 'Home'),
+    parts = { btnShop: add(view, 'btnShop') },
+    dir = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'egret5-opener-')),
+    tagged = [];
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const editable = path.resolve(import.meta.dirname, '../../tools/egret-migrate/rewrite/template/src/app/editable.ts');
+  fs.mkdirSync(path.join(dir, 'src/home'), { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, 'src/home/HomeScene.ts'),
+    `import { letWingEdit } from ${JSON.stringify(pathToFileURL(editable).href)};
+
+export const open = (...given) => {
+  letWingEdit(...given);
+};
+`
+  );
+  const { open } = await import(pathToFileURL(path.join(dir, 'src/home/HomeScene.ts')).href);
+  open({ tag: (_part, meta) => tagged.push(meta) }, view, parts);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(
+    tagged.map(({ id, source }) => [id, source]),
+    [['Home-btnShop', 'src/home/HomeScene.ts:4']]
+  );
+});

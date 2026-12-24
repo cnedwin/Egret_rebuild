@@ -12,6 +12,7 @@ import { referenceGuard } from './design-folder.mjs';
 import { engineVersionOfDir } from './engine-versions.mjs';
 import { prepareEffects } from './native-effects.mjs';
 import { mobileSettings } from './mobile-project.mjs';
+import { unlistedServers } from './release-kit.mjs';
 import { bundlePlayableProject, playableProjectIs3d } from './playable-bundle.mjs';
 import { projectBoot, projectSlots, publicModule, validSegment } from './play-preview.mjs';
 import { slotLevels } from './slot-lod.mjs';
@@ -317,7 +318,8 @@ export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVers
   const mode = playableProjectIs3d(dir, declared) ? '3d' : '2d';
   const engineModulePath = path.join(vendorDir, 'egret' + mode, 'egret' + mode + '.mjs');
   const assets = packagedAssets(dir, entries);
-  const silent = await silentSounds(target, entries, assets, dir, kit);
+  const silent = await silentSounds(target, entries, assets, dir, kit),
+    unlisted = unlistedServers(dir);
   const { name, orientation, version } = mobileSettings(dir);
   const slots = projectSlots(dir, id).slots;
   const boot = await portableBoot(dir, id, version, assets, entries, mode, slots);
@@ -410,6 +412,7 @@ export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVers
       assets: assetNames.length,
       effectCues: effects.ranges.length,
       ...(silent.length && { silentSounds: silent }),
+      ...(unlisted.length && { unlistedServers: unlisted }),
       sha256: sha(json(inventory)),
       bytes: inventory.reduce((n, row) => n + row[1], 0)
     }

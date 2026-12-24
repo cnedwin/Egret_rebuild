@@ -84,6 +84,38 @@ test('export and sync transfer only the selected native game and refuse manual e
   assert.ok(fs.readFileSync(boot, 'utf8').endsWith(' '));
 });
 
+test('a native project carries the servers of its game, which are part of what is confirmed', async t => {
+  const dir = area(t);
+  const game = path.join(dir, 'game');
+  const out = path.join(dir, 'native output');
+  fs.cpSync(path.resolve(import.meta.dirname, '../games/tidelight'), game, { recursive: true });
+  const env = { ...process.env, EGRET_RSDK_ROOT: path.resolve(import.meta.dirname, '../..') };
+  const release = JSON.parse(fs.readFileSync(path.join(game, 'release.json')));
+  const servers = value =>
+    fs.writeFileSync(path.join(game, 'release.json'), JSON.stringify({ ...release, servers: value }));
+  servers(['wss://game.example.com/room', 'https://api.example.com']);
+  const invoke = cmd => mobileCli([cmd, 'android', game, '--out', out], env);
+  await invoke('export');
+  const read = name => JSON.parse(fs.readFileSync(path.join(out, name)));
+  const listed = ['https://api.example.com', 'wss://game.example.com'];
+  assert.deepEqual(read('network.json'), { schemaVersion: 2, origins: listed, webSocketRedirects: 'reject' });
+  assert.deepEqual(read('wing-mobile.json').servers, listed);
+  assert.equal((await invoke('sync')).changed, false);
+  const { releaseProject } = await import('../server/rsdk-project.mjs');
+  const portable = () => releaseProject({ projectDir: out, portable: true }, 'android', 'native', env);
+  assert.deepEqual((await portable()).receipt.servers, listed);
+  servers(['https://other.example.com']);
+  await assert.rejects(invoke('sync'), /应用配置已改变/);
+  // What the package may reach cannot be changed after it was exported.
+  fs.writeFileSync(
+    path.join(out, 'network.json'),
+    JSON.stringify({ schemaVersion: 2, origins: ['https://other.example.com'], webSocketRedirects: 'reject' })
+  );
+  await assert.rejects(portable(), /已改变/);
+  servers(['http://api.example.com']);
+  await assert.rejects(mobileCli(['export', 'android', game, '--out', out + '-2'], env), /https:\/\/ 或 wss/);
+});
+
 test('approved numeric overrides are scoped, bounded and activated only on the next open', async t => {
   const dir = area(t);
   const config = path.join(dir, 'mobile-tuning.json');

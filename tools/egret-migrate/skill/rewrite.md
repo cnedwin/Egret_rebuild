@@ -447,7 +447,7 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | `RES.getResByUrl(url)`, a picture from elsewhere | `await game.browser.loadTexture(url)` |
 | A file read while the game runs | `await (await fetch(wing.asset('notice_json')!)).json()` |
 | `egret.localStorage` | `SaveData` of section 3; `wing.save.set('best', 12)` for one value |
-| `HttpRequest`, `URLLoader`, `WebSocket`, `ByteArray` | `await fetch(url)`, `new WebSocket(url)`, `new DataView(new ArrayBuffer(8))` |
+| `HttpRequest`, `URLLoader`, `WebSocket`, `ByteArray` | `await fetch(url)`, `new WebSocket(url)`, `new DataView(new ArrayBuffer(8))`. The same in a mini-game and in a native package, from Wing 1.8.0; a package needs `"servers": ["https://…", "wss://…"]` in `release.json`, a mini-game its domains on the platform's console |
 | `egret.getOption('seed')` | `new URLSearchParams(location.search).get('seed')` |
 | `egret.lifecycle.onPause`, `DEACTIVATE` | `whenAway(wing.scenes.scope, done, draw, { blur: true })`. Without `blur`, another window in front does not count |
 | `window.platform`, `wx.*`, scripts of an SDK | the module that held them, with the same calls: `src/Platform.ts`, `src/sdk/`. Always write `window.platform`, and `window.innerWidth`, `window.devicePixelRatio`: a mini game does not find them without `window` |

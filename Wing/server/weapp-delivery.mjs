@@ -50,6 +50,7 @@ function sourceHints(dir, inspection, target) {
     } catch {}
   };
   if (release.analyticsUrl) register(release.analyticsUrl);
+  for (const server of release.servers) register(server);
   let ad = false;
   // These are leads for an agent, not a proof of compatibility. Never send code,
   // query strings, request bodies, keys or account identifiers in these findings.

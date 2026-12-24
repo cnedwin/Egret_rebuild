@@ -47,6 +47,27 @@ test('one-shot IDE commands leave desktop update trials untouched and execute th
   }
 });
 
+test('the command prints its use, refuses an unknown one, and opens no workbench for either', t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing help '));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const run = (...args) =>
+    spawnSync(process.execPath, [path.resolve(import.meta.dirname, '../bin/egret-wing.mjs'), ...args], {
+      env: { ...process.env, EGRET_WING_HOME: home },
+      encoding: 'utf8',
+      timeout: 30000
+    });
+  for (const word of ['help', '--help', '-h']) {
+    const { status, stdout, stderr } = run(word);
+    assert.deepEqual([status, stderr], [0, ''], word);
+    for (const command of ['egret-wing git', 'egret-wing mobile', 'egret-wing apple'])
+      assert.ok(stdout.includes(command));
+  }
+  const { status, stdout, stderr } = run('exprot');
+  assert.deepEqual([status, stdout], [1, '']);
+  assert.match(stderr, /没有“exprot”这个命令/);
+  assert.deepEqual(fs.readdirSync(home), []);
+});
+
 test('IDE export and reimport preserve native edits, detect stale pages and reject invalid CLI flags', t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wing ide '));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));

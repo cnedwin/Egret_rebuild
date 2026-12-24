@@ -41,6 +41,7 @@ import { referenceGuard, withoutPictures } from './design-folder.mjs';
 import {
   codeFacts,
   gameIcon,
+  namedServers,
   readRelease,
   releaseBoot,
   releaseProblems,
@@ -612,7 +613,7 @@ function scopedWechatScript(source, scope, platform) {
   // Out-of-realm raster work must use the game document's tt-backed canvas.
   const names =
     (platform === 'douyin' ? 'OffscreenCanvas ' : '') +
-    'window self document navigator performance location localStorage requestAnimationFrame cancelAnimationFrame matchMedia getComputedStyle fetch Image Element HTMLElement HTMLCanvasElement CanvasRenderingContext2D Document Node EventTarget Event PointerEvent MouseEvent KeyboardEvent DOMRectReadOnly CSSStyleDeclaration ResizeObserver Audio AudioContext URL URLSearchParams Blob ImageBitmap createImageBitmap AbortController AbortSignal DOMException queueMicrotask';
+    'window self document navigator performance location localStorage requestAnimationFrame cancelAnimationFrame matchMedia getComputedStyle fetch Headers WebSocket Image Element HTMLElement HTMLCanvasElement CanvasRenderingContext2D Document Node EventTarget Event PointerEvent MouseEvent KeyboardEvent DOMRectReadOnly CSSStyleDeclaration ResizeObserver Audio AudioContext URL URLSearchParams Blob ImageBitmap createImageBitmap AbortController AbortSignal DOMException queueMicrotask';
   return `(function(globalThis) {\nconst {${names.split(' ').join(',')}} = globalThis;\n(function(){\n${source}\n}).call(globalThis);\n})(${scope} || globalThis);\n`;
 }
 
@@ -698,47 +699,6 @@ function installWechatHost(is3d, resolve, landscape) {
   // Game UI may distinguish a Wing stage from a packaged game by its path. Never impersonate the editor.
   if (!window.location) window.location = { pathname: '/game.js', search: '', hash: '' };
   host.queueMicrotask ??= callback => Promise.resolve().then(callback);
-  // The bundled modules use relative asset URLs. The 3D loader uses localhost as its page-less base.
-  if (typeof host.URLSearchParams !== 'function') {
-    host.URLSearchParams = class extends Map {
-      constructor(query = '') {
-        super();
-        for (const item of String(query).replace(/^\?/, '').split('&')) {
-          if (!item) continue;
-          const [key, value = ''] = item.split('=');
-          this.set(decodeURIComponent(key), decodeURIComponent(value));
-        }
-      }
-      get(key) {
-        return super.get(key) ?? null;
-      }
-    };
-  }
-  if (typeof host.URL !== 'function') {
-    host.URL = Object.assign(
-      class {
-        constructor(input, base = '') {
-          const text = String(input);
-          const absolute = /^[a-z][\w+.-]*:/i.test(text);
-          const root = absolute ? '' : String(base).replace(/[^/]*$/, '');
-          const url = root + text;
-          const origin = url.match(/^https?:\/\/[^/]+/i)?.[0] || '';
-          const parts = [];
-          for (const part of url.slice(origin.length).split('/')) {
-            if (part === '..') parts.pop();
-            else if (part !== '.') parts.push(part);
-          }
-          this.pathname = parts.join('/');
-          this.href = origin + this.pathname;
-        }
-        toString() {
-          return this.href;
-        }
-      },
-      host.URL
-    );
-  }
-
   const read = host.fetch;
   host.fetch = window.fetch = async (input, options) => {
     const url = resolve(String(input?.url ?? input));
@@ -771,7 +731,9 @@ function installWechatHost(is3d, resolve, landscape) {
     if (signal?.aborted) throw stopped();
     res.blob ??= async () => new Blob([bytes.buffer]);
     let consumed = false;
-    res.headers = { get: name => (name.toLowerCase() === 'content-length' ? String(bytes.length) : null) };
+    // Of what has come, not of what was sent, which can have been packed.
+    res.headers ??= new host.Headers();
+    res.headers.set('content-length', bytes.length);
     res.body = {
       getReader: () => ({
         async read() {
@@ -1228,7 +1190,7 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath, platfo
       {
         deviceOrientation: exportOrientation(project),
         ...(wechat ? { showStatusBar: false } : {}),
-        networkTimeout: { request: 10000, downloadFile: 10000 },
+        networkTimeout: { request: 10000, downloadFile: 10000, connectSocket: 10000 },
         [wechat ? 'subpackages' : 'subPackages']: bakedAtlas.subpackages
       },
       null,
@@ -1438,6 +1400,9 @@ try {
   const missing = releaseProblems(release, gameIcon(projectDir, release), codeFacts(bundledGameCode)).filter(
     problem => problem.target === 'all' || problem.target === (platform === 'douyin' ? 'douyin' : 'wechat')
   );
+  const servers = [...new Set([...release.servers, ...namedServers(projectDir)])].filter(origin =>
+    /^(?:https|wss):/.test(origin)
+  );
   files['README-WECHAT.md'] = strToU8(
     [
       `# 《${release.name.zh || project.title}》${label}小游戏发布包 ${release.version}`,
@@ -1452,6 +1417,12 @@ try {
       ...(release.analyticsUrl
         ? [
             `6. 游戏会把匿名的游玩记录发到 ${release.analyticsUrl}：请把 ${new URL(release.analyticsUrl).host} 加入小游戏后台的 request 合法域名。`
+          ]
+        : []),
+      ...(servers.length
+        ? [
+            `${release.analyticsUrl ? 7 : 6}. 游戏会连接下面的服务器，请在小游戏后台登记：https 开头的加入 request 合法域名，wss 开头的加入 socket 合法域名。`,
+            ...servers.map(origin => '   - ' + origin)
           ]
         : []),
       ...(missing.length ? ['', '## 上传前还差', '', ...missing.map(problem => `- ${problem.text}`)] : [])

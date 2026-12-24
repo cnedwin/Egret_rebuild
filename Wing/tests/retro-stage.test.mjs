@@ -525,6 +525,15 @@ test('a 3D game exposes its UI only and mounts saved controls on an ordinary boo
     await play.evaluate(() => window.__wingController.getEntityScreenBoxes().some(b => b.id === 'label')),
     true
   );
+  // A helper that tags what others made says where they made it.
+  assert.equal(
+    await play.evaluate(() => {
+      const editor = window.__wingController;
+      editor.wing.tag(window.titleNode, { id: 'title', source: 'src/home/HomeScene.ts:50' });
+      return editor.getEntityScreenBoxes().find(b => b.id === 'title').source;
+    }),
+    'src/home/HomeScene.ts:50'
+  );
 });
 
 test('first frame waits for visible controls and restoring live text keeps its current value', {
