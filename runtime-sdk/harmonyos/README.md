@@ -133,7 +133,7 @@ This runs the arithmetic of the actual page and the session of the host. What a 
 
 ## Standalone advanced 2D
 
-The same standalone `openGame(host)` contract accepts opaque project frames with the shared GLES3 renderer. EGR3 carries trimmed and rotated atlas regions, EGR4 interleaves indexed textured meshes with quads in paint order, EGR5 adds supported multiply/add blending, linear filtering and per-vertex color, and EGR6 brackets supported isolated subtree effects such as color matrices and glow. Ordinary EGR2 captures retain their preceding path. A mixed World3D scene continues to require a transparent EGR2 overlay. The renderer uses the existing 2 MiB per-packet, page count and page-byte limits.
+The same standalone `openGame(host)` contract accepts opaque project frames with the shared GLES3 renderer. EGR3 carries trimmed and rotated atlas regions, EGR4 interleaves indexed textured meshes with quads in paint order, EGR5 adds supported multiply/add blending, linear filtering and per-vertex color, and EGR6 brackets supported isolated subtree effects such as color matrices and glow. EGR8 adds screen blending, two-color tints and what erases from the group of an effect. Ordinary EGR2 captures retain their preceding path. A mixed World3D scene continues to require a transparent EGR2 overlay. The renderer uses the existing 2 MiB per-packet, page count and page-byte limits.
 
 A game may publish a new immutable `currentPages()` snapshot. A changed standalone slot uses the normal native upload to replace the texture, and removed slots are released before drawing. On a new EGL generation the complete current snapshot is uploaded before the next frame.
 
