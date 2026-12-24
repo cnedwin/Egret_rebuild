@@ -170,6 +170,23 @@ Show the game in Wing's window only while it runs. When a file is half written a
 
 A thing goes by the line of the old file and its kind. `at` names its place in the new game: a file, with a line as in `src/panel/QuestPanel.ts:44`, or with `#` and some words of that line, which hold no comma. `status` is `done`, `changed` or `dropped`, and the last two need a `note`.
 
+### Shaders
+
+Every `egret.CustomFilter` becomes one file in `src/shaders/`, with the source as it was, typed uniforms and their first values. Filters with the same source share a file. Put it on where the original did, and move it on in every frame:
+
+```ts
+import { advanceSweep, createSweepFilter } from './shaders/sweep';
+
+const sweep = createSweepFilter();
+logo.filters = [sweep];
+// in every frame of the screen
+advanceSweep(sweep, seconds);
+```
+
+`sweep.uniforms.time = 0.5` and `{ x, y, z }` work as before. The original often added a step in every frame, so it ran faster on a faster display; `advance…` counts seconds and goes as fast as the frame rate of the original meant. At the end of the file stands the same shader written with `createShader2D`, for when you want to change it.
+
+The notes at the top of the file and in `design.md` say whether the shader goes over by itself, wants a look, or needs a hand, with the line of the TypeScript and of the shader. [Diagnostics](DIAGNOSTICS.md#shaders) explains them. A still picture or a clip does not do for a shader.
+
 ## 4. Compare both games
 
 Export the web pages of the new game from Wing with **发布与测试 → 其他导出 → 工程源码 ZIP** (publish and test → other exports → project sources) and unpack them outside the project.
@@ -196,6 +213,8 @@ A picture, a sound or a value that you changed on purpose gets its reason in the
 "differences": { "ranking": "The button back to the top hides itself again. In the original it stayed." }
 ```
 
+Shaders are compared by themselves too: Egret 5 of the original and the new project draw the same picture with the same numbers, at three moments or more. A shader passes only when the pictures agree at each moment and both sides move. The report names the graphics card; what software drew says nothing of the devices of players. `--engine <egret2d.mjs>` names another build of Egret 7 than the one in `--game`.
+
 Compare every way through the game: the first start, each window, a round won and a round lost, coming back with an old save. Do it at the size of the design and as a phone shows it too, for example with `--view 390x844 --density 3`: in a window of the size of the design with one pixel to a unit nobody sees whether words are blurred. `pixelRatio: 'screen'` in `src/main.ts` keeps them sharp in every window, so leave it there. Give `--view` even numbers: Egret 5 makes its canvas even, and at an odd size the edges differ for that alone.
 
 The rewrite is drawn with WebGPU where the browser has it, and the report says at the top what it was. WeChat mini games and many phones have WebGL 2 only, and `--backend webgl2` compares that.
@@ -217,7 +236,7 @@ Export the game from **发布与测试**: web pages, a single HTML file, a WeCha
 ## Limits
 
 - **Apps for phones and computers.** Wing 1.8.0 packs them with RSDK 1.3.0 and desktop host 0.2.0, and the interfaces that come over look and work as in the web pages. A frame holds 8 effects or masks of any shape there, and words have their outline but no shadow. The [guide to packages](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/en/docs/wing-mobile-builds.md#2d-games-and-skin-interfaces-in-a-native-player) lists what else differs.
-- **Effects.** Custom shader filters have no counterpart in 2D and are made anew, from pictures for example. A frame takes 32 effects or masks of any shape. The reference names a way for each filter and mask.
+- **Effects.** Custom shader filters come over with their sources, see [Shaders](#shaders). A shader that moves corners or reads a second picture needs a hand. A frame takes 32 effects or masks of any shape. The reference names a way for each filter and mask.
 - **Not every pixel is equal.** Letters and soft edges are drawn by another engine. `close` allows for that. Where the original looks different each time it is played, as with sparks thrown at random, the report can only hold the new game to what two runs of the original have in common. Look at such pictures yourself.
 - **Borders given in code.** `rewrite` reads which borders the code gives a picture. Where the picture or the numbers are only known while the game runs, `design.md` names the line, and you write the borders.
 - **Saves.** The new game reads an old save when its code does so, and only at the address of the old game, for `localStorage` belongs to the scheme, host and port. Test it with a copy of a real save.

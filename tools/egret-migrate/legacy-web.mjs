@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Shared display bindings for admitted legacy 2D projects and the browser host entry.
-import { createClassicFilters } from './compat/filters.mjs';
+import { createClassicFilters, engineShaders } from './compat/filters.mjs';
 import { createClassicEditor, browserClassicEditor, TextFieldInputType, TextFieldType } from './compat/text-input.mjs';
 import { bitmapFontResources, classicBitmapTextClass } from './compat/bitmap-label.mjs';
 import { captureTextFlow, HtmlTextParser, layoutTextFlow, richTextEvent } from './compat/rich-text.mjs';
@@ -688,7 +688,12 @@ function installClassicGraphics(raw, resolveLease, recordOp) {
 /** Shared display, RES, EUI and event bindings. Host ports own I/O and native lifecycle events. */
 export function createLegacyBindings(sdk, game, options, ports) {
   const identity = createHashDomain();
-  const classicFilters = createClassicFilters(game.scope.signal, ports.sharedEffects === true, identity.HashObject);
+  const classicFilters = createClassicFilters(
+    game.scope.signal,
+    ports.sharedEffects === true,
+    identity.HashObject,
+    engineShaders(sdk)
+  );
   const frameEvents = createFrameEvents(
     game,
     () => stage,

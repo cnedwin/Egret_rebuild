@@ -47,6 +47,8 @@ Declare a local WAV, MP3 or Ogg file with RES type `sound`. After `RES.loadConfi
 
 ## Classic display filters
 
+A `CustomFilter` keeps its source: `rewrite` writes each into `src/shaders/`, `convert` hands it to the `CustomFilter` of Egret 7.5.0 or later, and `review` compares both sides at several moments. See [Shaders](REWRITE.md#shaders).
+
 Assign one `egret.ColorMatrixFilter` to a display object's `filters` array. The browser adapter uses the existing shared effect group for the complete subtree. A 4×5 matrix uses four channel coefficients and a byte-scale offset per output row. Setting the filter's `matrix` property updates every attached node. Assign `null` or `[]` to clear the converted matrix and return its targets to the host. Pre-existing masks and blur settings stay on the node. The shared host's existing effect-group limits apply.
 
 A Windows Edge 158 check ran the [synthetic panel and image](../../tests/fixtures/migrate-editor/filters.js) in both the original 5.3.10 WebGL player and the converted WebGL2 renderer. Their sampled opaque red pixels changed from `(255,0,0,255)` to `(0,32,255,255)` and back after clearing the matrix. The converted resource retired successfully. The Web adapter accepts a blur radius from 0 to 8 per axis, and glow or drop-shadow blur from 0 to 16 per axis. It averages the two axes. Unequal radii can change the appearance, so compare the result on screen. Oversized radii report `LEGACY_FILTER_RADIUS_UNSUPPORTED`. The migrated Android adapter checks `services.capabilities.subtreeEffects`. An EGR6 host can apply one color matrix to a subtree. Older frame protocols report `LEGACY_ANDROID_FILTER_UNSUPPORTED`. The original Egret 5 Android binding has its own compatibility surface.

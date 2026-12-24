@@ -575,7 +575,7 @@ part.on(pointer.events.move, ({ payload }) => {
 | A shape as `mask` of a group | `box.mask = shape` |
 | `cacheAsBitmap` | leave it out. For a group that fades as one: `setEffect(box, { alpha: 0.5 })` |
 | `RenderTexture.drawToTexture` | `await game.browser.textureFromCanvas(await photograph(game, box, { width: 200, height: 180 }))`, which may take a second or more in a native export |
-| `CustomFilter` | nothing of the kind: make the effect anew from pictures or a clip, and write it down |
+| `CustomFilter` | `box.filters = [createSweepFilter()]` from `src/shaders/`, which holds the source as it was, and `advanceSweep(filter, seconds)` in every frame. No still picture and no clip in its place: `review` refuses what does not move |
 | `TextField`, `BitmapText` in the world | `ui.label({ in: box, text: 'Hello', size: 24 })`, `ui.digits({ in: box, text: 12, font: 'num_dmg_fnt' })` |
 
 ### Time, motion, touch

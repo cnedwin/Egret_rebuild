@@ -575,7 +575,7 @@ part.on(pointer.events.move, ({ payload }) => {
 | 用图形做一组东西的 `mask` | `box.mask = shape` |
 | `cacheAsBitmap` | 去掉。整组一起变淡的：`setEffect(box, { alpha: 0.5 })` |
 | `RenderTexture.drawToTexture` | `await game.browser.textureFromCanvas(await photograph(game, box, { width: 200, height: 180 }))`，原生导出里可能要等一秒以上 |
-| `CustomFilter` | 没有对应的：用图片或序列帧重做效果，并写进记录 |
+| `CustomFilter` | `box.filters = [createSweepFilter()]`，来自 `src/shaders/`，源码原样保留；每帧调用 `advanceSweep(filter, seconds)`。不能拿静态图或序列帧顶替，画面不动的 `review` 不给通过 |
 | 世界里的 `TextField`、`BitmapText` | `ui.label({ in: box, text: 'Hello', size: 24 })`、`ui.digits({ in: box, text: 12, font: 'num_dmg_fnt' })` |
 
 ### 计时、动画、触摸

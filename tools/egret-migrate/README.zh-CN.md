@@ -47,6 +47,8 @@ Migrate 1.5.0 的 CLI 和技能默认以白鹭 7.5.0 为新工程的迁移目标
 
 ## 经典显示滤镜
 
+`CustomFilter` 保留原来的源码：`rewrite` 把每个写进 `src/shaders/`，`convert` 交给白鹭 7.5.0 及以后版本的 `CustomFilter`，`review` 在几个时刻对照新旧两边。见[着色器](REWRITE.zh-CN.md#着色器)。
+
 把一个 `egret.ColorMatrixFilter` 放进显示对象的 `filters` 数组，浏览器适配器通过已有的共享效果组处理整棵显示子树。4×5 矩阵每行包含四个通道系数和一个按字节计的偏移值。给滤镜的 `matrix` 属性重新赋值会更新所有已使用它的节点，设 `filters = null` 或 `[]` 可移除矩阵并由宿主归还离屏目标。节点已有的遮罩和模糊配置保留，效果组数量沿用共享宿主上限。
 
 Windows Edge 158 分别以原版 5.3.10 WebGL 和新版 WebGL2 绘制[自制面板和贴图](../../tests/fixtures/migrate-editor/filters.js)。两处不透明红色的采样值都由 `(255,0,0,255)` 变成 `(0,32,255,255)`，清除矩阵后还原，迁移资源可正常销毁。Web 适配器对模糊的单轴半径支持 0 至 8，对发光或投影的单轴模糊半径支持 0 至 16。两轴取平均值。两轴半径不同时外观可能变化，需要对照画面。超限会报 `LEGACY_FILTER_RADIUS_UNSUPPORTED`。Android 迁移适配器通过 `services.capabilities.subtreeEffects` 读取宿主能力。支持 EGR6 的宿主可以对子树应用一个颜色矩阵，旧帧协议会报 `LEGACY_ANDROID_FILTER_UNSUPPORTED`。保留白鹭 5 原引擎的 Android 绑定有自己的兼容范围。

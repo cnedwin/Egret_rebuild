@@ -493,13 +493,13 @@ export function controlPage({ seed, epoch, storage, online }) {
       else animation.finish();
     }
   }
-  /** Lets so many frames go by. If the page wants to leave, it says where to, and how many of them are left. */
-  async function step(count) {
+  /** Lets so many frames go by, each as long as those of a screen unless told otherwise. If the page wants to leave, it says where to, and how many of them are left. */
+  async function step(count, length = 1000 / 60) {
     let left = count;
     while (left > 0 && leaves === null) {
       left--;
       await idle();
-      now += 1000 / 60;
+      now += length;
       for (;;) {
         let due;
         for (const [id, timer] of timers)

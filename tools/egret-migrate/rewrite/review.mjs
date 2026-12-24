@@ -11,6 +11,9 @@ import { isDeepStrictEqual } from 'node:util';
 import { isFile, isFolder } from '../classic-project.mjs';
 import { createFileNames, openBrowser, openSide, playerOf, serve, viewOf } from '../compare.mjs';
 import { hash, json, refuse } from '../inspect.mjs';
+import { compareShaders, engineOf, gatherLooks } from '../shaders/bench.mjs';
+import { wornShaders } from '../shaders/bench-page.mjs';
+import { watchShaders } from '../shaders/evidence-page.mjs';
 import { awaitDevice, gameState, printsOf, printSounds, turnChance } from './game-page.mjs';
 import { keysUnder } from './resources.mjs';
 import { compareScreens, compareSounds, compareWords, createEar, ficklePaths, worstOf } from './review-judge.mjs';
@@ -112,7 +115,7 @@ const reasonIn = given => String((typeof given === 'object' ? given?.note : give
  * put their names before those of their screens, one alone does not: a reason counts either way. Gives back the names that
  * nothing needs, but for those of steps that were not played.
  */
-export function explain({ screens, sounds, states, steps = [] }, differences = {}) {
+export function explain({ screens, sounds, states, shaders = [], steps = [] }, differences = {}) {
   const idle = new Set(Object.keys(differences)),
     named = ({ name, steps: from }) =>
       from === undefined
@@ -128,11 +131,12 @@ export function explain({ screens, sounds, states, steps = [] }, differences = {
   for (const [list, names] of [
     [screens, named],
     [states, named],
+    [shaders, one => [`shader ${one.name}`, one.name]],
     // Music that is another one has a name on each side.
     [sounds.notes, one => [one.sound, ...(one.kind === 'music' ? [...one.old, ...one.new] : [])]]
   ])
     for (const one of list) {
-      if (one.status !== 'different' && one.status !== 'missing') continue;
+      if (!['different', 'missing', 'not compared'].includes(one.status)) continue;
       const purpose = reasonOf(names(one));
       if (purpose) Object.assign(one, { status: 'explained', purpose });
     }
@@ -141,7 +145,7 @@ export function explain({ screens, sounds, states, steps = [] }, differences = {
   return [...idle].filter(played);
 }
 /** What a finding counts for in the end. */
-const mildly = status => ({ explained: 'close', missing: 'different' })[status] ?? status;
+const mildly = status => ({ explained: 'close', missing: 'different', 'not compared': 'different' })[status] ?? status;
 
 /** The ledger of a project, checked against its files. */
 function readLedger(units, project) {
@@ -256,13 +260,27 @@ async function begin(page) {
   throw new Error(`The game did not start within 30 seconds. ${state?.errors?.join(' ') ?? ''}`);
 }
 
+/** The sources of the shaders that the original drew with so far. */
+const drewShaders = () => [...(window.__studyShaders?.filters.values() ?? [])].map(one => one.fragment);
+
 /** Opens a side that keeps, with every picture, what a judge needs: later ones, the described stage and what is heard. */
 async function openPlayer(browser, name, shared) {
   const side = await openSide(browser, name, {
     ...shared,
     before: async page => (await preparePage(page), await shared.before?.(page))
   });
-  Object.assign(side, { screens: new Map(), presses: [], heard: listenTo(side, shared.known) });
+  Object.assign(side, {
+    screens: new Map(),
+    presses: [],
+    looks: [],
+    drew: new Set(),
+    heard: listenTo(side, shared.known)
+  });
+  /** What shaders are worn at this moment: by the stage of the new game, or by the drawing of the original. */
+  const lookAtShaders = async () => {
+    if (name === 'new') side.looks.push((await side.evaluate(wornShaders)) ?? []);
+    else for (const one of (await side.evaluate(drewShaders)) ?? []) side.drew.add(one);
+  };
   const { shot, down, tapOn, dragOn, press } = side;
   let what;
   const naming = (call, words) =>
@@ -327,11 +345,13 @@ async function openPlayer(browser, name, shared) {
         later: [],
         on: await side.hear()
       };
+    await lookAtShaders();
     let frames = 0;
     for (const more of LATER) {
       await side.step(more);
       frames += more;
       await shot(`${label} +${frames}`);
+      await lookAtShaders();
       const [later, file] = [...side.pictures].at(-1);
       side.pictures.delete(later);
       screen.later.push(file);
@@ -455,12 +475,14 @@ async function playAll(options, steps, { ledger, study, web, project, out }) {
     states = [],
     lists = { errors: { old: [], new: [] }, failures: { old: [], new: [], again: [] } },
     unanswered = { old: new Set(), new: new Set() },
+    looks = [],
+    drew = new Set(),
     backends = new Set(),
     finenesses = [],
     fileOf = createFileNames(),
     browser = await openBrowser(options, 'gpu');
   const plans = [
-    { name: 'old', root: oldRoot, classic: true },
+    { name: 'old', root: oldRoot, classic: true, before: page => page.addInitScript(watchShaders) },
     {
       ...{ name: 'new', root: web, classic: false, ready: begin },
       async before(page) {
@@ -520,6 +542,9 @@ async function playAll(options, steps, { ledger, study, web, project, out }) {
         next.failures.push(`It drew with ${BACKENDS[next.backend]}, not with ${BACKENDS[options.backend]}.`);
       for (const [name, side] of Object.entries({ old, new: next, again }))
         lists.failures[name].push(...side.failures.map(within));
+      // Every steps file has a page, and counts its objects from the beginning.
+      looks.push(...next.looks.map(list => list.map(look => ({ ...look, id: `${one.name} ${look.id}` }))));
+      for (const source of old.drew) drew.add(source);
       played.push({ name: one.name, old, new: next, again });
     }
     const strange = played.flatMap(part => part.new.heard).some(one => !known.includes(one.sha256));
@@ -606,12 +631,29 @@ async function playAll(options, steps, { ledger, study, web, project, out }) {
     })),
     screens,
     states,
+    shaders: { seen: gatherLooks(looks), wasWorn: [...drew] },
     ...lists,
     sounds: { ...sounds, old: all('old'), new: all('new') }
   };
 }
 
 export const reviewRewrite = options => inNewFolder(options.out, 'REVIEW_OUTPUT', out => reviewInto(out, options));
+
+/** Holds the shaders against those of the original, once the pages of both games are there. */
+async function drawShaders(options, { study, web, project, out, seen }) {
+  if (!isFile(path.join(study, 'shaders.json')) || !(web || seen)) return [];
+  const browser = await openBrowser(options, 'gpu');
+  try {
+    return await compareShaders({
+      ...{ study, project: project ?? web, out, browser, tell: options.tell, ...seen?.shaders },
+      root: options.old ? path.resolve(options.old) : path.join(study, 'original', 'web'),
+      engine: options.engine ? path.resolve(options.engine) : engineOf(web),
+      webgl2: options.backend === 'webgl2'
+    });
+  } finally {
+    await browser.close().catch(() => {});
+  }
+}
 
 async function reviewInto(out, options) {
   const study = path.resolve(options.study),
@@ -631,7 +673,13 @@ async function reviewInto(out, options) {
   fs.mkdirSync(out, { recursive: true });
   const { differences, ...account } = readLedger(ledger.units, project ?? web),
     seen = steps.length ? await playAll(options, steps, { ledger, study, web, project, out }) : undefined,
-    idle = seen && explain(seen, differences),
+    shaders = await drawShaders(options, { study, web, project, out, seen }),
+    idle = explain(
+      { screens: [], sounds: { notes: [] }, states: [], ...seen, shaders },
+      seen
+        ? differences
+        : Object.fromEntries(Object.entries(differences ?? {}).filter(([name]) => /^shader /.test(name)))
+    ),
     count = status => seen?.screens.filter(one => one.status === status).length ?? 0;
   const {
       screens = [],
@@ -649,12 +697,16 @@ async function reviewInto(out, options) {
       schemaVersion: 1,
       status: seen
         ? worstOf([
+            ...shaders.map(one => mildly(one.status)),
             ...screens.map(one => mildly(one.status)),
             sounds.status,
             ...states.map(one => mildly(one.status)),
             broken ? 'different' : 'same'
           ])
-        : 'not compared',
+        : shaders.some(one => mildly(one.status) === 'different')
+          ? 'different'
+          : 'not compared',
+      ...(shaders.length && { shaders }),
       ...(view && { view }),
       ...(backend && { backend }),
       ...(fineness && { fineness }),
