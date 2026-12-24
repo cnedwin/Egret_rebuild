@@ -37,8 +37,8 @@ import {wingTextInputs} from './wing-text-input.mjs';
 import {wingWorld} from './wing-world.mjs';
 import {wingVectors} from './wing-vector.mjs';
 
-// The sessions are the player's own. Every other name of theirs is one that a game may import.
-const {createPlaySession,createPlay3DSession,...helpers} = sessions;
+// The sessions and the loop are the player's own. Every other name of theirs is one that a game may import.
+const {createPlaySession,createPlay3DSession,createBrowserFrameLoop,...helpers} = sessions;
 
 // The ways of `fit` in which a stage fills its window, and the most units that a player's stage has along a side.
 const FILLS = ['expand', 'fixedWidth', 'fixedHeight', 'fixedNarrow', 'fixedWide'], LONGEST = 4096;
@@ -114,9 +114,10 @@ function inputSurface(width, height, ports, pointer = 'touch') {
   }
   return {
     surface, input, key,
-    resizeSurface(next) {
+    /** Its size in units of the stage, and in pixels: a game reads from the two how fine its edges can be, as in a page. */
+    resizeSurface(next, pixels) {
       ({width,height} = next);
-      Object.assign(surface,{width,height,clientWidth:width,clientHeight:height});
+      Object.assign(surface,{width:pixels.width,height:pixels.height,clientWidth:width,clientHeight:height});
     },
     pause() {
       for (const [id, point] of [...contacts]) input({type:'cancel',id,...point});
@@ -133,40 +134,57 @@ function inputSurface(width, height, ports, pointer = 'touch') {
 
 // The player's capture owns the only engine tick. Never schedule browser frames
 // or present from here. Native presentation and geometry recovery follow capture.
-function framePump(services, ports) {
-  let state = 'idle', step, elapsed = 0, prior;
+// The loop is the engine's own, given the frames of the player, so that a game steps
+// as often and tells of its frames as in a page.
+function framePump(ports) {
+  let loop, callback, failure, hasDrawn = false, isDrawing = false;
   return {
-    createLoop(hooks) {
-      step = hooks;
-      return {
-        get state(){return state;},
-        start(){if (state !== 'closed') state = 'running';},
-        stop(){if (state !== 'closed') state = 'idle';},
-        dispose(){state = 'closed'; step = undefined;}
-      };
+    get isDrawing(){return isDrawing;},
+    createLoop({engine, onError, ...hooks}) {
+      let passed = 0;
+      return loop = createBrowserFrameLoop({...hooks,
+        engine:{
+          clock:engine.clock,
+          advanceTime(seconds) {
+            ports.events?.emit('tick',{dt:seconds - passed});
+            passed = seconds;
+            engine.advanceTime(seconds);
+          },
+          renderSharedFrame(frame) {
+            isDrawing = hasDrawn = true;
+            try { return engine.renderSharedFrame(frame); }
+            finally { isDrawing = false; }
+          }
+        },
+        onError(error) {
+          failure = {error};
+          onError?.(error);
+        },
+        requestFrame(next) { callback = next; return 1; },
+        cancelFrame() { callback = undefined; }
+      });
     },
-    reset(){prior = undefined;},
+    /** The time until the next frame is no time of the game. */
+    reset() {
+      if (loop?.state !== 'running') return;
+      loop.stop();
+      loop.start();
+    },
+    /** Takes a frame of the display. False where the game draws nothing new in it, as one before the next is due. */
     update(now) {
-      if (state !== 'running') return;
-      const dt = prior === undefined ? 0 : Math.min(services.engine.clock.maxDeltaSeconds, .1, Math.max(0, now - prior) / 1000);
-      prior = now;
-      elapsed += dt;
-      const hooks = step;
-      try {
-        ports.events?.emit('tick',{dt});
-        hooks.engine.advanceTime(elapsed);
-        hooks.update();
-        if (state !== 'running') return;
-        hooks.beforeRender?.();
-        hooks.afterFrame?.();
-      } catch (error) {
-        if (state !== 'closed') state = 'failed';
-        hooks.onError?.(error);
-        throw error;
-      }
+      const next = callback;
+      if (next === undefined) return true;
+      callback = failure = undefined;
+      hasDrawn = false;
+      next(now);
+      if (failure) throw failure.error;
+      return hasDrawn;
     }
   };
 }
+
+/** The most pixels that a page gives a canvas which is as sharp as its screen. */
+const MOST_PIXELS = 5.5e6;
 
 /** How many dots a player shows of a unit of the stage at most: two, unless it says otherwise. */
 const densityOf = ({textDensity:given}) => typeof given === 'number' && Number.isFinite(given) && given >= 1 && given <= 4 ? given : 2;
@@ -179,7 +197,7 @@ async function run(host, services, {width,height,mode,background = 0,start}, wor
   const desk = host.keyboardAndMouse === true;
   const {surface,input,key,pause,resume,resizeSurface,dispose} = inputSurface(width,height,hostPorts,desk ? 'mouse' : 'touch');
   hostPorts.canvas = surface;
-  const pump = framePump(services,hostPorts), page = pageFrames(report);
+  const pump = framePump(hostPorts), page = pageFrames(report);
   const design = {width,height};
   let active, attachedSun, setupFailure, drawn, fitStage, requested = false, closed = false;
   // Native atlas labels rasterize at the host's text density. Measure with
@@ -213,10 +231,18 @@ async function run(host, services, {width,height,mode,background = 0,start}, wor
     const {pixelRatio:asked,wholeScale} = options;
     // `'screen'` counts the pixels that a page shows of a unit. Here it is the density of the player, as if nothing were asked.
     const pixelRatio = wholeScale ? asked ?? 1 : asked === undefined || asked === 'screen' ? density : asked;
+    /** As many pixels as a page gives the canvas of a game that asks for these, up to those of a canvas that a page keeps. */
+    function pixelsOf({width,height,scale}) {
+      const box = host.viewport?.current,
+        ratio = spatial ? 1 : typeof asked === 'number' ? asked : wholeScale ? 1 : box === undefined ? 2 :
+          asked === undefined ? Math.min(2,box.pixelRatio) :
+          Math.min(Math.ceil(scale*box.pixelRatio - 1e-6),Math.sqrt(MOST_PIXELS/(width*height)));
+      return {width:Math.ceil(width*ratio),height:Math.ceil(height*ratio)};
+    }
     fitStage = () => {
       screen = planStage(options);
+      resizeSurface(screen,pixelsOf(screen));
       if (host.viewport === undefined) return;
-      resizeSurface(screen);
       world?.resize(screen);
       services.resizeStage(screen);
     };
@@ -234,7 +260,7 @@ async function run(host, services, {width,height,mode,background = 0,start}, wor
     if (options.blendSpace !== 'linear') frames.blend = wingBlend(services.sharedGameCapabilities.includes('ui.spineTintScreen'));
     const game = {
       ...services.views, ...media,
-      ...wingBrowser({screen:()=>screen,createAtlasLabel,labels:()=>services.views.diagnostics().labels,usage:frames.usage}),
+      ...wingBrowser({screen:()=>screen,createAtlasLabel,labels:()=>services.views.diagnostics().labels,usage:frames.usage,isDrawing:()=>pump.isDrawing}),
       createGlyphFont:options=>wingGlyphFont(services,media,options),
       // Play text and its asynchronous atlas display must retire together.
       // The native UI scope closes on host abort, before project teardown.
@@ -323,10 +349,11 @@ async function run(host, services, {width,height,mode,background = 0,start}, wor
       }}),
       update(now) {
         if (setupFailure) throw setupFailure.error;
-        pump.update(now);
+        const hasDrawn = pump.update(now);
         page.draw(now);
         textInputs.frame(now-(drawn ?? now));
         drawn = now;
+        if (!hasDrawn && frames.canKeep()) services.keepFrame();
       }, close,
       ...(spatial && {world3D:() => world.world3D(active.sun ?? attachedSun), worldPages:world.worldPages})
     };

@@ -71,8 +71,9 @@ export function wingPage({services, surface, ports, textInputs}) {
 }
 
 /** What `game.browser` has besides its engine, its stage and its loaders: a browser game tells it of its canvas. */
-export function wingBrowser({screen, createAtlasLabel, labels, usage}) {
+export function wingBrowser({screen, createAtlasLabel, labels, usage, isDrawing}) {
   const refuse = (name, why, instead) => () => { throw refusal('game.browser.' + name, why, instead); };
+  const refuseFrame = refuse('drawFrame', 'the player draws every frame itself and no canvas holds one', 'what is on the stage is drawn with the next frame');
   // The surface has its size before the game begins, and the player draws from then on.
   const timing = Object.freeze({backendSelectMs:0, backendModuleMs:0, hostCreateMs:0, engineOpenMs:0, setupMs:0, readyMs:0, firstSubmitMs:0});
   /** Units of the stage in a point of the screen, as a page has them in one of its pixels. */
@@ -118,7 +119,8 @@ export function wingBrowser({screen, createAtlasLabel, labels, usage}) {
     },
     createParagraphLabel:refuse('createParagraphLabel', 'a page lays out these words', 'game.text and the labels of createSkinUi break their lines'),
     textureFromStaticGraphics:refuse('textureFromStaticGraphics', 'the canvas of a page draws this texture', 'the shapes themselves can stay on the stage'),
-    drawFrame:refuse('drawFrame', 'the player draws every frame itself and no canvas holds one', 'what is on the stage is drawn with the next frame')
+    // The loop of the game draws with it. What it draws is the stage, which the player takes from there.
+    drawFrame:frame => isDrawing() ? frame : refuseFrame()
   };
 }
 

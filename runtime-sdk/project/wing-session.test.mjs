@@ -166,6 +166,8 @@ test('a game that asks for the pixels of its screen is drawn at the density of i
         const label = ui.label({in:ui.screen(),x:10.3,y:20.3,size:20,text:'Skin'});
         await label.ready;
         places.push(title.width,...[title,label].map(words=>words.getChildAt(0)).map(({x,y})=>[x,y]));
+        // A player that does not tell its surface gives the canvas the pixels that a page would, two to the unit.
+        places.push([game.canvas.width,game.canvas.height,ui.density]);
       }});
     });
     const measure = host.raster.measureTextInk, draw = host.raster.drawText;
@@ -177,6 +179,7 @@ test('a game that asks for the pixels of its screen is drawn at the density of i
   };
   const plain = await run({});
   assert.deepEqual([plain.measured,plain.drawn,plain.errors],[[40],[40],[]]);
+  assert.deepEqual(plain.places.at(-1),[design.width*2,design.height*2,2]);
   assert.deepEqual(await run({pixelRatio:'screen'}),plain);
   for (const wrong of [{pixelRatio:'window'},{pixelRatio:'screen',wholeScale:true}])
     await assert.rejects(run(wrong),{code:'PLAY_OPTIONS_INVALID'});

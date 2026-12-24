@@ -685,7 +685,11 @@ export async function createWingPorts(
     get innerHeight() {
       return stage.height;
     },
-    devicePixelRatio: 1,
+    /** How many pixels of the display a unit of the stage takes: a canvas that the game makes this much larger is as sharp as it. */
+    get devicePixelRatio() {
+      const { width, clientWidth } = hostPorts.canvas ?? {};
+      return width / clientWidth || 1;
+    },
     document,
     navigator,
     localStorage: services.storage,
