@@ -293,6 +293,18 @@ function retire(state: State, generation: Generation, invalidate: boolean): void
   dropResidency(state, generation);
   collect(state, generation);
 }
+/**
+ * A picture is kept once drawn, for the next who asks for the same words. Those that nobody holds make room for a new one
+ * of so many bytes, the one asked for longest ago first: kept, a few large ones would refuse every other from then on.
+ */
+function makeRoom(state: State, bytes: number): void {
+  for (const kept of [...state.lru]) {
+    const { liveImageBytes, reservedImageBytes } = state.budget.snapshot();
+    if (liveImageBytes + reservedImageBytes + bytes <= state.budget.limits.maxLogicalImageBytes) return;
+    if (kept.resident && kept.imageBytes !== 0 && kept.callers === 0 && kept.waiters.size === 0 && kept.actors === 0)
+      retire(state, kept, true);
+  }
+}
 function quarantine(state: State, generation: Generation): void {
   retireRoute(state, generation);
   if (generation.quarantined) return;
@@ -692,6 +704,7 @@ async function runJob(state: State, generation: Generation): Promise<void> {
         const bytes = plan.metrics.raster?.byteLength ?? 0;
         const reserve = createTextValueInvocation();
         try {
+          makeRoom(state, bytes);
           state.budget.check({ reservedImageBytes: bytes, pendingRasterBytes: 2 * bytes }, (code, cause) =>
             createTextValueFailure(reserve, code, cause)
           );

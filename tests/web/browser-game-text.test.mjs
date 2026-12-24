@@ -220,3 +220,73 @@ test('words are drawn whatever the pixel ratio of the canvas, with four pixels f
       }
     });
 });
+
+// Break caught: the text cache keeping the pictures of words that nobody shows any more, so that a game that shows one
+// large title after another, as the number of each level, stops showing them.
+test('one large title after another is drawn, however many they are', async t => {
+  const { game } = await fixture(t, 2);
+  try {
+    for (const make of ['createAtlasLabel', 'createLabel']) {
+      const title = await game[make]({ fontSize: 120 });
+      for (let level = 1; level <= 30; level++) {
+        title.text = 'LEVEL ' + level;
+        await title.ready;
+      }
+      assert.ok(game.getLabelStatus().cache.liveImageBytes <= 16777216);
+      title.dispose();
+    }
+  } finally {
+    await game.dispose();
+  }
+});
+
+// Break caught: large words made together refusing one another's room in the text cache, so that a game drawn with as
+// many pixels as the screen shows lacks some of its titles.
+test('large words made or changed together are all drawn', async t => {
+  for (const [make, count] of [
+    // Together more than the cache may hold. A label on a shared page gives its place back once drawn.
+    ['createAtlasLabel', 10],
+    // A label of its own keeps its place: these fit together.
+    ['createLabel', 5]
+  ])
+    await t.test(make, async t => {
+      const { game } = await fixture(t, 4);
+      try {
+        const labels = await Promise.all(
+          Array.from({ length: count }, (_, i) => game[make]({ text: 'LARGE WORDS ' + i, fontSize: 90 }))
+        );
+        await Promise.all(labels.map(label => label.ready));
+        for (const label of labels) label.text = label.text.replace('WORDS', 'TEXTS');
+        await Promise.all(labels.map(label => label.ready));
+        const { cache, refusals } = game.getLabelStatus();
+        assert.equal(refusals, 0);
+        assert.ok(cache.liveImageBytes > 0 && cache.liveImageBytes <= 16777216, String(cache.liveImageBytes));
+      } finally {
+        await game.dispose();
+      }
+    });
+});
+
+// Break caught: words that do not fit holding up the words after them, or not being told.
+test('words for which there is no room are refused, and the words after them are drawn', async t => {
+  const { game } = await fixture(t, 4);
+  try {
+    const large = await Promise.all(
+      Array.from({ length: 12 }, (_, i) => game.createLabel({ text: 'LARGE WORDS ' + i, fontSize: 90 }))
+    );
+    const small = await game.createAtlasLabel({ text: 'small', fontSize: 10 });
+    const ended = await Promise.allSettled(large.map(label => label.ready));
+    await small.ready;
+    const refused = ended.filter(({ status }) => status === 'rejected');
+    assert.ok(refused.length > 0 && refused.length < 12, String(refused.length));
+    for (const { reason } of refused) assert.equal(reason.code, 'TEXT_CACHE_BUDGET');
+    assert.equal(game.getLabelStatus().refusals, refused.length);
+    // Room again once the labels drawn have ended, though their pictures were kept for the next who asks for them.
+    ended.forEach(({ status }, i) => status === 'fulfilled' && large[i].dispose());
+    const again = large[ended.findIndex(({ status }) => status === 'rejected')];
+    again.text = 'LARGE TEXTS';
+    await again.ready;
+  } finally {
+    await game.dispose();
+  }
+});
