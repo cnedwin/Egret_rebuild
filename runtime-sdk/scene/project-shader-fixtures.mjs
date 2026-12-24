@@ -6,7 +6,9 @@ import assert from 'node:assert/strict';
 import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import * as egret from '@egret/engine';
+import {Scene3D, createPerspectiveCamera3D} from '@egret/engine/world3d';
 import {CustomFilter, createShader2D, createShaderFilter2D, createShaderMaterial2D} from '@egret/engine/shader2d';
+import {createPortableWorld3D} from '../project/portable-world3d.mjs';
 import {createPlayerShaders} from '../project/portable-shaders.mjs';
 import {captureHost} from './scene.mjs';
 import {createCapturedProjectEncoder} from './project-frame.mjs';
@@ -193,6 +195,12 @@ const CASES = {
     const flashed = units(A).map(value => (value + 1) / 2);
     return [...flat(0, 0, over(flashed, .5)), ...probes(16, 0, (u, v) => over([u, v, 0])), ...probes(32, 0, (u, v) => over([u, v, 0])), ...flat(48, 0, over([.125, .125, 0], .5))];
   },
+  // Over a World3D scene, here its background alone, whose colours are light: a shader that reads what is drawn sees it.
+  world(s) {
+    s.picture('a', 0, 0, {material:s.material('half')});
+    s.picture('a', 32, 0, {material:s.material('invert')});
+    return [...flat(0, 0, over(units(A), .5, [255, 188, 0])), ...flat(32, 0, [0, 67, 255], 2), [24, 24, 255, 188, 0, 1]];
+  },
   // Sources of Egret 5: what they are given and give is multiplied by the opacity.
   egret5(s) {
     const filter = (body, uniforms) => s.waits(new CustomFilter('', `precision mediump float;\nvarying vec2 vTextureCoord;\nvarying vec4 vColor;\nuniform sampler2D uSampler;\nuniform float amount;\nvoid main(void) { ${body} }`, uniforms));
@@ -214,7 +222,7 @@ export async function writeShaderFixtures(dir) {
     try {
       const expected = build(scene, plain);
       for (const filter of scene.waiting) assert.equal((await filter.ready).state, 'ready');
-      const captured = scene.engine.captureSharedFrame({width:WIDTH, height:HEIGHT, clearColor:BACK.reduce((all, value) => 256*all + value), clearAlpha:1, outputAlpha:'opaque'});
+      const captured = scene.engine.captureSharedFrame({width:WIDTH, height:HEIGHT, clearColor:BACK.reduce((all, value) => 256*all + value), ...(name === 'world' ? {clearAlpha:0, outputAlpha:'premultiplied'} : {clearAlpha:1, outputAlpha:'opaque'})});
       const frame = {...captured, time:TIME}, slots = new Map([...new Set(frame.pages.map(page => page.source))].map((source, i) => [source, i + 1]));
       let packet;
       for (const language of ['wgsl', 'glsl', 'msl']) {
@@ -225,16 +233,22 @@ export async function writeShaderFixtures(dir) {
         const encoder = createCapturedProjectEncoder({affineClip:true, spineTintScreen:true, groupErase:true, shaders:shaders.programs});
         shaders.begin(false);
         packet = encoder.encode(frame, cases.length + 1, slots);
+        if (name === 'world') {
+          const scene3d = new Scene3D(), camera = createPerspectiveCamera3D({aspect:WIDTH / HEIGHT});
+          scene3d.background = [1, .5, 0];
+          scene3d.addChild(camera);
+          packet = createPortableWorld3D(() => ({scene:scene3d, camera}), {composableWorld3D:true, residentGeometry:true, streamGeometry:true}).encode(packet, new Map(), 1, cases.length);
+        }
         programs[language] = known;
       }
-      assert.equal(new DataView(packet.buffer, packet.byteOffset).getUint8(3) === 57, !plain, title);
+      if (name !== 'world') assert.equal(new DataView(packet.buffer, packet.byteOffset).getUint8(3) === 57, !plain, title);
       writeFileSync(join(dir, title + '.bin'), packet);
       const pages = [...slots].map(([source, slot]) => {
         const file = `${title}-${slot}.rgba`;
         writeFileSync(join(dir, file), egret.copyImageData2DPixels(source));
         return {slot, width:source.width, height:source.height, file};
       });
-      cases.push({name:title, physical:[WIDTH, HEIGHT], pages, programs, expected:expected ?? [], ...(name === 'pictures' && !plain && {like:name + '-plain'})});
+      cases.push({name:title, physical:[WIDTH, HEIGHT], pages, programs, expected:expected ?? [], ...(name === 'world' && {world:true}), ...(name === 'pictures' && !plain && {like:name + '-plain'})});
     } finally {
       scene.scope.dispose();
       await scene.engine.dispose();

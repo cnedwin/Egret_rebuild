@@ -88,7 +88,10 @@ export function createPlayerShaders(bridge, signal, softened = () => false) {
   const programsOf = {
     /** The number under which the player has a program ready for this blend, or 0. */
     number(shader, blend, isFilter) {
-      if (isOff) return void programsOf.refused(shader, 'surface') ?? 0;
+      if (isOff) {
+        programsOf.refused(shader, 'surface');
+        return 0;
+      }
       if ((shader.drawing === 'offscreen') !== isFilter) return 0;
       const entry = look(shader, blend);
       return entry.state !== FAILED && entry.blends.get(blend) === READY ? entry.number : 0;

@@ -208,6 +208,12 @@ fn shader_cases(context: &mut Context, cases: &[Value]) -> Result<usize, String>
         for page in pages {
             context.upload(page, "width", "height")?;
         }
+        if flag(test, "world") {
+            if context.device.limits().max_storage_buffers_per_shader_stage == 0 {
+                return Err(format!("{name}: this graphics card draws no World3D"));
+            }
+            context.renderer.enable_world(crate::pipelines::Library::open(context.device, STAGE_FORMAT, false));
+        }
         let actual = context.draw_named(name, width, height)?;
         for (id, _) in context.renderer.shaders().descriptions() {
             let log = context.renderer.shaders().log(id);
@@ -227,6 +233,9 @@ fn shader_cases(context: &mut Context, cases: &[Value]) -> Result<usize, String>
         let descriptions = context.renderer.shaders().descriptions();
         context.renderer = Renderer2D::new(context.device.clone(), context.queue.clone(), STAGE_FORMAT, false);
         context.renderer.adopt_shaders(descriptions)?;
+        if flag(test, "world") {
+            context.renderer.enable_world(crate::pipelines::Library::open(context.device, STAGE_FORMAT, false));
+        }
         for page in pages {
             context.upload(page, "width", "height")?;
         }

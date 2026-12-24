@@ -50,6 +50,7 @@ export const STUDIO_ENTRIES = Object.freeze([
   '@egret/engine/particles',
   '@egret/engine/physics2d',
   '@egret/engine/resources',
+  '@egret/engine/shader2d',
   '@egret/engine/text',
   '@egret/engine/tilemap',
   '@egret/engine/ui',
