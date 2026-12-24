@@ -105,6 +105,8 @@ Each guest is a single painted figure. In `src/resident-motion.ts`, tune stride 
 | `src/scenes/counter.ts` | `buildCounter`: resource bar, order strip, dock, generator, guidance, keyboard zones |
 | `src/scenes/board.ts` | `buildBoard`: cells, drag, hold, merge pop, readable cell names; `cellCenter` |
 | `src/scenes/street.ts` | `buildStreet`, `revealRenovation`, `revealInstall`, `watchFireworks` |
+| `src/shaders/` | the four shaders: the water, the light, the steam and the blue-and-white sketch |
+| `src/scenes/market-shaders.ts`, `src/scenes/shader-shelf.ts` | get the shaders ready while the title shows; the scenes take them from the shelf, and draw as before while it is empty |
 | `src/scenes/fireworks.ts` | `lightTheQuay`, `fireworksPlaying` |
 | `src/scenes/ledger.ts` | `buildLedger`: the orders, stalls, receipt, goal, food, recipes and decorations pages |
 | `src/scenes/bill.ts` | `buildBill`: the offline bill |
@@ -334,6 +336,17 @@ These come from what engine 7.3 to 7.5 added. Each line says where it is, why it
 
 With *Reduce shaking and flashes* on, the album only fades in, the blur behind it is halved, and neither the light of a merge, the falling seal nor its sparks appear.
 
+### Shaders of its own
+
+The four shaders are in `src/shaders/`, one to a file, and the shader window of Wing has a slider for each number. `src/scenes/market-shaders.ts` gets them ready while the title shows, and the scenes take them from `src/scenes/shader-shelf.ts`. On a device that does not support them, the game is drawn as before and plays the same.
+
+- **The water of the bay moves** (`bayRipple.ts`, a material on the river of `street.ts` and on the picture under the board in `bay-glaze.ts`): one shader, and each picture has its own numbers. `shore` is the height in the picture where the water begins, `sway` how far it moves, `shimmer` how bright the lamps break on it. Keep it faint under the board, so that the dishes stay in front.
+- **Lantern light runs over what to tap** (`lanternShine.ts`, a material): the opening button, the prep button, the serve button, the main button of a page and the dishes of the top tiers share this one shader. Each has its own `area`, `strength` and `delay`, so they do not light up together. `period` is the seconds between two passes, `width` the width of the band.
+- **A new dish comes out of its steam** (`steamRise.ts`, a material, `steam` in `board.ts`): each dish has its own `progress` and `seed`, so several that are made together do not look the same. The length is set in `steam`, now 0.7 seconds.
+- **A stall that is not open yet is a blue-and-white sketch** (`underglaze.ts`, a filter, `ledger.ts` and `street.ts`): it sees the finished group, so the cart and its shadow become one drawing. When a stall opens, `fired` runs from 0 to 1 and the colors come out from the wheels up. `ink` is the color of the line, `paper` that of the porcelain. There is one at a time.
+
+With *Reduce shaking and flashes* on, the water stands still, no light runs, a dish simply appears and a new stall has its colors at once. The sketch on the page does not move anyway and stays.
+
 ## Engine features it uses
 
 | API | For | Where |
@@ -358,6 +371,7 @@ With *Reduce shaking and flashes* on, the album only fades in, the blur behind i
 | `game.browser.loadTexture` | decoding a screen's pictures before it shows | `scene-art.ts` |
 | `game.browser.textureFromPixels`, `Mesh2D`, `createTexturedGeometry2D`, `createSharedMaterial2D` | the small parts that repeat | `scenes/stamps.ts`, `main.ts` |
 | `game.browser.textureFromStaticGraphics`, `Bitmap` | the bay on the board | `scenes/bay-glaze.ts`, `main.ts` |
+| `createShader2D`, `createShaderMaterial2D`, `createShaderFilter2D`, `prepareShaders2D` | the water, the light, the steam and the blue-and-white sketch | `src/shaders/`, `scenes/market-shaders.ts`, `scenes/shader-shelf.ts` |
 | `game.reducedMotion`, `game.timeScale` | calm play, demo speed | scenes, `main.ts` |
 | `game.sprite`, `rect`, `circle`, `text`, Graphics, `clipRect` | drawing | scenes |
 

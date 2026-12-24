@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/games/lantern-bay-market/src/shaders/bayRipple.ts",
+      "originRole": "First-party 2D shader for the water of the Lantern Bay Market template. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/lantern-bay-market/src/shaders/lanternShine.ts",
+      "originRole": "First-party 2D shader for the lantern light of the Lantern Bay Market template. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/lantern-bay-market/src/shaders/steamRise.ts",
+      "originRole": "First-party 2D shader for the steam of a new dish of the Lantern Bay Market template. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/lantern-bay-market/src/shaders/underglaze.ts",
+      "originRole": "First-party 2D shader for the blue-and-white sketch of the Lantern Bay Market template. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/lantern-bay-market/src/scenes/market-shaders.ts",
+      "originRole": "First-party preparation of the shaders of the Lantern Bay Market template. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/lantern-bay-market/src/scenes/shader-shelf.ts",
+      "originRole": "First-party shelf from which the scenes take the shaders of the Lantern Bay Market template. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "changes/template-lantern-bay-market-shaders.json",
+      "originRole": "First-party bilingual changelog entry for the shaders of the Lantern Bay Market template. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

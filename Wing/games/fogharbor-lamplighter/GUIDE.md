@@ -90,6 +90,8 @@ In Egret Wing's project hub a template's card offers 试玩母版 (play the orig
 | `src/scenes/screens.ts` | Registers `title`, `replace`, `camp`, `roster`, `chart` and `end` |
 | `src/scenes/field.ts` | Registers `field`: the fixed-step loop, events into sound and motion, painting, the demo's speed |
 | `src/scenes/swarm.ts` | `makeSwarm` and `spriteSheetBatch`: the batched horde |
+| `src/shaders/` | the four shaders: the sea, the hit, the mist and the rim |
+| `src/scenes/lampShaders.ts` | gets the shaders ready while the title shows; the scenes take them from here |
 | `src/scenes/fieldHud.ts`, `draft.ts`, `rescueView.ts` | The instrument panel, the blueprint bench, the relight panel |
 | `src/scenes/evolutionView.ts`, `dischargeTrace.ts`, `starRiver.ts` | The seal, the discharge network, the flying stars |
 | `src/scenes/encounterView.ts`, `tideSignals.ts`, `shore.ts`, `weaponEffects.ts` | Elites, hazards and the whale's bar; arrival cracks, warnings, the minimap and announcements; the seabed, edges and landmarks; projectiles, lamps, marks and nets |
@@ -381,6 +383,17 @@ These are the newer engine features the game relies on. Each entry names the fil
 - **The seal of an evolution glows by itself.** `seal` in `src/scenes/evolutionView.ts` uses `renderEffect.glow`, which follows the real outline of the picture, and `dawn` behind it is a warm gradient. `blur` is the width of the glow (at most 16) and `strength` its brightness.
 - **Any shape of screen is filled.** `src/main.ts` sets `fit: 'expand'`: the 960×540 picture is shown whole, a long phone shows more sea at both sides and a tablet more above and below. Where foes appear and how far the keeper can walk do not change, and graded fog covers the extra strips. On a new screen, draw the background to the edges of the window with `backdrop` or `coverArt` of `src/scenes/view.ts`, and put readings and buttons that belong to an edge into an `edgeLayer`, which follows `game.safe` and stays clear of a notch. To tell whether something on the field can be seen, use `inSight` of `sight.ts` rather than 960 and 540.
 
+### Shaders of its own
+
+The four shaders are in `src/shaders/`, one to a file, and the shader window of Wing has a slider for each number. `src/scenes/lampShaders.ts` gets them ready while the title shows. On a device that does not support them, the game is drawn as before and plays the same.
+
+- **The sea moves** (`seaRipple.ts`, a material on the seabed picture of `shore.ts`): the stones sway a little and light breaks on the water in patches. `sway` is how far, `shimmer` how bright, `pace` how fast.
+- **A hit flashes and you still see who was hit** (`hitFlash.ts`, a material, `swarm.ts`): every enemy nearby shares this one shader, and each has its own `amount` for how bright it flashes. More `lines` keeps the dark lines of the drawing clearer.
+- **Beaten enemies dissolve into the mist** (`mistFade.ts`, a material, `fall` in `swarm.ts` and `encounterView.ts`): each fallen figure has its own `progress` and `seed`, so those that fall together do not look the same. `grain` is the size of the puffs. At most 26 show at a time, 14 in a crowd.
+- **Lamplight draws a rim** (`lampRim.ts`, a filter, `field.ts` and `encounterView.ts`): gold around the keeper under the shelter of a beacon, red around a strong enemy that winds up, brighter as the blow comes nearer. It sees the finished group, so the figure and its lamp have one outline. `width` is the solid line, `glow` the soft light outside it. There are usually one or two at a time.
+
+With reduced motion on, the sea stands still, beaten enemies simply vanish and the rims do not pulse.
+
 ## Engine features it uses
 
 | API | For | Where |
@@ -397,6 +410,7 @@ These are the newer engine features the game relies on. Each entry names the fil
 | `wing.commercial.track`, `wing.commercial.rewardedAd` | analytics, the relight video | `session.ts`, `rescueSession.ts`, `scenes/field.ts` |
 | `wing.emitEvent`, `wing.state`, `wing.autoplay` | events, per-frame values, the demo | `scenes/field.ts`, `main.ts`, `session.ts` |
 | `Mesh2D`, `createTexturedGeometry2D`, `createSharedMaterial2D` | batched crowds, drops, cracks, lines and stars; the white-flash material | `scenes/swarm.ts`, `scenes/dischargeTrace.ts`, `scenes/starRiver.ts`, `scenes/encounterView.ts` |
+| `createShader2D`, `createShaderMaterial2D`, `createShaderFilter2D`, `prepareShaders2D` | the sea, the hit, the mist and the rim | `src/shaders/`, `scenes/lampShaders.ts`, `scenes/swarm.ts`, `scenes/shore.ts`, `scenes/encounterView.ts`, `scenes/field.ts` |
 | `game.browser.loadTexture`, `game.browser.textureFromCanvas`, `Bitmap`, `game.image` | decoded pictures, baked effect textures | scenes |
 | `game.browser.pointer`, `game.keys`, `game.pointer`, `game.onTap`, `game.hints` | a stick that never claims taps, keys and pads, taps, key hints | `input.ts`, scenes, `scenes/fieldHud.ts` |
 | `game.view`, `game.world`, `game.ui`, `clipRect` | the camera, world and interface layers, the seabed's edge | `scenes/field.ts`, `scenes/shore.ts` |

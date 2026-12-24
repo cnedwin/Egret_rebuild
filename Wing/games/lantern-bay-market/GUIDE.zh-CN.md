@@ -105,6 +105,8 @@ Windows Edge 158 无头模式核对了点选、拖合、键盘、取消、首单
 | `src/scenes/counter.ts` | `buildCounter`：资源栏、订单条、底栏、备料器、引导、键盘焦点区 |
 | `src/scenes/board.ts` | `buildBoard`：格子、拖动、长按、合成回弹、可朗读的格名；`cellCenter` |
 | `src/scenes/street.ts` | `buildStreet`、`revealRenovation`、`revealInstall`、`watchFireworks` |
+| `src/shaders/` | 四个着色器：水面、灯光、热气、青花 |
+| `src/scenes/market-shaders.ts`、`src/scenes/shader-shelf.ts` | 在标题页备好着色器；各画面从架子上取，架子空着就照原样画 |
 | `src/scenes/fireworks.ts` | `lightTheQuay`、`fireworksPlaying` |
 | `src/scenes/ledger.ts` | `buildLedger`：订单、摊位、小票、灯宴进度、菜品、食谱和街饰各页 |
 | `src/scenes/bill.ts` | `buildBill`：离店账单 |
@@ -334,6 +336,17 @@ Windows Edge 158 无头模式核对了点选、拖合、键盘、取消、首单
 
 打开「减少晃动和闪光」后，册子只淡入，背后虚化减半，合成光、印章落下和火星都不出现。
 
+### 自己写的着色器
+
+四个着色器都在 `src/shaders/`，一个文件一个，在 Wing 的着色器窗口里能直接拖滑杆试。`src/scenes/market-shaders.ts` 在标题页就把它们备好，画面从 `src/scenes/shader-shelf.ts` 取；哪台设备不支持，游戏就照原来的样子画，照样能玩。
+
+- **湾里的水在动**（`bayRipple.ts`，材质，用在 `street.ts` 的河面和 `bay-glaze.ts` 的案板底图上）：同一个着色器，两张图各写各的数；`shore` 是水面从图的哪一高度开始，`sway` 是摆动的距离，`shimmer` 是灯影的亮度。案板上的水要写得很淡，免得抢了菜。
+- **该点的地方有灯光扫过**（`lanternShine.ts`，材质）：开摊、备米团、交单、账页的主按钮和最高几级的菜共用这一个着色器，每个对象用自己的 `area`、`strength` 和 `delay`，所以不会一起亮。`period` 是隔几秒扫一次，`width` 是光带宽度。
+- **新菜从热气里出来**（`steamRise.ts`，材质，`board.ts` 的 `steam`）：每盘菜有自己的 `progress` 和 `seed`，几盘一起出锅，热气也不一样；时长写在 `steam` 里，现在是 0.7 秒。
+- **没开张的摊位是一张青花底稿**（`underglaze.ts`，滤镜，`ledger.ts` 和 `street.ts`）：它看的是整组画面，摊车和影子一起变成青花；新摊开张时，`fired` 从 0 走到 1，颜色从车脚往上出来。`ink` 是墨色，`paper` 是瓷底色。同屏最多一个。
+
+开启「减少动态」后，水不动、灯光不扫、菜直接出现，新摊也直接上色；账页上的青花底稿本来就不动，照样保留。
+
 ## 用到的引擎功能
 
 | 接口 | 用途 | 位置 |
@@ -358,6 +371,7 @@ Windows Edge 158 无头模式核对了点选、拖合、键盘、取消、首单
 | `game.browser.loadTexture` | 画面显示前先解码图片 | `scene-art.ts` |
 | `game.browser.textureFromPixels`、`Mesh2D`、`createTexturedGeometry2D`、`createSharedMaterial2D` | 反复出现的小件 | `scenes/stamps.ts`、`main.ts` |
 | `game.browser.textureFromStaticGraphics`、`Bitmap` | 案板上的夜港 | `scenes/bay-glaze.ts`、`main.ts` |
+| `createShader2D`、`createShaderMaterial2D`、`createShaderFilter2D`、`prepareShaders2D` | 水面、灯光、热气和青花 | `src/shaders/`、`scenes/market-shaders.ts`、`scenes/shader-shelf.ts` |
 | `game.reducedMotion`、`game.timeScale` | 减少动态、试玩速度 | 各场景、`main.ts` |
 | `game.sprite`、`rect`、`circle`、`text`、Graphics、`clipRect` | 绘制 | 各场景 |
 
