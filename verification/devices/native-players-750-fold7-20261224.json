@@ -1,0 +1,293 @@
+{
+  "schemaVersion": 1,
+  "title": "Final pre-release pass of two Wing games as Android packages on a physical phone",
+  "date": "2026-12-24",
+  "device": {
+    "model": "Samsung Galaxy Z Fold7",
+    "system": "Android 17 (One UI 9)",
+    "screen": "folded, outer screen"
+  },
+  "code": {
+    "engine": "7.5.0",
+    "baseCommit": "3170f4184",
+    "commitWithFix": "704f27da1",
+    "commitNote": "Commits of the release branch. The pull request joins them into one commit of main."
+  },
+  "packages": {
+    "how": "node Wing/bin/egret-wing.mjs mobile build android <project> --format apk | release-apk",
+    "note": "Release packages were signed with the public Android debug key through a test copy of Wing whose only difference is that it admits an org.example application id. Debug packages came from the unmodified command.",
+    "builds": [
+      {
+        "game": "Night Lantern",
+        "format": "apk",
+        "seconds": 66,
+        "bytes": 69982485,
+        "commit": "3170f4184"
+      },
+      {
+        "game": "Wind Isle Postman",
+        "format": "apk",
+        "seconds": 40,
+        "bytes": 72050486,
+        "commit": "3170f4184"
+      },
+      {
+        "game": "Night Lantern",
+        "format": "release-apk",
+        "seconds": 62,
+        "commit": "3170f4184"
+      },
+      {
+        "game": "Wind Isle Postman",
+        "format": "release-apk",
+        "seconds": 138,
+        "commit": "704f27da1"
+      }
+    ]
+  },
+  "conditions": "USB connected and charging. The thermal status rose to 3 after about 15 minutes, and the player limited the frame rate to 30 from then on, as designed. All pause figures were taken in that state with release packages.",
+  "checks": [
+    {
+      "game": "Night Lantern",
+      "item": "Opening story, home page, notices scrolled to the end, sign-in, ranking scrolled past row 50, wardrobe, bestiary, quests, shop",
+      "result": "pass"
+    },
+    {
+      "game": "Night Lantern",
+      "item": "Settings: sound switch, language to English and back, new name typed in the native editor",
+      "result": "pass",
+      "detail": "With the switch off the mixer reported 0 voices and a peak of 0; with it on, 1 voice and a peak of 4412. The name in the game followed the editor letter by letter."
+    },
+    {
+      "game": "Night Lantern",
+      "item": "Stage choice, a whole fight with three skills cast in a row, two blessings, pause, result with its picture",
+      "result": "pass"
+    },
+    {
+      "game": "Wind Isle Postman",
+      "item": "First-run guide, seven steps with round and square holes",
+      "result": "pass",
+      "detail": "The lit hole stays as bright as in the web build; still areas differ by 0 to 5 of 255."
+    },
+    {
+      "game": "Wind Isle Postman",
+      "item": "Lobby, mail, reply, bag, stamps, sign-in, tasks, shop, ranking, notices, settings, radio, stamp drawing",
+      "result": "pass"
+    },
+    {
+      "game": "Wind Isle Postman",
+      "item": "Archive: all 30 exhibits opened and touched once",
+      "result": "pass"
+    },
+    {
+      "game": "Wind Isle Postman",
+      "item": "Route map dragged, take-off, a whole flight with letters dropped, revive offer, result",
+      "result": "pass"
+    },
+    {
+      "game": "Wind Isle Postman",
+      "item": "Sorting desk: a whole round with letters dragged into bags",
+      "result": "pass"
+    },
+    {
+      "game": "Wind Isle Postman",
+      "item": "Postcard: photograph, next line, save, share, panel closed while the photograph is taken, leaving the app while it is taken",
+      "result": "pass",
+      "detail": "The picture came 1 to 2 s after the tap. Saving to the album is told as not available, as documented."
+    },
+    {
+      "game": "Wind Isle Postman",
+      "item": "Password field",
+      "result": "pass",
+      "detail": "Dots in the native editor and in the game; the digits show only after the game's own switch is on."
+    },
+    {
+      "game": "Wind Isle Postman",
+      "item": "navigator.language",
+      "result": "fixed",
+      "detail": "It said en on a phone set to Chinese. With 704f27da1 the game reads zh-CN."
+    },
+    {
+      "game": "both",
+      "item": "Leaving for another app and coming back",
+      "result": "pass",
+      "detail": "The same process and page came back; the sound stream opened again by itself."
+    },
+    {
+      "game": "both",
+      "item": "Back key",
+      "result": "pass with a note",
+      "detail": "The app is left and the game starts afresh next time. In Wind Isle Postman a panel that is open then writes one OBJECT_DISPOSED line to the log from the game's own clean-up."
+    },
+    {
+      "game": "a small test game",
+      "item": "game.keepAwake(true) and (false)",
+      "result": "pass",
+      "detail": "The window of the game holds the flag that keeps the screen on while the game asks for it, gives it up in the background, takes it again on the return, and gives it up when the game lets go or is left. The system names the same window as the reason for its lit screen. Package of 78c8534a0 before it was moved to its place on the release branch."
+    }
+  ],
+  "sound": {
+    "source": "the player's own counters",
+    "outputLive": true,
+    "refused": 0,
+    "example": {
+      "starts": 233,
+      "audibleFrames": 24974927,
+      "leftPeak": 5968
+    }
+  },
+  "pauses": {
+    "unit": "ms, the longest interval between two presented frames after the tap (one frame lasts 33 ms at the limit of 30 frames per second)",
+    "source": "SurfaceFlinger present times of the game's layer",
+    "nightLantern": {
+      "enterFight": {
+        "samples": [
+          75,
+          58,
+          58
+        ],
+        "median": 58
+      },
+      "homeToMap": {
+        "samples": [
+          133,
+          50,
+          50
+        ],
+        "median": 50
+      },
+      "fightToMap": {
+        "samples": [
+          75,
+          50,
+          50
+        ],
+        "median": 50
+      }
+    },
+    "windIsleCourier": {
+      "enterRouteMap": {
+        "samples": [
+          149,
+          124,
+          99
+        ],
+        "median": 124
+      },
+      "takeOffFromMap": {
+        "samples": [
+          207,
+          124,
+          124
+        ],
+        "median": 124,
+        "note": "2, 6 and 4 intervals above 100 ms within the 5 s around the three take-offs"
+      },
+      "openShop": {
+        "samples": [
+          116
+        ]
+      },
+      "openNameplatePage": {
+        "samples": [
+          199
+        ]
+      },
+      "openBagFromMap": {
+        "samples": [
+          174
+        ]
+      }
+    }
+  },
+  "frameRate": {
+    "debugPackageBeforeTheLimit": {
+      "windIsleCourierFlight": 59.8,
+      "windIsleCourierAfterTakeOff": 54
+    },
+    "releasePackageAtTheLimitOf30": {
+      "nightLanternFight": 30.0,
+      "windIsleCourierFlight": 30.0,
+      "longestIntervalInFlightMs": 58
+    }
+  },
+  "memoryPssMB": {
+    "nightLanternRelease": {
+      "opened": 305,
+      "fight": [
+        381,
+        354,
+        440
+      ],
+      "settingsOpenedAndClosed20Times": {
+        "before": 357,
+        "after": 420
+      },
+      "afterOneMinuteOfRandomTaps": 399,
+      "minutes": 18
+    },
+    "windIsleCourierDebug": {
+      "opened": 409,
+      "routeMap": 573,
+      "flight": [
+        530,
+        551
+      ],
+      "archive": [
+        841,
+        959,
+        788,
+        915
+      ],
+      "archiveClosed": 642,
+      "sorting": [
+        719,
+        794,
+        716
+      ],
+      "minutes": 33
+    },
+    "windIsleCourierRelease": {
+      "opened": 453,
+      "flight": [
+        512,
+        519,
+        532
+      ],
+      "settingsOpenedAndClosed20TimesAfter": 622,
+      "duringRandomTaps": 690,
+      "lobbyAfterwards": 560,
+      "gameStartedAgainInTheSameProcess": [
+        372,
+        474
+      ],
+      "minutes": 10
+    }
+  },
+  "stress": {
+    "nightLantern": {
+      "randomTapsInOneMinute": 2580,
+      "errors": 0,
+      "sameProcess": true
+    },
+    "windIsleCourier": {
+      "randomTapsInOneMinute": 2010,
+      "errors": 0,
+      "sameProcess": true,
+      "note": "The location button of the weather gauge was left out."
+    }
+  },
+  "openIssues": [
+    "Wind Isle Postman: leaving with the back key while a panel is open logs OBJECT_DISPOSED once. The game's own scene clean-up closes a panel that is disposed already. Nothing is seen on the screen, and the game opens again as usual.",
+    "Wind Isle Postman: the sky picture of the lobby is 1600 wide, narrower than the stage of this phone (1648.6), so a strip of the plain background colour is left on each side. The web build has it too.",
+    "Wind Isle Postman: a take-off from the route map holds 2 to 6 intervals of 100 to 210 ms while the phone is hot."
+  ],
+  "notChecked": [
+    "The postcard side by side with the web build, and the frame rate while the photograph is taken",
+    "A letter of 30 to 40 lines; the longest texts of these two games were scrolled to the end and complete",
+    "A friends ranking: neither package shows an entry to it",
+    "Whether the vibration is felt",
+    "The location button of the weather gauge",
+    "The unfolded inner screen, other phones, and 60 frames per second in a release package, because the phone was hot"
+  ]
+}
