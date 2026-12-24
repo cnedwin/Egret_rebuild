@@ -375,6 +375,97 @@ test('a Host that closes while the driver has a program waits for it, and then l
   );
 });
 
+/** A context that says itself when a program is linked, as KHR_parallel_shader_compile does. */
+const linksWhen = done => gl => {
+  const { getProgramParameter, getExtension } = gl;
+  gl.getExtension = name =>
+    name === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: 0x91b1 } : (getExtension?.(name) ?? null);
+  gl.getProgramParameter = (program, name) =>
+    name === 0x91b1 ? !isCustom(program) || done(program) : getProgramParameter(program, name);
+};
+const isGreen = program => program.shaders.some(({ source }) => source.includes('vec4(0.0, 1.0, 0.0'));
+
+test('a context lost while the driver has several programs gets them one at a time, and the one it is lost by is off', () => {
+  let hold = () => true;
+  return using(
+    async ({ f, host, scope, add, draw }) => {
+      const given = [red, green, red.replace('1.0', '0.5'), red.replace('1.0', '0.25')].map((fragment, i) =>
+          createShader2D({ name: `s${i}`, fragment })
+        ),
+        linked = from => named(f.events.slice(from), 'linkProgram').filter(([, program]) => isCustom(program));
+      let from = f.events.length;
+      const ready = prepare(host, scope, ...given);
+      // For pictures and for rectangles.
+      await until(() => linked(from).length === 8);
+      from = f.events.length;
+      hold = isGreen;
+      f.lose();
+      f.restore();
+      await host.whenReady();
+      for (let i = 0; i < 100 && !linked(from).some(([, program]) => isGreen(program)); i++) await pause(10);
+      await pause(40);
+      const sent = linked(from).map(([, program]) => program);
+      assert.equal(sent.findIndex(isGreen), sent.length - 1, 'nothing goes to the driver beside it');
+      assert.equal(shaders(host).refused, 0);
+      f.lose();
+      f.restore();
+      const reports = await ready;
+      assert.deepEqual(
+        reports.map(({ state }) => state),
+        ['ready', 'failed', 'ready', 'ready']
+      );
+      assert.match(JSON.stringify(reports[1].messages), /lost each time this shader was compiled/);
+      assert.equal(shaders(host).refused, 1);
+      for (const [i, shader] of given.entries()) add(i * 4).material = createShaderMaterial2D(scope, { shader });
+      await compiled(host);
+      assert.equal(customDraws(await draw()), 3);
+    },
+    { ports: linksWhen(program => !hold(program)) }
+  );
+});
+
+test('programs that something waits for go to the driver four at a time, with a fence behind them', () =>
+  using(async ({ f, host, scope }) => {
+    const from = f.events.length,
+      given = [red, green].map((fragment, i) => createShader2D({ name: `s${i}`, fragment }));
+    // Read before, so that nothing holds them back.
+    await Promise.all(given.map(({ ready }) => ready));
+    f.autoSignal = false;
+    const ready = prepare(host, scope, ...given),
+      count = name => named(f.events.slice(from), name).length;
+    await until(() => count('linkProgram') === 4);
+    await pause(60);
+    assert.deepEqual(
+      [count('linkProgram') === 4, count('getProgramParameter')],
+      [true, 0],
+      'not asked before the fence'
+    );
+    const asked = count('getError');
+    f.signalAll();
+    await ready;
+    // Once for the four, and once for the objects they leave.
+    assert.ok(count('getError') - asked <= 4, `${count('getError') - asked}`);
+    assert.equal(shaders(host).programs, 4);
+    f.autoSignal = true;
+  }));
+
+test('an error of a frame that has not asked yet is not taken for one of a shader that is compiled meanwhile', () =>
+  using(
+    async ({ f, host, scope, add, draw }) => {
+      add();
+      await draw();
+      f.autoSignal = false;
+      await draw(false);
+      f.errors.push(1282);
+      const [report] = await prepare(host, scope, createShader2D({ name: 'fine', fragment: red }));
+      assert.equal(report.state, 'ready');
+      f.signalAll();
+      await assert.rejects(host.whenIdle(), error => error.code === 'WEBGL2_VALIDATION');
+      assert.equal(host.getStatus().state, 'failed');
+    },
+    { ports: linksWhen(() => true) }
+  ));
+
 test('a kept layer waits for the shaders of its frame, and refuses a frame that has not its shaders yet', () =>
   using(async ({ f, host, engine, scope, add }) => {
     const shader = createShader2D({ name: 'kept', fragment: red }),
