@@ -8,12 +8,12 @@
     },
     {
       "path": "tools/egret-migrate/rewrite/kit/particles.ts",
-      "originRole": "First-party player of the files of the Egret 5 particle editor for a rewritten game. Its arithmetic was written from what the classic library showed in a browser. No classic library code is included. Independently authored with AI assistance. Apache-2.0.",
+      "originRole": "First-party player of the files of the Egret 5 particle editor for a rewritten game. It behaves as the classic library, whose source was read and whose results were measured in a browser. No classic library code is included. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true
     },
     {
       "path": "tools/egret-migrate/rewrite/kit/tilemap.ts",
-      "originRole": "First-party view of Tiled maps for a rewritten game: square, diamond and hexagonal cells, moving tiles, objects and pictures. Written from what the classic library showed in a browser. No classic library code is included. Independently authored with AI assistance. Apache-2.0.",
+      "originRole": "First-party view of Tiled maps for a rewritten game: square, diamond and hexagonal cells, moving tiles, objects and pictures. It behaves as the classic library, whose source was read and whose results were measured in a browser. No classic library code is included. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true
     },
     {

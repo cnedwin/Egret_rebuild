@@ -1,5 +1,5 @@
 // Maps of Tiled, drawn as the `tiled` library of Egret 5 draws them: square, diamond and hexagonal cells, tiles that
-// move, objects and pictures. A map is a file in Tiled's JSON form: change it in Tiled, and it is changed in the game.
+// move, objects and pictures. A map is a file in the JSON form of Tiled, and what is changed there is changed in the game.
 // What has a picture tells its slot in the property `slot`. Without one it is the name of the file, as `cave_png`.
 import { Mesh2D, Sprite, createTexturedGeometry2D, type PlayGame } from '@egret/2d';
 import { repeat } from './motion.ts';
@@ -67,6 +67,8 @@ export interface MapFile extends Told {
   readonly hexsidelength?: number;
   readonly staggeraxis?: string;
   readonly staggerindex?: string;
+  /** Not drawn here, and in Egret 5 only after `showHideBackground(true)`. */
+  readonly backgroundcolor?: string;
   readonly tilesets: readonly TilesetFile[];
   readonly layers: readonly LayerFile[];
 }

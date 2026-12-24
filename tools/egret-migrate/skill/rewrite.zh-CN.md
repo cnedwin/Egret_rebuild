@@ -441,17 +441,28 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | `X.instance`、静态类 | 导出一个对象的模块 |
 | `namespace`、`reference`、`tsconfig.json` 里的顺序 | `import` 和 `export` |
 | `enum`、构造函数里的参数属性 | 游戏里照用。测试要读的模块里不能有：Node 只会去掉类型 |
-| `RES.loadGroup('battle')` | `await loadGroup('battle')` |
+| `RES.loadGroup('battle')`、`GROUP_PROGRESS`、`PromiseTaskReporter` | `await loadGroup('battle', share => {})`，`share` 从 0 到 1 |
+| `RES.createGroup('mine', names)`、`destroyRes` | `await ui.load(names)`。读过的一直留到游戏结束，不用归还 |
+| `RES.hasRes('light_png')` | `wing.asset('light_png') !== null` |
 | `RES.getRes('light_png')`、`getResAsync` | 先 `await ui.load('light_png')`，再 `ui.pictures.art('light_png')` |
+| `SpriteSheet`、`getTexture('coin')` | 图集里的每张小图都有自己的名字：`ui.pictures.art('coin')`。超过 1000 张小图的图集保留整张，`design.md` 里点了名。要从一张图里切一块：`const { x, y } = art.value.sourceRect; node.sourceRect = { x: x + 16, y, width: 16, height: 16 }` |
 | `RES.getRes('quests_json')` | `readConfig(wing).quests_json` |
 | `RES.getResByUrl(url)`、别处的图片 | `await game.browser.loadTexture(url)` |
 | 游戏运行时才读的文件 | `await (await fetch(wing.asset('notice_json')!)).json()` |
 | `egret.localStorage` | 第 3 节的 `SaveData`；单个的值用 `wing.save.set('best', 12)` |
-| `HttpRequest`、`URLLoader`、`WebSocket`、`ByteArray` | `await fetch(url)`、`new WebSocket(url)`、`new DataView(new ArrayBuffer(8))` |
+| `HttpRequest`、`URLLoader`、`URLRequest`、`URLVariables` | `const reply = await fetch(url, { method: 'POST', body: new URLSearchParams({ id: '2' }) })`，再 `await reply.json()`。发送 JSON 要加 `headers: { 'Content-Type': 'application/json' }`。遇到 404 不会抛错，要看 `reply.ok` |
+| `egret.WebSocket`、`TYPE_BINARY` | `const socket = new WebSocket(url)`、`socket.binaryType = 'arraybuffer'`、`socket.onmessage = ({ data }) => {}`、`socket.send(bytes)` |
+| `ByteArray` | `const view = new DataView(buffer)`、`view.getInt32(0)`，和以前一样高位字节在前。`readUTF()`：`getUint16(at)` 是后面的字节数，这些字节用 `new TextDecoder().decode(bytes)` 解开 |
+| `egret.XML.parse(text)` | `new DOMParser().parseFromString(text, 'text/xml')` |
+| `Capabilities.language`、`os`、`runtimeType` | `navigator.language`、`/Android/.test(navigator.userAgent)`、`'wx' in window` |
+| `Point.distance(a, b)`、`Rectangle` | `Math.hypot(a.x - b.x, a.y - b.y)`、普通对象 |
+| `egret.getDefinitionByName(name)` | `const VIEWS = { BattleView: openBattle }`，再 `VIEWS[name]()` |
 | `egret.getOption('seed')` | `new URLSearchParams(location.search).get('seed')` |
 | `egret.lifecycle.onPause`、`DEACTIVATE` | `whenAway(wing.scenes.scope, done, draw, { blur: true })`。不带 `blur` 时，别的窗口挡在前面不算离开 |
 | `window.platform`、`wx.*`、各种 SDK 的脚本 | 原来放它们的模块，调用不变：`src/Platform.ts`、`src/sdk/`。一律写 `window.platform`，`window.innerWidth`、`window.devicePixelRatio` 也一样：小游戏里不写 `window` 就找不到 |
 | `ExternalInterface` | 也放进 `src/Platform.ts`；外面的 App 要提供什么，写进 `design.md` |
+
+在 Wing 导出的小游戏里，`fetch` 只能读取，不会发送 `method`、`headers` 和 `body`；也没有 `WebSocket` 和 `DOMParser`。发送数据用 `wx.request`，长连接用 `wx.connectSocket`，都写在 `src/Platform.ts` 里；XML 事先转成 JSON。
 
 ### 界面
 
@@ -470,6 +481,7 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | `HSlider`、`VSlider`、`CHANGE_END` | `slider.value = 40`、`slider.onChange = value => {}`、`slider.onEnd = value => {}` |
 | `ProgressBar`、`labelFunction`、`slideDuration` | `bar.value = 40`、`words: (value, max) => value + '/' + max`、`seconds: 0.2` |
 | `Scroller`、`viewport.scrollV`、`scrollPolicyH` | `scroll.scrollY = 0`、`scroll.scrollTo({ y: 300 }, 0.3)`、`horizontal: false` |
+| `egret.ScrollView`、`setContent(list)`、`setScrollTop(300, 200)` | `const scroll = ui.scroll({ in: root, width: 200, height: 300 })`、`ui.box({ in: scroll, width: 200, height: 900 }).addChild(list)`、`scroll.scrollTo({ y: 300 }, 0.2)` |
 | `List`、`dataProvider`、`ArrayCollection` | `list.items = items`、`list.splice(0, 1)`、`list.refresh(2)` |
 | `ItemRenderer`、`dataChanged` | 行皮肤里的 `update(item)`，加上 `list.fill(items, { onShow: ({ parts }, item) => parts.look(item.ready ? 'ready' : 'doing') })` |
 | `ITEM_TAP`、`CHANGE`、`selectedIndex` | `list.fill(items, { onTap: (item, index, onButton) => {}, onSelect: index => {} })`、`list.selected = 0` |
@@ -508,6 +520,8 @@ part.on(pointer.events.move, ({ payload }) => {
 | 白鹭 5 | 白鹭 7 |
 | --- | --- |
 | `new egret.Bitmap(texture)` | `picture(game, { art, x: 40, y: 60, layer: box })` |
+| `anchorOffsetX`、`skewX`、`getBounds()`、`localToGlobal()`、`getChildByName()`、`setChildIndex()`、`beginGradientFill()` | 不变。`swapChildren` 写成两次 `setChildIndex` |
+| `hitTestPoint(x, y)` | `const at = node.globalToLocal(x, y)`，再和 `node.getBounds()` 比 |
 | `bitmap.texture = other`、`width`、`height` | `node.textureLease = art; resize(node, 96, 96)` |
 | `scale9Grid` 的 x、y、w、h | `sliced(game, { art, width: 300, height: 90, insets: { left: 24, top: 24, right: 24, bottom: 24 } })`：右边等于图宽 − x − w |
 | `fillMode = 'repeat'` | `tiled(game, { art, width: 720, height: 64 })` |
@@ -536,6 +550,7 @@ part.on(pointer.events.move, ({ payload }) => {
 | 白鹭 5 | 白鹭 7 |
 | --- | --- |
 | `Tween.get(node).to({ x: 9 }, 300, Ease.backOut).wait(200).call(done)` | `move(game, node, [{ to: { x: 9 }, seconds: 0.3, ease: 'backOut' }, { wait: 0.2 }, { call: done }])` |
+| `Ease.getPowOut(4)`、`Ease.getBackOut(3)` | 写成函数：`ease: t => 1 - (1 - t) ** 4`、`ease: t => 1 + (t - 1) ** 2 * (4 * (t - 1) + 3)` |
 | `Tween.get(node, { loop: true })`；最后一个参数写 `true` | `move(game, node, [{ to: { alpha: 0 }, seconds: 1 }], { loop: true })`；`replace: true` |
 | 缓动 `left`、`bottom` 或自己的一个数 | `move(game, PLAIN, [{ to: { x: 40 }, seconds: 0.3 }], { owner: part, onChange: () => part.place({ left: PLAIN.x }) })` |
 | `Tween.removeTweens(node)`、`pauseTweens` | `stopMoves(game, node)`、`move(game, node, []).paused = true` |
@@ -546,14 +561,17 @@ part.on(pointer.events.move, ({ payload }) => {
 | `stage.frameRate`、`data-frame-rate` | `src/stage.ts` 里的 `frameRate`，随时可以写 `game.frameRate = 30`。它只管每秒最多画几次，不改快慢。旧游戏按帧数算的事，按它一帧的长度分步做，写法在这张表后面 |
 | `egret.getTimer()` | `game.time * 1000`，暂停时不走 |
 | `MovieClip`、`gotoAndPlay('burst', 1)` | `clip(game, { file: CLIPS.mc_fog_json, name: 'fog', art, layer: box, onEnd: done }).play('burst', 1)` |
-| 粒子 | `createParticleEmitter({ texture: art, maxParticles: 60, rate: 30, lifetime: [0.4, 0.8], speed: [40, 90] })`、`box.addChild(sparks.display)`、`sparks.update(seconds)` |
+| `FRAME_LABEL`、`LOOP_COMPLETE`、`gotoAndStop(3)`、`frameRate` | `onLabel: name => {}`、`onLap: draw`、`mc.stop(3)`、`mc.rate = 10`。`mc.frame`、`mc.frames` 是现在第几幅、一共几幅 |
+| `particle.GravityParticleSystem`、`tiled.TMXTilemap` | 见下一小节“粒子和 Tiled 地图” |
+| 没有配置文件的粒子 | `createParticleEmitter({ texture: art, maxParticles: 60, rate: 30, lifetime: [0.4, 0.8], speed: [40, 90] })`、`box.addChild(sparks.display)`、`sparks.update(seconds)` |
 | `addEventListener(TOUCH_TAP, f, this)` | `game.onTap(node, draw)`。按钮和列表的行有自己的 `onTap` |
 | `TOUCH_BEGIN`、`TOUCH_MOVE`、`TOUCH_END` | `node.on(pointer.events.begin, ({ payload }) => {})`；移动和抬起都交给最初按住的那个 |
 | `stageX`、`localX`、`touchPointID` | `payload.globalX`、`box.globalToLocal(x, y)`、`payload.session` |
 | 加在舞台上的监听 | `pointer.observe(({ kind, contact }) => {})` |
 | 整组都不接触摸的 `touchEnabled = false` | `box.touchEnabled = false; box.touchChildren = false` |
 | 当成一整块来点的一组东西 | `box.touchEnabled = true; box.touchChildren = false; box.hitArea = { x: 0, y: 0, width: 300, height: 80 }` |
-| 双指；拖进格子 | `game.gestures(box, { pinch: () => {} })`；`game.dragAndDrop()` |
+| 双指、`GestureManager`；拖进格子 | `game.gestures(box, { pinch: ({ scale }) => {}, doubleTap: done, hold: done, swipe: ({ direction }) => {} })`；`game.dragAndDrop()`。`scale` 从两指按下时算起，旧的 `dScale` 是和上一次比 |
+| `mouse.MouseEvent.ROLL_OVER`、`MOUSE_MOVE`、`MOUSE_WHEEL`、`setButtonMode` | 在 `update` 里读：`game.pointer.over(node)`、`game.pointer.x`、`game.pointer.wheel`、`game.canvas.style.cursor = 'pointer'` |
 
 有的规则要在每台电脑上得出同样的结果，这种规则每步走固定的时间，和画面分开：
 
@@ -567,6 +585,36 @@ function update(seconds: number): void {
   draw();
 }
 ```
+
+### 粒子和 Tiled 地图
+
+粒子编辑器的配置已经写进 `src/data/particles.ts`，`.tmx` 地图各是一个槽位。`src/kit/particles.ts` 和 `src/kit/tilemap.ts` 照旧库的样子显示它们。
+
+```ts
+const file = PARTICLES.fire_json;
+await ui.load(file.picture);
+const fire = particles(game, { file, art: ui.pictures.art(file.picture)!, layer: box, x: 320, y: 500, onEnd: done });
+fire.start(1.5);
+fire.emitterX = 40;
+fire.stop(true);
+
+const cave = tilemap(game, { tiles: await loadTiles(ui, wing.asset('cave_tmx')), layer: box });
+const { column, row } = cave.cellAt(100, 80);
+cave.layer('floor').set(column, row, 0);
+const doors = cave.layer('marks').objects.filter(one => one.type === 'door');
+```
+
+| 白鹭 5 | 白鹭 7 |
+| --- | --- |
+| `start(1500)`、`Event.COMPLETE` | `fire.start(1.5)`，单位是秒；`onEnd: done` |
+| `emitterX`、`gravityY`、`maxParticles`、`startSize` 等 | 名字不变，和配置里一样用毫秒和度 |
+| `changeTexture(texture)` | `fire.art = art` |
+| `getLayers()`、`getObjects()` | `cave.layers`、`cave.layer('marks').objects` |
+| `getTileId(x, y)`，给的是地图上的位置 | 先 `cave.cellAt(x, y)`，再 `cave.layer('floor').at(column, row)` |
+| `setTile(3, 4, 12)`、`clearTile(3, 4)` | `cave.layer('floor').set(3, 4, 12)`、`cave.layer('floor').set(3, 4, 0)` |
+| `showHideBackground(true)` | 自己在地图下面画一个矩形，颜色在 `cave.file.backgroundcolor` |
+
+转好的地图是 Tiled 的 JSON 格式，里面的属性 `slot` 写明用哪张图。和旧库一样，图层组不显示，图层的偏移不起作用。屏幕上最多同时显示约三万格。
 
 ### 骨骼和声音
 
@@ -585,6 +633,7 @@ function update(seconds: number): void {
 | `getTextureDisplay('hat_b')` | `hero.rig.picture('hat_b')` |
 | `sound.play(0, 1)`、`channel.volume` | `playSound('sfx_coin_wav', 0.8)` |
 | 音乐，`play(12, 0)`、`channel.position` | `playMusic('bgm_home_wav', 0.6, 12)`、`musicTime()`；`setMusicVolume(0.3)`、`holdMusic(true)`、`stopMusic()` |
+| 用 `SOUND_COMPLETE` 让音乐重新开始 | 不用写：`playMusic` 自己会循环 |
 
 ## 5. 哪些要保留，白鹭 7 做不到什么
 

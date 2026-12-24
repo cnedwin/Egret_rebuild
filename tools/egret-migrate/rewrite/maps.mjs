@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Turns the maps of Tiled that a classic game reads (`.tmx`, and the `.tsx` beside them) into Tiled's own JSON form, which
- * Tiled opens as well. What has a picture tells its slot in a property. `src/kit/tilemap.ts` shows such a map.
+ * Turns the maps of Tiled that a classic game reads (`.tmx`, and the `.tsx` beside them) into the JSON form of Tiled. What
+ * has a picture tells its slot in a property. `src/kit/tilemap.ts` shows such a map.
  */
 import path from 'node:path';
 import zlib from 'node:zlib';

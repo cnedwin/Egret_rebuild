@@ -14,10 +14,13 @@ import { deflateSync, gzipSync } from 'node:zlib';
 import { PNG } from 'pngjs';
 import * as egret from '@egret/engine';
 import { importTiledMap } from '@egret/engine/tilemap';
+import { readClassicProject } from '../../tools/egret-migrate/classic-project.mjs';
+import { findCompiler } from '../../tools/egret-migrate/port.mjs';
 import { takeAssets } from '../../tools/egret-migrate/rewrite/assets.mjs';
 import { mapText, readMap } from '../../tools/egret-migrate/rewrite/maps.mjs';
 import { beginRewrite } from '../../tools/egret-migrate/rewrite/project.mjs';
 import { readResources } from '../../tools/egret-migrate/rewrite/resources.mjs';
+import { readSources } from '../../tools/egret-migrate/rewrite/sources.mjs';
 import { SINGLE_FILE_ENTRIES, STUDIO_ENTRIES, workspaceModules } from '../../tools/pack-single-file.mjs';
 import { host } from '../helpers/engine.mjs';
 
@@ -625,11 +628,57 @@ test('rewrite: the kit has these parts for a game that has such things or asks f
   assert.match(plan, /^\| Tiled 地图 \| 1 \| `cave_tmx`, `src\/kit\/tilemap\.ts` \|$/m);
 });
 
+test('study: a map that the game shows is a thing that it does, as a particle system is', {
+  skip: !compiler && 'Set EGRET_MIGRATE_TYPESCRIPT to a TypeScript 5 package.'
+}, () => {
+  const library = (name, declared) => ({
+      [`libs/${name}/${name}.js`]: '',
+      [`libs/${name}/${name}.d.ts`]: `declare namespace ${name} { ${declared} }`
+    }),
+    owner = folder({
+      'egretProperties.json': {
+        engineVersion: '5.4.1',
+        modules: [{ name: 'egret' }, ...['tiled', 'particle'].map(name => ({ name, path: `./libs/${name}` }))]
+      },
+      ...{ 'tsconfig.json': { include: ['src'] }, 'libs/modules/egret/egret.d.ts': '' },
+      'index.html': '<div class="egret-player" data-entry-class="Main"></div>',
+      ...library('tiled', 'class TMXTilemap { constructor(width: number, height: number, data: any, url: string); }'),
+      ...library(
+        'particle',
+        'class GravityParticleSystem { constructor(texture: any, config: any); start(time: number): void; }'
+      ),
+      'src/Main.ts': `class Main {
+  begin(data: any): void {
+    const map = new tiled.TMXTilemap(2000, 2000, data, 'resource/map/cave.tmx');
+    const fire = new particle.GravityParticleSystem(null, data);
+    fire.start(1500);
+  }
+}
+`
+    }),
+    { units } = readSources({
+      ...{ compiler: findCompiler(compiler, owner).compiler, project: readClassicProject(owner, {}), entry: 'Main' }
+    });
+  assert.deepEqual(
+    units.flatMap(({ does }) => does.map(one => `${one.line} ${one.kind} ${one.what}`)),
+    [
+      "3 map new tiled.TMXTilemap(2000, 2000, data, 'resource/map/cave.tmx')",
+      '4 particles new particle.GravityParticleSystem(null, data) · start(1500)'
+    ]
+  );
+});
+
 test('the lines that the skill gives for them pass a strict compiler, and so do these parts of the kit', {
   skip:
     !fs.existsSync(path.join(root, 'packages/engine/dist/web/skin.d.ts')) &&
     'Build the engine with its skin interface to check the types.'
 }, () => {
+  const [lines, chinese] = ['rewrite.md', 'rewrite.zh-CN.md'].map(name => {
+    const text = fs.readFileSync(path.join(root, 'tools/egret-migrate/skill', name), 'utf8');
+    return /```ts\n(const file = PARTICLES\.[^`]*)```/.exec(text)?.[1];
+  });
+  assert.ok(lines);
+  assert.equal(chinese, lines);
   const files = Object.fromEntries(
       ['motion', 'picture', 'particles', 'tilemap'].map(name => [
         `src/kit/${name}.ts`,
@@ -645,18 +694,15 @@ import { PARTICLES } from './data/particles.ts';
 import { particles, type Particles } from './kit/particles.ts';
 import { loadTiles, tilemap, type MapObject } from './kit/tilemap.ts';
 
-export async function use(game: PlayGame, wing: WingContext, ui: SkinUi, layer: Sprite): Promise<number> {
-  await ui.load(['fire_png']);
-  const file = PARTICLES.fire_json,
-    fire: Particles = particles(game, { file, art: ui.pictures.art(file.picture)!, layer, x: 320, y: 500 });
-  fire.start(1.5);
-  fire.emitterX = 40;
-  fire.stop(true);
-  const map = tilemap(game, { tiles: await loadTiles(ui, wing.asset('cave_tmx')), layer }),
-    doors: MapObject[] = map.layer('marks').objects.filter(one => one.type === 'door'),
-    { column, row } = map.cellAt(100, 80);
-  map.layer('floor').set(column, row, 0);
-  return doors.length + map.layer('floor').at(column, row) + Number(map.tileOf(3).properties.deep);
+export async function use(game: PlayGame, wing: WingContext, ui: SkinUi, box: Sprite, done: () => void) {
+${lines}
+  // What the table after these lines names.
+  const again: Particles = fire,
+    first: MapObject | undefined = doors[0];
+  again.art = ui.pictures.art('fire_png')!;
+  again.gravityY = again.startSize + again.maxParticles;
+  cave.layer('floor').set(3, 4, cave.layer('floor').at(column, row));
+  return [first?.name, cave.layers.length, cave.file.backgroundcolor, cave.tileOf(3).properties.deep];
 }
 `,
       'types/egret2d.d.ts': [...SINGLE_FILE_ENTRIES, ...STUDIO_ENTRIES].map(one => `export * from '${one}';\n`).join('')
