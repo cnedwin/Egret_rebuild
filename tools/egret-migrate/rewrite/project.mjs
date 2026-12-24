@@ -894,8 +894,8 @@ async function begin(options, out) {
   if (crowded.length)
     problems.push(
       say(
-        `These use more pictures than the 64 that a frame holds. Load those of each with one call of \`ui.load\` before it opens, so that small ones share a page: ${crowded.map(([path, count]) => `\`${path}\` (${count})`).join(', ')}`,
-        `这些界面用到的图片比一帧能放的 64 张还多。打开前把它的图片用一次 \`ui.load\` 装好，小图会拼在一起：${crowded.map(([path, count]) => `\`${path}\`（${count} 张）`).join('、')}`
+        `These show more than 64 pictures. They are drawn faster when small ones share a page: load those of each with one call of \`ui.load\` before it opens: ${crowded.map(([path, count]) => `\`${path}\` (${count})`).join(', ')}`,
+        `这些界面用到的图片超过 64 张。小图拼在一页上画得更快：打开前把它的图片用一次 \`ui.load\` 装好：${crowded.map(([path, count]) => `\`${path}\`（${count} 张）`).join('、')}`
       )
     );
   write(
@@ -1176,6 +1176,7 @@ async function begin(options, out) {
         problems,
         different
       },
+      textOf: source => readText(path.join(owner, source)),
       guide: Boolean(options.guide),
       modules: anew.map(one => ({ ...one, place: placeOf(one.file, one.source) })),
       skinFile: file => {

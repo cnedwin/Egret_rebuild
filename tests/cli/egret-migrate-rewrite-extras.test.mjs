@@ -785,7 +785,16 @@ test('rewrite: the kit has these parts for a game that has such things or asks f
     };
   };
   const plain = ['effects.ts', 'motion.ts', 'picture.ts', 'shading.ts'];
-  assert.deepEqual((await begin('class Main extends egret.Sprite { }')).kit, plain);
+  const bare = await begin('class Main extends egret.Sprite { }');
+  assert.deepEqual(bare.kit, plain);
+  assert.doesNotMatch(bare.read('design.md'), /ColorMatrixFilter/);
+  // The plan names the files that make pictures in code, and what does it now.
+  const grey = await begin('class Main { filters = [new egret.ColorMatrixFilter([]), new egret.BlurFilter(4, 0)]; }');
+  assert.match(
+    grey.read('design.md'),
+    /^- `ColorMatrixFilter`.*`setEffect\(node, \{ matrix: GRAY \}\)`.* `src\/Main\.ts`$/m
+  );
+  assert.match(grey.read('design.md'), /^- `BlurFilter`.*`blurY`.* `src\/Main\.ts`$/m);
   assert.deepEqual(
     (await begin('class Main { run(): void { new particle.GravityParticleSystem(null, null).start(); } }')).kit,
     ['effects.ts', 'motion.ts', 'particles.ts', 'picture.ts', 'shading.ts']
