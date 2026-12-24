@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "knowledge-base/Cns/docs/rsdk-native-custom-shaders.md",
+      "originRole": "First-party guide to custom 2D shaders in native players, Chinese edition; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/rsdk-native-custom-shaders.md",
+      "originRole": "First-party guide to custom 2D shaders in native players, English edition; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/shader2d.rs",
+      "originRole": "First-party registration and background compilation of custom 2D shaders in the PC host; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/shaders/custom.wgsl",
+      "originRole": "First-party WGSL template around the functions of a custom 2D shader; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/native/src/frame_shader.rs",
+      "originRole": "First-party decoder of project frames with custom 2D shaders; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/portable-shaders.mjs",
+      "originRole": "First-party registration of the custom shaders of a game with a native player; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/portable-shaders.test.mjs",
+      "originRole": "First-party tests of the registration of custom shaders with a native player; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/scene/project-shader-fixtures.mjs",
+      "originRole": "First-party frames with custom shaders and their computed colours for the renderers of native players; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/scene/project-shaders.mjs",
+      "originRole": "First-party writer of custom shaders in the frames of native players; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/scene/project-shaders.test.mjs",
+      "originRole": "First-party tests of custom shaders in the frames of native players; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-custom-shaders.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-custom-shaders.md"
+    }
+  ]
+}

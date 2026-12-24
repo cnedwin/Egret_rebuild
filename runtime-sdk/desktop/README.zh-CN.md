@@ -4,7 +4,7 @@
 
 `egret-desktop` 是 Windows、Linux 和 macOS 上的原生宿主，运行基于 Runtime SDK 便携接口的游戏。它是 Rust 程序，不是套壳的网页：V8 执行游戏脚本，共用的 Rust 解码器读取 2D 帧数据包，wgpu 渲染器用 Direct3D 12、Vulkan、Metal 或 OpenGL 绘制。同一个准备好的场景在每个后端上都能运行。
 
-这是 PC 与 Steam 计划的 P0 原型。它绘制 2D 游戏：`EGR2` 四边形，以及带 Alpha 遮罩、仿射裁剪、Spine 双色着色、模糊/发光效果组和组内擦除的高级 2D 项目帧。在 Direct3D 12、Vulkan 和 Metal 上它还绘制 World3D 游戏，具备 iOS 宿主的可组合特性，其中包括阴影、反射、水面和 World3D 后期链，见 [World3D](#world3d)。它能排版并绘制文字、解码 PNG 和 JPEG 图片、读取打包资源、保存存档并播放声音。16 位浮点的后期链会加上光晕、调色和暗角；舞台经过超采样，游戏文字按舞台密度绘制。见 [PC 后期链](#pc-后期链) 和 [超采样与文字密度](#超采样与文字密度)。缓存静态图层、原生文本编辑和 Steam 服务尚未实现。
+这是 PC 与 Steam 计划的 P0 原型。它绘制 2D 游戏：`EGR2` 四边形，以及带 Alpha 遮罩、仿射裁剪、Spine 双色着色、模糊/发光效果组、组内擦除和[自定义 2D 着色器](../../knowledge-base/Cns/docs/rsdk-native-custom-shaders.md)的高级 2D 项目帧。在 Direct3D 12、Vulkan 和 Metal 上它还绘制 World3D 游戏，具备 iOS 宿主的可组合特性，其中包括阴影、反射、水面和 World3D 后期链，见 [World3D](#world3d)。它能排版并绘制文字、解码 PNG 和 JPEG 图片、读取打包资源、保存存档并播放声音。16 位浮点的后期链会加上光晕、调色和暗角；舞台经过超采样，游戏文字按舞台密度绘制。见 [PC 后期链](#pc-后期链) 和 [超采样与文字密度](#超采样与文字密度)。缓存静态图层、原生文本编辑和 Steam 服务尚未实现。
 
 ## 组成
 

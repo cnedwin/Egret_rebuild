@@ -478,8 +478,9 @@ fn a_picture_with_a_vertex_function_is_divided_into_cells() {
     assert_eq!([vertices[0].uv, vertices[1].uv, vertices[5].uv, vertices[14].uv], [[0., 0.], [0.25, 0.], [0., 0.5], [1., 1.]]);
     let program = unsafe { *frame.programs };
     assert_eq!((program.columns, program.rows), (4, 2));
-    // Only a program with a vertex function has cells, none is without a size, and a frame has a bound on all of them.
-    for wrong in [shown(0, 1), shown(1, 65), [7, 0, 2, 1, 0, 1, 0, 0], [7, 0, 2, 9, 0, 1, 1, 1]] {
+    // Only a program with a vertex function has cells, and no filter has one. None is without a size, and a frame has a
+    // bound on all of them.
+    for wrong in [shown(0, 1), shown(1, 65), [7, 0, 2, 1, 0, 1, 0, 0], [7, 0, 2, 9, 0, 1, 1, 1], [7, 0, 2, 25, 0, 1, 1, 0]] {
         assert_eq!(decoder.decode(&shader_packet(&[draw.clone()], &rows, &[wrong]), [16, 8]), 1);
     }
     let many: Vec<_> = (0..16).map(|_| draw.clone()).collect();

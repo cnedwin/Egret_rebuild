@@ -1,0 +1,72 @@
+# Custom 2D shaders in native players
+
+English | [简体中文](../../Cns/docs/rsdk-native-custom-shaders.md)
+
+A game that is made with `@egret/engine/shader2d` runs in a native player with the same functions and the same numbers as in a page. This page says how a player gets them, and what the renderers of all systems have to agree on. How to write a shader is in the guide of the engine.
+
+A player that draws custom shaders gives its games the capability `ui.customShader2D`. A game that requires it is refused at its start by a player without it. A game that does not require it is drawn without its shaders there. The PC host draws them with wgpu. The hosts for Android, HarmonyOS and iOS do not yet.
+
+## From a source to a pipeline
+
+The engine reads the source once and prints it for the language of the player: WGSL, GLSL ES 3.00 or Metal. `runtime-sdk/project/portable-shaders.mjs` gives the player each program once, under a number from 1 to 65535.
+
+| Function of the player | What it does |
+| --- | --- |
+| `projectShaderVersion()` | 1 or more: the player decodes and draws EGR9. |
+| `shader2dLanguage()` | `wgsl`, `glsl` or `msl`. |
+| `shader2d(number, description)` | Registers a program. The description is JSON: `name`, `drawing` (`direct` or `offscreen`), `alpha` (`straight` or `premultiplied`), `appliesTint`, `rowVectors`, `usesTime`, `usesLocal`, `usesScreen`, `reach`, `grid`, `textures` (`kind`, `wrap`, `filter` of each), `fragment` with the names in `bridge` that the template has to define for it, and `vertex` with `vertexBridge`. |
+| `shader2dState(number, blend)` | 0 while it is built, 1 when it is ready, 2 when it failed. The first question starts the build on another thread. |
+| `shader2dLog(number)` | JSON of why it failed: `stage` (`compile`, `link` or `device`), `part`, `log`, and `line`, counted from 1 in the text of the function. |
+| `releaseShader2d(number)` | Gives it back. |
+
+Blends are 0 normal, 1 add, 2 multiply, 3 screen, 4 erase, and 5 for a filter, which replaces a plane.
+
+No frame waits for a driver. The scene writes a program into a frame only when the player has said that it is ready for that blend. Until then the object is drawn without it, as also when it failed. A packet can name a program that is not ready only after the graphics card was lost: the player keeps the descriptions, builds them again, and waits in that one frame. A draw whose program failed there is left out, and the rest of the frame is drawn.
+
+## The packet
+
+A frame with shaders is EGR9. A frame in which none is ready has the bytes that it always had. All values are little-endian.
+
+| Place | Content |
+| --- | --- |
+| Clip table | Always there, as in EGR7: `0, 8` where the frame has no clips. |
+| A draw | Bit 8192 in its flags, and 12 bytes at the end of its record: u16 number, u16 first vector of its row, four u8 pages of extra pictures, u32 flags. |
+| An effect | Bit 32 in its flags, and after its mask and clip a u32 count from 1 to 4, then for each filter the 12 bytes of a draw and four f32: left, top, width and height of what its uv run over, in units of the stage. The box holds the padding of the filters up to this one. |
+| End, vectors | 16 bytes each, at most 4096. A row never crosses a multiple of 1024 vectors, so it is always in one window of 16 KiB. |
+| End, programs | 8 bytes each: u16 number, u8 vectors in a row, u8 flags, u8 extra pictures, u8 columns, u8 rows, u8 0. |
+| End, last 16 bytes | f32 time in seconds, u16 vectors, u16 programs, u32 bytes of the whole end, u32 0. |
+
+The flags of a program are 1 the row begins with a matrix, 2 it reads the time, 4 it reads the screen, 8 it has a vertex function, 16 it is a filter. With flag 1 the first two vectors of a row are `a b c d` and `tx ty 0 0`, which take a place on the stage to the units of the object: `x' = a x + c y + tx`, `y' = b x + d y + ty`. The parameters follow, as `s2d_param(0)` and on. A filter has no vertex function.
+
+The flags of a use are 1 the four texels of a smooth read are mixed by their sRGB codes, 2 the opacities of the picture are those for linear light, 4 the result is to be mixed with such an opacity. A filter has only the last two, and always mixes by code.
+
+`runtime-sdk/native/src/frame_shader.rs` decodes all this for every host, joins the draws of one program that differ only in their rows, and cuts the pictures of a vertex function into cells. `egret_frame2d.h` describes what it gives. Draws whose program reads the screen are joined only where they do not overlap.
+
+## What all renderers have to agree on
+
+`runtime-sdk/desktop/host/src/shaders/custom.wgsl` is the template in WGSL and the reference for the others.
+
+- **Colours in.** A player samples and mixes linear light. A function gets what a page gives it: sRGB codes from 0 to 1, straight, `display(linear.rgb / a)`. A source with `alpha: 'premultiplied'`, which those of Egret 5 are, gets the codes multiplied by alpha.
+- **Colours out.** For a straight source `linear(saturate(rgb)) * saturate(a)`. For a premultiplied one `linear(min(rgb / a, 1)) * a + linear(max(rgb - a, 0))`: what it has beyond its alpha is light that is added.
+- **Order.** Picture, then the two tint colours in linear light, then the function, then the opacity of the object. A source with `appliesTint` gets neither: it multiplies by `s2d_tint()`, which is the tint in codes times the opacity.
+- **`s2d_source(uv)`** has the tints too. Outside of 0 to 1 it is transparent. Inside, a smooth read never takes texels of a neighbour in the atlas. Trimmed and turned pictures are read by their logical size.
+- **Extra pictures.** One of `kind: 'color'` is read like the picture, and its texels are mixed as light. One of `kind: 'data'` gives its bytes as they are, `round(code * 255) / 255`, mixed as numbers. Repeating is done with the size of the picture, for any size.
+- **`s2d_pixelSize`** is one texel of the picture, or for a filter one pixel of the plane in its uv. **`s2d_screenUv`** runs over the target from its top left. **`s2d_localPosition`** is the place on the stage by the matrix of the row.
+- **`s2d_screen(uv)`** is a copy of the current target, made once before a joined draw. A filter sees what is behind its group. The budget of planes counts one more for the copy.
+- **A vertex function** gets a corner in units of the object, and what it returns goes back through the inverse of the matrix.
+- **Filters** of a group run in their order on its finished plane, before blur, glow, colour matrix and mask.
+- **Opacities for linear light.** A player corrects the opacity of soft pictures so that they look as in a page, which mixes codes. Flags 2 and 4 undo this for the function and do it for its result: `s2d_page_alpha` and `s2d_light_alpha` in the template, the same formula as in `wing-glow.mjs`.
+
+## Limits
+
+A frame has at most 64 programs, 4096 vectors, 4 filters in a group and 65,536 corners of cells. What has no room is drawn without its shader, and the game is warned. The limit of eight groups with effects in a frame counts for filters as well. A static layer that a player keeps is drawn without shaders.
+
+## Checks
+
+`runtime-sdk/scene/project-shader-fixtures.mjs` writes thirteen frames with their expected colours, computed from the formulas above, and with the programs in all three languages. The PC host draws them with:
+
+```sh
+node runtime-sdk/desktop/check-wgpu-project.mjs --host <egret-desktop>
+```
+
+On an Apple M4 Pro with Metal all 140 colours were within one step of 255, or two in one case, and a renderer that was given the descriptions of another one drew the same bytes. A thousand objects with different parameters were one draw. Windows, Direct3D 12 and Vulkan were not run.
