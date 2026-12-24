@@ -467,6 +467,7 @@ export function gameState() {
   return {
     made: Boolean(game),
     ready: Boolean(game && controller.runtime.latestState !== undefined && game.time > 0),
+    backend: game?.browser?.backend ?? null,
     errors: controller?.runtime?.errors?.map(String) ?? []
   };
 }

@@ -119,7 +119,7 @@ export async function abreast(steps, play) {
     lanes = Math.max(1, Math.min(3, os.availableParallelism() >> 2));
   await Promise.all(
     Array.from({ length: lanes }, async () => {
-      for (let next = waiting.shift(); next; next = waiting.shift()) results[next[0]] = await play(next[1]);
+      for (let next = waiting.shift(); next; next = waiting.shift()) results[next[0]] = await play(next[1], next[0]);
     })
   );
   return results;
@@ -240,113 +240,173 @@ export function nameSounds(owner, resources) {
 
 const plural = (number, one, many = one + 's') => `${number} ${number === 1 ? one : many}`;
 
-/** What a person or an agent reads first in the folder. */
-export function readme(ledger) {
+/** What a person or an agent reads first in the folder, in English or in Chinese. */
+export function readme(ledger, chinese = false) {
   const { migrate, engine, page, modules, units, skins, resources, drawn, missing, outside, stops, play } = ledger,
+    say = (english, words) => (chinese ? words : english),
     all = units.flatMap(unit => unit.does.map(one => ({ ...one, file: unit.file }))),
     // Of a build that somebody else compiled, nothing tells which code ran.
     isCounted = all.some(one => one.ran !== undefined),
+    reached = all.filter(one => one.ran).length,
     ran = isCounted
-      ? `The run came to ${all.filter(one => one.ran).length} of them.`
-      : 'Nothing tells which of them the run came to.',
+      ? say(`The run came to ${reached} of them.`, `运行时走到了其中 ${reached} 件。`)
+      : say('Nothing tells which of them the run came to.', '看不出运行时走到了哪几件。'),
     silent = isCounted ? all.filter(one => !one.ran && !one.unused) : [],
     heard = new Set(play?.sounds.flatMap(one => one.resource)),
-    unused = resources.filter(one => !one.uses.length && !['json', 'sheet', 'text', 'font'].includes(one.type));
-  const lines = ['# What the original game does', ''];
+    unused = resources.filter(one => !one.uses.length && !['json', 'sheet', 'text', 'font'].includes(one.type)),
+    size = `${page['content-width'] ?? '?'}x${page['content-height'] ?? '?'}`,
+    fps = page['frame-rate'] ?? 30;
+  const lines = [
+    say('English | [简体中文](README.zh-CN.md)', '[English](README.md) | 简体中文'),
+    '',
+    say('# What the original game does', '# 原作会做的事'),
+    ''
+  ];
   const section = (title, about, rows, most = 200) => {
     if (!rows.length) return;
     lines.push(`## ${title}`, '', about, '', ...rows.slice(0, most));
-    if (rows.length > most) lines.push(`- … and ${rows.length - most} more in ledger.json`);
+    const more = rows.length - most;
+    if (more > 0) lines.push(say(`- … and ${more} more in ledger.json`, `- 还有 ${more} 条，见 ledger.json`));
     lines.push('');
   };
   lines.push(
-    `Egret ${engine ?? 'of an unknown version'}, stage ${page['content-width'] ?? '?'}x${page['content-height'] ?? '?'}, scale mode ${page['scale-mode'] ?? 'unknown'}, ${page['frame-rate'] ?? 30} frames a second${modules.length ? `, modules ${modules.join(', ')}` : ''}.`,
+    say(
+      `Egret ${engine ?? 'of an unknown version'}, stage ${size}, scale mode ${page['scale-mode'] ?? 'unknown'}, ${fps} frames a second${modules.length ? `, modules ${modules.join(', ')}` : ''}.`,
+      `白鹭 ${engine ?? '（版本不明）'}，舞台 ${size}，缩放模式 ${page['scale-mode'] ?? '不明'}，每秒 ${fps} 帧${modules.length ? `，模块 ${modules.join('、')}` : ''}。`
+    ),
     '',
     units.length
-      ? `${plural(units.length, 'unit')} of code do ${plural(all.length, 'thing')} that a player may notice.${play ? ` ${ran}` : ''}`
-      : 'The sources are not here, so nothing tells what the code does.',
-    `There are ${plural(skins.length, 'skin')} and ${plural(resources.length, 'resource')}.`,
+      ? say(
+          `${plural(units.length, 'unit')} of code do ${plural(all.length, 'thing')} that a player may notice.${play ? ` ${ran}` : ''}`,
+          `${units.length} 个代码单元一共做 ${all.length} 件玩家可能察觉的事。${play ? ran : ''}`
+        )
+      : say('The sources are not here, so nothing tells what the code does.', '这里没有源码，所以看不出代码做了什么。'),
+    say(
+      `There are ${plural(skins.length, 'skin')} and ${plural(resources.length, 'resource')}.`,
+      `皮肤 ${skins.length} 份，资源 ${resources.length} 个。`
+    ),
     '',
-    '| File | What it holds |',
+    say('| File | What it holds |', '| 文件 | 内容 |'),
     '| --- | --- |',
-    '| `ledger.json` | Every class with what it does, every skin, every resource and who uses it, and every call to scripts of others. `ran` says whether the run reached a thing. `inner` holds what only ties the old program together. `rest` names functions that no entry speaks of |',
-    '| `design/ledger.json` | The same things to be filled in. `rewrite` takes it along into the new project. Say there of each unit and thing where it went |',
-    '| `skins.json` | Every skin as a tree: places, states, bindings and motions |'
+    say(
+      '| `ledger.json` | Every class with what it does, every skin, every resource and who uses it, and every call to scripts of others. `ran` says whether the run reached a thing. `inner` holds what only ties the old program together. `rest` names functions that no entry speaks of |',
+      '| `ledger.json` | 每个类和它做的事、每份皮肤、每个资源和用到它的地方，以及对第三方脚本的每次调用。`ran` 表示运行时有没有走到这件事。`inner` 是只把旧程序各部分连起来的事。`rest` 是没有条目讲到的函数 |'
+    ),
+    say(
+      '| `design/ledger.json` | The same things to be filled in. `rewrite` takes it along into the new project. Say there of each unit and thing where it went |',
+      '| `design/ledger.json` | 同样这些事，留好了填写的地方。`rewrite` 会把它带进新工程，在那里写明每个单元、每件事去了哪里 |'
+    ),
+    say(
+      '| `skins.json` | Every skin as a tree: places, states, bindings and motions |',
+      '| `skins.json` | 每份皮肤的结构树：位置、状态、绑定和动画 |'
+    )
   );
   if (play)
     lines.push(
-      '| `pictures/` | What the game showed. Beside each picture, a `.txt` names every visible object with its place, words, picture and effects. The `.json` holds the same for programs |'
+      say(
+        '| `pictures/` | What the game showed. Beside each picture, a `.txt` names every visible object with its place, words, picture and effects. The `.json` holds the same for programs |',
+        '| `pictures/` | 游戏显示过的画面。每张图旁边的 `.txt` 列出看得见的每样东西，写明位置、文字、图片和效果。`.json` 是同样的内容，给程序用 |'
+      )
     );
-  if (migrate) lines.push('| `original/web/` | The original, compiled and ready to run |');
+  if (migrate)
+    lines.push(
+      say(
+        '| `original/web/` | The original, compiled and ready to run |',
+        '| `original/web/` | 编译好的原作，放在网页服务器上就能运行 |'
+      )
+    );
   if (drawn.length)
     lines.push(
-      `| \`drawn/\` | ${plural(drawn.length, 'picture')} that the original cuts or draws by itself while it runs. No list of resources holds them |`
+      say(
+        `| \`drawn/\` | ${plural(drawn.length, 'picture')} that the original cuts or draws by itself while it runs. No list of resources holds them |`,
+        `| \`drawn/\` | 原作运行时自己切出或画出的 ${drawn.length} 张图，没有一份资源清单列着它们 |`
+      )
     );
   lines.push('');
   section(
-    'What stops it from running',
-    'The sources, skins and resources were read. Settle these, and study it again: the rewrite can only be compared with a game that runs.',
+    say('What stops it from running', '为什么跑不起来'),
+    say(
+      'The sources, skins and resources were read. Settle these, and study it again: the rewrite can only be compared with a game that runs.',
+      '源码、皮肤和资源都读到了。先解决下面这些，再运行一次 `study`：只有跑得起来的游戏，才能拿来和重写版对照。'
+    ),
     stops.map(one => `- ${one.path}: ${one.message}`)
   );
   section(
-    'What the build says',
-    'It chose, changed or left out these, or could not read them. The game that players know may differ there.',
+    say('What the build says', '编译时的提示'),
+    say(
+      'It chose, changed or left out these, or could not read them. The game that players know may differ there.',
+      '编译时替你选定、改动或略过了下面这些，或者读不了它们。玩家手里的版本在这些地方可能不一样。'
+    ),
     ledger.notes.map(one => (one.path === '.' ? `- ${one.message}` : `- ${one.path}: ${one.message}`))
   );
   section(
-    'Pictures',
-    'What the steps kept.',
-    (play?.scenes ?? []).map(
-      one =>
-        `- [${one.name}](<${one.picture}>) after ${plural(one.frame, 'frame')}${one.outline ? `, [objects](<${one.outline}>)` : ''}`
+    say('Pictures', '画面'),
+    say('What the steps kept.', '按步骤留下的画面。'),
+    (play?.scenes ?? []).map(one =>
+      say(
+        `- [${one.name}](<${one.picture}>) after ${plural(one.frame, 'frame')}${one.outline ? `, [objects](<${one.outline}>)` : ''}`,
+        `- [${one.name}](<${one.picture}>)，第 ${one.frame} 帧以后${one.outline ? `，[画面上的东西](<${one.outline}>)` : ''}`
+      )
     )
   );
   if (play) {
     section(
-      'Not reached yet',
-      'The run never came here, as far as the tool can tell. Write steps that do, or the rewrite cannot be compared at these places.',
+      say('Not reached yet', '还没走到的地方'),
+      say(
+        'The run never came here, as far as the tool can tell. Write steps that do, or the rewrite cannot be compared at these places.',
+        '就工具所知，运行时从来没有走到这里。请写步骤走到这些地方，否则重写以后没法对照。'
+      ),
       [
         ...silent.map(one => {
-          const doubt = one.ran === undefined ? ' (nothing tells whether it ran)' : '';
+          const doubt = one.ran === undefined ? say(' (nothing tells whether it ran)', '（看不出有没有走到）') : '';
           return `- ${one.file}:${one.line} ${one.kind}: ${one.what.slice(0, 140)}${doubt}`;
         }),
-        ...skins.filter(one => !one.seen.length).map(one => `- ${one.file} was never on the screen`)
+        ...skins
+          .filter(one => !one.seen.length)
+          .map(one => say(`- ${one.file} was never on the screen`, `- ${one.file} 从来没有显示出来`))
       ]
     );
     section(
-      'Sounds that were not heard',
-      'No step came to where these play.',
+      say('Sounds that were not heard', '没有听到的声音'),
+      say('No step came to where these play.', '没有步骤走到播放它们的地方。'),
       resources.filter(one => one.type === 'sound' && !heard.has(one.name)).map(one => `- ${one.name}`)
     );
   }
   section(
-    'Nothing calls these',
-    'No other code of the game names the functions or classes that hold these. Look before you write them anew: what a player can never come to may be dropped.',
+    say('Nothing calls these', '没有代码用到的'),
+    say(
+      'No other code of the game names the functions or classes that hold these. Look before you write them anew: what a player can never come to may be dropped.',
+      '游戏里没有别的代码提到它们所在的函数或类。重写之前先看一眼：玩家永远走不到的，可以不做。'
+    ),
     all.filter(one => one.unused).map(one => `- ${one.file}:${one.line} ${one.kind}: ${one.what.slice(0, 140)}`)
   );
   section(
-    'Scripts of others',
-    'The game calls these. A library that the page loads comes along into the rewrite. What only a platform has, such as `wx`, does not.',
-    outside.map(
-      one =>
-        `- \`${one.name}\` from ${one.from}: ${Object.entries(one.uses)
-          .map(([member, where]) => `${member} (${where.join(', ')})`)
-          .join('; ')}`
-    )
+    say('Scripts of others', '第三方脚本'),
+    say(
+      'The game calls these. A library that the page loads comes along into the rewrite. What only a platform has, such as `wx`, does not.',
+      '游戏调用了这些。页面加载的脚本库会带进新工程。只有平台才有的，例如 `wx`，带不过去。'
+    ),
+    outside.map(one => {
+      const uses = Object.entries(one.uses).map(([member, where]) => `${member} (${where.join(', ')})`);
+      return say(`- \`${one.name}\` from ${one.from}: `, `- \`${one.name}\`，来自 ${one.from}：`) + uses.join('; ');
+    })
   );
   section(
-    'Resources that are missing',
-    'Skins name these, but no list holds them.',
-    missing.map(one => `- ${one.name} in ${one.where.join(', ')}`)
+    say('Resources that are missing', '缺少的资源'),
+    say('Skins name these, but no list holds them.', '皮肤里写了这些名字，但没有一份清单列着它们。'),
+    missing.map(one => say(`- ${one.name} in ${one.where.join(', ')}`, `- ${one.name}，写在 ${one.where.join('、')}`))
   );
   section(
-    'Resources that nothing names',
-    'Neither the sources nor the skins name these. Data files may.',
+    say('Resources that nothing names', '没有被提到的资源'),
+    say(
+      'Neither the sources nor the skins name these. Data files may.',
+      '源码和皮肤都没有写到它们的名字。数据文件里可能写了。'
+    ),
     units.length ? unused.map(one => `- ${one.name}`) : []
   );
   section(
-    'Trouble',
-    'These parts could not be read, or went wrong while the game ran.',
+    say('Trouble', '出错的地方'),
+    say('These parts could not be read, or went wrong while the game ran.', '下面这些没能读懂，或者游戏运行时出了错。'),
     [...ledger.problems, ...(play?.failures ?? []), ...(play?.errors ?? [])].map(one => `- ${one}`)
   );
   return lines.join('\n').trimEnd() + '\n';
@@ -496,8 +556,9 @@ async function play(options, steps, shared) {
   fs.mkdirSync(path.join(shared.out, 'pictures'));
   let played;
   try {
-    played = await abreast(runs, one =>
-      playOnce(browser, one, {
+    played = await abreast(runs, (one, index) => {
+      options.tell?.(`Playing ${one.name} (${index + 1} of ${runs.length})`);
+      return playOnce(browser, one, {
         ...shared,
         options,
         servers,
@@ -508,8 +569,8 @@ async function play(options, steps, shared) {
         // As when a page never finishes loading. What the others saw and what was read stay.
         ...{ scenes: [], sounds: [], counted: [], drawn: [], errors: [], frames: 0 },
         failures: [`${one.name}: ${message.split('\n')[0]}`]
-      }))
-    );
+      }));
+    });
   } finally {
     for (const server of await Promise.all(servers)) server.close();
     await browser.close().catch(() => {});
@@ -695,6 +756,7 @@ async function studyInto(out, options) {
   write('design/ledger.json', json(blankLedger(found.units)));
   write('skins.json', json(skins.map(({ worn, ...one }) => one)));
   write('README.md', readme(ledger));
+  write('README.zh-CN.md', readme(ledger, true));
   const all = found.units.flatMap(unit => unit.does);
   return {
     ...{ status: stops.length ? 'incomplete' : 'studied', out, stops, notes: built.notes },

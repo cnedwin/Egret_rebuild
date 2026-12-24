@@ -626,7 +626,7 @@ The skins and `src/kit` already do what Egret 5 did. Know it all the same, for c
 - Give additive blending through `look`, not through `node.blendMode`. It does not work on a node with an effect.
 - Egret 5 masks first and filters then, Egret 7 the other way round: put the mask on an inner node and the effect on an outer one.
 - Effects are measured on the stage. For a scaled node pass its `scale`.
-- `touchChildren = false` needs a `hitArea`. A listener that throws ends all touch. An error inside `pointer.observe` is told to the page, as one that nobody caught, and the touch goes on.
+- `touchChildren = false` needs a `hitArea`. An error inside `pointer.observe` is told to the page, as one that nobody caught, and the touch goes on.
 - Words changed in `update` are drawn a frame later. Numbers that roll are `ui.digits`.
 - `game.text` sits lower than an old label at the same `y`. `ui.label` sits where the old one did.
 - The old (0, 0) is the corner of the window, the new one that of the design. `ui.screen()` is as large as the window.

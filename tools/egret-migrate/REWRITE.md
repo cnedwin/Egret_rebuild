@@ -191,7 +191,7 @@ A picture, a sound or a value that you changed on purpose gets its reason in the
 "differences": { "ranking": "The button back to the top hides itself again. In the original it stayed." }
 ```
 
-Compare every way through the game: the first start, each window, a round won and a round lost, coming back with an old save. Do it at the size of the design and in a longer or wider window too, for example with `--view 390x844`.
+Compare every way through the game: the first start, each window, a round won and a round lost, coming back with an old save. Do it at the size of the design and as a phone shows it too, for example with `--view 390x844 --density 3`: in a window of the size of the design with one pixel to a unit nobody sees whether words are blurred. The report says at the top how the rewrite was drawn. WeChat mini games and many phones have WebGL 2 only, and `--backend webgl2` compares that.
 
 ## 5. Go on in Wing
 

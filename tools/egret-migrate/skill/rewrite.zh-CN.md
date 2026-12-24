@@ -626,7 +626,7 @@ function update(seconds: number): void {
 - 相加混合要通过 `look` 给，不要写 `node.blendMode`；有效果的节点上不能用。
 - 白鹭 5 先遮罩再滤镜，白鹭 7 正好相反：遮罩加在里面的节点上，效果加在外面的节点上。
 - 效果的大小按舞台算。节点缩放过，就把它的 `scale` 传进去。
-- `touchChildren = false` 要配 `hitArea`。监听里抛了错，触摸就全停了。`pointer.observe` 里抛的错会像没人接住的错误一样报在页面上，触摸照常。
+- `touchChildren = false` 要配 `hitArea`。`pointer.observe` 里抛的错会像没人接住的错误一样报在页面上，触摸照常。
 - 在 `update` 里改的文字晚一帧才画出来。滚动的数字用 `ui.digits`。
 - 同样的 `y`，`game.text` 比旧文字低一些，`ui.label` 和旧的一样。
 - 旧的 (0, 0) 是窗口的角，新的是设计稿的角。`ui.screen()` 和窗口一样大。

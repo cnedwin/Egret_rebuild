@@ -28,9 +28,9 @@ egret-migrate doctor
 egret-migrate study --source ./old-game --out ./study
 ```
 
-`study` 会编译游戏并且玩一遍，所以 `doctor` 里的 `commands.port.ready` 和 `commands.compare.ready` 都要是 true。先读结果里的 `README.md`，再看图，并且用本地服务器打开 `original/web`，自己玩一遍。
+`study` 会编译游戏并且玩一遍，所以 `doctor` 里的 `commands.port.ready` 和 `commands.compare.ready` 都要是 true。先读结果里的 `README.zh-CN.md`，再看图，并且用本地服务器打开 `original/web`，自己玩一遍。
 
-- “Not reached yet”列出运行时没有走到的代码位置。写步骤脚本走到那里，用 `--steps` 输出到新目录，再运行一次 `study`。以后对照两边的游戏，用的也是这些脚本。`PORT.zh-CN.md` 的“对照两边的游戏”一节说明了写法。
+- “还没走到的地方”列出运行时没有走到的代码位置。写步骤脚本走到那里，用 `--steps` 输出到新目录，再运行一次 `study`。以后对照两边的游戏，用的也是这些脚本。`PORT.zh-CN.md` 的“对照两边的游戏”一节说明了写法。
 - 状态是 `incomplete`，表示源码读完了，但原作没能运行。“What stops it from running”写着原因，例如缺少白鹭 5 模块（用 `--classic-modules` 指定）。写上 `--old`，`study` 就改玩一份能运行的旧版。没有能运行的原作，就没有东西可以对照：先告诉用户，再往下做。
 
 **完成标准：** 状态是 `studied`，每个画面和窗口都有图，仍列为没走到或缺少的，都知道原因。
@@ -125,7 +125,7 @@ egret-migrate review --study ./study --game ./pages --project ./new-game --steps
      ```
 
      在报告里写明哪些界面是这样打开的，并且没有经过服务器。
-6. **带步骤对照。** 分别使用设计尺寸、两种手机尺寸（`--view 390x844 --density 3` 和 `--view 411x757 --density 2.625`）和游戏支持的最宽尺寸。要亲自看图，不能只看状态：两张全黑的图也会显示一致。
+6. **带步骤对照。** 分别使用设计尺寸、两种手机尺寸（`--view 390x844 --density 3` 和 `--view 412x892 --density 2.625`）和游戏支持的最宽尺寸。宽和高都写双数：白鹭 5 会把画布凑成双数，窗口是单数时两边的舞台就不一样大。微信小游戏和不少手机只有 WebGL 2，用 `--backend webgl2` 再比一遍。要亲自看图，不能只看状态：两张全黑的图也会显示一致。
 7. **逐项处理差异。**
    - `different`：打开对照目录的 `index.html`，看标出的像素，再找出它们属于哪个显示对象。只有一边有这张图或这个值时，先看 `failures`：那一边的步骤中途停了。
    - `unsteady`：原版自己两次运行也不同。找出不跟随时钟的内容，例如视频或服务器的回应，并在这张图里避开它。

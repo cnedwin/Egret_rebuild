@@ -38,7 +38,7 @@ const skillSourceDir = fileURLToPath(new URL('./skill', import.meta.url));
 const requiredChecks = ['first-action', 'round-finished', 'restart', 'first-action-after-restart', 'save-restored'];
 const usage = `egret-migrate study --source <Egret 5 project> --out <new directory> [--steps <trusted mjs>]... [--turns <24>] [--old <folder of a running build>] [--view 720x1280] [--density 1] [--language zh-CN] [--storage <json>] [--query <a=b>] [--seed 7] [--seconds 300] [--page <index.html>] [--classic-modules <folder of an Egret 5 release>] [--engine <egret2d.mjs>] [--typescript <5.x module>] [--esbuild <module>] [--playwright <module>] [--executable <browser>] [--headed] [--online]
 egret-migrate rewrite --source <Egret 5 project> --study <directory of study> --out <new directory> [--id <project-id>] [--title <name>] [--language zh-CN] [--typescript <5.x module>] [--playwright <module>] [--executable <browser>]
-egret-migrate review --study <directory of study> --game <web pages of the rewrite, or its project> --out <new directory> [--steps <trusted mjs>]... [--project <project of the rewrite>] [--old <folder of a running build>] [--view 720x1280] [--density 1] [--language zh-CN] [--storage <json>] [--query <a=b>] [--seed 7] [--seconds 300] [--playwright <module>] [--executable <browser>] [--headed] [--online]
+egret-migrate review --study <directory of study> --game <web pages of the rewrite, or its project> --out <new directory> [--steps <trusted mjs>]... [--project <project of the rewrite>] [--old <folder of a running build>] [--view 720x1280] [--density 1] [--backend webgpu|webgl2] [--language zh-CN] [--storage <json>] [--query <a=b>] [--seed 7] [--seconds 300] [--playwright <module>] [--executable <browser>] [--headed] [--online]
 egret-migrate port --source <Egret 5 project or its published web build> --out <new directory> [--release] [--page <index.html>] [--classic-modules <folder of an Egret 5 release>] [--engine <egret2d.mjs>] [--backend webgl2|webgpu|auto] [--typescript <5.x module>] [--esbuild <module>]
 egret-migrate compare --ported <directory of port> --out <new directory> [--old <folder of the running Egret 5 build>] [--steps <trusted mjs>] [--turns <24>] [--view 720x1280] [--density 1] [--language zh-CN] [--query <a=b>] [--storage <json>] [--backend webgpu|webgl2] [--seed 7] [--seconds 300] [--raster gpu|cpu] [--playwright <module>] [--executable <browser>] [--headed] [--online]
 egret-migrate doctor [--cwd <directory>] [--engine <egret2d.mjs>]
@@ -376,7 +376,9 @@ async function inspectOrConvert(command, values) {
       turns: number('turns', 1, 500),
       density: number('density', 0.5, 4),
       seed: number('seed', 0, 4294967295),
-      seconds: number('seconds', 5, 3600)
+      seconds: number('seconds', 5, 3600),
+      // What a command says goes to the output, how far it is does not.
+      tell: line => process.stderr.write(line + '\n')
     };
     if (command === 'review') return reviewSummary(await reviewRewrite(played));
     return command === 'compare'
@@ -496,7 +498,7 @@ const commands = {
   review: {
     need: ['study', 'game', 'out'],
     extra: [
-      ...['project', 'steps', 'old', 'view', 'density', 'language', 'query', 'storage', 'seed', 'seconds'],
+      ...['project', 'steps', 'old', 'view', 'density', 'backend', 'language', 'query', 'storage', 'seed', 'seconds'],
       ...['playwright', 'executable']
     ],
     several: ['query', 'steps'],

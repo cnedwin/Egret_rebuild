@@ -45,7 +45,7 @@ npx egret-migrate study --source ./old-game --out ./first-look
 
 | 路径 | 内容 |
 | --- | --- |
-| `README.md` | 从这里看起：游戏做了多少事、它的画面、这一遍没有走到哪里、缺了什么 |
+| `README.zh-CN.md` | 从这里看起：游戏做了多少事、它的画面、这一遍没有走到哪里、缺了什么 |
 | `pictures/` | 每个画面一张图。旁边的 `.txt` 写着看得见的每样东西，以及它的位置、文字和图片 |
 | `ledger.json` | 每个类和它做的每一件事，带所在的行：点按后的反应、声音、动画、写进存档的值 |
 | `design/ledger.json` | 同样这些事，留好了填写去处的地方。`rewrite` 会把它带进新工程 |
@@ -80,7 +80,7 @@ npx egret-migrate study --source ./old-game --out ./study --steps ./steps/start.
 
 `what` 是显示出来的文字，或者 `{ has, picture, name, near, nth }`：`has` 是文字的一部分，`near` 取离另一样东西最近的那个。`part`、`state`、`reload` 等其他步骤，以及窗口、存档、网址的选项，都和 [`compare`](PORT.zh-CN.md#对照两边的游戏) 的一样。
 
-`README.md` 的“Not reached yet”列出代码里从来没有运行到的地方。继续补步骤，直到剩下的每一处你都知道原因。原作跑起来了，状态是 `studied`；只读到了源码，状态是 `incomplete`，“What stops it from running”会写明原因。
+`README.zh-CN.md` 的“还没走到的地方”列出代码里从来没有运行到的位置。继续补步骤，直到剩下的每一处你都知道原因。原作跑起来了，状态是 `studied`；只读到了源码，状态是 `incomplete`，“What stops it from running”会写明原因。
 
 ## 2. 建出新工程
 
@@ -191,7 +191,7 @@ npx egret-migrate review --study ./study --game ./pages --project ./new-game \
 "differences": { "ranking": "回到顶部的按钮会自己收起来，原作一直留着。" }
 ```
 
-游戏里能走的每条路都要对照：第一次进入、每个窗口、赢一局、输一局、带着旧存档回来。除了设计稿的大小，再用更长或更宽的窗口做一遍，例如 `--view 390x844`。
+游戏里能走的每条路都要对照：第一次进入、每个窗口、赢一局、输一局、带着旧存档回来。除了设计稿的大小，再照手机的样子做一遍，例如 `--view 390x844 --density 3`：窗口和设计稿一样大、像素比是 1 时，看不出字糊不糊。报告开头写着重写版用哪种方式画。微信小游戏和不少手机只有 WebGL 2，加上 `--backend webgl2` 就照这种方式比。
 
 ## 5. 在 Wing 里继续改
 

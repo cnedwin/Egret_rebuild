@@ -125,7 +125,7 @@ State the versions, the commands to repeat the result, how many screens are `sam
      ```
 
      State in the report which screens were opened this way, and that no server was involved.
-6. **Compare with the steps** at the design size, at two phone sizes (`--view 390x844 --density 3` and `--view 411x757 --density 2.625`) and at the widest size the game supports. Look at the pictures yourself, not only at the status: two black pictures are also the same.
+6. **Compare with the steps** at the design size, at two phone sizes (`--view 390x844 --density 3` and `--view 412x892 --density 2.625`) and at the widest size the game supports. Name even sizes: Egret 5 makes its canvas even, so an odd window gives the two games stages of other sizes. WeChat mini games and many phones have WebGL 2 only: compare once more with `--backend webgl2`. Look at the pictures yourself, not only at the status: two black pictures are also the same.
 7. **Work through what differs.**
    - `different`: open `index.html` of the comparison and look at the marked pixels. Then find the display object they belong to. If only one side has the picture or value, read `failures` first: its steps stopped.
    - `unsteady`: the original does not repeat itself. Find what ignores the clock, such as a video or a server's answer, and leave it out of that picture.

@@ -173,9 +173,11 @@ test(
     assert.equal(ledger.engine, '5.4.1');
     assert.deepEqual(ledger.missing, [{ name: 'gone_png', where: ['resource/Home.exml'] }]);
     assert.deepEqual([ledger.play, ledger.drawn], [null, []]);
-    const readme = fs.readFileSync(path.join(out, 'README.md'), 'utf8');
-    for (const words of ['What stops it from running', 'Nothing calls these', 'lonely_png', 'gone_png'])
-      assert.ok(readme.includes(words), words);
+    for (const [file, ...words] of [
+      ['README.md', 'What stops it from running', 'Nothing calls these', 'lonely_png', 'gone_png'],
+      ['README.zh-CN.md', '为什么跑不起来', '没有代码用到的', 'lonely_png', 'gone_png']
+    ])
+      for (const one of words) assert.ok(fs.readFileSync(path.join(out, file), 'utf8').includes(one), one);
     const blank = JSON.parse(fs.readFileSync(path.join(out, 'design', 'ledger.json'), 'utf8'));
     assert.deepEqual(blank, JSON.parse(JSON.stringify(blankLedger(ledger.units))));
     assert.deepEqual(
@@ -658,6 +660,45 @@ test('what may not have run is told beside what did not, unless nothing was coun
   const other = told(undefined, undefined);
   assert.match(other, /Nothing tells which of them the run came to\./);
   assert.doesNotMatch(other, /Not reached yet/);
+});
+
+test('what is read first says the same in English and in Chinese', () => {
+  const where = ['src/A.ts'],
+    ledger = {
+      ...{ engine: '5.4.1', migrate: '1.5.0', modules: ['egret', 'eui'], notes: [{ path: '.', message: 'No theme.' }] },
+      page: { 'content-width': 640, 'content-height': 1136, 'scale-mode': 'fixedWidth', 'frame-rate': 60 },
+      stops: [{ path: 'src', message: 'No entry.' }],
+      units: [
+        {
+          file: 'src/A.ts',
+          does: [
+            { kind: 'press', line: 2, what: 'button', ran: true },
+            { kind: 'press', line: 3, what: 'button', ran: false },
+            { kind: 'sound', line: 4, what: 'tap_mp3' },
+            ...Array.from({ length: 203 }, (_, i) => ({ kind: 'press', line: i + 9, what: 'old', unused: true }))
+          ]
+        }
+      ],
+      skins: [{ file: 'resource/Home.exml', seen: [] }],
+      resources: ['image', 'sound'].map(type => ({ name: type, type, uses: [] })),
+      drawn: [{ name: 'spark' }],
+      missing: [{ name: 'gone_png', where: ['resource/Home.exml'] }],
+      outside: [{ name: 'wx', from: 'a platform', uses: { login: where } }],
+      play: {
+        scenes: [{ name: 'home', picture: 'pictures/home.png', outline: 'pictures/home.txt', frame: 90 }],
+        ...{ sounds: [], failures: ['The time ran out.'], errors: [] }
+      },
+      problems: []
+    },
+    [english, chinese] = [readme(ledger), readme(ledger, true)],
+    shape = text => text.split('\n').map(line => /^(?:#+ |- |\| )?/.exec(line)[0]);
+  assert.deepEqual(shape(chinese), shape(english));
+  assert.equal(shape(english).filter(mark => mark === '## ').length, 10);
+  for (const line of chinese.split('\n'))
+    if (/^(?:# |## |\| [^-])/.test(line)) assert.match(line, /\p{Script=Han}/u, line);
+  assert.doesNotMatch(english.split('\n').slice(1).join('\n'), /\p{Script=Han}/u);
+  for (const text of [english, chinese]) assert.doesNotMatch(text, /undefined|NaN|\[object /);
+  assert.match(chinese, /## 还没走到的地方\n\n.*\n\n- src\/A\.ts:3 press: button\n/);
 });
 
 test('a class that nothing names is no gap of the steps, and is not called unused when it ran', compiles, t => {

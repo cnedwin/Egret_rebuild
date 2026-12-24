@@ -903,7 +903,7 @@ export const chromium = { launch: async () => ({ newContext, close: async () => 
 `;
 };
 /** Plays steps files in two games whose pages answer what is given, and returns what the review found. */
-async function playedWith(t, steps, { old, next } = {}) {
+async function playedWith(t, steps, { old, next, ...options } = {}) {
   const page = { gameState: { ready: true }, stageState: 'draws' },
     dir = folder(t, {
       'playwright.mjs': standInBrowser(),
@@ -915,7 +915,7 @@ async function playedWith(t, steps, { old, next } = {}) {
     }),
     [playwright, study, game, out] = ['playwright.mjs', 'study', 'game', 'out'].map(name => path.join(dir, name)),
     files = Object.keys(steps).map(name => path.join(dir, 'steps', `${name}.mjs`));
-  return reviewRewrite({ ...{ playwright, study, game, out }, steps: files, view: '40x40' });
+  return reviewRewrite({ ...{ playwright, study, game, out }, steps: files, view: '40x40', ...options });
 }
 const shots = (...names) =>
   `export default async player => { ${names.map(name => `await player.shot('${name}');`).join(' ')} };\n`;
@@ -957,6 +957,28 @@ test('a game that does not start and steps that stop are told, and what else was
   assert.match(text, /stopped in the new game: back: The game did not start/);
   assert.match(text, /stopped in the second run of the original, .*: cards: Error: No card/);
   assert.match(reviewPage(result), /原版的第二遍/);
+});
+
+test('how the new game drew is told, and so is each steps file when it begins', async t => {
+  const said = [],
+    steps = { shop: shots('goods'), map: shots('way') },
+    next = { gameState: { ready: true, backend: 'webgl2' } },
+    free = await playedWith(t, steps, { next, tell: line => said.push(line) });
+  assert.deepEqual([free.status, free.backend], ['same', 'WebGL 2']);
+  assert.match(reviewText(free), /View 40x40@1, the new game drawn with WebGL 2\./);
+  assert.match(reviewPage(free), /重写版用 WebGL 2 画/);
+  assert.deepEqual(said, ['Playing shop (1 of 2)', 'Playing map (2 of 2)', 'Judging 2 screens']);
+  // Asked for the one, it is a mistake to look at the other.
+  assert.equal((await playedWith(t, steps, { next, backend: 'webgl2' })).status, 'same');
+  const other = await playedWith(t, steps, { next, backend: 'webgpu' });
+  assert.deepEqual(
+    [other.status, other.failures.new],
+    ['different', ['shop', 'map'].map(name => `${name}: It drew with WebGL 2, not with WebGPU.`)]
+  );
+  await assert.rejects(playedWith(t, steps, { backend: 'metal' }), {
+    code: 'REVIEW_INPUT',
+    message: /webgpu or webgl2/
+  });
 });
 
 test('a review in which nobody saw the original is not the same', async t => {

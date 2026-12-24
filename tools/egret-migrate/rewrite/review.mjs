@@ -28,6 +28,10 @@ import {
   SOUND
 } from './study.mjs';
 
+/** The ways of the engine to draw. By itself it takes WebGPU where the browser has it. */
+const BACKENDS = { webgpu: 'WebGPU', webgl2: 'WebGL 2' };
+const hideWebGpu = () =>
+  Object.defineProperty(Navigator.prototype, 'gpu', { configurable: true, get: () => undefined });
 /** So many frames later than in the original anyone notices that something takes longer. */
 const SLOW = 18;
 const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -292,8 +296,9 @@ async function openPlayer(browser, name, shared) {
   // Wing's runtime catches what the game throws and shows it over the stage. The page itself hears nothing of it.
   let heardErrors = 0;
   const caught = async () => {
-    const { errors = [], failed } = await side.evaluate(gameState),
+    const { errors = [], failed, backend } = await side.evaluate(gameState),
       fresh = [...errors.slice(heardErrors), ...(failed ? [failed] : [])];
+    if (backend) side.backend = backend;
     heardErrors = Math.max(heardErrors, errors.length);
     for (const one of fresh) side.note('exception', one);
     return [...new Set(fresh)];
@@ -448,11 +453,18 @@ async function playAll(options, steps, { ledger, study, web, project, out }) {
     played = [],
     states = [],
     lists = { errors: { old: [], new: [] }, failures: { old: [], new: [], again: [] } },
+    backends = new Set(),
     fileOf = createFileNames(),
     browser = await openBrowser(options, 'gpu');
   const plans = [
     { name: 'old', root: oldRoot, classic: true },
-    { name: 'new', root: web, classic: false, before: page => page.addInitScript(awaitDevice), ready: begin },
+    {
+      ...{ name: 'new', root: web, classic: false, ready: begin },
+      async before(page) {
+        if (options.backend === 'webgl2') await page.addInitScript(hideWebGpu);
+        await page.addInitScript(awaitDevice);
+      }
+    },
     {
       ...{ name: 'again', root: oldRoot, classic: true, out: path.join(out, 'again') },
       before: page => page.addInitScript(turnChance),
@@ -464,7 +476,8 @@ async function playAll(options, steps, { ledger, study, web, project, out }) {
     const keys = ledger.resources.flatMap(item =>
         item.type === 'image' ? [item.name] : item.holds === 'sheet' ? (item.parts ?? []) : []
       ),
-      runs = await abreast(steps, async one => {
+      runs = await abreast(steps, async (one, index) => {
+        options.tell?.(`Playing ${one.name} (${index + 1} of ${steps.length})`);
         const shared = {
           ...{ view, density, language: options.language ?? 'zh-CN', query: queryOf(options, one.query) },
           ...{ out, servers, known, keys, control: storage => controlOf(options, storage) },
@@ -495,6 +508,9 @@ async function playAll(options, steps, { ledger, study, web, project, out }) {
           });
         }
       for (const side of [old, next]) lists.errors[side.name].push(...side.errors.values());
+      if (next.backend) backends.add(next.backend);
+      if (options.backend && next.backend && next.backend !== options.backend)
+        next.failures.push(`It drew with ${BACKENDS[next.backend]}, not with ${BACKENDS[options.backend]}.`);
       for (const [name, side] of Object.entries({ old, new: next, again }))
         lists.failures[name].push(...side.failures.map(within));
       played.push({ name: one.name, old, new: next, again });
@@ -512,6 +528,7 @@ async function playAll(options, steps, { ledger, study, web, project, out }) {
     for (const server of await Promise.all(servers)) server.close();
     await browser.close().catch(() => {});
   }
+  options.tell?.(`Judging ${shown.length} screens`);
   const chance = {
     fickle: ficklePaths(
       shown.map(({ sides: [old, , again] }) => [old?.told, again?.told]).filter(pair => pair.every(Boolean))
@@ -568,6 +585,7 @@ async function playAll(options, steps, { ledger, study, web, project, out }) {
       );
   return {
     view: `${view.width}x${view.height}@${density}`,
+    ...(backends.size && { backend: [...backends].map(one => BACKENDS[one] ?? one).join(', ') }),
     steps: played.map(part => part.name),
     screens,
     states,
@@ -583,6 +601,8 @@ async function reviewInto(out, options) {
     began = Date.now();
   if (!isFile(path.join(study, 'ledger.json')))
     refuse('REVIEW_INPUT', '--study is a folder that `egret-migrate study` wrote.');
+  if (options.backend !== undefined && !Object.hasOwn(BACKENDS, options.backend))
+    refuse('REVIEW_INPUT', '--backend is webgpu or webgl2.');
   const { web, project } = findGame(options),
     steps = await loadSteps(options.steps, 'REVIEW_INPUT'),
     ledger = readJson(path.join(study, 'ledger.json'));
@@ -596,7 +616,13 @@ async function reviewInto(out, options) {
     seen = steps.length ? await playAll(options, steps, { ledger, study, web, project, out }) : undefined,
     idle = seen && explain(seen, differences),
     count = status => seen?.screens.filter(one => one.status === status).length ?? 0;
-  const { screens = [], view, states = [], sounds = { status: 'same', notes: [], old: [], new: [] } } = seen ?? {},
+  const {
+      screens = [],
+      view,
+      backend,
+      states = [],
+      sounds = { status: 'same', notes: [], old: [], new: [] }
+    } = seen ?? {},
     { errors, failures } = seen ?? { errors: { old: [], new: [] }, failures: { old: [], new: [], again: [] } };
   const broken = failures.old.length > 0 || failures.new.length > 0 || breaks(errors),
     result = {
@@ -610,6 +636,7 @@ async function reviewInto(out, options) {
           ])
         : 'not compared',
       ...(view && { view }),
+      ...(backend && { backend }),
       ledger: { ...account, blank: path.join(study, 'design', 'ledger.json'), ...(idle?.length && { idle }) },
       screens: {
         same: count('same'),

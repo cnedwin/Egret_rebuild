@@ -241,15 +241,15 @@ const STALE = [
   'The project has changed since the pages were made of it. Export the game again.',
   '工程在导出网页以后改过，对照的不是现在这一版，请重新导出。'
 ];
-function heads({ status, view, screens, sounds, states, failures, errors, stale }) {
+function heads({ status, view, backend, screens, sounds, states, failures, errors, stale }) {
   const lines = [];
   if (status === 'not compared')
     lines.push(['The screens were not compared: there were no --steps.', '没有对照画面：没有给 --steps。']);
   else
     lines.push(
       [
-        `Result: ${status}. ${screens.same} screens are the same, ${screens.close} close, ${screens.explained ? `${screens.explained} different on purpose, ` : ''}${screens.different} different, ${screens.missing} missing on one side. View ${view}.`,
-        `结果：${WORDS[status][1]}。${screens.same} 幅画面一致，${screens.close} 幅接近，${screens.explained ? `${screens.explained} 幅有意不同，` : ''}${screens.different} 幅不同，${screens.missing} 幅只有一边有。视口 ${view}。`
+        `Result: ${status}. ${screens.same} screens are the same, ${screens.close} close, ${screens.explained ? `${screens.explained} different on purpose, ` : ''}${screens.different} different, ${screens.missing} missing on one side. View ${view}${backend ? `, the new game drawn with ${backend}` : ''}.`,
+        `结果：${WORDS[status][1]}。${screens.same} 幅画面一致，${screens.close} 幅接近，${screens.explained ? `${screens.explained} 幅有意不同，` : ''}${screens.different} 幅不同，${screens.missing} 幅只有一边有。视口 ${view}${backend ? `，重写版用 ${backend} 画` : ''}。`
       ],
       [
         `Sounds: ${sounds.status}. The original played ${sounds.old.length}, the new game ${sounds.new.length}.`,
