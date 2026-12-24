@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/release-photographs.json",
+      "originRole": "First-party bilingual change notes for the pictures of native packages. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}
