@@ -4,6 +4,7 @@
  * object of the game wears yet, and the same draft on WebGL2 and on WebGPU.
  */
 import type { ShaderItem, Stage, Value } from './model';
+import { say } from './text';
 
 const ENGINE = '/vendor/egret/egret2d.mjs';
 const SIZE = 240;
@@ -74,7 +75,62 @@ function noisePixels(size: number) {
   return pixels;
 }
 
-export async function openSample(canvas: HTMLCanvasElement, backend: Backend, onError: (message: string) => void) {
+export type SampleStage = { frame: React.RefObject<HTMLIFrameElement | null>; origin: string };
+type Pixels = { width: number; height: number; pixels: ArrayBuffer };
+
+// Only the target frame at the preview origin receives the reply port. One port
+// per request also keeps a late picture out of another editor or project.
+async function requestPicture({ frame, origin }: SampleStage, url: string, signal: AbortSignal) {
+  const target = frame.current?.contentWindow;
+  const failure = Error(
+    say({
+      zh: '无法读取这张预览图，请检查素材后重试。',
+      en: 'Could not load the preview picture. Check the asset and try again.'
+    })
+  );
+  if (!target || signal.aborted) throw failure;
+  const { port1, port2 } = new MessageChannel();
+  const requestId = crypto.randomUUID();
+  let timer: number | undefined;
+  let cancel: () => void;
+  try {
+    return await new Promise<Pixels>((resolve, reject) => {
+      cancel = () => reject(failure);
+      port1.onmessageerror = cancel;
+      port1.onmessage = ({ data }) => {
+        const { width, height, pixels } = data ?? {};
+        const valid = (n: number) => Number.isInteger(n) && n > 0 && n <= 512;
+        if (
+          target !== frame.current?.contentWindow ||
+          data?.requestId !== requestId ||
+          !valid(width) ||
+          !valid(height) ||
+          !(pixels instanceof ArrayBuffer) ||
+          pixels.byteLength !== 4 * width * height
+        )
+          return cancel();
+        resolve({ width, height, pixels });
+      };
+      timer = window.setTimeout(cancel, 10000);
+      signal.addEventListener('abort', cancel, { once: true });
+      target.postMessage({ target: 'egret-wing-stage', type: 'shader-picture', url, requestId, port: port2 }, origin, [
+        port2
+      ]);
+    });
+  } finally {
+    window.clearTimeout(timer);
+    signal.removeEventListener('abort', cancel!);
+    port1.close();
+    port2.close();
+  }
+}
+
+export async function openSample(
+  canvas: HTMLCanvasElement,
+  backend: Backend,
+  stageHost: SampleStage,
+  onError: (message: string) => void
+) {
   const kit: any = await import(/* @vite-ignore */ ENGINE);
   if (typeof kit.createShader2D !== 'function') throw Error('No custom shaders in this engine');
   const game = await kit.createBrowserGame({
@@ -101,6 +157,11 @@ export async function openSample(canvas: HTMLCanvasElement, backend: Backend, on
   ground.scaleX = ground.scaleY = SIZE / 24;
   game.stage.addChild(ground);
   game.stage.addChild(holder);
+  const lifetime = new AbortController();
+  const loadPicture = async (url: string) => {
+    const { width, height, pixels } = await requestPicture(stageHost, url, lifetime.signal);
+    if (!lifetime.signal.aborted) return game.textureFromPixels(width, height, new Uint8Array(pixels));
+  };
   const pictures = new Map<string, Promise<any>>();
   const pictureOf = (url: string) => {
     let known = pictures.get(url);
@@ -110,7 +171,7 @@ export async function openSample(canvas: HTMLCanvasElement, backend: Backend, on
           ? Promise.resolve(game.textureFromCanvas(paintFigure()))
           : url === 'noise'
             ? game.textureFromPixels(64, 64, noisePixels(64))
-            : game.loadTexture(url);
+            : loadPicture(url);
       known!.catch(() => pictures.delete(url));
       pictures.set(url, known!);
     }
@@ -120,6 +181,7 @@ export async function openSample(canvas: HTMLCanvasElement, backend: Backend, on
   let shape = '';
   let made: { shader: any; owner: any; filter: boolean } | undefined;
   let turn = 0;
+  let subject = 0;
   let closed = false;
   const put = (owner: any, filter: boolean) => {
     holder.filters = filter ? [owner] : null;
@@ -128,8 +190,9 @@ export async function openSample(canvas: HTMLCanvasElement, backend: Backend, on
   return {
     canvas,
     async picture(url: string) {
+      const mine = ++subject;
       const texture = await pictureOf(url);
-      if (closed) return;
+      if (closed || mine !== subject) return;
       const next = scope.use(new kit.Bitmap(texture));
       const scale = Math.min(176 / next.naturalWidth, 176 / next.naturalHeight);
       next.scaleX = next.scaleY = scale;
@@ -185,6 +248,7 @@ export async function openSample(canvas: HTMLCanvasElement, backend: Backend, on
     },
     close() {
       closed = true;
+      lifetime.abort();
       game.dispose();
     }
   };

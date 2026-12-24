@@ -347,6 +347,7 @@ export function ShaderStudio(props: Props) {
   const sample = item && (
     <ShaderSample
       key={selected}
+      stageHost={{ frame: props.frame, origin: props.origin }}
       item={item}
       values={{ ...values, ...demo }}
       textures={textureUrls}

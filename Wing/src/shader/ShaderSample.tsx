@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useEffect, useRef, useState } from 'react';
-import { openSample, type Backend, type Sample } from './sample';
+import { openSample, type Backend, type Sample, type SampleStage } from './sample';
 import { hasErrors, type ShaderItem, type Value } from './model';
 import { t } from './text';
 
 export type Picture = { id: string; label: string; url: string };
 type Props = {
+  stageHost: SampleStage;
   item: ShaderItem;
   values: Record<string, Value>;
   textures: Record<string, string>;
@@ -15,10 +16,11 @@ type Props = {
   /** It is drawn with values that show it, not with those of the game. */
   demo?: boolean;
 };
-export function ShaderSample({ item, values, textures, pictures, choices, demo }: Props) {
+export function ShaderSample({ stageHost, item, values, textures, pictures, choices, demo }: Props) {
   const [backend, setBackend] = useState<Backend>('webgl2');
   const [picture, setPicture] = useState('');
   const [trouble, setTrouble] = useState('');
+  const [pictureError, setPictureError] = useState('');
   const [state, setState] = useState<'opening' | 'drawing' | 'failed'>('opening');
   const canvas = useRef<HTMLCanvasElement>(null);
   const sample = useRef<Sample | undefined>(undefined);
@@ -43,14 +45,20 @@ export function ShaderSample({ item, values, textures, pictures, choices, demo }
     let gone = false;
     let opened: Sample | undefined;
     setState('opening');
+    setPictureError('');
     setTrouble('');
-    openSample(canvas.current!, backend, message => gone || setTrouble(message)).then(
+    openSample(canvas.current!, backend, stageHost, message => gone || setTrouble(message)).then(
       async one => {
         opened = one;
         if (gone) return one.close();
         sample.current = one;
-        await one.picture(now.current.picture).catch(() => one.picture(''));
-        draw();
+        const startingPicture = now.current.picture;
+        await one.picture(startingPicture).catch(error => {
+          if (gone || now.current.picture !== startingPicture) return;
+          setPictureError(String(error?.message ?? error));
+          return one.picture('');
+        });
+        if (!gone) draw();
       },
       error => {
         if (gone) return;
@@ -63,13 +71,20 @@ export function ShaderSample({ item, values, textures, pictures, choices, demo }
       if (sample.current === opened) sample.current = undefined;
       opened?.close();
     };
-  }, [backend]);
+  }, [backend, stageHost.origin, stageHost.frame]);
   const source = stage ? JSON.stringify([stage.fragment, stage.vertex, item.shape, item.kind]) : '';
   useEffect(draw, [source, JSON.stringify(textures)]);
   useEffect(() => sample.current?.values(values), [JSON.stringify(values)]);
   useEffect(() => {
     const one = sample.current;
-    one?.picture(picture).catch(error => sample.current === one && setTrouble(String(error?.message ?? error)));
+    let gone = false;
+    setPictureError('');
+    one
+      ?.picture(picture)
+      .catch(error => !gone && sample.current === one && setPictureError(String(error?.message ?? error)));
+    return () => {
+      gone = true;
+    };
   }, [picture]);
   const gpu = 'gpu' in navigator;
   return (
@@ -116,7 +131,8 @@ export function ShaderSample({ item, values, textures, pictures, choices, demo }
       ) : hasErrors(item.problems) ? (
         <small role="status">{t('sampleWaiting')}</small>
       ) : (
-        (choices && trouble && <small role="status">{trouble}</small>) || (demo && <small>{t('demo')}</small>)
+        ((pictureError || trouble) && <small role="status">{pictureError || trouble}</small>) ||
+        (demo && <small>{t('demo')}</small>)
       )}
     </section>
   );

@@ -92,11 +92,13 @@ export function installWingShaders({
       }
       return { shader: known.shader, textures: item.textures, kind: item.kind };
     },
-    handles: type => ['shader-source', 'shader-params', 'shader-apply', 'shader-stats'].includes(type),
+    handles: type =>
+      ['shader-source', 'shader-params', 'shader-apply', 'shader-stats', 'shader-picture'].includes(type),
     async handle(message) {
       if (message.type === 'shader-source') await replace(message);
       else if (message.type === 'shader-params') change(message);
       else if (message.type === 'shader-apply') await apply(message);
+      else if (message.type === 'shader-picture') await samplePicture(message);
       else post('shader-stats', stats());
     }
   };
@@ -253,6 +255,60 @@ export function installWingShaders({
           error?.problems ?? [unknown(path ?? '', String(error?.cause?.message ?? error?.message ?? error))]
         );
       }
+    }
+  }
+
+  // Only the stage can read its project's pictures. Reply on a private port with bounded
+  // pixels, never the asset bytes, a readable URL or a drawing context of the game.
+  async function samplePicture({ requestId, port, url }) {
+    if (!(port instanceof MessagePort)) return;
+    let objectUrl;
+    try {
+      const prefix = '/games-live/' + encodeURIComponent(projectId) + '/assets/';
+      // Match the complete registered URL, then read only the local file without cache parameters.
+      if (typeof url !== 'string' || !Object.values(controller()?.wing?.slots ?? {}).includes(url)) throw Error();
+      const file = url.split('?', 1)[0];
+      if (
+        !file.startsWith(prefix) ||
+        !/\.(png|jpe?g|webp|svg)$/i.test(file) ||
+        file
+          .slice(prefix.length)
+          .split('/')
+          .some(part => !part || part === '.' || part === '..' || /[\\%?#\x00-\x1f]/.test(part))
+      )
+        throw Error();
+      const response = await fetch(file, { mode: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(8000) });
+      if (!response.ok) throw Error();
+      const chunks = [];
+      let bytes = 0;
+      for await (const chunk of response.body) {
+        bytes += chunk.byteLength;
+        if (bytes > 8 * 1024 * 1024) throw Error();
+        chunks.push(chunk);
+      }
+      const image = new Image();
+      objectUrl = URL.createObjectURL(new Blob(chunks, { type: response.headers.get('Content-Type') }));
+      await new Promise((resolve, reject) => {
+        image.onload = resolve;
+        image.onerror = reject;
+        image.src = objectUrl;
+      });
+      const { naturalWidth: w, naturalHeight: h } = image;
+      if (!w || !h || Math.max(w, h) > 8192 || w * h > 16777216) throw Error();
+      const scale = Math.min(1, 512 / Math.max(w, h));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(w * scale));
+      canvas.height = Math.max(1, Math.round(h * scale));
+      const { width, height } = canvas;
+      const context = canvas.getContext('2d');
+      context.drawImage(image, 0, 0, width, height);
+      const pixels = context.getImageData(0, 0, width, height).data.buffer;
+      port.postMessage({ requestId, width, height, pixels }, [pixels]);
+    } catch {
+      port.postMessage({ requestId });
+    } finally {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      port.close();
     }
   }
 

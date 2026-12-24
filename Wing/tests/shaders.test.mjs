@@ -286,6 +286,45 @@ test('the stage swaps a source while the game runs, keeps the old picture on a m
   assert.deepEqual([...new Set(posted.map(one => one.type))], ['shader-state']);
 });
 
+test('the sample only reads pictures from slots of the current project', { timeout: 5000 }, async t => {
+  const before = globalThis.__WING_SHADERS__;
+  t.after(() => {
+    if (before === undefined) delete globalThis.__WING_SHADERS__;
+    else globalThis.__WING_SHADERS__ = before;
+  });
+  const { installWingShaders } = await import('../public/runtime/wing-shaders.mjs');
+  const slots = {
+    lantern: '/games-live/lights/assets/lantern.png?v=1',
+    other: '/games-live/other/assets/moon.png',
+    sound: '/games-live/lights/assets/bell.ogg',
+    remote: 'https://example.invalid/assets/lantern.png'
+  };
+  const fetched = [];
+  const studio = installWingShaders({
+    projectId: 'lights',
+    controller: () => ({ wing: { slots } }),
+    fetch: async (url, options) => {
+      fetched.push([url, options.mode, options.redirect]);
+      return { ok: false };
+    }
+  });
+  assert.ok(studio.handles('shader-picture'));
+  for (const url of [...Object.values(slots), '/games-live/lights/assets/unlisted.png', slots.lantern + '2']) {
+    const { port1, port2 } = new MessageChannel();
+    try {
+      const response = new Promise(resolve => {
+        port1.onmessage = e => resolve(e.data);
+      });
+      await studio.handle({ type: 'shader-picture', url, requestId: 'sample', port: port2 });
+      assert.deepEqual(await response, { requestId: 'sample' });
+    } finally {
+      port1.close();
+      port2.close();
+    }
+  }
+  assert.deepEqual(fetched, [['/games-live/lights/assets/lantern.png', 'same-origin', 'error']]);
+});
+
 test('a slow shader cannot overwrite a later choice on the same object or block other objects', async t => {
   const before = globalThis.__WING_SHADERS__;
   t.after(() => {

@@ -99,8 +99,8 @@ async function open(t, { template = false, prepare } = {}) {
 }
 // The library can load while the frame is still navigating. Wait for the game itself, and for a hit
 // at the intended drop point when dragging. A body from the preceding navigation can disappear here.
-async function stageReady(page, pick = false) {
-  const body = page.frameLocator('[data-testid="main-stage-iframe"]').locator('body');
+async function stageReady(page, pick = false, frame = 'main-stage-iframe') {
+  const body = page.frameLocator(`[data-testid="${frame}"]`).locator('body');
   const until = Date.now() + 60000;
   while (Date.now() < until) {
     const status = await body
@@ -280,6 +280,49 @@ test('the stage always ends with the text that was kept, and a mistake that was 
   assert.match(told, /src\/shaders\/dissolve\.ts 第 \d+ 行/);
   await page.getByLabel('关闭发布与测试').click();
   assert.deepEqual([asked, errors], [[], []]);
+});
+
+test('the portal sample loads project textures on the isolated stage origin', {
+  skip,
+  timeout: 180_000
+}, async t => {
+  const all = await open(t);
+  const { page, id, until, errors } = all;
+  await withEffect(all, 'portal');
+  const sample = id('shader-sample');
+  await page.locator('[data-testid=shader-sample][data-state=drawing]').waitFor();
+  const file = '/games-live/five-lanterns/assets/bg-furnace.jpg';
+  const failed = [];
+  page.on('requestfailed', request => {
+    if (new URL(request.url()).pathname === file) failed.push(request.failure().errorText);
+  });
+  // The portal shows the middle of its picture without moving or tinting it.
+  const center = async bytes => {
+    const image = await createImageBitmap(new Blob([bytes]));
+    const context = new OffscreenCanvas(1, 1).getContext('2d');
+    const side = Math.max(1, Math.floor(image.width / 60));
+    context.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 1, 1);
+    image.close();
+    return Array.from(context.getImageData(0, 0, 1, 1).data).slice(0, 3);
+  };
+  const expected = await page.evaluate(
+    center,
+    new Uint8Array(fs.readFileSync(path.join(all.dir, 'assets/bg-furnace.jpg')))
+  );
+  async function checkPicture() {
+    await id('shader-texture-beyond').selectOption('bg-furnace');
+    await until('the furnace picture inside the portal', async () => {
+      const actual = await page.evaluate(center, new Uint8Array(await sample.locator('canvas').screenshot()));
+      assert.deepEqual(failed, []);
+      return actual.every((n, i) => Math.abs(n - expected[i]) < 40);
+    });
+  }
+  await checkPicture();
+  await id('mode-retro').click();
+  await id('retro-tab-shader').click();
+  await stageReady(page, false, 'shader-stage');
+  await checkPicture();
+  assert.deepEqual([errors, failed], [[], []]);
 });
 
 test('a dropped shader keeps the pictures chosen for its object, and follows its file to another name', {

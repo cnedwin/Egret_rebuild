@@ -37,6 +37,9 @@
  *   -> { type: 'shader-params', path, object?, values }        `path` is ShaderItem.key; `object` the id of a stage object
  *   -> { type: 'shader-apply',  path, object | at, values?, textures?, requestId? }   `path: null` takes the material off again;
  *        `at: { x, y }` is a point of the stage page, for a drop; `textures` gives picture slots by the names of the shader
+ *   -> { type: 'shader-picture', requestId, url, port }        a picture from a slot of the current project only
+ *        The private port replies with { requestId, width, height, pixels } (RGBA at most 512 px on each side)
+ *        or just { requestId } if the stage could not read the picture.
  *   -> { type: 'shader-stats' }
  *   <- { type: 'shader-state', path, state: 'compiling'|'ready'|'failed', problems: Problem[], compileMs, requestId?,
  *        kept?: boolean, reload?: boolean }                    `kept`: the picture before it stays. `reload`: names or
