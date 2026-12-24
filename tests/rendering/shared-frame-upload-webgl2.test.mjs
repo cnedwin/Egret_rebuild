@@ -48,6 +48,20 @@ test('GLU00 stage and ordinary work share exactly two pending records', async ()
     f.ports.signalAll();
   }));
 
+test('GLU00 a staged frame asks for errors while it is submitted, however warm the Host is', async () =>
+  hosted(async f => {
+    for (let i = 0; i < 2; i++) {
+      f.host.renderSharedFrame(f.frame());
+      await f.host.whenIdle();
+    }
+    const stage = f.stage();
+    await stage.ready;
+    const from = f.ports.events.length;
+    await stage.submit().completed;
+    const events = f.ports.events.slice(from).map(([name]) => name);
+    assert.ok(events.lastIndexOf('getError', events.indexOf('clientWaitSync')) > events.lastIndexOf('drawArrays'));
+  }));
+
 test('GLU00 configured one-record limit also binds a ready held stage', async () =>
   hosted(
     async f => {

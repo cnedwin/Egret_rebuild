@@ -22,7 +22,11 @@ export default class EntryAbility extends UIAbility {
       await stage.loadContent('pages/Index');
     } catch (error) {
       console.error('Egret failed to load its game page: ' + String(error));
+      return;
     }
+    // A page that leaves the system bars to the system does not lie behind them, and the window is white there.
+    try { stage.getMainWindowSync().setWindowBackgroundColor('#000000'); }
+    catch (error) { console.warn('Egret leaves the colour of this window: ' + String(error)); }
   }
 
   onForeground(): void { AppStorage.setOrCreate('egretActive', true); }

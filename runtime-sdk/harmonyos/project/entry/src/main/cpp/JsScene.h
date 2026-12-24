@@ -11,6 +11,7 @@
 #include "RasterBindings.h"
 
 #include "AudioBindings.h"
+#include "LogBindings.h"
 
 /** What the page measured of the surface, in pixels. The insets are left, top, right and bottom. */
 struct SurfaceMeasure {
@@ -84,6 +85,7 @@ private:
     RasterBindings raster_;
 
     AudioBindings audio_;
+    LogBindings log_;
     JSVM_Value String(const char* value, size_t length);
     JSVM_Value Number(double value);
     JSVM_Value Get(JSVM_Value owner, const char* name);

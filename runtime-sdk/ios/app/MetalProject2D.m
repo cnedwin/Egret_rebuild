@@ -129,6 +129,7 @@ static NSUInteger alignLane(NSUInteger length) { return (length+255)&~(NSUIntege
     NSMutableArray<id<MTLTexture>> *_planes;
     // What is drawn already, as a custom shader reads it.
     id<MTLTexture> _screen;
+    BOOL _isCopied;
 }
 
 - (instancetype)initWithDevice:(id<MTLDevice>)device library:(id<MTLLibrary>)library buffers:(EgretFrameBuffers *)buffers error:(NSError **)error {
@@ -209,14 +210,15 @@ static NSUInteger alignLane(NSUInteger length) { return (length+255)&~(NSUIntege
 }
 
 // Copies what is drawn on a target or a plane. A surface that allows no copies has none.
-- (BOOL)copyScreen:(id<MTLTexture>)from command:(id<MTLCommandBuffer>)command {
-    if (!_screen || from.framebufferOnly) return NO;
+- (void)copyScreen:(id<MTLTexture>)from command:(id<MTLCommandBuffer>)command {
+    _isCopied = NO;
+    if (!_screen || from.framebufferOnly) return;
     id<MTLBlitCommandEncoder> blit = [command blitCommandEncoder];
     [blit copyFromTexture:from sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0,0,0)
         sourceSize:MTLSizeMake(_screen.width,_screen.height,1) toTexture:_screen destinationSlice:0 destinationLevel:0
         destinationOrigin:MTLOriginMake(0,0,0)];
     [blit endEncoding];
-    return blit != nil;
+    _isCopied = blit != nil;
 }
 // Binds what a custom shader reads beside its vertices and its clips. NO for a picture that is not there.
 - (BOOL)bindShader:(const EgretShaderUse2D *)use frame:(const EgretShaderFrame2D *)frame linear:(BOOL)linearFilter
@@ -240,17 +242,16 @@ static NSUInteger alignLane(NSUInteger length) { return (length+255)&~(NSUIntege
     return source != nil;
 }
 // Runs the filters of a group one after the other over its plane, which each replaces.
-- (BOOL)runFilters:(const EgretShaderUse2D *)uses count:(size_t)count frame:(const EgretShaderFrame2D *)frame depth:(NSUInteger)depth
+- (BOOL)runFilters:(const EgretShaderUse2D *)uses count:(size_t)count shown:(BOOL)isShown frame:(const EgretShaderFrame2D *)frame depth:(NSUInteger)depth
             parent:(id<MTLTexture>)parent rows:(id<MTLBuffer>)rows at:(NSUInteger)at logicalSize:(const float *)logicalSize
              pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages command:(id<MTLCommandBuffer>)command {
-    BOOL copied = NO;
     for (size_t i = 0; i < count; i++) {
         const EgretShaderProgram2D *program = &frame->programs[uses[i].program];
-        // Without its program the group stays as it was before this filter.
+        // A filter sees what is behind its group. Draws after it may read that copy too.
+        if (uses[i].copies) [self copyScreen:parent command:command];
+        // Without its program, or without what it reads, the group stays as it was before this filter.
         id<MTLRenderPipelineState> state = [_shaders pipelineFor:program->number blend:EgretShaderFilter2D];
-        if (!state) continue;
-        // A filter sees what is behind its group.
-        if ((program->flags & EGRET_SHADER_SCREEN) && !copied && !(copied = [self copyScreen:parent command:command])) continue;
+        if (!state || !isShown || ((program->flags & EGRET_SHADER_SCREEN) && !_isCopied)) continue;
         if (depth+1 >= _planes.count) return NO;
         id<MTLTexture> to = _planes[depth+1];
         id<MTLRenderCommandEncoder> encoder = begin(command,to,MTLLoadActionClear,(MTLClearColor){0});
@@ -435,7 +436,7 @@ static NSUInteger alignLane(NSUInteger length) { return (length+255)&~(NSUIntege
                 size_t filterCount=0;
                 const EgretShaderUse2D *filters=shaderFrame?egret_frame2d_get_effect_shaders(decoder,draw->first,&filterCount):NULL;
                 const uint32_t *shown=scene->effects[draw->first].scissor;
-                if(filterCount&&shown[2]&&shown[3]&&![self runFilters:filters count:filterCount frame:shaderFrame depth:depth parent:parent
+                if(filterCount&&![self runFilters:filters count:filterCount shown:shown[2]&&shown[3] frame:shaderFrame depth:depth parent:parent
                         rows:shaderLanes at:shaderRows logicalSize:scene->logical_size pages:pages command:command])
                     return fail(error,@"Cannot run the custom filters of a group");
                 encoder = [self exitGroup:&scene->effects[draw->first] mask:mask maskTexture:maskTexture
@@ -445,24 +446,26 @@ static NSUInteger alignLane(NSUInteger length) { return (length+255)&~(NSUIntege
             lastClips=NULL;lastClipCount=SIZE_MAX;
             continue;
         }
-        if (!draw->scissor[2] || !draw->scissor[3]) continue;
+        const EgretShaderUse2D *use=NULL;
         if (draw->kind == EGRET_2D_SHADER) {
-            const EgretShaderUse2D *use=shaderFrame?egret_frame2d_get_command_shader(decoder,i):NULL;
+            use=shaderFrame?egret_frame2d_get_command_shader(decoder,i):NULL;
             if(!use){[encoder endEncoding];return fail(error,@"Missing shader of a draw");}
+            if(use->copies){
+                id<MTLTexture> current=depth?_planes[depth-1]:target;
+                [encoder endEncoding];
+                [self copyScreen:current command:command];
+                encoder=begin(command,current,MTLLoadActionLoad,(MTLClearColor){0});
+                bindGeometry=YES;lastClips=NULL;lastClipCount=SIZE_MAX;
+                if(!encoder)return fail(error,@"Cannot encode project render pass");
+            }
+        }
+        if (!draw->scissor[2] || !draw->scissor[3]) continue;
+        if (use) {
             const EgretShaderProgram2D *program=&shaderFrame->programs[use->program];
             const uint32_t blend=draw->policy&EGRET_2D_ERASE?Erase:draw->policy&EGRET_2D_SCREEN?Screen:draw->policy&EGRET_2D_MULTIPLY?Multiply:draw->policy&EGRET_2D_ADD?Add:Normal;
             id<MTLRenderPipelineState> state=[_shaders pipelineFor:program->number blend:blend];
             // What a program that cannot be used would colour is not there. The rest of the frame is.
-            if(!state)continue;
-            if(program->flags&EGRET_SHADER_SCREEN){
-                id<MTLTexture> current=depth?_planes[depth-1]:target;
-                [encoder endEncoding];
-                BOOL copied=[self copyScreen:current command:command];
-                encoder=begin(command,current,MTLLoadActionLoad,(MTLClearColor){0});
-                bindGeometry=YES;lastClips=NULL;lastClipCount=SIZE_MAX;
-                if(!encoder)return fail(error,@"Cannot encode project render pass");
-                if(!copied)continue;
-            }
+            if(!state||((program->flags&EGRET_SHADER_SCREEN)&&!_isCopied))continue;
             size_t clipCount=0;
             const EgretAffineClip2D *clipSet=egret_frame2d_get_command_clips(decoder,i,&clipCount);
             ClipParams clips;

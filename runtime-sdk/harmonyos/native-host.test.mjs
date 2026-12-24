@@ -123,6 +123,26 @@ inline void* OpenSystemLibrary(const char*, int flags) { return dlopen(std::gete
 #include <cstdio>
 #include <iostream>
 #include <sstream>
+/** Reads a line whose ink is one box, given from its pen, and tells the box that was found, the tiles and the largest of them. */
+void Ink(const std::string& line) {
+    std::istringstream words(line);
+    std::string name;
+    double advance, ascent, descent, size;
+    int left, top, right, bottom, tiles = 0;
+    size_t largest = 0;
+    words >> name >> advance >> ascent >> descent >> size >> left >> top >> right >> bottom;
+    try {
+        const auto box = FindInk(advance, ascent, descent, size, [&](uint32_t width, uint32_t height, double x, double baseline) {
+            std::vector<uint8_t> pixels(size_t(width) * height * 4);
+            ++tiles;
+            largest = std::max(largest, size_t(width) * height);
+            for (int64_t at = std::max(0., baseline + top); at < std::min(double(height), baseline + bottom); ++at)
+                for (int64_t to = std::max(0., x + left); to < std::min(double(width), x + right); ++to) pixels[size_t(at * width + to) * 4 + 3] = 255;
+            return pixels;
+        });
+        std::printf("%g %g %g %g %d %zu", box.left, box.top, box.right, box.bottom, tiles, largest);
+    } catch (const std::exception& error) { std::printf("%s", error.what()); }
+}
 int main() {
     std::printf("%d\n", FindsCharacters());
     std::string line;
@@ -138,6 +158,7 @@ int main() {
         }
         if (name == "space") std::printf("%d", EndsWithSpace(bytes));
         else if (name == "fonts") for (const auto& font : FontNames(bytes)) std::printf("[%s]", font.c_str());
+        else if (name == "ink") Ink(line);
         else for (const auto end : CharacterEnds(units)) std::printf("%u ", end);
         std::printf("\n");
     }
@@ -159,6 +180,12 @@ int main() {
   const fonts = [['sans-serif', ''], ['Menlo, monospace', '[Menlo][monospace]'], ['"PingFang SC","Microsoft YaHei",sans-serif', '[PingFang SC][Microsoft YaHei]'],
     [" 'Noto Serif' ,, serif,sans-serif,monospace", '[Noto Serif][serif]'], ['system-ui, Arial', ''], ['"', '["]'], ['\u9ed1\u4f53', '[\u9ed1\u4f53]'], [' , ', '']];
   assert.deepEqual(ask('/no/such/library', ...fonts.map(([list]) => 'fonts ' + hex(Buffer.from(list)))).slice(1), fonts.map(([, names]) => names));
+
+  // An H of 256 pixels is what the skin interface measures first. Its probe was refused as too large, and no label was shown.
+  const inks = [['20 19 5 20 1 -14 18 0', '1 -14 18 0 1 10400'], ['188 238 62 256 20 -182 168 0', '20 -182 168 0 4 1048576'],
+    ['3000 238 62 256 20 -182 2990 60', '20 -182 2990 60 8 1048576'], ['10 19 5 20 0 0 0 0', '0 0 0 0 1 9360'],
+    ['20 19 5 20 1 -70 18 0', 'Harmony ink probe clipped'], ['70000 238 62 256 20 -182 168 0', 'Harmony ink probe exceeds raster budget']];
+  assert.deepEqual(ask('/no/such/library', ...inks.map(([line]) => 'ink ' + line)).slice(1), inks.map(([, found]) => found));
 
   await t.test('as Intl.Segmenter does', { skip: process.platform !== 'darwin' && 'the ICU of this system has other names' }, () => {
     const texts = ['\u706f\u5854 No. 7', 'e\u0301te\u0301', '\u{1f469}\u200d\u{1f680}\u{1f44d}\u{1f3fd}!', '\u{1f1e8}\u{1f1f3}\u{1f1ef}\u{1f1f5}', '\u0e19\u0e49\u0e33', '\u304b\u3099\r\n\u2764\ufe0f', ''];

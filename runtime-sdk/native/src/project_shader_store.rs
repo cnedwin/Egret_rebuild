@@ -80,7 +80,8 @@ impl Description {
         Ok(made)
     }
 
-    pub fn sources(&self) -> Sources {
+    /// `light_pages` is for a context whose pages give light: see `code_sampler` in gles.rs.
+    pub fn sources(&self, light_pages: bool) -> Sources {
         let stage = |is_vertex: bool, function: &str| {
             let mut text = String::from(HEAD);
             let mut define = |name: &str, on: bool| if on { text.push_str(&format!("#define {name}\n")); };
@@ -90,6 +91,7 @@ impl Description {
             define("S2D_FILTERS", self.filters);
             define("S2D_MOVES", self.vertex.is_some());
             define("S2D_ROWS", self.has_rows);
+            define("S2D_LIGHT_PAGES", light_pages);
             for name in &self.calls[usize::from(is_vertex)] {
                 if let Some(name) = name.strip_prefix("s2d_") { define(&format!("S2D_USES_{}", name.to_ascii_uppercase()), true); }
             }
@@ -114,8 +116,9 @@ impl Description {
     }
 
     /// What a driver says of a stage, with the line in the text of the author's function where it is one of that.
-    fn failure(&self, stage: &'static str, part: &'static str, first: usize, log: &str) -> Failure {
-        let count = match part { "vertex" => self.vertex.as_deref().unwrap_or("").lines().count(), _ => self.fragment.lines().count() };
+    /// `part` is None where a driver refuses both stages together, and then there is no line either.
+    fn failure(&self, stage: &'static str, part: Option<&'static str>, first: usize, log: &str) -> Failure {
+        let count = match part { None => 0, Some("vertex") => self.vertex.as_deref().unwrap_or("").lines().count(), _ => self.fragment.lines().count() };
         let line = log_line(log).and_then(|line| line.checked_sub(first)).filter(|line| *line < count).map(|line| line + 1);
         let mut log = log.trim_matches(|c: char| c == '\0' || c.is_whitespace()).to_string();
         if let Some((end, _)) = log.char_indices().nth(MAX_LOG) { log.truncate(end); }
@@ -136,7 +139,7 @@ fn log_line(log: &str) -> Option<usize> {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Failure {
     pub stage: &'static str,
-    pub part: &'static str,
+    pub part: Option<&'static str>,
     pub line: Option<usize>,
     pub log: String,
 }
@@ -158,7 +161,7 @@ impl Program {
     }
     pub fn succeeded(&self) { *self.state.lock().unwrap() = State::Ready; }
     pub fn failed(&self, failure: Failure) { *self.state.lock().unwrap() = State::Failed(failure); }
-    pub fn refused(&self, stage: &'static str, part: &'static str, first: usize, log: &str) {
+    pub fn refused(&self, stage: &'static str, part: Option<&'static str>, first: usize, log: &str) {
         self.failed(self.description.failure(stage, part, first, log));
     }
 }
@@ -194,9 +197,10 @@ impl EgretShaders {
     fn log(&self, number: u32) -> String {
         let failure = self.get(number).and_then(|program| match &*program.state.lock().unwrap() {
             State::Failed(failure) => Some(failure.clone()), _ => None,
-        }).unwrap_or(Failure { stage: "device", part: "fragment", line: None, log: "no such shader".into() });
+        }).unwrap_or(Failure { stage: "device", part: None, line: None, log: "no such shader".into() });
         let line = failure.line.map_or(String::new(), |line| format!(",\"line\":{line}"));
-        format!("{{\"stage\":\"{}\",\"part\":\"{}\"{line},\"log\":{}}}", failure.stage, failure.part, json::quote(&failure.log))
+        let part = failure.part.map_or(String::new(), |part| format!(",\"part\":\"{part}\""));
+        format!("{{\"stage\":\"{}\"{part}{line},\"log\":{}}}", failure.stage, json::quote(&failure.log))
     }
 }
 
@@ -281,27 +285,28 @@ mod tests {
     #[test]
     fn a_line_of_the_driver_is_found_in_the_function_of_the_author() {
         let one = Description::parse(&described("a\nb\nc\n", ",\"usesLocal\":true,\"vertex\":\"v\\nw\"")).unwrap();
-        let Sources { vertex, fragment } = one.sources();
+        let Sources { vertex, fragment } = one.sources(false);
         assert_eq!(fragment.0.lines().nth(fragment.1 - 1), Some("a"));
         assert_eq!(vertex.0.lines().nth(vertex.1 - 1), Some("v"));
         let at = |line: usize| format!("ERROR: 0:{line}: 'x' : undeclared identifier\n\0");
-        let said = |part, first, line| one.failure("compile", part, first, &at(line)).line;
+        let said = |part, first, line| one.failure("compile", Some(part), first, &at(line)).line;
         assert_eq!(said("fragment", fragment.1, fragment.1 + 1), Some(2));
         assert_eq!(said("vertex", vertex.1, vertex.1 + 1), Some(2));
         assert_eq!((said("fragment", fragment.1, fragment.1 + 3), said("fragment", fragment.1, 1)), (None, None));
         assert_eq!([log_line("0:7(3): error"), log_line("0:19: L0001: x"), log_line("ERROR: 10:7 x"), log_line("no line")], [Some(7), Some(19), None, None]);
-        assert!(!one.failure("link", "fragment", 1, "bad\0").log.contains('\0'));
+        let joined = one.failure("link", None, 1, "ERROR: 0:1: bad\0");
+        assert_eq!((joined.part, joined.line, joined.log.as_str()), (None, None, "ERROR: 0:1: bad"));
         assert!(Description::parse(&described("a", ",\"vertex\":\"v\"")).is_err());
         assert!(Description::parse("{\"drawing\":\"direct\",\"alpha\":\"other\",\"fragment\":\"\"}").is_err());
     }
 
     #[test]
     fn a_program_has_only_what_it_calls() {
-        let plain = Description::parse(&described("f", "")).unwrap().sources();
+        let plain = Description::parse(&described("f", "")).unwrap().sources(false);
         for absent in ["#define S2D_ROWS", "#define S2D_USES_", "s2d_extra"] { assert!(!plain.fragment.0.contains(absent), "{absent}"); }
         let more = "{\"drawing\":\"offscreen\",\"alpha\":\"premultiplied\",\"rowVectors\":1,\"bridge\":[\"s2d_param\",\"s2d_texture1\"],\"fragment\":\"f\",\
             \"textures\":[{\"kind\":\"data\"},{\"kind\":\"color\",\"wrap\":\"repeat\",\"filter\":\"linear\"}]}";
-        let Sources { vertex, fragment } = Description::parse(more).unwrap().sources();
+        let Sources { vertex, fragment } = Description::parse(more).unwrap().sources(false);
         for present in ["#define S2D_ROWS\n", "#define S2D_USES_PARAM\n", "#define S2D_FILTERS\n", "#define S2D_REPEAT1 1\n", "s2d_extra1;", "#if S2D_DATA1 == 1"] {
             assert!(fragment.0.contains(present), "{present}");
         }
@@ -324,7 +329,7 @@ mod tests {
             assert!(program.is_wanted());
             program.succeeded();
             assert_eq!([egret_shaders_state(shaders, 7, 0), egret_shaders_pending(shaders) as u32], [1, 0]);
-            program.refused("compile", "fragment", 1, "ERROR: 0:1: \"no\"");
+            program.refused("compile", Some("fragment"), 1, "ERROR: 0:1: \"no\"");
             assert!(!program.is_wanted());
             let mut log = [0u8; 256];
             let length = egret_shaders_log(shaders, 7, log.as_mut_ptr(), log.len());

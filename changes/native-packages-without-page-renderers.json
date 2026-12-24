@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Native packages without the renderers of a page",
+    "body": "The PC, iOS, Android and HarmonyOS packages of a game no longer carry the WebGL2 and WebGPU renderers of a page, which a player never opens. The script of a small 2D game is about 330 KB shorter, or 101 KB when compressed. Nothing changes in how a game draws. A game that calls `createBrowserGame` itself in a player, where there is no page, is told so by an error."
+  },
+  "zh": {
+    "title": "原生安装包不再带网页渲染器",
+    "body": "电脑版、iOS、Android 和鸿蒙的安装包不再带网页用的 WebGL2 和 WebGPU 渲染器，播放器从来不会打开它们。一个 2D 小游戏的脚本小了约 330 KB，压缩后小 101 KB。画面没有变化。游戏如果在播放器里自己调用 `createBrowserGame`，会收到说明原因的错误，因为那里没有网页。"
+  }
+}

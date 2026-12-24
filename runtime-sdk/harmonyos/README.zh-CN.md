@@ -28,6 +28,8 @@ ohpm install --all
 hvigorw assembleHap --mode module -p product=default -p module=entry@default -p buildMode=debug --no-daemon
 ```
 
+用 `buildMode=debug` 构建的包会把游戏的 console 写进系统日志，标签是 `EgretGame`，用 `hdc shell hilog -T EgretGame` 查看。游戏没有因此停下的错误，例如某个标签画不出来，只在那里能看到。正式包不写这些内容。
+
 正式签名使用自己的签名配置和 `-p buildMode=release`，安装与 App Pack 打包依赖适用的 SDK 及厂商工具。不要把签名凭据放进引擎仓库。
 
 使用 Windows 版 DevEco Studio 26.0.1 的商业 SDK 时，生成的工程也可以直接通过本地命令构建。指定安装根目录后，工具先用选定的 Rust 1.100.0 交叉编译静态库，再通过 DevEco 自带的 Node、JDK 和 SDK 调用 Ohpm 和 Hvigor。

@@ -38,7 +38,7 @@ Set `measureSharedFrames: true` when creating a WebGL2 host. `getSharedFrameTimi
 
 The samples distinguish cold texture preparation, native texture writes, working and default framebuffer validation, synchronous native submission, fence polling, completion error queries, record retirement, and the error query after deleting a Sync. Submit and retire include their nested stages. Samples use the host's monotonic clock and carry the context generation. A submitted frame has a serial. Preparation and upload work before submission carries a null serial. These values measure elapsed time on the calling thread. Synchronous queries may include time waiting on browser or driver work.
 
-Within one context generation, the working framebuffer reuses its successful format and completeness proof for the same immutable color texture and optional depth renderbuffer. New attachment objects and context restoration trigger full qualification. The first working bind of a frame retains its error check. The passes of effect groups bind targets that are already qualified without a query of their own: GL keeps an error until it is asked for, and the check before the canvas is drawn, or at the end of a cached layer, refuses the frame. The default canvas attachment still qualifies on every resolve. Completion validation and Sync deletion validation retain their separate resource and failure handling.
+Within one context generation, the working framebuffer reuses its successful format and completeness proof for the same immutable color texture and optional depth renderbuffer. New attachment objects and context restoration trigger full qualification. The passes of effect groups bind targets that are already qualified without a query of their own: GL keeps an error until it is asked for. The default canvas attachment still qualifies on every resolve. When a frame asks for errors is described under [errors of a frame](#errors-of-a-frame).
 
 Cold RGBA8 pages use a fixed 64 KiB lookup shared by both backends. It applies the same alpha cap and sRGB rounding to every byte. The per-page source copy, canonical output and their accounting retain their existing ownership.
 
@@ -146,6 +146,17 @@ The `linear-srgb` filter takes its four texels in a loop of its own. From Engine
 Within the synchronous render call, uploads/draws/resolve are followed by the ticket owner's `readPixels` into its dedicated PIXEL_PACK_BUFFER, then fence and flush. The copy command occurs before return or yield; later extraction reads that PBO, never the current canvas. One bounded retirement pump owns at most one timer for at most two accepted records, uses zero-timeout fence polling on later event-loop tasks and progresses without further renders. No spin loop or glFinish is used. Fence timeout or unproved cleanup retains ownership and fails unsafe; a fence alone does not authorize reuse.
 
 `requestReadback` is active-only and requires enableReadback. One outstanding ticket binds to the next accepted submission; another rejects READBACK_PENDING. Pure admission refusal preserves the unbound ticket; stop/loss/close/terminal failure rejects it. The immutable result contains `serial`, `frameId`, `generation`, `width`, `height`, `format: 'rgba8unorm'`, `sourceFormat: 'rgba8unorm'`, `colorSpace: 'srgb'`, `alphaMode: 'premultiplied' | 'opaque'`, and `bytes: Uint8Array` with independently owned top-left rows. This format promise requires successful qualification. PBO and output each cost `4*width*height`, both against maxReadbackBytes. PACK_ALIGNMENT is 1 with zero row/skip settings; normalize rows exactly once without an uncharged full-size copy.
+
+### Errors of a frame
+
+`getError` waits for the browser's GPU process, several milliseconds on some phones, so the Host asks once for most frames.
+
+- **Asked while it is submitted.** A frame that makes a native object, gives the canvas a new size, writes a cached layer, is read back or was uploaded in stages asks when it first binds its target, before the canvas is drawn and at the end. With an error it is refused, the submission throws, and nothing of it reaches the canvas.
+- **Asked after its fence.** Any other frame repeats commands on objects that were proven. It asks for nothing while it is submitted, and once when its fence is reached. With an error the Host enters `failed` as before, `whenIdle` rejects, the next submission throws the same code and later ones `WEBGL2_FAILED`. Out of memory is handled as for a refused frame: what is idle is let go and the Host goes on drawing.
+
+At worst a frame with such an error, and one more that was submitted before its fence was reached, have been shown. GL does not say which frame raised an error, so every frame that has not asked yet fails with it. An error that other code of the page raises on the same context counts as one of the Host's. No error is lost: before a deletion or a new custom shader asks for its own errors, the Host asks for those of the frames that have not asked, and keeps what it finds for their fences.
+
+The loss of the context is asked for before the first call of synchronous code and after every call. A context is lost in a call or between two tasks, so no further call is made on one that is gone.
 
 ## Allocation and color boundaries
 

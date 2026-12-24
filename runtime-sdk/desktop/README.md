@@ -54,7 +54,7 @@ export RUSTY_V8_ARCHIVE=<downloaded archive>
 (cd runtime-sdk/desktop/host && cargo build --locked --release)
 ```
 
-Build in `runtime-sdk/desktop/host`: Cargo reads the directory's `.cargo/config.toml`, which a Windows build needs for ANGLE, only when it runs there, and a `RUSTFLAGS` variable in the environment replaces it. The first build fetches the [locked crates](host/Cargo.lock).
+Build in `runtime-sdk/desktop/host`: Cargo reads the directory's `.cargo/config.toml`, which a Windows build needs for ANGLE, only when it runs there, and a `RUSTFLAGS` variable in the environment replaces it. The first build fetches the [locked crates](host/Cargo.lock). When the sources and Cargo's cache are on different drives of a Windows computer, the build script of V8 stops with “Failed to create symlink”: set `CARGO_TARGET_DIR` to a directory on the drive of the cache.
 
 For the GL tier on Windows, put `libEGL.dll` and `libGLESv2.dll` from an ANGLE build beside the executable or pass their directory with `--library-dir`, and do the same with `dxcompiler.dll` for DXC. A test machine can borrow the two ANGLE libraries from an installed Chromium-based browser whose `libGLESv2.dll` is a full build of several megabytes; on the test machine Edge 159 shipped neither file and one Chromium build shipped empty stubs without exports. The workflow looks through the browsers installed on its runner. Which builds a game ships, and their notices, are not decided yet.
 
@@ -94,6 +94,7 @@ Add `--project <dir>` to bundle a prepared project, and `--network <network-prof
 | `--supersample 1\|2\|auto` | Stage pixels per output pixel in each direction. `auto`, the default, starts at 2 and in a window falls back to 1 when frames cannot keep up. See [Supersampling and text density](#supersampling-and-text-density). |
 | `--power high\|low` | On a machine with two GPUs, ask for the discrete one, the default, or the integrated one. |
 | `--swapchain auto\|srgb\|linear` | The window's swapchain. `auto`, the default, is linear on the GL back end, where the present shader encodes sRGB, and sRGB elsewhere. See [Back ends and fallback](#back-ends-and-fallback). |
+| `--shader-build threads\|inline` | Build the custom 2D shaders of a game on background threads, the default of a window, or in the frame that first needs them, the default of `--headless`, whose frames are then the same on every computer. The report has the times under `shaderPipelines`. |
 | `--check-fixtures <dir>` | Draw the shared pixel corpora written by `check-wgpu-project.mjs`. |
 
 In a window the output has the window's physical pixels: a 960×540 game opens at 1920×1080 pixels on a display at twice the density, and a larger window draws more. The window stays hidden until the game gives its size and its first frame has been presented at that size, so it opens once, with its picture. A game slow to start still shows its window after three seconds, and one slow to draw a second and a half after giving its size. Offscreen, `--scale 2` gives the same output. Shapes, images and text are rasterized at the stage size, which supersampling makes twice the output's in each direction, not enlarged from the logical size.

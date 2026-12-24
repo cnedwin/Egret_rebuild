@@ -127,6 +127,9 @@ typedef struct {
     uint32_t window, row;            /* First vector of the window; for a filter also its row in the window. */
     uint32_t textures[4];            /* Page slots, 0 where unused. */
     uint32_t flags;                  /* EGRET_SHADER_CODES and the two after it. */
+    uint32_t copies;                 /* 1: what is drawn so far is copied before this. Draws after it may read that copy too, so it is
+                                      * made even where the program cannot be used or the scissor is empty. For a filter it is what
+                                      * lies behind its group. A program that reads the screen has the last copy otherwise. */
     float bounds[4];                 /* A filter's box in frame coordinates: left, top, width, height, padding included. */
 } EgretShaderUse2D;
 /* CODES: the four texels of a smooth read are mixed by sRGB code. SOFT_PICTURE: the opacities that are read are those for

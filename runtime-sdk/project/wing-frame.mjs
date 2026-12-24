@@ -16,6 +16,9 @@ const HELD = 64 * 1024 * 1024;
 const COPIES = 32, PATTERN = 1024;
 // The effects that it draws in a frame, how many of them one in the other, and the clips around one of them.
 const GROUPS = 8, NESTED = 4, CLIPS = 8;
+// How often the encoder copies what a frame has drawn so far, for the custom shaders that read it: its
+// `SHADER_SCREEN_COPIES`. An exported game carries this module without the encoder, so that the number stands here too.
+const SCREENS = 16;
 // What a frame holds too much of when the engine or the player refuses it, and what the engine takes of pictures.
 const TOO_MUCH = {
   FRAME_IMAGE_BUDGET:'images than a frame may',
@@ -633,6 +636,9 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
     usage,
     /** The encoder draws something without its custom shader, for this reason. */
     unshaded(reason, name) {
+      if (reason === 'copies') return leaveOut('2d-custom-shader-copies', `A frame copies what is drawn so far ${SCREENS} times at most, ` +
+        `for the custom shaders that read \`screen\`. More of them have something else drawn between them, and ${name} reads the last copy. ` +
+        'Draw what reads the screen one after another.');
       const why = {parameters:'their parameters take more than 4096 vectors of four numbers', programs:'a frame has 64 of them at most',
         corners:'the grids of their vertex functions have more than 65536 corners',
         picture:'one of its pictures has no page', surface:'this surface has none'}[reason];

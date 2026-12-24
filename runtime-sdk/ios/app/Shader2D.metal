@@ -135,7 +135,8 @@ struct S2DProgram {
     }
     float2 s2d_draw_size() { return turn >= 0 ? float2(trim.xy) : (region.zw - region.xy) * float2(s2d_size(page)); }
     float4 s2d_draw_picture(float2 uv) {
-        if (s2d_outside(uv)) return float4(0.0f);
+        // Beyond its picture a source of Egret 5 reads the last texels of it.
+        if (!S2D_TINTS && s2d_outside(uv)) return float4(0.0f);
         float2 size = float2(s2d_size(page)), q = saturate(uv) * s2d_draw_size();
         int2 lo = int2(round(region.xy * size)), end = int2(round(region.zw * size));
         bool codes = (frame->flags & S2D_CODES) != 0;
@@ -160,7 +161,10 @@ struct S2DProgram {
         return s2d_mixable(page.read(uint2(place)), false, true, (frame->flags & S2D_SOFT_PICTURE) != 0);
     }
     float4 s2d_plane_picture(float2 uv) {
-        if (s2d_outside(uv)) return float4(0.0f);
+        if (S2D_TINTS) {
+            float2 edge = min(0.5f * s2d_pixelSize(), 0.5f);
+            uv = clamp(uv, edge, 1.0f - edge);
+        } else if (s2d_outside(uv)) return float4(0.0f);
         float2 q = s2d_near((frame->bounds.xy + uv * frame->bounds.zw) * frame->physical / frame->logical - 0.5f);
         int2 from = int2(floor(q));
         return s2d_mixed(s2d_blend(s2d_plane_tap(from), s2d_plane_tap(from + int2(1, 0)), s2d_plane_tap(from + int2(0, 1)),

@@ -26,11 +26,10 @@ const here = dirname(fileURLToPath(import.meta.url)), dir = mkdtempSync(join(tmp
 
 /** The cases of all manifests in one shape: a frame, its pages and programs, and the colours at some of its pixels. */
 async function collect() {
-  const cases = [], read = (from, name) => readFileSync(join(from, name)), known = new Map();
+  const cases = [], read = (from, name) => readFileSync(join(from, name));
   const manifest = (from, name) => JSON.parse(readFileSync(join(from, name), 'utf8'));
   const add = (from, prefix, test, {size, pages = [], expected = [], programs = []}) => {
-    known.set(prefix + test.name, cases.length);
-    cases.push({name:prefix + test.name, size, packet:read(from, test.name + '.bin'), expected, programs, like:known.get(prefix + test.like) ?? 0xffffffff,
+    cases.push({name:prefix + test.name, size, packet:read(from, test.name + '.bin'), expected, programs,
       pages:pages.map(page => ({slot:page.slot, width:page.w ?? page.width, height:page.h ?? page.height, pixels:read(from, page.file)}))});
   };
   await writeFixtures(dir);
@@ -55,9 +54,9 @@ async function collect() {
 function pack(cases) {
   const parts = [], word = value => parts.push(Buffer.from(Int32Array.of(value).buffer)), bytes = data => { word(data.length); parts.push(Buffer.from(data)); };
   word(cases.length);
-  for (const {name, size, like, pages, programs, packet, expected = []} of cases) {
+  for (const {name, size, pages, programs, packet, expected = []} of cases) {
     bytes(Buffer.from(name));
-    for (const value of [...size, like, pages.length]) word(value);
+    for (const value of [...size, pages.length]) word(value);
     for (const {slot, width, height, pixels} of pages) {
       for (const value of [slot, width, height]) word(value);
       bytes(pixels);
@@ -86,7 +85,11 @@ try {
     execFileSync('cc', ['-O1', '-Wall', '-I', resolve(values.headers), '-I', join(here, 'include'), join(here, 'check/gles-corpus.c'), resolve(values.archive),
       '-L', libraries, '-lGLESv2', '-lEGL', '-o', program], {stdio:'inherit'});
     // The libraries of a browser name each other by the directory that they are started in.
-    execFileSync(program, [corpus], {stdio:'inherit', cwd:libraries});
+    // Pages are read in another way where a phone lacks an extension, and the second run does without it.
+    for (const missing of ['', 'GL_EXT_texture_sRGB_decode']) {
+      console.log(missing ? `Without ${missing}` : 'With every extension of this computer');
+      execFileSync(program, [corpus], {stdio:'inherit', cwd:libraries, env:{...process.env, EGRET_GLES_WITHOUT:missing}});
+    }
   }
 } finally {
   rmSync(dir, {recursive:true, force:true});

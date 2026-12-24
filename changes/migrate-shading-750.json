@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "en": {
+    "title": "Egret Migrate uses the shaders and the large pictures of Egret 7.5.0",
+    "body": "In a game begun by `egret-migrate rewrite`, `setEffect(node, { matrix })` now colours a node as it is drawn. Any number of grey icons may be on the screen, they share draw calls, and none counts for the 32 effects of a frame, or the 8 of an installed game. `blurY` blurs further to the sides than up and down, as `BlurFilter(16, 0)` did, and a blur may reach further than 8. The loading screen makes these shaders ready with `prepareEffects(game)`; without shaders the effects of the engine stand in. `design.md` names the files of the original that make pictures in code and says what does it now. A port made by `egret-migrate port` with Egret 7.5.0 no longer hands a frame with more than 64 MiB of pictures to the old renderer."
+  },
+  "zh": {
+    "title": "Egret Migrate 用上白鹭 7.5.0 的着色器和大图",
+    "body": "用 `egret-migrate rewrite` 建立的游戏里，`setEffect(node, { matrix })` 现在随节点绘制直接上色。屏幕上变灰的图标要多少个都行，能合在一起画，也不占一帧 32 个（安装包里 8 个）的效果名额。`blurY` 让横向和纵向的模糊不一样，和原来的 `BlurFilter(16, 0)` 一样；模糊也可以超过 8。加载画面用 `prepareEffects(game)` 备好这些着色器；没有着色器时由引擎自带的效果顶上。`design.md` 会列出原作里用代码做画面的文件，并说明现在用什么做。用白鹭 7.5.0 的 `egret-migrate port` 移植的游戏，一帧图片超过 64 MiB 时不再退回旧渲染器。"
+  }
+}

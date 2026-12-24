@@ -6,6 +6,12 @@ import { openGame } from 'egret-harmony:game';
 import manifest from 'egret-harmony:assets';
 import networkEnabled from 'egret-harmony:network';
 
+// The console of a bare JSVM prints nowhere.
+if (globalThis.EgretHarmonyLog) {
+  globalThis.console ??= {};
+  globalThis.EgretRuntimeErrors.openConsole();
+}
+
 const session = createHarmonySession(openGame, manifest, globalThis.EgretHarmonySave,
   {networkEnabled,
     // The page of the host measures the surface of a package that asked for it. An older host does not, and shows the design.

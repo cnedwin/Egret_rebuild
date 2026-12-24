@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/project/no-web-renderer.mjs",
+      "originRole": "First-party stand-in for the renderers of a page in a native package; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/web-renderers.mjs",
+      "originRole": "First-party rule of the native packers that leaves the renderers of a page out; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/web-renderers.test.mjs",
+      "originRole": "First-party test that one place of the engine opens the renderers of a page and that each native packer leaves them out; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

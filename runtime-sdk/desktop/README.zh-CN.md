@@ -54,7 +54,7 @@ export RUSTY_V8_ARCHIVE=<下载的静态库文件>
 (cd runtime-sdk/desktop/host && cargo build --locked --release)
 ```
 
-要在 `runtime-sdk/desktop/host` 目录里构建：Cargo 只有在这个目录里运行时才读取其中的 `.cargo/config.toml`，Windows 版需要它来启用 ANGLE；环境里设置的 `RUSTFLAGS` 变量会取代它。首次构建会拉取[锁定的 crate](host/Cargo.lock)。
+要在 `runtime-sdk/desktop/host` 目录里构建：Cargo 只有在这个目录里运行时才读取其中的 `.cargo/config.toml`，Windows 版需要它来启用 ANGLE；环境里设置的 `RUSTFLAGS` 变量会取代它。首次构建会拉取[锁定的 crate](host/Cargo.lock)。Windows 上源码和 Cargo 缓存不在同一个盘时，V8 的构建脚本会报 “Failed to create symlink” 并停下；把 `CARGO_TARGET_DIR` 设到 Cargo 缓存所在盘的一个目录即可。
 
 在 Windows 上使用 GL 档，要把 ANGLE 的 `libEGL.dll` 和 `libGLESv2.dll` 放到可执行文件旁边，或用 `--library-dir` 指定它们所在的目录；使用 DXC 时对 `dxcompiler.dll` 也这样处理。测试机可以从已安装的 Chromium 系浏览器借用这两个 ANGLE 库，前提是其中的 `libGLESv2.dll` 是好几 MB 的完整版本；在测试机上，Edge 159 两个文件都没带，一个 Chromium 版本带的是没有导出表的空壳。工作流会在运行器已安装的浏览器里查找。游戏随包附带哪个版本、以及相应的许可声明，尚未确定。
 
@@ -94,6 +94,7 @@ node runtime-sdk/desktop/prepare.mjs --esbuild ./work/desktop-bundler/node_modul
 | `--supersample 1\|2\|auto` | 每个方向上一个输出像素对应的舞台像素数。默认的 `auto` 从 2 开始，在窗口中帧跟不上时退回 1。见 [超采样与文字密度](#超采样与文字密度)。 |
 | `--power high\|low` | 在有两块 GPU 的机器上，选用独立显卡（默认）或集成显卡。 |
 | `--swapchain auto\|srgb\|linear` | 窗口的交换链。默认的 `auto` 在 GL 后端用线性格式，由呈现着色器做 sRGB 编码；其他后端用 sRGB 格式。见 [后端与回退](#后端与回退)。 |
+| `--shader-build threads\|inline` | 在后台线程编译游戏的自定义 2D 着色器（开窗时的默认做法），或在第一次需要它的那一帧里编译（`--headless` 的默认做法，这样每台电脑画出的帧都一样）。报告的 `shaderPipelines` 里有时间。 |
 | `--check-fixtures <目录>` | 绘制 `check-wgpu-project.mjs` 写出的共用像素用例。 |
 
 在窗口中，输出始终是窗口的物理像素：960×540 的游戏在两倍密度的显示器上以 1920×1080 像素打开，窗口更大时绘制的像素更多。窗口先隐藏，等游戏给出尺寸、并按那个尺寸提交了第一帧之后再显示，所以窗口只打开一次，一出现就有画面。游戏启动慢时，三秒后也会显示窗口；给出尺寸后迟迟画不出第一帧时，一秒半后显示。离屏时用 `--scale 2` 得到同样的输出。图形、图片和文字都按舞台尺寸光栅化，而不是从逻辑尺寸放大；超采样让舞台在每个方向上都是输出的两倍。

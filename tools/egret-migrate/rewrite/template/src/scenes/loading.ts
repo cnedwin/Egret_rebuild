@@ -7,6 +7,7 @@ import type { WingContext } from '@egret/wing/runtime';
 import { loadSounds } from '../app/sound.ts';
 import { theUi } from '../app/ui.ts';
 import { GROUPS } from '../data/pictures.ts';
+import { prepareEffects } from '../kit/effects.ts';
 
 /** The screen that follows. */
 const NEXT = 'gallery';
@@ -20,7 +21,7 @@ export function registerLoading(wing: WingContext): void {
     label: 'Loading',
     pause: false,
     front: { customControls: true },
-    setup() {
+    setup(game) {
       const ui = theUi(),
         screen = ui.screen(),
         { pictures, fonts, sounds } = GROUPS.first;
@@ -32,7 +33,8 @@ export function registerLoading(wing: WingContext): void {
       const load = (names: readonly string[], faces: readonly string[] = []): Promise<void> => ui.load(names, faces).catch(error => console.error(error));
       let done = 0;
       void (async () => {
-        await load([], fonts);
+        // The shaders of `setEffect`, before the first thing is shown grey.
+        await Promise.all([load([], fonts), prepareEffects(game)]);
         for (const names of steps) {
           await load(names);
           part = ++done / steps.length;

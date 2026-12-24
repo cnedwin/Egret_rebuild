@@ -22,11 +22,12 @@ export function createPlayerShaders(bridge, signal, softened = () => false) {
   const language = bridge.shader2dLanguage(), programs = new Map(), numbers = new Set();
   let turn = 0, last = 0, isOff = false, onRefused;
 
-  function fail(entry, {stage = 'compile', part = 'fragment', log = '', line} = {}) {
+  /** Not every player knows which function is wrong, for a driver often does not say. Then there is no `part`. */
+  function fail(entry, {stage = 'compile', part, log = '', line} = {}) {
     if (entry.state === FAILED) return 0;
     entry.state = FAILED;
     entry.shader.report(host, Object.freeze({stage:STAGES.includes(stage) ? stage : 'compile', target:language,
-      part:part === 'vertex' ? 'vertex' : 'fragment', log:String(log), ...(Number.isInteger(line) && line > 0 && {line})}));
+      ...((part === 'vertex' || part === 'fragment') && {part}), log:String(log), ...(Number.isInteger(line) && line > 0 && {line})}));
     return 0;
   }
   function numberOf() {

@@ -145,7 +145,8 @@ fn s2d_draw_size() -> vec2<f32> {
     return (s2d_region.zw - s2d_region.xy) * vec2<f32>(textureDimensions(s2d_page));
 }
 fn s2d_draw_picture(uv: vec2<f32>) -> vec4<f32> {
-    if (s2d_outside(uv)) { return vec4<f32>(0.0); }
+    // Beyond its picture a source of Egret 5 reads the last texels of it.
+    if (!S2D_TINTS && s2d_outside(uv)) { return vec4<f32>(0.0); }
     let size = vec2<f32>(textureDimensions(s2d_page));
     let lo = round_up_half(s2d_region.xy * size);
     let end = round_up_half(s2d_region.zw * size);
@@ -175,8 +176,9 @@ fn s2d_plane_tap(at: vec2<i32>) -> vec4<f32> {
     return s2d_mixable(textureLoad(s2d_page, at, 0), false, true, (s2d_frame.flags & S2D_SOFT_PICTURE) != 0u);
 }
 fn s2d_plane_picture(uv: vec2<f32>) -> vec4<f32> {
-    if (s2d_outside(uv)) { return vec4<f32>(0.0); }
-    let p = (s2d_frame.bounds.xy + uv * s2d_frame.bounds.zw) * s2d_frame.physical / s2d_frame.logical - 0.5;
+    if (!S2D_TINTS && s2d_outside(uv)) { return vec4<f32>(0.0); }
+    let edge = select(vec2<f32>(0.0), min(0.5 * s2d_pixelSize(), vec2<f32>(0.5)), S2D_TINTS);
+    let p = (s2d_frame.bounds.xy + clamp(uv, edge, 1.0 - edge) * s2d_frame.bounds.zw) * s2d_frame.physical / s2d_frame.logical - 0.5;
     // A pixel that reads its own texel reads no other, whatever is left of its uv by the way here.
     let near = floor(p + 0.5);
     let q = select(p, near, abs(p - near) < vec2<f32>(1.0 / 256.0));

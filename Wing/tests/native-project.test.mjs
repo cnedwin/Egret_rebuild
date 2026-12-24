@@ -575,6 +575,35 @@ test('native canvas observers follow only the owning surface, coalesce resizes a
   ]);
 });
 
+test('an exported game is bundled from its own files and the packages that the kit names', async t => {
+  const { dir, options, put } = sample(t);
+  for (const mode of ['2d', '3d']) {
+    put('wing.project.json', { id: 'mirror', title: 'Mirror', width: 320, height: 400, mode });
+    put('src/main.ts', `import * as egret from '@egret/${mode}';\nconsole.log(egret.CustomFilter);\n`);
+    for (const target of ['ios', 'android', 'harmonyos', 'pc']) {
+      const { entries } = await nativeProject(options, target);
+      const out = path.join(dir, 'exported', mode, target);
+      for (const [file, bytes] of Object.entries(entries)) {
+        fs.mkdirSync(path.dirname(path.join(out, file)), { recursive: true });
+        fs.writeFileSync(path.join(out, file), bytes);
+      }
+      // What is beside `runtime-sdk/project` in the kit is not there for a module that the export copies.
+      const { metafile } = await build({
+        entryPoints: [path.join(out, JSON.parse(entries['project.json']).entry)],
+        bundle: true,
+        external: ['@egret/*'],
+        format: 'esm',
+        logLevel: 'silent',
+        metafile: true,
+        write: false
+      });
+      const read = Object.keys(metafile.inputs).map(file => path.basename(file));
+      for (const file of ['wing-session.mjs', 'wing-frame.mjs', 'wing-shaders.mjs'])
+        assert.ok(read.includes(file), file);
+    }
+  }
+});
+
 test('only a game with the name of a custom shader in one of its modules carries what makes them', async t => {
   const { options, put } = sample(t);
   const files = async () => Object.keys((await nativeProject(options, 'ios')).entries);

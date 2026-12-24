@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tools/egret-migrate/rewrite/kit/shading.ts",
+      "originRole": "First-party shaders behind `setEffect` in a rewritten game: a colour matrix as a material, a blur that differs across and down as two filters, and the rule for when the engine's own effects stand in. The spacing of the eleven samples follows the documented behaviour of Egret 5's BlurFilter; no code was copied. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

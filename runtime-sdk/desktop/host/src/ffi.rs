@@ -183,6 +183,7 @@ pub struct ShaderUse2D {
     pub row: u32,
     pub textures: [u32; 4],
     pub flags: u32,
+    pub copies: u32,
     pub bounds: [f32; 4],
 }
 

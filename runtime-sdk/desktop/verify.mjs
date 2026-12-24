@@ -276,6 +276,13 @@ for (const [backend, entry] of Object.entries(summary.backends)) {
       `  firstFrame=${paced.firstFrameMs}ms  resident=${(paced.processResidentBytes / 1048576).toFixed(0)}MiB` : '') +
     (entry.game?.window ? `  window=${entry.game.window.ok ? 'ok' : 'FAIL'}` +
       (entry.game.window.report?.intervalMs ? ` p50/p99=${entry.game.window.report.intervalMs.p50.toFixed(2)}/${entry.game.window.report.intervalMs.p99.toFixed(2)}ms` : '') : ''));
+  if (entry.pixels !== 'passed') console.log(String(entry.pixels).trimEnd().replace(/^/gm, '        '));
 }
+// What else fails the run says so too: a scene that was not packed is missing above.
+for (const [name, result] of Object.entries(summary.scenes))
+  if (result !== 'built') console.log(`scene ${name} FAIL\n` + String(result).trimEnd().replace(/^/gm, '        '));
+if (summary.soundMix?.sameOnEveryBackend === false) console.log('sound FAIL  the mix differs between the back ends');
+if (Object.values(summary.host.discreteGpuExports ?? {}).some(value => value !== 1))
+  console.log('host FAIL  the executable does not ask for the discrete graphics card');
 console.log(`summary: ${path.join(out, 'summary.json')}`);
 process.exitCode = failed ? 1 : 0;
