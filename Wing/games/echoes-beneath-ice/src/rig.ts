@@ -631,6 +631,8 @@ export function makeFighter(g:Play3DGame,kind:Fighter,costumeUrl?:string|null){
    if(ownsCostume)dress();
    solid.roughness=.91-.24*wet;metal.roughness=(kind==='hero'?.34:.22)-.07*wet;
    if(kind==='pole')reed.roughness=.90-.20*wet;
+   // Silk, hair and cape take on the shine of water with the rest of the clothes.
+   silk.roughness=.62-.20*wet;hair.roughness=.50-.16*wet;cape.roughness=.84-.24*wet;
    for(const [base,painted] of paintedMaterials)painted.roughness=base.roughness;
    for(const {mat,bounce,costume:isCostume} of litSurfaces){
      if(isCostume && !ownsCostume)continue;
