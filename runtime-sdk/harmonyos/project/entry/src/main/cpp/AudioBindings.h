@@ -29,8 +29,8 @@ public:
     void Reset() noexcept;
     struct Sound { uint32_t first, count; double start; bool loop; float gain, pan; double rate; };
     uint32_t Play(std::string resource, uint32_t bytes, const Sound& sound);
-    // Voices with a place and a speed. Those made since the last Begin are heard from the same frame. A sound that a
-    // script made has a name with a colon, and no size.
+    // Voices with a place and a speed. Those made since the last Begin are heard from the same frame, and loops wait for
+    // one another's files. A sound that a script made has a name with a colon, and no size.
     uint32_t Voice(std::string name, uint32_t bytes, const Sound& sound);
     bool Begin();
     bool Fade(uint32_t id, float gain, float seconds);

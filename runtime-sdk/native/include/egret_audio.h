@@ -26,8 +26,9 @@ bool egret_audio_alive(const EgretAudioMixer*, uint32_t);
 bool egret_audio_stop(const EgretAudioMixer*, uint32_t);
 bool egret_audio_gain(const EgretAudioMixer*, uint32_t, float);
 bool egret_audio_master(const EgretAudioMixer*, float);
-// Version 1 of voices with a speed and a place. One is heard once its clip is there and egret_audio_begin was called;
-// those made since the last call begin on the same frame. Names of stored sounds hold a colon, which no path has.
+// Version 1 of voices with a speed and a place. One is heard once its clip is there and egret_audio_begin was called.
+// Those made since the last call begin on the same frame, and loops among them wait for one another's clips. Names of
+// stored sounds hold a colon, which no path has.
 uint32_t egret_audio_voice_version(void);
 uint32_t egret_audio_voice(const EgretAudioMixer*, uint32_t first, uint32_t count, double start_seconds, bool loop, float gain, float pan, double speed, bool ready);
 bool egret_audio_begin(const EgretAudioMixer*);

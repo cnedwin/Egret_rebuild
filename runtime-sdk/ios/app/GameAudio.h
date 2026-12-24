@@ -6,7 +6,8 @@
 - (instancetype)initWithAssets:(AssetReads *)assets meter:(BOOL)meter;
 - (int)play:(NSString *)path first:(double)first count:(double)count loop:(BOOL)loop gain:(double)gain pan:(double)pan;
 /// Makes a voice of the shared mixer, which begins at a place in its sound, at a speed. It is heard after `beginVoices`,
-/// on the same frame as the others made since the last. A sound that a script made has a name with a colon.
+/// on the same frame as the others made since the last; loops wait for one another's files. A sound that a script made
+/// has a name with a colon.
 - (int)voice:(NSString *)path first:(double)first count:(double)count start:(double)start loop:(BOOL)loop
         gain:(double)gain pan:(double)pan rate:(double)rate;
 - (BOOL)beginVoices;

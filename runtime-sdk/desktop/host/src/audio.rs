@@ -2,12 +2,13 @@
 //! Sound for the desktop host. The mixer is the one `runtime-sdk/native`
 //! gives the Android and HarmonyOS players: 32 voices, ranges of 16-bit PCM
 //! clips resampled to 48 kHz, speed, gain, pan, a master level and an optional
-//! limiter, for packaged files and for sounds the game makes itself. Two worker threads read packaged clips, one for WAV and one that
-//! turns Ogg Vorbis and MP3 into PCM, so a long piece of music never holds an
-//! effect back, and music and effects share the mixer and its limiter. The
-//! system's output device plays the mix. An offscreen run loads clips on the
-//! spot and can write the mix to a WAV file, one frame interval at a time, so
-//! the same inputs give the same bytes.
+//! limiter, for packaged files and for sounds the game makes itself. Two
+//! worker threads read packaged clips and turn Ogg Vorbis and MP3 into PCM, one
+//! of them only the long ones, so a long piece of music never holds an effect
+//! back, and music and effects share the mixer and its limiter. The system's
+//! output device plays the mix. An offscreen run loads clips on the spot and
+//! can write the mix to a WAV file, one frame interval at a time, so the same
+//! inputs give the same bytes.
 use std::collections::HashSet;
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
@@ -22,6 +23,9 @@ pub const RATE: u32 = 48_000;
 const CAPTURE_FRAMES: usize = 20 * 60 * RATE as usize;
 /// `egret_audio_output_render` takes at most this many values at a time.
 const RENDER_VALUES: usize = 131_072;
+/// An Ogg Vorbis or MP3 file of more bytes takes long enough to decode that an
+/// effect behind it would be heard late.
+const LONG_BYTES: u64 = 256 * 1024;
 
 #[repr(C)]
 #[derive(Default, Clone, Copy)]
@@ -638,7 +642,7 @@ pub struct Audio {
     retry: Option<Instant>,
     opened: u32,
     mixer: Arc<Mixer>,
-    /// WAV clips, then Ogg Vorbis and MP3; empty when clips load on the spot.
+    /// Clips that are soon read, then long pieces; empty when clips load on the spot.
     queues: Vec<Sender<Job>>,
     done: Option<Receiver<Done>>,
     workers: Vec<JoinHandle<()>>,
@@ -666,7 +670,7 @@ impl Audio {
             return audio;
         }
         let (finished, done) = mpsc::channel::<Done>();
-        for name in ["egret-sound-wav", "egret-sound-decode"] {
+        for name in ["egret-sound", "egret-sound-long"] {
             let (jobs, queue) = mpsc::channel::<Job>();
             let (mixer, finished) = (mixer.clone(), finished.clone());
             let spawned = std::thread::Builder::new().name(name.into()).spawn(move || {
@@ -745,14 +749,20 @@ impl Audio {
         id as i32
     }
 
-    /// Queue the clip of a new voice, or load it on the spot.
+    /// Queue the clip of a new voice, or load it on the spot. One the mixer
+    /// holds already is there at once.
     fn load(&mut self, id: u32, job: Job) -> i32 {
         if id == 0 || id > i32::MAX as u32 {
             self.tally.refused += 1;
             return 0;
         }
-        let kind = job.kind;
-        match self.queues.get(usize::from(kind != Kind::Wave)) {
+        let held = unsafe { egret_audio_cached(self.mixer.get(), id, job.path.as_ptr(), job.path.len()) };
+        if held != 0 {
+            self.tally.cached += u32::from(held == 1);
+            self.tally.played += 1;
+            return id as i32;
+        }
+        match self.queues.get(usize::from(job.kind != Kind::Wave && job.bytes > LONG_BYTES)) {
             Some(queue) => {
                 if queue.send(job).is_err() {
                     self.mixer.stop(id);
@@ -785,7 +795,8 @@ impl Audio {
         unsafe { egret_audio_master(self.mixer.get(), value) }
     }
 
-    /// Let the voices made since the last call be heard, all from the same frame.
+    /// Let the voices made since the last call be heard, all that have their
+    /// clips from the same frame. Loops wait for one another.
     pub fn begin(&self) -> bool {
         unsafe { egret_audio_begin(self.mixer.get()) }
     }
@@ -1137,6 +1148,49 @@ mod tests {
             assert_eq!(heard(0.05, 7_200), whole[2 * 2_400..], "{extension}");
             std::fs::remove_dir_all(&dir).unwrap();
         }
+    }
+
+    // Break caught: a click that is heard only once the music, asked for at the same time, is decoded.
+    #[test]
+    fn a_long_piece_of_music_holds_no_effect_back() {
+        let _turn = turn();
+        let Some(song) = template_clip("ogg") else { return };
+        let dir = std::env::temp_dir().join(format!("egret-late-music-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let put = |name: &str, bytes: &[u8]| {
+            std::fs::write(dir.join(name), bytes).unwrap();
+            Some((dir.join(name), bytes.len() as u64))
+        };
+        let (click, known, music) = (put("click.wav", &tone(24_000, 1, 2_400)), put("known.ogg", &song), put("music.ogg", &song));
+        let mut audio = Audio::new(false);
+        let output = Output(unsafe { egret_audio_output_open(audio.mixer.get()) });
+        let mut mix = vec![0i16; 2 * 4_800];
+        let mut heard = |audio: &Audio, id: i32, wait: bool| {
+            let (from, late) = (audio.position(id as u32), Instant::now() + Duration::from_secs(20));
+            loop {
+                output.render(&mut mix);
+                let moved = audio.position(id as u32) != from;
+                if moved || !wait || Instant::now() > late {
+                    return moved;
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        };
+        // Both effects were heard before.
+        for (file, name) in [(&click, "click.wav"), (&known, "known.ogg")] {
+            let id = audio.voice(file.clone(), name, cue(0.0, 1.0));
+            assert!(audio.begin() && heard(&audio, id, true));
+            audio.stop(id);
+        }
+        let music = audio.voice(music, "music.ogg", Cue { looped: true, ..cue(0.0, 1.0) });
+        for (file, name) in [(&click, "click.wav"), (&known, "known.ogg")] {
+            let id = audio.voice(file.clone(), name, cue(0.0, 1.0));
+            assert!(audio.begin() && heard(&audio, id, false), "{name}");
+            audio.stop(id);
+        }
+        assert!(heard(&audio, music, true) && audio.stop(music));
+        drop(audio);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

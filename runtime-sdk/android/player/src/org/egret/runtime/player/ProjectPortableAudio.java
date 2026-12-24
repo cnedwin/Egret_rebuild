@@ -66,7 +66,7 @@ final class ProjectPortableAudio {
         /** Of a MediaPlayer: its length, and the second that it was heard at when the clock was last set. */
         double length, mark;
         long since;
-        boolean running;
+        boolean running, measuring;
         Voice(int id, ProjectAssets project, String path, int first, int count, boolean loop, double gain, double pan) {
             this.id = id;
             this.project = project;
@@ -109,7 +109,8 @@ final class ProjectPortableAudio {
 
     /**
      * Makes a voice that begins at a place in its sound, at a speed. PCM is mixed, and is heard after begin() on the same
-     * frame as the other voices made since the last. A compressed file has a MediaPlayer, which begins when it is ready.
+     * frame as the other voices made since the last; loops wait for one another's files. A compressed file has a
+     * MediaPlayer, which begins when it is ready.
      */
     synchronized int voice(ProjectAssets project, String path, double first, double count, double start, boolean loop,
             double gain, double pan, double rate) {
@@ -169,14 +170,18 @@ final class ProjectPortableAudio {
             }
             if (mixed != 0) {
                 boolean attached = pcm.attach(mixed, voice.path) == 1;
-                if (!attached) attached = pcm.load(mixed, voice.path, voice.project.readDeclared(voice.path, MAX_ASSET_BYTES));
+                if (!attached) {
+                    bytes = voice.project.readDeclared(voice.path, MAX_ASSET_BYTES);
+                    attached = ProjectAudioClip.mixes(bytes) && pcm.load(mixed, voice.path, bytes);
+                }
                 synchronized (this) {
                     trimCache(MAX_CACHE_BYTES - pcm.cachedBytes());
                     if (!current(voice)) return;
-                    if (attached) { starts++; needOutput(); }
-                    else refuse(voice);
+                    if (attached) { starts++; needOutput(); return; }
+                    // A MediaPlayer plays what the mixer does not read.
+                    pcm.stop(mixed);
+                    voice.pcmId = 0;
                 }
-                return;
             }
             if (bytes == null) bytes = voice.project.readDeclared(voice.path, MAX_ASSET_BYTES);
             openLater(voice, bytes);
@@ -422,11 +427,15 @@ final class ProjectPortableAudio {
         voice.player.start();
         if (voice.rate != voice.tuned) tune(voice);
         voice.mark(voice.place(), true);
+        // It is heard a moment after it is told to start: the clock is set by the player once it is.
+        if (voice.placed) measureLater(voice, 400);
         if (voice.started) return;
         voice.started = true;
         starts++;
-        // It is heard a moment after it is told to start: the clock is set by the player once it is.
-        if (voice.placed) ui.postDelayed(() -> measure(voice), 400);
+    }
+
+    private void measureLater(Voice voice, long wait) {
+        if (!voice.measuring) voice.measuring = ui.postDelayed(() -> measure(voice), wait);
     }
 
     private void tune(Voice voice) {
@@ -443,9 +452,12 @@ final class ProjectPortableAudio {
     }
 
     private synchronized void measure(Voice voice) {
+        voice.measuring = false;
         if (!current(voice) || !voice.running) return;
         try { voice.mark(voice.player.getCurrentPosition() / 1000.0, true); }
-        catch (RuntimeException unavailable) { refuse(voice); }
+        catch (RuntimeException unavailable) { refuse(voice); return; }
+        // A player is silent for a moment each time that it goes round, which the clock does not know of.
+        if (voice.loop) measureLater(voice, 1000);
     }
 
     private synchronized void complete(Voice voice, boolean failed) {

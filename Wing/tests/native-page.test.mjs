@@ -407,6 +407,33 @@ test('a sound element goes to any place of any file, at any speed, on a player w
   assert.deepEqual([told, music.paused, music.currentTime], [['playing', 'pause', 'playing', 'ended'], true, 0]);
 });
 
+// Break caught: a game without any sound after it was left from its pause menu, where it had suspended its sound.
+test('a scene that goes while its sound is suspended leaves that of the next one running', async t => {
+  const { window, live, plays, tick } = await page(t, { files: { 'engine.wav': 1 }, voices: true }),
+    { createBrowserAudio } = window.Egret,
+    engine = async ({ mixer }) => mixer.decode(await (await window.fetch('assets/engine.wav')).arrayBuffer());
+  const first = createBrowserAudio(),
+    loop = first.mixer.play(await engine(first), { loop: true });
+  live.get(1).place = 0.25;
+  first.mixer.suspend();
+  first.mixer.suspend('menu');
+  assert.deepEqual([live.size, first.mixer.state, loop.state], [0, 'suspended', 'playing']);
+  first.mixer.resume();
+  assert.equal(first.mixer.state, 'suspended');
+  first.dispose();
+  const next = createBrowserAudio();
+  assert.equal(next.mixer.state, 'running');
+  tick();
+  assert.deepEqual([plays.length, live.size], [1, 0]);
+  next.mixer.play(await engine(next), { loop: true });
+  assert.deepEqual([plays[1].start, live.size], [0, 1]);
+  // What one scene holds is given back once.
+  first.dispose();
+  next.mixer.suspend();
+  first.dispose();
+  assert.deepEqual([next.mixer.state, live.size], ['suspended', 0]);
+});
+
 /** The page of a game with these files, on a player that a test plays. */
 async function page(t, { files = {}, boot = {}, desk = false, voices = false, ...session } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-page-')),

@@ -23,7 +23,8 @@ const portableName = value => value.split('/').every(part => validSegment(part) 
 
 // Direct imports (music banks, custom mesh data) may be absent from slots.
 // Package media and data files only. No links, editor backups or project code.
-function packagedAssets(root, entries) {
+// `unpacked` is given the sounds of a kind that no package takes.
+function packagedAssets(root, entries, unpacked) {
   const guard = referenceGuard(root);
   const names = new Set();
   const assets = Object.create(null);
@@ -47,6 +48,7 @@ function packagedAssets(root, entries) {
         /\.(png|jpg|jpeg|webp|wav|mp3|m4a|aac|ogg|glb|bin|bones\.json|sheet\.json|json|atlas|txt|fnt|skel|rgba)$/i.exec(
           file
         )?.[0];
+      if (!ext && item.isFile() && /\.(?:opus|oga|weba|flac|aiff?|caf)$/i.test(file)) unpacked.push(file);
       if (!ext || !item.isFile()) continue;
       const key = portableName(file) && file.length <= 512 ? file : 'assets/' + sha(file) + ext;
       if (names.has(key.toLowerCase())) throw new Error('原生资源文件重名 ' + file);
@@ -84,17 +86,19 @@ function silence(target, file, bytes, packsOgg) {
 }
 
 /** The sounds of a game that its package would not play, each with why, for the author to hear of now. */
-async function silentSounds(target, entries, assets, dir, kit) {
+async function silentSounds(target, entries, assets, unpacked, dir, kit) {
   // The kit packs an Ogg file for iOS as AAC, where it knows how and this computer can read the file.
   const packing = path.join(kit, 'runtime-sdk/ios/packed-audio.mjs');
   const { readsOgg } = target === 'ios' && fs.existsSync(packing) ? await import(pathToFileURL(packing).href) : {};
   const files = new Map();
   for (const [file, key] of Object.entries(assets))
     if (!files.has(key) && /\.(?:wav|mp3|m4a|aac|ogg)$/i.test(key)) files.set(key, file);
-  return [...files].flatMap(([key, file]) => {
+  const silent = [...files].flatMap(([key, file]) => {
     const reason = silence(target, key, entries[key], () => readsOgg?.(path.join(dir, file)));
     return reason ? [{ file, reason }] : [];
   });
+  const reason = '安装包不收这种格式。请改用 MP3、Ogg Vorbis 或 WAV。';
+  return [...silent, ...unpacked.map(file => ({ file, reason }))];
 }
 
 export function validateMetadata(dir) {
@@ -315,8 +319,9 @@ export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVers
     throw new Error('请在工程中提供游戏 ID 和 1 至 4096 的舞台宽高。');
   const mode = playableProjectIs3d(dir, declared) ? '3d' : '2d';
   const engineModulePath = path.join(vendorDir, 'egret' + mode, 'egret' + mode + '.mjs');
-  const assets = packagedAssets(dir, entries);
-  const silent = await silentSounds(target, entries, assets, dir, kit);
+  const unpacked = [];
+  const assets = packagedAssets(dir, entries, unpacked);
+  const silent = await silentSounds(target, entries, assets, unpacked, dir, kit);
   const { name, orientation, version } = mobileSettings(dir);
   const slots = projectSlots(dir, id).slots;
   const boot = await portableBoot(dir, id, version, assets, entries, mode, slots);
