@@ -179,8 +179,8 @@ function title(game: PlayGame, w: WingContext) {
 
   // The lamp behind the silk stays lit as the player changes actors. Its light is added to the cloth, so the weave shows
   // through; the casts move before it on separate rods, and all three silhouettes are replaceable artwork.
-  const lamp = lampLight(game, page(game), 596, 236, 300, 235, .5, 0xffb84d);
-  const flame = lampLight(game, page(game), 596, 228, 150, 150, .42, 0xfff0b0);
+  const lamp = lampLight(game, page(game), 596, 236, 300, 235, .46, 0xff9250);
+  const flame = lampLight(game, page(game), 596, 228, 150, 150, .42, 0xffd2b0);
   // Keep the original stencil untouched. The low shadow and control rods
   // follow each carriage, while its touch target stays on the destination peg.
   const rods = content.heroes.map(() => game.sprite(g => {

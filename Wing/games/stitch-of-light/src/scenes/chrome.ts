@@ -92,8 +92,14 @@ export function board(g: Graphics, x: number, y: number, width: number, height: 
     .lineStyle(1, 0xffe3a6, .26).drawRoundRect(x + 4, y + 4, width - 8, height - 8, corner - 6).lineStyle();
 }
 
-/** A short notice about `y`, on a board as wide as its words. It leaves by itself. */
+/** The notice at each height of the screen. */
+const standing = new Map<number, Sprite>();
+
+/** A short notice about `y`, on a board as wide as its words. It leaves by itself, or as soon as the next one comes to
+ * its place, so that two never print over each other. */
 export function notice(game: PlayGame, wing: WingContext, words: string, y: number, seconds = 1.8) {
+  const last = standing.get(y);
+  if (last && !last.isDisposed) game.remove(last);
   const ui = paperUi(game, wing), size = theme.font.caption;
   const strip = ui.box({ in: page(game), layout: 'row', padding: [10, 24, 9, 24] });
   const ground = game.sprite(undefined, strip);
@@ -102,9 +108,9 @@ export function notice(game: PlayGame, wing: WingContext, words: string, y: numb
   strip.x = (W - strip.width) / 2;
   strip.y = y - strip.height / 2 + (game.reducedMotion ? 0 : 12);
   strip.alpha = 0;
+  standing.set(y, strip);
   game.tween(strip).to({ alpha: 1, y: y - strip.height / 2 }, .16, 'quadOut').wait(seconds).to({ alpha: 0 }, .24)
-    .call(() => game.remove(strip));
-  return strip;
+    .call(() => { if (!strip.isDisposed) game.remove(strip); });
 }
 
 /** A slot with a bar of light in it. The part that is full is uncovered by a clip, so both of its ends keep their shape. */
@@ -136,7 +142,7 @@ export const rim = { glow: { color: 0xfff3c4, blur: 5, strength: 1.5, alpha: .95
 /** Light on the cloth. It is added to what lies under it, so the cloth itself grows brighter, as before a lamp. A
  * gradient of any size costs the same few triangles, and one sprite of light needs no filter. */
 export function lampLight(game: PlayGame, layer: Sprite, x: number, y: number, across: number, down: number,
-    strength: number, color = 0xffbd55) {
+    strength: number, color = 0xff9250) {
   const light = game.sprite(g => g.beginRadialGradientFill(0, 0, across, [
     { offset: 0, color, alpha: strength }, { offset: .4, color, alpha: strength * .56 }, { offset: 1, color, alpha: 0 }
   ], down).drawEllipse(-across, -down, 2 * across, 2 * down).endFill(), layer);
@@ -201,6 +207,18 @@ export function button(game: PlayGame, wing: WingContext, text: string, x: numbe
   const color = primary ? ink : gold;
   const words = (b.sprite as typeof b.sprite & { label?: PlayText }).label;
   if (words && !primary) { words.stroke = 2; words.strokeColor = edge; }
+  // The first child of a primary button is the glow that Wing fades in and out over it: one flat sheet, whose edge shows on
+  // a dark rail. Rings of light around the key, each one fainter than the last, leave its face as it is.
+  const glow = b.sprite.getChildAt(0) as Sprite;
+  if (primary && words && glow !== words) {
+    glow.graphics.clear();
+    for (let ring = 0; ring < 8; ring++) {
+      const reach = 1.5 + 3 * ring;
+      glow.graphics.lineStyle(3.2, 0xff9a36, .6 * (1 - ring / 8) ** 1.6)
+        .drawRoundRect(-width/2-reach, -height/2-reach, width+2*reach, height+2*reach, 2*(theme.radius+reach));
+    }
+    glow.blendMode = 'add';
+  }
   game.sprite(g => g.lineStyle(1, color, .55)
     .drawRoundRect(-width/2+4, -height/2+4, width-8, height-8, 6), b.sprite);
   return b;

@@ -126,6 +126,7 @@ export function hangPrint(game: PlayGame, wing: WingContext, id: string, layer: 
     mount.addChild(print);
   };
   if (url && images.get(url)?.lease) show();
-  else void prepareCurtain(game, wing, id).then(show);
+  // A picture that cannot be read leaves its place empty, and the scene goes on.
+  else void prepareCurtain(game, wing, id).then(show, () => {});
   return mount;
 }

@@ -111,10 +111,8 @@ export function stageInputs(game:PlayGame, w:WingContext) {
   const light=action('j','pad:x'), heavy=action('k','pad:y');
   const trio=action('i','u','pad:l1');
   // A recovery notice must never sit between the player and the next foe.
-  let last:Sprite | undefined;
   function cue(reason:string, energy:number) {
-    if (last?.parent) last.visible=false;
-    last=notice(game,w,w.text(reason,{n:max-energy}),game.safe.y+134,reason==='waitStrike'?.36:.83);
+    notice(game,w,w.text(reason,{n:max-energy}),game.safe.y+134,reason==='waitStrike'?.36:.83);
   }
   let down=false, move=0, dropTick=false;
   return {
