@@ -10,9 +10,9 @@ const wide = ({text,size}) => [...text].reduce((width,character)=>width+(charact
 
 /**
  * Opens a game whose setup is `build({game, ui, egret, root})`. `player` changes the host before it starts, `skin` are
- * the options of `createSkinUi`, and the others are those of `play`.
+ * the options of `createSkinUi`, `language` is that of its page, and the others are those of `play`.
  */
-async function open(build,{player,skin,...settings}={}) {
+async function open(build,{player,skin,language,...settings}={}) {
   const errors = [], drawn = [];
   let view;
   const {host,open:start,elapse} = fixture('2d',async({play,egret})=>{
@@ -21,7 +21,7 @@ async function open(build,{player,skin,...settings}={}) {
       view = {game,ui,egret,root:ui.screen()};
       await build(view);
     }});
-  },stage);
+  },{...stage,language});
   const {drawText,measureTextInk} = host.raster;
   Object.assign(host.raster,{
     measureText:runs=>runs.map(wide),
@@ -77,19 +77,40 @@ test('a line has its middle where a canvas has that of the font',async()=>{
   const fonts = {
     Arial:[.9053,.2119,.7222,-.88,.12,.2757], Helvetica:[.77,.23,.7222,-.88,.12,.3153], Futura:[1.0386,.2598,.7334,-.88,.12,.2531],
     'Yuanti SC':[1.06,.34,.674,-.8005,.1995,.36], 'Kaiti SC':[1.06,.34,.807,-.776,.224,.36], 'Wawati SC':[1.06,.34,.647,-.81,.19,.31],
-    Roboto:[.9277,.2441,.7129,-.88,.12,.25], 'HarmonyOS Sans':[.928,.244,.745,-.83,.096,.35],
+    'HarmonyOS Sans':[.928,.244,.745,-.83,.096,.35],
     // One that nobody knows: the bar fills its square, or it is of another font and the line has to do.
     Square:[.9,.2,.7,-.85,.15,.35], Line:[.9,.2,.7,-.85,.15,.3182]
   };
   await using view = await open(()=>{},{player(host) {
     host.raster.measureTextInk = runs => runs.map(({text,fontFamily,size})=>{
-      const [ascent,descent,width,top,bottom] = fonts[fontFamily], isBar = text==='\uff5c', told = isBar && ['Roboto','Line'].includes(fontFamily) ? 1.1 : ascent;
-      return {width:width*size,ascent:told*size,descent:descent*size,left:0,right:width*size,top:(isBar ? top : -.7)*size,bottom:(isBar ? bottom : 0)*size};
+      const [ascent,descent,width,top,bottom] = fonts[fontFamily], isBar = text==='\uff5c', told = isBar && fontFamily==='Line' ? 1.1 : ascent;
+      const capital = fontFamily==='HarmonyOS Sans' ? -.732 : -.7;
+      return {width:width*size,ascent:told*size,descent:descent*size,left:0,right:width*size,top:(isBar ? top : capital)*size,bottom:(isBar ? bottom : 0)*size};
     });
   }});
   for (const [name,values] of Object.entries(fonts)) {
     const up = baseline => view.ui.measureText('H',`40px ${name}`,undefined,baseline).actualBoundingBoxAscent;
     assert.ok(Math.abs((up('alphabetic')-up('middle'))/40-values[5])<.001,name);
+  }
+});
+
+test('an Android phone has the middle of a line where a page there has it in the language of the game',async()=>{
+  // What Chromium says on a phone whose fonts all have the same room. A page in Chinese takes the Chinese font for a name
+  // that the phone lacks, as for any font; the names that Android knows keep the font that they have there.
+  const cases = [
+    ['zh','PingFang SC,Microsoft YaHei,sans-serif',.38], ['zh','sans-serif',.38], [undefined,'sans-serif',.38], ['zh','"KaiTi"',.38],
+    ['zh','Arial',.25], ['zh',"'Helvetica Neue',Arial,sans-serif",.25], ['zh','Menlo,Consolas,monospace',.25],
+    ['en','PingFang SC,Microsoft YaHei,sans-serif',.25], ['en','sans-serif',.25]
+  ];
+  for (const [language,family,middle] of cases) {
+    await using view = await open(()=>{},{language,player(host) {
+      host.raster.measureTextInk = runs => runs.map(({text,size})=>{
+        const isBar = text==='\uff5c';
+        return {width:.7134*size,ascent:.92773*size,descent:.24414*size,left:0,right:.7134*size,top:(isBar ? -.84 : -.715)*size,bottom:(isBar ? .115 : 0)*size};
+      });
+    }});
+    const up = baseline => view.ui.measureText('H',`40px ${family}`,undefined,baseline).actualBoundingBoxAscent;
+    assert.ok(Math.abs((up('alphabetic')-up('middle'))/40-middle)<.001,`${family} in ${language}`);
   }
 });
 

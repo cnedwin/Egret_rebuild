@@ -20,17 +20,32 @@ const KNOWN = [
   // Arial Unicode MS and Apple SD Gothic Neo.
   [1.0005, .2065, .2873], [.939, .2222, .2824], [1.0088, .2109, .3761], [1.1021, .2915, .2384], [1.0388, .2599, .2531],
   [.918, .2305, .2502], [.9229, .2349, .245], [1.1315, .2829, .276], [.9463, .2109, .2762], [1.0688, .271, .2762], [.9, .3, .25],
+  // Courier New as Android has it.
+  [.8286, .2725, .2526],
   // Wawati, Weibei, Hannotate and HanziPen, then PingFang, Yuanti, Songti, Kaiti and the other Chinese fonts of Apple,
   // the older of them, and Yuppy.
   [1.06, .34, .31, .647], [1.06, .34, .38, .679], [1.06, .34, .2077, .639], [1.06, .34, .1245, .643], [1.06, .34, .36],
   [.86, .14, .36], [.854, .216, .2981]
 ];
+// The room of the fonts of Android, and the names under which it has one. A page there that is in Chinese takes the Chinese
+// font of the phone for any other name, `sans-serif` too, and has the middle of that font, half of a square of .88 and .12.
+const ANDROID = [.9277, .2441], SQUARE = .38;
+const ON_ANDROID = new Set(['system-ui', 'arial', 'helvetica', 'tahoma', 'verdana', 'georgia', 'times', 'times new roman', 'palatino',
+  'baskerville', 'goudy', 'monospace', 'courier', 'courier new', 'monaco']);
+const ANY_FONT = new Set(['sans-serif', 'serif', 'cursive', 'fantasy']);
+function namesFontOfAndroid(list) {
+  for (const entry of list.split(',')) {
+    const name = entry.trim().replace(/^(["'])(.*)\1$/, '$2').toLowerCase();
+    if (ON_ANDROID.has(name) || ANY_FONT.has(name)) return ON_ANDROID.has(name);
+  }
+  return false;
+}
 
 /**
  * Measures words as a canvas would, with the raster that draws the player's labels and at their density, so that a line
- * breaks where it does in the drawn words.
+ * breaks where it does in the drawn words. `language` is that of the page that the game would have.
  */
-export function wingMeasureText(raster, density) {
+export function wingMeasureText(raster, density, language = 'zh') {
   const fonts = new Map(), widths = new Map(), middles = new Map();
   function faceOf(font) {
     let face = fonts.get(font);
@@ -55,9 +70,11 @@ export function wingMeasureText(raster, density) {
     // The upright bar of a Chinese font fills its square from the top to the bottom. One of another font, which has other
     // room for its line, says nothing of this one.
     const own = bar.ascent === ascent && bar.descent === descent && bar.bottom - bar.top > LARGEST / 2;
-    // HarmonyOS Sans has the line of Roboto, and also the bar, which Roboto leaves to another font.
-    middle = own && near(ascent, .928) && near(descent, .244) ? .35 :
-      KNOWN.find(([up, down, , wide]) => near(ascent, up) && near(descent, down) && (wide === undefined || near(letter.width, wide)))?.[2] ??
+    const has = ([up, down]) => near(ascent, up) && near(descent, down);
+    // HarmonyOS Sans has the room of Android's fonts, but capitals of .732, where Roboto has .711, and a square of .85 and .15.
+    middle = has(ANDROID) && Math.abs(letter.top / LARGEST + .732) < .004 ? .35 :
+      has(ANDROID) && language !== 'en' && !namesFontOfAndroid(fontFamily) ? SQUARE :
+      KNOWN.find(font => has(font) && (font[3] === undefined || near(letter.width, font[3])))?.[2] ??
       (own ? -(bar.top + bar.bottom) / 2 / LARGEST : ascent + descent > 0 ? (ascent - descent) / (ascent + descent) / 2 : 0);
     middles.set(key, middle);
     return middle;

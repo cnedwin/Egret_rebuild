@@ -18,6 +18,24 @@ inline bool EndsWithSpace(const std::string& text) {
         (!text.compare(size - 3, 2, "\xe2\x80") && uint8_t(text.back()) <= 0x8a));
 }
 
+/** The fonts of a list as a page has it, up to a name that stands for the font of the system. That one needs no name. */
+inline std::vector<std::string> FontNames(const std::string& list) {
+    std::vector<std::string> names;
+    const auto trimmed = [](const std::string& text) {
+        const auto first = text.find_first_not_of(" \t\r\n"), last = text.find_last_not_of(" \t\r\n");
+        return first == std::string::npos ? std::string() : text.substr(first, last - first + 1);
+    };
+    for (size_t from = 0, to = 0; to != std::string::npos; from = to + 1) {
+        to = list.find(',', from);
+        auto name = trimmed(list.substr(from, to == std::string::npos ? to : to - from));
+        if (name.size() > 1 && (name[0] == '"' || name[0] == '\'') && name[0] == name.back())
+            name = trimmed(name.substr(1, name.size() - 2));
+        if (name == "sans-serif" || name == "system-ui") break;
+        if (!name.empty()) names.push_back(name);
+    }
+    return names;
+}
+
 // The characters that a reader sees, by the Unicode data of the system. A JSVM may come without any of its own.
 struct CharacterBreaks {
     decltype(&ubrk_open) open = nullptr;

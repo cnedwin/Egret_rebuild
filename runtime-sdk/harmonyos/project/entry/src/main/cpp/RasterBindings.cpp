@@ -226,10 +226,10 @@ Paragraph Layout(const TextRun& run, OH_Drawing_FontCollection* fonts, bool stro
     const int weight = std::clamp(int((run.weight + 50) / 100), 1, 9);
     OH_Drawing_SetTextStyleFontWeight(text.get(), FONT_WEIGHT_100 + weight - 1);
     OH_Drawing_SetTextStyleFontStyle(text.get(), run.italic ? FONT_STYLE_ITALIC : FONT_STYLE_NORMAL);
-    if (run.family != "sans-serif") {
-        const char* families[] = {run.family.c_str()};
-        OH_Drawing_SetTextStyleFontFamilies(text.get(), 1, families);
-    }
+    const auto names = FontNames(run.family);
+    std::vector<const char*> families;
+    for (const auto& name : names) families.push_back(name.c_str());
+    if (!families.empty()) OH_Drawing_SetTextStyleFontFamilies(text.get(), int(families.size()), families.data());
     OH_Drawing_SetTextStyleColor(text.get(), run.color);
     if (stroke) {
         pen.reset(OH_Drawing_PenCreate());

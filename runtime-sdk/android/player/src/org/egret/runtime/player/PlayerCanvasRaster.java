@@ -551,16 +551,7 @@ final class PlayerCanvasRaster {
             else if(!value.equals("normal"))weight=Integer.parseInt(value);
         }
         float size=Float.parseFloat(m.group(3));if(!(size>0&&size<=512))throw invalid("Canvas font size");
-        String family="sans-serif";Typeface base=null;
-        for(String entry:m.group(4).split(",")){
-            family=entry.trim().replaceAll("^[\"']|[\"']$","");String lower=family.toLowerCase(Locale.ROOT);
-            if(lower.equals("system-ui"))family="sans-serif";
-            Typeface candidate=Typeface.create(family,Typeface.NORMAL);
-            if(!candidate.equals(Typeface.DEFAULT)||Arrays.asList("sans-serif","serif","monospace","system-ui").contains(lower)){
-                base=candidate;break;
-            }
-        }
-        if(base==null)base=Typeface.create(family,Typeface.NORMAL);
+        Typeface base=PlayerFonts.of(m.group(4));
         paint.setTypeface(Build.VERSION.SDK_INT>=28?Typeface.create(base,weight,italic):
             Typeface.create(base,(weight>=600?Typeface.BOLD:Typeface.NORMAL)|(italic?Typeface.ITALIC:Typeface.NORMAL)));
         paint.setTextSize(size);paint.setSubpixelText(true);

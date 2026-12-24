@@ -79,7 +79,7 @@ test('the native HarmonyOS host shows, repeats and gives up frames as the script
   });
 });
 
-test('the native text rules know a space at the end of a text, and find each character with the ICU of the system', { skip }, async t => {
+test('the native text rules know a space at the end of a text and the fonts of a list, and find each character with the ICU of the system', { skip }, async t => {
   const folder = await newFolder(t);
   await cp(path.join(sources, 'TextRules.h'), path.join(folder, 'TextRules.h'));
   await mkdir(path.join(folder, 'unicode'));
@@ -97,7 +97,7 @@ int32_t ubrk_next(UBreakIterator*);
 void ubrk_close(UBreakIterator*);
 }
 `);
-  // A line is "space" and the bytes of a text in UTF-8, or "ends" and its units in UTF-16.
+  // A line is "space" or "fonts" and the bytes of a text in UTF-8, or "ends" and its units in UTF-16.
   await writeFile(path.join(folder, 'main.cpp'), String.raw`#include <dlfcn.h>
 #include <cstdlib>
 inline void* OpenSystemLibrary(const char*, int flags) { return dlopen(std::getenv("ICU"), flags); }
@@ -120,6 +120,7 @@ int main() {
             units.push_back(char16_t(unit));
         }
         if (name == "space") std::printf("%d", EndsWithSpace(bytes));
+        else if (name == "fonts") for (const auto& font : FontNames(bytes)) std::printf("[%s]", font.c_str());
         else for (const auto end : CharacterEnds(units)) std::printf("%u ", end);
         std::printf("\n");
     }
@@ -137,6 +138,10 @@ int main() {
   const spaces = [['a ', 1], ['a\t', 1], ['\u706f\u3000', 1], ['\u706f\u2009', 1], ['', 0], ['a', 0], [' a', 0], ['\u706f', 0], ['\u706f\u3002', 0], ['\u2026', 0]];
   assert.deepEqual(ask('/no/such/library', ...spaces.map(([text]) => 'space ' + hex(Buffer.from(text)))), ['0', ...spaces.map(([, last]) => String(last))],
     'a system without the library still opens the game');
+
+  const fonts = [['sans-serif', ''], ['Menlo, monospace', '[Menlo][monospace]'], ['"PingFang SC","Microsoft YaHei",sans-serif', '[PingFang SC][Microsoft YaHei]'],
+    [" 'Noto Serif' ,, serif,sans-serif,monospace", '[Noto Serif][serif]'], ['system-ui, Arial', ''], ['"', '["]'], ['\u9ed1\u4f53', '[\u9ed1\u4f53]'], [' , ', '']];
+  assert.deepEqual(ask('/no/such/library', ...fonts.map(([list]) => 'fonts ' + hex(Buffer.from(list)))).slice(1), fonts.map(([, names]) => names));
 
   await t.test('as Intl.Segmenter does', { skip: process.platform !== 'darwin' && 'the ICU of this system has other names' }, () => {
     const texts = ['\u706f\u5854 No. 7', 'e\u0301te\u0301', '\u{1f469}\u200d\u{1f680}\u{1f44d}\u{1f3fd}!', '\u{1f1e8}\u{1f1f3}\u{1f1ef}\u{1f1f5}', '\u0e19\u0e49\u0e33', '\u304b\u3099\r\n\u2764\ufe0f', ''];

@@ -189,7 +189,7 @@ const MOST_PIXELS = 5.5e6;
 /** How many dots a player shows of a unit of the stage at most: two, unless it says otherwise. */
 const densityOf = ({textDensity:given}) => typeof given === 'number' && Number.isFinite(given) && given >= 1 && given <= 4 ? given : 2;
 
-async function run(host, services, {width,height,mode,background = 0,start}, world, frames, {readText,...media}) {
+async function run(host, services, {width,height,mode,background = 0,language,start}, world, frames, {readText,...media}) {
   const spatial = mode === '3d';
   const hostPorts = {host};
   // A desktop host has a keyboard and a mouse: keys reach Play, a click is a
@@ -211,7 +211,7 @@ async function run(host, services, {width,height,mode,background = 0,start}, wor
   }
   const {pointer,createAtlasLabel} = services.views;
   // The canvases that the game paints on measure words as its labels do.
-  const measureText = hostPorts.measureText = wingMeasureText(services.raster,density);
+  const measureText = hostPorts.measureText = wingMeasureText(services.raster,density,language);
   const textInputs = wingTextInputs({stage:services.engine.stage,scope:services.views.scope,pointer,createAtlasLabel,measureText,
     graphemes:services.raster.graphemes,keys:desk,report,
     hidesPassword:host.sharedGameCapabilities?.includes('host.textEditorPassword') === true,

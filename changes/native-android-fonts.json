@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "The words of an Android game stand as high as in its page, in the fonts that it names",
+    "body": "- **The words of a game in Chinese no longer stand too high beside its icons, sliders and buttons.** They now stand as high as in the page of the game. An earlier kit put them an eighth of their size higher.\n- `fontFamily` takes a list on Android as in a page, and the first font that the phone has is used. The list used to be read as one name, so words in `Menlo, monospace` were drawn in the default font."
+  },
+  "zh": {
+    "title": "Android 游戏里的文字与网页同高，并按所写的字体显示",
+    "body": "- **中文游戏里的文字与图标、滑块、按钮对齐，不再偏高。** 现在与游戏的网页版同高。以前的套件会让文字高出字号的八分之一左右。\n- `fontFamily` 在 Android 上也能像网页那样写成列表，取手机里有的第一个字体。以前整串列表被当成一个字体名，所以写 `Menlo, monospace` 的文字用的是默认字体。"
+  }
+}
