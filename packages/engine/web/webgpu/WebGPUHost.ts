@@ -1,5 +1,5 @@
 import type { CancellationSignal } from '@egret/contracts';
-import { AwakeWait } from '../shared/awakeWait.js';
+import { AwakeWait, HELD_DEVICE_MS } from '../shared/awakeWait.js';
 import type {
   SharedDeviceSessionStatus,
   SharedHostResourceStatus,
@@ -925,7 +925,17 @@ class WebGPUHostImplementation {
       ({ WebGPUShaderPrograms2D }) => {
         if (this.closing) return;
         const { blendSpace } = SHARED_OPTIONS.get(this)!;
-        this.shaders = new WebGPUShaderPrograms2D(this, blendSpace === 'srgb', () => this.now());
+        this.shaders = new WebGPUShaderPrograms2D(
+          this,
+          blendSpace === 'srgb',
+          () => this.now(),
+          (isDone, over) =>
+            new AwakeWait(this.surface, HELD_DEVICE_MS, () => this.now()).watch(
+              (run, delayMs) => void this.setTimeout(run, delayMs),
+              isDone,
+              over
+            )
+        );
         this.attachShaders();
         for (const [shader, draw] of this.shaderWants) this.shaders.admit(shader, draw);
         this.shaderWants = [];
