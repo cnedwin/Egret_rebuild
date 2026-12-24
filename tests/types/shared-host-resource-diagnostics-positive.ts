@@ -4,7 +4,7 @@ import type { SharedHostResourceStatus as GLResources, SharedWebGL2Host } from '
 type Equal<A,B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
 type Assert<T extends true> = T;
 type SameBackends = Assert<Equal<GPUResources, GLResources>>;
-type ExactKeys = Assert<Equal<keyof GPUResources, 'current' | 'highWater' | 'totals' | 'saturated'>>;
+type ExactKeys = Assert<Equal<keyof GPUResources, 'current' | 'highWater' | 'totals' | 'saturated' | 'shaders'>>;
 type LegacyStatus = Assert<Equal<Extract<keyof WebGPUHostStatus, 'resources'>, never>>;
 declare const gpu: SharedWebGPUHost, gl: SharedWebGL2Host;
 const snapshots: readonly GPUResources[] = [gpu.getSharedStatus().resources, gl.getSharedStatus().resources];

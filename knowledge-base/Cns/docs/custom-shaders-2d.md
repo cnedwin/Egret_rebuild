@@ -46,7 +46,7 @@ enemy.setShaderParameter('progress', 0.4);
 | `grid` | 配合 `vertex`：把图片分成几列几行，各 1 到 64。`[1, 1]` 只移动四个角 |
 | `compiled` | 构建游戏时由 `compileShader2D` 转好的文本 |
 
-返回值有 `state`（`compiling`、`ready`、`failed`），有从不拒绝、会给出报告的 `ready`，还有 `messages`。每条信息包含 `part`、`line`、`column`、`length`、`code`、`text` 和 `fix`，语言由 `setErrorLanguage` 决定。显卡驱动的拒绝用代码 `DRIVER`，行号仍是你的源码行。第一个用到失败着色器的画面还会向 `onDiagnostic` 报告一次 `SHADER2D_COMPILE_FAILED`。
+返回值有 `state`（`compiling`、`ready`、`failed`），有从不拒绝、会给出报告的 `ready`，还有 `messages`。每条信息包含 `part`、`line`、`column`、`length`、`code`、`text` 和 `fix`，语言由 `setErrorLanguage` 决定。显卡驱动的拒绝用代码 `DRIVER`，行号仍是你的源码行。第一个用到失败着色器的画面还会告知一次 `SHADER2D_COMPILE_FAILED`：用 `play` 或 `createBrowserGame` 做的游戏由 `onWarning` 收到，`message` 里有着色器名、行、列和改法；用 `createEngine` 创建的 Engine 由 `onDiagnostic` 收到。
 
 `replaceSource({ fragment, vertex })` 在游戏运行时更换函数。所有画过旧程序的 Host 都编好新程序后才切换；新程序失败时一直保留旧的。声明不能这样更换。
 
@@ -67,6 +67,8 @@ enemy.setShaderParameter('progress', 0.4);
 按需渲染的游戏，只要舞台上有读取 `time` 的对象，或 `CustomFilter` 的字段在变，就会继续绘制。
 
 `prepareShaders2D(game, [material, filter])` 让 Host 在场景出现前编好程序，完成后逐个给出报告。不支持自定义着色器的 Host 会以 `SHADER2D_UNSUPPORTED` 拒绝。
+
+**`screen` 里有什么。** 读取 `screen` 的着色器，看到的是同一个分组里在它的对象之前画好的全部内容：可能是整个画面，也可能是外面最近一层带效果的分组的画面。滤镜看到的是自己这个分组背后的内容。只有用到这类着色器时，Host 才复制已画好的内容，而且只补上次复制之后画过的部分。紧挨着的几个读屏对象共用一份，所以彼此看不到对方。一帧最多复制 16 次，之后的对象读取本分组最近的一份。`game.host.getSharedStatus().resources.shaders` 给出复制次数（`screenCopies`）和读到旧副本的次数（`screenCopiesSkipped`），还有已编好的程序数、正在编译的程序数和被拒绝的着色器数。
 
 ## 白鹭 5 的滤镜
 
@@ -90,4 +92,4 @@ enemy.setShaderParameter('progress', 0.4);
 - 一次绘制有 `shader: { use, row, local }`：`row` 是它在 `shaderRows` 里的第一个向量，`local` 把帧里的一个单位换算到设了材质的节点。
 - 一个效果有 `shaders`：按顺序排列的滤镜，每个另有自己的 `padding`。
 
-不认识这些字段的 Host 按没有它们来绘制。认识的 Host 实现 `prepareShaders2D(shaders)`，并且在程序还没编好、或已被拒绝时，按普通画法绘制对象。
+不认识这些字段的 Host 按没有它们来绘制。认识的 Host 实现 `prepareShaders2D(shaders)`，并且在程序还没编好、或已被拒绝时，按普通画法绘制对象。它从不在画帧时编译；设备丢失并恢复后会重新编译；着色器在头几帧就让设备丢失的，会被停用。

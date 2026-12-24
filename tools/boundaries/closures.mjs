@@ -2578,6 +2578,17 @@ for (const file of [
   'dist/web/shared/sharedLayerLedger2D.d.ts'
 ])
   currentSceneLiteralClosure['packages/engine/' + file] = [['static', './shared/sharedHostDeferred.js']];
+// Custom 2D shaders: the Host loads their templates and programs with the first frame that has one, and names the
+// types of that module. Which copies of the screen a frame makes is planned by a module without native calls.
+const screenReads = '../shared/sharedScreenReads2D.js',
+  customShading = '../../rendering/sharedShading2D.js';
+reviseClosureEdges('packages/engine/web/webgpu/WebGPUHost.ts', [
+  './webgpuShader2D.js',
+  screenReads,
+  customShading,
+  customShading
+]);
+reviseClosureEdges('packages/engine/dist/web/webgpu/WebGPUHost.js', [screenReads, customShading]);
 // Both Hosts keep their page textures by one private module of rules and accounts, which imports nothing. Its rules
 // take the place of the demand and the victims the WebGPU Host chose for itself.
 const pageResidency = '../shared/sharedPageResidency2D.js';
