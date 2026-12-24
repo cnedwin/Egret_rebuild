@@ -435,7 +435,8 @@ for (const file of ['packages/engine/web/webgl2/webgl2Native.ts', 'packages/engi
     (hasGLTiming ? timingCapture : ordinaryCapture) +
     'Object.defineProperty(captured,name,{value:' +
     (typed ? '(...args:unknown[]):unknown=>' : '(...args)=>') +
-    '{gate();const value=call(...args);' +
+    // The gate before a call may go by the state where synchronous code has asked already; the one after asks.
+    '{gate(true);const value=call(...args);' +
     pageWriteObservation +
     'gate();return value;}});}';
   if (
