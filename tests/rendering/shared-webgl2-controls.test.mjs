@@ -1315,6 +1315,20 @@ function glDeadlineClock(initial) {
   };
 }
 
+/**
+ * Lets the page of a Host run for so many seconds of a controlled clock: a second at a time, each seen by the Host as a
+ * running page sees it, in a poll of the fence it waits for.
+ */
+async function runPage(f, clock, from, seconds) {
+  const polls = () => f.events.filter(row => row[0] === 'clientWaitSync').length;
+  for (let second = 1; second <= seconds; second++) {
+    const before = polls();
+    clock.advance(from + 1000 * second);
+    await until(() => polls() > before, 'the Host looks at its fence again');
+  }
+  return from + 1000 * seconds;
+}
+
 test('GL G13 UNIT a distinct loss during restore rejects the old readiness and starts one new bounded attempt', {
   timeout: 2000
 }, async () => {
@@ -1370,7 +1384,7 @@ test('GL G13 UNIT a distinct loss during restore rejects the old readiness and s
 
 test(
   'GL G14 UNIT an already-signaled fence cannot publish success after the unchanged sync deadline',
-  { timeout: 1000 },
+  { timeout: 5000 },
   async () =>
     author(async a => {
       const f = glPorts(),
@@ -1383,12 +1397,16 @@ test(
             value => ({ value }),
             error => ({ error })
           );
+        f.autoSignal = false;
         h.renderSharedFrame(a.frame());
         const idleOutcome = h.whenIdle().then(
           () => ({}),
           error => ({ error })
         );
-        clock.advance(31001);
+        const now = await runPage(f, clock, 1000, 29);
+        assert.equal(h.getStatus().state, 'active', 'a second is left');
+        f.signalAll();
+        clock.advance(now + 1000);
         assert.ok(code('SYNC_TIMEOUT')((await ticketOutcome).error));
         assert.ok(code('SYNC_TIMEOUT')((await idleOutcome).error));
         assert.equal(f.events.filter(row => row[0] === 'getBufferSubData').length, 0);
@@ -1403,7 +1421,7 @@ test(
 
 test(
   'GL G15 UNIT crossing the sync deadline during extraction rejects before readback publication',
-  { timeout: 1000 },
+  { timeout: 5000 },
   async () =>
     author(async a => {
       const f = glPorts(),
@@ -1416,18 +1434,21 @@ test(
             value => ({ value }),
             error => ({ error })
           );
+        f.autoSignal = false;
         h.renderSharedFrame(a.frame());
         const idleOutcome = h.whenIdle().then(
           () => ({}),
           error => ({ error })
         );
+        const now = await runPage(f, clock, 1000, 29);
         let extracted = false;
         f.onCall = name => {
           if (name === 'getBufferSubData') {
             extracted = true;
-            clock.advance(31001);
+            clock.advance(now + 1000);
           }
         };
+        f.signalAll();
         assert.ok(code('SYNC_TIMEOUT')((await ticketOutcome).error));
         assert.ok(code('SYNC_TIMEOUT')((await idleOutcome).error));
         assert.equal(extracted, true, 'exercise the later publication checkpoint');
@@ -1440,6 +1461,110 @@ test(
         await h.close().catch(error => assert.ok(code('CLOSE_UNSAFE')(error)));
       }
     })
+);
+
+// Break caught: a game whose page was stopped for half a minute, as by a phone call or a computer put to sleep, with a
+// frame at the GPU ended with WEBGL2_SYNC_TIMEOUT when its player came back.
+for (const finished of [true, false])
+  test(
+    'GL G15A UNIT a page stopped for an hour goes on, its frame ' +
+      (finished ? 'finished meanwhile' : 'finished after it is back'),
+    { timeout: 5000 },
+    async () =>
+      author(async a => {
+        const f = glPorts(),
+          h = createSharedWebGL2Host({ canvas: f.canvas });
+        const clock = glDeadlineClock(1000);
+        try {
+          await h.start();
+          f.autoSignal = finished;
+          h.renderSharedFrame(a.frame());
+          clock.advance(3601000);
+          if (!finished) {
+            await runPage(f, clock, 3601000, 25);
+            assert.equal(h.getStatus().pendingFrames, 1);
+            f.signalAll();
+          }
+          await h.whenIdle();
+          assert.equal(h.getStatus().state, 'active');
+          assert.equal(h.getStatus().firstFailure, null);
+          f.autoSignal = true;
+          h.renderSharedFrame(a.frame());
+          await h.whenIdle();
+          assert.equal(h.getStatus().lastSerial, 2);
+        } finally {
+          clock.restore();
+          f.signalAll();
+          await h.close();
+        }
+      })
+  );
+
+test(
+  'GL G15B UNIT the time a page is out of view does not count toward the sync deadline',
+  { timeout: 5000 },
+  async () =>
+    author(async a => {
+      const f = glPorts();
+      f.canvas.ownerDocument = { visibilityState: 'visible' };
+      const h = createSharedWebGL2Host({ canvas: f.canvas });
+      const clock = glDeadlineClock(1000);
+      try {
+        await h.start();
+        f.autoSignal = false;
+        h.renderSharedFrame(a.frame());
+        const idleOutcome = h.whenIdle().then(
+          () => ({}),
+          error => ({ error })
+        );
+        let now = await runPage(f, clock, 1000, 20);
+        f.canvas.ownerDocument.visibilityState = 'hidden';
+        now = await runPage(f, clock, now, 40);
+        assert.equal(h.getStatus().state, 'active', 'forty seconds out of view are not waited');
+        f.canvas.ownerDocument.visibilityState = 'visible';
+        now = await runPage(f, clock, now, 9);
+        assert.equal(h.getStatus().state, 'active', 'twenty-nine seconds in view');
+        clock.advance(now + 1000);
+        assert.ok(code('SYNC_TIMEOUT')((await idleOutcome).error), 'and the thirtieth is the last');
+        assert.equal(h.getStatus().state, 'failed');
+      } finally {
+        clock.restore();
+        f.signalAll();
+        await h.close().catch(error => assert.ok(code('CLOSE_UNSAFE')(error)));
+      }
+    })
+);
+
+// Break caught: a browser gives a lost context back when its page is seen again. A game whose context was lost while
+// its player was in another app for longer than the restoration deadline could not go on.
+test('GL G15C a context lost out of view is waited for until the page is seen again', { timeout: 5000 }, async () =>
+  author(async a => {
+    const f = glPorts();
+    f.canvas.ownerDocument = { visibilityState: 'hidden' };
+    const h = createSharedWebGL2Host({ canvas: f.canvas, restoreTimeoutMs: 40 });
+    try {
+      await h.start();
+      h.renderSharedFrame(a.frame());
+      await h.whenIdle();
+      f.lose();
+      const ready = h.whenReady();
+      await new Promise(resolve => setTimeout(resolve, 200));
+      assert.equal(h.getStatus().state, 'lost', 'five times the deadline have passed out of view');
+      f.canvas.ownerDocument.visibilityState = 'visible';
+      f.restore();
+      await ready;
+      assert.equal(h.getStatus().state, 'active');
+      h.renderSharedFrame(a.frame());
+      await h.whenIdle();
+      f.lose();
+      const refused = h.whenReady();
+      await assert.rejects(refused, code('RESTORE_TIMEOUT'), 'in view the deadline holds');
+      assert.equal(h.getStatus().state, 'failed');
+    } finally {
+      f.signalAll();
+      await h.close();
+    }
+  })
 );
 
 test(

@@ -1,4 +1,5 @@
 import type { CancellationSignal } from '@egret/contracts';
+import { AwakeWait } from '../shared/awakeWait.js';
 import type { SharedDeviceSessionStatus, SharedHostResourceStatus } from '../shared/sharedDeviceSession.js';
 import {
   addResourceTotal,
@@ -708,7 +709,7 @@ class WebGPUHostImplementation {
     | {
         barrier: ReturnType<typeof deferred<void>>;
         actual: Promise<void>;
-        deadline: number;
+        wait: AwakeWait;
         failure: EgretError | undefined;
         cancelled: boolean;
         cancelTimer: (() => void) | undefined;
@@ -1314,7 +1315,7 @@ class WebGPUHostImplementation {
     }
   }
   private checkRecoveryDeadline(attempt: NonNullable<WebGPUHostImplementation['recoveryAttempt']>): void {
-    if (this.recoveryAttempt !== attempt || attempt.cancelled || this.now() < attempt.deadline) return;
+    if (this.recoveryAttempt !== attempt || attempt.cancelled || !attempt.wait.isOver()) return;
     attempt.cancelled = true;
     this.state = 'failed';
     const failure = error('WEBGPU_RECOVERY_TIMEOUT');
@@ -1384,13 +1385,19 @@ class WebGPUHostImplementation {
       const attempt = {
         barrier,
         actual: Promise.resolve(),
-        deadline: this.now() + recovery.timeoutMs,
+        wait: new AwakeWait(this.surface, recovery.timeoutMs, () => this.now()),
         failure: undefined as EgretError | undefined,
         cancelled: false,
         cancelTimer: undefined as (() => void) | undefined
       };
       this.recoveryAttempt = attempt;
-      attempt.cancelTimer = this.ownedTimeout(() => this.checkRecoveryDeadline(attempt), recovery.timeoutMs);
+      const watch = (): void => {
+        attempt.cancelTimer = this.ownedTimeout(() => {
+          this.checkRecoveryDeadline(attempt);
+          if (this.recoveryAttempt === attempt && !attempt.cancelled) watch();
+        }, attempt.wait.nextLookMs);
+      };
+      watch();
       const gate = (): void => {
         this.checkRecoveryDeadline(attempt);
         if (attempt.cancelled || this.state !== 'restoring') throw this.stateError();

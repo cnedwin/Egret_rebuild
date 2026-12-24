@@ -113,7 +113,9 @@ Host 请求 `canvas.getContext('webgl2', {alpha:true, premultipliedAlpha:true, a
 
 重入 stop/close 后，已经返回的 pending startup promise 保持身份但必须拒绝；之后的 start 按当前状态处理。`whenReady` 不是 async 方法，返回存储的 promise：starting 时是 startup promise，active 时为该代唯一 resolved promise，失效/恢复期间为该循环唯一 promise。New 和终态拒绝对应错误。调用不会增加 Host waiter 列表、逐调用 listener/timer，也不会启动恢复。调用者自行添加的 promise reactions 仍是调用者状态。
 
-恢复只拥有一个单调 deadline 和至多一个 timer。`restoreTimeoutMs` 包括等待事件、旧 CPU 静止和重建。每个恢复执行点及最终 active 发布前都检查时间和 lifecycle epoch。JavaScript 暂停可能延迟拒绝送达，但不能授权迟到成功。循环结束后释放 timer 和 continuation。固定内部 30,000 ms fence deadline 使用同一规则；这是等待策略，不是性能保证。
+恢复只拥有一个单调 deadline 和至多一个 timer。`restoreTimeoutMs` 包括等待事件、旧 CPU 静止和重建。每个恢复执行点及最终 active 发布前都检查时间和 lifecycle epoch。循环结束后释放 timer 和 continuation。固定内部 30,000 ms fence deadline 使用同一规则；这是等待策略，不是性能保证。
+
+两个 deadline 都只计算页面在运行且可见的时间。Host 至少每秒查看一次等待；每次查看只加上距上次查看的时间，最多一秒，canvas 所在文档为 `hidden` 时不加。玩家切到别的应用后手机会停住页面，浏览器只把丢失的上下文还给可见的页面，电脑休眠时一切都停下：这些时间不算等待，玩家回来后游戏接着运行。在计入的时间内，deadline 不会移动，迟到的结果也绝不发布。
 
 `whenIdle` 快照调用时已接受的 record 与调用时的 Host 状态。它等待这些 record 的清理并报告失败，不加入后续工作或未来 generation。快照包含受失效影响的待决 record 时，即使恢复先完成也会拒绝；已经 idle 时取得的空快照不必因后续失效而改为拒绝。新的 active 快照可以成功，不被历史 firstFailure 永久污染。Lost/restoring 快照在既有清理结束后拒绝对应调用时 context 状态。
 
