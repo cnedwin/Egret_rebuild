@@ -643,3 +643,31 @@ test('a frame that needs more than 16 copies of the screen is drawn, and that is
     { onDiagnostic: diagnostic => told.push(diagnostic) }
   );
 });
+
+test('an error of a frame before it copies the screen at another size leaves nothing unknown', async () => {
+  let seen;
+  await using(async ({ f, host, engine, scope, add, draw }) => {
+    seen = host;
+    const shader = createShader2D({
+      name: 'behind',
+      fragment: 'vec4 customFragment(vec4 color, vec2 uv) { return texture(screen, screenUv); }'
+    });
+    add();
+    add(4).material = createShaderMaterial2D(scope, { shader });
+    await prepare(host, scope, shader);
+    await draw();
+    // Every object the second size takes is there but the copy, so nothing asks before it.
+    f.onCall = name => {
+      if (name !== 'drawArrays') return;
+      f.onCall = undefined;
+      f.errors.push(1282);
+    };
+    assert.throws(
+      () => host.renderSharedFrame(engine.captureSharedFrame({ width: 12, height: 16 })),
+      error => error.code === 'WEBGL2_VALIDATION'
+    );
+    await host.whenIdle().catch(() => {});
+    assert.equal(host.getStatus().state, 'failed');
+  });
+  assert.equal(seen.getStatus().cleanupOutcome, 'safe');
+});

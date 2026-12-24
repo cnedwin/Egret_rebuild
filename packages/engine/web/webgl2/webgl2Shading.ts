@@ -734,6 +734,8 @@ export class SharedWebGL2Shading {
     const gl = native.gl;
     let screen = this.#screens.get(depth);
     if (screen !== undefined && (screen.width !== width || screen.height !== height)) {
+      // An error of the frame so far would be taken for one of the deletion, and the Host could not close safely.
+      native.check();
       this.#releaseScreen(depth, screen);
       screen = undefined;
     }
