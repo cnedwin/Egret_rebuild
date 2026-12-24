@@ -11,6 +11,13 @@
 
 #include "AudioBindings.h"
 
+/** What the page measured of the surface, in pixels. The insets are left, top, right and bottom. */
+struct SurfaceMeasure {
+    uint32_t revision, width, height;
+    double density;
+    double insets[4];
+};
+
 struct HarmonyAssetRead {
     uint32_t id;
     std::string resource;
@@ -22,7 +29,8 @@ public:
     JsScene(const JsScene&) = delete;
     JsScene& operator=(const JsScene&) = delete;
     ~JsScene();
-    void Open(const uint8_t* source, size_t length, const std::string& filesDirectory, HarmonyResources resources);
+    void Open(const uint8_t* source, size_t length, const std::string& filesDirectory, HarmonyResources resources, bool fillsWindow);
+    void Viewport(const SurfaceMeasure& measured);
     void Advance(double elapsedMs);
     bool Ready(uint32_t& width, uint32_t& height);
     using ApplyPage = std::function<int32_t(uint32_t, uint32_t, uint32_t, const uint8_t*, size_t, bool, bool, bool)>;

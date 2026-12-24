@@ -105,7 +105,7 @@ uint32_t JsScene::Unsigned(JSVM_Value value) {
     return result;
 }
 
-void JsScene::Open(const uint8_t* source, size_t length, const std::string& filesDirectory, HarmonyResources resources) {
+void JsScene::Open(const uint8_t* source, size_t length, const std::string& filesDirectory, HarmonyResources resources, bool fillsWindow) {
     if (vm_ || !source || !length || length > MAX_SCRIPT_BYTES) throw std::runtime_error("Invalid Harmony game bundle");
     try {
         std::call_once(vmInit, [&] {
@@ -151,6 +151,8 @@ void JsScene::Open(const uint8_t* source, size_t length, const std::string& file
                     Number(egret_renderer_world_program_prewarm_version())),"publish native program preparation capability");
         Require(OH_JSVM_SetNamedProperty(env_,global,"EgretHarmonyWorldSceneScaleVersion",
                     Number(egret_renderer_world_scene_scale_version())),"publish scene scale capability");
+        // A game may wait for its surface only where the page has said that it measures one.
+        Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonyViewportVersion", Number(fillsWindow ? 1 : 0)), "publish surface measure");
 #if defined(EGRET_HARMONY_JS_INSPECTOR) && EGRET_HARMONY_JS_INSPECTOR
         OH_JSVM_OpenInspector(env_, "127.0.0.1", 9229);
 #endif
@@ -463,6 +465,14 @@ std::string JsScene::AudioRequests() {
 
 void JsScene::AudioEnded(uint32_t id) {
     audio_.MediaEnded(id);
+}
+
+void JsScene::Viewport(const SurfaceMeasure& measured) {
+    Scope active(*this);
+    const JSVM_Value args[] = { Number(measured.revision), Number(measured.width), Number(measured.height), Number(measured.density),
+        Number(measured.insets[0]), Number(measured.insets[1]), Number(measured.insets[2]), Number(measured.insets[3]) };
+    Call("EgretHarmonyViewport", args, 8);
+    Require(OH_JSVM_PerformMicrotaskCheckpoint(vm_), "surface measure microtasks");
 }
 
 void JsScene::Pointer(const char* phase, int32_t id, double x, double y) {

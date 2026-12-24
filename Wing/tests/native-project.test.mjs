@@ -181,7 +181,8 @@ test('a game that fills its window asks for the whole surface of a player that t
   for (const fit of ["fit:'fixedWidth',", "fit:innerWidth>700?'expand':'contain',"])
     assert.deepEqual(await asked('android', fit), [true, true], fit);
   for (const fit of ['', "fit:'contain',"]) assert.deepEqual(await asked('android', fit), [undefined, false], fit);
-  for (const target of ['ios', 'harmonyos', 'pc'])
+  assert.deepEqual(await asked('harmonyos', "fit:'fixedWidth',"), [true, true]);
+  for (const target of ['ios', 'pc'])
     assert.deepEqual(await asked(target, "fit:'fixedWidth',"), [undefined, false], target);
 });
 

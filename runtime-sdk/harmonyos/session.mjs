@@ -5,6 +5,7 @@ import { createHarmonyNetworkMailbox } from './network-mailbox.mjs';
 import { createHarmonyMedia } from './raster.mjs';
 import { createHarmonyEditorMailbox } from './editor-mailbox.mjs';
 import { withSharedGameMedia } from '../project/shared-game-capabilities.mjs';
+import { checkViewport } from '../project/portable-viewport.mjs';
 
 function decodeProgramCatalog(encoded){
   if(typeof encoded!=='string'||encoded.length>65500||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded))
@@ -19,11 +20,47 @@ function decodeProgramCatalog(encoded){
   return bytes.buffer;
 }
 
+/** The surface as the page of the host measured it last. The page may do so at any time; a game follows between two frames. */
+function measuredSurface() {
+  let latest, arrived;
+  return {
+    get latest() { return latest; },
+    accept(value) {
+      const next = checkViewport(value, 'HarmonyOS');
+      if (latest && next.revision < latest.revision) throw Error('HarmonyOS viewport revision regressed');
+      if (latest?.revision === next.revision) return false;
+      latest = next;
+      arrived?.();
+      return true;
+    },
+    /** A game opens with the size of its surface, so it waits until the page has one to measure. */
+    first(signal) {
+      return new Promise((resolve, reject) => {
+        const settle = (finish, value) => {
+          clearTimeout(timer);
+          signal.removeEventListener('abort', stop);
+          arrived = undefined;
+          finish(value);
+        };
+        const stop = () => settle(reject, signal.reason);
+        const timer = setTimeout(() => settle(reject, Error('HarmonyOS measured viewport was not published')), 30000);
+        signal.addEventListener('abort', stop, {once:true});
+        arrived = () => settle(resolve, latest);
+        if (signal.aborted) stop();
+        else if (latest) arrived();
+      });
+    }
+  };
+}
+
 export function createHarmonySession(openGame, manifest = {}, saves, options = false, audio) {
-  const {networkEnabled = false, alphaMask = false, projectFrameVersion = 0, projectClipVersion = 0, projectTintVersion = 0, projectLayerVersion = 0,projectSrgbBlendVersion=0, advancedWorld3D = false, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, adaptiveAnisotropy = false, composableAdvancedTransparency = false, composableGlslHooks = false, composableTiledLights = false, composableSsao = false, composableCustomPost = false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false,nativeProgramPrewarm=false,composableSceneScale=false,composableIbl=false,composableAdvancedShadows=false,composableUvTransform=false,composableBillboards=false,composableLinearFog=false,composableSkyCube=false,composableWater=false,composableThinTransmission=false,segmentedGeometry=false} = typeof options === 'boolean' ? {networkEnabled:options} : options;
+  const {networkEnabled = false, dynamicViewport = false, textEditorPassword = false, alphaMask = false, projectFrameVersion = 0, projectClipVersion = 0, projectTintVersion = 0, projectLayerVersion = 0,projectSrgbBlendVersion=0, advancedWorld3D = false, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, adaptiveAnisotropy = false, composableAdvancedTransparency = false, composableGlslHooks = false, composableTiledLights = false, composableSsao = false, composableCustomPost = false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false,nativeProgramPrewarm=false,composableSceneScale=false,composableIbl=false,composableAdvancedShadows=false,composableUvTransform=false,composableBillboards=false,composableLinearFog=false,composableSkyCube=false,composableWater=false,composableThinTransmission=false,segmentedGeometry=false} = typeof options === 'boolean' ? {networkEnabled:options} : options;
   let published;
   let closing;
   let layout;
+  // What the game has been told of its surface, and the EGL generation that drew its last frame.
+  let viewport, captureEpoch;
+  const surface = measuredSurface(), viewportService = Object.freeze({get current() { return viewport; }});
   const reads = createHarmonyAssetReads(manifest, (id, status) => scene.textResult(id, status));
   const network = networkEnabled ? createHarmonyNetworkMailbox((id, ok) => scene.hostResult(id, ok)) : undefined;
   const editor = createHarmonyEditorMailbox((id,ok)=>scene.hostResult(id,ok),event=>scene.editorEvent(event));
@@ -80,18 +117,35 @@ export function createHarmonySession(openGame, manifest = {}, saves, options = f
       (published ??= []).push({ slot, release: true });
       return true;
     }
-  }, host => openGame(withSharedGameMedia(host,createHarmonyMedia(globalThis.EgretHarmonyRaster,host),{
-    // The whole-run contract includes graphemes, unlike the narrower glyph
-    // and explicit prepared-page paths which still work without Segmenter.
-    runRasterAvailable:typeof globalThis.Intl?.Segmenter === 'function'
-  })), 'HarmonyOS', {
-    advanced2D:true,alphaMask,staticLayers:layersAdmitted,staticLayersWorldHud:layersAdmitted&&projectLayerVersion>=2,srgbBlend:Number.isInteger(projectSrgbBlendVersion)&&projectSrgbBlendVersion>=1,spineTintScreen:Number.isInteger(projectFrameVersion)&&projectFrameVersion>=8&&Number.isInteger(projectTintVersion)&&projectTintVersion>=1,affineClip:Number.isInteger(projectFrameVersion)&&projectFrameVersion>=7&&Number.isInteger(projectClipVersion)&&projectClipVersion>=1,atomicPageReplacement:false,advancedWorld3D,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,adaptiveAnisotropy,composableAdvancedTransparency,composableGlslHooks,composableTiledLights,composableSsao,composableCustomPost,composableLargeInstances,composableHdrInstances,compressedEtc2,composableSceneScale,composableIbl,composableAdvancedShadows,composableUvTransform,composableBillboards,composableLinearFog,composableSkyCube,composableWater,composableThinTransmission,segmentedGeometry,
+  }, async host => {
+    if (dynamicViewport) viewport = await surface.first(host.signal);
+    return openGame(withSharedGameMedia(host,{...createHarmonyMedia(globalThis.EgretHarmonyRaster,host),
+      ...(dynamicViewport && {viewport:viewportService})},{
+      // The whole-run contract includes graphemes, unlike the narrower glyph
+      // and explicit prepared-page paths which still work without Segmenter.
+      runRasterAvailable:typeof globalThis.Intl?.Segmenter === 'function'
+    }));
+  }, 'HarmonyOS', {
+    dynamicViewport,advanced2D:true,alphaMask,staticLayers:layersAdmitted,staticLayersWorldHud:layersAdmitted&&projectLayerVersion>=2,srgbBlend:Number.isInteger(projectSrgbBlendVersion)&&projectSrgbBlendVersion>=1,spineTintScreen:Number.isInteger(projectFrameVersion)&&projectFrameVersion>=8&&Number.isInteger(projectTintVersion)&&projectTintVersion>=1,affineClip:Number.isInteger(projectFrameVersion)&&projectFrameVersion>=7&&Number.isInteger(projectClipVersion)&&projectClipVersion>=1,atomicPageReplacement:false,advancedWorld3D,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,adaptiveAnisotropy,composableAdvancedTransparency,composableGlslHooks,composableTiledLights,composableSsao,composableCustomPost,composableLargeInstances,composableHdrInstances,compressedEtc2,composableSceneScale,composableIbl,composableAdvancedShadows,composableUvTransform,composableBillboards,composableLinearFog,composableSkyCube,composableWater,composableThinTransmission,segmentedGeometry,
     sharedGameCapabilities:['world3d','world3d.skinning','world3d.residentGeometry','world3d.streamGeometry','host.textEditor',
+      ...(textEditorPassword ? ['host.textEditorPassword'] : []),
       ...(networkEnabled ? ['network'] : []),...(advancedWorld3D ? ['world3d.advanced'] : []),...(nativeProgramPrewarm?['world3d.nativeProgramPrewarm']:[])]
   });
   const opening = scene.start().then(result => { layout = result; return result; });
+  /** Before a frame: retires one that a lost EGL generation never showed, and gives the game the surface as it is now. */
+  function follow(epoch) {
+    if (captureEpoch !== undefined && epoch !== captureEpoch) scene.retireFrame();
+    captureEpoch = epoch;
+    const former = viewport;
+    if (surface.latest.revision === former.revision) return;
+    viewport = surface.latest;
+    try { layout = scene.resize(viewport); }
+    catch (error) { viewport = former; throw error; }
+  }
   return Object.freeze({
     ready: opening,
+    get layout() { return layout; },
+    viewport: value => dynamicViewport && !closing && surface.accept(value),
     programRequests(){return [...programJobs.values()].filter(job=>job.response===undefined);},
     programResult(id,count){const job=programJobs.get(id);if(!job||job.response!==undefined)return false;const ok=Number.isInteger(count)&&count>=8;job.response=ok?JSON.stringify({preparedPrograms:count}):'Native program preparation failed';scene.hostResult(id,ok);return true;},
     layerRequests(){return [...layerJobs.values()].filter(job=>job.response===undefined);},
@@ -137,6 +191,7 @@ export function createHarmonySession(openGame, manifest = {}, saves, options = f
     },
     frame(index, epoch, previous) {
       if (!layout || closing) throw Error('Harmony session unavailable');
+      if (dynamicViewport) follow(epoch);
       try {
         const packet = scene.frame(index, epoch, previous);
         // Ordinary frames cross as one ArrayBuffer. Only a changed ownership
@@ -156,10 +211,16 @@ export function createHarmonySession(openGame, manifest = {}, saves, options = f
     },
     pointer(type, id, x, y) {
       if (!layout || closing) return false;
-      return scene.touch(type, id, x, y, layout.width, layout.height);
+      if (!dynamicViewport) return scene.touch(type, id, x, y, layout.width, layout.height);
+      // The page gives places in units of the surface. One on a surface that the game has yet to hear of is nowhere on its stage.
+      return surface.latest.revision === viewport.revision && scene.touch(type, id, x, y, viewport.width, viewport.height);
     },
     cancelPointers() { scene.cancelTouches(); },
-    pause() { editor.pause(); scene.pause(); },
+    pause() {
+      editor.pause();
+      if (dynamicViewport) scene.retireFrame();
+      scene.pause();
+    },
     resume() { editor.resume(); scene.resume(); },
     close() {
       closing ??= scene.close().finally(() => { editor.close();programJobs.clear();layerJobs.clear();layerRestore=undefined;layout = undefined; });

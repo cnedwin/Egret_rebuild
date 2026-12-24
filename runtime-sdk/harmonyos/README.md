@@ -119,6 +119,16 @@ At this profile boundary:
 - On surface recreation the host uploads each declared page and rebuilds the mip chain for a page marked `worldColor: true`. The next frame includes the full 3D scene. The shared renderer owns its per-surface color/depth targets and draws the HUD last.
 - The streamed profile accepts E3G1 geometry batches and E3D7 draws with normal and metallic/roughness maps, vertex colors and emissive color. Extended lighting and advanced mixed World3D overlays are available with the optional generalized GLES profile described below. Networking, package audio and native raster are separate host services. Egret 5 compatibility and device frame-pacing qualification remain open.
 
+## A game that fills the window
+
+`"dynamicViewport": true` in `project.json` gives a game the whole window, instead of the shape of its stage between bars. The app puts its system bars away and lays its page out under them. The page measures the surface, and what bars, a cutout and the navigation indicator cover of it. The game opens with that measure in `host.viewport.current`, in units of the screen (vp). When the window takes another size, as when a phone unfolds or two apps share the screen, the game takes the new measure in `resize(viewport)` before its next frame. A touch on a surface whose size the game has not drawn yet is dropped. What a game has to supply is the same as for [the Android player](../../knowledge-base/en/docs/runtime-sdk-android-parity.md#optional-native-dynamic-viewport-and-first-frame-acknowledgement). A Wing game supplies it by itself and asks for the window with its `fit`.
+
+```sh
+node --test runtime-sdk/harmonyos/viewport.test.mjs
+```
+
+This runs the arithmetic of the actual page and the session of the host. What a phone reports for its cutout, a fold or a split screen has not been checked on a device.
+
 ## Standalone advanced 2D
 
 The same standalone `openGame(host)` contract accepts opaque project frames with the shared GLES3 renderer. EGR3 carries trimmed and rotated atlas regions, EGR4 interleaves indexed textured meshes with quads in paint order, EGR5 adds supported multiply/add blending, linear filtering and per-vertex color, and EGR6 brackets supported isolated subtree effects such as color matrices and glow. Ordinary EGR2 captures retain their preceding path. A mixed World3D scene continues to require a transparent EGR2 overlay. The renderer uses the existing 2 MiB per-packet, page count and page-byte limits.
