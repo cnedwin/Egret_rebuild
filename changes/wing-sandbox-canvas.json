@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Wing · Let the WeChat sandbox check run games that paint their own pictures",
+    "body": "The check that Wing runs on a WeChat or Douyin package before it is uploaded lacked some usual methods of a 2D canvas: gradients, clipping, dashed lines, Bézier curves, patterns and new image data. A game that painted a picture of its own with them while it started was reported as broken. The check has these methods now. Packages themselves are unchanged."
+  },
+  "zh": {
+    "title": "Wing · 微信沙盒检查能运行自己画图的游戏",
+    "body": "Wing 在上传前会先在沙盒里试跑微信和抖音的包，但沙盒里的 2D 画布少了一些常用方法：渐变、裁剪、虚线、贝塞尔曲线、平铺图案和新建像素数据。游戏启动时如果用它们自己画图，就会被误报成有错。现在沙盒里有了这些方法。导出的包本身没有变化。"
+  }
+}

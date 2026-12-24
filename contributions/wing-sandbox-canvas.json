@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/wing-sandbox-canvas.json",
+      "originRole": "First-party bilingual changelog entry for the 2D canvas of the mini-game sandbox check. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

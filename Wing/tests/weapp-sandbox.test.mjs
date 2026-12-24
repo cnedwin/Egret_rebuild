@@ -210,6 +210,44 @@ test('a failed, absent or repeated subpackage callback cannot start the game by 
   }
 });
 
+test('a game that paints a picture of its own while it starts passes the sandbox', async t => {
+  const projectDir = temporaryGame(t);
+  fs.writeFileSync(
+    path.join(projectDir, 'src/main.ts'),
+    `
+    import { wingPlay } from '@egret/wing/runtime';
+    const canvas = document.createElement('canvas'),
+      pen = canvas.getContext('2d')!;
+    canvas.width = canvas.height = 8;
+    for (const ground of [pen.createLinearGradient(0, 0, 8, 0), pen.createRadialGradient(4, 4, 0, 4, 4, 4)]) {
+      ground.addColorStop(0, '#ffffff');
+      ground.addColorStop(1, '#204060');
+      pen.fillStyle = ground;
+      pen.fillRect(0, 0, 8, 8);
+    }
+    pen.save();
+    pen.beginPath();
+    pen.rect(1, 1, 6, 6);
+    pen.clip();
+    pen.setLineDash([2, 1]);
+    pen.moveTo(0, 4);
+    pen.bezierCurveTo(2, 0, 6, 8, 8, 4);
+    pen.arcTo(8, 8, 4, 8, 2);
+    pen.stroke();
+    pen.restore();
+    pen.fillStyle = pen.createPattern(canvas, 'repeat')!;
+    const dots = pen.createImageData(2, 3);
+    if (dots.data.length !== 24 || pen.createImageData(dots).height !== 3) throw Error('image data');
+    pen.putImageData(dots, 0, 0);
+    await wingPlay({ width: 360, height: 640, async setup(game, wing) {
+      await game.image(wing.asset('light'), { x: 100, y: 100, width: 60, height: 60 });
+    } });
+  `
+  );
+  const report = await verify(exportWechatMiniGameZip({ ...options, projectDir }));
+  assert.equal(report.ok, true, JSON.stringify(report));
+});
+
 test('preflight rejects incomplete exports, stalled games and errors after startup', async t => {
   const files = unzipSync(exportWechatMiniGameZip({ ...options, projectDir: temporaryGame(t) }));
   const broken = async changes => {

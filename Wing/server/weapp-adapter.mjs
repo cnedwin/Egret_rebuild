@@ -1335,7 +1335,16 @@ async function runWeappSandbox(zipBuffer, platform) {
       moveTo() {},
       lineTo() {},
       quadraticCurveTo() {},
+      bezierCurveTo() {},
       arc() {},
+      arcTo() {},
+      rect() {},
+      clip() {},
+      setLineDash() {},
+      getLineDash: () => [],
+      createLinearGradient: () => ({ addColorStop() {} }),
+      createRadialGradient: () => ({ addColorStop() {} }),
+      createPattern: () => ({}),
       fill() {},
       stroke() {},
       fillText() {},
@@ -1359,6 +1368,10 @@ async function runWeappSandbox(zipBuffer, platform) {
       },
       getImageData(_x, _y, w, h) {
         return { width: w, height: h, data: new Uint8ClampedArray(Math.max(4, w * h * 4)) };
+      },
+      createImageData(w, h) {
+        const [width, height] = typeof w === 'object' ? [w.width, w.height] : [w, h];
+        return { width, height, data: new Uint8ClampedArray(width * height * 4) };
       },
       putImageData() {}
     };
