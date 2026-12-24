@@ -103,6 +103,7 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
     ids = new Set(assets.slots.map(one => one.id)),
     taken = new Set(),
     known = new Set(),
+    redrawn = [],
     atlases = readAtlases(resources, owner),
     stems = new Set(assets.armatures.map(one => `${folderOf(one.file)}/${stemOf(one.file)}`));
   // JSON goes first: the binary form of the same skeleton says sizes with two digits after the point.
@@ -171,6 +172,7 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
     }
     for (const file of [one.file, ...sheets.flatMap(({ file, picture }) => [file, picture])]) assets.carried.add(file);
     for (const [at, text] of made.remarks) problems.push(`${sheets[at].picture}: ${text}`);
+    redrawn.push(...made.redrawn.map(({ at, ...bytes }) => ({ ...bytes, picture: sheets[at].picture })));
     for (const actor of made.actors) {
       const { animations, _wingBonesMeta } = JSON.parse(made.files.get(actor.file)),
         { clips, displays, cues = {} } = _wingBonesMeta.dragonBones,
@@ -197,15 +199,29 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
       });
     }
   }
+  const firstOf = names => names.slice(0, 5).join(', ') + (names.length > 5 ? ' …' : '');
+  // A game may have hundreds of them, and there is nothing to do about any.
+  if (redrawn.length) {
+    const names = firstOf(redrawn.map(one => one.picture)),
+      [before, after] = ['before', 'after'].map(key =>
+        Math.ceil(redrawn.reduce((sum, one) => sum + one[key], 0) / 1024)
+      );
+    problems.push(
+      say(
+        `${redrawn.length} pictures of armatures had a palette or carried other data, and are written anew as 8-bit RGBA: they look the same, and take ${after} KB instead of ${before} KB. ${names}`,
+        `有 ${redrawn.length} 张龙骨图集是压缩过的调色板图片（或带了别的附加数据），白鹭 7 不直接读，已经重写成 8 位 RGBA：画面不变，一共从 ${before} KB 变成 ${after} KB。${names}`
+      )
+    );
+  }
   const spare = [...resources.items.values()]
     .filter(one => one.holds === 'bones-atlas' && !taken.has(one.file))
     .map(one => one.file);
   if (spare.length) {
-    const names = spare.slice(0, 5).join(', ') + (spare.length > 5 ? ' …' : '');
+    const names = firstOf(spare);
     problems.push(
       say(
-        `${spare.length} atlases of armatures have no skeleton that could be read, and neither they nor their pictures came along: ${names}. What is read is JSON and .dbbin from the resource list. Export those that are packed in an archive anew.`,
-        `有 ${spare.length} 份龙骨图集没有找到能读的骨架，图集和图片都没有带来：${names}。能读的是资源清单里的 JSON 和 .dbbin 骨架；打在压缩包里的，请重新导出。`
+        `${spare.length} atlases of armatures have no skeleton that could be read, and neither they nor their pictures came along: ${names}. What is read is JSON and .dbbin from the resource list. Put a skeleton that lies elsewhere beside its atlas and name it in the list, export those that are packed in an archive anew, and begin again.`,
+        `有 ${spare.length} 份龙骨图集没有找到能读的骨架，图集和图片都没有带来：${names}。能读的是资源清单里的 JSON 和 .dbbin 骨架。骨架放在别处的，请放到图集旁边并写进资源清单；打在压缩包里的，请重新导出。然后重新开始。`
       )
     );
   }

@@ -2,10 +2,10 @@
   "date": "2026-12-24",
   "en": {
     "title": "`egret-migrate` says what is wrong with a command, and `rewrite` keeps out of the old project",
-    "body": "A misspelled command and a missing option were answered with the usage of all commands in one line. Now the message names the command or the option and gives the usage of that command alone. The code is still `MIGRATE_ARGUMENTS`. `rewrite` refuses an `--out` inside the old project, as `port` does, and `study` says so with its own code `STUDY_OUTPUT`. `rewrite` also refuses a `--study` of another game, which it used to take and then fill the ledger and the pictures from the wrong game. In the gallery of a new project, a long name keeps clear of the buttons on a narrow stage. The README of the package names particles, Tiled maps and the ranking of friends among what is converted."
+    "body": "A misspelled command and a missing option were answered with the usage of all commands in one line. Now the message names the command or the option and gives the usage of that command alone. The code is still `MIGRATE_ARGUMENTS`. `rewrite` refuses an `--out` inside the old project, as `port` does, and `study` says so with its own code `STUDY_OUTPUT`. `rewrite` also refuses a `--study` of another game, which it used to take and then fill the ledger and the pictures from the wrong game. In the gallery of a new project, a long name keeps clear of the buttons on a narrow stage. Atlases of armatures that are written anew are told in one line, where a large game had one for each of hundreds, and the line about atlases without a skeleton says what to do with skeletons that lie outside the resource list. The README of the package names particles, Tiled maps and the ranking of friends among what is converted."
   },
   "zh": {
     "title": "`egret-migrate` 说清命令哪里写错了，`rewrite` 不再写进旧工程",
-    "body": "以前命令拼错或少写参数，得到的是挤在一行里的全部命令用法。现在会写明是哪条命令、缺哪个参数，只给出这条命令的用法，诊断码仍是 `MIGRATE_ARGUMENTS`。`--out` 在旧工程里面时，`rewrite` 会像 `port` 一样拒绝；`study` 也改用自己的诊断码 `STUDY_OUTPUT` 说明。`--study` 是另一款游戏的结果时也会拒绝；以前会照样建出工程，台账和图片却来自另一款游戏。舞台较窄时，新工程图廊里较长的界面名不再被两边的按钮压住。包里的 README 写明粒子、Tiled 地图和微信好友排行也在转换范围内。"
+    "body": "以前命令拼错或少写参数，得到的是挤在一行里的全部命令用法。现在会写明是哪条命令、缺哪个参数，只给出这条命令的用法，诊断码仍是 `MIGRATE_ARGUMENTS`。`--out` 在旧工程里面时，`rewrite` 会像 `port` 一样拒绝；`study` 也改用自己的诊断码 `STUDY_OUTPUT` 说明。`--study` 是另一款游戏的结果时也会拒绝；以前会照样建出工程，台账和图片却来自另一款游戏。舞台较窄时，新工程图廊里较长的界面名不再被两边的按钮压住。重写过的龙骨图集合成一条提示，以前大型游戏会有几百条；没有找到骨架的图集，提示里写明了骨架放在资源清单以外时怎么办。包里的 README 写明粒子、Tiled 地图和微信好友排行也在转换范围内。"
   }
 }
