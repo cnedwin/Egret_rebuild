@@ -211,6 +211,9 @@ async function run(host, services, {width,height,mode,background = 0,start}, wor
 
   async function startFlat(options) {
     let screen;
+    const {pixelRatio:asked,wholeScale} = options;
+    // `'screen'` counts the pixels that a page shows of a unit. Here it is the density of the player, as if nothing were asked.
+    const pixelRatio = wholeScale ? asked ?? 1 : asked === undefined || asked === 'screen' ? density : asked;
     fitStage = () => {
       screen = planStage(options);
       if (host.viewport === undefined) return;
@@ -249,7 +252,7 @@ async function run(host, services, {width,height,mode,background = 0,start}, wor
       try { await options.setup?.(game); }
       catch (error) { setupFailure = {error}; throw error; }
     }
-    return createPlaySession({...options,setup,pixelRatio:options.pixelRatio ?? (options.wholeScale ? 1 : density)},{
+    return createPlaySession({...options,setup,pixelRatio},{
       game, surface, events:surface, storage:services.storage,
       createLoop:pump.createLoop, mixer:hostPorts.audio, ...(desk && {pointer:'fine'}),
       measureTextInk(lines,{family,size,weight,italic}) {
