@@ -85,6 +85,16 @@ test('an Android player takes a page once, has it again after its context, and t
   assert.deepEqual(log.filter(line=>line.startsWith('once')),['once 1']);
   assert.deepEqual([...pages.keys()].includes(1),true);
   assert.deepEqual(heard,['lost','critical','moderate',2,1,'lost']);
+  // The game gives what its next frame shows. A page that it does not give stays in no table: a frame that has a page
+  // without its pixels is never drawn.
+  table = [1,3,4].map(slot=>({slot,source:picture(2),width:2,height:2,pixels:()=>new Uint8Array(16)}));
+  project.restorePages();
+  assert.deepEqual([...pages.keys()].sort(),[1,3,4]);
+  table = table.slice(0,1);
+  log.length = 0;
+  project.restorePages();
+  assert.deepEqual([...pages.keys()],[1]);
+  assert.ok(log.indexOf('release 4') < log.indexOf('once 1'),log.join());
   await project.close();
   project.restorePages();
 });
