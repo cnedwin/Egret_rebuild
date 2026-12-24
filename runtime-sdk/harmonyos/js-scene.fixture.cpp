@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 
 #define JSVM_OK napi_ok
 #define JSVM_CDECL
@@ -142,6 +143,15 @@ JsScene::ApplyPage Pages(napi_value list) {
     };
 }
 
+/** Opens the scene. A host with senses of the phone gives their names last, and here there are none. */
+template <typename Open>
+void Start(Open open, const std::string& script, bool fillsWindow) {
+    const auto* bytes = reinterpret_cast<const uint8_t*>(script.data());
+    if constexpr (std::is_invocable_v<Open, JsScene&, const uint8_t*, size_t, std::string, HarmonyResources, bool, std::string>)
+        (scene.*open)(bytes, script.size(), "/data", {}, fillsWindow, "");
+    else (scene.*open)(bytes, script.size(), "/data", {}, fillsWindow);
+}
+
 /** A command of the test to the scene, by its name. What the scene throws is an error of the script that asked. */
 napi_value Command(napi_env caller, napi_callback_info info) {
     env = caller;
@@ -150,10 +160,8 @@ napi_value Command(napi_env caller, napi_callback_info info) {
     napi_value result = nullptr;
     try {
         const std::string name = Text(args[0]);
-        if (name == "open") {
-            const std::string script = Text(args[1]);
-            scene.Open(reinterpret_cast<const uint8_t*>(script.data()), script.size(), "/data", {}, Flag(args[2]));
-        } else if (name == "advance") scene.Advance(Number(args[1]));
+        if (name == "open") Start(&JsScene::Open, Text(args[1]), Flag(args[2]));
+        else if (name == "advance") scene.Advance(Number(args[1]));
         else if (name == "ready") {
             uint32_t width = 0, height = 0;
             result = scene.Ready(width, height) ? Value(std::to_string(width) + "x" + std::to_string(height)) : Value(false);
