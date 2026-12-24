@@ -82,7 +82,11 @@ static BOOL readsChoice(NSDictionary *from, NSString *key, NSString *yes, NSStri
         local ? 2 : 0, premultiplied, tints, made->vertex != nil, made->filters, data, repeat, smooth];
     [_changed lock];
     BOOL taken = !_programs[@(number)] && _programs.count < MaxPrograms;
-    if (taken) _programs[@(number)] = made;
+    if (taken) {
+        _programs[@(number)] = made;
+        // The usual pipeline is built at once, and one for another blend when a draw first has it.
+        [self ask:number blend:made->filters ? EgretShaderFilter2D : 0];
+    }
     [_changed unlock];
     if (taken && [said[@"usesScreen"] isEqual:@YES]) _readsScreen = YES;
     return taken;

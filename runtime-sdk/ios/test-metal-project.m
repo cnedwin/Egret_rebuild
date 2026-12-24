@@ -1945,6 +1945,7 @@ static BOOL checkCustomShaders(NSString *root,id<MTLDevice> device) {
     if(cases.count<13)return NO;
     NSUInteger total=0;NSError *error=nil;
     NSMutableDictionary<NSString *,NSData *> *images=[NSMutableDictionary new];
+    CFTimeInterval longest[2]={0,0};
     for(NSDictionary *test in cases){
         NSString *name=test[@"name"];
         EgretMetalShaders2D *shaders=[[EgretMetalShaders2D alloc] initWithDevice:device];
@@ -1965,8 +1966,18 @@ static BOOL checkCustomShaders(NSString *root,id<MTLDevice> device) {
             frame.shaders=shaders;
             for(NSDictionary *page in pages)if(![frame upload:load(dir,page[@"file"]) slot:[page[@"slot"] unsignedIntegerValue]
                 width:[page[@"width"] unsignedIntegerValue] height:[page[@"height"] unsignedIntegerValue] worldColor:NO])return NO;
-            if(![frame draw:packet target:target drawable:nil error:&error]){NSLog(@"%@ custom shaders refused: %@",name,error);return NO;}
-            NSData *image=[frame readback:target];
+            // A game goes on without a shader until all that a frame needs is built, so no frame waits for a compiler.
+            if(!round)for(NSDictionary *program in test[@"programs"][@"msl"])for(uint32_t blend=0;blend<EgretShaderBlends2D;blend++)waitForShader(shaders,[program[@"number"] unsignedIntValue],blend);
+            NSData *image=nil;
+            for(int again=0;again<2;again++){
+                CFTimeInterval begin=CFAbsoluteTimeGetCurrent();
+                if(![frame draw:packet target:target drawable:nil error:&error]){NSLog(@"%@ custom shaders refused: %@",name,error);return NO;}
+                NSData *read=[frame readback:target];
+                // The world of a case has programs of its own to build.
+                if(!round&&![test[@"world"] boolValue])longest[again]=MAX(longest[again],(CFAbsoluteTimeGetCurrent()-begin)*1000);
+                if(image&&![image isEqual:read]){NSLog(@"%@ custom shaders differ when they are drawn again",name);return NO;}
+                image=read;
+            }
             if(image.length!=width*height*4)return NO;
             if(round){
                 if(![image isEqual:images[name]]){NSLog(@"%@ custom shaders differ after a new renderer",name);return NO;}
@@ -1987,6 +1998,7 @@ static BOOL checkCustomShaders(NSString *root,id<MTLDevice> device) {
             ++total;
         }
     }
+    printf("custom shaders%s: with programs that are ready the first frame took at most %.1f ms, the next at most %.1f ms\n",offline?" built ahead":"",longest[0],longest[1]);
     if(offline)goto done;
     {
         // What is wrong with a source is told with the line of its function, and only what it colours is not drawn.
