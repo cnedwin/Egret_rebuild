@@ -56,7 +56,7 @@ impl Board {
                 std::thread::spawn(move || line.answer(&kept));
             }
         }
-        // Held until the server has heard, so that news from before of what
+        // Held until the claim is on its way, so that news from before of what
         // another program copied does not take this text away.
         let mut kept = lock(&self.kept);
         *kept = Some(text.to_string());
