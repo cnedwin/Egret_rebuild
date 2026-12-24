@@ -135,6 +135,34 @@ static uint8_t *draw_case(const Case *test, const EgretShaders *shaders, int bui
     return pixels;
 }
 
+/** A program that no driver takes: whether its log names the line, and whether a renderer goes on after it. */
+static int check_failure(Reader *from) {
+    uint32_t length;
+    const uint8_t *text = bytes(from, &length);
+    const uint32_t line = word(from);
+    char log[2300] = "", named[32];
+    Context context = {0};
+    if (!open_context(&context, 1, 1)) return 1;
+    const EgretShaders *shaders = egret_shaders_create();
+    EgretRenderer *renderer = egret_renderer_create();
+    egret_shaders_register(shaders, 1, text, length);
+    int steps = 0;
+    // The program may be a draw or a filter, which are asked for differently.
+    while (steps++ < 4000 && egret_shaders_state(shaders, 1, 0) == 0) {
+        egret_renderer_build_shaders(renderer, shaders);
+        nanosleep(&(struct timespec){0, 1000000}, NULL);
+    }
+    egret_shaders_log(shaders, 1, (uint8_t *)log, sizeof log - 1);
+    snprintf(named, sizeof named, "\"line\":%u", line);
+    const int wrong = egret_shaders_state(shaders, 1, 0) != 2 || !strstr(log, named) || !strstr(log, "\"stage\":\"compile\"")
+        || egret_shaders_pending(shaders) || egret_renderer_build_shaders(renderer, shaders) != 0;
+    say("%s a program that cannot be built: %s", wrong ? "FAIL" : "ok", log);
+    egret_renderer_destroy(renderer);
+    egret_shaders_destroy(shaders);
+    close_context(&context);
+    return wrong;
+}
+
 /** Gives the number of cases that failed. */
 int egret_check_gles_corpus(const uint8_t *corpus, size_t size, Say line) {
     Reader from = {corpus, corpus + size};
@@ -198,6 +226,7 @@ int egret_check_gles_corpus(const uint8_t *corpus, size_t size, Say line) {
     }
     for (uint32_t index = 0; index < count; index++) free(images[index]);
     free(images);
+    failed += check_failure(&from);
     say("%u cases, %d colours, %d failed", count, probes, failed);
     return failed;
 }

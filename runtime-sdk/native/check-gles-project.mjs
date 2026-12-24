@@ -71,6 +71,10 @@ function pack(cases) {
     word(expected.length);
     for (const probe of expected) for (const value of probe) word(value);
   }
+  // The last program is one that no driver takes, and the line of the author's function that it has to name.
+  const said = JSON.parse(cases.find(({programs}) => programs.length > 0).programs[0].text), line = said.fragment.split('\n').length + 2;
+  bytes(Buffer.from(JSON.stringify({...said, fragment:said.fragment + '\n\nfloat broken() { return missing; }'})));
+  word(line);
   return Buffer.concat(parts);
 }
 

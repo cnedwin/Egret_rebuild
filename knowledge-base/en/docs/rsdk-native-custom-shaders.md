@@ -4,7 +4,7 @@ English | [简体中文](../../Cns/docs/rsdk-native-custom-shaders.md)
 
 A game that is made with `@egret/engine/shader2d` runs in a native player with the same functions and the same numbers as in a page. This page says how a player gets them, and what the renderers of all systems have to agree on. How to write a shader is in the guide of the engine.
 
-A player that draws custom shaders gives its games the capability `ui.customShader2D`. A game that requires it is refused at its start by a player without it. A game that does not require it is drawn without its shaders there. The PC host draws them with wgpu. The hosts for Android, HarmonyOS and iOS do not yet.
+A player that draws custom shaders gives its games the capability `ui.customShader2D`. A game that requires it is refused at its start by a player without it. A game that does not require it is drawn without its shaders there. The PC host draws them with wgpu, and the hosts for Android and HarmonyOS with OpenGL ES 3. The host for iOS does not yet.
 
 ## From a source to a pipeline
 
@@ -57,6 +57,16 @@ The flags of a use are 1 the four texels of a smooth read are mixed by their sRG
 - **Filters** of a group run in their order on its finished plane, before blur, glow, colour matrix and mask.
 - **Opacities for linear light.** A player corrects the opacity of soft pictures so that they look as in a page, which mixes codes. Flags 2 and 4 undo this for the function and do it for its result: `s2d_page_alpha` and `s2d_light_alpha` in the template, the same formula as in `wing-glow.mjs`.
 
+## The Android and HarmonyOS hosts
+
+`runtime-sdk/native/src/project_shader.glsl` is the template in GLSL ES 3.00. A program has only the parts that its functions call. The blend is a state of OpenGL, so one program serves all six blends.
+
+`project_shader_store.rs` keeps the descriptions of a game, and a context has only what was built from them. The scripts register a program and ask for it on their own thread. The thread of the context calls `egret_renderer_build_shaders` between frames: a driver with `GL_KHR_parallel_shader_compile` builds up to four at once and is asked which are done, and one without builds one at a time. A step finishes two at most. After a context was lost, a frame builds the programs that it names before it is drawn. A program that the new context cannot build leaves out its objects alone.
+
+On Android the frames of a recording may have custom shaders. The recording then holds their descriptions, and its version has 16 added.
+
+An extra picture of `kind: 'data'` is read as it is where all of its pixels are opaque. A page on the graphics card has its colours multiplied by its opacity, so where a picture of data has low opacities its colours lose precision, and where the opacity is 0 they are 0.
+
 ## Limits
 
 A frame has at most 64 programs, 4096 vectors, 4 filters in a group and 65,536 corners of cells. What has no room is drawn without its shader, and the game is warned. The limit of eight groups with effects in a frame counts for filters as well. A static layer that a player keeps is drawn without shaders.
@@ -70,3 +80,5 @@ node runtime-sdk/desktop/check-wgpu-project.mjs --host <egret-desktop>
 ```
 
 On an Apple M4 Pro with Metal all 140 colours were within one step of 255, or two in one case, and a renderer that was given the descriptions of another one drew the same bytes. A thousand objects with different parameters were one draw. Windows, Direct3D 12 and Vulkan were not run.
+
+`runtime-sdk/native/check-gles-project.mjs` draws the frames of all 2D corpora, these among them, with the renderer of the Android and HarmonyOS hosts, on a computer with ANGLE or inside an application on a phone. Each frame with shaders is drawn a second time in a new context that has built nothing. On an Apple M4 Pro with ANGLE and on a Galaxy Z Fold7 with Adreno 830 all 57 frames passed with 4919 colours. Those of the shaders were at most one step off, the second context drew the same bytes, and a program with a mistake named its line. On the phone the longest step of building took 18 ms. Small games in the Android player drew twelve effects, a thousand objects with their own parameters and effects over a World3D scene, and drew them again after the background. The HarmonyOS package was built and its host tested without a phone: it was not run on a HarmonyOS device.
