@@ -9,7 +9,7 @@ import { act, tick, advanceGuests, type Action, type Result } from './rules.ts';
 import { createAutoplay } from './autoplay.ts';
 import { fireworksPlaying } from './scenes/fireworks.ts';
 import { buildCounter, STALL_POINT, type BoardFocus, type CounterActions } from './scenes/counter.ts';
-import { buildLedger, type Page } from './scenes/ledger.ts';
+import { buildLedger, type Page, type PageControl } from './scenes/ledger.ts';
 import { revealRenovation, revealInstall } from './scenes/street.ts';
 import { greet, sayLine } from './scenes/voices.ts';
 import { bindScore } from './score.ts';
@@ -17,6 +17,8 @@ import { answer, flyCoins, marketMusic, feastMusic, prepareSound } from './feedb
 import { W,H } from './stage.ts';
 import { openingArt, welcomeArt, sceneArt, sceneTextures } from './scene-art.ts';
 import { takeMountedPictures } from './scenes/widgets.ts';
+import { arrange } from './scenes/room.ts';
+import { finePen } from './scenes/pen.ts';
 import { createBillVideo, hasRewardedPlacement, type RewardedHost } from './rewarded-bill.ts';
 
 let state:GameState;
@@ -240,7 +242,8 @@ function resumeMarket(_game:PlayGame,wing:WingContext):void {
 function register(game:PlayGame,wing:WingContext):void {
   const counterScene=(front:boolean)=>({
       label:wing.text('counter.title'),icon:'🏮',
-      setup(g:PlayGame,w:WingContext){
+      setup(plain:PlayGame,w:WingContext){
+        const g=finePen(plain);
         marketMusic(data,data.levels.find(row=>row.level===state.marketLevel)!,false);
         if(front) {
           if(entered && !hidden) {tick(state,data,time(w),false);save(w);frontSave=snapshotForSave(state,data);}
@@ -267,7 +270,7 @@ function register(game:PlayGame,wing:WingContext):void {
         locateCell=undefined;
         if(!front && enteringFeedback){
           if(enteringFeedback.kind==='merge' && enteringFeedback.to!==undefined)
-            counter.pulseCell(enteringFeedback.to);
+            counter.pulseCell(enteringFeedback.to,true);
           if(enteringFeedback.kind==='renovate' && enteringFeedback.stall && enteringFeedback.fromGrade!==undefined)
             revealRenovation(g,w,state,data,enteringFeedback.stall,enteringFeedback.fromGrade);
           if(enteringFeedback.kind==='installDecor' && enteringFeedback.decorId)
@@ -284,10 +287,11 @@ function register(game:PlayGame,wing:WingContext):void {
   wing.scenes.register('title',{...counterScene(true),pause:false,front:{resume:resumeMarket,y:774}});
   wing.scenes.register('market',counterScene(false));
   const labels:Partial<Record<Page,string>>={orders:'openOrders',stalls:'openStalls',calendar:'openCalendar',food:'openFood',chains:'counter.chain',decor:'decorPage',offline:'billTitle'};
-  let turnTab:ReturnType<typeof buildLedger>;
+  let turnTab:PageControl;
   for(const page of pages) wing.scenes.register(page,{
     label:page==='receipt'?data.goals.opening[wing.language]:(page==='goal'||page==='feast')?data.goals.feast[wing.language]:wing.text(labels[page]),icon:page==='calendar'?'📅':'🧾',
-    setup(g,w){
+    setup(plain,w){
+      const g=finePen(plain);
       counter=undefined;
       if(page==='feast' && state.feast){
         feastMusic(data);
@@ -321,7 +325,11 @@ function register(game:PlayGame,wing:WingContext):void {
     update(_dt,g,w) {
       if(g.asking || moving) return;
       turnTab?.update?.(_dt);
-      if(g.keys.pressed('Backspace','pad:b')) go(w,page==='offline'?'stalls':'market');
+      if(g.keys.pressed('Backspace','pad:b')) {
+        // A page that opened as a window closes as one, and goes back by itself.
+        if(turnTab.close)turnTab.close();
+        else go(w,page==='offline'?'stalls':'market');
+      }
       else if(g.keys.pressed('ArrowLeft','pad:left')) turnTab?.(-1);
       else if(g.keys.pressed('ArrowRight','pad:right')) turnTab?.(1);
     }
@@ -349,9 +357,16 @@ function bindLifecycle(wing:WingContext):void {
   if(typeof window!=='undefined') { window.addEventListener('pagehide',hide);window.addEventListener('pageshow',wake); }
 }
 
+// A phone held sideways shows the market upright and turned. On a computer the bay fills the window beside it.
+const touch=typeof matchMedia==='function' && matchMedia('(pointer: coarse)').matches;
+
 await wingPlay({
-  width:W,height:H,background:0x1f302e,pauseButton:{x:424,y:26},
-  async setup(game,wing){
+  width:W,height:H,background:0x06202a,pauseButton:{x:424,y:26},
+  fit: 'expand',orientation:touch?'portrait':'any',wholeWindow:true,arrange,
+  // A plain monitor gets as many pixels as it shows, so that words stay sharp in a large window. Finer screens have two for each unit anyway.
+  ...(globalThis.devicePixelRatio>=2?{}:{pixelRatio:'screen' as const}),
+  async setup(plain,wing){
+    const game=finePen(plain);
     if(!data){
       [data]=await Promise.all([loadMarket(wing),configureFeel(wing)]);
       demo=createAutoplay(data);
@@ -387,19 +402,12 @@ await wingPlay({
     bindLifecycle(wing);
     register(game,wing);
     await wing.scenes.start('title',game);
-    // The shell adds the phone's pause button after setup. Fit its existing hit area
-    // inside the reserved corner on the first frame of each playable screen.
-    if(!wing.autoplay && wing.scenes.current!=='title')game.after(0,()=>{
-      for(let i=0;i<game.ui.numChildren;i++){
-        const node=game.ui.getChildAt(i);
-        if(node.x===424 && node.y===26)node.scaleX=node.scaleY=52/48;
-      }
-    });
     // Warm the full counter after the first two offerings can be merged.
     void warmArt(sceneArt('title',state,data));
   },
-  update(dt,game,wing){
+  update(dt,plain,wing){
     if(!data || !state) return;
+    const game=finePen(plain);
     if(!hidden && !wing.pause.paused){
       if(wing.autoplay) demo.advance(dt);
       if(showReturnBill&&!moving){

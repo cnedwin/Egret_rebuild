@@ -1,7 +1,8 @@
 import type { PlayGame, Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import type { MarketData } from '../data.ts';
-import { star } from './widgets.ts';
+import { overlay } from './room.ts';
+import { broad, star } from './widgets.ts';
 
 // One short-lived reveal at a time, even if several pairs land in a single frame.
 const reveals=new WeakMap<PlayGame,Sprite>();
@@ -10,10 +11,15 @@ export function liftLid(game:PlayGame,wing:WingContext,data:MarketData,point:{x:
   if(game.reducedMotion || wing.settings.values.calm)return;
   const last=reveals.get(game);
   if(last && !last.isDisposed)game.remove(last);
-  const root=game.sprite(undefined,game.ui), b=data.board;
+  const root=game.sprite(undefined,overlay(game)), b=data.board;
   reveals.set(game,root);
   root.touchEnabled=false;
   root.clipRect={x:b.x,y:b.y,width:b.cellWidth*b.columns,height:b.cellHeight*b.rows};
+  const halo=game.sprite(g=>broad(g).beginRadialGradientFill(0,0,54,[
+    {offset:0,color:0xffb02e,alpha:.5},{offset:.5,color:0xffb02e,alpha:.34},{offset:1,color:0xffb02e,alpha:0}
+  ]).drawCircle(0,0,54).endFill(),root);
+  halo.x=point.x;halo.y=point.y;halo.scaleX=halo.scaleY=.5;
+  game.tween(halo).to({scaleX:1.25,scaleY:1.25},.2,'quadOut').to({scaleX:1.5,scaleY:1.5,alpha:0},.34,'quadOut');
   const ring=game.sprite(g=>{
     g.lineStyle(2.8,0xc67119,.86).drawEllipse(-32,-27,64,54);
     g.lineStyle(1.8,0xfff5b7).drawEllipse(-30,-25,60,50);

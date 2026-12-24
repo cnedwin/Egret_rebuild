@@ -5,7 +5,8 @@ import type { GameState } from '../state.ts';
 import type { MarketData } from '../data.ts';
 import { canDeliver, stallFacade, stallRate } from '../rules.ts';
 import { keeperOffsetX, residentMotion } from '../resident-motion.ts';
-import { art, box, buttonArea, fitPicture, label, star } from './widgets.ts';
+import { above, fit, room } from './room.ts';
+import { art, box, broad, buttonArea, fitPicture, label, star } from './widgets.ts';
 
 const streetLayers=new WeakMap<PlayGame,{fronts:Sprite;scene:Sprite;decor:Map<string,Sprite>;lookUp:()=>void;fresh:(stall:string)=>void}>();
 
@@ -48,7 +49,7 @@ export function revealInstall(game:PlayGame,wing:WingContext,state:GameState,dat
   anchor.alpha=.2;anchor.y=y-(game.reducedMotion?1:12);
   game.tween(anchor).to({alpha:1,y},.5,'quadOut');
   game.burst(entry.x,y+9,{color:0xf9d599,count:game.reducedMotion?3:10,life:.45,size:2,speed:26});
-  wing.juice.popup(entry.x,y+25,entry[wing.language],{size:13,rise:15,color:0xffde9a});
+  wing.juice.popup(entry.x,y+25+room.drop,entry[wing.language],{size:13,rise:15,color:0xffde9a});
 }
 
 export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, state: GameState, data: MarketData,
@@ -56,12 +57,20 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
   const scene = game.sprite(undefined, layer);
   const stall = data.street.stalls.find(s=>s.id===data.keeper.preferredStall);
   const sx=stall.x, sy=50+stall.y;
-  scene.clipRect = {x:0, y:48, width:450, height:126};
-  art(wing, scene, 'bay-skyline', 225, 93, 458, 141);
-  const nightAir=game.sprite(g=>g.beginLinearGradientFill(0,48,0,144,[
-    {offset:0,color:0x162340,alpha:.91},{offset:.65,color:0x162a45,alpha:.84},
-    {offset:1,color:0x19394b,alpha:.68}
-  ]).drawRect(0,48,450,126).endFill(),scene);
+  // The sky reaches the top of the window, behind the resource bar. A longer phone sees more of the bay, not a wider one.
+  const shore=art(wing,scene,'bay-skyline',225,81,517,163.5);
+  const nightAir=game.sprite(undefined,scene);
+  fit(game,scene,()=>{
+    const top=above(),height=174-top;
+    scene.clipRect={x:0,y:top,width:450,height};
+    shore.scaleX=shore.scaleY=(163.5-top)/163.5;
+    shore.y=(163.5+top)/2;
+    shore.x=225-14*(shore.scaleX-1);
+    broad(nightAir.graphics.clear()).beginLinearGradientFill(0,top,0,144,[
+      {offset:0,color:0x162340,alpha:.91},{offset:.65,color:0x162a45,alpha:.84},
+      {offset:1,color:0x19394b,alpha:.68}
+    ]).drawRect(0,top,450,height).endFill();
+  });
   // Put the ferry in the gap under the bridge. A fixed boat in calm mode
   // leaves the same foreground silhouettes, including the roof's two ends.
   const ferry = game.sprite(undefined,scene);
@@ -91,10 +100,11 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
     g.beginFill(0xffedb6,.6).drawEllipse(-39,1,23,1).drawEllipse(18,2,9,1).endFill();
   },ferry);
   ferry.touchEnabled=false;
-  art(wing, scene, 'bay-quay',225,153.5,450,40);
+  // A picture breathes a little: wider than the scene, whose edge cuts it.
+  art(wing, scene, 'bay-quay',225,153.5,478,42.5);
   // Subtle glaze behind the painted street sign keeps the distant shore visible.
   const glaze=game.sprite(g => {
-    g.beginLinearGradientFill(450, 70, 244, 117, [
+    broad(g).beginLinearGradientFill(450, 70, 244, 117, [
       {offset:0,color:0x04272c,alpha:.87},{offset:.65,color:0x102836,alpha:.53},{offset:1,color:0x242337,alpha:0}
     ]).drawRect(239,48,211,126).endFill();
     g.beginLinearGradientFill(0,145,0,174,[
@@ -108,7 +118,7 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
   const lights=data.street.stalls.map(({id,x,y})=>{
     const foot=50+y;
     const pool=game.sprite(g=>{
-      g.beginRadialGradientFill(x,foot-28,69,[
+      broad(g).beginRadialGradientFill(x,foot-28,69,[
         {offset:0,color:0xffcf85,alpha:.69},{offset:.52,color:0xf3a24b,alpha:.30},
         {offset:1,color:0xe99247,alpha:0}
       ],51).drawRect(x-69,foot-79,138,102).endFill();
@@ -163,7 +173,7 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
   }
   let aromaAge=2, aromaStall='';
   const radiance=game.sprite(g=>{
-    g.beginRadialGradientFill(0,0,54,[
+    broad(g).beginRadialGradientFill(0,0,54,[
       {offset:0,color:0xffec9f,alpha:.9},{offset:.42,color:0xffac3a,alpha:.4},{offset:1,color:0xff983e,alpha:0}
     ]).drawRect(-54,-54,108,108).endFill();
     for(const side of [-1,1]){
@@ -197,14 +207,16 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
     g.lineStyle(1.6,0xffecca,.8).moveTo(0,2).curveTo(-4,-3,0,-7).curveTo(3,-10,0,-14);
   },scene));
   const title=game.sprite(undefined,scene);
-  const words = wing.text('counter.title');
   const serif = wing.language==='zh'?'KaiTi':'Georgia';
-  const titleSize = wing.language==='zh'?30:22;
-  label(game,title,words,430.5,81.5,titleSize,0x36242b,{align:'right',fontFamily:serif,bold:true});
-  label(game,title,words,429,80,titleSize,0xffe4ab,{align:'right',fontFamily:serif,bold:true});
+  const letters=label(game,title,wing.text('counter.title'),0,0,30,0xffe8b4,{align:'center',fontFamily:serif,bold:true,
+    stroke:3,strokeColor:0x33202a,shadow:{color:0x070d1c,alpha:.75,offsetX:0,offsetY:3,blur:5}});
   const subtitle=game.sprite(undefined,title);
-  game.sprite(g=>g.lineStyle(1.1,0xe3b677,.85).moveTo(410,103).lineTo(428,103),subtitle);
-  label(game,subtitle,data.street[wing.language],404,103,11,0xf9d698,{align:'right',bold:true});
+  const place=label(game,subtitle,data.street[wing.language],0,25,16,0xf9d698,{align:'center',bold:true,stroke:2.5,strokeColor:0x1b2338});
+  game.sprite(g=>{
+    const reach=place.width/2+12;
+    g.lineStyle(1.1,0xe3b677,.85);
+    for(const side of [-1,1])g.moveTo(side*reach,25).lineTo(side*(reach+22),25);
+  },subtitle);
   const locations=game.sprite(undefined,scene);
   const storefronts=new Map<string,{picture:Sprite;grade:number;sample?:Sprite;item:string|null}>();
   let clock = 0;
@@ -407,8 +419,14 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
     }
     // The small sign sits above the roofline once all three fronts are present.
     const busy=opened===data.street.stalls.length&&opened>1;
-    title.scaleX=title.scaleY=busy?.55:1;
-    title.x=busy?195:0;title.y=busy?13:0;subtitle.visible=!busy;
+    // A long phone has the whole sky for the name of the street. Else it hangs at the right, clear of the pause button.
+    const sky=48-(room.top-room.drop+58),wide=sky>=84;
+    const size=wide?wing.language==='zh'?38:30:busy?17:wing.language==='zh'?30:22;
+    if(letters.size!==size)letters.size=size;
+    subtitle.visible=wide||!busy;
+    subtitle.y=size/2-10;
+    title.x=wide?225:431-letters.width/2;
+    title.y=wide?room.top-room.drop+58+sky*.36:busy?67:80;
     title.visible=!showingGreeting(game);
     const signAlpha=fireworksInSky()?0:1;
     title.alpha+=Math.sign(signAlpha-title.alpha)*Math.min(Math.abs(signAlpha-title.alpha),dt*5);

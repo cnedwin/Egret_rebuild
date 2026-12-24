@@ -96,7 +96,11 @@ Each guest is a single painted figure. In `src/resident-motion.ts`, tune stride 
 | `src/art-registry.ts` | `artRegistry`: a literal mount for each declared picture slot, written by `tools/prepare-art.mjs` |
 | `src/art-references.ts` | `checkArtReferences`: every table picture has a declared slot |
 | `src/scenes/theme.ts` | `marketTheme`, the design tokens |
-| `src/scenes/widgets.ts` | `art` (mounts a slot), `label`, `box`, `buttonArea`, `namedButtonArea`, `fitPicture`, `star` |
+| `src/scenes/room.ts` | `room`, `arrange`, `fit`, `pageLayer`, `overlay`, `skyBar`, `shores`: where the market stands in a window of any shape |
+| `src/scenes/pen.ts` | `finePen`: smooth edges for every shape drawn by hand |
+| `src/scenes/widgets.ts` | `art` (mounts a slot), `label`, `box`, `plate`, `brass`, `broad`, `buttonArea`, `namedButtonArea`, `fitPicture`, `star` |
+| `src/scenes/skin.ts` | `marketUi`: the skin interface of the whole market, how a page opens, the progress bar, the scroll thread and lines that shrink to fit |
+| `src/scenes/page.ts` | `openPage`, `paperSheet`, `pageButton`, `counterBehind`: the ground of a page, its paper, its buttons and the blurred counter behind it |
 | `src/scenes/counter.ts` | `buildCounter`: resource bar, order strip, dock, generator, guidance, keyboard zones |
 | `src/scenes/board.ts` | `buildBoard`: cells, drag, hold, merge pop, readable cell names; `cellCenter` |
 | `src/scenes/street.ts` | `buildStreet`, `revealRenovation`, `revealInstall`, `watchFireworks` |
@@ -311,11 +315,29 @@ These are feel values only; `feel` reads them live through `wing.tune`. All rule
 | `order_complete` | the first receipt | `main.ts` |
 | `offline_claim`, `daily_task_claim`, `calendar_stamp`, `decoration_installed`, `feast_complete` | those moments | `main.ts` |
 
+## New abilities it uses
+
+These come from what engine 7.3 to 7.5 added. Each line says where it is, why it is done so and what to change.
+
+- **It fills a phone's screen** (`fit: 'expand'` and `wholeWindow` in `main.ts`, `arrange` in `scenes/room.ts`): the design stays 450×800. A long phone gives its extra height to the night sky and the street, and the counter moves down to the thumb. The resource bar keeps clear of a notch, and a wide window shows the bay at night on both sides. `reach` in `room.ts` limits how far a page grows at one end. On a plain monitor `pixelRatio: 'screen'` draws as many pixels as it shows, so that words and dishes stay sharp in a large window; phones and finer screens have two for each unit anyway.
+- **The calendar is an album that opens** (`scenes/calendar.ts`, `scenes/skin.ts`): it is made of the windows, tabs, pages, scrolling lists and bars of `createSkinUi`. With more errands or stamp days the list scrolls by itself and makes only the rows in sight. `album.height` says how high the album is, and `opening` how it comes and goes. The skin interface has no keyboard focus, so `update` takes the arrow keys, Enter and a pad.
+- **The cover grows by itself** (`slices` in `scenes/skin.ts`): `calendar-paper` is stretched in nine parts, and its knots, tassel and laces keep their shape. For another cover, set the four numbers to the pixels of its edges that may not be stretched.
+- **The counter behind goes out of focus** (`counterBehind` in `scenes/page.ts`): while the album opens, the `blurRadius` of `renderEffect` takes the street and the board out of focus, and brings them back as it closes. The radius is a whole number from 0 to 8; here it is 6.
+- **A merge is lit from behind** (`shine` in `scenes/board.ts`): only the dish just made gets a `glow`, one at a time, gone in 0.85 seconds. `blur` sets how wide the light is; too much `strength` turns it into a patch with a hard edge.
+- **Words on a picture** (`scenes/street.ts`, `scenes/welcome.ts`, `scenes/counter.ts`, `feedback.ts`): the street's name, the title, the numbers and the rising words are one text each with a `stroke`, and the title has a `shadow`. Installed native packages draw the outline alone, so the contrast of the words and their outline has to do by itself.
+- **Numbers catch the eye first** (`scenes/counter.ts`, `scenes/calendar.ts`): a serving that an order still lacks is red, and turns green with a tick once it is there. In a row of the calendar the progress is a run of its own, larger and in another colour.
+- **Light is a gradient, not a stack of circles** (`scenes/fireworks.ts`, `scenes/steamer.ts`, `scenes/street.ts`): lamps and fireworks use `beginRadialGradientFill` with `blendMode = 'add'`. The colour stops say how the light fades from its middle to its edge.
+- **Smooth edges** (`scenes/pen.ts`): `finePen` sets the `smoothing` of shapes drawn by hand, so that round corners and thin lines have no steps. It is 0.7 of a pixel of the screen, and half a unit of the design at least; more makes them look soft. Shapes that fill the screen, fade out by themselves or are a hundred fine strokes turn it off with `broad` in `widgets.ts`: a smooth edge takes several times the triangles, and an installed package draws only so many in a frame.
+
+With *Reduce shaking and flashes* on, the album only fades in, the blur behind it is halved, and neither the light of a merge, the falling seal nor its sparks appear.
+
 ## Engine features it uses
 
 | API | For | Where |
 | --- | --- | --- |
-| `wingPlay` (`@egret/wing/runtime`) | stage, background, pause button, `setup`, `update` | `main.ts` |
+| `wingPlay` (`@egret/wing/runtime`) | stage, a full window, background, pause button, `setup`, `update`, `arrange` | `main.ts`, `scenes/room.ts` |
+| `createSkinUi` | the windows, tabs, lists and bars of the calendar | `scenes/skin.ts`, `scenes/calendar.ts` |
+| `renderEffect` | the blur behind, the light of a merge | `scenes/page.ts`, `scenes/board.ts` |
 | `wing.scenes` | twelve screens, `front` on the title | `main.ts` |
 | `wing.table`, `wing.tune` | tables and feel values | `content.ts` |
 | `wing.text`, `wing.language` | two languages | scenes, `main.ts` |

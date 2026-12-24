@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/games/tidelight/src/scenes/chart.ts",
+      "originRole": "First-party Tidelight template source: the sea chart, a scrolling list of glass plates. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/tidelight/src/scenes/light.ts",
+      "originRole": "First-party Tidelight template source: the picture of soft lights and the layers that use it. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/tidelight/src/scenes/painting-light.ts",
+      "originRole": "First-party Tidelight template source: the living lights of its finished paintings. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/tidelight/src/scenes/pen.ts",
+      "originRole": "First-party Tidelight template source: smooth edges for the shapes it draws. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/tidelight/src/scenes/room.ts",
+      "originRole": "First-party Tidelight template source: where the bay stands in a window of any shape. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/tidelight/src/scenes/sheet.ts",
+      "originRole": "First-party Tidelight template source: the sheet that rises over a blurred worktable. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/tidelight/src/scenes/words.ts",
+      "originRole": "First-party Tidelight template source: lines broken by their measured width. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "changes/template-tidelight.json",
+      "originRole": "First-party bilingual changelog entry for the Tidelight template. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

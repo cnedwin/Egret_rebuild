@@ -2,9 +2,10 @@ import { feel } from '../content.ts';
 import type { PlayGame, Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import type { MarketData } from '../data.ts';
-import { star } from './widgets.ts';
+import { broad, star } from './widgets.ts';
 import { celebrationMode, fireworkRoute } from '../rules/fireworks.ts';
 import { watchFireworks } from './street.ts';
+import { above, overlay } from './room.ts';
 
 const lastFlight=new WeakMap<PlayGame,Sprite>();
 export function fireworksPlaying(game:PlayGame):boolean {
@@ -17,13 +18,16 @@ export function lightTheQuay(game:PlayGame,wing:WingContext,data:MarketData,orig
   const mode=celebrationMode(flowers,game.reducedMotion || wing.settings.values.calm);
   if(mode==='none')return;
   const streetTop=50, h=data.street.height, width=data.street.width;
-  const root=game.sprite(undefined,game.ui);
+  // A long phone has more sky: the flowers open higher in it.
+  const top=above(), high=Math.min(96,Math.max(0,-top)*.55);
+  const root=game.sprite(undefined,overlay(game));
   lastFlight.set(game,root);
   const sky=game.sprite(undefined,root);
-  sky.clipRect={x:0,y:streetTop,width,height:h};
-  const wash=game.sprite(g=>g.beginLinearGradientFill(0,streetTop,0,streetTop+h,[
-    {offset:0,color:0xffd8a1,alpha:.62},{offset:.52,color:0xffbd65,alpha:.4},{offset:1,color:0xffdd94,alpha:.5},
-  ]).drawRect(0,streetTop,width,h).endFill(),sky);
+  sky.clipRect={x:0,y:top,width,height:streetTop+h-top};
+  const wash=game.sprite(g=>broad(g).beginLinearGradientFill(0,top,0,streetTop+h,[
+    {offset:0,color:0xffd8a1,alpha:.12},{offset:.52,color:0xffbd65,alpha:.4},{offset:1,color:0xffdd94,alpha:.5},
+  ]).drawRect(0,top,width,streetTop+h-top).endFill(),sky);
+  wash.blendMode='add';
   wash.alpha=0;
   const [rx,ry]=data.street.reflection;
   const glints=game.sprite(g=>{
@@ -44,16 +48,24 @@ export function lightTheQuay(game:PlayGame,wing:WingContext,data:MarketData,orig
     return;
   }
   const ember=game.sprite(g=>{
-    g.beginFill(0xffa641,.28).drawCircle(0,0,7).endFill();
+    broad(g).beginRadialGradientFill(0,0,13,[{offset:0,color:0xffd27a,alpha:.95},{offset:1,color:0xff8a2a,alpha:0}])
+      .drawCircle(0,0,13).endFill();
     star(g,0,0,3.8,5.2,0xffffd3);
   },root);
+  ember.blendMode='add';
   ember.name='quay-ember';
   ember.x=origin.x;ember.y=origin.y;
   const interval=feel('fireworkInterval');
   function bloom(x:number,y:number,index:number) {
     const hue=index%2?0xffac8c:0xffd378;
+    // One halo that fades out lights the sky around each flower. Added to it, so it never greys what is behind.
+    const halo=game.sprite(g=>broad(g).beginRadialGradientFill(0,0,74,[
+      {offset:0,color:hue,alpha:.8},{offset:1,color:hue,alpha:0}
+    ]).drawCircle(0,0,74).endFill(),sky);
+    halo.blendMode='add';
+    halo.x=x;halo.y=y;halo.scaleX=halo.scaleY=.3;
+    game.tween(halo).to({scaleX:1,scaleY:1},.22,'quadOut').to({alpha:0},.62,'quadOut');
     const petals=game.sprite(g=>{
-      g.beginFill(0xbc453d,.13).drawCircle(0,0,26).endFill();
       const rays=10+flowers*2;
       for(let i=0;i<rays;i++){
         const angle=(i+.35*index)*Math.PI*2/rays;
@@ -89,7 +101,7 @@ export function lightTheQuay(game:PlayGame,wing:WingContext,data:MarketData,orig
   const flight=game.tween(ember);
   let previousBeat=-1;
   for(const stop of fireworkRoute(data.street.fireworks,flowers)){
-    const x=stop.x,y=streetTop+stop.y;
+    const x=stop.x,y=streetTop+stop.y-high;
     const duration=previousBeat<0?.46:interval*(stop.beat-previousBeat);
     flight.to({x,y},duration,'quadOut').call(()=>{
       if(root.isDisposed)return;

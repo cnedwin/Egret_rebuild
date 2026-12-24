@@ -1,13 +1,16 @@
-import type { PlayButton, PlayGame } from '@egret/2d';
+import type { PlayButton, PlayGame, PlayTextOptions, Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import type { MarketData } from '../data.ts';
 import type { GameState } from '../state.ts';
 import type { CounterActions } from './counter.ts';
 import { nextOpeningAction } from '../rules.ts';
 import { canMergeAt } from '../rules/board.ts';
-import { art, box, label, namedButtonArea, star } from './widgets.ts';
+import { above, below, fit, room, shores } from './room.ts';
+import { art, box, brass, broad, label, namedButtonArea, star } from './widgets.ts';
 
 const gold = 0xffce72, cream = 0xfff0bf, teal = 0x093639;
+/** The size of the painting on the front, and the point of the design in its middle. */
+const painting = {width:463,height:831,x:225,y:393};
 
 /** The two offerings are views of the actual board cells. No second tutorial
  * inventory or free items. A saved counter can only return via normal restore. */
@@ -20,32 +23,60 @@ export function openBasket(game:PlayGame, wing:WingContext, state:GameState, dat
   const calm = () => game.reducedMotion || wing.settings.values.calm;
   const text = (words:string,x:number,y:number,size:number,color=cream) =>
     label(game,root,words,x,y,size,color,{bold:true,align:'center',fontFamily:cn?'KaiTi':'Georgia'});
-  game.rect(225,400,450,800,0x0c2b30,root);
-  art(wing,root,'lantern-welcome',225,393,463,831);
-  game.sprite(g=>{
+  shores(game,wing,root);
+  // The painting grows until it covers a long phone. What stands on it grows with it: the two offerings stay on the basket.
+  const scene=game.sprite(undefined,root);
+  art(wing,scene,'lantern-welcome',painting.x,painting.y,painting.width,painting.height);
+  const dusk=game.sprite(undefined,root);
+  const sign=game.sprite(undefined,scene);
+  let grown=1;
+  // Words on the painting are lettered at the size they are seen, so their strokes stay clean.
+  const lettered:(()=>void)[]=[];
+  const letter=(layer:Sprite,words:string,x:number,y:number,size:number,color:number,most:number,style:Partial<PlayTextOptions>={})=>{
+    const ink=label(game,layer,words,x,y,size,color,{bold:true,align:'center',fontFamily:cn?'KaiTi':'Georgia',...style});
+    const lay=()=>{
+      ink.size=size*grown;ink.scaleX=1;
+      ink.scaleX=Math.min(1,most*grown/Math.max(1,ink.width))/grown;
+      ink.scaleY=1/grown;
+    };
+    lettered.push(lay);lay();
+  };
+  fit(game,scene,()=>{
+    const top=above(),height=room.screen.height;
+    grown=Math.max(1,height/painting.height);
+    scene.scaleX=scene.scaleY=grown;
+    lettered.forEach(lay=>lay());
+    scene.x=painting.x*(1-grown);
+    scene.y=top+height/2-7-painting.y*grown;
+    const wide=room.screen.width>450+2;
+    const g=broad(dusk.graphics.clear());
     g.beginLinearGradientFill(0,538,0,797,[
       {offset:0,color:0x03191c,alpha:0},{offset:.60,color:0x051e22,alpha:.78},
       {offset:1,color:0x06292d,alpha:.99}
-    ]).drawRect(0,538,450,262).endFill();
-    g.beginRadialGradientFill(122,144,141,[
-      {offset:0,color:0x002026,alpha:.68},{offset:1,color:0x001b1c,alpha:0}
-    ]).drawRect(0,0,273,279).endFill();
+    ]).drawRect(0,538,450,below()-538).endFill();
+    // On a wide window the painting fades into the bay beside it.
+    if(wide)for(const [from,to] of [[-9,36],[459,414]])
+      g.beginLinearGradientFill(from,0,to,0,[{offset:0,color:0x020d12},{offset:.1,color:0x020d12,alpha:.97},{offset:1,color:0x020d12,alpha:0}])
+        .drawRect(Math.min(from,to),top,45,height).endFill();
+  });
+  game.sprite(g=>broad(g).beginRadialGradientFill(122,144,141,[
+    {offset:0,color:0x002026,alpha:.68},{offset:1,color:0x001b1c,alpha:0}
+  ]).drawRect(-19,3,282,282).endFill(),sign);
+  game.sprite(g=>{
     g.lineStyle(1,gold,.8).moveTo(64,61).lineTo(94,61).moveTo(127,61).lineTo(157,61);
     star(g,111,61,7,8,gold);
-  },root);
+  },sign);
   const title=wing.text('counter.title');
   const lines=cn?[title.slice(0,2),title.slice(2)]:['Lantern','Bay Market'];
   for(const [i,word] of lines.entries()){
-    const x=cn?(i?148:121):(i?126:133), y=cn?107+i*61:108+i*43;
-    for(const layer of [1,0]){
-      const ink=text(word,x+layer,y+layer*3,cn?63:i?30:40,layer?0x502518:i?gold:cream);
-      ink.scaleX=Math.min(1,(cn?129:195)/Math.max(1,ink.width));
-    }
+    const x=cn?(i?148:121):138, y=cn?107+i*61:108+i*43;
+    letter(sign,word,x,y,cn?63:i?29:38,i?gold:cream,cn?137:172,
+      {stroke:cn?4:3,strokeColor:0x5a2314,shadow:{color:0x1a0803,alpha:.7,offsetX:1,offsetY:4,blur:6}});
   }
   if(cn){
-    const seal=box(game,root,64,171,26,43,6,0xb53b24,0xffb768);
+    const seal=box(game,sign,64,171,26,43,6,0xb53b24,0xffb768);
     seal.rotation=-7;
-    text('手',63,162,16);text('作',65,180,16);
+    letter(sign,'手',63,162,16,cream,20);letter(sign,'作',65,180,16,cream,20);
   }
   // A maker's mark on the counter, never an extra stop on the way in.
   game.sprite(g=>{
@@ -64,21 +95,23 @@ export function openBasket(game:PlayGame, wing:WingContext, state:GameState, dat
     const plume=game.sprite(g=>{
       g.lineStyle(1.6,0xfff5cf).moveTo(0,0).curveTo(11,-10,2,-20).curveTo(-7,-29,5,-40);
       g.lineStyle(3,0xfff5cf,.42).moveTo(-2,-3).curveTo(6,-11,0,-17);
-    },root);
+    },scene);
     plume.x=115+i*57;
     plume.scaleX=i%2?1:-1;
     return plume;
   }) : [];
   const petals=Array.from({length:15},(_,i)=>{
-    const fleck=game.sprite(g=>star(g,0,0,1+i%3,2+i%4,i%3?gold:cream),root);
+    const fleck=game.sprite(g=>star(g,0,0,1+i%3,2+i%4,i%3?gold:cream),scene);
     fleck.x=12+(i*113)%413;
     return fleck;
   });
 
   const y=457, left=161, right=252;
   const px=[left,right], rings:ReturnType<typeof game.sprite>[]=[], faces:ReturnType<typeof game.sprite>[]=[];
-  const tasting=game.sprite(undefined,root);
+  const tasting=game.sprite(undefined,scene);
   tasting.x=207; tasting.y=371; tasting.visible=false;
+  // A finger's place in the window, on the painting.
+  const onScene=(e:{x:number;y:number})=>({x:(e.x-scene.x)/scene.scaleX,y:(e.y-room.drop-scene.y)/scene.scaleY});
   let selected=-1, focus=2, keyMode=false, dragging=-1, elapsed=0;
   function commit(i:number) {
     const from=pair[i],to=pair[1-i];
@@ -94,29 +127,34 @@ export function openBasket(game:PlayGame, wing:WingContext, state:GameState, dat
 
   if(pair.length){
     const item=data.items[state.board[pair[0]]!];
+    // Two plates with a soft shadow of their own on the bamboo.
     game.sprite(g=>{
-      g.beginFill(0x411907,.48).drawEllipse(114,y-25,185,71).endFill();
+      broad(g);
+      for(const x of px)g.beginRadialGradientFill(x,y+9,56,[
+        {offset:0,color:0x2f0f03,alpha:.8},{offset:.6,color:0x2f0f03,alpha:.55},{offset:1,color:0x2f0f03,alpha:0}
+      ],50).drawRect(x-56,y-41,112,100).endFill();
+    },scene);
+    game.sprite(g=>{
       for(const x of px){
-        g.lineStyle(2,0xffffc4).beginFill(0x89431c,.75).drawCircle(x,y,37).endFill();
-        g.lineStyle(1,0xffde91).beginFill(0xffdf9e,.8).drawCircle(x,y,33).endFill();
+        g.beginLinearGradientFill(0,y-38,0,y+38,[{offset:0,color:0xffffd6},{offset:1,color:0xe59b3f}]).drawCircle(x,y,38).endFill();
+        g.beginFill(0x7c3a17).drawCircle(x,y,35).endFill();
+        g.beginRadialGradientFill(x,y-10,44,[{offset:0,color:0xfff3cf},{offset:1,color:0xf0c176}]).drawCircle(x,y,32.5).endFill();
       }
-    },root);
+    },scene);
     // Preview the actual next recipe. Edited recipes keep their own name and art.
     const recipe=data.items[item.next!];
     box(game,tasting,0,0,cn?155:206,49,21,teal,0xffda84);
     const imageX=cn?-51:-76;
     art(wing,tasting,recipe.slot,imageX,0,42,42);
-    const caption=label(game,tasting,recipe[wing.language],19,0,cn?20:17,cream,
-      {bold:true,align:'center'});
-    caption.scaleX=Math.min(1,(cn?91:140)/Math.max(1,caption.width));
+    letter(tasting,recipe[wing.language],19,0,cn?20:17,cream,cn?91:140);
     game.sprite(g=>g.beginFill(0xffda84).moveTo(-7,25).lineTo(7,25).lineTo(0,32).lineTo(-7,25).endFill(),tasting);
     for(const [i,x] of px.entries()){
-      rings.push(game.sprite(g=>g.lineStyle(3,0xffffce).drawCircle(x,y,40).endFill(),root));
-      const plate=game.sprite(undefined,root);
+      rings.push(game.sprite(g=>g.lineStyle(3,0xffffce).drawCircle(x,y,40).endFill(),scene));
+      const plate=game.sprite(undefined,scene);
       plate.x=x;plate.y=y;
       art(wing,plate,item.slot,0,-2,64,64);
       faces.push(plate);
-      const hit=namedButtonArea(game,root,x,y,85,90,item[wing.language]+(i?' 2':' 1'),()=>{
+      const hit=namedButtonArea(game,scene,x,y,85,90,item[wing.language]+(i?' 2':' 1'),()=>{
         keyMode=false;choose(i);
       });
       game.gestures(hit,{drag:e=>{
@@ -125,25 +163,21 @@ export function openBasket(game:PlayGame, wing:WingContext, state:GameState, dat
           dragging=i;selected=-1;keyMode=false;game.sfx.play('lift');
         }
         if(dragging!==i)return;
-        plate.x=e.x;plate.y=e.y;
+        const at=onScene(e);
+        plate.x=at.x;plate.y=at.y;
         if(e.phase==='end'||e.phase==='cancel'){
           plate.x=x;plate.y=y;dragging=-1;
-          if(e.phase==='end' && Math.hypot(e.x-px[1-i],e.y-y)<=49)commit(i);
+          if(e.phase==='end' && Math.hypot(at.x-px[1-i],at.y-y)<=49)commit(i);
         }
       }});
     }
-    const strip=box(game,root,207,529,cn?210:290,38,17,teal,0xe3ab62);
+    const strip=box(game,scene,207,529,cn?210:290,38,17,teal,0xe3ab62);
     strip.alpha=.97;
-    const instruction=text(wing.text('counter.guidePair',{dish:item[wing.language]}),207,529,cn?18:16);
-    instruction.scaleX=Math.min(1,(cn?190:268)/Math.max(1,instruction.width));
+    letter(scene,wing.text('counter.guidePair',{dish:item[wing.language]}),207,529,cn?18:16,cream,cn?190:268);
   }
   const words=wing.text(saved?'counter.resume':'counter.open');
   game.sprite(g=>{
-    g.lineStyle(2,0xffedb9).beginFill(0x993418).drawRoundRect(61,676,328,63,28).endFill();
-    g.lineStyle().beginLinearGradientFill(0,678,0,729,[
-      {offset:0,color:0xffdf82},{offset:.35,color:0xffc64c},{offset:1,color:0xf78924}
-    ]).drawRoundRect(65,678,320,55,26).endFill();
-    g.lineStyle(1,0xb45113,.82).drawRoundRect(70,683,310,45,22).endFill();
+    brass(g,225,707.5,330,65);
     for(const x of [97,353])star(g,x,705,7,8,0xab4316);
   },root);
   const action=text(words,225,705,cn?27:24,0x5e210d);
@@ -161,12 +195,14 @@ export function openBasket(game:PlayGame, wing:WingContext, state:GameState, dat
     list.sort((a,b)=>a.x-b.x);
     if(saved)game.remove(list.shift()!);
     for(const [i,b] of list.entries()){
-      b.x=144+i*162;b.y=771;
-      b.graphics.clear().beginFill(teal,.01).drawRect(-76,-26,152,52).endFill();
+      b.x=139+i*172;
+      b.graphics.smoothing=room.pixel;
+      b.graphics.clear().lineStyle(1,0xd9a75c,.75).beginFill(teal,.82).drawRoundRect(-75,-19,150,38,19).endFill();
       b.label.size=17;b.label.color=0xffedc1;
-      b.hitArea={x:-76,y:-26,width:152,height:52};
+      b.hitArea={x:-80,y:-26,width:160,height:52};
+      // Wing's own buttons are on the layer that stays, so they follow the page here.
+      fit(game,b,()=>{b.y=771+room.drop;});
     }
-    game.sprite(g=>star(g,225,771,4,6,gold),root);
     footer=true;
   }
   const release=game.keys.claim('Tab',()=>wing.scenes.current==='title'&&!root.isDisposed);
@@ -214,7 +250,7 @@ export function openBasket(game:PlayGame, wing:WingContext, state:GameState, dat
     ring.visible=keyMode&&focus===2;
   }
   update(0);
-  return {update,pulseCell(_i:number){},previewDrop(from:number,to:number){
+  return {update,pulseCell(_i:number,_made=false){},previewDrop(from:number,to:number){
     const a=faces[pair.indexOf(from)],b=faces[pair.indexOf(to)];
     if(a&&b&&!calm())game.tween(a).to({x:(a.x+b.x)/2,y:y-29},.18,'quadOut').to({x:b.x,y},.2,'quadIn');
   },boardFocus:()=>({selected:-1,focusCell:0,usingKeys:false})};

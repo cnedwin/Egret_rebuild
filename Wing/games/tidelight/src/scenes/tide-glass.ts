@@ -1,5 +1,6 @@
 import type { Graphics,PlayGame,Sprite } from '@egret/2d';
 import { clamp01, facePhase, sampleOptic, type Incident } from './exposure.ts';
+import { broad } from './pen.ts';
 
 type Point={x:number;y:number};
 type Draw=(g:Graphics)=>void;
@@ -10,9 +11,13 @@ const guidePitch=76.8;
 // Facets are in 5x5 cell coordinates. Keep every cut anchored to the bearing,
 // including on the smallest 62px glass. Build once; moving parts only transform.
 function cut(g:Graphics,color:number,opacity:number,x:number,y:number,...xy:number[]){
+  // The dark body and the glints have soft edges. The facets between them meet each other, and need none.
+  const soft=g.smoothing;
+  if(color!==deep && color!==white)g.smoothing=0;
   g.lineStyle(0).beginFill(color,opacity).moveTo(x,y);
   for(let i=0;i<xy.length;i+=2)g.lineTo(xy[i],xy[i+1]);
   g.lineTo(x,y).endFill();
+  g.smoothing=soft;
 }
 function frame(game:PlayGame,parent:Sprite,p:Point,pitch:number,draw?:Draw){
   const root=game.sprite(draw,parent);
@@ -201,12 +206,11 @@ export function silverBath(game:PlayGame,parent:Sprite,x:number,y:number,width:n
   box.clipRect={x:0,y:0,width,height:width};
   box.touchEnabled=box.touchChildren=false;
   const strip=game.sprite(g=>{
-    g.beginLinearGradientFill(-71,0,46,0,[
-      {offset:0,color:0xd1faff,alpha:0},{offset:.57,color:0xd1faff,alpha:.24},
-      {offset:.69,color:white,alpha:.43},{offset:.76,color:brass,alpha:.22},
+    broad(g).beginLinearGradientFill(-96,0,52,0,[
+      {offset:0,color:0xd1faff,alpha:0},{offset:.45,color:0xd1faff,alpha:.2},
+      {offset:.66,color:white,alpha:.72},{offset:.78,color:brass,alpha:.3},
       {offset:1,color:brass,alpha:0}
-    ]).drawRect(-71,-width,117,width*2).endFill();
-    g.lineStyle(1,white,.72).moveTo(9,-width).lineTo(9,width);
+    ]).drawRect(-96,-width,148,width*2).endFill();
   },box);
   strip.rotation=18;
   strip.y=width/2;

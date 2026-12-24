@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Tidelight draws its light as light, and its sea chart scrolls",
+    "body": "The Tidelight template of Wing uses what engine 7.3 to 7.5 added. Beams melt into the glass at their sides, the glass around a mirror or a prism shines where light reaches it, and a crystal flares as it lights up. The bay fills a phone or a wide window without black bars, and the keys stay under the thumb. The sea chart is one list of large glass plates, made with `createSkinUi`, that scrolls through all four chapters. Results and finished paintings are larger, with living lights in them; the hint sheet rises over a worktable that goes out of focus; and the words on keys and pictures have outlines. Rules, levels, tables and saves are the same. A project made from the template before keeps its own copy; *New abilities it uses* in the template's GUIDE says where each part is and what to change."
+  },
+  "zh": {
+    "title": "潮光显影的光有了柔边，航图可以滚动",
+    "body": "Wing 的模板“潮光显影”用上了引擎 7.3 到 7.5 新增的能力。光束两侧柔和地融进玻璃，镜子和棱镜接到光时周围会亮，晶体点亮的一刻会绽放。海湾铺满手机和宽窗口，不再有黑边，按键留在拇指够得着的地方。航图用 `createSkinUi` 做成一个列表，画片放大了，四章可以一路滚下去看。结算和完成的画更大，画里有活的光；提示弹窗升起时，身后的灯桌会虚化；按键和画面上的字有描边。规则、关卡、数据表和存档不变。以前用这个模板建的工程保留自己的代码；模板 GUIDE 的“用到的新能力”一节写明每一处在哪个文件、怎样调。"
+  }
+}
