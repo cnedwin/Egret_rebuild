@@ -182,7 +182,7 @@ Android 用系统自带的播放器播放 MP3、Ogg 和 AAC，有两处和网页
 
 打包时会在游戏代码里查找这些名字，只为用到的功能申请权限，没用到的游戏不会多出任何权限。游戏第一次读取位置时，系统会询问玩家；玩家不同意，游戏收到错误码 1。iOS 和鸿蒙会同时显示一句用途说明，请在 `wing.project.json` 里用 `"locationPurpose"` 写明，限一行，最多 200 个字符。不写时用一句通用的中英文说明。上架时请在商店的隐私问卷里如实填写位置的用途。游戏把位置发到服务器时，iOS 还要在 `native/ios/PrivacyInfo.xcprivacy` 里声明。微信和抖音小游戏也能读取方向和位置，做法见 `Wing/README.zh-CN.md` 的“调试微信小游戏”一节。
 
-**iOS 的刘海和底部横条。** 舞台会延伸到它们下面，`game.safe` 是没被遮住的部分。游戏如果从网页的 `viewport` meta 标签里去掉 `viewport-fit=cover`，舞台就避开它们，与浏览器里一样，周围填游戏的 `background` 颜色。iPhone 上保持工程设定的方向。iPad 的窗口可以是任何形状：写了 `orientation: 'landscape'` 或 `'portrait'` 的游戏，在另一种形状的窗口里完整显示，四周留边。
+**iOS 和鸿蒙的刘海、挖孔和底部横条。** 舞台会延伸到它们下面，`game.safe` 是没被遮住的部分。游戏如果从网页的 `viewport` meta 标签里去掉 `viewport-fit=cover`，舞台就避开它们，与浏览器里一样，周围填游戏的 `background` 颜色。iPhone 上保持工程设定的方向。iPad 的窗口可以是任何形状，鸿蒙设备展开或分屏时也一样：写了 `orientation: 'landscape'` 或 `'portrait'` 的游戏，在另一种形状的窗口里完整显示，四周留边。
 
 **帧率和清晰度。** `frameRate`、`renderMode: 'on-demand'`、`onFrameTiming`、`beforeRender`、`afterFrame` 和 `renderRetry` 的作用与网页相同。屏幕刷新得更快时，两帧之间保持上一帧画面。画面总是按播放器自己的像素绘制，`pixelRatio` 只决定文字的精细程度、`game.canvas` 的像素数和 `devicePixelRatio`，`'screen'` 也可以用。
 

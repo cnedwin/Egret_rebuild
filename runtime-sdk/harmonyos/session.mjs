@@ -54,6 +54,33 @@ function measuredSurface() {
   };
 }
 
+const NOTHING = {left: 0, top: 0, right: 0, bottom: 0};
+/**
+ * What a game has of the surface that the page measured, and the pixels that are `free` on each side of it. As in a page, a
+ * game that is not `whole` stays clear of what bars and a cutout cover. In a window of the other orientation than that of
+ * `shape` a game has that shape, with bars. Any other has all of the surface.
+ */
+function placeOn(surface, {whole, shape}) {
+  const {pixelWidth, pixelHeight, pixelRatio, insets} = surface;
+  const turned = shape !== undefined && (pixelHeight > pixelWidth) !== (shape.height > shape.width);
+  if (whole && !turned) return {viewport: surface, free: NOTHING};
+  // Whole pixels, so that nothing is drawn between two of them.
+  const free = Object.fromEntries(Object.entries(insets).map(([side, inset]) => [side, Math.round(inset * pixelRatio)]));
+  let width = pixelWidth - free.left - free.right, height = pixelHeight - free.top - free.bottom;
+  if (turned) {
+    const beside = Math.max(0, Math.floor((width - height * shape.width / shape.height) / 2));
+    const above = Math.max(0, Math.floor((height - width * shape.height / shape.width) / 2));
+    width -= 2 * beside;
+    height -= 2 * above;
+    free.left += beside;
+    free.right += beside;
+    free.top += above;
+    free.bottom += above;
+  }
+  return {free, viewport: checkViewport({revision: surface.revision, width: width / pixelRatio, height: height / pixelRatio,
+    pixelWidth: width, pixelHeight: height, pixelRatio, insets: NOTHING}, 'HarmonyOS')};
+}
+
 export function createHarmonySession(openGame, manifest = {}, saves, options = false, audio) {
   const {networkEnabled = false, dynamicViewport = false, textEditorPassword = false, senses: named = '', alphaMask = false, projectFrameVersion = 0, projectClipVersion = 0, projectTintVersion = 0, projectLayerVersion = 0,projectSrgbBlendVersion=0, advancedWorld3D = false, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, adaptiveAnisotropy = false, composableAdvancedTransparency = false, composableGlslHooks = false, composableTiledLights = false, composableSsao = false, composableCustomPost = false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false,nativeProgramPrewarm=false,composableSceneScale=false,composableIbl=false,composableAdvancedShadows=false,composableUvTransform=false,composableBillboards=false,composableLinearFog=false,composableSkyCube=false,composableWater=false,composableThinTransmission=false,segmentedGeometry=false} = typeof options === 'boolean' ? {networkEnabled:options} : options;
   let published;
@@ -61,7 +88,23 @@ export function createHarmonySession(openGame, manifest = {}, saves, options = f
   let layout;
   // What the game has been told of its surface, and the EGL generation that drew its last frame.
   let viewport, captureEpoch;
-  const surface = measuredSurface(), viewportService = Object.freeze({get current() { return viewport; }});
+  const surface = measuredSurface(), viewportService = Object.freeze({
+    get current() { return viewport; },
+    /** Which part of its surface a game has, from now on: see `placeOn`. `color` is around it. */
+    cover(asked) {
+      wanted = asked;
+      viewport = place();
+    }
+  });
+  // What the game has asked for with `cover`, what the page of the host knows of that, and what it has yet to be told.
+  let wanted = {whole: true}, told = JSON.stringify({...NOTHING, color: 0}), news = '';
+  /** Has the page show the game on its part of the surface that was measured last, and gives that part. */
+  function place() {
+    const {viewport, free} = placeOn(surface.latest, wanted), isWhole = Object.values(free).every(pixels => pixels === 0);
+    const text = JSON.stringify({...free, color: isWhole ? 0 : wanted.color & 0xffffff});
+    if (text !== told) told = news = text;
+    return viewport;
+  }
   const reads = createHarmonyAssetReads(manifest, (id, status) => scene.textResult(id, status));
   const network = networkEnabled ? createHarmonyNetworkMailbox((id, ok) => scene.hostResult(id, ok)) : undefined;
   const senseNames = senseCapabilities(named);
@@ -154,14 +197,25 @@ export function createHarmonySession(openGame, manifest = {}, saves, options = f
     captureEpoch = epoch;
     const former = viewport;
     if (surface.latest.revision === former.revision) return;
-    viewport = surface.latest;
+    viewport = place();
     try { layout = scene.resize(viewport); }
     catch (error) { viewport = former; throw error; }
   }
   return Object.freeze({
     ready: opening,
     get layout() { return layout; },
-    viewport: value => dynamicViewport && !closing && surface.accept(value),
+    viewport(value) {
+      if (!dynamicViewport || closing || !surface.accept(value)) return false;
+      // The page need not wait for a frame, which a surface that is about to change may not have.
+      place();
+      return true;
+    },
+    /** The pixels that the game leaves free on each side of its page and the colour there, as text, once for each change. */
+    place() {
+      const text = news;
+      news = '';
+      return text;
+    },
     programRequests(){return [...programJobs.values()].filter(job=>job.response===undefined);},
     programResult(id,count){const job=programJobs.get(id);if(!job||job.response!==undefined)return false;const ok=Number.isInteger(count)&&count>=8;job.response=ok?JSON.stringify({preparedPrograms:count}):'Native program preparation failed';scene.hostResult(id,ok);return true;},
     layerRequests(){return [...layerJobs.values()].filter(job=>job.response===undefined);},

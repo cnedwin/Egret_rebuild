@@ -9,6 +9,8 @@ export interface TickResult {
   width: number;
   height: number;
   reads?: AssetRead[];
+  /** How many pixels the game leaves free on each side of its page, when that has changed. The text of a `GamePlace`. */
+  place?: string;
   networkJobs?: string;
   editorJobs?: string;
   senseJobs?: string;

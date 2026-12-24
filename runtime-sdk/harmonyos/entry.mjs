@@ -87,6 +87,8 @@ globalThis.EgretHarmonyViewport = (revision, pixelWidth, pixelHeight, pixelRatio
   revision, width: pixelWidth / pixelRatio, height: pixelHeight / pixelRatio, pixelWidth, pixelHeight, pixelRatio,
   insets: { left: left / pixelRatio, top: top / pixelRatio, right: right / pixelRatio, bottom: bottom / pixelRatio }
 });
+// How many pixels the game leaves free on each side of its page, when that has changed.
+globalThis.EgretHarmonyPlace = () => session.place();
 globalThis.EgretHarmonyPointer = (phase, id, x, y) => session.pointer(phase, id, x, y);
 globalThis.EgretHarmonyCancel = () => session.cancelPointers();
 globalThis.EgretHarmonyPause = () => session.pause();

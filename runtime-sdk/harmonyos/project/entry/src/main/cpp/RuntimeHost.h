@@ -15,6 +15,7 @@ public:
         const std::string& senses);
     void Surface(uint64_t id);
     void Viewport(const SurfaceMeasure& measured);
+    std::string Place();
     void ClearSurface(uint64_t id);
     void Active(bool active);
     void CancelPointers();

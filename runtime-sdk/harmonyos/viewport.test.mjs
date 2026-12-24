@@ -62,11 +62,11 @@ test('a surface that is laid out between the bars has nothing more to leave free
   assert.deepEqual(insets(measureSurface(whole, measured({ windowWidth: 600, windowHeight: 900 }))), [0, 0, 0, 0]);
 });
 
-// Index.ets asks the system. Two of its methods run here as they are, with a system and a native host that the test owns.
+// Index.ets asks the system. Three of its methods run here as they are, with a system and a native host that the test owns.
 const index = await readFile(new URL('./project/entry/src/main/ets/pages/Index.ets', import.meta.url), 'utf8');
 const method = name => index.slice(index.indexOf(`  private ${name}(`), index.indexOf('\n  }\n', index.indexOf(`  private ${name}(`)) + 5);
 const newPage = new Function('window', 'measureSurface', 'egret',
-  stripTypeScriptTypes(`class Page {\n${method('coveredAreas')}${method('measure')}}`) + '\nreturn new Page();');
+  stripTypeScriptTypes(`class Page {\n${method('coveredAreas')}${method('measure')}${method('around')}}`) + '\nreturn new Page();');
 
 test('a game opens also where the system does not say how its surface lies in the window or what covers it', () => {
   const told = (...refused) => {
@@ -89,6 +89,38 @@ test('a game opens also where the system does not say how its surface lies in th
   assert.deepEqual(told('size'), told('window'), 'a window that has no size yet is no window');
   assert.deepEqual(told('bars'), [[1, 1260, 2723, 3.5, 0, 0, 0, 0]]);
   assert.deepEqual(told('density'), ['Error: density'], 'a game cannot open without it, and the page says so at once');
+});
+
+test('a page that shows its game on a part of it measures all of it', () => {
+  const heard = [], areas = [area({ topRect: { left: 590, top: 34, width: 80, height: 80 } }), area(), area({ bottomRect: { left: 390, top: 2746, width: 480, height: 98 } })];
+  let laidOut = true, size = { width: 1260, height: 2844 };
+  const page = Object.assign(newPage({ AvoidAreaType: { TYPE_SYSTEM: 0, TYPE_CUTOUT: 1, TYPE_NAVIGATION_INDICATOR: 2 } }, measureSurface,
+    { viewport: (...values) => heard.push(values) }), {
+    hostOpen: true, controller: { width: 1260, height: 2844 }, viewport: undefined, place: undefined, fail(message) { heard.push(message); },
+    gameWindow: { getWindowProperties: () => ({ windowRect: size }), getWindowAvoidArea: type => areas[type] },
+    getUIContext: () => ({ vp2px: () => 3.5, getComponentUtils: () => ({ getRectangleById(id) {
+      if (!laidOut) throw Error('not laid out');
+      return id === 'egret-page' ? { size, windowOffset: { x: 0, y: 0 } } : { size: page.controller, windowOffset: { x: 0, y: page.place?.top ?? 0 } };
+    } }) })
+  });
+  page.measure();
+  assert.deepEqual(heard, [[1, 1260, 2844, 3.5, 0, 114, 0, 98]]);
+  assert.deepEqual(page.around(), { left: 0, top: 0, right: 0, bottom: 0 });
+  // The game asks for what the cutout and the indicator leave. Its surface gets smaller, and what it has been told stays true.
+  page.place = { left: 0, top: 114, right: 0, bottom: 98, color: 0x102030 };
+  assert.deepEqual(page.around(), { left: '0px', top: '114px', right: '0px', bottom: '98px' });
+  page.measure();
+  page.controller = { width: 1260, height: 2632 };
+  page.measure();
+  laidOut = false;
+  page.measure();
+  assert.equal(heard.length, 1);
+  // The window turns, and for a moment the surface has nothing of it. The game is told all the same, and gives it a part again.
+  laidOut = true;
+  size = { width: 2844, height: 1260 };
+  page.controller = { width: 0, height: 0 };
+  page.measure();
+  assert.deepEqual(heard.slice(1), [[2, 2844, 1260, 3.5, 0, 114, 0, 98]]);
 });
 
 test('nothing is told of a surface that has no size yet, and a project without a setting keeps its shape', () => {
@@ -161,6 +193,64 @@ test('a game that fills its window opens with the size of the surface and follow
     assert.throws(() => session.viewport({ ...viewport(3, 360, 800), pixelWidth: 1 }), /viewport/);
   } finally { await session.close(); }
   assert.equal(session.viewport(viewport(4, 360, 800)), false);
+});
+
+const placeOf = session => { const text = session.place(); return text === '' ? undefined : JSON.parse(text); };
+
+test('a game whose page leaves out viewport-fit=cover stays clear of a cutout, and the page of the host shows it there', async () => {
+  const size = { width: 720, height: 1280 };
+  let whole = false, pressed = 0, safe;
+  const { session, frame, tap } = player(size, ({ play, egret, hostPorts }) => {
+    hostPorts.covers = () => whole;
+    return play({ ...size, fit: 'fixedWidth', background: 0x102030, setup(game) {
+      const ui = egret.createSkinUi(game);
+      ui.button({ in: ui.screen(), bottom: 20, centerX: 0, width: 200, height: 80, text: 'Go', onTap() { pressed++; } });
+    }, arrange(screen) { safe = { ...screen.safe }; } });
+  });
+  assert.equal(session.place(), '');
+  session.viewport(viewport(1, 360, 800));
+  // The game opens with the size that it keeps, and the page knows of it before there is a frame.
+  assert.deepEqual(await session.ready, { width: 720, height: 1520 });
+  try {
+    assert.deepEqual([placeOf(session), placeOf(session)], [{ left: 0, top: 48, right: 0, bottom: 32, color: 0x102030 }, undefined]);
+    assert.deepEqual([frame(), safe], [[720, 1520], { x: 0, y: -120, width: 720, height: 1520 }]);
+    // Places are those on the part that the game has.
+    assert.deepEqual(tap(180, 730), [true, true]);
+    frame();
+    assert.equal(pressed, 1);
+    // A window of another size has the game on another part of it at once, before the next frame.
+    session.viewport(viewport(2, 800, 400, { left: 24, top: 0, right: 0, bottom: 16 }));
+    assert.deepEqual(placeOf(session), { left: 48, top: 0, right: 0, bottom: 32, color: 0x102030 });
+    assert.deepEqual([tap(180, 730), frame(), placeOf(session)], [[false, false], [720, 356], undefined]);
+    // The page may ask for all of the window later, as in a browser. It has it with the next change of the window.
+    whole = true;
+    session.viewport(viewport(3, 360, 800));
+    assert.deepEqual([frame(), placeOf(session), safe], [[720, 1600], { left: 0, top: 0, right: 0, bottom: 0, color: 0 }, { x: 0, y: -112, width: 720, height: 1520 }]);
+  } finally { await session.close(); }
+});
+
+test('a game made for one orientation has its shape in a window of the other, with bars', async () => {
+  const size = { width: 720, height: 1280 };
+  for (const [options, former, stage, place] of [
+    [{ orientation: 'portrait' }, undefined, [720, 1276], { left: 630, top: 0, right: 582, bottom: 32, color: 0x102030 }],
+    [{ orientation: 'any' }, undefined, [720, 324], undefined],
+    [{ orientation: 'portrait' }, viewport(1, 360, 800), [720, 1276], { left: 630, top: 0, right: 582, bottom: 32, color: 0x102030 }]
+  ]) {
+    const { session, frame } = player(size, ({ play }) => play({ ...size, fit: 'fixedWidth', background: 0x102030, ...options, setup() {} }));
+    if (former !== undefined) session.viewport(former);
+    else session.viewport(viewport(2, 800, 360, { left: 24, top: 0, right: 0, bottom: 16 }));
+    await session.ready;
+    try {
+      if (former !== undefined) {
+        assert.deepEqual([frame(), placeOf(session)], [[720, 1600], undefined]);
+        session.viewport(viewport(2, 800, 360, { left: 24, top: 0, right: 0, bottom: 16 }));
+      }
+      assert.deepEqual([placeOf(session), frame(), placeOf(session)], [place, stage, undefined]);
+      // The window has the shape of the game again, and the game all of it.
+      session.viewport(viewport(4, 360, 800));
+      assert.deepEqual([frame(), placeOf(session)], [[720, 1600], place && { left: 0, top: 0, right: 0, bottom: 0, color: 0 }]);
+    } finally { await session.close(); }
+  }
 });
 
 test('a frame that a lost surface or a pause has taken away does not hold the next size back', async () => {

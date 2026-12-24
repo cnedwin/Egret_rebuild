@@ -32,6 +32,7 @@ public:
     void Open(const uint8_t* source, size_t length, const std::string& filesDirectory, HarmonyResources resources, bool fillsWindow,
         const std::string& senses);
     void Viewport(const SurfaceMeasure& measured);
+    std::string Place();
     void Advance(double elapsedMs);
     bool Ready(uint32_t& width, uint32_t& height);
     using ApplyPage = std::function<int32_t(uint32_t, uint32_t, uint32_t, const uint8_t*, size_t, bool, bool, bool)>;

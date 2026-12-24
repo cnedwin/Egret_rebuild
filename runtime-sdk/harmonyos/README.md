@@ -123,6 +123,8 @@ At this profile boundary:
 
 `"dynamicViewport": true` in `project.json` gives a game the whole window, instead of the shape of its stage between bars. The app puts its system bars away and lays its page out under them. The page measures the surface, and what bars, a cutout and the navigation indicator cover of it. The game opens with that measure in `host.viewport.current`, in units of the screen (vp). When the window takes another size, as when a phone unfolds or two apps share the screen, the game takes the new measure in `resize(viewport)` before its next frame. A touch on a surface whose size the game has not drawn yet is dropped. What a game has to supply is the same as for [the Android player](../../knowledge-base/en/docs/runtime-sdk-android-parity.md#optional-native-dynamic-viewport-and-first-frame-acknowledgement). A Wing game supplies it by itself and asks for the window with its `fit`.
 
+A game may keep to a part of its window with `host.viewport.cover({whole, color, shape})`. Without `whole` it stays clear of what is covered. In a window of the other orientation than that of `shape`, which has a `width` and a `height`, it is shown in that shape. `host.viewport.current` has the size of the part at once. The page moves the surface there and has `color`, as `0xrrggbb`, around it. A Wing game asks for this by the `viewport` meta tag of its page and by its `orientation`.
+
 ```sh
 node --test runtime-sdk/harmonyos/viewport.test.mjs
 ```
