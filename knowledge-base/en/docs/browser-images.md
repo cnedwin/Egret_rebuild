@@ -38,7 +38,7 @@ const texture = textureFromCanvas(canvas);
 
 ## Size
 
-A picture larger than the 2D image limits (4,194,304 pixels, 4,096 pixels on the longer edge) is scaled down evenly to fit instead of being refused. `maxPixels` and `maxEdge` set smaller limits, as for phones. `fitBrowserImageSize(width, height, options)` gives the size that would be used.
+A picture larger than the 2D image limit (4,096 pixels on the longer edge) is scaled down evenly to fit instead of being refused. `maxPixels` and `maxEdge` set smaller limits, as for phones. `fitBrowserImageSize(width, height, options)` gives the size that would be used.
 
 ## As an asset provider
 

@@ -279,7 +279,7 @@ test('canonical runtime artifacts reject invalid page ordinals, duplicate names,
 
 // Break caught: a page of a multipage artifact is still held to the earlier 1,048,576-pixel area.
 // The real pages are small, so a described size within the bound reaches the dimension comparison.
-test('a multipage artifact may describe pages of the largest image area and no larger', async t => {
+test('a multipage artifact may describe pages of the largest image and no larger', async t => {
   const f = await project(t),
     r = await buildContentProject(f.options),
     original = JSON.parse(fs.readFileSync(path.join(f.runRoot, find(r, 'e_pages').artifact.path), 'utf8'));
@@ -295,10 +295,10 @@ test('a multipage artifact may describe pages of the largest image area and no l
             .join(',') +
           '}';
   for (const [width, height, code] of [
-    [2048, 2048, 'CONTENT_DIMENSIONS_FAILED'],
-    [4096, 1024, 'CONTENT_DIMENSIONS_FAILED'],
-    [2049, 2048, 'CONTENT_ARTIFACT_FAILED'],
-    [4096, 1025, 'CONTENT_ARTIFACT_FAILED']
+    [2049, 2048, 'CONTENT_DIMENSIONS_FAILED'],
+    [4096, 4096, 'CONTENT_DIMENSIONS_FAILED'],
+    [4097, 1, 'CONTENT_ARTIFACT_FAILED'],
+    [4096, 4097, 'CONTENT_ARTIFACT_FAILED']
   ]) {
     const artifact = structuredClone(original);
     artifact.pages[1].width = width;

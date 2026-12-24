@@ -53,11 +53,11 @@ The workers run from a script the engine makes as a `blob:` address. A page with
 | Alpha | Premultiplied by the [page rule](shared-render-profile-contract.md), with the premultiplied flag set, when the file stores alpha |
 | Supercompression | Zstandard or none |
 | Levels, layers, faces, depth | One level of one 2D picture |
-| Size | At most 4096 on a side and 4,194,304 pixels, rounded up to whole blocks; the file at most 8 MiB |
+| Size | At most 4096 on a side, rounded up to whole blocks; the file at most 8 MiB |
 
 A file that differs in any of these is refused with `KTX2_INVALID`, its cause naming the check. Nothing is guessed: a file with straight alpha, or another Basis payload such as ETC1S, is not shown with wrong colours. World3D reads such files through its own [KTX2 reader](world3d.md).
 
-The sides need not be multiples of 4. The file holds whole 4 by 4 blocks, its last row and column of blocks padded by the encoder, and its header holds the size of the picture. A compressed page is uploaded with the padded size, and the texture is the crop of the picture's own size at the top left of the blocks: its `width`, `height` and `sourceRect`, its hit area and its repeat period are those of the picture, and sprite sheets, atlases and sequences read their frames within it. The encoder fills the padding by repeating the edge pixels, so linear filtering brings no fringe in at the right and bottom edges. A picture whose padded size passes 4,194,304 pixels, 2047 by 2049 for one, is refused.
+The sides need not be multiples of 4. The file holds whole 4 by 4 blocks, its last row and column of blocks padded by the encoder, and its header holds the size of the picture. A compressed page is uploaded with the padded size, and the texture is the crop of the picture's own size at the top left of the blocks: its `width`, `height` and `sourceRect`, its hit area and its repeat period are those of the picture, and sprite sheets, atlases and sequences read their frames within it. The encoder fills the padding by repeating the edge pixels, so linear filtering brings no fringe in at the right and bottom edges. A picture with more than 4096 on a side is refused.
 
 ## On the device
 

@@ -92,9 +92,11 @@ try {
     const drawn = frames =>
       page.evaluate(async count => {
         let last;
-        for (let i = 0; i < count; i++) {
+        // A frame with more than 64 MiB of new pictures waits a few beats, and is not one of them.
+        for (let i = 0, waits = 0; i < count; last.drawn || waits++ > 200 ? i++ : 0) {
           last = __pictures.draw();
           await __pictures.settle();
+          if (!last.drawn) await new Promise(resolve => requestAnimationFrame(resolve));
         }
         return { ...last, expected: __pictures.expected, refused: __refused, ...__pictures.status() };
       }, frames);

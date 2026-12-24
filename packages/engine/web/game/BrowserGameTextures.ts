@@ -259,7 +259,7 @@ export function createGameTextures(engine: Engine, scope: Scope, ktx2?: GameKtx2
         createImageData2D({ width, height, pixels: new Uint8Array(pixels) as Uint8Array<ArrayBuffer> })
       );
     } catch (cause) {
-      // Larger than the 2D image limits: 4,096 pixels on an edge, 4,194,304 in all.
+      // Larger than the 2D image limits: 4,096 pixels on an edge.
       throw new EgretError('BROWSER_GAME_OPTIONS_INVALID', { cause });
     }
     return leaseMade(texture, owner);
