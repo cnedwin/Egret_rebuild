@@ -170,6 +170,45 @@ test('a fill is one draw where it is small, black, over itself, in the group of 
   assert.deepEqual(blends(wingBlend(true)({...authored.frame(),clearAlpha:0,outputAlpha:'premultiplied'})),['multiply-factor','add-accumulate']);
 });
 
+test('a small fill of a strong colour is two draws as well, up to so many of a frame',async()=>{
+  const draws = async(count,color=0x00ff00)=>{
+    await using view = await open(scene=>{
+      shape(scene,graphics=>graphics.beginFill(0x18243c).drawRect(0,0,320,200).endFill());
+      for (let i=0;i<count;i++) shape(scene,graphics=>graphics.beginFill(color,.5).drawRoundRect(20+i%10*28,20+30*Math.floor(i/10),20,20,8,8).endFill());
+    });
+    const frame = view.frame();
+    return {count:drawsOf(frame).length-1,codes:shownAt(frame,33.1,27.3)};
+  };
+  const few = await draws(1), many = await draws(49);
+  assert.deepEqual([few.count,(await draws(48)).count,many.count,(await draws(1,0x24423f)).count],[2,96,49,1]);
+  const apart = codes => Math.max(...codes.map((code,i)=>Math.abs(code-[12,145.5,30][i])));
+  assert.ok(apart(few.codes)<6&&apart(many.codes)>40,String([few.codes,many.codes]));
+});
+
+test('a shape and the line around it are two draws each, one over the other, and one for a colour that covers all',async()=>{
+  const open2 = (fill,line,color=0x18243c)=>open(scene=>{
+    shape(scene,graphics=>graphics.beginFill(color).drawRect(0,0,320,200).endFill());
+    shape(scene,graphics=>graphics.lineStyle(8,0xff0000,line).beginFill(0x00ff00,fill).drawRect(40,40,60,40).endFill());
+  });
+  const blends = frame=>drawsOf(frame).slice(1).map(({materialIndex})=>frame.materials[materialIndex].blend), two = ['multiply-factor','add-accumulate'];
+  const mix = (under,color,opacity)=>under.map((code,i)=>code*(1-opacity)+255*codes(color)[i]*opacity), ground = codes(0x18243c).map(code=>255*code);
+  for (const [fill,line,expected] of [[.5,.5,[...two,...two]],[1,.4,['normal',...two]],[.5,1,[...two,'normal']],[1,1,['normal']]]) {
+    await using view = await open2(fill,line);
+    const frame = view.frame(), inside = mix(ground,0x00ff00,fill);
+    assert.deepEqual(blends(frame),expected);
+    // Beside the line, under its inner half, and under its outer one.
+    for (const [x,y,page] of [[61.3,57.1,inside],[61.3,42.1,mix(inside,0xff0000,line)],[61.3,37.7,mix(ground,0xff0000,line)]]) {
+      const off = shownAt(frame,x,y).map((code,i)=>Math.abs(code-page[i]));
+      assert.ok(Math.max(...off)<24,[fill,line,y,shownAt(frame,x,y),page].join());
+    }
+  }
+  // More colours than a shape and its lines have stay as they are.
+  await using many = await open(scene=>{
+    shape(scene,graphics=>{for (let i=0;i<5;i++) graphics.beginFill([0xff0000,0x00ff00][i%2],.5).drawRoundRect(40*i,40,30,40,8,8).endFill();});
+  });
+  assert.deepEqual(drawsOf(many.frame()).map(({materialIndex})=>many.frame().materials[materialIndex].blend),['normal']);
+});
+
 test('a frame that has no room for a second draw of its fills has one of each, and the next one that has room does not',async()=>{
   const told = [], many = 4000, wide = 60;
   let dots;
@@ -197,7 +236,7 @@ test('the corners of a shape that cover nothing or all stay, and those between a
     across.createGradientBox(40,40,0,180,80);
     shape(scene,graphics=>graphics.beginGradientFill('linear',[0xffffff,0xffffff,0xffffff],[0,.3,1],[0,128,255],across).drawCircle(200,100,20).endFill());
     shape(scene,graphics=>graphics.beginFill(0,.4).drawCircle(200,150,14).endFill()).alpha = .5;
-  });
+  },{},false);
   const opacities = frame=>frame.commands.filter(({kind})=>kind==='mesh').map(({geometryIndex,opacity})=>{
     const {lightColors} = frame.geometries[geometryIndex];
     return [opacity,[...new Set(Array.from(lightColors.filter((_,i)=>i%4===3),value=>value.toFixed(3)))].sort()];
