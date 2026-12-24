@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "en": {
+    "title": "A native package describes its interface only when that is read",
+    "body": "A game of Wing describes its interface for screen readers with every frame. No native player has a screen reader to give this to, and in the template Lantern Bay Market it took 31 percent of the time of the scripts, measured without a just-in-time compiler as HarmonyOS runs them; in Fogharbor Lamplighter it took 7 percent. A native player now makes the description when the game reads `snapshot`, performs an action or publishes the tree itself, and once a second for what observes it. A page works as before."
+  },
+  "zh": {
+    "title": "原生安装包只在有人读取时才整理界面说明",
+    "body": "Wing 的游戏每一帧都会为读屏软件整理一遍界面说明。原生播放器没有读屏软件可给，而在没有即时编译的情况下（鸿蒙就是这样运行脚本的），这在模板《灯湾夜市》里占脚本耗时的 31%，在《雾港借火人》里占 7%。现在原生播放器只在游戏读取 `snapshot`、执行操作或自己发布时整理，另外每秒为观察它的代码整理一次。网页里和以前一样。"
+  }
+}
