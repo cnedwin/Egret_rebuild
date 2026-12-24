@@ -663,7 +663,15 @@ const sharedContractTypeModules = {
     'SharedGlow2D',
     'SharedRenderCommand2D',
     'SharedRenderFrame2D',
-    'SharedRenderHostAdapter'
+    'SharedRenderHostAdapter',
+    'SharedShaderTarget2D',
+    'SharedShaderText2D',
+    'SharedShaderFinding2D',
+    'SharedShaderTexture2D',
+    'SharedShader2D',
+    'SharedShaderUse2D',
+    'SharedShaderCall2D',
+    'SharedShaderFilter2D'
   ]
 };
 function sharedForward(text, name, typeOnly, target, file) {

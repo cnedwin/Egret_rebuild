@@ -2657,6 +2657,28 @@ for (const file of ['packages/contracts/src/SharedGeometry2D.ts', 'packages/cont
   );
 for (const file of ['src/geometryAdmission2D.ts', 'dist/geometryAdmission2D.js', 'dist/geometryAdmission2D.d.ts'])
   currentSceneLiteralClosure['packages/contracts/' + file] = [];
+// The part custom shaders take of preparing and packing a frame. It reads the contracts alone.
+for (const [name, count] of Object.entries({
+  'rendering/prepareSharedDraws2D.ts': 2,
+  'dist/rendering/prepareSharedDraws2D.js': 1,
+  'dist/rendering/prepareSharedDraws2D.d.ts': 2,
+  'rendering/packSharedDraws2D.ts': 1,
+  'dist/rendering/packSharedDraws2D.d.ts': 1,
+  'rendering/sharedEffects2D.ts': 1,
+  'dist/rendering/sharedEffects2D.d.ts': 1
+})) {
+  const file = 'packages/engine/' + name;
+  currentSceneLiteralClosure[file] = [
+    ...currentSceneLiteralClosure[file],
+    ...Array.from({ length: count }, () => ['static', './sharedShading2D.js'])
+  ].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+}
+for (const [name, targets] of Object.entries({
+  'rendering/sharedShading2D.ts': ['@egret/contracts'],
+  'dist/rendering/sharedShading2D.js': [],
+  'dist/rendering/sharedShading2D.d.ts': ['@egret/contracts']
+}))
+  currentSceneLiteralClosure['packages/engine/' + name] = glEdges(targets);
 
 export {
   currentSceneLiteralClosure,

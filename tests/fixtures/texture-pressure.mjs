@@ -36,7 +36,7 @@ async function scene(host, uploads, body, extra) {
     const node = scope.use(new egret.Bitmap(lease));
     node.sourceRect = { x: 0, y: 0, width: 1, height: 1 };
     node.x = x;
-    if (material !== undefined) node.material = material;
+    if (material !== undefined) node.sharedMaterial = material;
     return node;
   };
   const show = (...nodes) => {

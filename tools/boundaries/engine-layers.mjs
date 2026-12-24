@@ -49,6 +49,15 @@ const engineLazyImports = new Set([
   // The steps that transcode a KTX2 picture load when the kit, a game or a manifest meets the first one.
   'web/ktx2/ktx2Textures.ts -> ./BrowserKtx2.js',
   'dist/web/ktx2/ktx2Textures.js -> ./BrowserKtx2.js',
+  // What reads, translates and explains the source of a custom shader loads with the first shader that needs it.
+  ...['web/shader2d/shader2D.ts', 'dist/web/shader2d/shader2D.js'].flatMap(file =>
+    [
+      './shaderCompiler.js',
+      '../../rendering/shader2d/shaderMsl2D.js',
+      '../../rendering/shader2d/shaderDiagnosticText2D.js'
+    ].map(target => file + ' -> ' + target)
+  ),
+  'dist/web/shader2d/shader2D.d.ts -> ./shaderCompiler.js',
   // Static baking is optional: importing the game or Play alone must not load geometric preparation.
   'web/shared/staticGraphicsTexture.ts -> ../../rendering/prepareSharedDraws2D.js',
   'dist/web/shared/staticGraphicsTexture.js -> ../../rendering/prepareSharedDraws2D.js',
