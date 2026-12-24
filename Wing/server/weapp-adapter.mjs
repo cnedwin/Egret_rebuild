@@ -1338,6 +1338,7 @@ async function runWeappSandbox(zipBuffer, platform) {
       bezierCurveTo() {},
       arc() {},
       arcTo() {},
+      ellipse() {},
       rect() {},
       clip() {},
       setLineDash() {},
