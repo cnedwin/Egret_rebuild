@@ -11,7 +11,7 @@ import {isImageData2D} from '@egret/engine';
 import {LAST_PICTURE_PAGE} from './wing-assets.mjs';
 import {erasedFrom, isWipe, wingErase} from './wing-erase.mjs';
 import {ADDS, finer, opacityInLight, toCode, toLight, wingGlow} from './wing-glow.mjs';
-import {colourOf, groundsOf, outlineOf, shownBy} from './wing-ground.mjs';
+import {colourOf, groundsOf, outlineOf, shownBy, wideOf} from './wing-ground.mjs';
 import {BYTES, cornersOf, sizeOf} from './wing-packet.mjs';
 
 // The grounds, one dim and one bright, over which two draws come out as in a page. Over others they come near. The dim one
@@ -77,9 +77,9 @@ const meshes = new WeakMap();
 function lit(mesh) {
   let found = meshes.get(mesh);
   if (found === undefined) {
-    const cut = finer(mesh), {lightColors:colors, vertexCount} = cut;
+    const cut = finer(mesh), {lightColors:lane, vertexCount} = cut, colors = wideOf(lane), end = 4 * vertexCount;
     let copy, most = 0, main = 0, mean = 0, red, green, blue;
-    for (let i = 0; i < 4 * vertexCount; i += 4) {
+    for (let i = 0; i < end; i += 4) {
       const opacity = colors[i + 3];
       if (opacity === 0 || (opacity === 1 && most === 1)) continue;
       if (colors[i] !== red || colors[i + 1] !== green || colors[i + 2] !== blue) {
@@ -87,7 +87,7 @@ function lit(mesh) {
         mean = (toCode(red) + toCode(green) + toCode(blue)) / 3;
       }
       if (opacity > most) [most, main] = [opacity, mean];
-      if (opacity < 1) (copy ??= colors.slice())[i + 3] = opacityInLight(mean, opacity);
+      if (opacity < 1) (copy ??= lane.slice())[i + 3] = opacityInLight(mean, opacity);
     }
     meshes.set(mesh, found = {mesh:copy === undefined ? mesh : {...cut, lightColors:copy}, most, main, cut, isGradient:cut !== mesh});
   }

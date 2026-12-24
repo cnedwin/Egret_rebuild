@@ -124,6 +124,29 @@ test('a mesh has a corner wherever its opacity has changed much, and both triang
   assert.equal(finer(edge),edge);
 });
 
+test('a triangle is cut where its opacity changes much along four units or more, whichever of its corners differ',()=>{
+  const mesh = (positions,alphas)=>({vertexCount:3,indexCount:3,triangleCount:1,indices:Uint16Array.of(0,1,2),positions:Float32Array.from(positions),
+    uvs:new Float32Array(6),lightColors:Float32Array.from(alphas.flatMap(alpha=>[1,1,1,alpha]))});
+  const cut = [0,0];
+  let seed = 1;
+  const value = ()=>(seed = Math.imul(seed^seed>>>15,0x2c1b3c6d)+0x9e3779b9|0,(seed>>>8)/2**24);
+  for (let i=0;i<4000;i++) {
+    // Triangles of about that size at any angle, some of which have two corners as opaque as each other.
+    const corners = Array.from({length:6},()=>12*value()), alphas = [value(),value(),value()];
+    if (i%2) alphas[i%3] = alphas[(i+1)%3];
+    const shape = mesh(corners,alphas);
+    const [p,q,r] = [0,1,2].map(n=>[shape.positions[2*n],shape.positions[2*n+1],shape.lightColors[4*n+3]]);
+    // How far one goes from the least opaque corner to the most opaque one straight up the slope of the opacity.
+    const [[a,b,u],[c,d,v]] = [q,r].map(corner=>corner.map((value,axis)=>value-p[axis])), area = a*d-b*c;
+    const change = Math.max(Math.abs(u),Math.abs(v),Math.abs(u-v)), way = change/Math.hypot((u*d-v*b)/area,(v*a-u*c)/area);
+    if (area===0||Math.abs(way-4)<1e-9) continue;
+    const isCut = finer(shape)!==shape;
+    assert.equal(isCut,change>.125&&way>4,JSON.stringify([corners,alphas]));
+    cut[Number(isCut)]++;
+  }
+  assert.ok(Math.min(...cut)>400,cut.join());
+});
+
 test('a shape that fades from side to side ends in a soft edge, which has its corners too',()=>{
   // A rectangle that fades from the left to the right, and above it an edge of one unit that fades to nothing.
   const mesh = {vertexCount:6,indexCount:12,triangleCount:4,indices:Uint16Array.of(0,1,2,2,1,3,4,1,0,4,5,1),
@@ -277,6 +300,25 @@ test('a frame with more glows than it has draws for adds them as they are, and t
   for (const spark of sparks.slice(9)) spark.visible = false;
   assert.equal(count(view.frame()),18);
   assert.deepEqual(told,[]);
+});
+
+test('the ground is told through a fill that is seen through, a picture that is turned, and what was erased',()=>{
+  const night = [20,30,80,255], day = [240,220,160,255], matrix = {a:1,b:0,c:0,d:1,tx:0,ty:0};
+  const materials = [['normal',1],['normal',.5],['erase',1]].map(([blend,alpha])=>({light:[1,1,1,alpha],blend}));
+  const frame = {width:320,height:200,clearColor:0x808080,geometries:[],materials,pages:[{source:picture(16,16,x=>x<8 ? night : day)}],
+    regions:[0,1].map(quarterTurn=>({pageIndex:0,packed:{x:0,y:0,width:16,height:16},quarterTurn}))}, stage = groundOf(frame,toCode,true);
+  const fill = (x,color,look={})=>stage.cover({kind:'rect',matrix,rect:{x,y:0,width:80,height:200},clips:[],opacity:1,materialIndex:0,fillColor:color,fillAlpha:1,...look});
+  // An eighth of red over grey, and black of which a quarter is erased.
+  fill(0,0xff0000,{opacity:.5,fillAlpha:.5,materialIndex:1});
+  fill(80,0);
+  fill(80,0xffffff,{fillAlpha:.25,materialIndex:2});
+  [0,1].forEach(regionIndex=>stage.cover({kind:'image',matrix,rect:{x:160+80*regionIndex,y:0,width:80,height:200},clips:[],opacity:1,materialIndex:0,regionIndex}));
+  const under = x=>stage.under({kind:'rect',matrix,rect:{x:x-2,y:98,width:4,height:4},clips:[]}).codes.map(code=>Math.round(255*code));
+  assert.deepEqual(under(40),[144,112,112]);
+  assert.deepEqual(under(120),[32,32,32]);
+  assert.deepEqual([under(180),under(220)],[night,day].map(color=>color.slice(0,3)));
+  // Where a part of a turned picture lies on the stage is not told, so it is as bright as all of it.
+  assert.deepEqual([under(260),under(300)],[0,1].map(()=>[130,125,120]));
 });
 
 test('the ground is told by what covers it: pictures and shapes in parts, and nothing outside a clip',async()=>{
