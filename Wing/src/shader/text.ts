@@ -85,6 +85,10 @@ const words = {
     en: 'It is on. The object has no name and is known by the order it appears in, so a changed game may need it put on again. To keep it for good, ask the AI to write it into the code.'
   },
   worn: { zh: '已经用上了', en: 'It is on' },
+  notSeen: {
+    zh: '这个对象现在看不见，等它出现才看得出变化。',
+    en: 'The object is hidden now, so nothing looks different until it appears.'
+  },
   off: { zh: '已经取下', en: 'Taken off' },
   wearFailed: { zh: '没能用上', en: 'It could not be put on' },
   cost: { zh: '画起来多费劲', en: 'What drawing it takes' },

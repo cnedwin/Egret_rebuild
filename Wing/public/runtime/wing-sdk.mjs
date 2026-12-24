@@ -8029,7 +8029,8 @@ function createWingController(mode, initialConfig, kit = null) {
     /**
      * Puts a shader on an object, or with null takes it off, and gives the layout that keeps it. An object without a
      * name is known by its number, which counts the objects made: `lasts` is false, and what it looked like when it was
-     * made is kept too, so that no other object with this number ever wears the shader.
+     * made is kept too, so that no other object with this number ever wears the shader. `seen` is false for an object
+     * that is hidden at the moment, which looks no different until it appears.
      */
     async setEntityShader(id, key, values = undefined, textures = undefined) {
       const rec = entities.get(id);
@@ -8044,7 +8045,7 @@ function createWingController(mode, initialConfig, kit = null) {
         shaderValues: key === null ? undefined : values,
         shaderTextures: key === null ? undefined : textures
       });
-      return { layout: JSON.parse(JSON.stringify(layout)), lasts: !numbered };
+      return { layout: JSON.parse(JSON.stringify(layout)), lasts: !numbered, seen: shownOnStage(rec.node) };
     },
     patchTuning(patch) {
       if (!patch || typeof patch !== 'object') return;

@@ -376,6 +376,7 @@ export function useShaderStudio(host: StudioHost) {
     ok: boolean;
     pictures?: boolean;
     lasts?: boolean;
+    seen?: boolean;
     problems?: Problem[];
   }) {
     const request = asked.current;
@@ -396,7 +397,8 @@ export function useShaderStudio(host: StudioHost) {
     if (!request.held) {
       setChange(null);
       compare.current = request.key !== null && request.before ? { before: request.before, wait: 3 } : undefined;
-      notify(t(request.key === null ? 'off' : d.lasts === false ? 'wornByNumber' : 'worn'));
+      const said = t(request.key === null ? 'off' : d.lasts === false ? 'wornByNumber' : 'worn');
+      notify(d.seen === false ? said + ' ' + t('notSeen') : said);
     }
     // A stage from before chosen pictures draws with its own noise, and does not say otherwise.
     if (request.pictures && !d.pictures) notify(t('picturesLater'));

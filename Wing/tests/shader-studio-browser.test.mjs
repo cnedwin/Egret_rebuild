@@ -243,6 +243,13 @@ test('the stage always ends with the text that was kept, and a mistake that was 
   await page.waitForTimeout(1500);
   assert.equal(stages(), loaded, 'a mistake never starts the game anew');
   assert.equal(await last(), third);
+
+  // The builds say so before they are made, and are not refused.
+  await id('open-publish-modal').click();
+  const told = await id('shader-publish-status').textContent();
+  assert.match(told, /有 1 个着色器写错了/);
+  assert.match(told, /src\/shaders\/dissolve\.ts 第 \d+ 行/);
+  await page.getByLabel('关闭发布与测试').click();
   assert.deepEqual([asked, errors], [[], []]);
 });
 

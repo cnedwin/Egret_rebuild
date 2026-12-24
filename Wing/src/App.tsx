@@ -65,6 +65,7 @@ import { NewGameWindow } from './creation/NewGameWindow';
 import { PictureButton } from './creation/Pictures';
 import { RoadmapEditor, type RoadmapChange, type RoadmapMilestone } from './creation/RoadmapEditor';
 import { useNewGame } from './creation/useNewGame';
+import { PublishShaderNote } from './shader/PublishShaderNote';
 import { ShaderStudio } from './shader/ShaderStudio';
 import { madeCopy, wroteShader } from './shader/own-writes';
 import { t as shaderText } from './shader/text';
@@ -7567,6 +7568,7 @@ export default function App() {
               ）和锁定的参数。
             </div>
 
+            {activeId && <PublishShaderNote projectId={activeId} />}
             {egsRelease !== 'off' && (
               <div className="egs-form" data-testid="egs-publish-status">
                 <strong>{egsRelease === 'missing' ? '发布前请配置 EGS 联机服务' : '已配置 EGS 联机地址'}</strong>

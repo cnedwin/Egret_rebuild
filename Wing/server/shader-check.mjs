@@ -43,7 +43,8 @@
  *        types of parameters, textures or `reach` changed, which only a fresh start of the stage takes over.
  *   <- { type: 'shader-applied', path, object, label?, ok, problems, pictures, lasts }  then `layout-updated` with the
  *        layout to save. `label` names the object found at `at`; `pictures: true` says that chosen pictures were taken;
- *        `lasts: false` that the object has no name and is known by the order it is made in.
+ *        `lasts: false` that the object has no name and is known by the order it is made in; `seen: false` that it is
+ *        hidden now, so that nothing on the stage looks different yet.
  *   <- { type: 'shader-stats', draws, batches, programs, compiling, refused, screenCopies, gpuMs?, compileMs }
  *
  * A mistake in a shader is only ever told by `shader-state`, never by `runtime-error`: the latter asks an agent to

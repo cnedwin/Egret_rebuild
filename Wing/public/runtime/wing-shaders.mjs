@@ -227,12 +227,12 @@ export function installWingShaders({
     const found = given === undefined && at ? controller()?.pickEntity(at.x, at.y) : undefined;
     const object = given ?? found?.id;
     const label = found ? { label: found.label } : {};
-    const answer = (ok, problems = [], lasts = ok) =>
-      post('shader-applied', { path, object, ...label, ok, problems, pictures: true, lasts });
+    const answer = (ok, problems = [], lasts = ok, seen = true) =>
+      post('shader-applied', { path, object, ...label, ok, problems, pictures: true, lasts, seen });
     try {
-      const { layout, lasts } = await controller().setEntityShader(object, path ?? null, values, textures);
+      const { layout, lasts, seen } = await controller().setEntityShader(object, path ?? null, values, textures);
       redraw();
-      answer(true, [], lasts);
+      answer(true, [], lasts, seen);
       post('layout-updated', { layout });
     } catch (error) {
       answer(false, error?.problems ?? [unknown(path ?? '', String(error?.cause?.message ?? error?.message ?? error))]);
