@@ -51,8 +51,8 @@ napi_value Invoke(napi_env env, Callback callback) noexcept {
 }
 napi_value Open(napi_env env, napi_callback_info info) {
     return Invoke(env, [&] {
-        napi_value args[4];
-        ReadArgs(env, info, 4, args);
+        napi_value args[5];
+        ReadArgs(env, info, 5, args);
         if (host) throw std::runtime_error("Harmony game already active");
         bool fillsWindow = false;
         Require(napi_get_value_bool(env, args[3], &fillsWindow));
@@ -66,7 +66,7 @@ napi_value Open(napi_env env, napi_callback_info info) {
         auto candidate = std::make_unique<RuntimeHost>();
         HarmonyResources resources(OH_ResourceManager_InitNativeResourceManager(env, args[2]),
             OH_ResourceManager_ReleaseNativeResourceManager);
-        candidate->Open(static_cast<const uint8_t*>(data), length, filesDirectory, std::move(resources), fillsWindow);
+        candidate->Open(static_cast<const uint8_t*>(data), length, filesDirectory, std::move(resources), fillsWindow, ReadText(env, args[4]));
         host = std::move(candidate);
         return Undefined(env);
     });
@@ -172,6 +172,11 @@ napi_value Tick(napi_env env, napi_callback_info info) {
             Require(napi_create_string_utf8(env, editors.data(), editors.size(), &value));
             Require(napi_set_named_property(env, result, "editorJobs", value));
         }
+        const auto senses = Host().SenseRequests();
+        if (!senses.empty() && senses != "[]") {
+            Require(napi_create_string_utf8(env, senses.data(), senses.size(), &value));
+            Require(napi_set_named_property(env, result, "senseJobs", value));
+        }
         const auto audioJobs = Host().AudioRequests();
         if (!audioJobs.empty() && audioJobs != "[]") {
             Require(napi_create_string_utf8(env, audioJobs.data(), audioJobs.size(), &value));
@@ -220,6 +225,18 @@ napi_value NetworkResult(napi_env env, napi_callback_info info) {
         Require(napi_get_value_uint32(env, args[0], &id));
         Require(napi_get_value_bool(env, args[1], &ok));
         Host().NetworkResult(id, ok, ReadText(env, args[2], 6 * 1024 * 1024));
+        return Undefined(env);
+    });
+}
+napi_value SenseResult(napi_env env, napi_callback_info info) {
+    return Invoke(env, [&] {
+        napi_value args[3];
+        ReadArgs(env, info, 3, args);
+        uint32_t id;
+        bool ok;
+        Require(napi_get_value_uint32(env, args[0], &id));
+        Require(napi_get_value_bool(env, args[1], &ok));
+        Host().SenseResult(id, ok, ReadText(env, args[2], 65536));
         return Undefined(env);
     });
 }
@@ -290,6 +307,7 @@ napi_value Init(napi_env env, napi_value exports) {
         { "editorResult", nullptr, EditorResult, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "editorEvent", nullptr, EditorEvent, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "networkResult", nullptr, NetworkResult, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "senseResult", nullptr, SenseResult, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "audioPlace", nullptr, AudioPlace, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "audioEnded", nullptr, AudioEnded, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "close", nullptr, Close, nullptr, nullptr, nullptr, napi_default, nullptr }

@@ -11,10 +11,15 @@ export interface TickResult {
   reads?: AssetRead[];
   networkJobs?: string;
   editorJobs?: string;
+  senseJobs?: string;
   audioJobs?: string;
 }
-/** `fillsWindow` promises a `viewport` for the game to open with. Without it the game keeps the shape of its design. */
-export const open: (script: Uint8Array, filesDirectory: string, resources: resourceManager.ResourceManager, fillsWindow: boolean) => void;
+/**
+ * `fillsWindow` promises a `viewport` for the game to open with. Without it the game keeps the shape of its design.
+ * `senses` names what the page has of the phone for this game, with a space between two.
+ */
+export const open: (script: Uint8Array, filesDirectory: string, resources: resourceManager.ResourceManager, fillsWindow: boolean,
+  senses: string) => void;
 /** The surface in pixels, how many of them make one unit of the screen, and what bars and a cutout cover at its edges. */
 export const viewport: (revision: number, width: number, height: number, density: number, left: number, top: number, right: number,
   bottom: number) => void;
@@ -27,6 +32,7 @@ export const pointer: (phase: string, id: number, x: number, y: number) => void;
 export const tick: (assetCapacity: number) => TickResult;
 export const readResult: (id: number, data: Uint8Array | null) => void;
 export const networkResult: (id: number, ok: boolean, text: string) => void;
+export const senseResult: (id: number, ok: boolean, text: string) => void;
 /** Where a player of the page is in its sound, in seconds, and whether it moves on from there. */
 export const audioPlace: (id: number, seconds: number, playing: boolean) => void;
 export const audioEnded: (id: number) => void;

@@ -29,7 +29,8 @@ public:
     JsScene(const JsScene&) = delete;
     JsScene& operator=(const JsScene&) = delete;
     ~JsScene();
-    void Open(const uint8_t* source, size_t length, const std::string& filesDirectory, HarmonyResources resources, bool fillsWindow);
+    void Open(const uint8_t* source, size_t length, const std::string& filesDirectory, HarmonyResources resources, bool fillsWindow,
+        const std::string& senses);
     void Viewport(const SurfaceMeasure& measured);
     void Advance(double elapsedMs);
     bool Ready(uint32_t& width, uint32_t& height);
@@ -42,6 +43,8 @@ public:
     void EditorEvent(uint32_t id, const std::string& type, const std::string& text);
     std::string NetworkRequests();
     void NetworkResult(uint32_t id, bool ok, const std::string& text);
+    std::string SenseRequests();
+    void SenseResult(uint32_t id, bool ok, const std::string& text);
     std::string AudioRequests();
     void AudioPlace(uint32_t id, double seconds, bool playing);
     void AudioEnded(uint32_t id);
@@ -67,6 +70,7 @@ private:
     JSVM_Env env_ = nullptr;
     bool hasAssets_ = false;
     bool hasNetwork_ = false;
+    bool hasSenses_ = false;
     SaveBindings saves_;
     RasterBindings raster_;
 

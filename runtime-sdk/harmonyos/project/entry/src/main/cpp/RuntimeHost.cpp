@@ -23,10 +23,11 @@ void RuntimeHost::CheckThread() const {
     if (std::this_thread::get_id() != owner_) throw std::runtime_error("Harmony host must stay on its owning UI thread");
 }
 
-void RuntimeHost::Open(const uint8_t* script, size_t length, const std::string& filesDirectory, HarmonyResources resources, bool fillsWindow) {
+void RuntimeHost::Open(const uint8_t* script, size_t length, const std::string& filesDirectory, HarmonyResources resources, bool fillsWindow,
+        const std::string& senses) {
     CheckThread();
     if (open_) throw std::runtime_error("Harmony host already open");
-    scene_.Open(script, length, filesDirectory, std::move(resources), fillsWindow);
+    scene_.Open(script, length, filesDirectory, std::move(resources), fillsWindow, senses);
     scene_.Pause();
     open_ = true;
     fillsWindow_ = fillsWindow;
@@ -357,6 +358,17 @@ std::string RuntimeHost::NetworkRequests() {
 void RuntimeHost::NetworkResult(uint32_t id, bool ok, const std::string& text) {
     CheckThread();
     scene_.NetworkResult(id, ok, text);
+}
+
+std::string RuntimeHost::SenseRequests() {
+    CheckThread();
+    return open_ ? scene_.SenseRequests() : std::string{};
+}
+
+void RuntimeHost::SenseResult(uint32_t id, bool ok, const std::string& text) {
+    CheckThread();
+    // The answer to a permission may come while the page is not active yet.
+    if (open_) scene_.SenseResult(id, ok, text);
 }
 
 std::string RuntimeHost::AudioRequests() {

@@ -11,7 +11,8 @@ class RuntimeHost {
 public:
     RuntimeHost();
     ~RuntimeHost();
-    void Open(const uint8_t* script, size_t length, const std::string& filesDirectory, HarmonyResources resources, bool fillsWindow);
+    void Open(const uint8_t* script, size_t length, const std::string& filesDirectory, HarmonyResources resources, bool fillsWindow,
+        const std::string& senses);
     void Surface(uint64_t id);
     void Viewport(const SurfaceMeasure& measured);
     void ClearSurface(uint64_t id);
@@ -26,6 +27,8 @@ public:
     void EditorEvent(uint32_t id, const std::string& type, const std::string& text);
     std::string NetworkRequests();
     void NetworkResult(uint32_t id, bool ok, const std::string& text);
+    std::string SenseRequests();
+    void SenseResult(uint32_t id, bool ok, const std::string& text);
     std::string AudioRequests();
     void AudioPlace(uint32_t id, double seconds, bool playing);
     void AudioEnded(uint32_t id);

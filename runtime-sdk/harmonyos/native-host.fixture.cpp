@@ -54,7 +54,7 @@ public:
     using ApplyPage = std::function<int32_t(uint32_t, uint32_t, uint32_t, const uint8_t*, size_t, bool, bool, bool)>;
     using DrawPacket = std::function<int32_t(const uint8_t*, size_t)>;
     bool ready = true;
-    void Open(const uint8_t*, size_t, const std::string&, HarmonyResources, bool fills) { std::printf("open %d\n", fills); }
+    void Open(const uint8_t*, size_t, const std::string&, HarmonyResources, bool fills, const std::string&) { std::printf("open %d\n", fills); }
     void Viewport(const SurfaceMeasure& m) { std::printf("viewport %u %ux%u\n", m.revision, m.width, m.height); }
     void Advance(double) {}
     bool Ready(uint32_t& width, uint32_t& height) { width = 720; height = 1280; return ready; }
@@ -88,6 +88,8 @@ public:
     void EditorEvent(uint32_t, const std::string&, const std::string&) {}
     std::string NetworkRequests() { return {}; }
     void NetworkResult(uint32_t, bool, const std::string&) {}
+    std::string SenseRequests() { return {}; }
+    void SenseResult(uint32_t, bool, const std::string&) {}
     std::string AudioRequests() { return {}; }
     void AudioPlace(uint32_t, double, bool) {}
     void AudioEnded(uint32_t) {}
@@ -172,7 +174,7 @@ int main() {
         words >> name >> value;
         std::printf("> %s\n", line.c_str());
         try {
-            if (name == "open") host.Open(nullptr, 0, "", {}, value != 0);
+            if (name == "open") host.Open(nullptr, 0, "", {}, value != 0, "");
             else if (name == "surface") host.Surface(uint64_t(value));
             else if (name == "lose-surface") host.ClearSurface(uint64_t(value));
             else if (name == "active") host.Active(value != 0);
