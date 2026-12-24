@@ -1141,10 +1141,41 @@ test('a folder that is there already is left alone, and what cannot be begun fro
     }),
     away = out();
   await assert.rejects(beginRewrite({ source: build, study, out: away }), { code: 'REWRITE_INPUT' });
+  // The folder of the old game stays as it is, also where a link leads into it.
+  const inside = { code: 'REWRITE_OUTPUT', message: 'Write the output outside the project.' },
+    link = path.join(folder(), 'link');
+  await assert.rejects(beginRewrite({ source, study, out: path.join(source, 'deep/new') }), inside);
+  fs.symlinkSync(source, link, 'junction');
+  await assert.rejects(beginRewrite({ source, study, out: path.join(link, 'new') }), inside);
+  assert.deepEqual(
+    ['deep', 'new'].filter(name => fs.existsSync(path.join(source, name))),
+    []
+  );
   await assert.rejects(beginRewrite({ source, study, out: away, typescript: path.join(source, 'none') }), {
     code: 'REWRITE_TYPESCRIPT'
   });
   assert.equal(fs.existsSync(away), false);
+});
+
+test('the study of another game is refused, and one from before the sources changed is taken', compiles, async () => {
+  const source = folder(small('5.4.1')),
+    // The project has `src/Main.ts` alone.
+    studyOf = names =>
+      folder({
+        'ledger.json': { ...ledger, skins: [], units: names.map(name => ({ ...units[0], file: `src/${name}.ts` })) }
+      }),
+    out = path.join(folder(), 'new');
+  await assert.rejects(beginRewrite({ source, study: studyOf(['Main', 'Shop', 'Hero']), out }), error => {
+    assert.equal(error.code, 'REWRITE_INPUT');
+    assert.match(
+      error.message,
+      /of another game: --source holds 1 of the 3 files that it tells of\. Run `egret-migrate study --source /
+    );
+    return true;
+  });
+  assert.equal(fs.existsSync(out), false);
+  await beginRewrite({ source, study: studyOf(['Main', 'Shop']), out });
+  assert.ok(fs.existsSync(path.join(out, 'design.md')));
 });
 
 let kits;

@@ -40,9 +40,9 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 | `STUDY_TYPESCRIPT` | 没有找到 TypeScript 5，读源码要用它。 | 运行 `npm install --save-dev typescript@5.9.3`，或用 `--typescript <5.x 模块>` 指定。其他主版本不能用。 |
 | `STUDY_OUTPUT` | 输出目录已经存在。 | 换一个新目录。 |
 | `STUDY_NOT_BEGUN` | 出现在报告的 `stops` 里：游戏的网页打开了，但游戏没有启动，或者步骤脚本一张图也没有拍。出了什么错，写在 `message` 里；没有出错，就是在等网址里的参数、登录或服务器。 | 看读懂目录里的截图。用 `--query 名字=值` 把网页需要的参数传进去，每个参数写一次；或者写一份能越过这一步的步骤脚本，再重新读懂。步骤脚本用 `await player.shot('start')` 拍图。 |
-| `REWRITE_INPUT` | `--study` 不是 `study` 写出的目录，`--source` 是已发布的网页版，或者 `--id` 里有小写字母、数字和连字符以外的字符。 | 按 `message` 改正对应的参数。没有源码的游戏不能重写，请改用 `port`。 |
+| `REWRITE_INPUT` | `--study` 不是 `study` 写出的目录，或者是另一款游戏的，`--source` 是已发布的网页版，或者 `--id` 里有小写字母、数字和连字符以外的字符。 | 按 `message` 改正对应的参数。没有源码的游戏不能重写，请改用 `port`。 |
 | `REWRITE_TYPESCRIPT` | 没有找到 TypeScript 5，读源码要用它。 | 运行 `npm install --save-dev typescript@5.9.3`，或用 `--typescript <5.x 模块>` 指定。其他主版本不能用。 |
-| `REWRITE_OUTPUT` | 输出目录已经存在。 | 换一个新目录。 |
+| `REWRITE_OUTPUT` | 输出目录已经存在，或者在旧工程里面。 | 换一个旧工程外面的新目录。 |
 | `REVIEW_INPUT` | `--study` 不是 `study` 写出的目录，`--game` 或 `--project` 不是目录，`--game` 里既没有网页版也没有工程，或者 `--steps` 指定的文件不合要求。 | 按 `message` 改正对应的参数。在 Wing 里导出网页版，用 `--game` 指定它的目录，用 `--project` 指定工程。 |
 | `REVIEW_LEDGER` | 工程里的 `design/ledger.json` 不是有效的 JSON。 | 改正语法。 |
 | `REVIEW_OUTPUT` | 输出目录已经存在。 | 换一个新目录。 |
@@ -106,7 +106,7 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 
 | 诊断码 | 工具发现了什么 | 怎么办 |
 | --- | --- | --- |
-| `MIGRATE_ARGUMENTS` | 缺少必填参数，没有这个命令，取值超出范围，或者两个参数不能同时使用。也可能是命令需要 esbuild、Playwright 或白鹭 7 浏览器文件，却没有找到。 | 按 `message` 处理。如果它是整段用法说明，说明缺了参数或命令拼错了。`egret-migrate doctor` 会列出缺少的工具。 |
+| `MIGRATE_ARGUMENTS` | 缺少必填参数，没有这个命令，取值超出范围，或者两个参数不能同时使用。也可能是命令需要 esbuild、Playwright 或白鹭 7 浏览器文件，却没有找到。 | 按 `message` 处理：它会写明缺了什么或哪里拼错了，并给出这条命令的参数。`egret-migrate doctor` 会列出缺少的工具。 |
 | `MIGRATE_FAILED` | 错误本身没有诊断码。例如参数指定的文件里 JSON 损坏，或者 `--steps` 文件有语法错误。 | 看 `message`，它是原始错误的文字。 |
 
 ## convert、inspect 与 gap-report
