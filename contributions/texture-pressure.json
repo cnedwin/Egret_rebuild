@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "examples/texture-pressure/index.html",
+      "originRole": "First-party page of the texture pressure comparison; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "examples/texture-pressure/page.mjs",
+      "originRole": "First-party browser side of the texture pressure comparison: makes one scene with createBrowserGame, runs fixed steps on the game's loop, times and counts every frame and hands over the pixels of fixed steps; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/texture-pressure/catalog.mjs",
+      "originRole": "First-party list of the scenes of the texture pressure comparison, their pictures, steps and sizes; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/texture-pressure/scenes.mjs",
+      "originRole": "First-party scenes of the texture pressure comparison, drawn through public entries as functions of their step, with characters bent by their own bones; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/texture-pressure/textures.mjs",
+      "originRole": "First-party pictures of the texture pressure comparison painted from a fixed seed, and the PNG files of them; the number generator is the public-domain mulberry32; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/texture-pressure/counters.mjs",
+      "originRole": "First-party counters of the draws, uploads and texture bytes a page asks of its own WebGL2 context or WebGPU device, without touching a prototype; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/texture-pressure/count-check.mjs",
+      "originRole": "First-party check of those counters against calls made by hand and against the engine's own count of a frame; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/texture-pressure/writable.mjs",
+      "originRole": "First-party adapter of the texture whose parts can be written, for an engine that has one; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/texture-pressure/report.mjs",
+      "originRole": "First-party numbers and Chinese table of the texture pressure comparison; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/texture-pressure/measure.mjs",
+      "originRole": "First-party script that runs the texture pressure scenes on one or two engine builds in the installed browser; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/texture-pressure/texture-pressure.test.mjs",
+      "originRole": "First-party tests of the pictures, counters, numbers and table of the texture pressure comparison; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/texture-pressure/README.md",
+      "originRole": "First-party English guide of the texture pressure comparison; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "examples/texture-pressure/README.zh-CN.md",
+      "originRole": "First-party Chinese guide of the texture pressure comparison; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "examples/texture-pressure/README.md",
+      "zh": "examples/texture-pressure/README.zh-CN.md"
+    }
+  ]
+}
