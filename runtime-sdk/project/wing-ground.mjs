@@ -182,10 +182,10 @@ export function groundOf({width, height, clearColor, materials, regions, pages, 
         const {positions, vertexCount} = geometries[geometryIndex], {a, b, c, d, tx, ty} = matrix, step = Math.ceil(vertexCount / 8);
         for (let i = 0; i < 2 * vertexCount; i += 2 * step) look(a * positions[i] + c * positions[i + 1] + tx, b * positions[i] + d * positions[i + 1] + ty);
       } else {
-        const {left, right, top, bottom} = shownOf(matrix, rect, clips), wide = right - left, high = bottom - top;
-        look(left + .5 * wide, top + .5 * high);
+        const {left, right, top, bottom} = shownOf(matrix, rect, clips), wide = right - left, tall = bottom - top;
+        look(left + .5 * wide, top + .5 * tall);
         // What is small has one place under it.
-        if (Math.max(wide, high) > size / 2) for (const [x, y] of [[.3, .3], [.7, .3], [.3, .7], [.7, .7]]) look(left + x * wide, top + y * high);
+        if (Math.max(wide, tall) > size / 2) for (const [x, y] of [[.3, .3], [.7, .3], [.3, .7], [.7, .7]]) look(left + x * wide, top + y * tall);
       }
       return {codes:sum.map(value => value / count), spread:Math.max(...high.map((value, i) => value - low[i]))};
     }
