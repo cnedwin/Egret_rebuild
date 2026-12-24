@@ -437,8 +437,12 @@ async function effectsScene({ game, stage, leases }, on) {
   );
   if (on) {
     // An engine without shaders has no such entry; the page says so instead of drawing something else.
-    const shaders = await import('@egret/engine/shader2d').catch(() => undefined);
-    if (shaders === undefined) throw Object.assign(new Error('This engine has no 2D shaders.'), { code: 'NO_SHADERS' });
+    try {
+      import.meta.resolve('@egret/engine/shader2d');
+    } catch {
+      throw Object.assign(new Error('This engine has no 2D shaders.'), { code: 'NO_SHADERS' });
+    }
+    const shaders = await import('@egret/engine/shader2d');
     const { effects } = await (await fetch('/shader-effects/effects.json')).json(),
       suggested = new Map(effects.map(effect => [effect.id, effect.suggested]));
     const dresses = [];
@@ -456,7 +460,9 @@ async function effectsScene({ game, stage, leases }, on) {
         else node.filters = [dress];
     }
     // As a game does behind its loading screen, so that no figure is seen without its effect.
-    await shaders.prepareShaders2D(game, dresses);
+    const prepared = await shaders.prepareShaders2D(game, dresses);
+    for (const shader of prepared)
+      if (shader.state !== 'ready') throw new Error('Shader preparation failed: ' + shader.name);
   }
   return still(step => {
     for (const [index, node] of nodes.entries())

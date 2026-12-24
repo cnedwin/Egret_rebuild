@@ -25,6 +25,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createFileNames, openSide, playerOf } from '../../tools/egret-migrate/compare.mjs';
+import { consoleTrouble } from '../../tools/egret-migrate/compare-judge.mjs';
 import { awaitDevice, stampEvents } from '../../tools/egret-migrate/rewrite/game-page.mjs';
 import { decodePng } from '../../tools/egret-migrate/rewrite/png.mjs';
 import { paceGame, tellGame, watchGame } from './games-page.mjs';
@@ -79,7 +80,9 @@ function options(args) {
     backends = values.backend.split(',');
   if (!values.playwright || !values.output || !values.game || !values.steps || !(values.before || values.after))
     throw new TypeError(usage);
-  if (!(width > 0) || !(height > 0) || !(rounds >= 0) || !(soak >= 0)) throw new TypeError(usage);
+  if (![width, height, rounds].every(Number.isSafeInteger) || width < 1 || height < 1 || rounds < 0)
+    throw new TypeError(usage);
+  if (!Number.isFinite(soak) || soak < 0 || (values.other && !values.after)) throw new TypeError(usage);
   if (backends.some(backend => backend !== 'webgl2' && backend !== 'webgpu')) throw new TypeError(usage);
   return { ...values, view: { width, height }, rounds, soak, backends };
 }
@@ -230,12 +233,35 @@ async function heapOf(session) {
 
 /** How often a page is loaded to see how long it takes to start. */
 const STARTS = 8;
+
+/** Both the timed starts and the steps need evidence of a draw on the requested backend. */
+export function gameFailures(told, backend, { pictures, settled } = {}) {
+  const failures = [];
+  if (!Number.isFinite(told.firstDrawMs) || !told.totals.draws) failures.push('No draw was recorded.');
+  else if (told.backend !== backend) failures.push(`The game drew with ${told.backend}, expected ${backend}.`);
+  else if (backend === 'webgpu' && !told.totals.submits) failures.push('WebGPU did not submit any commands.');
+  if (pictures === 0) failures.push('The steps took no pictures.');
+  if (settled === false) failures.push('The start did not settle in 30 seconds.');
+  if (told.overflow) failures.push('The resource timing buffer filled up.');
+  return failures;
+}
+
 /** Loads the page as a player's browser does, without a held clock, and says when it first drew and had its files. */
 async function measureStart(browser, { settings, steps, side, backend }) {
   const server = await serveGame(side.replaced)(side.game),
-    context = await browser.newContext({ viewport: settings.view, deviceScaleFactor: 1, locale: 'zh-CN' });
+    errors = new Set();
+  let context;
   try {
+    context = await browser.newContext({ viewport: settings.view, deviceScaleFactor: 1, locale: 'zh-CN' });
     const page = await context.newPage();
+    page.on('pageerror', error => errors.add(error.message));
+    page.on('console', message => {
+      const trouble = consoleTrouble(message.type(), message.text());
+      if (trouble) errors.add(trouble.join(': '));
+    });
+    page.on('response', response => {
+      if (response.status() >= 400) errors.add('missing file: ' + new URL(response.url()).pathname);
+    });
     if (backend === 'webgl2') await page.addInitScript(hideWebGpu);
     await page.addInitScript(countersText());
     await page.addInitScript(watchGame);
@@ -250,9 +276,19 @@ async function measureStart(browser, { settings, steps, side, backend }) {
       told = next;
     }
     const { firstDrawMs, loadedMs, fetchedBytes, fetchedFiles, programs } = told;
-    return { firstDrawMs, loadedMs, fetchedBytes, fetchedFiles, programs };
+    return {
+      firstDrawMs,
+      loadedMs,
+      fetchedBytes,
+      fetchedFiles,
+      programs,
+      backend: told.backend,
+      failures: [...gameFailures(told, backend, { settled: quiet === 6 }), ...errors, ...told.errors]
+    };
+  } catch (error) {
+    return { failures: [...errors, String(error.message).split('\n')[0].slice(0, 300)] };
   } finally {
-    await context.close();
+    await context?.close().catch(() => {});
     server.close();
   }
 }
@@ -349,7 +385,8 @@ async function play(browser, { settings, steps, side, backend, paced, out }) {
     result.run = summarizeGame(rows);
     result.rows = rows;
     result.end = await page.evaluate(tellGame);
-    if (result.end.backend !== backend) result.failures.push(`The game drew with ${result.end.backend}.`);
+    result.failures.push(...gameFailures(result.end, backend, { pictures: paced ? undefined : opened.pictures.size }));
+    if (!result.run.drawn) result.failures.push('No frame was drawn during the steps.');
   } catch (error) {
     result.failures.push(String(error.message).split('\n')[0].slice(0, 300));
   } finally {
@@ -358,7 +395,7 @@ async function play(browser, { settings, steps, side, backend, paced, out }) {
     for (const [label, file] of opened.pictures) result.shots[label] = file;
     await opened.close().catch(() => {});
   }
-  if (result.failures.length > 0) result.state = 'failed';
+  if (result.failures.length + result.errors.length > 0) result.state = 'failed';
   return result;
 }
 
@@ -438,7 +475,9 @@ async function main(args) {
       for (const side of start % 2 === 0 ? sides : [...sides].reverse()) {
         const browser = await launch(settings);
         try {
-          told.sides[side.name].starts.push(await measureStart(browser, { settings, steps, side, backend }));
+          const measured = await measureStart(browser, { settings, steps, side, backend });
+          told.sides[side.name].starts.push(measured);
+          if (measured.failures.length) wrong++;
         } finally {
           await browser.close();
         }

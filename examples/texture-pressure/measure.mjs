@@ -20,7 +20,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { SCENES, sceneOf } from './catalog.mjs';
-import { difference, markdown, middle, summarize } from './report.mjs';
+import { difference, failedRuns, markdown, middle, summarize } from './report.mjs';
 import { SEED, decodePng, digest, encodePng, paint } from './textures.mjs';
 
 /** A long run stops this many times for the memory to be collected and measured, so that a leak shows as a slope. */
@@ -67,7 +67,15 @@ function options(args) {
         throw new TypeError(`No scene ${name}. Scenes: ${SCENES.map(one => one.name).join(' ')}`);
       return scene;
     });
-  if (!values.playwright || !values.output || !(seconds > 0) || !(longSeconds > 0) || !(repeat >= 1))
+  if (
+    !values.playwright ||
+    !values.output ||
+    ![seconds, longSeconds].every(
+      value => Number.isSafeInteger(Math.round(value * 60)) && Math.round(value * 60) > 0
+    ) ||
+    !Number.isSafeInteger(repeat) ||
+    repeat < 1
+  )
     throw new TypeError(usage);
   if (backends.some(backend => backend !== 'webgl2' && backend !== 'webgpu')) throw new TypeError(usage);
   const sides = ['before', 'after']
@@ -310,11 +318,8 @@ async function runScene({ chromium, settings, server, side, backend, scene }) {
   let page, watch;
   try {
     const cold = settings.cold ? '&cold=' + (1 + Math.floor(Math.random() * 899999)) : '';
-    page = await openPage(
-      chromium,
-      settings,
-      `${server.origin}/index.html?scene=${scene.name}&backend=${backend}${cold}`
-    );
+    const address = `${server.origin}/index.html?scene=${scene.name}&backend=${backend}${cold}`;
+    page = await openPage(chromium, settings, address);
     const { errors } = page,
       stopped = new Promise((_, reject) => {
         watch = setInterval(() => {
@@ -328,8 +333,9 @@ async function runScene({ chromium, settings, server, side, backend, scene }) {
     result.code = measuredCode(server.state.code);
     const refused = result.load.refused;
     if (refused !== undefined) {
-      result.state = 'refused';
-      result.reason = refused.cause ?? refused.code;
+      result.errors = errors;
+      result.state = errors.length ? 'failed' : 'refused';
+      result.reason = errors[0] ?? refused.cause ?? refused.code;
       result.message = refused.message;
       return result;
     }
@@ -365,21 +371,19 @@ async function runScene({ chromium, settings, server, side, backend, scene }) {
     result.memory = { before: memoryBefore, after: await heap(page) };
     result.processes = await processes(page.top);
     if (ran.failure === undefined && (result.load.drawn || result.run.drawn > 0)) {
-      await call('shots', scene.shots);
+      if (!scene.timed) result.capture = await call('shots', scene.shots);
       if (scene.event === 'lost') {
         result.event = await call('lose');
-        await call('shots', [scene.shots.at(-1)], 'again');
       }
       if (scene.event === 'pressure') {
         result.event = await call('press');
-        await call('shots', [scene.shots.at(-1)], 'again');
       }
       if (scene.event === 'hidden') {
         await page.hide(1500);
         const seen = await call('hidden');
-        await call('shots', [scene.shots.at(-1)], 'again');
         result.event = { hiddenSeen: seen.visibility.some(([state]) => state === 'hidden'), loop: seen.loop };
       }
+      if (scene.event) result.recapture = await call('shots', [scene.shots.at(-1)], 'again');
     }
     result.end = await call('status');
     result.errors = errors;
@@ -394,6 +398,19 @@ async function runScene({ chromium, settings, server, side, backend, scene }) {
         reason: Object.keys(warnings).find(code => code.endsWith('BUDGET') || code.endsWith('EXCEEDED'))
       });
     await call('dispose');
+    if (scene.timed && (result.state === 'ok' || result.state === 'partly') && result.run.drawn && result.load.drawn) {
+      // Elapsed game time cannot be rewound. Take reference pictures without changing the measured clock or counts.
+      await page.close();
+      server.state.code.clear();
+      page = await openPage(chromium, settings, address);
+      result.capture = await call('timedShots', scene.shots);
+      if (measuredCode(server.state.code).sha256 !== result.code.sha256)
+        throw new Error('The measured game and the reference pictures used different engine files.');
+      await call('dispose');
+      errors.push(...page.errors);
+      if (errors.length || result.capture.failure)
+        Object.assign(result, { state: 'failed', reason: errors[0] ?? result.capture.failure.message });
+    }
   } catch (error) {
     Object.assign(
       result,
@@ -432,8 +449,8 @@ async function checkCounts({ chromium, settings, server, side, backend }) {
 }
 
 /** Writes the pictures and frames of a run, and leaves their names and digests in it. */
-function keep(output, name, run) {
-  const { pixels, rows, ...rest } = run;
+export function keep(output, name, run, scene) {
+  const { pixels = [], rows, ...rest } = run;
   for (const [shot, image] of pixels) {
     const file = path.join('shots', `${name}-${shot}.png`);
     fs.writeFileSync(path.join(output, file), encodePng(image));
@@ -444,8 +461,37 @@ function keep(output, name, run) {
   const again = Object.keys(rest.shots).find(shot => shot.startsWith('again-'));
   if (rest.event !== undefined && again !== undefined)
     rest.event.same = same(rest.shots[again], rest.shots[again.replace('again', 'step')]);
+  // A missing picture has no digest to compare. Require it on each side, even when measuring one build.
+  if (rest.state === 'ok' || rest.state === 'partly') {
+    const missing = scene.shots.filter(step => !rest.shots['step-' + step]).map(step => 'step-' + step);
+    if (rest.load?.drawn && !rest.shots.first) missing.push('first');
+    const repeated = 'again-' + scene.shots.at(-1);
+    if (scene.event && !rest.shots[repeated]) missing.push(repeated);
+    if (rest.run?.drawn === 0 || rest.load?.drawn === false)
+      Object.assign(rest, { state: 'failed', reason: '实测页启动或计时期间没有绘制' });
+    else if (rest.event?.hiddenSeen === false) Object.assign(rest, { state: 'failed', reason: '未观察到页面进入后台' });
+    else if (missing.length) Object.assign(rest, { state: 'failed', reason: '缺少画面 ' + missing.join(', ') });
+    else if (rest.event?.drawn === false || rest.event?.redrawn === false)
+      Object.assign(rest, { state: 'failed', reason: '未能恢复绘制' });
+    else if (rest.event?.same === false) Object.assign(rest, { state: 'failed', reason: '恢复前后画面不同' });
+  }
   if (rows !== undefined) fs.writeFileSync(path.join(output, 'frames', name + '.json'), JSON.stringify(rows) + '\n');
   return rest;
+}
+
+/** Pair the builds by round. Their middle CPU times can come from different rounds. */
+export function compareRounds({ before, after }, read) {
+  if (!before || !after) return [];
+  return after.flatMap((run, index) =>
+    Object.entries(run.shots).flatMap(([name, b]) => {
+      const a = before[index].shots[name];
+      if (!a) return [];
+      const same = a.sha256 === b.sha256;
+      return [
+        { name, ...(after.length > 1 && { round: index + 1 }), same, ...(!same && difference(read(a), read(b))) }
+      ];
+    })
+  );
 }
 
 async function main(args) {
@@ -487,10 +533,11 @@ async function main(args) {
           // The order turns round each time, so that neither engine is always the warmer one.
           for (const side of round % 2 === 0 ? sides : [...sides].reverse()) {
             const run = await runScene({ chromium, settings, server, side, backend, scene });
-            all[side.name].push(keep(output, `${side.name}-${backend}-${scene.name}-${round}`, run));
+            const saved = keep(output, `${side.name}-${backend}-${scene.name}-${round}`, run, scene);
+            all[side.name].push(saved);
             loads.push(busyNow());
             console.log(
-              [side.name, backend, scene.name, run.state, run.reason, run.run && `${run.run.fps} fps`]
+              [side.name, backend, scene.name, saved.state, saved.reason, run.run && `${run.run.fps} fps`]
                 .filter(Boolean)
                 .join(' ')
             );
@@ -500,17 +547,7 @@ async function main(args) {
           side.code[backend] ??= runs[side.name].code;
           if (side.code[backend] === undefined) delete side.code[backend];
         }
-        const pictures =
-          runs.before === undefined || runs.after === undefined
-            ? []
-            : Object.keys(runs.after.shots)
-                .filter(name => runs.before.shots[name] !== undefined)
-                .map(name => {
-                  const [a, b] = [runs.before.shots[name], runs.after.shots[name]];
-                  if (a.sha256 === b.sha256) return { name, same: true };
-                  const read = shot => decodePng(fs.readFileSync(path.join(output, shot.file)));
-                  return { name, same: false, ...difference(read(a), read(b)) };
-                });
+        const pictures = compareRounds(all, shot => decodePng(fs.readFileSync(path.join(output, shot.file))));
         report.scenes.push({
           name: scene.name,
           zh: scene.zh,
@@ -543,7 +580,7 @@ async function main(args) {
       .filter(check => check.rows.some(row => !row.ok))
       .map(check => `count ${check.side} ${check.backend}`),
     ...report.scenes
-      .filter(scene => Object.values(scene.runs).some(run => run.state === 'failed'))
+      .filter(scene => failedRuns(scene).length > 0)
       .map(scene => `failed ${scene.backend} ${scene.name}`),
     ...report.scenes
       .filter(scene => scene.pictures.some(picture => !picture.same))
