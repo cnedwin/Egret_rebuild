@@ -13,6 +13,9 @@ export const fine=(draw?:(g:Graphics)=>void)=>(g:Graphics)=>{
   draw?.(g);
 };
 
+/** The same drawing as it is, for one that may be either. */
+export const plain=(draw:(g:Graphics)=>void)=>draw;
+
 /**
  * Soft edges for a picture or a bitmap number shown larger, smaller or tilted: `bitmap.sharedMaterial=soft`. A Bitmap
  * made by hand takes the nearest point of its picture without it, which leaves steps. `game.image` is soft by itself.

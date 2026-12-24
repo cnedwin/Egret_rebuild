@@ -151,7 +151,7 @@ class Desk {
     this.ember.visible=false;
     this.forecast=inkedLine(ui,this.hero,[''],24,this.places.sum.y,
       {size:this.places.sum.size,width:404,color:pale,brush:true,stroke:rim(this.places.sum.size),strokeColor:nightInk});
-    this.branch=writingCrane(game,this.hero,446,this.places.crane.y,-this.places.crane.size);
+    this.branch=writingCrane(game,this.hero,446,this.places.crane.y,-this.places.crane.size,true);
     // Borrow the forecast rows above the finger, clear of both the edict and the seal rack.
     this.comparison=game.sprite(undefined,this.hero);
     this.trialScore=inkedLine(ui,this.comparison,[''],-200,0,{size:22,width:262,color:pale,align:'center',brush:true});
