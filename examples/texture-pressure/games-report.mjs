@@ -60,12 +60,21 @@ const ROWS = [
   ],
   [
     'Shader 编译 等待 / 卡住页面（毫秒，启动时）',
-    ({ starts }) => each(starts, one => cell(one.programs.waitedMs, 0) + ' / ' + cell(one.programs.blockedMs, 1))
+    ({ starts }) =>
+      cell(middleOf(starts.map(one => one.programs.waitedMs)), 0) +
+      ' / ' +
+      cell(middleOf(starts.map(one => one.programs.blockedMs)), 1)
   ],
   [
-    '首次加载：第一次画出 / 文件取完（毫秒，中位数）',
+    '首次加载：第一次画出 / 文件取完（毫秒，中位数，括号里是最快到最慢）',
     ({ starts }) =>
-      cell(middleOf(starts.map(one => one.firstDrawMs)), 0) + ' / ' + cell(middleOf(starts.map(one => one.loadedMs)), 0)
+      ['firstDrawMs', 'loadedMs']
+        .map(key => {
+          const times = starts.map(one => one[key]).filter(finite);
+          if (times.length === 0) return cell(undefined);
+          return cell(middleOf(times), 0) + `（${cell(Math.min(...times), 0)}–${cell(Math.max(...times), 0)}）`;
+        })
+        .join(' / ')
   ],
   ['启动时取的文件（MiB）', ({ starts }) => mib(starts[0]?.fetchedBytes)]
 ];

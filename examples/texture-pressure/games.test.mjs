@@ -83,6 +83,6 @@ test('waits for files are kept apart from slow frames, and the table names pictu
         }
       }
     });
-  for (const part of ['比了 2 张，1 张逐像素相同', 'battle（7 个像素，最多差 3）', '8（活着 7）', 'broken', '不能当结论', '120 / 300'])
+  for (const part of ['比了 2 张，1 张逐像素相同', 'battle（7 个像素，最多差 3）', '8（活着 7）', 'broken', '不能当结论', '120（120–120） / 300（300–300）'])
     assert.ok(text.includes(part), part);
 });

@@ -228,6 +228,8 @@ async function heapOf(session) {
   return usedSize + backingStorageSize + embedderHeapUsedSize;
 }
 
+/** How often a page is loaded to see how long it takes to start. */
+const STARTS = 8;
 /** Loads the page as a player's browser does, without a held clock, and says when it first drew and had its files. */
 async function measureStart(browser, { settings, steps, side, backend }) {
   const server = await serveGame(side.replaced)(side.game),
@@ -405,7 +407,6 @@ async function main(args) {
       const browser = await launch(settings);
       report.machine.browser = `${settings.channel} ${browser.version()}`;
       try {
-        if (paced) told.sides[side.name].starts.push(await measureStart(browser, { settings, steps, side, backend }));
         const { rows, ...result } = await play(browser, { settings, steps, side, backend, paced, out });
         if (paced && rows) {
           const file = path.join(output, `frames-${backend}-${side.name}-${told.sides[side.name].paced.length}.json`);
@@ -431,6 +432,16 @@ async function main(args) {
         console.log(
           `${backend} ${side.name} paced ${kept.run?.fps} fps, ${kept.run?.cpuMs.mean} ms ${[...kept.failures, ...kept.errors].join('; ').slice(0, 300)}`
         );
+      }
+    // Starts differ by hundreds of milliseconds from one to the next, so there are more of them than of the long runs.
+    for (let start = 0; settings.rounds > 0 && start < STARTS; start++)
+      for (const side of start % 2 === 0 ? sides : [...sides].reverse()) {
+        const browser = await launch(settings);
+        try {
+          told.sides[side.name].starts.push(await measureStart(browser, { settings, steps, side, backend }));
+        } finally {
+          await browser.close();
+        }
       }
     const [first, second] = [told.sides.before, told.sides.after];
     if (first && second)

@@ -12,14 +12,19 @@ export function watchGame() {
     { createTally, countContext, countGpu } = window.__counters,
     tally = createTally(now),
     known = new WeakSet(),
-    state = { tally, now, firstDrawMs: undefined, renderer: undefined, asked: false, waits: false };
+    state = { tally, now, firstDrawMs: undefined, renderer: undefined, asked: false };
   let gpu;
-  // A game that waits for a frame after it asked for its graphics has begun: from then on frames may go by.
+  // Frames may go by from when the game has asked for its graphics and waits for a frame, in either order.
   const { requestAnimationFrame } = window;
+  let isWaiting = false;
   window.requestAnimationFrame = function (run) {
-    state.waits ||= state.asked;
-    return requestAnimationFrame.call(window, run);
+    isWaiting = true;
+    return requestAnimationFrame.call(window, function (...given) {
+      isWaiting = false;
+      return run.apply(this, given);
+    });
   };
+  Object.defineProperty(state, 'waits', { get: () => state.asked && isWaiting });
   for (const Canvas of [window.HTMLCanvasElement, window.OffscreenCanvas]) {
     const original = Canvas?.prototype.getContext;
     if (original === undefined) continue;

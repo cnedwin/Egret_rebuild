@@ -22,6 +22,7 @@ node examples/texture-pressure/measure.mjs --playwright <playwright-core 目录>
 | `--long-seconds` | `20` | `long` 的长度；写 `600` 就是十分钟 |
 | `--repeat` | `1` | 每个场景跑几次；按 CPU 时间取中间一次，两个引擎轮流先跑 |
 | `--channel` | `msedge` | 用本机安装的哪个浏览器 |
+| `--cold` | 关 | 每个着色程序对驱动都是新的，相当于玩家第一次打开游戏（WebGL2） |
 | `--headed` | 关 | 显示浏览器窗口 |
 
 一个引擎跑完全套约六分钟。输出目录里有 `report.json`、`对照表.md`、固定几步的画面 `shots/`、每一帧的时间 `frames/`。计数不准、页面出错，或两个引擎画面不同时，脚本以代码 1 结束。

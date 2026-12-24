@@ -22,6 +22,7 @@ node examples/texture-pressure/measure.mjs --playwright <playwright-core folder>
 | `--long-seconds` | `20` | Length of `long`; give `600` for ten minutes |
 | `--repeat` | `1` | Runs of each scene; the middle one by CPU time is shown, and the engines take turns at going first |
 | `--channel` | `msedge` | The installed browser |
+| `--cold` | off | Gives the driver programs it has never seen, as for a player who opens the game for the first time (WebGL2) |
 | `--headed` | off | Shows the browser |
 
 The whole set takes about six minutes for one engine. The output folder holds `report.json`, the table `对照表.md` (in Chinese), the pictures of fixed steps in `shots/` and the time of every frame in `frames/`. The script ends with code 1 when a count was wrong, a page failed, or the two engines drew different pictures.
