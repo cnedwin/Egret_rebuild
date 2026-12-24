@@ -917,7 +917,7 @@ class WebGPUHostImplementation {
     // A ready handle is one whose state says so: the Host is active on the generation that baked it.
     return this.layers.status(revision => this.state === 'active' && this.layerReady(revision), this.layerBytes);
   }
-  /** Loads the module of custom shaders, once. When it cannot be had, every shader that was asked for is refused. */
+  /** Loads the module of custom shaders, once. While it cannot be had, objects are drawn without their shaders. */
   private loadShaders(): Promise<void> {
     return (this.shaderLoading ??= import('./webgpuShader2D.js').then(
       ({ WebGPUShaderPrograms2D }) => {
@@ -925,14 +925,13 @@ class WebGPUHostImplementation {
         const { blendSpace } = SHARED_OPTIONS.get(this)!;
         this.shaders = new WebGPUShaderPrograms2D(this, blendSpace === 'srgb', () => this.now());
         this.attachShaders();
-        for (const [shader, draw] of this.shaderWants)
-          if (draw !== undefined || shader.drawing === 'offscreen') this.shaders.admit(shader, draw);
+        for (const [shader, draw] of this.shaderWants) this.shaders.admit(shader, draw);
         this.shaderWants = [];
       },
       (cause: unknown) => {
-        const log = `The part of the engine that runs custom shaders did not load: ${String(cause)}`;
-        for (const [shader] of this.shaderWants) shader.report(this, { stage: 'link', target: 'wgsl', log });
-        this.shaderWants = [];
+        // Asked again a while later: the page may have been without its network.
+        this.setTimeout(() => (this.shaderLoading = undefined), 2000);
+        throw cause;
       }
     ));
   }
@@ -954,18 +953,20 @@ class WebGPUHostImplementation {
   /** Which custom shaders a frame runs. A frame without any asks nothing. */
   private shaderAdmission(frame: SharedRenderFrame2D): SharedShaderAdmission2D | undefined {
     if (frame.shaders === undefined) return undefined;
+    if (this.shaders === undefined) {
+      this.shaderWants = [];
+      this.loadShaders().catch(() => undefined);
+    }
     this.shaders?.begin();
     return (shader, draw) => {
       if (this.shaders !== undefined) return this.shaders.admit(shader, draw);
       this.shaderWants.push([shader, draw]);
-      this.loadShaders();
       return false;
     };
   }
   private async prepareShaders(shaders: readonly SharedShader2D[], frame?: SharedRenderFrame2D): Promise<void> {
     if (this.shaders === undefined) {
       if (this.closing) return;
-      for (const shader of shaders) this.shaderWants.push([shader, undefined]);
       await this.loadShaders();
     }
     await this.shaders?.prepare(shaders, frame);
@@ -2715,7 +2716,14 @@ class WebGPUHostImplementation {
             if (refusal) refuse(refusal === 'profile' ? 'WEBGPU_FRAME_PROFILE_UNSUPPORTED' : 'WEBGPU_FRAME_INVALID');
             if (layerWrite) {
               const bake = sharedLayerBakeRefusal2D(frame, this.layerBytes);
-              if (bake) refuse(bake === 'invalid' ? 'WEBGPU_LAYER_INVALID' : 'WEBGPU_LAYER_BUDGET');
+              if (bake)
+                refuse(
+                  bake === 'reading'
+                    ? 'WEBGPU_LAYER_NOT_READY'
+                    : bake === 'invalid'
+                      ? 'WEBGPU_LAYER_INVALID'
+                      : 'WEBGPU_LAYER_BUDGET'
+                );
             }
             const backing = sharedBackingExtent2D(frame, options.pixelRatio, options.maxBackingPixels);
             if (!backing) refuse('WEBGPU_BACKING_LIMIT');
@@ -4261,9 +4269,10 @@ class WebGPUHostImplementation {
         parent?: PreparedEffect2D['parent']
       ): void => {
         // WebGPU measures a composite from the parent's top left. All other passes fill their own attachment.
-        // The picture of a custom filter may reach over the parent, and is cut there.
-        const x = parent ? Math.max(0, rect.x - parent.x) : 0,
-          y = parent ? Math.max(0, rect.y - parent.y) : 0,
+        // The picture of a custom filter may reach over the parent, and is cut there. One beside it covers nothing, and
+        // an empty rectangle has to begin inside too: the device refuses the whole frame otherwise.
+        const x = parent ? Math.min(parent.width, Math.max(0, rect.x - parent.x)) : 0,
+          y = parent ? Math.min(parent.height, Math.max(0, rect.y - parent.y)) : 0,
           right = parent ? Math.min(parent.width, rect.x - parent.x + rect.width) : rect.width,
           bottom = parent ? Math.min(parent.height, rect.y - parent.y + rect.height) : rect.height;
         pass.setViewport(x, y, Math.max(0, right - x), Math.max(0, bottom - y), 0, 1);

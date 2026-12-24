@@ -55,6 +55,8 @@ export class ShaderCapture {
   #rows = new Float32Array(256);
   #used = 0;
   readonly #polled: ShaderPort2D[] = [];
+  /** Something was captured without its shader, whose source is still being read. */
+  public reading = false;
   public constructor(
     private readonly engine: EngineContext,
     private readonly pageOf: (image: TextureImage2D, data: boolean) => number,
@@ -142,7 +144,10 @@ export class ShaderCapture {
   ): Shade | undefined {
     port.seen(this.engine);
     const shader = port.program('direct', true);
-    if (shader === undefined) return undefined;
+    if (shader === undefined) {
+      this.reading ||= port.reading;
+      return undefined;
+    }
     const local = shader.usesLocal || shader.vertex ? inverseOf(matrix) : undefined;
     if (local === null) return undefined;
     const use = this.#use(port, shader);
@@ -162,6 +167,7 @@ export class ShaderCapture {
       port.seen(this.engine);
       const shader = port.program('offscreen', upright),
         local = shader?.usesLocal === true ? inverseOf(matrix) : undefined;
+      if (shader === undefined) this.reading ||= port.reading;
       if (shader === undefined || local === null) continue;
       const use = this.#use(port, shader);
       if (use === undefined) continue;

@@ -38,7 +38,7 @@ vec2 customVertex(vec2 position, vec2 uv) {
 | `screen` | 贴图 | 对象后面已经画好的画面：`texture(screen, screenUv)`。 |
 | `time` | `float` | 游戏时钟的秒数。 |
 | `pixelSize` | `vec2` | `source` 的一个像素在 `uv` 里的大小。图的尺寸是 `1.0 / pixelSize`。 |
-| `localPosition` | `vec2` | 离挂材质的节点原点有多少逻辑像素。 |
+| `localPosition` | `vec2` | 离挂材质的节点原点有多少逻辑像素。`customVertex` 移动过的角，按移动后的位置算。 |
 | `screenUv` | `vec2` | 在画布上的位置，左上角起，0 到 1。 |
 
 `customVertex` 只能读 `time`、`pixelSize` 和参数。

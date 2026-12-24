@@ -38,7 +38,7 @@ A corner is all it moves: a picture has four, a mesh has its vertices.
 | `screen` | picture | What is already drawn behind the object: `texture(screen, screenUv)`. |
 | `time` | `float` | Seconds of the game clock. |
 | `pixelSize` | `vec2` | One pixel of `source` in `uv`. The size of the picture is `1.0 / pixelSize`. |
-| `localPosition` | `vec2` | Logical pixels from the origin of the node with the material. |
+| `localPosition` | `vec2` | Logical pixels from the origin of the node with the material. Where `customVertex` moved a corner, the place it moved to. |
 | `screenUv` | `vec2` | Place on the canvas, 0 to 1 from the top left. |
 
 `customVertex` reads `time`, `pixelSize` and parameters only.

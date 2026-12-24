@@ -302,6 +302,8 @@ const IDLE_FRAMES = 3600,
   SUSPECT_MS = 2000;
 const VERTEX = 1,
   FRAGMENT = 2;
+/** What `DisplayObject.blendMode` sets. */
+const BLENDS = ['normal', 'add-accumulate', 'multiply-factor', 'screen', 'erase'] as const;
 const variantKey = ({ kind, blend }: Variant): string => kind + ':' + blend;
 
 export class WebGPUShaderPrograms2D {
@@ -368,6 +370,7 @@ export class WebGPUShaderPrograms2D {
       ),
       unfinished = recent.filter(one => one.finished === undefined),
       pool = unfinished.length > 0 ? unfinished : recent;
+    const known = new Set([...this.#programs.values()].filter(one => one.finished !== undefined));
     this.#device = undefined;
     this.#layouts.clear();
     this.#modules.clear();
@@ -382,6 +385,9 @@ export class WebGPUShaderPrograms2D {
     }
     this.#trial = undefined;
     if (!lost) return;
+    // The others have drawn long enough to be trusted.
+    for (const program of this.#programs.values())
+      if (known.has(program) && !pool.includes(program)) program.strikes = 0;
     for (const program of pool) {
       program.strikes++;
       if (pool.length === 1 && (unfinished.length === 1 || program.strikes > 1))
@@ -446,9 +452,16 @@ export class WebGPUShaderPrograms2D {
       if (program.finding === undefined) wait.push(this.#variant(program, variant).settled.promise);
     };
     if (frame === undefined)
-      for (const shader of shaders)
-        for (const kind of shader.drawing === 'offscreen' ? (['filter'] as const) : (['sampled', 'solid'] as const))
-          want(shader, { kind, blend: 'normal' });
+      for (const shader of shaders) {
+        const before = [...((shader.replaces && this.#programs.get(shader.replaces)?.variants.values()) || [])];
+        if (before.length > 0) for (const { variant } of before) want(shader, variant);
+        else if (shader.drawing === 'offscreen') want(shader, { kind: 'filter', blend: 'normal' });
+        else {
+          // A pipeline is of one blend, and a picture may be drawn with any.
+          for (const blend of BLENDS) want(shader, { kind: 'sampled', blend });
+          want(shader, { kind: 'solid', blend: 'normal' });
+        }
+      }
     else
       for (const command of frame.commands)
         if (command.kind !== 'barrier' && command.shader !== undefined)
