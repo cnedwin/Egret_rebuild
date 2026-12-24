@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {Bitmap,Mesh2D,Shape,Sprite,createAssetRef,createAssetType,createEngine,createImageData2D,createSharedGeometry2D,
+import {Bitmap,Matrix,Mesh2D,Shape,Sprite,createAssetRef,createAssetType,createEngine,createImageData2D,createSharedGeometry2D,
   createSharedMaterial2D,createTexture,isTexture} from '@egret/engine';
 import {captureHost} from '../scene/scene.mjs';
 import {paintFrame,wingPhotos} from './wing-photo.mjs';
@@ -87,6 +87,8 @@ test('light is added, and colours are multiplied, screened and taken away as in 
     near(at(1,1),[...under.map((code,i)=>mix(code,own[i])),blend === 'erase' ? 127 : 255],2);
     assert.deepEqual(at(6,1),[...under,255]);
   }
+  over.graphics.clear().beginFill(0).drawRect(0,0,4,8).endFill();
+  assert.deepEqual(shoot()(1,1),[0,0,0,0]);
 });
 
 test('clips, masks and groups cut what they hold, and a group fades as one',async t=>{
@@ -142,6 +144,14 @@ test('a mesh has the colours of its corners, and no dot of it is drawn twice or 
     const light = (x+.5)/16, code = 255*(1.055*light**(1/2.4)-.055);
     near(at(x,9),[code,code,code,255],2);
   }
+  stage.removeChildren();
+  const plain = stage.addChild(new Shape());
+  plain.graphics.beginGradientFill('linear',[0xff0000,0x0000ff],[1,.5],[0,255],new Matrix(16/1638.4,0,0,16/1638.4,8,8)).drawRect(0,0,16,16).endFill();
+  at = shoot();
+  for (const x of [0,6,15]) {
+    const part = (x+.5)/16;
+    near(at(x,4),[255*(1-part),0,255*part,255*(1-part/2)],3);
+  }
 });
 
 test('a photograph takes a few milliseconds of a frame at most, and shows the stage as it was when it was asked for',async t=>{
@@ -150,20 +160,22 @@ test('a photograph takes a few milliseconds of a frame at most, and shows the st
   for (let i = 0; i < 40; i++) shape(0xffffff,0,0,64,64,.01);
   // A clock of its own: every look at it takes a tenth of a millisecond, as a row does where scripts are not compiled.
   let time = 0, canvas;
-  const now = () => time += .1, sizes = [];
+  const now = () => time += .1, sizes = [[], []];
   const photos = wingPhotos({now,capture:options=>engine.captureSharedFrame(options),createCanvas:(width,height)=>({width,height,data:new Uint8Array(4*width*height)})});
   const taken = photos.take({width:64,height:64,density:1}).then(made=>canvas = made);
   stage.removeChild(ground);
+  // Every second frame of this game has taken twelve milliseconds itself.
   for (let i = 0; i < 1000 && canvas === undefined; i++) {
     const before = time;
-    photos.work();
-    sizes.push(time-before);
+    photos.work(before-(i%2)*12);
+    sizes[i%2].push(time-before);
     await Promise.resolve();
     await Promise.resolve();
   }
   assert.equal(await taken,canvas);
   // 41 draws and the end have 64 rows each.
-  assert.ok(sizes.length > 60 && Math.max(...sizes) < 5,`${sizes.length} parts, the longest of ${Math.max(...sizes)} ms`);
+  const [longest,longestLate] = sizes.map(list=>Math.max(...list)), count = sizes.flat().length;
+  assert.ok(count > 40 && longest < 8.5 && longestLate < 3.5,`${count} parts, the longest of ${longest} and ${longestLate} ms`);
   const [red,green,blue,alpha] = canvas.data.subarray(4*(32*64+32));
   assert.ok(red > 32 && green > 64 && blue > 96 && alpha === 255,[red,green,blue,alpha].join());
   assert.throws(()=>canvas.toDataURL(),{name:'NotSupportedError'});

@@ -412,10 +412,10 @@ async function run(host, services, {width,height,mode,background = 0,language,st
       }}),
       update(now) {
         if (setupFailure) throw setupFailure.error;
-        const hasDrawn = pump.update(now);
+        const began = performance.now(), hasDrawn = pump.update(now);
         page.draw(now);
         textInputs.frame(now-(drawn ?? now));
-        photos.work();
+        photos.work(began);
         if (host.setCursor) showCursor();
         drawn = now;
         if (!hasDrawn && frames.canKeep()) services.keepFrame();
