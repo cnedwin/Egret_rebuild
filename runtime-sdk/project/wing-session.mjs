@@ -341,6 +341,7 @@ async function run(host, services, {width,height,mode,background = 0,language,st
     return createPlaySession({...options,setup,pixelRatio},{
       game, surface, events:surface, storage:services.storage,
       createLoop:pump.createLoop, mixer:hostPorts.audio, ...(desk && {pointer:'fine'}),
+      wakePage:{document:hostPorts.document,navigator:hostPorts.navigator ?? {}},
       measureTextInk(lines,{family,size,weight,italic}) {
         const runs = lines.map(text=>({text,fontFamily:family,size:size*density,weight,italic}));
         return services.raster.measureTextInk(runs).map(m=>({

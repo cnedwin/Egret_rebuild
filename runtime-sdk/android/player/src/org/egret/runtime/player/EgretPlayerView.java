@@ -135,6 +135,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         registered.put("egret.vibrate", (json, reply) -> senses.vibrate(json, reply));
         registered.put("egret.motion", (json, reply) -> senses.motion(json, reply));
         registered.put("egret.location", (json, reply) -> senses.location(json, reply));
+        registered.put("egret.keepAwake", (json, reply) -> senses.keepAwake(json, reply));
         hostServices = new ProjectHostServices(registered, task -> ui.post(task), (id, ok) -> {
             if (!ending && scripts != null) scripts.invoke("EgretPlayerProject.hostResult(" + id + "," + ok + ")");
         }, error -> ui.post(() -> notifyError("Channel cleanup failed: " + error.getClass().getSimpleName())));

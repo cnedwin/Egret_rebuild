@@ -843,6 +843,13 @@ export async function createWingPorts(
     captured = event;
     if (!signal.aborted) tell(window, event, true);
   };
-  Object.assign(hostPorts, { document, createCanvas, covers, audio: player.mixer, events: { emit, capture } });
+  Object.assign(hostPorts, {
+    document,
+    navigator,
+    createCanvas,
+    covers,
+    audio: player.mixer,
+    events: { emit, capture }
+  });
   return window;
 }

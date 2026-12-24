@@ -11,6 +11,7 @@ import { exportWechatMiniGameZip } from '../server/exporter.mjs';
 import { anglesOf } from '../server/native-senses.mjs';
 import { verifyWeappBundleInJsvmSandbox as verify } from '../server/weapp-adapter.mjs';
 import { createAttitude } from '../server/weapp-senses.mjs';
+import { createBrowserWakeLock } from '../vendor/egret2d/egret2d.mjs';
 
 const wing = fileURLToPath(new URL('../', import.meta.url));
 const near = (actual, expected, within, name) =>
@@ -282,6 +283,52 @@ for (const [platform, name] of [
     await settled();
     assert.equal(phone.listening(), 0);
     assert.deepEqual(phone.heard.slice(-2), ['stopAccelerometer', 'stopGyroscope']);
+  });
+
+for (const [platform, name] of [
+  ['wechat', 'wx'],
+  ['douyin', 'tt']
+]) // prettier-ignore
+  test(platform + ' keeps the screen of its phone awake by the wake lock of a page', async t => {
+    const zip = packageOf(temporaryGame(t, ''), platform),
+      phone = createPhone(),
+      asked = [];
+    let refuses = false;
+    phone.api.setKeepScreenOn = ({ keepScreenOn, success, fail }) => {
+      asked.push(keepScreenOn);
+      if (refuses) fail({ errMsg: 'setKeepScreenOn:fail' });
+      else success({ errMsg: 'setKeepScreenOn:ok' });
+    };
+    const told = async () => {
+      for (let i = 0; i < 3; i++) await settled();
+      return asked.splice(0);
+    };
+    const { document, navigator } = open(zip, name, phone),
+      screen = createBrowserWakeLock({ document, navigator });
+    assert.equal(await screen.keepAwake(true), 'held');
+    assert.deepEqual(await told(), [true]);
+    // A platform forgets the setting when its game leaves the screen.
+    phone.hide();
+    assert.equal(screen.status, 'hidden');
+    assert.deepEqual(await told(), [false]);
+    phone.show();
+    assert.deepEqual([await told(), screen.status], [[true], 'held']);
+
+    // The game has one of its own as well, and the screen stays awake for either.
+    const own = await navigator.wakeLock.request('screen'),
+      released = [];
+    own.onrelease = event => released.push(event.type);
+    assert.equal(await screen.keepAwake(false), 'off');
+    assert.deepEqual(await told(), [true]);
+    await own.release();
+    await own.release();
+    assert.deepEqual([own.released, released, await told()], [true, ['release'], [false]]);
+    refuses = true;
+    assert.equal(await screen.keepAwake(true), 'denied');
+
+    const older = open(zip, name, createPhone());
+    assert.equal('wakeLock' in older.navigator, false);
+    assert.equal(await createBrowserWakeLock(older).keepAwake(true), 'unavailable');
   });
 
 test('a place, an answer of no, and no place, as a page has them', async t => {

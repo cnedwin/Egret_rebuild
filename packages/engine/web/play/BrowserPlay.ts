@@ -22,7 +22,7 @@ import { createPlayTexts, PlayText, playFontFamily } from './playText.js';
 import type { PlayTextOptions } from './playText.js';
 import { prefersReducedMotion, watchReducedMotion } from '../platform/BrowserPreferences.js';
 import { createBrowserWakeLock } from '../platform/BrowserWakeLock.js';
-import type { BrowserWakeLock, BrowserWakeLockStatus } from '../platform/BrowserWakeLock.js';
+import type { BrowserWakeLock, BrowserWakeLockOptions, BrowserWakeLockStatus } from '../platform/BrowserWakeLock.js';
 import { createPlayTouch } from './playTouch.js';
 import type { PlayStickOptions, PlayTouchButtonOptions } from './playTouch.js';
 import { createPlayAudio } from './playAudio.js';
@@ -944,6 +944,8 @@ interface PlaySessionHost {
    * in the keyboard's words. Coarse, a finger, when not given.
    */
   readonly pointer?: 'coarse' | 'fine';
+  /** The page whose screen `keepAwake` keeps awake, with its wake lock. A host that gives none keeps no screen awake. */
+  readonly wakePage?: BrowserWakeLockOptions;
 }
 
 /** Shared game logic stays in Play. The public launcher always creates a browser host. */
@@ -2833,8 +2835,9 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
     keepAwake(on) {
       if (typeof on !== 'boolean') throw invalid('keepAwake takes true or false');
       if (disposed || (wake === undefined && !on)) return Promise.resolve<BrowserWakeLockStatus>('off');
-      if (!page) return Promise.resolve<BrowserWakeLockStatus>('off');
-      wake ??= createBrowserWakeLock({ document: page, navigator: win.navigator ?? {} });
+      wake ??= createBrowserWakeLock(
+        page ? { document: page, navigator: win.navigator ?? {} } : (driver?.wakePage ?? { navigator: {} })
+      );
       return wake.keepAwake(on);
     },
     get wakeLock() {

@@ -26,6 +26,9 @@ export function wingPage({services, surface, ports, textInputs}) {
     decodeBrowserImage:(bytes, options) => helpers.decodeBrowserImage(bytes, withPictures(options)),
     createBrowserImageTextureProvider:options => helpers.createBrowserImageTextureProvider(options && withPictures(options)),
     createBrowserTextInput:options => textInputs.create(options),
+    /** It keeps the screen of the player awake, by the page of the game. */
+    createBrowserWakeLock:(options = {}) =>
+      helpers.createBrowserWakeLock(options && {document:ports.document, navigator:ports.navigator ?? {}, ...options}),
     /** Saves of a database, in the saves of the player. Each is there as soon as it is set. */
     async openIndexedDBSaveStorage(options) {
       if (!options || typeof options.database !== 'string' || options.database === '') throw new EgretError('BROWSER_STORAGE_OPTIONS_INVALID');
