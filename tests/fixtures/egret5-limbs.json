@@ -1,0 +1,1394 @@
+{
+  "about": "What the DragonBones runtimes of Egret 5.4.1 (5.7.000) and, under `older`, of Egret 5.2.7 (5.6.300) showed and told for a figure and a towed rope written for this check. It is written as in egret5-bones.json, whose sheet it takes. `sail` has the corners of the mesh of that slot, and `met` the first letter of the slot whose area holds the point (10, 0), step by step.",
+  "skeletons": {
+    "limbs": {
+      "name": "limbs",
+      "version": "5.5",
+      "frameRate": 24,
+      "armature": [
+        {
+          "type": "Armature",
+          "name": "limbs",
+          "frameRate": 24,
+          "bone": [
+            {"name":"root"},
+            {"name":"hip","parent":"root"},
+            {"name":"upper","parent":"hip","length":40,"transform":{"x":10,"y":0,"skX":20,"skY":20}},
+            {"name":"lower","parent":"upper","length":40,"transform":{"x":40,"y":0,"skX":40,"skY":40}},
+            {"name":"foot","parent":"lower","transform":{"x":40,"y":0}},
+            {"name":"goal","parent":"root","transform":{"x":60,"y":40}},
+            {"name":"other","parent":"hip","transform":{"x":-80,"y":0,"skX":10,"skY":10,"scX":-1}},
+            {"name":"wing","parent":"other","length":30,"transform":{"x":5,"y":0,"skX":30,"skY":30}},
+            {"name":"tip","parent":"wing","length":30,"transform":{"x":30,"y":0,"skX":-50,"skY":-50}},
+            {"name":"mark","parent":"root","transform":{"x":-130,"y":40}},
+            {"name":"plumb","parent":"other","inheritRotation":false,"transform":{"x":0,"y":30,"skX":15,"skY":15}},
+            {"name":"wheel","parent":"root","transform":{"x":0,"y":-60}},
+            {"name":"hand","parent":"root","transform":{"x":40,"y":-60}},
+            {"name":"thumb","parent":"hand","transform":{"x":0,"y":20}}
+          ],
+          "slot": [
+            {"name":"sail","parent":"hip"},
+            {"name":"left","parent":"root"},
+            {"name":"case","parent":"root"},
+            {"name":"right","parent":"root"},
+            {"name":"foot","parent":"foot"},
+            {"name":"plumb","parent":"plumb"}
+          ],
+          "ik": [
+            {"name":"leg","bone":"lower","target":"goal","chain":1,"bendPositive":true},
+            {"name":"arm","bone":"tip","target":"mark","chain":1,"bendPositive":false}
+          ],
+          "skin": [
+            {
+              "name": "",
+              "slot": [
+                {
+                  "name": "sail",
+                  "display": [{"type":"mesh","name":"sail","path":"body","uvs":[0,0,1,0,1,1,0,1],"vertices":[-15,-15,15,-15,15,15,-15,15],"triangles":[0,1,2,0,2,3]}]
+                },
+                {"name":"left","display":[{"type":"boundingBox","subType":"rectangle","name":"leftBox","width":40,"height":40}]},
+                {"name":"case","display":[{"type":"armature","name":"case","path":"case"}]},
+                {"name":"right","display":[{"type":"boundingBox","subType":"rectangle","name":"rightBox","width":40,"height":40,"transform":{"x":10,"y":0}}]},
+                {"name":"foot","display":[{"name":"a"}]},
+                {"name":"plumb","display":[{"name":"b"}]}
+              ]
+            }
+          ],
+          "animation": [
+            {
+              "name": "full",
+              "duration": 12,
+              "playTimes": 0,
+              "bone": [
+                {
+                  "name": "hip",
+                  "translateFrame": [{"duration":6,"tweenEasing":0,"x":0,"y":0},{"duration":6,"tweenEasing":0,"x":6,"y":3},{"duration":0,"x":0,"y":0}]
+                },
+                {
+                  "name": "goal",
+                  "translateFrame": [{"duration":6,"tweenEasing":0,"x":0,"y":0},{"duration":6,"tweenEasing":0,"x":-40,"y":25},{"duration":0,"x":0,"y":0}]
+                },
+                {
+                  "name": "mark",
+                  "translateFrame": [{"duration":6,"tweenEasing":0,"x":0,"y":0},{"duration":6,"tweenEasing":0,"x":25,"y":-20},{"duration":0,"x":0,"y":0}]
+                },
+                {"name":"upper","rotateFrame":[{"duration":6,"tweenEasing":0,"rotate":0},{"duration":6,"tweenEasing":0,"rotate":30},{"duration":0,"rotate":0}]}
+              ]
+            },
+            {
+              "name": "held",
+              "duration": 12,
+              "playTimes": 0,
+              "bone": [
+                {
+                  "name": "hip",
+                  "translateFrame": [{"duration":6,"tweenEasing":0,"x":0,"y":0},{"duration":6,"tweenEasing":0,"x":6,"y":3},{"duration":0,"x":0,"y":0}]
+                },
+                {
+                  "name": "goal",
+                  "translateFrame": [{"duration":6,"tweenEasing":0,"x":0,"y":0},{"duration":6,"tweenEasing":0,"x":-40,"y":25},{"duration":0,"x":0,"y":0}]
+                },
+                {
+                  "name": "mark",
+                  "translateFrame": [{"duration":6,"tweenEasing":0,"x":0,"y":0},{"duration":6,"tweenEasing":0,"x":25,"y":-20},{"duration":0,"x":0,"y":0}]
+                },
+                {"name":"upper","rotateFrame":[{"duration":6,"tweenEasing":0,"rotate":0},{"duration":6,"tweenEasing":0,"rotate":30},{"duration":0,"rotate":0}]}
+              ],
+              "ik": [{"name":"leg","frame":[{"duration":12,"weight":0.5}]},{"name":"arm","frame":[{"duration":12,"bendPositive":true}]}]
+            },
+            {
+              "name": "part",
+              "duration": 12,
+              "playTimes": 0,
+              "bone": [
+                {
+                  "name": "hip",
+                  "translateFrame": [{"duration":6,"tweenEasing":0,"x":0,"y":0},{"duration":6,"tweenEasing":0,"x":6,"y":3},{"duration":0,"x":0,"y":0}]
+                },
+                {
+                  "name": "goal",
+                  "translateFrame": [{"duration":6,"tweenEasing":0,"x":0,"y":0},{"duration":6,"tweenEasing":0,"x":-40,"y":25},{"duration":0,"x":0,"y":0}]
+                },
+                {
+                  "name": "mark",
+                  "translateFrame": [{"duration":6,"tweenEasing":0,"x":0,"y":0},{"duration":6,"tweenEasing":0,"x":25,"y":-20},{"duration":0,"x":0,"y":0}]
+                },
+                {"name":"upper","rotateFrame":[{"duration":6,"tweenEasing":0,"rotate":0},{"duration":6,"tweenEasing":0,"rotate":30},{"duration":0,"rotate":0}]},
+                {
+                  "name": "lower",
+                  "rotateFrame": [{"duration":6,"tweenEasing":0,"rotate":-130},{"duration":6,"tweenEasing":0,"rotate":-150},{"duration":0,"rotate":-130}]
+                }
+              ],
+              "ik": [
+                {"name":"leg","frame":[{"duration":12,"tweenEasing":0,"weight":0.4},{"duration":0,"weight":0.4}]},
+                {"name":"arm","frame":[{"duration":12,"tweenEasing":0,"weight":0.7,"bendPositive":false},{"duration":0,"weight":0.7,"bendPositive":false}]}
+              ]
+            },
+            {
+              "name": "grow",
+              "duration": 12,
+              "playTimes": 0,
+              "bone": [
+                {
+                  "name": "hip",
+                  "translateFrame": [{"duration":6,"tweenEasing":0,"x":0,"y":0},{"duration":6,"tweenEasing":0,"x":6,"y":3},{"duration":0,"x":0,"y":0}]
+                },
+                {
+                  "name": "goal",
+                  "translateFrame": [{"duration":6,"tweenEasing":0,"x":0,"y":0},{"duration":6,"tweenEasing":0,"x":-40,"y":25},{"duration":0,"x":0,"y":0}]
+                },
+                {
+                  "name": "mark",
+                  "translateFrame": [{"duration":6,"tweenEasing":0,"x":0,"y":0},{"duration":6,"tweenEasing":0,"x":25,"y":-20},{"duration":0,"x":0,"y":0}]
+                },
+                {"name":"upper","rotateFrame":[{"duration":6,"tweenEasing":0,"rotate":0},{"duration":6,"tweenEasing":0,"rotate":30},{"duration":0,"rotate":0}]}
+              ],
+              "ik": [
+                {
+                  "name": "leg",
+                  "frame": [
+                    {"duration":4,"tweenEasing":0,"weight":0},
+                    {"duration":4,"tweenEasing":0,"weight":1,"bendPositive":false},
+                    {"duration":4,"tweenEasing":0,"weight":0.3}
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "over",
+              "duration": 12,
+              "playTimes": 0,
+              "bone": [
+                {
+                  "name": "hip",
+                  "translateFrame": [{"duration":6,"tweenEasing":0,"x":0,"y":0},{"duration":6,"tweenEasing":0,"x":6,"y":3},{"duration":0,"x":0,"y":0}]
+                },
+                {"name":"foot","rotateFrame":[{"duration":12,"tweenEasing":0,"rotate":200},{"duration":0,"rotate":250}]},
+                {
+                  "name": "plumb",
+                  "rotateFrame": [{"duration":6,"tweenEasing":0,"rotate":170},{"duration":6,"tweenEasing":0,"rotate":300},{"duration":0,"rotate":170}]
+                },
+                {
+                  "name": "wheel",
+                  "frame": [
+                    {"duration":4,"tweenEasing":0,"transform":{"x":0,"y":0,"skX":10,"skY":10}},
+                    {"duration":4,"tweenEasing":0,"transform":{"x":0,"y":0,"skX":130,"skY":130}},
+                    {"duration":4,"tweenEasing":0,"transform":{"x":6,"y":0,"skX":-110,"skY":-110}}
+                  ]
+                },
+                {
+                  "name": "hand",
+                  "rotateFrame": [
+                    {"duration":4,"tweenEasing":0,"rotate":10,"skew":10},
+                    {"duration":4,"tweenEasing":0,"rotate":130,"skew":130},
+                    {"duration":4,"tweenEasing":0,"rotate":-110,"skew":200}
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "back",
+              "duration": 12,
+              "playTimes": 0,
+              "bone": [
+                {
+                  "name": "hip",
+                  "translateFrame": [{"duration":6,"tweenEasing":0,"x":0,"y":0},{"duration":6,"tweenEasing":0,"x":6,"y":3},{"duration":0,"x":0,"y":0}]
+                },
+                {"name":"foot","rotateFrame":[{"duration":12,"tweenEasing":0,"rotate":-190},{"duration":0,"rotate":-150}]}
+              ]
+            },
+            {
+              "name": "flap",
+              "duration": 12,
+              "playTimes": 0,
+              "bone": [
+                {
+                  "name": "hip",
+                  "translateFrame": [{"duration":6,"tweenEasing":0,"x":0,"y":0},{"duration":6,"tweenEasing":0,"x":6,"y":3},{"duration":0,"x":0,"y":0}]
+                }
+              ],
+              "ffd": [{"name":"sail","slot":"sail","frame":[{"duration":4,"tweenEasing":0},{"duration":8,"tweenEasing":0,"vertices":[10,-8,0,12,-6,5,9,9]}]}],
+              "zOrder": {"frame":[{"duration":6,"zOrder":[]},{"duration":6,"zOrder":[1,2]}]}
+            },
+            {"name":"pose","duration":1,"playTimes":0,"bone":[{"name":"foot","rotateFrame":[{"duration":1,"rotate":45}]}]}
+          ]
+        },
+        {
+          "type": "Armature",
+          "name": "tow",
+          "frameRate": 24,
+          "bone": [
+            {"name":"root"},
+            {"name":"near","parent":"root","transform":{"x":-60,"y":0}},
+            {"name":"far","parent":"root","transform":{"x":60,"y":0}},
+            {"name":"front","parent":"root","length":30,"transform":{"x":-40,"y":0}},
+            {"name":"back","parent":"front","length":30,"transform":{"x":30,"y":0}},
+            {"name":"tail","parent":"back","transform":{"x":30,"y":0}}
+          ],
+          "slot": [{"name":"line","parent":"root"},{"name":"tail","parent":"tail"}],
+          "path": [
+            {
+              "name": "tow",
+              "target": "line",
+              "targetDisplay": "line",
+              "bones": ["front","back"],
+              "positionMode": "percent",
+              "position": 0.1,
+              "spacingMode": "length",
+              "spacing": 5,
+              "rotateMode": "tangent",
+              "translateMix": 0.8
+            }
+          ],
+          "skin": [
+            {
+              "name": "",
+              "slot": [
+                {
+                  "name": "line",
+                  "display": [
+                    {
+                      "type": "path",
+                      "name": "line",
+                      "closed": false,
+                      "constantSpeed": true,
+                      "lengths": [70,140],
+                      "vertices": [-90,10,-60,0,-30,-10,-20,20,0,20,20,20,30,-10,60,0,90,10],
+                      "slotPose": [1,0,0,1,0,0],
+                      "bonePose": [1,1,0,0,1,-60,0,2,1,0,0,1,60,0],
+                      "weights": [1,1,1,1,1,1,1,1,1,2,1,0.5,2,0.5,2,1,0.5,2,0.5,2,1,0.5,2,0.5,1,2,1,1,2,1,1,2,1]
+                    }
+                  ]
+                },
+                {"name":"tail","display":[{"name":"a"}]}
+              ]
+            }
+          ],
+          "animation": [
+            {
+              "name": "go",
+              "duration": 12,
+              "playTimes": 0,
+              "bone": [
+                {
+                  "name": "root",
+                  "translateFrame": [{"duration":6,"tweenEasing":0,"x":0,"y":0},{"duration":6,"tweenEasing":0,"x":12,"y":4},{"duration":0,"x":0,"y":0}]
+                },
+                {
+                  "name": "far",
+                  "translateFrame": [{"duration":6,"tweenEasing":0,"x":0,"y":0},{"duration":6,"tweenEasing":0,"x":10,"y":-30},{"duration":0,"x":0,"y":0}]
+                },
+                {"name":"back","rotateFrame":[{"duration":6,"tweenEasing":0,"rotate":0},{"duration":6,"tweenEasing":0,"rotate":40},{"duration":0,"rotate":0}]}
+              ]
+            }
+          ]
+        },
+        {
+          "type": "Armature",
+          "name": "case",
+          "frameRate": 24,
+          "bone": [{"name":"root"}],
+          "slot": [{"name":"low","parent":"root"},{"name":"high","parent":"root"}],
+          "skin": [{"name":"","slot":[{"name":"low","display":[{"name":"a"}]},{"name":"high","display":[{"name":"b"}]}]}],
+          "animation": [{"name":"swap","duration":8,"playTimes":0,"zOrder":{"frame":[{"duration":3,"zOrder":[]},{"duration":5,"zOrder":[0,1]}]}}]
+        }
+      ]
+    }
+  },
+  "plays": {
+    "limbs-full": {
+      "skeleton": "limbs",
+      "armature": "limbs",
+      "steps": [{"dt":"1/60","count":62,"does":[["play","full"]]}],
+      "events": [[30,"loop","full"],[59,"loop","full"]],
+      "shown": {
+        "3": {
+          "bones": {
+            "upper": [11.6,0.8,8.49],
+            "lower": [51.16,6.71,92.62],
+            "foot": [49.33,46.67,92.62],
+            "wing": [-83.32,-0.07,111.05,1,-1],
+            "tip": [-94.1,27.93,167.02,1,-1],
+            "plumb": [-83.61,30.34,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "10": {
+          "bones": {
+            "upper": [14.4,2.2,30.77],
+            "lower": [48.77,22.66,116.91],
+            "foot": [30.67,58.33,116.91],
+            "wing": [-80.52,1.33,93.32,1,-1],
+            "tip": [-82.26,31.28,-168.56,1,-1],
+            "plumb": [-80.81,31.74,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "17": {
+          "bones": {
+            "upper": [14.8,2.4,34.71],
+            "lower": [47.68,25.18,119.47],
+            "foot": [28,60,119.47],
+            "wing": [-80.12,1.53,91.59,1,-1],
+            "tip": [-80.96,31.52,-165.48,1,-1],
+            "plumb": [-80.41,31.94,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "24": {
+          "bones": {
+            "upper": [12,1,10.95],
+            "lower": [51.27,8.6,96.61],
+            "foot": [46.67,48.33,96.61],
+            "wing": [-82.92,0.13,107.66,1,-1],
+            "tip": [-92.02,28.72,171.15,1,-1],
+            "plumb": [-83.21,30.54,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "31": {
+          "bones": {
+            "upper": [10.8,0.4,4.49],
+            "lower": [50.68,3.53,84.28],
+            "foot": [54.67,43.33,84.28],
+            "wing": [-84.12,-0.47,119.91,1,-1],
+            "tip": [-99.08,25.54,156.84,1,-1],
+            "plumb": [-84.41,29.94,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "38": {
+          "bones": {
+            "upper": [13.6,1.8,23.35],
+            "lower": [50.32,17.65,110.98],
+            "foot": [36,55,110.98],
+            "wing": [-81.32,0.93,97.27,1,-1],
+            "tip": [-85.12,30.69,-174.85,1,-1],
+            "plumb": [-81.61,31.34,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "45": {
+          "bones": {
+            "upper": [15.6,2.8,42.97],
+            "lower": [44.87,30.06,123.72],
+            "foot": [22.67,63.33,123.72],
+            "wing": [-79.32,1.93,88.61,1,-1],
+            "tip": [-78.6,31.92,-159.33,1,-1],
+            "plumb": [-79.61,32.34,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "52": {
+          "bones": {
+            "upper": [12.8,1.4,16.68],
+            "lower": [51.12,12.88,104.16],
+            "foot": [41.33,51.67,104.16],
+            "wing": [-82.12,0.53,101.97,1,-1],
+            "tip": [-88.34,29.88,178.5,1,-1],
+            "plumb": [-82.41,30.94,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "59": {
+          "bones": {
+            "upper": [10,0,1.83],
+            "lower": [49.98,1.28,75.49],
+            "foot": [60,40,75.49],
+            "wing": [-84.92,-0.87,137.8,1,-1],
+            "tip": [-107.15,19.28,137.8,1,-1],
+            "plumb": [-85.21,29.54,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "61": {
+          "bones": {
+            "upper": [10.8,0.4,4.49],
+            "lower": [50.68,3.53,84.28],
+            "foot": [54.67,43.33,84.28],
+            "wing": [-84.12,-0.47,119.91,1,-1],
+            "tip": [-99.08,25.54,156.84,1,-1],
+            "plumb": [-84.41,29.94,-175,1,-1]
+          },
+          "pictures": {}
+        }
+      }
+    },
+    "limbs-held": {
+      "skeleton": "limbs",
+      "armature": "limbs",
+      "steps": [{"dt":"1/60","count":62,"does":[["play","held"]]}],
+      "events": [[30,"loop","held"],[59,"loop","held"]],
+      "shown": {
+        "3": {
+          "bones": {
+            "upper": [11.6,0.8,28],
+            "lower": [46.92,19.58,68],
+            "foot": [61.9,56.67,68],
+            "wing": [-83.32,-0.07,160,1,-1],
+            "tip": [-111.51,10.19,-150,1,-1],
+            "plumb": [-83.61,30.34,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "10": {
+          "bones": {
+            "upper": [14.4,2.2,42],
+            "lower": [44.13,28.97,82],
+            "foot": [49.69,68.58,82],
+            "wing": [-80.52,1.33,160,1,-1],
+            "tip": [-108.71,11.59,-150,1,-1],
+            "plumb": [-80.81,31.74,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "17": {
+          "bones": {
+            "upper": [14.8,2.4,44],
+            "lower": [43.57,30.19,84],
+            "foot": [47.75,69.97,84],
+            "wing": [-80.12,1.53,160,1,-1],
+            "tip": [-108.31,11.79,-150,1,-1],
+            "plumb": [-80.41,31.94,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "24": {
+          "bones": {
+            "upper": [12,1,30],
+            "lower": [46.64,21,70],
+            "foot": [60.32,58.59,70],
+            "wing": [-82.92,0.13,160,1,-1],
+            "tip": [-111.11,10.39,-150,1,-1],
+            "plumb": [-83.21,30.54,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "31": {
+          "bones": {
+            "upper": [10.8,0.4,24],
+            "lower": [47.34,16.67,64],
+            "foot": [64.88,52.62,64],
+            "wing": [-84.12,-0.47,160,1,-1],
+            "tip": [-112.31,9.79,-150,1,-1],
+            "plumb": [-84.41,29.94,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "38": {
+          "bones": {
+            "upper": [13.6,1.8,38],
+            "lower": [45.12,26.43,78],
+            "foot": [53.44,65.55,78],
+            "wing": [-81.32,0.93,160,1,-1],
+            "tip": [-109.51,11.19,-150,1,-1],
+            "plumb": [-81.61,31.34,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "45": {
+          "bones": {
+            "upper": [15.6,2.8,48],
+            "lower": [42.37,32.53,88],
+            "foot": [43.76,72.5,88],
+            "wing": [-79.32,1.93,160,1,-1],
+            "tip": [-107.51,12.19,-150,1,-1],
+            "plumb": [-79.61,32.34,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "52": {
+          "bones": {
+            "upper": [12.8,1.4,34],
+            "lower": [45.96,23.77,74],
+            "foot": [56.99,62.22,74],
+            "wing": [-82.12,0.53,160,1,-1],
+            "tip": [-110.31,10.79,-150,1,-1],
+            "plumb": [-82.41,30.94,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "59": {
+          "bones": {
+            "upper": [10,0,20],
+            "lower": [47.59,13.68,60],
+            "foot": [67.59,48.32,60],
+            "wing": [-84.92,-0.87,160,1,-1],
+            "tip": [-113.11,9.39,-150,1,-1],
+            "plumb": [-85.21,29.54,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "61": {
+          "bones": {
+            "upper": [10.8,0.4,24],
+            "lower": [47.34,16.67,64],
+            "foot": [64.88,52.62,64],
+            "wing": [-84.12,-0.47,160,1,-1],
+            "tip": [-112.31,9.79,-150,1,-1],
+            "plumb": [-84.41,29.94,-175,1,-1]
+          },
+          "pictures": {}
+        }
+      }
+    },
+    "limbs-part": {
+      "skeleton": "limbs",
+      "armature": "limbs",
+      "steps": [{"dt":"1/60","count":62,"does":[["play","part"]]}],
+      "events": [[30,"loop","part"],[59,"loop","part"]],
+      "shown": {
+        "3": {
+          "bones": {
+            "upper": [11.6,0.8,20.2],
+            "lower": [49.14,14.61,-4.54],
+            "foot": [89.01,11.45,-4.54],
+            "wing": [-83.32,-0.07,125.74,1,-1],
+            "tip": [-100.85,24.28,171.65,1,-1],
+            "plumb": [-83.61,30.34,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "10": {
+          "bones": {
+            "upper": [14.4,2.2,37.51],
+            "lower": [46.13,26.55,-135.22],
+            "foot": [17.74,-1.62,-135.22],
+            "wing": [-80.52,1.33,113.33,1,-1],
+            "tip": [-92.4,28.88,-163.7,1,-1],
+            "plumb": [-80.81,31.74,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "17": {
+          "bones": {
+            "upper": [14.8,2.4,40.28],
+            "lower": [45.31,28.26,-133.75],
+            "foot": [17.65,-0.63,-133.75],
+            "wing": [-80.12,1.53,112.11,1,-1],
+            "tip": [-91.42,29.32,-159.81,1,-1],
+            "plumb": [-80.41,31.94,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "24": {
+          "bones": {
+            "upper": [12,1,22.38],
+            "lower": [48.99,16.23,-2.35],
+            "foot": [88.95,14.59,-2.35],
+            "wing": [-82.92,0.13,123.36,1,-1],
+            "tip": [-99.42,25.19,174.92,1,-1],
+            "plumb": [-83.21,30.54,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "31": {
+          "bones": {
+            "upper": [10.8,0.4,16.2],
+            "lower": [49.21,11.56,-9.1],
+            "foot": [88.71,5.23,-9.1],
+            "wing": [-84.12,-0.47,131.94,1,-1],
+            "tip": [-104.17,21.85,164.82,1,-1],
+            "plumb": [-84.41,29.94,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "38": {
+          "bones": {
+            "upper": [13.6,1.8,32.14],
+            "lower": [47.47,23.08,-138.49],
+            "foot": [17.51,-3.43,-138.49],
+            "wing": [-81.32,0.93,116.09,1,-1],
+            "tip": [-94.52,27.87,-171.24,1,-1],
+            "plumb": [-81.61,31.34,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "45": {
+          "bones": {
+            "upper": [15.6,2.8,45.99],
+            "lower": [43.39,31.57,-131.15],
+            "foot": [17.07,1.45,-131.15],
+            "wing": [-79.32,1.93,110.03,1,-1],
+            "tip": [-89.6,30.12,-151.94,1,-1],
+            "plumb": [-79.61,32.34,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "52": {
+          "bones": {
+            "upper": [12.8,1.4,27.07],
+            "lower": [48.42,19.6,-142.22],
+            "foot": [16.8,-4.9,-142.22],
+            "wing": [-82.12,0.53,119.38,1,-1],
+            "tip": [-96.84,26.67,-178.37,1,-1],
+            "plumb": [-82.41,30.94,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "59": {
+          "bones": {
+            "upper": [10,0,12.73],
+            "lower": [49.02,8.81,-13.76],
+            "foot": [87.87,-0.7,-13.76],
+            "wing": [-84.92,-0.87,144.46,1,-1],
+            "tip": [-109.34,16.57,154.99,1,-1],
+            "plumb": [-85.21,29.54,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "61": {
+          "bones": {
+            "upper": [10.8,0.4,16.2],
+            "lower": [49.21,11.56,-9.1],
+            "foot": [88.71,5.23,-9.1],
+            "wing": [-84.12,-0.47,131.94,1,-1],
+            "tip": [-104.17,21.85,164.82,1,-1],
+            "plumb": [-84.41,29.94,-175,1,-1]
+          },
+          "pictures": {}
+        }
+      }
+    },
+    "limbs-grow": {
+      "skeleton": "limbs",
+      "armature": "limbs",
+      "steps": [{"dt":"1/60","count":62,"does":[["play","grow"]]}],
+      "events": [[30,"loop","grow"],[59,"loop","grow"]],
+      "shown": {
+        "2": {
+          "bones": {
+            "upper": [11.2,0.6,26],
+            "lower": [47.15,18.13,66],
+            "foot": [63.42,54.68,66],
+            "wing": [-83.72,-0.27,115.01,1,-1],
+            "tip": [-96.41,26.92,162.38,1,-1],
+            "plumb": [-84.01,30.14,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "7": {
+          "bones": {
+            "upper": [13.2,1.6,36],
+            "lower": [45.56,25.11,76],
+            "foot": [55.24,63.92,76],
+            "wing": [-81.72,0.73,99.51,1,-1],
+            "tip": [-86.68,30.32,-178.12,1,-1],
+            "plumb": [-82.01,31.14,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "12": {
+          "bones": {
+            "upper": [15.2,2.6,121.75],
+            "lower": [-5.85,36.61,38.78],
+            "foot": [25.33,61.67,38.78],
+            "wing": [-79.72,1.73,90.02,1,-1],
+            "tip": [-79.74,31.73,-162.41,1,-1],
+            "plumb": [-80.01,32.14,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "17": {
+          "bones": {
+            "upper": [14.8,2.4,119.47],
+            "lower": [-4.88,37.22,34.71],
+            "foot": [28,60,34.71],
+            "wing": [-80.12,1.53,91.59,1,-1],
+            "tip": [-80.96,31.52,-165.48,1,-1],
+            "plumb": [-80.41,31.94,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "22": {
+          "bones": {
+            "upper": [12.8,1.4,28.8],
+            "lower": [47.85,20.67,82.36],
+            "foot": [53.17,60.32,82.36],
+            "wing": [-82.12,0.53,101.97,1,-1],
+            "tip": [-88.34,29.88,178.5,1,-1],
+            "plumb": [-82.41,30.94,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "27": {
+          "bones": {
+            "upper": [10.8,0.4,18.15],
+            "lower": [48.81,12.86,68.54],
+            "foot": [63.45,50.08,68.54],
+            "wing": [-84.12,-0.47,119.91,1,-1],
+            "tip": [-99.08,25.54,156.84,1,-1],
+            "plumb": [-84.41,29.94,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "32": {
+          "bones": {
+            "upper": [11.2,0.6,26],
+            "lower": [47.15,18.13,66],
+            "foot": [63.42,54.68,66],
+            "wing": [-83.72,-0.27,115.01,1,-1],
+            "tip": [-96.41,26.92,162.38,1,-1],
+            "plumb": [-84.01,30.14,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "37": {
+          "bones": {
+            "upper": [13.2,1.6,36],
+            "lower": [45.56,25.11,76],
+            "foot": [55.24,63.92,76],
+            "wing": [-81.72,0.73,99.51,1,-1],
+            "tip": [-86.68,30.32,-178.12,1,-1],
+            "plumb": [-82.01,31.14,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "42": {
+          "bones": {
+            "upper": [15.2,2.6,121.75],
+            "lower": [-5.85,36.61,38.78],
+            "foot": [25.33,61.67,38.78],
+            "wing": [-79.72,1.73,90.02,1,-1],
+            "tip": [-79.74,31.73,-162.41,1,-1],
+            "plumb": [-80.01,32.14,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "47": {
+          "bones": {
+            "upper": [14.8,2.4,119.47],
+            "lower": [-4.88,37.22,34.71],
+            "foot": [28,60,34.71],
+            "wing": [-80.12,1.53,91.59,1,-1],
+            "tip": [-80.96,31.52,-165.48,1,-1],
+            "plumb": [-80.41,31.94,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "52": {
+          "bones": {
+            "upper": [12.8,1.4,28.8],
+            "lower": [47.85,20.67,82.36],
+            "foot": [53.17,60.32,82.36],
+            "wing": [-82.12,0.53,101.97,1,-1],
+            "tip": [-88.34,29.88,178.5,1,-1],
+            "plumb": [-82.41,30.94,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "57": {
+          "bones": {
+            "upper": [10.8,0.4,18.15],
+            "lower": [48.81,12.86,68.54],
+            "foot": [63.45,50.08,68.54],
+            "wing": [-84.12,-0.47,119.91,1,-1],
+            "tip": [-99.08,25.54,156.84,1,-1],
+            "plumb": [-84.41,29.94,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "61": {
+          "bones": {
+            "upper": [10.8,0.4,24],
+            "lower": [47.34,16.67,64],
+            "foot": [64.88,52.62,64],
+            "wing": [-84.12,-0.47,119.91,1,-1],
+            "tip": [-99.08,25.54,156.84,1,-1],
+            "plumb": [-84.41,29.94,-175,1,-1]
+          },
+          "pictures": {}
+        }
+      }
+    },
+    "limbs-turns": {
+      "skeleton": "limbs",
+      "armature": "limbs",
+      "steps": [
+        {"dt":"1/60","count":20,"does":[["play","over"]]},
+        {"dt":"1/60","count":30,"does":[["play","back",{"fade":0.25}]]},
+        {"dt":"1/60","count":50,"does":[["play","over",{"fade":0.25}]]}
+      ],
+      "events": [[95,"loop","over"]],
+      "shown": {
+        "2": {"bones":{"foot":[60,40,-77.71],"plumb":[-84.01,30.14,-11,1,-1],"wheel":[0,-60,46],"hand":[40,-60,46],"thumb":[20.01,-60.7,46]},"pictures":{}},
+        "7": {
+          "bones": {"foot":[60,40,-66.47],"plumb":[-82.01,31.14,-54.33,1,-1],"wheel":[0,-60,106],"hand":[40,-60,106,1,-1],"thumb":[50.6,-76.96,106,1,-1]},
+          "pictures": {}
+        },
+        "12": {
+          "bones": {"foot":[60,40,-55.32],"plumb":[-80.01,32.14,-97.67,1,-1],"wheel":[1.8,-60,166],"hand":[40,-60,166,1,-1],"thumb":[53.64,-45.37,166,1,-1]},
+          "pictures": {}
+        },
+        "17": {
+          "bones": {"foot":[60,40,-47.55],"plumb":[-80.41,31.94,-89,1,-1],"wheel":[4.8,-60,-134],"hand":[40,-60,-134,1,-1],"thumb":[24.24,-47.69,-134,1,-1]},
+          "pictures": {}
+        },
+        "22": {
+          "bones": {"foot":[60,40,-59.14],"plumb":[-82.01,31.14,-92.33,1,-1],"wheel":[4.8,-60,-88],"hand":[40,-60,-88,1,-1],"thumb":[28.24,-76.18,-88,1,-1]},
+          "pictures": {}
+        },
+        "27": {
+          "bones": {"foot":[60,40,-82.18],"plumb":[-83.34,30.48,-126.78,1,-1],"wheel":[2.8,-60,-51.33],"hand":[40,-60,-51.33],"thumb":[56.18,-71.76,-51.33]},
+          "pictures": {}
+        },
+        "32": {
+          "bones": {"foot":[60,40,-105.26],"plumb":[-84.68,29.81,-161.22,1,-1],"wheel":[0.8,-60,-14.67],"hand":[40,-60,-14.67],"thumb":[51.76,-43.82,-14.67]},
+          "pictures": {}
+        },
+        "37": {"bones":{"foot":[60,40,-108.71],"plumb":[-84.01,30.14,-175,1,-1],"wheel":[0,-60,0],"hand":[40,-60,0],"thumb":[40,-40,0]},"pictures":{}},
+        "42": {"bones":{"foot":[60,40,-99.14],"plumb":[-82.01,31.14,-175,1,-1],"wheel":[0,-60,0],"hand":[40,-60,0],"thumb":[40,-40,0]},"pictures":{}},
+        "47": {"bones":{"foot":[60,40,-89.65],"plumb":[-80.01,32.14,-175,1,-1],"wheel":[0,-60,0],"hand":[40,-60,0],"thumb":[40,-40,0]},"pictures":{}},
+        "52": {"bones":{"foot":[60,40,-13.55],"plumb":[-80.41,31.94,151,1,-1],"wheel":[0,-60,2],"hand":[40,-60,2],"thumb":[38.6,-40.05,2]},"pictures":{}},
+        "57": {"bones":{"foot":[60,40,106.95],"plumb":[-82.41,30.94,94.33,1,-1],"wheel":[0,-60,5.33],"hand":[40,-60,5.33],"thumb":[36.3,-40.35,5.33]},"pictures":{}},
+        "62": {
+          "bones": {"foot":[60,40,-132.64],"plumb":[-84.41,29.94,37.67,1,-1],"wheel":[0,-60,8.67],"hand":[40,-60,8.67],"thumb":[34.04,-40.91,8.67]},
+          "pictures": {}
+        },
+        "67": {"bones":{"foot":[60,40,-77.71],"plumb":[-84.01,30.14,-11,1,-1],"wheel":[0,-60,46],"hand":[40,-60,46],"thumb":[20.01,-60.7,46]},"pictures":{}},
+        "72": {
+          "bones": {"foot":[60,40,-66.47],"plumb":[-82.01,31.14,-54.33,1,-1],"wheel":[0,-60,106],"hand":[40,-60,106,1,-1],"thumb":[50.6,-76.96,106,1,-1]},
+          "pictures": {}
+        },
+        "77": {
+          "bones": {"foot":[60,40,-55.32],"plumb":[-80.01,32.14,-97.67,1,-1],"wheel":[1.8,-60,166],"hand":[40,-60,166,1,-1],"thumb":[53.64,-45.37,166,1,-1]},
+          "pictures": {}
+        },
+        "82": {
+          "bones": {"foot":[60,40,-47.55],"plumb":[-80.41,31.94,-89,1,-1],"wheel":[4.8,-60,-134],"hand":[40,-60,-134,1,-1],"thumb":[24.24,-47.69,-134,1,-1]},
+          "pictures": {}
+        },
+        "87": {
+          "bones": {"foot":[60,40,-42.05],"plumb":[-82.41,30.94,-45.67,1,-1],"wheel":[4.2,-60,178],"hand":[40,-60,-74,1,-1],"thumb":[38.95,-79.97,-74,1,-1]},
+          "pictures": {}
+        },
+        "92": {"bones":{"foot":[60,40,-36.64],"plumb":[-84.41,29.94,-2.33,1,-1],"wheel":[1.2,-60,58],"hand":[40,-60,-14],"thumb":[52.31,-44.24,-14]},"pictures":{}},
+        "97": {"bones":{"foot":[60,40,-77.71],"plumb":[-84.01,30.14,-11,1,-1],"wheel":[0,-60,46],"hand":[40,-60,46],"thumb":[20.01,-60.7,46]},"pictures":{}},
+        "99": {"bones":{"foot":[60,40,-73.2],"plumb":[-83.21,30.54,-28.33,1,-1],"wheel":[0,-60,70],"hand":[40,-60,70],"thumb":[27.14,-75.32,70]},"pictures":{}}
+      }
+    },
+    "limbs-flap": {
+      "skeleton": "limbs",
+      "armature": "limbs",
+      "steps": [{"dt":"1/60","count":62,"does":[["play","flap"]]}],
+      "events": [[30,"loop","flap"],[59,"loop","flap"]],
+      "shown": {
+        "3": {"bones":{},"pictures":{},"sail":[-9.4,-17.4,16.6,-9.4,14.2,17.8,-9.8,19.4]},
+        "9": {"bones":{},"pictures":{},"sail":[-1,-21,19,-1,13,22,-2,26]},
+        "15": {"bones":{},"pictures":{},"sail":[-2.4,-17.8,20.6,-3.8,16.4,21.3,-3.1,24.1]},
+        "21": {"bones":{},"pictures":{},"sail":[-7.8,-16.6,18.2,-8.6,15.8,18.6,-8.2,20.2]},
+        "27": {"bones":{},"pictures":{},"sail":[-13.2,-15.4,15.8,-13.4,15.2,15.9,-13.3,16.3]},
+        "33": {"bones":{},"pictures":{},"sail":[-9.4,-17.4,16.6,-9.4,14.2,17.8,-9.8,19.4]},
+        "39": {"bones":{},"pictures":{},"sail":[-1,-21,19,-1,13,22,-2,26]},
+        "45": {"bones":{},"pictures":{},"sail":[-2.4,-17.8,20.6,-3.8,16.4,21.3,-3.1,24.1]},
+        "51": {"bones":{},"pictures":{},"sail":[-7.8,-16.6,18.2,-8.6,15.8,18.6,-8.2,20.2]},
+        "57": {"bones":{},"pictures":{},"sail":[-13.2,-15.4,15.8,-13.4,15.2,15.9,-13.3,16.3]},
+        "61": {"bones":{},"pictures":{},"sail":[-12.2,-16.2,15.8,-12.2,14.6,16.4,-12.4,17.2]}
+      },
+      "met": "lllllllllllllllrrrrrrrrrrrrrrrllllllllllllllrrrrrrrrrrrrrrrlll"
+    },
+    "limbs-pose": {
+      "skeleton": "limbs",
+      "armature": "limbs",
+      "steps": [{"dt":"1/60","count":12,"does":[["play","pose"]]}],
+      "events": [[2,"loop","pose"],[4,"loop","pose"],[7,"loop","pose"],[9,"loop","pose"]],
+      "shown": {
+        "1": {"bones":{"foot":[60,40,120.49]},"pictures":{}},
+        "4": {"bones":{"foot":[60,40,120.49]},"pictures":{}},
+        "7": {"bones":{"foot":[60,40,120.49]},"pictures":{}},
+        "10": {"bones":{"foot":[60,40,120.49]},"pictures":{}},
+        "11": {"bones":{"foot":[60,40,120.49]},"pictures":{}}
+      }
+    },
+    "tow-go": {
+      "skeleton": "limbs",
+      "armature": "tow",
+      "steps": [{"dt":"1/60","count":62,"does":[["play","go"]]}],
+      "events": [[30,"loop","go"],[59,"loop","go"]],
+      "shown": {
+        "2": {"bones":{"front":[-43,-0.97,79.19],"back":[-17.58,15.63,79.19],"tail":[-11.95,45.1,79.19]},"pictures":{}},
+        "7": {"bones":{"front":[-38.76,0.07,57.32],"back":[-10.1,13.02,57.32],"tail":[6.09,38.27,57.32]},"pictures":{}},
+        "12": {"bones":{"front":[-34.48,1.1,35.39],"back":[-3.33,9.52,35.39],"tail":[21.13,26.9,35.39]},"pictures":{}},
+        "17": {"bones":{"front":[-35.34,0.89,39.47],"back":[-4.59,10.25,39.47],"tail":[18.56,29.32,39.47]},"pictures":{}},
+        "22": {"bones":{"front":[-39.61,-0.14,61.91],"back":[-11.57,13.63,61.91],"tail":[2.55,40.1,61.91]},"pictures":{}},
+        "27": {"bones":{"front":[-43.84,-1.19,83.03],"back":[-19.07,16.03,83.03],"tail":[-15.43,45.8,83.03]},"pictures":{}},
+        "32": {"bones":{"front":[-43,-0.97,79.19],"back":[-17.58,15.63,79.19],"tail":[-11.95,45.1,79.19]},"pictures":{}},
+        "37": {"bones":{"front":[-38.76,0.07,57.32],"back":[-10.1,13.02,57.32],"tail":[6.09,38.27,57.32]},"pictures":{}},
+        "42": {"bones":{"front":[-34.48,1.1,35.39],"back":[-3.33,9.52,35.39],"tail":[21.13,26.9,35.39]},"pictures":{}},
+        "47": {"bones":{"front":[-35.34,0.89,39.47],"back":[-4.59,10.25,39.47],"tail":[18.56,29.32,39.47]},"pictures":{}},
+        "52": {"bones":{"front":[-39.61,-0.14,61.91],"back":[-11.57,13.63,61.91],"tail":[2.55,40.1,61.91]},"pictures":{}},
+        "57": {"bones":{"front":[-43.84,-1.19,83.03],"back":[-19.07,16.03,83.03],"tail":[-15.43,45.8,83.03]},"pictures":{}},
+        "61": {"bones":{"front":[-43.84,-1.19,83.03],"back":[-19.07,16.03,83.03],"tail":[-15.43,45.8,83.03]},"pictures":{}}
+      }
+    }
+  },
+  "older": {
+    "limbs-held": {
+      "skeleton": "limbs",
+      "armature": "limbs",
+      "steps": [{"dt":"1/60","count":62,"does":[["play","held"]]}],
+      "events": [[30,"loop","held"],[59,"loop","held"]],
+      "shown": {
+        "3": {
+          "bones": {
+            "upper": [11.6,0.8,18.25],
+            "lower": [49.59,13.32,79.22],
+            "foot": [57.07,52.62,79.22],
+            "wing": [-83.32,-0.07,167.02,1,-1],
+            "tip": [-112.56,6.67,111.05,1,-1],
+            "plumb": [-83.61,30.34,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "10": {
+          "bones": {
+            "upper": [14.4,2.2,36.39],
+            "lower": [46.6,25.93,99.09],
+            "foot": [40.28,65.43,99.09],
+            "wing": [-80.52,1.33,-168.56,1,-1],
+            "tip": [-109.93,-4.62,93.32,1,-1],
+            "plumb": [-80.81,31.74,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "17": {
+          "bones": {
+            "upper": [14.8,2.4,39.36],
+            "lower": [45.73,27.77,101.41],
+            "foot": [37.82,66.98,101.41],
+            "wing": [-80.12,1.53,-165.48,1,-1],
+            "tip": [-109.17,-5.99,91.59,1,-1],
+            "plumb": [-80.41,31.94,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "24": {
+          "bones": {
+            "upper": [12,1,20.48],
+            "lower": [49.47,14.99,82.41],
+            "foot": [54.76,54.64,82.41],
+            "wing": [-82.92,0.13,171.15,1,-1],
+            "tip": [-112.57,4.75,107.66,1,-1],
+            "plumb": [-83.21,30.54,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "31": {
+          "bones": {
+            "upper": [10.8,0.4,14.25],
+            "lower": [49.57,10.24,72.62],
+            "foot": [61.52,48.42,72.62],
+            "wing": [-84.12,-0.47,156.84,1,-1],
+            "tip": [-111.71,11.33,119.91,1,-1],
+            "plumb": [-84.41,29.94,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "38": {
+          "bones": {
+            "upper": [13.6,1.8,30.67],
+            "lower": [48,22.21,94.05],
+            "foot": [45.18,62.11,94.05],
+            "wing": [-81.32,0.93,-174.85,1,-1],
+            "tip": [-111.2,-1.76,97.27,1,-1],
+            "plumb": [-81.61,31.34,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "45": {
+          "bones": {
+            "upper": [15.6,2.8,45.48],
+            "lower": [43.65,31.32,105.62],
+            "foot": [32.88,69.84,105.62],
+            "wing": [-79.32,1.93,-159.33,1,-1],
+            "tip": [-107.39,-8.66,88.61,1,-1],
+            "plumb": [-79.61,32.34,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "52": {
+          "bones": {
+            "upper": [12.8,1.4,25.34],
+            "lower": [48.95,18.52,88.47],
+            "foot": [50.02,58.51,88.47],
+            "wing": [-82.12,0.53,178.5,1,-1],
+            "tip": [-112.11,1.32,101.97,1,-1],
+            "plumb": [-82.41,30.94,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "59": {
+          "bones": {
+            "upper": [10,0,10.91],
+            "lower": [49.28,7.57,65.85],
+            "foot": [65.64,44.07,65.85],
+            "wing": [-84.92,-0.87,137.8,1,-1],
+            "tip": [-107.15,19.28,137.8,1,-1],
+            "plumb": [-85.21,29.54,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "61": {
+          "bones": {
+            "upper": [10.8,0.4,14.25],
+            "lower": [49.57,10.24,72.62],
+            "foot": [61.52,48.42,72.62],
+            "wing": [-84.12,-0.47,156.84,1,-1],
+            "tip": [-111.71,11.33,119.91,1,-1],
+            "plumb": [-84.41,29.94,-175,1,-1]
+          },
+          "pictures": {}
+        }
+      }
+    },
+    "limbs-part": {
+      "skeleton": "limbs",
+      "armature": "limbs",
+      "steps": [{"dt":"1/60","count":62,"does":[["play","part"]]}],
+      "events": [[30,"loop","part"],[59,"loop","part"]],
+      "shown": {
+        "3": {
+          "bones": {
+            "upper": [11.6,0.8,20.2],
+            "lower": [49.14,14.61,-4.54],
+            "foot": [89.01,11.45,-4.54],
+            "wing": [-83.32,-0.07,125.74,1,-1],
+            "tip": [-100.85,24.28,171.65,1,-1],
+            "plumb": [-83.61,30.34,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "10": {
+          "bones": {
+            "upper": [14.4,2.2,37.51],
+            "lower": [46.13,26.55,-135.22],
+            "foot": [17.74,-1.62,-135.22],
+            "wing": [-80.52,1.33,113.33,1,-1],
+            "tip": [-92.4,28.88,-163.7,1,-1],
+            "plumb": [-80.81,31.74,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "17": {
+          "bones": {
+            "upper": [14.8,2.4,40.28],
+            "lower": [45.31,28.26,-133.75],
+            "foot": [17.65,-0.63,-133.75],
+            "wing": [-80.12,1.53,112.11,1,-1],
+            "tip": [-91.42,29.32,-159.81,1,-1],
+            "plumb": [-80.41,31.94,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "24": {
+          "bones": {
+            "upper": [12,1,22.38],
+            "lower": [48.99,16.23,-2.35],
+            "foot": [88.95,14.59,-2.35],
+            "wing": [-82.92,0.13,123.36,1,-1],
+            "tip": [-99.42,25.19,174.92,1,-1],
+            "plumb": [-83.21,30.54,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "31": {
+          "bones": {
+            "upper": [10.8,0.4,16.2],
+            "lower": [49.21,11.56,-9.1],
+            "foot": [88.71,5.23,-9.1],
+            "wing": [-84.12,-0.47,131.94,1,-1],
+            "tip": [-104.17,21.85,164.82,1,-1],
+            "plumb": [-84.41,29.94,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "38": {
+          "bones": {
+            "upper": [13.6,1.8,32.14],
+            "lower": [47.47,23.08,-138.49],
+            "foot": [17.51,-3.43,-138.49],
+            "wing": [-81.32,0.93,116.09,1,-1],
+            "tip": [-94.52,27.87,-171.24,1,-1],
+            "plumb": [-81.61,31.34,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "45": {
+          "bones": {
+            "upper": [15.6,2.8,45.99],
+            "lower": [43.39,31.57,-131.15],
+            "foot": [17.07,1.45,-131.15],
+            "wing": [-79.32,1.93,110.03,1,-1],
+            "tip": [-89.6,30.12,-151.94,1,-1],
+            "plumb": [-79.61,32.34,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "52": {
+          "bones": {
+            "upper": [12.8,1.4,27.07],
+            "lower": [48.42,19.6,-142.22],
+            "foot": [16.8,-4.9,-142.22],
+            "wing": [-82.12,0.53,119.38,1,-1],
+            "tip": [-96.84,26.67,-178.37,1,-1],
+            "plumb": [-82.41,30.94,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "59": {
+          "bones": {
+            "upper": [10,0,12.73],
+            "lower": [49.02,8.81,-13.76],
+            "foot": [87.87,-0.7,-13.76],
+            "wing": [-84.92,-0.87,144.46,1,-1],
+            "tip": [-109.34,16.57,154.99,1,-1],
+            "plumb": [-85.21,29.54,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "61": {
+          "bones": {
+            "upper": [10.8,0.4,16.2],
+            "lower": [49.21,11.56,-9.1],
+            "foot": [88.71,5.23,-9.1],
+            "wing": [-84.12,-0.47,131.94,1,-1],
+            "tip": [-104.17,21.85,164.82,1,-1],
+            "plumb": [-84.41,29.94,-175,1,-1]
+          },
+          "pictures": {}
+        }
+      }
+    },
+    "limbs-grow": {
+      "skeleton": "limbs",
+      "armature": "limbs",
+      "steps": [{"dt":"1/60","count":62,"does":[["play","grow"]]}],
+      "events": [[30,"loop","grow"],[59,"loop","grow"]],
+      "shown": {
+        "2": {
+          "bones": {
+            "upper": [11.2,0.6,20.1],
+            "lower": [48.76,14.35,71.39],
+            "foot": [61.53,52.26,71.39],
+            "wing": [-83.72,-0.27,115.01,1,-1],
+            "tip": [-96.41,26.92,162.38,1,-1],
+            "plumb": [-84.01,30.14,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "7": {
+          "bones": {
+            "upper": [13.2,1.6,23.13],
+            "lower": [49.99,17.31,101.15],
+            "foot": [42.25,56.56,101.15],
+            "wing": [-81.72,0.73,99.51,1,-1],
+            "tip": [-86.68,30.32,-178.12,1,-1],
+            "plumb": [-82.01,31.14,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "12": {
+          "bones": {
+            "upper": [15.2,2.6,105.84],
+            "lower": [4.28,41.08,53.1],
+            "foot": [28.3,73.07,53.1],
+            "wing": [-79.72,1.73,90.02,1,-1],
+            "tip": [-79.74,31.73,-162.41,1,-1],
+            "plumb": [-80.01,32.14,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "17": {
+          "bones": {
+            "upper": [14.8,2.4,77.21],
+            "lower": [23.66,41.41,80.85],
+            "foot": [30.01,80.9,80.85],
+            "wing": [-80.12,1.53,91.59,1,-1],
+            "tip": [-80.96,31.52,-165.48,1,-1],
+            "plumb": [-80.41,31.94,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "22": {
+          "bones": {
+            "upper": [12.8,1.4,30.36],
+            "lower": [47.31,21.62,79.72],
+            "foot": [54.45,60.98,79.72],
+            "wing": [-82.12,0.53,101.97,1,-1],
+            "tip": [-88.34,29.88,178.5,1,-1],
+            "plumb": [-82.41,30.94,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "27": {
+          "bones": {
+            "upper": [10.8,0.4,22.83],
+            "lower": [47.67,15.92,64.7],
+            "foot": [64.76,52.08,64.7],
+            "wing": [-84.12,-0.47,119.91,1,-1],
+            "tip": [-99.08,25.54,156.84,1,-1],
+            "plumb": [-84.41,29.94,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "32": {
+          "bones": {
+            "upper": [11.2,0.6,20.1],
+            "lower": [48.76,14.35,71.39],
+            "foot": [61.53,52.26,71.39],
+            "wing": [-83.72,-0.27,115.01,1,-1],
+            "tip": [-96.41,26.92,162.38,1,-1],
+            "plumb": [-84.01,30.14,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "37": {
+          "bones": {
+            "upper": [13.2,1.6,23.13],
+            "lower": [49.99,17.31,101.15],
+            "foot": [42.25,56.56,101.15],
+            "wing": [-81.72,0.73,99.51,1,-1],
+            "tip": [-86.68,30.32,-178.12,1,-1],
+            "plumb": [-82.01,31.14,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "42": {
+          "bones": {
+            "upper": [15.2,2.6,105.84],
+            "lower": [4.28,41.08,53.1],
+            "foot": [28.3,73.07,53.1],
+            "wing": [-79.72,1.73,90.02,1,-1],
+            "tip": [-79.74,31.73,-162.41,1,-1],
+            "plumb": [-80.01,32.14,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "47": {
+          "bones": {
+            "upper": [14.8,2.4,77.21],
+            "lower": [23.66,41.41,80.85],
+            "foot": [30.01,80.9,80.85],
+            "wing": [-80.12,1.53,91.59,1,-1],
+            "tip": [-80.96,31.52,-165.48,1,-1],
+            "plumb": [-80.41,31.94,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "52": {
+          "bones": {
+            "upper": [12.8,1.4,30.36],
+            "lower": [47.31,21.62,79.72],
+            "foot": [54.45,60.98,79.72],
+            "wing": [-82.12,0.53,101.97,1,-1],
+            "tip": [-88.34,29.88,178.5,1,-1],
+            "plumb": [-82.41,30.94,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "57": {
+          "bones": {
+            "upper": [10.8,0.4,22.83],
+            "lower": [47.67,15.92,64.7],
+            "foot": [64.76,52.08,64.7],
+            "wing": [-84.12,-0.47,119.91,1,-1],
+            "tip": [-99.08,25.54,156.84,1,-1],
+            "plumb": [-84.41,29.94,-175,1,-1]
+          },
+          "pictures": {}
+        },
+        "61": {
+          "bones": {
+            "upper": [10.8,0.4,20.1],
+            "lower": [48.36,14.15,66.76],
+            "foot": [64.15,50.9,66.76],
+            "wing": [-84.12,-0.47,119.91,1,-1],
+            "tip": [-99.08,25.54,156.84,1,-1],
+            "plumb": [-84.41,29.94,-175,1,-1]
+          },
+          "pictures": {}
+        }
+      }
+    },
+    "limbs-turns": {
+      "skeleton": "limbs",
+      "armature": "limbs",
+      "steps": [
+        {"dt":"1/60","count":20,"does":[["play","over"]]},
+        {"dt":"1/60","count":30,"does":[["play","back",{"fade":0.25}]]},
+        {"dt":"1/60","count":50,"does":[["play","over",{"fade":0.25}]]}
+      ],
+      "events": [[95,"loop","over"]],
+      "shown": {
+        "2": {"bones":{"foot":[60,40,-77.71],"plumb":[-84.01,30.14,-11,1,-1],"wheel":[0,-60,46],"hand":[40,-60,46],"thumb":[20.01,-60.7,46]},"pictures":{}},
+        "7": {
+          "bones": {"foot":[60,40,-66.47],"plumb":[-82.01,31.14,-54.33,1,-1],"wheel":[0,-60,106],"hand":[40,-60,106,1,-1],"thumb":[50.6,-76.96,106,1,-1]},
+          "pictures": {}
+        },
+        "12": {
+          "bones": {"foot":[60,40,-55.32],"plumb":[-80.01,32.14,-97.67,1,-1],"wheel":[1.8,-60,166],"hand":[40,-60,166,1,-1],"thumb":[53.64,-45.37,166,1,-1]},
+          "pictures": {}
+        },
+        "17": {
+          "bones": {"foot":[60,40,-47.55],"plumb":[-80.41,31.94,-89,1,-1],"wheel":[4.8,-60,-134],"hand":[40,-60,-134,1,-1],"thumb":[24.24,-47.69,-134,1,-1]},
+          "pictures": {}
+        },
+        "22": {
+          "bones": {"foot":[60,40,-59.14],"plumb":[-82.01,31.14,-92.33,1,-1],"wheel":[4.8,-60,-88],"hand":[40,-60,-88,1,-1],"thumb":[28.24,-76.18,-88,1,-1]},
+          "pictures": {}
+        },
+        "27": {
+          "bones": {"foot":[60,40,-82.18],"plumb":[-83.34,30.48,-126.78,1,-1],"wheel":[2.8,-60,-51.33],"hand":[40,-60,-51.33],"thumb":[56.18,-71.76,-51.33]},
+          "pictures": {}
+        },
+        "32": {
+          "bones": {"foot":[60,40,-105.26],"plumb":[-84.68,29.81,-161.22,1,-1],"wheel":[0.8,-60,-14.67],"hand":[40,-60,-14.67],"thumb":[51.76,-43.82,-14.67]},
+          "pictures": {}
+        },
+        "37": {"bones":{"foot":[60,40,-108.71],"plumb":[-84.01,30.14,-175,1,-1],"wheel":[0,-60,0],"hand":[40,-60,0],"thumb":[40,-40,0]},"pictures":{}},
+        "42": {"bones":{"foot":[60,40,-99.14],"plumb":[-82.01,31.14,-175,1,-1],"wheel":[0,-60,0],"hand":[40,-60,0],"thumb":[40,-40,0]},"pictures":{}},
+        "47": {"bones":{"foot":[60,40,-89.65],"plumb":[-80.01,32.14,-175,1,-1],"wheel":[0,-60,0],"hand":[40,-60,0],"thumb":[40,-40,0]},"pictures":{}},
+        "52": {"bones":{"foot":[60,40,-13.55],"plumb":[-80.41,31.94,151,1,-1],"wheel":[0,-60,2],"hand":[40,-60,2],"thumb":[38.6,-40.05,2]},"pictures":{}},
+        "57": {"bones":{"foot":[60,40,106.95],"plumb":[-82.41,30.94,94.33,1,-1],"wheel":[0,-60,5.33],"hand":[40,-60,5.33],"thumb":[36.3,-40.35,5.33]},"pictures":{}},
+        "62": {
+          "bones": {"foot":[60,40,-132.64],"plumb":[-84.41,29.94,37.67,1,-1],"wheel":[0,-60,8.67],"hand":[40,-60,8.67],"thumb":[34.04,-40.91,8.67]},
+          "pictures": {}
+        },
+        "67": {"bones":{"foot":[60,40,-77.71],"plumb":[-84.01,30.14,-11,1,-1],"wheel":[0,-60,46],"hand":[40,-60,46],"thumb":[20.01,-60.7,46]},"pictures":{}},
+        "72": {
+          "bones": {"foot":[60,40,-66.47],"plumb":[-82.01,31.14,-54.33,1,-1],"wheel":[0,-60,106],"hand":[40,-60,106,1,-1],"thumb":[50.6,-76.96,106,1,-1]},
+          "pictures": {}
+        },
+        "77": {
+          "bones": {"foot":[60,40,-55.32],"plumb":[-80.01,32.14,-97.67,1,-1],"wheel":[1.8,-60,166],"hand":[40,-60,166,1,-1],"thumb":[53.64,-45.37,166,1,-1]},
+          "pictures": {}
+        },
+        "82": {
+          "bones": {"foot":[60,40,-47.55],"plumb":[-80.41,31.94,-89,1,-1],"wheel":[4.8,-60,-134],"hand":[40,-60,-134,1,-1],"thumb":[24.24,-47.69,-134,1,-1]},
+          "pictures": {}
+        },
+        "87": {
+          "bones": {"foot":[60,40,-42.05],"plumb":[-82.41,30.94,-45.67,1,-1],"wheel":[4.2,-60,178],"hand":[40,-60,-74,1,-1],"thumb":[21.33,-52.83,-74,1,-1]},
+          "pictures": {}
+        },
+        "92": {"bones":{"foot":[60,40,-36.64],"plumb":[-84.41,29.94,-2.33,1,-1],"wheel":[1.2,-60,58],"hand":[40,-60,-14],"thumb":[28.82,-43.42,-14]},"pictures":{}},
+        "97": {"bones":{"foot":[60,40,-77.71],"plumb":[-84.01,30.14,-11,1,-1],"wheel":[0,-60,46],"hand":[40,-60,46],"thumb":[20.01,-60.7,46]},"pictures":{}},
+        "99": {"bones":{"foot":[60,40,-73.2],"plumb":[-83.21,30.54,-28.33,1,-1],"wheel":[0,-60,70],"hand":[40,-60,70],"thumb":[27.14,-75.32,70]},"pictures":{}}
+      }
+    },
+    "limbs-pose": {
+      "skeleton": "limbs",
+      "armature": "limbs",
+      "steps": [{"dt":"1/60","count":12,"does":[["play","pose"]]}],
+      "events": [[2,"loop","pose"],[2,"end","pose"]],
+      "shown": {
+        "1": {"bones":{"foot":[60,40,120.49]},"pictures":{}},
+        "4": {"bones":{"foot":[60,40,120.49]},"pictures":{}},
+        "7": {"bones":{"foot":[60,40,120.49]},"pictures":{}},
+        "10": {"bones":{"foot":[60,40,120.49]},"pictures":{}},
+        "11": {"bones":{"foot":[60,40,120.49]},"pictures":{}}
+      }
+    }
+  }
+}

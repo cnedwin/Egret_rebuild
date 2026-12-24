@@ -224,7 +224,13 @@ const PHASE_STAGE = {
   apply: 'finish',
   mount: 'finish',
   guard: 'finish',
-  done: 'finish'
+  done: 'finish',
+  // An Egret 5 game on its way into Wing (`egret5-import.mjs`).
+  'import-tools': 'prepare',
+  'import-study': 'plan',
+  'import-project': 'build',
+  'import-rewrite': 'build',
+  'import-review': 'review'
 };
 
 /**
@@ -266,7 +272,16 @@ const KINDS = {
   guided: '分步创作',
   brief: '开工说明',
   looks: '目标画面',
-  heal: '自愈修复'
+  heal: '自愈修复',
+  import: '导入白鹭 5 项目',
+  rewrite: '重写白鹭 5 游戏',
+  compare: '和白鹭 5 原作对照'
+};
+/** What a stage does in builds of a kind whose work is another than that of making a game. */
+const STAGES_OF = {
+  import: { plan: '看原来的游戏', build: '建白鹭 7 工程' },
+  rewrite: { build: '逐项重写', review: '对照原作' },
+  compare: { review: '对照原作' }
 };
 /** The states of a build at work: it holds its project, and Wing keeps it running. */
 const RUNNING = new Set(['running', 'stopping', 'paused']);
@@ -837,7 +852,7 @@ export class BuildJobs {
       endedAt: job.endedAt,
       error: job.error,
       stage: job.stage,
-      stageName: STAGE_NAMES[job.stage] || job.stage,
+      stageName: STAGES_OF[job.kind]?.[job.stage] || STAGE_NAMES[job.stage] || job.stage,
       stages: { ...job.stages },
       detail: job.detail,
       milestone,

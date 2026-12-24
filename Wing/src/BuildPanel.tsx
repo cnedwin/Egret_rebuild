@@ -14,7 +14,7 @@ import {
 /** A build as the server tells it (`server/build-jobs.mjs`): where it is, how long it has taken and may take. */
 export interface BuildSnapshot {
   id: string;
-  kind: 'create' | 'edit' | 'guided' | 'brief' | 'looks' | 'heal';
+  kind: 'create' | 'edit' | 'guided' | 'brief' | 'looks' | 'heal' | 'import' | 'rewrite' | 'compare';
   kindName: string;
   projectId: string | null;
   /** The page a `brief` build wrote, which the creator reads before their game is begun. */
@@ -125,7 +125,10 @@ const STAGES: [string, string][] = [
   ['finish', '完成']
 ];
 
-/** The stages of the builds before a game is begun: the page its creator reads is written, or pictures are drawn for it. */
+/**
+ * The stages of the builds that make no game from an idea: the page its creator reads is written, pictures are drawn for
+ * it, or an Egret 5 game is brought over.
+ */
 const PAGE_STAGES: Record<string, [string, string][]> = {
   brief: [
     ['prepare', '准备'],
@@ -135,6 +138,24 @@ const PAGE_STAGES: Record<string, [string, string][]> = {
   looks: [
     ['prepare', '准备'],
     ['build', '画图'],
+    ['finish', '完成']
+  ],
+  // An Egret 5 game on its way into Wing (`server/egret5-import.mjs`).
+  import: [
+    ['prepare', '准备'],
+    ['plan', '看原来的游戏'],
+    ['build', '建白鹭 7 工程'],
+    ['finish', '完成']
+  ],
+  rewrite: [
+    ['prepare', '准备'],
+    ['build', '逐项重写'],
+    ['review', '对照原作'],
+    ['finish', '完成']
+  ],
+  compare: [
+    ['prepare', '准备'],
+    ['review', '对照原作'],
     ['finish', '完成']
   ]
 };

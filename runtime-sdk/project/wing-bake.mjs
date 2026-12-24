@@ -9,8 +9,9 @@ import {outlineOf} from './wing-ground.mjs';
 
 // The side of a page of shapes, and how many pages there are at most: 16 MiB.
 const EDGE = 1024, PAGES = 4;
-// What a picture takes of the packet besides what every mesh does, and what a shape has to spare for it at least.
-const PICTURE = 16, LEAST = 64;
+// What a picture takes of the packet besides what every mesh does, what each other part of it takes where it is wider or
+// higher than a page, and what a shape has to spare for it at least.
+const PICTURE = 16, PART = 96, LEAST = 64;
 // Panels grow to their size when they open, and most games draw their shapes for that size. A shape that is painted on
 // the way there is painted for it.
 const GROWING = {least:.5, most:1.12};
@@ -38,11 +39,11 @@ const within = value => value <= 0 ? 0 : value >= 1 ? 1 : value;
 const codeOf = light => Math.round(255 * toCode(light));
 
 /**
- * Paints a mesh into a page of dots, one triangle over the other. `across` and `down` are the dots of a unit, `left` and
- * `top` the first ones, which go to a place of the page.
+ * Paints a part of a mesh into a page of dots, one triangle over the other. `across` and `down` are the dots of a unit,
+ * `left` and `top` the first ones of the part, which go to a place of the page.
  */
-function paint({positions:p, indices, lightColors:light, vertexCount}, {left, top, across, down}, dots, toX, toY) {
-  const x = new Float64Array(vertexCount), y = new Float64Array(vertexCount);
+function paint({positions:p, indices, lightColors:light, vertexCount}, {across, down}, {left, top, width, height}, dots, toX, toY) {
+  const x = new Float64Array(vertexCount), y = new Float64Array(vertexCount), right = toX + width, bottom = toY + height;
   for (let i = 0; i < vertexCount; i++) {
     x[i] = p[2 * i] * across - left + toX;
     y[i] = p[2 * i + 1] * down - top + toY;
@@ -60,7 +61,7 @@ function paint({positions:p, indices, lightColors:light, vertexCount}, {left, to
     const u = x[b] - x[a], v = y[b] - y[a], s = x[c] - x[a], t = y[c] - y[a], area = u * t - s * v;
     if (area === 0) continue;
     const j = 4 * a, k = 4 * b, l = 4 * c, first = light[j + 3], second = light[k + 3] - first, third = light[l + 3] - first;
-    const isFlat = second === 0 && third === 0, last = Math.ceil(y[c] - .5);
+    const isFlat = second === 0 && third === 0, last = Math.min(bottom, Math.ceil(y[c] - .5));
     if (isFlat && first === 0) continue;
     const isPlain = light[j] === light[k] && light[j] === light[l] && light[j + 1] === light[k + 1] && light[j + 1] === light[l + 1] &&
       light[j + 2] === light[k + 2] && light[j + 2] === light[l + 2];
@@ -73,9 +74,9 @@ function paint({positions:p, indices, lightColors:light, vertexCount}, {left, to
     // How a value of the corners goes on from the first of them, to the right and down.
     const step = (second * t - third * v) / area, drop = (third * u - second * s) / area;
     const long = s / t, upper = v > 0 ? u / v : 0, lower = t > v ? (s - u) / (t - v) : 0;
-    for (let row = Math.ceil(y[a] - .5); row < last; row++) {
+    for (let row = Math.max(toY, Math.ceil(y[a] - .5)); row < last; row++) {
       const below = row + .5 - y[a], one = x[a] + below * long, two = below < v ? x[a] + below * upper : x[b] + (below - v) * lower;
-      const from = Math.ceil(Math.min(one, two) - .5), end = row * EDGE + Math.ceil(Math.max(one, two) - .5);
+      const from = Math.max(toX, Math.ceil(Math.min(one, two) - .5)), end = row * EDGE + Math.min(right, Math.ceil(Math.max(one, two) - .5));
       let at = row * EDGE + from;
       if (at >= end) continue;
       if (isPlain && isFlat && first === 1) {
@@ -99,6 +100,13 @@ function lookOf({x, y, width, height}, across, down, right, under) {
   const left = Math.floor(x * across + right) - 1, top = Math.floor(y * down + under) - 1;
   return {across, down, left:left - right, top:top - under, width:Math.ceil((x + width) * across + right) + 1 - left,
     height:Math.ceil((y + height) * down + under) + 1 - top};
+}
+/** The parts of such a look, which lie beside each other, each no wider and no higher than a page. Most looks are one. */
+function partsOf({left, top, width, height}) {
+  const parts = [];
+  for (let y = 0; y < height; y += EDGE) for (let x = 0; x < width; x += EDGE)
+    parts.push({left:left + x, top:top + y, width:Math.min(EDGE, width - x), height:Math.min(EDGE, height - y)});
+  return parts;
 }
 const smooth = new WeakMap();
 /** The material of a shape for its picture. */
@@ -127,10 +135,10 @@ export function wingBakes({publish, hasRoom, density}) {
     // What two triangles of a shape erase one after the other is what their opacities cover together.
     return (blend === 'normal' || blend === 'erase') && dark[0] === 0 && dark[1] === 0 && dark[2] === 0;
   }
-  /** The picture of a shape, as long as its page is there. */
+  /** The picture of a shape, as long as the pages of all its parts are there. */
   function pictureOf(mesh) {
     const picture = known.get(mesh)?.picture;
-    return picture !== undefined && pages.has(picture.page) ? picture : undefined;
+    return picture?.parts.every(({page}) => pages.has(page)) ? picture : undefined;
   }
   /** Sees which shapes a frame has, to tell what stays from what the game draws anew each time. */
   function look(frame) {
@@ -156,8 +164,9 @@ export function wingBakes({publish, hasRoom, density}) {
       const {a, b, c, d, tx, ty} = command.matrix, across = Math.hypot(a, b) * density, down = Math.hypot(c, d) * density;
       if (across === 0 || down === 0) continue;
       let shape = all.get(mesh);
-      if (shape === undefined) all.set(mesh, shape = {mesh, spared:0, across:0, down:0, right:0, under:0});
+      if (shape === undefined) all.set(mesh, shape = {mesh, spared:0, uses:0, across:0, down:0, right:0, under:0});
       shape.spared += spared;
+      shape.uses++;
       // What stands upright is painted dot for dot as it lies on the stage.
       const isUpright = b === 0 && c === 0;
       if (across > shape.across) {
@@ -178,7 +187,7 @@ export function wingBakes({publish, hasRoom, density}) {
       about.across = across;
       about.down = down;
     }
-    for (const {mesh, spared, across, down, right, under} of all.values()) {
+    for (const {mesh, spared:most, uses, across, down, right, under} of all.values()) {
       const about = known.get(mesh), picture = pictureOf(mesh), size = across / density;
       if (about.since === serial) {
         isNew = true;
@@ -186,8 +195,9 @@ export function wingBakes({publish, hasRoom, density}) {
       }
       const isGrowing = isMoving && Math.abs(across - down) < 1e-4 * across && size > GROWING.least && size < GROWING.most;
       const look = isGrowing ? lookOf(outlineOf(mesh), density, density, 0, 0) : lookOf(outlineOf(mesh), across, down, right, under);
-      const {width, height} = look;
-      if (width > EDGE || height > EDGE || mesh.darkColors?.some(value => value !== 0)) continue;
+      const {width, height} = look, spared = most - PART * uses * (Math.ceil(width / EDGE) * Math.ceil(height / EDGE) - 1);
+      // One that covers more than a page would leave no room to the others, which spare more for their size.
+      if (spared < LEAST || width * height > EDGE * EDGE || mesh.darkColors?.some(value => value !== 0)) continue;
       const isWrong = picture !== undefined && about.still > 0 && about.still % STILL === 0 &&
         Math.max(Math.abs(across / picture.across - 1), Math.abs(down / picture.down - 1)) > NEAR;
       list.push({mesh, about, look, spared, isWrong, dots:width * height});
@@ -212,18 +222,37 @@ export function wingBakes({publish, hasRoom, density}) {
     pages.add({rows:[], end:0, image:undefined, handle:undefined, drawn:serial});
     return placeFor(width, height);
   }
+  /** Places for all parts of a shape. Where one of them has none, the others take none. */
+  function placesFor(parts) {
+    const before = parts.length > 1 ? [...pages].map(page => ({page, end:page.end, rows:page.rows.map(row => ({...row}))})) : undefined;
+    const places = [];
+    for (const {width, height} of parts) {
+      const place = placeFor(width, height);
+      if (place === undefined) {
+        if (before !== undefined) {
+          pages.clear();
+          for (const {page, end, rows} of before) pages.add(Object.assign(page, {end, rows}));
+        }
+        return undefined;
+      }
+      places.push(place);
+    }
+    return places;
+  }
   /** How many bytes the pages take that are there besides one of them. */
   const besides = page => [...pages].reduce((sum, {image}) => image === undefined || image === page.image ? sum : sum + 4 * EDGE * image.height, 0);
   /** Paints shapes and gives their pages to the player. Tells how many there was no place for. */
   function fill(shapes) {
-    const full = new Map();
-    let left = 0;
+    const full = new Map(), placed = new Map();
     // Higher ones come first, so that what is in a row is about as high.
     for (const shape of [...shapes].sort((a, b) => b.look.height - a.look.height)) {
-      const place = placeFor(shape.look.width, shape.look.height);
-      if (place === undefined) left++;
-      else if (full.has(place.page)) full.get(place.page).push({shape, place});
-      else full.set(place.page, [{shape, place}]);
+      const parts = partsOf(shape.look), places = placesFor(parts);
+      if (places === undefined) continue;
+      placed.set(shape, places.map((place, i) => ({...place, part:parts[i]})));
+      for (const place of placed.get(shape)) {
+        if (!full.has(place.page)) full.set(place.page, []);
+        full.get(place.page).push({shape, place});
+      }
     }
     for (const [page, all] of full) {
       let height = 128;
@@ -233,23 +262,24 @@ export function wingBakes({publish, hasRoom, density}) {
       if (hasRoom(besides(page) + bytes)) {
         const pixels = new Uint8Array(bytes), dots = new Uint32Array(pixels.buffer);
         if (old !== undefined) pixels.set(copyImageData2DPixels(old));
-        for (const {shape:{mesh, look}, place:{x, y}} of all) paint(mesh, look, dots, x, y);
+        for (const {shape:{mesh, look}, place:{x, y, part}} of all) paint(mesh, look, part, dots, x, y);
         page.image = createImageData2D({width:EDGE, height, pixels});
         handle = publish(page.image);
       }
       if (handle === undefined) {
         page.image = old;
         if (old === undefined) pages.delete(page);
-        left += all.length;
+        for (const {shape} of all) placed.delete(shape);
         continue;
       }
       if (before !== undefined) retired.push({image:old, handle:before});
       page.handle = handle;
       page.drawn = serial;
-      for (const {shape:{about, look:{across, down, left, top, width, height}}, place:{x, y}} of all) about.picture = {page, across, down,
-        packed:{x, y, width, height}, rect:{x:left / across, y:top / down, width:width / across, height:height / down}};
     }
-    return left;
+    for (const [{about, look:{across, down}}, places] of placed) about.picture = {across, down,
+      parts:places.map(({page, x, y, part:{left, top, width, height}}) => ({page, packed:{x, y, width, height},
+        rect:{x:left / across, y:top / down, width:width / across, height:height / down}}))};
+    return shapes.length - placed.size;
   }
   /** Takes a page away once no frame shows it. */
   function retire(page) {
@@ -293,29 +323,35 @@ export function wingBakes({publish, hasRoom, density}) {
         given = [];
         return frame;
       }
-      const next = {...frame, commands:[...frame.commands], materials:[...frame.materials], regions:[...frame.regions], pages:[...frame.pages]};
+      const next = {...frame, commands:[], materials:[...frame.materials], regions:[...frame.regions], pages:[...frame.pages]}, {commands} = next;
       const places = new Map();
       const place = (table, key, make) => {
         if (!places.has(key)) places.set(key, next[table].push(make()) - 1);
         return places.get(key);
       };
-      frame.commands.forEach((command, i) => {
+      for (const command of frame.commands) {
         const picture = command.kind === 'mesh' ? pictureOf(frame.geometries[command.geometryIndex]) : undefined;
-        if (picture === undefined || !isShape(frame, command)) return;
-        const {page, packed, rect} = picture, {[command.materialIndex]:material} = frame.materials, plain = picturesque(material);
-        page.drawn = serial;
+        if (picture === undefined || !isShape(frame, command)) {
+          commands.push(command);
+          continue;
+        }
+        const {[command.materialIndex]:material} = frame.materials, plain = picturesque(material);
         const materialIndex = plain === material ? command.materialIndex : place('materials', plain, () => plain);
-        const regionIndex = place('regions', picture, () => ({pageIndex:place('pages', page, () => ({source:page.image})), packed,
-          logicalWidth:packed.width, logicalHeight:packed.height, quarterTurn:0, trimX:0, trimY:0}));
-        // One that is the same in the next frame is given again, so that the encoder keeps what it made of it.
-        const last = given[i];
-        if (last?.rect !== rect || last.regionIndex !== regionIndex || last.materialIndex !== materialIndex ||
-            last.matrix !== command.matrix || last.opacity !== command.opacity || last.clips !== command.clips) {
-          const {geometryIndex, ...draw} = command;
-          next.commands[i] = {...draw, kind:'image', rect, regionIndex, materialIndex};
-        } else next.commands[i] = last;
-      });
-      given = next.commands;
+        for (const part of picture.parts) {
+          const {page, packed, rect} = part;
+          page.drawn = serial;
+          const regionIndex = place('regions', part, () => ({pageIndex:place('pages', page, () => ({source:page.image})), packed,
+            logicalWidth:packed.width, logicalHeight:packed.height, quarterTurn:0, trimX:0, trimY:0}));
+          // One that is the same in the next frame is given again, so that the encoder keeps what it made of it.
+          const last = given[commands.length];
+          if (last?.rect !== rect || last.regionIndex !== regionIndex || last.materialIndex !== materialIndex ||
+              last.matrix !== command.matrix || last.opacity !== command.opacity || last.clips !== command.clips) {
+            const {geometryIndex, ...draw} = command;
+            commands.push({...draw, kind:'image', rect, regionIndex, materialIndex});
+          } else commands.push(last);
+        }
+      }
+      given = commands;
       return places.size === 0 ? frame : next;
     },
     /** Takes the pages back from the player that have been replaced, and those not drawn for long, where `shown` has none of them. */

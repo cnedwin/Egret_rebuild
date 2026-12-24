@@ -20,8 +20,13 @@ export interface PhoneSense {
   readonly name: string;
   ask(request: number, question: SenseQuestion): void;
   cancel(request: number): void;
-  /** Rests until the next question, as the page is away or gone. */
+  /** Rests, as the page is away or gone. */
   stop(): void;
+  /**
+   * The page is seen again, and its game asks anew. One that was still loading did not hear that its page was away: what
+   * it asked goes on here.
+   */
+  resume(): void;
 }
 export interface SenseAnswer {
   at: number;
@@ -89,4 +94,5 @@ export class PhoneSenses {
     }
   }
   stop(): void { for (const sense of this.senses) sense.stop(); }
+  resume(): void { for (const sense of this.senses) sense.resume(); }
 }

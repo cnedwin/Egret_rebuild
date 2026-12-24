@@ -73,11 +73,11 @@ function tell(listener, value) {
 }
 
 /**
- * A player refuses a question while it has too many others. It is asked again after this many milliseconds: a page that
- * asks at once, and again at once, does nothing else any more.
+ * A player refuses a question while it has too many others, and a platform while its developer has not enabled it. It is
+ * asked again after half a second, and after twice as long each time from then on, up to 32 seconds: a page that asks at
+ * once, and again at once, does nothing else any more.
  */
-const AGAIN = 500;
-const again = () => new Promise(done => setTimeout(done, AGAIN));
+const again = failures => new Promise(done => setTimeout(done, 500 * 2 ** Math.min(failures, 6)));
 
 /** Asks a player for one thing after another: it answers when it has a newer one than the last that it gave. */
 function conversation(call, action) {
@@ -87,18 +87,18 @@ function conversation(call, action) {
     current?.abort();
     const { signal } = (current = new AbortController());
     let after = 0,
-      isLost = false;
+      failures = 0;
     while (!signal.aborted)
       try {
         const answer = await call(action, question ? { ...question, after } : { stop: true }, signal);
         if (!question || signal.aborted) return;
-        [after, isLost] = [answer.at, false];
+        [after, failures] = [answer.at, 0];
         hear(answer);
       } catch (error) {
         if (signal.aborted) return;
-        if (!isLost) onLost?.(error);
-        [after, isLost] = [0, true];
-        await again();
+        if (!failures) onLost?.(error);
+        after = 0;
+        await again(failures++);
       }
   };
 }
@@ -203,7 +203,7 @@ function createGeolocation(call, document) {
       isAllowed = (await allowing).granted === true;
     } catch (error) {
       if (item.isWaiting) fail(item, UNAVAILABLE, why(error));
-      await again();
+      await again(item.failures++);
       // A watch is still there after an error, and begins anew.
       item.hasBegun = false;
       if (requests.has(item.id) && !document.hidden) begin(item);
@@ -231,6 +231,7 @@ function createGeolocation(call, document) {
       failure,
       isOnce,
       isWaiting: true,
+      failures: 0,
       isExact: Boolean(options?.enableHighAccuracy),
       maximumAge: timeOf(options?.maximumAge, 0),
       left: timeOf(options?.timeout, FOREVER)

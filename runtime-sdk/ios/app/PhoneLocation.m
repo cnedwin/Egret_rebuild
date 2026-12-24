@@ -14,7 +14,7 @@ static const NSTimeInterval RECENT=10;
     EgretSenseFeed *_feed;
     EgretSenseReply _reply;
     NSMutableArray<NSNumber *> *_asking;
-    BOOL _open;
+    BOOL _open, _wanted, _exact, _suspended;
 }
 - (instancetype)initWithReply:(EgretSenseReply)reply {
     if (!(self=[super init])) return nil;
@@ -48,24 +48,37 @@ static const NSTimeInterval RECENT=10;
     uint32_t after=[question[@"after"] unsignedIntValue];
     if (!after) {
         [self stop];
-        if (!self.allowed) [self lose:DENIED because:@"User denied Geolocation"];
-        else {
-            _open=YES;
-            _manager.desiredAccuracy=[question[@"highAccuracy"] boolValue] ? kCLLocationAccuracyBest : kCLLocationAccuracyHundredMeters;
-            [_manager startUpdatingLocation];
-        }
+        _wanted=YES;
+        _exact=[question[@"highAccuracy"] boolValue];
+        if (!_suspended) [self look];
     }
     [_feed answer:request after:after];
+}
+- (void)look {
+    if (!self.allowed) { [self lose:DENIED because:@"User denied Geolocation"]; return; }
+    _open=YES;
+    _manager.desiredAccuracy=_exact ? kCLLocationAccuracyBest : kCLLocationAccuracyHundredMeters;
+    [_manager startUpdatingLocation];
 }
 - (void)lose:(int)code because:(NSString *)message { [_feed publish:@{@"error":@(code),@"message":message}]; }
 - (void)cancel:(uint32_t)request {
     [_asking removeObject:@(request)];
     [_feed cancel:request];
 }
-/// The question of the system goes on when the game is not seen: it covers the game itself.
-- (void)stop {
+/// The question of the system goes on when the game is not seen: it covers the game itself. That of the game does too: it
+/// asks anew when it is seen again, but one that was still loading did not hear that it was away, and waits.
+- (void)setSuspended:(BOOL)suspended {
+    _suspended=suspended;
+    if (suspended) [self rest];
+    else if (_wanted) [self look];
+}
+- (void)rest {
     if (_open) [_manager stopUpdatingLocation];
     _open=NO;
+}
+- (void)stop {
+    _wanted=NO;
+    [self rest];
     [_feed clear];
 }
 

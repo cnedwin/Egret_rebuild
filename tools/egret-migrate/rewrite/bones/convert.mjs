@@ -17,6 +17,7 @@ import {
   displaysOf,
   invert,
   localPose,
+  lookOf,
   meshPoints,
   multiply,
   orderAt,
@@ -386,10 +387,18 @@ function nameDisplays(part, regions, note) {
 /** The point in pixels that a picture hangs by, from the corner of its frame. */
 const pinOf = ({ pin, pivot }, frame) => pin ?? [pivot[0] * frame.width, pivot[1] * frame.height];
 
-/** The corners of the whole picture that a display shows, clockwise from the upper left one, before its slot moves it. */
-function cornersOf(display, { originalWidth: width, originalHeight: height, frame }) {
-  const pin = pinOf(display, frame),
-    [x, y] = [-pin[0] - frame.x, -pin[1] - frame.y];
+/** The part of a picture that its sheet holds, from the upper left corner of the whole: clear edges are often cut off. */
+const packedOf = ({ offsetX, offsetY, width, height, originalHeight }) => [
+  offsetX,
+  originalHeight - offsetY - height,
+  width,
+  height
+];
+/** The corners of what a display shows of its picture, clockwise from the upper left one, before its slot moves it. */
+function cornersOf(display, region) {
+  const pin = pinOf(display, region.frame),
+    [left, top, width, height] = packedOf(region),
+    [x, y] = [left - pin[0] - region.frame.x, top - pin[1] - region.frame.y];
   return [
     [x, y],
     [x + width, y],
@@ -408,16 +417,21 @@ function bentPoints(part, display, region, bone, sheets, offsets = null) {
   const matrix = under(sheets[bone], ...display.matrix.slice(4));
   return cornersOf(display, region).flatMap(p => apply(matrix, ...p));
 }
-const pictureMesh = (path, corners, width, height) => ({
-  type: 'mesh',
-  path,
-  uvs: [0, 0, 1, 0, 1, 1, 0, 1],
-  triangles: [0, 1, 2, 2, 3, 0],
-  vertices: corners.flatMap(p => [round(p[0]), round(-p[1])]),
-  hull: 4,
-  width,
-  height
-});
+function pictureMesh(path, corners, region) {
+  const [left, top, across, down] = packedOf(region),
+    { originalWidth: width, originalHeight: height } = region,
+    [l, t, r, b] = [left / width, top / height, (left + across) / width, (top + down) / height].map(v => round(v, 6));
+  return {
+    type: 'mesh',
+    path,
+    uvs: [l, t, r, t, r, b, l, b],
+    triangles: [0, 1, 2, 2, 3, 0],
+    vertices: corners.flatMap(p => [round(p[0]), round(-p[1])]),
+    hull: 4,
+    width,
+    height
+  };
+}
 
 function attachmentOf(part, display, regions, regionName, slot, note) {
   const region = regions.get(display.path);
@@ -441,8 +455,7 @@ function attachmentOf(part, display, regions, regionName, slot, note) {
     return pictureMesh(
       regionName,
       [0, 2, 4, 6].map(k => bent.slice(k, k + 2)),
-      width,
-      height
+      region
     );
   if (display.type === 'image') {
     const t = { r: Math.atan2(D[1], D[0]), q: Math.atan2(-D[2], D[3]) },
@@ -451,7 +464,7 @@ function attachmentOf(part, display, regions, regionName, slot, note) {
       box = [-pin[0] - frame.x, -pin[1] - frame.y];
     // A slanted picture is no rectangle any more: four corners say it exactly.
     if (Math.abs(wrapAngle(t.q - t.r)) > 1e-6 && Math.abs(Math.abs(wrapAngle(t.q - t.r)) - Math.PI) > 1e-6)
-      return pictureMesh(regionName, cornersOf(display, region), width, height);
+      return pictureMesh(regionName, cornersOf(display, region), region);
     const middle = apply(D, box[0] + width / 2, box[1] + height / 2);
     const out = {
       type: 'region',
@@ -469,7 +482,7 @@ function attachmentOf(part, display, regions, regionName, slot, note) {
     return out;
   }
   const mesh = display;
-  const trimmed = [region.offsetX, region.originalHeight - region.offsetY - region.height, region.width, region.height];
+  const trimmed = packedOf(region);
   const out = {
     type: 'mesh',
     path: regionName,
@@ -624,7 +637,7 @@ function bakeSurfaces(ctx, part, clip, { time, put }) {
               region,
               slot.bone,
               sheetsOf(bones, bendsAt(clip, f)),
-              own && deformAt(clip, at, display.name, f, display.vertices.length / 2)
+              own && deformAt(clip, at, display.name, f, display.vertices.length / 2, skin.name)
             ),
           rest = bentPoints(part, display, region, slot.bone, sheetsOf(bones));
         if (!rest || !rows.some(keys => keys.length)) return;
@@ -679,8 +692,8 @@ function convertClip(ctx, part, clip) {
       const channel = numbers[n * 6 + c],
         rest = part.rest[n][c],
         size = c > 3;
-      if (c === 2 || c === 3) {
-        // Whole turns of the first key do not matter.
+      if ((c === 2 || c === 3) && !node.authored) {
+        // Whole turns of the first key do not matter. Those that an artist gave say which way a fade goes.
         const off = Math.round((channel.at[0] - rest) / 360) * 360;
         if (off) [channel.at, channel.before].forEach(a => a.forEach((v, i) => (a[i] = v - off)));
       }
@@ -819,9 +832,12 @@ function convertClip(ctx, part, clip) {
     if (part.armature.bones[slot.bone]?.grid && !mesh.influences) continue; // done with its surface
     const vectors = d.keys.map(k => spread(k.v, size));
     if (vectors.every(v => v.every(x => !x))) continue;
-    const keys = [];
+    const keys = [],
+      last = d.keys.at(-1),
+      // In a clip that runs in a loop the last key may go back to the first.
+      first = clip.playTimes === 0 && last.n > 0 && last.ease ? vectors[0] : null;
     d.keys.forEach((k, i) => {
-      const next = vectors[i + 1] ?? (clip.playTimes === 0 && k.n > 0 && k.ease ? vectors[0] : null);
+      const next = vectors[i + 1] ?? first;
       const change = next ? Math.max(...next.map((v, j) => Math.abs(v - vectors[i][j]))) : 0;
       const key = (f, share, more) =>
         keys.push({ f, values: share ? vectors[i].map((v, j) => v + (next[j] - v) * share) : vectors[i], ...more });
@@ -844,7 +860,7 @@ function convertClip(ctx, part, clip) {
         key(k.f + q.f, q.v, curve);
       });
     });
-    if (keys.at(-1).f < frames && clip.playTimes === 0) keys.push({ f: frames, values: keys.at(-1).values });
+    if (keys.at(-1).f < frames && clip.playTimes === 0) keys.push({ f: frames, values: first ?? vectors.at(-1) });
     put(
       skin.name,
       d.slot,
@@ -1049,13 +1065,14 @@ function colorAnchors(s, part, clip) {
 }
 /** Picture and colour of a slot while `part` plays `clip` and every other part rests. */
 function slotState(ctx, s, part, clip, frame) {
-  const at = p => (p === part ? poseAt(p.armature, clip, frame) : restPose(p)),
-    own = at(s.part).slots[s.at];
+  const look = (p, at) =>
+      p === part ? lookOf(p.armature, clip, frame, at) : lookOf(p.armature, p.start, p.start ? 1e-7 : 0, at),
+    own = look(s.part, s.at);
   let color = own.color,
     visible = true,
     within = true;
   for (let p = s.part; p.parent; p = p.parent.part) {
-    const outer = at(p.parent.part).slots[p.parent.slot];
+    const outer = look(p.parent.part, p.parent.slot);
     color = mixColors(outer.color, color);
     // A clip of something nested shows it, also where the slot around it shows something else at rest.
     within &&= p !== part;
@@ -1848,6 +1865,9 @@ export function nameOf(armature, stem, alone) {
   );
 }
 
+/** What Wing opens, in bytes. */
+const LARGEST_FILE = 8 * 1024 * 1024;
+
 /** The pictures that a converted skeleton takes from its sheet. */
 const picturesOf = file =>
   (file.skins ?? []).flatMap(s =>
@@ -1864,7 +1884,8 @@ const printOf = ({ bones, slots, skins, animations, expressions }) =>
 /**
  * Reads the three old files and gives the new ones: `{ files: Map(name → text or bytes), actors, slots, nested, remarks }`.
  * A skeleton may have several sheets: `tex` and `png` are lists then. `remarks` are pairs of the sheet, counted from 0,
- * and what there is to say of its picture.
+ * and what there is to say of its picture. Keys lie within `tolerance` pixels of what was, and further away where a file
+ * would have more than `largest` bytes otherwise.
  */
 export function convertFiles(
   ske,
@@ -1875,14 +1896,16 @@ export function convertFiles(
     project = 'project',
     prefix = 'actor-',
     tolerance = 0.1,
+    largest = LARGEST_FILE,
     only = null,
     flash = true,
     folder = '',
+    runtime56 = false,
     say: speak
   } = {}
 ) {
   words.say = speak ?? (en => en);
-  const data = readDragonBones(renewed(ske)),
+  const data = readDragonBones(renewed(ske), { runtime56 }),
     files = new Map(),
     stem = name.replace(/[^\w.-]+/g, '-'),
     sheets = readSheets([tex].flat(), [png].flat(), stem),
@@ -1940,11 +1963,7 @@ export function convertFiles(
   files.set(stem + '.atlas', atlasText);
   const actors = [],
     slots = [];
-  for (const m of made) {
-    const id = prefix + nameOf(m.armature.name, stem, made.length === 1),
-      file = id + '.bones.json';
-    if (files.has(file))
-      throw Error(say(`Two armatures of this file would both be called ${id}.`, `这份文件里有两个骨架都会叫 ${id}`));
+  const write = m => {
     const meta = {
       generator: 'dragonbones',
       atlasUrl: url(stem + '.atlas'),
@@ -1964,7 +1983,27 @@ export function convertFiles(
     if (!m.fitted) m.document.skeleton = { ...boundsOf(rig), fps: m.armature.fps };
     meta.dragonBones.print = printOf(m.document);
     const text = print({ ...m.document, _wingBonesMeta: meta }) + '\n';
-    if (Buffer.byteLength(text) > 8 * 1024 * 1024)
+    return { m, meta, rig, text, bytes: Buffer.byteLength(text) };
+  };
+  for (const first of made) {
+    const id = prefix + nameOf(first.armature.name, stem, made.length === 1),
+      file = id + '.bones.json';
+    if (files.has(file))
+      throw Error(say(`Two armatures of this file would both be called ${id}.`, `这份文件里有两个骨架都会叫 ${id}`));
+    let written = write(first);
+    for (let looser = tolerance * 3; written.bytes > largest && looser <= 1; looser *= 3) {
+      const { armature } = first,
+        again = convertArmature(data, armature, regions, { tolerance: looser, flash });
+      again.notes.near.add(
+        say(
+          `With keys within ${tolerance} pixels the file would be larger than Wing opens. They lie within ${round(looser, 2)} pixels now.`,
+          `按 ${tolerance} 像素的误差挑关键帧，文件会超过 Wing 能打开的大小，所以放宽到 ${round(looser, 2)} 像素`
+        )
+      );
+      written = write({ armature, ...again });
+    }
+    const { m, meta, rig, text } = written;
+    if (written.bytes > largest)
       throw Error(say(`${file} is larger than the 8 MiB that Wing opens.`, `${file} 超过 Wing 能打开的 8 MiB`));
     files.set(file, text);
     const errors = compare(m, rig);
@@ -1998,7 +2037,7 @@ export function convertFiles(
       errors,
       notes: m.notes,
       keys: countKeys(m.document.animations),
-      bytes: Buffer.byteLength(text),
+      bytes: written.bytes,
       height: m.document.skeleton.height / 1.15
     });
   }

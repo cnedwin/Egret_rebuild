@@ -876,8 +876,10 @@ export async function verifyWeappBundleInJsvmSandbox(zipBuffer, platform = 'wech
   if (typeof platform === 'object') platform = platform?.platform;
   if (!['wechat', 'douyin'].includes(platform)) throw Error('Unsupported mini-game platform');
   const bytes = new Uint8Array(zipBuffer);
+  // Set while the program that draws the ranking of friends runs. One that never ends could not tell so itself.
+  const ranking = new Int32Array(new SharedArrayBuffer(4));
   const worker = new Worker(new URL(import.meta.url), {
-    workerData: { wingWeappZip: bytes, platform },
+    workerData: { wingWeappZip: bytes, platform, ranking },
     execArgv: [],
     env: {}
   });
@@ -906,8 +908,14 @@ export async function verifyWeappBundleInJsvmSandbox(zipBuffer, platform = 'wech
       // A loaded software renderer may yield very little CPU to the verifier. Bound each
       // silent phase and the complete job separately. Only the verifier can report progress.
       let phase = 'worker';
-      const stalled = setTimeout(() => fail('Mini-game sandbox stalled during ' + phase), 15000);
-      const deadline = setTimeout(() => fail('Mini-game sandbox deadline during ' + phase), 60000);
+      const stop = what =>
+        fail(
+          ranking[0]
+            ? '好友排行程序一直没有运行完，请检查里面的循环。'
+            : 'Mini-game sandbox ' + what + ' during ' + phase
+        );
+      const stalled = setTimeout(() => stop('stalled'), 15000);
+      const deadline = setTimeout(() => stop('deadline'), 60000);
       worker.on('message', message => {
         if (typeof message === 'string') {
           phase = message;
@@ -928,10 +936,12 @@ export async function verifyWeappBundleInJsvmSandbox(zipBuffer, platform = 'wech
 
 if (parentPort && workerData?.wingWeappZip) {
   parentPort.postMessage('unpacking');
-  runWeappSandbox(workerData.wingWeappZip, workerData.platform).then(report => parentPort.postMessage(report));
+  runWeappSandbox(workerData.wingWeappZip, workerData.platform, workerData.ranking).then(report =>
+    parentPort.postMessage(report)
+  );
 }
 
-async function runWeappSandbox(zipBuffer, platform) {
+async function runWeappSandbox(zipBuffer, platform, isRanking) {
   const entries = unzipSync(zipBuffer);
   const root = 'subpackages/assets/';
   const leakedSvgs = Object.keys(entries).filter(k => k.startsWith('subpackages/') && /\.svg$/i.test(k));
@@ -1325,6 +1335,8 @@ async function runWeappSandbox(zipBuffer, platform) {
       lineJoin: 'miter',
       setTransform() {},
       resetTransform() {},
+      transform() {},
+      getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
       font: '14px sans-serif',
       textBaseline: 'alphabetic',
       textAlign: 'left',
@@ -1346,8 +1358,11 @@ async function runWeappSandbox(zipBuffer, platform) {
       bezierCurveTo() {},
       arc() {},
       arcTo() {},
+      ellipse() {},
       rect() {},
       clip() {},
+      isPointInPath: () => false,
+      isPointInStroke: () => false,
       setLineDash() {},
       getLineDash: () => [],
       createLinearGradient: () => ({ addColorStop() {} }),
@@ -1389,8 +1404,11 @@ async function runWeappSandbox(zipBuffer, platform) {
   const landscape = game?.deviceOrientation === 'landscape';
   const width = landscape ? 844 : 390;
   const height = landscape ? 390 : 844;
-  // The program that draws the ranking of friends runs beside the game, with a canvas that the game can only show.
+  // The program that draws the ranking of friends runs beside the game, with a canvas that the game can only show. The
+  // game goes on when that program fails, and is checked to its end.
+  const rankingErrors = [];
   const rankingWarnings = [];
+  const savedByGame = new Map();
   const misplaced = openDataPackageProblem(
     game?.openDataContext,
     new Set(Object.keys(entries)),
@@ -1408,9 +1426,14 @@ async function runWeappSandbox(zipBuffer, platform) {
           height,
           pen: createMock2DContext,
           sizeOf: pictureSize,
-          fail: text => runtimeErrors.push(text),
-          warn: text => rankingWarnings.push(text)
+          kept: savedByGame,
+          fail: text => rankingErrors.push(text),
+          warn: text => rankingWarnings.push(text),
+          onRun: isOn => void (isRanking[0] = Number(isOn))
         });
+  process.on('unhandledRejection', (reason, promise) => {
+    if (!ranking?.failed(promise, reason)) throw reason;
+  });
   function showRanking(source, canvas) {
     if (ranking && source === ranking.shown) ranking.drawnTo(canvas === screen);
   }
@@ -1418,7 +1441,7 @@ async function runWeappSandbox(zipBuffer, platform) {
     ...(ranking && {
       getOpenDataContext: () => ({ canvas: ranking.shown, postMessage: message => ranking.postMessage(message) })
     }),
-    ...savedScores(douyin ? 'tt' : 'wx', text => rankingWarnings.push(text)),
+    ...savedScores(douyin ? 'tt' : 'wx', text => rankingWarnings.push(text), savedByGame),
     arrayBufferToBase64: bytes => Buffer.from(bytes).toString('base64'),
     // Check local clip resolution without decoding or playing audio.
     createInnerAudioContext() {
@@ -1620,7 +1643,11 @@ async function runWeappSandbox(zipBuffer, platform) {
     console: {
       log() {},
       info() {},
-      warn() {},
+      warn(text, reason) {
+        // Said by `shared-canvas.ts`, with which a game shows the ranking. The game goes on without it.
+        if (String(text).startsWith('The canvas of the open data domain is not shown'))
+          rankingWarnings.push(`游戏没有把好友排行显示出来：${reason?.message ?? reason}`);
+      },
       error(...args) {
         runtimeErrors.push(args.map(a => a?.message || String(a)).join(' '));
       }
@@ -1789,6 +1816,7 @@ async function runWeappSandbox(zipBuffer, platform) {
     runtimeErrors.push(err?.message || String(err));
   }
   const openData = await ranking?.report();
+  runtimeErrors.push(...rankingErrors);
 
   const state = runtime();
   const messages = values =>

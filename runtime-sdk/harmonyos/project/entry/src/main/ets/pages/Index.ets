@@ -205,6 +205,7 @@ struct Index {
         this.senses?.stop();
       }
       egret.active(active);
+      if (active) this.senses?.resume();
       // No frame follows while the page is away, so its players are held here.
       this.audio?.hold(!active);
       // Prefer hardware DisplaySync cadence on the ArkUI thread, falling back to a timer if unavailable.

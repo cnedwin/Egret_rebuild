@@ -790,6 +790,19 @@ test('sources load in the order of the last build, or in one that their classes 
   assert.equal(problems.find(({ code }) => code === 'PORT_SOURCE_MODULE').path, 'src/ZTable.ts');
 });
 
+test('a class that has lost its name counts as an error, and the other sources keep their order', compiles, async t => {
+  const { options } = workshop(t, {
+    'src/Main.ts': 'class Main extends Base { }',
+    'src/Base.ts': 'class Base { }',
+    'src/Torn.ts': 'var torn = 1;\nclass { }',
+    'manifest.json': { ...files['manifest.json'], game: ['bin-debug/Main.js'] }
+  });
+  const { game } = await portProject({ ...options, typescript: compiler });
+  assert.equal(game.typeErrors, 1);
+  const order = JSON.parse(fs.readFileSync(path.join(options.out, 'web/manifest.json'), 'utf8')).game;
+  assert.ok(order.indexOf('bin-debug/Base.js') < order.indexOf('bin-debug/Main.js'));
+});
+
 test('sources outside the project and JavaScript sources are compiled along', compiles, async t => {
   const { options, dir, record, write } = workshop(t, {
     'tsconfig.json': `{

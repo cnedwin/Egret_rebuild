@@ -126,7 +126,17 @@ test('a place comes from the user first, and then from the phone until the game 
   assert.deepEqual([f.told(),f.on.size],[[[6,true,true]],0]);
   f.ask(7,'location',{highAccuracy:false,after:0});
   assert.deepEqual(f.calls(),[['locate',0x404]]);
+  // The page is away. A game that is still loading does not hear of it, and has its place when it is seen again.
   f.senses.stop();assert.equal(f.on.size,0);
+  f.senses.resume();f.senses.resume();
+  assert.deepEqual([f.calls(),f.told()],[[['locate',0x404]],[]]);
+  f.on.get('locationChange')(place);
+  assert.deepEqual(f.told().map(([id,,{latitude}])=>[id,latitude]),[[7,39.9]]);
+  // One that heard of it asks no more.
+  f.ask(8,'location',{highAccuracy:false,after:5});f.senses.stop();
+  f.senses.dispatch('[{"id":8,"cancel":true}]');f.ask(9,'location',{stop:true});f.told();
+  f.senses.resume();
+  assert.deepEqual([f.on.size,f.calls()],[0,[]]);
 });
 
 test('a place that the user or the phone refuses has the error of a page',async()=>{

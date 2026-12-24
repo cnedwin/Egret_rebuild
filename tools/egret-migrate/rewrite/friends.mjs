@@ -11,7 +11,14 @@ export const PROGRAM = 'minigame/openDataContext';
 const USUAL = 'openDataContext',
   posix = file => file.split(path.sep).join('/'),
   isLitter = file => /^(?:\.|thumbs\.db$|desktop\.ini$)/i.test(path.basename(file)),
-  isWeChat = name => /_(?:wx|tt)game$/i.test(name);
+  /** How the project for WeChat or Douyin is named after the first one. */
+  END = /_(?:wx|tt)game$/i;
+
+/** Whether two paths are one folder: some systems read a name in large and small letters alike. */
+function isSame(one, other) {
+  const [a, b] = [one, other].map(file => fs.statSync(file, { bigint: true, throwIfNoEntry: false }));
+  return Boolean(a && b) && a.dev === b.dev && a.ino === b.ino;
+}
 
 /** The program of a mini game in a folder, which its `game.json` may name, or undefined. */
 function programIn(home) {
@@ -29,7 +36,7 @@ function programIn(home) {
   }
   return undefined;
 }
-function foldersIn(folder, isWanted) {
+function foldersIn(folder, isWanted, hasLinks = false) {
   let entries = [];
   try {
     entries = fs.readdirSync(folder, { withFileTypes: true });
@@ -37,8 +44,10 @@ function foldersIn(folder, isWanted) {
     // What may not be read holds nothing for this project.
   }
   return entries
-    .filter(entry => entry.isDirectory() && !isLitter(entry.name) && isWanted(entry.name))
-    .map(entry => path.join(folder, entry.name));
+    .filter(entry => entry.isDirectory() || (hasLinks && entry.isSymbolicLink()))
+    .filter(entry => !isLitter(entry.name) && isWanted(entry.name))
+    .map(entry => path.join(folder, entry.name))
+    .filter(isFolder);
 }
 /** The mini game that a program belongs to, from whose folder it names its files. */
 function homeOf(folder) {
@@ -65,14 +74,17 @@ export function findPrograms(owner, given) {
   }
   const parent = path.dirname(owner),
     name = path.basename(owner).normalize(),
-    beside = foldersIn(parent, isWeChat),
-    ownerOf = folder =>
-      path
-        .basename(folder)
-        .normalize()
-        .replace(/_(?:wx|tt)game$/i, ''),
+    // Of two, the one for WeChat: Wing packs that for Douyin too.
+    isLater = folder => Number(/_ttgame$/i.test(folder)),
+    beside = foldersIn(parent, one => END.test(one), true)
+      .filter(folder => !isSame(folder, owner))
+      .sort((a, b) => isLater(a) - isLater(b)),
+    ownerOf = folder => folder.replace(END, ''),
+    own = beside.filter(
+      folder => path.basename(ownerOf(folder)).normalize() === name || isSame(ownerOf(folder), owner)
+    ),
     // A project for WeChat that belongs to another project beside this one is not asked.
-    others = beside.filter(folder => ownerOf(folder) !== name && !isFolder(path.join(parent, ownerOf(folder)))),
+    others = beside.filter(folder => !own.includes(folder) && !isFolder(ownerOf(folder))),
     within = [owner];
   for (let depth = 0, folders = [owner]; depth < 2; depth++) {
     folders = folders.flatMap(folder =>
@@ -80,7 +92,7 @@ export function findPrograms(owner, given) {
     );
     within.push(...folders);
   }
-  const found = [...beside.filter(folder => ownerOf(folder) === name), ...within, ...others]
+  const found = [...own, ...within, ...others]
     .map(home => ({ ...programIn(home), isOwn: !others.includes(home) }))
     .filter(one => one.folder);
   return [...new Map(found.map(one => [one.folder, one])).values()];

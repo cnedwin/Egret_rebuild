@@ -2,9 +2,11 @@
 // A path constraint lays bones along a curve. This gives them the places and turns that the Egret 5 runtime gave them,
 // as measured, with what it did in its own way: how long it takes a curve to be, and which way a bone faces on it.
 
-import { apply, turnOf, wrapAngle } from './matrix.mjs';
+import { apply, multiply, turnOf, wrapAngle } from './matrix.mjs';
 
 const RAD = Math.PI / 180;
+/** The matrix of a turn alone. */
+const turned = angle => [Math.cos(angle), Math.sin(angle), -Math.sin(angle), Math.cos(angle), 0, 0];
 
 /** Points of a curve at `count` steps of the same share, and how long the lines between them are all together. */
 function measured([a, b, c, d], count) {
@@ -98,7 +100,8 @@ export function follow(c, path, { bones, world, place, mirrored }) {
     tips = c.turn === 'chain' && !c.offset;
   let [x, y] = spots[0].place;
   c.bones.forEach((i, k) => {
-    if (k && !byLength) place(i);
+    // Bones whose length counts for a gap were worked out before any of them was laid. Along a tangent the last has none.
+    if (k && !(byLength && (chain || k < c.bones.length - 1))) place(i);
     let [a, b, cx, d, tx, ty] = world[i];
     tx += (x - tx) * c.moves;
     ty += (y - ty) * c.moves;
@@ -114,14 +117,12 @@ export function follow(c, path, { bones, world, place, mirrored }) {
       let r = (chain ? Math.atan2(dy, dx) : spots[k].turn) - turnOf([a, b]);
       if (tips) {
         // The next bone begins where this one ends, which lies beside the path in a bend.
-        const [cos, sin] = [Math.cos(r), Math.sin(r)],
-          length = bones[i].length;
-        x += (length * (cos * a - sin * b) - dx) * c.turns;
-        y += (length * (sin * a + cos * b) - dy) * c.turns;
+        const [tipX, tipY] = apply(turned(r), a * bones[i].length, b * bones[i].length);
+        x += (tipX - dx) * c.turns;
+        y += (tipY - dy) * c.turns;
       } else r += offset;
       r = wrapAngle(r) * c.turns;
-      const [cos, sin] = [Math.cos(r), Math.sin(r)];
-      [a, b, cx, d] = [cos * a - sin * b, sin * a + cos * b, cos * cx - sin * d, sin * cx + cos * d];
+      [a, b, cx, d] = multiply(turned(r), [a, b, cx, d, 0, 0]);
     }
     world[i] = [a, b, cx, d, tx, ty];
   });

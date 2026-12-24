@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Show the whole of a long label in a native game",
+    "body": "In a native package, a label whose picture is larger than about a million pixels, such as ten long lines on a phone, was drawn too large and cut off at its right and its bottom, and one of forty lines was not shown at all. It is now drawn whole, with fewer pixels, as it is in a browser."
+  },
+  "zh": {
+    "title": "原生游戏完整显示长标签",
+    "body": "在原生安装包里，一个标签的图片超过约一百万像素时（例如手机上的十行长句），以前会画得过大，右边和下边被截掉；四十行的标签完全不显示。现在会像浏览器里那样，用较少的像素完整画出来。"
+  }
+}

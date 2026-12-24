@@ -148,10 +148,12 @@ function edited(text, search, replace) {
 /**
  * Does one action in `dir` and says what came of it. `look` is the preview bench lent for the build (`lendModelLook`):
  * a request to it resolves with `{ result, text }`. The picture of a look is put on `pictures`, for the next request.
+ * `writes` names files the model may write besides those of any game.
  */
-export async function performAction(dir, action, { look = null, pictures = [] } = {}) {
+export async function performAction(dir, action, { look = null, pictures = [], writes = null } = {}) {
   if (action.action === 'look') return lookedAt(action, look, pictures);
   const place = inside(dir, action.path || '');
+  const mayWrite = () => WRITABLE.test(place.relative) || Boolean(writes?.test(place.relative));
   const name = `${action.action} ${place?.relative ?? action.path ?? ''}`.trim();
   if (!place) return `### ${name}\nRefused: the path is outside the folder.`;
   try {
@@ -183,14 +185,14 @@ export async function performAction(dir, action, { look = null, pictures = [] } 
       return `### search "${wanted}" in ${place.relative || '.'}\n${hits.join('\n') || '(no line)'}`;
     }
     if (action.action === 'write') {
-      if (!WRITABLE.test(place.relative)) return `### ${name}\nRefused: Wing writes no such file for you.`;
+      if (!mayWrite()) return `### ${name}\nRefused: Wing writes no such file for you.`;
       if (typeof action.content !== 'string') return `### ${name}\nRefused: no content.`;
       fs.mkdirSync(path.dirname(place.file), { recursive: true });
       fs.writeFileSync(place.file, action.content);
       return `### ${name}\nWritten: ${action.content.split('\n').length} lines.`;
     }
     if (action.action === 'edit') {
-      if (!WRITABLE.test(place.relative)) return `### ${name}\nRefused: Wing writes no such file for you.`;
+      if (!mayWrite()) return `### ${name}\nRefused: Wing writes no such file for you.`;
       if (!fs.existsSync(place.file) || !fs.statSync(place.file).isFile()) return `### ${name}\nNo such file.`;
       const { refused, text, line } = edited(fs.readFileSync(place.file, 'utf8'), action.search, action.replace);
       if (refused) return `### ${name}\nRefused: ${refused} Nothing was changed.`;
@@ -284,8 +286,16 @@ function transcript(history) {
  * A model as an agent working in `dir`: `run(prompt, { resume, images })` resolves as a local agent's run does, with
  * `ok`, its last line as `text`, and the session to continue. `images` are pictures it is shown with the request.
  * `look` is the preview bench of the build, when one is lent: the picture of a look goes with the next request, once.
+ * `writes` names files it may write besides those of any game (`performAction`).
  */
-export function createModelAgent({ byok, dir, onActivity = () => {}, rounds = MODEL_STUDIO_ROUNDS, look = null }) {
+export function createModelAgent({
+  byok,
+  dir,
+  onActivity = () => {},
+  rounds = MODEL_STUDIO_ROUNDS,
+  look = null,
+  writes = null
+}) {
   const sessions = new Map();
   return {
     async run(prompt, { resume = '', images = [], guide = '' } = {}) {
@@ -337,7 +347,7 @@ export function createModelAgent({ byok, dir, onActivity = () => {}, rounds = MO
           if (action.action === 'done') {
             return { ok: true, text: String(action.say || 'DONE'), session, pictures: [] };
           }
-          results.push(await performAction(dir, action, { look, pictures }));
+          results.push(await performAction(dir, action, { look, pictures, writes }));
           if (action.action === 'write' && typeof action.content === 'string') written += action.content.length;
           if (action.action === 'edit' && typeof action.replace === 'string') written += action.replace.length;
           // The creator may stop the build while Wing looks at a model.

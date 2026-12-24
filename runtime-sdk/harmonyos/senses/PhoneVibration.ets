@@ -21,6 +21,7 @@ export class PhoneVibration implements PhoneSense {
     this.timer = -1;
     try { vibrator.stopVibration().catch(() => {}); } catch { /* A device without a motor. */ }
   }
+  resume(): void { /* What it did not see is over. */ }
   /** The systems before version 18 take no pattern, so the clock begins each of its times. */
   private play(pattern: number[], at: number): void {
     this.timer = -1;

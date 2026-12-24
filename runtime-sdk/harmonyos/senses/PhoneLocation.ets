@@ -31,6 +31,9 @@ export class PhoneLocation implements PhoneSense {
   private readonly context: common.UIAbilityContext;
   private readonly reply: SenseReply;
   private readonly feed: SenseFeed;
+  private isWanted: boolean = false;
+  private isExact: boolean = false;
+  private isOn: boolean = false;
   private readonly onPlace = (place: geoLocationManager.Location): void => {
     // The system has a zero for what it does not know, such as the height of a place that the network gave.
     const accuracy = place.altitudeAccuracy ?? 0;
@@ -58,37 +61,29 @@ export class PhoneLocation implements PhoneSense {
       this.permit(request);
       return;
     }
-    if (question.stop === true) {
+    const after = question.after ?? 0, isOver = question.stop === true;
+    if (isOver || after === 0) {
       this.stop();
-      this.reply(request, true, 'true');
-      return;
+      this.feed.clear();
+      this.isWanted = !isOver;
+      this.isExact = question.highAccuracy === true;
+      this.resume();
     }
-    const after = question.after ?? 0;
-    if (after === 0) {
-      this.stop();
-      this.begin(question.highAccuracy === true);
-    }
-    this.feed.answer(request, after);
+    if (isOver) this.reply(request, true, 'true');
+    else this.feed.answer(request, after);
   }
   cancel(request: number): void { this.feed.cancel(request); }
   stop(): void {
-    this.feed.clear();
+    this.isOn = false;
     try { geoLocationManager.off('locationError', this.onError); } catch { /* It was not on. */ }
     try { geoLocationManager.off('locationChange', this.onPlace); } catch { /* It was not on. */ }
   }
-  /** The system asks its user the first time, and from then on tells what the answer was. */
-  private async permit(request: number): Promise<void> {
-    try {
-      const result = await abilityAccessCtrl.createAtManager().requestPermissionsFromUser(this.context,
-        ['ohos.permission.APPROXIMATELY_LOCATION', 'ohos.permission.LOCATION']);
-      const answer: PermissionAnswer = { granted: result.authResults.indexOf(0) !== -1 };
-      this.reply(request, true, JSON.stringify(answer));
-    } catch (error) { this.reply(request, false, String(error)); }
-  }
-  private begin(exact: boolean): void {
+  resume(): void {
+    if (!this.isWanted || this.isOn) return;
+    this.isOn = true;
     const request: geoLocationManager.ContinuousLocationRequest = {
       interval: 1,
-      locationScenario: exact ? geoLocationManager.UserActivityScenario.NAVIGATION :
+      locationScenario: this.isExact ? geoLocationManager.UserActivityScenario.NAVIGATION :
         geoLocationManager.UserActivityScenario.DAILY_LIFE_SERVICE
     };
     try {
@@ -98,6 +93,15 @@ export class PhoneLocation implements PhoneSense {
       const cause = error as BusinessError;
       this.fail(cause.code === NO_PERMISSION ? DENIED : UNAVAILABLE, cause.message);
     }
+  }
+  /** The system asks its user the first time, and from then on tells what the answer was. */
+  private async permit(request: number): Promise<void> {
+    try {
+      const result = await abilityAccessCtrl.createAtManager().requestPermissionsFromUser(this.context,
+        ['ohos.permission.APPROXIMATELY_LOCATION', 'ohos.permission.LOCATION']);
+      const answer: PermissionAnswer = { granted: result.authResults.indexOf(0) !== -1 };
+      this.reply(request, true, JSON.stringify(answer));
+    } catch (error) { this.reply(request, false, String(error)); }
   }
   private fail(code: number, message: string): void {
     const answer: PlaceAnswer = { at: 0, error: code, message: message };
