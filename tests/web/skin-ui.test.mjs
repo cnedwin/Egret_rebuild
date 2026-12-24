@@ -1598,10 +1598,23 @@ test('SK48 a box types into the keyboard of the mini game that it is in, of WeCh
     }
   };
   await fixture(async ({ ui, root, tap }) => {
-    const input = ui.input({ in: root, x: 0, y: 0, width: 300, height: 60, text: 'Bean', maxLength: 8 });
+    const input = ui.input({ in: root, x: 0, y: 0, width: 300, height: 60, text: 'Bean', maxLength: 8 }),
+      drawn = async field => {
+        const words = field.getChildAt(0);
+        await words.ready;
+        return linesOf(words);
+      };
     tap(20, 20);
+    // The field of the platform stands above its keyboard and not over the box, which shows the words all the while.
+    assert.deepEqual([await drawn(input.parts.text), input.editing], [['Bean'], true]);
     told.input({ value: 'Bean Hill' });
+    assert.deepEqual([await drawn(input.parts.text), input.editing], [['Bean Hil'], true]);
     told.confirm({ value: 'Bean Hil' });
     assert.deepEqual([shown, input.text, input.editing], [[['Bean', 8], 'hidden'], 'Bean Hil', false]);
+
+    const code = ui.field({ in: root, x: 0, y: 100, width: 300, height: 60, password: true, restrict: '0-9' });
+    tap(20, 120);
+    told.input({ value: '12a' });
+    assert.deepEqual([await drawn(code), code.text], [['••'], '12']);
   });
 });
