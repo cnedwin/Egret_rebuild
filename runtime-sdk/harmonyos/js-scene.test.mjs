@@ -66,13 +66,14 @@ test('the bridge between the HarmonyOS host and the script of a game', { skip },
     assert.deepEqual(host(['open', failed, true], ['ready'], ['close']), [null, 'error: The game could not open', 'error: ' + '\u753b'.repeat(682)]);
   });
   await t.test('the script hears the surface, the touches, the parts of files and what is typed', () => {
-    const [, ...answers] = host(['open', sceneOf(`EgretHarmonyClose() { Promise.resolve().then(() => { status.state = 'closed'; }); }, EgretHarmonyReadRequests: most => [{id:most, resource:'asset-a.data'}]`), true],
+    const [, ...answers] = host(['open', sceneOf(`EgretHarmonyClose() { Promise.resolve().then(() => { status.state = 'closed'; }); }, EgretHarmonyReadRequests: most => [{id:most, resource:'asset-a.data'}],
+      EgretHarmonyPlace: () => '{"top":114}'`), true],
       ['viewport', 3, 1260, 2720, 3.5, 1, 133, 2, 98], ['advance', 16.5], ['ready'], ['pointer', 'down', 1, 4.5, 7], ['cancel'], ['reads'], ['read', 8, { bytes: [1, 2, 3] }],
-      ['typed', 1, 'change', '\u5bc6\u7801'], ['edited', 1, true, '\u5bc6\u7801'], ['editors'], ['close'], ['editors']);
+      ['typed', 1, 'change', '\u5bc6\u7801'], ['edited', 1, true, '\u5bc6\u7801'], ['editors'], ['place'], ['close'], ['editors']);
     assert.deepEqual([answers[2], answers[5]], [false, [8, 'asset-a.data']]);
     assert.deepEqual(JSON.parse(answers[9]), [['Viewport', 3, 1260, 2720, 3.5, 1, 133, 2, 98], ['Tick', 16.5], ['Pointer', 'down', 1, 4.5, 7], ['Cancel'],
       ['ReadResult', 8, 3], ['EditorEvent', 1, 'change', '\u5bc6\u7801'], ['EditorResult', 1, true, '\u5bc6\u7801']]);
-    assert.equal(answers[10], null);
+    assert.deepEqual(answers.slice(10, 12), ['{"top":114}', null]);
   });
   await t.test('pages reach the device once each, given back before others come, and no more than 64 MiB of them', () => {
     const scene = sceneOf(`EgretHarmonyPages: fresh => fresh ? [{slot:1, width:2, height:3, data:bytes(24)}] : Array.from({length:5}, (_, i) => ({slot:i + 1, width:2048, height:2048, data:bytes(1 << 24)})),

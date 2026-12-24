@@ -65,3 +65,28 @@ test('wire-neutral coefficients do not produce an empty EGR8 extension',()=>{
   assert.equal(word(view(bytes),0),0x35524745);
   assert.throws(()=>encodeProjectFrame(input,5,slots,{}));
 });
+
+test('an eraser is a draw of its group, for hosts of tint version 2 alone',()=>{
+  const enter={kind:'barrier',reason:'effect-enter',boundaryId:7,effect:{blurRadius:0,clips:[]}},exit={kind:'barrier',reason:'effect-exit',boundaryId:7};
+  const eraser={...neutral,blend:'erase'},soft={...tinted,blend:'erase'};
+  const group=(command,{material=eraser,...options}={})=>put([enter,command,exit],[material],{spineTintScreen:true,groupErase:true,...options});
+  const plain=view(put([enter,image,exit],[neutral])),v=view(group(image));
+  // The same group in both, whose draw says one thing more. That takes the eighth format, with its empty table of clips.
+  assert.equal(word(plain,0),0x36524745);
+  assert.equal(word(v,0),0x38524745);
+  assert.deepEqual([word(v,20),word(v,24),word(v,28)],[3,0,8]);
+  assert.equal(v.byteLength,plain.byteLength+8);
+  const draw=32+28;
+  assert.deepEqual([word(v,32),word(v,36)],[128,2]);
+  assert.deepEqual([word(plain,draw-8),word(v,draw)],[0,4096]);
+  assert.deepEqual([...new Uint8Array(v.buffer,v.byteOffset+draw+4)],[...new Uint8Array(plain.buffer,plain.byteOffset+draw-4)]);
+  assert.equal(word(view(group(mesh,{material:soft})),draw),2|32|1024|2048|4096);
+  // A host that has not said that it draws them gets a refusal here, and not a frame that it refuses as a whole.
+  for(const options of [{groupErase:false},{groupErase:undefined},{groupErase:1}])
+    assert.throws(()=>group(image,options),/Unsupported project material/);
+  assert.throws(()=>put([image],[eraser],{spineTintScreen:true,groupErase:true}),/eraser outside an effect group/);
+  assert.throws(()=>put([enter,image,exit,image],[eraser],{spineTintScreen:true,groupErase:true}),/eraser outside an effect group/);
+  const writer=createCapturedProjectEncoder({spineTintScreen:true,groupErase:true});
+  for(const material of [eraser,neutral,eraser,soft])
+    assert.deepEqual(writer.encode({...frame,commands:[enter,image,exit],materials:[material]},5,slots),group(image,{material}));
+});

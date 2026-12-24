@@ -27,11 +27,11 @@ GitHub 在 2026 年 11 月 22 日核对时对两个更早版本的标签和发�
 - **文字和图片**。`game.text` 支持 `stroke`、`strokeColor` 和 `shadow`。`game.image` 能显示各种格式的 PNG，包括带调色板、每通道 16 位和带色彩配置的图片。白鹭 5 位图字体的每个字符会说明自己的高度。
 - **渐变、特效和图形**。渐变在形状里的任何位置都画得正确，用的三角形也少得多。一帧最多可以有 32 个特效和形状遮罩，裁剪框里能放的三角形是以前的四倍。超出时不画这一帧并给出警告，游戏继续运行。带柔边的曲线分得更细。
 - **屏幕方向和帧率**。`orientation: 'portrait'` 或 `'landscape'` 会在手机拿反方向时把画面转 90 度。`frameRate` 限制每秒的帧数，游戏运行时可以用 `game.frameRate` 调整。
-- **手机**。使用 WebGL2 的 2D 游戏可以在搭载 Maleoon 910 的手机上启动，以前浏览器会拒绝其中的着色器。
-- **修正**。时长正好是整数帧的定时器按时响起，不再晚一帧。触摸和悬停的监听函数出错时，会交给页面的错误处理。输入框会保留自己的监听函数写进去的字。不再画的图形会放掉图片，为图形保留的数据也有了上限。
+- **手机和窗口**。使用 WebGL2 的 2D 游戏可以在搭载 Maleoon 910 的手机上启动，以前浏览器会拒绝其中的着色器。玩家切到别的应用几分钟再回来，游戏接着运行。舞台铺满窗口时，边上不再露出页面的底色，网页缩放时也一样。
+- **修正**。时长正好是整数帧的定时器按时响起，不再晚一帧。触摸和悬停的监听函数出错时，会交给页面的错误处理。大标题一个接一个地换，也会一直显示；过去画满 16 MiB 之后就不再出现。输入框会保留自己的监听函数写进去的字。不再画的图形会放掉图片，为图形保留的数据也有了上限。
 - **升级已有游戏**。如果过去给转了角度的渐变框写反了宽和高，请改回来。损坏的 PNG 现在以 `WEB_PNG_STRUCTURE_INVALID` 拒绝。一帧超出上限不再让游戏停住，测试时请接上 `onWarning`，需要像以前那样停下时可以在那里停。
 
-[7.5 指南](https://github.com/cnedwin/Egret_rebuild/blob/v7.5.0/guide/cards/changes/changed-in-7-5.txt)列出了新增 API。锁定旧版本的项目仍可[下载 7.4.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.4.0)。Wing 1.7.0 和 RSDK 1.2.1 内置引擎 7.4.0，在 Wing 工程的引擎菜单里选择 7.5.0 即可换用。原生应用暂时没有 `createSkinUi` 的界面。
+[7.5 指南](https://github.com/cnedwin/Egret_rebuild/blob/v7.5.0/guide/cards/changes/changed-in-7-5.txt)列出了新增 API。锁定旧版本的项目仍可[下载 7.4.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.4.0)。[RSDK 1.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.0) 和[桌面宿主 0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0) 能在手机和电脑的安装包里显示 `createSkinUi` 的界面。Wing 1.7.0 和 RSDK 1.2.1 内置引擎 7.4.0，在 Wing 1.7.0 工程的引擎菜单里选择 7.5.0 即可换用。
 
 Migrate 1.5.0 为新工程选择引擎 7.5.0。重建沿用已记录的引擎。换版请用 `upgrade` 输出到新目录，并在同一来源下检查存档。
 

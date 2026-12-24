@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Composite into a linear-light sRGB attachment and resolve to the window's
 //! premultiplied display bytes. The EGR1 benchmark retains its direct path.
-use crate::{frame::{Batch, Header, EgretMaterialTint2D,PAGE_SLOTS, MULTIPLY, ADD, LINEAR,SCREEN}, gl::*, gles::{link_program, VERTEX,TINT_VERTEX}, project_color::decode_srgb};
+use crate::{frame::{Batch, Header, EgretMaterialTint2D,PAGE_SLOTS, MULTIPLY, ADD, LINEAR,SCREEN,ERASE}, gl::*, gles::{link_program, VERTEX,TINT_VERTEX}, project_color::decode_srgb};
 use crate::{world_frame::{WorldFrame,InstanceRows}, world_gles::{WorldPipeline,PendingMeshes,PendingInstances}};
 use std::collections::BTreeMap;
 use std::ptr;
@@ -400,10 +400,11 @@ impl ProjectPipeline {
             let [x, y, w, h] = batch.scissor(header.size, physical);
             if w == 0 || h == 0 { continue; }
             if last_policy != Some(batch.policy) {
-                match batch.policy & (MULTIPLY | ADD | SCREEN) {
+                match batch.policy & (MULTIPLY | ADD | SCREEN | ERASE) {
                     MULTIPLY => glBlendFuncSeparate(DST_COLOR, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA),
                     ADD => glBlendFunc(ONE, ONE),
                     SCREEN => glBlendFuncSeparate(ONE,ONE_MINUS_SRC_COLOR,ONE,ONE_MINUS_SRC_ALPHA),
+                    ERASE => glBlendFunc(ZERO, ONE_MINUS_SRC_ALPHA),
                     _ => glBlendFunc(ONE, ONE_MINUS_SRC_ALPHA),
                 }
                 glUniform1i(draw.linear_filter, i32::from(batch.policy & LINEAR != 0));

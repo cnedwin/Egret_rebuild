@@ -71,13 +71,15 @@ function bindPages(snapshot,platform,compressedEtc2Admitted) {
 }
 
 // Each immutable atlas snapshot belongs to the game. Fixed layouts bind only at open.
-export function createPortableScene(bridge, openGame, platform = 'Native', {dynamicViewport = false, advanced2D = false, alphaMask = false, affineClip = false, spineTintScreen=false, staticLayers=false, staticLayersWorldHud=false,srgbBlend=false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks = false,composableMetalHooks=false, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableMetalPost=false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false, composableSceneScale = false, composableIbl = false, composableAdvancedShadows = false, composableUvTransform = false, composableBillboards = false, composableLinearFog = false, composableSkyCube = false, composableWater=false, composableThinTransmission=false, waterRequiresPost=false,thinTransmissionRequiresPost=false, segmentedGeometry=false, adaptiveSamplers=false, adaptiveAnisotropy=false, sharedGameCapabilities = []} = {}) {
+export function createPortableScene(bridge, openGame, platform = 'Native', {dynamicViewport = false, advanced2D = false, alphaMask = false, affineClip = false, spineTintScreen=false, groupErase=false, staticLayers=false, staticLayersWorldHud=false,srgbBlend=false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks = false,composableMetalHooks=false, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableMetalPost=false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false, composableSceneScale = false, composableIbl = false, composableAdvancedShadows = false, composableUvTransform = false, composableBillboards = false, composableLinearFog = false, composableSkyCube = false, composableWater=false, composableThinTransmission=false, waterRequiresPost=false,thinTransmissionRequiresPost=false, segmentedGeometry=false, adaptiveSamplers=false, adaptiveAnisotropy=false, sharedGameCapabilities = []} = {}) {
   const synchronousLayers=typeof bridge.layerBake==='function'&&typeof bridge.layerRelease==='function'&&typeof bridge.layerEpoch==='function'&&typeof bridge.layerEnsure==='function';
   const asyncLayers=typeof bridge.hostStartLayer==='function'&&typeof bridge.hostCancel==='function'&&typeof bridge.hostTake==='function';
   const layersAdmitted=advanced2D===true&&staticLayers===true&&(synchronousLayers||asyncLayers);
   const maskAdmitted = advanced2D === true && alphaMask === true;
   const clipAdmitted = advanced2D === true && affineClip === true;
   const tintAdmitted=advanced2D===true&&spineTintScreen===true;
+  // The frames of tint version 2: they say what an eraser takes out of its effect group.
+  const eraseAdmitted=tintAdmitted&&groupErase===true;
   const compressedEtc2Admitted=compressedEtc2===true&&typeof bridge.uploadEtc2==='function';
   const mixedAdmitted = instancedWorld3D === true && mixedWorld3D === true;
   const composableAdmitted = mixedAdmitted && advanced2D === true && composableWorld3D === true;
@@ -128,14 +130,15 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
   const {assets,textResult}=createPlayerAssets(bridge,lifetime.signal);
   const {host: services, hostResult, callLayer} = createHostServices(bridge,lifetime.signal);
   const host = Object.freeze({
-    assets, signal:lifetime.signal, host:services,
+    assets, signal:lifetime.signal, host:services, platform,
     ...(fitAnisotropy && {worldAdaptiveAnisotropy:true}),
     ...(platform==='iOS' && typeof bridge.uploadMaterial==='function' && {worldMaterialCache:true}),
     sharedGameCapabilities:portableSharedGameCapabilities(bridge,[
-      ...Array.from(sharedGameCapabilities).filter(id=>id!=='world3d.instancing' && id!=='world3d.mixedMaterials' && id!=='world3d.composable' && id!=='world3d.composableLighting' && id!=='world3d.composableShadows' && id!=='world3d.composablePbrMaps' && id!=='world3d.composableParticles' && id!=='world3d.composableReflection' && id!=='world3d.composablePost' && id!=='world3d.composableSamplers' && id!=='world3d.composableAdvancedTransparency' && id!=='world3d.composableGlslHooks' && id!=='world3d.composableMetalHooks' && id!=='world3d.composableMetalPost' && id!=='world3d.composableTiledLights' && id!=='world3d.composableSsao' && id!=='world3d.composableCustomPost' && id!=='world3d.composableLargeInstances' && id!=='world3d.composableHdrInstances' && id!=='world3d.compressedEtc2' && id!=='world3d.composableSceneScale' && id!=='world3d.composableIbl' && id!=='world3d.composableAdvancedShadows' && id!=='world3d.composableUvTransform' && id!=='world3d.composableBillboards' && id!=='world3d.composableLinearFog' && id!=='world3d.composableSkyCube' && id!=='world3d.composableWater' && id!=='world3d.composableThinTransmission' && id!=='world3d.segmentedGeometry' && id!=='ui.alphaMask' && id!=='ui.affineClip' && id!=='ui.spineTintScreen' && id!=='ui.staticLayers' && id!=='ui.staticLayersWorldHud' && id!=='ui.srgbBlend'),
+      ...Array.from(sharedGameCapabilities).filter(id=>id!=='world3d.instancing' && id!=='world3d.mixedMaterials' && id!=='world3d.composable' && id!=='world3d.composableLighting' && id!=='world3d.composableShadows' && id!=='world3d.composablePbrMaps' && id!=='world3d.composableParticles' && id!=='world3d.composableReflection' && id!=='world3d.composablePost' && id!=='world3d.composableSamplers' && id!=='world3d.composableAdvancedTransparency' && id!=='world3d.composableGlslHooks' && id!=='world3d.composableMetalHooks' && id!=='world3d.composableMetalPost' && id!=='world3d.composableTiledLights' && id!=='world3d.composableSsao' && id!=='world3d.composableCustomPost' && id!=='world3d.composableLargeInstances' && id!=='world3d.composableHdrInstances' && id!=='world3d.compressedEtc2' && id!=='world3d.composableSceneScale' && id!=='world3d.composableIbl' && id!=='world3d.composableAdvancedShadows' && id!=='world3d.composableUvTransform' && id!=='world3d.composableBillboards' && id!=='world3d.composableLinearFog' && id!=='world3d.composableSkyCube' && id!=='world3d.composableWater' && id!=='world3d.composableThinTransmission' && id!=='world3d.segmentedGeometry' && id!=='ui.alphaMask' && id!=='ui.affineClip' && id!=='ui.spineTintScreen' && id!=='ui.groupErase' && id!=='ui.staticLayers' && id!=='ui.staticLayersWorldHud' && id!=='ui.srgbBlend'),
       ...(maskAdmitted ? ['ui.alphaMask'] : []),
       ...(clipAdmitted ? ['ui.affineClip'] : []),
       ...(tintAdmitted ? ['ui.spineTintScreen'] : []),
+      ...(eraseAdmitted ? ['ui.groupErase'] : []),
       ...(layersAdmitted ? ['ui.staticLayers'] : []),
       ...(layeredHudAdmitted?['ui.staticLayersWorldHud']:[]),
       ...(codedAdmitted?['ui.srgbBlend']:[]),
@@ -205,7 +208,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
       return () => globalThis.clearTimeout(id);
     }
   });
-  const encoder = createCapturedProjectEncoder({alphaMask:maskAdmitted,affineClip:clipAdmitted,spineTintScreen:tintAdmitted});
+  const encoder = createCapturedProjectEncoder({alphaMask:maskAdmitted,affineClip:clipAdmitted,spineTintScreen:tintAdmitted,groupErase:eraseAdmitted});
   const contacts = new Map();
   const resident = new Map();
   let opening, game, closing, layout, atlas=bindPages([],platform,compressedEtc2Admitted), pendingCapture, issuedFrame, pagesDirty = false, paused = false, retiringContacts = false, mouseOver = false;

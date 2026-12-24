@@ -1537,34 +1537,43 @@ test(
 
 // Break caught: a browser gives a lost context back when its page is seen again. A game whose context was lost while
 // its player was in another app for longer than the restoration deadline could not go on.
-test('GL G15C a context lost out of view is waited for until the page is seen again', { timeout: 5000 }, async () =>
-  author(async a => {
-    const f = glPorts();
-    f.canvas.ownerDocument = { visibilityState: 'hidden' };
-    const h = createSharedWebGL2Host({ canvas: f.canvas, restoreTimeoutMs: 40 });
-    try {
-      await h.start();
-      h.renderSharedFrame(a.frame());
-      await h.whenIdle();
-      f.lose();
-      const ready = h.whenReady();
-      await new Promise(resolve => setTimeout(resolve, 200));
-      assert.equal(h.getStatus().state, 'lost', 'five times the deadline have passed out of view');
-      f.canvas.ownerDocument.visibilityState = 'visible';
-      f.restore();
-      await ready;
-      assert.equal(h.getStatus().state, 'active');
-      h.renderSharedFrame(a.frame());
-      await h.whenIdle();
-      f.lose();
-      const refused = h.whenReady();
-      await assert.rejects(refused, code('RESTORE_TIMEOUT'), 'in view the deadline holds');
-      assert.equal(h.getStatus().state, 'failed');
-    } finally {
-      f.signalAll();
-      await h.close();
-    }
-  })
+test(
+  'GL G15C UNIT a context lost out of view is waited for until the page is seen again',
+  { timeout: 5000 },
+  async () =>
+    author(async a => {
+      const f = glPorts();
+      f.canvas.ownerDocument = { visibilityState: 'hidden' };
+      const h = createSharedWebGL2Host({ canvas: f.canvas, restoreTimeoutMs: 40 });
+      const clock = glDeadlineClock(1000);
+      try {
+        await h.start();
+        h.renderSharedFrame(a.frame());
+        await h.whenIdle();
+        f.lose();
+        const ready = h.whenReady();
+        clock.advance(3601000);
+        // The Host looks at its wait in the meantime, and finds that an hour has gone by.
+        await new Promise(resolve => setTimeout(resolve, 200));
+        assert.equal(h.getStatus().state, 'lost', 'an hour out of view is not waited');
+        // From here the clock stands still, however long this machine takes for the restore.
+        f.canvas.ownerDocument.visibilityState = 'visible';
+        f.restore();
+        await ready;
+        assert.equal(h.getStatus().state, 'active');
+        h.renderSharedFrame(a.frame());
+        await h.whenIdle();
+        f.lose();
+        const refused = h.whenReady();
+        clock.advance(3601040);
+        await assert.rejects(refused, code('RESTORE_TIMEOUT'), 'in view the deadline holds');
+        assert.equal(h.getStatus().state, 'failed');
+      } finally {
+        clock.restore();
+        f.signalAll();
+        await h.close();
+      }
+    })
 );
 
 test(

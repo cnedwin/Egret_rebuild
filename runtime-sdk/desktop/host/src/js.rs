@@ -394,7 +394,8 @@ fn bridge_clip_version(_scope: &mut v8::PinScope, _args: v8::FunctionCallbackArg
     rv.set_uint32(unsafe { crate::ffi::egret_frame2d_project_clip_version() }.min(1));
 }
 fn bridge_tint_version(_scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
-    rv.set_uint32(unsafe { crate::ffi::egret_frame2d_project_tint_version() }.min(1));
+    // Version 2 draws the erasers of a group.
+    rv.set_uint32(unsafe { crate::ffi::egret_frame2d_project_tint_version() }.min(2));
 }
 /// World3D versions are 0 on a GPU that does not draw World3D: the GL
 /// compatibility tier then declares 2D only.

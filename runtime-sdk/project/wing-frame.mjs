@@ -4,6 +4,7 @@
 // packet does hold and looks the same, so that the encoder stays strict and a game is written once.
 import {EgretError, copyImageData2DPixels, createImageData2D, createSharedGeometry2D} from '@egret/engine';
 import {wingBakes} from './wing-bake.mjs';
+import {depthOf, erasedFrom} from './wing-erase.mjs';
 import {toLight} from './wing-glow.mjs';
 import {wingPacket} from './wing-packet.mjs';
 
@@ -11,8 +12,8 @@ import {wingPacket} from './wing-packet.mjs';
 const HELD = 64 * 1024 * 1024;
 // A pattern that a shape shows more often than this is drawn from a page with many of it, of this size at most.
 const COPIES = 32, PATTERN = 1024;
-// The effects that it draws in a frame, and the clips around one of them.
-const GROUPS = 8, CLIPS = 8;
+// The effects that it draws in a frame, how many of them one in the other, and the clips around one of them.
+const GROUPS = 8, NESTED = 4, CLIPS = 8;
 // What a frame holds too much of when the engine or the player refuses it, and what the engine takes of pictures.
 const TOO_MUCH = {
   FRAME_IMAGE_BUDGET:'images than a frame may',
@@ -105,19 +106,44 @@ const OPAQUE = {
     return {blend:'normal', light:Object.freeze([...under, light[3]]), dark:under};
   }
 };
-const plain = new WeakMap();
-/** A material as the packet has it. What it says of the picture beyond its edges is done to the mesh instead. */
+const plain = new WeakMap(), erasers = new WeakMap();
+/** A material with what the packet has of a picture. What it says of the picture beyond its edges is done to the mesh instead. */
+function sampled(material, change) {
+  const smooth = material.filter === 'nearest' ? material.filter : 'linear';
+  return Object.freeze({...material, filter:smooth, minFilter:smooth, magFilter:smooth, mipmapFilter:'none',
+    addressU:'clamp-to-edge', addressV:'clamp-to-edge', ...change});
+}
+/** A material as the packet has it for what is drawn on the stage. */
 function packed(material, clearColor) {
   const {filter, blend, addressU, addressV, mipmapFilter} = material;
   if (filter !== 'linear-srgb' && OPAQUE[blend] === undefined && addressU === 'clamp-to-edge' && addressV === addressU &&
       (mipmapFilter ?? 'none') === 'none') return material;
   let made = plain.get(material);
-  if (made === undefined || made.clearColor !== clearColor) {
-    const smooth = filter === 'nearest' ? filter : 'linear';
-    plain.set(material, made = {clearColor, material:Object.freeze({...material, filter:smooth, minFilter:smooth, magFilter:smooth, mipmapFilter:'none',
-      addressU:'clamp-to-edge', addressV:'clamp-to-edge', ...OPAQUE[blend]?.(material, clearColor)})});
-  }
+  if (made === undefined || made.clearColor !== clearColor)
+    plain.set(material, made = {clearColor, material:sampled(material, OPAQUE[blend]?.(material, clearColor))});
   return made.material;
+}
+const NO_LIGHT = Object.freeze([0, 0, 0]);
+/** What takes away from the group that holds it. Its alpha does all of that, so its colours need no place in the packet. */
+function eraserOf(material) {
+  if (!erasers.has(material)) erasers.set(material, sampled(material, {light:Object.freeze([1, 1, 1, material.light[3]]), dark:NO_LIGHT}));
+  return erasers.get(material);
+}
+
+// A group of all that is drawn over a world, up to the last thing that erases from it. Its number is one that no node has.
+const [OPEN, CLOSE] = [{reason:'effect-enter', effect:Object.freeze({clips:Object.freeze([]), blurRadius:0})}, {reason:'effect-exit'}]
+  .map(barrier => Object.freeze({kind:'barrier', boundaryId:Number.MAX_SAFE_INTEGER, ...barrier}));
+/**
+ * The commands of a frame over a world, with a group where something is erased from the stage itself: a player draws it
+ * into the picture that has the world already, and a page into one of its own. Undefined where there is no room for it.
+ */
+function overWorld(commands, materials) {
+  const end = erasedFrom(commands, materials), inside = commands.slice(0, end);
+  if (end === 0) return commands;
+  let depth = 0, deepest = 0;
+  for (const command of inside) deepest = Math.max(deepest, depth += depthOf(command));
+  return deepest < NESTED && commands.filter(({reason}) => reason === 'effect-enter').length < GROUPS ?
+    [OPEN, ...inside, CLOSE, ...commands.slice(end)] : undefined;
 }
 
 /** How much a picture loses without an effect: least without one that only sets its group apart, most without a mask. */
@@ -126,15 +152,26 @@ function weight({maskRect, colorMatrix, blurRadius, glow}) {
 }
 /**
  * The commands of a frame without the effects for which a player has no room, and undefined where there is room for all.
- * What they held is drawn as it is, inside the bounds of a mask.
+ * What they held is drawn as it is, inside the bounds of a mask. `isEraser` tells of a command whether it takes away from
+ * its group, which without the group would take away from all that is under it, so it goes with the group.
  */
-function roomFor(commands) {
+function roomFor(commands, isEraser) {
   const groups = commands.filter(command => command.reason === 'effect-enter');
   if (groups.length <= GROUPS) return undefined;
-  const least = [...groups].sort((a, b) => weight(a.effect) - weight(b.effect) || b.ordinal - a.ordinal);
+  const open = [], erased = new Set();
+  for (const command of commands) {
+    if (command.reason === 'effect-enter') open.push(command.boundaryId);
+    else if (command.reason === 'effect-exit') open.pop();
+    else if (open.length > 0 && isEraser(command)) erased.add(open.at(-1));
+  }
+  const loss = ({effect, boundaryId}) => erased.has(boundaryId) ? 4 : weight(effect);
+  const least = [...groups].sort((a, b) => loss(a) - loss(b) || b.ordinal - a.ordinal);
   const out = new Set(least.slice(0, groups.length - GROUPS).map(group => group.boundaryId)), clips = [[]], kept = [];
   for (const command of commands) {
     const {reason, boundaryId, effect} = command, above = clips.at(-1), inside = list => above.length ? [...above, ...list].slice(-CLIPS) : list;
+    if (reason === 'effect-enter') open.push(boundaryId);
+    else if (reason === 'effect-exit') open.pop();
+    else if (out.has(open.at(-1)) && isEraser(command)) continue;
     if (reason === 'effect-enter') {
       const own = inside(effect.clips), left = out.has(boundaryId);
       clips.push(!left ? [] : effect.maskRect === undefined ? own : [...own, {matrix:effect.matrix, rect:effect.maskRect}]);
@@ -156,6 +193,8 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
   const own = new Map(), bounds = new WeakMap(), cuts = new WeakMap(), patterns = new WeakMap();
   // When each picture was drawn last, by the count of frames.
   const seen = new WeakMap();
+  // Whether the player takes away from a group what is erased from it.
+  const erases = services.sharedGameCapabilities?.includes('ui.groupErase') === true;
   let serial = 0, last, result, table, sources, bytes = 0, given, drawing = [];
   const bakes = wingBakes({density,
     hasRoom:all => services.publishTransientPage !== undefined && taken(drawing) + all <= HELD,
@@ -319,26 +358,41 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
   function adapt(captured) {
     if (captured === last) return repeat();
     let frame = captured;
-    const fewer = roomFor(frame.commands);
+    const tooMany = () => leaveOut('2d-effect-limit', `A frame has more than ${GROUPS} nodes with effects. Masks are kept first, then filters, and the others are drawn without.`);
+    // The materials of what takes away from a group. The stage itself has nothing under it but its background, or a world.
+    const isEraser = ({kind, materialIndex}) => kind !== 'barrier' && frame.materials[materialIndex].blend === 'erase', away = new Set();
+    const isErasing = erases && frame.materials.some(({blend}) => blend === 'erase');
+    const fewer = roomFor(frame.commands, isErasing ? isEraser : () => false);
     if (fewer !== undefined) {
-      leaveOut('2d-effect-limit', `A frame has more than ${GROUPS} nodes with effects. Masks are kept first, then filters, and the others are drawn without.`);
+      tooMany();
       frame = {...frame, commands:fewer};
+    }
+    if (isErasing) {
+      const commands = frame.outputAlpha === 'opaque' ? frame.commands : overWorld(frame.commands, frame.materials);
+      if (commands === undefined) tooMany();
+      else if (commands !== frame.commands) frame = {...frame, commands};
+      let depth = 0;
+      for (const command of frame.commands) {
+        depth += depthOf(command);
+        if (depth > 0 && isEraser(command)) away.add(command.materialIndex);
+      }
     }
     let {materials, commands, geometries, regions, pages} = frame;
     frame.materials.forEach((material, i) => {
-      const next = packed(material, frame.clearColor);
+      const next = away.has(i) ? eraserOf(material) : packed(material, frame.clearColor);
       if (next === material) return;
       if (materials === frame.materials) materials = [...materials];
       materials[i] = next;
     });
+    const under = new Map();
     let groups = 0;
     frame.commands.forEach((command, i) => {
       const material = frame.materials[command.materialIndex];
       let next = command;
-      if (command.kind === 'barrier') groups += (command.reason === 'effect-enter') - (command.reason === 'effect-exit');
-      else if (material.blend === 'erase' && (groups > 0 || frame.outputAlpha !== 'opaque')) {
-        // It makes a hole in the group of an effect, or in what lies over a world. The packet has no such blend.
-        leaveOut('2d-erase-not-drawn', 'What erases a part of a node with an effect, or of what lies over a world, is not drawn by a native player.');
+      if (command.kind === 'barrier') groups += depthOf(command);
+      else if (material.blend === 'erase' && (groups > 0 ? !erases : frame.outputAlpha !== 'opaque')) {
+        // A player from before has no such blend. One that has it draws no more than so many groups.
+        if (!erases) leaveOut('2d-erase-not-drawn', 'What erases a part of a node with an effect, or of what lies over a world, is not drawn by this native player.');
         next = undefined;
       } else if (command.kind === 'mesh') {
         const region = frame.regions[command.regionIndex], {source, builtin} = frame.pages[region.pageIndex], mesh = frame.geometries[command.geometryIndex];
@@ -356,6 +410,12 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
               quarterTurn:0, trimX:0, trimY:0}) - 1;
           }
         }
+      }
+      if (next !== undefined && groups === 0 && away.has(command.materialIndex)) {
+        // On the stage it is the background, and in a group the same material takes away.
+        const {materialIndex} = command;
+        if (!under.has(materialIndex)) under.set(materialIndex, materials.push(packed(material, frame.clearColor)) - 1);
+        next = {...next, materialIndex:under.get(materialIndex)};
       }
       if (next !== command && commands === frame.commands) commands = frame.commands.slice(0, i);
       if (next !== undefined && commands !== frame.commands) commands.push(next);

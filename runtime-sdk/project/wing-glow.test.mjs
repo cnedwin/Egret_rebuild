@@ -40,7 +40,7 @@ function shown(frame) {
   let light = [0,0,0];
   for (const {kind,opacity,materialIndex,regionIndex,geometryIndex,fillColor,fillAlpha} of frame.commands) {
     if (kind==='barrier') continue;
-    const {blend,light:tint} = frame.materials[materialIndex];
+    const {blend,light:tint,dark} = frame.materials[materialIndex];
     let color = [...codes(fillColor ?? 0).map(toLight),fillAlpha];
     if (kind!=='rect') {
       const {pageIndex,packed} = frame.regions[regionIndex], {source,builtin} = frame.pages[pageIndex];
@@ -48,11 +48,12 @@ function shown(frame) {
       color = dots.map((value,i)=>i===3 ? value/255 : toLight(value/255));
     }
     if (kind==='mesh') {
-      const {lightColors,vertexCount} = frame.geometries[geometryIndex], corners = Array.from({length:vertexCount},(_,i)=>[...lightColors.slice(4*i,4*i+4)]);
+      const {lightColors,darkColors=[],vertexCount} = frame.geometries[geometryIndex];
+      const corners = Array.from({length:vertexCount},(_,i)=>[...lightColors.slice(4*i,4*i+4),...darkColors.slice(3*i,3*i+3)]);
       const most = corners.sort((a,b)=>(b[0]+b[1]+b[2])*b[3]-(a[0]+a[1]+a[2])*a[3])[0];
-      color = color.map((value,i)=>value*most[i]);
+      color = color.map((value,i)=>value*most[i]+(i<3 ? (1-value)*(most[4+i] ?? 0) : 0));
     }
-    const alpha = color[3]*opacity*tint[3], source = color.slice(0,3).map((value,i)=>value*tint[i]*alpha);
+    const alpha = color[3]*opacity*tint[3], source = color.slice(0,3).map((value,i)=>(value*tint[i]+(1-value)*dark[i])*alpha);
     light = light.map((under,i)=>blend==='normal' ? source[i]+under*(1-alpha) : blend==='screen' ? source[i]+under*(1-source[i]) : source[i]+under);
   }
   return light.map(value=>255*toCode(Math.min(1,value)));
@@ -123,6 +124,30 @@ test('a mesh has a corner wherever its opacity has changed much, and both triang
   assert.equal(finer(edge),edge);
 });
 
+test('a shape that fades from side to side ends in a soft edge, which has its corners too',()=>{
+  // A rectangle that fades from the left to the right, and above it an edge of one unit that fades to nothing.
+  const mesh = {vertexCount:6,indexCount:12,triangleCount:4,indices:Uint16Array.of(0,1,2,2,1,3,4,1,0,4,5,1),
+    positions:Float32Array.of(0,0,80,0,0,40,80,40,0,-1,80,-1),uvs:new Float32Array(12),
+    lightColors:Float32Array.from([.25,1,.25,1,0,0].flatMap(alpha=>[1,1,1,alpha]))};
+  const {positions:p,lightColors:light,indices} = finer(mesh), edges = new Map();
+  let area = 0;
+  for (let i=0;i<indices.length;i+=3) {
+    const [a,b,c] = indices.slice(i,i+3);
+    area += ((p[2*b]-p[2*a])*(p[2*c+1]-p[2*a+1])-(p[2*c]-p[2*a])*(p[2*b+1]-p[2*a+1]))/2;
+    for (const pair of [[a,b],[b,c],[c,a]]) {
+      const key = pair.sort((one,other)=>one-other).join();
+      edges.set(key,(edges.get(key) ?? 0)+1);
+    }
+  }
+  assert.ok(Math.abs(area-80*41)<1e-3,String(area));
+  const along = [...edges].map(([key,count])=>({count,ends:key.split(',').map(Number)})).filter(({ends})=>ends.every(i=>p[2*i+1]===0));
+  // Eight pieces, each between the rectangle and its edge.
+  assert.deepEqual([along.length,...new Set(along.map(({count})=>count))],[8,2]);
+  for (const {ends:[a,b]} of along) assert.ok(Math.abs(Math.abs(light[4*a+3]-light[4*b+3])-.75/8)<1e-6);
+  // The edge itself has no corners between its two sides.
+  for (let i=0;i<p.length;i+=2) assert.ok(p[i+1]>=0||p[i+1]===-1);
+});
+
 test('a shape that adds light does too, of one colour or of many',async()=>{
   for (const color of [0x101418,0x3a5a8a,0xc0d8e0]) {
     const page = [0xff,0xc1,0x5e].map((value,i)=>255*Math.min(1,codes(color)[i]+value/255*.3));
@@ -135,6 +160,28 @@ test('a shape that adds light does too, of one colour or of many',async()=>{
       const off = apart(shown(view.frame()),page);
       assert.ok(off<=6,color.toString(16)+' '+off);
     }
+  }
+});
+
+test('a picture that adds light in two tints keeps its soft edge, and one of a single colour has that colour',async()=>{
+  const flash = [.45,.23,.05].map(toLight), dot = [255,226,60], opacity = .9;
+  for (const color of [0x182848,0x5a5078,0x90d0e8]) for (const alpha of [0,40,150,255]) for (const light of [[1,1,1],flash]) for (const isMesh of [true,false]) {
+    await using view = await open(async scene=>{
+      ground(scene,color);
+      const {egret,stage} = scene, texture = await scene.game.browser.loadTexture('assets/a.png'), look = {blend:'add-accumulate',filter:'nearest'};
+      const corners = (colour,count)=>Float32Array.from({length:4*count},(_,i)=>[...colour,opacity][i%count]);
+      if (isMesh) stage.addChild(new egret.Mesh2D(texture,egret.createSharedGeometry2D({positions:Float32Array.of(0,0,320,0,320,200,0,200),
+        uvs:Float32Array.of(0,0,1,0,1,1,0,1),indices:Uint16Array.of(0,1,2,2,3,0),lightColors:corners(light,4),darkColors:corners(flash,3)})))
+        .sharedMaterial = egret.createSharedMaterial2D(look);
+      else Object.assign(stage.addChild(new egret.Bitmap(texture)),{scaleX:80,scaleY:50,alpha:opacity,
+        sharedMaterial:egret.createSharedMaterial2D({...look,light:[...light,1],dark:flash})});
+    },{images:{glow:picture(4,4,()=>[...dot,alpha])}});
+    const page = codes(color).map((under,i)=>{
+      const own = toLight(dot[i]/255);
+      return 255*Math.min(1,under+toCode(own*light[i]+(1-own)*flash[i])*alpha/255*opacity);
+    });
+    const off = apart(shown(view.frame()),page);
+    assert.ok(off<=10,[color.toString(16),alpha,light[0],isMesh,off].join());
   }
 });
 

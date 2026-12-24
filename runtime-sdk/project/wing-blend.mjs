@@ -9,15 +9,10 @@
 // and so do a few small fills, where one opacity is far from right for a code, as for a green that is half there.
 import {isImageData2D} from '@egret/engine';
 import {LAST_PICTURE_PAGE} from './wing-assets.mjs';
-import {ADDS, finer, toCode, toLight, wingGlow} from './wing-glow.mjs';
-import {colourOf, groundsOf, outlineOf} from './wing-ground.mjs';
+import {erasedFrom, isWipe, wingErase} from './wing-erase.mjs';
+import {ADDS, finer, opacityInLight, toCode, toLight, wingGlow} from './wing-glow.mjs';
+import {colourOf, groundsOf, outlineOf, shownBy} from './wing-ground.mjs';
 import {BYTES, cornersOf, sizeOf} from './wing-packet.mjs';
-
-/** The opacity in linear light of a colour whose three codes have this mean. A bright one has mostly dark `under` it. */
-export function opacityInLight(mean, opacity, under = .6 - .3 * mean) {
-  const from = toLight(under), to = toLight(mean);
-  return Math.abs(to - from) < .001 ? opacity : (toLight(mean * opacity + under * (1 - opacity)) - from) / (to - from);
-}
 
 // The grounds, one dim and one bright, over which two draws come out as in a page. Over others they come near. The dim one
 // is darker for a dark colour, so that what is black stays black under black.
@@ -57,6 +52,8 @@ const LEAST = 1 / 1024, WIDE = 1 / 64, FAINT = 1 / 4096;
 // After how many frames the ground of a smaller draw is looked at again. Only one that stays has it looked at, as there
 // may be hundreds that move, such as rain and sparks.
 const AGAIN = 32;
+// How many of what erases from groups are looked at in a frame, for what they erase from.
+const ERASERS = 64;
 // How far a code of a smaller fill may be from that of a page, and how many of a frame get two draws where one is further.
 const FAR = .08, FEW = 48;
 // What two draws of shapes may take of the packet of a frame: this much of any, and more of one that has room up to here.
@@ -72,8 +69,8 @@ function isFar({codes, opacity}) {
 
 const meshes = new WeakMap();
 /**
- * A mesh of plain colours for linear light, with the opacity and the colour of the corner that covers most, and whether
- * it is seen how its opacity changes from corner to corner.
+ * A mesh of plain colours for linear light, with the opacity and the colour of the corner that covers most, the mesh that
+ * it was made from, and whether it is seen there how its opacity changes from corner to corner.
  */
 function lit(mesh) {
   let found = meshes.get(mesh);
@@ -90,7 +87,7 @@ function lit(mesh) {
       if (opacity > most) [most, main] = [opacity, mean];
       if (opacity < 1) (copy ??= colors.slice())[i + 3] = opacityInLight(mean, opacity);
     }
-    meshes.set(mesh, found = {mesh:copy === undefined ? mesh : {...cut, lightColors:copy}, most, main, isGradient:cut !== mesh});
+    meshes.set(mesh, found = {mesh:copy === undefined ? mesh : {...cut, lightColors:copy}, most, main, cut, isGradient:cut !== mesh});
   }
   return found;
 }
@@ -105,26 +102,36 @@ const once = of => {
 };
 /**
  * The fills of a mesh from the lowest to the topmost: each with a corner that has its colour, and the corners of its
- * triangles. Undefined for a mesh of whose triangles the corners are not alike, but for those of a soft edge.
+ * triangles. The corners of a gradient are not alike, but for those of a soft edge, and such a fill is `isMixed`.
  */
 const runsOf = once(({lightColors:colors, darkColors, indices}) => {
   const runs = [];
   const isSame = (a, b) => colors[a] === colors[b] && colors[a + 1] === colors[b + 1] && colors[a + 2] === colors[b + 2] && colors[a + 3] === colors[b + 3];
   if (darkColors?.some(value => value !== 0)) return undefined;
   for (let i = 0; i < indices.length; i += 3) {
-    let main;
+    let main, isMixed = false;
     for (let j = i; j < i + 3; j++) {
       const at = 4 * indices[j];
       if (colors[at + 3] === 0) continue;
       if (main === undefined) main = at;
-      else if (!isSame(main, at)) return undefined;
+      else if (!isSame(main, at)) isMixed = true;
     }
     if (main === undefined) continue;
-    if (runs.length === 0 || !isSame(main, runs.at(-1).main)) runs.push({main, order:[]});
+    const last = runs.at(-1);
+    if (last?.isMixed !== isMixed || (!isMixed && !isSame(main, last.main))) runs.push({main, isMixed, order:[]});
     runs.at(-1).order.push(indices[i], indices[i + 1], indices[i + 2]);
   }
   return runs;
 });
+/** Tells that a mesh has fills that may be over each other, and is not one colour that fades, as a glow is. */
+const isSeveral = once(mesh => {
+  const runs = runsOf(mesh), {lightColors:colors, indices} = mesh;
+  if (!(runs?.length > 1)) return false;
+  const [{main}] = runs, isOther = corner => colors[4 * corner + 3] > 0 && [0, 1, 2].some(channel => colors[4 * corner + channel] !== colors[main + channel]);
+  return !runs.some(({isMixed}) => isMixed) || indices.some(isOther);
+});
+/** Tells that a mesh is half there at some of its corners. */
+const isFaded = once(({lightColors}) => lightColors.some((value, i) => i % 4 === 3 && value > 0 && value < 1));
 const codesAt = (colors, at) => [0, 1, 2].map(channel => toCode(colors[at + channel]));
 const COLOURS = 4;
 /**
@@ -133,7 +140,7 @@ const COLOURS = 4;
  */
 const fillsOf = once(mesh => {
   const {lightColors:colors, positions, uvs} = mesh, runs = runsOf(mesh);
-  if (runs === undefined || runs.length > COLOURS) return undefined;
+  if (runs === undefined || runs.length > COLOURS || runs.some(({isMixed}) => isMixed)) return undefined;
   return runs.map(({main, order}) => {
     const corners = [...new Set(order)], places = new Map(corners.map((corner, i) => [corner, i])), vertexCount = corners.length;
     const take = (from, count) => Float32Array.from({length:count * vertexCount}, (_, i) => from[count * corners[Math.floor(i / count)] + i % count]);
@@ -150,35 +157,56 @@ const GRID = 24;
  */
 function shapeOver(mesh, opacity, ground) {
   const {positions:p, lightColors:colors} = mesh, {x, y, width, height} = outlineOf(mesh), lightColors = Float32Array.from(colors);
-  const cells = Array(GRID * GRID).fill(ground), cornerOf = i => ({x:(p[2 * i] - x) / width * GRID - .5, y:(p[2 * i + 1] - y) / height * GRID - .47});
-  for (const {main, order} of runsOf(mesh)) {
-    const codes = codesAt(colors, main), part = opacity * colors[main + 3], covered = new Set();
-    let largest = 0, middle;
+  const cornerOf = i => ({x:(p[2 * i] - x) / width * GRID - .5, y:(p[2 * i + 1] - y) / height * GRID - .47, look:[...codesAt(colors, 4 * i), opacity * colors[4 * i + 3]]});
+  /** How much of a place each corner of a triangle has, where all of them have some. */
+  function sharesAt({a, b, c, area}, column, row) {
+    const u = ((b.x - column) * (c.y - row) - (c.x - column) * (b.y - row)) / area, v = ((c.x - column) * (a.y - row) - (a.x - column) * (c.y - row)) / area;
+    return u >= 0 && v >= 0 && u + v <= 1 ? [u, v, 1 - u - v] : undefined;
+  }
+  // What each cell shows, with the fill that covers its middle and what was there before.
+  const cells = Array(GRID * GRID).fill({codes:ground});
+  for (const {main, order, isMixed} of runsOf(mesh)) {
+    const codes = codesAt(colors, main), part = opacity * colors[main + 3], covered = new Map(), triangles = [];
+    let largest;
     for (let i = 0; i < order.length; i += 3) {
       if (colors[4 * order[i] + 3] * colors[4 * order[i + 1] + 3] * colors[4 * order[i + 2] + 3] === 0) continue;
       const a = cornerOf(order[i]), b = cornerOf(order[i + 1]), c = cornerOf(order[i + 2]);
-      const area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
-      if (Math.abs(area) <= 0) continue;
-      if (Math.abs(area) > largest) [largest, middle] = [Math.abs(area), GRID * Math.round((a.y + b.y + c.y) / 3) + Math.round((a.x + b.x + c.x) / 3)];
+      const triangle = {a, b, c, area:(b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)};
+      if (!(Math.abs(triangle.area) > 0)) continue;
+      triangles.push(triangle);
+      if (!(Math.abs(triangle.area) <= Math.abs(largest?.area ?? 0))) largest = triangle;
       const left = Math.max(0, Math.ceil(Math.min(a.x, b.x, c.x))), right = Math.min(GRID - 1, Math.floor(Math.max(a.x, b.x, c.x)));
       const top = Math.max(0, Math.ceil(Math.min(a.y, b.y, c.y))), bottom = Math.min(GRID - 1, Math.floor(Math.max(a.y, b.y, c.y)));
       for (let row = top; row <= bottom; row++) for (let column = left; column <= right; column++) {
-        const u = ((b.x - column) * (c.y - row) - (c.x - column) * (b.y - row)) / area;
-        const v = ((c.x - column) * (a.y - row) - (a.x - column) * (c.y - row)) / area;
-        if (u >= 0 && v >= 0 && u + v <= 1) covered.add(GRID * row + column);
+        const shares = sharesAt(triangle, column, row);
+        if (shares) covered.set(GRID * row + column, isMixed ? a.look.map((_, j) => shares[0] * a.look[j] + shares[1] * b.look[j] + shares[2] * c.look[j]) : a.look);
       }
     }
-    if (part < 1) {
-      // What is too narrow to cover the middle of a cell is over what its largest triangle is over.
-      const under = [...covered.size > 0 || middle === undefined ? covered : [middle]].map(place => cells[place] ?? ground);
+    if (isMixed || part < 1) {
+      let under = [...covered.keys()].map(place => cells[place].codes);
+      if (under.length === 0 && largest !== undefined) {
+        // What is too narrow to cover the middle of a cell is over what is under the middle of its largest triangle.
+        const [column, row] = ['x', 'y'].map(axis => (largest.a[axis] + largest.b[axis] + largest.c[axis]) / 3);
+        const at = value => Math.max(0, Math.min(GRID - 1, Math.round(value)));
+        let cell = cells[GRID * at(row) + at(column)];
+        while (cell.triangles !== undefined && !cell.triangles.some(triangle => sharesAt(triangle, column, row))) cell = cell.before;
+        under = [cell.codes];
+      }
       // Most of it may be over one ground, and some of it over another.
       const most = [0, 1, 2].map(channel => under.map(code => code[channel]).sort((a, b) => a - b)[under.length >> 1]);
-      const like = under.filter(code => code.every((value, channel) => Math.abs(value - most[channel]) <= EVEN / 2)).length;
-      const {light, opacity:cover} = under.length > 0 && like >= .75 * under.length ? overGround(codes, part, most) :
-        {light:codes.map(toLight), opacity:opacityInLight(meanOf(codes), part, under.length > 0 ? meanOf(most) : undefined)};
-      for (const corner of order) lightColors.set([...light, lightColors[4 * corner + 3] === 0 ? 0 : cover], 4 * corner);
+      const like = under.filter(code => code.every((value, channel) => Math.abs(value - most[channel]) <= EVEN / 2)).length, mean = under.length > 0 ? meanOf(most) : undefined;
+      const {light, opacity:cover} = !isMixed && under.length > 0 && like >= .75 * under.length ? overGround(codes, part, most) :
+        {light:codes.map(toLight), opacity:opacityInLight(meanOf(codes), part, mean)};
+      for (const corner of order) {
+        const at = 4 * corner, own = opacity * colors[at + 3];
+        if (isMixed) lightColors[at + 3] = own === 0 || own === 1 ? own : opacityInLight(meanOf(codesAt(colors, at)), own, mean);
+        else lightColors.set([...light, colors[at + 3] === 0 ? 0 : cover], at);
+      }
     }
-    for (const place of covered) cells[place] = cells[place].map((code, channel) => code + (codes[channel] - code) * part);
+    for (const [place, look] of covered) {
+      const before = cells[place];
+      cells[place] = {before, triangles, codes:before.codes.map((code, channel) => code + (look[channel] - code) * look[3])};
+    }
   }
   return {...mesh, lightColors};
 }
@@ -229,7 +257,7 @@ function soften(dots) {
 }
 function softened(page) {
   // Pages of a world are mixed as light in a page too, and words are nearest to those of a page as they are.
-  if (page.slot > LAST_PICTURE_PAGE || page.worldColor === true || page.worldData === true) return page;
+  if (page.slot > LAST_PICTURE_PAGE || page.worldColor === true || page.worldData === true || isWipe(page.source)) return page;
   let made = pages.get(page);
   if (made === undefined) pages.set(page, made = Object.freeze({...page, pixels:() => soften(page.pixels())}));
   return made;
@@ -238,18 +266,22 @@ function softened(page) {
 /**
  * Makes the frames of a game look in a player as they do in a page that mixes colours by their codes. `pages` does so
  * for its pictures. Light that is added and wide fills take a player that draws tints, and more pictures and draws:
- * `leave` does without them in a frame that was refused, and tells whether there were any.
+ * `leave` does without them in a frame that was refused, and tells whether there were any. `erases` tells that the player
+ * takes away from a group what is erased from it.
  */
-export function wingBlend(hasTints) {
+export function wingBlend(hasTints, erases = false) {
   // A command that stays the same from frame to frame is given again, so the encoder keeps what it made of it.
   const made = new WeakMap(), glow = hasTints ? wingGlow() : Object.assign(frame => frame, {leave:() => false});
+  const erase = erases ? wingErase() : frame => frame;
   // What the two draws of a fill are made from, by the one that does for them. `held` is about how much of the packet a
   // frame takes without them, and `refused` the size without them of a frame that had no room for them.
   const fills = new WeakMap();
   // The shapes of several colours that stay as they are over one ground, and the small draws that stay, with the ground of
   // each and the frame that looks at it next.
   const settled = new WeakMap(), small = new WeakMap();
-  let last, result, halves, lastPages, givenPages, lastWhole, parted, held = 0, refused, serial = 0, turn = 0;
+  // The meshes of pictures that are half there at their corners, each as it was made last.
+  const faded = new WeakMap();
+  let given, last, result, halves, lastPages, givenPages, lastWhole, parted, held = 0, refused, serial = 0, turn = 0, erasers = 0;
   /** A command with the look that `lookOf` gives it over a ground, made anew only for another mesh or ground. */
   function again(command, mesh, ground, lookOf, fillOf) {
     let kept = made.get(command);
@@ -263,12 +295,25 @@ export function wingBlend(hasTints) {
     return kept.next;
   }
   /** A shape of several colours over one ground, once it has stayed as it is for a frame, so that none is made in vain. */
-  function settle(frame, shape, opacity, ground) {
-    if (ground === undefined || ground.spread > EVEN || !(runsOf(shape)?.length > 1)) return undefined;
+  function settle(shape, cut, opacity, ground) {
+    if (ground === undefined || ground.spread > EVEN) return undefined;
     let kept = settled.get(shape);
-    if (kept === undefined || kept.opacity !== opacity || kept.under.some((code, i) => Math.abs(code - ground.codes[i]) > STEP))
-      settled.set(shape, kept = {opacity, under:ground.codes, frame, mesh:undefined});
-    if (kept.frame !== frame) kept.mesh ??= shapeOver(shape, opacity, kept.under);
+    if (kept !== undefined && !isSeveral(cut)) return undefined;
+    if (kept === undefined || kept.opacity !== opacity || kept.under.some((code, i) => Math.abs(code - ground.codes[i]) > STEP)) {
+      // One that was there for some frames is made at once for a ground that changes, or it would flicker.
+      const isAtRest = kept?.mesh !== undefined && kept.opacity === opacity && kept.since < serial - 1;
+      settled.set(shape, kept = {opacity, under:ground.codes, since:serial, mesh:isAtRest ? shapeOver(cut, opacity, ground.codes) : undefined});
+    }
+    if (kept.since !== serial) kept.mesh ??= shapeOver(cut, opacity, kept.under);
+    return kept.mesh;
+  }
+  /** A mesh of a picture of this mean code with the opacities of its corners for linear light, and that of its draw in them. */
+  function fade(shape, opacity, mean, under) {
+    let kept = faded.get(shape);
+    if (kept === undefined || kept.opacity !== opacity || kept.mean !== mean || (kept.under === undefined) !== (under === undefined) || Math.abs(kept.under - under) > STEP) {
+      const lightColors = shape.lightColors.map((value, i) => i % 4 === 3 ? opacityInLight(mean, opacity * value, under) : value);
+      faded.set(shape, kept = {opacity, mean, under, mesh:{...shape, lightColors}});
+    }
     return kept.mesh;
   }
   /** What the draws of the fills of a shape are made from, and the bytes that they take more than the shape. */
@@ -357,6 +402,10 @@ export function wingBlend(hasTints) {
     const {kind, opacity, fillAlpha, matrix, clips, geometryIndex, regionIndex, materialIndex} = command;
     if (kind === 'barrier' || opacity === 0) return undefined;
     const {blend} = frame.materials[materialIndex];
+    if (blend === 'erase') return erases && ++erasers <= ERASERS ?
+      {kind:'rect', matrix, clips, rect:command.rect ?? outlineOf(frame.geometries[geometryIndex])} : undefined;
+    // Under the stage of a game with a world is the world, which is not known here.
+    if (frame.outputAlpha !== 'opaque') return undefined;
     if (blend !== 'normal') return hasTints && ADDS[blend] !== undefined ? command : undefined;
     const rect = command.rect ?? outlineOf(frame.geometries[geometryIndex]);
     if (shareOf(frame, matrix, rect) < LEAST) {
@@ -367,14 +416,14 @@ export function wingBlend(hasTints) {
     }
     if (kind === 'rect') return opacity * fillAlpha > 0 && opacity * fillAlpha < 1 ? command : undefined;
     const {source, builtin} = frame.pages[frame.regions[regionIndex].pageIndex], place = {kind:'rect', matrix, clips, rect};
-    if (builtin !== 'solid-white') return opacity < 1 && isImageData2D(source) ? place : undefined;
+    if (builtin !== 'solid-white') return (opacity < 1 || kind === 'mesh' && isFaded(frame.geometries[geometryIndex])) && isImageData2D(source) ? place : undefined;
     const shape = frame.geometries[geometryIndex], {mesh, most} = lit(shape);
     return most > 0 && (opacity * most < 1 || mesh !== shape) ? place : undefined;
   }
   function fill(frame, underOf) {
     if (frame === last) return result;
     last = frame;
-    const picker = pickerOf(frame);
+    const picker = pickerOf(frame), alone = erases && frame.outputAlpha !== 'opaque' ? erasedFrom(frame.commands, frame.materials) : 0;
     let {commands, geometries} = frame, groups = 0;
     frame.commands.forEach((command, i) => {
       const {kind, reason, opacity, geometryIndex, regionIndex, materialIndex} = command;
@@ -394,7 +443,7 @@ export function wingBlend(hasTints) {
       } else {
         const {packed, pageIndex} = frame.regions[regionIndex], {source, builtin} = frame.pages[pageIndex];
         if (builtin === 'solid-white') {
-          const shape = frame.geometries[geometryIndex], {mesh, most, main, isGradient} = lit(shape), whole = settle(frame, shape, opacity, ground);
+          const shape = frame.geometries[geometryIndex], {mesh, most, main, cut, isGradient} = lit(shape), whole = settle(shape, cut, opacity, ground);
           if (whole !== undefined) {
             if (geometries === frame.geometries) geometries = [...geometries];
             next = {...command, opacity:1, geometryIndex:geometries.push(whole) - 1};
@@ -406,6 +455,11 @@ export function wingBlend(hasTints) {
             under => ({opacity:Math.min(1, opacityInLight(main, opacity * most, under && meanOf(under)) / opacityInLight(main, most))}),
             (made, under, isEven) => isGradient ? undefined :
               partsFill(fillsOf(shape)?.map(part => ({...part, opacity:opacity * part.opacity})), under, isEven, shape));
+        } else if (kind === 'mesh' && isFaded(frame.geometries[geometryIndex]) && isImageData2D(source)) {
+          const shape = frame.geometries[geometryIndex], {light} = frame.materials[materialIndex];
+          const mean = meanOf(colourOf(source, shownBy(shape, packed))) * toCode(meanOf(light.slice(0, 3)));
+          if (geometries === frame.geometries) geometries = [...geometries];
+          next = {...command, opacity:1, geometryIndex:geometries.push(fade(shape, opacity, mean, ground && meanOf(ground.codes))) - 1};
         } else if (opacity < 1 && isImageData2D(source)) {
           const material = frame.materials[materialIndex], codes = colourOf(source, packed);
           next = again(command, source, ground, under => ({opacity:opacityInLight(
@@ -417,7 +471,7 @@ export function wingBlend(hasTints) {
         }
       }
       if (next === command) return;
-      if (groups === 0) picker.look(next);
+      if (groups === 0 && i >= alone) picker.look(next);
       if (commands === frame.commands) commands = [...commands];
       commands[i] = next;
     });
@@ -426,15 +480,17 @@ export function wingBlend(hasTints) {
     return result;
   }
   return Object.assign(frame => {
-    const isNew = frame !== last;
+    const isNew = frame !== given;
+    given = frame;
     if (isNew) serial++;
-    // Under the stage of a game with a world is the world, which is not known here.
-    const grounds = frame === last || frame.outputAlpha !== 'opaque' ? undefined : groundsOf(frame, command => placeOf(frame, command), toCode);
+    erasers = 0;
+    const isLooked = isNew && (frame.outputAlpha === 'opaque' || erases && frame.materials.some(({blend}) => blend === 'erase'));
+    const grounds = isLooked ? groundsOf(frame, command => placeOf(frame, command), toCode, erases) : undefined;
     const underOf = command => {
       const ground = grounds?.get(command), kept = small.get(command);
       return kept === undefined ? ground : kept.ground = ground ?? kept.ground;
     };
-    const whole = glow(fill(frame, underOf), underOf);
+    const whole = glow(fill(erase(frame, command => grounds?.get(command)), underOf), underOf);
     if (isNew && refused !== undefined) {
       const {draws, bytes} = sizeOf(whole);
       if (draws < SMALLER * refused.draws || bytes < SMALLER * refused.bytes) refused = undefined;

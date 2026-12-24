@@ -10,12 +10,28 @@ import {promisify} from 'node:util';
 import {exportProject} from '../android/player/export-project.mjs';
 const run=promisify(execFile);
 
-import {analyzeGameCapabilities, enforceGameCapabilities, readNativeCapabilityRequirements, readNativeFrameRate} from './game-capabilities.mjs';
+import {analyzeGameCapabilities, enforceGameCapabilities, readNativeCapabilityRequirements, readNativeFrameRate, readNativeSenses} from './game-capabilities.mjs';
 
 test('native frame-rate opt-in admits only supported integer requests',()=>{
   assert.equal(readNativeFrameRate(undefined),undefined);
   for(const rate of [30,60,90,120])assert.equal(readNativeFrameRate(rate),rate);
   for(const rate of [null,0,24,59.94,144,'60',[],{},true])assert.throws(()=>readNativeFrameRate(rate),/nativeFrameRate/);
+});
+test('a package asks for the senses that its game names, and gives a reason for the location',()=>{
+  assert.deepEqual(readNativeSenses({}),{senses:[]});
+  assert.deepEqual(readNativeSenses({nativeSenses:['motion','vibrate']}),{senses:['motion','vibrate']});
+  const {locationPurpose}=readNativeSenses({nativeSenses:['location']});
+  assert.match(locationPurpose,/位置.*location/);
+  assert.equal(readNativeSenses({nativeSenses:['location'],locationPurpose:'在图上标出您的位置'}).locationPurpose,'在图上标出您的位置');
+  for(const nativeSenses of [null,'motion',['camera'],['motion','motion']])assert.throws(()=>readNativeSenses({nativeSenses}),/nativeSenses/);
+  for(const purpose of ['',' ','a\nb','$(HOME)','x'.repeat(201),5])
+    assert.throws(()=>readNativeSenses({nativeSenses:['location'],locationPurpose:purpose}),/locationPurpose/);
+  assert.throws(()=>readNativeSenses({locationPurpose:'where you are'}),/needs location/);
+  const metafile={inputs:{}},required=['host.motion'];
+  for(const target of ['android','ios','harmonyos']){
+    assert.equal(analyzeGameCapabilities({target,required,metafile}).admitted,false,target);
+    assert.equal(analyzeGameCapabilities({target,required,metafile,senses:['motion']}).admitted,true,target);
+  }
 });
 test('window and keyboard availability belong only to the explicit standalone Android profile',()=>{
   const required=['host.windowControls','input.keyboard'],metafile={inputs:{'game.mjs':{imports:[]}}};
@@ -361,10 +377,10 @@ test('iOS exporter stages a canonical network profile only after explicit opt-in
 
 test('each source exporter declares the new pair of capabilities for affine native clipping',()=>{
   for(const target of ['android','ios','harmonyos','openharmony-api20']){
-    const report=analyzeGameCapabilities({target,required:['ui','ui.affineClip','ui.spineTintScreen'],metafile:{inputs:{}}});
+    const report=analyzeGameCapabilities({target,required:['ui','ui.affineClip','ui.spineTintScreen','ui.groupErase'],metafile:{inputs:{}}});
     assert.equal(report.admitted,true,target);
     assert.equal(report.profile.projectFrameVersion,8);
-    assert.equal(report.profile.projectTintVersion,1);
+    assert.equal(report.profile.projectTintVersion,2);
     assert.equal(report.profile.projectClipVersion,1);
   }
 });

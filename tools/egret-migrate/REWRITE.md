@@ -28,7 +28,7 @@ This is programming work. If your game only has to run again and will hardly cha
 | Egret 5 modules, 5.1.0 to 5.4.1 | `libs/modules` of the project. If the folder is missing, run `egret build -e` once or pass `--classic-modules <folder of an Egret 5 release>` |
 | TypeScript 5 | `typescript@5.9.3`, or `--typescript <module>` |
 | `playwright-core` and Chrome or Edge | To play the games, on a computer with a graphics device. `--executable` names another Chromium browser |
-| Egret Wing 1.7.0 or newer | [How to install it](https://github.com/cnedwin/Egret_rebuild#play-a-template-in-egret-wing) |
+| Egret Wing 1.8.0 or newer | [How to install it](https://github.com/cnedwin/Egret_rebuild#play-a-template-in-egret-wing) |
 
 ```sh
 npm install --save-dev @egret/migrate @egret/2d@7.5.0 typescript@5.9.3 playwright-core
@@ -129,12 +129,12 @@ export function toastSkin(ui: SkinUi, root: SkinBox) {
 
 ### See it in Wing
 
-The project runs on engine 7.5.0, and Wing 1.7.0 comes with 7.4.0. Let Wing fetch the engine before it opens the game:
+The project runs on engine 7.5.0, which Wing 1.8.0 comes with.
 
 1. Put the new folder under Git, and start Wing.
-2. On the project home (**项目主页**), choose one of Wing's own games and press **克隆为我的项目** (clone as my project).
-3. Open the engine menu beside the name of the project, choose 7.5.0 and wait for **已换用 7.5.0** (now on 7.5.0). If it is not in the list, press **刷新列表** (refresh). Wing keeps the engine for every project that asks for it.
-4. Go back to the project home and unfold **项目存放位置** (where projects are kept). Enter the folder of the new game under **打开电脑上已有的游戏文件夹** (open a game folder on this computer), and press **打开** (open). The folder stays where it is.
+2. On the project home (**项目主页**), unfold **项目存放位置** (where projects are kept). Enter the folder of the new game under **打开电脑上已有的游戏文件夹** (open a game folder on this computer), and press **打开** (open). The folder stays where it is.
+
+Wing 1.7.0 comes with engine 7.4.0. There, first choose one of Wing's own games on the project home and press **克隆为我的项目** (clone as my project). Open the engine menu beside the name of that project, choose 7.5.0 and wait for **已换用 7.5.0** (now on 7.5.0). Then open the new game.
 
 The first screen is a gallery of all interfaces. Turn it with the two buttons at its foot, and compare each interface with the pictures of the original.
 
@@ -160,7 +160,7 @@ root.own(on('quest', () => (listQuest.items = rows())));
 
 [The reference](skill/rewrite.md) has tables from the old code to the new, the rules of a Wing project, what the old engine really does, and a small common layer that runs. It is written for coding agents and serves people as well. To let an agent do the work, install the [skill](README.md#use-with-an-agent) and tell it which game to rewrite.
 
-Show the game in Wing's window only while it runs. When a file is half written and the stage reports an error, Wing 1.7.0 tries to repair the game by itself and may replace `game.mjs`; see [Questions](#questions).
+Show the game in Wing's window only while it runs. When a file is half written and the stage reports an error, Wing tries to repair the game by itself and may replace `game.mjs`; see [Questions](#questions).
 
 `design/ledger.json` keeps account. Say of each thing where it went:
 
@@ -212,11 +212,11 @@ The rewrite is drawn with WebGPU where the browser has it, and the report says a
 
 What you change in the layout is kept in `layout.json`, apart from the code, and holds in every export. It goes by the names of the views and their parts, so leave these as they are. A label with several styles in one text is changed in the code.
 
-Export the game from **发布与测试**: web pages, a single HTML file, or a WeChat mini-game. When the original shows the ranking of friends of WeChat, the new project has `src/kit/shared-canvas.ts` for it. The program that draws the ranking comes along as it is, from the project for WeChat beside the original to `minigame/openDataContext/`, and Wing puts it into its WeChat and Douyin packages by itself.
+Export the game from **发布与测试**: web pages, a single HTML file, a WeChat or Douyin mini-game, or an app for Android, iOS, HarmonyOS, Windows, macOS or Linux. When the original shows the ranking of friends of WeChat, the new project has `src/kit/shared-canvas.ts` for it. The program that draws the ranking comes along as it is, from the project for WeChat beside the original to `minigame/openDataContext/`, and Wing puts it into its WeChat and Douyin packages by itself.
 
 ## Limits
 
-- **Native apps.** The interfaces that come over are drawn with `createSkinUi`, which is new in Egret 7.5.0. Native apps for phones and computers do not have it yet.
+- **Apps for phones and computers.** Wing 1.8.0 packs them with RSDK 1.3.0 and desktop host 0.2.0, and the interfaces that come over look and work as in the web pages. A frame holds 8 effects or masks of any shape there, and words have their outline but no shadow. The [guide to packages](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/en/docs/wing-mobile-builds.md#2d-games-and-skin-interfaces-in-a-native-player) lists what else differs.
 - **Effects.** Custom shader filters have no counterpart in 2D and are made anew, from pictures for example. A frame takes 32 effects or masks of any shape. The reference names a way for each filter and mask.
 - **Not every pixel is equal.** Letters and soft edges are drawn by another engine. `close` allows for that. Where the original looks different each time it is played, as with sparks thrown at random, the report can only hold the new game to what two runs of the original have in common. Look at such pictures yourself.
 - **Borders given in code.** `rewrite` reads which borders the code gives a picture. Where the picture or the numbers are only known while the game runs, `design.md` names the line, and you write the borders.
@@ -230,11 +230,11 @@ A third game, an open source one with 13 interfaces, was rewritten with nothing 
 
 The conversion of interfaces was measured on 13 projects. In about 25,000 comparisons, nearly every part stood where the old engine puts it.
 
-All of this ran in Microsoft Edge on a Mac. Safari, Firefox and phones were not checked, and the WeChat package ran only in the test environment of Wing.
+The pictures were compared in Microsoft Edge on a Mac. The first two games were packed as apps too. They ran on a Galaxy Z Fold7 with Android 17, on an iPhone 15 Pro Max with iOS 27.2.1, and without a window on a Mac. The app for HarmonyOS was built and not run on a device. Safari and Firefox were not checked, and the WeChat package ran only in the test environment of Wing.
 
 ## Questions
 
-**Wing shows a game that I do not know, or the stage says that `createSkinUi` is missing.** The stage met an error, and Wing 1.7.0 replaced `game.mjs` with a small game of its own. Put its one line back, `import './src/main.ts';`, or take the file from Git. If the project ran on an engine before 7.5.0, choose 7.5.0 in the engine menu. Otherwise mend the file that has the error. Then open the project again.
+**Wing shows a game that I do not know, or the stage says that `createSkinUi` is missing.** The stage met an error, and Wing replaced `game.mjs` with a small game of its own. Put its one line back, `import './src/main.ts';`, or take the file from Git. If the project ran on an engine before 7.5.0, choose 7.5.0 in the engine menu. Otherwise mend the file that has the error. Then open the project again.
 
 **`review` ends with an error, but every picture is `same` or `close`.** The ledger still has gaps, or something other than a picture differs: a sound, a value, an error that only the new game reports, or steps that stopped on the way. The first lines of `review.txt` say which, and the gaps are listed further down.
 

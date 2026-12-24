@@ -6,7 +6,7 @@ import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { commitProjectSync, projectBytes, readProject } from './commit.mjs';
 
-const folders = ['src', 'tests', 'assets', 'types', '.wing/steps', '.wing/unread'];
+const folders = ['src', 'tests', 'assets', 'minigame', 'types', '.wing/steps', '.wing/unread'];
 const documents = [
   'game.mjs',
   'wing.game.json',
@@ -75,8 +75,9 @@ export function beginRegeneration(dir) {
       prepare(candidate) {
         const record = check();
         for (const name of base.keys()) {
-          // Keep the game's assets, its store settings and any custom TypeScript tooling.
-          if (!/^(?:assets\/|types\/|tsconfig\.json$|release\.json$)/.test(name)) continue;
+          // Keep the game's assets, its store settings, any custom TypeScript tooling, and the program that draws its
+          // ranking of friends, unless the new game brings one.
+          if (!/^(?:assets\/|minigame\/|types\/|tsconfig\.json$|release\.json$)/.test(name)) continue;
           const dest = path.join(candidate, name);
           fs.mkdirSync(path.dirname(dest), { recursive: true });
           fs.copyFileSync(path.join(dir, name), dest);

@@ -313,6 +313,26 @@ fn egr8_admits_screen_and_two_color_without_affine_or_effects(){
 }
 
 #[test]
+fn egr8_erasers_of_a_group_are_declared_apart_from_screen_and_two_colors(){
+    assert_eq!((egret_frame2d_project_tint_version(),frame::egret_renderer_project_tint_version()),(2,2));
+    let egr8=|records:&[Vec<u8>]|{
+        let mut bytes=packet(b"EGR8",records);bytes.splice(24..24,words([0,8]));bytes
+    };
+    let hole=tagged(4096,&quad());
+    let mut d=Decoder::new();
+    let modes=|d:&Decoder|unsafe{egret_frame2d_project_tint_modes(d.handle)};
+    assert_eq!(d.decode(&egr8(&[enter(),tagged(0,&quad()),hole.clone(),words([129])]),[16,8]),0);
+    assert_eq!(d.commands().iter().map(|c|(c.kind,c.policy)).collect::<Vec<_>>(),[(2,0),(0,0),(0,4096),(3,0)]);
+    assert_eq!(modes(&d),4);
+    let mut tinted=tagged(512|2048,&quad());
+    tinted.extend(words([0.8f32,0.7,0.6,0.5,0.1,0.2,0.3].map(f32::to_bits)));
+    assert_eq!(d.decode(&egr8(&[enter(),tinted,hole.clone(),words([129])]),[16,8]),0);
+    assert_eq!(modes(&d),7);
+    assert_eq!(d.decode(&egr8(&[hole]),[16,8]),1,"nothing under it but the stage");
+    assert_eq!((modes(&d),d.out.command_count),(0,0));
+}
+
+#[test]
 fn egr8_borrowed_dark_stream_and_materials_reset_on_failure_and_coexist_with_affine(){
     let mut q=tagged(256|512|2048,&quad());q.extend(words([1]));
     q.extend(words([0.8f32,0.7,0.6,0.5,0.1,0.2,0.3].map(f32::to_bits)));

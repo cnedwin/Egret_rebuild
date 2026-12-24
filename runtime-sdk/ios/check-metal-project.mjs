@@ -61,10 +61,10 @@ export async function writeFixtures(dir) {
   const base = {profile:'egret.shared-frame2d/1', colorRecipe:'egret.linear-srgb-pma/1',
     targetRepresentation:'egret.srgb-pma8-target/1',outputAlpha:'opaque',width:8,height:8,clearColor:0,
     clearAlpha:1,pages:[],regions:[],materials:[material]};
-  const add = (name,version,commands,overrides,probes,pages=[],physical) => {
+  const add = (name,version,commands,overrides,probes,pages=[],physical,options) => {
     const frame = {...base,...overrides,commands};
     const slots = new Map(frame.pages.filter(p=>!p.builtin).map(({source},i)=>[source,pages[i].slot]));
-    const packet = encodeProjectFrame(frame,cases.length,slots);
+    const packet = encodeProjectFrame(frame,cases.length,slots,options);
     assert.equal(Buffer.from(packet).toString('ascii',0,4),'EGR'+version,name);
     writeFileSync(join(dir,name+'.bin'),packet);
     cases.push({name,width:physical?.[0] ?? frame.width,height:physical?.[1] ?? frame.height,pages,probes});
@@ -160,6 +160,24 @@ export async function writeFixtures(dir) {
   add('maximum-outline',6,[enter(1,{glow:{...glow,kind:'outline',spread:16,knockout:true}}),
     solid(15,11,1,1,0xffffff),exit(1)],scaled,
     [rgb(28,6),rgb(29,6,255),rgb(46,22),rgb(63,39,255),rgb(64,39),rgb(29,40)],[],[96,48]);
+  // What erases leaves a part of its group, and shows as much of what is under the group: red under blue, by a rectangle,
+  // a faint one, a picture, a mesh from corner to corner, and a material whose colours have no part in it.
+  const byte = light => Math.round(255*encode(light)), left = part => [byte(part),0,byte(1-part)];
+  const wiping = [material,{...material,blend:'erase'},{...material,blend:'erase',light:[1,1,1,.5],dark:[.25,.5,.75]}];
+  writeFileSync(join(dir,'wipe.rgba'),Buffer.from([0,0,0,64,255,255,255,192]));
+  const corner = {...triangle,lightColors:[0,0,0,0, 0,0,0,1, 0,0,0,0]}, erase = {spineTintScreen:true,groupErase:true};
+  add('group-erase',8,[solid(0,0,8,8,0xff0000),enter(1),solid(0,0,8,8,0x0000ff),solid(1,1,2,2,0x00ff00,1),solid(4,1,2,2,0x00ff00,1,.5),
+    solid(2,2,1,1,0x00ff00),solid(1,5,2,2,0xffffff,2),{...image,rect:rect(5,5,2,1),materialIndex:1},exit(1)],
+    {pages:[{source:strip}],regions:[{...unit,packed:rect(0,0,2,1),logicalWidth:2}],materials:wiping},
+    [rgb(0,0,0,0,255),rgb(1,1,255),rgb(2,2,0,255),rgb(4,1,...left(.5),1),rgb(1,5,...left(.5),1),rgb(5,5,...left(64/255),1),rgb(6,5,...left(192/255),1),
+      rgb(7,7,0,0,255)],[{slot:2,w:2,h:1,file:'wipe.rgba'}],undefined,erase);
+  add('group-erase-mesh',8,[solid(0,0,8,8,0xff0000),enter(1),solid(0,0,8,8,0x0000ff),{...mesh,materialIndex:1},exit(1)],
+    {pages:[white],regions:[unit],geometries:[corner],materials:wiping},
+    [rgb(0,0,...left(.875),1),rgb(1,1,...left(.625),1),rgb(2,3,...left(.25),1),rgb(7,7,0,0,255)],[],undefined,erase);
+  // Each group loses what is erased from it alone, and then its effect is made of what it has left.
+  add('nested-group-erase',8,[solid(0,0,8,8,0xff0000),enter(1),solid(0,0,8,8,0xffffff),enter(2,{colorMatrix:greenToBlue}),solid(0,0,8,8,0x00ff00),
+    solid(2,2,4,4,0,1),exit(2),solid(3,3,1,1,0,1),exit(1)],{materials:wiping},
+    [rgb(0,0,0,0,255),rgb(2,2,255,255,255),rgb(3,3,255),rgb(5,5,255,255,255),rgb(6,6,0,0,255)],[],undefined,erase);
   // Drive the public display list through two captures; the parent's offset shadow samples the child's blurred alpha.
   const engine = await createEngine({host:captureHost()}), scope = engine.createScope();
   try {

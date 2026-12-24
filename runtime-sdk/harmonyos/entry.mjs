@@ -13,6 +13,8 @@ const session = createHarmonySession(openGame, manifest, globalThis.EgretHarmony
       globalThis.EgretHarmonyViewportVersion === 1,
     // An older host has an editor that shows a password.
     textEditorPassword:globalThis.EgretHarmonyTextEditorPasswordVersion === 1,
+    // The names of what the phone has for this game. An older host has none.
+    senses:globalThis.EgretHarmonySenses,
     projectFrameVersion:globalThis.EgretHarmonyProjectFrameVersion,projectClipVersion:globalThis.EgretHarmonyProjectClipVersion,projectTintVersion:globalThis.EgretHarmonyProjectTintVersion,alphaMask:Number.isInteger(globalThis.EgretHarmonyProjectMaskVersion) && globalThis.EgretHarmonyProjectMaskVersion>=1,advancedWorld3D:typeof EGRET_HARMONY_ADVANCED_WORLD3D !== 'undefined' && EGRET_HARMONY_ADVANCED_WORLD3D,
     instancedWorld3D:Number.isInteger(globalThis.EgretHarmonyWorldInstancingVersion) && globalThis.EgretHarmonyWorldInstancingVersion>=1,
     mixedWorld3D:Number.isInteger(globalThis.EgretHarmonyWorldMixedMaterialsVersion) && globalThis.EgretHarmonyWorldMixedMaterialsVersion>=1,
@@ -69,6 +71,8 @@ globalThis.EgretHarmonyEditorResult = (id, confirmed, text) => session.editorRes
 globalThis.EgretHarmonyEditorEvent = (id,type,text) => session.editorEvent(id,type,text);
 globalThis.EgretHarmonyNetworkRequests = () => JSON.stringify(session.networkRequests());
 globalThis.EgretHarmonyNetworkResult = (id, ok, text) => session.networkResult(id, ok, text);
+globalThis.EgretHarmonySenseRequests = () => JSON.stringify(session.senseRequests());
+globalThis.EgretHarmonySenseResult = (id, ok, text) => session.senseResult(id, ok, text);
 globalThis.EgretHarmonyProgramRequests = () => session.programRequests();
 globalThis.EgretHarmonyProgramResult = (id,count) => session.programResult(id,count);
 globalThis.EgretHarmonyLayerRequests = () => session.layerRequests();
@@ -83,6 +87,8 @@ globalThis.EgretHarmonyViewport = (revision, pixelWidth, pixelHeight, pixelRatio
   revision, width: pixelWidth / pixelRatio, height: pixelHeight / pixelRatio, pixelWidth, pixelHeight, pixelRatio,
   insets: { left: left / pixelRatio, top: top / pixelRatio, right: right / pixelRatio, bottom: bottom / pixelRatio }
 });
+// How many pixels the game leaves free on each side of its page, when that has changed.
+globalThis.EgretHarmonyPlace = () => session.place();
 globalThis.EgretHarmonyPointer = (phase, id, x, y) => session.pointer(phase, id, x, y);
 globalThis.EgretHarmonyCancel = () => session.cancelPointers();
 globalThis.EgretHarmonyPause = () => session.pause();

@@ -71,8 +71,8 @@ test('Android app generation respects explicit project orientation and keeps the
   const create = (layout, out) => run(process.execPath, [fileURLToPath(new URL('./create-app.mjs', import.meta.url)),
     '--project', project, '--aar', aar, '--esbuild', process.env.EGRET_PLAYER_ESBUILD,
     '--id', 'org.example.game', '--layout', layout, '--out', out]);
-  const describe = orientation => writeFile(path.join(project, 'project.json'), JSON.stringify({
-    width: 864, height: 540, entry: 'index.html', pages: [], orientation
+  const describe = (orientation, more) => writeFile(path.join(project, 'project.json'), JSON.stringify({
+    width: 864, height: 540, entry: 'index.html', pages: [], orientation, ...more
   }));
   for (const [layout, orientation, expected] of [
     ['standalone', 'landscape', 'sensorLandscape'],
@@ -96,6 +96,21 @@ test('Android app generation respects explicit project orientation and keeps the
       assert.match(activity, /loading\.setClickable\(false\)/);
     }
   }
+  // The app asks the system for what the game uses of the phone, and for no more. The motion needs no permission.
+  for (const [nativeSenses, permissions, features] of [
+    [undefined, [], []], [['motion'], [], []], [['vibrate', 'motion'], ['VIBRATE'], []],
+    [['location'], ['ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION'], ['location', 'location.gps']]
+  ]) {
+    const output = path.join(dir, 'app-' + (nativeSenses?.join('-') ?? 'none'));
+    await describe('portrait', {nativeSenses});
+    await create('standalone', output);
+    const manifest = await readFile(path.join(output, 'src/main/AndroidManifest.xml'), 'utf8');
+    assert.deepEqual(Array.from(manifest.matchAll(/<uses-permission android:name="android\.permission\.([A-Z_]+)"\/>/g), match => match[1]), permissions);
+    assert.deepEqual(Array.from(manifest.matchAll(/<uses-feature android:name="android\.hardware\.([a-z.]+)" android:required="false"\/>/g), match => match[1]), features);
+    assert.equal((manifest.match(/<uses-/g) ?? []).length, permissions.length + features.length);
+  }
+  await describe('portrait', {nativeSenses: ['camera']});
+  await assert.rejects(create('standalone', path.join(dir, 'app-camera')), /vibrate, motion and location/);
   await describe('horizontal');
   const rejected = path.join(dir, 'unpublished-app');
   await assert.rejects(create('standalone', rejected), /Project orientation must be landscape or portrait/);

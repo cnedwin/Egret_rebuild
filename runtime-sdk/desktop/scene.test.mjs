@@ -20,7 +20,7 @@ async function open(start, {bridge = {}, size = design, fills = false} = {}) {
   };
   draws(host);
   const native = {
-    projectFrameVersion: () => 8, projectMaskVersion: () => 1, projectClipVersion: () => 1, projectTintVersion: () => 1,
+    projectFrameVersion: () => 8, projectMaskVersion: () => 1, projectClipVersion: () => 1, projectTintVersion: () => 2,
     upload(slot) { pages.add(slot); return true; }, release: slot => pages.delete(slot),
     ready(width, height) { calls.push(['ready', width, height]); },
     setCursor(name) { calls.push(['cursor', name]); }, ...bridge

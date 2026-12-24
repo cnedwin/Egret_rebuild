@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: Apache-2.0
+// What a game asks of its phone: to vibrate, how it is held and moves, and where it is. The native host hands the
+// questions over frame by frame. SenseList has the senses that the game uses, and no package has the code of another.
+
+/** Answers a question of the game by its number, with JSON or with what went wrong. */
+export type SenseReply = (request: number, ok: boolean, text: string) => void;
+
+export interface SenseQuestion {
+  /** Milliseconds to vibrate, to pause, to vibrate and so on. */
+  pattern?: number[];
+  orientation?: boolean;
+  motion?: boolean;
+  permission?: boolean;
+  highAccuracy?: boolean;
+  /** The number of the last answer that the game has. It begins with none. */
+  after?: number;
+  stop?: boolean;
+}
+export interface PhoneSense {
+  readonly name: string;
+  ask(request: number, question: SenseQuestion): void;
+  cancel(request: number): void;
+  /** Rests until the next question, as the page is away or gone. */
+  stop(): void;
+}
+export interface SenseAnswer {
+  at: number;
+}
+interface SenseJob {
+  id: number;
+  action?: string;
+  json?: string;
+  cancel?: boolean;
+}
+
+/** Answers with the newest that a sense has, as soon as that is newer than what the game has. */
+export class SenseFeed {
+  private readonly reply: SenseReply;
+  private newest: SenseAnswer | undefined = undefined;
+  private count: number = 0;
+  private request: number = 0;
+  private after: number = 0;
+
+  constructor(reply: SenseReply) { this.reply = reply; }
+  answer(request: number, after: number): void {
+    this.request = request;
+    this.after = after;
+    this.tell();
+  }
+  publish(answer: SenseAnswer): void {
+    answer.at = ++this.count;
+    this.newest = answer;
+    this.tell();
+  }
+  cancel(request: number): void { if (this.request === request) this.request = 0; }
+  clear(): void {
+    this.newest = undefined;
+    this.request = 0;
+  }
+  private tell(): void {
+    const request = this.request;
+    if (request === 0 || this.newest === undefined || this.count <= this.after) return;
+    this.request = 0;
+    this.reply(request, true, JSON.stringify(this.newest));
+  }
+}
+
+export class PhoneSenses {
+  /** What the script may offer to the game. */
+  readonly names: string;
+  private readonly senses: PhoneSense[];
+  private readonly reply: SenseReply;
+
+  constructor(senses: PhoneSense[], reply: SenseReply) {
+    this.senses = senses;
+    this.reply = reply;
+    this.names = senses.map((sense: PhoneSense) => sense.name).join(' ');
+  }
+  dispatch(json: string): void {
+    const jobs: SenseJob[] = JSON.parse(json) as SenseJob[];
+    for (const job of jobs) {
+      if (job.cancel === true) {
+        for (const sense of this.senses) sense.cancel(job.id);
+        continue;
+      }
+      const sense = this.senses.find((sense: PhoneSense) => 'egret.' + sense.name === job.action);
+      if (sense === undefined || job.json === undefined) this.reply(job.id, false, 'Invalid question to a sense');
+      else sense.ask(job.id, JSON.parse(job.json) as SenseQuestion);
+    }
+  }
+  stop(): void { for (const sense of this.senses) sense.stop(); }
+}

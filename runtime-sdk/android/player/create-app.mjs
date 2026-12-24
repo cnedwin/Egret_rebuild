@@ -19,6 +19,15 @@ if (!out || !project || !aar || !esbuild || !/^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_
 }
 if (layout !== 'standalone' && layout !== 'embedded') throw new Error('Expected standalone or embedded layout');
 const activity = layout === 'standalone' ? 'GameActivity' : 'LibraryActivity';
+const sensePermissions = {
+  vibrate: ['    <uses-permission android:name="android.permission.VIBRATE"/>'],
+  location: [
+    '    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>',
+    '    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>',
+    '    <uses-feature android:name="android.hardware.location" android:required="false"/>',
+    '    <uses-feature android:name="android.hardware.location.gps" android:required="false"/>'
+  ]
+};
 const destination = path.resolve(out);
 try { await lstat(destination); throw new Error('Use a new destination'); }
 catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -40,7 +49,7 @@ try {
   await stageAndroidLibraries(work, values.channel);
   if (values.network !== undefined) await installPlayerNetwork(work, activity, values.network);
   await writeAppResources(work, values);
-  const {orientation,nativeWindowControls} = await exportProject(project, path.join(source, 'assets/game'), esbuild,
+  const {orientation,nativeWindowControls,nativeSenses = []} = await exportProject(project, path.join(source, 'assets/game'), esbuild,
     {verifyDeliveryInputs: values['verify-delivery-inputs'], capabilityReport:values['capability-report'],
       networkEnabled:values.network !== undefined, sourcemap:values.sourcemap});
   if(nativeWindowControls&&layout!=='standalone')throw Error('nativeWindowControls requires a standalone app');
@@ -54,6 +63,8 @@ try {
     '<?xml version="1.0" encoding="utf-8"?>',
     '<manifest xmlns:android="http://schemas.android.com/apk/res/android">',
     ...(values.network === undefined ? [] : ['    <uses-permission android:name="android.permission.INTERNET"/>']),
+    // Only what the game asks of the phone. A phone without it can still install the game.
+    ...nativeSenses.flatMap(sense => sensePermissions[sense] ?? []),
     '    <application android:label="@string/egret_app_name"',
     // Android 16 applies explicit game orientations on large screens according to app category.
     ...(screenOrientation ? ['        android:appCategory="game"'] : []),

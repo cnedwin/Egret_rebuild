@@ -123,6 +123,8 @@ node build.mjs --hap --sdk /path/to/public-sdk
 
 在 `project.json` 里写 `"dynamicViewport": true`，游戏就会占满整个窗口，不再按舞台比例居中留边。应用会收起系统栏，页面铺到系统栏下面。页面测量绘制表面的大小，以及系统栏、挖孔和导航条盖住的部分；游戏打开时就能从 `host.viewport.current` 读到这些数值，单位是屏幕单位（vp）。窗口大小变化时（例如展开折叠屏、分屏），游戏在下一帧之前通过 `resize(viewport)` 得到新的数值。游戏还没有按新大小画出画面时，落在上面的触摸会被丢弃。游戏需要提供的接口与 [Android 播放器](../../knowledge-base/Cns/docs/runtime-sdk-android-parity.md)的同名选项相同。Wing 游戏自带这些接口，写了 `fit` 就会占满窗口。
 
+游戏可以用 `host.viewport.cover({whole, color, shape})` 只占窗口的一部分。`whole` 为假时，画面避开被盖住的部分；窗口方向与 `shape`（带 `width` 和 `height`）相反时，画面保持 `shape` 的比例。`host.viewport.current` 立即变成这一部分的大小，页面把绘制表面移到那里，周围填 `color`（写成 `0xrrggbb`）。Wing 游戏按网页的 `viewport` meta 标签和 `orientation` 自动这样做。
+
 ```sh
 node --test runtime-sdk/harmonyos/viewport.test.mjs
 ```

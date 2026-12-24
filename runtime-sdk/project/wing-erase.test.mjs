@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: Apache-2.0
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {copyImageData2DPixels,createImageData2D} from '@egret/engine';
+import {design,draws,encode,fixture,renderer} from './wing-session.fixture.mjs';
+import {wingBlend} from './wing-blend.mjs';
+import {erasedInLight,isWipe} from './wing-erase.mjs';
+import {opacityInLight,toCode,toLight} from './wing-glow.mjs';
+
+const codes = color => [color>>>16,color>>>8&255,color&255].map(value=>value/255);
+const PLAIN = [1,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,1,0];
+/** A disc of 64 dots whose opacity goes from all in the middle to nothing at its edge. */
+const dot = createImageData2D({width:64,height:64,pixels:Uint8Array.from({length:4*64*64},(_,i)=>i%4<3 ? 255 :
+  Math.round(255*Math.max(0,1-Math.hypot((i>>2)%64-31.5,(i>>8)-31.5)/32)))});
+
+/** A game whose colours are mixed by their codes, as in a page, or as it draws them where `isRaw`. */
+async function open(build,{isRaw=false,isOld=false}={}) {
+  const {host,open:start,elapse} = fixture('2d',async({play,egret})=>{
+    await play({...design,blendSpace:isRaw ? 'linear' : 'srgb',setup:game=>build({game,egret,
+      eraser:egret.createSharedMaterial2D({filter:'linear-srgb',blend:'erase'}),
+      add(layer,draw){const made = new egret.Sprite();draw?.(made.graphics);layer.addChild(made);return made;}})});
+  });
+  host.images.decode = async()=>dot;
+  draws(host);
+  if (isOld) host.sharedGameCapabilities = host.sharedGameCapabilities.filter(name=>name!=='ui.groupErase');
+  const session = await start();
+  let tick = 0;
+  return {session,frame(){elapse(20);encode(session,++tick,{...renderer,groupErase:!isOld});return session.capture(tick);},
+    async [Symbol.asyncDispose](){await session.close();}};
+}
+/** The third frame of a game, by which it knows what stays. */
+async function still(build,options) {
+  await using view = await open(build,options);
+  view.frame();view.frame();
+  return view.frame();
+}
+
+/**
+ * What is at a point of the stage: its three codes, how much covers it, and how much each group of an effect did. The
+ * colours are mixed as light, as a player does, or by their codes as a page does.
+ */
+function seen({commands,materials,geometries,regions,pages,clearColor,clearAlpha=1},x,y,isPage) {
+  const to = isPage ? toCode : light=>light, covers = [];
+  const planes = [[...codes(clearColor).map(code=>(isPage ? code : toLight(code))*clearAlpha),clearAlpha]];
+  function draw({materialIndex,opacity},[red,green,blue,alpha]) {
+    const {blend,light} = materials[materialIndex], part = Math.min(1,alpha*light[3]*opacity), own = [red*light[0],green*light[1],blue*light[2]].map(value=>to(value)*part);
+    planes.push(planes.pop().map((under,i)=>(blend==='erase' ? 0 : i===3 ? part : own[i])+under*(1-part)));
+  }
+  for (const command of commands) {
+    const {kind,reason,rect,matrix:m,regionIndex,geometryIndex,fillColor,fillAlpha} = command;
+    if (kind==='barrier') {
+      if (reason==='effect-enter') planes.push([0,0,0,0]);
+      else if (reason==='effect-exit') {
+        const group = planes.pop(), under = planes.pop();
+        covers.push(group[3]);
+        planes.push(under.map((value,i)=>group[i]+value*(1-group[3])));
+      }
+      continue;
+    }
+    const area = m.a*m.d-m.b*m.c, u = (m.d*(x-m.tx)-m.c*(y-m.ty))/area, v = (m.a*(y-m.ty)-m.b*(x-m.tx))/area;
+    const isIn = rect && u>rect.x && v>rect.y && u<rect.x+rect.width && v<rect.y+rect.height;
+    if (kind==='rect' && isIn) draw(command,[...codes(fillColor).map(toLight),fillAlpha]);
+    if (kind==='image' && isIn) {
+      const {packed,pageIndex} = regions[regionIndex], {source} = pages[pageIndex], place = (at,start,size,first,count)=>first+Math.floor((at-start)/size*count);
+      const at = 4*(place(v,rect.y,rect.height,packed.y,packed.height)*source.width+place(u,rect.x,rect.width,packed.x,packed.width));
+      draw(command,[...copyImageData2DPixels(source).subarray(at,at+4)].map((value,i)=>i===3 ? value/255 : toLight(value/255)));
+    }
+    if (kind!=='mesh') continue;
+    const {positions:p,indices,lightColors:c} = geometries[geometryIndex];
+    for (let i=0;i<indices.length;i+=3) {
+      const [a,b,d] = indices.subarray(i,i+3), all = (p[2*b]-p[2*a])*(p[2*d+1]-p[2*a+1])-(p[2*d]-p[2*a])*(p[2*b+1]-p[2*a+1]);
+      const f = ((p[2*b]-u)*(p[2*d+1]-v)-(p[2*d]-u)*(p[2*b+1]-v))/all, g = ((p[2*d]-u)*(p[2*a+1]-v)-(p[2*a]-u)*(p[2*d+1]-v))/all;
+      if (all!==0&&Math.min(f,g,1-f-g)>=0) draw(command,[0,1,2,3].map(j=>f*c[4*a+j]+g*c[4*b+j]+(1-f-g)*c[4*d+j]));
+    }
+  }
+  const [red,green,blue,cover] = planes[0];
+  return {codes:[red,green,blue].map(value=>255*(isPage ? value : toCode(value))),cover,covers};
+}
+const apart = (one,other)=>Math.max(...one.map((value,i)=>Math.abs(value-other[i])));
+/** Places all over the stage, none of them on a line between two dots. */
+const places = Array.from({length:32*20},(_,i)=>[i%32*10+3.37,Math.floor(i/32)*10+4.61]);
+
+/** What games erase with: a hole with a soft edge, one with four rims, a faint one, one that fades in from the side, and a picture. */
+const erasers = {
+  round(graphics) {
+    const stops = [{offset:0,color:0,alpha:1},{offset:.77,color:0,alpha:.9},{offset:1,color:0,alpha:0}];
+    graphics.beginRadialGradientFill(160,100,90,stops).drawCircle(160,100,90).beginFill(0).drawCircle(160,100,66);
+  },
+  rims(graphics) {
+    for (const out of [36,27,18,9]) graphics.beginFill(0,.24).drawRoundRect(80-out,60-out,160+2*out,80+2*out,40+2*out,40+2*out);
+    graphics.beginFill(0).drawRoundRect(80,60,160,80,36,36);
+  },
+  faint(graphics) {graphics.beginFill(0,.5).drawRect(60,40,200,120);},
+  side(graphics) {graphics.beginLinearGradientFill(40,0,280,0,[{offset:0,color:0,alpha:0},{offset:1,color:0,alpha:1}]).drawRect(40,30,240,140);},
+  picture() {}
+};
+/** A veil in a group with one of them, over a ground. */
+const scene = (ground,color,opacity,name,alpha=1)=>async({game,egret,eraser,add})=>{
+  add(game.ui,graphics=>graphics.beginFill(ground).drawRect(0,0,320,200));
+  const dim = add(game.ui,graphics=>graphics.beginFill(color,opacity).drawRect(0,0,320,200)), hole = add(dim,erasers[name]);
+  dim.renderEffect = {colorMatrix:PLAIN};
+  hole.sharedMaterial = eraser;
+  hole.alpha = alpha;
+  if (name!=='picture') return;
+  const made = hole.addChild(new egret.Bitmap(await game.browser.loadTexture('assets/a.png')));
+  [made.x,made.y,made.scaleX,made.scaleY] = [60,20,2.5,2.5];
+  made.sharedMaterial = eraser;
+};
+
+test('what a player erases leaves the opacity that a fill of what is left has there',()=>{
+  for (const mean of [0,.17,.5,.8,1]) for (const cover of [.25,.5,.72,1]) {
+    assert.deepEqual([erasedInLight(mean,cover,0),erasedInLight(mean,cover,1)],[0,1]);
+    let before = 0;
+    for (let part=.1;part<1;part+=.1) {
+      const taken = erasedInLight(mean,cover,part), left = opacityInLight(mean,cover)*(1-taken);
+      assert.ok(Math.abs(left-opacityInLight(mean,cover*(1-part)))<1e-9&&taken>before,[mean,cover,part].join());
+      before = taken;
+    }
+  }
+  // A black veil lets more light through than the part that a page takes from it, and a white one less.
+  assert.ok(erasedInLight(0,1,.5)<.25&&erasedInLight(1,1,.5)>.65);
+  assert.equal(erasedInLight(.5,0,.3),.3);
+});
+
+test('what is left of a group under each kind of eraser covers as much in a player as a fill of what is left in a page',async()=>{
+  for (const [color,opacity] of [[0x1d3532,.72],[0xffffff,1],[0,.5],[0x808080,1]]) for (const name of Object.keys(erasers)) for (const alpha of [1,.6]) {
+    const build = scene(0x808080,color,opacity,name,alpha), label = [color.toString(16),opacity,name,alpha].join();
+    const page = await still(build,{isRaw:true}), player = await still(build), mean = codes(color).reduce((sum,code)=>sum+code)/3;
+    // A faint eraser takes parts of what its corners do.
+    const far = alpha===1 ? .04 : .08;
+    let most = 0, before = 0, touched = 0;
+    for (const [x,y] of places) {
+      const [cover] = seen(page,x,y,true).covers, left = opacityInLight(mean,cover);
+      most = Math.max(most,Math.abs(seen(player,x,y,false).covers[0]-left));
+      // The same part taken from light.
+      before = Math.max(before,Math.abs(opacityInLight(mean,opacity)*cover/opacity-left));
+      if (cover<.99*opacity) touched++;
+    }
+    assert.ok(touched>100,label);
+    assert.ok(most<far,[label,most].join());
+    if (mean<.2) assert.ok(before>.05&&most<.5*before,[label,most,before].join());
+  }
+});
+
+test('a hole in a veil looks in a player as in a page: bright in it, and dim beside it up to what a fill in a group is off',async()=>{
+  for (const ground of [0x203040,0x808080,0xffffff]) for (const name of ['round','rims','side','picture']) {
+    const build = scene(ground,0x1d3532,.72,name), page = await still(build,{isRaw:true}), player = await still(build);
+    const beside = apart(seen(page,5.3,5.7,true).codes,seen(player,5.3,5.7,false).codes);
+    for (const [x,y] of places) {
+      const [wanted,shown] = [seen(page,x,y,true),seen(player,x,y,false)];
+      assert.ok(apart(wanted.codes,shown.codes)<beside+5,[ground.toString(16),name,x,y,wanted.codes,shown.codes].join());
+      if (wanted.covers[0]<.001) assert.ok(apart(wanted.codes,shown.codes)<1.5,[name,x,y].join());
+    }
+  }
+});
+
+test('a frame at rest has the same draws and pictures again, and a player without such draws has none of them',async()=>{
+  await using view = await open(scene(0x808080,0x1d3532,.72,'picture'));
+  view.frame();view.frame();
+  const first = view.frame(), next = view.frame(), wiping = ({commands,materials})=>commands.filter(({kind,materialIndex})=>kind!=='barrier'&&materials[materialIndex].blend==='erase');
+  assert.equal(wiping(first).length,1);
+  assert.equal(wiping(next)[0],wiping(first)[0]);
+  const sourceOf = frame=>frame.pages[frame.regions[wiping(frame)[0].regionIndex].pageIndex].source;
+  assert.equal(sourceOf(next),sourceOf(first));
+  // Its dots take away what a page does already, so the player gets them as they are.
+  assert.ok(isWipe(sourceOf(first)));
+  const given = view.session.currentPages().find(({source})=>source===sourceOf(first));
+  assert.deepEqual(given.pixels(),copyImageData2DPixels(sourceOf(first)));
+  assert.deepEqual([sourceOf(first).width,sourceOf(first).height],[64,64]);
+  const old = await still(scene(0x808080,0x1d3532,.72,'round'),{isOld:true});
+  assert.equal(wiping(old).length,0);
+  assert.ok(seen(old,160.3,100.7,false).covers[0]>.7);
+});
+
+test('what is drawn over a hole is told with the ground that shows through it, and beside it with the veil',async()=>{
+  for (const [x,ground] of [[145,0xe8e0c8],[4,undefined]]) {
+    const build = async all=>{
+      await scene(0xe8e0c8,0x080a1a,.9,'faint')(all);
+      all.add(all.game.ui.getChildAt(1),undefined);
+      // The hole of this one takes all, and a pale fill lies over it.
+      const {game,add,eraser} = all, dim = add(game.ui,graphics=>graphics.beginFill(0x080a1a,.9).drawRect(0,0,320,200)), hole = add(dim,erasers.rims);
+      dim.renderEffect = {colorMatrix:PLAIN};
+      hole.sharedMaterial = eraser;
+      game.ui.getChildAt(1).visible = false;
+      add(game.ui,graphics=>graphics.beginFill(0x5b8db8,.5).drawRect(x,90,24,24));
+    };
+    const page = await still(build,{isRaw:true}), player = await still(build), at = [x+12.3,101.7];
+    if (ground!==undefined) assert.ok(apart(seen(page,...at,true).codes,codes(ground).map((code,i)=>127.5*(code+codes(0x5b8db8)[i])))<1e-3);
+    // The veil under the other one is not quite as in a page, and the fill is as right as what is under it.
+    assert.ok(apart(seen(page,...at,true).codes,seen(player,...at,false).codes)<(ground===undefined ? 12 : 2),
+      [x,seen(page,...at,true).codes,seen(player,...at,false).codes].join());
+  }
+});
+
+test('over a world the stage is a group of its own, and what erases from it is told as in one',async()=>{
+  const build = ({game,eraser,add})=>{
+    add(game.ui,graphics=>graphics.beginFill(0x1d3532,.72).drawRect(0,0,320,200));
+    add(game.ui,erasers.faint).sharedMaterial = eraser;
+  };
+  const raw = {...await still(build,{isRaw:true}),clearAlpha:0,outputAlpha:'premultiplied'}, {commands,materials} = raw;
+  // On a stage that nothing is under, what erases was made the background. It erases again here.
+  const [veil,hole] = commands.filter(({kind})=>kind!=='barrier'), frame = ()=>({...raw,commands:[...commands],
+    materials:materials.map((material,i)=>i===hole.materialIndex ? {...material,blend:'erase',light:[1,1,1,1]} : material)});
+  assert.notEqual(veil.materialIndex,hole.materialIndex);
+  const blend = wingBlend(true,true), mean = codes(0x1d3532).reduce((sum,code)=>sum+code)/3, coverOf = frame=>seen(frame,160.3,100.7,false).cover;
+  // Shapes are known once they come again.
+  blend(frame());
+  assert.ok(Math.abs(seen(frame(),160.3,100.7,true).cover-.36)<1e-6);
+  assert.ok(Math.abs(coverOf(blend(frame()))-opacityInLight(mean,.36))<.02,String(coverOf(blend(frame()))));
+  // A player that has no such draws gets this one as it is, and leaves it out.
+  assert.equal(wingBlend(true)(frame()).commands.at(-1),hole);
+  // All that is in that group is one draw each, as in others. What is drawn after it has two over the world.
+  const blends = frame=>frame.commands.map(({kind,materialIndex})=>kind==='barrier' ? kind : frame.materials[materialIndex].blend);
+  assert.deepEqual(blends(blend(frame())),['normal','erase']);
+  assert.deepEqual(blends(blend({...frame(),commands:[...commands,{...veil}]})),['normal','erase','multiply-factor','add-accumulate']);
+});

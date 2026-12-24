@@ -124,7 +124,8 @@ export function wingBakes({publish, hasRoom, density}) {
   function isShape(frame, {kind, materialIndex, regionIndex}) {
     if (kind !== 'mesh' || frame.pages[frame.regions[regionIndex].pageIndex].builtin !== 'solid-white') return false;
     const {blend, dark} = frame.materials[materialIndex];
-    return blend === 'normal' && dark[0] === 0 && dark[1] === 0 && dark[2] === 0;
+    // What two triangles of a shape erase one after the other is what their opacities cover together.
+    return (blend === 'normal' || blend === 'erase') && dark[0] === 0 && dark[1] === 0 && dark[2] === 0;
   }
   /** The picture of a shape, as long as its page is there. */
   function pictureOf(mesh) {

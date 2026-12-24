@@ -5,7 +5,7 @@ import plistlib
 import re
 import subprocess
 
-from ios_privacy import inspect_privacy, validate_manifest
+from ios_privacy import inspect_privacy, uses_location, validate_manifest
 
 MANIFEST = "PrivacyInfo.xcprivacy"
 
@@ -119,10 +119,16 @@ def inspect_release(app):
     sdk = re.fullmatch(r"iphoneos(\d+)(?:\.\d+)*", str(info.get("DTSDKName", "")))
     # Local minimum for the current release kit. Apple can change its admission rules.
     require(sdk and int(sdk[1]) >= 26, "sdk", "Build with an iPhoneOS 26 or newer SDK.")
+    # Apple refuses an app that can ask for the place of its phone and does not say why, and asks about words that it does not need.
+    purpose = info.get("NSLocationWhenInUseUsageDescription")
+    require(bool(purpose) == uses_location(app, info), "location-purpose",
+            "State why the game asks for the location in NSLocationWhenInUseUsageDescription, and only for a game that does.")
     require(not any(path.suffix.lower() in {".app", ".appex"} for path in app.rglob("*")),
             "nested-app", "This export route verifies one host only. Review nested targets separately.")
     require(not any(path.suffix.lower() in {".map", ".dsym", ".p8", ".p12", ".xctest"} for path in app.rglob("*")),
             "private-files", "Remove debugging, signing or test files from the app.")
     return {"ok": not issues, "status": "blocked" if issues else "pass", "issues": issues,
             "privacy": privacy, "sdk": info.get("DTSDKName"), "appleValidated": False,
-            "manualReview": ["privacy purposes and data use", "content rights", "export compliance", "store metadata"]}
+            "manualReview": ["privacy purposes and data use", "content rights", "export compliance", "store metadata",
+                             *(["location: declare PreciseLocation or CoarseLocation if the game sends it from the phone"]
+                               if purpose else [])]}

@@ -38,6 +38,7 @@ import { bonesModules, projectUsesBones } from './playable-bundle.mjs';
 import { SPINE_LICENSE_FILE, projectUsesSpine, spineLicense, spineRuntimeFiles } from './spine-runtime.mjs';
 import { engineVersionOfDir } from './engine-versions.mjs';
 import { projectFile } from './project-modules.mjs';
+import { sensesOf } from './native-project.mjs';
 import { referenceGuard, withoutPictures } from './design-folder.mjs';
 import {
   codeFacts,
@@ -609,10 +610,35 @@ function wechatRealm(root, api, key) {
   return host;
 }
 
-function scopedWechatScript(source, scope, platform) {
+/** A platform shows up to 30 characters of why a game asks for the location. */
+function locationReason({ locationPurpose }) {
+  const isShort = typeof locationPurpose === 'string' && locationPurpose && [...locationPurpose].length <= 30;
+  return isShort ? locationPurpose : '只在需要位置的玩法里读取您的位置';
+}
+
+/** What a game asks of its phone by the names of a page. The vibration is part of every mini-game. */
+const miniGameSenses = code =>
+  /device(?:orientation|motion)|geolocation/.test(code) ? sensesOf(code).filter(name => name !== 'vibrate') : [];
+
+function connectSenses(names, api) {
+  if (!names.length) return '';
+  const { text } = buildSync({
+    entryPoints: [path.join(import.meta.dirname, 'weapp-senses.mjs')],
+    bundle: true,
+    write: false,
+    format: 'iife',
+    globalName: 'wingSenses',
+    // These are the ones of the adapter: a mini-game has none, or another.
+    define: { AbortController: 'globalThis.AbortController', performance: 'globalThis.performance' }
+  }).outputFiles[0];
+  return `\n(function() {\n${text}wingSenses.connectSenses(${api}, globalThis, ${JSON.stringify(names)});\n})();`;
+}
+
+function scopedWechatScript(source, scope, platform, senses = []) {
   // The IDE's ambient OffscreenCanvas rejects host ImageBitmaps.
   // Out-of-realm raster work must use the game document's tt-backed canvas.
   const names =
+    (senses.length ? 'DeviceOrientationEvent DeviceMotionEvent GeolocationPositionError ' : '') +
     (platform === 'douyin' ? 'OffscreenCanvas ' : '') +
     'window self document navigator performance location localStorage requestAnimationFrame cancelAnimationFrame matchMedia getComputedStyle fetch Headers WebSocket Image Element HTMLElement HTMLCanvasElement CanvasRenderingContext2D Document Node EventTarget Event PointerEvent MouseEvent KeyboardEvent DOMRectReadOnly CSSStyleDeclaration ResizeObserver Audio AudioContext URL URLSearchParams Blob ImageBitmap createImageBitmap AbortController AbortSignal DOMException queueMicrotask';
   return `(function(globalThis) {\nconst {${names.split(' ').join(',')}} = globalThis;\n(function(){\n${source}\n}).call(globalThis);\n})(${scope} || globalThis);\n`;
@@ -1202,10 +1228,15 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath, platfo
     new Set(filesBelow(projectDir, 'assets').filter(name => name.split('/').every(validSegment))),
     { code: bundledGameCode, tables: tablesDoc, platform, config: readWechatLoading(projectDir, platform) }
   );
+  const senses = miniGameSenses(bundledGameCode);
   files['game.json'] = strToU8(
     JSON.stringify(
       {
         deviceOrientation: exportOrientation(project),
+        ...(senses.includes('location') && {
+          permission: { 'scope.userLocation': { desc: locationReason(project) } },
+          ...(wechat && { requiredPrivateInfos: ['getLocation'] })
+        }),
         ...(wechat ? { showStatusBar: false } : {}),
         networkTimeout: { request: 10000, downloadFile: 10000, connectSocket: 10000 },
         [wechat ? 'subpackages' : 'subPackages']: bakedAtlas.subpackages,
@@ -1256,7 +1287,7 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath, platfo
   const weappSlotMap = bakedAtlas.slotMap ?? {};
   const adapter = generateEgret7WeappAdapterJs(platform);
   files['egret7-weapp-adapter.js'] = strToU8(
-    `(function(globalThis) {\n(function(resolve) {\n(function(${api}) {\n${adapter}\n})((${wechatCanvasHost.toString()})(${api}, resolve, ${mappedImage.toString()}, globalThis));\n(function(window, document, HTMLCanvasElement, Element, PointerEvent, Blob) {\n(${installWechatHost.toString()})(${is3D}, resolve, ${exportOrientation(project) === 'landscape'});\n(${installAudio.toString()})(${api}, resolve);\n(${connectWechatPlatform.toString()})(${api},globalThis,${JSON.stringify(release.name.zh || project.title)});\n})(globalThis,globalThis.document,globalThis.HTMLCanvasElement,globalThis.Element,globalThis.PointerEvent,globalThis.Blob);\n})(${assetPath.toString()});\n})(${scope} = (${wechatRealm.toString()})(globalThis, ${api}, '${api}'));\n`
+    `(function(globalThis) {\n(function(resolve) {\n(function(${api}) {\n${adapter}\n})((${wechatCanvasHost.toString()})(${api}, resolve, ${mappedImage.toString()}, globalThis));\n(function(window, document, HTMLCanvasElement, Element, PointerEvent, Blob) {\n(${installWechatHost.toString()})(${is3D}, resolve, ${exportOrientation(project) === 'landscape'});\n(${installAudio.toString()})(${api}, resolve);\n(${connectWechatPlatform.toString()})(${api},globalThis,${JSON.stringify(release.name.zh || project.title)});${connectSenses(senses, api)}\n})(globalThis,globalThis.document,globalThis.HTMLCanvasElement,globalThis.Element,globalThis.PointerEvent,globalThis.Blob);\n})(${assetPath.toString()});\n})(${scope} = (${wechatRealm.toString()})(globalThis, ${api}, '${api}'));\n`
   );
 
   // 2. Engine UMD Bundle with explicit globalThis.Egret & CommonJS exports binding
@@ -1365,7 +1396,7 @@ try {
       const source = Buffer.from(files[name]).toString('utf8');
       // Keep the selected engine's version and license first. Only the comment can precede the isolated host.
       const banner = name === 'vendor/egret.js' ? (source.match(/^\/\*! Egret engine [\s\S]*?\*\/\s*/)?.[0] ?? '') : '';
-      files[name] = strToU8(banner + scopedWechatScript(source.slice(banner.length), scope, platform));
+      files[name] = strToU8(banner + scopedWechatScript(source.slice(banner.length), scope, platform, senses));
     }
     const entry = Buffer.from(files['game.js']).toString('utf8');
     const start = entry.indexOf("require('./weapp-commercial-bridge.js')");
