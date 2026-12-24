@@ -4,7 +4,7 @@ import test from 'node:test';
 import {copyImageData2DPixels,createImageData2D} from '@egret/engine';
 import {design,draws,encode,fixture,renderer} from './wing-session.fixture.mjs';
 import {finer,lightAdded,toCode,toLight,wingGlow} from './wing-glow.mjs';
-import {groundOf,groundsOf} from './wing-ground.mjs';
+import {boxOf,groundOf,groundsOf} from './wing-ground.mjs';
 
 const codes = color => [color>>>16,color>>>8&255,color&255].map(value=>value/255);
 /** A picture whose dots `dot` tells by their column, as four bytes. */
@@ -359,15 +359,52 @@ test('what is drawn in a group of an effect is told as it is there, with what is
   },{options:{blendSpace:'linear'}});
   const frame = view.frame(), last = frame.commands.findLast(({kind})=>kind==='image');
   const under = (x,y)=>groundsOf(frame,command=>command===last ? {kind:'rect',matrix:{a:1,b:0,c:0,d:1,tx:x-2,ty:y-2},rect:{x:0,y:0,width:4,height:4},clips:[]} : undefined,toCode).get(last);
-  const near = (at,color,inside)=>{
+  const near = (at,color)=>{
     const found = under(...at);
     assert.ok(apart(found.codes.map(code=>255*code),color)<=2,at+' '+found.codes.map(code=>255*code)+' '+color);
-    assert.equal(found.inside,inside);
   };
-  near([120,50],mark,1);
-  near([40,150],mark.map(value=>255-value),1);
-  near([240,50],day,0);
+  near([120,50],mark);
+  near([40,150],mark.map(value=>255-value));
+  near([240,50],day);
   assert.ok(light);
+});
+
+test('light in the group of an effect covers like a picture where nothing solid is under it there',async()=>{
+  // Each way to have a ground, and the glows over it as the box of each and what of it has something solid under it.
+  const nothing = undefined, across = [40,30,120,90], over = [130,30,120,90], beyond = [270,30,40,90];
+  const grounds = {
+    pictures:[({sky,place})=>[place(sky,0,0,100,200),place(sky,100,0,150,200)],[across,[40,30,160,120]],[over,[130,30,250,120]],[beyond,nothing]],
+    gradient:[({fill})=>fill(graphics=>graphics.beginGradientFill('linear',[0x1e2846,0x46281e],[1,1],[0,255]).drawRect(0,0,250,200).endFill()),
+      [across,[40,30,160,120]],[over,[130,30,250,120]]],
+    // What is seen through, or has another shape than its box, leaves places with nothing under them.
+    round:[({fill})=>fill(graphics=>graphics.beginFill(0x1e2846).drawCircle(125,100,125).endFill()),[across,nothing]],
+    faint:[({sky,place})=>[place(sky,0,0,250,200).alpha=.5],[across,nothing]],
+    edged:[({edged,place})=>[place(edged,0,0,250,200)],[across,nothing]],
+  };
+  for (const [name,[make,...glows]] of Object.entries(grounds)) {
+    await using view = await open(async scene=>{
+      const {egret,stage,game,add} = scene, group = stage.addChild(new egret.Sprite());
+      const texture = dot=>game.browser.textureFromPixels(16,16,Uint8Array.from({length:4*16*16},(_,i)=>dot(Math.floor(i/4)%16)[i%4]));
+      const [sky,edged,lamp] = await Promise.all([()=>[30,40,70,255],x=>[30,40,70,x===15 ? 250 : 255],()=>[90,60,30,128]].map(texture));
+      const place = (texture,x,y,width,height)=>Object.assign(group.addChild(new egret.Bitmap(texture)),{x,y,scaleX:width/16,scaleY:height/16});
+      group.renderEffect = {blurRadius:1};
+      make({sky,edged,place,fill:draw=>draw(group.addChild(new egret.Shape()).graphics)});
+      for (const [box] of glows) place(lamp,...box).sharedMaterial = add('add-accumulate');
+    });
+    // A mesh is looked at once it comes again.
+    view.frame();
+    const frame = view.frame(), found = [];
+    for (const {kind,matrix,rect,clips,regionIndex,materialIndex} of frame.commands) {
+      if (kind!=='image'||frame.materials[materialIndex].blend==='normal') continue;
+      const box = boxOf(matrix,rect), {pageIndex,packed} = frame.regions[regionIndex], {source} = frame.pages[pageIndex];
+      for (const {rect:{x,y,width,height}} of clips) Object.assign(box,{left:Math.max(box.left,x),top:Math.max(box.top,y),right:Math.min(box.right,x+width),bottom:Math.min(box.bottom,y+height)});
+      const isLight = copyImageData2DPixels(source)[4*(packed.y*source.width+packed.x)+3]===255, key = [isLight,box.left,box.top,box.right,box.bottom].join();
+      if (!found.includes(key)) found.push(key);
+    }
+    const expected = glows.flatMap(([[x,y,width,height],solid])=>solid===nothing ? [[false,x,y,x+width,y+height]] :
+      [...(solid[2]<x+width ? [[false,solid[2],y,x+width,y+height]] : []),[true,...solid]]).map(String);
+    assert.deepEqual(found.sort(),expected.sort(),name);
+  }
 });
 
 test('a glow in the group of an effect that covers what is under it looks there as it does on the stage',async()=>{

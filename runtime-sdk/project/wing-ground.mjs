@@ -6,6 +6,8 @@
 import {copyImageData2DPixels, isImageData2D} from '@egret/engine';
 
 const CELLS = 16, PARTS = 8, SAMPLES = 2 * PARTS, HIDDEN = .02;
+// Two boxes no further apart than this have nothing between them.
+const JOINED = .01;
 
 const recent = new WeakMap();
 /** The dots of an image, which are not copied again while the same frame needs them for its other parts. */
@@ -16,7 +18,14 @@ export function dotsOf(image) {
 }
 
 const pictures = new WeakMap();
-/** The colours of the parts of a picture, and the one of all of it: `{parts, whole}`. */
+/** Tells that no dot along the edges of a part of an image is seen through. */
+function hasSolidEdges(dots, stride, {x, y, width, height}) {
+  const isSolid = (column, row) => dots[4 * ((y + row) * stride + x + column) + 3] === 255;
+  for (let i = 0; i < width; i++) if (!isSolid(i, 0) || !isSolid(i, height - 1)) return false;
+  for (let i = 0; i < height; i++) if (!isSolid(0, i) || !isSolid(width - 1, i)) return false;
+  return true;
+}
+/** The colours of the parts of a picture, the one of all of it, and whether it hides what is under it: `{parts, whole, isSolid}`. */
 function pictureOf(image, {x, y, width, height}) {
   let made = pictures.get(image);
   if (made === undefined) pictures.set(image, made = new Map());
@@ -32,7 +41,7 @@ function pictureOf(image, {x, y, width, height}) {
         whole[i] += value / SAMPLES ** 2;
       }
     }
-    made.set(key, {parts, whole});
+    made.set(key, {parts, whole, isSolid:whole[3] === 1 && hasSolidEdges(dots, image.width, {x, y, width, height})});
   }
   return made.get(key);
 }
@@ -106,6 +115,22 @@ function shapeOf(mesh, codeOf) {
   return made;
 }
 
+const full = new WeakMap();
+/** Tells that a mesh fills all of its outline, and is seen through at no corner. */
+function isFull(mesh) {
+  if (!full.has(mesh)) {
+    const {positions:p, indices, lightColors, vertexCount} = mesh, {width, height} = outlineOf(mesh);
+    let area = 0, isSolid = true;
+    for (let i = 0; i < vertexCount; i++) isSolid &&= lightColors[4 * i + 3] === 1;
+    for (let i = 0; isSolid && i < indices.length; i += 3) {
+      const [a, b, c] = [indices[i], indices[i + 1], indices[i + 2]];
+      area += Math.abs((p[2 * b] - p[2 * a]) * (p[2 * c + 1] - p[2 * a + 1]) - (p[2 * c] - p[2 * a]) * (p[2 * b + 1] - p[2 * a + 1])) / 2;
+    }
+    full.set(mesh, isSolid && Math.abs(area - width * height) < .001 * width * height);
+  }
+  return full.get(mesh);
+}
+
 /** The box on the stage of a rectangle that a matrix places. */
 export function boxOf({a, b, c, d, tx, ty}, {x, y, width, height}) {
   const p = x + width / 2, q = y + height / 2, middleX = a * p + c * q + tx, middleY = b * p + d * q + ty;
@@ -124,10 +149,39 @@ function shownOf(matrix, rect, clips) {
   }
   return box;
 }
+/** The part of a box within another one, or undefined for none. */
+function cutOf(box, place) {
+  const [left, top] = ['left', 'top'].map(side => Math.max(box[side], place[side])), [right, bottom] = ['right', 'bottom'].map(side => Math.min(box[side], place[side]));
+  return left < right && top < bottom ? {left, top, right, bottom} : undefined;
+}
+const SIDES = [['left', 'right', 'top', 'bottom'], ['top', 'bottom', 'left', 'right']];
+/** The largest part of a place that one of these boxes hides, with what others hide beside it along all of its side. */
+function hiddenOf(boxes, place) {
+  const parts = boxes.map(box => cutOf(box, place)).filter(Boolean), sizeOf = ({left, top, right, bottom}) => (right - left) * (bottom - top);
+  if (parts.length === 0) return undefined;
+  const found = {...parts.reduce((most, part) => sizeOf(part) > sizeOf(most) ? part : most)};
+  for (let isMore = true; isMore;) {
+    isMore = false;
+    for (const part of parts) for (const [from, to, start, end] of SIDES) {
+      if (part[start] > found[start] + JOINED || part[end] < found[end] - JOINED || part[from] > found[to] + JOINED || part[to] < found[from] - JOINED ||
+          (part[from] >= found[from] && part[to] <= found[to])) continue;
+      found[from] = Math.min(found[from], part[from]);
+      found[to] = Math.max(found[to], part[to]);
+      isMore = true;
+    }
+  }
+  return found;
+}
+/** The boxes that a place has around one within it. */
+const aroundOf = ({left, top, right, bottom}, place) => [
+  {...place, bottom:top}, {...place, top:bottom}, {left:place.left, right:left, top, bottom}, {left:right, right:place.right, top, bottom},
+].filter(box => box.right - box.left > JOINED && box.bottom - box.top > JOINED);
+
+const isUpright = ({a, b, c, d}) => (b === 0 && c === 0) || (a === 0 && d === 0);
 // What is drawn into: the stage, or the group of an effect in it, which a matrix may give other colours once it is done.
 const STAGE = {clips:[]};
-/** The group of an effect in another one or in the stage. No more is seen of it than its clips and its mask show. */
-const groupIn = (outer, {colorMatrix, matrix, maskRect, clips}) => ({outer, colorMatrix,
+/** The group of an effect in another one or in the stage. No more is seen of it than its clips and its mask show. `solid` are the boxes that are hidden in it. */
+const groupIn = (outer, {colorMatrix, matrix, maskRect, clips}) => ({outer, colorMatrix, solid:[],
   clips:[...outer.clips, ...clips, ...(maskRect ? [{matrix, rect:maskRect}] : [])]});
 /** A colour as the colour matrix of an effect makes it, whose offsets are levels of 255. */
 export function graded(colour, matrix) {
@@ -166,6 +220,16 @@ export function groundOf({width, height, clearColor, materials, regions, pages, 
     }
     return colour.map((value, i) => value * opacity * light[3] * (i === 3 ? 1 : codeOf(light[i])));
   }
+  /** Tells that a draw hides what is under it in all of its box. */
+  function hides({kind, matrix, opacity, clips, materialIndex, regionIndex, geometryIndex, fillAlpha}, group) {
+    if (opacity * materials[materialIndex].light[3] * (kind === 'rect' ? fillAlpha : 1) !== 1 ||
+        ![{matrix}, ...clips, ...group.clips].every(place => isUpright(place.matrix)) ||
+        (kind === 'mesh' && !isFull(geometries[geometryIndex]))) return false;
+    if (kind === 'rect') return true;
+    const {packed, pageIndex, quarterTurn, logicalWidth, logicalHeight} = regions[regionIndex], {source, builtin} = pages[pageIndex];
+    const [width, height] = quarterTurn % 2 === 0 ? [packed.width, packed.height] : [packed.height, packed.width];
+    return builtin !== undefined || (width === logicalWidth && height === logicalHeight && pictureOf(source, packed).isSolid);
+  }
   return {
     /** Tells of a draw, and of the group that it is in. */
     cover(command, group = STAGE) {
@@ -178,21 +242,23 @@ export function groundOf({width, height, clearColor, materials, regions, pages, 
       }
       const drawn = {command, rect:rect ?? outlineOf(mesh), box:undefined, group}, {left, right, top, bottom} = drawn.box = shownOf(matrix, drawn.rect, [...clips, ...group.clips]);
       if (!(left < right && top < bottom) || right <= 0 || bottom <= 0 || left >= width || top >= height) return;
+      if (group !== STAGE && hides(command, group)) group.solid.push(drawn.box);
       const first = cellOf(left, across), last = cellOf(right, across), lower = cellOf(bottom, down);
       for (let y = cellOf(top, down); y <= lower; y++) for (let x = first; x <= last; x++) cells[y * across + x].push(drawn);
     },
     /**
      * The colour under a draw, at its middle and around it, or at some corners of a mesh, and how far it differs between
-     * these places: `{codes, spread, inside}`. In a group it is what was drawn there before, with what is under the group
-     * where that shows through, and `inside` is the part of it that is in the group.
+     * these places: `{codes, spread}`. In a group it is what was drawn there before, with what is under the group where
+     * that shows through. For light that is added in a group and has not all of it over what is hidden there, `solid` is
+     * the box where that is so, if there is one, and `open` are those around it.
      */
-    under({kind, matrix, rect, clips, geometryIndex}, group = STAGE) {
+    under({kind, matrix, rect, clips, geometryIndex, materialIndex}, group = STAGE) {
       const sum = [0, 0, 0], low = [1, 1, 1], high = [0, 0, 0], around = new Set();
       for (let each = group; each !== undefined; each = each.outer) around.add(each);
-      let count = 0, inside = 1;
+      let count = 0, solid, open;
       function look(x, y) {
         const codes = [0, 0, 0], here = cells[cellOf(y, down) * across + cellOf(x, across)];
-        let through = 1, beyond;
+        let through = 1;
         for (let i = here.length - 1; i >= 0 && through > HIDDEN; i--) {
           const {left, right, top, bottom} = here[i].box;
           if (x < left || x >= right || y < top || y >= bottom) continue;
@@ -200,11 +266,9 @@ export function groundOf({width, height, clearColor, materials, regions, pages, 
           if (colour === undefined) continue;
           // A group that is done has the colours that its matrix makes, and one that is not has those that are drawn.
           for (; !around.has(from); from = from.outer) if (from.colorMatrix) colour = graded(colour, from.colorMatrix);
-          if (from !== group) beyond ??= through;
           for (let j = 0; j < 3; j++) codes[j] += through * colour[j];
           through *= 1 - colour[3];
         }
-        if (group !== STAGE) inside = Math.min(inside, 1 - (beyond ?? through));
         for (let i = 0; i < 3; i++) {
           const code = Math.min(1, codes[i] + through * clear[i]);
           sum[i] += code;
@@ -225,7 +289,12 @@ export function groundOf({width, height, clearColor, materials, regions, pages, 
         // What is small has one place under it.
         if (Math.max(wide, tall) > size / 2) for (const [x, y] of [[.3, .3], [.7, .3], [.3, .7], [.7, .7]]) look(left + x * wide, top + y * tall);
       }
-      return {codes:sum.map(value => value / count), spread:Math.max(...high.map((value, i) => value - low[i])), inside};
+      if (group !== STAGE && materialIndex !== undefined && materials[materialIndex].blend !== 'normal') {
+        const place = cutOf(shownOf(matrix, rect ?? outlineOf(geometries[geometryIndex]), [...clips, ...group.clips]), {left:0, top:0, right:width, bottom:height});
+        solid = place && hiddenOf(group.solid, place);
+        open = place && (solid ? aroundOf(solid, place) : [place]);
+      }
+      return {codes:sum.map(value => value / count), spread:Math.max(...high.map((value, i) => value - low[i])), ...(open?.length > 0 && {solid, open})};
     }
   };
 }
