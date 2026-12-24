@@ -65,23 +65,25 @@ export function layoutShaderParameters2D(
   };
 }
 
+/** A row holds 32-bit floats, so a larger number would arrive as infinity. */
+const fitsFloat = (value: unknown): boolean => typeof value === 'number' && Number.isFinite(Math.fround(value));
 /** Whether a value fits the type, without making any object. */
 export function acceptsShaderValue2D(type: string, value: unknown): value is ShaderParameterValue2D {
   if (type === 'color') return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 0xffffff;
   const shape = SHADER_TYPES_2D[type];
   if (!shape) return false;
   const count = shape[1] * shape[2];
-  if (count === 1) return typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value));
+  if (count === 1) return typeof value === 'boolean' || fitsFloat(value);
   if (typeof value !== 'object' || value === null) return false;
   const list = value as Partial<ArrayLike<unknown>> & Record<string, unknown>;
   if (list.length === undefined) {
     if (shape[2] > 1) return false;
     for (let i = 0; i < count; i++)
-      if (!Number.isFinite(i === 0 ? list.x : i === 1 ? list.y : i === 2 ? list.z : list.w)) return false;
+      if (!fitsFloat(i === 0 ? list.x : i === 1 ? list.y : i === 2 ? list.z : list.w)) return false;
     return true;
   }
   if (list.length !== count) return false;
-  for (let i = 0; i < count; i++) if (!Number.isFinite(list[i])) return false;
+  for (let i = 0; i < count; i++) if (!fitsFloat(list[i])) return false;
   return true;
 }
 

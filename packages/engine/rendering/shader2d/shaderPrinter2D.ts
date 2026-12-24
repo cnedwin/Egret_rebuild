@@ -365,7 +365,11 @@ export function printShader2D(module: ShaderModule2D, layout: ShaderLayout2D, wo
       inside(() => {
         put(line, `if (!(${expression(one.condition)})) { break; }`);
         one.body.forEach(statement);
-        if (step.length > 0) put(line, `continuing { ${step.map(text => `${text};`).join(' ')} }`);
+        if (step.length > 0) {
+          put(line, 'continuing {');
+          inside(() => one.step.forEach(statement));
+          put(line, '}');
+        }
       });
     } else {
       put(line, `for (${own ? ';' : (start[0] ?? ';')} ${test}; ${step.join(', ')}) {`);

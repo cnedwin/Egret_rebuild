@@ -141,8 +141,24 @@ const FIXES: Readonly<Record<string, Pair>> = {
     '写成 vec2 customVertex(vec2 position, vec2 uv) { return position; }'
   ],
   legacy: ['Write void main() and set gl_FragColor.', '写 void main()，并给 gl_FragColor 赋值。'],
+  widen: ['Make the number a {2}: {0}(color, {2}(2.0)).', '把单个数写成 {2}：{0}(color, {2}(2.0))。'],
+  endif: ['Close it with #endif.', '用 #endif 收尾。'],
+  order: ['Give the smaller limit first.', '小的界限写在前面。'],
   tokens: ['Shorten the macros or split the effect into two shaders.', '缩短宏，或把效果拆成两个着色器。'],
   nesting: ['Move the inner part into a function or a variable.', '把里面的部分移到函数或变量里。']
+};
+
+/** Words of findings that are no source text. */
+const WORDS: Readonly<Record<string, string>> = {
+  'a name': '一个名字',
+  'a type': '一个类型',
+  'a value': '一个值',
+  '"a value"': '一个值',
+  'a statement': '一条语句',
+  'a declaration': '一个声明',
+  'a loop': '循环里的语句',
+  end: '源码结尾',
+  'it branches or calls a function': '里面有分支或函数调用'
 };
 
 export interface ShaderDiagnosticText2D {
@@ -158,6 +174,9 @@ export function describeShaderDiagnostic2D(
 ): ShaderDiagnosticText2D {
   const column = language === 'zh' ? 1 : 0;
   const fill = (pair: Pair | undefined): string =>
-    (pair?.[column] ?? '').replace(/\{(\d)\}/g, (_, index: string) => finding.words[Number(index)] ?? '');
+    (pair?.[column] ?? '').replace(/\{(\d)\}/g, (_, index: string) => {
+      const word = finding.words[Number(index)] ?? '';
+      return (column && WORDS[word]) || word;
+    });
   return { message: fill(MESSAGES[finding.code]), fix: fill(FIXES[finding.hint ?? finding.code]) };
 }

@@ -31,8 +31,11 @@ export class ShaderFailure2D {
   }
 }
 
+// White space is taken first and whole. In one expression with the token, a refused character would send the search
+// back into the comment before it.
+const SPACE = /(?:\s|\\\r?\n|\/\/(?:\\\r?\n|[^\n])*|\/\*[^]*?\*\/)*/y;
 const TOKEN =
-  /((?:\s|\\\r?\n|\/\/(?:\\\r?\n|[^\n])*|\/\*[^]*?\*\/)*)(?:([A-Za-z_]\w*)|((?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?\w*)|(<<=|>>=|\+\+|--|<<|>>|<=|>=|==|!=|&&|\|\||\^\^|##|[-+*/%&|^]=|[-+*/%<>=!&|^~?:;,.(){}[\]#])|$)/y;
+  /([A-Za-z_]\w*)|((?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?\w*)|<<=|>>=|\+\+|--|<<|>>|<=|>=|==|!=|&&|\|\||\^\^|##|[-+*/%&|^]=|[-+*/%<>=!&|^~?:;,.(){}[\]#]/y;
 
 /** Splits a source into tokens; the last one has kind `e`. */
 export function readShaderTokens2D(source: string): ShaderToken2D[] {
@@ -42,10 +45,8 @@ export function readShaderTokens2D(source: string): ShaderToken2D[] {
     row = 1,
     at = 0;
   for (;;) {
-    TOKEN.lastIndex = at;
-    const match = TOKEN.exec(source);
-    // Without a match the white space before the character is stepped over by hand, to point at the character itself.
-    const space = match ? match[1]! : /^\s*/.exec(source.slice(at))![0];
+    SPACE.lastIndex = at;
+    const space = SPACE.exec(source)![0];
     for (let i = at; i < at + space.length; i++)
       if (source[i] === '\n') {
         line++;
@@ -53,18 +54,20 @@ export function readShaderTokens2D(source: string): ShaderToken2D[] {
         if (!/\\\r?$/.test(source.slice(Math.max(0, i - 2), i))) row++;
       }
     const start = at + space.length;
-    const text = match ? (match[2] ?? match[3] ?? match[4] ?? '') : source[start]!;
+    TOKEN.lastIndex = start;
+    const match = TOKEN.exec(source);
+    const text = match?.[0] ?? source[start] ?? '';
     const token: ShaderToken2D = {
-      kind: !match || match[4] ? 'p' : match[2] ? 'i' : match[3] ? 'n' : 'e',
+      kind: text === '' ? 'e' : match?.[1] ? 'i' : match?.[2] ? 'n' : 'p',
       text,
       line,
       column: start - lineStart + 1,
       row,
       spaced: space !== ''
     };
-    if (!match) throw new ShaderFailure2D('CHARACTER', token, [text]);
+    if (text !== '' && !match) throw new ShaderFailure2D('CHARACTER', token, [text]);
     tokens.push(token);
-    if (token.kind === 'e') return tokens;
+    if (text === '') return tokens;
     at = start + text.length;
   }
 }
@@ -291,7 +294,7 @@ export function preprocessShader2D(
         }
     }
   }
-  if (open.length > 0) throw new ShaderFailure2D('PREPROCESSOR', open[open.length - 1]!.at, ['#endif']);
+  if (open.length > 0) throw new ShaderFailure2D('PREPROCESSOR', open[open.length - 1]!.at, ['if'], 'endif');
   expand(run, [], out);
   out.push(source[i]!);
   return out;

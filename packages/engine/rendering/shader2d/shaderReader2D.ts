@@ -138,28 +138,14 @@ const literal = (type: string, value: readonly number[], line: number): ShaderEx
 const infoOf = (type: string): readonly [base: ShaderBase2D, size: number, columns: number] =>
   SHADER_TYPES_2D[type] ?? ['v', 0, 0];
 
-/** Whether control never passes the end of these statements. */
-function ends(list: readonly ShaderStatement2D[]): boolean {
+/** Whether every way through these statements leaves the function, or with `loops` at least the round of a loop. */
+function ends(list: readonly ShaderStatement2D[], loops: boolean): boolean {
   const last = list[list.length - 1];
+  if (!last) return false;
+  if (last.kind === 'block') return ends(last.body, loops);
+  if (last.kind === 'if') return ends(last.then, loops) && ends(last.otherwise, loops);
   return (
-    last !== undefined &&
-    (last.kind === 'return' ||
-      last.kind === 'discard' ||
-      last.kind === 'break' ||
-      last.kind === 'continue' ||
-      (last.kind === 'block' && ends(last.body)) ||
-      (last.kind === 'if' && ends(last.then) && ends(last.otherwise)))
-  );
-}
-/** Whether every way through these statements gives a value or discards. */
-function returns(list: readonly ShaderStatement2D[]): boolean {
-  const last = list[list.length - 1];
-  return (
-    last !== undefined &&
-    (last.kind === 'return' ||
-      last.kind === 'discard' ||
-      (last.kind === 'block' && returns(last.body)) ||
-      (last.kind === 'if' && returns(last.then) && returns(last.otherwise)))
+    last.kind === 'return' || last.kind === 'discard' || (loops && (last.kind === 'break' || last.kind === 'continue'))
   );
 }
 /** The least and greatest value of a whole number, when loops and constants fix them. */
@@ -378,9 +364,13 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
       const value = evaluateShader2D(node);
       if (value?.some(x => !Number.isFinite(x))) fail('NOT_FINITE', token);
       if (value) return literal(type, value, token.line);
-      const divisor = args[1];
-      if (kind === 'binary' && '/%'.includes(name) && divisor?.kind === 'literal' && divisor.value.includes(0))
-        fail('NOT_FINITE', token);
+    }
+    // WGSL refuses these constants even when the other side is not one.
+    const right = args[1];
+    if (kind === 'binary' && right?.kind === 'literal' && infoOf(type)[0] !== 'f') {
+      if ((name === '/' || name === '%') && right.value.includes(0)) fail('NOT_FINITE', token);
+      if (/^(<<|>>)$/.test(name) && right.value.some(x => x < 0 || x > 31))
+        fail('INDEX', token, [String(right.value[0]), '0-31']);
     }
     return node;
   }
@@ -579,9 +569,14 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
         (!one.includes('M') || types.every(type => type[1] === size))
     );
     if (!signature) {
-      if (types.some(type => type[0] === 'i') && SHADER_BUILTINS_2D.get(name)!.some(one => one.includes('g')))
-        fail('INT_FOR_FLOAT', token);
-      return fail('ARGUMENTS', token, [name, args.map(arg => arg.type).join(', ')]);
+      const float = types.some(type => type[0] === 'f') || SHADER_BUILTINS_2D.get(name)!.some(one => one.includes('g'));
+      if (float && types.some(type => type[0] === 'i')) fail('INT_FOR_FLOAT', token);
+      return fail(
+        'ARGUMENTS',
+        token,
+        [name, args.map(arg => arg.type).join(', '), args.find(arg => infoOf(arg.type)[1] === size)?.type ?? ''],
+        types.every(type => type[0] === 'f' && (type[1] === 1 || type[1] === size)) && size > 1 ? 'widen' : undefined
+      );
     }
     const wide = args.map((arg, i) => ('sm'.includes(signature[i + 1]!) ? widen(arg, size, token) : arg));
     const [a, b] = wide;
@@ -605,19 +600,25 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
       return builtin('clamp', [a!, literal('int', [-1], token.line), literal('int', [1], token.line)], token);
     }
     if (name === 'abs' && base === 'u') fail('ARGUMENTS', token, [name, a!.type]);
+    const high = wide[2];
+    if (
+      name === 'clamp' &&
+      b?.kind === 'literal' &&
+      high?.kind === 'literal' &&
+      b.value.some((x, i) => x > high.value[i]!)
+    )
+      fail('ARGUMENTS', token, [name, `${b.value[0]} > ${high.value[0]}`], 'order');
     const letter = signature[0]!;
     const result =
       letter === 'f'
         ? 'float'
         : letter === 'B'
           ? 'bool'
-          : letter === '3'
-            ? 'vec3'
-            : letter === 'M'
-              ? `mat${size}`
-              : letter === 'n'
-                ? a!.type
-                : vectorType2D(letter === 'b' || letter === 'i' || letter === 'u' ? letter : 'f', size);
+          : letter === 'M'
+            ? `mat${size}`
+            : letter === 'n'
+              ? a!.type
+              : vectorType2D('biu'.includes(letter) ? (letter as ShaderBase2D) : 'f', size);
     const rising = a?.kind === 'literal' && b?.kind === 'literal' && a.value.every((x, i) => x < b.value[i]!);
     const lower =
       name === 'matrixCompMult' ||
@@ -857,7 +858,7 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
       const colon = expect(':');
       const b = expression();
       if (a.type !== b.type) mismatch(a.type, b.type, colon);
-      if (infoOf(a.type)[1] === 0 && !arrayLength2D(a.type)) fail('OPERATOR', token, ['?:', a.type, b.type]);
+      if (infoOf(a.type)[1] === 0) fail('OPERATOR', token, ['?:', a.type, b.type]);
       return make('choose', a.type, [condition, a, b], token);
     });
   }
@@ -1001,7 +1002,7 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
       const into: ShaderStatement2D[] = [];
       while (!is('}')) {
         if (peek().kind === 'e') fail('UNEXPECTED', peek(), ['"}"', 'end']);
-        const over = ends(into) ? [] : into;
+        const over = ends(into, true) ? [] : into;
         guarded(over, statement);
       }
       return into;
@@ -1256,7 +1257,7 @@ export function readShader2D(options: ShaderReaderOptions2D): ShaderReading2D {
     [weight, branches, loops, breaks, leaves, depth] = [1, 0, 0, 0, 0, 0];
     try {
       made.body = statements();
-      if (made.type !== 'void' && !returns(made.body) && !findings.some(one => one.severity === 'error'))
+      if (made.type !== 'void' && !ends(made.body, false) && !findings.some(one => one.severity === 'error'))
         report(new ShaderFailure2D('MISSING_RETURN', source.name, [source.name.text]));
     } catch (error) {
       report(error);
