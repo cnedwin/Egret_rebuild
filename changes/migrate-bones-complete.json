@@ -1,11 +1,11 @@
 {
   "date": "2026-12-24",
   "en": {
-    "title": "Egret Migrate brings the sounds and orders of DragonBones clips along",
-    "body": "The sounds that stand in the clips of an armature now come into the project that `rewrite` begins, and one line in a scene plays them. A clip that orders another one, for its own figure or for an armature nested in it, does so by itself again, in the same step as in Egret 5. Events and orders that stand on the frames of a bone or a slot are read too, and nested armatures start over whenever they appear."
+    "title": "Egret Migrate brings sounds, orders and hit areas of DragonBones armatures along",
+    "body": "The sounds that stand in the clips of an armature now come into the project that `rewrite` begins, and one line in a scene plays them. A clip that orders another one, for its own figure or for an armature nested in it, does so by itself again, in the same step as in Egret 5. Events and orders that stand on the frames of a bone or a slot are read too, and nested armatures start over whenever they appear.\n\nRectangles, ellipses and polygons that were drawn to be hit come along as well. `actor.containsPoint(x, y)` and `actor.intersectsSegment(x1, y1, x2, y2)` tell which slot is met and where, and the areas always go with their bones."
   },
   "zh": {
-    "title": "Egret Migrate 带上龙骨动画里的声音和跳转动作",
-    "body": "骨架动画里自带的声音，现在会进入 `rewrite` 建出的工程，场景里写一行就能播放。动画里安排的跳转会自动执行，不管是跳到自己的另一段动画，还是让嵌套的骨架换动画，时机都和白鹭 5 在同一步。写在骨骼帧、插槽帧上的事件和动作也会读到，嵌套的骨架每次出现都从头播放。"
+    "title": "Egret Migrate 带上龙骨动画里的声音、跳转动作和碰撞框",
+    "body": "骨架动画里自带的声音，现在会进入 `rewrite` 建出的工程，场景里写一行就能播放。动画里安排的跳转会自动执行，不管是跳到自己的另一段动画，还是让嵌套的骨架换动画，时机都和白鹭 5 在同一步。写在骨骼帧、插槽帧上的事件和动作也会读到，嵌套的骨架每次出现都从头播放。\n\n矩形、椭圆和多边形的碰撞框也会带过来。`actor.containsPoint(x, y)` 和 `actor.intersectsSegment(x1, y1, x2, y2)` 会告诉你碰到哪个插槽、碰在哪里，框总是跟着骨骼走。"
   }
 }

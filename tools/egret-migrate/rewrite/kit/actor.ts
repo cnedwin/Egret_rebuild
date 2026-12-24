@@ -66,6 +66,21 @@ export interface BonePlace {
   readonly scaleY: number;
 }
 
+/** Where a line meets the edge of an area, and which way that edge looks: degrees, clockwise from the right. */
+export interface EdgePoint {
+  readonly x: number;
+  readonly y: number;
+  readonly rotation: number;
+}
+/** What a line meets on its way. */
+export interface ActorHit {
+  /** The slot that it comes to first. */
+  readonly slot: string;
+  /** Where it goes in, and where it comes out for the last time: one point if an end of the line lies inside. */
+  readonly enter: EdgePoint;
+  readonly leave: EdgePoint;
+}
+
 // ---- The file -----------------------------------------------------------------------------------------------------
 
 /** A number over time in straight pieces; `hold[i]` keeps `v[i]` until the next key. */
@@ -152,6 +167,16 @@ interface Nested {
   readonly mask: Uint8Array;
   readonly start: readonly Order[];
 }
+/** An area that can be hit, as it was drawn on the bone of its slot, y down. A polygon has corners, the others stand around their middle. */
+interface Area {
+  readonly type: 'rectangle' | 'ellipse' | 'polygon';
+  readonly matrix: Matrix;
+  readonly width: number;
+  readonly height: number;
+  readonly vertices: readonly number[];
+}
+/** a, b, c, d, x, y. */
+type Matrix = readonly [number, number, number, number, number, number];
 interface Region {
   readonly page: number;
   readonly x: number;
@@ -223,7 +248,11 @@ function onFrames(value: any, fps: number): void {
   if (!value || typeof value !== 'object') return;
   if (typeof value.time === 'number') {
     const frame = Math.round(value.time * fps);
-    if (Math.abs(frame / fps - value.time) < 2e-6) value.time = frame / fps;
+    if (Math.abs(frame / fps - value.time) < 2e-6) {
+      value.time = frame / fps;
+      // DragonBones took the seconds times the rate for the frame. The first moment for which that gives this frame may lie a hair before it.
+      for (let less = value.time; frame > 0 && (less *= 1 - Number.EPSILON / 2) * fps >= frame; ) value.time = less;
+    }
   }
   for (const inner of Object.values(value)) onFrames(inner, fps);
 }
@@ -273,6 +302,7 @@ export class Rig {
   /** @internal */ readonly slots: Slot[];
   /** @internal */ readonly moves = new Map<string, Clip>();
   /** @internal */ readonly pictures = new Map<string, Picture>();
+  /** @internal By slot what it holds for each skin and display. */ readonly areas = new Map<number, Map<string, Area>>();
   /** @internal */ readonly boneAt: Map<string, number>;
   /** @internal */ readonly slotAt: Map<string, number>;
   /** @internal */ readonly old: any;
@@ -324,10 +354,21 @@ export class Rig {
         if (this.slots[this.slotAt.get(slot)!]!.hidden) continue; // the slot below draws its light itself
         for (const [key, a] of Object.entries<any>(list)) this.pictures.set(`${skin.name}\n${slot}\n${key}`, this.#picture(a, key));
       }
-    onFrames(file.animations, file.skeleton?.fps || 24);
-    onFrames(this.old.events, file.skeleton?.fps || 24);
-    onFrames(this.old.turns, file.skeleton?.fps || 24);
-    for (const [name, a] of Object.entries<any>(file.animations ?? {})) this.moves.set(name, this.#clip(name, a));
+    for (const [skin, slots] of Object.entries<any>(this.old.hits ?? {}))
+      for (const [slot, list] of Object.entries<any>(slots))
+        for (const [display, a] of Object.entries<any>(list)) {
+          const s = this.slotAt.get(slot), area: Area = { matrix: [1, 0, 0, 1, 0, 0], width: 0, height: 0, vertices: [], ...a };
+          if (s !== undefined) this.areas.set(s, (this.areas.get(s) ?? new Map<string, Area>()).set(`${skin}\n${display}`, area));
+        }
+    /** The frames in a second of a clip, which a nested armature may count otherwise. */
+    const rate = (clip: string): number => nested.filter(n => n.fps && clip.startsWith(n.prefix)).at(-1)?.fps ?? (file.skeleton?.fps || 24);
+    for (const event of this.old.events ?? []) onFrames(event, rate(event.clip));
+    for (const { clips } of Object.values<any>(this.old.turns ?? {})) for (const [name, keys] of Object.entries(clips ?? {})) onFrames(keys, rate(name));
+    for (const [name, a] of Object.entries<any>(file.animations ?? {})) {
+      const fps = rate(name), last = lastKey(a), frame = Math.round(last * fps);
+      onFrames(a, fps);
+      this.moves.set(name, this.#clip(name, a, Math.abs(frame / fps - last) < 2e-6 ? frame / fps : last));
+    }
     this.clips = Object.fromEntries([...this.moves].map(([name, c]) => [name, c.seconds]));
   }
   /** @internal The clip that plays when none is named. */
@@ -426,9 +467,9 @@ export class Rig {
     return { page: r.page, count, uvs, triangles: a.triangles, points, ends, bones, weights, color, soft };
   }
 
-  #clip(name: string, a: any): Clip {
+  #clip(name: string, a: any, seconds: number): Clip {
     const old = this.old.clips?.[name], count = this.slots.length, late = old?.late ?? (a.events ?? []).some((e: any) => e.time > 0);
-    const clip: Clip = { name, seconds: lastKey(a), times: old?.plays ?? 0, bones: [], shows: new Map(), colors: new Map(), bends: [], orders: [], turns: new Map(), words: [], late, above: [] };
+    const clip: Clip = { name, seconds, times: old?.plays ?? 0, bones: [], shows: new Map(), colors: new Map(), bends: [], orders: [], turns: new Map(), words: [], late, above: [] };
     for (const [bone, lines] of Object.entries<any>(a.bones ?? {}))
       for (const [kind, keys] of Object.entries<any>(lines)) {
         const move = MOVES[kind], b = this.boneAt.get(bone)!;
@@ -584,6 +625,65 @@ function clipTime(run: Run): number {
   return run.times && run.total >= run.times * seconds ? seconds : t;
 }
 const shareOf = (run: Run) => (run.leaving ? run.leaving.from * Math.max(0, 1 - run.leaving.passed / run.leaving.seconds) : run.share);
+
+const shift = ([a, b, c, d, x, y]: Matrix, px: number, py: number): [number, number] => [a * px + c * py + x, b * px + d * py + y];
+/** Whether an area holds a point, both in its own coordinates. */
+function holds({ type, width, height, vertices }: Area, x: number, y: number): boolean {
+  if (type !== 'polygon') {
+    const w = width / 2, h = height / 2;
+    return Math.abs(x) <= w && Math.abs(y) <= h && (type === 'rectangle' || Math.hypot(x, (y * w) / h) <= w);
+  }
+  // DragonBones took the size of a polygon for its right and lower end. One that is drawn far from its origin holds less there.
+  const across = vertices.filter((_, i) => i % 2 === 0), down = vertices.filter((_, i) => i % 2), left = Math.min(...across), top = Math.min(...down);
+  if (!(x >= left && x <= Math.max(...across) - left && y >= top && y <= Math.max(...down) - top)) return false;
+  let inside = false;
+  across.forEach((ax, i) => {
+    const ay = down[i]!, k = (i || across.length) - 1, bx = across[k]!, by = down[k]!;
+    if (ay < y !== by < y && ax + ((y - ay) * (bx - ax)) / (by - ay) < x) inside = !inside;
+  });
+  return inside;
+}
+/** How far along a line it meets an edge, from 0 to 1, and which way the edge looks there, as an angle. */
+interface Crossing {
+  readonly at: number;
+  readonly normal: number;
+}
+/** Where a line goes into an area and where it comes out, in the coordinates of the area. */
+function crossings({ type, width, height, vertices }: Area, ax: number, ay: number, bx: number, by: number): readonly [Crossing, Crossing] | null {
+  const dx = bx - ax, dy = by - ay, back = ({ at, normal }: Crossing): Crossing => ({ at, normal: normal + Math.PI });
+  if (type === 'polygon') {
+    const met: Crossing[] = [];
+    for (let i = 0, k = vertices.length - 2; i < vertices.length; k = i, i += 2) {
+      const cx = vertices[k]!, cy = vertices[k + 1]!, ex = vertices[i]! - cx, ey = vertices[i + 1]! - cy, both = dx * ey - dy * ex;
+      const at = ((cx - ax) * ey - (cy - ay) * ex) / both, along = ((cx - ax) * dy - (cy - ay) * dx) / both;
+      if (at >= 0 && at <= 1 && along >= 0 && along <= 1) met.push({ at, normal: Math.atan2(ey, ex) - Math.PI / 2 });
+    }
+    const near = met.reduce((a, b) => (b.at < a.at ? b : a), met[0]!), far = met.reduce((a, b) => (b.at > a.at ? b : a), met[0]!);
+    return met.length ? [near, met.length > 1 ? far : back(near)] : null;
+  }
+  const w = width / 2, h = height / 2;
+  let near: Crossing = { at: -Infinity, normal: 0 }, far: Crossing = { at: Infinity, normal: 0 };
+  if (type === 'rectangle') {
+    // Each pair of sides cuts a piece out of the line; what all of them leave lies inside.
+    for (const [from, by, half, turn] of [[ay, dy, h, Math.PI / 2], [ax, dx, w, 0]] as const) {
+      if (!by && Math.abs(from) > half) return null;
+      if (!by) continue;
+      const low = { at: (-half - from) / by, normal: turn ? -turn : Math.PI }, high = { at: (half - from) / by, normal: turn }, [first, last] = by > 0 ? [low, high] : [high, low];
+      if (first.at > near.at) near = first;
+      if (last.at < far.at) far = last;
+    }
+  } else {
+    // An ellipse is a circle once its height is stretched to its width.
+    const k = w / h, p = ay * k, q = dy * k, long = dx * dx + q * q, middle = -(ax * dx + p * q) / long, half = Math.sqrt(middle * middle - (ax * ax + p * p - w * w) / long);
+    const edge = (at: number): Crossing => ({ at, normal: Math.atan2((ay + dy * at) * k * k, ax + dx * at) });
+    [near, far] = [edge(middle - half), edge(middle + half)];
+  }
+  const starts = near.at < 0, ends = far.at > 1;
+  if (!(near.at <= far.at && near.at <= 1 && far.at >= 0) || (starts && ends)) return null;
+  // An end that lies inside leaves one edge to meet. DragonBones turned its other direction round, for a rectangle the first.
+  if (starts) return type === 'rectangle' ? [back(far), far] : [far, back(far)];
+  return ends ? [near, back(near)] : [near, far];
+}
 
 /**
  * A figure on the stage. It is a sprite: place, turn, mirror (`scaleX = -1`), fade and tween it as any other. It moves
@@ -781,6 +881,34 @@ export class Actor extends Sprite {
     this.#shape = '';
     this.#refresh();
     return node;
+  }
+
+  // -- Hits --
+
+  /**
+   * The slot in whose area a place lies, the one furthest behind if there are several. The areas are those that were
+   * drawn in DragonBones: they go with their bones, and count while their slot shows them. Places are in the coordinates
+   * of the actor, `actor.globalToLocal(x, y)` gives them for the stage. With a name only that slot is asked, and so are
+   * those of a nested armature, as in 'eye/lid'.
+   */
+  containsPoint(x: number, y: number, slot?: string): string | null {
+    return this.#areas(slot).find(({ area, into }) => holds(area, ...shift(into, x, y)))?.slot ?? null;
+  }
+  /** What a line meets, from one place to another. One that lies wholly inside of an area meets no edge of it. */
+  intersectsSegment(fromX: number, fromY: number, toX: number, toY: number, slot?: string): ActorHit | null {
+    let enter: Crossing | undefined, leave: Crossing | undefined, first = '';
+    for (const { slot: name, area, place, into } of this.#areas(slot)) {
+      const met = crossings(area, ...shift(into, fromX, fromY), ...shift(into, toX, toY));
+      if (!met) continue;
+      const [near, far] = met.map(({ at, normal }) => {
+        const x = Math.cos(normal), y = Math.sin(normal);
+        return { at, normal: Math.atan2(place[1] * x + place[3] * y, place[0] * x + place[2] * y) };
+      }) as [Crossing, Crossing];
+      if (!enter || near.at < enter.at) [enter, first] = [near, name];
+      if (!leave || far.at > leave.at) leave = far;
+    }
+    const point = ({ at, normal }: Crossing): EdgePoint => ({ x: fromX + (toX - fromX) * at, y: fromY + (toY - fromY) * at, rotation: normal / RAD });
+    return enter && leave ? { slot: first, enter: point(enter), leave: point(leave) } : null;
   }
 
   // -- Listening --
@@ -1109,6 +1237,19 @@ export class Actor extends Sprite {
   #place(bone: number): [number, number, number, number, number, number] {
     const w = bone * 6, m = this.#world;
     return [m[w]!, -m[w + 2]!, -m[w + 1]!, m[w + 3]!, m[w + 4]!, -m[w + 5]!];
+  }
+  /** The areas that can be hit now, from behind to the front, with the way from the actor into each. */
+  #areas(slot?: string): { readonly slot: string; readonly area: Area; readonly place: Matrix; readonly into: Matrix }[] {
+    const { rig } = this;
+    return (slot === undefined ? this.#order.filter(s => rig.inside[s]! < 0) : [this.#slot(slot)]).flatMap(s => {
+      const areas = rig.areas.get(s), inside = rig.inside[s]!, key = `\n${this.#pins.get(s)?.display ?? this.#display[s]!}`;
+      const area = areas && (inside < 0 || this.#seen(inside)) ? (areas.get(this.#skin + key) ?? areas.get('default' + key)) : undefined;
+      if (!area) return [];
+      const [a, b, c, d, x, y] = this.#place(rig.slots[s]!.bone), [e, f, g, h, u, v] = area.matrix;
+      const place: Matrix = [a * e + c * f, b * e + d * f, a * g + c * h, b * g + d * h, a * u + c * v + x, b * u + d * v + y];
+      const [p, q, r, t, m, n] = place, size = p * t - q * r;
+      return size ? [{ slot: rig.slots[s]!.name, area, place, into: [t / size, -q / size, -r / size, p / size, (r * n - t * m) / size, (q * m - p * n) / size] as const }] : [];
+    });
   }
   /** Shows what was changed: now, or at the end of the tick that is going on. */
   #refresh(): this {

@@ -992,8 +992,12 @@ export function convertArmature(data, armature, regions, { tolerance = 0.1, flas
       );
   }
 
-  const named = parts.flatMap(p => p.names.flat());
-  if (named.length && named.every(n => n === null))
+  const named = parts.flatMap(p => p.names.flat()),
+    isPicture = d => d?.type === 'image' || d?.type === 'mesh';
+  if (
+    named.every(n => n === null) &&
+    parts.some(p => p.armature.skins.some(s => [...s.displays.values()].flat().some(isPicture)))
+  )
     throw Error(
       say(
         `The atlas has none of the pictures of the armature ${armature.name}. Is this its atlas?`,
@@ -1221,6 +1225,7 @@ export function convertArmature(data, armature, regions, { tolerance = 0.1, flas
       : {}),
     ...(layers.length ? { layers } : {}),
     ...(parts.length > 1 ? { nested: parts.filter(p => p.parent).map(p => nestedPart(ctx, p, rootsOf(p))) } : {}),
+    ...hitsOf(ctx),
     ...turnsOf(ctx),
     ...(ctx.cues.size ? { cues: Object.fromEntries(ctx.cues) } : {}),
     // Bones that keep their own direction, which kit/actor.ts honours under a layer or a nudge as well.
@@ -1244,6 +1249,8 @@ function nestedPart(ctx, part, bones) {
     display: parent.show,
     prefix,
     bones,
+    // Its own frames in a second, where the armature around it all counts others.
+    ...(armature.fps === ctx.parts[0].armature.fps ? {} : { fps: armature.fps }),
     // Carried out one after the other: the last one stays.
     start: orders.length
       ? orders
@@ -1261,17 +1268,51 @@ function turnsOf(ctx) {
   const turns = {};
   for (const part of ctx.parts)
     part.armature.slots.forEach((slot, at) => {
-      if (!part.children.some(c => c.parent.slot === at)) return;
+      const nested = part.children.some(c => c.parent.slot === at),
+        lists = part.armature.skins.map(s => s.displays.get(slot.name) ?? []);
+      if (!nested && !lists.some(list => list.some(isArea))) return;
       const clips = {};
       for (const clip of part.armature.clips) {
         const keys = (clip.slots.get(at)?.show ?? []).filter((k, i, all) => !i || k.v[0] !== all[i - 1].v[0]);
         if (keys.length > 1 || (keys.length && keys[0].v[0] !== slot.show))
           clips[part.prefix + clip.name] = keys.map(k => ({ time: round(ctx.duration(clip, k.f), 6), show: k.v[0] }));
       }
-      turns[part.prefix + slot.name] = { rest: slot.show, ...(Object.keys(clips).length ? { clips } : {}) };
+      // An area that always counts needs no words.
+      if (nested || slot.show || Object.keys(clips).length)
+        turns[part.prefix + slot.name] = { rest: slot.show, ...(Object.keys(clips).length ? { clips } : {}) };
     });
   return Object.keys(turns).length ? { turns } : {};
 }
+const isArea = display => display?.type === 'boundingbox';
+/** The areas that can be hit, by skin, slot and display, each as it lies on the bone of its slot, y down. */
+function hitsOf(ctx) {
+  const hits = {},
+    where = new Set();
+  for (const part of ctx.parts)
+    for (const skin of part.armature.skins)
+      for (const [slot, list] of skin.displays)
+        list.forEach((d, i) => {
+          if (!isArea(d) || !part.armature.slots.some(s => s.name === slot)) return;
+          where.add(part.prefix + slot);
+          ((hits[skin.name] ??= {})[part.prefix + slot] ??= {})[i] = {
+            type: d.shape,
+            ...(d.matrix.some((v, k) => Math.abs(v - PLACE[k]) > 1e-9)
+              ? { matrix: d.matrix.map((v, k) => round(v, k > 3 ? 4 : 6)) }
+              : {}),
+            ...(d.vertices ? { vertices: d.vertices.map(v => round(v)) } : { width: d.width, height: d.height })
+          };
+        });
+  if (!where.size) return {};
+  ctx.note(
+    'near',
+    say(
+      `There are areas to be hit in the slots ${listOf([...where])}. actor.containsPoint(x, y) and actor.intersectsSegment(x1, y1, x2, y2) tell which slot is met, from the origin of the actor. They always go with their bones, which Egret 5 did only after invalidUpdate() on such a slot. Wing's editor does not show them.`,
+      `插槽 ${[...where].join('、')} 里有碰撞框：actor.containsPoint(x, y) 和 actor.intersectsSegment(x1, y1, x2, y2) 会给出碰到的插槽，坐标从角色原点算起。框总是跟着骨骼走；白鹭 5 要先对这个插槽调用 invalidUpdate() 才会跟上。Wing 的编辑器里看不到它们`
+    )
+  );
+  return { hits };
+}
+const PLACE = [1, 0, 0, 1, 0, 0];
 /** Whether a slot of the result stands inside slot `at` of a part, or is it. */
 function covers(s, part, at) {
   for (let p = s.part, k = s.at; p; k = p.parent?.slot, p = p.parent?.part) if (p === part) return k === at;

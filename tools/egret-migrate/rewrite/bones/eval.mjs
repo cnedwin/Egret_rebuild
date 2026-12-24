@@ -72,6 +72,11 @@ const readColor = c => [
   num(c?.bO, 0)
 ];
 export const PLAIN = Object.freeze([1, 1, 1, 1, 0, 0, 0, 0]);
+const DISPLAYS = ['image', 'armature', 'mesh', 'boundingbox', 'path'],
+  AREAS = ['rectangle', 'ellipse', 'polygon'];
+/** Kinds were written as words, in any case, or as numbers. What nobody knows is of the first kind. */
+const kindOf = (value, kinds) =>
+  (typeof value === 'string' ? kinds.find(kind => kind === value.toLowerCase()) : kinds[num(value, 0)]) ?? kinds[0];
 
 // ---- Easing -------------------------------------------------------------------------------------------------------
 
@@ -302,7 +307,7 @@ function readClip(raw, armature, problems) {
     }
     if (s.displayFrame) row.show = track(s.displayFrame, k => [num(k.value, num(k.displayIndex, 0))]);
     // Another picture comes at once, whatever easing its key has for the colour.
-    row.show?.forEach(k => (k.ease = null));
+    row.show?.forEach(k => Object.assign(k, { ease: null, v: [Math.min(armature.slots[slot].last, k.v[0])] }));
     if (s.colorFrame) row.color = track(s.colorFrame, k => readColor(k.value ?? k.color));
     clip.slots.set(slot, row);
   }
@@ -399,6 +404,11 @@ export function readDragonBones(ske) {
         (sk.slot ?? []).map(s => [s.name, (s.display ?? []).map(d => readDisplay(d, sorted, a.bone ?? [], problems))])
       )
     }));
+    // A number beyond the last display means that one.
+    for (const s of slots) {
+      s.last = Math.max(0, ...skins.map(k => k.displays.get(s.name)?.length ?? 0)) - 1;
+      s.show = Math.min(s.last, s.show);
+    }
     const ik = (a.ik ?? []).map(k => {
       const bone = sorted.findIndex(b => b.name === k.bone);
       return {
@@ -441,9 +451,10 @@ export function readDragonBones(ske) {
 
 function readDisplay(d, bones, rawBones, problems) {
   if (!d) return null;
-  const type = d.type ?? 'image';
+  const type = kindOf(d.type, DISPLAYS);
   const out = { type, name: d.name, path: d.path ?? d.name, matrix: toMatrix(readTransform(d.transform)) };
-  if (type === 'image') out.pivot = [num(d.pivot?.x, 0.5), num(d.pivot?.y, 0.5)];
+  // Without a pivot a picture hangs by its middle, and one that lacks a number has 0 there.
+  if (type === 'image') out.pivot = d.pivot ? [num(d.pivot.x, 0), num(d.pivot.y, 0)] : [0.5, 0.5];
   else if (type === 'mesh') {
     if (d.share) {
       out.share = d.share;
@@ -470,14 +481,10 @@ function readDisplay(d, bones, rawBones, problems) {
       }
     }
   } else if (type === 'armature') out.orders = ordersOf(d.actions);
-  else {
-    problems.push(
-      say(
-        `The display ${d.name} (${type}) is only there to be hit, and was left out.`,
-        `显示对象 ${d.name}（${type}）只用于碰撞检测，不会转过去`
-      )
-    );
-    out.type = 'none';
+  else if (type === 'boundingbox') {
+    out.shape = kindOf(d.subType, AREAS);
+    if (out.shape === 'polygon') out.vertices = d.vertices ?? [];
+    else Object.assign(out, { width: num(d.width, 0), height: num(d.height, 0) });
   }
   return out;
 }
@@ -614,7 +621,7 @@ export function poseAt(armature, clip, frame, { loop = clip?.playTimes === 0, sk
   const slots = armature.slots.map((s, i) => {
     const row = clip?.slots.get(i);
     const list = displaysOf(armature, skin, s.name);
-    const show = list.length ? (displays[s.name] ?? (row?.show ? sample(row.show, frame, loop)[0] : s.show)) : -1;
+    const show = Math.min(list.length - 1, displays[s.name] ?? (row?.show ? sample(row.show, frame, loop)[0] : s.show));
     return {
       name: s.name,
       bone: s.bone,

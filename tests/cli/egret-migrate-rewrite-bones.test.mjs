@@ -177,6 +177,66 @@ const winker = (frame, eye = []) => {
 };
 const xOf = (actor, bone) => Math.round(actor.bone(bone).x * 100) / 100;
 
+test('RB04 the areas of a figure are hit where Egret 5 has them, by places and by lines, and go with their bones', async () => {
+  const { ask, slots, plays } = measured.areas,
+    letter = name => (name === null ? '.' : 'abcde'[slots.indexOf(name)]);
+  await onStage(async ({ layer, game }) => {
+    const made = convert(measured.skeletons.hits),
+      rigs = await rigsOf(made, game);
+    assert.ok([...made.actors[0].notes.near].some(note => note.includes('containsPoint')));
+    for (const [name, { armature, steps, shown }] of Object.entries(plays)) {
+      const { cast, actor } = begin(rigs[armature], layer);
+      let step = -1;
+      for (const { count, does = [] } of steps)
+        for (let i = 0; i < count; i++) {
+          step++;
+          if (!i)
+            for (const [what, ...args] of does)
+              if (typeof actor[what] === 'function') actor[what](...args);
+              else actor[what] = args[0];
+          cast.update(1 / 60);
+          const want = shown[step];
+          if (!want) continue;
+          assert.equal(
+            ask.points.map(place => letter(actor.containsPoint(...place))).join(''),
+            want.points,
+            `${name} ${step}`
+          );
+          ask.lines.forEach((line, k) => {
+            const hit = actor.intersectsSegment(...line),
+              row = want.lines[k],
+              where = `${name}, step ${step}, line ${line}`;
+            if (!row) return assert.equal(hit, null, where);
+            const turn = (a, b) => Math.abs(((a - b + 540) % 360) - 180) % 360;
+            assert.equal(letter(hit.slot), row[0], where);
+            assert.ok(Math.hypot(hit.enter.x - row[1], hit.enter.y - row[2]) < 0.1, where);
+            assert.ok(turn(hit.enter.rotation, row[5]) < 0.5, where);
+            // Of what an upright line leaves last the old runtime could not tell: it compared how far across that is.
+            if (line[0] === line[2]) return;
+            assert.ok(Math.hypot(hit.leave.x - row[3], hit.leave.y - row[4]) < 0.1, where);
+            assert.ok(turn(hit.leave.rotation, row[6]) < 0.5, where);
+          });
+        }
+      actor.dispose();
+    }
+    // One slot by its name, which may be one of a nested armature.
+    const { cast, actor } = begin(rigs.target, layer),
+      { x, y } = actor.bone('in/b');
+    assert.equal(actor.containsPoint(x, y), null);
+    assert.equal(actor.containsPoint(x, y, 'in/dotBox'), 'in/dotBox');
+    assert.equal(actor.intersectsSegment(x - 50, y, x + 50, y, 'in/dotBox').slot, 'in/dotBox');
+    // A line inside meets no edge, and one that begins inside meets one.
+    assert.equal(actor.intersectsSegment(x - 1, y, x + 1, y, 'in/dotBox'), null);
+    const { enter, leave } = actor.intersectsSegment(x, y, x + 50, y, 'in/dotBox');
+    assert.deepEqual([enter.x, enter.y], [leave.x, leave.y]);
+    // Its clip turns to nothing after twelve of its sixteen frames.
+    for (let n = 0; n < 13; n++) cast.update(1 / 24);
+    const now = actor.bone('in/b');
+    assert.equal(actor.containsPoint(now.x, now.y, 'in/dotBox'), null);
+    assert.throws(() => actor.containsPoint(0, 0, 'gone'), /No slot gone/);
+  });
+});
+
 test('RB02 the older ways to write an order are carried out as they read', async () => {
   await onStage(async ({ layer, game }) => {
     /** The figure after six and after nine frames of its clip, whose third frame gives the orders. */
