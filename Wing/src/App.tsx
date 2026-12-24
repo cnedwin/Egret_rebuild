@@ -1022,6 +1022,9 @@ export default function App() {
         close();
         void loadBootstrap().then(() => openProjectFromPanel(id));
       },
+      onMade: id => {
+        if (!deferProjectSwitch()) void loadBootstrap().then(() => openProjectFromPanel(id));
+      },
       onAgents: () => {
         close();
         openByokSettings();

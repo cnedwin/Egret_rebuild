@@ -419,3 +419,66 @@ test('an agent that cannot work here, or that is stopped, leaves the project as 
   assert.equal(broken.asked().length, 0);
   assert.ok(!broken.calls().some(call => call.command === 'review'));
 });
+
+const skip = !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to run the built workbench in Chromium';
+
+test('in the window a game is checked, imported, opened, rewritten and shown beside its original', {
+  skip
+}, async t => {
+  const served = await registry(t),
+    { app } = await startImportingWing(t, {
+      served,
+      turn: turns(
+        t,
+        `steps('first', "export default async player => { await player.shot('start'); };\\n");
+  settle('src/Main.ts', '4 tap');
+  settle('src/Main.ts');
+  settle('src/Rules.ts');
+  return '写好了';`
+      )
+    }),
+    source = oldGame(tempDir(t, 'egret5-window'), {
+      files: { 'stand-in.json': { screens: [{}, { start: 'close' }] } }
+    });
+  const { chromium } = await import('playwright-core'),
+    browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1360, height: 860 } }),
+    id = name => page.getByTestId(name),
+    view = state => page.locator(`[data-testid="egret5-view"][data-state="${state}"]`);
+  page.setDefaultTimeout(60_000);
+  await page.request.post(app.url + '/api/workspace/opened', { data: { projectId: 'five-lanterns' } });
+  await page.goto(app.url);
+  await id('open-more-menu').click();
+  await id('open-egret5-import').click();
+  // A folder that holds no such game says so, before anything is run.
+  await id('egret5-source').fill(tempDir(t, 'egret5-empty'));
+  await id('egret5-check').click();
+  await id('egret5-problems').getByText('egretProperties.json').first().waitFor();
+  assert.equal(await id('egret5-start').count(), 0);
+
+  await id('egret5-source').fill(source);
+  await id('egret5-check').click();
+  await id('egret5-title').fill('纸船');
+  await id('egret5-start').click();
+  await view('made').waitFor();
+  assert.match(await id('egret5-says').innerText(), /游戏还没有重写完：台账 3 条里还有 3 条没有着落/);
+  // The project opens behind the window, which goes on to the rewrite.
+  await page.waitForFunction(
+    () => document.querySelector('[data-testid="project-select"]')?.selectedOptions[0]?.text === '纸船'
+  );
+  await id('egret5-rewrite').click();
+  await view('done').waitFor();
+  assert.match(await id('egret5-says').innerText(), /重写完成：台账 3 条都有着落，和原作对照过 1 个画面/);
+  const result = id('egret5-review-result');
+  assert.match(await result.innerText(), /换成更长的屏幕和手机的高清屏也通过了/);
+  await page.waitForFunction(() => {
+    const shown = [...document.querySelectorAll('[data-testid="egret5-review-result"] figure img')];
+    for (const picture of shown) picture.loading = 'eager';
+    return shown.length === 3 && shown.every(picture => picture.complete && picture.naturalWidth > 0);
+  });
+  const report = await result.getByRole('link', { name: '完整报告' }).getAttribute('href');
+  assert.equal((await page.request.get(app.url + report)).status(), 200);
+  await id('egret5-open').click();
+  await id('egret5-view').waitFor({ state: 'detached' });
+});

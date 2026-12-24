@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   askImports,
   type ImportCheck,
@@ -45,6 +45,8 @@ export interface ImportHost {
   /** Whether the creator is here to bring in another game, so that the form comes first. */
   fresh?: boolean;
   onOpen: (projectId: string) => void;
+  /** Opens a project that was made while its creator looked on, behind the window of its import. */
+  onMade: (projectId: string) => void;
   onAgents: () => void;
 }
 
@@ -376,7 +378,12 @@ function ImportView({ host, one, onBack }: { host: ImportHost; one: ImportSnapsh
   const lacks = [...(one.error ? [one.error] : []), ...one.problems];
   const stops = lacks.length ? lacks : study && !study.complete && !running ? study.stops : [];
   const wantsEngine = stops.some(stop => NEEDS_ENGINE.has(stop.code)) || (!study?.complete && Boolean(engine));
-  const made = project?.exists;
+  const made = project?.exists ? project : null,
+    stood = useRef(Boolean(made));
+  useEffect(() => {
+    if (made && !stood.current) host.onMade(made.id);
+    stood.current = Boolean(made);
+  }, [made?.id]);
   const again = (body: object = {}) => act('resume', { classicEngine: engine, ...body });
   return (
     <div className="e5-view" data-testid="egret5-view" data-state={state}>
@@ -472,11 +479,9 @@ function ImportView({ host, one, onBack }: { host: ImportHost; one: ImportSnapsh
           )}
           {!running && (
             <div className="e5-row">
-              {project.id !== host.activeId && (
-                <button type="button" data-testid="egret5-open" onClick={() => host.onOpen(project.id)}>
-                  打开工程
-                </button>
-              )}
+              <button type="button" data-testid="egret5-open" onClick={() => host.onOpen(made.id)}>
+                {made.id === host.activeId ? '去看工程' : '打开工程'}
+              </button>
               {!one.complete && (
                 <button
                   type="button"
@@ -528,7 +533,7 @@ function ImportView({ host, one, onBack }: { host: ImportHost; one: ImportSnapsh
             </details>
           )}
           {review && <ReviewView one={one} review={review} />}
-          <Made one={one} project={project} />
+          <Made one={one} project={made} />
         </>
       )}
       {study && study.pictures.length > 0 && <Pictures one={one} pictures={study.pictures} />}
