@@ -71,7 +71,7 @@ export function benchRow(ui:SkinUi,root:SkinBox):SkinRowParts<BenchLine> {
   const name=ui.label({in:plate,left:86,top:9,size:21,bold:true});
   const stat=ui.label({in:plate,left:86,top:37,size:16,color:mist});
   const gain=ui.label({in:plate,left:86,bottom:8,size:17});
-  const steps=ui.label({in:plate,right:13,top:39,size:12});
+  const steps=ui.label({in:plate,right:12,top:36,size:17});
   const price=ui.box({in:plate,right:13,bottom:9,layout:'row',gap:4,align:'center'});
   const coin=ui.picture({in:price,width:22,height:22,picture:'coin-port',collapse:true});
   const cost=ui.label({in:price,size:20,bold:true});
