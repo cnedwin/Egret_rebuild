@@ -8,7 +8,7 @@ import type { PreparedSharedFrame2D } from '../../rendering/prepareSharedDraws2D
 import type { PreparedEffect2D } from '../../rendering/sharedEffects2D.js';
 import { SHARED_SHADER_WINDOW_BYTES_2D } from '../../rendering/sharedShading2D.js';
 import type { SharedHostResourceStatus } from '../shared/sharedDeviceSession.js';
-import { sharedDrawPlace2D, SharedScreenReads2D } from '../shared/sharedScreenReads2D.js';
+import { screenCopiesError, sharedDrawPlace2D, SharedScreenReads2D } from '../shared/sharedScreenReads2D.js';
 import type { SharedWebGL2ArenaPlan } from './sharedWebGL2Arena.js';
 import { packSharedWebGL2Uniforms, packSharedWebGL2Vertices } from './sharedWebGL2Arena.js';
 import {
@@ -60,6 +60,8 @@ export interface ShadingHost {
   now(): number;
   /** Asks for the errors of frames that have not asked, so that they are not taken for those of a program. */
   settle(): void;
+  /** A frame needed more copies of the screen than there are: told once. */
+  shortOfCopies(cause: Error): void;
 }
 interface Variant {
   readonly entry: ShaderEntry;
@@ -892,6 +894,7 @@ export class SharedWebGL2Shading {
   }
   /** The device finished a frame, or gave it up. */
   public finished({ drawn, screens }: RecordShading, whole: boolean): void {
+    if (this.#skipped === 0 && screens.skipped > 0) this.#host.shortOfCopies(screenCopiesError());
     this.#skipped += screens.skipped;
     screens.skipped = 0;
     for (const entry of drawn) {

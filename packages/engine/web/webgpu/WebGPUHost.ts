@@ -76,7 +76,7 @@ import { createSharedWebGPUPipeline, SHARED_BLENDS, SHARED_PIPELINE_KINDS } from
 import type { WebGPUShaderPrograms2D, WebGPUShaderRole2D } from './webgpuShader2D.js';
 import { SHARED_SHADER_WINDOW_BYTES_2D } from '../../rendering/sharedShading2D.js';
 import type { SharedShaderAdmission2D } from '../../rendering/sharedShading2D.js';
-import { sharedDrawPlace2D, SharedScreenReads2D } from '../shared/sharedScreenReads2D.js';
+import { screenCopiesError, sharedDrawPlace2D, SharedScreenReads2D } from '../shared/sharedScreenReads2D.js';
 import {
   createSharedEffectPipeline,
   sharedEffectSlots2D,
@@ -184,6 +184,7 @@ export type WebGPUHostErrorCode =
   | 'WEBGPU_VALIDATION'
   | 'WEBGPU_OUT_OF_MEMORY'
   | 'WEBGPU_IMAGE_UNREADABLE'
+  | 'FRAME_SHADER_BUDGET'
   | 'WEBGPU_INTERNAL'
   | 'WEBGPU_SCOPE_FAILED'
   | 'WEBGPU_QUEUE_FAILED'
@@ -4344,6 +4345,10 @@ class WebGPUHostImplementation {
     gate();
     if (screens && shaders) {
       shaders.programs.screenCopies += screens.copies;
+      if (shaders.programs.screenCopiesSkipped === 0 && screens.skipped > 0)
+        this.diagnose(
+          Object.freeze({ code: 'FRAME_SHADER_BUDGET', cause: screenCopiesError(), phase: 'frame', serial: null })
+        );
       shaders.programs.screenCopiesSkipped += screens.skipped;
     }
     if (canvasView) {

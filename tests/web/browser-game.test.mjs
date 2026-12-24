@@ -5,7 +5,7 @@ import test from 'node:test';
 import { crc32, deflateSync } from 'node:zlib';
 import assert from 'node:assert/strict';
 import * as egret from '@egret/engine';
-import { createShader2D, createShaderMaterial2D } from '@egret/engine/shader2d';
+import { createShader2D, createShaderMaterial2D, prepareShaders2D } from '@egret/engine/shader2d';
 import { createBrowserGame, createBrowserStatsPanel } from '@egret/engine/web/game';
 import { createBrowserTextureProvider } from '@egret/engine/web/image';
 import { controlledFixture, runProvider } from '../resources/browser-png-fixture.mjs';
@@ -2096,6 +2096,41 @@ test('BG23b a frame of more than 1,024 uses of custom shaders is not drawn, whic
     );
     assert.match(warnings[0].message, /more custom shaders than a frame may \(1,024 combinations/);
     assert.deepEqual([game.loop.state, errors], ['running', []]);
+  } finally {
+    await game.dispose();
+  }
+});
+
+test('a game is told once that its shaders need more copies of the screen than a frame has', async t => {
+  const warnings = [];
+  const { game, errors, outcomes, step } = await steppedGame(t, glCanvas(), false, {
+    onWarning: warning => warnings.push(warning)
+  });
+  try {
+    const shader = createShader2D({
+        name: 'behind',
+        fragment: 'vec4 customFragment(vec4 color, vec2 uv) { return texture(screen, screenUv); }'
+      }),
+      material = createShaderMaterial2D(game.scope, { shader });
+    for (let i = 0; i < 34; i++) {
+      const node = game.stage.addChild(game.scope.use(new egret.Sprite()));
+      node.graphics.beginFill(0xffffff).drawRect(0, 0, 4, 4).endFill();
+      if (i % 2 === 1) node.material = material;
+    }
+    await prepareShaders2D(game, [material]);
+    game.loop.start();
+    for (let i = 0; i < 3; i++) {
+      step(16 * i);
+      await game.host.whenIdle();
+    }
+    await new Promise(resolve => setTimeout(resolve));
+    assert.deepEqual([...new Set(outcomes)], ['submitted']);
+    assert.deepEqual(
+      warnings.map(one => one.code),
+      ['FRAME_SHADER_BUDGET']
+    );
+    assert.match(warnings[0].message, /one right after another/);
+    assert.deepEqual(errors, []);
   } finally {
     await game.dispose();
   }

@@ -612,3 +612,34 @@ test('shaders prepared before the Host starts are compiled when a frame draws wi
     }
   });
 });
+
+test('a frame that needs more than 16 copies of the screen is drawn, and that is told once', () => {
+  const told = [];
+  return using(
+    async ({ host, scope, add, draw }) => {
+      const shader = createShader2D({
+          name: 'behind',
+          fragment: 'vec4 customFragment(vec4 color, vec2 uv) { return texture(screen, screenUv); }'
+        }),
+        material = createShaderMaterial2D(scope, { shader });
+      const pair = () => {
+        add();
+        add().material = material;
+      };
+      for (let i = 0; i < 16; i++) pair();
+      await prepare(host, scope, shader);
+      await draw();
+      assert.deepEqual([shaders(host).screenCopies, shaders(host).screenCopiesSkipped, told.length], [16, 0, 0]);
+      pair();
+      for (let i = 0; i < 3; i++) await draw();
+      assert.deepEqual([shaders(host).screenCopies, shaders(host).screenCopiesSkipped], [64, 3]);
+      assert.deepEqual(
+        told.map(({ code, phase }) => [code, phase]),
+        [['FRAME_SHADER_BUDGET', 'frame']]
+      );
+      assert.match(told[0].cause.message, /more than 16 copies.*one right after another/);
+      assert.equal(host.getStatus().firstFailure, null);
+    },
+    { onDiagnostic: diagnostic => told.push(diagnostic) }
+  );
+});

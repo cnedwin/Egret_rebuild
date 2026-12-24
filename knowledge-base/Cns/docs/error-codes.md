@@ -507,7 +507,7 @@
 | `FRAME_PROFILE_METADATA_UNSUPPORTED` | 帧不支持 `profile metadata`。 |
 | `FRAME_REENTRANT` | 在捕获一帧的过程中又请求了一帧。请在帧循环中绘制，不要在捕获的回调里绘制。 |
 | `FRAME_RENDER_FAILED` | Host 拒绝或未能绘制这一帧。原因在 cause 中：以 _BACKPRESSURE 结尾的错误码表示 Host 还在处理之前的帧，使用 @egret/engine/web/loop 的帧循环可以避免。 |
-| `FRAME_SHADER_BUDGET` | 这一帧用到的“着色器加额外贴图”的组合超过 1,024 种。请让多个对象共用一个材质，用 setShaderParameter 给每个对象各自的值。 |
+| `FRAME_SHADER_BUDGET` | 这一帧用到的“着色器加额外贴图”的组合超过 1,024 种。请让多个对象共用一个材质，用 setShaderParameter 给每个对象各自的值。如果 cause 说的是屏幕副本，这一帧已经画出：请把读取屏幕的对象挨着放，或者放进同一个滤镜里画。 |
 | `FRAME_STAGE_INVALID` | 帧是从 Engine 的舞台捕获的，而这不是一个舞台。 |
 | `FRAME_TRANSFORM_INVALID` | 某个显示对象被放到了角点不是有限数字的位置。请检查它及其父级的 x、y、缩放和旋转。 |
 

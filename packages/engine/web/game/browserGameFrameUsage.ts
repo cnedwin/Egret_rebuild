@@ -41,7 +41,9 @@ export interface BrowserGameFrameUsage {
  * Something to know before it shows: `FRAME_IMAGES_NEAR_LIMIT` when a frame holds four fifths of what a frame may hold
  * of images, `FRAME_IMAGE_BUDGET` when a frame held more and was not drawn (the loop goes on), `FRAME_EFFECT_BUDGET` when
  * a frame held more than 32 effect groups, or groups nested more than 4 deep, and was not drawn (the loop goes on),
- * `FRAME_SHADER_BUDGET` when it held more than 1,024 combinations of a custom shader and its extra pictures,
+ * `FRAME_SHADER_BUDGET` when it held more than 1,024 combinations of a custom shader and its extra pictures, and once
+ * when shaders that read the screen needed more than 16 copies of it in a frame, which is drawn (those after read an
+ * older copy),
  * `FRAME_BUDGET_EXCEEDED` when a frame held more shapes than a frame may, or effects over a larger area, and was not
  * drawn (the loop goes on; `cause` tells which limit it was), `TEXTURE_MEMORY_SHORT` when the graphics device had no room
  * for the images of a frame (images nothing draws were let go, and those there was still no room for are drawn at half

@@ -748,7 +748,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
   } = readGameOptions(options);
   let screen = planFor({ width, height });
   let redrawAfterMemory: (() => void) | undefined;
-  let memoryShort: ((cause: unknown) => void) | undefined;
+  let memoryShort: ((cause: unknown) => void) | undefined, copiesShort: ((cause: unknown) => void) | undefined;
   let shaderFailed: ((cause: unknown) => void) | undefined;
   // Measure the selected module and native host separately. Neither needs to load the other backend.
   const open = async (chosen: BrowserGameBackend) => {
@@ -766,6 +766,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
               ...(options.staticLayers === true ? { enableLayers: true } : {}),
               // WebGPU tells after a frame that there was no memory for it: it was not drawn, and is asked for again.
               onDiagnostic: ({ code, phase, cause }) => {
+                if (code === 'FRAME_SHADER_BUDGET') copiesShort?.(cause);
                 if (code !== 'WEBGPU_OUT_OF_MEMORY' || phase !== 'frame') return;
                 redrawAfterMemory?.();
                 memoryShort?.(cause);
@@ -779,6 +780,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
             moduleReady = performance.now();
             return module.createSharedWebGL2Host({
               onDiagnostic: ({ code, phase, cause }) => {
+                if (code === 'FRAME_SHADER_BUDGET') copiesShort?.(cause);
                 if (code === 'WEBGL2_OUT_OF_MEMORY' && phase === 'frame') memoryShort?.(cause);
               },
               canvas,
@@ -977,6 +979,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
         cause
       });
     };
+    copiesShort = cause => warn({ code: 'FRAME_SHADER_BUDGET', message: (cause as Error).message, cause });
     let toldShortAt = -Infinity;
     memoryShort = cause => {
       // Told once while it lasts. A game that has gone on for a minute without is told of the next one.

@@ -1347,7 +1347,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
           },
           schedule: (run, delayMs) => void schedule(run, delayMs),
           now: clock,
-          settle: () => void this.settle(this.native!, false)
+          settle: () => void this.settle(this.native!, false),
+          shortOfCopies: cause => this.reportFrame('FRAME_SHADER_BUDGET', cause, null)
         });
         this.shading = shading;
         if (this.state === 'active') shading.begin(this.native!);
@@ -2128,7 +2129,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   }
   /** Tells of a frame drawn with less than it asked for, or not at all, after which the Host goes on. */
   private reportFrame(
-    code: 'WEBGL2_OUT_OF_MEMORY' | 'WEBGL2_IMAGE_UNREADABLE',
+    code: 'WEBGL2_OUT_OF_MEMORY' | 'WEBGL2_IMAGE_UNREADABLE' | 'FRAME_SHADER_BUDGET',
     cause: unknown,
     serial: number | null
   ): void {
