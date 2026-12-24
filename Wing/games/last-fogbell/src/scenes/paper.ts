@@ -48,27 +48,35 @@ const gap=(spaces:string,size:number)=>!spaces?0:spaces.length>1||spaces==='\u30
 export function figures(g:Game,x:number,y:number,size=21,parent=g.ui,align:'left'|'center'|'right'='left') {
   const row=group(g,parent);row.x=x;row.y=y;
   const texts:ReturnType<Game['text']>[]=[];
-  let shown='';
+  let shown='',line:readonly Piece[]=[];
+  const lay=()=>{
+    if(row.isDisposed||texts.some(text=>text.isDisposed))return;
+    let at=0;
+    line.forEach((piece,i)=>{
+      const text=texts[i];
+      at+=gap(/^\s*/.exec(piece.text)![0],size);
+      text.x=at;
+      // The width of an outlined text counts its outline on both sides, which is no room between two words.
+      at+=text.width-text.stroke*2+gap(/\s*$/.exec(piece.text)![0],size);
+    });
+    const from=align==='center'?at/2:align==='right'?at:0;
+    for(const text of texts)text.x-=from;
+  };
   return {row,set(pieces:readonly Piece[]){
     const key=JSON.stringify(pieces);
     if(key===shown)return;
-    shown=key;
-    let at=0;
+    shown=key;line=pieces;
     pieces.forEach((piece,i)=>{
       const text=texts[i]??=g.text('',{x:0,y:0,size,bold:true,layer:row,fontFamily:bodyFace,strokeColor:edge,baseline:'middle',retainLastText:true});
       text.size=piece.strong?Math.round(size*1.36):size;
       text.stroke=piece.strong?4:0;
       text.color=piece.color??paper;
       text.text=piece.text.trim();
-      text.visible=true;
-      at+=gap(/^\s*/.exec(piece.text)![0],size);
-      text.x=at;
-      // The width of an outlined text counts its outline on both sides, which is no room between two words.
-      at+=text.width-text.stroke*2+gap(/\s*$/.exec(piece.text)![0],size);
     });
-    for(const text of texts.slice(pieces.length))text.visible=false;
-    const from=align==='center'?at/2:align==='right'?at:0;
-    for(const text of texts)text.x-=from;
+    texts.forEach((text,i)=>{text.visible=i<pieces.length;});
+    lay();
+    // Words that keep their last picture keep its width as well until the new one is ready: the line is set again then.
+    for(const text of texts.slice(0,pieces.length))text.ready.then(lay,lay);
   }};
 }
 /** The words of a table row in pieces, with the value of `{n}` larger and lit: "HP 100", "2.45 kg". */
