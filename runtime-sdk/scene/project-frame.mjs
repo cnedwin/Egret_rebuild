@@ -136,9 +136,55 @@ function textureBinding(frame, cmd, material, slots) {
     uv: [r.x/page.width, r.y/page.height, (r.x+r.width)/page.width, (r.y+r.height)/page.height]};
 }
 
+// Meshes take most of a packet, and an iOS player runs this without a compiler: a step of a loop is dear there, and
+// what the engine itself does with a whole array is not. So numbers in typed arrays are looked at and copied as a whole
+// where that is possible. A call takes no more than so many of them.
+const CALLED = 4096, ONE = 0x3f800000;
+/** The largest of the whole numbers from 0 in a typed array. */
+function largest(lane) {
+  if (lane.length <= CALLED) return Math.max.apply(null, lane);
+  let found = 0;
+  for (let i = 0; i < lane.length; i += CALLED) found = Math.max(found, Math.max.apply(null, lane.subarray(i, i + CALLED)));
+  return found;
+}
+/** Tells that a typed array has floats from 0 to 1 only. Their bits, as whole numbers, grow with them, and a sign or no number has more. */
+const isUnit = lane => lane instanceof Float32Array && largest(new Uint32Array(lane.buffer, lane.byteOffset, lane.length)) <= ONE;
+
+/**
+ * The meshes that the last frame drew, and what they took of its packet. A captured mesh does not change, so one that is
+ * drawn at the same place again takes the same bytes. No more of them are kept than a packet holds.
+ */
+function createMeshRecords() {
+  let last = new Map(), now = new Map();
+  return {
+    begin() { [last, now] = [now, new Map()]; },
+    /** What is known of a mesh: which colours it has at its corners, and its draws, of which `used` are of this frame. */
+    of(geometry) {
+      let found = now.get(geometry);
+      if (found === undefined) {
+        found = last.get(geometry) ?? {colours: undefined, draws: [], used: 0};
+        found.draws.length = Math.min(found.draws.length, found.used);
+        found.used = 0;
+        now.set(geometry, found);
+      }
+      return found;
+    },
+    clear() { last.clear(); now.clear(); }
+  };
+}
+/** Which colours a mesh has at its corners. Where each light is 1, or each dark 0, the packet has none of them. */
+function coloursOf({lightColors, darkColors}, spineTintScreen) {
+  // Non-neutral particle colors are straight linear RGBA. Preserve them as
+  // floats through interpolation; neutral meshes need no color payload.
+  const light = lightColors.some(value => value !== 1) ? VERTEX_LIGHT : 0;
+  if (!darkColors?.some(value => (spineTintScreen ? Math.fround(value) : value) !== 0)) return light;
+  if (!spineTintScreen) throw new Error('Unsupported project mesh vertex tint');
+  return light | VERTEX_DARK;
+}
+
 // EGR4 interleaves typed draws in capture order. Work out the exact allocation
 // and enforce the same bridge ceiling as EGR3 before touching any vertex data.
-function indexedLayout(frame, slots, flags, clipPlans, spineTintScreen) {
+function indexedLayout(frame, slots, flags, clipPlans, spineTintScreen, meshes) {
   let extended = false,tinted=false;
   let size = HEADER;
   const draws = [];
@@ -150,7 +196,7 @@ function indexedLayout(frame, slots, flags, clipPlans, spineTintScreen) {
     const mappingBytes = texture?.mapped ? INLINE_MAPPING : 0;
     let kind = texture?.mapped ? 1 : 0;
     let length = 4 + QUAD + mappingBytes;
-    let geometry;
+    let geometry, known;
     if (cmd.kind === 'mesh') {
       geometry = frame.geometries?.[cmd.geometryIndex];
       if (!Number.isSafeInteger(cmd.geometryIndex) || cmd.geometryIndex < 0 || !geometry)
@@ -164,13 +210,10 @@ function indexedLayout(frame, slots, flags, clipPlans, spineTintScreen) {
         throw new RangeError('Invalid project mesh shape');
       kind += 2;
       if (texture.slot === 0) policy |= SOLID_PAGE;
-      // Non-neutral particle colors are straight linear RGBA. Preserve them as
-      // floats through interpolation; neutral meshes need no color payload.
-      if (lightColors.some(value => value !== 1)) policy |= VERTEX_LIGHT;
-      if(darkColors?.some(value=>(spineTintScreen?Math.fround(value):value)!==0)) {
-        if(!spineTintScreen)throw new Error('Unsupported project mesh vertex tint');
-        policy|=VERTEX_DARK;
-      }
+      known = meshes?.of(geometry);
+      const colours = known?.colours ?? coloursOf(geometry, spineTintScreen);
+      if (known) known.colours = colours;
+      policy |= colours;
       length = INDEXED_HEADER + mappingBytes + (INDEXED_VERTEX + (policy & VERTEX_LIGHT ? 16 : 0) + (policy & VERTEX_DARK ? 12 : 0)) * vertexCount + 4 * indexCount;
     }
     const clipId=clipPlans?.get(cmd)?.id??0;
@@ -180,15 +223,18 @@ function indexedLayout(frame, slots, flags, clipPlans, spineTintScreen) {
     size += length;
     if (size > MAX_FRAME_BYTES) throw new RangeError('Project frame byte limit exceeded');
     extended ||= policy !== 0;
-    draws.push({kind: kind | policy | (clipId?AFFINE_DRAW:0), length, geometry, texture, clipId});
+    draws.push({kind: kind | policy | (clipId?AFFINE_DRAW:0), length, geometry, known, texture, clipId});
   }
   return {size, draws, extended,tinted};
 }
 
-function writeMesh(view, at, cmd, draw, frame, clipPlan) {
-  const {geometry, texture} = draw;
-  const {vertexCount, indexCount, positions, uvs, lightColors, darkColors, indices} = geometry;
-  const {mapped, region, uv, slot} = texture;
+const samePlace = (kept, {a, b, c, d, tx, ty}, uv, mapped) => {
+  const {matrix, uv: before} = kept;
+  return kept.mapped === mapped && matrix.a === a && matrix.b === b && matrix.c === c && matrix.d === d && matrix.tx === tx && matrix.ty === ty &&
+    before[0] === uv[0] && before[1] === uv[1] && before[2] === uv[2] && before[3] === uv[3];
+};
+function writeMesh(view, bytes, at, cmd, draw, frame, clipPlan) {
+  const {geometry, known, texture} = draw, {vertexCount, indexCount} = geometry, {mapped, region, uv, slot} = texture;
   view.setUint32(at + 4, slot, true);
   view.setFloat32(at + 8, unit(cmd.opacity), true);
   const clip = clipPlan?.clip??clipBounds(cmd.clips, frame.width, frame.height);
@@ -203,17 +249,64 @@ function writeMesh(view, at, cmd, draw, frame, clipPlan) {
     writeMapping(view, cursor, region);
     cursor += INLINE_MAPPING;
   }
-  const {a, b, c, d, tx, ty} = cmd.matrix;
-  const withLight = (draw.kind & VERTEX_LIGHT) !== 0, withDark=(draw.kind&VERTEX_DARK)!==0;
-  const stride=INDEXED_VERTEX+(withLight?16:0)+(withDark?12:0);
+  // The corners of a mesh that stays at its place are the same bytes. Like a quad it gets a copy of them once it is
+  // drawn there for the second time.
+  const kept = known?.draws[known.used], isKept = kept !== undefined && samePlace(kept, cmd.matrix, uv, mapped);
+  if (isKept && kept.bytes !== undefined) bytes.set(kept.bytes, cursor);
+  else {
+    const withLight = (draw.kind & VERTEX_LIGHT) !== 0, withDark = (draw.kind & VERTEX_DARK) !== 0;
+    const stride = INDEXED_VERTEX + (withLight ? 16 : 0) + (withDark ? 12 : 0);
+    if (!writeLanes(view, cursor, stride, geometry, cmd.matrix, uv, mapped, withLight, withDark))
+      writeCorners(view, cursor, stride, geometry, cmd.matrix, uv, mapped, withLight, withDark);
+    if (known) known.draws[known.used] = {matrix: cmd.matrix, uv, mapped, bytes: isKept ?
+      bytes.slice(cursor, cursor + stride*vertexCount + 4*indexCount) : undefined};
+  }
+  if (known) known.used++;
+}
+/**
+ * Writes the corners and the triangles of a mesh whose numbers are in typed arrays and in range. Tells of any other that
+ * it is not, for `writeCorners` to say what is wrong with it.
+ */
+function writeLanes(view, at, stride, {vertexCount, positions, uvs, lightColors, darkColors, indices}, {a, b, c, d, tx, ty}, uv, mapped, withLight, withDark) {
+  if (!(indices instanceof Uint16Array || indices instanceof Uint32Array) || !(positions instanceof Float32Array) || largest(indices) >= vertexCount ||
+      !isUnit(uvs) || (withLight && !isUnit(lightColors)) || (withDark && !isUnit(darkColors))) return false;
+  // Every machine that a player runs on has its numbers in the order of the packet.
+  const floats = new Float32Array(view.buffer), step = stride / 4;
+  // Reading a float of 32 bits calls the engine there, and reading one of 64 does not.
+  const place = new Float64Array(positions), part = new Float64Array(uvs), light = withLight ? new Float64Array(lightColors) : undefined;
+  const dark = withDark ? new Float64Array(darkColors) : undefined, darkAt = withLight ? 8 : 4;
+  // Trimmed margins and quarter-turns must be resolved after interpolation
+  // in the shader. A plain crop can be expressed directly in page UVs.
+  const left = mapped ? 0 : uv[0], top = mapped ? 0 : uv[1], wide = mapped ? 1 : uv[2]-uv[0], high = mapped ? 1 : uv[3]-uv[1];
+  let to = at / 4;
+  for (let i = 0; i < vertexCount; i++, to += step) {
+    const j = i*2, x = place[j], y = place[j + 1], px = a*x + c*y + tx, py = b*x + d*y + ty;
+    if (!(px >= -16777216 && px <= 16777216 && py >= -16777216 && py <= 16777216)) return false;
+    floats[to] = px;
+    floats[to + 1] = py;
+    floats[to + 2] = left + part[j]*wide;
+    floats[to + 3] = top + part[j + 1]*high;
+    if (withLight) {
+      const k = i*4;
+      floats[to + 4] = light[k];
+      floats[to + 5] = light[k + 1];
+      floats[to + 6] = light[k + 2];
+      floats[to + 7] = light[k + 3];
+    }
+    if (withDark) for (let channel = 0; channel < 3; channel++) floats[to + darkAt + channel] = dark[i*3 + channel];
+  }
+  new Uint32Array(view.buffer).set(indices, to);
+  return true;
+}
+/** Writes the corners and the triangles of any mesh number by number, and refuses one that has a number out of range. */
+function writeCorners(view, cursor, stride, geometry, {a, b, c, d, tx, ty}, uv, mapped, withLight, withDark) {
+  const {vertexCount, indexCount, positions, uvs, lightColors, darkColors, indices} = geometry;
   for (let i = 0; i < vertexCount; i++, cursor += stride) {
     const x = positions[i*2], y = positions[i*2 + 1];
     const px = a*x + c*y + tx, py = b*x + d*y + ty;
     const u = uvs[i*2], v = uvs[i*2 + 1];
-    // A comparison refuses what is no number too, and calls nothing. An iOS player runs this without a compiler.
     if (!(px >= -16777216 && px <= 16777216 && py >= -16777216 && py <= 16777216 && u >= 0 && u <= 1 && v >= 0 && v <= 1))
       throw new RangeError('Invalid project mesh coordinates');
-    // The layout found that each light is 1, or each dark 0, where the packet has none of them.
     if (withLight) for (let channel = 0; channel < 4; channel++) {
       const light = lightColors[i*4 + channel];
       if (!(light >= 0 && light <= 1))throw new Error('Unsupported project mesh vertex tint');
@@ -226,8 +319,6 @@ function writeMesh(view, at, cmd, draw, frame, clipPlan) {
     }
     view.setFloat32(cursor, px, true);
     view.setFloat32(cursor + 4, py, true);
-    // Trimmed margins and quarter-turns must be resolved after interpolation
-    // in the shader. A plain crop can be expressed directly in page UVs.
     view.setFloat32(cursor + 8, mapped ? u : uv[0] + u*(uv[2]-uv[0]), true);
     view.setFloat32(cursor + 12, mapped ? v : uv[1] + v*(uv[3]-uv[1]), true);
   }
@@ -262,13 +353,15 @@ function canReuse(saved, cmd, material, frame, slots) {
 // Only the project player feeds this encoder immutable Engine captures. A command
 // can keep its identity while its material, atlas entry or page binding changes.
 export function createCapturedProjectEncoder({subtreeEffects = true, alphaMask = false, affineClip = false, spineTintScreen=false, groupErase=false} = {}) {
-  const records = [];
+  const records = [], meshes = createMeshRecords();
+  const clear = () => { records.length = 0; meshes.clear(); };
   return {
     encode(frame, frameId, pageIds) {
-      try { return encode(frame, frameId, pageIds, records, subtreeEffects, alphaMask, affineClip, spineTintScreen===true, groupErase===true); }
-      catch (error) { records.length = 0; throw error; }
+      meshes.begin();
+      try { return encode(frame, frameId, pageIds, records, subtreeEffects, alphaMask, affineClip, spineTintScreen===true, groupErase===true, meshes); }
+      catch (error) { clear(); throw error; }
     },
-    clear() { records.length = 0; }
+    clear
   };
 }
 
@@ -278,7 +371,7 @@ export function encodeProjectFrame(frame, frameId, pageIds, {alphaMask = false, 
   return encode(frame, frameId, pageIds, undefined, true, alphaMask, affineClip, spineTintScreen===true, groupErase===true);
 }
 
-function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMask = false, affineClip = false, spineTintScreen=false, groupErase=false) {
+function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMask = false, affineClip = false, spineTintScreen=false, groupErase=false, meshes) {
   if (frame.profile !== 'egret.shared-frame2d/1' || frame.colorRecipe !== 'egret.linear-srgb-pma/1' ||
       frame.targetRepresentation !== 'egret.srgb-pma8-target/1' ||
       !(frame.outputAlpha === 'premultiplied' || (frame.outputAlpha === 'opaque' && frame.clearAlpha === 1)))
@@ -352,7 +445,7 @@ function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMa
   }
   if (stack?.length) throw new Error('Unclosed project effect boundary');
   const hasAffine=Boolean(clipTable?.length);
-  const indexed = needsTypedDraws||hasAffine ? indexedLayout(frame, slots, flags, clipPlans,spineTintScreen) : undefined;
+  const indexed = needsTypedDraws||hasAffine ? indexedLayout(frame, slots, flags, clipPlans,spineTintScreen,meshes) : undefined;
   const hasTint=Boolean(indexed?.tinted);
   const size = (indexed?.size ?? (HEADER + QUAD * count)) + markerBytes + (hasAffine?clipTable.byteLength:hasTint?8:0);
   if (size > MAX_FRAME_BYTES) throw new RangeError('Project frame byte limit exceeded');
@@ -391,8 +484,8 @@ function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMa
       if(draw.clipId)view.setUint32(tail-4,draw.clipId,true);
       if (draw.geometry) {
         // Mesh deformation may replace the geometry table entry on each frame.
-        // Quad record retention never takes ownership of these vertex buffers.
-        writeMesh(view, base, cmd, draw, frame, clipPlan);
+        // What is kept of a mesh is kept by its geometry, and not by its ordinal as a quad is.
+        writeMesh(view, bytes, base, cmd, draw, frame, clipPlan);
         if (records) records[index - 1] = undefined;
         base += draw.length;
         continue;

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "A native player makes a frame of a 2D game in fewer steps",
+    "body": "An iOS app runs the scripts of a game without a compiler, so each step of a loop is dear there. The player of 2D games now looks through the numbers of a mesh with calls that take all of them at once, copies the corners of a mesh that has not moved, and looks up the colour of what a draw lies on once for all of its places. A chart with a dashed line that moves, a gradient and 150 draws took 39 % fewer instructions for each frame in JavaScriptCore without its compiler. What is drawn is the same byte for byte."
+  },
+  "zh": {
+    "title": "原生播放器生成 2D 游戏的一帧步骤更少",
+    "body": "iOS 应用里的脚本没有即时编译，循环的每一步都很慢。2D 游戏的播放器现在用一次处理整段数组的调用来检查网格的数字，没有移动的网格直接复用上一帧的顶点，每个绘制下面的底色信息也只准备一次。在关掉即时编译的 JavaScriptCore 里，一张带流动虚线、渐变和 150 个绘制的航线图，每帧执行的指令少了 39%。画出来的内容逐字节相同。"
+  }
+}

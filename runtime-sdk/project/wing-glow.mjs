@@ -6,7 +6,7 @@
 // is as strong as the codes are, of which there is more the brighter the ground. So a player gets these two for every
 // glow, each with its part as a tint. The parts are different for the three codes, as the ground is.
 import {createImageData2D, isImageData2D} from '@egret/engine';
-import {colourOf, dotsOf, shownBy} from './wing-ground.mjs';
+import {colourOf, dotsOf, shownBy, wideOf} from './wing-ground.mjs';
 
 export const toLight = code => code <= .04045 ? code / 12.92 : ((code + .055) / 1.055) ** 2.4;
 export const toCode = light => light <= .0031308 ? 12.92 * light : 1.055 * light ** (1 / 2.4) - .055;
@@ -122,17 +122,26 @@ const edge = (a, b) => Math.min(a, b) * 2 ** 26 + Math.max(a, b);
  * what looks there as it does in a page is a curve. An edge is cut the same way in both triangles that have it.
  */
 export function finer(mesh, far = APART) {
-  const {positions:p, uvs, lightColors, darkColors, indices} = mesh, soft = [], seen = [];
-  for (let i = 0; i < indices.length; i += 3) {
-    const a = indices[i], b = indices[i + 1], c = indices[i + 2];
-    const u = lightColors[4 * b + 3] - lightColors[4 * a + 3], v = lightColors[4 * c + 3] - lightColors[4 * a + 3];
+  const {uvs, lightColors, darkColors, indices} = mesh, p = wideOf(mesh.positions), opacities = wideOf(lightColors);
+  // For each triangle whether its opacities are alike, or far apart along a way that is too short to be seen, or along one that is.
+  const kinds = new Uint8Array(indices.length / 3);
+  /** Whether a change along the side between two corners is not seen. No way along the change itself is longer than that. */
+  const isShort = (a, b) => (p[2 * a] - p[2 * b]) ** 2 + (p[2 * a + 1] - p[2 * b + 1]) ** 2 < .99 * SEEN ** 2;
+  let isCut = false;
+  for (let i = 0, at = 0; i < indices.length; i += 3, at++) {
+    const a = indices[i], b = indices[i + 1], c = indices[i + 2], from = opacities[4 * a + 3];
+    const u = opacities[4 * b + 3] - from, v = opacities[4 * c + 3] - from;
+    if (u === 0 && v === 0) continue;
     const change = Math.max(Math.abs(u), Math.abs(v), Math.abs(u - v));
     if (change <= far) continue;
+    kinds[at] = 1;
+    if ((change === Math.abs(v) && isShort(a, c)) || (change === Math.abs(u) && isShort(a, b)) || (change === Math.abs(u - v) && isShort(b, c))) continue;
     const x = p[2 * b] - p[2 * a], y = p[2 * b + 1] - p[2 * a + 1], s = p[2 * c] - p[2 * a], t = p[2 * c + 1] - p[2 * a + 1];
-    if (change * Math.abs(x * t - s * y) >= SEEN * Math.hypot(u * t - v * y, v * x - u * s)) seen.push(i);
-    else soft.push(i);
+    if (change * Math.abs(x * t - s * y) >= SEEN * Math.hypot(u * t - v * y, v * x - u * s)) [kinds[at], isCut] = [2, true];
   }
-  if (!seen.length) return mesh;
+  if (!isCut) return mesh;
+  const soft = [], seen = [];
+  kinds.forEach((kind, i) => { if (kind > 0) (kind === 1 ? soft : seen).push(3 * i); });
   // What lies along a change that is seen is cut with it, also where a soft edge begins there.
   const whole = new Set();
   for (const i of soft) for (let j = 0; j < 3; j++) whole.add(edge(indices[i + j], indices[i + (j + 1) % 3]));

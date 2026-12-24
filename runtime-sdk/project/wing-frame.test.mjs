@@ -248,7 +248,10 @@ test('the numbers of a mesh reach the player as the engine has them, in typed ar
   const captured = engine.captureSharedFrame(view), [mesh] = captured.geometries;
   const {geometries:[drawn]} = frames.draw(1,()=>captured);
   assert.ok(mesh.vertexCount>8);
-  for (const name of ['positions','uvs','lightColors','darkColors','indices']) {
+  // Nothing tints it.
+  assert.ok(mesh.darkColors.every(value=>value===0));
+  assert.equal(drawn.darkColors,undefined);
+  for (const name of ['positions','uvs','lightColors','indices']) {
     // Frozen lists, which the engine makes when they are asked for, took most of a frame in a player without a compiler.
     assert.ok(ArrayBuffer.isView(drawn[name]),name);
     assert.deepEqual([...drawn[name]],[...mesh[name]],name);
