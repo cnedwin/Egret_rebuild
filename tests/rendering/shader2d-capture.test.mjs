@@ -414,3 +414,22 @@ test('a failure is told to the engine once', async () => {
   assert.match(told[0].cause.cause.message, /broken fragment:1:\d+: Nothing is named "x"/);
   await own.dispose();
 });
+
+test(
+  'a captured frame keeps its parameters when they change after it',
+  scene(async stage => {
+    const shader = await ready(amount),
+      material = createShaderMaterial2D(scope, { shader, uniforms: { amount: 0.25 } }),
+      node = bitmap();
+    stage.addChild(node);
+    node.material = material;
+    const frame = capture(),
+      kept = [...frame.shaderRows];
+    material.uniforms.amount = 0.5;
+    node.setShaderParameter('amount', 0.75);
+    const later = capture();
+    assert.deepEqual([...frame.shaderRows], kept);
+    // The color takes the first three numbers of the vector.
+    assert.deepEqual([frame.shaderRows[3], later.shaderRows[3]], [0.25, 0.75]);
+  })
+);
