@@ -126,7 +126,12 @@ export async function showNewShader(uniforms) {
       ]);
       const failed = reports?.find(one => one.state === 'failed');
       if (failed)
-        throw new Error(failed.messages.map(one => `${one.code} (${one.part} ${one.line}): ${one.text}`).join(' '));
+        throw new Error(
+          failed.messages
+            .filter(one => one.severity !== 'warning')
+            .map(one => `${one.code} (${one.part} ${one.line}): ${one.text}`)
+            .join(' ')
+        );
     }
     for (const [name, value] of Object.entries(uniforms)) bench.filter.uniforms[name] = value;
   }

@@ -59,12 +59,12 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 | `SHADER_INNER_FIELD` | 游戏直接改白鹭 5 的内部字段，例如 `$fragmentSrc`。 | 每份文本各建一个滤镜，用改 `filters` 来切换。 |
 | `SHADER_VERTEX_DEFAULT` | 顶点着色器做的就是默认的事，交给引擎。 | 不用做什么。 |
 | `SHADER_VERTEX_MOVES` | 顶点着色器会移动顶点，白鹭 7 的二维着色器不移动顶点。 | 改成在片元着色器里移动取色位置，或用 `Mesh2D` 由游戏移动顶点。 |
-| `SHADER_SECOND_PICTURE` | 着色器还读第二张图，是游戏自己绑的。 | 用 `createShader2D` 改写，把图写在 `textures` 里。 |
+| `SHADER_SECOND_PICTURE` | 着色器还读第二张图：要么是游戏自己绑的，要么把对象自己的图读了两次。 | 用 `createShader2D` 改写，把图写在 `textures` 里。 |
 | `SHADER_UNIFORM_MISSING` | 着色器读了一个游戏没给值的参数，当时是 0。 | 确认 0 就是要的值。 |
 | `SHADER_UNIFORM_LIST` | 有个参数既不是数也不是 `{ x, y, z, w }`。 | 给每个名字一个数。 |
 | `SHADER_TEXTURE_SIZE` | 着色器读 `uTextureSize`：直接画时是整张图集的大小，经过离屏画布时是对象的大小。 | 看 `review` 的图，图换了图集时尤其要看。 |
 | `SHADER_SCREEN_PLACE` | 着色器读 `gl_FragCoord`，结果随画布大小变。 | 改用图上的位置，或在各种大小下都对照。 |
-| `SHADER_SHEET_COORDINATES` | 对象显示的是图集里的一块，坐标是整张图集上的。 | 图集保持原样，或用 `createShader2D` 改写，那里的坐标是 0 到 1。 |
+| `SHADER_SHEET_COORDINATES` | 对象显示的是图集里的一块，坐标是整张图集上的。 | `convert` 保留图集，不受影响。`rewrite` 把图集切成单张图，坐标在对象上从 0 到 1：按提示给出的换算式计算图案。 |
 | `SHADER_TWO_WAYS` | 原作有时直接画，有时经过离屏画布，两种画法坐标不同。 | 两种情形都对照。 |
 | `SHADER_PADDING` | 滤镜会画到对象外面。 | 看图里的边缘。 |
 | `SHADER_IN_A_ROW` | 对象上叠了不止一个滤镜。 | 保持顺序；`convert` 不接受 `CustomFilter` 和别种滤镜混用。 |
@@ -281,7 +281,7 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 | `LEGACY_WEB_EVENT_UNSUPPORTED` | 事件不被接受：名字为空或过长，不同的名字超过 1024 个，监听器不是函数，触摸事件不是 `TouchEvent`，游戏自己派发了 `addedToStage` 或 `removedFromStage`，或者这个事件还在派发当中。 | 使用固定的名字，每次都新建事件对象。触摸事件用 `egret.TouchEvent.dispatchTouchEvent` 派发。 |
 | `LEGACY_WEB_EVENT_POOL` | 传给 `egret.Event.create` 的类不是事件类；或者事件被释放了两次，在派发途中被释放，或释放之后又被使用。 | 每个事件派发完再释放，只释放一次，之后不要再保留它。 |
 | `LEGACY_FILTER_UNSUPPORTED` | `filters` 里有一个对象，不是这个游戏的 `ColorMatrixFilter`、`BlurFilter`、`GlowFilter`、`DropShadowFilter` 或 `CustomFilter`。 | 使用这五种之一，或改用 `port`。 |
-| `LEGACY_SHADER_UNSUPPORTED` | 游戏创建了 `CustomFilter`，而它用的白鹭 7 没有这个功能。 | 用白鹭 7.5.0 或更新的版本重新转换。 |
+| `LEGACY_SHADER_UNSUPPORTED` | 游戏创建了 `CustomFilter`，而运行它的播放器没有这个功能。 | 浏览器里：用白鹭 7.5.0 或更新的版本重新转换。安卓上：转换后游戏用的播放器不运行着色器，请在那里去掉滤镜。 |
 | `LEGACY_FILTER_CHAIN_UNSUPPORTED` | `filters` 不是数组，或者其中有两个同类滤镜。一个对象可以有一个 `ColorMatrixFilter`、一个 `BlurFilter`，以及一个 `GlowFilter` 或 `DropShadowFilter`；或者只放 `CustomFilter`。 | 把几个颜色矩阵合并成一个，或把第二个滤镜放到父容器上。也可以改用 `port`。 |
 | `LEGACY_FILTER_RADIUS_UNSUPPORTED` | 滤镜的数值超出范围。`BlurFilter` 的模糊是 0 到 8，发光和投影的模糊是 0 到 16，投影最多偏移 256。 | 减小数值，或改用 `port`。 |
 | `LEGACY_FILTER_CONFLICT` | 对象设置了 `filters`，代码又通过 `renderEffect` 设置了颜色矩阵、模糊、发光或描边。 | 两种只用一种，或把其中一种放到父容器上。 |

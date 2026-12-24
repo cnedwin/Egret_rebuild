@@ -266,13 +266,15 @@ function regionFillMaterial(base: SharedMaterial2D, repeat: boolean): SharedMate
 }
 // The material of a picture that a source written for Egret 5 draws. Such a source counts over the whole image a picture
 // is cut from, reads past the picture into its neighbours and past the image into its last texels, and got the codes
-// that are stored, mixed as they are and without smaller levels.
-const legacyMaterials = new WeakMap<SharedMaterial2D, SharedMaterial2D>();
-function legacyMaterial(base: SharedMaterial2D): SharedMaterial2D {
-  const held = base.addressU === 'clamp-to-edge' && base.addressV === 'clamp-to-edge';
-  let made = legacyMaterials.get(base);
+// that are stored, mixed as they are and without smaller levels. A view of a page counts over itself: whoever packed the
+// picture there, the game knows it as a whole one.
+const legacyMaterials: readonly WeakMap<SharedMaterial2D, SharedMaterial2D>[] = [new WeakMap(), new WeakMap()];
+function legacyMaterial(base: SharedMaterial2D, view: boolean): SharedMaterial2D {
+  const held = !view && base.addressU === 'clamp-to-edge' && base.addressV === 'clamp-to-edge',
+    known = legacyMaterials[view ? 1 : 0]!;
+  let made = known.get(base);
   if (made === undefined)
-    legacyMaterials.set(
+    known.set(
       base,
       (made = createSharedMaterial2D({
         light: base.light,
@@ -1218,7 +1220,7 @@ function captureSharedContent(
     if (shape !== undefined) shapeCommands(shape, matrix, alpha, clips, material, call);
     if (bitmap !== undefined) {
       const occurrenceId = nextOccurrence++,
-        drawn = shade?.shader.appliesTint === true ? legacyMaterial(material) : material;
+        drawn = shade?.shader.appliesTint === true ? legacyMaterial(material, bitmap.viewRegion !== null) : material;
       let rect: Rectangle2D;
       if (
         kept !== undefined &&

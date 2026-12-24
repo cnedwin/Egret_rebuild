@@ -76,7 +76,7 @@ enemy.setShaderParameter('progress', 0.4);
 
 源码看到的内容与白鹭 5 相同：
 
-- 单独一张位图、只有一个滤镜、没有 `padding` 时，边画边上色。这时 `vTextureCoord` 按整张图计算，向下为正，`uTextureSize` 是整张图的大小。对象只显示图集的一块时，0 到 1 指的是整张图集，不是这一块。
+- 单独一张位图、只有一个滤镜、没有 `padding` 时，边画边上色。这时 `vTextureCoord` 按整张图计算，向下为正，`uTextureSize` 是整张图的大小。对象只显示图集的一块时，0 到 1 指的是整张图集，不是这一块。拼图工具用 `createTextureView` 做出的图算作独立的一张。
 - 其他情况（容器、形状、多个滤镜或有 `padding`）先画成一张图。`vTextureCoord` 在这张图上从 0 到 1，向上为正。
 - 越过边缘时，沿用最边上的像素。两个像素之间按存储的颜色值混合，不按光照混合。材质写了 `filter: 'nearest'` 时保留清晰的像素块。
 

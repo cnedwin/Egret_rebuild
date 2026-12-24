@@ -76,7 +76,7 @@ A game drawn on demand goes on drawing while an object that reads `time` is on t
 
 What the source sees follows Egret 5:
 
-- One bitmap alone, with one filter and no `padding`, is coloured as it is drawn. `vTextureCoord` then counts over the whole image, downwards, and `uTextureSize` is the size of that image. For a piece of an atlas, 0 to 1 is the atlas and not the piece.
+- One bitmap alone, with one filter and no `padding`, is coloured as it is drawn. `vTextureCoord` then counts over the whole image, downwards, and `uTextureSize` is the size of that image. For a piece of an atlas, 0 to 1 is the atlas and not the piece. A `createTextureView`, as packers make, counts as an image of its own.
 - Anything else, a container, a shape, several filters or `padding`, becomes one picture first. `vTextureCoord` runs from 0 to 1 over that picture, upwards.
 - Past an edge the last pixels go on. Between pixels the stored colours are mixed, not light. A material with `filter: 'nearest'` keeps hard dots.
 

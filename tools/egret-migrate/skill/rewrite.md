@@ -697,9 +697,9 @@ The skins and `src/kit` already do what Egret 5 did. Know it all the same, for c
 | --- | --- | --- |
 | 32 effects or shapes as masks in a frame, 8 in a native app, and 4 inside each other. What is off the screen counts, what is hidden does not | The picture stands still until a frame fits | One effect for a whole group. `haloed`, `cutOut` and `look` count for nothing |
 | 65,536 triangles in a frame, hidden ones too | The same | Paint a still drawing once with `painted`. Take off the stage what is hidden for long |
-| 64 pages of pictures, or 64 MiB, in a frame | The same | Load many pictures in one `ui.load`: those up to 256 × 256 share pages |
+| 1 GiB of pictures in a frame | The same | Long before that a phone runs short: keep on the stage what the scene shows |
 | Blur 8, glow 16 | It stays at that | Paint it into the picture |
-| A PNG of 8 MiB, 4,096 on an edge or 4,194,304 pixels | It is refused. JPEG and WebP are made smaller | Cut it into parts |
+| A PNG of 8 MiB or 4,096 on an edge | It is refused. JPEG and WebP are made smaller | Cut it into parts |
 | A line 1,024 wide | It throws | Fill an area with a hole, as for a curtain with a round hole |
 
 ## 6. Easy to get wrong

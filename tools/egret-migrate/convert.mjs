@@ -503,7 +503,7 @@ export async function convertProject(options) {
       onIccTransform: record => resourceTransforms.push(record)
     });
   }
-  const movie = prepareMovieAtlases(options.movieAtlases, selection, read, normalizeImage);
+  const movie = prepareMovieAtlases(options.movieAtlases, selection, read, normalizeImage, options.engineVersion);
   // An atlas that fits a single page is normalized again as an ordinary asset.
   // Keep the first record only when paging actually consumed that input.
   for (let i = resourceTransforms.length - 1; i >= 0; i--)
@@ -532,7 +532,9 @@ export async function convertProject(options) {
     for (const { descriptor, texture, texturePath, skeletonPath, atlasPath } of bones) {
       const page = bySource.get(texturePath);
       const bounds =
-        page?.png && owners.get(texturePath) === 1 ? paddedBonePage(descriptor.atlas, page.bytes) : undefined;
+        page?.png && owners.get(texturePath) === 1
+          ? paddedBonePage(descriptor.atlas, page.bytes, options.engineVersion)
+          : undefined;
       const neutral = Buffer.from(
         json(bounds ? { ...descriptor, atlas: { ...descriptor.atlas, paddedPage: { texture, bounds } } } : descriptor)
       );

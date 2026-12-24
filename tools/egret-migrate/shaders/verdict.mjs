@@ -25,6 +25,14 @@ const linesWith = (source, pattern) =>
     .split('\n')
     .flatMap((line, i) => (pattern.test(line) ? [i + 1] : []));
 
+/** A measured number without the dust of adding many small ones. */
+const rounded = value => Number(Number(value.toFixed(6)).toPrecision(3));
+/** A number as a shader writes it: with a point, and short. */
+const shaderNumber = value => {
+  const text = String(Number(value.toFixed(5)));
+  return /[.]/.test(text) ? text : `${text}.0`;
+};
+
 /** The steps of a number that goes on by a fixed one, with where it begins again, or nothing for all else. */
 export function stepsOf(changes = [], run = undefined, frameRate = 60) {
   const steps = [];
@@ -204,8 +212,8 @@ export function judgeShader({ about, run, vertex, fragment, uniforms = {} }) {
         'manual',
         'SHADER_SECOND_PICTURE',
         [
-          `The shader reads a second picture, \`${name}\`. Egret 5 had no way to give one, so the game bound it itself.`,
-          `着色器还读第二张图 \`${name}\`。白鹭 5 没有给它绑图的办法，是游戏自己绑的。`
+          `The shader reads a second picture, \`${name}\`. Egret 5 had no way to give one: either the game bound it itself, or the shader read the object's own picture twice.`,
+          `着色器还读第二张图 \`${name}\`。白鹭 5 没有给它绑图的办法：要么是游戏自己绑的，要么着色器把对象自己的图读了两次。`
         ],
         [
           `Find in the sources which picture is bound to it (\`activeTexture\`, \`bindTexture\`). Then write the shader with \`createShader2D\` and name the picture under \`textures: { ${name}: {} }\`.`,
@@ -284,17 +292,21 @@ export function judgeShader({ about, run, vertex, fragment, uniforms = {} }) {
       fragment.text.replace(/texture2D\s*\(\s*uSampler\s*,\s*vTextureCoord\s*\)/g, ''),
       /\bvTextureCoord\b(?!\s*;\s*$)/
     ).filter(line => !/\bvarying\b/.test(source.split('\n')[line - 1]))[0];
+  // `vTextureCoord` over the piece, brought to where the piece lay in its sheet.
+  const { sheet: whole, piece } = sheet ?? {},
+    over = (a, b) => `vec2(${[a[0] / b[0], a[1] / b[1]].map(value => shaderNumber(value)).join(', ')})`,
+    scaled = whole && piece && `vTextureCoord * ${over(piece.slice(2), whole)} + ${over(piece, whole)}`;
   if (sheet && reckons)
     note(
       'attention',
       'SHADER_SHEET_COORDINATES',
       [
-        `The object shows a part of a sheet, and Egret 5 gave the shader coordinates of the whole sheet there. Now they run from 0 to 1 over the object, so what is reckoned with them looks otherwise.`,
-        '这个对象显示的是图集里的一块，白鹭 5 给着色器的是整张图集的坐标。现在坐标在对象上从 0 到 1，用它算出来的图案会不同。'
+        'The object shows a part of a sheet, and Egret 5 counted over the whole sheet there. `CustomFilter` does so too, but this project cuts sheets into their pictures, and then 0 to 1 is the object. What is reckoned with the coordinates looks otherwise.',
+        '这个对象显示的是图集里的一块，白鹭 5 按整张图集计算坐标。`CustomFilter` 也这样算，但新工程会把图集切成单张图，切开后 0 到 1 就是这个对象，用坐标算出来的图案会不同。'
       ],
       [
-        'The new coordinates are most often what was meant. To repeat the original, scale them to the part of the sheet that the object had.',
-        '多数时候新的坐标才是原意。要和原作一模一样，就把坐标换算到对象在图集里的那一块。'
+        `The new coordinates are most often what was meant. To repeat the original, reckon with ${scaled ? `\`${scaled}\`` : 'coordinates scaled to the part of the sheet that the object had'}, and go on reading \`uSampler\` at \`vTextureCoord\`.`,
+        `多数时候新的坐标才是原意。要和原作一模一样，图案改用 ${scaled ? `\`${scaled}\`` : '换算到图集里那一块的坐标'} 计算，读 \`uSampler\` 时仍用 \`vTextureCoord\`。`
       ],
       inFragment(reckons)
     );
@@ -365,7 +377,11 @@ export function judgeShader({ about, run, vertex, fragment, uniforms = {} }) {
     measured = !about && Object.entries(run?.moves ?? {}).find(([, one]) => one.clock === 'frame'),
     ownWay = (about?.changes ?? []).find(
       one => !(one.how === '=' && one.by !== undefined) && !steps.some(two => two.name === nameOf(one))
-    );
+    ),
+    seen = ownWay && run?.moves?.[nameOf(ownWay)],
+    // What the run measured, for whoever writes it again.
+    pace = seen?.by && seen.ms ? [Math.abs(seen.by), (Math.abs(seen.by) / seen.ms) * 1000].map(rounded) : undefined,
+    ends = pace && [seen.from, seen.to].map(rounded);
   if (ownWay)
     note(
       'attention',
@@ -375,8 +391,8 @@ export function judgeShader({ about, run, vertex, fragment, uniforms = {} }) {
         `\`${nameOf(ownWay)}\` 的变化不只是每帧加一步，所以文件里没有它的 \`advance\`。`
       ],
       [
-        `Write these lines again in the new game: set \`filter.uniforms.${nameOf(ownWay)}\` and count in seconds, not in frames.`,
-        `把这几行在新游戏里重写一遍：设置 \`filter.uniforms.${nameOf(ownWay)}\`，按秒而不是按帧推进。`
+        `Write these lines again in the new game: set \`filter.uniforms.${nameOf(ownWay)}\` and count in seconds, not in frames.${pace ? ` In the run it went between ${ends[0]} and ${ends[1]}${seen.turns ? ', there and back' : seen.again ? ', and began again' : ''}, by about ${pace[0]} a step, ${pace[1]} a second.` : ''}`,
+        `把这几行在新游戏里重写一遍：设置 \`filter.uniforms.${nameOf(ownWay)}\`，按秒而不是按帧推进。${pace ? `取证时它在 ${ends[0]} 到 ${ends[1]} 之间${seen.turns ? '来回变化' : seen.again ? '变化，到头后重新开始' : '变化'}，每步约 ${pace[0]}，折合每秒 ${pace[1]}。` : ''}`
       ],
       { file: ownWay.file, line: ownWay.line }
     );

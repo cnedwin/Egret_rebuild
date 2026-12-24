@@ -323,6 +323,21 @@ test('what no rule can carry over is said with the line of the sources, the line
     ['attention', 'SHADER_MOVES_ITS_OWN_WAY']
   );
   assert.equal(shaderFile(there).advance, undefined);
+  // What the run measured is told to whoever writes the lines again, and where the object lay in its sheet.
+  const samples = Array.from({ length: 501 }, (_, i) => ({
+      at: (i * 1000) / 60,
+      values: { time: 0.008 * (125 - Math.abs(125 - (i % 250))) }
+    })),
+    looks = { class: 'egret.Bitmap', way: 'direct', among: 1, size: [64, 32], kids: 0 },
+    worn = [{ ...looks, sheet: [256, 128], piece: [32, 64, 64, 32] }],
+    run = { vertex: VERTEX, fragment: SWEEP, filters: 1, ways: { direct: 9 }, padding: 0, steps: [], samples, worn },
+    [told] = combineShaders([about({ changes: [step, { ...step, how: '-=', line: 25 }] })], [run]),
+    of = code => told.notes.find(one => one.code === code)?.next.en;
+  assert.match(
+    of('SHADER_MOVES_ITS_OWN_WAY'),
+    /between 0 and 1, there and back, by about 0\.008 a step, 0\.48 a second/
+  );
+  assert.match(of('SHADER_SHEET_COORDINATES'), /`vTextureCoord \* vec2\(0\.25, 0\.25\) \+ vec2\(0\.125, 0\.5\)`/);
   const [missing] = combineShaders([about({ uniforms: {} })]);
   assert.deepEqual([missing.status, codes(missing.notes).includes('SHADER_UNIFORM_MISSING')], ['attention', true]);
   for (const { notes } of [picture, shaking, unknown, inner, missing])

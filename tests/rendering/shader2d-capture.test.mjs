@@ -23,6 +23,19 @@ engine.assets.register(type, {
   load: async () => egret.createTexture(pixels(8, 8)),
   dispose: value => value.dispose()
 });
+const views = egret.createAssetType('shader2d-capture-view', egret.isTexture);
+engine.assets.register(views, {
+  load: async () =>
+    egret.createTextureView(pixels(8, 8), {
+      packed: { x: 2, y: 2, width: 4, height: 4 },
+      logicalWidth: 4,
+      logicalHeight: 4,
+      trimX: 0,
+      trimY: 0,
+      quarterTurn: 0
+    }),
+  dispose: value => value.dispose()
+});
 const lease = scope.use(await engine.assets.acquire(egret.createAssetRef(type, 'one'), { signal: scope.signal }));
 const bitmap = (x = 0, y = 0) => {
   const node = new egret.Bitmap(lease);
@@ -326,6 +339,16 @@ test(
     frame = capture();
     const kept = materialOf(frame, 0);
     assert.deepEqual([kept.samplingDomain, kept.filter, kept.blend, kept.light[1]], ['page', 'nearest', 'screen', 0.5]);
+    // A picture that was packed into a page is a whole one to the game, and counts over itself.
+    const packed = scope.use(
+        await engine.assets.acquire(egret.createAssetRef(views, 'view'), { signal: scope.signal })
+      ),
+      small = new egret.Bitmap(packed);
+    small.filters = [filter];
+    stage.addChild(small);
+    frame = capture();
+    assert.deepEqual([materialOf(frame, 2).samplingDomain, materialOf(frame, 2).filter], ['region', 'linear-srgb']);
+    stage.removeChild(small);
     // Without the filter the same object has its own material again.
     node.filters = null;
     assert.equal(materialOf(capture(), 0).samplingDomain, 'region');

@@ -59,12 +59,12 @@ What keeps the original from running does not stop `study`. The `README.md` that
 | `SHADER_INNER_FIELD` | The game writes to a field inside Egret 5, such as `$fragmentSrc`. | Make one filter for each text and change `filters` instead. |
 | `SHADER_VERTEX_DEFAULT` | The vertex shader does what the usual one does, and is left to the engine. | Nothing to do. |
 | `SHADER_VERTEX_MOVES` | The vertex shader moves corners, which a 2D shader of Egret 7 does not do. | Move the place that is read in the fragment shader, or draw with a `Mesh2D` whose corners the game moves. |
-| `SHADER_SECOND_PICTURE` | The shader reads a second picture, which the game bound itself. | Write it with `createShader2D` and name the picture under `textures`. |
+| `SHADER_SECOND_PICTURE` | The shader reads a second picture. The game bound it itself, or the shader read the object's own picture twice. | Write it with `createShader2D` and name the picture under `textures`. |
 | `SHADER_UNIFORM_MISSING` | The shader reads a uniform that the game never gave a value. It was 0. | Check that 0 is meant. |
 | `SHADER_UNIFORM_LIST` | A uniform holds something else than a number or `{ x, y, z, w }`. | Give a number for each name. |
 | `SHADER_TEXTURE_SIZE` | The shader reads `uTextureSize`: the whole atlas for a picture drawn directly, the object for one drawn over an offscreen canvas. | Look at the pictures of `review`, above all when the picture now lies in another atlas. |
 | `SHADER_SCREEN_PLACE` | The shader reads `gl_FragCoord`, so it depends on the size of the canvas. | Use the place on the picture instead, or compare at every size that matters. |
-| `SHADER_SHEET_COORDINATES` | Places are those on the whole atlas, because the object shows a part of one. | Keep the atlas as it was, or write the shader with `createShader2D`, where a place goes from 0 to 1. |
+| `SHADER_SHEET_COORDINATES` | Places are those on the whole atlas, because the object shows a part of one. | `convert` keeps the atlas, and nothing changes. `rewrite` cuts it into pictures, and a place then goes from 0 to 1 over the object: reckon with the scaled coordinates that the note gives. |
 | `SHADER_TWO_WAYS` | The original drew it directly at times and over an offscreen canvas at others. Places differ between the two. | Compare both. |
 | `SHADER_PADDING` | The filter draws beyond its object. | Look at the edges in the pictures. |
 | `SHADER_IN_A_ROW` | The object wears more than one filter. | Keep their order. `convert` takes no `CustomFilter` together with another kind. |
@@ -281,7 +281,7 @@ These errors come from a game that `convert` made. Correct the converted source 
 | `LEGACY_WEB_EVENT_UNSUPPORTED` | An event was not accepted: its name is empty or too long, there are over 1024 different names, the listener is not a function, a touch event is not a `TouchEvent`, the game itself sent `addedToStage` or `removedFromStage`, or the event is still being sent. | Use fixed names and a new event object each time. Send touch events with `egret.TouchEvent.dispatchTouchEvent`. |
 | `LEGACY_WEB_EVENT_POOL` | `egret.Event.create` got a class that is not an event. Or an event was released twice, released while it was being sent, or used after its release. | Release each event once, after it was sent, and do not keep it. |
 | `LEGACY_FILTER_UNSUPPORTED` | `filters` holds an object that is not a `ColorMatrixFilter`, `BlurFilter`, `GlowFilter`, `DropShadowFilter` or `CustomFilter` of this game. | Use one of these five, or use `port`. |
-| `LEGACY_SHADER_UNSUPPORTED` | The game makes a `CustomFilter`, and the Egret 7 beneath it has none. | Convert again with Egret 7.5.0 or later. |
+| `LEGACY_SHADER_UNSUPPORTED` | The game makes a `CustomFilter`, and the player beneath it has none. | In a browser: convert again with Egret 7.5.0 or later. On Android: the player of converted games does not run shaders; take the filter away there. |
 | `LEGACY_FILTER_CHAIN_UNSUPPORTED` | `filters` is not an array, or it holds two filters of one kind. An object takes one `ColorMatrixFilter`, one `BlurFilter`, and one `GlowFilter` or `DropShadowFilter`; or only `CustomFilter`s. | Combine colour matrices into one, or put the second filter on a parent container. Or use `port`. |
 | `LEGACY_FILTER_RADIUS_UNSUPPORTED` | A filter value is out of range. The blur of a `BlurFilter` goes from 0 to 8, that of a glow or shadow from 0 to 16, and a shadow moves by at most 256. | Use a smaller value, or use `port`. |
 | `LEGACY_FILTER_CONFLICT` | The object has `filters`, and the code also set a colour matrix, blur, glow or outline through `renderEffect`. | Use one of the two, or put one of them on a parent container. |

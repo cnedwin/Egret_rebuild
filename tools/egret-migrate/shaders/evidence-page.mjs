@@ -103,6 +103,7 @@ export function tellShaders(more = 0) {
   const describe = (object, { way, among }) => {
     const texture = object.texture ?? (object.source instanceof egret.Texture ? object.source : undefined),
       size = texture && [texture.$bitmapWidth ?? texture._bitmapWidth, texture.$bitmapHeight ?? texture._bitmapHeight],
+      corner = texture && [texture.$bitmapX ?? texture._bitmapX ?? 0, texture.$bitmapY ?? texture._bitmapY ?? 0],
       sheet = texture && [texture.$sourceWidth ?? texture._sourceWidth, texture.$sourceHeight ?? texture._sourceHeight];
     let alpha = 1,
       isCached = false;
@@ -116,7 +117,9 @@ export function tellShaders(more = 0) {
       ...{ class: egret.getQualifiedClassName(object), name: nameOf(object), way, among },
       size: [width, height].map(value => Math.round(value * 100) / 100),
       kids: object.numChildren ?? object.$children?.length ?? 0,
-      ...(size?.[0] && sheet?.[0] && (size[0] < sheet[0] || size[1] < sheet[1]) && { sheet }),
+      ...(size?.[0] &&
+        sheet?.[0] &&
+        (size[0] < sheet[0] || size[1] < sheet[1]) && { sheet, piece: [...corner, ...size] }),
       // Nine pieces of the size of the picture show it as it is.
       ...(object.scale9Grid &&
         texture &&

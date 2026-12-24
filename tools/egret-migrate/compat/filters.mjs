@@ -235,7 +235,7 @@ export function createClassicFilters(signal, sharedEffects, HashObject, shaders)
       if (!shaders)
         throw problem(
           'LEGACY_SHADER_UNSUPPORTED',
-          'This Egret 7 has no `CustomFilter`: shaders of a game need 7.5.0 or later.'
+          'There is no `CustomFilter` here. In a browser the shaders of a game need Egret 7.5.0 or later; the Android player of converted games does not run them.'
         );
       states.set(this, {
         kind: 'shader',
@@ -254,7 +254,8 @@ export function createClassicFilters(signal, sharedEffects, HashObject, shaders)
       return states.get(this).own.padding;
     }
     set padding(value) {
-      states.get(this).own.padding = value;
+      // The engine takes 256 at most, and Egret 5 took anything.
+      states.get(this).own.padding = Math.min(Math.max(Number(value) || 0, 0), 256);
     }
     /** Egret 5 wanted to be told of new numbers where a game ran natively. */
     onPropertyChange() {}
