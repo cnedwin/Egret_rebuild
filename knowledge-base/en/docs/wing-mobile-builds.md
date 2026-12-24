@@ -120,11 +120,11 @@ Keep startup content local. Choose later media by project path in `native/ios/as
 
 ## Verify the game before distribution
 
-Test first input, sustained play, audio, background and resume, cold start and saves on each device. The native route supports Wing Play and Play3D programs. Arbitrary DOM, WebGL, browser plugins and live synthesized music need individual adapters. Wing bakes supported sound effects. Check the kit’s capabilities before shipping a game with Spine. Some effects differ on native targets. For example, spotlights can become point lights, volumetric fog becomes distance fog, reflections can share one plane, and unregistered shaders use the base material. The player evaluates supported GPU particle motion on the CPU and faces the resulting instances toward the main camera. Projected decals retain their geometric offset only. Devices without anisotropic sampling use the available filter. Inspect `game.adaptations` on the native session, and see [the substitutions](#substitutions-in-native-3d-scenes) for each name. Confirm the result visually.
+Test first input, sustained play, audio, background and resume, cold start and saves on each device. The native route supports Wing Play and Play3D programs. Arbitrary DOM, WebGL and browser plugins need individual adapters. Wing bakes supported sound effects. Check the kit’s capabilities before shipping a game with Spine. Some effects differ on native targets. For example, spotlights can become point lights, volumetric fog becomes distance fog, reflections can share one plane, and unregistered shaders use the base material. The player evaluates supported GPU particle motion on the CPU and faces the resulting instances toward the main camera. Projected decals retain their geometric offset only. Devices without anisotropic sampling use the available filter. Inspect `game.adaptations` on the native session, and see [the substitutions](#substitutions-in-native-3d-scenes) for each name. Confirm the result visually.
 
 For damage numbers and scores, call `game.browser.createGlyphFont` once with up to 64 distinct characters. Native players measure and paint those characters into one shared bitmap page using the first requested family and platform font fallback. Check glyph coverage on each target. Dispose all counters before the page. For texture issues, compare the title, a playable scene and the same scene after leaving and returning to the app. A successful launch can still hide missing art.
 
-Packaged recordings can play together through `createInput`. Looping stems start on the same host tick, with separate volume envelopes. Use the original playback rate. A timing adjustment of up to half a PCM sample per loop accommodates duration rounding. The native mixer does not guarantee sample-accurate scheduling, pitch changes or the full Web Audio graph.
+Packaged recordings can play together through `createInput`. Looping stems start on the same host tick, with separate volume envelopes. A player whose [sound](#2d-games-and-skin-interfaces-in-a-native-player) is that of a page begins them on the same sample, and takes a `playbackRate` from 0.25 to 4. The native mixer has no full Web Audio graph.
 
 Wing minifies application scripts and omits inline source maps in these native builds. The export ZIP contains readable project inputs. Keep it private. Use the game’s actual mechanics, assets, user experience and review notes to explain its value. Wing does not add random code or change behavior during review. Review [Apple’s guidelines](https://developer.apple.com/app-store/review/guidelines/) including 2.5.2, 4.2, 4.3 and the separate conditions in 4.7. A native build cannot guarantee approval.
 
@@ -144,7 +144,18 @@ From Engine 7.5.0 on, a Wing game whose interface is made with `createSkinUi` be
 
 **Text fields.** On a phone, a field opens the editor of the device and shows what is typed there. That editor cannot hide letters, so a field with `password` does not open, and `onError` tells why. On a PC the keyboard types into the field. The arrow keys, Home and End move the caret, Shift selects, Backspace and Delete remove, a click places the caret and a drag selects. Enter finishes a field of one line and Escape cancels it. A PC game gets neither an input method nor the clipboard yet, so a player cannot type Chinese there.
 
-**Sound.** `createBrowserAudio` gives the mixer of the player, whose `decode` and `stream` take the files of the package. Music and loops that were paused go on from their place when they are WAV files, and so do the effects of `game.sfx.loop`. MP3, Ogg and AAC files start again from the beginning, because no player can begin them at a place within. PC does not play AAC and M4A. An effect with a `pitch` or `rate` other than 1 is not heard, nor is the music that `game.music` composes, so give the game a recording. A sound keeps the `pan` that it began with.
+**Sound.** `createBrowserAudio` gives the mixer of the player, whose `decode` and `stream` take the files of the package. `decode` also takes a 16-bit PCM WAV that the game computes. On PC a game sounds as it does in a page:
+
+- The `pitch`, `rate`, `pan` and volume of an effect can change while it plays.
+- The effects of `game.sfx.define` and the music that `game.music` composes are heard.
+- Music and loops go on from their place after a pause, or begin at a place that you give: WAV, MP3 and Ogg files alike.
+- Up to 32 sounds play at once. One more stops the least important, by the rules of a page.
+
+On Android, iOS and HarmonyOS an effect with a `pitch` or `rate` other than 1 is not heard, nor is the music that `game.music` composes, so give the game a recording. A paused WAV file goes on from its place, and MP3, Ogg and AAC files start again from the beginning. A sound keeps the `pan` that it began with, and up to 24 sounds play at once.
+
+The `playbackRate` of an `Audio` element changes the pitch as well, which a page keeps by default. The native mixer has no limiter as `play` has in a page, so many loud sounds at once can clip.
+
+The packer names each sound file that the player cannot play, with the reason, in its result and under `silentSounds` in `wing-build.json`: files over 16 MiB, WAV files other than 16-bit PCM in mono or stereo, AAC, M4A and Opus on PC, and Ogg on iOS, which plays it from iOS 18.4 on.
 
 **Mouse.** A PC game is told of the left button only. Lists scroll by dragging. The wheel, hover effects and the other buttons need a newer desktop host.
 

@@ -2,7 +2,15 @@
 use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 
 const RATE: u64 = 48_000;
-const MAX_VOICES: usize = 24;
+/// A place in a clip is counted in parts of a frame this fine beyond the
+/// output rate, so a voice at any speed keeps its pitch and one at its own
+/// speed is played exactly as it is stored.
+const FINE: u64 = 4_096;
+/// As many voices as the web player plays at once.
+const MAX_VOICES: usize = 32;
+/// Sounds a script made itself, held until it gives them back.
+const MAX_STORED: usize = 1_024;
+const MAX_STORED_BYTES: usize = 48 * 1024 * 1024;
 #[cfg(not(feature = "desktop"))]
 const MAX_ASSET_BYTES: usize = 16 * 1024 * 1024;
 #[cfg(not(feature = "desktop"))]
@@ -101,19 +109,71 @@ impl Clip {
     }
 }
 
+/// A level that is moved in a straight line, so that a fade makes no steps.
+struct Level {
+    value: f32,
+    target: f32,
+    step: f32,
+    left: u32,
+}
+impl Level {
+    fn new(value: f32) -> Self {
+        Self { value, target: value, step: 0.0, left: 0 }
+    }
+    fn set(&mut self, value: f32) {
+        *self = Self::new(value);
+    }
+    fn fade(&mut self, value: f32, seconds: f32) {
+        let frames = (seconds * RATE as f32).round() as u32;
+        if frames == 0 || value == self.value {
+            return self.set(value);
+        }
+        self.target = value;
+        self.step = (value - self.value) / frames as f32;
+        self.left = frames;
+    }
+    fn next(&mut self) -> f32 {
+        let now = self.value;
+        if self.left > 0 {
+            self.left -= 1;
+            self.value = if self.left == 0 { self.target } else { now + self.step };
+        }
+        now
+    }
+}
+
 struct Voice {
     id: u32,
     first: u64,
     count: u64,
     repeat: bool,
-    gain: f32,
+    gain: Level,
     pan: f32,
+    /// How fast it plays, speed and pitch together.
+    speed: f64,
+    /// Seconds into the range from which it is first heard.
+    start: f64,
+    step: u64,
     cursor: u64,
     alive: bool,
     playing: bool,
+    /// Made, and waiting for the others that are to begin with it.
+    held: bool,
     clip: Option<Arc<Clip>>,
 }
 impl Voice {
+    fn step(&mut self) {
+        if let Some(clip) = self.clip.as_ref() {
+            self.step = (clip.rate as f64 * self.speed * FINE as f64).round() as u64;
+        }
+    }
+    /// Seconds into the range it is heard at.
+    fn position(&self) -> f64 {
+        match self.clip.as_ref() {
+            Some(clip) => self.cursor as f64 / (RATE * FINE) as f64 / clip.rate as f64,
+            None => self.start,
+        }
+    }
     fn attach(&mut self, clip: Arc<Clip>) -> bool {
         if self.first >= clip.frames() {
             self.alive = false;
@@ -127,14 +187,24 @@ impl Voice {
             self.alive = false;
             return false;
         }
+        if self.start > 0.0 {
+            let place = (self.start * clip.rate as f64).round() as u64;
+            // A loop goes on from its place in the round; what is over is not heard.
+            if place >= self.count && !self.repeat {
+                self.alive = false;
+                return false;
+            }
+            self.cursor = place % self.count * RATE * FINE;
+        }
         self.clip = Some(clip);
+        self.step();
         true
     }
     fn next(&mut self) -> (f32, f32) {
         let Some(clip) = self.clip.as_ref() else {
             return (0.0, 0.0);
         };
-        let index = self.cursor / RATE;
+        let index = self.cursor / (RATE * FINE);
         let next = if index + 1 < self.count {
             index + 1
         } else if self.repeat {
@@ -142,15 +212,16 @@ impl Voice {
         } else {
             index
         };
-        let t = (self.cursor % RATE) as f32 / RATE as f32;
+        let t = (self.cursor % (RATE * FINE)) as f32 / (RATE * FINE) as f32;
         let sample = |channel| {
             let a = clip.sample(self.first + index, channel);
             a + (clip.sample(self.first + next, channel) - a) * t
         };
-        let left = sample(0) * self.gain * (1.0 - self.pan.max(0.0));
-        let right = sample(1) * self.gain * (1.0 + self.pan.min(0.0));
-        self.cursor += clip.rate;
-        let end = self.count * RATE;
+        let gain = self.gain.next();
+        let left = sample(0) * gain * (1.0 - self.pan.max(0.0));
+        let right = sample(1) * gain * (1.0 + self.pan.min(0.0));
+        self.cursor += self.step;
+        let end = self.count * RATE * FINE;
         if self.cursor >= end {
             if self.repeat {
                 self.cursor %= end;
@@ -189,9 +260,10 @@ impl Dynamics {
 struct State {
     voices: Vec<Voice>,
     cache: Vec<(String, Arc<Clip>)>,
+    stored: Vec<(String, Arc<Clip>)>,
     next: u32,
     active: bool,
-    master: f32,
+    master: Level,
     dynamics:Option<Dynamics>,
     frames: u64,
     audible: u64,
@@ -211,15 +283,32 @@ pub struct AudioStats {
     pub cache_bytes: u32,
 }
 
+/// How fast a voice may play, as on the web.
+const SPEEDS: std::ops::RangeInclusive<f64> = 0.25..=4.0;
+/// A place to start from, in seconds, at most a day.
+const MAX_START: f64 = 86_400.0;
+struct Request {
+    first: u32,
+    count: u32,
+    repeat: bool,
+    gain: f32,
+    pan: f32,
+    start: f64,
+    speed: f64,
+    playing: bool,
+    held: bool,
+}
+
 pub struct Mixer(Mutex<State>);
 impl Mixer {
     fn new() -> Self {
         Self(Mutex::new(State {
             voices: Vec::with_capacity(MAX_VOICES),
             cache: Vec::new(),
+            stored: Vec::new(),
             next: 1,
             active: true,
-            master: 1.0,
+            master: Level::new(1.0),
             dynamics:None,
             frames: 0,
             audible: 0,
@@ -241,14 +330,17 @@ impl Mixer {
         voices.retain(|v| v.alive);
     }
     fn reserve(&self, first: u32, count: u32, repeat: bool, gain: f32, pan: f32) -> u32 {
-        self.reserve_voice(first, count, repeat, gain, pan, true)
+        self.reserve_voice(Request { first, count, repeat, gain, pan, start: 0.0, speed: 1.0, playing: true, held: false })
     }
     #[cfg(any(test, target_os = "android"))]
     fn reserve_deferred(&self, first: u32, count: u32, repeat: bool, gain: f32, pan: f32) -> u32 {
-        self.reserve_voice(first, count, repeat, gain, pan, false)
+        self.reserve_voice(Request { first, count, repeat, gain, pan, start: 0.0, speed: 1.0, playing: false, held: false })
     }
-    fn reserve_voice(&self, first: u32, count: u32, repeat: bool, gain: f32, pan: f32, playing: bool) -> u32 {
-        if !(0.0..=1.0).contains(&gain) || !(-1.0..=1.0).contains(&pan) {
+    fn reserve_voice(&self, request: Request) -> u32 {
+        let Request { first, count, repeat, gain, pan, start, speed, playing, held } = request;
+        if !(0.0..=1.0).contains(&gain) || !(-1.0..=1.0).contains(&pan) || !SPEEDS.contains(&speed)
+            || !(0.0..=MAX_START).contains(&start)
+        {
             return 0;
         }
         let mut reaped = Vec::new();
@@ -265,11 +357,15 @@ impl Mixer {
                     first: first.into(),
                     count: count.into(),
                     repeat,
-                    gain,
+                    gain: Level::new(gain),
                     pan,
+                    speed,
+                    start,
+                    step: 0,
                     cursor: 0,
                     alive: true,
                     playing,
+                    held,
                     clip: None,
                 });
                 id
@@ -283,6 +379,9 @@ impl Mixer {
         let Some(i) = state.voices.iter().position(|v| v.id == id && v.alive) else {
             return 2;
         };
+        if let Some(clip) = state.stored.iter().find(|v| v.0 == path).map(|v| v.1.clone()) {
+            return if state.voices[i].attach(clip) { 1 } else { 2 };
+        }
         let Some(c) = state.cache.iter().position(|v| v.0 == path) else {
             return 0;
         };
@@ -364,13 +463,68 @@ impl Mixer {
         true
     }
     fn gain(&self, id: u32, value: f32) -> bool {
-        (0.0..=1.0).contains(&value) && self.update_voice(id, |v| v.gain = value)
+        (0.0..=1.0).contains(&value) && self.update_voice(id, |v| v.gain.set(value))
     }
     fn master(&self, value: f32) -> bool {
         if !(0.0..=1.0).contains(&value) {
             return false;
         }
-        self.state().master = value;
+        self.state().master.set(value);
+        true
+    }
+    /// Moves the level of a voice, or of the whole mix for voice 0, in a straight line.
+    fn fade(&self, id: u32, value: f32, seconds: f32) -> bool {
+        if !(0.0..=1.0).contains(&value) || !(0.0..=60.0).contains(&seconds) {
+            return false;
+        }
+        if id == 0 {
+            self.state().master.fade(value, seconds);
+            return true;
+        }
+        self.update_voice(id, |v| v.gain.fade(value, seconds))
+    }
+    fn speed(&self, id: u32, value: f64) -> bool {
+        SPEEDS.contains(&value) && self.update_voice(id, |v| {
+            v.speed = value;
+            v.step();
+        })
+    }
+    fn pan(&self, id: u32, value: f32) -> bool {
+        (-1.0..=1.0).contains(&value) && self.update_voice(id, |v| v.pan = value)
+    }
+    /// Seconds into the range a voice is heard at, or less than zero for one that has ended.
+    fn position(&self, id: u32) -> f64 {
+        self.state().voices.iter().find(|v| v.id == id && v.alive).map_or(-1.0, Voice::position)
+    }
+    /// Lets every voice that was made since be heard, all from the same frame.
+    fn begin(&self) {
+        for voice in &mut self.state().voices {
+            voice.held = false;
+        }
+    }
+    /// Keeps a sound a script made, under a name no packaged file has.
+    fn store(&self, name: &str, bytes: &[u8]) -> bool {
+        let Some(clip) = Clip::parse(bytes).map(Arc::new) else {
+            return false;
+        };
+        let mut state = self.state();
+        if state.stored.len() >= MAX_STORED || state.stored.iter().any(|v| v.0 == name)
+            || state.stored.iter().map(|v| v.1.bytes()).sum::<usize>() + clip.bytes() > MAX_STORED_BYTES
+        {
+            return false;
+        }
+        state.stored.push((name.to_owned(), clip));
+        true
+    }
+    /// Lets go of such a sound. A voice that plays it plays on.
+    fn forget(&self, name: &str) -> bool {
+        let mut state = self.state();
+        let Some(i) = state.stored.iter().position(|v| v.0 == name) else {
+            return false;
+        };
+        let clip = state.stored.swap_remove(i);
+        drop(state);
+        drop(clip);
         true
     }
     fn limiter(&self,threshold:f32,knee:f32,ratio:f32,attack:f32,release:f32)->bool{
@@ -384,7 +538,7 @@ impl Mixer {
         self.state().active = value;
     }
     fn clear(&self) {
-        let (voices, cache) = {
+        let retired = {
             let mut state = self.state();
             if let Some(dynamics) = state.dynamics.as_mut() {
                 dynamics.reduction = 0.0;
@@ -392,9 +546,10 @@ impl Mixer {
             (
                 std::mem::take(&mut state.voices),
                 std::mem::take(&mut state.cache),
+                std::mem::take(&mut state.stored),
             )
         };
-        drop((voices, cache));
+        drop(retired);
     }
     // The realtime callback never waits on filesystem/control work and never allocates.
     // On rare lock contention it outputs silence without advancing voice positions.
@@ -408,17 +563,17 @@ impl Mixer {
         if !state.active {
             return;
         }
-        let master = state.master;
         let (mut audible, mut lp, mut rp) = (0u64, 0u32, 0u32);
         for frame in output.chunks_exact_mut(2) {
             let (mut l, mut r) = (0.0f32, 0.0f32);
             for v in &mut state.voices {
-                if v.alive && v.playing {
+                if v.alive && v.playing && !v.held {
                     let (a, b) = v.next();
                     l += a;
                     r += b;
                 }
             }
+            let master=state.master.next();
             l*=master;r*=master;
             let gain=state.dynamics.as_mut().map_or(1.0,|dynamics|dynamics.gain(l,r));
             frame[0] = (l*gain).round().clamp(-32768.0, 32767.0) as i16;
@@ -451,7 +606,7 @@ impl Mixer {
                 .iter()
                 .filter(|v| v.alive && v.clip.is_some())
                 .count() as u32,
-            cache_bytes: state.cache.iter().map(|v| v.1.bytes()).sum::<usize>() as u32,
+            cache_bytes: state.cache.iter().chain(&state.stored).map(|v| v.1.bytes()).sum::<usize>() as u32,
         }
     }
 }
@@ -654,6 +809,65 @@ mod ffi {
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn egret_audio_master(m: *const Mixer, value: f32) -> bool {
         crate::ffi_guard(false, || unsafe { m.as_ref() }.is_some_and(|m| m.master(value)))
+    }
+    /// Version 1: a voice with a speed and a place to start from, levels that move in a line, a speed and a pan that
+    /// change while it plays, its place, and sounds a script made itself.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn egret_audio_voice_version() -> u32 {
+        1
+    }
+    /// Makes a voice that is heard once `egret_audio_begin` is called and its clip is there. `ready` is false for one
+    /// that also waits for `egret_audio_start`.
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn egret_audio_voice(
+        m: *const Mixer, first: u32, count: u32, start: f64, repeat: bool, gain: f32, pan: f32, speed: f64, ready: bool,
+    ) -> u32 {
+        crate::ffi_guard(0, || {
+            unsafe { m.as_ref() }.map_or(0, |m| {
+                m.reserve_voice(Request { first, count, repeat, gain, pan, start, speed, playing: ready, held: true })
+            })
+        })
+    }
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn egret_audio_begin(m: *const Mixer) -> bool {
+        crate::ffi_guard(false, || unsafe { m.as_ref() }.map(Mixer::begin).is_some())
+    }
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn egret_audio_fade(m: *const Mixer, id: u32, value: f32, seconds: f32) -> bool {
+        crate::ffi_guard(false, || unsafe { m.as_ref() }.is_some_and(|m| m.fade(id, value, seconds)))
+    }
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn egret_audio_speed(m: *const Mixer, id: u32, value: f64) -> bool {
+        crate::ffi_guard(false, || unsafe { m.as_ref() }.is_some_and(|m| m.speed(id, value)))
+    }
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn egret_audio_pan(m: *const Mixer, id: u32, value: f32) -> bool {
+        crate::ffi_guard(false, || unsafe { m.as_ref() }.is_some_and(|m| m.pan(id, value)))
+    }
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn egret_audio_position(m: *const Mixer, id: u32) -> f64 {
+        crate::ffi_guard(-1.0, || unsafe { m.as_ref() }.map_or(-1.0, |m| m.position(id)))
+    }
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn egret_audio_store(
+        m: *const Mixer, name: *const u8, n: usize, data: *const u8, len: usize,
+    ) -> bool {
+        crate::ffi_guard(false, || {
+            if data.is_null() || len == 0 || len > MAX_ASSET_BYTES {
+                return false;
+            }
+            match (unsafe { m.as_ref() }, unsafe { path(name, n) }) {
+                (Some(m), Some(name)) => m.store(name, unsafe { slice::from_raw_parts(data, len) }),
+                _ => false,
+            }
+        })
+    }
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn egret_audio_forget(m: *const Mixer, name: *const u8, n: usize) -> bool {
+        crate::ffi_guard(false, || match (unsafe { m.as_ref() }, unsafe { path(name, n) }) {
+            (Some(m), Some(name)) => m.forget(name),
+            _ => false,
+        })
     }
     #[unsafe(no_mangle)]
     pub extern "C" fn egret_audio_limiter_version()->u32{1}
@@ -902,14 +1116,14 @@ mod tests {
     #[test]
     fn queued_voice_cancellation_and_budget() {
         let mixer = Mixer::new();
-        let ids: Vec<_> = (0..24)
+        let ids: Vec<_> = (0..MAX_VOICES)
             .map(|_| mixer.reserve(0, 0, false, 1.0, 0.0))
             .collect();
         assert!(ids.iter().all(|id| *id != 0));
         assert_eq!(mixer.reserve(0, 0, false, 1.0, 0.0), 0);
         assert!(mixer.stop(ids[0]));
         let next = mixer.reserve(0, 0, false, 1.0, 0.0);
-        assert!(next > ids[23]);
+        assert!(next > ids[MAX_VOICES - 1]);
         assert!(!mixer.load(ids[0], "late", &wav(&[100], 1, 48000)));
         assert!(mixer.load(next, "a", &wav(&[100], 1, 48000)));
         assert_eq!(mixer.cached(ids[1], "a"), 1);
@@ -922,6 +1136,120 @@ mod tests {
         assert!(Clip::parse(&malformed).is_none());
         mixer.clear();
         assert_eq!((mixer.stats().voices, mixer.stats().cache_bytes), (0, 0));
+    }
+
+    /// A voice of the newer kind on a clip that is there: heard from the next `begin` on.
+    fn voice(mixer: &Mixer, name: &str, start: f64, repeat: bool, speed: f64) -> u32 {
+        let id = mixer.reserve_voice(Request {
+            first: 0, count: 0, repeat, gain: 1.0, pan: 0.0, start, speed, playing: true, held: true,
+        });
+        assert_eq!(mixer.cached(id, name), 1);
+        id
+    }
+    fn left(mixer: &Mixer, frames: usize) -> Vec<i16> {
+        let mut output = vec![0; frames * 2];
+        mixer.render(&mut output);
+        output.chunks_exact(2).map(|frame| frame[0]).collect()
+    }
+
+    #[test]
+    fn a_voice_plays_at_a_speed_and_changes_it_while_it_plays() {
+        let mixer = Mixer::new();
+        let ramp: Vec<i16> = (0..100).map(|n| n * 100).collect();
+        assert!(mixer.store("pcm:1", &wav(&ramp, 1, 48000)));
+        let fast = voice(&mixer, "pcm:1", 0.0, false, 2.0);
+        mixer.begin();
+        assert_eq!(left(&mixer, 4), [0, 200, 400, 600]);
+        assert!(mixer.speed(fast, 0.5));
+        assert_eq!(left(&mixer, 4), [800, 850, 900, 950]);
+        assert!((mixer.position(fast) - 10.0 / 48000.0).abs() < 1e-9);
+        // An octave down lasts twice as long: 90 frames are left.
+        assert_eq!(left(&mixer, 180).last(), Some(&9900));
+        assert!(!mixer.alive(fast));
+        assert_eq!(mixer.position(fast), -1.0);
+        for speed in [0.2, 4.1, f64::NAN] {
+            assert!(!mixer.speed(fast, speed));
+            let refused = Request { first: 0, count: 0, repeat: false, gain: 1.0, pan: 0.0, start: 0.0, speed, playing: true,
+                held: true };
+            assert_eq!(mixer.reserve_voice(refused), 0);
+        }
+    }
+
+    #[test]
+    fn a_loop_goes_on_from_its_place_round_all_of_it() {
+        let mixer = Mixer::new();
+        assert!(mixer.store("pcm:1", &wav(&[1000, 2000, 3000, 4000], 1, 48000)));
+        voice(&mixer, "pcm:1", 2.0 / 48000.0, true, 1.0);
+        mixer.begin();
+        assert_eq!(left(&mixer, 7), [3000, 4000, 1000, 2000, 3000, 4000, 1000]);
+        // A whole round further on is the same place; what is over is not heard.
+        mixer.clear();
+        assert!(mixer.store("pcm:1", &wav(&[1000, 2000, 3000, 4000], 1, 48000)));
+        voice(&mixer, "pcm:1", 6.0 / 48000.0, true, 1.0);
+        mixer.begin();
+        assert_eq!(left(&mixer, 2), [3000, 4000]);
+        let over = mixer.reserve_voice(Request {
+            first: 0, count: 0, repeat: false, gain: 1.0, pan: 0.0, start: 4.0 / 48000.0, speed: 1.0, playing: true, held: true,
+        });
+        assert_eq!(mixer.cached(over, "pcm:1"), 2);
+        assert!(!mixer.alive(over));
+    }
+
+    #[test]
+    fn voices_made_together_begin_on_the_same_frame() {
+        let mixer = Mixer::new();
+        assert!(mixer.store("pcm:1", &wav(&[1000, 2000, 3000], 1, 48000)));
+        let first = voice(&mixer, "pcm:1", 0.0, false, 1.0);
+        assert_eq!(left(&mixer, 2), [0, 0]);
+        let second = voice(&mixer, "pcm:1", 0.0, false, 1.0);
+        mixer.begin();
+        assert_eq!(left(&mixer, 3), [2000, 4000, 6000]);
+        assert!(!mixer.alive(first) && !mixer.alive(second));
+    }
+
+    #[test]
+    fn levels_move_in_a_line_and_a_voice_moves_between_the_sides() {
+        let mixer = Mixer::new();
+        assert!(mixer.store("pcm:1", &wav(&[8000], 1, 48000)));
+        let id = voice(&mixer, "pcm:1", 0.0, true, 1.0);
+        mixer.begin();
+        assert!(mixer.fade(id, 0.0, 4.0 / 48000.0));
+        assert_eq!(left(&mixer, 6), [8000, 6000, 4000, 2000, 0, 0]);
+        // A fade that is broken off goes on from where it is.
+        assert!(mixer.fade(id, 1.0, 4.0 / 48000.0));
+        assert_eq!(left(&mixer, 2), [0, 2000]);
+        assert!(mixer.fade(id, 0.0, 2.0 / 48000.0));
+        assert_eq!(left(&mixer, 3), [4000, 2000, 0]);
+        assert!(mixer.gain(id, 1.0));
+        // Voice 0 is the whole mix.
+        assert!(mixer.fade(0, 0.5, 2.0 / 48000.0));
+        assert_eq!(left(&mixer, 3), [8000, 6000, 4000]);
+        assert!(mixer.pan(id, 1.0));
+        let mut output = [1; 2];
+        mixer.render(&mut output);
+        assert_eq!(output, [0, 4000]);
+        assert!(!mixer.pan(id, 1.5) && !mixer.fade(id, 2.0, 0.0) && !mixer.fade(id, 1.0, -1.0));
+    }
+
+    #[test]
+    fn sounds_of_a_script_are_held_until_given_back() {
+        let mixer = Mixer::new();
+        let clip = wav(&[1000, 2000], 1, 48000);
+        assert!(mixer.store("pcm:1", &clip));
+        assert!(!mixer.store("pcm:1", &clip) && !mixer.store("pcm:2", b"RIFF"));
+        let id = voice(&mixer, "pcm:1", 0.0, true, 1.0);
+        mixer.begin();
+        assert!(mixer.forget("pcm:1") && !mixer.forget("pcm:1"));
+        assert_eq!(left(&mixer, 2), [1000, 2000]);
+        let late = mixer.reserve(0, 0, false, 1.0, 0.0);
+        assert_eq!(mixer.cached(late, "pcm:1"), 0);
+        assert!(mixer.stop(id));
+        assert_eq!(mixer.stats().cache_bytes, 0);
+        let large = wav(&vec![0; 1 << 22], 1, 48000);
+        let held = (0..MAX_STORED).take_while(|n| mixer.store(&format!("pcm:{n}"), &large)).count();
+        assert_eq!(held, MAX_STORED_BYTES / (1 << 23));
+        mixer.clear();
+        assert!(mixer.store("pcm:0", &large));
     }
 
     #[test]

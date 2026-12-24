@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import React, { useEffect, useState } from 'react';
+import { SilentSounds } from './SilentSounds';
 
 type Notices = { complete: boolean; status: string } | null;
 type Job = {
@@ -16,6 +17,7 @@ type Job = {
     platform: Platform;
     hostSource: 'cargo' | 'prebuilt' | 'release';
     package: { notices: Notices; components: { name: string }[] };
+    silentSounds?: { file: string; reason: string }[];
   };
 };
 type Platform = 'windows' | 'macos' | 'linux';
@@ -179,6 +181,7 @@ export function PcExport({ project, desktop, revision }: { project: string; desk
               <code>{result.out}</code>
             </div>
           )}
+          <SilentSounds sounds={result?.silentSounds} />
         </div>
       )}
       {(problem || job?.error) && <div role="alert">{problem || job?.error}</div>}

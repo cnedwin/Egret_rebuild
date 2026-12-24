@@ -12,6 +12,8 @@ const nativeServices = [
   'readText', 'readBytes', 'openChunks', 'openRangeChunks', 'nextChunk', 'takeTextResult', 'cancelReadText'
 ];
 const audioServices = ['audioPlay', 'audioGain', 'audioStop', 'audioAlive', 'audioMaster'];
+const voiceServices = ['audioVoiceVersion', 'audioVoice', 'audioVoiceBegin', 'audioVoiceGain', 'audioVoiceRate', 'audioVoicePan',
+  'audioVoicePosition', 'audioStore', 'audioForget'];
 const hostServices = ['hostStart', 'hostCancel', 'hostTake'];
 
 const dimension = value => Number.isInteger(value) && value > 0 && value <= 16384;
@@ -90,6 +92,7 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
     for (const key of audioServices) bridge[key] = (...args) => native[key](...args);
     if(native.audioLimiterVersion?.()===1&&typeof native.audioLimiter==='function')bridge.audioLimiter=(...args)=>native.audioLimiter(...args);
     if(native.audioGamePauseVersion?.()===1&&typeof native.audioGamePause==='function')bridge.audioGamePause=paused=>native.audioGamePause(paused);
+    if(voiceServices.every(key=>typeof native[key]==='function'))for(const key of voiceServices)bridge[key]=(...args)=>native[key](...args);
   }
   if (hostServices.every(key => typeof native[key] === 'function')) {
     for (const key of hostServices) bridge[key] = (...args) => native[key](...args);

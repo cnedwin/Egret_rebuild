@@ -378,8 +378,37 @@ test('a request takes the forms of a page and gives its answer', async () => {
   );
 });
 
+test('a sound element goes to any place of any file, at any speed, on a player with voices', async t => {
+  // A hundred frames of MPEG-1 Layer III at 128 kbit/s and 44.1 kHz.
+  const song = new Uint8Array(417 * 100);
+  for (let at = 0; at < song.length; at += 417) song.set([0xff, 0xfb, 0x90, 0xc4], at);
+  const { window, plays, live, tick } = await page(t, { files: { 'song.mp3': song }, voices: true });
+  const music = new window.Audio('assets/song.mp3'),
+    told = hear(music, 'playing', 'pause', 'ended');
+  music.loop = true;
+  music.currentTime = 1.5;
+  await music.play();
+  assert.deepEqual(plays, [{ name: 'packed/song.mp3', start: 1.5, loop: true, gain: 1, rate: 1 }]);
+  assert.equal(music.duration, (100 * 1152) / 44100);
+  // The player tells how far it is, and it goes on from there, round and round.
+  live.get(1).place = 2.25;
+  assert.equal(music.currentTime, 2.25);
+  music.pause();
+  assert.deepEqual([live.size, music.currentTime], [0, 2.25]);
+  music.playbackRate = 1.5;
+  await music.play();
+  assert.deepEqual([plays[1].start, plays[1].rate, plays[1].loop], [2.25, 1.5, true]);
+  music.playbackRate = 9;
+  assert.deepEqual([live.get(2).rate, music.playbackRate], [4, 9]);
+  assert.throws(() => (music.playbackRate = Number.NaN), TypeError);
+  // It is over when the player is through with it.
+  live.clear();
+  tick();
+  assert.deepEqual([told, music.paused, music.currentTime], [['playing', 'pause', 'playing', 'ended'], true, 0]);
+});
+
 /** The page of a game with these files, on a player that a test plays. */
-async function page(t, { files = {}, boot = {}, desk = false, ...session } = {}) {
+async function page(t, { files = {}, boot = {}, desk = false, voices = false, ...session } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-page-')),
     entry = path.join(dir, 'ports.mjs'),
     kit = path.join(wing, 'vendor/egret2d/egret2d.mjs');
@@ -412,6 +441,11 @@ async function page(t, { files = {}, boot = {}, desk = false, ...session } = {})
       typeof bytes === 'number' ? new Uint8Array(encodeWav([new Float32Array(bytes * 22050)], 22050)) : bytes;
     assets['assets/' + name] = 'packed/' + name;
   }
+  const play = (name, spec) => {
+    const sound = { name, ...spec };
+    live.set(plays.push(sound), sound);
+    return plays.length;
+  };
   const canvas = { clientWidth: 320, clientHeight: 200 },
     hostPorts = {
       canvas,
@@ -446,11 +480,19 @@ async function page(t, { files = {}, boot = {}, desk = false, ...session } = {})
           gain: (id, gain) => live.has(id) && (live.get(id).gain = gain) >= 0,
           stop: id => live.delete(id),
           alive: id => live.has(id),
-          play(name, spec) {
-            const sound = { name, ...spec };
-            live.set(plays.push(sound), sound);
-            return plays.length;
-          }
+          play,
+          ...(voices && {
+            voices: {
+              play,
+              begin: () => true,
+              gain: (id, gain) => live.has(id) && (live.get(id).gain = gain) >= 0,
+              rate: (id, rate) => live.has(id) && (live.get(id).rate = rate) > 0,
+              pan: id => live.has(id),
+              position: id => live.get(id)?.place ?? -1,
+              store: () => true,
+              forget: () => true
+            }
+          })
         }
       }
     },

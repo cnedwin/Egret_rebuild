@@ -77,6 +77,53 @@ test('the loops of a game are heard again after a pause, from where they were',a
   } finally {await game.close();}
 });
 
+// Break caught: an effect with a pitch, an effect that a game defines, or the music that the engine composes, silent in a
+// player though a page plays them.
+test('pitched effects, effects that a game defines and composed music are heard in a player with voices',async()=>{
+  const plays=[],live=new Map(),stored=new Map(),began=[];
+  let sounds,loop;
+  const {open,host}=fixture('2d',async({play,hostPorts})=>{
+    hostPorts.audio=createNativeAudio(host).mixer;
+    await play({...design,setup(game) {
+      sounds=game;
+      game.sfx.define('beep',{wave:'sine',from:500,seconds:.25,decay:0});
+      game.sfx.define('engine',{wave:'saw',from:90,seconds:.5,decay:0,seamless:true});
+    }});
+  });
+  const voice=(path,spec)=>{live.set(plays.push({path,...spec}),plays.at(-1));return plays.length;};
+  Object.assign(host.audio,{state:'running',subscribe:()=>()=>{},onTick:()=>()=>{},master:()=>true,gain:()=>true,
+    play:()=>assert.fail('a player with voices plays all through them'),stop:id=>live.delete(id),alive:id=>live.has(id),
+    voices:{play:voice,begin:()=>began.push(plays.length),gain:(id,value)=>{if(id) live.get(id).gain=value;return true;},
+      rate:(id,value)=>{live.get(id).rate=value;return true;},pan:(id,value)=>{live.get(id).pan=value;return true;},position:()=>-1,
+      store(name,bytes) {stored.set(name,new Uint8Array(bytes));return true;},forget:name=>stored.delete(name)}});
+  const game=await open();
+  const made=path=>new DataView(stored.get(path).buffer),settle=()=>new Promise(done=>setTimeout(done,20));
+  try {
+    await settle();
+    sounds.sfx.play('beep',{pitch:1.5,pan:-.5,volume:.5});
+    assert.deepEqual([plays[0].rate,plays[0].pan,plays[0].loop],[1.5,-.5,false]);
+    // The player is given the samples that a page would play: a WAV of 16 bits, here of a quarter of a second.
+    const beep=made(plays[0].path);
+    assert.deepEqual([beep.getUint32(0),beep.getUint16(34,true)],[0x52494646,16]);
+    assert(Math.abs(beep.getUint32(40,true)/2/beep.getUint32(24,true)-.25)<.03);
+    loop=sounds.sfx.loop('engine',{volume:.5});
+    loop.pitch=1.4;loop.pan=.25;
+    const engine=live.get(plays.length);
+    assert.deepEqual([engine.loop,engine.rate,engine.pan],[true,1.4,.25]);
+    // The parts of a piece begin together and go round together.
+    const before=plays.length;
+    await sounds.music.play('battle');
+    const parts=plays.slice(before);
+    assert(parts.length>1);
+    await settle();
+    assert.equal(began.at(-1),plays.length);
+    assert(!began.some(count=>count>before&&count<plays.length));
+    assert.deepEqual([...new Set(parts.map(part=>[part.loop,part.start,made(part.path).getUint32(40,true)].join()))].length,1);
+    sounds.music.stop(0);
+    assert(parts.every((_,i)=>!live.has(before+1+i)));
+  } finally {await game.close();}
+});
+
 test('a host text density measures and draws Play text at that density and keeps its logical size',async()=>{
   const run = async density => {
     const measured=[],drawn=[];

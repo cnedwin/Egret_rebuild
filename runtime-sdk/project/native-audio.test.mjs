@@ -5,7 +5,7 @@ import {encodeWav} from '@egret/engine/kit';
 import {createNativeAudio} from './native-audio.mjs';
 
 const wave = samples => encodeWav([Float32Array.from(samples)], 8000);
-function fixture({files = {},limiterSupported=false,gamePauseSupported=false, ...options} = {}) {
+function fixture({files = {},limiterSupported=false,gamePauseSupported=false,voices:player,stop,alive, ...options} = {}) {
   let time = 0, state = 'running', id = 0;
   const controller = new AbortController(), voices = new Map(), calls = [], listeners = new Set(), ticks = new Set();
   const audio = {
@@ -19,6 +19,7 @@ function fixture({files = {},limiterSupported=false,gamePauseSupported=false, ..
     master(value) {calls.push(['master',value]);return true;}
   };
   if(limiterSupported)audio.limiter=settings=>{calls.push(['limiter',settings]);return true;};
+  if(player)Object.assign(audio,{voices:player,stop,alive});
   if(gamePauseSupported)audio.pauseGame=paused=>{calls.push(['pauseGame',paused]);return true;};
   const assets = {
     async *readChunks(path,signal) {
@@ -288,4 +289,150 @@ test('provenance-verified compressed containers play whole-clip assets when PCM 
   const limited=fixture({files:{'bgm.mp3':mp3},limiterSupported:true,limiter:true,requireLimiter:true});
   await assert.rejects(limited.output.mixer.decode(await limited.output.readBytes('bgm.mp3')),/AUDIO_DECODE_FAILED/);
   limited.output.dispose();
+});
+
+/** A player with voices of version 1: what it is asked for is kept, and each voice stands where the test puts it. */
+function voiced(options={}) {
+  const calls=[],stored=new Map(),live=new Map();
+  let id=0,room=true;
+  const call=(name,...rest)=>{calls.push([name,...rest]);};
+  const f=fixture({...options,voices:{
+    play(path,spec) {
+      if(path.startsWith('pcm:') && !stored.has(path)) return 0;
+      call('play',path,spec);live.set(++id,{path,...spec,place:spec.start});return id;
+    },
+    begin() {call('begin');return true;},
+    gain(at,value,seconds) {call('gain',at,value,seconds);return at===0 || live.has(at);},
+    rate(at,value) {call('rate',at,value);return live.has(at);},
+    pan(at,value) {call('pan',at,value);return live.has(at);},
+    position:at=>live.get(at)?.place ?? -1,
+    store(name,bytes) {
+      assert(bytes instanceof ArrayBuffer);
+      if(room) stored.set(name,new Uint8Array(bytes.slice(0)));
+      return room;
+    },
+    forget(name) {call('forget',name);return stored.delete(name);}
+  },stop:at=>{call('stop',at);return live.delete(at);},alive:at=>live.has(at)});
+  return Object.assign(f,{calls,stored,live,full() {room=false;}});
+}
+
+test('a sound that the game makes is given to the player and played at any speed, on any side',async()=>{
+  const f=voiced({files:{'clip.wav':wave([0,.5,-.5])}}),{mixer,readBytes}=f.output;
+  assert.deepEqual([f.output.limitations.dynamicPcm,f.output.limitations.playbackRate,f.output.limitations.dynamicPan],[true,true,true]);
+  const bytes=wave([.1,.2,.3,.4]),sound=await mixer.decode(bytes);
+  assert.deepEqual([...f.stored],[['pcm:1',bytes]]);
+  const voice=mixer.play(sound,{rate:1.5,pan:-.25,volume:.5});
+  assert.deepEqual(f.calls,[['play','pcm:1',{first:0,count:4,start:0,loop:false,gain:.5,pan:-.25,rate:1.5}]]);
+  await undefined;
+  assert.deepEqual(f.calls.at(-1),['begin']);
+  voice.setRate(.5);voice.setPan(1);voice.setVolume(.25);
+  assert.deepEqual(f.calls.slice(2),[['rate',1,.5],['pan',1,1],['gain',1,.25,.005]]);
+  // What the player says of its place is where the sound is.
+  f.live.get(1).place=.0002;
+  assert.equal(voice.position,.0002);
+  // The player ends it.
+  f.live.clear();f.tick(.1);
+  assert.equal(await voice.ended,'finished');
+  sound.release();
+  assert.equal(f.stored.size,0);
+  // A packaged file is played from the package, at any speed too.
+  mixer.play(await mixer.decode(await readBytes('clip.wav')),{rate:4});
+  assert.deepEqual(f.calls.at(-1),['play','clip.wav',{first:0,count:3,start:0,loop:false,gain:1,pan:0,rate:4}]);
+  f.full();
+  await assert.rejects(mixer.decode(wave([.7])),/AUDIO_DECODE_FAILED/);
+  await assert.rejects(mixer.decode(Uint8Array.of(1,2,3)),/AUDIO_DECODE_FAILED/);
+  f.output.dispose();
+  assert.equal(f.live.size,0);
+});
+
+test('sounds that begin in one turn begin together, and those of a host tick at its end',async()=>{
+  const f=voiced(),{mixer}=f.output,names=()=>f.calls.map(([name])=>name).join(' ');
+  const parts=await Promise.all([.1,.2,.3,.4].map(level=>mixer.decode(wave([level,level]))));
+  for(const part of parts) mixer.play(part,{loop:true});
+  await undefined;
+  assert.equal(names(),'play play play play begin');
+  f.setState('suspended',1);
+  for(const part of parts) mixer.play(part,{loop:true,whileSilent:'start'});
+  await undefined;
+  assert.equal(f.calls.length,5);
+  f.setState('running',2);f.tick(2);
+  assert.equal(names(),'play play play play begin play play play play begin');
+  await undefined;f.tick(2.1);
+  assert.equal(f.calls.length,10);
+  f.output.dispose();
+});
+
+test('a level moves in a line that is told a frame ahead, for a voice and for the whole mix',async()=>{
+  const f=voiced({buses:['music']}),{mixer}=f.output,near=(row,at,value)=>{
+    assert.equal(row[0],'gain');assert.equal(row[1],at);assert(Math.abs(row[2]-value)<1e-9,`${row}`);assert.equal(row[3],1/60);
+  };
+  const voice=mixer.playMusic(await mixer.decode(wave([.1,.2])),{fade:1});
+  assert.equal(f.calls[0][2].gain,0);
+  await undefined;
+  f.tick(.5);near(f.calls.at(-1),1,.5+1/60);
+  f.tick(1);near(f.calls.at(-1),1,1);
+  const {length}=f.calls;
+  f.tick(1.1);assert.equal(f.calls.length,length);
+  mixer.bus('music').setVolume(.5);f.tick(1.2);near(f.calls.at(-1),1,.5);
+  mixer.master.setVolume(0,{fade:1});f.tick(1.7);near(f.calls.at(-1),0,.5-1/60);
+  voice.stop({fade:1});f.tick(2.2);
+  near(f.calls.at(-1),1,.25-.5/60);
+  f.tick(2.7);
+  assert.deepEqual(f.calls.at(-1),['stop',1]);
+  assert.equal(await voice.ended,'stopped');
+  f.output.dispose();
+});
+
+test('compressed music goes on from its place after a pause and starts at a place that a game names',async()=>{
+  const frame=new Uint8Array(417);frame.set([0xff,0xfb,0x90,0x00]);
+  const song=new Uint8Array(417*200);for(let i=0;i<200;i++) song.set(frame,417*i);
+  const f=voiced({files:{'song.mp3':song}}),{mixer}=f.output,sound=await mixer.stream('song.mp3');
+  assert(Math.abs(sound.duration-200*1152/44100)<1e-9);
+  const spec={first:0,count:0,start:0,loop:true,gain:1,pan:0,rate:1};
+  const music=mixer.playMusic(sound);
+  assert.deepEqual(f.calls.at(-1),['play','song.mp3',spec]);
+  f.live.get(1).place=3.25;
+  music.pause();
+  assert.equal(f.live.size,0);
+  assert.equal(music.position,3.25);
+  f.tick(60);music.resume();
+  assert.deepEqual(f.calls.at(-1),['play','song.mp3',{...spec,start:3.25}]);
+  music.stop();
+  mixer.playMusic(sound,{offset:2});
+  assert.deepEqual(f.calls.at(-1),['play','song.mp3',{...spec,start:2}]);
+  // A player that does not say where it is: the clock does, round and round and at the speed of the voice.
+  f.live.get(3).place=undefined;
+  const loop=mixer.music;
+  f.tick(63);
+  assert(Math.abs(loop.position-5)<1e-9);
+  loop.setRate(2);f.tick(64);
+  assert(Math.abs(loop.position-(7-sound.duration))<1e-9);
+  f.output.dispose();
+});
+
+test('as many voices as on the web are played at once by a player that has them',async()=>{
+  const f=voiced(),{mixer}=f.output,sound=await mixer.decode(wave([.1,.2]));
+  const loops=Array.from({length:33},()=>mixer.play(sound,{loop:true}));
+  assert.deepEqual([f.live.size,loops[31].state,loops[32].endReason],[32,'playing','limit']);
+  f.output.dispose();
+  assert.throws(()=>fixture({maxVoices:25}),TypeError);
+});
+
+test('the length of an MP3 is that of its frames, without what its encoder added',async()=>{
+  // 32 to 320 kbit/s in turn: the bit rate of the first frame says nothing of the length.
+  const sizes={1:104,9:417,14:1044},make=bits=>{const part=new Uint8Array(sizes[bits]);part.set([0xff,0xfb,bits<<4,0]);return part;};
+  const join=parts=>{const all=new Uint8Array(parts.reduce((sum,part)=>sum+part.length,0));let at=0;for(const part of parts){all.set(part,at);at+=part.length;}return all;};
+  const parts=Array.from({length:300},(_,index)=>make([1,14,9][index%3]));
+  const info=make(9);
+  info.set(new TextEncoder().encode('Xing'),36);info[43]=0;
+  info.set(new TextEncoder().encode('LAME'),44);info.set([0x24,0x06,0x40],65);
+  const tag=new Uint8Array(128);tag.set(new TextEncoder().encode('TAG'));
+  const id3=new Uint8Array(20);id3.set([0x49,0x44,0x33,3,0,0,0,0,0,10]);
+  const f=voiced({files:{'vbr.mp3':join(parts),'info.mp3':join([id3,info,...parts,tag]),'cut.mp3':join([make(9),new Uint8Array(9000)])}});
+  const seconds=async path=>(await f.output.mixer.stream(path)).duration;
+  assert.equal(await seconds('vbr.mp3'),300*1152/44100);
+  assert.equal(await seconds('info.mp3'),(300*1152-576-1600)/44100);
+  // What is not read to its end keeps the estimate from its bit rate.
+  assert(Math.abs(await seconds('cut.mp3')-9417*8/128000)<1e-4);
+  f.output.dispose();
 });
