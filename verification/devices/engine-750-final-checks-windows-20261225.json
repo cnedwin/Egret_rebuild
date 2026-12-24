@@ -1,0 +1,350 @@
+{
+ "schemaVersion": 1,
+ "recordedAt": "2026-12-25",
+ "commits": {
+  "final": "dcf33475fe066eef92a061658fdf1cd51acaf701 (engine/large-pictures)",
+  "repair": "995dcb460fd80277708fdb7e409c1c42dc9cfe51 (engine/large-pictures)",
+  "former": "2da7870b478692bede5ae4ab51db196aa68a08f7 (try/harmony-750)"
+ },
+ "environment": {
+  "os": "Windows 11, 10.0.26300 x64",
+  "processor": "Intel Core Ultra 9 275HX",
+  "gpu": "NVIDIA GeForce RTX 5090 Laptop GPU, driver 32.0.16.2147",
+  "secondGpu": "Intel(R) Graphics, driver 32.0.101.8826",
+  "browser": "Microsoft Edge 159.0.4402.78",
+  "node": "v26.7.0",
+  "playwright": "1.65.0",
+  "power": "mains"
+ },
+ "scope": "The shared rendering gates, the custom shader page, the desktop player and two losses of a WebGL2 context in a row, on the final engine code of 7.5.0.",
+ "gates": {
+  "commit": "final",
+  "shared-webgl2": "PASS",
+  "shared-webgpu": "PASS",
+  "command": "node tools/browser-verify.mjs --suite <suite>",
+  "window": "headed, both suites at the same time"
+ },
+ "customShaders": {
+  "commit": "final",
+  "command": "node examples/custom-shaders/verify.mjs <Playwright> both",
+  "result": "PASS",
+  "runs": {
+   "webgl2": {
+    "sourcesRead": 45,
+    "right": 48,
+    "cases": 48
+   },
+   "webgl2 sampling=hardware": {
+    "sourcesRead": 45,
+    "right": 48,
+    "cases": 48
+   },
+   "webgl2 space=linear": {
+    "sourcesRead": 45,
+    "right": 48,
+    "cases": 48
+   },
+   "webgpu": {
+    "sourcesRead": 45,
+    "right": 48,
+    "cases": 48
+   },
+   "webgpu space=linear": {
+    "sourcesRead": 45,
+    "right": 48,
+    "cases": 48
+   }
+  }
+ },
+ "desktopPlayer": {
+  "commit": "final",
+  "command": "node runtime-sdk/desktop/check-wgpu-project.mjs --backend <backend> --dx12-compiler <compiler> --power <power> --shader-build <build>",
+  "reading": "longestFirstFrameMs is the longest first frame that used a new shader. \"threads\" builds shaders beside the frames, and is what games get; \"inline\" builds them in the frame. Drivers may have held programs of earlier runs, so these are not the times of a computer that never saw them.",
+  "runs": {
+   "Direct3D 12, dxc, threads": {
+    "adapter": "Dx12 adapter NVIDIA GeForce RTX 5090 Laptop GPU (DiscreteGpu)",
+    "probesPassed": 8887,
+    "shaderCases": 16,
+    "longestFirstFrameMs": 4,
+    "longestFirstFrameCase": "screenCopies",
+    "longestNextFrameMs": 1,
+    "longestReadyMs": 72.4,
+    "longestFrameBesideMs": 0.4
+   },
+   "Direct3D 12, dxc, inline": {
+    "adapter": "Dx12 adapter NVIDIA GeForce RTX 5090 Laptop GPU (DiscreteGpu)",
+    "probesPassed": 8887,
+    "shaderCases": 16,
+    "longestFirstFrameMs": 191.7,
+    "longestFirstFrameCase": "egret5Edges",
+    "longestNextFrameMs": 1
+   },
+   "Direct3D 12, fxc, threads": {
+    "adapter": "Dx12 adapter NVIDIA GeForce RTX 5090 Laptop GPU (DiscreteGpu)",
+    "probesPassed": 8887,
+    "shaderCases": 16,
+    "longestFirstFrameMs": 3.9,
+    "longestFirstFrameCase": "screenCopies",
+    "longestNextFrameMs": 1,
+    "longestReadyMs": 158.3,
+    "longestFrameBesideMs": 0.3
+   },
+   "Direct3D 12, fxc, inline": {
+    "adapter": "Dx12 adapter NVIDIA GeForce RTX 5090 Laptop GPU (DiscreteGpu)",
+    "probesPassed": 8887,
+    "shaderCases": 16,
+    "longestFirstFrameMs": 338.8,
+    "longestFirstFrameCase": "egret5Edges",
+    "longestNextFrameMs": 1.1
+   },
+   "Vulkan, threads": {
+    "adapter": "Vulkan adapter NVIDIA GeForce RTX 5090 Laptop GPU (DiscreteGpu)",
+    "probesPassed": 8887,
+    "shaderCases": 16,
+    "longestFirstFrameMs": 1.2,
+    "longestFirstFrameCase": "screenCopies",
+    "longestNextFrameMs": 0.9,
+    "longestReadyMs": 19.2,
+    "longestFrameBesideMs": 0.3
+   },
+   "Vulkan, inline": {
+    "adapter": "Vulkan adapter NVIDIA GeForce RTX 5090 Laptop GPU (DiscreteGpu)",
+    "probesPassed": 8887,
+    "shaderCases": 16,
+    "longestFirstFrameMs": 9.1,
+    "longestFirstFrameCase": "egret5Edges",
+    "longestNextFrameMs": 0.8
+   },
+   "OpenGL through ANGLE, threads": {
+    "adapter": "Gl adapter ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2147) (Other)",
+    "probesPassed": 8878,
+    "shaderCases": 16,
+    "longestFirstFrameMs": 16.6,
+    "longestFirstFrameCase": "blends",
+    "longestNextFrameMs": 4.8,
+    "longestReadyMs": 1810.7,
+    "longestFrameBesideMs": 213.7,
+    "skipped": "SKIPPED world: this graphics card gives shaders no storage buffers, so it draws no World3D"
+   },
+   "Direct3D 12, dxc, integrated GPU, threads": {
+    "adapter": "Dx12 adapter Intel(R) Graphics (IntegratedGpu)",
+    "probesPassed": 8887,
+    "shaderCases": 16,
+    "longestFirstFrameMs": 5,
+    "longestFirstFrameCase": "screenCopies",
+    "longestNextFrameMs": 5,
+    "longestReadyMs": 69.2,
+    "longestFrameBesideMs": 0.4
+   },
+   "Direct3D 12, dxc, integrated GPU, inline": {
+    "adapter": "Dx12 adapter Intel(R) Graphics (IntegratedGpu)",
+    "probesPassed": 8887,
+    "shaderCases": 16,
+    "longestFirstFrameMs": 188.3,
+    "longestFirstFrameCase": "egret5Edges",
+    "longestNextFrameMs": 5.5
+   }
+  }
+ },
+ "twoLossesInARow": {
+  "page": "examples/custom-shaders/index.html, WebGL2, a browser with a window, the loop running, 48 cases",
+  "steps": "WEBGL_lose_context takes the context, gives it back after 50 ms, waits a pause after webglcontextrestored, takes it again and gives it back after 50 ms. The cases are drawn and read at once and again later, until all are right or 6 seconds have passed; the first run of the final commit looked for 12 seconds.",
+  "finding": "On the final commit and on the former one a shader without a fault could be turned off for as long as the page lived, with \"The graphics device was lost while it drew with this shader for the first time.\"",
+  "final": {
+   "pause 50 ms": {
+    "runs": 5,
+    "runsWithAShaderTurnedOff": 3,
+    "rightAtFirst": [
+     46,
+     44,
+     14,
+     14,
+     45
+    ],
+    "rightAtTheEnd": [
+     47,
+     46,
+     48,
+     48,
+     46
+    ],
+    "lookedAtMs": [
+     12003,
+     6080,
+     1016,
+     1010,
+     6085
+    ]
+   },
+   "pause 65 ms": {
+    "runs": 3,
+    "runsWithAShaderTurnedOff": 2,
+    "rightAtFirst": [
+     14,
+     47,
+     46
+    ],
+    "rightAtTheEnd": [
+     48,
+     47,
+     47
+    ],
+    "lookedAtMs": [
+     1012,
+     6076,
+     6069
+    ]
+   },
+   "pause 80 ms": {
+    "runs": 2,
+    "runsWithAShaderTurnedOff": 0,
+    "rightAtFirst": [
+     16,
+     12
+    ],
+    "rightAtTheEnd": [
+     48,
+     48
+    ],
+    "lookedAtMs": [
+     1018,
+     1014
+    ]
+   },
+   "pause 150 ms": {
+    "runs": 2,
+    "runsWithAShaderTurnedOff": 0,
+    "rightAtFirst": [
+     20,
+     32
+    ],
+    "rightAtTheEnd": [
+     48,
+     48
+    ],
+    "lookedAtMs": [
+     1001,
+     1007
+    ]
+   }
+  },
+  "former": {
+   "pause 50 ms": {
+    "runs": 2,
+    "runsWithAShaderTurnedOff": 2,
+    "rightAtFirst": [
+     45,
+     45
+    ],
+    "rightAtTheEnd": [
+     47,
+     47
+    ],
+    "lookedAtMs": [
+     6068,
+     6064
+    ]
+   },
+   "pause 65 ms": {
+    "runs": 2,
+    "runsWithAShaderTurnedOff": 1,
+    "rightAtFirst": [
+     43,
+     7
+    ],
+    "rightAtTheEnd": [
+     47,
+     48
+    ],
+    "lookedAtMs": [
+     6052,
+     1014
+    ]
+   },
+   "pause 80 ms": {
+    "runs": 1,
+    "runsWithAShaderTurnedOff": 0,
+    "rightAtFirst": [
+     17
+    ],
+    "rightAtTheEnd": [
+     48
+    ],
+    "lookedAtMs": [
+     1000
+    ]
+   },
+   "pause 150 ms": {
+    "runs": 1,
+    "runsWithAShaderTurnedOff": 1,
+    "rightAtFirst": [
+     34
+    ],
+    "rightAtTheEnd": [
+     47
+    ],
+    "lookedAtMs": [
+     6059
+    ]
+   }
+  },
+  "repair": {
+   "pause 50 ms": {
+    "runs": 5,
+    "runsWithAShaderTurnedOff": 0,
+    "rightAtFirst": [
+     10,
+     14,
+     46,
+     46,
+     46
+    ],
+    "rightAtTheEnd": [
+     48,
+     48,
+     48,
+     48,
+     48
+    ],
+    "lookedAtMs": [
+     1007,
+     1010,
+     1010,
+     1001,
+     1008
+    ]
+   },
+   "pause 65 ms": {
+    "runs": 5,
+    "runsWithAShaderTurnedOff": 0,
+    "rightAtFirst": [
+     10,
+     7,
+     11,
+     10,
+     10
+    ],
+    "rightAtTheEnd": [
+     48,
+     48,
+     48,
+     48,
+     48
+    ],
+    "lookedAtMs": [
+     1015,
+     1015,
+     1003,
+     1002,
+     1009
+    ]
+   }
+  },
+  "result": "With the repair no shader was turned off in ten runs, and all 48 cases were right when they were read again a second later. In the first frame after the second loss some are still drawn without their shader: the engine tries the suspects one at a time, by design."
+ },
+ "notChecked": [
+  "The repair on WebGPU, in the desktop player and on a phone.",
+  "The gates, the shader page and the desktop player on the repair commit.",
+  "A game pad and a second display."
+ ]
+}
