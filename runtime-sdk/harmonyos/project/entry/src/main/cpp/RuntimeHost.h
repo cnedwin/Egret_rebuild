@@ -26,6 +26,7 @@ public:
     std::string NetworkRequests();
     void NetworkResult(uint32_t id, bool ok, const std::string& text);
     std::string AudioRequests();
+    void AudioPlace(uint32_t id, double seconds, bool playing);
     void AudioEnded(uint32_t id);
     void Close();
 private:

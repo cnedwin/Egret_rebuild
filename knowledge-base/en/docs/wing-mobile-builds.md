@@ -151,7 +151,7 @@ From Engine 7.5.0 on, a Wing game whose interface is made with `createSkinUi` be
 - Music and loops go on from their place after a pause, or begin at a place that you give: WAV, MP3 and Ogg files alike, and AAC on Android and iOS.
 - Up to 32 sounds play at once. One more stops the least important, by the rules of a page.
 
-On HarmonyOS an effect with a `pitch` or `rate` other than 1 is not heard, nor is the music that `game.music` composes, so give the game a recording. A paused WAV file goes on from its place, and MP3, Ogg and AAC files start again from the beginning. A sound keeps the `pan` that it began with, and up to 24 sounds play at once.
+On HarmonyOS the same holds for WAV files and for the sounds that a game computes. The system's player plays MP3, Ogg and AAC files. They go on from their place after a pause and begin at a place that you give, but they take no `pan`, `rate` changes their speed and leaves the pitch to the system, and a loop can be silent for a moment where it joins. Before API 20 they keep their own speed. This was checked on a computer only, and not yet on a HarmonyOS device.
 
 The `playbackRate` of an `Audio` element changes the pitch as well, which a page keeps by default. The native mixer has no limiter as `play` has in a page, so many loud sounds at once can clip.
 

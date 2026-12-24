@@ -402,8 +402,7 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,requireLimit
   /** The place in its sound a voice is heard at, by the player that plays it or else by the clock. */
   function placeOf(voice) {
     const place=voice.nativeId ? voices.position(voice.nativeId) : -1,{duration}=voice;
-    if(place>=0) return place;
-    const passed=voice.from+(voice.nativeId ? (time()-voice.since)*voice.rate : 0);
+    const passed=place>=0 ? place : voice.from+(voice.nativeId ? (time()-voice.since)*voice.rate : 0);
     return voice.loop ? passed%duration : Math.min(passed,duration);
   }
   function launchVoice(voice,at) {

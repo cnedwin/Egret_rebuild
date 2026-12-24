@@ -461,6 +461,10 @@ std::string JsScene::AudioRequests() {
     return audio_.DrainMediaCommands();
 }
 
+void JsScene::AudioPlace(uint32_t id, double seconds, bool playing) {
+    audio_.MediaPlace(id, seconds, playing);
+}
+
 void JsScene::AudioEnded(uint32_t id) {
     audio_.MediaEnded(id);
 }

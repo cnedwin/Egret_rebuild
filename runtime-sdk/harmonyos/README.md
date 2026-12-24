@@ -173,9 +173,9 @@ node runtime-sdk/harmonyos/check-prepared.mjs --project ./work/harmony-skin --sk
 
 Use the portable `host.audio` contract to play packaged PCM16 WAV cue banks. For example, `const voice = host.audio.play('cues.wav', { first: 4800, count: 19200, loop: true, gain: 0.5, pan: -1 })`; `first` and `count` refer to source sample frames, not bytes or milliseconds. A zero count means the remaining source. Use `gain(voice, 0.25)`, `master(0.5)`, `alive(voice)` and `stop(voice)` on that same audio object. Starting an asynchronous accepted voice returns a nonzero ID; decode failures, cancellation, and one-shot completion retire it. Unlisted names, invalid range/gain/pan arguments or exhausted voice slots return zero.
 
-The Harmony host reads the manifest's HAP rawfile shards on a native worker and mixes mono/stereo PCM16 (8–192 kHz) into one 48 kHz stereo OHAudio renderer. Limits are 16 MiB per input asset, 24 live voices and 24 MiB of decoded cache. The audio callback does not read files, allocate, call JavaScript or wait for the mixer lock. The same game-owned audio lifecycle survives foreground pause/resume and releases the output renderer, worker and clip storage on close.
+The Harmony host reads the manifest's HAP rawfile shards on a native worker and mixes mono/stereo PCM16 (8–192 kHz) into one 48 kHz stereo OHAudio renderer. Limits are 16 MiB per input asset, 32 live voices and 24 MiB of decoded cache. The audio callback does not read files, allocate, call JavaScript or wait for the mixer lock. The same game-owned audio lifecycle survives foreground pause/resume and releases the output renderer, worker and clip storage on close.
 
-See the [audio probe and qualification boundaries](../../knowledge-base/en/docs/runtime-sdk-harmony-audio.md) for repeatable checks. Compressed audio decoding, media streaming, audio input and device-specific latency qualification are not included in this profile.
+See the [audio probe and qualification boundaries](../../knowledge-base/en/docs/runtime-sdk-harmony-audio.md) for repeatable checks. The system's own player plays a whole MP3, Ogg or AAC file. Audio input and device-specific latency qualification are not included in this profile. `node runtime-sdk/harmonyos/check-audio.mjs` runs the native part on a computer with an output in memory and measures the mix.
 
 ## Opt-in advanced World3D (GLES3)
 

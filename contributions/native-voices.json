@@ -25,6 +25,31 @@
       "path": "runtime-sdk/ios/test-voice-files.m",
       "originRole": "First-party check of the iOS player. Independently authored with AI assistance under Apache-2.0.",
       "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/src/main/ets/pages/AudioPlayers.ets",
+      "originRole": "First-party HarmonyOS player source. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/harmonyos/audio-players.test.mjs",
+      "originRole": "First-party test of the HarmonyOS player. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/harmonyos/check-audio.mjs",
+      "originRole": "First-party check of the HarmonyOS player. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/harmonyos/test-audio-host.h",
+      "originRole": "First-party check of the HarmonyOS player. Independently authored with AI assistance under Apache-2.0. The names of the calls it answers are those of the HarmonyOS SDK.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/harmonyos/test-audio.cpp",
+      "originRole": "First-party check of the HarmonyOS player. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
     }
   ],
   "documents": []

@@ -205,9 +205,9 @@ node --test runtime-sdk/harmonyos/raster.test.mjs
 
 通过统一的 `host.audio` 播放包内 PCM16 WAV 片段。例如 `const voice = host.audio.play('cues.wav', { first: 4800, count: 19200, loop: true, gain: 0.5, pan: -1 })`；`first` 和 `count` 的单位为源音频采样帧，不是字节或毫秒。count 为零表示剩余部分。可在同一 audio 对象上调用 `gain(voice, 0.25)`、`master(0.5)`、`alive(voice)` 和 `stop(voice)`。异步播放请求被接纳后返回非零 ID；解码失败、取消以及单次播放结束会使它失效。未声明资源、非法范围/增益/声道参数或活跃音轨达到上限时返回零。
 
-鸿蒙宿主通过原生工作线程读取 HAP 清单中对应的资源分块，将单声道或立体声 PCM16（8–192 kHz）混合为一条 48 kHz 立体声 OHAudio 输出。限制为每个输入音频 16 MiB、24 条活跃音轨、24 MiB 解码缓存。音频回调不读文件、不分配、不调用 JavaScript，也不等待混音锁。同一游戏音频生命周期支持前后台暂停和恢复，并在关闭时释放输出器、工作线程和音频数据。
+鸿蒙宿主通过原生工作线程读取 HAP 清单中对应的资源分块，将单声道或立体声 PCM16（8–192 kHz）混合为一条 48 kHz 立体声 OHAudio 输出。限制为每个输入音频 16 MiB、32 条活跃音轨、24 MiB 解码缓存。音频回调不读文件、不分配、不调用 JavaScript，也不等待混音锁。同一游戏音频生命周期支持前后台暂停和恢复，并在关闭时释放输出器、工作线程和音频数据。
 
-复跑方法和验收边界见[音频探针与验收说明](../../knowledge-base/Cns/docs/runtime-sdk-harmony-audio.md)。本方案尚不含压缩音频解码、流式媒体、音频输入及不同设备的低延迟验收。
+复跑方法和验收边界见[音频探针与验收说明](../../knowledge-base/Cns/docs/runtime-sdk-harmony-audio.md)。完整的 MP3、Ogg 或 AAC 文件由系统自带的播放器播放。本方案尚不含音频输入及不同设备的低延迟验收。`node runtime-sdk/harmonyos/check-audio.mjs` 在电脑上用内存里的输出运行原生部分，并测量混音结果。
 
 ## 可选高级 World3D（GLES3）
 
