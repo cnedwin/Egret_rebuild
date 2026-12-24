@@ -114,9 +114,10 @@ function inputSurface(width, height, ports, pointer = 'touch') {
   }
   return {
     surface, input, key,
-    resizeSurface(next) {
+    /** Its size in units of the stage, and in pixels: a game reads from the two how fine its edges can be, as in a page. */
+    resizeSurface(next, pixels) {
       ({width,height} = next);
-      Object.assign(surface,{width,height,clientWidth:width,clientHeight:height});
+      Object.assign(surface,{width:pixels.width,height:pixels.height,clientWidth:width,clientHeight:height});
     },
     pause() {
       for (const [id, point] of [...contacts]) input({type:'cancel',id,...point});
@@ -182,6 +183,9 @@ function framePump(ports) {
   };
 }
 
+/** The most pixels that a page gives a canvas which is as sharp as its screen. */
+const MOST_PIXELS = 5.5e6;
+
 /** How many dots a player shows of a unit of the stage at most: two, unless it says otherwise. */
 const densityOf = ({textDensity:given}) => typeof given === 'number' && Number.isFinite(given) && given >= 1 && given <= 4 ? given : 2;
 
@@ -227,10 +231,18 @@ async function run(host, services, {width,height,mode,background = 0,start}, wor
     const {pixelRatio:asked,wholeScale} = options;
     // `'screen'` counts the pixels that a page shows of a unit. Here it is the density of the player, as if nothing were asked.
     const pixelRatio = wholeScale ? asked ?? 1 : asked === undefined || asked === 'screen' ? density : asked;
+    /** As many pixels as a page gives the canvas of a game that asks for these, up to those of a canvas that a page keeps. */
+    function pixelsOf({width,height,scale}) {
+      const box = host.viewport?.current,
+        ratio = spatial ? 1 : typeof asked === 'number' ? asked : wholeScale ? 1 : box === undefined ? 2 :
+          asked === undefined ? Math.min(2,box.pixelRatio) :
+          Math.min(Math.ceil(scale*box.pixelRatio - 1e-6),Math.sqrt(MOST_PIXELS/(width*height)));
+      return {width:Math.ceil(width*ratio),height:Math.ceil(height*ratio)};
+    }
     fitStage = () => {
       screen = planStage(options);
+      resizeSurface(screen,pixelsOf(screen));
       if (host.viewport === undefined) return;
-      resizeSurface(screen);
       world?.resize(screen);
       services.resizeStage(screen);
     };

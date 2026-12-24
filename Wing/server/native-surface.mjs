@@ -11,7 +11,7 @@ import {
   paintRow,
   pictureOf,
   readColor,
-  shadowOf,
+  soften,
   writeColor
 } from './native-paint.mjs';
 import { encodePng } from './native-png.mjs';
@@ -27,10 +27,16 @@ const isEmpty = ([left, top, right, bottom]) => left >= right || top >= bottom;
 const meet = ([a, b, c, d], [e, f, g, h]) => [Math.max(a, e), Math.max(b, f), Math.min(c, g), Math.min(d, h)];
 const grown = ([left, top, right, bottom], by) => [left - by, top - by, right + by, bottom + by];
 
-// A shape tells the pixels that it touches, `box`, and how much of each it covers, `rows`: see `scan`.
+// A shape tells the pixels that it touches, `box`, and how much of each it covers, `rows`: see `scan`. `smaller` is the
+// same shape at a half, a quarter or less of its size, for those that are drawn so without their pixels.
 const polygons = (lines, isEvenOdd = false) => ({
   box: boundsOf(lines),
-  rows: (box, row, all) => scan(lines, isEvenOdd, box, row, all)
+  rows: (box, row, all) => scan(lines, isEvenOdd, box, row, all),
+  smaller: step =>
+    polygons(
+      lines.map(line => line.map(at => at / step)),
+      isEvenOdd
+    )
 });
 /** A box that lies straight. Its edges may be anywhere between the pixels. */
 function straight(left, top, right, bottom) {
@@ -48,12 +54,20 @@ function straight(left, top, right, bottom) {
       const [x, y, u, v] = all ? within : meet(within, box);
       if (x >= u) return;
       const across = Float32Array.from({ length: u - x }, (_, i) => share(left, right, x + i)),
-        isWhole = across.every(value => value === 1);
+        // The pixels from the first to the last that is covered from side to side.
+        [from, to] = [Math.max(x, Math.ceil(left)), Math.min(u, Math.floor(right))],
+        isSplit = !all && to > from;
       for (let line = y; line < v; line++) {
         const down = share(top, bottom, line);
-        row(line, x, u, down === 1 ? (isWhole ? undefined : across) : across.map(value => value * down));
+        if (down < 1 || !isSplit) row(line, x, u, down === 1 ? across : across.map(value => value * down));
+        else {
+          if (x < from) row(line, x, from, across);
+          row(line, from, to);
+          if (to < u) row(line, to, u, across.subarray(to - x));
+        }
       }
-    }
+    },
+    smaller: step => straight(left / step, top / step, right / step, bottom / step)
   };
 }
 /** What covers as much as the alpha of a picture tells, such as words. */
@@ -71,6 +85,109 @@ const stencil = ({ data, width, height, left, top }) => ({
     }
   }
 });
+/** The longest part of each line that a shape covers whole. */
+function wholeOf(shape, box) {
+  const parts = new Map();
+  shape.rows(box, (line, from, to, cover) => {
+    const [start, end] = parts.get(line) ?? [0, 0];
+    if (!cover && to - from > end - start) parts.set(line, [from, to]);
+  });
+  return parts;
+}
+/**
+ * A shape with a soft edge, `x, y` beside its place, as far as the box `seen` shows it. A wide edge is worked out at a
+ * part of the size, and from one place to the next it goes on evenly. `hidden` has the part of a line that is not needed.
+ */
+function softened(shape, sigma, x, y, seen, hidden) {
+  let step = 1;
+  while (sigma >= 3 * step) step *= 2;
+  const [near, reach] = [Math.ceil(3 * sigma) + step, Math.ceil((3 * sigma) / step) + 1],
+    part = meet(shape.box, [
+      Math.floor(seen[0] - x) - near,
+      Math.floor(seen[1] - y) - near,
+      Math.ceil(seen[2] - x) + near,
+      Math.ceil(seen[3] - y) + near
+    ]);
+  if (isEmpty(part)) return { box: [0, 0, 0, 0], rows() {} };
+  const inner = part.map((at, i) => (i < 2 ? Math.floor(at / step) : Math.ceil(at / step))),
+    [left, top, right, bottom] = grown(inner, reach),
+    [width, height] = [right - left, bottom - top],
+    plane = new Float32Array(width * height),
+    small = step === 1 ? shape : shape.smaller?.(step);
+  if (small)
+    small.rows(inner, (line, from, to, cover) => {
+      const at = (line - top) * width - left;
+      if (cover) plane.set(cover.subarray(0, to - from), at + from);
+      else plane.fill(1, at + from, at + to);
+    });
+  // Each place has the mean of its pixels.
+  else
+    shape.rows(part, (line, from, to, cover) => {
+      const at = (Math.floor(line / step) - top) * width - left;
+      for (let i = from; i < to; i++) plane[at + Math.floor(i / step)] += (cover?.[i - from] ?? 1) / (step * step);
+    });
+  // The means, and going on evenly between them, make the edge a little softer already.
+  if (sigma > 0) soften(plane, width, height, step === 1 ? sigma : Math.sqrt(sigma * sigma - (step * step) / 4) / step);
+  // Where the first pixels of the canvas are on the plane, and those that it has something for.
+  const [across, down] = [(0.5 - x) / step - left - 0.5, (0.5 - y) / step - top - 0.5],
+    box = [
+      Math.ceil(-across * step),
+      Math.ceil(-down * step),
+      Math.floor((width - 1 - across) * step) + 1,
+      Math.floor((height - 1 - down) * step) + 1
+    ],
+    mixed = new Float32Array(width + 1);
+  function tell(line, from, to, cover) {
+    const [first, end] = [Math.max(from, box[0]), Math.min(to, box[2])];
+    if (first >= end || line < box[1] || line >= box[3]) {
+      cover.fill(0, 0, to - from);
+      return;
+    }
+    cover.fill(0, 0, first - from);
+    cover.fill(0, end - from, to - from);
+    const v = down + line / step,
+      start = Math.floor(v) * width,
+      share = v - Math.floor(v);
+    if (step === 1 && share === 0 && Number.isInteger(across)) {
+      cover.set(plane.subarray(start + across + first, start + across + end), first - from);
+      return;
+    }
+    const last = Math.min(width - 1, Math.floor(across + (end - 1) / step) + 1);
+    for (let i = Math.floor(across + first / step); i <= last; i++) {
+      const value = plane[start + i];
+      mixed[i] = share > 0 ? value + (plane[start + width + i] - value) * share : value;
+    }
+    for (let at = first; at < end; ) {
+      const u = across + at / step,
+        i = Math.floor(u),
+        next = Math.min(end, at + Math.ceil((i + 1 - u) * step)),
+        slope = (mixed[i + 1] - mixed[i]) / step;
+      let value = mixed[i] + (u - i) * step * slope;
+      if (slope === 0) cover.fill(value, at - from, next - from);
+      else for (let to = at; to < next; to++, value += slope) cover[to - from] = value;
+      at = next;
+    }
+  }
+  return {
+    box,
+    rows(within, row, all) {
+      const [x0, y0, x1, y1] = all ? within : meet(within, box),
+        cover = new Float32Array(Math.max(0, x1 - x0));
+      if (x0 >= x1) return;
+      for (let line = y0; line < y1; line++) {
+        const [start, end] = (!all && hidden?.get(line)) || [x1, x1];
+        for (const [from, to] of [
+          [x0, Math.min(start, x1)],
+          [Math.max(end, x0), x1]
+        ])
+          if (from < to) {
+            tell(line, from, to, cover);
+            row(line, from, to, cover);
+          }
+      }
+    }
+  };
+}
 
 const FONT =
   /^\s*((?:(?:normal|italic|oblique|small-caps|bold|bolder|lighter|\d{1,4})\s+)*)(\d*\.?\d+)(px|pt)(?:\s*\/\s*\S+)?\s+(\S[^]*?)\s*$/i;
@@ -217,29 +334,36 @@ export function createSurface(raster, width = 300, height = 150, copyImageData2D
       put(target, clip, shape, paint, alpha, operation);
       return;
     }
-    // The shape is painted by itself first, as large as what of it can reach the canvas.
-    const spread = Math.ceil(soft * 3),
-      shade = isShaded ? Math.ceil(shadowBlur * 1.5) : 0,
-      reach = spread + shade + (isShaded ? Math.ceil(Math.max(Math.abs(x), Math.abs(y))) : 0),
-      [left, top, right, bottom] = meet(grown(shape.box, spread + shade), grown([0, 0, width, height], reach));
-    if (left >= right || top >= bottom || paint === undefined) return;
-    const layer = { left, top, width: right - left, height: bottom - top };
-    layer.data = new Uint8Array(layer.width * layer.height * 4);
-    put(layer, { box: [left, top, right, bottom] }, shape, paint, 1, 'source-over');
-    // One colour stays as it is: only how much of it there is becomes soft.
-    if (soft && Array.isArray(paint)) layer.data = shadowOf(layer, soft, [...paint.slice(0, 3), 1]);
-    else if (soft) blur(layer, soft);
-    const place = (picture, dx, dy) =>
-      put(
-        target,
-        clip,
-        straight(left + dx, top + dy, right + dx, bottom + dy),
-        pictureOf(picture, [1, 0, 0, 1, left + dx, top + dy]),
-        alpha,
-        operation
-      );
-    if (isShaded) place({ ...layer, data: shadowOf(layer, shadowBlur / 2, shadowColor) }, x, y);
-    place(layer, 0, 0);
+    if (paint === undefined) return;
+    // One colour stays as it is: only how much of it there is becomes soft. What has more is painted by itself first, as
+    // large as what of it can reach the canvas.
+    let [body, look, source, strength, sigma] = [shape, paint, shape, 1, shadowBlur / 2];
+    if (Array.isArray(paint)) {
+      strength = paint[3];
+      sigma = Math.hypot(sigma, soft);
+      if (soft) body = softened(shape, soft, 0, 0, clip.box);
+    } else {
+      const spread = Math.ceil(soft * 3),
+        reach = spread + (isShaded ? Math.ceil(shadowBlur * 1.5 + Math.max(Math.abs(x), Math.abs(y))) : 0),
+        [left, top, right, bottom] = meet(grown(shape.box, spread), grown([0, 0, width, height], reach));
+      if (left >= right || top >= bottom) return;
+      const layer = { left, top, width: right - left, height: bottom - top };
+      layer.data = new Uint8Array(layer.width * layer.height * 4);
+      put(layer, { box: [left, top, right, bottom] }, shape, paint, 1, 'source-over');
+      if (soft) {
+        blur(layer, soft);
+        [body, look] = [straight(left, top, right, bottom), pictureOf(layer, [1, 0, 0, 1, left, top])];
+      }
+      source = stencil(layer);
+    }
+    if (isShaded) {
+      // Under what covers all there is no shadow to be seen.
+      const isOver = body === shape && look === paint && look[3] * alpha > 0.998 && operation === 'source-over',
+        hidden = isOver ? wholeOf(shape, meet(shape.box, clip.box)) : undefined,
+        shade = [...shadowColor.slice(0, 3), shadowColor[3] * strength];
+      put(target, clip, softened(source, sigma, x, y, clip.box, hidden), shade, alpha, operation);
+    }
+    put(target, clip, body, look, alpha, operation);
   }
 
   const paintOf = value => (Array.isArray(value) ? value : value.paint(state.matrix, state.imageSmoothingEnabled));
@@ -438,7 +562,7 @@ export function createSurface(raster, width = 300, height = 150, copyImageData2D
       scan(lines, ruleOf(given, rule), box, (y, from, to, cover) => {
         const at = (y - top) * (right - left) + from - left,
           old = (y - clip.box[1]) * (clip.box[2] - clip.box[0]) + from - clip.box[0];
-        for (let i = 0; i < to - from; i++) mask[at + i] = cover[i] * (clip.mask ? clip.mask[old + i] : 1);
+        for (let i = 0; i < to - from; i++) mask[at + i] = (cover?.[i] ?? 1) * (clip.mask?.[old + i] ?? 1);
       });
       state.clip = { box, ...(mask.some(value => value !== 1) && { mask }) };
     },
