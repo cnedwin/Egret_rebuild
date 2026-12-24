@@ -99,6 +99,7 @@ export const bundledTables = {
     {"id":"best","zh":"最多点亮 {n} 盏灯","en":"Best: {n} lamps lit"},
     {"id":"clears","zh":"已亮 {n} / {total} 盏灯","en":"Lamps lit  {n} / {total}"},
     {"id":"deck","zh":"本局牌组","en":"Run deck"},
+    {"id":"closeDeck","zh":"收起牌组","en":"Close deck"},
     {"id":"selectReward","zh":"先选一张传承牌","en":"Select a legacy first"},
     {"id":"pushEmber","zh":"上推火珠","en":"Slide the ember up"},
     {"id":"swapArrow","zh":"沿箭头换珠","en":"Swap along the arrow"},

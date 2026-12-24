@@ -1,4 +1,5 @@
-import type { PlayGame, Sprite, ViewDescription, ViewPart } from '@egret/2d';
+import type { PlayGame, ViewDescription, ViewPart } from '@egret/2d';
+import { softenBehind } from './depth.ts';
 
 export const lanternTheme = {
   palette: {
@@ -10,13 +11,21 @@ export const lanternTheme = {
   height: { primary: 64, secondary: 56, text: 56 }
 };
 
+/** English names and headings are set in a serif. Amounts and Chinese keep the game's own face, whose figures line up. */
+export const lettering=(words:string, language:string)=>
+  language==='en' && words && !/\d/.test(words) ? {fontFamily:'Georgia, serif'} : {};
+
 // Wing supplies the menu contents, bindings and focus. Its older templates
 // specify fixed row heights, so apply the game's phone layout as the view opens.
 export function fitMenuViews(game: PlayGame) {
   const show=game.show;
   const confirm=game.confirm;
   let dismissQuestion: (()=>void) | undefined;
-  game.show=(view,options)=>show(menuLayout(view),options);
+  game.show=(view,options)=>{
+    // The scene behind a menu goes out of focus. It comes back with the first step the game takes again.
+    if(view.modal) softenBehind('menu',true);
+    return show(menuLayout(view),options);
+  };
   game.confirm=(message,options)=>{
     if(!options?.yes || !options.no) return confirm(message,options);
     if(dismissQuestion) return Promise.resolve(false);
