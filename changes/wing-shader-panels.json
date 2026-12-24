@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Pick, edit and tune 2D shaders in every mode of Egret Wing",
+    "body": "Egret Wing has a new Effects tab. In the simple mode it shows effect cards and sliders and no code: pick a card, choose an object on the stage, and move the sliders. The professional mode adds an editor that colors the shader language, checks while you type and jumps to the line of a mistake, a sample on WebGL2 or WebGPU, and the result for each platform. The retro workspace has a fourth page, Materials and shaders, with the list, the code and the parameters side by side.\n\nThe panel says in plain words what an effect takes to draw, and how many draws the last use added. A mistake in a shader stays in the panel; it goes to the AI only when you press the button. Saving a shader no longer starts the game anew, unless its parameters or pictures changed."
+  },
+  "zh": {
+    "title": "在 Egret Wing 的三种模式里挑选、编辑和调整 2D 着色器",
+    "body": "Egret Wing 新增“效果”页签。简洁模式只有效果卡片和滑块，不出现代码：点一张卡片，在舞台上选对象，再拖滑块。专业模式多了编辑器，能给着色器代码上色、边写边查、点报错跳到那一行，还能用 WebGL2 或 WebGPU 试看，并列出各平台的结果。复古模式多了第四页“材质与着色器”，列表、代码和参数并排放。\n\n面板用白话说明一个效果画起来多费劲，以及刚才用上以后每帧多画了几次。着色器报错只留在面板里，点了按钮才会交给 AI。保存着色器时游戏不再重新开始，除非参数或贴图的声明变了。"
+  }
+}

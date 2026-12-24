@@ -1,0 +1,596 @@
+// SPDX-License-Identifier: Apache-2.0
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { workbenchFetch as fetch } from '../workbench/request';
+import { lf, requestHeaders, type SourceFile } from '../retro-documents';
+import { expectWrite } from './own-writes';
+import { t } from './text';
+import {
+  answer,
+  blankShader,
+  copiesPerFrame,
+  effectSource,
+  fileOf,
+  freeName,
+  hasErrors,
+  SHADER_DIR,
+  wornNote,
+  type Effect,
+  type Problem,
+  type ShaderItem,
+  type Stats,
+  type Value,
+  type Words
+} from './model';
+
+export type StudioProject = {
+  id: string;
+  projectKey: string;
+  title?: string;
+  isTemplate?: boolean;
+  isModularTs?: boolean;
+  mode?: string;
+};
+export type StudioEntity = { id: string; label: string } | null;
+export type StudioLayout = { overrides?: Record<string, Record<string, any> | undefined> } | undefined;
+export type StudioSaved = {
+  projectId: string;
+  autoForked?: boolean;
+  projects?: any[];
+  bundle?: any;
+  filePath?: string;
+  layout?: any;
+};
+export type StudioHost = {
+  project: StudioProject;
+  files: SourceFile[];
+  layout: StudioLayout;
+  /** Where the game plays: the frame and the origin its messages come from. */
+  frame: React.RefObject<HTMLIFrameElement | null>;
+  origin: string;
+  entity?: StudioEntity;
+  onSaved: (result: StudioSaved) => void;
+  onReload: () => void;
+  /** Hands a request to the agent. Called from a button only, never by itself. */
+  onAsk: (request: string) => void;
+};
+export type LiveState = {
+  state: 'compiling' | 'ready' | 'failed';
+  problems: Problem[];
+  compileMs?: number;
+  kept?: boolean;
+  reload?: boolean;
+  unused?: boolean;
+};
+type Draft = { base: string; content: string };
+type Carry = { projectId: string; key: string; arm?: Record<string, Value> | true };
+
+// Drafts outlive the panel: another tab of the desk or another mode may be opened in between.
+const drafts = new Map<string, Map<string, Draft>>();
+// A template becomes a copy on the first save, and the panel opens anew for that copy.
+let carried: Carry | undefined;
+const draftsOf = (project: string) => {
+  let own = drafts.get(project);
+  if (!own) drafts.set(project, (own = new Map()));
+  return own;
+};
+const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** What the layout keeps for an object: under its own id, or under the scene it stands in. */
+export function keptFor(layout: StudioLayout, id: string, scene?: string) {
+  const all = layout?.overrides ?? {};
+  return all[id] ?? all[`${scene}:${id}`] ?? undefined;
+}
+
+export function useShaderStudio(host: StudioHost) {
+  const { project, files, layout, frame, origin } = host;
+  const latest = useRef(host);
+  latest.current = host;
+  const url = '/api/projects/' + encodeURIComponent(project.id) + '/shaders';
+  const [list, setList] = useState<ShaderItem[]>();
+  const [supported, setSupported] = useState(true);
+  const [effects, setEffects] = useState<Effect[]>([]);
+  const [error, fail] = useState('');
+  const [notice, notify] = useState('');
+  const [selected, select] = useState(() => (carried?.projectId === project.id ? carried.key : ''));
+  const [arm, setArm] = useState<{ key: string; values?: Record<string, Value> } | undefined>(() => {
+    if (carried?.projectId !== project.id || !carried.arm) return undefined;
+    return { key: carried.key, values: carried.arm === true ? undefined : carried.arm };
+  });
+  const [picking, setPicking] = useState(false);
+  const [version, redraw] = useState(0);
+  const [checked, setChecked] = useState<{ path: string; source: string; item: ShaderItem }>();
+  const [checking, setChecking] = useState(false);
+  const [live, setLive] = useState<Record<string, LiveState | undefined>>({});
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [change, setChange] = useState<Words | null>(null);
+  /** The frame before a shader was put on, and how many more answers to wait for the frame after. */
+  const compare = useRef<{ before: Stats; wait: number } | undefined>(undefined);
+  const counted = useRef<{ at: number; copies: number } | undefined>(undefined);
+  const [fps, setFps] = useState<number>();
+  const [entity, setEntity] = useState<StudioEntity>(host.entity ?? null);
+  const [tuned, setTuned] = useState<Record<string, Record<string, Value>>>({});
+  const [saving, setSaving] = useState<'' | 'code' | 'values' | 'values-done'>('');
+  const [worn, setWorn] = useState<Record<string, { key: string | null; values?: Record<string, Value> }>>({});
+  const statsNow = useRef<Stats | null>(null);
+  const paused = useRef(false);
+  const scene = useRef<string | undefined>(undefined);
+  const own = draftsOf(project.projectKey);
+  useEffect(() => {
+    if (carried?.projectId === project.id) carried = undefined;
+  }, [project.id]);
+
+  const send = useCallback(
+    (message: Record<string, unknown>) =>
+      frame.current?.contentWindow?.postMessage({ target: 'egret-wing-stage', ...message }, origin),
+    [frame, origin]
+  );
+
+  // ——— what the project has ———
+  const diskOf = (path: string) => {
+    const file = files.find(one => one.path === path);
+    return file ? lf(file.content) : undefined;
+  };
+  const signature = useMemo(
+    () => JSON.stringify(files.filter(one => one.path.startsWith(SHADER_DIR)).map(one => [one.path, one.content])),
+    [files]
+  );
+  const refresh = useCallback(async () => {
+    try {
+      const data = await answer(await fetch(url, { headers: requestHeaders(project.projectKey) }));
+      setList(data.shaders);
+      setSupported(data.engine?.supported !== false);
+      fail('');
+    } catch (err) {
+      setList(old => old ?? []);
+      fail(reason(err));
+    }
+  }, [url, project.projectKey]);
+  useEffect(() => void refresh(), [refresh, signature]);
+  useEffect(() => {
+    let gone = false;
+    fetch('/api/shader-effects')
+      .then(answer)
+      .then(data => gone || setEffects(data.effects ?? []))
+      .catch(err => gone || fail(reason(err)));
+    return () => {
+      gone = true;
+    };
+  }, []);
+
+  // ——— the open file ———
+  const path = selected ? fileOf(selected) : '';
+  const disk = path ? diskOf(path) : undefined;
+  const draft = path ? own.get(path) : undefined;
+  const code = draft?.content ?? disk ?? '';
+  const dirty = !!draft && draft.content !== draft.base;
+  const dirtyFiles = [...own.entries()].filter(([, one]) => one.content !== one.base).map(([name]) => name);
+  const conflict = dirty && disk !== undefined && disk !== draft!.base;
+  function edit(text: string) {
+    if (!path) return;
+    if (!own.has(path)) own.set(path, { base: disk ?? '', content: text });
+    else own.get(path)!.content = text;
+    if (own.get(path)!.content === own.get(path)!.base) own.delete(path);
+    redraw(n => n + 1);
+  }
+  useEffect(() => {
+    if (!path || !code) return;
+    let gone = false;
+    setChecking(true);
+    const timer = setTimeout(
+      async () => {
+        try {
+          const item: ShaderItem = await answer(
+            await fetch(url + '/check', {
+              method: 'POST',
+              headers: requestHeaders(project.projectKey),
+              body: JSON.stringify({ path, source: code })
+            })
+          );
+          if (gone) return;
+          setChecked({ path, source: code, item });
+          fail('');
+          // The stage takes a draft only once it is free of mistakes; until then it keeps what it draws.
+          if (own.has(path) && !hasErrors(item.problems)) send({ type: 'shader-source', path, source: code });
+        } catch (err) {
+          if (!gone) fail(t('checkFailed') + ' · ' + reason(err));
+        } finally {
+          if (!gone) setChecking(false);
+        }
+      },
+      own.has(path) ? 420 : 0
+    );
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+    };
+  }, [url, path, code, project.projectKey, send]);
+  const current = checked?.path === path ? checked : undefined;
+  const full = current?.item.items?.find(one => one.key === selected) ?? current?.item;
+  const listed = list?.find(one => one.key === selected);
+  const shaped = full ?? listed;
+  const item = shaped && {
+    ...shaped,
+    params: shaped.params.map(param => {
+      const value = tuned[selected]?.[param.name];
+      const saved = dirty ? undefined : listed?.params.find(one => one.name === param.name)?.value;
+      return { ...param, value: value ?? saved ?? param.value };
+    })
+  };
+  const driver = path && live[path]?.state === 'failed' ? live[path]!.problems : [];
+  const problems = [...(current?.item.problems ?? listed?.problems ?? [])];
+  for (const one of driver)
+    if (!problems.some(known => known.line === one.line && known.column === one.column && known.code === one.code))
+      problems.push(one);
+
+  // ——— the stage ———
+  const heard = useRef<(d: any) => void>(() => {});
+  heard.current = (d: any) => {
+    if (d.type === 'shader-state') setLive(old => ({ ...old, [d.path]: d }));
+    else if (d.type === 'shader-stats') {
+      const count = { at: performance.now(), copies: d.screenCopies ?? 0 };
+      const next: Stats = { ...d, screenCopies: copiesPerFrame(counted.current, count, fps ?? 60) };
+      counted.current = count;
+      statsNow.current = next;
+      setStats(next);
+      if (compare.current && --compare.current.wait <= 0) {
+        setChange(wornNote(compare.current.before, next));
+        compare.current = undefined;
+      }
+    } else if (d.type === 'telemetry') {
+      setFps(Math.round(d.fps));
+      scene.current = d.currentScene;
+    } else if (d.type === 'pause-changed') paused.current = !!d.paused;
+    else if (d.type === 'entity-selected') {
+      setEntity(d.entity ?? null);
+      if (d.entity && arm) wear(arm.key, { id: d.entity.id, label: d.entity.label }, arm.values);
+      if (d.entity && (picking || arm)) endPick();
+    } else if (d.type === 'shader-applied') applied(d);
+    else if (d.type === 'ready') {
+      setStats(null);
+      // A stage that starts anew has the saved files: give it the drafts again.
+      for (const [name, one] of own)
+        if (one.content !== one.base) send({ type: 'shader-source', path: name, source: one.content });
+      if (arm) beginPick();
+    }
+  };
+  useEffect(() => {
+    const listen = (event: MessageEvent) => {
+      if (event.source !== frame.current?.contentWindow || event.origin !== origin) return;
+      if (event.data?.source === 'egret-wing-stage') heard.current(event.data);
+    };
+    window.addEventListener('message', listen);
+    return () => window.removeEventListener('message', listen);
+  }, [frame, origin]);
+  useEffect(() => {
+    const ask = () => {
+      if (!document.hidden) send({ type: 'shader-stats' });
+    };
+    ask();
+    const timer = setInterval(ask, 1000);
+    return () => clearInterval(timer);
+  }, [send]);
+
+  function beginPick() {
+    setPicking(true);
+    send({ type: 'set-paused', paused: true, inspect: true });
+  }
+  function endPick() {
+    setPicking(false);
+    setArm(undefined);
+    send({ type: 'set-paused', paused: false, inspect: false });
+  }
+  type Asked = {
+    key: string | null;
+    before: Stats | null;
+    held?: true;
+    pictures?: boolean;
+    drop?: { key: string; values?: Record<string, Value> };
+  };
+  const asked = useRef<Asked | undefined>(undefined);
+  const dropTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(dropTimer.current), []);
+  function wear(
+    key: string | null,
+    target: { id: string; label?: string },
+    values?: Record<string, Value>,
+    textures?: Record<string, string>
+  ) {
+    asked.current = { key, before: statsNow.current, pictures: !!textures && Object.keys(textures).length > 0 };
+    send({
+      type: 'shader-apply',
+      path: key,
+      object: target.id,
+      ...(values ? { values } : {}),
+      ...(textures && Object.keys(textures).length ? { textures } : {})
+    });
+    setWorn(old => ({ ...old, [target.id]: { key, values } }));
+  }
+  /** Puts a shader on what stands at a point of the stage. A stage that cannot tell lets the creator click it. */
+  function drop(key: string, at: { x: number; y: number }, values?: Record<string, Value>) {
+    asked.current = { key, before: statsNow.current, drop: { key, values } };
+    send({ type: 'shader-apply', path: key, at, ...(values ? { values } : {}) });
+    window.clearTimeout(dropTimer.current);
+    dropTimer.current = window.setTimeout(() => {
+      if (asked.current?.drop) chooseFor(key, values);
+    }, 1200);
+  }
+  function chooseFor(key: string, values?: Record<string, Value>) {
+    asked.current = undefined;
+    setArm({ key, values });
+    notify(t('dropPick'));
+    beginPick();
+  }
+  function applied(d: { path: string | null; object?: string; ok: boolean; pictures?: boolean; problems?: Problem[] }) {
+    const request = asked.current;
+    if (!request) return;
+    window.clearTimeout(dropTimer.current);
+    asked.current = undefined;
+    if (!d.ok) {
+      if (request.drop) return chooseFor(request.drop.key, request.drop.values);
+      if (d.object) setWorn(old => Object.fromEntries(Object.entries(old).filter(([id]) => id !== d.object)));
+      const said = d.problems?.[0]?.message;
+      return notify(t('wearFailed') + (said ? ' · ' + (said.zh || said.en) : ''));
+    }
+    if (d.object && request.drop)
+      setWorn(old => ({ ...old, [d.object!]: { key: request.key, values: request.drop!.values } }));
+    if (!request.held) {
+      setChange(null);
+      compare.current = request.key !== null && request.before ? { before: request.before, wait: 3 } : undefined;
+      notify(t(request.key === null ? 'off' : 'worn'));
+    }
+    // A stage from before chosen pictures draws with its own noise, and does not say otherwise.
+    if (request.pictures && !d.pictures) notify(t('picturesLater'));
+  }
+  /** What the chosen object wears: what was just put on it, or what the layout keeps. */
+  const wearing = useMemo(() => {
+    if (!entity) return undefined;
+    if (worn[entity.id]) return worn[entity.id].key ? worn[entity.id] : undefined;
+    const kept = keptFor(layout, entity.id, scene.current);
+    return typeof kept?.shader === 'string'
+      ? { key: kept.shader as string, values: kept.shaderValues as Record<string, Value> | undefined }
+      : undefined;
+  }, [entity, worn, layout]);
+
+  // ——— values ———
+  const waiting = useRef(new Map<string, Record<string, Value | null>>());
+  const valueTimer = useRef<number | undefined>(undefined);
+  const holding = useRef(false);
+  const flushing = useRef<Promise<void> | undefined>(undefined);
+  async function flushValues() {
+    window.clearTimeout(valueTimer.current);
+    if (flushing.current) await flushing.current;
+    flushing.current = (async () => {
+      for (const [key, values] of [...waiting.current]) {
+        waiting.current.delete(key);
+        setSaving('values');
+        try {
+          const data = await answer(
+            await fetch(url + '/params', {
+              method: 'PUT',
+              headers: requestHeaders(project.projectKey),
+              body: JSON.stringify({ path: key, values })
+            })
+          );
+          setSaving('values-done');
+          if (data.autoForked) {
+            carried = { projectId: data.projectId, key };
+            latest.current.onSaved(data);
+            return;
+          }
+        } catch (err) {
+          setSaving('');
+          fail(reason(err));
+        }
+      }
+      if (waiting.current.size === 0) void refresh();
+    })();
+    await flushing.current;
+    flushing.current = undefined;
+  }
+  const flush = useRef(flushValues);
+  flush.current = flushValues;
+  useEffect(
+    () => () => {
+      if (waiting.current.size) void flush.current();
+    },
+    []
+  );
+  /** Known to the saved file: only those values can be kept in `params.json`. */
+  const keeps = (name: string) => !!listed?.params.some(one => one.name === name);
+  function setValues(values: Record<string, Value | null>) {
+    const key = selected;
+    const real = Object.fromEntries(
+      Object.entries(values).map(([name, value]) => {
+        const param = item?.params.find(one => one.name === name);
+        return [name, value ?? param?.declared ?? param?.value ?? 0];
+      })
+    ) as Record<string, Value>;
+    setTuned(old => ({ ...old, [key]: { ...old[key], ...real } }));
+    send({ type: 'shader-params', path: key, values: real });
+    const kept = Object.fromEntries(Object.entries(values).filter(([name]) => keeps(name)));
+    if (Object.keys(kept).length === 0) return;
+    waiting.current.set(key, { ...waiting.current.get(key), ...kept });
+    window.clearTimeout(valueTimer.current);
+    if (!holding.current) valueTimer.current = window.setTimeout(() => void flush.current(), 450);
+  }
+  const objectTimer = useRef<number | undefined>(undefined);
+  const latestObject = useRef<typeof setObjectValues>(() => {});
+  latestObject.current = setObjectValues;
+  useEffect(() => () => window.clearTimeout(objectTimer.current), []);
+  /** Values of the chosen object alone. The layout keeps them, once the slider is let go. */
+  function setObjectValues(values: Record<string, Value>, done: boolean, textures?: Record<string, string>) {
+    if (!entity || !selected) return;
+    const next = { ...wearing?.values, ...values };
+    setWorn(old => ({ ...old, [entity.id]: { key: selected, values: next } }));
+    window.clearTimeout(objectTimer.current);
+    if (!done) {
+      const commit = () => latestObject.current({}, true);
+      if (!holding.current) objectTimer.current = window.setTimeout(commit, 450);
+      return send({ type: 'shader-params', path: selected, object: entity.id, values });
+    }
+    asked.current = {
+      key: selected,
+      before: null,
+      held: true,
+      pictures: !!textures && Object.keys(textures).length > 0
+    };
+    send({
+      type: 'shader-apply',
+      path: selected,
+      object: entity.id,
+      values: next,
+      ...(textures && Object.keys(textures).length ? { textures } : {})
+    });
+  }
+  function hold(on: boolean) {
+    holding.current = on;
+    if (!on && waiting.current.size) {
+      window.clearTimeout(valueTimer.current);
+      valueTimer.current = window.setTimeout(() => void flush.current(), 120);
+    }
+  }
+
+  // ——— files ———
+  const names = () => [...files.map(one => one.path), ...(list ?? []).map(one => one.path)];
+  async function create(id: string, content: string, wears?: Record<string, Value> | true) {
+    const to = SHADER_DIR + freeName(id, names()) + '.ts';
+    setSaving('code');
+    fail('');
+    const forget = expectWrite(project.id);
+    try {
+      const data = await answer(
+        await fetch('/api/projects/' + encodeURIComponent(project.id) + '/ts-files', {
+          method: 'POST',
+          headers: requestHeaders(project.projectKey),
+          body: JSON.stringify({ edits: [], creates: [{ filePath: to, content }], renames: [] })
+        })
+      );
+      if (data.autoForked) carried = { projectId: data.projectId, key: to, arm: wears };
+      latest.current.onSaved({ ...data, filePath: undefined });
+      if (!data.autoForked) {
+        await refresh();
+        select(to);
+      }
+      return { key: to, moved: !!data.autoForked };
+    } catch (err) {
+      forget();
+      fail(reason(err));
+    } finally {
+      setSaving('');
+    }
+  }
+  const addEffect = (effect: Effect, wears?: Record<string, Value> | true) =>
+    create(effect.id, effectSource(effect), wears);
+  const addBlank = (id: string, kind: 'material' | 'filter') => create(id, blankShader(freeName(id, names()), kind));
+  async function save() {
+    const one = path ? own.get(path) : undefined;
+    if (!one || one.content === one.base || saving === 'code') return;
+    const base = files.find(file => file.path === path);
+    const sent = one.content;
+    // The stage already draws with this source, unless names or types changed: then it starts anew.
+    const reloads = live[path]?.state !== 'ready' || !!live[path]?.reload;
+    setSaving('code');
+    fail('');
+    const forget = expectWrite(project.id);
+    try {
+      const data = await answer(
+        await fetch('/api/projects/' + encodeURIComponent(project.id) + '/files', {
+          method: 'POST',
+          headers: requestHeaders(project.projectKey),
+          body: JSON.stringify({
+            filePath: path,
+            baseContent: conflict ? one.base : (base?.content ?? one.base),
+            content: sent
+          })
+        })
+      );
+      if (one.content === sent) own.delete(path);
+      else one.base = sent;
+      if (data.autoForked) carried = { projectId: data.projectId, key: selected };
+      latest.current.onSaved({ ...data, filePath: undefined });
+      if (!data.autoForked) {
+        await refresh();
+        if (reloads) latest.current.onReload();
+      }
+      redraw(n => n + 1);
+      return data as StudioSaved;
+    } catch (err) {
+      forget();
+      fail((err as { code?: string }).code === 'MODULE_STALE' ? t('conflict') : reason(err));
+    } finally {
+      setSaving('');
+    }
+  }
+  function discard() {
+    const one = path ? own.get(path) : undefined;
+    if (!one) return;
+    own.delete(path);
+    setLive(({ [path]: _gone, ...rest }) => rest);
+    send({ type: 'shader-source', path, source: disk ?? one.base });
+    redraw(n => n + 1);
+  }
+  useEffect(() => {
+    if (dirtyFiles.length === 0) return;
+    const guard = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = true;
+    };
+    window.addEventListener('beforeunload', guard);
+    return () => window.removeEventListener('beforeunload', guard);
+  }, [dirtyFiles.length > 0]);
+
+  return {
+    project,
+    version,
+    list,
+    supported,
+    effects,
+    error,
+    fail,
+    notice,
+    notify,
+    selected,
+    select: (key: string) => {
+      if (picking && !arm) endPick();
+      select(key);
+      fail('');
+      notify('');
+      setChange(null);
+      compare.current = undefined;
+    },
+    path,
+    code,
+    dirty,
+    dirtyFiles,
+    conflict,
+    edit,
+    save,
+    discard,
+    saving,
+    item,
+    problems,
+    checking: checking || (!!path && current?.source !== code),
+    live: path ? live[path] : undefined,
+    stats,
+    change,
+    fps,
+    entity,
+    wearing,
+    kept: entity ? keptFor(layout, entity.id, scene.current) : undefined,
+    wear,
+    drop,
+    picking,
+    pick: beginPick,
+    stopPick: endPick,
+    setValues,
+    setObjectValues,
+    hold,
+    keeps,
+    addEffect,
+    addBlank,
+    refresh,
+    reload: () => latest.current.onReload(),
+    ask: (request: string) => latest.current.onAsk(request)
+  };
+}
+export type Studio = ReturnType<typeof useShaderStudio>;
