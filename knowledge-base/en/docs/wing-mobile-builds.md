@@ -155,7 +155,7 @@ From Engine 7.5.0 on, a Wing game whose interface is made with `createSkinUi` be
 
 On HarmonyOS the same holds for WAV files and for the sounds that a game computes. The system's player plays MP3, Ogg and AAC files. They go on from their place after a pause and begin at a place that you give, but they take no `pan`, `rate` changes their speed and leaves the pitch to the system, and a loop can be silent for a moment where it joins. Before API 20 they keep their own speed. This was checked on a computer only, and not yet on a HarmonyOS device.
 
-The `playbackRate` of an `Audio` element changes the pitch as well, which a page keeps by default. The native mixer has no limiter as `play` has in a page, so many loud sounds at once can clip.
+The `playbackRate` of an `Audio` element changes the pitch as well, which a page keeps by default. The native mixer has no limiter as `play` has in a page, so many loud sounds at once can clip. `game.music` computes a piece before it first plays it, and the picture stands still for that time: about a second on an iPhone 15 Pro Max and about 0.1 seconds on an Android phone. Play it first on a loading screen. The last three pieces are kept.
 
 The packer names each sound file that the player cannot play, with the reason, in its result and under `silentSounds` in `wing-build.json`: files over 16 MiB, WAV files other than 16-bit PCM in mono or stereo, AAC, M4A and Opus on PC, and Ogg files for iOS that cannot be converted. iOS does not play Ogg, so the Mac that packs the game turns such a file into AAC of the same length, and only one that its system cannot read is named.
 
