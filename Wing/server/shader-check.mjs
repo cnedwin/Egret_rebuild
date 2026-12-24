@@ -41,6 +41,7 @@
  *   <- { type: 'shader-state', path, state: 'compiling'|'ready'|'failed', problems: Problem[], compileMs, requestId?,
  *        kept?: boolean, reload?: boolean }                    `kept`: the picture before it stays. `reload`: names or
  *        types of parameters, textures or `reach` changed, which only a fresh start of the stage takes over.
+ *   <- { type: 'shader-applying', path, object, label? }        at once, before the shader is read and compiled
  *   <- { type: 'shader-applied', path, object, label?, ok, problems, pictures, lasts }  then `layout-updated` with the
  *        layout to save. `label` names the object found at `at`; `pictures: true` says that chosen pictures were taken;
  *        `lasts: false` that the object has no name and is known by the order it is made in; `seen: false` that it is

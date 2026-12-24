@@ -179,6 +179,57 @@ test('an effect goes from the library to an object of the stage, through a mista
   assert.deepEqual([asked, errors], [[], []]);
 });
 
+test('a preview that draws slowly rests while the panel waits, and the editor opens before the list is read', {
+  skip,
+  timeout: 120_000
+}, async t => {
+  const { page, id, errors, asked, until } = await open(t);
+  await id('mode-pro').click();
+  await id('dock-tab-shader').click();
+  await page.locator('[data-effect=dissolve]').waitFor();
+  const stage = page.frames().find(frame => frame.url().includes('stage.html'));
+  await stage.waitForFunction(() => window.__wingController?.runtime.frameCount > 1);
+  const loop = () => stage.evaluate(() => window.__wingController.runtime.rawGame.browser.loop.state);
+  // Each frame takes as long as on a computer that draws without a graphics card.
+  await stage.evaluate(() => {
+    const slow = () => {
+      const end = performance.now() + 60;
+      while (window.__wingController.runtime.rawGame.browser.loop.state === 'running' && performance.now() < end);
+      requestAnimationFrame(slow);
+    };
+    slow();
+  });
+  const written = Promise.withResolvers();
+  const listed = Promise.withResolvers();
+  t.after(() => {
+    written.resolve();
+    listed.resolve();
+  });
+  const hold = (what, gate) =>
+    page.route('**/api/projects/*/' + what, async route => {
+      await gate.promise;
+      await route.continue().catch(() => {});
+    });
+  await hold('ts-files', written);
+  await page.locator('[data-effect=dissolve]').click();
+  await until('the preview rests', async () => (await loop()) === 'idle');
+  // The panel goes on asking for the counters. That wakes no preview.
+  await page.waitForTimeout(1500);
+  assert.equal(await loop(), 'idle');
+
+  await hold('shaders', listed);
+  written.resolve();
+  await id('shader-editor').waitFor();
+  await until('every platform', async () => (await page.locator('[data-target][data-state=passed]').count()) === 3);
+  await page.locator('[data-param=progress] input[type=number]').fill('0.4');
+  await id('shader-save').waitFor();
+  assert.equal(await loop(), 'idle');
+  listed.resolve();
+  await until('the preview goes on', async () => (await loop()) === 'running');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  assert.deepEqual([asked, errors], [[], []]);
+});
+
 test('the retro page has a stage of its own, and guards a draft', { skip, timeout: 120_000 }, async t => {
   const { page, id, errors, asked, until } = await open(t);
   await id('mode-retro').click();

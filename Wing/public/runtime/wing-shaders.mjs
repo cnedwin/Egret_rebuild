@@ -12,6 +12,8 @@
 export function installWingShaders({
   projectId,
   post,
+  /** Lets a preview that draws slowly rest while the server is asked, and answers with what wakes it again. */
+  rest = () => () => {},
   controller = () => globalThis.__wingController,
   fetch = globalThis.fetch.bind(globalThis)
 }) {
@@ -117,12 +119,18 @@ export function installWingShaders({
   }
   async function check(key, source) {
     const [path, name] = key.split('#');
-    const reply = await fetch(`/games-live/${encodeURIComponent(projectId)}/shader-check`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ path, ...(source === undefined ? {} : { source }) })
-    });
-    const item = await reply.json();
+    const wake = rest();
+    let reply, item;
+    try {
+      reply = await fetch(`/games-live/${encodeURIComponent(projectId)}/shader-check`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ path, ...(source === undefined ? {} : { source }) })
+      });
+      item = await reply.json();
+    } finally {
+      wake();
+    }
     if (!reply.ok) throw new Error(item?.error?.message ?? item?.message ?? item?.error ?? `HTTP ${reply.status}`);
     return name === undefined ? item : ((item.items ?? []).find(one => one.key === key) ?? item);
   }
@@ -227,6 +235,8 @@ export function installWingShaders({
     const found = given === undefined && at ? controller()?.pickEntity(at.x, at.y) : undefined;
     const object = given ?? found?.id;
     const label = found ? { label: found.label } : {};
+    // Reading and compiling the shader may take a while. The panel knows at once that the stage is at it.
+    post('shader-applying', { path, object, ...label });
     const answer = (ok, problems = [], lasts = ok, seen = true) =>
       post('shader-applied', { path, object, ...label, ok, problems, pictures: true, lasts, seen });
     try {
