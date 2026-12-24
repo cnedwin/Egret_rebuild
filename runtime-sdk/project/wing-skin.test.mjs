@@ -10,9 +10,9 @@ const wide = ({text,size}) => [...text].reduce((width,character)=>width+(charact
 
 /**
  * Opens a game whose setup is `build({game, ui, egret, root})`. `player` changes the host before it starts, `skin` are
- * the options of `createSkinUi`, and the others are those of `play`.
+ * the options of `createSkinUi`, `language` is that of its page, and the others are those of `play`.
  */
-async function open(build,{player,skin,...settings}={}) {
+async function open(build,{player,skin,language,...settings}={}) {
   const errors = [], drawn = [];
   let view;
   const {host,open:start,elapse} = fixture('2d',async({play,egret})=>{
@@ -21,7 +21,7 @@ async function open(build,{player,skin,...settings}={}) {
       view = {game,ui,egret,root:ui.screen()};
       await build(view);
     }});
-  },stage);
+  },{...stage,language});
   const {drawText,measureTextInk} = host.raster;
   Object.assign(host.raster,{
     measureText:runs=>runs.map(wide),
@@ -89,6 +89,26 @@ test('a line has its middle where a canvas has that of the font',async()=>{
   for (const [name,values] of Object.entries(fonts)) {
     const up = baseline => view.ui.measureText('H',`40px ${name}`,undefined,baseline).actualBoundingBoxAscent;
     assert.ok(Math.abs((up('alphabetic')-up('middle'))/40-values[5])<.001,name);
+  }
+});
+
+test('an Android phone has the middle of a line where a page there has it in the language of the game',async()=>{
+  // What Chromium says on a phone whose fonts all have the same room. A page in Chinese takes the Chinese font for a name
+  // that the phone lacks, as for any font; the names that Android knows keep the font that they have there.
+  const cases = [
+    ['zh','PingFang SC,Microsoft YaHei,sans-serif',.38], ['zh','sans-serif',.38], [undefined,'sans-serif',.38], ['zh','"KaiTi"',.38],
+    ['zh','Arial',.25], ['zh',"'Helvetica Neue',Arial,sans-serif",.25], ['zh','Menlo,Consolas,monospace',.25],
+    ['en','PingFang SC,Microsoft YaHei,sans-serif',.25], ['en','sans-serif',.25]
+  ];
+  for (const [language,family,middle] of cases) {
+    await using view = await open(()=>{},{language,player(host) {
+      host.raster.measureTextInk = runs => runs.map(({text,size})=>{
+        const isBar = text==='\uff5c';
+        return {width:.7134*size,ascent:.92773*size,descent:.24414*size,left:0,right:.7134*size,top:(isBar ? -.84 : -.715)*size,bottom:(isBar ? .115 : 0)*size};
+      });
+    }});
+    const up = baseline => view.ui.measureText('H',`40px ${family}`,undefined,baseline).actualBoundingBoxAscent;
+    assert.ok(Math.abs((up('alphabetic')-up('middle'))/40-middle)<.001,`${family} in ${language}`);
   }
 });
 

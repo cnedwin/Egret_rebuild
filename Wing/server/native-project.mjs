@@ -234,7 +234,8 @@ function launchModule(source, settings, tuningSpec, bootFiles) {
       '  const boot = JSON.parse(text);',
       ...(tuningSpec ? ['  startTuning(host,' + JSON.stringify(tuningSpec) + ',boot.tuning);'] : []),
       '  const project = ' + JSON.stringify(settings) + ';',
-      '  return openWingGame(host, { ...project, start: async session => run(await createWingPorts(session, boot, project)) }, options);',
+      '  const start = async session => run(await createWingPorts(session, boot, project));',
+      '  return openWingGame(host, { ...project, language: boot.language, start }, options);',
       '}'
     ].join('\n') + '\n';
   parse(result, { sourceType: 'module', ecmaVersion: 'latest' });

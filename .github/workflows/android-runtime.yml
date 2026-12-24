@@ -69,7 +69,7 @@ jobs:
           (cd "$replay_test" && "$JAVA_HOME/bin/jar" xf "$RUNNER_TEMP/apk/egret-player-webview.aar" classes.jar)
           player_cp="$replay_test/classes.jar:$ANDROID_HOME/platforms/android-36/android.jar"
           "$JAVA_HOME/bin/javac" --release 8 -encoding UTF-8 -cp "$player_cp" -d "$replay_test" \
-            runtime-sdk/android/player/test/org/egret/runtime/player/{ProjectReplayTapeTest,WebViewFrameTransportTest,ProjectAssetReadsTest,ProjectSaveStorageTest,ProjectHostServicesTest,ProjectAudioClipTest,PlayerPcmAudioLazyTest,PlayerFramePacerTest,PlayerStaticFrameTest,ProjectViewportTest,ProjectLogTest}.java
+            runtime-sdk/android/player/test/org/egret/runtime/player/{ProjectReplayTapeTest,WebViewFrameTransportTest,ProjectAssetReadsTest,ProjectSaveStorageTest,ProjectHostServicesTest,ProjectAudioClipTest,PlayerPcmAudioLazyTest,PlayerFramePacerTest,PlayerStaticFrameTest,ProjectViewportTest,ProjectLogTest,PlayerFontsTest}.java
           "$JAVA_HOME/bin/java" -cp "$replay_test:$player_cp" org.egret.runtime.player.ProjectReplayTapeTest
           "$JAVA_HOME/bin/java" -cp "$replay_test:$player_cp" org.egret.runtime.player.WebViewFrameTransportTest
           "$JAVA_HOME/bin/java" -cp "$replay_test:$player_cp" org.egret.runtime.player.ProjectHostServicesTest
@@ -77,6 +77,7 @@ jobs:
           "$JAVA_HOME/bin/java" -cp "$replay_test:$player_cp" org.egret.runtime.player.ProjectAudioClipTest
           "$JAVA_HOME/bin/java" -cp "$replay_test:$player_cp" org.egret.runtime.player.ProjectViewportTest
           "$JAVA_HOME/bin/java" -cp "$replay_test:$player_cp" org.egret.runtime.player.ProjectLogTest
+          "$JAVA_HOME/bin/java" -cp "$replay_test:$player_cp" org.egret.runtime.player.PlayerFontsTest
           "$JAVA_HOME/bin/java" -Djava.library.path="$replay_test" -cp "$replay_test:$player_cp" org.egret.runtime.player.PlayerPcmAudioLazyTest
           # Check the private cache against its per-record, count and aggregate budgets.
           "$JAVA_HOME/bin/javac" --release 8 -encoding UTF-8 -d "$replay_test" \
