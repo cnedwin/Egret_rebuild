@@ -24,7 +24,7 @@ import { createBrowserFrameLoop } from '__egret_types_egret3d__/packages/engine/
 import type { BrowserGame, BrowserGameBackend, BrowserGameOptions, BrowserGameWarning } from '__egret_types_egret3d__/packages/engine/dist/web/game.d.ts';
 import { createPlayTexts, PlayText } from '__egret_types_egret3d__/packages/engine/dist/web/play/playText.d.ts';
 import type { PlayTextOptions } from '__egret_types_egret3d__/packages/engine/dist/web/play/playText.d.ts';
-import type { BrowserWakeLockStatus } from '__egret_types_egret3d__/packages/engine/dist/web/platform/BrowserWakeLock.d.ts';
+import type { BrowserWakeLockOptions, BrowserWakeLockStatus } from '__egret_types_egret3d__/packages/engine/dist/web/platform/BrowserWakeLock.d.ts';
 import type { PlayStickOptions, PlayTouchButtonOptions } from '__egret_types_egret3d__/packages/engine/dist/web/play/playTouch.d.ts';
 import { createPlayAudio } from '__egret_types_egret3d__/packages/engine/dist/web/play/playAudio.d.ts';
 import type { PlayTiles, PlayTilesOptions } from '__egret_types_egret3d__/packages/engine/dist/web/play/playOverlap.d.ts';
@@ -725,6 +725,8 @@ interface PlaySessionHost {
      * in the keyboard's words. Coarse, a finger, when not given.
      */
     readonly pointer?: 'coarse' | 'fine';
+    /** The page whose screen `keepAwake` keeps awake, with its wake lock. A host that gives none keeps no screen awake. */
+    readonly wakePage?: BrowserWakeLockOptions;
 }
 /** Shared game logic stays in Play. The public launcher always creates a browser host. */
 export function createPlaySession(options: PlayOptions, driver?: PlaySessionHost): Promise<PlayGame>;
@@ -766,8 +768,9 @@ export type { TexturedFloatArray2D, TexturedIndexArray2D, TexturedGeometry2DInpu
 export { createSharedMaterial2D, createSharedGeometry2D } from '__egret_types_egret3d__/packages/contracts/dist/index.d.ts';
 export type { SharedMaterialInput2D, SharedMaterial2D, SharedFloatArray2D, SharedIndexArray2D, SharedGeometryInput2D, SharedGeometry2D, TextureViewRegionInput2D, TextureViewRegion2D } from '__egret_types_egret3d__/packages/contracts/dist/index.d.ts';
 export { SHARED_FRAME_PROFILE_2D } from '__egret_types_egret3d__/packages/contracts/dist/index.d.ts';
-export type { SharedFrameProfile2D, SharedOutputAlpha2D, SharedBlendSpace2D, SharedFrameOptions2D, SharedPage2D, SharedRegion2D, SharedDrawState2D, SharedRectangleCommand2D, SharedImageCommand2D, SharedMeshCommand2D, SharedBarrierCommand2D, SharedEffect2D, SharedGlow2D, SharedRenderCommand2D, SharedRenderFrame2D, SharedRenderHostAdapter } from '__egret_types_egret3d__/packages/contracts/dist/index.d.ts';
-export { Texture, createTexture, createTextureView, isTexture, Bitmap, Mesh2D } from '__egret_types_egret3d__/packages/runtime/dist/index.d.ts';
+export type { SharedFrameProfile2D, SharedOutputAlpha2D, SharedBlendSpace2D, SharedFrameOptions2D, SharedPage2D, SharedRegion2D, SharedDrawState2D, SharedRectangleCommand2D, SharedImageCommand2D, SharedMeshCommand2D, SharedBarrierCommand2D, SharedEffect2D, SharedGlow2D, SharedShader2D, SharedShaderCall2D, SharedShaderFilter2D, SharedShaderFinding2D, SharedShaderTarget2D, SharedShaderText2D, SharedShaderTexture2D, SharedShaderUse2D, SharedRenderCommand2D, SharedRenderFrame2D, SharedRenderHostAdapter } from '__egret_types_egret3d__/packages/contracts/dist/index.d.ts';
+export { Texture, createTexture, createTextureView, createWritableTexture, isTexture, Bitmap, Mesh2D } from '__egret_types_egret3d__/packages/runtime/dist/index.d.ts';
+export type { WritableTexture } from '__egret_types_egret3d__/packages/runtime/dist/index.d.ts';
 export { createSequenceClip, SequencePlayer } from '__egret_types_egret3d__/packages/runtime/dist/index.d.ts';
 export type { SequenceFrameInput, SequenceClipInput, SequenceClip, SequenceRegion, SequenceSample, SequencePlaybackMode } from '__egret_types_egret3d__/packages/runtime/dist/index.d.ts';
 export { ByteReader, BYTE_READER_LIMITS } from '__egret_types_egret3d__/packages/runtime/dist/index.d.ts';
@@ -785,6 +788,7 @@ export type { BitmapBindingTicket } from '__egret_types_egret3d__/packages/engin
 export type { AtlasFrameLayout } from '__egret_types_egret3d__/packages/runtime/dist/index.d.ts';
 export type { DisplaySubtreeTicket } from '__egret_types_egret3d__/packages/engine/dist/core/displaySubtreeTicket.d.ts';
 export type { RenderEffect2D, RenderGlow2D, RenderOutline2D } from '__egret_types_egret3d__/packages/runtime/dist/index.d.ts';
+export type { ObjectFilter2D, ObjectMaterial2D, ShaderValue2D } from '__egret_types_egret3d__/packages/runtime/dist/index.d.ts';
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/core/Engine.d.ts' {
 import type { DisplaySubtreeTicket } from '__egret_types_egret3d__/packages/engine/dist/core/displaySubtreeTicket.d.ts';
@@ -931,7 +935,8 @@ export { Graphics } from "__egret_types_egret3d__/packages/runtime/dist/Graphics
 export type { LineStyleOptions, GradientColorStop, GradientBoxMatrix } from "__egret_types_egret3d__/packages/runtime/dist/Graphics.d.ts";
 export { collectSharedFrameContent } from "__egret_types_egret3d__/packages/runtime/dist/sharedFrameCapture.d.ts";
 export type { CapturedSharedContent2D } from "__egret_types_egret3d__/packages/runtime/dist/sharedFrameCapture.d.ts";
-export { Texture, createTexture, createTextureView, isTexture } from "__egret_types_egret3d__/packages/runtime/dist/Texture.d.ts";
+export { Texture, createTexture, createTextureView, createWritableTexture, isTexture } from "__egret_types_egret3d__/packages/runtime/dist/Texture.d.ts";
+export type { WritableTexture } from "__egret_types_egret3d__/packages/runtime/dist/Texture.d.ts";
 export { Bitmap } from "__egret_types_egret3d__/packages/runtime/dist/Bitmap.d.ts";
 export { Mesh2D } from "__egret_types_egret3d__/packages/runtime/dist/Mesh2D.d.ts";
 export { createSequenceClip } from "__egret_types_egret3d__/packages/runtime/dist/sequenceClip.d.ts";
@@ -950,6 +955,9 @@ export { createSpriteSheet } from "__egret_types_egret3d__/packages/runtime/dist
 export type { SpriteSheet, SpriteSheetFrameInput } from "__egret_types_egret3d__/packages/runtime/dist/spriteSheet.d.ts";
 export type { AtlasFrameLayout } from "__egret_types_egret3d__/packages/runtime/dist/atlasFrameLayout.d.ts";
 export type { RenderEffect2D, RenderGlow2D, RenderOutline2D } from "__egret_types_egret3d__/packages/runtime/dist/renderEffect.d.ts";
+export { readShaderPicture2D, registerShaderPort2D } from "__egret_types_egret3d__/packages/runtime/dist/displayShader.d.ts";
+export { recordShaderChange } from "__egret_types_egret3d__/packages/runtime/dist/displayVisualState.d.ts";
+export type { ObjectFilter2D, ObjectMaterial2D, ShaderPort2D, ShaderValue2D } from "__egret_types_egret3d__/packages/runtime/dist/displayShader.d.ts";
 }
 declare module '__egret_types_egret3d__/packages/runtime/dist/CancellationController.d.ts' {
 import type { CancellationSignal, DiagnosticHandler } from "__egret_types_egret3d__/packages/contracts/dist/index.d.ts";
@@ -986,6 +994,7 @@ export { decodeSRGBByte } from '__egret_types_egret3d__/packages/contracts/dist/
 export type { SharedFrameProfile2D, SharedOutputAlpha2D, SharedBlendSpace2D, SharedFrameOptions2D, SharedPage2D, SharedRegion2D, SharedDrawState2D, SharedRectangleCommand2D, SharedImageCommand2D, SharedMeshCommand2D, SharedBarrierCommand2D, SharedRenderCommand2D, SharedRenderFrame2D, SharedRenderHostAdapter } from '__egret_types_egret3d__/packages/contracts/dist/SharedRenderFrame2D.d.ts';
 export type { ProjectId, EntityId, FileId, TransactionId, ProjectRevision, Sha256, JsonValue, JsonObject, ProjectVersionPins, ProjectReference, ProjectEntity, ProjectFileRole, ProjectFile, ProjectSnapshot, ProjectTransactionSource, ProjectTransactionScope, ProjectOperation, ProjectEditTransaction, ProjectRestoreTransaction, ProjectTransaction, ProjectHistory } from '__egret_types_egret3d__/packages/contracts/dist/ProjectFormat.generated.d.ts';
 export type { SharedEffect2D, SharedGlow2D } from '__egret_types_egret3d__/packages/contracts/dist/SharedRenderFrame2D.d.ts';
+export type { SharedShader2D, SharedShaderCall2D, SharedShaderFilter2D, SharedShaderFinding2D, SharedShaderTarget2D, SharedShaderText2D, SharedShaderTexture2D, SharedShaderUse2D } from '__egret_types_egret3d__/packages/contracts/dist/SharedRenderFrame2D.d.ts';
 }
 declare module '__egret_types_egret3d__/packages/contracts/dist/CancellationSignal.d.ts' {
 /** A DOM-free cancellation listener; it receives no host Event object. */
@@ -1084,7 +1093,10 @@ export interface ImageData2DInput {
     readonly alphaMode?: 'straight';
     readonly origin?: 'top-left';
 }
-/** Immutable CPU byte identity; the brand conveys no asset or GPU authority. */
+/**
+ * CPU byte identity; the brand conveys no asset or GPU authority. The pixels are immutable, but for those of a writable
+ * texture, which it alone replaces.
+ */
 export interface ImageData2D {
     readonly [imageData2DBrand]: true;
     readonly width: number;
@@ -1106,7 +1118,7 @@ export interface TextureRegion2D {
 /** The largest image accepted: its longest edge and its number of pixels. */
 export const IMAGE_LIMITS_2D: Readonly<{
     readonly maxSourceEdge: 4096;
-    readonly maxSourcePixels: 4194304;
+    readonly maxSourcePixels: 16777216;
     readonly maxImagesPerFrame: 64;
     readonly maxViewsPerFrame: 128;
     readonly maxImageTableBytes: 16777216;
@@ -1118,7 +1130,10 @@ export const IMAGE_LIMITS_2D: Readonly<{
 export function createImageData2D(input: ImageData2DInput): ImageData2D;
 /** Whether a value is an image made by `createImageData2D`, without reading any of its properties. */
 export function isImageData2D(value: unknown): value is ImageData2D;
-/** A fresh copy of an image's pixels, which the caller owns. */
+/**
+ * A fresh copy of an image's pixels, which the caller owns. An image that keeps none reads them again, and throws an
+ * error with the code `IMAGE_DATA_UNREADABLE` when it cannot.
+ */
 export function copyImageData2DPixels(image: ImageData2D): Uint8Array<ArrayBuffer>;
 export {};
 }
@@ -1346,9 +1361,99 @@ export interface SharedPage2D {
     /** Present only for the capture-owned opaque white texel used to fill vector paths. */
     readonly builtin?: 'solid-white';
     readonly compressedSource?: CompressedImageData2D;
+    /**
+     * `'data'` for an image a shader reads as numbers: its bytes reach the shader as they are, not premultiplied and not
+     * decoded to light. Absent for a page of colors, which every draw samples. One image may be in a frame as both.
+     */
+    readonly encoding?: 'data';
     readonly source: ImageData2D;
     readonly sourceRepresentation: 'egret.srgb-straight-rgba8/1';
     readonly canonicalRepresentation: 'egret.alpha8-capped-srgb-pma8/1';
+}
+/** A shading language that Hosts and players compile. */
+export type SharedShaderTarget2D = 'glsl' | 'wgsl' | 'msl';
+/** One function of a custom shader in one language, without entry point, bindings or version. */
+export interface SharedShaderText2D {
+    readonly text: string;
+    /** The bridge functions, such as `s2d_param`, that the template has to define. */
+    readonly bridge: readonly string[];
+    /** For each line of `text`, from 0: the line of the author's source it came from, or 0. */
+    readonly lines: readonly number[];
+}
+/** What a driver said about a custom shader. */
+export interface SharedShaderFinding2D {
+    readonly stage: 'compile' | 'link' | 'device';
+    readonly target: SharedShaderTarget2D;
+    readonly part?: 'fragment' | 'vertex';
+    readonly log: string;
+    /** The line of the function's text, from 1, with the lines of the template before it taken off. */
+    readonly line?: number;
+}
+/** An extra picture of a custom shader, as it is declared. */
+export interface SharedShaderTexture2D {
+    readonly name: string;
+    readonly kind: 'color' | 'data';
+    readonly wrap: 'clamp' | 'repeat';
+    readonly filter: 'linear' | 'nearest';
+}
+/**
+ * A checked program of custom 2D shader functions. Only `@egret/engine/shader2d` makes one, and it never changes: new
+ * source is a new program with another `id`. Hosts and players read it and keep what they compile under its `id`.
+ */
+export interface SharedShader2D {
+    /** The same for the same source, declarations and way of drawing. */
+    readonly id: string;
+    readonly name: string;
+    /** `direct`: the function colours the pixels of a draw. `offscreen`: it filters the finished picture of a group. */
+    readonly drawing: 'direct' | 'offscreen';
+    /** `premultiplied`: sRGB values already multiplied by alpha go in and come out. */
+    readonly alpha: 'straight' | 'premultiplied';
+    /** The source is of an Egret 5 filter: it applies `s2d_tint` itself, so the template applies neither tint nor alpha. */
+    readonly appliesTint: boolean;
+    /** Vectors of four floats in a row of `SharedRenderFrame2D.shaderRows`, 0 to 16. */
+    readonly rowVectors: number;
+    readonly usesTime: boolean;
+    readonly usesLocal: boolean;
+    readonly usesScreen: boolean;
+    /** Whether it moves corners, by at most `reach` units of the node that has the material. */
+    readonly vertex: boolean;
+    readonly reach: number;
+    /** Columns and rows an image or a rectangle is divided into for the vertex function. */
+    readonly grid: readonly [columns: number, rows: number];
+    readonly textures: readonly SharedShaderTexture2D[];
+    /**
+     * The fragment function (the default) or the vertex function. Undefined for a language that is not prepared yet, for
+     * a vertex function it does not have, and for a source that cannot be said in the language.
+     */
+    text(target: SharedShaderTarget2D, part?: 'fragment' | 'vertex'): SharedShaderText2D | undefined;
+    /** Loads what prints a language. It settles without an error; `text` tells whether it worked. */
+    prepare(target: SharedShaderTarget2D): Promise<void>;
+    /** A Host that compiled the program for the first time says so, which wakes games that draw on demand. */
+    compiled(host: object): void;
+    /** A Host that cannot compile or use the program says why, once. */
+    report(host: object, finding: SharedShaderFinding2D): void;
+}
+/** A program with the extra pictures it reads, by their index in the frame's pages. */
+export interface SharedShaderUse2D {
+    readonly shaderIndex: number;
+    readonly pages: readonly number[];
+}
+/** How a draw or a filter runs a custom shader. */
+export interface SharedShaderCall2D {
+    /** The index in the frame's `shaderUses`. */
+    readonly use: number;
+    /** Where its parameters begin in the frame's `shaderRows`, in vectors of four floats. */
+    readonly row: number;
+    /**
+     * From the frame's logical pixels to the node that has the material or the filter. Present for a program that reads
+     * the local position or moves corners.
+     */
+    readonly local?: Matrix2D;
+}
+/** A filter of a group. Filters run in order on the picture of the group, before its other effects. */
+export interface SharedShaderFilter2D extends SharedShaderCall2D {
+    /** Units of the node, on each side, by which the filtered picture is larger than what the node holds. */
+    readonly padding: number;
 }
 /** A region of a page, by the page's index in the frame. */
 export interface SharedRegion2D extends TextureViewRegion2D {
@@ -1362,6 +1467,8 @@ export interface SharedDrawState2D {
     readonly matrix: Matrix2D;
     readonly opacity: number;
     readonly clips: readonly ClipRectangle2D[];
+    /** Present only for a draw with a custom shader. A Host that cannot run it yet draws the command without it. */
+    readonly shader?: SharedShaderCall2D;
 }
 /** A draw command that fills a rectangle with one color. */
 export interface SharedRectangleCommand2D extends SharedDrawState2D {
@@ -1393,6 +1500,8 @@ export interface SharedEffect2D {
     readonly maskRect: Rectangle2D | undefined;
     readonly matrix: Matrix2D;
     readonly clips: readonly ClipRectangle2D[];
+    /** Present only for a group with custom filters: one to four. */
+    readonly shaders?: readonly SharedShaderFilter2D[];
 }
 /** A glow or outline drawn around what an effect layer holds. */
 export interface SharedGlow2D {
@@ -1437,6 +1546,12 @@ export interface SharedRenderFrame2D {
     readonly regions: readonly SharedRegion2D[];
     readonly materials: readonly SharedMaterial2D[];
     readonly geometries: readonly (TexturedGeometry2D | SharedGeometry2D)[];
+    /** The programs, their uses and their parameters. All three are present when a command names a use, and else none. */
+    readonly shaders?: readonly SharedShader2D[];
+    readonly shaderUses?: readonly SharedShaderUse2D[];
+    readonly shaderRows?: Float32Array<ArrayBuffer>;
+    /** Seconds of the engine clock, present when a program of the frame reads the time. */
+    readonly time?: number;
 }
 /** A host that draws shared frames of this profile. */
 export interface SharedRenderHostAdapter extends HostAdapter {
@@ -1444,6 +1559,11 @@ export interface SharedRenderHostAdapter extends HostAdapter {
     /** The blend space the renderer was made for, `linear` when absent. An Engine's frames record it. */
     readonly sharedBlendSpace?: SharedBlendSpace2D;
     renderSharedFrame(frame: SharedRenderFrame2D): undefined;
+    /**
+     * Compiles programs before a frame needs them. It settles when each has been compiled or refused on this Host, or
+     * the Host has closed, and tells the outcome through `compiled` and `report`. Absent on a Host without custom shaders.
+     */
+    prepareShaders2D?(shaders: readonly SharedShader2D[]): Promise<void>;
 }
 export {};
 }
@@ -1726,6 +1846,8 @@ export interface EngineContext {
     captureCleanup(cause: unknown): void;
     /** @internal Optional explicit-text assembly; ordinary runtime contexts need not supply it. */
     readonly registerTextFieldCache?: (cache: object, construct: (scope: Scope) => DisplayObject, kind?: 'explicit-lines' | 'paragraph') => void;
+    /** @internal Told of each texture the assets loaded, before the lease of it is given. It must not throw. */
+    readonly textureLoaded?: (texture: Texture) => void;
     /** @internal Optional group assembly; ordinary runtime contexts remain unchanged. */
     readonly registerAssetGroupOperations?: (operations: AssetGroupOperations) => void;
 }
@@ -1809,6 +1931,23 @@ export class Texture {
 }
 /** A texture of a whole image or of a rectangle of it. The image is pixels or a compressed image. */
 export function createTexture(image: ImageData2D | CompressedImageData2D, sourceRect?: TextureRegion2D): Texture;
+/** A texture whose pixels the application replaces, a rectangle at a time. */
+export interface WritableTexture extends Texture {
+    /**
+     * Replaces the pixels of a rectangle: four bytes a pixel, red, green, blue and straight alpha, rows from the top,
+     * tight. The next frame that draws the texture, or a view of its image, shows them, and only what was written is
+     * sent to the graphics device; frames drawn before are not changed. The bytes are copied.
+     */
+    write(region: TextureRegion2D, pixels: Uint8Array | Uint8ClampedArray): void;
+}
+/** How often the pixels of any texture were replaced: a stage that draws one has changed. */
+export function textureWrites(): number;
+/**
+ * A transparent texture of this size to write pixels to: a drawing board, a map with fog, a video frame, a page of
+ * pictures made as they are needed. It keeps its pixels in memory, and they are sent again when the graphics device was
+ * lost. At most 4,096 pixels on an edge.
+ */
+export function createWritableTexture(width: number, height: number): WritableTexture;
 /** Create an explicit logical view over an authentic CPU image, pixels or compressed. */
 export function createTextureView(image: ImageData2D | CompressedImageData2D, region: TextureViewRegionInput2D): Texture;
 /** Brand-only: disposal does not change the identity of a Texture. */
@@ -1939,6 +2078,7 @@ export {};
 }
 declare module '__egret_types_egret3d__/packages/runtime/dist/DisplayObject.d.ts' {
 import type { RenderEffect2D } from '__egret_types_egret3d__/packages/runtime/dist/renderEffect.d.ts';
+import type { ObjectFilter2D, ObjectMaterial2D, ShaderValue2D } from '__egret_types_egret3d__/packages/runtime/dist/displayShader.d.ts';
 import type { Point2D, Rectangle2D, SharedMaterial2D } from '__egret_types_egret3d__/packages/contracts/dist/index.d.ts';
 import type { BoundsQueryOptions } from '__egret_types_egret3d__/packages/runtime/dist/displayBounds.d.ts';
 import type { CoordinateQueryOptions } from '__egret_types_egret3d__/packages/runtime/dist/displayCoordinates.d.ts';
@@ -2008,6 +2148,27 @@ export class DisplayObject extends EventDispatcher {
     /** Shared backends execute effects; legacy captures explicitly refuse them. */
     get renderEffect(): RenderEffect2D | undefined;
     set renderEffect(value: RenderEffect2D | undefined);
+    /**
+     * A custom shader for this object and everything in it, made by `createShaderMaterial2D` of
+     * `@egret/engine/shader2d`, or null. It colours each image, shape and text as it is drawn, without an effect group;
+     * a node inside with a material of its own uses that one. While the shader is being compiled, and when it failed,
+     * the object is drawn as if it had none.
+     */
+    get material(): ObjectMaterial2D | null;
+    set material(value: ObjectMaterial2D | null);
+    /**
+     * Gives one parameter of the material a value for this object and what is in it; `undefined` takes the value away.
+     * Objects that differ only in their values are drawn together. The material may be this object's or one above it:
+     * then a value of another type, or a name it does not declare, is refused.
+     */
+    setShaderParameter(name: string, value: ShaderValue2D | undefined): void;
+    /**
+     * Up to four filters, made by `createShaderFilter2D` or `CustomFilter` of `@egret/engine/shader2d`, or null. This
+     * object and everything in it are drawn into one picture first, and each filter runs on the picture of the one before.
+     * Reading gives a list that does not change: assign a new list to change the filters.
+     */
+    get filters(): readonly ObjectFilter2D[] | null;
+    set filters(value: readonly ObjectFilter2D[] | null);
     /**
      * Egret's `mask`. A display object masks this one with its Graphics, as `renderEffect = { shapeMask }`, and is not
      * drawn while it masks; a rectangle in this object's own units clips it, as `clipRect`. `undefined` or `null` takes
@@ -2097,6 +2258,72 @@ export interface RenderOutline2D {
     readonly alpha?: number;
 }
 export function setRenderEffect(node: DisplayObject, input: RenderEffect2D | undefined): void;
+}
+declare module '__egret_types_egret3d__/packages/runtime/dist/displayShader.d.ts' {
+import type { SharedShader2D } from '__egret_types_egret3d__/packages/contracts/dist/index.d.ts';
+import type { DisplayObject } from '__egret_types_egret3d__/packages/runtime/dist/DisplayObject.d.ts';
+import type { EngineContext } from '__egret_types_egret3d__/packages/runtime/dist/ownership.d.ts';
+import type { TextureImage2D } from '__egret_types_egret3d__/packages/runtime/dist/Texture.d.ts';
+/** The value of a shader parameter: a number, a list of numbers, or 0xRRGGBB for a `color`. */
+export type ShaderValue2D = number | readonly number[];
+/** A custom shader with its values and extra pictures, made by `createShaderMaterial2D` of `@egret/engine/shader2d`. */
+export interface ObjectMaterial2D {
+    /**
+     * The value of every parameter, by name. A write is checked and shows in the next frame, on every object that has the
+     * material and has no value of its own.
+     */
+    readonly uniforms: Record<string, ShaderValue2D>;
+    dispose(): void;
+}
+/** What `DisplayObject.filters` takes: a `createShaderFilter2D` or a `CustomFilter` of `@egret/engine/shader2d`. */
+export interface ObjectFilter2D {
+    /** Units of the object, on each side, by which the filtered picture is larger than what the object holds. */
+    padding: number;
+}
+/** What the capture asks of a material or a filter. `@egret/engine/shader2d` alone implements it. */
+export interface ShaderPort2D {
+    readonly kind: 'material' | 'filter';
+    /** The source is of an Egret 5 filter, which was drawn upright on one picture and upside down on a group. */
+    readonly legacy: boolean;
+    readonly padding: number;
+    /**
+     * The program to draw with now, or undefined while its source is being read, when it failed and when the owner was
+     * disposed: the object is then drawn as if it had none. `upright` matters for an Egret 5 source alone.
+     */
+    program(drawing: 'direct' | 'offscreen', upright: boolean): SharedShader2D | undefined;
+    /** Whether a filter of its own may colour one picture directly with the same result as on the picture of a group. */
+    readonly simple: boolean;
+    /** Writes `rowVectors` vectors with the values of the owner. */
+    writeRow(shader: SharedShader2D, into: Float32Array, at: number): void;
+    /** Writes the value of one object over the row. A name or a type the program does not have is left out. */
+    writeValue(shader: SharedShader2D, name: string, value: ShaderValue2D, into: Float32Array, at: number): void;
+    /** Refuses a value with an EgretError when the program declares the parameter otherwise. */
+    check(name: string, value: unknown): void;
+    /** The extra pictures in the order of the declaration, or undefined when one is gone. */
+    images(): readonly TextureImage2D[] | undefined;
+    /** An engine draws, or would draw, with it: failures are told to that engine once. */
+    seen(engine: EngineContext): void;
+    /** Values that change without a call, as the uniforms of a CustomFilter: whether they differ from the last row. */
+    changed?(): boolean;
+}
+export function shaderPortOf(owner: object): ShaderPort2D | undefined;
+/**
+ * The image of a texture, or of a lease of one, that a shader reads beside the picture it draws: undefined for a
+ * value that is no texture and for a part of an atlas, which a shader cannot tell from its neighbours.
+ */
+export function readShaderPicture2D(value: unknown): TextureImage2D | undefined;
+/** Enrols a material or a filter that `@egret/engine/shader2d` made. */
+export function registerShaderPort2D(owner: object, port: ShaderPort2D): void;
+/** What a node holds. It is replaced, never changed, except the map of values. */
+export interface NodeShading {
+    readonly material: ObjectMaterial2D | null;
+    readonly filters: readonly ObjectFilter2D[] | null;
+    readonly values: Map<string, ShaderValue2D> | undefined;
+}
+export function readShading(node: DisplayObject): NodeShading;
+export function writeShaderMaterial(node: DisplayObject, value: ObjectMaterial2D | null): void;
+export function writeShaderFilters(node: DisplayObject, value: readonly ObjectFilter2D[] | null): void;
+export function writeShaderParameter(node: DisplayObject, name: string, value: ShaderValue2D | undefined): void;
 }
 declare module '__egret_types_egret3d__/packages/runtime/dist/displayBounds.d.ts' {
 import type { Rectangle2D } from '__egret_types_egret3d__/packages/contracts/dist/index.d.ts';
@@ -2286,7 +2513,7 @@ export function containsOwnPaint(node: DisplayObject, point: Point2D): boolean;
 export function queryDisplayHit(receiver: unknown, x: unknown, y: unknown, options: unknown): DisplayObject | undefined;
 }
 declare module '__egret_types_egret3d__/packages/runtime/dist/sharedFrameCapture.d.ts' {
-import type { SharedGeometry2D, SharedMaterial2D, SharedPage2D, SharedRegion2D, SharedRenderCommand2D, TexturedGeometry2D } from '__egret_types_egret3d__/packages/contracts/dist/index.d.ts';
+import type { SharedGeometry2D, SharedMaterial2D, SharedPage2D, SharedRegion2D, SharedRenderCommand2D, SharedShader2D, SharedShaderUse2D, TexturedGeometry2D } from '__egret_types_egret3d__/packages/contracts/dist/index.d.ts';
 import type { Stage } from '__egret_types_egret3d__/packages/runtime/dist/Stage.d.ts';
 import type { DisplayObject } from '__egret_types_egret3d__/packages/runtime/dist/DisplayObject.d.ts';
 import type { DisplayObjectContainer } from '__egret_types_egret3d__/packages/runtime/dist/DisplayObjectContainer.d.ts';
@@ -2297,6 +2524,10 @@ export interface CapturedSharedContent2D {
     readonly regions: readonly SharedRegion2D[];
     readonly materials: readonly SharedMaterial2D[];
     readonly geometries: readonly (TexturedGeometry2D | SharedGeometry2D)[];
+    /** All three together, for a frame with custom shaders alone. */
+    readonly shaders?: readonly SharedShader2D[];
+    readonly shaderUses?: readonly SharedShaderUse2D[];
+    readonly shaderRows?: Float32Array<ArrayBuffer>;
 }
 /**
  * Iterative capture. All mutable owners stay inside this invocation, except what each node keeps of its own
@@ -3337,6 +3568,112 @@ export interface SpriteSheet extends Disposable {
 export function createSpriteSheet(atlasLease: AssetLease<Texture>, frames: readonly SpriteSheetFrameInput[], profile?: "trim-rotation-v1"): SpriteSheet;
 export {};
 }
+declare module '__egret_types_egret3d__/packages/runtime/dist/displayVisualState.d.ts' {
+import type { Rectangle2D, SharedMaterial2D } from "__egret_types_egret3d__/packages/contracts/dist/index.d.ts";
+import type { DisplayObject } from "__egret_types_egret3d__/packages/runtime/dist/DisplayObject.d.ts";
+import type { RenderEffect2D } from "__egret_types_egret3d__/packages/runtime/dist/renderEffect.d.ts";
+import type { ShapeState } from "__egret_types_egret3d__/packages/runtime/dist/graphicsShape.d.ts";
+import type { NodeShading } from "__egret_types_egret3d__/packages/runtime/dist/displayShader.d.ts";
+export interface Primitive {
+    readonly rect: Rectangle2D;
+    readonly color: number;
+    readonly alpha: number;
+}
+export interface VisualState {
+    structureRevision: number;
+    transformRevision: number;
+    appearanceRevision: number;
+    contentRevision: number;
+    bindingRevision: number;
+    x: number;
+    y: number;
+    anchorOffsetX: number;
+    anchorOffsetY: number;
+    scaleX: number;
+    scaleY: number;
+    rotation: number;
+    /** Degrees by which the y axis and the x axis are turned beyond the rotation; 0 and 0 is no skew. */
+    skewX: number;
+    skewY: number;
+    /** A name the application gives, for getChildByName. */
+    name: string;
+    alpha: number;
+    visible: boolean;
+    sharedMaterial: SharedMaterial2D | null;
+    renderBoundary: "none" | "isolate";
+    renderEffect: RenderEffect2D | undefined;
+    /** The custom shaders of the node and its own values of their parameters; undefined for a node without any. */
+    shading: NodeShading | undefined;
+    /**
+     * The live nodes that take this one as their shape mask, or undefined when none does. While any does, it is not drawn,
+     * as Egret hid a mask.
+     */
+    maskUsers: Set<DisplayObject> | undefined;
+    clipRect: Rectangle2D | undefined;
+    primitives: Primitive[];
+    /** What the node draws besides filled rectangles: triangles and a path, which Graphics alone writes. */
+    shape: ShapeState | undefined;
+    /**
+     * What the shared capture keeps of this node between frames. The capture alone reads and writes it; disposing the node
+     * forgets it.
+     */
+    sharedCapture: object | undefined;
+    /** How many changes were recorded for this node, of any kind. It only grows. */
+    changes: number;
+    /** The last capture that visited this node; a capture visits a node once. The captures alone read and write it. */
+    seenBy: number;
+}
+/** A value of a custom shader changed; `program` also has every node ask again what it is drawn with. */
+export function recordShaderChange(program: boolean): void;
+/** Changes when a program became ready, failed or was replaced. */
+export function shaderProgramRevision(): number;
+/** The frame a capture just made of the stage moves by itself, or does not. Read by the watch of an engine alone. */
+export function recordMovingFrame(context: object, moving: (() => boolean) | undefined): void;
+export function watchDisplayRevision(context: object): {
+    readonly revision: number;
+    dispose(): void;
+};
+export const VISUAL_STRUCTURE = 1;
+export const VISUAL_TRANSFORM = 2;
+export const VISUAL_APPEARANCE = 4;
+export const VISUAL_CONTENT = 8;
+export const VISUAL_BINDING = 16;
+/**
+ * Publish after the original authoritative write. No lifecycle check, callback or
+ * explicit allocation may enter tree/ticket commits or terminal cleanup here.
+ * Non-display affinity values have no visual state and need no capture revision.
+ */
+export function recordVisualChange(node: object, changes: number): void;
+export function registerVisual(node: DisplayObject): void;
+export function visualOf(node: DisplayObject): VisualState;
+/** `node` takes `mask` as its shape mask. While any live node does, the mask is not drawn. */
+export function takeShapeMask(mask: DisplayObject, node: DisplayObject): void;
+/** `node` no longer takes `mask`. A mask that no node takes is drawn again; a disposed one has no users left. */
+export function releaseShapeMask(mask: DisplayObject, node: DisplayObject): void;
+/**
+ * What a node lets go of when it is disposed, once it is terminal; no callback runs here. Its effect goes, so the shape
+ * mask it took is drawn again once no other node takes it. As a mask, it stops masking: each node it masked keeps the
+ * rest of its effect, as `mask = null` would leave it, and draws as unmasked. What the capture kept of it is forgotten.
+ */
+export function releaseVisualReferences(node: DisplayObject): void;
+type AnchorAxis = "anchorOffsetX" | "anchorOffsetY";
+export function readAnchorOffset(receiver: unknown, axis: AnchorAxis): number;
+export function writeAnchorOffset(receiver: unknown, axis: AnchorAxis, value: unknown): void;
+export function assertVisualMutable(node: DisplayObject): void;
+/** A refused display value: the error says which property was set and what it was given. */
+export function invalidDisplayValue(property: string, value: unknown): Error;
+export function finite(value: unknown): value is number;
+export function color(value: unknown): value is number;
+/**
+ * An alpha as it is kept: a finite number, held to 0 and 1. A game's arithmetic often lands a hair outside (a fade
+ * that runs one step long, an easing that overshoots), and that is not worth stopping a frame for. What is not a
+ * finite number gives undefined, for the caller to refuse.
+ */
+export function alphaOf(value: unknown): number | undefined;
+export function unit(value: unknown): value is number;
+export function copyRect(value: Rectangle2D, code: string): Rectangle2D;
+export {};
+}
 declare module '__egret_types_egret3d__/packages/engine/dist/assets/bitmapResourceSlot.d.ts' {
 import { Scope } from '__egret_types_egret3d__/packages/runtime/dist/index.d.ts';
 import type { AssetGroupOperations, AssetRef, Bitmap, EngineContext, Texture } from '__egret_types_egret3d__/packages/runtime/dist/index.d.ts';
@@ -3752,8 +4089,8 @@ export function createTimer(engine: Engine, scope: Scope, delay: number, repeatC
 export function after(engine: Engine, scope: Scope, seconds: number, callback: () => void): Delayed;
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/input/gameDragDrop.d.ts' {
-import { DisplayObject } from '__egret_types_egret3d__/packages/runtime/dist/index.d.ts';
-import type { DisplayObjectContainer, Scope } from '__egret_types_egret3d__/packages/runtime/dist/index.d.ts';
+import { DisplayObject, Scope } from '__egret_types_egret3d__/packages/runtime/dist/index.d.ts';
+import type { DisplayObjectContainer } from '__egret_types_egret3d__/packages/runtime/dist/index.d.ts';
 import type { Engine } from '__egret_types_egret3d__/packages/engine/dist/core/Engine.d.ts';
 import type { PointerInput } from '__egret_types_egret3d__/packages/engine/dist/input/pointerInputTypes.d.ts';
 export interface GesturePoint {
@@ -5094,7 +5431,8 @@ export interface BrowserFrameLoop {
 /**
  * The frame loop of a game in a page. On each frame the display shows, or on as many as `frameRate` allows, it advances
  * the Engine's clock, which moves tweens and sequences, calls `update`, and draws one frame. It keeps a step short after
- * the page was hidden, and it skips a frame, without failing, while the Host has not finished the frames it holds.
+ * the page was hidden, and it skips a frame, without failing, while the Host has not finished the frames it holds or
+ * the device has no memory for the frame.
  */
 export function createBrowserFrameLoop<F>(options: BrowserFrameLoopOptions<F>): BrowserFrameLoop;
 }
@@ -5104,16 +5442,20 @@ export type { StaticGraphicsTextureOptions } from '__egret_types_egret3d__/packa
 export type { BrowserGame, BrowserGameAtlasLabel, BrowserGameBackend, BrowserGameFit, BrowserGameFrameUsage, BrowserGameFrameTiming, BrowserGameLabel, BrowserGameLabelCreateOptions, BrowserGameLabelOptions, BrowserGameOptions, BrowserGameRenderMode, BrowserGameStartupTiming, BrowserGameWarning } from '__egret_types_egret3d__/packages/engine/dist/web/game/BrowserGame.d.ts';
 export type { BrowserGameParagraphLabel, BrowserGameParagraphLabelCreateOptions, BrowserGameParagraphLabelOptions } from '__egret_types_egret3d__/packages/engine/dist/web/game/browserGameParagraph.d.ts';
 export type { BrowserGameGlyphFont, BrowserGameGlyphFontOptions } from '__egret_types_egret3d__/packages/engine/dist/web/game/browserGameGlyphFont.d.ts';
+export { reportMemoryPressure } from '__egret_types_egret3d__/packages/engine/dist/web/shared/memoryPressure.d.ts';
+export type { MemoryPressureLevel } from '__egret_types_egret3d__/packages/engine/dist/web/shared/memoryPressure.d.ts';
+export type { SharedTextureStatus } from '__egret_types_egret3d__/packages/engine/dist/web/shared/sharedDeviceSession.d.ts';
 export { createBrowserStatsPanel } from '__egret_types_egret3d__/packages/engine/dist/web/game/BrowserStatsPanel.d.ts';
 export type { BrowserStatsPanel, BrowserStatsPanelOptions, BrowserStatsSample, BrowserStatsSnapshot } from '__egret_types_egret3d__/packages/engine/dist/web/game/BrowserStatsPanel.d.ts';
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/web/game/BrowserGame.d.ts' {
-import type { AssetLease, CompressedImageFormat2D, DisplayObject, DiagnosticHandler, Engine, Scope, Stage, SharedFrameOptions2D, SharedRenderFrame2D, Texture } from '__egret_types_egret3d__/packages/engine/dist/index.d.ts';
+import type { AssetLease, CompressedImageFormat2D, DisplayObject, DiagnosticHandler, Engine, Scope, Stage, SharedFrameOptions2D, SharedRenderFrame2D, Texture, WritableTexture } from '__egret_types_egret3d__/packages/engine/dist/index.d.ts';
 import type { CanvasWorkSchedule } from '__egret_types_egret3d__/packages/engine/dist/web/text/browserTextWork.d.ts';
 import type { BrowserGameStaticLayers } from '__egret_types_egret3d__/packages/engine/dist/web/shared/browserStaticLayers.d.ts';
 import type { BrowserKtx2Options } from '__egret_types_egret3d__/packages/engine/dist/web/ktx2/BrowserKtx2.d.ts';
 import type { BrowserGameFrameUsage, BrowserGameWarning } from '__egret_types_egret3d__/packages/engine/dist/web/game/browserGameFrameUsage.d.ts';
 import type { StaticGraphicsTextureOptions } from '__egret_types_egret3d__/packages/engine/dist/web/shared/staticGraphicsTexture.d.ts';
+import type { SharedTextureStatus } from '__egret_types_egret3d__/packages/engine/dist/web/shared/sharedDeviceSession.d.ts';
 import type { TextRasterCache } from '__egret_types_egret3d__/packages/engine/dist/text.d.ts';
 import type { BrowserGameAtlasLabel, BrowserGameLabel, BrowserGameLabelCreateOptions } from '__egret_types_egret3d__/packages/engine/dist/web/game/browserGameLabels.d.ts';
 import type { BrowserGameParagraphLabel, BrowserGameParagraphLabelCreateOptions } from '__egret_types_egret3d__/packages/engine/dist/web/game/browserGameParagraph.d.ts';
@@ -5305,6 +5647,8 @@ export interface BrowserGame {
         };
         whenIdle(): Promise<void>;
         readonly compressedPageFormats?: readonly CompressedImageFormat2D[];
+        /** Where the memory of the game's images is: in the page, on the graphics device, and on the way there. */
+        getTextureStatus?(): SharedTextureStatus;
     };
     /** Available only on opted-in games, on WebGL2 and WebGPU alike. Other games keep their original rendering path. */
     readonly staticLayers?: BrowserGameStaticLayers;
@@ -5352,7 +5696,7 @@ export interface BrowserGame {
     /**
      * The lease of a texture of pixels painted in code: `width` × `height` pixels of 4 bytes each, red, green, blue and
      * alpha, rows from the top, alpha not multiplied in (as `ImageData` holds them). The bytes are copied, so the array can
-     * be changed after. At most 4,096 pixels on an edge and 4,194,304 in all. The lease belongs to the game's scope; each
+     * be changed after. At most 4,096 pixels on an edge. The lease belongs to the game's scope; each
      * call is a texture of its own, ended with its lease.
      */
     textureFromPixels(width: number, height: number, pixels: Uint8Array | Uint8ClampedArray): Promise<AssetLease<Texture>>;
@@ -5364,6 +5708,23 @@ export interface BrowserGame {
     textureFromCanvas(canvas: HTMLCanvasElement | OffscreenCanvas): Promise<AssetLease<Texture>>;
     /** Bake a genuine detached solid Graphics tree into an independent texture lease. One pending bake per game. */
     textureFromStaticGraphics(root: DisplayObject, options: StaticGraphicsTextureOptions): Promise<AssetLease<Texture>>;
+    /**
+     * The lease of a transparent texture to write pixels to, a rectangle at a time, with `lease.value.write(region,
+     * pixels)`: only what was written since the last frame is sent to the graphics device. The lease belongs to the
+     * game's scope. At most 4,096 pixels on an edge.
+     */
+    createWritableTexture(width: number, height: number): Promise<AssetLease<WritableTexture>>;
+    /**
+     * Uploads textures to the graphics device now, a few milliseconds at a time between frames, so that the frame that
+     * first draws them has no pixels to send: call it before a scene, behind a loading screen. Resolves with `true` once
+     * all are there. `false` says that some are not, because there was no room for them or the game ended first: they are
+     * uploaded when they are drawn. Prepared pages stay for about a minute while nothing draws them. Give `mipmaps` for
+     * textures of materials that sample smaller copies. Textures the game loads are uploaded in idle time without this
+     * call, as far as there is room to spare.
+     */
+    prepareTextures(textures: readonly (Texture | AssetLease<Texture>)[], options?: {
+        readonly mipmaps?: boolean;
+    }): Promise<boolean>;
     /** A line of text for the stage. The first call loads the page's text rasterizer. */
     createLabel(options?: BrowserGameLabelCreateOptions): Promise<BrowserGameLabel>;
     /**
@@ -5740,11 +6101,14 @@ declare module '__egret_types_egret3d__/packages/engine/dist/web/game/browserGam
 import type { SharedRenderFrame2D } from '__egret_types_egret3d__/packages/engine/dist/index.d.ts';
 /** What the last frame drawn held of a frame's images, against what one frame may hold. */
 export interface BrowserGameFrameUsage {
-    /** Different images (pages) the frame drew from. A frame holds at most 64. */
+    /** Different images (pages) the frame drew from: at most one for each of its regions. */
     readonly pages: number;
     /** Different rectangles of those images. A frame holds at most 4,096. */
     readonly regions: number;
-    /** Bytes of those images. A frame holds at most 64 MiB. */
+    /**
+     * Bytes of those images, whether or not this frame uploaded any of them. A frame of more than 1 GiB is refused; how
+     * much a device holds is less, and a page it has no room for is drawn at half its size or left out.
+     */
     readonly imageBytes: number;
     readonly limits: {
         readonly pages: number;
@@ -5776,7 +6140,9 @@ export interface BrowserGameFrameUsage {
  * of images, `FRAME_IMAGE_BUDGET` when a frame held more and was not drawn (the loop goes on), `FRAME_EFFECT_BUDGET` when
  * a frame held more than 32 effect groups, or groups nested more than 4 deep, and was not drawn (the loop goes on),
  * `FRAME_BUDGET_EXCEEDED` when a frame held more shapes than a frame may, or effects over a larger area, and was not
- * drawn (the loop goes on; `cause` tells which limit it was), `LABEL_NOT_DRAWN` when a label's words could not be drawn,
+ * drawn (the loop goes on; `cause` tells which limit it was), `TEXTURE_MEMORY_SHORT` when the graphics device had no room
+ * for the images of a frame (images nothing draws were let go, and those there was still no room for are drawn at half
+ * their size or left out; told again only after a minute without), `LABEL_NOT_DRAWN` when a label's words could not be drawn,
  * `LABEL_CACHE_NEAR_LIMIT` when the labels hold four fifths of the text cache, and from `play`, `PLAY_MADE_EVERY_FRAME`
  * when `update` made a text, a shape or a sprite in each of the last 60 frames.
  *
@@ -5784,12 +6150,16 @@ export interface BrowserGameFrameUsage {
  * not be used (a read of `navigator.gpu` threw, an adapter or device was refused or not given in time, or the WebGPU
  * Host failed before it took the canvas), so WebGL2 draws instead; `cause` is what went wrong.
  *
+ * `SHADER2D_COMPILE_FAILED` tells, once for each custom 2D shader, that it has a mistake or the browser refused it: its
+ * `message` has the shader's name, the line and the column and what to write instead, and its objects are drawn without
+ * it.
+ *
  * A page whose `globalThis.__egretAgent` has a `warning` function is told every warning as well, whether or not the
  * game asked for them: a tool that runs the game for an agent (tools/verify-game.mjs) puts it there before the game
  * starts. What that function throws is the tool's, and is not told.
  */
 export interface BrowserGameWarning {
-    readonly code: 'FRAME_IMAGES_NEAR_LIMIT' | 'FRAME_IMAGE_BUDGET' | 'FRAME_EFFECT_BUDGET' | 'FRAME_BUDGET_EXCEEDED' | 'LABEL_NOT_DRAWN' | 'LABEL_CACHE_NEAR_LIMIT' | 'PLAY_MADE_EVERY_FRAME' | 'BACKEND_FALLBACK';
+    readonly code: 'FRAME_IMAGES_NEAR_LIMIT' | 'FRAME_IMAGE_BUDGET' | 'FRAME_EFFECT_BUDGET' | 'FRAME_BUDGET_EXCEEDED' | 'TEXTURE_MEMORY_SHORT' | 'LABEL_NOT_DRAWN' | 'LABEL_CACHE_NEAR_LIMIT' | 'PLAY_MADE_EVERY_FRAME' | 'BACKEND_FALLBACK' | 'SHADER2D_COMPILE_FAILED';
     readonly message: string;
     readonly usage?: BrowserGameFrameUsage;
     readonly cause?: unknown;
@@ -5802,6 +6172,11 @@ export type FrameBudgetCode = 'FRAME_IMAGE_BUDGET' | 'FRAME_EFFECT_BUDGET' | 'FR
  * that holds less can be drawn after it.
  */
 export function heldTooMuch(cause: unknown): FrameBudgetCode | undefined;
+/**
+ * Whether a frame was not drawn because the Host holds as much as it takes until earlier frames finish, or because the
+ * device had no memory for it, after which the Host lets textures go. The next frame may be drawn as it is.
+ */
+export function waitsForRoom(cause: unknown): boolean;
 /** What a game's frames held, kept as each frame is drawn or refused. */
 export interface GameFrameUsage {
     /** What the last frame drawn held, and the frames not drawn since the game began. */
@@ -5839,6 +6214,130 @@ export function admitStaticGraphicsTextureOptions(options: StaticGraphicsTexture
  * Capture quotas apply before this code; bounded slices of existing prepared polygons never relax live-frame quotas.
  */
 export function rasterizeStaticGraphics(frame: SharedRenderFrame2D, extent: RasterExtent, cancelled: () => boolean): Promise<Uint8Array<ArrayBuffer>>;
+export {};
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/shared/sharedDeviceSession.d.ts' {
+/** Shared Host lifecycle metadata. Native ownership remains in each Host. */
+export type SharedDeviceSessionState = 'new' | 'starting' | 'ready' | 'stopped' | 'lost' | 'restoring' | 'failed' | 'closing' | 'closed';
+/** A frozen observation of one Host, with historical and current failures separate. */
+export interface SharedDeviceSessionStatus<Failure> {
+    readonly state: SharedDeviceSessionState;
+    readonly generation: number;
+    readonly attempt: number;
+    readonly firstFailure: Failure | null;
+    readonly generationFailure: Failure | null;
+}
+/** Logical ownership gauges. Credits and overlapping subsets are not additive memory. */
+interface SharedHostResourceCurrent {
+    readonly pending: {
+        readonly frames: number;
+        readonly uploadCreditBytes: number;
+        readonly pageCreditBytes: number;
+        readonly readbackCreditBytes: number;
+        readonly geometryCreditBytes: number;
+        readonly colorCreditBytes: number;
+    };
+    readonly cpu: {
+        readonly canonicalBytes: number;
+        readonly scratchBytes: number;
+        readonly temporaryBytes: number;
+    };
+    readonly images: {
+        readonly readyBytes: number;
+        readonly readyEntries: number;
+        readonly pinnedReadyBytes: number;
+        readonly pinnedReadyEntries: number;
+        readonly allocatedLogicalBytes: number;
+        readonly reservedCreditBytes: number;
+    };
+    readonly reusable: {
+        readonly idleBytes: number;
+        readonly idleEntries: number;
+        readonly leasedBytes: number;
+        readonly leasedEntries: number;
+        readonly reservedBytes: number;
+        readonly reservedEntries: number;
+        readonly detachedBytes: number;
+        readonly detachedEntries: number;
+        readonly unknownBytes: number;
+        readonly unknownEntries: number;
+    };
+    readonly unknownNative: {
+        readonly knownLogicalBytes: number;
+        readonly objects: number;
+    };
+}
+/**
+ * Where the memory of 2D images is, and how the device's part of it is kept. Each number answers a question of its own;
+ * none stands in for another. Counts are of the Host's whole life, but where the last frame is named.
+ */
+export interface SharedTextureStatus {
+    /** Bytes, each counted in one place. */
+    readonly bytes: {
+        /** Pixels in memory of the images this Host has drawn or prepared, and that something still holds. */
+        readonly sources: number;
+        /** Textures the last frame drew from. */
+        readonly drawn: number;
+        /** What the last frame had to send: new images, and pixels replaced in others. */
+        readonly uploaded: number;
+        /** Images that wait to be sent before a frame draws them. */
+        readonly waiting: number;
+        /** Textures on the device, smaller copies included, that frames can draw from. */
+        readonly resident: number;
+        /** Textures no frame will draw again, kept until the frames that drew them have finished. */
+        readonly releasing: number;
+        /** Render targets of the frames that have not finished. */
+        readonly targets: number;
+        /** Buffers and targets no frame uses, kept for the next one. */
+        readonly idle: number;
+    };
+    /** What images that nothing draws may fill beside those that are drawn, now. It follows the scene and the device. */
+    readonly budgetBytes: number;
+    /** The most the device was found to hold, or undefined while it has refused nothing. */
+    readonly deviceLimitBytes: number | undefined;
+    /** The most any of the last 120 frames drew from. */
+    readonly peakDrawnBytes: number;
+    /** Images found on the device when a frame drew them, and images a frame had to send. */
+    readonly hits: number;
+    readonly misses: number;
+    /** `hits` of both, from 0 to 1; 1 before any frame. */
+    readonly hitRate: number;
+    /** Images waiting to be sent, and images sent before a frame drew them. */
+    readonly waiting: number;
+    readonly prepared: number;
+    /** Images let go to keep to the budget, and those of them that a frame drew again within 300 frames. */
+    readonly evictions: number;
+    readonly returns: number;
+    /** Times the device had no room for an image. */
+    readonly allocationFailures: number;
+    /** Images of the last frame drawn at half their size, and images left out of it, for want of room. */
+    readonly halved: number;
+    readonly missing: number;
+}
+/** Fresh immutable data; reads do no native work. Lifetime maxima may peak at different times. */
+export interface SharedHostResourceStatus {
+    readonly current: SharedHostResourceCurrent;
+    readonly highWater: SharedHostResourceCurrent;
+    readonly totals: {
+        readonly pageWriteCalls: number;
+        readonly pageWriteBytes: number;
+        readonly readyCapacityEvictions: number;
+    };
+    /** A saturated lifetime observation cannot prove an exact quantitative row. */
+    readonly saturated: boolean;
+    /** What the Host knows of the custom 2D shaders it was given; absent until there is one. */
+    readonly shaders?: {
+        /** Compiled programs, one for each way a shader is drawn. */
+        readonly programs: number;
+        readonly compiling: number;
+        /** Shaders that are off, each told to the application once. */
+        readonly refused: number;
+        /** How often what was drawn was copied for shaders that read `screen`. */
+        readonly screenCopies: number;
+        /** How often such a shader read an older copy, because the frame had reached its limit of copies. */
+        readonly screenCopiesSkipped: number;
+    };
+}
 export {};
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/text.d.ts' {
@@ -7203,10 +7702,16 @@ export type SharedWebGL2PageBatching = 'multi-page' | 'single-page';
 export interface SharedWebGL2Configuration extends SharedPreparationOptions2D, SharedStorageLimits2D {
     /** Distinct regions one frame may name; at most the profile's 4,096. */
     readonly maxFrameRegions: number;
-    /** Bytes of distinct pages one frame may name; at most the profile's 64 MiB. */
-    readonly maxFramePageBytes: number;
-    /** Bytes of page textures kept ready between frames; at most 128 MiB. */
-    readonly maxReadyPageBytes: number;
+    /**
+     * Bytes of distinct pages one frame may name, with their smaller copies; a frame that names more is refused. At
+     * most 1 GiB, which is also what holds without it.
+     */
+    readonly maxFramePageBytes: number | undefined;
+    /**
+     * Bytes of page textures kept ready between frames, never passed; at most 4 GiB. Without it the Host decides: it
+     * keeps what the last frames drew from and, of the rest, as much as its budget holds.
+     */
+    readonly maxReadyPageBytes: number | undefined;
     readonly maxBackingPixels: number;
     readonly enableReadback: boolean;
     readonly enableEffects: boolean;
@@ -7247,6 +7752,8 @@ import type { PreparedEffects2D } from '__egret_types_egret3d__/packages/engine/
 import type { CompressedImageData2D, CompressedImageFormat2D, ImageData2D, SharedPage2D, SharedRenderFrame2D, SharedRenderCommand2D, SharedMaterial2D, SharedRegion2D } from '__egret_types_egret3d__/packages/contracts/dist/index.d.ts';
 import { TexturedPreparationBudget2D } from '__egret_types_egret3d__/packages/engine/dist/rendering/texturedPreparationBudget2D.d.ts';
 import type { TexturedPreparationLimits2D } from '__egret_types_egret3d__/packages/engine/dist/rendering/texturedPreparationBudget2D.d.ts';
+import { SharedShading2D } from '__egret_types_egret3d__/packages/engine/dist/rendering/sharedShading2D.d.ts';
+import type { SharedShaderAdmission2D } from '__egret_types_egret3d__/packages/engine/dist/rendering/sharedShading2D.d.ts';
 import type { RetainedSharedDraw2D, SharedPreparationRetention2D } from '__egret_types_egret3d__/packages/engine/dist/rendering/sharedPreparationRetention2D.d.ts';
 import { type SharedContainedQuad2D } from '__egret_types_egret3d__/packages/engine/dist/rendering/sharedContainedQuad2D.d.ts';
 export class SharedPreparationError extends Error {
@@ -7301,8 +7808,8 @@ export const isPreparedContainedQuad: typeof PreparedContainedQuad2D.has;
 export const writePreparedContainedQuad: typeof PreparedContainedQuad2D.write;
 export type PreparedSharedEntry2D = PreparedSharedDraw2D | PreparedSharedBarrier2D;
 /** What one shared frame may hold at most, whatever a Host is configured to admit. */
-export const SHARED_FRAME_REGIONS_2D = 4096, SHARED_FRAME_PAGE_BYTES_2D = 67108864;
-/** A Host option may lower the two frame ceilings; an absent one leaves the profile's own. */
+export const SHARED_FRAME_REGIONS_2D = 4096, SHARED_FRAME_PAGE_BYTES_2D = 1073741824;
+/** A Host option may lower the two frame ceilings; an absent one leaves the profile's own: 1 GiB of pages is a guard. */
 export interface SharedPreparationOptions2D extends TexturedPreparationLimits2D {
     readonly enableEffects?: boolean;
     readonly pixelRatio: number;
@@ -7310,7 +7817,7 @@ export interface SharedPreparationOptions2D extends TexturedPreparationLimits2D 
     readonly maxClipRectangles: number;
     readonly maxFrameGeometryBytes: number;
     readonly maxFrameRegions?: number;
-    readonly maxFramePageBytes?: number;
+    readonly maxFramePageBytes?: number | undefined;
 }
 /**
  * `retention` is the Host's kept draws, when the frame was prepared with them, and `retained` names for each
@@ -7330,6 +7837,8 @@ export interface PreparedSharedFrame2D {
     readonly upload: number;
     readonly retention?: SharedPreparationRetention2D;
     readonly retained?: readonly (RetainedSharedDraw2D | undefined)[];
+    /** Present while a program of the frame runs: the table of parameters, once the frame is packed. */
+    readonly shading?: SharedShading2D;
 }
 /** What address qualification reads of a draw: the same for each of its corners, so it is found once a draw. */
 export interface SharedUVDomain2D {
@@ -7362,13 +7871,15 @@ export function sharedBackingExtent2D(frame: {
 } | undefined;
 /**
  * The browser Host consumes these private representations synchronously during submission. `compressedPageFormats`
- * are the compressed formats the Host samples now: a compressed page of another format is refused.
+ * are the compressed formats the Host samples now: a compressed page of another format is refused. `admitShader` says
+ * which custom shaders run in this frame; without it none does, and every draw is an ordinary one.
  */
-export function prepareSharedDrawsForSubmission2D(frame: SharedRenderFrame2D, width: number, height: number, options: SharedPreparationOptions2D, retention?: SharedPreparationRetention2D, compressedPageFormats?: readonly CompressedImageFormat2D[]): PreparedSharedFrame2D;
+export function prepareSharedDrawsForSubmission2D(frame: SharedRenderFrame2D, width: number, height: number, options: SharedPreparationOptions2D, retention?: SharedPreparationRetention2D, compressedPageFormats?: readonly CompressedImageFormat2D[], admitShader?: SharedShaderAdmission2D): PreparedSharedFrame2D;
 export {};
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/rendering/sharedEffects2D.d.ts' {
 import type { SharedRenderFrame2D } from '__egret_types_egret3d__/packages/contracts/dist/index.d.ts';
+import type { PreparedFilter2D, SharedShading2D } from '__egret_types_egret3d__/packages/engine/dist/rendering/sharedShading2D.d.ts';
 /** Top-left coordinates in the backing surface. Siblings reuse a size but may have different origins. */
 interface EffectRect2D {
     readonly x: number;
@@ -7387,6 +7898,11 @@ export interface PreparedEffect2D {
     readonly radius: number;
     readonly spread: number;
     readonly uniform: Float32Array<ArrayBuffer>;
+    /**
+     * The custom filters that run on the group before its other passes, first to last; absent when none runs. The
+     * target of such a group may reach over the edges of the frame, so its `rect` may begin before 0.
+     */
+    readonly filters?: readonly PreparedFilter2D[];
 }
 /** The bytes of one group's uniform: 36 vectors of four floats. */
 export const EFFECT_UNIFORM_BYTES = 576;
@@ -7407,6 +7923,9 @@ type EffectEntry2D = {
     readonly ordinal: number;
 } | {
     readonly kind: 'draw';
+    readonly command?: {
+        readonly ordinal: number;
+    };
     readonly pageIndex: number | undefined;
     readonly polygons: readonly (readonly {
         readonly x: number;
@@ -7414,11 +7933,104 @@ type EffectEntry2D = {
     }[])[];
 };
 /**
+ * The sizes of the targets a Host drew its last frame's effects in. A filter that grows by a pixel a frame would ask for
+ * a new pair of textures in each: a pair is kept while the effects fit in it and fill half of it, and one that has to
+ * grow does so by steps. What is drawn is the same in a target of any size. The first frame has exact sizes.
+ */
+export class EffectTargetSizes2D {
+    private last;
+    fit(exact: readonly {
+        readonly width: number;
+        readonly height: number;
+    }[], width: number, height: number): readonly {
+        width: number;
+        height: number;
+    }[];
+}
+/**
  * Plan only from validated, clipped backing geometry. No retained vertex or draw block is changed.
  * Grow bounds outwards from children, then place the shared pair at each depth inside its actual parent.
  * A wide sibling can change the size of a pair without moving another group's content on screen.
  */
-export function fitEffectTargets2D(effects: PreparedEffects2D, entries: readonly EffectEntry2D[], width: number, height: number): PreparedEffects2D;
+export function fitEffectTargets2D(effects: PreparedEffects2D, entries: readonly EffectEntry2D[], width: number, height: number, sizes?: Pick<EffectTargetSizes2D, 'fit'>, shading?: SharedShading2D): PreparedEffects2D;
+export {};
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/sharedShading2D.d.ts' {
+import type { Matrix2D, Rectangle2D, SharedMaterial2D, SharedRenderFrame2D, SharedShader2D } from '__egret_types_egret3d__/packages/contracts/dist/index.d.ts';
+/** Bytes a bound window spans, and the multiple its offset is of. */
+export const SHARED_SHADER_WINDOW_BYTES_2D = 16384, SHARED_SHADER_WINDOW_ALIGNMENT_2D = 256;
+/** One row further is this much more in the `slot` of a vertex. */
+export const SHARED_SHADER_ROW_STEP_2D = 512;
+/** Where the parameters of a filter begin in its window, in vectors. */
+export const SHARED_FILTER_PARAMETERS_2D = 8;
+/**
+ * Whether a Host can run a program on a draw now, or, without a draw, as a filter. A Host asks its cache, starts to
+ * compile what it does not have, and says false until it is done and for a program it refused. The answer holds for
+ * the whole frame: a draw whose program is not ready is prepared, packed and batched exactly as one without a shader.
+ */
+export type SharedShaderAdmission2D = (shader: SharedShader2D, draw?: {
+    readonly material: SharedMaterial2D;
+    readonly solid: boolean;
+}) => boolean;
+/** How a packed draw and a batch run a program: the use in the frame's `shaderUses`, and `span`, the
+ * window of the table with its rows. */
+export interface PackedSharedShader2D {
+    readonly use: number;
+    readonly span: number;
+}
+/** One filter of a group that can run now. `span`, its window of the table, is known once the frame is packed. */
+export interface PreparedFilter2D {
+    readonly shader: SharedShader2D;
+    readonly use: number;
+    readonly row: number;
+    readonly span: number;
+    /** From a backing pixel of the frame to the uv of the picture. */
+    readonly picture: Matrix2D;
+    readonly local: Matrix2D | undefined;
+}
+interface Box {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+}
+/** What planning a group's targets needs of its filters. */
+export interface SharedGroupShading2D {
+    readonly filters: readonly PreparedFilter2D[];
+    /** The place of the picture in the frame, in backing pixels, before anything is cut from it. */
+    readonly extent: Box;
+}
+export class SharedShading2D {
+    #private;
+    /** The bytes of the table, and where in it each window begins. Set when the frame is packed. */
+    table: Uint8Array<ArrayBuffer>;
+    offsets: readonly number[];
+    /** No less than the bytes of the table will be. */
+    readonly bytes: number;
+    /** Undefined when nothing of the frame's shaders runs. `fail` refuses a frame whose tables do not fit together. */
+    static of(frame: SharedRenderFrame2D, width: number, height: number, ratio: number, admit: SharedShaderAdmission2D | undefined, fail: () => never): SharedShading2D | undefined;
+    private constructor();
+    marginOf(ordinal: number): number;
+    /** Columns and rows a rectangle is divided into. */
+    gridOf(ordinal: number): readonly [number, number] | undefined;
+    /** Backing pixels by which the corners of a draw may move. */
+    reachOf(ordinal: number): number;
+    groupOf(ordinal: number): SharedGroupShading2D | undefined;
+    /** Packing the draws of the frame begins. They are given in order, so a scene that did not change gets the same rows. */
+    begin(): void;
+    /** Where the row of a draw is; undefined for a draw without a program that runs. */
+    place(ordinal: number): {
+        readonly shader: PackedSharedShader2D;
+        readonly step: number;
+    } | undefined;
+    /** The windows of the filters, and then the table. `rect` is the place of the group's target in the frame. */
+    finish(groups: readonly {
+        readonly rect: Rectangle2D;
+        readonly filters?: readonly PreparedFilter2D[];
+    }[]): void;
+}
+/** Vectors of a direct row: the way to the node, for a program that asks for it, and the parameters. */
+export function strideOf(shader: SharedShader2D): number;
 export {};
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/rendering/texturedPreparationBudget2D.d.ts' {
@@ -7585,6 +8197,8 @@ export interface RetainedSharedDraw2D {
     region: SharedRegion2D | undefined;
     page: ImageData2D | CompressedImageData2D | undefined;
     geometry: Geometry | undefined;
+    /** How a custom shader changes the geometry: the margin over the edge of the frame, and the cells. 0 for none. */
+    variant: number;
     polygons: readonly (readonly SharedPoint2D[])[] | undefined;
     vertexReservation: number;
     geometryCost: PreparedStageCost2D | undefined;
@@ -7630,6 +8244,16 @@ function startMeasurement(): {
 export class SharedPreparationRetention2D {
     #private;
     measurement: ReturnType<typeof startMeasurement> | undefined;
+    /** The sizes of the effect targets of the last frame, given by a Host that keeps targets between frames. */
+    targets: {
+        fit(exact: readonly {
+            readonly width: number;
+            readonly height: number;
+        }[], width: number, height: number): readonly {
+            width: number;
+            height: number;
+        }[];
+    } | undefined;
     /** The reader sees only finished batch plans, never a mutable count from a frame in progress. */
     observe(): () => Readonly<ReturnType<typeof startMeasurement>> | undefined;
     /** `maxBytes` may only lower the limit on what is kept. */
@@ -7651,7 +8275,7 @@ export class SharedPreparationRetention2D {
      * before a fixed panel can hide an insertion or removal. The count never stands in for sameDraw.
      * A kept draw answers one draw of a frame.
      */
-    find(ordinal: number, command: SharedDrawCommand2D, material: SharedMaterial2D, region: SharedRegion2D | undefined, page: ImageData2D | CompressedImageData2D | undefined, geometry: Geometry | undefined): RetainedSharedDraw2D | undefined;
+    find(ordinal: number, command: SharedDrawCommand2D, material: SharedMaterial2D, region: SharedRegion2D | undefined, page: ImageData2D | CompressedImageData2D | undefined, geometry: Geometry | undefined, variant?: number): RetainedSharedDraw2D | undefined;
     /**
      * The record the last frame was given for a kept draw, to be given again: while the command is the same
      * object and the draw's page has the same place among the frame's pages. Then the draw has rested.
@@ -7668,7 +8292,7 @@ export class SharedPreparationRetention2D {
      * draw twice running is kept without its geometry until it is found the same once; a record without
      * geometry that stood at its place is written over, so a draw that changes in every frame allocates nothing here.
      */
-    keep(ordinal: number, found: RetainedSharedDraw2D | undefined, command: SharedDrawCommand2D, material: SharedMaterial2D, region: SharedRegion2D | undefined, page: ImageData2D | CompressedImageData2D | undefined, geometry: Geometry | undefined, prepared: PreparedSharedDraw2D, preparedVertices: number, predicates: number, tupleComparisons: number): RetainedSharedDraw2D | undefined;
+    keep(ordinal: number, found: RetainedSharedDraw2D | undefined, command: SharedDrawCommand2D, material: SharedMaterial2D, region: SharedRegion2D | undefined, page: ImageData2D | CompressedImageData2D | undefined, geometry: Geometry | undefined, prepared: PreparedSharedDraw2D, preparedVertices: number, predicates: number, tupleComparisons: number, variant?: number): RetainedSharedDraw2D | undefined;
     /** The geometry of the frame is complete: what it kept replaces what was kept before. */
     commit(): void;
     /** A frame that did not complete its geometry leaves what was kept before as it was. */
@@ -7678,6 +8302,7 @@ export class SharedPreparationRetention2D {
     /**
      * Keeps the packed record of a draw that rested, while there is room. The rows of the record become the
      * kept rows of the draw: they are the same rows, with the place of the region and the opacity of this frame.
+     * A record whose row of parameters has moved takes the place of the one before it.
      */
     keepPacked(entry: RetainedSharedDraw2D, packed: PackedSharedDraw2D): boolean;
     /** Starts the batches of a frame. Until they are complete, the batches kept before stay kept. */
@@ -7699,6 +8324,7 @@ export {};
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/rendering/packSharedDraws2D.d.ts' {
 import type { PreparedSharedDraw2D, PreparedSharedFrame2D } from '__egret_types_egret3d__/packages/engine/dist/rendering/prepareSharedDraws2D.d.ts';
+import type { PackedSharedShader2D } from '__egret_types_egret3d__/packages/engine/dist/rendering/sharedShading2D.d.ts';
 /**
  * `regionWindow` is the window of the region table this draw's region is in, or -1 for a draw without a region.
  * `pages` are the pages of the frame the draw samples, in the order of the texture units that hold them: the
@@ -7713,6 +8339,8 @@ export interface PackedSharedDraw2D {
     readonly uniform: Uint8Array<ArrayBuffer>;
     readonly regionWindow: number;
     readonly pages: readonly number[];
+    /** The custom shader the draw runs; a draw without one, or whose program does not run yet, has no such field. */
+    readonly shader?: PackedSharedShader2D;
 }
 export type PackedSharedEntry2D = PackedSharedDraw2D | {
     readonly barrier: true;
@@ -7739,6 +8367,8 @@ export const SHARED_REGION_WINDOW_2D = 341, SHARED_REGION_WINDOW_BYTES_2D = 1636
 export const SHARED_BATCH_PAGES_2D = 8, SHARED_NO_PAGE_2D = 4294967295;
 /** The region table of one frame. Every region is written, whether or not a draw of the frame uses it. */
 export function packSharedRegions2D(frame: PreparedSharedFrame2D['frame']): Uint32Array<ArrayBuffer>;
+/** Two draws run the same program with rows in one window, or none does. */
+export function sameSharedShader2D(a: PackedSharedShader2D | undefined, b: PackedSharedShader2D | undefined): boolean;
 /**
  * Backing coordinates stay backing coordinates until the fixed vertex shader. A draw whose geometry was kept
  * from the last frame takes the rows kept with it, once the charges recorded with those rows fit: the rows of
@@ -7771,6 +8401,7 @@ declare module '__egret_types_egret3d__/packages/engine/dist/web/shared/sharedSu
 import type { PreparedSharedFrame2D } from '__egret_types_egret3d__/packages/engine/dist/rendering/prepareSharedDraws2D.d.ts';
 import type { SharedPageCopyDiagnostics2D } from '__egret_types_egret3d__/packages/engine/dist/rendering/sharedColor2D.d.ts';
 import type { ProjectionPlan2D } from '__egret_types_egret3d__/packages/engine/dist/web/shared/imageProjections2D.d.ts';
+import type { SharedPageNeed2D, SharedPagePlan2D } from '__egret_types_egret3d__/packages/engine/dist/web/shared/sharedPageResidency2D.d.ts';
 /** Private logical limits; native capabilities remain in each concrete wrapper. */
 export interface SharedStorageLimits2D {
     readonly maxUploadBytes: number;
@@ -7778,21 +8409,16 @@ export interface SharedStorageLimits2D {
     readonly maxPendingFrames: number;
     readonly maxReadbackBytes: number;
     readonly maxPendingGeometryBytes: number;
-    /** Absent in a caller that predates the option: the profile's own 64 MiB. */
-    readonly maxFramePageBytes?: number;
 }
 const hints: {
     color: string;
     upload: string;
     readback: string;
-    canonical: string;
     'pending-frames': string;
     'pending-upload': string;
     'pending-readback': string;
-    'pending-pages': string;
     'pending-geometry': string;
     'pending-color': string;
-    'pending-canonical': string;
 };
 function budgetDetails(prepared: PreparedSharedFrame2D, reason: keyof typeof hints, requested: number, limit: number): Readonly<{
     reason: "pending-frames";
@@ -7803,7 +8429,7 @@ function budgetDetails(prepared: PreparedSharedFrame2D, reason: keyof typeof hin
     requestedFrames: number;
     limitFrames: number;
 }> | Readonly<{
-    reason: "canonical" | "color" | "pending-canonical" | "pending-color" | "pending-geometry" | "pending-pages" | "pending-readback" | "pending-upload" | "readback" | "upload";
+    reason: "color" | "pending-color" | "pending-geometry" | "pending-readback" | "pending-upload" | "readback" | "upload";
     width: number;
     height: number;
     depth: number;
@@ -7848,11 +8474,37 @@ export interface SharedSubmissionStorage2D extends SharedStoragePlan2D {
 export function planSharedStorageFees2D(prepared: PreparedSharedFrame2D, options: SharedStorageLimits2D): SharedStorageFees2D;
 /** No allocator or callback is accepted; the caller supplies its already computed layout. */
 export function withSharedReadbackLayout2D(fees: SharedStorageFees2D, layout: SharedReadbackLayout2D): SharedStoragePlan2D;
-export function checkSharedCapacity2D(storage: SharedStoragePlan2D, owner: SharedOwnerSnapshot2D, canonicalBytes?: number, sourceCopy?: number): void;
-/** Only current READY identities authorize omitted whole-page copies. */
-export function materializeSharedPages2D(storage: SharedSubmissionStorage2D, cold: ReadonlySet<number>, owner: SharedOwnerSnapshot2D, diagnostics?: SharedPageCopyDiagnostics2D): {
+/**
+ * The bytes of pages are no part of these: a frame that waits on them would wait on pages it draws again and never
+ * uploads. A Host lets pages go to make room, and draws without those the device refuses.
+ */
+export function checkSharedCapacity2D(storage: SharedStoragePlan2D, owner: SharedOwnerSnapshot2D): void;
+/**
+ * What the draws and masks of a frame ask of the residence of a Host: each page they sample, once, and each image of
+ * data, which is in a frame only for the shaders that read it. `sampled` may name pages the shaders read beside those.
+ */
+export function sharedPageNeeds2D(storage: SharedSubmissionStorage2D, sampled: Iterable<number | undefined>): SharedPageNeed2D[];
+/**
+ * Writes the rows of the region table again for pages the device had no room for: a region of a page held at half
+ * its size is read at half its place and size, and one of a page left out reads a page of one transparent texel. The
+ * vertices, blocks and batches of the frame stay as they are, since a draw scales its coordinates by its row.
+ */
+export function substituteSharedRegions2D(rows: Uint32Array<ArrayBuffer>, frame: PreparedSharedFrame2D['frame'], plan: Pick<SharedPagePlan2D<object>, 'hits' | 'made' | 'missing'>): void;
+/** An image that keeps no pixels of its own and could not be read again. */
+export interface UnreadSharedPage2D {
+    readonly index: number;
+    readonly cause: unknown;
+}
+/**
+ * Converts the pages a frame has to upload; the residence of the Host says which. Each is read once. One that keeps
+ * no pixels and cannot be read again is told of in `unread`, and the frame is drawn without it.
+ */
+export function materializeSharedPages2D(storage: SharedSubmissionStorage2D, cold: {
+    readonly has: (index: number) => boolean;
+}, diagnostics?: SharedPageCopyDiagnostics2D): {
     projections: (Uint8Array<ArrayBuffer> | undefined)[];
     canonicalBytes: number;
+    unread: readonly UnreadSharedPage2D[];
 };
 export {};
 }
@@ -7908,6 +8560,18 @@ export function sharedPageLevelLayout2D(width: number, height: number, levels: n
 }[];
 /** The bytes of a page with `levels` levels: the page's own, then those of each smaller copy after it. */
 export function sharedPageChainBytes2D(width: number, height: number, levels: number): number;
+/**
+ * The bytes of a converted page at half its width and height, with the smaller copies after it when the page has
+ * them: what a Host holds of a page its device has no room for. The half is the page's own first smaller copy.
+ */
+export function halveSharedPagePixels(pixels: Uint8Array<ArrayBuffer>, width: number, height: number, levels: number): Uint8Array<ArrayBuffer>;
+/** The size and the levels of a page at half its width and height, or undefined for one that is not halved. */
+export function sharedHalfPage2D(image: ImageData2D | CompressedImageData2D, levels: number): {
+    readonly width: number;
+    readonly height: number;
+    readonly levels: number;
+    readonly bytes: number;
+} | undefined;
 /** Plain Host-owned observation only; no allocator, callback or resource authority. */
 export interface SharedPageCopyDiagnostics2D {
     canonicalBytes: number;
@@ -7917,11 +8581,34 @@ export interface SharedPageCopyDiagnostics2D {
     highTemporaryBytes: number;
     saturated: boolean;
 }
+/** Converts rows of straight pixels to those of a page, where they are. */
+export function premultiplySharedRows(rows: Uint8Array<ArrayBuffer>): void;
+interface Region2D {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+}
+type Changes = (image: object, since: number) => {
+    readonly version: number;
+    readonly rects: readonly Region2D[] | undefined;
+} | undefined;
+/** Bytes an image keeps in memory: none for one that reads its pixels again when they are asked for. */
+export const sharedPageSourceBytes: (image: ImageData2D | CompressedImageData2D) => number;
+/** What was written to an image since a version of it; undefined for one whose pixels never change. */
+export function sharedPageChanges(image: object, since: number): ReturnType<Changes>;
+/** The converted pixels of one rectangle of a writable image, whose pixels are in memory. */
+export function copySharedPageRegion(image: ImageData2D, { x, y, width, height }: Region2D, encoding: 'page' | 'data'): Uint8Array<ArrayBuffer>;
+/** Whole rows of a page of one level, converted, or undefined for an image whose pixels are read whole. */
+export function copySharedPageRows(image: ImageData2D, y: number, rows: number): Uint8Array<ArrayBuffer> | undefined;
 /**
- * One actual source copy and one tight canonical output; callers reserve that peak first. A compressed page is
- * already in the page's colours: its blocks are copied as they are, and it has one level.
+ * The bytes a Host uploads for a page: a copy of its pixels, converted where they lie, and each smaller copy after
+ * them when the page has levels, for which the copy is held beside the whole page while it is moved. A compressed
+ * page is already in the page's colours: its blocks are copied as they are, and it has one level. So are the bytes of
+ * an image held as `data`.
  */
-export function copySharedPagePixels(image: ImageData2D | CompressedImageData2D, diagnostics?: SharedPageCopyDiagnostics2D, levels?: number): Uint8Array<ArrayBuffer>;
+export function copySharedPagePixels(image: ImageData2D | CompressedImageData2D, diagnostics?: SharedPageCopyDiagnostics2D, levels?: number, encoding?: 'page' | 'data'): Uint8Array<ArrayBuffer>;
+export {};
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/web/shared/imageProjections2D.d.ts' {
 import type { CompressedImageData2D, ImageData2D, TextureRegion2D } from '__egret_types_egret3d__/packages/contracts/dist/index.d.ts';
@@ -7932,6 +8619,8 @@ export interface ProjectionView2D {
     readonly byteLength: number;
     /** Levels uploaded: 1, or the page and each smaller copy of it. `byteLength` counts them all. Absent is 1. */
     readonly levels?: number;
+    /** How the texture holds the image. Absent is `'page'`. */
+    readonly encoding?: 'page' | 'data';
 }
 export interface ProjectionPlan2D {
     readonly views: readonly ProjectionView2D[];
@@ -7940,9 +8629,315 @@ export interface ProjectionPlan2D {
     readonly scratchBytes: number;
 }
 }
+declare module '__egret_types_egret3d__/packages/engine/dist/web/shared/sharedPageResidency2D.d.ts' {
+/** How the bytes of a source are held: as the premultiplied page every draw samples, or as they are given. */
+export type SharedPageEncoding2D = 'page' | 'data';
+/**
+ * A page is planned as `converting`, `uploading` once its texture exists, `submitted` once a frame that wrote it is
+ * submitted, when other frames may draw it, and `ready` once that frame has finished. `evicted` pages are no longer
+ * found and wait for the last frame that draws them. A `failed` page never had a texture.
+ */
+export type SharedPageState2D = 'converting' | 'uploading' | 'submitted' | 'ready' | 'evicted' | 'failed';
+/** How much of a page a device had room for: all of it, half its width and height, or nothing. */
+export type SharedPageGrade2D = 'whole' | 'half' | 'none';
+/** One page a frame draws from. `halfBytes` is what it costs at half its size, 0 for one that has no half. */
+export interface SharedPageNeed2D {
+    readonly index: number;
+    readonly source: object;
+    readonly encoding: SharedPageEncoding2D;
+    /** Levels the texture has to hold: 1, or the page and each smaller copy of it. */
+    readonly levels: number;
+    readonly bytes: number;
+    readonly halfBytes: number;
+}
+/** One texture of a page. Its Host reads it and writes `resource`; everything else is written here alone. */
+export interface SharedPageEntry2D<R extends object> {
+    readonly encoding: SharedPageEncoding2D;
+    readonly levels: number;
+    readonly grade: 'whole' | 'half';
+    /** What the texture is charged, with its smaller copies: bytes of texels or of compressed blocks. */
+    readonly bytes: number;
+    readonly state: SharedPageState2D;
+    /** Frames that draw it and have not finished. */
+    readonly pins: number;
+    resource: R | undefined;
+    /** Which version of an image whose pixels change the texture shows. */
+    version: number;
+}
+/** What a frame takes from the residence and what it has to upload, by the index of the page in the frame. */
+export interface SharedPagePlan2D<R extends object> {
+    readonly hits: ReadonlyMap<number, SharedPageEntry2D<R>>;
+    /** Pages to make for this frame, `whole` or `half` as their grade says. */
+    readonly made: ReadonlyMap<number, SharedPageEntry2D<R>>;
+    /** Pages the device has no room for at all: their draws are left out. */
+    readonly missing: ReadonlySet<number>;
+    /** Textures of lesser grade that stand for pages while the frame tries to make those again. */
+    readonly standins: ReadonlyMap<number, SharedPageEntry2D<R>>;
+    /**
+     * A page to make beside those the frame draws from, for a Host that learns only after a frame whether the device
+     * had room: the page the device refused before, whole again, or at half its size when it was left out. The frame
+     * draws what stood for it until now.
+     */
+    readonly trial: {
+        readonly index: number;
+        readonly entry: SharedPageEntry2D<R>;
+    } | undefined;
+    /** Pages not in use that make room. */
+    readonly victims: readonly SharedPageEntry2D<R>[];
+}
+export interface SharedPageResidencyOptions2D<R extends object> {
+    /** A limit the developer gave: the ready pages never pass it. Without one the budget is automatic. */
+    readonly readyBytes?: number | undefined;
+    /** What the automatic budget starts at. */
+    readonly budgetBytes?: number | undefined;
+    /** Whether the Host learns only after a frame that the device had no room for a texture of it. */
+    readonly answersLater?: boolean | undefined;
+    /** Told of each entry that is no longer found, before any texture of it is deleted. Metadata work only. */
+    readonly detached?: ((entry: SharedPageEntry2D<R>) => void) | undefined;
+}
+/** Each number answers a question of its own; none stands in for another. */
+export interface SharedPageResidencyStatus2D {
+    /** What pages not in use may fill beside those in use, now: at most the developer's limit when there is one. */
+    readonly budgetBytes: number;
+    /** What the device was found to hold at most, or undefined while it has refused nothing. */
+    readonly ceilingBytes: number | undefined;
+    /** Pages the last frame drew from. */
+    readonly workingBytes: number;
+    /** The most any of the last 120 frames drew from. */
+    readonly peakWorkingBytes: number;
+    /** Pages the last frame had to make. */
+    readonly madeBytes: number;
+    /** Textures that exist, whatever their state. */
+    readonly allocatedBytes: number;
+    /** Textures begun frames have yet to make. */
+    readonly reservedBytes: number;
+    /** Textures no longer found, waiting for the last frame that draws them. */
+    readonly releasingBytes: number;
+    readonly readyBytes: number;
+    readonly readyEntries: number;
+    readonly pinnedReadyBytes: number;
+    readonly pinnedReadyEntries: number;
+    /** Pages found and pages made, over all frames. */
+    readonly hits: number;
+    readonly misses: number;
+    /** Pages uploaded before a frame drew them. */
+    readonly prepared: number;
+    readonly evictions: number;
+    /** Pages uploaded again within 300 frames of being let go. */
+    readonly returns: number;
+    /** Times the device had no room for a page. */
+    readonly refusals: number;
+    /** Pages of the last frame drawn at half size, and those left out. */
+    readonly halved: number;
+    readonly missing: number;
+}
+/** The most a developer may give for the pages of one frame, and for those kept ready. */
+export const SHARED_PAGE_LIMITS_2D: Readonly<{
+    maxFramePageBytes: number;
+    maxReadyPageBytes: number;
+}>;
+/** What the automatic budget starts at. */
+export const SHARED_PAGE_BUDGET_2D: number;
+/**
+ * What it starts at on a device with this many GiB of memory, where that is told. It is what stays for the next scene,
+ * never what a frame may draw from, so it changes no picture.
+ */
+export const sharedPageBudget2D: (memory: number | undefined) => number;
+/** The pages of one Host, over all its context or device generations. */
+export class SharedPageResidency2D<R extends object> {
+    private readonly readyLimit;
+    private readonly answersLater;
+    private readonly detached;
+    private epoch;
+    private slots;
+    private oldest;
+    private newest;
+    private readonly startBudget;
+    private budget;
+    private ceiling;
+    /** The frame a ceiling that has given no trouble is raised in, and how long the next one waits. */
+    private quietAt;
+    private quietWait;
+    /** The frame the ceiling may be raised from, how long the next one that proves too high holds, and the last raise. */
+    private raiseAt;
+    private raiseWait;
+    private raisedAt;
+    private readonly recent;
+    /** Pages another texture of theirs took the place of, which nothing draws: the next frame to finish gives them. */
+    private readonly replaced;
+    private revision;
+    private frame;
+    private generationFrame;
+    /** The latest frame when pages were last let go for want of memory, until a later frame is drawn. */
+    private relievedAt;
+    private retryAt;
+    private retryWait;
+    private soon;
+    private soonSince;
+    private entries;
+    private allocatedBytes;
+    private reservedBytes;
+    private releasing;
+    private readyBytes;
+    private readyEntries;
+    private pinnedBytes;
+    private pinnedEntries;
+    private working;
+    private hits;
+    private misses;
+    private preparedPages;
+    private madeBytes;
+    /** Every image that was asked for and may still be in memory. Those that are gone are dropped as the list doubles. */
+    private known;
+    private readonly isKnown;
+    private knownLimit;
+    private awaitedBytes;
+    private awaitedUntil;
+    private evictions;
+    private returns;
+    private refusals;
+    private halved;
+    private missing;
+    constructor(options?: SharedPageResidencyOptions2D<R>);
+    /** What pages may fill while frames draw from `working` bytes, on a device that has refused nothing. */
+    private wanted;
+    /** What they may fill on this one. A limit the developer gave does not make a device hold it. */
+    private allowance;
+    private slot;
+    private entry;
+    /**
+     * What a frame that draws from these pages finds, makes and lets go. It changes nothing; `begin` does, and only
+     * while nothing else has. With `borrow` false only ready pages are found, not those of a frame that has not finished,
+     * and a Host that is answered later tries no page again.
+     */
+    plan(needs: readonly SharedPageNeed2D[], borrow?: boolean): SharedPagePlan2D<R>;
+    /**
+     * The image of a page this plan makes could not be read: what is held of it is drawn, or its draws are left out,
+     * and it is asked again some frames later. Called before `begin`; the plan stays current.
+     */
+    unread(input: SharedPagePlan2D<R>, index: number): void;
+    /** Whether nothing has changed since `plan` was made. */
+    isCurrent(plan: SharedPagePlan2D<R>): boolean;
+    /** Takes the plan: its pages are held for the frame, and its victims are no longer found. The Host deletes those. */
+    begin(input: SharedPagePlan2D<R>): void;
+    private countShort;
+    private cameBack;
+    private raiseCeiling;
+    /**
+     * Nothing went wrong for a long while. Memory another program held may be free again: a little more is kept, until
+     * the device refuses again or the ceiling is past anything the budget asks for.
+     */
+    private easeCeiling;
+    private pin;
+    /** Takes one frame's hold off a page; true when the page is no longer found and nothing draws it. */
+    private unpin;
+    private append;
+    private unlink;
+    private list;
+    private unlist;
+    /** Whether a frame would have to upload the page whole, and it could be uploaded before. */
+    lacks({ source, encoding, levels }: SharedPageNeed2D): boolean;
+    /** Nothing waits for the page any more. */
+    private arrived;
+    /**
+     * Takes room for a page to upload before a frame draws it. `held` when it is there already, `full` when there is
+     * no room it may take: a page nobody asked for takes only that of pages no frame drew lately; one that is `awaited`
+     * that of any page not in use, and more than the budget, as the scene it is for would.
+     */
+    prepare(need: SharedPageNeed2D, awaited: boolean): 'held' | 'full' | {
+        readonly entry: SharedPageEntry2D<R>;
+        readonly victims: readonly SharedPageEntry2D<R>[];
+    };
+    /** Its texture exists. */
+    prepared(input: SharedPageEntry2D<R>, resource: R): void;
+    /** It is written: frames find it. False when the page was made meanwhile, and the Host deletes this one. */
+    finishPreparation(input: SharedPageEntry2D<R>, awaited: boolean): boolean;
+    /** It is not uploaded after all. Returns whether there is a texture for the Host to delete. */
+    abandonPreparation(input: SharedPageEntry2D<R>): boolean;
+    /** The device had no room for a page nobody draws yet. The page is asked for again by the frame that does. */
+    refusePreparation(): void;
+    /** Nobody waits for the page of this image any more: it stays as long as any other. */
+    forgo(source: object): void;
+    private await;
+    /** The page is no longer found. Its texture stays until the Host says it is deleted. */
+    private detach;
+    /** The texture of a page this frame makes exists, and is charged until it is `deleted` or `withdrawn`. */
+    allocated(input: SharedPagePlan2D<R>, made: SharedPageEntry2D<R>, resource: R): void;
+    /** Its texture was deleted because the device had no room; the page may be made again for the same frame. */
+    withdrawn(input: SharedPagePlan2D<R>, made: SharedPageEntry2D<R>): void;
+    /**
+     * The device had no room for a page this frame makes, and its texture is withdrawn. Returns what stands for the page
+     * now: the smaller texture already held, `half` when the same entry is to be made at half its size, or `none` when
+     * its draws are left out.
+     */
+    refuse(input: SharedPagePlan2D<R>, index: number): 'standin' | 'half' | 'none';
+    /** The device had no room for the page on trial, and its texture is withdrawn. */
+    refuseTrial(input: SharedPagePlan2D<R>): void;
+    /**
+     * The device ran out of memory somewhere in this frame, and there is no telling what was too much: a page, or a
+     * target or buffer beside the pages, which may all have been held already. A page tried again is taken for it.
+     * Otherwise the largest pages are made smaller from the next frame on, until a quarter of what the frame draws from
+     * is saved, and once none can be smaller the largest are left out. Returns whether there was a page to give up.
+     */
+    refuseLargest(input: SharedPagePlan2D<R>): boolean;
+    private giveUp;
+    /**
+     * Lets the largest page the frame draws whole go when the frame ends, to be made at half its size by the next one.
+     * Returns the bytes that saves, or 0 when no page of the frame can be smaller.
+     */
+    private shrinkLargest;
+    private wasRefused;
+    /** The page is not made after all. */
+    private abandon;
+    /** Every page this frame makes is written and in the order of the device: other frames may draw them. */
+    submitted(input: SharedPagePlan2D<R>): void;
+    private publish;
+    /**
+     * The frame has finished, or never will. With `kept` its pages are ready, as far as a developer's limit has room;
+     * without, those it made are gone. Returns every page no longer found that nothing draws any more: the Host deletes
+     * their textures.
+     */
+    finish(input: SharedPagePlan2D<R>, kept: boolean): SharedPageEntry2D<R>[];
+    /** The texture of a page no longer found is deleted. One whose deletion is not known to have worked stays charged. */
+    deleted(input: SharedPageEntry2D<R>): void;
+    /**
+     * The device ran out of memory, or the system asks for some back: what it holds from now on is held against what
+     * it held then. Returns every page not in use, which the Host deletes. None of them has come back too soon.
+     */
+    relieve(): SharedPageEntry2D<R>[];
+    /**
+     * The system wants memory back, or with `pressed` false the page went out of view: what no frame has drawn lately
+     * goes, the oldest first, and what the last frames drew stays, so that the next one uploads nothing. Pressure also
+     * lowers what is kept from now on. Returns the pages the Host deletes.
+     */
+    shrink(pressed: boolean): SharedPageEntry2D<R>[];
+    /**
+     * Whether room was made since the last frame that was drawn, and before this one was planned. Refused all the same,
+     * a frame is not helped by making room again: its pages must be fewer or smaller.
+     */
+    wasRelieved(plan: SharedPagePlan2D<R>): boolean;
+    /** Lets every ready page go, those of frames not finished too, for a Host that ends: it deletes what this returns. */
+    release(): SharedPageEntry2D<R>[];
+    private takeReady;
+    /**
+     * The context or device is gone, and every texture with it: `clear` follows. What was learned of the device stays,
+     * and one lost soon after it was made, while it held much, is taken to have run out of memory.
+     */
+    noteLoss(): void;
+    private lowerCeiling;
+    /** Forgets every page. What becomes of the frames begun before changes nothing here. */
+    clear(): void;
+    /** Every ready page, the one drawn longest ago first. */
+    ready(): IterableIterator<SharedPageEntry2D<R>>;
+    /** The images that were asked for and are still in memory. */
+    sources(): Generator<object>;
+    status(): SharedPageResidencyStatus2D;
+}
+}
 declare module '__egret_types_egret3d__/packages/engine/dist/web/webgl2/webgl2Types.d.ts' {
-import type { CompressedImageFormat2D, SharedRenderFrame2D, SharedRenderHostAdapter } from '__egret_types_egret3d__/packages/contracts/dist/index.d.ts';
-import type { SharedDeviceSessionStatus, SharedHostResourceStatus } from '__egret_types_egret3d__/packages/engine/dist/web/shared/sharedDeviceSession.d.ts';
+import type { CompressedImageData2D, CompressedImageFormat2D, ImageData2D, SharedRenderFrame2D, SharedRenderHostAdapter } from '__egret_types_egret3d__/packages/contracts/dist/index.d.ts';
+import type { SharedImagePreparation } from '__egret_types_egret3d__/packages/engine/dist/web/shared/pagePreparation2D.d.ts';
+import type { SharedDeviceSessionStatus, SharedHostResourceStatus, SharedTextureStatus } from '__egret_types_egret3d__/packages/engine/dist/web/shared/sharedDeviceSession.d.ts';
 import type { SharedFrameUpload, SharedFrameUploadOptions } from '__egret_types_egret3d__/packages/engine/dist/web/shared/sharedFrameUpload.d.ts';
 /** Cache decisions, freshly packed vertex rows and planned 2D batches for one frame. */
 interface SharedPreparationSample2D {
@@ -7961,7 +8956,7 @@ interface SharedPreparationSample2D {
 /** Where a WebGL2 host is: new, starting, active, lost, restoring, stopped, failed, closing or closed. */
 export type WebGL2HostState = 'new' | 'starting' | 'active' | 'lost' | 'restoring' | 'stopped' | 'failed' | 'closing' | 'closed';
 /** What went wrong in a WebGL2 host. */
-export type WebGL2HostErrorCode = 'WEBGL2_OPTIONS_INVALID' | 'WEBGL2_CONTEXT_UNAVAILABLE' | 'WEBGL2_CONTEXT_ATTRIBUTES_UNSUPPORTED' | 'WEBGL2_FORMAT_UNSUPPORTED' | 'WEBGL2_START_FAILED' | 'WEBGL2_START_CANCELLED' | 'WEBGL2_NOT_STARTED' | 'WEBGL2_STOPPED' | 'WEBGL2_CLOSED' | 'WEBGL2_FAILED' | 'WEBGL2_REENTRANT' | 'WEBGL2_FRAME_PROFILE_UNSUPPORTED' | 'WEBGL2_FRAME_INVALID' | 'WEBGL2_BACKING_LIMIT' | 'WEBGL2_GEOMETRY_RANGE' | 'WEBGL2_PRECISION_UNSUPPORTED' | 'WEBGL2_FRAME_BUDGET' | 'WEBGL2_BACKPRESSURE' | 'WEBGL2_CONTEXT_LIMIT' | 'WEBGL2_SERIAL_EXHAUSTED' | 'WEBGL2_GENERATION_EXHAUSTED' | 'WEBGL2_RENDER_FAILED' | 'WEBGL2_VALIDATION' | 'WEBGL2_OUT_OF_MEMORY' | 'WEBGL2_CONTEXT_LOST' | 'WEBGL2_CONTEXT_RESTORING' | 'WEBGL2_RESTORE_FAILED' | 'WEBGL2_RESTORE_TIMEOUT' | 'WEBGL2_READBACK_DISABLED' | 'WEBGL2_READBACK_PENDING' | 'WEBGL2_READBACK_FAILED' | 'WEBGL2_SYNC_FAILED' | 'WEBGL2_SYNC_TIMEOUT' | 'WEBGL2_DIAGNOSTIC_CALLBACK_FAILED' | 'WEBGL2_CLOSE_UNSAFE' | 'WEBGL2_UPLOAD_INVALID' | 'WEBGL2_UPLOAD_OPTIONS_INVALID' | 'WEBGL2_UPLOAD_NOT_READY' | 'WEBGL2_UPLOAD_USED' | 'WEBGL2_UPLOAD_DISPOSED' | 'WEBGL2_UPLOAD_ABORTED' | 'WEBGL2_UPLOAD_EXPIRED' | 'WEBGL2_UPLOAD_STALE' | 'WEBGL2_LAYER_EFFECT_INVALID' | 'WEBGL2_LAYER_INVALID' | 'WEBGL2_LAYER_BUDGET' | 'WEBGL2_LAYER_NOT_READY' | 'WEBGL2_LAYER_PENDING' | 'WEBGL2_LAYER_DISPOSED';
+export type WebGL2HostErrorCode = 'WEBGL2_OPTIONS_INVALID' | 'WEBGL2_CONTEXT_UNAVAILABLE' | 'WEBGL2_CONTEXT_ATTRIBUTES_UNSUPPORTED' | 'WEBGL2_FORMAT_UNSUPPORTED' | 'WEBGL2_START_FAILED' | 'WEBGL2_START_CANCELLED' | 'WEBGL2_NOT_STARTED' | 'WEBGL2_STOPPED' | 'WEBGL2_CLOSED' | 'WEBGL2_FAILED' | 'WEBGL2_REENTRANT' | 'WEBGL2_FRAME_PROFILE_UNSUPPORTED' | 'WEBGL2_FRAME_INVALID' | 'WEBGL2_BACKING_LIMIT' | 'WEBGL2_GEOMETRY_RANGE' | 'WEBGL2_PRECISION_UNSUPPORTED' | 'WEBGL2_FRAME_BUDGET' | 'WEBGL2_BACKPRESSURE' | 'WEBGL2_CONTEXT_LIMIT' | 'WEBGL2_SERIAL_EXHAUSTED' | 'WEBGL2_GENERATION_EXHAUSTED' | 'WEBGL2_RENDER_FAILED' | 'WEBGL2_VALIDATION' | 'WEBGL2_OUT_OF_MEMORY' | 'WEBGL2_IMAGE_UNREADABLE' | 'WEBGL2_CONTEXT_LOST' | 'WEBGL2_CONTEXT_RESTORING' | 'WEBGL2_RESTORE_FAILED' | 'WEBGL2_RESTORE_TIMEOUT' | 'WEBGL2_READBACK_DISABLED' | 'WEBGL2_READBACK_PENDING' | 'WEBGL2_READBACK_FAILED' | 'WEBGL2_SYNC_FAILED' | 'WEBGL2_SYNC_TIMEOUT' | 'WEBGL2_DIAGNOSTIC_CALLBACK_FAILED' | 'WEBGL2_CLOSE_UNSAFE' | 'WEBGL2_UPLOAD_INVALID' | 'WEBGL2_UPLOAD_OPTIONS_INVALID' | 'WEBGL2_UPLOAD_NOT_READY' | 'WEBGL2_UPLOAD_USED' | 'WEBGL2_UPLOAD_DISPOSED' | 'WEBGL2_UPLOAD_ABORTED' | 'WEBGL2_UPLOAD_EXPIRED' | 'WEBGL2_UPLOAD_STALE' | 'WEBGL2_LAYER_EFFECT_INVALID' | 'WEBGL2_LAYER_INVALID' | 'WEBGL2_LAYER_BUDGET' | 'WEBGL2_LAYER_NOT_READY' | 'WEBGL2_LAYER_PENDING' | 'WEBGL2_LAYER_DISPOSED';
 /** A failure of a WebGL2 host: its code, the frame and context generation it happened at, the phase, and its cause. */
 export interface WebGL2HostFailure {
     readonly code: WebGL2HostErrorCode;
@@ -8022,7 +9017,10 @@ export interface SharedWebGL2HostStatus {
 /** A layer drawn once and kept on the GPU: update it, or dispose of it. */
 export interface SharedWebGL2Layer2D {
     readonly state: 'empty' | 'ready' | 'stale' | 'disposed';
-    /** Bake a transparent Engine capture. The current revision remains usable until the replacement completes. */
+    /**
+     * Bake a transparent Engine capture. The current revision remains usable until the replacement completes, and stays
+     * when the bake fails, as it does with `WEBGL2_OUT_OF_MEMORY` when the device has no room for one of its pictures.
+     */
     update(frame: SharedRenderFrame2D): Promise<void>;
     dispose(): void;
 }
@@ -8105,6 +9103,19 @@ export interface SharedWebGL2Host extends SharedRenderHostAdapter {
      * empty while the host is not active, and after it closes.
      */
     readonly compressedPageFormats?: readonly CompressedImageFormat2D[];
+    /**
+     * Uploads images before a frame draws them, a few milliseconds at a time between frames. Resolves with `true` once
+     * all are on the device, and with `false` when some are not, for want of room or because the host ended: those are
+     * uploaded by the frame that draws them. `mipmaps` prepares their smaller copies too, for a material that samples
+     * them. With `ahead` nobody waits: they are uploaded when there is idle time and room to spare.
+     */
+    prepareSharedImages?(images: readonly (ImageData2D | CompressedImageData2D)[], options?: SharedImagePreparation): Promise<boolean>;
+    /**
+     * Lets the picture on the screen stay for up to `waitMs` when one frame brings more than 64 MiB of new images: such
+     * a frame is refused with `WEBGL2_BACKPRESSURE`, some of its images are uploaded, and the caller asks for the frame
+     * again at the next beat. Zero, as at the start, draws each frame at once. A frame to be read back is never held.
+     */
+    holdLargeFrames?(waitMs: number): void;
     start(): Promise<void>;
     stop(): void;
     close(): Promise<void>;
@@ -8113,6 +9124,8 @@ export interface SharedWebGL2Host extends SharedRenderHostAdapter {
     requestReadback(): Promise<SharedWebGL2Readback>;
     getStatus(): WebGL2HostStatus;
     getSharedStatus(): SharedWebGL2HostStatus;
+    /** Where the memory of 2D images is, and how the device's part of it is kept. */
+    getTextureStatus?(): SharedTextureStatus;
     /** Draw calls of the last frame drawn: its batches, a pass for each effect, kept layers and the copy to the canvas. */
     getFrameDrawCalls(): number;
     /** Enable shared 2D preparation counts. Read the last completed ordinary batch plan, if any. */
@@ -8131,69 +9144,155 @@ export interface SharedLayerWebGL2Host extends SharedWebGL2Host {
 }
 export {};
 }
-declare module '__egret_types_egret3d__/packages/engine/dist/web/shared/sharedDeviceSession.d.ts' {
-/** Shared Host lifecycle metadata. Native ownership remains in each Host. */
-export type SharedDeviceSessionState = 'new' | 'starting' | 'ready' | 'stopped' | 'lost' | 'restoring' | 'failed' | 'closing' | 'closed';
-/** A frozen observation of one Host, with historical and current failures separate. */
-export interface SharedDeviceSessionStatus<Failure> {
-    readonly state: SharedDeviceSessionState;
-    readonly generation: number;
-    readonly attempt: number;
-    readonly firstFailure: Failure | null;
-    readonly generationFailure: Failure | null;
+declare module '__egret_types_egret3d__/packages/engine/dist/web/shared/pagePreparation2D.d.ts' {
+import type { CompressedImageData2D, ImageData2D } from '__egret_types_egret3d__/packages/contracts/dist/index.d.ts';
+import type { SharedTextureStatus } from '__egret_types_egret3d__/packages/engine/dist/web/shared/sharedDeviceSession.d.ts';
+import type { SharedPageEntry2D, SharedPageNeed2D, SharedPagePlan2D, SharedPageResidency2D } from '__egret_types_egret3d__/packages/engine/dist/web/shared/sharedPageResidency2D.d.ts';
+/** How a Host uploads images ahead: with their smaller copies, and only in time and room to spare. */
+export interface SharedImagePreparation {
+    readonly mipmaps?: boolean;
+    readonly ahead?: boolean;
 }
-/** Logical ownership gauges. Credits and overlapping subsets are not additive memory. */
-interface SharedHostResourceCurrent {
-    readonly pending: {
-        readonly frames: number;
-        readonly uploadCreditBytes: number;
-        readonly pageCreditBytes: number;
-        readonly readbackCreditBytes: number;
-        readonly geometryCreditBytes: number;
-        readonly colorCreditBytes: number;
-    };
-    readonly cpu: {
-        readonly canonicalBytes: number;
-        readonly scratchBytes: number;
-        readonly temporaryBytes: number;
-    };
-    readonly images: {
-        readonly readyBytes: number;
-        readonly readyEntries: number;
-        readonly pinnedReadyBytes: number;
-        readonly pinnedReadyEntries: number;
-        readonly allocatedLogicalBytes: number;
-        readonly reservedCreditBytes: number;
-    };
-    readonly reusable: {
-        readonly idleBytes: number;
-        readonly idleEntries: number;
-        readonly leasedBytes: number;
-        readonly leasedEntries: number;
-        readonly reservedBytes: number;
-        readonly reservedEntries: number;
-        readonly detachedBytes: number;
-        readonly detachedEntries: number;
-        readonly unknownBytes: number;
-        readonly unknownEntries: number;
-    };
-    readonly unknownNative: {
-        readonly knownLogicalBytes: number;
-        readonly objects: number;
-    };
+type PageImage = ImageData2D | CompressedImageData2D;
+/** Whole rows of one level of a page; of a compressed page, rows of blocks, each four rows of pixels high. */
+export interface PageRows2D {
+    readonly level: number;
+    readonly width: number;
+    /** Not zero for a rectangle of a page whose pixels were replaced. */
+    readonly x: number;
+    readonly y: number;
+    readonly height: number;
+    readonly bytesPerRow: number;
+    readonly data: Uint8Array<ArrayBuffer>;
 }
-/** Fresh immutable data; reads do no native work. Lifetime maxima may peak at different times. */
-export interface SharedHostResourceStatus {
-    readonly current: SharedHostResourceCurrent;
-    readonly highWater: SharedHostResourceCurrent;
-    readonly totals: {
-        readonly pageWriteCalls: number;
-        readonly pageWriteBytes: number;
-        readonly readyCapacityEvictions: number;
-    };
-    /** A saturated lifetime observation cannot prove an exact quantitative row. */
-    readonly saturated: boolean;
+/** What a Host does for its preparation. Nothing here is called while the Host makes a frame, but for `finish`. */
+export interface PagePreparationPort2D<R extends object> {
+    /** Whether the device samples this image at all. */
+    accepts(image: PageImage): boolean;
+    /** Before the first call of a turn, or of a frame, that touches the device. */
+    begin(): void;
+    /** Makes a texture for the page. Undefined when there was no room; `answer` when that is only known later. */
+    make(image: PageImage, size: {
+        readonly width: number;
+        readonly height: number;
+        readonly levels: number;
+    }, bytes: number): {
+        readonly resource: R;
+        readonly answer?: Promise<boolean>;
+    } | undefined;
+    write(resource: R, image: PageImage, rows: PageRows2D): void;
+    /** Whether the device still has no error to tell, asked once a page is written between frames. */
+    settled(): boolean;
+    /** Deletes the texture of a page that is no longer found. */
+    remove(entry: SharedPageEntry2D<R>): void;
+    /** There may be work again. */
+    wake(): void;
 }
+/** The images one Host uploads ahead. */
+export class PagePreparation2D<R extends object> {
+    private readonly residency;
+    private readonly port;
+    private readonly now;
+    private readonly tasks;
+    private readonly bySource;
+    /** When the picture on the screen began to stay for a frame, and when it may again. */
+    private heldSince;
+    private holdAgainAt;
+    /** The images nobody else waits for that it stays for. */
+    private readonly heldFor;
+    /** Bytes written in a millisecond, conversion included. */
+    private rate;
+    /** Bytes a frame wrote beside the pages it made: the rest of pages begun before it, and pixels replaced in others. */
+    private frameBytes;
+    constructor(residency: SharedPageResidency2D<R>, port: PagePreparationPort2D<R>, now: () => number);
+    /** Images not on the device yet, whether begun or not. */
+    get waiting(): number;
+    /** Where the memory of images is, with what the Host tells of its targets and of what it keeps for reuse. */
+    status(targets: number, idle: number): SharedTextureStatus;
+    /** Queues images. With `ahead` they wait for idle time and room, and nobody waits for them. */
+    add(images: readonly PageImage[], mipmaps: boolean, ahead: boolean): Promise<boolean>;
+    private queue;
+    private count;
+    private forget;
+    private end;
+    /** Lets go of what was written of a page, and tells nobody. */
+    private drop;
+    /** Whether anything waits for a call rather than for idle time. */
+    get isAwaited(): boolean;
+    /** Uploads for about `ms`. Returns whether there is more to do now. */
+    step(ms: number, awaitedOnly?: boolean): boolean;
+    private next;
+    /**
+     * A frame draws from these pages now. One that is partly written is finished at once, and one the device has not
+     * answered for is left to the frame.
+     */
+    finish(needs: readonly SharedPageNeed2D[]): void;
+    /**
+     * Whether a frame should wait, up to `waitMs`, because its new pages are more than one frame should send: some are
+     * sent now, and the frame that is asked for next sends more. The frame that is drawn at last sends the rest.
+     */
+    holds(needs: readonly SharedPageNeed2D[], waitMs: number): boolean;
+    /** Images a picture stayed for that this frame does not draw wait like any others: another scene is shown. */
+    private leave;
+    /** Returns false when the time is over or the device has to answer first. */
+    private advance;
+    /**
+     * The pages this frame draws whose pixels were replaced since they were sent: what was written is sent now, before the
+     * frame that shows it. The frames submitted already are drawn before the device takes these writes.
+     */
+    refresh(needs: readonly SharedPageNeed2D[], plan: SharedPagePlan2D<R>): void;
+    private update;
+    /** The next rows of a level, converted. */
+    private rows;
+    private refused;
+    /**
+     * The system wants memory back. What nobody asked for and is partly written is let go, and what a call waits for and
+     * is not begun is left to the frames that draw it.
+     */
+    giveUp(): void;
+    /** Every texture is gone with its context or device: what was begun begins again on the next one. */
+    restart(): void;
+    /** The Host ends. What was begun is deleted here: the device may be the application's, and live on. */
+    close(): void;
+}
+/** What the turns of a Host's preparation ask of it. */
+export interface PreparationHost {
+    /** Whether it can upload now, may later, or never again. */
+    state(): 'active' | 'waiting' | 'ended';
+    isBusy(): boolean;
+    isHidden(): boolean;
+    /** Runs the work as a turn of the Host, in which it makes no frame, and answers for what the work throws. */
+    turn(work: () => void): void;
+    later(run: () => void, ms: number): () => void;
+}
+/**
+ * When a Host uploads ahead, and for how long: once after each frame, for four milliseconds, or two where the game
+ * misses frames already; and for twelve at a time while no frame is drawn, as on a loading screen at rest.
+ */
+export class PreparationTurns<R extends object> {
+    private readonly pages;
+    private readonly host;
+    private readonly now;
+    private drawnAt;
+    private gap;
+    private pausedUntil;
+    private cancel;
+    constructor(pages: PagePreparation2D<R>, host: PreparationHost, now: () => number);
+    private get isDrawing();
+    /** A frame was handed to the device: the time until the next is idle. */
+    drawn(): void;
+    /** The Host can upload, for the first time or again. */
+    resume(): void;
+    /** Sees to it that a turn comes while images wait. */
+    schedule(ms?: number): void;
+    private run;
+    /** The system is short of memory: nothing is uploaded ahead for ten seconds, and nobody waits for it meanwhile. */
+    pause(): void;
+    /** The Host ends: whoever waits is told. */
+    stop(): void;
+}
+/** Whether images were given as a list of what a frame can draw. */
+export const arePageImages: (images: unknown) => images is readonly PageImage[];
 export {};
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/web/shared/sharedFrameUpload.d.ts' {
@@ -8221,6 +9320,37 @@ export interface SharedFrameUpload {
     dispose(): void;
 }
 export {};
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/shared/memoryPressure.d.ts' {
+/** How badly the system wants memory back. */
+export type MemoryPressureLevel = 'moderate' | 'critical';
+/** What a Host answers: a pressure level, or `hidden` when its page went out of view. */
+export type MemoryCall = MemoryPressureLevel | 'hidden';
+/**
+ * The memory of the device in GiB, as `navigator.deviceMemory` rounds it, or undefined where it is not told. A mini-game
+ * or native adapter gives its platform's number under the same name.
+ */
+export function readDeviceMemory(): number | undefined;
+/**
+ * Tells every Host of the page that the system wants memory back, as a native player or a mini-game does when its
+ * platform warns. `moderate` lets go of the textures no scene has drawn lately; `critical` also of the buffers and
+ * targets kept for reuse, and stops preparing pictures ahead for ten seconds. Both make a Host keep less from then on.
+ * What is drawn stays as it is. Another value does nothing.
+ */
+export function reportMemoryPressure(level: MemoryPressureLevel): void;
+/** Listens for a Host, from its start until it closes, for pressure and for its page going out of view. */
+export class MemoryWatch {
+    private readonly surface;
+    private readonly answer;
+    private readonly listener;
+    private readonly hidden;
+    private page;
+    constructor(surface: object, answer: (call: MemoryCall) => void);
+    open(): void;
+    close(): void;
+}
+/** The stronger of two calls a Host could not answer yet. */
+export const strongerCall: (a: MemoryCall | undefined, b: MemoryCall) => MemoryCall;
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/web/play/playText.d.ts' {
 import { Sprite } from '__egret_types_egret3d__/packages/engine/dist/index.d.ts';
@@ -10066,8 +11196,7 @@ export const formatCompact: typeof Shared.formatCompact;
 export const keyCap: typeof Shared.keyCap;
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/web/gestures.d.ts' {
-import { DisplayObject } from '__egret_types_egret3d__/packages/runtime/dist/index.d.ts';
-import type { Scope } from '__egret_types_egret3d__/packages/runtime/dist/index.d.ts';
+import { DisplayObject, Scope } from '__egret_types_egret3d__/packages/runtime/dist/index.d.ts';
 import { gameDragRuntime } from '__egret_types_egret3d__/packages/engine/dist/index.d.ts';
 import type { Engine } from '__egret_types_egret3d__/packages/engine/dist/index.d.ts';
 import type { PointerInput } from '__egret_types_egret3d__/packages/engine/dist/web/pointer.d.ts';
@@ -10128,7 +11257,7 @@ export interface GestureOptions {
     /** Stage units a second at the end of a drag that make it a swipe. 600 unless given. */
     readonly swipeSpeed?: number;
 }
-/** Recognized gestures of an object; ended with `dispose` or with its scope. */
+/** Recognized gestures of an object; ended with `dispose`, with its scope, or some time after the object has ended. */
 export interface Gestures {
     dispose(): void;
 }
@@ -19933,6 +21062,594 @@ export interface FontContentLoader {
     dispose(): void;
 }
 }
+declare module '__egret_types_egret3d__/packages/engine/dist/web/shader2d.d.ts' {
+export { compileShader2D, createShader2D } from '__egret_types_egret3d__/packages/engine/dist/web/shader2d/shader2D.d.ts';
+export { createShaderFilter2D, createShaderMaterial2D, prepareShaders2D } from '__egret_types_egret3d__/packages/engine/dist/web/shader2d/shaderMaterial2D.d.ts';
+export { CustomFilter } from '__egret_types_egret3d__/packages/engine/dist/web/shader2d/customFilter.d.ts';
+export type { CompiledShader2D, Shader2D, Shader2DOptions, ShaderMessage2D, ShaderReport2D } from '__egret_types_egret3d__/packages/engine/dist/web/shader2d/shader2D.d.ts';
+export type { ShaderFilter2D, ShaderFilterOptions2D, ShaderHost2D, ShaderMaterial2D, ShaderMaterialOptions2D, ShaderPicture2D } from '__egret_types_egret3d__/packages/engine/dist/web/shader2d/shaderMaterial2D.d.ts';
+export type { ShaderInput2D, ShaderParameter2D, ShaderParameterInput2D, ShaderTextureInput2D } from '__egret_types_egret3d__/packages/engine/dist/rendering/shader2d/shaderDescription2D.d.ts';
+export type { ShaderParameterType2D } from '__egret_types_egret3d__/packages/engine/dist/rendering/shader2d/shaderParameters2D.d.ts';
+export type { ObjectFilter2D, ObjectMaterial2D, ShaderValue2D } from '__egret_types_egret3d__/packages/runtime/dist/index.d.ts';
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/shader2d/shader2D.d.ts' {
+import type { EngineContext } from '__egret_types_egret3d__/packages/runtime/dist/index.d.ts';
+import type { SharedShader2D, SharedShaderFinding2D, SharedShaderTarget2D, SharedShaderText2D, SharedShaderTexture2D } from '__egret_types_egret3d__/packages/contracts/dist/index.d.ts';
+import type { ShaderDescription2D, ShaderInput2D, ShaderParameter2D } from '__egret_types_egret3d__/packages/engine/dist/rendering/shader2d/shaderDescription2D.d.ts';
+import type { ShaderLayout2D } from '__egret_types_egret3d__/packages/engine/dist/rendering/shader2d/shaderParameters2D.d.ts';
+import type { ReadShader2D } from '__egret_types_egret3d__/packages/engine/dist/web/shader2d/shaderCompiler.d.ts';
+/** One thing a shader's source or a driver has to say. Lines and columns count from 1; 0 is unknown. */
+export interface ShaderMessage2D {
+    readonly severity: 'error' | 'warning';
+    /** A code of the shader language, or `DRIVER` for the words of a graphics driver. */
+    readonly code: string;
+    readonly part: 'fragment' | 'vertex';
+    readonly line: number;
+    readonly column: number;
+    readonly length: number;
+    readonly text: string;
+    /** What to write instead; empty when the text says it. */
+    readonly fix: string;
+}
+export interface ShaderReport2D {
+    readonly name: string;
+    readonly state: 'ready' | 'failed';
+    readonly messages: readonly ShaderMessage2D[];
+}
+/**
+ * Texts a build tool translated ahead with `compileShader2D`. It belongs to one source and its declarations; with
+ * another source it is left aside and the source is translated when the game runs.
+ */
+export interface CompiledShader2D {
+    readonly format: 'egret.shader2d/1';
+    readonly key: string;
+    /** Vectors of four floats in a row of parameters, and where each parameter stands. */
+    readonly rowVectors: number;
+    readonly places: readonly (readonly [name: string, type: string, offset: number, size: number, columns: number])[];
+    readonly inputs: readonly string[];
+    readonly texts: Readonly<Partial<Record<SharedShaderTarget2D, {
+        readonly fragment: SharedShaderText2D;
+        readonly vertex?: SharedShaderText2D;
+    }>>>;
+}
+export interface Shader2DOptions extends ShaderInput2D {
+    readonly compiled?: CompiledShader2D;
+}
+/** A shader of `createShader2D`. It holds no GPU object: many materials, scopes and games may share one. */
+export interface Shader2D {
+    readonly name: string;
+    readonly uniforms: Readonly<Record<string, ShaderParameter2D>>;
+    /** `compiling` until the source is read; `failed` for a source with a mistake or one a device refused. */
+    readonly state: 'compiling' | 'ready' | 'failed';
+    readonly messages: readonly ShaderMessage2D[];
+    /** Settles, and never rejects, when the source is read. `prepareShaders2D` also waits for a Host. */
+    readonly ready: Promise<ShaderReport2D>;
+    /**
+     * Changes the functions while the game runs. Objects keep the program they have until the new one is read and every
+     * Host that drew with the old one has compiled it; when it fails they keep the old one and the report says why.
+     */
+    replaceSource(source: {
+        readonly fragment?: string;
+        readonly vertex?: string;
+    }): Promise<ShaderReport2D>;
+}
+type Compiler = typeof import('__egret_types_egret3d__/packages/engine/dist/web/shader2d/shaderCompiler.d.ts');
+/** What a program is made of, read now or translated ahead. */
+interface Content {
+    readonly key: string;
+    readonly layout: ShaderLayout2D;
+    readonly inputs: ReadonlySet<string>;
+    text(target: SharedShaderTarget2D, part: 'fragment' | 'vertex'): SharedShaderText2D | undefined;
+}
+/** What stays the same when the source changes. */
+export interface ShaderShape2D {
+    readonly name: string;
+    readonly alpha: 'straight' | 'premultiplied';
+    readonly legacy: boolean;
+    readonly reach: number;
+    readonly grid: readonly [number, number];
+    readonly textures: readonly SharedShaderTexture2D[];
+}
+export class Program implements SharedShader2D {
+    #private;
+    readonly drawing: 'direct' | 'offscreen';
+    readonly id: string;
+    readonly name: string;
+    readonly alpha: 'straight' | 'premultiplied';
+    readonly appliesTint: boolean;
+    readonly rowVectors: number;
+    readonly usesTime: boolean;
+    readonly usesLocal: boolean;
+    readonly usesScreen: boolean;
+    readonly vertex: boolean;
+    readonly reach: number;
+    readonly grid: readonly [number, number];
+    readonly textures: readonly SharedShaderTexture2D[];
+    failed: boolean;
+    readonly content: Content;
+    constructor(source: ShaderSource, content: Content, drawing: 'direct' | 'offscreen');
+    text(target: SharedShaderTarget2D, part?: 'fragment' | 'vertex'): SharedShaderText2D | undefined;
+    prepare(target: SharedShaderTarget2D): Promise<void>;
+    compiled(host: object): void;
+    report(_host: object, finding: SharedShaderFinding2D): void;
+}
+/** The program of a source now, the one before it while it is being replaced, and who has to be told of a failure. */
+export class ShaderSource {
+    #private;
+    readonly shape: ShaderShape2D;
+    private readonly read;
+    state: 'compiling' | 'ready' | 'failed';
+    messages: readonly ShaderMessage2D[];
+    ready: Promise<ShaderReport2D>;
+    constructor(shape: ShaderShape2D, read: (compiler: Compiler, upright: boolean) => ReadShader2D, key: string, compiled?: CompiledShader2D);
+    content(upright: boolean): Content | undefined;
+    program(drawing: 'direct' | 'offscreen', upright: boolean): Program | undefined;
+    drawnBy(host: object): void;
+    /** A driver refused a program: the words of the driver at the line of the author. */
+    refused(program: Program, finding: SharedShaderFinding2D): void;
+    seen(engine: EngineContext): void;
+    replace(key: string, read: (compiler: Compiler, upright: boolean) => ReadShader2D): Promise<ShaderReport2D>;
+}
+export function legacyKey(vertex: string, fragment: string): string;
+/** Runs a check of the shader language and gives its refusal the shape of the engine's errors. */
+export function admitted<T>(run: () => T): T;
+export function refuseInput(field: string, rule: string): never;
+interface ShaderInside {
+    readonly description: ShaderDescription2D;
+    readonly source: ShaderSource;
+}
+export function insideOf(shader: unknown): ShaderInside;
+/**
+ * Makes a shader from `customFragment` and `customVertex` functions. Declarations are checked now and refused with an
+ * EgretError. The source is read a moment later: `ready` and `messages` say what is wrong with it, and objects are
+ * drawn without the shader until it can be used.
+ */
+export function createShader2D(options: Shader2DOptions): Shader2D;
+/**
+ * Translates a shader ahead for `createShader2D({ ..., compiled })`, for build tools. A source with a mistake is
+ * refused with SHADER2D_COMPILE_FAILED.
+ */
+export function compileShader2D(options: ShaderInput2D): Promise<CompiledShader2D>;
+export {};
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/shader2d/shaderDescription2D.d.ts' {
+import { type ShaderLayout2D, type ShaderParameterType2D } from '__egret_types_egret3d__/packages/engine/dist/rendering/shader2d/shaderParameters2D.d.ts';
+export interface ShaderParameterInput2D {
+    readonly type: ShaderParameterType2D;
+    /** The default: a number, a list of numbers, or 0xRRGGBB for `color`. */
+    readonly value: number | readonly number[];
+    /** Hints for editors that show a slider; values outside are still accepted. */
+    readonly min?: number;
+    readonly max?: number;
+    readonly step?: number;
+    readonly label?: string;
+}
+export interface ShaderTextureInput2D {
+    /** What a coordinate outside 0 to 1 reads: the nearest edge (default) or the picture again. */
+    readonly wrap?: 'clamp' | 'repeat';
+    /** `linear` (default) blends neighbouring texels, `nearest` reads one. */
+    readonly filter?: 'linear' | 'nearest';
+    /** `color` (default): a picture, read in the shader's alpha convention. `data`: its bytes as they are, 0 to 1. */
+    readonly kind?: 'color' | 'data';
+}
+export interface ShaderInput2D {
+    /** Shown in reports and editors. */
+    readonly name: string;
+    readonly fragment?: string;
+    readonly vertex?: string;
+    readonly uniforms?: Readonly<Record<string, ShaderParameterInput2D>>;
+    readonly textures?: Readonly<Record<string, ShaderTextureInput2D>>;
+    /**
+     * `straight` (default): colours as they look, with alpha beside them. `premultiplied`: colours already multiplied
+     * by alpha. Pictures are read and the result is returned in the same way.
+     */
+    readonly alpha?: 'straight' | 'premultiplied';
+    /** How far `customVertex` moves a corner at most, in units of the node that has the material. */
+    readonly reach?: number;
+    /** Columns and rows an image or a rectangle is divided into for `customVertex`; one of each without it. */
+    readonly grid?: readonly [columns: number, rows: number];
+}
+export interface ShaderParameter2D {
+    readonly type: ShaderParameterType2D;
+    readonly value: number | readonly number[];
+    readonly min?: number;
+    readonly max?: number;
+    readonly step?: number;
+    readonly label?: string;
+}
+export interface ShaderDescription2D {
+    readonly name: string;
+    readonly fragment?: string;
+    readonly vertex?: string;
+    readonly uniforms: ReadonlyMap<string, ShaderParameter2D>;
+    readonly textures: ReadonlyMap<string, Required<ShaderTextureInput2D>>;
+    readonly alpha: 'straight' | 'premultiplied';
+    readonly reach: number;
+    readonly grid: readonly [columns: number, rows: number];
+}
+/**
+ * A refused input. This module may not import the runtime, so the public entry turns it into an EgretError with the
+ * same `code` and this error as its cause.
+ */
+export class Shader2DInputError extends Error {
+    readonly code: 'SHADER2D_INPUT_INVALID' | 'SHADER2D_PARAMETER_INVALID';
+    /** The field, such as `uniforms.progress.value`. */
+    readonly field: string;
+    constructor(code: 'SHADER2D_INPUT_INVALID' | 'SHADER2D_PARAMETER_INVALID', 
+    /** The field, such as `uniforms.progress.value`. */
+    field: string, rule: string);
+}
+/** Checks and copies the input of createShader2D. The sources themselves are read by checkShader2D. */
+export function describeShader2D(input: ShaderInput2D): ShaderDescription2D;
+/** A row with every default, which a material copies before it writes its own values. */
+export function defaultShaderRow2D(shader: ShaderDescription2D, layout: ShaderLayout2D): Float32Array;
+/** Checks a value for a parameter by name and gives its place, for materials and objects that write it later. */
+export function requireShaderParameter2D(shader: ShaderDescription2D, layout: ShaderLayout2D, name: string, value: unknown): NonNullable<ReturnType<ShaderLayout2D['places']['get']>>;
+/** The layout of a description before its source is read: every parameter takes room. */
+export function declaredShaderLayout2D(shader: ShaderDescription2D): ShaderLayout2D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/shader2d/shaderParameters2D.d.ts' {
+/** What an author declares. `color` is written as 0xRRGGBB and read as a vec3 of the values on screen. */
+export type ShaderParameterType2D = 'float' | 'vec2' | 'vec3' | 'vec4' | 'color';
+/** A value to write. Egret 5 filters also hold `{ x, y, z, w }`. */
+export type ShaderParameterValue2D = number | boolean | ArrayLike<number> | {
+    readonly x: number;
+    readonly y: number;
+    readonly z?: number;
+    readonly w?: number;
+};
+export interface ShaderParameterPlace2D {
+    /** The declared type, or the GLSL type of an Egret 5 uniform. */
+    readonly type: string;
+    /** Index of the first float in a row, or -1 when the shader does not read it. */
+    readonly offset: number;
+    /** Floats in one column, and columns of a matrix. */
+    readonly size: number;
+    readonly columns: number;
+}
+export interface ShaderLayout2D {
+    readonly places: ReadonlyMap<string, ShaderParameterPlace2D>;
+    /** Length of a row in slots of four floats. */
+    readonly slots: number;
+}
+/** The GLSL type an author reads a parameter as. */
+export function shaderParameterGlslType2D(type: string): string;
+/** Packs the parameters that `used` names: larger ones first, each into the first slot with room for it. */
+export function layoutShaderParameters2D(parameters: ReadonlyMap<string, string>, used: ReadonlySet<string>): ShaderLayout2D;
+/** Whether a value fits the type, without making any object. */
+export function acceptsShaderValue2D(type: string, value: unknown): value is ShaderParameterValue2D;
+/**
+ * Writes one accepted value into the row that starts at `row`, counted in floats. It makes no objects and may run for
+ * every object of a frame. A parameter the shader does not read is left out.
+ */
+export function writeShaderParameter2D(place: ShaderParameterPlace2D, value: ShaderParameterValue2D, into: Float32Array, row: number): void;
+/** Whether a declaration stays inside the limit of the language when the shader reads all of it. */
+export function fitsShaderSlots2D(parameters: ReadonlyMap<string, string>): boolean;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/shader2d/shaderCompiler.d.ts' {
+import type { ShaderDescription2D } from '__egret_types_egret3d__/packages/engine/dist/rendering/shader2d/shaderDescription2D.d.ts';
+import type { ShaderDiagnostic2D } from '__egret_types_egret3d__/packages/engine/dist/rendering/shader2d/shaderDiagnostics2D.d.ts';
+import type { ShaderLayout2D } from '__egret_types_egret3d__/packages/engine/dist/rendering/shader2d/shaderParameters2D.d.ts';
+import type { PrintedShader2D } from '__egret_types_egret3d__/packages/engine/dist/rendering/shader2d/shaderPrinter2D.d.ts';
+import type { ShaderModule2D } from '__egret_types_egret3d__/packages/engine/dist/rendering/shader2d/shaderTree2D.d.ts';
+/** One source as it was read: what its rows hold, what it uses, and its stages, to be printed when asked. */
+export interface ReadShader2D {
+    readonly findings: readonly ShaderDiagnostic2D[];
+    readonly layout: ShaderLayout2D;
+    readonly inputs: ReadonlySet<string>;
+    readonly parameters: ReadonlyMap<string, string>;
+    readonly fragment: ShaderModule2D | undefined;
+    readonly vertex: ShaderModule2D | undefined;
+}
+export type Printer2D = (module: ShaderModule2D, layout: ShaderLayout2D) => PrintedShader2D;
+export const PRINTERS: Readonly<Record<'glsl' | 'wgsl', Printer2D>>;
+export function readShaderSource(shader: ShaderDescription2D): ReadShader2D;
+export function readLegacySource(vertex: string, fragment: string, upright: boolean): ReadShader2D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/shader2d/shaderDiagnostics2D.d.ts' {
+/** The stage a source belongs to. */
+export type ShaderStage2D = 'fragment' | 'vertex';
+/** The stable codes of the shader language. New codes may be added; a code never changes its meaning. */
+export type ShaderDiagnosticCode2D = 'SOURCE_TOO_LONG' | 'TOO_COMPLEX' | 'CHARACTER' | 'NUMBER' | 'PREPROCESSOR' | 'MACRO' | 'UNEXPECTED' | 'UNSUPPORTED' | 'UNKNOWN_NAME' | 'UNKNOWN_FUNCTION' | 'REDEFINED' | 'TYPE_MISMATCH' | 'INT_FOR_FLOAT' | 'OPERATOR' | 'ARGUMENTS' | 'CONSTRUCTOR' | 'SWIZZLE' | 'INDEX' | 'NOT_ASSIGNABLE' | 'ASSIGN_IN_EXPRESSION' | 'CALL_POSITION' | 'NOT_CONSTANT' | 'NOT_FINITE' | 'MISSING_RETURN' | 'RECURSION' | 'SAMPLER_USE' | 'ARRAY_LENGTH' | 'LOOP_FOREVER' | 'LOOP_LIMIT' | 'LOOP_TOTAL' | 'LOOP_VARIABLE' | 'ENTRY' | 'DECLARE_PARAMETER' | 'STAGE' | 'LEGACY_VERTEX' | 'LEGACY_VARYING' | 'LEGACY_SAMPLER' | 'LEGACY_UNIFORM' | 'DERIVATIVE_BRANCH' | 'MANY_SAMPLES' | 'LOW_PRECISION';
+/** One finding. `line` and `column` count from 1 in the author's source; `length` covers the token it points at. */
+export interface ShaderDiagnostic2D {
+    readonly code: ShaderDiagnosticCode2D;
+    readonly severity: 'error' | 'warning';
+    readonly stage: ShaderStage2D;
+    readonly line: number;
+    readonly column: number;
+    readonly length: number;
+    /** The words the message is filled with, in order. */
+    readonly words: readonly string[];
+    /** A replacement or rule for exactly this case, as a key of the fix table or as source text. */
+    readonly hint?: string;
+}
+/** The codes that do not stop a shader. */
+export const SHADER_WARNINGS_2D: ReadonlySet<ShaderDiagnosticCode2D>;
+/** The limits of the language, one place for the checker, its messages and the documents. */
+export const SHADER_LIMITS_2D: Readonly<{
+    /** Characters in one source. */
+    source: 32768;
+    /** Tokens after macros are expanded. */
+    tokens: 16384;
+    /** Expressions and blocks inside one another. */
+    nesting: 48;
+    /** Operations inside one another in one expression, brackets or not. */
+    depth: 192;
+    /** Functions in one source, including the copies made for each picture passed to a function. */
+    functions: 128;
+    /** Elements of one array. */
+    array: 256;
+    /** Rounds of one loop. A loop whose end is only known while drawing stops there. */
+    loop: 256;
+    /** Loop rounds of one pixel in the worst case, functions included. */
+    rounds: 4096;
+    /** Pictures read by one pixel in the worst case before a warning. */
+    samples: 64;
+    /** Parameter slots of four numbers. */
+    slots: 16;
+    /** Extra pictures. */
+    textures: 4;
+    /** Findings reported for one source. */
+    diagnostics: 32;
+}>;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/shader2d/shaderPrinter2D.d.ts' {
+import type { ShaderLayout2D } from '__egret_types_egret3d__/packages/engine/dist/rendering/shader2d/shaderParameters2D.d.ts';
+import { type ShaderFunction2D, type ShaderModule2D, type ShaderVariable2D } from '__egret_types_egret3d__/packages/engine/dist/rendering/shader2d/shaderTree2D.d.ts';
+export interface PrintedShader2D {
+    readonly text: string;
+    /** For each printed line, from 0: the line of the author's source it came from, or 0. */
+    readonly lines: readonly number[];
+    /** Names of the bridge functions the template has to define. */
+    readonly bridge: readonly string[];
+}
+/** What tells one printed language from another. */
+export interface ShaderWords2D {
+    readonly language: 'glsl' | 'wgsl' | 'msl';
+    /** Endings of float, int and uint numbers. */
+    readonly suffix: Readonly<Record<'f' | 'i' | 'u', string>>;
+    /** Built-in functions with another name. */
+    readonly names: Readonly<Record<string, string>>;
+    type(type: string): string;
+    array(type: string, parts: string): string;
+    /** `name = value` as a declaration without its semicolon. */
+    local(name: string, type: string, value: string): string;
+    global(of: ShaderVariable2D, value: string | undefined): string;
+    head(of: ShaderFunction2D, params: readonly (readonly [name: string, of: ShaderVariable2D])[]): string;
+    readonly discard: string;
+    /** How a call receives a variable it writes and how the function reads it; GLSL does both by itself. */
+    readonly reference?: {
+        give(name: string): string;
+        read(name: string): string;
+    };
+}
+/** Prints one stage. */
+export function printShader2D(module: ShaderModule2D, layout: ShaderLayout2D, words: ShaderWords2D): PrintedShader2D;
+/** The author's line behind a line a driver reports, counting printed lines from 1. */
+export function shaderSourceLine2D(printed: PrintedShader2D, line: number): number;
+/** The element type and length of an array type in the words of a language. */
+export function arrayParts2D(type: string, words: Pick<ShaderWords2D, 'type'>): readonly [element: string, length: number];
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/shader2d/shaderTree2D.d.ts' {
+import type { ShaderStage2D } from '__egret_types_egret3d__/packages/engine/dist/rendering/shader2d/shaderDiagnostics2D.d.ts';
+/** Base, components and columns of each value type; arrays are written `vec2[4]`. */
+export const SHADER_TYPES_2D: Readonly<Record<string, readonly [base: ShaderBase2D, size: number, columns: number]>>;
+export type ShaderBase2D = 'v' | 'f' | 'i' | 'u' | 'b' | 's';
+/** The scalar or vector type with this base and size. */
+export function vectorType2D(base: ShaderBase2D, size: number): string;
+/** The element type of an array type, or the type itself. */
+export function elementType2D(type: string): string;
+/** The number of elements of an array type, or 0. */
+export function arrayLength2D(type: string): number;
+/** A variable, a function parameter or a global. */
+export interface ShaderVariable2D {
+    /** The printed name, which holds a number no other name has. */
+    readonly name: string;
+    readonly type: string;
+    readonly mode: '' | 'const' | 'in' | 'out' | 'inout';
+    readonly global: boolean;
+    /** Whether the source names it after its declaration. */
+    read: boolean;
+    /** Whether the source assigns it after its declaration. */
+    written: boolean;
+    /** The values a counting loop gives it, so that indexes made from it need no clamp. */
+    range?: readonly [number, number] | undefined;
+    /** For a constant array: its elements. */
+    value?: ShaderExpression2D;
+}
+export type ShaderExpression2D = {
+    readonly type: string;
+    readonly line: number;
+} /** A constant scalar, vector or matrix (by columns). Booleans are 0 and 1. */ & ({
+    readonly kind: 'literal';
+    readonly value: readonly number[];
+} | {
+    readonly kind: 'variable';
+    readonly variable: ShaderVariable2D;
+}
+/** A value the engine provides: a parameter by name or a built-in input. */
+ | {
+    readonly kind: 'input';
+    readonly name: string;
+}
+/** `-`, `!` or `~`. */
+ | {
+    readonly kind: 'unary';
+    readonly name: string;
+    readonly args: readonly ShaderExpression2D[];
+} | {
+    readonly kind: 'binary';
+    readonly name: string;
+    readonly args: readonly ShaderExpression2D[];
+}
+/** Built-in function under its GLSL name; comparisons of vectors keep `lessThan` and its kin. */
+ | {
+    readonly kind: 'builtin';
+    readonly name: string;
+    readonly args: readonly ShaderExpression2D[];
+} | {
+    readonly kind: 'call';
+    readonly callee: ShaderFunction2D;
+    readonly args: readonly ShaderExpression2D[];
+}
+/** Conversion of the same size, or a vector, matrix or array from its parts. */
+ | {
+    readonly kind: 'construct';
+    readonly args: readonly ShaderExpression2D[];
+} | {
+    readonly kind: 'swizzle';
+    readonly name: string;
+    readonly args: readonly ShaderExpression2D[];
+} | {
+    readonly kind: 'index';
+    readonly args: readonly ShaderExpression2D[];
+} | {
+    readonly kind: 'choose';
+    readonly args: readonly ShaderExpression2D[];
+}
+/** A picture read at mip level 0: `source`, `screen` or `texture0` and up. */
+ | {
+    readonly kind: 'sample';
+    readonly name: string;
+    readonly args: readonly ShaderExpression2D[];
+});
+export type ShaderStatement2D = {
+    readonly line: number;
+} & ({
+    readonly kind: 'declare';
+    readonly variable: ShaderVariable2D;
+    readonly value: ShaderExpression2D;
+} | {
+    readonly kind: 'assign';
+    readonly target: ShaderExpression2D;
+    readonly value: ShaderExpression2D;
+} | {
+    readonly kind: 'call';
+    readonly value: ShaderExpression2D;
+} | {
+    readonly kind: 'if';
+    readonly condition: ShaderExpression2D;
+    readonly then: readonly ShaderStatement2D[];
+    readonly otherwise: readonly ShaderStatement2D[];
+} | {
+    readonly kind: 'loop';
+    readonly start: readonly ShaderStatement2D[];
+    readonly condition: ShaderExpression2D;
+    readonly step: readonly ShaderStatement2D[];
+    readonly body: readonly ShaderStatement2D[];
+} | {
+    readonly kind: 'return';
+    readonly value?: ShaderExpression2D;
+} | {
+    readonly kind: 'block';
+    readonly body: readonly ShaderStatement2D[];
+} | {
+    readonly kind: 'break' | 'continue' | 'discard';
+});
+export interface ShaderFunction2D {
+    readonly name: string;
+    readonly type: string;
+    readonly params: readonly ShaderVariable2D[];
+    readonly line: number;
+    body: readonly ShaderStatement2D[];
+    /** Whether a call does more than give a value: it writes a parameter or a global, or it discards. */
+    effects: boolean;
+    /** Whether it, or a function it calls, takes a derivative. */
+    derivatives: boolean;
+    /** Loop rounds and picture reads of one call in the worst case. */
+    rounds: number;
+    samples: number;
+    readonly calls: Set<ShaderFunction2D>;
+    readonly globals: Set<ShaderVariable2D>;
+    /** Names of the inputs and pictures it reads itself. */
+    readonly inputs: Set<string>;
+}
+/** One stage, ready to print: functions stand after everything they call. */
+export interface ShaderModule2D {
+    readonly stage: ShaderStage2D;
+    readonly functions: readonly ShaderFunction2D[];
+    readonly globals: readonly ShaderVariable2D[];
+    /** Parameters by name and engine inputs with a leading `$`, such as `$time` or `$source`. */
+    readonly inputs: ReadonlySet<string>;
+    /** Whether the author's fragment function uses its colour, which costs a picture read. */
+    readonly readsColor: boolean;
+    readonly rounds: number;
+    readonly samples: number;
+}
+/** The function names a template calls. */
+export const SHADER_ENTRY_2D: Readonly<{
+    fragment: "s2d_fragment";
+    vertex: "s2d_vertex";
+}>;
+/** The value with every component 0. */
+export function zeroValue2D(type: string, line: number): ShaderExpression2D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/shader2d/shaderMaterial2D.d.ts' {
+import type { AssetLease, ObjectFilter2D, ObjectMaterial2D, Scope, ShaderPort2D, ShaderValue2D, Texture } from '__egret_types_egret3d__/packages/runtime/dist/index.d.ts';
+import type { ImageData2D, SharedShader2D } from '__egret_types_egret3d__/packages/contracts/dist/index.d.ts';
+import type { Shader2D, ShaderReport2D, ShaderSource } from '__egret_types_egret3d__/packages/engine/dist/web/shader2d/shader2D.d.ts';
+/** An extra picture: a lease of a texture, a texture, or pixels. It is read whole, never as a part of an atlas. */
+export type ShaderPicture2D = AssetLease<Texture> | Texture | ImageData2D;
+export interface ShaderMaterialOptions2D {
+    readonly shader: Shader2D;
+    /** Values other than the defaults of the shader. */
+    readonly uniforms?: Readonly<Record<string, ShaderValue2D>>;
+    /** One picture for every texture the shader declares. */
+    readonly textures?: Readonly<Record<string, ShaderPicture2D>>;
+}
+export interface ShaderFilterOptions2D extends ShaderMaterialOptions2D {
+    /** Units of the object, 0 to 256, by which the filtered picture is larger on each side. */
+    readonly padding?: number;
+}
+export interface ShaderMaterial2D extends ObjectMaterial2D {
+    readonly shader: Shader2D;
+    /** Settles when the source is read; see `Shader2D.ready`. */
+    readonly ready: Promise<ShaderReport2D>;
+    /** Changes one of the extra pictures. */
+    setTexture(name: string, picture: ShaderPicture2D): void;
+}
+export interface ShaderFilter2D extends ShaderMaterial2D, ObjectFilter2D {
+}
+/** The part of a port that is the same for materials, filters and Egret 5 filters. */
+export function portOf(source: ShaderSource, kind: 'material' | 'filter'): Pick<ShaderPort2D, 'kind' | 'legacy' | 'program' | 'seen' | 'simple' | 'writeValue'>;
+/** Lets `prepareShaders2D` find the programs of a material or a filter. */
+export function registerSource(owner: object, source: ShaderSource, drawings: () => readonly SharedShader2D[]): void;
+/** A shader with values and pictures for `DisplayObject.material`. It ends with the scope. */
+export function createShaderMaterial2D(scope: Scope, options: ShaderMaterialOptions2D): ShaderMaterial2D;
+/** A shader with values and pictures for `DisplayObject.filters`. It ends with the scope. */
+export function createShaderFilter2D(scope: Scope, options: ShaderFilterOptions2D): ShaderFilter2D;
+/** A Host, or a game that has one. */
+export type ShaderHost2D = object;
+/**
+ * Has a Host compile the shaders of materials and filters before they are shown, as while a game loads. It settles
+ * when each is compiled or refused, with a report for each in the order given. A Host without custom shaders is
+ * refused with SHADER2D_UNSUPPORTED.
+ */
+export function prepareShaders2D(host: ShaderHost2D, uses: readonly (ObjectMaterial2D | ObjectFilter2D)[]): Promise<readonly ShaderReport2D[]>;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/shader2d/customFilter.d.ts' {
+import type { ObjectFilter2D } from '__egret_types_egret3d__/packages/runtime/dist/index.d.ts';
+import type { ShaderMessage2D, ShaderReport2D } from '__egret_types_egret3d__/packages/engine/dist/web/shader2d/shader2D.d.ts';
+/**
+ * A filter written for Egret 5, for `DisplayObject.filters`. The vertex source may be empty; one that moves corners is
+ * refused. A uniform holds a number, `{ x, y }` to `{ x, y, z, w }` or a list; one without a value is 0. Changing a
+ * field of `uniforms`, also with a tween, shows in the next frame.
+ */
+export class CustomFilter implements ObjectFilter2D {
+    #private;
+    readonly uniforms: Record<string, unknown>;
+    constructor(vertexSource: string, fragmentSource: string, uniforms?: Record<string, unknown>);
+    /** Units of the object by which the picture is larger on each side; the filter then runs on a picture of its own. */
+    get padding(): number;
+    set padding(value: number);
+    /** Settles, and never rejects, when the sources are read; the report says what is wrong with them. */
+    get ready(): Promise<ShaderReport2D>;
+    get messages(): readonly ShaderMessage2D[];
+    /** Egret 5 needed this call for its native renderer. Values are read for every frame here, so it only asks for one. */
+    onPropertyChange(): void;
+}
+}
 declare module '__egret_types_egret3d__/packages/engine/dist/tilemap.d.ts' {
 /** Optional tile maps: Tiled maps read into plain data, and drawn in chunks of meshes. */
 export { importTiledMap, TILE_FLIP_MASK } from '__egret_types_egret3d__/packages/engine/dist/tilemap/tiledImport.d.ts';
@@ -25380,7 +27097,7 @@ export type ParagraphBackendReason = 'asked' | 'no-loader' | 'no-webassembly' | 
 export interface ParagraphDevice {
     /** Whether a `WebAssembly` global with `instantiate` exists. */
     readonly webAssembly?: boolean;
-    /** Whether the code runs in a WeChat mini game: a `wx` global with `getSystemInfoSync`. */
+    /** Whether the code runs in a mini game: a global `wx` (WeChat) or `tt` (Douyin) with `getSystemInfoSync`. */
     readonly miniGame?: boolean;
     /** `navigator.deviceMemory`, in gigabytes, where the browser gives it. */
     readonly deviceMemory?: number;

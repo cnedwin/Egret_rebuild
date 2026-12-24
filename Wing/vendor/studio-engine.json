@@ -1,20 +1,20 @@
 {
   "version": "7.5.0",
   "profile": "studio",
-  "sourceCommit": "0ae78796e1fdf47c67a5fb6e593d90bf56d7471a",
+  "sourceCommit": "cbe3ae56d570bee5e44e850259e144490c111495",
   "bundler": "esbuild 0.25.12",
   "sha256": {
-    "egret2d.js": "6c35e68acf703316f0ae7e0ecea0f5be135dd522cc51faed6a7ecb07f767e126",
-    "egret2d.mjs": "60c28bb9dcec82b50f82ef43ffc6ba3daf81d2adc4e159b24ff2692b0108e9ad",
-    "egret2d.d.ts": "31c38eb3a7ac611c509bf3a28c4b0b453a92bc645d87e4ebfb888a5535486e95",
-    "egret2d.ambient.d.ts": "5345647d190879475b7b5a4b18216194209c4450874e62eb432c00308ec7b6b1",
-    "egret3d.js": "983cb8ba618f526e848e2d8deceb5a4c259a7748613013fef9ce8432a676fd2d",
-    "egret3d.mjs": "9f81a254cd245e3ecd77701af3cbabfa136f959333e74c54583fdefb25ccd0b6",
-    "egret3d.d.ts": "78960f55ab1c41049878f8b1c7c0556e21efd2e9ab8afcd988df338c278e4f11",
-    "egret3d.ambient.d.ts": "d17c7e96270ccf948727090055482f4b4f4e2c70b6019c4cbe8faa90532448ce",
+    "egret2d.js": "4aa01b73d905cb28a0feeb753d13cd09abe53b2cdc8927ef00d06e21724d8534",
+    "egret2d.mjs": "5ba3bb9968d583bf1956cb894abaaa227eaaeb0eeceb8abeec39270731e9d267",
+    "egret2d.d.ts": "d66fa5b2b033fe9ae59a9d8b98f85aabdf5ec862c16fab2302df84fbbb950ce5",
+    "egret2d.ambient.d.ts": "61667d51d3b7996fc5d0375888067c91dce03032388a8d5c1e1fdfdb0b9e63a2",
+    "egret3d.js": "f9cc99096d7c0d106857cc2ba1b93b99270b8ac6e5dfc0d31f2d5f9db98e9290",
+    "egret3d.mjs": "667aa072e8be3ef54aa37525b4a3c6cf4e98d5e907173171b4ca3c1e089f90ed",
+    "egret3d.d.ts": "d8a05bd4661bacea96a06ec8ee1f151d2b29b49b14a625e123523b0f593cecc3",
+    "egret3d.ambient.d.ts": "2e45043906273d5ca7cc9e12c2ddb8cf76f074b5b107474a645d2ba45640899e",
     "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
     "NOTICE": "45ca1fe45273afe691d3bf0d34d22c7541dac7da389a85665a8df9d8b992f070",
     "robust-predicates.LICENSE": "88d9b4eb60579c191ec391ca04c16130572d7eedc4a86daa58bf28c6e14c9bcd",
-    "llms.txt": "3f64cde2d6fb6dedb31f3154f4a1e5d5ba876b44cfe42a9e04326d5aa636a5e5"
+    "llms.txt": "a518152d9d1d4607be53c776ea7875d892314ed71b2efb1d9a596568b93a59da"
   }
 }
