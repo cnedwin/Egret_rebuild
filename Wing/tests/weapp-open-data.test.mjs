@@ -15,6 +15,7 @@ import { applyStudioEdit, prepareStudioEdit } from '../server/game-studio.mjs';
 import { verifyWeappBundleInJsvmSandbox as verify } from '../server/weapp-adapter.mjs';
 import { prepareWechat } from '../server/weapp-delivery.mjs';
 import { inspectWechatExport } from '../server/weapp-inspection.mjs';
+import { openDataFiles } from '../server/weapp-open-data.mjs';
 import { isolateWingHome } from './wing-home.mjs';
 import { startWing } from './wing-with-agent.mjs';
 
@@ -66,6 +67,8 @@ function project(t, files = {}, body = '') {
   for (const [name, value] of Object.entries(files)) put('minigame/openDataContext/' + name, value);
   return { dir, put };
 }
+/** What the simulated platform tells of a program that draws at the only message of the game, which does not show it. */
+const heard = { root: 'openDataContext', listens: true, messages: 1, drawn: true, shown: false };
 const pack = (projectDir, platform) => exportWechatMiniGameZip({ ...options, projectDir, platform });
 const text = (entries, name) => strFromU8(entries[name]);
 
@@ -205,16 +208,114 @@ function face(fetch) { return fetch(document, 'Audio', { Image: 1 }.Image); }
 host.onMessage(() => canvas.getContext('2d').fillRect(0, 0, face(() => 1), 1));
 `
   });
-  for (const platform of platforms) {
-    const entries = unzipSync(pack(dir, platform));
-    assert.equal('openDataContext/wing-wx.js' in entries, false);
-    assert.match(text(entries, 'openDataContext/index.js'), /^\nconst host/);
-  }
+  const entries = unzipSync(pack(dir, 'wechat'));
+  assert.equal('openDataContext/wing-wx.js' in entries, false);
+  assert.match(text(entries, 'openDataContext/index.js'), /^\nconst host/);
+  // `if (wx.request)` would fail in Douyin before it could look.
+  assert.match(text(unzipSync(pack(dir, 'douyin')), 'openDataContext/index.js'), /^var wx = require\(/);
   const page = project(t, {
     'index.js': "require('./page.js');\ndocument.createElement('canvas');\neval('1');\nwx.onMessage(() => {});\n",
     'page.js': 'GameGlobal.window = GameGlobal;\nGameGlobal.document = { createElement() {} };\n'
   });
   assert.ok(pack(page.dir, 'wechat').length);
+});
+
+test('what a program does on another platform is not refused, nor a file that it never comes to', t => {
+  const judge = files => {
+    const { dir } = project(t, typeof files === 'string' ? { 'index.js': files } : files);
+    for (const platform of platforms) openDataFiles(dir, platform);
+  };
+  const mini = "typeof wx !== 'undefined'";
+  // The ways in which old programs ask where they run, each with what they do on a page.
+  for (const code of [
+    `wx.onMessage(() => { if (typeof wx.createCanvas !== 'undefined') return wx.createCanvas(); return document.createElement('canvas'); });`,
+    `const make = () => { if (wx.createImage) { return wx.createImage(); } else { return new Image(); } };`,
+    `const isMini = ${mini};\nconst icon = isMini ? wx.createImage() : new Image();`,
+    `const env = { isPage: !(${mini}) };\nif (env.isPage) document.title = 'x';`,
+    `if (onPage()) alert('x');\nfunction onPage() { return !(${mini}); }`,
+    `(function () { if (typeof wx === 'undefined') { location.reload(); return; } wx.onMessage(() => {}); })();`,
+    `const where = ${mini} ? 'mini' : 'page';\nswitch (where) { case 'page': document.title = 'x'; break; default: wx.onMessage(() => {}); }`,
+    `const canvas = (${mini} && wx.createCanvas()) || new OffscreenCanvas(1, 1);`,
+    `try { window.first = 1; } catch (error) { wx.onMessage(() => {}); }`
+  ])
+    judge(code);
+  // Names that a file puts together, and one that is made of many files.
+  const icon = "require('./page.js');\nconst icon = new Image();\n";
+  for (const page of [
+    'const all = { Image: function () {} };\nfor (const name in all) GameGlobal[name] = all[name];',
+    'Object.assign(GameGlobal, { Image: function () {} });',
+    "Object.defineProperty(GameGlobal, 'Image', { value: function () {} });"
+  ])
+    judge({ 'index.js': icon, 'page.js': page });
+  judge(
+    "(function (all) { function need(i) { var one = { exports: {} }; all[i][0](need, one, one.exports); return one.exports; } need(1); })({ 1: [function (require, module, exports) { require('./list'); }, {}] });"
+  );
+  // A page to try the ranking in, which no phone opens. Where a path is made as the program runs, any file may be meant.
+  const trial = { 'trial.js': 'document.body.append(new Image());' };
+  judge({ 'index.js': 'wx.onMessage(() => {});', ...trial });
+  assert.throws(
+    () => judge({ 'index.js': "const name = './trial';\nrequire(name);", ...trial }),
+    /trial\.js:1 用了 document/
+  );
+
+  // What every phone comes to is still told of.
+  for (const [code, line] of [
+    ["wx.onMessage(message => {\n  if (message.isOpen) document.title = 'x';\n});", 2],
+    ["const { windowWidth } = wx.getSystemInfoSync();\nif (windowWidth > 300) document.title = 'x';", 2],
+    ["function go(done) {\n  if (typeof done === 'function') document.title = 'x';\n}\nwx.onMessage(go);", 2],
+    // What is caught here runs later, when nobody catches it.
+    ["try {\n  wx.onMessage(() => {\n    document.title = 'x';\n  });\n} catch (error) {}", 3]
+  ])
+    assert.throws(() => judge(code), new RegExp(`有 1 处要改.*\\n.*index\\.js:${line} 用了 document，`));
+  assert.throws(
+    () => judge('wx.onMessage(() => {});\nconst list = await 1;\n'),
+    /有 1 处要改.*\n.*index\.js:2 在函数外面用了 await/
+  );
+});
+
+test('only what a phone can use of the folder is packed, and the source keeps the rest', async t => {
+  const rest = {
+    'README.md': '# Notes',
+    'LICENSE': 'x',
+    'art/panel.psd': 'x',
+    'index.js.map': '{}',
+    'index.d.ts': 'x'
+  };
+  const { dir } = project(t, { 'index.js': program, 'art/icon.png': picture, 'data.json': '{}', ...rest });
+  for (const platform of platforms) {
+    const bytes = pack(dir, platform);
+    const own = Object.keys(unzipSync(bytes)).filter(name => name.startsWith('openDataContext/'));
+    assert.deepEqual(own.filter(name => !name.endsWith('wing-wx.js')).sort(), [
+      'openDataContext/art/icon.png',
+      'openDataContext/data.json',
+      'openDataContext/index.js'
+    ]);
+    // Another type in a package would keep it from being previewed.
+    const { findings } = inspectWechatExport(bytes, { delivery: true, platform });
+    assert.deepEqual(
+      findings.filter(finding => finding.code === 'UPLOAD_TYPE'),
+      []
+    );
+  }
+  const source = unzipSync(await exportProjectSourceZip({ ...options, projectDir: dir }));
+  for (const name of Object.keys(rest)) assert.ok(`minigame/openDataContext/${name}` in source, name);
+  // Notes alone are no program.
+  assert.equal(openDataFiles(project(t, { 'README.md': '# Notes' }).dir), null);
+});
+
+test('a program that knows WeChat alone runs in Douyin, whatever it calls its own values', async t => {
+  const draws = "wx.onMessage(() => sharedCanvas.getContext('2d').fillRect(0, 0, 1, 1));";
+  for (const code of [
+    `(function (wx) { ${draws} })(wx);`,
+    `if (typeof wx !== 'undefined') { ${draws} }`,
+    `const canvas = typeof sharedCanvas !== 'undefined' ? sharedCanvas : wx.getSharedCanvas();\n${draws.replace('sharedCanvas', 'canvas')}`
+  ]) {
+    const report = await verify(
+      pack(project(t, { 'index.js': code }, showing.replace('API', 'tt')).dir, 'douyin'),
+      'douyin'
+    );
+    assert.deepEqual([report.ok, report.errors, report.openData.drawn], [true, [], true], code);
+  }
 });
 
 test('a module and a newer language are packed as every phone reads them, and the project keeps its files', async t => {
@@ -234,7 +335,7 @@ test('a module and a newer language are packed as every phone reads them, and th
     }
     const report = await verify(bytes, platform);
     assert.equal(report.ok, true, JSON.stringify(report.errors));
-    assert.deepEqual(report.openData, { root: 'openDataContext', listens: true, messages: 0, drawn: true });
+    assert.deepEqual(report.openData, { ...heard, messages: 0 });
   }
 });
 
@@ -265,7 +366,7 @@ test('the simulated platform runs the program: it hears the game, reads scores a
     );
     const report = await verify(pack(dir, platform), platform);
     assert.equal(report.ok, true, JSON.stringify(report));
-    assert.deepEqual(report.openData, { root: 'openDataContext', listens: true, messages: 1, drawn: true });
+    assert.deepEqual(report.openData, heard);
   }
   const plain = await verify(pack(project(t).dir, 'wechat'));
   assert.equal(plain.ok, true);
@@ -304,7 +405,7 @@ test('a ranking that the game has closed is not asked to draw again by that word
     'const ranking = globalThis.wx.getOpenDataContext(); for (const command of ["open", "close"]) ranking.postMessage({ command });';
   const report = await verify(pack(project(t, { 'index.js': program, 'art/icon.png': picture }, body).dir, 'wechat'));
   assert.deepEqual([report.ok, report.warnings], [true, []]);
-  assert.deepEqual(report.openData, { root: 'openDataContext', listens: true, messages: 2, drawn: true });
+  assert.deepEqual(report.openData, { ...heard, messages: 2 });
 });
 
 test('a ranking that the simulated player has not opened is opened, whatever the game has sent before', async t => {
@@ -319,11 +420,53 @@ wx.onMessage(({ command }) => {
   const send = 'globalThis.wx.getOpenDataContext().postMessage({ command: "loadRes" });';
   const report = await verify(pack(project(t, files, send).dir, 'wechat'));
   assert.deepEqual([report.ok, report.warnings], [true, []]);
-  assert.deepEqual(report.openData, { root: 'openDataContext', listens: true, messages: 1, drawn: true });
+  assert.deepEqual(report.openData, heard);
   // Opened by the game without them, it fails there as it would on a phone.
   const early = await verify(pack(project(t, files, send.replace('loadRes', 'open')).dir, 'wechat'));
   assert.equal(early.ok, false);
   assert.match(early.errors.join('\n'), /openDataContext\/index\.js:4/);
+});
+
+test('what only the simulated platform makes up does not stop a game, and is told of', async t => {
+  const answer = async (body, more = '') => {
+    const files = { 'index.js': `const pen = sharedCanvas.getContext('2d');\n${body}\n` };
+    const { ok, errors, warnings, openData } = await verify(
+      pack(project(t, files, more + showing.replace('API', 'wx')).dir, 'wechat')
+    );
+    return { ok, errors, warnings: warnings.join('\n'), drawn: openData.drawn };
+  };
+  const list = where => `wx.onMessage(() => wx.${where}({ keyList: ['score'], success(found) {
+  const { KVDataList } = found.data ? found.data[0] : found;
+  pen.fillText(JSON.parse(KVDataList[0].value).wxgame.score, 0, 0);
+} }));`;
+  const value = JSON.stringify(JSON.stringify({ wxgame: { score: 12, update_time: 1 } }));
+  const save = `(globalThis as any).wx.setUserCloudStorage({ KVDataList: [{ key: 'score', value: ${value} }] });`;
+  for (const call of ['getFriendCloudStorage', 'getUserCloudStorage']) {
+    // Scores are kept as the game writes them. Before it has saved one, nobody here knows how.
+    assert.deepEqual(await answer(list(call), save), { ok: true, errors: [], warnings: '', drawn: true });
+    const early = await answer(list(call));
+    assert.deepEqual([early.ok, early.errors, early.drawn], [true, [], false]);
+    assert.match(
+      early.warnings,
+      /^好友排行程序出错（openDataContext\/index\.js:4）：.*是模拟的，请在开发者工具里核对。$/m
+    );
+  }
+  const button = await answer(
+    'const { top } = wx.getMenuButtonBoundingClientRect();\nwx.onMessage(() => pen.fill(top));'
+  );
+  assert.equal(button.ok, true);
+  assert.match(button.warnings, /用了 wx\.getMenuButtonBoundingClientRect，请在开发者工具里核对/);
+  // Every call of a 2D canvas is there. A newer one is named.
+  const shapes =
+    'pen.transform(1, 0, 0, 1, 0, 0); pen.ellipse(0, 0, 1, 1, 0, 0, 1); pen.isPointInPath(0, 0); pen.fill();';
+  assert.deepEqual(await answer(`wx.onMessage(() => { ${shapes} });`), {
+    ...{ ok: true, errors: [] },
+    warnings: '',
+    drawn: true
+  });
+  const newer = await answer('wx.onMessage(() => { pen.roundRect(0, 0, 9, 9, 2); pen.fill(); });');
+  assert.deepEqual([newer.ok, newer.drawn], [true, true]);
+  assert.match(newer.warnings, /用了画布的 roundRect，/);
 });
 
 test('a program that fails is told of by its file and line, and the game may only show its canvas', async t => {
@@ -331,7 +474,17 @@ test('a program that fails is told of by its file and line, and the game may onl
   const { dir } = project(t, { 'index.js': failing, 'art/icon.png': picture }, showing.replace('API', 'wx'));
   const report = await verify(pack(dir, 'wechat'));
   assert.equal(report.ok, false);
-  assert.match(report.errors.join('\n'), /好友排行程序出错（openDataContext\/index\.js:7）：missing is not defined/);
+  // The game itself runs as before, and nothing else is told of.
+  assert.deepEqual(report.errors, ['好友排行程序出错（openDataContext/index.js:7）：missing is not defined']);
+  // Later, where only a promise hears of it, and after an answer that was made up.
+  const waiting = `const friends = () => new Promise(done => wx.getFriendCloudStorage({ keyList: [], success: done }));
+wx.onMessage(async () => {
+  await friends();
+  missing();
+});
+`;
+  const late = await verify(pack(project(t, { 'index.js': waiting }, showing.replace('API', 'wx')).dir, 'wechat'));
+  assert.deepEqual(late.errors, ['好友排行程序出错（openDataContext/index.js:4）：missing is not defined']);
 
   const reading = project(
     t,
@@ -427,7 +580,14 @@ test('a game of Wing, flat or in 3D, shows a ranking with the two files that an 
         const report = await verify(pack(dir, platform), platform);
         assert.equal(report.ok, true, JSON.stringify(report.errors));
         assert.deepEqual(report.warnings, []);
-        assert.deepEqual(report.openData, { root: 'openDataContext', listens: true, messages: 1, drawn: true });
+        assert.deepEqual(report.openData, { ...heard, shown: true });
+      }
+      if (page === 'README.md') {
+        // Without that line nothing would be seen, and nothing else would say so.
+        put('src/main.ts', fs.readFileSync(path.join(dir, 'src/main.ts'), 'utf8').replace(/^ *onFrameTiming.*\n/m, ''));
+        const { openData, warnings } = await verify(pack(dir, 'wechat'));
+        assert.equal(openData.shown, false);
+        assert.match(warnings.join('\n'), /^游戏没有把好友排行显示出来：.*`onFrameTiming: drawSharedCanvas`/);
       }
     }
   }
