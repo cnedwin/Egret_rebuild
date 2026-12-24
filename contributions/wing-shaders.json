@@ -1,0 +1,154 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/public/runtime/wing-shaders.mjs",
+      "originRole": "First-party support for custom 2D shaders in Egret Wing. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/shader-effects/effects.json",
+      "originRole": "First-party 2D shader effect of the example library, copied for the workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/shader-effects/effects/burning.mjs",
+      "originRole": "First-party 2D shader effect of the example library, copied for the workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/shader-effects/effects/dissolve.mjs",
+      "originRole": "First-party 2D shader effect of the example library, copied for the workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/shader-effects/effects/energy-shield.mjs",
+      "originRole": "First-party 2D shader effect of the example library, copied for the workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/shader-effects/effects/freeze.mjs",
+      "originRole": "First-party 2D shader effect of the example library, copied for the workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/shader-effects/effects/heat-haze.mjs",
+      "originRole": "First-party 2D shader effect of the example library, copied for the workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/shader-effects/effects/hit-flash.mjs",
+      "originRole": "First-party 2D shader effect of the example library, copied for the workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/shader-effects/effects/normal-light.mjs",
+      "originRole": "First-party 2D shader effect of the example library, copied for the workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/shader-effects/effects/outline.mjs",
+      "originRole": "First-party 2D shader effect of the example library, copied for the workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/shader-effects/effects/portal.mjs",
+      "originRole": "First-party 2D shader effect of the example library, copied for the workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/shader-effects/effects/ui-shine.mjs",
+      "originRole": "First-party 2D shader effect of the example library, copied for the workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/shader-effects/effects/water.mjs",
+      "originRole": "First-party 2D shader effect of the example library, copied for the workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/shader-effects/effects/weapon-shine.mjs",
+      "originRole": "First-party 2D shader effect of the example library, copied for the workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/shader-effects/effects/wind.mjs",
+      "originRole": "First-party 2D shader effect of the example library, copied for the workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/shader-effects/thumbs/burning.webp",
+      "originRole": "First-party rendered thumbnail of a 2D shader effect, copied for the workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/shader-effects/thumbs/dissolve.webp",
+      "originRole": "First-party rendered thumbnail of a 2D shader effect, copied for the workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/shader-effects/thumbs/energy-shield.webp",
+      "originRole": "First-party rendered thumbnail of a 2D shader effect, copied for the workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/shader-effects/thumbs/freeze.webp",
+      "originRole": "First-party rendered thumbnail of a 2D shader effect, copied for the workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/shader-effects/thumbs/heat-haze.webp",
+      "originRole": "First-party rendered thumbnail of a 2D shader effect, copied for the workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/shader-effects/thumbs/hit-flash.webp",
+      "originRole": "First-party rendered thumbnail of a 2D shader effect, copied for the workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/shader-effects/thumbs/normal-light.webp",
+      "originRole": "First-party rendered thumbnail of a 2D shader effect, copied for the workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/shader-effects/thumbs/outline.webp",
+      "originRole": "First-party rendered thumbnail of a 2D shader effect, copied for the workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/shader-effects/thumbs/portal.webp",
+      "originRole": "First-party rendered thumbnail of a 2D shader effect, copied for the workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/shader-effects/thumbs/ui-shine.webp",
+      "originRole": "First-party rendered thumbnail of a 2D shader effect, copied for the workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/shader-effects/thumbs/water.webp",
+      "originRole": "First-party rendered thumbnail of a 2D shader effect, copied for the workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/shader-effects/thumbs/weapon-shine.webp",
+      "originRole": "First-party rendered thumbnail of a 2D shader effect, copied for the workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/public/shader-effects/thumbs/wind.webp",
+      "originRole": "First-party rendered thumbnail of a 2D shader effect, copied for the workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/scripts/sync-shader-effects.mjs",
+      "originRole": "First-party support for custom 2D shaders in Egret Wing. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/shader-check.mjs",
+      "originRole": "First-party support for custom 2D shaders in Egret Wing. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/shader-compiler-part.mjs",
+      "originRole": "First-party support for custom 2D shaders in Egret Wing. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/shader-preview-measure.mjs",
+      "originRole": "First-party support for custom 2D shaders in Egret Wing. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/shader-preview-page.mjs",
+      "originRole": "First-party support for custom 2D shaders in Egret Wing. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/shader-preview.mjs",
+      "originRole": "First-party support for custom 2D shaders in Egret Wing. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/shader-source.mjs",
+      "originRole": "First-party support for custom 2D shaders in Egret Wing. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/shaders.test.mjs",
+      "originRole": "First-party tests of custom 2D shaders in Egret Wing. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "changes/wing-shaders.json",
+      "originRole": "First-party changelog entry. Independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

@@ -1414,6 +1414,13 @@ function fail(error) {
   boot.phase = 'failed';
   boot.error = error?.errMsg || error?.message || String(error);
   console.error('[Egret7 MiniGame Boot Error]', boot.error);
+  // The engine draws with WebGL 2 alone, custom shaders or not. Say so instead of leaving the screen black.
+  if (/WEBGL2_|WebGL2/.test(boot.error))
+    hostApi?.showModal?.({
+      title: '画面打不开',
+      content: '这台手机上的${wechat ? '微信' : '抖音'}没有这个游戏要用的 WebGL 2。请更新${wechat ? '微信' : '抖音'}和系统，或换一台手机再试。',
+      showCancel: false
+    });
 }
 try {
   if (!hostApi || typeof hostApi.loadSubpackage !== 'function') throw Error('loadSubpackage unavailable');

@@ -284,6 +284,17 @@ A game can use `wing.table('enemies', [])` at setup to read the rows below. A ba
 
 A new sheet has an effect only if the game reads it. For the example, use the row's `hp` to initialize health, change 50 to 45, restart, verify that the scout starts at 45 and the guard stays at 100, then repeat on an export. Ask the coding agent to add this check to the project's rule tests. A change to a recording's metadata cannot change the audio file.
 
+### Write and tune 2D shaders
+
+Hit flashes, shine, dissolving, water, shields, distortion and outlines are written as 2D shaders, one file each: `src/shaders/<name>.ts` with one `export const <name> = createShader2D({ ... })` from `@egret/engine/shader2d`. [Custom 2D shaders](../knowledge-base/en/docs/custom-shaders-2d.md) describes the language, and [2D shader effects](../knowledge-base/en/docs/shader-effects-2d.md) the thirteen finished effects that come with Wing.
+
+- **Ask for it.** Name the effect in a request, such as "flash enemies white when hit". The Agent starts from the nearest finished effect. Wing checks every shader when the Agent is done and gives it the mistakes to repair, with file, line and column.
+- **See a change at once.** The stage swaps the functions of a shader while the game runs on. When a source has a mistake, the picture before it stays, and the message names the line. Adding or renaming a parameter or a picture, or changing `reach` or `grid`, starts the stage again.
+- **Tune without editing.** Values set in Wing are saved in `src/shaders/params.json` beside the source, which is never rewritten. Preview and every export use them. Values that the game itself sets while it runs come after them.
+- **Finished games.** An export translates the shaders and stores the results: GLSL and WGSL for a page, GLSL for WeChat, Douyin, Android and HarmonyOS, WGSL for computers and Metal for iOS. The game then holds no translator and does not wait for one. A shader whose options only the running game knows, `CustomFilter`, `compileShader2D` and `replaceSource` keep the translator, about 27 KB after gzip.
+- **Mini games.** Custom shaders need WebGL 2, as the engine itself does. On a phone without it the game tells the player so in a window of WeChat or Douyin. When a graphics driver refuses one shader, the object is drawn without it and the game goes on.
+- **From another AI tool.** `wing_check_shader` of `egret-wing mcp` returns the diagnostics of a game's shaders or of a draft. `wing_preview_shader` draws one at fixed moments and returns the picture with numbers; `sweep` takes a parameter from its smallest to its largest value.
+
 ### 2. Modular TypeScript Engineering & Surgical Diff Patching (P0-2)
 - **Four-Directory Modular Scaffolding**: Automatically structures projects into `src/scenes/stage.scene.ts`, `src/entities/actors.ts`, `src/ui/hud.ts`, `src/systems/gameplay.ts`, and `src/main.ts`, complete with `tsconfig.json` and `types/egret7-wing.d.ts`.
 - **2ms Live TS Transpilation & Surgical Diffs**: Server-side TypeScript transpilation and syntax validation gate keep live iteration fast while AI edits patch only relevant modules without disturbing unrelated systems or `@pinned` feel parameters.

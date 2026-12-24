@@ -23,7 +23,7 @@ import { encodeRgbaToPng } from './atlas-baker.mjs';
 import { firstLook } from './first-look.mjs';
 import { bonesGuide, describeBones } from './bones-guide.mjs';
 import { readRetroMotionSource } from './retro-project.mjs';
-import { recipesFor, studioGuidance, writeEngineKnowledge } from './engine-knowledge.mjs';
+import { recipesFor, SHADER_RULE, studioGuidance, writeEngineKnowledge } from './engine-knowledge.mjs';
 import { projectEngine, projectEngineDir, STUDIO_EDIT_ENGINE_FILE } from './engine-versions.mjs';
 import {
   designProblems,
@@ -770,6 +770,7 @@ const engineSection = mode => `## The engine
 Read \`.wing/studio/engine/README.md\` first. It says where the engine's guide, its documents, its cards (learnt from
 games built on it, with a recipe for each kind of game) and complete example games are. Use what the engine offers
 (pictures, sprite sheets, tiles, tweens, bursts, the camera, 3D models, materials and lights) rather than inventing it.
+${SHADER_RULE} The README says where the finished effects and the steps are.
 The project's \`types/egret/\` and \`types/egret7-wing.d.ts\` say exactly what each call takes.
 ${
   mode === '2d'

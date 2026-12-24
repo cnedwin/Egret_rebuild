@@ -52,6 +52,10 @@ export interface BrowserGameFrameUsage {
  * not be used (a read of `navigator.gpu` threw, an adapter or device was refused or not given in time, or the WebGPU
  * Host failed before it took the canvas), so WebGL2 draws instead; `cause` is what went wrong.
  *
+ * `SHADER2D_COMPILE_FAILED` tells, once for each custom 2D shader, that it has a mistake or the browser refused it: its
+ * `message` has the shader's name, the line and the column and what to write instead, and its objects are drawn without
+ * it.
+ *
  * A page whose `globalThis.__egretAgent` has a `warning` function is told every warning as well, whether or not the
  * game asked for them: a tool that runs the game for an agent (tools/verify-game.mjs) puts it there before the game
  * starts. What that function throws is the tool's, and is not told.
@@ -66,7 +70,8 @@ export interface BrowserGameWarning {
     | 'LABEL_NOT_DRAWN'
     | 'LABEL_CACHE_NEAR_LIMIT'
     | 'PLAY_MADE_EVERY_FRAME'
-    | 'BACKEND_FALLBACK';
+    | 'BACKEND_FALLBACK'
+    | 'SHADER2D_COMPILE_FAILED';
   readonly message: string;
   readonly usage?: BrowserGameFrameUsage;
   readonly cause?: unknown;

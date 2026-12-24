@@ -106,6 +106,7 @@ const FILE_SECONDS = {
   'screen-life.test.mjs': [8, 11],
   'screen-pictures.test.mjs': [1, 5],
   'select-tests.test.mjs': [1, 5],
+  'shaders.test.mjs': [8, 18],
   'settings-durability.test.mjs': [1, 4],
   'skeleton-choices.test.mjs': [5, 6],
   'skeleton-movement.test.mjs': [6, 7],

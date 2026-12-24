@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-24",
+  "guide": [
+    "custom-shaders"
+  ],
+  "en": {
+    "title": "Write, tune and ship custom 2D shaders in Egret Wing",
+    "body": "Effects such as hit flashes, shine, dissolving, water and outlines are now written as 2D shaders in Egret Wing, one file each in `src/shaders/`. The stage swaps a shader while the game runs; when the source has a mistake, the picture before it stays and the message names the file, line and column. Values tuned in Wing are saved in `src/shaders/params.json`, beside a source that is never rewritten. Thirteen finished effects come with Wing. The Agent starts from them when a request names such an effect, and repairs mistakes that Wing's check finds.\n\nExports for pages, WeChat, Douyin, computers, Android, iOS and HarmonyOS carry the shaders translated for that platform and leave the translator out, so a game without shaders of its own is not made larger by it. A mini game on a phone without WebGL 2 now tells the player why it cannot start. `egret-wing mcp` gains `wing_check_shader` and `wing_preview_shader`."
+  },
+  "zh": {
+    "title": "在 Egret Wing 里编写、调整和发布自定义 2D 着色器",
+    "body": "受击闪白、流光、溶解、水波、描边这类效果，现在可以在 Egret Wing 里写成 2D 着色器，一个效果一个文件，放在 `src/shaders/`。舞台在游戏运行时换上改好的着色器；源码有错时保留原来的画面，并指出文件、行和列。在 Wing 里调的参数保存在 `src/shaders/params.json`，不改写源码。Wing 附带十三个现成效果；要求里提到这类效果时，Agent 从它们改起，并修好 Wing 检查出的错误。\n\n导出网页、微信、抖音、电脑、安卓、苹果和鸿蒙时，游戏带上为该平台转换好的着色器，不带转换器，因此没有自定义着色器的游戏不会因它变大。手机没有 WebGL 2 时，小游戏现在会告诉玩家为什么打不开。`egret-wing mcp` 新增 `wing_check_shader` 和 `wing_preview_shader`。"
+  }
+}

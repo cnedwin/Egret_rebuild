@@ -472,9 +472,14 @@ export async function checkShaderDraft(dir, { path: file, source } = {}, { files
     ...(items.length > 1 ? { items } : {})
   };
 }
-export function shaderRequestError(code, message, status = 400) {
-  return Object.assign(new Error(message), { code, status, statusCode: status });
+export class ShaderRequestError extends Error {
+  constructor(code, message, status) {
+    super(message);
+    this.code = code;
+    this.status = this.statusCode = status;
+  }
 }
+export const shaderRequestError = (code, message, status = 400) => new ShaderRequestError(code, message, status);
 
 /** PUT /api/projects/<id>/shaders/params */
 export async function saveShaderParams(dir, { path: key, values } = {}) {

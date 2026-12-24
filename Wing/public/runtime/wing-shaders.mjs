@@ -97,14 +97,16 @@ export function installWingShaders({
     if (!reply.ok) throw new Error(item?.error?.message ?? item?.message ?? item?.error ?? `HTTP ${reply.status}`);
     return name === undefined ? item : ((item.items ?? []).find(one => one.key === key) ?? item);
   }
-  const unknown = (path, text) => ({
-    path: String(path).split('#')[0],
-    line: 1,
-    column: 1,
-    severity: 'error',
-    code: 'SHADER_STAGE',
-    message: { en: text, zh: text }
-  });
+  function unknown(path, text) {
+    return {
+      path: String(path).split('#')[0],
+      line: 1,
+      column: 1,
+      severity: 'error',
+      code: 'SHADER_STAGE',
+      message: { en: text, zh: text }
+    };
+  }
 
   async function replace({ path, source, requestId }) {
     const turn = (turns.get(path) ?? 0) + 1;

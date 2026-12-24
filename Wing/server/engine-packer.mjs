@@ -320,13 +320,14 @@ export function thirdPartyDependencies(packagesDir) {
  */
 async function shaderCompilerPart(esbuild, modules, resolve) {
   const entry = modules.get('@egret/engine/shader2d');
-  if (!entry || !fs.existsSync(entry)) return null;
+  if (!entry) return null;
   const web = path.dirname(entry),
     parts = [
       path.join(web, 'shader2d', 'shaderCompiler.js'),
       path.join(web, '..', 'rendering', 'shader2d', 'shaderMsl2D.js'),
       path.join(web, '..', 'rendering', 'shader2d', 'shaderDiagnosticText2D.js')
     ];
+  if (!parts.every(file => fs.existsSync(file))) return null;
   const made = await esbuild.build({
     stdin: {
       contents: parts.map(file => `export * from ${JSON.stringify(file.split(path.sep).join('/'))};`).join('\n'),
