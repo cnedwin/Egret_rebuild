@@ -177,7 +177,7 @@ What to know before you begin:
 
 - **A browser.** Playing and comparing need Edge, Chrome or Chromium. Without one Wing can still make the project from the sources, and take the pictures later.
 - **The engine of the old game.** The original can be played with Egret 5.1.0 or later. If the project holds no engine modules, or older ones, choose the folder of a newer Egret 5 engine when Wing asks for it. Projects of Egret 4 and earlier, and published games without sources, cannot be imported.
-- **Downloads.** The first import fetches Egret Migrate 1.5.0, TypeScript 5.9.3 and Engine 7.5.0 from npm and checks each against its SHA-512. Later imports use them offline.
+- **Downloads.** The first import fetches Egret Migrate 1.5.0 and TypeScript 5.9.3 from npm, and Engine 7.5.0 too unless it is the engine Wing ships. Each is checked against its SHA-512. Later imports use them offline.
 - **Agent rounds.** A rewrite uses your own agent and its quota. A small game may take a few rounds and a large one many. Two rounds in a row without progress end it, and so does **停止**. The agent reads the project, with the old code in `design/original`, and sends what it reads to its own service, as in any other game.
 - **Not brought over.** Third-party libraries and servers behind the old game are named in `design.md` and need a decision from you.
 - **Your files.** The old project is read and never changed, its code runs only in that browser, and Wing uploads nothing. Pictures and reports are kept in `imports/` in Wing's home until you take the import off the list. The new project stays.

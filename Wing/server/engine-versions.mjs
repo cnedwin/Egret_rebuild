@@ -622,6 +622,8 @@ export class EngineVersions {
           fallback: '',
           wants: null
         };
+      // Wing ships this very release: the game has what it asked for, and nothing has to be downloaded.
+      if (choice === builtin.version && !BUILTIN_ENGINE_UNRELEASED) return own();
       if (!compatibility.compatible)
         return own({ fallback: `这个游戏选的 ${choice} 不能用：${compatibility.reason}暂用 Wing 自带引擎。` });
       return own({
