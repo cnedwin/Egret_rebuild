@@ -335,7 +335,9 @@ test('a docked widget of a 3D game follows the edge of the page as the page chan
   const game = await play(t, {
     ...{ design: [960, 540], page: [960, 540], fit: 'fixedHeight', is3D: true, setup() {} },
     layout: {
-      uiWidgets: [{ kind: 'scale9-btn', width: 140, height: 44, text: 'Bag', id: 'docked', anchor: 'bottom-right-safe' }]
+      uiWidgets: [
+        { kind: 'scale9-btn', width: 140, height: 44, text: 'Bag', id: 'docked', anchor: 'bottom-right-safe' }
+      ]
     }
   });
   const place = () => [game.box('docked').props.x, game.box('docked').props.y];
