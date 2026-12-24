@@ -44,6 +44,7 @@ const PICTURES = {
 const VIEWS = {
   a:{source:'a'}, clear:{source:'clear'}, many:{source:'many'}, halves:{source:'halves'}, data:{source:'data'},
   // A packed picture that was turned and had its empty column taken away.
+  turnedA:{source:'a', packed:{x:0, y:0, width:8, height:8}, logicalWidth:10, logicalHeight:11, trimX:1, trimY:2, quarterTurn:1},
   turned:{source:'packed', packed:{x:0, y:0, width:8, height:8}, logicalWidth:10, logicalHeight:11, trimX:1, trimY:2, quarterTurn:1}
 };
 const SOURCES = {
@@ -61,6 +62,7 @@ const SOURCES = {
   repeated:{textures:{map:{wrap:'repeat', filter:'nearest'}}, fragment:'return texture(map, uv * 2.0 + 1.0);'},
   invert:{fragment:'return vec4(1.0 - texture(screen, screenUv).rgb, color.a);'},
   moved:{reach:8, vertex:'return position + vec2(6.0, 4.0);'},
+  nudged:{reach:8, vertex:'return position + pixelSize * 16.0 + vec2(time * 4.0, 0.0);'},
   bent:{reach:8, grid:[2, 1], vertex:'return position + vec2(0.0, uv.x > 0.4 && uv.x < 0.6 ? 8.0 : 0.0);'}
 };
 const FUNCTIONS = {fragment:'vec4 customFragment(vec4 color, vec2 uv)', vertex:'vec2 customVertex(vec2 position, vec2 uv)'};
@@ -186,6 +188,13 @@ const CASES = {
     s.picture('a', 32, 0, {material:s.material('bent')});
     // The object is drawn twice as large as its units are, so it goes twice as far. A bent one goes down in its middle.
     return [[8, 6, ...BACK, 0], [14, 10, ...A, 0], [26, 22, ...A, 0], [28, 22, ...BACK, 0], [40, 8, ...BACK, 0], [40, 20, ...A, 0], [40, 30, ...A, 0], [33, 20, ...BACK, 0]];
+  },
+  // A vertex function knows the size of a texel, by the logical size of a picture that was trimmed and turned, and the time.
+  texelsInCorners(s) {
+    s.picture('a', 0, 0, {material:s.material('nudged')});
+    s.picture('turnedA', 32, 0, {size:20, material:s.material('nudged')});
+    return [[9, 12, ...BACK, 0], [10, 12, ...A, 0], [25, 12, ...A, 0], [26, 12, ...BACK, 0], [15, 3, ...BACK, 0], [15, 4, ...A, 0], [15, 19, ...A, 0], [15, 20, ...BACK, 0],
+      [42, 12, ...BACK, 0], [43, 12, ...A, 0], [58, 12, ...A, 0], [59, 12, ...BACK, 0], [50, 5, ...BACK, 0], [50, 7, ...A, 0], [50, 20, ...A, 0], [50, 21, ...BACK, 0]];
   },
   filters(s) {
     s.group([s.filter('flash'), s.filter('half')], s.picture('a', 0, 0));

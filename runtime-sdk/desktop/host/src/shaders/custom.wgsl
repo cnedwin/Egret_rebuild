@@ -286,6 +286,9 @@ fn s2d_placed(at: vec2<f32>, uv: vec2<f32>) -> vec4<f32> {
 @vertex
 fn s2d_draw_vertex(v: S2DIn) -> S2DOut {
     s2d_row = v.row;
+    s2d_turn = v.turn;
+    s2d_region = v.region;
+    s2d_trim = v.trim;
     return S2DOut(s2d_placed(v.position, v.uv), v.uv, v.light, v.dark, vec2<i32>(i32(v.row), v.turn), v.region, v.trim);
 }
 @fragment

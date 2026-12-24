@@ -292,7 +292,10 @@ pub fn shader_layouts(device: &wgpu::Device) -> ShaderLayouts {
         &wgpu::BindGroupLayoutDescriptor { label: Some(label), entries });
     let codes = layout("premultiplied codes", &[texture_entry(0)]);
     let uniforms = layout("frame uniforms", &[uniform_entry(0, DRAW_RECORD), uniform_entry(1, CLIP_RECORD)]);
-    let pictures = layout("shader pictures", &std::array::from_fn::<_, 6, _>(|i| texture_entry(i as u32)));
+    // A vertex function asks for the size of its picture, the first of them.
+    let mut entries = std::array::from_fn::<_, 6, _>(|i| texture_entry(i as u32));
+    entries[0].visibility |= wgpu::ShaderStages::VERTEX;
+    let pictures = layout("shader pictures", &entries);
     let rows = layout("shader rows", &[uniform_entry(0, WINDOW_BYTES)]);
     let pipeline = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("custom shaders"), bind_group_layouts: &[Some(&codes), Some(&uniforms), Some(&pictures), Some(&rows)],
