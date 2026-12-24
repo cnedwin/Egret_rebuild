@@ -460,7 +460,7 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | `HttpRequest`、`URLLoader`、`WebSocket`、`ByteArray` | `await fetch(url)`、`new WebSocket(url)`、`new DataView(new ArrayBuffer(8))` |
 | `egret.getOption('seed')` | `new URLSearchParams(location.search).get('seed')` |
 | `egret.lifecycle.onPause`、`DEACTIVATE` | `whenAway(wing.scenes.scope, done, draw, { blur: true })`。不带 `blur` 时，别的窗口挡在前面不算离开 |
-| 在那里写 `egret.ticker.pause()`，白鹭 5 的模板就是这样 | `whenAway(game.scope, () => holdTime(game, true), () => holdTime(game, false), { blur: true })`，在 `main.ts` 里写一次。正在动的都停住，回来时把离开的时间一次补上。不写的话，白鹭 7 会略过这段时间 |
+| 在那里写 `egret.ticker.pause()`，白鹭 5 的模板就是这样 | `whenAway(game.scope, () => holdTime(game, true), () => holdTime(game, false), { blur: true })`，在 `main.ts` 里写一次。正在动的都停住，回来时把离开的时间一次补上。不写的话，白鹭 7 会略过这段时间。`update` 不归它管，只是被别的窗口挡住时照样在走：写在那里的规则要自己停下 |
 | `window.platform`、`wx.*`、各种 SDK 的脚本 | 原来放它们的模块，调用不变：`src/Platform.ts`、`src/sdk/`。一律写 `window.platform`，`window.innerWidth`、`window.devicePixelRatio` 也一样：小游戏里不写 `window` 就找不到 |
 | `ExternalInterface` | 也放进 `src/Platform.ts`；外面的 App 要提供什么，写进 `design.md` |
 

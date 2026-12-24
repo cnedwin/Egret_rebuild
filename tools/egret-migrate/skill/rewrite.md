@@ -460,7 +460,7 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | `HttpRequest`, `URLLoader`, `WebSocket`, `ByteArray` | `await fetch(url)`, `new WebSocket(url)`, `new DataView(new ArrayBuffer(8))` |
 | `egret.getOption('seed')` | `new URLSearchParams(location.search).get('seed')` |
 | `egret.lifecycle.onPause`, `DEACTIVATE` | `whenAway(wing.scenes.scope, done, draw, { blur: true })`. Without `blur`, another window in front does not count |
-| `egret.ticker.pause()` there, as in the template of Egret 5 | `whenAway(game.scope, () => holdTime(game, true), () => holdTime(game, false), { blur: true })`, once in `main.ts`. What moves stands still, and makes up for the whole time when the player is back. Without it Egret 7 leaves that time out |
+| `egret.ticker.pause()` there, as in the template of Egret 5 | `whenAway(game.scope, () => holdTime(game, true), () => holdTime(game, false), { blur: true })`, once in `main.ts`. What moves stands still, and makes up for the whole time when the player is back. Without it Egret 7 leaves that time out. `update` goes on while only another window is in front: stop the rules that run there yourself |
 | `window.platform`, `wx.*`, scripts of an SDK | the module that held them, with the same calls: `src/Platform.ts`, `src/sdk/`. Always write `window.platform`, and `window.innerWidth`, `window.devicePixelRatio`: a mini game does not find them without `window` |
 | `ExternalInterface` | `src/Platform.ts` too; name in `design.md` what the app around the game has to offer |
 
