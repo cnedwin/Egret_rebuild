@@ -87,6 +87,9 @@ for (let alpha = 0; alpha < 256; alpha++) {
       Math.floor(255 * encodeSharedSRGB(a * decodeSharedSRGB(code / 255)) + 0.5)
     );
 }
+// The alpha whose pixels the rule leaves as they are. That the row of full alpha gives every code back is read from the
+// table, so that a table that said otherwise would be followed; 256 is the alpha of no pixel.
+const keptAlpha = premultipliedSrgb.subarray(255 << 8).every((value, code) => value === code) ? 255 : 256;
 /**
  * How many levels a page of this size has when it carries its smaller copies: the page itself, then each copy
  * half as large, rounded down and never below one texel, down to one texel.
@@ -116,8 +119,45 @@ export function sharedPageChainBytes2D(width: number, height: number, levels: nu
     last = layout[layout.length - 1]!;
   return last.offset + 4 * last.width * last.height;
 }
-const encodedCode = (value: number, alpha: number): number =>
-  Math.min(caps[alpha]!, Math.floor(255 * encodeSharedSRGB(value) + 0.5));
+const roundedCode = (value: number): number => Math.floor(255 * encodeSharedSRGB(value) + 0.5);
+// A mean of light is encoded by looking up which code it reaches, with no power taken for a texel. The numbers are
+// made on first use: only a page with smaller copies needs them.
+interface MeanEncoder {
+  /** The code of four equal texels of each code. */
+  readonly equal: Uint8Array;
+  /** The least light that rounds to each code; the last one is never reached. */
+  readonly least: Float64Array;
+  /** The highest code that light of each 4096th reaches at its start. */
+  readonly start: Uint8Array;
+}
+let meanEncoder: MeanEncoder | undefined;
+function readMeanEncoder(): MeanEncoder {
+  if (meanEncoder) return meanEncoder;
+  const equal = new Uint8Array(256),
+    least = new Float64Array(257).fill(Infinity),
+    start = new Uint8Array(4097);
+  least[0] = 0;
+  for (let code = 0; code < 256; code++) {
+    const light = decodeSRGBByte(code);
+    equal[code] = roundedCode((light + light + light + light) / 4);
+    if (code === 0) continue;
+    // Halve the interval until no number lies between its ends.
+    let below = least[code - 1]!,
+      reached = 1;
+    for (;;) {
+      const middle = below + (reached - below) / 2;
+      if (middle <= below || middle >= reached) break;
+      if (roundedCode(middle) >= code) reached = middle;
+      else below = middle;
+    }
+    least[code] = reached;
+  }
+  for (let i = 0, code = 0; i <= 4096; i++) {
+    while (least[code + 1]! <= i / 4096) code++;
+    start[i] = code;
+  }
+  return (meanEncoder = { equal, least, start });
+}
 /**
  * Writes each smaller level from the one before it. A texel of a level is the mean of the two by two texels of
  * the level above it that it covers, in linear light with alpha premultiplied, then encoded as the page is.
@@ -125,35 +165,71 @@ const encodedCode = (value: number, alpha: number): number =>
  * is left out of the next, as a GPU leaves it out when it makes the levels itself.
  */
 function fillSharedLevels2D(chain: Uint8Array, width: number, height: number, levels: number): void {
-  const layout = sharedPageLevelLayout2D(width, height, levels);
+  const layout = sharedPageLevelLayout2D(width, height, levels),
+    { equal, least, start } = readMeanEncoder();
   for (let level = 1; level < levels; level++) {
     const above = layout[level - 1]!,
-      here = layout[level]!;
+      here = layout[level]!,
+      right = above.width > 1 ? 4 : 0;
     for (let y = 0; y < here.height; y++) {
-      const y0 = Math.min(2 * y, above.height - 1),
-        y1 = Math.min(2 * y + 1, above.height - 1);
-      for (let x = 0; x < here.width; x++) {
-        const x0 = Math.min(2 * x, above.width - 1),
-          x1 = Math.min(2 * x + 1, above.width - 1);
-        const taps = [
-          above.offset + 4 * (y0 * above.width + x0),
-          above.offset + 4 * (y0 * above.width + x1),
-          above.offset + 4 * (y1 * above.width + x0),
-          above.offset + 4 * (y1 * above.width + x1)
-        ];
-        let alpha = 0;
-        for (const tap of taps) alpha += chain[tap + 3]!;
-        const a = Math.floor(alpha / 4 + 0.5),
-          out = here.offset + 4 * (y * here.width + x);
+      const upper = above.offset + 4 * above.width * Math.min(2 * y, above.height - 1),
+        lower = above.offset + 4 * above.width * Math.min(2 * y + 1, above.height - 1);
+      let out = here.offset + 4 * y * here.width;
+      for (let x = 0; x < here.width; x++, out += 4) {
+        const p = upper + 8 * x,
+          q = p + right,
+          r = lower + 8 * x,
+          s = r + right;
+        const alpha = (chain[p + 3]! + chain[q + 3]! + chain[r + 3]! + chain[s + 3]! + 2) >> 2,
+          cap = caps[alpha]!;
         for (let channel = 0; channel < 3; channel++) {
-          let sum = 0;
-          for (const tap of taps) sum += decodeSRGBByte(chain[tap + channel]!);
-          chain[out + channel] = encodedCode(sum / 4, a);
+          const a = chain[p + channel]!,
+            b = chain[q + channel]!,
+            c = chain[r + channel]!,
+            d = chain[s + channel]!;
+          let code: number;
+          if (a === b && a === c && a === d) code = equal[a]!;
+          else {
+            const light = (decodeSRGBByte(a) + decodeSRGBByte(b) + decodeSRGBByte(c) + decodeSRGBByte(d)) / 4;
+            code = start[Math.floor(4096 * light)]!;
+            while (light >= least[code + 1]!) code++;
+          }
+          chain[out + channel] = code < cap ? code : cap;
         }
-        chain[out + 3] = a;
+        chain[out + 3] = alpha;
       }
     }
   }
+}
+/**
+ * The bytes of a converted page at half its width and height, with the smaller copies after it when the page has
+ * them: what a Host holds of a page its device has no room for. The half is the page's own first smaller copy.
+ */
+export function halveSharedPagePixels(
+  pixels: Uint8Array<ArrayBuffer>,
+  width: number,
+  height: number,
+  levels: number
+): Uint8Array<ArrayBuffer> {
+  const half = 4 * width * height;
+  if (levels > 1) return pixels.subarray(half);
+  const chain = new Uint8Array(sharedPageChainBytes2D(width, height, 2));
+  chain.set(pixels);
+  fillSharedLevels2D(chain, width, height, 2);
+  return chain.slice(half);
+}
+/** The size and the levels of a page at half its width and height, or undefined for one that is not halved. */
+export function sharedHalfPage2D(
+  image: ImageData2D | CompressedImageData2D,
+  levels: number
+): { readonly width: number; readonly height: number; readonly levels: number; readonly bytes: number } | undefined {
+  // Blocks cannot be made smaller, and a page this small gives a device no room worth the look of it.
+  if (image.format !== 'rgba8unorm' || image.width < 2 || image.height < 2 || image.width * image.height < 16384)
+    return undefined;
+  const width = image.width >> 1,
+    height = image.height >> 1,
+    kept = Math.max(1, levels - 1);
+  return { width, height, levels: kept, bytes: sharedPageChainBytes2D(width, height, kept) };
 }
 /** Plain Host-owned observation only; no allocator, callback or resource authority. */
 export interface SharedPageCopyDiagnostics2D {
@@ -174,83 +250,81 @@ function sampleCopy(diagnostics: SharedPageCopyDiagnostics2D): void {
     excess ? Number.MAX_SAFE_INTEGER : diagnostics.canonicalBytes + diagnostics.scratchBytes
   );
 }
-function writePremultipliedPixel(source: Uint8Array, output: Uint8Array, offset: number, alpha: number): void {
-  const row = alpha << 8;
-  output[offset] = premultipliedSrgb[row | source[offset]!]!;
-  output[offset + 1] = premultipliedSrgb[row | source[offset + 1]!]!;
-  output[offset + 2] = premultipliedSrgb[row | source[offset + 2]!]!;
-  output[offset + 3] = alpha;
-}
-
-// Four separated neighboring pairs select a loop. Every pixel in the chosen loop still uses its own alpha.
-function hasEndpointRuns(source: Uint8Array, start: number, end: number): boolean {
-  if (end - start < 32) return false;
-  const stride = Math.floor((end - start) / 16) * 4;
-  for (let sample = 0; sample < 4; sample++) {
-    const offset = start + sample * stride + 3;
-    const alpha = source[offset]!;
-    if ((alpha !== 0 && alpha !== 255) || source[offset + 4] !== alpha) return false;
+const LITTLE_ENDIAN = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+/**
+ * Premultiplies the first `length` bytes where they are. An opaque pixel is already what the rule gives, so an opaque
+ * page is only read.
+ */
+function premultiplyInPlace(bytes: Uint8Array<ArrayBuffer>, length: number): void {
+  if (LITTLE_ENDIAN && bytes.byteOffset % 4 === 0) {
+    const words = new Int32Array(bytes.buffer, bytes.byteOffset, length / 4);
+    let i = 0;
+    while (i < words.length) {
+      if (words[i]! >>> 24 === keptAlpha) {
+        i++;
+        continue;
+      }
+      // Opaque pixels come in runs, and so do the others: sixteen at a time without asking, where alphas differ.
+      for (const end = Math.min(i + 16, words.length); i < end; i++) {
+        const word = words[i]!,
+          row = (word >>> 24) << 8;
+        words[i] =
+          (row << 16) |
+          (premultipliedSrgb[row | ((word >>> 16) & 255)]! << 16) |
+          (premultipliedSrgb[row | ((word >>> 8) & 255)]! << 8) |
+          premultipliedSrgb[row | (word & 255)]!;
+      }
+    }
+    return;
   }
-  return true;
+  for (let offset = 0; offset < length; offset += 4) {
+    const row = bytes[offset + 3]! << 8;
+    if (row === keptAlpha << 8) continue;
+    bytes[offset] = premultipliedSrgb[row | bytes[offset]!]!;
+    bytes[offset + 1] = premultipliedSrgb[row | bytes[offset + 1]!]!;
+    bytes[offset + 2] = premultipliedSrgb[row | bytes[offset + 2]!]!;
+  }
 }
 
 /**
- * One actual source copy and one tight canonical output; callers reserve that peak first. A compressed page is
- * already in the page's colours: its blocks are copied as they are, and it has one level.
+ * The bytes a Host uploads for a page: a copy of its pixels, converted where they lie, and each smaller copy after
+ * them when the page has levels, for which the copy is held beside the whole page while it is moved. A compressed
+ * page is already in the page's colours: its blocks are copied as they are, and it has one level.
  */
 export function copySharedPagePixels(
   image: ImageData2D | CompressedImageData2D,
   diagnostics?: SharedPageCopyDiagnostics2D,
   levels = 1
 ): Uint8Array<ArrayBuffer> {
-  if (isCompressedImageData2D(image)) {
-    if (levels !== 1) throw new RangeError('A compressed page has one level');
-    const blocks = copyCompressedImageData2DBlocks(image);
+  if (isCompressedImageData2D(image) && levels !== 1) throw new RangeError('A compressed page has one level');
+  const copy = isCompressedImageData2D(image) ? copyCompressedImageData2DBlocks(image) : copyImageData2DPixels(image);
+  if (levels === 1) {
     if (diagnostics) {
-      diagnostics.canonicalBytes += blocks.byteLength;
+      diagnostics.canonicalBytes += copy.byteLength;
       sampleCopy(diagnostics);
     }
-    return blocks;
+    if (!isCompressedImageData2D(image)) premultiplyInPlace(copy, copy.byteLength);
+    return copy;
   }
-  let source: ReturnType<typeof copyImageData2DPixels> | undefined, output: Uint8Array<ArrayBuffer> | undefined;
+  let chain: Uint8Array<ArrayBuffer> | undefined;
+  if (diagnostics) {
+    diagnostics.scratchBytes += copy.byteLength;
+    sampleCopy(diagnostics);
+  }
   try {
-    source = copyImageData2DPixels(image);
+    chain = new Uint8Array(sharedPageChainBytes2D(image.width, image.height, levels));
     if (diagnostics) {
-      diagnostics.scratchBytes += source.byteLength;
+      diagnostics.canonicalBytes += chain.byteLength;
       sampleCopy(diagnostics);
     }
-    output = new Uint8Array(
-      levels === 1 ? source.byteLength : sharedPageChainBytes2D(image.width, image.height, levels)
-    );
-    if (diagnostics) {
-      diagnostics.canonicalBytes += output.byteLength;
-      sampleCopy(diagnostics);
-    }
-    const sourceWords = new Uint32Array(source.buffer, source.byteOffset, source.length / 4);
-    const outputWords = new Uint32Array(output.buffer, output.byteOffset, sourceWords.length);
-    const blockBytes = 1024 * 4;
-    for (let start = 0; start < source.length; start += blockBytes) {
-      const end = Math.min(start + blockBytes, source.length);
-      if (!hasEndpointRuns(source, start, end)) {
-        for (let offset = start; offset < end; offset += 4) {
-          writePremultipliedPixel(source, output, offset, source[offset + 3]!);
-        }
-        continue;
-      }
-      for (let offset = start; offset < end; offset += 4) {
-        const alpha = source[offset + 3]!;
-        // Transparent black is already zero. Whole-word copying preserves byte order on either endianness.
-        if (alpha === 0) continue;
-        if (alpha === 255) outputWords[offset / 4] = sourceWords[offset / 4]!;
-        else writePremultipliedPixel(source, output, offset, alpha);
-      }
-    }
-    if (levels > 1) fillSharedLevels2D(output, image.width, image.height, levels);
-    return output;
+    chain.set(copy);
+    premultiplyInPlace(chain, copy.byteLength);
+    fillSharedLevels2D(chain, image.width, image.height, levels);
+    return chain;
   } catch (cause) {
-    if (diagnostics && output) diagnostics.canonicalBytes -= output.byteLength;
+    if (diagnostics && chain) diagnostics.canonicalBytes -= chain.byteLength;
     throw cause;
   } finally {
-    if (diagnostics && source) diagnostics.scratchBytes -= source.byteLength;
+    if (diagnostics) diagnostics.scratchBytes -= copy.byteLength;
   }
 }
