@@ -49,17 +49,18 @@ export type SharedShaderAdmission2D = (
   draw?: { readonly material: SharedMaterial2D; readonly solid: boolean }
 ) => boolean;
 
-/** How a packed draw and a batch run a program: the use in the frame's `shaderUses`, and the window with its rows. */
+/** How a packed draw and a batch run a program: the use in the frame's `shaderUses`, and `span`, the
+ * window of the table with its rows. */
 export interface PackedSharedShader2D {
   readonly use: number;
-  readonly window: number;
+  readonly span: number;
 }
-/** One filter of a group that can run now. `window` is known once the frame is packed. */
+/** One filter of a group that can run now. `span`, its window of the table, is known once the frame is packed. */
 export interface PreparedFilter2D {
   readonly shader: SharedShader2D;
   readonly use: number;
   readonly row: number;
-  readonly window: number;
+  readonly span: number;
   /** From a backing pixel of the frame to the uv of the picture. */
   readonly picture: Matrix2D;
   readonly local: Matrix2D | undefined;
@@ -141,7 +142,7 @@ export interface SharedGroupShading2D {
   /** The place of the picture in the frame, in backing pixels, before anything is cut from it. */
   readonly extent: Box;
 }
-interface Window {
+interface Span {
   readonly data: Float32Array<ArrayBuffer>;
   readonly stride: number;
   rows: number;
@@ -163,7 +164,7 @@ export class SharedShading2D {
   readonly #rows: Float32Array;
   readonly #head: readonly [number, number, number, number];
   readonly #ratio: number;
-  #windows: Window[] = [];
+  #windows: Span[] = [];
   #open = new Map<number, number>();
   #last: PackedSharedShader2D | undefined;
   /** The bytes of the table, and where in it each window begins. Set when the frame is packed. */
@@ -349,7 +350,7 @@ export class SharedShading2D {
         shader,
         use: call.use,
         row: call.row,
-        window: -1,
+        span: -1,
         picture,
         local: call.local === undefined ? undefined : backing(call.local)
       }))
@@ -379,7 +380,7 @@ export class SharedShading2D {
     this.#open.clear();
     this.#last = undefined;
   }
-  #window(stride: number, vectors: number): number {
+  #span(stride: number, vectors: number): number {
     const data = new Float32Array(4 * vectors);
     data.set(this.#head);
     return this.#windows.push({ data, stride, rows: 0, used: 4, row: -1, vectors: 0, local: undefined }) - 1;
@@ -393,15 +394,15 @@ export class SharedShading2D {
       stride = strideOf(shader),
       local = stride === vectors ? undefined : call.local;
     let index = this.#open.get(stride),
-      window = index === undefined ? undefined : this.#windows[index]!;
-    if (window === undefined || window.row !== call.row || window.vectors !== vectors || window.local !== local) {
-      if (window === undefined || (window.rows + 1) * stride > VECTORS - 1) {
-        index = this.#window(stride, VECTORS);
+      span = index === undefined ? undefined : this.#windows[index]!;
+    if (span === undefined || span.row !== call.row || span.vectors !== vectors || span.local !== local) {
+      if (span === undefined || (span.rows + 1) * stride > VECTORS - 1) {
+        index = this.#span(stride, VECTORS);
         this.#open.set(stride, index);
-        window = this.#windows[index]!;
+        span = this.#windows[index]!;
       }
-      const { data } = window;
-      let at = window.used;
+      const { data } = span;
+      let at = span.used;
       if (local !== undefined) {
         const ratio = this.#ratio;
         const { a, b, c, d, tx, ty } = local,
@@ -410,16 +411,16 @@ export class SharedShading2D {
         at += 8;
       }
       data.set(this.#rows.subarray(4 * call.row, 4 * (call.row + vectors)), at);
-      window.used = at + 4 * vectors;
-      window.rows++;
-      window.row = call.row;
-      window.vectors = vectors;
-      window.local = local;
+      span.used = at + 4 * vectors;
+      span.rows++;
+      span.row = call.row;
+      span.vectors = vectors;
+      span.local = local;
     }
     let packed = this.#last;
-    if (packed === undefined || packed.use !== call.use || packed.window !== index)
-      this.#last = packed = Object.freeze({ use: call.use, window: index! });
-    return { shader: packed, step: SHARED_SHADER_ROW_STEP_2D * (window.rows - 1) };
+    if (packed === undefined || packed.use !== call.use || packed.span !== index)
+      this.#last = packed = Object.freeze({ use: call.use, span: index! });
+    return { shader: packed, step: SHARED_SHADER_ROW_STEP_2D * (span.rows - 1) };
   }
   /** The windows of the filters, and then the table. `rect` is the place of the group's target in the frame. */
   public finish(
@@ -429,26 +430,23 @@ export class SharedShading2D {
       for (const filter of filters ?? []) {
         const { picture: p, local: l } = filter,
           vectors = filter.shader.rowVectors,
-          index = this.#window(0, SHARED_FILTER_PARAMETERS_2D + vectors),
-          window = this.#windows[index]!;
-        window.data.set([p.a, p.c, p.tx, Math.hypot(p.a, p.c), p.b, p.d, p.ty, Math.hypot(p.b, p.d)], 4);
-        if (l !== undefined) window.data.set([l.a, l.c, l.tx, 0, l.b, l.d, l.ty, 0], 12);
+          index = this.#span(0, SHARED_FILTER_PARAMETERS_2D + vectors),
+          span = this.#windows[index]!;
+        span.data.set([p.a, p.c, p.tx, Math.hypot(p.a, p.c), p.b, p.d, p.ty, Math.hypot(p.b, p.d)], 4);
+        if (l !== undefined) span.data.set([l.a, l.c, l.tx, 0, l.b, l.d, l.ty, 0], 12);
         const back = inverse(p)!;
-        window.data.set(
+        span.data.set(
           [rect.x, rect.y, rect.width, rect.height, back.a, back.c, back.tx, 0, back.b, back.d, back.ty, 0],
           20
         );
-        window.data.set(
-          this.#rows.subarray(4 * filter.row, 4 * (filter.row + vectors)),
-          4 * SHARED_FILTER_PARAMETERS_2D
-        );
-        window.used = window.data.length;
-        (filter as { window: number }).window = index;
+        span.data.set(this.#rows.subarray(4 * filter.row, 4 * (filter.row + vectors)), 4 * SHARED_FILTER_PARAMETERS_2D);
+        span.used = span.data.length;
+        (filter as { span: number }).span = index;
       }
     let end = 0;
-    const offsets = this.#windows.map(window => {
+    const offsets = this.#windows.map(span => {
       const offset = Math.ceil(end / SHARED_SHADER_WINDOW_ALIGNMENT_2D) * SHARED_SHADER_WINDOW_ALIGNMENT_2D;
-      end = offset + 4 * window.used;
+      end = offset + 4 * span.used;
       return offset;
     });
     const last = offsets[offsets.length - 1];

@@ -118,7 +118,7 @@ function rowOf({ frame, shading }, draw, vertex, lead = 0) {
     slot = draw.data[13 * vertex + 11],
     row = Math.floor(slot / SHARED_SHADER_ROW_STEP_2D),
     table = new Float32Array(shading.table.buffer),
-    at = shading.offsets[draw.shader.window] / 4 + 4 * (1 + row * (lead + rowVectors));
+    at = shading.offsets[draw.shader.span] / 4 + 4 * (1 + row * (lead + rowVectors));
   return { region: slot % SHARED_SHADER_ROW_STEP_2D, values: [...table.subarray(at, at + 4 * (lead + rowVectors))] };
 }
 const scene = body => async () => {
@@ -259,7 +259,7 @@ test(
 function filterOf({ prepared, shading }) {
   const [group] = prepared.effects.groups,
     [filter] = group.filters,
-    window = new Float32Array(shading.table.buffer, shading.offsets[filter.window], SHARED_SHADER_WINDOW_BYTES_2D / 4);
+    window = new Float32Array(shading.table.buffer, shading.offsets[filter.span], SHARED_SHADER_WINDOW_BYTES_2D / 4);
   const uv = (x, y) => [window[4] * x + window[5] * y + window[6], window[8] * x + window[9] * y + window[10]];
   const back = (u, v) => [window[24] * u + window[25] * v + window[26], window[28] * u + window[29] * v + window[30]];
   return {

@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 53 个入口、1947 个导出，其中 73 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 54 个入口、1983 个导出，其中 83 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -112,6 +112,8 @@
 | `NineSliceBitmapOptions` | 接口 | Required local panel dimensions and fixed source-crop borders. |
 | `NineSliceGeometry2DOptions` | 接口 | The size of a nine-slice picture, the size to stretch it to, and the insets whose corners are not stretched. |
 | `NineSliceInsets2D` | 接口 | Border widths in the same units as the unrotated source crop. |
+| `ObjectFilter2D` | 接口 | What `DisplayObject.filters` takes: a `createShaderFilter2D` or a `CustomFilter` of `@egret/engine/shader2d`. |
+| `ObjectMaterial2D` | 接口 | A custom shader with its values and extra pictures, made by `createShaderMaterial2D` of `@egret/engine/shader2d`. |
 | `Point` | 类 | A place: `x` and `y`. |
 | `Point2D` | 接口 | An owned logical-coordinate value; query results are frozen at runtime. |
 | `premultiplyImageData2D` | 函数 | The bytes a 2D page holds for an image: RGBA, eight bits a channel, rows from the top, colour premultiplied as `egret.alpha8-capped-srgb-pma8/1` says. |
@@ -136,6 +138,7 @@
 | `SequenceRegion` | 接口 | The rectangle of the atlas a sequence shows at one moment, with its trim and rotation. |
 | `SequenceSample` | 接口 | What a sequence shows at a position: its frame and region, and whether it has reached its end or stopped. |
 | `setErrorLanguage` | 函数 | The language of the sentence in the message of every error made from now on: English unless set. |
+| `ShaderValue2D` | 类型 | The value of a shader parameter: a number, a list of numbers, or 0xRRGGBB for a `color`. |
 | `Shape` | 类 | Stable drawing facade; a Sprite never shares or rebinds its Graphics. |
 | `SHARED_FRAME_PROFILE_2D` | 值 | The name of the shared 2D frame profile that hosts and the engine agree on. |
 | `SharedBarrierCommand2D` | 接口 | A command that ends or begins an effect layer: what came before is finished before what comes after is drawn. |
@@ -160,6 +163,14 @@
 | `SharedRenderCommand2D` | 类型 | Any command of a shared frame. |
 | `SharedRenderFrame2D` | 接口 | One captured frame: its size, clear color and color recipe, its commands in draw order, and the pages, regions, materials and geometries they use. |
 | `SharedRenderHostAdapter` | 接口 | A host that draws shared frames of this profile. |
+| `SharedShader2D` | 接口 | A checked program of custom 2D shader functions. |
+| `SharedShaderCall2D` | 接口 | How a draw or a filter runs a custom shader. |
+| `SharedShaderFilter2D` | 接口 | A filter of a group. |
+| `SharedShaderFinding2D` | 接口 | What a driver said about a custom shader. |
+| `SharedShaderTarget2D` | 类型 | A shading language that Hosts and players compile. |
+| `SharedShaderText2D` | 接口 | One function of a custom shader in one language, without entry point, bindings or version. |
+| `SharedShaderTexture2D` | 接口 | An extra picture of a custom shader, as it is declared. |
+| `SharedShaderUse2D` | 接口 | A program with the extra pictures it reads, by their index in the frame's pages. |
 | `Sprite` | 类 | Stable drawing facade; a Sprite never shares or rebinds its Graphics. |
 | `SpriteSheet` | 接口 | Immutable metadata plus a separately revocable borrow of one original lease. |
 | `SpriteSheetFrameInput` | 接口 | One packed absolute rectangle, indexed by its exact UTF-16 name. |
@@ -2197,6 +2208,36 @@
 | `BrowserSemantics` | 接口 | The semantic tree projected as elements over the canvas, for screen readers: sync it after the tree changes. |
 | `BrowserSemanticsOptions` | 接口 | Browser semantics to make: the semantic tree, the canvas and its size, its label, and what is called on an error. |
 | `createBrowserSemantics` | 函数 | Projects a semantic tree to the page, for assistive technology. |
+
+## `@egret/engine/shader2d`
+
+| 名字 | 种类 | 说明 |
+| --- | --- | --- |
+| `CompiledShader2D` | 接口 | Texts a build tool translated ahead with `compileShader2D`. |
+| `compileShader2D` | 函数 | Translates a shader ahead for `createShader2D({ ..., compiled })`, for build tools. |
+| `createShader2D` | 函数 | Makes a shader from `customFragment` and `customVertex` functions. |
+| `createShaderFilter2D` | 函数 | A shader with values and pictures for `DisplayObject.filters`. |
+| `createShaderMaterial2D` | 函数 | A shader with values and pictures for `DisplayObject.material`. |
+| `CustomFilter` | 类 | A filter written for Egret 5, for `DisplayObject.filters`. |
+| `ObjectFilter2D` | 接口 | What `DisplayObject.filters` takes: a `createShaderFilter2D` or a `CustomFilter` of `@egret/engine/shader2d`. |
+| `ObjectMaterial2D` | 接口 | A custom shader with its values and extra pictures, made by `createShaderMaterial2D` of `@egret/engine/shader2d`. |
+| `prepareShaders2D` | 函数 | Has a Host compile the shaders of materials and filters before they are shown, as while a game loads. |
+| `Shader2D` | 接口 | A shader of `createShader2D`. |
+| `Shader2DOptions` | 接口 |  |
+| `ShaderFilter2D` | 接口 |  |
+| `ShaderFilterOptions2D` | 接口 |  |
+| `ShaderHost2D` | 类型 | A Host, or a game that has one. |
+| `ShaderInput2D` | 接口 |  |
+| `ShaderMaterial2D` | 接口 |  |
+| `ShaderMaterialOptions2D` | 接口 |  |
+| `ShaderMessage2D` | 接口 | One thing a shader's source or a driver has to say. |
+| `ShaderParameter2D` | 接口 |  |
+| `ShaderParameterInput2D` | 接口 |  |
+| `ShaderParameterType2D` | 类型 | What an author declares. |
+| `ShaderPicture2D` | 类型 | An extra picture: a lease of a texture, a texture, or pixels. |
+| `ShaderReport2D` | 接口 |  |
+| `ShaderTextureInput2D` | 接口 |  |
+| `ShaderValue2D` | 类型 | The value of a shader parameter: a number, a list of numbers, or 0xRRGGBB for a `color`. |
 
 ## `@egret/engine/web/ktx2`
 

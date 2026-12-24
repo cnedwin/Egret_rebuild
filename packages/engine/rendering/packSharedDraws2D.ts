@@ -195,7 +195,7 @@ function sameRowAttributes(draw: PreparedSharedDraw2D, rows: Float32Array, slot:
 }
 /** Two draws run the same program with rows in one window, or none does. */
 export function sameSharedShader2D(a: PackedSharedShader2D | undefined, b: PackedSharedShader2D | undefined): boolean {
-  return a === b || (a !== undefined && b !== undefined && a.use === b.use && a.window === b.window);
+  return a === b || (a !== undefined && b !== undefined && a.use === b.use && a.span === b.span);
 }
 const regionOf = (draw: PreparedSharedDraw2D): number => (draw.command.kind === 'rect' ? 0 : draw.command.regionIndex);
 /** Blocks are allocated this many at a time: draws next to each other mostly share one. */

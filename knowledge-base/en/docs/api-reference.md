@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 53 entries, 1947 exports; 73 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 54 entries, 1983 exports; 83 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -112,6 +112,8 @@ For which entry to import from, see [What to import](entry-points.md).
 | `NineSliceBitmapOptions` | interface | Required local panel dimensions and fixed source-crop borders. |
 | `NineSliceGeometry2DOptions` | interface | The size of a nine-slice picture, the size to stretch it to, and the insets whose corners are not stretched. |
 | `NineSliceInsets2D` | interface | Border widths in the same units as the unrotated source crop. |
+| `ObjectFilter2D` | interface | What `DisplayObject.filters` takes: a `createShaderFilter2D` or a `CustomFilter` of `@egret/engine/shader2d`. |
+| `ObjectMaterial2D` | interface | A custom shader with its values and extra pictures, made by `createShaderMaterial2D` of `@egret/engine/shader2d`. |
 | `Point` | class | A place: `x` and `y`. |
 | `Point2D` | interface | An owned logical-coordinate value; query results are frozen at runtime. |
 | `premultiplyImageData2D` | function | The bytes a 2D page holds for an image: RGBA, eight bits a channel, rows from the top, colour premultiplied as `egret.alpha8-capped-srgb-pma8/1` says. |
@@ -136,6 +138,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `SequenceRegion` | interface | The rectangle of the atlas a sequence shows at one moment, with its trim and rotation. |
 | `SequenceSample` | interface | What a sequence shows at a position: its frame and region, and whether it has reached its end or stopped. |
 | `setErrorLanguage` | function | The language of the sentence in the message of every error made from now on: English unless set. |
+| `ShaderValue2D` | type | The value of a shader parameter: a number, a list of numbers, or 0xRRGGBB for a `color`. |
 | `Shape` | class | Stable drawing facade; a Sprite never shares or rebinds its Graphics. |
 | `SHARED_FRAME_PROFILE_2D` | value | The name of the shared 2D frame profile that hosts and the engine agree on. |
 | `SharedBarrierCommand2D` | interface | A command that ends or begins an effect layer: what came before is finished before what comes after is drawn. |
@@ -160,6 +163,14 @@ For which entry to import from, see [What to import](entry-points.md).
 | `SharedRenderCommand2D` | type | Any command of a shared frame. |
 | `SharedRenderFrame2D` | interface | One captured frame: its size, clear color and color recipe, its commands in draw order, and the pages, regions, materials and geometries they use. |
 | `SharedRenderHostAdapter` | interface | A host that draws shared frames of this profile. |
+| `SharedShader2D` | interface | A checked program of custom 2D shader functions. |
+| `SharedShaderCall2D` | interface | How a draw or a filter runs a custom shader. |
+| `SharedShaderFilter2D` | interface | A filter of a group. |
+| `SharedShaderFinding2D` | interface | What a driver said about a custom shader. |
+| `SharedShaderTarget2D` | type | A shading language that Hosts and players compile. |
+| `SharedShaderText2D` | interface | One function of a custom shader in one language, without entry point, bindings or version. |
+| `SharedShaderTexture2D` | interface | An extra picture of a custom shader, as it is declared. |
+| `SharedShaderUse2D` | interface | A program with the extra pictures it reads, by their index in the frame's pages. |
 | `Sprite` | class | Stable drawing facade; a Sprite never shares or rebinds its Graphics. |
 | `SpriteSheet` | interface | Immutable metadata plus a separately revocable borrow of one original lease. |
 | `SpriteSheetFrameInput` | interface | One packed absolute rectangle, indexed by its exact UTF-16 name. |
@@ -2197,6 +2208,36 @@ For which entry to import from, see [What to import](entry-points.md).
 | `BrowserSemantics` | interface | The semantic tree projected as elements over the canvas, for screen readers: sync it after the tree changes. |
 | `BrowserSemanticsOptions` | interface | Browser semantics to make: the semantic tree, the canvas and its size, its label, and what is called on an error. |
 | `createBrowserSemantics` | function | Projects a semantic tree to the page, for assistive technology. |
+
+## `@egret/engine/shader2d`
+
+| Name | Kind | What the sources say |
+| --- | --- | --- |
+| `CompiledShader2D` | interface | Texts a build tool translated ahead with `compileShader2D`. |
+| `compileShader2D` | function | Translates a shader ahead for `createShader2D({ ..., compiled })`, for build tools. |
+| `createShader2D` | function | Makes a shader from `customFragment` and `customVertex` functions. |
+| `createShaderFilter2D` | function | A shader with values and pictures for `DisplayObject.filters`. |
+| `createShaderMaterial2D` | function | A shader with values and pictures for `DisplayObject.material`. |
+| `CustomFilter` | class | A filter written for Egret 5, for `DisplayObject.filters`. |
+| `ObjectFilter2D` | interface | What `DisplayObject.filters` takes: a `createShaderFilter2D` or a `CustomFilter` of `@egret/engine/shader2d`. |
+| `ObjectMaterial2D` | interface | A custom shader with its values and extra pictures, made by `createShaderMaterial2D` of `@egret/engine/shader2d`. |
+| `prepareShaders2D` | function | Has a Host compile the shaders of materials and filters before they are shown, as while a game loads. |
+| `Shader2D` | interface | A shader of `createShader2D`. |
+| `Shader2DOptions` | interface |  |
+| `ShaderFilter2D` | interface |  |
+| `ShaderFilterOptions2D` | interface |  |
+| `ShaderHost2D` | type | A Host, or a game that has one. |
+| `ShaderInput2D` | interface |  |
+| `ShaderMaterial2D` | interface |  |
+| `ShaderMaterialOptions2D` | interface |  |
+| `ShaderMessage2D` | interface | One thing a shader's source or a driver has to say. |
+| `ShaderParameter2D` | interface |  |
+| `ShaderParameterInput2D` | interface |  |
+| `ShaderParameterType2D` | type | What an author declares. |
+| `ShaderPicture2D` | type | An extra picture: a lease of a texture, a texture, or pixels. |
+| `ShaderReport2D` | interface |  |
+| `ShaderTextureInput2D` | interface |  |
+| `ShaderValue2D` | type | The value of a shader parameter: a number, a list of numbers, or 0xRRGGBB for a `color`. |
 
 ## `@egret/engine/web/ktx2`
 
