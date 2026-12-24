@@ -77,8 +77,8 @@ export default async player => {
 | `until(what)`、`gone(what)` | 一直往前走，直到画面上出现它，或者它消失 |
 | `tapOn(what)`、`dragOn(what, [0, -260])` | 等到没有东西挡着它，再点它或拖它 |
 | `step(60)`、`wait(1000)` | 往前走多少帧，或多少毫秒 |
-| `shot('home')` | 在两边各拍一张 |
-| `state('coins', read)` | 比较一个函数在页面里读到的值。在新游戏里，`player.name` 是 `new` |
+| `shot('home')` | 在两边各拍一张，再往前走 42 帧，看哪些东西在动。同一个动作要拍两个时刻，就把动作做两遍 |
+| `state('coins', read)` | 比较一个函数在页面里读到的值。在新游戏里，`player.name` 是 `new`，而且没有全局的东西：把步骤要读的放到 `window` 上，写在一个小文件里。每帧都在变的数不要比 |
 | `part('shop', run)` | 这里面失败了，后面的步骤照常走 |
 | `reload()`、`resize(390, 844)` | 关掉游戏再打开，存档还在；改变窗口大小 |
 | `tap(x, y)`、`down(x, y)`、`move(x, y)`、`up()` | 手指落在页面上的某个位置 |
@@ -402,6 +402,8 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | --- | --- |
 | 每个文件都是槽位，按名字取。直接写路径，有的导出里会找不到。新加的文件要在 `slots.json` 里登记，并在 `wing.game.json` 里写同样的一项 | `wing.asset('ic_dust')` |
 | 数字和文字放在表里，创作者在那里改。文字里的 `{0}` 会被填上 | `readConfig(wing).quests_json`、`wing.text('quest_got', { 0: 50 })` |
+| 原来写在代码里的文字 | `tables.json` 里 `strings` 的行：`{ "strings": [{ "id": "quest_got", "en": "{0} got", "zh": "获得 {0}" }] }` |
+| 原来写在代码里的数字 | `wing.tune('rate')`，`tuning.json` 里写 `{ "schemaVersion": 1, "parameters": [{ "key": "rate", "label": "隔多少毫秒转一下", "value": 35, "min": 10, "max": 100, "step": 1 }] }` |
 | 画面不带 Wing 的暂停菜单，第一个画面用自己的设置 | `wing.scenes.register('map', { pause: false, front: { customControls: true }, setup() {} })` |
 | 要显示进度的画面，`setup` 立刻返回，进度在 `update` 里走：它等着的时候什么都不动 | `wing.scenes.register('loading', { pause: false, setup() {}, update(seconds) {} })` |
 | `goto` 不能带东西过去，还会清空舞台。下一个画面要知道的事放在模块里 | `void wing.scenes.goto('map')` |
@@ -439,7 +441,7 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | `HttpRequest`、`URLLoader`、`WebSocket`、`ByteArray` | `await fetch(url)`、`new WebSocket(url)`、`new DataView(new ArrayBuffer(8))` |
 | `egret.getOption('seed')` | `new URLSearchParams(location.search).get('seed')` |
 | `egret.lifecycle.onPause`、`DEACTIVATE` | `whenAway(wing.scenes.scope, done, draw, { blur: true })`。不带 `blur` 时，别的窗口挡在前面不算离开 |
-| `window.platform`、`wx.*`、各种 SDK 的脚本 | 原来放它们的模块，调用不变：`src/Platform.ts`、`src/sdk/`。一律写 `window.platform`：小游戏里单写 `platform` 找不到 |
+| `window.platform`、`wx.*`、各种 SDK 的脚本 | 原来放它们的模块，调用不变：`src/Platform.ts`、`src/sdk/`。一律写 `window.platform`，`window.innerWidth`、`window.devicePixelRatio` 也一样：小游戏里不写 `window` 就找不到 |
 | `ExternalInterface` | 也放进 `src/Platform.ts`；外面的 App 要提供什么，写进 `design.md` |
 
 ### 界面
@@ -501,7 +503,8 @@ part.on(pointer.events.move, ({ payload }) => {
 | `scale9Grid` 的 x、y、w、h | `sliced(game, { art, width: 300, height: 90, insets: { left: 24, top: 24, right: 24, bottom: 24 } })`：右边等于图宽 − x − w |
 | `fillMode = 'repeat'` | `tiled(game, { art, width: 720, height: 64 })` |
 | `Shape`、`graphics` | `game.sprite(g => g.beginFill(0x120e30, 0.7).drawRect(0, 0, 100, 40).endFill(), box)` |
-| 圆、弧、曲线 | 画法不变，加上 `shape.graphics.smoothing = 0.5`，否则边缘是硬的。它按节点自己的单位算，缩小显示的要给大一些 |
+| 圆、曲线 | 画法不变，加上 `shape.graphics.smoothing = 0.5`，否则边缘是硬的。它按节点自己的单位算，缩小显示的要给大一些 |
+| `drawArc` | 笔不在弧的起点时，白鹭 5 从弧的起点另起一段，白鹭 7 会先画一条直线过去。扇形写成 `moveTo(r, r).drawArc(r, r, r, from, to).lineTo(r, r)` |
 | `drawRoundRect` | `roundBox(shape.graphics.beginFill(0xffb84d), 0, 0, 200, 60, 24).endFill()` |
 | `blendMode = 'add'` | `node.sharedMaterial = look({ blend: 'add' })` |
 | 用 `ColorMatrixFilter` 染色 | `node.sharedMaterial = look({ tint: 0xff8a5c })` |
@@ -529,6 +532,7 @@ part.on(pointer.events.move, ({ payload }) => {
 | `Tween.removeTweens(node)`、`pauseTweens` | `stopMoves(game, node)`、`move(game, node, []).paused = true` |
 | `new Timer(1000, 3)` | `repeat(game, { seconds: 1, times: 3, owner: box, call: count => {} })` |
 | `egret.setTimeout` | `repeat(game, { seconds: 0.5, times: 1, owner: box, call: draw })` |
+| 浏览器的 `setInterval`、`setTimeout` | 不能换成 `repeat`：它一帧最多叫一次，35 毫秒会变成 50 毫秒。在 `update` 里按 `Math.floor(ms)` 毫秒一步来走，写法见这张表后面的代码 |
 | `ENTER_FRAME`、`startTick`、`callLater` | 画面的 `update(seconds)`，以及它的末尾 |
 | `stage.frameRate`、`data-frame-rate` | `src/stage.ts` 里的 `frameRate`，随时可以写 `game.frameRate = 30`。它只管每秒最多画几次，不改快慢。旧游戏按帧数算的事，按它一帧的长度分步做，写法在这张表后面 |
 | `egret.getTimer()` | `game.time * 1000`，暂停时不走 |
@@ -583,7 +587,7 @@ function update(seconds: number): void {
 | 定时器 | 一帧最多叫一次，从上一次叫的时候算起：每秒 60 帧时，36 毫秒就是每三帧一次 |
 | 新游戏一帧里的顺序 | 先 `move`，再 `repeat` 和 `clip`，再 `game.after`，再 `update`，最后画出来 |
 | 文字的行 | 行高等于这一行里最大的字。居中的行从整数位置开始。给了高度时，中线落在外面的行不画。5.4 起数字不站在行首。更早的版本可以，这样的游戏在 `src/app/ui.ts` 里写着 `neverFirst` |
-| 按 | 在同一样东西上按下又抬起就是点中，中间手指去过哪里都算。手指滑回来，按下的样子也回来。列表的行和行里的按钮都会收到点击，用 `onButton` 分辨 |
+| 按 | 在同一样东西上按下又抬起就是点中，中间手指去过哪里都算。按下的样子一直留到抬手，手指滑到旁边也一样。列表的行和行里的按钮都会收到点击，用 `onButton` 分辨 |
 | 滚动 | 挪动 5 以后开始，拉过头时只走一半，0.3 秒弹回来。滚动时按一下就停住，手指没有挪动的话仍然算点中那一行 |
 | 进度条和滑条 | 进度条走完全程用 0.5 秒，停在整数上；`step: 0` 可以停在任何地方。点滑条的轨道，滑块会滑过去 |
 | 列表 | 换新的 `dataProvider` 会回到顶上，所以要写 `scroll.scrollY = 0`；`replaceAll` 停在原处。按着的行，手指挪到哪里都是按下的样子，直到列表滚起来。行会拿去显示别的条目，所以 `onShow` 里什么都要写，平常的样子也要写 |
@@ -601,7 +605,8 @@ function update(seconds: number): void {
 
 ## 6. 容易出错的地方
 
-- **往已经拆掉的东西上写值会报错，整局游戏停下。** `repeat` 要给 `owner`，`move` 动的是普通对象时也要给；监听用 `part.own` 绑在部件上；每个 `await` 之后先看 `root.isDisposed`。
+- **`update`、`game.after` 或节点的监听里抛了错，整局游戏就停下。** 按钮、列表和 `src/kit` 的动画里抛错，和白鹭 5 一样只丢掉那一次，页面会知道。
+- **往已经拆掉的东西上写值会报错。** `repeat` 要给 `owner`，`move` 动的是普通对象时也要给；监听用 `part.own` 绑在部件上；每个 `await` 之后先看 `root.isDisposed`。
 - **游戏能运行的时候，才在 Wing 的窗口里打开它。** 舞台一报错，不管是文件写到一半，还是引擎早于 7.5.0，Wing 1.7.0 都会自动修复，可能把 `game.mjs` 换成它自带的一款小游戏。这个文件本来只有一行 `import './src/main.ts';`，从 Git 里恢复它。
 - 每次换画面，`main.ts` 里的 `setup` 都会再运行一遍，那时旧画面的东西已经全没了。
 - `game.sprite` 做出来的东西跟着画面结束，不跟着它所在的窗口结束。在窗口里写 `box.addChild(new Sprite())`，再往它的 `graphics` 里画：窗口关掉时，它和它身上的动作一起结束。
@@ -625,9 +630,9 @@ function update(seconds: number): void {
 
 - `design.md` 表里的每个文件都写好了，没写的在台账里说明了原因。
 - `design/ledger.json` 里每个条目、条目里的每件事都有答案，`review` 说台账完整。
-- 每条路的步骤脚本都跑过 `review`，结果是 `same` 或 `close`，换成更长或更宽的窗口（`--view 720x1560`）也一样，而且凡是 `close` 的画面，你都亲眼看过图。
+- 每条路的步骤脚本都跑过 `review`，结果是 `same` 或 `close`，换成更长或更宽的窗口（`--view 720x1560`）和手机的高清屏（`--view 390x844 --density 3`）也一样，而且凡是 `close` 的画面，你都亲眼看过图。
 - 没有类型错误，没有失败的测试，控制台没有错误，没有缺文件。
-- 图廊、`src/skins/all.ts` 和没有用到的槽位都删掉了。Wing 自己的工程检查没有错误。
+- 图廊、`src/skins/all.ts` 和没有用到的槽位都删掉了。Wing 自己的工程检查没有错误：`curl -s -H "$JSON" -d '{}' $WING/projects/sample-game/health/check`。它关于上线的建议，原作有的才要做。测试在那里运行时，读不到 `assets/` 和 `design/`。
 
 ```json
 {
@@ -645,6 +650,6 @@ function update(seconds: number): void {
 }
 ```
 
-`at` 写新游戏里的文件，需要时加上行号，或写成 `12-30`；几个就用逗号隔开。`status` 是 `done`、`changed` 或 `dropped`。后两种要在 `note` 里写清玩家会注意到什么，以及为什么。整个条目标成 `dropped`，里面的事就都算有了去处。
+每件事的编号是旧文件里的行号加种类。`at` 写新游戏里的文件，后面可以加行号，或写成 `12-30`，也可以加 `#` 和那一行里的几个字；逗号用来隔开几处，所以这几个字里不能有逗号。`status` 是 `done`、`changed` 或 `dropped`。后两种要在 `note` 里写清玩家会注意到什么，以及为什么。整个条目标成 `dropped`，里面的事就都算有了去处。
 
 有意不同的地方写在三处：台账里标 `changed` 并写 `note`；`design.md` 的“有意和原作不同的地方”下面写一行；汇报时告诉提要求的人。如果 `review` 因此把某个画面、声音或数值判成 `different`，就在台账的 `differences` 里按报告中的名字写上原因，例如 `"differences": { "ranking": "按钮会自己收起来。" }`。这样它算作已说明，照样列在报告里。写之前先看图：同一个画面里别的错误会被这条原因盖住。例如原作的明显错误按本来的意思做对了，背后的服务已经关掉的功能，更清晰的图。不是有意造成的不同就是错误：找出原因，不要把它写成“有意为之”。

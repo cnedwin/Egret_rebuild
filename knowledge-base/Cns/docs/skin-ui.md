@@ -20,7 +20,7 @@
 
 `@egret/engine/ui` 的控件只知道自己有没有被按下、选中、得到焦点，什么都不画。这里的控件就是屏幕上的部件：穿着皮肤，有自己的位置，还负责排好里面的东西。另外两种办法都能用键盘或手柄移动焦点，也能告诉读屏软件屏幕上有什么；皮肤界面还不能。
 
-`createSkinUi` 在 7.4.0 之后的引擎里，从 `@egret/engine/web/skin` 导入。工具包 `@egret/engine/web/kit`、npm 包 `@egret/2d` 和 `@egret/3d`、单文件 `egret2d` 和 `egret3d` 里也有同样的名字。
+`createSkinUi` 在 7.4.0 之后的引擎里，从 `@egret/engine/web/skin` 导入，工具包 `@egret/engine/web/kit` 里也有同样的名字。在 Wing 的工程里，还可以从 `@egret/2d` 和 `@egret/3d` 导入。npm 上的这两个包和发布的单文件为了小巧没有带上它：要用的话，自己打包单文件时加上 `--with skin`。
 
 ## 第一个面板
 

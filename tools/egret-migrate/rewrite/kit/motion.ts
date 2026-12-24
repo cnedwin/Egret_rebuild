@@ -13,6 +13,25 @@ interface Clock {
   at: number;
   time: number;
 }
+
+/**
+ * Throws an error where nothing catches it: the page shows it, its `error` listeners hear of it, and the game goes on,
+ * as Egret 5 goes on with the next frame.
+ */
+export function throwLater(error: unknown): void {
+  setTimeout(() => {
+    throw error;
+  });
+}
+/** Calls what the game gave. An error in it ends the call alone, and neither the motion nor the game. */
+function safely(call: () => void): void {
+  try {
+    call();
+  } catch (error) {
+    throwLater(error);
+  }
+}
+
 const clocks = new WeakMap<PlayGame, Clock>(),
   played = (game: PlayGame): number => game.engine.clock.elapsedSeconds * 1000,
   whole = (milliseconds: number): number => Math.floor(milliseconds + 0.001);
@@ -35,8 +54,8 @@ function clockOf(game: PlayGame): Clock {
     clock.at = at;
     // What is begun in here is moved from the next frame on, and what is stopped in here moves no more.
     const others = [...clock.others];
-    for (const run of [...clock.moves.keys()].reverse()) if (clock.moves.has(run)) run(passed);
-    for (const run of others) if (clock.others.has(run)) run(passed);
+    for (const run of [...clock.moves.keys()].reverse()) if (clock.moves.has(run)) safely(() => run(passed));
+    for (const run of others) if (clock.others.has(run)) safely(() => run(passed));
   });
   return clock;
 }
@@ -157,7 +176,7 @@ export function move<Target extends object>(
       const before = last,
         ended = !loop && at === lap,
         tell = (): void => {
-          if (!told && (ended || moves.has(run))) onChange?.();
+          if (onChange !== undefined && !told && (ended || moves.has(run))) safely(onChange);
           told = true;
         };
       if (ended) moves.delete(run);
@@ -169,7 +188,7 @@ export function move<Target extends object>(
           tell();
           // What it tells may remove the thing as well.
           if (gone()) return;
-          act();
+          safely(act);
           if (gone()) return;
           continue;
         }
@@ -223,7 +242,7 @@ export function repeat(game: PlayGame, { seconds, times = 0, owner, call }: Repe
     since = 0;
     count++;
     if (times > 0 && count >= times) others.delete(run);
-    call(count);
+    safely(() => call(count));
   };
   others.add(run);
   return () => void others.delete(run);
@@ -300,7 +319,7 @@ export function clip(game: PlayGame, given: ClipOptions): Clip {
       if (rect !== undefined) picture.sourceRect = { x: sheet.x + rect.x, y: sheet.y + rect.y, width: rect.w, height: rect.h };
       picture.x = dx;
       picture.y = dy;
-      for (const event of events) if (event.frame === at + 1) onLabel?.(event.name);
+      if (onLabel !== undefined) for (const event of events) if (event.frame === at + 1) safely(() => onLabel(event.name));
     },
     run: Run = milliseconds => {
       if (view.isDisposed) others.delete(run);
@@ -314,14 +333,14 @@ export function clip(game: PlayGame, given: ClipOptions): Clip {
         if (at < end) show(at + 1);
         else if (left > 0 && --left === 0) {
           others.delete(run);
-          onEnd?.();
+          if (onEnd !== undefined) safely(onEnd);
           return;
         } else {
           laps++;
           show(first);
         }
       }
-      while (laps-- > 0) onLap?.();
+      while (onLap !== undefined && laps-- > 0) safely(onLap);
     },
     // A label is a stretch of its own; a number only says where to begin.
     go = (to: number | string | undefined): void => {

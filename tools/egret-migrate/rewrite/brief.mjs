@@ -151,8 +151,8 @@ export function briefText({
     ),
     '',
     say(
-      'In this order, a file stands on those above it as far as the original lets it: some use each other, and some open a screen that comes later. A new file goes where the first column says. A control is begun there already: go on in it. What the entry did goes on in `src/main.ts`.',
-      '按这个顺序，每个文件尽量只依赖它上面的；互相引用的，和要打开后面界面的，排不出这样的先后。新文件写到第一列所说的位置；控件在那里已经起好了头，接着往里写；入口做的事接着写进 `src/main.ts`。'
+      'In this order, a file stands on those above it as far as the original lets it: some use each other, and some open a screen that comes later. A new file goes where the first column says. A control is begun there already: go on in it. What the entry did goes on in `src/main.ts`, and what the loading screen did in `src/scenes/loading.ts`.',
+      '按这个顺序，每个文件尽量只依赖它上面的；互相引用的，和要打开后面界面的，排不出这样的先后。新文件写到第一列所说的位置；控件在那里已经起好了头，接着往里写；入口做的事接着写进 `src/main.ts`，载入画面做的事接着写进 `src/scenes/loading.ts`。'
     ),
     '',
     `| ${say('File', '文件')} | ${say('Classes', '类')} | ${say('Things', '件数')} | ${say('Interface', '界面')} |`,
@@ -162,7 +162,10 @@ export function briefText({
       say('Not brought along: no source and no data names them', '没有带来的文件：源码和数据里都没有提到它们'),
       left.map(one => `\`${one}\``)
     ),
-    ...list(say('Different from the original on purpose', '有意和原作不同的地方'), different),
+    ...list(
+      say('Different from the original on purpose', '有意和原作不同的地方'),
+      different.length ? different : [say('Nothing yet. Add one line for each.', '还没有。以后每有一处，就加一行。')]
+    ),
     ...list(say('To look at', '需要留意的'), [...problems, ...lost].map(cell)),
     ''
   ].join('\n');

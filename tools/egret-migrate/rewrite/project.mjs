@@ -519,6 +519,8 @@ async function begin(options, out) {
       const name = posix(path.relative(path.join(HERE, folder), file));
       write(name, ofItsTime(name, fs.readFileSync(file, 'utf8')));
     }
+  // Wing writes these anew whenever it opens and checks the project.
+  write('.gitignore', 'types/\n.wing/health.json');
   for (const file of filesUnder(path.join(HERE, 'kit')))
     if (actors.length || path.basename(file) !== 'actor.ts')
       write(`src/kit/${path.basename(file)}`, fs.readFileSync(file, 'utf8'));
@@ -584,7 +586,10 @@ async function begin(options, out) {
   write(
     'src/data/pictures.ts',
     [
-      '/** The borders of pictures that keep their size when they are stretched: from the left, top, right and bottom. */',
+      '/**',
+      ' * The borders of pictures that keep their size when they are stretched: from the left, top, right and bottom. The',
+      ' * interfaces of the original give these. What its code gives as `scale9Grid` is written where that code goes.',
+      ' */',
       `export const SLICES: Readonly<Record<string, readonly [number, number, number, number]>> = {\n${slices.map(([name, slice]) => `  ${key(name)}: [${slice.join(', ')}]`).join(',\n')}\n};`,
       '',
       '/** What the original loaded together, music left out. `first` is what it had before anything was seen. */',

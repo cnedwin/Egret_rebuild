@@ -41,12 +41,14 @@ export function controlPage({ seed, epoch, storage, online }) {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+  // A browser drops what is less than a millisecond: 33.8 waits as long as 33.
+  const wait = ms => Math.max(1, ms | 0);
   const later = (run, ms, args, every) => {
-    timers.set(++lastId, { at: now + Math.max(1, Number(ms) || 0), run, args, every });
+    timers.set(++lastId, { at: now + wait(ms), run, args, every });
     return lastId;
   };
   window.setTimeout = (run, ms, ...args) => later(run, ms, args);
-  window.setInterval = (run, ms, ...args) => later(run, ms, args, Math.max(1, Number(ms) || 0));
+  window.setInterval = (run, ms, ...args) => later(run, ms, args, wait(ms));
   window.clearTimeout = window.clearInterval = id => void timers.delete(id);
   window.requestAnimationFrame = run => {
     frames.set(++lastId, run);

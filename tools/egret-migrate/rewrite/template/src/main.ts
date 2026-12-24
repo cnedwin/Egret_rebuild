@@ -8,6 +8,8 @@ import { STAGE } from './stage.ts';
 
 await wingPlay({
   ...STAGE,
+  // As many pixels as the screen shows, as the original draws. Engines before 7.5.0 take numbers alone.
+  pixelRatio: engineIsReady ? 'screen' : 1,
   // The original has menus of its own. With `pause: false` on every screen, nothing of Wing's is drawn over them.
   pauseButton: false,
   async setup(game, wing) {

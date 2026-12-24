@@ -77,8 +77,8 @@ export default async player => {
 | `until(what)`, `gone(what)` | Goes on until the stage shows it, or no longer does |
 | `tapOn(what)`, `dragOn(what, [0, -260])` | Presses or drags it, once nothing lies over it |
 | `step(60)`, `wait(1000)` | Goes on by frames, or by milliseconds |
-| `shot('home')` | Takes a picture in both games |
-| `state('coins', read)` | Compares what a function reads in the page. `player.name` is `new` in the new game |
+| `shot('home')` | Takes a picture in both games, and goes on for 42 frames to see what moves. For two moments of one movement, do the movement twice |
+| `state('coins', read)` | Compares what a function reads in the page. `player.name` is `new` in the new game, where nothing is global: put what the steps read on `window`, in one small file. Do not compare what changes in every frame |
 | `part('shop', run)` | Steps that may fail without stopping those after them |
 | `reload()`, `resize(390, 844)` | Closes the game and opens it again with its save; gives the window another size |
 | `tap(x, y)`, `down(x, y)`, `move(x, y)`, `up()` | A finger at a place in the page |
@@ -402,6 +402,8 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | --- | --- |
 | Every file is a slot, asked for by its name. A path breaks in some exports. A new file needs an entry in `slots.json` and the same one in `wing.game.json` | `wing.asset('ic_dust')` |
 | Numbers and words stand in tables, where a creator changes them. `{0}` in a word is filled in | `readConfig(wing).quests_json`, `wing.text('quest_got', { 0: 50 })` |
+| Words that stood in the code | rows of `strings` in `tables.json`: `{ "strings": [{ "id": "quest_got", "en": "{0} got", "zh": "获得 {0}" }] }` |
+| Numbers that stood in the code | `wing.tune('rate')`, with `{ "schemaVersion": 1, "parameters": [{ "key": "rate", "label": "Milliseconds a turn", "value": 35, "min": 10, "max": 100, "step": 1 }] }` in `tuning.json` |
 | A screen has no pause menu of Wing's, and the first one brings its own settings | `wing.scenes.register('map', { pause: false, front: { customControls: true }, setup() {} })` |
 | `setup` of a screen that shows progress returns at once, and `update` follows: nothing moves while it waits | `wing.scenes.register('loading', { pause: false, setup() {}, update(seconds) {} })` |
 | `goto` takes nothing along and clears the stage. Keep in a module what the next screen has to know | `void wing.scenes.goto('map')` |
@@ -439,7 +441,7 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | `HttpRequest`, `URLLoader`, `WebSocket`, `ByteArray` | `await fetch(url)`, `new WebSocket(url)`, `new DataView(new ArrayBuffer(8))` |
 | `egret.getOption('seed')` | `new URLSearchParams(location.search).get('seed')` |
 | `egret.lifecycle.onPause`, `DEACTIVATE` | `whenAway(wing.scenes.scope, done, draw, { blur: true })`. Without `blur`, another window in front does not count |
-| `window.platform`, `wx.*`, scripts of an SDK | the module that held them, with the same calls: `src/Platform.ts`, `src/sdk/`. Always write `window.platform`: a mini game does not find `platform` alone |
+| `window.platform`, `wx.*`, scripts of an SDK | the module that held them, with the same calls: `src/Platform.ts`, `src/sdk/`. Always write `window.platform`, and `window.innerWidth`, `window.devicePixelRatio`: a mini game does not find them without `window` |
 | `ExternalInterface` | `src/Platform.ts` too; name in `design.md` what the app around the game has to offer |
 
 ### Interface
@@ -501,7 +503,8 @@ part.on(pointer.events.move, ({ payload }) => {
 | `scale9Grid` of x, y, w, h | `sliced(game, { art, width: 300, height: 90, insets: { left: 24, top: 24, right: 24, bottom: 24 } })`: right is the width of the picture − x − w |
 | `fillMode = 'repeat'` | `tiled(game, { art, width: 720, height: 64 })` |
 | `Shape`, `graphics` | `game.sprite(g => g.beginFill(0x120e30, 0.7).drawRect(0, 0, 100, 40).endFill(), box)` |
-| Circles, arcs, curves | the same calls with `shape.graphics.smoothing = 0.5`, or their edges are hard. It is counted in units of the node: one that is shown smaller needs more |
+| Circles, curves | the same calls with `shape.graphics.smoothing = 0.5`, or their edges are hard. It is counted in units of the node: one that is shown smaller needs more |
+| `drawArc` | Egret 5 began a new outline where the arc begins, unless the pen was there. Egret 7 draws a line to it. A sector is `moveTo(r, r).drawArc(r, r, r, from, to).lineTo(r, r)` |
 | `drawRoundRect` | `roundBox(shape.graphics.beginFill(0xffb84d), 0, 0, 200, 60, 24).endFill()` |
 | `blendMode = 'add'` | `node.sharedMaterial = look({ blend: 'add' })` |
 | Colouring with a `ColorMatrixFilter` | `node.sharedMaterial = look({ tint: 0xff8a5c })` |
@@ -529,6 +532,7 @@ part.on(pointer.events.move, ({ payload }) => {
 | `Tween.removeTweens(node)`, `pauseTweens` | `stopMoves(game, node)`, `move(game, node, []).paused = true` |
 | `new Timer(1000, 3)` | `repeat(game, { seconds: 1, times: 3, owner: box, call: count => {} })` |
 | `egret.setTimeout` | `repeat(game, { seconds: 0.5, times: 1, owner: box, call: draw })` |
+| `setInterval`, `setTimeout` of the browser | not `repeat`, which calls once a frame at most: an interval of 35 ms becomes 50. Steps of `Math.floor(ms)` milliseconds in `update`, as in the code after this table |
 | `ENTER_FRAME`, `startTick`, `callLater` | `update(seconds)` of the screen, and its end |
 | `stage.frameRate`, `data-frame-rate` | `frameRate` in `src/stage.ts`, and `game.frameRate = 30` at any time. It says how often the game is drawn at most, and changes no speed. What the old game counted in frames is done in steps as long as its frames; the code after this table shows how |
 | `egret.getTimer()` | `game.time * 1000`, which stands still in a pause |
@@ -583,7 +587,7 @@ The skins and `src/kit` already do what Egret 5 did. Know it all the same, for c
 | Timers | One call a frame at most, counted from the last: 36 ms are three frames at 60 a second |
 | Order in a frame, in the new game | `move`, then `repeat` and `clip`, then `game.after`, then `update`, then the drawing |
 | Lines of words | A line is as high as its largest letters. A centred line starts at a whole number. Where a height is given, a line whose middle lies outside is left out. From 5.4 on no line begins with a digit. Before, it may: for such a game `src/app/ui.ts` gives `neverFirst` |
-| Pressing | Down and up on the same thing is a tap, wherever the finger was between. The pressed look comes back with the finger. A row and the button in it both hear the tap: `onButton` tells them apart |
+| Pressing | Down and up on the same thing is a tap, wherever the finger was between. The look stays pressed until the finger is lifted, also when it has slid away. A row and the button in it both hear the tap: `onButton` tells them apart |
 | Scrolling | Begins after 5 units, goes half as fast beyond the end and springs back in 0.3 s. A press stops it, and without a movement still taps the row |
 | Bars and sliders | A bar takes 0.5 s for its whole range and stops at whole numbers; `step: 0` lets it stop anywhere. A press on the track of a slider lets the thumb glide there |
 | Lists | A new `dataProvider` goes to the top, so set `scroll.scrollY = 0`; `replaceAll` stays where it was. A pressed row stays pressed wherever the finger goes, until the list scrolls. Rows are used again for other items: write everything in `onShow`, also what is usual |
@@ -601,7 +605,8 @@ The skins and `src/kit` already do what Egret 5 did. Know it all the same, for c
 
 ## 6. Easy to get wrong
 
-- **A removed node throws when it is written to, and the game stops.** Give `owner` to a `repeat` and to a `move` of a plain object, tie listeners with `part.own`, and look at `root.isDisposed` after every `await`.
+- **An error in `update`, in `game.after` or in a listener of a node stops the game.** One in a button, a list or a motion of `src/kit` ends that call alone, as in Egret 5, and the page hears of it.
+- **A removed node throws when it is written to.** Give `owner` to a `repeat` and to a `move` of a plain object, tie listeners with `part.own`, and look at `root.isDisposed` after every `await`.
 - **Show the game in Wing's window only while it runs.** When the stage reports an error, be it a half-written file or an engine before 7.5.0, Wing 1.7.0 repairs the game by itself and may replace `game.mjs` with a small game of its own. That file holds one line, `import './src/main.ts';`. Put it back from Git.
 - `setup` in `main.ts` runs again at every change of screen, and nothing of the old screen is left by then.
 - What `game.sprite` makes ends with the screen, not with the window that it lies in. In a window write `box.addChild(new Sprite())` and draw into its `graphics`: it ends with the window, and its motions with it.
@@ -625,9 +630,9 @@ The skins and `src/kit` already do what Egret 5 did. Know it all the same, for c
 
 - Every file in the table of `design.md` is written, or its unit says why not.
 - `design/ledger.json` has an answer for every unit and every thing in it, and `review` calls the ledger complete.
-- `review` with steps for every way through the game says `same` or `close`, also in a longer or wider window (`--view 720x1560`), and you have looked at the pictures of every screen that is `close`.
+- `review` with steps for every way through the game says `same` or `close`, also in a longer or wider window (`--view 720x1560`) and on a phone's screen (`--view 390x844 --density 3`), and you have looked at the pictures of every screen that is `close`.
 - No type error, no failed test, no error in the console, no missing file.
-- The gallery, `src/skins/all.ts` and unused slots are gone. Wing's own check of the project finds no error.
+- The gallery, `src/skins/all.ts` and unused slots are gone. Wing's own check of the project finds no error: `curl -s -H "$JSON" -d '{}' $WING/projects/sample-game/health/check`. Of what it says about a launch, take what the original had. The tests run there without `assets/` and `design/`.
 
 ```json
 {
@@ -645,6 +650,6 @@ The skins and `src/kit` already do what Egret 5 did. Know it all the same, for c
 }
 ```
 
-`at` names a file of the new game, with a line or `12-30` if it helps, and several with commas. `status` is `done`, `changed` or `dropped`. The last two need a `note` that says what a player would notice, and why. A unit that is `dropped` settles everything in it.
+A thing goes by the line of the old file and its kind. `at` names a file of the new game, with a line or `12-30`, or with `#` and some words of the line, which hold no comma: commas stand between several places. `status` is `done`, `changed` or `dropped`. The last two need a `note` that says what a player would notice, and why. A unit that is `dropped` settles everything in it.
 
 A difference on purpose is written in three places: in the ledger as `changed` with its `note`, one line under "Different from the original on purpose" in `design.md`, and the report to the person who asked. If `review` calls a screen, a sound or a value `different` for it, add the reason under `differences` of the ledger by the name in the report, such as `"differences": { "ranking": "The button hides itself again." }`. It then counts as explained and stays in the report. Look at the pictures first: other mistakes on the same screen would hide behind the reason. Examples are a mistake of the original done as it was meant, a feature whose service has closed, a sharper picture. A difference that you did not intend is a mistake: find its cause, and do not write it down as a choice.

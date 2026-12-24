@@ -676,6 +676,16 @@ test('the time of a page moves with its frames alone, and what is due runs in th
   assert.equal(vm.runInContext('new Date().getUTCFullYear() + new Date(0).getUTCFullYear()', page), 2020 + 1970);
 });
 
+// Break caught: a game that asks for 33.8 milliseconds turning more slowly under the clock than for a player.
+test('a timer waits for whole milliseconds, as a browser counts them', async () => {
+  const { page, step } = openPage(),
+    rung = {};
+  for (const ms of [33.8, 33, '33.8', 0.4, undefined, NaN])
+    page.setInterval(() => (rung[ms] = (rung[ms] ?? 0) + 1), ms);
+  await step(100);
+  assert.deepEqual(rung, { 33.8: 100, 33: 50, 0.4: 1666, undefined: 1666, NaN: 1666 });
+});
+
 test('random numbers come from the seed', () => {
   const draw = seed => vm.runInContext('[Math.random(), Math.random(), Math.random()].join()', openPage({ seed }).page);
   assert.equal(draw(7), draw(7));

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // The kit that `egret-migrate rewrite` puts into every project it begins: motions, timers and clips on a genuine engine.
 // tests/fixtures/egret5-motion.json holds what Egret 5.4.1 showed after every frame for the same programs, measured in
-// a browser under a controlled clock. The copies that are run read a page clock of this file's own; no global is changed.
+// a browser under a controlled clock. The copies that are run read a page clock and a timer of this file's own; no global
+// is changed.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -29,13 +30,27 @@ put(
     .map(entry => `export * from ${JSON.stringify(import.meta.resolve(entry))};\n`)
     .join('')
 );
-put('page-clock.mjs', 'export const performance = { now: () => 0 };\n');
+put(
+  'page-clock.mjs',
+  `export const performance = { now: () => 0 };
+/** What was thrown where nothing catches it. */
+export const uncaught = [];
+export const setTimeout = run => {
+  try {
+    run();
+  } catch (error) {
+    uncaught.push(error.message);
+  }
+};
+`
+);
 for (const name of ['motion.ts', 'picture.ts'])
   put(
     name,
-    `import { performance } from './page-clock.mjs';\n${fs.readFileSync(path.join(root, 'tools/egret-migrate/rewrite/kit', name), 'utf8')}`
+    `import { performance, setTimeout } from './page-clock.mjs';\n${fs.readFileSync(path.join(root, 'tools/egret-migrate/rewrite/kit', name), 'utf8')}`
   );
-const { move, stopMoves, repeat, clip } = await import(pathToFileURL(path.join(project, 'motion.ts')).href);
+const { move, stopMoves, repeat, clip } = await import(pathToFileURL(path.join(project, 'motion.ts')).href),
+  { uncaught } = await import(pathToFileURL(path.join(project, 'page-clock.mjs')).href);
 
 /** A game as far as motions need one: a genuine engine, its scope and a layer, stepped at 60 frames a second. */
 async function play(run) {
@@ -264,5 +279,50 @@ test('RK07 a clip shows the frames of Egret 5 and tells of the same marks, laps 
     for (let i = 0; i < 60; i++) frame();
     assert.deepEqual([once.frame, once.frames], [6, 6]);
     assert.throws(() => once.play('no such label'), /no label no such label/);
+  });
+});
+
+// Break caught: one error in what a motion or a timer calls, with which Egret 5 went on, stopping the whole game.
+test('RK08 an error in what the game gave is thrown to the page, and the motion and the game go on', async () => {
+  await play(async ({ game, frame, art }) => {
+    const wrong = what => () => {
+        throw new Error(what);
+      },
+      box = {
+        x: 0,
+        seen: 0,
+        set tint(_value) {
+          throw new Error('set');
+        }
+      },
+      told = [];
+    move(game, box, [
+      { call: wrong('call') },
+      { to: { x: 30 }, seconds: 0.1 },
+      { set: { tint: 1 } },
+      { call: () => told.push('end') }
+    ]);
+    move(game, { y: 0 }, [{ to: { y: 1 }, seconds: 0.02 }], { onChange: wrong('change') });
+    let rung = 0;
+    repeat(game, {
+      seconds: 0.05,
+      times: 2,
+      call: () => {
+        rung++;
+        wrong('timer')();
+      }
+    });
+    const file = {
+      mc: {
+        a: { frameRate: 60, labels: [], events: [{ name: 'mark', frame: 2 }], frames: [{ res: 'p' }, { res: 'p' }] }
+      },
+      res: { p: { x: 0, y: 0, w: 8, h: 8 } }
+    };
+    clip(game, { file, name: 'a', art, onLabel: wrong('label'), onLap: wrong('lap'), onEnd: wrong('end') }).play(1, 2);
+    for (let i = 0; i < 12; i++) frame();
+    assert.deepEqual([box.x, told, rung], [30, ['end'], 2]);
+    const all = Object.fromEntries(['call', 'set', 'change', 'timer', 'label', 'lap', 'end'].map(name => [name, 0]));
+    for (const message of uncaught) all[message]++;
+    assert.deepEqual(all, { call: 1, set: 1, change: 2, timer: 2, label: 2, lap: 1, end: 1 });
   });
 });

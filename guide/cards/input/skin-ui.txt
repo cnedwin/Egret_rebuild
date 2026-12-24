@@ -12,7 +12,7 @@ engine: 21d8c3006b27e7ce710b744bdf760cb599738de6
 
 # Buttons, panels and menus that wear the game's own pictures
 
-Where buttons and panels are drawn by an artist, do not place sprites and tap areas by hand. `createSkinUi` of `@egret/engine/web/skin` (engines after 7.4.0; also in `@egret/2d`) has controls that wear a skin: a function that puts pictures and words into a box and says how each state looks.
+Where buttons and panels are drawn by an artist, do not place sprites and tap areas by hand. `createSkinUi` of `@egret/engine/web/skin` (engines after 7.4.0; in a project of Wing also from `@egret/2d`) has controls that wear a skin: a function that puts pictures and words into a box and says how each state looks.
 
 ```js
 import { createSkinUi } from '@egret/engine/web/skin';
