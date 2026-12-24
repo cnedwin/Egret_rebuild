@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/template-lamplit-verse.json",
+      "originRole": "First-party bilingual changelog entry for the full-screen layout, sheets, colours and lights of the Lamplit Verse template. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/lamplit-verse/src/scenes/arrange.ts",
+      "originRole": "First-party Egret Wing lamplit-verse playable template source. Original code developed with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/lamplit-verse/src/scenes/backdrop.ts",
+      "originRole": "First-party Egret Wing lamplit-verse playable template source. Original code developed with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/lamplit-verse/src/scenes/depth.ts",
+      "originRole": "First-party Egret Wing lamplit-verse playable template source. Original code developed with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/lamplit-verse/src/scenes/folio.ts",
+      "originRole": "First-party Egret Wing lamplit-verse playable template source. Original code developed with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/lamplit-verse/src/scenes/ink-words.ts",
+      "originRole": "First-party Egret Wing lamplit-verse playable template source. Original code developed with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/lamplit-verse/src/scenes/lacquer.ts",
+      "originRole": "First-party Egret Wing lamplit-verse playable template source. Original code developed with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/lamplit-verse/src/scenes/lamp-light.ts",
+      "originRole": "First-party Egret Wing lamplit-verse playable template source. Original code developed with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/lamplit-verse/src/scenes/names.ts",
+      "originRole": "First-party Egret Wing lamplit-verse playable template source. Original code developed with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/lamplit-verse/src/scenes/paper-ui.ts",
+      "originRole": "First-party Egret Wing lamplit-verse playable template source. Original code developed with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/lamplit-verse/src/scenes/pen.ts",
+      "originRole": "First-party Egret Wing lamplit-verse playable template source. Original code developed with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/lamplit-verse/src/scenes/shop-sheets.ts",
+      "originRole": "First-party Egret Wing lamplit-verse playable template source. Original code developed with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/lamplit-verse/src/scenes/stand.ts",
+      "originRole": "First-party Egret Wing lamplit-verse playable template source. Original code developed with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/lamplit-verse/src/scenes/windows.ts",
+      "originRole": "First-party Egret Wing lamplit-verse playable template source. Original code developed with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}
