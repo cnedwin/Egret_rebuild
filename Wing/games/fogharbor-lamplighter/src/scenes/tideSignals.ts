@@ -66,7 +66,9 @@ export function makeTideSignals(game:PlayGame,wing:WingContext,layer:Sprite,chro
   function update(r:Run,dt:number) {
     clock+=dt;
     const whale=r.bossSpawned&&!r.bossDefeated;
-    currentMap.y=whale?145:100;badge.y=whale?452:game.safe.y+92;
+    // The charge of what has evolved hangs beside it, so then the notice stands one line lower.
+    const charging=data.evolutions.some(row=>row.chargeSeconds && r.charges[row.weapon]!==undefined);
+    currentMap.y=whale?145:100;badge.y=whale?452:game.safe.y+(charging?132:92);
     if(badge.visible){badge.alpha=Math.max(0,Math.min(1,(until-clock)*3));badge.visible=clock<until;}
     const lights=Number(!!r.litAt[0])+2*Number(!!r.litAt[1])+4*Number(!!r.litAt[2])+8*Number(r.ember);
     if(oldRing!==r.ring || oldLights!==lights) {

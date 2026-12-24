@@ -6,7 +6,7 @@ import {buyAtCamp,outfit} from '../session.ts';
 import {state} from '../state.ts';
 import {previewUpgrade} from '../workshop.ts';
 import {art,button,cream,gold,ink,mist,type,type Item} from './paper.ts';
-import {edgeLayer} from './view.ts';
+import {bodyLayer} from './view.ts';
 
 // The ticket desk handles the same individual purchases offered in the shed and harbor office.
 export function receiptOutfit(g:PlayGame,w:WingContext,onSpent:()=>void) {
@@ -17,7 +17,7 @@ export function receiptOutfit(g:PlayGame,w:WingContext,onSpent:()=>void) {
   const options=[...benches.map(row=>({row,kind:'bench' as const})),...hires.map(row=>({row,kind:'character' as const})),
     ...routes.map(row=>({row,kind:'map' as const}))];
   const panel=g.sprite(p=>p.lineStyle(1.4,0xc09a5e).beginLinearGradientFill(0,0,0,314,[{offset:0,color:0x123442,alpha:.97},{offset:1,color:ink,alpha:.97}])
-    .drawRoundRect(0,0,470,314,16).endFill(),edgeLayer(g,w,1,-1));
+    .drawRoundRect(0,0,470,314,16).endFill(),bodyLayer(g,w,1));
   panel.x=472;panel.y=102;panel.visible=false;
   type(g,tr('nextKit'),16,22,20,cream,true,panel,'left',3);
   const wallet=type(g,'',453,22,20,gold,true,panel,'right',3);

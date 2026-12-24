@@ -8,7 +8,7 @@ import {outfit} from '../session.ts';
 import {sfx} from '../audio.ts';
 import {marked} from './harborUi.ts';
 import {art,button,cream,gold,ink,mist,reading,rule,type} from './paper.ts';
-import {coverArt,edgeLayer,pageShade} from './view.ts';
+import {bodyLayer,coverArt,edgeLayer,pageShade} from './view.ts';
 
 export function harborOffice(g:PlayGame,w:WingContext,kind:'character'|'map',
   back:()=>void,other:()=>void,sail:()=>void) {
@@ -24,7 +24,7 @@ export function harborOffice(g:PlayGame,w:WingContext,kind:'character'|'map',
   let stand: Sprite | undefined;
   const jobs:Promise<unknown>[]=[coverArt(g,w,'camp-shed')];
   pageShade(g,w);
-  const west=edgeLayer(g,w,-1,-1),east=edgeLayer(g,w,1,-1),footWest=edgeLayer(g,w,-1,1),footEast=edgeLayer(g,w,1,1);
+  const west=edgeLayer(g,w,-1,-1),east=edgeLayer(g,w,1,-1),footWest=edgeLayer(g,w,-1,1),footEast=edgeLayer(g,w,1,1),body=bodyLayer(g,w);
   type(g,roster?tr('roster'):w.text('map'),32,43,36,cream,true,west,'left',4);
   jobs.push(art(g,w,'coin-port',742,41,44,44,east));
   type(g,tr('wallet'),774,24,17,mist,false,east,'left',3);
@@ -41,7 +41,7 @@ export function harborOffice(g:PlayGame,w:WingContext,kind:'character'|'map',
   const lamps:Sprite[]=[];
   if(roster){
     data.characters.forEach((r,i)=>{
-      const card=g.sprite(undefined,g.ui);
+      const card=g.sprite(undefined,body);
       card.x=28+(i%pageSize)*306;card.y=98;panels.push(card);
       const weapon=data.weapons.find(a=>a.id===r.starter)!;
       lamp(card,145,80,112);
@@ -67,13 +67,13 @@ export function harborOffice(g:PlayGame,w:WingContext,kind:'character'|'map',
       g.onTap(card,()=>select(i),{name:r[lang]});
     });
   }else{
-    const left=g.sprite(b=>b.lineStyle(1.4,gold,.6).beginFill(ink,.94).drawRoundRect(26,98,306,337,14).endFill(),g.ui);
+    const left=g.sprite(b=>b.lineStyle(1.4,gold,.6).beginFill(ink,.94).drawRoundRect(26,98,306,337,14).endFill(),body);
     data.maps.forEach((r,i)=>{
       const tab=g.sprite(undefined,left);tab.x=41;tab.y=112+82*(i%pageSize);panels.push(tab);
       type(g,r[lang],15,23,21,cream,true,tab);
       labels.push(type(g,'',15,48,18,gold,false,tab));
       g.onTap(tab,()=>select(i),{name:r[lang]});
-      const sheet=g.sprite(undefined,g.ui);details.push(sheet);
+      const sheet=g.sprite(undefined,body);details.push(sheet);
       sheet.graphics.beginLinearGradientFill(0,98,0,435,[{offset:0,color:0xe9d9b0},{offset:1,color:0xcdb887}])
         .lineStyle(1.6,gold).drawRoundRect(350,98,578,337,8).endFill();
       const print=g.sprite(undefined,sheet);

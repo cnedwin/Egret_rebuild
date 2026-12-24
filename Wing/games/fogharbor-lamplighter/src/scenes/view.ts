@@ -45,6 +45,12 @@ export function edgeLayer(g:PlayGame,w:WingContext,h:-1|0|1,v:-1|0|1,parent:Spri
   });
   return layer;
 }
+/** A layer for what stands between the head and the foot of a page. It rises with the foot, so that the two never meet. */
+export function bodyLayer(g:PlayGame,w:WingContext,h:-1|0|1=0):Sprite {
+  const layer=edgeLayer(g,w,h,0);
+  onStage(g,w,()=>{if(!layer.isDisposed)layer.y=Math.max(-12,Math.min(0,g.safe.y+g.safe.height-H));});
+  return layer;
+}
 /** A graded wash of night leaves the lit harbor visible on the right, and stands firmer under the buttons. */
 export function scrim(g:PlayGame,w:WingContext):Sprite {
   return backdrop(g,w,(p,{x,y,width,height})=>{

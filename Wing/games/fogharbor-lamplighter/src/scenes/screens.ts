@@ -13,7 +13,7 @@ import { music, sfx } from '../audio.ts';
 import { carryDeparture } from '../input.ts';
 import { art, button, cream, gold, ink, mist, navigation, night, reading, rule, type } from './paper.ts';
 import { softSpot } from './softLight.ts';
-import { backdrop, coverArt, edgeLayer, onStage, pictureLayer, scrim } from './view.ts';
+import { backdrop, bodyLayer, coverArt, edgeLayer, onStage, pictureLayer, scrim } from './view.ts';
 
 /** The signature on the chart is a resting bird. The light makes one crossing,
  * then the title is still again. Nothing here takes the first steering touch. `air` lies on the picture and grows with
@@ -364,7 +364,7 @@ export function registerScreens(w:WingContext):void {
       gr.lineStyle(1,0xad956d,.9);
       for(let x=16;x<401;x+=11)gr.moveTo(x,286).lineTo(x+6,286);
       gr.endFill();
-    },edgeLayer(g,w,-1,-1));
+    },bodyLayer(g,w,-1));
     ticket.x=35;ticket.y=calm?29:40;
     if(!calm)g.tween(ticket).to({y:29},.26,'quadOut');
     const tr=(key:string)=>w.text('camp.'+key);
