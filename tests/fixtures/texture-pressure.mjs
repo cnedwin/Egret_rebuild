@@ -69,17 +69,22 @@ async function scene(host, uploads, body, extra) {
 
 /**
  * A WebGL2 Host on ports with `capacity` bytes for textures. An allocation past it leaves OUT_OF_MEMORY to be asked
- * for and no storage; writes to such a texture leave INVALID_OPERATION, as a context does.
+ * for and no storage; writes to such a texture leave INVALID_OPERATION, as a context does. Past `drawnCapacity`
+ * it is a draw that leaves OUT_OF_MEMORY, as with a driver that finds room for a texture when it is first drawn.
  */
 export async function pressureWebGL2(options, body) {
-  const { capacity = Infinity, ...hostOptions } = options;
+  const { capacity = Infinity, drawnCapacity = Infinity, ...hostOptions } = options;
   const ports = glPorts(),
     { gl } = ports,
     memory = { capacity, live: 0, peak: 0, refused: 0 },
     uploads = { bytes: 0 },
     held = new Map();
   let bound = null;
-  const { bindTexture, deleteTexture, texStorage2D } = gl;
+  const { bindTexture, deleteTexture, drawArrays, texStorage2D } = gl;
+  gl.drawArrays = (...args) => {
+    drawArrays(...args);
+    if (memory.live > drawnCapacity) ports.errors.push(gl.OUT_OF_MEMORY);
+  };
   gl.bindTexture = (target, texture) => {
     bindTexture(target, texture);
     bound = texture;

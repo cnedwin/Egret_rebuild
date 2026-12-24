@@ -1921,7 +1921,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   }
   /**
    * Whether a frame failed because the device has no memory for it. The frame is not drawn, and the Host goes on:
-   * what nothing uses is deleted, or, when there was nothing, the largest pages of the frame are smaller in the next.
+   * what nothing uses is deleted, and when there was nothing, or it has not helped, the largest pages of the frame
+   * are smaller in the next.
    */
   private ranOutOfMemory(record: Record2D, cause: unknown): boolean {
     const { native } = record;
@@ -1929,9 +1930,10 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     if (record.failure) return true;
     record.failure = glFailure('WEBGL2_OUT_OF_MEMORY', isGLFailure(cause) ? cause.cause : cause);
     this.reportMemory(record.serial || null);
-    const released = this.releaseIdle(native);
+    const again = this.residency.wasRelieved(record.pagePlan),
+      released = this.releaseIdle(native);
     // A frame still being drawn gives its room back; one that failed as this did gave it already.
-    if (!released && ![...this.records].some(other => other !== record && !other.failure))
+    if (again || (!released && ![...this.records].some(other => other !== record && !other.failure)))
       this.residency.refuseLargest(record.pagePlan);
     this.finishPages(record, false);
     return true;
