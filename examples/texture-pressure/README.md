@@ -22,6 +22,7 @@ node examples/texture-pressure/measure.mjs --playwright <playwright-core folder>
 | `--long-seconds` | `20` | Length of `long`; give `600` for ten minutes |
 | `--repeat` | `1` | Runs of each scene; the middle one by CPU time is shown, and the engines take turns at going first |
 | `--channel` | `msedge` | The installed browser |
+| `--cold` | off | Gives the driver programs it has never seen, as for a player who opens the game for the first time (WebGL2) |
 | `--headed` | off | Shows the browser |
 
 The whole set takes about six minutes for one engine. The output folder holds `report.json`, the table `对照表.md` (in Chinese), the pictures of fixed steps in `shots/` and the time of every frame in `frames/`. The script ends with code 1 when a count was wrong, a page failed, or the two engines drew different pictures.
@@ -42,6 +43,8 @@ The whole set takes about six minutes for one engine. The output folder holds `r
 | `ktx2` | Four KTX2 pages, encoded from the seed by the content build's encoder |
 | `long` | The map, a battle and the churn together |
 | `lost` | The device taken away and given back |
+| `pressure` | 4 atlases of 2048², then 20, then the 4 again; at the end the page tells the engine that memory is short |
+| `effects-off`, `effects` | 104 figures, and the same with the 13 effects of `examples/shader-effects`, compiled before the first frame |
 | `hidden` | Another tab in front for a second and a half |
 
 A scene is a function of its step, so both engines show the same picture at the same step however fast they are. A scene that an engine refuses is reported as refused, with the engine's code; it is not made smaller. When the computer says it is short of memory, `atlas-8` and `atlas-16` are left out and a run in progress ends.
@@ -57,7 +60,29 @@ The page uses public entries only. An engine need not tell how much it uploads, 
 - **Frame time** is the time between two turns of the game's loop. A frame that comes more than 25 ms after the last, one and a half frames of 60 Hz, is a stutter, and more than 50 ms a long one; the bounds are the same on every display. A display of 60 Hz hides anything faster than 16.7 ms: compare the CPU time then.
 - **Texture memory** is worked out from the calls that make and end textures, with smaller copies and compressed blocks. What a driver adds, and the canvas itself, cannot be seen.
 - **Hit rate** is the share of the pictures a drawn frame used that were not written on it.
-- **CPU memory** is the script heap and its buffers after a collection.
+- **Shader compiles** are programs on WebGL2 and render pipelines on WebGPU. The time waited runs from the first call that asks to the answer that the last one is done; the time the page stood still is what the calls themselves took.
+- **CPU memory** is the script heap and its buffers after a collection. `long` stops six times to collect and measure, so that a leak shows as a slope.
 - **Engine code** is every module the page fetched, plain and compressed one by one. A bundled game is smaller.
 
 Times, rates and memory mean nothing on a busy computer; the table says so when the load was high. Pictures, draws and batches hold all the same. The bytes uploaded in a run can vary a little with when pictures arrive, and on engines that write a picture again while an earlier frame is unfinished. Headless Edge draws with the computer's GPU on a Mac; the table warns when it was software. Phones, Safari, Firefox and native players are not measured here.
+
+## A finished game on two engines
+
+`games.mjs` plays one game, with the same files, steps, random numbers and clock, on two builds of the engine. Nothing of the game changes: only the engine's files are answered from elsewhere.
+
+```text
+node examples/texture-pressure/games.mjs --playwright <playwright-core folder> --output <new folder> --game <web game> --steps <steps.mjs> --before <engine> --after <engine>
+```
+
+An engine is a checkout of this repository built with `node tools/build.mjs`, for a game that carries its engine as `tools/vendor-game.mjs` copies it, or a folder that `tools/pack-single-file.mjs` wrote with `--with studio`, for a game exported by Egret Wing. Love Elective of the [collection of ported games](https://github.com/cnedwin/PortedGamesEgret) is one of the first kind:
+
+```text
+git clone --filter=blob:none --sparse --depth 1 https://github.com/cnedwin/PortedGamesEgret games
+git -C games sparse-checkout set LoveElective
+git worktree add ../engine-before 06247a3d7
+node examples/texture-pressure/games.mjs --playwright <playwright-core folder> --output <new folder> --game games/LoveElective --steps examples/texture-pressure/steps/love-elective.mjs --view 1280x720 --before ../engine-before --after .
+```
+
+Install and build both checkouts first. `steps/autoplay.mjs` lets an exported game of Wing play itself. `--other` adds the same game in another form on the engine of `--after`, such as with shaders where `--game` has none. `--rounds 2` measures before, after, after, before; `--soak 60` goes on for a minute after the steps and measures the memory six times. The commands are the same on Windows.
+
+Each side is played twice over. In the first run every wait for files and for the device ends inside the frame; its pictures are compared pixel by pixel, and its draws, uploads and textures are counted. The other runs keep the pace of the screen and give the times. A wait for files is not counted as a slow frame. The first load is measured apart, on a page with its own clock. The browser reaches nothing but this computer. The command ends with 1 when a step failed, the page reported an error, or two pictures differ.
