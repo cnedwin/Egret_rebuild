@@ -302,7 +302,7 @@
 ## 用到的新能力
 
 - **随风飘的飘带和长尾。** `src/streamers.ts` 用 `sdfSweep` 和 `sdfUnion` 雕好一条直带和一只纸蝶结，再按每条的长短、宽窄和颜色拉开，系在车尾纸鸢的两角、头巾、绶带和天上的纸鸢后面。转弯和起飞时绳结先动，后面一节跟着一节甩过去。长短宽窄写在 `src/world.ts` 的 `ties` 和 `kiteTail`，`weight` 越大垂得越低；各车手的颜色是 `src/festival-models.ts` 里 `paperCuts` 的 `band`；风是 `src/world.ts` 的 `BREEZE`。一组只画一次，冲线时三十六条长尾也是。
-- **跟着车走的木纹、漆面和绸纹。** `src/karts.ts` 的 `kartGrain` 和 `src/festival-models.ts` 的 `silkGrain` 选料子，`src/kit/model3d.ts` 用 `createSurfaceMaterial3D` 的 `space: 'object'` 把花纹留在木板和绸面上，车跑多快都不会滑动。`scale` 越大花纹越细，`strength` 定深浅，`bump` 定凹凸，`along: 'z'` 让木纹从车头走到车尾。光滑的漆面另加一层清漆（`clearcoat`），夕阳下有高光。
+- **跟着车走的木纹、漆面和绸纹。** `src/karts.ts` 的 `kartGrain` 和 `src/festival-models.ts` 的 `silkGrain` 选料子，`src/kit/model3d.ts` 用 `createSurfaceMaterial3D` 的 `space: 'object'` 把花纹留在木板和绸面上，车跑多快都不会滑动。`scale` 越大花纹越细，`strength` 定深浅，`bump` 定凹凸，`along: 'z'` 让木纹从车头走到车尾。光滑的漆面另加一层清漆（`clearcoat`），夕阳下有高光。做法相同的部件在所有模型里共用一份材质，八辆车同场时画起来更省。只想改其中一个模型时，先给它的网格换上 `clone()` 出来的一份，做法见 `src/world.ts` 的 `ghostMaterial`。
 - **铺满整个屏幕。** `src/main.ts` 写 `fit: 'expand'`，长屏手机两侧不留黑边，设计尺寸仍是 960×540。`src/screen.ts` 的 `corner` 给出贴着屏幕一边或一角的图层，往里放东西照旧写设计坐标；`cover` 让底图盖满屏幕，`screenEdges` 给出避开刘海的四边。
 - **平板上左右看到的一样宽。** `src/main.ts` 设 `game.camera.keepWidthBelow`，屏幕比 16:9 窄时，镜头改为上下多看一些。
 - **描边字。** `src/screen.ts` 的 `edged` 用 `game.text` 的 `stroke` 与 `strokeColor`，名次、时速和圈数压在沙地与晚霞上也看得清。`outline` 定颜色，`strokeOf` 按字号定粗细，取四分之一的整数倍。
