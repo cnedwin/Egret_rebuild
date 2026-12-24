@@ -211,3 +211,33 @@ for (const [name, pressure] of backends) {
       assert.ok(Object.isFrozen(status()) && Object.isFrozen(status().bytes));
     }));
 }
+
+for (const [name, pressure] of backends) {
+  // Break caught: a filter that grew a pixel a frame had two textures made and two deleted for each frame.
+  test(`TS01 ${name}: a filter whose size changes a little each frame keeps its targets`, () =>
+    pressure({ enableEffects: true }, async ({ scope, draw, idle, host, memory, held }) => {
+      const node = scope.use(new egret.Sprite());
+      node.renderEffect = { blurRadius: 1 };
+      let made = 0;
+      const { set } = held;
+      held.set = function (...args) {
+        made++;
+        return set.apply(this, args);
+      };
+      const show = async size => {
+        node.graphics.clear();
+        node.graphics.beginFill(0xffffff).drawRect(0, 0, size, size).endFill();
+        assert.equal(draw(node).ok, true);
+        await idle();
+      };
+      await show(4);
+      const first = made;
+      for (let i = 0; i < 30; i++) await show(4 + i);
+      assert.ok(made - first <= 4, made - first + ' textures for thirty sizes');
+      const grown = made;
+      for (let i = 0; i < 60; i++) await show(20 + 8 * Math.sin(i / 3));
+      assert.ok(made - grown <= 2, made - grown + ' textures for a size that comes and goes');
+      assert.ok(host.getTextureStatus().bytes.idle <= 32 * MiB);
+      assert.ok(memory.live < 2 * MiB);
+    }));
+}

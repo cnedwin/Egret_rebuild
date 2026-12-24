@@ -2619,6 +2619,14 @@ for (const file of [
   'dist/web/shared/memoryPressure.d.ts'
 ])
   currentSceneLiteralClosure['packages/engine/' + file] = [];
+// Both Hosts keep the sizes of their effect targets between frames, and the preparation carries them.
+for (const file of [
+  'web/webgl2/WebGL2Host.ts',
+  'dist/web/webgl2/WebGL2Host.js',
+  'web/webgpu/WebGPUHost.ts',
+  'dist/web/webgpu/WebGPUHost.js'
+])
+  reviseClosureEdges('packages/engine/' + file, ['../../rendering/sharedEffects2D.js']);
 // Both Hosts upload images between frames through one private module, which converts them as a frame would.
 const pagePreparation = '../shared/pagePreparation2D.js';
 for (const [file, count] of [

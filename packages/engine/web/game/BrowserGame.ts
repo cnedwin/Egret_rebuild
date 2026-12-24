@@ -975,9 +975,9 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
       warn({
         code: 'TEXTURE_MEMORY_SHORT',
         message:
-          'The graphics device had no room for the images of a frame, which draws from ' +
+          'The graphics device had no room for the images of a frame: the frame uses ' +
           MiB(bytes.drawn) +
-          ' MiB of them, with ' +
+          ' MiB of images, with ' +
           MiB(bytes.resident) +
           ' MiB on the device: ' +
           halved +

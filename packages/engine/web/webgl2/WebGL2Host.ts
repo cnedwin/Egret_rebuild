@@ -10,6 +10,7 @@ import {
   EFFECT_UNIFORM_BYTES
 } from '../shared/sharedEffectShaders.js';
 import type { SharedEffectPass } from '../shared/sharedEffectShaders.js';
+import { EffectTargetSizes2D } from '../../rendering/sharedEffects2D.js';
 import type { PreparedEffect2D } from '../../rendering/sharedEffects2D.js';
 import { SHARED_FRAME_PROFILE_2D } from '@egret/contracts';
 import type {
@@ -521,6 +522,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       this.memory = new MemoryWatch(this.surface, call => this.answerMemory(call));
       this.preparation = new PagePreparation2D(this.residency, this.preparationPort(), clock);
       this.turns = new PreparationTurns(this.preparation, this.preparationHost(), clock);
+      this.retention.targets = new EffectTargetSizes2D();
       this.callback = admitted.callback;
       this.frameTiming = admitted.measureSharedFrames ? createFrameTiming() : undefined;
     } catch (cause) {

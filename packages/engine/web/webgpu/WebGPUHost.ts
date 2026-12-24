@@ -76,6 +76,7 @@ import {
   EFFECT_UNIFORM_BYTES
 } from '../shared/sharedEffectShaders.js';
 import type { SharedEffectPass } from '../shared/sharedEffectShaders.js';
+import { EffectTargetSizes2D } from '../../rendering/sharedEffects2D.js';
 import type { PreparedEffect2D } from '../../rendering/sharedEffects2D.js';
 import {
   createSharedResolvePipeline,
@@ -783,6 +784,7 @@ class WebGPUHostImplementation {
       this.memory = new MemoryWatch(admitted.surface, call => this.answerMemory(call));
       this.preparation = new PagePreparation2D(this.residency, this.preparationPort(), () => this.now());
       this.turns = new PreparationTurns(this.preparation, this.preparationHost(), () => this.now());
+      this.retention.targets = new EffectTargetSizes2D();
       this.borrowed = admitted.borrowed;
       this.callback = admitted.callback;
       SHARED_OPTIONS.set(this, admitted.configuration);
