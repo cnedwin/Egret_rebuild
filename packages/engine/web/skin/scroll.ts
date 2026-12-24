@@ -486,6 +486,8 @@ export class SkinScroll extends SkinBox {
       for (const way of [x, y])
         if (over) way.release(bounce, throwSpeed);
         else way.settle();
+      // A finger that only stopped it past an end lets it come back.
+      if (x.run !== undefined || y.run !== undefined) this.#moving = true;
       this.rest();
     };
     this.on(input.events.end, ({ payload }) => lift(payload, true), { capture: true });

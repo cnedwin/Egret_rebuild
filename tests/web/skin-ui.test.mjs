@@ -1008,6 +1008,34 @@ test('SK42 a button that something has come to lie over is not tapped when its f
     assert.deepEqual(heard, [200]);
   }));
 
+test('SK43 an area that a finger stops on its way back from past its end still comes back', async () =>
+  fixture(async ({ ui, root, finger, pass }) => {
+    const heard = [],
+      area = ui.scroll({
+        ...{ in: root, width: 300, height: 200 },
+        onStart: () => heard.push('start'),
+        onEnd: () => heard.push('end')
+      });
+    ui.box({ in: area, width: 300, height: 1000 });
+    // It is let go past its start, and touched while it comes back: for a moment, and for longer than its bars stay.
+    for (const held of [FRAME, 1.5]) {
+      const one = finger();
+      one.down(150, 20);
+      for (let y = 30; y <= 180; y += 10) one.to(150, y);
+      one.up(150, 180);
+      pass(0.05);
+      const from = area.scrollY;
+      assert.ok(from < -1, `at ${from}`);
+      one.down(150, 100);
+      pass(held);
+      assert.equal(area.scrollY, from, 'the finger holds it');
+      one.up(150, 100);
+      pass(1);
+      assert.equal(area.scrollY, 0);
+      assert.deepEqual(heard.splice(0), ['start', 'end', 'end']);
+    }
+  }));
+
 test('SK21 what is gone listens no more, and a mistake of the game is told and stops nothing', async () => {
   const told = [];
   await fixture(
