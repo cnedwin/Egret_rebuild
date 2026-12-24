@@ -304,6 +304,27 @@ test('a warning of the system frees the card, a lost card is filled anew, and no
   assert.equal(view.bytes(),BIG);
 });
 
+test('warnings that come one after another, with frames between them or in the background, take nothing from the screen',async()=>{
+  await using view = player(256*MiB,{budget:128*MiB,count:8});
+  await view.scene.start();
+  assert.ok(view.scene.publish());
+  const three = view.show(0,1,2).byteLength;
+  for (let i=0;i<40;i++) {
+    view.scene.memoryPressure(i%3===0 ? 'moderate' : 'critical');
+    assert.equal(view.show(0,1,2).byteLength,three);
+    assert.equal(view.bytes(),3*BIG);
+  }
+  view.scene.pause();
+  for (let i=0;i<10;i++) view.scene.memoryPressure('critical');
+  view.slots.clear();
+  assert.ok(view.scene.publish(true));
+  view.scene.resume();
+  assert.equal(view.show(0,1,2).byteLength,three);
+  for (let i=0;i<300;i++) view.show(i%8);
+  assert.ok(view.bytes()<=128*MiB);
+  assert.deepEqual(view.warnings,[]);
+});
+
 test('a picture that a scene gives back and asks for again is not decoded twice while there is room',async()=>{
   await using view = player(256*MiB,{budget:256*MiB,count:1});
   await view.scene.start();
