@@ -49,7 +49,7 @@ function homeOf(folder) {
 
 /**
  * The programs that may be that of a project, the likeliest first: that of its own project for WeChat, one within the
- * project itself, and those of other projects beside it. With `given`, that folder alone.
+ * project itself, and those of other projects beside it, which are not `isOwn`. With `given`, that folder alone.
  */
 export function findPrograms(owner, given) {
   if (given !== undefined) {
@@ -81,14 +81,15 @@ export function findPrograms(owner, given) {
     within.push(...folders);
   }
   const found = [...beside.filter(folder => ownerOf(folder) === name), ...within, ...others]
-    .map(programIn)
-    .filter(Boolean);
+    .map(home => ({ ...programIn(home), isOwn: !others.includes(home) }))
+    .filter(one => one.folder);
   return [...new Map(found.map(one => [one.folder, one])).values()];
 }
 
 /**
  * Puts a program into the new project. A picture that it names beside its folder is not in the package that Wing makes, so
- * it comes along under the path that the program says, where Wing looks for it.
+ * it comes along under the path that the program says, where Wing looks for it. `isAskedToLoad` says that the program knows
+ * the message at which the one of Egret 5's template loads its pictures, without which that draws nothing.
  */
 export function takeProgram({ folder, home }, owner, out) {
   const files = filesUnder(folder)
@@ -103,8 +104,10 @@ export function takeProgram({ folder, home }, owner, out) {
   const taken = new Set(files.flatMap(name => [name, `${USUAL}/${name}`])),
     outside = [],
     lost = [];
+  let isAskedToLoad = false;
   for (const name of files.filter(name => /\.js$/i.test(name))) {
     const text = fs.readFileSync(path.join(folder, name), 'utf8');
+    isAskedToLoad ||= /(["'`])loadRes\1/.test(text);
     for (const [, , written] of text.matchAll(/(["'`])((?:\.?\/)?[^"'`\n:$]+\.(?:png|jpe?g|gif|webp|bmp))\1/gi)) {
       const wanted = path.posix.normalize(written.replace(/^\.?\//, ''));
       if (taken.has(wanted) || wanted.startsWith('..')) continue;
@@ -114,5 +117,5 @@ export function takeProgram({ folder, home }, owner, out) {
       (from ? outside : lost).push(wanted);
     }
   }
-  return { outside, lost };
+  return { outside, lost, isAskedToLoad };
 }
