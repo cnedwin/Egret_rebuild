@@ -1092,7 +1092,7 @@
 | `TEXTURE_IMAGE_COMPRESSED` | 这个纹理显示的是压缩图像，没有可读的像素。请改读 texture.compressedImageData。 |
 | `TEXTURE_IMAGE_INVALID` | 交给纹理的 `image` 无效。 |
 | `TEXTURE_INVALID` | 交给纹理的内容无效。 |
-| `TEXTURE_MEMORY_SHORT` | 纹理出现问题：`memory short`。 |
+| `TEXTURE_MEMORY_SHORT` | 这是浏览器游戏的告警，不是错误：设备放不下一帧要画的图片，所以有的以一半大小画，或者略过；请减少同时画的图片、改小它们，或改用 KTX2 图片。 |
 | `TEXTURE_REGION_INVALID` | 交给纹理的 `region` 无效。 |
 
 ### TEXTURE_VIEW
