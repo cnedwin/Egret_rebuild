@@ -1,115 +1,130 @@
 // SPDX-License-Identifier: Apache-2.0
 // The parts CI runs Wing's tests in at once (`scripts/test-shard.mjs`): every test runs in one part and one only.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { planParts, partRuns } from '../scripts/test-shard.mjs';
+import { planParts, partRuns, RUNNERS } from '../scripts/test-shard.mjs';
 
 const wingDir = path.resolve(import.meta.dirname, '..');
 const files = fs.readdirSync(path.join(wingDir, 'tests')).filter(file => file.endsWith('.test.mjs'));
+const STUDIO = 'game-studio.test.mjs';
 
-test('each test file runs in one part, and the studio file is shared out test by test with its rest in one', () => {
-  const parts = planParts(4);
-  assert.equal(parts.length, 4);
-  const units = parts.flatMap(part => part.units);
-  for (const file of files.filter(file => file !== 'game-studio.test.mjs')) {
-    assert.equal(units.filter(unit => unit.file === file).length, 1, file);
-  }
-  const studio = units.filter(unit => unit.file === 'game-studio.test.mjs');
-  assert.equal(studio.filter(unit => unit.rest).length, 1);
-  const patterns = studio.filter(unit => unit.pattern).map(unit => unit.pattern);
-  assert.equal(new Set(patterns).size, patterns.length);
-  // Every skeleton is a test of its own, and each is named in a part.
-  const skeletons = fs
-    .readdirSync(path.join(wingDir, 'server', 'skeletons'), { withFileTypes: true })
-    .filter(entry => entry.isDirectory());
-  assert.ok(skeletons.length >= 14);
-  for (const { name } of skeletons) {
-    const title = `a skeleton starts on the stage, plays itself and moves the values of its systems: ${name}`;
-    assert.equal(patterns.filter(pattern => new RegExp(pattern).test(title)).length, 1, name);
-  }
-  // The parts end at about the same time.
-  const seconds = parts.map(part => part.seconds);
-  assert.ok(Math.max(...seconds) - Math.min(...seconds) <= 40, JSON.stringify(seconds));
-});
+/** What CI runs, read from its workflow: each runner with the number of parts its tests are shared out in. */
+const workflow = fs.readFileSync(path.join(wingDir, '..', '.github', 'workflows', 'wing.yml'), 'utf8');
+const matrix = workflow.slice(workflow.indexOf('\n      matrix:'), workflow.indexOf('\n    runs-on: ${{ matrix.os }}'));
+const ci = [...matrix.matchAll(/- os: (\S+)\s+total: (\d+)/g)].map(([, runner, total]) => [runner, Number(total)]);
 
-test('the Windows six-part plan runs every file and studio selection exactly once', () => {
-  const parts = planParts(6);
-  const runs = parts.flatMap((_, i) => partRuns(parts, i));
-  for (const file of files.filter(file => file !== 'game-studio.test.mjs')) {
-    const entry = path.join('tests', file);
-    assert.equal(runs.flat().filter(word => word === entry).length, 1, entry);
-  }
-  const studio = runs.filter(run => run.at(-1).endsWith('game-studio.test.mjs'));
-  const patterns = prefix =>
-    studio
-      .flat()
-      .filter(value => value.startsWith(prefix))
-      .map(value => value.slice(prefix.length))
-      .sort();
-  const skipped = patterns('--test-skip-pattern=');
-  const named = patterns('--test-name-pattern=');
-  assert.equal(studio.filter(run => run.some(word => word.startsWith('--test-skip-pattern='))).length, 1);
-  assert.deepEqual(skipped, named);
-  assert.equal(new Set(named).size, named.length);
-  assert.ok(named.length > 0);
-});
-
-const journeys = ['replay-workbench.test.mjs', 'douyin-panel.test.mjs', 'wing-e2e.test.mjs', 'asset-slots.test.mjs'];
-
-test('software rendering budgets separate the four long workbench browser journeys', () => {
-  for (const total of [1, 2, 3, 4, 6]) {
-    const parts = planParts(total);
-    const owners = journeys.map(file => parts.findIndex(part => part.units.some(unit => unit.file === file)));
-    assert.ok(owners.every(owner => owner >= 0));
-    assert.equal(new Set(owners).size, Math.min(total, journeys.length), JSON.stringify(owners));
-  }
-});
-
-test('the live asset list and download checks spread across the four and six CI runners', () => {
-  const added = ['asset-window.test.mjs', 'work-progress.test.mjs'];
-  const paths = [...new Set([...files, ...added])];
-  for (const total of [4, 6]) {
-    const parts = planParts(total, paths);
-    const owners = [...journeys, ...added].map(file =>
-      parts.findIndex(part => part.units.some(unit => unit.file === file))
+test('CI starts every part of each runner’s plan, and names the runner whose times to share the tests out by', () => {
+  assert.deepEqual(ci.map(([runner]) => runner).sort(), [...RUNNERS].sort());
+  const listed = matrix
+    .match(/part: \[([\d, ]+)\]/)[1]
+    .split(',')
+    .map(Number);
+  for (const [runner, total] of ci) {
+    const left = [...matrix.matchAll(/\{ os: (\S+), part: (\d+) \}/g)]
+      .filter(([, os]) => os === runner)
+      .map(([, , part]) => Number(part));
+    assert.deepEqual(
+      listed.filter(part => !left.includes(part)),
+      Array.from({ length: total }, (_, at) => at + 1),
+      runner
     );
-    assert.ok(owners.every(owner => owner >= 0));
-    assert.notEqual(owners.at(-1), owners.at(-2), JSON.stringify(owners));
-    if (total === 6) assert.equal(new Set(owners).size, 6, JSON.stringify(owners));
-    for (const file of added) {
-      const units = parts.flatMap(part => part.units.filter(unit => unit.file === file));
-      assert.equal(units.length, 1);
-      assert.ok(units[0].seconds > 4, file);
-    }
   }
+  assert.ok(
+    workflow.includes('node scripts/test-shard.mjs ${{ matrix.part }}/${{ matrix.total }} --runner ${{ matrix.os }}')
+  );
+  const script = path.join(wingDir, 'scripts', 'test-shard.mjs');
+  const plan = (...args) => spawnSync(process.execPath, [script, ...args, '--plan'], { encoding: 'utf8' });
+  const [runner, total] = ci.find(([runner]) => runner === 'windows-latest');
+  assert.deepEqual(
+    JSON.parse(plan(`1/${total}`, '--runner', runner).stdout).map(part => part.units.map(unit => unit.name)),
+    planParts(total, runner).map(part => part.units.map(unit => unit.name))
+  );
+  // A runner without times of its own is refused, not planned by another's.
+  assert.equal(plan('1/2', '--runner', 'macos-15').status, 2);
+  assert.throws(() => planParts(2, 'macos-15'), /macos-15/);
 });
 
-test('the part with the rest of the studio file leaves out only the long tests of the other parts', () => {
-  const parts = planParts(4);
-  const studioRuns = parts.map((_, index) =>
-    partRuns(parts, index).find(run => run.at(-1).endsWith('game-studio.test.mjs'))
-  );
-  const withRest = parts.findIndex(part => part.units.some(unit => unit.rest));
-  const skipped = studioRuns[withRest].filter(arg => arg.startsWith('--test-skip-pattern='));
-  const named = studioRuns
-    .filter((_, index) => index !== withRest)
-    .flatMap(run => (run || []).filter(arg => arg.startsWith('--test-name-pattern=')));
-  assert.deepEqual(
-    skipped.map(arg => arg.slice('--test-skip-pattern='.length)).sort(),
-    named.map(arg => arg.slice('--test-name-pattern='.length)).sort()
-  );
-  // A test none of the long ones names, as one added later, runs with the rest.
-  const added = 'a new studio test';
-  assert.ok(!skipped.some(arg => new RegExp(arg.slice('--test-skip-pattern='.length)).test(added)));
-  // One part is all of them.
-  assert.deepEqual(partRuns(planParts(1), 0).at(-1), [path.join('tests', 'game-studio.test.mjs')]);
+for (const [runner, total] of ci)
+  test(`${runner}: each test file runs in one of ${total} parts, and the studio file is shared out test by test`, () => {
+    const parts = planParts(total, runner);
+    assert.equal(parts.length, total);
+    const units = parts.flatMap(part => part.units);
+    for (const file of files.filter(file => file !== STUDIO)) {
+      assert.equal(units.filter(unit => unit.file === file).length, 1, file);
+    }
+    const studio = units.filter(unit => unit.file === STUDIO);
+    assert.equal(studio.filter(unit => unit.rest).length, 1);
+    const patterns = studio.filter(unit => unit.pattern).map(unit => unit.pattern);
+    assert.equal(new Set(patterns).size, patterns.length);
+    // Every skeleton is a test of its own, and each is named in a part.
+    const skeletons = fs
+      .readdirSync(path.join(wingDir, 'server', 'skeletons'), { withFileTypes: true })
+      .filter(entry => entry.isDirectory());
+    assert.ok(skeletons.length >= 14);
+    for (const { name } of skeletons) {
+      const title = `a skeleton starts on the stage, plays itself and moves the values of its systems: ${name}`;
+      assert.equal(patterns.filter(pattern => new RegExp(pattern).test(title)).length, 1, name);
+    }
+    // The parts end at about the same time.
+    const seconds = parts.map(part => part.seconds);
+    assert.ok(Math.max(...seconds) - Math.min(...seconds) <= 40, JSON.stringify(seconds));
+  });
+
+for (const [runner, total] of ci)
+  test(`${runner}: the commands of the ${total} parts name every file and studio selection exactly once`, () => {
+    const parts = planParts(total, runner);
+    const runs = parts.flatMap((_, i) => partRuns(parts, i));
+    for (const file of files.filter(file => file !== STUDIO)) {
+      const entry = path.join('tests', file);
+      assert.equal(runs.flat().filter(word => word === entry).length, 1, entry);
+    }
+    const studio = runs.filter(run => run.at(-1).endsWith(STUDIO));
+    const patterns = prefix =>
+      studio
+        .flat()
+        .filter(value => value.startsWith(prefix))
+        .map(value => value.slice(prefix.length))
+        .sort();
+    const skipped = patterns('--test-skip-pattern=');
+    const named = patterns('--test-name-pattern=');
+    // The part with the rest of the studio file leaves out only the long tests of the other parts.
+    assert.equal(studio.filter(run => run.some(word => word.startsWith('--test-skip-pattern='))).length, 1);
+    assert.deepEqual(skipped, named);
+    assert.equal(new Set(named).size, named.length);
+    assert.ok(named.length > 0);
+    // A test none of the long ones names, as one added later, runs with the rest.
+    const added = 'a new studio test';
+    assert.ok(!skipped.some(pattern => new RegExp(pattern).test(added)));
+    // One part is all of them.
+    assert.deepEqual(partRuns(planParts(1, runner), 0).at(-1), [path.join('tests', STUDIO)]);
+  });
+
+const journeys = [
+  'replay-workbench.test.mjs',
+  'douyin-panel.test.mjs',
+  'wing-e2e.test.mjs',
+  'asset-slots.test.mjs',
+  'asset-window.test.mjs',
+  'work-progress.test.mjs'
+];
+
+test('the long workbench browser journeys are kept apart, on as many runners as there are', () => {
+  for (const runner of RUNNERS)
+    for (const total of new Set([1, 2, 3, 4, ...ci.map(([, total]) => total)])) {
+      const parts = planParts(total, runner);
+      const owners = journeys.map(file => parts.findIndex(part => part.units.some(unit => unit.file === file)));
+      assert.ok(owners.every(owner => owner >= 0));
+      assert.equal(new Set(owners).size, Math.min(total, journeys.length), `${runner} ${JSON.stringify(owners)}`);
+    }
 });
 
 test('the long tests the parts name are in the studio file', () => {
-  const source = fs.readFileSync(path.join(wingDir, 'tests', 'game-studio.test.mjs'), 'utf8');
-  for (const unit of planParts(1)[0].units.filter(unit => unit.pattern && !unit.name.startsWith('skeleton '))) {
+  const source = fs.readFileSync(path.join(wingDir, 'tests', STUDIO), 'utf8');
+  const [{ units }] = planParts(1, 'ubuntu-latest');
+  for (const unit of units.filter(unit => unit.pattern && !unit.name.startsWith('skeleton '))) {
     const words = unit.pattern.replace(/^\^/, '');
     assert.ok(source.includes(words), unit.name);
   }
@@ -118,12 +133,25 @@ test('the long tests the parts name are in the studio file', () => {
   );
 });
 
-test('the six-part Windows plan runs the long studio replay without a second studio journey', () => {
-  const parts = planParts(6);
-  const replay = parts.find(part => part.units.some(unit => unit.name === 'replays'));
-  assert.ok(replay);
-  assert.deepEqual(
-    replay.units.filter(unit => unit.file === 'game-studio.test.mjs').map(unit => unit.name),
-    ['replays']
-  );
+test('no other test of the studio file joins the long studio replay on Windows', () => {
+  // Also with fewer parts than CI has, where the sums alone would put one beside it.
+  for (const total of [2, 4, 6, ...ci.map(([, total]) => total)]) {
+    const parts = planParts(total, 'windows-latest');
+    const replay = parts.find(part => part.units.some(unit => unit.name === 'replays'));
+    assert.ok(replay);
+    assert.deepEqual(
+      replay.units.filter(unit => unit.file === STUDIO).map(unit => unit.name),
+      ['replays'],
+      String(total)
+    );
+  }
+});
+
+test('a file the times do not name yet counts as an average new file, on either runner', () => {
+  for (const runner of RUNNERS) {
+    const [{ units }] = planParts(1, runner, ['a-new-journey.test.mjs', 'mac-start.test.mjs', 'templates.test.mjs']);
+    const seconds = Object.fromEntries(units.map(unit => [unit.file, unit.seconds]));
+    assert.ok(seconds['a-new-journey.test.mjs'] > 4 * seconds['mac-start.test.mjs'], runner);
+    assert.ok(seconds['a-new-journey.test.mjs'] < seconds['templates.test.mjs'], runner);
+  }
 });
