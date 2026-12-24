@@ -155,12 +155,14 @@ test('what is left of a group under each kind of eraser covers as much in a play
     const page = await still(build,{isRaw:true}), player = await still(build), mean = codes(color).reduce((sum,code)=>sum+code)/3;
     // A faint eraser takes parts of what its corners do, and particles lie over each other.
     const isPile = name==='sparks', far = (alpha===1 ? .04 : .08)*(isPile ? 1.4 : 1);
+    // A fill whose colour is changed for the ground as well covers more, and what is left of it does.
+    const [all] = seen(player,3.3,3.7,false).covers, more = all/opacityInLight(mean,opacity);
     let most = 0, before = 0, touched = 0;
     for (const [x,y] of places) {
-      const [cover] = seen(page,x,y,true).covers, left = opacityInLight(mean,cover);
+      const [cover] = seen(page,x,y,true).covers, left = more*opacityInLight(mean,cover);
       most = Math.max(most,Math.abs(seen(player,x,y,false).covers[0]-left));
       // The same part taken from light.
-      before = Math.max(before,Math.abs(opacityInLight(mean,opacity)*cover/opacity-left));
+      before = Math.max(before,Math.abs(all*cover/opacity-left));
       if (cover<.99*opacity) touched++;
     }
     assert.ok(touched>100,label);
@@ -169,14 +171,38 @@ test('what is left of a group under each kind of eraser covers as much in a play
   }
 });
 
-test('a hole in a veil looks in a player as in a page: bright in it, and dim beside it up to what a fill in a group is off',async()=>{
-  for (const ground of [0x203040,0x808080,0xffffff]) for (const name of ['round','rims','side','picture','sparks','trail']) {
+test('a fill in a group that is laid over the stage as it is looks as in a page over one ground, and comes near over more',async()=>{
+  const build = (grounds,color,opacity,effect={colorMatrix:PLAIN})=>({game,add})=>{
+    const width = 320/grounds.length;
+    grounds.forEach((ground,i)=>add(game.ui,graphics=>graphics.beginFill(ground).drawRect(width*i,0,width,200)));
+    add(game.ui,graphics=>graphics.beginFill(color,opacity).drawRect(0,0,320,200)).renderEffect = effect;
+  };
+  /** How far each of the grounds is from a page under the fill. */
+  const off = async(grounds,...rest)=>{
+    const page = await still(build(grounds,...rest),{isRaw:true}), player = await still(build(grounds,...rest));
+    return grounds.map((_,i)=>[320/grounds.length*(i+.5)+.3,90.7]).map(([x,y])=>apart(seen(page,x,y,true).codes,seen(player,x,y,false).codes));
+  };
+  const blur = {blurRadius:2}, night = 0x203040, day = 0xe8e0c8, stripes = [0,0xffffff,0x404040,0xc0c0c0,0x808080,0xc03022,0x2f9e50,0x2447a5];
+  for (const [color,opacity] of [[0x1d3532,.72],[0,.5],[0xffffff,.6],[0x24423f,.35]]) {
+    const label = [color.toString(16),opacity].join(), mean = values=>values.reduce((sum,value)=>sum+value)/values.length;
+    for (const ground of [night,0x808080,day,0xffffff]) assert.ok(Math.max(...await off([ground],color,opacity))<1,[label,ground.toString(16)].join());
+    for (const grounds of [[night,day],[day,day,day,night],stripes]) {
+      const near = mean(await off(grounds,color,opacity)), before = mean(await off(grounds,color,opacity,blur));
+      assert.ok(near<=before+1&&near<10,[label,grounds.length,near,before].join());
+    }
+  }
+  // Under black what is black stays black. What a blur makes of a fill has no one ground, so it is as it was.
+  assert.ok((await off(stripes,0,.5))[0]<1.5);
+  const mean = codes(0x1d3532).reduce((sum,code)=>sum+code)/3, blurred = await still(build([day],0x1d3532,.72,blur));
+  assert.ok(Math.abs(seen(blurred,90.3,90.7,false).covers[0]-opacityInLight(mean,.72))<1e-6);
+});
+
+test('a hole in a veil looks in a player as in a page: bright in it, dim beside it, and near that where its edge is soft',async()=>{
+  for (const [ground,far] of [[0x203040,1],[0x808080,4],[0xffffff,14]]) for (const name of ['round','rims','side','picture','sparks','trail']) {
     const build = scene(ground,0x1d3532,.72,name), page = await still(build,{isRaw:true}), player = await still(build);
-    const beside = apart(seen(page,5.3,5.7,true).codes,seen(player,5.3,5.7,false).codes);
     for (const [x,y] of places) {
-      const [wanted,shown] = [seen(page,x,y,true),seen(player,x,y,false)];
-      assert.ok(apart(wanted.codes,shown.codes)<beside+5,[ground.toString(16),name,x,y,wanted.codes,shown.codes].join());
-      if (wanted.covers[0]<.001) assert.ok(apart(wanted.codes,shown.codes)<1.5,[name,x,y].join());
+      const [wanted,shown] = [seen(page,x,y,true),seen(player,x,y,false)], [left] = wanted.covers;
+      assert.ok(apart(wanted.codes,shown.codes)<(left<.001||left>.7199 ? 1 : far),[ground.toString(16),name,x,y,wanted.codes,shown.codes].join());
     }
   }
 });
