@@ -2,7 +2,7 @@ import { data, evolutionFor } from '../data.ts';
 import type { PlayGame, Sprite } from '@egret/2d';
 import type { Run } from '../state.ts';
 import type { GearArt } from './gearArt.ts';
-import { H, W } from '../stage.ts';
+import { inSight, sightOf } from './sight.ts';
 
 // Zones use their collision radius; flying objects are placed at their swept physics positions.
 export function makeWeaponEffects(game:PlayGame, layer:Sprite, art:GearArt,groundLayer=layer) {
@@ -51,15 +51,14 @@ export function makeWeaponEffects(game:PlayGame, layer:Sprite, art:GearArt,groun
     used.set(slot,index+1);
   }
   return function paint(r:Run) {
-    const g=ink.graphics.clear();
+    const g=ink.graphics.clear(),sea=sightOf(game);
     used.clear();let netCount=0;
     for (const o of r.ordnance) {
       const {x,y,radius}=o;
       const weapon=weapons.get(o.weapon)!;
       const evolved=!!r.evolved[o.weapon];
       const slot=evolved?evolutionFor(o.weapon)!.slot:weapon.slot;
-      const m=radius+48;
-      if (x<game.view.x-m || x>game.view.x+W+m || y<game.view.y-m || y>game.view.y+H+m) continue;
+      if (!inSight(sea,x,y,radius+48)) continue;
       const dx=Math.cos(o.angle),dy=Math.sin(o.angle);
       if (o.kind==='orbit') {
         if (!o.index) g.lineStyle(1,0xe5c178,0.36).drawCircle(r.x,r.y,o.remaining).endFill();

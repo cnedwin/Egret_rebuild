@@ -29,16 +29,16 @@ export function dischargeTrace(game:PlayGame,layer:Sprite,capacity:number) {
       for(let i=3;i<count*16;i+=4)colors[i]=Math.max(.13,colors[i]*factor);
       dirty=count>0;
     },
-    line(ax:number,ay:number,bx:number,by:number,thickness:number){
+    line(ax:number,ay:number,bx:number,by:number,thickness:number,strength=1){
       const dx=bx-ax,dy=by-ay,len=Math.hypot(dx,dy);
       if(len<.01 || count>=capacity)return;
       if(!skin){
         vectorInk=true;
-        layer.graphics.lineStyle(thickness,0x348f8b,.85).moveTo(ax,ay).lineTo(bx,by).endFill()
-          .lineStyle(Math.max(.8,thickness*.34),0xeeffe4).moveTo(ax,ay).lineTo(bx,by).endFill();
+        layer.graphics.lineStyle(thickness*.6,0x348f8b,.85*strength).moveTo(ax,ay).lineTo(bx,by).endFill()
+          .lineStyle(Math.max(.8,thickness*.2),0xeeffe4,strength).moveTo(ax,ay).lineTo(bx,by).endFill();
       }
       const nx=-dy*thickness/(2*len),ny=dx*thickness/(2*len),i=count*8,j=count++*16;
-      colors[j+3]=colors[j+7]=colors[j+11]=colors[j+15]=1;
+      colors[j+3]=colors[j+7]=colors[j+11]=colors[j+15]=strength;
       xy[i]=ax+nx;xy[i+1]=ay+ny;xy[i+2]=bx+nx;xy[i+3]=by+ny;
       xy[i+4]=bx-nx;xy[i+5]=by-ny;xy[i+6]=ax-nx;xy[i+7]=ay-ny;dirty=true;
     },

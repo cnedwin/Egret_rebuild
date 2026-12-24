@@ -85,6 +85,7 @@ function fixture() {
   const game = {
     scope,
     view: { x: 0, y: 0 },
+    screen: { x: 0, y: 0, width: 960, height: 540 },
     sprite() {
       return layer;
     },

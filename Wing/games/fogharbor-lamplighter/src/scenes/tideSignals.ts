@@ -3,11 +3,13 @@ import type { WingContext } from '@egret/wing/runtime';
 import { data,enemyOf } from '../data.ts';
 import type { Point,Run } from '../state.ts';
 import { cream,gold,ink,mist,type } from './paper.ts';
+import { inSight,sightOf } from './sight.ts';
+import { edgeLayer } from './view.ts';
 import { spriteSheetBatch } from './swarm.ts';
 import { beacons } from '../beacons.ts';
 import { effectTexture } from './effectTexture.ts';
 
-export function makeTideSignals(game:PlayGame,wing:WingContext,layer:Sprite) {
+export function makeTideSignals(game:PlayGame,wing:WingContext,layer:Sprite,chrome:Sprite) {
   const scope=game.scope;
   const warnings=game.sprite(undefined,layer);
   let faultBatch:ReturnType<typeof spriteSheetBatch>|undefined;
@@ -29,10 +31,10 @@ export function makeTideSignals(game:PlayGame,wing:WingContext,layer:Sprite) {
       .moveTo(9,0).lineTo(-6,-7).lineTo(-3,0).lineTo(-6,7).lineTo(9,0).endFill()
       .lineStyle(1.5,0xffdf8b).moveTo(-10,-5).lineTo(-7,0).lineTo(-10,5).endFill();
   },layer));
-  const badge=game.sprite(undefined,game.ui);
-  badge.x=480;badge.y=83;badge.visible=false;
-  const words=type(game,'',0,0,15,cream,true,badge,'center');
-  const currentMap=game.sprite(undefined,game.ui);currentMap.x=810;currentMap.y=96;
+  const badge=game.sprite(undefined,chrome);
+  badge.x=480;badge.visible=false;
+  const words=type(game,'',0,0,19,cream,true,badge,'center',3);
+  const currentMap=game.sprite(undefined,edgeLayer(game,wing,1,-1,chrome));currentMap.x=806;currentMap.y=100;
   const panel=game.sprite(undefined,currentMap),dot=game.sprite(g=>g.beginFill(gold).drawCircle(0,0,2.8).endFill(),currentMap);
   const m=data.map,maxW=m.width+(m.rings-1)*m.expandWidth,maxH=m.height+(m.rings-1)*m.expandHeight;
   const scale=Math.min(140/maxW,52/maxH);
@@ -49,24 +51,29 @@ export function makeTideSignals(game:PlayGame,wing:WingContext,layer:Sprite) {
   },layer);
   lanes.visible=false;
   function announce(message:string,at?:Point) {
-    const glyphs=Array.from(message).reduce((total,char)=>total+(/[\u3400-\u9fff]/.test(char)?16:8),0);
-    const half=Math.max(103,Math.min(255,glyphs/2+17));
-    badge.graphics.clear().beginFill(ink,.96).lineStyle(1,0xc2985c,.85)
-      .moveTo(-half,-14).lineTo(half,-14).lineTo(half-6,14).lineTo(6-half,14).lineTo(-half,-14).endFill();
-    words.scaleX=Math.min(1,(half*2-24)/Math.max(1,glyphs));
-    words.text=message;badge.visible=true;badge.alpha=1;until=clock+2.2;
+    words.text=message;words.scaleX=1;
+    const half=Math.max(130,Math.min(330,words.width/2+44));
+    words.scaleX=Math.min(1,(half*2-60)/Math.max(1,words.width));
+    // Firm under the words, and gone at both ends: the sea stays open beside it.
+    const g=badge.graphics.clear();
+    for(const side of [-1,1])g.beginLinearGradientFill(0,0,side*half,0,[{offset:0,color:ink,alpha:.95},
+      {offset:.62,color:ink,alpha:.86},{offset:1,color:ink,alpha:0}]).drawRect(Math.min(0,side*half),-17,half,34).endFill()
+      .beginLinearGradientFill(0,0,side*half,0,[{offset:0,color:gold,alpha:.95},{offset:1,color:gold,alpha:0}])
+      .drawRect(Math.min(0,side*half),-17,half,1.4).drawRect(Math.min(0,side*half),15.6,half,1.4).endFill();
+    badge.visible=true;badge.alpha=1;until=clock+2.2;
     if(at)origin={x:at.x,y:at.y};
   }
   function update(r:Run,dt:number) {
     clock+=dt;
     const whale=r.bossSpawned&&!r.bossDefeated;
-    currentMap.y=whale?141:96;badge.y=whale?463:83;
+    currentMap.y=whale?145:100;badge.y=whale?452:game.safe.y+92;
     if(badge.visible){badge.alpha=Math.max(0,Math.min(1,(until-clock)*3));badge.visible=clock<until;}
     const lights=Number(!!r.litAt[0])+2*Number(!!r.litAt[1])+4*Number(!!r.litAt[2])+8*Number(r.ember);
     if(oldRing!==r.ring || oldLights!==lights) {
       oldLights=lights;
       oldRing=r.ring;const g=panel.graphics.clear();
-      g.lineStyle(1,0x7a7864,.72).beginFill(ink,.89).drawRoundRect(-48,-30,96,60,4).endFill();
+      g.lineStyle(1.2,0xc79c5c,.7).beginRadialGradientFill(0,0,58,[{offset:0,color:0x12394a,alpha:.94},
+        {offset:1,color:ink,alpha:.86}]).drawRoundRect(-50,-31,100,62,9).endFill();
       for(let i=m.rings;i>0;i--){
         const w=(m.width+(i-1)*m.expandWidth)*scale,h=(m.height+(i-1)*m.expandHeight)*scale;
         g.lineStyle(i===r.ring?1.4:.7,i===r.ring?0xb9d9c4:0x526967,.95);
@@ -84,7 +91,7 @@ export function makeTideSignals(game:PlayGame,wing:WingContext,layer:Sprite) {
       }
     }
     dot.x=r.x*scale;dot.y=r.y*scale;
-    const g=lines.graphics.clear();
+    const g=lines.graphics.clear(),sea=sightOf(game),{safe}=game;
     faultBatch?.begin();
     g.lineStyle(1.35,0xffbd78,.9);
     let count=0;
@@ -92,8 +99,8 @@ export function makeTideSignals(game:PlayGame,wing:WingContext,layer:Sprite) {
       if(f.rank)continue;
       if(r.wave===1 && r.foes.length<=18 && count<arrivals.length){
         const x=f.x-game.view.x,y=f.y-game.view.y;
-        const top=x>740&&x<880?141:94;
-        const px=Math.max(23,Math.min(937,x)),py=Math.max(top,Math.min(485,y));
+        const top=safe.y+(x>safe.x+safe.width-220?141:94);
+        const px=Math.max(safe.x+23,Math.min(safe.x+safe.width-23,x)),py=Math.max(top,Math.min(safe.y+safe.height-55,y));
         if((x-px)**2+(y-py)**2>16**2){
           const mark=arrivals[count++];
           mark.visible=true;mark.x=game.view.x+px;mark.y=game.view.y+py;
@@ -101,7 +108,7 @@ export function makeTideSignals(game:PlayGame,wing:WingContext,layer:Sprite) {
           mark.alpha=f.telegraph>0?.67:.94;
         }
       }
-      if(f.x<game.view.x-32 || f.x>game.view.x+992 || f.y<game.view.y-32 || f.y>game.view.y+572)continue;
+      if(!inSight(sea,f.x,f.y,32))continue;
       if(f.telegraph>0){
         const radius=enemyOf(f.kind).radius;
         if(faultBatch)faultBatch.add(f.x,f.y+2,2*radius,8,1,.9);
@@ -121,7 +128,7 @@ export function makeTideSignals(game:PlayGame,wing:WingContext,layer:Sprite) {
     for(let i=count;i<arrivals.length;i++)arrivals[i].visible=false;
     faultBatch?.finish();
     for(const shot of r.shots) {
-      if(shot.x<game.view.x-20 || shot.x>game.view.x+980 || shot.y<game.view.y-20 || shot.y>game.view.y+560)continue;
+      if(!inSight(sea,shot.x,shot.y,20))continue;
       g.lineStyle(2,0xf8abcf,.96).drawCircle(shot.x,shot.y,shot.radius+2).endFill()
         .lineStyle(1,0xffe2cc,.87).moveTo(shot.x,shot.y).lineTo(shot.x-shot.vx*.08,shot.y-shot.vy*.08).endFill();
     }

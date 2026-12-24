@@ -9,24 +9,34 @@ import { art, cream, gold, ink, type } from './paper.ts';
 import { dischargeTrace } from './dischargeTrace.ts';
 import { effectTexture } from './effectTexture.ts';
 import { spriteSheetBatch } from './swarm.ts';
+import { backdrop, pictureLayer } from './view.ts';
 
 const jade=0x94f8e1,tau=Math.PI*2;
 const clamp=(v:number)=>Math.max(0,Math.min(1,v));
 
 export function makeEvolutionView(game:PlayGame,w:WingContext,assets:GearArt,lens:Sprite,plate:Sprite,light:Sprite){
   const overlay=game.sprite(undefined,game.ui);
-  const shade=game.sprite(g=>g.beginFill(0x07191e,.73).drawRect(0,0,960,540).endFill(),plate);
-  const paper=art(game,w,'evolve-print',480,270,960,540,plate);
+  const shade=backdrop(game,w,(g,s)=>g.beginFill(0x07191e,.73).drawRect(s.x,s.y,s.width,s.height).endFill(),plate);
+  const paper=art(game,w,'evolve-print',480,270,960,540,pictureLayer(game,w,plate));
   const engraving=game.sprite(undefined,overlay),tools=game.sprite(undefined,overlay);
+  // What the two tools become is a light of its own: a warm ring behind it and a glow along its real outline.
+  const dawn=game.sprite(g=>g.beginRadialGradientFill(0,0,190,[{offset:0,color:0xffbb52,alpha:.85},
+    {offset:.4,color:0xffbb52,alpha:.3},{offset:1,color:0xffbb52,alpha:0}]).drawCircle(0,0,190).endFill(),tools);
+  dawn.blendMode='add';
   const first=game.sprite(undefined,tools),second=game.sprite(undefined,tools),seal=game.sprite(undefined,tools);
-  const banner=game.sprite(g=>g.lineStyle(1,0xbf9253,.95).beginFill(ink,.96)
-    .moveTo(-222,-35).lineTo(-208,-43).lineTo(208,-43).lineTo(222,-35)
-    .lineTo(216,29).lineTo(199,38).lineTo(-199,38).lineTo(-216,29).lineTo(-222,-35).endFill()
-    .lineStyle(1,gold,.48).moveTo(-198,29).lineTo(-75,29).moveTo(75,29).lineTo(198,29).endFill(),overlay);
-  banner.x=480;banner.y=416;
-  const name=type(game,'',0,-16,31,cream,true,banner,'center');
-  const pair=type(game,'',0,12,15,gold,false,banner,'center');
-  const spoken=type(game,'',480,490,16,cream,true,overlay,'center');
+  seal.renderEffect={glow:{color:0xffd58a,alpha:.95,blur:14,strength:1.7}};
+  const banner=game.sprite(g=>{
+    for(const side of [-1,1]){
+      g.beginLinearGradientFill(0,0,side*330,0,[{offset:0,color:ink,alpha:.97},{offset:.6,color:ink,alpha:.86},
+        {offset:1,color:ink,alpha:0}]).drawRect(Math.min(0,side*330),-44,330,88).endFill();
+      for(const y of [-44,42.4])g.beginLinearGradientFill(0,0,side*330,0,[{offset:0,color:gold},{offset:1,color:gold,alpha:0}])
+        .drawRect(Math.min(0,side*330),y,330,1.6).endFill();
+    }
+  },overlay);
+  banner.x=480;banner.y=414;
+  const name=type(game,'',0,-15,44,0xffe6ac,true,banner,'center',5);
+  const pair=type(game,'',0,25,19,gold,false,banner,'center',3);
+  const spoken=type(game,'',480,488,20,cream,true,overlay,'center',3);
   const halo=game.sprite(undefined,light),network=game.sprite(undefined,light);
   const trace=dischargeTrace(game,network,5*(data.rules.foeCap+data.encounters.length));
   const marksLayer=game.sprite(undefined,light),scope=game.scope;
@@ -117,7 +127,8 @@ export function makeEvolutionView(game:PlayGame,w:WingContext,assets:GearArt,len
       first.x=cx-158*(1-merge);second.x=cx+158*(1-merge);
       first.y=second.y=cy;first.rotation=calm?0:12*(1-merge);second.rotation=-first.rotation;
       first.alpha=second.alpha=(1-reveal)*envelope;
-      seal.x=cx;seal.y=cy;seal.scaleX=seal.scaleY=calm?1:.8+.2*reveal;seal.alpha=reveal*envelope;
+      seal.x=dawn.x=cx;seal.y=dawn.y=cy;seal.scaleX=seal.scaleY=calm?1:.8+.2*reveal;seal.alpha=reveal*envelope;
+      dawn.alpha=calm?.5:reveal*envelope;dawn.scaleX=dawn.scaleY=calm?1:.55+.45*reveal;
       if(calm){first.alpha=second.alpha=0;seal.alpha=1;}
       const g=engraving.graphics.clear();
       if(envelope>0){
