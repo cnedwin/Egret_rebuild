@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // A bounded subset of Web Audio for packaged tracks split into stems. One
 // observed host tick starts every stem due at that time, even muted ones.
-// PCM identity, the voice cap and actual transport stay with the RSDK mixer.
+// The voice cap and actual transport stay with the RSDK mixer.
 export function nativeStems(host, mixer, decode, clock = () => performance.now() / 1000) {
   const lines = new Map();
   const buffers = new WeakSet();
@@ -38,6 +38,7 @@ export function nativeStems(host, mixer, decode, clock = () => performance.now()
         bus: line.bus,
         volume: quiet ? 0 : line.volume,
         loop: source.loop,
+        ...(host.audio.voices && { rate: source.rate }),
         whileSilent: 'start'
       });
       source.voice = voice;
@@ -75,11 +76,19 @@ export function nativeStems(host, mixer, decode, clock = () => performance.now()
   }
   function createBufferSource() {
     live();
-    const source = {};
+    const source = { rate: 1 };
     return {
       buffer: null,
       loop: false,
-      playbackRate: { value: 1 },
+      playbackRate: {
+        get value() {
+          return source.rate;
+        },
+        set value(rate) {
+          source.rate = rate;
+          if (host.audio.voices) source.voice?.setRate(rate);
+        }
+      },
       connect(input) {
         live();
         if (source.clip || source.stopped || !lines.has(input)) throw Error('Invalid Wing input');
@@ -93,9 +102,10 @@ export function nativeStems(host, mixer, decode, clock = () => performance.now()
           throw Error('Expected one decoded Wing clip and a live input');
         if (!Number.isFinite(at) || at < 0 || queued.size >= 24) throw RangeError('Invalid Wing start');
         // Permit rounding an authored loop duration to the nearest PCM sample.
-        const rate = this.playbackRate.value;
-        if (!Number.isFinite(rate) || Math.abs(rate - 1) * this.buffer.duration * this.buffer.sampleRate > 0.500001)
-          throw RangeError('Native stems require the original sample rate');
+        const { rate } = source;
+        if (!(rate >= 0.25 && rate <= 4)) throw RangeError('Invalid Wing playback rate');
+        if (!host.audio.voices && Math.abs(rate - 1) * this.buffer.duration * this.buffer.sampleRate > 0.500001)
+          throw RangeError('This player keeps the original sample rate');
         Object.assign(source, { line, at, clip: this.buffer, loop: Boolean(this.loop) });
         line.sources.add(source);
         queued.add(source);

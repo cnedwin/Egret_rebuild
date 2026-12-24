@@ -12,6 +12,7 @@ import { nativeProject } from '../server/native-project.mjs';
 import { createSurface, canvasObservers } from '../server/native-surface.mjs';
 import { projectBoot, projectSlots, slotStageUrl } from '../server/play-preview.mjs';
 import { OFFICIAL_TEMPLATE_IDS } from '../server/workspace-manager.mjs';
+import { readsOgg } from '../../runtime-sdk/ios/packed-audio.mjs';
 
 const wing = path.resolve(import.meta.dirname, '..');
 const sources = {
@@ -140,6 +141,64 @@ test('module URLs, edits, UTF-8 table boundaries, native tuning and immutable pa
   await assert.rejects(build, /Unsupported Wing export import/);
 });
 
+// Break caught: a game with a sound that its player does not play, which only its players would find out.
+test('a package names the sounds that its player would not play', async t => {
+  const { options, put, dir } = sample(t);
+  const wav = (format, channels, bits, size = 8) => {
+    const file = Buffer.alloc(44 + size);
+    file.write('RIFF', 0, 'latin1');
+    file.writeUInt32LE(36 + size, 4);
+    file.write('WAVEfmt ', 8, 'latin1');
+    file.writeUInt32LE(16, 16);
+    file.writeUInt16LE(format, 20);
+    file.writeUInt16LE(channels, 22);
+    file.writeUInt32LE(22050, 24);
+    file.writeUInt32LE((22050 * channels * bits) / 8, 28);
+    file.writeUInt16LE((channels * bits) / 8, 32);
+    file.writeUInt16LE(bits, 34);
+    file.write('data', 36, 'latin1');
+    file.writeUInt32LE(size, 40);
+    return file;
+  };
+  put('assets/song.m4a', 'an M4A file');
+  const files = {
+    'good.wav': wav(1, 2, 16),
+    'deep.wav': wav(1, 1, 24),
+    'float.wav': wav(3, 1, 32),
+    'long.wav': wav(1, 1, 16, 16 * 1024 * 1024),
+    'song.mp3': Buffer.from('an MP3 file'),
+    '雨.ogg': Buffer.from('OggS and vorbis'),
+    'voice.ogg': Buffer.from('OggS and OpusHead')
+  };
+  for (const [name, bytes] of Object.entries(files)) fs.writeFileSync(path.join(dir, 'assets', name), bytes);
+  const silent = async target => {
+    const { receipt } = await nativeProject(options, target);
+    return (receipt.silentSounds ?? []).map(({ file, reason }) => file.slice(7) + ' ' + /^[^。]+/.exec(reason)[0]);
+  };
+  const everywhere = [
+    'deep.wav 不是 16 位单声道或双声道的 PCM WAV',
+    'float.wav 不是 16 位单声道或双声道的 PCM WAV',
+    'long.wav 大于 16 MiB'
+  ];
+  assert.deepEqual(await silent('android'), everywhere);
+  assert.deepEqual(await silent('harmonyos'), everywhere);
+  assert.deepEqual(await silent('pc'), [
+    ...everywhere,
+    'song.m4a PC 版不带 AAC 解码器',
+    'voice.ogg PC 版不带 Opus 解码器'
+  ]);
+  // An Ogg file is packed as AAC for iOS, where this computer can read it.
+  const music = path.resolve(import.meta.dirname, '../games/fogharbor-lamplighter/assets/bgm-berth.ogg');
+  fs.copyFileSync(music, path.join(dir, 'assets/berth.ogg'));
+  const unread = readsOgg(music) ? ['voice.ogg', '雨.ogg'] : ['berth.ogg', 'voice.ogg', '雨.ogg'];
+  assert.deepEqual(
+    (await silent('ios')).filter(line => line.includes('.ogg')),
+    unread.map(name => name + ' iOS 不能播放 Ogg，这台电脑也不能把它转换成 AAC')
+  );
+  for (const name of [...Object.keys(files), 'song.m4a', 'berth.ogg']) fs.rmSync(path.join(dir, 'assets', name));
+  assert.equal((await nativeProject(options, 'pc')).receipt.silentSounds, undefined);
+});
+
 test('a bare name that a page would find on its window is read from the window of the native game', async t => {
   const { options, put } = sample(t);
   const packaged = async lines => {
@@ -178,14 +237,12 @@ test('a game that fills its window asks for the whole surface of a player that t
       String(entries['main.mjs']).includes('dynamicViewport:true')
     ];
   };
-  for (const target of ['android', 'ios', 'pc']) {
+  for (const target of ['android', 'ios', 'harmonyos', 'pc']) {
     for (const fit of ["fit:'fixedWidth',", "fit:innerWidth>700?'expand':'contain',"])
       assert.deepEqual(await asked(target, fit), [true, true], target + fit);
     for (const fit of ['', "fit:'contain',"])
       assert.deepEqual(await asked(target, fit), [undefined, false], target + fit);
   }
-  for (const target of ['harmonyos'])
-    assert.deepEqual(await asked(target, "fit:'fixedWidth',"), [undefined, false], target);
 });
 
 test('a legacy entry stays native and a missing slot or link never falls back to HTML', async t => {

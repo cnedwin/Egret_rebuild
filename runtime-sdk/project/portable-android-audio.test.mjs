@@ -43,6 +43,44 @@ test('Android forwards the portable audio contract, including frame ranges and l
   ]);
 });
 
+// Break caught: a player whose voices the game is not told of, or that is told of a pause as if it were a sound to make.
+test('Android forwards the voices of a player that has all of them, and no others', async () => {
+  const calls = [], names = ['audioVoice', 'audioVoiceBegin', 'audioVoiceGain', 'audioVoiceRate', 'audioVoicePan',
+    'audioVoicePosition', 'audioStore', 'audioForget'];
+  const native = without => ({
+    audioPlay: () => 1, audioGain: () => true, audioStop: () => true, audioAlive: () => true, audioMaster: () => true,
+    audioVoiceVersion: () => 1,
+    ...Object.fromEntries(names.filter(name => name !== without).map(name => [name, (...args) => {
+      calls.push([name, ...args]);
+      return name === 'audioVoice' ? 9 : name === 'audioVoicePosition' ? 1.5 : true;
+    }]))
+  });
+  const p = projectWith(native());
+  await p.player.start();
+  const {voices} = p.host.audio, bytes = new ArrayBuffer(4);
+  assert.equal(voices.play('audio/song.mp3'), 9);
+  assert.equal(voices.play('audio/cues.wav', {first: 2, count: 3, start: .5, loop: true, gain: .25, pan: -.5, rate: 1.5}), 9);
+  assert.deepEqual([voices.begin(), voices.gain(9, .5), voices.gain(0, .75, .1), voices.rate(9, 2), voices.pan(9, 1),
+    voices.position(9), voices.store('pcm:1', bytes), voices.forget('pcm:1')], [true, true, true, true, true, 1.5, true, true]);
+  p.player.pause();
+  assert.equal(voices.play('audio/song.mp3'), 0);
+  await p.player.close();
+  assert.deepEqual([voices.play('audio/song.mp3'), voices.position(9), voices.gain(9, 1), voices.store('pcm:2', bytes)], [0, -1, false, false]);
+  assert.deepEqual(calls, [
+    ['audioVoice', 'audio/song.mp3', 0, 0, 0, false, 1, 0, 1],
+    ['audioVoice', 'audio/cues.wav', 2, 3, .5, true, .25, -.5, 1.5],
+    ['audioVoiceBegin'], ['audioVoiceGain', 9, .5, 0], ['audioVoiceGain', 0, .75, .1], ['audioVoiceRate', 9, 2],
+    ['audioVoicePan', 9, 1], ['audioVoicePosition', 9], ['audioStore', 'pcm:1', bytes], ['audioForget', 'pcm:1']
+  ]);
+  for (const other of [...names.map(native), {...native(), audioVoiceVersion: () => 2}, {...native(), audioVoiceVersion: undefined}]) {
+    const old = projectWith(other);
+    await old.player.start();
+    assert.equal(old.host.audio.voices, undefined);
+    assert.equal(old.host.audio.play('audio/cues.wav'), 1);
+    await old.player.close();
+  }
+});
+
 test('Android does not advertise incomplete portable audio services', async t => {
   const p = projectWith({audioPlay() { assert.fail('partial service should never be called'); }});
   t.after(() => p.player.close());

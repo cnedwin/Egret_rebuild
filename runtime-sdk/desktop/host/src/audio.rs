@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Sound for the desktop host. The mixer is the one `runtime-sdk/native`
-//! gives the Android and HarmonyOS players: 24 voices, ranges of 16-bit PCM
-//! clips resampled to 48 kHz, gain, pan, a master level and an optional
-//! limiter. Two worker threads read packaged clips, one for WAV and one that
+//! gives the Android and HarmonyOS players: 32 voices, ranges of 16-bit PCM
+//! clips resampled to 48 kHz, speed, gain, pan, a master level and an optional
+//! limiter, for packaged files and for sounds the game makes itself. Two worker threads read packaged clips, one for WAV and one that
 //! turns Ogg Vorbis and MP3 into PCM, so a long piece of music never holds an
 //! effect back, and music and effects share the mixer and its limiter. The
 //! system's output device plays the mix. An offscreen run loads clips on the
@@ -45,6 +45,15 @@ unsafe extern "C" {
     fn egret_audio_stop(mixer: *const c_void, id: u32) -> bool;
     fn egret_audio_gain(mixer: *const c_void, id: u32, value: f32) -> bool;
     fn egret_audio_master(mixer: *const c_void, value: f32) -> bool;
+    fn egret_audio_voice(mixer: *const c_void, first: u32, count: u32, start: f64, repeat: bool, gain: f32, pan: f32,
+        speed: f64, ready: bool) -> u32;
+    fn egret_audio_begin(mixer: *const c_void) -> bool;
+    fn egret_audio_fade(mixer: *const c_void, id: u32, value: f32, seconds: f32) -> bool;
+    fn egret_audio_speed(mixer: *const c_void, id: u32, value: f64) -> bool;
+    fn egret_audio_pan(mixer: *const c_void, id: u32, value: f32) -> bool;
+    fn egret_audio_position(mixer: *const c_void, id: u32) -> f64;
+    fn egret_audio_store(mixer: *const c_void, name: *const u8, length: usize, data: *const u8, bytes: usize) -> bool;
+    fn egret_audio_forget(mixer: *const c_void, name: *const u8, length: usize) -> bool;
     fn egret_audio_configure_limiter(mixer: *const c_void, enabled: bool, threshold: f32, knee: f32, ratio: f32,
         attack: f32, release: f32) -> bool;
     fn egret_audio_active(mixer: *const c_void, value: bool);
@@ -561,6 +570,8 @@ struct Tally {
     vorbis: u32,
     mp3: u32,
     cached: u32,
+    /// Sounds the game made itself.
+    stored: u32,
     failed: u32,
     last_failure: Option<String>,
     decode_ms: f64,
@@ -600,6 +611,24 @@ struct Capture {
     /// Frames with a sample other than zero, and each side's largest level.
     audible: u64,
     peak: [u16; 2],
+}
+
+/// What a voice plays of its clip, from which place, how loud, where and how fast.
+#[derive(Clone, Copy)]
+pub struct Cue {
+    pub first: u32,
+    pub count: u32,
+    /// Seconds into the range.
+    pub start: f64,
+    pub looped: bool,
+    pub gain: f32,
+    pub pan: f32,
+    pub speed: f64,
+}
+
+/// The name of a sound the game made itself: no path of a package holds a colon.
+fn is_made(path: &str) -> bool {
+    path.starts_with("pcm:")
 }
 
 pub struct Audio {
@@ -684,11 +713,45 @@ impl Audio {
             return 0;
         }
         let id = unsafe { egret_audio_reserve(m, first, count, looped, gain, pan) };
+        self.load(id, Job { id, path: path.to_string(), file, bytes, kind })
+    }
+
+    /// Make a voice that goes from any place at any speed, for a packaged
+    /// clip or a sound the game made itself. It is heard from the next
+    /// `begin` on, once its clip is loaded.
+    pub fn voice(&mut self, file: Option<(PathBuf, u64)>, path: &str, cue: Cue) -> i32 {
+        let m = self.mixer.get();
+        let kind = if is_made(path) { Some(Kind::Wave) } else { kind_of(path) };
+        let whole = kind == Some(Kind::Wave) || (cue.first == 0 && cue.count == 0);
+        let (Some(kind), true, false, false) = (kind, whole, m.is_null(), self.failed.contains(path)) else {
+            self.tally.refused += 1;
+            return 0;
+        };
+        if !is_made(path) && file.is_none() {
+            self.tally.refused += 1;
+            return 0;
+        }
+        let Cue { first, count, start, looped, gain, pan, speed } = cue;
+        let id = unsafe { egret_audio_voice(m, first, count, start, looped, gain, pan, speed, true) };
+        if let (Some((file, bytes)), false) = (file, is_made(path)) {
+            return self.load(id, Job { id, path: path.to_string(), file, bytes, kind });
+        }
+        if id == 0 || unsafe { egret_audio_cached(m, id, path.as_ptr(), path.len()) } != 1 {
+            self.mixer.stop(id);
+            self.tally.refused += 1;
+            return 0;
+        }
+        self.tally.played += 1;
+        id as i32
+    }
+
+    /// Queue the clip of a new voice, or load it on the spot.
+    fn load(&mut self, id: u32, job: Job) -> i32 {
         if id == 0 || id > i32::MAX as u32 {
             self.tally.refused += 1;
             return 0;
         }
-        let job = Job { id, path: path.to_string(), file, bytes, kind };
+        let kind = job.kind;
         match self.queues.get(usize::from(kind != Kind::Wave)) {
             Some(queue) => {
                 if queue.send(job).is_err() {
@@ -720,6 +783,41 @@ impl Audio {
 
     pub fn master(&self, value: f32) -> bool {
         unsafe { egret_audio_master(self.mixer.get(), value) }
+    }
+
+    /// Let the voices made since the last call be heard, all from the same frame.
+    pub fn begin(&self) -> bool {
+        unsafe { egret_audio_begin(self.mixer.get()) }
+    }
+
+    /// Move the level of a voice in a line; voice 0 is the whole mix.
+    pub fn fade(&self, id: u32, value: f32, seconds: f32) -> bool {
+        unsafe { egret_audio_fade(self.mixer.get(), id, value, seconds) }
+    }
+
+    pub fn speed(&self, id: u32, value: f64) -> bool {
+        unsafe { egret_audio_speed(self.mixer.get(), id, value) }
+    }
+
+    pub fn pan(&self, id: u32, value: f32) -> bool {
+        unsafe { egret_audio_pan(self.mixer.get(), id, value) }
+    }
+
+    /// Seconds into its range a voice is heard at; below zero once it has ended.
+    pub fn position(&self, id: u32) -> f64 {
+        unsafe { egret_audio_position(self.mixer.get(), id) }
+    }
+
+    /// Keep a sound the game made, as the bytes of a 16-bit PCM WAV file.
+    pub fn store(&mut self, name: &str, wave: &[u8]) -> bool {
+        let stored = is_made(name)
+            && unsafe { egret_audio_store(self.mixer.get(), name.as_ptr(), name.len(), wave.as_ptr(), wave.len()) };
+        self.tally.stored += u32::from(stored);
+        stored
+    }
+
+    pub fn forget(&self, name: &str) -> bool {
+        unsafe { egret_audio_forget(self.mixer.get(), name.as_ptr(), name.len()) }
     }
 
     pub fn limiter(&self, enabled: bool, settings: [f32; 5]) -> bool {
@@ -841,11 +939,11 @@ impl Audio {
                 device.frames.load(std::sync::atomic::Ordering::Relaxed), self.opened)
         });
         format!("{{\"output\":{},\"error\":{},\"rate\":{RATE},\"formats\":[{}],\"played\":{},\"refused\":{},\
-            \"loaded\":{{\"wav\":{},\"vorbis\":{},\"mp3\":{}}},\"cached\":{},\"failed\":{},\"lastFailure\":{},\
+            \"loaded\":{{\"wav\":{},\"vorbis\":{},\"mp3\":{}}},\"cached\":{},\"stored\":{},\"failed\":{},\"lastFailure\":{},\
             \"decodeMs\":{:.3},\"mixedFrames\":{},\"audibleFrames\":{},\"voices\":{},\"cacheBytes\":{},\
             \"device\":{device},\"capture\":{capture}}}",
             crate::json::quote(self.output), quote(&self.error), formats.join(","), t.played, t.refused, t.waves,
-            t.vorbis, t.mp3, t.cached, t.failed, quote(&t.last_failure), t.decode_ms, stats.frames, stats.audible,
+            t.vorbis, t.mp3, t.cached, t.stored, t.failed, quote(&t.last_failure), t.decode_ms, stats.frames, stats.audible,
             stats.voices, stats.cache_bytes)
     }
 }
@@ -977,6 +1075,70 @@ mod tests {
         assert!(decode::mp3(&[0u8; 4_096]).is_err());
     }
 
+    fn cue(start: f64, speed: f64) -> Cue {
+        Cue { first: 0, count: 0, start, looped: false, gain: 1.0, pan: 0.0, speed }
+    }
+    /// The tone at `hz` in a mix, as a share of a full wave.
+    fn power(samples: &[i16], hz: f64) -> f64 {
+        let (mut re, mut im) = (0.0, 0.0);
+        for (n, frame) in samples.chunks_exact(2).enumerate() {
+            let turn = 2.0 * std::f64::consts::PI * hz * n as f64 / f64::from(RATE);
+            re += f64::from(frame[0]) * turn.cos();
+            im += f64::from(frame[0]) * turn.sin();
+        }
+        (re * re + im * im).sqrt() * 2.0 / (samples.len() / 2) as f64 / 32_768.0
+    }
+
+    #[test]
+    fn a_sound_the_game_makes_plays_at_any_pitch() {
+        let _turn = turn();
+        let mut audio = Audio::new(true);
+        let output = Output(unsafe { egret_audio_output_open(audio.mixer.get()) });
+        let sine: Vec<i16> = (0..22_050)
+            .map(|n| ((f64::from(n) * 2.0 * std::f64::consts::PI * 500.0 / 22_050.0).sin() * 16_384.0) as i16).collect();
+        let made = Pcm { rate: 22_050, channels: 1, samples: sine }.wave();
+        assert!(audio.store("pcm:1", &made) && !audio.store("made.wav", &made));
+        assert_eq!(audio.voice(None, "pcm:2", cue(0.0, 1.0)), 0);
+        for (speed, hz) in [(1.0, 500.0), (1.5, 750.0), (0.5, 250.0)] {
+            let id = audio.voice(None, "pcm:1", cue(0.0, speed));
+            assert!(id > 0 && audio.begin());
+            let mut mix = vec![0i16; 2 * RATE as usize / 5];
+            output.render(&mut mix);
+            assert!((power(&mix, hz) - 0.5).abs() < 0.02, "{speed}: {}", power(&mix, hz));
+            assert!((audio.position(id as u32) - 0.2 * speed).abs() < 1e-3, "{speed}");
+            assert!(audio.stop(id));
+        }
+        assert!(audio.forget("pcm:1"));
+        assert_eq!(audio.voice(None, "pcm:1", cue(0.0, 1.0)), 0);
+    }
+
+    #[test]
+    fn compressed_music_starts_at_a_place_in_it() {
+        let _turn = turn();
+        for extension in ["ogg", "mp3"] {
+            let Some(bytes) = template_clip(extension) else { continue };
+            let dir = std::env::temp_dir().join(format!("egret-place-{extension}-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let (file, name) = (dir.join("clip"), format!("clip.{extension}"));
+            std::fs::write(&file, &bytes).unwrap();
+            let file = Some((file, bytes.len() as u64));
+            let mut audio = Audio::new(true);
+            let output = Output(unsafe { egret_audio_output_open(audio.mixer.get()) });
+            let mut heard = |start: f64, frames: usize| {
+                let id = audio.voice(file.clone(), &name, cue(start, 1.0));
+                assert!(id > 0 && audio.begin(), "{extension}");
+                let mut mix = vec![0i16; 2 * frames];
+                output.render(&mut mix);
+                audio.stop(id);
+                mix
+            };
+            let whole = heard(0.0, 9_600);
+            // What is heard from 50 ms on is the same sound without its first 50 ms.
+            assert_eq!(heard(0.05, 7_200), whole[2 * 2_400..], "{extension}");
+            std::fs::remove_dir_all(&dir).unwrap();
+        }
+    }
+
     #[test]
     fn a_wave_bank_plays_through_the_capture_and_loops_until_stopped() {
         let _turn = turn();
@@ -1011,7 +1173,7 @@ mod tests {
         assert_eq!(mix.len(), 44 + 4_800 * 4);
         let report = audio.describe();
         assert!(report.contains("\"played\":3,\"refused\":4"), "{report}");
-        assert!(report.contains("\"loaded\":{\"wav\":1,\"vorbis\":0,\"mp3\":0},\"cached\":1,\"failed\":1"), "{report}");
+        assert!(report.contains("\"loaded\":{\"wav\":1,\"vorbis\":0,\"mp3\":0},\"cached\":1,\"stored\":0,\"failed\":1"), "{report}");
         assert!(report.contains("\"capture\":{\"frames\":4800,\"audibleFrames\":"), "{report}");
         assert!(report.ends_with("\"truncated\":false}}"), "{report}");
         std::fs::remove_dir_all(&dir).unwrap();

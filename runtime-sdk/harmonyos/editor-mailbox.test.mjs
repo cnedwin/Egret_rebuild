@@ -33,6 +33,15 @@ test('local editor request works offline, settles once and filters old edit even
     assert.equal(session.editorResult(jobs[1].id,true,'late'),false);
   }finally{await session.close();}
 });
+test('a game learns whether the editor of its host hides a password',async()=>{
+  for(const textEditorPassword of [false,true]){
+    let capabilities;
+    const session=createHarmonySession(value=>{capabilities=value.sharedGameCapabilities;return scene({events:[]});},{},undefined,{textEditorPassword});
+    await session.ready;
+    assert.deepEqual(['host.textEditor','host.textEditorPassword'].map(name=>capabilities.includes(name)),[true,textEditorPassword]);
+    await session.close();
+  }
+});
 test('editor cancellation, background, close, validation and network isolation share the session lifetime',async()=>{
   let host;
   const s=createHarmonySession(value=>{host=value;return scene({events:[]});},{},undefined,true);

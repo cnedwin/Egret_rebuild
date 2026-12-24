@@ -156,6 +156,48 @@ JNIEXPORT jboolean JNICALL JNI(gain)(JNIEnv *env, jclass cls, jlong handle, jint
 JNIEXPORT jboolean JNICALL JNI(master)(JNIEnv *env, jclass cls, jlong handle, jfloat value) {
     return egret_audio_master(MIXER(handle), value);
 }
+JNIEXPORT jint JNICALL JNI(voiceVersionNative)(JNIEnv *env, jclass cls) { return (jint)egret_audio_voice_version(); }
+JNIEXPORT jint JNICALL JNI(voice)(JNIEnv *env, jclass cls, jlong handle, jint first, jint count, jdouble start,
+        jboolean loop, jfloat gain, jfloat pan, jdouble speed) {
+    if (first < 0 || count < 0) return 0;
+    return (jint)egret_audio_voice(MIXER(handle), first, count, start, loop, gain, pan, speed, true);
+}
+JNIEXPORT jboolean JNICALL JNI(begin)(JNIEnv *env, jclass cls, jlong handle) {
+    return egret_audio_begin(MIXER(handle));
+}
+JNIEXPORT jboolean JNICALL JNI(fade)(JNIEnv *env, jclass cls, jlong handle, jint id, jfloat value, jfloat seconds) {
+    return id >= 0 && egret_audio_fade(MIXER(handle), id, value, seconds);
+}
+JNIEXPORT jboolean JNICALL JNI(speed)(JNIEnv *env, jclass cls, jlong handle, jint id, jdouble value) {
+    return id > 0 && egret_audio_speed(MIXER(handle), id, value);
+}
+JNIEXPORT jboolean JNICALL JNI(pan)(JNIEnv *env, jclass cls, jlong handle, jint id, jfloat value) {
+    return id > 0 && egret_audio_pan(MIXER(handle), id, value);
+}
+JNIEXPORT jdouble JNICALL JNI(position)(JNIEnv *env, jclass cls, jlong handle, jint id) {
+    return id > 0 ? egret_audio_position(MIXER(handle), id) : -1;
+}
+// The samples are copied before the call returns. The script keeps its buffer.
+JNIEXPORT jboolean JNICALL JNI(store)(JNIEnv *env, jclass cls, jlong handle, jbyteArray name, jobject wav) {
+    if (!name || !wav) return JNI_FALSE;
+    const uint8_t *bytes = (*env)->GetDirectBufferAddress(env, wav);
+    jlong size = (*env)->GetDirectBufferCapacity(env, wav);
+    jsize n = (*env)->GetArrayLength(env, name);
+    if (!bytes || size <= 0 || size > (16 << 20) || n <= 0 || n > 128) return JNI_FALSE;
+    jbyte *p = (*env)->GetByteArrayElements(env, name, NULL);
+    if (!p) return JNI_FALSE;
+    jboolean result = egret_audio_store(MIXER(handle), (const uint8_t*)p, n, bytes, (size_t)size);
+    (*env)->ReleaseByteArrayElements(env, name, p, JNI_ABORT);
+    return result;
+}
+JNIEXPORT jboolean JNICALL JNI(forget)(JNIEnv *env, jclass cls, jlong handle, jbyteArray name) {
+    if (!name || (*env)->GetArrayLength(env, name) > 128) return JNI_FALSE;
+    jbyte *p = (*env)->GetByteArrayElements(env, name, NULL);
+    if (!p) return JNI_FALSE;
+    jboolean result = egret_audio_forget(MIXER(handle), (const uint8_t*)p, (*env)->GetArrayLength(env, name));
+    (*env)->ReleaseByteArrayElements(env, name, p, JNI_ABORT);
+    return result;
+}
 JNIEXPORT jint JNICALL JNI(limiterVersionNative)(JNIEnv *env,jclass cls){return egret_audio_limiter_version();}
 JNIEXPORT jboolean JNICALL JNI(configureLimiterNative)(JNIEnv *env,jclass cls,jlong handle,jboolean enabled,jfloat threshold,jfloat knee,jfloat ratio,jfloat attack,jfloat release){
     return egret_audio_configure_limiter(MIXER(handle),enabled,threshold,knee,ratio,attack,release);

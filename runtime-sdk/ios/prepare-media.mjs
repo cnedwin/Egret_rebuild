@@ -5,7 +5,7 @@ import {copyFile, mkdtemp, readFile, rename, rm, writeFile, stat} from 'node:fs/
 import path from 'node:path';
 import {deflateRawSync} from 'node:zlib';
 import {MAX_GLB_BYTES} from '../project/glb-container.mjs';
-import {packAudio} from './packed-audio.mjs';
+import {packAudio,packOgg} from './packed-audio.mjs';
 import {optimizeModel} from './prepare-model.mjs';
 async function commitManifest(target,entries) {
   await writeFile(path.join(target,'assets.json'),JSON.stringify(Object.fromEntries(entries),null,2)+'\n');
@@ -41,6 +41,8 @@ export async function stageIosAssets(target,assets=[],estimateArchive=false,remo
           bytes=result.length;
         }
       }
+      // The script reads what the player plays, so it finds the length in the AAC file.
+      if (/\.ogg$/i.test(name) && await packOgg(file)) ({size:bytes}=await stat(file));
       const hash=createHash('sha256');
       for await (const data of createReadStream(file)) hash.update(data);
       const sha256=hash.digest('hex');

@@ -16,6 +16,10 @@ const dimension = value => Number.isInteger(value) && value > 0 && value <= 1638
 // The contact of a mouse, which a host has beside its fingers or alone.
 const MOUSE = 1;
 
+const voiceServices=['audioVoice','audioVoiceBegin','audioVoiceGain','audioVoiceRate','audioVoicePan','audioVoicePosition','audioStore','audioForget'];
+/** Whether a player has voices of version 1: a speed, a place to start from, and sounds that the game makes itself. */
+const hasAudioVoices=bridge=>bridge.audioVoiceVersion?.()===1&&voiceServices.every(key=>typeof bridge[key]==='function');
+
 // Native hosts consume an entire ArrayBuffer. Do not expose other packets or
 // image data from the same backing store when the game returns a subarray.
 function bridgeBuffer(bytes) {
@@ -177,6 +181,18 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
       alive:id=>!lifetime.signal.aborted && Boolean(bridge.audioAlive(id)),
       stop:id=>!lifetime.signal.aborted && Boolean(bridge.audioStop(id)),
       master:value=>!lifetime.signal.aborted && Boolean(bridge.audioMaster(value)),
+      ...(hasAudioVoices(bridge)&&{voices:Object.freeze({
+        play(path,{first=0,count=0,start=0,loop=false,gain=1,pan=0,rate=1}={}) {
+          return paused || audioRetiring || lifetime.signal.aborted ? 0 : bridge.audioVoice(path,first,count,start,loop,gain,pan,rate);
+        },
+        begin:()=>!lifetime.signal.aborted && Boolean(bridge.audioVoiceBegin()),
+        gain:(id,value,seconds=0)=>!lifetime.signal.aborted && Boolean(bridge.audioVoiceGain(id,value,seconds)),
+        rate:(id,value)=>!lifetime.signal.aborted && Boolean(bridge.audioVoiceRate(id,value)),
+        pan:(id,value)=>!lifetime.signal.aborted && Boolean(bridge.audioVoicePan(id,value)),
+        position:id=>lifetime.signal.aborted ? -1 : bridge.audioVoicePosition(id),
+        store:(name,bytes)=>!lifetime.signal.aborted && Boolean(bridge.audioStore(name,bytes)),
+        forget:name=>!lifetime.signal.aborted && Boolean(bridge.audioForget(name))
+      })}),
       ...(typeof bridge.audioGamePause==='function'&&{pauseGame:paused=>typeof paused==='boolean'&&!lifetime.signal.aborted&&!audioRetiring&&bridge.audioGamePause(paused)===true}),
       ...(typeof bridge.audioLimiter==='function'&&{limiter:settings=>!lifetime.signal.aborted&&Boolean(settings===null
         ?bridge.audioLimiter(false,0,0,1,0,0):bridge.audioLimiter(true,settings.threshold,settings.knee,settings.ratio,settings.attack,settings.release))})

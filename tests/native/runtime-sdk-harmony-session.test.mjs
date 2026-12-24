@@ -209,3 +209,77 @@ test('Harmony audio forwards only packaged names and preserves the shared voice 
   assert.equal(host.audio, undefined);
   await unsupported.close();
 });
+
+test('Harmony voices take a place and a speed, and sounds that the game made', async () => {
+  const resource = 'asset-' + 'a'.repeat(64) + '.data';
+  const calls = [];
+  const audio = Object.fromEntries(
+    [
+      'play',
+      'gain',
+      'stop',
+      'alive',
+      'master',
+      'voice',
+      'begin',
+      'fade',
+      'rate',
+      'pan',
+      'position',
+      'store',
+      'forget'
+    ].map(name => [
+      name,
+      (...args) => (calls.push([name, ...args]), name === 'voice' ? 9 : name === 'position' ? 1.5 : true)
+    ])
+  );
+  let host;
+  const game = async value => {
+    host = value;
+    return { width: 10, height: 10, pages: [], capture() {}, close() {} };
+  };
+  const session = createHarmonySession(game, { 'song.mp3': { resource, bytes: 70000 } }, undefined, false, {
+    ...audio,
+    version: () => 1
+  });
+  await session.ready;
+  const { voices } = host.audio;
+  assert.equal(
+    voices.play('song.mp3', { first: 0, count: 0, start: 1.25, loop: true, gain: 0.5, pan: -1, rate: 1.5 }),
+    9
+  );
+  assert.equal(voices.play('pcm:1', { first: 0, count: 10, start: 0, loop: false, gain: 1, pan: 0, rate: 1 }), 9);
+  assert.equal(voices.play('other.mp3', { first: 0, count: 0, start: 0, loop: false, gain: 1, pan: 0, rate: 1 }), 0);
+  const wav = new ArrayBuffer(48);
+  assert.deepEqual(
+    [
+      voices.begin(),
+      voices.gain(0, 0.5, 0.02),
+      voices.rate(9, 2),
+      voices.pan(9, 1),
+      voices.position(9),
+      voices.store('pcm:1', wav),
+      voices.forget('pcm:1')
+    ],
+    [true, true, true, true, 1.5, true, true]
+  );
+  assert.deepEqual(calls, [
+    ['voice', resource, 70000, 0, 0, 1.25, true, 0.5, -1, 1.5],
+    ['voice', 'pcm:1', 0, 0, 10, 0, false, 1, 0, 1],
+    ['begin'],
+    ['fade', 0, 0.5, 0.02],
+    ['rate', 9, 2],
+    ['pan', 9, 1],
+    ['position', 9],
+    ['store', 'pcm:1', wav],
+    ['forget', 'pcm:1']
+  ]);
+  await session.close();
+  // A player from before voices, and one of another version, play as they did.
+  for (const older of [audio, { ...audio, version: () => 2 }]) {
+    const before = createHarmonySession(game, {}, undefined, false, older);
+    await before.ready;
+    assert.equal(host.audio.voices, undefined);
+    await before.close();
+  }
+});

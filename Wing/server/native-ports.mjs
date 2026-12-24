@@ -128,8 +128,11 @@ function element(tag) {
 }
 
 function playback(host, pathFor, ranges) {
-  const player = createNativeAudio(host, { buses: ['music', 'voice', 'sfx'], ranges });
+  // Every mixer that a game asks for is this one, and a game may ask for one with room for many sounds.
+  const player = createNativeAudio(host, { buses: ['music', 'voice', 'sfx'], ranges, maxSounds: 4096 });
   const { mixer } = player;
+  // A player with voices goes to any place in a file, at any speed.
+  const { voices } = host.audio;
   // What plays through an element of its own, with what each does as time goes by.
   const active = new Map();
   // The native mixer is owned by the whole session. Re-entering a scene
@@ -198,6 +201,7 @@ function playback(host, pathFor, ranges) {
     #at = 0;
     #gain = 1;
     #muted = false;
+    #rate = 1;
     loop = false;
     constructor(url = '') {
       Object.assign(this, element('audio'), events());
@@ -247,7 +251,8 @@ function playback(host, pathFor, ranges) {
       if (!host.signal.aborted) fire(this, 'error', { error, message: String(error?.message ?? error) });
     }
     get currentTime() {
-      return this.#at;
+      const place = this.#id && voices ? voices.position(this.#id) : -1;
+      return place >= 0 ? place : this.#at;
     }
     set currentTime(seconds) {
       const wasPlaying = this.#isPlaying;
@@ -272,6 +277,18 @@ function playback(host, pathFor, ranges) {
     #refresh() {
       if (this.#id) host.audio.gain(this.#id, this.#muted ? 0 : this.#gain);
     }
+    /** How fast it plays, from 0.25 to 4. The pitch follows, whatever a page would keep. */
+    get playbackRate() {
+      return this.#rate;
+    }
+    set playbackRate(value) {
+      if (!Number.isFinite(value)) throw new TypeError('playbackRate is a number');
+      this.#rate = value;
+      if (this.#id && voices) voices.rate(this.#id, this.#speed);
+    }
+    get #speed() {
+      return Math.max(0.25, Math.min(4, this.#rate));
+    }
     get paused() {
       return !this.#isPlaying;
     }
@@ -284,6 +301,7 @@ function playback(host, pathFor, ranges) {
     }
     pause() {
       if (!this.#isPlaying) return;
+      this.#at = this.currentTime;
       this.#halt();
       fire(this, 'pause');
     }
@@ -310,22 +328,30 @@ function playback(host, pathFor, ranges) {
       fire(this, 'playing');
     }
     #begin() {
-      const { path, seconds, rate } = this.#file;
-      // A player begins at a place in a WAV file alone. What begins there is heard to its end before it goes round.
-      const first = /\.wav$/i.test(path) && rate ? Math.floor((this.#at % seconds) * rate) : 0;
-      this.#at = first && first / rate;
-      this.#goesRound = this.loop && !first;
-      this.#id = host.audio.play(path, {
-        ...(first && { first, count: Math.round(seconds * rate) - first }),
-        loop: this.#goesRound,
-        gain: this.#muted ? 0 : this.#gain
-      });
+      const { path, seconds, rate } = this.#file,
+        gain = this.#muted ? 0 : this.#gain;
+      if (voices) {
+        if (seconds) this.#at %= seconds;
+        this.#goesRound = this.loop;
+        this.#id = voices.play(path, { start: this.#at, loop: this.loop, gain, rate: this.#speed });
+        voices.begin();
+      } else {
+        // An older player begins at a place in a WAV file alone. What begins there is heard to its end before it goes round.
+        const first = /\.wav$/i.test(path) && rate ? Math.floor((this.#at % seconds) * rate) : 0;
+        this.#at = first && first / rate;
+        this.#goesRound = this.loop && !first;
+        this.#id = host.audio.play(path, {
+          ...(first && { first, count: Math.round(seconds * rate) - first }),
+          loop: this.#goesRound,
+          gain
+        });
+      }
       if (!this.#id) throw new Error('Cannot play packaged audio ' + path);
       active.set(this, passed => this.#step(passed));
     }
     #step(passed) {
       if (host.audio.alive(this.#id)) {
-        this.#at += passed;
+        this.#at += passed * (voices ? this.#speed : 1);
         if (this.loop && this.#at > this.#file.seconds) this.#at %= this.#file.seconds;
         return;
       }

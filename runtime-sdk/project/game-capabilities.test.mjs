@@ -92,6 +92,7 @@ test('target profiles distinguish explicit rendering and network admission', () 
   const iosNetwork=analyzeGameCapabilities({target:'ios',required,metafile:metadata,networkEnabled:true});
   assert.ok(!iosNetwork.unsupportedRequirements.includes('network'));
   const harmony=analyzeGameCapabilities({target:'harmonyos',required,metafile:metadata,networkEnabled:true,advancedWorld3D:true});
+  assert.ok(harmony.available.includes('host.textEditorPassword'));
   assert.deepEqual(harmony.unsupportedRequirements,['world3d.customFragment','world3d.future',
     'world3d.planarReflection','world3d.transparent']);
   const oh=analyzeGameCapabilities({target:'openharmony-api20',required,metafile:metadata,advancedWorld3D:false});

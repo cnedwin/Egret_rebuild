@@ -71,7 +71,9 @@ export function wingMeasureText(raster, density, language = 'zh') {
     // room for its line, says nothing of this one.
     const own = bar.ascent === ascent && bar.descent === descent && bar.bottom - bar.top > LARGEST / 2;
     const has = ([up, down]) => near(ascent, up) && near(descent, down);
-    middle = has(ANDROID) && language !== 'en' && !namesFontOfAndroid(fontFamily) ? SQUARE :
+    // HarmonyOS Sans has the room of Android's fonts, but capitals of .732, where Roboto has .711, and a square of .85 and .15.
+    middle = has(ANDROID) && Math.abs(letter.top / LARGEST + .732) < .004 ? .35 :
+      has(ANDROID) && language !== 'en' && !namesFontOfAndroid(fontFamily) ? SQUARE :
       KNOWN.find(font => has(font) && (font[3] === undefined || near(letter.width, font[3])))?.[2] ??
       (own ? -(bar.top + bar.bottom) / 2 / LARGEST : ascent + descent > 0 ? (ascent - descent) / (ascent + descent) / 2 : 0);
     middles.set(key, middle);
