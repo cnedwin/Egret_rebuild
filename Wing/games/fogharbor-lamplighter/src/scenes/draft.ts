@@ -1,4 +1,4 @@
-import type { PlayGame } from '@egret/2d';
+import type { PlayGame, Sprite, TextRun } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { runStats } from '../stats.ts';
 import type { GearArt } from './gearArt.ts';
@@ -8,17 +8,27 @@ import { chooseAutoplayCard } from '../autoplay.ts';
 import { pendingDraftSave, retryDraftSave, takeDraftCard } from '../session.ts';
 import { draftBatchSize } from '../drafting.ts';
 import { sfx } from '../audio.ts';
-import { button, cream, gold, mist, night, rule, type } from './paper.ts';
+import { figures, marked } from './harborUi.ts';
+import { button, cream, gold, mist, night, type } from './paper.ts';
+import { lamplight, softSpot } from './softLight.ts';
+import { backdrop } from './view.ts';
+
+const wide=276, high=326;
+/** The plate of a card: a weapon has a warm rim, a fitting a sea-green one. */
+const plate=(rim:number)=>(card:Sprite)=>card.graphics
+  .beginLinearGradientFill(0,-high/2,0,high/2,[{offset:0,color:0x174353},{offset:.42,color:0x0c2938},{offset:1,color:0x071c28}])
+  .lineStyle(1.6,rim,.8).drawRoundRect(-wide/2,-high/2,wide,high,26).endFill();
 
 export function openDraft(game:PlayGame, w:WingContext, onPicked:()=>void, assets:GearArt) {
   const run=state.run!;
-  const root=game.sprite(g=>g.beginFill(night,0.86).drawRect(0,0,960,540).endFill(),game.ui);
+  // The sea stands frosted behind this sheet. It is dark enough to read on where a host leaves the frost out.
+  const root=backdrop(game,w,(g,s)=>g.beginFill(night,.62).drawRect(s.x,s.y,s.width,s.height).endFill());
   const ids=run.cards.slice();
   const count=draftBatchSize(run);
   const choices=game.sprite(undefined,root);
   let selected=0, elapsed=0, used=false, disposed=false;
-  type(game,w.text('draftTitle'),480,48,32,cream,true,root,'center');
-  type(game,count>1?w.text('supply')+' × '+count:w.text('draftCaption',{n:run.level}),480,85,20,mist,false,choices,'center');
+  type(game,w.text('draftTitle'),480,40,32,cream,true,root,'center',4);
+  marked(game,w,choices,count>1?w.text('supply')+' × '+count:w.text('draftCaption',{n:run.level}),480,76,700,{size:20,color:mist,figure:25});
   function finish(){
     used=true;sfx(game,'card');onPicked();
   }
@@ -27,8 +37,8 @@ export function openDraft(game:PlayGame, w:WingContext, onPicked:()=>void, asset
     if(retryDraftSave(w))finish();else sfx(game,'deny');
   }
   const warning=game.sprite(undefined,root);
-  type(game,w.text('camp.draftUnsaved'),480,229,23,cream,true,warning,'center');
-  button(game,w,w.text('camp.retrySave'),775,475,270,retry,true,warning);
+  type(game,w.text('camp.draftUnsaved'),480,229,23,cream,true,warning,'center',4);
+  button(game,w,w.text('camp.retrySave'),775,481,270,retry,true,warning);
   function showRetry(){
     choices.visible=false;warning.visible=true;
   }
@@ -39,48 +49,38 @@ export function openDraft(game:PlayGame, w:WingContext, onPicked:()=>void, asset
     if(takeDraftCard(w,index))finish();
     else if(pendingDraftSave(run)){showRetry();sfx(game,'deny');}
   }
-  const highlights=ids.map((id,i)=>{
+  const cards=ids.map((id,i)=>{
     const entry=data.upgrades.find(row=>row.id===id)!;
     const weapon=data.weapons.find(row=>row.id===id);
     const passive=data.passives.find(row=>row.id===id);
     const old=(passive?run.passives[id]:run.owned[id])??0;
     const next=weaponLevel(id,old+1), previous=weaponLevel(id,old);
     const name=entry[w.language];
-    const card=game.sprite(g=>g.beginFill(0x0c2938,0.99).lineStyle(1,0x69a79f)
-      .drawRoundRect(-134,-154,268,308,6).endFill(),choices);
-    card.x=193+287*i;card.y=266;
-    const frame=game.sprite(g=>g.lineStyle(3,gold).drawRoundRect(-134,-154,268,308,6)
-      .endFill().beginFill(gold).drawRect(-23,-156,46,4).endFill(),card);
-    frame.visible=i===0;
+    const card=game.sprite(undefined,choices);
+    card.x=480+294*(i-(ids.length-1)/2);card.y=265;
+    // Light falls from the chosen card, and its brass frame glows. Without filters the frame and the light remain.
+    const light=softSpot(game,card,lamplight,290,322);
+    plate(weapon?0xd2a464:passive?0x74c4b6:0x8fa39a)(game.sprite(undefined,card));
+    const frame=game.sprite(g=>g.lineStyle(3,0xffd27a).drawRoundRect(-wide/2,-high/2,wide,high,26).endFill(),card);
     game.sprite(g=>{
-      g.lineStyle(1,0xd4ab6f,.45).drawRoundRect(-127,-147,254,294,5).endFill()
-        .beginFill(0x071c25).lineStyle(1,0xeeb659,.58).drawCircle(-77,-88,31).endFill()
-        .lineStyle().beginFill(0xf4b253,.1).drawRect(-126,108,252,35).endFill();
-      for(const x of [-120,120])for(const y of [-140,140])
-        g.beginFill(gold,.75).drawCircle(x,y,1.8).endFill();
+      // A lamp hangs over the tool, and its light ends inside the ring.
+      g.beginRadialGradientFill(0,-84,52,[{offset:0,color:0x2f6d74},{offset:1,color:0x061a24}])
+        .lineStyle(1.8,gold,.85).drawCircle(0,-84,43).endFill().lineStyle()
+        .beginLinearGradientFill(-126,0,126,0,[{offset:0,color:gold,alpha:0},{offset:.5,color:gold,alpha:.7},{offset:1,color:gold,alpha:0}])
+        .drawRect(-126,-6,252,1.4).endFill()
+        .beginLinearGradientFill(0,114,0,high/2-5,[{offset:0,color:0xf4b253,alpha:.05},{offset:1,color:0xf4b253,alpha:.2}])
+        .drawRoundRect(5-wide/2,114,wide-10,high/2-119,20).endFill();
     },card);
     const category=weapon?(old?'enhance':'newWeapon'):passive?'passive':'supply';
-    type(game,String(i+1)+'  ·  '+w.text(category),-113,-132,17,gold,false,card);
-    type(game,weapon || passive?w.text('rankChange',{a:old,b:old+1}):String(i+1),
-      112,-98,17,mist,false,card,'right');
-    assets.place(entry.slot,card,-77,-88,52);
-    type(game,name,0,-42,w.language==='en'?22:25,cream,true,card,'center');
-    rule(game,-111,-23,222,card);
-    if(weapon) {
-      const description=w.language==='zh'?weapon.behaviorZh:weapon.behaviorEn;
-      const lines:string[]=[''];
-      for(const word of w.language==='zh'?[...description]:description.split(' ')) {
-        const last=lines.length-1;
-        const sep=w.language==='en' && lines[last]?' ':'';
-        if(lines[last].length+sep.length+word.length>(w.language==='zh'?12:24)) lines.push(word);
-        else lines[last]+=sep+word;
-      }
-      lines.forEach((line,n)=>type(game,line,0,-8+n*21,17,mist,false,card,'center'));
-    }
+    type(game,String(i+1)+'  '+w.text(category),-122,-141,17,old||!weapon?gold:0xffe6ac,false,card,'left',3);
+    if(weapon || passive)marked(game,w,card,w.text('rankChange',{a:old,b:old+1}),122,-141,150,{align:'right',size:17,figure:21});
+    assets.place(entry.slot,card,0,-84,66);
+    type(game,name,0,-23,25,cream,true,card,'center',3);
     const stat=runStats(run);
-    let details:string[]=[];
+    let details:string[]=[], about='';
     let recipe=w.text('thisVoyage');
     if(weapon && next) {
+      about=w.language==='zh'?weapon.behaviorZh:weapon.behaviorEn;
       const damage=(n:number)=>n?Math.max(1,Math.floor(n*stat.damage)):0;
       details.push(w.text('damageChange',{a:damage(previous?.damage??0),b:damage(next.damage)}));
       const measure=(lv:typeof next)=>weapon.kind==='mark'?lv.extraRadius*stat.area
@@ -103,34 +103,56 @@ export function openDraft(game:PlayGame, w:WingContext, onPicked:()=>void, asset
     } else {
       details=[supplyDescription(entry,w.language,count)];
     }
-    details.forEach((line,j)=>type(game,line,0,(weapon?59:31)+j*23,17,j===0?cream:mist,false,card,'center'));
+    if(about)marked(game,w,card,[{text:about}],0,20,244,{height:44,size:w.language==='zh'?17:16});
+    // What the card changes, line by line. The new figure is what the eye should find first.
+    const lines:[string|TextRun[],number,number][]=weapon?details.map((line,j)=>[figures(line,24),58+j*24,18])
+      :passive?[[details[0],22,19],[figures(details[1],38),58,24],[details[2],94,17]]:[[figures(details[0],30),52,20]];
+    for(const [line,y,size] of lines)marked(game,w,card,typeof line==='string'?[{text:line}]:line,0,y,248,{size,color:cream,height:size*2.2});
     const evolution=data.evolutions.find(e=>e.weapon===id || e.passive===id);
+    let ready=false;
     if(evolution){
       const enoughWeapon=(run.owned[evolution.weapon]??0)+(id===evolution.weapon?1:0)>=maxWeaponLevel(evolution.weapon);
       const enoughPart=(run.passives[evolution.passive]??0)+(id===evolution.passive?1:0)>0;
-      if(!run.evolved[evolution.weapon] && enoughWeapon && enoughPart){
-        assets.place(evolution.slot,card,84,-68,28);
-        recipe='◆ '+evolution[w.language];
-      }else{
-        const part=weapon?data.passives.find(p=>p.id===evolution.passive):data.weapons.find(p=>p.id===evolution.weapon);
-        if(part)assets.place(part.slot,card,84,-68,19);
+      ready=!run.evolved[evolution.weapon] && enoughWeapon && enoughPart;
+      if(ready)recipe='◆ '+evolution[w.language];
+      const mate=weapon?data.passives.find(p=>p.id===evolution.passive):data.weapons.find(p=>p.id===evolution.weapon);
+      const slot=ready?evolution.slot:mate?.slot;
+      if(slot){
+        game.sprite(g=>g.beginFill(0x071c25).lineStyle(1.2,ready?0xffd27a:0x74c4b6,.8).drawCircle(82,-62,19).endFill(),card);
+        assets.place(slot,card,82,-62,ready?32:26);
       }
     }
-    type(game,recipe,0,131,17,gold,false,card,'center');
-    game.onTap(card,()=>select(i),{name:[name,...details,recipe].join(' · ')});
-    return frame;
+    type(game,recipe,0,137,18,ready?0xffe09a:gold,false,card,'center',3);
+    game.onTap(card,()=>select(i),{name:[name,about,...details,recipe].filter(Boolean).join(' · ')});
+    return {card,frame,light};
   });
+  /** The chosen card comes forward and its light goes on. */
+  function show(moved:boolean){
+    cards.forEach(({card,frame,light},i)=>{
+      const on=i===selected;
+      frame.visible=light.visible=on;
+      frame.renderEffect=on?{glow:{color:0xffbe5e,alpha:.8,blur:10,strength:1.4}}:undefined;
+      if(moved)game.tween(card).to({scaleX:on?1.035:1,scaleY:on?1.035:1},game.reducedMotion?0:.12,'quadOut');
+      else card.scaleX=card.scaleY=on?1.035:1;
+    });
+  }
+  show(false);
   function select(i:number){
     if(used || disposed || w.pause.paused || pendingDraftSave(run))return;
     selected=i;
-    highlights.forEach((frame,index)=>{frame.visible=index===i;});
+    show(true);
     sfx(game,'focus');
   }
-  type(game,w.text('draftInput'),59,478,20,mist,false,choices);
-  button(game,w,w.text('takeBlueprint'),775,475,270,()=>take(selected),true,choices);
+  type(game,w.text('draftInput'),59,481,20,mist,false,choices,'left',3);
+  button(game,w,w.text('takeBlueprint'),775,481,270,()=>take(selected),true,choices);
   if(!game.reducedMotion){
     root.alpha=0;
     game.tween(root).to({alpha:1},0.14,'quadOut');
+    // The drawings are laid on the bench one after another.
+    cards.forEach(({card},i)=>{
+      card.y=265+46;card.alpha=0;
+      game.tween(card).wait(i*.05).to({y:265,alpha:1},.2,'backOut');
+    });
   }
   return {
     update(dt:number) {

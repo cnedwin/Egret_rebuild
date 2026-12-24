@@ -2,17 +2,22 @@ import { artSlot } from '../artSlot.ts';
 import { lampwright, contactInk, damageLabelX } from './lampwright.ts';
 import { actorArt } from '../actorArt.ts';
 // Rendering and input are adapters. The same fixed-step combat rules also run without Egret.
-import { Bitmap,type PlayGame } from '@egret/2d';
+import type { PlayGame } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { music, sfx, speakKeeper } from '../audio.ts';
 import { autoplayRescue, chooseAutoplayCard, followDischarge, showAutoplayDraft, steer, tour, voyagePlaybackSpeed } from '../autoplay.ts';
 import { data } from '../data.ts';
-import { effectTexture } from './effectTexture.ts';
 import { movement, resetStick, suspendStick } from '../input.ts';
 import { step } from '../rules.ts';
 import { requireSavedReceipt } from '../economy.ts';
 import { finishGame, goto, pendingDraftSave, saveGame, takeDraftCard } from '../session.ts';
 import { cameraCenter } from '../tides.ts';
+import { damageFigures } from './damageFigures.ts';
+import { dischargeTrace } from './dischargeTrace.ts';
+import { makeReadings } from './readings.ts';
+import { inSight, sightOf } from './sight.ts';
+import { lamplight, nightfall, softSpot } from './softLight.ts';
+import { backdrop, onStage } from './view.ts';
 import { H, W } from '../stage.ts';
 import { state, type Run, type Point } from '../state.ts';
 import { makeEvolutionView } from './evolutionView.ts';
@@ -32,6 +37,7 @@ import { openRescue, showRelight } from './rescueView.ts';
 import { rescueSession, type RescueStatus } from '../rescueSession.ts';
 
 const TICK = 1 / 30;
+const frostRadius = 6;
 const salt = 0xaff8e7;
 const amber = 0xffc574;
 type CombatEvent = ReturnType<typeof step>[number];
@@ -42,8 +48,7 @@ function frameCamera(game:PlayGame,run:Run){
 }
 
 function visible(game: PlayGame, point: Point) {
-  return point.x >= game.view.x - 34 && point.x < game.view.x + W + 34
-    && point.y >= game.view.y - 34 && point.y < game.view.y + H + 34;
+  return inSight(sightOf(game), point.x, point.y, 34);
 }
 
 function makeField(game: PlayGame, wing: WingContext, run: Run) {
@@ -52,9 +57,12 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
   game.world.x=-game.view.x;game.world.y=-game.view.y;
   const lens=game.sprite();
   const layer=()=>game.sprite(undefined,lens);
-  const terrain=layer(),groundLight=layer(),gemsLayer=layer(),omenFloor=layer(),foeLayer=layer();
+  const terrain=layer(),dusk=layer(),groundLight=layer(),gemsLayer=layer(),omenFloor=layer(),foeLayer=layer();
   const river=starRiver(game,gemsLayer,data.rules.gemCap);
   const champions=layer(),plate=layer(),heroLayer=layer(),lightning=layer(),zone=layer();
+  const numbers=damageFigures(game,layer()),readings=makeReadings(game);
+  // The readings and signals of a voyage. They go together when a choice is laid over the field.
+  const chrome=game.sprite(undefined,game.ui);
   plate.visible=false;
   const shore=makeShore(game,wing,terrain);
   const air=harborAir(game,groundLight,layer());
@@ -62,14 +70,14 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
   const cardArt=loadGearArt(game,wing);
   const drawWeapons=makeWeaponEffects(game,lightning,cardArt,omenFloor);
   const swarm=makeSwarm(game,wing,foeLayer);
-  const signals=makeTideSignals(game,wing,zone);
-  const artLoads:Promise<unknown>[]=[air.ready,beaconView.ready,cardArt.ready,shore.ready,swarm.ready,signals.ready,river.ready];
+  const signals=makeTideSignals(game,wing,zone,chrome);
+  const artLoads:Promise<unknown>[]=[numbers.ready,readings.ready,air.ready,beaconView.ready,cardArt.ready,shore.ready,swarm.ready,signals.ready,river.ready];
   const hero = actorArt(wing,data.character.slot, { layer: heroLayer, x: 0, y: 0,
     width: 44, height: 51, label: data.character[wing.language], role: 'player', fallbackDraw: () => {} });
   const joints=data.character.id==='cen' ? lampwright(game,wing,heroLayer,hero) : undefined;
   if(joints)artLoads.push(joints.ready);
   const marks=contactInk(game,zone);
-  const encounters=makeEncounterView(game,wing,omenFloor,champions);
+  const encounters=makeEncounterView(game,wing,omenFloor,champions,chrome,readings);
   const fieldScope=game.scope;
   const pickupSizes=new Map(data.pickups.map(row=>[row.id,row.size]));
   const dropBatches=new Map<string,ReturnType<typeof spriteSheetBatch>>();
@@ -81,7 +89,14 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
     }));
   }
 
+  // Away from the lamp the sea floor falls into the night. The dusk lies under every light, star and enemy, so it takes
+  // nothing from what the player has to see; the lamp opens a warm ring in it.
+  nightfall(game,dusk,0x020c15,130,700,.66);
   const glow=game.sprite(undefined,groundLight);
+  softSpot(game,glow,lamplight,236,180,{strength:.6});
+  const footing=softSpot(game,groundLight,0x040c12,27,11,{strength:.9,light:false});
+  const arcs=dischargeTrace(game,game.sprite(undefined,lightning),390);
+  artLoads.push(arcs.ready);
   const guardHalo=game.sprite(g=>{
     g.lineStyle(3.2,0x96e7cf,.43).drawCircle(0,0,29).endFill()
       .lineStyle(1.1,0xf6dfa0,.98).drawCircle(0,0,27).endFill();
@@ -92,25 +107,31 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
     }
   },zone);
   guardHalo.visible=false;
-  // Rasterize the soft lamp once. Re-tessellating even a static radial gradient taxes crowd frames.
-  artLoads.push(effectTexture(game,96,96,brush=>{
-    const gradient=brush.createRadialGradient(48,48,2,48,48,47);
-    gradient.addColorStop(0,'rgba(255,192,92,0.36)');gradient.addColorStop(.52,'rgba(211,167,79,0.13)');
-    gradient.addColorStop(1,'rgba(211,167,79,0)');brush.fillStyle=gradient;brush.fillRect(0,0,96,96);
-    brush.fillStyle='rgba(9,19,24,0.66)';brush.beginPath();brush.ellipse(48,51,14,4.5,0,0,Math.PI*2);brush.fill();
-  }).then(lease=>{
-    if(fieldScope.state!=='open'){lease?.release();return;}
-    if(lease){
-      const lamp=glow.addChild(fieldScope.use(new Bitmap(fieldScope.use(lease))));lamp.x=lamp.y=-48;
-    }else{
-      glow.graphics.beginFill(0xd3a74f,.06).drawCircle(0,0,44).endFill()
-        .beginFill(0xe5b252,.09).drawCircle(0,0,29).endFill()
-        .beginFill(0xffc05c,.16).drawCircle(0,0,15).endFill()
-        .beginFill(0x091318,.66).drawEllipse(-14,-1.5,28,9).endFill();
-    }
-  }));
-  const hud = makeFieldHud(game, wing, run, cardArt);
+  // A window that is longer or higher than the stage shows water that the rules leave empty. Fog stands over it, so
+  // nothing appears there out of the clear.
+  backdrop(game,wing,(p,s)=>{
+    const mist=0x061a26,thin=[{offset:0,color:mist,alpha:0},{offset:.3,color:mist,alpha:.26},{offset:1,color:mist,alpha:.9}];
+    const end=s.x+s.width,foot=s.y+s.height;
+    if(s.x<-1)p.beginLinearGradientFill(30,0,s.x,0,thin).drawRect(s.x,s.y,30-s.x,s.height).endFill()
+      .beginLinearGradientFill(W-30,0,end,0,thin).drawRect(W-30,s.y,end-W+30,s.height).endFill();
+    if(s.y<-1)p.beginLinearGradientFill(0,30,0,s.y,thin).drawRect(s.x,s.y,s.width,30-s.y).endFill()
+      .beginLinearGradientFill(0,H-30,0,foot,thin).drawRect(s.x,H-30,s.width,foot-H+30).endFill();
+  });
+  game.ui.setChildIndex(chrome,game.ui.numChildren-1);
+  const hud = makeFieldHud(game, wing, run, cardArt, chrome, readings);
   const fusion=makeEvolutionView(game,wing,cardArt,lens,plate,zone);
+  // While a choice is laid over it, the field stands still behind frosted glass. A host that leaves filters out shows it
+  // sharp under the same dark sheet.
+  let frost=0,frosted=false;
+  function cover(on:boolean){
+    hud.cover(on);frosted=on;
+    if(!on){frost=0;lens.renderEffect=undefined;}
+  }
+  function frostOver(dt:number){
+    if(!frosted || frost===frostRadius)return;
+    frost=game.reducedMotion?frostRadius:Math.min(frostRadius,frost+dt*frostRadius/.16);
+    lens.renderEffect={blurRadius:Math.round(frost)};
+  }
   artLoads.push(fusion.loaded);
   const pulseShot={id:0,shown:false,until:0};
   let showWhaleUntil=0;
@@ -137,7 +158,7 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
     rescueStatus=value;
     rescue?.setStatus(value);
   },()=>{
-    rescue?.close(); rescue=null;hud.cover(false);
+    rescue?.close(); rescue=null;cover(false);
     resetStick();
     wing.act(hero,'cheer');
     showRelight(game,wing,run.x-game.view.x,run.y-game.view.y-16);
@@ -158,7 +179,7 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
     if(rescue)return;
     resetStick();accumulator=0;game.timeScale=1;
     music(game,'lost');
-    hud.cover(true);
+    cover(true);
     rescue=openRescue(game,wing,choice.watch,choice.settle);
     if(!saveGame(wing))game.toast(wing.text('saveFailed'));
   }
@@ -168,10 +189,10 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
     suspendStick(true);
     accumulator = 0;
     game.timeScale = 1;
-    hud.cover(true);
+    cover(true);
     draft = openDraft(game,wing,() => {
       draft?.close();
-      draft = null;hud.cover(false);
+      draft = null;cover(false);
       suspendStick(false);
       // A second pending choice is dealt by the next update after this input has finished.
     },cardArt);
@@ -198,7 +219,7 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
   }
 
   function ring(x: number, y: number, r: number, life: number, color: number) {
-    if (rings.length >= 18) rings.shift();
+    if (rings.length >= 14) rings.shift();
     rings.push({ x, y, r, age: 0, life, color });
   }
 
@@ -228,7 +249,7 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
         break;
       case 'pulseEnd':
         if((e.value??0)>0){
-          if(!game.reducedMotion)wing.juice.popup(run.x-game.view.x,run.y-game.view.y-52,'× '+e.value,{color:amber,size:25,rise:24});
+          numbers.show('×'+e.value,run.x,run.y-62,{color:0xffc65c,size:Math.min(58,34+(e.value??0)*.16),rise:26,life:1.15});
           if((e.value??0)>=data.rules.chargeThreshold)witness((data.evolutions.find(v=>v.weapon===e.weapon)?.[wing.language]??'')+' × '+e.value);
         }
         if(run.galaxy)sound('stars',.45);
@@ -271,10 +292,11 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
         if(onScreen) swarm.act(e.targetId,'hit',realTime);
         if (visible(game,e) && realTime - lastPopup >= 0.065) {
           lastPopup = realTime;
-          const y = e.y - game.view.y - 22;
-          const x = damageLabelX(e.x - game.view.x, y, run.x - game.view.x, run.y - game.view.y, W);
-          wing.juice.popup(x, y, wing.text('field.number', { n: e.value ?? 0 }),
-            { color: 0xffe9ad, size: 21, rise: 19 });
+          const y = e.y - 22, amount = e.value ?? 0;
+          const { left, right } = sightOf(game);
+          const x = left + damageLabelX(e.x - left, y, run.x - left, run.y, right - left);
+          numbers.show(wing.text('field.number', { n: amount }), x, y, { color: amount >= 100 ? 0xffb347 : 0xfff0c4,
+            size: 19 + Math.min(17, Math.sqrt(amount) * 1.05), rise: 24 });
         }
         sound('hit',0.12);
         break;
@@ -363,7 +385,7 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
         sound('belly',.35);break;
       case 'bag':
         if(e.pickup==='coin' && realTime-(lastSound.get('coin')??-5)<.12)break;
-        wing.juice.popup(run.x-game.view.x,run.y-game.view.y-32,'+'+e.value,{color:amber,size:21,rise:23});
+        numbers.show('+'+e.value,run.x,run.y-40,{color:0xffd27a,size:25,rise:30,life:.8});
         ring(run.x,run.y,30,.26,amber);sound('coin',.16);break;
       case 'formation':
         signals.announce(wing.text('tide.form'),e);sound('surge',0.5);
@@ -468,7 +490,8 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
       guardHalo.alpha=.58+.37*Math.min(1,guard);
     }
     hero.alpha = run.invulnerable > 0 && !guard && !game.reducedMotion ? 0.69 + 0.30 * Math.abs(Math.cos(realTime * 25)) : 1;
-    glow.x = run.x; glow.y = run.y;
+    dusk.x=glow.x=footing.x=run.x;dusk.y=glow.y=footing.y=run.y;
+    footing.y+=3;
     glow.alpha = game.reducedMotion ? 1 : 0.88 + 0.12 * Math.sin(realTime * 2.4);
     glow.scaleX=glow.scaleY=run.ember ? 1.38 : 1.07;
     if(run.phase==='rescue'){
@@ -491,24 +514,21 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
       footfall = run.distanceWalked;
       sound(data.map.stepSound,0.18);
     }
-    const g = lightning.graphics.clear();
+    // Every arc is made of the ink of the great discharge: a white core in a soft teal glow, in one drawing for all.
+    arcs.clear();
     for (let i = bolts.length - 1; i >= 0; i--) {
-      const b = bolts[i];
-      b.remaining -= realDt;
-      if (b.remaining <= 0) { bolts.splice(i,1); continue; }
-      const strength = b.remaining / 0.19;
-      for (let pass = 0; pass < 2; pass++) {
-        g.lineStyle(pass ? 1.8 : 6.2,pass ? 0xfffddd : 0x4cecea,strength * (pass ? 1 : 0.56));
-        g.moveTo(b.points[0].x,b.points[0].y);
-        for (let j = 1; j < b.points.length; j++) g.lineTo(b.points[j].x,b.points[j].y);
-        g.endFill();
-      }
+      const { points } = bolts[i], strength = (bolts[i].remaining -= realDt) / 0.19;
+      if (strength <= 0) { bolts.splice(i,1); continue; }
+      arcs.path(points,17,strength);
     }
+    arcs.flush();
+    const g = lightning.graphics.clear();
+    g.smoothing = compact || rings.length > 3 ? 0 : 1.4;
     for (let i = rings.length - 1; i >= 0; i--) {
       const r = rings[i]; r.age += realDt;
       if (r.age >= r.life) { rings.splice(i,1); continue; }
       const p = r.age/r.life;
-      g.lineStyle(1.8-p,r.color,1-p).drawCircle(r.x,r.y,r.r*(0.18+0.82*p)).endFill();
+      g.lineStyle(2-p,r.color,1-p).drawCircle(r.x,r.y,r.r*(0.18+0.82*p)).endFill();
     }
     drawWeapons(run);
     const envelope=fusion.update(run,realTime);
@@ -518,8 +538,10 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
 
   function advance(seconds: number) {
     if (leaving) return;
+    numbers.advance(Math.min(.15,seconds/Math.max(.01,game.timeScale)));
     if(run.phase==='rescue'){
       offerRescue();
+      frostOver(seconds);
       rescue?.update(seconds);
       if(wing.autoplay && run.phase==='rescue'){
         rescueAge+=seconds;
@@ -528,7 +550,7 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
       return;
     }
     if(run.phase==='end'){endVoyage();return;}
-    if (draft) { draft.update(seconds); return; }
+    if (draft) { frostOver(seconds); draft.update(seconds); return; }
     if(pendingDraftSave(run)){chooseFromBench();return;}
     if (run.phase==='draft') {
       if(wing.autoplay && !showAutoplayDraft(run)) takeDraftCard(wing,chooseAutoplayCard(run));
@@ -584,6 +606,7 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
     else if ((run as Run).phase==='end') endVoyage();
   }
   paint(0);
+  onStage(game,wing,()=>{if(!leaving && fieldScope.state==='open' && !draft && !rescue){paintedAt=-1;paint(0);}});
   const loaded = Promise.all(artLoads).then(() => {
     if (fieldScope.state !== 'open') return;
     paintedAt=-1;paint(0);

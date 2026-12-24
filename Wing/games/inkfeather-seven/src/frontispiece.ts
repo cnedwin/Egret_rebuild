@@ -1,13 +1,37 @@
 import type { Game, Wing } from './data.ts';
-import { glow, ink, jade, night, paper, words, type action } from './interface.ts';
+import { glow, ink, jade, night, onStage, paper, placeArt, words, type action } from './interface.ts';
+import { H, W } from './stage.ts';
 
 type Sprite = ReturnType<Game['sprite']>;
 type Control = ReturnType<typeof action>;
 const silk = 0xf7f0e2;
 
+/** The paper of the title picture. Words that may lie over its brushwork wear an outline of it, like uninked paper. */
+const washPaper = 0xf2ebdf;
+
+/** The title picture on a window of any shape. The heron keeps to the right edge. On a long phone the empty paper to
+ * its left goes on as the same picture turned over, whose edge meets it without a seam; on a tablet the picture grows. */
+function coverPainting(g: Game, w: Wing) {
+  const holder = g.sprite(undefined, g.ui), painting = g.sprite(undefined, holder);
+  const [width, height] = [972, 548];
+  const turned = placeArt(g, w, 'front-wash', 0, H / 2, width, height, painting);
+  turned.scaleX = -1;
+  turned.x = W / 2 - width;
+  placeArt(g, w, 'front-wash', W / 2, H / 2, width, height, painting);
+  onStage(g, w, () => {
+    const s = g.screen, scale = Math.max(1, s.height / H);
+    turned.visible = s.width > W * scale;
+    holder.scaleX = holder.scaleY = scale;
+    holder.x = turned.visible ? s.x + s.width - W : s.x - (W * scale - s.width) * .25;
+    holder.y = s.y;
+  });
+  return painting;
+}
+
 // Keep all the paths static. Even the seven glints travel with the painting
 // through transforms, without invalidating a single piece of brush geometry.
-export function frontispiece(g: Game, w: Wing, painting: Sprite) {
+export function frontispiece(g: Game, w: Wing, top: Sprite, foot: Sprite) {
+  const painting = coverPainting(g, w);
   const cn = w.language === 'zh';
   let moving = false;
   const flecks: Sprite[] = [];
@@ -34,28 +58,33 @@ export function frontispiece(g: Game, w: Wing, painting: Sprite) {
     p.beginFill(jade).moveTo(45, 240).lineTo(231, 238).lineTo(382, 239)
       .lineTo(210, 240).lineTo(110, 243).lineTo(46, 242).endFill();
     p.beginFill(jade, .52).moveTo(39, 245).lineTo(96, 242).lineTo(156, 243).endFill();
-  }, g.ui);
+  }, top);
   mist.touchEnabled = false;
   words(g, w.text('title'), 38, cn ? 111 : 126, cn ? 86 : 53, ink,
-    { bold: true, serif: w.language, width: 392 });
-  words(g, w.text('otherTitle'), 47, 211, 21, jade, { bold: true, serif: cn ? 'en' : 'zh' });
+    { bold: true, serif: w.language, width: 392, layer: top });
+  words(g, w.text('otherTitle'), 47, 211, 21, jade, { bold: true, serif: cn ? 'en' : 'zh', layer: top });
   words(g, w.text('titleLead'), 46, 258, cn ? 25 : 21, ink,
-    { serif: w.language, bold: true, width: 394 });
+    { serif: w.language, bold: true, width: 394, layer: top, stroke: 4, strokeColor: washPaper });
   const goal = w.text('titleGoal');
   const lines = cn ? [goal] : goal.split(/(?<=\.)\s+/);
-  lines.forEach((line, i) => words(g, line, 47, cn ? 296 : 286 + i * 23, 21, ink, { width: 395 }));
+  lines.forEach((line, i) => words(g, line, 47, cn ? 296 : 286 + i * 23, 21, ink,
+    { width: 395, layer: top, stroke: 4, strokeColor: washPaper }));
 
-  const shore = g.sprite(p => {
-    // The torn fill keeps the original title illustration visible up to the blade.
-    p.beginFill(night, .97).moveTo(0, 432).lineTo(205, 428).lineTo(379, 433)
-      .lineTo(597, 426).lineTo(780, 430).lineTo(960, 423)
-      .lineTo(960, 540).lineTo(0, 540).endFill();
-    p.beginFill(night, .78).moveTo(0, 425).lineTo(274, 431).lineTo(0, 439).endFill()
-      .beginFill(night, .62).moveTo(320, 433).lineTo(701, 420).lineTo(558, 430).endFill();
-    p.beginFill(glow, .48).drawRect(34, 453, 2, 57).endFill();
-    for (const x of [302, 469, 640]) p.beginFill(paper, .17).drawRect(x, 463, 1, 38).endFill();
-  }, g.ui);
+  const shore = g.sprite(undefined, foot);
+  shore.graphics.smoothing = .5;
   shore.touchEnabled = false;
+  onStage(g, w, () => {
+    // The torn fill keeps the original title illustration visible up to the blade, and reaches both edges of the window.
+    const s = g.screen, k = s.width / W, x = (at: number) => s.x - foot.x + at * k;
+    const p = shore.graphics.clear();
+    p.beginFill(night, .97).moveTo(x(0), 432).lineTo(x(205), 428).lineTo(x(379), 433)
+      .lineTo(x(597), 426).lineTo(x(780), 430).lineTo(x(960), 423)
+      .lineTo(x(960), s.y + s.height - foot.y).lineTo(x(0), s.y + s.height - foot.y).endFill();
+    p.beginFill(night, .78).moveTo(x(0), 425).lineTo(x(274), 431).lineTo(x(0), 439).endFill()
+      .beginFill(night, .62).moveTo(x(320), 433).lineTo(x(701), 420).lineTo(x(558), 430).endFill();
+    p.beginFill(glow, .48).drawRect(34 + Math.min(0, g.safe.x), 453, 2, 57).endFill();
+    for (const at of [302, 469, 640]) p.beginFill(paper, .17).drawRect(at, 463, 1, 38).endFill();
+  });
   return (time: number) => {
     if (g.reducedMotion || w.settings.values.calm) {
       if (moving) {
@@ -87,6 +116,7 @@ export function brushAction(control: Control, width: number, language: string, p
   const button = control.sprite;
   const half = width * .5, y = primary ? 41 : 31;
   const p = button.graphics.clear();
+  p.smoothing = .5;
   const color = primary ? glow : night;
   p.beginFill(color, .97).moveTo(-half + 6, -y + 1).lineTo(half - 5, -y)
     .lineTo(half, -y + 6).lineTo(half - 4, y - 8).lineTo(half - 1, y)

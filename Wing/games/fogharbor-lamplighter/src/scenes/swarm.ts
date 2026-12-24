@@ -3,6 +3,7 @@ import { actorArt } from '../actorArt.ts';
 import { createSharedMaterial2D, createTexturedGeometry2D, Mesh2D, type AssetLease, type PlayGame, type Sprite, type SharedMaterial2D, type Texture } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { data, type Enemy } from '../data.ts';
+import { inSight, sightOf } from './sight.ts';
 import { originalMoth } from './swarmSkin.ts';
 import type { Run } from '../state.ts';
 import type { BeaconLight } from './beaconView.ts';
@@ -214,14 +215,14 @@ export function makeSwarm(game:PlayGame,wing:WingContext,layer:Sprite) {
     lastPaint=r.time;ids.clear();
     if(profile){profile.visible=0;profile.slots=0;profile.quads=0;profile.submittedQuads=0;}
     const clarity=compact?0:Math.max(0,Math.min(1,(48-r.foes.length)/18));
-    const scale=1+.22*clarity;
+    const scale=1+.22*clarity,sea=sightOf(game);
     wakes?.begin();
     for(const c of classes.values()){
       c.animate=c.original && !compact && !game.reducedMotion;
       c.batch.begin(c.animate);c.flash.begin(c.animate);c.used=0;
     }
     for(const f of r.foes){
-      if(f.x<game.view.x-32||f.x>game.view.x+992||f.y<game.view.y-32||f.y>game.view.y+572)continue;
+      if(!inSight(sea,f.x,f.y,32))continue;
       const kind=f.kind??data.rules.openingEnemy;
       const c=classes.get(kind);
       if(!c)continue;
@@ -238,8 +239,7 @@ export function makeSwarm(game:PlayGame,wing:WingContext,layer:Sprite) {
       const alpha=f.telegraph>0?(game.reducedMotion?.72:.66+.16*Math.cos(f.telegraph*11)):1;
       if(clarity)wakes?.add(f.x,f.y-4,72,56,1,alpha*clarity);
       const near=(f.x-r.x)**2+(f.y-r.y)**2<(compact?95**2:155**2);
-      const visible=profile && f.hp>0 && f.telegraph<=0 && f.x>=game.view.x && f.x<game.view.x+960 &&
-        y>=game.view.y && y<game.view.y+540;
+      const visible=profile && f.hp>0 && f.telegraph<=0 && inSight(sea,f.x,y,0);
       if(visible)profile!.visible++;
       if(c.useActors && near && c.used<(compact?1:c.actors.length)){
         const actor=c.actors[c.used++];actor.visible=true;actor.x=f.x;actor.y=y;

@@ -4,6 +4,9 @@ import type { WingContext } from '@egret/wing/runtime';
 import { data, enemyOf } from '../data.ts';
 import type { Hazard, Run } from '../state.ts';
 import { cream, gold, ink, mist, type } from './paper.ts';
+import type { Readings } from './readings.ts';
+import { inSight, sightOf } from './sight.ts';
+import { edgeLayer } from './view.ts';
 
 const rust=0xf08051, foam=0xa8e9d6, flare=0xffda81;
 const light=createSharedMaterial2D({light:[1,.97,.85,1],dark:[.93,.86,.75]});
@@ -68,7 +71,7 @@ function emblem(g:Graphics,id:string){
   g.endFill();
 }
 
-export function makeEncounterView(game:PlayGame,wing:WingContext,floor:Sprite,bodies:Sprite) {
+export function makeEncounterView(game:PlayGame,wing:WingContext,floor:Sprite,bodies:Sprite,chrome:Sprite,readings:Readings) {
   const charts=game.sprite(undefined,floor);
   const actors=new Map<string,Sprite>(), plates=new Map<string,Sprite>();
   const slotsById=new Map<number,Sprite>(), pouchSprites=new Map<number,Sprite>();
@@ -79,24 +82,26 @@ export function makeEncounterView(game:PlayGame,wing:WingContext,floor:Sprite,bo
     if(e.rank==='elite'){
       const plate=game.sprite(undefined,bodies);plate.visible=false;
       const seal=game.sprite(g=>emblem(g,e.id),plate);seal.x=-26;seal.y=1;
-      type(game,e[wing.language],4,-8,12,cream,true,plate,'center');
+      type(game,e[wing.language],4,-10,17,cream,true,plate,'center',3);
       plates.set(e.id,plate);
     }
   }
   const belly=wing.slot2d('boss-whale-belly',{layer:bodies,width:180,height:112.5,label:wing.text('whale.exposed'),role:'enemy',fallbackDraw:()=>{}});
   belly.visible=false;
-  const strip=game.sprite(g=>g.lineStyle(1,0xa68855,.95).beginFill(ink,.95)
-    .moveTo(13,77).lineTo(947,77).lineTo(941,103).lineTo(19,103).lineTo(13,77).endFill(),game.ui);
-  const name=type(game,'',30,88,14,cream,true,strip);
+  const head=edgeLayer(game,wing,0,-1,chrome);
+  const strip=game.sprite(g=>g.lineStyle(1.2,0xc79c5c,.95).beginLinearGradientFill(0,74,0,108,[
+    {offset:0,color:0x2a1d1c,alpha:.95},{offset:1,color:ink,alpha:.95}])
+    .moveTo(13,74).lineTo(947,74).lineTo(939,108).lineTo(21,108).lineTo(13,74).endFill(),head);
+  const name=type(game,'',30,86,18,cream,true,strip,'left',3);
   const health=game.sprite(undefined,strip);
-  const value=type(game,'',928,89,13,cream,true,strip,'right');
-  const intent=type(game,'',478,86,13,gold,false,strip,'center');
+  const value=readings.add(strip,928,86,18,cream,'right');
+  const intent=type(game,'',478,86,18,gold,false,strip,'center',3);
   strip.visible=false;
-  const positionMarker=game.sprite(undefined,game.ui);
-  const clockMarks=game.sprite(undefined,game.ui);
+  const positionMarker=game.sprite(undefined,chrome);
+  const clockMarks=game.sprite(undefined,head);
   let lastClock='',lastHp=-1;
   function paint(r:Run) {
-    const g=charts.graphics.clear();positionMarker.graphics.clear();
+    const g=charts.graphics.clear(),sea=sightOf(game),{safe}=game;positionMarker.graphics.clear();
     for(const a of actors.values()) a.visible=false;
     for(const p of plates.values())p.visible=false;
     for(const p of pouchSprites.values())p.visible=false;
@@ -107,13 +112,13 @@ export function makeEncounterView(game:PlayGame,wing:WingContext,floor:Sprite,bo
       data.encounters.forEach((e,i)=>{
         const x=456+i*12,c=r.time+.00001>=e.at?gold:0x738982;
         ticks.lineStyle(1,c,1).beginFill(ink,.94);
-        if(e.rank==='elite')ticks.moveTo(x,57).lineTo(x+3,60).lineTo(x,63).lineTo(x-3,60).lineTo(x,57);
-        else ticks.moveTo(x-5,58).lineTo(x,61).lineTo(x+5,58).lineTo(x,64).lineTo(x-5,58);
+        if(e.rank==='elite')ticks.moveTo(x,64).lineTo(x+3,67).lineTo(x,70).lineTo(x-3,67).lineTo(x,64);
+        else ticks.moveTo(x-5,65).lineTo(x,68).lineTo(x+5,65).lineTo(x,71).lineTo(x-5,65);
         ticks.endFill();
       });
     }
     for(const bag of r.bags){
-      if(bag.kind==='coin' || Math.abs(bag.x-game.view.x-480)>510 || Math.abs(bag.y-game.view.y-270)>300)continue;
+      if(bag.kind==='coin' || !inSight(sea,bag.x,bag.y,30))continue;
       let p=pouchSprites.get(bag.id);
       if(!p){
         const row=data.pickups.find(row=>row.id===bag.pickup);
@@ -132,7 +137,7 @@ export function makeEncounterView(game:PlayGame,wing:WingContext,floor:Sprite,bo
       const boss=e.rank==='boss',exposed=f.action==='exposed',width=enemyOf(e.enemy).artWidth??80;
       const actor=exposed&&boss?belly:actors.get(e.id)!;
       const x=f.x-game.view.x,y=f.y-game.view.y;
-      actor.visible=x>-100&&x<1060&&y>-100&&y<640;actor.x=f.x;actor.y=f.y-(boss?17:10);
+      actor.visible=inSight(sea,f.x,f.y,100);actor.x=f.x;actor.y=f.y-(boss?17:10);
       actor.scaleX=f.facing*(1+Math.sin(r.time*2.8)*.012);actor.scaleY=1+Math.cos(r.time*3.3)*.024;
       actor.alpha=f.telegraph>0?.6:1;actor.sharedMaterial=f.flash>0?light:null;
       slotsById.set(f.id,actor);
@@ -148,15 +153,19 @@ export function makeEncounterView(game:PlayGame,wing:WingContext,floor:Sprite,bo
       strip.visible=true;name.text=e[wing.language];
       if(lastHp!==f.hp){
         lastHp=f.hp;value.text=f.hp+' / '+f.maxHp;
-        health.graphics.clear().beginFill(0x3c4741).drawRect(31,97,896,4).endFill()
-          .beginFill(f.hp<(f.maxHp??2400)*.5?rust:gold).drawRect(31,97,896*f.hp/(f.maxHp??2400),4).endFill();
-        for(let i=1;i<8;i++)health.graphics.beginFill(ink,.9).drawRect(31+112*i,97,1,4).endFill();
+        const share=f.hp/(f.maxHp??2400),furious=share<.5;
+        health.graphics.clear().beginFill(0x231c1b).drawRoundRect(31,97,896,7,6).endFill();
+        if(share>.004)health.graphics.beginLinearGradientFill(31,0,927,0,furious
+          ? [{offset:0,color:0xb5301f},{offset:1,color:0xff9a62}]
+          : [{offset:0,color:0xc4731f},{offset:1,color:0xffe09a}]).drawRoundRect(31,97,896*share,7,6).endFill();
+        for(let i=1;i<8;i++)health.graphics.beginFill(ink,.75).drawRect(31+112*i,97,1.2,7).endFill();
       }
       const move=e.moves.find(m=>m.kind===f.hazard?.kind);
       const cue=exposed?wing.text('whale.exposed'):move?move[wing.language]+' · '+(wing.language==='zh'?move.hintZh:move.hintEn):'';
       if(intent.text!==cue)intent.text=cue;
-      if(x<20||x>940||y<35||y>516){
-        const px=Math.max(24,Math.min(936,x)),py=Math.max(119,Math.min(510,y));
+      const edgeX=safe.x+safe.width-24,edgeY=safe.y+safe.height-30;
+      if(x<safe.x+20||x>edgeX+4||y<safe.y+35||y>edgeY+6){
+        const px=Math.max(safe.x+24,Math.min(edgeX,x)),py=Math.max(safe.y+124,Math.min(edgeY,y));
         const a=Math.atan2(y-py,x-px),dx=Math.cos(a),dy=Math.sin(a);
         positionMarker.graphics.lineStyle(2,cream).beginFill(gold,.94).moveTo(px+8*dx,py+8*dy)
           .lineTo(px-6*dx-5*dy,py-6*dy+5*dx).lineTo(px-6*dx+5*dy,py-6*dy-5*dx).lineTo(px+8*dx,py+8*dy).endFill();

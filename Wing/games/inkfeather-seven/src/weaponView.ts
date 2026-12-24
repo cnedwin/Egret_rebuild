@@ -6,101 +6,94 @@ import { sevenStroke, type Seven } from './arts.ts';
 import type { Point, Run } from './state.ts';
 import { brushBudget, nibPressure } from './brushRules.ts';
 import { arenaQualityTier } from './arenaQuality.ts';
-type Vertex = [
-  number,
-  number,
-  number
-];
-const pigment = { ink: [.011, .029, .030], jade: [.002, .57, .51], aqua: [.006, 1.38, 1.13], silk: [.085, 2.2, 1.71] };
-// Cross sections run from a dry, broken outer edge through the wet centre to a
-// dark backing. All colours are linear and share one vertex-coloured material.
-function brushGeometry(simple = false) {
-  const positions: number[] = [], colors: number[] = [];
-  function tri(a: Vertex, b: Vertex, c: Vertex, tone: number[]) {
-    positions.push(...a, ...b, ...c);
-    colors.push(...tone, ...tone, ...tone);
+type Vertex = [number, number, number];
+type Light = readonly [number, number, number];
+/** One place across a stroke: from -1 to 1, its linear colour, and how much it covers what is behind it. */
+type Tone = readonly [at: number, color: Light, cover: number];
+// Values above 1 are light: they bloom where the device draws bloom and stay white where it does not.
+const ink: Light = [.008, .017, .021], jade: Light = [.0, .29, .26], aqua: Light = [.008, 1.10, .93], pale: Light = [1.10, 2.35, 2.12];
+// The edge that leads the cut is a line of ink. The white-hot core sits right behind it, and the rest runs out as wet jade.
+const blade: readonly Tone[] = [[-1, jade, 0], [-.60, jade, .66], [-.08, aqua, .94], [.38, aqua, 1], [.53, pale, 1], [.61, pale, 1], [.70, aqua, 1], [.79, ink, 1], [.93, ink, .92], [1, ink, 0]];
+const plainBlade: readonly Tone[] = [[-1, jade, 0], [-.34, jade, .78], [.22, aqua, 1], [.55, pale, 1], [.76, aqua, 1], [1, ink, 0]];
+const wet: readonly Tone[] = [[-1, ink, 0], [-.84, ink, .94], [-.60, jade, .97], [-.14, aqua, 1], [.10, pale, 1], [.22, aqua, 1], [.62, jade, .97], [.86, ink, .90], [1, ink, 0]];
+const thread: readonly Tone[] = [[-1, jade, 0], [-.42, aqua, .95], [.08, pale, 1], [.34, aqua, .96], [1, jade, 0]];
+const swirl: readonly Tone[] = [[-1, ink, 0], [-.74, jade, .88], [-.16, aqua, 1], [.24, pale, 1], [.42, aqua, 1], [.78, jade, .80], [1, jade, 0]];
+const wear = (n: number) => { const v = Math.sin(n * 12.9898) * 43758.5453; return v - Math.floor(v); };
+const clamp = (n: number) => Math.min(1, Math.max(0, n));
+
+/** A stroke is a single sheet. Its colour and cover run smoothly from edge to edge (`colors` takes four numbers per
+ * vertex, the last one is the cover), so nothing is painted over anything else and the jade never turns to mud. */
+function brushGeometry() {
+  const positions: number[] = [], colors: number[] = [], indices: number[] = [];
+  const put = (p: Vertex, color: Light, cover: number) => { positions.push(...p); colors.push(...color, cover); return positions.length / 3 - 1; };
+  function tri(a: Vertex, b: Vertex, c: Vertex, one: Light, two = one, three = one, tip = 1) {
+    indices.push(put(a, one, 1), put(b, two, tip), put(c, three, 1));
   }
-  function ribbon(steps: number, point: (t: number, side: number) => Vertex, tone: number[]) {
-    if (simple) {
-      if (tone === pigment.silk || tone === pigment.ink) return;
-      steps = Math.max(1, Math.ceil(steps / 2));
+  /** `dry` is how early the first bristles run out, 0 for never: each column of the sheet ends at a place of its own. */
+  function sheet(steps: number, point: (t: number, u: number) => Vertex, tones: readonly Tone[], dry = 0, seed = 0) {
+    const first = positions.length / 3, wide = tones.length;
+    for (let i = 0; i <= steps; i++) for (const [n, [u, color, cover]] of tones.entries()) {
+      const t = i / steps, end = 1 - dry * wear(seed + n * 1.7);
+      put(point(t, u), color, cover * (dry ? clamp((end - t) / .13) : 1));
     }
-    let a = point(0, -1), b = point(0, 1);
-    for (let i = 1; i <= steps; i++) {
-      const nextA = point(i / steps, -1), nextB = point(i / steps, 1);
-      tri(a, b, nextA, tone);
-      tri(b, nextB, nextA, tone);
-      a = nextA;
-      b = nextB;
+    for (let i = 0; i < steps; i++) for (let n = 0; n < wide - 1; n++) {
+      const a = first + i * wide + n, c = a + wide;
+      indices.push(a, a + 1, c, a + 1, c + 1, c);
     }
   }
-  return { tri, ribbon, geometry: () => createGeometry3D({ positions, colors }) };
+  return { tri, sheet, geometry: () => createGeometry3D({ positions, colors, indices }) };
 }
 function sevenInk() {
   const s = brushGeometry();
-  // One continuous wet body, a loaded heel and a single irregular dry edge. Both
-  // segments meet at their tips and stay on the same world path as the live nib.
-  const stroke = (u:number,side:number,offset:number,half:number,y:number): Vertex => {
-    const pressure=Math.sin(Math.PI * u ** .66) ** .62;
-    const heel=.17 * Math.exp(-((u-.11)**2)/.005);
-    const bend=.075 * Math.sin(u * 4.3) * pressure;
-    return [bend + (offset + side * half) * (pressure + heel),y,u];
-  };
-  s.ribbon(40,(t,e)=>stroke(t,e,0,.52,.003),pigment.ink);
-  s.ribbon(40,(t,e)=>stroke(t,e,.012,.41,.010),pigment.jade);
-  s.ribbon(40,(t,e)=>stroke(t,e,.07,.29,.017),pigment.aqua);
-  s.ribbon(35,(t,e)=>stroke(.035+.88*t,e,.16,.079*nibPressure(t),.024),pigment.silk);
+  // One continuous wet body with a loaded heel. Both segments meet at their tips
+  // and stay on the same world path as the live nib.
+  s.sheet(40, (u, side) => {
+    const pressure = Math.sin(Math.PI * u ** .66) ** .62;
+    const heel = .17 * Math.exp(-((u - .11) ** 2) / .005);
+    return [.075 * Math.sin(u * 4.3) * pressure + side * .52 * (pressure + heel), .012, u];
+  }, wet, .30, 3);
   return s.geometry();
 }
 /** Split vane and a paper-white shaft. Seven copies arc off the contact,
  * each keeping its own bend as the leading stroke dries. */
 function counterFeather() {
   const s = brushGeometry();
-  function vane(t: number, side: number, offset: number, width: number): Vertex {
+  const vane = (t: number, u: number): Vertex => {
     const bend = t * t;
-    return [.19 * bend + (offset + side * width) * nibPressure(t), .16 * t + .27 * bend, t];
-  }
-  s.ribbon(10, (t, side) => vane(t, side, 0, .145), pigment.ink);
-  s.ribbon(10, (t, side) => vane(t, side, .043, .071), pigment.jade);
+    return [.19 * bend + u * .145 * nibPressure(t), .16 * t + .27 * bend, t];
+  };
+  s.sheet(10, vane, [[-1, ink, .92], [-.18, jade, .96], [0, pale, 1], [.20, aqua, .94], [1, jade, .30]]);
   for (let i = 0; i < 4; i++) {
     const u = .08 + .156 * i;
-    s.tri(vane(u, 0, 0, 0), vane(u + .21, 0, -.19, 0), vane(u + .13, 0, 0, 0), pigment.ink);
+    s.tri(vane(u, 0), [vane(u + .21, 0)[0] - .19 * nibPressure(u + .21), vane(u + .21, 0)[1], u + .21], vane(u + .13, 0), ink, jade, ink, .2);
   }
-  s.ribbon(10, (t, side) => vane(t, side, .003, .022), pigment.silk);
   return s.geometry();
 }
 function sweepInk(arc: number, returning: boolean, simple: boolean) {
-  const s = brushGeometry(simple);
-  const brush = (t:number,side:number,offset:number,half:number,y:number): Vertex => {
-    const a=(t-.5)*arc*Math.PI/180, p=nibPressure(t);
-    const r=.78+.17*Math.sin(Math.PI*t)+(offset+side*half)*p;
-    return [Math.sin(a)*r,y+.46*(t-.5)+.07*Math.sin(t*8),Math.cos(a)*r];
-  };
-  const width = returning ? .17 : .14;
-  s.ribbon(45,(t,e)=>brush(t,e,0,width,.002),pigment.jade);
-  s.ribbon(45,(t,e)=>brush(t,e,.015,width*.69,.020),pigment.aqua);
-  s.ribbon(34,(t,e)=>brush(.09+.83*t,e,.050,.020*nibPressure(t),.031),pigment.silk);
-  s.ribbon(30,(t,e)=>brush(.12+.76*t,e,-width*1.24,.019*nibPressure(t),.008),pigment.ink);
+  const s = brushGeometry(), width = returning ? .235 : .20;
+  s.sheet(simple ? 22 : 44, (t, u) => {
+    // The outer edge is the arc of the blade. Pressure only thickens the stroke towards the body.
+    const a = (t - .5) * arc * Math.PI / 180, r = .80 + .19 * Math.sin(Math.PI * t) - (1 - u) * width * nibPressure(t);
+    return [Math.sin(a) * r, .46 * (t - .5) + .07 * Math.sin(t * 8), Math.cos(a) * r];
+  }, simple ? plainBlade : blade, .34, returning ? 9 : 5);
   return s.geometry();
 }
 function tideEyeInk() {
   const s = brushGeometry();
-  for (let i = 0; i < 9; i++) {
-    s.ribbon(32, (t, side) => {
-      const a = i * Math.PI * 2 / 9 + 2.2 * t + .30 * Math.sin(t * Math.PI);
-      const r = .13 + .85 * t ** 1.35 + side * .042 * Math.sin(Math.PI * t) ** .6;
-      return [r * Math.sin(a), .035 + .28 * (1 - t) ** 2, r * Math.cos(a)];
-    }, [pigment.ink, pigment.aqua, pigment.jade][i % 3]);
-  }
+  for (let i = 0; i < 9; i++) s.sheet(24, (t, side) => {
+    const a = i * Math.PI * 2 / 9 + 2.2 * t + .30 * Math.sin(t * Math.PI);
+    const r = .13 + .85 * t ** 1.35 + side * .055 * Math.sin(Math.PI * t) ** .6;
+    return [r * Math.sin(a), .035 + .28 * (1 - t) ** 2, r * Math.cos(a)];
+  }, i % 3 === 0 ? [[-1, ink, 0], [-.2, ink, .9], [.4, jade, .9], [1, jade, 0]] : thread, .35, i * 5);
   return s.geometry();
 }
 function piercingNib() {
   const s = brushGeometry();
   for (const side of [-1, 1]) {
-    s.tri([0,.05,.68], [side * .14,.02,-.50], [0,.075,-.79], side < 0 ? pigment.silk : pigment.aqua);
+    s.tri([0,.05,.68], [side * .14,.02,-.50], [0,.075,-.79], pale, side < 0 ? pale : aqua, jade);
     for (let i = 0; i < 3; i++)
       s.tri([side * .024,.035,-.04 - i * .18], [side * (.15 - .023 * i),.064,-.44 - i * .18],
-        [side * .039,.04,-.35 - i * .18], i === 1 ? pigment.aqua : pigment.ink);
+        [side * .039,.04,-.35 - i * .18], i === 1 ? aqua : jade, ink, ink);
   }
   return s.geometry();
 }
@@ -110,42 +103,29 @@ function cloudBloomInk() {
     const angle = i * 2 * Math.PI / 11;
     const reach = .67 + .31 * Math.sin(i * 5.57) ** 2;
     const joints = [[.015,0], [.34,.075], [.42,-.105], [.70,.14], [reach,0]];
-    for (let j = 1; j < joints.length; j++) {
-      const [r, a] = joints[j - 1], [next, b] = joints[j];
-      s.ribbon(1, (t, side) => {
-        const d = r + (next - r) * t, bend = a + (b - a) * t + side * .019 * (1.03 - d);
-        return [Math.sin(angle) * d + Math.cos(angle) * bend, .18 * (1 - d), Math.cos(angle) * d - Math.sin(angle) * bend];
-      }, i % 3 ? pigment.aqua : pigment.silk);
-    }
+    s.sheet(4, (t, side) => {
+      const [d, a] = joints[Math.round(t * 4)], bend = a + side * .042 * (1.03 - d);
+      return [Math.sin(angle) * d + Math.cos(angle) * bend, .18 * (1 - d), Math.cos(angle) * d - Math.sin(angle) * bend];
+    }, i % 3 ? thread : [[-1, aqua, 0], [0, pale, 1], [1, aqua, 0]]);
   }
   return s.geometry();
 }
 function vortexInk() {
   const s = brushGeometry();
-  for (let arm = 0; arm < 3; arm++) {
-    const spiral = (t: number, side: number, edge: number, half: number): Vertex => {
-      const angle = arm * 2 * Math.PI / 3 + t * 4.5;
-      const radius = .09 + .83 * t + edge + side * half * Math.sin(Math.PI * t) ** .55;
-      return [Math.sin(angle) * radius, .066 * (1 - t) + edge * .22, Math.cos(angle) * radius];
-    };
-    s.ribbon(35, (t, side) => spiral(t, side, 0, .095), pigment.jade);
-    s.ribbon(35, (t, side) => spiral(t, side, .022, .057), pigment.aqua);
-    s.ribbon(18, (t, side) => spiral(.52 + t * .35, side, .048, .018), pigment.silk);
-  }
+  for (let arm = 0; arm < 3; arm++) s.sheet(32, (t, u) => {
+    const angle = arm * 2 * Math.PI / 3 + t * 4.5, half = .135 * Math.sin(Math.PI * t) ** .55;
+    const radius = .09 + .83 * t + u * half;
+    return [Math.sin(angle) * radius, .066 * (1 - t) + .012 * u, Math.cos(angle) * radius];
+  }, swirl, .30, arm * 11);
   return s.geometry();
 }
 function gustInk(arc: number, simple: boolean) {
-  const s = brushGeometry(simple);
-  for (let side of [-1, 1])
-    for (let layer = 0; layer < 3; layer++) {
-      const sweep = (t: number, edge: number, offset: number, half: number): Vertex => {
-        const a = side * (.016 + t * (1 - layer * .082)) * arc * Math.PI / 360;
-        const r = .99 - layer * .13 - t * t * .24 + offset + edge * half * nibPressure(t);
-        return [Math.sin(a) * r, .16 + .75 * t * t + layer * .097 + offset * .25, Math.cos(a) * r];
-      };
-      s.ribbon(23, (t, e) => sweep(t, e, 0, .052), pigment.jade);
-      s.ribbon(23, (t, e) => sweep(t, e, .014, .031), layer % 2 ? pigment.aqua : pigment.silk);
-    }
+  const s = brushGeometry();
+  for (const side of [-1, 1]) for (let layer = 0; layer < 3; layer++) s.sheet(simple ? 12 : 22, (t, u) => {
+    const a = side * (.016 + t * (1 - layer * .082)) * arc * Math.PI / 360;
+    const r = .99 - layer * .13 - t * t * .24 + u * .072 * nibPressure(t);
+    return [Math.sin(a) * r, .16 + .75 * t * t + layer * .097, Math.cos(a) * r];
+  }, thread, .38, layer * 7 + side);
   return s.geometry();
 }
 function dartNib() {
@@ -153,9 +133,9 @@ function dartNib() {
   const point: Vertex = [0, 0, .54], tail: Vertex = [0, 0, -.66], spine: Vertex = [0, .075, .02];
   for (const side of [-1, 1]) {
     const cheek: Vertex = [side * .20, .005, -.06], barb: Vertex = [side * .29, .045, -.48];
-    s.tri(cheek, point, spine, side > 0 ? pigment.aqua : pigment.silk);
-    s.tri(cheek, spine, tail, pigment.ink);
-    s.tri(cheek, barb, tail, pigment.jade);
+    s.tri(cheek, point, spine, jade, pale, side > 0 ? aqua : pale);
+    s.tri(cheek, spine, tail, ink, aqua, ink);
+    s.tri(cheek, barb, tail, jade, aqua, ink, .5);
   }
   return s.geometry();
 }
@@ -164,21 +144,22 @@ function lightningInk() {
   // Local Z runs from caster to target. Each branch shares its joint with the
   // main vein, so scaling a short hop leaves a single connected silhouette.
   type Joint = [number, number, number];
-  function vein(joints: Joint[], halfWidth: number, lift: number, tone: number[]) {
-    for (let i = 1; i < joints.length; i++) {
-      const a = joints[i - 1], b = joints[i];
-      const point = (j: Joint, side: number): Vertex => [j[0] + j[2] * halfWidth * side, lift, j[1]];
-      s.tri(point(a, -1), point(a, 1), point(b, -1), tone);
-      s.tri(point(a, 1), point(b, 1), point(b, -1), tone);
-    }
+  function vein(joints: Joint[], halfWidth: number, tones: readonly Tone[]) {
+    s.sheet(joints.length - 1, (t, u) => {
+      const [x, z, w] = joints[Math.round(t * (joints.length - 1))];
+      return [x + w * halfWidth * u, 0, z];
+    }, tones);
   }
   const spine: Joint[] = [[0, 0, .2], [.14, .18, 1], [-.23, .35, .82], [.16, .33, .94],
     [-.09, .61, .83], [.22, .74, .66], [0, 1, .1]];
-  vein(spine, .19, 0, pigment.jade);
-  vein(spine, .125, .003, pigment.aqua);
-  vein(spine, .045, .007, pigment.silk);
-  vein([spine[2], [-.52, .46, .8], [-.43, .47, .67], [-.72, .57, 0]], .046, .009, pigment.aqua);
-  vein([spine[5], [.45, .73, .7], [.43, .77, .5], [.61, .8, 0]], .031, .009, pigment.silk);
+  vein(spine, .21, [[-1, jade, 0], [-.55, jade, .62], [-.22, aqua, .95], [0, pale, 1], [.22, aqua, .95], [.55, jade, .62], [1, jade, 0]]);
+  vein([spine[2], [-.52, .46, .8], [-.43, .47, .67], [-.72, .57, 0]], .062, thread);
+  vein([spine[5], [.45, .73, .7], [.43, .77, .5], [.61, .8, 0]], .048, thread);
+  return s.geometry();
+}
+function trailInk() {
+  const s = brushGeometry();
+  s.sheet(8, (t, u) => [(u * .30 + .21 * Math.sin(t * 4)) * nibPressure(t), 0, t], plainBlade);
   return s.geometry();
 }
 export function weaponView(g: Play3DGame, w: WingContext<Play3DGame>, c: Content, r: Run) {
@@ -240,13 +221,7 @@ export function weaponView(g: Play3DGame, w: WingContext<Play3DGame>, c: Content
   const bloom = batch(cloudBloomInk(), '一脉穿云 · 末跳裂纹');
   const sweeps: { e: CombatEvent; born: number; height: number }[] = [];
   const impacts: { e: CombatEvent; born: number; sounded: boolean }[] = [];
-  const thread = brushGeometry();
-  for (let i = 0; i < 3; i++) {
-    const edge = [-.22, 0, .19][i], half = [.19, .13, .06][i];
-    thread.ribbon(8, (t, side) => [(edge + side * half + .21 * Math.sin(t * 4)) * nibPressure(t),
-      .003 * i, t], [pigment.jade, pigment.aqua, pigment.silk][i]);
-  }
-  const trails = batch(thread.geometry(), '羽镖 · 追索轨迹');
+  const trails = batch(trailInk(), '羽镖 · 追索轨迹');
   const winds: {
     e: CombatEvent;
     born: number;

@@ -14,7 +14,7 @@
 
 六段循环均据传统海歌《Drunken Sailor》的[1921 年公版谱](https://www.gutenberg.org/files/20774/20774-h/20774-h.htm)重新编配并渲染。原谱见 R. R. Terry 编订的《The Shanty Book》第一册第 14 曲，第 30–31 页。未采样现代录音。
 
-《雾港借火人》（Fogharbor Lamplighter）是一款横屏割草幸存者游戏。海雾吞掉了港口的钟声，末班渡船上的人只能数灯。玩家背着港里最后一盏活灯走上退潮露出的海床，在十分钟里把越聚越多的雾群引开。借火人只管走位，兵器自己出手。被击败的敌人掉落盐星，每升一级就在三张图纸里挑一张：新兵器、已持兵器的下一级、被动配件或补给。兵器升到顶级并配上对应的被动，就会进化成超武。每两分钟来一名精英，09:00 无声钟鲸浮出，到 10:00 只有灯还亮着、钟鲸也已倒下，渡船才会靠岸。航次里拾到的港币带回灯棚，可以买永久强化、雇另外两名借火人、开通第二座港。按文件清点：3 名借火人，2 座港各 5 处地标，5 圈海床，10 波各一分钟，6 种普通敌人、4 名精英和 1 个首领，7 次环潮各 240 个阵位，8 件兵器各 5 级，8 件被动各 3 级，8 种超武，3 种补给，6 种拾取物，8 个营地工位各 5 级，20 张内容表，以及 `plan.json` 中的 17 个系统。舞台为 960×540 横屏，支持键盘、手柄、触屏和鼠标。
+《雾港借火人》（Fogharbor Lamplighter）是一款横屏割草幸存者游戏。海雾吞掉了港口的钟声，末班渡船上的人只能数灯。玩家背着港里最后一盏活灯走上退潮露出的海床，在十分钟里把越聚越多的雾群引开。借火人只管走位，兵器自己出手。被击败的敌人掉落盐星，每升一级就在三张图纸里挑一张：新兵器、已持兵器的下一级、被动配件或补给。兵器升到顶级并配上对应的被动，就会进化成超武。每两分钟来一名精英，09:00 无声钟鲸浮出，到 10:00 只有灯还亮着、钟鲸也已倒下，渡船才会靠岸。航次里拾到的港币带回灯棚，可以买永久强化、雇另外两名借火人、开通第二座港。按文件清点：3 名借火人，2 座港各 5 处地标，5 圈海床，10 波各一分钟，6 种普通敌人、4 名精英和 1 个首领，7 次环潮各 240 个阵位，8 件兵器各 5 级，8 件被动各 3 级，8 种超武，3 种补给，6 种拾取物，8 个营地工位各 5 级，20 张内容表，以及 `plan.json` 中的 17 个系统。舞台为 960×540 横屏，长屏手机和平板会看到更多海面，没有黑边。支持键盘、手柄、触屏和鼠标。
 
 ## 高光时刻
 
@@ -94,6 +94,9 @@
 | `src/scenes/evolutionView.ts`、`dischargeTrace.ts`、`starRiver.ts` | 铜印、放电电网、飞星 |
 | `src/scenes/encounterView.ts`、`tideSignals.ts`、`shore.ts`、`weaponEffects.ts` | 精英、危险预兆和钟鲸血槽；入场裂纹、预警、小海图与播报；海床、边缘和地标；弹体、环灯、落点和渔网 |
 | `src/scenes/workshop.ts`、`harborOffice.ts`、`receiptOutfit.ts` | 灯棚、借火人名册与港区海图、船票上的「下航整备」面板 |
+| `src/scenes/softLight.ts` | 战斗里的光、影子和夜色：没有边的小图（`softSpot`、`nightfall`） |
+| `src/scenes/view.ts`、`sight.ts` | 铺满窗口的背景（`backdrop`、`coverArt`）、贴着安全区的层（`edgeLayer`）、页首页脚的渐变；窗口看得见的海面范围（`sightOf`、`inSight`） |
+| `src/scenes/harborUi.ts`、`damageFigures.ts`、`readings.ts` | 列表的一行、滚动条、提示条和突出数字的句子；战场上的伤害数字；一直在变的读数 |
 | `src/scenes/paper.ts`、`shellViews.ts`、`gearArt.ts`、`effectTexture.ts` | 主题、文字、按钮与键盘导航；按舞台单位重排 Wing 的对话框；共用的装备图片；预先烘焙的特效纹理 |
 
 `game.mjs` 只导入 `src/main.ts`。代码之外，`checks/` 存放一项素材检查、两项浏览器检查和一个帧率分析器（见「质量标准」）。下文的模块路径均从 `src/` 算起。
@@ -108,14 +111,14 @@
 
 | 令牌 | 值 |
 | --- | --- |
-| `primary` / `onPrimary` | `0xedb768` / `0x10232a` |
-| `secondary` / `onSecondary` | `0x263b3c` / `0xf8ebcc` |
+| `primary` / `onPrimary` | `0xffc25c` / `0x0b2331` |
+| `secondary` / `onSecondary` | `0x113642` / `0xfff2ce` |
 | `danger` / `onDanger` | `0x994b3b` / `0xfff3dd` |
-| `surface` / `onSurface` / `muted` | `0x10232a` / `0xf8ebcc` / `0xb3c7c0` |
+| `surface` / `onSurface` / `muted` | `0x0b2331` / `0xfff2ce` / `0xa7d5cf` |
 | `font` | 大标题 50，标题 32，正文 22，注释 21 |
 | `radius`、`height` | 6；主按钮 88，次要 76，文字 76 |
 
-每个画面只有一个主操作：标题上是「出航」或「继续航次」，案板上是「领取图纸」，续灯面板上是「观看视频复活」，灯棚里是所选工位的「升级 · 价格」，名册和海图里是「雇用」「购图」或「编入下航」，收据上是「修灯营地」。不能执行的按钮会变灰，点按时说明原因：还差多少金、工位已满级、该借火人已编入下航，或视频当前不可用。战场上，左上是头像、体力和八格腰带，中间是黄铜钟、波次和强敌刻线，右上是灯阶与经验，其下是小海图，左下是港名与击退数，右下是港币。
+每个画面只有一个主操作：标题上是「出航」或「继续航次」，案板上是「领取图纸」，续灯面板上是「观看视频复活」，灯棚里是所选工位的「升级 · 价格」，名册和海图里是「雇用」「购图」或「编入下航」，收据上是「修灯营地」。不能执行的按钮会变灰，点按时说明原因：还差多少金、工位已满级、该借火人已编入下航，或视频当前不可用。战场上，最顶上一整条是经验，左上是头像和体力，中间是黄铜钟、波次和强敌刻线，右上是灯阶与经验，其下是小海图；底部左边是港名与击退数，中间是一排装备格（先兵器后配件，角上是等级），右边是港币。
 
 ### 让数百个敌人保持流畅
 
@@ -130,10 +133,10 @@
 | 原地压缩 | 敌人、盐星、钱袋、敌弹和弹体列表都用写指针原地压缩，不新建数组 |
 | 环潮落位 | `fillFormation` 把已落位的敌人按 32 单位格索引，240 个阵位各自只检查邻格 |
 | 每种敌人一个网格 | `makeSwarm` 把每种普通敌画成一个最多 320 个四边形的 `Mesh2D`（`spriteSheetBatch`），再用一个共享亮色材质的网格画正在闪白的敌人；顶点数组只分配一次并反复使用 |
-| 只画看得见的 | 敌人只在视野外扩 32 单位以内才提交；掉落物外扩 34；弹体外扩自身半径加 48；精英外扩 100；地砖、地标和入场裂纹在视野外隐藏，海床的 `clipRect` 只在靠近边缘时设置 |
+| 只画看得见的 | 敌人只在窗口外扩 32 单位以内才提交；掉落物外扩 34；弹体外扩自身半径加 48；精英外扩 100；地砖、地标和入场裂纹在窗口外隐藏（`sight.ts` 按窗口的实际形状判断，长屏手机看得更宽），海床的 `clipRect` 只在靠近边缘时设置 |
 | 少量真演员 | 每种敌人只有三个池化的 `wing.slot2d` 演员，替离借火人最近的敌人演 `attack`、`hit`、`die`；其余敌人都是所属网格里的四边形，保留真实位置、朝向和呼吸姿态 |
 | 共用特效 | 入场裂纹、目标标记、放电电网和星河各是一个网格，纹理只烘焙一次（`effectTexture`），裂纹等待期间沿用原网格；兵器图标、渔网和装备图片都池化或只解码一次（`weaponEffects.ts`、`gearArt.ts`），`warmHarbor` 在启动时预解码主要画面的图片 |
-| 拥挤模式 | 场上有 160 个敌人或 100 颗飞星、且某次绘制超过 42 毫秒时，`paint` 在 1.15 秒内每种敌人只用一个演员、只画 34 条星尾 |
+| 拥挤模式 | 场上有 160 个敌人或 100 颗飞星、且某次绘制超过 42 毫秒时，`paint` 在 1.15 秒内每种敌人只用一个演员、只画 34 条星尾，灯塔的光束也先收起 |
 | 反馈限流 | 伤害数字至少间隔 65 毫秒，爆散 55 毫秒，每种音效各有最短间隔，演员动作 35 毫秒，闪电最多 30 道、光环最多 18 个 |
 
 `design.md` 的验收一节记录了实测：最后一轮（Windows Chrome 158，WebGPU，960×540，CPU 限速 4 倍）的六个 30 秒窗口包含超武首击、一次击退 219 个的放电和 269 颗回流盐星，每个完整的一秒都在 33 帧以上。2～3 GB 安卓真机的测量在那里仍记为待完成，测量脚本是 `checks/profile-android.mjs`。
@@ -256,7 +259,7 @@
 ### 新增一个营地工位
 
 1. 在 `metaUpgrades` 中加一行：`id`、名称、`slot`（`bench-<name>`）、`stat`（`hp`、`speed`、`damage`、`cooldown`、`armor`、`pickup`、`xp`、`regen` 之一，由 `campBonuses` 累加）、每级 `amount`、`basePrice`（下一级价格为 `basePrice × (rank + 1)`）、`maxRank`、`unit`、`statZh`/`statEn`，以及让它出现在船票「下航整备」面板上的 `atTicketDesk`。
-2. 灯棚每页陈列八个工位，超过八个会出现「下一页」。购买时扣款和等级写进同一份快照，新数值从下一航开始生效。
+2. 灯棚的工位是一张两列的列表，可以用手指上下滑，新加的行接在后面，不用改界面。购买时扣款和等级写进同一份快照，新数值从下一航开始生效。
 3. 调大 `plan.json` 里的 `metaUpgrades`；`tests/camp.test.ts` 会把八个工位都买到五级并核对共 40 级。
 
 ### 新增一名借火人
@@ -290,7 +293,7 @@
 
 ## 质量标准
 
-**规则测试。** `tests/` 中有 30 个测试文件、128 个测试和一个夹具 `fixtures.ts`。在当前版本，Node 26 下 128 个测试全部通过，约需 4 秒。
+**规则测试。** `tests/` 中有 31 个测试文件、134 个测试和一个夹具 `fixtures.ts`。在当前版本，Node 26 下 134 个测试全部通过，约需 4 秒。
 
 | 方面 | 文件 |
 | --- | --- |
@@ -344,10 +347,10 @@
 | 暂停 | `wingPlay` 的 `pauseButton`（放大到 76 单位）、Esc 和 Start，经 `wing.pause.items` 加入「保存航次」；在战场暂停时自动存档 |
 | 存档 | `wing.progress.configure` 版本 8，含 0～7 的迁移；船票另存于 `harborReceipt`；每波、每次选牌和每次购买都会存档 |
 | 界面 | `harborTheme` 经 `wing.ui.theme` 生效，`fitShellViews` 重排 Wing 对话框，每个画面一个主操作，不可用的按钮说明原因 |
-| 手机 | 左半屏浮动摇杆，另一根手指可随时暂停，次要按钮高 76 单位，横屏 |
+| 手机 | 左半屏浮动摇杆，另一根手指可随时暂停，次要按钮高 76 单位；横屏，画面铺满长屏，读数和按钮避开刘海 |
 | 新手 | 移动按键提示显示到借火人走满 12 单位或满 9 秒；底部依次显示出航台词、自动迎敌说明和拾星提示 |
 | 音乐与音效 | 9 种场景，6 段海歌改编，46 个独立音效，12 句配音 |
-| 减少动态效果 | `game.reducedMotion`，来自 Wing 的设置或系统偏好：镜头不动、铜印静止，不画放电电网、光环、星尾和击杀数字，不震屏、不顿帧 |
+| 减少动态效果 | `game.reducedMotion`，来自 Wing 的设置或系统偏好：镜头不动、铜印静止，不画放电电网、光环、星尾和击杀数字，灯塔不射光束，伤害数字不弹跳，不震屏、不顿帧 |
 | 制作人员 | `credits` 表写明 AI，并为创作者留出署名 |
 | 商店页 | `release.json`：版本 1.0.0、名称、简介、正文、每种语言六个关键词 |
 | 统计 | 见下表 |
@@ -364,6 +367,20 @@
 
 除 `weapon_evolved` 和 `encounter_defeated` 只带编号和航时外，其余事件都附带波次、航时、击退数、港区和借火人。续灯视频通过 `wing.commercial.rewardedAd` 播放，广告位为 `voyage_relight`；一次 200 杀的放电等里程碑经 `wing.emitEvent` 告知 Wing。
 
+## 用到的新能力
+
+这里挑出游戏里较新的几项引擎能力。每条说明它在哪个文件、为什么这样用、想改时动哪个数。
+
+- **灯真的照亮海床。** `src/scenes/softLight.ts` 用 `game.browser.textureFromPixels` 做两张没有边的小图：`softSpot` 是一团柔光，用 `blendMode = 'add'` 把光加在石板上，换成深色、关掉 `light` 就是影子；`nightfall` 是中间透明、越往外越暗的夜色。`src/scenes/field.ts` 把它们铺在地面上，跟着借火人走，在敌人和盐星下面，不会挡住要看的东西。`softSpot` 后面的两个数字是光照到多宽、多高，`strength` 是最亮处有多亮；`nightfall` 的 130 和 700 是从哪里开始变暗、到哪里最暗。一张图不管放多大都只有四个角；安装包一帧能画的角有上限，所以战斗里反复出现的光用图，单独一处的光（标题、卡片、铜印）用渐变形状。
+- **点亮的航标会射出光束。** `src/scenes/beaconView.ts` 的 `pool` 是脚下的一圈暖光，`beams` 是两道缓缓扫过海面的光：一道就是一个从亮到无的渐变形状，`smoothing = 8` 让边缘化开。`r.time*21` 里的 21 是每秒转过的度数。打开「减少晃动和闪光」，或敌人太多、手机吃力时，只留光圈。闪电也不再是一根根线：`field.ts` 用 `dischargeTrace` 把所有电弧画成一个网格，白芯外面带一圈柔和的青光，17 是连同柔光的宽度。
+- **字自带描边。** `src/scenes/paper.ts` 的 `type` 最后一个参数是描边粗细；战场读数（`fieldHud.ts` 的 `label`）和标题（`screens.ts` 的 `face`）也都写了 `stroke`。描边和字画在同一张图里，不占一帧里有限的滤镜名额。字看得清了，底板就可以从实心方框换成向海面渐隐的一条。
+- **伤害数字一次画好，反复使用。** `src/scenes/damageFigures.ts` 用 `createGlyphFont` 把 0 到 9、`×` 和 `+` 连同深色描边画成一张图，之后几十个数字一起跳也不用重新排字。`field.ts` 里两处 `numbers.show` 决定字号和颜色：越痛越大、越黄，一次扫清的「×230」最大。体力、灯阶、盐星、击退和港币几乎每一下都在变，`src/scenes/readings.ts` 用同样的办法：`readings.add` 放一个读数，之后只改它的 `text`，前面的文字是一张图，后面的数字换几个角就行，低端手机也不会因为数字跳动变慢。
+- **一句话里，新数值最醒目。** `src/scenes/harborUi.ts` 的 `figures` 用 `textRuns` 把数字单独放大、加粗、换成琥珀色；像「伤害 18 → 26」这样的升级只突出箭头后面的新值。图纸、名册、海图和续灯面板都用 `marked` 写这样的句子。表格里的文字也可以自己标，直接写 `<b>` 或 `<font color="#a7d5cf">`。
+- **修灯营地是一张真正的列表。** `src/scenes/workshop.ts` 用 `createSkinUi` 的 `ui.list`：手指可以上下拖，只建看得见的几行，按下会缩一缩，选中有金边。一行的样子在 `harborUi.ts` 的 `benchRow`，滚动条是 `cord`，购买后的提示是 `slip`。皮肤界面自己不管键盘，所以方向键、Tab 和手柄仍由 `update` 处理，再用 `scrollToItem` 把选中的行滚到中间。
+- **选牌时，战场隔着一层毛玻璃。** `field.ts` 的 `frostOver` 给整片海面加上 `renderEffect = { blurRadius }`，在 0.16 秒内虚化到 `frostRadius`（现在是 6，最大 8），选完就取消，平时不占滤镜名额。上面还有一层深色底，安装包因为滤镜太多而省掉虚化时，字照样看得清。
+- **进化的铜印自己会发光。** `src/scenes/evolutionView.ts` 的 `seal` 用 `renderEffect.glow` 沿图样的真实轮廓发光，背后的 `dawn` 是一片渐变的暖光。`blur` 是光的宽度（最大 16），`strength` 是亮度。
+- **铺满任何形状的屏幕。** `src/main.ts` 写了 `fit: 'expand'`：960×540 的画面完整显示，长屏手机多看到左右的海面，平板多看到上下的海面；敌人在哪里出现、能走多远都不变，多出来的边上用渐变的雾遮住。加新界面时，背景用 `src/scenes/view.ts` 的 `backdrop` 或 `coverArt` 画到窗口边缘；贴边的读数和按钮放进 `edgeLayer`，它跟着 `game.safe` 避开刘海。战场上要判断一样东西看不看得见，用 `sight.ts` 的 `inSight`，不要拿 960 和 540 去算。
+
 ## 用到的引擎功能
 
 | API | 用途 | 位置 |
@@ -378,7 +395,7 @@
 | `wing.slot2d`、`wing.asset`、`wing.act`、`wing.tag` | 可替换的演员和图片、演员动作、带名称的地标 | `actorArt.ts`、`artSlot.ts`、各画面 |
 | `wing.say` | 台词配音 | `audio.ts` |
 | `wing.commercial.track`、`wing.commercial.rewardedAd` | 统计、续灯视频 | `session.ts`、`rescueSession.ts`、`scenes/field.ts` |
-| `wing.juice.popup`、`wing.emitEvent`、`wing.state`、`wing.autoplay` | 飘字、事件、逐帧状态、自动试玩 | `scenes/field.ts`、`main.ts`、`session.ts` |
+| `wing.emitEvent`、`wing.state`、`wing.autoplay` | 事件、逐帧状态、自动试玩 | `scenes/field.ts`、`main.ts`、`session.ts` |
 | `Mesh2D`、`createTexturedGeometry2D`、`createSharedMaterial2D` | 合批绘制敌群、掉落物、裂纹、电网和星河；闪白材质 | `scenes/swarm.ts`、`scenes/dischargeTrace.ts`、`scenes/starRiver.ts`、`scenes/encounterView.ts` |
 | `game.browser.loadTexture`、`game.browser.textureFromCanvas`、`Bitmap`、`game.image` | 预解码图片、烘焙特效纹理 | 各画面 |
 | `game.browser.pointer`、`game.keys`、`game.pointer`、`game.onTap`、`game.hints` | 不抢点按的摇杆、按键与手柄、点按、按键提示 | `input.ts`、各画面、`scenes/fieldHud.ts` |
@@ -387,6 +404,12 @@
 | `game.sfx`、`game.music` | 音效与音乐音量 | `audio.ts`、`music.ts` |
 | `game.timeScale`、`game.random`、`game.reducedMotion` | 自动试玩速度、新航次的种子、减少动态效果 | `scenes/field.ts`、`session.ts` |
 | `game.show` | 按舞台单位显示 Wing 对话框 | `scenes/shellViews.ts` |
+| `createSkinUi`、`textRuns` | 修灯营地的列表和提示条、突出数字的句子 | `scenes/harborUi.ts`、`scenes/workshop.ts`、`scenes/draft.ts`、`scenes/harborOffice.ts`、`scenes/rescueView.ts` |
+| `createGlyphFont` | 战场上的伤害数字和一直在变的读数 | `scenes/damageFigures.ts`、`scenes/readings.ts` |
+| `textureFromPixels`、`blendMode` | 提灯、航标和影子的柔光小图 | `scenes/softLight.ts` |
+| `beginRadialGradientFill`、`beginLinearGradientFill`、`smoothing` | 标题和铜印的光、光束、月光、雾带和渐隐的底板 | `scenes/screens.ts`、`scenes/field.ts`、`scenes/beaconView.ts`、`scenes/harborAir.ts`、`scenes/view.ts`、`scenes/fieldHud.ts` |
+| `renderEffect`（`blurRadius`、`glow`） | 选牌时虚化战场，选中的图纸和铜印发光 | `scenes/field.ts`、`scenes/draft.ts`、`scenes/evolutionView.ts` |
+| `fit: 'expand'`、`game.screen`、`game.safe`、`onScreenChange` | 铺满窗口、避开刘海 | `main.ts`、`scenes/view.ts`、`scenes/sight.ts` |
 | `game.sprite`、`text`、`rect`、Graphics | 绘制 | 各画面 |
 
 ## 制作过程

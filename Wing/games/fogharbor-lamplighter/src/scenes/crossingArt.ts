@@ -47,7 +47,6 @@ export function invitation(c:Brush){
 
 export function firelight(c:Brush){
   c.translate(76,96);
-  glow(c,0,-27,67,'#ff940cbc');
   glow(c,0,-28,35,'#ffca48cf');
   shape(c,'#ffac32',-11,-39,11,-39,9,-19,-9,-19);
   shape(c,'#ffffd2',-6,-20,-8,-28,1,-43,2,-32,6,-35,8,-24,5,-20);

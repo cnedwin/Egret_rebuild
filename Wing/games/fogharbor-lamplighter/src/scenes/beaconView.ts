@@ -2,6 +2,8 @@ import type { PlayGame,Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { beacons, borrowRadius, crossingSeconds, guardLeft, litCount } from '../beacons.ts';
 import { W,H } from '../stage.ts';
+import { inSight, sightOf } from './sight.ts';
+import { lamplight, softSpot } from './softLight.ts';
 import type { Run } from '../state.ts';
 import { print } from './harborPrint.ts';
 import { beacon, invitation, firelight, ferry, bellwhale } from './crossingArt.ts';
@@ -30,11 +32,25 @@ export function makeBeaconView(game:PlayGame,wing:WingContext,ground:Sprite){
   const crossing=game.sprite(undefined,ground);
   const whale=game.sprite(undefined,crossing);
   const boat=game.sprite(undefined,crossing);
+  // Her lanterns light the lane that she comes in by.
+  softSpot(game,boat,lamplight,240,110,{strength:.55});
   const lights=beacons.map(({x,y},i)=>{
     const root=game.sprite(undefined,ground);
     root.x=x;root.y=y;
     wing.tag(root,{id:'beacon-'+i,label:(wing.language==='zh'?'引航灯':'Beacon ')+(i+1),role:'landmark'});
+    // A lit lamp warms a wide ring of the water, and two beams turn slowly over it: one gradient each, with a soft
+    // outline (`smoothing`), so nothing of them ends in an edge.
+    const pool=game.sprite(undefined,root);
+    softSpot(game,pool,lamplight,210,148,{strength:.62});
+    const turn=game.sprite(undefined,root);turn.y=-20;turn.scaleY=.62;
+    const beams=game.sprite(g=>{
+      g.smoothing=8;
+      for(const dir of [-1,1])g.beginLinearGradientFill(0,0,dir*330,0,[{offset:0,color:amber,alpha:.48},
+        {offset:.4,color:amber,alpha:.24},{offset:1,color:amber,alpha:0}])
+        .moveTo(dir*6,-4).lineTo(dir*330,-54).lineTo(dir*330,54).lineTo(dir*6,4).lineTo(dir*6,-4).endFill();
+    },turn);
     const cage=game.sprite(undefined,root),cold=game.sprite(undefined,root),lit=game.sprite(undefined,root);
+    softSpot(game,lit,0xff940c,88,88,{strength:.8}).y=-27;
     const glint=game.sprite(g=>{
       for(let j=0;j<7;j++){
         const u=(6+j*1.6)*Math.sin(j*4),width=13+5*Math.cos(j*2.6);
@@ -42,7 +58,7 @@ export function makeBeaconView(game:PlayGame,wing:WingContext,ground:Sprite){
           .drawEllipse(u-width/2,13+j*6,width,1.2+.34*(j%3)).endFill();
       }
     },root);
-    return {root,cage,cold,lit,glint};
+    return {root,pool,turn,beams,cage,cold,lit,glint};
   });
   const ready=Promise.all([
     print(game,lights.map(v=>v.cage),152,176,beacon,-76,-96,node=>{
@@ -104,15 +120,15 @@ export function makeBeaconView(game:PlayGame,wing:WingContext,ground:Sprite){
   }
 
   function paint(r:Run,compact:boolean){
-    const calm=game.reducedMotion, time=calm?0:r.time;
+    const calm=game.reducedMotion, time=calm?0:r.time, sea=sightOf(game);
     light=beaconLight(r,calm);
     nearest=-1;
     let distance=Infinity;
     for(let i=0;i<lights.length;i++){
-      const {root,cold,lit,glint}=lights[i];
+      const {root,pool,turn,beams,cold,lit,glint}=lights[i];
       const dx=root.x-r.x,dy=root.y-r.y,d2=dx*dx+dy*dy;
       const on=r.litAt[i]>0;
-      root.visible=Math.abs(root.x-game.view.x-W/2)<W/2+76 && Math.abs(root.y-game.view.y-H/2)<H/2+96;
+      root.visible=inSight(sea,root.x,root.y,on?300:96);
       if(!on && d2<distance){nearest=i;distance=d2;}
       if(!root.visible)continue;
       const pulse=calm?0:Math.sin(time*3.8+i);
@@ -122,7 +138,12 @@ export function makeBeaconView(game:PlayGame,wing:WingContext,ground:Sprite){
       const flare=Math.max(0,Math.min(1,.32+age*6,(.48-age)/.36));
       // Keep the hot core in the diamond while the reflected light spreads
       // later and wider across the water below the foot of the cage.
-      lit.visible=on;
+      lit.visible=pool.visible=on;
+      pool.alpha=Math.min(1,.8+.1*pulse+.2*flare);
+      pool.scaleX=pool.scaleY=1+.3*flare;
+      // A calm screen, and one with a crowd on a slow phone, keep the ring of light and leave the beams out.
+      turn.visible=on && !calm && !compact;
+      beams.rotation=r.time*21+i*70;
       lit.scaleX=lit.scaleY=1+.42*flare;
       lit.y=29*(lit.scaleY-1);
       lit.alpha=Math.min(1,.92+.08*pulse+.16*flare);

@@ -34,8 +34,9 @@ export function skyFinale(g:Game,w:Wing,run:Run,rows:InkRow[],cue:FinaleTiming,c
     completed=true;
     finish();
   };
+  // It stands below the mark, whatever the window's shape: see `above` in `release`.
   const button=w.ui.button(w.text('islandScroll'),{role:'primary',width:242,
-    x:g.safe.x+g.safe.width-146,y:g.safe.y+g.safe.height-60,size:24},()=>{g.sfx.play('tap');skip();});
+    x:g.safe.x+g.safe.width-146,y:g.safe.y+g.safe.height-44,size:24},()=>{g.sfx.play('tap');skip();});
   button.sprite.visible=false;
 
   // Freeze the raised camera before laying out ink. The normal camera tilts
@@ -76,11 +77,13 @@ export function skyFinale(g:Game,w:Wing,run:Run,rows:InkRow[],cue:FinaleTiming,c
     node.updateViewMatrices();
     const m=node.matrixWorld.slice(), proj=node.projectionMatrix;
     const halfX=1/proj[0], halfY=1/proj[5], aspect=halfX/halfY;
-    const extent=Math.min(.88,.80*width/(height*aspect));
+    // The mark takes 76% of the height and stands a little above the middle, which leaves its foot to the button.
+    const tall=.76, above=.13;
+    const extent=Math.min(.88,tall*width/(height*aspect));
     screenPosition=(u,v,d=9)=>{
       const x=(2*u-1)*extent*d*halfX;
       // Vertical and horizontal limits frame the entire mark on both landscape aspect ratios.
-      const y=(.08+(1-2*v)*extent*height/width*aspect)*d*halfY;
+      const y=(above+(1-2*v)*extent*height/width*aspect)*d*halfY;
       return [m[12]+x*m[0]+y*m[4]-d*m[8],m[13]+x*m[1]+y*m[5]-d*m[9],m[14]+x*m[2]+y*m[6]-d*m[10]];
     };
     sheet=printLayer(texture(image.ink,'stacked ink'),'EGRET ENGINE · ink',10);
