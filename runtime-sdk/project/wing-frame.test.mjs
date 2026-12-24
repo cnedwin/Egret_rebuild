@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import test,{mock} from 'node:test';
 import {DisplayObjectContainer,Shape,createEngine,createImageData2D} from '@egret/engine';
 import {encodeProjectFrame} from '../scene/project-frame.mjs';
+import {SHADER_SCREEN_COPIES} from '../scene/project-shaders.mjs';
 import {design,draws,encode,fixture,renderer} from './wing-session.fixture.mjs';
 import {wingFrames} from './wing-frame.mjs';
 
@@ -331,6 +332,16 @@ test('what the loaders give takes the place of pictures that are not drawn any m
   assert.ok(held.some(({source})=>source===own[0]));
   assert.equal(frames.usage().refusedFrames,0);
   scope.dispose();
+  await engine.dispose();
+});
+
+test('a game hears once how often the encoder copies the screen in a frame for its custom shaders',async()=>{
+  const engine = await createEngine({host:{surface:{},close:async()=>{},setTimeout(){return()=>{};}}}), scope = engine.createScope();
+  const frames = wingFrames({scope,views:{frame:{width:1,height:1}}},{report(){},currentPages:()=>[],publish(){}}), told = [];
+  frames.onWarning = ({code,message}) => told.push([code,Number(message.match(/ (\d+) times at most/)[1]),message.includes('ripples reads the last copy')]);
+  frames.unshaded('copies','ripples');
+  frames.unshaded('copies','ripples');
+  assert.deepEqual(told,[['2d-custom-shader-copies',SHADER_SCREEN_COPIES,true]]);
   await engine.dispose();
 });
 

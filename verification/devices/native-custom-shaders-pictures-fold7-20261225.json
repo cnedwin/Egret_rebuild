@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-25",
+  "sourceBaseline": "02b56ed6180a8504904519d7edbc176b09c0f832",
+  "device": {
+    "model": "Samsung Galaxy Z Fold7",
+    "os": "Android 17",
+    "gpu": "Adreno 830",
+    "power": "USB, battery at 98 to 99 percent and 34.5 to 37.4 degrees Celsius; thermal status 0 unless a row says otherwise"
+  },
+  "scope": "Custom 2D shaders and the budget of pictures in the Android player on a phone.",
+  "build": "Debug packages of small Wing games. The rates of the library and the crowd are from commit d4fd64456c423876c70ad6c9eff8195290068556. The interface over a 3D scene and the returns from the background of turn, cycle and big are from 02b56ed6180a8504904519d7edbc176b09c0f832.",
+  "games": {
+    "library": "Thirteen programs of the twelve effects of examples/shader-effects, all moving, in one 1280 x 960 view. Five of them read the screen or work as filters.",
+    "crowd": "1,000 sprites that turn, each with an amount of its own that changes every frame and a colour of its own, all with one material. Neighbours use two pictures in turn, so nearly every sprite is a draw; 'one picture' has the same picture for all.",
+    "wrong": "Six sprites: a good shader, an unknown name, a wrong type, a good one replaced by a wrong one, a wrong one replaced by a good one, and none.",
+    "hud": "Eight effects in the 2D interface over a lit turning box of World3D.",
+    "pictures": "turn: 16 PNG files of 2048 x 2048, one shown at a time. cycle: the same, each loaded when shown and let go afterwards. big: six of 4096 x 4096, one shown at a time. all: 15 of 2048 x 2048 on the screen together."
+  },
+  "method": "The PC player and the phone stop the clock of the game at the same moment, within 3 ms. The game area of each screenshot is scaled to one size and split into 16 cells. The mean difference of a cell is in steps of 255; scaling and the font of the system are part of it. Frame rates and script times come from the game itself over 10 to 15 seconds each. Memory is the PSS of dumpsys meminfo.",
+  "programs": {
+    "count": 13,
+    "failed": 0,
+    "firstLaunchMs": 409,
+    "laterLaunchMs": 116,
+    "hudFirstLaunchMs": 301,
+    "note": "From the call that prepares them until all are ready. A later launch is faster, most likely because the driver keeps programs."
+  },
+  "differenceFromPcByCell": {
+    "library at 1.0, 1.6 and 2.3 seconds": [
+      0.7,
+      6.3
+    ],
+    "crowd": [
+      7.4,
+      9.4
+    ],
+    "wrong": [
+      0.0,
+      4.5
+    ],
+    "wrong, two replaced": [
+      0.0,
+      4.5
+    ],
+    "hud at 1.0 and 1.6 seconds": [
+      0.1,
+      3.7
+    ],
+    "note": "Lowest and highest cell. The sprites of the crowd are 48 pixels high, so scaling weighs more in it."
+  },
+  "framesASecond": {
+    "library on": [
+      60.3,
+      60.3
+    ],
+    "library off": 60.3,
+    "crowd without shaders": [
+      57.7,
+      57.6
+    ],
+    "crowd with shaders": [
+      50.3,
+      49.9
+    ],
+    "crowd with shaders before d4fd64456": [
+      40.8,
+      42.6
+    ],
+    "one picture without shaders": 60,
+    "one picture with shaders": 57.5,
+    "crowd with shaders at rest": 45.7,
+    "wrong": [
+      60.3,
+      60.2
+    ],
+    "hud on": 60.3,
+    "hud off": 60.3
+  },
+  "scriptMsMedian": {
+    "library on": [
+      4.99,
+      4.95
+    ],
+    "library off": 4.26,
+    "crowd without shaders": [
+      6.33,
+      7.19
+    ],
+    "crowd with shaders": [
+      8.99,
+      8.68
+    ],
+    "one picture with shaders": 8.59,
+    "hud on": 1.65,
+    "hud off": 1.36
+  },
+  "memoryMiB": {
+    "library": [
+      315,
+      375
+    ],
+    "crowd": 420,
+    "turn, 3 minutes": {
+      "lowest": 467,
+      "highest": 588
+    },
+    "cycle, 3 minutes": {
+      "lowest": 341,
+      "highest": 406
+    },
+    "big, 3 minutes": {
+      "lowest": 437,
+      "highest": 700
+    },
+    "all": {
+      "lowest": 488,
+      "highest": 550
+    },
+    "note": "It moves with the garbage of the scripts and shows no rise from the first to the last minute. The thermal status was 1 at the end of turn and during big and all."
+  },
+  "memoryWarnings": {
+    "RUNNING_CRITICAL in front": "Graphics memory of turn went from 276 to 180 MiB and of big from 211 to 147 MiB; the picture on the screen stayed right.",
+    "COMPLETE in the background": "PSS of all went from 162 to 139 MiB with no graphics memory left; all 15 pictures were right after the return."
+  },
+  "background": {
+    "library, hud": "Effects, pictures and the 3D scene were right after the return.",
+    "turn, cycle, big before 02b56ed61": "The screen stayed black after the return, with and without a memory warning, in the same process.",
+    "turn, cycle, big since": "Right after the return in all nine runs: without a warning, after RUNNING_CRITICAL and after COMPLETE.",
+    "ten returns of turn": {
+      "pssMiBAfterFirst": 501,
+      "pssMiBAfterTenth": 556,
+      "graphicsMiBAfterFirst": 337,
+      "graphicsMiBAfterTenth": 337
+    }
+  },
+  "wrongShaders": "Each wrong shader left its own sprite plain and told its line and column. A good shader replaced by a wrong one kept its effect; a wrong one replaced by a good one took it.",
+  "repairs": [
+    "A material inside a plain group ended the player with an index out of range.",
+    "A filter that reads its place in the object did not compile on Adreno: S2D_SLOT was undeclared.",
+    "A crowd that changes pictures set the whole program for each draw.",
+    "After the return a game that shows some of its pictures drew nothing."
+  ],
+  "notCovered": [
+    "Release packages.",
+    "Phones with less memory or another GPU.",
+    "More than ten minutes at a time.",
+    "HarmonyOS phones."
+  ]
+}
