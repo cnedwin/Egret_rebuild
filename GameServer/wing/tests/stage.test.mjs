@@ -35,6 +35,13 @@ test('the real Wing stage exposes a fixed project and no credentials or server m
     '/games-live/other/game.mjs', '/games-live/egs/egs-wing.mjs', '/games-live/egs/.wing/health.json']) {
     assert.equal((await fetch(stage.origin + route)).status, 404);
   }
+  // Wing's stage page loads this module at every start. If it were missing, the console would show an error.
+  assert.match(await (await fetch(entry)).text(), /await import\('\.\/runtime\/wing-shaders\.mjs'\)/);
+  const shaders = await fetch(stage.origin + '/runtime/wing-shaders.mjs');
+  assert.equal(shaders.status, 200);
+  assert.match(shaders.headers.get('content-type'), /^text\/javascript/);
+  // What only the workbench uses stays there.
+  assert.equal((await fetch(stage.origin + '/runtime/editor-preview-3d.mjs')).status, 404);
   await stage.dispose();
   await assert.rejects(fetch(entry));
 });
