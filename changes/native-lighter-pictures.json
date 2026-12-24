@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "A native player prepares the pictures of a 2D game in fewer steps",
+    "body": "The player of 2D games gives the soft edges of each picture their opacity for linear light when the picture is first shown. Without a compiler for scripts, as in an iOS app, that was most of the wait before a picture. The clear and the solid dots, which are most of a picture, now take two comparisons each. In JavaScriptCore without its compiler a picture of 512 by 512 dots with a few soft ones takes a fifth of the time. The dots are the same byte for byte."
+  },
+  "zh": {
+    "title": "原生播放器准备 2D 游戏的图片步骤更少",
+    "body": "图片第一次显示时，2D 游戏的播放器要把柔边换算成线性光下的不透明度。脚本没有即时编译时（例如 iOS 应用），图片显示前的等待大多花在这里。一张图里大多数点是全透明或不透明的，现在每个点只需比较两次。在关掉即时编译的 JavaScriptCore 里，一张 512×512、带少量柔边的图只用原来五分之一的时间。得到的像素逐字节相同。"
+  }
+}
