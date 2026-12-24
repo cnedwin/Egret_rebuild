@@ -21,7 +21,7 @@ import path from 'node:path';
 import { unzipSync } from 'fflate';
 import { heartbeat } from './build-jobs.mjs';
 import { readJsonOr } from './durable-file.mjs';
-import { ImportError, ledgerOf } from './egret5-import.mjs';
+import { ImportError, finishedWords, ledgerOf, openEntries } from './egret5-import.mjs';
 import { gatherSteps, STEPS_FOLDER } from './egret5-steps.mjs';
 import { removeTree } from './engine-versions.mjs';
 import { runGameTests } from './game-tests.mjs';
@@ -34,7 +34,7 @@ const IDLE_ROUNDS = 2;
 const SESSION_ROUNDS = 5;
 /** How many comparisons are listed, and how many keep their pictures. */
 const LISTED_REVIEWS = 20;
-const KEPT_REVIEWS = 4;
+const KEPT_REVIEWS = 2;
 /** What an agent is told and shown of a comparison. The rest is in its report. */
 const TOLD_CHARS = 9000;
 const SHOWN_SCREENS = 3;
@@ -201,7 +201,7 @@ export class Egret5Rewriter {
     this.say(
       record.projectId,
       [
-        `《${record.title}》重写完成：台账 ${ledger.entries} 条都有着落，和原作对照过 ${screens.same + screens.close + screens.explained} 个画面，没有玩家看得见的差别。`,
+        `《${record.title}》${finishedWords(ledger, record.reviews.at(-1))}`,
         ...(screens.explained + ledger.changed + ledger.dropped
           ? [
               `有意和原作不同的地方：画面 ${screens.explained} 个，台账里改动 ${ledger.changed} 条、去掉 ${ledger.dropped} 条。原因都写在对照报告和 design/ledger.json 里，请看一遍。`
@@ -213,11 +213,13 @@ export class Egret5Rewriter {
 
   /** Ends the rounds of a start before the game is finished, and says so where the creator looks. */
   #pause({ record, dir }, why) {
-    const { entries, open } = ledgerOf(dir) ?? { entries: 0, open: 0 },
-      last = record.reviews.at(-1),
-      all = `还没有重写完：台账 ${entries} 条里还有 ${open} 条没有着落；${
-        last?.compared ? `上次对照还有 ${last.open} 处不同` : '还没有比过画面'
-      }`;
+    const last = record.reviews.at(-1),
+      seen = !last?.compared
+        ? '还没有比过画面'
+        : last.open
+          ? `上次对照还有 ${last.open} 处不同`
+          : '对照过的画面没有看得见的差别',
+      all = `还没有重写完：${openEntries(ledgerOf(dir))}；${seen}`;
     record.rewrite.ended = why;
     this.say(record.projectId, `${all}。${why}\n\n在“更多 → 导入白鹭 5 项目”里看对照结果，也从那里接着写。`);
     throw Object.assign(new Error(`${all}。${why}`), { code: 'REWRITE_GOES_ON' });
@@ -285,6 +287,7 @@ export class Egret5Rewriter {
       const result = readJsonOr(path.join(out, 'review.json'), null);
       if (!result) throw new Error('对照没有留下结果。');
       work.ledger = result.ledger;
+      keepShown(result, out);
       return { name, out, result };
     };
     imports.at(record, 'review', pages ? '两边一起玩，逐屏对照' : '核对台账');
@@ -505,6 +508,15 @@ function further(before, now) {
   return (
     now.alike > before.alike || ['open', 'differs', 'types', 'tests', 'broken'].some(name => now[name] < before[name])
   );
+}
+
+/** Leaves the pictures the report shows. The tool takes each screen at three moments, to see what moves by itself. */
+function keepShown(result, out) {
+  const shown = new Set(
+    result.screens.list.flatMap(({ file, mark }) => [`old-${file}.png`, `new-${file}.png`, mark ?? ''])
+  );
+  for (const name of fs.readdirSync(out))
+    if (name.endsWith('.png') && !shown.has(name)) removeTree(path.join(out, name));
 }
 
 /** What the tool wrote of the screens and sounds, without the open entries of the ledger, which are told apart. */

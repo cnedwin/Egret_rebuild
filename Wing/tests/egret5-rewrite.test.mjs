@@ -205,7 +205,7 @@ const chatOf = async (ask, id) =>
 
 test('the agent works by the guide in the project, round by round, until the game is alike and all is settled', async t => {
   const served = await registry(t),
-    { app, ask, begin, settled, calls, asked } = await startImportingWing(t, {
+    { app, ask, begin, settled, calls, asked, home } = await startImportingWing(t, {
       served,
       turn: turns(
         t,
@@ -297,6 +297,16 @@ test('the agent works by the guide in the project, round by round, until the gam
   assert.equal(report.status, 200);
   assert.match(report.headers.get('content-security-policy'), /default-src 'none'.*sandbox/);
   assert.match(await report.text(), /<html lang="zh">/);
+  // Pictures of screens are large: Wing keeps those its reports show, of the last two comparisons.
+  const kept = path.join(home, 'imports', made.id);
+  assert.deepEqual(
+    fs.readdirSync(kept).filter(name => name.startsWith('review-')),
+    ['review-3', 'review-4']
+  );
+  assert.deepEqual(
+    fs.readdirSync(path.join(kept, 'review-4')).filter(name => name.endsWith('.png')),
+    ['diff-start.png', 'new-start.png', 'old-start.png']
+  );
   assert.match(await chatOf(ask, made.project.id), /重写完成.*改动 1 条/);
   const { body: opened } = await ask('/api/projects/' + made.project.id);
   assert.equal(opened.project.backupCount, 3, 'one of the import, one before the rewrite and one after it');

@@ -16,7 +16,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { heartbeat, onBuildStop } from './build-jobs.mjs';
+import { heartbeat, onBuildStop, watchBuildFolder } from './build-jobs.mjs';
 import { readJsonOr, writeJsonDurable } from './durable-file.mjs';
 import { ANY_PROJECT, checkEgret5, explained } from './egret5-check.mjs';
 import { removeTree, renameWithRetry } from './engine-versions.mjs';
@@ -357,13 +357,17 @@ export class Egret5Imports {
   }
 
   /** Runs a command of the tool for an import, in the import's own folder. */
-  command(record, tools, name, args, options) {
-    // Where Wing found no browser, the tool is named one that is not there, so that it does not look for its own.
-    const executable = this.browser() ?? path.join(this.folder(record.id), 'no-browser');
-    return this.run(tools, name, [...args, ...toolFlags(name, tools, executable)], {
-      cwd: this.folder(record.id),
-      ...options
-    });
+  async command(record, tools, name, args, options) {
+    const cwd = this.folder(record.id),
+      // Where Wing found no browser, the tool is named one that is not there, so that it does not look for its own.
+      executable = this.browser() ?? path.join(cwd, 'no-browser'),
+      // Comparing many screens takes minutes in which the tool says nothing. The files it writes show it at work.
+      unwatch = watchBuildFolder(cwd);
+    try {
+      return await this.run(tools, name, [...args, ...toolFlags(name, tools, executable)], { cwd, ...options });
+    } finally {
+      unwatch();
+    }
   }
 
   /**
@@ -682,6 +686,19 @@ function firstWords({ title, made, study, engineVersion }) {
   ].join('\n\n');
 }
 
+/** How many entries of a ledger (`ledgerOf`) are open, in words. */
+export function openEntries(ledger) {
+  return ledger
+    ? `台账 ${ledger.entries} 条里还有 ${ledger.open} 条没有着落`
+    : '台账 design/ledger.json 读不了，看不出写到哪里';
+}
+
+/** What a finished game is said to be: what was settled, and how many screens that rests on. */
+export function finishedWords(ledger, { screens }) {
+  const seen = screens.same + screens.close + screens.explained;
+  return `重写完成：台账 ${ledger.entries} 条都有着落，和原作对照过 ${seen} 个画面，没有玩家看得见的差别。`;
+}
+
 /** One sentence of how far an import is, which never says more than was done and checked. */
 function says(record, { dir, ledger, review, complete }) {
   const { state, step, projectId, study, error, problems } = record,
@@ -693,11 +710,11 @@ function says(record, { dir, ledger, review, complete }) {
     return `停在“${name}”，做好的部分都留着，可以接着做。`;
   }
   if (!dir) return '新工程已经不在工作区里。原来游戏的资料还在，可以再建一个。';
-  if (complete) return `重写完成：台账 ${ledger.entries} 条都有着落，和原作对照过，没有玩家看得见的差别。`;
+  if (complete) return finishedWords(ledger, review);
   const parts = [
     ledger?.open === 0
       ? '台账都填好了，但还不能算完成'
-      : `新工程能打开和修改，但游戏还没有重写完：台账 ${ledger?.entries ?? 0} 条里还有 ${ledger?.open ?? 0} 条没有着落`
+      : `新工程能打开和修改，但游戏还没有重写完：${openEntries(ledger)}`
   ];
   if (!study?.complete) parts.push('没有拍到原来的画面，还不能对照');
   else if (!review) parts.push('还没有和原作对照过');

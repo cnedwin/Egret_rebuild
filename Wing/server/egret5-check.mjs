@@ -257,6 +257,16 @@ export function checkEgret5(chosen, { classicEngine = '' } = {}) {
 /** The names a sentence of the tool lists after some words, as `Missing modules: a, b. …`. */
 const listed = (message, after) => new RegExp(`${after}: ([^.]+)`).exec(message)?.[1].replaceAll(', ', '、');
 
+/** What only a mini-game platform has, by the name a game calls it. */
+const PLATFORMS = new Map([
+  ['wx', '微信小游戏'],
+  ['qq', 'QQ 小游戏'],
+  ['tt', '抖音小游戏'],
+  ['ks', '快手小游戏'],
+  ['swan', '百度小游戏'],
+  ['my', '支付宝小游戏']
+]);
+
 /** What Egret Migrate said of a project, by its code, as `[what is wrong, what to do]`. */
 const SAID = {
   PORT_MODULES_MISSING: (message, chosen) => [
@@ -290,10 +300,19 @@ const SAID = {
     '浏览器没有启动起来。',
     '请确认装了 Edge、Chrome 或 Chromium，并且能打开；关掉占用很多内存的程序后再试一次。'
   ],
-  STUDY_NOT_BEGUN: () => [
-    '网页打开了，但游戏没有开始。',
-    '它可能在等登录、服务器或网址里的参数。Wing 运行原作时不联网，这样的游戏要先在原工程里改成不联网也能开始，再试一次。'
-  ],
+  STUDY_NOT_BEGUN: message => {
+    const [, thrown] = /It threw `([^`]+)`/.exec(message) ?? [],
+      [, name] = /ReferenceError: (\w+) is not defined/.exec(thrown ?? '') ?? [];
+    if (PLATFORMS.has(name))
+      return [
+        `网页打开了，但游戏没有开始：它要用 ${name}，${PLATFORMS.get(name)}里才有，浏览器里没有。`,
+        `在原工程里改成没有 ${name} 也能开始，再试一次；也可以先不要画面，照源码建工程。`
+      ];
+    return [
+      thrown ? `网页打开了，但游戏没有开始，报了错：${thrown}。` : '网页打开了，但游戏没有开始。',
+      '它可能在等登录、服务器或网址里的参数。Wing 运行原作时不联网，这样的游戏要先在原工程里改成不联网也能开始，再试一次；也可以先不要画面，照源码建工程。'
+    ];
+  },
   STUDY_SOURCE: () => ['这个文件夹不是白鹭 5 的工程。', '请重新选择。'],
   STUDY_OUTPUT: () => ['存放画面的文件夹已经在用。', '请再试一次。'],
   REWRITE_OUTPUT: () => ['新工程的位置已经有文件夹了。', '请再试一次。']

@@ -193,8 +193,10 @@ if (command === 'doctor') {
     status = !flags.steps.length ? 'not compared' : bad ? 'different' : count('close') ? 'close' : 'same',
     ledger = { status: open ? 'incomplete' : 'complete', units: UNITS.length, does: 1, unfinished };
   say(`Judging ${list.length} screens`);
+  // As the tool does, a screen is also kept a little later, which its report does not show.
   for (const { name } of list)
-    for (const kind of ['old', 'new', 'diff']) write(path.join(flags.out, `${kind}-${name}.png`), PIXEL);
+    for (const file of ['old', 'new', 'diff'].map(kind => `${kind}-${name}`).concat(`old-${name}_9`, `new-${name}_9`))
+      write(path.join(flags.out, `${file}.png`), PIXEL);
   const screens = Object.fromEntries(
     ['same', 'close', 'explained', 'different', 'missing'].map(one => [one, count(one)])
   );

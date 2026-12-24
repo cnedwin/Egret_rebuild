@@ -128,6 +128,17 @@ test('what the tool says is put into plain words, and kept beside them', () => {
   assert.match(words.help, /引擎的文件夹/);
   assert.equal(words.original, said.message);
   assert.match(explained(said, true).message, /选的引擎文件夹里都没有/);
+  // A game that never came up says what it threw, and what only a mini-game platform could give it.
+  const begun = thrown => ({
+    code: 'STUDY_NOT_BEGUN',
+    message: `The page opened, but no game came up in it. ${thrown}Often such a game lacks a login.`
+  });
+  assert.match(
+    explained(begun('It threw `ReferenceError: wx is not defined`. ')).message,
+    /它要用 wx，微信小游戏里才有/
+  );
+  assert.match(explained(begun('It threw `TypeError: x is null`. ')).message, /报了错：TypeError: x is null。/);
+  assert.equal(explained(begun('')).message, '网页打开了，但游戏没有开始。');
   // What Wing has no words for is passed on as it was said.
   assert.deepEqual(explained({ code: 'NEW_CODE', message: 'Something new.' }), {
     code: 'NEW_CODE',
