@@ -8637,6 +8637,7 @@ export async function wingPlay3d(options) {
     }
   });
 
+  rawGame.browser?.onScreenChange?.(ctrl.placeUiWidgets);
   ctrl.runtime.stepOne = stepOne;
   ctrl.runtime.semantics = playOptions.semantics ?? null;
   ctrl.runtime.semanticsProjection = projectSemantics(

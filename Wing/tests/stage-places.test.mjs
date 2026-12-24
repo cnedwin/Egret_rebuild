@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import * as sdk from '../vendor/egret2d/egret2d.mjs';
-import { wingPlay } from '../public/runtime/wing-sdk.mjs';
+import { wingPlay, wingPlay3d } from '../public/runtime/wing-sdk.mjs';
 import { decodePngToRgba } from '../server/atlas-baker.mjs';
 import { createWingServer } from '../server/index.mjs';
 
@@ -17,7 +17,7 @@ const host = () => ({ surface: {}, start() {}, stop() {}, async close() {}, setT
 const CORNER = { left: 30, top: 12 };
 
 /** A game of a design of 720 by 1280, or as said, that fits its width, or its height, to a page of a size. */
-async function play(t, { design = [720, 1280], page, fit = 'fixedWidth', layout = {}, setup }) {
+async function play(t, { design = [720, 1280], page, fit = 'fixedWidth', layout = {}, is3D = false, setup }) {
   const [width, height] = design;
   const before = ['window', '__WING_STANDALONE_EGRET__', 'Egret'].map(name => [name, globalThis[name]]);
   const engine = await sdk.createEngine({ host: host() });
@@ -76,22 +76,25 @@ async function play(t, { design = [720, 1280], page, fit = 'fixedWidth', layout 
       }
     }
   };
+  const start = async given => {
+    options = given;
+    await given.setup(game);
+    return game;
+  };
   globalThis.window = {
     location: { search: '' },
     addEventListener() {},
     parent: { postMessage() {} },
-    __WING_INLINE_BOOT__: { tuning: {}, slots: {}, tables: {}, layout }
+    __WING_INLINE_BOOT__: { tuning: {}, slots: {}, tables: {}, layout },
+    ...(is3D && { __WING_STANDALONE_EGRET__: true, Egret: { play3d: start } })
   };
   globalThis.__WING_STANDALONE_EGRET__ = true;
-  globalThis.Egret = {
-    async play(given) {
-      options = given;
-      await given.setup(game);
-      return game;
-    }
-  };
+  globalThis.Egret = { play: start };
   let wing;
-  await wingPlay({ width, height, fit, setup: (game, given) => setup(game, (wing = given)) });
+  await (is3D ? wingPlay3d : wingPlay)({
+    ...{ width, height, fit },
+    setup: (game, given) => setup(game, (wing = given))
+  });
   const controller = globalThis.window.__wingController;
   return {
     ...{ controller, game, wing, resize },
@@ -325,6 +328,20 @@ test('a widget docks to an edge of the page, and one put beside the design stays
   });
   // The page shows the design from 100 units in.
   assert.deepEqual([narrow.box('docked').props.x, narrow.box('docked').props.y], [100 + 20 + 70, 720 - 18 - 22]);
+});
+
+// Break caught: a phone turned in a 3D game, whose widgets stayed where they had been on the screen before.
+test('a docked widget of a 3D game follows the edge of the page as the page changes its shape', async t => {
+  const game = await play(t, {
+    ...{ design: [960, 540], page: [960, 540], fit: 'fixedHeight', is3D: true, setup() {} },
+    layout: {
+      uiWidgets: [{ kind: 'scale9-btn', width: 140, height: 44, text: 'Bag', id: 'docked', anchor: 'bottom-right-safe' }]
+    }
+  });
+  const place = () => [game.box('docked').props.x, game.box('docked').props.y];
+  assert.deepEqual(place(), [960 - 20 - 70, 540 - 18 - 22]);
+  game.resize(1200, 540);
+  assert.deepEqual(place(), [1080 - 20 - 70, 540 - 18 - 22], 'the page shows 120 units more at each side');
 });
 
 const noSkins = !sdk.createSkinUi && 'The engine that Wing ships has no interfaces that wear skins yet';
