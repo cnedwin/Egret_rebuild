@@ -10,7 +10,7 @@ import { buildRsdk, rsdkTools } from './rsdk-build.mjs';
 import { androidTools, buildAndroid } from './mobile/android.mjs';
 import { publishIosEvidence } from './mobile/ios-evidence.mjs';
 import { assetSummary } from './mobile/ios-asset-packs.mjs';
-import { iosTools, buildIos } from './mobile/ios.mjs';
+import { iosTools, missingIosProfile, buildIos } from './mobile/ios.mjs';
 import { harmonyosTools, buildHarmonyos } from './mobile/harmonyos.mjs';
 import { buildPc, pcDoctor } from './pc-build.mjs';
 
@@ -279,11 +279,14 @@ async function buildFrozen(
   if (missing.length) throw Object.assign(new Error(missing.join(' ')), { diagnostics });
   if (fs.existsSync(out)) throw new Error('输出目录已存在，请指定新目录');
   const { entries, receipt, directDir } = await releaseProject(options, target, runtime, env);
+  // A store takes no example identifier. An IPA for the devices of the developer has the one of a local profile.
   if (
-    ['release-apk', 'aab', 'ipa', 'archive', 'app-store', 'signed-hap'].includes(format) &&
+    ['release-apk', 'aab', 'archive', 'app-store', 'signed-hap'].includes(format) &&
     receipt.appId.startsWith('org.example.')
   )
     throw new Error('请先在上架信息中保存正式应用标识');
+  const unsigned = target === 'ios' && format === 'ipa' && missingIosProfile({ appId: receipt.appId, env });
+  if (unsigned) throw new Error(unsigned);
   if (confirm) await confirm(receipt, format, target === 'ios' && runtime === 'native' && assetSummary(entries));
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-build-'));
   const cwd = path.join(temp, 'game');

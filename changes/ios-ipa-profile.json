@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Wing builds an IPA with the profile that the Mac has, and says early when there is none",
+    "body": "`egret-wing mobile build ios --format ipa` refused every application ID that begins with `org.example`, also one for which the Mac has a certificate and a provisioning profile, as those of a free personal team often do. Such an ID now makes an IPA for the developer's own devices. Packages for a store still need an ID of your own.\n\nA missing profile was found only by Xcode, after minutes of building, and the message named four things to check. Wing now looks for a development profile for the ID and the team before it builds. Where there is none, or only an expired one, it says at once how to get one with Xcode, and names the IDs that this Mac has profiles for. It still changes nothing in your Apple developer account."
+  },
+  "zh": {
+    "title": "Wing 用本机已有的描述文件打 IPA，缺少时提前说明",
+    "body": "以前，`egret-wing mobile build ios --format ipa` 拒绝所有以 `org.example` 开头的应用标识，即使本机已经有对应的证书和描述文件；免费的个人团队常常就是这样。现在，这样的标识可以打出供开发者自己设备使用的 IPA。上架用的包仍然需要自己的正式标识。\n\n以前缺少描述文件要等 Xcode 编译几分钟后才会发现，报错只列出四样需要检查的东西。现在 Wing 在构建之前先查找与应用标识和团队匹配的开发描述文件；没有或已经到期时，立刻说明怎样用 Xcode 生成，并列出本机已有描述文件的标识。Wing 仍然不会改动你的 Apple 开发者账号。"
+  }
+}
