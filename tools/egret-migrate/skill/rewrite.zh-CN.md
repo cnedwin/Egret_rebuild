@@ -466,6 +466,7 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | `ByteArray` | `const view = new DataView(buffer)`、`view.getInt32(0)`，和以前一样高位字节在前。`readUTF()`：`getUint16(at)` 是后面的字节数，这些字节用 `new TextDecoder().decode(bytes)` 解开 |
 | `egret.XML.parse(text)` | `new DOMParser().parseFromString(text, 'text/xml')`。小游戏和原生安装包里没有它，XML 要事先转成 JSON |
 | `Capabilities.language`、`os`、`runtimeType` | `navigator.language`、`/Android/.test(navigator.userAgent)`（安装包里写着 Android、iOS、HarmonyOS 或 Desktop）、`'wx' in window` |
+| `DeviceOrientation`、`Motion`、`Geolocation` | `window.addEventListener('deviceorientation', ({ beta, gamma }) => {})`、`window.addEventListener('devicemotion', event => {})`、`navigator.geolocation.watchPosition(({ coords }) => {}, error => {})`。小游戏和原生安装包里写法相同。电脑没有这几样，iPad 没有 `navigator.vibrate`：用之前先判断，例如 `navigator.vibrate?.(60)`，并给游戏留一条别的路 |
 | `Point.distance(a, b)`、`Rectangle` | `Math.hypot(a.x - b.x, a.y - b.y)`、普通对象 |
 | `egret.getDefinitionByName(name)`、`getQualifiedClassName(view)` | `const VIEWS = { BattleView: openBattle }`，再 `VIEWS[name]()`；`view.name = 'BattleView'` |
 | `egret.getOption('seed')` | `new URLSearchParams(location.search).get('seed')` |
