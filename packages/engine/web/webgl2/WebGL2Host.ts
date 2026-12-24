@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { AwakeWait } from '../shared/awakeWait.js';
+import { AwakeWait, HELD_DEVICE_MS } from '../shared/awakeWait.js';
 import { deferred } from '../shared/sharedHostDeferred.js';
 import { SharedLayerLedger2D } from '../shared/sharedLayerLedger2D.js';
 import type { SharedLayerSlot2D, SharedLayerWrite2D } from '../shared/sharedLayerLedger2D.js';
@@ -1355,6 +1355,12 @@ class SharedGLHost implements SharedLayerWebGL2Host {
           },
           schedule: (run, delayMs) => void schedule(run, delayMs),
           now: clock,
+          watch: (isDone, over) =>
+            new AwakeWait(this.surface, HELD_DEVICE_MS, clock).watch(
+              (run, delayMs) => void schedule(run, delayMs),
+              isDone,
+              over
+            ),
           settle: () => void this.settle(this.native!, false),
           shortOfCopies: cause => this.reportFrame('FRAME_SHADER_BUDGET', cause, null)
         });

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "en": {
+    "title": "A context that is lost twice in a row no longer turns off a shader that did nothing wrong",
+    "body": "The backends turn off a custom 2D shader that loses the graphics device, so that a loop without an end does not take the game down again and again. They took a shader for the cause as soon as its first frame was on the device when the context went. A browser may take the context twice in a row for reasons of its own, and the shader that was just being drawn again then stayed off until the page was loaded anew. Now one loss is enough only when that frame had held the device for a second and a half. Otherwise it takes two losses with no first frame done in between. Programs that were being compiled follow the same rule. This applies to WebGL2 and WebGPU."
+  },
+  "zh": {
+    "title": "接连丢两次上下文，不会再停用没有问题的着色器",
+    "body": "自定义 2D 着色器如果让显卡丢失，后端会停用它，免得停不下来的循环让游戏一次次中断。以前只要上下文丢失时正好有一个着色器在画第一帧，就认定是它造成的。浏览器会因为自己的原因接连收走两次上下文，正在重新绘制的着色器就会被一直停用，要重新加载页面才恢复。现在只有这一帧占住显卡满一秒半，才丢一次就停用；否则要丢两次，而且中间第一帧一直没有画完。正在编译的程序也按这个规则处理。WebGL2 和 WebGPU 都是这样。"
+  }
+}

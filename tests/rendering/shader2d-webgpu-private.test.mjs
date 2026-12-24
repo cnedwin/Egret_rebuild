@@ -58,14 +58,21 @@ function device() {
   };
 }
 const DRAW = { material: { blend: 'normal' }, solid: false };
-/** Programs on a device, with a clock the test moves. */
+/** Programs on a device, with a clock the test moves and a device that has held what it has as long as the test says. */
 async function programsOf(...shaders) {
   const clock = { now: 0 },
-    programs = new WebGPUShaderPrograms2D({}, true, () => clock.now);
+    watched = [],
+    hold = () => watched.splice(0).forEach(([isDone, over]) => isDone() || over()),
+    programs = new WebGPUShaderPrograms2D(
+      {},
+      true,
+      () => clock.now,
+      (...one) => watched.push(one)
+    );
   programs.attach(device());
   for (const one of shaders) programs.admit(one, DRAW);
   await settle();
-  return { programs, clock };
+  return { programs, clock, hold };
 }
 
 test('the modules of every way to draw a shader have no word WGSL reserves, and begin with the text of the author', () => {
@@ -140,7 +147,12 @@ test('a lost device compiles its programs again, and prepare waits across the lo
 
 test('what a device that is gone answers late takes nothing from the next one', async () => {
   const one = shader('one', { usesScreen: true }),
-    programs = new WebGPUShaderPrograms2D({}, true, () => 0),
+    programs = new WebGPUShaderPrograms2D(
+      {},
+      true,
+      () => 0,
+      () => {}
+    ),
     slow = device();
   let answer;
   slow.pipeline = () => new Promise(resolve => (answer = resolve));
@@ -161,14 +173,15 @@ test('what a device that is gone answers late takes nothing from the next one', 
   programs.close();
 });
 
-test('a shader whose first frame loses the device is off; the others go on', async () => {
+test('a shader whose first frame holds the device and loses it is off; the others go on', async () => {
   const good = shader('good'),
     bad = shader('bad'),
-    { programs, clock } = await programsOf(good, bad);
+    { programs, clock, hold } = await programsOf(good, bad);
   programs.drew([good], Promise.resolve());
   await settle();
   clock.now = 9000;
   programs.drew([good, bad], new Promise(() => {}));
+  hold();
   programs.detach(true);
   programs.attach(device());
   await settle();
@@ -181,8 +194,9 @@ test('a shader whose first frame loses the device is off; the others go on', asy
 test('of several that may have lost the device, each is tried alone until the one is found', async () => {
   const good = shader('good'),
     bad = shader('bad'),
-    { programs } = await programsOf(good, bad);
+    { programs, hold } = await programsOf(good, bad);
   programs.drew([good, bad], new Promise(() => {}));
+  hold();
   programs.detach(true);
   programs.attach(device());
   await settle();
@@ -193,6 +207,7 @@ test('of several that may have lost the device, each is tried alone until the on
   programs.begin();
   assert.deepEqual([programs.admit(good, DRAW), programs.admit(bad, DRAW)], [true, true]);
   programs.drew([good, bad], new Promise(() => {}));
+  hold();
   programs.detach(true);
   programs.attach(device());
   await settle();
@@ -200,6 +215,54 @@ test('of several that may have lost the device, each is tried alone until the on
   assert.equal(programs.admit(bad, DRAW), false);
   assert.equal(bad.heard.at(-1).stage, 'device');
   assert.ok(good.heard.every(word => word === 'compiled'));
+  programs.close();
+});
+
+// Break caught: a device that went twice in a row turned off for good a shader that was just drawn again.
+test('a shader that was just drawn again when the device went once more stays on, unless that happens twice', async () => {
+  const both = [shader('one'), shader('two')],
+    { programs, clock } = await programsOf(...both);
+  const lose = async () => {
+    programs.detach(true);
+    programs.attach(device());
+    await settle();
+  };
+  /** Draws what may be drawn in a frame, which the device then has or is done with. */
+  const draw = async done => {
+    programs.begin();
+    const drawn = both.filter(one => programs.admit(one, DRAW));
+    programs.drew(drawn, done);
+    await settle();
+    return drawn.length;
+  };
+  for (let round = 0; round < 3; round++) {
+    await draw(Promise.resolve());
+    await draw(Promise.resolve());
+    assert.equal(await draw(Promise.resolve()), 2, 'both, after each was drawn alone');
+    // Right after both were drawn, and again while the first of them is.
+    await lose();
+    assert.equal(await draw(new Promise(() => {})), 1);
+    await lose();
+    assert.equal(programs.status().refused, 0);
+    clock.now += 100;
+  }
+  // Without a frame that was done in between it is the same one again.
+  assert.equal(await draw(new Promise(() => {})), 1);
+  await lose();
+  assert.deepEqual([programs.status().refused, both[0].heard.at(-1).stage], [1, 'device']);
+  assert.ok(both[1].heard.every(word => word === 'compiled'));
+  programs.close();
+});
+
+test('a frame that failed says nothing of the device a while later', async () => {
+  const one = shader('one'),
+    { programs, clock, hold } = await programsOf(one);
+  programs.drew([one], Promise.reject(Error('refused')));
+  await settle();
+  hold();
+  clock.now = 60000;
+  programs.detach(true);
+  assert.equal(programs.status().refused, 0);
   programs.close();
 });
 

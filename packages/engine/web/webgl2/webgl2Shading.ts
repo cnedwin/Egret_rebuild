@@ -59,6 +59,8 @@ export interface ShadingHost {
   whenReady(): Promise<void>;
   schedule(run: () => void, delayMs: number): void;
   now(): number;
+  /** Calls `over` when the device has had something as long as only a loop without an end takes, unless `isDone` then. */
+  watch(isDone: () => boolean, over: () => void): void;
   /** Asks for the errors of frames that have not asked, so that they are not taken for those of a program. */
   settle(): void;
   /** A frame needed more copies of the screen than there are: told once. */
@@ -68,8 +70,11 @@ interface Variant {
   readonly entry: ShaderEntry;
   readonly kind: ShaderDrawKind;
   state: 'waiting' | 'ready';
-  /** Contexts lost while the driver had it, since it was last compiled. */
+  /** Contexts lost while the driver had it, since it was last compiled, and whether in one it had no other. */
   jams: number;
+  alone: boolean;
+  /** Whether the driver has it again after such a loss, so long that it may never be done. */
+  held: boolean;
   program: WebGLProgram | undefined;
   owner: GLNativeOwner | undefined;
   readonly places: Map<string, WebGLUniformLocation | null>;
@@ -87,6 +92,10 @@ export interface ShaderEntry {
   finished: number | undefined;
   /** Contexts lost while its first frame was on the device, or right after it. */
   strikes: number;
+  /** Whether the device has its first frame so long that a loop in it may have no end. */
+  held: boolean;
+  /** Where its first frame was when a context was lost that it alone may have been lost by. */
+  doubt: 'drawing' | 'drawn' | undefined;
 }
 interface Screen {
   readonly owner: GLNativeOwner;
@@ -223,26 +232,38 @@ export class SharedWebGL2Shading {
             ? []
             : entries.filter(({ finished }) => finished !== undefined && now - finished < SUSPECT_MS)
       );
-    // Other work may lose a context while one program compiles, so that one is off only when it happens to it again.
+    // A browser also takes contexts for reasons of its own, twice in a row at times, while one program compiles or draws
+    // for the first time. That one is off when it held the device as a loop without an end does, or when it is the only
+    // one it can be for the second time.
     const [stuck] = jammed;
-    if (unfinished.length === 0 && jammed.length === 1 && stuck!.jams > 1)
-      this.#refuse(stuck!.entry, {
-        stage: 'device',
-        target: 'glsl',
-        log: 'The graphics device was lost each time this shader was compiled. The shader is off on this Host.'
-      });
+    if (unfinished.length === 0 && jammed.length === 1) {
+      if (stuck!.jams > 1 && (stuck!.held || stuck!.alone))
+        this.#refuse(stuck!.entry, {
+          stage: 'device',
+          target: 'glsl',
+          log: 'The graphics device was lost each time this shader was compiled. The shader is off on this Host.'
+        });
+      stuck!.alone = true;
+    }
     for (const entry of this.#entries.values()) {
       if (suspects.has(entry)) {
         entry.strikes++;
-        if (suspects.size === 1 && ((unfinished.length === 1 && jammed.length === 0) || entry.strikes > 1))
-          this.#refuse(entry, {
-            stage: 'device',
-            target: 'glsl',
-            log: 'The graphics device was lost while it drew with this shader for the first time. The shader is off on this Host; look for a loop that is too long.'
-          });
-      } else if (entry.finished !== undefined) entry.strikes = 0;
+        if (suspects.size === 1) {
+          if ((entry.held && unfinished.length === 1 && jammed.length === 0) || entry.doubt !== undefined)
+            this.#refuse(entry, {
+              stage: 'device',
+              target: 'glsl',
+              log: 'The graphics device was lost while it drew with this shader for the first time. The shader is off on this Host; look for a loop that is too long.'
+            });
+          entry.doubt = unfinished.length === 1 ? 'drawing' : 'drawn';
+        }
+      } else if (entry.finished !== undefined) {
+        entry.strikes = 0;
+        entry.doubt = undefined;
+      }
       entry.flying = 0;
       entry.finished = undefined;
+      entry.held = false;
       for (const variant of entry.variants.values()) {
         variant.program = undefined;
         variant.owner = undefined;
@@ -288,7 +309,9 @@ export class SharedWebGL2Shading {
         used: this.#frame,
         flying: 0,
         finished: undefined,
-        strikes: 0
+        strikes: 0,
+        held: false,
+        doubt: undefined
       };
       this.#entries.set(shader.id, entry);
     }
@@ -304,7 +327,17 @@ export class SharedWebGL2Shading {
   #want(entry: ShaderEntry, kind: ShaderDrawKind): Variant {
     let variant = entry.variants.get(kind);
     if (variant === undefined) {
-      variant = { entry, kind, state: 'waiting', jams: 0, program: undefined, owner: undefined, places: new Map() };
+      variant = {
+        entry,
+        kind,
+        state: 'waiting',
+        jams: 0,
+        alone: false,
+        held: false,
+        program: undefined,
+        owner: undefined,
+        places: new Map()
+      };
       entry.variants.set(kind, variant);
       this.#queue.push(variant);
       this.#run();
@@ -571,6 +604,13 @@ export class SharedWebGL2Shading {
       program = sent.program.value as WebGLProgram;
     // Before the driver sees any of it, so that a context lost by it is known to be.
     this.#sent.push(sent);
+    if (variant !== undefined && variant.jams > 0) {
+      variant.held = false;
+      this.#host.watch(
+        () => !this.#sent.includes(sent),
+        () => (variant.held = true)
+      );
+    }
     for (const [owner, source] of [
       [sent.vertex, vertex],
       [sent.fragment, fragment]
@@ -663,6 +703,7 @@ export class SharedWebGL2Shading {
         variant.program = one.program.value as WebGLProgram;
         variant.state = 'ready';
         variant.jams = 0;
+        variant.alone = false;
         entry.told.add(entry.shader);
         entry.shader.compiled(this.#host.host);
       }
@@ -986,7 +1027,11 @@ export class SharedWebGL2Shading {
     };
     if (!record.drawn.has(entry)) {
       record.drawn.add(entry);
-      entry.flying++;
+      if (entry.flying++ === 0 && entry.finished === undefined)
+        this.#host.watch(
+          () => this.#native !== native || entry.finished !== undefined || entry.flying === 0,
+          () => (entry.held = true)
+        );
     }
     gl.useProgram(program);
     gl.bindBufferRange(gl.UNIFORM_BUFFER, 2, table, shading!.offsets[call.span]!, SHARED_SHADER_WINDOW_BYTES_2D);
@@ -1032,6 +1077,8 @@ export class SharedWebGL2Shading {
       entry.flying = Math.max(0, entry.flying - 1);
       if (!whole || entry.finished !== undefined) continue;
       entry.finished = this.#host.now();
+      // The same frame is done this time, so the context was not lost by it before.
+      if (entry.doubt === 'drawing') entry.doubt = undefined;
       // The next of those a context may have been lost by can be tried: a game that draws on demand has to draw for it.
       if (entry.strikes > 0)
         for (const other of this.#entries.values())
