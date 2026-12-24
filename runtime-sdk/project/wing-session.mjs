@@ -241,7 +241,7 @@ async function run(host, services, {width,height,mode,background = 0,start}, wor
   // The canvases that the game paints on measure words as its labels do.
   const measureText = hostPorts.measureText = wingMeasureText(services.raster,density);
   const textInputs = wingTextInputs({stage:services.engine.stage,scope:services.views.scope,pointer,createAtlasLabel,measureText,
-    graphemes:services.raster.graphemes,keys:desk,report,
+    graphemes:services.raster.graphemes,keys:desk,typing:desk ? host.typing : undefined,report,
     editText:host.sharedGameCapabilities?.includes('host.textEditor') ? services.editText : undefined});
 
   let shape = '';

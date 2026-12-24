@@ -23,6 +23,25 @@ function textDensity(bridge) {
 }
 
 /**
+ * What is typed with besides the keys, where the host has it: the clipboard of the computer and its input method.
+ * `compose` gives the text field of the game what the input method does, and is false where nothing is typed.
+ */
+function typingOf(bridge) {
+  if (version(bridge, 'textInputVersion') < 1) return undefined;
+  let listener;
+  return {
+    typing: Object.freeze({
+      command: bridge.commandKey(),
+      read: () => bridge.clipboardRead(),
+      write: text => bridge.clipboardWrite(text),
+      show: (id, {x, y, width, height} = {x: 0, y: 0, width: 0, height: 0}) => bridge.textInput(id, x, y, width, height),
+      observe(next) { listener = next; }
+    }),
+    compose: (id, kind, text, from, to) => listener?.(id, kind, text, from, to) === true
+  };
+}
+
+/**
  * The World3D features the Rust renderer reports, named as on iOS. The host
  * reports version 0 on a back end that cannot read storage buffers in vertex
  * shaders (the GL compatibility tier), and then no 3D game is admitted.
@@ -79,6 +98,7 @@ export function createDesktopScene(bridge, openGame) {
     hostTake(id) { return network.bridge.hostTake(id); }
   }) : bridge;
   const world = worldOptions(bridge);
+  const {typing, compose} = typingOf(bridge) ?? {};
   // The stage as the game has it, once it is open.
   let stage;
   const shared = [...(world.sharedGameCapabilities ?? []), ...(network ? ['network'] : [])];
@@ -95,7 +115,7 @@ export function createDesktopScene(bridge, openGame) {
     // Game text is drawn at `textDensity`, which a supersampled stage raises above two.
     return openGame(withSharedGameMedia(host, {keyboardAndMouse: true, ...(text && {text}), ...(images && {images}),
       ...(raster && {raster}), ...(density !== 2 && {textDensity: density}),
-      ...(typeof bridge.setCursor === 'function' && {setCursor: name => bridge.setCursor(name)})}));
+      ...(typeof bridge.setCursor === 'function' && {setCursor: name => bridge.setCursor(name)}), ...(typing && {typing})}));
   }, 'Desktop', {
     advanced2D: true,
     alphaMask: version(bridge, 'projectMaskVersion') >= 1,
@@ -103,7 +123,7 @@ export function createDesktopScene(bridge, openGame) {
     spineTintScreen: frameVersion >= 8 && version(bridge, 'projectTintVersion') >= 1,
     ...world, ...(shared.length && {sharedGameCapabilities: shared})
   });
-  const desktop = {...scene, gamepads,
+  const desktop = {...scene, gamepads, ...(compose && {compose}),
     async start() { return stage = await scene.start(); },
     /** The mouse, in pixels of the `width` and `height` that the stage has in the window. `held` has a bit for each modifier. */
     pointer: (type, x, y, width, height, button, buttons, held) =>

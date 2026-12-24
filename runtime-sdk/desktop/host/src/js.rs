@@ -4,10 +4,12 @@
 //! runtime-sdk/project scene runs unchanged.
 use crate::assets::Assets;
 use crate::audio::Audio;
+use crate::clipboard::Clipboard;
 use crate::images;
 use crate::render2d::Renderer2D;
 use crate::save::SaveStore;
 use crate::text::TextRaster;
+use crate::typing::Field;
 use std::cell::RefCell;
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
@@ -63,6 +65,9 @@ pub struct HostState {
     /// and whether the window has yet to show it.
     pub cursor: Option<String>,
     pub cursor_asked: bool,
+    /// The text field that the input method of the system types in, or none.
+    pub field: Option<Field>,
+    pub clipboard: Clipboard,
 }
 
 impl HostState {
@@ -73,7 +78,8 @@ impl HostState {
             start: Instant::now(), timers: BinaryHeap::new(), timer_generation: HashMap::new(), timer_sequence: 0,
             ready: None, failure: None, closed: None, renderer: None, assets, save, audio: Audio::new(inline_audio),
             text: TextRaster::new(), diagnostics, logs: Vec::new(), virtual_ms: None, text_density: 2.0, world3d: false,
-            network: None, network_wake: false, cursor: None, cursor_asked: false,
+            network: None, network_wake: false, cursor: None, cursor_asked: false, field: None,
+            clipboard: Clipboard::own(None),
         }
     }
     pub fn now_ms(&self) -> f64 {
@@ -318,6 +324,33 @@ fn bridge_set_cursor(scope: &mut v8::PinScope, args: v8::FunctionCallbackArgumen
     let mut state = state.borrow_mut();
     state.cursor = Some(name);
     state.cursor_asked = true;
+}
+
+fn bridge_text_input_version(_scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    rv.set_uint32(1);
+}
+/// The modifier of the shortcuts of this system, as a key event names it.
+fn bridge_command_key(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    rv.set(js_string(scope, if cfg!(target_os = "macos") { "metaKey" } else { "ctrlKey" }));
+}
+/// The text field that is typed in and the place of its caret, or with 0 none.
+fn bridge_text_input(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, _rv: v8::ReturnValue) {
+    let id = integer(scope, &args, 0).and_then(|id| i32::try_from(id).ok()).filter(|id| *id > 0);
+    let mut side = |index| number(scope, &args, index);
+    let field = id.zip(side(1)).zip(side(2)).zip(side(3)).zip(side(4))
+        .map(|((((id, x), y), width), height)| Field { id, x, y, width, height });
+    shared(scope).borrow_mut().field = field;
+}
+fn bridge_clipboard_read(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let text = shared(scope).borrow_mut().clipboard.read();
+    if let Some(text) = text {
+        rv.set(js_string(scope, &text));
+    }
+}
+fn bridge_clipboard_write(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let text = string(scope, &args, 0);
+    let is_written = text.is_some_and(|text| shared(scope).borrow_mut().clipboard.write(&text));
+    rv.set_bool(is_written);
 }
 
 fn bridge_network_version(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
@@ -681,6 +714,9 @@ impl Runtime {
                 "textGraphemeEnds" => bridge_grapheme_ends, "textDensity" => bridge_text_density,
                 "networkVersion" => bridge_network_version, "networkWake" => bridge_network_wake,
                 "networkClose" => bridge_network_close, "setCursor" => bridge_set_cursor,
+                "textInputVersion" => bridge_text_input_version, "textInput" => bridge_text_input,
+                "commandKey" => bridge_command_key, "clipboardRead" => bridge_clipboard_read,
+                "clipboardWrite" => bridge_clipboard_write,
             );
             let diagnostics = v8::Boolean::new(scope, state.borrow().diagnostics);
             set_property(scope, bridge, "diagnostics", diagnostics.into());

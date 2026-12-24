@@ -155,3 +155,158 @@ test('the mouse has the shape that the game gives its canvas or its page', async
   await view.frame();
   assert.deepEqual(shapes(), ['pointer', 'auto']);
 });
+
+/** A computer to type at: its input method, its clipboard, and the modifier of its shortcuts. */
+function typist(command = 'metaKey') {
+  const kept = {text: undefined, field: undefined};
+  return {kept, bridge: {
+    textInputVersion: () => 1, commandKey: () => command,
+    clipboardRead: () => kept.text, clipboardWrite(text) { kept.text = text; return true; },
+    textInput(id, x, y, width, height) { kept.field = id === 0 ? undefined : {id, x, y, width, height}; }
+  }};
+}
+const KEYS = {Meta: 'metaKey', Control: 'ctrlKey', Shift: 'shiftKey', Alt: 'altKey'};
+/** Presses keys and lets them go: `Meta+a`, or the text on one key, or its name. */
+const presses = scene => (...keys) => keys.map(key => {
+  const parts = key.split('+'), last = parts.pop();
+  const sample = {code: /^[a-z]$/i.test(last) ? 'Key' + last.toUpperCase() : last, key: last, shiftKey: false, ctrlKey: false,
+    altKey: false, metaKey: false, repeat: false, ...Object.fromEntries(parts.map(part => [KEYS[part], true]))};
+  const taken = scene.keyEvent('down', sample);
+  scene.keyEvent('up', sample);
+  return taken;
+}).every(Boolean);
+
+test('an input method types in the field on the stage, and is told where the caret is', async () => {
+  const {kept, bridge} = typist(), told = [];
+  let input;
+  await using view = await open(async ({play, egret}) => {
+    await play({...design, setup() { input = egret.createBrowserTextInput(); }});
+  }, {bridge});
+  const {scene} = view, press = presses(scene);
+  const changes = () => told.splice(0).map(({value, composing}) => composing ? value + '...' : value);
+  const request = {x: 40, y: 50, width: 200, height: 30, fontSize: 20, maxLength: 6, value: 'ab',
+    onChange: change => told.push(change), onCommit: value => told.push({value: 'commit ' + value}), onCancel: () => told.push({value: 'cancel'})};
+  await view.frame();
+  assert.equal(kept.field, undefined);
+  input.open(request);
+  await view.frame();
+  // Two letters of ten units, in the middle of a field that is ten units higher than they are.
+  const {id} = kept.field;
+  assert.deepEqual(kept.field, {id, x: 60, y: 55, width: 1, height: 20});
+  assert.equal(scene.compose(id, 'held', 'ni', 2, 2), true);
+  assert.deepEqual(input.getSnapshot(), {state: 'open', value: 'abni', composing: true});
+  // Its keys are its own meanwhile, and the place where it began is the one that its window stays at.
+  assert.equal(press('q', 'Backspace', 'Enter', 'Escape', 'Meta+a'), true);
+  scene.compose(id, 'held', 'nihaoma', 2, 7);
+  await view.frame();
+  assert.deepEqual(kept.field, {id, x: 60, y: 55, width: 1, height: 20});
+  assert.equal(scene.compose(id, 'typed', '你好吗啊呀', 0, 0), true);
+  assert.deepEqual(input.getSnapshot(), {state: 'open', value: 'ab你好吗啊', composing: false});
+  assert.deepEqual(changes(), ['abni...', 'abnihaoma...', 'ab你好吗啊']);
+  press('Backspace', 'ArrowLeft', 'ArrowLeft');
+  assert.deepEqual(changes(), ['ab你好吗']);
+  // Words that are given up leave the others as they were, and the caret among them.
+  scene.compose(id, 'held', 'x', 1, 1);
+  scene.compose(id, 'held', '', 0, 0);
+  press('c');
+  assert.deepEqual(changes(), ['ab你x好吗...', 'ab你好吗', 'ab你c好吗']);
+  // Punctuation is typed without being held. A press in the field leaves what is held, and the method begins anew.
+  press('Meta+a');
+  scene.compose(id, 'typed', '，', 0, 0);
+  scene.compose(id, 'held', 'hao', 3, 3);
+  scene.touch('down', 1, 44, 60, 400, 300);
+  scene.touch('up', 1, 44, 60, 400, 300);
+  assert.deepEqual(changes(), ['，', '，hao...', '，hao']);
+  assert.equal(scene.compose(id, 'typed', '好', 0, 0), false);
+  await view.frame();
+  assert.notEqual(kept.field.id, id);
+  assert.equal(kept.field.x, 40);
+  assert.equal(scene.compose(kept.field.id, 'held', 'wo', 2, 2), true);
+  // A field that ends has what is held as well, as much of it as there is room for.
+  scene.compose(kept.field.id, 'held', 'women', 5, 5);
+  scene.touch('down', 1, 300, 200, 400, 300);
+  scene.touch('up', 1, 300, 200, 400, 300);
+  assert.deepEqual(changes(), ['wo，hao...', 'women，hao...', 'commit wo，hao']);
+  await view.frame();
+  assert.equal(kept.field, undefined);
+  assert.equal(scene.compose(1, 'held', 'a', 1, 1), false);
+  // A game that takes characters away as they come ends the composition, as in a page.
+  input.open({...request, value: '', maxLength: undefined, onChange({value, composing}) {
+    told.push({value, composing});
+    if (/\d/.test(value)) input.setValue(value.replace(/\d/g, ''));
+  }});
+  await view.frame();
+  const later = kept.field.id;
+  scene.compose(later, 'held', '1a', 2, 2);
+  assert.deepEqual(input.getSnapshot(), {state: 'open', value: 'a', composing: false});
+  assert.equal(scene.compose(later, 'typed', '1', 0, 0), false);
+  input.cancel();
+  assert.deepEqual(changes(), ['1a...', 'cancel']);
+});
+
+test('a field copies, cuts and pastes text, and a password is given to no one', async () => {
+  const {kept, bridge} = typist(), told = [];
+  let input;
+  await using view = await open(async ({play, egret}) => {
+    await play({...design, setup() { input = egret.createBrowserTextInput(); }});
+  }, {bridge});
+  const press = presses(view.scene), request = {x: 40, y: 50, width: 200, height: 30, fontSize: 20};
+  const value = () => input.getSnapshot().value;
+  input.open({...request, value: 'one two', onChange: ({value}) => told.push(value)});
+  // Nothing is selected, so nothing is copied.
+  kept.text = 'before';
+  press('Meta+c', 'Meta+x', 'Control+v', 'Control+c');
+  assert.deepEqual([kept.text, value()], ['before', 'one two']);
+  press('Shift+ArrowLeft', 'Shift+ArrowLeft', 'Shift+ArrowLeft', 'Meta+c');
+  assert.deepEqual([kept.text, value()], ['two', 'one two']);
+  press('Meta+x', 'Home', 'Meta+v', 'Meta+v');
+  assert.deepEqual([kept.text, value()], ['two', 'twotwoone ']);
+  // A line that ends is a space in a field of one line, but for the last.
+  kept.text = 'a\r\nb\0\rc\n\n';
+  press('Meta+a', 'Meta+v');
+  assert.equal(value(), 'a b c');
+  assert.deepEqual(told, ['one ', 'twoone ', 'twotwoone ', 'a b c']);
+  // A keyboard of other letters has the same shortcuts at the same places.
+  view.scene.keyEvent('down', {code: 'KeyA', key: 'ф', metaKey: true});
+  view.scene.keyEvent('down', {code: 'KeyC', key: 'с', metaKey: true});
+  assert.equal(kept.text, 'a b c');
+  // A clipboard with a picture has no text.
+  kept.text = undefined;
+  press('Meta+v');
+  assert.equal(value(), 'a b c');
+  input.open({...request, multiline: true, height: 90, maxLength: 5});
+  kept.text = 'a\r\nb\nc\nd';
+  press('Meta+v');
+  assert.equal(value(), 'a\nb\nc');
+  await view.frame();
+  assert.notEqual(kept.field, undefined);
+  // The input method would show what it is given, and suggest it later.
+  input.open({...request, password: true, value: 'secret'});
+  await view.frame();
+  assert.equal(kept.field, undefined);
+  kept.text = 'before';
+  press('Meta+a', 'Meta+c', 'Meta+x');
+  assert.deepEqual([kept.text, value()], ['before', 'secret']);
+  press('Meta+v', '!');
+  assert.equal(value(), 'before!');
+});
+
+test('Windows and Linux have their own shortcuts, and a host from before has none', async () => {
+  for (const [command, extra] of [['ctrlKey', true], [undefined, false]]) {
+    const {kept, bridge} = typist(command);
+    let input;
+    await using view = await open(async ({play, egret}) => {
+      await play({...design, setup() { input = egret.createBrowserTextInput(); }});
+    }, {bridge: extra ? bridge : {}});
+    const press = presses(view.scene), value = () => input.getSnapshot().value;
+    assert.equal(typeof view.scene.compose, extra ? 'function' : 'undefined');
+    kept.text = 'new';
+    input.open({x: 40, y: 50, width: 200, height: 30, value: 'old'});
+    assert.equal(press('Control+a', 'Control+c'), true);
+    assert.equal(kept.text, extra ? 'old' : 'new');
+    press('Shift+Delete', 'Shift+Insert', 'Shift+Insert', 'Control+a', 'Control+Insert');
+    assert.deepEqual([kept.text, value()], extra ? ['oldold', 'oldold'] : ['new', '']);
+    press('x', 'Control+v', 'Meta+v', 'Control+Alt+v');
+    assert.equal(value(), extra ? 'xoldoldv' : 'xv');
+  }
+});

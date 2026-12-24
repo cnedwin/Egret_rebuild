@@ -7,6 +7,7 @@ extern crate egret_runtime_native;
 
 mod assets;
 mod audio;
+mod clipboard;
 mod ffi;
 mod fixtures;
 mod gpu;
@@ -25,13 +26,15 @@ mod post;
 mod render2d;
 mod save;
 mod text;
+mod typing;
 mod world3d;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
-use winit::event::{ElementState, WindowEvent};
+use winit::dpi::{PhysicalPosition, PhysicalSize};
+use winit::event::{ElementState, Ime, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::ModifiersState;
 use winit::window::{CursorIcon, Window, WindowId};
@@ -80,6 +83,10 @@ struct Options {
     mouse_steps: Vec<(u32, pointer::Step)>,
     /// Headless keys: frame index, pressed or released, and the key's code.
     keys: Vec<(u32, bool, String)>,
+    /// Headless: what an input method does, by frame.
+    typing_steps: Vec<(u32, Vec<Ime>)>,
+    /// Headless: the text on the clipboard of the run at its start.
+    clipboard: Option<String>,
     /// Headless: the steps of a scripted pad.
     pad_steps: Vec<pads::Step>,
     /// Headless: write the sound mix here, one frame interval per frame.
@@ -120,6 +127,7 @@ fn usage() -> ! {
         \x20      [--mouse FRAME:move|down|up:X:Y[:left|middle|right|back|forward] ...] [--mouse FRAME:leave ...]\n\
         \x20      [--wheel FRAME:X:Y:DX:DY ...]   (headless, logical coordinates)\n\
         \x20      [--key FRAME:down|up:CODE ...] [--pad FRAME:CONTROL=VALUE ...] [--audio-out mix.wav]   (headless)\n\
+        \x20      [--compose FRAME:TEXT ...] [--commit FRAME:TEXT ...] [--clipboard TEXT]   (headless)\n\
         \x20      egret-desktop --check-fixtures <dir> [--backend ...] [--dx12-compiler ...] [--library-dir <dir> ...]\n\
         \x20      [--allow-software]");
     std::process::exit(2)
@@ -130,7 +138,7 @@ fn parse_options() -> Options {
         scene: PathBuf::new(), backend: gpu::BackendChoice::Auto, compiler: gpu::ShaderCompiler::Auto, library_dirs: Vec::new(),
         software: false, headless: false, frames: None, screenshot: None, report: None, save_dir: None, scale: 1.0, vsync: true,
         paced: true, diagnostics: false, check_fixtures: None, taps: Vec::new(), mouse_steps: Vec::new(), keys: Vec::new(),
-        pad_steps: Vec::new(), audio_out: None,
+        typing_steps: Vec::new(), clipboard: None, pad_steps: Vec::new(), audio_out: None,
         v8_flags: None, fixed_step: false,
         post: true, post_look: None, supersample: None, power: wgpu::PowerPreference::HighPerformance,
         linear_swapchain: None, dialog: true, test_ca: None, warm_pipelines: true,
@@ -204,6 +212,9 @@ fn parse_options() -> Options {
                 })();
                 options.keys.push(key.unwrap_or_else(|| usage()));
             }
+            "--compose" => options.typing_steps.push(typing::parse_step(&value(), false).unwrap_or_else(|| usage())),
+            "--commit" => options.typing_steps.push(typing::parse_step(&value(), true).unwrap_or_else(|| usage())),
+            "--clipboard" => options.clipboard = Some(value()),
             "--pad" => options.pad_steps.push(pads::parse_step(&value()).unwrap_or_else(|| usage())),
             "--audio-out" => options.audio_out = Some(PathBuf::from(value())),
             _ => usage(),
@@ -482,6 +493,7 @@ fn load_runtime(options: &Options, text_density: f64, world3d: bool) -> Result<j
     if !options.headless {
         state.audio.open_device();
     }
+    state.clipboard = clipboard::Clipboard::own(options.clipboard.clone());
     state.text_density = text_density;
     state.world3d = world3d;
     if let Some(profile) = net::Profile::read(&options.scene)? {
@@ -565,6 +577,9 @@ struct Measure {
     /// arrows, Space, Tab and the keys a game claims.
     keys_sent: u32,
     keys_taken: u32,
+    /// What the scene was told of an input method, and what a field took.
+    typing_sent: u32,
+    typing_heard: u32,
     /// How pads were read, why gilrs did not start, the most connected at
     /// once and the updates the scene was given.
     pad_reader: Option<&'static str>,
@@ -711,6 +726,7 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
     fields.push(format!("\"mouse\":{{\"sent\":{},\"heard\":{}}}", measure.mouse_sent, measure.mouse_heard));
     fields.push(format!("\"wheel\":{{\"sent\":{},\"taken\":{}}}", measure.wheel_sent, measure.wheel_taken));
     fields.push(format!("\"keys\":{{\"sent\":{},\"taken\":{}}}", measure.keys_sent, measure.keys_taken));
+    fields.push(format!("\"typing\":{{\"sent\":{},\"heard\":{}}}", measure.typing_sent, measure.typing_heard));
     fields.push(format!("\"gamepads\":{{\"reader\":{},\"error\":{},\"most\":{},\"updates\":{}}}",
         measure.pad_reader.map_or("null".to_string(), json::quote),
         measure.pad_error.as_deref().map_or("null".to_string(), json::quote), measure.pad_most, measure.pad_updates));
@@ -743,6 +759,9 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
         }
         fields.push(format!("\"jsLogLines\":{}", state.logs.len()));
         fields.push(format!("\"cursor\":{}", state.cursor.as_deref().map_or("null".into(), json::quote)));
+        fields.push(format!("\"textField\":{}",
+            state.field.map_or("null".into(), |field| format!("[{},{},{},{}]", field.x, field.y, field.width, field.height))));
+        fields.push(format!("\"clipboard\":{{\"reads\":{},\"writes\":{}}}", state.clipboard.reads, state.clipboard.writes));
         fields.push(format!("\"audio\":{}", state.audio.describe()));
         if let Some(network) = state.network.as_ref() {
             fields.push(format!("\"network\":{}", network.report()));
@@ -962,6 +981,7 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
         let frames = options.frames.unwrap_or(120);
         let mut pad = None;
         let (mut mouse, mut modifiers) = (pointer::Mouse::default(), ModifiersState::empty());
+        let (mut method, mut field) = (typing::Method::default(), None);
         if !options.pad_steps.is_empty() {
             measure.pad_reader = Some("script");
         }
@@ -1016,6 +1036,15 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
                 measure.keys_sent += 1;
                 measure.keys_taken += u32::from(taken);
             }
+            for (_, events) in options.typing_steps.iter().filter(|(at, _)| *at == index) {
+                for event in events {
+                    let told = method.hear(event.clone());
+                    tell_typing(&mut runtime, &method, told, &mut measure)?;
+                }
+                let told = method.settle();
+                tell_typing(&mut runtime, &method, told, &mut measure)?;
+                eprintln!("egret: input method at frame {index} heard={}", measure.typing_heard);
+            }
             if pads::script(&mut pad, &options.pad_steps, index) {
                 runtime.call_void("EgretDesktopScene", "gamepads", &[js::Arg::Json(pads::to_json(pad.as_slice(), false))])?;
                 measure.pad_updates += 1;
@@ -1036,6 +1065,12 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
             }
             let mut encoder = gpu.device.create_command_encoder(&Default::default());
             capture_and_encode(&mut runtime, index, 1, &stage, &mut encoder, &mut measure)?;
+            let now = runtime.state.borrow().field;
+            if now != field {
+                field = now;
+                method.follow(field.map(|field| field.id));
+                eprintln!("egret: text field at frame {index} {field:?}");
+            }
             let encoded = Instant::now();
             if let Some(post) = post.as_mut() {
                 post.encode(&gpu.device, &gpu.queue, &mut encoder, &stage, options.scale * factor as f64, factor);
@@ -1111,6 +1146,15 @@ fn step_mouse(runtime: &mut js::Runtime, mouse: &mut pointer::Mouse, step: point
     Ok(())
 }
 
+/// Gives the scene what an input method did, if anything.
+fn tell_typing(runtime: &mut js::Runtime, method: &typing::Method, told: Option<typing::Told>, measure: &mut Measure)
+    -> Result<(), String> {
+    let Some(told) = told.filter(|_| method.types()) else { return Ok(()) };
+    measure.typing_sent += 1;
+    measure.typing_heard += u32::from(method.tell(runtime, told)?);
+    Ok(())
+}
+
 struct App {
     options: Options,
     /// The window's title: the game's name, or Egret.
@@ -1152,6 +1196,9 @@ struct App {
     notch: (f64, f64),
     /// The codes of the keys the scene was told went down and not up.
     keys_down: Vec<String>,
+    /// The input method, and where it was told last that the caret is.
+    method: typing::Method,
+    caret: Option<((i32, i32), (u32, u32))>,
     focused: bool,
     pads: pads::Pads,
     paused: bool,
@@ -1244,6 +1291,43 @@ impl App {
         let name = state.cursor.as_deref().unwrap_or("auto");
         window.set_cursor_visible(name != "none");
         window.set_cursor(name.parse::<CursorIcon>().unwrap_or_default());
+    }
+
+    /// Has the input method of the system type in the text field that the
+    /// game has open, where its caret is. A password is typed without one.
+    fn guide_typing(&mut self) {
+        let (Some(runtime), Some(window), Some(place), Some(logical)) =
+            (self.runtime.as_ref(), self.window.as_ref(), self.stage_place(), self.logical) else { return };
+        let field = runtime.state.borrow().field;
+        let typed = self.method.types();
+        if self.method.follow(field.map(|field| field.id)) {
+            if typed {
+                window.set_ime_allowed(false);
+                typing::forget();
+            }
+            window.set_ime_allowed(field.is_some());
+            self.caret = None;
+        }
+        let caret = field.map(|field| field.seen(place, logical));
+        if self.caret != caret {
+            self.caret = caret;
+            if let Some((corner, size)) = caret {
+                window.set_ime_cursor_area(PhysicalPosition::<i32>::from(corner), PhysicalSize::<u32>::from(size));
+            }
+        }
+    }
+
+    fn tell_typing(&mut self, told: Option<typing::Told>) {
+        if let Some(runtime) = self.runtime.as_mut().filter(|_| self.published && !self.paused) {
+            let _ = tell_typing(runtime, &self.method, told, &mut self.measure);
+        }
+    }
+
+    /// Words that the input method let go of are gone before anything else
+    /// happens.
+    fn settle_typing(&mut self) {
+        let told = self.method.settle();
+        self.tell_typing(told);
     }
 
     fn cancel_touches(&mut self) {
@@ -1470,6 +1554,13 @@ impl App {
         let winit::keyboard::PhysicalKey::Code(code) = event.physical_key else { return };
         let code = dom_code(code);
         let down = event.state == ElementState::Pressed;
+        let mut key = dom_key(&event.logical_key);
+        // An input method may type something else than what is on the key.
+        let typed = if down { typing::direct::take() } else { None };
+        let typed = typed.filter(|text| *text != key || text.chars().nth(1).is_some());
+        if typed.is_some() {
+            key = "Process".to_string();
+        }
         let held = self.keys_down.iter().position(|held| *held == code);
         // On focus winit presses the keys already held, which the game never
         // saw go down. Only a key the scene holds is released.
@@ -1477,6 +1568,7 @@ impl App {
             return;
         }
         self.flush_mouse();
+        self.settle_typing();
         match (down, held) {
             (true, None) => self.keys_down.push(code.clone()),
             (false, Some(at)) => {
@@ -1484,7 +1576,8 @@ impl App {
             }
             _ => {}
         }
-        self.send_key(&code, &dom_key(&event.logical_key), down, event.repeat);
+        self.send_key(&code, &key, down, event.repeat);
+        self.tell_typing(typed.map(typing::Told::Typed));
     }
 
     fn send_key(&mut self, code: &str, key: &str, down: bool, repeat: bool) {
@@ -1641,6 +1734,8 @@ impl ApplicationHandler for App {
                 }
                 runtime.state.borrow_mut().renderer = Some(renderer);
                 self.measure.phases.push(("renderer", gpu::elapsed_ms(started)));
+                runtime.state.borrow_mut().clipboard = clipboard::Clipboard::of(&window);
+                typing::direct::listen("WinitView");
                 self.runtime = Some(runtime);
                 self.gpu = Some(gpu);
                 self.surface = surface;
@@ -1703,6 +1798,7 @@ impl ApplicationHandler for App {
             }
             WindowEvent::MouseInput { state, button, .. } => {
                 self.flush_mouse();
+                self.settle_typing();
                 let told = self.mouse.press(button, state == ElementState::Pressed);
                 self.tell_mouse(told);
             }
@@ -1725,6 +1821,10 @@ impl ApplicationHandler for App {
                 }
             }
             WindowEvent::KeyboardInput { event, is_synthetic, .. } => self.key(&event, is_synthetic),
+            WindowEvent::Ime(event) => {
+                let told = self.method.hear(event);
+                self.tell_typing(told);
+            }
             WindowEvent::Occluded(occluded) => {
                 self.occluded = occluded;
                 self.update_hidden();
@@ -1772,7 +1872,7 @@ impl ApplicationHandler for App {
                     let fit = window.current_monitor().map(|m| m.size()).map(|s| {
                         (0.85 * s.width as f64 / width as f64).min(0.85 * s.height as f64 / height as f64).min(self.options.scale.max(1.0) * window.scale_factor())
                     }).unwrap_or(1.0);
-                    let _ = window.request_inner_size(winit::dpi::PhysicalSize::new(
+                    let _ = window.request_inner_size(PhysicalSize::new(
                         (width as f64 * fit).round() as u32, (height as f64 * fit).round() as u32));
                     // Shown once its first frame is presented: building the
                     // pipelines can take a third of a second, during which
@@ -1793,6 +1893,9 @@ impl ApplicationHandler for App {
                 self.next_frame = Instant::now();
             }
         }
+        // Emoji from the character viewer and dictation come without a key.
+        self.settle_typing();
+        self.tell_typing(typing::direct::take().map(typing::Told::Typed));
         self.pads.poll();
         if self.published && !self.paused && self.pads.changed {
             self.send_pads();
@@ -1806,6 +1909,7 @@ impl ApplicationHandler for App {
             self.flush_mouse();
             self.draw(event_loop);
             self.show_cursor();
+            self.guide_typing();
         }
         let Some(runtime) = self.runtime.as_ref() else { return };
         let state = runtime.state.borrow();
@@ -1882,7 +1986,8 @@ fn main() {
         stage_format: render2d::STAGE_FORMAT, factor: mode.factor(), stage_factor: 1,
         adapt: (mode == Supersample::Auto).then(Adapt::default), parts: None, pump_ms: 0.0, resolve: None,
         viewport: None, logical: None, published: false, epoch: 1, tick: 0, next_frame: Instant::now(),
-        mouse: pointer::Mouse::default(), notch: pointer::notch(), keys_down: Vec::new(), focused: true, pads, paused: false, occluded: false, minimized: false,
+        mouse: pointer::Mouse::default(), notch: pointer::notch(), keys_down: Vec::new(),
+        method: typing::Method::default(), caret: None, focused: true, pads, paused: false, occluded: false, minimized: false,
         modifiers: Default::default(),
         closing: None, measure: Measure { supersample_mode: Some(mode.name()), pad_reader, pad_error, ..Measure::default() },
         failure: None, exit_code: 0, ended: false, reveal: None, proxy: event_loop.create_proxy(),

@@ -6,8 +6,16 @@
       "originRole": "First-party bilingual change notes for the mouse, the window, the input methods and the clipboard of the desktop host. Independently authored with AI assistance under Apache-2.0."
     },
     {
+      "path": "runtime-sdk/desktop/host/src/clipboard.rs",
+      "originRole": "First-party desktop host clipboard: the text of the macOS and Windows clipboards, and one of its own for runs without a window; independently authored with AI assistance; Apache-2.0."
+    },
+    {
       "path": "runtime-sdk/desktop/host/src/pointer.rs",
       "originRole": "First-party desktop host mouse: its buttons and moves as a page tells them, and the distance its wheel scrolls; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/typing.rs",
+      "originRole": "First-party desktop host text input: what the input method of the system holds and types in a text field of a game; independently authored with AI assistance; Apache-2.0."
     },
     {
       "path": "runtime-sdk/desktop/scene.test.mjs",
