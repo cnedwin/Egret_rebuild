@@ -58,7 +58,7 @@ That is the whole game. `setup` builds it; `update` runs once a frame with the s
 | Option | Meaning | Without it |
 | --- | --- | --- |
 | `width`, `height` | The size of the stage in the game's own units: whole numbers above 0. The canvas is scaled to fit and keeps this shape | Required |
-| `background` | The colour a frame is cleared to | Black |
+| `background` | The colour a frame is cleared to, and that of the line of less than a unit that a stage filling the window may leave at its edges | Black |
 | `transparent` | `true` clears a frame to nothing, so what the page has under the canvas shows through | The background is drawn |
 | `audio` | Built-in effects and music. `true` requires Web Audio; `false` leaves sound to the game | Automatic when a live Web Audio constructor is available |
 | `setup(game)` | Builds the game; may be `async` | Nothing is built |

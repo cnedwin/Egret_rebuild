@@ -8,7 +8,7 @@ import { glPorts } from '../fixtures/gl-shared-rendering.mjs';
 import { laidOutPage } from '../helpers/laid-out-page.mjs';
 
 /** The size of the canvas of a game on a page, in pixels, and of its stage, in units. */
-async function drawn({ look, ratio = 1, ...options }) {
+async function drawn({ look, ratio = 1, seen, ...options }) {
   const { canvas: own = false, ...asked } = options,
     page = laidOutPage({ ports: glPorts({ workingEncoding: 0x2601 }), ...look, empty: !own }),
     globals = {
@@ -32,6 +32,7 @@ async function drawn({ look, ratio = 1, ...options }) {
       assert.ok(game.browser.drawFrame(game.browser.frame));
       const { width, height } = game.browser.frame,
         { canvas } = game;
+      seen?.(canvas.parentElement);
       return { pixels: [canvas.width, canvas.height], stage: [width, height] };
     } finally {
       await game.dispose();
@@ -109,4 +110,20 @@ test('SP04 without it, or on a canvas of the page, a game has the pixels it alwa
   }
   for (const options of [{ pixelRatio: 'sharp' }, { pixelRatio: 'screen', wholeScale: true }])
     await assert.rejects(play({ width: 1280, height: 720, ...options }), { code: 'PLAY_OPTIONS_INVALID' });
+});
+
+// Break caught: a sky that fills the window with a black line at the left and at the right of it.
+test('SP05 what a stage that fills the window leaves at its edges has its colour, and bars are black', async () => {
+  const around = async options => {
+    let colour;
+    const seen = holder => (colour = holder.style.background);
+    await drawn({ look: { width: 1920, height: 950 }, background: 0x08d3e8, seen, ...LANDSCAPE, ...options });
+    return colour;
+  };
+  assert.equal(await around({}), '#08d3e8');
+  assert.equal(await around({ fit: 'expand' }), '#08d3e8');
+  assert.equal(await around({ fit: 'contain' }), '#000000');
+  assert.equal(await around({ fit: 'expand', wholeScale: true }), '#000000');
+  assert.equal(await around({ transparent: true }), 'transparent');
+  assert.equal(await around({ background: undefined }), '#000000');
 });

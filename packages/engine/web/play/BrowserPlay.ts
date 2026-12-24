@@ -139,7 +139,7 @@ export interface PlayOptions {
    * parts by name, and `@egret/engine/web/semantics` shows them to assistive technology.
    */
   readonly semantics?: UiSemantics;
-  /** What a frame is cleared to. Black unless given. */
+  /** What a frame is cleared to, and the colour at the edges of a stage that fills its window. Black unless given. */
   readonly background?: number;
   /** Clears a frame to nothing, so that what the page has under the canvas shows through. `background` is then not drawn. */
   readonly transparent?: boolean;
@@ -1081,7 +1081,10 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
         : 'position:relative;width:100%;overflow:hidden;' +
           // A parent with no height of its own is given the stage's shape.
           (parent.clientHeight > 0 ? 'height:100%' : `aspect-ratio:${shape.width}/${shape.height}`);
-    holder.style.background = options.transparent === true ? 'transparent' : '#000';
+    // Bars are black. A stage that fills the window in whole units can leave less than one of them at its edges, which
+    // would be a black line there: that has the colour of the stage.
+    const around = fitAsked === 'contain' || wholeScale ? 0 : background;
+    holder.style.background = options.transparent === true ? 'transparent' : '#' + around.toString(16).padStart(6, '0');
     canvas = page.createElement('canvas');
     canvas.style.cssText = 'display:block;touch-action:none';
     if (!embedded) canvas.style.outline = 'none';
