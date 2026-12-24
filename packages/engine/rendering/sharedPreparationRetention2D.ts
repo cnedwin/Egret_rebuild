@@ -51,6 +51,8 @@ export interface RetainedSharedDraw2D {
   region: SharedRegion2D | undefined;
   page: ImageData2D | CompressedImageData2D | undefined;
   geometry: Geometry | undefined;
+  /** How a custom shader changes the geometry: the margin over the edge of the frame, and the cells. 0 for none. */
+  variant: number;
   polygons: readonly (readonly SharedPoint2D[])[] | undefined;
   vertexReservation: number;
   geometryCost: PreparedStageCost2D | undefined;
@@ -123,7 +125,8 @@ function sameDraw(
   material: SharedMaterial2D,
   region: SharedRegion2D | undefined,
   page: ImageData2D | CompressedImageData2D | undefined,
-  geometry: Geometry | undefined
+  geometry: Geometry | undefined,
+  variant: number
 ): boolean {
   const old = kept.command;
   if (
@@ -131,6 +134,7 @@ function sameDraw(
     kept.material !== material ||
     kept.page !== page ||
     kept.geometry !== geometry ||
+    kept.variant !== variant ||
     (old.opacity === 0) !== (command.opacity === 0) ||
     !sameMatrix(old.matrix, command.matrix) ||
     !sameClips(old.clips, command.clips) ||
@@ -172,6 +176,16 @@ export class SharedPreparationRetention2D {
   #measuring = false;
   #completed: Readonly<ReturnType<typeof startMeasurement>> | undefined;
   public measurement: ReturnType<typeof startMeasurement> | undefined;
+  /** The sizes of the effect targets of the last frame, given by a Host that keeps targets between frames. */
+  public targets:
+    | {
+        fit(
+          exact: readonly { readonly width: number; readonly height: number }[],
+          width: number,
+          height: number
+        ): readonly { width: number; height: number }[];
+      }
+    | undefined;
   /** The reader sees only finished batch plans, never a mutable count from a frame in progress. */
   public observe(): () => Readonly<ReturnType<typeof startMeasurement>> | undefined {
     this.#measuring = true;
@@ -259,7 +273,8 @@ export class SharedPreparationRetention2D {
     material: SharedMaterial2D,
     region: SharedRegion2D | undefined,
     page: ImageData2D | CompressedImageData2D | undefined,
-    geometry: Geometry | undefined
+    geometry: Geometry | undefined,
+    variant = 0
   ): RetainedSharedDraw2D | undefined {
     if (this.#nextCount >= SHARED_RETAINED_DRAWS_2D) return undefined;
     const room = this.#limit - this.#nextBytes - this.#batchBytes;
@@ -279,7 +294,7 @@ export class SharedPreparationRetention2D {
         candidate === undefined ||
         candidate.frame === this.#frame ||
         candidate.bytes > room ||
-        !sameDraw(candidate, command, material, region, page, geometry)
+        !sameDraw(candidate, command, material, region, page, geometry, variant)
       )
         continue;
       this.#shift = delta;
@@ -295,7 +310,7 @@ export class SharedPreparationRetention2D {
       backdrop !== undefined &&
       backdrop.bytes <= room &&
       this.#frame - backdrop.frame <= 300 &&
-      sameDraw(backdrop, command, material, region, page, geometry)
+      sameDraw(backdrop, command, material, region, page, geometry, variant)
     ) {
       this.#unfound = 0;
       // A later command may refuse this frame. Keep the original record and
@@ -361,7 +376,8 @@ export class SharedPreparationRetention2D {
     prepared: PreparedSharedDraw2D,
     preparedVertices: number,
     predicates: number,
-    tupleComparisons: number
+    tupleComparisons: number,
+    variant = 0
   ): RetainedSharedDraw2D | undefined {
     const vertexReservation = prepared.vertexReservation,
       room = this.#limit - this.#nextBytes - this.#batchBytes;
@@ -391,6 +407,7 @@ export class SharedPreparationRetention2D {
         entry.region = region;
         entry.page = page;
         entry.geometry = geometry;
+        entry.variant = variant;
         entry.frame = this.#frame;
       } else
         entry = {
@@ -399,6 +416,7 @@ export class SharedPreparationRetention2D {
           region,
           page,
           geometry,
+          variant,
           polygons: undefined,
           vertexReservation: 0,
           geometryCost: undefined,
@@ -429,6 +447,7 @@ export class SharedPreparationRetention2D {
       region,
       page,
       geometry,
+      variant,
       polygons,
       vertexReservation,
       geometryCost: { preparedVertices, predicates, tupleComparisons },
@@ -507,17 +526,20 @@ export class SharedPreparationRetention2D {
   /**
    * Keeps the packed record of a draw that rested, while there is room. The rows of the record become the
    * kept rows of the draw: they are the same rows, with the place of the region and the opacity of this frame.
+   * A record whose row of parameters has moved takes the place of the one before it.
    */
   public keepPacked(entry: RetainedSharedDraw2D, packed: PackedSharedDraw2D): boolean {
     if (
-      entry.packed !== undefined ||
+      (entry.packed !== undefined && entry.packed.shader === undefined && packed.shader === undefined) ||
       entry.rows === undefined ||
       packed.data.byteLength !== entry.rows.byteLength ||
-      PACKED_BYTES > this.#limit - this.bytes
+      (entry.packed === undefined && PACKED_BYTES > this.#limit - this.bytes)
     )
       return false;
+    const stood = entry.packed !== undefined;
     entry.packed = packed;
     entry.rows = packed.data;
+    if (stood) return true;
     entry.bytes += PACKED_BYTES;
     this.#bytes += PACKED_BYTES;
     return true;

@@ -66,6 +66,8 @@ export interface EngineContext {
     construct: (scope: Scope) => DisplayObject,
     kind?: 'explicit-lines' | 'paragraph'
   ) => void;
+  /** @internal Told of each texture the assets loaded, before the lease of it is given. It must not throw. */
+  readonly textureLoaded?: (texture: Texture) => void;
   /** @internal Optional group assembly; ordinary runtime contexts remain unchanged. */
   readonly registerAssetGroupOperations?: (operations: AssetGroupOperations) => void;
 }

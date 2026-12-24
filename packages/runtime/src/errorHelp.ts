@@ -57,6 +57,7 @@ const AREAS: readonly (readonly [string, string])[] = [
   ['KEYBOARD', 'the keyboard'],
   ['KTX2', 'KTX2 picture decoding'],
   ['LAYOUT', 'a layout'],
+  ['SHADER2D', 'a custom 2D shader'],
   ['MANIFEST_BINDING', 'a manifest binding'],
   ['MANIFEST_GROUP', 'a manifest group'],
   ['MOTION', 'a motion'],
@@ -355,11 +356,11 @@ const WRITTEN: Readonly<Record<string, string>> = {
   FRAME_BUDGET_EXCEEDED:
     'The stage holds more than one frame takes: 65,536 nodes or commands, 256 materials, 4,096 different geometries or 65,536 mesh triangles. A circle of radius 40 is 32 triangles. What is hidden counts too: take a page that does not show off the stage.',
   FRAME_IMAGE_BUDGET:
-    'The frame uses more images than it takes: 64 pages, 4,096 regions or 64 MiB of distinct pixels. Pack images into fewer atlases.',
+    'The frame draws from more images than one frame may: 4,096 different regions of them, or 1 GiB of distinct pixels. Pack small images into atlases, and take what is not on the screen off the stage.',
   FRAME_EFFECT_BUDGET:
     'The frame has more effect groups than it takes: 32 nodes with a render effect (a mask, a blur, a color matrix, a glow or an outline), nested 4 deep. Hide what is off the screen, and give nodes that share an effect one container with it.',
   FRAME_IMAGES_NEAR_LIMIT:
-    'A warning of the browser game, not an error: a frame holds four fifths of the images a frame takes (64 pages, 4,096 regions, 64 MiB). Labels of createAtlasLabel share pages.',
+    'A warning of the browser game, not an error: a frame draws from four fifths of the images one may (4,096 regions, 1 GiB). Labels of createAtlasLabel share pages.',
   PLAY_MADE_EVERY_FRAME:
     'A warning of play, not an error: update made a text, a shape or a sprite in each of the last 60 frames. Make it once in setup and change its words, place or colour when they change.',
   FRAME_TRANSFORM_INVALID:
@@ -420,6 +421,16 @@ const WRITTEN: Readonly<Record<string, string>> = {
   TEXTURE_DISPOSED: 'The texture was disposed and can no longer be shown.',
   TEXTURE_IMAGE_COMPRESSED:
     'The texture shows a compressed image, which has no pixels to read. Read texture.compressedImageData instead.',
+  SHADER2D_INPUT_INVALID:
+    'What was given to a custom 2D shader is not valid: a field of createShader2D, a texture, or an option of a material or filter. Which one and the rule are in cause.',
+  SHADER2D_PARAMETER_INVALID:
+    'A parameter of a custom 2D shader got a name it does not declare, or a value of another type. Give a float a number, a vec2, vec3 or vec4 a list of as many numbers, and a color 0xRRGGBB. Which one is in cause.',
+  SHADER2D_COMPILE_FAILED:
+    'A custom 2D shader has a mistake or the device cannot compile it. Objects that use it are drawn without it. The file, line and column and what to do are in cause, and all findings are in shader.messages.',
+  SHADER2D_UNSUPPORTED:
+    'This renderer or this place does not run custom 2D shaders, or not one of this kind: a static layer, for one, takes no shader that reads the time or the screen. What is not supported is in cause.',
+  FRAME_SHADER_BUDGET:
+    'The frame uses custom shaders in more than 1,024 combinations of a shader and its extra pictures. Share one material between objects and give each its own values with setShaderParameter.',
   KTX2_INVALID:
     'What was given to read a KTX2 picture is not valid: the file is not a 2D picture as the Egret content build writes it, or a request, option or transcoder module is wrong. Which check refused it is in cause.',
   KTX2_TRANSCODE_FAILED:
@@ -475,7 +486,10 @@ const WRITTEN: Readonly<Record<string, string>> = {
     'The browser gave no WebGL2 context for the canvas. The canvas may already have another kind of context, or WebGL2 is turned off.',
   WEBGL2_CONTEXT_LOST:
     'The browser took the WebGL2 context away. The Host restores it when the browser gives it back; frames are refused until then.',
-  WEBGL2_OUT_OF_MEMORY: 'The graphics device ran out of memory. Use fewer or smaller textures.',
+  WEBGL2_OUT_OF_MEMORY:
+    'The graphics device had no memory for a frame. The frame is not drawn, and the Host goes on: it deletes textures nothing draws, then keeps the largest at half their size, then leaves some out. Use fewer or smaller textures if this comes back.',
+  WEBGL2_IMAGE_UNREADABLE:
+    'A picture that keeps no pixels in memory could not be read again when a frame was to upload it; the cause says why. The frame is drawn without that picture, the Host goes on, and the picture is asked for again some frames later.',
   WEBGL2_FRAME_BUDGET:
     'The frame is larger than the Host was made to take. Its limits are options of createSharedWebGL2Host.',
   WEBGL2_NOT_STARTED:
@@ -484,7 +498,10 @@ const WRITTEN: Readonly<Record<string, string>> = {
   WEBGPU_UNAVAILABLE: 'The browser has no WebGPU. Use the WebGL2 Host instead.',
   WEBGPU_DEVICE_LOST:
     'The browser took the WebGPU device away. The Host recovers where recovery is enabled; frames are refused until then.',
-  WEBGPU_OUT_OF_MEMORY: 'The graphics device ran out of memory. Use fewer or smaller textures.',
+  WEBGPU_OUT_OF_MEMORY:
+    'The graphics device had no memory for a frame. The frame is not drawn, and the Host goes on: it deletes textures nothing draws, then keeps the largest at half their size, then leaves some out. Use fewer or smaller textures if this comes back.',
+  WEBGPU_IMAGE_UNREADABLE:
+    'A picture that keeps no pixels in memory could not be read again when a frame was to upload it; the cause says why. The frame is drawn without that picture, the Host goes on, and the picture is asked for again some frames later.',
   WEBGPU_FRAME_BUDGET:
     'The frame is larger than the Host was made to take. Its limits are options of createSharedWebGPUHost.',
   WEBGPU_NOT_STARTED:

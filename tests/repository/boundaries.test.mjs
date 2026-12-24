@@ -472,9 +472,9 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
       "packages/engine/web/shared/sharedFrameUpload.ts": [["static","@egret/contracts"]],
       "packages/engine/dist/web/shared/sharedFrameUpload.js": [],
       "packages/engine/dist/web/shared/sharedFrameUpload.d.ts": [["static","@egret/contracts"]],
-      "packages/engine/web/webgpu/webgpuImageResidency.ts": [["static","../shared/imageProjections2D.js"],["static","./webgpuLifetime.js"],["static","@egret/contracts"]],
+      "packages/engine/web/webgpu/webgpuImageResidency.ts": [["static","./webgpuLifetime.js"],["static","@egret/contracts"]],
       "packages/engine/dist/web/webgpu/webgpuImageResidency.js": [],
-      "packages/engine/dist/web/webgpu/webgpuImageResidency.d.ts": [["static","../shared/imageProjections2D.js"],["static","./webgpuLifetime.js"],["static","@egret/contracts"]],
+      "packages/engine/dist/web/webgpu/webgpuImageResidency.d.ts": [["static","./webgpuLifetime.js"],["static","@egret/contracts"]],
       "packages/engine/web/webgpu/WebGPUHost.ts": [["static","../../rendering/ownedPreparationFailure2D.js"],["static","../../rendering/packSharedDraws2D.js"],["static","../../rendering/packSharedDraws2D.js"],["static","../../rendering/preparedBatches2D.js"],["static","../../rendering/preparedSharedBatches2D.js"],["static","../../rendering/preparedSharedBatches2D.js"],["static","../../rendering/prepareRectangles2D.js"],["static","../../rendering/prepareSharedDraws2D.js"],["static","../../rendering/sharedColor2D.js"],["static","../../rendering/sharedColor2D.js"],["static","../../rendering/sharedEffects2D.js"],["static","../../rendering/sharedPreparationRetention2D.js"],["static","../shared/imageProjections2D.js"],["static","../shared/prepareSharedSubmission2D.js"],["static","../shared/prepareSharedSubmission2D.js"],["static","../shared/sharedDeviceSession.js"],["static","../shared/sharedEffectShaders.js"],["static","../shared/sharedEffectShaders.js"],["static","../shared/sharedFrameUpload.js"],["static","../shared/sharedRetentionLedger.js"],["static","./sharedWebGPUOptions.js"],["static","./sharedWebGPUOptions.js"],["static","./sharedWebGPUOptions.js"],["static","./webgpuBindingCache.js"],["static","./webgpuBindingCache.js"],["static","./webgpuBufferPool.js"],["static","./webgpuImageResidency.js"],["static","./webgpuLifetime.js"],["static","./webgpuLifetime.js"],["static","./webgpuRetentionPool.js"],["static","./webgpuRetentionPool.js"],["static","./webgpuSharedPass.js"],["static","./webgpuSharedResolvePass.js"],["static","@egret/contracts"],["static","@egret/contracts"],["static","@egret/contracts"],["static","@egret/contracts"],["static","@egret/runtime"],["static","#egret-textured-frame-state"]],
       "packages/engine/dist/web/webgpu/WebGPUHost.js": [["static","../../rendering/ownedPreparationFailure2D.js"],["static","../../rendering/packSharedDraws2D.js"],["static","../../rendering/preparedBatches2D.js"],["static","../../rendering/preparedSharedBatches2D.js"],["static","../../rendering/prepareRectangles2D.js"],["static","../../rendering/prepareSharedDraws2D.js"],["static","../../rendering/sharedColor2D.js"],["static","../../rendering/sharedPreparationRetention2D.js"],["static","../shared/prepareSharedSubmission2D.js"],["static","../shared/sharedEffectShaders.js"],["static","./sharedWebGPUOptions.js"],["static","./webgpuBindingCache.js"],["static","./webgpuImageResidency.js"],["static","./webgpuLifetime.js"],["static","./webgpuRetentionPool.js"],["static","./webgpuSharedPass.js"],["static","./webgpuSharedResolvePass.js"],["static","@egret/contracts"],["static","@egret/runtime"],["static","#egret-textured-frame-state"]],
       "packages/engine/dist/web/webgpu/WebGPUHost.d.ts": [["static","../shared/sharedDeviceSession.js"],["static","../shared/sharedFrameUpload.js"],["static","./sharedWebGPUOptions.js"],["static","./sharedWebGPUOptions.js"],["static","@egret/contracts"]],
@@ -564,7 +564,8 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
       SharedMaterial2D:['SharedMaterialInput2D','SharedMaterial2D'],
       SharedGeometry2D:['SharedFloatArray2D','SharedIndexArray2D','SharedGeometryInput2D','SharedGeometry2D'],
       TextureViewRegion2D:['TextureViewRegionInput2D','TextureViewRegion2D'],
-      SharedRenderFrame2D:['SharedFrameProfile2D','SharedOutputAlpha2D','SharedBlendSpace2D','SharedFrameOptions2D','SharedPage2D','SharedRegion2D','SharedDrawState2D','SharedRectangleCommand2D','SharedImageCommand2D','SharedMeshCommand2D','SharedBarrierCommand2D','SharedEffect2D','SharedGlow2D','SharedRenderCommand2D','SharedRenderFrame2D','SharedRenderHostAdapter'],
+      SharedRenderFrame2D:['SharedFrameProfile2D','SharedOutputAlpha2D','SharedBlendSpace2D','SharedFrameOptions2D','SharedPage2D','SharedRegion2D','SharedDrawState2D','SharedRectangleCommand2D','SharedImageCommand2D','SharedMeshCommand2D','SharedBarrierCommand2D','SharedEffect2D','SharedGlow2D','SharedRenderCommand2D','SharedRenderFrame2D','SharedRenderHostAdapter',
+        'SharedShaderTarget2D','SharedShaderText2D','SharedShaderFinding2D','SharedShaderTexture2D','SharedShader2D','SharedShaderUse2D','SharedShaderCall2D','SharedShaderFilter2D'],
     };
     const append=(file,text)=>write(file,(existsSync(path.join(root,file))?readFileSync(path.join(root,file),'utf8'):'')+text);
     for(const [leaf,names]of Object.entries(sharedTypes)) {
@@ -586,10 +587,11 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     write(fakeEngine,fakeOriginal.replace(allContracts,'export {'+exposedContractValues.join(',')+"} from '../../../packages/contracts/dist/index.js';\n"));
     append('packages/runtime/dist/Texture.js','export function createTextureView() {}\n');
     append('packages/runtime/dist/sharedFrameCapture.js','export function collectSharedFrameContent() {}\n');
+    append('packages/runtime/dist/displayShader.js','export function readShaderPicture2D() {}\nexport function recordShaderChange() {}\nexport function registerShaderPort2D() {}\n');
     write('packages/runtime/dist/sharedFrameCapture.d.ts',readFileSync(path.join(repository,'packages/runtime/dist/sharedFrameCapture.d.ts')));
     write('packages/runtime/dist/Mesh2D.d.ts',readFileSync(path.join(repository,'packages/runtime/dist/Mesh2D.d.ts')));
     for(const relative of ['src/index.ts','dist/index.d.ts','dist/index.js']) {
-      append('packages/runtime/'+relative,"export {createTextureView} from './Texture.js';\nexport {collectSharedFrameContent} from './sharedFrameCapture.js';\n"+(!relative.endsWith('.js')?"export type {CapturedSharedContent2D} from './sharedFrameCapture.js';\n":''));
+      append('packages/runtime/'+relative,"export {createTextureView} from './Texture.js';\nexport {collectSharedFrameContent} from './sharedFrameCapture.js';\nexport {readShaderPicture2D,recordShaderChange,registerShaderPort2D} from './displayShader.js';\n"+(!relative.endsWith('.js')?"export type {CapturedSharedContent2D} from './sharedFrameCapture.js';\n":''));
       append('packages/engine/'+relative,"export {createTextureView} from '@egret/runtime';\n");
     }
     append(fakeEngine,"export {createTextureView} from '../../../packages/runtime/dist/index.js';\n");
@@ -2213,6 +2215,44 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     })) {
       effectFixtureGraph['packages/engine/'+file]=targets.map(target=>['static',target]);
     }
+    // Both Hosts keep their page textures by one private module, which imports nothing.
+    for (const [file, add] of [
+      ['web/webgl2/WebGL2Host.ts', ['../shared/sharedPageResidency2D.js', '../shared/sharedPageResidency2D.js']],
+      ['dist/web/webgl2/WebGL2Host.js', ['../shared/sharedPageResidency2D.js']],
+      ['web/webgpu/WebGPUHost.ts', ['../shared/sharedPageResidency2D.js', '../shared/sharedPageResidency2D.js',
+        '../shared/sharedSubmissionStorage2D.js', './webgpuImageResidency.js']],
+      ['dist/web/webgpu/WebGPUHost.js', ['../shared/sharedPageResidency2D.js', '../shared/sharedSubmissionStorage2D.js']],
+      ['web/webgl2/sharedWebGL2Options.ts', ['../shared/sharedPageResidency2D.js']],
+      ['dist/web/webgl2/sharedWebGL2Options.js', ['../shared/sharedPageResidency2D.js']],
+      ['web/webgpu/sharedWebGPUOptions.ts', ['../shared/sharedPageResidency2D.js']],
+      ['dist/web/webgpu/sharedWebGPUOptions.js', ['../shared/sharedPageResidency2D.js']],
+      ['web/shared/sharedSubmissionStorage2D.ts', ['./sharedPageResidency2D.js']],
+      ['dist/web/shared/sharedSubmissionStorage2D.d.ts', ['./sharedPageResidency2D.js']],
+      ['dist/web/shared/prepareSharedSubmission2D.d.ts', ['./sharedSubmissionStorage2D.js']],
+    ]) {
+      const name = 'packages/engine/' + file;
+      effectFixtureGraph[name] = [...(effectFixtureGraph[name] ?? m15FixtureGraph[name]), ...add.map(target => ['static', target])];
+    }
+    // The part custom shaders take of preparing and packing a frame reads the contracts alone.
+    for (const [file, count] of [
+      ['rendering/prepareSharedDraws2D.ts', 2],
+      ['dist/rendering/prepareSharedDraws2D.js', 1],
+      ['dist/rendering/prepareSharedDraws2D.d.ts', 2],
+      ['rendering/packSharedDraws2D.ts', 1],
+      ['dist/rendering/packSharedDraws2D.d.ts', 1],
+      ['rendering/sharedEffects2D.ts', 1],
+      ['dist/rendering/sharedEffects2D.d.ts', 1],
+    ]) {
+      const name = 'packages/engine/' + file;
+      // A file without a row here already has its other edges on disk.
+      effectFixtureGraph[name] = [...(effectFixtureGraph[name] ?? []),
+        ...Array.from({ length: count }, () => ['static', './sharedShading2D.js'])];
+    }
+    for (const file of ['rendering/sharedShading2D.ts', 'dist/rendering/sharedShading2D.d.ts'])
+      effectFixtureGraph['packages/engine/' + file] = [['static', '@egret/contracts']];
+    effectFixtureGraph['packages/engine/dist/rendering/sharedShading2D.js'] = [];
+    for (const file of ['web/shared/sharedPageResidency2D.ts', 'dist/web/shared/sharedPageResidency2D.js',
+      'dist/web/shared/sharedPageResidency2D.d.ts']) effectFixtureGraph['packages/engine/' + file] = [];
     Object.assign(effectFixtureGraph,{
       'packages/engine/web/webgl2/webgl2LayerState.ts':[['static','./sharedWebGL2Options.js'],['static','./sharedWebGL2Shaders.js'],['static','./webgl2Native.js'],['static','./webgl2Native.js'],['static','./webgl2Types.js'],['static','../shared/sharedLayers2D.js'],['static','../shared/sharedLayers2D.js'],['static','../shared/sharedLayers2D.js']],
       'packages/engine/dist/web/webgl2/webgl2LayerState.js':[['static','./sharedWebGL2Shaders.js'],['static','./webgl2Native.js'],['static','../shared/sharedLayers2D.js'],['static','../shared/sharedLayers2D.js']],

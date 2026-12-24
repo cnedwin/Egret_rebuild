@@ -13,7 +13,8 @@ import type {
   Stage,
   SharedFrameOptions2D,
   SharedRenderFrame2D,
-  Texture
+  Texture,
+  WritableTexture
 } from '@egret/engine';
 import { createBrowserTextWork } from '../text/browserTextWork.js';
 import type { CanvasWorkSchedule } from '../text/browserTextWork.js';
@@ -22,9 +23,10 @@ import type { BrowserGameStaticLayers } from '../shared/browserStaticLayers.js';
 import { createGameTextures } from './BrowserGameTextures.js';
 import { readBrowserKtx2Options } from '../ktx2/ktx2Textures.js';
 import type { BrowserKtx2Options } from '../ktx2/BrowserKtx2.js';
-import { createGameFrameUsage, heldTooMuch } from './browserGameFrameUsage.js';
+import { createGameFrameUsage, heldTooMuch, waitsForRoom } from './browserGameFrameUsage.js';
 import type { BrowserGameFrameUsage, BrowserGameWarning } from './browserGameFrameUsage.js';
 import type { StaticGraphicsTextureOptions } from '../shared/staticGraphicsTexture.js';
+import type { SharedTextureStatus } from '../shared/sharedDeviceSession.js';
 import { boundsOf } from '../internal/stageQueries.js';
 import { createTextRasterCache } from '@egret/engine/text';
 import type { TextRasterCache } from '@egret/engine/text';
@@ -247,6 +249,8 @@ export interface BrowserGame {
     getStatus(): { readonly pendingFrames: number };
     whenIdle(): Promise<void>;
     readonly compressedPageFormats?: readonly CompressedImageFormat2D[];
+    /** Where the memory of the game's images is: in the page, on the graphics device, and on the way there. */
+    getTextureStatus?(): SharedTextureStatus;
   };
   /** Available only on opted-in games, on WebGL2 and WebGPU alike. Other games keep their original rendering path. */
   readonly staticLayers?: BrowserGameStaticLayers;
@@ -310,6 +314,24 @@ export interface BrowserGame {
   textureFromCanvas(canvas: HTMLCanvasElement | OffscreenCanvas): Promise<AssetLease<Texture>>;
   /** Bake a genuine detached solid Graphics tree into an independent texture lease. One pending bake per game. */
   textureFromStaticGraphics(root: DisplayObject, options: StaticGraphicsTextureOptions): Promise<AssetLease<Texture>>;
+  /**
+   * The lease of a transparent texture to write pixels to, a rectangle at a time, with `lease.value.write(region,
+   * pixels)`: only what was written since the last frame is sent to the graphics device. The lease belongs to the
+   * game's scope. At most 4,096 pixels on an edge and 4,194,304 in all.
+   */
+  createWritableTexture(width: number, height: number): Promise<AssetLease<WritableTexture>>;
+  /**
+   * Uploads textures to the graphics device now, a few milliseconds at a time between frames, so that the frame that
+   * first draws them has no pixels to send: call it before a scene, behind a loading screen. Resolves with `true` once
+   * all are there. `false` says that some are not, because there was no room for them or the game ended first: they are
+   * uploaded when they are drawn. Prepared pages stay for about a minute while nothing draws them. Give `mipmaps` for
+   * textures of materials that sample smaller copies. Textures the game loads are uploaded in idle time without this
+   * call, as far as there is room to spare.
+   */
+  prepareTextures(
+    textures: readonly (Texture | AssetLease<Texture>)[],
+    options?: { readonly mipmaps?: boolean }
+  ): Promise<boolean>;
   /** A line of text for the stage. The first call loads the page's text rasterizer. */
   createLabel(options?: BrowserGameLabelCreateOptions): Promise<BrowserGameLabel>;
   /**
@@ -387,6 +409,8 @@ function isWebKitBrowser(): boolean {
   return /AppleWebKit\//.test(userAgent) && !/(?:Chrome|Chromium|Edg|OPR|SamsungBrowser)\//.test(userAgent);
 }
 
+/** How long the picture before a scene of many new images may stay while they are uploaded. */
+const LARGE_FRAME_WAIT_MS = 250;
 /** How long `'auto'` waits for the browser to give a WebGPU adapter and a device of it before it draws with WebGL2. */
 const WEBGPU_WAIT_MS = 3000;
 
@@ -723,6 +747,8 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
     ktx2
   } = readGameOptions(options);
   let screen = planFor({ width, height });
+  let redrawAfterMemory: (() => void) | undefined;
+  let memoryShort: ((cause: unknown) => void) | undefined;
   // Measure the selected module and native host separately. Neither needs to load the other backend.
   const open = async (chosen: BrowserGameBackend) => {
     const opening = performance.now();
@@ -737,6 +763,12 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
               blendSpace,
               enableEffects,
               ...(options.staticLayers === true ? { enableLayers: true } : {}),
+              // WebGPU tells after a frame that there was no memory for it: it was not drawn, and is asked for again.
+              onDiagnostic: ({ code, phase, cause }) => {
+                if (code !== 'WEBGPU_OUT_OF_MEMORY' || phase !== 'frame') return;
+                redrawAfterMemory?.();
+                memoryShort?.(cause);
+              },
               // The game owns the device the Host makes, and the Host makes another when it is lost, as a WebGL2
               // Host restores its context.
               ...(nativeDeviceInterface() ? { recovery: { mode: 'automatic' } as const } : {})
@@ -745,6 +777,9 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
         : await import('../webgl2.js').then(module => {
             moduleReady = performance.now();
             return module.createSharedWebGL2Host({
+              onDiagnostic: ({ code, phase, cause }) => {
+                if (code === 'WEBGL2_OUT_OF_MEMORY' && phase === 'frame') memoryShort?.(cause);
+              },
               canvas,
               pixelRatio,
               blendSpace,
@@ -783,7 +818,8 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
           // A frame that held too much is told as a warning, where it is refused.
           onDiagnostic: gameDiagnostics(
             onError,
-            ({ code, cause }) => code === 'FRAME_RENDER_FAILED' && (restoring() || heldTooMuch(cause) !== undefined)
+            ({ code, cause }) =>
+              code === 'FRAME_RENDER_FAILED' && (restoring() || heldTooMuch(cause) !== undefined || waitsForRoom(cause))
           )
         },
         SHARED_FRAME_PROFILE_2D
@@ -844,6 +880,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
     const invalidate = (): void => {
       if (revision !== undefined) redraw++;
     };
+    redrawAfterMemory = invalidate;
     const frameNow = (): SharedFrameOptions2D => frame;
     const stageSize = (): { readonly width: number; readonly height: number } => frame;
     const inputBudget = options.inputMaxNodes === undefined ? {} : { maxNodes: options.inputMaxNodes };
@@ -926,6 +963,30 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
         onError(cause);
       }
     };
+    let toldShortAt = -Infinity;
+    memoryShort = cause => {
+      // Told once while it lasts. A game that has gone on for a minute without is told of the next one.
+      const now = performance.now(),
+        since = now - toldShortAt;
+      toldShortAt = now;
+      if (since < 60000) return;
+      const { bytes, halved, missing } = host.getTextureStatus!(),
+        MiB = (value: number): number => Math.ceil(value / 1048576);
+      warn({
+        code: 'TEXTURE_MEMORY_SHORT',
+        message:
+          'The graphics device had no room for the images of a frame: the frame uses ' +
+          MiB(bytes.drawn) +
+          ' MiB of images, with ' +
+          MiB(bytes.resident) +
+          ' MiB on the device: ' +
+          halved +
+          ' are drawn at half their size and ' +
+          missing +
+          ' are left out. Use smaller or compressed images, or fewer at a time.',
+        cause
+      });
+    };
     // What the last frame drawn held of a frame's images, and the frames not drawn for holding too much.
     const frameUsage = createGameFrameUsage(warn);
     // Each frame is drawn through this, which ends the labels whose display is gone, keeps the frame for the usage and
@@ -958,6 +1019,8 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
             noteLoss();
             return undefined;
           }
+          // The Host has no room for it yet: the next frame is asked for as this one was.
+          if (waitsForRoom(cause)) return undefined;
           const code = heldTooMuch(cause);
           if (code === undefined) throw cause;
           frameUsage.refuse(code, cause);
@@ -1061,12 +1124,15 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
         update?.(seconds);
       }
     }));
+    // A scene with more than 64 MiB of new pictures is sent over a few beats, a quarter of a second at most.
+    host.holdLargeFrames?.(LARGE_FRAME_WAIT_MS);
     // Images the game loads, and pixels painted in code; each texture is leased for a scope.
     // A KTX2 picture is transcoded for the formats the game's Host samples when the picture is decoded.
     const textures = createGameTextures(
         engine,
         scope,
-        ktx2 === undefined ? undefined : { option: ktx2, formats: () => host.compressedPageFormats ?? [] }
+        ktx2 === undefined ? undefined : { option: ktx2, formats: () => host.compressedPageFormats ?? [] },
+        host
       ),
       leasePixels = textures.leasePixels;
     // The canvas in its element: sized now and whenever the element changes size. With the planned fits the
@@ -1181,6 +1247,8 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
       getFrameUsage: () => frameUsage.current(),
       drawFrame,
       loadTexture: textures.loadTexture,
+      prepareTextures: textures.prepareTextures,
+      createWritableTexture: textures.createWritableTexture,
       textureFromPixels: (width: number, height: number, pixels: Uint8Array | Uint8ClampedArray) =>
         leasePixels(width, height, pixels),
       textureFromCanvas: textures.textureFromCanvas,

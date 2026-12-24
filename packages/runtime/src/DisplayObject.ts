@@ -1,5 +1,7 @@
 import { setRenderEffect } from './renderEffect.js';
 import type { RenderEffect2D } from './renderEffect.js';
+import { readShading, writeShaderFilters, writeShaderMaterial, writeShaderParameter } from './displayShader.js';
+import type { ObjectFilter2D, ObjectMaterial2D, ShaderValue2D } from './displayShader.js';
 import { assertManagedMutable } from './ui/managedState.js';
 import { createSharedMaterial2D, isSharedMaterial2D } from '@egret/contracts';
 import type { Point2D, Rectangle2D, SharedMaterial2D } from '@egret/contracts';
@@ -286,6 +288,40 @@ export class DisplayObject extends EventDispatcher {
   }
   public set renderEffect(value: RenderEffect2D | undefined) {
     setRenderEffect(this, value);
+  }
+
+  /**
+   * A custom shader for this object and everything in it, made by `createShaderMaterial2D` of
+   * `@egret/engine/shader2d`, or null. It colours each image, shape and text as it is drawn, without an effect group;
+   * a node inside with a material of its own uses that one. While the shader is being compiled, and when it failed,
+   * the object is drawn as if it had none.
+   */
+  public get material(): ObjectMaterial2D | null {
+    return readShading(this).material;
+  }
+  public set material(value: ObjectMaterial2D | null) {
+    writeShaderMaterial(this, value);
+  }
+
+  /**
+   * Gives one parameter of the material a value for this object and what is in it; `undefined` takes the value away.
+   * Objects that differ only in their values are drawn together. The material may be this object's or one above it:
+   * then a value of another type, or a name it does not declare, is refused.
+   */
+  public setShaderParameter(name: string, value: ShaderValue2D | undefined): void {
+    writeShaderParameter(this, name, value);
+  }
+
+  /**
+   * Up to four filters, made by `createShaderFilter2D` or `CustomFilter` of `@egret/engine/shader2d`, or null. This
+   * object and everything in it are drawn into one picture first, and each filter runs on the picture of the one before.
+   * Reading gives a list that does not change: assign a new list to change the filters.
+   */
+  public get filters(): readonly ObjectFilter2D[] | null {
+    return readShading(this).filters;
+  }
+  public set filters(value: readonly ObjectFilter2D[] | null) {
+    writeShaderFilters(this, value);
   }
 
   /**

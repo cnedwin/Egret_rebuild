@@ -158,6 +158,8 @@ export class GLNativeSession {
   public codedTargets = false;
   /** Page textures hold SRGB8_ALPHA8 for hardware sRGB decode and TMU filtering instead of RGBA8 integer fetches. */
   public hardwarePages = false;
+  /** The context has KHR_parallel_shader_compile, found when its first programs were made. */
+  public parallelPrograms = false;
   private readonly calls = new Map<string, (...args: unknown[]) => unknown>();
   /** The context's getExtension once it is read: null when the context has none. */
   private lookup: ((name: string) => unknown) | null | undefined;
@@ -481,11 +483,42 @@ export class GLNativeSession {
   }
   public check(): void {
     const value = this.gl.getError();
-    if (value !== 0)
-      throw glFailure(
-        value === 1285 ? 'WEBGL2_OUT_OF_MEMORY' : value === 37442 ? 'WEBGL2_CONTEXT_LOST' : 'WEBGL2_VALIDATION',
-        value
-      );
+    if (value === 0) return;
+    // A texture there was no memory for refuses the writes and draws that follow, so a second error may stand beside
+    // the first. Both are taken: one left behind would be found at the next deletion, which it says nothing of.
+    const short = value !== 37442 && this.takeErrors(value);
+    throw glFailure(
+      short ? 'WEBGL2_OUT_OF_MEMORY' : value === 37442 ? 'WEBGL2_CONTEXT_LOST' : 'WEBGL2_VALIDATION',
+      short ? 1285 : value
+    );
+  }
+  /** Takes the errors that wait after `first`, one of each kind; whether out of memory is among them. */
+  private takeErrors(first: number): boolean {
+    let short = false;
+    for (let value = first, asked = 0; value !== 0 && value !== 37442 && asked < 8; asked++) {
+      if (value === 1285) short = true;
+      value = this.gl.getError();
+    }
+    return short;
+  }
+  /** Whether there was room for everything allocated since the errors were last asked for. */
+  public hasRoom(): boolean {
+    try {
+      this.check();
+      return true;
+    } catch (cause) {
+      if (isGLFailure(cause) && cause.code === 'WEBGL2_OUT_OF_MEMORY') return false;
+      throw cause;
+    }
+  }
+  /** Whether a frame failed for want of memory, which it may not say itself: a target without storage is incomplete. */
+  public isOutOfMemory(cause: unknown): boolean {
+    if (isGLFailure(cause)) return cause.code === 'WEBGL2_OUT_OF_MEMORY';
+    try {
+      return !this.hasRoom();
+    } catch {
+      return false;
+    }
   }
   public program(vertex: string, fragment: string): WebGLProgram {
     return this.finishProgram(this.submitProgram(vertex, fragment, true));
@@ -550,6 +583,7 @@ export class GLNativeSession {
     const completion = extension?.COMPLETION_STATUS_KHR;
     this.gate();
     // COMPLETION_STATUS_KHR is 0x91B1 by the extension's specification; anything else is not that extension.
+    this.parallelPrograms = completion === 0x91b1;
     return completion === 0x91b1 ? this.prepareTogether(sources, completion, wait) : undefined;
   }
   private async prepareTogether(
@@ -710,17 +744,20 @@ export class GLNativeSession {
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
   }
-  /** Allocates a texture and sets how it is sampled. A page of a compressed `format` takes that of its blocks. */
+  /**
+   * Allocates a texture and sets how it is sampled. A page of a compressed `format` takes that of its blocks, and one
+   * of `data` holds its bytes as they are, which nothing decodes.
+   */
   public texture(
     owner: GLNativeOwner,
     width: number,
     height: number,
-    working: boolean,
+    working: boolean | 'data',
     levels = 1,
     format?: GLPageFormat
   ): void {
     const gl = this.gl;
-    const srgb = working ? !this.codedTargets : this.hardwarePages;
+    const srgb = working === 'data' ? false : working ? !this.codedTargets : this.hardwarePages;
     gl.bindTexture(gl.TEXTURE_2D, owner.value as WebGLTexture);
     gl.texStorage2D(
       gl.TEXTURE_2D,

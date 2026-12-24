@@ -345,7 +345,7 @@ test('GL C08 the page limits and the allocated bytes count the bytes of the bloc
         [resources.current.images.readyBytes, resources.current.images.allocatedLogicalBytes],
         [4096, 4096]
       );
-      assert.equal(resources.highWater.images.allocatedLogicalBytes, 8192);
+      assert.equal(resources.highWater.images.allocatedLogicalBytes, 4096, 'the one before is deleted first');
     });
   });
 });

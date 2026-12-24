@@ -69,7 +69,7 @@ The sides need not be multiples of 4. The file holds whole 4 by 4 blocks, its la
 
 A WebGL2 Host asks for the three extensions for each context, again after a restored context, and lists formats only while it is active; see the [WebGL2 executor](webgl2-executor-contract.md). A WebGPU Host that requests its own device asks the adapter for the features it offers, as `createBrowserGame` does when it chooses the backend; a borrowed device keeps the features it has. `host.compressedPageFormats` lists what the Host samples now, and is empty before it is ready, while it is lost or recovering, and once it is stopped or closed. The shaders are those of RGBA8 pages: in exact mode the shader reads the sRGB codes and decodes them, in hardware mode and on WebGPU the sampler does.
 
-A frame that draws a compressed page in a format its Host does not list is refused with `WEBGL2_FRAME_PROFILE_UNSUPPORTED` or `WEBGPU_FRAME_PROFILE_UNSUPPORTED`. A compressed page counts its block bytes against the 64 MiB frame budget and the residency budget. After a lost context or device, the Host uploads it again from the blocks the Engine keeps.
+A frame that draws a compressed page in a format its Host does not list is refused with `WEBGL2_FRAME_PROFILE_UNSUPPORTED` or `WEBGPU_FRAME_PROFILE_UNSUPPORTED`. A compressed page is charged the bytes of its blocks, in the frame and in the [budget of page textures](shared-render-profile-contract.md#page-textures). After a lost context or device, the Host uploads it again from the blocks the Engine keeps.
 
 ## Limits
 

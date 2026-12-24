@@ -55,6 +55,7 @@ export const ZH_AREAS: readonly (readonly [string, string])[] = [
   ['KEYBOARD_INPUT', '键盘输入'],
   ['KEYBOARD', '键盘'],
   ['KTX2', 'KTX2 图片解码'],
+  ['SHADER2D', '自定义 2D 着色器'],
   ['LAYOUT', '布局'],
   ['MANIFEST_BINDING', '清单绑定'],
   ['MANIFEST_GROUP', '清单组'],
@@ -307,11 +308,12 @@ export const ZH_WRITTEN: Readonly<Record<string, string>> = {
     'Host 拒绝或未能绘制这一帧。原因在 cause 中：以 _BACKPRESSURE 结尾的错误码表示 Host 还在处理之前的帧，使用 @egret/engine/web/loop 的帧循环可以避免。',
   FRAME_BUDGET_EXCEEDED:
     '舞台上的内容超出了一帧的上限：65,536 个节点或命令、256 种材质、4,096 个不同的几何体或 65,536 个网格三角形。半径 40 的圆是 32 个三角形。藏起来的内容也计入：不显示的页要从舞台上取下来。',
-  FRAME_IMAGE_BUDGET: '这一帧使用的图片超出上限：64 页、4,096 个区域或 64 MiB 的不同像素。请把图片合并到更少的图集中。',
+  FRAME_IMAGE_BUDGET:
+    '这一帧取图的图片超出上限：4,096 个不同的区域，或 1 GiB 的不同像素。请把小图合并到图集中，并把不在屏幕上的内容从舞台取下来。',
   FRAME_EFFECT_BUDGET:
     '这一帧的效果组超出上限：最多 32 个带渲染效果的节点（遮罩、模糊、颜色矩阵、发光或描边），最多嵌套 4 层。请隐藏屏幕外的节点；几个节点的效果相同时，放进同一个容器，只给容器设置效果。',
   FRAME_IMAGES_NEAR_LIMIT:
-    '这是浏览器游戏的告警，不是错误：一帧用到的图片已达上限的五分之四（64 页、4,096 个区域、64 MiB）。createAtlasLabel 的标签共用纹理页。',
+    '这是浏览器游戏的告警，不是错误：一帧用到的图片已达上限的五分之四（4,096 个区域、1 GiB）。createAtlasLabel 的标签共用纹理页。',
   PLAY_MADE_EVERY_FRAME:
     '这是 play 的告警，不是错误：最近 60 帧里，update 每一帧都新建了文字、形状或精灵。请在 setup 里建一次，内容、位置或颜色变化时再修改它。',
   FRAME_TRANSFORM_INVALID: '某个显示对象被放到了角点不是有限数字的位置。请检查它及其父级的 x、y、缩放和旋转。',
@@ -362,6 +364,16 @@ export const ZH_WRITTEN: Readonly<Record<string, string>> = {
   BITMAP_TEXTURE_REQUIRED: 'Bitmap 要用 engine.assets.acquire 得到的纹理租约创建。',
   TEXTURE_DISPOSED: '纹理已销毁，不能再显示。',
   TEXTURE_IMAGE_COMPRESSED: '这个纹理显示的是压缩图像，没有可读的像素。请改读 texture.compressedImageData。',
+  SHADER2D_INPUT_INVALID:
+    '给自定义 2D 着色器的内容无效：createShader2D 的某个字段、某张贴图，或者材质、滤镜的某个选项。是哪一项、规则是什么，见 cause。',
+  SHADER2D_PARAMETER_INVALID:
+    '自定义 2D 着色器的参数名没有声明过，或者值的类型不对。float 给一个数；vec2、vec3、vec4 给同样个数的数组；color 给 0xRRGGBB。是哪一个见 cause。',
+  SHADER2D_COMPILE_FAILED:
+    '自定义 2D 着色器的源码有错，或者设备编译不了。用到它的对象会按没有着色器的样子画。文件、行、列和改法见 cause，全部问题见 shader.messages。',
+  SHADER2D_UNSUPPORTED:
+    '这个渲染器或这个位置不能运行自定义 2D 着色器，或者不能运行这一种：例如静态层不接受读取时间或屏幕的着色器。具体不支持什么见 cause。',
+  FRAME_SHADER_BUDGET:
+    '这一帧用到的“着色器加额外贴图”的组合超过 1,024 种。请让多个对象共用一个材质，用 setShaderParameter 给每个对象各自的值。',
   KTX2_INVALID:
     '读取 KTX2 图片时给出的内容无效：文件不是白鹭内容构建写出的 2D 图片，或者请求、选项、转码器模块不对。是哪一项检查拒绝的，见 cause。',
   KTX2_TRANSCODE_FAILED: 'KTX2 图片转码失败：转码器无法启动、加载或运行，或者返回的不是所要求的内容。原因见 cause。',
@@ -406,13 +418,19 @@ export const ZH_WRITTEN: Readonly<Record<string, string>> = {
   AUDIO_HOST_UNAVAILABLE: '页面没有 Web Audio，或者在页面被点击之前不允许启动。',
   WEBGL2_CONTEXT_UNAVAILABLE: '浏览器没有为画布提供 WebGL2 上下文。画布可能已有另一种上下文，或者 WebGL2 被关闭了。',
   WEBGL2_CONTEXT_LOST: '浏览器收回了 WebGL2 上下文。浏览器归还后 Host 会恢复；在此之前帧会被拒绝。',
-  WEBGL2_OUT_OF_MEMORY: '图形设备内存不足。请减少纹理数量或尺寸。',
+  WEBGL2_OUT_OF_MEMORY:
+    '图形设备的内存放不下这一帧。这一帧不画，Host 继续工作：先删掉没有用到的纹理，再把最大的几张改成一半大小，仍放不下时才略过一些图。反复出现时，请减少纹理数量或尺寸。',
+  WEBGL2_IMAGE_UNREADABLE:
+    '有一张图不在内存里保留像素，这一帧要上传它时重新读取失败，原因见 cause。这一帧照常画出，只是少了这张图；Host 继续工作，过一些帧会再读一次。',
   WEBGL2_FRAME_BUDGET: '这一帧超出了 Host 创建时设定的上限。上限是 createSharedWebGL2Host 的选项。',
   WEBGL2_NOT_STARTED: 'Host 还没有启动。Engine 会启动它的 Host；请等 createEngine 完成后再绘制。',
   WEBGPU_ADAPTER_UNAVAILABLE: '浏览器没有提供 WebGPU 适配器。请改用 WebGL2 Host。',
   WEBGPU_UNAVAILABLE: '浏览器没有 WebGPU。请改用 WebGL2 Host。',
   WEBGPU_DEVICE_LOST: '浏览器收回了 WebGPU 设备。开启恢复时 Host 会恢复；在此之前帧会被拒绝。',
-  WEBGPU_OUT_OF_MEMORY: '图形设备内存不足。请减少纹理数量或尺寸。',
+  WEBGPU_OUT_OF_MEMORY:
+    '图形设备的内存放不下这一帧。这一帧不画，Host 继续工作：先删掉没有用到的纹理，再把最大的几张改成一半大小，仍放不下时才略过一些图。反复出现时，请减少纹理数量或尺寸。',
+  WEBGPU_IMAGE_UNREADABLE:
+    '有一张图不在内存里保留像素，这一帧要上传它时重新读取失败，原因见 cause。这一帧照常画出，只是少了这张图；Host 继续工作，过一些帧会再读一次。',
   WEBGPU_FRAME_BUDGET: '这一帧超出了 Host 创建时设定的上限。上限是 createSharedWebGPUHost 的选项。',
   WEBGPU_NOT_STARTED: 'Host 还没有启动。Engine 会启动它的 Host；请等 createEngine 完成后再绘制。'
 };

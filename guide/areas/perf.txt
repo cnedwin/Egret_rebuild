@@ -15,3 +15,4 @@
 - [automatic-quality](../cards/perf/automatic-quality.txt) · world3d play3d web · Read automatic quality decisions before reducing detail.
 - [texture-residency](../cards/perf/texture-residency.txt) · world3d play3d web · Distinguish resident texture bytes from upload peaks.
 - [geometry-warmup](../cards/perf/geometry-warmup.txt) · world3d play3d web · Spread WebGL2 geometry uploads across loading frames.
+- [large-pictures](../cards/perf/large-pictures.txt) · play engine web · Many 2048 pictures in one frame, soft or missing pictures on a phone.

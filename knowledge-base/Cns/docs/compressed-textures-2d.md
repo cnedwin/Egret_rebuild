@@ -69,7 +69,7 @@ Worker 运行的是引擎以 `blob:` 地址生成的脚本。设置了内容安�
 
 WebGL2 Host 为每一代上下文查询这三个扩展，上下文恢复后会再查一次，并且只在 active 状态时列出格式，见 [WebGL2 执行器](webgl2-executor-contract.md)。自己申请设备的 WebGPU Host 会向适配器申请它提供的特性，`createBrowserGame` 选择后端时也是这样；借来的设备保留它原有的特性。`host.compressedPageFormats` 列出 Host 当前能采样的格式；就绪之前、丢失或恢复期间、stop 或 close 之后都为空。着色器与 RGBA8 页面相同：exact 模式下由着色器读取 sRGB 码值后解码，hardware 模式和 WebGPU 由采样器解码。
 
-如果一帧绘制的压缩页格式不在 Host 列出的格式里，这一帧会以 `WEBGL2_FRAME_PROFILE_UNSUPPORTED` 或 `WEBGPU_FRAME_PROFILE_UNSUPPORTED` 拒绝。压缩页按块数据字节计入 64 MiB 的帧预算和驻留预算。上下文或设备丢失后，Host 用 Engine 保留的块数据重新上传。
+如果一帧绘制的压缩页格式不在 Host 列出的格式里，这一帧会以 `WEBGL2_FRAME_PROFILE_UNSUPPORTED` 或 `WEBGPU_FRAME_PROFILE_UNSUPPORTED` 拒绝。压缩页在一帧里和在[页纹理的预算](shared-render-profile-contract.md#页纹理)里，都按块数据的字节计费。上下文或设备丢失后，Host 用 Engine 保留的块数据重新上传。
 
 ## 限制
 

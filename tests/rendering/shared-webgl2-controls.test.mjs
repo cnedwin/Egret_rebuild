@@ -790,7 +790,7 @@ test('GL working validation is made once for a target and a warm bind error stil
     }
   }));
 
-test('GL effect groups add no error query to a warm frame, and an error among them keeps the frame off the canvas', async () =>
+test('GL effect groups add no error query to a warm frame, and a frame there is no memory for stays off the canvas and is drawn when tried again', async () =>
   author(async a => {
     const f = glPorts(),
       h = createSharedWebGL2Host({ canvas: f.canvas, enableEffects: true });
@@ -839,7 +839,10 @@ test('GL effect groups add no error query to a warm frame, and an error among th
         canvas = events.findLastIndex(row => row[0] === 'drawBuffers' && row[1][0] === f.gl.BACK);
       assert.ok(canvas > 0, 'the frame got as far as binding the canvas');
       assert.equal(count(events.slice(canvas), 'drawArrays'), 0, 'and drew nothing on it');
-      assert.equal(h.getStatus().state, 'failed');
+      f.onCall = undefined;
+      await assert.rejects(h.whenIdle(), code('OUT_OF_MEMORY'));
+      assert.equal(h.getStatus().state, 'active', 'one lack of memory ends nothing');
+      assert.ok(count(await draw(frame), 'drawArrays') > 0);
     } finally {
       f.onCall = undefined;
       await h.close();

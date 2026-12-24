@@ -510,25 +510,25 @@ test('TF08: genuine cache capacity retains superseded physical work without a qu
   assert.equal(base.cache.getStatus().activeCallerLeases, 1);
 });
 
-test('TF08: field shares the existing 64-image capture ledger with genuine Bitmaps', async (t) => {
+test('TF08: field shares the capture ledger of 4096 regions with genuine Bitmaps', async (t) => {
   const base = await fixture(t, {}, { maxResidentEntries: 0 });
   const { field } = await createField(base); field.setRequest(request()); await field.prepare(); base.engine.stage.addChild(field);
   const scope = base.engine.createScope(), textures = new Map();
   const type = publicEngine.createAssetType('tf1-image-ledger', publicEngine.isTexture);
   base.engine.assets.register(type, { async load(ref) { return textures.get(ref.id); }, dispose(texture) { texture.dispose(); } });
   const nodes = [];
-  for (let index = 0; index < 64; index++) {
-    const key = String(index), texture = publicEngine.createTexture(publicEngine.createImageData2D({ width: 1, height: 1, pixels: new Uint8Array([index, 2, 3, 255]) }));
+  for (let index = 0; index < 4096; index++) {
+    const key = String(index), texture = publicEngine.createTexture(publicEngine.createImageData2D({ width: 1, height: 1, pixels: new Uint8Array([index & 255, 2, 3, 255]) }));
     textures.set(key, texture);
     const lease = await base.engine.assets.acquire(publicEngine.createAssetRef(type, key)); scope.use(lease);
     const bitmap = scope.use(new publicEngine.Bitmap(lease)); nodes.push(bitmap);
-    if (index < 63) base.engine.stage.addChild(bitmap);
+    if (index < 4095) base.engine.stage.addChild(bitmap);
   }
   {
-    const valid = capture(base); assert.equal(valid.images.length, 64); assert.equal(valid.commands.length, 64);
-    base.engine.stage.addChild(nodes[63]);
+    const valid = capture(base); assert.equal(valid.images.length, 4096); assert.equal(valid.commands.length, 4096);
+    base.engine.stage.addChild(nodes[4095]);
     assert.throws(() => capture(base), errorIs('FRAME_IMAGE_BUDGET'));
-    base.engine.stage.removeChild(nodes[63]);
+    base.engine.stage.removeChild(nodes[4095]);
     assert.equal(capture(base).frameId, valid.frameId + 1, 'failed capture consumes no frame ID');
   }
   scope.dispose();
