@@ -608,7 +608,8 @@ test('only a game with the name of a custom shader in one of its modules carries
   const { options, put } = sample(t);
   const files = async () => Object.keys((await nativeProject(options, 'ios')).entries);
   put('src/look.ts', "export const look = 'plain';\n");
-  put('src/main.ts', "import { look } from './look.ts';\nconsole.log(look);\n");
+  // Wing's own runtime names them too, for the shaders of the file `layout.json`: that alone brings nothing.
+  put('src/main.ts', "import '@egret/wing/runtime';\nimport { look } from './look.ts';\nconsole.log(look);\n");
   put('src/notes.ts', "import { createShader2D } from '@egret/2d';\n");
   assert.ok(!(await files()).includes('wing-shaders.mjs'));
   put('src/look.ts', "import * as egret from '@egret/2d';\nexport const look = egret.CustomFilter;\n");
@@ -618,4 +619,25 @@ test('only a game with the name of a custom shader in one of its modules carries
     entries['game.mjs'].toString(),
     /openWingGame\(host, \{ \.\.\.project, language: boot\.language, start, shaders \}, options\)/
   );
+});
+
+test('a game whose shaders are all translated says so, and one that may bring its own source does not', async t => {
+  const { options, put } = sample(t);
+  const says = async target =>
+    JSON.parse((await nativeProject(options, target)).entries['project.json']).shadersTranslated;
+  const shader = body =>
+    `import { createShader2D } from '@egret/2d';\nexport const look = createShader2D({ name: 'look', fragment: \`vec4 customFragment(vec4 color, vec2 uv) { ${body} }\` });\n`;
+  put('src/main.ts', "import { look } from './look.ts';\nconsole.log(look);\n");
+  put('src/look.ts', "export const look = 'plain';\n");
+  assert.equal(await says('ios'), undefined);
+  put('src/look.ts', shader('return color.bgra;'));
+  for (const target of ['ios', 'android', 'harmonyos', 'pc']) assert.equal(await says(target), true, target);
+  // A source with a mistake is told of by the game itself, which reads it again as it starts.
+  put('src/look.ts', shader('return colour;'));
+  assert.equal(await says('android'), undefined);
+  // The engine throws on such a declaration as the module loads, so the game would not start.
+  put('src/look.ts', shader('return color.bgra;').replace("name: 'look',", "name: 'look',\n  reach: -1,"));
+  await assert.rejects(says('android'), error => /src\/look\.ts:3:\d+ reach/.test(JSON.stringify(error) + error.message));
+  put('src/look.ts', shader('return color.bgra;') + "void look.replaceSource({ fragment: 'x' });\n");
+  assert.equal(await says('android'), undefined);
 });

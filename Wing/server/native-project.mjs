@@ -15,6 +15,7 @@ import { mobileSettings } from './mobile-project.mjs';
 import { unlistedServers } from './release-kit.mjs';
 import { bundlePlayableProject, playableProjectIs3d } from './playable-bundle.mjs';
 import { metalShaders } from './shader-check.mjs';
+import { allShadersTranslated } from './shader-compiler-part.mjs';
 import { projectBoot, projectSlots, publicModule, validSegment } from './play-preview.mjs';
 import { slotLevels } from './slot-lod.mjs';
 import { projectUsesSpine } from './spine-runtime.mjs';
@@ -462,6 +463,8 @@ export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVers
     ...(target === 'ios' && mode === '3d' && { nativeModels }),
     // Xcode builds these with the app, so that none is built while the game runs.
     ...(shaders2D.length && { nativeMetal: { shaders2D } }),
+    // Then the package goes without what translates one while the game runs.
+    ...(hasShaders && allShadersTranslated(shaderNotes) && { shadersTranslated: true }),
     nativeCapabilities: { required }
   });
   entries['game.mjs'] = launchModule(
