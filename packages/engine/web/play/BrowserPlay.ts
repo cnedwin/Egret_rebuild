@@ -4,7 +4,7 @@
 // sound effects made in code, overlap tests, timers, text that can be centred, tweens, bursts of particles, a
 // shake, a flash and a hit stop. Everything is built from the public entries, which stay there for a game that
 // outgrows this one.
-import { EgretError } from '@egret/runtime';
+import { EgretError, watchDisplayBounds } from '@egret/runtime';
 import { Bitmap, Sprite, animate, createSharedMaterial2D } from '@egret/engine';
 import type { DisplayObject, Engine, Graphics, Motion, Scope } from '@egret/engine';
 import { createRandom } from '@egret/engine/kit';
@@ -1601,7 +1601,12 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
   };
   // Sprites that take taps or gestures and have children but no hit area of their own: each is given its bounds,
   // children included, as its area, again at each step while they move, and until the game sets an area itself.
-  const boundsAreas = new Map<DisplayObject, { x: number; y: number; width: number; height: number } | undefined>();
+  interface BoundsArea {
+    readonly area: { x: number; y: number; width: number; height: number } | undefined;
+    /** Whether the bounds may be others than those of the area. */
+    readonly mayDiffer: () => boolean;
+  }
+  const boundsAreas = new Map<DisplayObject, BoundsArea>();
   const sameArea = (
     a: { readonly x: number; readonly y: number; readonly width: number; readonly height: number } | undefined,
     b: { readonly x: number; readonly y: number; readonly width: number; readonly height: number } | undefined
@@ -1610,19 +1615,20 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
     (a !== undefined && b !== undefined && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height);
   const fitBoundsArea = (node: DisplayObject): void => {
     const given = boundsAreas.get(node);
-    if (node.isDisposed || !sameArea(node.hitArea, given)) {
+    if (given === undefined || node.isDisposed || !sameArea(node.hitArea, given.area)) {
       // Ended, or the game gave it an area of its own.
       boundsAreas.delete(node);
       return;
     }
+    if (!given.mayDiffer()) return;
     const bounds = boundsOf(node);
     const next =
       bounds.width > 0 && bounds.height > 0
         ? { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }
         : undefined;
-    if (sameArea(next, given)) return;
+    if (sameArea(next, given.area)) return;
     node.hitArea = next;
-    boundsAreas.set(node, next);
+    boundsAreas.set(node, { ...given, area: next });
   };
   // How much larger than the game's units play's views are drawn, from the CSS pixels a unit the screen shows now.
   const uiScaleNow = (): number => {
@@ -1721,7 +1727,7 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
   const areaFromBounds = (node: DisplayObject): void => {
     if (boundsAreas.has(node) || node.hitArea !== undefined) return;
     if (!(node instanceof Sprite) || node.numChildren === 0) return;
-    boundsAreas.set(node, undefined);
+    boundsAreas.set(node, { area: undefined, mayDiffer: watchDisplayBounds(node) });
     fitBoundsArea(node);
   };
   // Sprites of onTap with a name: their buttons in the semantic tree.

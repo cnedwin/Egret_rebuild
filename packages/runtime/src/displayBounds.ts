@@ -55,6 +55,38 @@ function budgetsOf(node: DisplayObject, options: unknown): { maxNodes: number; m
   return { maxNodes, maxPrimitives };
 }
 
+/**
+ * Whether what `getBounds` measures of a node may have changed since the function given here was called last, and at its
+ * first call always. It looks at the nodes below and at the counts of their changes, and measures nothing. The place of
+ * the node itself is no part of its bounds.
+ */
+export function watchDisplayBounds(node: DisplayObject): () => boolean {
+  const nodes: DisplayObject[] = [],
+    counts: number[] = [];
+  return () => {
+    const open = [node];
+    let at = 0,
+      changed = false;
+    for (let current = open.pop(); current !== undefined; current = open.pop()) {
+      const { structureRevision, transformRevision, contentRevision, bindingRevision } = visualOf(current);
+      // Each of these only grows, so that their sum stays the same only while all of them do.
+      const count = structureRevision + contentRevision + bindingRevision + (current === node ? 0 : transformRevision);
+      if (nodes[at] !== current || counts[at] !== count) {
+        changed = true;
+        nodes[at] = current;
+        counts[at] = count;
+      }
+      at++;
+      for (let index = childCountOf(current) - 1; index >= 0; index--) open.push(childAtOf(current, index)!);
+    }
+    if (nodes.length !== at) {
+      changed = true;
+      nodes.length = counts.length = at;
+    }
+    return changed;
+  };
+}
+
 interface TraversalFrame {
   readonly node: DisplayObject;
   readonly matrix: Matrix2D;

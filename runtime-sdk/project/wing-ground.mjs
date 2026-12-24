@@ -193,14 +193,17 @@ const besideOf = (boxes, place) => boxes.flatMap(box => {
 });
 
 const isUpright = ({a, b, c, d}) => (b === 0 && c === 0) || (a === 0 && d === 0);
-// What is drawn into: the stage, or the group of an effect in it, which a matrix may give other colours once it is done.
-const STAGE = {outer:undefined, colorMatrix:undefined, clips:[], isDone:false}, NOTHING = Object.freeze([0, 0, 0, 0]);
+const NOTHING = Object.freeze([0, 0, 0, 0]);
+/** What is drawn into: the stage, or the group of an effect in it, which a matrix may give other colours once it is done. */
+const stageOf = () => ({outer:undefined, effect:undefined, colorMatrix:undefined, clips:[], solid:[], isDone:false, inner:[], entered:0});
 /**
  * The group of an effect in another one or in the stage. No more is seen of it than its clips and its mask show. `solid`
- * are the boxes that are hidden in it.
+ * are the boxes that are hidden in it, and `inner` the groups in it, of which this frame has `entered` until now.
  */
-const groupIn = (outer, {colorMatrix, matrix, maskRect, clips}) => ({outer, colorMatrix, solid:[],
-  clips:[...outer.clips, ...clips, ...(maskRect ? [{matrix, rect:maskRect}] : [])], isDone:false});
+const groupIn = (outer, effect) => {
+  const {colorMatrix, matrix, maskRect, clips} = effect;
+  return {...stageOf(), outer, effect, colorMatrix, clips:[...outer.clips, ...clips, ...(maskRect ? [{matrix, rect:maskRect}] : [])]};
+};
 /** Whether a group is another one, or in it. The stage holds all. */
 function isIn(inner, outer) {
   while (inner !== undefined && inner !== outer) inner = inner.outer;
@@ -217,12 +220,43 @@ export function graded(colour, matrix) {
 }
 const codesOf = colour => [colour >>> 16, colour >>> 8 & 255, colour & 255].map(value => value / 255);
 
+// Most of a frame is as it was in the one before. What a game gives anew may still be alike.
+const isSameRect = (one, other) => one === other || one !== undefined && other !== undefined &&
+  one.x === other.x && one.y === other.y && one.width === other.width && one.height === other.height;
+const isSameMatrix = (one, other) => one === other ||
+  one.a === other.a && one.b === other.b && one.c === other.c && one.d === other.d && one.tx === other.tx && one.ty === other.ty;
+const areSameClips = (some, others) => some === others ||
+  some.length === others.length && some.every(({matrix, rect}, i) => isSameRect(rect, others[i].rect) && isSameMatrix(matrix, others[i].matrix));
+const areSame = (some, others) => some === others || some?.length === others?.length && some.every((value, i) => value === others[i]);
+const isSameEffect = (one, other) => one === other || areSame(one.colorMatrix, other.colorMatrix) && isSameRect(one.maskRect, other.maskRect) &&
+  isSameMatrix(one.matrix, other.matrix) && areSameClips(one.clips, other.clips);
+const isSameRegion = (one, other) => one === other || one.quarterTurn === other.quarterTurn &&
+  one.logicalWidth === other.logicalWidth && one.logicalHeight === other.logicalHeight && isSameRect(one.packed, other.packed);
+
+/** What the ground of a frame leaves for that of the next one, whose `serial` is one more. */
+const keptOf = ({width, height, clearColor, outputAlpha}, count) => ({width, height, clearColor, outputAlpha, serial:0, stage:stageOf(),
+  cells:Array.from({length:count}, () => ({draws:[], since:[], grouped:[], count:0, isChanged:false}))});
+
 const seen = new WeakSet();
-/** The ground of a frame, which is told of its draws in their order. `erases` tells that the player takes away from groups. */
-export function groundOf({width, height, clearColor, outputAlpha, materials, regions, pages, geometries}, codeOf, erases = false) {
+/**
+ * The ground of a frame, which is told of its draws in their order. `erases` tells that the player takes away from
+ * groups, and `before` is what the ground of the last frame left. What was under a draw then is under it now while each
+ * cell that was looked at has the same draws below it.
+ */
+export function groundOf({width, height, clearColor, outputAlpha, materials, regions, pages, geometries}, codeOf, erases = false, before = undefined) {
   const size = Math.max(width, height) / CELLS, across = Math.ceil(width / size), down = Math.ceil(height / size), clear = codesOf(clearColor);
-  // The draws of each cell, and whether one of them is in the group of an effect.
-  const cells = Array.from({length:across * down}, () => ({draws:[], hasGroups:false})), codes = [];
+  const isAlike = before !== undefined && before.width === width && before.height === height && before.clearColor === clearColor && before.outputAlpha === outputAlpha;
+  const kept = isAlike ? before : keptOf({width, height, clearColor, outputAlpha}, across * down), serial = ++kept.serial, codes = [];
+  // The draws of each cell from the lowest up, `count` of them until now. Those after them are of the last frame, for
+  // the draws that come next. `since` tells for each from which frame on it and all below it are there, and `grouped`
+  // whether there is one in the group of an effect until there.
+  const {cells, stage:STAGE} = kept;
+  for (const cell of cells) {
+    cell.draws.length = cell.count;
+    cell.count = 0;
+    cell.isChanged = false;
+  }
+  STAGE.entered = 0;
   function cellOf(place, count) {
     const cell = place / size;
     return cell < 0 ? 0 : cell >= count ? count - 1 : Math.floor(cell);
@@ -239,6 +273,29 @@ export function groundOf({width, height, clearColor, outputAlpha, materials, reg
     if (box.right > width) box.right = width;
     if (box.bottom > height) box.bottom = height;
     return box;
+  }
+  // The draw that was asked for last, by its command.
+  let latest;
+  /** What is known of a draw: what the last frame had in its place, where both look alike. */
+  function drawnOf(command) {
+    if (latest?.command === command) return latest;
+    const {kind, matrix, clips, opacity, fillColor, fillAlpha, materialIndex, regionIndex, geometryIndex} = command, material = materials[materialIndex];
+    const mesh = kind === 'mesh' ? geometries[geometryIndex] : undefined, rect = command.rect ?? outlineOf(mesh), box = seenOf(matrix, rect, clips);
+    const {left, right, top, bottom} = box, isOn = left < right && top < bottom && right > 0 && bottom > 0 && left < width && top < height;
+    const first = isOn ? cellOf(left, across) : 0, upper = isOn ? cellOf(top, down) : 0;
+    const region = regions[regionIndex], {source, builtin} = kind === 'rect' ? {} : pages[region.pageIndex];
+    const cell = cells[upper * across + first], old = isOn ? cell.draws[cell.count] : undefined;
+    if (old !== undefined && old.group === group && old.kind === kind && old.mesh === mesh && old.opacity === opacity && old.source === source &&
+        old.builtin === builtin && old.command.fillColor === fillColor && old.command.fillAlpha === fillAlpha && isSameRect(old.rect, rect) &&
+        isSameMatrix(old.command.matrix, matrix) && areSameClips(old.command.clips, clips) && old.blend === material.blend &&
+        areSame(old.light, material.light) && (region === undefined || isSameRegion(old.region, region))) {
+      old.command = command;
+      return latest = old;
+    }
+    const isErasing = material.blend === 'erase';
+    return latest = {command, kind, rect, box, group, isErasing, mesh, opacity, source, builtin, region, blend:material.blend, light:material.light, isOn,
+      isSolid:isOn && group !== STAGE && !isErasing && hides(command), first, last:isOn ? cellOf(right, across) : 0,
+      upper, lower:isOn ? cellOf(bottom, down) : 0, look:undefined, answer:undefined};
   }
   /** What the colour of a draw is made of, which is the same at all of its places. */
   function lookOf({command:{kind, matrix, opacity, materialIndex, regionIndex, geometryIndex, fillColor, fillAlpha}, rect}) {
@@ -275,12 +332,12 @@ export function groundOf({width, height, clearColor, outputAlpha, materials, reg
    * of it that the open group holds, which has the colours that are drawn. One that is done has those that its matrix
    * makes of all that is in it. What erases leaves less of what its group has got until then.
    */
-  function shownAt(x, y) {
-    const {draws:here, hasGroups} = cells[cellOf(y, down) * across + cellOf(x, across)], all = [0, 0, 0, 0];
-    if (!hasGroups) {
+  function shownAt(x, y, at = cellOf(y, down) * across + cellOf(x, across)) {
+    const {draws:here, grouped, count} = cells[at], all = [0, 0, 0, 0];
+    if (count === 0 || !grouped[count - 1]) {
       // Without groups there is one level, and what is left of it is what shows through.
       let through = 1, left = 1, cover = 0;
-      for (let i = here.length - 1; i >= 0 && through * left > HIDDEN; i--) {
+      for (let i = count - 1; i >= 0 && through * left > HIDDEN; i--) {
         const drawn = here[i], box = drawn.box;
         if (x < box.left || x >= box.right || y < box.top || y >= box.bottom) continue;
         const colour = colourAt(drawn, x, y);
@@ -317,7 +374,7 @@ export function groundOf({width, height, clearColor, outputAlpha, materials, reg
       if (made === group) own = got;
       add(made.isDone && made.colorMatrix !== undefined ? graded(got, made.colorMatrix) : got);
     }
-    for (let i = here.length - 1; i >= 0 && stage.through * stage.left > HIDDEN; i--) {
+    for (let i = count - 1; i >= 0 && stage.through * stage.left > HIDDEN; i--) {
       const {box:{left, right, top, bottom}, group:around, isErasing} = here[i];
       if (x < left || x >= right || y < top || y >= bottom) continue;
       if (around !== level.group) {
@@ -359,8 +416,14 @@ export function groundOf({width, height, clearColor, outputAlpha, materials, reg
   return {
     /** Tells of the group of an effect that begins or ends. */
     pass({reason, effect}) {
-      if (reason === 'effect-enter') group = groupIn(group, effect);
-      else if (reason === 'effect-exit' && group !== STAGE) {
+      if (reason === 'effect-enter') {
+        const {inner} = group, at = group.entered++, old = inner[at];
+        if (old !== undefined && isSameEffect(old.effect, effect)) group = Object.assign(old, {solid:[], isDone:false, entered:0});
+        else {
+          inner.length = at;
+          inner.push(group = groupIn(group, effect));
+        }
+      } else if (reason === 'effect-exit' && group !== STAGE) {
         group.isDone = true;
         group = group.outer;
       }
@@ -368,8 +431,7 @@ export function groundOf({width, height, clearColor, outputAlpha, materials, reg
     /** Tells of a draw, which is in the group that is open. */
     cover(command) {
       const {kind, matrix, rect, clips, regionIndex, geometryIndex} = command, mesh = kind === 'mesh' ? geometries[geometryIndex] : undefined;
-      const isErasing = materials[command.materialIndex].blend === 'erase';
-      if (isErasing && group !== STAGE) {
+      if (materials[command.materialIndex].blend === 'erase' && group !== STAGE) {
         if (!erases) return;
         // Where something was erased nothing is hidden, also by a mesh that is not looked at yet.
         if (command.opacity > 0) group.solid = besideOf(group.solid, seenOf(matrix, rect ?? outlineOf(mesh), clips));
@@ -380,15 +442,18 @@ export function groundOf({width, height, clearColor, outputAlpha, materials, reg
         const {source, builtin} = pages[regions[regionIndex].pageIndex];
         if (builtin === undefined && !isImageData2D(source)) return;
       }
-      const drawn = {command, rect:rect ?? outlineOf(mesh), box:undefined, group, isErasing, look:undefined};
-      const {left, right, top, bottom} = drawn.box = seenOf(matrix, drawn.rect, clips);
-      if (!(left < right && top < bottom) || right <= 0 || bottom <= 0 || left >= width || top >= height) return;
-      if (group !== STAGE && !isErasing && hides(command)) group.solid.push(drawn.box);
-      const first = cellOf(left, across), last = cellOf(right, across), lower = cellOf(bottom, down);
-      for (let y = cellOf(top, down); y <= lower; y++) for (let x = y * across + first, end = y * across + last; x <= end; x++) {
-        const cell = cells[x];
-        cell.draws.push(drawn);
-        if (group !== STAGE) cell.hasGroups = true;
+      const drawn = drawnOf(command), {first, last, upper, lower} = drawn;
+      if (!drawn.isOn) return;
+      if (drawn.isSolid) group.solid.push(drawn.box);
+      for (let y = upper; y <= lower; y++) for (let x = y * across + first, end = y * across + last; x <= end; x++) {
+        const cell = cells[x], {draws} = cell, at = cell.count++;
+        if (draws[at] !== drawn) {
+          draws[at] = drawn;
+          cell.isChanged = true;
+        }
+        if (!cell.isChanged) continue;
+        cell.since[at] = serial;
+        cell.grouped[at] = group !== STAGE || at > 0 && cell.grouped[at - 1];
       }
     },
     /**
@@ -396,13 +461,21 @@ export function groundOf({width, height, clearColor, outputAlpha, materials, reg
      * these places: `{codes, spread, all}`, with what is at each of them in `all`. In a group it is what was drawn there
      * before, with what is under the group where that shows through. `grid` tells for how many places in a row and a column
      * of what is large. For light that is added in a group and has not all of it over what is hidden there, `solid` is the
-     * box where that is so, if there is one, of which the colour is told then, and `open` are those around it.
+     * box where that is so, if there is one, of which the colour is told then, and `open` are those around it. For the
+     * place of a draw that is covered next, `command` is that draw.
      */
-    under({kind, matrix, rect, clips, geometryIndex, materialIndex, grid}) {
-      const sum = [0, 0, 0], low = [1, 1, 1], high = [0, 0, 0], all = [];
+    under({kind, matrix, rect, clips, geometryIndex, materialIndex, grid}, command = undefined) {
+      const drawn = command && drawnOf(command), known = drawn?.answer;
+      if (known !== undefined && known.grid === grid && known.places.every((at, i) => {
+        const {count, since} = cells[at];
+        return count === known.counts[i] && (count === 0 || since[count - 1] <= known.serial);
+      })) return known.ground;
+      const sum = [0, 0, 0], low = [1, 1, 1], high = [0, 0, 0], all = [], places = [];
       let solid, open;
       function look(x, y) {
-        const shown = shownAt(x, y).all, through = 1 - shown[3], codes = [0, 0, 0];
+        const at = cellOf(y, down) * across + cellOf(x, across);
+        if (drawn !== undefined && !places.includes(at)) places.push(at);
+        const shown = shownAt(x, y, at).all, through = 1 - shown[3], codes = [0, 0, 0];
         for (let i = 0; i < 3; i++) {
           const mixed = shown[i] + through * clear[i], code = mixed > 1 ? 1 : mixed;
           codes[i] = code;
@@ -426,8 +499,10 @@ export function groundOf({width, height, clearColor, outputAlpha, materials, reg
           look(near(a * positions[i] + c * positions[i + 1] + tx, width), near(b * positions[i] + d * positions[i + 1] + ty, height));
       } else if (grid) for (const [x, y] of gridOf(groundBoxOf(matrix, rect, clips), grid)) look(x, y);
       else lookAround(groundBoxOf(matrix, rect, clips), look);
-      return {codes:sum.map(value => value / all.length), spread:Math.max(...high.map((value, i) => value - low[i])), all,
+      const ground = {codes:sum.map(value => value / all.length), spread:Math.max(...high.map((value, i) => value - low[i])), all,
         ...(open?.length > 0 && {solid, open})};
+      if (drawn !== undefined) drawn.answer = {ground, grid, places, counts:places.map(at => cells[at].count), serial};
+      return ground;
     },
     /**
      * What a draw erases from: the colour that its group has there, how much that covers where it covers most, and the mean
@@ -447,28 +522,31 @@ export function groundOf({width, height, clearColor, outputAlpha, materials, reg
       if (most <= HIDDEN) return undefined;
       return {codes:[0, 1, 2].map(i => Math.min(1, sum[i] / sum[3])), cover:Math.min(1, most),
         under:group === STAGE || outputAlpha !== 'opaque' || through <= HIDDEN ? undefined : Math.max(0, Math.min(1, beyond / through))};
-    }
+    },
+    /** What this ground leaves for that of the next frame. */
+    kept
   };
 }
 
 /**
  * What `under` tells of the draws of a frame for which `placeOf` gives a place to look at, and of the groups for which it
- * does, by their commands, and `held` of those that erase.
+ * does, by their commands, and `held` of those that erase. In `memory` a game leaves what the next of its frames can use.
  */
-export function groundsOf(frame, placeOf, codeOf, erases) {
+export function groundsOf(frame, placeOf, codeOf, erases, memory = {}) {
   const grounds = new Map(), {commands, materials} = frame;
   const blendOf = ({kind, materialIndex}) => kind === 'barrier' ? undefined : materials[materialIndex].blend;
   let stage, next = 0;
   commands.forEach((command, i) => {
     const place = placeOf(command);
     if (place === undefined) return;
-    stage ??= groundOf(frame, codeOf, erases);
+    if (stage === undefined) memory.kept = (stage = groundOf(frame, codeOf, erases, memory.kept)).kept;
     for (; next < i; next++) {
       const before = commands[next], blend = blendOf(before);
       if (blend === undefined) stage.pass(before);
       else if (blend === 'normal' || blend === 'erase') stage.cover(before);
     }
-    grounds.set(command, blendOf(command) === 'erase' ? stage.held(place) : stage.under(place));
+    const blend = blendOf(command);
+    grounds.set(command, blend === 'erase' ? stage.held(place) : stage.under(place, blend === 'normal' ? command : undefined));
   });
   return grounds;
 }
