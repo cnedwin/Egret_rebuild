@@ -301,7 +301,7 @@ export async function portProject(options) {
   if (problems.length)
     refuse(
       'PORT_REFUSED',
-      `${problems.length === 1 ? 'One thing stops' : problems.length + ' things stop'} this port. Settle all of them, then run it again.`,
+      `${problems.length === 1 ? 'One thing stops this port. Settle it' : `${problems.length} things stop this port. Settle all of them`}, then run it again.`,
       {
         problems,
         notes
