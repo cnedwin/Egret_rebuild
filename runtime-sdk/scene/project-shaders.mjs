@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: Apache-2.0
+// EGR9: draws and filters with the author's own shaders. A frame of the engine names programs, rows of parameters and
+// extra pictures. The packet has a suffix of twelve bytes at each draw that uses one, a list of filters at a group, and
+// all rows at its end. The text of a program is not in it: the host has that under a number.
+export const SHADER_MAGIC = 0x39524745, SHADER_DRAW = 8192, SHADER_EFFECT = 32;
+export const SHADER_USE_BYTES = 12, SHADER_FILTER_BYTES = SHADER_USE_BYTES + 16;
+/** Vectors of a frame, and those that a host binds at once. No row lies across the end of such a window. */
+export const SHADER_VECTORS = 4096, SHADER_WINDOW = 1024;
+const PROGRAMS = 64, FILTERS = 4, FOOTER = 16, PROGRAM = 8, LIMIT = 16777216;
+const LOCAL = 1, TIME = 2, SCREEN = 4, VERTEX = 8, OFFSCREEN = 16;
+/** The blends of a draw in the numbers of a host, and what a filter does: it replaces a plane. */
+export const SHADER_BLENDS = Object.freeze({normal:0, 'add-accumulate':1, 'multiply-factor':2, screen:3, erase:4, filter:5});
+
+const boxes = new WeakMap();
+/** The box of the positions of a mesh, which does not change. */
+function boxOf(geometry) {
+  let box = boxes.get(geometry);
+  if (box === undefined) {
+    const {positions, vertexCount} = geometry;
+    box = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < vertexCount; i++) for (let axis = 0; axis < 2; axis++) {
+      const value = positions[2*i + axis];
+      if (value < box[axis]) box[axis] = value;
+      if (value > box[axis + 2]) box[axis + 2] = value;
+    }
+    boxes.set(geometry, box);
+  }
+  return box;
+}
+/**
+ * The box of what each group with a shader draws, in frame coordinates and as if no clip was there: the uv of a filter
+ * runs over it, so that a pattern stays where it is while a part of the group leaves the stage. By the command that opens it.
+ */
+export function shaderBounds({commands, geometries}) {
+  const found = new Map(), open = [];
+  for (const command of commands) {
+    if (command.reason === 'effect-enter') open.push({command, box:[Infinity, Infinity, -Infinity, -Infinity]});
+    let next;
+    if (command.reason === 'effect-exit') {
+      const {command:enter, box} = open.pop();
+      // What was left out of a frame before keeps the box that it had with it.
+      next = enter.effect.shaderBounds ?? box;
+      if (enter.effect.shaders?.length) found.set(enter, next);
+    } else if (command.kind !== 'barrier' && open.length > 0) {
+      const {a, b, c, d, tx, ty} = command.matrix;
+      const [left, top, right, bottom] = command.kind === 'mesh' ? boxOf(geometries[command.geometryIndex]) :
+        [command.rect.x, command.rect.y, command.rect.x + command.rect.width, command.rect.y + command.rect.height];
+      const x = [left, right].flatMap(x => [a*x + c*top + tx, a*x + c*bottom + tx]);
+      const y = [left, right].flatMap(x => [b*x + d*top + ty, b*x + d*bottom + ty]);
+      next = [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)];
+    }
+    const outer = open.at(-1)?.box;
+    if (next === undefined || outer === undefined) continue;
+    for (let axis = 0; axis < 2; axis++) {
+      outer[axis] = Math.min(outer[axis], next[axis]);
+      outer[axis + 2] = Math.max(outer[axis + 2], next[axis + 2]);
+    }
+  }
+  return found;
+}
+
+const same = (a, b) => a === b || (a !== undefined && b !== undefined && a.a === b.a && a.b === b.b && a.c === b.c && a.d === b.d && a.tx === b.tx && a.ty === b.ty);
+
+/**
+ * Gathers what the shaders of one frame need. `programs.number(shader, blend, isFilter)` gives the number of a program that
+ * the host has ready for it, or 0: then the draw is a plain one. `programs.refused(shader, reason)` is told of a draw that
+ * is plain because the frame has no room for its row or no page for its picture.
+ */
+export function planShaders(frame, slots, programs, table) {
+  const {shaders, shaderUses, shaderRows} = frame, listed = [], places = new Map();
+  let length = 0, bounds, last;
+  /** The first vector of a row of parameters, or -1 where the frame has no room for it. The same row is written once. */
+  function place(shader, index, row, local, width) {
+    if (width === 0) return 0;
+    if (last !== undefined && last.index === index && last.row === row && same(last.local, local)) return last.at;
+    const key = row * 1024 + index, known = places.get(key), found = known?.find(entry => same(entry.local, local));
+    if (found !== undefined) return (last = found).at;
+    const at = length % SHADER_WINDOW + width > SHADER_WINDOW ? Math.ceil(length / SHADER_WINDOW) * SHADER_WINDOW : length;
+    if (at + width > SHADER_VECTORS) return -1;
+    const head = width - shader.rowVectors;
+    table.fill(0, 4*length, 4*(at + head));
+    if (head > 0) table.set([local.a, local.b, local.c, local.d, local.tx, local.ty], 4*at);
+    table.set(shaderRows.subarray(4*row, 4*(row + shader.rowVectors)), 4*(at + head));
+    length = at + width;
+    last = {index, row, local, at};
+    if (known === undefined) places.set(key, [last]);
+    else known.push(last);
+    return at;
+  }
+  /** What a draw or a filter writes, or nothing where it is drawn without its shader. */
+  function use({use:useIndex, row, local}, blend, isFilter) {
+    const {shaderIndex, pages = []} = shaderUses?.[useIndex] ?? {}, shader = shaders[shaderIndex];
+    if (shader === undefined || pages.length !== shader.textures.length) throw new RangeError('Invalid project shader use');
+    const head = shader.usesLocal || shader.vertex ? 2 : 0, width = head + shader.rowVectors;
+    if (!Number.isInteger(row) || row < 0 || !(shader.rowVectors >= 0 && shader.rowVectors <= 16) ||
+        (shader.rowVectors > 0 && !(4*(row + shader.rowVectors) <= shaderRows?.length)) ||
+        (head > 0 && (!local || ![local.a, local.b, local.c, local.d, local.tx, local.ty].every(Number.isFinite))))
+      throw new RangeError('Invalid project shader parameters');
+    const number = programs.number(shader, blend, isFilter);
+    if (!number) return undefined;
+    const textures = pages.map(page => slots[page]);
+    if (!textures.every(slot => slot > 0)) return void programs.refused?.(shader, 'picture');
+    let program = listed.find(entry => entry.number === number);
+    if (program === undefined && listed.length === PROGRAMS) return void programs.refused?.(shader, 'programs');
+    const at = place(shader, shaderIndex, row, head > 0 ? local : undefined, width);
+    if (at < 0) return void programs.refused?.(shader, 'parameters');
+    if (program === undefined) listed.push(program = {number, width, textures:textures.length, flags:(head > 0 ? LOCAL : 0) |
+      (shader.usesTime ? TIME : 0) | (shader.usesScreen ? SCREEN : 0) | (shader.vertex ? VERTEX : 0) | (isFilter ? OFFSCREEN : 0)});
+    return {number, at, textures};
+  }
+  return {
+    draw:(command, blend) => use(command.shader, blend, false),
+    /** The filters of a group in their order, each with the box of its uv: what is drawn, and the padding up to it. */
+    group(command) {
+      bounds ??= shaderBounds(frame);
+      const [left, top, right, bottom] = bounds.get(command) ?? [0, 0, 0, 0], filters = [];
+      if (command.effect.shaders.length > FILTERS) throw new RangeError('Project shader filter limit exceeded');
+      let padding = 0;
+      if (left < right && top < bottom) for (const shader of command.effect.shaders) {
+        if (!(shader.padding >= 0 && shader.padding <= 4096)) throw new RangeError('Invalid project shader padding');
+        padding += shader.padding;
+        const box = [left - padding, top - padding, right - left + 2*padding, bottom - top + 2*padding];
+        if (!box.every(value => Math.abs(value) <= LIMIT)) throw new RangeError('Invalid project shader bounds');
+        const filter = use(shader, SHADER_BLENDS.filter, true);
+        if (filter !== undefined) filters.push({...filter, box});
+      }
+      return filters;
+    },
+    get isUsed() { return listed.length > 0; },
+    get byteLength() { return listed.length > 0 ? 16*length + PROGRAM*listed.length + FOOTER : 0; },
+    /** Writes the end of a packet. */
+    write(view, at) {
+      new Uint8Array(view.buffer, view.byteOffset + at, 16*length).set(new Uint8Array(table.buffer, 0, 16*length));
+      let p = at + 16*length;
+      for (const {number, width, flags, textures} of listed) {
+        view.setUint16(p, number, true);
+        view.setUint8(p + 2, width);
+        view.setUint8(p + 3, flags);
+        view.setUint8(p + 4, textures);
+        p += PROGRAM;
+      }
+      view.setFloat32(p, frame.time ?? 0, true);
+      view.setUint16(p + 4, length, true);
+      view.setUint16(p + 6, listed.length, true);
+      view.setUint32(p + 8, p + FOOTER - at, true);
+    }
+  };
+}
+
+export function writeShaderUse(view, at, {number, at:start, textures}, flags = 0) {
+  view.setUint16(at, number, true);
+  view.setUint16(at + 2, start, true);
+  for (let i = 0; i < 4; i++) view.setUint8(at + 4 + i, textures[i] ?? 0);
+  view.setUint32(at + 8, flags, true);
+}
+export function writeShaderFilters(view, at, filters) {
+  view.setUint32(at, filters.length, true);
+  let p = at + 4;
+  for (const filter of filters) {
+    writeShaderUse(view, p, filter);
+    filter.box.forEach((value, i) => view.setFloat32(p + SHADER_USE_BYTES + 4*i, value, true));
+    p += SHADER_FILTER_BYTES;
+  }
+  return p;
+}

@@ -551,6 +551,8 @@ impl EgretRenderer {
             Err(error) => return error as i32,
         };
         if !header.project && self.batches.iter().any(|b| !self.opaque_pages[b.page]) { return INVALID; }
+        // No host asks for the author's shaders until `egret_renderer_project_shader_version` tells of them.
+        if header.shaders.is_some() { return INVALID; }
         if coded&&!crate::coded_color_frame::normal_batches(&header,&self.batches){return INVALID;}
         // Resolve all retained HUD identities against this renderer generation before
         // GPU work. A stale layer cannot express a lost World3D predecessor.

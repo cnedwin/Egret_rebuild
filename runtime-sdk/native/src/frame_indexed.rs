@@ -8,11 +8,12 @@ fn take<'a>(bytes: &mut &'a [u8], length: usize) -> Result<&'a [u8], Error> {
     Ok(record)
 }
 
-fn effect_descriptor(bytes: &mut &[u8], size: [f32; 2], pages: &[[u32; 2]; PAGE_SLOTS], clip_used:&mut [bool]) -> Result<ProjectEffect, Error> {
+fn effect_descriptor(bytes: &mut &[u8], size: [f32; 2], pages: &[[u32; 2]; PAGE_SLOTS], clip_used:&mut [bool], shaders: Option<&mut ShaderFrame>) -> Result<ProjectEffect, Error> {
     let fixed = take(bytes, 20)?;
     let flags = word(fixed, 0);
     let clip = [4, 8, 12, 16].map(|p| f32::from_bits(word(fixed, p)));
-    if flags&15==0 || flags&!(if clip_used.is_empty(){15}else{31})!=0 || !valid_clip(clip, size) { return Err(Error::Invalid); }
+    let known = 15 | if clip_used.is_empty() { 0 } else { 16 } | if shaders.is_some() { 32 } else { 0 };
+    if flags & 47 == 0 || flags & !known != 0 || !valid_clip(clip, size) { return Err(Error::Invalid); }
     let matrix = if flags & 1 != 0 {
         let values = take(bytes, 80)?;
         let matrix: [f32; 20] = core::array::from_fn(|i| f32::from_bits(word(values, i * 4)));
@@ -47,18 +48,23 @@ fn effect_descriptor(bytes: &mut &[u8], size: [f32; 2], pages: &[[u32; 2]; PAGE_
         Some(ProjectMask { page, inverse, rect })
     } else { None };
     let clip_id=if flags&16!=0{affine::read_id(bytes,clip_used)?}else{0};
-    Ok(ProjectEffect { clip, clip_id, matrix, blur, glow, mask })
+    let shaders = match shaders {
+        Some(frame) if flags & 32 != 0 => frame.filters(bytes, pages)?,
+        _ => Vec::new(),
+    };
+    Ok(ProjectEffect { clip, clip_id, matrix, blur, glow, mask, shaders })
 }
 
 /// Keep markers in the ordered batch list so draws cannot coalesce across an isolation boundary.
 fn marker(batches: &mut Vec<Batch>, policy: u32, group: usize) {
     batches.push(Batch { page: 0, opacity: 1., clip: [0.; 4], clip_id:0,tint:None, region: [0.; 4], mapping: None,
-        indexed: false, policy, first: group as i32, count: 0 });
+        indexed: false, policy, shader: None, first: group as i32, count: 0 });
 }
 
 pub(super) fn decode(mut bytes: &[u8], count: usize, size: [f32; 2], pages: &[[u32; 2]; PAGE_SLOTS],
                      vertices: &mut Vec<Vertex>, batches: &mut Vec<Batch>, indices: &mut Vec<u32>,
-                     extended: bool, layered: bool,clip_set_count:usize,tint_frame:bool, lights: &mut Vec<[f32; 4]>,darks:&mut Vec<EgretDarkColor2D>, effects: &mut Vec<ProjectEffect>) -> Result<bool, Error> {
+                     extended: bool, layered: bool,clip_set_count:usize,tint_frame:bool, lights: &mut Vec<[f32; 4]>,darks:&mut Vec<EgretDarkColor2D>, effects: &mut Vec<ProjectEffect>, mut shaders: Option<&mut ShaderFrame>) -> Result<bool, Error> {
+    let mut scratch = shader::Scratch::default();
     let mut mapped = false;
     let mut contains_mesh = false;
     let mut has_policy = false;
@@ -71,7 +77,7 @@ pub(super) fn decode(mut bytes: &[u8], count: usize, size: [f32; 2], pages: &[[u
         if layered && tag == EFFECT_ENTER {
             if effects.len() >= MAX_EFFECT_GROUPS || stack.len() >= MAX_EFFECT_DEPTH { return Err(Error::Invalid); }
             let group = effects.len();
-            effects.push(effect_descriptor(&mut bytes, size, pages,&mut clip_used)?);
+            effects.push(effect_descriptor(&mut bytes, size, pages,&mut clip_used,shaders.as_deref_mut())?);
             stack.push(group);
             marker(batches, tag, group);
             continue;
@@ -88,7 +94,8 @@ pub(super) fn decode(mut bytes: &[u8], count: usize, size: [f32; 2], pages: &[[u
         let affine=policy&affine::AFFINE_DRAW!=0;
         let dark=policy&tint::VERTEX_DARK!=0;
         let material_tint=policy&tint::MATERIAL_TINT!=0;
-        let known = MULTIPLY | ADD | LINEAR | VERTEX_LIGHT | SOLID_PAGE | if clip_set_count!=0{affine::AFFINE_DRAW}else{0} | if tint_frame{tint::FLAGS}else{0};
+        let custom = policy & SHADER != 0;
+        let known = if shaders.is_some() { SHADER } else { 0 } | MULTIPLY | ADD | LINEAR | VERTEX_LIGHT | SOLID_PAGE | if clip_set_count!=0{affine::AFFINE_DRAW}else{0} | if tint_frame{tint::FLAGS}else{0};
         if (!extended && policy != 0) || policy & !known != 0 || (policy & (MULTIPLY | ADD | SCREEN | ERASE)).count_ones()>1
             // Outside a group it would cut through the stage, or the world under it.
             || (policy & ERASE != 0 && stack.is_empty())
@@ -97,7 +104,13 @@ pub(super) fn decode(mut bytes: &[u8], count: usize, size: [f32; 2], pages: &[[u
         }
         has_policy |= policy != 0;
         has_tint |= policy&tint::FLAGS!=0;
-        let state = policy & !(VERTEX_LIGHT | SOLID_PAGE | affine::AFFINE_DRAW | tint::MATERIAL_TINT | tint::VERTEX_DARK);
+        let state = policy & !(SHADER | VERTEX_LIGHT | SOLID_PAGE | affine::AFFINE_DRAW | tint::MATERIAL_TINT | tint::VERTEX_DARK);
+        // A draw with a shader is read like any other, into lanes of its own that become the vertices of its program.
+        if custom { scratch.clear(); }
+        {
+        let (vertices, batches, indices, lights, darks) = if custom {
+            (&mut scratch.vertices, &mut scratch.batches, &mut scratch.indices, &mut scratch.lights, &mut scratch.darks)
+        } else { (&mut *vertices, &mut *batches, &mut *indices, &mut *lights, &mut *darks) };
         match tag & 3 {
             kind @ (0 | 1) => {
                 let quad = take(&mut bytes, PROJECT_QUAD_BYTES)?;
@@ -164,14 +177,17 @@ pub(super) fn decode(mut bytes: &[u8], count: usize, size: [f32; 2], pages: &[[u
                     indices.push(base_vertex + local);
                 }
                 append_batch(batches, Batch { page, indexed: true, policy: state, first, count: index_count as i32,
-                                               opacity, clip, clip_id,tint,region, mapping });
+                                               opacity, clip, clip_id,tint,region, mapping, shader: None });
                 mapped |= mapping.is_some();
                 contains_mesh = true;
             }
             _ => return Err(Error::Invalid),
         }
+        }
+        if let (true, Some(frame)) = (custom, shaders.as_deref_mut()) { scratch.adopt(&mut bytes, frame, pages, batches)?; }
     }
-    let matches_format=if tint_frame{ has_tint&&stack.is_empty()&&clip_used.iter().all(|used|*used) }
+    let matches_format = if let Some(frame) = &shaders { frame.is_used() && stack.is_empty() && clip_used.iter().all(|used| *used) }
+        else if tint_frame{ has_tint&&stack.is_empty()&&clip_used.iter().all(|used|*used) }
         else if clip_set_count!=0 { stack.is_empty()&&clip_used.iter().all(|used|*used) }
         else if layered { !effects.is_empty() && stack.is_empty() }
         else if extended { has_policy } else { contains_mesh };

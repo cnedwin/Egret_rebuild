@@ -4,6 +4,7 @@
 // corners, two UV corners and the intersected logical clip (left,top,right,bottom).
 import {EFFECT_MAGIC, EFFECT_EXIT, MAX_EFFECT_GROUPS, MAX_EFFECT_DEPTH, prepareProjectEffect, writeEffectEnter} from './project-effects.mjs';
 import {AFFINE_MAGIC, AFFINE_DRAW, createProjectClipTable, nonAxisClip} from './project-clips.mjs';
+import {SHADER_BLENDS, SHADER_DRAW, SHADER_MAGIC, SHADER_USE_BYTES, SHADER_VECTORS, planShaders, writeShaderUse} from './project-shaders.mjs';
 
 export const PROJECT_FRAME_MAGIC = 0x32524745;
 const ATLAS_FRAME_MAGIC = 0x33524745;
@@ -18,7 +19,7 @@ const SCREEN=512, VERTEX_DARK=1024, MATERIAL_TINT=2048;
 // Tint version 2: the alpha of the draw takes that share of what its effect group holds away.
 const ERASE=4096, TINT_FLAGS=SCREEN|VERTEX_DARK|MATERIAL_TINT|ERASE;
 const BLENDS=new Map([['normal',0],['multiply-factor',MULTIPLY],['add-accumulate',ADD],['screen',SCREEN],['erase',ERASE]]);
-const advancedFormats = new Set([ATLAS_FRAME_MAGIC, INDEXED_FRAME_MAGIC, MATERIAL_FRAME_MAGIC, EFFECT_MAGIC, AFFINE_MAGIC, SPINE_TINT_MAGIC]);
+const advancedFormats = new Set([ATLAS_FRAME_MAGIC, INDEXED_FRAME_MAGIC, MATERIAL_FRAME_MAGIC, EFFECT_MAGIC, AFFINE_MAGIC, SPINE_TINT_MAGIC, SHADER_MAGIC]);
 export const isAdvancedProjectFrame = magic => advancedFormats.has(magic);
 const HEADER = 24, QUAD = 64, MAX_QUADS = 4096;
 const MAX_FRAME_BYTES = HEADER + MAX_QUADS * (QUAD + 24);
@@ -184,7 +185,7 @@ function coloursOf({lightColors, darkColors}, spineTintScreen) {
 
 // EGR4 interleaves typed draws in capture order. Work out the exact allocation
 // and enforce the same bridge ceiling as EGR3 before touching any vertex data.
-function indexedLayout(frame, slots, flags, clipPlans, spineTintScreen, meshes) {
+function indexedLayout(frame, slots, flags, clipPlans, spineTintScreen, meshes, uses) {
   let extended = false,tinted=false;
   let size = HEADER;
   const draws = [];
@@ -223,7 +224,9 @@ function indexedLayout(frame, slots, flags, clipPlans, spineTintScreen, meshes) 
     size += length;
     if (size > MAX_FRAME_BYTES) throw new RangeError('Project frame byte limit exceeded');
     extended ||= policy !== 0;
-    draws.push({kind: kind | policy | (clipId?AFFINE_DRAW:0), length, geometry, known, texture, clipId});
+    // The suffix of a shader is room of its own, so no draw is refused because it has one.
+    const shader = uses?.get(cmd);
+    draws.push({shader, kind: kind | policy | (clipId?AFFINE_DRAW:0) | (shader ? SHADER_DRAW : 0), length: length + (shader ? SHADER_USE_BYTES : 0), geometry, known, texture, clipId});
   }
   return {size, draws, extended,tinted};
 }
@@ -352,13 +355,14 @@ function canReuse(saved, cmd, material, frame, slots) {
 
 // Only the project player feeds this encoder immutable Engine captures. A command
 // can keep its identity while its material, atlas entry or page binding changes.
-export function createCapturedProjectEncoder({subtreeEffects = true, alphaMask = false, affineClip = false, spineTintScreen=false, groupErase=false} = {}) {
+export function createCapturedProjectEncoder({subtreeEffects = true, alphaMask = false, affineClip = false, spineTintScreen=false, groupErase=false, shaders} = {}) {
+  let table;
   const records = [], meshes = createMeshRecords();
   const clear = () => { records.length = 0; meshes.clear(); };
   return {
     encode(frame, frameId, pageIds) {
       meshes.begin();
-      try { return encode(frame, frameId, pageIds, records, subtreeEffects, alphaMask, affineClip, spineTintScreen===true, groupErase===true, meshes); }
+      try { return encode(frame, frameId, pageIds, records, subtreeEffects, alphaMask, affineClip, spineTintScreen===true, groupErase===true, meshes, shaders, frame.shaders && shaders ? table ??= new Float32Array(4*SHADER_VECTORS) : undefined); }
       catch (error) { clear(); throw error; }
     },
     clear
@@ -367,11 +371,11 @@ export function createCapturedProjectEncoder({subtreeEffects = true, alphaMask =
 
 // pageIds is the project's Map from the original ImageData2D object to the
 // resident slot uploaded by its native host. Capture-local page order can vary.
-export function encodeProjectFrame(frame, frameId, pageIds, {alphaMask = false, affineClip = false, spineTintScreen=false, groupErase=false} = {}) {
-  return encode(frame, frameId, pageIds, undefined, true, alphaMask, affineClip, spineTintScreen===true, groupErase===true);
+export function encodeProjectFrame(frame, frameId, pageIds, {alphaMask = false, affineClip = false, spineTintScreen=false, groupErase=false, shaders} = {}) {
+  return encode(frame, frameId, pageIds, undefined, true, alphaMask, affineClip, spineTintScreen===true, groupErase===true, undefined, shaders, frame.shaders && shaders ? new Float32Array(4*SHADER_VECTORS) : undefined);
 }
 
-function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMask = false, affineClip = false, spineTintScreen=false, groupErase=false, meshes) {
+function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMask = false, affineClip = false, spineTintScreen=false, groupErase=false, meshes, shaders, table) {
   if (frame.profile !== 'egret.shared-frame2d/1' || frame.colorRecipe !== 'egret.linear-srgb-pma/1' ||
       frame.targetRepresentation !== 'egret.srgb-pma8-target/1' ||
       !(frame.outputAlpha === 'premultiplied' || (frame.outputAlpha === 'opaque' && frame.clearAlpha === 1)))
@@ -398,6 +402,8 @@ function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMa
     return slot;
   });
   const flags = [];
+  // Without programs the host draws no shader, and every draw is a plain one.
+  const shaderPlan = table && planShaders(frame, slots, shaders, table), uses = shaderPlan && new Map();
   let clipTable,clipPlans;
   const affinePlan=clips=>{
     if(affineClip!==true||!clips.some(nonAxisClip))return undefined;
@@ -405,7 +411,7 @@ function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMa
     return clipTable.plan(clips,clipBounds(clips.filter(clip=>!nonAxisClip(clip)),frame.width,frame.height));
   };
   let count = 0, needsTypedDraws = false;
-  let groups, stack, groupCount = 0, markerBytes = 0, markerCount = 0;
+  let groups, stack, groupCount = 0, markerBytes = 0, markerCount = 0, shaderBytes = 0;
   for (const command of frame.commands) {
     if (command.kind === 'barrier') {
       if (command.effect !== undefined && command.reason !== 'effect-enter')
@@ -421,10 +427,11 @@ function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMa
         if (++groupCount > MAX_EFFECT_GROUPS || stack.length >= MAX_EFFECT_DEPTH)
           throw new RangeError('Project effect group limit exceeded');
         const plan=affinePlan(effect.clips);
-        const group = prepareProjectEffect(effect, plan?.clip??clipBounds(effect.clips, frame.width, frame.height), slots, alphaMask, plan?.id);
+        const group = prepareProjectEffect(effect, plan?.clip??clipBounds(effect.clips, frame.width, frame.height), slots, alphaMask, plan?.id, shaderPlan && effect.shaders?.length ? shaderPlan.group(command) : undefined);
         stack.push(command.boundaryId);
         groups.set(command, group);
         markerBytes += group.length;
+        shaderBytes += group.extra;
         markerCount++;
         needsTypedDraws = true;
       } else if (command.reason === 'effect-exit') {
@@ -438,6 +445,14 @@ function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMa
       const policy = flags[index] ??= materialFlags(frame.materials[index],spineTintScreen,groupErase);
       // Outside a group it would cut through the stage, or the world under it.
       if ((policy & ERASE) && !stack?.length) throw new Error('Unsupported project eraser outside an effect group');
+      if (shaderPlan && command.shader) {
+        const use = shaderPlan.draw(command, SHADER_BLENDS[frame.materials[index].blend]);
+        if (use) {
+          uses.set(command, use);
+          shaderBytes += SHADER_USE_BYTES;
+          needsTypedDraws = true;
+        }
+      }
       const plan=affinePlan(command.clips);
       if(plan){clipPlans??=new Map();clipPlans.set(command,plan);}
       if (command.kind === 'mesh' || policy !== 0) needsTypedDraws = true;
@@ -445,14 +460,15 @@ function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMa
   }
   if (stack?.length) throw new Error('Unclosed project effect boundary');
   const hasAffine=Boolean(clipTable?.length);
-  const indexed = needsTypedDraws||hasAffine ? indexedLayout(frame, slots, flags, clipPlans,spineTintScreen,meshes) : undefined;
-  const hasTint=Boolean(indexed?.tinted);
+  const indexed = needsTypedDraws||hasAffine ? indexedLayout(frame, slots, flags, clipPlans,spineTintScreen,meshes,uses) : undefined;
+  const hasShader = shaderPlan?.isUsed === true;
+  const hasTint=Boolean(indexed?.tinted)||hasShader;
   const size = (indexed?.size ?? (HEADER + QUAD * count)) + markerBytes + (hasAffine?clipTable.byteLength:hasTint?8:0);
   if (size > MAX_FRAME_BYTES) throw new RangeError('Project frame byte limit exceeded');
-  const buffer = new ArrayBuffer(size);
+  const buffer = new ArrayBuffer(size + shaderBytes + (shaderPlan?.byteLength ?? 0));
   const view = new DataView(buffer);
   const clear = rgb(frame.clearColor)*256 + Math.round(unit(frame.clearAlpha)*255);
-  [hasTint ? SPINE_TINT_MAGIC : hasAffine ? AFFINE_MAGIC : groups ? EFFECT_MAGIC : indexed?.extended ? MATERIAL_FRAME_MAGIC : indexed ? INDEXED_FRAME_MAGIC : PROJECT_FRAME_MAGIC, frameId, frame.width, frame.height, clear, count + markerCount]
+  [hasShader ? SHADER_MAGIC : hasTint ? SPINE_TINT_MAGIC : hasAffine ? AFFINE_MAGIC : groups ? EFFECT_MAGIC : indexed?.extended ? MATERIAL_FRAME_MAGIC : indexed ? INDEXED_FRAME_MAGIC : PROJECT_FRAME_MAGIC, frameId, frame.width, frame.height, clear, count + markerCount]
     .forEach((value, i) => view.setUint32(i*4, value, true));
   const bytes = new Uint8Array(buffer);
   if (records) records.length = count;
@@ -465,7 +481,7 @@ function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMa
       if (cmd.reason === 'effect-enter') {
         const group = groups.get(cmd);
         writeEffectEnter(view, base, group);
-        base += group.length;
+        base += group.length + group.extra;
       } else if (cmd.reason === 'effect-exit') {
         view.setUint32(base, EFFECT_EXIT, true);
         base += 4;
@@ -480,6 +496,7 @@ function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMa
     if (draw) {
       view.setUint32(base, draw.kind, true);
       let tail=base+draw.length;
+      if (draw.shader) writeShaderUse(view, tail -= SHADER_USE_BYTES, draw.shader, material.codeFilter === true && (draw.kind & LINEAR) ? 1 : 0);
       if(draw.kind&MATERIAL_TINT){tail-=28;[...material.light,...material.dark].forEach((v,i)=>view.setFloat32(tail+4*i,v,true));}
       if(draw.clipId)view.setUint32(tail-4,draw.clipId,true);
       if (draw.geometry) {
@@ -526,6 +543,7 @@ function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMa
     }
     base += draw ? draw.length - 4 : QUAD;
   }
+  if (hasShader) shaderPlan.write(view, base);
   if (!atlasWords) return bytes;
   const packet = new Uint8Array(bytes.length + atlasWords.length * 4);
   packet.set(bytes);

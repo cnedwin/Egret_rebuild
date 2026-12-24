@@ -101,6 +101,51 @@ const EgretMaterialTint2D *egret_frame2d_get_command_tint(const EgretFrame2D *de
 const EgretAffineClip2D *egret_frame2d_get_command_clips(const EgretFrame2D *decoder, size_t command_index, size_t *count);
 const EgretAffineClip2D *egret_frame2d_get_effect_clips(const EgretFrame2D *decoder, size_t effect_index, size_t *count);
 
+/* EGR9: draws and filters of the author's own shaders. The host registers the source of each program under a number, and
+ * a frame says which numbers, which rows of parameters and which extra pages it uses. A command of kind EGRET_2D_SHADER
+ * draws `count` indices from `first` on of the shader frame, not of the project frame; its page, policy and scissor are
+ * those of any command, and what else a draw differs in stands at its vertices. Rows are bound by the window of 16 KiB
+ * (1024 vectors) that a use names, so that no row lies across two windows. The conversions that every backend has to
+ * agree on are written in runtime-sdk/desktop/host/src/shaders/custom.wgsl. */
+enum { EGRET_2D_SHADER = 4, EGRET_2D_SHADER_POLICY = 8192 };
+typedef struct {
+    float position[2], uv[2];        /* uv: 0 to 1 over the logical picture, from its top left. */
+    float light[4], dark[3];         /* Linear light of white and black. light[3] is the opacity, applied after the shader. */
+    uint32_t row;                    /* First vector of the row, within the window. */
+    float region[4];
+    int32_t logical_trim[4], turn;   /* As in EgretCommand2D. */
+} EgretShaderVertex2D;
+enum { EGRET_SHADER_LOCAL = 1, EGRET_SHADER_TIME = 2, EGRET_SHADER_SCREEN = 4, EGRET_SHADER_VERTEX = 8, EGRET_SHADER_OFFSCREEN = 16 };
+typedef struct {
+    uint32_t number;                 /* The number under which the host registered it. */
+    uint32_t stride;                 /* Vectors in a row. With EGRET_SHADER_LOCAL the first two are a b c d, tx ty 0 0. */
+    uint32_t flags, textures;
+} EgretShaderProgram2D;
+typedef struct {
+    uint32_t program;                /* Index into the programs of the frame. */
+    uint32_t window, row;            /* First vector of the window; for a filter also its row in the window. */
+    uint32_t textures[4];            /* Page slots, 0 where unused. */
+    uint32_t flags;                  /* 1: mix the four texels of a smooth read by sRGB code. */
+    float bounds[4];                 /* A filter's box in frame coordinates: left, top, width, height, padding included. */
+} EgretShaderUse2D;
+typedef struct {
+    float time;                      /* Seconds of the engine clock. */
+    uint32_t reads_screen;           /* 1: the target budget holds one more physical plane for the copy. */
+    const EgretShaderVertex2D *vertices;
+    const uint32_t *indices;
+    const float (*vectors)[4];
+    const EgretShaderProgram2D *programs;
+    size_t vertex_count, index_count, vector_count, program_count;
+} EgretShaderFrame2D;
+uint32_t egret_frame2d_project_shader_version(void);
+/* 0 while the GLES renderer does not draw them. */
+uint32_t egret_renderer_project_shader_version(void);
+/* NULL for a frame without shaders. All borrowed until decode, page mutation or destruction. */
+const EgretShaderFrame2D *egret_frame2d_get_shader_frame(const EgretFrame2D *decoder);
+const EgretShaderUse2D *egret_frame2d_get_command_shader(const EgretFrame2D *decoder, size_t command_index);
+/* The filters of a group in the order in which they run: over the finished group, before blur, glow, matrix and mask. */
+const EgretShaderUse2D *egret_frame2d_get_effect_shaders(const EgretFrame2D *decoder, size_t effect_index, size_t *count);
+
 /* Process-lifetime 256 x 256 table. Index by alpha * 256 + straight sRGB code
  * to obtain the encoded premultiplied linear channel used by the Native project renderer. */
 const uint8_t *egret_frame2d_premultiplied_codes(void);

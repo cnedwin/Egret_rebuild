@@ -392,3 +392,121 @@ fn coded_project_requires_independent_decoder_and_charges_extra_target() {
     assert_eq!(decoder.out.command_count,0);
     assert_eq!(status(&mut decoder,[32,24]),0);
 }
+
+/// A record with a shader: tagged like any other, and with twelve bytes at its end.
+fn shaded(tag: u32, record: &[u8], number: u16, start: u16, textures: [u8; 4], flags: u32) -> Vec<u8> {
+    let mut bytes = tagged(tag | 8192, record);
+    bytes.extend(shader_use(number, start, textures, flags));
+    bytes
+}
+fn shader_use(number: u16, start: u16, textures: [u8; 4], flags: u32) -> Vec<u8> {
+    let mut bytes = [number.to_le_bytes(), start.to_le_bytes()].concat();
+    bytes.extend(textures);
+    bytes.extend(flags.to_le_bytes());
+    bytes
+}
+fn shader_packet(records: &[Vec<u8>], vectors: &[[f32; 4]], programs: &[[u8; 8]]) -> Vec<u8> {
+    let mut bytes = packet(b"EGR9", records);
+    let table = words([0, 8]);
+    bytes.splice(24..24, table);
+    for vector in vectors { bytes.extend(words(vector.map(f32::to_bits))); }
+    bytes.extend(programs.iter().flatten());
+    bytes.extend(words([2.5f32.to_bits(), vectors.len() as u32 | (programs.len() as u32) << 16,
+        (16 + 16 * vectors.len() + 8 * programs.len()) as u32, 0]));
+    bytes
+}
+
+#[test]
+fn draws_of_one_shader_join_whatever_their_parameters_are() {
+    let mut decoder = Decoder::new();
+    let program = [7, 0, 1, 0, 1, 0, 0, 0];
+    let mut faint = quad();
+    faint[4..8].copy_from_slice(&0.25f32.to_le_bytes());
+    let records = [shaded(16, &quad(), 7, 0, [1, 0, 0, 0], 0), shaded(16, &faint, 7, 1, [1, 0, 0, 0], 0),
+        tagged(16, &quad()), shaded(16, &quad(), 7, 1, [1, 0, 0, 0], 0)];
+    let bytes = shader_packet(&records, &[[1.; 4], [2.; 4]], &[program]);
+    assert_eq!(decoder.decode(&bytes, [32, 16]), 0);
+    assert_eq!(decoder.commands().iter().map(|c| (c.kind, c.first, c.count, c.policy)).collect::<Vec<_>>(),
+        [(4, 0, 12, 8192 + 16), (0, 0, 6, 16), (4, 12, 6, 8192 + 16)]);
+    let frame = unsafe { *egret_frame2d_get_shader_frame(decoder.handle) };
+    assert_eq!((frame.time, frame.vertex_count, frame.index_count, frame.vector_count, frame.program_count, frame.reads_screen),
+        (2.5, 12, 18, 2, 1, 0));
+    let vertices = unsafe { slice::from_raw_parts(frame.vertices, frame.vertex_count) };
+    assert_eq!((vertices[0].uv, vertices[3].uv, vertices[0].row, vertices[4].row), ([0.; 2], [1.; 2], 0, 1));
+    assert_eq!((vertices[0].light, vertices[4].light, vertices[0].region), ([1., 1., 1., 0.75], [1., 1., 1., 0.25], [0.25, 0.25, 0.75, 0.75]));
+    assert_eq!(std::mem::size_of::<EgretShaderVertex2D>(), 84);
+    let shader = unsafe { *egret_frame2d_get_command_shader(decoder.handle, 0) };
+    assert_eq!((shader.program, shader.window, shader.textures), (0, 0, [1, 0, 0, 0]));
+    assert!(unsafe { egret_frame2d_get_command_shader(decoder.handle, 1) }.is_null());
+    // A frame without shaders has none of it.
+    assert_eq!(decoder.decode(&packet(b"EGR4", &[tagged(0, &quad()), mesh(2)]), [32, 16]), 0);
+    assert!(unsafe { egret_frame2d_get_shader_frame(decoder.handle) }.is_null());
+}
+
+#[test]
+fn a_batch_ends_with_its_window_of_parameters_and_where_it_would_read_what_it_draws() {
+    let mut decoder = Decoder::new();
+    let at = |x: f32| {
+        let mut record = quad();
+        for (i, corner) in [x, 0., x + 2., 0., x, 4.].into_iter().enumerate() {
+            record[8 + 4 * i..12 + 4 * i].copy_from_slice(&corner.to_le_bytes());
+        }
+        record
+    };
+    let rows = vec![[0.; 4]; 1030];
+    let records = [shaded(0, &at(0.), 7, 1023, [0; 4], 0), shaded(0, &at(4.), 7, 1024, [0; 4], 0)];
+    assert_eq!(decoder.decode(&shader_packet(&records, &rows, &[[7, 0, 1, 0, 0, 0, 0, 0]]), [16, 8]), 0);
+    assert_eq!(decoder.commands().len(), 2);
+    assert_eq!(unsafe { (*egret_frame2d_get_command_shader(decoder.handle, 1)).window }, 1024);
+    // A program that reads the screen joins the draws that lie beside each other, and no others.
+    let records = [0., 4., 5., 9.].map(|x| shaded(0, &at(x), 7, 0, [0; 4], 0));
+    assert_eq!(decoder.decode(&shader_packet(&records, &rows, &[[7, 0, 1, 4, 0, 0, 0, 0]]), [16, 8]), 0);
+    assert_eq!(decoder.commands().iter().map(|c| c.count).collect::<Vec<_>>(), [12, 12]);
+    assert_eq!(unsafe { (*egret_frame2d_get_shader_frame(decoder.handle)).reads_screen }, 1);
+}
+
+#[test]
+fn filters_are_told_by_effect_and_tints_become_one_pair() {
+    let mut decoder = Decoder::new();
+    let filter = |bounds: [f32; 4]| [shader_use(9, 0, [0; 4], 0), words(bounds.map(f32::to_bits))].concat();
+    let mut group = words([128, 32]);
+    group.extend(words([0., 0., 16., 8.].map(f32::to_bits)));
+    group.extend(words([2]));
+    group.extend([filter([1., 2., 3., 4.]), filter([0., 0., 5., 6.])].concat());
+    // A mesh with a light at each vertex and a pair of tints for all of it.
+    let mut record = mesh(2 | 32);
+    record.drain(..4);
+    record.extend(words([0.5f32, 0.5, 0.5, 0.5, 0.25, 0.25, 0.25].map(f32::to_bits)));
+    let records = [group, shaded(2 | 32 | 2048, &record, 7, 2, [0; 4], 1), words([129])];
+    let programs = [[7, 0, 2, 1, 0, 0, 0, 0], [9, 0, 2, 17, 0, 0, 0, 0]];
+    let bytes = shader_packet(&records, &[[1.; 4]; 4], &programs);
+    assert_eq!(decoder.decode(&bytes, [16, 8]), 0);
+    assert_eq!(decoder.out.auxiliary_count, 2);
+    let mut count = 0;
+    let filters = unsafe { slice::from_raw_parts(egret_frame2d_get_effect_shaders(decoder.handle, 0, &mut count), count) };
+    assert_eq!((count, filters[0].bounds, filters[1].bounds, filters[1].program), (2, [1., 2., 3., 4.], [0., 0., 5., 6.], 1));
+    let vertices = unsafe { slice::from_raw_parts((*egret_frame2d_get_shader_frame(decoder.handle)).vertices, 3) };
+    // White is 0, 1 and 0.5 of the vertex between the two tints, and black the dark one.
+    assert_eq!((vertices[0].light, vertices[0].dark), ([0.25, 0.5, 0.375, 0.5 * 0.75 * 0.5], [0.25; 3]));
+
+    for (at, value) in [
+        (bytes.len() - 1, 1u8), (bytes.len() - 8, 0), (bytes.len() - 12, 5), (bytes.len() - 20, 5), (bytes.len() - 32, 8),
+        // The start of the row, a texture that the program has not, a flag that nobody knows, and a filter's box without a width.
+        (32 + 24 + 2, 3), (32 + 24 + 4, 1), (32 + 24 + 4 + 9, 1), (32 + 24 + 4 + 12 + 11, 0x80),
+    ] {
+        let mut bad = bytes.clone();
+        bad[at] = value;
+        assert_eq!(decoder.decode(&bad, [16, 8]), 1, "byte {at}");
+    }
+    let mut bad = bytes.clone();
+    let vectors = bytes.len() - 16 - 16 - 64;
+    bad[vectors..vectors + 4].copy_from_slice(&f32::NAN.to_le_bytes());
+    assert_eq!(decoder.decode(&bad, [16, 8]), 1);
+    // A program that is not used, one that is not told of, and a page that is not there.
+    assert_eq!(decoder.decode(&shader_packet(&[shaded(0, &quad(), 7, 0, [0; 4], 0)], &[], &[[7, 0, 0, 0, 0, 0, 0, 0], [8, 0, 0, 0, 0, 0, 0, 0]]), [16, 8]), 1);
+    assert_eq!(decoder.decode(&shader_packet(&[shaded(0, &quad(), 6, 0, [0; 4], 0)], &[], &[[7, 0, 0, 0, 0, 0, 0, 0]]), [16, 8]), 1);
+    assert_eq!(decoder.decode(&shader_packet(&[shaded(0, &quad(), 7, 0, [5, 0, 0, 0], 0)], &[], &[[7, 0, 0, 0, 1, 0, 0, 0]]), [16, 8]), 2);
+    // And no other format may have them.
+    assert_eq!(decoder.decode(&packet(b"EGR5", &[shaded(16, &quad(), 7, 0, [0; 4], 0)]), [16, 8]), 1);
+    for length in 0..bytes.len() { assert_ne!(decoder.decode(&bytes[..length], [16, 8]), 0); }
+}
