@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/webgl2-warm-frame-errors.json",
+      "originRole": "First-party bilingual change entry for the later error query of warm WebGL2 frames and the compilation of several custom shaders at once. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "verification/devices/webgl2-warm-frame-errors-maleoon-20261224.json",
+      "originRole": "First-party record of warm WebGL2 frames and of the compilation of custom shaders on a Maleoon 910 phone before and after the change. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

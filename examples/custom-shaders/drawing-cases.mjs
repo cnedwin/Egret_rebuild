@@ -222,7 +222,8 @@ export async function addDrawingCases({ game, cell, bitmap, picture, white, grou
       new Mesh2D(
         colors,
         createTexturedGeometry2D({
-          positions: new Float64Array([2, 6, 30, 2, 26, 60, 4, 50]),
+          // No point that is compared lies on a side, or on the edge of a texel.
+          positions: new Float64Array([1.7, 6.9, 29.5, 2.2, 25.4, 60.7, 3.7, 49.7]),
           uvs: new Float64Array([0, 0, 1, 0, 1, 1, 0, 1]),
           lightColors: new Float64Array(16).fill(1),
           indices: new Uint32Array([0, 1, 2, 0, 2, 3])
@@ -277,7 +278,7 @@ export async function addDrawingCases({ game, cell, bitmap, picture, white, grou
       outer.clipRect = { x: 4, y: 6, width: 22, height: 50 };
       // No point that is compared lies on the edge of a texel.
       bitmap(inner, colors, 0.25, 4.25, 1.5);
-      bitmap(outer, colors, 8.25, 30.25, 1.25);
+      bitmap(outer, colors, 8.25, 30.4, 1.25);
       outer.addChildAt(inner, 0);
       parent.addChild(outer);
       return outer;
