@@ -1,0 +1,289 @@
+{
+ "schemaVersion": 1,
+ "recordedAt": "2026-12-25",
+ "commits": {
+  "before": "06247a3d7 (main)",
+  "final": "dcf33475fe066eef92a061658fdf1cd51acaf701 (engine/large-pictures)"
+ },
+ "device": {
+  "gpu": "Maleoon 910",
+  "os": "OpenHarmony 7.0",
+  "browser": "Huawei Browser 6.11.2.300, ArkWeb 7.0.0.111 (Chrome 144)",
+  "webgpu": "Not checked: the browser gives no adapter",
+  "link": "USB; the pages came from a server on the computer",
+  "screen": "kept on for the test",
+  "batteryC": "between 30 and 34"
+ },
+ "scope": "The final engine code of 7.5.0 in the browser of a phone with a Maleoon 910 GPU, and three HarmonyOS packages on the same phone.",
+ "frames": {
+  "page": "Every sprite moves in every frame, 640 by 960 pixels, WebGL2. A second to settle, then four are measured. The engines ran in the order before, final, final, before.",
+  "runs": [
+   {
+    "engine": "before",
+    "scene": "400 sprites",
+    "submittedASecond": 31.3,
+    "gapMs": {
+     "median": 30.5,
+     "p95": 46.4
+    },
+    "submitMs": {
+     "median": 24.4,
+     "p95": 36.3
+    },
+    "errorQueriesAFrame": 6.02,
+    "waitInQueriesMsAFrame": 12.83,
+    "drawCalls": 51
+   },
+   {
+    "engine": "before",
+    "scene": "60 sprites and 4 groups with a blur",
+    "submittedASecond": 38.7,
+    "gapMs": {
+     "median": 24.3,
+     "p95": 37.3
+    },
+    "submitMs": {
+     "median": 18.2,
+     "p95": 27.6
+    },
+    "errorQueriesAFrame": 5.97,
+    "waitInQueriesMsAFrame": 14.98,
+    "drawCalls": 25
+   },
+   {
+    "engine": "final",
+    "scene": "400 sprites",
+    "submittedASecond": 52.9,
+    "gapMs": {
+     "median": 17.8,
+     "p95": 30.4
+    },
+    "submitMs": {
+     "median": 8.9,
+     "p95": 15.1
+    },
+    "errorQueriesAFrame": 1,
+    "waitInQueriesMsAFrame": 4.75,
+    "drawCalls": 51
+   },
+   {
+    "engine": "final",
+    "scene": "60 sprites and 4 groups with a blur",
+    "submittedASecond": 58.5,
+    "gapMs": {
+     "median": 16.8,
+     "p95": 24.5
+    },
+    "submitMs": {
+     "median": 5.9,
+     "p95": 9
+    },
+    "errorQueriesAFrame": 1,
+    "waitInQueriesMsAFrame": 4.77,
+    "drawCalls": 25
+   },
+   {
+    "engine": "final",
+    "scene": "400 sprites",
+    "submittedASecond": 51.7,
+    "gapMs": {
+     "median": 17.8,
+     "p95": 33.2
+    },
+    "submitMs": {
+     "median": 9.5,
+     "p95": 16.4
+    },
+    "errorQueriesAFrame": 1,
+    "waitInQueriesMsAFrame": 4.99,
+    "drawCalls": 51
+   },
+   {
+    "engine": "final",
+    "scene": "60 sprites and 4 groups with a blur",
+    "submittedASecond": 58.7,
+    "gapMs": {
+     "median": 16.6,
+     "p95": 22.7
+    },
+    "submitMs": {
+     "median": 6.5,
+     "p95": 9.5
+    },
+    "errorQueriesAFrame": 1,
+    "waitInQueriesMsAFrame": 4.8,
+    "drawCalls": 25
+   },
+   {
+    "engine": "before",
+    "scene": "400 sprites",
+    "submittedASecond": 34,
+    "gapMs": {
+     "median": 28,
+     "p95": 44.1
+    },
+    "submitMs": {
+     "median": 22.1,
+     "p95": 32.6
+    },
+    "errorQueriesAFrame": 6,
+    "waitInQueriesMsAFrame": 12.69,
+    "drawCalls": 51
+   },
+   {
+    "engine": "before",
+    "scene": "60 sprites and 4 groups with a blur",
+    "submittedASecond": 40,
+    "gapMs": {
+     "median": 23.6,
+     "p95": 38.2
+    },
+    "submitMs": {
+     "median": 17,
+     "p95": 23.4
+    },
+    "errorQueriesAFrame": 6.01,
+    "waitInQueriesMsAFrame": 14.56,
+    "drawCalls": 25
+   }
+  ]
+ },
+ "customShaders": {
+  "page": "examples/custom-shaders/index.html, WebGL2",
+  "readyMs": [
+   9431,
+   6985,
+   7337
+  ],
+  "sourcesRead": 45,
+  "first": {
+   "all": 48,
+   "right": 48,
+   "wrong": []
+  },
+  "afterAReplacedSource": {
+   "all": 48,
+   "right": 48,
+   "wrong": []
+  },
+  "afterTheContextWasLost": {
+   "ms": 2611,
+   "all": 48,
+   "right": 48,
+   "wrong": []
+  },
+  "pageErrors": [],
+  "warning": "One, of the case with a mistake in it."
+ },
+ "comingBack": {
+  "thirtySecondsInTheBackgroundWithTheLoopRunning": {
+   "before": {
+    "turnsASecond": 34,
+    "screenCopiesASecond": 103
+   },
+   "after": {
+    "turnsASecond": 56,
+    "screenCopiesASecond": 240
+   },
+   "copiesMadeWhileHidden": 0,
+   "cases": 48,
+   "right": 48,
+   "errors": [],
+   "pageErrors": [],
+   "note": "screenCopiesASecond is the engine's own count of the copies its shaders read, made only in frames that are drawn. Before and after are two seconds each."
+  },
+  "thirtySecondsInTheBackgroundWithTheLoopStopped": {
+   "cases": 48,
+   "right": 48,
+   "wrong": [],
+   "prepareAndDrawMs": 159,
+   "errors": []
+  },
+  "afterTheContextWasLost": {
+   "cases": 48,
+   "right": 48,
+   "wrong": [],
+   "prepareAndDrawMs": 1927,
+   "errors": []
+  },
+  "lostAgainWhileRestoringWithTheLoopRunning": {
+   "pausesMs": [
+    5,
+    300,
+    1000,
+    1800,
+    2300
+   ],
+   "right": [
+    48,
+    48,
+    48,
+    48,
+    48
+   ],
+   "of": 48,
+   "shadersTurnedOff": 0
+  },
+  "lostAgainWhileRestoringWithTheLoopStopped": {
+   "right": 8,
+   "of": 48,
+   "note": "One reading, in the first frame, a few seconds after an earlier loss. No shader was reported as turned off. The engine tries suspects one a frame, and a stopped loop draws no more frames. On two other runs with the loop stopped, without the earlier loss, 48 of 48 were right."
+  }
+ },
+ "packages": {
+  "combination": "Engine packages and native player of dcf33475f with the Wing folder of 2da7870b4, because the Wing of the final commit still holds engine 7.4.0. The combination was not committed. Each package said engine 7.5.0.",
+  "signing": "a debug certificate",
+  "checked": "They open, answer taps, show all words, and no picture was blank. Seen in screenshots; the sound was not listened to.",
+  "effects": {
+   "framesASecondOfTwoSecondLines": {
+    "least": 58.2,
+    "most": 60.4
+   },
+   "scriptMsOfTwoSecondLines": {
+    "least": 5.5,
+    "most": 6.6
+   },
+   "lines": 5,
+   "linesOfRefusalsOrErrors": 0,
+   "of": "13 shader effects, about 20 seconds",
+   "layerFramesASecond": 59.9
+  },
+  "market": {
+   "framesASecondOfTwoSecondLines": {
+    "least": 20.8,
+    "most": 86
+   },
+   "scriptMsOfTwoSecondLines": {
+    "least": 5.7,
+    "most": 36.1
+   },
+   "lines": 40,
+   "linesOfRefusalsOrErrors": 0,
+   "of": "Lantern Bay Market, about a minute of play and its three pages",
+   "layerFramesASecond": [
+    37.6,
+    38.2
+   ]
+  },
+  "survivors": {
+   "framesASecondOfTwoSecondLines": {
+    "least": 29.3,
+    "most": 58.8
+   },
+   "scriptMsOfTwoSecondLines": {
+    "least": 7.6,
+    "most": 22.2
+   },
+   "lines": 26,
+   "linesOfRefusalsOrErrors": 0,
+   "of": "Fogharbor Lamplighter, the camp and a minute of the first wave",
+   "layerFramesASecond": 35.3,
+   "note": "The least and most hold the loading and the title too. In the battle the lines were between 29 and 38."
+  }
+ },
+ "notChecked": [
+  "The repair 995dcb460 on this phone.",
+  "Sound, and a play longer than about a minute.",
+  "WebGPU."
+ ]
+}
