@@ -20,7 +20,7 @@ Try placing the first house in a [riverside village](https://cnedwin.github.io/P
 With Node.js 26.7.0, create a playable brick breaker.
 
 ```sh
-npm create egret@7.5.0 my-game
+npm create egret@7.4.0 my-game
 cd my-game
 npm install
 npm start
@@ -28,19 +28,19 @@ npm start
 
 Open [the game](http://127.0.0.1:8000) and move the paddle with the arrow keys. In `main.mjs`, change the paddle speed from `300` to `450`, save and reload.
 
-- **3D** · Start with `npm create egret@7.5.0 my-game -- --3d` instead of the first command. Move with the arrow keys or WASD and press Space to jump onto the platform. Collect all four stars.
+- **3D** · Start with `npm create egret@7.4.0 my-game -- --3d` instead of the first command. Move with the arrow keys or WASD and press Space to jump onto the platform. Collect all four stars.
 - **Coding agents** · Both starters include `AGENTS.md`, `CLAUDE.md` and an offline guide. Open the project folder in your agent.
-- **Download** · The [editable starter](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.5.0/egret-first-game.zip) is a smaller example. Unzip it, run `npm install` and `npm start`, then click the gold square.
+- **Download** · The [editable starter](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.4.0/egret-first-game.zip) is a smaller example. Unzip it, run `npm install` and `npm start`, then click the gold square.
 
-Already have a project? Run `npm install --save-exact @egret/engine@7.5.0` for modules. For a single script, choose `@egret/2d` or `@egret/3d`, or [download the browser files and licences](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.5.0/egret-browser.zip).
+Already have a project? Run `npm install --save-exact @egret/engine@7.4.0` for modules. For a single script, choose `@egret/2d` or `@egret/3d`, or [download the browser files and licences](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.4.0/egret-browser.zip).
 
 ### Play a template in Egret Wing
 
-- **Windows x64** · [Download the installer](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.8.0/EgretWing-Setup-1.8.0-x64.exe) with Node.js and the Rust build helper included. Check the [SHA-256 digest](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.8.0/SHA256SUMS.txt) before running the unsigned installer. Use the full installer to add the helper to an older installation.
+- **Windows x64** · [Download the installer](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.7.0/EgretWing-Setup-1.7.0-x64.exe) with Node.js and the Rust build helper included. Check the [SHA-256 digest](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.7.0/SHA256SUMS.txt) before running the unsigned installer. Use the full installer to add the helper to an older installation.
 - **macOS or Windows with npm** · Use Node.js 26.7.0 in an empty folder. Keep optional dependencies enabled. Open the local address printed by the second command.
 
 ```sh
-npm install --ignore-scripts --save-exact @egret/wing@1.8.0
+npm install --ignore-scripts --save-exact @egret/wing@1.7.0
 npx --no-install egret-wing --no-open
 ```
 
@@ -52,14 +52,14 @@ Pick one of 12 games and play offline. You only need a coding agent for assisted
 | --- | --- |
 | Make a 2D game | [`play`](knowledge-base/en/docs/play.md) sets up the canvas and game loop. Try input, collisions and sound in the [examples](examples/README.md). |
 | Combine 3D and UI | Use [`play3d`](knowledge-base/en/docs/play3d.md) for a playable scene. Explore [World3D](knowledge-base/en/docs/world3d.md) for glTF models, lighting and shadows. |
-| Build menus from your own pictures | [Skin UI](knowledge-base/en/docs/skin-ui.md) has buttons, scrolling lists, windows and text boxes that look the way you draw them. It came with Engine 7.5.0. |
+| Build menus from your own pictures | [Skin UI](knowledge-base/en/docs/skin-ui.md) has buttons, scrolling lists, windows and text boxes that look the way you draw them. It is in the engines after 7.4.0. |
 | Animate a character | [Pose a character in Wing](Wing/README.md#pose-a-character-and-use-it-in-a-scene), then [play the exported animation](Bones/README.md) with `@egret/bones` and Egret Mesh2D. |
 | Refine a 3D asset | [Preview and edit a model in Wing](Wing/README.md#shape-and-check-a-3d-model). For eligible static GLB files, [prepare a second level of detail](knowledge-base/en/docs/world3d-offline-lod.md) for distant views. |
-| Work with a coding agent | Start a game with [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.5.0) or add [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.5.0) to an existing project. See the [offline guide](knowledge-base/en/docs/agent-guide.md#offline-projects-without-wing), [llms.txt](llms.txt) and [first playable interaction](guide/cards/game/first-playable-world.txt). |
+| Work with a coding agent | Start a game with [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.4.0) or add [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.4.0) to an existing project. See the [offline guide](knowledge-base/en/docs/agent-guide.md#offline-projects-without-wing), [llms.txt](llms.txt) and [first playable interaction](guide/cards/game/first-playable-world.txt). |
 | Run a multiplayer match | [Egret Game Server](GameServer/README.md) runs TypeScript rules on a Rust host. Open two player views and a spectator view, then try reconnecting. |
 | Export a mini game | Check assets and subpackages in Wing, then preview in the official [WeChat](Wing/README.md#5-test-a-wechat-mini-game) or [Douyin](Wing/README.md#51-test-a-douyin-mini-game) developer tools. |
 | Build a mobile app | [Choose Wing or RSDK](#mobile-apps) for Android, iOS or HarmonyOS. |
-| Migrate an Egret 5 game | Use [Egret Migrate](tools/egret-migrate/PORT.md) to keep the project as it is, have Egret 7 draw it and compare both games picture by picture. It can also rewrite a supported project onto Egret 7 display objects. [Agent skill ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/migrate-v1.5.0/egret-migrate-skill-1.5.0.zip) |
+| Migrate an Egret 5 game | Use [Egret Migrate](tools/egret-migrate/README.md#install-and-run) to inspect a Web 2D project, review unsupported APIs and compare the converted game with the original. [Agent skill ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/migrate-v1.4.1/egret-migrate-skill-1.4.1.zip) |
 
 ## Mobile apps
 
@@ -74,9 +74,9 @@ The browser can export a project ZIP without signing credentials. Wing Desktop c
 
 Start with the **Wind Pennant** example in the [build toolkit](knowledge-base/en/docs/rsdk-developer-preview.md). Each kit includes the game and platform source. Use the target toolchain and your signing credentials to build an [Android APK or AAB](knowledge-base/en/docs/android-project-player.md), an [iOS app](runtime-sdk/ios/README.md) or a [HarmonyOS HAP](runtime-sdk/harmonyos/README.md).
 
-Use the kits below with [Engine 7.5.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.5.0). Keep [RSDK 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.1) for projects on Engine 7.4.0, the default in Wing 1.7.0, and [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0) for Engine 7.3.2, the default in Wing 1.6.0. For projects pinned to Engine 7.3.1, use [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1).
+Use the kits below with [Engine 7.4.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.4.0), the default in Wing 1.7.0. Keep [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0) for projects on Engine 7.3.2, the default in Wing 1.6.0. For projects pinned to Engine 7.3.1, use [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1).
 
-**Download a source kit** · [Android ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.3.0/egret-rsdk-android-1.3.0.zip) · [iOS ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.3.0/egret-rsdk-ios-1.3.0.zip) · [HarmonyOS ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.3.0/egret-rsdk-harmonyos-1.3.0.zip)
+**Download a source kit** · [Android ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.2.1/egret-rsdk-android-1.2.1.zip) · [iOS ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.2.1/egret-rsdk-ios-1.2.1.zip) · [HarmonyOS ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.2.1/egret-rsdk-harmonyos-1.2.1.zip)
 
 For an existing game, move shared rules and assets into a [portable game entry](knowledge-base/en/docs/native-portable-project.md). Check [rendering support and device results](knowledge-base/en/docs/rsdk-native-full-runtime.md) for the effects you use, and adapt browser-specific APIs to the target host.
 
@@ -86,13 +86,13 @@ Each product has its own stable releases. Choose a version below for downloads. 
 
 | Release | npm | Highlights |
 | --- | --- | --- |
-| [Egret Engine 7.5.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.5.0) | [`@egret/engine`](https://www.npmjs.com/package/@egret/engine/v/7.5.0) | Build [screens from a design](knowledge-base/en/docs/skin-ui.md) with states, lists, popups and text fields. Outline text, and load any intact PNG. |
-| [Egret Wing 1.8.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.8.0) | [`@egret/wing`](https://www.npmjs.com/package/@egret/wing/v/1.8.0) | Turn an Egret 5 game into an Egret 7 project, have your agent rewrite it and compare both screen by screen. Edit menus made from your own pictures on the stage. Includes Engine 7.5.0 and, in the full Windows installer, EGS 0.8.2. |
+| [Egret Engine 7.4.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.4.0) | [`@egret/engine`](https://www.npmjs.com/package/@egret/engine/v/7.4.0) | Shape curved parts, keep patterns on moving models and [export GLB files](knowledge-base/en/docs/world3d.md) with skins and animation clips. |
+| [Egret Wing 1.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.7.0) | [`@egret/wing`](https://www.npmjs.com/package/@egret/wing/v/1.7.0) | Review an optional game brief, play the first build and choose the next step. Preview and refine 3D models. Includes Engine 7.4.0 and, in the full Windows installer, EGS 0.8.2. |
 | [Egret Bones 7.1.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/bones-v7.1.2) | [`@egret/bones`](https://www.npmjs.com/package/@egret/bones/v/7.1.2) | Play skeletal animations on their own or mount them with Mesh2D. The installation guide now pairs Bones with Engine 7.4.0. |
-| [RSDK 1.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.0) | [`@egret/rsdk`](https://www.npmjs.com/package/@egret/rsdk/v/1.3.0) · [`@egret/rsdk-build-tools`](https://www.npmjs.com/package/@egret/rsdk-build-tools/v/1.3.0) | For Engine 7.5.0. Use [RSDK 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.1) for Engine 7.4.0, [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0) for 7.3.2 and [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1) for 7.3.1. |
-| [Desktop host 0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0) | — | Unsigned prototype for Windows x64, Linux x64 and Apple silicon Macs. A game fills the window and takes the whole mouse, input methods and the clipboard. Wing PC builds require a full checkout with matching host sources. |
+| [RSDK 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.1) | [`@egret/rsdk`](https://www.npmjs.com/package/@egret/rsdk/v/1.2.1) · [`@egret/rsdk-build-tools`](https://www.npmjs.com/package/@egret/rsdk-build-tools/v/1.2.1) | For Engine 7.4.0. Use [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0) for Engine 7.3.2 and [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1) for 7.3.1. |
+| [Desktop host 0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1) | — | Unsigned prototype for Windows x64, Linux x64 and Apple silicon Macs. Fixes normal maps on back faces. Wing PC builds require a full checkout with matching host sources. |
 | [Egret Game Server (EGS) 0.8.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.2) | [`@egret/egs`](https://www.npmjs.com/package/@egret/egs/v/0.8.2) · [`@egret/egs-client`](https://www.npmjs.com/package/@egret/egs-client/v/0.8.2) | Reuse table numbers, run a referee without a seat, place rooms across hosts and monitor capacity. The client and new projects use Engine 7.4.0. [Install and upgrade](GameServer/release/README.md) |
-| [Egret Migrate 1.5.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.5.0) | [`@egret/migrate`](https://www.npmjs.com/package/@egret/migrate/v/1.5.0) | Turn an Egret 5 game into a game of Egret 7. `study` reads the original and plays it, `rewrite` begins a project you can open in Wing, and `review` compares the two screen by screen. `port` runs the original as it is. |
+| [Egret Migrate 1.4.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.4.1) | [`@egret/migrate`](https://www.npmjs.com/package/@egret/migrate/v/1.4.1) | New conversions target Engine 7.4.0 and preserve supported standalone KTX2 images declared in RES for the Web. Rebuilds keep their pinned engine. |
 
 [All releases](https://github.com/cnedwin/Egret_rebuild/releases) · [Downloads and checksums](knowledge-base/en/docs/release-archives.md) · [npm](https://www.npmjs.com/package/@egret/engine) · [GitHub Packages](https://github.com/cnedwin?tab=packages&repo_name=Egret_rebuild)
 
