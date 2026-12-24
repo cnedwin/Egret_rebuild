@@ -15,6 +15,45 @@ const LOCAL = 1, TIME = 2, SCREEN = 4, VERTEX = 8, OFFSCREEN = 16;
 /** The blends of a draw in the numbers of a host, and what a filter does: it replaces a plane. */
 export const SHADER_BLENDS = Object.freeze({normal:0, 'add-accumulate':1, 'multiply-factor':2, screen:3, erase:4, filter:5});
 
+const coded = new WeakMap(), sheets = new WeakMap();
+/** The four corners of a picture with their places in the whole image that it is cut from. */
+function cornersInImage(command, {packed:{x, y, width, height}, quarterTurn}, image) {
+  const key = [x, y, width, height, quarterTurn, image.width, image.height].join(), known = sheets.get(command);
+  if (known?.key === key) return known.geometry;
+  const {rect} = command, right = rect.x + rect.width, bottom = rect.y + rect.height, places = [[x, y], [x + width, y], [x + width, y + height], [x, y + height]];
+  const geometry = Object.freeze({vertexCount:4, indexCount:6, triangleCount:2, positions:Float32Array.of(rect.x, rect.y, right, rect.y, right, bottom, rect.x, bottom),
+    uvs:Float32Array.from([0, 1, 2, 3].flatMap(corner => places[(corner + quarterTurn) % 4]), (value, i) => value / (i % 2 === 0 ? image.width : image.height)),
+    lightColors:new Float32Array(16).fill(1), indices:Uint16Array.of(0, 1, 2, 0, 2, 3)});
+  sheets.set(command, {key, geometry});
+  return geometry;
+}
+/**
+ * What the sources of Egret 5 draw as a packet can say it. Their coordinates run over the whole image that a picture is cut
+ * from, and they read beyond the picture, but a quad has one box for its corners and for what may be read. So such a picture
+ * is a mesh of its corners, whose page is all of the image. They get the codes of the image, mixed as they are: a packet has
+ * a smooth picture, and `codeFilter` tells the shader. All this holds as well while a program is not ready yet.
+ */
+export function asEgret5Drew(frame) {
+  if (!frame.shaders?.some(shader => shader.appliesTint)) return frame;
+  let {commands, materials, geometries} = frame;
+  frame.commands.forEach((command, i) => {
+    if (command.kind === 'barrier' || !frame.shaders[frame.shaderUses?.[command.shader?.use]?.shaderIndex]?.appliesTint) return;
+    const {materialIndex} = command, material = frame.materials[materialIndex], region = frame.regions[command.regionIndex];
+    if (material.filter === 'linear-srgb' && materials[materialIndex] === material) {
+      if (!coded.has(material)) coded.set(material, Object.freeze({...material, filter:'linear', minFilter:'linear', magFilter:'linear', codeFilter:true}));
+      if (materials === frame.materials) materials = [...materials];
+      materials[materialIndex] = coded.get(material);
+    }
+    if (command.kind !== 'image' || material.samplingDomain !== 'page') return;
+    const image = frame.pages[region.pageIndex].source, {packed} = region;
+    if (region.quarterTurn === 0 && region.trimX === 0 && region.trimY === 0 && packed.x === 0 && packed.y === 0 && packed.width === image.width &&
+        packed.height === image.height && region.logicalWidth === image.width && region.logicalHeight === image.height) return;
+    if (commands === frame.commands) [commands, geometries] = [[...commands], [...geometries ?? []]];
+    commands[i] = {...command, kind:'mesh', geometryIndex:geometries.push(cornersInImage(command, region, image)) - 1};
+  });
+  return commands === frame.commands && materials === frame.materials ? frame : {...frame, commands, materials, geometries};
+}
+
 const boxes = new WeakMap();
 /** The box of the positions of a mesh, which does not change. */
 function boxOf(geometry) {

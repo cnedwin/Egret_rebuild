@@ -42,7 +42,7 @@ const PICTURES = {
   packed:from(16, 8, (x, y) => x < 8 ? texel(x, y) : [255, 0, 255, 255])
 };
 const VIEWS = {
-  a:{source:'a'}, clear:{source:'clear'}, many:{source:'many'}, halves:{source:'halves'}, data:{source:'data'},
+  a:{source:'a'}, clear:{source:'clear'}, many:{source:'many'}, halves:{source:'halves'}, data:{source:'data'}, sheet:{source:'packed'},
   // A packed picture that was turned and had its empty column taken away.
   turnedA:{source:'a', packed:{x:0, y:0, width:8, height:8}, logicalWidth:10, logicalHeight:11, trimX:1, trimY:2, quarterTurn:1},
   turned:{source:'packed', packed:{x:0, y:0, width:8, height:8}, logicalWidth:10, logicalHeight:11, trimX:1, trimY:2, quarterTurn:1}
@@ -106,7 +106,11 @@ async function open() {
       engine.stage.addChild(group);
       return group;
     },
-    material:(name, more) => made(createShaderMaterial2D, name, more), filter:(name, more) => made(createShaderFilter2D, name, more)
+    material:(name, more) => made(createShaderMaterial2D, name, more), filter:(name, more) => made(createShaderFilter2D, name, more),
+    /** A filter with a source of Egret 5, of which `body` is what its main function does. */
+    egret5(body, uniforms) {
+      return this.waits(new CustomFilter('', `precision mediump float;\nvarying vec2 vTextureCoord;\nvarying vec4 vColor;\nuniform sampler2D uSampler;\nuniform float amount;\nvoid main(void) { ${body} }`, uniforms));
+    }
   };
 }
 /** The probes of a box of 16 by 16 at a place: some of its pixels, each with the colour of its place in it. */
@@ -212,7 +216,7 @@ const CASES = {
   },
   // Sources of Egret 5: what they are given and give is multiplied by the opacity.
   egret5(s) {
-    const filter = (body, uniforms) => s.waits(new CustomFilter('', `precision mediump float;\nvarying vec2 vTextureCoord;\nvarying vec4 vColor;\nuniform sampler2D uSampler;\nuniform float amount;\nvoid main(void) { ${body} }`, uniforms));
+    const filter = (body, uniforms) => s.egret5(body, uniforms);
     s.picture('clear', 0, 0, {filters:[filter('gl_FragColor = texture2D(uSampler, vTextureCoord);')]});
     s.picture('clear', 16, 0, {filters:[filter('gl_FragColor = texture2D(uSampler, vTextureCoord) * amount;', {amount:.5})]});
     s.picture('a', 32, 0, {filters:[filter('gl_FragColor = vec4(0.5, 0.0, 0.0, 0.0);')]});
@@ -220,6 +224,17 @@ const CASES = {
     s.picture('a', 48, 0, {alpha:.5, filters:[filter('gl_FragColor = vec4(vTextureCoord, 0.0, 1.0) * vColor;')]});
     const more = BACK.map((below, i) => byte(light(below / 255) + (i === 0 ? light(.5) : 0)));
     return [...flat(0, 0, over(units(A), 128 / 255), 1), ...flat(16, 0, over(units(A), 64 / 255), 1), ...flat(32, 0, more, 1), ...probes(48, 0, (u, v) => over([u, v, 0], .5), 1)];
+  },
+  // Their coordinates run over the whole image that a picture is cut from. They read its neighbours there, past the edge of
+  // the image or of the picture of a filter its last texels, and codes that are mixed as they are.
+  egret5Edges(s) {
+    const [left, right] = [0, 8].map(x => ({x, y:0, width:8, height:8})), beside = 'gl_FragColor = texture2D(uSampler, vTextureCoord + vec2(0.5, 0.0));';
+    s.picture('sheet', 0, 0, {sourceRect:right, filters:[s.egret5('gl_FragColor = vec4(vTextureCoord, 0.0, 1.0);')]});
+    s.picture('sheet', 16, 0, {sourceRect:left, filters:[s.egret5(beside)]});
+    s.picture('sheet', 32, 0, {sourceRect:right, filters:[s.egret5(beside)]});
+    s.picture('halves', 48, 0, {size:32, filters:[s.egret5('gl_FragColor = texture2D(uSampler, vec2(0.5, 0.5));')]});
+    s.picture('a', 0, 16, {filters:[s.egret5(beside), s.egret5('gl_FragColor = texture2D(uSampler, vTextureCoord);')]});
+    return [...probes(0, 0, (u, v) => over([.5 + u / 2, v, 0])), ...flat(16, 0, [255, 0, 255]), ...flat(32, 0, [255, 0, 255]), ...flat(48, 0, [128, 128, 128]), ...flat(0, 16, A)];
   }
 };
 

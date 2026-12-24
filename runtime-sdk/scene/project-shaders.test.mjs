@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createCapturedProjectEncoder, encodeProjectFrame} from './project-frame.mjs';
-import {SHADER_MAGIC, SHADER_WINDOW, shaderBounds} from './project-shaders.mjs';
+import {SHADER_MAGIC, SHADER_WINDOW, asEgret5Drew, shaderBounds} from './project-shaders.mjs';
 
 const image = {width:8, height:8}, noise = {width:4, height:4};
 const pages = new Map([[image, 3], [noise, 9]]);
@@ -98,4 +98,36 @@ test('a group names its filters with the box that their uv runs over', () => {
   assert.deepEqual([floats(72), floats(100)], [[-22, 2, 40, 18], [-23, 1, 42, 20]]);
   // Without a program the group is still one, as its other effects may need it.
   assert.equal(new DataView(encode(value, {number:() => 0}).bytes.buffer).getUint32(28, true), 2);
+});
+
+test('a source of Egret 5 draws a picture that is cut from an image as a mesh over all of the image', () => {
+  const legacy = shader({drawing:'direct', alpha:'premultiplied', appliesTint:true, rowVectors:0});
+  const sampled = {...material('normal'), filter:'linear-srgb', minFilter:'linear-srgb', magFilter:'linear-srgb', samplingDomain:'page'};
+  const sheet = {width:32, height:16}, slots = new Map([[sheet, 4]]);
+  const cut = quarterTurn => ({pageIndex:0, packed:{x:8, y:4, width:16, height:8}, logicalWidth:quarterTurn % 2 ? 8 : 16, logicalHeight:quarterTurn % 2 ? 16 : 8, trimX:0, trimY:0, quarterTurn});
+  const whole = {pageIndex:0, packed:{x:0, y:0, width:32, height:16}, logicalWidth:32, logicalHeight:16, trimX:0, trimY:0, quarterTurn:0};
+  const drawn = picture(8, 8, {use:0, row:0}), rect = quarterTurn => ({x:0, y:0, width:quarterTurn % 2 ? 8 : 16, height:quarterTurn % 2 ? 16 : 8});
+  const shown = (region, command = drawn) => frame([command], {materials:[sampled], regions:[region], pages:[{source:sheet}], shaders:[legacy], shaderUses:[{shaderIndex:0, pages:[]}], shaderRows:new Float32Array(0)});
+  // The corners go round from the top left. A turned picture begins at another corner of its place in the image.
+  const places = [[.25, .25], [.75, .25], [.75, .75], [.25, .75]];
+  for (const turn of [0, 1, 2, 3]) {
+    const {commands:[mesh], geometries:[geometry], materials:[mixed]} = asEgret5Drew(shown(cut(turn), {...drawn, rect:rect(turn)}));
+    assert.deepEqual([mesh.kind, mesh.shader, mesh.matrix], ['mesh', drawn.shader, drawn.matrix]);
+    assert.deepEqual([...geometry.uvs], [0, 1, 2, 3].flatMap(corner => places[(corner + turn) % 4]), 'turned by ' + turn);
+    assert.deepEqual([...geometry.positions], turn % 2 ? [0, 0, 8, 0, 8, 16, 0, 16] : [0, 0, 16, 0, 16, 8, 0, 8]);
+    assert.deepEqual([mixed.filter, mixed.minFilter, mixed.magFilter, mixed.codeFilter], ['linear', 'linear', 'linear', true]);
+  }
+  // Its corners are the same from frame to frame, and a picture that is all of its image stays one.
+  const again = shown(cut(0));
+  assert.equal(asEgret5Drew(again).geometries[0], asEgret5Drew(shown(cut(0))).geometries[0]);
+  assert.equal(asEgret5Drew(shown(whole)).commands[0], drawn);
+  assert.equal(asEgret5Drew(frame([drawn], {shaders:[shader()]})).commands[0], drawn);
+  const encoder = shaders => createCapturedProjectEncoder({affineClip:true, spineTintScreen:true, groupErase:true, shaders});
+  // The use of the program is the end of its record: its flags say that codes are mixed.
+  const packet = encoder(ready).encode(again, 7, slots), {start} = trailer({bytes:packet, view:new DataView(packet.buffer)});
+  assert.equal(new DataView(packet.buffer).getUint32(start - 4, true) & 1, 1);
+  // The same picture is drawn while the program is not ready, and by a player that has no shaders.
+  const plain = encoder({number:() => 0}).encode(again, 7, slots);
+  assert.equal(new DataView(plain.buffer).getUint32(0, true) & 0xffffff, 0x524745);
+  assert.deepEqual(encoder(undefined).encode(again, 7, slots), plain);
 });

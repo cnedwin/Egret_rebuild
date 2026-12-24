@@ -54,6 +54,7 @@ The flags of a use are 1 the four texels of a smooth read are mixed by their sRG
 - **Colours out.** For a straight source `linear(saturate(rgb)) * saturate(a)`. For a premultiplied one `linear(min(rgb / a, 1)) * a + linear(max(rgb - a, 0))`: what it has beyond its alpha is light that is added.
 - **Order.** Picture, then the two tint colours in linear light, then the function, then the opacity of the object. A source with `appliesTint` gets neither: it multiplies by `s2d_tint()`, which is the tint in codes times the opacity.
 - **`s2d_source(uv)`** has the tints too. Outside of 0 to 1 it is transparent. Inside, a smooth read never takes texels of a neighbour in the atlas. Trimmed and turned pictures are read by their logical size.
+- **A source of Egret 5**, one with `appliesTint`, reads the last texels where another reads nothing: past the edge of its picture, or half a pixel inside the box of a filter. Its coordinates run over the whole image that a picture is cut from, so it reads the neighbours there, and it gets codes that are mixed as they are. `asEgret5Drew` in `runtime-sdk/scene/project-shaders.mjs` writes such a cut picture as a mesh of four corners over all of the image.
 - **Extra pictures.** One of `kind: 'color'` is read like the picture, and its texels are mixed as light. One of `kind: 'data'` gives its bytes as they are, `round(code * 255) / 255`, mixed as numbers. Repeating is done with the size of the picture, for any size.
 - **`s2d_pixelSize`** is one texel of the picture, or for a filter one pixel of the plane in its uv. **`s2d_screenUv`** runs over the target from its top left. **`s2d_localPosition`** is the place on the stage by the matrix of the row.
 - **`s2d_screen(uv)`** is a copy of the current target, made once before a joined draw. A filter sees what is behind its group. The budget of planes counts one more for the copy on the PC and on iOS. The hosts for Android and HarmonyOS do not count it, so that a phone with a large screen is not refused the whole frame.
@@ -90,11 +91,11 @@ A surface of iOS allows no copies of its pictures until it is told to. The host 
 
 ## Limits
 
-A frame has at most 64 programs, 4096 vectors, 4 filters in a group and 65,536 corners of cells. What has no room is drawn without its shader, and the game is warned. The limit of eight groups with effects in a frame counts for filters as well. A static layer that a player keeps is drawn without shaders.
+A frame has at most 64 programs, 4096 vectors, 4 filters in a group and 65,536 corners of cells. What has no room is drawn without its shader, and the game is warned. The limit of eight groups with effects in a frame counts for filters as well. A static layer that a player keeps has no custom shaders: one that has a shader in it is refused, because it is drawn once and would stay without it.
 
 ## Checks
 
-`runtime-sdk/scene/project-shader-fixtures.mjs` writes thirteen frames with their expected colours, computed from the formulas above, and with the programs in all three languages. The PC host draws them with:
+`runtime-sdk/scene/project-shader-fixtures.mjs` writes frames with their expected colours, computed from the formulas above, and with the programs in all three languages. The PC host draws them with:
 
 ```sh
 node runtime-sdk/desktop/check-wgpu-project.mjs --host <egret-desktop>

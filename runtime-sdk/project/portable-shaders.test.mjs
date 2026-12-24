@@ -159,3 +159,36 @@ test('what a shader erases from the stage is cut out of a group, and has the sha
     await game.close();
   }
 });
+
+test('a Wing game draws a CustomFilter of Egret 5 on a picture that is cut from a sheet', async () => {
+  const bridge = player(), shaders = createPlayerShaders(bridge, signal), encoder = createCapturedProjectEncoder({...renderer, shaders:shaders.programs}), warnings = [];
+  let filter;
+  const one = fixture('2d', async session => {
+    const {egret} = session;
+    await session.play({...design, onWarning:warning => warnings.push(warning), async setup(game) {
+      const sheet = game.scope.use(await game.browser.textureFromPixels(16, 8, new Uint8Array(512).fill(255))), cut = new egret.Bitmap(sheet);
+      cut.sourceRect = {x:8, y:0, width:8, height:8};
+      filter = new egret.CustomFilter('', 'precision mediump float; varying vec2 vTextureCoord; uniform sampler2D uSampler; void main(void) { gl_FragColor = texture2D(uSampler, vTextureCoord); }');
+      cut.filters = [filter];
+      game.world.addChild(cut);
+    }});
+  });
+  draws(one.host);
+  one.host.shaders2D = shaders.host;
+  one.host.sharedGameCapabilities = [...one.host.sharedGameCapabilities, 'ui.customShader2D'];
+  const game = await one.open();
+  let tick = 0;
+  function frame() {
+    one.elapse(16);
+    const captured = game.capture(++tick), pages = new Map(game.currentPages().map(({source, slot}) => [source, slot]));
+    shaders.begin(false);
+    return new DataView(encoder.encode(captured, tick, pages).buffer);
+  }
+  assert.equal((await filter.ready).state, 'ready');
+  // It is drawn at once, and with its program as soon as the player has that.
+  assert.notEqual(frame().getUint32(0, true), SHADER_MAGIC);
+  bridge.finish();
+  assert.equal(frame().getUint32(0, true), SHADER_MAGIC);
+  assert.deepEqual(warnings, []);
+  await game.close();
+});

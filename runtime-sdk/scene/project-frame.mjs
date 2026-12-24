@@ -4,7 +4,7 @@
 // corners, two UV corners and the intersected logical clip (left,top,right,bottom).
 import {EFFECT_MAGIC, EFFECT_EXIT, MAX_EFFECT_GROUPS, MAX_EFFECT_DEPTH, prepareProjectEffect, writeEffectEnter} from './project-effects.mjs';
 import {AFFINE_MAGIC, AFFINE_DRAW, createProjectClipTable, nonAxisClip} from './project-clips.mjs';
-import {SHADER_BLENDS, SHADER_CODES, SHADER_DRAW, SHADER_MAGIC, SHADER_SOFT_PICTURE, SHADER_SOFT_RESULT, SHADER_USE_BYTES, SHADER_VECTORS,
+import {asEgret5Drew, SHADER_BLENDS, SHADER_CODES, SHADER_DRAW, SHADER_MAGIC, SHADER_SOFT_PICTURE, SHADER_SOFT_RESULT, SHADER_USE_BYTES, SHADER_VECTORS,
   planShaders, writeShaderUse} from './project-shaders.mjs';
 
 export const PROJECT_FRAME_MAGIC = 0x32524745;
@@ -384,6 +384,7 @@ function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMa
   if (!Number.isInteger(frameId) || frameId < 0 || frameId > 0xffffffff ||
       [frame.width, frame.height].some(v => !Number.isInteger(v) || v < 1 || v > 16384))
     throw new RangeError('Invalid project frame header');
+  frame = asEgret5Drew(frame);
   // A picture that a shader reads as data is a page of its own for an engine and the same one for a player.
   const used = new Set(), shared = new Set(frame.pages.filter(page => page.encoding === 'data').map(page => page.source));
   const slots = frame.pages.map(page => {
