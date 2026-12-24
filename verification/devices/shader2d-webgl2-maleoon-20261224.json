@@ -1,0 +1,1119 @@
+{
+ "schemaVersion": 1,
+ "recordedAt": "2026-12-24",
+ "commits": {
+  "shaders": "016ebbad97d32b5361c5afb59e98bdbd8ffea88b (try/shaders)",
+  "fast": "c3cb29935 (try/shaders-fast, first version)",
+  "fast2": "d5d332e19 (try/shaders-fast, second version)",
+  "speed": "8d7c0af2c (try/speed)"
+ },
+ "device": {
+  "gpu": "Maleoon 910",
+  "os": "OpenHarmony 7.0",
+  "browser": "Huawei Browser 6.11.2.300, ArkWeb 7.0.0.111 (Chrome 144)",
+  "webgpu": "navigator.gpu exists; requestAdapter gives null, so WebGPU was not checked",
+  "link": "USB; the pages came from a server on the computer",
+  "screen": "kept on for the test"
+ },
+ "scope": "Custom 2D shaders, large pictures and one error query a frame on WebGL2, on a phone with a Maleoon 910 GPU. These are commits of test branches of Engine 7.5.0, not of its release.",
+ "customShaders": {
+  "page": "examples/custom-shaders/index.html",
+  "check": "Its own cases, 8 by 8 points each, within 3 of 255. The one warning is of the case with a mistake in it.",
+  "runs": {
+   "shaders": {
+    "webgl2": {
+     "readyMs": 20250,
+     "sourcesRead": 40,
+     "sourcesRefused": [],
+     "first": {
+      "all": 45,
+      "right": 45,
+      "wrong": []
+     },
+     "afterAReplacedSource": {
+      "all": 45,
+      "right": 45,
+      "wrong": []
+     },
+     "replaceMs": 240,
+     "afterTheContextWasLost": {
+      "ms": 3763,
+      "all": 45,
+      "right": 45,
+      "wrong": []
+     },
+     "drawCallsOf1000Characters": 1,
+     "warnings": [
+      "SHADER2D_COMPILE_FAILED A custom shader is wrong, and what has it is drawn without it: mistake fragment:1:59: Nothing is named \"missing\" here. Declare it, or add it to uniforms or textures."
+     ],
+     "errors": [],
+     "pageErrors": []
+    },
+    "webgl2&sampling=hardware": {
+     "readyMs": 15549,
+     "sourcesRead": 40,
+     "sourcesRefused": [],
+     "first": {
+      "all": 45,
+      "right": 45,
+      "wrong": []
+     },
+     "afterAReplacedSource": {
+      "all": 45,
+      "right": 45,
+      "wrong": []
+     },
+     "replaceMs": 221,
+     "afterTheContextWasLost": {
+      "ms": 3528,
+      "all": 45,
+      "right": 45,
+      "wrong": []
+     },
+     "drawCallsOf1000Characters": 1,
+     "warnings": [
+      "SHADER2D_COMPILE_FAILED A custom shader is wrong, and what has it is drawn without it: mistake fragment:1:59: Nothing is named \"missing\" here. Declare it, or add it to uniforms or textures."
+     ],
+     "errors": [],
+     "pageErrors": []
+    },
+    "webgl2&space=linear": {
+     "readyMs": 13319,
+     "sourcesRead": 40,
+     "sourcesRefused": [],
+     "first": {
+      "all": 45,
+      "right": 45,
+      "wrong": []
+     },
+     "afterAReplacedSource": {
+      "all": 45,
+      "right": 45,
+      "wrong": []
+     },
+     "replaceMs": 296,
+     "afterTheContextWasLost": {
+      "ms": 3574,
+      "all": 45,
+      "right": 45,
+      "wrong": []
+     },
+     "drawCallsOf1000Characters": 1,
+     "warnings": [
+      "SHADER2D_COMPILE_FAILED A custom shader is wrong, and what has it is drawn without it: mistake fragment:1:59: Nothing is named \"missing\" here. Declare it, or add it to uniforms or textures."
+     ],
+     "errors": [],
+     "pageErrors": []
+    }
+   },
+   "fast": {
+    "webgl2": {
+     "readyMs": 4759,
+     "sourcesRead": 40,
+     "sourcesRefused": [],
+     "first": {
+      "all": 45,
+      "right": 45,
+      "wrong": []
+     },
+     "afterAReplacedSource": {
+      "all": 45,
+      "right": 45,
+      "wrong": []
+     },
+     "replaceMs": 85,
+     "afterTheContextWasLost": {
+      "ms": 2536,
+      "all": 45,
+      "right": 45,
+      "wrong": []
+     },
+     "drawCallsOf1000Characters": 1,
+     "warnings": [
+      "SHADER2D_COMPILE_FAILED A custom shader is wrong, and what has it is drawn without it: mistake fragment:1:59: Nothing is named \"missing\" here. Declare it, or add it to uniforms or textures."
+     ],
+     "errors": [],
+     "pageErrors": []
+    }
+   },
+   "speed": {
+    "webgl2": {
+     "readyMs": 4386,
+     "sourcesRead": 40,
+     "sourcesRefused": [],
+     "first": {
+      "all": 45,
+      "right": 45,
+      "wrong": []
+     },
+     "afterAReplacedSource": {
+      "all": 45,
+      "right": 45,
+      "wrong": []
+     },
+     "replaceMs": 52,
+     "afterTheContextWasLost": {
+      "ms": 1669,
+      "all": 45,
+      "right": 45,
+      "wrong": []
+     },
+     "drawCallsOf1000Characters": 1,
+     "warnings": [
+      "SHADER2D_COMPILE_FAILED A custom shader is wrong, and what has it is drawn without it: mistake fragment:1:59: Nothing is named \"missing\" here. Declare it, or add it to uniforms or textures."
+     ],
+     "errors": [],
+     "pageErrors": []
+    }
+   }
+  }
+ },
+ "readyTime": {
+  "note": "The same page, the versions in turn. From opening the page until its shaders are ready.",
+  "runs": [
+   {
+    "version": "shaders",
+    "readyMs": 13267,
+    "scriptsDoneMs": 1618,
+    "programs": 53
+   },
+   {
+    "version": "fast",
+    "readyMs": 4840,
+    "scriptsDoneMs": 1688,
+    "programs": 53
+   },
+   {
+    "version": "fast",
+    "readyMs": 4760,
+    "scriptsDoneMs": 1562,
+    "programs": 53
+   },
+   {
+    "version": "shaders",
+    "readyMs": 13117,
+    "scriptsDoneMs": 1628,
+    "programs": 53
+   },
+   {
+    "version": "shaders",
+    "readyMs": 13558,
+    "scriptsDoneMs": 1841,
+    "programs": 53
+   },
+   {
+    "version": "fast",
+    "readyMs": 5104,
+    "scriptsDoneMs": 1793,
+    "programs": 53
+   }
+  ]
+ },
+ "pausesWhileCompiling": {
+  "note": "Time between two requestAnimationFrame callbacks, from 0.7 s after the context was made until the page is ready. afterReady is 3 s of the same page with nothing left to compile.",
+  "runs": [
+   {
+    "version": "fast2",
+    "readyMs": 5215,
+    "callbacks": 40,
+    "longestMs": [
+     140,
+     129,
+     128,
+     128,
+     125
+    ],
+    "medianMs": 91,
+    "over50": 37,
+    "over100": 16,
+    "over200": 0,
+    "casesRight": [
+     45,
+     45
+    ]
+   },
+   {
+    "version": "fast",
+    "readyMs": 4503,
+    "callbacks": 41,
+    "longestMs": [
+     126,
+     121,
+     117,
+     116,
+     113
+    ],
+    "medianMs": 74,
+    "over50": 27,
+    "over100": 7,
+    "over200": 0,
+    "casesRight": [
+     45,
+     45
+    ]
+   },
+   {
+    "version": "shaders",
+    "readyMs": 12869,
+    "callbacks": 173,
+    "longestMs": [
+     195,
+     127,
+     109,
+     106,
+     104
+    ],
+    "medianMs": 65,
+    "over50": 143,
+    "over100": 7,
+    "over200": 0,
+    "casesRight": [
+     45,
+     45
+    ]
+   },
+   {
+    "version": "fast",
+    "readyMs": 5072,
+    "callbacks": 41,
+    "longestMs": [
+     141,
+     137,
+     136,
+     133,
+     133
+    ],
+    "medianMs": 82,
+    "over50": 34,
+    "over100": 12,
+    "over200": 0,
+    "casesRight": [
+     45,
+     45
+    ]
+   },
+   {
+    "version": "fast2",
+    "readyMs": 4959,
+    "callbacks": 42,
+    "longestMs": [
+     138,
+     119,
+     118,
+     113,
+     112
+    ],
+    "medianMs": 79,
+    "over50": 35,
+    "over100": 12,
+    "over200": 0,
+    "casesRight": [
+     45,
+     45
+    ]
+   },
+   {
+    "version": "fast2",
+    "readyMs": 4861,
+    "callbacks": 42,
+    "longestMs": [
+     130,
+     130,
+     114,
+     109,
+     107
+    ],
+    "medianMs": 77,
+    "over50": 41,
+    "over100": 6,
+    "over200": 0,
+    "casesRight": [
+     45,
+     45
+    ]
+   },
+   {
+    "version": "fast",
+    "readyMs": 4981,
+    "callbacks": 44,
+    "longestMs": [
+     155,
+     141,
+     137,
+     122,
+     121
+    ],
+    "medianMs": 76,
+    "over50": 39,
+    "over100": 10,
+    "over200": 0,
+    "casesRight": [
+     45,
+     45
+    ]
+   },
+   {
+    "version": "speed",
+    "readyMs": 4449,
+    "callbacks": 41,
+    "longestMs": [
+     153,
+     121,
+     119,
+     118,
+     106
+    ],
+    "medianMs": 74,
+    "over50": 32,
+    "over100": 6,
+    "over200": 0,
+    "casesRight": [
+     45,
+     45
+    ]
+   },
+   {
+    "version": "speed",
+    "readyMs": 4414,
+    "callbacks": 39,
+    "longestMs": [
+     136,
+     124,
+     123,
+     111,
+     102
+    ],
+    "medianMs": 71,
+    "over50": 33,
+    "over100": 6,
+    "over200": 0,
+    "casesRight": [
+     45,
+     45
+    ]
+   },
+   {
+    "version": "speed",
+    "readyMs": 4212,
+    "callbacks": 33,
+    "longestMs": [
+     249,
+     178,
+     164,
+     145,
+     129
+    ],
+    "medianMs": 67,
+    "over50": 23,
+    "over100": 8,
+    "over200": 1,
+    "casesRight": [
+     45,
+     45
+    ]
+   }
+  ],
+  "afterReady": [
+   {
+    "version": "fast2",
+    "beats": 46,
+    "longest": [
+     112,
+     97,
+     86
+    ],
+    "median": 71,
+    "over50": 41
+   },
+   {
+    "version": "fast2",
+    "beats": 49,
+    "longest": [
+     99,
+     95,
+     86
+    ],
+    "median": 65,
+    "over50": 39
+   }
+  ]
+ },
+ "whereTheTimeWent": {
+  "version": "shaders",
+  "runs": [
+   {
+    "page": "custom-shaders|backend=webgl2",
+    "readyMs": 12965,
+    "scripts": 209,
+    "scriptsDoneMs": 1606,
+    "contextAtMs": 734,
+    "programs": 62,
+    "waitedForLinkStatusMs": 164
+   },
+   {
+    "page": "large-pictures|backend=webgl2",
+    "readyMs": 1029,
+    "scripts": 182,
+    "scriptsDoneMs": 632,
+    "contextAtMs": 637,
+    "programs": 4,
+    "waitedForLinkStatusMs": 14
+   },
+   {
+    "page": "custom-shaders|backend=webgl2&space=linear",
+    "readyMs": 19316,
+    "scripts": 209,
+    "scriptsDoneMs": 1589,
+    "contextAtMs": 579,
+    "programs": 62,
+    "waitedForLinkStatusMs": 328
+   }
+  ],
+  "glCalls": {
+   "note": "One more run with every call timed, which slows the page: name, calls, whole ms, longest ms.",
+   "readyMs": 23505,
+   "calls": [
+    [
+     "getError",
+     1305,
+     8227,
+     75
+    ],
+    [
+     "isContextLost",
+     770141,
+     2758,
+     3
+    ],
+    [
+     "getFramebufferAttachmentParameter",
+     1158,
+     272,
+     42
+    ],
+    [
+     "bindTexture",
+     40988,
+     184,
+     1
+    ],
+    [
+     "getProgramParameter",
+     62,
+     169,
+     9
+    ],
+    [
+     "activeTexture",
+     40307,
+     164,
+     1
+    ],
+    [
+     "bindBufferRange",
+     23930,
+     135,
+     1
+    ],
+    [
+     "vertexAttribPointer",
+     27395,
+     135,
+     1
+    ],
+    [
+     "enableVertexAttribArray",
+     26535,
+     116,
+     1
+    ],
+    [
+     "vertexAttribDivisor",
+     27395,
+     114,
+     0
+    ],
+    [
+     "getUniformBlockIndex",
+     168,
+     106,
+     11
+    ],
+    [
+     "framebufferTexture2D",
+     12181,
+     100,
+     1
+    ]
+   ]
+  }
+ },
+ "oneLink": {
+  "note": "Programs of the page built again in a context of their own with its loop stopped, with changed names so that no kept program is given back. From linkProgram until LINK_STATUS answers; four together are sent first and asked after.",
+  "version": "fast",
+  "runs": [
+   {
+    "one": [
+     {
+      "linked": true,
+      "fromLinkMs": 134.3,
+      "wholeMs": 137.6,
+      "characters": 14230
+     },
+     {
+      "linked": true,
+      "fromLinkMs": 41.3,
+      "wholeMs": 43.2,
+      "characters": 4929
+     },
+     {
+      "linked": true,
+      "fromLinkMs": 138.5,
+      "wholeMs": 142,
+      "characters": 14150
+     },
+     {
+      "linked": true,
+      "fromLinkMs": 29.5,
+      "wholeMs": 31.1,
+      "characters": 2499
+     },
+     {
+      "linked": true,
+      "fromLinkMs": 99.6,
+      "wholeMs": 103.7,
+      "characters": 14153
+     },
+     {
+      "linked": true,
+      "fromLinkMs": 15.8,
+      "wholeMs": 16.7,
+      "characters": 4514
+     },
+     {
+      "linked": true,
+      "fromLinkMs": 33.3,
+      "wholeMs": 33.7,
+      "characters": 2460
+     },
+     {
+      "linked": true,
+      "fromLinkMs": 173.2,
+      "wholeMs": 175.3,
+      "characters": 14153
+     },
+     {
+      "linked": true,
+      "fromLinkMs": 36.3,
+      "wholeMs": 37.6,
+      "characters": 2827
+     },
+     {
+      "linked": true,
+      "fromLinkMs": 138.3,
+      "wholeMs": 141.5,
+      "characters": 14142
+     }
+    ],
+    "medianMs": 99.6,
+    "largestMs": 173.2,
+    "fourTogether": [
+     {
+      "linked": true,
+      "sendMs": 7.1,
+      "wholeMs": 209.8
+     },
+     {
+      "linked": true,
+      "sendMs": 7.3,
+      "wholeMs": 217.6
+     },
+     {
+      "linked": true,
+      "sendMs": 3.7,
+      "wholeMs": 183.6
+     }
+    ]
+   },
+   {
+    "one": [
+     {
+      "linked": true,
+      "fromLinkMs": 158.7,
+      "wholeMs": 160.6,
+      "characters": 14230
+     },
+     {
+      "linked": true,
+      "fromLinkMs": 44.4,
+      "wholeMs": 46.2,
+      "characters": 4929
+     },
+     {
+      "linked": true,
+      "fromLinkMs": 175,
+      "wholeMs": 178,
+      "characters": 14150
+     },
+     {
+      "linked": true,
+      "fromLinkMs": 30.8,
+      "wholeMs": 32.3,
+      "characters": 2499
+     },
+     {
+      "linked": true,
+      "fromLinkMs": 177.6,
+      "wholeMs": 180.5,
+      "characters": 14153
+     },
+     {
+      "linked": true,
+      "fromLinkMs": 18.3,
+      "wholeMs": 18.8,
+      "characters": 4514
+     },
+     {
+      "linked": true,
+      "fromLinkMs": 41.1,
+      "wholeMs": 41.7,
+      "characters": 2460
+     },
+     {
+      "linked": true,
+      "fromLinkMs": 147.4,
+      "wholeMs": 149.6,
+      "characters": 14153
+     },
+     {
+      "linked": true,
+      "fromLinkMs": 36.6,
+      "wholeMs": 37.8,
+      "characters": 2827
+     },
+     {
+      "linked": true,
+      "fromLinkMs": 103.7,
+      "wholeMs": 107.9,
+      "characters": 14142
+     }
+    ],
+    "medianMs": 103.7,
+    "largestMs": 177.6,
+    "fourTogether": [
+     {
+      "linked": true,
+      "sendMs": 6.3,
+      "wholeMs": 197.7
+     },
+     {
+      "linked": true,
+      "sendMs": 5.3,
+      "wholeMs": 188.7
+     },
+     {
+      "linked": true,
+      "sendMs": 6.9,
+      "wholeMs": 182
+     }
+    ]
+   }
+  ]
+ },
+ "oneErrorQueryAFrame": {
+  "scenes": {
+   "plain": "400 sprites of 12 pictures, all moving, 640 by 960",
+   "blur4": "60 sprites and 4 groups with a blur of radius 8, all moving, 640 by 960"
+  },
+  "method": "1 s to settle, then 4 s. Main thread times, not GPU times.",
+  "onMain": {
+   "old": "4428c36e3 (main)",
+   "new": "the same with a trial that was not pushed; its patch has the SHA-256 9aeda2e1c50dbc731ff2d73c1d7931b89e46219fbb6cad39268216366d895c67",
+   "runs": [
+    {
+     "version": "old",
+     "scene": "plain",
+     "submittedASecond": 30.4,
+     "gapMs": {
+      "median": 31.8,
+      "p95": 49.3
+     },
+     "submitMs": {
+      "median": 24.3,
+      "p95": 36.7
+     },
+     "errorQueriesAFrame": 6.02,
+     "waitInQueriesMsAFrame": 13.25,
+     "outcomes": {
+      "submitted": 123,
+      "backpressure": 12
+     },
+     "drawCalls": 51
+    },
+    {
+     "version": "old",
+     "scene": "blur4",
+     "submittedASecond": 36.5,
+     "gapMs": {
+      "median": 25.2,
+      "p95": 42.3
+     },
+     "submitMs": {
+      "median": 19,
+      "p95": 25.6
+     },
+     "errorQueriesAFrame": 6.03,
+     "waitInQueriesMsAFrame": 15.48,
+     "outcomes": {
+      "submitted": 147,
+      "backpressure": 16
+     },
+     "drawCalls": 25
+    },
+    {
+     "version": "new",
+     "scene": "plain",
+     "submittedASecond": 52.5,
+     "gapMs": {
+      "median": 17.7,
+      "p95": 31.8
+     },
+     "submitMs": {
+      "median": 9.2,
+      "p95": 16
+     },
+     "errorQueriesAFrame": 1,
+     "waitInQueriesMsAFrame": 5.03,
+     "outcomes": {
+      "submitted": 211,
+      "backpressure": 21
+     },
+     "drawCalls": 51
+    },
+    {
+     "version": "new",
+     "scene": "blur4",
+     "submittedASecond": 58.2,
+     "gapMs": {
+      "median": 16.6,
+      "p95": 24.4
+     },
+     "submitMs": {
+      "median": 6.1,
+      "p95": 9.3
+     },
+     "errorQueriesAFrame": 1.01,
+     "waitInQueriesMsAFrame": 4.7,
+     "outcomes": {
+      "submitted": 234,
+      "backpressure": 8
+     },
+     "drawCalls": 25
+    },
+    {
+     "version": "new",
+     "scene": "plain",
+     "submittedASecond": 53.9,
+     "gapMs": {
+      "median": 17.4,
+      "p95": 30.4
+     },
+     "submitMs": {
+      "median": 8.3,
+      "p95": 14.9
+     },
+     "errorQueriesAFrame": 1,
+     "waitInQueriesMsAFrame": 5.08,
+     "outcomes": {
+      "submitted": 217,
+      "backpressure": 18
+     },
+     "drawCalls": 51
+    },
+    {
+     "version": "new",
+     "scene": "blur4",
+     "submittedASecond": 57.8,
+     "gapMs": {
+      "median": 16.8,
+      "p95": 25.7
+     },
+     "submitMs": {
+      "median": 6.1,
+      "p95": 8.8
+     },
+     "errorQueriesAFrame": 1,
+     "waitInQueriesMsAFrame": 5.07,
+     "outcomes": {
+      "submitted": 232,
+      "backpressure": 8
+     },
+     "drawCalls": 25
+    },
+    {
+     "version": "old",
+     "scene": "plain",
+     "submittedASecond": 33,
+     "gapMs": {
+      "median": 29.3,
+      "p95": 45.7
+     },
+     "submitMs": {
+      "median": 22.6,
+      "p95": 31.5
+     },
+     "errorQueriesAFrame": 6,
+     "waitInQueriesMsAFrame": 12.83,
+     "outcomes": {
+      "submitted": 133,
+      "backpressure": 10
+     },
+     "drawCalls": 51
+    },
+    {
+     "version": "old",
+     "scene": "blur4",
+     "submittedASecond": 37.9,
+     "gapMs": {
+      "median": 26.4,
+      "p95": 39.9
+     },
+     "submitMs": {
+      "median": 18.8,
+      "p95": 27
+     },
+     "errorQueriesAFrame": 6,
+     "waitInQueriesMsAFrame": 15.48,
+     "outcomes": {
+      "submitted": 153,
+      "backpressure": 18
+     },
+     "drawCalls": 25
+    }
+   ]
+  },
+  "onTheTestBranches": [
+   {
+    "version": "shaders",
+    "scene": "plain",
+    "submittedASecond": 31.4,
+    "gapMs": {
+     "median": 31.6,
+     "p95": 46.3
+    },
+    "submitMs": {
+     "median": 23.9,
+     "p95": 34.5
+    },
+    "errorQueriesAFrame": 6,
+    "waitInQueriesMsAFrame": 13.04,
+    "outcomes": {
+     "submitted": 126,
+     "backpressure": 12
+    },
+    "drawCalls": 51
+   },
+   {
+    "version": "shaders",
+    "scene": "blur4",
+    "submittedASecond": 36.1,
+    "gapMs": {
+     "median": 26.3,
+     "p95": 38.3
+    },
+    "submitMs": {
+     "median": 19.7,
+     "p95": 26.5
+    },
+    "errorQueriesAFrame": 5.97,
+    "waitInQueriesMsAFrame": 15.42,
+    "outcomes": {
+     "submitted": 146,
+     "backpressure": 17
+    },
+    "drawCalls": 25
+   },
+   {
+    "version": "speed",
+    "scene": "plain",
+    "submittedASecond": 49.9,
+    "gapMs": {
+     "median": 18.7,
+     "p95": 34.3
+    },
+    "submitMs": {
+     "median": 10,
+     "p95": 16.4
+    },
+    "errorQueriesAFrame": 1,
+    "waitInQueriesMsAFrame": 5.64,
+    "outcomes": {
+     "submitted": 200,
+     "backpressure": 22
+    },
+    "drawCalls": 51
+   },
+   {
+    "version": "speed",
+    "scene": "blur4",
+    "submittedASecond": 57.4,
+    "gapMs": {
+     "median": 16.9,
+     "p95": 23.4
+    },
+    "submitMs": {
+     "median": 6.2,
+     "p95": 9.3
+    },
+    "errorQueriesAFrame": 1,
+    "waitInQueriesMsAFrame": 4.84,
+    "outcomes": {
+     "submitted": 230,
+     "backpressure": 8
+    },
+    "drawCalls": 25
+   },
+   {
+    "version": "speed",
+    "scene": "plain",
+    "submittedASecond": 52.3,
+    "gapMs": {
+     "median": 18,
+     "p95": 32.2
+    },
+    "submitMs": {
+     "median": 9.1,
+     "p95": 15.8
+    },
+    "errorQueriesAFrame": 1,
+    "waitInQueriesMsAFrame": 5.17,
+    "outcomes": {
+     "submitted": 210,
+     "backpressure": 21
+    },
+    "drawCalls": 51
+   },
+   {
+    "version": "speed",
+    "scene": "blur4",
+    "submittedASecond": 59.7,
+    "gapMs": {
+     "median": 16.6,
+     "p95": 23.4
+    },
+    "submitMs": {
+     "median": 6.1,
+     "p95": 8.6
+    },
+    "errorQueriesAFrame": 1,
+    "waitInQueriesMsAFrame": 4.76,
+    "outcomes": {
+     "submitted": 239,
+     "backpressure": 2
+    },
+    "drawCalls": 25
+   },
+   {
+    "version": "shaders",
+    "scene": "plain",
+    "submittedASecond": 32.7,
+    "gapMs": {
+     "median": 29.5,
+     "p95": 49
+    },
+    "submitMs": {
+     "median": 23.2,
+     "p95": 34.4
+    },
+    "errorQueriesAFrame": 6,
+    "waitInQueriesMsAFrame": 12.72,
+    "outcomes": {
+     "submitted": 132,
+     "backpressure": 10
+    },
+    "drawCalls": 51
+   },
+   {
+    "version": "shaders",
+    "scene": "blur4",
+    "submittedASecond": 37.4,
+    "gapMs": {
+     "median": 26.6,
+     "p95": 37.4
+    },
+    "submitMs": {
+     "median": 19.9,
+     "p95": 25.6
+    },
+    "errorQueriesAFrame": 5.99,
+    "waitInQueriesMsAFrame": 15.07,
+    "outcomes": {
+     "submitted": 151,
+     "backpressure": 13
+    },
+    "drawCalls": 25
+   }
+  ]
+ },
+ "largePictures": {
+  "page": "examples/large-pictures/index.html: four pictures of 2048 by 2048 and one of a pixel",
+  "shaders": {
+   "readyMs": 1124,
+   "drawRightAfterReady": {
+    "drawn": false,
+    "note": "New pictures were still being sent; the first frame waits for them."
+   },
+   "oneMinute": {
+    "seconds": 60,
+    "callbacksASecond": 60.1,
+    "longestGapMs": 116,
+    "over50Ms": 1,
+    "lost": 0,
+    "restored": 0,
+    "hidden": 0
+   },
+   "atTheEnd": {
+    "drawn": true,
+    "wrong": [],
+    "refusedFrames": 0,
+    "imageBytes": 67108868,
+    "failure": null,
+    "warnings": [],
+    "errors": []
+   },
+   "pageErrors": []
+  },
+  "speed": {
+   "readyMs": 1198,
+   "drawRightAfterReady": {
+    "drawn": false,
+    "note": "New pictures were still being sent; the first frame waits for them."
+   },
+   "oneMinute": {
+    "seconds": 60,
+    "callbacksASecond": 60.2,
+    "longestGapMs": 149,
+    "over50Ms": 1,
+    "lost": 0,
+    "restored": 0,
+    "hidden": 0
+   },
+   "atTheEnd": {
+    "drawn": true,
+    "wrong": [],
+    "refusedFrames": 0,
+    "imageBytes": 67108868,
+    "failure": null,
+    "warnings": [],
+    "errors": []
+   },
+   "pageErrors": []
+  }
+ },
+ "notCovered": [
+  "WebGPU on this phone",
+  "Other phones and browsers",
+  "Power, temperature and runs longer than a minute",
+  "What the engine does when the device is out of memory"
+ ]
+}
