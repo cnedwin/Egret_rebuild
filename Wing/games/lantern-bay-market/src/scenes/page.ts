@@ -4,7 +4,7 @@ import type { MarketData } from '../data.ts';
 import type { GameState } from '../state.ts';
 import { cellCenter, paintBoard } from './board.ts';
 import { plainPen } from './pen.ts';
-import { above, below, fit, pageLayer, room, shores } from './room.ts';
+import { above, below, canBlur, fit, pageLayer, room, shores } from './room.ts';
 import { buildStreet } from './street.ts';
 import { marketTheme } from './theme.ts';
 import { art, brass, broad, plate } from './widgets.ts';
@@ -128,10 +128,12 @@ export function counterBehind(game:PlayGame,wing:WingContext,layer:Sprite,state:
   const show=()=>{
     const soft=share*(2-share);
     // The engine blurs by whole pixels, 8 at most.
-    const next=Math.round((calm?3:6)*soft);
+    const next=canBlur()?Math.round((calm?3:6)*soft):0;
     if(next!==radius)back.renderEffect=next?{blurRadius:next}:undefined;
     radius=next;
   };
+  // A window that grows may have too many pixels for it.
+  fit(game,back,show);
   return (to:0|1)=>{
     moving?.stop();
     if(calm){share=to;show();return;}

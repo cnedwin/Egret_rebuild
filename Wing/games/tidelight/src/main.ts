@@ -10,20 +10,21 @@ import { changingScene, registerScreens } from './scenes/screens.ts';
 import { alignPrints, theme } from './scenes/chrome.ts';
 import { paintLights } from './scenes/light.ts';
 import { afterFrame } from './scenes/presentation.ts';
-import { arrange } from './scenes/room.ts';
+import { arrange, sharpness } from './scenes/room.ts';
 import { H, W } from './stage.ts';
 import { initialize, reportForScene } from './state.ts';
 
 let loaded = false;
 // A phone held sideways turns the picture, so that the board keeps its size. Beside a mouse the window shows more of the bay.
 const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+// A plain monitor gets as many pixels as it shows, so that words stay sharp in a large window.
+const pixelRatio = touch ? undefined : sharpness();
 
 await wingPlay({
   width: W, height: H, background: 0x0b1d28, pauseButton: true, onFrameTiming:afterFrame,
   // The bay fills the window, whatever its shape. The design stays the column in its middle.
   fit: 'expand', orientation: touch ? 'portrait' : 'any', wholeWindow: true, arrange,
-  // A plain monitor gets as many pixels as it shows, so that words stay sharp in a large window. Finer screens have two for each unit anyway.
-  ...(globalThis.devicePixelRatio >= 2 ? {} : { pixelRatio: 'screen' as const }),
+  ...(pixelRatio ? { pixelRatio } : {}),
   async setup(game, wing) {
     await prepareContent(wing);
     configurePuzzleRules(setting(wing,'searchLimit'),setting(wing,'twoStarSlack'));

@@ -1,6 +1,6 @@
 import type { DisplayObject, PlayGame, Sprite } from '@egret/2d';
 import { broad } from './pen.ts';
-import { deckLayer, fit, room } from './room.ts';
+import { canBlur, deckLayer, fit, room } from './room.ts';
 
 /**
  * A sheet that asks something over the workbench. It rises into its place while all that is behind goes out of focus,
@@ -26,12 +26,14 @@ export function createSheet(game:PlayGame,x:number,y:number,behind:readonly Disp
     body.x=-x;body.y=-y;
     root.visible=false;
     build(body);
+    // A window that grows may have too many pixels for the blur.
+    fit(game,root,show);
     return {root,veil,card};
   }
   function show() {
     const calm=game.reducedMotion,soft=share*(2-share);
     // The engine blurs by whole pixels, 8 at most.
-    const next=Math.round((calm?2:5)*soft);
+    const next=canBlur()?Math.round((calm?2:5)*soft):0;
     if(next!==radius) {
       radius=next;
       for(const node of behind)if(!node.isDisposed)node.renderEffect=next?{blurRadius:next}:undefined;
