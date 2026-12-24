@@ -282,6 +282,14 @@ export function generateEgret7WeappAdapterJs(platform = 'wechat') {
       }
       return child;
     };
+    el.append = function(...items) {
+      for (const item of items) if (item && typeof item === 'object') el.appendChild(item);
+    };
+    if (el.tagName === 'A') {
+      el.click = function() {
+        throw Error('A mini-game opens no address and saves no file of a link. Save a picture with saveImageToPhotosAlbum of the platform.');
+      };
+    }
     el.removeChild = function(child) {
       const idx = el.childNodes.indexOf(child);
       if (idx >= 0) el.childNodes.splice(idx, 1);
@@ -432,6 +440,7 @@ export function generateEgret7WeappAdapterJs(platform = 'wechat') {
       if (lower === 'img') {
         const im = hostApi.createImage();
         im.style = new CSSStyleDeclaration();
+        im.remove = function() { im._parentNode?.removeChild(im); };
         return im;
       }
       const generic = decorateElement({}, lower, false);

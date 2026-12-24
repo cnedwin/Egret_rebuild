@@ -51,7 +51,11 @@ function open(zip, platform, { without = [], ...own } = {}) {
       toTempFilePathSync: ({ fileType }) => `wxfile://${fileType}`
     });
   };
-  const api = { createCanvas, getSystemInfoSync: () => ({ windowWidth: 390, windowHeight: 844 }) };
+  const api = {
+    createCanvas,
+    createImage: () => ({}),
+    getSystemInfoSync: () => ({ windowWidth: 390, windowHeight: 844 })
+  };
   const context = { [name]: api, setTimeout, console, ...own };
   vm.runInNewContext(strFromU8(unzipSync(zip)['egret7-weapp-adapter.js']), context);
   const host = context[realm];
@@ -142,3 +146,15 @@ for (const platform of ['wechat', 'douyin'])
     assert.equal(canvas.toTempFilePathSync({ fileType: 'png' }), 'wxfile://png');
     assert.ok(canvas instanceof host.HTMLCanvasElement);
   });
+
+test('a picture is laid into the page and taken away again, and a link says that it saves nothing', t => {
+  const { host } = open(packageOf(t, 'wechat', 'pen.fill();'), 'wechat', {}),
+    { document } = host,
+    picture = document.createElement('img'),
+    count = document.body.children.length;
+  document.body.append(picture, 'words');
+  assert.deepEqual([document.body.children.length, document.body.children.at(-1) === picture], [count + 1, true]);
+  picture.remove();
+  assert.equal(document.body.children.length, count);
+  assert.throws(() => document.createElement('a').click(), /saveImageToPhotosAlbum/);
+});
