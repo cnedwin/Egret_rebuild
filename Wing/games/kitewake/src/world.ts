@@ -219,18 +219,21 @@ export function createKart(game:Play3DGame,wing:Wing,driverId:string,vehicleId=s
   };
 }
 
-/** The silk of these karts, moved together after their poses. A kart that gives way to the camera folds its silk away. */
-export function hangKartSilk(game:Play3DGame,karts:readonly ReturnType<typeof createKart>[],breeze=BREEZE){
+/**
+ * The silk of these karts, moved together after their poses. A kart that gives way to the camera folds its silk away.
+ * `bow` is a wind that meets each kart head on, whichever way it faces: with it the silk of a kart at rest streams too.
+ */
+export function hangKartSilk(game:Play3DGame,karts:readonly ReturnType<typeof createKart>[],breeze=BREEZE,bow=0){
   const ties=karts.flatMap((kart,index)=>kart.ties.map(tie=>({kart,index,...tie})));
   const silk=createStreamers(game,ties.map(tie=>tie.band),{name:'kart-silk'});
   return {
     update(dt:number,shown:(index:number)=>boolean=()=>true){
       ties.forEach(({kart:{course:{yaw,speed,unfolded},chassis},index,out,knot},n)=>{
         // The air behind a kart opens to both sides and carries the bands up from the tail bar.
-        const wake=out*(1.3+speed*.52),to=knot();
+        const wake=out*(1.3+speed*.52),to=knot(),c=Math.cos(yaw),s=Math.sin(yaw);
         // A creator's own kite may have no knots: nothing streams from it.
         if(!to){silk.hide(n);return;}
-        silk.hold(n,placeOf(to),[breeze[0]+Math.cos(yaw)*wake,breeze[1]+speed*.16,breeze[2]-Math.sin(yaw)*wake],
+        silk.hold(n,placeOf(to),[breeze[0]+c*wake-s*bow,breeze[1]+speed*.16,breeze[2]-s*wake-c*bow],
           {shown:shown(index),to,floor:unfolded>.01?-Infinity:chassis.y,stretch:1+.4*unfolded});
       });
       silk.update(dt,game.reducedMotion);

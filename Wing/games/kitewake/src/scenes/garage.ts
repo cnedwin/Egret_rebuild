@@ -52,8 +52,8 @@ export function registerGarage(wing:Wing) {
   let changeRibbon:(()=>void)|undefined, ribbonHeld=false, viewingTail=false;
   let readAngle:PlayText;
   const displayYaw=-.075;
-  /** The draught of the shed comes over the bow, so that the silk streams out behind the karts, in sight. */
-  const draught=[1.4,1.1,-4.4] as const;
+  /** The draught of the shed, and how fast it meets each kart head on: its silk streams out behind it at every turn. */
+  const draught=[1.5,1.1,-.6] as const, bow=3.6;
   let viewYaw=displayYaw;
   let highlight:Sprite;
   wing.scenes.register('garage',{
@@ -219,7 +219,7 @@ export function registerGarage(wing:Wing) {
           previewSilk?.dispose();preview?.dispose();
           preview=createKart(game,w,loadout.driverId,loadout.vehicleId,loadout.partId,true);
           preview.pose(.15,0,.35,displayYaw,0,0,0,-wheelInput*maxTurn,[0,0,0,0],0,0);
-          previewSilk=hangKartSilk(game,[preview],draught);previewSilk.update(0);
+          previewSilk=hangKartSilk(game,[preview],draught,bow);previewSilk.update(0);
           let arrived=false;
           gridLoadouts(session.data,loadout).slice(1).forEach((kit,i)=>{
             if(waiting[i]?.id===kit.driverId)return;
@@ -231,7 +231,7 @@ export function registerGarage(wing:Wing) {
           });
           if(arrived){
             waitingSilk?.dispose();
-            waitingSilk=hangKartSilk(game,waiting.map(({kart})=>kart),draught);waitingSilk.update(0);
+            waitingSilk=hangKartSilk(game,waiting.map(({kart})=>kart),draught,bow);waitingSilk.update(0);
           }
         }
       }
