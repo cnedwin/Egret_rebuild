@@ -45,6 +45,22 @@ export function installWingShaders({
   }
 
   const studio = {
+    /**
+     * Makes a shader of the game. One whose declaration the engine refuses is told as a mistake of the shader, and a
+     * plain one with the names that are right stands in: the game starts and draws as if it had none.
+     */
+    declare(make, options, file, what, shape) {
+      try {
+        return studio.made(make(options), file, what, shape);
+      } catch {
+        void check(file).then(
+          item => post('shader-state', { path: file, state: 'failed', problems: item.problems, compileMs: 0 }),
+          () => {}
+        );
+        // Its shape matches no other, so the repaired one asks for a fresh start of the stage.
+        return studio.made(make(plain(make, options)), file, what, 'refused');
+      }
+    },
     made(object, file, what, shape) {
       if (object === null || typeof object !== 'object') return object;
       if (what === 'createShaderMaterial2D' || what === 'createShaderFilter2D') {
@@ -86,6 +102,19 @@ export function installWingShaders({
   globalThis.__WING_SHADERS__ = studio;
   return studio;
 
+  /** What stands in for a refused declaration: each parameter and picture that is right by itself, and no effect. */
+  function plain(make, options) {
+    const made = { name: 'plain', fragment: 'vec4 customFragment(vec4 color, vec2 uv) { return color; }' };
+    for (const field of ['uniforms', 'textures'])
+      for (const [name, one] of Object.entries(options?.[field] ?? {})) {
+        const more = { ...made, [field]: { ...made[field], [name]: one } };
+        try {
+          make(more);
+          made[field] = more[field];
+        } catch {}
+      }
+    return made;
+  }
   async function check(key, source) {
     const [path, name] = key.split('#');
     const reply = await fetch(`/games-live/${encodeURIComponent(projectId)}/shader-check`, {
@@ -108,6 +137,7 @@ export function installWingShaders({
     };
   }
 
+  /** `path` is a file; every shader in it is swapped. */
   async function replace({ path, source, requestId }) {
     const turn = (turns.get(path) ?? 0) + 1;
     turns.set(path, turn);
@@ -133,11 +163,23 @@ export function installWingShaders({
       return say('failed', [unknown(path, String(error?.message ?? error))], { kept: true });
     }
     if (turns.get(path) !== turn) return;
-    if (!item.stage) return say('failed', item.problems, { kept: true });
-    const known = shaders.get(path);
-    if (known === undefined) return say('ready', item.problems, { unused: true });
-    if (known.shape !== undefined && known.shape !== item.shape)
-      return say('ready', item.problems, { kept: true, reload: true });
+    const items = item.items ?? [item];
+    const problems = items.flatMap(one => one.problems);
+    if (items.some(one => !one.stage)) return say('failed', problems, { kept: true });
+    const pairs = items.map(one => ({ one, known: shaders.get(one.key) })).filter(({ known }) => known !== undefined);
+    if (pairs.length === 0) return say('ready', problems, { unused: true });
+    if (pairs.some(({ one, known }) => known.shape !== undefined && known.shape !== one.shape))
+      return say('ready', problems, { kept: true, reload: true });
+    for (const { one, known } of pairs) {
+      const failed = await swap(one, known, path);
+      if (turns.get(path) !== turn) return;
+      if (failed) return say('failed', failed, { kept: true });
+    }
+    redraw();
+    say('ready', problems);
+  }
+  /** Gives a shader of the game its new functions, and answers with the problems if it kept the ones before. */
+  async function swap(item, known, path) {
     const { fragment, vertex, lines } = item.stage;
     let report;
     try {
@@ -146,37 +188,30 @@ export function installWingShaders({
         ...(vertex === undefined ? {} : { vertex })
       });
     } catch (error) {
-      return say('failed', [unknown(path, String(error?.cause?.message ?? error?.message ?? error))], { kept: true });
+      return [unknown(path, String(error?.cause?.message ?? error?.message ?? error))];
     }
-    if (turns.get(path) !== turn) return;
     if (report.state === 'failed') {
       // The check found nothing: these are the words of this computer's graphics driver.
-      const problems = report.messages.map(one => {
+      return report.messages.map(one => {
         const [line, column, file = path] = lines[one.part]?.[Math.max(0, one.line - 1)] ?? [1, 1];
         const text = [one.text, one.fix].filter(Boolean).join(' ');
         return { ...unknown(file, text), line, column: column + Math.max(0, one.column - 1), code: one.code };
       });
-      return say('failed', problems, { kept: true });
     }
     // A default that was edited shows on the materials that still have the one before.
-    const before = defaults.get(path) ?? {};
-    defaults.set(path, Object.fromEntries(item.params.map(one => [one.name, one.value])));
+    const before = defaults.get(item.key) ?? {};
+    defaults.set(item.key, Object.fromEntries(item.params.map(one => [one.name, one.value])));
     for (const { name, value } of item.params) {
       if (JSON.stringify(before[name] ?? known.shader.uniforms[name]?.value) === JSON.stringify(value)) continue;
       for (const owner of usesOf(known.shader)) setValue(owner, name, value);
     }
-    redraw();
-    say('ready', item.problems);
+    return null;
   }
 
   function change({ path, object, values }) {
     if (values === null || typeof values !== 'object') return;
     if (object !== undefined && object !== null) {
-      const node = controller()?.nodeOf(object);
-      for (const [name, value] of Object.entries(values))
-        try {
-          node?.setShaderParameter(name, value);
-        } catch {}
+      controller()?.tuneEntityShader(object, values);
     } else {
       live.set(path, { ...live.get(path), ...values });
       const known = shaders.get(path);
@@ -189,8 +224,10 @@ export function installWingShaders({
 
   /** `at` is a point of the stage page, for a shader dropped there: the object under it wears it. */
   async function apply({ path, object: given, at, values, textures }) {
-    const object = given ?? (at ? controller()?.pickEntity(at.x, at.y)?.id : undefined);
-    const answer = (ok, problems = []) => post('shader-applied', { path, object, ok, problems, pictures: true });
+    const found = given === undefined && at ? controller()?.pickEntity(at.x, at.y) : undefined;
+    const object = given ?? found?.id;
+    const answer = (ok, problems = []) =>
+      post('shader-applied', { path, object, ...(found ? { label: found.label } : {}), ok, problems, pictures: true });
     try {
       const layout = await controller().setEntityShader(object, path ?? null, values, textures);
       redraw();

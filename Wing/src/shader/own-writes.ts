@@ -18,3 +18,9 @@ export function wroteShader(news: { reason?: string; projectId?: string }) {
   expected.delete(news.projectId);
   return until !== undefined && Date.now() < until;
 }
+
+/** A template becomes a copy on its first change. The panel opens anew for the copy, and goes on with the same drafts. */
+const copies = new Map<string, string>();
+export const madeCopy = (from: string, to: string) => void copies.set(to, from);
+export const copiedFrom = (id: string) => copies.get(id);
+export const forgetCopy = (id: string) => void copies.delete(id);

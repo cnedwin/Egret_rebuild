@@ -14,7 +14,13 @@ import { exportPlayableHtml, exportWechatMiniGameZip } from '../server/exporter.
 import { createWingServer } from '../server/index.mjs';
 import { nativeProject } from '../server/native-project.mjs';
 import { findBrowser } from '../server/playtest.mjs';
-import { checkProjectShaders, shaderEffects } from '../server/shader-check.mjs';
+import {
+  buildShaderModule,
+  checkProjectShaders,
+  renameShaderFiles,
+  shaderEffects,
+  stageShaderModule
+} from '../server/shader-check.mjs';
 import { previewShader } from '../server/shader-preview.mjs';
 import { verifyWeappBundleInJsvmSandbox } from '../server/weapp-adapter.mjs';
 
@@ -244,6 +250,7 @@ test('the stage swaps a source while the game runs, keeps the old picture on a m
     return posted.filter(one => one.requestId === requestId);
   };
   const item = (fragment, shape = 'one') => ({
+    key: file,
     problems: [],
     params: [{ name: 'amount', value: 1 }],
     shape,
@@ -269,7 +276,79 @@ test('the stage swaps a source while the game runs, keeps the old picture on a m
 
   await studio.handle({ type: 'shader-params', path: file, values: { amount: 0.25 } });
   assert.equal(material.uniforms.amount, 0.25);
+
+  // A file with two shaders swaps both.
+  studio.made(shader, file, 'rim', 'one');
+  replaced.length = 0;
+  const both = [item('first'), { ...item('second'), key: file + '#rim' }];
+  const [, two] = await swap({ ...both[0], items: both }, 'e');
+  assert.deepEqual([two.state, replaced], ['ready', [{ fragment: 'first' }, { fragment: 'second' }]]);
   assert.deepEqual([...new Set(posted.map(one => one.type))], ['shader-state']);
+});
+
+test('a declaration the engine refuses does not stop the game on the stage, and does not leave Wing', async t => {
+  const { dir, put } = sample(t);
+  const wrong = `import { createShader2D } from '@egret/2d';
+export const glow = createShader2D({
+  name: 'glow',
+  uniforms: { amount: { type: 'flaot', value: 1 }, rim: { type: 'color', value: 0xff0000 } },
+  fragment: 'vec4 customFragment(vec4 color, vec2 uv) { return color; }'
+}, );
+export const after = 6;
+`;
+  put('src/shaders/glow.ts', wrong);
+  const code = stageShaderModule({ dir, file: 'src/shaders/glow.ts', code: wrong });
+  assert.equal(
+    code.split('\n').findIndex(line => line.includes('after = 6')),
+    6,
+    'no line moves'
+  );
+
+  const before = globalThis.__WING_SHADERS__;
+  t.after(() => {
+    if (before === undefined) delete globalThis.__WING_SHADERS__;
+    else globalThis.__WING_SHADERS__ = before;
+  });
+  const { installWingShaders } = await import('../public/runtime/wing-shaders.mjs');
+  const posted = [];
+  const [listed] = await checkProjectShaders(dir);
+  installWingShaders({
+    projectId: 'lights',
+    post: (type, body) => posted.push({ type, ...body }),
+    controller: () => null,
+    fetch: async () => ({ ok: true, json: async () => listed })
+  });
+  const createShader2D = options => {
+    for (const one of Object.values(options.uniforms ?? {})) if (one.type === 'flaot') throw Error('refused');
+    return options;
+  };
+  const run = new Function(
+    'createShader2D',
+    code.replace(/^import .*$/m, '').replaceAll('export ', '') + 'return glow;'
+  );
+  assert.deepEqual(Object.keys(run(createShader2D).uniforms), ['rim']);
+  await new Promise(done => setTimeout(done));
+  assert.equal(posted[0].type, 'shader-state');
+  assert.deepEqual([posted[0].state, posted[0].problems[0].line], ['failed', 4]);
+  assert.equal(run.length, 1);
+
+  await assert.rejects(buildShaderModule({ dir, file: 'src/shaders/glow.ts', source: wrong }), /glow\.ts:4:\d+/);
+});
+
+test('what objects wear and the tuned values follow a shader file to its new name', () => {
+  const moves = new Map([['src/shaders/glow.ts', 'src/shaders/rim.ts']]);
+  const params = { version: 1, shaders: { 'src/shaders/glow.ts': { a: 1 }, 'src/shaders/glow.ts#b': {}, other: {} } };
+  assert.deepEqual(
+    Object.keys(JSON.parse(renameShaderFiles('src/shaders/params.json', JSON.stringify(params), moves)).shaders),
+    ['other', 'src/shaders/rim.ts', 'src/shaders/rim.ts#b']
+  );
+  const layout = { overrides: { a: { x: 1, shader: 'src/shaders/glow.ts' }, b: { x: 2 }, c: null } };
+  assert.equal(
+    JSON.parse(renameShaderFiles('layout.json', JSON.stringify(layout), moves)).overrides.a.shader,
+    'src/shaders/rim.ts'
+  );
+  assert.equal(renameShaderFiles('layout.json', '{"overrides":{"b":{"x":2}}}', moves), null);
+  assert.equal(renameShaderFiles('layout.json', 'not JSON', moves), null);
 });
 
 test('an agent learns of shaders where a request names an effect, and finds the finished ones in its workspace', t => {

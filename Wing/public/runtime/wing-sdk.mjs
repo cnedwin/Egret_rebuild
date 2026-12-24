@@ -3051,6 +3051,11 @@ function createWingController(mode, initialConfig, kit = null) {
     });
     return Object.fromEntries(await Promise.all(pictures));
   }
+  function setShaderValue(node, owner, name, value) {
+    // A filter that Wing put on is this object's alone.
+    if (typeof owner?.padding === 'number') owner.uniforms[name] = value;
+    else node.setShaderParameter(name, value);
+  }
   /**
    * Puts the shader on an object that `layout.json` names for it, or takes off the one put there before. A stage asks
    * the workbench for the shader; an exported game carries it (`playable-bundle.mjs`). An engine from before custom
@@ -3093,11 +3098,7 @@ function createWingController(mode, initialConfig, kit = null) {
         }
         old?.dispose();
       }
-      if (owner)
-        for (const [name, value] of Object.entries(values)) {
-          if (typeof owner.padding === 'number') owner.uniforms[name] = value;
-          else node.setShaderParameter(name, value);
-        }
+      if (owner) for (const [name, value] of Object.entries(values)) setShaderValue(node, owner, name, value);
     } catch (error) {
       if (tell) throw error;
       console.warn('[Egret Wing] A shader could not be put on an object:', error?.message ?? error);
@@ -8007,8 +8008,15 @@ function createWingController(mode, initialConfig, kit = null) {
       }
       return { ready: [...ready].filter(id => !pending.has(id)), pending: [...pending] };
     },
-    /** The object under an id of the stage, for the shader panel. */
-    nodeOf: id => entities.get(id)?.node ?? null,
+    /** Values of the shader an object wears, while a slider moves: nothing is kept. */
+    tuneEntityShader(id, values) {
+      const node = entities.get(id)?.node;
+      if (!node) return;
+      for (const [name, value] of Object.entries(values))
+        try {
+          setShaderValue(node, wornShaders.get(node)?.owner, name, value);
+        } catch {}
+    },
     /** Puts a shader on an object, or with null takes it off, and gives the layout that keeps it. */
     async setEntityShader(id, key, values = undefined, textures = undefined) {
       const rec = entities.get(id);

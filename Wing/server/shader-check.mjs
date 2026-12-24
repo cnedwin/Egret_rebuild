@@ -35,12 +35,14 @@
  *
  *   -> { type: 'shader-source', path, source, requestId? }     swaps the functions while the game runs on
  *   -> { type: 'shader-params', path, object?, values }        `path` is ShaderItem.key; `object` the id of a stage object
- *   -> { type: 'shader-apply',  path, object, values? }        `path: null` takes the material off again
+ *   -> { type: 'shader-apply',  path, object | at, values?, textures? }   `path: null` takes the material off again;
+ *        `at: { x, y }` is a point of the stage page, for a drop; `textures` gives picture slots by the names of the shader
  *   -> { type: 'shader-stats' }
  *   <- { type: 'shader-state', path, state: 'compiling'|'ready'|'failed', problems: Problem[], compileMs, requestId?,
  *        kept?: boolean, reload?: boolean }                    `kept`: the picture before it stays. `reload`: names or
  *        types of parameters, textures or `reach` changed, which only a fresh start of the stage takes over.
- *   <- { type: 'shader-applied', path, object, ok, problems }  then `layout-updated` with the layout to save
+ *   <- { type: 'shader-applied', path, object, label?, ok, problems, pictures }  then `layout-updated` with the layout to
+ *        save. `label` names the object found at `at`; `pictures: true` says that chosen pictures were taken.
  *   <- { type: 'shader-stats', draws, batches, programs, compiling, refused, screenCopies, gpuMs?, compileMs }
  *
  * A mistake in a shader is only ever told by `shader-state`, never by `runtime-error`: the latter asks an agent to
@@ -217,6 +219,32 @@ export function readShaderParams(dir, files = null) {
     if (shaders !== null && typeof shaders === 'object' && !Array.isArray(shaders)) return { version: 1, shaders };
   } catch {}
   return { version: 1, shaders: {} };
+}
+/** `params.json` or `layout.json` after files were renamed (`moves`, from old to new), or null if it names none of them. */
+export function renameShaderFiles(name, text, moves) {
+  const moved = key => {
+    if (typeof key !== 'string') return key;
+    const [file, ...rest] = key.split('#');
+    return moves.has(file) ? [moves.get(file), ...rest].join('#') : key;
+  };
+  let changed = false;
+  try {
+    const data = JSON.parse(text);
+    if (name === SHADER_PARAMS_FILE) {
+      const entries = Object.entries(data.shaders ?? {}).map(([key, values]) => [moved(key), values]);
+      changed = entries.some(([key]) => !Object.hasOwn(data.shaders, key));
+      data.shaders = Object.fromEntries(entries.sort(([a], [b]) => (a < b ? -1 : 1)));
+    } else
+      for (const one of Object.values(data.overrides ?? {})) {
+        const key = moved(one?.shader);
+        if (key === one?.shader) continue;
+        one.shader = key;
+        changed = true;
+      }
+    return changed ? JSON.stringify(data, null, 2) + '\n' : null;
+  } catch {
+    return null;
+  }
 }
 /** The tuned values that still fit the declaration of a shader. */
 export function tunedValues(params, key, options) {
@@ -595,7 +623,15 @@ export async function buildShaderModule({
   const params = readShaderParams(dir),
     texts = new Map();
   for (const entry of shaders) {
-    const compiled = entry.options && (await translate(engine, entry.options)).compiled;
+    const { compiled, refused } = entry.options ? await translate(engine, entry.options) : {};
+    // The engine throws on such a declaration as the module loads: the game would not start.
+    if (refused) {
+      const { line, column } = entry.at(refused.field);
+      throw shaderRequestError(
+        'SHADER_DECLARATION',
+        `着色器的声明有错，游戏会打不开，请先修好再导出。${file}:${line}:${column} ${refused.field} ${ruleZh(refused.rule)}`
+      );
+    }
     notes?.push({
       file,
       name: entry.options?.name ?? entry.variable ?? shaderFileName(file),

@@ -113,10 +113,18 @@ export function ShaderEditor({ studio, busy }: { studio: Studio; busy: boolean }
           indentKey(e, code, (text, start, end) => typeInto(area.current!, text, start, end, studio.edit));
         }}
       />
+      {studio.gone && studio.dirty && (
+        <p className="sh-error" role="alert" data-testid="shader-gone">
+          {t('goneDraft')}
+        </p>
+      )}
       {studio.conflict && (
-        <div className="rw-error" role="alert">
-          {t('conflict')}
-        </div>
+        <p className="sh-error" role="alert" data-testid="shader-conflict">
+          {t('conflict')}{' '}
+          <button type="button" data-testid="shader-keep-mine" onClick={studio.keepMine}>
+            {t('keepMine')}
+          </button>
+        </p>
       )}
       {problems.length > 0 && (
         <div className="rs-console sh-problems" data-testid="shader-problems">

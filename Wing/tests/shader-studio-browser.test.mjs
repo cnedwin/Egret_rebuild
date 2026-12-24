@@ -14,7 +14,7 @@ const skip =
   (!process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE for the shader panel') ||
   (!engine.includes('compileShader2D') && 'The engine in this tree has no custom shaders');
 
-async function open(t) {
+async function open(t, { template = false, prepare } = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-shader-'));
   const dir = path.join(home, 'games', 'five-lanterns');
   let server, browser;
@@ -24,11 +24,12 @@ async function open(t) {
     fs.rmSync(home, { recursive: true, force: true, maxRetries: 5 });
   });
   fs.cpSync(path.join(root, 'games', 'five-lanterns'), dir, { recursive: true });
+  prepare?.(dir);
   server = await startWorkbenchServer({
     home,
     gamesRoot: path.join(home, 'games'),
     slotFixtures: true,
-    protectTemplates: false
+    protectTemplates: template
   });
   const { chromium } = await import('playwright-core');
   browser = await chromium.launch({
@@ -57,7 +58,54 @@ async function open(t) {
     }
     assert.fail('timed out: ' + what);
   };
-  return { page, id: name => page.getByTestId(name), errors, asked, stages: () => stages, read, until };
+  /** The sources the running stage is given from now on, as pairs of file and text. */
+  const given = async () => {
+    const stage = page.frames().find(frame => frame.url().includes('stage.html'));
+    await stage.evaluate(() => {
+      window.__given = [];
+      window.addEventListener('message', event => {
+        if (event.data?.type === 'shader-source') window.__given.push(event.data.source);
+      });
+    });
+    return () => stage.evaluate(() => window.__given.at(-1));
+  };
+  const api = (at, method, body) =>
+    page.evaluate(
+      async ([at, method, body]) => {
+        const about = await (await fetch('/api/projects/five-lanterns')).json();
+        const reply = await fetch('/api/projects/five-lanterns/' + at, {
+          method,
+          headers: { 'content-type': 'application/json', 'x-wing-project-key': about.project.projectKey },
+          body: JSON.stringify(body)
+        });
+        return [reply.status, await reply.json()];
+      },
+      [at, method, body]
+    );
+  return {
+    browser,
+    page,
+    home,
+    dir,
+    id: name => page.getByTestId(name),
+    errors,
+    asked,
+    stages: () => stages,
+    read,
+    until,
+    given,
+    api
+  };
+}
+/** Opens the panel, with an effect of the library added. */
+async function withEffect({ page, id, until }, effect) {
+  await id('mode-pro').click();
+  await id('dock-tab-shader').click();
+  await until('the library', async () => (await page.locator(`[data-effect=${effect}]`).count()) > 0);
+  await page.waitForTimeout(3000);
+  await page.locator(`[data-effect=${effect}]`).click();
+  await id('shader-editor').waitFor();
+  await until('every platform', async () => (await page.locator('[data-target][data-state=passed]').count()) === 3);
 }
 
 test('an effect goes from the library to an object of the stage, through a mistake that asks no agent', {
@@ -154,5 +202,165 @@ test('the retro page has a stage of its own, and guards a draft', { skip, timeou
   await id('shader-discard').click();
   await until('no draft', async () => !(await id('retro-discuss').isDisabled()));
   assert.equal(warned, 1);
+  assert.deepEqual([asked, errors], [[], []]);
+});
+
+test('the stage always ends with the text that was kept, and a mistake that was saved does not stop the game', {
+  skip,
+  timeout: 180_000
+}, async t => {
+  const all = await open(t);
+  const { page, id, errors, asked, stages, read, until, given } = all;
+  await withEffect(all, 'dissolve');
+  const editor = id('shader-editor');
+  const saved = await editor.inputValue();
+  const last = await given();
+  const other = saved.replace('mix(1.0, 0.25,', 'mix(1.0, 0.35,');
+  const ready = page.locator('[data-testid=shader-live][data-state=ready]');
+
+  await editor.fill(other);
+  await until('the draft on the stage', async () => (await last()) === other);
+  await editor.fill(saved);
+  await until('the saved text on the stage again', async () => (await last()) === saved);
+
+  // Saved before the half second of rest is over.
+  await editor.fill(other);
+  await until('the draft again', async () => (await last()) === other);
+  await ready.waitFor();
+  const third = other.replace('0.35', '0.45');
+  await editor.fill(third);
+  await editor.press('ControlOrMeta+s');
+  await until('the file', () => read('src/shaders/dissolve.ts') === third);
+  await until('the same text on the stage', async () => (await last()) === third);
+  const loaded = stages();
+
+  const wrong = third.replace("type: 'float'", "type: 'flaot'");
+  assert.notEqual(wrong, third);
+  await editor.fill(wrong);
+  await page.locator('[data-testid=shader-check][data-state=failed]').waitFor();
+  await id('shader-save').click();
+  await until('the file with the mistake', () => read('src/shaders/dissolve.ts') === wrong);
+  await page.waitForTimeout(1500);
+  assert.equal(stages(), loaded, 'a mistake never starts the game anew');
+  assert.equal(await last(), third);
+  assert.deepEqual([asked, errors], [[], []]);
+});
+
+test('a dropped shader keeps the pictures chosen for its object, and follows its file to another name', {
+  skip,
+  timeout: 180_000
+}, async t => {
+  const all = await open(t);
+  const { page, id, errors, asked, read, until, api } = all;
+  await withEffect(all, 'portal');
+  await id('shader-back').click();
+  const worn = () => Object.values(JSON.parse(read('layout.json')).overrides ?? {}).find(one => one?.shader);
+  const stage = await id('main-stage-iframe').boundingBox();
+  const card = page.locator('[data-shader="src/shaders/portal.ts"]');
+  await card.hover();
+  await page.mouse.down();
+  await page.mouse.move(stage.x + 40, stage.y + 40, { steps: 5 });
+  await id('shader-drop').waitFor();
+  await page.mouse.move(stage.x + stage.width / 2, stage.y + stage.height * 0.87, { steps: 5 });
+  await page.mouse.up();
+  await until('the object under it wears it', () => {
+    try {
+      return worn()?.shader === 'src/shaders/portal.ts';
+    } catch {
+      return false;
+    }
+  });
+  const choice = page.locator('.sh-pictures select').first();
+  const texture = (await choice.getAttribute('data-testid')).replace('shader-texture-', '');
+  await choice.selectOption({ index: 1 });
+  await until('the picture', () => worn()?.shaderTextures?.[texture]);
+  const picture = worn().shaderTextures[texture];
+  await id('shader-scope-one').click();
+  await page.locator('[data-param=open] input[type=number]').fill('0.3');
+  await until('the value', () => worn()?.shaderValues?.open === 0.3);
+  assert.equal(worn().shaderTextures?.[texture], picture);
+
+  // Renamed elsewhere, with a draft open here.
+  const editor = id('shader-editor');
+  const text = read('src/shaders/portal.ts');
+  await editor.fill(text + '// mine\n');
+  const [status] = await api('ts-files', 'POST', {
+    renames: [{ filePath: 'src/shaders/portal.ts', baseContent: text, to: 'src/shaders/fade.ts' }]
+  });
+  assert.equal(status, 200);
+  assert.equal(worn().shader, 'src/shaders/fade.ts');
+  await id('shader-gone').waitFor();
+  assert.equal(await editor.inputValue(), text + '// mine\n');
+  page.on('dialog', dialog => void dialog.accept());
+  await id('shader-discard').click();
+  await until('the list again', async () => (await editor.count()) === 0);
+  await page.locator('[data-shader="src/shaders/fade.ts"]').waitFor();
+  assert.deepEqual([asked, errors], [[], []]);
+});
+
+test('two windows of one game see each other, and neither loses a draft', { skip, timeout: 180_000 }, async t => {
+  const all = await open(t);
+  const { browser, page, id, errors, asked, read, until } = all;
+  await withEffect(all, 'dissolve');
+  const second = await (await browser.newContext({ locale: 'zh-CN' })).newPage();
+  second.on('pageerror', error => errors.push(error.message));
+  await second.goto(page.url());
+  await second.getByTestId('project-select').selectOption('five-lanterns');
+  await second.getByTestId('mode-pro').click();
+  await second.getByTestId('dock-tab-shader').click();
+  await second.locator('[data-shader="src/shaders/dissolve.ts"]').click();
+  const theirs = second.getByTestId('shader-editor');
+  await theirs.waitFor();
+
+  await page.locator('[data-param=progress] input[type=number]').fill('0.4');
+  await until(
+    'the value over there',
+    async () => (await second.locator('[data-param=progress] input[type=number]').inputValue()) === '0.4'
+  );
+
+  const text = read('src/shaders/dissolve.ts');
+  await theirs.fill(text + '// theirs\n');
+  await id('shader-editor').fill(text + '// ours\n');
+  await id('shader-save').click();
+  await until('our file', () => read('src/shaders/dissolve.ts').endsWith('// ours\n'));
+  await second.getByTestId('shader-conflict').waitFor();
+  assert.equal(await theirs.inputValue(), text + '// theirs\n');
+  await second.getByTestId('shader-keep-mine').click();
+  await second.getByTestId('shader-save').click();
+  await until('their file', () => read('src/shaders/dissolve.ts').endsWith('// theirs\n'));
+  await until('their text here', async () => (await id('shader-editor').inputValue()).endsWith('// theirs\n'));
+  assert.deepEqual([asked, errors], [[], []]);
+});
+
+test('a template stays as it is, and its copy goes on with the drafts', { skip, timeout: 180_000 }, async t => {
+  const file = 'src/shaders/dissolve.ts';
+  const effect = fs.readFileSync(path.join(root, 'public/shader-effects/effects/dissolve.mjs'), 'utf8');
+  const { page, home, id, errors, asked, read, until } = await open(t, {
+    template: true,
+    prepare(dir) {
+      fs.mkdirSync(path.join(dir, 'src/shaders'), { recursive: true });
+      fs.writeFileSync(path.join(dir, file), effect);
+    }
+  });
+  await id('mode-pro').click();
+  await id('dock-tab-shader').click();
+  await page.locator(`[data-shader="${file}"]`).click();
+  const editor = id('shader-editor');
+  await editor.fill(effect + '// mine\n');
+  await page.locator('[data-param=progress] input[type=number]').fill('0.4');
+  const copies = () =>
+    fs
+      .globSync('**/src/shaders/params.json', { cwd: home })
+      .filter(name => fs.readFileSync(path.join(home, name), 'utf8').includes('0.4'));
+  await until('the copy', () => copies().length === 1);
+  await until('the panel of the copy', async () => (await id('project-select').inputValue()) !== 'five-lanterns');
+  await editor.waitFor();
+  assert.equal(await editor.inputValue(), effect + '// mine\n');
+  assert.equal(read(file), effect);
+  assert.throws(() => read('src/shaders/params.json'), /ENOENT/);
+  await id('shader-save').click();
+  const copy = path.join(home, path.dirname(copies()[0]), 'dissolve.ts');
+  await until('the file of the copy', () => fs.readFileSync(copy, 'utf8').endsWith('// mine\n'));
+  assert.equal(read(file), effect);
   assert.deepEqual([asked, errors], [[], []]);
 });

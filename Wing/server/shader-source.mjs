@@ -402,6 +402,24 @@ export function rewriteShaders(module, { shaders = readShaders(module), values, 
       const name = calledName(module, node);
       if (!['createShader2D', 'createShaderMaterial2D', 'createShaderFilter2D'].includes(name)) return;
       const entry = shaders.find(one => one.call === node);
+      const [given] = node.arguments;
+      const lines = (from, to) => '\n'.repeat(module.code.slice(from, to).split('\n').length - 1);
+      if (entry?.options && node.arguments.length === 1) {
+        // The stage makes these itself: a declaration the engine refuses must not stop the game.
+        const about = [module.file, entry.exported ?? entry.variable ?? null, track(entry)];
+        edits.push([
+          node.start,
+          node.start,
+          `(globalThis.__WING_SHADERS__?.declare ?? ((make, options) => make(options)))(`
+        ]);
+        edits.push([node.callee.end, given.start, ',' + lines(node.callee.end, given.start)]);
+        edits.push([
+          given.end,
+          node.end,
+          `, ${about.map(one => JSON.stringify(one)).join(', ')}${lines(given.end, node.end)})`
+        ]);
+        return;
+      }
       const about = [
         module.file,
         ...(name === 'createShader2D'

@@ -149,10 +149,19 @@ const words = {
   stage: { zh: '舞台', en: 'Stage' },
   play: { zh: '继续玩', en: 'Play' },
   unsaved: { zh: '未保存', en: 'Not saved' },
-  conflict: {
-    zh: '文件在别处改过了，你的草稿还在。重新打开这个项目后再合并。',
-    en: 'The file changed elsewhere. Your draft is kept. Open the project again to merge.'
+  gone: {
+    zh: '这个文件已在别处删除或改名。',
+    en: 'This file was removed or renamed elsewhere.'
   },
+  goneDraft: {
+    zh: '这个文件已在别处删除或改名。你的草稿还在：保存会重新写出这个文件，放弃则不要它。',
+    en: 'This file was removed or renamed elsewhere. Your draft is still here: save it to write the file again, or discard it.'
+  },
+  conflict: {
+    zh: '文件在别处改过了，你的草稿还在。放弃草稿就用那边的内容；保留草稿，保存时会盖掉那边的改动。',
+    en: 'The file changed elsewhere, and your draft is kept. Discard it to take the other text, or keep it and save over that text.'
+  },
+  keepMine: { zh: '保留我的草稿', en: 'Keep my draft' },
   library3d: {
     zh: '3D 游戏里，这些效果只用在界面和 2D 图片上。',
     en: 'In a 3D game these effects are for the interface and 2D pictures.'

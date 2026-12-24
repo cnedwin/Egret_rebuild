@@ -66,7 +66,7 @@ import { PictureButton } from './creation/Pictures';
 import { RoadmapEditor, type RoadmapChange, type RoadmapMilestone } from './creation/RoadmapEditor';
 import { useNewGame } from './creation/useNewGame';
 import { ShaderStudio } from './shader/ShaderStudio';
-import { wroteShader } from './shader/own-writes';
+import { madeCopy, wroteShader } from './shader/own-writes';
 import { t as shaderText } from './shader/text';
 import {
   plainText,
@@ -1087,6 +1087,7 @@ export default function App() {
       if (data.workspace) {
         setWorkspaceCatalog(data.workspace);
       }
+      madeCopy(activeId, data.projectId);
       if (data.bundle) setBundle(data.bundle);
       setActiveId(data.projectId);
       if (data.bundle?.geneLab?.trial) notify('试做副本已打开。对照试玩后，在「玩法基因」里记录取舍。');
@@ -2250,9 +2251,13 @@ export default function App() {
                 activeIdRef.current === curId &&
                 modeRef.current !== 'retro' &&
                 !moduleEditor.current.visible
-              )
+              ) {
+                madeCopy(curId, msg.forked.id);
                 setActiveId(msg.forked.id);
+              }
             });
+          } else if (msg.event === 'shader-params-saved') {
+            window.dispatchEvent(new CustomEvent('wing-shader-params', { detail: msg }));
           } else if (msg.event === 'project-updated' && msg.reason === 'renamed') {
             void refreshTitle(msg.projectId);
           } else if (msg.event === 'project-updated' && msg.projectId === curId) {

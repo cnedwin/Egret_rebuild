@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { workbenchFetch as fetch } from '../workbench/request';
 import { lf, requestHeaders, type SourceFile } from '../retro-documents';
-import { expectWrite } from './own-writes';
+import { copiedFrom, expectWrite, forgetCopy } from './own-writes';
 import { t } from './text';
 import {
   answer,
@@ -68,11 +68,22 @@ type Carry = { projectId: string; key: string; arm?: Record<string, Value> | tru
 const drafts = new Map<string, Map<string, Draft>>();
 // A template becomes a copy on the first save, and the panel opens anew for that copy.
 let carried: Carry | undefined;
+/** The project the panel showed last, for a copy made of it. */
+let shown: { id: string; key: string; selected: string } | undefined;
 const draftsOf = (project: string) => {
   let own = drafts.get(project);
   if (!own) drafts.set(project, (own = new Map()));
   return own;
 };
+/** Moves the drafts of a template to the copy just made of it, and gives the file that was open. */
+function followCopy(project: StudioProject) {
+  if (!shown || shown.key === project.projectKey || copiedFrom(project.id) !== shown.id) return '';
+  const from = draftsOf(shown.key),
+    to = draftsOf(project.projectKey);
+  for (const [path, draft] of from) if (!to.has(path)) to.set(path, draft);
+  from.clear();
+  return shown.selected;
+}
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** What the layout keeps for an object: under its own id, or under the scene it stands in. */
@@ -91,7 +102,10 @@ export function useShaderStudio(host: StudioHost) {
   const [effects, setEffects] = useState<Effect[]>([]);
   const [error, fail] = useState('');
   const [notice, notify] = useState('');
-  const [selected, select] = useState(() => (carried?.projectId === project.id ? carried.key : ''));
+  const [selected, select] = useState(() => {
+    const before = followCopy(project);
+    return carried?.projectId === project.id ? carried.key : before;
+  });
   const [arm, setArm] = useState<{ key: string; values?: Record<string, Value> } | undefined>(() => {
     if (carried?.projectId !== project.id || !carried.arm) return undefined;
     return { key: carried.key, values: carried.arm === true ? undefined : carried.arm };
@@ -110,14 +124,21 @@ export function useShaderStudio(host: StudioHost) {
   const [entity, setEntity] = useState<StudioEntity>(host.entity ?? null);
   const [tuned, setTuned] = useState<Record<string, Record<string, Value>>>({});
   const [saving, setSaving] = useState<'' | 'code' | 'values' | 'values-done'>('');
-  const [worn, setWorn] = useState<Record<string, { key: string | null; values?: Record<string, Value> }>>({});
+  type Worn = { key: string | null; values?: Record<string, Value>; textures?: Record<string, string> };
+  const [worn, setWorn] = useState<Record<string, Worn>>({});
   const statsNow = useRef<Stats | null>(null);
   const paused = useRef(false);
   const scene = useRef<string | undefined>(undefined);
   const own = draftsOf(project.projectKey);
+  /** The source the running stage was last given for a file; it draws with this until it starts anew. */
+  const staged = useRef(new Map<string, string>());
   useEffect(() => {
     if (carried?.projectId === project.id) carried = undefined;
+    forgetCopy(project.id);
   }, [project.id]);
+  useEffect(() => {
+    shown = { id: project.id, key: project.projectKey, selected };
+  }, [project.id, project.projectKey, selected]);
 
   const send = useCallback(
     (message: Record<string, unknown>) =>
@@ -140,6 +161,7 @@ export function useShaderStudio(host: StudioHost) {
       setList(data.shaders);
       setSupported(data.engine?.supported !== false);
       fail('');
+      return data.shaders as ShaderItem[];
     } catch (err) {
       setList(old => old ?? []);
       fail(reason(err));
@@ -165,8 +187,25 @@ export function useShaderStudio(host: StudioHost) {
   const dirty = !!draft && draft.content !== draft.base;
   const dirtyFiles = [...own.entries()].filter(([, one]) => one.content !== one.base).map(([name]) => name);
   const conflict = dirty && disk !== undefined && disk !== draft!.base;
+  /** The file was removed or renamed elsewhere. A draft of it stays, and saving writes the file again. */
+  const gone = !!path && list !== undefined && disk === undefined && !list.some(one => one.path === path);
+  useEffect(() => {
+    if (!gone || dirty) return;
+    own.delete(path);
+    select('');
+    notify(t('gone'));
+  }, [gone, dirty, own, path]);
+  const give = useCallback(
+    (name: string, source: string) => {
+      staged.current.set(name, source);
+      send({ type: 'shader-source', path: name, source });
+    },
+    [send]
+  );
   function edit(text: string) {
     if (!path) return;
+    // The driver's words were about the text before this one.
+    if (live[path]?.state === 'failed') setLive(old => ({ ...old, [path]: undefined }));
     if (!own.has(path)) own.set(path, { base: disk ?? '', content: text });
     else own.get(path)!.content = text;
     if (own.get(path)!.content === own.get(path)!.base) own.delete(path);
@@ -189,8 +228,14 @@ export function useShaderStudio(host: StudioHost) {
           if (gone) return;
           setChecked({ path, source: code, item });
           fail('');
-          // The stage takes a draft only once it is free of mistakes; until then it keeps what it draws.
-          if (own.has(path) && !hasErrors(item.problems)) send({ type: 'shader-source', path, source: code });
+          // The stage takes a draft only once it is free of mistakes; until then it keeps what it draws. A draft that
+          // went back to the saved text, or was saved at once, may differ from what the stage was given before.
+          if (
+            (own.has(path) || staged.current.has(path)) &&
+            staged.current.get(path) !== code &&
+            !hasErrors(item.problems)
+          )
+            give(path, code);
         } catch (err) {
           if (!gone) fail(t('checkFailed') + ' · ' + reason(err));
         } finally {
@@ -203,7 +248,7 @@ export function useShaderStudio(host: StudioHost) {
       gone = true;
       clearTimeout(timer);
     };
-  }, [url, path, code, project.projectKey, send]);
+  }, [url, path, code, project.projectKey, own, give]);
   const current = checked?.path === path ? checked : undefined;
   const full = current?.item.items?.find(one => one.key === selected) ?? current?.item;
   const listed = list?.find(one => one.key === selected);
@@ -225,8 +270,11 @@ export function useShaderStudio(host: StudioHost) {
   // ——— the stage ———
   const heard = useRef<(d: any) => void>(() => {});
   heard.current = (d: any) => {
-    if (d.type === 'shader-state') setLive(old => ({ ...old, [d.path]: d }));
-    else if (d.type === 'shader-stats') {
+    if (d.type === 'shader-state') {
+      setLive(old => ({ ...old, [d.path]: d }));
+      // Saved before the stage had looked at it: names or types that changed need a fresh start.
+      if (d.reload && !own.has(d.path) && staged.current.get(d.path) === diskOf(d.path)) latest.current.onReload();
+    } else if (d.type === 'shader-stats') {
       const count = { at: performance.now(), copies: d.screenCopies ?? 0 };
       const next: Stats = { ...d, screenCopies: copiesPerFrame(counted.current, count, fps ?? 60) };
       counted.current = count;
@@ -247,9 +295,10 @@ export function useShaderStudio(host: StudioHost) {
     } else if (d.type === 'shader-applied') applied(d);
     else if (d.type === 'ready') {
       setStats(null);
+      setLive({});
       // A stage that starts anew has the saved files: give it the drafts again.
-      for (const [name, one] of own)
-        if (one.content !== one.base) send({ type: 'shader-source', path: name, source: one.content });
+      staged.current.clear();
+      for (const [name, one] of own) if (one.content !== one.base) give(name, one.content);
       if (arm) beginPick();
     }
   };
@@ -303,7 +352,7 @@ export function useShaderStudio(host: StudioHost) {
       ...(values ? { values } : {}),
       ...(textures && Object.keys(textures).length ? { textures } : {})
     });
-    setWorn(old => ({ ...old, [target.id]: { key, values } }));
+    setWorn(old => ({ ...old, [target.id]: { key, values, textures } }));
   }
   /** Puts a shader on what stands at a point of the stage. A stage that cannot tell lets the creator click it. */
   function drop(key: string, at: { x: number; y: number }, values?: Record<string, Value>) {
@@ -320,7 +369,14 @@ export function useShaderStudio(host: StudioHost) {
     notify(t('dropPick'));
     beginPick();
   }
-  function applied(d: { path: string | null; object?: string; ok: boolean; pictures?: boolean; problems?: Problem[] }) {
+  function applied(d: {
+    path: string | null;
+    object?: string;
+    label?: string;
+    ok: boolean;
+    pictures?: boolean;
+    problems?: Problem[];
+  }) {
     const request = asked.current;
     if (!request) return;
     window.clearTimeout(dropTimer.current);
@@ -331,8 +387,11 @@ export function useShaderStudio(host: StudioHost) {
       const said = d.problems?.[0]?.message;
       return notify(t('wearFailed') + (said ? ' · ' + (said.zh || said.en) : ''));
     }
-    if (d.object && request.drop)
+    if (d.object && request.drop) {
+      // What it was dropped on is what the panel goes on with.
+      setEntity({ id: d.object, label: d.label || d.object });
       setWorn(old => ({ ...old, [d.object!]: { key: request.key, values: request.drop!.values } }));
+    }
     if (!request.held) {
       setChange(null);
       compare.current = request.key !== null && request.before ? { before: request.before, wait: 3 } : undefined;
@@ -347,7 +406,7 @@ export function useShaderStudio(host: StudioHost) {
     if (worn[entity.id]) return worn[entity.id].key ? worn[entity.id] : undefined;
     const kept = keptFor(layout, entity.id, scene.current);
     return typeof kept?.shader === 'string'
-      ? { key: kept.shader as string, values: kept.shaderValues as Record<string, Value> | undefined }
+      ? ({ key: kept.shader, values: kept.shaderValues, textures: kept.shaderTextures } as Worn)
       : undefined;
   }, [entity, worn, layout]);
 
@@ -387,6 +446,31 @@ export function useShaderStudio(host: StudioHost) {
     await flushing.current;
     flushing.current = undefined;
   }
+  // Another window changed values of this project: take them over here and on this stage.
+  const others = useRef<(d: any) => void>(() => {});
+  others.current = async (d: { projectId?: string }) => {
+    if (d?.projectId !== project.id || flushing.current || holding.current || waiting.current.size) return;
+    const before = list ?? [];
+    const next = (await refresh()) ?? [];
+    setTuned({});
+    for (const { key, params } of next) {
+      const old = before.find(one => one.key === key)?.params;
+      const values = params.filter(
+        one => JSON.stringify(old?.find(known => known.name === one.name)?.value) !== JSON.stringify(one.value)
+      );
+      if (values.length)
+        send({
+          type: 'shader-params',
+          path: key,
+          values: Object.fromEntries(values.map(one => [one.name, one.value]))
+        });
+    }
+  };
+  useEffect(() => {
+    const listen = (event: Event) => others.current((event as CustomEvent).detail);
+    window.addEventListener('wing-shader-params', listen);
+    return () => window.removeEventListener('wing-shader-params', listen);
+  }, []);
   const flush = useRef(flushValues);
   flush.current = flushValues;
   useEffect(
@@ -421,7 +505,9 @@ export function useShaderStudio(host: StudioHost) {
   function setObjectValues(values: Record<string, Value>, done: boolean, textures?: Record<string, string>) {
     if (!entity || !selected) return;
     const next = { ...wearing?.values, ...values };
-    setWorn(old => ({ ...old, [entity.id]: { key: selected, values: next } }));
+    const chosen = textures ?? wearing?.textures;
+    const hasPictures = !!chosen && Object.keys(chosen).length > 0;
+    setWorn(old => ({ ...old, [entity.id]: { key: selected, values: next, textures: chosen } }));
     window.clearTimeout(objectTimer.current);
     if (!done) {
       const commit = () => latestObject.current({}, true);
@@ -432,14 +518,14 @@ export function useShaderStudio(host: StudioHost) {
       key: selected,
       before: null,
       held: true,
-      pictures: !!textures && Object.keys(textures).length > 0
+      pictures: hasPictures
     };
     send({
       type: 'shader-apply',
       path: selected,
       object: entity.id,
       values: next,
-      ...(textures && Object.keys(textures).length ? { textures } : {})
+      ...(hasPictures ? { textures: chosen } : {})
     });
   }
   function hold(on: boolean) {
@@ -487,21 +573,25 @@ export function useShaderStudio(host: StudioHost) {
     if (!one || one.content === one.base || saving === 'code') return;
     const base = files.find(file => file.path === path);
     const sent = one.content;
-    // The stage already draws with this source, unless names or types changed: then it starts anew.
-    const reloads = live[path]?.state !== 'ready' || !!live[path]?.reload;
+    // The stage already draws with this source, unless names or types changed: then it starts anew. It also does if an
+    // object could not wear the shader before. One with a mistake never starts it: the picture before stays.
+    const wears = Object.values(layout?.overrides ?? {}).some(item => fileOf(String(item?.shader ?? '')) === path);
+    const wrong = checked?.path === path && checked.source === sent && hasErrors(checked.item.problems);
+    const now = live[path];
+    const reloads = !wrong && (now?.state !== 'ready' || !!now.reload || (!!now.unused && wears));
     setSaving('code');
     fail('');
     const forget = expectWrite(project.id);
     try {
       const data = await answer(
-        await fetch('/api/projects/' + encodeURIComponent(project.id) + '/files', {
+        await fetch('/api/projects/' + encodeURIComponent(project.id) + (gone ? '/ts-files' : '/files'), {
           method: 'POST',
           headers: requestHeaders(project.projectKey),
-          body: JSON.stringify({
-            filePath: path,
-            baseContent: conflict ? one.base : (base?.content ?? one.base),
-            content: sent
-          })
+          body: JSON.stringify(
+            gone
+              ? { edits: [], creates: [{ filePath: path, content: sent }], renames: [] }
+              : { filePath: path, baseContent: conflict ? one.base : (base?.content ?? one.base), content: sent }
+          )
         })
       );
       if (one.content === sent) own.delete(path);
@@ -521,12 +611,21 @@ export function useShaderStudio(host: StudioHost) {
       setSaving('');
     }
   }
+  /** Answers a conflict: the draft now stands on what the file holds, so that saving writes over it. */
+  function keepMine() {
+    const one = path ? own.get(path) : undefined;
+    if (!one || disk === undefined) return;
+    one.base = disk;
+    fail('');
+    if (one.content === disk) own.delete(path);
+    redraw(n => n + 1);
+  }
   function discard() {
     const one = path ? own.get(path) : undefined;
     if (!one) return;
     own.delete(path);
     setLive(({ [path]: _gone, ...rest }) => rest);
-    send({ type: 'shader-source', path, source: disk ?? one.base });
+    if (staged.current.has(path)) give(path, disk ?? one.base);
     redraw(n => n + 1);
   }
   useEffect(() => {
@@ -563,6 +662,8 @@ export function useShaderStudio(host: StudioHost) {
     dirty,
     dirtyFiles,
     conflict,
+    gone,
+    keepMine,
     edit,
     save,
     discard,
