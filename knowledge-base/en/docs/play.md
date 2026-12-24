@@ -113,7 +113,7 @@ const game = await play({ width: 720, height: 1280, frameRate: 30, setup, update
 game.frameRate = game.load('frameRate', 30);
 ```
 
-Without `frameRate` the game steps and draws on every frame of the display, 120 times a second on a 120 Hz phone. With `frameRate: 30` it takes at most 30 of them a second, which spares the battery and keeps the phone cooler. Engines after 7.4.0 have it.
+Without `frameRate` the game steps and draws on every frame of the display, 120 times a second on a 120 Hz phone. With `frameRate: 30` it takes at most 30 of them a second, which spares the battery and keeps the phone cooler. Engine 7.5.0 and later have it.
 
 - **The game goes as fast as before.** `update(seconds)` is given the time since the update before, and tweens, timers and sound go by the clock. What moves by a fixed amount an update goes half as fast at 30 as at 60: multiply by `seconds`.
 - **It is a setting, not a part of a round.** Set `game.frameRate` at any time; `undefined` is no limit, and `game.restart()` keeps it. What is not a number from 10 to 1000 is refused with `PLAY_OPTIONS_INVALID`.

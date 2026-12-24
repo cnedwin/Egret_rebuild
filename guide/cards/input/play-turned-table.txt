@@ -13,7 +13,7 @@ engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 
 # Turn a landscape table on a tall screen without turning play's canvas
 
-A whole game that is only played wide takes `orientation: 'landscape'` in engines after 7.4.0: see `screen-orientation`. This card turns one table and leaves the rest of the page upright.
+A whole game that is only played wide takes `orientation: 'landscape'` from Engine 7.5.0 on: see `screen-orientation`. This card turns one table and leaves the rest of the page upright.
 
 Keep the canvas and its ancestors upright. A CSS transform that rotates, skews or mirrors them can trigger `POINTER_INPUT_SURFACE_INVALID` even if the game never reads a pointer. Inspect `error.cause` for the offending element.
 

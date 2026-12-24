@@ -5,14 +5,14 @@ applies: [play, web]
 triggers: [textRuns, "exml", "eui", "exml skin", "eui component", "eui list", "eui scroller", "item renderer", "view stack", "skin states", "horizontalCenter verticalCenter", "rewrite eui", "data group", "skin parts", "html text parser", "EXML 皮肤", "EXML 改写", "EUI 界面", "EUI 控件", "EUI 改写", "旧界面重写", "皮肤状态", "皮肤部件"]
 local: []
 evidence:
-  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/skin-ui.md, line: 816, commit: 21d8c3006b27e7ce710b744bdf760cb599738de6, pin: 21d8c3006b27e7ce710b744bdf760cb599738de6 }
-  - { repo: cnedwin/Egret_rebuild, path: tests/web/skin-ui.test.mjs, line: 1, commit: 21d8c3006b27e7ce710b744bdf760cb599738de6, pin: 21d8c3006b27e7ce710b744bdf760cb599738de6 }
-engine: 21d8c3006b27e7ce710b744bdf760cb599738de6
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/skin-ui.md, line: 816, commit: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141, pin: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141 }
+  - { repo: cnedwin/Egret_rebuild, path: tests/web/skin-ui.test.mjs, line: 1, commit: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141, pin: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141 }
+engine: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141
 ---
 
 # Rewrite the EUI screens and EXML skins of an Egret 5 game
 
-An EXML skin becomes a function that puts parts into a box, and an EUI control a control of `createSkinUi` (`@egret/engine/web/skin`, engines after 7.4.0; `skin-ui` has the start).
+An EXML skin becomes a function that puts parts into a box, and an EUI control a control of `createSkinUi` (`@egret/engine/web/skin`, Engine 7.5.0 and later; `skin-ui` has the start).
 
 | Egret 5 | Now |
 | --- | --- |

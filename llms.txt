@@ -2,6 +2,10 @@
 
 > Egret Engine 7 is an open-source TypeScript game engine. Use `play` with `egret2d.js` for 2D or `play3d` with `egret3d.js` for World3D. Both have module entries. Check the installed build and target host before choosing APIs.
 
+## Changed in 7.5
+
+Build menus, shops, bags and settings with [`createSkinUi`](guide/cards/input/skin-ui.txt) instead of placing pictures and hit areas by hand. Read [what changed in 7.5](guide/cards/changes/changed-in-7-5.txt) before upgrading to **7.5.0**. Undo a gradient box whose width and height were swapped to make up for its turn, and drop conversions of PNG files that older engines refused.
+
 ## Changed in 7.4
 
 Before upgrading to **7.4.0**, read [what changed in World3D](guide/cards/changes/changed-in-7-4.txt). Compare older scenes under the same light. Check [glTF texture rotation and normal maps](guide/cards/world3d/normal-map-direction.txt) and [mirrored meshes and WebGPU render targets](guide/cards/world3d/mirrored-parts-and-targets.txt) before keeping old workarounds.
@@ -30,7 +34,7 @@ Code written for 7.2, or from memory of an older Egret, can rely on what 7.3 cha
 - For an expensive, infrequently changing Canvas 2D layer, check the installed build for [`@egret/engine/web/background`](knowledge-base/en/docs/background-layer.md). Keep interaction on the main thread. Compare full-resolution frames through the worker and fallback before timing prediction hits and misses.
 - For a large map, [stream terrain in tiles](guide/cards/world3d/terrain-stream-tiles.txt). Zoom and cross a tile boundary twice. Check picking, navigation and released resources at both distances.
 - For a tail, a lock of hair or a whisker that comes out lumpy or not at all, use [`sdfSweep` and `checkSdfGeometry3D`](guide/cards/world3d/sdf-tails-and-thin-parts.txt), or `sdfField` for a formula of your own. If wood grain slides over a moving model, [lay the surface in object space](guide/cards/world3d/surface-stays-on-model.txt). Both need Engine 7.4.0 or later.
-- If a cover or sprite fails, [check the image bytes and loader](guide/cards/assets/picture-decode.txt) before converting the artwork. Engines after 7.4.0 show any intact PNG by its address; until then only 8-bit RGB and RGBA. A manifest still takes those alone.
+- If a cover or sprite fails, [check the image bytes and loader](guide/cards/assets/picture-decode.txt) before converting the artwork. Engine 7.5.0 and later show any intact PNG by its address; until then only 8-bit RGB and RGBA. A manifest still takes those alone.
 - For digits or a title that an artist drew, [use a font of pictures](guide/cards/render/bitmap-fonts.txt). `parseBitmapFont` reads BMFont's files and those of Egret 5.
 - [Work on an existing game](guide/cards/entries/choose-entry.txt). Check its [public entries](knowledge-base/en/docs/entry-points.md) and [release](knowledge-base/en/docs/release-archives.md). Development builds may have newer APIs.
 - Check the game before recommending an API. In a checkout run `node tools/egret-guide.mjs --project ./game "app.qualityStats"`. In Wing check [the selected engine](guide/cards/workflow/wing-engine-selection.txt) and its own guide. A card's commit pins its source. It cannot identify a project's engine.
@@ -39,7 +43,7 @@ Code written for 7.2, or from memory of an older Egret, can rely on what 7.3 cha
 - For Android, iOS or HarmonyOS check [Wing's installed mobile command](guide/cards/workflow/wing-mobile-runtime.txt). Distinguish an offline web shell from a [portable native entry](knowledge-base/en/docs/native-portable-project.md). Test [native rendering and save recovery](guide/cards/workflow/rsdk-portable.txt) before converting the scene. Check [host limits](knowledge-base/en/docs/runtime-sdk.md) on a device.
 - Pick the target early. A [web page](guide/cards/ship/ship-web-page.txt), [mobile app](guide/cards/ship/ship-mobile-app.txt), [WeChat mini game](guide/cards/ship/ship-wechat-minigame.txt) and [Steam game](guide/cards/ship/ship-steam-desktop.txt) have different input, size and save requirements.
 - Build [menus and results](guide/cards/input/game-screens.txt) in the safe area. Test [gestures](guide/cards/input/gestures.txt), interrupted actions, retry and saved state.
-- Where an artist drew the buttons, panels and rows, use [controls that wear those pictures](guide/cards/input/skin-ui.txt): `createSkinUi` of `@egret/engine/web/skin`, in engines after 7.4.0. It has [scrolling lists, bags and tabs](guide/cards/input/skin-lists.txt), and [windows, text boxes and sliders](guide/cards/input/skin-windows.txt). For the screens of an Egret 5 game, see [what each EUI control becomes](guide/cards/input/eui-to-skin-ui.txt).
+- Where an artist drew the buttons, panels and rows, use [controls that wear those pictures](guide/cards/input/skin-ui.txt): `createSkinUi` of `@egret/engine/web/skin`, from Engine 7.5.0 on. It has [scrolling lists, bags and tabs](guide/cards/input/skin-lists.txt), and [windows, text boxes and sliders](guide/cards/input/skin-windows.txt). For the screens of an Egret 5 game, see [what each EUI control becomes](guide/cards/input/eui-to-skin-ui.txt).
 - [Compare game builds](guide/cards/verify/compare-game-builds.txt). Find a [replay from 26 games](knowledge-base/en/docs/game-iteration.md) for balance, touch, animation, frame time or reload behaviour.
 - [Replay a design decision](guide/areas/polish.txt) with `node tools/egret-guide.mjs --phase prototype --genre rhythm`. Use `--case Tidelight` for a template and its tests.
 - [Investigate an error](guide/cards/errors/read-engine-errors.txt) with the exact code, cause and preceding action. If adding a glow freezes the canvas, check [2D geometry limits](guide/cards/perf/geometry-budget-2d.txt).
@@ -105,13 +109,13 @@ From 7.3.2, `ktx2` enables UASTC 4×4 images. `width` and `height` are the stage
 
 For a phone held either way, give `fit: 'expand'` and a `portrait` size: the stage keeps its scale and reaches to the window's edges, `(0, 0)` stays the design's corner, and `width` × `height` follow the window's shape. `arrange(game)` runs after `setup` and whenever the window changes size or turns; place what belongs at an edge there, from `game.safe` (what no notch covers) or `game.screen` (all the window shows), and read `game.orientation`. `game.pin(node, { right: 16, top: 16 })` holds a node of the `ui` layer against the edges of `game.safe` (`{ area: 'screen' }` for `game.screen`) and places it again on every change, without `arrange`. Boxes of words, menus and the touch stick go in `game.safe` by themselves.
 
-For a game that is played one way only, give `orientation: 'landscape'` or `'portrait'` (after 7.4.0). A phone held the other way shows the game a quarter turned, with its pointer, safe part, sticks, buttons and text fields; beside a mouse it stays upright, in the middle of the window. Do not turn the canvas with CSS. See [a game made for one orientation](guide/cards/input/screen-orientation.txt).
+For a game that is played one way only, give `orientation: 'landscape'` or `'portrait'` (from 7.5.0 on). A phone held the other way shows the game a quarter turned, with its pointer, safe part, sticks, buttons and text fields; beside a mouse it stays upright, in the middle of the window. Do not turn the canvas with CSS. See [a game made for one orientation](guide/cards/input/screen-orientation.txt).
 
 For a static 2D screen, use `renderMode: 'on-demand'` in `play`. The clock and update keep running, while a clean frame keeps its last picture. Call `game.invalidate()` to request another draw for changes outside the display tree.
 
-Without a limit the game updates and draws on every frame of the display, 120 times a second on a 120 Hz phone. In engines after 7.4.0, `frameRate: 30` [takes at most 30 of them](guide/cards/perf/frame-rate.txt), at the same speed, and `game.frameRate = 60` changes that while the game runs. `play3d` has no such option.
+Without a limit the game updates and draws on every frame of the display, 120 times a second on a 120 Hz phone. From Engine 7.5.0 on, `frameRate: 30` [takes at most 30 of them](guide/cards/perf/frame-rate.txt), at the same speed, and `game.frameRate = 60` changes that while the game runs. `play3d` has no such option.
 
-The picture has as many pixels for a stage unit as the device has for a CSS pixel, two at most, however large the window shows the stage. If words and pictures are blurry in a large window, give `pixelRatio: 'screen'` (after 7.4.0), [as many pixels as the screen shows](guide/cards/perf/play-resolution.txt); if a large stage is slow, give fewer than 1.
+The picture has as many pixels for a stage unit as the device has for a CSS pixel, two at most, however large the window shows the stage. If words and pictures are blurry in a large window, give `pixelRatio: 'screen'` (from 7.5.0 on), [as many pixels as the screen shows](guide/cards/perf/play-resolution.txt); if a large stage is slow, give fewer than 1.
 
 ## Drawing
 

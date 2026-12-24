@@ -5,14 +5,14 @@ applies: [play, web]
 triggers: [createSkinUi, SkinUiOptions, "skin function", "picture button", "image button", "button changes its picture when pressed", "nine slice panel", "stretch a panel picture", "menu from our own art", "own ui art", "put buttons in a row", "皮肤界面", "控件皮肤", "图片按钮", "按钮换图", "按下换图", "九宫格面板", "自己的图片做界面", "美术图做界面"]
 local: []
 evidence:
-  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/skin-ui.md, line: 25, commit: 21d8c3006b27e7ce710b744bdf760cb599738de6, pin: 21d8c3006b27e7ce710b744bdf760cb599738de6 }
-  - { repo: cnedwin/Egret_rebuild, path: tests/web/skin-ui.test.mjs, line: 1, commit: 21d8c3006b27e7ce710b744bdf760cb599738de6, pin: 21d8c3006b27e7ce710b744bdf760cb599738de6 }
-engine: 21d8c3006b27e7ce710b744bdf760cb599738de6
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/skin-ui.md, line: 25, commit: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141, pin: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141 }
+  - { repo: cnedwin/Egret_rebuild, path: tests/web/skin-ui.test.mjs, line: 1, commit: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141, pin: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141 }
+engine: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141
 ---
 
 # Buttons, panels and menus that wear the game's own pictures
 
-Where buttons and panels are drawn by an artist, do not place sprites and tap areas by hand. `createSkinUi` of `@egret/engine/web/skin` (engines after 7.4.0; in a project of Wing also from `@egret/2d`) has controls that wear a skin: a function that puts pictures and words into a box and says how each state looks.
+Where buttons and panels are drawn by an artist, do not place sprites and tap areas by hand. `createSkinUi` of `@egret/engine/web/skin` (Engine 7.5.0 and later; in a project of Wing also from `@egret/2d`) has controls that wear a skin: a function that puts pictures and words into a box and says how each state looks.
 
 ```js
 import { createSkinUi } from '@egret/engine/web/skin';

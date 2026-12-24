@@ -138,7 +138,7 @@ This opt-in path needs `@egret/engine/bitmapfont` in the import map. The control
 | `orientation` | With a fit other than `'none'`: `'landscape'` or `'portrait'` for a game made for one of them. A phone held the other way shows the game a quarter turned; beside a mouse it stays upright, in the middle of the element. See [A game made for one orientation](screen-fit.md#a-game-made-for-one-orientation) | `'any'` |
 | `wholeScale` | With the same fits: a unit is a whole number of device pixels, the canvas is drawn at a pixel a unit and enlarged sharply, and the rest is bars | `false` |
 | `autoStart` | `false` leaves the loop for `game.loop.start()` to start | The loop starts at once |
-| `frameRate` | The most steps and frames a second, from 10 to 1000, in engines after 7.4.0; `game.frameRate` reads and changes it later. See [the frame loop](frame-loop.md#fewer-frames-a-second) | Every frame of the display |
+| `frameRate` | The most steps and frames a second, from 10 to 1000, from Engine 7.5.0 on; `game.frameRate` reads and changes it later. See [the frame loop](frame-loop.md#fewer-frames-a-second) | Every frame of the display |
 
 What is not a valid option is refused with `BROWSER_GAME_OPTIONS_INVALID` before anything is made.
 

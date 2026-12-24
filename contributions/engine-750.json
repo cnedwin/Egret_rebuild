@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/engine-750.json",
+      "originRole": "First-party bilingual release notes for Engine 7.5.0 and upgrades of existing games. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "guide/cards/changes/changed-in-7-5.txt",
+      "originRole": "First-party offline guide to the Engine 7.5 release: screens from a design, text, pictures and effects. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

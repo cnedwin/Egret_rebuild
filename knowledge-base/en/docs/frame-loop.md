@@ -61,7 +61,7 @@ A failure in `update` or in drawing stops the loop. Its state becomes `failed` a
 
 ## Fewer frames a second
 
-A screen of 120 Hz asks for 120 frames a second. A phone that draws them all gets warmer and uses more of its battery, and for many games 30 are enough. Engines after 7.4.0 take `frameRate`, the most frames a second:
+A screen of 120 Hz asks for 120 frames a second. A phone that draws them all gets warmer and uses more of its battery, and for many games 30 are enough. Engine 7.5.0 and later take `frameRate`, the most frames a second:
 
 ```js
 const loop = createBrowserFrameLoop({ engine, host, frame, update, frameRate: 30 });

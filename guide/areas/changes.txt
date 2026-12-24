@@ -1,4 +1,5 @@
 # Changes between releases
 
+- [changed-in-7-5](../cards/changes/changed-in-7-5.txt) · play engine web · 7.5 screens from a design, text outlines, PNG kinds, gradients and effects.
 - [changed-in-7-4](../cards/changes/changed-in-7-4.txt) · engine world3d play3d web · 7.4 models, normal maps, mirrored parts and GLB export.
 - [changed-in-7-3](../cards/changes/changed-in-7-3.txt) · play play3d engine world3d web · 7.3 defaults, new names and the 7.3.2 KTX2 upgrade.

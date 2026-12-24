@@ -2,24 +2,38 @@
 
 [English](../../en/docs/release-archives.md) | 简体中文
 
-白鹭引擎 [7.4.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.4.0) 支持为 [World3D 模型](world3d-character-shapes.md)创建曲线造型和随动纹理，并保留更多 GLB 导出细节。
+白鹭引擎 [7.5.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.5.0) 可以[按设计稿搭建界面](skin-ui.md)，并能显示各种格式的 PNG。
 
-下表固定到 7.4.0 的可编辑示例、浏览器文件与模块归档。其他白鹭工具单独发行。[RSDK 构建工具包](rsdk-developer-preview.md) · [Egret Migrate](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.5.0/tools/egret-migrate/README.zh-CN.md) · [Egret Wing](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.7.0/Wing/README.zh-CN.md) · [龙骨](https://github.com/cnedwin/Egret_rebuild/blob/bones-v7.1.2/Bones/README.zh-CN.md) · [Egret Game Server](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/release/README.zh-CN.md)
+下表固定到 7.5.0 的可编辑示例、浏览器文件与模块归档。其他白鹭工具单独发行。[RSDK 构建工具包](rsdk-developer-preview.md) · [Egret Migrate](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.5.0/tools/egret-migrate/README.zh-CN.md) · [Egret Wing](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.7.0/Wing/README.zh-CN.md) · [龙骨](https://github.com/cnedwin/Egret_rebuild/blob/bones-v7.1.2/Bones/README.zh-CN.md) · [Egret Game Server](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/release/README.zh-CN.md)
 
 使用龙骨的 GitHub 镜像时，仅为 `@cnedwin` 配置 `@cnedwin:registry=https://npm.pkg.github.com`。让 `@egret/engine` 继续使用公共 npm 源。仅需独立播放器时，可直接从公共 npm 安装 `@egret/bones`。
 
 | 开发方式 | 下载 |
 | --- | --- |
-| 从可编辑的 2D 游戏开始 | [入门示例](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.4.0/egret-first-game.zip) |
-| 给已有网页加入引擎 | [浏览器文件与许可证](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.4.0/egret-browser.zip)。2D 可选 [`egret2d.js`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.4.0/egret2d.js) 或 [`egret2d.mjs`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.4.0/egret2d.mjs)，包含 World3D 的版本可选 [`egret3d.js`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.4.0/egret3d.js) 或 [`egret3d.mjs`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.4.0/egret3d.mjs)。 |
-| 在现有 npm 工程中导入模块 | 按发行版使用归档：[`@egret/engine`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.4.0/egret-engine-7.4.0.tgz)、[`@egret/contracts`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.4.0/egret-contracts-7.4.0.tgz)、[`@egret/runtime`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.4.0/egret-runtime-7.4.0.tgz)、[`@egret/project`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.4.0/egret-project-7.4.0.tgz)、[`@egret/spine`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.4.0/egret-spine-7.4.0.tgz) |
-| 创建游戏或离线查询指南 | [`create-egret`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.4.0/npm-create-egret-7.4.0.tgz) · [`@egret/guide`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.4.0/npm-egret-guide-7.4.0.tgz) |
+| 从可编辑的 2D 游戏开始 | [入门示例](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.5.0/egret-first-game.zip) |
+| 给已有网页加入引擎 | [浏览器文件与许可证](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.5.0/egret-browser.zip)。2D 可选 [`egret2d.js`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.5.0/egret2d.js) 或 [`egret2d.mjs`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.5.0/egret2d.mjs)，包含 World3D 的版本可选 [`egret3d.js`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.5.0/egret3d.js) 或 [`egret3d.mjs`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.5.0/egret3d.mjs)。 |
+| 在现有 npm 工程中导入模块 | 按发行版使用归档：[`@egret/engine`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.5.0/egret-engine-7.5.0.tgz)、[`@egret/contracts`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.5.0/egret-contracts-7.5.0.tgz)、[`@egret/runtime`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.5.0/egret-runtime-7.5.0.tgz)、[`@egret/project`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.5.0/egret-project-7.5.0.tgz)、[`@egret/spine`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.5.0/egret-spine-7.5.0.tgz) |
+| 创建游戏或离线查询指南 | [`create-egret`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.5.0/npm-create-egret-7.5.0.tgz) · [`@egret/guide`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.5.0/npm-egret-guide-7.5.0.tgz) |
 
-[发行清单](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.4.0/release.json)记录源提交、文件大小及 SHA-256。下载浏览器单文件后，请放在游戏自己的站点或目录中提供给页面；分发游戏时一并保留浏览器归档里的许可声明。
+[发行清单](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.5.0/release.json)记录源提交、文件大小及 SHA-256。下载浏览器单文件后，请放在游戏自己的站点或目录中提供给页面；分发游戏时一并保留浏览器归档里的许可声明。
 
-此前的稳定版 [7.3.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.2)、[7.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.1)、[7.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.0)、[7.2.7](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.7)、[7.2.6](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.6)、[7.2.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.5)、[7.2.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.4)、[7.2.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.3)、[7.2.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.2)、[7.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.1)、[7.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.0)、[7.0.8](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.8)、[7.0.7](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.7)、[7.0.6](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.6)、[7.0.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.5)、[7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4)、[7.0.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.3) 和更早的 [7.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.2) 保留下载。此前的候选版 [7.0.1-rc.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.1-rc.3) 仍可下载，也可以用准确版本号从 npm 安装。
+此前的稳定版 [7.4.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.4.0)、[7.3.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.2)、[7.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.1)、[7.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.0)、[7.2.7](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.7)、[7.2.6](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.6)、[7.2.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.5)、[7.2.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.4)、[7.2.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.3)、[7.2.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.2)、[7.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.1)、[7.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.0)、[7.0.8](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.8)、[7.0.7](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.7)、[7.0.6](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.6)、[7.0.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.5)、[7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4)、[7.0.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.3) 和更早的 [7.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.2) 保留下载。此前的候选版 [7.0.1-rc.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.1-rc.3) 仍可下载，也可以用准确版本号从 npm 安装。
 
 GitHub 在 2026 年 11 月 22 日核对时对两个更早版本的标签和发行下载返回 404。研究历史版本请使用 [7.0.1-rc.2 的源码](https://github.com/cnedwin/Egret_rebuild/tree/859bd0eecdc039ffc34e89c55d5de0986bafb67c)、[0.1.0-preview.1 的源码](https://github.com/cnedwin/Egret_rebuild/tree/51b122555503533a4064736e7cbad4934db70862) 和 [7.0.1-rc.1 浏览器构建记录](https://github.com/cnedwin/Egret_rebuild/pull/367)。
+
+## 7.5.0 更新内容
+
+- **[按设计稿搭建界面](skin-ui.md)**。`createSkinUi` 按美术画好的样子搭建游戏界面。一份皮肤就是一个函数，带有命名部件和状态，部件按边距、居中、百分比、行、列和网格摆放。按钮、开关、滑条、进度条、列表、页签、弹窗、提示和输入框都可以直接使用，列表只创建看得见的行。按下、拖动、甩出和回弹的手感与白鹭 5 一致。
+- **文字和图片**。`game.text` 支持 `stroke`、`strokeColor` 和 `shadow`。`game.image` 能显示各种格式的 PNG，包括带调色板、每通道 16 位和带色彩配置的图片。白鹭 5 位图字体的每个字符会说明自己的高度。
+- **渐变、特效和图形**。渐变在形状里的任何位置都画得正确，用的三角形也少得多。一帧最多可以有 32 个特效和形状遮罩，裁剪框里能放的三角形是以前的四倍。超出时不画这一帧并给出警告，游戏继续运行。带柔边的曲线分得更细。
+- **屏幕方向和帧率**。`orientation: 'portrait'` 或 `'landscape'` 会在手机拿反方向时把画面转 90 度。`frameRate` 限制每秒的帧数，游戏运行时可以用 `game.frameRate` 调整。
+- **手机**。使用 WebGL2 的 2D 游戏可以在搭载 Maleoon 910 的手机上启动，以前浏览器会拒绝其中的着色器。
+- **修正**。时长正好是整数帧的定时器按时响起，不再晚一帧。触摸和悬停的监听函数出错时，会交给页面的错误处理。输入框会保留自己的监听函数写进去的字。不再画的图形会放掉图片，为图形保留的数据也有了上限。
+- **升级已有游戏**。如果过去给转了角度的渐变框写反了宽和高，请改回来。损坏的 PNG 现在以 `WEB_PNG_STRUCTURE_INVALID` 拒绝。一帧超出上限不再让游戏停住，测试时请接上 `onWarning`，需要像以前那样停下时可以在那里停。
+
+[7.5 指南](https://github.com/cnedwin/Egret_rebuild/blob/v7.5.0/guide/cards/changes/changed-in-7-5.txt)列出了新增 API。锁定旧版本的项目仍可[下载 7.4.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.4.0)。Wing 1.7.0 和 RSDK 1.2.1 内置引擎 7.4.0，在 Wing 工程的引擎菜单里选择 7.5.0 即可换用。原生应用暂时没有 `createSkinUi` 的界面。
+
+Migrate 1.5.0 为新工程选择引擎 7.5.0。重建沿用已记录的引擎。换版请用 `upgrade` 输出到新目录，并在同一来源下检查存档。
 
 ## 7.4.0 更新内容
 
@@ -28,8 +42,6 @@ GitHub 在 2026 年 11 月 22 日核对时对两个更早版本的标签和发�
 - **升级已有场景**。如果过去为 glTF 纹理反向旋转、为镜像实例开启双面渲染，或手动翻转 WebGPU 渲染目标，请撤掉这些补偿。旧场景中没有切线的网格若仍显示凹凸颠倒，请重新加载原始 glTF，新版加载器会在读取时修正法线贴图的方向。
 
 [7.4 指南](https://github.com/cnedwin/Egret_rebuild/blob/v7.4.0/guide/cards/changes/changed-in-7-4.txt)列出了新增 API。锁定旧版本的项目仍可[下载 7.3.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.2)。
-
-Migrate 1.5.0 为新 Web 工程选择引擎 7.5.0，并新增 `study`、`rewrite`、`review`、`port` 和 `compare`。引擎 7.4.0 发布时附带的迁移指南仍介绍 Migrate 1.4.0，请使用迁移包自带的技能。重建沿用已记录的引擎。换版请用 `upgrade` 输出到新目录，并在同一来源下检查存档。
 
 ## 7.3.2 更新内容
 

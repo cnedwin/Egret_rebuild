@@ -5,14 +5,14 @@ applies: [play, web]
 triggers: [PlayOptions.orientation, "force landscape", "force portrait", "landscape only", "portrait only", "landscape game", "portrait game", "lock orientation", "screen orientation", "data orientation", "turn the screen", "rotate the canvas", "egret.OrientationMode", "强制横屏", "强制竖屏", "横屏游戏", "竖屏游戏", "只支持横屏", "只支持竖屏", "锁定横屏", "锁定竖屏", "屏幕方向", "屏幕旋转", "竖屏手机横着玩"]
 local: [egret]
 evidence:
-  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/game/browserGameOrientation.ts, line: 49, commit: 7b350f6872e9cfeea92528a57c8aceb370a412f8, pin: 7b350f6872e9cfeea92528a57c8aceb370a412f8 }
-  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/shared/canvasTurn.ts, line: 59, commit: 7b350f6872e9cfeea92528a57c8aceb370a412f8, pin: 7b350f6872e9cfeea92528a57c8aceb370a412f8 }
-engine: 7b350f6872e9cfeea92528a57c8aceb370a412f8
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/game/browserGameOrientation.ts, line: 49, commit: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141, pin: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141 }
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/shared/canvasTurn.ts, line: 59, commit: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141, pin: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141 }
+engine: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141
 ---
 
 # Show a game made for one orientation on a phone held the other way
 
-Say which way the game is played, as `data-orientation` does in an Egret 5 page. Engines after 7.4.0 take it as `PlayOptions.orientation`, and as `BrowserGameOptions.orientation` in `createBrowserGame`.
+Say which way the game is played, as `data-orientation` does in an Egret 5 page. Engine 7.5.0 and later take it as `PlayOptions.orientation`, and as `BrowserGameOptions.orientation` in `createBrowserGame`.
 
 ```js
 await play({ width: 1280, height: 720, fit: 'expand', orientation: 'landscape', setup, arrange });

@@ -148,7 +148,7 @@ score.text = '37/100'; // 使用同一张图页
 | `orientation` | 在 `'none'` 以外的模式下，只为一个方向做的游戏写 `'landscape'` 或 `'portrait'`。手机拿反时，画面转 90 度；用鼠标时不转，放在元素中间。见[只为一个方向做的游戏](screen-fit.md#只为一个方向做的游戏) | `'any'` |
 | `wholeScale` | 同样的模式下：每个单位是整数个设备像素，画布按每单位一个像素绘制并清晰放大，其余部分是黑边 | `false` |
 | `autoStart` | 给 `false` 则由 `game.loop.start()` 启动循环 | 循环立即启动 |
-| `frameRate` | 每秒最多走几步、画几帧，10 到 1000，7.4.0 之后的引擎才有；之后用 `game.frameRate` 读取和修改。见[帧循环](frame-loop.md#限制帧率) | 屏幕的每一帧 |
+| `frameRate` | 每秒最多走几步、画几帧，10 到 1000，引擎 7.5.0 起提供；之后用 `game.frameRate` 读取和修改。见[帧循环](frame-loop.md#限制帧率) | 屏幕的每一帧 |
 
 无效的选项在创建任何东西之前就以 `BROWSER_GAME_OPTIONS_INVALID` 被拒绝。
 

@@ -5,17 +5,17 @@ applies: [play, web]
 triggers: ["game.image", "game.loadTexture", "PNG caBX", "palette PNG", "indexed PNG", "PNG-8", "pngquant", "WEB_PNG_PROFILE_UNSUPPORTED", "WEB_PNG_STRUCTURE_INVALID", "WEB_PNG_INPUT_LIMIT", "PNG 加载失败", "调色板", "内容凭证", "webp cover", "webp 加载", "封面解码", "图片解码失败", "图片加载取消"]
 local: []
 evidence:
-  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/resources/BrowserTextureProvider.ts, line: 240, commit: 21d8c3006b27e7ce710b744bdf760cb599738de6, pin: 21d8c3006b27e7ce710b744bdf760cb599738de6 }
-  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/browser-game.md, line: 60, commit: 21d8c3006b27e7ce710b744bdf760cb599738de6, pin: 21d8c3006b27e7ce710b744bdf760cb599738de6 }
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/resources/BrowserTextureProvider.ts, line: 240, commit: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141, pin: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141 }
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/browser-game.md, line: 60, commit: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141, pin: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141 }
   - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/play.md, line: 307, commit: 34299ab11cca321aac39e3529e320a5d6ca3bc12, pin: 34299ab11cca321aac39e3529e320a5d6ca3bc12 }
-engine: 21d8c3006b27e7ce710b744bdf760cb599738de6
+engine: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141
 ---
 
 # Pictures that do not load: PNG kinds, damaged files and WebP covers
 
 Use `await game.image(url, options)` for a browser picture. When it fails, read `error.cause.code`, then the size and the first bytes of the response, before you rename or convert the file. Limit concurrent work and offer a retry.
 
-**Which PNGs.** Engines after 7.4.0 show any intact PNG through `game.image` and `game.browser.loadTexture`: with a palette, in greys, with 16 bits a channel, interlaced, with a colour profile, text or a `caBX` chunk. The art of an Egret 5 game, mostly palette PNGs, needs no conversion. An animated PNG shows its first frame. Up to 7.4.0 only 8-bit RGB and RGBA load, since 7.2.6 with one `caBX` before the picture data; the rest is refused with `WEB_PNG_PROFILE_UNSUPPORTED`. Move to a newer engine, or save such a file as a 32-bit PNG.
+**Which PNGs.** Engine 7.5.0 and later show any intact PNG through `game.image` and `game.browser.loadTexture`: with a palette, in greys, with 16 bits a channel, interlaced, with a colour profile, text or a `caBX` chunk. The art of an Egret 5 game, mostly palette PNGs, needs no conversion. An animated PNG shows its first frame. Up to 7.4.0 only 8-bit RGB and RGBA load, since 7.2.6 with one `caBX` before the picture data; the rest is refused with `WEB_PNG_PROFILE_UNSUPPORTED`. Move to a newer engine, or save such a file as a 32-bit PNG.
 
 - `WEB_PNG_INPUT_LIMIT`: more than 8 MiB, 1,024 chunks, 4,096 pixels on an edge or 4,194,304 in all. Make the picture smaller.
 - `WEB_PNG_STRUCTURE_INVALID`: a damaged PNG, or no picture at all, as an HTML error page. Fetch or export it again.
@@ -25,4 +25,4 @@ Resource manifests, `createBrowserTextureProvider` and the content build still t
 
 **Replay.** Load a palette PNG, a WebP, a PNG cut in half and an HTML error body, and cancel one load during setup. The first two show and the next two give their codes. Relaunch and check that exactly one picture appears, with no late result from the old game.
 
-先看 `error.cause.code`，再看返回内容的大小和开头的字节。7.4.0 之后的引擎按地址加载时能显示任何完好的 PNG，白鹭 5 的调色板图不用转换；到 7.4.0 为止只收 8 位 RGB 和 RGBA。资源清单和内容构建仍然只收这两种，请保留原图，另存兼容副本，核对像素并更新摘要。加载不会验证凭证真伪。
+先看 `error.cause.code`，再看返回内容的大小和开头的字节。引擎 7.5.0 起，按地址加载时能显示任何完好的 PNG，白鹭 5 的调色板图不用转换；到 7.4.0 为止只收 8 位 RGB 和 RGBA。资源清单和内容构建仍然只收这两种，请保留原图，另存兼容副本，核对像素并更新摘要。加载不会验证凭证真伪。

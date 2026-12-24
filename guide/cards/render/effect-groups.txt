@@ -5,14 +5,14 @@ applies: [play, engine, web]
 triggers: [FRAME_EFFECT_BUDGET, "round avatar", "circle mask", "circular mask", "shape mask", "avatar mask", "too many masks", "too many filters", "filter limit", "effect groups", "grey out", "gray out", "grey icon", "greyscale icon", renderEffect, colorMatrix, blurRadius, "egret.ColorMatrixFilter", "egret.GlowFilter", "egret.BlurFilter", "圆形头像", "圆头像", "头像遮罩", "圆形遮罩", "遮罩太多", "滤镜太多", "滤镜上限", "图标置灰", "图标变灰", "效果组"]
 local: []
 evidence:
-  - { repo: cnedwin/Egret_rebuild, path: packages/engine/rendering/sharedEffects2D.ts, line: 77, commit: 21d8c3006b27e7ce710b744bdf760cb599738de6, pin: 21d8c3006b27e7ce710b744bdf760cb599738de6 }
-  - { repo: cnedwin/Egret_rebuild, path: packages/runtime/src/sharedFrameCapture.ts, line: 1307, commit: 21d8c3006b27e7ce710b744bdf760cb599738de6, pin: 21d8c3006b27e7ce710b744bdf760cb599738de6 }
-engine: 21d8c3006b27e7ce710b744bdf760cb599738de6
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/rendering/sharedEffects2D.ts, line: 77, commit: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141, pin: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141 }
+  - { repo: cnedwin/Egret_rebuild, path: packages/runtime/src/sharedFrameCapture.ts, line: 1307, commit: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141, pin: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141 }
+engine: 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141
 ---
 
 # Count the masks, grey icons, blurs and glows of a frame
 
-A node with another node as its `mask`, or with a `renderEffect` (`blurRadius`, `colorMatrix`, `glow` or `outline`), is an effect group: it is drawn apart, changed and put back. Engines after 7.4.0 draw 32 in a frame, nested at most 4 deep. A frame with more is not drawn: `onWarning` is told `FRAME_EFFECT_BUDGET`, the last frame stays on the screen, and the game goes on once a frame fits. Up to 7.4.0 the limit is 8, and the ninth group stops the game.
+A node with another node as its `mask`, or with a `renderEffect` (`blurRadius`, `colorMatrix`, `glow` or `outline`), is an effect group: it is drawn apart, changed and put back. Engine 7.5.0 and later draw 32 in a frame, nested at most 4 deep. A frame with more is not drawn: `onWarning` is told `FRAME_EFFECT_BUDGET`, the last frame stays on the screen, and the game goes on once a frame fits. Up to 7.4.0 the limit is 8, and the ninth group stops the game.
 
 Give nodes that share an effect one container, and the container the effect:
 
@@ -34,6 +34,6 @@ avatars.mask = game.sprite(g => { // holds the eight pictures: one mask, which d
 - A group adds three to five passes to the frame, so try a full screen of them on a phone.
 - The native players of the Runtime SDK still take 8.
 
-圆头像遮罩、置灰、模糊、发光和描边各算一组。7.4.0 之后的引擎每帧最多画 32 组，超出的那一帧不画，减下来就恢复；7.4.0 及以前是 8 组，第 9 组会让游戏停住。效果相同的节点放进一个容器，只给容器设置效果；一排圆头像可以共用一个画了多个圆的遮罩。头像很多时，用 `beginBitmapFill` 把图片填进圆形更省，不占组。
+圆头像遮罩、置灰、模糊、发光和描边各算一组。引擎 7.5.0 起每帧最多画 32 组，超出的那一帧不画，减下来就恢复；7.4.0 及以前是 8 组，第 9 组会让游戏停住。效果相同的节点放进一个容器，只给容器设置效果；一排圆头像可以共用一个画了多个圆的遮罩。头像很多时，用 `beginBitmapFill` 把图片填进圆形更省，不占组。
 
 [Filters](../../../knowledge-base/en/docs/filters.md)

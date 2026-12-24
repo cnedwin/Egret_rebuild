@@ -113,7 +113,7 @@ const game = await play({ width: 720, height: 1280, frameRate: 30, setup, update
 game.frameRate = game.load('frameRate', 30);
 ```
 
-不写 `frameRate` 时，屏幕每显示一帧，游戏就更新并绘制一次，120 赫兹的手机上就是每秒 120 次。写 `frameRate: 30`，每秒最多取其中 30 帧，手机省电，也不容易发烫。7.4.0 之后的引擎才有这个选项。
+不写 `frameRate` 时，屏幕每显示一帧，游戏就更新并绘制一次，120 赫兹的手机上就是每秒 120 次。写 `frameRate: 30`，每秒最多取其中 30 帧，手机省电，也不容易发烫。引擎 7.5.0 起有这个选项。
 
 - **游戏的快慢不变。** `update(seconds)` 收到的是距上一次更新的时间，补间、计时器和声音都按时钟走。每次更新移动固定距离的东西，30 帧时的速度只有 60 帧时的一半：请乘以 `seconds`。
 - **它是设置，不是一局里的状态。** 随时可以给 `game.frameRate` 赋值；`undefined` 表示不限制，`game.restart()` 以后保持不变。不是 10 到 1000 之间的数，会以 `PLAY_OPTIONS_INVALID` 被拒绝。

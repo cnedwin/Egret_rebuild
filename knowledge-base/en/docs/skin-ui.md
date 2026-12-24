@@ -20,7 +20,7 @@ The engine has two other ways to build a screen, and a game can use more than on
 
 A control of `@egret/engine/ui` knows whether it is pressed, checked or focused, and draws nothing. A control here is a part on the screen: it wears a skin, has a place and lays out what is in it. Both other ways can move a focus with the keyboard or a gamepad and tell a screen reader what is on the screen. The skin UI cannot do so yet.
 
-`createSkinUi` is in the engines after 7.4.0. Import it from `@egret/engine/web/skin`; the kit `@egret/engine/web/kit` has the same names. In a project of Wing, `@egret/2d` and `@egret/3d` have them as well. The npm packages of these names and the published single files leave them out, to stay small: pack a single file of your own with `--with skin`.
+`createSkinUi` came with Engine 7.5.0. Import it from `@egret/engine/web/skin`; the kit `@egret/engine/web/kit` has the same names. In a project of Wing, `@egret/2d` and `@egret/3d` have them as well. The npm packages of these names and the published single files leave them out, to stay small: pack a single file of your own with `--with skin`.
 
 ## A first panel
 
