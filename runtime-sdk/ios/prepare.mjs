@@ -94,7 +94,7 @@ try {
     }}]});
   if (project?.capabilities !== undefined || values['capability-report']) {
     const report=analyzeGameCapabilities({target:'ios',required:project?.capabilities,metafile:result.metafile,
-      projectRoot:projectRoot ?? path.dirname(gameEntry),workspaceRoot:root,networkEnabled:Boolean(network),enforced:project?.capabilities!==undefined});
+      projectRoot:projectRoot ?? path.dirname(gameEntry),workspaceRoot:root,networkEnabled:Boolean(network),senses:project?.senses,enforced:project?.capabilities!==undefined});
     if (project?.capabilities !== undefined) enforceGameCapabilities(report);
     await writeFile(path.join(stage,'native-capabilities.json'),JSON.stringify(report,null,2)+'\n');
   }
@@ -131,6 +131,10 @@ try {
   }
   if (project?.orientation) await writeFile(path.join(stage,'orientation.txt'),project.orientation+'\n');
   if (project?.nativeFrameRate) await writeFile(path.join(stage,'frame-rate.txt'),String(project.nativeFrameRate)+'\n');
+  // The player is built with these alone, and Apple is told the reason that the user reads.
+  if (project?.senses.length) await writeFile(path.join(stage,'senses.txt'),project.senses.join('\n')+'\n');
+  if (project?.locationPurpose) await writeFile(path.join(stage,'purposes.xml'),'<key>NSLocationWhenInUseUsageDescription</key><string>'+
+    project.locationPurpose.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')+'</string>\n');
   if (privateMap) {
     // Sibling directories preserve esbuild's relative source paths. Keep both
     // the mapping and its binding to this exact script outside the app.

@@ -5,7 +5,7 @@ import {createIosImages} from './images.mjs';
 import {createIosRunRaster} from './raster.mjs';
 import {createNativeEditorMailbox} from '../project/editor-mailbox.mjs';
 import {createNativeNetworkMailbox,createNativeRequestMailbox} from '../project/network-mailbox.mjs';
-import {withSharedGameMedia} from '../project/shared-game-capabilities.mjs';
+import {senseCapabilities,withSharedGameMedia} from '../project/shared-game-capabilities.mjs';
 import {readNativeViewport,waitNativeViewport} from '../project/portable-viewport.mjs';
 
 // Preserve the original iOS entry name and diagnostics while sharing one native scene contract.
@@ -56,6 +56,7 @@ export function createIosScene(bridge,openGame,{dynamicViewport=false}={}) {
     typeof bridge.gameCenterWake==='function' && typeof bridge.gameCenterClose==='function';
   const applePlugins=typeof bridge.appleServicesWake==='function' && typeof bridge.appleServicesClose==='function'
     ? ['signInWithApple','storeKit'].filter(name=>typeof bridge[name+'Version']==='function' && bridge[name+'Version']()===1) : [];
+  const senseNames=typeof bridge.sensesWake==='function' && typeof bridge.sensesClose==='function' ? senseCapabilities(bridge.senses?.()) : [];
   let scene;
   const mailbox=editorAdmitted ? createNativeEditorMailbox(
     (id,ok)=>scene.hostResult(id,ok),event=>scene.editorEvent(event)) : undefined;
@@ -63,7 +64,9 @@ export function createIosScene(bridge,openGame,{dynamicViewport=false}={}) {
   const gameCenter=gameCenterAdmitted ? createNativeRequestMailbox('egret.gameCenter',(id,ok)=>scene.hostResult(id,ok)) : undefined;
   const apple=applePlugins.length ? createNativeRequestMailbox(applePlugins.map(id=>'egret.'+id),
     (id,ok)=>scene.hostResult(id,ok)) : undefined;
-  const native=mailbox || network || gameCenter || apple ? Object.assign(Object.create(bridge),{
+  const senses=senseNames.length ? createNativeRequestMailbox(senseNames.map(id=>id.replace('host.','egret.')),
+    (id,ok)=>scene.hostResult(id,ok)) : undefined;
+  const native=mailbox || network || gameCenter || apple || senses ? Object.assign(Object.create(bridge),{
     hostStart(id,action,json){
       if(action==='egret.editText' && mailbox){
         const accepted=mailbox.bridge.hostStart(id,action,json);
@@ -79,6 +82,10 @@ export function createIosScene(bridge,openGame,{dynamicViewport=false}={}) {
         bridge.appleServicesWake();
         return true;
       }
+      if(senses?.bridge.hostStart(id,action,json)){
+        bridge.sensesWake();
+        return true;
+      }
       if(network){
         const accepted=network.bridge.hostStart(id,action,json);
         if(accepted)bridge.networkWake();
@@ -90,9 +97,10 @@ export function createIosScene(bridge,openGame,{dynamicViewport=false}={}) {
       if(mailbox){mailbox.bridge.hostCancel(id);bridge.editorWake();}
       if(gameCenter){gameCenter.bridge.hostCancel(id);bridge.gameCenterWake();}
       if(apple){apple.bridge.hostCancel(id);bridge.appleServicesWake();}
+      if(senses){senses.bridge.hostCancel(id);bridge.sensesWake();}
       if(network){network.bridge.hostCancel(id);bridge.networkWake();}
     },
-    hostTake(id){return mailbox?.bridge.hostTake(id) ?? network?.bridge.hostTake(id) ?? gameCenter?.bridge.hostTake(id) ?? apple?.bridge.hostTake(id);}
+    hostTake(id){return mailbox?.bridge.hostTake(id) ?? network?.bridge.hostTake(id) ?? gameCenter?.bridge.hostTake(id) ?? apple?.bridge.hostTake(id) ?? senses?.bridge.hostTake(id);}
   }) : bridge;
   scene=createPortableScene(native,async host => {
     if(fills)viewport=await waitNativeViewport(bridge,host.signal,'iOS');
@@ -108,9 +116,10 @@ export function createIosScene(bridge,openGame,{dynamicViewport=false}={}) {
     ...(editorAdmitted && bridge.textEditorPasswordVersion?.()===1 ? ['host.textEditorPassword'] : []),
     ...(gameCenterAdmitted ? ['host.gameCenter'] : []),
     ...applePlugins.map(name=>'host.'+name),
+    ...senseNames,
     ...(networkAdmitted ? ['network'] : [])
   ]});
-  if(!mailbox && !network && !gameCenter && !apple && !fills)return scene;
+  if(!mailbox && !network && !gameCenter && !apple && !senses && !fills)return scene;
   let closing;
   return Object.freeze({...scene,
     ...(fills && {
@@ -128,6 +137,7 @@ export function createIosScene(bridge,openGame,{dynamicViewport=false}={}) {
     ...(mailbox && {editorRequests:mailbox.pull,editorResult:mailbox.deliver,editorNativeEvent:mailbox.event}),
     ...(gameCenter && {gameCenterRequests:gameCenter.pull,gameCenterResult:gameCenter.deliver}),
     ...(apple && {appleServicesRequests:apple.pull,appleServicesResult:apple.deliver}),
+    ...(senses && {senseRequests:senses.pull,senseResult:senses.deliver}),
     ...(network && {networkRequests:network.pull,networkResult:network.deliver}),
     pause(){
       try{mailbox?.pause();}
@@ -145,6 +155,7 @@ export function createIosScene(bridge,openGame,{dynamicViewport=false}={}) {
         // as soon as lifetime aborts, without waiting for slow game cleanup.
         if(gameCenter){gameCenter.close();bridge.gameCenterClose();}
         if(apple){apple.close();bridge.appleServicesClose();}
+        if(senses){senses.close();bridge.sensesClose();}
         if(network){network.close();bridge.networkClose();}
       }
       return closing;

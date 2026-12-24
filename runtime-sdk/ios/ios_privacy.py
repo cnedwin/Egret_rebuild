@@ -169,6 +169,13 @@ def _scan_symbols(binary):
     return {category: sorted(names) for category, names in sorted(hits.items())}
 
 
+def uses_location(app, info):
+    """Whether the player in this app can look for the place of its phone."""
+    binary = app / info.get("CFBundleExecutable", "")
+    return binary.is_file() and any("CLLocationManager" in line
+                                    for line in _tool("/usr/bin/nm", "-u", "-j", "-arch", "all", binary))
+
+
 def _app(source):
     if not source.is_dir() or source.is_symlink():
         raise ValueError("Expected an iOS .app or .xcarchive directory.")
