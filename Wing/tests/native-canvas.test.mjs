@@ -462,6 +462,148 @@ test('a shadow lies under its shape, and a filter softens it', () => {
   near(pixel(15, 20)[3], 127, 8);
 });
 
+test('long stretches of pixels that are alike come out as they do one by one', () => {
+  const [width, height] = [96, 60],
+    ground = pen => {
+      pen.fillStyle = '#204060';
+      pen.fillRect(0, 0, width, 30);
+      pen.fillStyle = 'rgba(250, 120, 30, 0.5)';
+      pen.fillRect(10, 10, 70, 40);
+    },
+    ring = pen => {
+      pen.beginPath();
+      pen.arc(48, 30, 28.3, 0, 7);
+      pen.rect(20.5, 18, 55, 24.25);
+    },
+    slope = (pen, ...way) => {
+      const paint = pen.createLinearGradient(...way);
+      paint.addColorStop(0, 'rgba(255, 0, 0, 0.2)');
+      paint.addColorStop(1, '#00f');
+      return paint;
+    },
+    draws = {
+      disc: pen => pen.fill(),
+      ring: pen => pen.fill('evenodd'),
+      thin: pen => {
+        pen.globalAlpha = 0.3;
+        pen.fill();
+      },
+      down: pen => {
+        pen.fillStyle = slope(pen, 0, 0, 0, height);
+        pen.fill();
+      },
+      across: pen => {
+        pen.fillStyle = slope(pen, 0, 0, width, 7);
+        pen.fill('evenodd');
+      },
+      under: pen => {
+        pen.globalCompositeOperation = 'destination-over';
+        pen.fill();
+      }
+    };
+  for (const [name, draw] of Object.entries(draws)) {
+    const whole = canvas(width, height),
+      strips = canvas(width, height);
+    ground(whole.pen);
+    ring(whole.pen);
+    draw(whole.pen);
+    ground(strips.pen);
+    // No stretch is longer than three pixels here.
+    for (let x = 0; x < width; x += 3) {
+      strips.pen.save();
+      strips.pen.beginPath();
+      strips.pen.rect(x, 0, 3, height);
+      strips.pen.clip();
+      ring(strips.pen);
+      draw(strips.pen);
+      strips.pen.restore();
+    }
+    nearly([...whole.surface.data], [...strips.surface.data]);
+    assert.ok(whole.area() > 0, name);
+  }
+
+  // A picture whose pixels fall on those of the canvas, beside one that a pattern puts there.
+  const picture = canvas(24, 6),
+    [copied, painted] = [canvas(40, 12), canvas(40, 12)];
+  for (let x = 0; x < 24; x++) {
+    picture.pen.fillStyle = `rgba(${x * 10}, 200, ${255 - x * 10}, ${[0, 1, 1, 0.6, 0.25, 1][Math.floor(x / 4)]})`;
+    picture.pen.fillRect(x, 0, 1, 6);
+  }
+  for (const { pen } of [copied, painted]) {
+    pen.fillStyle = 'rgba(0, 90, 40, 0.7)';
+    pen.fillRect(0, 0, 40, 6);
+  }
+  copied.pen.drawImage(picture.surface, 7, 2);
+  painted.pen.fillStyle = painted.pen.createPattern(picture.surface, 'repeat');
+  painted.pen.translate(7, 2);
+  painted.pen.fillRect(0, 0, 24, 6);
+  nearly([...copied.surface.data], [...painted.surface.data]);
+});
+
+test('a soft edge has the curve of its width, however wide it is, and none is lost under its shape', () => {
+  // How much of a normal curve lies before a place.
+  const before = x => {
+      const t = 1 / (1 + (0.3275911 * Math.abs(x)) / Math.SQRT2),
+        rest =
+          (((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) *
+            t *
+            Math.exp((-x * x) / 2)) /
+          2;
+      return x < 0 ? rest : 1 - rest;
+    },
+    covered = (at, from, to, sigma) => before((to - at) / sigma) - before((from - at) / sigma);
+  for (const sigma of [1.5, 4, 11, 24]) {
+    const { pen, alpha } = canvas(260, 200);
+    pen.shadowColor = '#000';
+    pen.shadowBlur = sigma * 2;
+    pen.shadowOffsetX = 1000;
+    pen.fillRect(80 - 1000, 60, 100, 80);
+    for (const [x, y] of [
+      [130, 100],
+      [80, 100],
+      [70, 100],
+      [130, 50],
+      [180, 140],
+      [190, 150],
+      [60, 40]
+    ])
+      near(alpha(x, y), 255 * covered(x + 0.5, 80, 180, sigma) * covered(y + 0.5, 60, 140, sigma), 5);
+    const soft = canvas(260, 200);
+    soft.pen.filter = `blur(${sigma}px)`;
+    soft.pen.fillRect(80, 60, 100, 80);
+    for (const [x, y] of [
+      [130, 100],
+      [80, 100],
+      [190, 150]
+    ])
+      near(soft.alpha(x, y), alpha(x, y), 1);
+  }
+
+  // A shape over its shadow, and the same two drawn one after the other.
+  for (const color of ['#fff', 'rgba(255, 255, 255, 0.5)']) {
+    const [once, twice] = [canvas(120, 90), canvas(120, 90)];
+    for (const { pen } of [once, twice]) {
+      pen.fillStyle = color;
+      pen.shadowColor = 'rgba(200, 20, 90, 0.8)';
+      pen.shadowBlur = 14;
+      pen.shadowOffsetY = 6;
+    }
+    const shape = pen => {
+      pen.beginPath();
+      pen.roundRect(30, 20, 60, 40, 9);
+      pen.fill();
+    };
+    shape(once.pen);
+    twice.pen.translate(-500, 0);
+    twice.pen.shadowOffsetX = 500;
+    shape(twice.pen);
+    twice.pen.shadowColor = 'transparent';
+    twice.pen.translate(500, 0);
+    shape(twice.pen);
+    nearly([...once.surface.data], [...twice.surface.data]);
+  }
+});
+
 test('words are drawn by the player, in the paint and at the place of a page', () => {
   // A font whose letters are as wide as half its size, from .7 of it above their line to .2 of it below.
   const calls = [],

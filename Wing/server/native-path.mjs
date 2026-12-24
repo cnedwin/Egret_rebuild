@@ -480,22 +480,28 @@ export function boundsOf(lines) {
   return left > right ? [0, 0, 0, 0] : [Math.floor(left), Math.floor(top), Math.ceil(right), Math.ceil(bottom)];
 }
 
-// One buffer serves every scan. A scan leaves it empty.
+// One set of buffers serves every scan. A scan leaves them empty. `marks` tells of each cell whether an edge touches it.
 let cells = new Float32Array(0),
+  marks = new Uint8Array(0),
   firsts = new Int32Array(0),
   lasts = new Int32Array(0);
+/** From this many pixels on, what lies evenly between two edges is told as a part of its row. */
+const LONG = 8;
 
 /**
- * Tells how much of each pixel in a box the polygons cover, row by row: `row(y, from, to, cover)` with `cover[0]` for the
- * pixel at `from`. Every edge adds the area to its right, and the sum along a row is the cover. Rows without any are left
- * out, unless `all` asks for every row in its full width.
+ * Tells how much of each pixel in a box the polygons cover: `row(y, from, to, cover)` for a part of a row, with `cover[0]`
+ * for the pixel at `from`, or without `cover` where all of it is covered. Every edge adds the area to its right, and the
+ * sum along a row is the cover. What is not covered is left out, unless `all` asks for every row in its full width.
  */
 export function scan(lines, evenOdd, [left, top, right, bottom], row, all = false) {
   const width = right - left,
     height = bottom - top,
     stride = width + 2;
   if (width <= 0 || height <= 0) return;
-  if (cells.length < stride * height) cells = new Float32Array(stride * height);
+  if (cells.length < stride * height) {
+    cells = new Float32Array(stride * height);
+    marks = new Uint8Array(stride * height);
+  }
   if (firsts.length < height) {
     firsts = new Int32Array(height);
     lasts = new Int32Array(height);
@@ -522,8 +528,10 @@ export function scan(lines, evenOdd, [left, top, right, bottom], row, all = fals
         const middle = (x + next) / 2 - first;
         cells[at] += d - d * middle;
         cells[at + 1] += d * middle;
+        marks[at] = marks[at + 1] = 1;
         if (first + 1 > lasts[line]) lasts[line] = first + 1;
       } else {
+        marks.fill(1, at, line * stride + last + 1);
         const share = 1 / (far - near),
           open = 1 - (near - first),
           head = (share * open * open) / 2,
@@ -587,19 +595,33 @@ export function scan(lines, evenOdd, [left, top, right, bottom], row, all = fals
   }
   const cover = new Float32Array(width);
   for (let y = 0; y < height; y++) {
-    const from = all ? 0 : firsts[y],
-      last = Math.min(width, lasts[y] + 1),
-      start = y * stride;
-    if (all) cover.fill(0);
-    let sum = 0;
-    for (let x = firsts[y]; x < last; x++) {
-      sum += cells[start + x];
-      const total = sum < 0 ? -sum : sum;
-      cover[x - from] = evenOdd ? Math.abs(total - 2 * Math.round(total / 2)) : total > 1 ? 1 : total;
+    const start = y * stride,
+      end = all ? width : Math.min(width, lasts[y] + 1);
+    let from = all ? 0 : firsts[y],
+      x = from,
+      sum = 0;
+    // The cell after the row, which none of its pixels has, ends the last stretch.
+    if (x < end) marks[start + stride - 1] = 1;
+    while (x < end) {
+      const isTouched = marks[start + x] === 1,
+        next = isTouched ? x + 1 : Math.min(end, marks.indexOf(1, start + x) - start);
+      if (isTouched) sum += cells[start + x];
+      const total = sum < 0 ? -sum : sum,
+        share = evenOdd ? Math.abs(total - 2 * Math.round(total / 2)) : total > 1 ? 1 : total;
+      if (next - x < LONG || all || (share > 0.001 && share < 0.999)) cover.fill(share, x - from, next - from);
+      else {
+        if (x > from) row(y + top, left + from, left + x, cover);
+        if (share >= 0.999) row(y + top, left + x, left + next);
+        from = next;
+      }
+      x = next;
     }
-    if (firsts[y] < stride) cells.fill(0, start + firsts[y], start + stride);
-    if (all) row(y + top, left, right, cover);
-    else if (last > from) row(y + top, left + from, left + last, cover);
+    if (end > from) row(y + top, left + from, left + end, cover);
+    if (all || firsts[y] < stride) {
+      const touched = start + Math.min(firsts[y], stride - 1);
+      cells.fill(0, touched, start + stride);
+      marks.fill(0, touched, start + stride);
+    }
   }
 }
 
