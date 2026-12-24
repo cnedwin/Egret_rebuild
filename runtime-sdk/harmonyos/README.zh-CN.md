@@ -28,7 +28,7 @@ ohpm install --all
 hvigorw assembleHap --mode module -p product=default -p module=entry@default -p buildMode=debug --no-daemon
 ```
 
-用 `buildMode=debug` 构建的包会把游戏的 console 写进系统日志，标签是 `EgretGame`，用 `hdc shell hilog -T EgretGame` 查看。游戏没有因此停下的错误，例如某个标签画不出来，只在那里能看到。正式包不写这些内容。
+用 `buildMode=debug` 构建的包会把游戏的 console 写进系统日志，标签是 `EgretGame`，用 `hdc shell hilog -T EgretGame` 查看。游戏没有因此停下的错误，例如某个标签画不出来，只在那里能看到。每两秒还有一行，写明显示了多少帧，每一步的平均和最长耗时（游戏的定时器和脚本、图片上传、绘制、等待屏幕），以及画了多少次。正式包不写这些内容。
 
 正式签名使用自己的签名配置和 `-p buildMode=release`，安装与 App Pack 打包依赖适用的 SDK 及厂商工具。不要把签名凭据放进引擎仓库。
 
@@ -43,6 +43,15 @@ node build.mjs --hap --deveco 'C:/Program Files/Huawei/DevEco Studio' --signing-
 新工程没有产品签名。第一条命令会生成未签名 HAP。DevEco 26.0.1 自动签名可能仅将签名材料存入 `.sign/sign-config.json5`，尚未把该名称关联到默认产品。第二条命令将指定的现有鸿蒙本地配置关联到产品，生成 `entry-default-signed.hap`。当配置缺失、存在歧义或与既有选择冲突时，工具会报错。开发签名流程不等同于发行签名。使用应用所有者配置的正确签名和 `--build-mode release` 可构建发行模式应用。源码套件不需要签名文件及 IDE 元数据。[华为自动签名指南](https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-signing-auto/)
 
 便携游戏的 `project.json` 声明 `orientation: "landscape"` 或 `"portrait"` 后，生成的 EntryAbility 使用对应启动方向。省略该字段时由系统决定方向。[模块配置说明](https://developer.huawei.com/consumer/en/doc/HarmonyOS-Guides/module-configuration-file/)
+
+## 游戏脚本的运行速度
+
+鸿蒙默认不为应用的脚本提供即时编译。在 Mac 上，模板《灯湾夜市》的脚本没有即时编译时约慢五倍。在一台 Maleoon 910 手机上，Wing 的两款模板每帧有 18 到 27 毫秒是脚本，绘制约 1 毫秒。
+
+- 应用要获得即时编译，需要受限权限 `ohos.permission.kernel.ALLOW_EXECUTABLE_FORT_MEMORY`。请在 AppGallery Connect 提出申请，并说明用途。参见 OpenHarmony 的[申请 JIT 权限](https://gitcode.com/openharmony/docs/blob/master/en/application-dev/napi/jsvm-apply-jit-profile.md)（英文）。
+- 获批以后，用新的 profile 签名，并在导出工程的 `entry/src/main/module.json5` 里把这个权限加进 `requestPermissions`。没有获批就声明它的应用无法安装，所以导出时不会写上。设备开启安全护盾模式时，所有应用都没有即时编译。
+- 本工程没有在获得该权限的情况下运行过，它在手机上的效果没有测量。
+- 没有它时，请少用脚本绘制：移动、淡出形状，不要每帧重画；控制同时移动的节点数；每帧要改变许多节点的效果，改用着色器。
 
 ## 准备《灯影·闹天宫》2D 游戏
 

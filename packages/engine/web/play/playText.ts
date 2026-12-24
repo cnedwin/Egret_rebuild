@@ -586,8 +586,37 @@ export function createPlayTexts(context: PlayTextsContext): PlayTexts {
     // Snap only the atlas display, in device pixels, not the authored PlayText/layout position. Keep the transform
     // continuous in the world or under rotated/skewed parents. Reapply after scroll, layout or surface size changes.
     let laidOut: Size | undefined;
+    // The scale of the text on the stage and the place of its origin there, while nothing on the way turns it.
+    let scaleX = 1,
+      scaleY = 1,
+      originX = 0,
+      originY = 0;
+    // What the place of its picture was worked out from. While that is the same, so is the place.
+    let placed:
+      | {
+          readonly bounds: BrowserGameAtlasLabel['bounds'];
+          readonly scaleX: number;
+          readonly scaleY: number;
+          readonly originX: number;
+          readonly originY: number;
+          readonly width: number;
+          readonly height: number;
+        }
+      | undefined;
+    const isPlaced = (made: BrowserGameAtlasLabel): boolean =>
+      placed !== undefined &&
+      placed.originX === originX &&
+      placed.originY === originY &&
+      placed.scaleX === scaleX &&
+      placed.scaleY === scaleY &&
+      placed.bounds === made.bounds &&
+      placed.width === browser.frame.width &&
+      placed.height === browser.frame.height;
     const position = (made: BrowserGameAtlasLabel): void => {
-      const at = offset(laidOut ?? made.bounds);
+      const { bounds } = made,
+        { width, height } = browser.frame;
+      placed = alignRaster ? { bounds, scaleX, scaleY, originX, originY, width, height } : undefined;
+      const at = offset(laidOut ?? bounds);
       let x = at.x,
         y = at.y;
       if (alignRaster && made.display.numChildren > 0) {
@@ -595,8 +624,8 @@ export function createPlayTexts(context: PlayTextsContext): PlayTexts {
         const lx = x + picture.x,
           ly = y + picture.y;
         const global = node.localToGlobal(lx, ly);
-        const sx = Math.ceil(browser.frame.width * playDensity) / browser.frame.width;
-        const sy = Math.ceil(browser.frame.height * playDensity) / browser.frame.height;
+        const sx = Math.ceil(width * playDensity) / width;
+        const sy = Math.ceil(height * playDensity) / height;
         const ax = Math.round(global.x * sx) / sx,
           ay = Math.round(global.y * sy) / sy;
         if (Math.abs(ax - global.x) > 1e-8 || Math.abs(ay - global.y) > 1e-8) {
@@ -752,19 +781,25 @@ export function createPlayTexts(context: PlayTextsContext): PlayTexts {
       let shown = true,
         onStage = false,
         inUi = false,
-        axisAligned = true;
+        axisAligned = true,
+        wide = 1,
+        high = 1,
+        x = 0,
+        y = 0;
       for (let current: DisplayObject | undefined = node; current !== undefined; current = current.parent) {
         if (!current.visible || current.alpha === 0) shown = false;
         if (current === ui || current === glass || current === cover) inUi = true;
-        if (
-          axisAligned &&
-          (current.rotation % 360 !== 0 ||
-            current.skewX !== 0 ||
-            current.skewY !== 0 ||
-            current.scaleX === 0 ||
-            current.scaleY === 0)
-        )
-          axisAligned = false;
+        if (axisAligned) {
+          const { scaleX: across, scaleY: down } = current;
+          if (current.rotation % 360 !== 0 || current.skewX !== 0 || current.skewY !== 0 || across === 0 || down === 0)
+            axisAligned = false;
+          else {
+            x = (x - current.anchorOffsetX) * across + current.x;
+            y = (y - current.anchorOffsetY) * down + current.y;
+            wide *= across;
+            high *= down;
+          }
+        }
         if (current === stage) {
           onStage = true;
           break;
@@ -772,6 +807,10 @@ export function createPlayTexts(context: PlayTextsContext): PlayTexts {
       }
       wasAligned = alignRaster;
       alignRaster = inUi && axisAligned;
+      scaleX = wide;
+      scaleY = high;
+      originX = x;
+      originY = y;
       if (onStage) onceOnStage = true;
       // A text made off the stage is being built to be put on it, and is drawn as a hidden one is.
       return onStage ? (shown ? 'shown' : 'hidden') : onceOnStage ? 'off' : 'hidden';
@@ -795,7 +834,12 @@ export function createPlayTexts(context: PlayTextsContext): PlayTexts {
         }
         if (next) settle();
       }
-      if (next && label !== undefined && label.display.visible && (alignRaster || wasAligned !== alignRaster))
+      if (
+        next &&
+        label !== undefined &&
+        label.display.visible &&
+        (alignRaster ? !isPlaced(label) : wasAligned !== alignRaster)
+      )
         position(label);
     };
     /** One text looked at alone: a hidden one keeps what the frame's last look decided for it. */

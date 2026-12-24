@@ -138,6 +138,29 @@ test('a lost device compiles its programs again, and prepare waits across the lo
   programs.close();
 });
 
+test('what a device that is gone answers late takes nothing from the next one', async () => {
+  const one = shader('one', { usesScreen: true }),
+    programs = new WebGPUShaderPrograms2D({}, true, () => 0),
+    slow = device();
+  let answer;
+  slow.pipeline = () => new Promise(resolve => (answer = resolve));
+  programs.attach(slow);
+  programs.admit(one, DRAW);
+  await settle();
+  programs.detach(true);
+  // Gone again before it was there, and then there.
+  programs.detach(true);
+  programs.attach(device());
+  await settle();
+  const { copy } = programs;
+  assert.ok(copy !== undefined && programs.admit(one, DRAW));
+  answer({});
+  await settle();
+  assert.equal(programs.copy, copy);
+  assert.equal(programs.admit(one, DRAW), true);
+  programs.close();
+});
+
 test('a shader whose first frame loses the device is off; the others go on', async () => {
   const good = shader('good'),
     bad = shader('bad'),

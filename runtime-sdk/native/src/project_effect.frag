@@ -22,9 +22,24 @@ uniform bool inner;
 uniform bool knockout;
 layout(location=0) out vec4 pixel;
 
-vec4 readOrZero(highp sampler2D image, ivec2 at, ivec2 size) {
-    if (any(lessThan(at, ivec2(0))) || any(greaterThanEqual(at, size))) return vec4(0);
-    return texelFetch(image, at, 0);
+// Which of the texels -radius to radius from one along an axis lie on the image: outside of it all is clear.
+ivec2 within(ivec2 at, ivec2 size, ivec2 axis) {
+    ivec2 across = axis.yx;
+    int line = at.x*across.x+at.y*across.y;
+    if (line < 0 || line >= size.x*across.x+size.y*across.y) return ivec2(1,0);
+    int place = at.x*axis.x+at.y*axis.y, count = size.x*axis.x+size.y*axis.y;
+    return ivec2(max(-radius,-place), min(radius,count-1-place));
+}
+// Between two texels the card gives the mean of both, so that one read does for two. The sampler is smooth for this.
+vec4 sumAxis(highp sampler2D image, ivec2 at, ivec2 size, ivec2 axis) {
+    ivec2 range = within(at, size, axis);
+    vec2 texel = 1.0/vec2(size), from = (vec2(at)+0.5)*texel, along = vec2(axis)*texel;
+    vec4 sum = vec4(0);
+    int i = range.x;
+    for (; i<range.y; i+=2) sum += textureLod(image, from+along*(float(i)+0.5), 0.0);
+    sum *= 2.0;
+    if (i==range.y) sum += texelFetch(image, at+axis*i, 0);
+    return sum;
 }
 
 vec3 encode(vec3 c) {
@@ -35,21 +50,17 @@ vec3 decode(vec3 c) {
 }
 
 float spreadAxis(highp sampler2D image, ivec2 at, ivec2 size, ivec2 axis) {
-    float sum = 0.0;
-    for (int i=-radius; i<=radius; ++i) {
-        float a = readOrZero(image, at+axis*i, size).a;
-        sum = outline ? max(sum,a) : sum+a;
-    }
-    return outline ? sum : sum/float(radius*2+1);
+    if (!outline) return sumAxis(image, at, size, axis).a/float(radius*2+1);
+    ivec2 range = within(at, size, axis);
+    float most = 0.0;
+    for (int i=range.x; i<=range.y; ++i) most = max(most, texelFetch(image, at+axis*i, 0).a);
+    return most;
 }
 
 void main() {
     ivec2 at = ivec2(gl_FragCoord.xy), size = textureSize(content,0);
     if (operation < 2) {
-        ivec2 axis = operation==0 ? ivec2(1,0) : ivec2(0,1);
-        vec4 sum = vec4(0);
-        for (int i=-radius; i<=radius; ++i) sum += readOrZero(content, at+axis*i, size);
-        pixel = sum/float(radius*2+1);
+        pixel = sumAxis(content, at, size, operation==0 ? ivec2(1,0) : ivec2(0,1))/float(radius*2+1);
         return;
     }
     if (operation == 2) {

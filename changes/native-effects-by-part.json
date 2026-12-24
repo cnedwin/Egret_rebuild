@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "en": {
+    "title": "Blurs and glows cost less on Android and HarmonyOS",
+    "body": "The OpenGL ES player ran every pass of an effect group for the whole screen, whatever the group held, and read each texel of a blur by itself. It now runs them for the part that the group and its glow reach, and reads two texels at once. On a Mac, with a screen of 2844 by 1260 pixels, a frame with one glowing card went from 1.9 to 0.8 ms and one with a blurred background, a glowing card and three grey icons from 4.4 to 2.8 ms. In 900 frames of random groups no colour moved by more than 2 levels, and 886 are the same byte for byte."
+  },
+  "zh": {
+    "title": "安卓和鸿蒙上的模糊与发光更省",
+    "body": "OpenGL ES 播放器以前不管特效组里有多少东西，每一步都按整屏处理，模糊也是一个点一个点地读。现在只处理这个组和它的光晕够得到的部分，并且一次读两个点。在 Mac 上用 2844×1260 的画面测量：一张发光的卡片从每帧 1.9 毫秒降到 0.8 毫秒；模糊的背景加一张发光的卡片和三个变灰的图标，从 4.4 毫秒降到 2.8 毫秒。比较了 900 个随机拼出的特效画面，颜色最多差 2 级，其中 886 个逐字节相同。"
+  }
+}

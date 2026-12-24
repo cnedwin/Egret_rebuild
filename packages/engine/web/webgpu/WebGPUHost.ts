@@ -96,7 +96,8 @@ import {
   MAX_LAYER_HANDLES,
   readSharedLayerEffect2D,
   readSharedLayerPlacement2D,
-  sharedLayerBakeRefusal2D
+  sharedLayerBakeRefusal2D,
+  writeWithAllShaders
 } from '../shared/sharedLayers2D.js';
 import type { SharedLayerRead2D } from '../shared/sharedLayers2D.js';
 import { SharedLayerLedger2D } from '../shared/sharedLayerLedger2D.js';
@@ -970,21 +971,32 @@ class WebGPUHostImplementation {
       if (this.closing) return;
       await this.loadShaders();
     }
+    // A Host that has failed or was stopped compiles nothing any more, so nothing is to wait for it.
+    if (this.state === 'failed' || this.state === 'stopped') return;
     await this.shaders?.prepare(shaders, frame);
   }
   private async updateLayer(slot: LayerSlot, frame: SharedRenderFrame2D): Promise<void> {
     // A layer is drawn once: it waits for the shaders it is to be drawn with.
     const shaders = this.state === 'active' ? readOwnedSharedFrame(frame)?.shaders : undefined;
     if (shaders !== undefined) await this.prepareShaders(shaders, frame);
-    return this.layers.write(slot, {
-      disposed: () => error('WEBGPU_LAYER_DISPOSED'),
-      admit: () => {
-        this.active();
-        if (this.busy) throw error('WEBGPU_REENTRANT');
-      },
-      pending: () => error('WEBGPU_LAYER_PENDING'),
-      render: write => this.renderSharedOwnedFrame(frame, undefined, { write })
-    });
+    const write = (): Promise<void> =>
+      this.layers.write(slot, {
+        disposed: () => error('WEBGPU_LAYER_DISPOSED'),
+        admit: () => {
+          this.active();
+          if (this.busy) throw error('WEBGPU_REENTRANT');
+        },
+        pending: () => error('WEBGPU_LAYER_PENDING'),
+        render: write => this.renderSharedOwnedFrame(frame, undefined, { write })
+      });
+    return shaders === undefined
+      ? write()
+      : writeWithAllShaders({
+          write,
+          heldBack: () => this.shaders?.heldBack ?? 0,
+          wait: () => new Promise(resolve => this.setTimeout(resolve, 16)),
+          notReady: () => error('WEBGPU_LAYER_NOT_READY')
+        });
   }
   private disposeLayer(handle: SharedWebGPULayer2D, slot: LayerSlot): void {
     if (!this.layers.retire(handle, slot, () => error('WEBGPU_LAYER_DISPOSED'))) return;

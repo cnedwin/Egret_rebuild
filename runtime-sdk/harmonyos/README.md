@@ -28,7 +28,7 @@ ohpm install --all
 hvigorw assembleHap --mode module -p product=default -p module=entry@default -p buildMode=debug --no-daemon
 ```
 
-A package built with `buildMode=debug` writes the console of the game to the log of the system, under the tag `EgretGame`: `hdc shell hilog -T EgretGame` shows it. An error that the game survives, such as a label that could not be drawn, is told there and nowhere else. A release package writes none of it.
+A package built with `buildMode=debug` writes the console of the game to the log of the system, under the tag `EgretGame`: `hdc shell hilog -T EgretGame` shows it. An error that the game survives, such as a label that could not be drawn, is told there and nowhere else. Every two seconds a line says how many frames were shown, the mean and the longest time of each step of them, from the timers and the script of the game to the drawing and the wait for the screen, and how much they drew. A release package writes none of it.
 
 A signed release must be built with your signing configuration and `-p buildMode=release`; installation and App Pack packaging depend on the applicable SDK and vendor tools. No credentials belong in the engine repository.
 
@@ -43,6 +43,15 @@ node build.mjs --hap --deveco 'C:/Program Files/Huawei/DevEco Studio' --signing-
 A new project has no product signature. The first command produces an unsigned HAP. DevEco 26.0.1 may store automatic signing material in `.sign/sign-config.json5` without linking that name to the default product. The second command binds the named existing local HarmonyOS configuration to the product, then builds `entry-default-signed.hap`. It refuses ambiguous or missing configurations and preserves an existing different selection. This development procedure does not grant a release signature. Use `--build-mode release` with the appropriate owner-provisioned signer for a release-mode build. No signing files or IDE metadata are required by the redistributable source kit. [Official signing instructions](https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-signing-auto/)
 
 When the portable game's `project.json` declares `orientation: "landscape"` or `"portrait"`, its generated EntryAbility manifest uses that startup direction. With no orientation, the system retains its default behavior. [Module configuration](https://developer.huawei.com/consumer/en/doc/HarmonyOS-Guides/module-configuration-file/)
+
+## How fast the scripts of a game run
+
+HarmonyOS runs the scripts of an app without a just-in-time compiler. On a Mac the scripts of the template Lantern Bay Market took about five times as long without one. On a phone with a Maleoon 910, 18 to 27 ms of a frame were scripts in two templates of Wing, and about 1 ms was drawing.
+
+- An app gets the compiler with the restricted permission `ohos.permission.kernel.ALLOW_EXECUTABLE_FORT_MEMORY`. Apply for it in AppGallery Connect and say what the app needs it for. See [Applying for the JIT permission](https://gitcode.com/openharmony/docs/blob/master/en/application-dev/napi/jsvm-apply-jit-profile.md) of OpenHarmony.
+- Once it is granted, sign with the new profile and add the permission to `requestPermissions` in `entry/src/main/module.json5` of the exported project. An app that names it without the grant cannot be installed, so an export does not name it. A device in Secure Shield mode has the compiler off for every app.
+- This project was not run with the permission. Its effect on a phone is not measured.
+- Without it, draw less with scripts: move and fade shapes instead of drawing them anew, keep the count of moving nodes down, and use shaders for effects that would change many nodes in every frame.
 
 ## Prepare the Lantern Shadows 2D game
 

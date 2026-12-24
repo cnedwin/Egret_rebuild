@@ -31,10 +31,13 @@ export async function readProject(project, ios = false) {
   }
   const {dynamicViewport}=desc;
   if (dynamicViewport !== undefined && typeof dynamicViewport !== 'boolean') throw Error('Expected dynamicViewport boolean');
+  const {shadersTranslated}=desc;
+  if (shadersTranslated !== undefined && typeof shadersTranslated !== 'boolean') throw Error('Expected shadersTranslated boolean');
   const capabilities = readNativeCapabilityRequirements(desc.nativeCapabilities);
   const nativeFrameRate=readNativeFrameRate(desc.nativeFrameRate);
   return {entry,assets,orientation,
     ...(dynamicViewport!==undefined && {dynamicViewport}),
+    ...(shadersTranslated!==undefined && {shadersTranslated}),
     ...(ios && desc.nativeModels!==undefined && {nativeModels:models}),
     ...(desc.nativeMetal!==undefined && {nativeMetal:desc.nativeMetal}),
     ...(nativeFrameRate!==undefined && {nativeFrameRate}),

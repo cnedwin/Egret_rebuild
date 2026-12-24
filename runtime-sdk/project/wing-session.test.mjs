@@ -9,7 +9,7 @@ import {wingCapabilities} from './wing-profile.mjs';
 import {createNativeAudio} from './native-audio.mjs';
 import {wingHost} from './wing-assets.mjs';
 import {createPlayerAssets} from './player-text-assets.mjs';
-import {design,encode,fixture} from './wing-session.fixture.mjs';
+import {design,draws,encode,fixture,renderer} from './wing-session.fixture.mjs';
 
 test('native glyph counters share an outlined atlas, respect scope cleanup and reject invalid pages',async()=>{
   const {open,host} = fixture('2d',async({play,egret:{createBitmapText}})=>{
@@ -774,4 +774,34 @@ test('a game reaches the network of a player that reports one, and none of a pla
       assert.equal(services.network,reported?network:undefined);
     } finally {await game.close();}
   }
+});
+
+test('the interface of a game is described when that is read, and not with every frame',async()=>{
+  let tree, described = 0, taps = 0, name = 'Start';
+  const {host,open,elapse} = fixture('2d',async({play,egret})=>{
+    tree = egret.createUiSemantics();
+    tree.add({id:'start',role:'button',describe:()=>{described++;return {name,bounds:{x:0,y:0,width:10,height:10}};},onActivate:()=>{taps++;}});
+    await play({...design,semantics:tree,setup() {}});
+  });
+  draws(host);
+  const session = await open();
+  try {
+    const frame = tick => {elapse(20);encode(session,tick,renderer);};
+    frame(1);
+    assert.equal(described,1);
+    for (let tick=2;tick<=60;tick++) frame(tick);
+    assert.equal(described,1);
+    name = 'Go on';
+    frame(61);
+    assert.equal(described,2,'once a second for what observes it');
+    name = 'Again';
+    frame(62);
+    assert.deepEqual([tree.snapshot.nodes.map(node=>node.name),described],[['Again'],3]);
+    assert.equal(tree.snapshot.nodes.length,1);
+    assert.equal(described,3,'what was read is not made again before the next frame');
+    tree.perform('start','activate');
+    assert.equal(taps,1);
+    name = 'Last';
+    assert.equal(tree.publish().nodes[0].name,'Last','a game that publishes its tree gets it as it is now');
+  } finally { await session.close(); }
 });

@@ -5,7 +5,7 @@ import {copyImageData2DPixels,createImageData2D} from '@egret/engine';
 import {design,draws,encode,fixture,renderer} from './wing-session.fixture.mjs';
 import {toCode,toLight} from './wing-glow.mjs';
 import {wingBakes} from './wing-bake.mjs';
-import {wingPacket} from './wing-packet.mjs';
+import {BYTES,cornersOf,sizeOf,wingPacket} from './wing-packet.mjs';
 
 const EDGE = 1024;
 const near = (a,b,much=1e-6,message) => assert.ok(Math.abs(a-b)<=much,`${message ?? ''} ${a} is not near ${b}`);
@@ -247,6 +247,23 @@ test('shapes have room for their pictures also where the game has loaded as many
   assert.ok(held()<=64);
 });
 
+test('a frame that is too large is drawn at once where nothing is left of the last one, as in another scene',async()=>{
+  await using view = await open(()=>{},{},{assets:{'assets/a.png':'a'}});
+  view.host.images.decode = async()=>createImageData2D({width:4,height:4,pixels:new Uint8Array(64).fill(255)});
+  const {game,egret,sheet} = view, lease = await game.browser.loadTexture('assets/a.png'), old = new egret.Bitmap(lease);
+  sheet.addChild(old);
+  assert.equal(count(view.frame(),'image'),1);
+  // The picture goes with its scene, and no frame had the shapes of the next one before.
+  sheet.removeChild(old);
+  old.dispose();
+  lease.release();
+  field(view);
+  const frame = view.frame();
+  assert.equal(draw(frame).length,many);
+  assert.ok(count(frame,'image')>many/4);
+  assert.deepEqual([view.warnings,game.browser.getFrameUsage().refusedFrames],[[],0]);
+});
+
 test('shapes beside the stage or outside their clip take nothing, and what blurs into it stays',async()=>{
   await using view = await open(shown=>{
     field(shown).forEach((node,i)=>{ if (i>=30) node.x += 1000; });
@@ -320,26 +337,102 @@ test('the opacity of a soft shape is made for the light of a player once, with a
   }
 });
 
-test('a frame that nothing makes small enough waits once and is then refused',()=>{
+test('a frame that nothing makes small enough waits once and then goes without as few shapes as it takes',()=>{
   const color = [...lights(200,100,50),1], ring = Array.from({length:30},(_,i)=>[8+7*Math.cos(i*Math.PI/15),8+7*Math.sin(i*Math.PI/15),...color]);
   const disc = () => meshOf(ring,ring.slice(2).flatMap((_,i)=>[0,i+1,i+2])), anew = () => frameOf(Array.from({length:600},()=>({mesh:disc()})));
-  const frame = anew();
-  const error = {code:'FRAME_BUDGET_EXCEEDED'};
+  // Its colour is told once for all corners, in 28 bytes instead of 16 for each.
+  const frame = anew(), one = 52+28+cornersOf(frame.geometries[0])-16*30;
+  // What is drawn of a frame fills the packet but for less than a shape, in the order of the frame.
+  const isAsLargeAsItFits = shown => {
+    const {bytes} = sizeOf(shown), places = shown.commands.map(command=>command.ordinal);
+    assert.ok(bytes<=BYTES&&bytes>BYTES-one,`${bytes}`);
+    assert.deepEqual(places,[...places].sort((a,b)=>a-b));
+  };
   // No room in the player, no page of it that is free, and shapes that are other ones in every frame.
   for (const [hasRoom,given] of [[false,{}],[true,undefined]]) {
-    const fit = wingPacket(wingBakes({density:1,hasRoom:()=>hasRoom,publish:()=>given}),true);
+    const told = [], fit = wingPacket(wingBakes({density:1,hasRoom:()=>hasRoom,publish:()=>given}),true,(count,{draws})=>told.push([count,draws]));
     assert.ok(fit(frame)===undefined);
-    for (let i=0;i<3;i++) assert.throws(()=>fit(frame),error);
+    assert.deepEqual(told,[]);
+    const [shown,again] = [fit(frame),fit(frame)];
+    isAsLargeAsItFits(shown);
+    assert.deepEqual(again.commands,shown.commands,'the same frame goes without the same shapes');
+    assert.deepEqual(told,Array(2).fill([600-shown.commands.length,600]));
   }
   const images = [], fit = wingPacket(wingBakes({density:1,hasRoom:()=>true,publish(image){images.push(image);return {release(){}};}}),true);
   assert.ok(fit(anew())===undefined);
-  assert.throws(()=>fit(anew()),error);
+  // A game that has other shapes in every frame is not held up any more.
+  for (let i=0;i<3;i++) isAsLargeAsItFits(fit(anew()));
   assert.equal(images.length,0);
   // The same one twice is what it takes.
   const next = anew();
-  assert.ok(fit(next)===undefined);
+  isAsLargeAsItFits(fit(next));
   assert.equal(fit(next).commands.length,600);
   assert.equal(images.length,1);
+});
+
+test('a frame that has nothing to show in its place does not wait, and shapes that no frame had before are pictures at once',()=>{
+  const color = [...lights(200,100,50),1], ring = Array.from({length:30},(_,i)=>[8+7*Math.cos(i*Math.PI/15),8+7*Math.sin(i*Math.PI/15),...color]);
+  const anew = () => frameOf(Array.from({length:600},()=>({mesh:meshOf(ring,ring.slice(2).flatMap((_,i)=>[0,i+1,i+2]))})));
+  const images = [], less = [], bakes = wingBakes({density:1,hasRoom:()=>true,publish(image){images.push(image);return {release(){}};}});
+  const fit = wingPacket(bakes,true,count=>less.push(count));
+  for (const frame of [anew(),anew()]) {
+    const shown = fit(frame,false);
+    assert.equal(shown.commands.length,600);
+    assert.ok(shown.commands.some(({kind})=>kind==='image'));
+  }
+  assert.ok(images.length>0);
+  assert.deepEqual(less,[]);
+});
+
+test('a frame of too many draws goes without the smallest on the stage, and one of too many turned clips without the rarest',()=>{
+  const color = [...lights(200,100,50),1], box = meshOf([[0,0,...color],[9,0,...color],[9,9,...color],[0,9,...color]],[0,1,2,0,2,3]);
+  const fit = wingPacket(wingBakes({density:1,hasRoom:()=>false,publish:()=>undefined}),true);
+  /** A frame of pictures, each of a thousand with a smaller one among them, which is smaller the later it comes. */
+  const crowd = (count,change={}) => {
+    const frame = frameOf([]);
+    frame.commands = Array.from({length:count},(_,i)=>{
+      const size = i%1000===7 ? 3-i/4000 : 9;
+      return {kind:'image',ordinal:i,materialIndex:0,regionIndex:0,opacity:1,clips:[],rect:{x:0,y:0,width:size,height:size},matrix:{a:1,b:0,c:0,d:1,tx:i%300,ty:0}};
+    });
+    return {...frame,...change};
+  };
+  const without = (frame,shown) => frame.commands.map(({ordinal})=>ordinal).filter(ordinal=>!shown.commands.some(command=>command.ordinal===ordinal));
+  const many = crowd(4099), shown = fit(many,false);
+  assert.equal(shown.commands.length,4096);
+  assert.deepEqual(without(many,shown),[2007,3007,4007]);
+  // Pictures that are tinted and turned in their page are more than a packet, also without any shape.
+  const plain = many.materials[0], tinted = crowd(4096,{materials:[{...plain,light:[.5,1,1,1]}],regions:[{...many.regions[0],quarterTurn:1}]});
+  const less = fit(tinted,false), {bytes} = sizeOf(less);
+  assert.ok(bytes<=BYTES&&bytes>BYTES-116,`${bytes}`);
+  assert.deepEqual([7,1007,2007,3007,4007].filter(i=>!without(tinted,less).includes(i)),[],'the smallest go first');
+  const frame = frameOf(Array.from({length:300},()=>({mesh:box}))), stacks = [];
+  // Each two of the first two hundred have their clips together, and each of the last hundred has its own.
+  frame.commands.forEach((command,i)=>{
+    const stack = i<200 ? i>>1 : i;
+    command.clips = stacks[stack] ??= [{matrix:{a:.6,b:.8,c:-.8,d:.6,tx:100+stack,ty:20},rect:{x:-300,y:-300,width:600,height:600}}];
+  });
+  const turned = fit(frame,false);
+  assert.equal(sizeOf(turned).turned,128);
+  assert.deepEqual(turned.commands.map(({ordinal})=>ordinal),Array.from({length:228},(_,i)=>i));
+});
+
+test('a shape at rest is painted once more at its own size, also while another one goes on growing',()=>{
+  const color = [...lights(200,100,50),1], box = () => meshOf([[0,0,...color],[20,0,...color],[20,20,...color],[0,20,...color]],[0,1,2,0,2,3]);
+  const [still,growing] = [box(),box()], images = [];
+  const bakes = wingBakes({density:1,hasRoom:()=>true,publish(image){images.push(image);return {release(){}};}});
+  let widths;
+  for (let i=0;i<120;i++) {
+    const size = .7+i/400, frame = frameOf([{mesh:still,matrix:{a:.8,d:.8}},{mesh:growing,matrix:{a:size,d:size,tx:100}}]);
+    bakes.look(frame);
+    const shapes = bakes.shapesOf(frame,()=>1000);
+    bakes.refresh(shapes);
+    if (i===1) assert.equal(bakes.paint(shapes,1e9),true);
+    const {commands,regions} = bakes.drawn(frame);
+    widths = commands.map(({regionIndex})=>regions[regionIndex].packed.width);
+  }
+  assert.equal(images.length,2);
+  // The one that grows has the size of the drawing.
+  assert.deepEqual(widths,[18,22]);
 });
 
 test('pages that are full of what is gone make room for what is there',()=>{

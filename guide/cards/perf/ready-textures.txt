@@ -19,7 +19,7 @@ const map = await game.browser.createWritableTexture(256, 256); // a lease; map.
 map.value.write({ x: 32, y: 0, width: 16, height: 16 }, pixels); // 16 * 16 * 4 bytes, straight RGBA
 ```
 
-- `BrowserGame.prepareTextures(textures, { mipmaps })` sends pictures between frames, so the first frame that draws them sends nothing. It gives `false` when one does not fit beside what is in use. Pass `mipmaps: true` for pictures drawn with smaller copies. Loaded pictures are sent ahead without it too, where there is room to spare.
+- `BrowserGame.prepareTextures(textures, { mipmaps })` sends pictures between frames, so the first frame that draws them sends nothing. It gives `false` when one does not fit beside what is in use. Pass `mipmaps: true` for pictures drawn with smaller copies. A shader's extra picture of `kind: 'data'` is sent by the first frame all the same. Loaded pictures are sent ahead without it too, where there is room to spare.
 - A frame with more than 64 MiB of pictures not yet sent waits up to 250 ms: the last frame stays and `game.drawFrame()` gives `undefined`. That is not an error. Prepare the scene and there is no wait.
 - `BrowserGame.createWritableTexture(width, height)` gives a lease of a `WritableTexture`. Keep one for a minimap or a drawing and write what changed; do not make a texture each frame. A static layer does not follow writes.
 

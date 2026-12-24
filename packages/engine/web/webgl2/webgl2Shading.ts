@@ -165,6 +165,8 @@ const isOver = ({ x, y, width, height }: PreparedEffect2D['rect'], w: number, h:
 
 export class SharedWebGL2Shading {
   readonly #host: ShadingHost;
+  /** Draws made without a shader that is fine but waits to be tried, all told. */
+  public heldBack = 0;
   readonly #entries = new Map<string, ShaderEntry>();
   #native: GLNativeSession | undefined;
   #queue: Variant[] = [];
@@ -333,7 +335,10 @@ export class SharedWebGL2Shading {
     }
     // After a loss the sources it may be due to are tried one at a time, to know which it is.
     if (entry.strikes === 0 || entry.finished !== undefined) return true;
-    if (this.#sent.some(({ variant }) => variant !== undefined && variant.jams > 0)) return false;
+    if (this.#sent.some(({ variant }) => variant !== undefined && variant.jams > 0)) {
+      this.heldBack++;
+      return false;
+    }
     const trial = this.#trial;
     if (
       trial === undefined ||
@@ -342,6 +347,7 @@ export class SharedWebGL2Shading {
       trial.used < this.#frame - 1
     )
       this.#trial = entry;
+    if (this.#trial !== entry) this.heldBack++;
     return this.#trial === entry;
   }
   /**
@@ -372,7 +378,8 @@ export class SharedWebGL2Shading {
         ({ finding, variants }) => finding === undefined && [...variants.values()].some(v => v.state !== 'ready')
       )
     ) {
-      if (this.#queue.length === 0 && !this.#running) break;
+      // Nothing waits for what the driver still has once the Host has ended.
+      if (this.#ended || (this.#queue.length === 0 && !this.#running)) break;
       await new Promise<void>(done => this.#waiters.push(done));
     }
     this.#asked--;
@@ -506,7 +513,12 @@ export class SharedWebGL2Shading {
       left = this.#host.now();
     }
     while (this.#ended && native?.parallelPrograms && !native.invalidated && this.#native === native) {
-      this.#sent = this.#sent.filter(one => !this.#isBuilt(native, one));
+      try {
+        this.#sent = this.#sent.filter(one => !this.#isBuilt(native, one));
+      } catch {
+        // The Host waited long enough and has let go of the context.
+        this.#sent = [];
+      }
       if (this.#sent.length === 0) break;
       await this.#turn(8);
     }

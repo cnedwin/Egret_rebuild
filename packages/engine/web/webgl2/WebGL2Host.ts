@@ -149,6 +149,7 @@ import {
 import {
   MAX_LAYER_HANDLES,
   sharedLayerBakeRefusal2D,
+  writeWithAllShaders,
   createWebGL2LayerProgram,
   webGL2LayerProgramSources,
   readWebGL2LayerEffect,
@@ -1226,7 +1227,14 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     const shaders = readOwnedSharedFrame(frame)?.shaders;
     return shaders === undefined
       ? this.writeLayer(slot, frame)
-      : this.prepareShaders(shaders, frame).then(() => this.writeLayer(slot, frame));
+      : this.prepareShaders(shaders, frame).then(() =>
+          writeWithAllShaders({
+            write: () => this.writeLayer(slot, frame),
+            heldBack: () => this.shading?.heldBack ?? 0,
+            wait: () => new Promise(resolve => schedule(resolve, 16)),
+            notReady: () => glFailure('WEBGL2_LAYER_NOT_READY')
+          })
+        );
   }
   private writeLayer(slot: LayerSlot, frame: SharedRenderFrame2D): Promise<void> {
     return this.layers.write(slot, {
@@ -2276,8 +2284,10 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     const pages = this.residency.shrink(call !== 'hidden');
     this.resourceTotal('readyCapacityEvictions', pages.length);
     this.deletePages(native, pages);
-    if (call !== 'moderate')
+    if (call !== 'moderate') {
       for (const handle of this.pool.detachIdleForClose()) this.disposeHandle(handle, native, this.pool);
+      this.shading?.releaseScreens();
+    }
     this.sampleResourceImages();
   }
   /**

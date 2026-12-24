@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
+#include "FrameTimes.h"
 #include "JsScene.h"
 #include "egret_runtime.h"
 #include <EGL/egl.h>
@@ -52,6 +53,8 @@ private:
     EGLContext context_ = EGL_NO_CONTEXT;
     EGLSurface surface_ = EGL_NO_SURFACE;
     EgretRenderer* renderer_ = nullptr;
+    // What a package for tests says of its frames.
+    FrameTimes<> times_;
     void CheckThread() const;
     int32_t ApplyPage(uint32_t slot, uint32_t w, uint32_t h, const uint8_t* data, size_t bytes, bool color, bool linear,bool compressed);
     JsScene::ApplyPage PageWriter();

@@ -10,7 +10,7 @@ use crate::project_layers::PhysicalPlacement;
 
 #[path = "project_effects.rs"]
 mod effects;
-use effects::Effects;
+use effects::{Effects, Part};
 #[path = "project_affine_gles.rs"]
 mod affine;
 use affine::AffineUniforms;
@@ -289,7 +289,7 @@ impl ProjectPipeline {
     pub(crate) fn accepted_world_size(&self) -> [u32;2] { self.accepted_world_size }
 
     pub(crate) unsafe fn render(&mut self, header: &Header, physical: [u32; 2], vao: u32,
-                                pages: &[u32; PAGE_SLOTS], world_pages: &[u32; PAGE_SLOTS], data_pages: &[u32; PAGE_SLOTS], batches: &[Batch], world: Option<&WorldFrame<'_>>,
+                                pages: &[u32; PAGE_SLOTS], world_pages: &[u32; PAGE_SLOTS], data_pages: &[u32; PAGE_SLOTS], batches: &[Batch], (vertices, indices): (&[crate::frame::Vertex], &[u32]), world: Option<&WorldFrame<'_>>,
                                 mut pending: PendingMeshes, instance_rows:BTreeMap<u32,InstanceRows>, environment:u32,bake_target:Option<u32>,
                                 retained:Option<(&mut LayerGpu,&[PhysicalPlacement])>,coded:bool,opaque:&[bool;PAGE_SLOTS]) -> bool {
         let mut pending_instances=PendingInstances::default();
@@ -417,6 +417,8 @@ impl ProjectPipeline {
         let mut last_policy = None;
         glEnable(SCISSOR_TEST);
         let mut depth=0usize;
+        // What every open group has drawn so far, the innermost last.
+        let mut parts:Vec<Part>=Vec::new();
         let around=header.shaders.as_ref().map(|frame|Surroundings{frame,header,physical,pages,opaque});
         // A draw or a filter with a custom shader has left its own program and vertices bound.
         let mut is_left=false;
@@ -425,6 +427,7 @@ impl ProjectPipeline {
             if let Some(around)=around.as_ref().filter(|_|bound.is_some()&&batch.shader.is_none()){self.shaders.leave(around,&mut bound);}
             if batch.policy==crate::frame::EFFECT_ENTER {
                 self.effects.enter(depth);
+                parts.push(Part::NONE);
                 depth+=1;
                 continue;
             }
@@ -432,6 +435,7 @@ impl ProjectPipeline {
                 depth-=1;
                 let group=&header.effects[batch.first as usize];
                 let [_,_,w,h]=crate::frame::scissor(group.clip,header.size,physical);
+                let mut part=parts.pop().unwrap_or(Part::NONE);
                 if let Some(around)=&around{
                     // What a filter reads behind its group is what lies there by now. The copy is made for draws after it too.
                     let behind=if depth==0{self.target}else{self.effects.framebuffer(depth-1)};
@@ -439,10 +443,15 @@ impl ProjectPipeline {
                         if shader.copies!=0{self.shaders.copy_screen(behind);}
                         if w==0||h==0{continue;}
                         let (plane,into)=self.effects.planes(depth);
-                        if self.shaders.filter(around,shader,plane.texture,into.framebuffer,self.resolve_vao){self.effects.replace(depth);}
+                        if self.shaders.filter(around,shader,plane.texture,into.framebuffer,self.resolve_vao){
+                            self.effects.replace(depth);
+                            let [left,top,width,height]=shader.bounds;
+                            part=Part::around([[left,top],[left+width,top+height]].into_iter(),header.size,physical);
+                        }
                     }
                 }
-                self.effects.composite(group,depth,self.target,physical,header.size,self.resolve_vao,group.mask.map(|mask|pages[mask.page]),clip_rows(header,group.clip_id));
+                let drawn=self.effects.composite(group,depth,self.target,physical,header.size,self.resolve_vao,group.mask.map(|mask|pages[mask.page]),clip_rows(header,group.clip_id),part);
+                if let Some(outer)=parts.last_mut(){*outer=outer.join(drawn);}
                 glUseProgram(draw.name);
                 glBindVertexArray(vao);
                 last_policy=None;
@@ -456,12 +465,23 @@ impl ProjectPipeline {
                     self.shaders.copy_screen(if depth==0{self.target}else{self.effects.framebuffer(depth-1)});
                 }
                 if w==0||h==0{continue;}
+                // A function of the author may move the corners.
+                if let Some(part)=parts.last_mut(){*part=part.join(Part::of([x,y,w,h]));}
                 if !is_left||last_policy!=Some(batch.policy){blend(batch.policy);last_policy=Some(batch.policy);}
                 self.shaders.draw(around,batch,shader,[x,y,w,h],clip_rows(header,batch.clip_id),&mut bound);
                 is_left=true;
                 continue;
             }
             if w == 0 || h == 0 { continue; }
+            if let Some(part)=parts.last_mut() {
+                let range=batch.first as usize..(batch.first+batch.count) as usize;
+                let drawn=if batch.indexed {
+                    Part::around(indices[range].iter().map(|&i|vertices[i as usize].position),header.size,physical)
+                } else {
+                    Part::around(vertices[range].iter().map(|vertex|vertex.position),header.size,physical)
+                };
+                *part=part.join(drawn.within(Part::of([x,y,w,h])));
+            }
             if is_left{
                 glUseProgram(draw.name);
                 glBindVertexArray(vao);

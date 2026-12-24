@@ -217,6 +217,52 @@ const MOST_PIXELS = 5.5e6;
 /** How many dots a player shows of a unit of the stage at most: two, unless it says otherwise. */
 const densityOf = ({textDensity:given}) => typeof given === 'number' && Number.isFinite(given) && given >= 1 && given <= 4 ? given : 2;
 
+/** After how many frames the description of an interface is made where nothing reads it. */
+const DESCRIBED = 60;
+/**
+ * The trees that describe the interface of a game. A page gives them to a screen reader with every frame. No native
+ * player has one, and in a full interface this takes a fifth of the time of the scripts, so a tree is made here when it
+ * is read, and once a second for what observes it.
+ */
+function semanticsWhenRead() {
+  const behind = new WeakMap();
+  return {
+    createUiSemantics(options) {
+      const tree = semantics.createUiSemantics(options);
+      let isBehind = false;
+      function publish(...revision) {
+        isBehind = false;
+        return tree.publish(...revision);
+      }
+      const now = () => { if (isBehind) publish(); };
+      const read = Object.freeze({
+        get state() { return tree.state; },
+        get size() { return tree.size; },
+        get snapshot() {
+          now();
+          return tree.snapshot;
+        },
+        perform(...action) {
+          now();
+          return tree.perform(...action);
+        },
+        publish, add:tree.add, observe:tree.observe, onClose:tree.onClose, dispose:tree.dispose
+      });
+      behind.set(read, () => { isBehind = true; });
+      return read;
+    },
+    /** The tree as the frames of a game get it, which look at nothing that they publish. */
+    forFrames(tree) {
+      const fallBehind = behind.get(tree);
+      let turns = 0;
+      return fallBehind === undefined ? tree : Object.freeze(Object.create(tree, {publish:{value:(...revision) => {
+        if (turns++ % DESCRIBED === 0) tree.publish(...revision);
+        else fallBehind();
+      }}}));
+    }
+  };
+}
+
 async function run(host, services, {width,height,mode,background = 0,language,start, shaders}, world, frames, {readText,spare,...media}) {
   const spatial = mode === '3d';
   const hostPorts = {host};
@@ -364,11 +410,13 @@ async function run(host, services, {width,height,mode,background = 0,language,st
     }});
   }
 
+  const described = semanticsWhenRead();
   async function launch(kind, options, attached = false) {
     if (closed || requested) throw Error('Wing requires one game per native session');
     if (kind !== mode || options?.width !== width || options?.height !== height)
       throw Error('Wing game mode or dimensions differ from the native manifest');
     requested = true;
+    if (options.semantics) options = {...options, semantics:described.forFrames(options.semantics)};
     services.usePlayClock(spatial ? 0 : options.background);
     active = await (attached ? attachWorld(options) : spatial ? createPlay3DSession(options, startFlat, world.attach) : startFlat(options));
     if (closed) {
@@ -385,7 +433,7 @@ async function run(host, services, {width,height,mode,background = 0,language,st
     ...hover, ...layout, ...paragraph, ...particles, ...physics, ...resources, ...semantics, ...shaders, ...text, ...tilemap, ...ui, ...video,
     ...view, ...viewSession, ...(spatial && scene), ...helpers, ...wingPage({services,surface,ports:hostPorts,textInputs}),
     ...(desk && {createBrowserHoverInput:options => surfaceHoverInput(options,surface,report)}),
-    play, play3d, play3dAttached, createSkinUi:wingSkinUi({measureText,textInput:textInputs.create,readText,report}),
+    play, play3d, play3dAttached, createUiSemantics:described.createUiSemantics, createSkinUi:wingSkinUi({measureText,textInput:textInputs.create,readText,report}),
     loadTexture3D:media.loadTexture3D, loadGltfFromUrl3D:media.loadGltfFromUrl3D,
     browserSaveStorage:() => services.storage,
     reportMemoryPressure:level => { if (level === 'moderate' || level === 'critical') spare(level); }
