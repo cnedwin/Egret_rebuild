@@ -287,14 +287,35 @@ export function countContext(gl, tally = createTally()) {
   return tally;
 }
 
+/**
+ * Makes every program of a context new to the driver, which otherwise keeps those of earlier runs on the disk: a player
+ * who opens the game for the first time has none. `mark` changes the colors by less than a display can show.
+ */
+export function renewPrograms(gl, mark) {
+  const { shaderSource } = gl;
+  gl.shaderSource = (shader, source) => {
+    const [, out] = /\bout\s+(?:(?:low|medium|high)p\s+)?vec4\s+(\w+)/.exec(source) ?? [],
+      end = source.lastIndexOf('}'),
+      isFragment = gl.getShaderParameter(shader, gl.SHADER_TYPE) === gl.FRAGMENT_SHADER;
+    shaderSource.call(
+      gl,
+      shader,
+      isFragment && out !== undefined && end > 0
+        ? source.slice(0, end) + `  ${out}.r += ${(mark * 1e-9).toExponential(6)};\n` + source.slice(end)
+        : source
+    );
+  };
+}
+
 /** Counts on the WebGL2 context that somebody will ask this canvas for, with the options they give. */
-export function countCanvas(canvas) {
+export function countCanvas(canvas, { mark } = {}) {
   const tally = createTally();
   let context;
   own(canvas, 'getContext', undefined, result => {
     if (result !== null && result !== context && typeof result?.texStorage2D === 'function') {
       context = result;
       canvas.addEventListener('webglcontextlost', () => tally.clear());
+      if (mark !== undefined) renewPrograms(result, mark);
       countContext(result, tally);
     }
   });

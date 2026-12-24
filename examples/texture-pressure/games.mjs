@@ -286,12 +286,16 @@ async function play(browser, { settings, steps, side, backend, paced, out }) {
     },
     /** Modules come in real time: no frame goes by before the game has asked for its context. */
     async ready(given) {
-      const ends = Date.now() + 30000;
+      const ends = Date.now() + 60000;
+      let ahead = 0;
       while (!(await given.evaluate(() => window.__measure.asked))) {
-        if (Date.now() > ends) throw new Error('The game asked for no graphics within 30 seconds.');
-        if (Date.now() > ends - 25000) await given.evaluate(() => window.__compare.step(1));
+        if (Date.now() > ends) throw new Error('The game asked for no graphics within 60 seconds.');
+        // A game that shows something else first needs frames to get there. A busy computer is no reason for them.
+        if (Date.now() > ends - 30000)
+          ahead += (await given.evaluate(() => window.__compare.step(1))) === undefined ? 1 : 0;
         else await new Promise(resolve => setTimeout(resolve, 10));
       }
+      if (ahead > 0) result.failures.push(`${ahead} frames went by before the game asked for its graphics.`);
     }
   }).catch(error => {
     for (const server of servers) void Promise.resolve(server).then(one => one.close());

@@ -90,7 +90,10 @@ async function load() {
   canvas.height = scene.height;
   canvas.style.width = scene.width + 'px';
   canvas.style.height = scene.height + 'px';
-  counter = backend === 'webgpu' ? countGpu(navigator.gpu) : countCanvas(canvas);
+  counter =
+    backend === 'webgpu'
+      ? countGpu(navigator.gpu)
+      : countCanvas(canvas, { mark: query.has('cold') ? Number(query.get('cold')) : undefined });
   const began = performance.now();
   game = await createBrowserGame({
     canvas,

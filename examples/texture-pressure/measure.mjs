@@ -4,7 +4,7 @@
 //
 //   node examples/texture-pressure/measure.mjs --playwright <playwright-core folder> --output <new folder>
 //     [--before <packages folder>] [--after <packages folder>] [--backend webgl2,webgpu] [--scenes a,b,c]
-//     [--seconds 3] [--long-seconds 20] [--repeat 1] [--channel msedge] [--headed]
+//     [--seconds 3] [--long-seconds 20] [--repeat 1] [--channel msedge] [--headed] [--cold]
 //
 // With both folders every scene runs on one engine and then on the other; with one, on that one alone; with neither,
 // on this repository's own packages.
@@ -37,7 +37,7 @@ const TYPES = {
 const usage =
   'Usage: node examples/texture-pressure/measure.mjs --playwright <playwright-core folder> --output <new folder> ' +
   '[--before <packages folder>] [--after <packages folder>] [--backend webgl2,webgpu] [--scenes a,b] [--seconds 3] ' +
-  '[--long-seconds 20] [--repeat 1] [--channel msedge] [--headed]';
+  '[--long-seconds 20] [--repeat 1] [--channel msedge] [--headed] [--cold]';
 
 function options(args) {
   const { values } = parseArgs({
@@ -53,7 +53,8 @@ function options(args) {
       'long-seconds': { type: 'string', default: '20' },
       repeat: { type: 'string', default: '1' },
       channel: { type: 'string', default: 'msedge' },
-      headed: { type: 'boolean', default: false }
+      headed: { type: 'boolean', default: false },
+      cold: { type: 'boolean', default: false }
     }
   });
   const seconds = Number(values.seconds),
@@ -308,7 +309,12 @@ async function runScene({ chromium, settings, server, side, backend, scene }) {
   server.state.shots.clear();
   let page, watch;
   try {
-    page = await openPage(chromium, settings, `${server.origin}/index.html?scene=${scene.name}&backend=${backend}`);
+    const cold = settings.cold ? '&cold=' + (1 + Math.floor(Math.random() * 899999)) : '';
+    page = await openPage(
+      chromium,
+      settings,
+      `${server.origin}/index.html?scene=${scene.name}&backend=${backend}${cold}`
+    );
     const { errors } = page,
       stopped = new Promise((_, reject) => {
         watch = setInterval(() => {
