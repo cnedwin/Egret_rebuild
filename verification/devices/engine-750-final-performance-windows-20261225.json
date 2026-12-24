@@ -20,7 +20,7 @@
    "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11)",
    "nvidia blackwell"
   ],
-  "load": "nothing else heavy ran; the harness did not find the computer busy"
+  "load": "no other test, build or measurement of this work ran at the same time; the harness does not read the load of a Windows computer"
  },
  "scope": "Twenty scenes of 2D pictures on WebGL2 and WebGPU, before and after the picture and shader work of Engine 7.5.0. Three runs of each scene on each engine, which took turns at going first; 180 steps a scene, 1200 of \"long\".",
  "reading": {
@@ -4681,7 +4681,7 @@
   "The old engine refused \"one-pixel-each\", \"atlas-8\", \"atlas-16\" and \"icons-loose\" with FRAME_IMAGE_BUDGET and \"view-whole\" with WEB_PNG_INPUT_LIMIT on both backends, and has no custom shaders for \"effects\".",
   "On WebGPU the script of eight scenes took 0.01 to 0.09 ms a frame longer on the new engine, by the middle run.",
   "The old engine left out the part of \"pressure\" with 20 atlases, with FRAME_IMAGE_BUDGET, whenever it came that far.",
-  "The script of \"battle\" on WebGL2 took less time on the new engine, while its frames a second were lower in every run: 132.9 to 134.1 after 138.5 to 141.4. The cause was not looked for."
+  "The script of \"battle\" on WebGL2 took less time on the new engine, while its frames a second were lower in every run: 132.9 to 134.1 after 138.5 to 141.4. The cause is not known."
  ],
  "notChecked": [
   "Commit 995dcb460 followed these runs. It changes only what happens after a context is lost, and the scenes were not run again on it.",
