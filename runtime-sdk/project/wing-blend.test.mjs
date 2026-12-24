@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {copyImageData2DPixels} from '@egret/engine';
 import {design,draws,encode,fixture,renderer} from './wing-session.fixture.mjs';
-import {opacityInLight} from './wing-blend.mjs';
+import {opacityInLight,wingBlend} from './wing-blend.mjs';
 
 const toLight = code => code <= .04045 ? code/12.92 : ((code+.055)/1.055)**2.4;
 const toCode = light => light <= .0031308 ? 12.92*light : 1.055*light**(1/2.4)-.055;
@@ -19,14 +19,16 @@ function apart(color,authored,given) {
   return {most:Math.max(...found),mean:found.reduce((sum,value)=>sum+value)/found.length};
 }
 
-async function open(build,options={}) {
+async function open(build,options={},tint=true) {
   const {host,open:start,elapse} = fixture('2d',async({play,egret})=>{
     await play({...design,...options,setup:game=>build({game,egret})});
   });
   draws(host);
+  if (!tint) host.sharedGameCapabilities = host.sharedGameCapabilities.filter(name=>name!=='ui.spineTintScreen');
   const session = await start();
   let tick = 0;
-  return {session,frame(){elapse(20);encode(session,++tick,renderer);return session.capture(tick);},async [Symbol.asyncDispose](){await session.close();}};
+  return {session,frame(){elapse(20);encode(session,++tick,{...renderer,spineTintScreen:tint});return session.capture(tick);},
+    async [Symbol.asyncDispose](){await session.close();}};
 }
 /** A shape that a game draws, on the stage. */
 function shape({game,egret},draw) {
@@ -35,6 +37,33 @@ function shape({game,egret},draw) {
   game.browser.stage.addChild(made);
   return made;
 }
+
+/** The three codes that a player shows at a point of the stage, for a frame of rectangles and shapes that stand where they are drawn. */
+function shownAt({commands,materials,geometries},x,y) {
+  let light = [0,0,0];
+  for (const {kind,rect,geometryIndex,materialIndex,opacity,fillColor,fillAlpha} of commands) {
+    if (kind==='barrier') continue;
+    const {blend,light:tint} = materials[materialIndex], draw = color=>{
+      const alpha = color[3]*tint[3]*opacity;
+      light = light.map((under,i)=>{
+        const own = color[i]*tint[i]*alpha;
+        return blend==='add-accumulate' ? under+own : own*(blend==='multiply-factor' ? under : 1)+under*(1-alpha);
+      });
+    };
+    if (kind==='rect') {
+      if (x>rect.x&&y>rect.y&&x<rect.x+rect.width&&y<rect.y+rect.height) draw([...codes(fillColor).map(toLight),fillAlpha]);
+      continue;
+    }
+    const {positions:p,indices,lightColors} = geometries[geometryIndex];
+    for (let i=0;i<indices.length;i+=3) {
+      const [a,b,c] = indices.slice(i,i+3), area = (p[2*b]-p[2*a])*(p[2*c+1]-p[2*a+1])-(p[2*c]-p[2*a])*(p[2*b+1]-p[2*a+1]);
+      const u = ((p[2*b]-x)*(p[2*c+1]-y)-(p[2*c]-x)*(p[2*b+1]-y))/area, v = ((p[2*c]-x)*(p[2*a+1]-y)-(p[2*a]-x)*(p[2*c+1]-y))/area;
+      if (Math.min(u,v,1-u-v)>=0) draw([0,1,2,3].map(j=>u*lightColors[4*a+j]+v*lightColors[4*b+j]+(1-u-v)*lightColors[4*c+j]));
+    }
+  }
+  return light.map(value=>255*toCode(Math.min(1,value)));
+}
+const drawsOf = ({commands})=>commands.filter(({kind})=>kind!=='barrier');
 
 test('a dark fill looks in a player nearly as in a page over any ground, and a bright one much nearer than before',()=>{
   for (const opacity of [.05,.1,.25,.4,.5,.62,.75,.9]) {
@@ -53,7 +82,7 @@ test('a dark fill looks in a player nearly as in a page over any ground, and a b
 });
 
 test('the fills of a game that mixes colours by their codes are given to the player for linear light',async()=>{
-  const veil = scene=>shape(scene,graphics=>graphics.beginFill(0x080a1a,.62).drawRect(0,0,320,200).endFill());
+  const veil = scene=>shape(scene,graphics=>graphics.beginFill(0x080a1a,.62).drawRect(0,0,30,30).endFill());
   const near = (actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-6,actual+' '+expected);
   let made;
   await using view = await open(scene=>{made = veil(scene);});
@@ -70,6 +99,96 @@ test('the fills of a game that mixes colours by their codes are given to the pla
   near(kept.opacity*kept.fillAlpha,.62);
 });
 
+test('a fill that covers much of the stage looks in a player nearly as in a page, in each of its three codes',async()=>{
+  const bands = 10, wide = design.width/bands, grey = i=>Math.round(255*(i+.5)/bands);
+  for (const [color,opacity] of [[0x24423f,.5],[0x24423f,.25],[0x080a1a,.62],[0xff3333,.4],[0x5b8db8,.5],[0xf9e3a9,.55],[0xffffff,.4]])
+    for (const isRound of [false,true]) {
+      let made;
+      await using view = await open(scene=>{
+        for (let i=0;i<bands;i++) shape(scene,graphics=>graphics.beginFill(0x010101*grey(i)).drawRect(i*wide,0,wide,200).endFill());
+        made = shape(scene,graphics=>{
+          graphics.beginFill(color,opacity);
+          if (isRound) graphics.drawRoundRect(0,20,320,160,30,30);
+          else graphics.drawRect(0,20,320,160);
+          graphics.endFill();
+        });
+      });
+      const label = [color.toString(16),opacity,isRound].join(), frame = view.frame(), first = drawsOf(frame);
+      assert.deepEqual(first.slice(bands).map(({materialIndex})=>frame.materials[materialIndex].blend),['multiply-factor','add-accumulate'],label);
+      const near = (value,cover)=>{
+        const off = Array.from({length:bands},(_,i)=>shownAt(value,(i+.5)*wide,100).map((code,j)=>
+          Math.abs(code-255*codes(color)[j]*cover-grey(i)*(1-cover)))).flat(), one = apart(color,cover,opacityInLight(mean(color),cover));
+        const usual = off.reduce((sum,distance)=>sum+distance)/off.length;
+        assert.ok(Math.max(...off)<21&&usual<.9*one.mean,[label,cover,Math.max(...off),usual,one.mean].join());
+      };
+      near(frame,opacity);
+      // The encoder keeps the bytes of a command that is the same object as in the frame before, and the player those of a shape.
+      const same = view.frame(), [last] = drawsOf(same).slice(-1);
+      if (isRound) assert.equal(same.geometries[last.geometryIndex],frame.geometries[first.at(-1).geometryIndex]);
+      else assert.deepEqual(drawsOf(same).map((command,i)=>command===first[i]),Array(bands+2).fill(true));
+      made.alpha = .5;
+      near(view.frame(),opacity/2);
+      made.alpha = 1;
+      near(view.frame(),opacity);
+    }
+});
+
+test('what is black stays black under a black fill, and nearly so under a dark one',async()=>{
+  for (const [color,opacity,most] of [[0,.5,0],[0,.9,0],[0x080a1a,.62,12],[0x120e30,.75,10]]) {
+    await using view = await open(scene=>{
+      shape(scene,graphics=>graphics.beginFill(0).drawRect(0,0,320,200).endFill());
+      shape(scene,graphics=>graphics.beginFill(color,opacity).drawRect(0,0,320,200).endFill());
+    });
+    const off = shownAt(view.frame(),100,100).map((code,i)=>code-255*codes(color)[i]*opacity);
+    assert.ok(Math.min(...off)>=-1e-9&&Math.max(...off)<=most,[color.toString(16),opacity,off].join());
+  }
+});
+
+test('a fill is one draw where it is small, black, over itself, in the group of an effect, or where a player has no tint',async()=>{
+  const blends = frame=>drawsOf(frame).map(({materialIndex})=>frame.materials[materialIndex].blend);
+  const fill = (scene,color,opacity,{width,height}=design)=>shape(scene,graphics=>graphics.beginFill(color,opacity).drawRect(0,0,width,height).endFill());
+  await using view = await open(scene=>{
+    fill(scene,0x24423f,.5,{width:30,height:30});
+    fill(scene,0,.5);
+    fill(scene,0x24423f,.5).renderEffect = {blurRadius:2};
+    fill(scene,0x24423f,1);
+    fill(scene,0x24423f,.5);
+  });
+  assert.deepEqual(blends(view.frame()),['normal','multiply-factor','normal','normal','multiply-factor','add-accumulate']);
+  await using older = await open(scene=>{fill(scene,0x24423f,.5);},{},false);
+  assert.deepEqual(blends(older.frame()),['normal']);
+  // What one disc adds would be there twice where the other one covers it.
+  const discs = distance=>open(scene=>{
+    shape(scene,graphics=>graphics.beginFill(0xf0e0c0,.8).drawCircle(60,100,40).drawCircle(60+distance,100,40).endFill());
+  });
+  await using over = await discs(50);
+  assert.deepEqual(blends(over.frame()),['normal']);
+  await using beside = await discs(90);
+  assert.deepEqual(blends(beside.frame()),['multiply-factor','add-accumulate']);
+  // The stage of a game with a world is drawn over it, and has no ground of its own.
+  await using authored = await open(scene=>{fill(scene,0x24423f,.5);},{blendSpace:'linear'});
+  assert.deepEqual(blends(wingBlend(true)({...authored.frame(),clearAlpha:0,outputAlpha:'premultiplied'})),['multiply-factor','add-accumulate']);
+});
+
+test('a frame that has no room for a second draw of its fills has one of each, and the next one that has room does not',async()=>{
+  const told = [], many = 4000, wide = 60;
+  let dots;
+  await using view = await open(async scene=>{
+    const texture = await scene.game.browser.textureFromPixels(2,2,new Uint8Array(16).fill(255));
+    for (let i=0;i<wide;i++) shape(scene,graphics=>graphics.beginFill(0x24423f,.1).drawRect(0,0,320,200).endFill());
+    dots = Array.from({length:many},(_,i)=>{
+      const made = scene.game.browser.stage.addChild(new scene.egret.Bitmap(texture));
+      made.x = i%320;
+      return made;
+    });
+  },{onWarning:({code})=>told.push(code)});
+  const count = ()=>drawsOf(view.frame()).length;
+  assert.deepEqual([count(),count()],[many+wide,many+wide]);
+  for (const dot of dots.slice(9)) dot.visible = false;
+  assert.deepEqual([count(),count()],[9+2*wide,9+2*wide]);
+  assert.deepEqual(told,[]);
+});
+
 test('the corners of a shape that cover nothing or all stay, and those between are for linear light',async()=>{
   let made;
   await using view = await open(scene=>{
@@ -77,7 +196,7 @@ test('the corners of a shape that cover nothing or all stay, and those between a
     const across = new scene.egret.Matrix();
     across.createGradientBox(40,40,0,180,80);
     shape(scene,graphics=>graphics.beginGradientFill('linear',[0xffffff,0xffffff,0xffffff],[0,.3,1],[0,128,255],across).drawCircle(200,100,20).endFill());
-    shape(scene,graphics=>graphics.beginFill(0,.4).drawCircle(200,150,20).endFill()).alpha = .5;
+    shape(scene,graphics=>graphics.beginFill(0,.4).drawCircle(200,150,14).endFill()).alpha = .5;
   });
   const opacities = frame=>frame.commands.filter(({kind})=>kind==='mesh').map(({geometryIndex,opacity})=>{
     const {lightColors} = frame.geometries[geometryIndex];
@@ -108,24 +227,10 @@ test('a gradient looks in a player as in a page all along it, and not at its two
     },{blendSpace});
     // What a shape is drawn over is known once it comes again.
     view.frame();
-    const {commands,materials,geometries} = view.frame();
-    const shown = (x,y)=>{
-      let light = toLight(0x50/255);
-      for (const {kind,geometryIndex,materialIndex,opacity} of commands) if (kind==='mesh') {
-        const {positions:p,indices,lightColors} = geometries[geometryIndex], {blend,light:tint} = materials[materialIndex];
-        for (let i=0;i<indices.length;i+=3) {
-          const [a,b,c] = indices.slice(i,i+3), area = (p[2*b]-p[2*a])*(p[2*c+1]-p[2*a+1])-(p[2*c]-p[2*a])*(p[2*b+1]-p[2*a+1]);
-          const u = ((p[2*b]-x)*(p[2*c+1]-y)-(p[2*c]-x)*(p[2*b+1]-y))/area, v = ((p[2*c]-x)*(p[2*a+1]-y)-(p[2*a]-x)*(p[2*c+1]-y))/area;
-          if (Math.min(u,v,1-u-v)<0) continue;
-          const [green,alpha] = [1,3].map(j=>u*lightColors[4*a+j]+v*lightColors[4*b+j]+(1-u-v)*lightColors[4*c+j]);
-          light = blend==='normal' ? green*alpha*opacity+light*(1-alpha*opacity) : light+green*tint[1]*alpha*opacity;
-        }
-      }
-      return 255*toCode(Math.min(1,light));
-    };
+    const frame = view.frame();
     const off = Math.max(...Array.from({length:60},(_,i)=>{
       const x = 4.2*i+1.3, alpha = .8*x/wide, page = kind==='glows' ? Math.min(255,0x50+255*alpha) : 0x50*(1-alpha);
-      return Math.abs(shown(x,40.7)-page);
+      return Math.abs(shownAt(frame,x,40.7)[1]-page);
     }));
     assert.ok(blendSpace==='srgb' ? off<8 : off>15,[kind,blendSpace,off].join());
   }

@@ -349,11 +349,10 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
       try {
         const captured = capture();
         let isDrawn;
-        try {
+        while (isDrawn === undefined) try {
           isDrawn = adapt(shade(captured));
         } catch (cause) {
           if (!frames.blend.leave(cause?.code)) throw cause;
-          isDrawn = adapt(shade(captured));
         }
         if (isDrawn) told.clear();
         else stay();
