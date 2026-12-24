@@ -116,17 +116,18 @@ const fits = ({draws, bytes, turned}) => draws <= DRAWS && bytes <= BYTES && tur
 function cropped(frame) {
   const {width, height, geometries} = frame, groups = [];
   let spreads = 0;
-  const commands = frame.commands.filter(({kind, reason, effect, matrix, rect, clips, geometryIndex}) => {
+  const moves = ({use}) => frame.shaders[frame.shaderUses[use].shaderIndex].vertex;
+  const commands = frame.commands.filter(({kind, reason, effect, matrix, rect, clips, geometryIndex, shader}) => {
     if (kind === 'barrier') {
       // What is beside the stage may still blur into it, or glow there.
       if (reason === 'effect-enter') {
-        const isSpread = effect.blurRadius > 0 || effect.glow !== undefined;
+        const isSpread = effect.blurRadius > 0 || effect.glow !== undefined || effect.shaders !== undefined;
         groups.push(isSpread);
         if (isSpread) spreads++;
       } else if (reason === 'effect-exit' && groups.pop()) spreads--;
       return true;
     }
-    if (spreads > 0) return true;
+    if (spreads > 0 || (shader !== undefined && moves(shader))) return true;
     const box = boxOf(matrix, kind === 'mesh' ? outlineOf(geometries[geometryIndex]) : rect);
     let left = Math.max(0, box.left), top = Math.max(0, box.top), right = Math.min(width, box.right), bottom = Math.min(height, box.bottom);
     for (const clip of clips) {

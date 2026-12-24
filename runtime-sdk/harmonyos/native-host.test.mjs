@@ -56,6 +56,15 @@ test('the native HarmonyOS host shows, repeats and gives up frames as the script
     for (const failure of ['swap-fails', 'draw-fails 3'])
       assert.deepEqual(host('open 1', ...start, 'tick', failure, 'tick', 'viewport 2', 'tick', 'tick').slice(5), [lost, ['viewport 2 1260x2720'], next, ['frame 3 of context 2', 'seen 3']]);
   });
+  await t.test('custom shaders are built one step for each frame, before the first one too, and known to every new context', () => {
+    const [building, first, drawn, , next] = host('open 1', ...start, 'opening 1', 'shaders 2', 'format 9', 'tick', 'opening 0', 'tick', 'tick', 'swap-fails', 'tick', 'tick')
+      .filter((_, i) => [6, 8, 9, 11, 12].includes(i));
+    assert.deepEqual([building, first, drawn], [['renderer', 'shader built', 'not ready'], ['shader built', 'pages', 'frame 0 of context 1', 'seen 0'],
+      ['shaders known', 'frame 1 of context 1', 'seen 1']]);
+    assert.deepEqual(next, ['renderer', 'pages', 'shaders known', 'frame 3 of context 2', 'seen 3']);
+    const old = host('open 1', ...start, 'shaders 0', 'format 9', 'shader-version 0', 'tick').at(-1);
+    assert.ok(!old.includes('seen 0'), 'a renderer without custom shaders is given no frame that has them');
+  });
   await t.test('a game between bars gets the same frame again', () => {
     assert.deepEqual(host('open 0', ...start, 'tick', 'swap-fails', 'tick', 'tick').slice(3), [['renderer', 'pages', 'frame 0 of context 1'], [],
       ['frame 1 of context 1', 'renderer abandoned'], ['renderer', 'pages', 'frame 1 of context 2']]);
@@ -66,6 +75,13 @@ test('the native HarmonyOS host shows, repeats and gives up frames as the script
     assert.deepEqual(errors([...fails, ...fails, 'tick', ...fails, ...fails]), []);
     assert.deepEqual(errors([...fails, ...fails, ...fails]), ['error: Harmony GLES recovery exhausted']);
     assert.deepEqual(errors(['draw-fails 1', 'tick']), ['error: Rust rejected Harmony frame']);
+  });
+  await t.test('a game that gives way to a small graphics card has more contexts to do so', () => {
+    const fails = Array.from({ length: 15 }, () => ['draw-fails 3', 'tick']).flat(), errors = commands =>
+      host('open 1', ...start, 'tick', 'gives-way 1', ...commands).flat().filter(line => line.startsWith('error'));
+    assert.deepEqual(errors([...fails, 'tick', ...fails]), []);
+    assert.deepEqual(errors([...fails, 'draw-fails 3', 'tick']), ['error: Harmony GLES recovery exhausted']);
+    assert.deepEqual(host('open 1', 'memory', ...start, 'tick', 'memory').filter((_, i) => i === 1 || i === 5), [[], ['memory critical']]);
   });
   await t.test('a hidden page frees its context and draws nothing until it is shown', () => {
     assert.deepEqual(host('open 1', ...start, 'tick', 'active 0', 'tick', 'touch', 'active 1', 'tick').slice(4), [['renderer freed', 'pause'], ['not ready'], [], ['resume'],

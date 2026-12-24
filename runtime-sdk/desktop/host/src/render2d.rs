@@ -6,6 +6,7 @@ use crate::ffi::*;
 use crate::gpu::elapsed_ms;
 use crate::mips::{full_chain, Mips};
 use crate::pipelines::Library;
+use crate::shader2d::{Shaders, FILTER, WINDOW_BYTES};
 use crate::world3d::{self, World3D};
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hasher};
@@ -18,7 +19,10 @@ pub const STAGE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrg
 const DRAW_RECORD: u64 = 256;
 const CLIP_RECORD: u64 = 512;
 const MAX_CLIPS: usize = 8;
-const TEXTURE_BUDGET: u64 = 1024 * 1024 * 1024;
+/// What pages may take together, which is what one frame of a game may need of them.
+pub const TEXTURE_LIMIT: u64 = 1024 * 1024 * 1024;
+/// The largest page: 4096 pixels on each side.
+const PAGE_BYTES: usize = 4 * 4096 * 4096;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Blend {
@@ -138,6 +142,16 @@ struct ExitPlan {
     clips: u32,
     mask: Option<u32>,
     scissor: [u32; 4],
+    filters: Vec<FilterPlan>,
+}
+
+/// A custom shader over the plane of a group.
+struct FilterPlan {
+    pipeline: wgpu::RenderPipeline,
+    record: u32,
+    window: u32,
+    textures: [u32; 4],
+    screen: bool,
 }
 
 enum Step {
@@ -145,6 +159,7 @@ enum Step {
     Enter,
     Exit(ExitPlan),
     Draw { draw: u32, clips: u32 },
+    Shader { pipeline: wgpu::RenderPipeline, draw: u32, clips: u32, window: u32, textures: [u32; 4], screen: bool },
 }
 
 /// Counters of the most recent frame.
@@ -162,6 +177,7 @@ pub struct Renderer2D {
     decoder: *mut EgretFrame2D,
     pages: HashMap<u32, Page>,
     resident_bytes: u64,
+    peak_bytes: u64,
     codes_bind: wgpu::BindGroup,
     uniform_layout: wgpu::BindGroupLayout,
     page_layout: wgpu::BindGroupLayout,
@@ -185,6 +201,16 @@ pub struct Renderer2D {
     zero_darks: GrowBuffer,
     planes: Vec<Plane>,
     plane_size: (u32, u32),
+    /// Planes are copied from where a custom shader reads what is drawn already.
+    planes_copy: bool,
+    /// What is drawn already, as such a shader reads it.
+    screen: Option<Plane>,
+    shaders: Shaders,
+    shader_layouts: ShaderLayouts,
+    shader_vertices: GrowBuffer,
+    shader_indices: GrowBuffer,
+    shader_rows: GrowBuffer,
+    shader_rows_bind: Option<wgpu::BindGroup>,
     format: wgpu::TextureFormat,
     uniform_alignment: u64,
     pub stats: FrameStats,
@@ -253,6 +279,36 @@ fn uniform_entry(binding: u32, size: u64) -> wgpu::BindGroupLayoutEntry {
     }
 }
 
+/// What the pipelines of custom shaders are given: the rows of parameters, and the page of a draw or the plane of a filter,
+/// then four extra pictures, then what is drawn already.
+pub struct ShaderLayouts {
+    pub pipeline: wgpu::PipelineLayout,
+    rows: wgpu::BindGroupLayout,
+    pictures: wgpu::BindGroupLayout,
+}
+
+pub fn shader_layouts(device: &wgpu::Device) -> ShaderLayouts {
+    let layout = |label, entries: &[wgpu::BindGroupLayoutEntry]| device.create_bind_group_layout(
+        &wgpu::BindGroupLayoutDescriptor { label: Some(label), entries });
+    let codes = layout("premultiplied codes", &[texture_entry(0)]);
+    let uniforms = layout("frame uniforms", &[uniform_entry(0, DRAW_RECORD), uniform_entry(1, CLIP_RECORD)]);
+    // A vertex function asks for the size of its picture, the first of them.
+    let mut entries = std::array::from_fn::<_, 6, _>(|i| texture_entry(i as u32));
+    entries[0].visibility |= wgpu::ShaderStages::VERTEX;
+    let pictures = layout("shader pictures", &entries);
+    let rows = layout("shader rows", &[uniform_entry(0, WINDOW_BYTES)]);
+    let pipeline = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("custom shaders"), bind_group_layouts: &[Some(&codes), Some(&uniforms), Some(&pictures), Some(&rows)],
+        immediate_size: 0,
+    });
+    ShaderLayouts { pipeline, rows, pictures }
+}
+
+/// The blend of a custom shader, by the number that the scene has for it.
+pub fn shader_blend(blend: usize) -> Option<wgpu::BlendState> {
+    blend_state([Blend::Normal, Blend::Add, Blend::Multiply, Blend::Screen, Blend::Erase, Blend::Replace][blend])
+}
+
 pub fn shader_source(name: &str) -> String {
     let common = include_str!("shaders/common.wgsl");
     let body = match name {
@@ -296,7 +352,8 @@ fn put<T: Copy>(arena: &mut [u8], at: usize, value: T) {
 impl Renderer2D {
     /// `format` is the stage format: pipelines and effect planes follow it,
     /// pages stay 8-bit sRGB.
-    pub fn new(device: wgpu::Device, queue: wgpu::Queue, format: wgpu::TextureFormat) -> Self {
+    /// `inline_shaders` builds custom shaders when they are asked for, as offscreen runs do.
+    pub fn new(device: wgpu::Device, queue: wgpu::Queue, format: wgpu::TextureFormat, inline_shaders: bool) -> Self {
         let decoder = unsafe { egret_frame2d_create() };
         assert!(!decoder.is_null(), "decoder allocation");
         let codes_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -366,9 +423,11 @@ impl Renderer2D {
             "filter_vertex", "filter_fragment", &[], Blend::Replace, format));
         let composite_pipeline = timed("composite", &|| create_pipeline(&device, &filter_pipeline_layout, &filter_module,
             "filter_vertex", "filter_fragment", &[], Blend::Normal, format));
+        let shader_layouts = shader_layouts(&device);
+        let shaders = Shaders::new(device.clone(), format, shader_layouts.pipeline.clone(), inline_shaders);
         let uniform_alignment = (device.limits().min_uniform_buffer_offset_alignment as u64).max(256);
         let mut renderer = Self {
-            device, queue, decoder, pages: HashMap::new(), resident_bytes: 0, codes_bind, uniform_layout,
+            device, queue, decoder, pages: HashMap::new(), resident_bytes: 0, peak_bytes: 0, codes_bind, uniform_layout,
             page_layout, filter_layout, project_pipeline_layout, project_module,
             draw_pipelines: [Some(normal), Some(add), Some(multiply), None, None],
             tint_pipelines: [None, None, None, None, None],
@@ -383,7 +442,11 @@ impl Renderer2D {
             white_lights: GrowBuffer::new("white lights", wgpu::BufferUsages::VERTEX),
             white_count: 0,
             zero_darks: GrowBuffer::new("zero darks", wgpu::BufferUsages::VERTEX),
-            planes: Vec::new(), plane_size: (0, 0), uniform_alignment, stats: FrameStats::default(), pipeline_ms, digest: None, format,
+            planes: Vec::new(), plane_size: (0, 0), planes_copy: false, screen: None, shaders, shader_layouts,
+            shader_vertices: GrowBuffer::new("shader vertices", wgpu::BufferUsages::VERTEX),
+            shader_indices: GrowBuffer::new("shader indices", wgpu::BufferUsages::INDEX),
+            shader_rows: GrowBuffer::new("shader rows", wgpu::BufferUsages::UNIFORM), shader_rows_bind: None,
+            uniform_alignment, stats: FrameStats::default(), pipeline_ms, digest: None, format,
             mips: None, library: None, world: None, world_decoder: std::ptr::null_mut(), world_supported: false, serial: 0, world_frame: None,
             confirmed_frame: -1, world_status: 0,
         };
@@ -443,14 +506,21 @@ impl Renderer2D {
     }
 
     pub fn world_supported(&self) -> bool { self.world_supported }
+    pub fn shaders(&mut self) -> &mut Shaders { &mut self.shaders }
+
+    /// Registers the shaders that a renderer on another device had, under the same numbers.
+    pub fn adopt_shaders(&mut self, descriptions: Vec<(u32, String)>) -> Result<(), String> {
+        descriptions.iter().try_for_each(|(number, text)| self.shaders.register(*number, text))
+    }
 
     pub fn device(&self) -> &wgpu::Device { &self.device }
     pub fn queue(&self) -> &wgpu::Queue { &self.queue }
     pub fn resident_bytes(&self) -> u64 { self.resident_bytes }
+    pub fn peak_bytes(&self) -> u64 { self.peak_bytes }
     pub fn page_count(&self) -> usize { self.pages.len().saturating_sub(1) }
     pub fn plane_bytes(&self) -> u64 {
         let texel = self.format.block_copy_size(None).unwrap_or(4) as u64;
-        self.planes.len() as u64 * self.plane_size.0 as u64 * self.plane_size.1 as u64 * texel
+        (self.planes.len() + usize::from(self.screen.is_some())) as u64 * self.plane_size.0 as u64 * self.plane_size.1 as u64 * texel
     }
 
     /// Admit a straight sRGB RGBA8 page. The previous texture stays alive in
@@ -479,7 +549,9 @@ impl Renderer2D {
 
     /// `world_color` keeps every level of the sRGB texture for World3D
     /// colour sampling; `world_data` adds a linear copy with every level for
-    /// World3D data maps. Both count against the residency budget.
+    /// World3D data maps. Both count against the residency limit. False
+    /// where the graphics card has no memory for it, and the game then does
+    /// with less.
     pub fn upload(&mut self, slot: u32, width: u32, height: u32, rgba: &[u8], world_color: bool, world_data: bool) -> bool {
         if world_color || world_data {
             self.fold(1, &[slot, width, height, world_color as u32, world_data as u32], rgba);
@@ -487,7 +559,7 @@ impl Renderer2D {
             self.fold(1, &[slot, width, height], rgba);
         }
         if slot == 0 || slot > 255 || width == 0 || width > 16384 || height == 0 || height > 16384
-            || (width as usize) * (height as usize) * 4 != rgba.len() || rgba.len() > 16 * 1024 * 1024 {
+            || (width as usize) * (height as usize) * 4 != rgba.len() || rgba.len() > PAGE_BYTES {
             return false;
         }
         if (world_color || world_data) && !self.world_supported {
@@ -499,7 +571,7 @@ impl Renderer2D {
         }
         let bytes = page_bytes(width, height, world_color) + if world_data { page_bytes(width, height, true) } else { 0 };
         let previous = self.pages.get(&slot).map_or(0, |page| page.bytes);
-        if self.resident_bytes - previous + bytes > TEXTURE_BUDGET {
+        if self.resident_bytes - previous + bytes > TEXTURE_LIMIT {
             return false;
         }
         let levels = if world_color { full_chain(width, height) } else { 1 };
@@ -508,26 +580,25 @@ impl Renderer2D {
             usage |= wgpu::TextureUsages::RENDER_ATTACHMENT;
         }
         let size = wgpu::Extent3d { width, height, depth_or_array_layers: 1 };
-        let layout = wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(width * 4), rows_per_image: Some(height) };
-        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+        let Some(texture) = filled_texture(&self.device, &self.queue, &wgpu::TextureDescriptor {
             label: Some("page"), size, mip_level_count: levels, sample_count: 1, dimension: wgpu::TextureDimension::D2,
             format: STAGE_FORMAT, usage, view_formats: &[], texture_binding_view_dimension: None,
-        });
-        self.queue.write_texture(texture.as_image_copy(), rgba, layout, size);
-        let data = world_data.then(|| {
+        }, rgba) else { return false };
+        let data = if world_data {
             let data_levels = full_chain(width, height);
             let mut usage = wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC;
             if data_levels > 1 {
                 usage |= wgpu::TextureUsages::RENDER_ATTACHMENT;
             }
-            let data = self.device.create_texture(&wgpu::TextureDescriptor {
+            let Some(data) = filled_texture(&self.device, &self.queue, &wgpu::TextureDescriptor {
                 label: Some("data page"), size, mip_level_count: data_levels, sample_count: 1,
                 dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba8Unorm, usage, view_formats: &[],
                 texture_binding_view_dimension: None,
-            });
-            self.queue.write_texture(data.as_image_copy(), rgba, layout, size);
-            data
-        });
+            }, rgba) else { return false };
+            Some(data)
+        } else {
+            None
+        };
         // World3D pages are admitted only with World3D, which brings mipmaps.
         let leveled = levels > 1 || data.as_ref().is_some_and(|data| data.mip_level_count() > 1);
         if let (true, Some(mips)) = (leveled, self.mips.as_ref()) {
@@ -556,6 +627,7 @@ impl Renderer2D {
         });
         self.serial += 1;
         self.resident_bytes = self.resident_bytes - previous + bytes;
+        self.peak_bytes = self.peak_bytes.max(self.resident_bytes);
         self.pages.insert(slot, Page { texture, bind, view, bytes, world_color, world_data, serial: self.serial });
         if let Some(world) = self.world.as_mut() {
             world.invalidate_page(slot);
@@ -586,6 +658,7 @@ impl Renderer2D {
             self.release(slot);
         }
         self.planes.clear();
+        self.screen = None;
         self.reset_world();
     }
 
@@ -623,24 +696,115 @@ impl Renderer2D {
         at as u32
     }
 
-    fn prepare_planes(&mut self, count: usize, width: u32, height: u32) {
-        if self.plane_size != (width, height) {
+    fn plane(&self, label: &str, width: u32, height: u32, usage: wgpu::TextureUsages) -> Plane {
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some(label),
+            size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+            mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: self.format,
+            usage: usage | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        let view = texture.create_view(&Default::default());
+        Plane { texture, view }
+    }
+
+    /// `copies` tells that a custom shader of this frame reads what is drawn already.
+    fn prepare_planes(&mut self, count: usize, width: u32, height: u32, copies: bool) {
+        if self.plane_size != (width, height) || (copies && !self.planes_copy) {
+            self.planes_copy = copies;
+            self.screen = None;
             self.planes.clear();
             self.plane_size = (width, height);
         }
         self.planes.truncate(count);
         while self.planes.len() < count {
-            let texture = self.device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("effect plane"),
-                size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
-                mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: self.format,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-                view_formats: &[],
-                texture_binding_view_dimension: None,
-            });
-            let view = texture.create_view(&Default::default());
-            self.planes.push(Plane { texture, view });
+            let copy = if self.planes_copy { wgpu::TextureUsages::COPY_SRC } else { wgpu::TextureUsages::empty() };
+            let plane = self.plane("effect plane", width, height, wgpu::TextureUsages::RENDER_ATTACHMENT | copy);
+            self.planes.push(plane);
         }
+        if copies && self.screen.is_none() {
+            self.screen = Some(self.plane("screen of a shader", width, height, wgpu::TextureUsages::COPY_DST));
+        }
+    }
+
+    /// The record of a draw or a filter of a custom shader: `S2DFrame` in custom.wgsl.
+    fn shader_record(&mut self, frame: &ShaderFrame2D, shader: &ShaderUse2D, linear_filter: bool, logical: [f32; 2],
+        width: u32, height: u32) -> u32 {
+        let at = self.reserve(DRAW_RECORD) as usize;
+        put(&mut self.arena, at, logical);
+        put(&mut self.arena, at + 8, [width as f32, height as f32]);
+        put(&mut self.arena, at + 16, frame.time);
+        put(&mut self.arena, at + 20, [shader.flags | if linear_filter { POLICY_LINEAR } else { 0 }, shader.row, 0]);
+        put(&mut self.arena, at + 32, shader.bounds);
+        at as u32
+    }
+
+    /// The vertices and indices of all draws with custom shaders, and the rows of parameters in windows.
+    fn upload_shader_frame(&mut self, frame: &ShaderFrame2D) {
+        let (vertices, indices, rows) = unsafe { (slice(frame.vertices, frame.vertex_count), slice(frame.indices, frame.index_count),
+            slice(frame.vectors, frame.vector_count)) };
+        Self::write_lane(&self.device, &self.queue, &mut self.shader_vertices, as_bytes(vertices));
+        Self::write_lane(&self.device, &self.queue, &mut self.shader_indices, as_bytes(indices));
+        // The last window is bound to its end too.
+        let bytes = (rows.len() as u64 * 16).div_ceil(WINDOW_BYTES).max(1) * WINDOW_BYTES;
+        if self.shader_rows.ensure(&self.device, bytes) || self.shader_rows_bind.is_none() {
+            self.shader_rows_bind = Some(self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("shader rows"), layout: &self.shader_layouts.rows,
+                entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                    buffer: self.shader_rows.get(), offset: 0, size: wgpu::BufferSize::new(WINDOW_BYTES) }) }],
+            }));
+        }
+        if !rows.is_empty() {
+            self.queue.write_buffer(self.shader_rows.get(), 0, as_bytes(rows));
+        }
+        self.stats.uniform_bytes += rows.len() as u64 * 16;
+    }
+
+    /// The pictures of a draw or a filter: its own, the extra ones, and what is drawn already where it reads that.
+    fn shader_pictures(&self, source: &wgpu::TextureView, textures: &[u32; 4], screen: bool) -> Result<wgpu::BindGroup, String> {
+        let white = &self.pages.get(&0).ok_or("missing solid page")?.view;
+        let mut views = [source, white, white, white, white, white];
+        for (view, slot) in views[1..5].iter_mut().zip(textures) {
+            *view = &self.pages.get(slot).ok_or("missing picture of a shader")?.view;
+        }
+        if screen {
+            views[5] = &self.screen.as_ref().ok_or("missing screen of a shader")?.view;
+        }
+        Ok(self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("shader pictures"), layout: &self.shader_layouts.pictures,
+            entries: &std::array::from_fn::<_, 6, _>(|i| wgpu::BindGroupEntry { binding: i as u32,
+                resource: wgpu::BindingResource::TextureView(views[i]) }),
+        }))
+    }
+
+    /// Copies what is drawn on a target or a plane, for the shaders that read it.
+    fn copy_screen(&self, from: &wgpu::TextureView, encoder: &mut wgpu::CommandEncoder) -> Result<(), String> {
+        let to = &self.screen.as_ref().ok_or("missing screen of a shader")?.texture;
+        encoder.copy_texture_to_texture(from.texture().as_image_copy(), to.as_image_copy(), to.size());
+        Ok(())
+    }
+
+    /// Runs the filters of a group one after the other over its plane, which each replaces.
+    fn run_filters(&mut self, filters: &[FilterPlan], depth: usize, encoder: &mut wgpu::CommandEncoder) -> Result<(), String> {
+        for filter in filters {
+            if depth + 1 >= self.planes.len() {
+                return Err("missing effect scratch plane".into());
+            }
+            let pictures = self.shader_pictures(&self.planes[depth].view, &filter.textures, filter.screen)?;
+            let mut pass = Self::begin(encoder, &self.planes[depth + 1].view, wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT));
+            pass.set_pipeline(&filter.pipeline);
+            pass.set_bind_group(0, &self.codes_bind, &[]);
+            pass.set_bind_group(1, self.arena_bind.as_ref().unwrap(), &[filter.record, 0]);
+            pass.set_bind_group(2, &pictures, &[]);
+            pass.set_bind_group(3, self.shader_rows_bind.as_ref().unwrap(), &[filter.window]);
+            pass.draw(0..6, 0..1);
+            drop(pass);
+            self.planes.swap(depth, depth + 1);
+            self.stats.passes += 1;
+            self.stats.draws += 1;
+        }
+        Ok(())
     }
 
     fn upload_arena(&mut self) {
@@ -816,7 +980,9 @@ impl Renderer2D {
         let darks = unsafe { slice(dark_source, dark_count) };
         let tint_modes = unsafe { egret_frame2d_project_tint_modes(self.decoder) };
         let two_color = tint_modes & 2 != 0;
-        self.prepare_planes(scene.auxiliary_count as usize, width, height);
+        let shader_frame = unsafe { egret_frame2d_get_shader_frame(self.decoder).as_ref() };
+        let programs = shader_frame.map_or(&[][..], |frame| unsafe { slice(frame.programs, frame.program_count) });
+        self.prepare_planes(scene.auxiliary_count as usize, width, height, shader_frame.is_some_and(|frame| frame.reads_screen != 0));
 
         // Plan every uniform record first, then upload once and record passes.
         self.arena.clear();
@@ -856,8 +1022,20 @@ impl Renderer2D {
                     let blur_v = self.filter_record(&base, 1, effect.blur_radius[1]);
                     let spread_h = self.filter_record(&base, 2, effect.spread_radius[0]);
                     let composite = self.filter_record(&base, 3, effect.spread_radius[1]);
+                    let mut filters = Vec::new();
+                    if let Some(frame) = shader_frame {
+                        let mut count = 0usize;
+                        let uses = unsafe { egret_frame2d_get_effect_shaders(self.decoder, effect_index, &mut count) };
+                        for shader in unsafe { slice(uses, count) } {
+                            let program = programs.get(shader.program as usize).ok_or("invalid shader of an effect")?;
+                            // Without its program the group stays as it was before this filter.
+                            let Some(pipeline) = self.shaders.pipeline(program.number, FILTER) else { continue };
+                            filters.push(FilterPlan { pipeline, record: self.shader_record(frame, shader, true, scene.logical_size, width, height),
+                                window: shader.window * 16, textures: shader.textures, screen: program.flags & SHADER_SCREEN != 0 });
+                        }
+                    }
                     steps.push(Step::Exit(ExitPlan {
-                        empty, blur: effect.blur_radius[0] != 0 || effect.blur_radius[1] != 0,
+                        filters, empty, blur: effect.blur_radius[0] != 0 || effect.blur_radius[1] != 0,
                         glow: effect.has_glow != 0, blur_h, blur_v, spread_h, composite, clips,
                         mask: mask.map(|mask| mask.page), scissor: effect.scissor,
                     }));
@@ -877,6 +1055,22 @@ impl Renderer2D {
                         last_clips = (clip_set, count, record);
                         record
                     };
+                    if command.kind == KIND_SHADER {
+                        let shader = unsafe { egret_frame2d_get_command_shader(self.decoder, index).as_ref() }.ok_or("missing shader of a draw")?;
+                        let frame = shader_frame.ok_or("missing shader frame")?;
+                        let program = programs.get(shader.program as usize).ok_or("invalid shader of a draw")?;
+                        let blend = match blend_of(command.policy) {
+                            Blend::Add => 1, Blend::Multiply => 2, Blend::Screen => 3, Blend::Erase => 4, _ => 0,
+                        };
+                        // What a program that cannot be used would colour is not there. The rest of the frame is.
+                        steps.push(match self.shaders.pipeline(program.number, blend) {
+                            Some(pipeline) => Step::Shader { pipeline, clips, window: shader.window * 16, textures: shader.textures,
+                                screen: program.flags & SHADER_SCREEN != 0,
+                                draw: self.shader_record(frame, shader, command.policy & POLICY_LINEAR != 0, scene.logical_size, width, height) },
+                            None => Step::Skip,
+                        });
+                        continue;
+                    }
                     let at = self.reserve(DRAW_RECORD) as usize;
                     put(&mut self.arena, at, command.region);
                     put(&mut self.arena, at + 16, command.logical_trim);
@@ -893,6 +1087,9 @@ impl Renderer2D {
             }
         }
         self.upload_arena();
+        if let Some(frame) = shader_frame {
+            self.upload_shader_frame(frame);
+        }
 
         Self::write_lane(&self.device, &self.queue, &mut self.vertices, as_bytes(vertices));
         Self::write_lane(&self.device, &self.queue, &mut self.indices, as_bytes(indices));
@@ -915,7 +1112,7 @@ impl Renderer2D {
                 self.pipeline(two_color, blend_of(command.policy));
             }
         }
-        self.stats.vertices = vertices.len() as u32;
+        self.stats.vertices = (vertices.len() + shader_frame.map_or(0, |frame| frame.vertex_count)) as u32;
 
         let alpha = scene.clear_rgba[3] as f64 / 255.0;
         let clear = wgpu::Color { r: linear(scene.clear_rgba[0]) * alpha, g: linear(scene.clear_rgba[1]) * alpha,
@@ -973,6 +1170,32 @@ impl Renderer2D {
                     }
                     self.stats.draws += 1;
                 }
+                Step::Shader { pipeline, draw, clips, window, textures, screen } => {
+                    let command = &commands[index];
+                    let Some(rect) = scissor(command.scissor, width, height) else { continue };
+                    if *screen {
+                        pass = None;
+                        let current = if depth > 0 { self.planes[depth - 1].view.clone() } else { target.clone() };
+                        self.copy_screen(&current, encoder)?;
+                        pass = Some(Self::begin(encoder, &current, wgpu::LoadOp::Load));
+                        self.stats.passes += 1;
+                    }
+                    let page = self.pages.get(&command.page).ok_or("missing project page")?;
+                    let pictures = self.shader_pictures(&page.view, textures, *screen)?;
+                    let current = pass.as_mut().ok_or("no render pass")?;
+                    current.set_pipeline(pipeline);
+                    current.set_bind_group(0, &self.codes_bind, &[]);
+                    current.set_bind_group(1, self.arena_bind.as_ref().unwrap(), &[*draw, *clips]);
+                    current.set_bind_group(2, &pictures, &[]);
+                    current.set_bind_group(3, self.shader_rows_bind.as_ref().unwrap(), &[*window]);
+                    current.set_vertex_buffer(0, self.shader_vertices.get().slice(..));
+                    current.set_index_buffer(self.shader_indices.get().slice(..), wgpu::IndexFormat::Uint32);
+                    current.set_scissor_rect(rect[0], rect[1], rect[2], rect[3]);
+                    current.draw_indexed(command.first..command.first + command.count, 0, 0..1);
+                    // The lanes of the other draws are bound again.
+                    bind = true;
+                    self.stats.draws += 1;
+                }
             }
         }
         drop(pass);
@@ -1017,6 +1240,12 @@ impl Renderer2D {
         if depth + 1 >= self.planes.len() && (plan.blur || plan.glow) {
             return Err("missing effect scratch plane".into());
         }
+        if plan.filters.iter().any(|filter| filter.screen) {
+            // A filter sees what is behind its group.
+            let behind = if depth > 0 { &self.planes[depth - 1].view } else { target };
+            self.copy_screen(behind, encoder)?;
+        }
+        self.run_filters(&plan.filters, depth, encoder)?;
         if plan.blur {
             self.apply(plan.blur_h, zero_clips, depth, depth + 1, encoder);
             self.apply(plan.blur_v, zero_clips, depth + 1, depth, encoder);
@@ -1278,3 +1507,49 @@ pub fn plane_texture(plane: &wgpu::Texture) -> &wgpu::Texture { plane }
 
 #[allow(dead_code)]
 fn _unused(planes: &[Plane]) -> usize { planes.iter().map(|plane| plane.texture.width() as usize).sum() }
+
+/// A texture with its first level, or nothing where the graphics card has no
+/// memory for it or takes none of this size.
+fn filled_texture(device: &wgpu::Device, queue: &wgpu::Queue, descriptor: &wgpu::TextureDescriptor, rgba: &[u8]) -> Option<wgpu::Texture> {
+    // Each step is asked for by itself: to write to a texture that is not there is a mistake, which ends the player.
+    let is_done = |step: &dyn Fn()| {
+        let memory = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+        let size = device.push_error_scope(wgpu::ErrorFilter::Validation);
+        step();
+        // The scopes end in the order in which they lie in each other.
+        let size = pollster::block_on(size.pop());
+        pollster::block_on(memory.pop()).is_none() && size.is_none()
+    };
+    let made = std::cell::OnceCell::new();
+    if !is_done(&|| { let _ = made.set(device.create_texture(descriptor)); }) {
+        return None;
+    }
+    let texture = made.into_inner()?;
+    is_done(&|| queue.write_texture(texture.as_image_copy(), rgba, wgpu::TexelCopyBufferLayout {
+        offset: 0, bytes_per_row: Some(descriptor.size.width * 4), rows_per_image: Some(descriptor.size.height),
+    }, descriptor.size)).then_some(texture)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_page_that_the_card_refuses_leaves_the_player_alive() {
+        // A runner without a graphics card has nothing to refuse a page.
+        let Ok((gpu, _)) = crate::gpu::open(crate::gpu::BackendChoice::Auto, true, crate::gpu::ShaderCompiler::Auto,
+            wgpu::PowerPreference::None, None) else { return };
+        let page = |width: u32| {
+            let rgba = vec![255; width as usize * 4];
+            filled_texture(&gpu.device, &gpu.queue, &wgpu::TextureDescriptor {
+                label: Some("page"), size: wgpu::Extent3d { width, height: 1, depth_or_array_layers: 1 }, mip_level_count: 1,
+                sample_count: 1, dimension: wgpu::TextureDimension::D2, format: STAGE_FORMAT,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST, view_formats: &[],
+                texture_binding_view_dimension: None,
+            }, &rgba)
+        };
+        // No test can fill a card, and one that is refused for its size takes the same way.
+        assert!(page(gpu.device.limits().max_texture_dimension_2d + 1).is_none());
+        assert!(page(16).is_some());
+    }
+}

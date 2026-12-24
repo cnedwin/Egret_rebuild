@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import {CODED_COLOR_MAGIC,codedColorBody} from '../scene/coded-color-frame.mjs';
 import {LAYER_WORLD_HUD,layerWorldHudBody} from '../scene/project-static-layers.mjs';
+import {SHADER_MAGIC} from '../scene/project-shaders.mjs';
 import {encodeWorldPost} from './world3d-post.mjs';
 import {createModelLevelSelector} from './portable-model-lod.mjs';
 import {createAdaptiveQuality3D,setDetailTier3D,detailShadowTier3D,detailMaterial3D,detailMip3D,detailTexture3D} from './native-world3d-helpers.mjs';
@@ -412,7 +413,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     const body=layered?layerWorldHudBody(hud):coded?codedColorBody(hud,0):hud;
     if(body.byteLength>BYTE_LIMIT)reject('HUD length');
     const h=new DataView(body.buffer,body.byteOffset,body.byteLength);
-    if ((!hudFormats.has(h.getUint32(0, true)) && !(composable && (h.getUint32(0,true)===0x37524745||h.getUint32(0,true)===0x38524745))) || h.getUint8(16) !== 0) reject('transparent HUD required');
+    if ((!hudFormats.has(h.getUint32(0, true)) && !(composable && [0x37524745, 0x38524745, SHADER_MAGIC].includes(h.getUint32(0, true)))) || h.getUint8(16) !== 0) reject('transparent HUD required');
     if (mixed && h.getUint32(0,true)!==0x32524745) reject('mixed materials require a transparent EGR2 HUD');
     if (
       (scene.environment!==undefined&&!composableIbl) ||

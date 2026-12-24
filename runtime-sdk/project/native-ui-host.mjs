@@ -103,7 +103,7 @@ export function createNativeUiHost({engine,host,screen,scope,
       const image=await decodeImage(bytes,context.signal);check();
       if(context.signal.aborted)throw context.signal.reason;
       if(!image||!Number.isInteger(image.width)||!Number.isInteger(image.height)||
-        image.width<1||image.height<1||image.width>4096||image.height>4096||image.width*image.height>4194304)
+        image.width<1||image.height<1||image.width>4096||image.height>4096)
         throw RangeError('Invalid native UI texture dimensions');
       let entry=bySource.get(image);
       if(!entry) {

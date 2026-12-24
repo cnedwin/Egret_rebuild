@@ -14,7 +14,7 @@ mod gpu;
 mod icon;
 mod images;
 mod js;
-mod json;
+use egret_runtime_native::json;
 mod languages;
 mod libraries;
 mod memory;
@@ -27,6 +27,7 @@ mod post;
 mod render2d;
 mod room;
 mod save;
+mod shader2d;
 mod text;
 mod typing;
 mod world3d;
@@ -74,6 +75,9 @@ struct Options {
     screenshot: Option<PathBuf>,
     report: Option<PathBuf>,
     save_dir: Option<PathBuf>,
+    /// MiB of pictures to keep on the graphics card, in place of what goes
+    /// with the memory of the computer.
+    texture_budget: Option<u64>,
     scale: f64,
     vsync: bool,
     paced: bool,
@@ -128,6 +132,7 @@ fn usage() -> ! {
         \x20      [--screenshot out.png] [--report out.json] [--save-dir <dir>] [--scale S] [--no-vsync] [--unpaced]\n\
         \x20      [--diagnostics] [--post on|off] [--post-look JSON] [--supersample 1|2|auto] [--power high|low]\n\
         \x20      [--swapchain auto|srgb|linear] [--no-dialog] [--test-ca ca.pem] [--warm-pipelines on|off]\n\
+        \x20      [--texture-budget MIB]\n\
         \x20      [--tap FRAME:X:Y ...]   (headless, logical coordinates) [--fixed-step] [--v8-flags \"...\"]\n\
         \x20      [--mouse FRAME:move|down|up:X:Y[:left|middle|right|back|forward] ...] [--mouse FRAME:leave ...]\n\
         \x20      [--wheel FRAME:X:Y:DX:DY ...]   (headless, logical coordinates)\n\
@@ -142,7 +147,7 @@ fn usage() -> ! {
 fn parse_options() -> Options {
     let mut options = Options {
         scene: PathBuf::new(), backend: gpu::BackendChoice::Auto, compiler: gpu::ShaderCompiler::Auto, library_dirs: Vec::new(),
-        software: false, headless: false, frames: None, screenshot: None, report: None, save_dir: None, scale: 1.0, vsync: true,
+        software: false, headless: false, frames: None, screenshot: None, report: None, save_dir: None, texture_budget: None, scale: 1.0, vsync: true,
         paced: true, diagnostics: false, check_fixtures: None, taps: Vec::new(), mouse_steps: Vec::new(), keys: Vec::new(),
         typing_steps: Vec::new(), clipboard: None, resizes: Vec::new(), pad_steps: Vec::new(), audio_out: None,
         v8_flags: None, fixed_step: false,
@@ -168,6 +173,7 @@ fn parse_options() -> Options {
             "--test-ca" => options.test_ca = Some(PathBuf::from(value())),
             "--scale" => options.scale = value().parse().ok().filter(|s: &f64| *s > 0.0 && *s <= 8.0).unwrap_or_else(|| usage()),
             "--no-vsync" => options.vsync = false,
+            "--texture-budget" => options.texture_budget = Some(value().parse().ok().filter(|mib| (64..=1024).contains(mib)).unwrap_or_else(|| usage())),
             "--no-dialog" => options.dialog = false,
             "--unpaced" => options.paced = false,
             "--diagnostics" => options.diagnostics = true,
@@ -544,6 +550,9 @@ fn load_runtime(options: &Options, text_density: f64, world3d: bool, room: Optio
         eprintln!("egret: saves are unavailable in {}", save_dir.display());
     }
     let mut state = js::HostState::new(assets, save, options.diagnostics, options.headless);
+    if let Some(mib) = options.texture_budget {
+        state.texture_budget = mib * 1024 * 1024;
+    }
     if options.headless && options.fixed_step {
         state.virtual_ms = Some(0.0);
     }
@@ -804,6 +813,8 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
         if let Some(renderer) = state.renderer.as_ref() {
             let stats = renderer.stats;
             fields.push(format!("\"pageBytes\":{}", renderer.resident_bytes()));
+            fields.push(format!("\"peakPageBytes\":{}", renderer.peak_bytes()));
+            fields.push(format!("\"textureBudgetBytes\":{}", state.texture_budget));
             fields.push(format!("\"pageCount\":{}", renderer.page_count()));
             fields.push(format!("\"planeBytes\":{}", renderer.plane_bytes()));
             if let Some((digest, bytes)) = renderer.input_digest() {
@@ -1016,7 +1027,7 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
         runtime.state.borrow_mut().audio.capture_to(path);
     }
     let started = Instant::now();
-    let mut renderer = render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone(), format);
+    let mut renderer = render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone(), format, true);
     if let Some(library) = library {
         renderer.enable_world(library);
     }
@@ -1571,6 +1582,9 @@ impl App {
             self.logical) else {
             return;
         };
+        if let Some(loss) = gpu.loss() {
+            return self.fail(event_loop, loss);
+        }
         let frame_start = Instant::now();
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
         let index = self.tick;
@@ -1855,7 +1869,7 @@ impl ApplicationHandler for App {
                     }));
                 }
                 let started = Instant::now();
-                let mut renderer = render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone(), format);
+                let mut renderer = render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone(), format, false);
                 if let Some(library) = library {
                     renderer.enable_world(library);
                 }
@@ -2162,7 +2176,10 @@ fn show_failure(_message: &str, _title: &str) {}
 fn dialog_text(message: &str, chinese: bool) -> String {
     let message = match message.strip_prefix(js::WORLD3D_NEEDED) {
         Some(rest) if chinese => format!("{}{rest}", js::WORLD3D_NEEDED_ZH),
-        _ => message.to_string(),
+        _ => match message.strip_prefix(gpu::GPU_LOST) {
+            Some(rest) if chinese => format!("{}{rest}", gpu::GPU_LOST_ZH),
+            _ => message.to_string(),
+        },
     };
     let lines: Vec<&str> = message.lines().filter(|line| !line.trim_start().starts_with("at ")).collect();
     let text = lines.join("\n");
@@ -2284,6 +2301,8 @@ mod tests {
         let chinese = dialog_text(&failure, true);
         assert!(chinese.starts_with(js::WORLD3D_NEEDED_ZH));
         assert!(!chinese.contains("game.js"));
+        assert_eq!(dialog_text(&format!("{}\n\nUnknown: removed", gpu::GPU_LOST), true),
+            format!("{}\n\nUnknown: removed", gpu::GPU_LOST_ZH));
         // Other failures keep their words, in either language.
         assert_eq!(dialog_text("window: no display", true), "window: no display");
     }

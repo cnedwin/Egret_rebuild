@@ -105,6 +105,7 @@ struct Index {
   @State failure: string = '';
   @State sceneOpening: boolean = true;
   @StorageProp('egretActive') @Watch('updateActivity') foreground: boolean = false;
+  @StorageProp('egretMemory') @Watch('tellMemory') memoryWarning: string = '';
 
   aboutToAppear(): void {
     this.sceneOpening = true;
@@ -198,6 +199,10 @@ struct Index {
       this.hostOpen = false;
       try { egret.close(); } catch (error) { this.failure += '; ' + String(error); }
     }
+  }
+  private tellMemory(): void {
+    if (!this.hostOpen || this.memoryWarning === '') return;
+    try { egret.memoryPressure(this.memoryWarning.split(':')[1]); } catch (error) { this.fail(String(error)); }
   }
   private updateActivity(): void {
     this.stopTimer();

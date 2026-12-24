@@ -241,7 +241,7 @@ export async function createReferenceBrowserHost(project,signal,base,backend) {
       // The browser decoder cannot cancel its pending bitmap operation.
       // Once it settles, the finally block still owns and closes that bitmap.
       checkViewImage(request);
-      if(image.width>4096||image.height>4096||image.width*image.height>4194304)throw RangeError('View image exceeds the shared bounds');
+      if(image.width>4096||image.height>4096)throw RangeError('View image exceeds the shared bounds');
       const ctx=canvasContext(image.width,image.height);ctx.drawImage(image,0,0);
       const result=pixels(ctx);checkViewImage(request);return result;
     }finally{image.close();}

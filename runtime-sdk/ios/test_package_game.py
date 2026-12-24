@@ -187,7 +187,7 @@ else:
         app.mkdir()
         (app / "rust-library.html").write_bytes(b"rust")
         rust = module.digest(app / "rust-library.html")
-        for name in ("scene.js", "bootstrap.js", "assets.json", "Quad.metal.txt", "World.metal.txt",
+        for name in ("scene.js", "bootstrap.js", "assets.json", "Quad.metal.txt", "World.metal.txt", "Shader2D.metal.txt",
                      "LICENSE", "NOTICE", "robust-predicates.LICENSE", "astc-pages.json", "astc-128x128-test.data"):
             for directory in (self.project, app):
                 (directory / name).write_bytes(b"fixture")
@@ -219,7 +219,7 @@ else:
                    "ExpirationDate": datetime.datetime(2090, 1, 1), "DeveloperCertificates": [b"first-app-leaf"]}
         (app / "Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": bundle, "CFBundleExecutable": "Game"}))
         (self.root / "certificate-0").write_bytes(b"first-app-leaf")
-        for name in ("scene.js", "bootstrap.js", "assets.json", "Quad.metal.txt", "World.metal.txt",
+        for name in ("scene.js", "bootstrap.js", "assets.json", "Quad.metal.txt", "World.metal.txt", "Shader2D.metal.txt",
                      "LICENSE", "NOTICE", "robust-predicates.LICENSE"):
             (app / name).write_bytes(b"fixture")
 

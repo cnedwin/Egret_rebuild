@@ -2,7 +2,7 @@
 //! Borrowed project draw commands for native backends consuming the shared packet decoder.
 use alloc::vec::Vec;
 use super::{EgretFrame2D, Vertex};
-use crate::{frame::{self, Batch, EgretAffineClip2D, EgretDarkColor2D,EgretMaterialTint2D,ProjectEffect, EFFECT_ENTER, EFFECT_EXIT}, project_target_budget};
+use crate::{frame::{self, Batch, EgretAffineClip2D, EgretDarkColor2D,EgretMaterialTint2D,EgretShaderProgram2D,EgretShaderUse2D,EgretShaderVertex2D,ProjectEffect,ShaderFrame, EFFECT_ENTER, EFFECT_EXIT}, project_target_budget};
 use core::{ptr, slice};
 
 #[derive(Default)]
@@ -18,6 +18,32 @@ pub(super) struct ProjectBuffers {
     pub(super) clip_sets:Vec<Vec<EgretAffineClip2D>>,
     pub(super) command_clips:Vec<u32>,
     pub(super) effect_clips:Vec<u32>,
+    pub(super) shaders: Option<ProjectShaders>,
+}
+
+/// The author's shaders of an EGR9 frame: what the draws and filters of each command and effect read.
+pub(super) struct ProjectShaders {
+    // Keeps what `view` points to.
+    _frame: ShaderFrame,
+    view: EgretShaderFrame2D,
+    commands: Vec<Option<EgretShaderUse2D>>,
+    effects: Vec<Vec<EgretShaderUse2D>>,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct EgretShaderFrame2D {
+    time: f32,
+    /// 1 where a program reads the screen: the backend then holds one more plane of the physical size.
+    reads_screen: u32,
+    vertices: *const EgretShaderVertex2D,
+    indices: *const u32,
+    vectors: *const [f32; 4],
+    programs: *const EgretShaderProgram2D,
+    vertex_count: usize,
+    index_count: usize,
+    vector_count: usize,
+    program_count: usize,
 }
 
 #[repr(C)]
@@ -130,6 +156,34 @@ pub unsafe extern "C" fn egret_frame2d_get_command_tint(decoder:*const EgretFram
     })
 }
 
+/// EGR9 decoder metadata, apart from what a backend says that it draws.
+#[no_mangle]
+pub extern "C" fn egret_frame2d_project_shader_version() -> u32 { 1 }
+#[no_mangle]
+pub unsafe extern "C" fn egret_frame2d_get_shader_frame(decoder: *const EgretFrame2D) -> *const EgretShaderFrame2D {
+    crate::ffi_guard(ptr::null(), || unsafe {
+        decoder.as_ref().and_then(|state| state.project.shaders.as_ref()).map_or(ptr::null(), |shaders| &shaders.view)
+    })
+}
+#[no_mangle]
+pub unsafe extern "C" fn egret_frame2d_get_command_shader(decoder: *const EgretFrame2D, index: usize) -> *const EgretShaderUse2D {
+    crate::ffi_guard(ptr::null(), || unsafe {
+        decoder.as_ref().and_then(|state| state.project.shaders.as_ref()).and_then(|shaders| shaders.commands.get(index))
+            .and_then(Option::as_ref).map_or(ptr::null(), |shader| shader)
+    })
+}
+#[no_mangle]
+pub unsafe extern "C" fn egret_frame2d_get_effect_shaders(decoder: *const EgretFrame2D, index: usize, count: *mut usize) -> *const EgretShaderUse2D {
+    crate::ffi_guard(ptr::null(), || unsafe {
+        let Some(count) = count.as_mut() else { return ptr::null(); };
+        *count = 0;
+        let Some(filters) = decoder.as_ref().and_then(|state| state.project.shaders.as_ref())
+            .and_then(|shaders| shaders.effects.get(index)) else { return ptr::null(); };
+        *count = filters.len();
+        buffer_ptr(filters)
+    })
+}
+
 #[repr(C)]
 #[derive(Default)]
 pub struct EgretProjectFrame2D {
@@ -152,6 +206,9 @@ fn scissor(clip: [f32; 4], logical: [f32; 2], physical: [u32; 2]) -> [u32; 4] {
     [x, physical[1] - bottom - height, width, height]
 }
 
+/// First and count are of the indices of `EgretShaderFrame2D`.
+const SHADER_KIND: u32 = 4;
+
 impl EgretCommand2D {
     fn from_batch(batch: &Batch, logical: [f32; 2], physical: [u32; 2]) -> Self {
         let first = batch.first as u32;
@@ -163,7 +220,7 @@ impl EgretCommand2D {
             ([m.logical[0], m.logical[1], m.trim[0], m.trim[1]], m.turn)
         });
         Self {
-            kind: u32::from(batch.indexed), page: batch.page as u32, first,
+            kind: if batch.shader.is_some() { SHADER_KIND } else { u32::from(batch.indexed) }, page: batch.page as u32, first,
             count: batch.count as u32, policy: batch.policy, opacity: batch.opacity,
             region: batch.region, scissor: scissor(batch.clip, logical, physical), logical_trim, turn,
         }
@@ -212,7 +269,7 @@ pub unsafe extern "C" fn egret_frame2d_decode_project(
         let Some(output) = out.as_mut() else { return 1; };
         *output = EgretProjectFrame2D::default();
         let Some(state) = state else { return 1; };
-        if packet.is_null() || !(frame::HEADER_BYTES..=frame::MAX_FRAME_BYTES).contains(&length)
+        if packet.is_null() || !(frame::HEADER_BYTES..=frame::MAX_PACKET_BYTES).contains(&length)
             || !(1..=frame::MAX_DIMENSION).contains(&width) || !(1..=frame::MAX_DIMENSION).contains(&height) {
             return 1;
         }
@@ -263,7 +320,7 @@ pub(crate) fn decode_project_world_budget(
 )->i32{
     *output = EgretProjectFrame2D::default();
     state.invalidate_project_masks();
-    if !(frame::HEADER_BYTES..=frame::MAX_FRAME_BYTES).contains(&bytes.len())
+    if !frame::has_length(bytes)
         || !(1..=frame::MAX_DIMENSION).contains(&width)
         || !(1..=frame::MAX_DIMENSION).contains(&height)
         || &bytes[..4] == b"EGR1" || bytes[16] != if world_overlay { 0 } else { 255 } {
@@ -293,8 +350,9 @@ fn publish_project(state:&mut EgretFrame2D,header:frame::Header,physical:[u32;2]
     shadow_size:u32,reflection:Option<[u32;2]>,post:Option<&crate::world_post::WorldPost>,ssao:bool,
     coded_planes:usize,readback_bytes:u64,output:&mut EgretProjectFrame2D)->i32 {
     let project=&mut state.project;
+    let copies = usize::from(header.shaders.as_ref().is_some_and(ShaderFrame::reads_screen));
     let Some((required, _)) = project_target_budget::capacity_with_scene_readback(
-        physical,physical,world_overlay, shadow_size, reflection,post,ssao,&header.effects, &state.batches,coded_planes,readback_bytes,
+        physical,physical,world_overlay, shadow_size, reflection,post,ssao,&header.effects, &state.batches,coded_planes+copies,readback_bytes,
     ) else {project.darks.clear();return 1;};
     project.commands.clear();
     project.commands.extend(state.batches.iter().map(|b| EgretCommand2D::from_batch(b, header.size, physical)));
@@ -314,6 +372,15 @@ fn publish_project(state:&mut EgretFrame2D,header:frame::Header,physical:[u32;2]
     }
     project.effect_clips.extend(header.effects.iter().map(|effect|effect.clip_id));
     project.clip_sets=header.clip_sets;
+    project.shaders = header.shaders.map(|frame| ProjectShaders {
+        view: EgretShaderFrame2D { time: frame.time, reads_screen: copies as u32, vertices: buffer_ptr(&frame.vertices),
+            indices: buffer_ptr(&frame.indices), vectors: buffer_ptr(&frame.vectors), programs: buffer_ptr(&frame.programs),
+            vertex_count: frame.vertices.len(), index_count: frame.indices.len(), vector_count: frame.vectors.len(),
+            program_count: frame.programs.len() },
+        commands: state.batches.iter().map(|batch| batch.shader).collect(),
+        effects: header.effects.into_iter().map(|effect| effect.shaders).collect(),
+        _frame: frame,
+    });
     *output = EgretProjectFrame2D {
         logical_size: header.size, clear_rgba: header.clear, auxiliary_count: required as u32,
         vertices: buffer_ptr(&state.vertices), vertex_count: state.vertices.len(),

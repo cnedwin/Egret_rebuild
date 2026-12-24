@@ -2,8 +2,8 @@
 // Run on a Metal-capable Mac with Cargo and the Xcode command line tools.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
-import {compileLibraries} from './metal-libraries.mjs';
+import {copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
+import {compileLibraries, shaderSource2D} from './metal-libraries.mjs';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {createEngine, Sprite} from '@egret/engine';
@@ -39,6 +39,7 @@ import {writeLayeredWorldFixtures,writeLayeredTintIntegrationFixtures} from '../
 import {writeCodedColorFixtures} from '../scene/coded-color-fixtures.mjs';
 import {fixtureMetalPlan, writeMetalHookFixtures} from '../project/world3d-metal-hook-fixtures.mjs';
 import {writeMetalWaterFixtures} from './water-metal-fixtures.mjs';
+import {writeShaderFixtures} from '../scene/project-shader-fixtures.mjs';
 import {writeMetalThinFixtures} from './thin-metal-fixtures.mjs';
 
 const transform = {a:1, b:0, c:0, d:1, tx:0, ty:0};
@@ -259,28 +260,34 @@ if (import.meta.main) {
     const spineTintDir=join(dir,'spine-tint');
     mkdirSync(spineTintDir); await writeSpineTintFixtures(spineTintDir);
     await writeIndependentLayerCorpora(dir);
+    const shaderDir=join(dir,'custom-shaders');
+    mkdirSync(shaderDir);
+    const shaderCases=await writeShaderFixtures(shaderDir);
     const app = join(dir,'MetalCheck.app','Contents');
     mkdirSync(join(app,'MacOS'),{recursive:true});
     mkdirSync(join(app,'Resources'),{recursive:true});
     await writeAstcFixtures(dir,join(app,'Resources'));
-    for (const name of ['Quad','World']) copyFileSync(join(root,'runtime-sdk/ios/app',name+'.metal'),
+    for (const name of ['Quad','World','Shader2D']) copyFileSync(join(root,'runtime-sdk/ios/app',name+'.metal'),
       join(app,'Resources',name+'.metal.txt'));
     execFileSync('cargo',['build','--locked','--offline','--features','metal-host-tests',
       '--manifest-path','runtime-sdk/native/Cargo.toml','--target-dir',join(dir,'rust')],{cwd:root,stdio:'inherit'});
     const bin = join(app,'MacOS','MetalCheck');
     execFileSync('xcrun',['--sdk','macosx','clang','-fobjc-arc','-Iruntime-sdk/native/include',
-      'runtime-sdk/ios/test-metal-project.m',...['MetalFrame','MetalWorld','MetalProject2D','FrameBuffers'].map(n=>'runtime-sdk/ios/app/'+n+'.m'),
+      'runtime-sdk/ios/test-metal-project.m',...['MetalFrame','MetalWorld','MetalProject2D','MetalShaders2D','FrameBuffers'].map(n=>'runtime-sdk/ios/app/'+n+'.m'),
       join(dir,'rust/debug/libegret_runtime_native.a'),'-framework','Foundation','-framework','Metal',
       '-framework','MetalKit','-framework','JavaScriptCore','-framework','QuartzCore','-o',bin],{cwd:root,stdio:'inherit'});
     const env = {...process.env};
     delete env.EGRET_TEST_OFFLINE_METAL;
     execFileSync(bin,[dir],{stdio:'inherit',env});
     const resources = join(app,'Resources');
-    writeFileSync(join(resources,'metal-plan.json'),JSON.stringify(fixtureMetalPlan));
+    const shaders2D = shaderCases.flatMap(one=>one.programs.msl).map(one=>JSON.parse(one.text));
+    writeFileSync(join(resources,'metal-plan.json'),JSON.stringify({...fixtureMetalPlan,shaders2D}));
+    const template = readFileSync(join(resources,'Shader2D.metal.txt'),'utf8');
+    const ahead = new Set(shaders2D.map(description=>shaderSource2D(template,description))).size;
     const libraries = compileLibraries('macosx', resources, join(dir,'offline'));
     const files = readdirSync(libraries);
     if (files.length) {
-      assert.equal(files.length,6);
+      assert.equal(files.length,6+ahead);
       for (const file of files) copyFileSync(join(libraries,file),join(resources,file));
       execFileSync(bin,[dir],{stdio:'inherit',env:{...env,EGRET_TEST_OFFLINE_METAL:'1'}});
     }

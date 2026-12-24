@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // EGR6 interleaves EGR5 draws with a small, bounded set of isolated groups.
+import {SHADER_EFFECT, SHADER_FILTER_BYTES, writeShaderFilters} from './project-shaders.mjs';
+
 export const EFFECT_MAGIC = 0x36524745;
 export const EFFECT_ENTER = 128, EFFECT_EXIT = 129;
 export const MAX_EFFECT_GROUPS = 8, MAX_EFFECT_DEPTH = 4;
@@ -28,7 +30,7 @@ function prepareMask(effect, slots, alphaMask) {
 }
 
 /** Check the complete group before allocating the frame or reading mesh payloads. */
-export function prepareProjectEffect(effect, compositionClip, slots, alphaMask, clipId = 0) {
+export function prepareProjectEffect(effect, compositionClip, slots, alphaMask, clipId = 0, filters = []) {
   if (!effect) throw new Error('Unsupported project effect');
   const mask=prepareMask(effect,slots,alphaMask);
   const matrix = effect.colorMatrix, blur = effect.blurRadius, glow = effect.glow;
@@ -42,13 +44,13 @@ export function prepareProjectEffect(effect, compositionClip, slots, alphaMask, 
       typeof glow.inner !== 'boolean' || typeof glow.knockout !== 'boolean'))
     throw new RangeError('Invalid project glow');
   // A deliberately empty group still isolates its children's blending. Represent it with radius zero.
-  const flags = (matrix ? 1 : 0) | (blur || (!matrix && !glow && !mask) ? 2 : 0) | (glow ? 4 : 0) | (mask ? 8 : 0) | (clipId ? 16 : 0);
-  return {flags, matrix, blur, glow, mask, compositionClip, clipId,
+  const flags = (matrix ? 1 : 0) | (blur || (!matrix && !glow && !mask && !filters.length) ? 2 : 0) | (glow ? 4 : 0) | (mask ? 8 : 0) | (clipId ? 16 : 0) | (filters.length ? SHADER_EFFECT : 0);
+  return {flags, matrix, blur, glow, mask, compositionClip, clipId, filters, extra: filters.length ? 4 + SHADER_FILTER_BYTES * filters.length : 0,
     length: 24 + (matrix ? 80 : 0) + (flags & 2 ? 4 : 0) + (glow ? 28 : 0) + (mask ? 44 : 0) + (clipId ? 4 : 0)};
 }
 
 export function writeEffectEnter(view, at, group) {
-  const {flags, matrix, blur, glow, mask, compositionClip, clipId} = group;
+  const {flags, matrix, blur, glow, mask, compositionClip, clipId, filters} = group;
   view.setUint32(at, EFFECT_ENTER, true);
   view.setUint32(at + 4, flags, true);
   let p = at + 8;
@@ -69,5 +71,6 @@ export function writeEffectEnter(view, at, group) {
     view.setUint32(p,mask.page,true);p+=4;
     for (const value of [...mask.inverse,...mask.bounds]) {view.setFloat32(p,value,true);p+=4;}
   }
-  if (clipId) view.setUint32(p,clipId,true);
+  if (clipId) {view.setUint32(p,clipId,true);p+=4;}
+  if (filters.length) writeShaderFilters(view,p,filters);
 }

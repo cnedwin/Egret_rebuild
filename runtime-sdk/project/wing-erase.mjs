@@ -176,7 +176,7 @@ export function wingErase() {
       if (kind === 'barrier') {
         groups += depthOf(command);
         held = UNKNOWN;
-      } else if (opacity > 0 && frame.materials[materialIndex].blend === 'erase' && (groups > 0 || frame.outputAlpha !== 'opaque')) {
+      } else if (opacity > 0 && command.shader === undefined && frame.materials[materialIndex].blend === 'erase' && (groups > 0 || frame.outputAlpha !== 'opaque')) {
         held = heldOf(command) ?? held;
         next.commands[i] = erased(frame, command, held, place);
       }

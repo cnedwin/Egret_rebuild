@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #import "app/MetalFrame.h"
+#import "app/MetalShaders2D.h"
 #include "egret_world3d.h"
 #include <stdlib.h>
 #include <string.h>
@@ -1926,6 +1927,130 @@ static BOOL checkCodedColorUi(NSString *dir,id<MTLDevice> device){
     printf("%lu Metal native coded UI operations, %lu independent probes, two refusals and exact fresh recovery passed (GLES-only scale excluded)\n",
         (unsigned long)executed,(unsigned long)probes);return YES;
 }
+// A renderer has 64 MiB for pictures until its host tells of more, and one of them may have 4096 pixels on each side.
+static uint32_t waitForShader(EgretMetalShaders2D *shaders,uint32_t number,uint32_t blend) {
+    for(int i=0;i<1000;i++){
+        uint32_t state=[shaders stateOf:number blend:blend];
+        if(state)return state;
+        usleep(10*1000);
+    }
+    return 0;
+}
+// The frames of project-shader-fixtures.mjs, whose colours are computed from the formulas alone.
+static BOOL checkCustomShaders(NSString *root,id<MTLDevice> device) {
+    NSString *dir=[root stringByAppendingPathComponent:@"custom-shaders"];
+    NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,@"project-shaders.json") options:0 error:nil];
+    NSArray<NSDictionary *> *cases=manifest[@"cases"];
+    BOOL offline=[NSProcessInfo.processInfo.environment[@"EGRET_TEST_OFFLINE_METAL"] isEqual:@"1"];
+    if(cases.count<13)return NO;
+    NSUInteger total=0;NSError *error=nil;
+    NSMutableDictionary<NSString *,NSData *> *images=[NSMutableDictionary new];
+    for(NSDictionary *test in cases){
+        NSString *name=test[@"name"];
+        EgretMetalShaders2D *shaders=[[EgretMetalShaders2D alloc] initWithDevice:device];
+        BOOL reads=NO;
+        for(NSDictionary *program in test[@"programs"][@"msl"]){
+            if(![shaders registerProgram:[program[@"number"] unsignedIntValue] description:program[@"text"]]||
+                [shaders registerProgram:[program[@"number"] unsignedIntValue] description:program[@"text"]])return NO;
+            reads|=[program[@"text"] containsString:@"\"usesScreen\":true"];
+        }
+        if(shaders.readsScreen!=reads)return NO;
+        NSUInteger width=[test[@"physical"][0] unsignedIntegerValue],height=[test[@"physical"][1] unsignedIntegerValue];
+        id<MTLTexture> target=affineTarget(device,width,height);
+        NSData *packet=load(dir,[name stringByAppendingPathExtension:@"bin"]);
+        NSArray *pages=test[@"pages"];
+        // A renderer that comes after the background or a memory warning draws the same bytes with the same programs.
+        for(int round=0;round<2;round++){
+            MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+            frame.shaders=shaders;
+            for(NSDictionary *page in pages)if(![frame upload:load(dir,page[@"file"]) slot:[page[@"slot"] unsignedIntegerValue]
+                width:[page[@"width"] unsignedIntegerValue] height:[page[@"height"] unsignedIntegerValue] worldColor:NO])return NO;
+            if(![frame draw:packet target:target drawable:nil error:&error]){NSLog(@"%@ custom shaders refused: %@",name,error);return NO;}
+            NSData *image=[frame readback:target];
+            if(image.length!=width*height*4)return NO;
+            if(round){
+                if(![image isEqual:images[name]]){NSLog(@"%@ custom shaders differ after a new renderer",name);return NO;}
+                break;
+            }
+            images[name]=image;
+            [shaders purge];
+            [frame releasePages];
+            if(shaders.libraryCount||(offline&&shaders.sourceCompiles)){NSLog(@"%@ custom shaders compiled again",name);return NO;}
+        }
+        const uint8_t *pixels=images[name].bytes;
+        for(NSArray *probe in test[@"expected"]){
+            NSUInteger x=[probe[0] unsignedIntegerValue],y=[probe[1] unsignedIntegerValue],at=(y*width+x)*4;
+            if(x>=width||y>=height||pixels[at+3]!=255)return NO;
+            for(NSUInteger channel=0;channel<3;channel++)if(abs((int)pixels[at+2-channel]-[probe[2+channel] intValue])>[probe[5] intValue]){
+                NSLog(@"%@ custom shaders expected %@, read RGB %u,%u,%u",name,probe,pixels[at+2],pixels[at+1],pixels[at]);return NO;
+            }
+            ++total;
+        }
+        if(test[@"like"]){
+            const uint8_t *plain=images[test[@"like"]].bytes;
+            for(NSUInteger i=0;i<width*height*4;i++)if(abs((int)pixels[i]-(int)plain[i])>1){NSLog(@"%@ differs from %@ at byte %lu",name,test[@"like"],(unsigned long)i);return NO;}
+        }
+    }
+    if(offline)goto done;
+    {
+        // What is wrong with a source is told with the line of its function, and only what it colours is not drawn.
+        EgretMetalShaders2D *shaders=[[EgretMetalShaders2D alloc] initWithDevice:device];
+        NSString *(^described)(NSString *,NSString *)=^NSString *(NSString *fragment,NSString *vertex){
+            NSMutableDictionary *said=[@{@"name":@"t",@"drawing":@"direct",@"alpha":@"straight",@"textures":@[],@"fragment":fragment,@"usesLocal":@(vertex!=nil)} mutableCopy];
+            said[@"vertex"]=vertex;
+            return [[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:said options:0 error:nil] encoding:NSUTF8StringEncoding];
+        };
+        NSString *good=@"float4 s2d_fragment(float4 color, float2 uv) {\n    return color;\n}\n";
+        NSString *bad=@"float4 s2d_fragment(float4 color, float2 uv) {\n    return colour;\n}\n";
+        NSString *badVertex=@"float2 s2d_vertex(float2 position, float2 uv) {\n    float2 p = position;\n    return q;\n}\n";
+        if(![shaders registerProgram:1 description:described(good,nil)]||![shaders registerProgram:2 description:described(bad,nil)]||
+            ![shaders registerProgram:3 description:described(good,badVertex)]||[shaders registerProgram:4 description:@"{}"]||
+            [shaders registerProgram:0 description:described(good,nil)])return NO;
+        // A vertex function may ask for the size of a texel of its picture.
+        if(![shaders registerProgram:5 description:described(good,@"float2 s2d_vertex(float2 position, float2 uv) { return position + s2d_pixelSize() * s2d_time(); }\n")]||
+            waitForShader(shaders,5,0)!=1)return NO;
+        [shaders releaseProgram:5];
+        if([shaders stateOf:1 blend:0]==2)return NO;
+        for(uint32_t blend=0;blend<EgretShaderFilter2D;blend++)if(waitForShader(shaders,1,blend)!=1)return NO;
+        if([shaders stateOf:1 blend:EgretShaderFilter2D]!=2||waitForShader(shaders,2,0)!=2||waitForShader(shaders,3,0)!=2)return NO;
+        NSDictionary *(^said)(uint32_t)=^NSDictionary *(uint32_t number){
+            return [NSJSONSerialization JSONObjectWithData:[[shaders logOf:number] dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+        };
+        if(![said(2)[@"line"] isEqual:@2]||![said(2)[@"part"] isEqual:@"fragment"]||![said(2)[@"stage"] isEqual:@"compile"]||
+            ![said(3)[@"line"] isEqual:@3]||![said(3)[@"part"] isEqual:@"vertex"]){NSLog(@"Custom shader log: %@ %@",[shaders logOf:2],[shaders logOf:3]);return NO;}
+        NSDictionary *test=cases[0];
+        NSData *packet=load(dir,[test[@"name"] stringByAppendingPathExtension:@"bin"]);
+        MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+        EgretMetalShaders2D *broken=[[EgretMetalShaders2D alloc] initWithDevice:device];
+        for(NSDictionary *program in test[@"programs"][@"msl"])
+            if(![broken registerProgram:[program[@"number"] unsignedIntValue] description:described(bad,nil)])return NO;
+        frame.shaders=broken;
+        for(NSDictionary *page in test[@"pages"])if(![frame upload:load(dir,page[@"file"]) slot:[page[@"slot"] unsignedIntegerValue]
+            width:[page[@"width"] unsignedIntegerValue] height:[page[@"height"] unsignedIntegerValue] worldColor:NO])return NO;
+        if(![frame draw:packet target:affineTarget(device,64,32) drawable:nil error:&error])return NO;
+        [shaders releaseProgram:1];
+        if([shaders stateOf:1 blend:0]!=2||shaders.programCount!=2)return NO;
+    }
+done:
+    printf("%lu Metal custom 2D shader frames, %lu computed colours, new renderers after a purge, and logs by line passed%s\n",
+        (unsigned long)cases.count,(unsigned long)total,offline?" with libraries of the package":"");
+    return YES;
+}
+static BOOL checkTextureLimit(id<MTLDevice> device) {
+    MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:nil];
+    NSData *large=[NSMutableData dataWithLength:2048*2048*4],*largest=[NSMutableData dataWithLength:4096*4096*4];
+    BOOL (^put)(NSData *,NSUInteger,NSUInteger)=^BOOL(NSData *pixels,NSUInteger slot,NSUInteger edge) {
+        return [frame upload:pixels slot:slot width:edge height:edge worldColor:NO];
+    };
+    for(NSUInteger slot=1;slot<=4;slot++)if(!put(large,slot,2048))return NO;
+    if(put(large,5,2048)||frame.residentTexturePayloadBytes!=64*1024*1024)return NO;
+    frame.textureLimit=256*1024*1024;
+    if(!put(largest,5,4096))return NO;
+    for(NSUInteger slot=6;slot<=13;slot++)if(!put(large,slot,2048))return NO;
+    if(put(large,14,2048))return NO;
+    // What a page gives back is there for the next one.
+    return [frame releasePage:5]&&put(large,14,2048);
+}
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc != 2) return 2;
@@ -1935,6 +2060,8 @@ int main(int argc, const char *argv[]) {
         NSError *error = nil;
         MetalFrame *frame = [[MetalFrame alloc] initWithDevice:device error:&error];
         if (!frame || !cases.count) { NSLog(@"Test setup failed: %@",error); return 2; }
+        if (!checkTextureLimit(device)) { NSLog(@"Texture limit failed"); return 1; }
+        if (!checkCustomShaders(dir,device)) { NSLog(@"Custom shaders failed"); return 1; }
         size_t checked = 0;
         for (NSDictionary *test in cases) {
             NSString *name = test[@"name"];

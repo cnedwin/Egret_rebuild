@@ -148,6 +148,12 @@ final class PlayerScripts extends ScriptSession {
     @JavascriptInterface public int projectMaskVersion() { return PlayerGpu.projectMaskVersion(); }
         @JavascriptInterface public int projectClipVersion() { return PlayerGpu.projectClipVersion(); }
         @JavascriptInterface public int projectTintVersion() { return PlayerGpu.projectTintVersion(); }
+        @JavascriptInterface public int projectShaderVersion() { return PlayerGpu.projectShaderVersion(); }
+        @JavascriptInterface public String shader2dLanguage() { return "glsl"; }
+        @JavascriptInterface public boolean shader2d(int number, String description) { return shaders.register(number, description); }
+        @JavascriptInterface public int shader2dState(int number, int blend) { return shaders.state(number, blend); }
+        @JavascriptInterface public String shader2dLog(int number) { return shaders.log(number); }
+        @JavascriptInterface public void releaseShader2d(int number) { shaders.release(number); }
         @JavascriptInterface public int projectSrgbBlendVersion(){return PlayerGpu.projectSrgbBlendVersion();}
         @JavascriptInterface public int projectLayerVersion(){return PlayerGpu.projectLayerVersion();}
         @JavascriptInterface public int projectLayerTransport(){return 1;}

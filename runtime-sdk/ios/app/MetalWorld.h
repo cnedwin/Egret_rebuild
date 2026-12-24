@@ -8,6 +8,9 @@
 @property(nonatomic,readonly) id<MTLLibrary> library;
 @end
 
+/// The name under which a library that was built ahead from this exact source is bundled. Nil without a source.
+FOUNDATION_EXPORT NSString *EgretGeneratedMetalName(NSString *source);
+
 @interface EgretMetalCache (Compilation)
 - (EgretMetalProgram *)quadProgram:(NSError **)error;
 - (id<MTLRenderPipelineState>)pipelineFor:(EgretMetalProgram *)program slot:(NSUInteger)slot

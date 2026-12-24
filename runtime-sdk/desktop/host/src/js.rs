@@ -44,6 +44,8 @@ pub struct HostState {
     pub failure: Option<String>,
     pub closed: Option<String>,
     pub renderer: Option<Renderer2D>,
+    /// Bytes of pictures that stay on the graphics card between frames.
+    pub texture_budget: u64,
     pub assets: Assets,
     pub save: Option<SaveStore>,
     pub audio: Audio,
@@ -84,6 +86,7 @@ impl HostState {
             text: TextRaster::new(), diagnostics, logs: Vec::new(), virtual_ms: None, text_density: 2.0, world3d: false,
             network: None, network_wake: false, cursor: None, cursor_asked: false, field: None,
             clipboard: Clipboard::own(None), room: None,
+            texture_budget: crate::memory::texture_budget(crate::memory::physical_memory()),
         }
     }
     pub fn now_ms(&self) -> f64 {
@@ -296,9 +299,20 @@ fn bridge_upload(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, 
     }
     // World3D pages also keep every level: an sRGB colour view, a linear data copy.
     let (world_color, world_data) = (args.get(4).is_true(), args.get(5).is_true());
-    let accepted = with_bytes(args.get(3), 16 * 1024 * 1024,
+    let accepted = with_bytes(args.get(3), 64 * 1024 * 1024,
         |pixels| renderer.upload(slot as u32, width as u32, height as u32, pixels, world_color, world_data)).unwrap_or(false);
     rv.set_bool(accepted);
+}
+
+/// How much of pictures stays on the graphics card between frames.
+fn bridge_texture_budget(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let state = shared(scope);
+    let budget = state.borrow().texture_budget;
+    rv.set_double(budget as f64);
+}
+/// How much one frame may need.
+fn bridge_texture_limit(_scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    rv.set_double(crate::render2d::TEXTURE_LIMIT as f64);
 }
 
 fn bridge_release(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
@@ -426,7 +440,48 @@ fn bridge_world_segments(scope: &mut v8::PinScope, _args: v8::FunctionCallbackAr
 fn bridge_frame_version(_scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
     let tint = unsafe { crate::ffi::egret_frame2d_project_tint_version() };
     let clip = unsafe { crate::ffi::egret_frame2d_project_clip_version() };
-    rv.set_uint32(if tint >= 1 { 8 } else if clip >= 1 { 7 } else { 6 });
+    let shader = unsafe { crate::ffi::egret_frame2d_project_shader_version() };
+    rv.set_uint32(if shader >= 1 { 9 } else if tint >= 1 { 8 } else if clip >= 1 { 7 } else { 6 });
+}
+
+/// Version 1 draws objects and filters with custom shaders, which the scene registers in the language of `shader2dLanguage`.
+fn bridge_shader_version(_scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    rv.set_uint32(unsafe { crate::ffi::egret_frame2d_project_shader_version() }.min(1));
+}
+fn bridge_shader_language(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    rv.set(v8::String::new(scope, "wgsl").unwrap().into());
+}
+/// `shader2d(number, description)`: the description is what `portable-shaders.mjs` writes.
+fn bridge_shader(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let (Some(number), Some(text)) = (integer(scope, &args, 0), string(scope, &args, 1)) else { return rv.set_bool(false) };
+    let state = shared(scope);
+    let mut state = state.borrow_mut();
+    let result = state.renderer.as_mut().map(|renderer| renderer.shaders().register(number as u32, &text));
+    if let Some(Err(error)) = &result {
+        eprintln!("egret: {error}");
+    }
+    rv.set_bool(matches!(result, Some(Ok(()))));
+}
+/// `shader2dState(number, blend)`: 0 while it is built, which the first question begins, 1 when it draws, 2 when it cannot.
+fn bridge_shader_state(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let (Some(number), Some(blend)) = (integer(scope, &args, 0), integer(scope, &args, 1)) else { return rv.set_uint32(2) };
+    let state = shared(scope);
+    let mut state = state.borrow_mut();
+    rv.set_uint32(state.renderer.as_mut().map_or(2, |renderer| renderer.shaders().state(number as u32, blend as usize) as u32));
+}
+fn bridge_shader_log(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let number = integer(scope, &args, 0).unwrap_or(0);
+    let state = shared(scope);
+    let log = state.borrow_mut().renderer.as_mut().map_or("{}".to_string(), |renderer| renderer.shaders().log(number as u32));
+    if let Some(log) = v8::String::new(scope, &log) {
+        rv.set(log.into());
+    }
+}
+fn bridge_shader_release(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, _rv: v8::ReturnValue) {
+    let number = integer(scope, &args, 0).unwrap_or(0);
+    if let Some(renderer) = shared(scope).borrow_mut().renderer.as_mut() {
+        renderer.shaders().release(number as u32);
+    }
 }
 
 fn read_start(scope: &mut v8::PinScope, args: &v8::FunctionCallbackArguments, format: &str, range: bool) -> bool {
@@ -781,8 +836,12 @@ impl Runtime {
                 "ready" => bridge_ready, "fail" => bridge_fail, "failure" => bridge_fail, "closed" => bridge_closed,
                 "log" => bridge_log, "upload" => bridge_upload, "release" => bridge_release,
                 "decodeImage" => bridge_decode_image,
+                "textureBudget" => bridge_texture_budget, "textureLimit" => bridge_texture_limit,
                 "projectMaskVersion" => bridge_mask_version, "projectClipVersion" => bridge_clip_version,
-                "projectTintVersion" => bridge_tint_version, "projectFrameVersion" => bridge_frame_version,
+                "projectTintVersion" => bridge_tint_version, "projectShaderVersion" => bridge_shader_version,
+                "shader2dLanguage" => bridge_shader_language, "shader2d" => bridge_shader, "shader2dState" => bridge_shader_state,
+                "shader2dLog" => bridge_shader_log, "releaseShader2d" => bridge_shader_release,
+                "projectFrameVersion" => bridge_frame_version,
                 "worldInstancingVersion" => bridge_world_instancing, "worldMixedMaterialsVersion" => bridge_world_mixed,
                 "worldComposableVersion" => bridge_world_composable, "worldAdaptiveSamplerVersion" => bridge_world_samplers,
                 "worldSegmentedGeometryVersion" => bridge_world_segments,

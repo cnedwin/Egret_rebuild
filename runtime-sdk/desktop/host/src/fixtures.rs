@@ -193,9 +193,64 @@ fn physical_cases(context: &mut Context, dir: &Path, cases: &[Value], legacy: &s
     Ok(count)
 }
 
+/// EGR9: objects and filters with custom shaders. A renderer that is given the descriptions of another one, as after the
+/// graphics card was lost, draws the same.
+fn shader_cases(context: &mut Context, cases: &[Value]) -> Result<usize, String> {
+    let mut images: Vec<(&str, Vec<u8>)> = Vec::new();
+    for test in cases {
+        let name = text(test, "name")?;
+        let physical = test.get("physical").and_then(Value::as_array).ok_or("physical")?;
+        let (width, height) = (physical[0].as_f64().ok_or("width")? as u32, physical[1].as_f64().ok_or("height")? as u32);
+        let pages = test.get("pages").and_then(Value::as_array).unwrap_or(&[]);
+        for program in test.get("programs").and_then(|all| all.get("wgsl")).and_then(Value::as_array).unwrap_or(&[]) {
+            context.renderer.shaders().register(number(program, "number")?, text(program, "text")?)?;
+        }
+        for page in pages {
+            context.upload(page, "width", "height")?;
+        }
+        if flag(test, "world") {
+            if context.device.limits().max_storage_buffers_per_shader_stage == 0 {
+                return Err(format!("{name}: this graphics card draws no World3D"));
+            }
+            context.renderer.enable_world(crate::pipelines::Library::open(context.device, STAGE_FORMAT, false));
+        }
+        let actual = context.draw_named(name, width, height)?;
+        for (id, _) in context.renderer.shaders().descriptions() {
+            let log = context.renderer.shaders().log(id);
+            if !log.contains("no such shader") {
+                return Err(format!("{name}: {log}"));
+            }
+        }
+        context.check(name, &actual, width, height, test.get("expected").and_then(Value::as_array).unwrap_or(&[]))?;
+        if let Some(like) = test.get("like").and_then(Value::as_str) {
+            let other = &images.iter().find(|(name, _)| *name == like).ok_or("missing case to compare with")?.1;
+            if let Some(at) = (0..actual.len()).find(|&i| actual[i].abs_diff(other[i]) > 1) {
+                let pixel = at / 4;
+                return Err(format!("{name}: ({},{}) is {:?}, and {:?} in {like}", pixel as u32 % width, pixel as u32 / width,
+                    &actual[pixel * 4..pixel * 4 + 4], &other[pixel * 4..pixel * 4 + 4]));
+            }
+        }
+        let descriptions = context.renderer.shaders().descriptions();
+        context.renderer = Renderer2D::new(context.device.clone(), context.queue.clone(), STAGE_FORMAT, false);
+        context.renderer.adopt_shaders(descriptions)?;
+        if flag(test, "world") {
+            context.renderer.enable_world(crate::pipelines::Library::open(context.device, STAGE_FORMAT, false));
+        }
+        for page in pages {
+            context.upload(page, "width", "height")?;
+        }
+        if context.draw_named(name, width, height)? != actual {
+            return Err(format!("{name}: another renderer with the same shaders draws something else"));
+        }
+        context.renderer = Renderer2D::new(context.device.clone(), context.queue.clone(), STAGE_FORMAT, true);
+        images.push((name, actual));
+    }
+    Ok(cases.len())
+}
+
 pub fn run(dir: &Path, device: &wgpu::Device, queue: &wgpu::Queue) -> Result<String, String> {
     let mut lines = Vec::new();
-    let mut context = Context { dir, device, queue, renderer: Renderer2D::new(device.clone(), queue.clone(), STAGE_FORMAT), probes: 0 };
+    let mut context = Context { dir, device, queue, renderer: Renderer2D::new(device.clone(), queue.clone(), STAGE_FORMAT, true), probes: 0 };
     if let Some(Value::Array(cases)) = manifest(dir, "cases.json")? {
         let before = context.probes;
         let count = project_cases(&mut context, &cases)?;
@@ -212,11 +267,17 @@ pub fn run(dir: &Path, device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Str
         let count = physical_cases(&mut context, dir, cases, "axis", "rotated")?;
         lines.push(format!("{count} affine-clip frames, {} probes", context.probes - before));
     }
+    if let Some(value) = manifest(dir, "project-shaders.json")? {
+        let before = context.probes;
+        let cases = value.get("cases").and_then(Value::as_array).ok_or("shader cases")?;
+        let count = shader_cases(&mut context, cases)?;
+        lines.push(format!("{count} custom-shader frames, {} probes", context.probes - before));
+    }
     let tint = dir.join("spine-tint");
     if let Some(value) = manifest(&tint, "project-spine-tint.json")? {
         let before = context.probes;
         let cases = value.get("cases").and_then(Value::as_array).ok_or("tint cases")?;
-        let mut tinted = Context { dir: &tint, device, queue, renderer: Renderer2D::new(device.clone(), queue.clone(), STAGE_FORMAT), probes: 0 };
+        let mut tinted = Context { dir: &tint, device, queue, renderer: Renderer2D::new(device.clone(), queue.clone(), STAGE_FORMAT, true), probes: 0 };
         let count = physical_cases(&mut tinted, &tint, cases, "neutral", "both")?;
         context.probes += tinted.probes;
         lines.push(format!("{count} Spine two-color frames, {} probes", context.probes - before));

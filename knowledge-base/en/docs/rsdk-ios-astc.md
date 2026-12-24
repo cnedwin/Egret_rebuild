@@ -16,7 +16,7 @@ Wing can select a smaller base under pressure. Each such base has its own exact 
 
 The player checks for [Apple GPU family 2 or later](https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf). Only the Wing adapter separates its world slots from the HUD and enables this route on an eligible host. A registry page must be used exclusively as an opaque base color. Shared registries keep ordinary RGBA pages. HUDs, text, ordinary 2D pages, environment faces, emissive and material data maps stay on their existing paths. Before a Metal upload, dimensions and pixel bytes must match the cache, and the selected block range must have the exact size and SHA-256. A changed pixel, absent cache, corrupt payload, unsupported device or failed compressed allocation selects the ordinary RGBA path, subject to its existing limits. An unavailable Mac encoder leaves the original game usable.
 
-Metal uploads every matching level directly and charges the selected blocks against the existing 64 MiB resident texture budget. The CPU image and JS transfer still exist. The optional cache saves GPU payload and per-upload mip generation in exchange for package space. The separate [authored ETC2 path](rsdk-native-compressed-etc2.md) keeps its own admission rules.
+Metal uploads every matching level directly and charges the selected blocks against the [texture limit of the player](native-texture-memory.md). The CPU image and JS transfer still exist. The optional cache saves GPU payload and per-upload mip generation in exchange for package space. The separate [authored ETC2 path](rsdk-native-compressed-etc2.md) keeps its own admission rules.
 
 ## Verification
 

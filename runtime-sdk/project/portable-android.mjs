@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import {SHADER_SERVICES, hasPlayerShaders} from './portable-shaders.mjs';
 import { createPortableScene } from './portable-scene.mjs';
 import { senseCapabilities, withSharedGameMedia } from './shared-game-capabilities.mjs';
 import { createPortableRasterGlyphs } from './portable-android-text.mjs';
@@ -22,9 +23,18 @@ const dimension = value => Number.isInteger(value) && value > 0 && value <= 1638
 function androidImages(native,signal) {
   if (typeof native.decodeImage !== 'function') return undefined;
   return createPortableImages({decodeImage(data) {
+    if (typeof native.decodeImageBinary === 'function' && typeof native.takeDecodedImage === 'function') {
+      const {error,width,height} = JSON.parse(native.decodeImageBinary(data));
+      if (error) throw new Error(error);
+      if (!dimension(width) || !dimension(height) || width>4096 || height>4096) throw new Error('Invalid Android image response');
+      const pixels = new Uint8Array(width*height*4);
+      if (native.takeDecodedImage(pixels.buffer)!==true) throw new Error('Incomplete Android image pixels');
+      return {width,height,pixels};
+    }
     const bytes = new Uint8Array(data);
     const result = JSON.parse(native.decodeImage(typeof bytes.toBase64 === 'function' ? bytes.toBase64() : base64(bytes)));
     if (result.error) throw new Error(result.error);
+    // This older way takes the pixels as text, for players that hold pages of 16 MiB at most.
     const {width,height,pixels} = result;
     if (!dimension(width) || !dimension(height) || width>4096 || height>4096 ||
         width*height>4194304 || typeof pixels!=='string' ||
@@ -54,14 +64,17 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
     now:()=>typeof native.now==='function' ? native.now() : globalThis.performance?.now(),
     diagnostics:native.diagnostics===true,
     ...(typeof native.worldFrameStatusV1==='function'&&{worldFrameStatusV1:()=>native.worldFrameStatusV1()}),
-    upload(slot,w,h,data) {
+    upload(slot,w,h,data,isColor,isData) {
       // The Android renderer snapshots the page table and reuploads those pages
       // after an EGL generation changes; the JS game must not republish every frame.
       if(binaryPage){
         // portable-scene supplies the exact ArrayBuffer, never a subarray's
         // backing store. Android takes a detached direct staging copy before
         // admitting the page into already queued immutable snapshots.
-        if(native.pageBinary(slot,w,h,data)!==true)return false;
+        // A page of a picture is given once: the graphics card alone keeps it, and `restorePages` gives it again. The pages
+        // of a world go with those of a frame that the player may ask for again, so it keeps them as before.
+        const once=typeof native.pageOnce==='function'&&!isColor&&!isData;
+        if((once?native.pageOnce(slot,w,h,data):native.pageBinary(slot,w,h,data))!==true)return false;
       }else{
         const bytes = new Uint8Array(data);
         const encoded = typeof bytes.toBase64 === 'function' ? bytes.toBase64() : base64(bytes);
@@ -76,6 +89,10 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
       return true;
     }
   };
+  if(typeof native.textureBudget==='function'&&typeof native.textureLimit==='function'){
+    bridge.textureBudget=()=>native.textureBudget();
+    bridge.textureLimit=()=>native.textureLimit();
+  }
   const compressedVersion=typeof native.worldCompressedEtc2Version==='function'?native.worldCompressedEtc2Version():0;
   const compressedEtc2=Number.isInteger(compressedVersion)&&compressedVersion>=1&&typeof native.pageEtc2==='function';
   if(compressedEtc2)bridge.uploadEtc2=(slot,data)=>{
@@ -115,6 +132,8 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
   const tintVersion=typeof native.projectTintVersion==='function' ? native.projectTintVersion():0;
   const spineTintScreen=Number.isInteger(frameVersion)&&frameVersion>=8&&Number.isInteger(tintVersion)&&tintVersion>=1;
   const groupErase=spineTintScreen&&tintVersion>=2;
+  const customShader2D=hasPlayerShaders(native);
+  if(customShader2D)for(const key of SHADER_SERVICES)bridge[key]=(...args)=>native[key](...args);
   const affineClip=Number.isInteger(frameVersion) && frameVersion>=7 && Number.isInteger(clipVersion) && clipVersion>=1;
   // EGR6 existed before World3D lighting/HUD support; negotiate the latter separately.
   const worldVersion = advanced && typeof native.portableWorldVersion === 'function' ? native.portableWorldVersion() : 0;
@@ -179,7 +198,7 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
       ...(images && {images}),
       ...(dynamicViewport && {viewport:viewportService})
     }));
-  },'Android',{dynamicViewport,advanced2D:advanced,alphaMask,affineClip,spineTintScreen,groupErase,staticLayers,staticLayersWorldHud:staticLayers&&layerVersion>=2,srgbBlend:advanced&&Number.isInteger(srgbBlendVersion)&&srgbBlendVersion>=1,atomicPageReplacement:false,advancedWorld3D:advancedWorld,
+  },'Android',{dynamicViewport,advanced2D:advanced,alphaMask,affineClip,customShader2D,spineTintScreen,groupErase,staticLayers,staticLayersWorldHud:staticLayers&&layerVersion>=2,srgbBlend:advanced&&Number.isInteger(srgbBlendVersion)&&srgbBlendVersion>=1,atomicPageReplacement:false,advancedWorld3D:advancedWorld,
     transparentWorld3D:worldVersion>=8,portableWorldVersion:worldVersion,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,composableAdvancedTransparency,composableGlslHooks,composableTiledLights,composableSsao,composableCustomPost,composableLargeInstances,composableHdrInstances,compressedEtc2,composableSceneScale,composableIbl,composableAdvancedShadows,composableUvTransform,composableBillboards,composableLinearFog,composableSkyCube,composableWater,composableThinTransmission,segmentedGeometry,adaptiveSamplers,adaptiveAnisotropy,sharedGameCapabilities});
   let opening, refused, retirement, stopped = false, ready = false, tick = 0, captureEpoch, deferredLayerFrame=false;
 
@@ -253,6 +272,21 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
       return dynamicViewport&&ready&&!stopped&&epoch===captureEpoch&&Number.isInteger(frameId)&&
         frameId>=0&&frameId<=0xffffffff&&scene.retireFrame(frameId);
     },
+    /** The system is short of memory: `moderate` for what can be made again, or `critical`. */
+    memoryPressure(level) { if (ready && !stopped) scene.memoryPressure(level); },
+    /** The graphics card had no memory for a page of this frame, which was not drawn. The next one does with less. */
+    pageRefused(slot,frameId,epoch) {
+      if (!ready || stopped) return;
+      if (scene.hasStaticLayers()||dynamicViewport&&epoch===captureEpoch) scene.retireFrame(dynamicViewport?frameId:undefined);
+      if (!scene.textureRefused(slot)) throw new Error('The graphics card has no memory for a page of this game');
+    },
+    /** A new graphics context has none of the pages whose pixels only the former one had. */
+    restorePages() {
+      if (!ready || stopped) return;
+      if (!scene.publish(true)) throw new Error('Portable atlas publication failed');
+    },
+    /** What the game has of pictures, and how much of them is on the graphics card. */
+    textureMemory: () => ready && !stopped ? scene.textureMemory() : undefined,
     recoverWorldFrame(epoch, frameId) {
       if (!ready || stopped) throw new Error('Android portable project unavailable');
       return scene.recoverWorldFrame(epoch,frameId);
