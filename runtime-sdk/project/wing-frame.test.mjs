@@ -89,7 +89,29 @@ test('pictures that a game makes itself reach the player, with a blend that draw
   assert.ok(view.session.currentPages().some(({source})=>source.width===2));
 });
 
+test('what is erased from the stage shows the background of the game',async()=>{
+  await using view = await open(async({game,ui,egret:{Shape}})=>{
+    await ui.load(['assets/a.png']);
+    ui.picture({in:ui.screen(),picture:'assets/a.png',blend:'erase',alpha:.5});
+    const shape = new Shape();
+    shape.graphics.beginFill(0xffffff).drawRect(0,0,20,20).endFill();
+    shape.blendMode = 'erase';
+    game.browser.stage.addChild(shape);
+  },undefined,{background:0x0a80ff});
+  const light = [10,128,255].map(code=>code/255<=.04045 ? code/255/12.92 : ((code/255+.055)/1.055)**2.4);
+  const frame = view.frame(), drawn = frame.commands.filter(({kind})=>kind!=='barrier').map(({materialIndex})=>frame.materials[materialIndex]);
+  assert.equal(drawn.length,2);
+  // Both tints alike give all of a picture that colour, whatever its own is, and leave it the alpha it has.
+  for (const {blend,light:bright,dark} of drawn) {
+    assert.equal(blend,'normal');
+    for (const [i,value] of light.entries()) assert.ok(Math.abs(bright[i]-value)<1e-9&&Math.abs(dark[i]-value)<1e-9,String([bright,dark]));
+    assert.equal(bright[3],1);
+  }
+  assert.deepEqual(view.session.adaptations,[]);
+});
+
 test('what a picture erases from the group of an effect is left out and told once',async()=>{
+  const told = [];
   await using view = await open(async({ui})=>{
     await ui.load(['assets/a.png']);
     const box = ui.box({in:ui.screen(),x:0,y:0,width:40,height:40});
@@ -97,13 +119,15 @@ test('what a picture erases from the group of an effect is left out and told onc
     ui.picture({in:box,x:2,picture:'assets/a.png',blend:'erase'});
     box.renderEffect = {blurRadius:2};
     ui.picture({in:ui.screen(),x:60,y:0,picture:'assets/a.png',blend:'erase'});
-  });
+  },undefined,{onWarning:({code,message})=>told.push([code,message])});
   const count = () => view.frame().commands.filter(({kind})=>kind!=='barrier').length;
   assert.deepEqual([count(),count()],[2,2]);
   assert.deepEqual(view.session.adaptations,['2d-erase-not-drawn']);
+  assert.deepEqual(told,[['2d-erase-not-drawn','What erases a part of a node with an effect, or of what lies over a world, is not drawn by a native player.']]);
 });
 
 test('a frame with more effects than a player draws keeps the masks, and the bounds of one that it leaves out',async()=>{
+  const told = [];
   await using view = await open(async({ui,egret:{Shape}})=>{
     await ui.load(['assets/a.png']);
     const page = ui.box({in:ui.screen(),x:10,y:20,width:200,height:100,clip:true});
@@ -115,7 +139,7 @@ test('a frame with more effects than a player draws keeps the masks, and the bou
       face.addChild(round);
       face.mask = round;
     }
-  });
+  },undefined,{onWarning:warning=>told.push(warning)});
   const place = clips => clips.map(({matrix,rect})=>[matrix.tx+rect.x,matrix.ty+rect.y,rect.width,rect.height].map(Math.round));
   const {commands} = view.frame(), groups = commands.filter(({reason})=>reason==='effect-enter');
   // Nine masks and the matrix of the page around them are ten. The matrix goes, and the last mask.
@@ -130,6 +154,9 @@ test('a frame with more effects than a player draws keeps the masks, and the bou
   assert.deepEqual(place(faces[8].clips)[0],[10,20,200,100]);
   assert.ok(bounds[0]<=172&&bounds[0]+bounds[2]>=184&&bounds[2]<=16,String(bounds));
   assert.deepEqual(view.session.adaptations,['2d-effect-limit']);
+  view.frame();
+  assert.deepEqual(told.map(({code,usage})=>[code,usage.refusedFrames]),[['2d-effect-limit',0]]);
+  assert.match(told[0].message,/more than 8 nodes with effects/);
 });
 
 test('a page of the player is given back by a picture that is not drawn any more, when another needs it',async()=>{
