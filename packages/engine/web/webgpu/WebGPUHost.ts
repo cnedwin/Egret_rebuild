@@ -1900,9 +1900,9 @@ class WebGPUHostImplementation {
       const failed = configured.find(outcome => outcome.status === 'rejected');
       if (failed?.status === 'rejected') throw failed.reason;
       this.state = 'active';
-      this.turns.schedule();
       this.imageEnabled = true;
       this.generationFailure = null;
+      this.turns.resume();
     } catch (cause) {
       const classified = cause instanceof ClassifiedWebGPUFailure ? cause : undefined;
       const original = classified ? classified.original : cause;
