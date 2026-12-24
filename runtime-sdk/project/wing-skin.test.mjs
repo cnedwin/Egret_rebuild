@@ -168,6 +168,14 @@ test('a finger of the player holds and taps a button, and a list goes with it an
   assert.deepEqual(view.errors,[]);
 });
 
+test('a screen may have more texts than an atlas of labels takes by itself',async()=>{
+  await using view = await open(({ui,root})=>{
+    for (let i = 0;i<700;i++) ui.label({in:root,x:i%20*18,y:Math.floor(i/20)*18,size:10,text:'字'+i});
+  });
+  const {commands} = await view.pass(.4);
+  assert.deepEqual([commands.length,view.errors],[700,[]]);
+});
+
 /** A device with a text editor, which answers when a case says so. */
 function editorOf(host, hides = false) {
   const editor = {requests:[]};
