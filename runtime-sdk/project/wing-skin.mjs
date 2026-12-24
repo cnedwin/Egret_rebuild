@@ -11,10 +11,19 @@ const SHORT = 64, KEPT = 8192;
 const LARGEST = 256, LONGEST = 4000;
 // Where the middle of a canvas is in a font is written in the font: half of what its square has above the line of the
 // letters less what it has below. A player tells the room of a line instead, which is another. The usual fonts are known
-// by that room: Roboto, Arial, Times New Roman, Verdana, Georgia, Courier New, Menlo and Helvetica.
+// by that room, and by the width of an H where several have the same.
 const KNOWN = [
+  // Roboto, Arial, Times New Roman, Verdana, Georgia, Courier New, Menlo, Helvetica, and Helvetica as Apple's fonts tell it.
   [.9277, .2441, .25], [.9053, .2119, .2757], [.8911, .2163, .2626], [1.0054, .21, .2873],
-  [.917, .2192, .2772], [.8333, .3, .2648], [.9282, .2363, .2598], [.92, .23, .3153]
+  [.917, .2192, .2772], [.8333, .3, .2648], [.9282, .2363, .2598], [.92, .23, .3153], [.77, .23, .3153],
+  // Tahoma, Trebuchet MS, Impact, Comic Sans MS, Futura, Gill Sans and its bold, Chalkboard SE, Arial Rounded MT Bold,
+  // Arial Unicode MS and Apple SD Gothic Neo.
+  [1.0005, .2065, .2873], [.939, .2222, .2824], [1.0088, .2109, .3761], [1.1021, .2915, .2384], [1.0388, .2599, .2531],
+  [.918, .2305, .2502], [.9229, .2349, .245], [1.1315, .2829, .276], [.9463, .2109, .2762], [1.0688, .271, .2762], [.9, .3, .25],
+  // Wawati, Weibei, Hannotate and HanziPen, then PingFang, Yuanti, Songti, Kaiti and the other Chinese fonts of Apple,
+  // the older of them, and Yuppy.
+  [1.06, .34, .31, .647], [1.06, .34, .38, .679], [1.06, .34, .2077, .639], [1.06, .34, .1245, .643], [1.06, .34, .36],
+  [.86, .14, .36], [.854, .216, .2981]
 ];
 
 /**
@@ -46,7 +55,7 @@ export function wingMeasureText(raster, density) {
     // The upright bar of a Chinese font fills its square from the top to the bottom. One of another font, which has other
     // room for its line, says nothing of this one.
     const own = bar.ascent === ascent && bar.descent === descent && bar.bottom - bar.top > LARGEST / 2;
-    middle = KNOWN.find(font => near(ascent, font[0]) && near(descent, font[1]))?.[2] ??
+    middle = KNOWN.find(([up, down, , wide]) => near(ascent, up) && near(descent, down) && (wide === undefined || near(letter.width, wide)))?.[2] ??
       (own ? -(bar.top + bar.bottom) / 2 / LARGEST : ascent + descent > 0 ? (ascent - descent) / (ascent + descent) / 2 : 0);
     middles.set(key, middle);
     return middle;

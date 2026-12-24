@@ -71,6 +71,27 @@ test('words are measured by the player at the density that draws them, and break
   assert.deepEqual(view.errors,[]);
 });
 
+test('a line has its middle where a canvas has that of the font',async()=>{
+  // The room of a line, the width of an H and the ends of an upright bar, as players tell them of these fonts, in parts
+  // of the size, and the middle that Chromium gave for each.
+  const fonts = {
+    Arial:[.9053,.2119,.7222,-.88,.12,.2757], Helvetica:[.77,.23,.7222,-.88,.12,.3153], Futura:[1.0386,.2598,.7334,-.88,.12,.2531],
+    'Yuanti SC':[1.06,.34,.674,-.8005,.1995,.36], 'Kaiti SC':[1.06,.34,.807,-.776,.224,.36], 'Wawati SC':[1.06,.34,.647,-.81,.19,.31],
+    // One that nobody knows: the bar fills its square, or it is of another font and the line has to do.
+    Square:[.9,.2,.7,-.85,.15,.35], Line:[.9,.2,.7,-.85,.15,.3182]
+  };
+  await using view = await open(()=>{},{player(host) {
+    host.raster.measureTextInk = runs => runs.map(({text,fontFamily,size})=>{
+      const [ascent,descent,width,top,bottom] = fonts[fontFamily], isBar = text==='\uff5c', told = isBar && fontFamily==='Line' ? 1.1 : ascent;
+      return {width:width*size,ascent:told*size,descent:descent*size,left:0,right:width*size,top:(isBar ? top : -.7)*size,bottom:(isBar ? bottom : 0)*size};
+    });
+  }});
+  for (const [name,values] of Object.entries(fonts)) {
+    const up = baseline => view.ui.measureText('H',`40px ${name}`,undefined,baseline).actualBoundingBoxAscent;
+    assert.ok(Math.abs((up('alphabetic')-up('middle'))/40-values[5])<.001,name);
+  }
+});
+
 test('a measure that the game gives itself is asked instead of the player',async()=>{
   const asked = [];
   await using view = await open(({ui,root})=>{
