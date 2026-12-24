@@ -57,7 +57,9 @@ import { SHARED_BATCH_PAGES_2D } from '../../rendering/packSharedDraws2D.js';
 import { prepareSharedBatches2D } from '../../rendering/preparedSharedBatches2D.js';
 import type { PreparedSharedBatchPlan2D } from '../../rendering/preparedSharedBatches2D.js';
 import {
+  halveSharedPagePixels,
   sharedFrameProfileRefusal2D,
+  sharedHalfPage2D,
   sharedPageLevelLayout2D,
   sharedTargetChannel2D
 } from '../../rendering/sharedColor2D.js';
@@ -99,16 +101,12 @@ import type { CompressedImageData2D, ImageData2D } from '@egret/contracts';
 import { EgretError } from '@egret/runtime';
 import { GeometryPreparationError } from '../../rendering/prepareRectangles2D.js';
 import { PreparedBatchScratch2D } from '../../rendering/preparedBatches2D.js';
-import type { ProjectionPlan2D, ProjectionView2D } from '../shared/imageProjections2D.js';
-import {
-  collectWebGPUImageDemand,
-  selectWebGPUImageVictims,
-  type ImageResidencyCandidate,
-  type ImageResidencyDraw,
-  type ImageResidencyEntry,
-  type ImageResidencyPlan,
-  type ImageResidencyUse
-} from './webgpuImageResidency.js';
+import type { ProjectionPlan2D } from '../shared/imageProjections2D.js';
+import { SharedPageResidency2D } from '../shared/sharedPageResidency2D.js';
+import type { SharedPageEntry2D, SharedPagePlan2D } from '../shared/sharedPageResidency2D.js';
+import { sharedPageNeeds2D } from '../shared/sharedSubmissionStorage2D.js';
+import { sharedWebGPUPageFormat } from './webgpuImageResidency.js';
+import type { ImageResidencyFormat, WebGPUPage } from './webgpuImageResidency.js';
 import {
   observed,
   deferred,
@@ -394,10 +392,8 @@ function compressedFormatsOf(features: unknown, gate: () => void): readonly Comp
  * The bytes of one row a page is written in, and how many rows of texels it covers: a row of RGBA8 texels, or a row
  * of 4 x 4 blocks of 16 bytes for a compressed format.
  */
-function pageRowLayout(format: ImageResidencyEntry['format'], width: number): { bytes: number; texels: 1 | 4 } {
-  return format === 'rgba8unorm' || format === 'rgba8unorm-srgb'
-    ? { bytes: 4 * width, texels: 1 }
-    : { bytes: 16 * (width / 4), texels: 4 };
+function pageRowLayout(format: ImageResidencyFormat, width: number): { bytes: number; texels: 1 | 4 } {
+  return format === 'rgba8unorm-srgb' ? { bytes: 4 * width, texels: 1 } : { bytes: 16 * (width / 4), texels: 4 };
 }
 const DEVICE_LIMIT_KEYS = [
   'maxTextureDimension2D',
@@ -459,10 +455,19 @@ type LayerSlot = SharedLayerSlot2D<LayerRevision>;
 type LayerWrite = SharedLayerWrite2D<LayerRevision>;
 type LayerInput = { readonly write: LayerWrite } | { readonly placements: readonly SharedWebGPULayerPlacement2D[] };
 type LayerRead = SharedLayerRead2D<LayerRevision>;
+type PagePlan = SharedPagePlan2D<WebGPUPage>;
+type PageEntry = SharedPageEntry2D<WebGPUPage>;
+/** What a submission draws from the residence of the Host, until it retires. */
+interface PageUse {
+  readonly plan: PagePlan;
+  /** What the frames that wrote the pages it borrows are told of their errors. */
+  readonly validations: Set<Promise<void>>;
+  touchedQueue: boolean;
+}
 /** `regions` is the region table as its buffer holds it, present when a draw of the frame has a region. */
 type SharedPlan = {
   storage: SharedSubmissionStorage2D;
-  imagePlan: ImageResidencyPlan;
+  imagePlan: PagePlan;
   projections: (Uint8Array<ArrayBuffer> | undefined)[];
   canonicalBytes: number;
   ticket: Ticket | undefined;
@@ -562,13 +567,15 @@ interface Submission {
   bindings: GPUBindGroup[];
   projectionPlan: ProjectionPlan2D | undefined;
   projections: (Uint8Array<ArrayBuffer> | undefined)[];
-  imageUse: ImageResidencyUse | undefined;
+  imageUse: PageUse | undefined;
+  /** The device had no memory for something of this frame. Its other errors follow from that. */
+  outOfMemory?: EgretError;
   bufferPlan: RetentionPlan;
   bufferClaimed: boolean;
   bufferLeases: (RetentionLease | undefined)[];
   bufferReturns: RetentionReturnPlan | undefined;
   retiring: boolean;
-  bindingCandidates: (DrawBindingCandidate & { image: ImageResidencyEntry | undefined })[];
+  bindingCandidates: (DrawBindingCandidate & { image: PageEntry | undefined })[];
   outcome: Promise<void>;
   completion: Promise<void>;
   failure: EgretError | undefined;
@@ -637,9 +644,6 @@ class WebGPUHostImplementation {
   private readonly resourceHighImages = createImagesHighWater();
   private readonly resourceTotals = createResourceTotals();
   private resourceSaturated = false;
-  private resourceReadyBytes = 0;
-  private resourcePinnedBytes = 0;
-  private resourcePinnedEntries = 0;
   private imageEpoch = {};
   private bufferPool = createWebGPURetentionPool(this.imageEpoch, this.resourceReuse);
   private bindingCache = createWebGPUBindingCache(this.imageEpoch);
@@ -648,14 +652,11 @@ class WebGPUHostImplementation {
   private readonly bufferCleanup = new Set<RetentionHandle>();
   private closingBuffers: readonly RetentionHandle[] = [];
   private imageEnabled = false;
-  private imageRevision = {};
-  private imageDirectory = new WeakMap<ImageData2D | CompressedImageData2D, Map<string, ImageResidencyEntry>>();
-  private imageOldest: ImageResidencyEntry | undefined;
-  private imageNewest: ImageResidencyEntry | undefined;
-  private readyCount = 0;
-  private allocatedImageBytes = 0;
-  private reservedImageBytes = 0;
-  private readonly imageCleanup = new Set<ImageResidencyEntry>();
+  private readonly residency: SharedPageResidency2D<WebGPUPage>;
+  /** One transparent texel: what the draws of a page the device had no room for sample, once there is one. */
+  private blankPage: WebGPUPage | undefined;
+  /** Pages no longer found whose textures are not known to be deleted. */
+  private readonly imageCleanup = new Set<PageEntry>();
   private ticket: Ticket | undefined;
   private device: GPUDevice | undefined;
   private destroyDevice: (() => void) | undefined;
@@ -730,6 +731,15 @@ class WebGPUHostImplementation {
       this.surface = admitted.surface;
       Object.defineProperty(this, 'surface', { writable: false, configurable: false });
       this.options = admitted.configuration;
+      this.residency = new SharedPageResidency2D({
+        readyBytes: admitted.configuration.maxReadyPageBytes,
+        answersLater: true,
+        detached: entry => {
+          if (entry.resource === undefined) return;
+          this.imageCleanup.add(entry);
+          this.bindingCache.invalidateTexture(entry.resource);
+        }
+      });
       this.borrowed = admitted.borrowed;
       this.callback = admitted.callback;
       SHARED_OPTIONS.set(this, admitted.configuration);
@@ -979,13 +989,14 @@ class WebGPUHostImplementation {
   }
   /** The page images kept ready and pinned now, with their allocation accounting. */
   private resourceImages(): SharedResourceImages2D {
+    const pages = this.residency.status();
     return {
-      readyBytes: this.resourceReadyBytes,
-      readyEntries: this.readyCount,
-      pinnedReadyBytes: this.resourcePinnedBytes,
-      pinnedReadyEntries: this.resourcePinnedEntries,
-      allocatedLogicalBytes: this.allocatedImageBytes,
-      reservedCreditBytes: this.reservedImageBytes
+      readyBytes: pages.readyBytes,
+      readyEntries: pages.readyEntries,
+      pinnedReadyBytes: pages.pinnedReadyBytes,
+      pinnedReadyEntries: pages.pinnedReadyEntries,
+      allocatedLogicalBytes: pages.allocatedBytes,
+      reservedCreditBytes: pages.reservedBytes
     };
   }
   private resourceTotal(key: keyof SharedResourceTotals2D, amount: number): void {
@@ -1036,7 +1047,8 @@ class WebGPUHostImplementation {
     for (const resource of record.textures) this.noteUnknownResource(resource);
     for (const lease of record.bufferLeases) if (lease) this.noteUnknownResource(lease.handle.resource);
     if (record.imageUse)
-      for (const entry of record.imageUse.hits.values()) if (entry.resource) this.noteUnknownResource(entry.resource);
+      for (const { resource } of record.imageUse.plan.hits.values())
+        if (resource) this.noteUnknownResource(resource.resource);
     if (record.shared)
       for (const raw of record.shared.rawTargets) if (raw.texture !== undefined) this.noteUnknownResource(raw);
   }
@@ -1297,6 +1309,7 @@ class WebGPUHostImplementation {
       this.readiness = deferred<void>();
       this.readinessPending = true;
     }
+    this.residency.noteLoss();
     // Confirmed generation loss invalidates CPU retention before ready stages retire.
     // Otherwise context-invalidated settlement reaches a still-active ledger.
     this.invalidateImageResidency();
@@ -1414,7 +1427,7 @@ class WebGPUHostImplementation {
             this.imageEpoch = {};
             this.bufferPool = createWebGPURetentionPool(this.imageEpoch, this.resourceReuse);
             this.bindingCache = createWebGPUBindingCache(this.imageEpoch);
-            this.imageDirectory = new WeakMap();
+            this.residency.clear();
             this.lossCell = {};
             this.owner = undefined;
             this.sharedPipelines.clear();
@@ -1864,7 +1877,8 @@ class WebGPUHostImplementation {
     phase: 'startup' | 'frame',
     outcomes: Promise<void>[],
     gate: () => void,
-    work: () => void
+    work: () => void,
+    record?: Submission
   ): void {
     const owner = this.owner,
       push = this.push!,
@@ -1878,6 +1892,8 @@ class WebGPUHostImplementation {
       return this.fail(code, cause, phase, serial, unsafe);
     };
     const filters: GPUErrorFilter[] = ['out-of-memory', 'internal', 'validation'];
+    // The outermost scope answers whether there was memory. Until it has, an error of the others says nothing.
+    const memory = deferred<void>();
     let pushed = 0;
     try {
       for (const filter of filters) {
@@ -1888,11 +1904,17 @@ class WebGPUHostImplementation {
       }
       work();
     } finally {
+      if (pushed === 0) memory.resolve();
       while (pushed > 0) {
         const filter = filters[--pushed]!;
         try {
           const result = observed(pop()).then(
-            fault => {
+            async fault => {
+              if (fault && filter === 'out-of-memory' && record && this.ranOutOfMemory(record, fault)) memory.resolve();
+              else if (fault && filter !== 'out-of-memory' && record) await this.memoryAnswered(record, memory.promise);
+              // Drawing with a texture there was no memory for is an error of its own, and says nothing more.
+              if (fault && record?.outOfMemory)
+                throw new ClassifiedWebGPUFailure('WEBGPU_OUT_OF_MEMORY', fault, record.outOfMemory);
               if (fault) {
                 const code =
                   filter === 'validation'
@@ -1912,6 +1934,7 @@ class WebGPUHostImplementation {
             }
           );
           outcomes.push(observed(result));
+          if (filter === 'out-of-memory') result.then(memory.resolve, memory.resolve);
         } catch (cause) {
           const failure = new ClassifiedWebGPUFailure(
             'WEBGPU_SCOPE_FAILED',
@@ -1919,9 +1942,53 @@ class WebGPUHostImplementation {
             scopeFailure('WEBGPU_SCOPE_FAILED', cause, true)
           );
           outcomes.push(observed(Promise.reject(failure)));
+          if (filter === 'out-of-memory') memory.resolve();
         }
       }
     }
+  }
+  /** Waits for what is known of memory: in this frame, and in those that wrote the pages it draws. */
+  private async memoryAnswered(record: Submission, own: Promise<void>): Promise<void> {
+    const written = [...(record.imageUse?.validations ?? [])];
+    await own;
+    for (const result of await Promise.allSettled(written))
+      if (result.status === 'rejected' && result.reason instanceof ClassifiedWebGPUFailure)
+        if (result.reason.code === 'WEBGPU_OUT_OF_MEMORY') record.outOfMemory ??= result.reason.publicError;
+  }
+  /**
+   * The device had no memory for something of a frame. The frame is not drawn, and the Host goes on: what nothing
+   * uses is deleted, and when there was nothing, or it has not helped, the largest pages of the frame are smaller
+   * from the next one on.
+   */
+  private ranOutOfMemory(record: Submission, fault: GPUError): boolean {
+    if (this.state !== 'active' || this.unsafe || record.owner?.invalidated) return false;
+    if (record.outOfMemory) return true;
+    record.outOfMemory = error('WEBGPU_OUT_OF_MEMORY', fault);
+    this.diagnose(
+      Object.freeze({ code: 'WEBGPU_OUT_OF_MEMORY', cause: fault, phase: 'frame', serial: record.serial || null })
+    );
+    const again = record.imageUse !== undefined && this.residency.wasRelieved(record.imageUse.plan),
+      pages = this.residency.relieve(),
+      handles = this.bufferPool.detachIdleForClose();
+    this.resourceTotal('readyCapacityEvictions', pages.length);
+    const blank = this.blankPage;
+    this.blankPage = undefined;
+    try {
+      // It may be what there was no room for. The next frame that needs it makes another.
+      if (blank) {
+        this.bindingCache.invalidateTexture(blank);
+        for (const cause of cleanupWebGPUTexture(blank.resource)) throw cause;
+      }
+      for (const entry of pages) this.destroyPage(entry);
+      for (const handle of handles) this.destroyPooledBuffer(handle);
+    } catch (cause) {
+      this.fail('WEBGPU_RENDER_FAILED', cause, 'cleanup', null, true);
+    }
+    // A frame the device still draws gives its room back; one that failed as this did holds nothing longer.
+    const draws = [...this.ledger].some(other => other !== record && !other.failure && !other.outOfMemory);
+    if (record.imageUse && (again || (pages.length + handles.length === 0 && !draws)))
+      this.residency.refuseLargest(record.imageUse.plan);
+    return true;
   }
   private configureSurface(gate: () => void): void {
     gate();
@@ -1975,18 +2042,21 @@ class WebGPUHostImplementation {
     gate();
     return resource;
   }
-  private ownedTexture(
-    view: ProjectionView2D,
+  /** Makes a texture that is written once and then sampled. */
+  private pageTexture(
     record: Submission,
     gate: () => void,
-    candidate: ImageResidencyCandidate
-  ): { texture: GPUTexture; view: GPUTextureView } {
+    format: ImageResidencyFormat,
+    size: { readonly width: number; readonly height: number; readonly levels: number },
+    bytes: number,
+    own: (page: WebGPUPage) => void
+  ): WebGPUPage {
     gate();
     const texture = (record.owner?.native.texture ?? this.texture!)({
-      size: { width: view.region.width, height: view.region.height, depthOrArrayLayers: 1 },
+      size: { width: size.width, height: size.height, depthOrArrayLayers: 1 },
       dimension: '2d',
-      format: candidate.entry.format,
-      mipLevelCount: view.levels ?? 1,
+      format,
+      mipLevelCount: size.levels,
       sampleCount: 1,
       usage: 2 | 4
     });
@@ -1997,15 +2067,11 @@ class WebGPUHostImplementation {
         throw new TypeError('uncaptured texture destroy');
       },
       cleaned: false,
-      logicalByteLength: candidate.entry.bytes
+      logicalByteLength: bytes
     };
     if (record.owner) resource.generation = record.owner;
-    record.textures.push(resource);
-    candidate.entry.resource = resource;
-    record.imageUse!.reserved -= candidate.entry.bytes;
-    this.reservedImageBytes -= candidate.entry.bytes;
-    this.allocatedImageBytes += candidate.entry.bytes;
-    this.sampleResourceImages();
+    const page: WebGPUPage = { format, resource, view: undefined };
+    own(page);
     let destroy: () => void;
     try {
       destroy = this.method(texture, 'destroy', () => undefined);
@@ -2018,100 +2084,19 @@ class WebGPUHostImplementation {
     gate();
     const createView = this.method(texture, 'createView', gate);
     gate();
-    const result = createView();
-    candidate.entry.view = result;
-    record.views.push(result);
+    page.view = createView();
+    record.views.push(page.view);
     gate();
-    return { texture, view: result };
+    return page;
   }
-  private planImageResidency(
-    projectionPlan: ProjectionPlan2D,
-    draws: readonly ImageResidencyDraw[],
-    borrowSubmitted: boolean
-  ): ImageResidencyPlan {
+  private assertPagePlanCurrent(plan: PagePlan): void {
     this.active();
-    const hits = new Map<number, ImageResidencyEntry>(),
-      candidates = new Map<number, ImageResidencyCandidate>();
-    const bytes = collectWebGPUImageDemand(
-      projectionPlan,
-      draws,
-      true,
-      this.imageDirectory,
-      this.imageEnabled,
-      this.imageEpoch,
-      hits,
-      candidates,
-      borrowSubmitted
-    );
-    // Every profile of this Host shares one ready residence; a shared Host may lower its bytes.
-    const victims = selectWebGPUImageVictims(
-      this.imageOldest,
-      this.imageEpoch,
-      this.allocatedImageBytes + this.reservedImageBytes,
-      this.readyCount,
-      SHARED_OPTIONS.get(this)?.maxReadyPageBytes ?? 33554432,
-      bytes,
-      candidates.size,
-      hits
-    );
-    return {
-      epoch: this.imageEpoch,
-      revision: this.imageRevision,
-      victims,
-      bytes,
-      use: {
-        epoch: this.imageEpoch,
-        hits,
-        candidates,
-        reserved: 0,
-        pinned: false,
-        finished: false,
-        touchedQueue: false
-      }
-    };
+    if (!this.imageEnabled || !this.residency.isCurrent(plan)) throw new TypeError('stale image plan');
   }
-  private assertImagePlanCurrent(plan: ImageResidencyPlan): void {
-    this.active();
-    if (!this.imageEnabled || plan.epoch !== this.imageEpoch || plan.revision !== this.imageRevision)
-      throw new TypeError('stale image plan');
-  }
-  private unlinkImageResidency(entry: ImageResidencyEntry): void {
-    if (entry.previous) entry.previous.next = entry.next;
-    else this.imageOldest = entry.next;
-    if (entry.next) entry.next.previous = entry.previous;
-    else this.imageNewest = entry.previous;
-    entry.previous = undefined;
-    entry.next = undefined;
-  }
-  private appendImageResidency(entry: ImageResidencyEntry): void {
-    entry.previous = this.imageNewest;
-    entry.next = undefined;
-    if (this.imageNewest) this.imageNewest.next = entry;
-    else this.imageOldest = entry;
-    this.imageNewest = entry;
-  }
-  private detachReadyImage(entry: ImageResidencyEntry): void {
-    this.imageCleanup.add(entry);
-    this.bindingCache.invalidateTexture(entry.identity);
-    if (entry.state === 'ready') {
-      entry.bucket.delete(entry.cropKey);
-      this.unlinkImageResidency(entry);
-      entry.state = 'detached';
-      this.readyCount--;
-      this.resourceReadyBytes -= entry.bytes;
-      if (entry.pinCount > 0) {
-        this.resourcePinnedBytes -= entry.bytes;
-        this.resourcePinnedEntries--;
-      }
-      this.sampleResourceImages();
-      this.imageRevision = {};
-    }
-  }
-  private destroyReadyImage(entry: ImageResidencyEntry): void {
-    // Registration and dependent-binding invalidation precede native cleanup.
-    this.detachReadyImage(entry);
-    const resource = entry.resource!;
-    if (resource.cleaned) return;
+  /** Deletes the texture of a page no longer found; its dependent bindings are gone already. */
+  private destroyPage(entry: PageEntry): void {
+    const resource = entry.resource?.resource;
+    if (!resource || resource.cleaned) return;
     const failures = cleanupWebGPUTexture(resource);
     if (failures.length) {
       this.noteUnknownResource(resource);
@@ -2119,70 +2104,43 @@ class WebGPUHostImplementation {
       throw failures[0];
     }
     // The native callback ran with the entire detached allocation charged.
-    this.allocatedImageBytes -= entry.bytes;
+    this.residency.deleted(entry);
     this.imageCleanup.delete(entry);
   }
-  private beginImageResidency(record: Submission, plan: ImageResidencyPlan): ImageResidencyUse {
-    this.active();
-    if (!this.busy || !this.imageEnabled || plan.epoch !== this.imageEpoch || plan.revision !== this.imageRevision)
-      throw new TypeError('stale image plan');
-    const use = plan.use;
-    record.imageUse = use;
-    for (const candidate of use.candidates.values()) this.imageDirectory.set(candidate.image, candidate.entry.bucket);
-    // Pin the complete hit set before touching order or entering any native call.
-    for (const entry of use.hits.values()) {
-      if (entry.validation) (use.producerValidations ??= new Set()).add(entry.validation);
-      if (entry.state === 'ready' && entry.pinCount === 0) {
-        this.resourcePinnedBytes += entry.bytes;
-        this.resourcePinnedEntries++;
-      }
-      entry.pinCount++;
-    }
-    this.sampleResourceImages();
-    use.pinned = true;
-    for (const entry of use.hits.values()) {
-      if (entry.state !== 'ready') continue;
-      this.unlinkImageResidency(entry);
-      this.appendImageResidency(entry);
-    }
-    this.imageRevision = {};
+  private beginImageResidency(record: Submission, plan: PagePlan): void {
+    this.assertPagePlanCurrent(plan);
+    if (!this.busy) throw new TypeError('stale image plan');
     // This phase only transfers metadata. Buffer leases must be attached and
     // claimed before any victim's captured native destroy can reenter.
-    for (const entry of plan.victims) {
-      const capacityVictim = entry.state === 'ready';
-      this.detachReadyImage(entry);
-      if (capacityVictim && entry.state === 'detached') this.resourceTotal('readyCapacityEvictions', 1);
-    }
-    use.reserved = plan.bytes;
-    this.reservedImageBytes += plan.bytes;
+    this.residency.begin(plan);
+    record.imageUse = { plan, validations: new Set(), touchedQueue: false };
+    for (const { resource } of plan.hits.values())
+      if (resource?.validation) record.imageUse.validations.add(resource.validation);
+    this.resourceTotal('readyCapacityEvictions', plan.victims.length);
     this.sampleResourceImages();
-    return use;
   }
-  private realizeImageResidency(
-    record: Submission,
-    use: ImageResidencyUse,
-    viewIndex: number,
-    gate: () => void
-  ): { texture: GPUTexture; view: GPUTextureView } {
-    gate();
-    const hit = use.hits.get(viewIndex);
-    if (hit) {
-      record.views.push(hit.view!);
-      return { texture: hit.resource!.texture, view: hit.view! };
-    }
-    const candidate = use.candidates.get(viewIndex)!,
-      projection = record.projectionPlan!.views[viewIndex]!;
-    const owned = this.ownedTexture(projection, record, gate, candidate);
+  /** Makes and writes the texture of a page, or queues its rows for a staged frame. */
+  private makePage(record: Submission, gate: () => void, index: number, entry: PageEntry): WebGPUPage {
+    const use = record.imageUse!,
+      { image, levels: wanted = 1 } = record.projectionPlan!.views[index]!,
+      half = entry.grade === 'half' ? sharedHalfPage2D(image, wanted)! : undefined,
+      size = half ?? { width: image.width, height: image.height, levels: wanted },
+      page = this.pageTexture(record, gate, sharedWebGPUPageFormat(image), size, entry.bytes, made => {
+        record.textures.push(made.resource);
+        this.residency.allocated(use.plan, entry, made);
+        this.sampleResourceImages();
+      });
     // A page with smaller copies carries each level's bytes after the one before it. A compressed page has one level,
     // its blocks as they are, written a row of blocks at a time: bytesPerRow and rowsPerImage count rows of blocks.
-    const chain = record.projections[viewIndex]!,
-      levels = sharedPageLevelLayout2D(projection.region.width, projection.region.height, projection.levels ?? 1);
+    const whole = record.projections[index]!,
+      chain = half ? halveSharedPagePixels(whole, image.width, image.height, wanted) : whole,
+      levels = sharedPageLevelLayout2D(size.width, size.height, size.levels);
     if (record.stage) {
       for (const [mipLevel, { width, height, offset }] of levels.entries()) {
-        const row = pageRowLayout(candidate.entry.format, width);
+        const row = pageRowLayout(page.format, width);
         record.stage.writes.push({
           kind: 'texture',
-          texture: owned.texture,
+          texture: page.resource.texture,
           data: chain.subarray(offset, offset + row.bytes * (height / row.texels)),
           width,
           height,
@@ -2192,23 +2150,92 @@ class WebGPUHostImplementation {
           mipLevel
         });
       }
-      return owned;
+      return page;
     }
     // Attempted queue writes retain the original fence obligation, including throws.
     use.touchedQueue = true;
     for (const [mipLevel, { width, height, offset }] of levels.entries()) {
-      const row = pageRowLayout(candidate.entry.format, width),
+      const row = pageRowLayout(page.format, width),
         rows = height / row.texels;
       (record.owner?.native.writeTexture ?? this.writeTexture!)(
-        { texture: owned.texture, mipLevel, origin: { x: 0, y: 0, z: 0 }, aspect: 'all' },
+        { texture: page.resource.texture, mipLevel, origin: { x: 0, y: 0, z: 0 }, aspect: 'all' },
         chain.subarray(offset, offset + row.bytes * rows),
         { offset: 0, bytesPerRow: row.bytes, rowsPerImage: rows },
         { width, height, depthOrArrayLayers: 1 }
       );
     }
-    if (record.shared) this.resourcePageWrite(record.projections[viewIndex]!.byteLength);
+    if (record.shared) this.resourcePageWrite(chain.byteLength);
     gate();
-    return owned;
+    return page;
+  }
+  /** The texture the draws of a page sample: held, made now, or, for one the device had no room for, one clear texel. */
+  private realizePage(record: Submission, gate: () => void, index: number): WebGPUPage {
+    gate();
+    const { plan } = record.imageUse!,
+      held = plan.hits.get(index)?.resource;
+    if (held) {
+      record.views.push(held.view!);
+      return held;
+    }
+    const entry = plan.made.get(index);
+    if (entry) return this.makePage(record, gate, index, entry);
+    const size = { width: 1, height: 1, levels: 1 };
+    // A texture starts as zero, which is transparent: nothing is written.
+    return (this.blankPage ??= this.pageTexture(record, gate, 'rgba8unorm-srgb', size, 4, page => {
+      this.blankPage = page;
+    }));
+  }
+  /**
+   * Makes a page the device refused before whole again, in error scopes of its own: whether there was room now is
+   * known after the frame, which draws what stands for the page until then.
+   */
+  private tryPage(record: Submission, gate: () => void, outcomes: Promise<unknown>[]): void {
+    const { plan } = record.imageUse!,
+      { trial } = plan;
+    if (!trial) return;
+    const push = this.push!,
+      pop = this.pop!,
+      answers: Promise<GPUError | null>[] = [];
+    let pushed = 0;
+    try {
+      for (const filter of ['out-of-memory', 'validation'] as const) {
+        gate();
+        push(filter);
+        pushed++;
+      }
+      gate();
+      this.makePage(record, gate, trial.index, trial.entry);
+    } finally {
+      for (; pushed > 0; pushed--) {
+        try {
+          answers.push(observed(pop()));
+        } catch (cause) {
+          answers.push(observed(Promise.reject(cause)));
+        }
+      }
+      outcomes.push(
+        observed(
+          Promise.all(answers).then(
+            faults => {
+              if (faults.every(fault => !fault) || record.owner?.invalidated) return;
+              const resource = trial.entry.resource?.resource;
+              if (!resource || resource.cleaned) return;
+              record.textures.splice(record.textures.indexOf(resource), 1);
+              for (const cause of cleanupWebGPUTexture(resource)) {
+                this.noteUnknownResource(resource);
+                throw this.recordAsyncFailure(record, 'WEBGPU_RENDER_FAILED', cause, 'cleanup');
+              }
+              this.residency.withdrawn(plan, trial.entry);
+              this.residency.refuseTrial(plan);
+              this.sampleResourceImages();
+            },
+            cause => {
+              throw this.recordAsyncFailure(record, 'WEBGPU_SCOPE_FAILED', cause, 'frame');
+            }
+          )
+        )
+      );
+    }
   }
   private sharedWrite(
     record: Submission,
@@ -2235,132 +2262,44 @@ class WebGPUHostImplementation {
       !record.unsafe
     );
   }
-  private isImagePromotionEligible(record: Submission): boolean {
-    return this.isReuseEligible(record) && record.imageUse?.epoch === this.imageEpoch;
-  }
   private finishImageResidency(record: Submission, allowPromotion: boolean): void {
     const use = record.imageUse;
-    if (!use || use.finished) return;
-    use.finished = true;
-    const failed = (cause: unknown): void => {
-      const failure = this.fail('WEBGPU_RENDER_FAILED', cause, 'cleanup', record.serial, true);
-      record.unsafe = true;
-      record.failure ??= failure;
-    };
-    if (use.pinned) {
-      use.pinned = false;
-      for (const entry of use.hits.values()) {
-        if (entry.state === 'ready' && entry.pinCount === 1) {
-          this.resourcePinnedBytes -= entry.bytes;
-          this.resourcePinnedEntries--;
-        }
-        entry.pinCount--;
-        if (entry.state === 'detached' && entry.pinCount === 0) {
-          try {
-            this.destroyReadyImage(entry);
-          } catch (cause) {
-            failed(cause);
-          }
-        }
-      }
-      this.sampleResourceImages();
-    }
-    for (const candidate of use.candidates.values()) {
-      const entry = candidate.entry,
-        resource = entry.resource;
-      if (!resource || candidate.transferred) continue;
-      if (entry.state === 'submitted') {
-        entry.bucket.delete(entry.cropKey);
-        delete entry.validation;
-        entry.state = 'cold';
-      }
-      // Re-read qualification, winner and slot after every earlier cleanup callback.
-      if (
-        allowPromotion &&
-        this.isImagePromotionEligible(record) &&
-        entry.epoch === this.imageEpoch &&
-        !entry.bucket.has(entry.cropKey) &&
-        this.readyCount < 256 &&
-        this.resourceReadyBytes + entry.bytes <= (SHARED_OPTIONS.get(this)?.maxReadyPageBytes ?? 33554432)
-      ) {
-        try {
-          const revision = {};
-          entry.bucket.set(entry.cropKey, entry);
-          this.appendImageResidency(entry);
-          entry.state = 'ready';
-          this.readyCount++;
-          this.resourceReadyBytes += entry.bytes;
-          if (entry.pinCount > 0) {
-            this.resourcePinnedBytes += entry.bytes;
-            this.resourcePinnedEntries++;
-          }
-          this.sampleResourceImages();
-          candidate.transferred = true;
-          record.textures.splice(record.textures.indexOf(resource), 1);
-          this.imageRevision = revision;
-        } catch (cause) {
-          // No native call occurs during publication; restore the original owner.
-          if (entry.bucket.get(entry.cropKey) === entry) entry.bucket.delete(entry.cropKey);
-          if (entry.state === 'ready') {
-            this.unlinkImageResidency(entry);
-            this.readyCount--;
-            this.resourceReadyBytes -= entry.bytes;
-            if (entry.pinCount > 0) {
-              this.resourcePinnedBytes -= entry.bytes;
-              this.resourcePinnedEntries--;
-            }
-            entry.state = 'cold';
-            this.sampleResourceImages();
-          }
-          candidate.transferred = false;
-          failed(cause);
-        }
-      }
-      // A later draw can still be using a page whose producer cannot enter READY (close, loss or capacity).
-      // Transfer cleanup to the Host until that last borrower retires.
-      if (!candidate.transferred && entry.pinCount > 0) {
-        this.imageCleanup.add(entry);
-        entry.state = 'detached';
-        candidate.transferred = true;
-        record.textures.splice(record.textures.indexOf(resource), 1);
-      }
-      if (!candidate.transferred && !resource.cleaned) {
-        const failures = cleanupWebGPUTexture(resource);
-        if (failures.length) {
-          this.noteUnknownResource(resource);
-          for (const cause of failures) failed(cause);
-        } else this.allocatedImageBytes -= entry.bytes;
-      }
-    }
-    this.reservedImageBytes -= use.reserved;
-    use.reserved = 0;
-    use.hits.clear();
-    use.candidates.clear();
+    if (!use) return;
     record.imageUse = undefined;
-    this.imageRevision = {};
+    const made = [...use.plan.made.values(), ...(use.plan.trial ? [use.plan.trial.entry] : [])];
+    const gone = this.residency.finish(use.plan, allowPromotion && this.isReuseEligible(record));
+    for (const { resource } of made) {
+      if (!resource) continue;
+      delete resource.validation;
+      // Whether kept, still drawn by another frame, or gone: the Host owns it now, the record no longer.
+      const at = record.textures.indexOf(resource.resource);
+      if (at >= 0) record.textures.splice(at, 1);
+    }
+    for (const entry of gone) {
+      try {
+        this.destroyPage(entry);
+      } catch (cause) {
+        const failure = this.fail('WEBGPU_RENDER_FAILED', cause, 'cleanup', record.serial, true);
+        record.unsafe = true;
+        record.failure ??= failure;
+      }
+    }
+    this.sampleResourceImages();
   }
   private invalidateImageResidency(): void {
     this.imageEnabled = false;
-    this.imageRevision = {};
     this.bufferPool.invalidate();
     this.bindingCache.invalidate();
   }
   private closeImageResidency(): void {
     this.invalidateImageResidency();
-    while (this.imageOldest) {
-      const entry = this.imageOldest;
+    const blank = this.blankPage;
+    this.blankPage = undefined;
+    for (const cause of blank ? cleanupWebGPUTexture(blank.resource) : [])
+      this.fail('WEBGPU_RENDER_FAILED', cause, 'cleanup', null, true);
+    for (const entry of new Set([...this.residency.release(), ...this.imageCleanup])) {
       try {
-        this.destroyReadyImage(entry);
-      } catch (cause) {
-        this.fail('WEBGPU_RENDER_FAILED', cause, 'cleanup', null, true);
-      }
-      // Registration failure leaves the directory owner intact, never lost.
-      if (entry === this.imageOldest) break;
-    }
-    for (const entry of this.imageCleanup) {
-      if (entry.resource!.cleaned) continue;
-      try {
-        this.destroyReadyImage(entry);
+        this.destroyPage(entry);
       } catch (cause) {
         this.fail('WEBGPU_RENDER_FAILED', cause, 'cleanup', null, true);
       }
@@ -2385,7 +2324,7 @@ class WebGPUHostImplementation {
     record: Submission,
     key: DrawBindingKey,
     entries: GPUBindGroupEntry[],
-    image: ImageResidencyEntry | undefined,
+    image: PageEntry | undefined,
     gate: () => void
   ): GPUBindGroup {
     gate();
@@ -2525,31 +2464,17 @@ class WebGPUHostImplementation {
             this.active();
             const packed = packSharedSubmission2D(prepared);
             this.active();
-            const demands: ImageResidencyDraw[] = [];
-            for (const entry of packed) {
-              if ('barrier' in entry) continue;
-              const viewIndex = entry.prepared.pageIndex;
-              if (viewIndex === undefined) demands.push({ kind: 'rect' });
-              else
-                demands.push({
-                  kind: entry.prepared.command.kind === 'mesh' ? 'mesh' : 'image',
-                  packed: { vertexCount: entry.vertexCount },
-                  viewIndex
-                });
-            }
-            for (const group of prepared.effects.groups)
-              if (group.maskPageIndex !== undefined)
-                demands.push({ kind: 'image', packed: { vertexCount: 3 }, viewIndex: group.maskPageIndex });
-            const imagePlan = this.planImageResidency(storage.projectionPlan, demands, !staging);
+            const sampled = packed.map(entry =>
+              'barrier' in entry || entry.vertexCount === 0 ? undefined : entry.prepared.pageIndex
+            );
+            const imagePlan = this.residency.plan(sharedPageNeeds2D(storage, sampled), !staging);
             const pages = materializeSharedPages2D(
               storage,
-              new Set(imagePlan.use.candidates.keys()),
-              this.sharedOwnerSnapshot(),
+              { has: index => imagePlan.made.has(index) || imagePlan.trial?.index === index },
               this.resourceCpu
             );
             materialized = pages.canonicalBytes;
             this.active();
-            checkSharedCapacity2D(storage, this.sharedOwnerSnapshot(), pages.canonicalBytes);
             // A staged frame writes its rows after later frames are prepared, so it is given batches of its own.
             batch = prepareSharedBatches2D(
               packed,
@@ -2559,7 +2484,7 @@ class WebGPUHostImplementation {
             );
             this.active();
             const regions = batch.draws.some(draw => draw.regionWindow >= 0)
-              ? packSharedRegionWindows2D(prepared.frame)
+              ? packSharedRegionWindows2D(prepared.frame, imagePlan)
               : undefined;
             return { storage, imagePlan, ...pages, ticket, batch, regions, layerWrite, layerReads };
           },
@@ -2883,62 +2808,69 @@ class WebGPUHostImplementation {
         try {
           gate();
           stage.phase = 'uploading';
-          this.scoped(null, 'frame', stage.outcomes, gate, () => {
-            if (!stage.recipe) {
-              for (const entry of stage.plan!.imagePlan.victims) {
-                gate();
-                this.destroyReadyImage(entry);
-                gate();
+          this.scoped(
+            null,
+            'frame',
+            stage.outcomes,
+            gate,
+            () => {
+              if (!stage.recipe) {
+                for (const entry of stage.plan!.imagePlan.victims) {
+                  gate();
+                  this.destroyPage(entry);
+                  gate();
+                }
+                for (const handle of record.bufferPlan.victims) {
+                  gate();
+                  this.destroyPooledBuffer(handle);
+                  gate();
+                }
+                const color = record.bufferPlan.requests.find(request => request.kind === 'color')!.id;
+                stage.recipe = this.prepareSharedGPU(record, stage.plan!, color, gate, stage.outcomes);
               }
-              for (const handle of record.bufferPlan.victims) {
+              while (stage.cursor < stage.writes.length) {
+                const write = stage.writes[stage.cursor]!;
+                // A texture is written in whole rows: of texels, or of 4 x 4 blocks for a compressed page.
+                const unit = write.kind === 'buffer' ? write.unit : write.rowBytes;
+                const available =
+                  write.kind === 'buffer'
+                    ? write.data.byteLength - write.offset
+                    : write.rowBytes * (write.height / write.rowTexels) - write.offset;
+                const count = Math.min(available, Math.floor(remaining / unit) * unit);
+                if (count === 0) {
+                  more = true;
+                  break;
+                }
                 gate();
-                this.destroyPooledBuffer(handle);
+                stage.touched = true;
+                if (record.imageUse) record.imageUse.touchedQueue = true;
+                if (write.kind === 'buffer') {
+                  const view = new Uint8Array(write.data.buffer, write.data.byteOffset + write.offset, count);
+                  record.owner!.native.write(write.buffer, write.offset, view);
+                } else {
+                  const row = write.rowBytes,
+                    rows = count / row;
+                  record.owner!.native.writeTexture(
+                    {
+                      texture: write.texture,
+                      mipLevel: write.mipLevel,
+                      origin: { x: 0, y: (write.offset / row) * write.rowTexels, z: 0 },
+                      aspect: 'all'
+                    },
+                    write.data,
+                    { offset: write.offset, bytesPerRow: row, rowsPerImage: rows },
+                    { width: write.width, height: rows * write.rowTexels, depthOrArrayLayers: 1 }
+                  );
+                  this.resourcePageWrite(count);
+                }
+                write.offset += count;
+                remaining -= count;
                 gate();
+                if (count === available) stage.cursor++;
               }
-              const color = record.bufferPlan.requests.find(request => request.kind === 'color')!.id;
-              stage.recipe = this.prepareSharedGPU(record, stage.plan!, color, gate);
-            }
-            while (stage.cursor < stage.writes.length) {
-              const write = stage.writes[stage.cursor]!;
-              // A texture is written in whole rows: of texels, or of 4 x 4 blocks for a compressed page.
-              const unit = write.kind === 'buffer' ? write.unit : write.rowBytes;
-              const available =
-                write.kind === 'buffer'
-                  ? write.data.byteLength - write.offset
-                  : write.rowBytes * (write.height / write.rowTexels) - write.offset;
-              const count = Math.min(available, Math.floor(remaining / unit) * unit);
-              if (count === 0) {
-                more = true;
-                break;
-              }
-              gate();
-              stage.touched = true;
-              if (record.imageUse) record.imageUse.touchedQueue = true;
-              if (write.kind === 'buffer') {
-                const view = new Uint8Array(write.data.buffer, write.data.byteOffset + write.offset, count);
-                record.owner!.native.write(write.buffer, write.offset, view);
-              } else {
-                const row = write.rowBytes,
-                  rows = count / row;
-                record.owner!.native.writeTexture(
-                  {
-                    texture: write.texture,
-                    mipLevel: write.mipLevel,
-                    origin: { x: 0, y: (write.offset / row) * write.rowTexels, z: 0 },
-                    aspect: 'all'
-                  },
-                  write.data,
-                  { offset: write.offset, bytesPerRow: row, rowsPerImage: rows },
-                  { width: write.width, height: rows * write.rowTexels, depthOrArrayLayers: 1 }
-                );
-                this.resourcePageWrite(count);
-              }
-              write.offset += count;
-              remaining -= count;
-              gate();
-              if (count === available) stage.cursor++;
-            }
-          });
+            },
+            record
+          );
         } catch (cause) {
           const failure =
             stage.failure ??
@@ -3039,29 +2971,36 @@ class WebGPUHostImplementation {
         this.active();
         if (record.owner !== this.owner || record.owner?.invalidated) throw error('WEBGPU_UPLOAD_STALE');
       };
-      this.scoped(record.serial, 'frame', outcomes as Promise<void>[], gate, () => {
-        const oldWidth = this.surface.width;
-        gate();
-        const oldHeight = this.surface.height;
-        gate();
-        if (oldWidth !== width) {
-          this.surface.width = width;
+      this.scoped(
+        record.serial,
+        'frame',
+        outcomes as Promise<void>[],
+        gate,
+        () => {
+          const oldWidth = this.surface.width;
           gate();
-        }
-        if (oldHeight !== height) {
-          this.surface.height = height;
+          const oldHeight = this.surface.height;
           gate();
-        }
-        const actualWidth = this.surface.width;
-        gate();
-        const actualHeight = this.surface.height;
-        gate();
-        if (actualWidth !== width || actualHeight !== height) throw new Error('Canvas rejected dimensions');
-        if (oldWidth !== width || oldHeight !== height) this.configureSurface(gate);
-        staging = ticket ? this.ownedBuffer(storage.staging, 9, record, gate) : undefined;
-        touched = true;
-        submitted = this.drawSharedGPU(record, plan, stage.recipe!, staging, ticket, gate);
-      });
+          if (oldWidth !== width) {
+            this.surface.width = width;
+            gate();
+          }
+          if (oldHeight !== height) {
+            this.surface.height = height;
+            gate();
+          }
+          const actualWidth = this.surface.width;
+          gate();
+          const actualHeight = this.surface.height;
+          gate();
+          if (actualWidth !== width || actualHeight !== height) throw new Error('Canvas rejected dimensions');
+          if (oldWidth !== width || oldHeight !== height) this.configureSurface(gate);
+          staging = ticket ? this.ownedBuffer(storage.staging, 9, record, gate) : undefined;
+          touched = true;
+          submitted = this.drawSharedGPU(record, plan, stage.recipe!, staging, ticket, gate);
+        },
+        record
+      );
     } catch (cause) {
       synchronous =
         this.state !== 'active'
@@ -3173,7 +3112,7 @@ class WebGPUHostImplementation {
     const { storage, imagePlan, batch } = p,
       { prepared } = storage,
       { frame, width, height } = prepared;
-    this.assertImagePlanCurrent(imagePlan);
+    this.assertPagePlanCurrent(imagePlan);
     const requests: RetentionRequest[] = [];
     const buffer = (
       role: SubmissionBufferRequest['role'],
@@ -3226,8 +3165,8 @@ class WebGPUHostImplementation {
     const bufferPlan = this.bufferPool.plan(requests),
       bufferLeases: (RetentionLease | undefined)[] = new Array(requests.length).fill(undefined);
     for (const lease of bufferPlan.leases) bufferLeases[lease.requestId] = lease;
-    this.assertImagePlanCurrent(imagePlan);
-    checkSharedCapacity2D(storage, this.sharedOwnerSnapshot(), p.canonicalBytes);
+    this.assertPagePlanCurrent(imagePlan);
+    checkSharedCapacity2D(storage, this.sharedOwnerSnapshot());
     const stageDeadline = stageInput ? this.now() + 10000 : 0;
     this.active();
     const owner = this.owner;
@@ -3237,7 +3176,7 @@ class WebGPUHostImplementation {
       owner.invalidated ||
       owner.number !== this.generation ||
       owner.device !== this.device ||
-      owner.epoch !== imagePlan.epoch ||
+      owner.epoch !== this.imageEpoch ||
       owner.pool !== this.bufferPool
     )
       throw error('WEBGPU_DEVICE_LOST', this.generationFailure?.cause);
@@ -3312,7 +3251,7 @@ class WebGPUHostImplementation {
       record.bufferClaimed = true;
       for (const entry of imagePlan.victims) {
         gate();
-        this.destroyReadyImage(entry);
+        this.destroyPage(entry);
         gate();
       }
       for (const handle of bufferPlan.victims) {
@@ -3320,33 +3259,40 @@ class WebGPUHostImplementation {
         this.destroyPooledBuffer(handle);
         gate();
       }
-      this.scoped(serial, 'frame', outcomes as Promise<void>[], gate, () => {
-        // A bake leaves the canvas as it is.
-        if (!record.layerWrite) {
-          const oldWidth = this.surface.width;
-          gate();
-          const oldHeight = this.surface.height;
-          gate();
-          if (oldWidth !== width) {
-            this.surface.width = width;
+      this.scoped(
+        serial,
+        'frame',
+        outcomes as Promise<void>[],
+        gate,
+        () => {
+          // A bake leaves the canvas as it is.
+          if (!record.layerWrite) {
+            const oldWidth = this.surface.width;
             gate();
-          }
-          if (oldHeight !== height) {
-            this.surface.height = height;
+            const oldHeight = this.surface.height;
             gate();
+            if (oldWidth !== width) {
+              this.surface.width = width;
+              gate();
+            }
+            if (oldHeight !== height) {
+              this.surface.height = height;
+              gate();
+            }
+            const actualWidth = this.surface.width;
+            gate();
+            const actualHeight = this.surface.height;
+            gate();
+            if (actualWidth !== width || actualHeight !== height) throw new Error('Canvas rejected dimensions');
+            if (oldWidth !== width || oldHeight !== height) this.configureSurface(gate);
           }
-          const actualWidth = this.surface.width;
-          gate();
-          const actualHeight = this.surface.height;
-          gate();
-          if (actualWidth !== width || actualHeight !== height) throw new Error('Canvas rejected dimensions');
-          if (oldWidth !== width || oldHeight !== height) this.configureSurface(gate);
-        }
-        const recipe = this.prepareSharedGPU(record, p, colorId, gate);
-        staging = ticket ? this.ownedBuffer(storage.staging, 9, record, gate) : undefined;
-        touchedQueue = true;
-        submitted = this.drawSharedGPU(record, p, recipe, staging, ticket, gate);
-      });
+          const recipe = this.prepareSharedGPU(record, p, colorId, gate, outcomes);
+          staging = ticket ? this.ownedBuffer(storage.staging, 9, record, gate) : undefined;
+          touchedQueue = true;
+          submitted = this.drawSharedGPU(record, p, recipe, staging, ticket, gate);
+        },
+        record
+      );
     } catch (cause) {
       synchronous =
         cause instanceof ClassifiedWebGPUFailure
@@ -3424,18 +3370,23 @@ class WebGPUHostImplementation {
     this.sharedPipelines.set(key, made);
     return made;
   }
-  private prepareSharedGPU(record: Submission, p: SharedPlan, colorId: number, gate: () => void): SharedRecipe {
+  private prepareSharedGPU(
+    record: Submission,
+    p: SharedPlan,
+    colorId: number,
+    gate: () => void,
+    outcomes: Promise<unknown>[]
+  ): SharedRecipe {
     const { batch } = p,
-      imageUse = record.imageUse!;
-    const realized = new Map<number, { texture: GPUTexture; view: GPUTextureView }>();
-    for (const draw of batch.draws)
-      for (const index of draw.pages)
-        if (!realized.has(index)) realized.set(index, this.realizeImageResidency(record, imageUse, index, gate));
-    for (const group of p.storage.prepared.effects.groups) {
-      const index = group.maskPageIndex;
-      if (index !== undefined && !realized.has(index))
-        realized.set(index, this.realizeImageResidency(record, imageUse, index, gate));
-    }
+      plan = record.imageUse!.plan;
+    const realized = new Map<number, WebGPUPage>();
+    const realize = (index: number): void => {
+      if (!realized.has(index)) realized.set(index, this.realizePage(record, gate, index));
+    };
+    for (const draw of batch.draws) for (const index of draw.pages) realize(index);
+    for (const { maskPageIndex } of p.storage.prepared.effects.groups)
+      if (maskPageIndex !== undefined) realize(maskPageIndex);
+    this.tryPage(record, gate, outcomes);
     // The buffers of the frame's uploads, in the order the submission asked for them: its vertex buffers, then its
     // uniform buffers. Each is written once, with every row or block it holds.
     const uploads = p.uploads!,
@@ -3491,7 +3442,7 @@ class WebGPUHostImplementation {
         index = source.pageIndex,
         sampled = index !== undefined,
         role = this.sharedRole(draw, gate);
-      const image = sampled ? (imageUse.hits.get(index) ?? imageUse.candidates.get(index)!.entry) : undefined;
+      const image = sampled ? (plan.hits.get(index) ?? plan.made.get(index)) : undefined;
       const view = sampled ? realized.get(index)!.view : undefined,
         sampler = sampled
           ? this.sharedSamplers.get(
@@ -3505,7 +3456,7 @@ class WebGPUHostImplementation {
       const key: DrawBindingKey = {
         session: this.imageEpoch,
         layout: role.layout,
-        texture: image?.identity,
+        texture: sampled ? realized.get(index) : undefined,
         view,
         sampler,
         uniform: lease.handle,
@@ -3523,7 +3474,7 @@ class WebGPUHostImplementation {
         for (let unit = 1; unit < SHARED_BATCH_PAGES_2D; unit++)
           entries.push({
             binding: 2 + unit,
-            resource: unit < draw.pages.length ? realized.get(draw.pages[unit]!)!.view : view!
+            resource: unit < draw.pages.length ? realized.get(draw.pages[unit]!)!.view! : view!
           });
         const binding = (record.owner?.native.bindGroup ?? this.bindGroup!)({ layout: role.layout, entries });
         record.bindings.push(binding);
@@ -3594,7 +3545,7 @@ class WebGPUHostImplementation {
           entries.push(
             {
               binding: 2,
-              resource: group.maskPageIndex === undefined ? source.view : realized.get(group.maskPageIndex)!.view
+              resource: group.maskPageIndex === undefined ? source.view : realized.get(group.maskPageIndex)!.view!
             },
             { binding: 3, resource: scratch.view }
           );
@@ -3919,11 +3870,11 @@ class WebGPUHostImplementation {
     const serial = record.serial;
     let result: WebGPUReadback | SharedWebGPUReadback | undefined;
     const use = record.imageUse;
-    if (use?.producerValidations) outcomes.push(...use.producerValidations);
+    if (use) outcomes.push(...use.validations);
     // Queue order makes the completed writes visible to the next direct draw. Its own completion must
     // also observe producer validation errors, even when the consumer's fence is reported first.
     const pageValidation =
-      !record.stage && submitted && !synchronous && use?.candidates.size
+      !record.stage && submitted && !synchronous && use?.plan.made.size
         ? observed(Promise.all(outcomes).then(() => undefined))
         : undefined;
     const nativeOutcomes = [...outcomes],
@@ -4005,14 +3956,9 @@ class WebGPUHostImplementation {
           throw error(this.firstFailure.code, this.firstFailure.cause);
       })
     );
-    if (pageValidation && use && this.isImagePromotionEligible(record)) {
-      for (const { entry } of use.candidates.values()) {
-        if (!entry.resource || !entry.view || entry.bucket.has(entry.cropKey)) continue;
-        entry.state = 'submitted';
-        entry.validation = pageValidation;
-        entry.bucket.set(entry.cropKey, entry);
-      }
-      this.imageRevision = {};
+    if (pageValidation && use && this.isReuseEligible(record)) {
+      for (const { resource } of use.plan.made.values()) if (resource) resource.validation = pageValidation;
+      this.residency.submitted(use.plan);
     }
     if (synchronous) throw synchronous;
     return undefined;
@@ -4145,9 +4091,9 @@ class WebGPUHostImplementation {
       // cleanup ownership must settle even when the stage is revoked before that task.
       if (record.stage?.plan && record.imageUse) {
         for (const entry of record.stage.plan.imagePlan.victims) {
-          if (entry.state === 'detached' && this.imageCleanup.has(entry) && !entry.resource!.cleaned) {
+          if (this.imageCleanup.has(entry) && !entry.resource!.resource.cleaned) {
             try {
-              this.destroyReadyImage(entry);
+              this.destroyPage(entry);
             } catch (cause) {
               failed(cause);
             }
@@ -4180,16 +4126,14 @@ class WebGPUHostImplementation {
         const lease = record.bufferLeases[index];
         if (lease && !retained.has(lease.handle)) cleanLease(index);
       }
+      const pages = record.imageUse?.plan,
+        pageOwned = new Set(
+          [...(pages?.made.values() ?? []), ...(pages?.trial ? [pages.trial.entry] : [])].map(
+            entry => entry.resource?.resource
+          )
+        );
       for (const resource of record.textures) {
-        let candidateOwned = false;
-        if (record.imageUse)
-          for (const candidate of record.imageUse.candidates.values()) {
-            if (candidate.entry.resource === resource) {
-              candidateOwned = true;
-              break;
-            }
-          }
-        if (candidateOwned) continue;
+        if (pageOwned.has(resource)) continue;
         for (const cause of cleanupWebGPUTexture(resource)) failed(cause);
       }
       if (record.shared)
@@ -4239,7 +4183,7 @@ class WebGPUHostImplementation {
             record.bindingCandidates.filter(
               candidate =>
                 retained.has(candidate.key.uniform as RetentionHandle) &&
-                (!candidate.image || (candidate.image.state === 'ready' && !candidate.image.resource!.cleaned))
+                (!candidate.image || (candidate.image.state === 'ready' && !candidate.image.resource!.resource.cleaned))
             )
           );
         } catch (cause) {

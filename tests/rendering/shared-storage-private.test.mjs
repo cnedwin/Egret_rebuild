@@ -16,15 +16,12 @@ import { canonicalPage } from '../../tools/shared-rendering/oracle.mjs';
 import * as gpu from '../../packages/engine/dist/web/shared/prepareSharedSubmission2D.js';
 
 const MiB = 1024 * 1024;
-// A Host that admits 16 MiB of pages in a frame: page textures and conversion memory are then
-// each bounded by twice that, the 32 MiB the cases below fill to the byte.
 const limits = Object.freeze({
   maxUploadBytes: 32 * MiB,
   maxPendingUploadBytes: 64 * MiB,
   maxPendingFrames: 2,
   maxReadbackBytes: 64 * MiB,
-  maxPendingGeometryBytes: 32 * MiB,
-  maxFramePageBytes: 16 * MiB
+  maxPendingGeometryBytes: 32 * MiB
 });
 const owner = () => ({
   pendingFrames: 0,
@@ -111,15 +108,13 @@ test('UNIT SST04 all pending dimensions retain exact remaining capacity and seri
     ['pendingFrames', 'pending-frames', 2, 1],
     ['pendingUploadBytes', 'pending-upload', 64 * MiB, 8],
     ['pendingReadbackBytes', 'pending-readback', 64 * MiB, 1040],
-    ['pendingTextureBytes', 'pending-pages', 32 * MiB, 8],
     ['pendingGeometryBytes', 'pending-geometry', 32 * MiB, 44],
-    ['pendingColorBytes', 'pending-color', 128 * MiB, 520],
-    ['pendingCanonicalBytes', 'pending-canonical', 32 * MiB, 16]
+    ['pendingColorBytes', 'pending-color', 128 * MiB, 520]
   ];
   for (const [key, expected, cap, amount] of cases) {
-    assert.doesNotThrow(() => checkSharedCapacity2D(s, { ...owner(), [key]: cap - amount }, 8, 8), key + ' exact fit');
+    assert.doesNotThrow(() => checkSharedCapacity2D(s, { ...owner(), [key]: cap - amount }), key + ' exact fit');
     assert.throws(
-      () => checkSharedCapacity2D(s, { ...owner(), [key]: cap - amount + 1 }, 8, 8),
+      () => checkSharedCapacity2D(s, { ...owner(), [key]: cap - amount + 1 }),
       error => {
         assert.ok(reason('backpressure')(error));
         const { details } = error;
@@ -157,15 +152,10 @@ test('UNIT pending color uses the recorded effect charge regardless of backing s
   );
 });
 
-test('UNIT SST05 canonical CPU peak includes held output and the maximum source copy', () => {
-  const s = tight();
-  assert.doesNotThrow(() => checkSharedCapacity2D(s, owner(), 16 * MiB, 16 * MiB));
-  assert.throws(() => checkSharedCapacity2D(s, owner(), 16 * MiB, 16 * MiB + 1), reason('budget'));
-  assert.doesNotThrow(() => checkSharedCapacity2D(s, { ...owner(), pendingCanonicalBytes: 8 }, 16 * MiB - 8, 16 * MiB));
-  assert.throws(
-    () => checkSharedCapacity2D(s, { ...owner(), pendingCanonicalBytes: 9 }, 16 * MiB - 8, 16 * MiB),
-    reason('backpressure')
-  );
+test('UNIT SST05 the bytes of pages and of their conversion never hold a frame back', () => {
+  const s = tight(prepared({ pageBytes: 16 * MiB }));
+  for (const key of ['pendingTextureBytes', 'pendingCanonicalBytes'])
+    assert.doesNotThrow(() => checkSharedCapacity2D(s, { ...owner(), [key]: 512 * MiB }), key);
 });
 
 test('UNIT SST06 WebGPU wrapper keeps fee then native limit then pending precedence', () => {
@@ -225,13 +215,13 @@ test('UNIT SST07 cold materialization retains actual page identity and independe
   const s = gpu.planSharedSubmission2D(p, limits, hardware(), owner(), false);
   assert.equal(s.projectionPlan.views[0].image, image);
   assert.deepEqual(s.projectionPlan.views[0].region, { x: 0, y: 0, width: 2, height: 1 });
-  const ready = materializeSharedPages2D(s, new Set(), owner());
+  const ready = materializeSharedPages2D(s, new Set());
   assert.deepEqual(ready, { projections: [undefined], canonicalBytes: 0 });
-  const cold = materializeSharedPages2D(s, new Set([0]), owner());
+  const cold = materializeSharedPages2D(s, new Set([0]));
   assert.equal(cold.canonicalBytes, 8);
   assert.deepEqual([...cold.projections[0]], [187, 0, 0, 128, 0, 255, 0, 255]);
   cold.projections[0].fill(0);
-  const again = materializeSharedPages2D(s, new Set([0]), owner());
+  const again = materializeSharedPages2D(s, new Set([0]));
   assert.notEqual(again.projections[0], cold.projections[0]);
   assert.deepEqual([...again.projections[0]], [187, 0, 0, 128, 0, 255, 0, 255]);
   assert.throws(
@@ -247,7 +237,7 @@ test('UNIT SST07 cold materialization retains actual page identity and independe
   );
 });
 
-test('UNIT SST08 cold-page capacity refusal precedes every source-copy read', () => {
+test('UNIT SST08 a page the Host holds is not read', () => {
   let imageReads = 0;
   const s = {
     ...tight(),
@@ -266,45 +256,17 @@ test('UNIT SST08 cold-page capacity refusal precedes every source-copy read', ()
       scratchBytes: 0
     }
   };
-  assert.throws(
-    () => materializeSharedPages2D(s, new Set([0]), { ...owner(), pendingCanonicalBytes: 32 * MiB - 15 }),
-    reason('backpressure')
-  );
-  assert.equal(imageReads, 0);
-  assert.deepEqual(materializeSharedPages2D(s, new Set(), owner()), { projections: [undefined], canonicalBytes: 0 });
+  assert.deepEqual(materializeSharedPages2D(s, new Set()), { projections: [undefined], canonicalBytes: 0 });
   assert.equal(imageReads, 0);
 });
 
-test('UNIT SST09 pending pages and conversion memory are twice the frame page budget, at most twice the profile ceiling', () => {
-  const base = {
-    maxUploadBytes: 32 * MiB,
-    maxPendingUploadBytes: 64 * MiB,
-    maxPendingFrames: 2,
-    maxReadbackBytes: 64 * MiB,
-    maxPendingGeometryBytes: 32 * MiB
-  };
-  // No option, the profile ceiling, and a request above it all leave 2 x 64 MiB; a lower option leaves twice itself.
-  for (const [frame, cap] of [
-    [undefined, 128 * MiB],
-    [64 * MiB, 128 * MiB],
-    [1024 * MiB, 128 * MiB],
-    [16 * MiB, 32 * MiB],
-    [1 * MiB, 2 * MiB]
-  ]) {
-    const s = tight(prepared(), frame === undefined ? base : { ...base, maxFramePageBytes: frame });
-    for (const key of ['pendingTextureBytes', 'pendingCanonicalBytes']) {
-      assert.doesNotThrow(
-        () => checkSharedCapacity2D(s, { ...owner(), [key]: cap - 8 }, 8, 0),
-        key + ' exact fit at ' + cap
+test('UNIT SST09 the page bytes of a frame bound neither pending pages nor conversion memory, whatever is given', () => {
+  for (const maxFramePageBytes of [undefined, 1 * MiB, 16 * MiB, 1024 * MiB]) {
+    const s = tight(prepared({ pageBytes: 1 * MiB }), { ...limits, maxFramePageBytes });
+    for (const pending of [2 * MiB, 128 * MiB, 1024 * MiB])
+      assert.doesNotThrow(() =>
+        checkSharedCapacity2D(s, { ...owner(), pendingTextureBytes: pending, pendingCanonicalBytes: pending })
       );
-      assert.throws(
-        () => checkSharedCapacity2D(s, { ...owner(), [key]: cap - 7 }, 8, 0),
-        reason('backpressure'),
-        key + ' plus one at ' + cap
-      );
-    }
-    assert.doesNotThrow(() => checkSharedCapacity2D(s, owner(), cap - 8, 8));
-    assert.throws(() => checkSharedCapacity2D(s, owner(), cap - 8, 9), reason('budget'));
   }
 });
 

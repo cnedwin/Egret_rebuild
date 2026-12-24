@@ -65,7 +65,9 @@ import { PreparedBatchScratch2D } from '../../rendering/preparedBatches2D.js';
 import { prepareSharedBatches2D } from '../../rendering/preparedSharedBatches2D.js';
 import type { PreparedSharedBatchPlan2D } from '../../rendering/preparedSharedBatches2D.js';
 import {
+  halveSharedPagePixels,
   sharedFrameProfileRefusal2D,
+  sharedHalfPage2D,
   sharedPageLevelLayout2D,
   sharedPageChainBytes2D,
   sharedTargetChannel2D
@@ -76,6 +78,8 @@ import {
   withSharedReadbackLayout2D,
   checkSharedCapacity2D,
   materializeSharedPages2D,
+  sharedPageNeeds2D,
+  substituteSharedRegions2D,
   SharedStorageError2D
 } from '../shared/sharedSubmissionStorage2D.js';
 import type { SharedOwnerSnapshot2D, SharedSubmissionStorage2D } from '../shared/sharedSubmissionStorage2D.js';
@@ -89,6 +93,8 @@ import {
   packSharedWebGL2RegionTable
 } from './sharedWebGL2Arena.js';
 import type { SharedWebGL2ArenaPlan } from './sharedWebGL2Arena.js';
+import { SharedPageResidency2D } from '../shared/sharedPageResidency2D.js';
+import type { SharedPageEntry2D, SharedPagePlan2D } from '../shared/sharedPageResidency2D.js';
 import { createRetentionLedger } from '../shared/sharedRetentionLedger.js';
 import {
   addResourceTotal,
@@ -179,10 +185,9 @@ interface Request {
 type Lease = LedgerLease<Request, GLNativeOwner>;
 type Handle = LedgerHandle<Request, GLNativeOwner>;
 type Ticket = ReturnType<typeof deferred<SharedWebGL2Readback>> & { bound: boolean };
+/** What a texture of a page is and how it samples now. The residence of the Host holds how long it is kept. */
 interface Page {
-  readonly source: ImageData2D | CompressedImageData2D;
   readonly native: GLNativeOwner;
-  readonly generation: number;
   /** Whether the page is one opaque white pixel, as the page of every shape is: each sample of it is 1. */
   readonly white: boolean;
   /** Levels the texture holds: 1, or the page and each smaller copy of it. */
@@ -191,9 +196,9 @@ interface Page {
   magFilter: number;
   wrapS: number;
   wrapT: number;
-  ready: boolean;
-  pins: number;
 }
+type PagePlan = SharedPagePlan2D<Page>;
+type PageEntry = SharedPageEntry2D<Page>;
 const whitePixel = (source: ImageData2D | CompressedImageData2D, pixels: Uint8Array): boolean =>
   !('bytesPerBlockRow' in source) &&
   source.width === 1 &&
@@ -203,6 +208,11 @@ const whitePixel = (source: ImageData2D | CompressedImageData2D, pixels: Uint8Ar
   pixels[1] === 255 &&
   pixels[2] === 255 &&
   pixels[3] === 255;
+const sizeOf = ({ width, height }: ImageData2D | CompressedImageData2D): { width: number; height: number } => ({
+  width,
+  height
+});
+const reservedPages = (plan: PagePlan): number => [...plan.made.values()].reduce((sum, { bytes }) => sum + bytes, 0);
 /** No compressed page format: what a Host lists while it is not active, and after it closes. */
 const NO_PAGE_FORMATS: readonly CompressedImageFormat2D[] = Object.freeze([]);
 /** The blocks of a compressed page, written in rows of blocks: a row of blocks is four rows of pixels. */
@@ -283,7 +293,7 @@ interface PreparedRecord {
   canonicalBytes: number;
   projections: (Uint8Array<ArrayBuffer> | undefined)[];
   ticket: Ticket | undefined;
-  hits: Map<number, Page>;
+  pagePlan: PagePlan;
 }
 interface RecordLayout {
   vertex: number;
@@ -368,7 +378,9 @@ interface Record2D {
   projections: (Uint8Array<ArrayBuffer> | undefined)[];
   readonly done: ReturnType<typeof deferred<void>>;
   readonly leases: Lease[];
-  readonly pages: Page[];
+  readonly pagePlan: PagePlan;
+  /** Pages this frame let go of, their textures not deleted yet. */
+  pageVictims: readonly PageEntry[];
   readonly native: GLNativeSession;
   readonly pool: RetentionLedger<Request, GLNativeOwner>;
   readonly rawOwners: GLNativeOwner[];
@@ -430,9 +442,6 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   private readonly resourceHighImages = createImagesHighWater();
   private readonly resourceTotals = createResourceTotals();
   private resourceSaturated = false;
-  private resourceReadyBytes = 0;
-  private resourcePinnedBytes = 0;
-  private resourcePinnedEntries = 0;
   private readonly resourceNative: GLNativeResourceDiagnostics = {
     pageBytes: 0,
     highPageBytes: 0,
@@ -449,7 +458,9 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   private readonly retention = new SharedPreparationRetention2D();
   private readonly records = new Set<Record2D>();
   private readonly settledHandles = new WeakSet<object>();
-  private readonly pages = new Map<ImageData2D | CompressedImageData2D, Page>();
+  private readonly residency: SharedPageResidency2D<Page>;
+  /** One transparent texel: what the draws of a page the device had no room for sample, once there is one. */
+  private blankPage: Page | undefined;
   /** The compressed page formats of the current generation, asked of its context as it started. */
   private pageFormats = NO_PAGE_FORMATS;
   private readonly layers = new SharedLayerLedger2D<SharedWebGL2Layer2D, LayerRevision>();
@@ -488,6 +499,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       this.surface = admitted.surface;
       this.options = admitted.configuration;
       this.sharedBlendSpace = admitted.configuration.blendSpace;
+      this.residency = new SharedPageResidency2D({ readyBytes: this.options.maxReadyPageBytes });
       this.callback = admitted.callback;
       this.frameTiming = admitted.measureSharedFrames ? createFrameTiming() : undefined;
     } catch (cause) {
@@ -549,13 +561,6 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     this.sampleResourcePending();
     this.sampleResourceImages();
   }
-  private pinPageDiagnostics(page: Page): void {
-    if (page.pins === 0 && this.pages.get(page.source) === page) {
-      this.resourcePinnedBytes += page.source.byteLength;
-      this.resourcePinnedEntries++;
-      this.sampleResourceImages();
-    }
-  }
   private sampleResourcePending(): void {
     raisePendingHighWater(this.resourceHighPending, this.resourcePending());
   }
@@ -576,11 +581,12 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   }
   /** The page images kept ready and pinned now, with their native accounting. */
   private resourceImages(): SharedResourceImages2D {
+    const { readyBytes, readyEntries, pinnedReadyBytes, pinnedReadyEntries } = this.residency.status();
     return {
-      readyBytes: this.resourceReadyBytes,
-      readyEntries: this.pages.size,
-      pinnedReadyBytes: this.resourcePinnedBytes,
-      pinnedReadyEntries: this.resourcePinnedEntries,
+      readyBytes,
+      readyEntries,
+      pinnedReadyBytes,
+      pinnedReadyEntries,
       allocatedLogicalBytes: this.resourceNative.pageBytes,
       reservedCreditBytes: this.resourceNative.reservedPageBytes
     };
@@ -654,7 +660,13 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     const failure = Object.freeze({ code, cause, phase, serial, generation: this.generation });
     this.firstFailure ??= failure;
     this.generationFailure ??= failure;
-    const callback = this.callback;
+    this.report(failure);
+    return glFailure(code, cause);
+  }
+  /** Tells the application, and records nothing: what the Host goes on after is no failure of it. */
+  private report(failure: WebGL2HostFailure): void {
+    const { serial } = failure,
+      callback = this.callback;
     if (callback)
       queueMicrotask(() => {
         if (this.state === 'closed') return;
@@ -676,7 +688,6 @@ class SharedGLHost implements SharedLayerWebGL2Host {
           failed(fault);
         }
       });
-    return glFailure(code, cause);
   }
   private rejectUnbound(cause: unknown): void {
     if (this.ticket && !this.ticket.bound) {
@@ -812,11 +823,10 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     this.native?.lose();
     this.layers.dropAll();
     this.pool.invalidate();
-    this.pages.clear();
+    this.residency.noteLoss();
+    this.residency.clear();
+    this.blankPage = undefined;
     this.vertexUpload.clear();
-    this.resourceReadyBytes = 0;
-    this.resourcePinnedBytes = 0;
-    this.resourcePinnedEntries = 0;
     this.sampleResourceImages();
     this.rejectUnbound(cause);
     for (const handle of this.pool.detachIdleForClose())
@@ -1333,37 +1343,20 @@ class SharedGLHost implements SharedLayerWebGL2Host {
             checkSharedCapacity2D(storage, this.snapshot());
             const packed = packSharedDraws2D(prepared, false);
             this.active();
-            const cold = new Set<number>(),
-              hits = new Map<number, Page>();
-            const trackPage = (index: number): void => {
-              const hit = this.pages.get(projectionPlan.views[index]!.image);
-              // A page kept without the smaller copies a draw now samples is uploaded again, with them.
-              if (
-                hit?.ready &&
-                hit.generation === this.generation &&
-                hit.native.outcome === 'owned' &&
-                hit.levels >= (projectionPlan.views[index]!.levels ?? 1)
-              )
-                hits.set(index, hit);
-              else cold.add(index);
-            };
-            for (const draw of packed) {
-              if ('barrier' in draw || !draw.vertexCount || draw.prepared.pageIndex === undefined) continue;
-              trackPage(draw.prepared.pageIndex);
-            }
-            for (const group of prepared.effects.groups)
-              if (group.maskPageIndex !== undefined) trackPage(group.maskPageIndex);
-            const timingNative = cold.size ? this.native : undefined,
+            const sampled = packed.map(draw =>
+              'barrier' in draw || !draw.vertexCount ? undefined : draw.prepared.pageIndex
+            );
+            const pagePlan = this.residency.plan(sharedPageNeeds2D(storage, sampled));
+            const timingNative = pagePlan.made.size ? this.native : undefined,
               started = timingNative?.startTiming();
             let pages: ReturnType<typeof materializeSharedPages2D>;
             try {
-              pages = materializeSharedPages2D(storage, cold, this.snapshot(), this.resourceCpu);
+              pages = materializeSharedPages2D(storage, pagePlan.made, this.resourceCpu);
             } finally {
               timingNative?.finishTiming('texture-prepare', started);
             }
             materialized = pages.canonicalBytes;
             this.active();
-            checkSharedCapacity2D(storage, this.snapshot(), pages.canonicalBytes);
             // A staged frame writes its rows after later frames are prepared, so it is given batches of its own.
             batch = prepareSharedBatches2D(
               packed,
@@ -1379,7 +1372,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
               batch.draws.some(draw => draw.regionWindow >= 0) ? packSharedRegions2D(frame) : undefined
             );
             checkSharedWebGL2ArenaCapacity(arena, this.arenaOwner());
-            return { storage, arena, batch, ...pages, ticket, hits, layerWrite, layerReads };
+            return { storage, arena, batch, ...pages, ticket, pagePlan, layerWrite, layerReads };
           },
           failure => {
             owned = failure;
@@ -1454,11 +1447,9 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     const effectUniforms = effects.groups.map(group => add('uniform', group.uniform.byteLength));
     const plan = this.pool.plan(requests);
     this.active();
-    checkSharedCapacity2D(p.storage, this.snapshot(), p.canonicalBytes);
+    checkSharedCapacity2D(p.storage, this.snapshot());
     checkSharedWebGL2ArenaCapacity(p.arena, this.arenaOwner());
-    for (const [index, hit] of p.hits)
-      if (this.pages.get(p.storage.projectionPlan.views[index]!.image) !== hit || !hit.ready)
-        throw glFailure('WEBGL2_FRAME_INVALID');
+    if (!this.residency.isCurrent(p.pagePlan)) throw glFailure('WEBGL2_FRAME_INVALID');
     return {
       requests,
       plan,
@@ -1642,11 +1633,12 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       vertexArenaBytes: p.arena.vertexBytes,
       uniformArenaBytes: p.arena.uniformBytes,
       canonicalBytes: p.canonicalBytes,
-      reservedPageBytes: p.canonicalBytes,
+      reservedPageBytes: reservedPages(p.pagePlan),
       projections: p.projections,
       done: deferred<void>(),
       leases: [],
-      pages: [],
+      pagePlan: p.pagePlan,
+      pageVictims: [],
       native,
       pool: this.pool,
       rawOwners: [],
@@ -1698,13 +1690,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       record.pool.claim(plan);
       record.upload.claimed = true;
       for (const lease of plan.leases) record.leases[lease.requestId] = lease;
-      // All ready page hits are pinned before any victim is cleaned.
-      for (const [index, page] of p.hits) {
-        this.pinPageDiagnostics(page);
-        page.pins++;
-        record.pages.push(page);
-        layout.pageTextures.set(index, page);
-      }
+      // Every page the frame draws from is held before any victim is cleaned.
+      this.beginPages(record);
       const owner = this;
       const handle = Object.freeze({
         ready: control.ready.promise,
@@ -1740,9 +1727,11 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   private allocateRequests(record: Record2D, requests: readonly KeyedRetentionRequest<Request>[]): void {
     const native = record.native,
       gl = native.gl;
+    let created = false;
     for (const entry of requests) {
       const { request } = entry;
       if (record.leases[request.id]) continue;
+      created = true;
       const owner = native.create(request.role === 'color' ? 'Texture' : 'Buffer', request.byteLength);
       const lease = record.pool.registerCreated(entry, owner);
       record.leases[request.id] = lease;
@@ -1754,49 +1743,151 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         gl.bufferData(target, request.byteLength, gl.DYNAMIC_DRAW);
       }
     }
+    // Asked before the pages are made, so that what is found there is a page's.
+    if (created) native.check();
   }
-  private allocateUpload(record: Record2D): void {
-    const work = record.upload!,
-      native = record.native,
-      gl = native.gl;
-    for (const victim of work.plan.victims) this.disposeHandle(victim, native, record.pool);
+  /** Holds the pages the frame draws from, and lets go of those that make room for what it makes. */
+  private beginPages(record: Record2D): void {
+    this.residency.begin(record.pagePlan);
+    record.pageVictims = record.pagePlan.victims;
+    this.resourceTotal('readyCapacityEvictions', record.pageVictims.length);
+    this.sampleResourceImages();
+  }
+  private deletePages(native: GLNativeSession, entries: readonly PageEntry[]): void {
+    for (const entry of entries) {
+      if (entry.resource === undefined) continue;
+      if (native.cleanup(entry.resource.native)) this.residency.deleted(entry);
+      else this.unsafe = true;
+    }
+  }
+  private deletePageVictims(record: Record2D): void {
+    const victims = record.pageVictims;
+    record.pageVictims = [];
+    this.deletePages(record.native, victims);
+  }
+  /** Settles what the frame held of the residence, once. */
+  private finishPages(record: Record2D, kept: boolean): void {
+    this.deletePageVictims(record);
+    this.deletePages(record.native, this.residency.finish(record.pagePlan, kept));
+    this.sampleResourceImages();
+  }
+  /** Promises the bytes of a page that is made again, or takes back what it is not made with. */
+  private reservePage(record: Record2D, bytes: number): void {
+    record.reservedPageBytes += bytes;
+    this.resourceNative.reservedPageBytes += bytes;
+  }
+  /** Makes the texture of one page, with room for what it holds and nothing written. */
+  private makePage(record: Record2D, index: number, entry: PageEntry): void {
+    const native = record.native,
+      gl = native.gl,
+      { image, levels = 1 } = record.storage.projectionPlan.views[index]!,
+      {
+        width,
+        height,
+        levels: kept
+      } = entry.grade === 'half' ? sharedHalfPage2D(image, levels)! : { ...sizeOf(image), levels },
+      owner = native.create('Texture', entry.bytes, undefined, record);
+    this.residency.allocated(record.pagePlan, entry, {
+      native: owner,
+      white: whitePixel(image, record.projections[index]!),
+      levels: kept,
+      minFilter: kept > 1 ? gl.NEAREST_MIPMAP_NEAREST : gl.NEAREST,
+      magFilter: gl.NEAREST,
+      wrapS: gl.CLAMP_TO_EDGE,
+      wrapT: gl.CLAMP_TO_EDGE
+    });
+    if (image.format === 'rgba8unorm') native.texture(owner, width, height, false, kept);
+    else native.texture(owner, width, height, false, 1, image.format);
+  }
+  private unmakePage(record: Record2D, entry: PageEntry): void {
+    const owner = entry.resource?.native;
+    if (owner === undefined) return;
+    if (!record.native.cleanup(owner)) {
+      this.unsafe = true;
+      throw glFailure('WEBGL2_CLOSE_UNSAFE', record.native.cleanupFailure?.cause);
+    }
+    this.residency.withdrawn(record.pagePlan, entry);
+    this.reservePage(record, entry.bytes);
+  }
+  /**
+   * Makes the textures of the pages the frame uploads. When the device has no room for them all, every page and
+   * buffer not in use goes, and they are made again one by one, the smallest first; one there is still no room for is
+   * made at half its size, and then left out. The frame is drawn without it.
+   */
+  private makePages(record: Record2D, layout: RecordLayout): void {
+    const { native, pagePlan } = record;
+    this.deletePageVictims(record);
     if (this.unsafe) throw glFailure('WEBGL2_CLOSE_UNSAFE');
-    this.allocateRequests(record, work.requests);
-    for (let index = 0; index < record.projections.length; index++) {
-      const pixels = record.projections[index];
-      if (!pixels) continue;
-      const view = record.storage.projectionPlan.views[index]!,
-        source = view.image,
-        levels = view.levels ?? 1,
-        owner = native.create('Texture', view.byteLength, undefined, record);
-      const page: Page = {
-        source,
+    for (const [index, entry] of pagePlan.made) this.makePage(record, index, entry);
+    if (pagePlan.made.size > 0 && !native.hasRoom()) {
+      this.releaseIdle(native);
+      const order = [...pagePlan.made].sort((a, b) => a[1].bytes - b[1].bytes);
+      for (const [, entry] of order) this.unmakePage(record, entry);
+      let short = false;
+      for (const [index, entry] of order)
+        for (;;) {
+          this.makePage(record, index, entry);
+          if (native.hasRoom()) break;
+          short = true;
+          this.unmakePage(record, entry);
+          const bytes = entry.bytes,
+            verdict = this.residency.refuse(pagePlan, index);
+          this.reservePage(record, (verdict === 'half' ? entry.bytes : 0) - bytes);
+          if (verdict !== 'half') break;
+        }
+      if (short) this.reportMemory(record.serial || null);
+    }
+    for (const [index, entry] of pagePlan.hits) layout.pageTextures.set(index, entry.resource!);
+    for (const [index, entry] of pagePlan.made) layout.pageTextures.set(index, entry.resource!);
+    for (const index of pagePlan.missing) layout.pageTextures.set(index, this.readBlankPage(native));
+  }
+  private readBlankPage(native: GLNativeSession): Page {
+    if (this.blankPage) return this.blankPage;
+    const { gl, recordOwners } = native;
+    // It outlives the frame that asks for it first.
+    native.recordOwners = undefined;
+    try {
+      const owner = native.create('Texture', 4);
+      native.texture(owner, 1, 1, false, 1);
+      return (this.blankPage = {
         native: owner,
-        generation: record.generation,
-        white: whitePixel(source, pixels),
-        levels,
-        minFilter: levels > 1 ? gl.NEAREST_MIPMAP_NEAREST : gl.NEAREST,
+        white: false,
+        levels: 1,
+        minFilter: gl.NEAREST,
         magFilter: gl.NEAREST,
         wrapS: gl.CLAMP_TO_EDGE,
-        wrapT: gl.CLAMP_TO_EDGE,
-        ready: false,
-        pins: 1
-      };
-      record.pages.push(page);
-      work.layout.pageTextures.set(index, page);
-      if (source.format !== 'rgba8unorm') {
-        // A compressed page is its one level of blocks, written in rows of blocks.
-        native.texture(owner, source.width, source.height, false, 1, source.format);
-        work.writes.push(blockWrite(page, source, pixels, native.pageFormat(source.format)));
+        wrapT: gl.CLAMP_TO_EDGE
+      });
+    } finally {
+      native.recordOwners = recordOwners;
+    }
+  }
+  /** The levels a page this frame makes is written with. */
+  private pageWrites(record: Record2D): UploadWrite[] {
+    const writes: UploadWrite[] = [];
+    for (const [index, entry] of record.pagePlan.made) {
+      const { image, levels = 1 } = record.storage.projectionPlan.views[index]!,
+        page = entry.resource!;
+      let pixels = record.projections[index]!,
+        size: { readonly width: number; readonly height: number; readonly levels: number } = {
+          ...sizeOf(image),
+          levels
+        };
+      if (image.format !== 'rgba8unorm') {
+        // A compressed page is its one level of blocks, written in rows of blocks, at most 4 MiB a call.
+        writes.push(blockWrite(page, image, pixels, record.native.pageFormat(image.format)));
         continue;
       }
-      native.texture(owner, source.width, source.height, false, levels);
+      if (entry.grade === 'half') {
+        pixels = halveSharedPagePixels(pixels, image.width, image.height, levels);
+        size = sharedHalfPage2D(image, levels)!;
+      }
       for (const [level, { width, height, offset }] of sharedPageLevelLayout2D(
-        source.width,
-        source.height,
-        levels
+        size.width,
+        size.height,
+        size.levels
       ).entries())
-        work.writes.push({
+        writes.push({
           kind: 'page',
           page,
           pixels: pixels.subarray(offset, offset + 4 * width * height),
@@ -1806,6 +1897,61 @@ class SharedGLHost implements SharedLayerWebGL2Host {
           height
         });
     }
+    return writes;
+  }
+  private reportMemory(serial: number | null): void {
+    this.report(
+      Object.freeze({
+        code: 'WEBGL2_OUT_OF_MEMORY',
+        cause: undefined,
+        phase: 'frame',
+        serial,
+        generation: this.generation
+      })
+    );
+  }
+  /** Deletes every page, buffer and target no frame uses. Returns whether there was one. */
+  private releaseIdle(native: GLNativeSession): boolean {
+    const pages = this.residency.relieve(),
+      handles = this.pool.detachIdleForClose();
+    this.resourceTotal('readyCapacityEvictions', pages.length);
+    this.deletePages(native, pages);
+    for (const handle of handles) this.disposeHandle(handle, native, this.pool);
+    return pages.length + handles.length > 0;
+  }
+  /**
+   * Whether a frame failed because the device has no memory for it. The frame is not drawn, and the Host goes on:
+   * what nothing uses is deleted, or, when there was nothing, the largest pages of the frame are smaller in the next.
+   */
+  private ranOutOfMemory(record: Record2D, cause: unknown): boolean {
+    const { native } = record;
+    if (this.state !== 'active' || this.unsafe || native.invalidated || !native.isOutOfMemory(cause)) return false;
+    if (record.failure) return true;
+    record.failure = glFailure('WEBGL2_OUT_OF_MEMORY', isGLFailure(cause) ? cause.cause : cause);
+    this.reportMemory(record.serial || null);
+    const released = this.releaseIdle(native);
+    // A frame still being drawn gives its room back; one that failed as this did gave it already.
+    if (!released && ![...this.records].some(other => other !== record && !other.failure))
+      this.residency.refuseLargest(record.pagePlan);
+    this.finishPages(record, false);
+    return true;
+  }
+  /** Reads a page held at half its size, or left out, as what it is. */
+  private substituteRegions({ storage, pagePlan }: Record2D, { regionTable }: SharedWebGL2ArenaPlan): void {
+    // The windows are parts of the one table packed for this frame, from its start.
+    if (regionTable)
+      substituteSharedRegions2D(new Uint32Array(regionTable.windows[0]!.data.buffer), storage.prepared.frame, pagePlan);
+  }
+  private allocateUpload(record: Record2D): void {
+    const work = record.upload!,
+      native = record.native,
+      gl = native.gl;
+    for (const victim of work.plan.victims) this.disposeHandle(victim, native, record.pool);
+    if (this.unsafe) throw glFailure('WEBGL2_CLOSE_UNSAFE');
+    this.allocateRequests(record, work.requests);
+    this.makePages(record, work.layout);
+    this.substituteRegions(record, work.arena);
+    work.writes.push(...this.pageWrites(record));
     const buffer = (
       target: number,
       lease: number,
@@ -1901,6 +2047,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       }
       native.check();
     } catch (cause) {
+      if (!record.failure && this.ranOutOfMemory(record, cause)) this.revokeUpload(control, record.failure as Error);
       if (!record.failure) {
         const error = this.note(
           isGLFailure(cause) ? (cause.code as WebGL2HostErrorCode) : 'WEBGL2_RENDER_FAILED',
@@ -1935,8 +2082,9 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         native.gl.flush();
         native.check();
       } catch (cause) {
+        const short = record.sync !== undefined && this.ranOutOfMemory(record, cause);
         record.failure ??= this.note('WEBGL2_SYNC_FAILED', cause, 'frame', record.serial || null);
-        if (!native.invalidated) {
+        if (!native.invalidated && !short) {
           this.unsafe = true;
           this.markUnknown(record);
           if (this.state === 'active') {
@@ -1988,6 +2136,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         this.prepareSurface(record);
         this.drawRecord(record, work.layout, work.arena);
       } catch (cause) {
+        const short = issued && this.ranOutOfMemory(record, cause);
         record.failure ??=
           !issued && isGLFailure(cause)
             ? cause
@@ -1997,7 +2146,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
                 'frame',
                 record.serial
               );
-        if (this.state === 'active' && (issued || !isGLFailure(cause))) {
+        if (this.state === 'active' && !short && (issued || !isGLFailure(cause))) {
           this.state = 'failed';
           this.revokeUploads(record.failure as Error);
         }
@@ -2042,11 +2191,12 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       vertexArenaBytes: p.arena.vertexBytes,
       uniformArenaBytes: p.arena.uniformBytes,
       canonicalBytes: p.canonicalBytes,
-      reservedPageBytes: p.canonicalBytes,
+      reservedPageBytes: reservedPages(p.pagePlan),
       projections: p.projections,
       done: deferred<void>(),
       leases: [],
-      pages: [],
+      pagePlan: p.pagePlan,
+      pageVictims: [],
       native,
       pool: this.pool,
       rawOwners: [],
@@ -2077,6 +2227,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     if (submitted !== undefined) native.timingSerial = record.serial;
     try {
       this.pool.claim(plan);
+      this.beginPages(record);
       for (const victim of plan.victims) this.disposeHandle(victim, native, this.pool);
       if (this.unsafe) throw glFailure('WEBGL2_CLOSE_UNSAFE');
       this.allocateRequests(record, requests);
@@ -2088,59 +2239,24 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         native.reset(width, height);
         native.texture(owner, width, height, true);
       } else this.prepareSurface(record);
-      const pageTextures = layout.pageTextures;
-      for (const [index, hit] of p.hits) {
-        this.pinPageDiagnostics(hit);
-        hit.pins++;
-        record.pages.push(hit);
-        pageTextures.set(index, hit);
-      }
-      for (let index = 0; index < p.projections.length; index++) {
-        const pixels = p.projections[index];
-        if (!pixels) continue;
-        const view = p.storage.projectionPlan.views[index]!,
-          source = view.image,
-          levels = view.levels ?? 1,
-          owner = native.create('Texture', view.byteLength, undefined, record);
-        const page: Page = {
-          source,
-          native: owner,
-          generation: this.generation,
-          white: whitePixel(source, pixels),
-          levels,
-          minFilter: levels > 1 ? gl.NEAREST_MIPMAP_NEAREST : gl.NEAREST,
-          magFilter: gl.NEAREST,
-          wrapS: gl.CLAMP_TO_EDGE,
-          wrapT: gl.CLAMP_TO_EDGE,
-          ready: false,
-          pins: 1
-        };
-        record.pages.push(page);
-        pageTextures.set(index, page);
-        if (source.format !== 'rgba8unorm') {
-          // A compressed page is its one level of blocks, written in rows of blocks, at most 4 MiB a call.
-          native.texture(owner, source.width, source.height, false, 1, source.format);
-          const write = blockWrite(page, source, pixels, native.pageFormat(source.format));
-          while (write.row < write.rows) writeBlockRows(gl, write, 4194304);
-          continue;
-        }
-        native.texture(owner, source.width, source.height, false, levels);
-        for (const [level, { width, height, offset }] of sharedPageLevelLayout2D(
-          source.width,
-          source.height,
-          levels
-        ).entries())
+      this.makePages(record, layout);
+      this.substituteRegions(record, p.arena);
+      for (const write of this.pageWrites(record)) {
+        if (write.kind === 'blocks') while (write.row < write.rows) writeBlockRows(gl, write, 4194304);
+        else if (write.kind === 'page') {
+          gl.bindTexture(gl.TEXTURE_2D, write.page.native.value as WebGLTexture);
           gl.texSubImage2D(
             gl.TEXTURE_2D,
-            level,
+            write.level,
             0,
             0,
-            width,
-            height,
+            write.width,
+            write.height,
             gl.RGBA,
             gl.UNSIGNED_BYTE,
-            pixels.subarray(offset, offset + 4 * width * height)
+            write.pixels
           );
+        }
       }
       // One upload for each buffer: the rows of every draw, the blocks of every draw and the region table, each
       // copied into one block first.
@@ -2164,14 +2280,16 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         gl.bufferSubData(gl.UNIFORM_BUFFER, 0, record.storage.prepared.effects.groups[i]!.uniform);
       }
       this.drawRecord(record, layout, p.arena);
+      this.residency.submitted(record.pagePlan);
     } catch (cause) {
-      record.failure = this.note(
+      const short = this.ranOutOfMemory(record, cause);
+      record.failure ??= this.note(
         isGLFailure(cause) ? (cause.code as WebGL2HostErrorCode) : 'WEBGL2_RENDER_FAILED',
         isGLFailure(cause) ? cause.cause : cause,
         'frame',
         record.serial
       );
-      if (this.state === 'active') {
+      if (this.state === 'active' && !short) {
         this.state = 'failed';
         this.revokeUploads(record.failure as Error);
       }
@@ -2190,8 +2308,9 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         gl.flush();
         native.check();
       } catch (cause) {
+        const short = record.sync !== undefined && this.ranOutOfMemory(record, cause);
         record.failure ??= this.note('WEBGL2_SYNC_FAILED', cause, 'frame', record.serial);
-        if (!native.invalidated) {
+        if (!native.invalidated && !short) {
           this.unsafe = true;
           this.markUnknown(record);
         }
@@ -2803,6 +2922,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
             }
             if (work.writeIndex === work.writes.length) {
               work.control.phase = 'ready';
+              this.residency.submitted(record.pagePlan);
               work.control.ready.resolve(
                 Object.freeze({ generation: record.generation, frameId: work.control.frameId })
               );
@@ -2843,17 +2963,18 @@ class SharedGLHost implements SharedLayerWebGL2Host {
             });
           }
         } catch (cause) {
+          const short = this.ranOutOfMemory(record, cause);
           record.failure ??= this.note(
             isGLFailure(cause) ? (cause.code as WebGL2HostErrorCode) : 'WEBGL2_READBACK_FAILED',
             cause,
             'readback',
             record.serial || null
           );
-          if (!record.native.invalidated) {
+          if (!record.native.invalidated && !short) {
             this.unsafe = true;
             this.markUnknown(record);
           }
-          if (this.state === 'active') {
+          if (this.state === 'active' && !short) {
             this.state = 'failed';
             this.revokeUploads(record.failure as Error);
           }
@@ -2885,9 +3006,11 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         owner.outcome = 'unknown';
         record.native.observeResource(owner);
       }
-    for (const page of record.pages) {
-      page.native.outcome = 'unknown';
-      record.native.observeResource(page.native);
+    const { hits, made } = record.pagePlan;
+    for (const { resource } of [...hits.values(), ...made.values()]) {
+      if (resource === undefined || resource.native.outcome !== 'owned') continue;
+      resource.native.outcome = 'unknown';
+      record.native.observeResource(resource.native);
     }
     for (const read of record.layerReads ?? []) {
       read.revision.owner.outcome = 'unknown';
@@ -2929,72 +3052,20 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         }
         for (const handle of returns.transient) this.disposeHandle(handle, native, record.pool);
       }
-      for (const page of record.pages) {
-        if (this.pages.get(page.source) === page && page.pins === 1) {
-          this.resourcePinnedBytes -= page.source.byteLength;
-          this.resourcePinnedEntries--;
-        }
-        page.pins--;
-        this.sampleResourceImages();
-        if (!record.failure && !native.invalidated && this.state === 'active' && !this.unsafe) {
-          const existing = this.pages.get(page.source);
-          if (existing === page) continue; // An existing residence adds no new bytes or entry.
-          if (existing) {
-            if (page.pins === 0 && !native.cleanup(page.native)) this.unsafe = true;
-            continue;
-          }
-          let bytes = 0;
-          for (const current of this.pages.values()) bytes += current.source.byteLength;
-          for (const [key, victim] of this.pages) {
-            if (
-              (this.pages.size < 256 && bytes + page.source.byteLength <= this.options.maxReadyPageBytes) ||
-              victim.pins > 0
-            )
-              continue;
-            this.pages.delete(key);
-            bytes -= victim.source.byteLength;
-            this.resourceReadyBytes -= victim.source.byteLength;
-            this.resourceTotal('readyCapacityEvictions', 1);
-            this.sampleResourceImages();
-            if (!native.cleanup(victim.native)) this.unsafe = true;
-          }
-          if (
-            !this.unsafe &&
-            this.pages.size < 256 &&
-            bytes + page.source.byteLength <= this.options.maxReadyPageBytes
-          ) {
-            page.ready = true;
-            this.pages.set(page.source, page);
-            this.resourceReadyBytes += page.source.byteLength;
-            if (page.pins > 0) {
-              this.resourcePinnedBytes += page.source.byteLength;
-              this.resourcePinnedEntries++;
-            }
-            this.sampleResourceImages();
-          } else if (page.pins === 0 && !native.cleanup(page.native)) this.unsafe = true;
-        } else if (page.pins === 0) {
-          if (this.pages.get(page.source) === page) {
-            this.pages.delete(page.source);
-            this.resourceReadyBytes -= page.source.byteLength;
-            this.sampleResourceImages();
-          }
-          if (!native.cleanup(page.native)) this.unsafe = true;
-        }
-      }
+      this.finishPages(record, !record.failure && !native.invalidated && this.state === 'active' && !this.unsafe);
       if (record.pbo && !native.cleanup(record.pbo)) this.unsafe = true;
       if (record.sync && !native.cleanup(record.sync)) this.unsafe = true;
-      if (work || record.layerWrite)
+      if (work || record.layerWrite) {
+        // What the residence kept of the pages this frame made.
+        const kept = new Set([...record.pagePlan.made.values()].map(entry => entry.resource?.native));
         for (const owner of record.rawOwners) {
           // A native create may return an owner and then fail its gate before
           // registration. This original record still owns that raw result.
-          if (
-            owner === record.layerWrite?.revision?.owner ||
-            owner.accounting === 'retention' ||
-            record.pages.some(page => page.native === owner && (page.pins > 0 || this.pages.get(page.source) === page))
-          )
+          if (owner === record.layerWrite?.revision?.owner || owner.accounting === 'retention' || kept.has(owner))
             continue;
           if (!native.cleanup(owner)) this.unsafe = true;
         }
+      }
     } catch (cause) {
       this.unsafe = true;
       record.failure ??= this.note('WEBGL2_CLOSE_UNSAFE', cause, 'cleanup', record.serial);
@@ -3084,10 +3155,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
           attempt(() => this.disposeHandle(handle, this.native!, this.pool));
       });
       attempt(() => this.pool.invalidate());
-      this.pages.clear();
-      this.resourceReadyBytes = 0;
-      this.resourcePinnedBytes = 0;
-      this.resourcePinnedEntries = 0;
+      this.residency.clear();
       this.sampleResourceImages();
       attempt(() => this.sweepLayers());
       attempt(() => {

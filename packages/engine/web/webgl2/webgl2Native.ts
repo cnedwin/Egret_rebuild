@@ -481,11 +481,42 @@ export class GLNativeSession {
   }
   public check(): void {
     const value = this.gl.getError();
-    if (value !== 0)
-      throw glFailure(
-        value === 1285 ? 'WEBGL2_OUT_OF_MEMORY' : value === 37442 ? 'WEBGL2_CONTEXT_LOST' : 'WEBGL2_VALIDATION',
-        value
-      );
+    if (value === 0) return;
+    // A texture there was no memory for refuses the writes and draws that follow, so a second error may stand beside
+    // the first. Both are taken: one left behind would be found at the next deletion, which it says nothing of.
+    const short = value !== 37442 && this.takeErrors(value);
+    throw glFailure(
+      short ? 'WEBGL2_OUT_OF_MEMORY' : value === 37442 ? 'WEBGL2_CONTEXT_LOST' : 'WEBGL2_VALIDATION',
+      short ? 1285 : value
+    );
+  }
+  /** Takes the errors that wait after `first`, one of each kind; whether out of memory is among them. */
+  private takeErrors(first: number): boolean {
+    let short = false;
+    for (let value = first, asked = 0; value !== 0 && value !== 37442 && asked < 8; asked++) {
+      if (value === 1285) short = true;
+      value = this.gl.getError();
+    }
+    return short;
+  }
+  /** Whether there was room for everything allocated since the errors were last asked for. */
+  public hasRoom(): boolean {
+    try {
+      this.check();
+      return true;
+    } catch (cause) {
+      if (isGLFailure(cause) && cause.code === 'WEBGL2_OUT_OF_MEMORY') return false;
+      throw cause;
+    }
+  }
+  /** Whether a frame failed for want of memory, which it may not say itself: a target without storage is incomplete. */
+  public isOutOfMemory(cause: unknown): boolean {
+    if (isGLFailure(cause)) return cause.code === 'WEBGL2_OUT_OF_MEMORY';
+    try {
+      return !this.hasRoom();
+    } catch {
+      return false;
+    }
   }
   public program(vertex: string, fragment: string): WebGLProgram {
     return this.finishProgram(this.submitProgram(vertex, fragment, true));

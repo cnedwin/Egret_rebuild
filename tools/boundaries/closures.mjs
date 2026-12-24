@@ -2578,6 +2578,32 @@ for (const file of [
   'dist/web/shared/sharedLayerLedger2D.d.ts'
 ])
   currentSceneLiteralClosure['packages/engine/' + file] = [['static', './shared/sharedHostDeferred.js']];
+// Both Hosts keep their page textures by one private module of rules and accounts, which imports nothing. Its rules
+// take the place of the demand and the victims the WebGPU Host chose for itself.
+const pageResidency = '../shared/sharedPageResidency2D.js';
+for (const [file, add, remove] of [
+  ['web/webgl2/WebGL2Host.ts', [pageResidency, pageResidency]],
+  ['dist/web/webgl2/WebGL2Host.js', [pageResidency]],
+  [
+    'web/webgpu/WebGPUHost.ts',
+    [pageResidency, pageResidency, '../shared/sharedSubmissionStorage2D.js', './webgpuImageResidency.js']
+  ],
+  ['dist/web/webgpu/WebGPUHost.js', [pageResidency, '../shared/sharedSubmissionStorage2D.js']],
+  ['web/webgl2/sharedWebGL2Options.ts', [pageResidency]],
+  ['dist/web/webgl2/sharedWebGL2Options.js', [pageResidency]],
+  ['web/webgpu/sharedWebGPUOptions.ts', [pageResidency]],
+  ['dist/web/webgpu/sharedWebGPUOptions.js', [pageResidency]],
+  ['web/webgpu/webgpuImageResidency.ts', [], ['../shared/imageProjections2D.js']],
+  ['dist/web/webgpu/webgpuImageResidency.d.ts', [], ['../shared/imageProjections2D.js']],
+  ['web/shared/sharedSubmissionStorage2D.ts', ['./sharedPageResidency2D.js']],
+  ['dist/web/shared/sharedSubmissionStorage2D.d.ts', ['./sharedPageResidency2D.js']],
+  ['dist/web/shared/prepareSharedSubmission2D.d.ts', ['./sharedSubmissionStorage2D.js']]
+])
+  reviseClosureEdges('packages/engine/' + file, add, remove);
+for (const file of ['web', 'dist/web'].flatMap(root =>
+  (root === 'web' ? ['.ts'] : ['.js', '.d.ts']).map(end => root + '/shared/sharedPageResidency2D' + end)
+))
+  currentSceneLiteralClosure['packages/engine/' + file] = [];
 // A Host-owned fully visible quad is encoded by one shared renderer helper. Its return type edge erases in JS.
 for (const name of [
   'rendering/prepareSharedDraws2D.ts',

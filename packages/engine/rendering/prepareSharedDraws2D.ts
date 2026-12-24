@@ -193,8 +193,8 @@ export const writePreparedContainedQuad = PreparedContainedQuad2D.write;
 export type PreparedSharedEntry2D = PreparedSharedDraw2D | PreparedSharedBarrier2D;
 /** What one shared frame may hold at most, whatever a Host is configured to admit. */
 export const SHARED_FRAME_REGIONS_2D = 4096,
-  SHARED_FRAME_PAGE_BYTES_2D = 67108864;
-/** A Host option may lower the two frame ceilings; an absent one leaves the profile's own. */
+  SHARED_FRAME_PAGE_BYTES_2D = 1073741824;
+/** A Host option may lower the two frame ceilings; an absent one leaves the profile's own: 1 GiB of pages is a guard. */
 export interface SharedPreparationOptions2D extends TexturedPreparationLimits2D {
   readonly enableEffects?: boolean;
   readonly pixelRatio: number;
@@ -202,7 +202,7 @@ export interface SharedPreparationOptions2D extends TexturedPreparationLimits2D 
   readonly maxClipRectangles: number;
   readonly maxFrameGeometryBytes: number;
   readonly maxFrameRegions?: number;
-  readonly maxFramePageBytes?: number;
+  readonly maxFramePageBytes?: number | undefined;
 }
 /**
  * `retention` is the Host's kept draws, when the frame was prepared with them, and `retained` names for each
@@ -564,7 +564,7 @@ function prepareSharedGeometry(
   if (
     frame.commands.length > options.maxCommands ||
     frame.commands.length > 65536 ||
-    frame.pages.length > 64 ||
+    frame.pages.length > SHARED_FRAME_REGIONS_2D ||
     frame.regions.length > Math.min(SHARED_FRAME_REGIONS_2D, options.maxFrameRegions ?? SHARED_FRAME_REGIONS_2D) ||
     frame.materials.length > 256 ||
     frame.geometries.length > 4096

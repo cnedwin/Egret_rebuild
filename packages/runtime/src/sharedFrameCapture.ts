@@ -335,7 +335,6 @@ class CaptureBudget {
   private triangles = 0;
   private geometryBytes = 0;
   private sourceBytes = 0;
-  private canonicalBytes = 0;
   private commands = 0;
   private effects = 0;
   private clipReferences = 0;
@@ -364,12 +363,9 @@ class CaptureBudget {
   }
   public source(value: TextureImage2D): void {
     if (this.sourceOwners.has(value)) return;
-    debit(this.sourceOwners.size, 1, 64, 'FRAME_IMAGE_BUDGET');
-    // 64 MiB of distinct pages in one frame. A Host may be configured to admit less.
-    const source = debit(this.sourceBytes, value.byteLength, 67108864, 'FRAME_IMAGE_BUDGET');
-    const canonical = debit(this.canonicalBytes, value.byteLength, 67108864, 'FRAME_IMAGE_BUDGET');
-    this.sourceBytes = source;
-    this.canonicalBytes = canonical;
+    // Naming an image uploads nothing: what a frame draws from again costs it nothing, and only the Host knows what is
+    // new to it. This is a guard against a frame that no device holds, 1 GiB; the regions of a frame bound their number.
+    this.sourceBytes = debit(this.sourceBytes, value.byteLength, 1073741824, 'FRAME_IMAGE_BUDGET');
     this.sourceOwners.add(value);
   }
   /** One more effect group, inside `outer` others: a frame has at most 32, nested at most 4 deep. */

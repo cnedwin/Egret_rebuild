@@ -26,12 +26,12 @@
     "to": "Math.floor(255 * encodeSharedSRGB(a * (code / 255)) + 0.5)",
     "implementation": "Omit the source sRGB decode in the premultiplied page table while retaining source alpha, encoding, cap and all other channel operations.",
     "original": {
-      "bytes": 10518,
-      "sha256": "bfe0f5e1037f7cdbd9e0b1f2e284491d1c8789b10a0991d64536701f49601203"
+      "bytes": 13031,
+      "sha256": "2bab5b0b946c810e67368f37df8411cde635309c5045d69aed23b9e0aaef627f"
     },
     "changed": {
-      "bytes": 10502,
-      "sha256": "ed8efa63eb1a07d4d4b2f485aa83aff47211bd528d6fdd8e1752bc68b943b11c"
+      "bytes": 13015,
+      "sha256": "7961e1c6f69f3513f6f73a81fbaeff21bd01088e8ad1e23c89c3a6074e8a0362"
     },
     "status": "SOURCE_BOUND_CONTROL_NATIVE_OPEN"
   },
@@ -170,12 +170,12 @@
     "to": "if (format !== 'bgra8unorm')",
     "implementation": "Invert the actual storage-format normalization condition so the final raw R/B channels are swapped for either accepted storage format.",
     "original": {
-      "bytes": 172135,
-      "sha256": "d3810a3808a1cb598e0c0b1a676bb71e76d47bed4fa954231001fdd49f569824"
+      "bytes": 170585,
+      "sha256": "624ffd8b13f85efbff6aa8108ffe5e19724adef952007968acb5ede199fdbb08"
     },
     "changed": {
-      "bytes": 172135,
-      "sha256": "1c06d97c066bd7f11381292df76fb6c88c28337f0eb18b0222cd0ae3048a573b"
+      "bytes": 170585,
+      "sha256": "958e860198051a86a17874ea01c806228114505688e6d5d619250575511a3e14"
     },
     "status": "SOURCE_BOUND_CONTROL_NATIVE_OPEN"
   },

@@ -410,22 +410,22 @@ test('CANDIDATE B13 saved frame stays immutable but binding edits during await s
     assert.equal(prepared.lease.value.isDisposed, false);
   }));
 
-test('CANDIDATE B14 candidate resource participates in the existing 64-image frame cap', async () =>
+test('CANDIDATE B14 candidate resource participates in the frame cap of 4096 regions', async () =>
   fixture(async f => {
     const prepared = await f.prepare();
     requireCandidate(f.engine);
     f.add(new egret.Bitmap(f.old.lease));
     const extras = [];
-    for (let index = 0; index < 63; index++) {
-      const item = await f.resource(1, 1, [index, 19, 37, 255]);
+    for (let index = 0; index < 4095; index++) {
+      const item = await f.resource(1, 1, [index & 255, 19, 37, 255]);
       extras.push(f.add(new egret.Bitmap(item.lease)));
     }
     const before = f.capture();
-    assert.equal(before.pages.length, 64);
+    assert.equal(before.pages.length, 4096);
     expectCode(() => candidate(f, prepared.ticket), 'FRAME_IMAGE_BUDGET');
     extras[0].dispose();
     const accepted = candidate(f, prepared.ticket);
-    assert.equal(accepted.pages.length, 64);
+    assert.equal(accepted.pages.length, 4096);
     assert.equal(accepted.frameId, before.frameId + 1);
     assert.equal(f.target.textureLease, f.old.lease);
   }));

@@ -183,10 +183,10 @@ test('GPU G01 shared options finish ordered reads and default to premultiplied',
 });
 
 // Break caught: a page option is coerced, or admitted above what the profile lets a frame hold.
-test('GPU G01 page options may only lower the profile bounds and refuse before native startup', async () => {
+test('GPU G01 page options are whole bytes within the profile bounds, or refuse before native startup', async () => {
   await withPorts(async f => {
     const make = requireFactory(false), before = f.calls.length;
-    const bounds = { maxFrameRegions: 4096, maxFramePageBytes: 67108864, maxReadyPageBytes: 134217728 };
+    const bounds = { maxFrameRegions: 4096, maxFramePageBytes: 1073741824, maxReadyPageBytes: 4294967296 };
     for (const [key, bound] of Object.entries(bounds)) {
       for (const value of [0, -1, 0.5, NaN, Infinity, bound + 1, '1', null])
         expectCode(() => make(f.options({ [key]: value })), 'OPTIONS_INVALID');

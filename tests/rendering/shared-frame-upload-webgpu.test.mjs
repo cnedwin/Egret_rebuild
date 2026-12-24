@@ -719,49 +719,56 @@ test('GPU U21 ready-held resident page survives complete count-pressure turnover
 });
 
 test('GPU U21b cancellation before the first upload retires an admitted resident victim', async () => {
-  await usingGpu(async ({ f, a, h }) => {
-    requireUpload(h);
-    const items = [],
-      pages = [];
-    for (let i = 0; i < 257; i++) {
-      const item = await a.bitmap(1, 1, i % 251);
-      item.bitmap.visible = false;
-      items.push(item);
-    }
-    const selected = indices => {
-      for (const item of items) item.bitmap.visible = false;
-      for (const index of indices) items[index].bitmap.visible = true;
-      return a.capture();
-    };
-    for (let base = 0; base < 256; base += 16) {
-      const record = capture(f, () => h.renderSharedFrame(selected(Array.from({ length: 16 }, (_, i) => base + i))));
-      admitted(record);
-      pages.push(...record.textures.filter(t => t.descriptor.format === 'rgba8unorm-srgb' && t.descriptor.usage === 6));
-      await record.finish();
-    }
-    assert.equal(pages.length, 256);
-    assert.equal(pages.filter(t => t.destroyed !== 0).length, 0);
-    const frame = selected([256]),
-      before = f.calls.length,
-      stage = h.stageSharedFrame(frame),
-      ready = observe(stage.ready);
-    stage.dispose();
-    await until(f, () => ready.settled && h.getStatus().pendingFrames === 0);
-    assert.equal(ready.rejected, true);
-    assert.ok(hasCode('UPLOAD_DISPOSED')(ready.error));
-    assert.equal(
-      f.calls.slice(before).filter(c => ['writeTexture', 'texture', 'writeBuffer', 'buffer'].includes(c[0])).length,
-      0
-    );
-    assert.equal(
-      pages.filter(t => t.destroyed === 1).length,
-      1,
-      'original admitted victim is destroyed before Host close'
-    );
-    const replacement = capture(f, () => h.renderSharedFrame(frame));
-    admitted(replacement);
-    await replacement.finish();
-  });
+  await usingGpu(
+    async ({ f, a, h }) => {
+      requireUpload(h);
+      const items = [],
+        pages = [];
+      for (let i = 0; i < 257; i++) {
+        const item = await a.bitmap(1, 1, i % 251);
+        item.bitmap.visible = false;
+        items.push(item);
+      }
+      const selected = indices => {
+        for (const item of items) item.bitmap.visible = false;
+        for (const index of indices) items[index].bitmap.visible = true;
+        return a.capture();
+      };
+      for (let base = 0; base < 256; base += 16) {
+        const record = capture(f, () => h.renderSharedFrame(selected(Array.from({ length: 16 }, (_, i) => base + i))));
+        admitted(record);
+        pages.push(
+          ...record.textures.filter(t => t.descriptor.format === 'rgba8unorm-srgb' && t.descriptor.usage === 6)
+        );
+        await record.finish();
+      }
+      assert.equal(pages.length, 256);
+      assert.equal(pages.filter(t => t.destroyed !== 0).length, 0);
+      const frame = selected([256]),
+        before = f.calls.length,
+        stage = h.stageSharedFrame(frame),
+        ready = observe(stage.ready);
+      stage.dispose();
+      await until(f, () => ready.settled && h.getStatus().pendingFrames === 0);
+      assert.equal(ready.rejected, true);
+      assert.ok(hasCode('UPLOAD_DISPOSED')(ready.error));
+      assert.equal(
+        f.calls.slice(before).filter(c => ['writeTexture', 'texture', 'writeBuffer', 'buffer'].includes(c[0])).length,
+        0
+      );
+      const victims = pages.filter(t => t.destroyed === 1).length;
+      assert.ok(victims > 0 && victims < 16, 'admitted victims are destroyed before Host close');
+      assert.ok(
+        pages.slice(0, 16).filter(t => t.destroyed === 1).length === victims,
+        'and are of the frame drawn longest ago'
+      );
+      const replacement = capture(f, () => h.renderSharedFrame(frame));
+      admitted(replacement);
+      await replacement.finish();
+      // 256 pages of one pixel are the ready limit here, so another needs room.
+    },
+    { options: { maxReadyPageBytes: 1024 } }
+  );
 });
 
 test('GPU U22 recursive reason event is latched once and a reason-close wins', async () => {
