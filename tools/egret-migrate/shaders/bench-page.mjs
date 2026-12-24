@@ -94,10 +94,10 @@ export async function openNewShader({ engine, module, create, padding, picture, 
     setTimeout(() => reject(new Error('Egret 7 did not start within 20 seconds')), 20000);
   });
   const lease = await game.browser.loadTexture(picture),
-    bitmap = new sdk.Bitmap(lease.value);
+    bitmap = new sdk.Bitmap(lease);
   [bitmap.x, bitmap.y] = [padding, padding];
   game.world.addChild(bitmap);
-  window.__shaderBench = { game, bitmap, make, filter: undefined };
+  window.__shaderBench = { game, bitmap, make, prepare: sdk.prepareShaders2D, filter: undefined };
   return { backend: game.browser.backend };
 }
 
@@ -111,11 +111,15 @@ export async function showNewShader(uniforms) {
       bench.filter = make(uniforms);
       bitmap.filters = [bench.filter].flat();
       // Translated and compiled when it is first used. Until then the object is drawn without it.
-      await Promise.race([
-        Promise.resolve(bench.filter.ready ?? bench.filter.shader?.ready).catch(() => {}),
-        new Promise(resolve => setTimeout(resolve, 10000))
+      const reports = await Promise.race([
+        bench.prepare?.(bench.game.browser, [bench.filter]),
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error('the shader was not ready within 20 seconds')), 20000)
+        )
       ]);
-      for (let i = 0; i < 30; i++) await new Promise(requestAnimationFrame);
+      const failed = reports?.find(one => one.state === 'failed');
+      if (failed)
+        throw new Error(failed.messages.map(one => `${one.code} (${one.part} ${one.line}): ${one.text}`).join(' '));
     }
     for (const [name, value] of Object.entries(uniforms)) bench.filter.uniforms[name] = value;
   }

@@ -641,7 +641,7 @@ export const reviewRewrite = options => inNewFolder(options.out, 'REVIEW_OUTPUT'
 
 /** Holds the shaders against those of the original, once the pages of both games are there. */
 async function drawShaders(options, { study, web, project, out, seen }) {
-  if (!isFile(path.join(study, 'shaders.json')) || !(web || seen)) return [];
+  if (!isFile(path.join(study, 'shaders.json')) || !(web || seen || options.engine)) return [];
   const browser = await openBrowser(options, 'gpu');
   try {
     return await compareShaders({
