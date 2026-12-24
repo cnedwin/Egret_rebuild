@@ -128,7 +128,7 @@ test('two pictures that differ are told apart, and the table says so', () => {
   assert.deepEqual(difference(a, a), { pixels: 0, most: 0 });
   assert.deepEqual(difference(a, b), { pixels: 1, most: 5 });
   const drawn = { state: 'ok', run: summarize([turn(0), turn(10)], 10), shots: {}, load: { firstFrameUploadBytes: MiB } };
-  const text = markdown({
+  const report = {
     date: 'today',
     seed: 1,
     steps: 2,
@@ -150,9 +150,13 @@ test('two pictures that differ are told apart, and the table says so', () => {
         pictures: [{ name: 'step-0', same: false, pixels: 1, most: 5 }]
       }
     ]
-  });
+  };
+  const text = markdown(report);
   for (const part of ['拒绝（FRAME_IMAGE_BUDGET） | 画出', '**不同**：1 个像素，最多差 5', '**不一致**', '不能当结论'])
     assert.ok(text.includes(part), part);
+  const unread = markdown({ ...report, machine: { ...report.machine, busy: undefined } });
+  assert.ok(unread.includes('没有检查电脑当时忙不忙') && !unread.includes('不能当结论'));
+  assert.ok(!markdown({ ...report, machine: { ...report.machine, busy: false } }).includes('电脑当时'));
 });
 
 test('programs are counted from the call that asks for one to the answer that it is done, with the time the page stood still', async () => {
