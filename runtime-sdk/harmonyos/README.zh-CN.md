@@ -28,7 +28,7 @@ ohpm install --all
 hvigorw assembleHap --mode module -p product=default -p module=entry@default -p buildMode=debug --no-daemon
 ```
 
-用 `buildMode=debug` 构建的包会把游戏的 console 写进系统日志，标签是 `EgretGame`，用 `hdc shell hilog -T EgretGame` 查看。游戏没有因此停下的错误，例如某个标签画不出来，只在那里能看到。正式包不写这些内容。
+用 `buildMode=debug` 构建的包会把游戏的 console 写进系统日志，标签是 `EgretGame`，用 `hdc shell hilog -T EgretGame` 查看。游戏没有因此停下的错误，例如某个标签画不出来，只在那里能看到。每两秒还有一行，写明显示了多少帧，每一步的平均和最长耗时（游戏的定时器和脚本、图片上传、绘制、等待屏幕），以及画了多少次。正式包不写这些内容。
 
 正式签名使用自己的签名配置和 `-p buildMode=release`，安装与 App Pack 打包依赖适用的 SDK 及厂商工具。不要把签名凭据放进引擎仓库。
 

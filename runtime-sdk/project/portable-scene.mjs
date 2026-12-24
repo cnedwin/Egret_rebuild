@@ -927,7 +927,8 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
       // A retained rejected capture must not replay audio work for that same tick.
       if(pendingCapture?.index!==index) for(const listener of [...audioTicks]) listener();
       const started=worldTiming && pendingCapture?.index!==index ? readCostClock():undefined;
-      let captured = pendingCapture?.index === index ? pendingCapture.frame : game.capture(index);
+      const cost = globalThis.EgretCost ?? {timed:(name, call) => call()};
+      let captured = pendingCapture?.index === index ? pendingCapture.frame : cost.timed('capture', () => game.capture(index));
       const afterCapture=started===undefined?undefined:readCostClock();
       // A game may expose a different world as it enters a new scene.
       const world = game.world3D;
@@ -935,7 +936,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
       if (captured.width !== layout.width || captured.height !== layout.height) throw Error(`${platform} frame and stage dimensions differ`);
       if (game.currentPages) {
         try {
-          if (!sharePages(() => game.currentPages(),false,() => { captured = game.capture(index); }))
+          if (!cost.timed('pages', () => sharePages(() => game.currentPages(),false,() => { captured = game.capture(index); })))
             throw Error(`${platform} atlas publication refused`);
         } catch (error) {
           // Polling the table, validating pixels and native upload may all
@@ -952,7 +953,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
       }else if(world?.composableSrgbHud===true)throw Error(platform+' coded HUD requires explicit sRGB UI');
       // Neither a frame of codes nor one with layers that were baked has room for them.
       shaders?.begin(coded||layerPlanner!==undefined);
-      let bytes = encoder.encode(captured,index,atlas.bindings);
+      let bytes = cost.timed('encode', () => encoder.encode(captured,index,atlas.bindings));
       const transparent = world !== undefined;
       const expectedAlpha = transparent ? 0 : 255;
       const magic = new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(0,true);

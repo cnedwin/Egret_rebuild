@@ -5,8 +5,23 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <GLES3/gl3.h>
+#include <set>
+
+#if defined(EGRET_HARMONY_LOG) && EGRET_HARMONY_LOG
+#define EGRET_TIMED(step) const FrameTimes<>::Span timed(times_, FrameTimes<>::step)
+#else
+#define EGRET_TIMED(step)
+#endif
 
 namespace {
+#if defined(EGRET_HARMONY_LOG) && EGRET_HARMONY_LOG
+// Six words begin a 2D frame, the last of them the number of its draws and of the bounds of its effects.
+uint32_t DrawsOf(const uint8_t* bytes, size_t length) {
+    return length < 24 || std::memcmp(bytes, "EGR", 3) ? 0 : uint32_t(bytes[20]) | (uint32_t(bytes[21]) << 8) | (uint32_t(bytes[22]) << 16) | (uint32_t(bytes[23]) << 24);
+}
+#endif
+
 constexpr EGLint ES3_BIT = 0x0040; // EGL_OPENGL_ES3_BIT_KHR
 
 int64_t WorldId(const uint8_t* bytes, size_t length) {
@@ -92,6 +107,7 @@ void RuntimeHost::Pointer(const char* phase, int32_t id, double x, double y) {
 }
 
 int32_t RuntimeHost::ApplyPage(uint32_t slot, uint32_t w, uint32_t h, const uint8_t* data, size_t bytes, bool color, bool linear,bool compressed) {
+    EGRET_TIMED(Pages);
     if (!data) return egret_renderer_release(renderer_, slot);
     if(compressed)return egret_renderer_upload_etc2(renderer_,slot,data,bytes);
     auto status = egret_renderer_upload(renderer_, slot, w, h, data, bytes);
@@ -143,6 +159,9 @@ bool RuntimeHost::Attach() {
 
 /** Whether to go on with a new context after this one failed. A game that gives way to a small card may need a few of them. */
 bool RuntimeHost::Retry() {
+#if defined(EGRET_HARMONY_LOG) && EGRET_HARMONY_LOG
+    LogBindings::Write("warn", "The graphics card failed in context " + std::to_string(epoch_) + ". Another one gets all pictures again.");
+#endif
     return ++recoveryFailures_ < (scene_.GaveWay() ? 16u : 3u);
 }
 
@@ -177,7 +196,10 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
         elapsed_ += std::min(250.0, std::chrono::duration<double, std::milli>(now - last_).count());
     }
     last_ = now;
-    scene_.Advance(elapsed_);
+    {
+        EGRET_TIMED(Timers);
+        scene_.Advance(elapsed_);
+    }
     ready_ = scene_.Ready(width_, height_);
     const bool preparing=scene_.HasProgramPreparation(),layering=scene_.HasLayerCommands();
     // A game may wait for its shaders before its first frame, and only a context builds them.
@@ -241,6 +263,10 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
         return !(data[24]||data[25]||data[26]||data[27])||egret_renderer_project_clip_version()>=1;
     };
     const auto draw = [&](const uint8_t* bytes, size_t length) {
+        EGRET_TIMED(Draw);
+#if defined(EGRET_HARMONY_LOG) && EGRET_HARMONY_LOG
+        times_.Holds(DrawsOf(bytes, length));
+#endif
         if(length>=4&&std::memcmp(bytes,"CBR1",4)==0){
             if(egret_renderer_project_srgb_blend_version()<1)return int32_t{1};
             return egret_renderer_draw(renderer_,bytes,length,physicalWidth,physicalHeight);
@@ -313,6 +339,7 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
     const uint32_t index = tick_;
     if (fillsWindow_) ++tick_;
     try {
+        EGRET_TIMED(Script);
         drawStatus = scene_.Frame(index, epoch_, presentedWorld_, PageWriter(), draw);
         if (drawStatus == 4 && candidate >= 0) {
             const uint8_t expected = format == '3' ? '1' : format == '4' ? '2' : format == '7' ? '7' : format == '9' ? '9' : format == 'A' ? 'A' : format == 'B' ? 'B' : '5';
@@ -334,7 +361,36 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
     }
     if(drawStatus==5)throw std::runtime_error("Native trusted GLSL hook catalog failed to compile; see renderer diagnostics");
     if (drawStatus != 0) throw std::runtime_error("Rust rejected Harmony frame");
-    if (!eglSwapBuffers(display_, surface_)) {
+#if defined(EGRET_HARMONY_LOG) && EGRET_HARMONY_LOG
+    // A test alone: what the picture that is about to be shown has at some places.
+    if (static uint32_t turn = 0; ++turn % 90 == 0) {
+        GLint bound = 0;
+        const auto before = glGetError();
+        glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &bound);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+        std::set<uint32_t> colours;
+        for (int place = 0; place < 48; ++place) {
+            uint32_t colour = 0;
+            glReadPixels((place % 6 * 2 + 1) * physicalWidth / 12, (place / 6 * 2 + 1) * physicalHeight / 16, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, &colour);
+            colours.insert(colour & 0xffffff);
+        }
+        const auto after = glGetError();
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, GLuint(bound));
+        char text[160];
+        std::snprintf(text, sizeof text, "PICTURE %d by %d, %zu colours at 48 places, first %06x, errors %x %x, reset %x", physicalWidth, physicalHeight,
+            colours.size(), *colours.begin(), before, after, eglGetError());
+        LogBindings::Write("info", text);
+    }
+#endif
+    bool shown = false;
+    {
+        EGRET_TIMED(Swap);
+        shown = eglSwapBuffers(display_, surface_);
+    }
+#if defined(EGRET_HARMONY_LOG) && EGRET_HARMONY_LOG
+    LogBindings::Write("info", times_.Shown(epoch_));
+#endif
+    if (!shown) {
         Detach(eglGetError() == EGL_CONTEXT_LOST);
         if (++recoveryFailures_ >= 3) throw std::runtime_error("Harmony presentation recovery exhausted");
         return true;

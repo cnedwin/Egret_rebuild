@@ -12,6 +12,36 @@ if (globalThis.EgretHarmonyLog) {
   globalThis.EgretRuntimeErrors.openConsole();
 }
 
+// A test alone: where the script spends a frame, and whether the machine compiles it.
+if (globalThis.EgretHarmonyLog) {
+  const say = text => globalThis.EgretHarmonyLog('info', text), sums = {}, most = {};
+  let step = 'rest', mark = Date.now(), frames = 0, since = mark, frame = {};
+  const enter = next => {
+    const now = Date.now(), before = step;
+    frame[step] = (frame[step] ?? 0) + now - mark;
+    mark = now;
+    step = next;
+    return before;
+  };
+  let seen = {};
+  globalThis.EgretCost = {enter, say, holds(name, value) { seen[name] = value; },
+    timed(name, call) { const before = enter(name); try { return call(); } finally { enter(before); } },
+    shown() {
+      enter(step);
+      for (const [name, ms] of Object.entries(frame)) { sums[name] = (sums[name] ?? 0) + ms; most[name] = Math.max(most[name] ?? 0, ms); }
+      frame = {};
+      if (++frames < 60 || mark - since < 2000) return;
+      say(`SCRIPT ${frames} frames | ` + Object.keys(sums).map(name => `${name} ${(sums[name] / frames).toFixed(1)} ${most[name]}`).join(', ') + ' | ' +
+        Object.entries(seen).map(([name, value]) => `${name} ${value}`).join(', '));
+      for (const name of Object.keys(sums)) sums[name] = most[name] = 0;
+      frames = 0;
+      since = mark;
+    }};
+  let from = Date.now(), value = 0;
+  for (let i = 0; i < 3000000; i++) value = (value * 31 + i) | 0;
+  say(`PROBE WebAssembly ${typeof WebAssembly}, three million steps of a loop ${Date.now() - from} ms (${value})`);
+}
+
 const session = createHarmonySession(openGame, manifest, globalThis.EgretHarmonySave,
   {networkEnabled,
     // The page of the host measures the surface of a package that asked for it. An older host does not, and shows the design.
@@ -93,7 +123,13 @@ globalThis.EgretHarmonyLayerRequests = () => session.layerRequests();
 globalThis.EgretHarmonyLayerResult = (id,status,epoch) => session.layerResult(id,status,epoch);
 globalThis.EgretHarmonyLayerRestoreState = epoch => session.layerRestoreState(epoch);
 globalThis.EgretHarmonyLayerFramePresented = index => session.confirmLayerFrame(index);
-globalThis.EgretHarmonyFrame = (tick, epoch, previous) => session.frame(tick, epoch, previous);
+globalThis.EgretHarmonyFrame = (tick, epoch, previous) => {
+  const cost = globalThis.EgretCost;
+  if (!cost) return session.frame(tick, epoch, previous);
+  const before = cost.enter('frame');
+  try { return session.frame(tick, epoch, previous); }
+  finally { cost.enter(before); cost.shown(); }
+};
 globalThis.EgretHarmonyWorldGeometryBatch = (epoch, frameId, ordinal) => session.worldGeometryBatch(epoch, frameId, ordinal);
 globalThis.EgretHarmonyRecoverWorldFrame = (epoch, frameId) => session.recoverWorldFrame(epoch, frameId);
 // In pixels of the surface, with what bars and a cutout cover at its edges.

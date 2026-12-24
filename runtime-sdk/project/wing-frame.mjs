@@ -617,6 +617,8 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
     latest = undefined;
     const {width, height} = services.views.frame;
     if (width === result.width && height === result.height && hasPictures()) return;
+    globalThis.EgretCost?.say(`EMPTY FRAME: another stage ${width !== result.width || height !== result.height}, taken ${taken(result.pages)} of ${most}, ` +
+      `gone ${result.pages.filter(({source, builtin}) => builtin === undefined && !sources.has(source)).length} of ${result.pages.length} pages`);
     result = {...result, width, height, materials:[], commands:[], geometries:[], regions:[], pages:[]};
     last = undefined;
   }
@@ -651,6 +653,7 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
     hold,
     /** The card has no memory for a page that `hold` gave. True where this frame can be shown another way now. */
     refuse(page) {
+      globalThis.EgretCost?.say(`REFUSED PAGE ${page.source?.width}x${page.source?.height}`);
       const shown = imagesOf(result.pages);
       if (isOfWorld(page) || residency?.refuse(page, other => isOfWorld(other) || shown.has(other.source), isOfWorld) !== true) return false;
       given = undefined;
@@ -659,11 +662,13 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
     },
     /** The system is short of memory. What this frame does not show goes with the next one. */
     trim(level) {
+      globalThis.EgretCost?.say(`MEMORY ${level}`);
       residency?.pressure(level);
       given = undefined;
     },
     /** The card was lost, and a new one has nothing yet. */
     renew() {
+      globalThis.EgretCost?.say('NEW CONTEXT');
       residency?.renew(isReady);
       given = undefined;
     },
@@ -700,10 +705,14 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
         let isDrawn = next === latest ? repeat() : undefined;
         const frame = isDrawn === undefined ? opened(next) : undefined;
         while (isDrawn === undefined) try {
-          isDrawn = adapt(shade(settled(frame)));
+          isDrawn = (globalThis.EgretCost ?? {timed:(name, call) => call()}).timed('adapt', () => adapt(shade(settled(frame))));
         } catch (cause) {
           if (!frames.blend.leave(cause?.code)) throw cause;
         }
+        globalThis.EgretCost?.holds('captured', next.commands.length);
+        globalThis.EgretCost?.holds('drawn', result?.commands.length);
+        globalThis.EgretCost?.holds('pages', result?.pages.length);
+        globalThis.EgretCost?.holds('refused', refusedFrames);
         if (isDrawn) {
           told.clear();
           latest = next;
@@ -715,6 +724,7 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
         refusedFrames++;
         if (!told.has(code)) {
           told.add(code);
+          globalThis.EgretCost?.say(`REFUSED FRAME ${code} ${cause.message}`);
           frames.onWarning?.({code, message:`A frame held more ${TOO_MUCH[code]}, and was not drawn; the last frame stays on the screen until one fits.`,
             usage:usage(), cause});
         }

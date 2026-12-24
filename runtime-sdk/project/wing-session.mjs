@@ -415,7 +415,7 @@ async function run(host, services, {width,height,mode,background = 0,language,st
       }}),
       update(now) {
         if (setupFailure) throw setupFailure.error;
-        const began = performance.now(), hasDrawn = pump.update(now);
+        const began = performance.now(), hasDrawn = (globalThis.EgretCost ?? {timed:(name, call) => call()}).timed('update', () => pump.update(now));
         page.draw(now);
         textInputs.frame(now-(drawn ?? now));
         photos.work(began, now-(drawn ?? now));
