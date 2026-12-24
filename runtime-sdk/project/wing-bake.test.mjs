@@ -11,10 +11,10 @@ const EDGE = 1024;
 const near = (a,b,much=1e-6,message) => assert.ok(Math.abs(a-b)<=much,`${message ?? ''} ${a} is not near ${b}`);
 
 /** A frame with meshes of plain colours, each at a place. */
-function frameOf(shapes) {
+function frameOf(shapes,blend='normal') {
   return {width:320,height:200,pages:[{builtin:'solid-white',source:{width:1,height:1}}],
     regions:[{pageIndex:0,packed:{x:0,y:0,width:1,height:1},logicalWidth:1,logicalHeight:1,trimX:0,trimY:0,quarterTurn:0}],
-    materials:[Object.freeze({blend:'normal',light:[1,1,1,1],dark:[0,0,0],filter:'linear',magFilter:'linear',minFilter:'linear',samplingDomain:'region'})],
+    materials:[Object.freeze({blend,light:[1,1,1,1],dark:[0,0,0],filter:'linear',magFilter:'linear',minFilter:'linear',samplingDomain:'region'})],
     geometries:shapes.map(({mesh})=>mesh),
     commands:shapes.map(({matrix={}},i)=>({kind:'mesh',ordinal:i,materialIndex:0,geometryIndex:i,regionIndex:0,opacity:1,clips:[],
       matrix:{a:1,b:0,c:0,d:1,tx:0,ty:0,...matrix}}))};
@@ -26,8 +26,8 @@ function meshOf(corners,indices) {
     lightColors:Float32Array.from(corners.flatMap(([,,...color])=>color))};
 }
 /** Paints the shapes of a frame, and gives what is drawn of them: each as the dots of its picture. */
-function painted(shapes,{density=1}={}) {
-  const images = [], bakes = wingBakes({density,hasRoom:()=>true,publish(image){images.push(image);return {release(){}};}}), frame = frameOf(shapes);
+function painted(shapes,{density=1,blend='normal'}={}) {
+  const images = [], bakes = wingBakes({density,hasRoom:()=>true,publish(image){images.push(image);return {release(){}};}}), frame = frameOf(shapes,blend);
   const cost = () => 1000;
   // What stays from one frame to the next is worth a picture.
   bakes.look(frame);
@@ -38,9 +38,10 @@ function painted(shapes,{density=1}={}) {
   assert.equal(found.list.length,shapes.length);
   assert.equal(bakes.paint(found,1e9),true);
   const drawn = bakes.drawn(frame);
-  return drawn.commands.map(({kind,rect,regionIndex,geometryIndex})=>{
+  return drawn.commands.map(({kind,rect,regionIndex,geometryIndex,materialIndex})=>{
     assert.equal(kind,'image');
     assert.equal(geometryIndex,undefined);
+    assert.equal(drawn.materials[materialIndex].blend,blend);
     const {packed,pageIndex,logicalWidth,logicalHeight} = drawn.regions[regionIndex], {source} = drawn.pages[pageIndex], pixels = copyImageData2DPixels(source);
     assert.deepEqual([logicalWidth,logicalHeight],[packed.width,packed.height]);
     return {rect,...packed,dot(x,y){const at = 4*((packed.y+y)*source.width+packed.x+x);return [...pixels.subarray(at,at+4)];}};
@@ -98,6 +99,17 @@ test('opacities and colours go on from corner to corner as they do on the stage'
   // One colour whose opacity goes on.
   const plain = lights(10,200,90), [soft] = painted([{mesh:meshOf(wide.map(([x,y,,,,alpha])=>[x,y,...plain,alpha]),[0,1,2,0,2,3])}]);
   for (let x=0;x<16;x++) assert.deepEqual(soft.dot(x+1,1),[10,200,90,Math.round(255*(1-(x+.5)/16))]);
+});
+
+test('a shape that erases is painted like others, and its picture takes away what its layers do one after the other',()=>{
+  // A hole with a rim, of which each layer leaves a part of what the one before has left, and a soft side.
+  const square = (from,to,part) => [[from,from,0,0,0,part],[to,from,0,0,0,part],[to,to,0,0,0,part],[from,to,0,0,0,part]], order = [0,1,2,0,2,3];
+  const [hole] = painted([{mesh:meshOf([...square(0,8,.24),...square(1,7,.24),...square(2,6,1)],[0,4,8].flatMap(first=>order.map(i=>i+first)))}],{blend:'erase'});
+  near(hole.dot(1,4)[3],255*.24,1);
+  near(hole.dot(2,4)[3],255*(1-.76**2),1);
+  assert.deepEqual([hole.dot(4,4)[3],hole.dot(0,4)[3]],[255,0]);
+  const [side] = painted([{mesh:meshOf([[0,0,0,0,0,0],[16,0,0,0,0,1],[16,4,0,0,0,1],[0,4,0,0,0,0]],order)}],{blend:'erase'});
+  for (let x=0;x<16;x++) near(side.dot(x+1,2)[3],255*(x+.5)/16,1);
 });
 
 /** A game with many soft discs, more than a packet has room for, on a sheet that it moves. */

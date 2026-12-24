@@ -4,6 +4,7 @@
 // packet does hold and looks the same, so that the encoder stays strict and a game is written once.
 import {EgretError, copyImageData2DPixels, createImageData2D, createSharedGeometry2D} from '@egret/engine';
 import {wingBakes} from './wing-bake.mjs';
+import {depthOf, erasedFrom} from './wing-erase.mjs';
 import {toLight} from './wing-glow.mjs';
 import {wingPacket} from './wing-packet.mjs';
 
@@ -128,8 +129,6 @@ function eraserOf(material) {
   if (!erasers.has(material)) erasers.set(material, sampled(material, {light:Object.freeze([1, 1, 1, material.light[3]]), dark:NO_LIGHT}));
   return erasers.get(material);
 }
-/** How far a command goes into a group, or out of one. */
-const depthOf = ({reason}) => reason === 'effect-enter' ? 1 : reason === 'effect-exit' ? -1 : 0;
 
 // A group of all that is drawn over a world, up to the last thing that erases from it. Its number is one that no node has.
 const [OPEN, CLOSE] = [{reason:'effect-enter', effect:Object.freeze({clips:Object.freeze([]), blurRadius:0})}, {reason:'effect-exit'}]
@@ -139,15 +138,12 @@ const [OPEN, CLOSE] = [{reason:'effect-enter', effect:Object.freeze({clips:Objec
  * into the picture that has the world already, and a page into one of its own. Undefined where there is no room for it.
  */
 function overWorld(commands, materials) {
-  let depth = 0, deepest = 0, end = 0, high = 0, groups = 0;
-  commands.forEach((command, i) => {
-    depth += depthOf(command);
-    high = Math.max(high, depth);
-    if (command.reason === 'effect-enter') groups++;
-    if (depth === 0 && command.kind !== 'barrier' && materials[command.materialIndex].blend === 'erase') [end, deepest] = [i + 1, high];
-  });
+  const end = erasedFrom(commands, materials), inside = commands.slice(0, end);
   if (end === 0) return commands;
-  return groups < GROUPS && deepest < NESTED ? [OPEN, ...commands.slice(0, end), CLOSE, ...commands.slice(end)] : undefined;
+  let depth = 0, deepest = 0;
+  for (const command of inside) deepest = Math.max(deepest, depth += depthOf(command));
+  return deepest < NESTED && commands.filter(({reason}) => reason === 'effect-enter').length < GROUPS ?
+    [OPEN, ...inside, CLOSE, ...commands.slice(end)] : undefined;
 }
 
 /** How much a picture loses without an effect: least without one that only sets its group apart, most without a mask. */

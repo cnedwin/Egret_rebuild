@@ -113,10 +113,17 @@ function shownOf(matrix, rect, clips) {
 const codesOf = colour => [colour >>> 16, colour >>> 8 & 255, colour & 255].map(value => value / 255);
 
 const seen = new WeakSet();
-/** The ground of a frame, which is told of its draws in their order. */
-export function groundOf({width, height, clearColor, materials, regions, pages, geometries}, codeOf) {
+/** Whether a group is another one, or in it. The stage itself is none, and holds all. */
+function isIn(inner, outer) {
+  while (inner !== undefined && inner !== outer) inner = inner.outer;
+  return inner === outer;
+}
+/** The ground of a frame, which is told of its draws in their order. `erases` tells that the player takes away from groups. */
+export function groundOf({width, height, clearColor, materials, regions, pages, geometries}, codeOf, erases = false) {
   const size = Math.max(width, height) / CELLS, across = Math.ceil(width / size), down = Math.ceil(height / size), clear = codesOf(clearColor);
   const cells = Array.from({length:across * down}, () => []), cellOf = (place, count) => Math.max(0, Math.min(count - 1, Math.floor(place / size)));
+  // The group of an effect that is open, with the one around it.
+  let group;
   /** The colour of a draw at a place on the stage that is within its box. */
   function colourAt({command:{kind, matrix:{a, b, c, d, tx, ty}, opacity, materialIndex, regionIndex, geometryIndex, fillColor, fillAlpha}, rect}, x, y) {
     const area = a * d - b * c, {light} = materials[materialIndex];
@@ -138,16 +145,71 @@ export function groundOf({width, height, clearColor, materials, regions, pages, 
     }
     return colour.map((value, i) => value * opacity * light[3] * (i === 3 ? 1 : codeOf(light[i])));
   }
+  /**
+   * What is at a place, from the topmost draw down: its three codes times how much it covers, and that. Of a group it is
+   * what the group holds alone. What erases leaves less of all that its group has got until then.
+   */
+  function shownAt(x, y, whole) {
+    const here = cells[cellOf(y, down) * across + cellOf(x, across)], shown = [0, 0, 0, 0];
+    // For each group around a draw: how much is seen of it, what shows through its draws, what is left of those under
+    // one that erases, and how much all of it covers.
+    const levels = [{group:whole, seen:1, through:1, left:1, cover:0}], [stage] = levels;
+    let level = stage;
+    function close() {
+      const {cover} = levels.pop();
+      level = levels.at(-1);
+      level.cover += level.through * level.left * cover;
+      level.through *= 1 - cover;
+    }
+    for (let i = here.length - 1; i >= 0 && stage.through * stage.left > HIDDEN; i--) {
+      const {box:{left, right, top, bottom}, group:own, isErasing} = here[i];
+      if (x < left || x >= right || y < top || y >= bottom) continue;
+      if (own !== level.group) {
+        if (!isIn(own, whole)) continue;
+        while (!isIn(own, level.group)) close();
+        const path = [];
+        for (let next = own; next !== level.group; next = next.outer) path.push(next);
+        for (const next of path.reverse()) levels.push(level = {group:next, seen:level.seen * level.through * level.left, through:1, left:1, cover:0});
+      }
+      const part = level.through * level.left;
+      if (level.seen * part <= HIDDEN) continue;
+      const colour = colourAt(here[i], x, y);
+      if (colour === undefined) continue;
+      if (isErasing) {
+        level.left *= 1 - colour[3];
+        continue;
+      }
+      for (let j = 0; j < 3; j++) shown[j] += level.seen * part * colour[j];
+      level.cover += part * colour[3];
+      level.through *= 1 - colour[3];
+    }
+    while (levels.length > 1) close();
+    shown[3] = stage.cover;
+    return shown;
+  }
+  /** The middle of a box, and places around it. What is small has one place. */
+  function placesOf({left, right, top, bottom}) {
+    const wide = right - left, tall = bottom - top, around = Math.max(wide, tall) > size / 2 ? [[.3, .3], [.7, .3], [.3, .7], [.7, .7]] : [];
+    return [[.5, .5], ...around].map(([x, y]) => [left + x * wide, top + y * tall]);
+  }
   return {
+    /** Tells of the group of an effect that begins or ends. */
+    pass({reason}) {
+      if (reason === 'effect-enter') group = {outer:group};
+      else if (reason === 'effect-exit') group = group?.outer;
+    },
     cover(command) {
       const {kind, matrix, rect, clips, regionIndex, geometryIndex} = command, mesh = kind === 'mesh' ? geometries[geometryIndex] : undefined;
+      const isErasing = materials[command.materialIndex].blend === 'erase';
+      if (isErasing && group !== undefined && !erases) return;
       // A mesh that moves by itself is a new one with every frame, so none is looked at until it comes again.
       if (mesh !== undefined && !seen.has(mesh)) return void seen.add(mesh);
       if (kind !== 'rect') {
         const {source, builtin} = pages[regions[regionIndex].pageIndex];
         if (builtin === undefined && !isImageData2D(source)) return;
       }
-      const drawn = {command, rect:rect ?? outlineOf(mesh), box:undefined}, {left, right, top, bottom} = drawn.box = shownOf(matrix, drawn.rect, clips);
+      const drawn = {command, rect:rect ?? outlineOf(mesh), box:undefined, group, isErasing};
+      const {left, right, top, bottom} = drawn.box = shownOf(matrix, drawn.rect, clips);
       if (!(left < right && top < bottom) || right <= 0 || bottom <= 0 || left >= width || top >= height) return;
       const first = cellOf(left, across), last = cellOf(right, across), lower = cellOf(bottom, down);
       for (let y = cellOf(top, down); y <= lower; y++) for (let x = first; x <= last; x++) cells[y * across + x].push(drawn);
@@ -160,18 +222,9 @@ export function groundOf({width, height, clearColor, materials, regions, pages, 
       const sum = [0, 0, 0], low = [1, 1, 1], high = [0, 0, 0];
       let count = 0;
       function look(x, y) {
-        const codes = [0, 0, 0], here = cells[cellOf(y, down) * across + cellOf(x, across)];
-        let through = 1;
-        for (let i = here.length - 1; i >= 0 && through > HIDDEN; i--) {
-          const {left, right, top, bottom} = here[i].box;
-          if (x < left || x >= right || y < top || y >= bottom) continue;
-          const colour = colourAt(here[i], x, y);
-          if (colour === undefined) continue;
-          for (let j = 0; j < 3; j++) codes[j] += through * colour[j];
-          through *= 1 - colour[3];
-        }
+        const shown = shownAt(x, y);
         for (let i = 0; i < 3; i++) {
-          const code = Math.min(1, codes[i] + through * clear[i]);
+          const code = Math.min(1, shown[i] + (1 - shown[3]) * clear[i]);
           sum[i] += code;
           low[i] = Math.min(low[i], code);
           high[i] = Math.max(high[i], code);
@@ -181,27 +234,40 @@ export function groundOf({width, height, clearColor, materials, regions, pages, 
       if (kind === 'mesh') {
         const {positions, vertexCount} = geometries[geometryIndex], {a, b, c, d, tx, ty} = matrix, step = Math.ceil(vertexCount / 8);
         for (let i = 0; i < 2 * vertexCount; i += 2 * step) look(a * positions[i] + c * positions[i + 1] + tx, b * positions[i] + d * positions[i + 1] + ty);
-      } else {
-        const {left, right, top, bottom} = shownOf(matrix, rect, clips), wide = right - left, tall = bottom - top;
-        look(left + .5 * wide, top + .5 * tall);
-        // What is small has one place under it.
-        if (Math.max(wide, tall) > size / 2) for (const [x, y] of [[.3, .3], [.7, .3], [.3, .7], [.7, .7]]) look(left + x * wide, top + y * tall);
-      }
+      } else for (const [x, y] of placesOf(shownOf(matrix, rect, clips))) look(x, y);
       return {codes:sum.map(value => value / count), spread:Math.max(...high.map((value, i) => value - low[i]))};
+    },
+    /**
+     * What a draw erases from: the colour that its group has there, and how much that covers where it covers most:
+     * `{codes, cover}`. Undefined where the group has nothing. Outside of all groups it is what the stage has got.
+     */
+    held({matrix, rect, clips}) {
+      const all = placesOf(shownOf(matrix, rect, clips)).map(([x, y]) => shownAt(x, y, group)), cover = Math.min(1, Math.max(...all.map(shown => shown[3])));
+      const sum = all.reduce((sum, shown) => sum + shown[3], 0);
+      return cover <= HIDDEN ? undefined : {codes:[0, 1, 2].map(i => Math.min(1, all.reduce((codes, shown) => codes + shown[i], 0) / sum)), cover};
     }
   };
 }
 
-/** What `under` tells of the draws of a frame for which `placeOf` gives a place to look at, by their commands. */
-export function groundsOf(frame, placeOf, codeOf) {
-  const grounds = new Map(), {commands, materials} = frame;
+/**
+ * What `under` tells of the draws of a frame for which `placeOf` gives a place to look at, by their commands, and `held`
+ * of those that erase.
+ */
+export function groundsOf(frame, placeOf, codeOf, erases) {
+  const grounds = new Map(), {commands, materials} = frame, blendOf = command => materials[command.materialIndex].blend;
+  // Which draws are in one group matters only where something is erased.
+  const isErased = materials.some(({blend}) => blend === 'erase');
   let stage, next = 0;
   commands.forEach((command, i) => {
     const place = placeOf(command);
     if (place === undefined) return;
-    stage ??= groundOf(frame, codeOf);
-    for (; next < i; next++) if (commands[next].kind !== 'barrier' && materials[commands[next].materialIndex].blend === 'normal') stage.cover(commands[next]);
-    grounds.set(command, stage.under(place));
+    stage ??= groundOf(frame, codeOf, erases);
+    for (; next < i; next++) {
+      const {[next]:before} = commands;
+      if (before.kind === 'barrier') isErased && stage.pass(before);
+      else if (['normal', 'erase'].includes(blendOf(before))) stage.cover(before);
+    }
+    grounds.set(command, blendOf(command) === 'erase' ? stage.held(place) : stage.under(place));
   });
   return grounds;
 }

@@ -9,15 +9,10 @@
 // and so do a few small fills, where one opacity is far from right for a code, as for a green that is half there.
 import {isImageData2D} from '@egret/engine';
 import {LAST_PICTURE_PAGE} from './wing-assets.mjs';
-import {ADDS, finer, toCode, toLight, wingGlow} from './wing-glow.mjs';
+import {erasedFrom, isWipe, wingErase} from './wing-erase.mjs';
+import {ADDS, finer, opacityInLight, toCode, toLight, wingGlow} from './wing-glow.mjs';
 import {colourOf, groundsOf, outlineOf} from './wing-ground.mjs';
 import {BYTES, cornersOf, sizeOf} from './wing-packet.mjs';
-
-/** The opacity in linear light of a colour whose three codes have this mean. A bright one has mostly dark `under` it. */
-export function opacityInLight(mean, opacity, under = .6 - .3 * mean) {
-  const from = toLight(under), to = toLight(mean);
-  return Math.abs(to - from) < .001 ? opacity : (toLight(mean * opacity + under * (1 - opacity)) - from) / (to - from);
-}
 
 // The grounds, one dim and one bright, over which two draws come out as in a page. Over others they come near. The dim one
 // is darker for a dark colour, so that what is black stays black under black.
@@ -57,6 +52,8 @@ const LEAST = 1 / 1024, WIDE = 1 / 64, FAINT = 1 / 4096;
 // After how many frames the ground of a smaller draw is looked at again. Only one that stays has it looked at, as there
 // may be hundreds that move, such as rain and sparks.
 const AGAIN = 32;
+// How many of what erases from groups are looked at in a frame, for what they erase from.
+const ERASERS = 64;
 // How far a code of a smaller fill may be from that of a page, and how many of a frame get two draws where one is further.
 const FAR = .08, FEW = 48;
 // What two draws of shapes may take of the packet of a frame: this much of any, and more of one that has room up to here.
@@ -229,7 +226,7 @@ function soften(dots) {
 }
 function softened(page) {
   // Pages of a world are mixed as light in a page too, and words are nearest to those of a page as they are.
-  if (page.slot > LAST_PICTURE_PAGE || page.worldColor === true || page.worldData === true) return page;
+  if (page.slot > LAST_PICTURE_PAGE || page.worldColor === true || page.worldData === true || isWipe(page.source)) return page;
   let made = pages.get(page);
   if (made === undefined) pages.set(page, made = Object.freeze({...page, pixels:() => soften(page.pixels())}));
   return made;
@@ -238,18 +235,20 @@ function softened(page) {
 /**
  * Makes the frames of a game look in a player as they do in a page that mixes colours by their codes. `pages` does so
  * for its pictures. Light that is added and wide fills take a player that draws tints, and more pictures and draws:
- * `leave` does without them in a frame that was refused, and tells whether there were any.
+ * `leave` does without them in a frame that was refused, and tells whether there were any. `erases` tells that the player
+ * takes away from a group what is erased from it.
  */
-export function wingBlend(hasTints) {
+export function wingBlend(hasTints, erases = false) {
   // A command that stays the same from frame to frame is given again, so the encoder keeps what it made of it.
   const made = new WeakMap(), glow = hasTints ? wingGlow() : Object.assign(frame => frame, {leave:() => false});
+  const erase = erases ? wingErase() : frame => frame;
   // What the two draws of a fill are made from, by the one that does for them. `held` is about how much of the packet a
   // frame takes without them, and `refused` the size without them of a frame that had no room for them.
   const fills = new WeakMap();
   // The shapes of several colours that stay as they are over one ground, and the small draws that stay, with the ground of
   // each and the frame that looks at it next.
   const settled = new WeakMap(), small = new WeakMap();
-  let last, result, halves, lastPages, givenPages, lastWhole, parted, held = 0, refused, serial = 0, turn = 0;
+  let given, last, result, halves, lastPages, givenPages, lastWhole, parted, held = 0, refused, serial = 0, turn = 0, erasers = 0;
   /** A command with the look that `lookOf` gives it over a ground, made anew only for another mesh or ground. */
   function again(command, mesh, ground, lookOf, fillOf) {
     let kept = made.get(command);
@@ -357,6 +356,10 @@ export function wingBlend(hasTints) {
     const {kind, opacity, fillAlpha, matrix, clips, geometryIndex, regionIndex, materialIndex} = command;
     if (kind === 'barrier' || opacity === 0) return undefined;
     const {blend} = frame.materials[materialIndex];
+    if (blend === 'erase') return erases && ++erasers <= ERASERS ?
+      {kind:'rect', matrix, clips, rect:command.rect ?? outlineOf(frame.geometries[geometryIndex])} : undefined;
+    // Under the stage of a game with a world is the world, which is not known here.
+    if (frame.outputAlpha !== 'opaque') return undefined;
     if (blend !== 'normal') return hasTints && ADDS[blend] !== undefined ? command : undefined;
     const rect = command.rect ?? outlineOf(frame.geometries[geometryIndex]);
     if (shareOf(frame, matrix, rect) < LEAST) {
@@ -374,7 +377,7 @@ export function wingBlend(hasTints) {
   function fill(frame, underOf) {
     if (frame === last) return result;
     last = frame;
-    const picker = pickerOf(frame);
+    const picker = pickerOf(frame), alone = erases && frame.outputAlpha !== 'opaque' ? erasedFrom(frame.commands, frame.materials) : 0;
     let {commands, geometries} = frame, groups = 0;
     frame.commands.forEach((command, i) => {
       const {kind, reason, opacity, geometryIndex, regionIndex, materialIndex} = command;
@@ -417,7 +420,7 @@ export function wingBlend(hasTints) {
         }
       }
       if (next === command) return;
-      if (groups === 0) picker.look(next);
+      if (groups === 0 && i >= alone) picker.look(next);
       if (commands === frame.commands) commands = [...commands];
       commands[i] = next;
     });
@@ -426,15 +429,17 @@ export function wingBlend(hasTints) {
     return result;
   }
   return Object.assign(frame => {
-    const isNew = frame !== last;
+    const isNew = frame !== given;
+    given = frame;
     if (isNew) serial++;
-    // Under the stage of a game with a world is the world, which is not known here.
-    const grounds = frame === last || frame.outputAlpha !== 'opaque' ? undefined : groundsOf(frame, command => placeOf(frame, command), toCode);
+    erasers = 0;
+    const isLooked = isNew && (frame.outputAlpha === 'opaque' || erases && frame.materials.some(({blend}) => blend === 'erase'));
+    const grounds = isLooked ? groundsOf(frame, command => placeOf(frame, command), toCode, erases) : undefined;
     const underOf = command => {
       const ground = grounds?.get(command), kept = small.get(command);
       return kept === undefined ? ground : kept.ground = ground ?? kept.ground;
     };
-    const whole = glow(fill(frame, underOf), underOf);
+    const whole = glow(fill(erase(frame, command => grounds?.get(command)), underOf), underOf);
     if (isNew && refused !== undefined) {
       const {draws, bytes} = sizeOf(whole);
       if (draws < SMALLER * refused.draws || bytes < SMALLER * refused.bytes) refused = undefined;
