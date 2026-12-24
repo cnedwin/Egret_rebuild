@@ -10,10 +10,13 @@ import {colourOf, dotsOf, shownBy, wideOf} from './wing-ground.mjs';
 
 export const toLight = code => code <= .04045 ? code / 12.92 : ((code + .055) / 1.055) ** 2.4;
 export const toCode = light => light <= .0031308 ? 12.92 * light : 1.055 * light ** (1 / 2.4) - .055;
-/** The opacity in linear light of a colour whose three codes have this mean. A bright one has mostly dark `under` it. */
+/**
+ * The opacity in linear light of a colour whose three codes have this mean. A bright one has mostly dark `under` it. The
+ * end of a fade, as of one that takes a tenth away at a time, is a little beside nothing or all, and stays within them.
+ */
 export function opacityInLight(mean, opacity, under = .6 - .3 * mean) {
   const from = toLight(under), to = toLight(mean);
-  return Math.abs(to - from) < .001 ? opacity : (toLight(mean * opacity + under * (1 - opacity)) - from) / (to - from);
+  return Math.abs(to - from) < .001 ? opacity : Math.max(0, Math.min(1, (toLight(mean * opacity + under * (1 - opacity)) - from) / (to - from)));
 }
 /** The light that a page adds with a code over a ground of another, all from 0 to 1. */
 export const lightAdded = (code, ground) => Math.min(1, toLight(ground + code) - toLight(ground));
