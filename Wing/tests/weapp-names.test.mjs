@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// `Path2D` in the mini-games that Wing exports: what a game that uses it asks of the canvases of WeChat and Douyin, which
-// have no such object. The platforms are stand-ins whose pens write down their calls; no phone is met here.
+// What a page has by name and the mini-games that Wing exports have not, on a phone: `Path2D`, `ImageData`, the element of a
+// sound, UTF-8 and base64; and the picture that a canvas gives. The platforms are stand-ins whose pens write down their calls; no phone is met here.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -34,7 +34,7 @@ function packageOf(t, platform, uses) {
   return exportWechatMiniGameZip({ ...options, projectDir, platform });
 }
 /** What a phone gives such a package, and the calls that the pens of its canvases hear. */
-function open(zip, platform, without = []) {
+function open(zip, platform, { without = [], ...own } = {}) {
   const [name, realm] = platform === 'wechat' ? ['wx', '__WING_WECHAT_HOST__'] : ['tt', '__WING_DOUYIN_HOST__'];
   const heard = [];
   const names =
@@ -43,10 +43,16 @@ function open(zip, platform, without = []) {
     const pen = {};
     for (const call of names.split(' '))
       if (!without.includes(call)) pen[call] = (...values) => heard.push([call, ...values]);
-    return { getContext: () => pen };
+    pen.createImageData = (width, height) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) });
+    // As on a phone, a canvas has its calls from its prototype.
+    return Object.create({
+      getContext: () => pen,
+      toDataURL: (...values) => `data:${values}`,
+      toTempFilePathSync: ({ fileType }) => `wxfile://${fileType}`
+    });
   };
   const api = { createCanvas, getSystemInfoSync: () => ({ windowWidth: 390, windowHeight: 844 }) };
-  const context = { [name]: api, setTimeout, console };
+  const context = { [name]: api, setTimeout, console, ...own };
   vm.runInNewContext(strFromU8(unzipSync(zip)['egret7-weapp-adapter.js']), context);
   const host = context[realm];
   return { host, heard, pen: host.document.createElement('canvas').getContext('2d') };
@@ -89,7 +95,7 @@ for (const platform of ['wechat', 'douyin'])
 
 test('a circle is drawn also by a pen that knows no ellipse', t => {
   const zip = packageOf(t, 'wechat', "pen.stroke(new Path2D('M0 0a5 5 0 1 1 10 0a5 5 0 1 1 -10 0z'));");
-  const { host, heard, pen } = open(zip, 'wechat', ['ellipse']);
+  const { host, heard, pen } = open(zip, 'wechat', { without: ['ellipse'] });
   pen.stroke(new host.Path2D('M0 0a5 5 0 1 1 10 0a5 5 0 1 1 -10 0z'));
   const points = heard.filter(([call]) => call === 'lineTo');
   assert.deepEqual([heard[1], heard.at(-2), heard.at(-1)], [['moveTo', 0, 0], ['closePath'], ['stroke']]);
@@ -97,8 +103,42 @@ test('a circle is drawn also by a pen that knows no ellipse', t => {
   for (const [, x, y] of points) assert.ok(Math.abs(Math.hypot(x - 5, y) - 5) < 0.001, `${x} ${y}`);
 });
 
-test('a game without them has nothing of this in its package', t => {
-  const files = unzipSync(packageOf(t, 'wechat', 'pen.fill();'));
-  assert.ok(!strFromU8(files['egret7-weapp-adapter.js']).includes('wingPaths'));
-  assert.ok(!/const \{[^}]*Path2D/.test(strFromU8(files['wing-bundle.js'])));
+for (const platform of ['wechat', 'douyin'])
+  test(`a game in ${platform} has pixels, texts, base64 and sounds by the names of a page`, async t => {
+    const uses = `pen.putImageData(new ImageData(new Uint8ClampedArray(16), 2), 0, 0);
+    if (atob(btoa('ab')) !== 'ab') throw new Error('base64');
+    if (new TextDecoder().decode(new TextEncoder().encode('风')) !== '风') throw new Error('UTF-8');
+    if (!(new Audio() instanceof HTMLAudioElement)) throw new Error('sound');`;
+    const zip = packageOf(t, platform, uses);
+    const report = await verify(zip, platform);
+    assert.equal(report.ok, true, JSON.stringify(report));
+
+    const { host } = open(zip, platform);
+    assert.deepEqual([host.btoa('ab'), host.atob('YWI='), host.HTMLAudioElement], ['YWI=', 'ab', host.Audio]);
+    assert.deepEqual([...new host.TextEncoder().encode('风')], [0xe9, 0xa3, 0x8e]);
+    assert.equal(new host.TextDecoder().decode(new Uint8Array([0xe9, 0xa3, 0x8e])), '风');
+    const bytes = Uint8ClampedArray.from({ length: 24 }, (_, i) => i);
+    const { width, height, data } = new host.ImageData(bytes, 3);
+    assert.deepEqual([width, height, [...data]], [3, 2, [...bytes]]);
+    assert.deepEqual(new host.ImageData(4, 5).data.length, 80);
+    assert.throws(() => new host.ImageData(bytes, 4), /four bytes for each of its pixels/);
+    // What the platform has itself is left to it.
+    assert.equal(open(zip, platform, { atob: () => 'its own' }).host.atob('YWI='), 'its own');
+  });
+
+test('a game gets the names that it uses, and no others', t => {
+  const { host, heard, pen } = open(packageOf(t, 'wechat', "atob('QQ==');"), 'wechat');
+  assert.equal(host.atob('QQ=='), 'A');
+  for (const name of ['Path2D', 'ImageData', 'HTMLAudioElement']) assert.equal(host[name], undefined, name);
+  pen.fill('evenodd');
+  assert.deepEqual(heard, [['fill', 'evenodd']]);
 });
+
+for (const platform of ['wechat', 'douyin'])
+  test(`a canvas in ${platform} gives its picture as one of a page, and as one of the platform`, t => {
+    const { host } = open(packageOf(t, platform, 'pen.fill();'), platform),
+      canvas = host.document.createElement('canvas');
+    assert.equal(canvas.toDataURL('image/jpeg', 0.9), 'data:image/jpeg,0.9');
+    assert.equal(canvas.toTempFilePathSync({ fileType: 'png' }), 'wxfile://png');
+    assert.ok(canvas instanceof host.HTMLCanvasElement);
+  });

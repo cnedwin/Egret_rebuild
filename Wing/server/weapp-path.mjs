@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // `Path2D` for a WeChat or Douyin mini-game. The canvases of these platforms draw paths, but keep none. A path is kept here
 // as the player of a native game keeps it, also one that is written in SVG, and drawn where a page would draw it.
-// Bundled into the games that use it.
 import { Outline, Path2D } from './native-path.mjs';
 
 /** Makes the calls of a path on a pen, those of the paths that it took in through their own matrix. */
