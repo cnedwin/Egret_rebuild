@@ -15,7 +15,9 @@ import { checkpoint, resumeSession, titleSave, resumeAt } from '../persistence.t
 import { createStreet } from '../street.ts';
 import {playScore} from '../sound.ts';
 import {drawClockBench} from '../clockBench.ts';
-import { type Wing, type Game, group, plate, label, button, line, gold, mint, muted, brass, paper, pic, cargoPic, prepareArt, shade, grid, kilos, clock, seal } from './paper.ts';
+import { type Wing, type Game, group, plate, board, label, figures, numbers, lit, button, line, gold, mint, muted, brass, paper, pic, cargoCard, pouch, prepareArt, scenery, shade, grid, kilos, clock, seal } from './paper.ts';
+import { corner, onWindow, windowPaint, type Layer } from '../edges.ts';
+import { H, W } from '../stage.ts';
 
 function launch(w: Wing) {
   if(state.active)return;
@@ -28,18 +30,18 @@ function launch(w: Wing) {
 function backcloth(g:Game,w:Wing,manifest=false) {
   g.timeScale=1;
   g.look('night');
-  const layer=group(g);
-  plate(g,0,0,960,540,0x123237,1,layer);
-  const ticketFallback=()=>layer.isDisposed?null:pic(g,art(w,'bg-front'),480,270,960,540,layer);
-  void pic(g,manifest?art(w,'bg-manifest'):art(w,'bg-home'),480,270,960,540,layer)
-    .then(image=>image??ticketFallback(),ticketFallback);
+  windowPaint(g,g.ui,(p,view)=>{p.beginFill(0x123237).drawRect(view.x,view.y,view.width,view.height).endFill();});
+  const {layer,shown}=scenery(g,manifest?art(w,'bg-manifest'):art(w,'bg-home'));
+  const ticketFallback=()=>layer.isDisposed?null:pic(g,art(w,'bg-front'),W/2,H/2,W,H,layer);
+  void shown.then(image=>image??ticketFallback(),ticketFallback);
   shade(g,730);
+  return layer;
 }
-function header(g:Game,w:Wing,kicker:string,title:string) {
-  seal(g,48,45);
-  label(g,w.text(kicker,{name:content.salvager[w.language]}),78,33,17,gold);
-  line(g,30,75,390);
-  label(g,w.text(title),32,91,w.ui.tokens.font.display,paper,g.ui,true);
+function header(g:Game,w:Wing,kicker:string,title:string,layer:Layer=g.ui) {
+  seal(g,48,45,layer);
+  label(g,w.text(kicker,{name:content.salvager[w.language]}),78,33,17,gold,layer);
+  line(g,30,75,390,layer);
+  label(g,w.text(title),32,91,w.ui.tokens.font.display,paper,layer,true);
 }
 function comeHome(w:Wing){void w.scenes.goto('home');}
 /** What a blueprint costs, by the names of its materials: 齿片 ×2　回卷簧 ×1 / Brass Teeth ×2 + Coil Spring ×1. */
@@ -81,11 +83,17 @@ export function registerScreens(w:Wing) {
       disposeFront();managed=false;frontClock=0;walked=0;g.timeScale=1;
       Object.assign(frontPose,content.maps[0].spawn,{angle:Math.PI});
       street=createStreet(g,w,true,frontPose);
-      const portrait=group(g);
+      // The portrait runs off the upper left of the window, beside a notch too. The words and keys keep to the lower corners.
+      const portrait=corner(g,'left','top',g.ui,'screen');
       portrait.touchEnabled=false;
       void pic(g,art(w,'portrait-foldlamp'),168,161,407,407,portrait);
-      const rain=group(g);
-      rain.touchEnabled=false;
+      const curtain=group(g),rain=group(g,curtain);
+      curtain.touchEnabled=false;
+      onWindow(()=>{
+        const {screen}=g;
+        curtain.x=screen.x;curtain.y=screen.y;
+        curtain.scaleX=curtain.scaleY=Math.max(screen.width/W,screen.height/H);
+      });
       const reduced=g.reducedMotion;
       if(!reduced){
         // A single repeatable strip. Only its transform changes during the storm.
@@ -97,30 +105,30 @@ export function registerScreens(w:Wing) {
           }
         },rain);
       }
-      const sweep=harborMark(g,w);
+      const sweep=harborMark(g,w,corner(g,'right','top'),portrait);
       moveWeather=seconds=>{
         sweep(seconds);
         if(reduced)return;
         rain.y=(seconds*390)%540;
         rain.x=-rain.y*.12;
       };
+      // One soft shadow behind the words. It is centred below the eyepiece, and the street and the portrait meet at its rim.
+      windowPaint(g,g.ui,(p,view)=>{
+        const x=view.x+40,y=view.y+view.height-150;
+        p.beginRadialGradientFill(x,y,540,[
+          {offset:0,color:0x041326,alpha:.97},{offset:.48,color:0x041326,alpha:.9},
+          {offset:.78,color:0x041326,alpha:.42},{offset:1,color:0x041326,alpha:0}
+        ],330).drawRect(view.x,y-330,580,view.y+view.height-y+330).endFill();
+      });
+      const west=corner(g,'left','bottom');
       g.sprite(p=>{
-        // Taper the scrim below the eyepiece so the live street and the portrait meet in the rain.
-        const scrim=(x:number,y:number)=>Math.min(1,Math.max(0,(y-96)/185))*
-          Math.min(1,Math.max(0,(493-x)/217))*.94;
-        for(let y=96;y<=288;y+=8){
-          p.beginLinearGradientFill(0,0,493,0,[
-            {offset:0,color:0x041326,alpha:scrim(0,y+4)},
-            {offset:.56,color:0x041326,alpha:scrim(276,y+4)},
-            {offset:1,color:0x041326,alpha:0}
-          ]).drawRect(0,y,493,y===288?252:8).endFill();
-        }
         p.beginFill(gold).drawRect(28,188,5,21).endFill();
         p.beginFill(0x97d6ea,.72).drawRect(30,318,278,1).endFill();
         for(let i=0;i<9;i++)p.beginFill(gold,.86).drawRect(278+i*8,192,4,12).endFill();
-      },g.ui);
+      },west);
+      // The words lie on the portrait and on the rain, so they carry their own edge.
       const stencil=(s:string,x:number,y:number,size:number,color:number,width:number)=>{
-        const text=g.text(s,{x,y,size,color,layer:g.ui,bold:true,fontFamily:'Microsoft YaHei UI'});
+        const text=g.text(s,{x,y,size,color,layer:west,bold:true,fontFamily:'Microsoft YaHei UI',stroke:size>40?8:4,strokeColor:0x04101c});
         if(text.width>width)text.scaleX=text.scaleY=width/text.width;
         return text;
       };
@@ -133,8 +141,8 @@ export function registerScreens(w:Wing) {
       stencil(w.text(file?'logLastEntry':'entryTag')+'   /   '+site,30,328,20,gold,310);
       if(!file){
         stencil(w.text('lampTip'),30,371,17,muted,319);
-        boardingPass(button(g,w,'depart',800,462,246,depart,'primary'));
-      }else button(g,w,'newRun',824,353,202,()=>void freshStart(g),'text');
+        boardingPass(button(g,w,'depart',800,462,246,depart,'primary',corner(g,'right','bottom')));
+      }else button(g,w,'newRun',824,353,202,()=>void freshStart(g),'text',corner(g,'right','bottom'));
       playScore(g,w,'front');
       frontWall=performance.now();
     },
@@ -178,10 +186,11 @@ export function registerScreens(w:Wing) {
     async setup(g){
       await prepareArt(g,[art(w,'bg-manifest'),art(w,'hud-secure'),...state.lastManifest.concat(state.bag).map(it=>art(w,lootKind(it.kind).cardArt))]);
       backcloth(g,w,true);resultWall=performance.now();resultClock=0;shown=0;tallyDoneAt=null;leaving=false;
+      const west=corner(g,'left','middle'),east=corner(g,'right','middle');
       if(!state.lastReceipt || state.active){
-        header(g,w,'registry','manifest');
-        label(g,w.text('noReceipt'),36,193,22,muted);
-        button(g,w,'toHome',801,461,242,()=>comeHome(w),'primary');
+        header(g,w,'registry','manifest',west);
+        label(g,w.text('noReceipt'),36,193,22,muted,west);
+        button(g,w,'toHome',801,461,242,()=>comeHome(w),'primary',east);
         return;
       }
       const won=state.lastReceipt.outcome==='won';
@@ -191,67 +200,58 @@ export function registerScreens(w:Wing) {
       const docks=content.exits.filter(e=>e.district===district.id);
       const nearest=[...docks].sort((a,b)=>Math.hypot(a.x-state.player.x,a.z-state.player.z)-Math.hypot(b.x-state.player.x,b.z-state.player.z))[0];
       const location=docks.find(e=>e.id===receipt?.exitId)??nearest;
-      seal(g,51,55);
-      label(g,w.text('shiftTicket',{n:String(state.runId).padStart(3,'0')}),79,43,18,gold);
-      line(g,35,82,369);
-      label(g,w.text(won?'homeSafe':'contactLost'),33,93,w.ui.tokens.font.display,paper,g.ui,true);
-      label(g,w.text(won?'resultInPort':state.reason==='timeout'?'resultTimeout':'resultDown',{name:content.salvager[w.language]}),36,156,20,won?mint:gold);
-      label(g,district[w.language],36,192,22,paper);
-      if(location)label(g,w.text(won?'returnBerth':'lastPosition',{name:location[w.language],m:Math.round(Math.hypot(location.x-state.player.x,location.z-state.player.z))}),36,220,18,muted);
-      line(g,36,254,370);
-      label(g,w.text('recoveredWeight'),36,267,18,muted);
-      label(g,w.text('weightKg',{n:kilos(state.lastRecoveredGrams)}),34,288,39,paper,g.ui,true);
+      seal(g,51,55,west);
+      label(g,w.text('shiftTicket',{n:String(state.runId).padStart(3,'0')}),79,43,18,gold,west);
+      line(g,35,82,369,west);
+      label(g,w.text(won?'homeSafe':'contactLost'),33,93,w.ui.tokens.font.display,paper,west,true);
+      label(g,w.text(won?'resultInPort':state.reason==='timeout'?'resultTimeout':'resultDown',{name:content.salvager[w.language]}),36,156,20,won?mint:gold,west);
+      label(g,district[w.language],36,192,22,paper,west);
+      if(location)label(g,w.text(won?'returnBerth':'lastPosition',{name:location[w.language],m:Math.round(Math.hypot(location.x-state.player.x,location.z-state.player.z))}),36,220,18,muted,west);
+      line(g,36,254,370,west);
+      label(g,w.text('recoveredWeight'),36,267,18,muted,west);
+      figures(g,36,315,30,west).set(lit(w,'weightKg',kilos(state.lastRecoveredGrams),won?gold:paper));
       const initialCount=won?w.text('resultCount',{n:0,total:manifest.items.length}):w.text('lostCount',{saved:manifest.items.length,lost:state.bag.length});
-      count=label(g,initialCount,36,342,18,won?mint:gold);
-      label(g,w.text('runRecord',{t:clock(state.elapsed),n:state.kills}),36,373,18,muted);
+      count=label(g,initialCount,36,342,18,won?mint:gold,west);
+      label(g,w.text('runRecord',{t:clock(state.elapsed),n:state.kills}),36,373,18,muted,west);
       const paid=receipt?.paidItems??[];
       const fee=paid.length?content.loot.find(row=>row.id===paid[0].kind):undefined;
-      if(fee)label(g,w.text('farePaid',{name:fee[w.language],n:paid.length}),36,399,18,gold);
-      else if(state.benchReceipt)label(g,w.text('benchReceipt',{items:recipe(w,'bench1')}),36,399,18,gold);
-      else if(won)label(g,w.text('leftBehind',{n:state.crates.filter(c=>c.opened&&!c.carrierId).reduce((n,c)=>n+c.items.length,0)}),36,399,18,muted);
-      plate(g,445,61,479,338,0x12282c,.96);
-      label(g,w.text(won?'manifest':'lossManifest'),469,80,22,gold);
-      line(g,469,116,426);
-      grid(g,471,139,manifest.cell,g.ui,manifest.cols,manifest.rows);
+      if(fee)label(g,w.text('farePaid',{name:fee[w.language],n:paid.length}),36,399,18,gold,west);
+      else if(state.benchReceipt)label(g,w.text('benchReceipt',{items:recipe(w,'bench1')}),36,399,18,gold,west);
+      else if(won)label(g,w.text('leftBehind',{n:state.crates.filter(c=>c.opened&&!c.carrierId).reduce((n,c)=>n+c.items.length,0)}),36,399,18,muted,west);
+      board(g,445,61,479,338,east);
+      label(g,w.text(won?'manifest':'lossManifest'),469,76,28,gold,east,true);
+      line(g,469,118,426,east);
+      grid(g,471,139,manifest.cell,east,manifest.cols,manifest.rows);
       if(!won){
         for(const it of state.bag){
-          const shadow=group(g);shadow.alpha=.32;
-          const x=471+it.col*manifest.cell,y=139+it.row*manifest.cell;
-          plate(g,x,y,it.w*manifest.cell-4,it.h*manifest.cell-4,0x845c4d,.86,shadow);
-          const size=Math.min(73,it.w*manifest.cell-6,it.h*manifest.cell-6);
-          void cargoPic(g,w,it,x+it.w*manifest.cell/2,y+it.h*manifest.cell/2,size,shadow);
+          const width=it.w*manifest.cell-4,height=it.h*manifest.cell-4,card=cargoCard(g,w,it,width,height,'lost',east);
+          card.x=471+it.col*manifest.cell+width/2;card.y=139+it.row*manifest.cell+height/2;
         }
       }
-      plate(g,770,139,67,64,0x3d3e2c);line(g,770,139,67,g.ui,gold);
-      void pic(g,art(w,'hud-secure'),865,166,32,32);
-      label(g,w.text('insuredPocket'),765,216,18,gold);
-      label(g,w.text(won?'actualCells':'lostImprints'),471,354,18,muted);
+      const secured=manifest.items.find(entry=>entry.secure);
+      pouch(g,770,139,66,64,east);
+      if(!secured)void pic(g,art(w,'hud-secure'),803,171,34,34,east);
+      label(g,w.text('insuredPocket'),765,216,18,gold,east);
+      label(g,w.text(won?'actualCells':'lostImprints'),471,354,18,muted,east);
       glints=[];
       tiles=manifest.items.map(({item,x,y,width,height,secure})=>{
-        const tile=group(g);tile.x=x;tile.y=y;tile.visible=false;
-        plate(g,-width/2,-height/2,width,height,secure?0x685736:0x344b46,1,tile);
-        line(g,-width/2,-height/2,width,tile,secure?gold:mint);
-        const size=Math.min(82,width-4,height-4);
-        void pic(g,art(w,lootKind(item.kind).cardArt),0,0,size,size,tile).then(icon=>{
-          const original=content.loot.find(it=>it.id===item.kind);
-          if(icon && !icon.isDisposed && original && original.w!==item.w && item.w!==item.h)icon.rotation=90;
-        });
+        const tile=group(g,east);tile.x=x;tile.y=y;tile.visible=false;
+        cargoCard(g,w,item,width,height,secure?'secured':'packed',tile);
         const glint=group(g,tile);glint.alpha=0;
         plate(g,-width/2,-height/2,width,3,secure?gold:mint,1,glint);
         plate(g,-width/2,-height/2,3,height,secure?gold:mint,1,glint);
         glints.push(glint);
         return tile;
       });
-      const secured=manifest.items.find(entry=>entry.secure);
-      label(g,secured?content.loot.find(row=>row.id===secured.item.kind)![w.language]:w.text('pocketEmpty'),765,244,18,secured?paper:muted);
-      button(g,w,won?'toHome':'retry',801,461,242,won?exitResult:()=>launch(w),'primary');
+      label(g,secured?lootKind(secured.item.kind)[w.language]:w.text('pocketEmpty'),765,244,18,secured?paper:muted,east);
+      button(g,w,won?'toHome':'retry',801,461,242,won?exitResult:()=>launch(w),'primary',east);
       tallyAction=won?()=>{
         if(shown<tiles.length){skip=true;return;}
         resultClock=0;shown=0;tallyDoneAt=null;skip=false;
         for(const tile of tiles)tile.visible=false;
         for(const glint of glints)glint.alpha=0;
       }:exitResult;
-      tallyButton=button(g,w,won?'skipCargo':'toHome',561,461,170,tallyAction,'text');
+      tallyButton=button(g,w,won?'skipCargo':'toHome',561,461,170,tallyAction,'text',east);
       if(won&&!tiles.length)tallyButton.sprite.visible=false;
       if(!won&&!g.reducedMotion)g.flash(0xb54439,.18);
       g.sfx.play(won?'returnChime':'lostChime');
@@ -305,30 +305,43 @@ export function registerScreens(w:Wing) {
     const bench=benchToInspect(state);
     return bench&&planStatus(state,bench)==='readyPlan'?'workbench':'prepare';
   }
-  let homeActions:{id:string,x:number,width:number}[]=[],homeIndex=0;
+  let homeActions:{id:string,x:number,width:number,layer:Layer}[]=[],homeIndex=0;
   let homeFocus:ReturnType<typeof group>,homeSwing:ReturnType<typeof group>;
   w.scenes.register('home',{
     label:w.text('home'),
     setup(g){
       resetArt(g);
-      backcloth(g,w);header(g,w,'homeRegistry','home');
-      void pic(g,art(w,content.salvager.cardArt),800,132,172,172);
+      const room=backcloth(g,w),west=corner(g,'left','middle'),east=corner(g,'right','middle');
+      header(g,w,'homeRegistry','home',west);
+      void pic(g,art(w,content.salvager.cardArt),784,132,172,172,east);
+      g.sprite(p=>{p.lineStyle(2,brass).drawRect(698,46,172,172).lineStyle(1,paper,.35).drawRect(702,50,164,164);},east);
       clockAge=0;
-      // The illustrated cabinet has a real empty cavity until its bob is installed.
-      plate(g,601,223,55,103,0x102729,1);
-      line(g,604,225,49,g.ui,brass);
-      homeSwing=group(g);homeSwing.x=630;homeSwing.y=228;
+      // The illustrated cabinet has a real empty cavity until its bob is installed. Both belong to the painting.
+      const cabinet=group(g,room);
+      g.sprite(p=>{
+        p.beginLinearGradientFill(0,223,0,326,[{offset:0,color:0x07141b},{offset:1,color:0x1b4049}]).drawRect(601,223,55,103).endFill();
+        p.lineStyle(3,brass).drawRect(601,223,55,103).lineStyle(1,paper,.4).drawRect(605,227,47,95).lineStyle();
+        p.beginFill(gold).drawCircle(630,229,3).endFill();
+        // An empty hook, and the outline of the bob that belongs on it.
+        if(!state.heartInstalled){
+          p.lineStyle(1.5,gold,.55);
+          for(let n=236;n<276;n+=8)p.moveTo(630,n).lineTo(630,n+4);
+          for(let i=0;i<12;i++){const a=i*Math.PI/6;p.moveTo(630+15*Math.cos(a),294+15*Math.sin(a)).lineTo(630+15*Math.cos(a+.3),294+15*Math.sin(a+.3));}
+          p.lineStyle();
+        }
+      },cabinet);
+      homeSwing=group(g,cabinet);homeSwing.x=630;homeSwing.y=228;
       if(state.heartInstalled){
         plate(g,-1,0,3,46,brass,1,homeSwing);
         void pic(g,art(w,lootKind('heart').cardArt),0,67,40,40,homeSwing);
       }
-      label(g,w.text('warehouse'),34,169,21,gold);
+      label(g,w.text('warehouse'),34,169,21,gold,west);
       const entries=Object.entries(state.warehouse).filter(([,n])=>Number(n)>0);
-      if(!entries.length)label(g,w.text('emptyWarehouse'),34,214,18,muted);
+      if(!entries.length)label(g,w.text('emptyWarehouse'),34,214,18,muted,west);
       entries.slice(0,10).forEach(([id,n],i)=>{
         const x=35+(i%2)*202,y=211+Math.floor(i/2)*39;
-        void pic(g,art(w,lootKind(id).cardArt),x+14,y+12,28,28);
-        label(g,w.text('warehouseRow',{item:content.loot.find(r=>r.id===id)?.[w.language]??id,n:Number(n)}),x+32,y,15,paper);
+        void pic(g,art(w,lootKind(id).cardArt),x+14,y+13,34,34,west);
+        figures(g,x+38,y+13,19,west).set(lit(w,'warehouseRow',Number(n),gold,{item:lootKind(id)[w.language]},paper));
       });
       const target=homeTarget();
       const rooms=[
@@ -336,11 +349,11 @@ export function registerScreens(w:Wing) {
         {id:'workbench',name:target==='workbench'?(benchToInspect(state)?.bench===2?'fitSecondBench':'fitBench'):'workbench'},
         {id:'finale',name:target==='finale'?'fitHeart':'pendulum'}];
       const main=rooms.find(room=>room.id===target)!;
-      button(g,w,main.name,810,462,232,()=>void w.scenes.goto(main.id),'primary');
-      rooms.filter(room=>room!==main).forEach((room,i)=>button(g,w,room.name,128+i*209,460,196,()=>void w.scenes.goto(room.id),room.id==='finale'?'text':'secondary'));
-      button(g,w,'toDock',555,462,145,()=>void w.scenes.goto('title'),'text');
-      homeActions=[...rooms.filter(room=>room!==main).map((room,i)=>({id:room.id,x:128+i*209,width:196})),
-        {id:'title',x:555,width:145},{id:main.id,x:810,width:232}];
+      button(g,w,main.name,810,462,232,()=>void w.scenes.goto(main.id),'primary',east);
+      rooms.filter(room=>room!==main).forEach((room,i)=>button(g,w,room.name,128+i*209,460,196,()=>void w.scenes.goto(room.id),room.id==='finale'?'text':'secondary',west));
+      button(g,w,'toDock',555,462,145,()=>void w.scenes.goto('title'),'text',west);
+      homeActions=[...rooms.filter(room=>room!==main).map((room,i)=>({id:room.id,x:128+i*209,width:196,layer:west})),
+        {id:'title',x:555,width:145,layer:west},{id:main.id,x:810,width:232,layer:east}];
       homeIndex=homeActions.length-1;
       homeFocus=plate(g,0,499,1,3,gold);
       homeFocus.visible=false;
@@ -355,7 +368,7 @@ export function registerScreens(w:Wing) {
       if(left||right){
         homeIndex=(homeIndex+homeActions.length+(left?-1:1))%homeActions.length;
         const room=homeActions[homeIndex];
-        homeFocus.x=room.x-room.width/2;homeFocus.scaleX=room.width;homeFocus.visible=true;
+        homeFocus.x=room.layer.x+room.x-room.width/2;homeFocus.scaleX=room.width;homeFocus.visible=true;
       }
       if(tourReady()&&artReady(g)){tourDeadline=Infinity;void w.scenes.goto(homeTarget()==='prepare' && demoBlueprint(state)?'workbench':homeTarget());}
       else if(g.keys.pressed('enter','pad:a'))void w.scenes.goto(homeActions[homeIndex].id);
@@ -374,7 +387,7 @@ export function registerScreens(w:Wing) {
       const gun=content.weapons.find(gun=>gun.id===state.selectedWeaponId)??content.weapons[0];
       await prepareArt(g,[art(w,'bg-home'),art(w,gun.cardArt),...stock.map(it=>art(w,lootKind(it.id).cardArt))]);
       backcloth(g,w);header(g,w,'dispatch','toCargo');supplyIndex=0;
-      plate(g,493,64,419,76,0x152d30,.96);
+      board(g,493,64,419,76);
       label(g,district[w.language],510,70,18,mint);
       label(g,gun[w.language],510,102,22,paper);
       void pic(g,art(w,gun.cardArt),825,105,146,48);
@@ -383,21 +396,21 @@ export function registerScreens(w:Wing) {
         refreshSupplies=()=>{
           if(list)g.remove(list);list=group(g);
           const it=stock[supplyIndex],n=state.loadout.filter(o=>o.kind===it.id).length;
-          plate(g,35,155,435,245,0x152d30,.96,list);
+          board(g,35,155,435,245,list);
           label(g,w.text('loadout'),53,164,22,gold,list);
-          void pic(g,art(w,lootKind(it.id).cardArt),101,251,77,77,list);
-          label(g,it[w.language],164,215,23,paper,list,true);
-          label(g,w.text('stockLine',{n:state.warehouse[it.id],k:n}),164,257,18,muted,list);
-          button(g,w,'next',106,350,118,()=>changeSupply(1),'text',list,undefined,stock.length===1?w.text('onlyStockKind'):'');
-          button(g,w,'unstow',239,350,120,()=>editSupply(false),'secondary',list,undefined,n?'':w.text('nothingStowed'));
+          void pic(g,art(w,lootKind(it.id).cardArt),105,254,92,92,list);
+          label(g,it[w.language],168,215,25,paper,list,true);
+          figures(g,168,272,18,list).set(numbers(w.text('stockLine',{n:state.warehouse[it.id],k:n}),mint));
+          button(g,w,'next',100,350,108,()=>changeSupply(1),'text',list,undefined,stock.length===1?w.text('onlyStockKind'):'');
+          button(g,w,'unstow',236,350,144,()=>editSupply(false),'secondary',list,undefined,n?'':w.text('nothingStowed'));
           const blocked=stagingDenial(state,it.id);
-          button(g,w,'stow',380,350,126,()=>editSupply(true),'secondary',list,undefined,blocked?w.text(blocked):'');
-          plate(g,493,146,419,254,0x152d30,.96,list);
-          label(g,w.text('bagPlan',{n:kilos(cargoWeight(state.loadout)),max:gear.capacity/1000}),518,159,20,mint,list);
-          grid(g,520,190,50,list,gear.cols,gear.rows);
-          for(const obj of state.loadout){const x=521+obj.col*50,y=191+obj.row*50;
-            plate(g,x,y,obj.w*50-5,obj.h*50-5,0x435a50,1,list);
-            void cargoPic(g,w,obj,x+obj.w*25,y+obj.h*25,Math.min(75,Math.max(obj.w,obj.h)*45,Math.min(obj.w,obj.h)*50-6),list);
+          button(g,w,'stow',388,350,130,()=>editSupply(true),'secondary',list,undefined,blocked?w.text(blocked):'');
+          board(g,493,146,419,254,list);
+          figures(g,518,170,20,list).set(lit(w,'bagPlan',kilos(cargoWeight(state.loadout)),mint,{max:gear.capacity/1000}));
+          grid(g,520,193,50,list,gear.cols,gear.rows);
+          for(const obj of state.loadout){
+            const width=obj.w*50-3,height=obj.h*50-3,card=cargoCard(g,w,obj,width,height,obj.kind===it.id?'chosen':'packed',list);
+            card.x=520+obj.col*50+width/2;card.y=193+obj.row*50+height/2;
           }
         };
         changeSupply=dir=>{supplyIndex=(supplyIndex+dir+stock.length)%stock.length;refreshSupplies();};
@@ -431,15 +444,15 @@ export function registerScreens(w:Wing) {
     clearBench();g.timeScale=1;clockAge=0;installing=false;windowLamps=[];
     closeClock=()=>{clearBench();firstChime=false;comeHome(w);};
     if(restored){
-      void pic(g,art(w,'bg-ending'),480,270,960,540);
-      const panel=group(g);
+      const {layer:harbour}=scenery(g,art(w,'bg-ending'));
+      const west=corner(g,'left','middle'),panel=group(g,west);
       plate(g,23,18,411,92,0x102327,.90,panel);
       seal(g,57,61,panel);
       label(g,w.text('chimeRestored'),85,36,w.language==='zh'?38:31,paper,panel,true);
 
       for(const map of content.maps){
         if(!map.clockWindow)continue;
-        const frame=map.clockWindow,x=frame.label,lamp=group(g);
+        const frame=map.clockWindow,x=frame.label,lamp=group(g,harbour);
         const tagY=w.language==='en' && windowLamps.length%2?267:235;
         for(let pane=0;pane<3;pane++){
           const xx=frame.x+(pane-1)*5;
@@ -451,23 +464,25 @@ export function registerScreens(w:Wing) {
         label(g,map[w.language],x,tagY+6,18,paper,lamp,false,'center');
         lamp.alpha=firstChime?0:1;windowLamps.push(lamp);
       }
-      pendulum=group(g);pendulum.x=778;pendulum.y=279;
+      pendulum=group(g,harbour);pendulum.x=778;pendulum.y=279;
       plate(g,-2,0,4,37,brass,1,pendulum);
       void pic(g,art(w,lootKind('heart').cardArt),0,53,54,54,pendulum);
-      plate(g,23,303,527,112,0x102327,.94);
-      label(g,w.text('clockRunning'),38,315,20,gold);
-      label(g,w.text('totalCargo',{n:kilos(state.totalRecoveredGrams)}),38,352,20,paper);
-      label(g,w.text('lastCargo',{n:kilos(state.lastRecoveredGrams)}),38,383,18,muted);
+      board(g,23,300,527,118,west);
+      label(g,w.text('clockRunning'),40,312,20,gold,west);
+      figures(g,40,360,21,west).set(lit(w,'totalCargo',kilos(state.totalRecoveredGrams),gold,{},paper));
+      label(g,w.text('lastCargo',{n:kilos(state.lastRecoveredGrams)}),40,383,18,muted,west);
       playScore(g,w,'restored');
     }else{
       playScore(g,w,'home');bench=drawClockBench(g,w);bench(false,0);
-      shade(g,575);header(g,w,'homeRegistry','pendulum');
-      line(g,34,173,390);
-      label(g,w.text(ready?'heartReady':'clockPlan'),35,191,21,gold);
-      label(g,w.text(ready?'fitOneHeart':'clockNote'),35,231,18,paper);
-      plate(g,36,297,290,114,brass,.70);
-      void pic(g,art(w,'bg-ending'),181,354,286,110,g.ui,'cover');
-      if(ready)void pic(g,art(w,lootKind('heart').cardArt),385,349,84,84);
+      shade(g,575);
+      const west=corner(g,'left','middle');
+      header(g,w,'homeRegistry','pendulum',west);
+      line(g,34,173,390,west);
+      label(g,w.text(ready?'heartReady':'clockPlan'),35,191,21,gold,west);
+      label(g,w.text(ready?'fitOneHeart':'clockNote'),35,231,18,paper,west);
+      plate(g,36,297,290,114,brass,.70,west);
+      void pic(g,art(w,'bg-ending'),181,354,286,110,west,'cover');
+      if(ready)void pic(g,art(w,lootKind('heart').cardArt),385,349,84,84,west);
     }
     clockAction=()=>{
       if(installing)return;
@@ -481,8 +496,8 @@ export function registerScreens(w:Wing) {
       if(restored && w.autoplay)resumeSession(w);
       clearBench();firstChime=false;void w.scenes.goto(restored?'prepare':'home');
     };
-    button(g,w,ready?'fitHeart':restored?'sailAgain':'toHome',807,461,228,clockAction,'primary');
-    if(ready||restored)button(g,w,'toHome',151,461,200,closeClock,'text');
+    button(g,w,ready?'fitHeart':restored?'sailAgain':'toHome',807,461,228,clockAction,'primary',corner(g,'right','middle'));
+    if(ready||restored)button(g,w,'toHome',151,461,200,closeClock,'text',corner(g,'left','middle'));
     beginVisit(restored?560:180);
   },update(dt,g){
     if(installing){

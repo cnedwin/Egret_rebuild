@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/games/last-fogbell/src/edges.ts",
+      "originRole": "First-party groups that keep the panels and sticks at the edges of the window of the Last Fogbell template. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/softGear.ts",
+      "originRole": "First-party hood, scarf, straps and cloth materials of the salvager of the Last Fogbell template. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/softGearCut.ts",
+      "originRole": "First-party cut of the soft gear of the salvager of the Last Fogbell template. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/softGearMesh.ts",
+      "originRole": "First-party meshes of the soft gear, written by tests/soft-gear-mesh.mjs from the cut of the Last Fogbell template. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/softLight.ts",
+      "originRole": "First-party halos, pools and reflections of light of the Last Fogbell template. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/last-fogbell/tests/soft-gear-mesh.mjs",
+      "originRole": "First-party tool that shapes and writes the meshes of the soft gear of the Last Fogbell template. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/last-fogbell/tests/soft-gear.test.ts",
+      "originRole": "First-party test that the kept meshes belong to the cut of the Last Fogbell template. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "changes/template-last-fogbell.json",
+      "originRole": "First-party bilingual changelog entry for the Last Fogbell template. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

@@ -2,6 +2,7 @@ import { boardingPass } from './boarding-pass.ts';
 import type { PlayButton, ViewDescription, ViewPart, ViewPanel } from '@egret/3d';
 import { type Game, type Wing, art, pic } from './paper.ts';
 import { ticketTheme } from './theme.ts';
+import { onWindow, shift } from '../edges.ts';
 
 const { palette, font, height, radius } = ticketTheme;
 
@@ -76,6 +77,15 @@ export function styleShellViews(g:Game){
 // screen actions and fit their touch targets. Continue uses the same resume callback as the front.
 export const frontRowY=460;
 
+/** Wing places its own keys on the design. These follow the corner of the window that `side` and `rim` name. */
+function follow(g:Game,node:{x:number;y:number;readonly isDisposed:boolean},side:'left'|'right',rim:'top'|'bottom'){
+  const {x,y}=node;
+  onWindow(()=>{
+    if(node.isDisposed)return;
+    const at=shift(g,side,rim);
+    node.x=x+at.x;node.y=y+at.y;
+  });
+}
 export function fitShellButtons(g:Game,w:Wing,resumeTitle:()=>void){
   const title=w.scenes.current==='title';
   const footer:PlayButton[]=[];
@@ -88,6 +98,7 @@ export function fitShellButtons(g:Game,w:Wing,resumeTitle:()=>void){
       node.scaleX=node.scaleY=height.secondary/48;
       node.label.visible=false;
       void pic(g,art(w,'hud-pause'),0,0,28,28,node as unknown as Game['ui']);
+      follow(g,node,'right','top');
     }
   }
   const saved=footer.length===3;
@@ -96,7 +107,9 @@ export function fitShellButtons(g:Game,w:Wing,resumeTitle:()=>void){
     if(main){
       const words=node.label.text;
       g.remove(node);
-      boardingPass(w.ui.button(words,{x:800,y:462,width:246,height:height.primary,size:font.body,role:'primary'},resumeTitle));
+      const pass=w.ui.button(words,{x:800,y:462,width:246,height:height.primary,size:font.body,role:'primary'},resumeTitle);
+      boardingPass(pass);
+      follow(g,pass.sprite,'right','bottom');
       return;
     }
     const bounds=node.getBounds();
@@ -113,5 +126,6 @@ export function fitShellButtons(g:Game,w:Wing,resumeTitle:()=>void){
     for(const x of [-1,1])for(const y of [-1,1]){
       p.beginFill(0xffc374,.8).drawCircle(x*(width/2-6),y*(h/2-6),1.2).endFill();
     }
+    follow(g,node,'left','bottom');
   });
 }

@@ -18,6 +18,9 @@ export function freeDistance(x:number,z:number,dx:number,dz:number,walls:readonl
   return distance;
 }
 const tau=Math.PI*2;
+/** Light and fog throw no shadow. A mesh does unless it is told not to, and the clear patches of a bank of fog would then
+ * stand on the deck as bright discs. */
+export function shadowless<T extends Mesh3D>(mesh:T){mesh.castShadow=mesh.receiveShadow=false;return mesh;}
 function mistTexture(){
   const width=96,height=64,data=new Uint8Array(width*height*4);
   function hash(x:number,y:number){const n=Math.sin(x*127.1+y*311.7)*43758.5453;return n-Math.floor(n);}
@@ -27,7 +30,8 @@ function mistTexture(){
     const turn=noise(u*3+.7,v*3+4)*2;
     const fold=noise(u*6+turn,v*4-turn)*.58+noise(u*14+turn,v*9+turn)*.29+noise(u*29,v*18)*.13;
     const k=(j*width+i)*4;data[k]=data[k+1]=data[k+2]=255;
-    data[k+3]=Math.round(255*Math.min(1,edge*2.8)*Math.max(0,(fold-.21)*1.24));
+    // Thins out all the way from the middle, so that a bank of fog has no rim on the boards.
+    data[k+3]=Math.round(255*edge*edge*(3-2*edge)*Math.max(0,(fold-.17)*1.5));
   }
   return new Texture3D({width,height,data});
 }
@@ -71,7 +75,7 @@ export function dockWeather(game:Play3DGame,walls:readonly Bulkhead[],distance:n
   }
   const geom=createGeometry3D({positions,colors,indices});
   const beamMat=createUnlitMaterial3D({vertexColors:true,blending:'additive',side:'double',depthWrite:false,opacity:.52,fog:false});
-  const beam=new Mesh3D(geom,beamMat);beam.frustumCulled=false;beam.renderOrder=2;game.scene.addChild(beam);
+  const beam=shadowless(new Mesh3D(geom,beamMat));beam.frustumCulled=false;beam.renderOrder=2;game.scene.addChild(beam);
   const coords=geom.getAttribute('position')!;coords.dynamic=true;
   // A shallow bank of fog covers deck seams beyond the lamp even without volumetric post-processing.
   // The inner edge follows the lamp aperture. Interpolated texture alpha leaves the near footing clear.
@@ -95,16 +99,16 @@ export function dockWeather(game:Play3DGame,walls:readonly Bulkhead[],distance:n
   }).filter(ray=>ray.feather>0);
   const ramp=new Texture3D({width:2,height:1,data:new Uint8Array([255,255,255,0,255,255,255,255])},{wrapS:'clamp',wrapT:'clamp',mipmaps:false});
   const veilInk=createUnlitMaterial3D({map:ramp,color:0x1b3a5d,opacity:.68,alphaMode:'blend',side:'double',depthWrite:false,fog:false});
-  const veil=new Mesh3D(veilGeo,veilInk);veil.renderOrder=-1;game.scene.addChild(veil);
+  const veil=shadowless(new Mesh3D(veilGeo,veilInk));veil.renderOrder=-1;game.scene.addChild(veil);
   const bank=title?undefined:streetFogBank(game.app.quality==='low');
-  if(bank){veil.visible=false;game.scene.addChild(bank.mesh);}
+  if(bank){veil.visible=false;game.scene.addChild(shadowless(bank.mesh));}
   const ends=new Array<number>(count);
   const smokeTex=mistTexture(),quad=createQuadGeometry3D(),curlGeo=curledMist();
   const pairs=game.app.quality==='low'?5:8;
   const clouds=Array.from({length:pairs*2+9},(_,index)=>{
     const warm=index<pairs*2;
     const mat=createUnlitMaterial3D({color:warm?0xe9c285:0x94b7b1,map:smokeTex,side:'double',depthWrite:false,blending:'additive',opacity:warm?.23:.12});
-    const node=new Mesh3D(warm?curlGeo:quad,mat);node.renderOrder=3;game.scene.addChild(node);return {node,mat};
+    const node=shadowless(new Mesh3D(warm?curlGeo:quad,mat));node.renderOrder=3;game.scene.addChild(node);return {node,mat};
   });
   const births=Array.from({length:pairs*2},()=>({at:-1,x:0,z:0,angle:0,d:0,sweep:0,side:1,seed:0,roll:0}));
   let lastAngle=0,lastTime=-1,lastPair=-1;
@@ -180,9 +184,16 @@ export function dockWeather(game:Play3DGame,walls:readonly Bulkhead[],distance:n
   return {update,dispose(){bank?.dispose();for(const {node,mat} of clouds){node.removeFromParent();mat.dispose();}veil.removeFromParent();veilGeo.dispose();veilInk.dispose();ramp.dispose();beam.removeFromParent();light.removeFromParent();fog.removeFromParent();fog.dispose();beamMat.dispose();geom.dispose();quad.dispose();curlGeo.dispose();smokeTex.dispose();}};
 }
 
-/** 水平软边光斑保留甲板接缝与钉头的可读性。只用于灯下、选中和登舱提示。 */
+/** 水平软边光斑保留甲板接缝与钉头的可读性，由中心到边缘平滑变暗。只用于脚边、眼灯、选中和登舱提示。 */
 export function poolGeometry(){
-  const vertices=[0,0,0],colors=[1,1,1],indices:number[]=[];
-  for(let i=0;i<=32;i++){const a=i/32*tau;vertices.push(Math.sin(a),0,Math.cos(a));colors.push(0,0,0);if(i>0)indices.push(0,i,i+1);}
+  const vertices:number[]=[],colors:number[]=[],indices:number[]=[];
+  const rings=[0,.16,.3,.44,.58,.72,.86,1],turns=32;
+  rings.forEach((r,row)=>{
+    const level=(1-r*r)**2;
+    for(let i=0;i<=turns;i++){
+      const a=i/turns*tau;vertices.push(Math.sin(a)*r,0,Math.cos(a)*r);colors.push(level,level,level);
+      if(row&&i){const k=row*(turns+1)+i;indices.push(k-turns-2,k-1,k,k-turns-2,k,k-turns-1);}
+    }
+  });
   return createGeometry3D({positions:vertices,colors,indices});
 }
