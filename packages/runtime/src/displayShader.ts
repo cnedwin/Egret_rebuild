@@ -48,6 +48,8 @@ export interface ShaderPort2D {
    * disposed: the object is then drawn as if it had none. `upright` matters for an Egret 5 source alone.
    */
   program(drawing: 'direct' | 'offscreen', upright: boolean): SharedShader2D | undefined;
+  /** Whether there is no program because its source is still being read: there may be one in a later frame. */
+  readonly reading: boolean;
   /** Whether a filter of its own may colour one picture directly with the same result as on the picture of a group. */
   readonly simple: boolean;
   /** Writes `rowVectors` vectors with the values of the owner. */
