@@ -1,4 +1,4 @@
-import type { PlayGame, PlayText, Sprite } from '@egret/2d';
+import { createSkinUi, type PlayGame, type PlayText, type Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { adjacent } from '../board.ts';
 import { aimWater, chargeMove, readClear, readSwap, swapDest, waterPlans } from '../battle-preview.ts';
@@ -13,11 +13,19 @@ import { generationCue, lastGateCue } from '../light-cue.ts';
 import { FiveLights } from './five-lights.ts';
 import { journeySlot, savedJourney } from '../stage.ts';
 import { bondHint, castReadout, elementName, factors, generationHint, hitTotal, markName, shortage } from './card-readout.ts';
-import { confirmingJourney, lanternTheme } from './interface.ts';
+import { confirmingJourney, lanternTheme, lettering } from './interface.ts';
 import { MatchFlow } from './match-flow.ts';
 import { handSlot, paidAt, turnHand } from './relay.ts';
 import { nightWatch } from './night-watch.ts';
-import { BoardView, Gallery, brass, battleLayout, titleLayout, cellAt, cellPoint, energyWell, ink, neighbor, paper, wellX } from './board-view.ts';
+import { BoardView, Gallery, brass, battleLayout, titleLayout, cellAt, cellPoint, energyWell, ink, neighbor, paper, wellX, type Backdrop } from './board-view.ts';
+import { followStand } from './arrange.ts';
+import { behindWindows, sceneEffect } from './depth.ts';
+import { duelPlaces, drawnStand, type DuelPlaces, type Stand } from './stand.ts';
+import { surround } from './surround.ts';
+import { Gauge } from './gauge.ts';
+import { rim, sayAmount } from './lights.ts';
+import { tint } from './tinted-words.ts';
+import { fine } from './pen.ts';
 
 export type ArenaAction = { type: 'swap'; a: number; b: number } | { type: 'play'; index: number; targets?: number[] } | { type: 'end' };
 type Focus = 'board' | 'hand' | 'controls';
@@ -53,9 +61,15 @@ class Arena {
   private flow: MatchFlow;
   private cover?: ReturnType<typeof nightWatch>;
   private labels: Record<string, PlayText> = {};
-  private hpBars: Sprite[] = [];
-  private previewBars: Sprite[] = [];
-  private intentPanel!: Sprite;
+  private gauges: Gauge[] = [];
+  private stand: Stand = drawnStand;
+  private duel: DuelPlaces = duelPlaces(drawnStand);
+  /** The wells and the hand, in the coordinates of the board. */
+  private deck: Sprite;
+  private words: ReturnType<typeof createSkinUi>;
+  private detail!: ReturnType<ReturnType<typeof createSkinUi>['label']>;
+  private detail2!: ReturnType<ReturnType<typeof createSkinUi>['label']>;
+  private placeFrame: (() => void)[] = [];
   private intents: IntentCard[] = [];
   private resolvingIntent: IntentCard | null = null;
   private feeMarker!: Sprite;
@@ -98,23 +112,28 @@ class Arena {
     const previous = title && !w.autoplay ? savedJourney(w) : null;
     this.saved = previous ?? null;
     this.art = new Gallery(g, w);
-    g.rect(225, 400, 450, 800, ink);
-    const landscape = g.sprite();
     const stage=stageAt(state.stageIndex), foe=actorAt('foe',state.stageIndex);
-    this.art.picture(landscape, stage.backdrop, 225, 77, 450, 154,'cover');
-    const figures=g.sprite(undefined,landscape);
-    figures.y=-3;
-    this.actors = makeActors(g, w, this.art, actorAt('player').slot, foe.slot, getName(foe,w,'foe'),stage,figures);
-    this.board = new BoardView(g, this.art, state.board, title ? titleLayout : battleLayout);
-    this.flow = new MatchFlow(g, title ? titleLayout : battleLayout);
+    const base = g.rect(225, 400, 450, 800, ink);
+    const beside = surround(g, this.art, stage.backdrop);
+    // The camera owns this layer: it leans in on the duel and leaves the hand and the board still.
+    const landscape = g.sprite();
+    const backdrop = this.art.backdrop(landscape, stage.backdrop, {width:1400,height:228});
+    const dusk = g.sprite(undefined, landscape);
+    this.actors = makeActors(g, w, this.art, actorAt('player').slot, foe.slot, getName(foe,w,'foe'),stage,
+      g.sprite(undefined,landscape));
+    const field = g.sprite();
+    this.board = new BoardView(g, this.art, state.board, field, title ? titleLayout : battleLayout);
     this.ui = g.sprite(undefined, g.ui);
+    this.words = createSkinUi(g, {locale: w.language==='en' ? 'en' : 'zh-CN'});
+    this.deck = g.sprite(undefined, this.ui);
     this.drawFrame();
     this.ribbons = g.sprite(undefined, this.ui);
-    this.handLayer = g.sprite(undefined, this.ui);
+    this.handLayer = g.sprite(undefined, this.deck);
     this.lights=new FiveLights(g,this.art,landscape);
+    this.flow = new MatchFlow(g, title ? titleLayout : battleLayout, this.art);
     if(isFinalStage(state.stageIndex)) this.art.preload([stage.victoryBackdrop]);
     if (title && !w.autoplay && w.asset('keeper-night')) {
-      this.ui.visible=false;
+      this.ui.visible=field.visible=landscape.visible=false;
       this.cover=nightWatch(g,w,this.art,!!this.saved,()=>{
         if(!this.cover || this.busy) return;
         const guide=openingGuide();
@@ -122,12 +141,32 @@ class Arena {
         const cover=this.cover;
         this.cover=undefined;
         g.remove(cover.layer);
-        this.ui.visible=true;
+        this.ui.visible=field.visible=landscape.visible=true;
         this.action({type:'swap',a:guide.a,b:guide.b});
       },()=>this.begin(),()=>this.activateControl(0));
     }
     this.openingLabels=[];
-    this.render();
+    behindWindows({layers:[g.world,this.ui]});
+    followStand(stand=>{
+      this.stand=stand;
+      const duel=this.duel=duelPlaces(stand), {x,y,width,height}=stand.screen;
+      Object.assign(base,{x:x+width/2,y:y+height/2,width:width+4,height:height+4});
+      beside(stand,duel.bottom);
+      // The scenery starts under the status bar and spans the whole window, however wide it is.
+      const sky=stand.top+26;
+      backdrop.place({x,y:sky,width,height:duel.bottom+2-sky},.5,.55);
+      dusk.graphics.clear().beginLinearGradientFill(0,duel.top,0,duel.bottom,[
+        {offset:0,color:ink,alpha:.62},{offset:.26,color:ink,alpha:0},
+        {offset:.6,color:ink,alpha:.05},{offset:1,color:ink,alpha:.82}]).drawRect(x,sky,width,duel.bottom+2-sky).endFill();
+      field.y=this.deck.y=stand.drop;
+      this.actors.place(duel);
+      this.flow.stand(duel,stand.drop);
+      this.lights.stand(stand);
+      for(const place of this.placeFrame) place();
+      this.cover?.arrange(stand);
+      this.hudStamp=this.buttonStamp='';
+      this.render();
+    });
     this.openingReady=Promise.allSettled(this.openingLabels.map(label=>label.ready));
     this.openingLabels=undefined;
     this.art.preload([...cards.map(card => card.slot), bondRules.origin.slot, bondRules.chain.slot]);
@@ -154,82 +193,136 @@ class Arena {
   }
   get busy() { return this.scenePending || this.sequence.length > 0 || this.timeLeft > 0; }
   private caption(words: string, x: number, y: number, size: number, color = paper,
-    align: 'left' | 'center' | 'right' = 'left', layer = this.ui, bold = false) {
+    align: 'left' | 'center' | 'right' = 'left', layer = this.ui, bold = false, stroke = 0) {
     const label=this.g.text(words, { x, y, size:Math.max(lanternTheme.font.caption,size), color, align, layer, bold, baseline: 'middle',
-      fontFamily: this.w.language === 'en' ? 'Georgia' : 'Microsoft YaHei' });
+      ...lettering(words,this.w.language),
+      ...(stroke ? {stroke, strokeColor: 0x02121b} : {}) });
     this.openingLabels?.push(label);
     return label;
   }
+  /** Words on the scenery and the bars keep an outline: it is what makes them readable where the picture is bright. */
+  private outlined(words: string, size: number, color = paper, align: 'left' | 'center' | 'right' = 'left', layer = this.ui) {
+    return this.caption(words,0,0,size,color,align,layer,true,rim(size));
+  }
+  /** A long English name stands in two rows. In one it would be squeezed to half its width. */
+  private headline(words: string, limit: number, layer: Sprite) {
+    const cut=words.length>11 ? words.lastIndexOf(' ') : -1;
+    const rows=cut<0 ? [words] : [words.slice(0,cut),words.slice(cut+1)];
+    rows.forEach((part,i)=>{
+      const label=this.outlined(part,cut<0 ? 22 : 16,paper,'left',layer);
+      label.x=12;
+      label.y=cut<0 ? 20 : 12+17*i;
+      this.fit(label,limit);
+    });
+  }
+  /** Makes the frame once. What `placeFrame` holds puts each part where the present window wants it. */
   private drawFrame() {
-    const {g, w, ui} = this;
+    const {g, w, ui, deck} = this;
     const {font,palette}=lanternTheme;
-    const headlineY=20;
-    g.rect(225,headlineY,450,headlineY*2,palette.surface,ui);
-    const gate=getName(stageAt(state.stageIndex),w,'gate');
-    const heading=this.caption(gate,12,headlineY,22,paper,'left',ui,true);
-    this.fit(heading,77);
-    this.labels.turn=this.caption('',378,20,16,paper,'right');
-    this.labels.turn.visible=true;
+    const bar=g.sprite(undefined,ui);
+    this.headline(getName(stageAt(state.stageIndex),w,'gate'),77,bar);
+    this.labels.turn=this.caption('',386,20,16,paper,'right',bar);
+    this.labels.allowance=this.caption('',157,20,16,brass,'left',bar,true);
     const count=stageCount(), spacing=Math.min(18,60/count);
     for(let i=0;i<count;i++) {
-      const lamp=this.art.picture(ui,'icon-lamp',119+(i-(count-1)/2)*spacing,20,13,19);
-      lamp.visible=true;
+      const lamp=this.art.picture(bar,'icon-lamp',119+(i-(count-1)/2)*spacing,20,15,22);
       lamp.alpha=i<state.gatesCleared?1:i===state.stageIndex?.67:.22;
       this.lamps.push(lamp);
     }
+    this.placeFrame.push(()=>{
+      const {screen,top}=this.stand;
+      bar.y=top;
+      bar.graphics.clear().beginFill(palette.surface,.97).drawRect(screen.x,screen.y-top,screen.width,40+top-screen.y).endFill()
+        .lineStyle(1,brass,.5).moveTo(screen.x,40).lineTo(screen.x+screen.width,40);
+    });
+
     const combat=g.sprite(undefined,ui);
-    combat.visible=true;
-    this.intentPanel=g.sprite(undefined,combat);
-    this.intentPanel.graphics.beginFill(0x041922,.94).drawRoundRect(112,41,226,96,11).endFill()
-      .lineStyle(1,0xeecc82,.55).drawRoundRect(112,41,226,96,11)
-      .lineStyle(1,0xeecc82,.24).moveTo(120,65).lineTo(330,65).moveTo(120,112).lineTo(330,112);
-    this.caption(w.text('intent'),122,53,16,brass,'left',combat,true);
-    this.labels.foeImprint=this.caption('',328,53,16,paper,'right');
+    const panel=g.sprite(fine(),combat);
+    const promise=this.caption(w.text('intent'),122,0,16,brass,'left',combat,true);
+    this.labels.foeImprint=this.caption('',328,0,16,paper,'right',combat);
     for(let i=0;i<2;i++) {
-      const y=77+i*22;
-      this.labels['intent'+i]=this.caption('',122,y,16,paper,'left',combat,true);
-      this.labels['intentFee'+i]=this.caption('',218,y,16,paper,'center',combat);
-      this.labels['intentWhy'+i]=this.caption('',328,y,16,paper,'right',combat);
+      this.labels['intent'+i]=this.caption('',122,0,17,paper,'left',combat,true);
+      this.labels['intentFee'+i]=this.caption('',218,0,16,paper,'center',combat);
+      this.labels['intentWhy'+i]=this.caption('',328,0,17,0xffb59c,'right',combat,true);
     }
+    const wells=g.sprite(undefined,combat);
+    this.placeFrame.push(()=>{
+      const {panel:at,wells:row}=this.duel, {open}=this.stand, y=at.y;
+      const upper=y+24+3*open, lower=y+71+9*open;
+      panel.graphics.clear().beginFill(0x041922,.93).drawRoundRect(at.x,y,at.width,at.height,11).endFill()
+        .lineStyle(1.2,0xeecc82,.6).drawRoundRect(at.x,y,at.width,at.height,11)
+        .lineStyle(1,0xeecc82,.24).moveTo(at.x+8,upper).lineTo(at.x+at.width-8,upper)
+        .moveTo(at.x+8,lower).lineTo(at.x+at.width-8,lower);
+      promise.y=this.labels.foeImprint.y=y+12+2*open;
+      for(let i=0;i<2;i++) for(const name of ['intent','intentFee','intentWhy'])
+        this.labels[name+i].y=y+36+22*i+open*(6+2*i);
+      wells.y=row;
+    });
+
     for(const [i,side] of (['player','foe'] as const).entries()) {
-      const x=i?343:6, who=state[side];
-      const plate=g.rect(x+50,115,102,41,palette.surface,combat); plate.alpha=.96;
-      this.fit(this.caption(getName(actorAt(side,state.stageIndex),w,side)+' · '+elementName(w,who.affinity),
-        x+50,104,16,paper,'center',combat,true),99);
-      this.labels[side+'Hp']=this.caption('',x+50,123,16,paper,'center',combat);
-      g.rect(x+50,135,98,4,0x493d37,combat);
-      const bar=g.sprite(gr=>gr.beginFill(i?0xff6855:0x6cf5c5).drawRect(0,-2,98,4).endFill(),combat);
-      bar.x=x+1; bar.y=135; this.hpBars.push(bar);
-      const loss=g.sprite(gr=>gr.beginFill(0xffdb86).drawRect(0,-2,98,4).endFill(),combat);
-      loss.y=135; loss.visible=false; this.previewBars.push(loss);
-      this.badges[side]=statusKeys.map((key,j)=>{
-        const badge=g.sprite(gr=>gr.beginFill(palette.surface,.94).drawRoundRect(-15,-10,32,20,4).endFill(),combat);
-        badge.x=x+16+j*33; badge.y=84;
-        this.art.picture(badge,'icon-'+key,-6,0,16,16);
-        this.labels[side+key]=this.caption('',8,0,16,paper,'center',badge,true);
+      const x=i?394:56, who=state[side], row=elementRules[who.affinity];
+      const plate=g.sprite(fine(),combat);
+      plate.x=x;
+      const name=this.outlined(getName(actorAt(side,state.stageIndex),w,side),16,paper,'left',plate);
+      // English names are long: the element is its bead there, which the board teaches, and the name has the room.
+      const english=w.language==='en';
+      const element=english ? this.art.bead(plate,who.affinity,39,0,18,18)
+        : this.outlined(elementName(w,who.affinity),16,row.color,'right',plate);
+      name.x=-47;
+      if(!english) element.x=48;
+      this.fit(name,english?74:72);
+      const gauge=new Gauge(g,plate,94,i ? {high:0xff9c86,low:0xe0432f} : {high:0x9dffdf,low:0x1fb488});
+      this.gauges.push(gauge);
+      const hp=this.labels[side+'Hp']=this.outlined('',17,0xffffff,'center',plate);
+      const badges=this.badges[side]=statusKeys.map((key,j)=>{
+        const badge=g.sprite(fine(gr=>gr.beginFill(palette.surface,.94).drawRoundRect(-16,-11,34,22,6).endFill()
+          .lineStyle(1,brass,.5).drawRoundRect(-16,-11,34,22,6)),plate);
+        badge.x=-35+j*36;
+        this.art.picture(badge,'icon-'+key,-7,0,17,17);
+        this.labels[side+key]=this.outlined('',16,paper,'center',badge);
+        this.labels[side+key].x=8;
         return badge;
       });
+      this.placeFrame.push(()=>{
+        const {plate:at}=this.duel, {open}=this.stand, w=at.width, thick=17+5*open;
+        plate.y=at.y;
+        plate.graphics.clear().beginLinearGradientFill(0,0,0,at.height,[
+          {offset:0,color:palette.surface,alpha:.78},{offset:.5,color:palette.surface,alpha:.95}
+        ]).drawRoundRect(-w/2,0,w,at.height,9).endFill()
+          .lineStyle(1.4,row.color,.75).drawRoundRect(-w/2,0,w,at.height,9);
+        name.y=element.y=10+4*open;
+        gauge.resize(thick);
+        gauge.node.y=hp.y=at.height-4-thick/2;
+        for(const badge of badges) badge.y=-13;
+      });
     }
-    g.rect(225,151,450,28,0x092f39,ui);
+
+    g.rect(225,151,450,28,0x092f39,deck);
     for(let i=0;i<5;i++) {
       for(const foe of [false,true]) {
-        const at=energyWell(i,foe);
-        this.art.bead(foe?combat:ui,i,at.x-7,at.y,foe?16:20,foe?16:20);
-        this.labels[(foe?'foeE':'e')+i]=this.caption('',at.x+4,at.y,16,paper,'left',foe?combat:ui,true);
+        const at=energyWell(i,foe,0), layer=foe?wells:deck;
+        this.art.bead(layer,i,at.x-7,at.y,foe?17:21,foe?17:21);
+        this.labels[(foe?'foeE':'e')+i]=this.caption('',at.x+4,at.y,foe?16:17,paper,'left',layer,true);
       }
     }
-    this.feeMarker=g.sprite(gr=>gr.lineStyle(1.4,paper).drawRoundRect(-19,-11,40,22,6),ui);
+    this.feeMarker=g.sprite(fine(gr=>gr.lineStyle(1.6,0xffe09a).drawRoundRect(-19,-12,40,24,7)),deck);
     this.feeMarker.y=151;
-    this.labels.imprint=this.caption('',247,151,16,brass);
-    this.labels.reserve=this.caption('',436,151,16,paper,'right');
-    for(let i=0;i<6;i++) this.pipLights.push(g.rect(342+i*9,151,6,5,brass,ui));
-    this.labels.allowance=this.caption('',157,20,16,brass);
-    g.sprite(gr=>gr.beginLinearGradientFill(0,668,0,800,[
-      {offset:0,color:0x103e49,alpha:1},{offset:1,color:0x03141d,alpha:1}
-    ]).drawRect(0,668,450,132).endFill(),ui);
-    this.labels.detail=this.caption('',225,685,font.body,paper,'center',ui,true);
-    this.labels.detail2=this.caption('',225,709,16,brass,'center');
+    this.labels.imprint=this.caption('',247,151,16,brass,'left',deck);
+    this.labels.reserve=this.caption('',436,151,16,paper,'right',deck);
+    for(let i=0;i<6;i++) this.pipLights.push(g.rect(342+i*9,151,6,6,brass,deck));
+
+    const foot=g.sprite(undefined,ui);
+    this.detail=this.words.label({in:foot,size:font.body,bold:true,color:paper});
+    this.detail2=this.words.label({in:foot,size:16,color:brass});
+    this.placeFrame.push(()=>{
+      const {screen,drop}=this.stand, y=668+drop;
+      foot.graphics.clear().beginLinearGradientFill(0,y,0,screen.y+screen.height,[
+        {offset:0,color:0x103e49,alpha:1},{offset:1,color:0x03141d,alpha:1}
+      ]).drawRect(0,y,450,screen.y+screen.height-y).endFill();
+    });
   }
+  /** The height below the board that the drawn print does not have. */
+  private get spare() {return this.stand.foot-this.stand.drop-800;}
   showNotice(words: string, duration = 1.25) {
     this.notice = words;
     this.noticeEnds = this.t + duration;
@@ -340,16 +433,12 @@ class Arena {
       this.clearSwapHints();
     }
     this.labels.turn.text = w.text('turn', {n: state.turn});
-    this.labels.playerHp.text = (vitals.player.block ? '◇' + vitals.player.block + '   ' : '') + vitals.player.hp + '/' + state.player.maxHp;
-    this.labels.foeHp.text = vitals.foe.hp + '/' + state.foe.maxHp + (vitals.foe.block ? '   ◇' + vitals.foe.block : '');
+    this.labels.playerHp.text = (vitals.player.block ? '◇' + vitals.player.block + '  ' : '') + vitals.player.hp + '/' + state.player.maxHp;
+    this.labels.foeHp.text = vitals.foe.hp + '/' + state.foe.maxHp + (vitals.foe.block ? '  ◇' + vitals.foe.block : '');
     (['player','foe'] as const).forEach((s,i) => {
-      const hp=vitals[s].hp/state[s].maxHp;
-      const bar=this.hpBars[i];
-      if(bar.scaleX!==hp) {
-        if(this.g.reducedMotion) bar.scaleX=hp;
-        else this.g.tween(bar).to({scaleX:hp},.15,'quadOut');
-      }
-      this.previewBars[i].visible=false;
+      this.fit(this.labels[s+'Hp'],90);
+      this.gauges[i].moveTo(vitals[s].hp/state[s].maxHp);
+      this.gauges[i].promise();
       statusKeys.forEach((key,j) => {
         this.badges[s]![j].visible = vitals[s][key] > 0;
         this.labels[s+key].text = vitals[s][key];
@@ -393,8 +482,8 @@ class Arena {
     const guidedMetal=!selected && active==='player' && side.turnTag==='shield' && side.castsLeft>0;
     this.feeMarker.visible=!!p || teachingElement!==undefined || guidedMetal;
     if(this.feeMarker.visible) this.feeMarker.x=wellX(selected?.elem ?? teachingElement ?? 2);
-    this.fit(this.labels.allowance,139);
-    this.fit(this.labels.turn,75);
+    this.fit(this.labels.allowance,150);
+    this.fit(this.labels.turn,78);
     const boardInfo=this.readBoard(from,to);
     if(boardInfo) [top,bottom]=boardInfo;
     else if(this.title && this.saved) top='';
@@ -443,12 +532,17 @@ class Arena {
       }
       if(!this.busy && !bottom) bottom=this.lastGain;
     }
-    this.labels.detail.y=showSwapHints?684:bottom?685:696;
-    this.labels.detail.text=showSwapHints?[top,bottom].filter(Boolean).join(' · '):top;
-    this.labels.detail2.text=showSwapHints?'':bottom;
-    this.fit(this.labels.detail,414);
-    this.fit(this.labels.detail2,414);
+    const foot=668+this.stand.drop, spare=this.spare;
+    this.say(this.detail,showSwapHints?[top,bottom].filter(Boolean).join(' · '):top,
+      foot+(showSwapHints?16:bottom?17:28)+spare*.24);
+    this.say(this.detail2,showSwapHints?'':bottom,foot+41+spare*.4);
     this.drawButtons();
+  }
+  /** One line under the board: amounts in gold, elements in their colours, drawn narrower where it would not fit. */
+  private say(line:Arena['detail'],words:string,middle:number) {
+    line.set({text:tint(words)});
+    const width=Math.min(418,line.width);
+    line.place({x:225-width/2,y:middle-line.height/2,anchor:[0,0],scale:[line.width?width/line.width:1,1]});
   }
   refreshControls() { this.buttonStamp=''; this.drawButtons(); }
   private drawButtons() {
@@ -475,7 +569,7 @@ class Arena {
         controls.push({id:0,key,primary:true,why:selected && !this.charge?this.castReason():undefined});
       }
     }
-    const buttonY=this.swapHints ? 725 : 758;
+    const buttonY=this.stand.foot-(this.swapHints ? 75 : 42);
     const funding=this.charge && state.player.hand[this.selectedCard];
     const chargeLabel=funding ? (w.language==='en'?'Swap · ':'换珠 · ')+elementName(w,cardOf(funding)!.elem)+' +'+this.charge!.gain : '';
     const stamp=JSON.stringify([controls,buttonY,chargeLabel,this.busy,this.keyFocus && this.focus==='controls'?this.focusButton:-1]);
@@ -495,7 +589,7 @@ class Arena {
         ()=>{if(!this.busy && !w.pause.paused && !g.asking) this.activateControl(control.id);});
       this.buttons.push(button);
       if(this.keyFocus && this.focus==='controls' && this.focusButton===control.id) {
-        g.sprite(gr=>gr.lineStyle(2,paper).drawRoundRect(x-width/2+5,buttonY-21,width-10,42,5),this.ribbons);
+        g.sprite(fine(gr=>gr.lineStyle(2,paper).drawRoundRect(x-width/2+5,buttonY-21,width-10,42,5)),this.ribbons);
       }
     }
   }
@@ -524,22 +618,27 @@ class Arena {
     this.newlyFunded=-1;
     this.handTiles=[];
     g.remove(this.handLayer);
-    this.handLayer = g.sprite(undefined, this.ui);
+    this.handLayer = g.sprite(undefined, this.deck);
     this.handLayer.y=168;
     if (state.active === 'foe' || ids.length === 0) {
 
       for (let slot=0;slot<this.intents.length;slot++) {
         const entry=this.intents[slot], c=entry && cardOf(entry.id);
         if(!c) continue;
-        const x = 18+slot*211, width=this.intents.length===1 ? 414 : 202;
-        const panel = g.sprite(p=>p.beginFill(entry.paid?0x382e27:0x242528).drawRoundRect(0,0,width,59,5).endFill()
-          .lineStyle(entry.paid?1.6:1,entry.paid?elementRules[c.elem].color:0x705a42).drawRoundRect(0,0,width,59,5),this.handLayer);
+        const x = 18+slot*211, width=this.intents.length===1 ? 414 : 202, color=elementRules[c.elem].color;
+        const panel = g.sprite(fine(p=>p.beginLinearGradientFill(0,0,0,62,[
+          {offset:0,color:entry.paid?0x4a3320:0x12303b,alpha:1},{offset:1,color:entry.paid?0x24180f:0x081a22,alpha:1}
+        ]).drawRoundRect(0,0,width,62,9).endFill()
+          .lineStyle(entry.paid?2.2:1.2,entry.paid?color:0x6d7f80).drawRoundRect(0,0,width,62,9)),this.handLayer);
         panel.x=x; panel.y=5;
-        this.art.picture(panel,c.slot,32,29,49,44);
-        this.fit(this.caption(getName(c,w,'intent'),61,12,14,elementRules[c.elem].color,'left',panel,true),width-69);
-        const fee=this.costText(c,entry.preview,entry.available,entry.paid,true);
-        this.fit(this.caption(fee,61,29,12,elementRules[c.elem].color,'left',panel),width-69);
-        this.fit(this.caption(this.intentEffect(c,entry,true),61,46,12,paper,'left',panel),width-69);
+        this.art.picture(panel,c.slot,33,31,54,52,'cover');
+        const title=this.outlined(getName(c,w,'intent'),18,color,'left',panel);
+        title.x=68; title.y=18;
+        this.fit(title,entry.paid?58:66);
+        this.fit(this.caption(this.costText(c,entry.preview,entry.available,entry.paid,true),width-9,18,16,color,'right',panel),
+          width-(entry.paid?140:148));
+        this.words.label({in:panel,x:68,y:34,size:17,bold:true,color:paper,
+          text:tint(this.intentEffect(c,entry,true)),maxWidth:width-76,maxLines:1});
       }
       return;
     }
@@ -554,7 +653,7 @@ class Arena {
       const color=elementRules[c.elem].color;
       const spark=ready && id==='spark' && c.elem===0;
       const border=active?0xffe09a:ready?color:0x466577;
-      const tile=g.sprite(gr=>{
+      const tile=g.sprite(fine(gr=>{
         if(spark) {
           // Lacquer under the print, with two brass petals folded around the foot.
           gr.beginLinearGradientFill(0,29,0,70,[
@@ -570,12 +669,14 @@ class Arena {
         } else gr.beginFill(chosen?0xffdf9b:ready?0x0d3340:0x0b222e).drawRoundRect(-cw/2,0,cw,70,7).endFill();
         gr.lineStyle(active?2.5:1.2,border).drawRoundRect(-cw/2,0,cw,70,7);
         if(active) gr.lineStyle(0).beginFill(border).moveTo(-6,70).lineTo(6,70).lineTo(0,75).lineTo(-6,70).endFill();
-      },this.handLayer);
+      }),this.handLayer);
       tile.x=x; tile.y=0;
+      // One filter, on the card in hand only. Without filters the gold print and its border still say which one it is.
+      if(chosen) sceneEffect(tile,{glow:{color:0xffc45a,alpha:g.reducedMotion?.6:.95,blur:9,strength:1.5}});
       this.handTiles[i]=tile;
       if(i===funded)this.flow.fund(c.elem,paidAt(ids.length,i),tile);
       if(taught && !g.reducedMotion) {
-        const crest=g.sprite(p=>p.lineStyle(2.4,0xfff2b1).drawRoundRect(-cw/2,0,cw,70,6),tile);
+        const crest=g.sprite(fine(p=>p.lineStyle(2.4,0xfff2b1).drawRoundRect(-cw/2,0,cw,70,6)),tile);
         g.tween(crest).to({scaleX:1.08,scaleY:1.04,alpha:0},.38,'quadOut');
       }
       const estimate=c.hits && p ? '↗ '+p.damage : cardPips(c,w);
@@ -587,27 +688,27 @@ class Arena {
       this.art.picture(tile,c.slot,0,17,cw-5,29,'cover').alpha=ready?1:.44;
       const marked=p?.chain || p?.sameOrigin;
       const left=-cw/2+4;
-      g.sprite(gr=>gr.beginFill(marked?0x523b17:0x031720,.96).drawRoundRect(left,4,36,22,6).endFill()
-        .lineStyle(marked?2:1,color).drawRoundRect(left,4,36,22,6),tile);
+      g.sprite(fine(gr=>gr.beginFill(marked?0x523b17:0x031720,.96).drawRoundRect(left,4,36,22,6).endFill()
+        .lineStyle(marked?2:1,color).drawRoundRect(left,4,36,22,6)),tile);
       this.art.bead(tile,c.elem,left+10,15,17,17);
       const last=state.player.lastElement;
       const inherits=ready && last!=null && elementRules[last]?.generates===c.elem;
       if(i===this.fundedPreview || inherits || active){
-        const edge=g.sprite(gr=>{
+        const edge=g.sprite(fine(gr=>{
           gr.lineStyle(1.6,0xffdfa0).moveTo(-3,9).lineTo(-3,4).lineTo(2,0).lineTo(11,0)
             .moveTo(26,24).lineTo(34,24).lineTo(39,19).lineTo(39,13);
           if(inherits)gr.lineStyle(0).beginFill(elementRules[last!].color)
             .moveTo(5,26).lineTo(15,22).lineTo(25,26).lineTo(15,29).lineTo(5,26).endFill();
-        },tile);
+        }),tile);
         edge.x=left;edge.y=3;
       }
       this.fit(this.caption(String(cost),left+26,15,16,marked?brass:paper,'center',tile,true),16);
       if(row.tempHand[i]) {
-        g.sprite(gr=>gr.beginFill(ink,.93).drawCircle(cw/2-11,12,8).endFill()
-          .lineStyle(1.8,0xffdb89).drawCircle(cw/2-11,12,5),tile);
+        g.sprite(fine(gr=>gr.beginFill(ink,.93).drawCircle(cw/2-11,12,8).endFill()
+          .lineStyle(1.8,0xffdb89).drawCircle(cw/2-11,12,5)),tile);
       } else if(marked || chosen) {
         const x=cw/2-12;
-        g.sprite(gr=>gr.beginFill(ink,.95).drawRoundRect(x-10,4,20,21,4).endFill(),tile);
+        g.sprite(fine(gr=>gr.beginFill(ink,.95).drawRoundRect(x-10,4,20,21,4).endFill()),tile);
         this.fit(this.caption(w.language==='en'?markName(w,c.elem)[0]:markName(w,c.elem),x,14,16,color,'center',tile,true),17);
       }
       const fg=chosen?ink:ready?paper:0xc2ced1;
@@ -620,12 +721,7 @@ class Arena {
     });
   }
   private showLoss(i:0|1,after:number) {
-    const bar=this.hpBars[i],loss=this.previewBars[i];
-    const end=after/(i?state.foe:state.player).maxHp;
-    loss.visible=bar.scaleX>end;
-    if(!loss.visible)return;
-    loss.x=bar.x+98*end;
-    loss.scaleX=bar.scaleX-end;
+    this.gauges[i].promise(after/(i?state.foe:state.player).maxHp);
   }
   private render() {
     this.updateHud();
@@ -679,10 +775,12 @@ class Arena {
     const row = this.row(actor);
     const n = Math.max(1,row.hand.length);
     const handX = 225 + Math.min(88,420/n)*(n-1)/2;
-    const dest = actor==='foe' ? {x:reserve?294:225,y:reserve?52:93} :
+    // Places are the deck's own. The foe's hand is up in the duel, which moves by itself.
+    const row0 = this.duel.panel.y-this.stand.drop;
+    const dest = actor==='foe' ? {x:reserve?294:225,y:row0+(reserve?12:54)} :
       reserve ? {x:421,y:151} : {x:handX,y:202};
     if(this.g.reducedMotion) { cue(this.g,'drop'); return; }
-    const leaf = this.art.picture(this.ui,card.slot,x,y,44,49);
+    const leaf = this.art.picture(this.deck,card.slot,x,y,44,49);
     leaf.rotation = -14;
     this.g.tween(leaf).to({x:(x+dest.x)/2,y:Math.min(y,dest.y)-22,rotation:3},.15,'quadOut')
       .to({...dest,scaleX:.67,scaleY:.67,rotation:0},.17,'quadOut');
@@ -748,18 +846,20 @@ class Arena {
       if(result.reshuffled) {cue(g,'shuffle');this.showNotice(w.text('reshuffle'));}
     });
   }
-  private effect(kind: string, side: Side, value: number, elem: number, linkedHit=false) {
+  private effect(kind: string, side: Side, value: number, elem: number, linkedHit=false, overcomes=false) {
     const {g,w} = this;
-    const x = side==='foe'?388:59;
+    const duel=this.duel, at=side==='foe'?duel.foe:duel.hero, size=at.size/.67;
     const v = this.pendingVitals?.[side];
-    const popup = (text: string,color: number,y=140,size=17) =>
-      w.juice.popup(x,y,text,{color,size,rise:17});
+    // Amounts stand in front of the portrait and rise into the open sky. The hardest hit is written largest.
+    const chest={x:Math.max(50,Math.min(400,at.x)),y:duel.plate.y-15*size};
+    const popup = (text: string,color: number,row=0,scale=19) =>
+      sayAmount(g,this.flow.host,text,chest.x,chest.y-row*24-this.stand.drop,{color,size:scale*(.9+.1*size)});
     switch(kind) {
       case 'retaliate':
         if(this.pendingVitals) this.pendingVitals[opposite(side)].counter=0;
         this.actors.act(opposite(side),'attack');
         cue(g,'counter');
-        popup(w.text('counter')+' '+value,elementRules[1].color,107);
+        popup(w.text('counter')+' '+value,elementRules[1].color,1);
         break;
       case 'damage':
         if(v) v.hp-=value;
@@ -770,15 +870,14 @@ class Arena {
           this.lamps.forEach(lamp=>{lamp.alpha=1;});
         }
         if(!linkedHit) cue(g,'hit');
-        if(!finale)this.flow.contact(side,elem,false);
+        if(!finale)this.flow.contact(side,elem,false,value);
         if(!g.reducedMotion && !linkedHit && !finale) {
           g.shake(value>=6?4:2,.13);
           if(value>=6) g.hitStop(value>=10?.05:.025);
         }
-        // A small fire hit fits above the tongs, clear of the changing HP readout.
-        if(side==='foe' && elem===0 && !linkedHit && value<10){
-          w.juice.popup(365,60,'−'+value,{color:paper,size:23,rise:11});
-        } else popup('−'+value,linkedHit && !g.reducedMotion?0xffe09b:paper,134,linkedHit && !g.reducedMotion?39:23);
+        // A linked hit is written in gold and half as large again.
+        sayAmount(g,this.flow.host,'−'+value,chest.x,chest.y-this.stand.drop,{color:linkedHit||overcomes?0xffd75e:0xfff1e0,
+          size:(24+Math.min(12,value)*.9+(linkedHit?10:0))*(.85+.15*size),light:elementRules[elem].color});
         w.emitEvent('hit',w.text('damage')+' '+value);
         break;
       case 'absorb':
@@ -787,10 +886,10 @@ class Arena {
         cue(g,kind==='pierce'?'break':'guard');
         if(kind==='absorb') this.actors.act(side,'guard');
         this.flow.contact(side,elem,kind==='absorb');
-        popup(w.text(kind==='pierce'?'armorBreak':'shield')+' −'+value,elementRules[2].color,148);
+        popup(w.text(kind==='pierce'?'armorBreak':'shield')+' −'+value,elementRules[2].color);
         break;
       case 'critical':
-        popup(w.text('critical')+' ×'+value,elementRules[1].color,106);
+        popup(w.text('critical')+' ×'+value,elementRules[1].color,1,24);
         break;
       case 'block':
       case 'counter':
@@ -803,12 +902,12 @@ class Arena {
         break;
       case 'heal':
         if(v) v.hp+=value;
-        cue(g,'grow'); popup('+'+value,elementRules[4].color,124,23);
-        if(!g.reducedMotion) g.burst(x,134,{color:elementRules[4].color,count:7,size:2,life:.35});
+        cue(g,'grow'); popup('+'+value,elementRules[4].color,0,26);
+        if(!g.reducedMotion) g.burst(chest.x,chest.y,{color:elementRules[4].color,count:9,size:2.4,life:.42});
         break;
       case 'reduce':
         if(v) v.chill=0;
-        cue(g,'shift'); popup(w.text('chill')+' −'+value,elementRules[3].color,108);
+        cue(g,'shift'); popup(w.text('chill')+' −'+value,elementRules[3].color,1);
         break;
     }
   }
@@ -824,7 +923,7 @@ class Arena {
     const scoring=new Set(plans.filter(plan=>plan.cells.length).flatMap(plan=>plan.group));
     this.board.waterChoices(choices,mode.picked,scoring);
   }
-  private showLink(actor:Side, p:CardPreview, generationFrom:number|null) {
+  private showLink(actor:Side, elem:number, p:CardPreview, generationFrom:number|null) {
     const w=this.w, g=this.g;
     const bonded = p.sameOrigin || p.chain;
     const light=generationCue(generationFrom,g.reducedMotion);
@@ -834,13 +933,15 @@ class Arena {
       w.emitEvent('milestone',w.text('generating'));
     }
     if (!bonded && !p.generating && !p.overcoming) return;
-    const x = actor==='player' ? 104 : 346;
     if (bonded && !g.reducedMotion && light?.kind!=='glow') {
-      const seal=this.art.picture(this.ui,p.chain?bondRules.chain.slot:bondRules.origin.slot,x,117,30,30);
-      g.tween(seal).to({y:94,scaleX:1.18,scaleY:1.18},.21,'quadOut').to({alpha:0},.37,'quadOut');
+      const at=actor==='player' ? this.duel.hero : this.duel.foe, x=at.x+(actor==='player'?50:-44), y=this.duel.plate.y+20;
+      const seal=this.art.picture(this.ui,p.chain?bondRules.chain.slot:bondRules.origin.slot,x,y,34,34);
+      g.tween(seal).to({y:y-28,scaleX:1.18,scaleY:1.18},.21,'quadOut').to({alpha:0},.37,'quadOut');
       g.after(.64,()=>{if(!seal.isDisposed) g.remove(seal);});
-      g.burst(x,117,{color:brass,count:8,size:2,life:.26});
+      g.burst(x,y,{color:brass,count:8,size:2,life:.26});
     }
+    // The rings of a generation fill the screen themselves; the weaker element is only knocked aside.
+    if (p.overcoming && !light) this.flow.overcome(elem,state[opposite(actor)].affinity,w.text('overcoming')+' ×1.25');
     if(generationFrom===null) cue(g,'link');
     this.showNotice(factors(w,p),bonded?1.6:1.1);
   }
@@ -900,7 +1001,7 @@ class Arena {
     const next=before.reserve.shift();
     if(next) {
       before.hand.push(next);before.tempHand.push(true);
-      this.flyCard(next,actor,actor==='foe'?294:425,actor==='foe'?52:148,false);
+      this.flyCard(next,actor,actor==='foe'?294:425,actor==='foe'?this.duel.panel.y-this.stand.drop+12:148,false);
     }
     if(actor==='player') {
       const paid=result.preview.cost, remaining=before.energy[card.elem];
@@ -923,10 +1024,10 @@ class Arena {
     }
     this.timeLeft=.14;
     if(result.generationFrom!==null || result.preview.overcoming || result.preview.chain || result.preview.sameOrigin) {
-      this.enqueue(.12,()=>this.showLink(actor,result.preview,result.generationFrom));
+      this.enqueue(.12,()=>this.showLink(actor,card.elem,result.preview,result.generationFrom));
     } else this.timeLeft=.25;
     const hand=actor==='player' && !g.reducedMotion && !(w.autoplay && g.timeScale>=8) && this.handTiles[index]
-      ? {fold:turnHand(this.handTiles,index,before.hand.length),wick:this.actors.wick} : undefined;
+      ? {fold:turnHand(this.handTiles,index,before.hand.length),wick:()=>this.actors.wick(this.flow.host)} : undefined;
     this.flow.cast(actor,card.elem,fee,card.kind==='attack',this.timeLeft===.14 ? .26 : .25,hand);
     for(const item of result.effects) {
       if(item.kind==='shift') {
@@ -935,7 +1036,8 @@ class Arena {
       } else {
         const beat=item.kind==='damage' ? .39 : item.kind==='critical' ? .14 : item.kind==='pierce' ? .20 : .13;
         this.enqueue(beat,
-          ()=>this.effect(item.kind,item.side,item.value,card.elem,result.preview.generating && item.side!==actor));
+          ()=>this.effect(item.kind,item.side,item.value,card.elem,result.preview.generating && item.side!==actor,
+            result.preview.overcoming && item.side!==actor));
       }
     }
     if(actor==='foe') {
@@ -1076,7 +1178,7 @@ class Arena {
   private pointer() {
     const p=this.g.pointer;
     const layout=this.title ? titleLayout : battleLayout;
-    const i=cellAt(p.x,p.y,layout);
+    const i=cellAt(p.x,p.y-this.stand.drop,layout);
     if(p.pressed) {
       this.keyFocus=false;
       this.cancelDrag();
@@ -1125,7 +1227,7 @@ class Arena {
       }
       return;
     }
-    if(k.pressed('Tab','pad:rb')) {
+    if(k.pressed('Tab','pad:r1')) {
       this.keyFocus=true;
       this.focus=this.targetMode ? this.focus==='board'?'controls':'board' :
         this.focus==='board'?'hand':this.focus==='hand'?'controls':'board';

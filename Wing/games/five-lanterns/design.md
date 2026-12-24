@@ -33,16 +33,16 @@ The finished game drives a 450×800 2D stage with Egret Engine 7's `wingPlay` an
 | `stages` | 3 | Furnace Bridge, Tile Gate, Moonless Ferry; each row is one crossing, giving in order the opening board, assigned opening hand, backdrop and homecoming picture, gatekeeper, camera anchors, music, entrance voice and subtitle, and reward. A win on the last row sails home; wins on the others lead to a card pick. Every row fills in a reward reference, so the original last gate can give a reward once a gate is appended. |
 | `bonds` | 2 | Blade and Ward records the own-element discount for Ward→Blade; Chain records Tide→Flame and the first-hit bonus damage after a second fall. Card faces print the matching emblems directly. |
 | `rewards` | 2 | After Furnace Bridge "Flare / Mountain / Springtide", after Tile Gate "Split Cast / Sluice / Flare". Before picking, the full card face, own-element cost and number of same-school cards in this run's deck are shown. |
-| `strings` | 82 | Title and menus 10, battle status and resources 19, actions and endings 11, teaching and resolution 16, focus and receipts 8, dialogue subtitles 8, plus 10 selection and disabled hints. Bond names are localized with the bond rows. |
+| `strings` | 83 | Title and menus 10, battle status and resources 19, actions and endings 12, teaching and resolution 16, focus and receipts 8, dialogue subtitles 8, plus 10 selection and disabled hints. Bond names are localized with the bond rows. |
 | `credits` | 4 | Designed, written, drawn and composed by the AI of the Egret Wing studio (OpenAI Codex). Creators can change this to their own name. The engine is Egret Engine 7 · Wing. |
 
-The 82 interface strings are delivered under the following row keys; characters, places, card names and rule descriptions are kept separately in Chinese and English columns on each content row. Variable numbers and names are always interpolated, and switching languages redraws open card faces and battle reports.
+The 83 interface strings are delivered under the following row keys; characters, places, card names and rule descriptions are kept separately in Chinese and English columns on each content row. Variable numbers and names are always interpolated, and switching languages redraws open card faces and battle reports.
 
 | Purpose | String row keys |
 | --- | --- |
 | Title and menus | title, subtitle, start, continue, settings, credits, saveQuit, back, restart, playAgain |
 | Battle status and resources | gate, turn, player, foe, hp, shield, growth, counter, chill, swaps, casts, hand, intent, waiting, paid, boardTarget, cost, foeSide, playerSide |
-| Actions and endings | endTurn, play, choose, resultButton, reward, won, lost, record, best, clears, deck |
+| Actions and endings | endTurn, play, choose, resultButton, reward, won, lost, record, best, clears, deck, closeDeck |
 | Teaching and resolution | hintSwap, hintEnd, missing, invalid, reshuffle, drop, reserve, generating, overcoming, critical, armorBreak, hintMove, hintCastNow, hintConfirmNow, hintPassNow, touchSwap |
 | Focus and receipts | focusBoard, targetOne, targetPair, cancel, gifted, damage, noTarget, rested |
 | Selection and disabled hints | selectReward, selectCard, castsUsed, resolving, restartAsk, pickBead, pushEmber, swapArrow, pickSwap, swapNeighbor |
@@ -83,7 +83,7 @@ Slide the fire bead beneath the lantern upward, tap it and then the earth bead a
 
 **Battle.** (0,0) is at the top left. The top shows the gate name, turn and lamp count, and the top right is left for pause. The portraits on both sides sit close to their own health and statuses, and the middle reveals the foe's two moves, their costs and effects, and the foe's energy. Below come, in order, your own energy and imprint, the single row of cards in hand, and the bead board. The title and battle share an eight-by-eight bead board with its top-left corner at (5,230) and 55 per cell, whose bottom edge is at 670; the instructions and buttons have the area below to themselves. After a card is picked, missing colors, generation / bond and expected damage are marked at once, and while water beads are being targeted the explanation takes only the upper half of the screen. While dragging a bead, a hollow outline marks where it will land. The first-battle tutorial reads the board, hand, costs and remaining actions in front of the player. After pushing the fire bead up, the player sees fire credited from 1 to 4 and Spark marked with 3 fire; after a different move or ending the turn first, it points, based on the new board, to a payable card or a legal swap. When the gatekeeper swaps, the player also sees the beads fly to the matching cost corner on the opponent's side.
 
-**Reward.** After the lamps at the first two places are lit, the scene dims, and three cards are stacked vertically in the lower middle within reach of one hand. Each of the three rows has an illustration, cost, effect and the number of same-school cards already owned. Tap / press the arrow keys to switch the preview, and tap "Take" or press Enter to confirm. The new card flies into the deck, the healing is shown, and then the game moves on to the next place. Returning to a save where no pick was made still shows the original three cards.
+**Reward.** After the lamps at the first two places are lit, the scene dims, and three cards are stacked vertically in the lower middle within reach of one hand. Each of the three rows has an illustration, cost, effect and the number of same-school cards already owned. Tap / press the arrow keys to switch the preview, and tap "Take" or press Enter to confirm. The new card flies into the deck, the healing is shown, *Run deck* opens the whole deck, and then the game moves on to the next place. Returning to a save where no pick was made still shows the original three cards.
 
 **Ending.** The third lamp lights, the ferry sails home following the line of lamps, and the remaining health, the two legacy cards picked and the best lamp count ever are shown. On defeat, the embers of the wick at that gate go out, and at Moonless Ferry the tide before the boat still rises and falls, or stays still with reduced shaking on; the screen shows this gate's enemy, the last fatal resolution and the number of lamps lit. Both "Play again" and "Title" can be used, and each win or loss is recorded once. The clear count of the old single Furnace Bridge battle is still kept in the old run records.
 
@@ -91,16 +91,16 @@ Slide the fire bead beneath the lantern upward, tap it and then the earth bead a
 
 ## Interface
 
-The gold light of the furnace lamp marks the action that moves the current screen forward. Rice-paper color is used for body text, and the five colors still stand for beads, energy and schools. Font sizes, heights and corner radii are measured on the 450×800 stage.
+The gold light of the furnace lamp marks the action that moves the current screen forward. Rice-paper color is used for body text, and the five colors still stand for beads, energy and schools. Font sizes, heights and corner radii are measured on the 450×800 stage. A taller screen gives its extra height to the duel and the buttons; a wider one shows the blurred gate on both sides.
 
 | Token | Color and size |
 | --- | --- |
-| Primary / text on it | Furnace-lamp gold #FFC675 / charred ink #291C16 |
-| Secondary / text on it | Furnace-iron brown #38332F / rice paper #F1DFC0 |
+| Primary / text on it | Furnace-lamp gold #FFC557 / charred ink #481F11 |
+| Secondary / text on it | Night-water teal #134854 / rice paper #FFEFC7 |
 | Warning / text on it | Cinnabar #993D2E / warm white #FFEFDA |
-| Background / text on it / caption | Indigo ink #17191C / rice paper #F1DFC0 / old bronze #C99B61 |
+| Background / text on it / caption | Indigo ink #061D29 / rice paper #FFEFC7 / old bronze #F1C780 |
 | Display / title / body / caption | 34 / 26 / 19 / 16 |
-| Corner radius, button height | Radius 6; primary button 64, secondary and text buttons 56 |
+| Corner radius, button height | Radius 15; primary button 64, secondary and text buttons 56 |
 
 | Screen | What to see first | The one primary action | Secondary actions |
 | --- | --- | --- | --- |

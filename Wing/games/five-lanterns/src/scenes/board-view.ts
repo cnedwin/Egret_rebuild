@@ -8,11 +8,25 @@ import { lanternTheme } from './interface.ts';
 import { originalPrint } from './original-print.ts';
 import { enamel } from './lantern-ink.ts';
 import { battleLayout, cellPoint, kindle } from './relay.ts';
+import type { Box } from './stand.ts';
+import { fine } from './pen.ts';
 export { battleLayout, cellPoint, energyWell, wellX, type BoardLayout } from './relay.ts';
 
 export const ink = lanternTheme.palette.surface;
 export const paper = lanternTheme.palette.onSurface;
 export const brass = lanternTheme.palette.muted;
+
+/** A picture whose frame follows the window. */
+export interface Backdrop {
+  readonly node:Sprite;
+  /**
+   * Covers the frame with the picture, cropped about the given part of it: 0 left or top, 1 right or bottom. With
+   * `window`, only that part of the frame is drawn, as if seen through it.
+   */
+  place(frame:Box, focusX?:number, focusY?:number, window?:Box):void;
+  /** Where a point of the picture, in shares of its size, is now, and how much larger than life it is drawn. */
+  at(shareX:number, shareY:number):{x:number;y:number;scale:number};
+}
 
 /** Each scene holds one loaded source per illustration; beads borrow its texture. */
 export class Gallery {
@@ -84,13 +98,46 @@ export class Gallery {
       // Share one check with every pooled bead borrowing this scene's bitmap.
       void this.firePrint?.then(original=>{
         if(!original || node.isDisposed || this.shelf.isDisposed)return;
-        const rim=this.game.sprite(enamel,node);
+        const rim=this.game.sprite(fine(enamel),node);
         rim.touchEnabled=false;
         rim.scaleX=width/45; rim.scaleY=height/45;
       });
     }
     node.name=this.wing.language==='en' ? row.shapeEn : row.shapeZh;
     return node;
+  }
+  /** A cover picture that `place` crops anew for every frame, so one texture fills a phone and a wide window. */
+  backdrop(layer: Sprite, id: string, natural={width:900,height:1600}): Backdrop {
+    const node=this.game.sprite(undefined,layer);
+    let frame:Box={x:0,y:0,width:1,height:1}, seen=frame, focus:[number,number]=[.5,.5];
+    let item:Bitmap | undefined, size=natural;
+    const crop=()=>{
+      const scale=Math.max(frame.width/size.width,frame.height/size.height);
+      const width=Math.min(size.width,Math.round(frame.width/scale)), height=Math.min(size.height,Math.round(frame.height/scale));
+      return {scale,width,height,x:Math.round((size.width-width)*focus[0]),y:Math.round((size.height-height)*focus[1])};
+    };
+    const fit=()=>{
+      if(!item || item.isDisposed) return;
+      const {scale,x,y}=crop();
+      const left=Math.min(size.width-1,Math.round(x+(seen.x-frame.x)/scale)), top=Math.min(size.height-1,Math.round(y+(seen.y-frame.y)/scale));
+      item.sourceRect={x:left,y:top,width:Math.max(1,Math.min(size.width-left,Math.round(seen.width/scale))),
+        height:Math.max(1,Math.min(size.height-top,Math.round(seen.height/scale)))};
+      Object.assign(item,{x:seen.x,y:seen.y,width:seen.width,height:seen.height});
+    };
+    void this.source(id).then(source=>{
+      if(node.isDisposed || this.shelf.isDisposed || !source?.textureLease) return;
+      size={width:source.naturalWidth,height:source.naturalHeight};
+      item=new Bitmap(source.textureLease);
+      item.sharedMaterial=source.sharedMaterial;
+      node.addChild(item);
+      fit();
+    });
+    return {node,
+      place(next,focusX=.5,focusY=.5,window=next) {frame=next; seen=window; focus=[focusX,focusY]; fit();},
+      at(shareX,shareY) {
+        const part=crop();
+        return {x:frame.x+(shareX*size.width-part.x)*part.scale,y:frame.y+(shareY*size.height-part.y)*part.scale,scale:part.scale};
+      }};
   }
   picture(layer: Sprite, id: string, x: number, y: number, width: number, height: number, fit: 'stretch' | 'cover' = 'stretch') {
     const mount = this.game.sprite(undefined, layer);
@@ -130,12 +177,12 @@ export function neighbor(i: number, dx: number, dy: number) {
 }
 
 function bracket(game: PlayGame, layer: Sprite, color: number) {
-  return game.sprite(g => {
+  return game.sprite(fine(g => {
     g.lineStyle(2, color, 1);
     for (const x of [-1, 1]) for (const y of [-1, 1]) {
       g.moveTo(x * 11, y * 21).lineTo(x * 21, y * 21).lineTo(x * 21, y * 11);
     }
-  }, layer);
+  }), layer);
 }
 
 export class BoardView {
@@ -150,11 +197,12 @@ export class BoardView {
   private previewKey='';
   private pool: Sprite[][] = [[], [], [], [], []];
   private motions = new WeakMap<Sprite,{stop():void}>();
-  constructor(private game: PlayGame, private art: Gallery, board: number[], private layout = battleLayout) {
+  /** Everything of the board stands in `field`, so a taller phone moves one node. */
+  constructor(private game: PlayGame, private art: Gallery, board: number[], private field: Sprite, private layout = battleLayout) {
     const {x: X, y: Y, pitch: P} = layout;
-    const tray = game.sprite();
+    const tray = game.sprite(undefined, field);
     art.picture(tray, 'board-tray', 225, Y + P * 4, Math.min(450,P * 8 + 12), P * 8 + 10);
-    game.sprite(g => {
+    game.sprite(fine(g => {
       for (let row = 0; row < 8; row++) for (let col = 0; col < 8; col++) {
         g.beginFill((row + col) % 2 ? 0x174353 : 0x021524, 0.38)
           .drawRect(X + col * P, Y + row * P, P, P).endFill();
@@ -167,21 +215,21 @@ export class BoardView {
         g.moveTo(X, Y + i * P).lineTo(X + 8 * P, Y + i * P);
       }
       g.lineStyle(1.4, brass, 0.9).drawRect(X - 3, Y - 3, P * 8 + 6, P * 8 + 6);
-    }, tray);
-    this.layer = game.sprite();
+    }), tray);
+    this.layer = game.sprite(undefined, field);
     this.layer.clipRect = { x: X - 1, y: Y - 1, width: 8 * P + 2, height: 8 * P + 2 };
-    this.selection = bracket(game, game.world, 0xffd18b);
-    this.target = bracket(game, game.world, 0xfff1c7);
-    this.waterMarks = game.sprite();
-    this.path = game.sprite();
+    this.selection = bracket(game, field, 0xffd18b);
+    this.target = bracket(game, field, 0xfff1c7);
+    this.waterMarks = game.sprite(fine(), field);
+    this.path = game.sprite(fine(), field);
     this.selection.visible = this.target.visible = false;
-    this.guide = game.sprite(g => {
+    this.guide = game.sprite(fine(g => {
       g.lineStyle(1.2,0xffd18b,.7).drawRoundRect(-P/2+4,-1.5*P+4,P-8,P-8,6)
         .lineStyle(2.8,0xffdb95).drawRoundRect(-P/2+2,-P/2+2,P-4,P-4,6)
         .beginFill(0x17191c,.97).drawCircle(0,-P/2,10).endFill()
         .lineStyle(2.4,0xffe7ad).moveTo(-5,-P/2).lineTo(0,-P/2-5).lineTo(5,-P/2)
         .moveTo(0,-P/2-5).lineTo(0,-P/2+6);
-    });
+    }), field);
     this.guide.visible=false;
     this.sync(board);
   }
@@ -277,7 +325,7 @@ export class BoardView {
       this.move(bead).to({scaleX: 1.15, scaleY: 1.15}, .09, 'quadOut')
         .to({scaleX: 1, scaleY: 1}, .12, 'quadOut');
       const at = cellPoint(i, this.layout);
-      this.game.burst(at.x, at.y, {color: elementRules[3].color, count: 11, size: 2.5, speed: 68, life: .26});
+      this.game.burst(at.x, at.y+this.field.y, {color: elementRules[3].color, count: 11, size: 2.5, speed: 68, life: .26});
     }
   }
   mark(selected: number, target: number, move: {a:number;b:number}|null, t: number) {

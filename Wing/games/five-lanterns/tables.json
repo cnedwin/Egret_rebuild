@@ -1098,6 +1098,11 @@
         "en": "Run deck"
       },
       {
+        "id": "closeDeck",
+        "zh": "收起牌组",
+        "en": "Close deck"
+      },
+      {
         "id": "selectReward",
         "zh": "先选一张传承牌",
         "en": "Select a legacy first"

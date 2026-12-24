@@ -1,5 +1,5 @@
 import { sealArt } from './art-slots.ts';
-import { Bitmap, type AssetLease, type DisplayObject, type PlayGame, type Sprite, type Texture } from '@egret/2d';
+import { Bitmap, createSharedMaterial2D, type AssetLease, type DisplayObject, type PlayGame, type Sprite, type Texture } from '@egret/2d';
 import { createBitmapText, parseBitmapFont, type BitmapText } from '@egret/engine/bitmapfont';
 import { createParticleEmitter, type ParticleEmitter } from '@egret/engine/particles';
 import type { WingContext } from '@egret/wing/runtime';
@@ -9,8 +9,12 @@ import { poemFrame, scoreRecital, type RecitalBeat } from '../recital.ts';
 import { scoreTone, sfx } from '../sound.ts';
 import { text as phrase } from '../words.ts';
 import { writingCrane } from './river-crane.ts';
-import { cardOf } from './desk-art.ts';
+import { cardOf, lettering, measure, nightInk, squeeze, type Point } from './desk-art.ts';
+import { lamplit } from './ink-words.ts';
+import { lampLight, rim, sayPoints } from './lamp-light.ts';
+import { soft } from './pen.ts';
 import { paintScroll } from './poem-scroll.ts';
+import { deskPlaces, type Stand } from './stand.ts';
 
 export interface ScoreAnchor { id: string; x: number; y: number; node?: DisplayObject }
 export interface ScoreShowOptions {
@@ -23,15 +27,18 @@ export interface ScoreShowOptions {
   pattern: string;
   verse: string;
   verseId: string;
+  /** Where the desk stands. The anchors are counted from the top of its page. */
+  stand: Stand;
+  /** The rim of the inkstone on the desk top, which the ink spreads from. */
+  inkstone: Point;
   onVisibleTotal?: (total: number) => void;
   onDone: () => void;
 }
 export interface ScoreShow { update(seconds: number): void; dispose(): void }
 
+/** The painted drop in one colour, 0x082020 as amounts of light: at this size the pale points along its rim would show. */
+const wetInk = createSharedMaterial2D({ light: [.0024, .0144, .0144, 1], dark: [.0024, .0144, .0144], filter: 'linear' });
 const colors = { ink: 0x142322, paper: 0xffe4ac, gold: 0xf9bd66, fire: 0xf07535, red: 0xac3327 };
-/** The rim of the inkstone on the desk top (the `table-desk` picture's top right, beside *Forms*): the ink bloom
- * spreads from here. */
-const inkstone = { x: 431, y: 352 };
 const frames = Object.fromEntries(Array.from('0123456789+×=', (ch, i) =>
   [ch, { x: i * 48, y: 0, w: 48, h: 68, offX: 0, offY: 0, sourceW: 48, sourceH: 68 }]));
 const scoreFont = parseBitmapFont({ file: 'score-glyphs.png', frames });
@@ -57,6 +64,7 @@ export async function prepareScoreShow(game: PlayGame, wing: WingContext, layer:
   const pages = await resources(game, wing);
   if (closed() || layer.isDisposed || fallback.isDisposed) return;
   const seat = createBitmapText({font: scoreFont, pages: [pages.digits], text: String(current()), letterSpacing: -7});
+  seat.display.sharedMaterial = soft;
   function update(n: number) {
     seat.text = String(n);
     const scale = Math.min(.5, 68 / Math.max(1, seat.width));
@@ -71,42 +79,78 @@ export async function prepareScoreShow(game: PlayGame, wing: WingContext, layer:
 }
 
 export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreShowOptions): ScoreShow {
-  const { bill } = opts;
+  const { bill, stand, inkstone } = opts;
+  // A taller phone gives the ledger more height: larger numbers, and the scroll below them instead of over them.
+  const { open } = deskPlaces(stand);
+  const drop = 24 * open, scrollDrop = 128 * open;
   const recital = scoreRecital(bill, opts.priorScore, opts.target, opts.bloomMultiplier);
   const root = game.sprite(undefined, game.ui);
-  const wash = game.sprite(g => g.beginFill(0x082020, .62).drawRect(0, 0, 450, 800).endFill(), root);
+  root.y = stand.top;
+  const sky = { x: stand.screen.x, y: stand.screen.y - stand.top, width: stand.screen.width, height: stand.screen.height };
+  // 墨从砚边化开，压暗整张案面。直接画墨滴这张图，铺到满屏湿边也是匀的，也不占一帧里有限的特效数。
+  const wash = game.sprite(undefined, root);
+  wash.x = inkstone.x; wash.y = inkstone.y;
+  // As far as the farthest corner, with room for the ragged edge of the drop.
+  const reach = 1.35 * Math.hypot(Math.max(inkstone.x - sky.x, sky.x + sky.width - inkstone.x),
+    Math.max(inkstone.y - sky.y, sky.y + sky.height - inkstone.y));
   wash.visible = false;
-  // Egret 的矢量遮罩读自身 Graphics；纹理就绪后改以墨滴 alpha 的湿边揭开整张案面。
-  const inkMask = game.sprite(g => {
-    g.beginFill(0xffffff).drawCircle(0, 0, 35);
+  // Drops of plain ink stand in until the picture is there. Both are 100 units from the middle to the rim.
+  const plainInk = game.sprite(g => {
+    g.beginFill(0x082020).drawCircle(0, 0, 81);
     for (let i = 0; i < 14; i++) {
       const a = i * 2.4;
-      g.drawCircle(Math.cos(a) * 29, Math.sin(a) * 25, 10 + i % 5);
+      g.drawCircle(Math.cos(a) * 67, Math.sin(a) * 58, 23 + 2.3 * (i % 5));
     }
     g.endFill();
-  }, root);
-  inkMask.x = inkstone.x; inkMask.y = inkstone.y;
-  wash.mask = inkMask;
-  let maskBitmap: Bitmap | undefined;
+  }, wash);
   let bigText: BitmapText | undefined;
 
   const ledger = game.sprite(g => {
     // 幅心保持透色；上下牙边用错落线段勾出装裱纸口。
-    g.beginFill(0x152323, .96).moveTo(23, 112).lineTo(88, 110).lineTo(176, 113).lineTo(332, 110)
-      .lineTo(428, 113).lineTo(423, 257).lineTo(349, 258).lineTo(197, 256).lineTo(22, 260).endFill();
+    const foot = 256 + 66 * open;
+    g.beginFill(0x152323, .97).moveTo(23, 112).lineTo(88, 110).lineTo(176, 113).lineTo(332, 110)
+      .lineTo(428, 113).lineTo(423, foot + 1).lineTo(349, foot + 2).lineTo(197, foot).lineTo(22, foot + 4).endFill();
     g.lineStyle(1, 0xa68b66, .74).moveTo(30, 116).lineTo(420, 116)
-      .moveTo(30, 252).lineTo(419, 252);
+      .moveTo(30, foot - 4).lineTo(419, foot - 4);
     g.lineStyle(2, colors.gold, .58).moveTo(35, 125).lineTo(35, 119).lineTo(52, 119)
-      .moveTo(415, 244).lineTo(415, 249).lineTo(398, 249);
+      .moveTo(415, foot - 12).lineTo(415, foot - 7).lineTo(398, foot - 7);
   }, root);
-  const text = (words: string, x: number, y: number, size: number, color: number, layer = ledger) =>
-    game.text(words, { x, y, size, color, layer, align: 'center', baseline: 'middle', fontFamily: 'Georgia, "Times New Roman", serif' });
-  text(opts.pattern, 225, 134, 21, colors.paper);
-  const digits = game.sprite(undefined, ledger);
-  digits.x = 163; digits.y = 179;
+  const text = (words: string, x: number, y: number, size: number, color: number, layer = ledger, align: 'left' | 'center' = 'center') =>
+    game.text(words, { x, y, size, color, layer, align, bold: true, baseline: 'middle', fontFamily: lettering(words) });
+  const nameSize = Math.round(22 + 5 * open);
+  squeeze(text(opts.pattern, 40, 134 + 3 * open, nameSize, colors.paper, ledger, 'left'), opts.pattern, 222, nameSize, true);
+  // The total and the target slip stand on one row, which moves down as a whole.
+  const row = game.sprite(undefined, ledger);
+  row.y = drop;
+  const flare = lampLight(game, row, 0xffa23c, 92, .8);
+  flare.x = 163; flare.y = 181; flare.alpha = 0;
+  const digits = game.sprite(undefined, row);
+  digits.x = 163; digits.y = 181;
+  const motions: Array<{ stop(): void }> = [];
+  const calm = () => wing.settings.values.calm || game.reducedMotion;
   const startValue = bill.initialBase * bill.initialMultiplier;
   const fallback = text(String(startValue), 0, 0, 44, colors.gold, digits);
-  const formula = text(bill.initialBase + ' × ' + bill.initialMultiplier, 163, 226, 16, 0xe5c397);
+  // The two factors of the hand. Each has its own colour, and the one that a beat has changed jumps.
+  const factorSize = Math.round(25 + 11 * open);
+  const factors = game.sprite(undefined, ledger);
+  factors.x = 163; factors.y = 227 + 57 * open;
+  const factor = (color: number, words = '') => game.text(words, { x: 0, y: 0, size: factorSize, color, layer: factors, align: 'center',
+    baseline: 'middle', bold: true, fontFamily: lettering('0'), stroke: rim(factorSize), strokeColor: nightInk });
+  const baseFactor = factor(lamplit.base), times = factor(lamplit.sign, '×'), multiplierFactor = factor(lamplit.multiplier);
+  function writeFactors(base: number, multiplier: number): void {
+    const jump = (node: typeof times, value: number) => {
+      if (node.text === String(value)) return;
+      const first = !node.text;
+      node.text = String(value);
+      if (first || calm()) return;
+      node.scaleX = node.scaleY = 1.55;
+      motions.push(game.tween(node).to({ scaleX: 1, scaleY: 1 }, .2, 'quadOut'));
+    };
+    jump(baseFactor, base); jump(multiplierFactor, multiplier);
+    const left = measure(String(base), factorSize, true), right = measure(String(multiplier), factorSize, true), gap = factorSize * .95;
+    const from = -(left + gap + right) / 2;
+    baseFactor.x = from + left / 2; times.x = from + left + gap / 2; multiplierFactor.x = from + left + gap + right / 2;
+  }
   // A separate target slip gives the fire a physical destination and keeps
   // four- or five-digit scores clear of the target in the English layout.
   const forTarget = game.sprite(g => {
@@ -114,13 +158,15 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
       .lineTo(371, 205).lineTo(342, 207).lineTo(291, 205).endFill();
     g.lineStyle(1, 0x97633b, .8).moveTo(299, 159).lineTo(387, 159)
       .moveTo(298, 201).lineTo(388, 201);
-  }, ledger);
-  text(wing.text('target'), 343, 170, 13, 0x674528, forTarget);
-  text(String(opts.target), 343, 189, 21, 0x412f24, forTarget);
-  const status = text('', 343, 224, 15, 0xefc17f);
+  }, row);
+  text(wing.text('target'), 343, 169, 15, 0x674528, forTarget);
+  text(String(opts.target), 343, 189, 25, 0x412f24, forTarget);
+  const status = text('', 343, 220 + 52 * open, 17 + Math.round(3 * open), 0xffc67c);
   const tally = game.sprite(undefined, ledger);
-  const markGap = 15;
-  const markX = (i: number) => 225 + (i - (recital.beats.length - 1) / 2) * markGap;
+  // One mark for each beat, in the free half of the name's row.
+  tally.y = -108 + 3 * open;
+  const markGap = Math.min(15, 134 / Math.max(1, recital.beats.length - 1));
+  const markX = (i: number) => 407 - (recital.beats.length - 1 - i) * markGap;
   for (const [i, beat] of recital.beats.entries()) {
     const x = markX(i), g = tally.graphics;
     if ('kind' in beat.entry && beat.entry.kind === 'seal')
@@ -136,21 +182,22 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
   let blooming = false, bloomTime = 0;
   let burnStarted: number | undefined, verseVisibleSince: number | undefined;
   const won = recital.burnAt !== null;
-  const motions: Array<{ stop(): void }> = [];
   let lit: { node: DisplayObject; previous: DisplayObject['renderEffect'] } | undefined;
   const stamps = new Map<number, Sprite>();
   const strokes: { node: Sprite; x: number; y: number; age: number; color: number }[] = [];
-  const calm = () => wing.settings.values.calm || game.reducedMotion;
   // The fifth seal can start at x=301 with a rotated half-width of 40.
   // Mirror the perch below the target and keep even the longest branch clear.
-  const branch = writingCrane(game,ledger,413,246,opts.sealAnchors.length>=4 ? -.32 : -.4);
+  const branch = writingCrane(game,ledger,413,246+66*open,(opts.sealAnchors.length>=4 ? -.32 : -.4)-.16*open);
   const written: ReturnType<typeof cardOf>[] = [];
   // Prepare the borrowed slip art while the strings are sounding. No decode
   // or animation callback gates settlement, and a losing hand builds none of it.
+  const sayings = game.sprite(undefined, ledger);
+  const table = game.sprite(undefined, ledger);
+  table.y = scrollDrop;
   const paper = won ? game.sprite(g => {
     g.beginFill(0x102122,.95).drawRect(0,253,450,201).endFill()
       .beginFill(0xeed8ac).drawRect(23,209,404,244).endFill();
-  }, ledger) : undefined;
+  }, table) : undefined;
   if (paper) paper.visible = false;
   const scroll = paper && paintScroll(game,wing,paper,opts.verse,bill.cardIds,opts.verseId);
   let reveal: Sprite | undefined;
@@ -168,7 +215,7 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
     shown = n;
     if (bigText) {
       bigText.text = String(n);
-      const scale = Math.min(.85, 208 / Math.max(1, bigText.width));
+      const scale = Math.min(.85 + .24 * open, 218 / Math.max(1, bigText.width));
       bigText.display.scaleX = bigText.display.scaleY = scale;
       bigText.display.x = -bigText.width * scale / 2;
       bigText.display.y = -bigText.height * scale / 2;
@@ -178,11 +225,17 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
     if (disposed || root.isDisposed) return;
     // 一个 BMFont 网格复用同页不同字形；数字更新只换字串，跳动补间挂在其父节点。
     bigText = createBitmapText({ font: scoreFont, pages: [pages.digits], text: String(shown), letterSpacing: -7 });
+    bigText.display.sharedMaterial = soft;
     bigText.display.scaleX = bigText.display.scaleY = .86;
     digits.addChild(bigText.display);
     fallback.visible = false;
     setDigits(shown, displayedTotal);
-    maskBitmap = new Bitmap(pages.ink);
+    const drop = new Bitmap(pages.ink);
+    drop.sharedMaterial = wetInk;
+    drop.scaleX = drop.scaleY = 200 / drop.naturalWidth;
+    drop.x = drop.y = -100;
+    wash.addChild(drop);
+    plainInk.visible = false;
     for (const kind of ['red', 'gold', 'ink', 'ember'] as const) {
       const falling = kind === 'red' || kind === 'ink';
       const emitter = createParticleEmitter({
@@ -212,7 +265,7 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
 
   function anchor(step: ScoreStep): ScoreAnchor {
     return (step.kind === 'seal' ? opts.sealAnchors : opts.cardAnchors)
-      .find(a => a.id === (step.sealId || step.cardId)) || { x: 225, y: 401, id: '' };
+      .find(a => a.id === (step.sealId || step.cardId)) || { x: 225, y: 401 + 119 * open, id: '' };
   }
 
   function prepareStamp(beat: RecitalBeat | undefined, atIndex: number, travel: number): void {
@@ -233,7 +286,7 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
     if (blooming) return;
     blooming = true;
     wash.visible = true;
-    wash.alpha = calm() ? .32 : .78;
+    wash.alpha = calm() ? .2 : .5;
     status.text = phrase(wing, 'recital_ink');
     burst('ink', inkstone.x, inkstone.y, 13);
     sfx(game, 'bloom');
@@ -296,14 +349,21 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
       if (n && !n.isDisposed && !calm()) wing.juice.squash(n, 1.06, 1.1, .16);
     }
     const delta = step.subtotal - step.beforeBase * step.beforeMultiplier;
-    wing.juice.popup(a.x, a.y - 27, '+' + delta, { color: isSeal ? 0xffa17c : 0xffdc90, size: 20,
-      rise: calm() ? 0 : 32 });
+    // The points of a beat rise from the thing that made them, and the scroll covers what is still in the air. Their
+    // outline keeps them readable on paper and on wood.
+    sayPoints(game, sayings, '+' + delta, a.x, a.y - (isSeal ? 38 : 30), { color: isSeal ? lamplit.multiplier : lamplit.points,
+      size: Math.round((delta >= 100 ? 30 : 25) + 4 * open) });
+    if (!calm()) {
+      flare.alpha = isSeal ? 1 : .55;
+      flare.scaleX = flare.scaleY = isSeal ? 1.25 : .9;
+      motions.push(game.tween(flare).to({ alpha: 0, scaleX: 1.5, scaleY: 1.2 }, .3, 'quadOut'));
+    }
     scoreTone(game, beat.note);
     sfx(game, isSeal ? 'seal' : 'glyph');
     shownFrom = shown; shownTo = step.subtotal; roll = 0;
     digits.scaleX = digits.scaleY = calm() ? 1 : 1.15;
     motions.push(game.tween(digits).to({ scaleX: 1, scaleY: 1 }, .15, 'quadOut'));
-    formula.text = step.base + ' × ' + step.multiplier;
+    writeFactors(step.base, step.multiplier);
     if (beat.bloom) startBloom();
   }
 
@@ -316,17 +376,18 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
     setDigits(recital.finalScore, recital.finalScore);
     if (!calm()) { game.shake(3, .14); game.hitStop(.045); }
     sfx(game, 'burn');
-    if (!calm()) flame = game.sprite(undefined, ledger);
-    burst('ember', 198, 197, 13);
-    burst('gold', 343, 188, 14);
+    if (!calm()) flame = game.sprite(undefined, row);
+    burst('ember', 198, 197 + drop, 13);
+    burst('gold', 343, 188 + drop, 14);
     if (calm()) forTarget.visible = false;
     else {
       // Remove the burned fibres from the actual target face and both labels.
       // The surviving edge is torn, never a fade of the complete rectangle.
-      charMask = game.sprite(undefined, ledger);
+      charMask = game.sprite(undefined, row);
       forTarget.mask = charMask;
     }
-    formula.visible = false;
+    // On the page as drawn the scroll is laid over these; a taller one has room for both.
+    factors.visible = open > .8;
     status.visible = false;
     tally.visible = false;
     branch.root.visible = false;
@@ -338,7 +399,7 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
           .lineTo(-6,397).lineTo(0,432).lineTo(-1,452).lineTo(4,452).lineTo(3,210).endFill()
           .lineStyle(2,0xffd879,.93).moveTo(1,211).lineTo(0,247)
           .lineTo(2,310).lineTo(-2,390).lineTo(1,452);
-      },ledger);
+      },table);
       // Clip the entire folio once. A moving polygon mask intersects every painted slip,
       // mountain and feather on each tick. A narrow, independent scorch keeps the rough edge.
       paper.clipRect={x:0,y:207,width:1,height:248};
@@ -402,7 +463,7 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
     reveal.x=x;
     reveal.visible=x>23 && x<427;
     if (x - leftEdge > 10 && x < 420) {
-      burst('ember', x, 243, 3); burst('gold', x, 320, 3);
+      burst('ember', x, 243 + scrollDrop, 3); burst('gold', x, 320 + scrollDrop, 3);
       leftEdge = x;
     }
   }
@@ -414,13 +475,12 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
     releaseHighlight();
     for (const e of Object.values(emitters)) e.dispose();
     bigText?.dispose();
-    if (!wash.isDisposed) { wash.mask = null; wash.renderEffect = undefined; }
-    maskBitmap?.dispose();
     if (paper && !paper.isDisposed) paper.clipRect = undefined;
     if (charMask && !forTarget.isDisposed) forTarget.mask = null;
     if (!root.isDisposed) game.remove(root);
   }
 
+  writeFactors(bill.initialBase, bill.initialMultiplier);
   opts.onVisibleTotal?.(displayedTotal);
   if (recital.initialBloom) startBloom();
   prepareStamp(recital.beats[0], 0, (recital.beats[0]?.at ?? 0) / 1000);
@@ -442,7 +502,7 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
       const point = (v: number) => {
         const k = 1-v;
         return { x: k*k*stroke.x + 2*v*k*(stroke.x-15) + v*v*163,
-          y: k*k*stroke.y + 2*v*k*216 + v*v*187 };
+          y: k*k*stroke.y + 2*v*k*(216+drop) + v*v*(187+drop) };
       };
       const tail = Math.max(0, t - .26);
       const from = point(tail), mid = point((t+tail)/2), end = point(t);
@@ -466,14 +526,7 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
       const prev = bloomTime;
       bloomTime = calm() ? 1 : Math.min(1, bloomTime + dt / .68);
       if (prev !== bloomTime) {
-        const radius = 24 + 920 * (1 - (1 - bloomTime) ** 2);
-        if (maskBitmap) {
-          wash.mask = null;
-          inkMask.visible = false;
-          wash.renderEffect = { alphaMask: maskBitmap, maskRect: { x: inkstone.x - radius, y: inkstone.y - radius, width: 2 * radius, height: 2 * radius } };
-        } else {
-          inkMask.scaleX = inkMask.scaleY = radius / 43;
-        }
+        wash.scaleX = wash.scaleY = (24 + reach * (1 - (1 - bloomTime) ** 2)) / 100;
       }
     }
     // A beat owns at least one rendered frame. Rebase the next deadline
@@ -486,7 +539,9 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
       else {
         releaseHighlight();
         shownFrom = shown; shownTo = entry.subtotal; roll = 0;
-        formula.text = phrase(wing, 'desk_cap', {a: entry.beforeBase, b: entry.base}) + '   × ' + entry.multiplier;
+        writeFactors(entry.base, entry.multiplier);
+        sayPoints(game, ledger, phrase(wing, 'desk_cap', {a: entry.beforeBase, b: entry.base}), 163, factors.y - 24,
+          { color: lamplit.multiplier, size: 19, rise: 12, seconds: 1.1 });
       }
       const next = recital.beats[++index];
       if (next) prepareStamp(next, index, (next.at - beat.at) / 1000);

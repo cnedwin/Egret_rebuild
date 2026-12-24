@@ -3,8 +3,8 @@ export type Point={x:number;y:number};
 export interface BoardLayout { x:number; y:number; pitch:number }
 export const battleLayout={x:17,y:247,pitch:52};
 export const wellX=(element:number)=>33+44*element;
-export function energyWell(element:number,foe:boolean) {
-  return foe ? {x:148+38*element,y:125} : {x:wellX(element),y:151};
+export function energyWell(element:number,foe:boolean,foeY=125) {
+  return foe ? {x:148+38*element,y:foeY} : {x:wellX(element),y:151};
 }
 export function cellPoint(i:number,{x,y,pitch}:BoardLayout=battleLayout) {
   return {x:x+(i%8+.5)*pitch,y:y+(Math.floor(i/8)+.5)*pitch};
