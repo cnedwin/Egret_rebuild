@@ -15,22 +15,25 @@ export function createNativeTextRasterProvider(raster) {
   if(!['measureTextInk','drawText'].every(name=>typeof raster?.[name]==='function'))
     throw TypeError('Native atlas text requires the whole-run raster service');
   const plans=new WeakMap();
-  const run=(request,source)=>({
+  const run=(request,source,density)=>({
     text:request.text.slice(source.start,source.end),fontFamily:request.fontFamily,
-    size:request.fontSize*request.density,weight:request.fontWeight,italic:request.fontStyle==='italic'
+    size:request.fontSize*density,weight:request.fontWeight,italic:request.fontStyle==='italic'
   });
+  const inkOf=runs=>{
+    const metrics=raster.measureTextInk(runs);
+    if(!Array.isArray(metrics)||metrics.length!==runs.length||metrics.some(value=>!value||
+      !['width','ascent','descent','left','top','right','bottom'].every(key=>Number.isFinite(value[key]))||
+      value.width<0||value.ascent<0||value.descent<0||value.left>value.right||value.top>value.bottom))
+      throw Error('Invalid native atlas text metrics');
+    return metrics;
+  };
   return Object.freeze({
     identity:'egret-native-run-raster-v1',profile:'canvas-explicit-lines-v1',supportsStroke:true,
     async measure(request,context) {
       cancel(context.signal);
       if(request.direction!=='ltr')throw TypeError('Explicit native atlas direction must be ltr');
-      const runs=request.sourceLines.map(source=>run(request,source));
-      const metrics=raster.measureTextInk(runs);
-      if(!Array.isArray(metrics)||metrics.length!==runs.length||metrics.some(value=>!value||
-        !['width','ascent','descent','left','top','right','bottom'].every(key=>Number.isFinite(value[key]))||
-        value.width<0||value.ascent<0||value.descent<0||value.left>value.right||value.top>value.bottom))
-        throw Error('Invalid native atlas text metrics');
       const density=request.density,stroke=request.strokeWidth??0;
+      const metrics=inkOf(request.sourceLines.map(source=>run(request,source,density)));
       const lines=metrics.map(item=>{
         const hasInk=item.right>item.left&&item.bottom>item.top;
         return {advance:item.width/density,hasInk,
@@ -44,17 +47,20 @@ export function createNativeTextRasterProvider(raster) {
     },
     async rasterize(plan,context) {
       cancel(context.signal);
-      const metrics=plans.get(plan),request=plan.request,placement=plan.metrics.raster;
-      if(!metrics)throw Error('Native atlas text plan was not issued');
+      const issued=plans.get(plan),{request,metrics:{lines,raster:placement}}=plan;
+      if(!issued)throw Error('Native atlas text plan was not issued');
       if(!placement)return undefined;
+      // The density of the plan: the one that was asked for, or a lower one when the words would not fit a picture at it.
+      const {density}=placement;
+      const metrics=density===request.density?issued:inkOf(lines.map(line=>run(request,line.source,density)));
       const runs=[];
-      for(const [index,line] of plan.metrics.lines.entries()) {
+      for(const [index,line] of lines.entries()) {
         const info=metrics[index];
         if(info.width<=0||!line.inkBounds)continue;
-        runs.push({...run(request,line.source),x:-placement.pixelLeft,
-          y:line.baselineY*request.density-placement.pixelTop-info.ascent,
+        runs.push({...run(request,line.source,density),x:-placement.pixelLeft,
+          y:line.baselineY*density-placement.pixelTop-info.ascent,
           maxWidth:Math.min(4096,Math.max(1,info.width)),color:rgb(request.fillColor),
-          strokeWidth:(request.strokeWidth??0)*request.density,strokeColor:rgb(request.strokeColor??0)});
+          strokeWidth:(request.strokeWidth??0)*density,strokeColor:rgb(request.strokeColor??0)});
       }
       const image=raster.drawText(placement.width,placement.height,runs);cancel(context.signal);return image;
     },
