@@ -38,20 +38,29 @@ function shape({game,egret},draw) {
   return made;
 }
 
-/** The three codes that a player shows at a point of the stage, for a frame of rectangles and shapes that stand where they are drawn. */
-function shownAt({commands,materials,geometries},x,y) {
+/**
+ * The three codes that a player shows at a point of the stage, for a frame of rectangles, pictures of one colour, and
+ * shapes that stand where they are drawn.
+ */
+function shownAt({commands,materials,geometries,regions,pages},x,y) {
   let light = [0,0,0];
-  for (const {kind,rect,geometryIndex,materialIndex,opacity,fillColor,fillAlpha} of commands) {
+  for (const {kind,rect,matrix,regionIndex,geometryIndex,materialIndex,opacity,fillColor,fillAlpha} of commands) {
     if (kind==='barrier') continue;
-    const {blend,light:tint} = materials[materialIndex], draw = color=>{
+    const {blend,light:tint,dark} = materials[materialIndex], draw = color=>{
       const alpha = color[3]*tint[3]*opacity;
       light = light.map((under,i)=>{
-        const own = color[i]*tint[i]*alpha;
+        const own = (color[i]*tint[i]+(1-color[i])*dark[i])*alpha;
         return blend==='add-accumulate' ? under+own : own*(blend==='multiply-factor' ? under : 1)+under*(1-alpha);
       });
     };
     if (kind==='rect') {
       if (x>rect.x&&y>rect.y&&x<rect.x+rect.width&&y<rect.y+rect.height) draw([...codes(fillColor).map(toLight),fillAlpha]);
+      continue;
+    }
+    if (kind==='image') {
+      const [u,v] = [(x-matrix.tx)/matrix.a,(y-matrix.ty)/matrix.d], {source} = pages[regions[regionIndex].pageIndex];
+      const dot = copyImageData2DPixels(source).slice(0,4);
+      if (u>rect.x&&v>rect.y&&u<rect.x+rect.width&&v<rect.y+rect.height) draw([...dot].map((value,i)=>i===3 ? value/255 : toLight(value/255)));
       continue;
     }
     const {positions:p,indices,lightColors} = geometries[geometryIndex];
@@ -64,6 +73,15 @@ function shownAt({commands,materials,geometries},x,y) {
   return light.map(value=>255*toCode(Math.min(1,value)));
 }
 const drawsOf = ({commands})=>commands.filter(({kind})=>kind!=='barrier');
+const blendsOf = frame=>drawsOf(frame).map(({materialIndex})=>frame.materials[materialIndex].blend);
+/** What a page shows of a colour that covers a part of a ground, and how far what a player shows is from it. */
+const mixed = (ground,color,opacity)=>ground.map((code,i)=>code*(1-opacity)+255*codes(color)[i]*opacity);
+const off = (shown,page)=>Math.max(...shown.map((code,i)=>Math.abs(code-page[i])));
+/** Two grounds side by side, of which nothing is the mean. */
+function halves(scene,left=0x18243c,right=0xe8e0c8) {
+  shape(scene,graphics=>graphics.beginFill(left).drawRect(0,0,160,200).endFill());
+  shape(scene,graphics=>graphics.beginFill(right).drawRect(160,0,160,200).endFill());
+}
 
 test('a dark fill looks in a player nearly as in a page over any ground, and a bright one much nearer than before',()=>{
   for (const opacity of [.05,.1,.25,.4,.5,.62,.75,.9]) {
@@ -81,22 +99,50 @@ test('a dark fill looks in a player nearly as in a page over any ground, and a b
   for (const value of [0,.2,.46,.5,.8,1]) assert.ok(opacityInLight(value,0)===0&&opacityInLight(value,1)===1,String(value));
 });
 
-test('the fills of a game that mixes colours by their codes are given to the player for linear light',async()=>{
+test('over one ground a fill is one draw that looks in a player as in a page, in each of its three codes',async()=>{
+  for (const ground of [0,0x18243c,0x7090a0,0xe8e0c8,0xffffff]) for (const [color,opacity] of [[0x080a1a,.62],[0x24423f,.5],[0x00ff00,.5],[0xff3333,.4],[0xffffff,.4],[0,.35]])
+    for (const isRound of [false,true]) {
+      let made;
+      await using view = await open(scene=>{
+        shape(scene,graphics=>graphics.beginFill(ground).drawRect(0,0,320,200).endFill());
+        made = shape(scene,graphics=>{
+          graphics.beginFill(color,opacity);
+          if (isRound) graphics.drawRoundRect(40,20,120,60,30,30);
+          else graphics.drawRect(40,20,120,60);
+          graphics.endFill();
+        });
+      });
+      for (const alpha of [1,.5,1]) {
+        made.alpha = alpha;
+        const frame = view.frame(), page = mixed(codes(ground).map(code=>255*code),color,opacity*alpha), shown = shownAt(frame,90.3,50.1);
+        assert.deepEqual(blendsOf(frame),['normal','normal']);
+        assert.ok(off(shown,page)<1.5,[ground.toString(16),color.toString(16),opacity*alpha,isRound,shown,page].join());
+      }
+    }
+});
+
+test('a fill at rest is the same draw from frame to frame, and a game that asks for linear light gets what it draws',async()=>{
   const veil = scene=>shape(scene,graphics=>graphics.beginFill(0x080a1a,.62).drawRect(0,0,30,30).endFill());
-  const near = (actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-6,actual+' '+expected);
-  let made;
-  await using view = await open(scene=>{made = veil(scene);});
-  const [rect] = view.frame().commands.filter(({kind})=>kind==='rect');
-  near(rect.opacity*rect.fillAlpha,opacityInLight(mean(0x080a1a),.62));
-  assert.ok(rect.opacity>.8);
+  const last = ({commands})=>commands.findLast(({kind})=>kind==='rect');
+  let ground, made;
+  await using view = await open(scene=>{
+    ground = shape(scene,graphics=>graphics.beginFill(0x7090a0).drawRect(0,0,320,200).endFill());
+    made = veil(scene);
+  });
   // The encoder keeps the bytes of a command that is the same object as in the frame before.
-  assert.equal(view.frame().commands.find(({kind})=>kind==='rect'),rect);
+  const rect = last(view.frame());
+  assert.equal(last(view.frame()),rect);
+  // A ground that hardly changes leaves it so.
+  ground.graphics.clear().beginFill(0x7292a2).drawRect(0,0,320,200).endFill();
+  assert.equal(last(view.frame()),rect);
+  ground.graphics.clear().beginFill(0x203040).drawRect(0,0,320,200).endFill();
+  const darker = last(view.frame());
+  assert.notEqual(darker,rect);
   made.alpha = .5;
-  const fading = view.frame().commands.find(({kind})=>kind==='rect');
-  near(fading.opacity*fading.fillAlpha,opacityInLight(mean(0x080a1a),.31));
+  assert.ok(last(view.frame()).opacity<darker.opacity);
   await using plain = await open(veil,{blendSpace:'linear'});
-  const kept = plain.frame().commands.find(({kind})=>kind==='rect');
-  near(kept.opacity*kept.fillAlpha,.62);
+  const kept = last(plain.frame());
+  assert.ok(Math.abs(kept.opacity*kept.fillAlpha-.62)<1e-6);
 });
 
 test('a fill that covers much of the stage looks in a player nearly as in a page, in each of its three codes',async()=>{
@@ -136,30 +182,36 @@ test('a fill that covers much of the stage looks in a player nearly as in a page
 test('what is black stays black under a black fill, and nearly so under a dark one',async()=>{
   for (const [color,opacity,most] of [[0,.5,0],[0,.9,0],[0x080a1a,.62,12],[0x120e30,.75,10]]) {
     await using view = await open(scene=>{
-      shape(scene,graphics=>graphics.beginFill(0).drawRect(0,0,320,200).endFill());
+      halves(scene,0);
       shape(scene,graphics=>graphics.beginFill(color,opacity).drawRect(0,0,320,200).endFill());
     });
-    const off = shownAt(view.frame(),100,100).map((code,i)=>code-255*codes(color)[i]*opacity);
-    assert.ok(Math.min(...off)>=-1e-9&&Math.max(...off)<=most,[color.toString(16),opacity,off].join());
+    const more = shownAt(view.frame(),100,100).map((code,i)=>code-255*codes(color)[i]*opacity);
+    assert.ok(Math.min(...more)>=-1e-9&&Math.max(...more)<=most,[color.toString(16),opacity,more].join());
   }
 });
 
-test('a fill is one draw where it is small, black, over itself, in the group of an effect, or where a player has no tint',async()=>{
-  const blends = frame=>drawsOf(frame).map(({materialIndex})=>frame.materials[materialIndex].blend);
-  const fill = (scene,color,opacity,{width,height}=design)=>shape(scene,graphics=>graphics.beginFill(color,opacity).drawRect(0,0,width,height).endFill());
+test('over two grounds a fill is one draw where it is small, black, over itself, in the group of an effect, or where a player has no tint',async()=>{
+  const blends = frame=>blendsOf(frame).slice(2);
+  const fill = (scene,color,opacity,{x,width,height}={x:0,...design})=>shape(scene,graphics=>graphics.beginFill(color,opacity).drawRect(x,0,width,height).endFill());
   await using view = await open(scene=>{
-    fill(scene,0x24423f,.5,{width:30,height:30});
+    halves(scene);
+    fill(scene,0x24423f,.5,{x:145,width:30,height:30});
     fill(scene,0,.5);
     fill(scene,0x24423f,.5).renderEffect = {blurRadius:2};
+    fill(scene,0x24423f,.5);
     fill(scene,0x24423f,1);
     fill(scene,0x24423f,.5);
   });
-  assert.deepEqual(blends(view.frame()),['normal','multiply-factor','normal','normal','multiply-factor','add-accumulate']);
-  await using older = await open(scene=>{fill(scene,0x24423f,.5);},{},false);
+  assert.deepEqual(blends(view.frame()),['normal','multiply-factor','normal','multiply-factor','add-accumulate','normal','normal']);
+  await using older = await open(scene=>{
+    halves(scene);
+    fill(scene,0x24423f,.5);
+  },{},false);
   assert.deepEqual(blends(older.frame()),['normal']);
   // What one disc adds would be there twice where the other one covers it.
   const discs = distance=>open(scene=>{
-    shape(scene,graphics=>graphics.beginFill(0xf0e0c0,.8).drawCircle(60,100,40).drawCircle(60+distance,100,40).endFill());
+    halves(scene);
+    shape(scene,graphics=>graphics.beginFill(0xf0e0c0,.8).drawCircle(130,100,40).drawCircle(130+distance,100,40).endFill());
   });
   await using over = await discs(50);
   assert.deepEqual(blends(over.frame()),['normal']);
@@ -167,46 +219,48 @@ test('a fill is one draw where it is small, black, over itself, in the group of 
   assert.deepEqual(blends(beside.frame()),['multiply-factor','add-accumulate']);
   // The stage of a game with a world is drawn over it, and has no ground of its own.
   await using authored = await open(scene=>{fill(scene,0x24423f,.5);},{blendSpace:'linear'});
-  assert.deepEqual(blends(wingBlend(true)({...authored.frame(),clearAlpha:0,outputAlpha:'premultiplied'})),['multiply-factor','add-accumulate']);
+  assert.deepEqual(blendsOf(wingBlend(true)({...authored.frame(),clearAlpha:0,outputAlpha:'premultiplied'})),['multiply-factor','add-accumulate']);
 });
 
-test('a small fill of a strong colour is two draws as well, up to so many of a frame',async()=>{
+test('a small fill of a strong colour over two grounds is two draws as well, up to so many of a frame',async()=>{
   const draws = async(count,color=0x00ff00)=>{
     await using view = await open(scene=>{
-      shape(scene,graphics=>graphics.beginFill(0x18243c).drawRect(0,0,320,200).endFill());
+      // Each fill has one ground under its upper half, and the other one under its lower.
+      for (let i=0;i<7;i++) shape(scene,graphics=>graphics.beginFill([0x18243c,0xe8e0c8][i%2]).drawRect(0,30*i,320,30).endFill());
       for (let i=0;i<count;i++) shape(scene,graphics=>graphics.beginFill(color,.5).drawRoundRect(20+i%10*28,20+30*Math.floor(i/10),20,20,8,8).endFill());
     });
     const frame = view.frame();
-    return {count:drawsOf(frame).length-1,codes:shownAt(frame,33.1,27.3)};
+    return {count:drawsOf(frame).length-7,codes:shownAt(frame,33.1,24.3)};
   };
-  const few = await draws(1), many = await draws(49);
+  const few = await draws(1), many = await draws(49), page = mixed(codes(0x18243c).map(code=>255*code),0x00ff00,.5);
   assert.deepEqual([few.count,(await draws(48)).count,many.count,(await draws(1,0x24423f)).count],[2,96,49,1]);
-  const apart = codes => Math.max(...codes.map((code,i)=>Math.abs(code-[12,145.5,30][i])));
-  assert.ok(apart(few.codes)<6&&apart(many.codes)>40,String([few.codes,many.codes]));
+  assert.ok(off(few.codes,page)<6&&off(many.codes,page)>30,String([few.codes,many.codes]));
 });
 
-test('a shape and the line around it are two draws each, one over the other, and one for a colour that covers all',async()=>{
+test('a shape and the line around it are two draws each, one over the other, and one for a colour that covers all, or over one ground',async()=>{
   const open2 = (fill,line,color=0x18243c)=>open(scene=>{
     shape(scene,graphics=>graphics.beginFill(color).drawRect(0,0,320,200).endFill());
     shape(scene,graphics=>graphics.lineStyle(8,0xff0000,line).beginFill(0x00ff00,fill).drawRect(40,40,60,40).endFill());
   });
-  const blends = frame=>drawsOf(frame).slice(1).map(({materialIndex})=>frame.materials[materialIndex].blend), two = ['multiply-factor','add-accumulate'];
-  const mix = (under,color,opacity)=>under.map((code,i)=>code*(1-opacity)+255*codes(color)[i]*opacity), ground = codes(0x18243c).map(code=>255*code);
-  for (const [fill,line,expected] of [[.5,.5,[...two,...two]],[1,.4,['normal',...two]],[.5,1,[...two,'normal']],[1,1,['normal']]]) {
+  const blends = frame=>blendsOf(frame).slice(1), two = ['multiply-factor','add-accumulate'], ground = codes(0x18243c).map(code=>255*code);
+  for (const [fill,line,expected] of [[.5,.5,['normal',...two]],[1,.4,['normal',...two]],[.5,1,['normal','normal']],[1,1,['normal']]]) {
     await using view = await open2(fill,line);
-    const frame = view.frame(), inside = mix(ground,0x00ff00,fill);
+    const frame = view.frame(), inside = mixed(ground,0x00ff00,fill);
     assert.deepEqual(blends(frame),expected);
     // Beside the line, under its inner half, and under its outer one.
-    for (const [x,y,page] of [[61.3,57.1,inside],[61.3,42.1,mix(inside,0xff0000,line)],[61.3,37.7,mix(ground,0xff0000,line)]]) {
-      const off = shownAt(frame,x,y).map((code,i)=>Math.abs(code-page[i]));
-      assert.ok(Math.max(...off)<24,[fill,line,y,shownAt(frame,x,y),page].join());
-    }
+    for (const [x,y,page] of [[61.3,57.1,inside],[61.3,42.1,mixed(inside,0xff0000,line)],[61.3,37.7,mixed(ground,0xff0000,line)]])
+      assert.ok(off(shownAt(frame,x,y),page)<24,[fill,line,y,shownAt(frame,x,y),page].join());
   }
+  await using over = await open(scene=>{
+    halves(scene);
+    shape(scene,graphics=>graphics.lineStyle(8,0xff0000,.5).beginFill(0x00ff00,.5).drawRect(130,40,60,40).endFill());
+  });
+  assert.deepEqual(blendsOf(over.frame()).slice(2),[...two,...two]);
   // More colours than a shape and its lines have stay as they are.
   await using many = await open(scene=>{
     shape(scene,graphics=>{for (let i=0;i<5;i++) graphics.beginFill([0xff0000,0x00ff00][i%2],.5).drawRoundRect(40*i,40,30,40,8,8).endFill();});
   });
-  assert.deepEqual(drawsOf(many.frame()).map(({materialIndex})=>many.frame().materials[materialIndex].blend),['normal']);
+  assert.deepEqual(blendsOf(many.frame()),['normal']);
 });
 
 test('a frame that has no room for a second draw of its fills has one of each, and the next one that has room does not',async()=>{
@@ -214,14 +268,15 @@ test('a frame that has no room for a second draw of its fills has one of each, a
   let dots;
   await using view = await open(async scene=>{
     const texture = await scene.game.browser.textureFromPixels(2,2,new Uint8Array(16).fill(255));
-    for (let i=0;i<wide;i++) shape(scene,graphics=>graphics.beginFill(0x24423f,.1).drawRect(0,0,320,200).endFill());
+    halves(scene,0,0xffffff);
+    for (let i=0;i<wide;i++) shape(scene,graphics=>graphics.beginFill(0x24423f,.02).drawRect(0,0,320,200).endFill());
     dots = Array.from({length:many},(_,i)=>{
       const made = scene.game.browser.stage.addChild(new scene.egret.Bitmap(texture));
       made.x = i%320;
       return made;
     });
   },{onWarning:({code})=>told.push(code)});
-  const count = ()=>drawsOf(view.frame()).length;
+  const count = ()=>drawsOf(view.frame()).length-2;
   assert.deepEqual([count(),count()],[many+wide,many+wide]);
   for (const dot of dots.slice(9)) dot.visible = false;
   assert.deepEqual([count(),count()],[9+2*wide,9+2*wide]);
@@ -231,6 +286,7 @@ test('a frame that has no room for a second draw of its fills has one of each, a
 test('the corners of a shape that cover nothing or all stay, and those between are for linear light',async()=>{
   let made;
   await using view = await open(scene=>{
+    shape(scene,graphics=>graphics.beginFill(0x808080).drawRect(0,0,320,200).endFill());
     made = shape(scene,graphics=>graphics.lineStyle(2,0xe0a04a).beginFill(0x120e30,.75).drawRoundRect(10,10,120,40,20,20).endFill());
     const across = new scene.egret.Matrix();
     across.createGradientBox(40,40,0,180,80);
@@ -247,7 +303,8 @@ test('the corners of a shape that cover nothing or all stay, and those between a
   assert.deepEqual([disc[1][0],disc[1].at(-1)],['0.000','1.000']);
   assert.ok(disc[1].includes(of(0xffffff,.3).toFixed(3)),disc[1].join());
   assert.deepEqual(shade[1],[of(0,.4).toFixed(3)]);
-  assert.ok(Math.abs(shade[0]*of(0,.4)-of(0,.2))<1e-6);
+  // What a shape covers as a whole is told with the ground that it has, a grey here.
+  assert.ok(Math.abs(shade[0]*of(0,.4)-opacityInLight(0,.2,mean(0x808080)))<1e-6);
   const mesh = value=>value.geometries[value.commands.find(({kind})=>kind==='mesh').geometryIndex];
   assert.equal(mesh(view.frame()),mesh(frame));
   made.visible = false;
@@ -275,8 +332,34 @@ test('a gradient looks in a player as in a page all along it, and not at its two
   }
 });
 
-test('a picture that is half there, and the soft dots of one, get the opacity for linear light',async()=>{
-  const color = [40,90,200], dots = [[...color,255],[...color,128],[0,0,0,60],[0,0,0,0]].flat(), grey = 330/765;
+test('a picture that fades looks in a player as in a page over one ground, and nearly so over others and without tints',async()=>{
+  for (const ground of [0,0x18243c,0x7090a0,0xe8e0c8,0xffffff]) for (const color of [0x285ac8,0xf0c070,0x101010,0xffffff]) for (const opacity of [.25,.5,.8]) {
+    const page = mixed(codes(ground).map(code=>255*code),color,opacity), label = [ground.toString(16),color.toString(16),opacity];
+    const build = isWhole=>async scene=>{
+      if (isWhole) shape(scene,graphics=>graphics.beginFill(ground).drawRect(0,0,320,200).endFill());
+      else halves(scene,ground,ground^0xffffff);
+      const dots = Uint8Array.from({length:64},(_,i)=>[...codes(color).map(code=>255*code),255][i%4]);
+      const made = scene.game.browser.stage.addChild(new scene.egret.Bitmap(await scene.game.browser.textureFromPixels(4,4,dots)));
+      Object.assign(made,{x:100,y:50,width:80,height:80,alpha:opacity});
+    };
+    await using view = await open(build(true));
+    const frame = view.frame();
+    assert.equal(drawsOf(frame).length,2);
+    assert.ok(off(shownAt(frame,130,90),page)<1.5,[...label,shownAt(frame,130,90),page].join());
+    const [last] = drawsOf(view.frame()).slice(-1);
+    assert.equal(drawsOf(view.frame()).at(-1),last);
+    // Where there is more than one ground, or a player has no tint, it is one opacity for three codes.
+    for (const [isWhole,tint] of [[true,false],[false,true]]) {
+      await using other = await open(build(isWhole),{},tint);
+      const given = other.frame();
+      assert.equal(drawsOf(given).length,isWhole ? 2 : 3);
+      assert.ok(off(shownAt(given,130,90),page)<(isWhole ? 30 : 60),[...label,isWhole,shownAt(given,130,90),page].join());
+    }
+  }
+});
+
+test('the soft dots of a picture get the opacity for linear light, and words do not',async()=>{
+  const color = [40,90,200], dots = [[...color,255],[...color,128],[0,0,0,60],[0,0,0,0]].flat();
   for (const blendSpace of ['srgb','linear']) {
     const isPage = blendSpace==='srgb', of = (value,opacity)=>isPage ? opacityInLight(value,opacity) : opacity;
     let picture;
@@ -293,11 +376,8 @@ test('a picture that is half there, and the soft dots of one, get the opacity fo
     };
     assert.equal(drawn().opacity,1);
     picture.alpha = .5;
-    const half = drawn();
-    // Three of the four dots cover something: the mean of what they show is what counts.
-    const shown = (grey*(255+128))/(255+128+60);
-    assert.ok(Math.abs(half.opacity-of(shown,.5))<.02,half.opacity+' '+of(shown,.5));
-    assert.equal(drawn(),half);
+    const {opacity} = drawn();
+    assert.ok(isPage ? opacity<.4 : opacity===.5,String(opacity));
 
     const pages = view.session.currentPages(), own = pages.find(({source})=>isOwn(source));
     assert.equal(view.session.currentPages(),pages);

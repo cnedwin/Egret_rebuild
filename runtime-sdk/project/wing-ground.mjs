@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// About which colour is under a draw, told from what a frame drew there before. The stage is told in cells, each of
-// the colour of what covers its middle, and a picture in parts. That is enough to tell night from day. A colour is
-// three codes from 0 to 1 here, and with how much it covers it is four numbers, the three times the fourth first.
+// About which colour is under a draw, told at a few places from what a frame drew there before: from the topmost draw
+// down to the one through which nothing shows. Pictures and meshes are told in parts, which is enough to tell night from
+// day. The stage is told in cells, so that few draws are looked at for a place. A colour is three codes from 0 to 1
+// here, and with how much it covers it is four numbers, the three times the fourth first.
 import {copyImageData2DPixels, isImageData2D} from '@egret/engine';
 
-const CELLS = 16, PARTS = 8, SAMPLES = 2 * PARTS, WHOLE = 4 * PARTS * PARTS;
+const CELLS = 16, PARTS = 8, SAMPLES = 2 * PARTS, HIDDEN = .02;
 
 const recent = new WeakMap();
 /** The dots of an image, which are not copied again while the same frame needs them for its other parts. */
@@ -14,62 +15,81 @@ export function dotsOf(image) {
   return dots;
 }
 
-const pictures = new WeakMap(), shapes = new WeakMap();
-/** The colour of each part of a picture, and of all of it at the end. */
-function partsOf(image, {x, y, width, height}) {
+const pictures = new WeakMap();
+/** The colours of the parts of a picture, and the one of all of it: `{parts, whole}`. */
+function pictureOf(image, {x, y, width, height}) {
   let made = pictures.get(image);
   if (made === undefined) pictures.set(image, made = new Map());
   const key = [x, y, width, height].join();
   if (!made.has(key)) {
-    const dots = dotsOf(image), parts = new Float32Array(WHOLE + 4);
+    const dots = dotsOf(image), parts = new Float32Array(4 * PARTS * PARTS), whole = [0, 0, 0, 0];
     for (let row = 0; row < SAMPLES; row++) for (let column = 0; column < SAMPLES; column++) {
       const at = 4 * ((y + Math.floor((row + .5) / SAMPLES * height)) * image.width + x + Math.floor((column + .5) / SAMPLES * width));
       const part = 4 * ((row >> 1) * PARTS + (column >> 1)), cover = dots[at + 3] / 255;
       for (let i = 0; i < 4; i++) {
         const value = i === 3 ? cover : dots[at + i] / 255 * cover;
         parts[part + i] += value / 4;
-        parts[WHOLE + i] += value / SAMPLES ** 2;
+        whole[i] += value / SAMPLES ** 2;
       }
     }
-    made.set(key, parts);
+    made.set(key, {parts, whole});
   }
   return made.get(key);
 }
-/** The mean of the codes of a part of a picture, where it is not empty. */
-export function brightnessOf(image, rect) {
-  const [red, green, blue, cover] = partsOf(image, rect).subarray(WHOLE);
-  return cover === 0 ? 0 : (red + green + blue) / 3 / cover;
+/** The mean colour of a part of a picture, where it is not empty. */
+export function colourOf(image, rect) {
+  const [red, green, blue, cover] = pictureOf(image, rect).whole;
+  return cover === 0 ? [0, 0, 0] : [red / cover, green / cover, blue / cover];
 }
-/**
- * The box of a mesh, and the mean of the colours in it. A mesh that moves by itself is a new one with every frame, so
- * none is looked at until it comes again.
- */
+
+const outlines = new WeakMap();
+/** The rectangle around the corners of a mesh. */
+export function outlineOf(mesh) {
+  let found = outlines.get(mesh);
+  if (found === undefined) {
+    const {positions:p, vertexCount} = mesh;
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+    for (let i = 0; i < 2 * vertexCount; i += 2) {
+      if (p[i] < left) left = p[i];
+      if (p[i] > right) right = p[i];
+      if (p[i + 1] < top) top = p[i + 1];
+      if (p[i + 1] > bottom) bottom = p[i + 1];
+    }
+    outlines.set(mesh, found = {x:left, y:top, width:right - left, height:bottom - top});
+  }
+  return found;
+}
+
+const partOf = (u, v) => PARTS * Math.max(0, Math.min(PARTS - 1, Math.floor(PARTS * v))) + Math.max(0, Math.min(PARTS - 1, Math.floor(PARTS * u)));
+// Where a part is looked at. Off the diagonal, so that a place is in one of the two triangles of a square.
+const MIDDLE = [.5, .47];
+const shapes = new WeakMap();
+/** What a mesh shows in each part of its outline: its colour there, and which part of its picture. */
 function shapeOf(mesh, codeOf) {
-  const seen = shapes.get(mesh);
-  if (seen !== null) {
-    if (seen === undefined) shapes.set(mesh, null);
-    return seen;
-  }
-  const {positions:p, indices, lightColors, vertexCount} = mesh, colour = new Float32Array(4);
-  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
-  for (let i = 0; i < 2 * vertexCount; i += 2) {
-    left = Math.min(left, p[i]);
-    right = Math.max(right, p[i]);
-    top = Math.min(top, p[i + 1]);
-    bottom = Math.max(bottom, p[i + 1]);
-  }
+  let made = shapes.get(mesh);
+  if (made !== undefined) return made;
+  const {positions, uvs, lightColors, indices} = mesh, {x, y, width, height} = outlineOf(mesh);
+  const parts = new Float32Array(4 * PARTS * PARTS), places = new Uint8Array(PARTS * PARTS);
+  const cornerOf = i => ({x:(positions[2 * i] - x) / width * PARTS - MIDDLE[0], y:(positions[2 * i + 1] - y) / height * PARTS - MIDDLE[1],
+    opacity:lightColors[4 * i + 3], i});
   for (let i = 0; i < indices.length; i += 3) {
-    const corners = [indices[i], indices[i + 1], indices[i + 2]], [a, b, c] = corners.map(corner => 2 * corner);
-    const area = Math.abs((p[b] - p[a]) * (p[c + 1] - p[a + 1]) - (p[c] - p[a]) * (p[b + 1] - p[a + 1])) / 2;
-    for (const corner of corners) {
-      const at = 4 * corner, cover = area / 3 * lightColors[at + 3];
-      for (let j = 0; j < 4; j++) colour[j] += j === 3 ? cover : cover * codeOf(lightColors[at + j]);
+    const a = cornerOf(indices[i]), b = cornerOf(indices[i + 1]), c = cornerOf(indices[i + 2]);
+    const area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
+    if (area === 0 || Math.max(a.opacity, b.opacity, c.opacity) === 0) continue;
+    const left = Math.max(0, Math.ceil(Math.min(a.x, b.x, c.x))), right = Math.min(PARTS - 1, Math.floor(Math.max(a.x, b.x, c.x)));
+    const top = Math.max(0, Math.ceil(Math.min(a.y, b.y, c.y))), bottom = Math.min(PARTS - 1, Math.floor(Math.max(a.y, b.y, c.y)));
+    for (let row = top; row <= bottom; row++) for (let column = left; column <= right; column++) {
+      const u = ((b.x - column) * (c.y - row) - (c.x - column) * (b.y - row)) / area;
+      const v = ((c.x - column) * (a.y - row) - (a.x - column) * (c.y - row)) / area, w = 1 - u - v;
+      if (u < 0 || v < 0 || w < 0) continue;
+      const mix = (lane, count, j) => u * lane[count * a.i + j] + v * lane[count * b.i + j] + w * lane[count * c.i + j];
+      const part = PARTS * row + column, opacity = mix(lightColors, 4, 3);
+      for (let j = 0; j < 4; j++) parts[4 * part + j] = parts[4 * part + j] * (1 - opacity) + opacity * (j === 3 ? 1 : codeOf(mix(lightColors, 4, j)));
+      places[part] = partOf(mix(uvs, 2, 0), mix(uvs, 2, 1));
     }
   }
-  const width = right - left, height = bottom - top, all = Math.max(width * height, colour[3]);
-  const shape = {rect:{x:left, y:top, width, height}, colour:colour.map(value => value / all)};
-  shapes.set(mesh, shape);
-  return shape;
+  shapes.set(mesh, made = {parts, places});
+  return made;
 }
 
 /** The box on the stage of a rectangle that a matrix places. */
@@ -78,68 +98,110 @@ export function boxOf({a, b, c, d, tx, ty}, {x, y, width, height}) {
   const reachX = (Math.abs(a) * width + Math.abs(c) * height) / 2, reachY = (Math.abs(b) * width + Math.abs(d) * height) / 2;
   return {left:middleX - reachX, right:middleX + reachX, top:middleY - reachY, bottom:middleY + reachY};
 }
+/** The part of such a box that is within these clips. */
+function shownOf(matrix, rect, clips) {
+  const box = boxOf(matrix, rect);
+  for (const clip of clips) {
+    const edge = boxOf(clip.matrix, clip.rect);
+    box.left = Math.max(box.left, edge.left);
+    box.right = Math.min(box.right, edge.right);
+    box.top = Math.max(box.top, edge.top);
+    box.bottom = Math.min(box.bottom, edge.bottom);
+  }
+  return box;
+}
 const codesOf = colour => [colour >>> 16, colour >>> 8 & 255, colour & 255].map(value => value / 255);
 
+const seen = new WeakSet();
 /** The ground of a frame, which is told of its draws in their order. */
 export function groundOf({width, height, clearColor, materials, regions, pages, geometries}, codeOf) {
-  const size = Math.max(width, height) / CELLS, across = Math.ceil(width / size), down = Math.ceil(height / size);
-  const cells = new Float32Array(3 * across * down), clear = codesOf(clearColor);
-  for (let i = 0; i < cells.length; i++) cells[i] = clear[i % 3];
+  const size = Math.max(width, height) / CELLS, across = Math.ceil(width / size), down = Math.ceil(height / size), clear = codesOf(clearColor);
+  const cells = Array.from({length:across * down}, () => []), cellOf = (place, count) => Math.max(0, Math.min(count - 1, Math.floor(place / size)));
+  /** The colour of a draw at a place on the stage that is within its box. */
+  function colourAt({command:{kind, matrix:{a, b, c, d, tx, ty}, opacity, materialIndex, regionIndex, geometryIndex, fillColor, fillAlpha}, rect}, x, y) {
+    const area = a * d - b * c, {light} = materials[materialIndex];
+    const u = ((d * (x - tx) - c * (y - ty)) / area - rect.x) / rect.width, v = ((a * (y - ty) - b * (x - tx)) / area - rect.y) / rect.height;
+    if (!(u >= 0 && u < 1 && v >= 0 && v < 1)) return undefined;
+    let colour = [1, 1, 1, 1], place = partOf(u, v);
+    if (kind === 'rect') colour = [...codesOf(fillColor), 1].map(value => value * fillAlpha);
+    else {
+      const {packed, pageIndex, quarterTurn} = regions[regionIndex], {source, builtin} = pages[pageIndex];
+      if (kind === 'mesh') {
+        const {parts, places} = shapeOf(geometries[geometryIndex], codeOf);
+        colour = colour.map((_, i) => parts[4 * place + i]);
+        place = places[place];
+      }
+      if (builtin === undefined) {
+        const {parts, whole} = pictureOf(source, packed);
+        colour = colour.map((value, i) => value * (quarterTurn === 0 ? parts[4 * place + i] : whole[i]));
+      }
+    }
+    return colour.map((value, i) => value * opacity * light[3] * (i === 3 ? 1 : codeOf(light[i])));
+  }
   return {
-    cover({kind, matrix, rect, opacity, clips, materialIndex, regionIndex, geometryIndex, fillColor, fillAlpha}) {
-      const shape = kind === 'mesh' ? shapeOf(geometries[geometryIndex], codeOf) : {rect};
-      if (shape == null) return;
-      const box = boxOf(matrix, shape.rect);
-      let {left, right, top, bottom} = box;
-      for (const clip of clips) {
-        const edge = boxOf(clip.matrix, clip.rect);
-        left = Math.max(left, edge.left);
-        right = Math.min(right, edge.right);
-        top = Math.max(top, edge.top);
-        bottom = Math.min(bottom, edge.bottom);
+    cover(command) {
+      const {kind, matrix, rect, clips, regionIndex, geometryIndex} = command, mesh = kind === 'mesh' ? geometries[geometryIndex] : undefined;
+      // A mesh that moves by itself is a new one with every frame, so none is looked at until it comes again.
+      if (mesh !== undefined && !seen.has(mesh)) return void seen.add(mesh);
+      if (kind !== 'rect') {
+        const {source, builtin} = pages[regions[regionIndex].pageIndex];
+        if (builtin === undefined && !isImageData2D(source)) return;
       }
-      const first = Math.max(0, Math.ceil(left / size - .5)), last = Math.min(across - 1, Math.floor(right / size - .5));
-      const upper = Math.max(0, Math.ceil(top / size - .5)), lower = Math.min(down - 1, Math.floor(bottom / size - .5));
-      if (first > last || upper > lower) return;
-      // The colour of a rectangle and of a shape is one, and that of a picture is told in parts.
-      let {colour} = shape, parts;
-      if (kind === 'rect') colour = [...codesOf(fillColor).map(code => code * fillAlpha), fillAlpha];
-      else {
-        const region = regions[regionIndex], {source, builtin} = pages[region.pageIndex];
-        if (builtin === undefined) {
-          if (!isImageData2D(source)) return;
-          parts = partsOf(source, region.packed);
-          if (kind === 'mesh' || region.quarterTurn !== 0) [colour, parts] = [parts.subarray(WHOLE).map((value, i) => value * (colour?.[i] ?? 1)), undefined];
-        }
-      }
-      const {light} = materials[materialIndex], tint = [codeOf(light[0]), codeOf(light[1]), codeOf(light[2])], opaque = opacity * light[3];
-      for (let y = upper; y <= lower; y++) for (let x = first; x <= last; x++) {
-        const at = 3 * (y * across + x);
-        let part = 0;
-        if (parts !== undefined) {
-          const column = Math.min(PARTS - 1, Math.floor(((x + .5) * size - box.left) / (box.right - box.left) * PARTS));
-          const row = Math.min(PARTS - 1, Math.floor(((y + .5) * size - box.top) / (box.bottom - box.top) * PARTS));
-          part = 4 * (row * PARTS + column);
-        }
-        const from = parts ?? colour, through = 1 - from[part + 3] * opaque;
-        for (let i = 0; i < 3; i++) cells[at + i] = cells[at + i] * through + from[part + i] * tint[i] * opaque;
-      }
+      const drawn = {command, rect:rect ?? outlineOf(mesh), box:undefined}, {left, right, top, bottom} = drawn.box = shownOf(matrix, drawn.rect, clips);
+      if (!(left < right && top < bottom) || right <= 0 || bottom <= 0 || left >= width || top >= height) return;
+      const first = cellOf(left, across), last = cellOf(right, across), lower = cellOf(bottom, down);
+      for (let y = cellOf(top, down); y <= lower; y++) for (let x = first; x <= last; x++) cells[y * across + x].push(drawn);
     },
-    /** The colour under a draw: at its middle and around it, or at some corners of a mesh. */
-    under({kind, matrix:{a, b, c, d, tx, ty}, rect, geometryIndex}) {
-      const sum = [0, 0, 0];
+    /**
+     * The colour under a draw, at its middle and around it, or at some corners of a mesh, and how far it differs between
+     * these places: `{codes, spread}`.
+     */
+    under({kind, matrix, rect, clips, geometryIndex}) {
+      const sum = [0, 0, 0], low = [1, 1, 1], high = [0, 0, 0];
       let count = 0;
       function look(x, y) {
-        const column = Math.max(0, Math.min(across - 1, Math.floor((a * x + c * y + tx) / size)));
-        const row = Math.max(0, Math.min(down - 1, Math.floor((b * x + d * y + ty) / size)));
-        for (let i = 0; i < 3; i++) sum[i] += cells[3 * (row * across + column) + i];
+        const codes = [0, 0, 0], here = cells[cellOf(y, down) * across + cellOf(x, across)];
+        let through = 1;
+        for (let i = here.length - 1; i >= 0 && through > HIDDEN; i--) {
+          const {left, right, top, bottom} = here[i].box;
+          if (x < left || x >= right || y < top || y >= bottom) continue;
+          const colour = colourAt(here[i], x, y);
+          if (colour === undefined) continue;
+          for (let j = 0; j < 3; j++) codes[j] += through * colour[j];
+          through *= 1 - colour[3];
+        }
+        for (let i = 0; i < 3; i++) {
+          const code = Math.min(1, codes[i] + through * clear[i]);
+          sum[i] += code;
+          low[i] = Math.min(low[i], code);
+          high[i] = Math.max(high[i], code);
+        }
         count++;
       }
       if (kind === 'mesh') {
-        const {positions, vertexCount} = geometries[geometryIndex], step = Math.ceil(vertexCount / 8);
-        for (let i = 0; i < vertexCount; i += step) look(positions[2 * i], positions[2 * i + 1]);
-      } else for (const [x, y] of [[.5, .5], [.3, .3], [.7, .3], [.3, .7], [.7, .7]]) look(rect.x + x * rect.width, rect.y + y * rect.height);
-      return sum.map(value => value / count);
+        const {positions, vertexCount} = geometries[geometryIndex], {a, b, c, d, tx, ty} = matrix, step = Math.ceil(vertexCount / 8);
+        for (let i = 0; i < 2 * vertexCount; i += 2 * step) look(a * positions[i] + c * positions[i + 1] + tx, b * positions[i] + d * positions[i + 1] + ty);
+      } else {
+        const {left, right, top, bottom} = shownOf(matrix, rect, clips), wide = right - left, high = bottom - top;
+        look(left + .5 * wide, top + .5 * high);
+        // What is small has one place under it.
+        if (Math.max(wide, high) > size / 2) for (const [x, y] of [[.3, .3], [.7, .3], [.3, .7], [.7, .7]]) look(left + x * wide, top + y * high);
+      }
+      return {codes:sum.map(value => value / count), spread:Math.max(...high.map((value, i) => value - low[i]))};
     }
   };
+}
+
+/** What `under` tells of the draws of a frame for which `placeOf` gives a place to look at, by their commands. */
+export function groundsOf(frame, placeOf, codeOf) {
+  const grounds = new Map(), {commands, materials} = frame;
+  let stage, next = 0;
+  commands.forEach((command, i) => {
+    const place = placeOf(command);
+    if (place === undefined) return;
+    stage ??= groundOf(frame, codeOf);
+    for (; next < i; next++) if (commands[next].kind !== 'barrier' && materials[commands[next].materialIndex].blend === 'normal') stage.cover(commands[next]);
+    grounds.set(command, stage.under(place));
+  });
+  return grounds;
 }
