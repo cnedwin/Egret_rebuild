@@ -20,6 +20,7 @@ mod mips;
 mod net;
 mod pads;
 mod pipelines;
+mod pointer;
 mod post;
 mod render2d;
 mod save;
@@ -30,9 +31,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
-use winit::event::{ElementState, MouseButton, WindowEvent};
+use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
-use winit::window::{Window, WindowId};
+use winit::keyboard::ModifiersState;
+use winit::window::{CursorIcon, Window, WindowId};
 
 /// A fixed-step run's own Date and Math.random(), shared with the browser
 /// comparison page.
@@ -74,6 +76,8 @@ struct Options {
     check_fixtures: Option<PathBuf>,
     /// Headless taps: frame index and logical point, pressed for two frames.
     taps: Vec<(u32, f64, f64)>,
+    /// Headless: the steps of a mouse and its wheel, by frame.
+    mouse_steps: Vec<(u32, pointer::Step)>,
     /// Headless keys: frame index, pressed or released, and the key's code.
     keys: Vec<(u32, bool, String)>,
     /// Headless: the steps of a scripted pad.
@@ -113,6 +117,8 @@ fn usage() -> ! {
         \x20      [--diagnostics] [--post on|off] [--post-look JSON] [--supersample 1|2|auto] [--power high|low]\n\
         \x20      [--swapchain auto|srgb|linear] [--no-dialog] [--test-ca ca.pem] [--warm-pipelines on|off]\n\
         \x20      [--tap FRAME:X:Y ...]   (headless, logical coordinates) [--fixed-step] [--v8-flags \"...\"]\n\
+        \x20      [--mouse FRAME:move|down|up:X:Y[:left|middle|right|back|forward] ...] [--mouse FRAME:leave ...]\n\
+        \x20      [--wheel FRAME:X:Y:DX:DY ...]   (headless, logical coordinates)\n\
         \x20      [--key FRAME:down|up:CODE ...] [--pad FRAME:CONTROL=VALUE ...] [--audio-out mix.wav]   (headless)\n\
         \x20      egret-desktop --check-fixtures <dir> [--backend ...] [--dx12-compiler ...] [--library-dir <dir> ...]\n\
         \x20      [--allow-software]");
@@ -123,8 +129,8 @@ fn parse_options() -> Options {
     let mut options = Options {
         scene: PathBuf::new(), backend: gpu::BackendChoice::Auto, compiler: gpu::ShaderCompiler::Auto, library_dirs: Vec::new(),
         software: false, headless: false, frames: None, screenshot: None, report: None, save_dir: None, scale: 1.0, vsync: true,
-        paced: true, diagnostics: false, check_fixtures: None, taps: Vec::new(), keys: Vec::new(), pad_steps: Vec::new(),
-        audio_out: None,
+        paced: true, diagnostics: false, check_fixtures: None, taps: Vec::new(), mouse_steps: Vec::new(), keys: Vec::new(),
+        pad_steps: Vec::new(), audio_out: None,
         v8_flags: None, fixed_step: false,
         post: true, post_look: None, supersample: None, power: wgpu::PowerPreference::HighPerformance,
         linear_swapchain: None, dialog: true, test_ca: None, warm_pipelines: true,
@@ -181,6 +187,8 @@ fn parse_options() -> Options {
                     .flatten().filter(|(_, x, y): &(u32, f64, f64)| x.is_finite() && y.is_finite());
                 options.taps.push(tap.unwrap_or_else(|| usage()));
             }
+            "--mouse" => options.mouse_steps.push(pointer::parse_mouse(&value()).unwrap_or_else(|| usage())),
+            "--wheel" => options.mouse_steps.push(pointer::parse_wheel(&value()).unwrap_or_else(|| usage())),
             "--key" => {
                 let value = value();
                 let mut parts = value.splitn(3, ':');
@@ -547,6 +555,12 @@ struct Measure {
     /// Injected headless touches the scene accepted, of those sent.
     taps_accepted: u32,
     taps_sent: u32,
+    /// What the scene was told of the mouse and of its wheel, how much of
+    /// the first the game heard, and what scrolled something.
+    mouse_sent: u32,
+    mouse_heard: u32,
+    wheel_sent: u32,
+    wheel_taken: u32,
     /// Keys sent to the scene, and those a listener took: Play takes the
     /// arrows, Space, Tab and the keys a game claims.
     keys_sent: u32,
@@ -694,6 +708,8 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
         fields.push(format!("\"virtualReadyMs\":{ms:.3}"));
     }
     fields.push(format!("\"taps\":{{\"sent\":{},\"accepted\":{}}}", measure.taps_sent, measure.taps_accepted));
+    fields.push(format!("\"mouse\":{{\"sent\":{},\"heard\":{}}}", measure.mouse_sent, measure.mouse_heard));
+    fields.push(format!("\"wheel\":{{\"sent\":{},\"taken\":{}}}", measure.wheel_sent, measure.wheel_taken));
     fields.push(format!("\"keys\":{{\"sent\":{},\"taken\":{}}}", measure.keys_sent, measure.keys_taken));
     fields.push(format!("\"gamepads\":{{\"reader\":{},\"error\":{},\"most\":{},\"updates\":{}}}",
         measure.pad_reader.map_or("null".to_string(), json::quote),
@@ -726,6 +742,7 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
             }
         }
         fields.push(format!("\"jsLogLines\":{}", state.logs.len()));
+        fields.push(format!("\"cursor\":{}", state.cursor.as_deref().map_or("null".into(), json::quote)));
         fields.push(format!("\"audio\":{}", state.audio.describe()));
         if let Some(network) = state.network.as_ref() {
             fields.push(format!("\"network\":{}", network.report()));
@@ -944,6 +961,7 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
         measure.published_ms = Some(process_start.elapsed().as_secs_f64() * 1000.0);
         let frames = options.frames.unwrap_or(120);
         let mut pad = None;
+        let (mut mouse, mut modifiers) = (pointer::Mouse::default(), ModifiersState::empty());
         if !options.pad_steps.is_empty() {
             measure.pad_reader = Some("script");
         }
@@ -977,12 +995,22 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
                 measure.taps_sent += 1;
                 measure.taps_accepted += accepted as u32;
             }
+            for (at, step) in &options.mouse_steps {
+                if *at == index {
+                    let place = pointer::Place { x: 0.0, y: 0.0, width: output.0 as f64, height: output.1 as f64 };
+                    step_mouse(&mut runtime, &mut mouse, *step, options.scale, place, pointer::held(modifiers), &mut measure)?;
+                }
+            }
             for (at, down, code) in &options.keys {
                 if *at != index {
                     continue;
                 }
                 let phase = if *down { "down" } else { "up" };
-                let sample = key_sample(code, &key_of_code(code), Default::default(), false);
+                // A modifier holds for the keys, the mouse and the wheel until it is let go of.
+                modifiers.set(modifier_of(code), *down);
+                let key = key_of_code(code);
+                let key = if modifiers.shift_key() && key.len() == 1 { key.to_ascii_uppercase() } else { key };
+                let sample = key_sample(code, &key, modifiers, false);
                 let taken = runtime.call_bool("EgretDesktopScene", "keyEvent", &[js::Arg::Text(phase.into()), js::Arg::Json(sample)])?;
                 eprintln!("egret: key {phase} {code} at frame {index} taken={taken}");
                 measure.keys_sent += 1;
@@ -1049,6 +1077,40 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
     if failure.is_some() { 1 } else { 0 }
 }
 
+/// Tells the scene what the mouse of a run without a window does. `scale` is
+/// how many pixels of the stage there are to one of its units.
+fn step_mouse(runtime: &mut js::Runtime, mouse: &mut pointer::Mouse, step: pointer::Step, scale: f64, place: pointer::Place,
+    held: u32, measure: &mut Measure) -> Result<(), String> {
+    use pointer::Step;
+    let mut told = Vec::new();
+    match step {
+        Step::Move(x, y) | Step::Press(x, y, ..) | Step::Turn(x, y, ..) => {
+            mouse.moved((x * scale, y * scale));
+            told.extend(mouse.take_move());
+        }
+        Step::Leave => told.extend(mouse.leave()),
+    }
+    if let Step::Press(_, _, button, down) = step {
+        told.extend(mouse.press(button, down));
+    }
+    for told in told {
+        let heard = pointer::tell(runtime, told, place, held)?;
+        eprintln!("egret: mouse {} ({}, {}) button={} buttons={} heard={heard}", told.kind, told.at.0, told.at.1, told.button, told.buttons);
+        measure.mouse_sent += 1;
+        measure.mouse_heard += u32::from(heard);
+    }
+    if let Step::Turn(_, _, dx, dy) = step {
+        mouse.turn((dx * scale, dy * scale));
+    }
+    if let Some((at, by)) = mouse.take_turn() {
+        let taken = pointer::tell_turn(runtime, at, by, place, held)?;
+        eprintln!("egret: wheel ({}, {}) at ({}, {}) taken={taken}", by.0, by.1, at.0, at.1);
+        measure.wheel_sent += 1;
+        measure.wheel_taken += u32::from(taken);
+    }
+    Ok(())
+}
+
 struct App {
     options: Options,
     /// The window's title: the game's name, or Egret.
@@ -1085,8 +1147,9 @@ struct App {
     epoch: u32,
     tick: u32,
     next_frame: Instant,
-    pointer: Option<(f64, f64)>,
-    pressed: bool,
+    mouse: pointer::Mouse,
+    /// How far a page scrolls by one notch of the wheel.
+    notch: (f64, f64),
     /// The codes of the keys the scene was told went down and not up.
     keys_down: Vec<String>,
     focused: bool,
@@ -1145,26 +1208,46 @@ impl App {
         event_loop.exit();
     }
 
-    fn touch(&mut self, phase: &str) {
-        let (Some(runtime), Some(viewport), Some((x, y))) = (self.runtime.as_mut(), self.viewport, self.pointer) else { return };
-        if !self.published || self.paused {
+    /// Where the stage is in the window, while the scene hears of the mouse.
+    fn stage_place(&self) -> Option<pointer::Place> {
+        let place = |v: gpu::Viewport| pointer::Place { x: v.x as f64, y: v.y as f64, width: v.width as f64, height: v.height as f64 };
+        self.viewport.filter(|_| self.published && !self.paused && self.closing.is_none()).map(place)
+    }
+
+    fn tell_mouse(&mut self, told: Option<pointer::Told>) {
+        let (Some(told), Some(place), Some(runtime)) = (told, self.stage_place(), self.runtime.as_mut()) else { return };
+        let heard = pointer::tell(runtime, told, place, pointer::held(self.modifiers)).unwrap_or(false);
+        self.measure.mouse_sent += 1;
+        self.measure.mouse_heard += u32::from(heard);
+    }
+
+    /// Tells the scene where the mouse went and how far its wheel was turned
+    /// since the last time: once a frame, and before anything that comes
+    /// after them.
+    fn flush_mouse(&mut self) {
+        let moved = self.mouse.take_move();
+        self.tell_mouse(moved);
+        let Some((at, by)) = self.mouse.take_turn() else { return };
+        let (Some(place), Some(runtime)) = (self.stage_place(), self.runtime.as_mut()) else { return };
+        let taken = pointer::tell_turn(runtime, at, by, place, pointer::held(self.modifiers)).unwrap_or(false);
+        self.measure.wheel_sent += 1;
+        self.measure.wheel_taken += u32::from(taken);
+    }
+
+    /// Gives the window the shape of the mouse that the game asked for.
+    fn show_cursor(&mut self) {
+        let (Some(runtime), Some(window)) = (self.runtime.as_ref(), self.window.as_ref()) else { return };
+        let mut state = runtime.state.borrow_mut();
+        if !std::mem::take(&mut state.cursor_asked) {
             return;
         }
-        let args = [
-            js::Arg::Text(phase.into()), js::Arg::Number(1.0), js::Arg::Number(x - viewport.x as f64),
-            js::Arg::Number(y - viewport.y as f64), js::Arg::Number(viewport.width as f64),
-            js::Arg::Number(viewport.height as f64),
-        ];
-        let accepted = runtime.call_bool("EgretDesktopScene", "touch", &args).unwrap_or(false);
-        if phase == "down" {
-            self.pressed = accepted;
-        } else if phase == "up" || phase == "cancel" {
-            self.pressed = false;
-        }
+        let name = state.cursor.as_deref().unwrap_or("auto");
+        window.set_cursor_visible(name != "none");
+        window.set_cursor(name.parse::<CursorIcon>().unwrap_or_default());
     }
 
     fn cancel_touches(&mut self) {
-        self.pressed = false;
+        self.mouse.cancel();
         if let Some(runtime) = self.runtime.as_mut() {
             if self.published {
                 let _ = runtime.call_void("EgretDesktopScene", "cancelTouches", &[]);
@@ -1213,9 +1296,10 @@ impl App {
                     self.paused = hidden;
                     runtime.state.borrow().audio.set_active(!hidden);
                     self.next_frame = Instant::now();
-                    // A paused game lets go of its keys; a resumed one
-                    // is told of the pads again.
+                    // A paused game lets go of its keys and of the mouse; a
+                    // resumed one is told of the pads again.
                     self.keys_down.clear();
+                    self.mouse.cancel();
                     self.pads.changed = true;
                 }
             }
@@ -1392,6 +1476,7 @@ impl App {
         if (down && synthetic) || (!down && held.is_none()) || !self.published || self.paused {
             return;
         }
+        self.flush_mouse();
         match (down, held) {
             (true, None) => self.keys_down.push(code.clone()),
             (false, Some(at)) => {
@@ -1452,6 +1537,17 @@ fn key_sample(code: &str, key: &str, modifiers: winit::keyboard::ModifiersState,
     format!("{{\"code\":{},\"key\":{},\"shiftKey\":{},\"altKey\":{},\"ctrlKey\":{},\"metaKey\":{},\"repeat\":{}}}",
         json::quote(code), json::quote(key), modifiers.shift_key(), modifiers.alt_key(), modifiers.control_key(),
         modifiers.super_key(), repeat)
+}
+
+/// The modifier that a key is, or none.
+fn modifier_of(code: &str) -> ModifiersState {
+    match code {
+        "ShiftLeft" | "ShiftRight" => ModifiersState::SHIFT,
+        "ControlLeft" | "ControlRight" => ModifiersState::CONTROL,
+        "AltLeft" | "AltRight" => ModifiersState::ALT,
+        "MetaLeft" | "MetaRight" => ModifiersState::SUPER,
+        _ => ModifiersState::empty(),
+    }
 }
 
 /// The DOM `key` of a scripted key and of a release on losing focus: the
@@ -1589,25 +1685,42 @@ impl ApplicationHandler for App {
                 self.configure();
                 self.layout();
             }
-            WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
-            WindowEvent::CursorMoved { position, .. } => {
-                self.pointer = Some((position.x, position.y));
-                if self.pressed {
-                    self.touch("move");
-                }
+            WindowEvent::ModifiersChanged(modifiers) => {
+                self.flush_mouse();
+                self.modifiers = modifiers.state();
             }
-            WindowEvent::MouseInput { state, button: MouseButton::Left, .. } => match state {
-                ElementState::Pressed if !self.pressed => self.touch("down"),
-                ElementState::Released if self.pressed => self.touch("up"),
-                _ => {}
-            },
+            WindowEvent::CursorMoved { position, .. } => {
+                // The wheel turned where the mouse was.
+                if self.mouse.is_turned() {
+                    self.flush_mouse();
+                }
+                self.mouse.moved((position.x, position.y));
+            }
+            WindowEvent::CursorLeft { .. } => {
+                self.flush_mouse();
+                let left = self.mouse.leave();
+                self.tell_mouse(left);
+            }
+            WindowEvent::MouseInput { state, button, .. } => {
+                self.flush_mouse();
+                let told = self.mouse.press(button, state == ElementState::Pressed);
+                self.tell_mouse(told);
+            }
+            WindowEvent::MouseWheel { delta, .. } => {
+                let scale = self.window.as_ref().map_or(1.0, |window| window.scale_factor());
+                self.mouse.turn(pointer::scrolled(delta, scale, self.notch, self.modifiers.shift_key()));
+            }
             WindowEvent::Focused(focused) => {
                 self.focused = focused;
                 self.pads.changed = true;
-                if !focused {
-                    if self.pressed {
-                        self.touch("cancel");
-                    }
+                if focused {
+                    self.notch = pointer::notch();
+                } else {
+                    self.flush_mouse();
+                    let cancelled = self.mouse.cancel();
+                    self.tell_mouse(cancelled);
+                    let left = self.mouse.leave();
+                    self.tell_mouse(left);
                     self.release_keys();
                 }
             }
@@ -1690,7 +1803,9 @@ impl ApplicationHandler for App {
             if now > self.next_frame + self.frame_interval * 4 {
                 self.next_frame = now + self.frame_interval;
             }
+            self.flush_mouse();
             self.draw(event_loop);
+            self.show_cursor();
         }
         let Some(runtime) = self.runtime.as_ref() else { return };
         let state = runtime.state.borrow();
@@ -1766,8 +1881,8 @@ fn main() {
         window: None, gpu: None, surface: None, config: None, presenter: None, stage: None, look, post: None,
         stage_format: render2d::STAGE_FORMAT, factor: mode.factor(), stage_factor: 1,
         adapt: (mode == Supersample::Auto).then(Adapt::default), parts: None, pump_ms: 0.0, resolve: None,
-        viewport: None, logical: None, published: false, epoch: 1, tick: 0, next_frame: Instant::now(), pointer: None,
-        pressed: false, keys_down: Vec::new(), focused: true, pads, paused: false, occluded: false, minimized: false,
+        viewport: None, logical: None, published: false, epoch: 1, tick: 0, next_frame: Instant::now(),
+        mouse: pointer::Mouse::default(), notch: pointer::notch(), keys_down: Vec::new(), focused: true, pads, paused: false, occluded: false, minimized: false,
         modifiers: Default::default(),
         closing: None, measure: Measure { supersample_mode: Some(mode.name()), pad_reader, pad_error, ..Measure::default() },
         failure: None, exit_code: 0, ended: false, reveal: None, proxy: event_loop.create_proxy(),

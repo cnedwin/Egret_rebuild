@@ -13,6 +13,9 @@ function version(bridge, name) {
   return Number.isInteger(value) ? value : 0;
 }
 
+/** The modifier keys that are down, from the bits in which the host tells them. */
+const modifiers = (held = 0) => ({shiftKey: (held & 1) !== 0, ctrlKey: (held & 2) !== 0, altKey: (held & 4) !== 0, metaKey: (held & 8) !== 0});
+
 /** The raster density the host chose for game text before the game started. */
 function textDensity(bridge) {
   const value = typeof bridge.textDensity === 'function' ? bridge.textDensity() : 2;
@@ -76,6 +79,8 @@ export function createDesktopScene(bridge, openGame) {
     hostTake(id) { return network.bridge.hostTake(id); }
   }) : bridge;
   const world = worldOptions(bridge);
+  // The stage as the game has it, once it is open.
+  let stage;
   const shared = [...(world.sharedGameCapabilities ?? []), ...(network ? ['network'] : [])];
   scene = createPortableScene(native, host => {
     const text = createGlyphRasterizer(bridge, host.signal);
@@ -89,7 +94,8 @@ export function createDesktopScene(bridge, openGame) {
     }, host, images, 'Desktop', text => bridge.textGraphemeEnds(text), {maxRunSize: 512});
     // Game text is drawn at `textDensity`, which a supersampled stage raises above two.
     return openGame(withSharedGameMedia(host, {keyboardAndMouse: true, ...(text && {text}), ...(images && {images}),
-      ...(raster && {raster}), ...(density !== 2 && {textDensity: density})}));
+      ...(raster && {raster}), ...(density !== 2 && {textDensity: density}),
+      ...(typeof bridge.setCursor === 'function' && {setCursor: name => bridge.setCursor(name)})}));
   }, 'Desktop', {
     advanced2D: true,
     alphaMask: version(bridge, 'projectMaskVersion') >= 1,
@@ -97,9 +103,20 @@ export function createDesktopScene(bridge, openGame) {
     spineTintScreen: frameVersion >= 8 && version(bridge, 'projectTintVersion') >= 1,
     ...world, ...(shared.length && {sharedGameCapabilities: shared})
   });
-  if (!network) return Object.freeze({...scene, gamepads});
+  const desktop = {...scene, gamepads,
+    async start() { return stage = await scene.start(); },
+    /** The mouse, in pixels of the `width` and `height` that the stage has in the window. `held` has a bit for each modifier. */
+    pointer: (type, x, y, width, height, button, buttons, held) =>
+      scene.pointer(type, x, y, width, height, button, buttons, modifiers(held)),
+    /** Its wheel, by the same pixels. A game reckons in those of a page, which are as large as a unit of its stage here. */
+    wheel(x, y, width, height, deltaX, deltaY, held) {
+      if (stage === undefined) return false;
+      const scale = stage.width / width;
+      return scene.wheel(x, y, width, height, deltaX * scale, deltaY * scale, modifiers(held));
+    }};
+  if (!network) return Object.freeze(desktop);
   let closing;
-  return Object.freeze({...scene, gamepads,
+  return Object.freeze({...desktop,
     networkRequests: () => JSON.stringify(network.pull()),
     networkResult: (id, ok, text) => network.deliver(id, ok, text),
     close() {

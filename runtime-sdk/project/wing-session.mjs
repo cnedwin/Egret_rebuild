@@ -29,6 +29,7 @@ import {wingAssets,wingHost} from './wing-assets.mjs';
 import {wingBlend} from './wing-blend.mjs';
 import {wingFrames} from './wing-frame.mjs';
 import {wingGlyphFont} from './wing-glyphs.mjs';
+import {surfaceHoverInput} from './wing-hover.mjs';
 import {absentNames} from './wing-names.mjs';
 import {pageFrames,wingBrowser,wingPage} from './wing-page.mjs';
 import {wingCapabilities} from './wing-profile.mjs';
@@ -48,7 +49,7 @@ const FILLS = ['expand', 'fixedWidth', 'fixedHeight', 'fixedNarrow', 'fixedWide'
 // A host's pointer is a finger unless it says the player has a mouse.
 function inputSurface(width, height, ports, pointer = 'touch') {
   const listeners = new Map(), contacts = new Map();
-  let primary;
+  let primary, resting;
   function removeEventListener(type, callback) {
     const held = listeners.get(type)?.get(callback);
     if (!held) return;
@@ -85,7 +86,9 @@ function inputSurface(width, height, ports, pointer = 'touch') {
     },
     removeEventListener
   };
-  function input({type,id,x,y,pointerType=pointer,buttons,timestamp}) {
+  const modifiers = ({shiftKey = false, ctrlKey = false, altKey = false, metaKey = false}) => ({shiftKey, ctrlKey, altKey, metaKey});
+  function input(sample) {
+    const {type, id, x, y, pointerType = pointer, button = type === 'move' ? -1 : 0, buttons, timestamp} = sample;
     if (!Number.isSafeInteger(id) || id < 1 || !Number.isFinite(x) || !Number.isFinite(y)) return;
     const prior = contacts.get(id);
     if (type === 'down') {
@@ -96,10 +99,27 @@ function inputSurface(width, height, ports, pointer = 'touch') {
     if (end) contacts.delete(id);
     else contacts.set(id,{x,y,pointerType});
     emit('pointer' + type, {
-      pointerId:id, pointerType, isPrimary:id === primary, clientX:x, clientY:y, button:0,
-      buttons:buttons ?? (end ? 0 : 1), movementX:x - (prior?.x ?? x), movementY:y - (prior?.y ?? y),
+      pointerId:id, pointerType, isPrimary:id === primary, clientX:x, clientY:y, button,
+      buttons:buttons ?? (end ? 0 : 1), movementX:x - (prior?.x ?? x), movementY:y - (prior?.y ?? y), ...modifiers(sample),
       timeStamp:timestamp ?? performance.now()
     });
+    resting &&= {x,y};
+  }
+  // The mouse while it presses nothing on the surface: a page tells where it is, that it came and that it left.
+  function hover(sample) {
+    const {type, id, x, y, buttons = 0, timestamp} = sample, prior = resting;
+    if (contacts.has(id) || !Number.isFinite(x) || !Number.isFinite(y) || (type === 'leave' && !prior)) return;
+    const event = {pointerId:id, pointerType:'mouse', isPrimary:true, clientX:x, clientY:y, button:-1, buttons,
+      movementX:x - (prior?.x ?? x), movementY:y - (prior?.y ?? y), ...modifiers(sample), timeStamp:timestamp ?? performance.now()};
+    resting = type === 'leave' ? undefined : {x,y};
+    if (!prior) for (const kind of ['pointerover','pointerenter']) emit(kind, event);
+    for (const kind of resting ? ['pointermove'] : ['pointerout','pointerleave']) emit(kind, event);
+  }
+  // Its wheel, in the pixels of a page. True when a listener prevented what a page would do by itself.
+  function wheel(sample) {
+    const {x, y, deltaX, deltaY, timestamp} = sample;
+    return emit('wheel', {clientX:x, clientY:y, deltaX, deltaY, deltaZ:0, deltaMode:0, button:0, buttons:0, ...modifiers(sample),
+      timeStamp:timestamp ?? performance.now()}).defaultPrevented;
   }
   // A key as the DOM gives it, to the listeners of the surface: Play's
   // keyboard and the game's own. True when a listener prevented its default.
@@ -113,16 +133,20 @@ function inputSurface(width, height, ports, pointer = 'touch') {
     }).defaultPrevented;
   }
   return {
-    surface, input, key,
+    surface, input, hover, wheel, key,
+    /** Where the mouse is, while it is over the surface. */
+    get resting(){return resting;},
     resizeSurface(next) {
       ({width,height} = next);
       Object.assign(surface,{width,height,clientWidth:width,clientHeight:height});
     },
     pause() {
       for (const [id, point] of [...contacts]) input({type:'cancel',id,...point});
+      resting = undefined;
       emit('blur');
     },
     resume() { emit('focus'); },
+    resized() { emit('resize'); },
     dispose() {
       contacts.clear();
       for (const map of listeners.values()) for (const {cancel} of map.values()) cancel();
@@ -177,11 +201,12 @@ async function run(host, services, {width,height,mode,background = 0,start}, wor
   // A desktop host has a keyboard and a mouse: keys reach Play, a click is a
   // mouse's, and hints start in the keyboard's words.
   const desk = host.keyboardAndMouse === true;
-  const {surface,input,key,pause,resume,resizeSurface,dispose} = inputSurface(width,height,hostPorts,desk ? 'mouse' : 'touch');
+  const inputs = inputSurface(width,height,hostPorts,desk ? 'mouse' : 'touch');
+  const {surface,input,hover:hovered,wheel,key,pause,resume,resizeSurface,resized,dispose} = inputs;
   hostPorts.canvas = surface;
   const pump = framePump(services,hostPorts), page = pageFrames(report);
   const design = {width,height};
-  let active, attachedSun, setupFailure, drawn, fitStage, requested = false, closed = false;
+  let active, attachedSun, setupFailure, drawn, fitStage, hoverInput, requested = false, closed = false;
   // Native atlas labels rasterize at the host's text density. Measure with
   // the same provider synchronously so setup can place text before texture
   // upload.
@@ -192,11 +217,25 @@ async function run(host, services, {width,height,mode,background = 0,start}, wor
     else services.state({wingLog:{level,message:String(error).slice(0,1024)}});
   }
   const {pointer,createAtlasLabel} = services.views;
+  /** The mouse over the display objects of the game, made for the first that asks for it. */
+  const hoverOver = desk ? () => hoverInput ??= surfaceHoverInput({engine:services.engine,scope:services.views.scope,width,height},surface,report)
+    : () => undefined;
   // The canvases that the game paints on measure words as its labels do.
   const measureText = hostPorts.measureText = wingMeasureText(services.raster,density);
   const textInputs = wingTextInputs({stage:services.engine.stage,scope:services.views.scope,pointer,createAtlasLabel,measureText,
     graphemes:services.raster.graphemes,keys:desk,report,
     editText:host.sharedGameCapabilities?.includes('host.textEditor') ? services.editText : undefined});
+
+  let shape = '';
+  /** The shape of the mouse, as the game asks for it by the style of its canvas or of its page. */
+  function showCursor() {
+    const {resting} = inputs, {canvas, document} = hostPorts;
+    if (resting === undefined) return;
+    const asked = [canvas,document?.body,document?.documentElement].map(node => node?.style?.cursor).find(value => value && value !== 'inherit');
+    // A picture has the name of a usual shape after it, and none is drawn here.
+    const next = textInputs.contains(resting.x,resting.y) ? 'text' : String(asked ?? 'auto').split(',').at(-1).trim();
+    if (next !== shape) host.setCursor(shape = next);
+  }
 
   /** Where the stage goes: over the whole surface of a player that tells its size, as in a page, and else as it was designed. */
   function planStage({fit, portrait, insets}) {
@@ -235,6 +274,7 @@ async function run(host, services, {width,height,mode,background = 0,start}, wor
     const game = {
       ...services.views, ...media,
       ...wingBrowser({screen:()=>screen,createAtlasLabel,labels:()=>services.views.diagnostics().labels,usage:frames.usage}),
+      get hover(){return hoverOver();},
       createGlyphFont:options=>wingGlyphFont(services,media,options),
       // Play text and its asynchronous atlas display must retire together.
       // The native UI scope closes on host abort, before project teardown.
@@ -295,6 +335,7 @@ async function run(host, services, {width,height,mode,background = 0,start}, wor
     ...absentNames(mode), ...core, ...kit, ...animation, ...audio, ...bitmapfont, ...camera, ...contacts, ...editing, ...gamepad,
     ...hover, ...layout, ...paragraph, ...particles, ...physics, ...resources, ...semantics, ...text, ...tilemap, ...ui, ...video,
     ...view, ...viewSession, ...(spatial && scene), ...helpers, ...wingPage({services,surface,ports:hostPorts,textInputs}),
+    ...(desk && {createBrowserHoverInput:options => surfaceHoverInput(options,surface,report)}),
     play, play3d, play3dAttached, createSkinUi:wingSkinUi({measureText,textInput:textInputs.create,readText,report}),
     loadTexture3D:media.loadTexture3D, loadGltfFromUrl3D:media.loadGltfFromUrl3D,
     browserSaveStorage:() => services.storage
@@ -314,18 +355,19 @@ async function run(host, services, {width,height,mode,background = 0,start}, wor
     await start({play,play3d,play3dAttached,services,egret,hostPorts});
     if (!active) throw Error('Wing entry must await wingPlay or wingPlay3d');
     return {
-      input, ...(desk && {key,typing:textInputs.key}),
+      input, ...(desk && {hover:hovered,wheel,key,typing:textInputs.key}),
       pause(){pump.reset(); textInputs.pause(); pause();},
       resume(){pump.reset(); drawn = undefined; resume();},
       ...(host.viewport !== undefined && {resize() {
         fitStage();
-        hostPorts.events?.emit('resize');
+        resized();
       }}),
       update(now) {
         if (setupFailure) throw setupFailure.error;
         pump.update(now);
         page.draw(now);
         textInputs.frame(now-(drawn ?? now));
+        if (host.setCursor) showCursor();
         drawn = now;
       }, close,
       ...(spatial && {world3D:() => world.world3D(active.sun ?? attachedSun), worldPages:world.worldPages})

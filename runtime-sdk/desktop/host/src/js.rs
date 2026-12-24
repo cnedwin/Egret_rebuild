@@ -59,6 +59,10 @@ pub struct HostState {
     pub network: Option<crate::net::Network>,
     /// The scene's network mailbox holds requests or cancellations to collect.
     pub network_wake: bool,
+    /// The shape the game last asked the mouse to have, by its name in CSS,
+    /// and whether the window has yet to show it.
+    pub cursor: Option<String>,
+    pub cursor_asked: bool,
 }
 
 impl HostState {
@@ -69,7 +73,7 @@ impl HostState {
             start: Instant::now(), timers: BinaryHeap::new(), timer_generation: HashMap::new(), timer_sequence: 0,
             ready: None, failure: None, closed: None, renderer: None, assets, save, audio: Audio::new(inline_audio),
             text: TextRaster::new(), diagnostics, logs: Vec::new(), virtual_ms: None, text_density: 2.0, world3d: false,
-            network: None, network_wake: false,
+            network: None, network_wake: false, cursor: None, cursor_asked: false,
         }
     }
     pub fn now_ms(&self) -> f64 {
@@ -306,6 +310,14 @@ fn bridge_decode_image(scope: &mut v8::PinScope, args: v8::FunctionCallbackArgum
     set_property(scope, object, "height", height);
     set_property(scope, object, "pixels", pixels);
     rv.set(object.into());
+}
+
+fn bridge_set_cursor(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, _rv: v8::ReturnValue) {
+    let Some(name) = string(scope, &args, 0).filter(|name| name.len() <= 32) else { return };
+    let state = shared(scope);
+    let mut state = state.borrow_mut();
+    state.cursor = Some(name);
+    state.cursor_asked = true;
 }
 
 fn bridge_network_version(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
@@ -668,7 +680,7 @@ impl Runtime {
                 "measureTextInkRuns" => bridge_measure_ink_runs, "drawTextRuns" => bridge_draw_runs,
                 "textGraphemeEnds" => bridge_grapheme_ends, "textDensity" => bridge_text_density,
                 "networkVersion" => bridge_network_version, "networkWake" => bridge_network_wake,
-                "networkClose" => bridge_network_close,
+                "networkClose" => bridge_network_close, "setCursor" => bridge_set_cursor,
             );
             let diagnostics = v8::Boolean::new(scope, state.borrow().diagnostics);
             set_property(scope, bridge, "diagnostics", diagnostics.into());
@@ -749,6 +761,19 @@ impl Runtime {
         };
         self.checkpoint();
         result.map_err(|message| self.report(format!("{object}.{method}: {message}")))
+    }
+
+    /// Whether the scene has a method. One that was prepared for an older
+    /// host has fewer of them, which is no failure.
+    pub fn scene_has(&mut self, method: &str) -> bool {
+        v8::scope!(let scope, &mut self.isolate);
+        let context = v8::Local::new(scope, &self.context);
+        let scope = &mut v8::ContextScope::new(scope, context);
+        let global = context.global(scope);
+        let key = v8::String::new(scope, "EgretDesktopScene").unwrap();
+        let scene = global.get(scope, key.into()).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok());
+        let key = v8::String::new(scope, method).unwrap();
+        scene.and_then(|scene| scene.get(scope, key.into())).is_some_and(|value| value.is_function())
     }
 
     pub fn call_bool(&mut self, object: &str, method: &str, args: &[Arg]) -> Result<bool, String> {

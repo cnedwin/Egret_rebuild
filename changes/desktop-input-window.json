@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "The desktop host gives a game the whole mouse",
+    "body": "A game in the desktop host 0.2.0 hears of the mouse as it does in a page.\n\n- **The wheel and two fingers on a trackpad scroll** the lists and scroll areas of `createSkinUi`, by as many pixels as in a page. `game.pointer.wheel` and `wheel` listeners on the canvas hear them too.\n- **The mouse is told while it presses nothing.** `createHoverInput` events, `game.browser.hover` and `createBrowserHoverInput` work, and `pointermove` reports where the mouse is.\n- **The right, middle, back and forward buttons count**, each by its number in a page, with `buttons` for those that are held.\n- **The cursor follows `style.cursor`** of the canvas or of the page.\n\nA scene prepared for an earlier host still opens, and hears of the left button as before."
+  },
+  "zh": {
+    "title": "桌面宿主把整只鼠标交给游戏",
+    "body": "在桌面宿主 0.2.0 里，游戏收到的鼠标事件与网页相同。\n\n- **滚轮和触控板双指可以滚动** `createSkinUi` 的列表和滚动区，滚动的像素数与网页相同；`game.pointer.wheel` 和画布上的 `wheel` 监听也能收到。\n- **不按键时也报告鼠标位置。** `createHoverInput` 的事件、`game.browser.hover` 和 `createBrowserHoverInput` 都能用，`pointermove` 会报告鼠标所在位置。\n- **右键、中键、后退键和前进键都有效**，编号与网页一致，`buttons` 给出正按住的键。\n- **光标形状跟随** 画布或页面的 `style.cursor`。\n\n为旧宿主准备的场景仍能打开，与以前一样只收到左键。"
+  }
+}

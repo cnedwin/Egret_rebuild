@@ -489,6 +489,8 @@ export function wingTextInputs({stage, scope, pointer, createAtlasLabel, measure
   return {
     create,
     get isOpen(){return open !== undefined;},
+    /** Whether a field that is typed in on the stage is at a place of it. */
+    contains:(x, y) => open !== undefined && editText === undefined && open.field.contains(x, y),
     /** A key of a computer. True when it is typed, so that it is no key of the game. */
     key(kind, sample) {
       const {code, repeat} = sample ?? {};

@@ -13,6 +13,8 @@ import {createTextureResidency,materialColorPages} from './world-texture-residen
 const INSTANCE_MAGIC=0x39443345, MIXED_MAGIC=0x41443345, COMPOSABLE_MAGIC=0x42443345;
 
 const dimension = value => Number.isInteger(value) && value > 0 && value <= 16384;
+// The contact of a mouse, which a host has beside its fingers or alone.
+const MOUSE = 1;
 
 // Native hosts consume an entire ArrayBuffer. Do not expose other packets or
 // image data from the same backing store when the game returns a subarray.
@@ -190,7 +192,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
   const encoder = createCapturedProjectEncoder({alphaMask:maskAdmitted,affineClip:clipAdmitted,spineTintScreen:tintAdmitted});
   const contacts = new Map();
   const resident = new Map();
-  let opening, game, closing, layout, atlas=bindPages([],platform,compressedEtc2Admitted), pendingCapture, issuedFrame, pagesDirty = false, paused = false, retiringContacts = false;
+  let opening, game, closing, layout, atlas=bindPages([],platform,compressedEtc2Admitted), pendingCapture, issuedFrame, pagesDirty = false, paused = false, retiringContacts = false, mouseOver = false;
   // A timing window belongs to this foreground native session. The controller itself
   // stays in the optional World3D adapter, outside every 2D-only dependency graph.
   let worldTiming;
@@ -346,9 +348,10 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
     return layerPlanner.recover().then(()=>true);
   }
 
-  function emit(type, id, point, previous = point) {
+  function emit(type, id, point, previous = point, held) {
     game?.input?.(Object.freeze({
-      type, id, x:point.x, y:point.y, dx:point.x-previous.x, dy:point.y-previous.y
+      type, id, x:point.x, y:point.y, dx:point.x-previous.x, dy:point.y-previous.y,
+      ...(point.pointerType && {pointerType:point.pointerType}), ...held
     }));
   }
 
@@ -386,6 +389,50 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
       else emit(type,id,point,previous);
     }
     return true;
+  }
+
+  const stagePoint = (x, y, width, height) => layout && [x,y,width,height].every(Number.isFinite) && width > 0 && height > 0
+    ? {x:x/width*layout.width, y:y/height*layout.height, inside:x >= 0 && y >= 0 && x < width && y < height} : undefined;
+
+  /**
+   * What the mouse of a computer does: `button` is the one that went down or up, by its number in a page, and `buttons`
+   * has a bit for each that is held. While it holds one it is a contact, for which another button is a move, as in a
+   * page. When it holds none the game is told where it is, and when it has left the stage.
+   */
+  function pointer(type, x, y, width, height, button, buttons, keys) {
+    const at = stagePoint(x,y,width,height);
+    if (!game || paused || closing || retiringContacts || !at || !['down','move','up','leave','cancel'].includes(type)) return false;
+    const point = {x:at.x, y:at.y, pointerType:'mouse'}, previous = contacts.get(MOUSE), held = {button, buttons, ...keys};
+    if (!previous && type !== 'down') {
+      const over = at.inside && type !== 'leave' && type !== 'cancel';
+      if (typeof game.hover !== 'function' || (!over && !mouseOver)) return false;
+      mouseOver = over;
+      game.hover(Object.freeze({type:over ? 'move' : 'leave', id:MOUSE, ...point, buttons, ...keys}));
+    } else if (!previous) {
+      if (!at.inside || contacts.size >= 10) return false;
+      contacts.set(MOUSE,point);
+      emit('down',MOUSE,point,point,held);
+    } else if (type === 'cancel') {
+      contacts.delete(MOUSE);
+      emit('cancel',MOUSE,previous);
+    } else {
+      if (type === 'leave') return false;
+      const last = type === 'up' && !buttons;
+      if (last) contacts.delete(MOUSE);
+      else contacts.set(MOUSE,point);
+      emit(last ? 'up' : 'move',MOUSE,point,previous,held);
+      // Let go of beside the stage, it is no longer over it.
+      if (last && !at.inside) pointer('leave',x,y,width,height,-1,0,keys);
+    }
+    return true;
+  }
+
+  /** The wheel of that mouse, or two fingers on a trackpad, in the pixels of a page. True when the game took it. */
+  function wheel(x, y, width, height, deltaX, deltaY, keys) {
+    const at = stagePoint(x,y,width,height);
+    if (!game || paused || closing || !at?.inside || typeof game.wheel !== 'function' ||
+        !Number.isFinite(deltaX) || !Number.isFinite(deltaY)) return false;
+    return game.wheel(Object.freeze({x:at.x, y:at.y, deltaX, deltaY, ...keys})) === true;
   }
 
   function validateWorldProfile(world) {
@@ -750,7 +797,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
     return layout;
   }
   return Object.freeze({
-    start, publish, touch, cancelTouches, textResult, hostResult, confirmFrame, retireFrame, resize, captureReady,hasStaticLayers:()=>Boolean(layerPlanner),
+    start, publish, touch, pointer, wheel, cancelTouches, textResult, hostResult, confirmFrame, retireFrame, resize, captureReady,hasStaticLayers:()=>Boolean(layerPlanner),
     restoreLayers:epoch=>prepareLayerEpoch(epoch,false),restoreLayersSync:epoch=>prepareLayerEpoch(epoch,true),
     keyEvent(type,sample){if(!game||paused||closing||typeof game.dispatchKey!=='function')return false;return game.dispatchKey(type,sample)===true;},
     editorEvent(event) {
