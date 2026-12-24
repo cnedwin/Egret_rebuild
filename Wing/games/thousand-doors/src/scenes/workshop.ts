@@ -43,7 +43,8 @@ export function mountWorkshop(g:PlayGame,w:WingContext,go:(scene:string)=>void) 
   let cabinet:Cabinet='hero';
   const choices={hero:state.selectedHero||ids('hero')[0],arena:state.selectedArena||ids('arena')[0],craft:ids('craft')[0]};
   let id=choices.hero;
-  let displayedRank=0,focus=2,showFocus=false,leaving=false;
+  // The keyboard and the pad start on the shelves: 0 is the tabs, 1 the shelves, then the three buttons.
+  let displayedRank=0,focus=1,showFocus=false,leaving=false;
   let lastAction=Number.NEGATIVE_INFINITY;
   const staffed=()=>!leaving&&w.scenes.current==='workshop'&&!w.pause.paused;
   const money=(n:number)=>countText(w,'money',{n});

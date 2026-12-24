@@ -30,7 +30,7 @@ export const gain = 0xa6ff9c;
 const tones = { price: gold, short: 0xff9d86, owned: cream, worn: gain };
 const wide = 394, high = 122, gap = 10, margin = 6;
 
-/** A row of the counter: the print in a frame, the name, what the thing does and, at its foot, the ranks and the price.
+/** A row of the counter: the print in a frame, the name and the ranks, what the thing does and, at its foot, the price.
  * All of its look is here. */
 const row = (game: PlayGame): Skin<SkinRowParts<Ware>> => (ui, root) => {
   root.natural({ width: wide, height: high });
@@ -44,9 +44,12 @@ const row = (game: PlayGame): Skin<SkinRowParts<Ware>> => (ui, root) => {
   const text = ui.label({ in: root, x: 110, y: 42, width: wide - 122, size: 18, lineSpacing: 3, maxLines: 2, wordWrap: true,
     color: cream, fontFamily: uiFont, stroke: 1.5, strokeColor: edge });
   const pips = game.sprite(undefined, root);
-  pips.x = 118; pips.y = high - 21;
-  // The coin keeps to the left of the price, however long the price is.
-  const foot = ui.box({ in: root, right: 14, y: high - 35, height: 28, layout: 'row', align: 'center', gap: 6 });
+  pips.y = 24;
+  // The coin keeps to the left of the price. The two hang from the right side of the row, and words that would reach the
+  // print are drawn narrower.
+  const hook = game.sprite(undefined, root);
+  hook.x = wide - 14; hook.y = high - 35;
+  const foot = ui.box({ in: hook, height: 28, layout: 'row', align: 'center', gap: 6 });
   const coin = ui.picture({ in: foot, width: 20, height: 20, picture: 'ui-coin' });
   const tag = ui.label({ in: foot, size: 19, bold: true, fontFamily: uiFont, stroke: 1.5, strokeColor: edge });
   const held = ui.shape({ in: root, width: '100%', height: '100%', color: 0x05080f, opacity: .34, radius: 8 });
@@ -56,6 +59,7 @@ const row = (game: PlayGame): Skin<SkinRowParts<Ware>> => (ui, root) => {
       text.set({ text: lines });
       print.set({ picture, ...(shape === 'street' ? { x: 0, y: -30, width: 88, height: 156 }
         : shape === 'keeper' ? { x: 10, y: 1, width: 68, height: 104 } : { x: 6, y: 14, width: 76, height: 76 }) });
+      pips.x = wide - 20 - (ranks - 1) * 19;
       pips.graphics.clear();
       for (let i = 0; i < ranks; i++) pips.graphics.lineStyle(1.4, 0xe0ad62).beginFill(i < rank ? 0xffcf72 : 0x1a2336)
         .moveTo(i * 19, -6).lineTo(i * 19 + 6, 0).lineTo(i * 19, 6).lineTo(i * 19 - 6, 0).lineTo(i * 19, -6).endFill();
@@ -63,6 +67,8 @@ const row = (game: PlayGame): Skin<SkinRowParts<Ware>> => (ui, root) => {
       const priced = tone === 'price' || tone === 'short';
       coin.set({ width: priced ? 20 : 0 });
       coin.visible = priced;
+      foot.x = -foot.width;
+      hook.scaleX = Math.min(1, (wide - 124) / foot.width);
     },
     show(state, selected = false) {
       const g = ground.graphics.clear();
