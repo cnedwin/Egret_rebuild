@@ -435,3 +435,100 @@ test('UNIT PRS12 a camera over a map uploads each part once while it stays near,
     assert.ok(late <= 48, 'uploads of the later half: ' + late);
   }
 });
+
+test('UNIT PRS14 a ceiling too low for the pages that come back is raised after a wait, longer each time it proves right', () => {
+  const run = capacity => {
+    const d = new Device({}, capacity),
+      pages = Array.from({ length: 6 }, (_, i) => need('c' + i, 16 * MiB));
+    const lost = () => {
+      d.pages.noteLoss();
+      d.pages.clear();
+      d.live.clear();
+    };
+    return { d, pages, lost };
+  };
+  // Lost for another reason: the device holds all six, and they come to stay.
+  const free = run(Infinity);
+  free.d.draw(...free.pages);
+  free.lost();
+  assert.equal(free.d.pages.status().ceilingBytes, 72 * MiB);
+  for (let i = 0; i < 500; i++) free.d.draw(free.pages[i % 6]);
+  assert.equal(free.d.pages.status().ceilingBytes, 72 * MiB, 'not before the wait is over');
+  for (let i = 0; i < 200; i++) free.d.draw(free.pages[i % 6]);
+  const { uploads } = free.d;
+  for (let i = 0; i < 100; i++) free.d.draw(free.pages[i % 6]);
+  assert.equal(free.d.uploads, uploads);
+  free.d.check();
+  // The device does hold no more than five: it is asked ever more rarely, 600 frames, then 1,200, up to 15,360.
+  const short = run(80 * MiB),
+    asked = [];
+  let refused = 0;
+  for (let i = 0; i < 12000; i++) {
+    const before = short.d.pages.status().ceilingBytes ?? Infinity;
+    short.d.draw(short.pages[i % 6]);
+    const now = short.d.pages.status().ceilingBytes ?? Infinity;
+    if (now < before) {
+      refused++;
+      asked.push(i);
+    }
+  }
+  assert.ok(refused >= 3 && refused <= 6, refused + ' refusals');
+  for (let i = 3; i < asked.length; i++)
+    assert.ok(asked[i] - asked[i - 1] > 1.8 * (asked[i - 1] - asked[i - 2]), asked.join());
+  short.d.check();
+});
+
+test('UNIT PRS15 when nothing a frame draws can be smaller, the largest are left out, those held already too', () => {
+  const d = new Device(),
+    // Compressed blocks have no half.
+    blocks = Array.from({ length: 4 }, (_, i) => need('blocks' + i, 4 * MiB, { halfBytes: 0 }));
+  d.draw(...blocks);
+  // Another frame draws them too, and keeps them until it ends.
+  const other = d.begin(blocks),
+    failed = d.begin(blocks);
+  assert.deepEqual([failed.hits.size, failed.made.size], [4, 0]);
+  assert.equal(d.pages.refuseLargest(failed), true);
+  d.end(failed, false);
+  assert.equal(d.live.size, 4);
+  assert.equal(d.check().releasingBytes, 4 * MiB);
+  d.end(other);
+  assert.equal(d.live.size, 3);
+  const { plan } = d.draw(...blocks);
+  assert.deepEqual([plan.hits.size, plan.made.size, plan.missing.size], [3, 0, 1]);
+  d.check();
+});
+
+test('UNIT PRS16 a page left out by a Host that is told after the frame comes back at half its size when only that fits', () => {
+  const d = new Device({ answersLater: true }),
+    page = need('n', 16 * MiB);
+  /** A frame as WebGPU draws it: `fits` says what the device has room for. */
+  const frame = fits => {
+    const plan = d.pages.plan(indexed([page]));
+    d.pages.begin(plan);
+    for (const entry of plan.made.values()) d.make(plan, entry);
+    if (plan.trial) d.make(plan, plan.trial.entry);
+    const failed = [...plan.made.values()].some(entry => entry.bytes > fits);
+    if (failed) d.pages.refuseLargest(plan);
+    else if (plan.trial && plan.trial.entry.bytes > fits) {
+      const { entry } = plan.trial;
+      d.live.delete(entry);
+      d.pages.withdrawn(plan, entry);
+      d.pages.refuseTrial(plan);
+    }
+    if (!failed) d.pages.submitted(plan);
+    for (const entry of d.pages.finish(plan, !failed)) d.remove(entry);
+    d.check();
+    return failed;
+  };
+  assert.equal(frame(MiB), true);
+  assert.equal(frame(MiB), true);
+  assert.equal(frame(MiB), false, 'left out');
+  assert.equal(d.pages.status().missing, 1);
+  let frames = 0;
+  while (d.pages.status().missing === 1 && ++frames < 2000)
+    assert.equal(frame(4 * MiB), false, 'no frame is lost to asking');
+  assert.equal(d.pages.status().halved, 1);
+  frames = 0;
+  while (d.pages.status().halved === 1 && ++frames < 2000) assert.equal(frame(16 * MiB), false);
+  assert.deepEqual([d.pages.status().halved, d.pages.status().missing], [0, 0]);
+});

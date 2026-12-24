@@ -165,39 +165,39 @@ function readMeanEncoder(): MeanEncoder {
  * is left out of the next, as a GPU leaves it out when it makes the levels itself.
  */
 function fillSharedLevels2D(chain: Uint8Array, width: number, height: number, levels: number): void {
-  const layout = sharedPageLevelLayout2D(width, height, levels),
-    { equal, least, start } = readMeanEncoder();
-  for (let level = 1; level < levels; level++) {
-    const above = layout[level - 1]!,
-      here = layout[level]!,
-      right = above.width > 1 ? 4 : 0;
-    for (let y = 0; y < here.height; y++) {
-      const upper = above.offset + 4 * above.width * Math.min(2 * y, above.height - 1),
-        lower = above.offset + 4 * above.width * Math.min(2 * y + 1, above.height - 1);
-      let out = here.offset + 4 * y * here.width;
-      for (let x = 0; x < here.width; x++, out += 4) {
-        const p = upper + 8 * x,
-          q = p + right,
-          r = lower + 8 * x,
-          s = r + right;
-        const alpha = (chain[p + 3]! + chain[q + 3]! + chain[r + 3]! + chain[s + 3]! + 2) >> 2,
-          cap = caps[alpha]!;
-        for (let channel = 0; channel < 3; channel++) {
-          const a = chain[p + channel]!,
-            b = chain[q + channel]!,
-            c = chain[r + channel]!,
-            d = chain[s + channel]!;
-          let code: number;
-          if (a === b && a === c && a === d) code = equal[a]!;
-          else {
-            const light = (decodeSRGBByte(a) + decodeSRGBByte(b) + decodeSRGBByte(c) + decodeSRGBByte(d)) / 4;
-            code = start[Math.floor(4096 * light)]!;
-            while (light >= least[code + 1]!) code++;
-          }
-          chain[out + channel] = code < cap ? code : cap;
+  const layout = sharedPageLevelLayout2D(width, height, levels);
+  for (let level = 1; level < levels; level++) fillSharedLevel2D(chain, layout[level - 1]!, chain, layout[level]!);
+}
+type PageLevel2D = ReturnType<typeof sharedPageLevelLayout2D>[number];
+function fillSharedLevel2D(source: Uint8Array, above: PageLevel2D, target: Uint8Array, here: PageLevel2D): void {
+  const { equal, least, start } = readMeanEncoder(),
+    right = above.width > 1 ? 4 : 0;
+  for (let y = 0; y < here.height; y++) {
+    const upper = above.offset + 4 * above.width * Math.min(2 * y, above.height - 1),
+      lower = above.offset + 4 * above.width * Math.min(2 * y + 1, above.height - 1);
+    let out = here.offset + 4 * y * here.width;
+    for (let x = 0; x < here.width; x++, out += 4) {
+      const p = upper + 8 * x,
+        q = p + right,
+        r = lower + 8 * x,
+        s = r + right;
+      const alpha = (source[p + 3]! + source[q + 3]! + source[r + 3]! + source[s + 3]! + 2) >> 2,
+        cap = caps[alpha]!;
+      for (let channel = 0; channel < 3; channel++) {
+        const a = source[p + channel]!,
+          b = source[q + channel]!,
+          c = source[r + channel]!,
+          d = source[s + channel]!;
+        let code: number;
+        if (a === b && a === c && a === d) code = equal[a]!;
+        else {
+          const light = (decodeSRGBByte(a) + decodeSRGBByte(b) + decodeSRGBByte(c) + decodeSRGBByte(d)) / 4;
+          code = start[Math.floor(4096 * light)]!;
+          while (light >= least[code + 1]!) code++;
         }
-        chain[out + 3] = alpha;
+        target[out + channel] = code < cap ? code : cap;
       }
+      target[out + 3] = alpha;
     }
   }
 }
@@ -213,10 +213,11 @@ export function halveSharedPagePixels(
 ): Uint8Array<ArrayBuffer> {
   const half = 4 * width * height;
   if (levels > 1) return pixels.subarray(half);
-  const chain = new Uint8Array(sharedPageChainBytes2D(width, height, 2));
-  chain.set(pixels);
-  fillSharedLevels2D(chain, width, height, 2);
-  return chain.slice(half);
+  // Only the half is allocated: this runs where memory is short already.
+  const [whole, smaller] = sharedPageLevelLayout2D(width, height, 2),
+    target = new Uint8Array(4 * smaller!.width * smaller!.height);
+  fillSharedLevel2D(pixels, whole!, target, { ...smaller!, offset: 0 });
+  return target;
 }
 /** The size and the levels of a page at half its width and height, or undefined for one that is not halved. */
 export function sharedHalfPage2D(

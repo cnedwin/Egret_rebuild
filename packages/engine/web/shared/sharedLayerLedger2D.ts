@@ -21,6 +21,11 @@ export interface SharedLayerWrite2D<Revision extends SharedLayerRevision2D> {
   readonly slot: SharedLayerSlot2D<Revision>;
   readonly done: ReturnType<typeof deferred<void>>;
   submitted: boolean;
+  /**
+   * The device had no room for one of the pictures the bake draws. A frame is drawn without it, and with it again once
+   * there is room; a layer would lack it for good, so the bake fails and the revision before it stays.
+   */
+  short: boolean;
   revision: Revision | undefined;
 }
 /** What a bake needs of its Host: its refusals, checked in this order, and the frame that bakes it. */
@@ -68,7 +73,7 @@ export class SharedLayerLedger2D<Handle extends object, Revision extends SharedL
   /** Starts a bake of a slot; a refusal before its frame is submitted leaves the slot as it was. */
   write(slot: SharedLayerSlot2D<Revision>, port: SharedLayerWritePort2D<Revision>): Promise<void> {
     const done = deferred<void>();
-    const write: SharedLayerWrite2D<Revision> = { slot, done, submitted: false, revision: undefined };
+    const write: SharedLayerWrite2D<Revision> = { slot, done, submitted: false, short: false, revision: undefined };
     try {
       if (slot.disposed) throw port.disposed();
       port.admit();
