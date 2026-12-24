@@ -61,7 +61,8 @@ let tools:Tools|undefined,print:Print|undefined,owner:unknown;
  * tested without the engine.
  */
 export async function paintLights(game:PlayGame,made:Tools) {
-  if(owner===game.browser) return;
+  // Each screen sets the game up again. Its scope stays the same, and the picture lasts as long.
+  if(owner===game.scope) return;
   const pixels=new Uint8ClampedArray(across*down*4).fill(255);
   for(const kind of Object.keys(places) as Kind[]) {
     const [left,top,width,height]=places[kind];
@@ -69,7 +70,7 @@ export async function paintLights(game:PlayGame,made:Tools) {
       pixels[((top+y)*across+left+x)*4+3]=255*strength[kind]((x+.5)/width*2-1,(y+.5)/height*2-1);
   }
   print=await game.browser.textureFromPixels(across,down,pixels);
-  tools=made;owner=game.browser;
+  tools=made;owner=game.scope;
 }
 
 const linear=new Map<number,readonly [number,number,number]>();
