@@ -83,5 +83,6 @@ private:
     uint32_t Unsigned(JSVM_Value value);
     void Require(JSVM_Status status, const char* operation);
     std::string Reason() noexcept;
+    std::string Words(JSVM_Value value);
     void Dispose() noexcept;
 };

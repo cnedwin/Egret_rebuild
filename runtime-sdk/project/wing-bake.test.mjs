@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {copyImageData2DPixels} from '@egret/engine';
+import {copyImageData2DPixels,createImageData2D} from '@egret/engine';
 import {design,draws,encode,fixture,renderer} from './wing-session.fixture.mjs';
 import {toCode,toLight} from './wing-glow.mjs';
 import {wingBakes} from './wing-bake.mjs';
@@ -101,7 +101,7 @@ test('opacities and colours go on from corner to corner as they do on the stage'
 });
 
 /** A game with many soft discs, more than a packet has room for, on a sheet that it moves. */
-async function open(build,options={}) {
+async function open(build,options={},extras={}) {
   const warnings = [], shown = {};
   const {host,open:start,elapse} = fixture('2d',async({play,egret})=>{
     await play({...design,...options,onWarning:warning=>warnings.push(warning),setup(game) {
@@ -117,11 +117,11 @@ async function open(build,options={}) {
       }});
       return build(shown);
     }});
-  });
+  },extras);
   draws(host);
   const session = await start();
   let tick = 0;
-  return {...shown,session,warnings,frame(){elapse(20);encode(session,++tick,renderer);return session.capture(tick);},
+  return {...shown,host,session,warnings,frame(){elapse(20);encode(session,++tick,renderer);return session.capture(tick);},
     async [Symbol.asyncDispose](){await session.close();}};
 }
 /** The draws of a frame, without the walls around groups. */
@@ -163,6 +163,35 @@ test('a frame that is too large has shapes as pictures from its second frame on,
   const plain = view.frame();
   assert.deepEqual([count(plain,'image'),count(plain,'mesh')],[0,20]);
   assert.ok(view.session.currentPages().length<held);
+});
+
+test('shapes have room for their pictures also where the game has loaded as many as the player holds',async()=>{
+  // Sixteen MiB each: three that the game has loaded and does not draw, and one of its own that it has drawn before.
+  const big = () => createImageData2D({width:2048,height:2048,pixels:new Uint8Array(1<<24)}), names = ['assets/a.png','assets/b.png','assets/c.png'];
+  let own;
+  await using view = await open(async({game,egret})=>{
+    const type = egret.createAssetType('own',egret.isTexture), {assets} = game.browser.engine;
+    assets.register(type,{load:async()=>egret.createTexture(big()),dispose:texture=>texture.dispose()});
+    own = new egret.Bitmap(await assets.acquire(egret.createAssetRef(type,'big')));
+    game.browser.stage.addChild(own);
+  },{},{assets:Object.fromEntries(names.map(name=>[name,name]))});
+  view.host.images.decode = async()=>big();
+  view.frame();
+  await Promise.all(names.map(name=>view.game.browser.loadTexture(name)));
+  const held = () => view.session.currentPages().reduce((sum,{width,height})=>sum+width*height/(1<<18),0);
+  own.visible = false;
+  view.frame();
+  assert.equal(held(),64);
+  const discs = field(view);
+  view.frame();
+  assert.ok(count(view.frame(),'image')>many/4);
+  assert.deepEqual([view.warnings,view.game.browser.getFrameUsage().refusedFrames],[[],0]);
+  assert.ok(held()<=64);
+  // What had to wait is there again with the frame that shows it. A picture without a page would have no packet.
+  discs.forEach(node=>view.sheet.removeChild(node));
+  own.visible = true;
+  assert.equal(count(view.frame(),'image'),1);
+  assert.ok(held()<=64);
 });
 
 test('shapes beside the stage or outside their clip take nothing, and what blurs into it stays',async()=>{

@@ -182,7 +182,7 @@ Android 用系统自带的播放器播放 MP3、Ogg 和 AAC，有两处和网页
 
 **没有作用的选项。** `play` 的 `orientation`、`wholeWindow`、`backend`、`webgl2PageBatching`、`webgl2Sampling`、`inputMaxNodes`、`staticLayers`、`textWorkBudgetMs`、`textWorkBudgetWhen`、`measureSharedFrames` 和 `semantics` 在这里写了不报错，也没有作用；`browser.staticLayers` 和 `browser.scheduleTextWork` 不存在，使用前请先判断。屏幕横竖由工程的画面比例决定。`game.keepAwake()` 给出 `'off'`，屏幕按设备的设置熄灭。`browser.drawFrame`、`browser.createParagraphLabel` 和 `browser.textureFromStaticGraphics` 会抛出 `NotSupportedError`，因此游戏不能把舞台拍成照片。播放器不能载入 KTX2 图片，请在包里放 PNG 或 JPEG。
 
-**放不下的帧。** 一帧最多容纳 4,096 次绘制、合计约 350 KB 的顶点和绘制数据、64 张共 64 MiB 像素的图片，以及 8 个带滤镜、遮罩等效果的节点。效果超出时，先保留遮罩，再保留滤镜。网页没有顶点上限，所以顶点超出的帧会先设法缩小，画面上看不出差别：舞台外和裁剪区外的内容不占空间；顶点很多的图形会压紧；多帧保持不变的图形里，占用最多的那些会画进图页，之后从图页绘制，图页最多 4 张，每张 4 MiB。游戏每帧重画的图形不会画进图页，因此不变的内容请只画一次，要移动时移动它的节点。绘制次数、顶点或图片仍然超出的一帧不画，画面停在上一帧，`onWarning` 和播放器的日志说明超出的是哪项上限，`game.browser.getFrameUsage().refusedFrames` 计数，游戏继续运行。
+**放不下的帧。** 一帧最多容纳 4,096 次绘制、合计约 350 KB 的顶点和绘制数据、64 张共 64 MiB 像素的图片，以及 8 个带滤镜、遮罩等效果的节点。游戏加载的图片可以超过这个量：播放器里留着这一帧的图片和最近画过的图片，其余的等再画到时重新交给它。效果超出时，先保留遮罩，再保留滤镜。网页没有顶点上限，所以顶点超出的帧会先设法缩小，画面上看不出差别：舞台外和裁剪区外的内容不占空间；顶点很多的图形会压紧；多帧保持不变的图形里，占用最多的那些会画进图页，之后从图页绘制，图页最多 4 张，每张 4 MiB。游戏每帧重画的图形不会画进图页，因此不变的内容请只画一次，要移动时移动它的节点。绘制次数、顶点或图片仍然超出的一帧不画，画面停在上一帧，`onWarning` 和播放器的日志说明超出的是哪项上限，`game.browser.getFrameUsage().refusedFrames` 计数，游戏继续运行。
 
 ## 原生 3D 场景的替代效果
 

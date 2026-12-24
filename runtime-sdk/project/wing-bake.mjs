@@ -112,7 +112,8 @@ function picturesque(material) {
 
 /**
  * The pictures of the shapes of a game. `publish` puts an image in a page of the player, or gives nothing when none is
- * free, `hasRoom` tells whether the player holds so many more bytes of pictures, and `density` is its dots in a unit.
+ * free, `hasRoom` tells whether the player holds so many bytes of these with the pictures of the frame, and `density` is
+ * its dots in a unit.
  */
 export function wingBakes({publish, hasRoom, density}) {
   // What is known of a shape: the first frame that had it and the last one, for how many it was as large as it is, and
@@ -210,6 +211,8 @@ export function wingBakes({publish, hasRoom, density}) {
     pages.add({rows:[], end:0, image:undefined, handle:undefined, drawn:serial});
     return placeFor(width, height);
   }
+  /** How many bytes the pages take that are there besides one of them. */
+  const besides = page => [...pages].reduce((sum, {image}) => image === undefined || image === page.image ? sum : sum + 4 * EDGE * image.height, 0);
   /** Paints shapes and gives their pages to the player. Tells how many there was no place for. */
   function fill(shapes) {
     const full = new Map();
@@ -226,7 +229,7 @@ export function wingBakes({publish, hasRoom, density}) {
       while (height < page.end) height *= 2;
       const {image:old, handle:before} = page, bytes = 4 * EDGE * height;
       let handle;
-      if (hasRoom(bytes)) {
+      if (hasRoom(besides(page) + bytes)) {
         const pixels = new Uint8Array(bytes), dots = new Uint32Array(pixels.buffer);
         if (old !== undefined) pixels.set(copyImageData2DPixels(old));
         for (const {shape:{mesh, look}, place:{x, y}} of all) paint(mesh, look, dots, x, y);

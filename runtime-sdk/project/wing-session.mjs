@@ -462,7 +462,7 @@ export async function openWingGame(host, project, options = {}) {
     ...options, capabilities:options.capabilities ?? host.sharedGameCapabilities, subtreeEffects:true,
     ...(mode === '3d' && {world3D:{kind:'native',compose:current => world.compose(current)}})
   });
-  const currentPages = () => frames.blend.pages(game.currentPages());
+  const currentPages = () => frames.blend.pages(frames.hold());
   return Object.freeze({...game,get width(){return game.width;},get height(){return game.height;},
     get pages(){return currentPages();},currentPages,get adaptations(){return [...adaptations];},
     capture:tick=>frames.draw(tick,()=>game.capture(tick),frame=>compact(frames.blend(frame)))});

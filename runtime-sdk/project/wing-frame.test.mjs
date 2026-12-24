@@ -238,19 +238,55 @@ test('what the loaders give takes the place of pictures that are not drawn any m
   assert.equal(own.filter(source=>pages.has(source)).length,2);
   assert.ok(pages.has(own[0]));
   assert.equal(frames.usage().refusedFrames,0);
-  // Then there is no room for the one that is shown either. The game goes on, and shows it once there is some again.
-  const [one,two] = [page(),page()];
-  pages.add(one).add(two);
-  list();
-  assert.equal(frames.draw(++tick,()=>still).pages.length,0);
-  assert.equal(pages.size,16);
-  assert.equal(frames.usage().refusedFrames,1);
-  frames.draw(++tick,()=>still);
-  assert.equal(frames.usage().refusedFrames,2);
-  pages.delete(two);
+  // Now the loaders alone give as much as it holds. The picture that is shown goes to it all the same, and one that is not waits.
+  pages.add(page()).add(page());
   list();
   assert.deepEqual(frames.draw(++tick,()=>still).pages,[{source:own[0]}]);
-  assert.equal(frames.usage().refusedFrames,2);
+  assert.equal(pages.size,17);
+  const held = frames.hold();
+  assert.equal(held.length,16);
+  assert.ok(held.some(({source})=>source===own[0]));
+  assert.equal(frames.usage().refusedFrames,0);
+  scope.dispose();
+  await engine.dispose();
+});
+
+test('a player that has no room for all pages has those of the frame and of the world, then the ones drawn last',async()=>{
+  const engine = await createEngine({host:{surface:{},close:async()=>{},setTimeout(){return()=>{};}}}), scope = engine.createScope();
+  // A letter for each page of 16 MiB. The player holds four.
+  const pages = Object.fromEntries(Array.from('abcdefg',name=>[name,{name,width:2048,height:2048}]));
+  for (const page of Object.values(pages)) page.source = page;
+  const {a,b,c,d,e,f,g} = pages;
+  let table = [a,b,c,d,e,f], tick = 0;
+  const size = {width:1,height:1}, frames = wingFrames({scope,views:{frame:size}},{report(){},currentPages:()=>table,publish(){}}), told = [];
+  frames.onWarning = ({code}) => told.push(code);
+  const showing = (...sources) => ({...size,materials:[],commands:[],geometries:[],regions:[],pages:sources.map(source=>({source}))});
+  const draw = (...sources) => {
+    const drawn = frames.draw(++tick,()=>showing(...sources)).pages.map(({source})=>source.name).join('');
+    return drawn+' of '+frames.hold().map(({name})=>name).join('');
+  };
+  frames.begin(showing());
+  assert.equal(frames.hold().length,4,'as many as there is room for, before anything is drawn');
+  assert.equal(draw(e),'e of abce');
+  assert.equal(draw(f,e),'fe of abef');
+  assert.equal(draw(d),'d of adef');
+  const held = frames.hold();
+  assert.equal(draw(e),'e of adef');
+  assert.equal(frames.hold(),held,'the same pages are the same list, which a player need not look through');
+  assert.equal(draw(a,b,c,d),'abcd of abcd');
+  // Five are more than it holds at once. The last frame stays, as in a page.
+  assert.equal(draw(a,b,c,d,e),'abcd of abcd');
+  assert.deepEqual(told,['FRAME_IMAGE_BUDGET']);
+  // Nobody tells here what a world draws, so its pages always have their room.
+  assert.equal(draw(a,b),'ab of abcd');
+  table = [a,b,c,{...d,worldColor:true},{...e,worldData:true}];
+  assert.equal(draw(a),'a of abde');
+  assert.equal(draw(a,b,c),'a of abde');
+  // The world takes more before the next frame, when a player that has lost its graphics asks for all of them again.
+  assert.equal(draw(a,b),'ab of abde');
+  table = [...table,{...g,worldColor:true}];
+  assert.deepEqual(frames.hold().map(({name})=>name),['a','d','e','g']);
+  assert.equal(draw(b),'b of bdeg');
   scope.dispose();
   await engine.dispose();
 });

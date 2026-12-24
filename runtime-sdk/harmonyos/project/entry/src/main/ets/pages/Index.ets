@@ -230,20 +230,30 @@ struct Index {
   private measure(): void {
     const view = this.gameWindow, width = this.controller.width, height = this.controller.height;
     if (view === undefined || !this.hostOpen || width < 1 || height < 1) return;
-    let next: SurfaceViewport | undefined = undefined;
     try {
       const ui = this.getUIContext();
-      const place = ui.getComponentUtils().getRectangleById('egret-surface').windowOffset;
-      const rect = view.getWindowProperties().windowRect;
-      next = measureSurface(this.viewport, {
-        width: width, height: height, density: ui.vp2px(1), x: place.x, y: place.y,
-        windowWidth: rect.width, windowHeight: rect.height, covered: this.coveredAreas(view)
+      // A game waits for the size of its surface. Where the system does not say how that lies in the window, it is the window.
+      let x = 0, y = 0, windowWidth = width, windowHeight = height;
+      try {
+        const place = ui.getComponentUtils().getRectangleById('egret-surface').windowOffset;
+        x = place.x;
+        y = place.y;
+      } catch { /* It calls again when it is laid out. */ }
+      try {
+        const rect = view.getWindowProperties().windowRect;
+        if (rect.width >= 1 && rect.height >= 1) {
+          windowWidth = rect.width;
+          windowHeight = rect.height;
+        }
+      } catch { /* A window that is changing tells of it again. */ }
+      const next = measureSurface(this.viewport, {
+        width: width, height: height, density: ui.vp2px(1), x: x, y: y,
+        windowWidth: windowWidth, windowHeight: windowHeight, covered: this.coveredAreas(view)
       });
-    } catch { return; /* The surface is not laid out yet. It calls again when it is. */ }
-    if (next === undefined || next === this.viewport) return;
-    this.viewport = next;
-    try { egret.viewport(next.revision, next.width, next.height, next.density, next.left, next.top, next.right, next.bottom); }
-    catch (error) { this.fail(String(error)); }
+      if (next === undefined || next === this.viewport) return;
+      this.viewport = next;
+      egret.viewport(next.revision, next.width, next.height, next.density, next.left, next.top, next.right, next.bottom);
+    } catch (error) { this.fail(String(error)); }
   }
   private updateLayout(): void {
     const width = Math.max(1, Math.min(this.availableWidth, this.availableHeight * this.logicalWidth / this.logicalHeight));

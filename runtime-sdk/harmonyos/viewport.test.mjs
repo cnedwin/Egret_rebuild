@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { stripTypeScriptTypes } from 'node:module';
 import test from 'node:test';
+import { createImageData2D } from '@egret/engine';
 import { createHarmonySession } from './session.mjs';
 import { draws, fixture } from '../project/wing-session.fixture.mjs';
 
@@ -31,6 +32,25 @@ test('the page measures what bars and a cutout cover of the surface, wherever it
   assert.deepEqual([turned.revision, turned.width, turned.height, ...insets(turned)], [3, 2844, 1260, 114, 0, 44, 84]);
 });
 
+test('while a phone turns or folds, the bars of its former shape are as deep as they are and no deeper', () => {
+  const upright = [area({ topRect: { left: 590, top: 34, width: 80, height: 80 } }), area({ bottomRect: { left: 390, top: 2746, width: 480, height: 98 } })];
+  const turned = [area({ leftRect: { left: 34, top: 590, width: 80, height: 80 } }), area({ bottomRect: { left: 1182, top: 1176, width: 480, height: 84 } })];
+  const wide = { width: 2844, height: 1260 }, wideWindow = { windowWidth: 2844, windowHeight: 1260 };
+  // The window, the surface and the bars change one after the other, in an order that no phone promises.
+  const places = [[{ covered: turned }, [114, 0, 0, 84]], [{ ...wideWindow, covered: turned }, [114, 0, 0, 84]], [{ ...wide, covered: upright }, [0, 114, 0, 0]],
+    [{ ...wide, ...wideWindow, covered: upright }, [0, 114, 0, 98]], [{ ...wide, ...wideWindow, covered: turned }, [114, 0, 0, 84]]];
+  for (const [values, expected] of places) assert.deepEqual(insets(measureSurface(undefined, measured(values))), expected);
+  // A foldable phone is nearly as high closed as it is open, and its indicator is still where the other screen ended.
+  const folded = [area({ bottomRect: { left: 390, top: 2126, width: 480, height: 98 } })];
+  assert.deepEqual(insets(measureSurface(undefined, measured({ height: 2504, windowHeight: 2504, covered: folded }))), [0, 0, 0, 98]);
+});
+
+test('a surface that is no larger than what covers it is told without insets', () => {
+  const covered = [area({ topRect: { left: 0, top: 34, width: 80, height: 80 }, leftRect: { left: 0, top: 10, width: 90, height: 60 } })];
+  assert.deepEqual(insets(measureSurface(undefined, measured({ width: 7, height: 2844, windowWidth: 7, covered }))), [0, 114, 0, 0]);
+  assert.deepEqual(insets(measureSurface(undefined, measured({ height: 100, windowHeight: 100, covered }))), [90, 0, 0, 0]);
+});
+
 test('a surface that is laid out between the bars has nothing more to leave free', () => {
   const covered = [area({ topRect: { left: 0, top: 0, width: 1260, height: 121 }, bottomRect: { left: 0, top: 2746, width: 1260, height: 98 } })];
   const between = measureSurface(undefined, measured({ y: 121, height: 2844 - 121 - 98, covered }));
@@ -40,6 +60,35 @@ test('a surface that is laid out between the bars has nothing more to leave free
   assert.equal(measureSurface(whole, measured({ y: -900, covered })), whole);
   // Between two sizes the window may be the first to change. No inset comes of that.
   assert.deepEqual(insets(measureSurface(whole, measured({ windowWidth: 600, windowHeight: 900 }))), [0, 0, 0, 0]);
+});
+
+// Index.ets asks the system. Two of its methods run here as they are, with a system and a native host that the test owns.
+const index = await readFile(new URL('./project/entry/src/main/ets/pages/Index.ets', import.meta.url), 'utf8');
+const method = name => index.slice(index.indexOf(`  private ${name}(`), index.indexOf('\n  }\n', index.indexOf(`  private ${name}(`)) + 5);
+const newPage = new Function('window', 'measureSurface', 'egret',
+  stripTypeScriptTypes(`class Page {\n${method('coveredAreas')}${method('measure')}}`) + '\nreturn new Page();');
+
+test('a game opens also where the system does not say how its surface lies in the window or what covers it', () => {
+  const told = (...refused) => {
+    const list = [], answer = (name, value) => () => { if (refused.includes(name)) throw Error(name); return value; };
+    const bars = [area({ topRect: { left: 0, top: 0, width: 1260, height: 121 } }), area(), area({ bottomRect: { left: 390, top: 2746, width: 480, height: 98 } })];
+    const page = Object.assign(newPage({ AvoidAreaType: { TYPE_SYSTEM: 0, TYPE_CUTOUT: 1, TYPE_NAVIGATION_INDICATOR: 2 } }, measureSurface,
+      { viewport: (...values) => list.push(values) }), {
+      hostOpen: true, controller: { width: 1260, height: 2723 }, viewport: undefined, fail(message) { list.push(message); this.hostOpen = false; },
+      gameWindow: { getWindowProperties: answer('window', { windowRect: { width: refused.includes('size') ? 0 : 1260, height: 2844 } }),
+        getWindowAvoidArea: type => answer('bars', bars[type])() },
+      getUIContext: () => ({ vp2px: answer('density', 3.5), getComponentUtils: () => ({ getRectangleById: answer('place', { windowOffset: { x: 0, y: 121 } }) }) })
+    });
+    page.measure();
+    page.measure();
+    return list;
+  };
+  assert.deepEqual(told(), [[1, 1260, 2723, 3.5, 0, 0, 0, 98]]);
+  assert.deepEqual(told('place'), [[1, 1260, 2723, 3.5, 0, 121, 0, 0]]);
+  assert.deepEqual(told('window'), [[1, 1260, 2723, 3.5, 0, 121, 0, 98]]);
+  assert.deepEqual(told('size'), told('window'), 'a window that has no size yet is no window');
+  assert.deepEqual(told('bars'), [[1, 1260, 2723, 3.5, 0, 0, 0, 0]]);
+  assert.deepEqual(told('density'), ['Error: density'], 'a game cannot open without it, and the page says so at once');
 });
 
 test('nothing is told of a surface that has no size yet, and a project without a setting keeps its shape', () => {
@@ -58,9 +107,10 @@ const viewport = (revision, width, height, insets = { left: 0, top: 24, right: 0
 const stageOf = packet => { const view = new DataView(packet); return [view.getUint32(8, true), view.getUint32(12, true)]; };
 
 /** A Wing game in the session of the host, which asks for every frame once, shown or not. */
-function player(size, start, options = { dynamicViewport: true }) {
+function player(size, start, options = { dynamicViewport: true }, decode) {
   const { host, open, elapse } = fixture('2d', start, size);
   draws(host);
+  if (decode !== undefined) host.images.decode = decode;
   const session = createHarmonySession(services => {
     Object.assign(host, { viewport: services.viewport, signal: services.signal });
     return open();
@@ -130,6 +180,41 @@ test('a frame that a lost surface or a pause has taken away does not hold the ne
     session.viewport(viewport(3, 320, 600));
     session.resume();
     assert.deepEqual(frame({ epoch: 2 }), [320, 600]);
+  } finally { await session.close(); }
+});
+
+test('a new context gets no more pictures than the player holds, whatever was loaded since the last frame', async () => {
+  const size = { width: 320, height: 200, assets: { 'assets/a.png': 'assets/a.png', 'assets/b.png': 'assets/b.png' } };
+  // Sixteen MiB each. A player holds 64 of them at once.
+  const picture = () => createImageData2D({ width: 2048, height: 2048, pixels: new Uint8Array(16 * 1024 * 1024) }), own = [];
+  let game;
+  const { session, frame } = player(size, async ({ play, egret }) => {
+    await play({ width: 320, height: 200, fit: 'expand', async setup(opened) {
+      game = opened;
+      const type = egret.createAssetType('own', egret.isTexture), { assets } = game.browser.engine;
+      assets.register(type, { load: async () => egret.createTexture(picture()), dispose: texture => texture.dispose() });
+      for (const name of ['first', 'second', 'third']) {
+        const bitmap = new egret.Bitmap(await assets.acquire(egret.createAssetRef(type, name)));
+        bitmap.visible = false;
+        game.browser.stage.addChild(bitmap);
+        own.push(bitmap);
+      }
+    } });
+  }, undefined, async () => picture());
+  session.viewport(viewport(1, 320, 200));
+  await session.ready;
+  try {
+    session.pages(true);
+    for (const shown of own) {
+      for (const bitmap of own) bitmap.visible = bitmap === shown;
+      frame();
+    }
+    const held = () => session.pages(true).reduce((sum, { data }) => sum + data.byteLength / 1048576, 0);
+    assert.equal(held(), 48, 'pictures that are not drawn any more stay while there is room');
+    await Promise.all(['assets/a.png', 'assets/b.png'].map(name => game.browser.loadTexture(name)));
+    assert.equal(held(), 64, 'the oldest of them makes room');
+    frame({ epoch: 2 });
+    assert.equal(held(), 64);
   } finally { await session.close(); }
 });
 
