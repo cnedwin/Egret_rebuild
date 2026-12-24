@@ -256,6 +256,12 @@ pub struct Viewport {
     pub height: u32,
 }
 
+impl Viewport {
+    pub fn whole((width, height): (u32, u32)) -> Self {
+        Self { x: 0, y: 0, width, height }
+    }
+}
+
 pub fn fit(stage: (u32, u32), window: (u32, u32)) -> Option<Viewport> {
     if stage.0 == 0 || stage.1 == 0 || window.0 == 0 || window.1 == 0 {
         return None;
@@ -326,8 +332,10 @@ impl Presenter {
         Self { pipeline, layout, uniform, bind: None, encode: !is_srgb(format) }
     }
 
+    /// Draws the stage where it is in the window, with bars of the colour
+    /// 0xRRGGBB beside it.
     pub fn record(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder,
-        stage: &Stage, target: &wgpu::TextureView, target_size: (u32, u32), viewport: Viewport) {
+        stage: &Stage, target: &wgpu::TextureView, target_size: (u32, u32), viewport: Viewport, bars: u32) {
         let rebuild = self.bind.as_ref().is_none_or(|(_, texture)| *texture != stage.texture);
         if rebuild {
             let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -344,11 +352,17 @@ impl Presenter {
         data[4..8].copy_from_slice(&(viewport.y as f32).to_ne_bytes());
         data[8..12].copy_from_slice(&(self.encode as u32).to_ne_bytes());
         queue.write_buffer(&self.uniform, 0, &data);
+        // An sRGB target encodes what it is cleared to, as what is drawn.
+        let side = |shift: u32| {
+            let code = (bars >> shift & 255) as u8;
+            if self.encode { code as f64 / 255.0 } else { crate::render2d::linear(code) }
+        };
+        let bars = wgpu::Color { r: side(16), g: side(8), b: side(0), a: 1.0 };
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("present"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: target, depth_slice: None, resolve_target: None,
-                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
+                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(bars), store: wgpu::StoreOp::Store },
             })],
             depth_stencil_attachment: None,
             timestamp_writes: None,

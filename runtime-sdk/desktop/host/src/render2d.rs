@@ -42,7 +42,7 @@ fn blend_state(blend: Blend) -> Option<wgpu::BlendState> {
     }
 }
 
-fn linear(code: u8) -> f64 {
+pub fn linear(code: u8) -> f64 {
     let c = code as f64 / 255.0;
     if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
 }

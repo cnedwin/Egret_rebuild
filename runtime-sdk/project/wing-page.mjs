@@ -55,9 +55,13 @@ export function wingPage({services, surface, ports, textInputs}) {
       // The player goes to the background as a page loses the focus.
       listen(surface, 'blur', () => actions.releaseAll());
       if (pointerTarget) {
-        const button = action => event => { if (event.pointerType !== 'touch') actions[action]('Mouse:' + event.button); };
-        listen(pointerTarget, 'pointerdown', button('press'));
-        for (const type of ['pointerup', 'pointercancel']) listen(surface, type, button('release'));
+        const turn = (action, {pointerType, button}) => { if (pointerType !== 'touch') actions[action]('Mouse:' + button); };
+        listen(pointerTarget, 'pointerdown', event => turn('press', event));
+        for (const type of ['pointerup', 'pointercancel']) listen(surface, type, event => turn('release', event));
+        // A button that goes down or up while the mouse holds another is told as a move. Other moves have none.
+        const held = ({button, buttons}) => (buttons & [1, 4, 2, 8, 16][button]) !== 0;
+        listen(pointerTarget, 'pointermove', event => { if (event.button >= 0 && held(event)) turn('press', event); });
+        listen(surface, 'pointermove', event => { if (event.button >= 0 && !held(event)) turn('release', event); });
       }
       return {
         poll() { bound.poll(); },
@@ -79,7 +83,7 @@ export function wingBrowser({screen, createAtlasLabel, labels, usage, isDrawing}
   /** Units of the stage in a point of the screen, as a page has them in one of its pixels. */
   const unit = () => 1 / (screen().scale || 1);
   return {
-    backend:'native', hover:undefined, stats:undefined,
+    backend:'native', stats:undefined,
     host:Object.freeze({getStatus:() => ({pendingFrames:0}), whenIdle:async () => {}}),
     invalidate() {},
     getStartupTiming:() => timing,

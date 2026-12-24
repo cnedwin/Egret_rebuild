@@ -121,6 +121,17 @@ test('named actions take the keys and the mouse of the player, and are let go as
   assert.equal(held(),true);
   session.input({type:'up',id:1,x:4,y:4});
   assert.equal(held(),false);
+  // While the mouse holds the right button, the left one goes down and up as moves of it.
+  const mouse = (type,button,buttons) => session.input({type,id:1,x:4,y:4,pointerType:'mouse',button,buttons});
+  mouse('down',2,2);
+  assert.equal(held(),false);
+  mouse('move',0,3);
+  assert.equal(held(),true);
+  mouse('move',-1,3);
+  assert.equal(held(),true);
+  mouse('move',0,2);
+  assert.equal(held(),false);
+  mouse('up',2,0);
   session.dispatchKey('down',{code:'Space',key:' '});
   session.pause();session.resume();
   assert.equal(held(),false);

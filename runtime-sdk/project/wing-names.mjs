@@ -18,7 +18,7 @@ const ABSENT = [
   ['createBrowserStatsPanel', 'it is an element of a page', 'game.text() can show what game.browser.getFrameUsage() tells'],
   ['createMouseInput createBitmapButton createBrowserPointerInput', 'they listen to the canvas of a page', 'game.browser.pointer has the touches, for createActionControl() too'],
   ['createBrowserKeyboardInput', 'it listens to a page', 'game.keys and game.browser.keyboard have the keys'],
-  ['createBrowserHoverInput', 'the player tells a game of no wheel and of no pointer that presses nothing', 'createHoverInput() takes what the game itself knows of'],
+  ['createBrowserHoverInput', 'a phone tells a game of no wheel and of no pointer that presses nothing', 'createHoverInput() takes what the game itself knows of'],
   ['createBrowserSemantics', 'a page describes a game for a screen reader', 'game.browser.semantics has the tree of the game'],
   ['createBrowserTextEditor createBrowserEditorFontProvider', 'they type with a field of a page', 'createBrowserTextInput() and the inputs of createSkinUi() type with the player'],
   ['createBrowserVideo', 'the browser plays the film', 'createSpriteSheet() with createSequenceController() plays the pictures of a short one'],

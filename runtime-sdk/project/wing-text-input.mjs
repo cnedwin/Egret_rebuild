@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // What createBrowserTextInput is in a native game: the same object, with no page behind it. On a phone the text editor
-// of the device is typed in. A computer has none for a game yet, so its keyboard types into the field on the stage.
+// of the device is typed in. A computer has none for a game, so its keyboard, its input method and its clipboard type
+// into the field on the stage.
 import {EgretError, Shape, Sprite} from '@egret/engine';
 
 const MODES = ['text', 'numeric', 'decimal', 'tel', 'email', 'url', 'search', 'none'];
@@ -37,6 +38,17 @@ function rectangle(value, code) {
 const count = value => [...value].length;
 /** The first characters of a value. A pair of surrogates is one of them. */
 const head = (value, most) => most === undefined || value.length <= most ? value : [...value].slice(0, most).join('');
+/** A value with a text in place of what is from `from` to `to`, as much of the text as there is room for, and where that ends. */
+function replace(value, from, to, text, most) {
+  const [start, end] = [value.slice(0, from), value.slice(to)];
+  const taken = most === undefined ? text : head(text, Math.max(0, most - count(start) - count(end)));
+  return [start + taken + end, from + taken.length];
+}
+/** Text from outside of the field, as a page takes it: a field of one line has a space where another line begins. */
+function brought(text, multiline) {
+  const plain = text.replaceAll('\0', '').replace(/\r\n?/g, '\n').slice(0, TEXT_LIMIT);
+  return multiline ? plain : plain.replace(/\n+$/, '').replaceAll('\n', ' ');
+}
 
 /** Reads a request as the browser's text input does, and names what it leaves out. */
 function read(request) {
@@ -84,7 +96,7 @@ function drawField(request, {stage, scope, createAtlasLabel, measureText, charac
   for (const part of [paper, marks, page, caret]) root.addChild(part);
   stage.addChild(root);
   const labels = [];
-  let {place} = request, across = 0, down = 0, lines = [], shown = '', isOpen = true;
+  let {place} = request, across = 0, down = 0, lines = [], shown = '', drawn, isOpen = true;
   const room = () => Math.max(1, place.width - 2 * padding);
 
   /** Cuts a paragraph into the lines that the field has room for, after a word where one ends. */
@@ -138,7 +150,8 @@ function drawField(request, {stage, scope, createAtlasLabel, measureText, charac
     Object.assign(entry, {style, at});
     if (entry.label === undefined) {
       entry.coming ??= createAtlasLabel({scope, fontFamily, fontSize, fontWeight, ...(locale && {locale}), ...style}).then(label => {
-        if (!isOpen) return void label.dispose();
+        // The game may have ended meanwhile, and what it shows with it.
+        if (!isOpen || label.display.isDisposed) return void label.dispose();
         Object.assign(entry, {label, drawn:style});
         page.addChild(label.display);
         put(i, entry.style, entry.at);
@@ -169,9 +182,13 @@ function drawField(request, {stage, scope, createAtlasLabel, measureText, charac
     }
     put(i, {text, color}, {x:Math.round(x), y:Math.round(top + step / 2 + drop) - Math.round(fontSize)});
   }
-  /** Shows the words, what of them is selected and the caret, or no caret where the device has its own. */
-  function show({value, from, to, caretAt}) {
+  /**
+   * Shows the words, what of them is selected and the caret, or no caret where the device has its own. Those from
+   * `composed.at` are still of an input method, and `composed.from` to `composed.to` are the ones it is about.
+   */
+  function show({value, from, to, caretAt, composed}) {
     const {x, y, width:wide, height:tall} = place;
+    drawn = {};
     Object.assign(root, {x, y});
     root.clipRect = {x:0, y:0, width:wide, height:tall};
     shown = password ? '\u2022'.repeat(count(value)) : value;
@@ -204,6 +221,18 @@ function drawField(request, {stage, scope, createAtlasLabel, measureText, charac
       });
       marks.graphics.endFill();
     }
+    if (composed !== undefined) {
+      const thin = Math.max(1, Math.round(fontSize / 16)), {at} = composed;
+      marks.graphics.beginFill(request.color);
+      for (const [first, last, thick] of [[at, at + composed.length, thin], [at + composed.from, at + composed.to, 2 * thin]])
+        lines.forEach((line, i) => {
+          const start = Math.max(first, line.from), stop = Math.min(last, line.from + line.text.length);
+          // Under the letters, and in a field that is no higher than they are, at its lower edge.
+          const under = Math.round(topOf(i) + (step + fontSize * 1.1) / 2);
+          if (stop > start) marks.graphics.drawRect(xOf(line, start), multiline ? under : Math.min(under, Math.floor(tall) - thick), xOf(line, stop) - xOf(line, start), thick);
+        });
+      marks.graphics.endFill();
+    }
     let used = 0;
     if (shown === '' && request.placeholder !== '') write(used++, request.placeholder, padding, topOf(0), request.placeholderColor);
     lines.forEach((line, i) => {
@@ -221,10 +250,19 @@ function drawField(request, {stage, scope, createAtlasLabel, measureText, charac
   }
   return {
     show,
+    /** Another object each time that the field is drawn. */
+    get drawn(){return drawn;},
     get lines(){return lines;},
     move(next){place = next;},
     set blinks(visible){caret.visible = visible;},
     contains:(x, y) => x >= place.x && y >= place.y && x < place.x + place.width && y < place.y + place.height,
+    /** Where a caret at a place in the words stands on the stage, in the part of them that is seen. */
+    boxAt(at) {
+      const index = lineOf(at), height = Math.min(step, place.height);
+      const within = (value, most) => Math.max(0, Math.min(most, value));
+      return {x:place.x + within(lines[index] === undefined ? padding : xOf(lines[index], at) - across, place.width - 1),
+        y:place.y + within(topOf(index) - down, place.height - height), width:1, height};
+    },
     /** The place in the words that is next to a place on the stage. */
     seatAt(x, y, value) {
       const index = Math.max(0, Math.min(lines.length - 1, multiline ? Math.floor((y - place.y + down - padding) / step) : 0));
@@ -268,12 +306,17 @@ function drawField(request, {stage, scope, createAtlasLabel, measureText, charac
 
 /**
  * The text inputs of one game. `editText` types with the editor of the device, and a password too where the device
- * `hidesPassword`; without it, `keys` types with the keys that the session hands to `key`, one character a key: a
- * computer's input method and its clipboard do not reach a game yet.
+ * `hidesPassword`; without it, `keys` types with the keys that the session hands to `key`, one character a key.
+ * `typing` is what a computer has besides them, where its player gives it: `command`, the modifier of its shortcuts,
+ * `read` and `write` for its clipboard, and its input method, which is `shown` where the caret is and tells what it does
+ * to the listener of `observe`.
  */
-export function wingTextInputs({stage, scope, pointer, createAtlasLabel, measureText, graphemes, editText, hidesPassword = false, keys = false, report}) {
+export function wingTextInputs({stage, scope, pointer, createAtlasLabel, measureText, graphemes, editText, hidesPassword = false, keys = false, typing, report}) {
   // The device has one keyboard, so only one field of the game is typed in, whichever input opened it.
   let open;
+  // What an input method is told of the field: a number that is another when it is to forget what it holds, and the
+  // place of the caret, once the field has been drawn anew.
+  let composition = 0, told;
   // The keys that a field has taken. Their repeats and their release are no keys of the game, even when it has closed.
   const held = new Set();
   function characters(text) {
@@ -294,6 +337,23 @@ export function wingTextInputs({stage, scope, pointer, createAtlasLabel, measure
       else session.finger = undefined;
     }
   });
+
+  typing?.observe((id, kind, text, from, to) => {
+    const session = open;
+    if (session === undefined || editText !== undefined || !keys || session.request.password || id !== composition) return false;
+    const words_ = brought(text, session.request.multiline);
+    if (kind === 'typed') session.confirm(words_);
+    else session.compose(words_, Math.min(from, words_.length), Math.min(to, words_.length));
+    return true;
+  });
+  /** Tells the input method where the caret is, or that nothing is typed. A password is none of its business. */
+  function guide() {
+    const field = open !== undefined && editText === undefined && keys && !open.request.password ? open.field : undefined;
+    if (typing === undefined || field?.drawn === told) return;
+    told = field?.drawn;
+    if (field === undefined) typing.show(0);
+    else typing.show(composition, field.boxAt(open.composed?.at ?? open.caret));
+  }
 
   function create(options = {}) {
     if (!options || typeof options !== 'object') throw fault('OPTIONS');
@@ -318,37 +378,60 @@ export function wingTextInputs({stage, scope, pointer, createAtlasLabel, measure
         request, field, value:request.value, finger:undefined, since:0,
         // Where the selection began, and where the caret is.
         anchor:request.select === 'all' ? 0 : all, caret:all, changing:0,
+        // The words that an input method still holds, and what the game was told last.
+        composed:undefined, reported:'0' + request.value,
         draw() {
-          const {anchor, caret} = session;
+          const {anchor, caret, composed} = session;
           field.show(editText !== undefined || !keys ? {value:session.value}
-            : {value:session.value, from:Math.min(anchor, caret), to:Math.max(anchor, caret), caretAt:caret});
+            : {value:session.value, from:Math.min(anchor, caret), to:Math.max(anchor, caret), caretAt:caret, composed});
         },
         select(at, extends_ = false) {
-          session.caret = at;
-          if (!extends_) session.anchor = at;
+          const {composed, value} = session;
+          if (composed !== undefined) {
+            // The words that an input method still holds are typed as they stand, and it begins anew.
+            composition++;
+            session.confirm(value.slice(composed.at, composed.at + composed.length));
+            if (own !== session) return;
+          }
+          session.caret = Math.min(at, session.value.length);
+          if (!extends_) session.anchor = session.caret;
           session.since = 0;
           guard(session.draw);
         },
-        /** Takes another value and tells the game of it. */
-        change(value, at) {
-          const next = head(value, request.maxLength);
-          if (next === session.value) return;
+        /** Takes another value and tells the game of it. One that is still composed may be longer than others. */
+        change(value, at, composing = false) {
+          const next = composing ? value : head(value, request.maxLength), now = (composing ? '1' : '0') + next;
+          const isNew = now !== session.reported;
+          session.reported = now;
           session.value = next;
           session.anchor = session.caret = Math.min(at ?? next.length, next.length);
           session.since = 0;
-          if (request.onChange) {
+          if (isNew && request.onChange) {
             session.changing++;
-            try { guard(() => request.onChange({value:next, composing:false})); }
+            try { guard(() => request.onChange({value:next, composing})); }
             finally { session.changing--; }
           }
           if (own === session) guard(session.draw);
         },
         /** Puts text where the caret is, as much of it as there is room for. */
         insert(text) {
-          const from = Math.min(session.anchor, session.caret), to = Math.max(session.anchor, session.caret);
-          const {value} = session, rest = value.slice(0, from) + value.slice(to);
-          const taken = request.maxLength === undefined ? text : head(text, Math.max(0, request.maxLength - count(rest)));
-          session.change(value.slice(0, from) + taken + value.slice(to), from + taken.length);
+          const {anchor, caret} = session;
+          session.change(...replace(session.value, Math.min(anchor, caret), Math.max(anchor, caret), text, request.maxLength));
+        },
+        /** Shows the words that an input method holds now, in place of those it held, or of the selection. None gives them up. */
+        compose(text, from, to) {
+          const {value, composed} = session;
+          if (composed === undefined && text === '') return;
+          const at = composed?.at ?? Math.min(session.anchor, session.caret);
+          const end = composed ? at + composed.length : Math.max(session.anchor, session.caret);
+          session.composed = text === '' ? undefined : {at, length:text.length, from:Math.min(from, to), to:Math.max(from, to)};
+          session.change(value.slice(0, at) + text + value.slice(end), at + to, text !== '');
+        },
+        /** Types the words that an input method gives, in place of those it held. */
+        confirm(text) {
+          const {composed} = session;
+          if (composed !== undefined) [session.anchor, session.caret, session.composed] = [composed.at, composed.at + composed.length, undefined];
+          session.insert(text);
         },
         remove(from, to) {
           if (from === to) return;
@@ -361,11 +444,16 @@ export function wingTextInputs({stage, scope, pointer, createAtlasLabel, measure
           lifetime.abort();
           guard(() => field.dispose());
           if (kind === 'commit') {
-            if (request.onCommit) guard(() => request.onCommit(session.value));
+            const {composed, value} = session;
+            // Words that are still composed count as they stand, as many as there is room for.
+            const [last] = composed === undefined ? [value] : replace(value, composed.at, composed.at + composed.length,
+              value.slice(composed.at, composed.at + composed.length), request.maxLength);
+            if (request.onCommit) guard(() => request.onCommit(last));
           } else if (request.onCancel) guard(() => request.onCancel());
         }
       };
       own = open = session;
+      composition++;
       guard(session.draw);
       if (editText === undefined) return;
       const units = request.maxLength === undefined ? NATIVE_LIMIT
@@ -419,6 +507,10 @@ export function wingTextInputs({stage, scope, pointer, createAtlasLabel, measure
         if (own === undefined) throw fault('IDLE');
         const next = head(words(value, TEXT_LIMIT, 'VALUE'), own.request.maxLength), before = own.value.length;
         own.value = next;
+        own.reported = '0' + next;
+        // What an input method held is gone with the words it was among.
+        if (own.composed !== undefined) composition++;
+        own.composed = undefined;
         // A game that takes characters away as they are typed leaves the caret among the others. Else it is at the end.
         own.caret = own.anchor = own.changing > 0 ? Math.max(0, Math.min(next.length, own.caret - Math.max(0, before - next.length))) : next.length;
         guard(own.draw);
@@ -436,7 +528,7 @@ export function wingTextInputs({stage, scope, pointer, createAtlasLabel, measure
       },
       sync() { alive(); },
       getSnapshot() {
-        return {state:disposed ? 'disposed' : own ? 'open' : 'idle', value:own?.value ?? '', composing:false};
+        return {state:disposed ? 'disposed' : own ? 'open' : 'idle', value:own?.value ?? '', composing:own?.composed !== undefined};
       },
       dispose() {
         if (disposed) return;
@@ -456,9 +548,33 @@ export function wingTextInputs({stage, scope, pointer, createAtlasLabel, measure
     while (seen(at) !== '' && /[\p{L}\p{N}]/u.test(seen(at))) at = next(value, at);
     return at;
   }
-  function type(session, {key, shiftKey:shift, ctrlKey:ctrl, metaKey:meta, altKey:alt}) {
+  /** Puts what is selected on the clipboard. A password is never given out, and nothing selected leaves it as it is. */
+  function copy(session, from, to, cuts) {
+    if (session.request.password || from === to || !typing?.write(session.value.slice(from, to))) return;
+    if (cuts) session.remove(from, to);
+  }
+  function paste(session) {
+    const text = typing?.read();
+    if (typeof text === 'string') session.insert(brought(text, session.request.multiline));
+  }
+  function type(session, {code, key, shiftKey:shift, ctrlKey:ctrl, metaKey:meta, altKey:alt}) {
     const {value, caret, field, request} = session;
     const from = Math.min(session.anchor, caret), to = Math.max(session.anchor, caret);
+    // Command on a Mac, Control elsewhere. A keyboard of other letters than these has them at the same places.
+    const isCommand = typing === undefined ? ctrl || meta : typing.command === 'metaKey' ? meta && !ctrl : ctrl && !meta;
+    if (isCommand && !alt) switch (/^[ -~]$/.test(key) ? key.toLowerCase() : /^Key[A-Z]$/.test(code) && count(key) === 1 ? code.slice(3).toLowerCase() : '') {
+      case 'a':
+        session.anchor = 0;
+        return session.select(value.length, true);
+      case 'c': return copy(session, from, to);
+      case 'x': return copy(session, from, to, true);
+      case 'v': return paste(session);
+    }
+    // The older shortcuts of Windows and Linux.
+    if (typing?.command === 'ctrlKey' && !alt && !meta) {
+      if (key === 'Insert' && ctrl !== shift) return ctrl ? copy(session, from, to) : paste(session);
+      if (key === 'Delete' && shift && !ctrl) return copy(session, from, to, true);
+    }
     const edges = () => request.password ? [0, value.length] : field.edges(caret);
     const [far, words_] = [meta, ctrl || alt];
     switch (key) {
@@ -480,16 +596,14 @@ export function wingTextInputs({stage, scope, pointer, createAtlasLabel, measure
       case 'Home': return session.select(ctrl ? 0 : edges()[0], shift);
       case 'End': return session.select(ctrl ? value.length : edges()[1], shift);
     }
-    if ((ctrl || meta) && !alt && key.toLowerCase() === 'a') {
-      session.anchor = 0;
-      return session.select(value.length, true);
-    }
     // One character is typed. AltGr is told as Ctrl and Alt together. Alt alone types on a Mac, letters of its own.
     if (count(key) === 1 && key >= ' ' && !meta && (ctrl === alt || (alt && key > '~'))) session.insert(key);
   }
   return {
     create,
     get isOpen(){return open !== undefined;},
+    /** Whether a field that is typed in on the stage is at a place of it. */
+    contains:(x, y) => open !== undefined && editText === undefined && open.field.contains(x, y),
     /** A key of a computer. True when it is typed, so that it is no key of the game. */
     key(kind, sample) {
       const {code, repeat} = sample ?? {};
@@ -501,11 +615,13 @@ export function wingTextInputs({stage, scope, pointer, createAtlasLabel, measure
         return held.has(code);
       }
       held.add(code);
-      type(open, sample);
+      // While an input method holds words, the keys are its own.
+      if (open.composed === undefined) type(open, sample);
       return true;
     },
     /** A frame of the player, `ms` after the last: the caret goes and comes back. */
     frame(ms) {
+      guide();
       if (open === undefined || editText !== undefined || !keys) return;
       open.since += ms;
       open.field.blinks = open.since % (2 * BLINK) < BLINK;
@@ -518,6 +634,8 @@ export function wingTextInputs({stage, scope, pointer, createAtlasLabel, measure
     dispose() {
       stop();
       open?.end('cancel');
+      guide();
+      typing?.observe(undefined);
     }
   };
 }

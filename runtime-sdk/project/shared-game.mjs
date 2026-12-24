@@ -67,7 +67,7 @@ function missingCapabilities(missing) {
 
 function validateInstance(game, world) {
   if (!game || typeof game !== 'object' ||
-      ['update','input','pause','resume','resize','close','closedSnapshot','world3D','worldPages'].some(key => game[key] !== undefined && typeof game[key] !== 'function'))
+      ['update','input','hover','wheel','pause','resume','resize','close','closedSnapshot','world3D','worldPages'].some(key => game[key] !== undefined && typeof game[key] !== 'function'))
     throw new TypeError('Invalid shared game instance');
   if (world !== (typeof game.world3D === 'function') || (!world && game.worldPages !== undefined))
     throw new TypeError('Shared game World3D declaration and factory must agree');
@@ -399,6 +399,16 @@ export async function openSharedGame(definition, host, {
         const taken=nativeUi?.dispatchKey(type,sample)===true,game=instance;
         return (typeof game?.key==='function'&&(type==='up'||!taken)&&game.key(type,sample)===true)||taken;
       }}),
+      // Where the mouse is while it holds no button, and its wheel, are for such a game alone. A native view under the
+      // mouse has the wheel first.
+      ...(keys&&{
+        hover(event) {if (!closing) instance.hover?.(event);},
+        wheel(event) {
+          if (closing) return false;
+          return (!event.ctrlKey&&event.deltaY!==0&&nativeUi?.dispatchViewWheel(event.x,event.y,event.deltaY,0)===true)||
+            instance.wheel?.(event)===true;
+        }
+      }),
       pause() {if (!closing) project.pause();},
       resume() {if (!closing) project.resume();},
       ...(typeof instance.resize==='function'&&{resize(viewport) {

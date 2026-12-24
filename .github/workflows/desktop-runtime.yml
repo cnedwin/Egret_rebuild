@@ -61,10 +61,10 @@ jobs:
           esbuild=$(node -p "require('./examples/starter/release/package.json').devDependencies.esbuild")
           npm install --prefix "$RUNNER_TEMP/bundler" --no-save --ignore-scripts --no-audit --no-fund "esbuild@$esbuild"
           npm ci --prefix Wing --ignore-scripts --no-audit --no-fund
-      - name: Test the gamepads the desktop scene gives Play, what a player's package holds, a Steam build of it and a host release
+      - name: Test the input and the gamepads the desktop scene gives Play, what a player's package holds, a Steam build of it and a host release
         run: |
-          node --test runtime-sdk/desktop/gamepads.test.mjs runtime-sdk/desktop/package.test.mjs runtime-sdk/desktop/steam.test.mjs \
-            runtime-sdk/desktop/release.test.mjs
+          node --test runtime-sdk/desktop/scene.test.mjs runtime-sdk/desktop/gamepads.test.mjs runtime-sdk/desktop/package.test.mjs \
+            runtime-sdk/desktop/steam.test.mjs runtime-sdk/desktop/release.test.mjs
       - name: Fetch and check the pinned V8 static library
         run: |
           curl --fail --location --retry 2 "https://github.com/denoland/rusty_v8/releases/download/v158.1.0/${{ matrix.v8 }}" -o "$RUNNER_TEMP/${{ matrix.v8 }}"

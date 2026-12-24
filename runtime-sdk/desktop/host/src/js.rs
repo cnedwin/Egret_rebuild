@@ -4,10 +4,13 @@
 //! runtime-sdk/project scene runs unchanged.
 use crate::assets::Assets;
 use crate::audio::Audio;
+use crate::clipboard::Clipboard;
 use crate::images;
 use crate::render2d::Renderer2D;
+use crate::room::Room;
 use crate::save::SaveStore;
 use crate::text::TextRaster;
+use crate::typing::Field;
 use std::cell::RefCell;
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
@@ -59,6 +62,16 @@ pub struct HostState {
     pub network: Option<crate::net::Network>,
     /// The scene's network mailbox holds requests or cancellations to collect.
     pub network_wake: bool,
+    /// The shape the game last asked the mouse to have, by its name in CSS,
+    /// and whether the window has yet to show it.
+    pub cursor: Option<String>,
+    pub cursor_asked: bool,
+    /// The text field that the input method of the system types in, or none.
+    pub field: Option<Field>,
+    pub clipboard: Clipboard,
+    /// What the window has for a game that fills it, or none for a game that
+    /// is shown as it was designed, with bars.
+    pub room: Option<Room>,
 }
 
 impl HostState {
@@ -69,7 +82,8 @@ impl HostState {
             start: Instant::now(), timers: BinaryHeap::new(), timer_generation: HashMap::new(), timer_sequence: 0,
             ready: None, failure: None, closed: None, renderer: None, assets, save, audio: Audio::new(inline_audio),
             text: TextRaster::new(), diagnostics, logs: Vec::new(), virtual_ms: None, text_density: 2.0, world3d: false,
-            network: None, network_wake: false,
+            network: None, network_wake: false, cursor: None, cursor_asked: false, field: None,
+            clipboard: Clipboard::own(None), room: None,
         }
     }
     pub fn now_ms(&self) -> f64 {
@@ -306,6 +320,58 @@ fn bridge_decode_image(scope: &mut v8::PinScope, args: v8::FunctionCallbackArgum
     set_property(scope, object, "height", height);
     set_property(scope, object, "pixels", pixels);
     rv.set(object.into());
+}
+
+fn bridge_set_cursor(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, _rv: v8::ReturnValue) {
+    let Some(name) = string(scope, &args, 0).filter(|name| name.len() <= 32) else { return };
+    let state = shared(scope);
+    let mut state = state.borrow_mut();
+    state.cursor = Some(name);
+    state.cursor_asked = true;
+}
+
+fn bridge_text_input_version(_scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    rv.set_uint32(1);
+}
+/// The modifier of the shortcuts of this system, as a key event names it.
+fn bridge_command_key(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    rv.set(js_string(scope, if cfg!(target_os = "macos") { "metaKey" } else { "ctrlKey" }));
+}
+/// The text field that is typed in and the place of its caret, or with 0 none.
+fn bridge_text_input(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, _rv: v8::ReturnValue) {
+    let id = integer(scope, &args, 0).and_then(|id| i32::try_from(id).ok()).filter(|id| *id > 0);
+    let mut side = |index| number(scope, &args, index);
+    let field = id.zip(side(1)).zip(side(2)).zip(side(3)).zip(side(4))
+        .map(|((((id, x), y), width), height)| Field { id, x, y, width, height });
+    shared(scope).borrow_mut().field = field;
+}
+fn bridge_clipboard_read(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let text = shared(scope).borrow_mut().clipboard.read();
+    if let Some(text) = text {
+        rv.set(js_string(scope, &text));
+    }
+}
+fn bridge_clipboard_write(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let text = string(scope, &args, 0);
+    let is_written = text.is_some_and(|text| shared(scope).borrow_mut().clipboard.write(&text));
+    rv.set_bool(is_written);
+}
+
+fn bridge_viewport_version(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    rv.set_uint32(shared(scope).borrow().room.is_some() as u32);
+}
+fn bridge_viewport(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let text = shared(scope).borrow().room.as_ref().map_or("null".to_string(), Room::json);
+    rv.set(js_string(scope, &text));
+}
+/// Tells whether the game keeps clear of what covers the edges of a screen,
+/// which nothing does in a window, then the colour around it and its shape.
+fn bridge_fill_view(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, _rv: v8::ReturnValue) {
+    let bars = integer(scope, &args, 1).and_then(|color| u32::try_from(color).ok()).unwrap_or(0);
+    let shape = number(scope, &args, 2).unwrap_or(0.0);
+    if let Some(room) = shared(scope).borrow_mut().room.as_mut() {
+        room.fill(shape, bars);
+    }
 }
 
 fn bridge_network_version(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
@@ -668,7 +734,12 @@ impl Runtime {
                 "measureTextInkRuns" => bridge_measure_ink_runs, "drawTextRuns" => bridge_draw_runs,
                 "textGraphemeEnds" => bridge_grapheme_ends, "textDensity" => bridge_text_density,
                 "networkVersion" => bridge_network_version, "networkWake" => bridge_network_wake,
-                "networkClose" => bridge_network_close,
+                "networkClose" => bridge_network_close, "setCursor" => bridge_set_cursor,
+                "textInputVersion" => bridge_text_input_version, "textInput" => bridge_text_input,
+                "commandKey" => bridge_command_key, "clipboardRead" => bridge_clipboard_read,
+                "clipboardWrite" => bridge_clipboard_write,
+                "projectViewportVersion" => bridge_viewport_version, "projectViewport" => bridge_viewport,
+                "fillView" => bridge_fill_view,
             );
             let diagnostics = v8::Boolean::new(scope, state.borrow().diagnostics);
             set_property(scope, bridge, "diagnostics", diagnostics.into());
@@ -749,6 +820,19 @@ impl Runtime {
         };
         self.checkpoint();
         result.map_err(|message| self.report(format!("{object}.{method}: {message}")))
+    }
+
+    /// Whether the scene has a method. One that was prepared for an older
+    /// host has fewer of them, which is no failure.
+    pub fn scene_has(&mut self, method: &str) -> bool {
+        v8::scope!(let scope, &mut self.isolate);
+        let context = v8::Local::new(scope, &self.context);
+        let scope = &mut v8::ContextScope::new(scope, context);
+        let global = context.global(scope);
+        let key = v8::String::new(scope, "EgretDesktopScene").unwrap();
+        let scene = global.get(scope, key.into()).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok());
+        let key = v8::String::new(scope, method).unwrap();
+        scene.and_then(|scene| scene.get(scope, key.into())).is_some_and(|value| value.is_function())
     }
 
     pub fn call_bool(&mut self, object: &str, method: &str, args: &[Arg]) -> Result<bool, String> {
