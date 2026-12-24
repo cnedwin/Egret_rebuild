@@ -585,5 +585,8 @@ test('only a game with the name of a custom shader in one of its modules carries
   put('src/look.ts', "import * as egret from '@egret/2d';\nexport const look = egret.CustomFilter;\n");
   const { entries } = await nativeProject(options, 'ios');
   assert.ok(entries['wing-shaders.mjs'].toString().includes("'@egret/engine/shader2d'"));
-  assert.match(entries['game.mjs'].toString(), /openWingGame\(host, \{ \.\.\.project, language: boot\.language, start, shaders \}, options\)/);
+  assert.match(
+    entries['game.mjs'].toString(),
+    /openWingGame\(host, \{ \.\.\.project, language: boot\.language, start, shaders \}, options\)/
+  );
 });

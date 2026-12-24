@@ -333,7 +333,9 @@ function launchModule(source, settings, tuningSpec, bootFiles, hasShaders) {
       ...(tuningSpec ? ['  startTuning(host,' + JSON.stringify(tuningSpec) + ',boot.tuning);'] : []),
       '  const project = ' + JSON.stringify(settings) + ';',
       '  const start = async session => run(await createWingPorts(session, boot, project));',
-      '  return openWingGame(host, { ...project, language: boot.language, start' + (hasShaders ? ', shaders' : '') + ' }, options);',
+      '  return openWingGame(host, { ...project, language: boot.language, start' +
+        (hasShaders ? ', shaders' : '') +
+        ' }, options);',
       '}'
     ].join('\n') + '\n';
   parse(result, { sourceType: 'module', ecmaVersion: 'latest' });
