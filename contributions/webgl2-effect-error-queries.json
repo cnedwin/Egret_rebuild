@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/webgl2-effect-error-queries.json",
+      "originRole": "First-party bilingual change entry for the error queries of WebGL2 effect passes. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "verification/devices/webgl2-effect-queries-maleoon-20261224.json",
+      "originRole": "First-party record of WebGL2 effect groups on a Maleoon 910 phone before and after the change. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}
