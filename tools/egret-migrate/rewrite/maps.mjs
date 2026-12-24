@@ -103,10 +103,18 @@ export function readMap(text, { file, read, picture, say }) {
           animation: all(first(tile, 'animation'), 'frame').map(frame => given(frame, ['tileid', 'duration']))
         })
       }));
+    const { margin = 0, spacing = 0, imagewidth = 0, tilewidth, name } = set;
+    if (margin !== spacing && imagewidth > 0)
+      notes.push(
+        say(
+          `the tiles of \`${name}\` are cut as Tiled cuts them, with a margin of ${margin} and a spacing of ${spacing}. Egret 5 took the one for the other and cut beside them`,
+          `图块集 \`${name}\` 的边距是 ${margin}、间距是 ${spacing}，现在按 Tiled 的规则切图；白鹭 5 把两者用混了，会切偏`
+        )
+      );
     return {
       ...set,
-      // As Egret 5 counts them, by the width that the file says.
-      columns: Math.trunc((set.imagewidth ?? 0) / (set.tilewidth + (set.spacing ?? 0))),
+      // Counted by the width that the file says, as Egret 5 does.
+      columns: Math.max(0, Math.floor((imagewidth - margin + spacing) / (tilewidth + spacing))),
       ...(offset && { tileoffset: { x: 0, y: 0, ...given(offset, ['x', 'y']) } }),
       ...(tiles.length && { tiles })
     };
@@ -129,8 +137,12 @@ export function readMap(text, { file, read, picture, say }) {
   function layer(node) {
     const { name = '' } = node.attributes,
       told = { name, ...looks(node), ...given(node, ['offsetx', 'offsety', 'x', 'y']), ...properties(node) };
-    if (node.name === 'layer')
+    if (node.name === 'layer') {
+      const { compression } = first(node, 'data')?.attributes ?? {};
+      if (compression && !PACKED[compression])
+        throw new Error(say(`Its cells are packed with ${compression}.`, `它的格子是用 ${compression} 压缩的。`));
       return { type: 'tilelayer', ...told, ...given(node, ['width', 'height']), data: cells(first(node, 'data')) };
+    }
     if (node.name === 'objectgroup')
       return {
         type: 'objectgroup',

@@ -79,6 +79,7 @@ const CALLED = [
   [/^egret\.MovieClip\.(?:play|gotoAndPlay|gotoAndStop)$/, 'frames'],
   [/^dragonBones\.\w+\.(?:play\w*|fadeIn\w*|gotoAnd\w+)$/, 'bones'],
   [/^particle\.\w+\.start$/, 'particles'],
+  [/^tiled\.TMXUtils\.create$/, 'map'],
   [/^egret\.localStorage\.|^Storage\./, 'save'],
   [/^(?:egret\.)?set(?:Timeout|Interval)$/, 'timer'],
   [/^egret\.startTick$|^requestAnimationFrame$/, 'frame'],

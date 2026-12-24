@@ -316,7 +316,7 @@ export async function takeAssets({
         one => typeof one === 'string' && isFile(path.join(owner, inFolder(from), one))
       ),
       listed = [`${stem}_png`, `${stem}_jpg`, `${stem}_webp`, stem, base].find(one => pictures.has(one)),
-      picture = file ? besides(from, file) : pictures.get(listed)?.id;
+      { id: picture, kept } = (file ? { id: besides(from, file) } : pictures.get(listed)) ?? {};
     if (!picture)
       problems.push(
         say(
@@ -324,7 +324,12 @@ export async function takeAssets({
           `${from} 是粒子配置，但没有找到和它同名的图。请把游戏里和它一起用的那张图传给 \`particles\`。`
         )
       );
-    particles[name] = { ...(picture && { picture }), ...value };
+    // Egret 5 put a particle at the middle of what the sheet had kept, and drew that as far off as its borders were wide.
+    particles[name] = {
+      ...(picture && { picture }),
+      ...(kept && { middle: { x: kept[0] / 2, y: kept[1] / 2 } }),
+      ...value
+    };
     carried.add(from);
   };
   /** A map of Tiled, which becomes a slot in Tiled's own JSON form. One that cannot stays a text. */

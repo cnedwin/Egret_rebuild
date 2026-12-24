@@ -22,10 +22,15 @@ export interface ParticleFile extends Readonly<Partial<Numbers>> {
   readonly emitterVariance?: Spot;
   readonly gravity?: Spot;
   /** Nothing is seen outside of `emitterRect`, which lies around the emitter and moves with it. */
-  readonly useEmitterRect?: boolean;
+  readonly useEmitterRect?: boolean | number;
   readonly emitterRect?: Partial<Rectangle2D>;
   /** 1 adds the particles to what is under them, and 2 cuts them out of it. Words did nothing in Egret 5. */
   readonly blendMode?: number | string;
+  /**
+   * Which pixel of the picture stands where a particle is, unless its middle does. `egret-migrate rewrite` gives it for
+   * a picture that a sheet had cut off its empty borders: Egret 5 took the middle of what was left.
+   */
+  readonly middle?: Spot;
 }
 /** Which system, with which picture, and where. */
 export interface ParticleOptions extends Look {
@@ -80,7 +85,7 @@ interface Particle {
   scale: number;
   rotation: number;
   alpha: number;
-  /** How much the scale, the rotation and the opacity change in a millisecond. */
+  /** How much the scale, the rotation and the opacity change in a second. */
   readonly change: { readonly scale: number; readonly rotation: number; readonly alpha: number };
   age: number;
   readonly life: number;
@@ -145,35 +150,37 @@ export function particles(game: PlayGame, options: ParticleOptions): Particles {
       speedY: speed * Math.sin(angle),
       scale: size / width,
       change: {
-        scale: (lastSize - size) / width / life,
-        rotation: (lastRotation - rotation) / life,
-        alpha: (lastAlpha - alpha) / life
+        scale: ((lastSize - size) / width / life) * 1000,
+        rotation: ((lastRotation - rotation) / life) * 1000,
+        alpha: ((lastAlpha - alpha) / life) * 1000
       }
     });
   }
   function move(one: Particle, passed: number): void {
     const { home, radial, tangential, change } = one,
-      seconds = passed / 1000,
+      // Egret 5 moves a particle on by no more seconds than it has milliseconds left, and counts these seconds to its
+      // age as well: one with next to nothing left is held back, and all live a thousandth less than they should.
+      seconds = Math.min(passed / 1000, one.life - one.age),
       [dx, dy] = [one.x - home.x, one.y - home.y],
       away = Math.max(0.01, Math.hypot(dx, dy));
     one.speedX += seconds * (all.gravityX + (dx * radial - dy * tangential) / away);
     one.speedY += seconds * (all.gravityY + (dy * radial + dx * tangential) / away);
     one.x += one.speedX * seconds;
     one.y += one.speedY * seconds;
-    one.scale = Math.max(0, one.scale + change.scale * passed);
-    one.rotation += change.rotation * passed;
-    one.alpha += change.alpha * passed;
-    // Egret 5 adds the seconds to the milliseconds, so that a particle lives a thousandth less than it should.
+    one.scale = Math.max(0, one.scale + change.scale * seconds);
+    one.rotation += change.rotation * seconds;
+    one.alpha += change.alpha * seconds;
     one.age += passed + seconds;
   }
   function draw(): void {
     if (view.isDisposed) return;
-    if (file.useEmitterRect === true) {
+    if (Number(file.useEmitterRect) === 1) {
       const { x = 0, y = 0, width = 0, height = 0 } = emitterRect ?? {};
       view.clipRect = { x: all.emitterX + x, y: all.emitterY + y, width, height };
     }
     const count = Math.min(MOST, out.length),
       { width, height } = art.value,
+      { x: middleX = width / 2, y: middleY = height / 2 } = (art === options.art && file.middle) || {},
       positions = new Float64Array(count * 8),
       uvs = new Float64Array(count * 8),
       lightColors = new Float64Array(count * 16).fill(1),
@@ -187,8 +194,8 @@ export function particles(game: PlayGame, options: ParticleOptions): Particles {
         sin = Math.sin(turn) * scale;
       CORNERS.forEach(([across, down], corner) => {
         const at = i * 4 + corner,
-          u = (across - 0.5) * width,
-          v = (down - 0.5) * height;
+          u = across * width - middleX,
+          v = down * height - middleY;
         positions.set([x + u * cos - v * sin, y + u * sin + v * cos], at * 2);
         uvs.set([across, down], at * 2);
         // In its last frame a particle may be past its end, with an opacity below 0. Then it is not seen.
@@ -243,7 +250,9 @@ export function particles(game: PlayGame, options: ParticleOptions): Particles {
       if (!(all.emissionRate > 0)) return;
       left = seconds < 0 ? Infinity : seconds * 1000;
       at = now();
-      halt ??= repeat(game, { seconds: 0, owner: view, call: step });
+      // Asked for anew each time: `game.restart` calls off what runs, also for a layer that outlives it.
+      halt?.();
+      halt = repeat(game, { seconds: 0, owner: view, call: step });
     },
     stop(clear = false) {
       left = 0;
