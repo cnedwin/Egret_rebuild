@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createPortableScene } from './portable-scene.mjs';
-import { withSharedGameMedia } from './shared-game-capabilities.mjs';
+import { senseCapabilities, withSharedGameMedia } from './shared-game-capabilities.mjs';
 import { createPortableRasterGlyphs } from './portable-android-text.mjs';
 import { createPlayerRaster } from './player-raster.mjs';
 import { createPortableImages } from './portable-images.mjs';
@@ -163,6 +163,7 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
     ...(worldVersion >= 10 ? ['world3d.planarReflection'] : []),
     ...(hostServices.every(key => typeof bridge[key] === 'function') ? ['network','host.textEditor',
       ...(native.textEditorPasswordVersion?.()===1?['host.textEditorPassword']:[]),
+      ...senseCapabilities(native.senses?.()),
       ...(composableWorld3D&&typeof native.worldProgramPrewarmVersion==='function'&&native.worldProgramPrewarmVersion()>=1?['world3d.nativeProgramPrewarm']:[]),
       ...(native.windowControlsVersion?.()===1?['host.windowControls','input.keyboard']:[])] : [])
   ];

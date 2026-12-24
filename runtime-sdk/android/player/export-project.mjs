@@ -8,7 +8,7 @@ import { workspaceModules } from '../../../tools/pack-single-file.mjs';
 import { ownerRelativePath, samePhysicalPath } from '../../../tools/lib/file-identity.mjs';
 
 import { selectV8Profile } from './v8-profile.mjs';
-import {analyzeGameCapabilities, enforceGameCapabilities, readNativeCapabilityRequirements,readNativeFrameRate} from '../../project/game-capabilities.mjs';
+import {analyzeGameCapabilities, enforceGameCapabilities, readNativeCapabilityRequirements,readNativeFrameRate,readNativeSenses} from '../../project/game-capabilities.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const require = createRequire(import.meta.url);
@@ -84,6 +84,7 @@ export async function exportProject(project, output, esbuildModule, { verifyDeli
   output = path.resolve(output);
   const desc = JSON.parse(await readFile(await inputFile(project, 'project.json'), 'utf8'));
   readNativeFrameRate(desc.nativeFrameRate);
+  const {senses} = readNativeSenses(desc);
   if(desc.androidAdaptiveFrames!==undefined&&typeof desc.androidAdaptiveFrames!=='boolean')throw Error('Expected androidAdaptiveFrames boolean');
   if(desc.androidAdaptiveFrames===true&&desc.nativeFrameRate!==undefined)throw Error('androidAdaptiveFrames and nativeFrameRate are mutually exclusive');
   const requirements = readNativeCapabilityRequirements(desc.nativeCapabilities);
@@ -201,7 +202,7 @@ export async function exportProject(project, output, esbuildModule, { verifyDeli
     }
     if (requirements !== undefined || capabilityReport) {
       const report = analyzeGameCapabilities({target:'android', required:requirements, metafile:result.metafile,
-        projectRoot:project, workspaceRoot:root, networkEnabled,v8Profile,windowControlsEnabled:desc.nativeWindowControls===true,enforced:requirements!==undefined});
+        projectRoot:project, workspaceRoot:root, networkEnabled,v8Profile,senses,windowControlsEnabled:desc.nativeWindowControls===true,enforced:requirements!==undefined});
       if (portableEntry !== undefined) {
         const included = await includesPortableEntry(result.metafile, project, desc.portableEntry, portableEntry);
         report.androidEntry = {script:entryName,portableEntry:desc.portableEntry,included};

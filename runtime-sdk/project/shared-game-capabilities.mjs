@@ -9,6 +9,10 @@ export const SHARED_GAME_CAPABILITIES = Object.freeze([
 ]);
 const known = new Set(SHARED_GAME_CAPABILITIES);
 
+/** What a native host has of the senses of a phone. It names them with a space between; an older host names none. */
+export const senseCapabilities = names =>
+  ['vibrate','motion','location'].filter(name => String(names ?? '').split(' ').includes(name)).map(name => 'host.' + name);
+
 export function validateSharedGameCapabilities(values, label = 'Shared game capabilities') {
   if (!Array.isArray(values) && !(values instanceof Set)) throw new TypeError(label + ' must be an array or Set');
   const result = [...values];
