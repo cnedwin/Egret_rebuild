@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Egret: thirteen 2D shader effects</title>
+  <link rel="icon" href="data:,">
+  <script type="importmap">{
+  "imports": {
+    "@egret/engine/web/game": "/packages/engine/dist/web/game.js",
+    "@egret/engine/shader2d": "/packages/engine/dist/web/shader2d.js",
+    "@egret/engine/play": "/packages/engine/dist/web/play.js",
+    "@egret/engine/webgl2/world3d": "/packages/engine/dist/web/world3d/index.js",
+    "@egret/engine": "/packages/engine/dist/index.js",
+    "@egret/engine/bitmapfont": "/packages/engine/dist/bitmapfont.js",
+    "@egret/engine/audio": "/packages/engine/dist/audio.js",
+    "@egret/engine/kit": "/packages/engine/dist/kit.js",
+    "@egret/engine/input/gamepad": "/packages/engine/dist/gamepad.js",
+    "@egret/engine/input/hover": "/packages/engine/dist/hover.js",
+    "@egret/engine/text": "/packages/engine/dist/text.js",
+    "@egret/engine/paragraph": "/packages/engine/dist/paragraph.js",
+    "@egret/engine/ui": "/packages/engine/dist/ui/index.js",
+    "@egret/engine/ui/semantics": "/packages/engine/dist/semantics.js",
+    "@egret/engine/web/semantics": "/packages/engine/dist/web/semantics.js",
+    "@egret/engine/ui/testing": "/packages/engine/dist/ui/testing.js",
+    "@egret/runtime": "/packages/runtime/dist/index.js",
+    "@egret/runtime/input": "/packages/runtime/dist/input/index.js",
+    "@egret/runtime/text": "/packages/runtime/dist/text/index.js",
+    "@egret/runtime/paragraph": "/packages/runtime/dist/paragraph/index.js",
+    "@egret/runtime/ui": "/packages/runtime/dist/ui/index.js",
+    "@egret/contracts": "/packages/contracts/dist/index.js",
+    "@egret/contracts/resources": "/packages/contracts/dist/resources/index.js",
+    "#egret-textured-frame-state": "/packages/engine/dist/internal/texturedFrameState.js",
+    "#egret-pointer-input": "/packages/engine/dist/input/pointerInput.js",
+    "#egret-keyboard-input": "/packages/engine/dist/input/keyboardInput.js",
+    "robust-predicates": "/packages/engine/node_modules/robust-predicates/index.js"
+  }
+}</script>
+  <style>
+    :root { color-scheme: dark; font: 14px/1.5 system-ui, sans-serif; }
+    body { margin: 0; background: #12151d; color: #e6e9f2; }
+    header, main { padding: 12px 16px; }
+    header { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: baseline; }
+    h1 { margin: 0; font-size: 18px; }
+    a { color: #8fc7ff; }
+    canvas { display: block; width: 100%; max-width: 1600px; height: auto; touch-action: none; border-radius: 6px; }
+    #panel { max-width: 1600px; margin-top: 12px; display: grid; gap: 4px 28px;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+    #panel h2, #panel p { grid-column: 1 / -1; margin: 0; }
+    #panel h2 { font-size: 16px; }
+    label { display: grid; grid-template-columns: 11em 1fr 4em; gap: 8px; align-items: center; }
+    input { width: 100%; }
+    output { text-align: right; font-variant-numeric: tabular-nums; }
+    #status { color: #ffb070; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1></h1>
+    <span id="links"></span>
+    <label style="display: flex"><input id="on" type="checkbox" checked style="width: auto"> <span id="onWords"></span></label>
+    <span id="status"></span>
+  </header>
+  <main>
+    <canvas></canvas>
+    <section id="panel"></section>
+  </main>
+  <script type="module" src="./main.mjs"></script>
+</body>
+</html>

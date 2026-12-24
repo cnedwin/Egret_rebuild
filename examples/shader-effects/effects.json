@@ -1,0 +1,303 @@
+{
+  "format": "egret.shader-effects/1",
+  "effects": [
+    {
+      "id": "hit-flash",
+      "export": "hitFlash",
+      "file": "effects/hit-flash.mjs",
+      "thumbnail": "thumbs/hit-flash.webp",
+      "use": "material",
+      "name": { "en": "Hit flash", "zh": "受击闪白" },
+      "about": {
+        "en": "A figure that was hit turns white for a moment. Its dark lines stay visible.",
+        "zh": "角色被打中的一瞬间变白，暗部线条仍然看得见。"
+      },
+      "goodFor": { "en": "Any figure that takes hits, hundreds at once.", "zh": "所有会受击的角色，同屏几百个也行。" },
+      "avoid": {
+        "en": "A lasting change of color: a tint or `renderEffect.colorMatrix` does that without a shader.",
+        "zh": "长时间保持的变色，用 tint 或 `renderEffect.colorMatrix` 就够，不需要着色器。"
+      },
+      "cost": { "samples": 1, "screen": false, "time": false },
+      "advice": {
+        "en": "Set `amount` to 1 on the hit and bring it to 0 in 0.1 to 0.2 seconds with `setShaderParameter`.",
+        "zh": "打中时把 `amount` 设成 1，用 `setShaderParameter` 在 0.1 到 0.2 秒内降回 0。"
+      },
+      "suggested": { "amount": 1, "lines": 0.35 }
+    },
+    {
+      "id": "weapon-shine",
+      "export": "weaponShine",
+      "file": "effects/weapon-shine.mjs",
+      "thumbnail": "thumbs/weapon-shine.webp",
+      "use": "material",
+      "name": { "en": "Weapon shine", "zh": "武器流光" },
+      "about": {
+        "en": "A band of light runs along the blade and energy flows behind it. Bright metal shines more than the grip.",
+        "zh": "一道光沿刀刃扫过，后面跟着流动的能量。亮的金属比刀柄更亮。"
+      },
+      "goodFor": { "en": "Rare weapons, armor and items.", "zh": "稀有武器、盔甲、道具。" },
+      "avoid": {
+        "en": "Light outside the picture, such as a glow around the blade: use `renderEffect` or the outline.",
+        "zh": "要在图片外面发光（例如刀身外的光晕）时用 `renderEffect` 或描边。"
+      },
+      "cost": { "samples": 1, "screen": false, "time": true },
+      "advice": {
+        "en": "`angle` is the direction of travel in radians: 0 goes right, -1.57 goes up. Turn it to follow the blade.",
+        "zh": "`angle` 是光走的方向（弧度）：0 向右，-1.57 向上。转到与刀身一致。"
+      },
+      "suggested": { "strength": 1, "width": 0.09, "period": 1.8 }
+    },
+    {
+      "id": "burning",
+      "export": "burning",
+      "file": "effects/burning.mjs",
+      "thumbnail": "thumbs/burning.webp",
+      "use": "filter",
+      "padding": 56,
+      "name": { "en": "Burning", "zh": "火焰燃烧" },
+      "about": {
+        "en": "Flames rise from the outline of the object and lick over it, while the object chars.",
+        "zh": "火苗从物体轮廓往上窜，也烧到物体身上，物体同时变焦黑。"
+      },
+      "goodFor": { "en": "Burning enemies, torches, crates; one to a few on screen.", "zh": "着火的敌人、火把、木箱，同屏一到几个。" },
+      "avoid": {
+        "en": "Smoke and sparks that fly away, and dozens of fires: particles are cheaper there.",
+        "zh": "飘走的烟和火星，或同屏几十处火，用粒子更省。"
+      },
+      "cost": { "samples": 13, "screen": false, "time": true },
+      "advice": {
+        "en": "Give the filter a `padding` of at least `tall` plus 10. Ignite by raising `amount` from 0 to 1.",
+        "zh": "滤镜的 `padding` 至少是 `tall` 加 10。点燃时把 `amount` 从 0 升到 1。"
+      },
+      "suggested": { "amount": 1, "tall": 46, "grain": 17 }
+    },
+    {
+      "id": "dissolve",
+      "export": "dissolve",
+      "file": "effects/dissolve.mjs",
+      "thumbnail": "thumbs/dissolve.webp",
+      "use": "material",
+      "name": { "en": "Dissolve", "zh": "溶解" },
+      "about": {
+        "en": "The figure burns away from the feet up, with a glowing edge.",
+        "zh": "角色从脚往上烧尽消失，边缘发光。"
+      },
+      "goodFor": { "en": "Defeat, teleporting, cards that are used up.", "zh": "死亡、传送、卡牌用掉。" },
+      "avoid": { "en": "A plain fade: tween `alpha`.", "zh": "普通淡出，缓动 `alpha` 就行。" },
+      "cost": { "samples": 1, "screen": false, "time": false },
+      "advice": {
+        "en": "Tween `progress` from 0 to 1 in 0.6 to 1.5 seconds. Run it backwards to appear.",
+        "zh": "用 0.6 到 1.5 秒把 `progress` 从 0 缓动到 1。倒着播就是出现。"
+      },
+      "suggested": { "edge": 0.14, "grain": 22, "upward": 0.5 }
+    },
+    {
+      "id": "water",
+      "export": "water",
+      "file": "effects/water.mjs",
+      "thumbnail": "thumbs/water.webp",
+      "use": "material",
+      "name": { "en": "Water", "zh": "水面波纹与折射" },
+      "about": {
+        "en": "A surface that bends what lies below it, mirrors what stands above it, and spreads a ring where a drop falls.",
+        "zh": "水面让水下的东西弯曲，映出岸上的倒影，落下水滴的地方散开涟漪。"
+      },
+      "goodFor": { "en": "One pond, river or sea in a scene seen from the side.", "zh": "横版场景里的一片池塘、河或海。" },
+      "avoid": {
+        "en": "Many small puddles, or a camera that turns: it needs an unturned rectangle whose top edge is the shore.",
+        "zh": "许多小水洼，或会旋转的镜头。它要求一个没有旋转的矩形，上边就是岸线。"
+      },
+      "cost": { "samples": 3, "screen": true, "time": true },
+      "advice": {
+        "en": "Draw it after everything that it bends or mirrors. Set `drop` and tween `ring` from 0 to 1 for a splash.",
+        "zh": "放在它要折射、倒映的东西之后画。溅起水花时设好 `drop`，把 `ring` 从 0 缓动到 1。"
+      },
+      "suggested": { "wave": 7, "grain": 26, "mirror": 0.6 }
+    },
+    {
+      "id": "freeze",
+      "export": "freeze",
+      "file": "effects/freeze.mjs",
+      "thumbnail": "thumbs/freeze.webp",
+      "use": "material",
+      "name": { "en": "Freeze", "zh": "冰冻" },
+      "about": {
+        "en": "Ice climbs over the figure crystal by crystal, with frost at its outline and a slow gleam.",
+        "zh": "冰一块块爬满角色，轮廓结霜，冰面缓缓闪光。"
+      },
+      "goodFor": { "en": "Frozen enemies and objects.", "zh": "被冻住的敌人和物件。" },
+      "avoid": {
+        "en": "Icicles that stick out of the figure: add a picture for them.",
+        "zh": "伸出身体的冰锥要另外加图片。"
+      },
+      "cost": { "samples": 5, "screen": false, "time": true },
+      "advice": {
+        "en": "Raise `amount` in 0.3 to 1 second and stop the figure's animation at the same time.",
+        "zh": "用 0.3 到 1 秒升高 `amount`，同时停住角色动作。"
+      },
+      "suggested": { "grain": 26, "shine": 0.7, "rim": 3 }
+    },
+    {
+      "id": "outline",
+      "export": "outline",
+      "file": "effects/outline.mjs",
+      "thumbnail": "thumbs/outline.webp",
+      "use": "filter",
+      "padding": 16,
+      "name": { "en": "Moving outline", "zh": "动态描边" },
+      "about": {
+        "en": "A line around the whole figure in two colors that flow, with a soft glow outside it.",
+        "zh": "整个角色外面一圈线，两种颜色流动，外侧有柔和光晕。"
+      },
+      "goodFor": { "en": "The selected or legendary figure, one to a few.", "zh": "选中的、传说级的角色，一到几个。" },
+      "avoid": {
+        "en": "An outline that does not move: `renderEffect` has one that costs less.",
+        "zh": "不动的描边，`renderEffect` 自带的更省。"
+      },
+      "cost": { "samples": 37, "screen": false, "time": true },
+      "advice": {
+        "en": "Give the filter a `padding` of at least `width` plus `glow` plus 2.",
+        "zh": "滤镜的 `padding` 至少是 `width` 加 `glow` 再加 2。"
+      },
+      "suggested": { "width": 3, "glow": 9, "speed": 1 }
+    },
+    {
+      "id": "energy-shield",
+      "export": "energyShield",
+      "file": "effects/energy-shield.mjs",
+      "thumbnail": "thumbs/energy-shield.webp",
+      "use": "material",
+      "name": { "en": "Energy shield", "zh": "能量护盾" },
+      "about": {
+        "en": "A ball of light cells around a figure. A hit lights the place and a wave runs over the cells.",
+        "zh": "罩住角色的光格球。受击处亮起，波纹沿格子散开。"
+      },
+      "goodFor": { "en": "Shields, barriers, invincible moments.", "zh": "护盾、结界、无敌时间。" },
+      "avoid": { "en": "A shield shaped like the figure: use the outline.", "zh": "贴着身体形状的护盾，用描边。" },
+      "cost": { "samples": 1, "screen": false, "time": true },
+      "advice": {
+        "en": "Put it on a white square picture as large as the ball. On a hit set `hit` and tween `impact` from 0 to 1.",
+        "zh": "设在一张和球一样大的白色方图上。受击时设 `hit`，把 `impact` 从 0 缓动到 1。"
+      },
+      "suggested": { "strength": 1, "cells": 7, "rim": 4.5 }
+    },
+    {
+      "id": "portal",
+      "export": "portal",
+      "file": "effects/portal.mjs",
+      "thumbnail": "thumbs/portal.webp",
+      "use": "material",
+      "textures": {
+        "beyond": { "en": "The picture seen through the portal", "zh": "门里看到的那张图" }
+      },
+      "name": { "en": "Portal", "zh": "传送门" },
+      "about": {
+        "en": "A ring of swirling light opens and shows another place through it.",
+        "zh": "旋转的光环张开，从里面看到另一个地方。"
+      },
+      "goodFor": { "en": "Level exits, summoning, one or two on screen.", "zh": "关卡出口、召唤，同屏一两个。" },
+      "avoid": {
+        "en": "A live view of another scene: the picture is still unless the game draws it anew.",
+        "zh": "实时显示另一个场景。这张图是静止的，除非游戏自己重画它。"
+      },
+      "cost": { "samples": 2, "screen": false, "time": true },
+      "advice": {
+        "en": "Put it on a white picture a third larger than the opening. Tween `open` from 0 to 1.",
+        "zh": "设在一张比门口大三分之一的白图上，把 `open` 从 0 缓动到 1。"
+      },
+      "suggested": { "open": 1, "swirl": 2.2, "speed": 1 }
+    },
+    {
+      "id": "normal-light",
+      "export": "normalLight",
+      "file": "effects/normal-light.mjs",
+      "thumbnail": "thumbs/normal-light.webp",
+      "use": "material",
+      "textures": {
+        "normals": {
+          "en": "The normal map of the same picture: red right, green up",
+          "zh": "同一张图的法线贴图：红向右，绿向上"
+        }
+      },
+      "name": { "en": "Normal map light", "zh": "2D 法线光照" },
+      "about": {
+        "en": "A lamp that moves lights the painted relief of a flat picture, with a dark side and highlights.",
+        "zh": "移动的灯照亮平面图上的起伏，有暗面，也有高光。"
+      },
+      "goodFor": { "en": "Torches, dark levels, one main light.", "zh": "火把、黑暗关卡、一盏主灯。" },
+      "avoid": {
+        "en": "Many lamps or real shadows, which it does not have; and pictures cut from an atlas for the normal map.",
+        "zh": "很多盏灯或真正的影子，它都没有。法线贴图也不能是图集里的一块。"
+      },
+      "cost": { "samples": 2, "screen": false, "time": false },
+      "advice": {
+        "en": "`lamp`, `height` and `radius` are in the units of the node with the material: `node.globalToLocal(x, y)`.",
+        "zh": "`lamp`、`height`、`radius` 用设材质那个节点的单位，位置用 `node.globalToLocal(x, y)` 换算。"
+      },
+      "suggested": { "height": 60, "radius": 190, "power": 2.4 }
+    },
+    {
+      "id": "wind",
+      "export": "wind",
+      "file": "effects/wind.mjs",
+      "thumbnail": "thumbs/wind.webp",
+      "use": "material",
+      "name": { "en": "Wind", "zh": "植被风动" },
+      "about": {
+        "en": "Plants bend from the foot in wind that comes in gusts, by moving the corners of a grid.",
+        "zh": "植物从根部弯曲，风一阵一阵。做法是移动网格的顶点。"
+      },
+      "goodFor": { "en": "Grass, reeds, trees, flags and hanging lamps, hundreds at once.", "zh": "草、芦苇、树、旗帜、挂灯，同屏几百个。" },
+      "avoid": {
+        "en": "A plant the player must tap exactly: taps are still tested against its unbent shape.",
+        "zh": "需要精确点中的植物。点按仍按没弯曲的形状判断。"
+      },
+      "cost": { "samples": 1, "screen": false, "time": true },
+      "advice": {
+        "en": "Give every plant its own `phase`. `strength` is in its own units; keep it under 32 so `reach` is not cut.",
+        "zh": "每株给不同的 `phase`。`strength` 用它自己的单位，不要超过 32，否则会被 `reach` 截断。"
+      },
+      "suggested": { "strength": 18, "gust": 0.6, "stiff": 1.8 }
+    },
+    {
+      "id": "ui-shine",
+      "export": "uiShine",
+      "file": "effects/ui-shine.mjs",
+      "thumbnail": "thumbs/ui-shine.webp",
+      "use": "material",
+      "name": { "en": "UI shine", "zh": "UI 扫光" },
+      "about": {
+        "en": "A slanting band of light crosses a button or card, over its frame, icon and words alike, and rests.",
+        "zh": "一道斜光扫过按钮或卡片，边框、图标、文字一起亮，然后停一会儿。"
+      },
+      "goodFor": { "en": "The button to press next, rewards, cards.", "zh": "引导点击的按钮、奖励、卡牌。" },
+      "avoid": { "en": "Every button at once: it stops telling the player anything.", "zh": "所有按钮都扫光，那就起不到提示作用了。" },
+      "cost": { "samples": 1, "screen": false, "time": true },
+      "advice": {
+        "en": "Set the material on the container and `size` to its width and height.",
+        "zh": "材质设在容器上，`size` 填它的宽和高。"
+      },
+      "suggested": { "strength": 0.75, "width": 18, "period": 2.6 }
+    },
+    {
+      "id": "heat-haze",
+      "export": "heatHaze",
+      "file": "effects/heat-haze.mjs",
+      "thumbnail": "thumbs/heat-haze.webp",
+      "use": "material",
+      "name": { "en": "Heat haze", "zh": "热浪扭曲" },
+      "about": {
+        "en": "Rising air bends whatever is drawn behind it and fades out towards its border.",
+        "zh": "上升的热气让后面的画面扭动，到边缘渐渐消失。"
+      },
+      "goodFor": { "en": "Forges, lava, explosions, engines.", "zh": "熔炉、岩浆、爆炸、引擎尾气。" },
+      "avoid": { "en": "The whole screen on a phone, or more than a few places.", "zh": "在手机上铺满全屏，或同屏很多处。" },
+      "cost": { "samples": 2, "screen": true, "time": true },
+      "advice": {
+        "en": "Put it on a white picture over the hot place, after everything it bends.",
+        "zh": "设在热源上方的一张白图上，放在要扭曲的东西之后画。"
+      },
+      "suggested": { "strength": 5, "grain": 20, "fade": 0.3 }
+    }
+  ]
+}
