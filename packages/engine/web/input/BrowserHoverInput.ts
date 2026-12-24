@@ -126,6 +126,8 @@ export function createBrowserHoverInput(options: BrowserHoverInputOptions): Hove
       if (typeof surface?.getBoundingClientRect !== 'function') throw new EgretError('HOVER_INPUT_SURFACE_INVALID');
       if (surface.ownerDocument !== page || surface.isConnected !== true) return refused(undefined, false);
       const turn = canvasTurn(surface);
+      // Of a canvas that the page hides a browser tells no transform: one the engine has turned is looked for first.
+      if (turn !== 0 && measure() === undefined) return refused(undefined, false);
       let current: Node | null = surface,
         depth = 0;
       // Ordinary ancestors only: a turn, a skew, a mirror or a zoom would need a mapping this adapter does not have. It

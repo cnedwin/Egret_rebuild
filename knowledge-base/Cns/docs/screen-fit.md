@@ -126,7 +126,17 @@ await play({ width: 1280, height: 720, fit: 'expand', orientation: 'landscape', 
 
 ### 转过来的画布的样式
 
-为了把画面转过来，引擎除了照常写画布的尺寸和外边距，还会写画布样式里的 `transform`、`min-width` 和 `min-height`。游戏转正或结束后，这三项恢复成页面原来的值。`game.screen.left` 和 `top` 在转过来的空间里量；用鼠标、放在中间那一块里的游戏，则从元素的左上角量。
+无论用哪种 `fit`，引擎都会写画布的尺寸、`margin-left` 和 `margin-top`。为了把画面转过来，引擎还会在画布的样式里写：
+
+- `transform`、`transform-origin` 和 `transition`。页面给这类变化加了过渡动画时，画面也是立刻转过来的。
+- `min-width`、`max-width`、`min-height` 和 `max-height`。转过来的画布，排版时的宽度等于手机的高度；页面里 `max-width: 100%` 这样的规则不会把它缩小。
+- `margin-right` 和 `margin-bottom`。画布占的地方不会超过它所在的元素，也就不会把弹性项或网格格子撑大。
+
+用鼠标、放在中间那一块里的游戏，会写 `transition` 和这四个尺寸。只靠外边距放不到正中时（例如从右往左书写的页面），还会写 `position: relative`、`left`、`top`、`right` 和 `bottom`。
+
+画面恢复成与不写这个选项时一样，或者游戏结束后，这些样式都恢复成页面原来的值。
+
+`game.screen.left` 和 `top` 在转过来的空间里量；用鼠标、放在中间那一块里的游戏，则从元素的左上角量。
 
 ## 把盒子固定在边上
 
@@ -203,10 +213,11 @@ export default async function prepare(player, screen) {
   - 在页面上点击，能点中 `arrange` 摆在安全区里的按钮。
 - 同一浏览器屏幕适配用例另将嵌入的 200 × 100 设计区域缩小再放大，CSS 缩放比依次为 2 → 0.9 → 3。`arrange` 保持按钮为 44 CSS 像素，安全区及设计区域不变，两次实际变化分别通知一次，最后的鼠标点击命中按钮。
 - `tests/native/wechat-minigame.test.mjs` 检查适配器把微信的安全区作为页面的 insets 报告，还检查在小游戏里写了 `orientation` 的游戏与没写时显示得一样。
-- `tests/web/browser-game.test.mjs`（BG28 到 BG40）在 Node 里检查 `orientation`，用一个按引擎所写的 CSS 摆放画布的页面替身：
+- `tests/web/browser-game.test.mjs`（BG28 到 BG44）在 Node 里检查 `orientation`，用一个按引擎所写的 CSS 摆放画布的页面替身：
   - 横屏和竖屏游戏配每一种 `fit`，分别转过来显示，以及在鼠标旁放进中间那一块；
   - 手指、鼠标、触控笔和悬停在四角与中间的位置，以及 `play` 的摇杆和按钮；
-  - 安全区，手机转过去再转回来，以及正在打字的情况；
+  - 安全区，手机转过去再转回来（页面藏起画布时也一样），以及正在打字的情况；
+  - 会把画布居中、随画布变大、按别的比例显示或从右往左书写的元素，以及页面里规定画布大小、位置或过渡动画的样式：画布都落在元素正中，并对齐屏幕像素；
   - 写 `'any'` 的游戏，写出和读到的内容与不写这个选项时完全相同。
 - `examples/play/verify-orientation.mjs` 在无头 Edge 里检查，WebGL2 和 WebGPU 都跑。窗口是带模拟触摸的 390 × 844 和 844 × 390，一个 CSS 像素对应两个和三个设备像素，以及用鼠标的 1440 × 900 和 600 × 900。每次都在看到目标的位置按下五个目标。在模拟的手机上，还会拖动，使用摇杆、按钮和输入框，去掉键盘占用的高度，并把窗口来回转两次。这些手机的刘海和底部横条，一半来自浏览器自己的 `safe-area-inset` 值，另一半来自 `__egretAgent.insets`。`createBrowserTextEditor` 的输入框也在转过来的画布上打开并打字。把转过来的画面再转回去，与没转的画面相比，不同的像素不到 1%，清晰度相同。
 - SCR06 和 SCR07 对照白鹭 5 的算法检查四种 fixed 模式，覆盖比设计更高和更宽的空间；还检查整数倍缩放，包括一个 CSS 像素对应两个设备像素的页面。

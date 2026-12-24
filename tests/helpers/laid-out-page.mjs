@@ -38,10 +38,17 @@ function matrixOf(transform) {
 /**
  * A page of `width` by `height` CSS pixels, held in the hand or with a mouse beside it. `ports` are the GL ports the
  * canvas draws with. `element` is where the game's element is in the window, which it fills unless given; it may have a
- * `border`, centre what it holds, and lie in an element the page shows `scale` times as large. `shrinks` is a page's
- * `max-width: 100%` for its canvases, and `insets` its safe-area insets. With `turns` false it stands in for a page, as
- * a mini-game does, whose computed styles know no transform; with `media` false it has no `matchMedia`. An `empty` page
- * has no canvas in it: the first one the engine makes is the page's.
+ * `border`, centre what it holds, and lie in an element the page shows `scale` times as large. With `grows` it is no
+ * smaller than what it holds, as an item of a flex container and a cell of a grid are; with `beside` it is as high as
+ * what it holds, which is that much text above the canvas. With `joined` nothing is between its top and that of the
+ * canvas, whose margin there moves the element too. Lines are `written` from the left, or from the `right`, or `down`,
+ * the first at the right. `shrinks` is a page's `max-width: 100%` for its canvases, `forces` its `width` and `height`
+ * of 100% for them, both `!important`, `begins` its `left` and `top` for them as shares of the element, and `eased` its
+ * `transition` for all it shows, whose time does not pass here. `insets` are its safe-area insets, and `ratio` the
+ * pixels of the screen in one of its own. With `turns` false it stands in for a page, as a mini-game does, whose
+ * computed styles know no transform; with `media` false it has no `matchMedia`, and with a function that one. An
+ * `empty` page has no canvas in it: the first one the engine makes is the page's. A canvas with `display: none`, or out
+ * of the page, has no place there and no size.
  */
 export function laidOutPage({
   ports,
@@ -52,8 +59,16 @@ export function laidOutPage({
   border = 0,
   centred = false,
   scale = 1,
+  grows = false,
+  beside,
+  joined = false,
+  written: lines = 'left',
   shrinks = false,
+  forces = false,
+  begins = [0, 0],
+  eased = false,
   insets = { top: 0, right: 0, bottom: 0, left: 0 },
+  ratio,
   turns = true,
   media = true,
   empty = false
@@ -61,6 +76,9 @@ export function laidOutPage({
   // What the engine wrote to a style, and what it asked of the page, in order.
   const written = [],
     asked = [];
+  // How far a canvas with a transform ever reached to the right and down in the window when the page was laid out. A
+  // phone's browser shows all of a page smaller that reaches out of its window.
+  const reached = { right: 0, bottom: 0 };
   const stores = new WeakMap(),
     queries = new Set(),
     observers = new Set(),
@@ -222,6 +240,7 @@ export function laidOutPage({
     }
     getBoundingClientRect() {
       asked.push('rectangle of ' + this.tagName);
+      layOut();
       return new DOMRectReadOnly(boxOf(this));
     }
     setPointerCapture(id) {
@@ -287,6 +306,9 @@ export function laidOutPage({
     }
     get defaultView() {
       return window;
+    }
+    get documentElement() {
+      return html;
     }
     get visibilityState() {
       return 'visible';
@@ -371,7 +393,8 @@ export function laidOutPage({
       observers.add(this);
     }
     observe(target) {
-      this.#targets.set(target, sizeOf(target));
+      // A target that has a size is told of at the first look.
+      this.#targets.set(target, { width: 0, height: 0 });
     }
     disconnect() {
       this.#targets.clear();
@@ -382,7 +405,8 @@ export function laidOutPage({
       let changed = false;
       for (const [target, before] of this.#targets) {
         const now = sizeOf(target);
-        if (now.width === before.width && now.height === before.height) continue;
+        // A browser lays out in parts of a pixel, of which a side has a whole number.
+        if (Math.abs(now.width - before.width) < 1 / 64 && Math.abs(now.height - before.height) < 1 / 64) continue;
         this.#targets.set(target, now);
         changed = true;
       }
@@ -396,16 +420,20 @@ export function laidOutPage({
     document,
     innerWidth: width,
     innerHeight: height,
+    devicePixelRatio: ratio,
     navigator: { maxTouchPoints: hand === 'finger' ? 5 : 0 },
     performance: { now: () => performance.now() },
     ResizeObserver,
     createImageBitmap() {},
     getComputedStyle(node) {
       asked.push('style of ' + node.tagName);
-      const matrix = turns ? matrixOf(node.style.transform) : undefined,
+      layOut();
+      // Of an element that is not laid out a browser tells no transform.
+      const matrix = turns && (node !== canvas || present()) ? shownAs(node) : undefined,
         safe = /env\(safe-area-inset-top/.test(node.style.cssText);
       return styleOf(
         Object.entries({
+          position: node.style.position || 'static',
           transform: matrix === undefined ? 'none' : `matrix(${matrix.join(', ')})`,
           perspective: 'none',
           translate: 'none',
@@ -428,7 +456,8 @@ export function laidOutPage({
     },
     clearTimeout: id => timers.delete(id)
   });
-  if (media)
+  if (typeof media === 'function') window.matchMedia = media;
+  else if (media)
     window.matchMedia = query => {
       asked.push('media ' + query);
       const list = Object.defineProperty(new EventTarget(), 'matches', {
@@ -449,37 +478,110 @@ export function laidOutPage({
   if (!empty) holder.appendChild(canvas);
   document.activeElement = body;
   if (scale !== 1) around.style.transform = `matrix(${scale}, 0, 0, ${scale}, 0, 0)`;
+  Object.defineProperties(html, {
+    clientWidth: { get: () => window.innerWidth },
+    clientHeight: { get: () => window.innerHeight }
+  });
+  /** Whether the canvas is laid out at all. */
+  const present = () => canvas.isConnected && canvas.style.display !== 'none';
+  Object.defineProperty(canvas, 'offsetWidth', { get: () => laidOut(canvas).width });
   /** The place and size of the element that holds the game, its border around the size. */
   let place = element ?? { left: 0, top: 0, width, height };
+  /** That size, or the one that what is in it holds it open to. */
+  function open() {
+    const { width: wide, height: high } = canvasSize(),
+      within = canvas.parentNode === holder && canvas.style.position !== 'absolute' && present(),
+      across = within ? margin('Left') + wide + margin('Right') : 0,
+      down = within ? margin('Top') + high + margin('Bottom') : 0,
+      // The margin on the side where a page begins is one with the element's own there, and moves it.
+      left = place.left - (lines === 'down' && within ? margin('Right') : 0),
+      top = place.top + (joined && within ? margin('Top') : 0);
+    if (beside !== undefined) return { ...place, left, top, height: beside + down };
+    if (!grows) return { ...place, left, top };
+    const wider = Math.max(place.width, across);
+    return {
+      // It grows away from the side where lines begin.
+      left: lines === 'left' ? left : left + place.width - wider,
+      top,
+      width: wider,
+      height: Math.max(place.height, down)
+    };
+  }
   Object.defineProperties(holder, {
-    clientWidth: { get: () => place.width },
-    clientHeight: { get: () => place.height },
+    clientWidth: { get: () => open().width },
+    clientHeight: { get: () => open().height },
+    offsetWidth: { get: () => open().width + 2 * border },
+    offsetHeight: { get: () => open().height + 2 * border },
     clientLeft: { value: border },
     clientTop: { value: border }
   });
 
+  // What the canvas is shown with: under a page's transition it is not yet what was written last.
+  const eases = new Map();
+  const shown = name => (eased && canvas.style.transition !== 'none' ? (eases.get(name) ?? '') : canvas.style[name]);
+  const shownAs = node => matrixOf(node === canvas ? shown('transform') : node.style.transform);
+  const margin = side => px(shown('margin' + side));
+  /** What asking for a layout does: the styles written since the last one are taken. */
+  function layOut() {
+    if (canvas.style.transition === 'none' || eases.size === 0)
+      for (const name of ['transform', 'marginLeft', 'marginTop', 'marginRight', 'marginBottom'])
+        eases.set(name, canvas.style[name]);
+    const { left, top, width: wide, height: high } = boxOf(canvas);
+    if (shownAs(canvas) === undefined || wide === 0 || high === 0) return;
+    reached.right = Math.max(reached.right, left + wide);
+    reached.bottom = Math.max(reached.bottom, top + high);
+  }
+  /** The size the canvas is laid out at. */
+  function canvasSize() {
+    const { style } = canvas;
+    const along = (side, own, whole) => {
+      const most = style['max' + side],
+        length = forces ? whole : style[side.toLowerCase()] === '' ? own : px(style[side.toLowerCase()]);
+      return Math.max(
+        Math.min(length, most !== '' ? px(most) : shrinks && side === 'Width' ? whole : Infinity),
+        px(style['min' + side])
+      );
+    };
+    return {
+      width: along('Width', canvas.width, place.width),
+      height: along('Height', canvas.height, place.height)
+    };
+  }
   /** Where an element lies in what contains it, before its transform. */
   function laidOut(node) {
+    const around = open();
     if (node === holder)
-      return { x: place.left, y: place.top, width: place.width + 2 * border, height: place.height + 2 * border };
+      return { x: around.left, y: around.top, width: around.width + 2 * border, height: around.height + 2 * border };
     const { style } = node;
     if (node !== canvas)
       return {
         x: px(style.left),
         y: px(style.top),
-        width: along(style.width, place.width),
-        height: along(style.height, place.height)
+        width: along(style.width, around.width),
+        height: along(style.height, around.height)
       };
-    let wide = style.width === '' ? canvas.width : px(style.width),
-      high = style.height === '' ? canvas.height : px(style.height);
-    if (shrinks) wide = Math.min(wide, place.width);
-    wide = Math.max(wide, px(style.minWidth));
-    high = Math.max(high, px(style.minHeight));
-    const left = px(style.marginLeft),
-      top = px(style.marginTop);
+    if (!present()) return { x: 0, y: 0, width: 0, height: 0 };
+    const { width: wide, height: high } = canvasSize(),
+      left = margin('Left'),
+      right = margin('Right'),
+      top = joined ? 0 : margin('Top'),
+      free = centred ? around.width - left - wide - right : 0,
+      // Moved from its place in the page, which moves nothing else.
+      [dx, dy] = style.position === 'relative' ? [px(style.left), px(style.top)] : [0, 0];
     return {
-      x: border + (centred ? (place.width - wide - left) / 2 : 0) + left,
-      y: border + (centred ? (place.height - high - top) / 2 : 0) + top,
+      // Lines from the right have it at the right whatever its margin at the left is.
+      x:
+        border +
+        begins[0] * around.width +
+        dx +
+        (lines === 'left' ? left + free / 2 : around.width - wide - (lines === 'down' ? 0 : right)),
+      y:
+        border +
+        (beside ?? 0) +
+        begins[1] * around.height +
+        dy +
+        top +
+        (centred ? (around.height - top - high - margin('Bottom')) / 2 : 0),
       width: wide,
       height: high
     };
@@ -495,17 +597,20 @@ export function laidOutPage({
   function toPage(node) {
     const { x, y, width: wide, height: high } = laidOut(node),
       outer = containing(node),
-      own = matrixOf(node.style.transform),
+      own = shownAs(node),
       at = times(outer === null ? moved(0, 0) : toPage(outer), moved(x, y));
     if (own === undefined) return at;
     const [cx, cy] = /^0(?:px)? 0(?:px)?$/.test(node.style.transformOrigin) ? [0, 0] : [wide / 2, high / 2];
     return times(times(at, moved(cx, cy)), times(own, moved(-cx, -cy)));
   }
   function sizeOf(node) {
-    return node === holder ? { width: place.width, height: place.height } : laidOut(node);
+    if (node !== holder) return laidOut(node);
+    const { width, height } = open();
+    return { width, height };
   }
   /** The rectangle of an element on the page, as `getBoundingClientRect` gives it. */
   function boxOf(node) {
+    if (node === canvas && !present()) return { left: 0, top: 0, width: 0, height: 0 };
     const { width: wide, height: high } = laidOut(node),
       matrix = toPage(node);
     const corners = [
@@ -525,7 +630,8 @@ export function laidOutPage({
   }
   /** What a browser does after a layout: tells observers of sizes until none has changed. */
   function settle() {
-    for (let round = 0; round < 8; round++) if (![...observers].map(observer => observer.look()).includes(true)) return;
+    for (let round = 0; round < 100; round++)
+      if (![...observers].map(observer => observer.look()).includes(true)) return;
     throw new Error('the sizes of the page do not settle');
   }
 
@@ -536,6 +642,7 @@ export function laidOutPage({
     canvas,
     written,
     asked,
+    reached,
     boxOf,
     globals: {
       window,

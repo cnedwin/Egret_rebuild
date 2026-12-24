@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/semantics-eased-page.json",
+      "originRole": "First-party bilingual changelog entry for the semantic layer on a page that eases all it shows. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

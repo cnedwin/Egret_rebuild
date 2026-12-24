@@ -487,6 +487,19 @@ function comparePictures(one, other) {
     }
   return { largest, apart, share: apart / (one.width * one.height), sharpness: steps[0] / steps[1] };
 }
+/** The part of each long edge of two pictures of one size that is not the same in both. */
+function edgesApart(one, other) {
+  const { width, height } = one,
+    length = Math.max(width, height);
+  return [0, Math.min(width, height) - 1].map(depth => {
+    let apart = 0;
+    for (let along = 0; along < length; along++) {
+      const o = 4 * (width > height ? depth * width + along : along * width + depth);
+      if ([0, 1, 2].some(channel => Math.abs(one.data[o + channel] - other.data[o + channel]) > 24)) apart++;
+    }
+    return apart / length;
+  });
+}
 
 const pause = milliseconds => new Promise(done => setTimeout(done, milliseconds));
 /** Runs a check until it holds, for a page needs frames to settle; what it threw last is what it fails with. */
@@ -606,16 +619,18 @@ async function phoneCase(world, row, { orientation, window, ratio, fit, notch })
 
     // A mouse on a phone: where it is, and how far it moved the way the game is seen.
     const { at, scale } = first,
-      start = at(200, 150);
+      start = at(200, 150),
+      // The canvas begins on a pixel of the screen, up to half a one from where its middle would have it.
+      within = 0.5 / ratio / scale + 0.01;
     await it.page.mouse.move(start.x, start.y);
-    await until(async () => near((await it.state()).pointer.on, { x: 200, y: 150 }, 0.01, 'the mouse'));
+    await until(async () => near((await it.state()).pointer.on, { x: 200, y: 150 }, within, 'the mouse'));
     const { moved } = await it.state();
     await it.page.mouse.move(start.x + 30, start.y + 10);
     await until(async () => {
       const seen = await it.state(),
         by = first.turn === 90 ? { x: 10, y: -30 } : first.turn === -90 ? { x: -10, y: 30 } : { x: 30, y: 10 };
       near({ x: seen.moved.x - moved.x, y: seen.moved.y - moved.y }, by, 0.01, 'the way the mouse went');
-      near(seen.pointer.on, { x: 200 + by.x / scale, y: 150 + by.y / scale }, 0.01, 'the mouse, moved');
+      near(seen.pointer.on, { x: 200 + by.x / scale, y: 150 + by.y / scale }, within, 'the mouse, moved');
     });
     row.steps.push('a mouse moved by 30, 10 of the page');
 
@@ -760,6 +775,9 @@ async function picturesCase(world, row, { orientation, ratio, fit }) {
   row.compared = comparePictures(back, upright.png);
   assert.ok(row.compared.share < 0.01, 'the turned picture is another: ' + JSON.stringify(row.compared));
   assert.ok(Math.abs(row.compared.sharpness - 1) < 0.02, 'the turned picture is blurred, or drawn otherwise');
+  // Painted a pixel beside its place, a canvas as wide as the glass would leave a line of the page at an edge of it.
+  row.edges = edgesApart(back, upright.png);
+  assert.ok(Math.max(...row.edges) < 0.1, 'a line of the page is seen at an edge: ' + row.edges);
 }
 
 /** In the page: an interface of one field, which the managed text editor opens over the canvas. */
@@ -1188,8 +1206,9 @@ async function fitsCase(world, row, { orientation }) {
         near(
           now.canvas,
           { x: (window.width - w) / 2, y: (window.height - h) / 2, width: w, height: h },
-          // A stage that fills the window is whole units: up to one unit less than the window, or more.
-          stage === design ? 0.05 : across + 0.05,
+          // It begins on a pixel of the screen, of which two are one of the page. A stage that fills the window is whole
+          // units: up to one unit less than the window, or more.
+          (stage === design ? 0 : across) + 0.3,
           fit + ', the canvas'
         );
         return now;

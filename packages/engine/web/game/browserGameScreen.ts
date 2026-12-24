@@ -10,6 +10,27 @@ import { createGameOrientation } from './browserGameOrientation.js';
 import type { GameStand } from './browserGameOrientation.js';
 
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+/**
+ * The styles that only the canvas of a game out of its orientation is given, besides the size and margins that every fit
+ * writes: those of its size, then those of a turned one, and those of one in a box beside a mouse that margins do not
+ * bring to the middle.
+ */
+const STANDING = [
+  'transition',
+  'minWidth',
+  'minHeight',
+  'maxWidth',
+  'maxHeight',
+  'transform',
+  'transformOrigin',
+  'marginRight',
+  'marginBottom',
+  'position',
+  'left',
+  'top',
+  'right',
+  'bottom'
+] as const;
 
 /**
  * The safe-area insets a tool's `globalThis.__egretAgent.insets` gives, in the window's CSS pixels, to fit the game as
@@ -66,44 +87,133 @@ export function fitGameCanvas(input: GameCanvasFit): () => void {
   const { canvas, holder, fit, width, height, wholeScale, plan, current, follow, movedTo } = input;
   let watcher: ResizeObserver | undefined, probe: HTMLElement | undefined;
   let unwatch = (): void => {};
-  // What the page gave the canvas of the styles that only a turned one is given, to give them back.
-  let given: { readonly transform: string; readonly minWidth: string; readonly minHeight: string } | undefined;
+  // What the page itself gave the canvas of those styles, while they are the engine's, to give it back.
+  let given: { readonly [style in (typeof STANDING)[number]]?: string } | undefined;
+  /** Shows the canvas upright, with the page's own styles, but for its transition. */
   const upright = (): void => {
     if (given === undefined) return;
-    Object.assign(canvas.style, given);
-    given = undefined;
+    Object.assign(canvas.style, given, { transition: 'none' });
+    if (canvasTurn(canvas) !== 0) canvas.style.marginLeft = '0px';
     setCanvasTurn(canvas, 0);
+  };
+  /** Gives that back too. Laid out before, the canvas is in its place now, and not once the transition has ended. */
+  const settle = (): void => {
+    if (given === undefined) return;
+    canvas.getBoundingClientRect();
+    canvas.style.transition = given.transition ?? '';
+    given = undefined;
+  };
+  /** Lays the canvas out at this size, at once, whatever the page's rules for its canvases say of theirs. */
+  const layOut = (wide: number, tall: number): void => {
+    const style = canvas.style;
+    given ??= Object.fromEntries(STANDING.map(name => [name, style[name]]));
+    style.transition = 'none';
+    style.minWidth = style.maxWidth = wide + 'px';
+    style.minHeight = style.maxHeight = tall + 'px';
+  };
+  const setMargins = (left: number, top: number, right: number, bottom: number): void => {
+    const style = canvas.style;
+    style.marginLeft = left + 'px';
+    style.marginTop = top + 'px';
+    style.marginRight = right + 'px';
+    style.marginBottom = bottom + 'px';
+  };
+  /** The middle of an element of `box` on the page, whose pixels there are `across` and `down` of its own. */
+  const middleOf = (box: ScreenSize) => {
+    const around = holder!.getBoundingClientRect(),
+      across = around.width / (holder!.offsetWidth || around.width),
+      down = around.height / (holder!.offsetHeight || around.height);
+    return {
+      x: around.left + ((holder!.clientLeft || 0) + box.width / 2) * across,
+      y: around.top + ((holder!.clientTop || 0) + box.height / 2) * down,
+      across,
+      down
+    };
+  };
+  /** Puts an upright canvas in the middle of its element, in a box of its own shape. */
+  const placeInBox = (box: ScreenSize, left: number, top: number, wide: number, tall: number): void => {
+    const { style } = canvas;
+    layOut(wide, tall);
+    /** How far the canvas is right of the middle, and below it, in the element's own pixels. */
+    const off = (): readonly [number, number] => {
+      const middle = middleOf(box),
+        at = canvas.getBoundingClientRect();
+      return [(at.left + at.width / 2 - middle.x) / middle.across, (at.top + at.height / 2 - middle.y) / middle.down];
+    };
+    const away = (): boolean => off().some(distance => Math.abs(distance) > 1);
+    style.marginLeft = left + 'px';
+    style.marginTop = top + 'px';
+    if (!away()) return;
+    // An element that centres what it holds has it in the middle without margins.
+    style.marginLeft = style.marginTop = '0px';
+    if (!away()) return;
+    // The margin above it can move the element instead, which is then partly out of the window; and on a page that is
+    // written from the right the one at its left moves nothing. The canvas is moved from its place in the page there.
+    const { position = 'static' } = (canvas.ownerDocument as Document).defaultView?.getComputedStyle(canvas) ?? {};
+    if (position === 'static') style.position = 'relative';
+    style.left = style.top = '0px';
+    style.right = style.bottom = 'auto';
+    const [x, y] = off();
+    style.left = -x + 'px';
+    style.top = -y + 'px';
   };
   /**
    * Turns the canvas, laid out `wide` by `tall`, with its middle in the middle of an element of `box`. It is moved by
-   * the transform and not by margins, which could move the element with it. Where the page itself puts the canvas, as in
-   * an element that centres what it holds, is measured, and the move made good.
+   * the transform and not by margins, which could move the element with it.
    */
   const turnOver = (box: ScreenSize, turn: Exclude<CanvasTurn, 0>, wide: number, tall: number): void => {
-    const style = canvas.style;
-    given ??= { transform: style.transform, minWidth: style.minWidth, minHeight: style.minHeight };
-    style.marginLeft = style.marginTop = '0px';
-    // Laid out larger than its element on one side, the canvas is not to be shrunk to it by a page's `max-width`.
-    style.minWidth = wide + 'px';
-    style.minHeight = tall + 'px';
-    const x = (box.width - wide) / 2,
-      y = (box.height - tall) / 2;
-    style.transform = turnTransform(turn, x, y);
+    const style = canvas.style,
+      ratio = Number((canvas.ownerDocument as Document | null | undefined)?.defaultView?.devicePixelRatio),
+      // A browser puts a box that it lays out on a pixel of the screen, and does not with one that is transformed: half
+      // a pixel off, the squares of enlarged pixel art are not all of one size.
+      onPixel = (value: number): number => (ratio > 0 && finite(ratio) ? Math.round(value * ratio) / ratio : value),
+      // And it paints a transformed one as if it were laid out on a whole pixel: one of the screen or, where it stands in
+      // for a phone, one of the page. Laid out between two, the canvas would be seen beside its own rectangle, and a
+      // line of the page at the edge that it leaves.
+      whole = (value: number): number => (Number.isInteger(ratio) ? Math.round(value) : onPixel(value));
+    layOut(wide, tall);
+    style.transformOrigin = '50% 50%';
+    // Upright it is wider than its element, or higher, and an item of a flex container or a cell of a grid grows with
+    // what it holds. With a margin of less than nothing it takes no more room than there is: at the left and below, as
+    // the element is moved by one on the side where a page begins, which may be the right one.
+    let across = Math.min(0, box.width - wide),
+      below = Math.min(0, box.height - tall);
+    const from = (left: number, top: number): void => setMargins(across + left, top, -left, below - top);
+    from(0, 0);
+    // Where the page itself puts the canvas is measured while it is shown as a point, its middle. Turned in another
+    // place it could reach out of the window, and a phone's browser would show the whole page smaller for it.
+    style.transform = 'scale(0, 0)';
     setCanvasTurn(canvas, turn);
-    const shown = canvas.getBoundingClientRect(),
-      around = holder!.getBoundingClientRect(),
-      // The page's pixels in one of the element's own, where the page shows the element scaled.
-      across = shown.width / tall,
-      down = shown.height / wide;
-    if (!(across > 0 && down > 0 && finite(across) && finite(down))) return;
-    const offX = around.left + ((holder!.clientLeft || 0) + box.width / 2) * across - (shown.left + shown.width / 2),
-      offY = around.top + ((holder!.clientTop || 0) + box.height / 2) * down - (shown.top + shown.height / 2);
-    if (Math.abs(offX) < 0.01 && Math.abs(offY) < 0.01) return;
-    const fine = (value: number): number => Math.round(value * 1000) / 1000;
-    style.transform = turnTransform(turn, fine(x + offX / across), fine(y + offY / down));
+    let middle = middleOf(box),
+      point = canvas.getBoundingClientRect();
+    const left = point.left / middle.across - wide / 2,
+      top = point.top / middle.down - tall / 2,
+      offX = whole(left) - left,
+      offY = whole(top) - top;
+    if (Math.abs(offX) >= 0.01 || Math.abs(offY) >= 0.01) {
+      from(offX, offY);
+      middle = middleOf(box);
+      point = canvas.getBoundingClientRect();
+    }
+    /** How far a canvas whose middle is at `at`, `half` as long to each side, is to be moved to have it at `to`. */
+    const by = (to: number, half: number, at: number): number => onPixel(to - half) + half - at;
+    let x = by(middle.x, (tall / 2) * middle.across, point.left) / middle.across,
+      y = by(middle.y, (wide / 2) * middle.down, point.top) / middle.down;
+    if (!(finite(x) && finite(y))) {
+      // An element that is shown as nothing now, as one that is about to grow into view, says nothing of its places.
+      // The canvas is known to end at its right edge, and to begin at its top, with margins that fill it.
+      across = box.width - wide;
+      below = box.height - tall;
+      const more = whole(across) - across;
+      from(more, 0);
+      x = by(box.width / 2, tall / 2, across + more + wide / 2);
+      y = by(box.height / 2, wide / 2, tall / 2);
+    }
+    const fine = (value: number): number => Math.round(value * 1e6) / 1e6;
+    style.transform = turnTransform(turn, fine(x), fine(y));
   };
-  // The page's safe-area insets, read from an element that is padded by them and shows nothing.
-  const pageInsets = (): ScreenInsets | undefined => {
+  // The page's safe-area insets, read from an element that is padded by them and shows nothing, for an element at `box`.
+  const pageInsets = (box: DOMRect): ScreenInsets | undefined => {
     if (input.insets !== undefined) return input.insets;
     const page = canvas.ownerDocument as Document | undefined,
       view = page?.defaultView;
@@ -137,8 +247,7 @@ export function fitGameCanvas(input: GameCanvasFit): () => void {
         left: read(style.paddingLeft)
       };
     // Insets are of the window; the element may be anywhere in it.
-    const box = (holder ?? canvas).getBoundingClientRect(),
-      across = view.innerWidth,
+    const across = view.innerWidth,
       down = view.innerHeight;
     return {
       top: Math.max(0, edges.top - box.top),
@@ -149,11 +258,47 @@ export function fitGameCanvas(input: GameCanvasFit): () => void {
   };
   if (fit !== 'none' && holder !== null) {
     const orientation = createGameOrientation(canvas, input.orientation, input.shape);
+    /**
+     * The element's own place and size where it reaches out of the window: the canvas in it, as the page gave it or as
+     * it was placed last, may hold it open. An item of a flex container and a cell of a grid are no smaller than what
+     * they hold, and would stay as wide as the phone was before it was turned. An element that is only as high as what
+     * it holds, with a line of text beside the canvas or without, has no such size and keeps the one its canvas gives it.
+     */
+    const freed = (at: DOMRect): { readonly box: ScreenSize; readonly at: DOMRect } | undefined => {
+      const page = canvas.ownerDocument as Document | null | undefined,
+        { clientWidth, clientHeight } = page?.documentElement ?? {};
+      // Held open, it reaches out at the left on a page that is written from the right.
+      if (!(at.left < -1 || at.right > Number(clientWidth) + 1 || at.bottom > Number(clientHeight) + 1))
+        return undefined;
+      // A page that is scrolled down, as one with a game in a long text, would lose its place while its canvas is away.
+      if (page?.defaultView?.scrollY) return undefined;
+      const { style } = canvas,
+        { position, display } = style;
+      style.position = 'absolute';
+      const box = { width: holder.clientWidth, height: holder.clientHeight };
+      style.position = position;
+      if (!(box.width > 0 && box.height > 0)) return undefined;
+      // It is the element's own if a canvas that fills it leaves the element so: one without the gap that a line of
+      // text has below it, and shown as a point, as it may be turned still and reach out of the window.
+      layOut(box.width, box.height);
+      setMargins(0, 0, 0, 0);
+      style.transform = 'scale(0, 0)';
+      style.display = 'block';
+      const own = holder.clientWidth <= box.width + 1 && holder.clientHeight <= box.height + 1,
+        there = holder.getBoundingClientRect();
+      style.display = display;
+      return own ? { box, at: there } : undefined;
+    };
     const place = (): void => {
       const projected = holder.getBoundingClientRect();
       // CSS dimensions are set in the holder's layout space. A transformed bounding box is
       // measured in page space and would multiply the ancestor scale a second time.
-      const box = { width: holder.clientWidth || projected.width, height: holder.clientHeight || projected.height };
+      const whole = {
+          width: holder.clientWidth || projected.width,
+          height: holder.clientHeight || projected.height
+        },
+        held = orientation === undefined ? undefined : freed(projected),
+        box = held?.box ?? whole;
       // A holder that is hidden, or not laid out yet, has no size to fit to: the canvas stays as it was, for every fit,
       // until the holder has one again.
       if (!(box.width > 0 && box.height > 0 && finite(box.width) && finite(box.height))) return;
@@ -164,6 +309,19 @@ export function fitGameCanvas(input: GameCanvasFit): () => void {
         turned = turn !== canvasTurn(canvas),
         room = stand?.room ?? box;
       if (turn === 0) upright();
+      // Where the page puts the canvas is measured below. One that the page hides now, as behind a menu of its own, or
+      // has taken out, has no place there, and is placed again once it has.
+      if (stand !== undefined && canvas.offsetWidth === 0) watcher?.observe(canvas);
+      /** Puts the canvas in its place: turned, in its box beside a mouse, or as always. */
+      const lay = (left: number, top: number, wide: number, tall: number): void => {
+        if (turn !== 0) turnOver(box, turn, wide, tall);
+        else if (stand !== undefined) placeInBox(box, left, top, wide, tall);
+        else {
+          style.marginLeft = left + 'px';
+          style.marginTop = top + 'px';
+          settle();
+        }
+      };
       if (fit === 'cover' || fit === 'stretch') {
         const wide = room.width / width,
           tall = room.height / height;
@@ -171,17 +329,16 @@ export function fitGameCanvas(input: GameCanvasFit): () => void {
           scaleY = fit === 'stretch' ? tall : scaleX;
         style.width = width * scaleX + 'px';
         style.height = height * scaleY + 'px';
-        if (turn === 0) {
-          // Centred in its element; with "cover" what does not fit is outside it, for the element to cut off.
-          style.marginLeft = (box.width - width * scaleX) / 2 + 'px';
-          style.marginTop = (box.height - height * scaleY) / 2 + 'px';
-        } else turnOver(box, turn, width * scaleX, height * scaleY);
+        // Centred in its element; with "cover" what does not fit is outside it, for the element to cut off.
+        lay((box.width - width * scaleX) / 2, (box.height - height * scaleY) / 2, width * scaleX, height * scaleY);
         // The stage is the design as before; what it is shown as is not.
         if (turned) movedTo(current());
         if (turned) tellCanvasTurn(canvas);
         return;
       }
-      let next = plan({ width: room.width, height: room.height }, standInsets(pageInsets(), stand));
+      // The element is where it was measured: a canvas that was turned, and is not now, may hold it open for a moment.
+      const insets = pageInsets(held?.at ?? projected);
+      let next = plan({ width: room.width, height: room.height }, standInsets(insets, stand));
       // Beside a mouse, the place of the stage is that of its box in the element, and its own in the box.
       if (stand !== undefined && turn === 0)
         next = Object.freeze({ ...next, left: stand.inX + next.left, top: stand.inY + next.top });
@@ -191,10 +348,7 @@ export function fitGameCanvas(input: GameCanvasFit): () => void {
       style.height = next.height * next.scale + 'px';
       // Whole steps are enlarged as they are, a canvas pixel to a square of the device's.
       if (wholeScale) style.imageRendering = 'pixelated';
-      if (turn === 0) {
-        style.marginLeft = next.left + 'px';
-        style.marginTop = next.top + 'px';
-      } else turnOver(box, turn, next.width * next.scale, next.height * next.scale);
+      lay(next.left, next.top, next.width * next.scale, next.height * next.scale);
       const moved =
         turned ||
         next.width !== before.width ||
@@ -220,8 +374,9 @@ export function fitGameCanvas(input: GameCanvasFit): () => void {
     unwatch();
     probe?.remove();
     // The page has its canvas back as it lays it out itself, and the next game on it begins with one that is upright.
-    if (canvasTurn(canvas) === 0) return;
+    const turned = canvasTurn(canvas) !== 0;
     upright();
-    tellCanvasTurn(canvas);
+    settle();
+    if (turned) tellCanvasTurn(canvas);
   };
 }
