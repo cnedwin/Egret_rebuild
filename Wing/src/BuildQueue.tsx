@@ -137,6 +137,12 @@ export function noticeOf(entry: QueueEntry, stallMinutes: number): BuildNotice {
   if (entry.kind === 'import' && entry.state === 'done') {
     return { ...base, title: `${name}的白鹭 7 工程建好了`, body: '能打开和修改；游戏的逻辑还要照着原作重写' };
   }
+  if (entry.kind === 'rewrite' && entry.state === 'done') {
+    return { ...base, title: `${name}重写完成了`, body: '和原作逐屏对照过，可以打开看看' };
+  }
+  if (entry.kind === 'compare' && entry.state === 'done') {
+    return { ...base, title: `${name}和原作对照过了`, body: '结果在“更多 → 导入白鹭 5 项目”里' };
+  }
   if ((entry.kind === 'import' || entry.kind === 'rewrite') && entry.state === 'failed') {
     return {
       ...base,

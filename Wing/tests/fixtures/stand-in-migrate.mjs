@@ -6,12 +6,14 @@
  * - `stops`: what keeps the old game from being played, as `study` reports it, unless `--classic-modules` is given;
  * - `hang`: a command that never ends by itself;
  * - `fail`: a command that ends with an error;
- * - `screens`: what `review` finds, by the name of each screen, for one comparison after another.
+ * - `screens`: what `review` finds of a screen by its name, for one comparison after another; `same` where it says
+ *   nothing. The screens are those that the steps files take, which are played with a player that only counts.
  *
  * `STAND_IN_MIGRATE_LOG` names a file that every call is added to.
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const PIXEL = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
@@ -63,6 +65,24 @@ async function asAsked({ hang, fail }) {
   if (hang !== command) return;
   log({ hanging: true });
   await new Promise(resolve => setTimeout(resolve, 60_000));
+}
+
+/** A player for steps files that plays nothing: it answers every call, and notes the names of the pictures. */
+function countingPlayer(name, shot, failures) {
+  const player = {
+    name,
+    shot: async label => void shot(label),
+    find: async () => ({ place: [10, 20], away: (x, y) => [10 + 2 * x, 20 + 2 * y] }),
+    evaluate: async expression => (0, eval)(expression),
+    state: async (_, expression) => (0, eval)(expression),
+    async part(label, run) {
+      await run().catch(error => failures[name].push(`${label}: ${error.message}`));
+    }
+  };
+  for (const call of ['step', 'wait', 'targets', 'reload', 'resize', 'scene', 'shows', 'until', 'gone'])
+    player[call] = async () => true;
+  for (const call of ['tapOn', 'dragOn', 'tap', 'drag', 'press', 'down', 'move', 'up']) player[call] = async () => {};
+  return player;
 }
 
 const UNITS = [
@@ -139,24 +159,39 @@ if (command === 'doctor') {
   const { source } = read(path.join(flags.study, '../import.json')),
     asked = settings(source),
     turn = Number(path.basename(flags.out).split('-').at(-1)),
-    found = flags.steps.length
-      ? (asked.screens?.at(Math.min(turn, asked.screens.length) - 1) ?? { start: 'same' })
-      : {},
-    list = Object.entries(found).map(([name, status]) => ({
+    failures = { old: [], new: [], again: [] },
+    shots = new Set();
+  await asAsked(asked);
+  for (const [index, file] of flags.steps.entries()) {
+    const steps = await import(pathToFileURL(file).href),
+      name = path.basename(file, '.mjs');
+    say(`Playing ${name} (${index + 1} of ${flags.steps.length})`);
+    for (const side of ['old', 'new'])
+      await steps
+        .default(countingPlayer(side, label => shots.add(label), failures))
+        .catch(error => failures[side].push(`${name}: ${error.message}`));
+  }
+  const found = asked.screens?.at(Math.min(turn, asked.screens.length) - 1) ?? {},
+    list = [...shots].map(name => ({
       name,
-      status,
+      status: found[name] ?? 'same',
       file: name,
       mark: `diff-${name}.png`,
       words: []
     })),
-    units = Object.values(read(path.join(flags.project, 'design/ledger.json')).units),
-    entries = units.flatMap(unit => [unit, ...Object.values(unit.does)]),
-    open = entries.filter(entry => !entry.status).length,
+    units = read(path.join(flags.project, 'design/ledger.json')).units,
+    unfinished = UNITS.flatMap(({ id, does }) =>
+      units[id]?.status === 'dropped'
+        ? []
+        : [[units[id], { unit: id }], ...does.map(one => [units[id]?.does[one.id], { unit: id, thing: one.id }])]
+    ).flatMap(([entry, where]) =>
+      !entry?.status ? [{ ...where, why: 'empty' }] : entry.at ? [] : [{ ...where, why: 'no place' }]
+    ),
+    open = unfinished.length,
     count = status => list.filter(one => one.status === status).length,
-    bad = count('different') + count('missing'),
-    status = !list.length ? 'not compared' : bad ? 'different' : count('close') ? 'close' : 'same',
-    ledger = { status: open ? 'incomplete' : 'complete', units: units.length, does: 1, unfinished: [] };
-  await asAsked(asked);
+    bad = count('different') + count('missing') + failures.old.length + failures.new.length,
+    status = !flags.steps.length ? 'not compared' : bad ? 'different' : count('close') ? 'close' : 'same',
+    ledger = { status: open ? 'incomplete' : 'complete', units: UNITS.length, does: 1, unfinished };
   say(`Judging ${list.length} screens`);
   for (const { name } of list)
     for (const kind of ['old', 'new', 'diff']) write(path.join(flags.out, `${kind}-${name}.png`), PIXEL);
@@ -164,7 +199,8 @@ if (command === 'doctor') {
     ['same', 'close', 'explained', 'different', 'missing'].map(one => [one, count(one)])
   );
   write(path.join(flags.out, 'review.json'), {
-    ...{ status, ledger, screens: { ...screens, list }, failures: { old: [], new: [], again: [] } },
+    ...{ status, ledger, screens: { ...screens, list }, failures },
+    ...(flags.steps.length && { view: `${flags.view ?? '720x1280'}@${flags.density ?? 1}` }),
     ...{ errors: { old: [], new: [] }, sounds: { status: 'same', notes: [] }, states: [] }
   });
   write(path.join(flags.out, 'review.txt'), `status: ${status}\nledger: ${ledger.status}, ${open} open\n`);

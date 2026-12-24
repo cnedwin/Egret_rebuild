@@ -41,6 +41,8 @@ const ALLOWED = {
     'Files of an update slot inside its staging folder before the one rename that publishes it, the rollback archive and the appended crash log; the update state goes through the helper.'
   ],
   'durable-file.mjs': [2, "The helper's own exclusive, flushed temporary and kept-aside files."],
+  'egret5-rewrite.mjs': [1, 'The export of a game that a comparison plays, unpacked again for every comparison.'],
+  'egret5-steps.mjs': [1, "Files that play a rewrite's steps, written again for every comparison."],
   'engine-check.mjs': [2, 'A scratch game in a temporary folder, for the engine check.'],
   'engine-knowledge.mjs': [2, "Generated guides for an agent's working folder."],
   'engine-packer.mjs': [2, "Packed engine files and the packer's report in its output folder."],

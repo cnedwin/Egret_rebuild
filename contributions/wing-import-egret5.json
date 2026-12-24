@@ -12,6 +12,16 @@
       "criticalComment": true
     },
     {
+      "path": "Wing/server/egret5-rewrite.mjs",
+      "originRole": "First-party rounds in which an agent rewrites an imported Egret 5 game, and what Wing checks after each; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/egret5-steps.mjs",
+      "originRole": "First-party player of the steps files an agent writes for a comparison, in a process that reaches nothing else; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
       "path": "Wing/server/migrate-tool.mjs",
       "originRole": "First-party runner of Egret Migrate for Wing, with the download and check of the releases it needs; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
@@ -36,6 +46,14 @@
     {
       "path": "Wing/tests/egret5-import.test.mjs",
       "originRole": "First-party tests of Egret 5 imports with original sample projects and a stand-in tool; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/egret5-rewrite.test.mjs",
+      "originRole": "First-party tests of the rewrite of an imported Egret 5 game with a stand-in agent and tool; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/egret5-wing.mjs",
+      "originRole": "First-party helper of the import tests: original sample projects, a local registry and a Wing with stand-ins; independently authored with AI assistance; Apache-2.0."
     },
     {
       "path": "Wing/tests/fixtures/stand-in-migrate.mjs",

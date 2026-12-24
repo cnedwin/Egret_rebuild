@@ -92,6 +92,8 @@ Wing/
 │   ├── memory-engine.mjs         # 四层活体记忆、@pinned 手感锁与修订历史引擎
 │   ├── egret5-check.mjs          # 一个白鹭 5 工程文件夹能不能导入，缺什么
 │   ├── egret5-import.mjs         # 白鹭 5 游戏进入 Wing 的过程：看原作、建工程、重写、对照
+│   ├── egret5-rewrite.mjs        # Agent 一轮轮重写游戏，每轮之后由 Wing 检查
+│   ├── egret5-steps.mjs          # 在碰不到别处的进程里播放 Agent 写的步骤脚本
 │   ├── migrate-tool.mjs          # Wing 怎样运行 Egret Migrate：用仓库里的，或者下载并核对
 │   ├── codirector.mjs            # 主动副导演与三角色体检建议生成器
 │   ├── mcp-server.mjs            # Streamable HTTP (/mcp) JSON-RPC 调度器
@@ -186,6 +188,7 @@ Wing/
 | 回收站 | `POST /api/projects/:id/delete`、`GET /api/trash`、`POST /api/trash/:entry/restore`、`purge` | 把项目移入回收站、恢复或彻底删除 |
 | 构建 | `GET /api/builds`、`POST /api/builds/:id/stop`、`POST /api/builds/:id/resume`、`GET /api/build-queue` | 进行中和已结束的构建；停止一次构建；让暂停的构建继续，或接管没做完的新游戏构建；这个主目录的全部构建列表 |
 | 引擎版本 | `GET /api/engines?project=:id`、`POST /api/projects/:id/engine` | 游戏可用的发布版与它自己的选择；选择一个发布版或 Wing 自带引擎 |
+| 白鹭 5 游戏 | `POST /api/egret5/check`、`GET`/`POST /api/egret5/imports`、`GET /api/egret5/imports/:id`、`POST /api/egret5/imports/:id/stop`、`resume`、`rewrite`、`review`、`remove`、`GET /api/egret5/imports/:id/files/…` | 检查旧工程的文件夹、导入、重写、和原作对照，读取画面和报告 |
 | 体检 | `GET /api/projects/:id/health`、`POST /api/projects/:id/health/check`、`GET /api/health-summary` | 游戏的上线准备、搭建步骤、最近的试玩与评审、商店与玩家数据；项目主页的摘要 |
 | 新建游戏 | `POST /api/projects/spark-create` | 按描述一次写出新游戏 |
 | 开工前的一页说明 | `POST /api/briefs`、`GET`/`DELETE /api/briefs/:id`、`POST /api/briefs/:id/looks`、`revise`、`build`、`GET /api/briefs/:id/files/:name`、`GET /api/projects/:id/brief` | 把描述读成一页说明，画目标画面，修改它，按它开工，以后再看 |
@@ -803,6 +806,19 @@ Wing 同时记录相机变化和截图前后的帧号。对于能唯一确定且
 - **游戏**保留它的 id、名字、`assets/` 中的图片、锁定参数和 Wing 对它的记忆。新的模块、手感参数、数据表、槽位、设计文档、计划和规则测试替换旧的，商店页也用新的，其中创作者自己填的编号和链接保留；布局清空。以前旧的规则测试会留下来，然后因为模块已经不在而失败。设定集里记的规模、系统这类做法换成新游戏的，创作者自己写的内容保留。新版本是下一个修订版本，旧版本留在修订历史里。
 
 没有 AI 时，请求以 `AI_UNAVAILABLE` 拒绝，不会用离线玩法顶替这个游戏。
+
+### 白鹭 5 游戏
+
+一次导入把 [Egret Migrate](../../tools/egret-migrate/README.zh-CN.md) 1.5.0 当命令来运行，每次都是一个单独的进程，停止时连同它的浏览器一起结束。旧工程的任何东西都不会载入服务端。Wing 主目录的 `imports/<id>/` 里，`import.json` 记着导入做到哪里，`study/` 放着画面，还有最近几次对照。中途关掉 Wing，再打开时这次导入是停下的状态，可以接着做。
+
+- **工具**（`migrate-tool.mjs`）。在仓库里运行时用 `tools/egret-migrate`。装好的 Wing 从 npm 把 `@egret/migrate` 1.5.0 和 TypeScript 5.9.3 下载到主目录的 `tools/`，逐个按 `dist.integrity` 核对；编译器还要和迁移工具核对过的那一份摘要一致。引擎 7.5.0 由 `EngineVersions` 提供。每个工具都用路径写给命令，命令不会到旧工程里去找。
+- **检查**（`egret5-check.mjs`）只读文件夹，不运行任何东西：是哪个工程，有没有源码和引擎模块，版本够不够新、能不能运行原作。工具后来自己拒绝的情况，也换成好懂的话，和它的原话放在一起。
+- **看原作和建工程**（`egret5-import.mjs`）。`study` 在断网的无头浏览器里运行原作。运行不了的工程仍然可以建，但这次导入不会算作完成。`rewrite` 写进一个 Wing 不列出的文件夹，写完整了才变成工程。工程有第一个版本“白鹭 5 导入基线”，对话里的第一条说明游戏还没有重写。
+- **一轮轮重写**（`egret5-rewrite.mjs`）。先留一个备份，Agent 就在工程文件夹里写；一次最多 40 轮，同一个会话最多五轮。请求里点明文件夹中的说明、计划和台账，说明在 Wing 里有什么不同（它自己不运行命令，步骤脚本放在 `design/steps`），再列出上一次检查的结果：类型错误、没通过的测试、工具不认的台账条目、对照的文字和差得最多的三个画面的图，以及还有条目没着落的文件。通过接口调用的模型，除了任何游戏里都能写的文件，在这里还可以写台账和步骤脚本。
+- **每轮之后的检查**：类型检查、游戏的测试、导出网页版，再用全部步骤脚本运行 `egret-migrate review`。台账都有着落、画面也一致时，再换两种屏幕各对照一次。有条目有了着落、有画面更接近、有错误消失，这一轮就算有进展；连着两轮没有进展就停下。
+- **步骤脚本**（`egret5-steps.mjs`）是 Agent 写的程序，而 Egret Migrate 会把要播放的文件载入自己。所以交给它的是 Wing 的文件，再由这个文件在带 `--permission` 的 Node 进程里运行 Agent 的脚本：那个进程只能读 `design/steps` 的一份副本，没有网络，读不了别的文件，不能启动进程，也看不到 Wing 的环境变量。播放器的调用走一条通道，要在页面里运行的函数以文本传过去。
+- **完成**的意思是：台账每一条都有着落，最后一次对照连同另外两种屏幕都通过，而且对照的就是现在这个游戏，这由 `src/`、`assets/` 和数据文件的摘要判断。工作台只看导入记录，不看 Agent 怎么说。没到这一步就结束的重写，算作没有做完的构建。
+- **报告**在显示时带有内容策略，只允许它自己的样式和图片，不允许脚本。通过 Wing 只能读到导入的画面和报告，读不到旧游戏的网页。
 
 ### 玩法基因
 

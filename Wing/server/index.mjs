@@ -108,11 +108,14 @@ import { releaseOriginality, releaseState, writeRelease } from './release-kit.mj
 import { clearLiveData, importLiveData, insightLines, liveInsights, recordLiveBatch } from './live-insights.mjs';
 import { generateQrSvg } from './qr-svg.mjs';
 import { Egret5Imports, ImportError } from './egret5-import.mjs';
+import { Egret5Rewriter } from './egret5-rewrite.mjs';
+import { projectTypeErrors } from './engine-check.mjs';
 import { MigrateTools } from './migrate-tool.mjs';
 import { handleEgret5 } from './workbench/egret5.mjs';
 import {
   FEATURED_TEMPLATE_IDS,
   templateCover,
+  runFileJob,
   templateGuide,
   WorkspaceManager,
   writeJsonAtomic
@@ -554,7 +557,27 @@ export async function createWingServer(options = {}) {
       const { project } = loadProjectBundle(projectId);
       trackCreatedProject('import_egret5', project);
       broadcast('project-created', { project });
-    }
+    },
+    rewriter: new Egret5Rewriter({
+      ...options.rewriter,
+      clis: () => orchestrator.studioClis(byok.getPublicStatus(), byok.resolveLocalClis()),
+      signedOut: cli => orchestrator.signedOut.add(cli),
+      writer: (cli, { projectId, dir, writes, onActivity }) =>
+        orchestrator.studioRunners({ cli, studioId: projectId, dir, progressId: projectId, writes, onActivity }),
+      types: projectTypeErrors,
+      exportPages: (projectId, signal) =>
+        withFrozenProject(
+          wechatProject(projectId),
+          stable => runFileJob({ op: 'deliver', options: stable, kind: 'source' }, signal),
+          signal
+        ),
+      snapshot: (projectId, label, given) => workspace.snapshotProject(projectId, label, given),
+      say(projectId, text) {
+        memory.appendChatMessage(projectId, { role: 'assistant', text });
+        broadcast('project-updated', { projectId, reason: 'egret5-rewrite' });
+      },
+      changed: projectId => broadcast('project-updated', { projectId, reason: 'egret5-rewrite' })
+    })
   });
 
   function wechatProject(id) {

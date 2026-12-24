@@ -92,6 +92,8 @@ Wing/
 │   ├── memory-engine.mjs         # 4-layer living memory, @pinned locks & revision history
 │   ├── egret5-check.mjs          # What Wing can do with the folder of an Egret 5 game, and what is missing
 │   ├── egret5-import.mjs         # An Egret 5 game's way into Wing: study, project, rewrite, comparison
+│   ├── egret5-rewrite.mjs        # Rounds in which an agent writes the game anew, and what Wing checks after each
+│   ├── egret5-steps.mjs          # Plays an agent's steps files in a process that reaches nothing else
 │   ├── migrate-tool.mjs          # Egret Migrate as Wing runs it: from the repository, or downloaded and checked
 │   ├── codirector.mjs            # Proactive co-director & automated playtest card generator
 │   ├── mcp-server.mjs            # Streamable HTTP (/mcp) JSON-RPC dispatcher
@@ -183,6 +185,7 @@ Only use repositories you trust. Wing invokes system Git with local hooks and si
 | Recycle bin | `POST /api/projects/:id/delete`, `GET /api/trash`, `POST /api/trash/:entry/restore`, `purge` | Move a project to the bin, put it back or empty it |
 | Builds | `GET /api/builds`, `POST /api/builds/:id/stop`, `POST /api/builds/:id/resume`, `GET /api/build-queue` | The builds under way and those that ended; stop one; resume a paused one, or take up a new game's build that did not finish; every build of the home in one list |
 | Engine versions | `GET /api/engines?project=:id`, `POST /api/projects/:id/engine` | The releases a game can run on and its own choice; choose a release or Wing's own engine |
+| Egret 5 games | `POST /api/egret5/check`, `GET`/`POST /api/egret5/imports`, `GET /api/egret5/imports/:id`, `POST /api/egret5/imports/:id/stop`, `resume`, `rewrite`, `review`, `remove`, `GET /api/egret5/imports/:id/files/…` | Look at an old project's folder, import it, have it rewritten, compare it with the original, and read the pictures and reports |
 | Health | `GET /api/projects/:id/health`, `POST /api/projects/:id/health/check`, `GET /api/health-summary` | A game's readiness, steps, last playtest and review, stores and players; the hub's summaries |
 | New games | `POST /api/projects/spark-create` | Write a new game from a description in one go |
 | The page before the build | `POST /api/briefs`, `GET`/`DELETE /api/briefs/:id`, `POST /api/briefs/:id/looks`, `revise`, `build`, `GET /api/briefs/:id/files/:name`, `GET /api/projects/:id/brief` | Read a description into a page, draw its target pictures, change it, build from it, and read it again later |
@@ -788,6 +791,19 @@ A game whose plan has milestones still to build grows by edits, one milestone at
 - **The game** keeps its id, its name, its pictures in `assets/`, its pins and Wing's memory of it. The new modules, tuning, tables, slots, design document, plan and rule tests replace the old, with the store page, whose ids and link the creator gave stay; the layout starts empty. The old rule tests had stayed, and failed for modules that were no longer there. The facts the bible holds of how the game is made, such as its size and its systems, are the new game's; what the creator wrote there stays. The new version is the next revision, and the old one stays in the revisions.
 
 Without an AI, it is refused with `AI_UNAVAILABLE`: no offline genre takes the game's place.
+
+### Egret 5 games
+
+An import runs [Egret Migrate](../../tools/egret-migrate/README.md) 1.5.0 as a command, each time as a process of its own that a stop ends with its browser. Nothing of the old project is loaded into the server. `imports/<id>/` in Wing's home holds `import.json`, which says how far the import is, the `study/` with the pictures, and the last comparisons. A Wing that was closed meanwhile finds the import stopped, and goes on from there.
+
+- **The tool** (`migrate-tool.mjs`). A checkout uses `tools/egret-migrate`. An installed Wing downloads `@egret/migrate` 1.5.0 and TypeScript 5.9.3 from npm into `tools/` of its home, checks each against `dist.integrity`, and the compiler also against the digest the tool was made with. Engine 7.5.0 comes from `EngineVersions`. Every tool is named to the command by its path, so that it looks for none in the old project.
+- **The check** (`egret5-check.mjs`) reads the folder without running anything: which project it is, whether its sources and engine modules are there, and from which version on the original can be played. What the tool itself refuses later is put into plain words beside its own.
+- **Study and project** (`egret5-import.mjs`). `study` plays the original in a headless browser without a network. A project that cannot be played can still be made; its import then never counts as finished. `rewrite` writes into a folder that Wing does not list, which becomes the project once it is whole. It gets a first version, 白鹭 5 导入基线, and a first message that says that the game is not written yet.
+- **Rounds of the rewrite** (`egret5-rewrite.mjs`). The agent works in the project's folder, after a snapshot, for up to 40 rounds in one start and up to five in one session. Its request names the guide, plan and ledger in the folder, says what differs in Wing (it runs no command itself, and its steps files lie in `design/steps`), and lists what the last look found: type errors, failing tests, entries the tool does not accept, the text of the comparison with the pictures of the three worst screens, and the files that still have open entries. A model reached by its API may write the ledger and the steps besides what it may write in any game.
+- **The look after a round**: the compiler, the game's tests, the web export and `egret-migrate review` with every steps file. A rewrite whose every entry is settled and that is alike is compared in two more windows. A round helped when an entry was settled, a screen came closer, or an error went away; two in a row that did not end the rewrite.
+- **Steps files** (`egret5-steps.mjs`) are programs an agent wrote, and Egret Migrate imports the files it plays. It is given a file of Wing's for each, which runs the agent's in a Node process with `--permission`: it reads a copy of `design/steps` and has no network, no other files, no process of its own and nothing of Wing's environment. The calls of its player travel over a channel, and functions for the page as text.
+- **Finished** means that all entries are settled and that the last comparison, with its two further windows, passed and still belongs to the game as it stands: a digest of `src/`, `assets/` and the data files says so. The workbench reads this from the import and never from what an agent says. A rewrite that ends before that is a build that did not finish.
+- **Reports** are shown with a content policy that allows their own styles and pictures and no script. Only pictures and reports of an import can be read through Wing, never a page of the old game.
 
 ### Gameplay genes
 

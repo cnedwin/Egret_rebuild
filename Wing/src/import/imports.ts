@@ -40,6 +40,12 @@ export interface ReviewScreen {
 
 export interface ImportReview {
   at: string;
+  /** The window both games were played in, such as `720x1280@1`. */
+  view: string;
+  /** Screens were compared, and not the ledger alone. */
+  compared: boolean;
+  /** The game is alike in the other windows too, which a finished one has to be. */
+  whole: boolean;
   passed: boolean;
   /** The game was changed after it. */
   outdated: boolean;
@@ -48,6 +54,7 @@ export interface ImportReview {
   screens: { same: number; close: number; explained: number; different: number; missing: number };
   list: ReviewScreen[];
   failures: string[];
+  /** Empty once the pictures of an older comparison are gone. */
   report: string;
 }
 
@@ -85,7 +92,8 @@ export interface ImportSnapshot {
     problems: string[];
   } | null;
   ledger: { entries: number; done: number; changed: number; dropped: number; open: number } | null;
-  rewrite: { agent: string; rounds: number; said: string } | null;
+  /** Who wrote last, for how many rounds in all, what it said, and why the rounds ended before the game was done. */
+  rewrite: { agent: string; rounds: number; said: string; ended: string } | null;
   review: ImportReview | null;
   complete: boolean;
   /** One sentence of how far it is. */

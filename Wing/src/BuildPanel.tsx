@@ -14,7 +14,7 @@ import {
 /** A build as the server tells it (`server/build-jobs.mjs`): where it is, how long it has taken and may take. */
 export interface BuildSnapshot {
   id: string;
-  kind: 'create' | 'edit' | 'guided' | 'brief' | 'looks' | 'heal' | 'import' | 'rewrite';
+  kind: 'create' | 'edit' | 'guided' | 'brief' | 'looks' | 'heal' | 'import' | 'rewrite' | 'compare';
   kindName: string;
   projectId: string | null;
   /** The page a `brief` build wrote, which the creator reads before their game is begun. */
@@ -150,7 +150,11 @@ const PAGE_STAGES: Record<string, [string, string][]> = {
   rewrite: [
     ['prepare', '准备'],
     ['build', '逐项重写'],
-    ['check', '检查与测试'],
+    ['review', '对照原作'],
+    ['finish', '完成']
+  ],
+  compare: [
+    ['prepare', '准备'],
     ['review', '对照原作'],
     ['finish', '完成']
   ]

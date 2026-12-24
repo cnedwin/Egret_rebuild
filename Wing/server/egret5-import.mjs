@@ -311,6 +311,8 @@ export class Egret5Imports {
 
   #ended(record, error, signal) {
     if (error.code === 'BUILD_STOPPED' || error.code === 'MIGRATE_STOPPED') record.state = 'stopped';
+    // The rounds of a rewrite ended before the game was finished. What stands is a project like any other.
+    else if (error.code === 'REWRITE_GOES_ON') record.state = 'made';
     else if (error.code === 'IMPORT_WAITS') Object.assign(record, { state: 'waiting', problems: error.problems });
     else {
       // A build that Wing itself ended has told its work to stop, too.
@@ -487,7 +489,7 @@ export class Egret5Imports {
     const dir = record.projectId && this.projectDir(record.projectId);
     if (!dir) throw new ImportError(409, 'IMPORT_NO_PROJECT', '新工程还没有建好，或者已经不在工作区里。');
     await this.rewriter.admit(record, { dir, review });
-    this.#go(record, { kind: 'rewrite', buildId }, async signal => {
+    this.#go(record, { kind: review ? 'compare' : 'rewrite', buildId }, async signal => {
       const tools = await this.ready(record, signal);
       await this.rewriter.run(record, { ...options, tools, dir, review, signal, imports: this });
       record.state = 'made';
@@ -538,11 +540,13 @@ export class Egret5Imports {
     }
   }
 
-  /** Whether the game is finished: compared since it was last changed, alike, and with every entry settled. */
-  #finished(record, dir, ledger) {
-    const last = record.reviews.at(-1);
+  /**
+   * Whether the game is finished: every entry settled, and compared since it was last changed, alike in every window it
+   * was seen in.
+   */
+  #finished(record, dir, ledger, review) {
     return Boolean(
-      dir && ledger && !ledger.open && record.study?.complete && last?.passed && !this.rewriter?.outdated(last, dir)
+      dir && ledger && !ledger.open && record.study?.complete && review?.passed && review.whole && !review.outdated
     );
   }
 
@@ -551,8 +555,12 @@ export class Egret5Imports {
     const dir = (record.projectId && this.projectDir(record.projectId)) || null,
       ledger = dir && ledgerOf(dir),
       last = record.reviews.at(-1) ?? null,
-      review = last && { ...last, outdated: Boolean(dir && this.rewriter?.outdated(last, dir)) },
-      complete = this.#finished(record, dir, ledger),
+      // While an agent writes, the game changes all the time, and every line it says asks for a snapshot.
+      review = last && {
+        ...last,
+        outdated: Boolean(dir && record.state !== 'running' && this.rewriter?.outdated(last, dir))
+      },
+      complete = this.#finished(record, dir, ledger, review),
       { made, study } = record;
     return {
       id: record.id,
@@ -592,7 +600,7 @@ export class Egret5Imports {
       study: record.study?.complete === true,
       project: Boolean(dir),
       rewrite: Boolean(ledger && !ledger.open),
-      review: Boolean(review?.passed && !review.outdated)
+      review: Boolean(review?.passed && review.whole && !review.outdated)
     }[step];
     if (done) return 'done';
     const trouble = record.step === step && ['failed', 'waiting', 'stopped'].includes(record.state);
@@ -694,7 +702,9 @@ function says(record, { dir, ledger, review, complete }) {
   if (!study?.complete) parts.push('没有拍到原来的画面，还不能对照');
   else if (!review) parts.push('还没有和原作对照过');
   else if (review.outdated) parts.push('上次对照以后游戏又改过，要再对照一次');
+  else if (!review.compared) parts.push('还没有比过画面：没有能同时玩两边的步骤脚本');
   else if (!review.passed) parts.push(`上次对照还有 ${review.open} 处不同`);
+  else if (!review.whole) parts.push('这一种屏幕上对照通过了，还要换两种屏幕再对照一次');
   const why =
     state === 'failed' ? `上次停在“${name}”：${error.message}` : state === 'stopped' ? `停在“${name}”，可以接着做` : '';
   return `${parts.join('；')}。${why}${why && !/[。！？]$/.test(why) ? '。' : ''}`;

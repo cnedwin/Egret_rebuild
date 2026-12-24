@@ -4,15 +4,12 @@
 // A stand-in for Egret Migrate (`fixtures/stand-in-migrate.mjs`) does the tool's part; no browser is started, and all
 // that is downloaded comes from a registry on this computer.
 import assert from 'node:assert/strict';
-import crypto from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { checkEgret5, explained } from '../server/egret5-check.mjs';
 import { ledgerOf } from '../server/egret5-import.mjs';
 import { builtinEngineVersion } from '../server/engine-versions.mjs';
-import { createWingServer } from '../server/index.mjs';
 import {
   COMPILER_SHA256,
   COMPILER_VERSION,
@@ -20,7 +17,7 @@ import {
   MIGRATE_PACKAGE,
   MIGRATE_VERSION
 } from '../server/migrate-tool.mjs';
-import { standInRelease, startEngineSources, tarGz } from './fixtures/engine-releases.mjs';
+import { oldGame, registry, sha256, startImportingWing as wing, tempDir } from './egret5-wing.mjs';
 import { isolateAgentDiscovery } from './wing-with-agent.mjs';
 
 isolateAgentDiscovery();
@@ -31,34 +28,6 @@ const DOWNLOADS = [
   `TypeScript ${COMPILER_VERSION}`,
   ...(builtinEngineVersion() === MIGRATE_ENGINE ? [] : [`Egret Engine ${MIGRATE_ENGINE}`])
 ];
-const COMPILER = "module.exports = 'a stand-in for the TypeScript compiler';\n";
-const sha256 = data => crypto.createHash('sha256').update(data).digest('hex');
-
-function tempDir(t, name) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `wing-${name}-`)));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
-  return dir;
-}
-
-/** A small project of Egret 5, written for these tests. `files` adds to it, and null leaves one of its files out. */
-function oldGame(folder, { version = '5.2.10', files = {} } = {}) {
-  const all = {
-    'egretProperties.json': { engineVersion: version, modules: [{ name: 'egret' }, { name: 'eui' }] },
-    'index.html': '<!doctype html><title>Paper Boat</title><div class="egret-player"></div>',
-    'tsconfig.json': { include: ['src'] },
-    'src/Main.ts': 'class Main extends egret.DisplayObjectContainer {}\n',
-    'libs/modules/egret/egret.js': `egret.Capabilities.engineVersion = "${version}";\n`,
-    'libs/modules/egret/egret.web.js': '',
-    'libs/modules/eui/eui.js': '',
-    ...files
-  };
-  for (const [name, data] of Object.entries(all)) {
-    if (data === null) continue;
-    fs.mkdirSync(path.dirname(path.join(folder, name)), { recursive: true });
-    fs.writeFileSync(path.join(folder, name), typeof data === 'string' ? data : JSON.stringify(data));
-  }
-  return folder;
-}
 const without = names => Object.fromEntries(names.map(name => [name, null]));
 const ENGINE_FILES = ['libs/modules/egret/egret.js', 'libs/modules/egret/egret.web.js', 'libs/modules/eui/eui.js'];
 const codes = found => found.problems.map(problem => problem.code);
@@ -179,78 +148,6 @@ test('the ledger is counted entry by entry, and an entry without a reason is sti
   fs.writeFileSync(path.join(dir, 'design/ledger.json'), JSON.stringify({ units }));
   assert.deepEqual(ledgerOf(dir), { entries: 8, done: 2, changed: 1, dropped: 3, open: 2 });
 });
-
-/** An npm registry on this computer with a stand-in for each thing an import downloads. */
-async function registry(t) {
-  const script = fs.readFileSync(path.join(import.meta.dirname, 'fixtures/stand-in-migrate.mjs'));
-  const pack = (name, version, files) =>
-    tarGz([
-      ['package.json', JSON.stringify({ name, version, type: name === 'typescript' ? 'commonjs' : 'module' })],
-      ...files
-    ]);
-  const served = await startEngineSources({
-    releases: [{ version: MIGRATE_ENGINE, packages: await standInRelease(MIGRATE_ENGINE) }],
-    dependencies: {
-      [MIGRATE_PACKAGE]: { [MIGRATE_VERSION]: pack(MIGRATE_PACKAGE, MIGRATE_VERSION, [['bin.mjs', script]]) },
-      typescript: { [COMPILER_VERSION]: pack('typescript', COMPILER_VERSION, [['lib/typescript.js', COMPILER]]) }
-    }
-  });
-  t.after(() => served.close());
-  return served;
-}
-
-/** A Wing with a home of its own that imports with the stand-in. `browser` is what it takes for a browser. */
-async function wing(t, { home = tempDir(t, 'egret5-home'), served = null, browser = process.execPath, ...tools } = {}) {
-  const log = path.join(home, 'calls.jsonl'),
-    previous = [process.env.EGRET_WING_HOME, process.env.STAND_IN_MIGRATE_LOG];
-  Object.assign(process.env, { EGRET_WING_HOME: home, STAND_IN_MIGRATE_LOG: log });
-  const app = await createWingServer({
-    homeDir: home,
-    gamesRoot: path.join(home, 'games'),
-    port: 0,
-    engineSources: served?.sources ?? null,
-    importBrowser: () => browser,
-    migrateTools: { repository: null, env: {}, compilerSha256: sha256(COMPILER), ...tools }
-  });
-  let closed;
-  const close = () => (closed ??= app.close());
-  t.after(async () => {
-    await close();
-    for (const [index, name] of ['EGRET_WING_HOME', 'STAND_IN_MIGRATE_LOG'].entries())
-      if (previous[index] === undefined) delete process.env[name];
-      else process.env[name] = previous[index];
-  });
-  const ask = async (pathname, body) => {
-    const response = await fetch(app.url + pathname, {
-      method: body === undefined ? 'GET' : 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) })
-    });
-    return { status: response.status, body: await response.json() };
-  };
-  const calls = () =>
-    fs.existsSync(log)
-      ? fs
-          .readFileSync(log, 'utf8')
-          .trim()
-          .split('\n')
-          .map(line => JSON.parse(line))
-      : [];
-  /** Waits until an import is no longer at work, or for what `until` asks of it. */
-  const settled = async (id, until = one => one.state !== 'running') => {
-    for (const end = Date.now() + 60_000; ; await new Promise(resolve => setTimeout(resolve, 40))) {
-      const one = (await ask('/api/egret5/imports/' + id)).body.import;
-      if (until(one)) return one;
-      assert.ok(Date.now() < end, `Still ${one.state}: ${one.says}`);
-    }
-  };
-  const begin = async body => {
-    const { status, body: answer } = await ask('/api/egret5/imports', body);
-    assert.equal(status, 202, JSON.stringify(answer));
-    return answer.import;
-  };
-  return { app, ask, begin, settled, calls, close, home };
-}
 
 test('an import downloads its tools once, plays the old game, makes a project and says that it is no game yet', async t => {
   const served = await registry(t),

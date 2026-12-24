@@ -710,7 +710,8 @@ export default function App() {
       brief: ['停止写说明？', written ? '停下后这一页还是原来的样子。' : back],
       looks: ['停止画图？', `停下后不再画，${making ? '游戏照样做' : '这一页还在'}。`],
       import: ['停止导入？', '已经做好的部分都留着，可以在“导入白鹭 5 项目”里接着做。'],
-      rewrite: ['停止重写？', '已经写好的代码和台账都留着，可以接着写。']
+      rewrite: ['停止重写？', '已经写好的代码和台账都留着，可以接着写。'],
+      compare: ['停止对照？', '游戏不受影响，随时可以再对照一次。']
     };
     const [title, body] = early[build.kind] ?? ['停止这次修改？', '这次的修改会被丢弃，游戏保持开始前的样子。'];
     setConfirmRequest({

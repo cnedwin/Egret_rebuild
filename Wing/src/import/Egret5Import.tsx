@@ -518,6 +518,7 @@ function ImportView({ host, one, onBack }: { host: ImportHost; one: ImportSnapsh
               )}
             </p>
           )}
+          {one.rewrite?.ended && !running && !one.complete && <p className="e5-hint">{one.rewrite.ended}</p>}
           {one.rewrite?.said && !running && (
             <details className="e5-said">
               <summary>
@@ -608,14 +609,18 @@ function ReviewView({ one, review }: { one: ImportSnapshot; review: ImportReview
     <section className="e5-review" aria-label="和原作的对照" data-testid="egret5-review-result">
       <h3>
         {review.outdated ? '上次对照（之后游戏又改过）' : '和原作的对照'}
-        <a href={fileOf(one, review.report)} target="_blank" rel="noreferrer">
-          完整报告
-        </a>
+        {review.report && (
+          <a href={fileOf(one, review.report)} target="_blank" rel="noreferrer">
+            完整报告
+          </a>
+        )}
       </h3>
       <p>
-        {total
-          ? `比了 ${total} 个画面：一致 ${screens.same}、接近 ${screens.close}、有意不同 ${screens.explained}、不同 ${screens.different}、缺 ${screens.missing}。`
-          : '还没有比过画面：没有能同时玩两边的步骤。'}
+        {review.compared
+          ? `在 ${review.view} 的屏幕上比了 ${total} 个画面：一致 ${screens.same}、接近 ${screens.close}、有意不同 ${screens.explained}、不同 ${screens.different}、缺 ${screens.missing}。`
+          : '还没有比过画面。要有能同时玩原作和重写版的步骤脚本，放在工程的 design/steps 里；Agent 重写时会写，也可以自己照 design/how.md 第 2 节写。'}
+        {review.passed &&
+          (review.whole ? '换成更长的屏幕和手机的高清屏也通过了。' : '更长的屏幕和手机的高清屏还没有对照。')}
       </p>
       {review.failures.length > 0 && (
         <ul className="e5-problems">
