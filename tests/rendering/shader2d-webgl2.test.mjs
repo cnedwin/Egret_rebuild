@@ -279,17 +279,17 @@ test('a shader whose first frame loses the context twice is off, and the others 
     await draw();
     const node = add(8);
     node.material = createShaderMaterial2D(scope, { shader: bad });
-    f.autoSignal = false;
     for (const refused of [0, 1]) {
       await compiled(host);
-      const done = draw(false);
-      await done;
+      // The frame is still on the device when the context goes.
+      f.autoSignal = false;
+      await draw(false);
       f.lose();
+      f.autoSignal = true;
       f.restore();
       await host.whenReady();
       assert.equal(shaders(host).refused, refused);
     }
-    f.autoSignal = true;
     await compiled(host);
     const events = await draw();
     assert.equal(customDraws(events), 1);

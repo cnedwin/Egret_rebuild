@@ -95,7 +95,8 @@ interface Sent {
   readonly program: GLNativeOwner;
   readonly vertex: GLNativeOwner;
   readonly fragment: GLNativeOwner;
-  readonly at: number;
+  /** Stands behind the programs that went in one turn: once it is reached, their outcome is there. */
+  readonly mark: { sync: GLNativeOwner | undefined; readonly at: number };
 }
 
 /** Programs of sources beyond this many go when no frame asked for them this long: a page that edits a shader makes many. */
@@ -105,12 +106,14 @@ const KEPT_SOURCES = 32,
 const SCREEN_IDLE = 120;
 const COMPLETION_STATUS = 0x91b1;
 /**
- * Programs the driver has at once while something waits for them, with and without KHR_parallel_shader_compile, and the
- * time after which one without it is asked about: sooner, the page would stand still until the driver has it.
+ * Programs the driver has at once while something waits for them, with and without KHR_parallel_shader_compile. Without
+ * it a fence tells when their outcome is there; asked for sooner, it would hold the page until the driver has them, 0.2
+ * seconds for four on some phones.
  */
 const AT_ONCE_PARALLEL = 8,
   AT_ONCE = 4,
-  SETTLE_MS = 12;
+  /** A fence that is not reached for this long is not waited for. */
+  MARK_MS = 1000;
 /** The time a turn takes for programs: while the game draws, and at least while something waits for them. */
 const TURN_MS = 6,
   WAITED_TURN_MS = 24;
@@ -121,6 +124,11 @@ const repeats = (material: SharedMaterial2D): boolean =>
   (material.addressU !== 'clamp-to-edge' || material.addressV !== 'clamp-to-edge');
 const kindOf = (material: SharedMaterial2D, solid: boolean): ShaderDrawKind =>
   solid ? 'solid' : repeats(material) ? 'repeat' : 'page';
+const failed = (cause: unknown): SharedShaderFinding2D => ({
+  stage: 'link',
+  target: 'glsl',
+  log: cause instanceof Error ? cause.message : String(cause)
+});
 const isOver = ({ x, y, width, height }: PreparedEffect2D['rect'], w: number, h: number): boolean =>
   x < 0 || y < 0 || x + width > w || y + height > h;
 
@@ -341,18 +349,15 @@ export class SharedWebGL2Shading {
       try {
         const known: Sent[] = [];
         for (const one of sent) {
-          if (
-            native.parallelPrograms
-              ? !native.gl.getProgramParameter(one.program.value as WebGLProgram, COMPLETION_STATUS)
-              : began - one.at < SETTLE_MS
-          )
-            break;
+          if (!this.#isBuilt(native, one)) break;
           known.push(one);
         }
         if (known.length > 0) {
           const taken = this.#finish(native, known, until);
           sent = sent.slice(taken);
         }
+        const mark: Sent['mark'] = { sync: undefined, at: began },
+          before = sent.length;
         for (const variant of read) {
           if (sent.length >= most || (sent.length > 0 && this.#host.now() > until)) break;
           if (
@@ -360,30 +365,57 @@ export class SharedWebGL2Shading {
             this.#copier === undefined &&
             !sent.some(one => one.variant === undefined)
           )
-            sent.push(this.#send(native, undefined, sharedWebGL2ResolveVertexSource, SCREEN_COPY_FRAGMENT));
-          const built = customWebGL2Sources(variant.entry.shader, variant.kind, this.#host.settings);
-          if (built !== undefined) sent.push(this.#send(native, variant, built.vertex, built.fragment, built));
-          else {
-            this.#leave(variant);
-            this.#refuse(variant.entry, { stage: 'compile', target: 'glsl', log: 'The source has no text in GLSL.' });
-            this.#settle();
+            sent.push(this.#send(native, mark, undefined, sharedWebGL2ResolveVertexSource, SCREEN_COPY_FRAGMENT));
+          let finding: SharedShaderFinding2D | undefined;
+          try {
+            const built = customWebGL2Sources(variant.entry.shader, variant.kind, this.#host.settings);
+            if (built !== undefined) sent.push(this.#send(native, mark, variant, built.vertex, built.fragment, built));
+            else finding = { stage: 'compile', target: 'glsl', log: 'The source has no text in GLSL.' };
+          } catch (cause) {
+            if (this.#isGone(native)) throw cause;
+            finding = failed(cause);
           }
+          if (finding === undefined) continue;
+          this.#leave(variant);
+          this.#refuse(variant.entry, finding);
+          this.#settle();
+        }
+        if (sent.length > before && !native.parallelPrograms) {
+          mark.sync = native.create('Sync');
+          native.gl.flush();
         }
       } catch (cause) {
         // A context that is gone, or a Host that ended, says nothing of the shaders: they wait for the next one.
-        if (!native.invalidated && this.#native === native && this.#host.active()) throw cause;
+        if (!this.#isGone(native))
+          for (const variant of [...this.#queue]) {
+            this.#leave(variant);
+            if (variant.entry.finding === undefined) this.#refuse(variant.entry, failed(cause));
+          }
       }
       left = this.#host.now();
     }
     this.#again = false;
     this.#alone = false;
   }
+  #isGone(native: GLNativeSession): boolean {
+    return native.invalidated || this.#native !== native || !this.#host.active();
+  }
   #leave(variant: Variant): void {
     const at = this.#queue.indexOf(variant);
     if (at >= 0) this.#queue.splice(at, 1);
   }
+  /** Whether the outcome of a program is there, asked without waiting for it. */
+  #isBuilt({ gl, parallelPrograms }: GLNativeSession, { program, mark }: Sent): boolean {
+    if (parallelPrograms) return gl.getProgramParameter(program.value as WebGLProgram, COMPLETION_STATUS) === true;
+    return (
+      mark.sync === undefined ||
+      this.#host.now() - mark.at > MARK_MS ||
+      gl.clientWaitSync(mark.sync.value as WebGLSync, 0, 0) !== gl.TIMEOUT_EXPIRED
+    );
+  }
   #send(
     native: GLNativeSession,
+    mark: Sent['mark'],
     variant: Variant | undefined,
     vertex: string,
     fragment: string,
@@ -396,7 +428,7 @@ export class SharedWebGL2Shading {
         vertex: native.create('Shader', 0, gl.VERTEX_SHADER),
         fragment: native.create('Shader', 0, gl.FRAGMENT_SHADER),
         program: native.create('Program'),
-        at: this.#host.now()
+        mark
       },
       program = sent.program.value as WebGLProgram;
     for (const [owner, source] of [
@@ -417,14 +449,15 @@ export class SharedWebGL2Shading {
     let failure: { readonly cause: unknown } | undefined;
     for (const one of known) {
       if (outcomes.length > 0 && this.#host.now() > until) break;
-      let finding = this.#outcome(native, one);
-      if (finding === undefined && one.variant !== undefined)
-        try {
+      let finding: SharedShaderFinding2D | undefined;
+      try {
+        finding = this.#outcome(native, one);
+        if (finding === undefined && one.variant !== undefined)
           this.#place(native, one.variant, one.program.value as WebGLProgram);
-        } catch (cause) {
-          if (native.invalidated || this.#native !== native || !this.#host.active()) throw cause;
-          finding = { stage: 'link', target: 'glsl', log: cause instanceof Error ? cause.message : String(cause) };
-        }
+      } catch (cause) {
+        if (this.#isGone(native)) throw cause;
+        finding = failed(cause);
+      }
       outcomes.push({ one, finding });
     }
     // One question for all of them: each waits for the driver, some milliseconds on some phones.
@@ -433,9 +466,13 @@ export class SharedWebGL2Shading {
     } catch (cause) {
       failure = { cause };
     }
-    if (failure !== undefined && (native.invalidated || this.#native !== native || !this.#host.active()))
-      throw failure.cause;
-    native.cleanupTogether(outcomes.flatMap(({ one }) => [one.vertex, one.fragment]));
+    if (failure !== undefined && this.#isGone(native)) throw failure.cause;
+    const done = outcomes.flatMap(({ one }) => [one.vertex, one.fragment]);
+    for (const { mark } of known) {
+      if (mark.sync !== undefined) done.push(mark.sync);
+      mark.sync = undefined;
+    }
+    native.cleanupTogether(done);
     if (failure !== undefined && outcomes.length > 1) {
       // It is one of them, and nothing says which: they go again one at a time.
       native.cleanupTogether(outcomes.map(({ one }) => one.program));
@@ -445,12 +482,7 @@ export class SharedWebGL2Shading {
     for (const { one, finding: found } of outcomes) {
       const { variant } = one;
       let finding = found;
-      if (finding === undefined && failure !== undefined)
-        finding = {
-          stage: 'link',
-          target: 'glsl',
-          log: failure.cause instanceof Error ? failure.cause.message : String(failure.cause)
-        };
+      if (finding === undefined && failure !== undefined) finding = failed(failure.cause);
       if (finding !== undefined) native.cleanup(one.program);
       if (variant === undefined) {
         if (finding === undefined) this.#copier = one.program.value as WebGLProgram;
