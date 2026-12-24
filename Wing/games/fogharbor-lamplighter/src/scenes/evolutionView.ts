@@ -36,7 +36,7 @@ export function makeEvolutionView(game:PlayGame,w:WingContext,assets:GearArt,len
   banner.x=480;banner.y=414;
   const name=type(game,'',0,-15,44,0xffe6ac,true,banner,'center',5);
   const pair=type(game,'',0,25,19,gold,false,banner,'center',3);
-  const spoken=type(game,'',480,488,20,cream,true,overlay,'center',3);
+  const spoken=type(game,'',480,348,20,cream,true,overlay,'center',3);
   const halo=game.sprite(undefined,light),network=game.sprite(undefined,light);
   const trace=dischargeTrace(game,network,5*(data.rules.foeCap+data.encounters.length));
   const marksLayer=game.sprite(undefined,light),scope=game.scope;
