@@ -368,6 +368,8 @@ test('a Host that closes while the driver has a program waits for it, and then l
       linking = false;
       await Promise.all([closing, ready]);
       assert.deepEqual([closed, deleted(), host.getStatus().cleanupOutcome], [true, true, 'safe']);
+      // A closed Host compiles nothing, and does not leave the caller waiting either.
+      await prepare(host, scope, createShader2D({ name: 'late', fragment: green }));
     },
     { ports: parallel }
   );
