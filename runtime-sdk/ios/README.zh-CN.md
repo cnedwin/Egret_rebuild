@@ -457,7 +457,7 @@ const result = await services.editText({
 if (result.status === 'confirmed') saveName(result.text);
 ```
 
-UIKit 面板使用 UITextField 或 UITextView、系统键盘和原生选区。安全区域与键盘约束随视口变化调整。单行回车确认；多行回车插入换行；两种布局均有独立的完成和取消按钮。标记态输入法候选不被过滤，也不会发布为已提交文字；候选存在时按完成只提交候选，再次明确操作才确认对话框。支持 `inputMode: 'tel'`、`digitsOnly` 及 1–8192 UTF-16 单位上限。新请求替换旧请求；切后台取消，Abort 或关闭时移除面板并拒绝迟到回调。编辑不依赖网络服务，不改变完整文字段栅格契约。
+UIKit 面板使用 UITextField 或 UITextView、系统键盘和原生选区。安全区域与键盘约束随视口变化调整。单行回车确认；多行回车插入换行；两种布局均有独立的完成和取消按钮，文字由 UIKit 按系统语言给出。应用的 `CFBundleLocalizations` 声明了英文、简体中文和繁体中文，其他语言显示英文。声明了 `host.textEditorValue` 的宿主，`onFocus` 会收到带 `setText(text)` 的对象，用它可以改写打开着的输入框，例如去掉游戏不允许的字符；标记态文字在提交前不改写。标记态输入法候选不被过滤，也不会发布为已提交文字；候选存在时按完成只提交候选，再次明确操作才确认对话框。支持 `inputMode: 'tel'`、`digitsOnly` 及 1–8192 UTF-16 单位上限。新请求替换旧请求；切后台取消，Abort 或关闭时移除面板并拒绝迟到回调。编辑不依赖网络服务，不改变完整文字段栅格契约。
 
 Node 回归覆盖已有公共接口、取消、替换、回调顺序、UTF-16 及能力握手。iOS 模拟器参考应用两次启动均运行受控 UIKit 检查，涵盖实际首响应者、文字和选区、标记态抑制与提交、确认和取消、数字输入及过期控件。其 `nativeEditor` 回执是 `verify-simulator.py` 的必须条件，测试与生产环境使用同一 UIKit 所有者。模拟器与实体 iPhone 的结果需分别记录；真人中文输入法、实体键盘及真实 iPhone 布局仍需单独验收。
 

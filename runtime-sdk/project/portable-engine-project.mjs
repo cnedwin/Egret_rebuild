@@ -14,7 +14,7 @@ export async function openEngineProject(definition, host, {
   const clipAdmitted=affineClip===true && host.sharedGameCapabilities?.includes('ui.affineClip')===true;
   const tintAdmitted=spineTintScreen===true&&host.sharedGameCapabilities?.includes('ui.spineTintScreen')===true;
   const eraseAdmitted=tintAdmitted&&groupErase===true&&host.sharedGameCapabilities?.includes('ui.groupErase')===true;
-  const native = {projectFrameVersion: () => tintAdmitted ? 8 : clipAdmitted ? 7 : subtreeEffects || maskAdmitted ? 6 : 0, projectMaskVersion:()=>maskAdmitted ? 1 : 0, projectClipVersion:()=>clipAdmitted ? 1 : 0, projectTintVersion:()=>eraseAdmitted?2:tintAdmitted?1:0, state: value => state(JSON.parse(value)), editorHost:host.host};
+  const native = {projectFrameVersion: () => tintAdmitted ? 8 : clipAdmitted ? 7 : subtreeEffects || maskAdmitted ? 6 : 0, projectMaskVersion:()=>maskAdmitted ? 1 : 0, projectClipVersion:()=>clipAdmitted ? 1 : 0, projectTintVersion:()=>eraseAdmitted?2:tintAdmitted?1:0, textEditorValueVersion:()=>host.sharedGameCapabilities?.includes('host.textEditorValue')?1:0, state: value => state(JSON.parse(value)), editorHost:host.host};
   if (host.audio) native.playSound = name => host.audio.play(name);
   const wantsLayers=definition.requires?.includes('ui.staticLayers')===true;
   if(wantsLayers&&(typeof host.createStaticLayers!=='function'||(transparentStage&&

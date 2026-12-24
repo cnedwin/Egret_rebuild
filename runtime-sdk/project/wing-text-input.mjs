@@ -383,6 +383,14 @@ export function wingTextInputs({stage, scope, pointer, createAtlasLabel, measure
         anchor:request.select === 'all' ? 0 : all, caret:all, changing:0,
         // The words that an input method still holds, and what the game was told last.
         composed:undefined, reported:'0' + request.value,
+        // What writes into the field of the device while it is open, and what is there.
+        editor:undefined, typed:request.value,
+        /** Has the field of the device show what the game left of the words, so that what it took away has no room there. */
+        show() {
+          if (own !== session || session.editor === undefined || session.value === session.typed || session.value.length > NATIVE_LIMIT) return;
+          session.typed = session.value;
+          session.editor.setText(session.value);
+        },
         draw() {
           const {anchor, caret, composed} = session;
           field.show(editText !== undefined || !keys ? {value:session.value}
@@ -467,7 +475,17 @@ export function wingTextInputs({stage, scope, pointer, createAtlasLabel, measure
           text:request.value, multiline:request.multiline, maxLength:units, ...(request.password && {password:true}),
           inputMode:request.inputMode === 'numeric' || request.inputMode === 'tel' ? 'tel' : 'text',
           digitsOnly:request.inputMode === 'numeric' && !/[^0-9]/.test(request.value),
-          onFocus(){}, onChange(text) { if (own === session) session.change(text); }
+          // A player that cannot write into it gives nothing.
+          onFocus(editor) {
+            session.editor = editor;
+            session.show();
+          },
+          onChange(text) {
+            if (own !== session) return;
+            session.typed = text;
+            session.change(text);
+            session.show();
+          }
         }, lifetime.signal);
       } catch (cause) {
         // An editor that refused shows nothing: no field is open, and nothing is called back.
@@ -517,6 +535,7 @@ export function wingTextInputs({stage, scope, pointer, createAtlasLabel, measure
         // A game that takes characters away as they are typed leaves the caret among the others. Else it is at the end.
         own.caret = own.anchor = own.changing > 0 ? Math.max(0, Math.min(next.length, own.caret - Math.max(0, before - next.length))) : next.length;
         guard(own.draw);
+        if (own.changing === 0) own.show();
       },
       move(place) {
         alive();

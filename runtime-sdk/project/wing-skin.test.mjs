@@ -271,6 +271,60 @@ test('a password is typed with an editor that hides it, and stands on the stage 
   assert.deepEqual(view.errors,[]);
 });
 
+test('what an input takes away from the words is gone from the editor of the device too, and has no room there',async()=>{
+  let editor, field = '';
+  await using view = await open(view=>{
+    const {ui,root} = view;
+    view.code = ui.input({in:root,x:30,y:100,width:300,height:60,restrict:'a-z',maxLength:4});
+    view.name = ui.input({in:root,x:30,y:200,width:300,height:60,maxLength:2});
+  },{player(host){
+    editor = editorOf(host);
+    host.sharedGameCapabilities.push('host.textEditorValue');
+    const {call} = host.host;
+    host.host.call = (action,request,signal)=>{
+      if (action!=='egret.setEditorText') return call(action,request,signal);
+      assert.equal(request.editorId,editor.requests.at(-1).editorId);
+      // The device takes it over where its field has what the game was told last.
+      editor.wrote = request.was===field;
+      if (editor.wrote) field = request.text;
+      return Promise.resolve(true);
+    };
+  }});
+  const {code,name,session} = view;
+  const tell = event=>session.input({id:editor.requests.at(-1).editorId,...event}), type = text=>{field = text;tell({type:'editorChange',text});};
+  await view.pass(.1);
+  await view.tap(180,130);
+  tell({type:'editorFocus'});
+  type('a1');
+  assert.deepEqual([code.text,field,editor.wrote],['a','a',true]);
+  // Four letters fit into the four places that the device has, whatever else was typed among them.
+  for (const next of ['2b','3','c','9','d','e']) type((field+next).slice(0,4));
+  assert.deepEqual([code.text,field],['abcd','abcd']);
+  editor.wrote = undefined;
+  type('ab');
+  assert.deepEqual([code.text,editor.wrote],['ab',undefined],'words that stay as they are typed are not written');
+  // What was typed while the words were on their way is not lost: the device keeps its own, and tells them.
+  field = 'ab7x';
+  tell({type:'editorChange',text:'ab7'});
+  assert.deepEqual([editor.wrote,field],[false,'ab7x']);
+  tell({type:'editorChange',text:'ab7x'});
+  assert.deepEqual([code.text,editor.wrote,field],['abx',true,'abx']);
+  // The game itself may write other words.
+  code.text = 'zed';
+  assert.deepEqual([code.text,field],['zed','zed']);
+  editor.answer({status:'confirmed',text:'zed5'});
+  await view.pass(.04);
+  assert.deepEqual([code.editing,code.text],[false,'zed']);
+
+  // A character may take two units of the device, and counts as one.
+  await view.tap(180,230);
+  field = '';
+  tell({type:'editorFocus'});
+  type('😀😀😀');
+  assert.deepEqual([name.text,field],['😀😀','😀😀']);
+  assert.deepEqual(view.errors,[]);
+});
+
 test('the keyboard of a computer types into an input, and the game hears none of it',async()=>{
   const told = [], pressed = [];
   await using view = await open(view=>{
