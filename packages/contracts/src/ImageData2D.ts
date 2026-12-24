@@ -65,7 +65,7 @@ const owned = new WeakMap<object, Uint8Array<ArrayBuffer> | (() => Uint8Array<Ar
 export const IMAGE_LIMITS_2D = freeze({
   // One image is at most 2048 x 2048 pixels, or any other shape of that area within the edge bound.
   maxSourceEdge: 4096,
-  maxSourcePixels: 4194304,
+  maxSourcePixels: 16777216,
   maxImagesPerFrame: 64,
   maxViewsPerFrame: 128,
   maxImageTableBytes: 16777216,

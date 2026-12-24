@@ -247,12 +247,7 @@ for (const [name, data] of [
   test('strict zlib preflight refuses ' + name, () => refuse(png({ data }), 'INFLATE'));
 test('invalid PNG row filter is an actionable codec refusal', () =>
   refuse(png({ data: deflateSync(Buffer.from([5, 19, 37, 73, 0])) }), 'DECODE'));
-for (const dimensions of [
-  { width: 4097 },
-  { height: 4097 },
-  { width: 2049, height: 2048 },
-  { width: 4096, height: 1025 }
-]) {
+for (const dimensions of [{ width: 4097 }, { height: 4097 }, { width: 4097, height: 4096 }]) {
   test('rejects dimension/pixel bound ' + JSON.stringify(dimensions), () =>
     refuse(png({ header: ihdr(dimensions) }), 'LIMIT')
   );
@@ -265,6 +260,12 @@ test('accepts exactly 4194304 RGBA pixels and reports exact two-pass work unit',
   assert.equal(output.width, 2048);
   assert.equal(output.height, 2048);
   assert.ok(output.rgba.every(value => value === 0));
+});
+test('accepts a page of 4096 on each side', () => {
+  const raw = Buffer.alloc(4096 * (1 + 4 * 4096));
+  const output = decode(png({ header: ihdr({ width: 4096, height: 4096 }), data: deflateSync(raw) }));
+  assert.equal(output.scanlineBytes, raw.length);
+  assert.equal(output.rgba.length, 67108864);
 });
 test('accepts maximum 4096 edge within pixel capacity', () => {
   const output = decode(png({ header: ihdr({ width: 4096 }), data: deflateSync(Buffer.alloc(16385)) }));

@@ -203,7 +203,7 @@ These are logical admission/ownership ledgers, not exact JavaScript heap or driv
 
 | Ledger | Bound |
 | --- | --- |
-| Source | Axis ≤4096, pixels ≤4,194,304 and bytes ≤16 MiB per image |
+| Source | Axis ≤4096, so pixels ≤16,777,216 and bytes ≤64 MiB per image (4,194,304 and 16 MiB through Engine 7.5.0) |
 | Frame pages | Distinct sources ≤1 GiB, a guard against a frame no device holds; their number is bounded by the regions. What a frame uploads is not limited apart. A Host given `maxFramePageBytes` admits at most that |
 | Regions/materials | ≤4,096 distinct regions and ≤256 complete materials. A Host admits at most its `maxFrameRegions` regions |
 | Tree/commands | ≤65,536 nodes, authoring units, occurrence-charged source triangles and draw-plus-barrier commands; ≤262,144 ordered clip references |

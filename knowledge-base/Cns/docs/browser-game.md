@@ -59,7 +59,7 @@ game.loop.start();
 
 **各种 PNG。** `game.loadTexture(url)` 和 [Play](play.md) 的 `game.image(url)` 能显示任何完好的 PNG：带调色板的、灰度的或彩色的、指定了一种透明色的、每通道 1 到 16 位的、隔行的，以及带色彩配置、文字、内容凭证（`caBX`）或其他块的。颜色与同一浏览器里 `<img>` 显示的相同，因此白鹭 5 游戏的美术保持原样。动图 PNG 只显示第一帧。加载图片不会验证内容凭证。
 
-不带这些块的 8 位 RGB 和 RGBA 走[严格 PNG 解码](浏览器PNG纹理Provider契约.md)，校验和由浏览器核对；其余的由浏览器解码。过大的 PNG 在解码之前就以 `WEB_PNG_INPUT_LIMIT` 拒绝：文件超过 8 MiB 或 1,024 个块，或者文件头写明的图片任一边超过 4,096 像素、总数超过 4,194,304 像素。损坏的 PNG 也会拒绝：文件截断、结尾之后还有内容、缺少 `IHDR`、`IDAT` 或 `IEND`、校验和不对，以 `WEB_PNG_STRUCTURE_INVALID` 拒绝；由浏览器发现损坏时，以 `WEB_PNG_DECODE_FAILED` 拒绝。资源清单和直接调用的严格 provider 仍然只读 8 位 RGB 和 RGBA。
+不带这些块的 8 位 RGB 和 RGBA 走[严格 PNG 解码](浏览器PNG纹理Provider契约.md)，校验和由浏览器核对；其余的由浏览器解码。过大的 PNG 在解码之前就以 `WEB_PNG_INPUT_LIMIT` 拒绝：文件超过 8 MiB 或 1,024 个块，或者文件头写明的图片任一边超过 4,096 像素。损坏的 PNG 也会拒绝：文件截断、结尾之后还有内容、缺少 `IHDR`、`IDAT` 或 `IEND`、校验和不对，以 `WEB_PNG_STRUCTURE_INVALID` 拒绝；由浏览器发现损坏时，以 `WEB_PNG_DECODE_FAILED` 拒绝。资源清单和直接调用的严格 provider 仍然只读 8 位 RGB 和 RGBA。
 
 2026-12-23，在 Mac 上的无头 Edge 159 中，游戏加载了白鹭 5 游戏的 13,707 张不同的 PNG，其中 12,526 张属于以前会被拒绝的种类。对照的是白鹭 5 做出的纹理，即把 `<img>` 预乘透明度后交给 WebGL：13,677 张完全相同；30 张带色彩配置或 gamma 的图，有些半透明像素相差 255 分之 1。`examples/play/verify-png-kinds.mjs` 用 22 种图在 WebGL2 和 WebGPU 上重复这一对照，并比较屏幕上的画面。没有在 Safari、Firefox 和手机上运行。
 
@@ -67,7 +67,7 @@ game.loop.start();
 
 `tests/web/browser-game.test.mjs` 中的队列回归通过公开 BrowserGame API 暂时扣住真实回环 HTTP 响应：第五、第六次请求只有在前面的占用释放后进入，等待上限明确，释放游戏时尚未进入的请求不会发出。该受控宿主验证准入和生命周期，不证明原生解码像素或浏览器性能基线。
 
-**代码画出的贴图。** `await game.textureFromCanvas(canvas)` 给出画布此刻内容的纹理租约——开局画好的粒子光点、木屑、位图字体页都可以；`await game.textureFromPixels(width, height, pixels)` 给出 RGBA 字节的纹理租约，行从上到下，alpha 未预乘，与 `ImageData` 相同。每次调用都是一张独立的纹理，租约属于 `game.scope`，租约结束时纹理随之结束；之后的纹理沿用已结束纹理的资源 ID，因此 Engine 保留的 ID 不会多于同时存在的纹理。WebGL 画的画布会先复制到一张 2D 画布上再读。单边最多 4,096 像素，总数最多 4,194,304；更大的图请用 [`@egret/engine/web/kit` 的 `textureFromCanvas`](browser-images.md)，它会等比缩小，给出的是纹理本身而不是租约。
+**代码画出的贴图。** `await game.textureFromCanvas(canvas)` 给出画布此刻内容的纹理租约——开局画好的粒子光点、木屑、位图字体页都可以；`await game.textureFromPixels(width, height, pixels)` 给出 RGBA 字节的纹理租约，行从上到下，alpha 未预乘，与 `ImageData` 相同。每次调用都是一张独立的纹理，租约属于 `game.scope`，租约结束时纹理随之结束；之后的纹理沿用已结束纹理的资源 ID，因此 Engine 保留的 ID 不会多于同时存在的纹理。WebGL 画的画布会先复制到一张 2D 画布上再读。单边最多 4,096 像素；更大的图请用 [`@egret/engine/web/kit` 的 `textureFromCanvas`](browser-images.md)，它会等比缩小，给出的是纹理本身而不是租约。
 
 **文本。** `const label = await game.createLabel({ text: '金币 0', fontSize: 14, color: 0xf0c030, locale: 'zh' })` 创建一行文本；把 `label.display` 加到舞台上并定位，之后文字变化时设置 `label.text`。新文字准备好后才画出来，在此之前保留旧文字；`await label.ready` 可以等它完成。可以同时创建或修改任意多个 label：它们每次画两个，其余排队；正在绘制时文字又变了的 label，接着画最新的文字。`ready` 之后，`label.display.width` 和 `.height` 就是文字的大小，所以 `label.display.x = centre - label.display.width / 2` 可以让它居中。字体用页面自己的：系统字体族，或页面已加载的字体。label 默认属于 `game.scope`，`scope` 可以指定别的：在 UI 叶子内容的 `prepare` 里写 `game.createLabel({ text: '声音', scope: context.scope })`，得到的 label 就能放进这个叶子，并随那个 scope 一起结束。第一个 label 会加载页面的文本光栅化器，所以 import map 需要 `@egret/engine/text`、`@egret/engine/web/text` 和 `@egret/runtime/text`。
 
