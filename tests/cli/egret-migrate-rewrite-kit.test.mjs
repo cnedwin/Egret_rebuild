@@ -589,6 +589,11 @@ test('RK12 what a shader would show otherwise than one picture keeps the effect 
     assert.equal(way(group(picture(), group(picture({ alpha: 0.5 })))), 'material');
     assert.equal(way(picture(), bright), 'material');
     assert.equal(way(group(picture()), bright), 'colorMatrix', 'colours cut off before they are mixed');
+    // A `SkinPicture` is a box too, and has one picture in it.
+    const inSkin = (...inside) => Object.assign(group(...inside), { picture: 'icon', look: { picture: 'icon' } });
+    assert.equal(way(inSkin(picture()), bright), 'material', 'one picture of a skin');
+    assert.equal(way(inSkin(picture({ blendMode: 'add' })), bright), 'colorMatrix');
+    assert.equal(way(inSkin(picture(), picture()), bright), 'colorMatrix', 'something was put into it');
     assert.equal(
       way(
         picture(),

@@ -60,6 +60,7 @@ What keeps the original from running does not stop `study`. The `README.md` that
 | `SHADER_VERTEX_DEFAULT` | The vertex shader does what the usual one does, and is left to the engine. | Nothing to do. |
 | `SHADER_VERTEX_MOVES` | The vertex shader moves corners, which a 2D shader of Egret 7 does not do. | Move the place that is read in the fragment shader, or draw with a `Mesh2D` whose corners the game moves. |
 | `SHADER_SECOND_PICTURE` | The shader reads a second picture. The game bound it itself, or the shader read the object's own picture twice. | Write it with `createShader2D` and name the picture under `textures`. |
+| `SHADER_UNIFORM_WORKED_OUT` | The game works out what a uniform begins with, for example from an argument of a constructor. | Pass it to `create…Filter({ … })` where the new game makes the filter. |
 | `SHADER_UNIFORM_MISSING` | The shader reads a uniform that the game never gave a value. It was 0. | Check that 0 is meant. |
 | `SHADER_UNIFORM_LIST` | A uniform holds something else than a number or `{ x, y, z, w }`. | Give a number for each name. |
 | `SHADER_TEXTURE_SIZE` | The shader reads `uTextureSize`: the whole atlas for a picture drawn directly, the object for one drawn over an offscreen canvas. | Look at the pictures of `review`, above all when the picture now lies in another atlas. |

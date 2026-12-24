@@ -62,7 +62,7 @@ export function stepsOf(changes = [], run = undefined, frameRate = 60) {
  * @param about one filter as `findFilters` tells it, or nothing when only the run saw it.
  * @param run the evidence of `evidenceOf`, or nothing when the run never came to it.
  */
-export function judgeShader({ about, run, vertex, fragment, uniforms = {} }) {
+export function judgeShader({ about, run, vertex, fragment, uniforms = {}, workedOut = [] }) {
   const notes = [],
     home = about ? { file: about.file, line: about.line } : {};
   const note = (level, code, [en, zh], [nextEn, nextZh], place = {}) =>
@@ -230,7 +230,20 @@ export function judgeShader({ about, run, vertex, fragment, uniforms = {} }) {
     if (BUILT_IN.has(name)) continue;
     const line = linesWith(fragment.text, new RegExp(`\\buniform\\b.*\\b${name}\\b`))[0] ?? 1;
     const value = begins[name];
-    if (value === undefined)
+    if (value === undefined && workedOut.includes(name))
+      note(
+        'attention',
+        'SHADER_UNIFORM_WORKED_OUT',
+        [
+          `The game works out what \`${name}\` begins with, so the file cannot hold it and begins with 0.`,
+          `\`${name}\` 的初始值是游戏算出来的，文件里写不出，先写成 0。`
+        ],
+        [
+          `Give it where the filter is made: \`create…Filter({ ${name}: … })\`.`,
+          `创建滤镜的地方把它传进去：\`create…Filter({ ${name}: … })\`。`
+        ]
+      );
+    else if (value === undefined)
       note(
         'attention',
         'SHADER_UNIFORM_MISSING',

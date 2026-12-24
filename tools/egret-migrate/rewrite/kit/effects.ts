@@ -58,7 +58,7 @@ export const filled = (color: number): number[] => PLAIN.map((v, i) => (i > 14 ?
  * 8; one with more is not drawn, and the last one stays on the screen: use `haloed` for lights that come in numbers. A
  * matrix counts among them too when it is on a node with a mask or a shader of its own, when something in it is blended
  * or has an effect, or when it makes an alpha of colours; and one that is not `GRAY`, `tinted` or `filled` but cuts
- * colours off or fades, on anything but one `Bitmap`.
+ * colours off or fades, on anything but one picture: a `Bitmap`, a `NineSliceBitmap` or a `SkinPicture`.
  */
 export function setEffect(node: DisplayObject, effect?: Effect): void {
   if (effect === undefined) {

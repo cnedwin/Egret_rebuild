@@ -1,7 +1,9 @@
 // How `setEffect` colours and blurs with shaders: colours without drawing a thing apart, blurs that reach further to the
 // sides than up and down. Until `prepareEffects` is done, and where there are no shaders, the engine's own effects stand in.
 import * as engine from '@egret/2d';
-import { Bitmap, type DisplayObject, type DisplayObjectContainer, type PlayGame, type RenderEffect2D, type ShaderFilter2D, type ShaderMaterial2D } from '@egret/2d';
+import {
+  Bitmap, NineSliceBitmap, type DisplayObject, type DisplayObjectContainer, type PlayGame, type RenderEffect2D, type ShaderFilter2D, type ShaderMaterial2D
+} from '@egret/2d';
 
 const COLOURS = {
     name: 'colour-matrix',
@@ -225,7 +227,13 @@ function canShade(node: DisplayObject, { colours, blur }: Dress): boolean {
     if (above.material !== null && !ours.has(above.material)) return false;
   // What is drawn apart is laid over the rest without its blend mode, as with the filter of Egret 5.
   for (let at: DisplayObject | undefined = node; at !== undefined; at = at.parent) if (!plainly(at)) return false;
-  return node instanceof Bitmap || (!colours!.isForOne && isPlainInside(node));
+  return isOnePicture(node) || (!colours!.isForOne && isPlainInside(node));
+}
+/** Whether a node shows one picture and nothing else, so that nothing in it lies on something else in it. */
+function isOnePicture(node: DisplayObject): boolean {
+  // A picture of the skins is a box with the picture in it, however that is cut, stretched or repeated.
+  if ('picture' in node && 'look' in node) return (node as Partial<DisplayObjectContainer>).numChildren === 1 && isPlainInside(node);
+  return node instanceof Bitmap || node instanceof NineSliceBitmap;
 }
 /** Whether all in a node lies on each other as it would in one picture: nothing blended, nothing with an effect of its own. */
 function isPlainInside(node: DisplayObject): boolean {

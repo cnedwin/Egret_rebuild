@@ -340,7 +340,13 @@ test('what no rule can carry over is said with the line of the sources, the line
   assert.match(of('SHADER_SHEET_COORDINATES'), /`vTextureCoord \* vec2\(0\.25, 0\.25\) \+ vec2\(0\.125, 0\.5\)`/);
   const [missing] = combineShaders([about({ uniforms: {} })]);
   assert.deepEqual([missing.status, codes(missing.notes).includes('SHADER_UNIFORM_MISSING')], ['attention', true]);
-  for (const { notes } of [picture, shaking, unknown, inner, missing])
+  // A value that the code works out is not one that nobody gives.
+  const [worked] = combineShaders([about({ uniforms: { time: null } })]);
+  assert.deepEqual(
+    [worked.status, codes(worked.notes).filter(code => code.startsWith('SHADER_UNIFORM'))],
+    ['attention', ['SHADER_UNIFORM_WORKED_OUT']]
+  );
+  for (const { notes } of [picture, shaking, unknown, inner, missing, worked])
     for (const one of notes)
       for (const words of [one.reason, one.next])
         assert.ok(words.en && words.zh, `${one.code} is said in both languages`);
