@@ -44,6 +44,15 @@ node build.mjs --hap --deveco 'C:/Program Files/Huawei/DevEco Studio' --signing-
 
 便携游戏的 `project.json` 声明 `orientation: "landscape"` 或 `"portrait"` 后，生成的 EntryAbility 使用对应启动方向。省略该字段时由系统决定方向。[模块配置说明](https://developer.huawei.com/consumer/en/doc/HarmonyOS-Guides/module-configuration-file/)
 
+## 游戏脚本的运行速度
+
+鸿蒙默认不为应用的脚本提供即时编译。在 Mac 上，模板《灯湾夜市》的脚本没有即时编译时约慢五倍。在一台 Maleoon 910 手机上，Wing 的两款模板每帧有 18 到 27 毫秒是脚本，绘制约 1 毫秒。
+
+- 应用要获得即时编译，需要受限权限 `ohos.permission.kernel.ALLOW_EXECUTABLE_FORT_MEMORY`。请在 AppGallery Connect 提出申请，并说明用途。参见 OpenHarmony 的[申请 JIT 权限](https://gitcode.com/openharmony/docs/blob/master/en/application-dev/napi/jsvm-apply-jit-profile.md)（英文）。
+- 获批以后，用新的 profile 签名，并在导出工程的 `entry/src/main/module.json5` 里把这个权限加进 `requestPermissions`。没有获批就声明它的应用无法安装，所以导出时不会写上。设备开启安全护盾模式时，所有应用都没有即时编译。
+- 本工程没有在获得该权限的情况下运行过，它在手机上的效果没有测量。
+- 没有它时，请少用脚本绘制：移动、淡出形状，不要每帧重画；控制同时移动的节点数；每帧要改变许多节点的效果，改用着色器。
+
 ## 准备《灯影·闹天宫》2D 游戏
 
 现有《灯影·闹天宫》原生适配器在 Android 和便携 HarmonyOS 宿主上共用同一个引擎项目定义。使用[实际游戏的固定提交](https://github.com/cnedwin/PortedGamesEgret/tree/7b774670237666d73247cc793c55530f7f7c1e5f/LanternShadows)以及覆盖其文字、允许使用的 TrueType 字体。准备阶段按原有规则校验固定版本章节、图片和 Spine 源码，保留许可声明。受限大小的图片分片转换为直通 RGBA，字形图页由所选字体实际测量和绘制。请提供字体的原始许可文件。字体原文件留在构建机，输出工程携带字形图、度量、许可和输入指纹。
