@@ -142,3 +142,19 @@ test('a player that does not tell its size shows the design',async()=>{
   try { assert.deepEqual([session.width,session.height,session.resize],[320,200,undefined]); }
   finally { await session.close(); }
 });
+
+test('a game of few frames a second is on a surface of another size at once, before its next step',async()=>{
+  let steps = 0;
+  const {player,measure,frame} = android(portrait,async({play})=>{
+    await play({...portrait,fit:'fixedWidth',frameRate:10,update(){steps++;}});
+  });
+  measure(surface(1,360,800));
+  await player.start();
+  try {
+    for (let i=0;i<6;i++) assert.deepEqual(frame(),[720,1600]);
+    assert.equal(steps,1);
+    measure(surface(2,720,640));
+    assert.deepEqual(frame(),[720,640]);
+    assert.equal(steps,1);
+  } finally { await player.close(); }
+});

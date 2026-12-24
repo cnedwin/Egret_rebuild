@@ -37,7 +37,7 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
   });
   let engine, scope, game, opening, closing, retirement, frameId = 0;
   let paused = false, stopped = false, lastTime = -1, pagesReleased = 0;
-  let anchor, simulationSeconds = 0;
+  let anchor, simulationSeconds = 0, captured, isKept = false;
   let pageSnapshot;
 
   // The handle captures only its ID and its own identity. Keeping a stale handle
@@ -119,7 +119,7 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
         pageSnapshot = undefined;
         // The optional World3D capture owns a pooled draw list of the last scene.
         composeWorld = extendServices = undefined;
-        engine = scope = game = undefined;
+        engine = scope = game = captured = undefined;
       }
       if (failures.length) throw new AggregateError(failures, 'Project disposal failed');
       return snapshot;
@@ -136,9 +136,11 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
       simulationSeconds += Math.min(gap, 0.1, engine.clock.maxDeltaSeconds);
       anchor = lastTime = elapsedMs;
       if (!playOwnsClock) engine.advanceTime(simulationSeconds);
+      isKept = false;
       game.update?.(elapsedMs);
+      if (isKept && captured !== undefined) return captured;
     }
-    return engine.captureSharedFrame(frameOptions);
+    return captured = engine.captureSharedFrame(frameOptions);
   }
 
   return Object.freeze({
@@ -195,12 +197,15 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
               playOwnsClock = true;
               frameOptions = Object.freeze({...frameOptions,clearColor});
             },
+            // For the update of a game that has drawn nothing since: the frame before is shown again, and none is captured.
+            keepFrame() { isKept = true; },
             // The stage of a game that fills whatever surface its player has. The frames are of this size from here on.
             resizeStage({width, height}) {
               if (stopped) throw Error('Project closed');
               if (![width,height].every(side => Number.isInteger(side) && side > 0 && side <= 4096))
                 throw RangeError('Invalid stage dimensions');
               frameOptions = Object.freeze({...frameOptions,width,height});
+              captured = undefined;
             }}),
             publishTransientPage(image) {
               // App-declared classic image pages occupy 1..223. Dynamic PNG and text share the remaining slots.
