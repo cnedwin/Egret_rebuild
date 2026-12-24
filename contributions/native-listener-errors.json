@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/native-listener-errors.json",
+      "originRole": "First-party bilingual change notes for the listeners of native games. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

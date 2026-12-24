@@ -57,7 +57,9 @@ export function wingPage({services, surface, ports, textInputs}) {
       if (pointerTarget) {
         const turn = (action, {pointerType, button}) => { if (pointerType !== 'touch') actions[action]('Mouse:' + button); };
         listen(pointerTarget, 'pointerdown', event => turn('press', event));
-        for (const type of ['pointerup', 'pointercancel']) listen(surface, type, event => turn('release', event));
+        listen(surface, 'pointerup', event => turn('release', event));
+        // A press that is taken back, as when the window has another size, has no button of its own: all of them go up.
+        listen(surface, 'pointercancel', event => { for (let button = 0; button < 5; button++) turn('release', {...event, button}); });
         // A button that goes down or up while the mouse holds another is told as a move. Other moves have none.
         const held = ({button, buttons}) => (buttons & [1, 4, 2, 8, 16][button]) !== 0;
         listen(pointerTarget, 'pointermove', event => { if (event.button >= 0 && held(event)) turn('press', event); });

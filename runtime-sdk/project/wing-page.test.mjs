@@ -105,7 +105,7 @@ test('saves of a database are saves of the player, each there as soon as it is s
 test('named actions take the keys and the mouse of the player, and are let go as it goes to the background',async()=>{
   let actions, bound;
   await using view = await open(({egret,hostPorts})=>{
-    actions = egret.createInputActions({jump:{type:'button',bindings:['Key:Space','Mouse:0']}});
+    actions = egret.createInputActions({jump:{type:'button',bindings:['Key:Space','Mouse:0']},aim:{type:'button',bindings:['Mouse:2']}});
     bound = egret.bindBrowserInputActions(actions,{pointerTarget:hostPorts.canvas});
   },host=>{
     host.keyboardAndMouse = true;
@@ -132,6 +132,12 @@ test('named actions take the keys and the mouse of the player, and are let go as
   mouse('move',0,2);
   assert.equal(held(),false);
   mouse('up',2,0);
+  // A press that is taken back lets go of every button that was down in it, whichever began it.
+  mouse('down',2,2);
+  mouse('move',0,3);
+  assert.deepEqual([held(),actions.pressed('aim')],[true,true]);
+  mouse('cancel',0,0);
+  assert.deepEqual([held(),actions.pressed('aim')],[false,false]);
   session.dispatchKey('down',{code:'Space',key:' '});
   session.pause();session.resume();
   assert.equal(held(),false);

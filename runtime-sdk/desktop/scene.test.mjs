@@ -13,7 +13,11 @@ const stageOf = packet => { const view = new DataView(packet); return [view.getU
 /** Opens a game in the script of the desktop. `bridge` is what the host has besides drawing. A package says whether its game `fills` the window. */
 async function open(start, {bridge = {}, size = design, fills = false} = {}) {
   const {host, open: openGame, elapse} = fixture('2d', start, size), pages = new Set();
-  const calls = [];
+  const calls = [], drawn = [], {drawText} = host.raster;
+  host.raster.drawText = (width, height, runs) => {
+    drawn.push(...runs.map(({text}) => text));
+    return drawText(width, height);
+  };
   draws(host);
   const native = {
     projectFrameVersion: () => 8, projectMaskVersion: () => 1, projectClipVersion: () => 1, projectTintVersion: () => 1,
@@ -30,7 +34,7 @@ async function open(start, {bridge = {}, size = design, fills = false} = {}) {
   const layout = await scene.start();
   let tick = 0;
   assert.equal(scene.publish(), true);
-  return {scene, native, calls, layout,
+  return {scene, native, calls, drawn, layout,
     /** A frame of the host, and the size of the stage in it. */
     async frame(ms = 20) {
       elapse(ms);
@@ -211,6 +215,33 @@ test('a game that fills the window has the size that the window has, and the mou
   assert.equal(view.scene.touch('down', 1, -5, 20, 800, 600), false);
 });
 
+test('an error of a game that hears of its input or of its size is told, and stops nothing else', async () => {
+  const {show, bridge} = windowOf(400, 300), told = [], heard = [], {error} = console;
+  await using view = await open(async ({play, hostPorts}) => {
+    for (const type of ['pointermove', 'pointerdown', 'pointerup', 'wheel', 'keydown', 'resize', 'blur']) {
+      hostPorts.canvas.addEventListener(type, () => { throw Error(type); });
+      hostPorts.canvas.addEventListener(type, () => heard.push(type));
+    }
+    await play({...design, fit: 'expand', setup({browser}) { browser.onScreenChange(({width}) => { throw Error('width ' + width); }); }});
+  }, {bridge, fills: true});
+  const {scene} = view, mouse = (type, button, buttons) => scene.pointer(type, 10, 10, 400, 300, button, buttons, 0);
+  console.error = cause => told.push(cause.message);
+  try {
+    mouse('move', -1, 0);
+    mouse('down', 0, 1);
+    mouse('up', 0, 0);
+    scene.wheel(10, 10, 400, 300, 0, 30, 0);
+    scene.keyEvent('down', {code: 'KeyA', key: 'a'});
+    show(800, 300);
+    assert.deepEqual(await view.frame(), [800, 300]);
+    scene.pause();
+    scene.resume();
+    assert.deepEqual(await view.frame(), [800, 300]);
+  } finally { console.error = error; }
+  assert.deepEqual(heard, ['pointermove', 'pointerdown', 'pointerup', 'wheel', 'keydown', 'resize', 'blur']);
+  assert.deepEqual(told, [...heard.slice(0, 5), 'width 800', ...heard.slice(5)]);
+});
+
 test('a game made for one orientation says its shape and the colour beside it', async () => {
   const size = {width: 300, height: 400}, wide = {width: 640, height: 360};
   for (const [options, shape] of [
@@ -361,6 +392,15 @@ test('a field copies, cuts and pastes text, and a password is given to no one', 
   assert.equal(value(), 'a\nb\nc');
   await view.frame();
   assert.notEqual(kept.field, undefined);
+  // What no label draws is kept, and the others of its line are seen beside it.
+  input.open({...request, multiline: true, height: 90});
+  kept.text = 'one\ttwo\u007f\u202e\n\u{1f600}three\u2028';
+  view.drawn.length = 0;
+  press('Meta+v');
+  assert.equal(value(), kept.text);
+  await view.frame();
+  await view.frame();
+  assert.deepEqual(view.drawn, ['one two  ', '\u{1f600}three ']);
   // The input method would show what it is given, and suggest it later.
   input.open({...request, password: true, value: 'secret'});
   await view.frame();
