@@ -5,7 +5,7 @@
 // third-party/basis-universal-2.50. The file is read back with the transcoder of the same release to measure what the
 // page lost.
 //
-// The 4,194,304 pixel limit includes padding to whole blocks. The file keeps the original dimensions. The encoder
+// The limit of 4096 pixels on a side includes padding to whole blocks. The file keeps the original dimensions. The encoder
 // fills the blocks past the right and bottom edges by repeating the edge pixels, and every measure counts the
 // picture's own pixels only.
 import fs from 'node:fs';
@@ -43,7 +43,7 @@ export const KTX2_ENCODER_OPTIONS = Object.freeze({
 const IDENTIFIER = [0xab, 0x4b, 0x54, 0x58, 0x20, 0x32, 0x30, 0xbb, 0x0d, 0x0a, 0x1a, 0x0a];
 const FILE_LIMIT = 8388608,
   EDGE_LIMIT = 4096,
-  PIXEL_LIMIT = 4194304;
+  PIXEL_LIMIT = 16777216;
 // KHR_DF_MODEL_UASTC, KHR_DF_TRANSFER_SRGB, KHR_DF_FLAG_ALPHA_PREMULTIPLIED and the UASTC channels RGB and RGBA.
 const UASTC_MODEL = 166,
   SRGB_TRANSFER = 2,
@@ -73,13 +73,12 @@ function pageOf(width, height, pixels) {
   } catch (cause) {
     throw failure(
       'INPUT',
-      'A KTX2 page needs straight RGBA8 pixels, width x height x 4 bytes in a Uint8Array, within 4096 on a side and ' +
-        '4,194,304 pixels.',
+      'A KTX2 page needs straight RGBA8 pixels, width x height x 4 bytes in a Uint8Array, within 4096 on a side.',
       cause
     );
   }
   if (exceedsPage(image.width, image.height))
-    throw failure('INPUT', 'The KTX2 page exceeds 4,194,304 pixels after padding to whole blocks.');
+    throw failure('INPUT', 'The KTX2 page exceeds 4096 on a side after padding to whole blocks.');
   return premultiplyImageData2D(image);
 }
 
@@ -99,8 +98,7 @@ function readHeader(bytes) {
     height = u32(24),
     scheme = u32(44);
   if (u32(12) !== 0 || u32(16) !== 1) refuse('its format is not Basis Universal (vkFormat 0, typeSize 1)');
-  if (!width || !height || exceedsPage(width, height))
-    refuse('its padded size exceeds 4096 on a side or 4,194,304 pixels');
+  if (!width || !height || exceedsPage(width, height)) refuse('its padded size exceeds 4096 on a side');
   if (u32(28) !== 0 || u32(32) !== 0 || u32(36) !== 1) refuse('it is not one 2D image');
   if (u32(40) !== 1) refuse('it has more than one level');
   if (scheme !== 0 && scheme !== 2) refuse('its supercompression is neither none nor Zstd');
@@ -144,7 +142,7 @@ function readHeader(bytes) {
 
 /**
  * The size and alpha of a KTX2 file that a 2D page accepts: UASTC 4x4 blocks in sRGB, one level of one 2D image within
- * 4096 on a side and 4,194,304 pixels, at most 8 MiB, stored plain or with Zstd, its colour marked premultiplied when
+ * 4096 on a side, at most 8 MiB, stored plain or with Zstd, its colour marked premultiplied when
  * it has alpha. Anything else is refused with CONTENT_KTX2_PROFILE.
  */
 export function readKtx2PageInfo(bytes) {
@@ -343,7 +341,7 @@ export function loadedKtx2Codec() {
 
 /**
  * Encodes a picture as the KTX2 file of its 2D page. `pixels` are straight sRGB RGBA8, `width x height x 4` bytes from
- * the top row, within 4096 per side and 4,194,304 padded pixels. The result holds the file's bytes, whether it has
+ * the top row, within 4096 padded pixels per side. The result holds the file's bytes, whether it has
  * alpha, and the PSNR in dB of its colour, of its alpha and of its worst 32 x 32 block against the page, measured on
  * the picture's own pixels after the same release decodes it; Infinity is no loss at all.
  */

@@ -1,5 +1,6 @@
 {
   "schemaVersion": 1,
+  "documents": [],
   "files": [
     {
       "path": "packages/engine/web/shared/sharedScreenReads2D.ts",
