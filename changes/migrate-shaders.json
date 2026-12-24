@@ -2,10 +2,10 @@
   "date": "2026-12-24",
   "en": {
     "title": "Egret Migrate brings the shaders of an Egret 5 game over",
-    "body": "`rewrite` writes every `egret.CustomFilter` into a file in `src/shaders/`, with its source as it was, typed uniforms, and motion counted in seconds at the pace of the original. `study` watches the shaders run: their numbers, their padding, and the objects that wear them. Each shader gets one of three verdicts, with the line of the TypeScript, the line of the shader and the next step. `convert` keeps `CustomFilter` too.\n\n`review` draws each shader on both sides with the same numbers at three moments or more. A still picture in the place of a shader does not pass."
+    "body": "`rewrite` writes every `egret.CustomFilter` into a file in `src/shaders/`, with its source as it was, typed uniforms, and motion counted in seconds at the pace of the original. `study` watches the shaders run: their numbers, their padding, and the objects that wear them. Each shader gets one of three verdicts, with the line of the TypeScript, the line of the shader and the next step. `convert` keeps `CustomFilter` too.\n\n`review` draws each shader on both sides with the same numbers at three moments or more. A still picture in the place of a shader does not pass.\n\nThe single-file engine now holds `@egret/engine/shader2d`, which converted and rewritten games use. For Egret 7.5.0 and later, a picture may have 4,096 × 4,096 pixels; for an earlier target the limit stays 4,194,304 pixels."
   },
   "zh": {
     "title": "Egret Migrate 会迁移白鹭 5 游戏的自定义着色器",
-    "body": "`rewrite` 把每个 `egret.CustomFilter` 写成 `src/shaders/` 里的一个文件，源码原样保留，参数带类型，动画按原作的快慢以秒推进。`study` 会记录着色器运行时的参数、留边和所在的对象。每个着色器得到三种结论之一，带着 TypeScript 的行号、着色器里的行号和下一步。`convert` 也支持 `CustomFilter`。\n\n`review` 用同样的参数在两边各画至少三个时刻。拿静态图顶替着色器不能通过。"
+    "body": "`rewrite` 把每个 `egret.CustomFilter` 写成 `src/shaders/` 里的一个文件，源码原样保留，参数带类型，动画按原作的快慢以秒推进。`study` 会记录着色器运行时的参数、留边和所在的对象。每个着色器得到三种结论之一，带着 TypeScript 的行号、着色器里的行号和下一步。`convert` 也支持 `CustomFilter`。\n\n`review` 用同样的参数在两边各画至少三个时刻。拿静态图顶替着色器不能通过。\n\n单文件引擎现在包含 `@egret/engine/shader2d`，转换和重写后的游戏会用到它。目标是 Egret 7.5.0 及以后时，单张图可以有 4,096 × 4,096 个像素；目标更早时，上限仍是 4,194,304 个像素。"
   }
 }
