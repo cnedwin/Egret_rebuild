@@ -994,6 +994,30 @@ test('how the new game drew is told, and so is each steps file when it begins', 
   });
 });
 
+test('a report says how each steps file began, and what blurs or shifts all pictures', async t => {
+  const steps = {
+      first: shots('home'),
+      veteran: `export const storage = { save: 'old', skin: '2' };\nexport const query = 'seed=7';\n${shots('home')}`
+    },
+    drawn = fineness => ({ gameState: { ready: true, fineness } });
+  const coarse = await playedWith(t, steps, { next: drawn(0.5), view: '40x41', query: ['key=secret'] });
+  assert.equal(coarse.fineness, 0.5);
+  assert.deepEqual(coarse.starts, [
+    { name: 'first', saved: 0, parameters: ['key'] },
+    { name: 'veteran', saved: 2, parameters: ['seed', 'key'] }
+  ]);
+  const text = reviewText(coarse);
+  assert.match(text, /^The steps began so: first without a save and key in the address; veteran with 2 saved values/m);
+  assert.doesNotMatch(text, /secret/);
+  assert.match(text, /^The new game draws 50% of the pixels .*`pixelRatio: 'screen'`/m);
+  assert.match(text, /^The window has an odd width or height\./m);
+  assert.match(reviewPage(coarse), /veteran 带 2 项存档，网址里有 seed、key。/);
+  // A game may draw finer than the screen, and nothing is wrong with an even window.
+  const fine = reviewText(await playedWith(t, { first: steps.first }, { next: drawn(1.2) }));
+  assert.match(fine, /^The steps began so: first without a save\.$/m);
+  assert.doesNotMatch(fine, /of the pixels that|odd width/);
+});
+
 test('a review in which nobody saw the original is not the same', async t => {
   const statusOf = async (...given) => {
     const { status, failures } = await playedWith(t, ...given);

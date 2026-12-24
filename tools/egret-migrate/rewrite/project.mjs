@@ -996,7 +996,10 @@ async function begin(options, out) {
   /** Where what a file of the original does is written: with the control that is there of it, or beside what has its place now. */
   const placeOf = (file, source) => {
     const own = [...controls.values()].filter(one => one.unit.file === source).map(one => one.file),
-      isEntry = ledger.units.some(unit => unit.kind === 'entry' && unit.file === source);
+      units = ledger.units.filter(unit => unit.file === source),
+      isEntry = units.some(unit => unit.kind === 'entry');
+    // The template of Egret 5 calls its loading screen so. The new project has one that runs already.
+    if (units.length > 0 && units.every(unit => unit.class === 'LoadingUI')) return 'src/scenes/loading';
     return isEntry || own.includes(file) || !places.has(`${file}.ts`.toLowerCase())
       ? file
       : (own[0] ?? freePlace(file));

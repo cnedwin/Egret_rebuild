@@ -26,7 +26,7 @@
 
 ## 2. 一步一步来
 
-1. **先看。** 把 `design.md` 读完，把 `design/original/screens` 里的图都看一遍。原作本身在 `study` 写出的 `original/web` 目录里，用任何一个本机网页服务器都能运行。
+1. **先看。** 把 `design.md` 读完，把 `design/original/screens` 里的图都看一遍。原作本身在 `study` 写出的 `original/web` 目录里，用任何一个本机网页服务器都能运行。这样打开时，画面由白鹭 7 来画；截图和 `review` 用的是原作自己的渲染器。两者不一样时，以截图为准。
 2. **把工程目录交给 Git，让 Wing 先取回引擎 7.5.0，然后才在它的窗口里打开工程。** 下面的命令会取回引擎，并写出类型检查要用的 `types/`。第一屏是图廊：用方向键翻，每份界面都和它的截图比一比。
 3. **写步骤脚本。** 步骤脚本像玩家一样玩游戏，同一份脚本既玩原作，也玩新游戏。它按画面上显示的内容找东西。游戏里能走的每条路都写一份：第一次进入、每个窗口、赢一局、输一局、切到别的应用再回来、带着旧存档回来。
 4. **写公共层**，其余代码都靠它：文字、事件、存档、声音、切换画面、窗口、飘字提示、加载画面、`src/main.ts`。第 3 节有一份小的。
@@ -78,13 +78,23 @@ export default async player => {
 | `tapOn(what)`、`dragOn(what, [0, -260])` | 等到没有东西挡着它，再点它或拖它 |
 | `step(60)`、`wait(1000)` | 往前走多少帧，或多少毫秒 |
 | `shot('home')` | 在两边各拍一张，再往前走 42 帧，看哪些东西在动。同一个动作要拍两个时刻，就把动作做两遍 |
-| `state('coins', read)` | 比较一个函数在页面里读到的值。在新游戏里，`player.name` 是 `new`，而且没有全局的东西：把步骤要读的放到 `window` 上，写在一个小文件里。每帧都在变的数不要比 |
+| `state('coins', read)` | 比较一个函数在页面里读到的值。新游戏里没有全局的东西：交给 `wing.state` 的，照表后面的代码读；别的放到 `window` 上，写在一个小文件里。每帧都在变的数不要比 |
 | `part('shop', run)` | 这里面失败了，后面的步骤照常走 |
-| `reload()`、`resize(390, 844)` | 关掉游戏再打开，存档还在；改变窗口大小 |
+| `reload()`、`resize(390, 844)` | 关掉游戏再打开，存档还在；改变窗口大小。`reload` 以后，用 `evaluate` 放进页面的东西就没有了；先写 `await player.page.addInitScript(run)`，每次打开都会放进去 |
 | `tap(x, y)`、`down(x, y)`、`move(x, y)`、`up()` | 手指落在页面上的某个位置 |
 | `shows(what)`、`find(what)`、`evaluate(run)` | 问一样东西在不在、在哪里，或者问别的 |
 
-`what` 是显示出来的文字，或者 `{ text, has, picture, name, class, near, nth }`：`has` 是文字的一部分，`near` 取离另一样东西最近的那个。脚本可以导出 `query` 和 `storage`，给两边同样的网址参数和存档；`--language` 给两边同样的浏览器语言。每次调用前面都写 `await`。
+`what` 是显示出来的文字，或者 `{ text, has, picture, name, class, near, nth }`：`has` 是文字的一部分，`near` 取离另一样东西最近的那个。脚本可以导出 `query` 和 `storage`，给两边同样的网址参数和存档；`--language` 给两边同样的浏览器语言。一份脚本借用另一份的步骤时，要把它们一起转出：`export { query, storage } from './veteran.mjs'`，不然两边都从没有存档开始，画面当然一样。`review.txt` 开头写着每份脚本是怎样开始的。每次调用前面都写 `await`。
+
+```js
+// `player.name` is `old` or `new`. The new game says how it stands with `wing.state({ coins, … })`.
+await player.state(
+  'coins',
+  player.name === 'new' ? () => window.__wingController.runtime.latestState.coins : () => window.game.coins
+);
+```
+
+**只有平台才给的东西**，例如玩家的名字和头像，断网运行时两边都没有，空的和空的当然一样。用 `addInitScript` 加 `reload`，或者用 `evaluate`，给两边同样的假数据，把这些画面再对照一遍。
 
 **带随机数的规则**还要有测试：用固定的种子跑旧规则，把结果存成 `tests/` 里的一个文件，新规则要得出同样的结果。
 
@@ -450,6 +460,7 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | `HttpRequest`、`URLLoader`、`WebSocket`、`ByteArray` | `await fetch(url)`、`new WebSocket(url)`、`new DataView(new ArrayBuffer(8))` |
 | `egret.getOption('seed')` | `new URLSearchParams(location.search).get('seed')` |
 | `egret.lifecycle.onPause`、`DEACTIVATE` | `whenAway(wing.scenes.scope, done, draw, { blur: true })`。不带 `blur` 时，别的窗口挡在前面不算离开 |
+| 在那里写 `egret.ticker.pause()`，白鹭 5 的模板就是这样 | `whenAway(game.scope, () => holdTime(game, true), () => holdTime(game, false), { blur: true })`，在 `main.ts` 里写一次。正在动的都停住，回来时把离开的时间一次补上。不写的话，白鹭 7 会略过这段时间 |
 | `window.platform`、`wx.*`、各种 SDK 的脚本 | 原来放它们的模块，调用不变：`src/Platform.ts`、`src/sdk/`。一律写 `window.platform`，`window.innerWidth`、`window.devicePixelRatio` 也一样：小游戏里不写 `window` 就找不到 |
 | `ExternalInterface` | 也放进 `src/Platform.ts`；外面的 App 要提供什么，写进 `design.md` |
 
@@ -628,6 +639,7 @@ function update(seconds: number): void {
 - 效果的大小按舞台算。节点缩放过，就把它的 `scale` 传进去。
 - `touchChildren = false` 要配 `hitArea`。`pointer.observe` 里抛的错会像没人接住的错误一样报在页面上，触摸照常。
 - 在 `update` 里改的文字晚一帧才画出来。滚动的数字用 `ui.digits`。
+- `main.ts` 里的 `pixelRatio: 'screen'` 要留着。没有它，一个单位最多画两个像素，窗口比设计稿大时，字和图都会发虚。白鹭 5 按屏幕的像素来画。
 - 同样的 `y`，`game.text` 比旧文字低一些，`ui.label` 和旧的一样。
 - 旧的 (0, 0) 是窗口的角，新的是设计稿的角。`ui.screen()` 和窗口一样大。
 - `wing.slot2d` 会让静止的图轻轻起伏。用 `picture` 或 `ui.picture`。
@@ -639,7 +651,7 @@ function update(seconds: number): void {
 
 - `design.md` 表里的每个文件都写好了，没写的在台账里说明了原因。
 - `design/ledger.json` 里每个条目、条目里的每件事都有答案，`review` 说台账完整。
-- 每条路的步骤脚本都跑过 `review`，结果是 `same` 或 `close`，换成更长或更宽的窗口（`--view 720x1560`）和手机的高清屏（`--view 390x844 --density 3`）也一样，而且凡是 `close` 的画面，你都亲眼看过图。
+- 每条路的步骤脚本都跑过 `review`，结果是 `same` 或 `close`，换成更长或更宽的窗口（`--view 720x1560`）和手机的高清屏（`--view 390x844 --density 3`）也一样，而且凡是 `close` 的画面，你都亲眼看过图。宽和高都用双数：白鹭 5 的画布总是双数，窗口是单数时，光是这一点就会让边缘不同。
 - 没有类型错误，没有失败的测试，控制台没有错误，没有缺文件。
 - 图廊、`src/skins/all.ts` 和没有用到的槽位都删掉了。Wing 自己的工程检查没有错误：`curl -s -H "$JSON" -d '{}' $WING/projects/sample-game/health/check`。它关于上线的建议，原作有的才要做。测试在那里运行时，读不到 `assets/` 和 `design/`。
 

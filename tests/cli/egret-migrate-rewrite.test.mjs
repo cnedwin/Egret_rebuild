@@ -1007,6 +1007,23 @@ test(
   }
 );
 
+test('what the loading screen did goes on in the one that the new project has', compiles, async () => {
+  const files = {
+      ...small('5.4.1'),
+      'src/LoadingUI.ts': `class LoadingUI extends egret.Sprite {
+  onProgress(now: number, all: number) { this.addChild(new egret.TextField()).text = now + '/' + all; }
+}
+`
+    },
+    study = { 'ledger.json': { ...ledger, units: [...units.slice(0, 1), unit('LoadingUI', 'view', [])], skins: [] } },
+    { read, out } = await begin(files, { study });
+  assert.match(
+    read('design.md'),
+    /^\| `src\/scenes\/loading\.ts` \| LoadingUI \(`design\/original\/src\/LoadingUI\.ts`\) \|/m
+  );
+  assert.ok(fs.existsSync(path.join(out, 'src/scenes/loading.ts')));
+});
+
 test('radio buttons that the code puts into groups of their own are told where no skin says so', compiles, async () => {
   const files = code => ({
     ...small('5.4.1'),

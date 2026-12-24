@@ -26,7 +26,7 @@ Three rules come before all others.
 
 ## 2. Step by step
 
-1. **Look.** Read `design.md` to its end. Look at every picture in `design/original/screens`. The original itself stands in the folder `original/web` that `study` wrote, and runs on any local web server.
+1. **Look.** Read `design.md` to its end. Look at every picture in `design/original/screens`. The original itself stands in the folder `original/web` that `study` wrote, and runs on any local web server. Opened there, Egret 7 draws its stage. The pictures and `review` show it as its own renderer draws it: where the two differ, go by the pictures.
 2. **Put the folder under Git, let Wing fetch engine 7.5.0, and only then open the project in its window.** The commands below fetch the engine and write `types/`, which the type check needs. The first screen is the gallery: turn it with the arrow keys and compare each interface with its picture.
 3. **Write the steps.** A steps file plays the game as a player does, and the same file plays the original and the new game. It finds things by what they show. Write one for each way through the game: the first start, every window, a round won and a round lost, another app and back, coming back with an old save.
 4. **Write the common layer**, on which all others stand: words, events, save, sound, the change of screens, windows, short notes, the loading screen, `src/main.ts`. Section 3 has a small one.
@@ -78,13 +78,23 @@ export default async player => {
 | `tapOn(what)`, `dragOn(what, [0, -260])` | Presses or drags it, once nothing lies over it |
 | `step(60)`, `wait(1000)` | Goes on by frames, or by milliseconds |
 | `shot('home')` | Takes a picture in both games, and goes on for 42 frames to see what moves. For two moments of one movement, do the movement twice |
-| `state('coins', read)` | Compares what a function reads in the page. `player.name` is `new` in the new game, where nothing is global: put what the steps read on `window`, in one small file. Do not compare what changes in every frame |
+| `state('coins', read)` | Compares what a function reads in the page. In the new game nothing is global. What it gives `wing.state` is read as in the code after this table; put anything else on `window`, in one small file. Do not compare what changes in every frame |
 | `part('shop', run)` | Steps that may fail without stopping those after them |
-| `reload()`, `resize(390, 844)` | Closes the game and opens it again with its save; gives the window another size |
+| `reload()`, `resize(390, 844)` | Closes the game and opens it again with its save; gives the window another size. What `evaluate` put into the page is gone after `reload`. `await player.page.addInitScript(run)` before it puts it in at every start |
 | `tap(x, y)`, `down(x, y)`, `move(x, y)`, `up()` | A finger at a place in the page |
 | `shows(what)`, `find(what)`, `evaluate(run)` | Asks whether something is there, where it is, or anything else |
 
-`what` is the words that are shown, or `{ text, has, picture, name, class, near, nth }`: `has` is a part of the words, `near` takes the one closest to something else. `query` and `storage`, which the file may export, give both games the same address and the same save, and `--language` gives both the same language of the browser. Put `await` in front of every call.
+`what` is the words that are shown, or `{ text, has, picture, name, class, near, nth }`: `has` is a part of the words, `near` takes the one closest to something else. `query` and `storage`, which the file may export, give both games the same address and the same save, and `--language` gives both the same language of the browser. A file that plays the steps of another one passes them on, or both games begin without a save and look alike for that alone: `export { query, storage } from './veteran.mjs'`. `review.txt` says at the top how each file began. Put `await` in front of every call.
+
+```js
+// `player.name` is `old` or `new`. The new game says how it stands with `wing.state({ coins, … })`.
+await player.state(
+  'coins',
+  player.name === 'new' ? () => window.__wingController.runtime.latestState.coins : () => window.game.coins
+);
+```
+
+**What only a platform gives**, such as the name and picture of a player, is missing in both games while they run offline, and an empty place equals an empty place. Give both the same invented answers, with `addInitScript` and `reload` or with `evaluate`, and compare those screens once more.
 
 **Rules with chance in them** get a test as well: play the old rules with fixed seeds, keep the answers in a file under `tests/`, and hold the new rules to them.
 
@@ -450,6 +460,7 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | `HttpRequest`, `URLLoader`, `WebSocket`, `ByteArray` | `await fetch(url)`, `new WebSocket(url)`, `new DataView(new ArrayBuffer(8))` |
 | `egret.getOption('seed')` | `new URLSearchParams(location.search).get('seed')` |
 | `egret.lifecycle.onPause`, `DEACTIVATE` | `whenAway(wing.scenes.scope, done, draw, { blur: true })`. Without `blur`, another window in front does not count |
+| `egret.ticker.pause()` there, as in the template of Egret 5 | `whenAway(game.scope, () => holdTime(game, true), () => holdTime(game, false), { blur: true })`, once in `main.ts`. What moves stands still, and makes up for the whole time when the player is back. Without it Egret 7 leaves that time out |
 | `window.platform`, `wx.*`, scripts of an SDK | the module that held them, with the same calls: `src/Platform.ts`, `src/sdk/`. Always write `window.platform`, and `window.innerWidth`, `window.devicePixelRatio`: a mini game does not find them without `window` |
 | `ExternalInterface` | `src/Platform.ts` too; name in `design.md` what the app around the game has to offer |
 
@@ -628,6 +639,7 @@ The skins and `src/kit` already do what Egret 5 did. Know it all the same, for c
 - Effects are measured on the stage. For a scaled node pass its `scale`.
 - `touchChildren = false` needs a `hitArea`. An error inside `pointer.observe` is told to the page, as one that nobody caught, and the touch goes on.
 - Words changed in `update` are drawn a frame later. Numbers that roll are `ui.digits`.
+- `pixelRatio: 'screen'` in `main.ts` stays. Without it a unit has two pixels at most, and in a window larger than the design words and pictures are blurred. Egret 5 drew every pixel of the screen.
 - `game.text` sits lower than an old label at the same `y`. `ui.label` sits where the old one did.
 - The old (0, 0) is the corner of the window, the new one that of the design. `ui.screen()` is as large as the window.
 - `wing.slot2d` lets a still picture breathe. Use `picture` or `ui.picture`.
@@ -639,7 +651,7 @@ The skins and `src/kit` already do what Egret 5 did. Know it all the same, for c
 
 - Every file in the table of `design.md` is written, or its unit says why not.
 - `design/ledger.json` has an answer for every unit and every thing in it, and `review` calls the ledger complete.
-- `review` with steps for every way through the game says `same` or `close`, also in a longer or wider window (`--view 720x1560`) and on a phone's screen (`--view 390x844 --density 3`), and you have looked at the pictures of every screen that is `close`.
+- `review` with steps for every way through the game says `same` or `close`, also in a longer or wider window (`--view 720x1560`) and on a phone's screen (`--view 390x844 --density 3`), and you have looked at the pictures of every screen that is `close`. Take even numbers: Egret 5 makes its canvas even, and at an odd size the edges differ for that alone.
 - No type error, no failed test, no error in the console, no missing file.
 - The gallery, `src/skins/all.ts` and unused slots are gone. Wing's own check of the project finds no error: `curl -s -H "$JSON" -d '{}' $WING/projects/sample-game/health/check`. Of what it says about a launch, take what the original had. The tests run there without `assets/` and `design/`.
 

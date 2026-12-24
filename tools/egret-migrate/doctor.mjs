@@ -274,7 +274,9 @@ export async function runDoctor({ cwd = process.cwd(), engine } = {}) {
     );
   if (!esbuildVersion)
     recommendations.push(
-      'Install esbuild (`npm i -D esbuild`) or pass `--esbuild <path>` for `convert` and `rebuild`.'
+      lacks.renderer
+        ? 'Install esbuild (`npm i -D esbuild`): `study` and `port` build their renderer with it in a checkout of the sources, and `convert` and `rebuild` need it everywhere.'
+        : 'Only `convert` and `rebuild` need esbuild (`npm i -D esbuild`, or `--esbuild <path>`). `port` and a rewrite (`study`, `rewrite`, `review`) do without it.'
     );
   if (!engineInfo) recommendations.push(engineInstallHint(engine));
   else if (!engineInfo.version || !engineInfo.version.startsWith('7.'))
@@ -283,7 +285,7 @@ export async function runDoctor({ cwd = process.cwd(), engine } = {}) {
     );
   else if (!engineInfo.features.bitmapfont || !engineInfo.features.textInput)
     recommendations.push(
-      'For `convert` and `rebuild`, rebuild `egret2d.mjs` with `--with migrate-full` if your game uses BitmapLabel/BitmapText or EditableText/TextInput. `port` works with the plain bundle.'
+      'Only `convert` and `rebuild` need an `egret2d.mjs` built with `--with migrate-full`, if your game uses BitmapLabel/BitmapText or EditableText/TextInput. `port` and a rewrite work with the plain bundle.'
     );
   if (lacks.playwright)
     recommendations.push(

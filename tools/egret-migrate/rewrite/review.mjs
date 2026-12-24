@@ -296,9 +296,10 @@ async function openPlayer(browser, name, shared) {
   // Wing's runtime catches what the game throws and shows it over the stage. The page itself hears nothing of it.
   let heardErrors = 0;
   const caught = async () => {
-    const { errors = [], failed, backend } = await side.evaluate(gameState),
+    const { errors = [], failed, backend, fineness } = await side.evaluate(gameState),
       fresh = [...errors.slice(heardErrors), ...(failed ? [failed] : [])];
     if (backend) side.backend = backend;
+    if (fineness) side.fineness = Math.min(side.fineness ?? fineness, fineness);
     heardErrors = Math.max(heardErrors, errors.length);
     for (const one of fresh) side.note('exception', one);
     return [...new Set(fresh)];
@@ -454,6 +455,7 @@ async function playAll(options, steps, { ledger, study, web, project, out }) {
     states = [],
     lists = { errors: { old: [], new: [] }, failures: { old: [], new: [], again: [] } },
     backends = new Set(),
+    finenesses = [],
     fileOf = createFileNames(),
     browser = await openBrowser(options, 'gpu');
   const plans = [
@@ -509,6 +511,7 @@ async function playAll(options, steps, { ledger, study, web, project, out }) {
         }
       for (const side of [old, next]) lists.errors[side.name].push(...side.errors.values());
       if (next.backend) backends.add(next.backend);
+      if (next.fineness) finenesses.push(next.fineness);
       if (options.backend && next.backend && next.backend !== options.backend)
         next.failures.push(`It drew with ${BACKENDS[next.backend]}, not with ${BACKENDS[options.backend]}.`);
       for (const [name, side] of Object.entries({ old, new: next, again }))
@@ -586,7 +589,14 @@ async function playAll(options, steps, { ledger, study, web, project, out }) {
   return {
     view: `${view.width}x${view.height}@${density}`,
     ...(backends.size && { backend: [...backends].map(one => BACKENDS[one] ?? one).join(', ') }),
+    ...(finenesses.length && { fineness: Math.round(Math.min(...finenesses) * 100) / 100 }),
     steps: played.map(part => part.name),
+    // Parameters by their names alone: one may be a key that opens an account.
+    starts: steps.map(({ name, storage, query }) => ({
+      name,
+      saved: Object.keys(controlOf(options, storage).storage ?? {}).length,
+      parameters: [...new Set(new URLSearchParams(queryOf(options, query)).keys())]
+    })),
     screens,
     states,
     ...lists,
@@ -620,6 +630,8 @@ async function reviewInto(out, options) {
       screens = [],
       view,
       backend,
+      fineness,
+      starts = [],
       states = [],
       sounds = { status: 'same', notes: [], old: [], new: [] }
     } = seen ?? {},
@@ -637,6 +649,8 @@ async function reviewInto(out, options) {
         : 'not compared',
       ...(view && { view }),
       ...(backend && { backend }),
+      ...(fineness && { fineness }),
+      ...(starts.length && { starts }),
       ledger: { ...account, blank: path.join(study, 'design', 'ledger.json'), ...(idle?.length && { idle }) },
       screens: {
         same: count('same'),

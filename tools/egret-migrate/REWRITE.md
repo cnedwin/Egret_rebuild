@@ -35,7 +35,7 @@ npm install --save-dev @egret/migrate @egret/2d@7.5.0 typescript@5.9.3 playwrigh
 npx egret-migrate doctor
 ```
 
-`commands.port.ready` and `commands.compare.ready` must be `true`, for `study` and `review` use the same tools. No command writes into the folder of the old game, and each wants an output folder that does not exist yet.
+`commands.study.ready`, `commands.rewrite.ready` and `commands.review.ready` must be `true`; `needs` names what is missing. A rewrite needs neither esbuild nor an engine built with `--with migrate-full`: those are for `convert` and `rebuild`. No command writes into the folder of the old game, and each wants an output folder that does not exist yet.
 
 ## 1. Read the original
 
@@ -50,7 +50,7 @@ npx egret-migrate study --source ./old-game --out ./first-look
 | `ledger.json` | Every class with each thing that it does and the line where: an answer to a tap, a sound, a motion, a value in the save |
 | `design/ledger.json` | The same things, with room for where each one went. `rewrite` takes it along |
 | `skins.json` | Every EXML skin as a tree |
-| `original/web/` | The original, compiled. It runs on any static web server |
+| `original/web/` | The original, compiled. It runs on any static web server, where Egret 7 draws its stage. `study` and `review` play it with its own renderer |
 
 By itself the tool taps around for a while. That shows whether the game runs, but not every screen of it. Write down how a player reaches them, in one or more steps files:
 
@@ -76,11 +76,15 @@ Each file plays in a page of its own and begins like a new player. It finds thin
 | `until(what)`, `gone(what)` | Goes on until the stage shows it, or no longer does |
 | `tapOn(what)`, `dragOn(what, [0, -260])` | Presses or drags it, once nothing lies over it |
 | `step(60)`, `wait(1000)` | Goes on by frames, or by milliseconds |
-| `shot('shop')` | Takes a picture |
+| `shot('shop')` | Takes a picture, and goes on for 42 frames, which is 0.7 seconds, to see what moves by itself |
 
 `what` is the words that are shown, or `{ has, picture, name, near, nth }`: `has` is a part of the words, and `near` takes the one that is closest to something else. The other steps, such as `part`, `state` and `reload`, and the options for the window, the save and the address are those of [`compare`](PORT.md#compare-both-games).
 
+A file may begin with a save, `export const storage = { key: 'value' }`, and with parameters in the address, `export const query = 'seed=7'`. One that plays the steps of another file passes these on: `export { storage, query } from './veteran.mjs'`. [The reference](skill/rewrite.md#2-step-by-step) shows how a value is compared in both games.
+
 "Not reached yet" in `README.md` names the places in the code that never ran. Add steps until you know the reason for each one that is left. The status is `studied` when the original ran, and `incomplete` when only its sources could be read; "What stops it from running" says why.
+
+Without a browser, `study` still reads all the sources, which takes seconds. The status is `incomplete`, "What stops it from running" names the browser, and `ledger.json` and `skins.json` hold everything. `rewrite` begins the project from that as well, so you can start. Run `study` once more when there is a browser, and give `review` the new folder: the pictures, and what the game draws by itself while it runs, come only from playing it.
 
 ## 2. Begin the new project
 
@@ -163,7 +167,7 @@ Show the game in Wing's window only while it runs. When a file is half written a
 "41 touch": { "what": "btnShare TOUCH_TAP", "at": "", "status": "dropped", "note": "The service behind it is gone." }
 ```
 
-`status` is `done`, `changed` or `dropped`, and the last two need a `note`.
+A thing goes by the line of the old file and its kind. `at` names its place in the new game: a file, with a line as in `src/panel/QuestPanel.ts:44`, or with `#` and some words of that line, which hold no comma. `status` is `done`, `changed` or `dropped`, and the last two need a `note`.
 
 ## 4. Compare both games
 
@@ -191,7 +195,9 @@ A picture, a sound or a value that you changed on purpose gets its reason in the
 "differences": { "ranking": "The button back to the top hides itself again. In the original it stayed." }
 ```
 
-Compare every way through the game: the first start, each window, a round won and a round lost, coming back with an old save. Do it at the size of the design and as a phone shows it too, for example with `--view 390x844 --density 3`: in a window of the size of the design with one pixel to a unit nobody sees whether words are blurred. The report says at the top how the rewrite was drawn. WeChat mini games and many phones have WebGL 2 only, and `--backend webgl2` compares that.
+Compare every way through the game: the first start, each window, a round won and a round lost, coming back with an old save. Do it at the size of the design and as a phone shows it too, for example with `--view 390x844 --density 3`: in a window of the size of the design with one pixel to a unit nobody sees whether words are blurred. `pixelRatio: 'screen'` in `src/main.ts` keeps them sharp in every window, so leave it there. Give `--view` even numbers: Egret 5 makes its canvas even, and at an odd size the edges differ for that alone.
+
+The rewrite is drawn with WebGPU where the browser has it, and the report says at the top what it was. WeChat mini games and many phones have WebGL 2 only, and `--backend webgl2` compares that.
 
 ## 5. Go on in Wing
 
@@ -199,7 +205,7 @@ Compare every way through the game: the first start, each window, a round won an
 | --- | --- |
 | Pictures and sounds | **美术与音效** (art and sound) |
 | Numbers and words | **手感与配表 → 数值配表** (feel and tables → tables) |
-| Words, colours, sizes and places in an interface | **复古 → UI 布局** (classic → UI layout), once its screen is written. For a window, press **试玩** (play), open it in the game, press **停止** (stop), and select a part. Set places by their numbers |
+| Words, colours, sizes and places in an interface | **复古 → UI 布局** (classic → UI layout), once its screen is written. The list holds what is visible at that moment. For a window, and for parts that come in with a motion, press **试玩** (play), wait until they are there, press **停止** (stop), and select a part. Set places by their numbers |
 | Skeletons and their motions | **复古 → 骨骼动画** (classic → skeletons) |
 | What the game does | Your editor, your agent, or the chat of Wing |
 

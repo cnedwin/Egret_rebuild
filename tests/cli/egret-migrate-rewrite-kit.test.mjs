@@ -32,7 +32,9 @@ put(
 );
 put(
   'page-clock.mjs',
-  `export const performance = { now: () => 0 };
+  `/** What the page's clock says. */
+export const page = { now: 0 };
+export const performance = { now: () => page.now };
 /** What was thrown where nothing catches it. */
 export const uncaught = [];
 export const setTimeout = run => {
@@ -49,8 +51,8 @@ for (const name of ['motion.ts', 'picture.ts'])
     name,
     `import { performance, setTimeout } from './page-clock.mjs';\n${fs.readFileSync(path.join(root, 'tools/egret-migrate/rewrite/kit', name), 'utf8')}`
   );
-const { move, stopMoves, repeat, clip } = await import(pathToFileURL(path.join(project, 'motion.ts')).href),
-  { uncaught } = await import(pathToFileURL(path.join(project, 'page-clock.mjs')).href);
+const { move, stopMoves, repeat, clip, holdTime } = await import(pathToFileURL(path.join(project, 'motion.ts')).href),
+  { uncaught, page } = await import(pathToFileURL(path.join(project, 'page-clock.mjs')).href);
 
 /** A game as far as motions need one: a genuine engine, its scope and a layer, stepped at 60 frames a second. */
 async function play(run) {
@@ -324,5 +326,44 @@ test('RK08 an error in what the game gave is thrown to the page, and the motion 
     const all = Object.fromEntries(['call', 'set', 'change', 'timer', 'label', 'lap', 'end'].map(name => [name, 0]));
     for (const message of uncaught) all[message]++;
     assert.deepEqual(all, { call: 1, set: 1, change: 2, timer: 2, label: 2, lap: 1, end: 1 });
+  });
+});
+
+test('RK09 what moves stands still while the player is away, and is where it would be by now once they are back', async t => {
+  t.after(() => (page.now = 0));
+  await play(async ({ game, frame }) => {
+    const thing = { x: 0 },
+      rang = [];
+    let frames = 0;
+    /** Goes on by a frame, in the game and by the clock of the page. */
+    const go = count => {
+      for (let i = 0; i < count; i++) {
+        page.now = (++frames * 1000) / 60 + late;
+        frame();
+      }
+    };
+    let late = 0;
+    page.now = 0;
+    move(game, thing, [{ to: { x: 600 }, seconds: 10 }]);
+    repeat(game, { seconds: 0.1, call: count => rang.push(count) });
+    go(6);
+    assert.deepEqual([thing.x, rang], [6, [1]]);
+    // Frames still come where another window only lies in front.
+    holdTime(game, true);
+    holdTime(game, true);
+    go(60);
+    assert.deepEqual([thing.x, rang], [6, [1]]);
+    // A hidden page has none, and the engine leaves that time out.
+    late = 3000;
+    holdTime(game, false);
+    go(1);
+    assert.deepEqual([Math.round(thing.x * 100) / 100, rang], [246.96, [1, 2]]);
+    go(3);
+    assert.equal(Math.round(thing.x * 100) / 100, 249.96);
+    // Who comes back at once has lost nothing.
+    holdTime(game, true);
+    holdTime(game, false);
+    go(3);
+    assert.equal(Math.round(thing.x * 100) / 100, 252.96);
   });
 });

@@ -311,8 +311,8 @@ export function readme(ledger, chinese = false) {
   if (migrate)
     lines.push(
       say(
-        '| `original/web/` | The original, compiled and ready to run |',
-        '| `original/web/` | 编译好的原作，放在网页服务器上就能运行 |'
+        '| `original/web/` | The original, compiled and ready to run on a web server. Opened by itself it is drawn by Egret 7, as after `port`; the pictures here and `review` show it as its own renderer draws it |',
+        '| `original/web/` | 编译好的原作，放在网页服务器上就能运行。直接打开时，画面由白鹭 7 来画，和 `port` 的结果一样；这里的图和 `review` 用的是它自己的渲染器 |'
       )
     );
   if (drawn.length)

@@ -241,7 +241,12 @@ const STALE = [
   'The project has changed since the pages were made of it. Export the game again.',
   '工程在导出网页以后改过，对照的不是现在这一版，请重新导出。'
 ];
-function heads({ status, view, backend, screens, sounds, states, failures, errors, stale }) {
+/** How a steps file began: a file that plays the steps of another one loses its save unless it passes that on. */
+const startNote = ({ name, saved, parameters }) => [
+  `${name} ${saved ? `with ${saved} saved ${saved === 1 ? 'value' : 'values'}` : 'without a save'}${parameters.length ? ` and ${parameters.join(', ')} in the address` : ''}`,
+  `${name} ${saved ? `带 ${saved} 项存档` : '没有存档'}${parameters.length ? `，网址里有 ${parameters.join('、')}` : ''}`
+];
+function heads({ status, view, backend, fineness, starts = [], screens, sounds, states, failures, errors, stale }) {
   const lines = [];
   if (status === 'not compared')
     lines.push(['The screens were not compared: there were no --steps.', '没有对照画面：没有给 --steps。']);
@@ -255,12 +260,30 @@ function heads({ status, view, backend, screens, sounds, states, failures, error
         `Sounds: ${sounds.status}. The original played ${sounds.old.length}, the new game ${sounds.new.length}.`,
         `声音：${WORDS[sounds.status][1]}。原版放了 ${sounds.old.length} 次，重写版放了 ${sounds.new.length} 次。`
       ],
+      ...(starts.length
+        ? [
+            [
+              `The steps began so: ${starts.map(one => startNote(one)[0]).join('; ')}.`,
+              `各份步骤这样开始：${starts.map(one => startNote(one)[1]).join('；')}。`
+            ]
+          ]
+        : []),
       [
         'The original ran twice, the second time with other random numbers. Where its two runs differ, the new game is free to differ too.',
         '原版跑了两遍，第二遍换了随机数。原版自己两遍都不一样的地方，重写版不一样也不算错。'
       ]
     );
   if (stale) lines.push(STALE);
+  if (fineness < 0.9)
+    lines.push([
+      `The new game draws ${Math.round(fineness * 100)}% of the pixels that the screen has in a line, so words and pictures look blurred. With \`pixelRatio: 'screen'\` in \`wingPlay\` it draws them all, or a little less on a very large screen.`,
+      `重写版一行只画了屏幕像素的 ${Math.round(fineness * 100)}%，字和图会发虚。在 \`wingPlay\` 里写上 \`pixelRatio: 'screen'\`，就按屏幕的像素来画，特别大的屏幕会略少一些。`
+    ]);
+  if (/^(?:\d*[13579]x|\d+x\d*[13579]@)/.test(view ?? ''))
+    lines.push([
+      'The window has an odd width or height. On the web Egret 5 makes its canvas even, one pixel larger than such a window, so what stands at the right or lower edge may differ for that alone. Give `--view` two even numbers.',
+      '窗口的宽或高是单数。白鹭 5 在网页上把画布凑成双数，比这样的窗口大 1 像素，所以靠右边和下边的东西可能只因为这个就不同。请给 `--view` 两个双数。'
+    ]);
   for (const [side, en, zh] of [
     ['old', 'original', '原版里停下了'],
     ['new', 'new game', '重写版里停下了'],

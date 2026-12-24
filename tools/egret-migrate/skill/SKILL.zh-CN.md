@@ -28,10 +28,11 @@ egret-migrate doctor
 egret-migrate study --source ./old-game --out ./study
 ```
 
-`study` 会编译游戏并且玩一遍，所以 `doctor` 里的 `commands.port.ready` 和 `commands.compare.ready` 都要是 true。先读结果里的 `README.zh-CN.md`，再看图，并且用本地服务器打开 `original/web`，自己玩一遍。
+`study` 会编译游戏并且玩一遍，`review` 还要再玩，所以 `doctor` 里的 `commands.study.ready`、`commands.rewrite.ready` 和 `commands.review.ready` 都要是 true。`doctor` 关于 esbuild 和 `--with migrate-full` 的话只和 `convert` 有关。先读结果里的 `README.zh-CN.md`，再看图，并且用本地服务器打开 `original/web`，自己玩一遍。这样打开时画面由白鹭 7 来画，截图用的是原作自己的渲染器。
 
 - “还没走到的地方”列出运行时没有走到的代码位置。写步骤脚本走到那里，用 `--steps` 输出到新目录，再运行一次 `study`。以后对照两边的游戏，用的也是这些脚本。`PORT.zh-CN.md` 的“对照两边的游戏”一节说明了写法。
-- 状态是 `incomplete`，表示源码读完了，但原作没能运行。“What stops it from running”写着原因，例如缺少白鹭 5 模块（用 `--classic-modules` 指定）。写上 `--old`，`study` 就改玩一份能运行的旧版。没有能运行的原作，就没有东西可以对照：先告诉用户，再往下做。
+- 状态是 `incomplete`，表示源码读完了，但原作没能运行。“为什么跑不起来”写着原因，例如缺少白鹭 5 模块（用 `--classic-modules` 指定）。写上 `--old`，`study` 就改玩一份能运行的旧版。没有能运行的原作，就没有东西可以对照：先告诉用户，再往下做。
+- “为什么跑不起来”里有一条以 `browser` 开头，表示打不开浏览器。源码里能看出来的都已经在了，`rewrite` 也能用它建出工程，可以接着做。一有浏览器就再运行一次 `study`，把那个目录交给 `review`。
 
 **完成标准：** 状态是 `studied`，每个画面和窗口都有图，仍列为没走到或缺少的，都知道原因。
 
