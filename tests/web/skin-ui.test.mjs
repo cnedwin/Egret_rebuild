@@ -1506,3 +1506,47 @@ test('SK27 a strict consumer compiles, and the entry is part of the kit alone', 
   );
   assert.equal(status, 0, stdout + stderr);
 });
+
+// Break caught: words given in the moment between the last look of a label for newer words and its end being kept for a
+// round that never came. It is there when the first words come from a promise that is settled already.
+test('SK45 a label shows the words it is given, however soon after it was made or last drew', async () =>
+  fixture(async ({ ui, root }) => {
+    for (let ticks = 0; ticks < 24; ticks++) {
+      const label = ui.label({ in: root, centerX: 0, y: 80, size: 14 });
+      for (let i = 0; i < ticks; i++) await Promise.resolve();
+      label.text = 'first';
+      for (let i = 0; i < ticks; i++) await Promise.resolve();
+      label.text = 'then';
+      for (let i = 0; i < 5; i++) await flush();
+      assert.deepEqual(linesOf(label), ['then'], String(ticks));
+      await label.ready;
+      label.dispose();
+    }
+  }));
+
+// Break caught: words that could not be drawn keeping the ones that took their place meanwhile from being drawn.
+test('SK46 words that fail to be drawn are told, and matter no more once there are others', async () => {
+  let fails;
+  await fixture(async ({ game, ui, root, errors }) => {
+    const { createAtlasLabel } = game.browser;
+    game.browser.createAtlasLabel = async look => {
+      const made = await createAtlasLabel(look);
+      if (look.text === 'wrong') await new Promise((_, reject) => (fails = () => reject(new Error('no font'))));
+      return made;
+    };
+    const label = ui.label({ in: root, x: 0, y: 0, size: 14, text: 'wrong' });
+    await flush();
+    label.text = 'right';
+    fails();
+    for (let i = 0; i < 3; i++) await flush();
+    assert.deepEqual([linesOf(label), errors], [['right'], []]);
+    const other = ui.label({ in: root, x: 0, y: 0, size: 14, text: 'wrong' });
+    await flush();
+    fails();
+    await assert.rejects(other.ready, /no font/);
+    assert.deepEqual(errors.splice(0), ['no font']);
+    other.text = 'right';
+    await other.ready;
+    assert.deepEqual(linesOf(other), ['right']);
+  });
+});

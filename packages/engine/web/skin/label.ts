@@ -50,7 +50,9 @@ export class SkinLabel extends SkinPart {
   #shown: Placed[] = [];
   #drawn = '';
   #letters = Infinity;
-  #drawing: Promise<void> | undefined;
+  #drawing: Promise<void> = Promise.resolve();
+  /** Whether a round is under way that looks for newer words before it ends. */
+  #busy = false;
   #stale = false;
   readonly #made: BrowserGameAtlasLabel[] = [];
   readonly #zones: Sprite[] = [];
@@ -129,7 +131,7 @@ export class SkinLabel extends SkinPart {
     const next = this.placed(),
       { family, locale } = this.face,
       key = JSON.stringify([next.map(({ part: { text, style } }) => [text, style]), family, locale]);
-    if (key === this.#drawn && this.#drawing === undefined) {
+    if (key === this.#drawn && !this.#busy) {
       this.#shown = next;
       this.show();
       return;
@@ -158,46 +160,58 @@ export class SkinLabel extends SkinPart {
     });
   }
   private redraw(): Promise<void> {
-    if (this.#drawing === undefined) this.#drawing = this.draw().finally(() => (this.#drawing = undefined));
-    else this.#stale = true;
+    if (this.#busy) this.#stale = true;
+    else this.#drawing = this.draw();
     return this.#drawing;
   }
   /** Draws the stretches one round at a time: words given meanwhile are drawn in the next round. */
   private async draw(): Promise<void> {
+    this.#busy = true;
+    try {
+      do {
+        this.#stale = false;
+        await this.drawRound();
+      } while (this.#stale && !this.isDisposed);
+    } finally {
+      // At once with the last look for newer words: some that came between the two would wait for ever.
+      this.#busy = false;
+    }
+  }
+  private async drawRound(): Promise<void> {
     const { browser } = this.shared.game,
-      made = this.#made;
-    do {
-      this.#stale = false;
-      const next = this.placed(),
-        { family: fontFamily, locale } = this.face;
-      const drawn = await Promise.allSettled(
-        next.map(async ({ part: { text, style } }, i) => {
-          const look = {
-            ...{
-              text,
-              fontFamily,
-              locale,
-              fontSize: style.size,
-              fontWeight: style.bold ? 700 : 400,
-              italic: style.italic
-            },
-            ...{ color: style.color, strokeWidth: style.stroke, strokeColor: style.strokeColor }
-          };
-          if (made[i]) made[i].set(look);
-          else {
-            const one = await browser.createAtlasLabel(look);
-            if (this.isDisposed) return one.dispose();
-            made[i] = one;
-          }
-          await made[i].ready;
-        })
-      );
-      if (this.isDisposed) return;
-      for (const one of drawn) if (one.status === 'rejected') throw one.reason;
-      // The box may have changed while the words were drawn.
-      this.#shown = this.#stale ? next : this.placed();
-      this.show();
-    } while (this.#stale);
+      made = this.#made,
+      next = this.placed(),
+      { family: fontFamily, locale } = this.face;
+    const drawn = await Promise.allSettled(
+      next.map(async ({ part: { text, style } }, i) => {
+        const look = {
+          ...{
+            text,
+            fontFamily,
+            locale,
+            fontSize: style.size,
+            fontWeight: style.bold ? 700 : 400,
+            italic: style.italic
+          },
+          ...{ color: style.color, strokeWidth: style.stroke, strokeColor: style.strokeColor }
+        };
+        if (made[i]) made[i].set(look);
+        else {
+          const one = await browser.createAtlasLabel(look);
+          if (this.isDisposed) return one.dispose();
+          made[i] = one;
+        }
+        await made[i].ready;
+      })
+    );
+    if (this.isDisposed) return;
+    const failed = drawn.find(one => one.status === 'rejected');
+    // What became of words that are not wanted any more does not matter.
+    if (failed !== undefined && !this.#stale) throw failed.reason;
+    if (failed !== undefined) return;
+    // The box may have changed while the words were drawn.
+    this.#shown = this.#stale ? next : this.placed();
+    this.show();
   }
   /** Puts each drawn stretch where a canvas would have written it, on whole pixels of the screen. */
   private show(): void {
