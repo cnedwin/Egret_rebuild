@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "`egret-migrate rewrite` brings particle systems and Tiled maps that play at once",
+    "body": "The files of the Egret 5 particle editor go to `src/data/particles.ts`, each with the slot of its picture, and `particles` in `src/kit/particles.ts` plays them: every particle is where the old library had it. A `.tmx` map becomes a slot in Tiled's own JSON form, which Tiled opens as well, and `tilemap` in `src/kit/tilemap.ts` shows it with its tiles where they were. It draws square, diamond and hexagonal cells, tiles that are turned over or move, objects and pictures, reads and changes cells, and tells which cell lies at a place. Maps that are packed with zlib, gzip or zstd, and tilesets in `.tsx` files, are read too."
+  },
+  "zh": {
+    "title": "`egret-migrate rewrite` 带来的粒子和 Tiled 地图能直接播放",
+    "body": "白鹭 5 粒子编辑器的配置写进 `src/data/particles.ts`，每个都写明用哪张图的槽位；`src/kit/particles.ts` 的 `particles` 负责播放，每颗粒子的位置都和旧库一样。`.tmx` 地图变成一个槽位，内容是 Tiled 自己的 JSON 格式，用 Tiled 也能打开；`src/kit/tilemap.ts` 的 `tilemap` 负责显示，图块都在原来的位置。正交、等距和六角排列、翻转和会动的图块、对象、图片层都能画，能读写格子，也能查一个位置落在哪一格。用 zlib、gzip、zstd 压缩的地图和单独放在 `.tsx` 里的图块集也能读。"
+  }
+}
