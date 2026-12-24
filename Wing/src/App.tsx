@@ -753,7 +753,7 @@ export default function App() {
     origin: previewOrigin,
     revision: stageReloadToken,
     view: editorKey ?? '',
-    template: !!bundle?.project?.isTemplate,
+    writes: !!bundle?.project?.isTemplate || (dockTab === 'shader' && !projectIs3d),
     socket: wsRef,
     iframe: mainIframeRef,
     enabled: !stageDraft && !inRetro,

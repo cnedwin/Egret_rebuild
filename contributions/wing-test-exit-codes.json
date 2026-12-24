@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/scripts/exit-reporter.mjs",
+      "originRole": "First-party work. Test reporter that names the exit code or signal of a Wing test file whose process ended by itself. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

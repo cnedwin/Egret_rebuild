@@ -12,6 +12,8 @@
 export function installWingShaders({
   projectId,
   post,
+  /** Lets a preview that draws slowly rest while the server is asked, and answers with what wakes it again. */
+  rest = () => () => {},
   controller = () => globalThis.__wingController,
   fetch = globalThis.fetch.bind(globalThis)
 }) {
@@ -120,12 +122,18 @@ export function installWingShaders({
   }
   async function check(key, source) {
     const [path, name] = key.split('#');
-    const reply = await fetch(`/games-live/${encodeURIComponent(projectId)}/shader-check`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ path, ...(source === undefined ? {} : { source }) })
-    });
-    const item = await reply.json();
+    const wake = rest();
+    let reply, item;
+    try {
+      reply = await fetch(`/games-live/${encodeURIComponent(projectId)}/shader-check`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ path, ...(source === undefined ? {} : { source }) })
+      });
+      item = await reply.json();
+    } finally {
+      wake();
+    }
     if (!reply.ok) throw new Error(item?.error?.message ?? item?.message ?? item?.error ?? `HTTP ${reply.status}`);
     return name === undefined ? item : ((item.items ?? []).find(one => one.key === key) ?? item);
   }
@@ -225,14 +233,18 @@ export function installWingShaders({
     redraw();
   }
 
-  /** `at` is a point of the stage page, for a shader dropped there: the object under it wears it. */
-  async function apply({ requestId, path, object: given, at, values, textures }) {
+  /**
+   * `at` is a point of the stage page, for a shader dropped there: the object under it wears it. `place` comes back from
+   * a panel that asks once more because its stage started anew.
+   */
+  async function apply({ requestId, path, object: given, at, values, textures, place }) {
     const found = given === undefined && at ? controller()?.pickEntity(at.x, at.y) : undefined;
     const object = given ?? found?.id;
-    const label = found ? { label: found.label } : {};
-    if (found && requestId !== undefined) post('shader-applying', { requestId, path, object });
+    const about = { ...(found ? { label: found.label } : {}), place: controller()?.shaderPlace?.(object) };
+    // Reading and compiling the shader may take a while. The panel knows at once that the stage is at it.
+    post('shader-applying', { requestId, path, object, ...about });
     const answer = (ok, problems = [], lasts = ok, seen = true) =>
-      post('shader-applied', { requestId, path, object, ...label, ok, problems, pictures: true, lasts, seen });
+      post('shader-applied', { requestId, path, object, ...about, ok, problems, pictures: true, lasts, seen });
     // Keep the layout in edit order even when the first shader needs to load pictures.
     // Each object has its own queue. A failed edit must let the next one run.
     const previous = applying.get(object) ?? Promise.resolve();
@@ -245,7 +257,13 @@ export function installWingShaders({
     }
     async function commit() {
       try {
-        const { layout, lasts, seen } = await controller().setEntityShader(object, path ?? null, values, textures);
+        const { layout, lasts, seen } = await controller().setEntityShader(
+          object,
+          path ?? null,
+          values,
+          textures,
+          place
+        );
         redraw();
         answer(true, [], lasts, seen);
         post('layout-updated', { layout });

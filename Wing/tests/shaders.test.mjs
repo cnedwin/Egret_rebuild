@@ -352,9 +352,10 @@ test('a slow shader cannot overwrite a later choice on the same object or block 
   const latest = drop('glow', 3);
   await studio.handle({ type: 'shader-apply', object: 'moon', path: 'light', requestId: 4 });
   const select = type => events.filter(event => event.type === type);
+  // Each is answered at once, also while an earlier one of its object is still compiled.
   assert.deepEqual(
     select('shader-applying').map(event => event.requestId),
-    [1, 2, 3]
+    [1, 2, 3, 4]
   );
   assert.deepEqual(
     select('layout-updated').map(event => event.layout.path),

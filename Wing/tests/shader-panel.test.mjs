@@ -108,14 +108,29 @@ test('a request for a repair names file, line and column, and leaves warnings ou
   assert.doesNotMatch(brief, /SLOW/);
 });
 
-test('only the news of the own write keeps the stage, and only once', () => {
+test('only the news of the own write keeps the stage, and only once', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000 });
   const news = { reason: 'file-edited', projectId: 'game' };
   assert.equal(wroteShader(news), false);
-  const forget = expectWrite('game');
+  const first = expectWrite('game');
   assert.equal(wroteShader({ ...news, reason: 'layout' }), false);
   assert.equal(wroteShader(news), true);
   assert.equal(wroteShader(news), false);
-  expectWrite('game')();
-  forget();
+  expectWrite('game')(false);
+  first(false);
+  assert.equal(wroteShader(news), false);
+
+  // A slow computer takes long over a save. Its news comes shortly before the answer or after it.
+  const slow = expectWrite('game');
+  t.mock.timers.tick(60_000);
+  assert.equal(wroteShader(news), true);
+  slow(true);
+  assert.equal(wroteShader(news), false);
+  expectWrite('game')(true);
+  t.mock.timers.tick(4_000);
+  assert.equal(wroteShader(news), true);
+  // Much later it is the news of somebody else.
+  expectWrite('game')(true);
+  t.mock.timers.tick(6_000);
   assert.equal(wroteShader(news), false);
 });

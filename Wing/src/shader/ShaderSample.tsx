@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useEffect, useRef, useState } from 'react';
+import { restWithPreview } from '../workbench/request';
 import { openSample, type Backend, type Sample, type SampleStage } from './sample';
 import { hasErrors, type ShaderItem, type Value } from './model';
 import { t } from './text';
@@ -28,6 +29,15 @@ export function ShaderSample({ stageHost, item, values, textures, pictures, choi
   const now = useRef({ item, values, textures, picture });
   now.current = { item, values, textures, picture };
   const chain = useRef<Promise<unknown>>(Promise.resolve());
+  const resting = useRef(false);
+  useEffect(
+    () =>
+      restWithPreview(active => {
+        resting.current = active;
+        sample.current?.rest(active);
+      }),
+    []
+  );
   const draw = () => {
     const one = sample.current;
     const { item, values, textures } = now.current;
@@ -58,7 +68,9 @@ export function ShaderSample({ stageHost, item, values, textures, pictures, choi
           setPictureError(String(error?.message ?? error));
           return one.picture('');
         });
-        if (!gone) draw();
+        if (gone) return;
+        draw();
+        if (resting.current) one.rest(true);
       },
       error => {
         if (gone) return;

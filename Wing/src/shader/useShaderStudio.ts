@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { workbenchFetch as fetch } from '../workbench/request';
+import { beginWait, workbenchFetch as fetch } from '../workbench/request';
 import { lf, requestHeaders, type SourceFile } from '../retro-documents';
 import { copiedFrom, expectWrite, forgetCopy } from './own-writes';
 import { t } from './text';
@@ -148,6 +148,27 @@ export function useShaderStudio(host: StudioHost) {
     [frame, origin]
   );
 
+  /**
+   * The stage may rest while the panel waits: drawn without a graphics card, it leaves the server little time. The world
+   * of a 3D game rests in a way of its own.
+   */
+  const flat = project.mode !== '3d';
+  const wait = useCallback(
+    () => (flat ? beginWait(project.id, project.projectKey) : undefined),
+    [flat, project.id, project.projectKey]
+  );
+  const call = useCallback(
+    async (at: string, init?: RequestInit) => {
+      const done = wait();
+      try {
+        return await answer(await fetch(url + at, { ...init, headers: requestHeaders(project.projectKey) }));
+      } finally {
+        done?.();
+      }
+    },
+    [url, project.projectKey, wait]
+  );
+
   // ——— what the project has ———
   const diskOf = (path: string) => {
     const file = files.find(one => one.path === path);
@@ -159,7 +180,7 @@ export function useShaderStudio(host: StudioHost) {
   );
   const refresh = useCallback(async () => {
     try {
-      const data = await answer(await fetch(url, { headers: requestHeaders(project.projectKey) }));
+      const data = await call('');
       setList(data.shaders);
       setSupported(data.engine?.supported !== false);
       fail('');
@@ -168,7 +189,7 @@ export function useShaderStudio(host: StudioHost) {
       setList(old => old ?? []);
       fail(reason(err));
     }
-  }, [url, project.projectKey]);
+  }, [call]);
   useEffect(() => void refresh(), [refresh, signature]);
   useEffect(() => {
     let gone = false;
@@ -220,13 +241,10 @@ export function useShaderStudio(host: StudioHost) {
     const timer = setTimeout(
       async () => {
         try {
-          const item: ShaderItem = await answer(
-            await fetch(url + '/check', {
-              method: 'POST',
-              headers: requestHeaders(project.projectKey),
-              body: JSON.stringify({ path, source: code })
-            })
-          );
+          const item: ShaderItem = await call('/check', {
+            method: 'POST',
+            body: JSON.stringify({ path, source: code })
+          });
           if (gone) return;
           setChecked({ path, source: code, item });
           fail('');
@@ -250,7 +268,7 @@ export function useShaderStudio(host: StudioHost) {
       gone = true;
       clearTimeout(timer);
     };
-  }, [url, path, code, project.projectKey, own, give]);
+  }, [call, path, code, own, give]);
   const current = checked?.path === path ? checked : undefined;
   const full = current?.item.items?.find(one => one.key === selected) ?? current?.item;
   const listed = list?.find(one => one.key === selected);
@@ -297,6 +315,8 @@ export function useShaderStudio(host: StudioHost) {
     } else if (d.type === 'shader-applying') {
       // The stage already found the target. Leave it time to compile the material.
       if (asked.current?.drop && d.requestId === asked.current.requestId) window.clearTimeout(dropTimer.current);
+      const given = unsaved.current.get(d.object);
+      if (given) given.place ??= d.place;
     } else if (d.type === 'shader-applied') applied(d);
     else if (d.type === 'ready') {
       setStats(null);
@@ -305,6 +325,7 @@ export function useShaderStudio(host: StudioHost) {
       staged.current.clear();
       for (const [name, one] of own) if (one.content !== one.base) give(name, one.content);
       if (arm) beginPick();
+      putAgain();
     }
   };
   useEffect(() => {
@@ -343,6 +364,51 @@ export function useShaderStudio(host: StudioHost) {
   };
   const asked = useRef<Asked | undefined>(undefined);
   const dropTimer = useRef<number | undefined>(undefined);
+  /** What objects were given and the layout does not hold yet. A stage that starts anew knows nothing of it. */
+  type Given = {
+    message: Record<string, unknown> & { path: string | null };
+    request: Asked;
+    /** Where the layout keeps it, and what tells an object without a name from another one, in the words of the stage. */
+    place?: { at: string; looks: string | null };
+    /** The layouts that were saved since the stage had it, and this one. */
+    saves?: number;
+    again?: boolean;
+  };
+  const unsaved = useRef(new Map<string, Given>());
+  function put(object: string, asking: Omit<Asked, 'requestId'>, more: Record<string, unknown> = {}) {
+    const requestId = ++applySequence;
+    const message = { type: 'shader-apply', requestId, path: asking.key, object, ...more };
+    const request = { ...asking, requestId };
+    unsaved.current.set(object, { message, request });
+    asked.current = request;
+    send(message);
+  }
+  useEffect(() => {
+    for (const [id, given] of unsaved.current) {
+      const kept = keptFor(layout, given.place?.at ?? id, scene.current)?.shader ?? null;
+      // A save that was under way when the stage had it may be without it. A later one without it took it off again.
+      if (kept === given.message.path || (given.saves && given.saves++ > 1)) unsaved.current.delete(id);
+    }
+  }, [layout]);
+  /** Gives the new stage once more what the one before it did not live to save, or says that it is lost. */
+  function putAgain() {
+    const drop = asked.current?.drop;
+    if (drop) chooseFor(drop.key, drop.values);
+    for (const [id, given] of [...unsaved.current]) {
+      // Once is enough for a stage that dies of it. A number alone may be another object's now.
+      if (given.again || (!given.place && /^ent_\d+$/.test(id))) {
+        unsaved.current.delete(id);
+        asked.current = undefined;
+        setWorn(old => Object.fromEntries(Object.entries(old).filter(([worn]) => worn !== id)));
+        notify(t('wearLost'));
+        continue;
+      }
+      given.again = true;
+      given.saves = undefined;
+      asked.current = given.request;
+      send({ ...given.message, place: given.place });
+    }
+  }
   useEffect(() => () => window.clearTimeout(dropTimer.current), []);
   function wear(
     key: string | null,
@@ -350,24 +416,15 @@ export function useShaderStudio(host: StudioHost) {
     values?: Record<string, Value>,
     textures?: Record<string, string>
   ) {
-    const requestId = ++applySequence;
-    asked.current = {
-      requestId,
-      key,
-      before: statsNow.current,
-      pictures: !!textures && Object.keys(textures).length > 0
-    };
-    send({
-      type: 'shader-apply',
-      requestId,
-      path: key,
-      object: target.id,
-      ...(values ? { values } : {}),
-      ...(textures && Object.keys(textures).length ? { textures } : {})
-    });
+    const pictures = !!textures && Object.keys(textures).length > 0;
+    put(
+      target.id,
+      { key, before: statsNow.current, pictures },
+      { ...(values ? { values } : {}), ...(pictures ? { textures } : {}) }
+    );
     setWorn(old => ({ ...old, [target.id]: { key, values, textures } }));
   }
-  /** Puts a shader on what stands at a point of the stage. A stage that cannot tell lets the creator click it. */
+  /** Puts a shader on what stands at a point of the stage. One that gives no sign lets the creator click the object. */
   function drop(key: string, at: { x: number; y: number }, values?: Record<string, Value>) {
     const requestId = ++applySequence;
     asked.current = { requestId, key, before: statsNow.current, drop: { key, values } };
@@ -375,7 +432,7 @@ export function useShaderStudio(host: StudioHost) {
     window.clearTimeout(dropTimer.current);
     dropTimer.current = window.setTimeout(() => {
       if (asked.current?.requestId === requestId) chooseFor(key, values);
-    }, 1200);
+    }, 5000);
   }
   function chooseFor(key: string, values?: Record<string, Value>) {
     asked.current = undefined;
@@ -388,28 +445,50 @@ export function useShaderStudio(host: StudioHost) {
     path: string | null;
     object?: string;
     label?: string;
+    place?: Given['place'];
     ok: boolean;
     pictures?: boolean;
     lasts?: boolean;
     seen?: boolean;
     problems?: Problem[];
   }) {
-    const request = asked.current;
+    // A new stage may be asked for several objects at once, each with the request that it was given.
+    const kept = d.object ? unsaved.current.get(d.object) : undefined;
+    const again = !!kept?.again;
+    const request = again ? kept!.request : asked.current;
     // Older project stages reply with just the path.
     if (!request || d.path !== request.key || (d.requestId !== undefined && d.requestId !== request.requestId)) return;
-    window.clearTimeout(dropTimer.current);
-    asked.current = undefined;
+    if (request === asked.current) {
+      window.clearTimeout(dropTimer.current);
+      asked.current = undefined;
+    }
     if (!d.ok) {
+      if (d.object) unsaved.current.delete(d.object);
       if (request.drop) return chooseFor(request.drop.key, request.drop.values);
       if (d.object) setWorn(old => Object.fromEntries(Object.entries(old).filter(([id]) => id !== d.object)));
+      // One that came up later in the game is not there yet when the stage starts anew.
+      if (again) return notify(t('wearLost'));
       const said = d.problems?.[0]?.message;
       return notify(t('wearFailed') + (said ? ' · ' + (said.zh || said.en) : ''));
     }
     if (d.object && request.drop) {
       // What it was dropped on is what the panel goes on with.
+      const { values } = request.drop;
       setEntity({ id: d.object, label: d.label || d.object });
-      setWorn(old => ({ ...old, [d.object!]: { key: request.key, values: request.drop!.values } }));
+      setWorn(old => ({ ...old, [d.object!]: { key: request.key, values } }));
+      const requestId = ++applySequence;
+      const message = {
+        type: 'shader-apply',
+        requestId,
+        path: request.key,
+        object: d.object,
+        ...(values ? { values } : {})
+      };
+      const later: Asked = { requestId, key: request.key, before: null, held: true };
+      unsaved.current.set(d.object, { message, request: later, place: d.place });
     }
+    const given = d.object ? unsaved.current.get(d.object) : undefined;
+    if (given) given.saves = 1;
     if (!request.held) {
       setChange(null);
       compare.current = request.key !== null && request.before ? { before: request.before, wait: 3 } : undefined;
@@ -442,13 +521,7 @@ export function useShaderStudio(host: StudioHost) {
         waiting.current.delete(key);
         setSaving('values');
         try {
-          const data = await answer(
-            await fetch(url + '/params', {
-              method: 'PUT',
-              headers: requestHeaders(project.projectKey),
-              body: JSON.stringify({ path: key, values })
-            })
-          );
+          const data = await call('/params', { method: 'PUT', body: JSON.stringify({ path: key, values }) });
           setSaving('values-done');
           if (data.autoForked) {
             carried = { projectId: data.projectId, key };
@@ -498,8 +571,9 @@ export function useShaderStudio(host: StudioHost) {
     },
     []
   );
-  /** Known to the saved file: only those values can be kept in `params.json`. */
-  const keeps = (name: string) => !!listed?.params.some(one => one.name === name);
+  /** Known to the saved file: only those values can be kept in `params.json`. A new file is checked before it is listed. */
+  const saved = listed ?? (current?.source === disk ? full : undefined);
+  const keeps = (name: string) => !!saved?.params.some(one => one.name === name);
   function setValues(values: Record<string, Value | null>) {
     const key = selected;
     const real = Object.fromEntries(
@@ -533,22 +607,11 @@ export function useShaderStudio(host: StudioHost) {
       if (!holding.current) objectTimer.current = window.setTimeout(commit, 450);
       return send({ type: 'shader-params', path: selected, object: entity.id, values });
     }
-    const requestId = ++applySequence;
-    asked.current = {
-      requestId,
-      key: selected,
-      before: null,
-      held: true,
-      pictures: hasPictures
-    };
-    send({
-      type: 'shader-apply',
-      requestId,
-      path: selected,
-      object: entity.id,
-      values: next,
-      ...(hasPictures ? { textures: chosen } : {})
-    });
+    put(
+      entity.id,
+      { key: selected, before: null, held: true, pictures: hasPictures },
+      { values: next, ...(hasPictures ? { textures: chosen } : {}) }
+    );
   }
   function hold(on: boolean) {
     holding.current = on;
@@ -564,7 +627,8 @@ export function useShaderStudio(host: StudioHost) {
     const to = SHADER_DIR + freeName(id, names()) + '.ts';
     setSaving('code');
     fail('');
-    const forget = expectWrite(project.id);
+    const written = expectWrite(project.id);
+    const done = wait();
     try {
       const data = await answer(
         await fetch('/api/projects/' + encodeURIComponent(project.id) + '/ts-files', {
@@ -573,17 +637,22 @@ export function useShaderStudio(host: StudioHost) {
           body: JSON.stringify({ edits: [], creates: [{ filePath: to, content }], renames: [] })
         })
       );
+      written(true);
       if (data.autoForked) carried = { projectId: data.projectId, key: to, arm: wears };
       latest.current.onSaved({ ...data, filePath: undefined });
       if (!data.autoForked) {
+        // The answer holds the files of the project, so the editor need not wait for the list.
+        const here = data.bundle?.sourceFiles?.some((file: SourceFile) => file.path === to);
+        if (here) select(to);
         await refresh();
-        select(to);
+        if (!here) select(to);
       }
       return { key: to, moved: !!data.autoForked };
     } catch (err) {
-      forget();
+      written(false);
       fail(reason(err));
     } finally {
+      done?.();
       setSaving('');
     }
   }
@@ -603,7 +672,8 @@ export function useShaderStudio(host: StudioHost) {
     const reloads = !wrong && (now?.state !== 'ready' || !!now.reload || (!!now.unused && wears));
     setSaving('code');
     fail('');
-    const forget = expectWrite(project.id);
+    const written = expectWrite(project.id);
+    const done = wait();
     try {
       const data = await answer(
         await fetch('/api/projects/' + encodeURIComponent(project.id) + (gone ? '/ts-files' : '/files'), {
@@ -616,6 +686,7 @@ export function useShaderStudio(host: StudioHost) {
           )
         })
       );
+      written(true);
       if (one.content === sent) own.delete(path);
       else one.base = sent;
       if (data.autoForked) carried = { projectId: data.projectId, key: selected };
@@ -627,9 +698,10 @@ export function useShaderStudio(host: StudioHost) {
       redraw(n => n + 1);
       return data as StudioSaved;
     } catch (err) {
-      forget();
+      written(false);
       fail((err as { code?: string }).code === 'MODULE_STALE' ? t('conflict') : reason(err));
     } finally {
+      done?.();
       setSaving('');
     }
   }

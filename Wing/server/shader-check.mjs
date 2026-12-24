@@ -35,8 +35,10 @@
  *
  *   -> { type: 'shader-source', path, source, requestId? }     swaps the functions while the game runs on
  *   -> { type: 'shader-params', path, object?, values }        `path` is ShaderItem.key; `object` the id of a stage object
- *   -> { type: 'shader-apply',  path, object | at, values?, textures?, requestId? }   `path: null` takes the material off again;
- *        `at: { x, y }` is a point of the stage page, for a drop; `textures` gives picture slots by the names of the shader
+ *   -> { type: 'shader-apply',  path, object | at, values?, textures?, place?, requestId? }   `path: null` takes the
+ *        material off again; `at: { x, y }` is a point of the stage page, for a drop; `textures` gives picture slots by
+ *        the names of the shader; `place`, given back to a stage that started anew, refuses another object that has the
+ *        id now; `requestId` comes back with every answer
  *   -> { type: 'shader-picture', requestId, url, port }        a picture from a slot of the current project only
  *        The private port replies with { requestId, width, height, pixels } (RGBA at most 512 px on each side)
  *        or just { requestId } if the stage could not read the picture.
@@ -44,9 +46,11 @@
  *   <- { type: 'shader-state', path, state: 'compiling'|'ready'|'failed', problems: Problem[], compileMs, requestId?,
  *        kept?: boolean, reload?: boolean }                    `kept`: the picture before it stays. `reload`: names or
  *        types of parameters, textures or `reach` changed, which only a fresh start of the stage takes over.
- *   <- { type: 'shader-applying', requestId, path, object }    acknowledges a drop target before compilation
- *   <- { type: 'shader-applied', requestId?, path, object, label?, ok, problems, pictures, lasts }  then `layout-updated` with the
- *        layout to save. `label` names the object found at `at`; `pictures: true` says that chosen pictures were taken;
+ *   <- { type: 'shader-applying', requestId?, path, object, label?, place }   at once, before the shader is compiled
+ *   <- { type: 'shader-applied', requestId?, path, object, label?, place, ok, problems, pictures, lasts }  then
+ *        `layout-updated` with the layout to save. What one object is given is put on in the order it was asked for.
+ *        `label` names the object found at `at`; `place` says `at` which id the layout keeps it and what it `looks` like
+ *        if it has no name; `pictures: true` says that chosen pictures were taken;
  *        `lasts: false` that the object has no name and is known by the order it is made in; `seen: false` that it is
  *        hidden now, so that nothing on the stage looks different yet.
  *   <- { type: 'shader-stats', draws, batches, programs, compiling, refused, screenCopies, gpuMs?, compileMs }
