@@ -3,11 +3,11 @@
 // has one: it gets all their corners in every frame. A frame that is larger is made smaller here in ways that nobody
 // sees: without what is beside the stage, with colours told once for many corners, and with shapes painted into pages.
 import {EgretError} from '@egret/engine';
-import {outlineOf} from './wing-bake.mjs';
-import {boxOf} from './wing-ground.mjs';
+import {boxOf, outlineOf} from './wing-ground.mjs';
 
 // What a packet takes of a frame: draws, bytes of them, and different stacks of clips that are turned.
-const DRAWS = 4096, BYTES = 24 + DRAWS * 88, TURNED = 128;
+const DRAWS = 4096, TURNED = 128;
+export const BYTES = 24 + DRAWS * 88;
 // How large a frame is once shapes were painted for it, so that not every next one has to paint some more.
 const ROOMY = .75 * BYTES;
 // How many frames that fit follow the last one that did not until the shapes are given as they are again.
@@ -15,7 +15,7 @@ const REST = 120;
 
 const sizes = new WeakMap();
 /** The bytes of the corners of a mesh in the packet. It has their colours where one of them is not plain. */
-function cornersOf(mesh) {
+export function cornersOf(mesh) {
   let bytes = sizes.get(mesh);
   if (bytes === undefined) {
     const {vertexCount, indexCount, lightColors, darkColors} = mesh;
@@ -88,7 +88,7 @@ function tight(frame) {
   return {...frame, materials, geometries, commands};
 }
 /** What the packet needs for a frame: draws, bytes, and stacks of clips that are turned. */
-function sizeOf({commands, materials, geometries, regions}) {
+export function sizeOf({commands, materials, geometries, regions}) {
   const stacks = new Set(), tints = materials.map(({light, dark}) => light.some(value => value !== 1) || dark.some(value => value !== 0) ? 28 : 0);
   let draws = 0, bytes = 32;
   for (const {kind, reason, materialIndex, geometryIndex, regionIndex, clips} of commands) {
