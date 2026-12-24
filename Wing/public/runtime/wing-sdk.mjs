@@ -3007,6 +3007,89 @@ function createWingController(mode, initialConfig, kit = null) {
     node.moveTo();
   }
 
+  /** What each object wears of the shaders put on it by hand: its key, and the material or filter made for it. */
+  const wornShaders = new WeakMap();
+  /** One soft noise for the extra pictures a shader declares and nobody chose. */
+  let shaderNoise = null;
+  function shaderPictures(textures) {
+    shaderNoise ??= (() => {
+      const size = 64,
+        bytes = new Uint8Array(4 * size * size),
+        at = (x, y, n) => {
+          const v = Math.sin((x % n) * 127.1 + (y % n) * 311.7 + n) * 43758.5453;
+          return v - Math.floor(v);
+        };
+      for (let y = 0; y < size; y++)
+        for (let x = 0; x < size; x++) {
+          let sum = 0;
+          for (const [n, part] of [
+            [4, 0.5],
+            [8, 0.3],
+            [16, 0.2]
+          ]) {
+            const u = (x * n) / size,
+              v = (y * n) / size,
+              i = Math.floor(u),
+              j = Math.floor(v),
+              s = (u - i) ** 2 * (3 - 2 * (u - i)),
+              t = (v - j) ** 2 * (3 - 2 * (v - j));
+            const top = at(i, j, n) * (1 - s) + at(i + 1, j, n) * s,
+              bottom = at(i, j + 1, n) * (1 - s) + at(i + 1, j + 1, n) * s;
+            sum += part * (top * (1 - t) + bottom * t);
+          }
+          bytes.set([sum * 255, sum * 255, sum * 255, 255], 4 * (y * size + x));
+        }
+      return runtime.rawGame.browser.textureFromPixels(size, size, bytes);
+    })();
+    return Promise.all(textures.map(async ({ name }) => [name, await shaderNoise])).then(Object.fromEntries);
+  }
+  /**
+   * Puts the shader on an object that `layout.json` names for it, or takes off the one put there before. A stage asks
+   * the workbench for the shader; an exported game carries it (`playable-bundle.mjs`). An engine from before custom
+   * shaders, or a shader with a mistake, leaves the object as it is.
+   */
+  async function wearShader(node, patch, tell = null) {
+    const key = typeof patch?.shader === 'string' ? patch.shader : null,
+      values = patch?.shaderValues ?? {},
+      worn = wornShaders.get(node);
+    if (key === null && worn === undefined) return;
+    try {
+      let owner = worn?.key === key ? worn.owner : undefined;
+      if (owner === undefined) {
+        const mark = { key, owner: undefined };
+        wornShaders.set(node, mark);
+        if (key !== null) {
+          if (typeof kit?.createShaderMaterial2D !== 'function') throw Error('This engine has no custom 2D shaders');
+          const found = globalThis.__WING_SHADER_FILES__?.[key] ?? (await globalThis.__WING_SHADERS__?.shaderOf(key));
+          if (!found) throw Error('This shader is not in the game: ' + key);
+          const textures = await shaderPictures(found.textures);
+          if (wornShaders.get(node) !== mark || node.isDisposed || node.removed) return;
+          const make = found.kind === 'filter' ? kit.createShaderFilter2D : kit.createShaderMaterial2D;
+          owner = mark.owner = make(runtime.rawGame.scope, { shader: found.shader, textures });
+          globalThis.__WING_SHADERS__?.made(owner, key, 'createShaderMaterial2D');
+        } else wornShaders.delete(node);
+        const old = worn?.owner;
+        if (old) {
+          if (node.material === old) node.material = null;
+          if (node.filters?.includes(old)) node.filters = node.filters.filter(one => one !== old);
+        }
+        if (owner) {
+          if (typeof owner.padding === 'number') node.filters = [...(node.filters ?? []), owner];
+          else node.material = owner;
+        }
+        old?.dispose();
+      }
+      if (owner)
+        for (const [name, value] of Object.entries(values)) {
+          if (typeof owner.padding === 'number') owner.uniforms[name] = value;
+          else node.setShaderParameter(name, value);
+        }
+    } catch (error) {
+      if (tell) throw error;
+      console.warn('[Egret Wing] A shader could not be put on an object:', error?.message ?? error);
+    }
+  }
+
   function applyControl(rec) {
     const n = rec.node;
     const patch = layoutOverrideFor(rec.layoutId || rec.id);
@@ -3035,6 +3118,7 @@ function createWingController(mode, initialConfig, kit = null) {
       n.place({});
     }
     for (const key of ['scaleX', 'scaleY']) field(n, key, number(key));
+    wearShader(n, values);
     const text = uiText(rec);
     if (text) {
       field(text, 'text', typeof values?.text === 'string' ? values.text : undefined);
@@ -3130,6 +3214,7 @@ function createWingController(mode, initialConfig, kit = null) {
       putByHand(node, existingOv);
       if (typeof existingOv.scaleX === 'number') node.scaleX = existingOv.scaleX;
       if (typeof existingOv.scaleY === 'number') node.scaleY = existingOv.scaleY;
+      wearShader(node, existingOv);
     }
     node.__wingEntityId = id;
     entities.set(id, record);
@@ -7907,6 +7992,17 @@ function createWingController(mode, initialConfig, kit = null) {
         }
       }
       return { ready: [...ready].filter(id => !pending.has(id)), pending: [...pending] };
+    },
+    /** The object under an id of the stage, for the shader panel. */
+    nodeOf: id => entities.get(id)?.node ?? null,
+    /** Puts a shader on an object, or with null takes it off, and gives the layout that keeps it. */
+    async setEntityShader(id, key, values = undefined) {
+      const rec = entities.get(id);
+      if (!rec?.node) throw Error('The object is not on this screen: ' + id);
+      await wearShader(rec.node, { shader: key, shaderValues: values }, true);
+      const at = rec.layoutId || id;
+      setLayoutOverride(at, { shader: key ?? undefined, shaderValues: key === null ? undefined : values });
+      return JSON.parse(JSON.stringify(layout));
     },
     patchTuning(patch) {
       if (!patch || typeof patch !== 'object') return;

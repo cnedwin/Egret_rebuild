@@ -110,6 +110,7 @@ import { generateQrSvg } from './qr-svg.mjs';
 import { Egret5Imports, ImportError } from './egret5-import.mjs';
 import { Egret5Rewriter } from './egret5-rewrite.mjs';
 import { projectTypeErrors } from './engine-check.mjs';
+import { checkShaderDraft, listShaders, saveShaderParams, shaderEffects } from './shader-check.mjs';
 import { MigrateTools } from './migrate-tool.mjs';
 import { handleEgret5 } from './workbench/egret5.mjs';
 import {
@@ -1576,6 +1577,36 @@ export async function createWingServer(options = {}) {
       const browse = /^\/api\/projects\/([^/]+)\/(code-tree|code-file)$/.exec(pathname);
       if (browse && req.method === 'GET') {
         sendJson(res, 200, browseCode(workspace, browse[1], owner, browse[2], parsedUrl.searchParams));
+        return;
+      }
+      // Custom 2D shaders: the shapes are written down at the head of shader-check.mjs.
+      if (pathname === '/api/shader-effects' && req.method === 'GET') {
+        sendJson(res, 200, shaderEffects());
+        return;
+      }
+      const shaderMatch = /^\/api\/projects\/([^/]+)\/shaders(?:\/(check|params))?$/.exec(pathname);
+      if (shaderMatch && req.method === 'GET' && !shaderMatch[2]) {
+        sendJson(res, 200, await listShaders(editorProject(workspace, shaderMatch[1], owner).dir));
+        return;
+      }
+      if (shaderMatch?.[2] === 'check' && req.method === 'POST') {
+        const body = await readBodyJson(req);
+        sendJson(res, 200, await checkShaderDraft(editorProject(workspace, shaderMatch[1], owner).dir, body));
+        return;
+      }
+      if (shaderMatch?.[2] === 'params' && (req.method === 'PUT' || req.method === 'POST')) {
+        const body = await readBodyJson(req);
+        const source = editorProject(workspace, shaderMatch[1], owner);
+        if (jobs.runningFor(source.id)) throw new RetroError(409, 'PROJECT_BUSY', '项目正在构建，请稍后再试。');
+        const target = await ensureWritableTarget(source.id);
+        const saved = await saveShaderParams(target.dir, body);
+        broadcast('shader-params-saved', { projectId: target.id, ...saved });
+        sendJson(res, 200, {
+          projectId: target.id,
+          autoForked: target.autoForked,
+          ...saved,
+          projects: target.autoForked ? listAllProjects() : undefined
+        });
         return;
       }
       const filesMatch = /^\/api\/projects\/([^/]+)\/(files|ts-files)$/.exec(pathname);

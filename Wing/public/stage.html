@@ -484,6 +484,18 @@
         console.warn('3D preview scheduling unavailable. Continuing with live rendering.', error);
       }
     }
+    // The shaders of the game, which the workbench edits while it runs. Hosts with fewer files play without it.
+    let shaderStudio;
+    try {
+      const { installWingShaders } = await import('./runtime/wing-shaders.mjs');
+      shaderStudio = installWingShaders({
+        projectId: params.get('project') || '',
+        post: (type, payload) => {
+          window.parent.postMessage({ source: 'egret-wing-stage', ...(stage ? { stage } : {}), type, ...payload }, '*');
+          window.dispatchEvent(new CustomEvent('wing-stage-event', { detail: { type, ...payload } }));
+        }
+      });
+    } catch {}
     let worldPreview;
     function connectWorldPreview() {
       const runtime = window.__wingController?.runtime;
@@ -1040,6 +1052,9 @@
         applyingLayout = applyingLayout ? applyingLayout.then(apply, apply) : apply();
         return;
       }
+
+      // A shader is changed beside whatever else the stage does: neither the game nor a preview is held for it.
+      if (shaderStudio?.handles(msg.type)) return void (await shaderStudio.handle(msg));
 
       connectWorldPreview();
       if (msg.type === 'editor-cover' || msg.type === 'editor-activity') {
