@@ -319,7 +319,7 @@ Windows Edge 158 无头模式核对了点选、拖合、键盘、取消、首单
 
 这些做法来自引擎 7.3 到 7.5 的新接口。每条写明在哪里、为什么这样用、怎么调。
 
-- **铺满手机屏幕**（`main.ts` 的 `fit: 'expand'`、`wholeWindow`，`scenes/room.ts` 的 `arrange`）：设计仍是 450×800，长屏多出来的高度给夜空和街景，柜台整体下移到拇指够得着的地方。资源条避开刘海，宽窗口两侧露出夜里的港湾。`room.ts` 的 `reach` 限定页面一端最多伸长多少。
+- **铺满手机屏幕**（`main.ts` 的 `fit: 'expand'`、`wholeWindow`，`scenes/room.ts` 的 `arrange`）：设计仍是 450×800，长屏多出来的高度给夜空和街景，柜台整体下移到拇指够得着的地方。资源条避开刘海，宽窗口两侧露出夜里的港湾。`room.ts` 的 `reach` 限定页面一端最多伸长多少。普通显示器上另加 `pixelRatio: 'screen'`，按屏幕的像素出图，大窗口里的字和菜不发虚；手机和高清屏本来就是每单位两个像素。
 - **日历是一本翻开的册子**（`scenes/calendar.ts`、`scenes/skin.ts`）：用 `createSkinUi` 的弹窗、页签、翻页、滚动列表和进度条搭成，差事或签到天数加多了，列表自己会滚动，只建看得见的行。册子多高由 `album.height` 决定，打开和收起的动作在 `opening`。引擎的皮肤界面不管键盘焦点，方向键、回车和手柄由 `update` 接住。
 - **封面自己长高**（`scenes/skin.ts` 的 `slices`）：`calendar-paper` 按九宫格拉伸，绳结、流苏和护角不变形。换封面后，把四个数改成新图四边不能拉伸的像素数。
 - **身后的柜台虚化**（`scenes/page.ts` 的 `counterBehind`）：册子打开时，街景和案板用 `renderEffect` 的 `blurRadius` 慢慢失焦，合上时再对准。半径取 0 到 8 的整数，这里用 6。

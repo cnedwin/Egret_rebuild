@@ -363,6 +363,8 @@ const touch=typeof matchMedia==='function' && matchMedia('(pointer: coarse)').ma
 await wingPlay({
   width:W,height:H,background:0x06202a,pauseButton:{x:424,y:26},
   fit: 'expand',orientation:touch?'portrait':'any',wholeWindow:true,arrange,
+  // A plain monitor gets as many pixels as it shows, so that words stay sharp in a large window. Finer screens have two for each unit anyway.
+  ...(globalThis.devicePixelRatio>=2?{}:{pixelRatio:'screen' as const}),
   async setup(plain,wing){
     const game=finePen(plain);
     if(!data){
