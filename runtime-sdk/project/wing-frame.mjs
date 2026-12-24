@@ -4,6 +4,7 @@
 // packet does hold and looks the same, so that the encoder stays strict and a game is written once.
 import {EgretError, copyImageData2DPixels, createImageData2D} from '@egret/engine';
 import {wingBakes} from './wing-bake.mjs';
+import {toLight} from './wing-glow.mjs';
 import {wingPacket} from './wing-packet.mjs';
 
 // What the player holds of pictures at once, in bytes.
@@ -74,26 +75,28 @@ function pieces({positions:p, uvs, lightColors:light, darkColors:dark, indices},
     lightColors:numbers(LIGHT, 4), ...(dark && {darkColors:numbers(DARK, 3)}), indices:Uint32Array.from(order)};
 }
 
-// On a stage that is opaque, adding light with the alpha of it or without is one and the same, and what is erased from
-// it is black.
+// On a stage that is opaque, adding light with the alpha of it or without is one and the same, and where it is erased
+// its background shows, as behind the canvas of a page: a picture whose light and dark tints are alike is all of that colour.
 const OPAQUE = {
   'add-preserve':() => ({blend:'add-accumulate'}),
-  erase:({light}) => ({blend:'normal', light:Object.freeze([0, 0, 0, light[3]]), dark:Object.freeze([0, 0, 0])})
+  erase:({light}, clearColor) => {
+    const under = Object.freeze([16, 8, 0].map(shift => toLight((clearColor >>> shift & 255) / 255)));
+    return {blend:'normal', light:Object.freeze([...under, light[3]]), dark:under};
+  }
 };
 const plain = new WeakMap();
 /** A material as the packet has it. What it says of the picture beyond its edges is done to the mesh instead. */
-function packed(material) {
+function packed(material, clearColor) {
   const {filter, blend, addressU, addressV, mipmapFilter} = material;
   if (filter !== 'linear-srgb' && OPAQUE[blend] === undefined && addressU === 'clamp-to-edge' && addressV === addressU &&
       (mipmapFilter ?? 'none') === 'none') return material;
   let made = plain.get(material);
-  if (made === undefined) {
+  if (made === undefined || made.clearColor !== clearColor) {
     const smooth = filter === 'nearest' ? filter : 'linear';
-    made = Object.freeze({...material, filter:smooth, minFilter:smooth, magFilter:smooth, mipmapFilter:'none',
-      addressU:'clamp-to-edge', addressV:'clamp-to-edge', ...OPAQUE[blend]?.(material)});
-    plain.set(material, made);
+    plain.set(material, made = {clearColor, material:Object.freeze({...material, filter:smooth, minFilter:smooth, magFilter:smooth, mipmapFilter:'none',
+      addressU:'clamp-to-edge', addressV:'clamp-to-edge', ...OPAQUE[blend]?.(material, clearColor)})});
   }
-  return made;
+  return made.material;
 }
 
 /** How much a picture loses without an effect: least without one that only sets its group apart, most without a mask. */
@@ -261,17 +264,24 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
     if (bytes > HELD) supply(result.pages);
     return true;
   }
+  /** Tells once what a frame goes without. */
+  function leaveOut(name, message) {
+    if (left.has(name)) return;
+    left.add(name);
+    report(name);
+    frames.onWarning?.({code:name, message, usage:usage()});
+  }
   function adapt(captured) {
     if (captured === last) return repeat();
     let frame = captured;
     const fewer = roomFor(frame.commands);
     if (fewer !== undefined) {
-      report('2d-effect-limit');
+      leaveOut('2d-effect-limit', `A frame has more than ${GROUPS} nodes with effects. Masks are kept first, then filters, and the others are drawn without.`);
       frame = {...frame, commands:fewer};
     }
     let {materials, commands, geometries, regions, pages} = frame;
     frame.materials.forEach((material, i) => {
-      const next = packed(material);
+      const next = packed(material, frame.clearColor);
       if (next === material) return;
       if (materials === frame.materials) materials = [...materials];
       materials[i] = next;
@@ -283,7 +293,7 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
       if (command.kind === 'barrier') groups += (command.reason === 'effect-enter') - (command.reason === 'effect-exit');
       else if (material.blend === 'erase' && (groups > 0 || frame.outputAlpha !== 'opaque')) {
         // It makes a hole in the group of an effect, or in what lies over a world. The packet has no such blend.
-        report('2d-erase-not-drawn');
+        leaveOut('2d-erase-not-drawn', 'What erases a part of a node with an effect, or of what lies over a world, is not drawn by a native player.');
         next = undefined;
       } else if (command.kind === 'mesh') {
         const region = frame.regions[command.regionIndex], {source, builtin} = frame.pages[region.pageIndex], mesh = frame.geometries[command.geometryIndex];
@@ -329,7 +339,7 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
     result = {...result, width, height, materials:[], commands:[], geometries:[], regions:[], pages:[]};
     last = undefined;
   }
-  const told = new Set();
+  const told = new Set(), left = new Set();
   // The frame shown last, as the engine gave it.
   let refusedFrames = 0, shown, latest;
   function usage() {
@@ -338,7 +348,7 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
       limits:LIMITS, refusedFrames});
   }
   const frames = {
-    /** What the game gave to be told of a frame that is left out. */
+    /** What the game gave to be told of a frame that is left out, or of a part of one. */
     onWarning:undefined,
     /** Makes the draws of a frame look as they do where the game mixes colours, with `pages` and with others to `leave`. */
     blend:Object.assign(frame => frame, {pages:all => all, leave:() => false}),

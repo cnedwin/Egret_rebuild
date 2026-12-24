@@ -4,7 +4,8 @@
 // half, a page keeps half of a colour's code, and a player nearly three quarters. So what covers a part gets the
 // opacity here with which it looks in a player as it does in a page: nearly so over any background for a dark colour,
 // and for others about as near as one opacity comes over all of them. The three codes of a colour want different ones.
-// So what covers much of the stage, as the veil behind a window does, becomes two draws, with numbers for each code.
+// So what covers much of the stage, as the veil behind a window does, becomes two draws, with numbers for each code. A
+// few small fills do too, where one opacity is far from right for a code, as for a green that is half there.
 import {isImageData2D} from '@egret/engine';
 import {LAST_PICTURE_PAGE} from './wing-assets.mjs';
 import {outlineOf} from './wing-bake.mjs';
@@ -31,6 +32,14 @@ function shareOfLight(code, opacity) {
 }
 // The part of the stage from which on a fill gets two draws, and the light that nobody sees.
 const WIDE = 1 / 64, FAINT = 1 / 4096;
+// How far a code of a smaller fill may be from that of a page, and how many of a frame get two draws where one is further.
+const FAR = .08, FEW = 48;
+/** Tells that one opacity leaves a code of a fill far from that of a page, over the grounds that most games have. */
+function isFar({codes, opacity}) {
+  const given = opacityInLight((codes[0] + codes[1] + codes[2]) / 3, opacity);
+  return [.15, .5].some(ground => codes.some(code =>
+    Math.abs(toCode(given * toLight(code) + (1 - given) * toLight(ground)) - code * opacity - ground * (1 - opacity)) > FAR));
+}
 
 const meshes = new WeakMap();
 /**
@@ -65,20 +74,32 @@ const once = of => {
     return made.get(mesh);
   };
 };
+const COLOURS = 4;
 /**
- * The three codes of a mesh in one colour, and the mesh of what it covers: all where it does, and nothing at the corners
- * of its soft edge. Undefined for one whose other corners are not alike.
+ * The fills of a mesh from the lowest to the topmost, as of a shape and the line around it: each with the three codes and
+ * the opacity of its colour, and the mesh of what it covers, all where it does, and nothing at the corners of its soft
+ * edge. Undefined for a mesh of more colours, and for one of whose triangles the corners are not alike.
  */
-const fillOf = once(mesh => {
-  const {lightColors:colors, darkColors} = mesh, cover = new Float32Array(colors.length).fill(1);
-  let first;
-  for (let i = 0; i < colors.length; i += 4) {
-    if (colors[i + 3] === 0) cover[i + 3] = 0;
-    else if (first === undefined) first = i;
-    else for (let j = 0; j < 4; j++) if (colors[i + j] !== colors[first + j]) return undefined;
+const fillsOf = once(mesh => {
+  const {lightColors:colors, darkColors, indices} = mesh, runs = [];
+  const isSame = (a, b) => colors[a] === colors[b] && colors[a + 1] === colors[b + 1] && colors[a + 2] === colors[b + 2] && colors[a + 3] === colors[b + 3];
+  if (darkColors?.some(value => value !== 0)) return undefined;
+  for (let i = 0; i < indices.length; i += 3) {
+    let main;
+    for (let j = i; j < i + 3; j++) {
+      const at = 4 * indices[j];
+      if (colors[at + 3] === 0) continue;
+      if (main === undefined) main = at;
+      else if (!isSame(main, at)) return undefined;
+    }
+    if (main === undefined) continue;
+    if (runs.length === 0 || !isSame(main, runs.at(-1).main)) runs.push({main, order:[]});
+    if (runs.length > COLOURS) return undefined;
+    runs.at(-1).order.push(indices[i], indices[i + 1], indices[i + 2]);
   }
-  if (first === undefined || darkColors?.some(value => value !== 0)) return undefined;
-  return {codes:[0, 1, 2].map(channel => toCode(colors[first + channel])), cover:{...mesh, lightColors:cover}};
+  const lightColors = Float32Array.from(colors, (value, i) => i % 4 === 3 && value === 0 ? 0 : 1);
+  return runs.map(({main, order}) => ({codes:[0, 1, 2].map(channel => toCode(colors[main + channel])), opacity:colors[main + 3],
+    cover:{...mesh, lightColors, indices:Uint32Array.from(order), indexCount:order.length, triangleCount:order.length / 3}}));
 });
 const PARTS = 128;
 /**
@@ -97,7 +118,7 @@ const isTwice = once(({positions:p, indices, vertexCount}) => {
     first[i] = places.get(place);
   }
   for (let i = 0; i < indices.length; i += 3) for (let j = 1; j < 3; j++) first[partOf(indices[i + j])] = partOf(indices[i]);
-  for (let i = 0; i < vertexCount; i++) {
+  for (const i of new Set(indices)) {
     const part = partOf(i), x = p[2 * i], y = p[2 * i + 1], {left, top, right, bottom} = boxes.get(part) ?? {left:x, top:y, right:x, bottom:y};
     boxes.set(part, {left:Math.min(left, x), top:Math.min(top, y), right:Math.max(right, x), bottom:Math.max(bottom, y)});
   }
@@ -144,41 +165,52 @@ export function wingBlend(hasTints) {
   // What the two draws of a fill are made from, by the one that does for them. `single` is a frame that has no room for two.
   const fills = new WeakMap();
   let last, result, lastPages, givenPages, lastWhole, parted, single;
-  function again(command, mesh, lookOf, fill) {
+  function again(command, mesh, lookOf, parts) {
     let kept = made.get(command);
     if (kept === undefined || kept.mesh !== mesh) {
       made.set(command, kept = {mesh, next:{...command, ...lookOf()}});
-      if (fill !== undefined && hasTints) fills.set(kept.next, {...fill, draws:undefined});
+      if (parts !== undefined && hasTints) fills.set(kept.next, {parts, isFar:parts.some(isFar), draws:undefined});
     }
     return kept.next;
   }
-  /** The two draws of a fill: one that leaves a share of the light that is there, and one that adds to it. */
+  /** The two draws of a fill: one that leaves a share of the light that is there, and one that adds to it. One that covers all is one. */
   function drawsOf(command, {codes, opacity, cover}, material) {
     const shares = codes.map(code => shareOfLight(code, opacity)), white = command.kind === 'rect' ? {fillColor:0xffffff, fillAlpha:1} : {};
-    return ['multiply-factor', 'add-accumulate'].flatMap((blend, i) => {
-      const light = shares.map(share => share[i]);
-      return i === 1 && Math.max(...light) < FAINT ? [] : [{cover, command:{...command, ...white, opacity:1},
-        material:Object.freeze({...material, blend, light:Object.freeze([...light, 1])})}];
-    });
+    const looks = opacity === 1 ? [['normal', codes.map(toLight)]] : ['multiply-factor', 'add-accumulate'].map((blend, i) => [blend, shares.map(share => share[i])]);
+    return looks.filter(([blend, light]) => blend !== 'add-accumulate' || Math.max(...light) >= FAINT).map(([blend, light]) =>
+      ({cover, command:{...command, ...white, opacity:1}, material:Object.freeze({...material, blend, light:Object.freeze([...light, 1])})}));
   }
-  /** Tells that a fill covers much of the stage, and no place twice. */
-  function isWide(frame, {matrix:{a, b, c, d}, rect}, {cover}) {
+  /** Tells that what a command draws covers much of the stage. */
+  function isWide(frame, {matrix:{a, b, c, d}, rect}, [{cover}]) {
     const {width, height} = rect ?? outlineOf(cover);
-    return width * height * Math.abs(a * d - b * c) >= WIDE * frame.width * frame.height && (rect !== undefined || !isTwice(cover));
+    return width * height * Math.abs(a * d - b * c) >= WIDE * frame.width * frame.height;
   }
   const isPlain = ({light, dark}) => light.every(value => value === 1) && dark.every(value => value === 0);
-  /** A frame in which the fills that cover much of the stage are two draws each. */
+  /** The commands whose fills get two draws each: none that covers a place twice, and all of the small ones or none of them. */
+  function halvesOf(frame) {
+    const wide = new Set(), small = [];
+    let groups = 0, count = 0;
+    for (const command of frame.commands) {
+      const {kind, reason, materialIndex, rect} = command, fill = fills.get(command);
+      if (kind === 'barrier') groups += (reason === 'effect-enter') - (reason === 'effect-exit');
+      // In the group of an effect there is nothing under a fill yet.
+      if (fill === undefined || groups > 0 || !isPlain(frame.materials[materialIndex])) continue;
+      const {parts} = fill, covers = isWide(frame, command, parts);
+      if (!covers && !fill.isFar || rect === undefined && parts.some(({cover}) => isTwice(cover))) continue;
+      if (covers) wide.add(command);
+      else count += small.push(command) && parts.length;
+    }
+    return count > FEW ? wide : new Set([...wide, ...small]);
+  }
+  /** A frame in which these fills are two draws each. */
   function part(frame) {
     if (frame === lastWhole) return parted;
     lastWhole = frame;
-    const commands = [], materials = [...frame.materials], geometries = [...frame.geometries];
-    let groups = 0;
+    const commands = [], materials = [...frame.materials], geometries = [...frame.geometries], halves = halvesOf(frame);
     for (const command of frame.commands) {
-      const {kind, reason, materialIndex} = command, fill = fills.get(command);
-      if (kind === 'barrier') groups += (reason === 'effect-enter') - (reason === 'effect-exit');
-      // In the group of an effect there is nothing under a fill yet.
-      if (fill === undefined || groups > 0 || !isPlain(frame.materials[materialIndex]) || !isWide(frame, command, fill)) commands.push(command);
-      else for (const draw of fill.draws ??= drawsOf(command, fill, frame.materials[materialIndex])) {
+      const {materialIndex} = command, fill = fills.get(command);
+      if (!halves.has(command)) commands.push(command);
+      else for (const draw of fill.draws ??= fill.parts.flatMap(part => drawsOf(command, part, frame.materials[materialIndex]))) {
         const at = {materialIndex:materials.push(draw.material) - 1, ...(draw.cover && {geometryIndex:geometries.push(draw.cover) - 1})};
         if (Object.keys(at).some(key => draw.command[key] !== at[key])) draw.command = {...draw.command, ...at};
         commands.push(draw.command);
@@ -199,7 +231,7 @@ export function wingBlend(hasTints) {
         if (opacity * fillAlpha === 0 || opacity * fillAlpha === 1) return;
         const codes = [fillColor >>> 16, fillColor >>> 8 & 255, fillColor & 255].map(code => code / 255);
         next = again(command, undefined, () => ({opacity:opacityInLight((codes[0] + codes[1] + codes[2]) / 3, opacity * fillAlpha), fillAlpha:1}),
-          {codes, opacity:opacity * fillAlpha});
+          [{codes, opacity:opacity * fillAlpha}]);
       } else {
         const {packed, pageIndex} = frame.regions[regionIndex], {source, builtin} = frame.pages[pageIndex];
         if (builtin === 'solid-white') {
@@ -208,11 +240,9 @@ export function wingBlend(hasTints) {
             if (geometries === frame.geometries) geometries = [...geometries];
             geometries[geometryIndex] = mesh;
           }
-          if (opacity * most < 1 && most > 0) {
-            const plain = isGradient ? undefined : fillOf(shape);
-            next = again(command, shape, () => ({opacity:opacity === 1 ? 1 : opacityInLight(main, opacity * most) / opacityInLight(main, most)}),
-              plain && {...plain, opacity:opacity * most});
-          }
+          if (most > 0 && (opacity * most < 1 || mesh !== shape)) next = again(command, shape,
+            () => ({opacity:opacity === 1 ? 1 : opacityInLight(main, opacity * most) / opacityInLight(main, most)}),
+            isGradient ? undefined : fillsOf(shape)?.map(part => ({...part, opacity:opacity * part.opacity})));
         } else if (opacity < 1 && isImageData2D(source)) {
           const {light:[red, green, blue]} = frame.materials[materialIndex];
           next = again(command, source, () => ({opacity:opacityInLight(
