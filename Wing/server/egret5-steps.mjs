@@ -176,7 +176,10 @@ function hold(file, { begin = () => {}, answer, silent, signal }) {
     child.stderr.setEncoding('utf8').on('data', text => (told = (told + text).slice(-2000)));
     child.on('error', error => finish(reject, new Error(`It did not start: ${firstLine(error)}`)));
     child.on('exit', code =>
-      finish(reject, new Error(`It ended by itself (${code}). ${told.trim().split('\n').slice(-3).join(' ')}`.trim()))
+      finish(
+        reject,
+        new Error(`It ended by itself (${code}). ${told.trim().split(/\r?\n/).slice(-3).join(' ')}`.trim())
+      )
     );
     child.on('message', async message => {
       waiting++;
