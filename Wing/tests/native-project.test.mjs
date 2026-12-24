@@ -635,6 +635,9 @@ test('a game whose shaders are all translated says so, and one that may bring it
   // A source with a mistake is told of by the game itself, which reads it again as it starts.
   put('src/look.ts', shader('return colour;'));
   assert.equal(await says('android'), undefined);
+  // The engine throws on such a declaration as the module loads, so the game would not start.
+  put('src/look.ts', shader('return color.bgra;').replace("name: 'look',", "name: 'look',\n  reach: -1,"));
+  await assert.rejects(says('android'), error => /src\/look\.ts:3:\d+ reach/.test(JSON.stringify(error) + error.message));
   put('src/look.ts', shader('return color.bgra;') + "void look.replaceSource({ fragment: 'x' });\n");
   assert.equal(await says('android'), undefined);
 });
