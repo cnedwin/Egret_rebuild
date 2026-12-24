@@ -3,6 +3,7 @@ import type { BoardLayout } from '../data.ts';
 import { edge, edgeOf } from './pen.ts';
 import { density } from './room.ts';
 import { broad } from './widgets.ts';
+import { shaders, wear } from './shader-shelf.ts';
 
 /** What `main.ts` hands in of the engine, so that the counter can be tested without it. */
 interface Tools {readonly Bitmap:typeof Bitmap;readonly Sprite:typeof Sprite}
@@ -138,7 +139,7 @@ export function paintBay(game: PlayGame, layer: Sprite, b: BoardLayout, initial:
   const fine = (g: Graphics) => { g.smoothing = soft; return g; };
   const scene = game.sprite(picture ? undefined : g => drawBay(g, soft, 0), panel);
   scene.alpha = STRENGTH;
-  let flat = false;
+  let flat = false, water: Bitmap | undefined;
   // The picture already has its strength in it. A board that was there before it takes it as soon as it is ready.
   const flatten = () => {
     if (flat || !picture) return;
@@ -148,6 +149,7 @@ export function paintBay(game: PlayGame, layer: Sprite, b: BoardLayout, initial:
     const bay = scene.addChild(new picture.tools.Bitmap(picture.lease));
     bay.x = bay.y = -ROOM;
     bay.scaleX = bay.scaleY = 1 / picture.fine;
+    water = bay;
   };
   flatten();
   // Everything stays below the dishes, prompts and focus outline. Use a
@@ -179,6 +181,8 @@ export function paintBay(game: PlayGame, layer: Sprite, b: BoardLayout, initial:
   let paid=initial, age=1;
   return (dt:number,count:number,calm:boolean)=>{
     flatten();
+    // The glazed water moves under the dishes, slowly enough to be looked past.
+    if(water)wear(water,calm?null:shaders()?.ripple??null,{shore:(242+ROOM)/(TALL+ROOM*2),sway:1.6*picture!.fine,wave:17*picture!.fine,pace:.6,shimmer:.12});
     if(count!==paid){
       age=count>paid&&count<=lights.length?0:1;
       paid=count;

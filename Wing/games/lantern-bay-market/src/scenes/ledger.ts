@@ -6,6 +6,7 @@ import type { MarketData } from '../data.ts';
 import type { GameState } from '../state.ts';
 import { canDeliver, countItem, focusedTicket, renovationOffer, stallFacade, stallRate, type Action } from '../rules.ts';
 import { openPage, pageButton } from './page.ts';
+import { shaders } from './shader-shelf.ts';
 import { art, box, broad, buttonArea, fitPicture, label, plate, star } from './widgets.ts';
 import { buildBill, type AdState } from './bill.ts';
 import { buildCalendar } from './calendar.ts';
@@ -235,7 +236,11 @@ export function buildLedger(game:PlayGame,wing:WingContext,state:GameState,data:
     buttonArea(game,ui,355,204,99,40,t('decorPage'),()=>api.open('decor'));
     tabs(slots.map(({id},i)=>({label:name(data.stalls[id]),choose:()=>api.open('stalls',i)})),index);
     if(!owned) {
-      picture(stallFacade(data,stall.id,1),225,399,155,175);
+      // Not open yet: the stall is still a drawing in the blue of the board.
+      const sketch=game.sprite(undefined,ui),glaze=shaders()?.closed;
+      if(glaze)game.sprite(g=>g.beginFill(0x3d2a1c,.5).drawEllipse(151,470,148,22).endFill(),sketch);
+      art(wing,sketch,stallFacade(data,stall.id,1),225,399,155,175);
+      if(glaze)sketch.filters=[glaze];
       text(name(stall),225,514,25,ink,'center',true);
       text(t('opensAt',{n:stall.minLevel}),225,556,18,sepia,'center');
     } else {

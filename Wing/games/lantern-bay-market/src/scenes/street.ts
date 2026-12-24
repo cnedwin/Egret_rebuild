@@ -7,6 +7,7 @@ import { canDeliver, stallFacade, stallRate } from '../rules.ts';
 import { keeperOffsetX, residentMotion } from '../resident-motion.ts';
 import { plainPen } from './pen.ts';
 import { above, fit, room } from './room.ts';
+import { shaders, wear } from './shader-shelf.ts';
 import { art, box, broad, buttonArea, fitPicture, label, star } from './widgets.ts';
 
 const streetLayers=new WeakMap<PlayGame,{fronts:Sprite;scene:Sprite;decor:Map<string,Sprite>;lookUp:()=>void;fresh:(stall:string)=>void}>();
@@ -41,6 +42,18 @@ export function revealRenovation(game:PlayGame,wing:WingContext,state:GameState,
   if(!game.reducedMotion)game.burst(position.x,y-23,{color:0xf3c573,count:10,size:2,speed:28,life:.48});
   game.tween(plaque).to({y:149},.24,'quadOut').wait(2.8).to({alpha:0},.32,'quadOut')
     .call(()=>{if(!plaque.isDisposed)game.remove(plaque);});
+}
+
+/** A stall opens: the blue-and-white drawing of it takes its colors. Without the shader it fades in. */
+function unveil(game:PlayGame,picture:Sprite) {
+  const glaze=shaders()?.opening;
+  if(!glaze){
+    picture.alpha=.3;game.tween(picture).to({alpha:1},.5,'quadOut');
+    return;
+  }
+  const kiln={get fired(){return glaze.uniforms.fired as number;},set fired(value:number){glaze.uniforms.fired=value;}};
+  kiln.fired=0;picture.filters=[glaze];
+  game.tween(kiln).wait(.35).to({fired:1},1.25,'sineInOut').call(()=>{if(!picture.isDisposed)picture.filters=null;});
 }
 
 export function revealInstall(game:PlayGame,wing:WingContext,state:GameState,data:MarketData,id:string) {
@@ -230,6 +243,8 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
     nightAir.alpha=.38-.25*levelFraction;
     const calm = game.reducedMotion || wing.settings.values.calm;
     aromaAge=calm?2:Math.min(2,aromaAge+dt);
+    // The lamps along the far bank break on the water below them.
+    wear(shore,calm?null:shaders()?.ripple??null,{shore:.64,sway:2,wave:6,shimmer:.8});
     const glow=aromaAge<1.2?Math.sin(Math.PI*Math.sqrt(aromaAge/1.2)):0;
     radiance.visible=glow>0;
     radiance.alpha=glow;
@@ -409,7 +424,7 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
         } else {
           buttonArea(game,locations,position.x,foot-6,124,95,stall[wing.language],()=>tapStall(position.id,index));
           view={picture,grade:owned.grade,item:null};storefronts.set(position.id,view);
-          if(dt>0&&!calm){picture.alpha=.3;game.tween(picture).to({alpha:1},.5,'quadOut');}
+          if(dt>0&&!calm)unveil(game,picture);
         }
       }
       if(owned.item!==view.item){

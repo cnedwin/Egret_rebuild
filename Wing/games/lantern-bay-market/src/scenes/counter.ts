@@ -14,6 +14,7 @@ import { art, box, buttonArea, namedButtonArea, label, plate, GOLD_POINT } from 
 import { displayDish } from './display-dish.ts';
 import { above, below, fit, room, shores, skyBar } from './room.ts';
 import { stamp } from './stamps.ts';
+import { shine } from './shader-shelf.ts';
 import { nextEnergySeconds } from '../rules/clock.ts';
 export { cellCenter } from './board.ts';
 export { GOLD_POINT, STALL_POINT } from './widgets.ts';
@@ -100,6 +101,8 @@ function orderStrip(game:PlayGame,wing:WingContext,root:Sprite,state:GameState,d
     const order=head?data.orders[head.id]:undefined;
     const arriving=head?undefined:state.guests.reduce<Guest|undefined>((first,g)=>
       g.phase==='approaching' && g.queueIndex===0 && (!first||g.endsAt<first.endsAt)?g:first,undefined);
+    // Lantern light runs over the button while the dishes for the ticket are ready.
+    shine(serve,buttonStyle==='serve'&&!game.reducedMotion&&!wing.settings.values.calm,[-40,-18,80,36],{width:10});
     const seconds=arriving?Math.max(1,Math.ceil((arriving.endsAt-state.streetMs)/1000)):0;
     const queued=state.guests.filter(g=>g.phase==='waiting'&&(!order||g.stall===order.stall)).length;
     const status=[inventory,arriving?.visit,seconds,queued,instruction,serveNext,head?0:rate(state,data)].join('|');
@@ -267,7 +270,7 @@ export function buildCounter(game:PlayGame,wing:WingContext,state:GameState,data
     else api.open('food',selected);
   };
   const ribbonHit=namedButtonArea(game,ribbon,280,715,214,51,wing.text('openFood'),ribbonAction);
-  let generatorHighlight:Sprite|undefined, updateGenerator=()=>{};
+  let generatorHighlight:Sprite|undefined, prepFace:Sprite|undefined, updateGenerator=()=>{};
   if(front) {
     const words=wing.text(!wing.autoplay && wing.progress.has('auto')?'counter.resume':'counter.open');
     box(game,dock,225,718,392,56,11,marketTheme.palette.primary);
@@ -285,6 +288,7 @@ export function buildCounter(game:PlayGame,wing:WingContext,state:GameState,data
     let name=prepName();
     const {palette}=marketTheme;
     const prep=box(game,nav,121,752,218,54,11,palette.primary);
+    prepFace=prep;
     let icon=art(wing,nav,gen.slot,43,752,48,46);
     const caption=label(game,nav,name,143,741,18,palette.onPrimary,{bold:true,align:'center'});
     caption.scaleX=Math.min(1,155/Math.max(1,caption.width));
@@ -435,6 +439,7 @@ export function buildCounter(game:PlayGame,wing:WingContext,state:GameState,data
     const needsPrep=guideAction?.type==='generate';
     if(generatorHighlight){
       generatorHighlight.visible=needsPrep;
+      shine(prepFace!,needsPrep&&!game.reducedMotion&&!wing.settings.values.calm,[-109,-27,218,54]);
       if(needsPrep)generatorHighlight.alpha=game.reducedMotion || wing.settings.values.calm ? .86 : .72+Math.sin(game.time*4.8)*.24;
     }
     updateResources(dt);updateStreet(dt);updateGenerator();

@@ -90,6 +90,8 @@
 | `src/scenes/screens.ts` | 注册 `title`、`replace`、`camp`、`roster`、`chart` 和 `end` |
 | `src/scenes/field.ts` | 注册 `field`：固定步长循环、把事件变成声音和动作、绘制、自动试玩的速度 |
 | `src/scenes/swarm.ts` | `makeSwarm` 与 `spriteSheetBatch`：合批绘制的敌群 |
+| `src/shaders/` | 四个着色器：海水、受击、化雾、描边 |
+| `src/scenes/lampShaders.ts` | 在标题页备好着色器，各画面从这里取 |
 | `src/scenes/fieldHud.ts`、`draft.ts`、`rescueView.ts` | 仪表面板、灯具案板、续灯面板 |
 | `src/scenes/evolutionView.ts`、`dischargeTrace.ts`、`starRiver.ts` | 铜印、放电电网、飞星 |
 | `src/scenes/encounterView.ts`、`tideSignals.ts`、`shore.ts`、`weaponEffects.ts` | 精英、危险预兆和钟鲸血槽；入场裂纹、预警、小海图与播报；海床、边缘和地标；弹体、环灯、落点和渔网 |
@@ -381,6 +383,17 @@
 - **进化的铜印自己会发光。** `src/scenes/evolutionView.ts` 的 `seal` 用 `renderEffect.glow` 沿图样的真实轮廓发光，背后的 `dawn` 是一片渐变的暖光。`blur` 是光的宽度（最大 16），`strength` 是亮度。
 - **铺满任何形状的屏幕。** `src/main.ts` 写了 `fit: 'expand'`：960×540 的画面完整显示，长屏手机多看到左右的海面，平板多看到上下的海面；敌人在哪里出现、能走多远都不变，多出来的边上用渐变的雾遮住。加新界面时，背景用 `src/scenes/view.ts` 的 `backdrop` 或 `coverArt` 画到窗口边缘；贴边的读数和按钮放进 `edgeLayer`，它跟着 `game.safe` 避开刘海。战场上要判断一样东西看不看得见，用 `sight.ts` 的 `inSight`，不要拿 960 和 540 去算。
 
+### 自己写的着色器
+
+四个着色器都在 `src/shaders/`，一个文件一个，在 Wing 的着色器窗口里能直接拖滑杆试。`src/scenes/lampShaders.ts` 在标题页就把它们备好；哪台设备不支持，游戏就照原来的样子画，照样能玩。
+
+- **海水在动**（`seaRipple.ts`，材质，穿在 `shore.ts` 的海床图上）：石纹轻轻摆，波光一片一片地亮；`sway` 是摆动的距离，`shimmer` 是波光的强弱，`pace` 是快慢。
+- **受击一闪，仍看得出是谁**（`hitFlash.ts`，材质，`swarm.ts`）：所有近处的敌人共用这一个着色器，每只用自己的 `amount` 决定闪多亮；`lines` 越大，身上的暗线留得越清楚。
+- **倒下的敌人化进雾里**（`mistFade.ts`，材质，`swarm.ts` 的 `fall` 和 `encounterView.ts`）：每个倒下的身影有自己的 `progress` 和 `seed`，所以一起倒下也不会一模一样；`grain` 是雾团大小。同屏最多 26 个，人多时 14 个。
+- **灯火描出一圈边**（`lampRim.ts`，滤镜，`field.ts` 和 `encounterView.ts`）：借火人走进航标的庇护时，金边亮一下再收（`field.ts` 的 `rimSeconds`，现在 1.1 秒），强敌蓄力时描红边，蓄得越满越亮；它看的是整组画面，所以人和灯合成一个轮廓。`width` 是实线宽度，`glow` 是外面的柔光，滤镜要多画一遍，所以只在要紧的那一刻用。
+
+开启「减少动态」后，海水不动，倒下的敌人直接消失，描边不再闪动。
+
 ## 用到的引擎功能
 
 | API | 用途 | 位置 |
@@ -397,6 +410,7 @@
 | `wing.commercial.track`、`wing.commercial.rewardedAd` | 统计、续灯视频 | `session.ts`、`rescueSession.ts`、`scenes/field.ts` |
 | `wing.emitEvent`、`wing.state`、`wing.autoplay` | 事件、逐帧状态、自动试玩 | `scenes/field.ts`、`main.ts`、`session.ts` |
 | `Mesh2D`、`createTexturedGeometry2D`、`createSharedMaterial2D` | 合批绘制敌群、掉落物、裂纹、电网和星河；闪白材质 | `scenes/swarm.ts`、`scenes/dischargeTrace.ts`、`scenes/starRiver.ts`、`scenes/encounterView.ts` |
+| `createShader2D`、`createShaderMaterial2D`、`createShaderFilter2D`、`prepareShaders2D` | 海水、受击、化雾和描边 | `src/shaders/`、`scenes/lampShaders.ts`、`scenes/swarm.ts`、`scenes/shore.ts`、`scenes/encounterView.ts`、`scenes/field.ts` |
 | `game.browser.loadTexture`、`game.browser.textureFromCanvas`、`Bitmap`、`game.image` | 预解码图片、烘焙特效纹理 | 各画面 |
 | `game.browser.pointer`、`game.keys`、`game.pointer`、`game.onTap`、`game.hints` | 不抢点按的摇杆、按键与手柄、点按、按键提示 | `input.ts`、各画面、`scenes/fieldHud.ts` |
 | `game.view`、`game.world`、`game.ui`、`clipRect` | 镜头、世界层与界面层、海床边缘 | `scenes/field.ts`、`scenes/shore.ts` |

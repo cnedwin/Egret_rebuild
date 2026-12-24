@@ -10,6 +10,7 @@ import { buildPrepNote } from './prep-note.ts';
 import { canMergeAt, prepLanding } from '../rules/board.ts';
 import type { Action } from '../rules.ts';
 import { room } from './room.ts';
+import { give, shaders, shine as runLight, wear } from './shader-shelf.ts';
 import { stamp, stampLayer, type Place } from './stamps.ts';
 import { art, broad, namedButtonArea, label, star } from './widgets.ts';
 
@@ -170,15 +171,38 @@ export function buildBoard(game:PlayGame,wing:WingContext,layer:Sprite,state:Gam
     lamp.power=1;
     game.tween(lamp).wait(.25).to({power:0},.6,'quadIn');
   }
+  /** The best dishes, those that call the fireworks, catch the light of the lanterns now and then, each at its own moment. */
+  function gleam(dish:DisplayObject|undefined,i:number) {
+    if(!dish || dish.isDisposed)return;
+    const best=(data.tiers.find(t=>t.tier===data.items[state.board[i]??'']?.tier)?.fireworks??0)>0;
+    const calm=game.reducedMotion||wing.settings.values.calm;
+    runLight(dish,best&&!calm,[-24,-22,48,44],{strength:.5,width:7,period:4.6,delay:i*.83%4.6});
+  }
+  /** A new dish comes out of its steam. Any number of them may do so together. */
+  function steam(dish:DisplayObject|undefined,i:number) {
+    const material=shaders()?.steam;
+    if(!dish || !material)return;
+    wear(dish,material,{progress:0,seed:i%64});
+    const cloud={at:0,get lifted(){return this.at;},set lifted(value:number){
+      this.at=value;
+      if(!dish.isDisposed && dish.material===material)give(dish,{progress:value});
+    }};
+    game.tween(cloud).to({lifted:1},.7,'sineOut').call(()=>{
+      if(dish.isDisposed || dish.material!==material)return;
+      wear(dish,null);
+      if(faces[i]?.dish===dish)gleam(dish,i);
+    });
+  }
   function pulseCell(i:number,made=false) {
     const root=faces[i]?.root;
     if(!root||root.isDisposed||layer.isDisposed||game.reducedMotion||wing.settings.values.calm)return;
+    steam(faces[i]?.dish,i);
     if(made)shine(faces[i]?.dish,data.items[state.board[i]??'']?.tier??1);
     root.scaleX=.77;root.scaleY=.77;
     const pop=feel('mergePop'), seconds=feel('mergeTime');
     game.tween(root).to({scaleX:pop,scaleY:pop},seconds*.44,'quadOut').to({scaleX:1,scaleY:1},seconds*.56,'quadOut');
   }
-  let semanticKey='',noteKey='',free=false;
+  let semanticKey='',noteKey='',free=false,quiet=false,lit=false;
   function markMatches(from:number) {
     // Redraw the jade corners only when the board or the held item changes.
     const p=matches.graphics.clear();
@@ -235,6 +259,10 @@ export function buildBoard(game:PlayGame,wing:WingContext,layer:Sprite,state:Gam
     }
     const calm=game.reducedMotion || wing.settings.values.calm;
     updateGlaze(dt,state.deliveredOrders,calm);
+    if(calm!==quiet || !lit && shaders()){
+      quiet=calm;lit=!!shaders();
+      faces.forEach((face,i)=>gleam(face?.dish,i));
+    }
     if(semanticKey!==inventory) {
       semanticKey=inventory;
       const held=state.board[source];
@@ -286,6 +314,7 @@ export function buildBoard(game:PlayGame,wing:WingContext,layer:Sprite,state:Gam
       }
       wing.tag(root,{id:'dish-'+i,role:'item',label:item[wing.language]});
       faces[i]={root,id,dish:served.get(root)};
+      gleam(faces[i].dish,i);
       if(elapsed>0)pulseCell(i,!!old && data.items[old.id]?.next===id);
     }
     if (matches.visible) matches.alpha=calm ? 1 : .88+.12*Math.cos(elapsed*4);

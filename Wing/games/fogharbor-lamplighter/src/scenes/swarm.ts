@@ -1,10 +1,12 @@
 import { effectTexture } from './effectTexture.ts';
 import { actorArt } from '../actorArt.ts';
-import { createSharedMaterial2D, createTexturedGeometry2D, Mesh2D, type AssetLease, type PlayGame, type Sprite, type SharedMaterial2D, type Texture } from '@egret/2d';
+import { Bitmap, createSharedMaterial2D, createTexturedGeometry2D, Mesh2D, type AssetLease, type PlayGame, type Sprite, type SharedMaterial2D, type Texture } from '@egret/2d';
+import type { ObjectMaterial2D } from '@egret/engine/shader2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { data, type Enemy } from '../data.ts';
 import { inSight, sightOf } from './sight.ts';
 import { originalMoth } from './swarmSkin.ts';
+import { lampShaders } from './lampShaders.ts';
 import type { Run } from '../state.ts';
 import type { BeaconLight } from './beaconView.ts';
 
@@ -38,6 +40,11 @@ export function spriteSheetBatch(game:PlayGame, layer:Sprite, lease:AssetLease<T
   let n=0,renderedCount=0,changed=false,split=false,mesh:Mesh2D|undefined;
   let tinted=0;
   return {
+    /** Draws the batch with a custom shader in place of the light it was made with. */
+    wear(shader:ObjectMaterial2D){
+      if(!mesh || mesh.material===shader)return;
+      mesh.sharedMaterial=null;mesh.material=shader;
+    },
     rebind(next:AssetLease<Texture>){
       if(mesh){mesh.visible=false;mesh.clear();}
       lease=next;
@@ -111,9 +118,13 @@ export function profileSwarm():SwarmProfile {
 export function makeSwarm(game:PlayGame,wing:WingContext,layer:Sprite) {
   const scope=game.scope;
   type Batch=ReturnType<typeof spriteSheetBatch>;
-  type Skin={batch:Batch;flash:Batch;actors:Sprite[];used:number;w:number;h:number;actorHeight:number;
+  type Skin={lease:AssetLease<Texture>;batch:Batch;flash:Batch;actors:Sprite[];used:number;w:number;h:number;actorHeight:number;
     original:boolean;animate:boolean;useActors:boolean};
   const classes=new Map<string,Skin>();
+  // What the mist takes. A body stays here for a moment after its enemy is gone, below everything that still moves.
+  type Body={node:Sprite;kind:string;age:number;y:number};
+  const remains=game.sprite(undefined,layer),bodies:Body[]=[],spare:Body[]=[];
+  let fallen=0;
   const ids=new Map<number,Sprite>();
   const assigned=new WeakMap<Sprite,number>();
   let lastPaint=-100, latestAction=-10;
@@ -172,11 +183,13 @@ export function makeSwarm(game:PlayGame,wing:WingContext,layer:Sprite) {
         }
         const batch=spriteSheetBatch(game,layer,lease,data.rules.foeCap,undefined,false,canSplit);
         const flash=spriteSheetBatch(game,layer,lease,data.rules.foeCap,hitLight,false,canSplit);
-        skin={batch,flash,actors,used:0,w,h,actorHeight:h,original,animate:false,useActors:true};
+        skin={lease,batch,flash,actors,used:0,w,h,actorHeight:h,original,animate:false,useActors:true};
         classes.set(enemy.id,skin);
       }else{
+        clearBodies(enemy.id);
         skin.batch.rebind(lease);
         skin.flash.rebind(lease);
+        skin.lease=lease;
         skin.h=h;
         skin.original=original;
         skin.useActors=true;
@@ -215,7 +228,7 @@ export function makeSwarm(game:PlayGame,wing:WingContext,layer:Sprite) {
     lastPaint=r.time;ids.clear();
     if(profile){profile.visible=0;profile.slots=0;profile.quads=0;profile.submittedQuads=0;}
     const clarity=compact?0:Math.max(0,Math.min(1,(48-r.foes.length)/18));
-    const scale=1+.22*clarity,sea=sightOf(game);
+    const scale=1+.22*clarity,sea=sightOf(game),flash=lampShaders(game)?.flash;
     wakes?.begin();
     for(const c of classes.values()){
       c.animate=c.original && !compact && !game.reducedMotion;
@@ -250,7 +263,10 @@ export function makeSwarm(game:PlayGame,wing:WingContext,layer:Sprite) {
         actor.rotation=kind==='crab'?beat*f.facing*4:-side*tuck*14;
         const fold=1-.13*stroke-.25*tuck;
         actor.scaleX=f.facing*w/c.w*fold;actor.scaleY=h/c.actorHeight;actor.alpha=alpha;
-        actor.sharedMaterial=f.flash>0?hitLight:lamplight[Math.round(warmth*4)];
+        const struck=f.flash>0;
+        actor.sharedMaterial=struck?flash?null:hitLight:lamplight[Math.round(warmth*4)];
+        actor.material=struck&&flash?flash:null;
+        if(struck&&flash)actor.setShaderParameter('amount',.45+.55*Math.min(1,f.flash/data.rules.hitFlash));
         ids.set(f.id,actor);
       }else{
         if(visible)profile!.quads++;
@@ -260,7 +276,7 @@ export function makeSwarm(game:PlayGame,wing:WingContext,layer:Sprite) {
     wakes?.finish();
     for(const c of classes.values()){
       for(let i=c.used;i<c.actors.length;i++)c.actors[i].visible=false;
-      c.batch.finish();c.flash.finish();
+      c.batch.finish();c.flash.finish();if(flash)c.flash.wear(flash);
       if(profile)profile.submittedQuads+=c.batch.submitted+c.flash.submitted;
     }
   }
@@ -268,7 +284,44 @@ export function makeSwarm(game:PlayGame,wing:WingContext,layer:Sprite) {
     const actor=id===undefined?undefined:ids.get(id);
     if(actor && clock-latestAction>=.035){wing.act(actor,action);latestAction=clock;}
   }
-  return {ready,paint,act};
+  function clearBodies(kind:string){
+    for(const list of [bodies,spare])for(let i=list.length-1;i>=0;i--)if(list[i].kind===kind)game.remove(list.splice(i,1)[0].node);
+  }
+  /** Leaves the body of a beaten enemy to the mist. In a crowd the oldest makes room. */
+  function fall(kind:string|undefined,x:number,y:number,facing:number,compact:boolean){
+    const mist=lampShaders(game)?.mist,skin=classes.get(kind??'');
+    if(!mist || !skin || game.reducedMotion || !inSight(sightOf(game),x,y,20))return;
+    if(bodies.length>=(compact?14:26))rest(0);
+    const at=spare.findIndex(b=>b.kind===kind);
+    let body=at<0?undefined:spare.splice(at,1)[0];
+    if(!body){
+      const node=game.sprite(undefined,remains),picture=node.addChild(new Bitmap(skin.lease));
+      picture.scaleX=skin.w/picture.naturalWidth;picture.scaleY=skin.h/picture.naturalHeight;
+      picture.x=-skin.w/2;picture.y=-skin.h/2;
+      body={node,kind:kind!,age:0,y};
+      remains.material=mist;
+    }
+    body.age=0;body.y=y-5;
+    body.node.visible=true;body.node.x=x;body.node.y=body.y;body.node.scaleX=facing<0?-1:1;
+    body.node.setShaderParameter('seed',fallen++%64);
+    body.node.setShaderParameter('progress',0);
+    bodies.push(body);
+  }
+  function rest(i:number){
+    const [body]=bodies.splice(i,1);
+    body.node.visible=false;spare.push(body);
+  }
+  /** `dt` is time on the screen, so that a fast voyage shows its mist as long as a slow one. */
+  function drift(dt:number){
+    for(let i=bodies.length-1;i>=0;i--){
+      const body=bodies[i];
+      body.age+=dt/.46;
+      if(body.age>=1){rest(i);continue;}
+      body.node.y=body.y-7*body.age;
+      body.node.setShaderParameter('progress',body.age);
+    }
+  }
+  return {ready,paint,act,fall,drift};
 }
 const lamplight=[null,...[.25,.5,.75,1].map(k=>createSharedMaterial2D({
   light:[1,1-.11*k,1-.46*k,1],dark:[.38*k,.16*k,.02*k]

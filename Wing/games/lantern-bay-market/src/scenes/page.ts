@@ -5,6 +5,7 @@ import type { GameState } from '../state.ts';
 import { cellCenter, paintBoard } from './board.ts';
 import { plainPen } from './pen.ts';
 import { above, below, canBlur, fit, pageLayer, room, shores } from './room.ts';
+import { shine } from './shader-shelf.ts';
 import { buildStreet } from './street.ts';
 import { marketTheme } from './theme.ts';
 import { art, brass, broad, plate } from './widgets.ts';
@@ -29,6 +30,7 @@ export function pageButton(wing:WingContext,words:string,
       label.color=waits?0x2f2416:gold;
       face.sprite.alpha=1;
       face.sprite.getChildAt(0).visible=!waits;
+      shine(face.sprite,!waits&&!wing.settings.values.calm,[-w/2,-h/2,w,h],{strength:.45,period:4.2});
     };
     face.disable=why=>{disable(why);paint(true);};
     face.enable=()=>{enable();paint(false);};
