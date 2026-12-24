@@ -2184,7 +2184,10 @@ export default function App() {
         if (unmounted) return;
         downloads = downloadWork();
         stageDelivery.current.subscribe();
-        if (connected) void readBuilds();
+        if (connected) {
+          void readBuilds();
+          imports.catchUp();
+        }
         connected = true;
         if (activeIdRef.current) {
           ws.send(JSON.stringify({ event: 'active-project-sync', projectId: activeIdRef.current }));
