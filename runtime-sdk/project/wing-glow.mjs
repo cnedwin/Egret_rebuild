@@ -6,7 +6,7 @@
 // is as strong as the codes are, of which there is more the brighter the ground. So a player gets these two for every
 // glow, each with its part as a tint. The parts are different for the three codes, as the ground is.
 import {createImageData2D, isImageData2D} from '@egret/engine';
-import {dotsOf, groundOf} from './wing-ground.mjs';
+import {dotsOf} from './wing-ground.mjs';
 
 export const toLight = code => code <= .04045 ? code / 12.92 : ((code + .055) / 1.055) ** 2.4;
 export const toCode = light => light <= .0031308 ? 12.92 * light : 1.055 * light ** (1 / 2.4) - .055;
@@ -14,7 +14,7 @@ export const toCode = light => light <= .0031308 ? 12.92 * light : 1.055 * light
 export const lightAdded = (code, ground) => Math.min(1, toLight(ground + code) - toLight(ground));
 
 // What adds light, and how much of its codes a page adds over a ground.
-const ADDS = {'add-accumulate':() => 1, 'add-preserve':() => 1, screen:ground => 1 - ground};
+export const ADDS = {'add-accumulate':() => 1, 'add-preserve':() => 1, screen:ground => 1 - ground};
 // Over a brighter ground a page has hardly more to add. Which ground there is, is told too roughly to add nothing.
 const BRIGHTEST = .75;
 // A larger picture is added as it is, as told in dots.
@@ -131,21 +131,21 @@ export function finer(mesh) {
 }
 
 /**
- * Makes the light that a frame adds look in a player as it does in a page that mixes colours by their codes. `authored`
- * is the frame before anything else was done to it for the same end: it has the ground as a page shows it.
+ * Makes the light that a frame adds look in a player as it does in a page that mixes colours by their codes. `underOf`
+ * tells which ground a page shows under a draw: `{codes}`.
  */
 export function wingGlow() {
   // A command that stays the same from frame to frame is given again, so the encoder keeps what it made of it.
   const made = new WeakMap();
   let last, result, hasRoom = true;
-  function glow(frame, authored) {
+  function glow(frame, underOf) {
     if (frame === last) return result;
     last = result = frame;
     const adds = ({materialIndex}) => materialIndex !== undefined && ADDS[frame.materials[materialIndex].blend] !== undefined;
     const final = hasRoom && frame.outputAlpha === 'opaque' && frame.materials.some(({blend}) => ADDS[blend] !== undefined)
       ? frame.commands.findLastIndex(adds) : -1;
     if (final < 0) return frame;
-    const next = {...frame, commands:[]}, places = new Map(), stage = groundOf(authored, toCode);
+    const next = {...frame, commands:[]}, places = new Map();
     /** Where an entry is in a table of this frame. What was not captured with the frame is put at the end. */
     function place(table, key, entry) {
       if (!places.has(key)) {
@@ -174,7 +174,6 @@ export function wingGlow() {
         next.commands.push(...second, command);
         second = [];
         if (kind === 'barrier') groups += (reason === 'effect-enter') - (reason === 'effect-exit');
-        else if (i < final && material.blend === 'normal') stage.cover(authored.commands[i]);
         return;
       }
       const {samplingDomain, light, dark} = material, region = frame.regions[regionIndex], page = frame.pages[region?.pageIndex];
@@ -185,7 +184,7 @@ export function wingGlow() {
         next.commands.push(command);
         return;
       }
-      const ground = stage.under(command).map(code => Math.min(BRIGHTEST, code));
+      const ground = underOf(command).codes.map(code => Math.min(BRIGHTEST, code));
       const opacities = ground.map((under, channel) => opacity * light[3] * toCode(light[channel]) * part(under));
       if (kind === 'rect') {
         const {fillColor, fillAlpha} = command, code = channel => (fillColor >>> 16 - 8 * channel & 255) / 255 * fillAlpha;
