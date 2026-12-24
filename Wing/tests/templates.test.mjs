@@ -144,6 +144,9 @@ for (const id of FEATURED_TEMPLATE_IDS) {
       [],
       `${id} drew pictures without a slot`
     );
+    // Native players draw a 3D surface that multiplies with ordinary blending, and its light parts cover the scene:
+    // the contact shadows of Echoes Beneath the Ice were white discs in every installed app.
+    assert.doesNotMatch(code, /\bblending\s*[:=]\s*['"]multiply['"]/, `${id} multiplies with a 3D surface`);
     // Nothing of the machine it was made on.
     for (const file of textFiles(dir)) {
       assert.doesNotMatch(fs.readFileSync(path.join(dir, file), 'utf8'), /[A-Z]:[\\/]Users[\\/]|\/home\/\w+\//, file);

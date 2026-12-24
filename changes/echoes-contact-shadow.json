@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "The fighters of Echoes Beneath the Ice stand on shadows in installed apps, no longer on white discs",
+    "body": "In a phone app or PC package made from the Echoes Beneath the Ice template, a white disc lay on the ice under each fighter. The discs were their contact shadows, which multiplied the ice, and native players draw such a surface with ordinary blending. The shadows are now black that fades out. They look the same in a browser as before. A project made from the template before this keeps its own copy: to change it, copy `contactInk` from `src/swordLight.ts` of a new one."
+  },
+  "zh": {
+    "title": "“冰下还声”装成应用后，人物脚下是影子，不再是白圆盘",
+    "body": "用模板“冰下还声”打出的手机应用和 PC 包里，两名角色脚下的冰面上各有一块白圆盘。它们本来是用正片叠底画的脚影，原生播放器会把这种表面按普通混合来画。现在脚影改用逐渐变淡的黑色，在浏览器里和以前一样。以前用这个模板建的工程保留自己的代码，需要修改时，从新建的工程里复制 `src/swordLight.ts` 的 `contactInk`。"
+  }
+}
