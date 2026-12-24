@@ -84,7 +84,7 @@ A file may begin with a save, `export const storage = { key: 'value' }`, and wit
 
 "Not reached yet" in `README.md` names the places in the code that never ran. Add steps until you know the reason for each one that is left. The status is `studied` when the original ran, and `incomplete` when only its sources could be read; "What stops it from running" says why.
 
-Without a browser, `study` still reads all the sources, which takes seconds. The status is `incomplete`, "What stops it from running" names the browser, and `ledger.json` and `skins.json` hold everything. `rewrite` begins the project from that as well, so you can start. Run `study` once more when there is a browser, and give `review` the new folder: the pictures, and what the game draws by itself while it runs, come only from playing it.
+Without a browser, `study` still reads all the sources, in a few seconds, or half a minute for a large game. The status is `incomplete`, "What stops it from running" names the browser, and `ledger.json` and `skins.json` hold everything. `rewrite` begins the project from that as well, so you can start. Run `study` once more when there is a browser, and give `review` the new folder: the pictures, and what the game draws by itself while it runs, come only from playing it.
 
 ## 2. Begin the new project
 

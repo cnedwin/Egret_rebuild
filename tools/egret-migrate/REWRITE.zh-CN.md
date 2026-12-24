@@ -84,7 +84,7 @@ npx egret-migrate study --source ./old-game --out ./study --steps ./steps/start.
 
 `README.zh-CN.md` 的“还没走到的地方”列出代码里从来没有运行到的位置。继续补步骤，直到剩下的每一处你都知道原因。原作跑起来了，状态是 `studied`；只读到了源码，状态是 `incomplete`，“为什么跑不起来”会写明原因。
 
-没有浏览器时，`study` 照样读完全部源码，只要几秒到几十秒。状态是 `incomplete`，“为什么跑不起来”里写的是浏览器（`browser`），`ledger.json` 和 `skins.json` 都是完整的。`rewrite` 也能用这份结果建出工程，可以先动手。等有了浏览器，再运行一次 `study`，把新的目录交给 `review`：画面，以及游戏运行时自己画出来的图，玩过才有。
+没有浏览器时，`study` 照样读完全部源码，只要几秒，大的游戏半分钟左右。状态是 `incomplete`，“为什么跑不起来”里写的是浏览器（`browser`），`ledger.json` 和 `skins.json` 都是完整的。`rewrite` 也能用这份结果建出工程，可以先动手。等有了浏览器，再运行一次 `study`，把新的目录交给 `review`：画面，以及游戏运行时自己画出来的图，玩过才有。
 
 ## 2. 建出新工程
 
