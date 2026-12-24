@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Wing games vibrate, feel how the phone is held and find where it is in their app packages",
+    "body": "`navigator.vibrate`, the events `deviceorientation` and `devicemotion`, and `navigator.geolocation` now work in the Android, iOS and HarmonyOS packages of a Wing game as they do in the browser of a phone. The code of the game stays as it is. The sensors work only while the game listens to them and is seen.\n\nA package asks for the permissions of what the code of its game uses, and for no other. Say in `wing.project.json` what the location is for, with `\"locationPurpose\"`. Without it the package has a general sentence in Chinese and English. An iPad does not vibrate, and a PC package has none of the three. The HarmonyOS part was built and checked on a computer, and not yet on a device.\n\nWeChat and Douyin mini-games have `deviceorientation`, `devicemotion` and `navigator.geolocation` as well. They were checked with simulated platforms, and not yet on a phone.\n\nExport the game again with Wing and the RSDK kit of this release to get them."
+  },
+  "zh": {
+    "title": "Wing 游戏的安装包可以震动、感应手机的方向、读取位置",
+    "body": "Wing 游戏打成 Android、iOS 和鸿蒙安装包后，`navigator.vibrate`、`deviceorientation` 和 `devicemotion` 事件、`navigator.geolocation` 与手机浏览器里一样可用，游戏代码不用改。只有游戏在前台并且监听这些事件时，传感器才工作。\n\n安装包只为游戏代码用到的功能申请权限。位置的用途请在 `wing.project.json` 里用 `\"locationPurpose\"` 写明，不写时用一句通用的中英文说明。iPad 不会震动，PC 版没有这三样。鸿蒙部分已经编译并在电脑上检查过，还没有在真机上核对。\n\n微信和抖音小游戏也能用 `deviceorientation`、`devicemotion` 和 `navigator.geolocation`，已用模拟的平台接口检查过，还没有在手机上核对。\n\n用这一版的 Wing 和 RSDK 套件重新导出游戏即可使用。"
+  }
+}
