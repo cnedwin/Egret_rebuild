@@ -1230,6 +1230,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     let failure = record.failure;
     if (!failure && slot.disposed) failure = glFailure('WEBGL2_LAYER_DISPOSED');
     if (!failure && (this.state !== 'active' || record.native.invalidated)) failure = this.stateError();
+    if (!failure && write.short) failure = glFailure('WEBGL2_OUT_OF_MEMORY');
     if (!failure && this.unsafe) failure = glFailure('WEBGL2_CLOSE_UNSAFE', record.native.cleanupFailure?.cause);
     if (!failure && revision?.owner.outcome !== 'owned') failure = glFailure('WEBGL2_RENDER_FAILED');
     // Publish after the completion proof.
@@ -1840,6 +1841,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     for (const [index, entry] of pagePlan.hits) layout.pageTextures.set(index, entry.resource!);
     for (const [index, entry] of pagePlan.made) layout.pageTextures.set(index, entry.resource!);
     for (const index of pagePlan.missing) layout.pageTextures.set(index, this.readBlankPage(native));
+    if (record.layerWrite) record.layerWrite.short = pagePlan.missing.size > 0;
   }
   private readBlankPage(native: GLNativeSession): Page {
     if (this.blankPage) return this.blankPage;
@@ -2240,6 +2242,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         this.layerBytes += owner.bytes;
         native.reset(width, height);
         native.texture(owner, width, height, true);
+        // Asked here too: a target without storage is no page's fault, and nothing can be drawn into it.
+        native.check();
       } else this.prepareSurface(record);
       this.makePages(record, layout);
       this.substituteRegions(record, p.arena);

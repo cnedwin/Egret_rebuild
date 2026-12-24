@@ -71,7 +71,8 @@ export interface SharedPagePlan2D<R extends object> {
   readonly missing: ReadonlySet<number>;
   /**
    * A page to make beside those the frame draws from, for a Host that learns only after a frame whether the device
-   * had room: the page the device refused before, whole again. The frame draws what stood for it until now.
+   * had room: the page the device refused before, whole again, or at half its size when it was left out. The frame
+   * draws what stood for it until now.
    */
   readonly trial: { readonly index: number; readonly entry: SharedPageEntry2D<R> } | undefined;
   /** Pages not in use that make room. */
@@ -107,7 +108,7 @@ export interface SharedPageResidencyOptions2D<R extends object> {
 }
 /** Each number answers a question of its own; none stands in for another. */
 export interface SharedPageResidencyStatus2D {
-  /** What pages not in use may fill beside those in use, now; the developer's limit when there is one. */
+  /** What pages not in use may fill beside those in use, now: at most the developer's limit when there is one. */
   readonly budgetBytes: number;
   /** What the device was found to hold at most, or undefined while it has refused nothing. */
   readonly ceilingBytes: number | undefined;
@@ -158,6 +159,8 @@ const RETURNS_TO_GROW = 4;
 /** Frames before a page the device refused is tried whole again; each failure doubles them. */
 const RETRY_FRAMES = 120,
   LONGEST_RETRY_FRAMES = 7680;
+/** The longest wait before a ceiling that makes pages come back too soon is raised again. */
+const LONGEST_CEILING_FRAMES = 15360;
 /** A context that is lost within this many frames while it holds much is taken to have run out of memory. */
 const SHORT_GENERATION_FRAMES = 600,
   HEAVY_GENERATION_BYTES = 64 * MiB;
@@ -196,6 +199,10 @@ export class SharedPageResidency2D<R extends object> {
   private newest: Entry<R> | undefined;
   private budget: number;
   private ceiling = Infinity;
+  /** The frame the ceiling may be raised from, how long the next one that proves too high holds, and the last raise. */
+  private raiseAt = 0;
+  private raiseWait = SHORT_GENERATION_FRAMES;
+  private raisedAt = -Infinity;
   private readonly recent = new RecentPeak();
   /** Pages another texture of theirs took the place of, which nothing draws: the next frame to finish gives them. */
   private readonly replaced: Entry<R>[] = [];
@@ -232,10 +239,13 @@ export class SharedPageResidency2D<R extends object> {
     this.detached = options.detached;
   }
 
-  /** What pages may fill while frames draw from `working` bytes. */
+  /** What pages may fill while frames draw from `working` bytes, on a device that has refused nothing. */
+  private wanted(working: number): number {
+    return this.readyLimit ?? Math.max(this.budget, 1.25 * Math.max(this.recent.peak, working));
+  }
+  /** What they may fill on this one. A limit the developer gave does not make a device hold it. */
   private allowance(working: number): number {
-    if (this.readyLimit !== undefined) return this.readyLimit;
-    return Math.min(this.ceiling, Math.max(this.budget, 1.25 * Math.max(this.recent.peak, working)));
+    return Math.min(this.ceiling, this.wanted(working));
   }
   private slot(need: SharedPageNeed2D): Slot<R> {
     let slots = this.slots.get(need.source);
@@ -284,8 +294,12 @@ export class SharedPageResidency2D<R extends object> {
       if (grade !== 'whole' && retried === undefined && this.frame >= this.retryAt && (borrow || !this.answersLater)) {
         retried = slot;
         if (this.answersLater) {
-          trial = { index: need.index, entry: this.entry(slot, need, 'whole') };
-          bytes += need.bytes;
+          // One left out is asked for at half its size first: a device with room for no more would never show it.
+          trial = {
+            index: need.index,
+            entry: this.entry(slot, need, grade === 'none' && need.halfBytes > 0 ? 'half' : 'whole')
+          };
+          bytes += trial.entry.bytes;
         } else {
           grade = 'whole';
           if (held !== undefined) {
@@ -396,6 +410,14 @@ export class SharedPageResidency2D<R extends object> {
     if (++this.soon < RETURNS_TO_GROW) return;
     this.soon = 0;
     this.soonSince = this.frame;
+    if (this.ceiling < this.wanted(0)) {
+      // What a device had no room for once it may have now, and one loss may have had another cause. Pages written
+      // again and again cost more than asking: a refusal lowers the ceiling again, and is waited on twice as long.
+      if (this.frame < this.raiseAt) return;
+      this.ceiling = Math.floor(1.25 * this.ceiling);
+      this.raisedAt = this.frame;
+      return;
+    }
     this.budget = Math.max(this.budget, Math.min(BUDGET_GROWTH_LIMIT, 1.25 * this.budget));
   }
   private pin(entry: Entry<R>): void {
@@ -532,28 +554,40 @@ export class SharedPageResidency2D<R extends object> {
     this.abandon(plan, entry);
   }
   /**
-   * The device ran out of memory somewhere in this frame, and there is no telling which of its pages was too much:
-   * the largest of them are made smaller, or left out, from the next frame on, until a quarter of what the frame
-   * made is saved. Returns whether there was a page to make smaller.
+   * The device ran out of memory somewhere in this frame, and there is no telling what was too much: a page, or a
+   * target or buffer beside the pages, which may all have been held already. A page tried again is taken for it.
+   * Otherwise the largest pages are made smaller from the next frame on, until a quarter of what the frame draws from
+   * is saved, and once none can be smaller the largest are left out. Returns whether there was a page to give up.
    */
   public refuseLargest(input: SharedPagePlan2D<R>): boolean {
     const plan = input as Plan<R>;
-    if (plan.epoch !== this.epoch || plan.made.size === 0) return false;
-    const made = [...plan.made.values()].sort((a, b) => b.bytes - a.bytes);
-    let goal = made.reduce((sum, entry) => sum + entry.bytes, 0) / 4;
-    for (const { slot, grade, bytes, need } of made) {
-      if (goal <= 0) break;
-      this.wasRefused(plan, slot);
-      if (grade === 'whole' && need.halfBytes > 0) {
-        slot.grade = 'half';
-        goal -= bytes - need.halfBytes;
-        continue;
-      }
-      const saved = this.shrinkLargest(plan);
-      if (saved === 0) slot.grade = 'none';
-      goal -= saved || bytes;
+    if (plan.epoch !== this.epoch || plan.hits.size + plan.made.size === 0) return false;
+    if (plan.retried !== undefined) {
+      this.wasRefused(plan, plan.retried);
+      return true;
+    }
+    const drawn = [...plan.hits.values(), ...plan.made.values()].sort((a, b) => b.bytes - a.bytes),
+      goal = drawn.reduce((sum, entry) => sum + entry.bytes, 0) / 4;
+    let saved = 0;
+    for (const entry of drawn) {
+      if (saved >= goal) break;
+      if (entry.grade !== 'whole' || entry.slot.grade !== 'whole' || entry.need.halfBytes === 0) continue;
+      this.giveUp(plan, entry, 'half');
+      saved += entry.bytes - entry.need.halfBytes;
+    }
+    if (saved > 0) return true;
+    for (const entry of drawn) {
+      if (saved >= goal) break;
+      this.giveUp(plan, entry, 'none');
+      saved += entry.bytes;
     }
     return true;
+  }
+  private giveUp(plan: Plan<R>, entry: Entry<R>, grade: 'half' | 'none'): void {
+    entry.slot.grade = grade;
+    this.wasRefused(plan, entry.slot);
+    // Held until the frames that draw it end, and found by no other.
+    if (entry.allocated) this.detach(entry);
   }
   /**
    * Lets the largest page the frame draws whole go when the frame ends, to be made at half its size by the next one.
@@ -612,8 +646,8 @@ export class SharedPageResidency2D<R extends object> {
     }
     slot.held = entry;
     entry.state = 'submitted';
-    if (entry.grade === 'whole' && slot.grade !== 'whole') {
-      slot.grade = 'whole';
+    if (slot.grade === 'none' || (entry.grade === 'whole' && slot.grade !== 'whole')) {
+      slot.grade = entry.grade;
       this.retryWait = RETRY_FRAMES;
       this.retryAt = this.frame + 1;
     }
@@ -680,7 +714,7 @@ export class SharedPageResidency2D<R extends object> {
    */
   public relieve(): SharedPageEntry2D<R>[] {
     this.relievedAt = this.frame;
-    this.ceiling = Math.min(this.ceiling, Math.max(LEAST_CEILING, Math.floor(0.75 * this.allocatedBytes)));
+    this.lowerCeiling();
     const gone = this.takeReady(false);
     this.evictions += gone.length;
     return gone;
@@ -714,9 +748,17 @@ export class SharedPageResidency2D<R extends object> {
    * and one lost soon after it was made, while it held much, is taken to have run out of memory.
    */
   public noteLoss(): void {
-    if (this.frame - this.generationFrame < SHORT_GENERATION_FRAMES && this.allocatedBytes >= HEAVY_GENERATION_BYTES)
-      this.ceiling = Math.min(this.ceiling, Math.max(LEAST_CEILING, Math.floor(0.75 * this.allocatedBytes)));
+    const since = Math.max(this.generationFrame, this.raisedAt);
+    if (this.frame - since < SHORT_GENERATION_FRAMES && this.allocatedBytes >= HEAVY_GENERATION_BYTES)
+      this.lowerCeiling();
     this.generationFrame = this.frame;
+  }
+  private lowerCeiling(): void {
+    // It is told more than once of one shortage: only one that follows a raise makes the next raise wait longer.
+    if (this.raisedAt !== -Infinity) this.raiseWait = Math.min(LONGEST_CEILING_FRAMES, 2 * this.raiseWait);
+    this.raisedAt = -Infinity;
+    this.raiseAt = this.frame + this.raiseWait;
+    this.ceiling = Math.min(this.ceiling, Math.max(LEAST_CEILING, Math.floor(0.75 * this.allocatedBytes)));
   }
   /** Forgets every page. What becomes of the frames begun before changes nothing here. */
   public clear(): void {

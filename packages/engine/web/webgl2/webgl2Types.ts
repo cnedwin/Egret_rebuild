@@ -140,7 +140,10 @@ export interface SharedWebGL2HostStatus {
 /** A layer drawn once and kept on the GPU: update it, or dispose of it. */
 export interface SharedWebGL2Layer2D {
   readonly state: 'empty' | 'ready' | 'stale' | 'disposed';
-  /** Bake a transparent Engine capture. The current revision remains usable until the replacement completes. */
+  /**
+   * Bake a transparent Engine capture. The current revision remains usable until the replacement completes, and stays
+   * when the bake fails, as it does with `WEBGL2_OUT_OF_MEMORY` when the device has no room for one of its pictures.
+   */
   update(frame: SharedRenderFrame2D): Promise<void>;
   dispose(): void;
 }
