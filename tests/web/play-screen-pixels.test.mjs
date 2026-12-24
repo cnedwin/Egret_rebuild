@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // How many pixels the canvas of a game has on pages of several sizes and densities, with `pixelRatio: 'screen'` and
 // without, and that a stage which fills the window leaves no line of the page beside it. Pages and GL ports are the
-// test's own; examples/play/verify-screen-edges.mjs looks at what a browser shows.
+// test's own; examples/play/verify-screen-pixels.mjs looks at what a browser shows.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { play } from '@egret/engine/play';

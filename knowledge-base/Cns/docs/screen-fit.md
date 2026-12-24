@@ -221,6 +221,7 @@ export default async function prepare(player, screen) {
   - 在页面上点击，能点中 `arrange` 摆在安全区里的按钮。
 - 同一浏览器屏幕适配用例另将嵌入的 200 × 100 设计区域缩小再放大，CSS 缩放比依次为 2 → 0.9 → 3。`arrange` 保持按钮为 44 CSS 像素，安全区及设计区域不变，两次实际变化分别通知一次，最后的鼠标点击命中按钮。
 - `tests/web/play-screen-pixels.test.mjs`（SP04 到 SP08）在 Node 里检查铺满窗口的五种模式：九种窗口（含带小数的手机窗口）里，画布都等于所在元素，舞台是整数，四角和中间的指针换算正确；六种像素比下，舞台都盖住画布最后一列和一行的一半以上。
+- `examples/play/verify-screen-pixels.mjs` 在无头 Edge 里看屏幕上的像素，WebGL2 和 WebGPU 都跑，像素比是浏览器自己的 1、1.25、1.5、2.625 和 3.5。模拟出来的像素比会把元素对齐到页面的整数像素，看不出缝。五种铺满的模式各放进五种大小的元素：四条边上都只有舞台，鼠标在角上和中间都落在看到的位置。它还检查文字：画布每单位 0.3 到 7 个像素时，各种文字都显示，长短一致；标签刚建好就由 Promise 给出的文字也会显示。
 - `tests/native/wechat-minigame.test.mjs` 检查适配器把微信的安全区作为页面的 insets 报告，还检查在小游戏里写了 `orientation` 的游戏与没写时显示得一样。
 - `tests/web/browser-game.test.mjs`（BG28 到 BG44）在 Node 里检查 `orientation`，用一个按引擎所写的 CSS 摆放画布的页面替身：
   - 横屏和竖屏游戏配每一种 `fit`，分别转过来显示，以及在鼠标旁放进中间那一块；
