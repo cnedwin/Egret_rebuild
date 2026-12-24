@@ -410,10 +410,18 @@ fn text_density(factor: u32, density: f64) -> f64 {
     ((factor as f64 * density * 4.0).round() / 4.0).clamp(2.0, 3.0)
 }
 
+/// The most pixels of a supersampled stage: those of a 4K window of 3840 by
+/// 2400, doubled in each direction. Up to there the working set of the renderer
+/// has room for the planes of a 3D frame with post effects of its own.
+const SUPERSAMPLED_PIXELS: u64 = 4 * 3840 * 2400;
+
 /// The supersampling factor the device can hold for an output size: the
-/// requested one unless the stage would pass the largest texture.
+/// requested one unless the stage would pass the largest texture, or have
+/// more pixels than the renderer has room for.
 fn stage_factor(requested: u32, output: (u32, u32), limit: u32) -> u32 {
-    if output.0.saturating_mul(requested) <= limit && output.1.saturating_mul(requested) <= limit { requested } else { 1 }
+    let (width, height) = (output.0.saturating_mul(requested), output.1.saturating_mul(requested));
+    let fits = width <= limit && height <= limit && u64::from(width) * u64::from(height) <= SUPERSAMPLED_PIXELS;
+    if fits { requested } else { 1 }
 }
 
 /// Window frames drawn before automatic supersampling starts to sample them,
@@ -2371,5 +2379,19 @@ mod tests {
         assert_eq!(Supersample::Auto.name(), "auto");
         assert_eq!(text_density(Supersample::Auto.factor(), 1.5), 3.0);
         assert_eq!(text_density(1, 1.5), 2.0);
+    }
+
+    #[test]
+    fn a_stage_is_supersampled_while_the_device_and_the_renderer_have_room() {
+        // Windows over the whole of a laptop, and of a 4K display of either shape.
+        for output in [(1, 1), (3456, 2234), (3840, 2160), (3840, 2400), (2160, 3840)] {
+            assert_eq!(stage_factor(2, output, 16384), 2);
+            assert_eq!(stage_factor(1, output, 16384), 1);
+        }
+        // Those of a 5K, a 6K and an 8K display, which are as fine without it, and one past the largest texture.
+        for output in [(5120, 2880), (6016, 3384), (7680, 4320), (8193, 100), (u32::MAX, u32::MAX)] {
+            assert_eq!(stage_factor(2, output, 16384), 1);
+        }
+        assert_eq!(stage_factor(2, (3840, 2160), 4096), 1);
     }
 }

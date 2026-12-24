@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | 脚本引擎 | [`v8`](https://crates.io/crates/v8/158.1.0) 158.1.0，V8 15.8.62.23 | 与 Android 播放器同属 V8 15.8 系列。默认把新生代上限设为 4 MiB，见[内存](#内存)。 |
 | 图形 | [`wgpu`](https://crates.io/crates/wgpu/31.0.1) 31.0.1 | 一套 Rust 渲染器覆盖 D3D12、Vulkan、Metal 和 GL，只用 Cargo 构建。WGSL 着色器逐一移植自 iOS Metal 的项目着色器和 World3D 着色器。 |
-| 窗口与输入 | [`winit`](https://crates.io/crates/winit/0.30.13) 0.30.13 | 三个系统上的窗口、鼠标、键盘、焦点和遮挡事件。 |
+| 窗口与输入 | [`winit`](https://crates.io/crates/winit/0.30.13) 0.30.13 | 三个系统上的窗口、鼠标、键盘、输入法、焦点和遮挡事件。 |
 | 手柄 | [`gilrs`](https://crates.io/crates/gilrs/0.11.2) 0.11.2 | Windows 上用 Windows.Gaming.Input，macOS 上用 IOKit，Linux 上用经 udev 找到的 evdev 设备；场景用读到的手柄响应 `navigator.getGamepads()`。见[键盘、鼠标和手柄](#键盘鼠标和手柄)。 |
 | 声音 | [`cpal`](https://crates.io/crates/cpal/0.18.2) 0.18.2、[`lewton`](https://crates.io/crates/lewton/0.10.2) 0.10.2、[`nanomp3`](https://crates.io/crates/nanomp3/0.2.0) 0.2.0 | 混音器用 `runtime-sdk/native` 里安卓和鸿蒙共用的那一个，经 WASAPI、Core Audio 或 ALSA 在系统默认输出设备上播放；Ogg Vorbis 和 MP3 用纯 Rust 解码。见[声音](#声音)。 |
 | 网络 | [`tokio`](https://crates.io/crates/tokio/1.54.2) 1.54.2、[`hyper`](https://crates.io/crates/hyper/1.13.1) 1.13.1、[`tokio-tungstenite`](https://crates.io/crates/tokio-tungstenite/0.29.0) 0.29.0、[`rustls`](https://crates.io/crates/rustls/0.23.49) 0.23.49 | RSDK 播放器网络，规则与安卓播放器相同，HTTP/1.1 和 WebSocket 在一个后台线程上运行，TLS 按系统信任校验服务器。见[网络](#网络)。 |
@@ -77,6 +77,11 @@ node runtime-sdk/desktop/prepare.mjs --esbuild ./work/desktop-bundler/node_modul
 | `--headless --frames N` | 不开窗口离屏绘制；`--fixed-step` 让游戏时钟每帧恰好前进一个帧间隔，`Date` 从固定纪元起算，`Math.random()` 使用固定种子，相同输入得到逐字节相同的画面。 |
 | `--tap FRAME:X:Y` | 仅离屏模式：在逻辑坐标按下两帧，可重复。 |
 | `--key FRAME:down\|up:CODE` | 仅离屏模式：在指定帧发送一个按键，按 DOM 的 `code` 命名，例如 `ArrowRight`、`Enter` 或 `KeyD`。可重复。 |
+| `--mouse FRAME:move\|down\|up:X:Y[:BUTTON]`、`--mouse FRAME:leave` | 仅离屏模式：在指定帧把鼠标移到舞台上的一点，或在那里按下、松开一个键：`left`（默认）、`middle`、`right`、`back` 或 `forward`；`leave` 让鼠标离开舞台。可重复。 |
+| `--wheel FRAME:X:Y:DX:DY` | 仅离屏模式：在舞台上的一点滚动，`DX` 和 `DY` 是网页会滚动的像素数，向右、向下为正。可重复。 |
+| `--compose FRAME:TEXT`、`--commit FRAME:TEXT` | 仅离屏模式：在指定帧让输入法持有还没上屏的文字（`TEXT` 为空就是放弃），或让文字上屏。可重复。 |
+| `--clipboard TEXT` | 仅离屏模式：开始时剪贴板里的文字。离屏运行有自己的剪贴板，不读写系统的。 |
+| `--resize FRAME:WIDTH:HEIGHT[:PIXELS]` | 仅离屏模式：在指定帧改变窗口的大小，单位是屏幕上的点，`PIXELS` 是每点的像素数。边长为 0 就是最小化的窗口。可重复。 |
 | `--pad FRAME:CONTROL=VALUE` | 仅离屏模式：在指定帧设置脚本手柄（标准布局）的一个控件：按钮（`a`、`b`、`x`、`y`、`l1`、`r1`、`l2`、`r2`、`select`、`start`、`l3`、`r3`、`up`、`down`、`left`、`right`、`home`）取 0 到 1，摇杆轴（`lx`、`ly`、`rx`、`ry`）取 −1 到 1。可重复。 |
 | `--audio-out mix.wav` | 仅离屏模式：把游戏的混音写成 48 kHz、16 位立体声 WAV，每帧写一个帧间隔，相同的输入得到相同的字节；最多保留二十分钟。 |
 | `--screenshot out.png`、`--report out.json` | 回读最后一帧；写出耗时、内存、适配器和失败信息。 |
@@ -91,6 +96,8 @@ node runtime-sdk/desktop/prepare.mjs --esbuild ./work/desktop-bundler/node_modul
 | `--check-fixtures <目录>` | 绘制 `check-wgpu-project.mjs` 写出的共用像素用例。 |
 
 在窗口中，输出始终是窗口的物理像素：960×540 的游戏在两倍密度的显示器上以 1920×1080 像素打开，窗口更大时绘制的像素更多。窗口先隐藏，等游戏给出尺寸、并按那个尺寸提交了第一帧之后再显示，所以窗口只打开一次，一出现就有画面。游戏启动慢时，三秒后也会显示窗口；给出尺寸后迟迟画不出第一帧时，一秒半后显示。离屏时用 `--scale 2` 得到同样的输出。图形、图片和文字都按舞台尺寸光栅化，而不是从逻辑尺寸放大；超采样让舞台在每个方向上都是输出的两倍。
+
+用 `fit` 占满屏幕的 Wing 游戏也占满桌面的窗口。`prepare.mjs` 为它在 `desktop-scene.json` 里写上 `dynamicViewport` 和设计尺寸 `width`、`height`。宿主按这个尺寸打开窗口，显示器放不下时按比例缩小，最多占显示器的 85%。场景从宿主得知窗口有多少点、多少像素；窗口改变大小、进入全屏或移到缩放比例不同的显示器时，在下一帧之前重新得知。窗口最小化时没有大小，游戏保持原来的舞台。写了 `orientation` 的游戏在另一种形状的窗口里保持自己的形状，放在中间，两边填它的背景颜色；网页在用鼠标时也是这样。其他游戏保持设计尺寸，四周是黑边；为更早的宿主准备的场景也是。
 
 ## 打包给玩家
 
@@ -209,7 +216,7 @@ steamcmd +login <账号> +run_app_build "$PWD/work/kite-steam/scripts/app_build_
 
 游戏文字按这个舞台光栅化。原生图集标签和 Play 文字使用游戏启动前确定的一个密度：不超采样时为每逻辑像素两个光栅像素，与其他原生平台相同；超采样时取启动时舞台的密度，按四分之一取整，并限定在 2 到 3 之间。标签图集的字节预算按密度的平方放大，所以能容纳的标签数与密度 2 时相同；一段文字的高度上限从 256 光栅像素提高到 512。窗口和 GPU 先于游戏脚本启动，所以密度跟随显示器：在两倍密度的显示器上，窗口以密度 3 开始。窗口之后再变大时沿用开始时的密度；界面组件的段落仍使用其样式给出的密度。
 
-`desktop-scene.json` 里的 `"supersample"` 可以是 `"auto"`（默认）、`1` 或 `2`；`--supersample` 只对本次运行设置它。自动超采样从 2 开始。在窗口中，它先放过 60 帧，跳过启动时的上传和第一次改变窗口大小，再采样 90 帧。如果帧间隔的中位数超过场景帧率或显示器刷新率所允许间隔的 1.2 倍，而脚本和命令录制所花的时间不到该间隔的一半，说明拖慢帧的是 GPU 或呈现：宿主在本次运行余下的时间里退回 1，并在下一帧之前重建舞台；文字沿用开始时的密度。被脚本拖慢的帧保留原来的舞台，因为缩小舞台帮不了它们。离屏运行保持开始时的倍数，所以相同输入仍然得到相同画面。舞台会超过设备最大纹理时，退回 1。运行报告给出 `supersampleMode`、`supersample`、`output`、`textDensity` 和 `stageBytes`（舞台与缩小图像的字节数），在窗口中退回后还给出 `supersampleFallback`；后期链另行报告自己的字节数。在桌面宿主里，共用的帧解码器每帧最多接纳 1 GiB 的渲染目标，而不是手机平台的 64 MiB，因为超采样的舞台及其效果平面都大了四倍；渲染器仍只分配一帧实际用到的平面。按原来的上限，《雾港借火人》在 `--scale 3` 下 5760×3240 的舞台会被拒绝。
+`desktop-scene.json` 里的 `"supersample"` 可以是 `"auto"`（默认）、`1` 或 `2`；`--supersample` 只对本次运行设置它。自动超采样从 2 开始。在窗口中，它先放过 60 帧，跳过启动时的上传和第一次改变窗口大小，再采样 90 帧。如果帧间隔的中位数超过场景帧率或显示器刷新率所允许间隔的 1.2 倍，而脚本和命令录制所花的时间不到该间隔的一半，说明拖慢帧的是 GPU 或呈现：宿主在本次运行余下的时间里退回 1，并在下一帧之前重建舞台；文字沿用开始时的密度。被脚本拖慢的帧保留原来的舞台，因为缩小舞台帮不了它们。离屏运行保持开始时的倍数，所以相同输入仍然得到相同画面。舞台会超过设备最大纹理，或总像素数会超过 7680×4800 时，退回 1，所以占满 5K 或更大显示器的窗口不做超采样。运行报告给出 `supersampleMode`、`supersample`、`output`、`textDensity` 和 `stageBytes`（舞台与缩小图像的字节数），在窗口中退回后还给出 `supersampleFallback`；后期链另行报告自己的字节数。在桌面宿主里，共用的帧解码器每帧最多接纳 1 GiB 的渲染目标，而不是手机平台的 64 MiB，因为超采样的舞台及其效果平面都大了四倍；渲染器仍只分配一帧实际用到的平面。按原来的上限，《雾港借火人》在 `--scale 3` 下 5760×3240 的舞台会被拒绝。
 
 另有两个报告字段用于排查画面问题。在窗口中，`stalls` 列出前 16 个比上一帧晚开始 100 毫秒以上的帧，并给出上一帧在脚本、录制、等待窗口图像、提交和呈现上各花了多少毫秒，两帧之间相隔多久，以及其中用在脚本任务上的时间。离屏运行也列出这些帧，给出上一帧在脚本、解码、后期链、提交和等待 GPU 上各花了多少毫秒，以及间隔中用在定时器和资源回调（`pumpMs`）和输入处理（`inputMs`）上的时间。离屏运行时，`inputDigest` 和 `inputBytes` 按顺序对渲染器收到的每次页上传、页释放和帧数据包做摘要。同一构建的两次运行摘要相同，说明输入相同；如果画面仍然不同，就是 GPU 把相同的输入画得不同。摘要在不同构建之间会变。自动超采样和这两个字段在 Mac 上的检查记录见 [`desktop-host-auto-supersample-macos-20261221.json`](../../verification/devices/desktop-host-auto-supersample-macos-20261221.json)。
 
@@ -243,15 +250,23 @@ Windows 开发机配有 Intel Core Ultra 9 275HX、NVIDIA GeForce RTX 5090 Lapto
 
 PC 玩家用键盘和鼠标，桌面场景会把这一点告诉 Wing 会话。会话于是把指针事件报为 `mouse` 而不是 `touch`，Play 的操作提示也一开始就用键盘的说法：`fogharbor-lamplighter` 第一波显示用 WASD 和方向键走位，手机上则显示拖动左半屏。宿主把每个按键按 DOM 的写法（`code`、`key`、`repeat` 和四个修饰键）发给 Play 监听的界面。原生视图和键盘焦点目标先收到按键；自带按键处理的游戏收到它们没有接收的按键，以及所有抬起。窗口失去焦点或被遮挡时，按住的键会被松开；重新获得焦点时 winit 补发的按下会被忽略。在这次修改之前，宿主只把按键交给原生视图，所以没有一个按键能到达 Wing 模板游戏。
 
-Wing 游戏的输入框打开时，键盘直接向它打字，按键不会到达游戏。宿主没有为此提供文字编辑器，光标和选区由输入框画在舞台上。方向键、Home 和 End、按住 Shift 选取、Backspace、Delete、点击和拖动都与网页的文本框相同。输入法的文字和剪贴板还不会传给游戏。
+Wing 游戏的输入框打开时，键盘直接向它打字，按键不会到达游戏。宿主没有为此提供文字编辑器，光标和选区由输入框画在舞台上。方向键、Home 和 End、按住 Shift 选取、Backspace、Delete、点击和拖动都与网页的文本框相同。
+
+输入框打开期间，系统的输入法是启用的，其他时候关闭。还没上屏的文字显示在输入框里，下面有一条线，候选窗跟着光标。输入法持有文字时，方向键、回车和 Escape 由它使用。Command（macOS）或 Ctrl（其他系统）加 C、X、V、A 复制、剪切、粘贴和全选；Ctrl+Insert、Shift+Insert 和 Shift+Delete 在 Windows 和 Linux 上也有效。粘贴的换行在单行输入框里变成空格。密码框显示圆点，不启用输入法，也不能复制和剪切。
+
+宿主只读写剪贴板里的纯文字，每次最多读 1 MiB。Linux 上用的是 X 服务器的剪贴板：它不保存文字，要用时才向复制的程序索取，所以游戏退出后，从游戏里复制的文字就没有了，除非剪贴板管理器留了一份。在 Wayland 桌面上，能不能与其他程序互相粘贴由桌面环境决定；没有 X 服务器时，只能在游戏内部复制粘贴。
+
+鼠标在舞台上的移动、五个键、滚轮和触控板双指滚动都传给游戏，按键编号与网页相同，光标的形状取画布或页面的 `style.cursor`。画布上没有 `click` 和 `contextmenu` 事件，右键请看 `pointerdown` 的 `button`。滚轮转一格，在 macOS 上滚动 40 像素，在 Linux 上滚动 120 像素，在 Windows 上按系统设置的行数滚动，每行 100/3 像素；触控板滚动系统给出的像素数。按住 Shift 时，只有一个方向的滚轮改为横向滚动。这几个数值是按 Chromium 的做法写的，没有与浏览器逐一对比。
 
 手柄由 gilrs 读取。宿主最多读取八个手柄，按网页 Gamepad API 的标准布局（17 个按钮、四个轴，y 轴向下）交给场景，场景用它们响应 `navigator.getGamepads()`。没有已知映射的手柄以空的 `mapping` 传入，Play 不会使用它。手柄状态改变时宿主才发送；窗口没有焦点时发送静止状态。gilrs 无法打开时，游戏照常运行，只是没有手柄，运行报告会给出原因。
 
-`--key` 和 `--pad` 在离屏运行中用脚本发送按键和手柄。运行报告统计发送的按键和被监听者接收的按键（`keys`），并给出手柄的读取方式、错误、同时出现的最多手柄数和发送次数（`gamepads`）。
+`--key`、`--mouse`、`--wheel`、`--compose`、`--commit` 和 `--pad` 在离屏运行中用脚本发送按键、鼠标、输入法和手柄。运行报告统计发送的按键和被监听者接收的按键（`keys`），鼠标、滚轮和输入法也是这样（`mouse`、`wheel`、`typing`），给出最后的光标形状（`cursor`）、输入框里光标的位置（`textField`）、剪贴板的读写次数（`clipboard`）、窗口的像素数（`window`）、舞台在窗口里的位置（`place`）和场景得知的大小（`viewport`），并给出手柄的读取方式、错误、同时出现的最多手柄数和发送次数（`gamepads`）。
 
 2026-12-21 在开发用 Mac 上：在《雾港借火人》标题画面按住右方向键会开始第一波。按 Enter、按脚本手柄的 A 键、用鼠标点击“出航”也都会开始；提示用按键的说法，按手柄 A 键之后则改为摇杆和十字键的说法。按住 D 键 60 帧和把左摇杆向右推 60 帧，借火人移动得一样，画面逐字节相同。在《潮光显影》中，Enter 和手柄 A 键画出的画面与点击焦点按钮相同。Mac 上的窗口打开 gilrs 没有出错。目前还没有在任何系统上用实体手柄试过。记录见 [`desktop-host-keys-pads-20261221.json`](../../verification/devices/desktop-host-keys-pads-20261221.json)。
 
 2026-12-21 在一台配 RTX 5090 的 Windows 开发机上，真实按键和投递的窗口消息在 D3D12、Vulkan 和经 ANGLE 的 GL 上的《雾港借火人》窗口里效果相同。右方向键或 Enter 开始第一波，提示显示 WASD 和方向键；D、W、A 和方向键能移动借火人，松开就停。点击开始按钮也能开始，提示仍是键盘的说法。按住 A 时窗口失去焦点，借火人停下，焦点回来后也停在原地。离屏按键检查在 D3D12 上通过。当时没有连接手柄。记录见 [`desktop-host-keys-mouse-windows-20261221.json`](../../verification/devices/desktop-host-keys-mouse-windows-20261221.json)。
+
+2026-12-24 在开发用 Mac 上，用两款有皮肤界面的 Wing 游戏离屏核对了 0.2.0 版：悬停和右键、用滚轮滚动列表、在输入框里组字和上屏、复制和粘贴、密码框、改变窗口大小和缩放比例，以及最小化；一款 3D 游戏也随窗口改变了大小。左、右、中三个键和滚轮的事件与无头 Edge 里的同一个页面逐条相同。这些都没有在真实的窗口里试过。Windows 的剪贴板和滚轮设置只对着系统接口的类型核对过，没有运行；Linux 的剪贴板在一个为测试写的小型 X 服务器上读写过文字，没有在真实的桌面上试过。
 
 ## 声音
 
@@ -424,7 +439,7 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 
 ## 依赖
 
-宿主有 28 个直接依赖和 393 个传递依赖，全平台解析共 421 个外部包，全部来自 crates.io；测试还直接用 `ring` 签发自己的证书。锁文件 SHA-256 为 `3bef6c804116695b0a41ab73cfcee7f445dbf8fe1b00946ed81841a988feeacf`。
+宿主有 32 个直接依赖和 389 个传递依赖，全平台解析共 421 个外部包，全部来自 crates.io；测试还直接用 `ring` 签发自己的证书。锁文件 SHA-256 为 `22c901ff139b036a04965d692d31746e1dcc01f3cc46b4441a23157e0905be47`。
 
 | Crate | 版本 | 声明的许可证 | 上游 |
 | --- | --- | --- | --- |
@@ -445,6 +460,10 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 | pollster | 0.4.0 | Apache-2.0/MIT | [zesterer/pollster](https://github.com/zesterer/pollster) |
 | libc | 0.2.192 | MIT OR Apache-2.0 | [rust-lang/libc](https://github.com/rust-lang/libc) |
 | windows | 0.62.2，仅 Windows，原本已经经 wgpu 引入 | MIT OR Apache-2.0 | [microsoft/windows-rs](https://github.com/microsoft/windows-rs) |
+| objc2 | 0.5.3，仅 macOS，原本已经经 winit 引入 | MIT | [madsmtm/objc2](https://github.com/madsmtm/objc2) |
+| objc2-app-kit | 0.2.2，仅 macOS，原本已经经 winit 引入 | MIT | [madsmtm/objc2](https://github.com/madsmtm/objc2) |
+| objc2-foundation | 0.2.2，仅 macOS，原本已经经 winit 引入 | MIT | [madsmtm/objc2](https://github.com/madsmtm/objc2) |
+| x11rb | 0.13.2，仅 Linux，原本已经经 winit 引入 | MIT OR Apache-2.0 | [psychon/x11rb](https://github.com/psychon/x11rb) |
 | tokio | 1.54.2 | MIT | [tokio-rs/tokio](https://github.com/tokio-rs/tokio) |
 | hyper | 1.13.1 | MIT | [hyperium/hyper](https://github.com/hyperium/hyper) |
 | hyper-util | 0.1.22 | MIT | [hyperium/hyper-util](https://github.com/hyperium/hyper-util) |
@@ -457,7 +476,7 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 | tokio-rustls | 0.26.6 | MIT OR Apache-2.0 | [rustls/tokio-rustls](https://github.com/rustls/tokio-rustls) |
 | rustls-platform-verifier | 0.7.1 | MIT OR Apache-2.0 | [rustls/rustls-platform-verifier](https://github.com/rustls/rustls-platform-verifier) |
 
-传递依赖声明的许可证：`MIT OR Apache-2.0` 183 个、`MIT` 75 个、`Apache-2.0 OR MIT` 20 个、`Unicode-3.0` 20 个、`MIT/Apache-2.0` 17 个、`Zlib OR Apache-2.0 OR MIT` 14 个、`Apache-2.0` 12 个、`Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` 7 个、`BSD-3-Clause` 5 个、`ISC` 5 个、`MIT OR Apache-2.0 OR Zlib` 5 个、`Apache-2.0/MIT` 4 个、`Unlicense OR MIT` 3 个、`Zlib` 3 个，另有 15 种表达式各不超过 2 个。每一种都提供宽松许可的选项；其中三种另可选 GPL-2.0-only 或 LGPL-2.1-or-later。V8 静态库还带入 V8（BSD-3-Clause）以及另外 17 个项目的代码，其中有 ICU、Abseil 和 libc++。声音另外带入 lewton 读取 Ogg 页所用的 `ogg`（BSD-3-Clause）；在 Linux 上，cpal 经 `alsa-sys` 链接系统的 ALSA 库，所以在 Linux 上构建需要 `libasound2-dev`。TLS 带入 `ring`（`Apache-2.0 AND ISC`，它的三个许可文件分别涵盖自身代码和取自 BoringSSL 的代码）、`rustls-webpki` 和 `untrusted`（ISC）以及 `subtle`（BSD-3-Clause）；只在安卓上，平台校验器才会用到 `webpki-root-certs`，即以 CDLA-Permissive-2.0 许可的 Mozilla 根证书列表。分发游戏时必须附上对应的许可声明：`notices.mjs` 汇总它们，连同 V8 静态库的许可文本，`package.mjs` 把它们放进包里，见[打包给玩家](#打包给玩家)。
+传递依赖声明的许可证：`MIT OR Apache-2.0` 182 个、`MIT` 72 个、`Apache-2.0 OR MIT` 20 个、`Unicode-3.0` 20 个、`MIT/Apache-2.0` 17 个、`Zlib OR Apache-2.0 OR MIT` 14 个、`Apache-2.0` 12 个、`Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` 7 个、`BSD-3-Clause` 5 个、`ISC` 5 个、`MIT OR Apache-2.0 OR Zlib` 5 个、`Apache-2.0/MIT` 4 个、`Unlicense OR MIT` 3 个、`Zlib` 3 个，另有 15 种表达式各不超过 2 个。每一种都提供宽松许可的选项；其中三种另可选 GPL-2.0-only 或 LGPL-2.1-or-later。V8 静态库还带入 V8（BSD-3-Clause）以及另外 17 个项目的代码，其中有 ICU、Abseil 和 libc++。声音另外带入 lewton 读取 Ogg 页所用的 `ogg`（BSD-3-Clause）；在 Linux 上，cpal 经 `alsa-sys` 链接系统的 ALSA 库，所以在 Linux 上构建需要 `libasound2-dev`。TLS 带入 `ring`（`Apache-2.0 AND ISC`，它的三个许可文件分别涵盖自身代码和取自 BoringSSL 的代码）、`rustls-webpki` 和 `untrusted`（ISC）以及 `subtle`（BSD-3-Clause）；只在安卓上，平台校验器才会用到 `webpki-root-certs`，即以 CDLA-Permissive-2.0 许可的 Mozilla 根证书列表。分发游戏时必须附上对应的许可声明：`notices.mjs` 汇总它们，连同 V8 静态库的许可文本，`package.mjs` 把它们放进包里，见[打包给玩家](#打包给玩家)。
 
 ## 尚未完成
 
@@ -465,7 +484,8 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 - PC 画质档的其余部分：World3D 内部的多重采样、高分辨率素材、每个 Wing 模板自己的后期效果，以及窗口在启动后改变时让文字跟随新的密度。自动超采样只在一次强制触发的本地检查中退回过；真正太慢的 GPU 还没有在窗口中验证。
 - World3D 在 Linux 上运行，以及与浏览器对比（对比页面目前拒绝 World3D 游戏）。管线库还没有在清空显卡驱动缓存后做过开与关的对比。2D 游戏也会建这 83 条 World3D 管线，在 Windows 上用 FXC 时会让四个线程忙一秒左右：场景可以告诉宿主它画不画 3D 世界。模板仍在点击开始的那一帧搭建关卡。
 - Windows 兼容档在显卡只有 Direct3D 11 驱动的机器上的表现，以及 macOS 和 Linux 上启动失败时的对话框；编码 HUD 和保留图层 HUD。
-- 在任何系统上用实体手柄测试，两台开发机都没有手柄。震动、鼠标右键和中键、悬停、滚轮、输入法的文字和剪贴板还没有传给游戏。游戏也收不到窗口的尺寸，所以想占满窗口的游戏仍保持设计时的形状，两侧留黑边。
+- 在任何系统上用实体手柄测试，两台开发机都没有手柄。震动还没有传给游戏。
+- 在真实的窗口里使用鼠标、滚轮、触控板、输入法和剪贴板，以及拖动窗口边缘、全屏和换显示器，在每个系统上都还没有试过。输入框里还没有双击选词、按住 Shift 点选、右键菜单和撤销，也收不到 Windows 触摸键盘和表情面板的文字。
 - 确定游戏附带的 ANGLE 和 DXC 版本及其许可声明，以及 Wing 如何提供它们。目前打包时从命令行或 `EGRET_DESKTOP_DXC_DIR`、`EGRET_DESKTOP_ANGLE_DIR` 指定的目录取用；计划与宿主本身一样，在项目第一次需要时下载，各项目共用。新版本放在旧版本旁边，不替换旧版本：每个项目锁定所用的版本，开发者同意后才换到新版本，这样已发布游戏的补丁仍用相同的组件构建。导出游戏时把锁定的版本复制进游戏目录。
 - 与 Dawn、以及向引擎暴露 WebGPU 接口的宿主做实测对比；本原型选择了 wgpu 和帧数据包路线，理由见上文。
 - 在三个系统上实际收听，Windows 和 Linux 设备上的声音，M4A 和 AAC 文件，以及选用系统默认以外的输出设备。

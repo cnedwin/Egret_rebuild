@@ -171,6 +171,9 @@ export function createNativeAtlasLabels({engine,scope,raster,pixelRatio=2,sampli
     try{prepared=await cache.acquire(words,{signal:row.owner.signal});}
     catch(error) {
       if(error?.code!=='TEXT_CACHE_BUDGET'||!current(row,revision))throw error;
+      // The cache lets old rasters go by their number, not by their size, so a few large texts would fill it for good.
+      // Each label has its own pixels, so no words on the stage need the cache.
+      cache.invalidate();
       await cache.whenIdle();prepared=await cache.acquire(words,{signal:row.owner.signal});
     }
     try {

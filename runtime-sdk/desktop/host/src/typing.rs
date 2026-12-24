@@ -42,6 +42,8 @@ pub enum Told {
 #[derive(Default)]
 pub struct Method {
     id: Option<i32>,
+    /// It has begun to type in this field.
+    begun: bool,
     holds: bool,
     /// The words held are gone. What comes next may be others in their place.
     let_go: bool,
@@ -66,15 +68,18 @@ impl Method {
     /// whether they were given up instead.
     pub fn hear(&mut self, event: Ime) -> Option<Told> {
         match event {
-            Ime::Enabled => return None,
+            Ime::Enabled => self.begun = true,
             Ime::Disabled => self.let_go = self.holds,
             Ime::Preedit(text, _) if text.is_empty() => self.let_go = self.holds,
             Ime::Preedit(text, about) => {
                 let (from, to) = about.unwrap_or((text.len(), text.len()));
-                (self.holds, self.let_go) = (true, false);
+                (self.begun, self.holds, self.let_go) = (true, true, false);
                 let (from, to) = (units(&text, from), units(&text, to));
                 return Some(Told::Held(text, from, to));
             }
+            // As it is switched off, the method of Windows types what it held
+            // for the field before. The scene has had those words.
+            Ime::Commit(_) if !self.begun => {}
             Ime::Commit(text) => {
                 (self.holds, self.let_go) = (false, false);
                 return Some(Told::Typed(text));
@@ -122,7 +127,7 @@ pub fn parse_step(value: &str, types: bool) -> Option<(u32, Vec<Ime>)> {
     let let_go = Ime::Preedit(String::new(), None);
     let events = match (types, text.is_empty()) {
         (true, true) => return None,
-        (true, false) => vec![let_go, Ime::Commit(text.into())],
+        (true, false) => vec![Ime::Enabled, let_go, Ime::Commit(text.into())],
         (false, true) => vec![let_go],
         (false, false) => vec![Ime::Preedit(text.into(), Some((text.len(), text.len())))],
     };
@@ -261,6 +266,20 @@ mod tests {
     }
 
     #[test]
+    fn words_held_for_the_field_before_are_not_typed_in_another() {
+        let mut method = method();
+        method.hear(Ime::Enabled);
+        method.hear(Ime::Preedit("ni".into(), None));
+        assert!(method.follow(Some(2)));
+        for late in [Ime::Preedit(String::new(), None), Ime::Commit("ni".into()), Ime::Disabled] {
+            assert_eq!((method.hear(late), method.settle()), (None, None));
+        }
+        // Wide punctuation is typed without being held first.
+        method.hear(Ime::Enabled);
+        assert_eq!(method.hear(Ime::Commit("，".into())), Some(Told::Typed("，".into())));
+    }
+
+    #[test]
     fn the_caret_is_told_in_pixels_of_the_window() {
         let field = Field { id: 1, x: 210.0, y: 486.0, width: 1.0, height: 26.0 };
         let stage = Place { x: 100.0, y: 0.0, width: 360.0, height: 640.0 };
@@ -272,7 +291,8 @@ mod tests {
     fn a_step_of_a_run_names_a_frame_and_words() {
         assert_eq!(parse_step("12:ni:hao", false), Some((12, vec![Ime::Preedit("ni:hao".into(), Some((6, 6)))])));
         assert_eq!(parse_step("12:", false), Some((12, vec![Ime::Preedit(String::new(), None)])));
-        assert_eq!(parse_step("12:你", true), Some((12, vec![Ime::Preedit(String::new(), None), Ime::Commit("你".into())])));
+        assert_eq!(parse_step("12:你", true),
+            Some((12, vec![Ime::Enabled, Ime::Preedit(String::new(), None), Ime::Commit("你".into())])));
         assert_eq!(parse_step("12:", true), None);
         assert_eq!(parse_step("12", false), None);
         assert_eq!(parse_step("x:ni", false), None);

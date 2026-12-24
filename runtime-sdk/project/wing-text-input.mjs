@@ -14,6 +14,8 @@ const BLINK = 500;
 // Words wider than this are drawn in part: only so much of them is seen, and one drawing can only be so wide.
 const WIDEST = 1200;
 const SELECTION = 0x3390ff;
+// What no label of the engine takes: control characters, those that turn the direction of a text, and half a pair of surrogates.
+const UNDRAWN = /[\0-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069\ud800-\udfff]/gu;
 
 const fault = code => new EgretError('BROWSER_TEXT_INPUT_' + code);
 function scalar(value, minimum, maximum, code) {
@@ -191,7 +193,8 @@ function drawField(request, {stage, scope, createAtlasLabel, measureText, charac
     drawn = {};
     Object.assign(root, {x, y});
     root.clipRect = {x:0, y:0, width:wide, height:tall};
-    shown = password ? '\u2022'.repeat(count(value)) : value;
+    // The others of a line are seen beside them, as in a page.
+    shown = password ? '\u2022'.repeat(count(value)) : value.replace(UNDRAWN, mark => multiline && mark === '\n' ? mark : ' ');
     // Dots stand for characters, so their places are counted, not taken over.
     const seat = at => at === undefined ? undefined : password ? count(value.slice(0, at)) : at;
     lines = plan(shown);

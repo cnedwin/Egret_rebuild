@@ -46,8 +46,9 @@ const FILLS = ['expand', 'fixedWidth', 'fixedHeight', 'fixedNarrow', 'fixedWide'
 
 // A single logical surface. Client coordinates have already been projected into
 // the stage by the native player, including the platform's safe-area fit.
-// A host's pointer is a finger unless it says the player has a mouse.
-function inputSurface(width, height, ports, pointer = 'touch') {
+// A host's pointer is a finger unless it says the player has a mouse. As in a
+// page, an error of a listener is told to `report` and stops nothing else.
+function inputSurface(width, height, ports, report, pointer = 'touch') {
   const listeners = new Map(), contacts = new Map();
   let primary, resting;
   function removeEventListener(type, callback) {
@@ -67,8 +68,10 @@ function inputSurface(width, height, ports, pointer = 'touch') {
       if (event.stopped === 'now') break;
       if (listeners.get(type)?.get(callback) !== record) continue;
       if (record.once) removeEventListener(type, callback);
-      if (typeof callback === 'function') callback.call(surface, event);
-      else callback.handleEvent(event);
+      try {
+        if (typeof callback === 'function') callback.call(surface, event);
+        else callback.handleEvent(event);
+      } catch (error) { report(error); }
     }
     if (!event.stopped) ports.events?.emit(type,event);
     return event;
@@ -219,7 +222,7 @@ async function run(host, services, {width,height,mode,background = 0,language,st
   // A desktop host has a keyboard and a mouse: keys reach Play, a click is a
   // mouse's, and hints start in the keyboard's words.
   const desk = host.keyboardAndMouse === true;
-  const inputs = inputSurface(width,height,hostPorts,desk ? 'mouse' : 'touch');
+  const inputs = inputSurface(width,height,hostPorts,report,desk ? 'mouse' : 'touch');
   const {surface,input,hover:hovered,wheel,key,pause,resume,resizeSurface,resized,dispose} = inputs;
   hostPorts.canvas = surface;
   const pump = framePump(hostPorts), page = pageFrames(report);
@@ -285,12 +288,17 @@ async function run(host, services, {width,height,mode,background = 0,language,st
           Math.min(Math.ceil(scale*box.pixelRatio - 1e-6),Math.sqrt(MOST_PIXELS/(width*height)));
       return {width:Math.ceil(width*ratio),height:Math.ceil(height*ratio)};
     }
-    fitStage = () => {
+    fitStage = isOpen => {
       screen = planStage(options);
       resizeSurface(screen,pixelsOf(screen));
       if (host.viewport === undefined) return;
       world?.resize(screen);
-      services.resizeStage(screen);
+      try { services.resizeStage(screen); }
+      catch (error) {
+        // The stage has its size by now. What fails is the game that hears of it, and in a page that stops nothing else.
+        if (!isOpen) throw error;
+        report(error);
+      }
     };
     fitStage();
     frames.begin(services.engine.captureSharedFrame({...services.views.frame, ...(spatial ? {clearAlpha:0} :
@@ -393,7 +401,7 @@ async function run(host, services, {width,height,mode,background = 0,language,st
       pause(){pump.reset(); textInputs.pause(); pause();},
       resume(){pump.reset(); drawn = undefined; resume();},
       ...(host.viewport !== undefined && {resize() {
-        fitStage();
+        fitStage(true);
         resized();
       }}),
       update(now) {
