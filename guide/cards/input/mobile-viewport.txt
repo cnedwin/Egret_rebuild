@@ -33,6 +33,7 @@ Later scenes: `node vendor/egret.mjs verify --screens --prepare test/prepare.mjs
 Rules:
 
 - Egret 5 `scaleMode` fixedWidth/fixedHeight/fixedNarrow/fixedWide are `fit` values; the stage follows the window. Pixel art uses `wholeScale: true` for whole device pixels per unit.
+- After 7.4.0 those and `expand` leave no line of the page at an edge: draw backgrounds to `game.screen`, and never enlarge the canvas.
 - Size the canvas in CSS; `createWorld3DView` resizes its drawing buffer. `maxPixelRatio` defaults to 2; the games use 1.5 to limit high-DPR cost.
 - Use `100dvh`, not `100vh`: mobile address bars change the visible height.
 - Pad edges using `env(safe-area-inset-*)` with `viewport-fit=cover`, including landscape notches.

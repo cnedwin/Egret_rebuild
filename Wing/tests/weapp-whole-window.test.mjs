@@ -228,6 +228,14 @@ function fills(look, { window, free, sharp = true }) {
   );
 }
 
+/** Holds the picture of a stage that fills the window to every pixel of the screen. A few of its own may be beyond. */
+function covers({ name, drawn }, { windowWidth, windowHeight, pixelRatio }) {
+  const [x, y, width, height] = drawn;
+  const right = x + width - Math.round(windowWidth * pixelRatio);
+  const bottom = y + height - Math.round(windowHeight * pixelRatio);
+  for (const beyond of [-x, -y, right, bottom]) assert.ok(beyond >= 0 && beyond <= 5, name + ': ' + drawn);
+}
+
 const everyFit = (width, height) => `
 watch();
 for (const fit of ['contain', 'expand', 'fixedWidth', 'fixedHeight', 'fixedNarrow', 'fixedWide']) {
@@ -255,8 +263,8 @@ test('every fit takes the whole of a long upright phone, and the safe part begin
     );
     for (const look of looks) {
       fills(look, { ...upright, free: [83, 0, 34, 0] });
-      const whole = look.name === 'contain' ? [0, 226, 1170, 2080] : [0, 0, 1170, 2532];
-      assert.deepEqual(look.drawn, [...whole, true], look.name);
+      if (look.name === 'contain') assert.deepEqual(look.drawn, [0, 226, 1170, 2080, true]);
+      else covers(look, upright.window);
     }
   }
 });
@@ -277,8 +285,8 @@ test('a phone held across keeps clear below the button, or beside it where that 
   );
   for (const look of below) {
     fills(look, { ...across, free: [38, 47, 21, 47] });
-    const whole = look.name === 'contain' ? [226, 0, 2080, 1170] : [0, 0, 2532, 1170];
-    assert.deepEqual(look.drawn, [...whole, true], look.name);
+    if (look.name === 'contain') assert.deepEqual(look.drawn, [226, 0, 2080, 1170, true]);
+    else covers(look, across.window);
   }
   // Douyin's own simulator has its button 101 down, and tells the safe area of the phone held upright.
   const window = { windowWidth: 852, windowHeight: 393, pixelRatio: 3 };
@@ -520,11 +528,32 @@ test('a window that grows too wide is filled in its middle, and the notch at its
     `
   });
   // The sides of the design are cut off here, so its width of 4160 pixels does not count.
-  assert.deepEqual(square.pixels, [2100, 2340]);
+  near(square.pixels, [2100, 2340], 4, 'unfolded');
   fills(square, { ...unfolded, free: [66, 0, 20, 0] });
   // As many units as 4096 pixels are: all of the window would take 4200.
   assert.deepEqual(look.stage, [-620, 0, 2520, 720]);
   fills(look, { ...strip, free: [38, 47, 21, 47] });
+});
+
+// Break caught: a black line at one or two edges of the screen, as wide as what whole units leave of the window.
+test('a stage that fills the window leaves no line of it black, whatever the window and the design', async t => {
+  for (const [width, height, density, ...design] of [
+    [390, 844, 3, 414, 736],
+    [393, 852, 3, 1334, 750],
+    [384, 832, 2.8125, 640, 1136],
+    [873, 393, 2.75, 1280, 720],
+    [414, 896, 2, 720, 1280]
+  ]) {
+    const held = phone(width, height, density, [24, 0, 0, 0], {});
+    const looks = await run(t, { aspect: width > height ? '16:9' : '9:16', held, main: everyFit(...design) });
+    assert.equal(looks.length, 6);
+    for (const look of looks) {
+      const { name, pixels, drawn } = look;
+      if (name !== 'contain') covers(look, held.window);
+      // The canvas of a wide design in an upright window can be held to fewer pixels, and is enlarged then.
+      if (pixels[0] > 0.99 * drawn[2]) assert.deepEqual(pixels, drawn.slice(2, 4), `${name} in ${width} by ${height}`);
+    }
+  }
 });
 
 test('the picture is drawn pixel for pixel on a screen whose density is no whole number', async t => {
@@ -557,8 +586,11 @@ test('rounding neither adds a pixel to the picture nor takes a unit from the sta
   });
   fills(first, { ...common, free: [60, 0, 0, 0] });
   assert.deepEqual(first.drawn.slice(0, 4), [0, 0, 1080, 2400]);
-  fills(second, { ...tablet, free: [60, 0, 20, 0] });
+  fills(second, { ...tablet, free: [60, 0, 20, 0], sharp: false });
   assert.deepEqual(second.stage, [0, 160, 720, 960]);
+  // A few pixels fewer than the screen has, and none of it is left bare.
+  covers(second, tablet.window);
+  near(second.pixels, [2048, 2732], 4, 'tablet');
 });
 
 test('the last window told counts until the platform answers, and one that changed in the background is noticed', async t => {

@@ -1081,8 +1081,7 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
         : 'position:relative;width:100%;overflow:hidden;' +
           // A parent with no height of its own is given the stage's shape.
           (parent.clientHeight > 0 ? 'height:100%' : `aspect-ratio:${shape.width}/${shape.height}`);
-    // Bars are black. A stage that fills the window in whole units can leave less than one of them at its edges, which
-    // would be a black line there: that has the colour of the stage.
+    // Bars are black. Behind a canvas that fills the window is the colour of the stage, seen until its first frame.
     const around = fitAsked === 'contain' || wholeScale ? 0 : background;
     holder.style.background = options.transparent === true ? 'transparent' : '#' + around.toString(16).padStart(6, '0');
     canvas = page.createElement('canvas');

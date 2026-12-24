@@ -48,6 +48,7 @@ import type { BrowserStatsPanel } from './BrowserStatsPanel.js';
 import { planScreen } from '../screen.js';
 import { canvasTurn, stagePoint, uprightSize } from '../shared/canvasTurn.js';
 import { fitGameCanvas } from './browserGameScreen.js';
+import { framePixels } from './browserGameDensity.js';
 import type { ScreenFit, ScreenInsets, ScreenPlan, ScreenSize, ScreenUiScale } from '../screen.js';
 import type { SharedWebGL2StartupTiming, SharedWebGL2PageBatching } from '../webgl2.js';
 
@@ -950,7 +951,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
       {
         let frame: SharedRenderFrame2D;
         try {
-          frame = engine.renderSharedFrame(given);
+          frame = engine.renderSharedFrame(framePixels(given, pixelRatio));
         } catch (cause) {
           // A context or device lost while this frame was drawn: the Host restores it, and a later frame is drawn.
           if (restoring()) {

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// How many pixels a game draws for a unit of its stage: as many as the screen shows, when it asks for them, and in words.
+// How many pixels a game draws for a unit of its stage: as many as the screen shows, when it asks for them, and in words;
+// and how many whole ones its canvas has.
 import { planScreen } from '../screen.js';
 import type { ScreenFit, ScreenSize } from '../screen.js';
 import { createGameOrientation } from './browserGameOrientation.js';
+import { sizeInside } from './browserGameScreen.js';
 
 /**
  * The most pixels of a canvas that is as sharp as its screen. An effect on the whole of the stage takes twelve bytes for
@@ -25,6 +27,30 @@ function pixelsForUnit({ width, height }: ScreenSize, shown: number): number {
  * smaller than it is.
  */
 export const textDensity = (pixelRatio: number): number => Math.max(0.5, Math.min(4, pixelRatio));
+
+/**
+ * How much of its last pixel a stage has to cover for it to be drawn. A GPU draws those whose middle is covered, and may
+ * place an edge no finer than to a sixteenth of a pixel. A hair beyond the middle is not enough: 375 units end there in
+ * a page that is shown at 110 %, whose ratio is told as 1.100000023841858.
+ */
+const COVERED = 9 / 16;
+
+/**
+ * The frame a Host draws of a stage of this size. A canvas has whole pixels, and a Host takes the next number above what
+ * the stage covers. A last column or row whose middle is not covered would keep what the frame is cleared to, a line
+ * along the edge of the screen: the frame ends before it. The stage keeps its size, as does a frame without one.
+ */
+export function framePixels<Frame extends ScreenSize>(stage: Frame, pixelRatio: number): Frame {
+  const side = (units: number): number => {
+    const pixels = units * pixelRatio,
+      kept = Math.max(1, Math.ceil(pixels - COVERED));
+    // The Host rounds up again: this much less than a whole number of pixels is that number.
+    return kept < pixels ? (kept - 1e-6) / pixelRatio : units;
+  };
+  const width = side(stage.width),
+    height = side(stage.height);
+  return width === stage.width && height === stage.height ? stage : { ...stage, width, height };
+}
 
 /** What the canvas of a game is fitted by when it is made. */
 export interface GameSharpness {
@@ -49,7 +75,8 @@ export function screenDensity(game: GameSharpness): number | undefined {
   const { canvas, holder, fit, design, portrait, orientation, shape, deviceRatio } = game,
     // Read as the canvas will be fitted.
     projected = holder.getBoundingClientRect(),
-    box = { width: holder.clientWidth || projected.width, height: holder.clientHeight || projected.height };
+    inside = sizeInside(holder),
+    box = { width: inside.width || projected.width, height: inside.height || projected.height };
   if (!(box.width > 0 && box.height > 0)) return undefined;
   const room = createGameOrientation(canvas, orientation, shape)?.stand(box)?.room ?? box,
     stage = planScreen({ box: room, design, fit, ...(portrait === undefined ? {} : { portrait }) });

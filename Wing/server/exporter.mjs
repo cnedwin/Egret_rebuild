@@ -930,23 +930,29 @@ function installWechatHost(is3d, resolve, landscape) {
   }
   // Where such a game placed its canvas. One with as many pixels as it covers is shown pixel for pixel, as a picture
   // stretched by a pixel is blurred all over. The canvas and the screen are rounded each on their own, and where a pixel
-  // ratio is no whole number the two sides of the screen are not quite as dense: that comes to three pixels at most.
+  // ratio is no whole number the two sides of the screen are not quite as dense: that comes to three pixels at most. A
+  // stage that fills the window reaches its edges, whatever its whole units leave of it: a picture of a few pixels more
+  // is cut there, and one of fewer is stretched, so that no line of the window is left black.
   function placed(canvas) {
     const { style } = canvas;
+    const filled = fills();
     const along = (start, length, pixels, density) => {
       const covered = length * density;
-      const size = Math.abs(pixels - covered) <= 3 ? pixels : Math.round(covered);
+      const more = pixels - covered;
+      const exact = filled ? more >= -0.5 && more <= 3 + covered / 100 : Math.abs(more) <= 3;
+      const size = exact ? pixels : Math.round(covered);
       return [Math.round((start + length / 2) * density - size / 2) / density, size / density];
     };
+    const own = (value, otherwise) => (filled ? otherwise : parseFloat(value) || otherwise);
     const [x, w] = along(
-      area.x + (parseFloat(style.marginLeft) || 0),
-      parseFloat(style.width) || area.width,
+      area.x + own(style.marginLeft, 0),
+      own(style.width, area.width),
       canvas.width,
       screen.width / width
     );
     const [y, h] = along(
-      area.y + (parseFloat(style.marginTop) || 0),
-      parseFloat(style.height) || area.height,
+      area.y + own(style.marginTop, 0),
+      own(style.height, area.height),
       canvas.height,
       screen.height / height
     );
@@ -1098,6 +1104,8 @@ function installWechatHost(is3d, resolve, landscape) {
   const longest = 4096;
   const largest = 5.58e6;
   let stage, pixelRatio, look;
+  // Whether the stage takes all of its element, as the engine decides it.
+  const fills = () => !stage.wholeScale && (stage.fit ?? 'contain') !== 'contain';
   // The game has the window, or the middle of it where its canvas would grow too large, which ends a game: the canvas
   // keeps the pixels a unit it started with, whatever becomes of the window. A game that chose them is left to it.
   function follow() {
@@ -1107,11 +1115,12 @@ function installWechatHost(is3d, resolve, landscape) {
     for (let looks = 2; pixelRatio && looks > 0; looks--) {
       try {
         const plan = host.Egret.planScreen({ ...stage, box: { width: w, height: h } });
-        const most = side =>
-          plan.scale * Math.floor(Math.min(longest, largest / (side * pixelRatio)) / pixelRatio + 1e-9);
-        // The stage is fitted by one side of the design, and the other follows the window.
-        if (plan.scale === w / plan.design.width) h = Math.min(h, most(plan.width));
-        else w = Math.min(w, most(plan.height));
+        const most = side => Math.floor(Math.min(longest, largest / (side * pixelRatio)) / pixelRatio + 1e-9);
+        // The stage is fitted by one side of the design, and the other follows the window. It has whole units: a window
+        // of a part of one more is still filled.
+        if (plan.scale === w / plan.design.width) {
+          if (plan.height > most(plan.width)) h = plan.scale * most(plan.width);
+        } else if (plan.width > most(plan.height)) w = plan.scale * most(plan.height);
       } catch {}
     }
     area = new host.DOMRectReadOnly((width - w) / 2, (height - h) / 2, w, h);
@@ -1145,11 +1154,16 @@ function installWechatHost(is3d, resolve, landscape) {
     if (asked.pixelRatio === undefined && !asked.wholeScale) {
       try {
         const { design, portrait, fit } = asked;
-        const box = turning() ? { width: height, height: width } : { width, height };
+        const turned = turning();
+        const box = turned ? { width: height, height: width } : { width, height };
+        const [across, down] = turned ? [screen.height, screen.width] : [screen.width, screen.height];
         const plan = host.Egret.planScreen({ ...asked, box });
-        // As many pixels as the picture covers. The engine draws words at half a pixel to four pixels a unit. The bounds
-        // hold for other windows too, where the stage takes a side of either design that the fit goes by, and with the
-        // three fits that never show less than the design all of either.
+        // As many pixels as the picture covers. Whole units leave less than one of them of a window that they fill, so
+        // there it is as many as reach the edges both ways.
+        const covers = fills() ? Math.max(across / plan.width, down / plan.height) : plan.scale * (across / box.width);
+        // The engine draws words at half a pixel to four pixels a unit. The bounds hold for other windows too, where the
+        // stage takes a side of either design that the fit goes by, and with the three fits that never show less than
+        // the design all of either.
         const fitted = ({ width, height }) =>
           fit === 'fixedWidth' ? [width] : fit === 'fixedHeight' ? [height] : [width, height];
         const sizes = portrait && !/^fixed[WH]/.test(fit) ? [plan, design, portrait] : [plan];
@@ -1158,7 +1172,7 @@ function installWechatHost(is3d, resolve, landscape) {
           longest / Math.max(plan.width, plan.height, ...fitted(design), ...fitted(portrait ?? design)),
           ...sizes.map(size => Math.sqrt(largest / (size.width * size.height)))
         );
-        pixelRatio = Math.max(0.5, Math.min(plan.scale * (screen.width / width) * (1 - 1e-9), most));
+        pixelRatio = Math.max(0.5, Math.min(covers * (1 - 1e-9), most));
       } catch {}
     }
     follow();
