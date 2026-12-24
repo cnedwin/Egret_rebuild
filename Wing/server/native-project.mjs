@@ -201,7 +201,7 @@ function splitText(text, entries, prefix, first) {
 }
 
 const portNames =
-  'window, globalThis, document, navigator, localStorage, sessionStorage, location, Event, CustomEvent, EventTarget, URL, URLSearchParams, WebSocket, TextEncoder, TextDecoder, atob, btoa, Audio, HTMLAudioElement, Image, HTMLImageElement, ImageData, HTMLCanvasElement, Path2D, ResizeObserver, matchMedia, createImageBitmap, fetch, requestAnimationFrame, cancelAnimationFrame, setInterval, clearInterval, structuredClone, console';
+  'window, globalThis, document, navigator, localStorage, sessionStorage, location, Event, CustomEvent, EventTarget, URL, URLSearchParams, WebSocket, TextEncoder, TextDecoder, atob, btoa, Audio, HTMLAudioElement, Image, HTMLImageElement, ImageData, HTMLCanvasElement, Path2D, ResizeObserver, matchMedia, createImageBitmap, fetch, requestAnimationFrame, cancelAnimationFrame, setInterval, clearInterval, setTimeout, queueMicrotask, structuredClone, console';
 
 // What a game has under these names comes from its `window` too, as in a page.
 const windowNames =

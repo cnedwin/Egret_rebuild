@@ -559,6 +559,8 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     _surface.paused = YES;
     [_audio close];
     _receipt[@"failure"] = reason ?: @"Unknown error";
+    // White words, over the last frame of a game and a page that may be as light as they are.
+    _label.backgroundColor = [UIColor colorWithWhite:0 alpha:.8];
     _label.hidden = NO;
     _label.text = _receipt[@"failure"];
     NSLog(@"Egret: %@",_label.text);

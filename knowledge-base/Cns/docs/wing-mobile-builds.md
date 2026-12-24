@@ -140,6 +140,8 @@ Android 包打不开或中途停止时，屏幕上会用中英文说明。此后
 
 **网页里的名字。** 脚本在网页里能直接用的名字在这里同样可用，写不写 `window.` 都行：`document`、`navigator`、`location`、`localStorage`、`sessionStorage`、`matchMedia`、`fetch`、`WebSocket`、`URL`、`Event`、`Audio`、`Image`、`Path2D`、`TextEncoder`、`atob`、`createImageBitmap`、`requestAnimationFrame`、各种定时器等。没有 `crypto`、`Blob`、`OffscreenCanvas`、`XMLHttpRequest`、`Worker` 和 `indexedDB`，使用前请先用 `typeof` 判断。播放器只显示舞台，游戏加进 `document.body` 的内容不显示，日志会提示一次。`document.createElement` 只能创建画布、图片、声音和链接，创建其他元素会报错。
 
+**出错。** 定时器、`requestAnimationFrame` 的回调和监听函数里没有接住的错误，只会停下抛错的那个函数，与网页一样，游戏继续运行。播放器的日志会记下这个错误。定时器和 `requestAnimationFrame` 回调里的错误还会让 `window` 收到 `error` 事件，调用 `preventDefault()` 后就不写进日志。游戏的 `update` 里或第一帧之前的错误会让游戏停下，iOS 应用会把错误显示在屏幕上。没有 `unhandledrejection` 事件，所以请自己接住 `Promise` 的失败。
+
 **画布。** 游戏自己画的画布与网页上画出来的一致，路径、描边、渐变、图案、阴影、裁剪、混合方式、`blur()`、图片和文字都支持，可以交给 `browser.textureFromCanvas`。画布单边最多 4,096 像素，总共最多 400 万像素。混合方式 `hue`、`saturation`、`color` 和 `luminosity`，`oklch()` 之类的颜色写法，以及 `toBlob` 会抛出 `NotSupportedError`。`devicePixelRatio` 是舞台上一个单位对应的像素数，`game.canvas` 的 `width` 和 `height` 也按像素给出，都与网页上一样；画布按这个倍数加大再画，就和屏幕一样清晰。像素由脚本逐个计算，没有显卡加速。在 Apple M4 Pro 上填满 1,280 × 720 像素，常见的画法用不到 20 毫秒；换成 iOS 那样不带编译器的脚本引擎，纯色和竖直的渐变约需 1 毫秒，其他渐变约需 200 毫秒，把一张图片放大到这么大约需 300 毫秒。请在载入场景时画一次，之后重复使用。
 
 **服务器。** `fetch` 可以读取包内文件和 `data:` 地址。游戏要用 `fetch` 或 `WebSocket` 访问自己的服务器，请把地址写进 Wing「发布」面板的“服务器地址”，也就是工程 `release.json` 的 `servers`，写一次，四个平台的安装包都能用：

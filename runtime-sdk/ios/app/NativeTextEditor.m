@@ -216,20 +216,21 @@ static NSString *boundedText(NSString *text, BOOL multiline, BOOL digitsOnly, NS
     _focusAttempted=YES;
     uint32_t request=_request;
     if ([input becomeFirstResponder] && _request==request) {
-        if (_password) [self keepHiddenText];
         input.selectedTextRange=[input textRangeFromPosition:input.endOfDocument toPosition:input.endOfDocument];
         [self didFocus:input];
     } else if (_request==request) _focusAttempted=NO;
 }
 
-// The first key typed into a hidden field takes the place of all that stood there before. What has been typed
-// since it was opened stays, so the words that the game gave it are typed once more.
+// Each time that typing begins in a hidden field, its first key takes the place of all that stood there. What has been
+// typed since then stays, so the words are typed once more. UIKit shows the letter that was typed last for a while, so
+// one more is typed and taken away again.
 - (void)keepHiddenText {
     NSString *text=_field.text;
     if (!text.length) return;
     _normalizing=YES;
     _field.text=@"";
-    [_field insertText:text];
+    [_field insertText:[text stringByAppendingString:@" "]];
+    [_field deleteBackward];
     // A keyboard may refuse some of them, such as Chinese characters.
     if (![_field.text isEqual:text]) _field.text=text;
     _normalizing=NO;
@@ -312,7 +313,10 @@ static NSString *boundedText(NSString *text, BOOL multiline, BOOL digitsOnly, NS
     return [self canReplace:view range:range withText:text];
 }
 - (void)fieldChanged:(UITextField *)field { [self changed:field]; }
-- (void)textFieldDidBeginEditing:(UITextField *)field { [self didFocus:field]; }
+- (void)textFieldDidBeginEditing:(UITextField *)field {
+    if (_password && field==_field) [self keepHiddenText];
+    [self didFocus:field];
+}
 - (void)textFieldDidChangeSelection:(UITextField *)field { [self changed:field]; }
 - (void)textViewDidBeginEditing:(UITextView *)view { [self didFocus:view]; }
 - (void)textViewDidChange:(UITextView *)view { [self changed:view]; }

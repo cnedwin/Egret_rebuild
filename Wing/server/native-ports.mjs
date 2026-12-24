@@ -570,17 +570,39 @@ export async function createWingPorts(
     }
   }
 
+  /**
+   * An error that nothing in the game catches stops what threw it alone, as in a page. The window hears of it, the log of
+   * the player has it unless the game prevents that, and the game goes on.
+   */
+  function uncaught(error) {
+    const message = String(error),
+      event = new Event('error', { cancelable: true });
+    Object.assign(event, { error, message, filename: '', lineno: 0, colno: 0, parts: [message, '', 0, 0, error] });
+    if (window.dispatchEvent(event)) console.error(error);
+  }
+  /** What the player calls by itself, with nothing of the game around it. */
+  const guarded =
+    callback =>
+    (...values) => {
+      try {
+        callback(...values);
+      } catch (error) {
+        uncaught(error);
+      }
+    };
+  const setTimeout = (callback, ...rest) => globalThis.setTimeout(guarded(callback), ...rest);
+  const queueMicrotask = callback => globalThis.queueMicrotask(guarded(callback));
   const frames = new Map(),
     intervals = new Map();
   let serial = 0;
   const requestAnimationFrame = callback => {
-    frames.set(++serial, callback);
+    frames.set(++serial, guarded(callback));
     return serial;
   };
   const cancelAnimationFrame = id => frames.delete(id);
   const setInterval = (callback, delay = 0, ...args) => {
     const interval = Math.max(1, Number(delay) || 0);
-    intervals.set(++serial, { callback, args, interval, next: performance.now() + interval });
+    intervals.set(++serial, { callback: guarded(callback), args, interval, next: performance.now() + interval });
     return serial;
   };
   const clearInterval = id => intervals.delete(id);
@@ -593,7 +615,7 @@ export async function createWingPorts(
     { once: true }
   );
   const location = new URL('/game.mjs');
-  const canvases = canvasObservers(hostPorts.canvas, signal);
+  const canvases = canvasObservers(hostPorts.canvas, signal, uncaught);
   const createCanvas = (w, h) =>
     Object.assign(
       canvases.track(createSurface(host.raster, w, h, copyImageData2DPixels, hostPorts.measureText)),
@@ -783,7 +805,7 @@ export async function createWingPorts(
     setTimeout,
     clearTimeout,
     performance,
-    queueMicrotask: globalThis.queueMicrotask,
+    queueMicrotask,
     AbortController: globalThis.AbortController,
     structuredClone: globalThis.structuredClone ?? (value => copyState(value)),
     console,
