@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/pc-plain-look.json",
+      "originRole": "First-party bilingual changelog entry for the plain look of PC packages. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

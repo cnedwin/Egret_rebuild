@@ -19,6 +19,7 @@ export type ReleaseInfo = {
   privacyContact: string;
   analyticsUrl: string;
   servers: string[];
+  pc: { post: boolean };
   wechat: PlatformIds;
   douyin: PlatformIds;
   given: { version: boolean; name: boolean; summary: boolean; description: boolean };
@@ -162,6 +163,7 @@ export function ReleasePanel({
             privacyContact: draft.privacyContact,
             analyticsUrl: draft.analyticsUrl,
             servers: draft.servers,
+            pc: draft.pc,
             wechat: draft.wechat,
             douyin: draft.douyin
           }
@@ -407,6 +409,15 @@ export function ReleasePanel({
             data-testid="release-servers"
           />
         </Field>
+        <label className="egs-choice">
+          <input
+            type="checkbox"
+            data-testid="release-pc-post"
+            checked={draft.pc?.post !== false}
+            onChange={e => setDraft({ ...draft, pc: { post: e.target.checked } })}
+          />
+          PC 版画面增强：亮处发光，四角压暗，颜色更浓。取消勾选后，PC 版与网页版的画面一样。
+        </label>
       </div>
 
       <div

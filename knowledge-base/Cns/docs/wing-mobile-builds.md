@@ -56,6 +56,8 @@ egret-wing mobile doctor pc --format folder
 egret-wing mobile build pc "./game" --format folder --out "./pc-42"
 ```
 
+PC 包会让亮处发光、压暗四角、加深颜色。想和网页版一样，就在「发布」面板取消勾选“PC 版画面增强”，也就是在工程的 `release.json` 里写 `"pc": {"post": false}`。Egret Migrate 从白鹭 5 重写出来的工程一开始就是这样写的。要调成自己的效果，修改 `desktop-scene.json` 里 `post` 的各项数值，见 `runtime-sdk/desktop/README.zh-CN.md`。
+
 可执行文件取上架信息里的英文名，存档放在以应用标识命名的目录里，窗口标题显示游戏名称。游戏手绘的图标（至少 64 像素宽的正方形 PNG）会成为可执行文件、窗口和 macOS 应用包的图标；用不了时 `wing-build.json` 的 `iconSkipped` 写明原因，没有手绘图标的游戏沿用系统默认图标。Windows 上游戏启动时不再弹出控制台窗口。如果引擎 GitHub 发布页 `desktop-host-v<版本>` 里的宿主由套件自己的宿主源码构建，Wing 就下载本系统的宿主，按 SHA-256 核对后保存在 `<Wing 目录>/desktop-hosts/`，供之后的构建使用。离线或没有这样的发布时，Wing 用 Rust 从 `runtime-sdk/desktop/host` 构建宿主，并在 `wing-build.json` 的 `hostReleaseSkipped` 写明原因；这样的第一次构建要下载依赖包和 V8 静态库，需要几分钟。把 `EGRET_DESKTOP_HOST` 设为已构建宿主的绝对路径，两者都可跳过。在 Windows 上，`EGRET_DESKTOP_DXC_DIR` 和 `EGRET_DESKTOP_ANGLE_DIR` 从附有许可文件的目录加入 DXC 和 ANGLE。包没有签名。所有第三方许可声明，包括 V8 静态库以及 DXC、ANGLE 的许可文本，都在同一个文件 `licenses/egret-desktop-third-party.txt` 里。和原生手机目标一样，使用 EGS 联机服务的工程会被拒绝。包的结构和检查见 `runtime-sdk/desktop/README.zh-CN.md`。
 
 ## 从开发工具调用 Wing

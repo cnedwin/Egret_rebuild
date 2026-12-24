@@ -133,6 +133,20 @@ fetch('http://old.example.com/list');`
   assert.deepEqual(writeRelease(dir, { servers: '' }).servers, []);
 });
 
+test('a PC package has the richer look unless its creator says otherwise', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-release-pc-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const written = () => JSON.parse(fs.readFileSync(path.join(dir, 'release.json'), 'utf8')).pc;
+  fs.writeFileSync(path.join(dir, 'release.json'), JSON.stringify(LISTING));
+  assert.deepEqual(readRelease(dir).pc, { post: true });
+  assert.deepEqual(writeRelease(dir, { pc: { post: false } }).pc, { post: false });
+  assert.deepEqual(written(), { post: false });
+  // What the panel does not name stays as it is.
+  assert.deepEqual(writeRelease(dir, { version: '1.2.3' }).pc, { post: false });
+  assert.deepEqual(writeRelease(dir, { pc: { post: true } }).pc, { post: true });
+  assert.equal(written(), undefined);
+});
+
 test("an agent's release keeps the ids and the link only the creator gives", () => {
   const agent = JSON.stringify({
     ...LISTING,

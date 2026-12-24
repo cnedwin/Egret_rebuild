@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "A PC package can look exactly as the web page does",
+    "body": "Wing's PC packages add a glow, darker corners and deeper colours. Untick “PC 版画面增强” in the publish panel, or write `\"pc\": {\"post\": false}` in `release.json`, for a package that looks as the web page does. Games that `egret-migrate rewrite` makes from Egret 5 begin with that, so that they look as the original did."
+  },
+  "zh": {
+    "title": "PC 版的画面可以和网页版完全一样",
+    "body": "Wing 打的 PC 包会让亮处发光、压暗四角、加深颜色。在「发布」面板取消勾选“PC 版画面增强”，或在 `release.json` 里写 `\"pc\": {\"post\": false}`，PC 版就和网页版一样。`egret-migrate rewrite` 从白鹭 5 重写出来的工程一开始就这样写，画面与原作一致。"
+  }
+}

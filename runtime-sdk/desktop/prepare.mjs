@@ -13,7 +13,7 @@ import {readIcon, SCENE_ICON, sceneIconBytes} from './icons.mjs';
 const {values} = parseArgs({options: {
   esbuild: {type: 'string'}, out: {type: 'string'}, entry: {type: 'string'}, project: {type: 'string'},
   network: {type: 'string'}, sourcemap: {type: 'boolean', default: false}, id: {type: 'string'}, title: {type: 'string'},
-  icon: {type: 'string'}
+  icon: {type: 'string'}, post: {type: 'string'}
 }});
 if (values.entry && values.project) throw Error('Supply either --entry or --project, not both');
 if (!values.esbuild || !values.out) throw Error('Supply --esbuild <module-directory> --out <new-directory>');
@@ -24,6 +24,8 @@ if (values.id !== undefined && !/^(?!\.)(?!.*\.\.)[A-Za-z0-9._-]{1,128}$/.test(v
 const title = values.title?.trim();
 if (values.title !== undefined && (!title || [...title].length > 128 || /\p{Cc}/u.test(title)))
   throw Error('--title takes 1 to 128 characters without control characters');
+// A game that is to look on a PC as it does in a page goes without the PC post chain.
+if (values.post !== undefined && !['on', 'off'].includes(values.post)) throw Error('--post takes on or off');
 // The game's icon, a square PNG: the host shows it on its window, and
 // package.mjs gives it to the Windows executable or the macOS bundle.
 const icon = values.icon === undefined ? null : readIcon(await readFile(path.resolve(values.icon)), '--icon');
@@ -102,6 +104,6 @@ try {
   await writeFile(path.join(stage, 'desktop-scene.json'), JSON.stringify({schemaVersion: 1,
     ...(values.id && {id: values.id}), ...(title && {title}), ...(icon && {icon: SCENE_ICON}),
     ...(project?.orientation && {orientation: project.orientation}), ...(fills && {dynamicViewport: true, width, height}),
-    ...(project?.nativeFrameRate && {frameRate: project.nativeFrameRate})}, null, 2) + '\n');
+    ...(project?.nativeFrameRate && {frameRate: project.nativeFrameRate}), ...(values.post === 'off' && {post: false})}, null, 2) + '\n');
   await rename(stage, target);
 } finally { await rm(stage, {recursive: true, force: true}); }

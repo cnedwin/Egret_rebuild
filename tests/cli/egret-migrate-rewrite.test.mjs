@@ -341,6 +341,8 @@ test(
   async () => {
     const { out, report, read, json } = await stall();
     assert.deepEqual(report.problems, []);
+    // A package for computers begins with the look of the original, without a glow.
+    assert.deepEqual(json('release.json').pc, { post: false });
     assert.deepEqual(
       [report.id, report.title, report.stage],
       ['lantern-stall', 'Lantern Stall', [720, 1280, 'fixedWidth']]

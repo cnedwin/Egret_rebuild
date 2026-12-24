@@ -1019,7 +1019,9 @@ async function begin(options, out) {
       version: '2.0.0',
       name: { zh: title, en: title },
       summary: { zh: '', en: '' },
-      description: { zh: '', en: '' }
+      description: { zh: '', en: '' },
+      // On a PC too it looks as the original does. True, or left out, adds a glow and deeper colours.
+      pc: { post: false }
     })
   );
   write('design/assets.json', json(assets.origins));

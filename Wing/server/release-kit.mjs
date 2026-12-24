@@ -162,6 +162,7 @@ function releaseFields(doc, project, game, tables) {
     privacyContact: line(doc.privacyContact, LIMITS.contact),
     analyticsUrl: secureUrl(doc.analyticsUrl),
     servers: readableServers(doc.servers),
+    pc: { post: doc.pc?.post !== false },
     mobile: { appId: doc.mobile?.appId ?? '', versionCode: doc.mobile?.versionCode ?? 1 },
     wechat: platform(doc.wechat),
     douyin: platform(doc.douyin),
@@ -175,7 +176,17 @@ function releaseFields(doc, project, game, tables) {
 }
 
 /** The fields of `release.json` the creator fills in the publish panel, which an agent's edit never takes away. */
-const CREATOR_FIELDS = ['egs', 'storeUrl', 'privacyContact', 'analyticsUrl', 'servers', 'wechat', 'douyin', 'mobile'];
+const CREATOR_FIELDS = [
+  'egs',
+  'storeUrl',
+  'privacyContact',
+  'analyticsUrl',
+  'servers',
+  'wechat',
+  'douyin',
+  'mobile',
+  'pc'
+];
 
 // A common subset of Java package names, Apple bundle identifiers and HarmonyOS bundle names.
 const reserved = new Set(
@@ -211,6 +222,8 @@ export function writeRelease(dir, patch = {}) {
   const next = { ...doc };
   if ('egs' in patch) next.egs = updateOnlineSettings(patch.egs, readRelease(dir).egsRequired);
   if ('mobile' in patch) next.mobile = validateMobileIdentity({ ...readRelease(dir).mobile, ...patch.mobile });
+  // The richer look of a PC package is what a game has that says nothing of it.
+  if ('pc' in patch) next.pc = patch.pc?.post === false ? { post: false } : undefined;
   if ('version' in patch) {
     const version = line(patch.version, 20);
     if (version && !VERSION.test(version)) throw new Error('版本号要写成 1.0.0 这样的三段数字');

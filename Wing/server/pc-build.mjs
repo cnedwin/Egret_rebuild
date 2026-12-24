@@ -157,6 +157,15 @@ async function packageIcon(dir, kit) {
   }
 }
 
+/** The option for a game that is to look on a PC as it does in a page, or why its package has the richer look all the same. */
+function plainLook(dir, kit) {
+  if (readRelease(dir).pc.post) return {};
+  const prepare = fs.readFileSync(path.join(kit, 'runtime-sdk/desktop/prepare.mjs'), 'utf8');
+  return /\bpost: ?\{ ?type: 'string' ?\}/.test(prepare)
+    ? { look: ['--post', 'off'] }
+    : { postSkipped: '所用 RSDK 的 PC 打包还不能关闭画面增强。' };
+}
+
 async function buildFrozen(options, evidence, { format = 'folder', out, env = process.env, confirm, onStage, signal }) {
   const status = pcDoctor(format, env);
   if (status.missing.length) throw new Error(status.missing.join(' '));
@@ -177,6 +186,7 @@ async function buildFrozen(options, evidence, { format = 'folder', out, env = pr
     const network = entries['network.json'] && path.join(temp, 'network.json');
     if (network) fs.writeFileSync(network, entries['network.json'], { flag: 'wx' });
     const { icon, iconSkipped } = await packageIcon(options.projectDir, kit);
+    const { look = [], postSkipped } = plainLook(options.projectDir, kit);
     onStage?.('scene');
     const scene = path.join(temp, 'scene');
     await run(
@@ -194,7 +204,8 @@ async function buildFrozen(options, evidence, { format = 'folder', out, env = pr
         '--title',
         receipt.name,
         ...(network ? ['--network', network] : []),
-        ...(icon ? ['--icon', icon] : [])
+        ...(icon ? ['--icon', icon] : []),
+        ...look
       ],
       { cwd: kit, env: node, timeout: STEP_MS, signal, label: '准备 PC 场景' }
     );
@@ -294,6 +305,7 @@ async function buildFrozen(options, evidence, { format = 'folder', out, env = pr
         ...(hostReleaseSkipped && { hostReleaseSkipped }),
         package: record,
         ...(iconSkipped && { iconSkipped }),
+        ...(postSkipped && { postSkipped }),
         signature: 'unsigned'
       };
       fs.writeFileSync(path.join(out, 'wing-build.json'), JSON.stringify(info, null, 2) + '\n', { flag: 'wx' });

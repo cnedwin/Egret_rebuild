@@ -194,7 +194,7 @@ steamcmd +login <账号> +run_app_build "$PWD/work/kite-steam/scripts/app_build_
 | `exposure`、`contrast`、`saturation` | 1、1.06、1.08 | 用于调色前和调色中。 |
 | `warmth`、`vignette`、`grain` | 0.6、0.3、0 | 高光偏暖暗部偏冷、四角压暗，以及每帧变化的胶片颗粒。 |
 
-场景可以在 `desktop-scene.json` 里设置自己的效果，例如 `"post": {"bloom": 1.5, "vignette": 0.2}`，或用 `"post": false` 关闭后期链。`--post-look '{"bloom":0.8}'` 只对本次运行设置字段，`--post off` 关闭后期链。未知字段和超出范围的值都会被拒绝。运行报告的 `post` 给出所用的效果、金字塔各层的尺寸和字节数，或者后期链关闭的原因；不能渲染、混合和过滤 `Rgba16Float` 的适配器按原来的方式绘制，并报告 `"reason":"unsupported"`。后期链对整帧调色，界面也包括在内，因为帧数据包不区分界面绘制。
+场景可以在 `desktop-scene.json` 里设置自己的效果，例如 `"post": {"bloom": 1.5, "vignette": 0.2}`，或用 `"post": false` 关闭后期链；`prepare.mjs --post off` 会写入这一项，工程的 `release.json` 里有 `"pc": {"post": false}` 时，Wing 就这样调用。`--post-look '{"bloom":0.8}'` 只对本次运行设置字段，`--post off` 关闭后期链。未知字段和超出范围的值都会被拒绝。运行报告的 `post` 给出所用的效果、金字塔各层的尺寸和字节数，或者后期链关闭的原因；不能渲染、混合和过滤 `Rgba16Float` 的适配器按原来的方式绘制，并报告 `"reason":"unsupported"`。后期链对整帧调色，界面也包括在内，因为帧数据包不区分界面绘制。
 
 在开发用 Mac 上以 `--scale 2` 运行（加入超采样之前，舞台即输出）：
 
