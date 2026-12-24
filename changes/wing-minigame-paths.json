@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Mini games have the names and the canvas calls of a page that a phone lacks",
+    "body": "A game can keep a path in `new Path2D('M0 0L10 10')`, make `new ImageData(...)`, read base64 with `atob` or write UTF-8 with `TextEncoder`, in a page and in an installed game. WeChat and Douyin on a phone lack these names or have them in some versions only, so a mini game stopped at the first of them, and a scene that it was building stayed unfinished. The export of Wing now brings along the ones that a game uses: `Path2D`, `ImageData`, `HTMLAudioElement`, `TextEncoder`, `TextDecoder`, `atob` and `btoa`. A canvas of a mini game also has the `toDataURL` and the `toTempFilePath` of its platform again, which the export had hidden, so a game can save or share a picture that it has drawn. `append` and `remove` work for the elements that a game lays into its page, though a mini game shows none of them, and the `click()` of a link says that it saves no file. This was tested in a stand-in of the two platforms, and not on a phone."
+  },
+  "zh": {
+    "title": "小游戏里补上了手机缺的网页名字和画布方法",
+    "body": "游戏可以用 `new Path2D('M0 0L10 10')` 存一条路径、用 `new ImageData(...)` 造一块像素、用 `atob` 读 base64、用 `TextEncoder` 写 UTF-8，在网页和安装包里都行。手机上的微信和抖音没有这些，或者只在部分版本里有，小游戏碰到第一个就停住，正在搭的场景也就搭不完。现在 Wing 导出时，游戏用到哪个就带上哪个：`Path2D`、`ImageData`、`HTMLAudioElement`、`TextEncoder`、`TextDecoder`、`atob`、`btoa`。小游戏的画布也重新有了平台自己的 `toDataURL` 和 `toTempFilePath`，之前被导出的代码挡住了，游戏没法把画好的图存下来或分享出去。往页面里放元素的 `append` 和 `remove` 也能用了，只是小游戏不会显示它们；链接的 `click()` 会说明它存不了文件。这是在两个平台的替身上测的，没有在手机上测。"
+  }
+}

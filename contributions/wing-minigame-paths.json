@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/server/weapp-names.mjs",
+      "originRole": "First-party names of a page for the mini games that Wing exports, over the codecs and paths of its native games; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/weapp-path.mjs",
+      "originRole": "First-party kept canvas paths for the mini games that Wing exports, over the paths of its native games; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/weapp-names.test.mjs",
+      "originRole": "First-party tests of the names and canvas calls that exported mini games have, with stand-in platforms; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

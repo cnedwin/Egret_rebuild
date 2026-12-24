@@ -64,17 +64,21 @@ const TYPING: readonly (keyof SkinTyping)[] = [
   ],
   FIELD: readonly (keyof SkinFieldLook)[] = [...TYPING, 'text', 'prompt', 'promptColor'];
 
-/** What each game types into: a field of the page, which stands over one box at a time, or in a mini game the keyboard of WeChat. */
+/** What each game types into: a field of the page, which stands over one box at a time, or in a mini game the keyboard of WeChat or Douyin. */
 const editors = new WeakMap<Engine, BrowserTextInput>();
+/** Whether the keyboard of a mini game is typed into. It has a field of its own, so nothing stands over the box. */
+function hasPlatformKeyboard(): boolean {
+  const { wx, tt } = globalThis as { wx?: { showKeyboard?: unknown }; tt?: { showKeyboard?: unknown } };
+  return typeof (wx ?? tt)?.showKeyboard === 'function';
+}
 function editorOf({ game: { engine, scope, canvas, browser }, textInput }: SkinUi): BrowserTextInput {
   let editor = textInput ?? editors.get(engine);
   if (editor === undefined) {
-    const { wx } = globalThis as { wx?: { showKeyboard?: unknown } },
-      made = (editor = scope.use(
-        typeof wx?.showKeyboard === 'function'
-          ? createWechatTextInput()
-          : createBrowserTextInput({ canvas, logicalWidth: browser.frame.width, logicalHeight: browser.frame.height })
-      ));
+    const made = (editor = scope.use(
+      hasPlatformKeyboard()
+        ? createWechatTextInput()
+        : createBrowserTextInput({ canvas, logicalWidth: browser.frame.width, logicalHeight: browser.frame.height })
+    ));
     editors.set(engine, made);
     browser.onScreenChange(() => made.resize(browser.frame.width, browser.frame.height));
   }
@@ -217,14 +221,17 @@ export class SkinField extends SkinPart {
         ...(prompt === undefined ? {} : { label: prompt }),
         onInput: ({ value, composing }) => {
           if (composing) return;
-          if (taken !== undefined && ![...value].every(taken)) {
+          const isTaken = taken === undefined || [...value].every(taken);
+          if (!isTaken) {
             // Characters that it does not take go again, and the caret stays where it was among the others.
             const field = globalThis.document?.activeElement as Partial<HTMLInputElement> | null | undefined,
               kept = (words: string): string => [...words].filter(taken).join(''),
               caret = kept(value.slice(0, field?.selectionStart ?? value.length)).length;
             control.setValue(kept(value));
             field?.setSelectionRange?.(caret, caret);
-          } else this.ui.call(this.onInput, value);
+          }
+          if (hasPlatformKeyboard()) this.paint();
+          if (isTaken) this.ui.call(this.onInput, value);
         },
         onEditingChange: editing => {
           this.paint();
@@ -271,7 +278,8 @@ export class SkinField extends SkinPart {
     const { text: value, editing } = this,
       { prompt = '', color = 0xffffff, promptColor = 0x666666, password = false } = this.#look,
       empty = value === '',
-      text = editing ? '' : empty ? prompt : password ? '•'.repeat([...value].length) : value;
+      words = password ? '•'.repeat([...value].length) : value,
+      text = editing ? (hasPlatformKeyboard() ? words : '') : empty ? prompt : words;
     this.#words.set({ text, color: empty ? promptColor : color });
     this.onLook?.();
   }

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "A text box of a mini game shows its words while they are typed",
+    "body": "In a page the browser's own field lies over a text box of the skin UI while somebody types, so the box draws no words of its own then. In a WeChat or Douyin mini game nothing lies over it: the box went blank with the first tap and stayed so until the keyboard was closed. It now shows what is typed, and dots for a password. This was tested in a stand-in of the two platforms, and not on a phone."
+  },
+  "zh": {
+    "title": "小游戏里打字时，输入框里的字不再消失",
+    "body": "网页里打字时，浏览器自己的文本框会盖在皮肤界面的输入框上面，所以输入框自己不画字。微信和抖音小游戏里没有东西盖着它，玩家一点输入框，里面的字就不见了，要等键盘收起才回来。现在打字时会一直显示已经打的字，密码显示圆点。这是在两个平台的替身上测的，没有在手机上测。"
+  }
+}
