@@ -293,7 +293,7 @@ How the rows connect: a keeper's `starter` names a weapon; a weapon's ranks are 
 
 ## Quality it meets
 
-**Rule tests.** `tests/` holds 30 test files with 134 tests and the fixture `fixtures.ts`. At this revision all 134 pass under Node 26 in about 4 seconds.
+**Rule tests.** `tests/` holds 31 test files with 134 tests and the fixture `fixtures.ts`. At this revision all 134 pass under Node 26 in about 4 seconds.
 
 | Area | Files |
 | --- | --- |
