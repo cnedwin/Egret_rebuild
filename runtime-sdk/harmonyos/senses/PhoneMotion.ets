@@ -63,6 +63,7 @@ export class PhoneMotion implements PhoneSense {
     try { sensor.off(sensor.SensorId.GYROSCOPE, this.onSpin); } catch { /* It was not on. */ }
     try { sensor.off(sensor.SensorId.ACCELEROMETER, this.onGravity); } catch { /* It was not on. */ }
   }
+  resume(): void { /* A game asks for this frame by frame, so it is not loading any more and asks anew. */ }
   /** A device may lack each of these. An event has nothing of one that it lacks, as in a page. */
   private begin(orientation: boolean, motion: boolean): void {
     this.isMoving = motion;

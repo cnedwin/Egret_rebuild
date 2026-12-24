@@ -17,7 +17,10 @@ final class ProjectLocation {
     /** What the phone does for this. */
     interface Source {
         boolean isAllowed();
-        /** Shows the question of the system. It covers the game until the user has answered. */
+        /**
+         * Shows the question of the system, which covers the game until the user has answered. Android need not show one
+         * that was refused for good, so the phone also calls `answered` when it has had the time to cover the game.
+         */
         void askUser();
         /** Looks for the place from now on. False: every way to find it is turned off, and one may be turned on later. */
         boolean start(boolean exact);
@@ -27,7 +30,7 @@ final class ProjectLocation {
     private final Source source;
     private final SenseFeed feed = new SenseFeed();
     private final List<ProjectHostServices.Reply> asking = new ArrayList<>();
-    private boolean foreground, isAsked, isRefused, isOpen, isOff;
+    private boolean foreground, isAsked, isRefused, isWanted, isExact, isOpen, isOff;
     private Object finder;
     private float accuracy;
     private long told;
@@ -57,14 +60,18 @@ final class ProjectLocation {
     void setForeground(boolean value) {
         foreground = value;
         if (!value) {
-            stop();
+            rest();
             return;
         }
-        if (!isAsked) {
-            ask();
-            return;
-        }
-        if (asking.isEmpty()) return;
+        // A game that is seen again asks anew. One that was still loading did not hear that it was away, and waits.
+        if (isWanted) look();
+        if (isAsked) answered();
+        else ask();
+    }
+
+    /** The question of the system is over. While it covers the game it is not. */
+    void answered() {
+        if (!foreground || asking.isEmpty()) return;
         isRefused = !source.isAllowed();
         List<ProjectHostServices.Reply> answered = new ArrayList<>(asking);
         asking.clear();
@@ -75,21 +82,34 @@ final class ProjectLocation {
     Runnable read(boolean exact, int after, ProjectHostServices.Reply reply) {
         if (after == 0) {
             stop();
-            if (!source.isAllowed()) lost(DENIED, "User denied Geolocation");
-            else {
-                isOpen = true;
-                isOff = false;
-                if (!source.start(exact)) off();
-            }
+            isWanted = true;
+            isExact = exact;
+            if (foreground) look();
         }
         return feed.read(after, reply);
     }
 
+    private void look() {
+        if (!source.isAllowed()) {
+            lost(DENIED, "User denied Geolocation");
+            return;
+        }
+        isOpen = true;
+        isOff = false;
+        if (!source.start(isExact)) off();
+    }
+
+    /** The game asks no more. */
     void stop() {
+        isWanted = false;
+        rest();
+        feed.clear();
+    }
+
+    private void rest() {
         if (isOpen) source.stop();
         isOpen = false;
         finder = null;
-        feed.clear();
     }
 
     /**

@@ -19,8 +19,11 @@ typedef void (^EgretSenseReply)(uint32_t request, BOOL ok, NSString *text);
 @protocol EgretPhoneSense <NSObject>
 - (void)ask:(NSDictionary *)question request:(uint32_t)request;
 - (void)cancel:(uint32_t)request;
-/// The game is not seen any more, or has ended.
+/// The game asks no more, or is not seen any more, or has ended.
 - (void)stop;
+@optional
+/// Instead of `stop`, for one whose question goes on when the game is seen again.
+- (void)setSuspended:(BOOL)suspended;
 @end
 
 /// The vibration, the motion and the place of the phone, for a game whose package names them.
@@ -29,7 +32,8 @@ typedef void (^EgretSenseReply)(uint32_t request, BOOL ok, NSString *text);
 @property(nonatomic,readonly) NSString *names;
 - (instancetype)initWithReply:(EgretSenseReply)reply;
 - (void)dispatchJobs:(NSArray *)jobs;
-- (void)suspend;
+/// Nothing vibrates, moves or looks for its place while the game is not seen.
+- (void)setSuspended:(BOOL)suspended;
 - (void)close;
 @end
 NS_ASSUME_NONNULL_END

@@ -82,9 +82,14 @@
         else _reply(request,NO,@"Invalid question to a sense");
     }
 }
-- (void)suspend { for (id<EgretPhoneSense> sense in _senses.allValues) [sense stop]; }
+- (void)setSuspended:(BOOL)suspended {
+    for (id<EgretPhoneSense> sense in _senses.allValues) {
+        if ([sense respondsToSelector:@selector(setSuspended:)]) [sense setSuspended:suspended];
+        else if (suspended) [sense stop];
+    }
+}
 - (void)close {
-    [self suspend];
+    [self setSuspended:YES];
     [_senses removeAllObjects];
 }
 @end
