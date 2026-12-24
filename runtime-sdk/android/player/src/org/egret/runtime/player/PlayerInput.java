@@ -26,6 +26,8 @@ final class PlayerInput {
     private final java.util.LinkedHashMap<Integer,String> pressedKeys=new java.util.LinkedHashMap<>();
     private AlertDialog editor;
     int events, edits;
+    /** {@code MotionEvent.FLAG_CANCELED} of Android 13. An older one never sets it. */
+    private static final int FLAG_CANCELED = 0x20;
 
     PlayerInput(EgretPlayerView owner, Activity activity, GLSurfaceView surface, ProjectAssets project) {
         this.owner = owner;
@@ -42,6 +44,8 @@ final class PlayerInput {
             int at = event.getActionIndex();
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
+                    // The first finger of a new gesture: none of an earlier one is left, whatever became of its end.
+                    cancelPointers();
                 case MotionEvent.ACTION_POINTER_DOWN:
                     point("down", event.getPointerId(at), event.getX(at) * sx, event.getY(at) * sy);
                     return true;
@@ -51,7 +55,9 @@ final class PlayerInput {
                     return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_POINTER_UP:
-                    point("up", event.getPointerId(at), event.getX(at) * sx, event.getY(at) * sy);
+                    // Android 13 takes one finger back this way, such as a palm, while the others go on.
+                    point((event.getFlags() & FLAG_CANCELED) != 0 ? "cancel" : "up", event.getPointerId(at),
+                        event.getX(at) * sx, event.getY(at) * sy);
                     pointers.remove(event.getPointerId(at));
                     return true;
                 case MotionEvent.ACTION_CANCEL:

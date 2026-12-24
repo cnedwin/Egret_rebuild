@@ -282,7 +282,9 @@ Copy the AAR to the app module's `libs/egret-player.aar` and add `implementation
 node runtime-sdk/android/player/export-project.mjs --project /projects/my-game --esbuild /path/to/node_modules/esbuild --out /projects/my-app/app/src/main/assets/game
 ```
 
-Construct `new org.egret.runtime.player.EgretPlayerView(activity, "game", listener)` on the main thread and add it to a layout. Forward Activity `onResume()` and `onPause()` to the view. Call `close()` when retiring it. Wait for `listener.onClosed()` before opening a replacement. `onReady()` acknowledges the first successful native submission. `onError(String)` reports failures and `onState(String)` receives game-supplied JSON. `getDiagnostics()` returns a snapshot of session counters and the project close receipt. The complete Activity implementations are in `runtime-sdk/android/player/consumers/`.
+Construct `new org.egret.runtime.player.EgretPlayerView(activity, "game", listener)` on the main thread and add it to a layout. Forward Activity `onResume()` and `onPause()` to the view. Call `close()` when retiring it. Wait for `listener.onClosed()` before opening a replacement. `onReady()` acknowledges the first successful native submission. `onError(String)` reports a failure in one line for a developer, and `onState(String)` receives game-supplied JSON. `getDiagnostics()` returns a snapshot of session counters and the project close receipt. The complete Activity implementations are in `runtime-sdk/android/player/consumers/`.
+
+**Errors.** A debuggable app writes the whole of an error to its log under the tag `Egret`: what went wrong, the calls that led to it with their places in `game.js`, and its causes. The log also has what the game writes to `console` and the rejections of promises that nobody handles. Read it with `adb logcat -s Egret`. A release build logs one line of an error, without the paths of files, and nothing that the game says. On the screen both show a sentence in English and Chinese: that the game cannot open, or that it has stopped. The names of functions in `game.js` are short ones of the packager.
 
 ## Rendering scope and evidence
 

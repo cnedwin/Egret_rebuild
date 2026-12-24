@@ -2,13 +2,13 @@
 package org.egret.example;
 
 import android.app.Activity;
+import android.content.pm.ApplicationInfo;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 import java.io.FileDescriptor;
 import java.io.PrintWriter;
 import org.egret.runtime.player.EgretPlayerView;
@@ -17,6 +17,7 @@ import org.egret.runtime.player.EgretPlayerView;
 public final class GameActivity extends Activity implements EgretPlayerView.StandaloneWindowOwner {
     private EgretPlayerView player;
     private boolean reopening;
+    private boolean failed;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -37,14 +38,17 @@ public final class GameActivity extends Activity implements EgretPlayerView.Stan
                 loading.setVisibility(View.GONE);
             }
 
+            // The message is for a developer, and a debug build has the whole error in its log. A player reads a sentence.
             @Override public void onError(String message) {
-                if (loading.getVisibility() != View.GONE) {
-                    loading.setText("Unable to open game / 游戏加载失败");
-                }
-                Toast.makeText(GameActivity.this, message, Toast.LENGTH_LONG).show();
+                failed = true;
+                if (loading.getVisibility() != View.GONE)
+                    tell(loading, "This game cannot open.\n游戏打不开。");
             }
             @Override public void onClosed(){
                 if(reopening&&!isFinishing()&&!isDestroyed()){reopening=false;recreate();}
+                // A notice while the game goes on never gets here. A failure ends it.
+                else if (failed && loading.getVisibility() == View.GONE)
+                    tell(loading, "The game has stopped. Close it and open it again.\n游戏已停止，请关闭后重新打开。");
             }
         });
         content.addView(player, new FrameLayout.LayoutParams(
@@ -54,6 +58,12 @@ public final class GameActivity extends Activity implements EgretPlayerView.Stan
                 Gravity.CENTER));
         GameInsets.apply(content);
         setContentView(content);
+    }
+
+    private void tell(TextView label, String sentence) {
+        boolean debug = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        label.setText(debug ? sentence + "\n\nThe log of this app says why, under the tag Egret.\n原因写在本应用的日志里，标签是 Egret。" : sentence);
+        label.setVisibility(View.VISIBLE);
     }
 
     @Override public void requestGameReopen(){
