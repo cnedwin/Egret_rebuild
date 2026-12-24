@@ -104,6 +104,37 @@ test('a host text density measures and draws Play text at that density and keeps
   assert.ok(Math.abs(three.width-two.width)<1,`${two.width} ${three.width}`);
 });
 
+// Break caught: a game that asks for the pixels of its screen, as a page counts them, and does not open in a player, or
+// has words there at half of the player's density.
+test('a game that asks for the pixels of its screen is drawn at the density of its player',async()=>{
+  const run = async asked => {
+    const measured=new Set(),drawn=new Set(),errors=[],places=[];
+    const {open,host} = fixture('2d',async({play,egret})=>{
+      await play({...design,...asked,async setup(game){
+        // Words stand on whole pixels: at half a unit where a unit has two of them.
+        const title = game.text('Play',{size:20,x:150.5,y:5.5});
+        await title.ready;
+        const ui = egret.createSkinUi(game,{onError:error=>errors.push(error)});
+        ui.shape({in:ui.screen(),x:10,y:20,width:100,height:40,radius:8});
+        const label = ui.label({in:ui.screen(),x:10.3,y:20.3,size:20,text:'Skin'});
+        await label.ready;
+        places.push(title.width,...[title,label].map(words=>words.getChildAt(0)).map(({x,y})=>[x,y]));
+      }});
+    });
+    const measure = host.raster.measureTextInk, draw = host.raster.drawText;
+    host.raster.measureTextInk = runs => {for (const {text,size} of runs) if (text==='Play') measured.add(size);return measure(runs);};
+    host.raster.drawText = (w,h,runs) => {for (const {size} of runs) drawn.add(size);return draw(w,h,runs);};
+    const game = await open();
+    try { return {bytes:encode(game,0),measured:[...measured],drawn:[...drawn],errors,places}; }
+    finally { await game.close(); }
+  };
+  const plain = await run({});
+  assert.deepEqual([plain.measured,plain.drawn,plain.errors],[[40],[40],[]]);
+  assert.deepEqual(await run({pixelRatio:'screen'}),plain);
+  for (const wrong of [{pixelRatio:'window'},{pixelRatio:'screen',wholeScale:true}])
+    await assert.rejects(run(wrong),{code:'PLAY_OPTIONS_INVALID'});
+});
+
 test('an outlined Play text reaches the raster, keeps its outline and stands where the plain words stand',async()=>{
   const seen=[];
   const {open,host} = fixture('2d',async({play})=>{
