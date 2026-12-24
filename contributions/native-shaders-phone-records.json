@@ -8,6 +8,10 @@
     {
       "path": "verification/devices/native-custom-shaders-pictures-iphone-20261225.json",
       "originRole": "First-party record of custom 2D shaders and the budget of pictures in the iOS player on a phone. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "verification/devices/harmonyos-players-shaders-maleoon-20261225.json",
+      "originRole": "First-party record of two templates and thirteen shader effects in the HarmonyOS player on a phone. Independently authored with AI assistance. Apache-2.0."
     }
   ],
   "documents": []
