@@ -506,6 +506,8 @@ export async function createWingPorts(
     if (input instanceof ArrayBuffer || ArrayBuffer.isView(input)) {
       const file = await host.images.decode(new Uint8Array(input), signal);
       image = { width: file.width, height: file.height, data: copyImageData2DPixels(file) };
+      // The bitmap has the pixels from here on. A player that keeps them for its graphics card has no use for them.
+      host.images.release?.(file);
     } else if (!input?.data) throw new TypeError('A bitmap is made of a picture that is there');
     if (width !== undefined) {
       const pen = createCanvas(width, height).getContext('2d');

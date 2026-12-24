@@ -214,9 +214,10 @@ function withoutPictures(frame, missing) {
  * Makes frames that a native player can draw. `publish` puts an image in a page of the player, or gives nothing when
  * none is free, and `currentPages` tells what is there. `report` is told of what a player leaves out of a frame, and
  * `density` is how many dots the player shows of a unit of the stage. `memory` is what the player says it keeps of
- * pictures, and `takePage` takes the page of a loaded one that has not been drawn for the longest time.
+ * pictures, and `takePage` takes the page of a loaded one that has not been drawn for the longest time. `isReady` tells
+ * whether the pixels of one are here.
  */
-export function wingFrames(services, {publish, currentPages, report, density = 2, memory = {managed:false}, takePage = () => false}) {
+export function wingFrames(services, {publish, currentPages, report, density = 2, memory = {managed:false}, takePage = () => false, isReady}) {
   const own = new Map(), bounds = new WeakMap(), cuts = new WeakMap(), patterns = new WeakMap();
   // When each picture was drawn last, by the count of frames.
   const seen = new WeakMap();
@@ -224,7 +225,8 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
   const erases = services.sharedGameCapabilities?.includes('ui.groupErase') === true;
   let serial = 0, last, result, table, sources, bytes = 0, given, drawing = [];
   const residency = memory.managed ? wingResidency(memory, page => sizeOf(page)) : undefined;
-  // What stays with the player between frames, and what one frame may need.
+  // What stays with the player between frames, and what one frame may need. Of the pictures that are put in pages here, a
+  // player that tells how much it keeps has a quarter of that besides those of the frame, in case one is shown again.
   const room = () => residency?.room ?? HELD, most = memory.managed ? memory.limit : HELD;
   const bakes = wingBakes({density,
     hasRoom:all => services.publishTransientPage !== undefined && taken(drawing) + all <= room(),
@@ -270,6 +272,13 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
     for (const image of images) sum += sizeOf(image);
     return sum;
   }
+  /** Whether pages have to be given back that were filled here, where `more` bytes come to them. */
+  function isOver(more = 0) {
+    if (residency === undefined) return bytes + more > HELD;
+    let hidden = 0;
+    for (const image of own.keys()) if (seen.get(image) < serial) hidden += sizeOf(image);
+    return hidden > memory.budget / 4;
+  }
   const crowded = () => new EgretError('FRAME_IMAGE_BUDGET', {cause:new RangeError(
     'This frame shows more pictures than a native player holds: 64 MiB of them, in as many pages as it has. Load fewer at once, or smaller ones')});
   /** Gives a page back that was filled here, of the picture not drawn for the longest time. Tells whether there was one that this frame does not draw. */
@@ -292,7 +301,7 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
     const images = imagesOf(pages), missing = new Set();
     for (const image of images) seen.set(image, serial);
     for (const image of images) if (!sources.has(image)) {
-      while (bytes + sizeOf(image) > room() && giveOne());
+      while (isOver(sizeOf(image)) && giveOne());
       let page;
       while ((page = publish(image)) === undefined) if (!giveOne() && !takeOne()) break;
       if (page === undefined) {
@@ -303,7 +312,7 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
       own.set(image, page);
       look();
     }
-    while (bytes > room() && giveOne());
+    while (isOver() && giveOne());
     return missing;
   }
   /** Takes a page from a loaded picture that this frame does not draw. */
@@ -319,8 +328,10 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
   function shownOf(frame) {
     if (residency === undefined) return frame;
     look();
-    const images = [...imagesOf(frame.pages)], missing = new Set(images.filter(residency.isRefused));
-    let free = most - table.reduce((sum, page) => sum + (isOfWorld(page) ? sizeOf(page) : 0), 0);
+    const images = [...imagesOf(frame.pages)], world = table.reduce((sum, page) => sum + (isOfWorld(page) ? sizeOf(page) : 0), 0);
+    residency.admit(images, world);
+    const missing = new Set(images.filter(residency.isRefused));
+    let free = most - world;
     if (images.reduce((sum, image) => sum + sizeOf(image), 0) > free) {
       const isThere = new Map(images.map(image => [image, residency.has(image) ? 0 : 1]));
       for (const image of images.sort((a, b) => isThere.get(a) - isThere.get(b) || sizeOf(a) - sizeOf(b))) {
@@ -339,6 +350,8 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
   }
   /** The pages that a player gets which tells how much it keeps. */
   function planned() {
+    // The world may have more now than when the frame was made.
+    if (taken(result.pages) > most) stay();
     if (given?.table === table && given.frame === result && given.turn === turn) return given.pages;
     const shown = imagesOf(result.pages), kept = residency.plan(table, page => isOfWorld(page) || shown.has(page.source));
     const before = given?.pages, isSame = before?.length === kept.size && before.every(page => kept.has(page));
@@ -424,7 +437,7 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
   /** Shows the last frame again. The loaders may have given more pictures since. */
   function repeat() {
     look();
-    if (bytes > room()) supply(result.pages);
+    if (isOver()) supply(result.pages);
     return true;
   }
   /** Tells once what a frame goes without. */
@@ -542,9 +555,9 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
     /** The card has no memory for a page that `hold` gave. True where this frame can be shown another way now. */
     refuse(page) {
       const shown = imagesOf(result.pages);
-      if (isOfWorld(page) || residency?.refuse(page, other => isOfWorld(other) || shown.has(other.source)) !== true) return false;
+      if (isOfWorld(page) || residency?.refuse(page, other => isOfWorld(other) || shown.has(other.source), isOfWorld) !== true) return false;
       given = undefined;
-      if (shown.has(page.source) && residency.isRefused(page.source)) result = shownOf(result);
+      if (residency.isRefused(page.source)) result = shownOf(result);
       return true;
     },
     /** The system is short of memory. What this frame does not show goes with the next one. */
@@ -554,7 +567,7 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
     },
     /** The card was lost, and a new one has nothing yet. */
     renew() {
-      residency?.renew();
+      residency?.renew(isReady);
       given = undefined;
     },
     memory:() => residency?.report(),

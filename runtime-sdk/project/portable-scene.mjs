@@ -14,7 +14,7 @@ import {pressureOf,textureMemoryOf} from './texture-memory.mjs';
 const INSTANCE_MAGIC=0x39443345, MIXED_MAGIC=0x41443345, COMPOSABLE_MAGIC=0x42443345;
 
 // A picture of this many pixels is large, and a game gives way so many times for one frame.
-const LARGE_PICTURE = 512*512, ATTEMPTS = 8;
+const LARGE_PICTURE = 512*512, ATTEMPTS = 16;
 const dimension = value => Number.isInteger(value) && value > 0 && value <= 16384;
 // The contact of a mouse, which a host has beside its fingers or alone.
 const MOUSE = 1;
@@ -221,8 +221,8 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
   const encoder = createCapturedProjectEncoder({alphaMask:maskAdmitted,affineClip:clipAdmitted,spineTintScreen:tintAdmitted,groupErase:eraseAdmitted});
   const contacts = new Map();
   const resident = new Map();
-  // The page for which the card had no memory in the last exchange.
-  let refusedPage;
+  // The page for which the card had no memory in the last exchange, or the device none for its pixels, and what it said.
+  let refusedPage, refusal;
   let opening, game, closing, layout, atlas=bindPages([],platform,compressedEtc2Admitted,memory), pendingCapture, issuedFrame, pagesDirty = false, paused = false, retiringContacts = false, mouseOver = false;
   // A timing window belongs to this foreground native session. The controller itself
   // stays in the optional World3D adapter, outside every 2D-only dependency graph.
@@ -756,7 +756,16 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
     // The pixels of a page as the bridge takes them. Those of a large picture are asked for when its turn comes, so that
     // no two of them are here at once where the player says how much it keeps.
     function pixelsOf(page) {
-      const data = page.pixels();
+      let data;
+      try { data = page.pixels(); }
+      catch (error) {
+        // A picture that was given up is decoded again here, for which a device may be too short of memory.
+        if (!memory.managed || lifetime.signal.aborted) throw error;
+        pagesDirty = true;
+        refusedPage = page;
+        refusal = error;
+        return undefined;
+      }
       if(page.compression==='etc2-rgba8'){
         const info=inspectEtc2Packet(data),roles=Number(page.worldColor===true)|Number(page.worldData===true)<<1;
         if(info.width!==page.width||info.height!==page.height||info.roles!==roles)throw Error(`Invalid ${platform} ETC2 page identity`);
@@ -765,7 +774,9 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
     }
     for (const page of next.slots.values()) {
       if (!freshDevice && resident.get(page.slot) === page) continue;
-      uploads.push([page,memory.managed && page.width*page.height>=LARGE_PICTURE ? undefined : pixelsOf(page)]);
+      const isLater = memory.managed && page.width*page.height>=LARGE_PICTURE, data = isLater ? undefined : pixelsOf(page);
+      if (!isLater && data === undefined) return false;
+      uploads.push([page,data]);
     }
     // Validate every candidate before changing ownership. Record each accepted
     // operation so a transient refusal can retry without releasing a slot twice.
@@ -785,6 +796,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
     }
     for (const [page,ready] of uploads) {
       const data = ready ?? pixelsOf(page);
+      if (data === undefined) return false;
       let materialCharge;
       if(page.compression==='etc2-rgba8') {if(!bridge.uploadEtc2(page.slot,data))return false;}
       else if (platform==='iOS' && typeof bridge.uploadMaterial==='function' && materialColorPages.has(page)) {
@@ -808,6 +820,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
     // The host calls this after installing a fresh device with an empty page table.
     if (freshDevice) {
       resident.clear();
+      textureResidency?.clear();
       game.pagesLost?.();
     }
     return sharePages(() => game.currentPages ? game.currentPages() : atlas.snapshot,freshDevice);
@@ -818,9 +831,12 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
    */
   function sharePages(current,freshDevice,retry) {
     for (let attempt = 0;; attempt++) {
-      refusedPage = undefined;
+      refusedPage = refusal = undefined;
       if (syncPages(current(),freshDevice && attempt === 0)) return true;
-      if (attempt >= ATTEMPTS || refusedPage === undefined || game.pageRefused?.(refusedPage) !== true) return false;
+      if (attempt >= ATTEMPTS || refusedPage === undefined || game.pageRefused?.(refusedPage) !== true) {
+        if (refusal !== undefined) throw refusal;
+        return false;
+      }
       retry?.();
     }
   }

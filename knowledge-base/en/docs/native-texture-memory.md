@@ -21,7 +21,7 @@ A phone sold with 4 GB usually reports about 3.7 GB and keeps 112 MiB; one that 
 - Every picture that the current frame shows stays, up to the limit.
 - Other pictures stay while there is room. The one that was not shown for the longest time goes first, and it is sent again when a frame shows it.
 - A new picture that is not shown yet can be sent early, at most 16 MiB in one frame, so that its first frame has less to do.
-- When the graphics card has no memory for a picture, the player first gives up the pictures that are not shown. If that is not enough, it leaves the refused picture out, draws the rest of the frame and tries again after 300 frames. The game receives one warning with the code `2d-picture-memory`.
+- When the graphics card has no memory for a picture, the player first gives up the pictures that are not shown. If that is not enough, it leaves the refused picture out, draws the rest of the frame and tries again as soon as a frame needs less, or after 300 frames. A picture for which the device has no memory to decode it again is treated the same way. The game receives one warning with the code `2d-picture-memory`.
 
 A picture has at most 4096 pixels on each side. The image limits of the engine that the game uses apply as well.
 
@@ -40,7 +40,7 @@ Decoded pictures are counted apart from the graphics card. With an engine that c
 
 Native players then give up the pictures that the frame does not show and the decoded pictures that nothing uses. The desktop host does not listen to the system's memory events. In a mini-game the adapter passes the level to the engine if the engine has an entry for it, and does nothing otherwise. It also sets `navigator.deviceMemory` from the memory that the platform reports, rounded to a power of two and at most 8.
 
-After the app comes back from the background or the graphics device was lost, the player sends the pictures of the current frame again. The others follow when they are shown.
+After the app comes back from the background or the graphics device was lost, the player sends the pictures of the current frame again. Of the others, those whose pixels are still in the memory of the scripts follow at up to 16 MiB for each frame, and the rest when they are shown.
 
 ## Checking on a real phone
 

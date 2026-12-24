@@ -515,30 +515,25 @@ impl Renderer2D {
             usage |= wgpu::TextureUsages::RENDER_ATTACHMENT;
         }
         let size = wgpu::Extent3d { width, height, depth_or_array_layers: 1 };
-        let layout = wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(width * 4), rows_per_image: Some(height) };
-        let memory = self.device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
-        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+        let Some(texture) = filled_texture(&self.device, &self.queue, &wgpu::TextureDescriptor {
             label: Some("page"), size, mip_level_count: levels, sample_count: 1, dimension: wgpu::TextureDimension::D2,
             format: STAGE_FORMAT, usage, view_formats: &[], texture_binding_view_dimension: None,
-        });
-        self.queue.write_texture(texture.as_image_copy(), rgba, layout, size);
-        let data = world_data.then(|| {
+        }, rgba) else { return false };
+        let data = if world_data {
             let data_levels = full_chain(width, height);
             let mut usage = wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC;
             if data_levels > 1 {
                 usage |= wgpu::TextureUsages::RENDER_ATTACHMENT;
             }
-            let data = self.device.create_texture(&wgpu::TextureDescriptor {
+            let Some(data) = filled_texture(&self.device, &self.queue, &wgpu::TextureDescriptor {
                 label: Some("data page"), size, mip_level_count: data_levels, sample_count: 1,
                 dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba8Unorm, usage, view_formats: &[],
                 texture_binding_view_dimension: None,
-            });
-            self.queue.write_texture(data.as_image_copy(), rgba, layout, size);
-            data
-        });
-        if pollster::block_on(memory.pop()).is_some() {
-            return false;
-        }
+            }, rgba) else { return false };
+            Some(data)
+        } else {
+            None
+        };
         // World3D pages are admitted only with World3D, which brings mipmaps.
         let leveled = levels > 1 || data.as_ref().is_some_and(|data| data.mip_level_count() > 1);
         if let (true, Some(mips)) = (leveled, self.mips.as_ref()) {
@@ -1290,3 +1285,49 @@ pub fn plane_texture(plane: &wgpu::Texture) -> &wgpu::Texture { plane }
 
 #[allow(dead_code)]
 fn _unused(planes: &[Plane]) -> usize { planes.iter().map(|plane| plane.texture.width() as usize).sum() }
+
+/// A texture with its first level, or nothing where the graphics card has no
+/// memory for it or takes none of this size.
+fn filled_texture(device: &wgpu::Device, queue: &wgpu::Queue, descriptor: &wgpu::TextureDescriptor, rgba: &[u8]) -> Option<wgpu::Texture> {
+    // Each step is asked for by itself: to write to a texture that is not there is a mistake, which ends the player.
+    let is_done = |step: &dyn Fn()| {
+        let memory = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+        let size = device.push_error_scope(wgpu::ErrorFilter::Validation);
+        step();
+        // The scopes end in the order in which they lie in each other.
+        let size = pollster::block_on(size.pop());
+        pollster::block_on(memory.pop()).is_none() && size.is_none()
+    };
+    let made = std::cell::OnceCell::new();
+    if !is_done(&|| { let _ = made.set(device.create_texture(descriptor)); }) {
+        return None;
+    }
+    let texture = made.into_inner()?;
+    is_done(&|| queue.write_texture(texture.as_image_copy(), rgba, wgpu::TexelCopyBufferLayout {
+        offset: 0, bytes_per_row: Some(descriptor.size.width * 4), rows_per_image: Some(descriptor.size.height),
+    }, descriptor.size)).then_some(texture)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_page_that_the_card_refuses_leaves_the_player_alive() {
+        // A runner without a graphics card has nothing to refuse a page.
+        let Ok((gpu, _)) = crate::gpu::open(crate::gpu::BackendChoice::Auto, true, crate::gpu::ShaderCompiler::Auto,
+            wgpu::PowerPreference::None, None) else { return };
+        let page = |width: u32| {
+            let rgba = vec![255; width as usize * 4];
+            filled_texture(&gpu.device, &gpu.queue, &wgpu::TextureDescriptor {
+                label: Some("page"), size: wgpu::Extent3d { width, height: 1, depth_or_array_layers: 1 }, mip_level_count: 1,
+                sample_count: 1, dimension: wgpu::TextureDimension::D2, format: STAGE_FORMAT,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST, view_formats: &[],
+                texture_binding_view_dimension: None,
+            }, &rgba)
+        };
+        // No test can fill a card, and one that is refused for its size takes the same way.
+        assert!(page(gpu.device.limits().max_texture_dimension_2d + 1).is_none());
+        assert!(page(16).is_some());
+    }
+}

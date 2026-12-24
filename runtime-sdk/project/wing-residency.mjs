@@ -11,16 +11,19 @@ const PEAK = 60;
 const SOON = 300, RETURNS = 6;
 // How long a picture that the card refused stays away, and after how many quiet frames room comes back that was given up.
 const AWAY = 300, QUIET = 3600;
+// After so many refusals in a row more than one picture goes with each, twice as many every time. A host that asks for a
+// new frame, or makes a new context, after each of them has the frame on the screen in a few steps then.
+const SINGLE = 4;
 
 /** `sizeOf` tells the bytes of a page or a picture. */
 export function wingResidency({budget, limit, upload}, sizeOf) {
   const held = new Set(), sent = new WeakSet(), used = new WeakMap(), left = new WeakMap(), refused = new Map();
-  let turn = 0, extra = 0, ceiling = limit, peak = 0, before = 0, returns = 0, quiet = 0, trims = false;
+  let turn = 0, extra = 0, ceiling = limit, peak = 0, before = 0, returns = 0, quiet = 0, trims = false, row = 0, last = 0, order = [];
   const count = {uploads:0, uploadBytes:0, evictions:0, returns:0, refusals:0, pressure:0};
 
   /** How much stays between frames: more than was asked for where frames need it, and never more than the card has given. */
   const room = () => Math.min(ceiling, Math.max(budget + extra, Math.ceil(1.25 * Math.max(peak, before))));
-  const heldBytes = () => [...held].reduce((sum, page) => sum + sizeOf(page), 0);
+  const bytesOf = pages => pages.reduce((sum, page) => sum + sizeOf(page), 0), heldBytes = () => bytesOf([...held]);
   function drop(page, isAsked) {
     held.delete(page);
     // What went because the system asked for it may come back without a claim to more room.
@@ -39,15 +42,29 @@ export function wingResidency({budget, limit, upload}, sizeOf) {
       peak = Math.max(peak, bytes);
       if (ceiling < limit && ++quiet % QUIET === 0) ceiling = Math.min(limit, ceiling + Math.ceil(budget / 4));
       let isOver = false;
-      for (const [source, until] of refused) if (until <= turn) isOver = refused.delete(source);
+      for (const [source, {until}] of refused) if (until <= turn) isOver = refused.delete(source);
       return isOver;
     },
     isRefused:source => refused.has(source),
-    get hasRefused() { return refused.size > 0; },
+    /**
+     * Takes back what was refused of the pictures of a frame, where the frame needs so little else that they have the room
+     * that others had when there was none for them. `besides` is what the frame needs apart from `sources`.
+     */
+    admit(sources, besides = 0) {
+      if (refused.size === 0) return;
+      let bytes = besides + bytesOf(sources.filter(source => !refused.has(source)));
+      for (const source of sources) {
+        const size = sizeOf(source);
+        if (!(bytes + size <= refused.get(source)?.others)) continue;
+        refused.delete(source);
+        bytes += size;
+      }
+    },
     /** Whether a picture is on the card, so that showing it costs nothing. */
     has:source => [...held].some(page => page.source === source),
     /** The pages of `table` that the card has from here on. `isShown` tells of those that the frame needs. */
     plan(table, isShown) {
+      order = table;
       const there = new Set(table), kept = new Set(), rest = [];
       for (const page of [...held]) if (!there.has(page)) held.delete(page);
       let bytes = 0, fresh = 0;
@@ -101,29 +118,46 @@ export function wingResidency({budget, limit, upload}, sizeOf) {
       if (level === 'critical') ceiling = Math.min(ceiling, Math.max(FLOOR, Math.ceil(1.25 * peak), Math.floor(.75 * room())));
     },
     /**
-     * The card has no memory for a page. All that no frame shows goes first. Where there is nothing of that, or it was no
-     * help, this picture is left out for a while. False for a page that is not of a picture here.
+     * The card has no memory for a page. One that went ahead of its frame waits for it then. For one that a frame shows,
+     * all that no frame shows goes first. Where there is nothing of that, or it was no help, the picture is left out for a
+     * while, and more of them where that was no help either, but none that `isNeeded`. False for a page that is not of a
+     * picture here.
      */
-    refuse({source}, isShown) {
+    refuse({source}, isShown, isNeeded = () => false) {
       // The card may have been given these dots in another way, so the picture tells which page it is.
       const page = [...held].find(held => held.source === source);
       if (page === undefined) return false;
       count.refusals++;
       quiet = 0;
-      const others = [...held].filter(other => other !== page), spare = others.filter(other => !isShown(other));
       ceiling = Math.min(ceiling, Math.max(FLOOR, heldBytes() - sizeOf(page)));
       extra = 0;
       held.delete(page);
-      if (spare.length > 0) trims = true;
-      else {
-        refused.set(source, turn + AWAY);
-        left.set(source, turn);
+      if (!isShown(page)) return true;
+      if ([...held].some(other => !isShown(other))) {
+        trims = true;
+        return true;
+      }
+      row = turn - last > 1 ? 1 : row + 1;
+      last = turn;
+      // Pages go to the card in their order, so it most likely does not have those behind this one yet.
+      const more = row <= SINGLE ? [] : order.slice(order.indexOf(page) + 1)
+        .filter(other => held.has(other) && !isNeeded(other)).slice(-(2 ** (row - SINGLE)));
+      for (const other of more) held.delete(other);
+      const others = heldBytes();
+      // The card has no more than this now, whatever it had when it refused another one.
+      for (const record of refused.values()) record.others = Math.min(record.others, others);
+      for (const out of [page, ...more]) {
+        refused.set(out.source, {until:turn + AWAY, others});
+        left.set(out.source, turn);
       }
       return true;
     },
-    /** The card was lost with all that it had. What the frame shows goes there first, and the rest a little in each frame. */
-    renew() {
-      for (const {source} of held) sent.delete(source);
+    /**
+     * The card was lost with all that it had. What the frame shows goes there first, and of the rest a little in each frame
+     * where `isReady` tells that its pixels are here. To decode the others ahead would hold up a game that has just come back.
+     */
+    renew(isReady = () => true) {
+      for (const {source} of held) if (isReady(source)) sent.delete(source);
       held.clear();
     },
     report:() => ({budget, limit, room:room(), residentBytes:heldBytes(), residentPages:held.size, refusedPictures:refused.size, ...count})

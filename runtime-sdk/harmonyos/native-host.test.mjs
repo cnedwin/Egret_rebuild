@@ -68,7 +68,7 @@ test('the native HarmonyOS host shows, repeats and gives up frames as the script
     assert.deepEqual(errors(['draw-fails 1', 'tick']), ['error: Rust rejected Harmony frame']);
   });
   await t.test('a game that gives way to a small graphics card has more contexts to do so', () => {
-    const fails = Array.from({ length: 11 }, () => ['draw-fails 3', 'tick']).flat(), errors = commands =>
+    const fails = Array.from({ length: 15 }, () => ['draw-fails 3', 'tick']).flat(), errors = commands =>
       host('open 1', ...start, 'tick', 'gives-way 1', ...commands).flat().filter(line => line.startsWith('error'));
     assert.deepEqual(errors([...fails, 'tick', ...fails]), []);
     assert.deepEqual(errors([...fails, 'draw-fails 3', 'tick']), ['error: Harmony GLES recovery exhausted']);

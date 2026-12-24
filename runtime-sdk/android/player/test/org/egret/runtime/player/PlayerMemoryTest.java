@@ -33,6 +33,21 @@ public final class PlayerMemoryTest {
         for (int slot = 3; slot < 7; slot++) check(pages.publishBinary(slot, 2048, 2048, dots(2048), true), "page " + slot);
         check(pages.publishBinary(7, 4096, 4096, dots(4096), true), "a page of 4096");
         check(pages.publishBinary(1, 4, 4, dots(4), true) && !pages.hasReleasedPixels(), "what comes again replaces it");
+        // Four pages of 4096 pixels fill the renderer, so another one in the place of one of them comes after that has gone.
+        PlayerGraphics.Page small = new PlayerGraphics.Page(4, 4, dots(4), true), full = new PlayerGraphics.Page(4096, 4096, dots(4096), true);
+        java.util.Map<Integer, PlayerGraphics.Page> held = new java.util.HashMap<>();
+        for (int slot = 1; slot < 5; slot++) held.put(slot, full);
+        java.util.Map<Integer, PlayerGraphics.Page> next = new java.util.HashMap<>(held);
+        check(!PlayerGraphics.isTight(held, next), "the same pages");
+        held.put(5, small);
+        next.put(5, new PlayerGraphics.Page(4, 4, dots(4), true));
+        check(PlayerGraphics.isTight(held, next), "no room for the smallest page");
+        held.remove(1);
+        next.remove(1);
+        check(!PlayerGraphics.isTight(held, next), "room for both");
+        held.put(1, full);
+        next.put(1, new PlayerGraphics.Page(4096, 4096, dots(4096), true));
+        check(PlayerGraphics.isTight(held, next), "a page as large as the old one");
         System.out.println("PlayerMemoryTest passed");
     }
 }
