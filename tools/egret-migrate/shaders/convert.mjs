@@ -118,7 +118,9 @@ export function combineShaders(found, seen = []) {
       } = judgeShader({
         ...{ about, run: evidence, vertex, fragment },
         // Several places may begin with other numbers; the first one gives those that nobody names.
-        uniforms: Object.fromEntries(Object.entries(uniforms).filter(([, value]) => value !== null))
+        uniforms: Object.fromEntries(Object.entries(uniforms).filter(([, value]) => value !== null)),
+        // What the code works out first, as from an argument of a constructor.
+        workedOut: Object.keys(uniforms).filter(name => uniforms[name] === null)
       });
     return {
       ...{ name, status, notes },

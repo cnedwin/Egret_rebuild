@@ -103,3 +103,27 @@ export function createLook(same) {
     }
   };
 }
+
+/** For so long a frame may wait for the device before it counts as one that Egret 7 could not draw. */
+const LONGEST_WAIT_MS = 600;
+/**
+ * Tells of a frame that the engine did not draw whether it is only late: large pictures are still on their way, or the
+ * device has not given earlier frames back. Such a frame is drawn a moment later. One that was refused for what is in it,
+ * or for a device that is lost, is not. `before` is what `refusedOf` gave before that frame.
+ */
+export function createPatience(now = () => performance.now()) {
+  let since;
+  return {
+    refusedOf: game => game.getFrameUsage?.().refusedFrames ?? 0,
+    isLate(game, before) {
+      const state = game.host.getSessionStatus?.().state ?? 'ready';
+      if (state !== 'ready' || this.refusedOf(game) !== before) return false;
+      since ??= now();
+      return now() - since < LONGEST_WAIT_MS;
+    },
+    /** A frame was drawn, or given up: the next one may wait as long again. */
+    done() {
+      since = undefined;
+    }
+  };
+}
