@@ -514,6 +514,10 @@
       "reason": "Joins @egret/engine/shader2d to the runtime; a game never calls it."
     },
     {
+      "name": "watchDisplayBounds",
+      "reason": "Tells play whether the area of a control has to be measured again; a game never calls it."
+    },
+    {
       "name": "CompiledShader2D",
       "reason": "Type of the options, results or values of @egret/engine/shader2d, whose functions the card custom-shaders teaches."
     },

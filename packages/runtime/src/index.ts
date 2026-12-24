@@ -12,6 +12,7 @@ export type { EventListenerOptions } from "./EventDispatcher.js";
 export { DisplayObject } from "./DisplayObject.js";
 export type { CoordinateQueryOptions } from "./displayCoordinates.js";
 export type { BoundsQueryOptions } from "./displayBounds.js";
+export { watchDisplayBounds } from "./displayBounds.js";
 export type { HitTestOptions } from "./displayHitTest.js";
 export { DisplayObjectContainer } from "./DisplayObjectContainer.js";
 export { Stage, createStage } from "./Stage.js";
