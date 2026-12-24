@@ -222,10 +222,11 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
     if(!piece && portable.some(i=>state.board[i].cell<0)) return t('tray');
     return t('inspect');
   }
-  const keyLine = front ? [] : [{action:t('rotate'),key:'enter',pad:'a',touch:'↻'},{action:t('undo'),key:'z',touch:'↶'},
-    {action:t('hint'),key:'h',pad:'y',touch:'?'}];
-  const keyHints = front ? undefined : game.hints(keyLine);
-  if (!front) inlayNativePause(game,wing);
+  if (!front) {
+    inlayNativePause(game,wing);
+    game.hints([{action:t('rotate'),key:'enter',pad:'a',touch:'↻'},{action:t('undo'),key:'z',touch:'↶'},
+      {action:t('hint'),key:'h',pad:'y',touch:'?'}]);
+  }
   wing.pause.items([{text:t('saveMap'), tap:() => { wing.pause.close(); toMap(); }}]);
   // While a sheet asks something, the bay, the board and its tools wait behind it, out of focus.
   const behind=[game.world,head,deck];
@@ -234,8 +235,6 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
     if(!deck.isDisposed) {
       board.inputEnabled(!on);
       deck.touchChildren=!on;
-      // The keys under the tools do nothing now, and the line that names them would lie over the sheet's dark.
-      keyHints?.set(on ? [] : keyLine);
     }
     if(on) {priorPause=wing.pause.enabled;wing.pause.enabled=false;}
     else wing.pause.enabled=priorPause;

@@ -9,7 +9,7 @@ import { canBlur, deckLayer, fit, room } from './room.ts';
  */
 export function createSheet(game:PlayGame,x:number,y:number,behind:readonly DisplayObject[],build:(body:Sprite)=>void) {
   let parts:{root:Sprite;veil:Sprite;card:Sprite}|undefined;
-  let share=0,open=false,radius=0;
+  let share=0,open=false,radius=0,device='',lift=0;
   function made() {
     const root=deckLayer(game);
     const veil=game.sprite(undefined,root);
@@ -57,6 +57,9 @@ export function createSheet(game:PlayGame,x:number,y:number,behind:readonly Disp
     },
     /** Each frame, also while the board waits. */
     step(dt:number) {
+      // The line of key hints is made anew, over all else, when the player takes up another device.
+      if(game.device!==device) {device=game.device;lift=3;}
+      if(open && lift>0 && parts && !parts.root.isDisposed) {lift--;game.toFront(parts.root);}
       const to=open?1:0;
       if(share===to)return;
       share=open?Math.min(1,share+dt/.28):Math.max(0,share-dt/.15);
