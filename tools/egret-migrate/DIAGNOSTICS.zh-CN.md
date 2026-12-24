@@ -60,6 +60,7 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 | `SHADER_VERTEX_DEFAULT` | 顶点着色器做的就是默认的事，交给引擎。 | 不用做什么。 |
 | `SHADER_VERTEX_MOVES` | 顶点着色器会移动顶点，白鹭 7 的二维着色器不移动顶点。 | 改成在片元着色器里移动取色位置，或用 `Mesh2D` 由游戏移动顶点。 |
 | `SHADER_SECOND_PICTURE` | 着色器还读第二张图：要么是游戏自己绑的，要么把对象自己的图读了两次。 | 用 `createShader2D` 改写，把图写在 `textures` 里。 |
+| `SHADER_UNIFORM_WORKED_OUT` | 参数的初始值是游戏算出来的，例如来自构造函数的参数。 | 新游戏创建滤镜时，传给 `create…Filter({ … })`。 |
 | `SHADER_UNIFORM_MISSING` | 着色器读了一个游戏没给值的参数，当时是 0。 | 确认 0 就是要的值。 |
 | `SHADER_UNIFORM_LIST` | 有个参数既不是数也不是 `{ x, y, z, w }`。 | 给每个名字一个数。 |
 | `SHADER_TEXTURE_SIZE` | 着色器读 `uTextureSize`：直接画时是整张图集的大小，经过离屏画布时是对象的大小。 | 看 `review` 的图，图换了图集时尤其要看。 |

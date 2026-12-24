@@ -354,3 +354,50 @@ function engineOrder(node, before) {
   const { parent } = before;
   parent.setChildIndex(node, parent.getChildIndex(before));
 }
+
+// One is asked for while the Host is well, or none, so that the module of shaders is there when the Host ends or not.
+for (const [how, end] of [
+  ['has failed', f => f.lost.resolve({ reason: 'unknown', message: 'gone' })],
+  ['was stopped', (_f, host) => host.stop()],
+  ['has closed', (_f, host) => host.close()]
+])
+  for (const early of [false, true])
+    test(`a Host that ${how} keeps nobody waiting for a shader, ${early ? 'one it had begun with too' : 'the first one too'}`, () =>
+      using(async ({ f, engine, scope, add }) => {
+        const make = name => createShaderMaterial2D(scope, { shader: createShader2D({ name, fragment: red }) }),
+          host = f.sharedHost(),
+          waits = [];
+        await f.ready(host);
+        if (early) waits.push(prepareShaders2D(host, [make('early')]));
+        await new Promise(resolve => setTimeout(resolve, 20));
+        // What a lost device still held is not known to be let go.
+        if (how === 'has failed') f.allowUnsafe(host);
+        const ended = end(f, host);
+        await settle(f);
+        await ended;
+        const material = make('late'),
+          heard = [];
+        add().material = material;
+        await prepareShaders2D({ prepareShaders2D: async () => {} }, [material]);
+        const [real] = engine.captureSharedFrame(SIZE).shaders;
+        waits.push(
+          host.prepareShaders2D([
+            {
+              ...Object.fromEntries(
+                ['id', 'name', 'drawing', 'alpha', 'rowVectors', 'usesScreen', 'vertex', 'textures'].map(key => [
+                  key,
+                  real[key]
+                ])
+              ),
+              text: (...given) => real.text(...given),
+              prepare: (...given) => real.prepare(...given),
+              report: () => heard.push('report'),
+              compiled: () => heard.push('compiled')
+            }
+          ])
+        );
+        const all = Promise.all(waits).then(() => 'answered');
+        await settle(f);
+        assert.equal(await Promise.race([all, 'waiting']), 'answered');
+        assert.deepEqual(heard, []);
+      }));

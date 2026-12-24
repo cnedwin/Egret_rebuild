@@ -637,6 +637,37 @@ test('a Host that has failed says of no shader that it is compiled', () =>
     assert.deepEqual(heard, []);
   }));
 
+for (const [how, end] of [
+  ['was stopped', host => host.stop()],
+  ['has closed', host => host.close()]
+])
+  test(`a Host that ${how} keeps nobody waiting for a shader`, () =>
+    using(
+      async ({ f, host, scope }) => {
+        const make = name => createShader2D({ name, fragment: red }),
+          early = prepare(host, scope, make('early'));
+        await until(() => f.events.some(([name, program]) => name === 'linkProgram' && isCustom(program)));
+        const ended = end(host);
+        await pause();
+        await ended;
+        const late = prepare(host, scope, make('late')).then(() => 'answered');
+        assert.equal(await Promise.race([late, pause(400).then(() => 'waiting')]), 'answered');
+        assert.equal(await Promise.race([early.then(() => 'answered'), pause(400).then(() => 'waiting')]), 'answered');
+        // The driver never finishes here: the Host closes without it, and nothing is left that fails unheard.
+        const unheard = [],
+          hear = cause => unheard.push(cause);
+        process.on('unhandledRejection', hear);
+        try {
+          await host.close().catch(() => {});
+          await pause(40);
+        } finally {
+          process.off('unhandledRejection', hear);
+        }
+        assert.deepEqual(unheard, []);
+      },
+      { ports: linksWhen(() => false) }
+    ));
+
 test('shaders prepared before the Host starts are compiled when a frame draws with them', async () => {
   const f = glPorts(),
     host = createSharedWebGL2Host({ canvas: f.canvas });

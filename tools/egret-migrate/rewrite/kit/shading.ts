@@ -1,7 +1,9 @@
 // How `setEffect` colours and blurs with shaders: colours without drawing a thing apart, blurs that reach further to the
 // sides than up and down. Until `prepareEffects` is done, and where there are no shaders, the engine's own effects stand in.
 import * as engine from '@egret/2d';
-import { Bitmap, type DisplayObject, type DisplayObjectContainer, type PlayGame, type RenderEffect2D, type ShaderFilter2D, type ShaderMaterial2D } from '@egret/2d';
+import {
+  Bitmap, NineSliceBitmap, type DisplayObject, type DisplayObjectContainer, type PlayGame, type RenderEffect2D, type ShaderFilter2D, type ShaderMaterial2D
+} from '@egret/2d';
 
 const COLOURS = {
     name: 'colour-matrix',
@@ -169,6 +171,7 @@ function settle(wearer: Wearer): void {
   // A game that has set an effect or a shader itself since has the say.
   if (node === undefined || node.isDisposed || isTaken(node, wearer)) {
     forget(node, wearer);
+    if (node !== undefined && !node.isDisposed) bare(node);
     return;
   }
   const isShaded = canShade(node, wearer.dress);
@@ -177,9 +180,22 @@ function settle(wearer: Wearer): void {
     wear(node, wearer, isShaded);
   } else if (isShaded && wearer.filters) reach(node, wearer);
 }
-function isTaken(node: DisplayObject, { isShaded, wrote, dress: { colours } }: Wearer): boolean {
-  if (isShaded) return colours !== undefined && !(node.material !== null && ours.has(node.material));
-  return node.renderEffect !== wrote && node.renderEffect?.shapeMask === undefined;
+function isTaken(node: DisplayObject, wearer: Wearer): boolean {
+  if (wearer.isShaded) {
+    if (wearer.dress.colours !== undefined && !(node.material !== null && ours.has(node.material))) return true;
+    if (wearer.filters?.some(filter => !node.filters?.includes(filter))) return true;
+  }
+  const now = node.renderEffect;
+  if (now === wearer.wrote) return false;
+  if (told(now) !== told(wearer.wrote)) return true;
+  // Only the mask is another one, or has gone.
+  wearer.wrote = now;
+  return false;
+}
+/** An effect in words, without the mask, which is the node's own. */
+function told(effect: RenderEffect2D | undefined): string {
+  if (effect?.alphaMask !== undefined) return 'a mask of the game';
+  return JSON.stringify({ ...effect, blurRadius: effect?.blurRadius || undefined, shapeMask: undefined });
 }
 function wear(node: DisplayObject, wearer: Wearer, isShaded: boolean): void {
   const { plain, rest, colours, blur } = wearer.dress;
@@ -225,7 +241,13 @@ function canShade(node: DisplayObject, { colours, blur }: Dress): boolean {
     if (above.material !== null && !ours.has(above.material)) return false;
   // What is drawn apart is laid over the rest without its blend mode, as with the filter of Egret 5.
   for (let at: DisplayObject | undefined = node; at !== undefined; at = at.parent) if (!plainly(at)) return false;
-  return node instanceof Bitmap || (!colours!.isForOne && isPlainInside(node));
+  return isOnePicture(node) || (!colours!.isForOne && isPlainInside(node));
+}
+/** Whether a node shows one picture and nothing else, so that nothing in it lies on something else in it. */
+function isOnePicture(node: DisplayObject): boolean {
+  // A picture of the skins is a box with the picture in it, however that is cut, stretched or repeated.
+  if ('picture' in node && 'look' in node) return (node as Partial<DisplayObjectContainer>).numChildren === 1 && isPlainInside(node);
+  return node instanceof Bitmap || node instanceof NineSliceBitmap;
 }
 /** Whether all in a node lies on each other as it would in one picture: nothing blended, nothing with an effect of its own. */
 function isPlainInside(node: DisplayObject): boolean {

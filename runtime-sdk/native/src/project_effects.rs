@@ -67,6 +67,59 @@ impl Target {
     }
 }
 
+/// The part of a plane that something was drawn in, from its bottom left: left, bottom, right and top. All else is clear, so
+/// that no pass over a group has to run for the whole screen.
+#[derive(Clone, Copy)]
+pub(super) struct Part([i32; 4]);
+
+impl Part {
+    pub const NONE: Self = Self([i32::MAX, i32::MAX, i32::MIN, i32::MIN]);
+    /// What a scissor of x, y, width and height lets through.
+    pub fn of([x, y, w, h]: [i32; 4]) -> Self {
+        if w <= 0 || h <= 0 { Self::NONE } else { Self([x, y, x + w, y + h]) }
+    }
+    /// The pixels that corners in frame coordinates, from the top left, may reach.
+    pub fn around(corners: impl Iterator<Item = [f32; 2]>, logical: [f32; 2], physical: [u32; 2]) -> Self {
+        let (mut least, mut most) = ([f32::INFINITY; 2], [f32::NEG_INFINITY; 2]);
+        for corner in corners {
+            for axis in 0..2 {
+                least[axis] = least[axis].min(corner[axis]);
+                most[axis] = most[axis].max(corner[axis]);
+            }
+        }
+        if !(least[0] <= most[0] && least[1] <= most[1]) { return Self::NONE; }
+        let at = |v: f32, axis: usize, more: f32| {
+            (v * physical[axis] as f32 / logical[axis] + more).clamp(-1., physical[axis] as f32 + 1.) as i32
+        };
+        let height = physical[1] as i32;
+        Self([at(least[0], 0, -1.), height - at(most[1], 1, 2.), at(most[0], 0, 2.), height - at(least[1], 1, -1.)])
+    }
+    pub fn is_empty(self) -> bool { self.0[0] >= self.0[2] || self.0[1] >= self.0[3] }
+    pub fn join(self, other: Self) -> Self {
+        if self.is_empty() { return other; }
+        if other.is_empty() { return self; }
+        let ([a, b, c, d], [e, f, g, h]) = (self.0, other.0);
+        Self([a.min(e), b.min(f), c.max(g), d.max(h)])
+    }
+    pub fn within(self, other: Self) -> Self {
+        let ([a, b, c, d], [e, f, g, h]) = (self.0, other.0);
+        Self([a.max(e), b.max(f), c.min(g), d.min(h)])
+    }
+    fn grown(self, [x, y]: [i32; 2]) -> Self {
+        let [a, b, c, d] = self.0;
+        if self.is_empty() { Self::NONE } else { Self([a - x, b - y, c + x, d + y]) }
+    }
+    fn moved(self, [x, y]: [i32; 2]) -> Self {
+        let [a, b, c, d] = self.0;
+        if self.is_empty() { Self::NONE } else { Self([a + x, b + y, c + x, d + y]) }
+    }
+    /// Lets nothing through but this part.
+    unsafe fn scissor(self) {
+        let [a, b, c, d] = self.0;
+        if self.is_empty() { glScissor(0, 0, 0, 0) } else { glScissor(a, b, c - a, d - b) }
+    }
+}
+
 struct Program {
     name: u32,
     operation: i32,
@@ -175,6 +228,8 @@ pub(super) struct Effects {
     program: Option<Program>,
     affine_program: Option<Program>,
     targets: Vec<Target>,
+    /// Reads a plane between its texels.
+    smooth: u32,
 }
 
 impl Effects {
@@ -183,6 +238,7 @@ impl Effects {
             t.destroy();
         }
         for p in [&self.program,&self.affine_program].into_iter().flatten() {glDeleteProgram(p.name);}
+        if self.smooth != 0 { glDeleteSamplers(1, &self.smooth); }
     }
 
     pub unsafe fn trim(&mut self, count: usize) {
@@ -203,6 +259,13 @@ impl Effects {
         if self.program.is_none() {return false;}
         if affine && self.affine_program.is_none(){self.affine_program=Program::create(true);}
         if affine && self.affine_program.is_none(){return false;}
+        if self.smooth == 0 {
+            glGenSamplers(1, &mut self.smooth);
+            if self.smooth == 0 { return false; }
+            for (name, value) in [(TEXTURE_MIN_FILTER, LINEAR_FILTER), (TEXTURE_MAG_FILTER, LINEAR_FILTER), (TEXTURE_WRAP_S, CLAMP_TO_EDGE), (TEXTURE_WRAP_T, CLAMP_TO_EDGE)] {
+                glSamplerParameteri(self.smooth, name, value);
+            }
+        }
         while self.targets.len() < required {
             let Some(t) = Target::create(size) else {
                 return false;
@@ -227,6 +290,18 @@ impl Effects {
     /// What a shader made of the plane of a group takes its place.
     pub fn replace(&mut self, depth: usize) { self.targets.swap(depth, depth + 1); }
 
+    /// An empty plane that the pass after this draws a part of.
+    unsafe fn wiped(&self, depth: usize) -> Target {
+        let target = self.targets[depth];
+        glBindFramebuffer(FRAMEBUFFER, target.framebuffer);
+        glDisable(SCISSOR_TEST);
+        glClearColor(0., 0., 0., 0.);
+        glClear(COLOR_BUFFER_BIT);
+        glEnable(SCISSOR_TEST);
+        target
+    }
+
+    /// Draws a group over what is around it, and gives the part of that which it drew in. `part` is what the group has.
     pub unsafe fn composite(
         &self,
         group: &ProjectEffect,
@@ -237,7 +312,8 @@ impl Effects {
         fullscreen_vao: u32,
         mask_texture: Option<u32>,
         clip_rects: &[EgretAffineClip2D],
-    ) {
+        mut part: Part,
+    ) -> Part {
         let parent = if depth == 0 {
             base
         } else {
@@ -245,9 +321,12 @@ impl Effects {
         };
         let source = self.targets[depth].texture;
         let clip = frame::scissor(group.clip, logical, physical);
-        if clip[2] == 0 || clip[3] == 0 {
+        // An opacity that a matrix adds is there where the group has nothing.
+        let plane = Part::of([0, 0, physical[0] as i32, physical[1] as i32]);
+        if group.matrix.is_some_and(|m| m[19] > 0.) { part = plane; }
+        if clip[2] == 0 || clip[3] == 0 || part.is_empty() {
             glBindFramebuffer(FRAMEBUFFER, parent);
-            return;
+            return Part::NONE;
         }
         let Some(p) = (if clip_rects.is_empty() {
             &self.program
@@ -256,15 +335,17 @@ impl Effects {
         })
         .as_ref() else {
             glBindFramebuffer(FRAMEBUFFER, parent);
-            return;
+            return Part::NONE;
         };
         glUseProgram(p.name);
         glBindVertexArray(fullscreen_vao);
-        glDisable(SCISSOR_TEST);
         glDisable(BLEND);
+        glBindSampler(0, self.smooth);
+        glBindSampler(1, self.smooth);
         let kernel = group.kernel(logical, physical);
         if group.blur > 0. {
-            let scratch = self.targets[depth + 1];
+            let scratch = self.wiped(depth + 1);
+            part.grown([kernel.blur[0], 0]).within(plane).scissor();
             p.pass(
                 0,
                 kernel.blur[0],
@@ -273,6 +354,8 @@ impl Effects {
                 source,
                 source,
             );
+            part = part.grown(kernel.blur).within(plane);
+            part.scissor();
             p.pass(
                 1,
                 kernel.blur[1],
@@ -286,9 +369,13 @@ impl Effects {
         let mut vertical_radius = 0;
         glUniform1i(p.has_glow, i32::from(group.glow.is_some()));
         if let Some(glow) = &group.glow {
-            let scratch = self.targets[depth + 1];
+            let scratch = self.wiped(depth + 1);
+            let shift = [kernel.shift[0], -kernel.shift[1]];
+            let halo = part.moved(shift).grown([kernel.spread[0], 0]);
+            halo.within(plane).scissor();
+            part = part.join(halo.grown([0, kernel.spread[1]])).within(plane);
             glUniform1i(p.outline, i32::from(glow.outline));
-            glUniform2i(p.shift, kernel.shift[0], -kernel.shift[1]);
+            glUniform2i(p.shift, shift[0], shift[1]);
             p.pass(2, kernel.spread[0], scratch.framebuffer, source, source, source);
             alpha_texture = scratch.texture;
             vertical_radius = kernel.spread[1];
@@ -319,17 +406,20 @@ impl Effects {
             glUniform4f(p.mask_rect, x,y,w,h);
             glUniform2f(p.stage_scale, logical[0]/physical[0] as f32, logical[1]/physical[1] as f32);
         }
-        glEnable(SCISSOR_TEST);
-        glScissor(clip[0], clip[1], clip[2], clip[3]);
+        let part = part.within(Part::of(clip));
+        part.scissor();
         glEnable(BLEND);
         glBlendFunc(ONE, ONE_MINUS_SRC_ALPHA);
         if let Some(affine)=&p.affine {affine.stage(logical,physical);affine.bind(clip_rects);}
         p.pass(3, vertical_radius, parent, source, alpha_texture, mask_texture.unwrap_or(source));
+        glBindSampler(1, 0);
+        glBindSampler(0, 0);
         glActiveTexture(TEXTURE0 + 2);
         glBindTexture(TEXTURE_2D, 0);
         glActiveTexture(TEXTURE0 + 1);
         glBindTexture(TEXTURE_2D, 0);
         glActiveTexture(TEXTURE0);
         glBindTexture(TEXTURE_2D, 0);
+        part
     }
 }
