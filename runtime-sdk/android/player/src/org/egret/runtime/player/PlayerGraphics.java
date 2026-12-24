@@ -95,8 +95,10 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
         long retry=Long.MAX_VALUE;
         Map<Integer,Page> live=new HashMap<>(uploaded);
         boolean complete=false, swapped=false;
+        // A new page takes the place of the old one once it is there. Where the card has no room for both, the old ones go first.
+        boolean isTight=isTight(uploaded,pages);
         try{
-            for(int id:uploaded.keySet())if(!pages.containsKey(id)){
+            for(int id:uploaded.keySet())if(!pages.containsKey(id)||isTight&&isReplaced(uploaded.get(id),pages.get(id))){
                 check(PlayerGpu.release(handle,id),"release",id);live.remove(id);
                 worldViews[id]=dataViews[id]=null;releases++;residentPages--;
             }
@@ -141,6 +143,18 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
             uploaded=complete&&retry==Long.MAX_VALUE?pages:Collections.unmodifiableMap(live);
             if(complete&&retry!=Long.MAX_VALUE){deferredLevels=pages;levelRetry=retry;}
         }
+    }
+    /** Whether a page with pixels of its own comes in place of another one. */
+    private static boolean isReplaced(Page old,Page next){return next!=old&&old.etc2Roles==0&&next.etc2Roles==0;}
+    /** Whether the pages to come and the old ones that they replace are more than the renderer holds at a time. */
+    static boolean isTight(Map<Integer,Page> old,Map<Integer,Page> next){
+        long bytes=0;
+        for(Page page:next.values())bytes+=page.chargedBytes;
+        for(Map.Entry<Integer,Page> entry:old.entrySet()){
+            Page page=next.get(entry.getKey());
+            if(page!=null&&isReplaced(entry.getValue(),page))bytes+=entry.getValue().chargedBytes;
+        }
+        return bytes>MAX_RESIDENT_BYTES;
     }
     /** The card has no memory for a page. The game does with less, and the player goes on. */
     static final class PageRefused extends IllegalStateException {

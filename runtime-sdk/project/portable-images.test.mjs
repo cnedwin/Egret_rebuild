@@ -25,7 +25,9 @@ test('a large picture stays as it was packed once the graphics card has it, and 
     const first = images.decode(Uint8Array.of(7,8,9)), read = reads.get(first);
     assert.equal(images.residentBytes(first),3);
     assert.deepEqual([read()[0],read().length,decodes],[7,4*MiB,1],'the pixels wait for the card');
+    assert.equal(images.isReady(first),true);
     releaseDecoded(first);
+    assert.equal(images.isReady(first),false);
     releaseDecoded(first);
     assert.deepEqual([read()[5],read()[6],decodes],[7,7,3]);
     // What many pictures wait with is bounded, and the oldest is given up first.
@@ -37,13 +39,17 @@ test('a large picture stays as it was packed once the graphics card has it, and 
     assert.equal(decodes,0);
     reads.get(more[0])();
     assert.equal(decodes,1);
+    images.release(more[2]);
+    reads.get(more[2])();
+    assert.equal(decodes,2,'nobody waited for it any more');
     images.trim();
     reads.get(more[3])();
-    assert.equal(decodes,2);
+    assert.equal(decodes,3);
     // A small picture, and one that is nearly as large packed, keep their pixels.
     edge = 64;
     const small = images.decode(Uint8Array.of(5));
     assert.equal(reads.has(small),false);
+    assert.equal(images.isReady(small),true);
     assert.equal(images.residentBytes(small),4*64*64);
     assert.equal(copyImageData2DPixels(small)[0],5);
     edge = 512;
@@ -90,6 +96,26 @@ test('an Android player takes a page once, has it again after its context, and t
   assert.deepEqual(heard,['lost','critical','moderate',2,1,'lost']);
   await project.close();
   project.restorePages();
+});
+
+test('a picture that cannot be decoded again is left out as one that the card refused, and an old player ends as it did',async()=>{
+  for (const isOld of [false,true]) {
+    const {native,log} = android(isOld ? {pageOnce:undefined,textureBudget:undefined,textureLimit:undefined} : {}), heard = [];
+    const page = (slot,edge,pixels) => ({slot,source:picture(edge),width:edge,height:edge,pixels});
+    let table = [page(1,2,()=>new Uint8Array(16)),page(2,1024,()=>{throw Error('no memory to decode');}),page(3,2,()=>{throw Error('gone');}),
+      page(4,1024,()=>new Uint8Array(4*MiB))];
+    const project = createAndroidPortableProject({width:8,height:8,openGame:()=>({width:8,height:8,get pages(){return table;},currentPages:()=>table,
+      capture(){throw Error('no frame');},close(){},
+      pageRefused(page){heard.push(page.slot);table = table.filter(one=>one!==page);return true;}})},native);
+    if (isOld) {
+      await assert.rejects(project.start(),/no memory to decode/);
+      continue;
+    }
+    await project.start();
+    assert.deepEqual(heard.sort(),[2,3]);
+    assert.deepEqual(log.filter(line=>line.startsWith('once')),['once 1','once 4']);
+    await project.close();
+  }
 });
 
 test('an Android player from before keeps its pages itself, up to 64 MiB, and a refused one ends the game as it did',async()=>{

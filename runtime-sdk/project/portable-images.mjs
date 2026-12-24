@@ -47,7 +47,7 @@ export function createPortableImages(bridge,lifetime,platform='Native') {
     });
     waiting.add(state);
     waitingBytes += size;
-    kept.set(image,{forget,bytes:encoded.length});
+    kept.set(image,{forget,bytes:encoded.length,isReady:()=>state.pixels!==undefined});
     for (const oldest of waiting) {
       if (waitingBytes<=WAITING || oldest===state) break;
       oldest.forget();
@@ -83,6 +83,10 @@ export function createPortableImages(bridge,lifetime,platform='Native') {
     },
     /** How many bytes a picture takes here: as many as its pixels, unless it is kept as it was packed. */
     residentBytes(image) { return kept.get(image)?.bytes ?? 4*image.width*image.height; },
+    /** Whether a picture gives its pixels without being decoded again. */
+    isReady:image => kept.get(image)?.isReady() ?? true,
+    /** Nobody waits for the pixels of a picture any more. It gives them again where somebody asks after all. */
+    release:releaseDecoded,
     /** Gives up the decoded pixels that can be made again. */
     trim() { for (const state of waiting) state.forget(); },
     page,

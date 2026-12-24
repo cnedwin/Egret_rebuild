@@ -143,7 +143,7 @@ bool RuntimeHost::Attach() {
 
 /** Whether to go on with a new context after this one failed. A game that gives way to a small card may need a few of them. */
 bool RuntimeHost::Retry() {
-    return ++recoveryFailures_ < (scene_.GaveWay() ? 12u : 3u);
+    return ++recoveryFailures_ < (scene_.GaveWay() ? 16u : 3u);
 }
 
 void RuntimeHost::Detach(bool lost) noexcept {

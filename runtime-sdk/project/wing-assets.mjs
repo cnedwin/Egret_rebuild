@@ -231,8 +231,13 @@ export function wingAssets(services, paths, spatial, memory = {managed:false}) {
     idle.delete(id);
     idleBytes -= sizeOf(record.image);
     resident -= record.bytes;
-    record.page?.release();
+    retire(record);
     return true;
+  }
+  /** Gives back what a picture has here: its page, and pixels that may still wait for one. */
+  function retire({image, page}) {
+    page?.release();
+    images.release?.(image);
   }
   /** Takes the page of a loaded picture, of the one that `rankOf` puts lowest, for another that a frame shows. */
   function takePage(rankOf) {
@@ -283,7 +288,7 @@ export function wingAssets(services, paths, spatial, memory = {managed:false}) {
       texture.dispose();
       // Pixels that the game made have no name by which it could ask for them again.
       if (record.id.startsWith('pixels:') || size > idleMost) {
-        record.page?.release();
+        retire(record);
         resident -= record.bytes;
         return;
       }
@@ -323,6 +328,7 @@ export function wingAssets(services, paths, spatial, memory = {managed:false}) {
     const image = await images.decode(bytes, lifetime);
     const {width,height} = image;
     const data = copyImageData2DPixels(image);
+    images.release?.(image);
     if (flip) {
       const stride = width * 4;
       for (let row = 0; row < Math.floor(height / 2); row++) {
@@ -358,6 +364,8 @@ export function wingAssets(services, paths, spatial, memory = {managed:false}) {
   return {
     async loadTexture(url) { return lease(imageKey(url)); },
     textureFromPixels, textureFromCanvas, loadTexture3D, loadGltfFromUrl3D, readText, publish, takePage,
+    /** Whether a picture gives its pixels without being decoded again. */
+    isReady:image => images.isReady?.(image) ?? true,
     /** The system is short of memory: what only waits to be asked for again goes, and so do pixels that can be decoded again. */
     trim() {
       while (idle.size > 0) forgetIdle();

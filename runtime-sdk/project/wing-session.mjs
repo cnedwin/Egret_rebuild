@@ -459,11 +459,11 @@ export async function openWingGame(host, project, options = {}) {
   const game = await openSharedGame({
     width, height, clearColor:background, blendSpace, requires,
     create(services) {
-      const {publish,takePage,trim,report:reportAssets,...media} = wingAssets(services,project.assets,mode === '3d',memory);
+      const {publish,takePage,isReady,trim,report:reportAssets,...media} = wingAssets(services,project.assets,mode === '3d',memory);
       trimAssets = trim;
       assetReport = reportAssets;
       compact = wingVectors(services);
-      frames = wingFrames(services,{publish,currentPages:()=>game.currentPages(),report,density:densityOf(host),memory,takePage});
+      frames = wingFrames(services,{publish,currentPages:()=>game.currentPages(),report,density:densityOf(host),memory,takePage,isReady});
       if (mode === '3d') world = wingWorld(services,width,height,report,hooks,
         host.worldAdaptiveAnisotropy===true,host.worldMaterialCache===true);
       return run(host,services,project,world,frames,media);

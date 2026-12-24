@@ -17,7 +17,9 @@ export function wingPage({services, surface, ports, textInputs}) {
     },
     async decode(bytes) {
       const image = await images.decode(bytes, signal), {width, height} = image;
-      return {source:{width, height, data:copyImageData2DPixels(image)}, width, height};
+      const data = copyImageData2DPixels(image);
+      images.release?.(image);
+      return {source:{width, height, data}, width, height};
     }
   };
   const withPictures = options => ({...options, ports:options?.ports ?? pictures});

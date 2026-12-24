@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createImageData2D} from '@egret/engine';
+import {createAssetRef,createAssetType,createImageData2D,createTexture,isTexture} from '@egret/engine';
 import {createPortableScene} from './portable-scene.mjs';
 import {textureMemoryOf} from './texture-memory.mjs';
 import {design,fixture,openWingGame} from './wing-session.fixture.mjs';
@@ -79,35 +79,42 @@ test('a warning of the system leaves what the frame shows, and a critical one ke
 
 test('a card without memory gets rid of what no frame shows, then goes without the picture for a while',()=>{
   const residency = wingResidency({budget:8*BIG,limit:16*BIG,upload:BIG},sizeOf), pages = Array.from('abc',name=>page(name)), [a,b,c] = pages;
-  const isShown = entry => entry!==b, show = () => names(residency.plan(pages,isShown));
+  const isShown = entry => entry!==b, look = () => names(residency.plan(pages,isShown));
   residency.begin(2*BIG);
-  show();
+  look();
   residency.begin(2*BIG);
-  assert.equal(show(),'abc');
+  assert.equal(look(),'abc');
   assert.equal(residency.refuse(c,isShown),true);
   assert.equal(residency.isRefused(c),false);
-  assert.equal(show(),'ac');
+  assert.equal(look(),'ac');
   assert.equal(residency.refuse(c,isShown),true);
   assert.equal(residency.isRefused(c),true);
-  assert.equal(show(),'a');
+  assert.equal(look(),'a');
   assert.equal(residency.refuse(c,isShown),false);
   let isOver = false;
   for (let i=0;i<300;i++) isOver ||= residency.begin(BIG);
   assert.equal(isOver,true);
-  assert.equal(show(),'ac');
+  assert.equal(look(),'ac');
   // A card that is new has nothing. The frame comes first, and what it does not show a little in each frame.
   assert.equal(names(residency.plan(pages,()=>true)),'abc');
   residency.renew();
   const alone = entry => entry===a, next = () => { residency.begin(BIG); return residency.plan(pages,alone).size; };
   assert.deepEqual([next(),next(),next(),next()],[1,2,2,2]);
+  // What has to be decoded again waits for the frame that shows it.
+  const other = wingResidency({budget:8*BIG,limit:16*BIG,upload:BIG},sizeOf);
+  const show = shown => { other.begin(BIG); return names(other.plan(pages,entry=>entry===shown)); };
+  assert.deepEqual([show(a),show(a),show(a)],['a','ab','abc']);
+  other.renew(source=>source===c);
+  assert.deepEqual([show(a),show(a),show(a),show(b)],['a','ac','ac','abc']);
 });
 
 /** A native player for a Wing game whose card has `card` bytes. It counts what goes there. */
 function player(card,{budget = 64*MiB,limit = 256*MiB,count = 16,edge = 2048,warnings = []} = {}) {
   const files = Object.fromEntries(Array.from({length:count},(_,i)=>[`assets/${i}.png`,`assets/${i}.png`]));
-  const slots = new Map(), log = {uploads:0,releases:0,refused:0,most:0}, bytes = () => [...slots.values()].reduce((sum,size)=>sum+size,0);
-  let sprites, game;
-  const start = async ({egret,play})=>{
+  const slots = new Map(), log = {uploads:0,releases:0,refused:0,most:0,sent:[]}, bytes = () => [...slots.values()].reduce((sum,size)=>sum+size,0);
+  let sprites, game, egret;
+  const start = async ({egret:library,play})=>{
+    egret = library;
     await play({...design,onWarning:warning=>warnings.push(warning.code),async setup(opened) {
       game = opened;
       sprites = [];
@@ -129,6 +136,7 @@ function player(card,{budget = 64*MiB,limit = 256*MiB,count = 16,edge = 2048,war
       if (bytes()-(slots.get(slot)??0)+size>card) { log.refused++; return false; }
       slots.set(slot,size);
       log.uploads++;
+      log.sent.push(size);
       log.most = Math.max(log.most,bytes());
       return true;
     },
@@ -138,11 +146,74 @@ function player(card,{budget = 64*MiB,limit = 256*MiB,count = 16,edge = 2048,war
     {...design,mode:'2d',start,assets:files}),'Test',{advanced2D:true,alphaMask:true,affineClip:true,spineTintScreen:true,groupErase:true});
   let tick = 0;
   return {
-    scene, log, bytes, warnings, slots, get game(){return game;}, get sprites(){return sprites;},
+    scene, log, bytes, warnings, slots, get game(){return game;}, get egret(){return egret;}, get sprites(){return sprites;},
     show(...shown) { sprites.forEach((sprite,i)=>{sprite.visible = shown.includes(i);}); return scene.frame(tick++,1,-1,tick*16); },
     async [Symbol.asyncDispose](){await scene.close();}
   };
 }
+
+test('a picture refused ahead of its frame is there when the frame comes, and one that was left out returns as soon as there is room',()=>{
+  const residency = wingResidency({budget:8*BIG,limit:16*BIG,upload:BIG},sizeOf), pages = Array.from('abcd',name=>page(name)), [a,b,,d] = pages;
+  const show = (...list) => {
+    residency.begin(list.length*BIG);
+    residency.admit(list);
+    return names(residency.plan(pages,entry=>list.includes(entry)));
+  };
+  assert.equal(show(a),'a');
+  assert.equal(show(a),'ab');
+  // No frame has asked for `b` yet.
+  assert.equal(residency.refuse(b,entry=>entry===a),true);
+  assert.equal(residency.isRefused(b),false);
+  assert.match(show(a,b),/^ab/);
+  assert.equal(residency.refuse(b,()=>true),true);
+  assert.equal(residency.isRefused(b),true);
+  assert.doesNotMatch(show(a,b),/b/);
+  assert.doesNotMatch(show(a,b,d),/b/,'a frame that needs as much as before has no room for it');
+  assert.match(show(b),/b/,'alone it has the room that the other had');
+});
+
+test('a host that needs a new frame for each refusal has one that fits after a few of them',()=>{
+  const small = 1024, count = 159, has = 5;
+  const residency = wingResidency({budget:16*BIG,limit:16*BIG,upload:BIG},sizeOf), pages = Array.from({length:count},(_,i)=>page('p'+i,small));
+  let turns = 0;
+  for (;;) {
+    residency.begin(count*4*MiB);
+    residency.admit(pages);
+    const kept = [...residency.plan(pages,()=>true)];
+    if (kept.length<=has) break;
+    assert.ok(residency.refuse(kept[has],()=>true));
+    assert.ok(++turns<=12);
+  }
+  assert.deepEqual([...residency.plan(pages,()=>true)].map(({name})=>name),['p0','p1','p2','p3','p4']);
+});
+
+test('a card for a few pictures of a frame with many shows what it has room for, and the game goes on',async()=>{
+  await using view = player(3*4*MiB,{edge:1024});
+  await view.scene.start();
+  assert.ok(view.scene.publish());
+  const all = Array.from({length:16},(_,i)=>i), three = view.show(0,1,2).byteLength, few = view.show(...all).byteLength;
+  assert.equal(few,three,'as many as there is room for');
+  assert.equal(view.bytes(),12*MiB);
+  assert.deepEqual(view.warnings,['2d-picture-memory']);
+  // Each of them is there again as soon as a frame has room for it.
+  for (const i of all) assert.equal(view.show(i).byteLength,view.show(0).byteLength,`picture ${i}`);
+  assert.equal(view.game.browser.getFrameUsage().refusedFrames,0);
+});
+
+test('a picture that the game made is sent once, however many pictures are loaded besides',async()=>{
+  await using view = player(256*MiB,{budget:64*MiB,count:8});
+  await view.scene.start();
+  assert.ok(view.scene.publish());
+  const type = createAssetType('drawing',isTexture), {assets} = view.game.browser.engine;
+  assets.register(type,{load:async()=>createTexture(createImageData2D({width:512,height:512,pixels:new Uint8Array(MiB).fill(90)})),dispose:texture=>texture.dispose()});
+  const made = new view.egret.Bitmap(await assets.acquire(createAssetRef(type,'one')));
+  view.game.browser.stage.addChild(made);
+  view.show(0);
+  view.show(0);
+  view.log.sent.length = 0;
+  for (let i=0;i<40;i++) { made.visible = i%4===0; view.show(0); }
+  assert.deepEqual(view.log.sent.filter(size=>size===MiB),[]);
+});
 
 test('sixteen pictures of 2048 pixels are loaded at once and drawn in turn, and what is on the card stays bounded',async()=>{
   await using view = player(256*MiB);
