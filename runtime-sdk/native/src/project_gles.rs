@@ -14,6 +14,9 @@ use effects::Effects;
 #[path = "project_affine_gles.rs"]
 mod affine;
 use affine::AffineUniforms;
+#[path = "project_shader_gles.rs"]
+mod shaders;
+use shaders::{Shaders, Surroundings};
 #[path = "world_post_gles.rs"]
 mod post;
 use post::PostPipeline;
@@ -161,6 +164,7 @@ pub(crate) struct ProjectPipeline {
     physical: [u32; 2],
     accepted_world_size: [u32; 2],
     effects: Effects,
+    shaders: Shaders,
     post: PostPipeline,
 }
 
@@ -173,7 +177,7 @@ impl ProjectPipeline {
         };
         let mut p = Self {
             draw, mapped_draw: None, affine_draw:None, affine_mapped_draw:None,tint_draws:Default::default(),coded_draw:None,coded_mapped_draw:None,coded_output:None,srgb_window:false,resolve,
-            resolve_vao: 0, target: 0, target_texture: 0, depth: 0, world: None, physical: [0; 2], accepted_world_size: [0; 2], effects: Effects::default(), post:PostPipeline::default(),
+            resolve_vao: 0, target: 0, target_texture: 0, depth: 0, world: None, physical: [0; 2], accepted_world_size: [0; 2], effects: Effects::default(), shaders: Shaders::default(), post:PostPipeline::default(),
         };
         glGenVertexArrays(1, &mut p.resolve_vao);
         glUseProgram(resolve);
@@ -193,6 +197,7 @@ impl ProjectPipeline {
 
     pub(crate) unsafe fn destroy(&self) {
         self.effects.destroy();
+        self.shaders.destroy();
         self.post.destroy();
         if let Some(world) = &self.world { world.destroy(); }
         glDeleteRenderbuffers(1, &self.depth);
@@ -255,13 +260,16 @@ impl ProjectPipeline {
         if self.world.is_none(){self.world=Some(WorldPipeline::create());}
         self.world.as_mut()?.prewarm_programs(catalog)
     }
+    /// Builds some of the custom 2D shaders that the scripts of the game asked for, and gives how many are left.
+    pub(crate) unsafe fn build_shaders(&mut self,list:std::sync::Arc<crate::project_shader_store::EgretShaders>)->usize{self.shaders.build(list)}
+    pub(crate) unsafe fn adopt_shaders(&mut self,list:std::sync::Arc<crate::project_shader_store::EgretShaders>){self.shaders.adopt(list)}
     pub(crate) fn world_program_count(&self)->usize{self.world.as_ref().map_or(0,WorldPipeline::program_count)}
     pub(crate) fn accepted_world_size(&self) -> [u32;2] { self.accepted_world_size }
 
     pub(crate) unsafe fn render(&mut self, header: &Header, physical: [u32; 2], vao: u32,
                                 pages: &[u32; PAGE_SLOTS], world_pages: &[u32; PAGE_SLOTS], data_pages: &[u32; PAGE_SLOTS], batches: &[Batch], world: Option<&WorldFrame<'_>>,
                                 mut pending: PendingMeshes, instance_rows:BTreeMap<u32,InstanceRows>, environment:u32,bake_target:Option<u32>,
-                                retained:Option<(&mut LayerGpu,&[PhysicalPlacement])>,coded:bool) -> bool {
+                                retained:Option<(&mut LayerGpu,&[PhysicalPlacement])>,coded:bool,opaque:&[bool;PAGE_SLOTS]) -> bool {
         let mut pending_instances=PendingInstances::default();
         let shadow_size = world.map_or(0, WorldFrame::shadow_target_size);
         let mirror=world.and_then(|scene|scene.reflection.as_ref());
@@ -291,6 +299,8 @@ impl ProjectPipeline {
         let scaled = world_size != physical;
         let main_copy=world.is_some_and(|scene|scene.water.as_ref().is_some_and(|p|!p.rows.is_empty())||scene.thin_transmission.as_ref().is_some_and(|p|p.main_samples()));
         let mirror_copy=world.filter(|scene|scene.thin_transmission.as_ref().is_some_and(|p|p.mirror_samples())).and_then(|scene|scene.reflection.as_ref()).map(|p|p.key.size);
+        // Static layers and the HUD that is mixed by its codes have no custom shaders: the scene draws those without them.
+        if header.shaders.is_some()&&(coded||bake_target.is_some()){return false;}
         // A bake uses its own transparent GPU target and never mutates the
         // active window/effect/world targets or resolves to the window.
         if coded&&(bake_target.is_some()||retained.is_some()||!crate::coded_color_frame::normal_batches(header,batches)){return false;}
@@ -304,6 +314,9 @@ impl ProjectPipeline {
         else { self.effects.trim(maximum); }
         self.post.trim(world_size,scaled,post,depth_post);
         if !self.resize(physical, world.is_some()&&post.is_none()) || !self.effects.prepare(physical,required,header.effects.iter().any(|group|group.clip_id!=0)) { return false; }
+        // The copy of what is drawn already is one more plane, which the budget of the working set does not count: a frame that
+        // reads it is drawn, whatever its groups take.
+        if !self.shaders.prepare(header.shaders.as_ref(),physical){return false;}
         if let Some(plan)=post { if !self.post.prepare(world_size,scaled,plan,depth_post) {return false;} }
         if world.is_some() && self.world.is_none() { self.world = Some(WorldPipeline::create()); }
         if coded{
@@ -382,6 +395,9 @@ impl ProjectPipeline {
         let mut last_policy = None;
         glEnable(SCISSOR_TEST);
         let mut depth=0usize;
+        let around=header.shaders.as_ref().map(|frame|Surroundings{frame,header,physical,pages,opaque});
+        // A draw or a filter with a custom shader has left its own program and vertices bound.
+        let mut is_left=false;
         for batch in batches {
             if batch.policy==crate::frame::EFFECT_ENTER {
                 self.effects.enter(depth);
@@ -391,22 +407,39 @@ impl ProjectPipeline {
             if batch.policy==crate::frame::EFFECT_EXIT {
                 depth-=1;
                 let group=&header.effects[batch.first as usize];
+                let [_,_,w,h]=crate::frame::scissor(group.clip,header.size,physical);
+                if let Some(around)=around.as_ref().filter(|_|w!=0&&h!=0){
+                    // What a filter reads behind its group is what lies there by now.
+                    let behind=if depth==0{self.target}else{self.effects.planes(depth-1).0.framebuffer};
+                    for shader in &group.shaders{
+                        let (plane,into)=self.effects.planes(depth);
+                        if self.shaders.filter(around,shader,plane.texture,into.framebuffer,behind,self.resolve_vao){self.effects.replace(depth);}
+                    }
+                }
                 self.effects.composite(group,depth,self.target,physical,header.size,self.resolve_vao,group.mask.map(|mask|pages[mask.page]),clip_rows(header,group.clip_id));
                 glUseProgram(draw.name);
                 glBindVertexArray(vao);
                 last_policy=None;
+                is_left=false;
                 continue;
             }
             let [x, y, w, h] = batch.scissor(header.size, physical);
             if w == 0 || h == 0 { continue; }
+            if let (Some(shader),Some(around))=(&batch.shader,&around){
+                blend(batch.policy);
+                let target=if depth==0{self.target}else{self.effects.planes(depth-1).0.framebuffer};
+                self.shaders.draw(around,batch,shader,target,[x,y,w,h],clip_rows(header,batch.clip_id));
+                is_left=true;
+                continue;
+            }
+            if is_left{
+                glUseProgram(draw.name);
+                glBindVertexArray(vao);
+                last_policy=None;
+                is_left=false;
+            }
             if last_policy != Some(batch.policy) {
-                match batch.policy & (MULTIPLY | ADD | SCREEN | ERASE) {
-                    MULTIPLY => glBlendFuncSeparate(DST_COLOR, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA),
-                    ADD => glBlendFunc(ONE, ONE),
-                    SCREEN => glBlendFuncSeparate(ONE,ONE_MINUS_SRC_COLOR,ONE,ONE_MINUS_SRC_ALPHA),
-                    ERASE => glBlendFunc(ZERO, ONE_MINUS_SRC_ALPHA),
-                    _ => glBlendFunc(ONE, ONE_MINUS_SRC_ALPHA),
-                }
+                blend(batch.policy);
                 glUniform1i(draw.linear_filter, i32::from(batch.policy & LINEAR != 0));
                 last_policy = Some(batch.policy);
             }
@@ -462,6 +495,17 @@ impl ProjectPipeline {
         }
         self.accepted_world_size = if world.is_some() { world_size } else { [0;2] };
         true
+    }
+}
+
+/// How a draw is mixed with what lies under it.
+unsafe fn blend(policy:u32) {
+    match policy & (MULTIPLY | ADD | SCREEN | ERASE) {
+        MULTIPLY => glBlendFuncSeparate(DST_COLOR, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA),
+        ADD => glBlendFunc(ONE, ONE),
+        SCREEN => glBlendFuncSeparate(ONE,ONE_MINUS_SRC_COLOR,ONE,ONE_MINUS_SRC_ALPHA),
+        ERASE => glBlendFunc(ZERO, ONE_MINUS_SRC_ALPHA),
+        _ => glBlendFunc(ONE, ONE_MINUS_SRC_ALPHA),
     }
 }
 

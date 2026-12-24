@@ -39,7 +39,7 @@ pub(crate) fn premultiplied_codes() -> &'static [u8] {
 pub(crate) use crate::ios_runtime::shared_codes as premultiplied_codes;
 
 /// Owned canonical bytes for a translucent page; opaque input is already canonical.
-#[cfg(any(test, target_os = "android", target_env = "ohos"))]
+#[cfg(any(test, target_os = "android", target_env = "ohos", feature = "gles-host-tests"))]
 pub(crate) fn canonical_page(rgba: &[u8]) -> Option<Vec<u8>> {
     if rgba.chunks_exact(4).all(|p| p[3] == 255) { return None; }
     let table = premultiplied_codes();

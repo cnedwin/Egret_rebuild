@@ -14,7 +14,7 @@ mod gpu;
 mod icon;
 mod images;
 mod js;
-mod json;
+use egret_runtime_native::json;
 mod languages;
 mod libraries;
 mod memory;

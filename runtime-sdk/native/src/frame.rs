@@ -28,9 +28,9 @@ pub extern "C" fn egret_renderer_project_tint_version()->u32{2}
 #[no_mangle]
 pub extern "C" fn egret_renderer_project_clip_version() -> u32 { 1 }
 
-/// The author's own shaders of EGR9 in this GLES renderer. 0 until it draws them.
+/// The author's own shaders of EGR9 in this GLES renderer: 1 draws objects and filters with those of `egret_shaders_register`.
 #[no_mangle]
-pub extern "C" fn egret_renderer_project_shader_version() -> u32 { 0 }
+pub extern "C" fn egret_renderer_project_shader_version() -> u32 { 1 }
 
 /// Independent EGR6 alpha mask extension, not a new general packet version.
 #[no_mangle]
@@ -133,7 +133,7 @@ impl Batch {
 /// arrays and elements. Keep mesh offsets stable and append only the quad
 /// ranges to the existing element buffer. At most six indices per quad are
 /// added; quad-only frames keep their array path and effect markers keep IDs.
-#[cfg(any(test, target_os = "android", target_env = "ohos"))]
+#[cfg(any(test, target_os = "android", target_env = "ohos", feature = "gles-host-tests"))]
 pub(crate) fn gles_mixed_indices(batches: &mut [Batch], indices: &mut Vec<u32>) {
     if indices.is_empty() { return; }
     for batch in batches.iter_mut().filter(|b| !b.indexed && b.count > 0) {

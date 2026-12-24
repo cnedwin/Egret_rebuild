@@ -20,8 +20,38 @@
       "criticalComment": true
     },
     {
+      "path": "runtime-sdk/native/check-gles-project.mjs",
+      "originRole": "First-party packing of the shared pixel corpora and their check with the GLES renderer; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/native/check/gles-corpus.c",
+      "originRole": "First-party program that draws the shared pixel corpora with the GLES renderer and compares their colours; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
       "path": "runtime-sdk/native/src/frame_shader.rs",
       "originRole": "First-party decoder of project frames with custom 2D shaders; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/native/src/project_shader.glsl",
+      "originRole": "First-party GLSL ES template around the functions of a custom 2D shader; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/native/src/project_shader_gles.rs",
+      "originRole": "First-party GLES renderer of custom 2D shaders and filters; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/native/src/project_shader_store.rs",
+      "originRole": "First-party list of the custom 2D shaders of a game, which outlives the graphics context; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/native/src/project_shader_texture.glsl",
+      "originRole": "First-party GLSL ES template of an extra picture of a custom 2D shader; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {
