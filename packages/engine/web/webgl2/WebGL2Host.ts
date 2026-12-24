@@ -1336,10 +1336,18 @@ class SharedGLHost implements SharedLayerWebGL2Host {
           host: this,
           settings: { coded: this.options.blendSpace === 'srgb', hardware: this.options.sampling === 'hardware' },
           active: () => this.state === 'active',
-          whenReady: () => this.whenReady(),
+          whenReady: async () => {
+            for (;;)
+              try {
+                return await this.whenReady();
+              } catch (cause) {
+                // A context that went again while it came back: the Host waits for it anew, with another promise.
+                if (this.state !== 'lost' && this.state !== 'restoring') throw cause;
+              }
+          },
           schedule: (run, delayMs) => void schedule(run, delayMs),
           now: clock,
-          settle: () => void this.settle(this.native!)
+          settle: () => void this.settle(this.native!, false)
         });
         this.shading = shading;
         if (this.state === 'active') shading.begin(this.native!);
@@ -1394,6 +1402,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   ): undefined | SharedFrameUpload {
     this.active();
     if (this.busy) throw glFailure('WEBGL2_REENTRANT');
+    // The application may have lost the context itself since the last call of this task.
+    this.gated = undefined;
     this.busy = true;
     this.cpu = deferred<void>();
     this.phase = 'render';
@@ -2032,6 +2042,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     const { native, pagePlan } = record;
     this.deletePageVictims(record);
     if (this.unsafe) throw glFailure('WEBGL2_CLOSE_UNSAFE');
+    // An earlier frame that ran out of memory says nothing of these.
+    if (pagePlan.made.size > 0) this.settle(native, false);
     for (const [index, entry] of pagePlan.made) this.makePage(record, index, entry);
     if (pagePlan.made.size > 0 && !native.hasRoom()) {
       this.releaseIdle(native);
@@ -2161,6 +2173,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         this.cpu = deferred<void>();
         this.phase = 'poll';
         try {
+          // An error of a frame would be taken for one of the pages written now, or want of memory for theirs.
+          this.settle(native, false);
           work();
         } catch (cause) {
           if (!native.invalidated && this.state === 'active') {
@@ -2762,6 +2776,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   private regionRepeatProgram(native: GLNativeSession, paged: boolean): WebGLProgram {
     const existing = this.repeatPrograms.get(paged);
     if (existing) return existing;
+    // An error of the frame so far would be found as the shaders are let go, and taken for theirs.
+    native.check();
     const gl = native.gl,
       fragment = this.options.sampling === 'hardware' ? hardwareSampledFragmentSource : sampledFragmentSource,
       program = native.program(sharedWebGL2VertexSource, fragment(paged, native.codedTargets, true));
@@ -2780,6 +2796,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   private getLayerProgram(native: GLNativeSession, effect: boolean): LayerProgram {
     const existing = effect ? this.layerEffectProgram : this.layerProgram;
     if (existing) return existing;
+    native.check();
     const variant = createWebGL2LayerProgram(native, effect);
     if (effect) this.layerEffectProgram = variant;
     else this.layerProgram = variant;

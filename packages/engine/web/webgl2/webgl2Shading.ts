@@ -357,8 +357,10 @@ export class SharedWebGL2Shading {
       const shader = shaders[i]!;
       if (entry.told.has(shader)) return;
       entry.told.add(shader);
-      if (entry.finding === undefined) shader.compiled(this.#host.host);
-      else shader.report(this.#host.host, entry.finding);
+      if (entry.finding !== undefined) shader.report(this.#host.host, entry.finding);
+      // A Host that failed meanwhile compiled nothing.
+      else if ([...entry.variants.values()].some(({ state }) => state === 'ready')) shader.compiled(this.#host.host);
+      else entry.told.delete(shader);
     });
   }
 
@@ -386,12 +388,15 @@ export class SharedWebGL2Shading {
         try {
           await this.#host.whenReady();
         } catch {
+          // Not now: what is wanted then is asked for again when the Host draws after all.
+          for (const variant of this.#queue)
+            if (variant.entry.variants.get(variant.kind) === variant) variant.entry.variants.delete(variant.kind);
           this.#queue = [];
           return;
         }
-        // The Host says so itself just after; a Host that says nothing has ended.
+        // The Host says so itself just after. A context that went again meanwhile is waited for like the first.
         if (this.#native === undefined) await this.#turn(0);
-        if (this.#native === undefined) return;
+        if (this.#native === undefined) continue;
       }
       // What a context was given goes with it, and is given to the next one again.
       if (this.#native !== native) {
@@ -432,17 +437,24 @@ export class SharedWebGL2Shading {
         let sent = this.#sent;
         for (const variant of read) {
           if (sent.length >= most || (sent.length > 0 && this.#host.now() > until) || this.#isTrying()) break;
-          if (
-            variant.entry.shader.usesScreen &&
-            this.#copier === undefined &&
-            !sent.some(one => one.variant === undefined)
-          )
+          // Another way it is drawn was refused just now, and with it the source.
+          if (variant.entry.finding !== undefined) {
+            this.#leave(variant);
+            continue;
+          }
+          const lacksCopier = variant.entry.shader.usesScreen && this.#copier === undefined;
+          if (lacksCopier && this.#copierFinding === undefined && !sent.some(one => one.variant === undefined)) {
             this.#send(native, mark, undefined, sharedWebGL2ResolveVertexSource, SCREEN_COPY_FRAGMENT);
-          let finding: SharedShaderFinding2D | undefined;
+            // One at a time to learn whose an error is: it would not be known with this one beside it.
+            if (alone) break;
+          }
+          // Without the copy of the screen there is nothing for the shader to read.
+          let finding = lacksCopier ? this.#copierFinding : undefined;
           try {
-            const built = customWebGL2Sources(variant.entry.shader, variant.kind, this.#host.settings);
-            if (built !== undefined) this.#send(native, mark, variant, built.vertex, built.fragment, built);
-            else finding = { stage: 'compile', target: 'glsl', log: 'The source has no text in GLSL.' };
+            const built = finding ?? customWebGL2Sources(variant.entry.shader, variant.kind, this.#host.settings);
+            if (built === undefined)
+              finding = { stage: 'compile', target: 'glsl', log: 'The source has no text in GLSL.' };
+            else if ('vertex' in built) this.#send(native, mark, variant, built.vertex, built.fragment, built);
           } catch (cause) {
             if (this.#isGone(native)) throw cause;
             finding = failed(cause);
@@ -459,11 +471,13 @@ export class SharedWebGL2Shading {
         }
       } catch (cause) {
         // A context that is gone, or a Host that ended, says nothing of the shaders: they wait for the next one.
-        if (!this.#isGone(native))
+        if (!this.#isGone(native)) {
+          this.#sent = [];
           for (const variant of [...this.#queue]) {
             this.#leave(variant);
             if (variant.entry.finding === undefined) this.#refuse(variant.entry, failed(cause));
           }
+        }
       }
       left = this.#host.now();
     }
