@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "en": {
+    "title": "Nothing waits for the shaders of a Host that has ended",
+    "body": "`prepareShaders2D` now settles at once when the Host was stopped or has failed. With WebGPU it did not settle at all then, so a loading screen that waited for it stayed. With WebGL2 it waited for programs that the driver still had, and a game that closed while a slow driver compiled left an unhandled `WEBGL2_CLOSED` behind. With WebGPU a late answer of a lost device can no longer take the copy of the screen from the shaders of the next device."
+  },
+  "zh": {
+    "title": "引擎停下以后，不再有人空等它的着色器",
+    "body": "后端已经停止或出错时，`prepareShaders2D` 现在会马上返回。以前用 WebGPU 时它永远不返回，等它的加载画面会一直停着。用 WebGL2 时，它要等驱动把手上的程序编完；驱动较慢、游戏在编译途中关闭时，还会留下一个没人处理的 `WEBGL2_CLOSED`。另外，用 WebGPU 时，丢掉的设备如果迟到答复，不会再让下一个设备上的着色器失去屏幕副本。"
+  }
+}

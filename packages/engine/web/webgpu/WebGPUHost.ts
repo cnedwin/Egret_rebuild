@@ -971,6 +971,8 @@ class WebGPUHostImplementation {
       if (this.closing) return;
       await this.loadShaders();
     }
+    // A Host that has failed or was stopped compiles nothing any more, so nothing is to wait for it.
+    if (this.state === 'failed' || this.state === 'stopped') return;
     await this.shaders?.prepare(shaders, frame);
   }
   private async updateLayer(slot: LayerSlot, frame: SharedRenderFrame2D): Promise<void> {
