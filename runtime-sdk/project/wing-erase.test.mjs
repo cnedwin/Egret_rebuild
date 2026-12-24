@@ -6,6 +6,7 @@ import {design,draws,encode,fixture,renderer} from './wing-session.fixture.mjs';
 import {wingBlend} from './wing-blend.mjs';
 import {erasedInLight,isWipe} from './wing-erase.mjs';
 import {opacityInLight,toCode,toLight} from './wing-glow.mjs';
+import {groundsOf} from './wing-ground.mjs';
 
 const codes = color => [color>>>16,color>>>8&255,color&255].map(value=>value/255);
 const PLAIN = [1,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,1,0];
@@ -50,7 +51,8 @@ function seen({commands,materials,geometries,regions,pages,clearColor,clearAlpha
   const planes = [[...codes(clearColor).map(code=>(isPage ? code : toLight(code))*clearAlpha),clearAlpha]];
   function draw({materialIndex,opacity},[red,green,blue,alpha]) {
     const {blend,light} = materials[materialIndex], part = Math.min(1,alpha*light[3]*opacity), own = [red*light[0],green*light[1],blue*light[2]].map(value=>to(value)*part);
-    planes.push(planes.pop().map((under,i)=>(blend==='erase' ? 0 : i===3 ? part : own[i])+under*(1-part)));
+    if (blend==='add-accumulate') planes.push(planes.pop().map((under,i)=>Math.min(1,under+(i===3 ? part : own[i]))));
+    else planes.push(planes.pop().map((under,i)=>(blend==='erase' ? 0 : i===3 ? part : own[i])+under*(1-part)));
   }
   for (const command of commands) {
     const {kind,reason,rect,matrix:m,regionIndex,geometryIndex,fillColor,fillAlpha} = command;
@@ -173,9 +175,12 @@ test('a hole in a veil looks in a player as in a page: bright in it, and dim bes
   for (const ground of [0x203040,0x808080,0xffffff]) for (const name of ['round','rims','side','picture','sparks','trail']) {
     const build = scene(ground,0x1d3532,.72,name), page = await still(build,{isRaw:true}), player = await still(build);
     const beside = apart(seen(page,5.3,5.7,true).codes,seen(player,5.3,5.7,false).codes);
+    // A veil over white is right beside the hole, so the limit there is that of the hole alone. Particles that lie over
+    // each other are not within the usual one: each takes its part as if it were alone.
+    const far = name==='sparks'&&ground===0xffffff ? 9 : 5;
     for (const [x,y] of places) {
       const [wanted,shown] = [seen(page,x,y,true),seen(player,x,y,false)];
-      assert.ok(apart(wanted.codes,shown.codes)<beside+5,[ground.toString(16),name,x,y,wanted.codes,shown.codes].join());
+      assert.ok(apart(wanted.codes,shown.codes)<beside+far,[ground.toString(16),name,x,y,wanted.codes,shown.codes].join());
       if (wanted.covers[0]<.001) assert.ok(apart(wanted.codes,shown.codes)<1.5,[name,x,y].join());
     }
   }
@@ -240,4 +245,76 @@ test('over a world the stage is a group of its own, and what erases from it is t
   const blends = frame=>frame.commands.map(({kind,materialIndex})=>kind==='barrier' ? kind : frame.materials[materialIndex].blend);
   assert.deepEqual(blends(blend(frame())),['normal','erase']);
   assert.deepEqual(blends(blend({...frame(),commands:[...commands,{...veil}]})),['normal','erase','multiply-factor','add-accumulate']);
+});
+
+test('what covers a part, what adds light and what erases are all converted in one group, each for what the others left',async()=>{
+  const ground = 0xd8c8a0, veil = 0x1d3532, panel = 0x203040, pale = 0x5b8db8, glow = 0x5a3c1e;
+  const build = ({game,egret,eraser,add})=>{
+    const light = egret.createSharedMaterial2D({filter:'linear-srgb',blend:'add-accumulate'});
+    const box = (layer,color,opacity,x,y,width,height)=>add(layer,graphics=>graphics.beginFill(color,opacity).drawRect(x,y,width,height));
+    box(game.ui,ground,1,0,0,320,200);
+    const group = box(game.ui,veil,.72,0,0,320,200);
+    group.renderEffect = {colorMatrix:PLAIN};
+    box(group,panel,1,210,10,100,180);
+    // One takes a half of the veil, and one all of the panel at its lower end.
+    box(group,0,.5,10,10,90,180).sharedMaterial = eraser;
+    box(group,0,1,210,110,100,80).sharedMaterial = eraser;
+    for (const x of [20,120]) box(group,pale,.5,x,30,60,60);
+    for (const y of [20,120]) box(group,glow,1,220,y,80,60).sharedMaterial = light;
+  };
+  const page = await still(build,{isRaw:true}), player = await still(build);
+  // Each place, how far a player may be from a page there, and how far it is with the numbers of the page. What is left of
+  // a veil has one opacity for its three codes.
+  for (const [name,x,y,limit,before] of [
+    ['the veil',110.3,150.7,1.5,30],['what is left of it',50.3,150.7,4.5,25],['a fill over that',50.3,60.7,3,20],['a fill over the veil',150.3,60.7,1.5,15],
+    ['a glow over the panel',260.3,50.7,5,10],['the hole in the panel',214.3,150.7,.01,0],['a glow in it',260.3,150.7,.01,0]]) {
+    const wanted = seen(page,x,y,true).codes, off = apart(wanted,seen(player,x,y,false).codes), raw = apart(wanted,seen(page,x,y,false).codes);
+    assert.ok(off<limit&&raw>=before,[name,off,raw].join());
+  }
+  // Nothing of the group is under the glow in the hole, so it covers like any fill, as it was drawn.
+  const glows = ({commands,materials})=>commands.filter(({kind,materialIndex})=>kind!=='barrier'&&materials[materialIndex].blend==='add-accumulate').map(({fillColor})=>fillColor);
+  assert.deepEqual(glows(page),[glow,glow]);
+  assert.equal(glows(player).at(-1),glow);
+  assert.notEqual(glows(player)[0],glow);
+});
+
+test('what is in a group is told with what was erased from it, its matrix and its mask',async()=>{
+  const ground = codes(0xd8c8a0), own = codes(0x203040), turned = [-1,0,0,0,255, 0,-1,0,0,255, 0,0,-1,0,255, 0,0,0,1,0];
+  const build = async({game,egret,eraser,add})=>{
+    const texture = await game.browser.loadTexture('assets/a.png');
+    const box = (layer,color,opacity,x,y,width,height)=>add(layer,graphics=>graphics.beginFill(color,opacity).drawRect(x,y,width,height));
+    box(game.ui,0xd8c8a0,1,0,0,320,200);
+    const group = box(game.ui,0x203040,1,0,0,160,200);
+    group.renderEffect = {colorMatrix:turned};
+    box(group,0,.5,0,0,80,100).sharedMaterial = eraser;
+    box(group,0,1,80,0,80,100).sharedMaterial = eraser;
+    box(group,0xffffff,.5,0,0,160,200);
+    // A mask shows a corner of this one, and what erases from it goes far beyond that.
+    const masked = box(game.ui,0x203040,.8,160,0,160,200);
+    masked.renderEffect = {alphaMask:new egret.Bitmap(texture),maskRect:{x:160,y:0,width:32,height:32}};
+    box(masked,0,.5,160,0,160,200).sharedMaterial = eraser;
+    box(game.ui,0,.5,0,0,320,200);
+  };
+  const frame = await still(build,{isRaw:true}), drawn = frame.commands.filter(({kind})=>kind!=='barrier'), last = drawn.at(-1);
+  const [inner] = drawn.filter(({kind,opacity,fillAlpha,fillColor})=>kind==='rect'&&fillColor===0xffffff&&opacity*fillAlpha===.5);
+  const at = (command,x,y)=>groundsOf(frame,each=>each===command ? {kind:'rect',matrix:{a:1,b:0,c:0,d:1,tx:x-2,ty:y-2},rect:{x:0,y:0,width:4,height:4},clips:[]} : undefined,toCode,true).get(command);
+  // Shapes are known once they come again.
+  at(last,1,1);
+  const near = (found,wanted)=>assert.ok(apart(found.codes,wanted)<.01,[found.codes,wanted].join(' ')), mixed = (one,other,part)=>one.map((code,i)=>code*(1-part)+other[i]*part);
+  // In the group its colours are those that were drawn, and the ground shows through what was erased.
+  for (const [x,y,left] of [[40,50,.5],[120,50,0],[40,150,1]]) {
+    const found = at(inner,x,y);
+    near(found,mixed(ground,own,left));
+    assert.ok(Math.abs(found.inside-left)<1e-6,String(found.inside));
+  }
+  // Once it is done they are those that its matrix makes, with the pale fill that came last in it.
+  const pale = left=>{
+    const cover = .5+left/2, colour = own.map(code=>(.5+code*left/2)/cover);
+    return mixed(ground,colour.map(code=>1-code),cover);
+  };
+  for (const [x,y,left] of [[40,50,.5],[120,50,0],[40,150,1]]) near(at(last,x,y),pale(left));
+  const [wide] = drawn.filter(({materialIndex,matrix,rect})=>frame.materials[materialIndex].blend==='erase'&&rect?.width===160&&matrix.tx+rect.x===160);
+  const held = groundsOf(frame,each=>each===wide ? wide : undefined,toCode,true).get(wide);
+  near(held,own);
+  assert.ok(Math.abs(held.cover-.8)<1e-6&&Math.abs(held.under-ground.reduce((sum,code)=>sum+code)/3)<.01,[held.cover,held.under].join());
 });

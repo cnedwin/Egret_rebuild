@@ -438,8 +438,9 @@ test('the corners of a shape that cover nothing or all stay, and those between a
     const {lightColors} = frame.geometries[geometryIndex];
     return [opacity,[...new Set(Array.from(lightColors.filter((_,i)=>i%4===3),value=>value.toFixed(3)))].sort()];
   });
-  const frame = view.frame(), [panel,disc,shade] = opacities(frame), of = (color,opacity)=>opacityInLight(mean(color),opacity);
-  assert.deepEqual(panel,[1,[of(0x120e30,.75).toFixed(3),'1.000']]);
+  // A shape of one colour is made for a ground that is a step brighter than the one that it has.
+  const frame = view.frame(), [panel,disc,shade] = opacities(frame), of = (color,opacity)=>opacityInLight(mean(color),opacity,.625);
+  assert.deepEqual(panel,[1,[opacityInLight(mean(0x120e30),.75).toFixed(3),'1.000']]);
   assert.equal(disc[0],1);
   assert.deepEqual([disc[1][0],disc[1].at(-1)],['0.000','1.000']);
   assert.ok(disc[1].includes(of(0xffffff,.3).toFixed(3)),disc[1].join());
@@ -450,6 +451,37 @@ test('the corners of a shape that cover nothing or all stay, and those between a
   assert.equal(mesh(view.frame()),still);
   made.visible = false;
   assert.equal(opacities(view.frame()).length,2);
+});
+
+test('a soft circle looks as in a page over the ground that it has, and is one mesh for all its draws',async()=>{
+  const color = 0x3c6ea0, places = [[0xd6edf1,80],[0x808080,240]], circles = [];
+  const soft = (scene,x,y)=>shape(scene,graphics=>graphics.beginRadialGradientFill(x,y,60,
+    [{offset:0,color,alpha:.5},{offset:1,color,alpha:0}]).drawCircle(x,y,60).endFill());
+  const isCircle = ({kind})=>kind==='mesh';
+  for (const isShared of [false,true]) {
+    circles.length = 0;
+    await using view = await open(scene=>{
+      for (const [ground,x] of places) shape(scene,graphics=>graphics.beginFill(ground).drawRect(x-80,0,160,200).endFill());
+      for (const [,x] of places) circles.push(isShared ? Object.assign(soft(scene,0,0),{x,y:100}) : soft(scene,x,100));
+    });
+    const frame = view.frame();
+    if (isShared) {
+      const meshOf = frame=>frame.commands.filter(isCircle).map(({geometryIndex})=>frame.geometries[geometryIndex]), [mesh,other] = meshOf(frame);
+      assert.equal(mesh,other);
+      const [one,two] = frame.commands.filter(isCircle).map(({opacity})=>opacity);
+      assert.ok(one>.95&&two<one,[one,two].join());
+      // It stays the same for as long as its grounds are near to those that it had.
+      circles[0].x += 15;
+      assert.deepEqual(meshOf(view.frame()),[mesh,mesh]);
+      continue;
+    }
+    for (const [ground,x] of places) for (const far of [0,15,30,45]) {
+      const part = .5*(1-far/60), page = codes(color).map((code,i)=>255*(code*part+codes(ground)[i]*(1-part))), player = shownAt(frame,x+far+.3,100.2);
+      // One opacity is right for the mean of the three codes.
+      const off = Math.abs(page.reduce((sum,value,i)=>sum+value-player[i],0))/3;
+      assert.ok(off<3,[ground.toString(16),far,off,page,player].join(' '));
+    }
+  }
 });
 
 test('a gradient looks in a player as in a page all along it, and not at its two ends only',async()=>{
@@ -529,6 +561,37 @@ test('the soft dots of a picture get the opacity for linear light, and words do 
     assert.ok(words.length>0);
     for (const page of words) assert.deepEqual(page.pixels(),copyImageData2DPixels(page.source));
   }
+});
+
+test('a group that the colour matrix of its effect makes half there looks in a player nearly as in a page over its ground',async()=>{
+  const matrix = [.42,.1,.05,0,6,.12,.26,.05,0,0,.1,.08,.2,0,0], colors = [[90,130,70],[60,50,150]], ground = codes(0xf6d488);
+  let group, inner;
+  await using view = await open(async({game,egret})=>{
+    const {stage} = game.browser, add = async(parent,color,x)=>Object.assign(parent.addChild(new egret.Bitmap(
+      await game.browser.textureFromPixels(4,4,Uint8Array.from({length:64},(_,i)=>[...color,255][i%4])))),{x,y:40,scaleX:20,scaleY:20});
+    shape({game,egret},graphics=>graphics.beginFill(0xf6d488).drawRect(0,0,320,200).endFill());
+    group = stage.addChild(new egret.Sprite());
+    inner = group.addChild(new egret.Sprite());
+    await add(inner,colors[0],40);
+    await add(group,colors[1],140);
+  });
+  const entered = ()=>view.frame().commands.filter(({reason})=>reason==='effect-enter');
+  const seen = colors.map(color=>[0,5,10].map(row=>(color.reduce((sum,value,i)=>sum+matrix[row+i]*value,matrix[row+4]))/255));
+  for (const alpha of [.94,.6,.25]) {
+    group.renderEffect = {colorMatrix:[...matrix,0,0,0,alpha,0]};
+    const [command] = entered(), given = command.effect.colorMatrix[18];
+    assert.deepEqual(command.effect.colorMatrix.filter((_,i)=>i!==18),[...matrix,0,0,0,0]);
+    const most = cover=>Math.max(...seen.flatMap(color=>color.map((code,i)=>
+      255*Math.abs(toCode(toLight(code)*cover+toLight(ground[i])*(1-cover))-code*alpha-ground[i]*(1-alpha)))));
+    assert.ok(most(given)<9&&most(given)<most(alpha)/2,[alpha,given,most(given),most(alpha)].join());
+  }
+  // What is in another group is over what is under that one, and an effect that covers all stays as it is.
+  group.renderEffect = {colorMatrix:[...matrix,0,0,0,1,0]};
+  inner.renderEffect = {colorMatrix:[...matrix,0,0,0,.5,0]};
+  const [outer,own] = entered().map(({effect})=>effect.colorMatrix[18]);
+  assert.equal(outer,1);
+  const [mean,under] = [seen[0],ground].map(color=>color.reduce((sum,code)=>sum+code)/3);
+  assert.ok(Math.abs(own-opacityInLight(mean,.5,under))<.02,String(own));
 });
 
 test('a page that draws the frames itself gets them as they were captured, for the way in which it mixes colours',async()=>{
