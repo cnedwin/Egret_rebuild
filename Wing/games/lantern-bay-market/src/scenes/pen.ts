@@ -1,7 +1,7 @@
 import type { Graphics, PlayGame, Sprite } from '@egret/2d';
 import { room } from './room.ts';
 
-const pens=new WeakMap<PlayGame,PlayGame>();
+const pens=new WeakMap<PlayGame,PlayGame>(),plains=new WeakMap<PlayGame,PlayGame>();
 
 /** How wide the soft edge of a drawn shape is. No screen shows less than half a unit, and a finer edge costs corners in every frame. */
 export const edge=()=>Math.max(.5,room.pixel*.7);
@@ -22,6 +22,15 @@ export function finePen(game:PlayGame):PlayGame {
     }) as PlayGame;
     pens.set(game,fine);
     pens.set(fine,fine);
+    plains.set(fine,game);
   }
   return fine;
 }
+
+/**
+ * The pen without soft edges, for small things that move, what is gone in half a second and what is out of focus. A soft
+ * edge costs three times the corners. The engine works out every corner of a shape again in each frame in which it moves.
+ */
+export const plainPen=(game:PlayGame):PlayGame=>plains.get(game)??game;
+/** The soft edge of what is drawn with this pen: none for a plain one. */
+export const edgeOf=(game:PlayGame)=>plains.has(game)?edge():0;

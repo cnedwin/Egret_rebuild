@@ -3,7 +3,8 @@ import type { WingContext, WingUiButton, WingUiButtonOptions } from '@egret/wing
 import type { MarketData } from '../data.ts';
 import type { GameState } from '../state.ts';
 import { cellCenter, paintBoard } from './board.ts';
-import { above, below, fit, pageLayer, room, shores } from './room.ts';
+import { plainPen } from './pen.ts';
+import { above, below, canBlur, fit, pageLayer, room, shores } from './room.ts';
 import { buildStreet } from './street.ts';
 import { marketTheme } from './theme.ts';
 import { art, brass, broad, plate } from './widgets.ts';
@@ -114,8 +115,10 @@ export function counterBehind(game:PlayGame,wing:WingContext,layer:Sprite,state:
   shores(game,wing,back);
   const night=game.sprite(undefined,back);
   fit(game,night,()=>{night.graphics.clear().beginFill(0x06262d).drawRect(-20,above()-20,490,below()-above()+40).endFill();});
-  buildStreet(game,wing,back,state,data,(_id,index)=>openStall(index))(0);
-  paintBoard(game,wing,back,data.board,state.deliveredOrders);
+  // It is out of focus, so its shapes need no soft edges.
+  const plain=plainPen(game);
+  buildStreet(plain,wing,back,state,data,(_id,index)=>openStall(index))(0);
+  paintBoard(plain,wing,back,data.board,state.deliveredOrders);
   state.board.forEach((id,i)=>{
     if(!id)return;
     const at=cellCenter(i,data.board);
@@ -123,14 +126,14 @@ export function counterBehind(game:PlayGame,wing:WingContext,layer:Sprite,state:
   });
   let share=0,radius=0,moving:{stop():void}|undefined;
   const show=()=>{
-    const soft=share*(2-share),size=1+.045*(calm?0:soft);
+    const soft=share*(2-share);
     // The engine blurs by whole pixels, 8 at most.
-    const next=Math.round((calm?3:6)*soft);
+    const next=canBlur()?Math.round((calm?3:6)*soft):0;
     if(next!==radius)back.renderEffect=next?{blurRadius:next}:undefined;
     radius=next;
-    back.scaleX=back.scaleY=size;
-    back.x=225*(1-size);back.y=400*(1-size);
   };
+  // A window that grows may have too many pixels for it.
+  fit(game,back,show);
   return (to:0|1)=>{
     moving?.stop();
     if(calm){share=to;show();return;}

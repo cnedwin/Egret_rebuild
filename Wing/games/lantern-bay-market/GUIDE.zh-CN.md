@@ -97,7 +97,8 @@ Windows Edge 158 无头模式核对了点选、拖合、键盘、取消、首单
 | `src/art-references.ts` | `checkArtReferences`：表中每张图都有已声明的图槽 |
 | `src/scenes/theme.ts` | `marketTheme`，设计令牌 |
 | `src/scenes/room.ts` | `room`、`arrange`、`fit`、`pageLayer`、`overlay`、`skyBar`、`shores`：市集在任何形状的窗口里站在哪里 |
-| `src/scenes/pen.ts` | `finePen`：让所有手绘图形边缘平滑 |
+| `src/scenes/pen.ts` | `finePen`：让所有手绘图形边缘平滑；`plainPen`：不带平滑边 |
+| `src/scenes/stamps.ts` | `cutStamps`、`stamp`、`stampLayer`：把反复出现的小件画进一张小图，再贴到各处 |
 | `src/scenes/widgets.ts` | `art`（挂载图槽）、`label`、`box`、`plate`、`brass`、`broad`、`buttonArea`、`namedButtonArea`、`fitPicture`、`star` |
 | `src/scenes/skin.ts` | `marketUi`：全店共用的皮肤界面，以及页面打开的动作、进度条、滚动条和按字数缩放的单行字 |
 | `src/scenes/page.ts` | `openPage`、`paperSheet`、`pageButton`、`counterBehind`：账页的底、纸、按钮和身后虚化的柜台 |
@@ -319,7 +320,7 @@ Windows Edge 158 无头模式核对了点选、拖合、键盘、取消、首单
 
 这些做法来自引擎 7.3 到 7.5 的新接口。每条写明在哪里、为什么这样用、怎么调。
 
-- **铺满手机屏幕**（`main.ts` 的 `fit: 'expand'`、`wholeWindow`，`scenes/room.ts` 的 `arrange`）：设计仍是 450×800，长屏多出来的高度给夜空和街景，柜台整体下移到拇指够得着的地方。资源条避开刘海，宽窗口两侧露出夜里的港湾。`room.ts` 的 `reach` 限定页面一端最多伸长多少。普通显示器上另加 `pixelRatio: 'screen'`，按屏幕的像素出图，大窗口里的字和菜不发虚；手机和高清屏本来就是每单位两个像素。
+- **铺满手机屏幕**（`main.ts` 的 `fit: 'expand'`、`wholeWindow`，`scenes/room.ts` 的 `arrange`）：设计仍是 450×800，长屏多出来的高度给夜空和街景，柜台整体下移到拇指够得着的地方。资源条避开刘海，宽窗口两侧露出夜里的港湾。`room.ts` 的 `reach` 限定页面一端最多伸长多少。普通显示器上由 `room.ts` 的 `sharpness` 算出 `pixelRatio`，按屏幕的像素出图，大窗口里的字和菜不发虚；手机和高清屏本来就是每单位两个像素。这里不用 `'screen'`：4K 屏和带鱼屏上它给出的倍数不整齐，带投影的字会画不出来，虚化也会超出一帧的上限。
 - **日历是一本翻开的册子**（`scenes/calendar.ts`、`scenes/skin.ts`）：用 `createSkinUi` 的弹窗、页签、翻页、滚动列表和进度条搭成，差事或签到天数加多了，列表自己会滚动，只建看得见的行。册子多高由 `album.height` 决定，打开和收起的动作在 `opening`。引擎的皮肤界面不管键盘焦点，方向键、回车和手柄由 `update` 接住。
 - **封面自己长高**（`scenes/skin.ts` 的 `slices`）：`calendar-paper` 按九宫格拉伸，绳结、流苏和护角不变形。换封面后，把四个数改成新图四边不能拉伸的像素数。
 - **身后的柜台虚化**（`scenes/page.ts` 的 `counterBehind`）：册子打开时，街景和案板用 `renderEffect` 的 `blurRadius` 慢慢失焦，合上时再对准。半径取 0 到 8 的整数，这里用 6。
@@ -327,7 +328,9 @@ Windows Edge 158 无头模式核对了点选、拖合、键盘、取消、首单
 - **压在画上的字**（`scenes/street.ts`、`scenes/welcome.ts`、`scenes/counter.ts`、`feedback.ts`）：街名、标题、数值和飘字都用一份字加 `stroke`，标题再加 `shadow`。原生安装包只画描边，所以字色和描边的明暗差要先够用。
 - **数字先进眼**（`scenes/counter.ts`、`scenes/calendar.ts`）：订单缺料的份数是红色，备齐后变绿并打勾；日历一行里的进度用混排，单独加大和换色。
 - **光是渐变，不再叠圆圈**（`scenes/fireworks.ts`、`scenes/steamer.ts`、`scenes/street.ts`）：灯光和烟花用 `beginRadialGradientFill`，再设 `blendMode = 'add'`。颜色停靠点决定光从中心到边缘怎样变淡。
-- **边缘平滑**（`scenes/pen.ts`）：`finePen` 给手绘图形设 `smoothing`，圆角和细线不再有锯齿。宽度取屏幕像素的 0.7 倍，最窄半个设计单位，改大会发虚。铺满屏幕、自己渐隐或由上百笔细线组成的图形，用 `widgets.ts` 的 `broad` 关掉它：平滑边要多画几倍的三角形，而安装包一帧能画的图形有上限。
+- **边缘平滑**（`scenes/pen.ts`）：`finePen` 给手绘图形设 `smoothing`，圆角和细线不再有锯齿。宽度取屏幕像素的 0.7 倍，最窄半个设计单位，改大会发虚。铺满屏幕、自己渐隐或由上百笔细线组成的图形，用 `widgets.ts` 的 `broad` 关掉它：平滑边要多画几倍的三角形，而安装包一帧能画的图形有上限。一直在动的小东西（渡船、蒸汽、花瓣）和页面背后虚化的柜台用 `plainPen`，也不带平滑边。
+- **反复出现的小件共用一张小图**（`scenes/stamps.ts`）：每道菜的等级徽章和影子、案板的格子、青瓷碟、订单里的对勾各只画一次。启动时 `cutStamps` 按画布的清晰度把它们画进一张图（`game.browser.textureFromPixels`），再用 `Mesh2D` 贴到各处，每件只有四个角。页面里只要有一处在动，引擎就把整页的顶点重传一遍，顶点越少，每一帧越省。要改颜色或大小，改 `designs` 里那一件的 `coats`；要加一件，先在 `Stamp` 里加名字，再在 `designs` 里写它的样子。
+- **案板上的夜港只画一次**（`scenes/bay-glaze.ts`）：标题还在的时候，`flattenBay` 把夜港的图形交给 `game.browser.textureFromStaticGraphics`，做成一张图。案板再贴这张图，约九千个顶点变成四个，图里的细线也都有平滑边。图还没做好时，以及在安装包里（还不能做这种图），夜港照旧直接画。两种都出自 `drawBay`，要改这幅画，改这一处就行。
 
 打开「减少晃动和闪光」后，册子只淡入，背后虚化减半，合成光、印章落下和火星都不出现。
 
@@ -353,6 +356,8 @@ Windows Edge 158 无头模式核对了点选、拖合、键盘、取消、首单
 | `game.tween`、`after`、`burst`、`shake`、`hitStop`、`flash` | 动效与反馈 | 各场景、`feedback.ts`、`main.ts` |
 | `game.sfx`、`bindScore` | 操作反馈、音乐切换与暂停 | `feedback.ts`、`score.ts`、`main.ts` |
 | `game.browser.loadTexture` | 画面显示前先解码图片 | `scene-art.ts` |
+| `game.browser.textureFromPixels`、`Mesh2D`、`createTexturedGeometry2D`、`createSharedMaterial2D` | 反复出现的小件 | `scenes/stamps.ts`、`main.ts` |
+| `game.browser.textureFromStaticGraphics`、`Bitmap` | 案板上的夜港 | `scenes/bay-glaze.ts`、`main.ts` |
 | `game.reducedMotion`、`game.timeScale` | 减少动态、试玩速度 | 各场景、`main.ts` |
 | `game.sprite`、`rect`、`circle`、`text`、Graphics、`clipRect` | 绘制 | 各场景 |
 

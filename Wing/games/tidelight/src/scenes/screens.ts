@@ -57,6 +57,8 @@ export function registerScreens(game:PlayGame,wing: WingContext,firstMount:boole
     const before=w.autoplay && !front ? new Set(sceneRoots(game)) : null;
     let mounted:DisplayObject[]=[];
     let prepared:DeskControls;
+    // The editor, a restart and another language end the screen without go(). What asks something over the desk ends with it.
+    w.scenes.scope?.use({dispose:()=>prepared?.dispose()});
     function leave(s:string) {
       const next=state.levels[state.current+1];
       if(w.autoplay && !front && s==='result' && next?.chapter===currentLevel().chapter) {

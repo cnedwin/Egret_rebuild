@@ -4,6 +4,7 @@ import type { WingContext } from '@egret/wing/runtime';
 import type { MarketData } from '../data.ts';
 import { broad, star } from './widgets.ts';
 import { celebrationMode, fireworkRoute } from '../rules/fireworks.ts';
+import { plainPen } from './pen.ts';
 import { watchFireworks } from './street.ts';
 import { above, overlay } from './room.ts';
 
@@ -30,7 +31,8 @@ export function lightTheQuay(game:PlayGame,wing:WingContext,data:MarketData,orig
   wash.blendMode='add';
   wash.alpha=0;
   const [rx,ry]=data.street.reflection;
-  const glints=game.sprite(g=>{
+  const quick=plainPen(game);
+  const glints=quick.sprite(g=>{
     for(let i=0;i<8;i++){
       const half=16-i*2, x=rx+Math.sin(i*4)*2, y=streetTop+ry-i*2.1;
       g.lineStyle(2.2-i*.14,i%2?0xffefaf:0xffaa63,.99-i*.07)
@@ -65,7 +67,7 @@ export function lightTheQuay(game:PlayGame,wing:WingContext,data:MarketData,orig
     halo.blendMode='add';
     halo.x=x;halo.y=y;halo.scaleX=halo.scaleY=.3;
     game.tween(halo).to({scaleX:1,scaleY:1},.22,'quadOut').to({alpha:0},.62,'quadOut');
-    const petals=game.sprite(g=>{
+    const petals=quick.sprite(g=>{
       const rays=10+flowers*2;
       for(let i=0;i<rays;i++){
         const angle=(i+.35*index)*Math.PI*2/rays;

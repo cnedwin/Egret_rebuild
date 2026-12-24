@@ -61,7 +61,8 @@ let tools:Tools|undefined,print:Print|undefined,owner:unknown;
  * tested without the engine.
  */
 export async function paintLights(game:PlayGame,made:Tools) {
-  if(owner===game.browser) return;
+  // Each screen sets the game up again. Its scope stays the same, and the picture lasts as long.
+  if(owner===game.scope) return;
   const pixels=new Uint8ClampedArray(across*down*4).fill(255);
   for(const kind of Object.keys(places) as Kind[]) {
     const [left,top,width,height]=places[kind];
@@ -69,7 +70,7 @@ export async function paintLights(game:PlayGame,made:Tools) {
       pixels[((top+y)*across+left+x)*4+3]=255*strength[kind]((x+.5)/width*2-1,(y+.5)/height*2-1);
   }
   print=await game.browser.textureFromPixels(across,down,pixels);
-  tools=made;owner=game.browser;
+  tools=made;owner=game.scope;
 }
 
 const linear=new Map<number,readonly [number,number,number]>();
@@ -107,8 +108,8 @@ export interface Lamp {
 export interface Brush {
   /** Light around a point, bright in its middle and gone at `radius`. */
   glow(x:number,y:number,radius:number,color:number,power:number):void;
-  /** Four long rays and four short ones, pale at their heart. */
-  star(x:number,y:number,reach:number,color:number,power:number):void;
+  /** Four long rays and four short ones, pale at their heart. `turn` is how far they are turned, in radians. */
+  star(x:number,y:number,reach:number,color:number,power:number,turn?:number):void;
   /** A thin line around a point: `ring` in four long parts, `marks` in four short ones, `wave` whole. */
   ring(x:number,y:number,radius:number,color:number,power:number,kind:Ring):void;
   /** Light along a line, `half` as wide to each side. `ends` lets it go out on its way from `a` to `b`. */
@@ -143,9 +144,10 @@ export function createLamp(game:PlayGame,layer:Sprite,adds=true):Lamp {
   }
   const brush:Brush={
     glow(x,y,radius,color,power) {part('glow',x-radius,y,x+radius,y,radius,color,power);},
-    star(x,y,reach,color,power) {
-      part('star',x-reach,y,x+reach,y,reach,color,power*.62);
-      part('star',x-reach*.6,y,x+reach*.6,y,reach*.6,0xfffdf0,power*.85);
+    star(x,y,reach,color,power,turn=0) {
+      const c=Math.cos(turn)*reach,s=Math.sin(turn)*reach;
+      part('star',x-c,y-s,x+c,y+s,reach,color,power*.62);
+      part('star',x-c*.6,y-s*.6,x+c*.6,y+s*.6,reach*.6,0xfffdf0,power*.85);
     },
     ring(x,y,radius,color,power,kind) {part(kind,x-radius/.9,y,x+radius/.9,y,radius/.9,color,power);},
     band(a,b,half,color,power,ends) {part(ends ? 'melt' : 'band',a.x,a.y,b.x,b.y,half,color,power);},

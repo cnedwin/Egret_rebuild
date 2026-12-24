@@ -3,7 +3,8 @@ import type { WingContext } from '@egret/wing/runtime';
 import type { MarketData } from '../data.ts';
 import type { GameState } from '../state.ts';
 import type { PrepPlan } from '../rules/prep.ts';
-import { art, label, star } from './widgets.ts';
+import { edgeOf } from './pen.ts';
+import { art, broad, label, star } from './widgets.ts';
 
 export function prepLine(wing:WingContext,state:GameState,data:MarketData,plan:PrepPlan) {
   const {step,target,remaining}=plan;
@@ -19,22 +20,31 @@ export function prepLine(wing:WingContext,state:GameState,data:MarketData,plan:P
  * surface and disappears on selection, keyboard focus or a drag in the area. */
 export function buildPrepNote(game:PlayGame,wing:WingContext,layer:Sprite,data:MarketData) {
   const b=data.board, x=b.x+b.columns*b.cellWidth/2, y=b.y+b.rows*b.cellHeight/2;
+  const soft=edgeOf(game);
   const note=game.sprite(g=>{
+    // Rims are filled shapes under a smaller face, and only an outer rim has a soft edge. A soft line takes six times as much.
     // Folded red ribbon and double gilt edging on a dark enamel sign.
     for(const side of [-1,1]){
       g.beginFill(0x943622).moveTo(side*105,-22).lineTo(side*143,-22)
         .lineTo(side*133,-1).lineTo(side*143,20).lineTo(side*105,20).lineTo(side*105,-22).endFill();
     }
-    g.beginFill(0x663414,.35).drawRoundRect(-123,-42,246,94,23).endFill();
-    g.lineStyle(2,0x703916).beginLinearGradientFill(0,-48,0,45,[
+    broad(g).beginFill(0x663414,.35).drawRoundRect(-123,-42,246,94,23).endFill();
+    g.smoothing=soft;
+    g.beginFill(0x703916).drawRoundRect(-124,-48,248,96,24).endFill();
+    broad(g).beginLinearGradientFill(0,-48,0,45,[
       {offset:0,color:0x186361},{offset:1,color:0x072f37}
-    ]).drawRoundRect(-123,-47,246,94,23).endFill();
-    g.lineStyle(1.3,0xf2bd70).drawRoundRect(-119,-43,238,86,20);
+    ]).drawRoundRect(-122,-46,244,92,22).endFill();
+    g.smoothing=soft;
+    g.lineStyle(1.3,0xf2bd70).drawRoundRect(-119,-43,238,86,20).lineStyle();
     for(const dx of [-92,92])star(g,dx,-28,3,5,0xffdf92);
     // Steam basket rim and a crescent of woven bamboo below the dish.
-    g.lineStyle(1.3,0x713916).beginFill(0xc07635).drawEllipse(-111,-9,80,46).endFill();
-    g.lineStyle(1.3,0xffd487).beginFill(0xf4b65c).drawEllipse(-111,-16,80,46).endFill();
-    g.lineStyle(1,0x834018).beginFill(0x914c20).drawEllipse(-106,-12,70,38).endFill();
+    g.lineStyle().beginFill(0x713916).drawEllipse(-111.6,-9.6,81.3,47.3).endFill();
+    broad(g).beginFill(0xc07635).drawEllipse(-110.3,-8.3,78.7,44.7).endFill();
+    g.smoothing=soft;
+    g.beginFill(0xffd487).drawEllipse(-111.6,-16.6,81.3,47.3).endFill();
+    broad(g).beginFill(0xf4b65c).drawEllipse(-110.3,-15.3,78.7,44.7).endFill();
+    g.beginFill(0x834018).drawEllipse(-106.5,-12.5,71,39).endFill();
+    g.beginFill(0x914c20).drawEllipse(-105.5,-11.5,69,37).endFill();
     for(const dx of [-92,-78,-64,-50])g.lineStyle(1,0x86471b).moveTo(dx,28).lineTo(dx,33);
     g.lineStyle(1,0xd6af72,.58).moveTo(-22,10).lineTo(105,10);
   },layer);

@@ -1,6 +1,6 @@
 import type { PlayGame, SkinBox, SkinPart, SkinPressState, SkinRow, SkinUi, Sprite, TextRun } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
-import type { CalendarReward, DailyTask, MarketData } from '../data.ts';
+import type { CalendarReward, CheckInReward, DailyTask, MarketData } from '../data.ts';
 import type { GameState } from '../state.ts';
 import { rewardFrom } from '../feedback.ts';
 import { tasksForDay, taskClaimable, signable } from '../rules/calendar.ts';
@@ -28,7 +28,7 @@ function printedDate(day:number,language:string):string {
 }
 
 /** Two stamps side by side. The last of an odd number has the whole width. */
-type Leaf=readonly CalendarReward[];
+type Leaf=readonly CheckInReward[];
 
 export function buildCalendar(game:PlayGame,wing:WingContext,s:GameState,data:MarketData,
   tabIndex:number,api:LedgerActions) {

@@ -1,7 +1,7 @@
 import { marketTheme } from './scenes/theme.ts';
 import { beforeAction, trackAction, trackEntry } from './market-events.ts';
 import { wingPlay, type WingContext } from '@egret/wing/runtime';
-import type { PlayGame } from '@egret/2d';
+import { Bitmap, createSharedMaterial2D, createTexturedGeometry2D, Mesh2D, Sprite, type PlayGame } from '@egret/2d';
 import { configureFeel, loadMarket } from './content.ts';
 import type { MarketData } from './data.ts';
 import { createState, restoreState, snapshotForSave, report, type GameState } from './state.ts';
@@ -17,8 +17,10 @@ import { answer, flyCoins, marketMusic, feastMusic, prepareSound } from './feedb
 import { W,H } from './stage.ts';
 import { openingArt, welcomeArt, sceneArt, sceneTextures } from './scene-art.ts';
 import { takeMountedPictures } from './scenes/widgets.ts';
-import { arrange } from './scenes/room.ts';
+import { arrange, sharpness } from './scenes/room.ts';
 import { finePen } from './scenes/pen.ts';
+import { cutStamps } from './scenes/stamps.ts';
+import { flattenBay } from './scenes/bay-glaze.ts';
 import { createBillVideo, hasRewardedPlacement, type RewardedHost } from './rewarded-bill.ts';
 
 let state:GameState;
@@ -359,12 +361,13 @@ function bindLifecycle(wing:WingContext):void {
 
 // A phone held sideways shows the market upright and turned. On a computer the bay fills the window beside it.
 const touch=typeof matchMedia==='function' && matchMedia('(pointer: coarse)').matches;
+// A plain monitor gets as many pixels as it shows, so that words stay sharp in a large window.
+const pixelRatio=touch?undefined:sharpness();
 
 await wingPlay({
   width:W,height:H,background:0x06202a,pauseButton:{x:424,y:26},
   fit: 'expand',orientation:touch?'portrait':'any',wholeWindow:true,arrange,
-  // A plain monitor gets as many pixels as it shows, so that words stay sharp in a large window. Finer screens have two for each unit anyway.
-  ...(globalThis.devicePixelRatio>=2?{}:{pixelRatio:'screen' as const}),
+  ...(pixelRatio?{pixelRatio}:{}),
   async setup(plain,wing){
     const game=finePen(plain);
     if(!data){
@@ -382,6 +385,8 @@ await wingPlay({
       heardCursor=state.heardResidentIds.length;
       lastSave=state.clockMs;
     }
+    await cutStamps(game,data.board,{createSharedMaterial2D,createTexturedGeometry2D,Mesh2D});
+    void flattenBay(game,data.board,{Bitmap,Sprite});
     warmArt=sceneTextures(game,wing);
     await warmArt(wing.asset('lantern-welcome')
       ? welcomeArt(state,data,!wing.autoplay && wing.progress.has('auto'))

@@ -18,6 +18,10 @@
       "originRole": "First-party Lantern Bay Market template source: the skin interface that its calendar is made of. Independently authored with AI assistance under Apache-2.0."
     },
     {
+      "path": "Wing/games/lantern-bay-market/src/scenes/stamps.ts",
+      "originRole": "First-party Lantern Bay Market template source: the small parts that repeat, painted once into one picture. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
       "path": "changes/template-lantern-bay-market.json",
       "originRole": "First-party bilingual changelog entry for the Lantern Bay Market template. Independently authored with AI assistance under Apache-2.0."
     }

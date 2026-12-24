@@ -1,7 +1,6 @@
 import { starsFor, stoneDestinations, legalActions } from '../rules.ts';
 import { rowsOf, optic, setting } from '../content.ts';
 import type { PlayGame, PlayText, Sprite } from '@egret/2d';
-import { wrapPlayWords } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { music, sound } from '../audio.ts';
 import { currentLevel, perform, restart, snapshot, state, undo } from '../state.ts';
@@ -13,6 +12,7 @@ import { createHintDialog, hintInstruction, type HintPhase } from './hint.ts';
 import { inlayNativePause } from './pause-inlay.ts';
 import { deckLayer, fit, headLayer, room } from './room.ts';
 import { createSheet } from './sheet.ts';
+import { breakLines, paragraph } from './words.ts';
 import { mountPaperWake } from './paper-wake.ts';
 import { harborLight } from './harbor.ts';
 import { createTurnHold } from '../turn-preview.ts';
@@ -84,6 +84,8 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
   const align = front ? 'center' : 'left';
   const chapterInk = label(game, head, header, 0, 0, 17, {color:brass, align, rim:2.5, shadow:true});
   const headingInk = label(game, head, heading, 0, 0, 46, {align, bold:true, rim:4, shadow:true});
+  // How wide the name is for each unit of its size: a long one, as many are in English, is set smaller before it meets the pause button.
+  const span = headingInk.width / 46;
   const wake = openWater ? mountPaperWake(game, wing, head) : undefined;
   // A long phone has more sky over the board. The words grow into it: they are set larger, so they stay sharp.
   fit(game, head, () => {
@@ -95,8 +97,8 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
       chapterInk.y = (openWater ? 7 : 3) + more * .27;headingInk.y = (openWater ? 27 : 22) + more * .29;
       if (wake) wake.y = more * .06;
     } else {
-      const large = Math.min(12, more * .1);
-      chapterInk.size = 17 + large * .25;headingInk.size = theme.font.title + large;
+      const large = Math.min(12, more * .1), end = Math.min(W, room.safe.x + room.safe.width) - 74;
+      chapterInk.size = 17 + large * .25;headingInk.size = Math.floor(Math.min(theme.font.title + large, (end - 20) / span));
       chapterInk.x = headingInk.x = 20;
       chapterInk.y = 4 + large * .6;headingInk.y = 26 + large * .9;
     }
@@ -122,17 +124,11 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
   function setNotice(message: string) {
     if (message === shownNotice) return;
     shownNotice=message;
-    // The wrapper counts ems, not letters. Keep three full lines available
-    // for later chapters and measure the actual font before showing them.
-    let units = 22;
-    let lines = wrapPlayWords(message,units);
-    while (lines.length > notices.length && units < message.length) {
-      lines = wrapPlayWords(message,++units);
-    }
-    for(let i=1;i<lines.length;i++) {
-      const punctuation=lines[i].match(/^[，。？！、；：）》”’」』]+/);
-      if(punctuation) {lines[i-1]+=punctuation[0];lines[i]=lines[i].slice(punctuation[0].length);}
-    }
+    // Three lines stand on the ribbon. A creator's longer text gets longer lines, which are then drawn narrower.
+    const measure=(line:string)=>{notices[0].text=line;return notices[0].width;};
+    notices[0].scaleX=1;
+    let width=390,lines=breakLines(message,17,width,measure,true);
+    while(lines.length>notices.length && width<1200) lines=breakLines(message,17,width*=1.15,measure,true);
     const positions=lines.length===1 ? [558] : lines.length===2 ? [548,569] : [540,558,576];
     for(const [i,node] of notices.entries()) {
       node.visible=Boolean(lines[i]);
@@ -236,17 +232,20 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
   const behind=[game.world,head,deck];
   let priorPause=false;
   function wait(on:boolean) {
-    board.inputEnabled(!on);
-    deck.touchChildren=!on;
+    if(!deck.isDisposed) {
+      board.inputEnabled(!on);
+      deck.touchChildren=!on;
+    }
     if(on) {priorPause=wing.pause.enabled;wing.pause.enabled=false;}
     else wing.pause.enabled=priorPause;
   }
-  const question=createSheet(game,225,560,behind);
-  game.sprite(g=>glass(g,225,560,396,208),question.body);
-  const questionLines=wrapPlayWords(t('resetConfirm'),en?32:20);
-  questionLines.forEach((line,i)=>label(game,question.body,line,225,(questionLines.length>1?480:494)+27*i,20,{align:'center'}));
-  pageButton(wing,t('reset'),{x:120,y:604,width:148,role:'danger',layer:question.body},requestReset);
-  pageButton(wing,t('cancel'),{x:305,y:604,width:192,role:'primary',layer:question.body},cancel);
+  const question=createSheet(game,225,560,behind,body=>{
+    game.sprite(g=>glass(g,225,560,396,208),body);
+    const lines=paragraph(game,body,t('resetConfirm'),225,494,20,352,27,{align:'center'});
+    if(lines.length>1) for(const line of lines) line.y-=14;
+    pageButton(wing,t('reset'),{x:120,y:604,width:148,role:'danger',layer:body},requestReset);
+    pageButton(wing,t('cancel'),{x:305,y:604,width:192,role:'primary',layer:body},cancel);
+  });
   function showQuestion(on:boolean) {
     if(confirming===on) return;
     confirming=on;
@@ -520,6 +519,13 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
       else chooseTray();
     }
   }
+  let ended=false;
+  /** Ends what asks something over the desk. Whoever leaves the screen may call it, and the screen itself calls it, too. */
+  function dispose() {
+    if(ended) return;
+    ended=true;
+    turns.dispose();stopBack();showQuestion(false);question.drop();hintDialog.dispose();
+  }
   return {deck,cell:pressCell,tray:chooseTray,movePiece,pushStone,rewind,reset:requestReset,cancel,resetPending:()=>confirming,update,
-    hint:requestHint,watchHint:hintDialog.watch,hintPhase:hintDialog.phase,dispose:()=>{turns.dispose();stopBack();showQuestion(false);question.drop();hintDialog.dispose();}};
+    hint:requestHint,watchHint:hintDialog.watch,hintPhase:hintDialog.phase,dispose};
 }

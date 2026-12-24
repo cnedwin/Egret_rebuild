@@ -5,6 +5,7 @@ import type { GameState } from '../state.ts';
 import type { MarketData } from '../data.ts';
 import { canDeliver, stallFacade, stallRate } from '../rules.ts';
 import { keeperOffsetX, residentMotion } from '../resident-motion.ts';
+import { plainPen } from './pen.ts';
 import { above, fit, room } from './room.ts';
 import { art, box, broad, buttonArea, fitPicture, label, star } from './widgets.ts';
 
@@ -73,8 +74,9 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
   });
   // Put the ferry in the gap under the bridge. A fixed boat in calm mode
   // leaves the same foreground silhouettes, including the roof's two ends.
+  const small=plainPen(game);
   const ferry = game.sprite(undefined,scene);
-  const hull = game.sprite(g=>{
+  const hull = small.sprite(g=>{
     g.beginFill(0x172739).moveTo(-30,-7).curveTo(-13,-1,29,-7)
       .curveTo(22,2,12,1).lineTo(-21,1).lineTo(-30,-7).endFill();
     g.beginFill(0x7f3526).drawRect(-15,-16,25,11).endFill();
@@ -89,12 +91,12 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
     g.lineStyle().beginFill(0xd63721).drawEllipse(20,-22,7,9).endFill();
     g.beginFill(0xffea94).drawEllipse(22,-21,3,6).endFill();
   },ferry);
-  const pole = game.sprite(g=>{
+  const pole = small.sprite(g=>{
     g.lineStyle(1.3,0x41283a).moveTo(0,-4).lineTo(0,14);
     g.lineStyle(2.6,0xfac07e).moveTo(0,10).lineTo(0,14);
   },hull);
   pole.x=-19;pole.y=-10;
-  const ripples = game.sprite(g=>{
+  const ripples = small.sprite(g=>{
     for(let i=0;i<6;i++)g.beginFill(0xffb757,.75-i*.1)
       .drawEllipse(-13+i%2*4,i*1.9,21-i*2,1.3).endFill();
     g.beginFill(0xffedb6,.6).drawEllipse(-39,1,23,1).drawEllipse(18,2,9,1).endFill();
@@ -112,7 +114,7 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
     ]).drawRect(0,144,450,30).endFill();
   },scene);
   const reflections = Array.from({length:7}, (_,i) => {
-    const s = game.sprite(g=>g.beginFill(i%2?0xe8aa71:0x9cd4ca).drawEllipse(-5,-.6,12-(i%3)*2,1.2).endFill(),scene);
+    const s = small.sprite(g=>g.beginFill(i%2?0xe8aa71:0x9cd4ca).drawEllipse(-5,-.6,12-(i%3)*2,1.2).endFill(),scene);
     return {s, x:122+(i*19)%80, y:135+(i*13)%21};
   });
   const lights=data.street.stalls.map(({id,x,y})=>{
@@ -133,12 +135,12 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
   const ornaments=game.sprite(undefined,scene),decor=new Map<string,Sprite>();
   const ground=game.sprite(undefined,scene);
   const footprints=Array.from({length:12},()=>{
-    const mark=game.sprite(g=>g.beginFill(0xffcc84,.8).drawEllipse(-3,-1,6,2).endFill(),ground);
+    const mark=small.sprite(g=>g.beginFill(0xffcc84,.8).drawEllipse(-3,-1,6,2).endFill(),ground);
     mark.visible=false;return {mark,age:1};
   });
   let footIndex=0,lastSound=-1;
   // Warm steam rises separately from the moving customers and their hit areas.
-  const steam=Array.from({length:5},(_,i)=>game.sprite(g=>{
+  const steam=Array.from({length:5},(_,i)=>small.sprite(g=>{
     g.lineStyle(1.3,0xfff6d5).moveTo(0,0).curveTo(-4,-4,0,-9).curveTo(4,-14,0,-19);
   },scene));
   const patrons=game.sprite(undefined,scene);
@@ -200,10 +202,10 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
   const lantern = art(wing,scene,'pier-lamp-lit',lampX,50+lampY,31,43);
   const lamps=[lantern];
   const sparks = Array.from({length:6},(_,i)=> {
-    const s=game.sprite(g=>star(g,0,0,1.4,2.2,0xffdb90),scene);
+    const s=small.sprite(g=>star(g,0,0,1.4,2.2,0xffdb90),scene);
     return {s,x:166+i*41%257,y:77+i*19%62};
   });
-  const vapour = Array.from({length:4}, (_,i) => game.sprite(g=>{
+  const vapour = Array.from({length:4}, (_,i) => small.sprite(g=>{
     g.lineStyle(1.6,0xffecca,.8).moveTo(0,2).curveTo(-4,-3,0,-7).curveTo(3,-10,0,-14);
   },scene));
   const title=game.sprite(undefined,scene);
@@ -256,12 +258,12 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
       let person=people.get(id);
       if(!person) {
         const root=game.sprite(undefined,patrons);
-        game.sprite(g=>g.beginFill(0x231f2b,.35).drawEllipse(-9,-2,18,4).endFill(),root);
+        small.sprite(g=>g.beginFill(0x231f2b,.35).drawEllipse(-9,-2,18,4).endFill(),root);
         const pose=game.sprite(undefined,root);
         const body=art(wing,pose,data.residents[id].slot,0,-24,33,51);
         const parcel=game.sprite(undefined,root);
         art(wing,parcel,'ui-parcel',0,0,15,15);
-        const joy=game.sprite(g=>{
+        const joy=small.sprite(g=>{
           g.lineStyle(1.2,0x692934).beginFill(0xff8263).moveTo(0,4)
             .curveTo(-8,-1,-3,-4).curveTo(-1.5,-5,0,-2.5)
             .curveTo(1.5,-5,3,-4).curveTo(8,-1,0,4).endFill();
