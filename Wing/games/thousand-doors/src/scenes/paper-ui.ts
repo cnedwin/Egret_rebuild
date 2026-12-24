@@ -82,9 +82,15 @@ export const figures = (words: string, color: number): TextRun[] =>
     !arrow && /^\s*→/.test(line.slice(at + figure.length)) ? figure
       : (arrow ?? '') + tag(color) + figure.slice(arrow?.length ?? 0) + '</font>'));
 
-/** A short notice about `y`, on a board as wide as its words. It leaves by itself. */
+/** The notice at each height of the screen. */
+const standing = new Map<number, Sprite>();
+
+/** A short notice about `y`, on a board as wide as its words. It leaves by itself, or as soon as the next one comes to
+ * its place, so that two never print over each other. */
 export function notice(game: PlayGame, w: WingContext, words: string, y = 600, seconds = 1.7, layer: Sprite = page(game)) {
   if (!words) return;
+  const last = standing.get(y);
+  if (last && !last.isDisposed) game.remove(last);
   const ui = paperUi(game, w), size = theme.font.caption + 1;
   const strip = ui.box({ in: layer, layout: 'row', padding: [11, 24, 10, 24] });
   const ground = game.sprite(undefined, strip);
@@ -99,8 +105,9 @@ export function notice(game: PlayGame, w: WingContext, words: string, y = 600, s
   void text.ready.then(draw, draw);
   strip.y = y - strip.height / 2 + (game.reducedMotion ? 0 : 12);
   strip.alpha = 0;
+  standing.set(y, strip);
   game.tween(strip).to({ alpha: 1, y: y - strip.height / 2 }, .14, 'quadOut').wait(seconds).to({ alpha: 0 }, .22)
-    .call(() => game.remove(strip));
+    .call(() => { if (!strip.isDisposed) game.remove(strip); });
 }
 
 /** A figure that leaps up where something is lost or paid, and fades as it rises. */
