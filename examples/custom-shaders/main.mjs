@@ -20,10 +20,11 @@ import {
   prepareShaders2D
 } from '@egret/engine/shader2d';
 import { createBrowserGame } from '@egret/engine/web/game';
+import { addDrawingCases } from './drawing-cases.mjs';
 
 const CELL = 64,
   COLUMNS = 4,
-  ROWS = 8;
+  ROWS = 16;
 const canvas = document.querySelector('canvas'),
   warnings = [],
   errors = [];
@@ -39,7 +40,7 @@ const game = await createBrowserGame({
   webgl2Sampling: asked.get('sampling') === 'hardware' ? 'hardware' : 'exact',
   effects: true,
   pixelRatio: 1,
-  onWarning: warning => warnings.push(`${warning.code} ${warning.cause?.cause?.message ?? ''}`.trim()),
+  onWarning: warning => warnings.push(`${warning.code} ${warning.message}`),
   onError: error => errors.push(String(error))
 });
 const { scope } = game;
@@ -58,8 +59,8 @@ const white = await picture(32, 32, () => [255, 255, 255, 255]),
 const cases = [];
 let clock = 0;
 /**
- * Adds a cell: `build(cell)` puts nodes into it, `expected(x, y, seen)` is the color at a pixel of it, where
- * `seen(name, x, y)` is what another cell shows. `mixes` says that the numbers are those of colors mixed as they are seen.
+ * Adds a cell: `build(cell)` puts nodes into it, `expected(x, y, read, seen)` is the color at a pixel of it, where
+ * `read(x, y)` is what the cell itself shows and `seen(name, x, y)` what another one does. `mixes` says that the numbers are those of colors mixed as they are seen.
  */
 function cell(name, expected, build, mixes = false) {
   const index = cases.length,
@@ -389,7 +390,7 @@ function twice(name, build) {
   cell(name, undefined, build);
   cell(
     `${name}, with a shader`,
-    (x, y, seen) => {
+    (x, y, _read, seen) => {
       const [red, green, blue] = seen(name, x, y);
       return [blue, red, green];
     },
@@ -473,7 +474,7 @@ const blurred = (parent, filters) => {
 cell('a blur and a mask', undefined, parent => blurred(parent, null));
 cell(
   'a filter, a blur and a mask',
-  (x, y, seen) => {
+  (x, y, _read, seen) => {
     const [red, green, blue] = seen('a blur and a mask', x, y);
     return [blue, red, green];
   },
@@ -543,6 +544,9 @@ cell(
 );
 
 await Promise.all(labels);
+const ground = await picture(64, 64, (x, y) => [4 * x, 4 * y, 255 * ((x >> 3) & 1), 255]);
+await addDrawingCases({ game, cell, bitmap, picture, white, ground });
+
 const WIDTH = CELL * COLUMNS,
   HEIGHT = CELL * ROWS;
 const copy = new OffscreenCanvas(WIDTH, HEIGHT).getContext('2d', { willReadFrequently: true });
@@ -565,7 +569,8 @@ globalThis.__shaders = {
   draw() {
     clock = game.engine.clock.elapsedSeconds;
     const drawn = game.drawFrame(game.frame) !== undefined;
-    copy.clearRect(0, 0, WIDTH, HEIGHT);
+    // What is erased shows the black page behind the canvas.
+    copy.fillRect(0, 0, WIDTH, HEIGHT);
     copy.drawImage(canvas, 0, 0, WIDTH, HEIGHT);
     const { data } = copy.getImageData(0, 0, WIDTH, HEIGHT);
     const pixel = (index, x, y) => {
@@ -581,13 +586,18 @@ globalThis.__shaders = {
     return cases.map(({ name, expected, mixes }, index) => {
       const wrong = [];
       if (expected === undefined || (linear && mixes)) return { name, drawn, wrong };
+      const read = (x, y) => pixel(index, x, y);
+      let colored = false;
       // Eight by eight points, four pixels off every edge the cases have.
       for (let y = 4; y < CELL; y += 8)
         for (let x = 4; x < CELL; x += 8) {
-          const seen = pixel(index, x, y),
-            due = expected(x, y, seenIn);
+          const seen = read(x, y),
+            due = expected(x, y, read, seenIn);
+          colored ||= seen[0] !== seen[1] || seen[1] !== seen[2];
           if (seen.some((value, i) => Math.abs(value - due[i]) > 3)) wrong.push({ x, y, seen, due });
         }
+      // Nothing drawn on both sides would look alike.
+      if (expected.length > 2 && !colored) wrong.push({ x: 0, y: 0, seen: 'gray', due: 'colored' });
       return { name, drawn, wrong };
     });
   },
