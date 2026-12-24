@@ -96,7 +96,7 @@ Host 请求 `canvas.getContext('webgl2', {alpha:true, premultipliedAlpha:true, a
 
 `WebGL2HostFailure` 包含 `code`、`serial: number | null`、`generation`、`phase: 'startup' | 'frame' | 'readback' | 'context' | 'restore' | 'cleanup' | 'callback'` 与原始 `cause`。`WebGL2HostDiagnostic` 增加 `severity: 'error'`。保留整个生命周期的首个失败；只有允许的恢复成功发布新 active generation 时才清除 `generationFailure`。诊断重入及回调返回的 rejected promise 单独隔离、记录。
 
-`WebGL2HostErrorCode` 是以下带 `WEBGL2_` 前缀的有限集合：`OPTIONS_INVALID`、`CONTEXT_UNAVAILABLE`、`CONTEXT_ATTRIBUTES_UNSUPPORTED`、`FORMAT_UNSUPPORTED`、`START_FAILED`、`START_CANCELLED`、`NOT_STARTED`、`STOPPED`、`CLOSED`、`FAILED`、`REENTRANT`、`FRAME_PROFILE_UNSUPPORTED`、`FRAME_INVALID`、`BACKING_LIMIT`、`GEOMETRY_RANGE`、`PRECISION_UNSUPPORTED`、`FRAME_BUDGET`、`BACKPRESSURE`、`CONTEXT_LIMIT`、`SERIAL_EXHAUSTED`、`GENERATION_EXHAUSTED`、`RENDER_FAILED`、`VALIDATION`、`OUT_OF_MEMORY`、`CONTEXT_LOST`、`CONTEXT_RESTORING`、`RESTORE_FAILED`、`RESTORE_TIMEOUT`、`READBACK_DISABLED`、`READBACK_PENDING`、`READBACK_FAILED`、`SYNC_FAILED`、`SYNC_TIMEOUT`、`DIAGNOSTIC_CALLBACK_FAILED`、`CLOSE_UNSAFE`。错误保留原始 cause，不暴露资源或 shader 内容。
+`WebGL2HostErrorCode` 是以下带 `WEBGL2_` 前缀的有限集合：`OPTIONS_INVALID`、`CONTEXT_UNAVAILABLE`、`CONTEXT_ATTRIBUTES_UNSUPPORTED`、`FORMAT_UNSUPPORTED`、`START_FAILED`、`START_CANCELLED`、`NOT_STARTED`、`STOPPED`、`CLOSED`、`FAILED`、`REENTRANT`、`FRAME_PROFILE_UNSUPPORTED`、`FRAME_INVALID`、`BACKING_LIMIT`、`GEOMETRY_RANGE`、`PRECISION_UNSUPPORTED`、`FRAME_BUDGET`、`BACKPRESSURE`、`CONTEXT_LIMIT`、`SERIAL_EXHAUSTED`、`GENERATION_EXHAUSTED`、`RENDER_FAILED`、`VALIDATION`、`OUT_OF_MEMORY`、`CONTEXT_LOST`、`CONTEXT_RESTORING`、`RESTORE_FAILED`、`RESTORE_TIMEOUT`、`READBACK_DISABLED`、`READBACK_PENDING`、`READBACK_FAILED`、`SYNC_FAILED`、`SYNC_TIMEOUT`、`DIAGNOSTIC_CALLBACK_FAILED`、`CLOSE_UNSAFE`。错误保留原始 cause，不暴露资源或 shader 内容。页纹理放不下时，`OUT_OF_MEMORY` 只是一条诊断：这一帧照样画出，Host 不失败，见[页纹理](shared-render-profile-contract.md#页纹理)。
 
 | 调用或事件 | 必须行为 |
 | --- | --- |
@@ -160,7 +160,7 @@ Shared 顶点 stride 为 52B，五个属性的 offset 为 0/8/16/32/44。128B un
 | V | 33,554,432 B | 67,108,864 B |
 | U | 16,777,216 B | 33,554,432 B |
 
-原联合 upload 与调用者更低的上限继续有效。整块 arena 在 record 的 fence/PBO/CPU 义务全部结束前保持独占。安全归还与其他 buffer/color/depth 竞争同一 32 MiB/4,096 idle-plus-reserved 预算；安全但超额的 owner 被删除。B1 至多增加 128 个 geometry buffer，每个 scene record 的 draw-related buffer 因而至多 130 个，不含页面/target/PBO/sync/固定状态。这些是账面/对象边界，不是实测速度或内存。保留每帧 64 页/16 MiB 逻辑需求、32 MiB/256 READY 页面、32 MiB 冷 CPU 峰值和 8 MiB batch scratch。
+原联合 upload 与调用者更低的上限继续有效。整块 arena 在 record 的 fence/PBO/CPU 义务全部结束前保持独占。安全归还与其他 buffer/color/depth 竞争同一 32 MiB/4,096 idle-plus-reserved 预算；安全但超额的 owner 被删除。B1 至多增加 128 个 geometry buffer，每个 scene record 的 draw-related buffer 因而至多 130 个，不含页面/target/PBO/sync/固定状态。这些是账面/对象边界，不是实测速度或内存。[页纹理](shared-render-profile-contract.md#页纹理)另有规则。batch scratch 仍为 8 MiB。
 
 Canonical capped page bytes 保持 RGBA8。整数 tap 先解码再进行逻辑 nearest/linear 插值，保留 page/region 寻址、trim、quarter turn、虚拟透明、strict isolation 和 8,192 periodic / 2^20 nonperiodic 资格。物理 filter 为 NEAREST、level 为零；POT 与 NPOT 使用同一配方。不新增 16F 或假定硬件 sRGB filtering 的路径。
 
