@@ -109,7 +109,7 @@ test('a card without memory gets rid of what no frame shows, then goes without t
 });
 
 /** A native player for a Wing game whose card has `card` bytes. It counts what goes there. */
-function player(card,{budget = 64*MiB,limit = 256*MiB,count = 16,edge = 2048,warnings = []} = {}) {
+function player(card,{budget = 64*MiB,limit = 256*MiB,count = 16,edge = 2048,warnings = [],isOld = false} = {}) {
   const files = Object.fromEntries(Array.from({length:count},(_,i)=>[`assets/${i}.png`,`assets/${i}.png`]));
   const slots = new Map(), log = {uploads:0,releases:0,refused:0,most:0,sent:[]}, bytes = () => [...slots.values()].reduce((sum,size)=>sum+size,0);
   let sprites, game, egret;
@@ -129,7 +129,7 @@ function player(card,{budget = 64*MiB,limit = 256*MiB,count = 16,edge = 2048,war
   }, inner = fixture('2d',start,{assets:files});
   inner.host.images.decode = () => createImageData2D({width:edge,height:edge,pixels:new Uint8Array(4*edge*edge).fill(200)});
   const bridge = {
-    textureBudget:()=>budget, textureLimit:()=>limit,
+    ...(!isOld && {textureBudget:()=>budget, textureLimit:()=>limit}),
     upload(slot,width,height,data) {
       const size = 4*width*height;
       assert.equal(data.byteLength,size);
@@ -198,6 +198,39 @@ test('a card for a few pictures of a frame with many shows what it has room for,
   // Each of them is there again as soon as a frame has room for it.
   for (const i of all) assert.equal(view.show(i).byteLength,view.show(0).byteLength,`picture ${i}`);
   assert.equal(view.game.browser.getFrameUsage().refusedFrames,0);
+});
+
+test('a frame may need more than 64 MiB of pictures, up to what the player tells, and one from before keeps its last frame',async()=>{
+  const all = Array.from({length:16},(_,i)=>i);
+  {
+    await using view = player(256*MiB,{budget:64*MiB});
+    await view.scene.start();
+    assert.ok(view.scene.publish());
+    const one = view.show(0).byteLength, many = view.show(...all).byteLength;
+    assert.equal(many-one,15*(view.show(0,1).byteLength-one));
+    view.show(...all);
+    assert.equal(view.bytes(),256*MiB);
+    assert.deepEqual(view.warnings,[]);
+    // What one frame needed leaves in a while, down to what the player keeps.
+    for (let i=0;i<130;i++) view.show(0);
+    assert.ok(view.bytes()<=64*MiB,String(view.bytes()));
+  }
+  await using old = player(64*MiB,{isOld:true,count:3});
+  await old.scene.start();
+  assert.ok(old.scene.publish());
+  const edge = 2048, bitmaps = [], type = createAssetType('large',isTexture), {assets} = old.game.browser.engine;
+  assets.register(type,{load:async()=>createTexture(createImageData2D({width:edge,height:edge,pixels:new Uint8Array(BIG)})),dispose:texture=>texture.dispose()});
+  for (const id of ['one','other']) {
+    const bitmap = new old.egret.Bitmap(await assets.acquire(createAssetRef(type,id)));
+    bitmap.visible = false;
+    bitmaps.push(old.game.browser.stage.addChild(bitmap));
+  }
+  bitmaps[0].visible = true;
+  const four = old.show(0,1,2).byteLength;
+  bitmaps[1].visible = true;
+  assert.equal(old.show(0,1,2).byteLength,four);
+  assert.deepEqual(old.warnings,['FRAME_IMAGE_BUDGET']);
+  assert.ok(old.bytes()<=64*MiB);
 });
 
 test('a picture that the game made is sent once, however many pictures are loaded besides',async()=>{
