@@ -17,7 +17,7 @@ mod shader;
 pub(crate) use shader::{EgretShaderProgram2D, EgretShaderUse2D, EgretShaderVertex2D, ShaderFrame, SHADER};
 /// Highest project packet version this native renderer decodes. No GL context is needed.
 #[no_mangle]
-pub extern "C" fn egret_renderer_project_frame_version() -> u32 { 8 }
+pub extern "C" fn egret_renderer_project_frame_version() -> u32 { 9 }
 
 /// Actual native two-color and screen renderer, distinct from affine clipping.
 /// Version 2 also draws the erasers of an effect group.

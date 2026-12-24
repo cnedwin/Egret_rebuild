@@ -103,7 +103,7 @@ struct AudioBindings {
 
 // What the renderer says of itself. A script asks for it before it opens a game.
 int32_t egret_etc2_page_info(const uint8_t*, size_t, EgretEtc2Info*) { return 1; }
-uint32_t egret_renderer_project_frame_version() { return 8; }
+uint32_t egret_renderer_project_frame_version() { return 9; }
 uint32_t egret_renderer_project_clip_version() { return 1; }
 uint32_t egret_renderer_project_tint_version() { return 1; }
 uint32_t egret_renderer_project_layer_version() { return 2; }

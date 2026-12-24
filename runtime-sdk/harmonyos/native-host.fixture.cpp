@@ -162,7 +162,7 @@ int32_t egret_renderer_release(EgretRenderer*, uint32_t) { return 0; }
 int32_t egret_renderer_bake_layer(EgretRenderer*, const uint8_t*, size_t) { return 0; }
 int32_t egret_renderer_release_layer(EgretRenderer*, const uint8_t*, size_t) { return 0; }
 void egret_renderer_discard_world_batches(EgretRenderer*) {}
-uint32_t egret_renderer_project_frame_version(void) { return 8; }
+uint32_t egret_renderer_project_frame_version(void) { return 9; }
 uint32_t egret_renderer_project_clip_version(void) { return 1; }
 uint32_t egret_renderer_project_tint_version(void) { return 1; }
 uint32_t egret_renderer_project_layer_version(void) { return 2; }

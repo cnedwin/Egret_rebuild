@@ -4,7 +4,9 @@ English | [简体中文](../../Cns/docs/rsdk-native-custom-shaders.md)
 
 A game that is made with `@egret/engine/shader2d` runs in a native player with the same functions and the same numbers as in a page. This page says how a player gets them, and what the renderers of all systems have to agree on. How to write a shader is in the guide of the engine.
 
-A player that draws custom shaders gives its games the capability `ui.customShader2D`. A game that requires it is refused at its start by a player without it. A game that does not require it is drawn without its shaders there. The PC host draws them with wgpu, and the hosts for Android and HarmonyOS with OpenGL ES 3. The host for iOS does not yet.
+A player that draws custom shaders gives its games the capability `ui.customShader2D`. A game that requires it is refused at its start by a player without it. A game that does not require it is drawn without its shaders there. The PC host draws them with wgpu, the iOS host with Metal, and the hosts for Android and HarmonyOS with OpenGL ES 3.
+
+A player says with `projectShaderVersion()` that it draws custom shaders: 1 or more. `projectFrameVersion()` tells only the frames that it can read, and is 9 wherever EGR9 is read.
 
 ## From a source to a pipeline
 
@@ -52,7 +54,7 @@ The flags of a use are 1 the four texels of a smooth read are mixed by their sRG
 - **`s2d_source(uv)`** has the tints too. Outside of 0 to 1 it is transparent. Inside, a smooth read never takes texels of a neighbour in the atlas. Trimmed and turned pictures are read by their logical size.
 - **Extra pictures.** One of `kind: 'color'` is read like the picture, and its texels are mixed as light. One of `kind: 'data'` gives its bytes as they are, `round(code * 255) / 255`, mixed as numbers. Repeating is done with the size of the picture, for any size.
 - **`s2d_pixelSize`** is one texel of the picture, or for a filter one pixel of the plane in its uv. **`s2d_screenUv`** runs over the target from its top left. **`s2d_localPosition`** is the place on the stage by the matrix of the row.
-- **`s2d_screen(uv)`** is a copy of the current target, made once before a joined draw. A filter sees what is behind its group. The budget of planes counts one more for the copy.
+- **`s2d_screen(uv)`** is a copy of the current target, made once before a joined draw. A filter sees what is behind its group. The budget of planes counts one more for the copy on the PC and on iOS. The hosts for Android and HarmonyOS do not count it, so that a phone with a large screen is not refused the whole frame.
 - **A vertex function** gets a corner in units of the object, and what it returns goes back through the inverse of the matrix.
 - **Filters** of a group run in their order on its finished plane, before blur, glow, colour matrix and mask.
 - **Opacities for linear light.** A player corrects the opacity of soft pictures so that they look as in a page, which mixes codes. Flags 2 and 4 undo this for the function and do it for its result: `s2d_page_alpha` and `s2d_light_alpha` in the template, the same formula as in `wing-glow.mjs`.
@@ -66,6 +68,16 @@ The flags of a use are 1 the four texels of a smooth read are mixed by their sRG
 On Android the frames of a recording may have custom shaders. The recording then holds their descriptions, and its version has 16 added.
 
 An extra picture of `kind: 'data'` is read as it is where all of its pixels are opaque. A page on the graphics card has its colours multiplied by its opacity, so where a picture of data has low opacities its colours lose precision, and where the opacity is 0 they are 0.
+
+## The iOS host
+
+`runtime-sdk/ios/app/Shader2D.metal` is the template in Metal. Metal has no variables of a module, so the text of the functions goes into a struct whose members are the bridge functions and what they read. `MetalShaders2D.m` keeps the programs of a game and builds them on other threads, up to three at once. A compiler that the system ended, as when the game goes to the background, is asked again, and only a mistake in the source makes a program fail for good.
+
+The host keeps the programs, not the renderer. A game that comes back from the background draws with the pipelines that it had. A memory warning lets go of what is needed only to build more of them, which is made again from the texts.
+
+A package can hold the programs built ahead. `nativeMetal.shaders2D` in `project.json` is a list of the descriptions that the scene gives to `shader2d`, as objects. `metal-libraries.mjs` compiles each on the Mac that makes the package, and stops there at a mistake. The player finds such a library by the hash of the whole source, and compiles on the phone what has none.
+
+A surface of iOS allows no copies of its pictures until it is told to. The host tells it when a program that reads the screen is registered.
 
 ## Limits
 
@@ -82,3 +94,5 @@ node runtime-sdk/desktop/check-wgpu-project.mjs --host <egret-desktop>
 On an Apple M4 Pro with Metal all 140 colours were within one step of 255, or two in one case, and a renderer that was given the descriptions of another one drew the same bytes. A thousand objects with different parameters were one draw. Windows, Direct3D 12 and Vulkan were not run.
 
 `runtime-sdk/native/check-gles-project.mjs` draws the frames of all 2D corpora, these among them, with the renderer of the Android and HarmonyOS hosts, on a computer with ANGLE or inside an application on a phone. Each frame with shaders is drawn a second time in a new context that has built nothing. On an Apple M4 Pro with ANGLE and on a Galaxy Z Fold7 with Adreno 830 all 57 frames passed with 4919 colours. Those of the shaders were at most one step off, the second context drew the same bytes, and a program with a mistake named its line. On the phone the longest step of building took 18 ms. Small games in the Android player drew twelve effects, a thousand objects with their own parameters and effects over a World3D scene, and drew them again after the background. The HarmonyOS package was built and its host tested without a phone: it was not run on a HarmonyOS device.
+
+`node runtime-sdk/ios/check-metal-project.mjs` draws the same frames with the renderer of the iOS host on a Mac: once with programs that are compiled from their text and once with libraries that were built ahead. On the same Mac all 140 colours passed both times, and a new renderer drew the same bytes after a purge. In the iPhone simulator a game with twelve effects, one over a World3D scene and one whose shaders read the screen were drawn, also after the background; a wrong shader left its object plain. This was not run on an iPhone.

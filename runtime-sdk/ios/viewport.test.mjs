@@ -38,6 +38,19 @@ function player(size,start,{dynamicViewport=true,...bridge}={}) {
     tap(across,down){return ['down','up'].map(type=>scene.touch(type,1,across*300,down*500,300,500));}};
 }
 
+test('a game has custom 2D shaders where its iOS player decodes and draws them',async()=>{
+  const shaders={projectFrameVersion:()=>9,projectTintVersion:()=>2,projectShaderVersion:()=>1,shader2dLanguage:()=>'msl',
+    shader2d:()=>true,shader2dState:()=>1,shader2dLog:()=>'{}',releaseShader2d(){}};
+  for(const [bridge,has] of [[shaders,true],[{...shaders,projectShaderVersion:()=>0},false],
+    [{...shaders,shader2dLog:undefined},false]]){
+    let given;
+    const scene=createIosScene({projectMaskVersion:()=>1,projectClipVersion:()=>1,now:()=>0,upload:()=>true,releasePage(){},...bridge},
+      services=>{given=services.sharedGameCapabilities;throw Error('seen');});
+    await assert.rejects(scene.start(),/seen/);
+    assert.equal(given.includes('ui.customShader2D'),has);
+  }
+});
+
 test('a game that fills its window has the whole surface of an iOS player, and follows it',async()=>{
   const arranged=[];
   let game,pressed=0;

@@ -168,7 +168,7 @@ def verify_metal(app, metal):
 def verify_content(app, scene, rust_notice_sha, metal=None, asset_packs=None):
     verify_rust_notice(app, rust_notice_sha)
     check_manifest_copy(scene, app)
-    resources = ["scene.js", "bootstrap.js", "assets.json", "Quad.metal.txt", "World.metal.txt",
+    resources = ["scene.js", "bootstrap.js", "assets.json", "Quad.metal.txt", "World.metal.txt", "Shader2D.metal.txt",
                  "LICENSE", "NOTICE", "robust-predicates.LICENSE"]
     resources.extend(verify_extensions(scene, app))
     resources.extend(verify_asset_packs(scene, app, asset_packs))

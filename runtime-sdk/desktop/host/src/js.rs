@@ -440,7 +440,8 @@ fn bridge_world_segments(scope: &mut v8::PinScope, _args: v8::FunctionCallbackAr
 fn bridge_frame_version(_scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
     let tint = unsafe { crate::ffi::egret_frame2d_project_tint_version() };
     let clip = unsafe { crate::ffi::egret_frame2d_project_clip_version() };
-    rv.set_uint32(if tint >= 1 { 8 } else if clip >= 1 { 7 } else { 6 });
+    let shader = unsafe { crate::ffi::egret_frame2d_project_shader_version() };
+    rv.set_uint32(if shader >= 1 { 9 } else if tint >= 1 { 8 } else if clip >= 1 { 7 } else { 6 });
 }
 
 /// Version 1 draws objects and filters with custom shaders, which the scene registers in the language of `shader2dLanguage`.
