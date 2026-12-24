@@ -33,6 +33,8 @@ function overGround(codes, opacity, ground) {
   // It covers at least as much as leaves room for the light of each code between none and all.
   const cover = Math.min(1, after.reduce((most, light, i) => Math.max(most, light < under[i] ? 1 - light / under[i] :
     light > under[i] ? (light - under[i]) / (1 - under[i]) : 0), opacityInLight(meanOf(codes), opacity, meanOf(ground))));
+  // The end of a fade may leave an opacity too small to change the ground. No colour follows from that.
+  if (cover === 0) return {opacity:0, light:codes.map(toLight)};
   return {opacity:cover, light:after.map((light, i) => within((light - (1 - cover) * under[i]) / cover))};
 }
 const within = value => Math.max(0, Math.min(1, value));

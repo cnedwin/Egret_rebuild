@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/native-faded-fills.json",
+      "originRole": "First-party bilingual changelog entry for fills of a native player that have all but faded. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

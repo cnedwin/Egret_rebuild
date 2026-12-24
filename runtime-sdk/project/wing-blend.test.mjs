@@ -347,6 +347,22 @@ test('a shape that has a gradient has its other fills over what is under each as
     dots.map(([x,y,color])=>[x+.1,y+.2,[color,.7]]),4);
 });
 
+test('what is all but gone at the end of a fade leaves the ground as it is, and does not stop the game',async()=>{
+  const ground = 0x808080, page = codes(ground).map(code=>255*code);
+  for (const rest of [2**-53,1e-17,1e-300]) for (const [kind,draw,alpha] of [
+    ['a shape',graphics=>graphics.beginFill(0xffffff).drawCircle(160,100,60).endFill(),rest],
+    ['a rectangle',graphics=>graphics.beginFill(0x3060c0,rest).drawRect(100,40,120,120).endFill(),1],
+    ['a part of a shape',graphics=>graphics.beginFill(ground).drawRect(100,40,120,120).endFill().beginFill(0x3060c0,rest).drawCircle(160,100,40).endFill(),1]
+  ]) {
+    await using view = await open(scene=>{
+      shape(scene,graphics=>graphics.beginFill(ground).drawRect(0,0,320,200).endFill());
+      shape(scene,draw).alpha = alpha;
+    });
+    view.frame();
+    assert.ok(off(shownAt(view.frame(),160.3,100.7),page)<1,[kind,rest].join());
+  }
+});
+
 test('a frame that has no room for a second draw of its fills has one of each, and the next one that has room does not',async()=>{
   const told = [], many = 4000, wide = 60;
   let dots;
