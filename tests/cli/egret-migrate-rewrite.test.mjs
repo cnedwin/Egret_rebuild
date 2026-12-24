@@ -1595,8 +1595,8 @@ test('in the mini games that Wing packs the ranking goes onto the screen, after 
     ]);
   };
   let board = showSharedCanvas(game, { in: box });
-  // It is as large as the canvas of the game: by that the other program lays out what it draws.
-  assert.deepEqual(shared, { width: 80, height: 40 });
+  // It has as many pixels as its place on the screen: by that the other program lays out what it draws.
+  assert.deepEqual(shared, { width: 20, height: 12 });
   const alone = [['game', 0, 0, 160, 80, 1]];
   assert.deepEqual(copy(), alone, 'before the first frame');
   box.alpha = 0.5;

@@ -265,6 +265,21 @@ test('the simulated platform runs the program: it hears the game, reads scores a
   assert.equal('openData' in plain, false);
 });
 
+test('a program that does not draw again on a canvas of another size is told so', async t => {
+  const answer = body => project(t, { 'index.js': `const pen = sharedCanvas.getContext('2d');\n${body}\n` }).dir;
+  const once = 'let isDrawn = false;\nwx.onMessage(() => { if (!isDrawn) pen.fillRect(0, 0, 1, 1); isDrawn = true; });';
+  const report = await verify(pack(answer(once), 'wechat'));
+  assert.equal(report.ok, true, JSON.stringify(report.errors));
+  assert.equal(report.openData.drawn, true);
+  assert.match(report.warnings.join('\n'), /好友排行程序没有重画/);
+  // Every time, and one that this check cannot have draw.
+  for (const body of [
+    "wx.onMessage(() => pen.fillText('1', 0, 0));",
+    "wx.onMessage(m => m.type === 'mine' && pen.fill());"
+  ])
+    assert.deepEqual((await verify(pack(answer(body), 'wechat'))).warnings, []);
+});
+
 test('a program that fails is told of by its file and line, and the game may only show its canvas', async t => {
   const failing = program.replace("'open') return", "'open') return void 0;\n  return missing(message); return");
   const { dir } = project(t, { 'index.js': failing, 'art/icon.png': picture }, showing.replace('API', 'wx'));

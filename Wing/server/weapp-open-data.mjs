@@ -332,6 +332,7 @@ export function createOpenDataRealm({ entries, root, douyin, width, height, pen,
   const unknown = new Set();
   let nextFrame = 0;
   let messages = 0;
+  let last = { command: 'open' };
   let drawn = false;
   let probing = false;
   // The size belongs to the game, and a new one empties the canvas.
@@ -504,6 +505,7 @@ export function createOpenDataRealm({ entries, root, douyin, width, height, pen,
     shown,
     postMessage(message) {
       messages++;
+      last = message;
       send(message);
     },
     /** A frame of this domain, beside one of the game. */
@@ -522,21 +524,34 @@ export function createOpenDataRealm({ entries, root, douyin, width, height, pen,
           this.frame(i * 16);
         }
       };
-      if (messages) {
-        await pass();
-        if (!heard.length) warn('游戏给好友排行程序发了消息，程序没有用 onMessage 接收。');
-      } else if (heard.length) {
+      if (messages && !heard.length) warn('游戏给好友排行程序发了消息，程序没有用 onMessage 接收。');
+      if (messages) await pass();
+      else if (heard.length) {
         probing = true;
         shown.width = width * 2;
         shown.height = height * 2;
-        for (const command of ['loadRes', 'open', 'close']) {
+        for (const command of ['loadRes', 'open']) {
           send({ command });
           await pass();
         }
       }
+      const hasDrawn = drawn;
+      if (hasDrawn && heard.length) {
+        // A window that changes its size empties the canvas, and the game says the same once more.
+        probing = true;
+        shown.width = size.width + 60;
+        send(last);
+        await pass();
+        if (!drawn)
+          warn(
+            '窗口大小变化时，共享画布会清空，游戏再发一次同样的消息，好友排行程序没有重画。请在收到消息时按 sharedCanvas 当时的宽高重新画。'
+          );
+      }
+      if (probing) send({ command: 'close' });
+      await pass();
       for (const name of unknown)
         warn(`好友排行程序用了 ${douyin ? 'tt' : 'wx'}.${name}，请在开发者工具里核对开放数据域是否提供它。`);
-      return { root: folder, listens: heard.length > 0, messages, drawn };
+      return { root: folder, listens: heard.length > 0, messages, drawn: hasDrawn };
     }
   };
 }
