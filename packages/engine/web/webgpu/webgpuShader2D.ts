@@ -310,6 +310,8 @@ export class WebGPUShaderPrograms2D {
   readonly #host: object;
   readonly #coded: boolean;
   readonly #now: () => number;
+  /** Draws made without a shader that is fine but waits to be tried, all told. */
+  public heldBack = 0;
   readonly #programs = new Map<string, Program>();
   /** Programs that a device may have been lost by. They are tried again one at a time. */
   readonly #suspects = new Set<Program>();
@@ -501,6 +503,7 @@ export class WebGPUShaderPrograms2D {
     // One that left the scene before it was drawn makes room for another.
     if (this.#trial === undefined || (this.#trial.drawn === undefined && this.#trial.used < this.#frame - 1))
       this.#trial = program;
+    if (this.#trial !== program) this.heldBack++;
     return this.#trial === program;
   }
 

@@ -57,7 +57,7 @@ enemy.setShaderParameter('progress', 0.4);
 `createShaderMaterial2D(scope, { shader, uniforms, textures })` 和 `createShaderFilter2D(scope, { shader, uniforms, textures, padding })` 随 scope 结束，也可以调用 `dispose()`。
 
 - `uniforms` 按名字读写参数。类型不对或名字不存在时抛出 `SHADER2D_PARAMETER_INVALID`。
-- `setTexture(name, picture)` 更换额外贴图，可以给租约、纹理或图像数据，必须是整张图，不能是图集里的一块。
+- `setTexture(name, picture)` 更换额外贴图，可以给租约、纹理或图像数据，必须是整张图，不能是图集里的一块。这张图的租约结束，或者材质自己结束后，用它的对象就按没有着色器的样子画。
 - 滤镜的 `padding` 是 0 到 256，单位是对象自己的单位，表示画面每边多留多少。滤镜会画到对象外面时要给，例如发光和波浪。
 
 **参数从哪里来。** 对象使用往上最近的材质。参数先取材质的值，再从设材质的对象到这个对象，依次叠加各自用 `setShaderParameter` 设的值，离得最近的最后生效。`setShaderParameter(name, undefined)` 撤销自己的值。对象在某个材质之下时，材质没有的名字会被拒绝；不在材质之下时先记着。
@@ -68,7 +68,7 @@ enemy.setShaderParameter('progress', 0.4);
 
 `prepareShaders2D(game, [material, filter])` 让 Host 在场景出现前编好程序，完成后逐个给出报告，之后材质用哪种混合方式都不必再等。请把一个场景的着色器放在一次调用里：在 WebGL2 上，有人等待时会几个一起编，比逐个编译用时少。不预先编译时，只按第一次画到它的画面需要的画法来编，编好之前对象照普通样子绘制。不支持自定义着色器的 Host 会以 `SHADER2D_UNSUPPORTED` 拒绝。
 
-**`screen` 里有什么。** 读取 `screen` 的着色器，看到的是同一个分组里在它的对象之前画好的全部内容：可能是整个画面，也可能是外面最近一层带效果的分组的画面。滤镜看到的是自己这个分组背后的内容。只有用到这类着色器时，Host 才复制已画好的内容，而且只补上次复制之后画过的部分。紧挨着的几个读屏对象共用一份，所以彼此看不到对方。一帧最多复制 16 次，之后的对象读取本分组最近的一份，看到的画面可能缺少内容或发黑。这一帧仍会画出，`onWarning` 会收到一次 `FRAME_SHADER_BUDGET`（单独使用 Host 时由 `onDiagnostic` 收到）。解决办法是把读取 `screen` 的对象挨着放，中间不画别的东西，或者把它们放进同一个滤镜里。`game.host.getSharedStatus().resources.shaders` 给出复制次数（`screenCopies`）和读到旧副本的次数（`screenCopiesSkipped`），还有已编好的程序数、正在编译的程序数和被拒绝的着色器数。
+**`screen` 里有什么。** 读取 `screen` 的着色器，看到的是同一个分组里在它的对象之前画好的全部内容：可能是整个画面，也可能是外面最近一层带效果的分组的画面。滤镜看到的是自己这个分组背后的内容。叠在 World3D 上面的 2D 界面是另一张画布：它的着色器只看得到这层界面，看不到 3D 画面。只有用到这类着色器时，Host 才复制已画好的内容，而且只补上次复制之后画过的部分。紧挨着的几个读屏对象共用一份，所以彼此看不到对方。一帧最多复制 16 次，之后的对象读取本分组最近的一份，看到的画面可能缺少内容或发黑。这一帧仍会画出，`onWarning` 会收到一次 `FRAME_SHADER_BUDGET`（单独使用 Host 时由 `onDiagnostic` 收到）。解决办法是把读取 `screen` 的对象挨着放，中间不画别的东西，或者把它们放进同一个滤镜里。`game.host.getSharedStatus?.().resources.shaders` 给出复制次数（`screenCopies`）和读到旧副本的次数（`screenCopiesSkipped`），还有已编好的程序数、正在编译的程序数和被拒绝的着色器数。
 
 ## 白鹭 5 的滤镜
 
@@ -91,7 +91,7 @@ enemy.setShaderParameter('progress', 0.4);
 - 滤镜的结果按普通方式叠到背后的画面上。对象自己和里面内容的 `blendMode` 只在分组里起作用：`add` 不会加亮背后的画面；分组里只有一个 `multiply` 或 `erase` 的对象时，什么也看不到。
 - 滤镜读得到的是对象的画面加上 `padding`。要读画布边缘以外的内容，也要给 `padding`。
 - 按光混合颜色（`linear-srgb`）的游戏里，预乘颜色超过 alpha 的部分不会从一个滤镜传到下一个。
-- 静态层这类保留下来的层，不接受读取 `time` 或 `screen` 的着色器，也不接受滤镜分组。它只画一次，所以 `update` 会等着色器编好。如果抓帧时源码还没读好，会以 `WEBGL2_LAYER_NOT_READY` 或 `WEBGPU_LAYER_NOT_READY` 拒绝：先等 `shader.ready`，再抓帧。
+- 静态层这类保留下来的层，不接受读取 `time` 或 `screen` 的着色器，也不接受滤镜分组。它只画一次，所以 `update` 会等着色器编好；丢失上下文或设备之后，还会等可能与此有关的着色器逐个试完。如果抓帧时源码还没读好，会以 `WEBGL2_LAYER_NOT_READY` 或 `WEBGPU_LAYER_NOT_READY` 拒绝：先等 `shader.ready`，再抓帧。
 - 点按检测不知道被移动过的角：仍按对象没有着色器时的样子判断。
 
 ## 帧与 Host

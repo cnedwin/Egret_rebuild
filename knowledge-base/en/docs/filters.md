@@ -54,7 +54,7 @@ window.x = 40;                                    // the mask moves; the next fr
 
 ## How many a frame draws
 
-A node with a `renderEffect` (a mask, a blur, a colour matrix, a glow or an outline) is an effect group. A frame has at most 32, nested at most four deep. A node off the screen counts; a hidden one does not.
+A node with a `renderEffect` (a mask, a blur, a colour matrix, a glow or an outline) or with [`filters` of your own](custom-shaders-2d.md) is an effect group. A frame has at most 32, nested at most four deep. A node off the screen counts; a hidden one does not.
 
 - **A frame with more is not drawn, and the game goes on.** `play` and `createBrowserGame` tell `onWarning` when it begins, with `FRAME_EFFECT_BUDGET`, keep the last frame on the screen, and draw again as soon as a frame fits. `engine.captureSharedFrame` throws an `EgretError` with that code, for a loop of your own to catch.
 - **Nodes that share an effect can share a group.** Put the grey icons in one container and give the container the matrix. Put a row of round pictures in one container and mask it by one sprite that draws a circle for each.
