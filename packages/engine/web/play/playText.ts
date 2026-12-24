@@ -7,6 +7,7 @@ import { EgretError } from '@egret/runtime';
 import { Sprite } from '@egret/engine';
 import type { DisplayObject, Scope } from '@egret/engine';
 import type { BrowserGame, BrowserGameAtlasLabel, BrowserGameLabelOptions } from '../game.js';
+import { textDensity } from '../game/browserGameDensity.js';
 import { cssFontFamilies, firstCssFontFamily } from '../text/cssFontFamilies.js';
 import { inkReach } from '../text/textInk.js';
 import { verticalPlayWords } from './playWidgets.js';
@@ -274,6 +275,8 @@ export function createPlayTexts(context: PlayTextsContext): PlayTexts {
     disposed,
     made
   } = context;
+  // Pixels for a unit in the pictures of words, which the canvas may have more or fewer of.
+  const rasterDensity = textDensity(playDensity);
   // A promise published before code that may change or end the text runs.
   function pending() {
     let resolve!: () => void, reject!: (cause: unknown) => void;
@@ -363,20 +366,20 @@ export function createPlayTexts(context: PlayTextsContext): PlayTexts {
       // The plan of the text cache: the ink, its outline and its shadow on the device's pixels, two clear pixels around
       // them. A host that measures for itself draws no shadow.
       const reach = inkReach(style.stroke, native ? undefined : style.shadow),
-        pixelLeft = Math.floor((left - reach.left) * playDensity) - 2,
-        pixelTop = Math.floor((top - reach.top) * playDensity) - 2,
-        pixelWidth = Math.ceil((right + reach.right) * playDensity) + 2 - pixelLeft,
-        pixelHeight = Math.ceil((bottom + reach.bottom) * playDensity) + 2 - pixelTop;
+        pixelLeft = Math.floor((left - reach.left) * rasterDensity) - 2,
+        pixelTop = Math.floor((top - reach.top) * rasterDensity) - 2,
+        pixelWidth = Math.ceil((right + reach.right) * rasterDensity) + 2 - pixelLeft,
+        pixelHeight = Math.ceil((bottom + reach.bottom) * rasterDensity) + 2 - pixelTop;
       return {
         content: {
           width: Math.max(advance, right) - Math.min(0, left),
           height: Math.max(height, bottom) - Math.min(0, top)
         },
         picture: {
-          x: pixelLeft / playDensity,
-          y: pixelTop / playDensity,
-          width: pixelWidth / playDensity,
-          height: pixelHeight / playDensity
+          x: pixelLeft / rasterDensity,
+          y: pixelTop / rasterDensity,
+          width: pixelWidth / rasterDensity,
+          height: pixelHeight / rasterDensity
         },
         pixels: pixelWidth * pixelHeight
       };
@@ -515,7 +518,7 @@ export function createPlayTexts(context: PlayTextsContext): PlayTexts {
         const bounds = label?.bounds;
         return bounds === undefined
           ? 0
-          : Math.ceil(bounds.width * playDensity) * Math.ceil(bounds.height * playDensity);
+          : Math.ceil(bounds.width * rasterDensity) * Math.ceil(bounds.height * rasterDensity);
       },
       seen: looks
     };

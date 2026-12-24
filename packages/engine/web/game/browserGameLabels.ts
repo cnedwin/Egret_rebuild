@@ -17,6 +17,7 @@ import type { AssetLease, DisplayObject, Engine, Scope, Texture } from '@egret/e
 import { createTextField } from '@egret/engine/text';
 import type { TextField, TextRasterCache, TextShadow } from '@egret/engine/text';
 import type { CanvasWorkSchedule } from '../text/browserTextWork.js';
+import { textDensity } from './browserGameDensity.js';
 import type {
   BrowserGameParagraphLabel,
   BrowserGameParagraphLabelCreateOptions,
@@ -284,7 +285,7 @@ export function createGameLabels(context: GameLabelsContext): GameLabels {
         lineHeight: now.lineHeight > 0 ? now.lineHeight : now.fontSize * 1.25,
         locale: now.locale,
         direction: now.direction,
-        density: pixelRatio,
+        density: textDensity(pixelRatio),
         fillColor: now.color,
         strokeWidth: now.strokeWidth,
         strokeColor: now.strokeColor,
@@ -672,7 +673,7 @@ export function createGameLabels(context: GameLabelsContext): GameLabels {
             lineHeight: now.lineHeight > 0 ? now.lineHeight : now.fontSize * 1.25,
             locale: now.locale,
             direction: now.direction,
-            density: pixelRatio,
+            density: textDensity(pixelRatio),
             fillColor: now.color,
             strokeWidth: now.strokeWidth,
             strokeColor: now.strokeColor,

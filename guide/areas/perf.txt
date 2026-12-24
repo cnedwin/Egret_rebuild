@@ -11,7 +11,7 @@
 - [moving-shapes](../cards/perf/moving-shapes.txt) · play engine web · Many moving sprites drawn from rectangles rather than circles and paths.
 - [sprite-swarm](../cards/perf/sprite-swarm.txt) · play engine web · A swarm of moving sprites from pooled rectangles, not shared-texture bitmaps.
 - [still-background](../cards/perf/still-background.txt) · play engine web · A still background painted once on the page under a clear canvas.
-- [play-resolution](../cards/perf/play-resolution.txt) · play · Drawing play at fewer pixels than its stage, with pixelRatio.
+- [play-resolution](../cards/perf/play-resolution.txt) · play · Drawing play at fewer pixels than its stage, or as sharp as the screen, with pixelRatio.
 - [automatic-quality](../cards/perf/automatic-quality.txt) · world3d play3d web · Read automatic quality decisions before reducing detail.
 - [texture-residency](../cards/perf/texture-residency.txt) · world3d play3d web · Distinguish resident texture bytes from upload peaks.
 - [geometry-warmup](../cards/perf/geometry-warmup.txt) · world3d play3d web · Spread WebGL2 geometry uploads across loading frames.

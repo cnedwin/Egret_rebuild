@@ -111,6 +111,8 @@ For a static 2D screen, use `renderMode: 'on-demand'` in `play`. The clock and u
 
 Without a limit the game updates and draws on every frame of the display, 120 times a second on a 120 Hz phone. In engines after 7.4.0, `frameRate: 30` [takes at most 30 of them](guide/cards/perf/frame-rate.txt), at the same speed, and `game.frameRate = 60` changes that while the game runs. `play3d` has no such option.
 
+The picture has as many pixels for a stage unit as the device has for a CSS pixel, two at most, however large the window shows the stage. If words and pictures are blurry in a large window, give `pixelRatio: 'screen'` (after 7.4.0), [as many pixels as the screen shows](guide/cards/perf/play-resolution.txt); if a large stage is slow, give fewer than 1.
+
 ## Drawing
 
 | Call | Gives |

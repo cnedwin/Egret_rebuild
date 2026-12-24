@@ -12,6 +12,7 @@ import type { Random } from '@egret/engine/kit';
 import { createBrowserGamepadInput } from '../gamepad.js';
 import type { BrowserGamepadInput } from '../gamepad.js';
 import { createBrowserGame } from '../game.js';
+import { screenDensity } from '../game/browserGameDensity.js';
 import { isScreenPin, pinBox } from '../screen.js';
 import type { ScreenPin } from '../screen.js';
 import { createBrowserFrameLoop } from '../loop.js';
@@ -207,8 +208,14 @@ export interface PlayOptions {
   readonly inputMaxNodes?: number;
   /** Opt into explicit retained GPU backgrounds, on WebGL2 or WebGPU (game.browser.staticLayers). */
   readonly staticLayers?: boolean;
-  /** Render pixels per stage unit. Layout, input and semantic bounds stay in stage units. */
-  readonly pixelRatio?: number;
+  /**
+   * Render pixels per stage unit. Layout, input and semantic bounds stay in stage units. The device's ratio unless
+   * given, and then never more than 2, however large the window shows the stage. `'screen'`: as many as a unit covers on
+   * the screen when the game begins, rounded up, as Egret 5 draws, so that words and pictures stay sharp in a large
+   * window; fewer on a very large screen, where a frame could not hold an effect on the whole stage. With a `canvas` of
+   * the page's own, and in a native app, `'screen'` is as when it is not given.
+   */
+  readonly pixelRatio?: number | 'screen';
   /**
    * How translucent things mix with what is under them. `'srgb'` unless given: as a 2D canvas and Egret 5 mix
    * them, so a white at 10% over a dark ground is a faint white. `'linear'` mixes light as it is, as the engine
@@ -988,6 +995,8 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
     )
       throw invalid('uiScale is { min, max }, CSS pixels a unit above 0, min not above max');
   }
+  if (typeof options.pixelRatio === 'string' && options.pixelRatio !== 'screen')
+    throw invalid("pixelRatio is a number above 0 or 'screen'");
   if (typeof wholeScale !== 'boolean') throw invalid('wholeScale is true or false');
   if (wholeScale && (options.canvas !== undefined || (options.pixelRatio !== undefined && options.pixelRatio !== 1)))
     throw invalid('wholeScale needs a canvas of play itself, drawn at pixelRatio 1');
@@ -1059,13 +1068,13 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
 
   // The canvas: the caller's as it stands, or one of our own in a holder it is fitted into.
   const embedded = options.parent !== undefined || options.canvas !== undefined;
+  const shape = orientation === 'portrait' && options.portrait !== undefined ? options.portrait : { width, height };
   let holder: HTMLElement | undefined,
     canvas = driver?.surface ?? options.canvas;
   if (canvas === undefined) {
     if (page === undefined) throw invalid('play needs a drawing surface');
     holder = page.createElement('div');
-    const parent = options.parent,
-      shape = orientation === 'portrait' && options.portrait !== undefined ? options.portrait : { width, height };
+    const parent = options.parent;
     holder.style.cssText =
       parent === undefined
         ? 'position:fixed;left:0;top:0;width:100%;height:100%;overflow:hidden'
@@ -1082,8 +1091,24 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
   const surface = canvas;
 
   let api: PlayGame | undefined;
-  const deviceDensity = Number(globalThis.devicePixelRatio);
-  const playDensity = options.pixelRatio ?? (wholeScale ? 1 : deviceDensity > 0 ? Math.min(deviceDensity, 2) : 1);
+  const pageDensity = Number(globalThis.devicePixelRatio),
+    deviceDensity = pageDensity > 0 ? pageDensity : 1,
+    usualDensity = wholeScale ? 1 : Math.min(deviceDensity, 2);
+  const playDensity =
+    options.pixelRatio !== 'screen'
+      ? (options.pixelRatio ?? usualDensity)
+      : ((holder &&
+          screenDensity({
+            canvas: surface,
+            holder,
+            fit: fitAsked,
+            design: { width, height },
+            portrait: options.portrait,
+            orientation,
+            shape,
+            deviceRatio: deviceDensity
+          })) ??
+        usualDensity);
   const baseBrowser =
     driver?.game ??
     (await createBrowserGame({

@@ -8441,6 +8441,8 @@ export async function wingPlay(options) {
     wholeWindow && !options.canvas && !options.parent && typeof globalThis !== 'undefined'
       ? globalThis.__WING_WEAPP_WHOLE_WINDOW__
       : undefined;
+  // As many pixels as the screen shows is what such a window chooses by itself.
+  const pixelRatio = options.pixelRatio === 'screen' ? undefined : options.pixelRatio;
   const weappWindow =
     fillWindow &&
     (await fillWindow({
@@ -8448,7 +8450,7 @@ export async function wingPlay(options) {
       portrait: options.portrait,
       fit: options.fit,
       wholeScale: options.wholeScale,
-      pixelRatio: options.pixelRatio
+      pixelRatio
     }));
   ctrl.runtime.wholeWindow = Boolean(weappWindow);
   const rawGame = await egret2d.play({
@@ -8457,7 +8459,7 @@ export async function wingPlay(options) {
       ? {
           parent: weappWindow.parent,
           insets: options.insets ?? weappWindow.insets,
-          pixelRatio: options.pixelRatio ?? weappWindow.pixelRatio
+          pixelRatio: pixelRatio ?? weappWindow.pixelRatio
         }
       : {
           ...(weappCanvas && !options.canvas ? { canvas: weappCanvas } : {}),

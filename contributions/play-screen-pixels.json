@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/play-screen-pixels.json",
+      "originRole": "First-party bilingual changelog entry for drawing as many pixels as the screen shows. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "packages/engine/web/game/browserGameDensity.ts",
+      "originRole": "First-party internal module that works out how many pixels a stage unit has on a screen. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/web/play-screen-pixels.test.mjs",
+      "originRole": "First-party controlled test of the size of a game's canvas on pages of several sizes and densities. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}
