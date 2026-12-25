@@ -28,7 +28,7 @@ import { assertTextFieldScope, readTextFieldState } from './textDisplayState.js'
 import { shaderPortOf } from './displayShader.js';
 import { resolveShape } from './graphicsShape.js';
 import { publishRenderView } from './renderViewState.js';
-import { collectLocalSharedFrameContent, collectDetachedSharedFrameContent, collectSubtreeSharedFrameContent } from './sharedFrameCapture.js';
+import { collectStageContent, collectLocalSharedFrameContent, collectDetachedSharedFrameContent, collectSubtreeSharedFrameContent } from './sharedFrameCapture.js';
 
 type Operations = Parameters<NonNullable<EngineContext['registerPreparedDisplayOperations']>>[0];
 const scopeState = Object.getOwnPropertyDescriptor(Scope.prototype, 'state')!.get!;
@@ -150,6 +150,7 @@ export function createPreparedDisplayOperations(stage: Stage): Operations {
       live(node);
       publishRenderView(node, view);
     },
+    renderContent: () => collectStageContent(stage, true),
     guardLocal(root: DisplayObject) {
       // A cancellation signal or asynchronous shader preparation can retire a lease before actual submission.
       const inputs: Capture[] = [];

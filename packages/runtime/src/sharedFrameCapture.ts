@@ -787,7 +787,12 @@ function bitmapRect(bitmap: BitmapCaptureState, material: SharedMaterial2D): Rec
  * Iterative capture. All mutable owners stay inside this invocation, except what each node keeps of its own
  * derived records.
  */
-export function collectSharedFrameContent(stage: Stage, render = false): CapturedSharedContent2D {
+export function collectSharedFrameContent(stage: Stage): CapturedSharedContent2D {
+  return collectStageContent(stage, false);
+}
+
+/** Only a real draw may schedule and sample a disposable bitmap cache. */
+export function collectStageContent(stage: Stage, render: boolean): CapturedSharedContent2D {
   const content = captureSharedContent(stage, bitmapCaptureState, liveTree, true, undefined, undefined, undefined, render);
   recordMovingFrame(engineOf(stage)!, moving);
   moving = undefined;

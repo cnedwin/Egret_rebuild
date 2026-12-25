@@ -81,6 +81,7 @@ type DisplayRevisionWatch = { readonly revision: number; dispose(): void };
 /** One headless run. Construct with createEngine(), not directly. */
 export class Engine {
   readonly #displaySubtreeTickets: ReturnType<typeof createDisplaySubtreeTickets>;
+  readonly #renderContent: () => ReturnType<typeof collectSharedFrameContent>;
   readonly #captureDetachedContent: (root: DisplayObject) => ReturnType<typeof collectSharedFrameContent>;
   readonly #contentLoaders = new Set<() => void>();
   readonly #gameClockOwner: GameClockOwner;
@@ -246,6 +247,7 @@ export class Engine {
       captureCleanup: this.#context.captureCleanup
     });
     this.stage = stage;
+    this.#renderContent = preparedDisplayOperations!.renderContent!;
     this.#captureDetachedContent = preparedDisplayOperations!.captureDetached;
     registerDetachedGraphicsCapture(this, (root, options) => {
       if (root === undefined || root === null) throw new EgretError('FRAME_STAGE_INVALID');
@@ -452,7 +454,7 @@ export class Engine {
       const content =
         prepared === undefined
           ? detachedRoot === undefined
-            ? collectSharedFrameContent(this.stage, render)
+            ? render ? this.#renderContent() : collectSharedFrameContent(this.stage)
             : localCapture ? localCapture() : this.#captureDetachedContent(detachedRoot)
           : prepared.captureContent(this.stage);
       this.#context.assertOpen();

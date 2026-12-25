@@ -35,6 +35,7 @@ export interface EngineContext {
   readonly registerPreparedDisplayOperations?: (
     operations: Readonly<{
       captureDetached(root: DisplayObject): CapturedSharedContent2D;
+      renderContent?(): CapturedSharedContent2D;
       guardLocal?(root: DisplayObject): () => void;
       captureLocal?(root: DisplayObject, transform: Matrix2D, crop?: Rectangle2D): CapturedSharedContent2D;
       publishView?(node: DisplayObject, view: RenderViewState): void;
