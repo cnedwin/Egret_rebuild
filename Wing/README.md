@@ -8,7 +8,7 @@ Wing is a theater. The **stage** in the middle plays the game. On the right is t
 
 Selections, drags and automatic playtests now land on the part you see, however deeply it is nested. With `wholeWindow: true` a 2D game fills the whole window of a WeChat or Douyin mini-game. When the stage reports an error, Wing leaves the entry file of a game written in modules alone and shows you the error.
 
-All 12 templates target Engine 7.5.0, the same version that Migrate 1.5.0 targets for new projects. Use RSDK 1.3.0 for native mobile exports and the sources of Desktop host 0.2.0 for PC packages. The full Windows installer includes EGS 0.8.2. Open **More → Multiplayer service** to play the two-player quiz offline.
+All 12 templates target Engine 7.5.0, the same version that Migrate 1.5.0 targets for new projects. Use RSDK 1.3.0 for native mobile exports and the sources of Egret Desktop Player 0.2.0 for PC packages. The full Windows installer includes EGS 0.8.2. Open **More → Multiplayer service** to play the two-player quiz offline.
 
 **Try the twelve templates.** Start a fresh copy. In Echoes Beneath Ice, parry the oar and check the copper marks before you strike back. In Kitewake, follow the shore into a turn and watch the ribbons as you release a drift. At the night market, serve the dishes on the marked saucers. The first three orders light up the boat, pagoda and bridge. Your existing projects and saves stay in place.
 
