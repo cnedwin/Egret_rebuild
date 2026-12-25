@@ -140,6 +140,8 @@ The first screen is a gallery of all interfaces. Turn it with the two buttons at
 
 ## 3. Write what the game does
 
+The loading screen calls `prepareEffects` and prepares up to four distinct texture pages for the opening view. `FIRST_PICTURES` in `src/data/pictures.ts` starts with fixed images visible in the first gallery skin's initial state. When replacing the gallery, change this list to match the actual opening scene. Only images already loaded are eligible. A missing lease is skipped. If the device declines preparation, the scene can still open and upload on draw.
+
 Take the files in the order of `design.md`. It also says where each one goes: nearly always where the old one stood. Classes and methods keep their names. Read the old file from top to bottom with its pictures beside you, and write the same in Egret 7:
 
 ```ts
@@ -188,6 +190,10 @@ advanceSweep(sweep, seconds);
 The notes at the top of the file and in `design.md` say whether the shader goes over by itself, wants a look, or needs a hand, with the line of the TypeScript and of the shader. [Diagnostics](DIAGNOSTICS.md#shaders) explains them. A still picture or a clip does not do for a shader.
 
 ## 4. Compare both games
+
+Check the independent shader page as well as the game. In `review.json`, compare `requestedBackend` with `backend` for each shader. With `--backend webgpu`, a WebGL 2 fallback or a missing backend fails the check even when the pixels match. Use a separate run for `--backend webgl2`.
+
+When a shader ran both directly and on an offscreen surface, check both rows (`way` is `direct` or `offscreen`). For an intentional visual change, name the relevant entry in `design/ledger.json` as `shader <name> direct` or `shader <name> offscreen`. A single path still accepts `shader <name>`. A ledger entry cannot excuse a backend mismatch.
 
 Export the web pages of the new game from Wing with **发布与测试 → 其他导出 → 工程源码 ZIP** (publish and test → other exports → project sources) and unpack them outside the project.
 

@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isFile, isFolder, litter, withoutQuery } from '../classic-project.mjs';
 import { mapText, readMap } from './maps.mjs';
-import { createNames, readPicture, takePictures } from './pictures.mjs';
+import { checkPicture, createNames, readPicture, takePictures } from './pictures.mjs';
 import { jsonKind, keysUnder, pictureKind, pictureSize } from './resources.mjs';
 
 const SOUND = /\.(?:mp3|wav|ogg|m4a)$/i,
@@ -471,6 +471,9 @@ export async function takeAssets({
         `这些资源放在别的服务器上，没有带来：${outside.join('、')}`
       )
     );
+  // Include pictures brought along by address and sheets kept whole. Aliases share their slot.
+  for (const image of new Set(pictures.values()))
+    if (image.from && !image.cut) checkPicture(image.from, image.width, image.height, problems, say);
   return {
     slots,
     origins,

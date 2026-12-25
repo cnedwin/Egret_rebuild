@@ -5,7 +5,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { TARGET_ENGINE_VERSION } from './compat/versions.mjs';
+import { sourceTokens } from './ts-transform.mjs';
+import { TARGET_ENGINE_VERSION, largestPicture, legacyAndroidLimits } from './compat/versions.mjs';
 import { hash } from './inspect.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -138,10 +139,80 @@ export function inspectEngineBundle(enginePath) {
   };
 }
 
+// A source filter needs the public class, the display setter and a compiler in this very file.
+// Read tokens only. A banner, a private class or a list of names in a comment is not an export.
+// A custom build with an unfamiliar compiler is unconfirmed, never a positive capability check.
+function customFilterSupport(text) {
+  if (!text.includes('CustomFilter')) return false;
+  const names = new Map(),
+    classes = new Map();
+  let previous,
+    before,
+    exports = false,
+    local,
+    head,
+    body,
+    depth = 0;
+  let compiler = false,
+    reader = false,
+    call = false,
+    needsCompiler = false;
+  for (const { text: word } of sourceTokens(text)) {
+    if (previous === 'export' && word === '{') exports = true;
+    if (exports && word === 'as') local = previous;
+    if (exports && (word === ',' || word === '}')) {
+      names.set(previous, local ?? previous);
+      local = undefined;
+      if (word === '}') exports = false;
+    }
+    if (before === 'export' && ['class', 'function', 'const', 'var', 'let'].includes(previous)) names.set(word, word);
+    // The single-file packer emits "Name=class extends Base". Keep the actual exported class
+    // identity so a setter on an unrelated class cannot make a stripped Sprite appear usable.
+    if (word === 'class' && previous !== '.') head = { name: previous === '=' ? before : undefined };
+    if (head && previous === 'class' && word !== 'extends') head.name ??= word;
+    if (head && previous === 'extends') head.base = word;
+    if (word === '{') {
+      depth++;
+      if (head) {
+        body = { ...head, depth };
+        if (body.name) classes.set(body.name, body);
+        head = undefined;
+      }
+    }
+    if (word === '}') {
+      if (body?.depth === depth) body = undefined;
+      depth--;
+    }
+    if (body?.depth === depth && before === 'set' && word === '(') {
+      if (previous === 'filters') body.filters = true;
+      if (previous === 'padding') body.padding = true;
+    }
+    if (word === 'egretShader2DCompiler') {
+      if (previous === 'function') compiler = true;
+      else needsCompiler = true;
+    }
+    if (previous === 'readLegacySource') {
+      if (word === '(' && before === '.') call = true;
+      if (word === ':' || (word === '(' && ['function', '{', ','].includes(before))) reader = true;
+    }
+    before = previous;
+    previous = word;
+  }
+  if (!names.has('CustomFilter') || !names.has('Sprite') || (needsCompiler && !compiler)) return false;
+  if (!classes.get(names.get('CustomFilter'))?.padding || !reader || !call) return null;
+  let display = classes.get(names.get('Sprite'));
+  for (let i = 0; display && i < classes.size; i++) {
+    if (display.filters) return true;
+    display = classes.get(display.base);
+  }
+  return null;
+}
+
 // Static export hints only. Do not import a game's browser bundle in the CLI.
 export function engineFeatures(bytes) {
   const text = bytes.toString('utf8');
   return {
+    customFilter: customFilterSupport(text),
     ktx2: /\bKTX2_TRANSCODER_REQUIRED\b/.test(text) && /\btranscoderUrl\b/.test(text) && /\bwasmUrl\b/.test(text),
     bitmapfont: /\bparseBitmapFont\b/.test(text) && /\bcreateBitmapText\b/.test(text),
     textInput: /\bcreateBrowserTextInput\b/.test(text),
@@ -292,6 +363,10 @@ export async function runDoctor({ cwd = process.cwd(), engine } = {}) {
     recommendations.push(
       'A rewrite draws its interfaces with `createSkinUi`, which this `egret2d.mjs` does not have. Egret 7.5.0 and newer have it: install `@egret/2d@7.5.0` anew. In Wing, the project needs that version too.'
     );
+  if (!lacks.engine && !engineInfo.features.customFilter)
+    recommendations.push(
+      'For egret.CustomFilter, choose a complete @egret/2d bundle with the shader compiler and check it with inspect --target-host web --engine <file>. Games without custom filters can keep a pinned bundle.'
+    );
   if (lacks.playwright)
     recommendations.push(
       'Install Playwright (`npm install --save-dev playwright-core`) for `study`, `review` and `compare`, which play the games in Chrome or Edge. `verify` needs `playwright` itself or `--playwright <module>`.'
@@ -311,6 +386,14 @@ export async function runDoctor({ cwd = process.cwd(), engine } = {}) {
     },
     commands,
     engine: engineInfo ?? { found: false },
+    hosts: {
+      web: {
+        customFilter: engineInfo?.features.customFilter ?? null,
+        maxEdge: 4096,
+        maxPixels: lacks.engine ? null : largestPicture(engineInfo.version)
+      },
+      'legacy-android': { customFilter: false, ...legacyAndroidLimits }
+    },
     recommendations
   };
 }

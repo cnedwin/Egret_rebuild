@@ -128,10 +128,17 @@ export function explain({ screens, sounds, states, shaders = [], steps = [] }, d
       idle.delete(name);
       return name && reasonIn(differences[name]);
     };
+  const variants = Map.groupBy(shaders, one => one.name);
+  const shaderReasons = one => {
+    // A rendering backend is a condition of the review, never an intentional change to the game.
+    if (one.reasons?.some(reason => reason.code === 'SHADER_BACKEND_MISMATCH')) return [];
+    const name = `shader ${one.name}`;
+    return variants.get(one.name).length > 1 ? [`${name} ${one.way}`] : [name, one.name];
+  };
   for (const [list, names] of [
     [screens, named],
     [states, named],
-    [shaders, one => [`shader ${one.name}`, one.name]],
+    [shaders, shaderReasons],
     // Music that is another one has a name on each side.
     [sounds.notes, one => [one.sound, ...(one.kind === 'music' ? [...one.old, ...one.new] : [])]]
   ])
@@ -648,7 +655,7 @@ async function drawShaders(options, { study, web, project, out, seen }) {
       ...{ study, project: project ?? web, out, browser, tell: options.tell, ...seen?.shaders },
       root: options.old ? path.resolve(options.old) : path.join(study, 'original', 'web'),
       engine: options.engine ? path.resolve(options.engine) : engineOf(web),
-      webgl2: options.backend === 'webgl2'
+      backend: options.backend
     });
   } finally {
     await browser.close().catch(() => {});

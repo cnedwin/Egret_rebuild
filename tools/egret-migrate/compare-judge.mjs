@@ -299,6 +299,29 @@ export function conclude(found) {
     );
   }
   if (covered.length > 0) open = true;
+  const diagnostics = seven.renderer?.diagnostics;
+  if (diagnostics) {
+    const { peakMissing, peakHalved, warnings, returns } = diagnostics;
+    // A screenshot later in the run cannot vouch for a degraded or refused frame, even if the picture matches.
+    if (peakMissing || peakHalved) {
+      open = true;
+      notes.push(
+        `Egret 7 left out up to ${peakMissing} images in a frame and drew up to ${peakHalved} at half size. ` +
+          'Try smaller images or fewer at a time.'
+      );
+    }
+    for (const [code, advice] of [
+      ['TEXTURE_MEMORY_SHORT', 'The device ran short of texture memory. Check the images drawn together.'],
+      ['FRAME_SHADER_BUDGET', 'Check shader and texture combinations and how often shaders copy the screen.'],
+      ['SHADER2D_COMPILE_FAILED', 'A shader failed to compile. Check the shader on the target backend.']
+    ]) {
+      if (!warnings[code]) continue;
+      open = true;
+      notes.push(`${code} (${warnings[code]}). ${advice}`);
+    }
+    if (returns)
+      notes.push(`Texture uploads within 300 frames of eviction: ${returns}. Check images shared by adjoining scenes.`);
+  }
   if (changed.project.length > 0) {
     failed = true;
     notes.push(

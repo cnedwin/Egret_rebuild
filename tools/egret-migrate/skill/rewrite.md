@@ -409,11 +409,13 @@ test('a reward can be taken as soon as enough was counted, and once', () => {
 });
 ```
 
-In `src/scenes/loading.ts`, set `NEXT` to your first screen, and put this in the place of its own loop. It takes the skeletons along: one that is asked for too early throws, while a picture only comes late. The bar follows the `part` that the file has already, so do not declare another.
+Set `NEXT` in `src/scenes/loading.ts` and update `FIRST_PICTURES` in `src/data/pictures.ts` for the new opening scene. Replace the asynchronous loading block with the following code. Keep the existing `part`. Wait for skeletons, images and shaders before preparing textures.
 
 ```ts
 part = 0;
-void loadGroup('first', share => (part = share)).then(() => (part = 1));
+void Promise.all([loadGroup('first', share => (part = share * 0.9)), prepareEffects(game)])
+  .then(() => prepareFirstPictures(game, ui, FIRST_PICTURES))
+  .then(() => (part = 1));
 ```
 
 ### What Wing asks of a project
@@ -717,7 +719,7 @@ The skins and `src/kit` already do what Egret 5 did. Know it all the same, for c
 - Setting `value`, `isOn` or `selected` in code calls nothing back.
 - Give additive blending through `look`, not through `node.blendMode`. It does not work on a node with an effect.
 - Egret 5 masks first and filters then, Egret 7 the other way round: put the mask on an inner node and the effect on an outer one.
-- **Do not work on pictures as a screen opens.** Going through their pixels in code holds the picture still. Leave colours to a `matrix` or a shader. Large pictures that a screen shows at once: `await game.browser.prepareTextures([ui.pictures.art('map')!])`; shaders of your own: `await prepareShaders2D(game, [material])`; both in the loading screen. Those of `setEffect` are made there already by `prepareEffects(game)`: keep that line in a loading screen of your own.
+- **Prepare only pictures the opening scene will show.** Keep `prepareEffects(game)` in the loading screen. Then `prepareFirstPictures` requests up to four distinct texture pages from images already loaded. A refusal stops preparation and leaves uploads to the draw. For your own shaders use `await prepareShaders2D(game, [material])`.
 - Effects are measured on the stage. For a scaled node pass its `scale`.
 - `touchChildren = false` needs a `hitArea`. An error inside `pointer.observe` is told to the page, as one that nobody caught, and the touch goes on.
 - Words changed in `update` are drawn a frame later. Numbers that roll are `ui.digits`.
@@ -730,6 +732,8 @@ The skins and `src/kit` already do what Egret 5 did. Know it all the same, for c
 - Modules may import each other, but not need each other while they load: a class that extends one from a ring of imports fails before the first screen.
 
 ## 7. When it is finished
+
+Check `requestedBackend` and `backend` on the independent shader page. When both paths were used, verify `direct` and `offscreen` at each sampled time. Record deliberate visual changes separately as `shader <name> direct` and `shader <name> offscreen`. Never waive `SHADER_BACKEND_MISMATCH`.
 
 - Every file in the table of `design.md` is written, or its unit says why not.
 - `design/ledger.json` has an answer for every unit and every thing in it, and `review` calls the ledger complete.

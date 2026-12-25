@@ -409,11 +409,13 @@ test('a reward can be taken as soon as enough was counted, and once', () => {
 });
 ```
 
-在 `src/scenes/loading.ts` 里，把 `NEXT` 改成你的第一个画面，再用下面两行换掉它自己的那段循环。这样骨骼也一起读进来：骨骼没读完就用会报错，图片没读完只是晚一点出现。进度条看的是文件里已有的 `part`，不要再声明一个。
+在 `src/scenes/loading.ts` 把 `NEXT` 改为实际首屏，并更新 `src/data/pictures.ts` 的 `FIRST_PICTURES`。用下面的代码替换原来的异步加载段，沿用文件已有的 `part`。等骨骼、首屏资源和着色器就绪后再尝试预热纹理。
 
 ```ts
 part = 0;
-void loadGroup('first', share => (part = share)).then(() => (part = 1));
+void Promise.all([loadGroup('first', share => (part = share * 0.9)), prepareEffects(game)])
+  .then(() => prepareFirstPictures(game, ui, FIRST_PICTURES))
+  .then(() => (part = 1));
 ```
 
 ### Wing 对工程的要求
@@ -717,7 +719,7 @@ const doors = cave.layer('marks').objects.filter(one => one.type === 'door');
 - 用代码改 `value`、`isOn`、`selected`，不会触发任何回调。
 - 相加混合要通过 `look` 给，不要写 `node.blendMode`；有效果的节点上不能用。
 - 白鹭 5 先遮罩再滤镜，白鹭 7 正好相反：遮罩加在里面的节点上，效果加在外面的节点上。
-- **进场时不要算图。** 用代码逐像素处理图片会让画面停住。颜色交给 `matrix` 和着色器；一进场就要用的大图先 `await game.browser.prepareTextures([ui.pictures.art('map')!])`，自己的着色器先 `await prepareShaders2D(game, [material])`，都放在加载画面里。`setEffect` 的着色器已经在那里由 `prepareEffects(game)` 备好，换掉加载画面时留着这一句。
+- **首屏只准备马上要画的图片。** 加载画面调用 `prepareEffects(game)`。随后 `prepareFirstPictures` 只为已经装好的首屏图片请求至多四个不同的纹理页。设备拒绝时停止请求，进场后按需上传。自己的着色器用 `await prepareShaders2D(game, [material])`。
 - 效果的大小按舞台算。节点缩放过，就把它的 `scale` 传进去。
 - `touchChildren = false` 要配 `hitArea`。`pointer.observe` 里抛的错会像没人接住的错误一样报在页面上，触摸照常。
 - 在 `update` 里改的文字晚一帧才画出来。滚动的数字用 `ui.digits`。
@@ -730,6 +732,8 @@ const doors = cave.layer('marks').objects.filter(one => one.type === 'door');
 - 模块可以互相导入，但载入的时候不能互相等：环里的一个类继承另一个，第一个画面还没出来就会报错。
 
 ## 7. 怎样算完成
+
+检查独立着色器对照页的 `requestedBackend` 和 `backend`。两种绘制方式都用过时，在每个采样时刻分别核对 `direct` 和 `offscreen`。有意保留的画面差异分别登记为 `shader <名称> direct` 和 `shader <名称> offscreen`。`SHADER_BACKEND_MISMATCH` 不能豁免。
 
 - `design.md` 表里的每个文件都写好了，没写的在台账里说明了原因。
 - `design/ledger.json` 里每个条目、条目里的每件事都有答案，`review` 说台账完整。

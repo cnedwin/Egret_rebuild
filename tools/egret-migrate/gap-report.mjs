@@ -48,6 +48,10 @@ const literalKey = value =>
   /^(["'`])[$_\p{ID_Start}][$_\p{ID_Continue}]*\1$/u.test(value) ? value.slice(1, -1) : undefined;
 
 function* namespaceUses(source) {
+  const aliases = new Map();
+  const bindings = [];
+  let filterAngles = 0,
+    typeBodies = 0;
   // Buffer just the tokens ahead of a candidate. Revisit nested accesses, e.g. egret[RES.getRes(key)].
   const tokens = sourceTokens(source);
   const ahead = [];
@@ -60,13 +64,58 @@ function* namespaceUses(source) {
     return ahead[i].text;
   }
 
+  function bind(name, alias) {
+    if (namespaces.has(name) || globals.has(name)) return;
+    if (bindings.length) bindings.at(-1).push([name, aliases.get(name)]);
+    if (alias) aliases.set(name, alias);
+    else aliases.delete(name);
+  }
+
+  function captureAlias(name, namespace, fixed, end) {
+    bind(name, { namespace, certain: fixed && [undefined, ';', ',', '}', 'new'].includes(peek(end)) });
+  }
+
+  // Scan a flat binding pattern before entering the braces so its names belong to the outer block.
+  function destructure(fixed) {
+    let name;
+    for (let i = 1; i < 128; ) {
+      if (peek(i) === '}') {
+        if (name && peek(i + 1) === '=' && peek(i + 2) === 'egret' && !['.', '[', '?.'].includes(peek(i + 3)))
+          captureAlias(name, false, fixed, i + 3);
+        return;
+      }
+      const key = peek(i++);
+      let local = key;
+      if (peek(i) === ':') {
+        i++;
+        local = peek(i++);
+      }
+      if (key === 'CustomFilter') name = local;
+      if (peek(i) === ',') i++;
+      else if (peek(i) !== '}') return;
+    }
+  }
+
+  // Keep lookahead bounded. A comparison such as 'a < b ? ... : egret.CustomFilter' is a value.
+  function genericArguments() {
+    let depth = 1;
+    for (let i = 0; i < 64; i++) {
+      const word = peek(i);
+      if (!word || word === ';') return false;
+      if (word === '<') depth++;
+      if (word === '>' && --depth === 0)
+        return ['(', '{', '.', '?.', 'extends', 'implements', ';', ',', ')', undefined].includes(peek(i + 1));
+    }
+    return false;
+  }
+
   let line = 1;
   let lineStart = 0;
   let offset = 0;
   let previous, receiver;
   let groups = 0,
     typeDepth = 0,
-    classHead = false;
+    classHead;
   const scopes = [];
   const conditionals = [];
   for (let token = tokens.next().value; token; token = ahead.shift() ?? tokens.next().value) {
@@ -78,12 +127,24 @@ function* namespaceUses(source) {
 
     // A colon introduces a type only in a declaration. An object value or the second
     // arm of a conditional can refer to a missing constructor at runtime.
-    if (ns === 'class' || ns === 'interface') classHead = true;
+    if (ns === 'class' || ns === 'interface') classHead = ns;
     if (ns === '{') {
-      scopes.push(classHead ? 'class' : '{');
-      classHead = false;
+      const typeBody =
+        classHead === 'interface' ||
+        (!classHead && (typeBodies || (typeDepth && ['=', ':', '|', '&', '<', ','].includes(before))));
+      if (typeBody) typeBodies++;
+      scopes.push(typeBody ? 'type' : (classHead ?? '{'));
+      bindings.push([]);
+      classHead = undefined;
     } else if (ns === '(') scopes.push(ns);
-    else if (ns === ')' || ns === '}') scopes.pop();
+    else if (ns === ')') scopes.pop();
+    else if (ns === '}') {
+      if (scopes.pop() === 'type') typeBodies--;
+      for (const [name, prior] of (bindings.pop() ?? []).reverse()) {
+        if (prior) aliases.set(name, prior);
+        else aliases.delete(name);
+      }
+    }
     if (ns === '?' && before !== '?' && !['?', ':'].includes(peek(0))) conditionals.push(scopes.length);
     if (ns === ':' && conditionals.at(-1) === scopes.length) {
       conditionals.pop();
@@ -98,6 +159,29 @@ function* namespaceUses(source) {
     } else if (typeDepth && ns === '<') typeDepth++;
     else if (typeDepth > 1 && ns === '>') typeDepth--;
     else if (['=', ';', '{', '}', ')', '?'].includes(ns) || (ns === ',' && typeDepth === 1)) typeDepth = 0;
+
+    // Only CustomFilter requires an engine gate even without --strict-api. Keep these extra lexical
+    // checks local to that symbol. A generic argument or an angle-bracket assertion has no run-time use.
+    if (ns === '<' && (filterAngles || ['=', '(', '[', 'return', ',', ':', '?'].includes(before) || genericArguments()))
+      filterAngles++;
+    else if (ns === '>' && filterAngles) filterAngles--;
+    else if (ns === ';') filterAngles = 0;
+    const declaration = before === 'const' || before === 'let' || before === 'var';
+    if (['const', 'let', 'var'].includes(ns) && peek(0) === '{') destructure(ns === 'const');
+    if (declaration && ns !== '{') {
+      if (peek(0) === '=' && peek(1) === 'egret' && !['.', '[', '?.'].includes(peek(2)))
+        captureAlias(ns, true, before === 'const', 2);
+      else if (aliases.has(ns)) bind(ns, undefined);
+    }
+    const alias = aliases.get(ns);
+    if (
+      alias &&
+      !declaration &&
+      (peek(0) === '=' || (['(', ','].includes(before) && [')', ',', ':'].includes(peek(0))))
+    )
+      alias.certain = false;
+    const filterConstructor = alias && !alias.namespace && (before === 'new' || before === 'extends');
+    if (alias?.namespace || filterConstructor) ns = 'egret';
 
     // getApi(egret).Video accesses the return value, whereas (egret).Video accesses the namespace.
     const wrapped = groups;
@@ -121,12 +205,18 @@ function* namespaceUses(source) {
     }
     if (peek(right) === '?.' && peek(right + 1) === '[') right++;
     let member;
-    if (peek(right) === '[') {
+    if (filterConstructor) member = 'CustomFilter';
+    else if (peek(right) === '[') {
       if (peek(right + 2) === ']') member = literalKey(peek(right + 1));
     } else if (['.', '?.'].includes(peek(right)) && /^[$_\p{ID_Start}]/u.test(peek(right + 1) ?? '')) {
       member = peek(right + 1);
     } else continue;
     if (typeDepth && isClassicType(ns + '.' + member)) continue;
+    if (alias && member !== undefined && member !== 'CustomFilter') continue;
+    if (ns === 'egret' && member === 'CustomFilter') {
+      if ((filterAngles || typeBodies || classHead === 'interface') && before !== 'new') continue;
+      if (alias && !alias.certain) member = undefined;
+    }
 
     // Advance only once through the file, even when many symbols occur on one line.
     while (offset < start) {

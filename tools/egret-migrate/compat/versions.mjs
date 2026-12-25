@@ -8,3 +8,6 @@ export function largestPicture(engineVersion = TARGET_ENGINE_VERSION) {
   const [major, minor] = engineVersion.split('.').map(Number);
   return major > 7 || (major === 7 && minor >= 5) ? 16777216 : 4194304;
 }
+
+// The fixed PNG bindings of openLegacyAndroid only. Other native players have separate contracts.
+export const legacyAndroidLimits = Object.freeze({ maxEdge: 4096, maxPixels: 1048576, firstPage: 1, lastPage: 223 });

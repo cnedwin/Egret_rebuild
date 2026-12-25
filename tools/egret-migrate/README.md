@@ -31,6 +31,18 @@ npx egret-migrate rewrite --source ./old-game --study ./study --out ./new-game
 
 ## The convert route
 
+Check the bundle and the intended host before converting.
+
+```sh
+npx egret-migrate doctor --engine ./egret2d.mjs
+npx egret-migrate inspect --source ./old-game --target-host web --engine ./egret2d.mjs
+npx egret-migrate inspect --source ./old-game --target-host legacy-android
+```
+
+Read `routes.targetHost`. A status of `blocked` names a limit that the project exceeds. For `review-required`, resolve the entries in `pending`. A result of `within-limits` covers only the checks listed. The inspector reads the Web bundle without executing it. When the selected code uses `egret.CustomFilter`, conversion requires evidence of the public filter, the display setter and the compiler in this build. A version number alone cannot confirm those features. The default scan uses lexical rules. For complex types, nested destructuring or shadowed names, pass `--typescript` to both `inspect` and `convert`, then review dynamic access.
+
+Inspect counts the original resource pages. Check `engineReview.hosts` in the conversion report for the pages after movie atlas conversion. For Web, check how many pages appear **in one frame** when the project holds over 64. The old `openLegacyAndroid` adapter accepts PNG bindings numbered 1–223, up to 4,096 pixels per edge and 1,048,576 pixels per page. It lacks `CustomFilter`. These limits apply only to this adapter. Check other RSDK players individually.
+
 `convert` is for supported classic Egret 5 Web 2D source projects. It uses the Egret 7 project store and the existing browser verifier. When it refuses a project, `port` usually takes it without changes.
 
 Migrate 1.5.0 targets Egret 7.5.0 by default for new conversions in the CLI and agent skill. Automatic discovery only selects local `egret2d.mjs` or `@egret/2d` builds marked 7.5.0. Use `--engine` or `EGRET_MIGRATE_ENGINE` to select another build and give its version, for example `--engine ./egret2d-7.4.0.mjs --engine-version 7.4.0`. `rebuild` keeps the pinned engine. To change it, follow the [migration checks](#check-an-egret-750-migration) with `upgrade` and retest gameplay and saves in a fresh directory.

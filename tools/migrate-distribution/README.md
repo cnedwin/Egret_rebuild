@@ -60,6 +60,10 @@ Your coding agent can then follow `egret-migrate/SKILL.md`. It rewrites the game
 
 ## Reviewing a 7.5.0 migration
 
+Run `inspect --source ./old-game --target-host web --engine ./egret2d.mjs` to check the actual bundle for `CustomFilter` and image sizes. Read `routes.targetHost`. For the old Android adapter, use `--target-host legacy-android` and omit `--engine`. Its page and pixel limits apply only to that adapter.
+
+`review` checks direct and offscreen draws separately. A WebGL2 fallback fails a requested WebGPU comparison. `compare` reports missing and half-size images, shader budget warnings and repeated uploads. The loading screen that `rewrite` creates prepares up to four loaded pages for the first view. If preparation fails, the game can upload them when drawing.
+
 Automatic discovery only selects local `egret2d.mjs` or `@egret/2d` builds marked 7.5.0. Use `--engine` or `EGRET_MIGRATE_ENGINE` to select another build explicitly. Use `egret-migrate doctor --engine ./egret2d.mjs` to check the engine version and SHA-256. `rebuild` keeps the pinned engine. To move to 7.5.0, run `egret-migrate upgrade --source ./converted --engine ./egret2d.mjs --engine-version 7.5.0 --out ./upgraded`. Check `previousTarget` and `target` in `conversion.json`. Repeat the same scenario and save checks in the new directory and retain the earlier results separately.
 
 Rebuilds pinned to 7.3.2 or 7.4.0 still support qualifying standalone RES KTX2 images. When upgrading to 7.5.0, keep the old directory and compare project IDs. Save progress in the old game, then load it in the upgraded game using the same browser profile, scheme, host and port.
@@ -102,13 +106,13 @@ Pass `--engine ./migrate-engine/egret2d.mjs` to `convert` and retain its SHA-256
 ```sh
 egret-migrate --version
 egret-migrate doctor
-egret-migrate study --source <Egret-5-project> --out <new-folder> [--steps <steps.mjs>] [--view 720x1280] [--query name=value]
+egret-migrate study --source <Egret-5-project> --out <new-folder> [--steps <steps.mjs>] [--view 720x1280] [--backend webgpu|webgl2] [--engine <egret2d.mjs>] [--query name=value]
 egret-migrate rewrite --source <Egret-5-project> --study <study-folder> --out <new-project> [--id <project-id>] [--title <name>]
 egret-migrate review --study <study-folder> --game <built-web-game> --out <new-folder> [--project <new-project>] [--steps <steps.mjs>] [--view 720x1280]
 egret-migrate port --source <Egret-5-project-or-web-build> --out <new-folder> [--release] [--classic-modules <Egret-5-release>] [--backend webgl2|webgpu|auto]
 egret-migrate compare --ported <port-folder> --out <new-folder> [--old <running-old-build>] [--steps <steps.mjs>] [--view 720x1280] [--density 1]
 egret-migrate gap-report --source <Egret-5-project> --merge-manifests --auto-bones
-egret-migrate inspect --source <Egret-5-project> --merge-manifests --auto-bones
+egret-migrate inspect --source <Egret-5-project> [--target-host web|legacy-android] [--engine <egret2d.mjs>] --merge-manifests --auto-bones
 egret-migrate convert --source <Egret-5-project> --out <Egret-7-project> [--engine <egret2d.mjs> --engine-version <7.x.y> --esbuild <esbuild-module>] --merge-manifests --auto-bones
 egret-migrate rebuild --source <editable-conversion> --out <new-build-dir> [--esbuild <esbuild-module>]
 egret-migrate verify [--old <old-index.html>] --converted <Egret-7-project> --scenario <scenario.mjs> [--playwright <playwright-module>] --out <evidence-dir>

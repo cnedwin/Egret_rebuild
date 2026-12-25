@@ -362,6 +362,26 @@ async function takeScreens(study, ledger, browser, folder) {
   return scenes.length;
 }
 
+/** The gallery opens the first generated skin. Only fixed pictures of its initial state are known before it opens.
+ * Leave bindings, list items and custom controls to their own code. Never add a load for this hint. */
+function openingPictures(skin, picture) {
+  if (!skin) return [];
+  const state = skin.states?.[0],
+    names = new Set();
+  function walk(node) {
+    if (node.custom || (node.only && !node.only.includes(state)) || node.except?.includes(state)) return;
+    const props = { ...node.props, ...(node.changes ?? node.states)?.[state] };
+    if (props.visible === false || props.alpha === 0) return;
+    if (node.kind === 'Image' && !node.binds?.source && !node.binds?.[`source.${state}`]) {
+      const name = picture(props.source);
+      if (name) names.add(name);
+    }
+    for (const child of node.children ?? []) walk(child);
+  }
+  walk(skin);
+  return [...names];
+}
+
 /** Names in quotes, a few to a line. */
 function listText(names, indent) {
   const lines = [];
@@ -781,25 +801,30 @@ async function begin(options, out) {
       .join(',\n')}\n  }`;
   };
   const first = groups.find(one => /^(?:preload|first|main)$/i.test(one.name)) ?? groups[0];
-  write(
-    'src/data/pictures.ts',
-    [
-      '/**',
-      ' * The borders of pictures that keep their size when they are stretched: from the left, top, right and bottom. The',
-      ' * resource lists of the original give these, and its code does. They hold wherever a picture is shown: a place that',
-      ' * stretches one whole says `slice: [0, 0, 0, 0]`.',
-      ' */',
-      `export const SLICES: Readonly<Record<string, readonly [number, number, number, number]>> = {\n${slices.map(([name, slice]) => `  ${key(name)}: [${slice.join(', ')}]`).join(',\n')}\n};`,
-      '',
-      '/** What the original loaded together, music left out. `first` is what it had before anything was seen. */',
-      'export const GROUPS = {',
-      `  first: ${groupText(first ?? { keys: [...resources.items.keys()] })}${groups
-        .filter(one => one !== first)
-        .map(one => `,\n  ${key(one.name === 'first' ? 'first-2' : one.name)}: ${groupText(one)}`)
-        .join('')}`,
-      '};'
-    ].join('\n')
-  );
+  places.add('src/data/pictures.ts');
+  const writePictures = opening =>
+    write(
+      'src/data/pictures.ts',
+      [
+        '/**',
+        ' * The borders of pictures that keep their size when they are stretched: from the left, top, right and bottom. The',
+        ' * resource lists of the original give these, and its code does. They hold wherever a picture is shown: a place that',
+        ' * stretches one whole says `slice: [0, 0, 0, 0]`.',
+        ' */',
+        `export const SLICES: Readonly<Record<string, readonly [number, number, number, number]>> = {\n${slices.map(([name, slice]) => `  ${key(name)}: [${slice.join(', ')}]`).join(',\n')}\n};`,
+        '',
+        '/** Already loaded images to prepare for the first gallery view. Change these names when changing the first screen. */',
+        `export const FIRST_PICTURES: readonly string[] = ${listText(opening, '  ')};`,
+        '',
+        '/** What the original loaded together, music left out. `first` is what it had before anything was seen. */',
+        'export const GROUPS = {',
+        `  first: ${groupText(first ?? { keys: [...resources.items.keys()] })}${groups
+          .filter(one => one !== first)
+          .map(one => `,\n  ${key(one.name === 'first' ? 'first-2' : one.name)}: ${groupText(one)}`)
+          .join('')}`,
+        '};'
+      ].join('\n')
+    );
   write(
     'src/data/fonts.ts',
     [
@@ -891,6 +916,7 @@ async function begin(options, out) {
     crowded = all
       .map(({ path, text }) => [path, new Set(text.match(/(?<=')[^'\n]+(?=')/g)?.filter(id => ids.has(id))).size])
       .filter(([, count]) => count > 64);
+  writePictures(openingPictures(skins.get(all[0]?.skin), isPicture));
   if (crowded.length)
     problems.push(
       say(

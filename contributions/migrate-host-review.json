@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tools/egret-migrate/host-preflight.mjs",
+      "originRole": "Counts the selected image bindings and checks engine capabilities for converted Web games and for the legacy Android adapter. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/compat/render-diagnostics.mjs",
+      "originRole": "Summarizes texture residency and shader warnings in the browser, including evidence across page loads. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/template/src/app/first-pictures.ts",
+      "originRole": "Prepares a few loaded texture pages for the opening view of a rewritten project. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-host-preflight.test.mjs",
+      "originRole": "Synthetic projects and static engine controls for host limits, filter requirements and locked conversions. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tests/cli/egret-migrate-render-diagnostics.test.mjs",
+      "originRole": "Synthetic frame reports and negative controls for missing and reduced images, repeated uploads and shader budgets. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

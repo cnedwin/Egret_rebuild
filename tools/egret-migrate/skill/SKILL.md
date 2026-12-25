@@ -63,6 +63,8 @@ Follow `design/how.md` of the new project, which is `skill/rewrite.md` of the pa
 
 ### 4. Compare
 
+Record the actual backend for every shader row. Check `direct` and `offscreen` separately where both were observed. A WebGL 2 fallback cannot verify WebGPU. When replacing the gallery, update `FIRST_PICTURES` to name only opening images and keep the fallback to drawing on demand.
+
 ```sh
 egret-migrate review --study ./study --game ./pages --project ./new-game --steps ./steps/shop.mjs --steps ./steps/battle.mjs --out ./review-1
 ```
@@ -105,6 +107,8 @@ Take out the gallery and the slots that nothing uses. Run Wing's own check of th
 State the versions, the commands to repeat the result, how many screens are `same` and `close` at which sizes, the tests, what is different on purpose, what was dropped and why, every stand-in for a service, a picture or a server, and what was not checked, such as phones, exports and other browsers.
 
 ## Port a game
+
+Read `compare.json` → `renderer.diagnostics` after playing and redrawing through two memory warnings. Report missing or half-size pages, shader budget warnings and reuploads. Zero samples give no evidence about texture quality. A return after eviction alone is a performance warning.
 
 1. **Play the original.** Serve the runnable web build of the old game and open it. Note how the player reaches each main screen. If only the source is there and nobody can build it, go on without `--old` in the steps below: `compare` then checks Egret 7 against the project's own renderer. Say in the report that no original was compared. If the game starts on neither side, there is nothing to check. Tell the user what is missing.
 2. **Check the tools.** Run `egret-migrate doctor`. `commands.port.ready` and `commands.compare.ready` must be true. Install what `needs` names.
@@ -154,6 +158,8 @@ State the versions, the commands to repeat the result, how many screens are `sam
 State the versions, the commands to repeat the result, how many pictures were compared at which sizes with the largest difference, what the classic modules in the port are and how large they are, what was not checked, and the limits: the result is still an Egret 5 project and a web game, and it cannot run in Egret 7's native players, its desktop host or mini-game packages. Developing it further with Egret 7 takes a rewrite.
 
 ## The convert route
+
+Run `inspect --source <project> --target-host web --engine <egret2d.mjs>`. Check `routes.targetHost` for missing or uncertain `CustomFilter` support and page dimensions. Recheck `engineReview.hosts` after atlas splitting. For the old Android adapter run `inspect --source <project> --target-host legacy-android` separately. Its 223 PNG bindings, 1,048,576 pixels per page and lack of custom filters apply only to `openLegacyAndroid`.
 
 Read the installed English or Chinese Egret Migrate guide for the selected CLI version. Resolve the source folder and a fresh output folder.
 

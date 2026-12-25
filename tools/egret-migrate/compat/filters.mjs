@@ -235,7 +235,7 @@ export function createClassicFilters(signal, sharedEffects, HashObject, shaders)
       if (!shaders)
         throw problem(
           'LEGACY_SHADER_UNSUPPORTED',
-          'There is no `CustomFilter` here. In a browser the shaders of a game need Egret 7.5.0 or later; the Android player of converted games does not run them.'
+          'This host lacks CustomFilter. Use a Web bundle with the shader compiler and Sprite.filters. The openLegacyAndroid adapter cannot run custom filters.'
         );
       states.set(this, {
         kind: 'shader',

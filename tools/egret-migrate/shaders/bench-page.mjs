@@ -79,7 +79,19 @@ export async function drawOldShader({ vertex, fragment, padding, way, picture, w
 }
 
 /** In a page of the new game: `engine` and `module` are addresses, `create` the name of what the file exports. */
-export async function openNewShader({ engine, module, create, padding, way, picture, width, height, ground }) {
+export async function openNewShader({
+  engine,
+  module,
+  create,
+  padding,
+  way,
+  picture,
+  width,
+  height,
+  ground,
+  backend,
+  clearPadding
+}) {
   const [sdk, file] = await Promise.all([import(engine), import(module)]),
     make =
       file[create] ?? Object.values(file).find(one => typeof one === 'function' && /^create\w*Filter$/.test(one.name));
@@ -89,7 +101,7 @@ export async function openNewShader({ engine, module, create, padding, way, pict
   document.body.append(canvas);
   const game = await new Promise((resolve, reject) => {
     sdk
-      .play({ canvas, width, height, background: ground, pixelRatio: 1, pauseButton: false, setup: resolve })
+      .play({ canvas, width, height, backend, background: ground, pixelRatio: 1, pauseButton: false, setup: resolve })
       ?.catch?.(reject);
     setTimeout(() => reject(new Error('Egret 7 did not start within 20 seconds')), 20000);
   });
@@ -104,7 +116,7 @@ export async function openNewShader({ engine, module, create, padding, way, pict
   }
   [wear.x, wear.y] = [padding, padding];
   game.world.addChild(wear);
-  window.__shaderBench = { game, wear, make, prepare: sdk.prepareShaders2D, filter: undefined };
+  window.__shaderBench = { game, wear, make, clearPadding, prepare: sdk.prepareShaders2D, filter: undefined };
   return { backend: game.browser.backend };
 }
 
@@ -116,6 +128,8 @@ export async function showNewShader(uniforms) {
   else {
     if (!bench.filter) {
       bench.filter = make(uniforms);
+      // A generated CustomFilter may carry the padding of another, offscreen use of this same source.
+      if (bench.clearPadding && bench.filter.padding > 0) bench.filter.padding = 0;
       wear.filters = [bench.filter];
       // Translated and compiled when it is first used. Until then the object is drawn without it.
       const reports = await Promise.race([

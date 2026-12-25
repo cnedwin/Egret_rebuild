@@ -22,8 +22,12 @@ export function pictureKind(bytes) {
 
 /** Width and height of a picture file, from its first bytes. */
 export function pictureSize(file) {
-  const bytes = fs.readFileSync(file),
-    kind = pictureKind(bytes);
+  return pictureSizeOf(fs.readFileSync(file));
+}
+
+/** Also used on the exact bytes selected by convert and inspect. */
+export function pictureSizeOf(bytes) {
+  const kind = pictureKind(bytes);
   if (kind === '.png') return [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
   if (kind === '.gif') return [bytes.readUInt16LE(6), bytes.readUInt16LE(8)];
   if (kind === '.webp') {
