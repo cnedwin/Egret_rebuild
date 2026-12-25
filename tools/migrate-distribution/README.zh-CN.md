@@ -106,9 +106,9 @@ egret-migrate doctor --engine ./migrate-engine/egret2d.mjs
 ```sh
 egret-migrate --version
 egret-migrate doctor
-egret-migrate study --source <白鹭5工程> --out <新目录> [--steps <步骤.mjs>] [--view 720x1280] [--backend webgpu|webgl2] [--engine <egret2d.mjs>] [--query 名字=值]
+egret-migrate study --source <白鹭5工程> --out <新目录> [--steps <步骤.mjs>] [--view 720x1280] [--query 名字=值]
 egret-migrate rewrite --source <白鹭5工程> --study <读懂目录> --out <新工程> [--id <工程id>] [--title <游戏名>]
-egret-migrate review --study <读懂目录> --game <构建好的网页> --out <新目录> [--project <新工程>] [--steps <步骤.mjs>] [--view 720x1280]
+egret-migrate review --study <读懂目录> --game <构建好的网页> --out <新目录> [--project <新工程>] [--steps <步骤.mjs>] [--view 720x1280] [--backend webgpu|webgl2] [--engine <egret2d.mjs>]
 egret-migrate port --source <白鹭5工程或网页版> --out <新目录> [--release] [--classic-modules <白鹭5引擎目录>] [--backend webgl2|webgpu|auto]
 egret-migrate compare --ported <移植目录> --out <新目录> [--old <能运行的旧版>] [--steps <步骤.mjs>] [--view 720x1280] [--density 1]
 egret-migrate gap-report --source <白鹭5旧工程> --merge-manifests --auto-bones

@@ -106,9 +106,9 @@ Pass `--engine ./migrate-engine/egret2d.mjs` to `convert` and retain its SHA-256
 ```sh
 egret-migrate --version
 egret-migrate doctor
-egret-migrate study --source <Egret-5-project> --out <new-folder> [--steps <steps.mjs>] [--view 720x1280] [--backend webgpu|webgl2] [--engine <egret2d.mjs>] [--query name=value]
+egret-migrate study --source <Egret-5-project> --out <new-folder> [--steps <steps.mjs>] [--view 720x1280] [--query name=value]
 egret-migrate rewrite --source <Egret-5-project> --study <study-folder> --out <new-project> [--id <project-id>] [--title <name>]
-egret-migrate review --study <study-folder> --game <built-web-game> --out <new-folder> [--project <new-project>] [--steps <steps.mjs>] [--view 720x1280]
+egret-migrate review --study <study-folder> --game <built-web-game> --out <new-folder> [--project <new-project>] [--steps <steps.mjs>] [--view 720x1280] [--backend webgpu|webgl2] [--engine <egret2d.mjs>]
 egret-migrate port --source <Egret-5-project-or-web-build> --out <new-folder> [--release] [--classic-modules <Egret-5-release>] [--backend webgl2|webgpu|auto]
 egret-migrate compare --ported <port-folder> --out <new-folder> [--old <running-old-build>] [--steps <steps.mjs>] [--view 720x1280] [--density 1]
 egret-migrate gap-report --source <Egret-5-project> --merge-manifests --auto-bones
