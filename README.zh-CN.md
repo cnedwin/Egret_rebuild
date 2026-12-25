@@ -82,7 +82,7 @@ npx --no-install egret-wing --no-open
 
 ## 发行版本与更新记录
 
-各产品独立发行。点击下表中的稳定版下载对应文件。主干可能包含仍在预览的功能。
+各产品独立发行。点击下表中的版本下载对应文件。桌面宿主为未签名原型。主干可能包含仍在预览的功能。
 
 | 发行版 | npm | 版本要点 |
 | --- | --- | --- |
@@ -90,7 +90,7 @@ npx --no-install egret-wing --no-open
 | [Egret Wing 1.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.7.0) | [`@egret/wing`](https://www.npmjs.com/package/@egret/wing/v/1.7.0) | 开工前可先确认游戏方案，试玩第一版后再决定下一步。支持预览和精修 3D 模型。内置引擎 7.4.0，Windows 完整安装包随附 EGS 0.8.2。 |
 | [龙骨 7.1.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/bones-v7.1.2) | [`@egret/bones`](https://www.npmjs.com/package/@egret/bones/v/7.1.2) | 可独立播放骨骼动画，也可通过 Mesh2D 挂载。安装指南已更新为搭配白鹭引擎 7.4.0。 |
 | [RSDK 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.1) | [`@egret/rsdk`](https://www.npmjs.com/package/@egret/rsdk/v/1.2.1) · [`@egret/rsdk-build-tools`](https://www.npmjs.com/package/@egret/rsdk-build-tools/v/1.2.1) | 适用于引擎 7.4.0。引擎 7.3.2 请用 [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0)，7.3.1 请用 [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1)。 |
-| [桌面宿主 0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1) | — | Windows x64、Linux x64 和 Apple 芯片 Mac 的未签名原型。修复背面法线贴图的凹凸方向。Wing 打包 PC 版需要宿主源码匹配的完整工程。 |
+| [桌面宿主 0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0) | — | Windows x64、Linux x64 和 Apple 芯片 Mac 的未签名原型。使用皮肤界面的游戏可铺满窗口，支持系统输入法和文本复制粘贴。Wing 打包 PC 版需要[宿主源码匹配](runtime-sdk/desktop/README.zh-CN.md)的完整工程。 |
 | [白鹭游戏服务器（EGS）0.8.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.2) | [`@egret/egs`](https://www.npmjs.com/package/@egret/egs/v/0.8.2) · [`@egret/egs-client`](https://www.npmjs.com/package/@egret/egs-client/v/0.8.2) | 固定桌号可连续开局，裁判不占座。支持跨主机调度、备用入口重连和集群监控。客户端和新工程使用引擎 7.4.0。[安装与升级](GameServer/release/README.zh-CN.md) |
 | [Egret Migrate 1.5.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.5.0) | [`@egret/migrate`](https://www.npmjs.com/package/@egret/migrate/v/1.5.0) | 新工程默认使用引擎 7.5.0。用 `rewrite` 重写白鹭 5 工程，或用 `port` 保留原有逻辑。 |
 
