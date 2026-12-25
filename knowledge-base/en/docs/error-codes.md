@@ -427,6 +427,15 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 | `DISPLAY_EFFECT_MASK_INVALID` | The mask given to a render effect is not valid. |
 | `DISPLAY_EFFECT_MASK_UNSUPPORTED` | The mask is not supported by a render effect. |
 
+### DISPLAY_OBSERVER
+
+| Code | Meaning |
+| --- | --- |
+| `DISPLAY_OBSERVER_CLEANUP_FAILED` | The cancellation signal failed to remove its display observer. |
+| `DISPLAY_OBSERVER_FAILED` | A display observer failed. The cause is in cause. |
+| `DISPLAY_OBSERVER_INVALID` | What was given to a display observer is not valid. |
+| `DISPLAY_OBSERVER_LIMIT` | A display observer kept editing the tree. Stop the feedback loop before retrying. |
+
 ### DISPLAY_SUBTREE
 
 | Code | Meaning |
@@ -562,7 +571,10 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 | `HIT_TEST_AREA_INVALID` | The area given to a hit test is not valid. |
 | `HIT_TEST_ARITHMETIC_RANGE` | The arithmetic is out of range for a hit test. |
 | `HIT_TEST_INPUT_INVALID` | The input given to a hit test is not valid. |
+| `HIT_TEST_MASK_INVALID` | The mask given to a hit test is not valid. |
+| `HIT_TEST_PIXEL_UNAVAILABLE` | Pixel hit testing needs readable pixels or a matching mask. |
 | `HIT_TEST_RECEIVER_INVALID` | The receiver given to a hit test is not valid. |
+| `HIT_TEST_THRESHOLD_INVALID` | The threshold given to a hit test is not valid. |
 | `HIT_TEST_TREE_LIMIT` | The tree limit of a hit test was passed. |
 | `HIT_TEST_VALUE_INVALID` | The value given to a hit test is not valid. |
 
@@ -854,6 +866,21 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 | --- | --- |
 | `RANDOM_RANGE_INVALID` | The range given to the random number generator is not valid. |
 | `RANDOM_SEED_INVALID` | The seed given to the random number generator is not valid. |
+
+### RENDER_TARGET
+
+| Code | Meaning |
+| --- | --- |
+| `RENDER_TARGET_BOUNDS` | Use finite bounds and a positive scale for a nonempty render texture. |
+| `RENDER_TARGET_CANCELLED` | A render texture was cancelled. |
+| `RENDER_TARGET_DEPENDENCY` | A render texture cannot depend on the screen or clock. |
+| `RENDER_TARGET_DISPOSED` | A render texture was disposed and takes nothing more. |
+| `RENDER_TARGET_FEEDBACK` | A render texture cannot sample itself during an update. |
+| `RENDER_TARGET_LIMIT` | A limit of a render texture was passed. |
+| `RENDER_TARGET_PENDING` | A render texture still has work pending. |
+| `RENDER_TARGET_SHADER_UNSUPPORTED` | The shader is not supported by a render texture. |
+| `RENDER_TARGET_STALE` | Draw the render texture again before reading its pixels. |
+| `RENDER_TARGET_UNSUPPORTED` | This is not supported by a render texture. |
 
 ### SAVE_STORE
 

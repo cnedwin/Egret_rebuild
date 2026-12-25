@@ -1,0 +1,32 @@
+---
+id: pixel-hit
+title: Click through transparent pixels with source alpha or a packed mask
+applies: [engine, web]
+triggers: ["enablePixelHit", "createPixelHitMask", "PixelHitMask", "PixelHitMaskInput", "PixelHitController", "PixelHitOptions", "HIT_TEST_PIXEL_UNAVAILABLE", "HIT_TEST_MASK_INVALID", "HIT_TEST_THRESHOLD_INVALID", "pixel hit test", "transparent buttons", "透明像素穿透", "像素命中", "命中掩码", "透明按钮", "getPixelHitStats", "PixelHitStats", "命中图字节", "mask memory"]
+local: []
+baseline: 7.6.0
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: packages/runtime/src/displayPicking.ts, line: 427, commit: 33dac24bcb171814564f01dbbc87a97386b233fa, pin: 33dac24bcb171814564f01dbbc87a97386b233fa }
+  - { repo: cnedwin/Egret_rebuild, path: packages/runtime/src/displayPicking.ts, line: 232, commit: 33dac24bcb171814564f01dbbc87a97386b233fa, pin: 33dac24bcb171814564f01dbbc87a97386b233fa }
+engine: 33dac24bcb171814564f01dbbc87a97386b233fa
+---
+
+# Click through transparent pixels with source alpha or a packed mask
+
+Import `enablePixelHit` and `createPixelHitMask` from `@egret/engine/display`. Start with a touch-enabled bitmap on the stage. Set `const binding = enablePixelHit(button, { threshold: 128 })` to pick resident source alpha of 128 or more. `PixelHitOptions` accepts an integer threshold from 1 to 255, default 1. An explicit `button.hitArea` wins even when empty. Trim, atlas rotation, clips and transforms apply. Source updates to a writable texture take effect immediately.
+
+For compressed or redecoded pages and ready GPU pictures, prepare a `PixelHitMaskInput` at load time. For a 2 × 1 page where only the left pixel counts, use
+
+```js
+import { createPixelHitMask, enablePixelHit } from '@egret/engine/display'
+const mask = createPixelHitMask({ width: 2, height: 1, bits: Uint8Array.of(1) })
+const binding = enablePixelHit(button, { mask })
+```
+
+A `PixelHitMask` stores one bit per pixel of the full page, low bit first, without row padding. The binding inherits its cutoff. Use a matching map for a new cutoff. For one control made of several children, put the mask at local (0, 0) on its parent and set `parent.touchChildren = false`.
+
+An unavailable source refuses the initial binding. Check `PixelHitController` via `binding.state` and `binding.reason` after a page swap, writable edit or new GPU draw. Rebind an explicit mask for the new content. Block sensitive controls behind an unavailable candidate until ready. Call `binding.dispose()` to restore the default. See [coordinates and failure modes](../../../knowledge-base/en/docs/display-picking-76.md).
+
+Use `getPixelHitStats(engine.stage)` to inspect `PixelHitStats` for nodes a scope already owned when bound. Detached live nodes stay counted. The active count includes unavailable bindings. Count mask bytes once per object per engine. Each observed transition to unavailable counts once, even if you read its reason repeatedly.
+
+点击按源图 alpha 判断，透明处继续向下查。命中时不解码或读回 GPU。换页或重绘后，重新绑定与内容匹配的命中图。

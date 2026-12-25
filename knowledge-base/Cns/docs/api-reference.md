@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 54 个入口、1988 个导出，其中 83 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 55 个入口、2018 个导出，其中 83 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -190,6 +190,41 @@
 | `TweenOptions` | 接口 | A tween to make: from and to which number, for how long, with which easing, and what it calls. |
 | `TweenState` | 类型 | Whether a tween is idle, running, paused, completed, stopped or failed. |
 | `WritableTexture` | 接口 | A texture whose pixels the application replaces, a rectangle at a time. |
+
+## `@egret/engine/display`
+
+| 名字 | 种类 | 说明 |
+| --- | --- | --- |
+| `BitmapCache2D` | 接口 | Controls an optional display cache and reports its latest decision and lifetime counters. |
+| `BitmapCacheOptions` | 接口 | Controls when a stable subtree may replace its draws with a retained picture. |
+| `cacheAsBitmap` | 函数 | Reuses a stable subtree at its original draw position, falling back to live drawing when needed. |
+| `createPixelHitMask` | 函数 | Copy a tightly packed one-bit map at load time. |
+| `createRenderTexture2D` | 函数 | Capture a display subtree as a texture. |
+| `DisplayLifecycleEvent` | 接口 | The references as they were at commit, even when a newer mutation has already happened. |
+| `DisplayLifecycleHandlers` | 接口 | Synchronous, node-local observers. |
+| `DisplayLifecycleKind` | 类型 | Direct parent edges, stage membership and terminal lifetime are distinct changes. |
+| `DisplayLifecycleOptions` | 接口 | Abort to stop listening, including notifications that are waiting for this observer. |
+| `DisplayLifecycleReason` | 类型 | The mutation behind one committed change. |
+| `DisplayLifecycleStats` | 接口 | Counts for this runtime instance. |
+| `DisplayTextureStats` | 接口 | Cumulative draws and current memory of this Engine's shared layer and snapshot host, in bytes. |
+| `DrawOrderStatus` | 接口 | Work performed while sorting has been enabled on this container. |
+| `enablePixelHit` | 函数 | Test a bitmap's source alpha, or a precomputed mask for a compressed page, render view or local shape. |
+| `getDisplayLifecycleStats` | 函数 | Read counters without retaining observed nodes or observer closures. |
+| `getDisplayTextureStats` | 函数 | Returns a frozen snapshot without submitting a frame, waiting for the GPU or reading pixels. |
+| `getDrawOrder` | 函数 | A frozen, back-to-front snapshot. |
+| `getDrawOrderStatus` | 函数 | Cumulative sorts and entries actually sorted since enabling. |
+| `getPixelHitStats` | 函数 | Read this stage's engine totals without scanning its scene or probing any sources. |
+| `getZIndex` | 函数 | The assigned depth. |
+| `observeDisplay` | 函数 | Watch future changes to this node. |
+| `PixelHitController` | 接口 | One binding. |
+| `PixelHitMask` | 接口 | An immutable hit map. |
+| `PixelHitMaskInput` | 接口 | One bit per pixel, row-major from the top left, low bit first. |
+| `PixelHitOptions` | 接口 | Choose a source alpha threshold or a prepared one-bit mask for a display node. |
+| `PixelHitStats` | 接口 | Live bindings on nodes already owned by a scope when enabled, including detached nodes. |
+| `RenderTexture2D` | 接口 | A scope-owned GPU snapshot with a borrowed node for ordinary display and composition. |
+| `RenderTextureDrawOptions` | 接口 | Selects a local rectangle, pixel scale and cancellation signal for a snapshot. |
+| `setSortableChildren` | 函数 | Enable a stable drawing order for this parent's direct children. |
+| `setZIndex` | 函数 | Set a finite depth. |
 
 ## `@egret/engine/webgpu`
 

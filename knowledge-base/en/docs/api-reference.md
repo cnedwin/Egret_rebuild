@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 54 entries, 1988 exports; 83 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 55 entries, 2018 exports; 83 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -190,6 +190,41 @@ For which entry to import from, see [What to import](entry-points.md).
 | `TweenOptions` | interface | A tween to make: from and to which number, for how long, with which easing, and what it calls. |
 | `TweenState` | type | Whether a tween is idle, running, paused, completed, stopped or failed. |
 | `WritableTexture` | interface | A texture whose pixels the application replaces, a rectangle at a time. |
+
+## `@egret/engine/display`
+
+| Name | Kind | What the sources say |
+| --- | --- | --- |
+| `BitmapCache2D` | interface | Controls an optional display cache and reports its latest decision and lifetime counters. |
+| `BitmapCacheOptions` | interface | Controls when a stable subtree may replace its draws with a retained picture. |
+| `cacheAsBitmap` | function | Reuses a stable subtree at its original draw position, falling back to live drawing when needed. |
+| `createPixelHitMask` | function | Copy a tightly packed one-bit map at load time. |
+| `createRenderTexture2D` | function | Capture a display subtree as a texture. |
+| `DisplayLifecycleEvent` | interface | The references as they were at commit, even when a newer mutation has already happened. |
+| `DisplayLifecycleHandlers` | interface | Synchronous, node-local observers. |
+| `DisplayLifecycleKind` | type | Direct parent edges, stage membership and terminal lifetime are distinct changes. |
+| `DisplayLifecycleOptions` | interface | Abort to stop listening, including notifications that are waiting for this observer. |
+| `DisplayLifecycleReason` | type | The mutation behind one committed change. |
+| `DisplayLifecycleStats` | interface | Counts for this runtime instance. |
+| `DisplayTextureStats` | interface | Cumulative draws and current memory of this Engine's shared layer and snapshot host, in bytes. |
+| `DrawOrderStatus` | interface | Work performed while sorting has been enabled on this container. |
+| `enablePixelHit` | function | Test a bitmap's source alpha, or a precomputed mask for a compressed page, render view or local shape. |
+| `getDisplayLifecycleStats` | function | Read counters without retaining observed nodes or observer closures. |
+| `getDisplayTextureStats` | function | Returns a frozen snapshot without submitting a frame, waiting for the GPU or reading pixels. |
+| `getDrawOrder` | function | A frozen, back-to-front snapshot. |
+| `getDrawOrderStatus` | function | Cumulative sorts and entries actually sorted since enabling. |
+| `getPixelHitStats` | function | Read this stage's engine totals without scanning its scene or probing any sources. |
+| `getZIndex` | function | The assigned depth. |
+| `observeDisplay` | function | Watch future changes to this node. |
+| `PixelHitController` | interface | One binding. |
+| `PixelHitMask` | interface | An immutable hit map. |
+| `PixelHitMaskInput` | interface | One bit per pixel, row-major from the top left, low bit first. |
+| `PixelHitOptions` | interface | Choose a source alpha threshold or a prepared one-bit mask for a display node. |
+| `PixelHitStats` | interface | Live bindings on nodes already owned by a scope when enabled, including detached nodes. |
+| `RenderTexture2D` | interface | A scope-owned GPU snapshot with a borrowed node for ordinary display and composition. |
+| `RenderTextureDrawOptions` | interface | Selects a local rectangle, pixel scale and cancellation signal for a snapshot. |
+| `setSortableChildren` | function | Enable a stable drawing order for this parent's direct children. |
+| `setZIndex` | function | Set a finite depth. |
 
 ## `@egret/engine/webgpu`
 

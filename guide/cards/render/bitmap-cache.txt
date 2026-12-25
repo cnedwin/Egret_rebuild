@@ -1,0 +1,31 @@
+---
+id: bitmap-cache
+title: Reuse a still 2D panel while keeping its buttons live
+applies: [engine, web]
+triggers: ["cacheAsBitmap", "BitmapCache2D", "BitmapCacheOptions", "cache a panel", "cache a static subtree", "reuse a still drawing", "缓存静态面板", "位图缓存", "自动缓存", "缓存为位图", "getDisplayTextureStats", "DisplayTextureStats", "缓存总占用", "texture cache diagnostics"]
+local: []
+baseline: 7.6.0
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/src/bitmapCache2D.ts, line: 29, commit: 33dac24bcb171814564f01dbbc87a97386b233fa, pin: 33dac24bcb171814564f01dbbc87a97386b233fa }
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/src/renderTexture2D.ts, line: 89, commit: 33dac24bcb171814564f01dbbc87a97386b233fa, pin: 33dac24bcb171814564f01dbbc87a97386b233fa }
+engine: 33dac24bcb171814564f01dbbc87a97386b233fa
+---
+
+# Reuse a still 2D panel while keeping its buttons live
+
+An unchanged panel with filled rectangles, bitmaps or committed text can reuse its drawing. Apply the hint to the original node. Its children still receive input. For a snapshot you place elsewhere, see `render-texture-2d`.
+
+```js
+import { cacheAsBitmap } from '@egret/engine/display'
+const cache = cacheAsBitmap(engine, scope, panel, { stableFrames: 3 })
+```
+
+`BitmapCacheOptions` takes a positive integer count of unchanged draws. The default is three. Only real draws build or use this cache. A pure `engine.captureSharedFrame` keeps the original commands. Keep animated counters and moving highlights outside the cached panel. Inspect the `BitmapCache2D` controller's `cache.state`, `cache.reason`, `cache.hits` and `cache.rebuilds`. Frequent rebuilds with few hits are a reason to try a smaller region or remove the hint.
+
+The original drawing remains available while a capture is pending, after invalidation or when no matching GPU path is available. Align the panel to whole device pixels if the reason is subpixel positioning. Call `cache.refresh()` to discard a picture and request a rebuild on an eligible draw. Call `cache.dispose()` to remove the hint, or close its scope. See [eligibility and lifetime](../../../knowledge-base/en/docs/display-textures-76.md).
+
+Read `getDisplayTextureStats(engine)` for a `DisplayTextureStats` snapshot. Compare updates, failures, pending writes and explicit readbacks with cache hits, rebuilds and bypasses. Compare resident bytes with their peak when deciding how many panels to cache. Look at the individual controller to explain a bypass.
+
+The engine uses `runtime.attachBitmapCache` to track a root's dependencies with its own context. Use the scoped controller in game code. Enable it only once on an attached node other than the stage.
+
+静态面板只在实际绘制时建立或复用缓存，纯帧捕获保留原命令，输入仍按原树命中。查看原因和命中、重建次数判断是否值得保留缓存。

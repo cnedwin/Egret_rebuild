@@ -1,5 +1,8 @@
 # Drawing
 
+- [display-order](../cards/render/display-order.txt) · engine web · Order overlapping siblings by depth and keep their logical indices.
+- [render-texture-2d](../cards/render/render-texture-2d.txt) · engine web · Take a 2D snapshot and explicitly read pixels only when needed.
+- [bitmap-cache](../cards/render/bitmap-cache.txt) · engine web · Cache a stable subtree and see why it falls back to drawing directly.
 - [label-pages](../cards/render/label-pages.txt) · engine web · Many words on screen: atlas labels, glyph sheets and page canvases.
 - [label-wrap](../cards/render/label-wrap.txt) · engine web · Wrapping a label to a width, and when a paragraph is needed instead.
 - [text-outline](../cards/render/text-outline.txt) · play · Outlines, shadows and glows for the words of game.text.

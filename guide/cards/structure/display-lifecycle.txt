@@ -1,0 +1,33 @@
+---
+id: display-lifecycle
+title: Watch parent changes, stage membership and disposal separately
+applies: [engine, web]
+triggers: ["observeDisplay", "getDisplayLifecycleStats", "DisplayLifecycleEvent", "DisplayLifecycleHandlers", "addedToStage", "removedFromStage", "attached", "detached", "stage events", "when a sprite leaves the stage", "进出台通知", "显示树生命周期", "移除舞台", "换父级"]
+local: []
+baseline: 7.6.0
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: packages/runtime/src/displayLifecycle.ts, line: 420, commit: 33dac24bcb171814564f01dbbc87a97386b233fa, pin: 33dac24bcb171814564f01dbbc87a97386b233fa }
+engine: 33dac24bcb171814564f01dbbc87a97386b233fa
+---
+
+# Watch parent changes, stage membership and disposal separately
+
+Use `observeDisplay` from `@egret/engine/display` on the node that owns a resource. Subscribe before the change. Handlers run synchronously after the tree commits.
+
+```js
+import { observeDisplay, getDisplayLifecycleStats } from '@egret/engine/display'
+const stop = observeDisplay(icon, {
+  addedToStage: () => animation.play(),
+  removedFromStage: () => animation.pause(),
+  disposed: () => animation.dispose()
+})
+const stats = getDisplayLifecycleStats()
+```
+
+Pass the callbacks as `DisplayLifecycleHandlers` and an optional third argument, `DisplayLifecycleOptions`, for a cancellation signal. Call `stop()` to unsubscribe. A `DisplayLifecycleEvent` records its `DisplayLifecycleKind`, a `DisplayLifecycleReason`, the old and new parents and stages, and a commit number. Read the event's snapshot if an earlier handler may have edited the tree again.
+
+A same-stage move reports detached and attached on the moved node. Only a stage change reports removedFromStage or addedToStage to the subtree. Descendants leave before the parent and enter after it. Reordering siblings emits neither. Disposal is terminal. Keep handlers synchronous and avoid change loops. Inspect `DisplayLifecycleStats` for counts of errors, notifications and pending events. See [stage and cleanup rules](../../../knowledge-base/en/docs/display-lifecycle-76.md).
+
+Inside the engine, `runtime.runDisplayBatch` defers notifications until a synchronous commit finishes. Application listeners register directly with `observeDisplay`.
+
+同舞台换父级只通知直接关系变化。进台从父到子，离台从子到父。离台可恢复，释放是终止通知。

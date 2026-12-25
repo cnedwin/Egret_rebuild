@@ -2,6 +2,14 @@
 
 > Egret Engine 7 is an open-source TypeScript game engine. Use `play` with `egret2d.js` for 2D or `play3d` with `egret3d.js` for World3D. Both have module entries. Check the installed build and target host before choosing APIs.
 
+## New on the 7.6 development branch
+
+Check the installed build before using [the five 7.6.0 display features](guide/cards/changes/changed-in-7-6.txt). They are opt-in through `@egret/engine/display`.
+
+- For a [2D snapshot](guide/cards/render/render-texture-2d.txt), call `createRenderTexture2D` and await its draw. For a mostly still panel, [cache its drawing](guide/cards/render/bitmap-cache.txt) with `cacheAsBitmap` and check the reason when a frame draws directly. Use `getDisplayTextureStats(engine)` to compare target memory, readbacks, cache hits and rebuilds.
+- [Sort siblings](guide/cards/render/display-order.txt) with `setSortableChildren` and `setZIndex`. Use `enablePixelHit` for [transparent pixels and prepared masks](guide/cards/input/pixel-hit.txt). A pick follows the live tree. Check `getPixelHitStats(engine.stage)` for managed bindings, distinct mask bytes and observed invalidations.
+- Use `observeDisplay` to distinguish a change of parent, [entering or leaving the stage](guide/cards/structure/display-lifecycle.txt) and final disposal.
+
 ## Changed in 7.5
 
 Build menus, shops, bags and settings with [`createSkinUi`](guide/cards/input/skin-ui.txt) instead of placing pictures and hit areas by hand. Read [what changed in 7.5](guide/cards/changes/changed-in-7-5.txt) before upgrading to **7.5.0**. Undo a gradient box whose width and height were swapped to make up for its turn, and drop conversions of PNG files that older engines refused. Leave `maxFramePageBytes` and `maxReadyPageBytes` out: the engine now [keeps many large pictures](guide/cards/perf/large-pictures.txt), and draws one softer, or leaves it out, instead of stopping when the device has no room. [Send the pictures of a scene ahead and change part of one](guide/cards/perf/ready-textures.txt), and [see where texture memory goes](guide/cards/perf/texture-status.txt). For many names on a map, [put labels on shared pages](guide/cards/render/label-pages.txt).
