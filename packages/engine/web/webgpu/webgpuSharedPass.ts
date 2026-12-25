@@ -33,13 +33,15 @@ const TINT = `fn tint(value: vec4<f32>, light: vec4<f32>, dark: vec3<f32>, opaci
  * mixes the stored codes as a 2D canvas does, the colour encoded and then multiplied by its alpha. Light added with
  * no alpha, as an additive draw may give, is encoded as it is.
  */
+// Keep the upper endpoint exact before multiplying by alpha, as in sharedWebGL2Shaders.
 const finished = (srgb: boolean): string =>
   srgb
     ? `fn finished(c: vec4<f32>) -> vec4<f32> {
     let a = clamp(c.a, 0.0, 1.0);
     var u = c.rgb; if (a > 0.0) { u = c.rgb / a; }
     u = clamp(u, vec3<f32>(0.0), vec3<f32>(1.0));
-    let e = select(12.92 * u, 1.055 * pow(u, vec3<f32>(1.0 / 2.4)) - vec3<f32>(0.055), u > vec3<f32>(0.0031308));
+    var e = select(12.92 * u, 1.055 * pow(u, vec3<f32>(1.0 / 2.4)) - vec3<f32>(0.055), u > vec3<f32>(0.0031308));
+    e = max(e, u);
     if (a > 0.0) { return vec4<f32>(a * e, a); }
     return vec4<f32>(e, a);
 }
