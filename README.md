@@ -82,7 +82,7 @@ For an existing game, move shared rules and assets into a [portable game entry](
 
 ## Releases and changelog
 
-Each product has its own stable releases. Choose a version below for downloads. The main branch can include features still in preview.
+Each product ships independently. Choose a version below for downloads. The desktop host is an unsigned prototype. The main branch can include features still in preview.
 
 | Release | npm | Highlights |
 | --- | --- | --- |
@@ -90,7 +90,7 @@ Each product has its own stable releases. Choose a version below for downloads. 
 | [Egret Wing 1.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.7.0) | [`@egret/wing`](https://www.npmjs.com/package/@egret/wing/v/1.7.0) | Review an optional game brief, play the first build and choose the next step. Preview and refine 3D models. Includes Engine 7.4.0 and, in the full Windows installer, EGS 0.8.2. |
 | [Egret Bones 7.1.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/bones-v7.1.2) | [`@egret/bones`](https://www.npmjs.com/package/@egret/bones/v/7.1.2) | Play skeletal animations on their own or mount them with Mesh2D. The installation guide now pairs Bones with Engine 7.4.0. |
 | [RSDK 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.1) | [`@egret/rsdk`](https://www.npmjs.com/package/@egret/rsdk/v/1.2.1) · [`@egret/rsdk-build-tools`](https://www.npmjs.com/package/@egret/rsdk-build-tools/v/1.2.1) | For Engine 7.4.0. Use [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0) for Engine 7.3.2 and [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1) for 7.3.1. |
-| [Desktop host 0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1) | — | Unsigned prototype for Windows x64, Linux x64 and Apple silicon Macs. Fixes normal maps on back faces. Wing PC builds require a full checkout with matching host sources. |
+| [Desktop host 0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0) | — | Unsigned prototype for Windows x64, Linux x64 and Apple silicon Macs. Games with a skin UI can fill the window, use system input methods, and copy and paste text. Wing PC builds need a full checkout with [matching host sources](runtime-sdk/desktop/README.md). |
 | [Egret Game Server (EGS) 0.8.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.2) | [`@egret/egs`](https://www.npmjs.com/package/@egret/egs/v/0.8.2) · [`@egret/egs-client`](https://www.npmjs.com/package/@egret/egs-client/v/0.8.2) | Reuse table numbers, run a referee without a seat, place rooms across hosts and monitor capacity. The client and new projects use Engine 7.4.0. [Install and upgrade](GameServer/release/README.md) |
 | [Egret Migrate 1.5.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.5.0) | [`@egret/migrate`](https://www.npmjs.com/package/@egret/migrate/v/1.5.0) | New projects target Engine 7.5.0. Use `rewrite` to rebuild an Egret 5 game or `port` to keep its original logic. |
 
