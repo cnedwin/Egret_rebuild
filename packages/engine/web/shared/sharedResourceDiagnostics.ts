@@ -134,6 +134,7 @@ export interface SharedResourceStatusInput2D {
   readonly highImages: Readonly<SharedResourceImages2D>;
   readonly totals: Readonly<SharedResourceTotals2D>;
   readonly saturated: boolean;
+  readonly shaders?: SharedHostResourceStatus['shaders'];
 }
 /** Read-only logical observations; no native call, callback or state transition. */
 export function sharedResourceStatus(input: SharedResourceStatusInput2D): SharedHostResourceStatus {
@@ -168,6 +169,7 @@ export function sharedResourceStatus(input: SharedResourceStatusInput2D): Shared
       })
     }),
     totals: Object.freeze({ ...input.totals }),
-    saturated: input.saturated || cpu.saturated || reuse.saturated || unknown.saturated
+    saturated: input.saturated || cpu.saturated || reuse.saturated || unknown.saturated,
+    ...(input.shaders === undefined ? undefined : { shaders: input.shaders })
   });
 }

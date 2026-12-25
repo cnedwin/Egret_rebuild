@@ -294,10 +294,10 @@ test('KEEP K04 nothing kept stands for a check: a node whose resource, text or t
     assert.equal(both(engine), 'refused:ASSET_LEASE_RELEASED');
     engine.stage.removeChild(leased);
     assert.equal(typeof both(engine), 'object');
-    // More pages than a frame admits: the count is taken for every frame, whatever is kept.
+    // More regions than a frame admits: their count is taken for every frame, whatever is kept.
     const images = [];
-    for (let i = 0; i < 65; i++)
-      images.push(egret.createImageData2D({ width: 2, height: 2, pixels: new Uint8Array(16).fill(i) }));
+    for (let i = 0; i < 4096; i++)
+      images.push(egret.createImageData2D({ width: 1, height: 1, pixels: new Uint8Array(4).fill(i) }));
     const many = egret.createAssetType('shared-capture-retention-many-' + stages, egret.isTexture),
       made = [];
     engine.assets.register(many, {
@@ -311,23 +311,23 @@ test('KEEP K04 nothing kept stands for a check: a node whose resource, text or t
       }
     });
     const nodes = [];
-    for (let i = 0; i < 64; i++)
+    for (let i = 0; i < 4096; i++)
       nodes.push(
         add(
           new egret.Bitmap(
             scope.use(await engine.assets.acquire(egret.createAssetRef(many, String(i)), { signal: scope.signal }))
           ),
-          { x: i }
+          { x: i / 64 }
         )
       );
     assert.equal(both(engine), 'refused:FRAME_IMAGE_BUDGET');
     engine.stage.removeChild(still);
     const admitted = both(engine);
-    assert.equal(admitted.pages.length, 64);
+    assert.equal(admitted.pages.length, 4096);
     engine.stage.addChild(still);
     assert.equal(both(engine), 'refused:FRAME_IMAGE_BUDGET');
     for (const texture of made) if (!texture.isDisposed) texture.dispose();
-    assert.equal(nodes.length, 64);
+    assert.equal(nodes.length, 4096);
   }));
 
 test('KEEP K06 a node at rest is still checked: a texture or a node disposed behind it is refused as without kept records', () =>

@@ -5,6 +5,7 @@
 #endif
 #import "ThermalPacing.h"
 #import "MetalFrame.h"
+#import "MetalShaders2D.h"
 #import "FrameBuffers.h"
 #import "AssetReads.h"
 #import "BinaryBridge.h"
@@ -26,6 +27,7 @@
 #import "StreamDuelCheck.h"
 #endif
 #import "egret_frame2d.h"
+#import "egret_texture_budget.h"
 #import "egret_world3d.h"
 #import <JavaScriptCore/JavaScriptCore.h>
 #import <CommonCrypto/CommonDigest.h>
@@ -111,6 +113,8 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     BOOL _editorDrainScheduled, _editorCheckPending;
     id<MTLDevice> _device;
     EgretMetalCache *_metalCache;
+    // Registered by the scripts once, so it stays while renderers come and go with the foreground.
+    EgretMetalShaders2D *_shaders;
     dispatch_block_t _prime;
     os_log_t _startup;
     MetalFrame *_frame;
@@ -176,6 +180,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     if (_device) {
         EgretMetalCache *cache=[[EgretMetalCache alloc] initWithDevice:_device];
         _metalCache=cache;
+        _shaders=[[EgretMetalShaders2D alloc] initWithDevice:_device];
         // Every renderer needs this single pipeline. Overlap it with script loading.
         // The worker owns the cache exclusively until first use on the main thread.
         if (NSProcessInfo.processInfo.thermalState==NSProcessInfoThermalStateNominal) {
@@ -659,7 +664,27 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     bridge[@"projectClipVersion"] = ^uint32_t { return MIN(1u,egret_frame2d_project_clip_version()); };
     // Version 2 draws the erasers of a group.
     bridge[@"projectTintVersion"] = ^uint32_t { return MIN(2u,egret_frame2d_project_tint_version()); };
-    bridge[@"projectFrameVersion"] = ^uint32_t { return egret_frame2d_project_tint_version()>=1 ? 8u : egret_frame2d_project_clip_version()>=1 ? 7u : 6u; };
+    bridge[@"projectFrameVersion"] = ^uint32_t { return egret_frame2d_project_shader_version()>=1 ? 9u : egret_frame2d_project_tint_version()>=1 ? 8u : egret_frame2d_project_clip_version()>=1 ? 7u : 6u; };
+    // Custom 2D shaders, whose functions the scripts give as Metal text. A device that is not there has none.
+    bridge[@"projectShaderVersion"] = ^uint32_t { GameHost *host=owner;return host&&host->_shaders?MIN(1u,egret_frame2d_project_shader_version()):0; };
+    bridge[@"shader2dLanguage"] = ^NSString * { return @"msl"; };
+    bridge[@"shader2d"] = ^BOOL(double number,NSString *description) {
+        GameHost *host=owner;
+        if (!host || host->_closed || !(number>=1 && number<=65535) || ![host->_shaders registerProgram:(uint32_t)number description:description]) return NO;
+        // The pictures of the surface can be copied from now on. The program is not ready before the next one.
+        if (host->_shaders.readsScreen) host->_surface.framebufferOnly=NO;
+        return YES;
+    };
+    bridge[@"shader2dState"] = ^uint32_t(double number,double blend) {
+        GameHost *host=owner;
+        return host && host->_shaders && number>=1 && number<=65535 && blend>=0 && blend<EgretShaderBlends2D
+            ? [host->_shaders stateOf:(uint32_t)number blend:(uint32_t)blend] : 2;
+    };
+    bridge[@"shader2dLog"] = ^NSString *(double number) {
+        GameHost *host=owner;
+        return (host && number>=1 && number<=65535 ? [host->_shaders logOf:(uint32_t)number] : nil) ?: @"{}";
+    };
+    bridge[@"releaseShader2d"] = ^(double number) { GameHost *host=owner;if (host && number>=1 && number<=65535) [host->_shaders releaseProgram:(uint32_t)number]; };
     // Actual Metal retained target operations. Do not expose the descriptor
     // capability if this host has no physical/simulated Metal device.
     bridge[@"projectSrgbBlendVersion"]=^uint32_t{GameHost *host=owner;return host&&host->_device?1u:0u;};
@@ -792,10 +817,13 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     bridge[@"uploadEtc2"]=^BOOL(int slot,JSValue *data){GameHost *host=owner;NSData *packet=bufferData(data,6*1024*1024);return host&&host->_frame&&packet&&[host->_frame uploadEtc2:packet slot:slot];};
     bridge[@"upload"] = ^BOOL(int slot, int width, int height, JSValue *data, BOOL worldColor, BOOL worldData) {
         GameHost *host = owner;
-        NSData *pixels = bufferData(data,16*1024*1024);
+        NSData *pixels = bufferData(data,64*1024*1024);
         if (!host || !pixels || !host->_frame) return NO;
         return [host->_frame upload:pixels slot:slot width:width height:height worldColor:worldColor worldData:worldData];
     };
+    // By the memory of the phone. The scripts keep pictures on the graphics card within it, and one frame within the limit.
+    bridge[@"textureBudget"] = ^double { return egret_texture_budget(NSProcessInfo.processInfo.physicalMemory); };
+    bridge[@"textureLimit"] = ^double { return EGRET_TEXTURE_LIMIT; };
     bridge[@"release"] = ^BOOL(int slot) {
         GameHost *host=owner;
         return host && host->_frame && [host->_frame releasePage:slot];
@@ -918,18 +946,24 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     if (error) *error = reason;
     return NO;
 }
+- (MetalFrame *)newRenderer:(NSError **)error {
+    MetalFrame *renderer=[[MetalFrame alloc] initWithCache:[self rendererCache] error:error];
+    renderer.textureLimit=EGRET_TEXTURE_LIMIT;
+    renderer.shaders=_shaders;
+    return renderer;
+}
 - (BOOL)ensureLayerRenderer {
     if(_closed||_suspended||!_device)return NO;
     if(_frame){_layerSession=YES;return YES;}
     NSError *error=nil;++_rendererEpoch;
-    _frame=[[MetalFrame alloc] initWithCache:[self rendererCache] error:&error];
+    _frame=[self newRenderer:&error];
     _layerOpeningRenderer=!_ready&&_frame!=nil;
     if(_frame)_layerSession=YES;return _frame!=nil;
 }
 - (BOOL)restoreRenderer {
     NSError *error = nil;
     BOOL reuse=_layerOpeningRenderer&&_frame!=nil;_layerOpeningRenderer=NO;
-    if(!reuse){++_rendererEpoch;_frame=[[MetalFrame alloc] initWithCache:[self rendererCache] error:&error];}
+    if(!reuse){++_rendererEpoch;_frame=[self newRenderer:&error];}
     JSValue *scene=_context[@"EgretIosScene"];
     BOOL published=_frame&&[[scene invokeMethod:@"publish" withArguments:@[@(!reuse)]] toBool];
     JSValue *restore=[scene valueForProperty:@"restoreLayersSync"];
@@ -1155,6 +1189,8 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 - (MetalFrame *)independentDuelRenderer:(NSError **)error {
     MetalFrame *active=_frame;
     MetalFrame *reference=[[MetalFrame alloc] initWithDevice:_device error:error];
+    reference.textureLimit=EGRET_TEXTURE_LIMIT;
+    reference.shaders=_shaders;
     _frame=reference;
     BOOL ok=reference && [self republishDuelPages];
     _frame=active;
@@ -1182,6 +1218,8 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     NSError *error = nil;
     MetalFrame *actual = _frame;
     MetalFrame *reference = [[MetalFrame alloc] initWithDevice:_device error:&error];
+    reference.textureLimit=EGRET_TEXTURE_LIMIT;
+    reference.shaders=_shaders;
     _frame = reference;
     BOOL published = reference && [[_context[@"EgretIosScene"] invokeMethod:@"publish" withArguments:@[]] toBool];
     _frame = actual;
@@ -1491,6 +1529,11 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 - (void)didReceiveMemoryWarning {
     [super didReceiveMemoryWarning];
     [_frame.buffers trim];
+    [_shaders purge];
+    // iOS warns once before it ends a program, so the pictures that no frame shows go at once.
+    JSValue *scene=_closed ? nil : _context[@"EgretIosScene"];
+    if (_ready && scene.isObject && [scene hasProperty:@"memoryPressure"])
+        [scene invokeMethod:@"memoryPressure" withArguments:@[@"critical"]];
     if (_prime) {
         // Never wait for compilation while handling pressure. Abandon the private cache.
         dispatch_block_cancel(_prime);
@@ -1526,6 +1569,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     if (_prime) dispatch_block_cancel(_prime);
     _prime = nil;
     _metalCache = nil;
+    _shaders = nil;
     _startup = nil;
     JSContext *context = _context;
     if (!context) return;

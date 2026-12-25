@@ -462,6 +462,23 @@ export function controlPage({ seed, epoch, storage, online }) {
     }
     await breathe();
   }
+  /**
+   * The graphics device works in real time as well. A frame it had no room for is drawn before the clock goes on, or a
+   * slow device would leave out what a fast one shows.
+   */
+  async function drawn() {
+    const shown = window.egret7?.flush?.();
+    if (shown === undefined) return;
+    let timer;
+    const isLate = await Promise.race([
+      shown.then(() => false),
+      new Promise(resolve => {
+        timer = real.setTimeout(() => resolve(true), patience);
+      })
+    ]);
+    real.clearTimeout(timer);
+    if (isLate) patience = Math.max(100, patience / 6);
+  }
   function run(callback, ...args) {
     try {
       if (typeof callback === 'function') callback(...args);
@@ -493,13 +510,14 @@ export function controlPage({ seed, epoch, storage, online }) {
       else animation.finish();
     }
   }
-  /** Lets so many frames go by. If the page wants to leave, it says where to, and how many of them are left. */
-  async function step(count) {
+  /** Lets so many frames go by, each as long as those of a screen unless told otherwise. If the page wants to leave, it says where to, and how many of them are left. */
+  async function step(count, length = 1000 / 60) {
     let left = count;
     while (left > 0 && leaves === null) {
       left--;
       await idle();
-      now += 1000 / 60;
+      await drawn();
+      now += length;
       for (;;) {
         let due;
         for (const [id, timer] of timers)

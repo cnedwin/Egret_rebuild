@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-25",
+  "guide": [
+    "custom-shaders"
+  ],
+  "en": {
+    "title": "New 2D shaders on WebGL2 no longer hold the first frame that uses them",
+    "body": "The WebGL2 Host now draws once with each new shader program where nobody sees it, and reports the shader as ready only when the driver is done. Many drivers finish a program only at its first draw, so a scene whose shaders were prepared with `prepareShaders2D` could still stop at its first frame. On an Apple M4 Pro in headless Edge, 24 programs held that frame for about 1.5 seconds before and 0.14 seconds after; the wait is now part of the preparation, between frames. While a game draws, new programs take this step one at a time."
+  },
+  "zh": {
+    "title": "WebGL2 上第一次用到新的 2D 着色器时不再卡住那一帧",
+    "body": "WebGL2 的 Host 现在会先用每个新的着色器程序在看不见的地方画一次，等驱动真正做完才报告着色器可用。不少驱动要到第一次绘制时才把程序做完，所以场景的着色器即使用 `prepareShaders2D` 预先编过，第一帧仍可能停住。在 Apple M4 Pro 的无头 Edge 里，24 个程序原来让那一帧停约 1.5 秒，现在约 0.14 秒；等待挪到了两帧之间的准备阶段。游戏正在绘制时，新程序一次只做一个。"
+  }
+}

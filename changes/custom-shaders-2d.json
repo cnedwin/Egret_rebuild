@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-24",
+  "guide": [
+    "custom-shaders"
+  ],
+  "en": {
+    "title": "2D objects take shaders of your own, and Egret 5 filters run again",
+    "body": "The new optional entry `@egret/engine/shader2d` gives 2D objects materials and filters written as one function in a part of GLSL. `DisplayObject.material` colors each picture as it is drawn, `DisplayObject.setShaderParameter` gives an object values of its own without parting it from its draw call, and `DisplayObject.filters` runs up to four filters on the finished picture. `CustomFilter` takes the sources of Egret 5. A shader with a mistake never stops a game: its objects are drawn without it, and `onWarning` is told once, as `SHADER2D_COMPILE_FAILED`, with the line, the column and what to write instead. `replaceSource` changes a shader while the game runs. A frame whose shaders need more than 16 copies of the screen is drawn, and `onWarning` is told once, as `FRAME_SHADER_BUDGET`.\n\n`material`, `filters` and `setShaderParameter` are now names of every display object. A game that kept something else of its own under `material` or `filters` of a display object gets `DISPLAY_VALUE_INVALID`; give that property another name. A shared material is set with `sharedMaterial`, as before."
+  },
+  "zh": {
+    "title": "2D 对象可以使用自己写的着色器，白鹭 5 的滤镜也能继续使用",
+    "body": "新增可选入口 `@egret/engine/shader2d`：用 GLSL 子集写一个函数，就能做成 2D 对象的材质或滤镜。`DisplayObject.material` 在绘制每张图时直接上色；`DisplayObject.setShaderParameter` 给单个对象设自己的参数，不会拆散合批；`DisplayObject.filters` 在画好的画面上依次执行最多四个滤镜。`CustomFilter` 接受白鹭 5 的源码。着色器写错不会让游戏停下：对象按没有着色器的样子绘制，`onWarning` 会收到一次 `SHADER2D_COMPILE_FAILED`，写明行、列和改法。`replaceSource` 可以在游戏运行时更换着色器。一帧里读屏的着色器需要复制屏幕超过 16 次时，这一帧仍会画出，`onWarning` 会收到一次 `FRAME_SHADER_BUDGET`。\n\n`material`、`filters` 和 `setShaderParameter` 现在是所有显示对象自带的名字。如果游戏原来在显示对象的 `material` 或 `filters` 上存过别的东西，会得到 `DISPLAY_VALUE_INVALID`，请把那个属性改名。共享材质仍用 `sharedMaterial` 设置。"
+  }
+}

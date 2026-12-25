@@ -3,10 +3,12 @@
 //! check (runtime-sdk/ios/check-metal-project.mjs) writes. Every probe is an
 //! independent expected sRGB value with its own tolerance; World3D cases are
 //! outside this host's scope and are skipped.
-use crate::gpu::Stage;
+use crate::gpu::{elapsed_ms, Stage};
 use crate::json::{self, Value};
 use crate::render2d::{read_texture, Renderer2D, STAGE_FORMAT};
+use crate::shader2d::{build_threads, State, BLENDS};
 use std::path::Path;
+use std::time::Instant;
 
 struct Context<'a> {
     dir: &'a Path,
@@ -193,9 +195,107 @@ fn physical_cases(context: &mut Context, dir: &Path, cases: &[Value], legacy: &s
     Ok(count)
 }
 
-pub fn run(dir: &Path, device: &wgpu::Device, queue: &wgpu::Queue) -> Result<String, String> {
+/// What a frame with new shaders cost, in milliseconds.
+struct Cost {
+    name: String,
+    programs: usize,
+    /// Until the last of its pipelines was there.
+    built: f64,
+    /// The longest of the frames without them that were drawn meanwhile.
+    beside: f64,
+    first: f64,
+    next: f64,
+}
+
+/// Draws nothing but a background, with what every frame asks of a graphics card, so that it shows whether something
+/// holds that for longer than a moment.
+fn blank_frame(context: &Context) -> f64 {
+    let started = Instant::now();
+    let stage = Stage::new(context.device, 64, 32, STAGE_FORMAT);
+    let mut encoder = context.device.create_command_encoder(&Default::default());
+    drop(encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("blank"), color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &stage.view, depth_slice: None,
+            resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } })],
+        ..Default::default()
+    }));
+    context.queue.submit([encoder.finish()]);
+    let _ = context.device.poll(wgpu::PollType::Poll);
+    elapsed_ms(started)
+}
+
+/// EGR9: objects and filters with custom shaders. The first renderer builds them as a window does, beside its frames, or
+/// with `inline` in the frame that needs them. A second one is given the descriptions of the first, as after the graphics
+/// card was lost, builds them the other way and draws the same.
+fn shader_cases(context: &mut Context, cases: &[Value], inline: bool) -> Result<(usize, Vec<String>, Vec<Cost>), String> {
+    let (mut skipped, mut costs) = (Vec::new(), Vec::new());
+    let threads = build_threads(context.device);
+    let (one, other) = if inline { (0, threads) } else { (threads, 0) };
+    for test in cases {
+        let name = text(test, "name")?;
+        let physical = test.get("physical").and_then(Value::as_array).ok_or("physical")?;
+        let (width, height) = (physical[0].as_f64().ok_or("width")? as u32, physical[1].as_f64().ok_or("height")? as u32);
+        let pages = test.get("pages").and_then(Value::as_array).unwrap_or(&[]);
+        let world = flag(test, "world");
+        if world && context.device.limits().max_storage_buffers_per_shader_stage == 0 {
+            skipped.push(format!("{name}: this graphics card gives shaders no storage buffers, so it draws no World3D"));
+            continue;
+        }
+        let open = |context: &mut Context, threads: usize| -> Result<(), String> {
+            context.renderer = Renderer2D::new(context.device.clone(), context.queue.clone(), STAGE_FORMAT, threads);
+            if world {
+                context.renderer.enable_world(crate::pipelines::Library::open(context.device, STAGE_FORMAT, false));
+            }
+            pages.iter().try_for_each(|page| context.upload(page, "width", "height"))
+        };
+        open(context, one)?;
+        let programs = test.get("programs").and_then(|all| all.get("wgsl")).and_then(Value::as_array).unwrap_or(&[]);
+        let started = Instant::now();
+        for program in programs {
+            context.renderer.shaders().register(number(program, "number")?, text(program, "text")?)?;
+        }
+        let descriptions = context.renderer.shaders().descriptions();
+        let mut beside = 0f64;
+        if !inline {
+            // The fixtures do not say which blends their draws have. A pipeline that cannot be is no reason to wait.
+            while descriptions.iter().any(|(id, _)| (0..BLENDS).any(|blend| context.renderer.shaders().state(*id, blend) == State::Pending)) {
+                beside = beside.max(blank_frame(context));
+                std::thread::sleep(std::time::Duration::from_micros(200));
+            }
+        }
+        let built = elapsed_ms(started);
+        let started = Instant::now();
+        let actual = context.draw_named(name, width, height)?;
+        let first = elapsed_ms(started);
+        for (id, _) in &descriptions {
+            let log = context.renderer.shaders().log(*id);
+            if !log.contains("no such shader") {
+                return Err(format!("{name}: {log}"));
+            }
+        }
+        context.check(name, &actual, width, height, test.get("expected").and_then(Value::as_array).unwrap_or(&[]))?;
+        let started = Instant::now();
+        if context.draw_named(name, width, height)? != actual {
+            return Err(format!("{name}: the same frame looks different when it is drawn again"));
+        }
+        let next = elapsed_ms(started);
+        // What World3D builds for its first frame would be counted too.
+        if !programs.is_empty() && !world {
+            costs.push(Cost { name: name.into(), programs: programs.len(), built, beside, first, next });
+        }
+        open(context, other)?;
+        context.renderer.adopt_shaders(descriptions)?;
+        if context.draw_named(name, width, height)? != actual {
+            return Err(format!("{name}: another renderer with the same shaders draws something else"));
+        }
+    }
+    context.renderer = Renderer2D::new(context.device.clone(), context.queue.clone(), STAGE_FORMAT, 0);
+    Ok((cases.len() - skipped.len(), skipped, costs))
+}
+
+/// `inline` builds custom shaders in the frames that need them, to compare what that costs.
+pub fn run(dir: &Path, device: &wgpu::Device, queue: &wgpu::Queue, inline: bool) -> Result<String, String> {
     let mut lines = Vec::new();
-    let mut context = Context { dir, device, queue, renderer: Renderer2D::new(device.clone(), queue.clone(), STAGE_FORMAT), probes: 0 };
+    let mut context = Context { dir, device, queue, renderer: Renderer2D::new(device.clone(), queue.clone(), STAGE_FORMAT, 0), probes: 0 };
     if let Some(Value::Array(cases)) = manifest(dir, "cases.json")? {
         let before = context.probes;
         let count = project_cases(&mut context, &cases)?;
@@ -212,11 +312,22 @@ pub fn run(dir: &Path, device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Str
         let count = physical_cases(&mut context, dir, cases, "axis", "rotated")?;
         lines.push(format!("{count} affine-clip frames, {} probes", context.probes - before));
     }
+    if let Some(value) = manifest(dir, "project-shaders.json")? {
+        let before = context.probes;
+        let cases = value.get("cases").and_then(Value::as_array).ok_or("shader cases")?;
+        let (count, skipped, costs) = shader_cases(&mut context, cases, inline)?;
+        lines.push(format!("{count} custom-shader frames, {} probes", context.probes - before));
+        lines.extend(skipped.into_iter().map(|why| format!("SKIPPED {why}")));
+        for Cost { name, programs, built, beside, first, next } in costs {
+            let beside = if inline { String::new() } else { format!("{programs} shaders ready in {built:.1} ms beside frames of at most {beside:.1} ms, ") };
+            lines.push(format!("  {name}: {beside}first frame {first:.1} ms, next {next:.1} ms"));
+        }
+    }
     let tint = dir.join("spine-tint");
     if let Some(value) = manifest(&tint, "project-spine-tint.json")? {
         let before = context.probes;
         let cases = value.get("cases").and_then(Value::as_array).ok_or("tint cases")?;
-        let mut tinted = Context { dir: &tint, device, queue, renderer: Renderer2D::new(device.clone(), queue.clone(), STAGE_FORMAT), probes: 0 };
+        let mut tinted = Context { dir: &tint, device, queue, renderer: Renderer2D::new(device.clone(), queue.clone(), STAGE_FORMAT, 0), probes: 0 };
         let count = physical_cases(&mut tinted, &tint, cases, "neutral", "both")?;
         context.probes += tinted.probes;
         lines.push(format!("{count} Spine two-color frames, {} probes", context.probes - before));

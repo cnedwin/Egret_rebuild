@@ -10,6 +10,10 @@ extern crate alloc;
 mod ios_runtime;
 
 mod chunk_base64;
+#[cfg(any(test, target_os = "android", target_env = "ohos", feature = "desktop", feature = "gles-host-tests"))]
+pub mod json;
+#[cfg(any(test, target_os = "android", target_env = "ohos", feature = "gles-host-tests"))]
+pub mod project_shader_store;
 mod texture_etc2;
 #[cfg(any(test, target_env = "ohos", feature = "desktop"))]
 mod save_store;
@@ -17,40 +21,40 @@ mod save_store;
 mod save_ffi;
 #[cfg(any(test, target_env = "ohos", target_os = "android", target_os = "ios", feature = "desktop", all(target_os = "macos", feature = "metal-host-tests")))]
 mod audio_mixer;
-#[cfg(any(test, target_os = "android", target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), feature = "desktop", target_env = "ohos"))]
+#[cfg(any(test, target_os = "android", target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), feature = "desktop", feature = "gles-host-tests", target_env = "ohos"))]
 mod frame;
 #[cfg(any(test, target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), feature = "desktop"))]
 mod frame_ffi;
-#[cfg(any(target_os = "android", target_env = "ohos"))]
+#[cfg(any(target_os = "android", target_env = "ohos", feature = "gles-host-tests"))]
 mod gl;
-#[cfg(any(target_os = "android", target_env = "ohos"))]
+#[cfg(any(target_os = "android", target_env = "ohos", feature = "gles-host-tests"))]
 mod gles;
-#[cfg(any(test, target_os = "android", target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), feature = "desktop", target_env = "ohos"))]
+#[cfg(any(test, target_os = "android", target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), feature = "desktop", feature = "gles-host-tests", target_env = "ohos"))]
 mod project_color;
-#[cfg(any(test, target_os = "android", target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), feature = "desktop", target_env = "ohos"))]
+#[cfg(any(test, target_os = "android", target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), feature = "desktop", feature = "gles-host-tests", target_env = "ohos"))]
 mod project_target_budget;
 // Retained-layer wire/ownership contract is compiled ahead of opt-in GPU
 // backends. It is not a host capability or renderer version on its own.
-#[cfg(any(test, target_os = "android", target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), feature = "desktop", target_env = "ohos"))]
+#[cfg(any(test, target_os = "android", target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), feature = "desktop", feature = "gles-host-tests", target_env = "ohos"))]
 #[allow(dead_code)]
 mod project_layers;
-#[cfg(any(test, target_os = "android", target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), feature = "desktop", target_env = "ohos"))]
+#[cfg(any(test, target_os = "android", target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), feature = "desktop", feature = "gles-host-tests", target_env = "ohos"))]
 mod coded_color_frame;
 #[cfg(any(test, target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), feature = "desktop"))]
 mod project_layer_ffi;
-#[cfg(any(target_os = "android", target_env = "ohos"))]
+#[cfg(any(target_os = "android", target_env = "ohos", feature = "gles-host-tests"))]
 mod project_gles;
-#[cfg(any(test, target_os = "android", target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), feature = "desktop", target_env = "ohos"))]
+#[cfg(any(test, target_os = "android", target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), feature = "desktop", feature = "gles-host-tests", target_env = "ohos"))]
 mod world_frame;
-#[cfg(any(test, target_os = "android", target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), feature = "desktop", target_env = "ohos"))]
+#[cfg(any(test, target_os = "android", target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), feature = "desktop", feature = "gles-host-tests", target_env = "ohos"))]
 mod world_post;
 mod world_depth_post;
 mod world_metal_source;
-#[cfg(any(test, target_os = "android", target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), feature = "desktop", target_env = "ohos"))]
+#[cfg(any(test, target_os = "android", target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), feature = "desktop", feature = "gles-host-tests", target_env = "ohos"))]
 mod world_shader;
 #[cfg(any(test, target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), feature = "desktop"))]
 mod world_ffi;
-#[cfg(any(target_os = "android", target_env = "ohos"))]
+#[cfg(any(target_os = "android", target_env = "ohos", feature = "gles-host-tests"))]
 mod world_gles;
 #[cfg(test)]
 mod world_instance_upload;

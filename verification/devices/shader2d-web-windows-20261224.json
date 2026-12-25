@@ -1,0 +1,376 @@
+{
+ "schemaVersion": 1,
+ "recordedAt": "2026-12-24",
+ "commits": {
+  "shaders": "016ebbad97d32b5361c5afb59e98bdbd8ffea88b (try/shaders)",
+  "speed": "8d7c0af2c (try/speed)"
+ },
+ "environment": {
+  "os": "Windows 11, 10.0.26300 x64",
+  "processor": "Intel Core Ultra 9 275HX",
+  "gpu": "NVIDIA GeForce RTX 5090 Laptop GPU, driver 32.0.16.2147",
+  "browser": "Microsoft Edge 159.0.4402.78",
+  "node": "v26.7.0",
+  "playwright": "1.65.0",
+  "power": "mains"
+ },
+ "scope": "Custom 2D shaders, large pictures and the shared rendering gates in Edge on both back ends. The commits are of test branches of Engine 7.5.0, not of its release.",
+ "gates": {
+  "shaders": {
+   "shared-webgl2": "PASS, 142 s",
+   "shared-webgpu": "PASS, 153 s"
+  },
+  "speed": {
+   "shared-webgpu": "PASS, 151 s",
+   "shared-webgl2": "INCOMPLETE as pushed: the identity of control N10 was not renewed. With it renewed on this computer only: PASS, 130 s."
+  }
+ },
+ "customShaders": {
+  "shaders": [
+   "webgl2: 40 sources read, 44 of 45 cases are right",
+   "webgl2 sampling=hardware: 40 sources read, 44 of 45 cases are right",
+   "webgl2 space=linear: 40 sources read, 44 of 45 cases are right",
+   "webgpu: 40 sources read, 45 of 45 cases are right",
+   "webgpu space=linear: 40 sources read, 45 of 45 cases are right"
+  ],
+  "speed": [
+   "webgl2: 40 sources read, 44 of 45 cases are right",
+   "webgl2 sampling=hardware: 40 sources read, 44 of 45 cases are right",
+   "webgl2 space=linear: 40 sources read, 44 of 45 cases are right",
+   "webgpu: 40 sources read, 45 of 45 cases are right",
+   "webgpu space=linear: 40 sources read, 45 of 45 cases are right"
+  ],
+  "exit": 1,
+  "theWrongPoint": "\"a filter in a filter, under a cut\" is wrong at 1 of 64 points; at 44,36 it is 255,48,64 and should be 255,48,80",
+  "cause": "The picture begins at y = 30.25 and is drawn 1.25 times as large, so the middle of row 36 is on the edge between two texels: (36.5 - 30.25) / 1.25 = 5. WebGL2 and WebGPU differ at 85 pixels of the case, all on such edges. With the picture at y = 30.4, on this computer only, WebGL2 has 45 of 45 in all three ways."
+ },
+ "largePictureTextures": {
+  "shaders": "PASS",
+  "speed": "PASS"
+ },
+ "oneErrorQueryAFrame": {
+  "note": "The scenes of the phone record in a window at 240 Hz. The computer changed its pace between the runs, so read only that speed is not slower.",
+  "runs": [
+   {
+    "version": "shaders",
+    "scene": "plain",
+    "submittedASecond": 240,
+    "gapMs": {
+     "median": 4.2,
+     "p95": 4.4
+    },
+    "submitMs": {
+     "median": 1,
+     "p95": 1.2
+    },
+    "errorQueriesAFrame": 6,
+    "waitInQueriesMsAFrame": 0.77,
+    "outcomes": {
+     "submitted": 960
+    },
+    "drawCalls": 51
+   },
+   {
+    "version": "shaders",
+    "scene": "blur4",
+    "submittedASecond": 240,
+    "gapMs": {
+     "median": 4.2,
+     "p95": 4.5
+    },
+    "submitMs": {
+     "median": 0.9,
+     "p95": 1.2
+    },
+    "errorQueriesAFrame": 6,
+    "waitInQueriesMsAFrame": 0.91,
+    "outcomes": {
+     "submitted": 961
+    },
+    "drawCalls": 25
+   },
+   {
+    "version": "speed",
+    "scene": "plain",
+    "submittedASecond": 239.5,
+    "gapMs": {
+     "median": 4.2,
+     "p95": 4.4
+    },
+    "submitMs": {
+     "median": 0.5,
+     "p95": 0.7
+    },
+    "errorQueriesAFrame": 1,
+    "waitInQueriesMsAFrame": 0.41,
+    "outcomes": {
+     "submitted": 958,
+     "backpressure": 3
+    },
+    "drawCalls": 51
+   },
+   {
+    "version": "speed",
+    "scene": "blur4",
+    "submittedASecond": 239.7,
+    "gapMs": {
+     "median": 4.2,
+     "p95": 4.4
+    },
+    "submitMs": {
+     "median": 0.3,
+     "p95": 0.4
+    },
+    "errorQueriesAFrame": 1,
+    "waitInQueriesMsAFrame": 0.44,
+    "outcomes": {
+     "submitted": 959,
+     "backpressure": 1
+    },
+    "drawCalls": 25
+   },
+   {
+    "version": "speed",
+    "scene": "plain",
+    "submittedASecond": 238.7,
+    "gapMs": {
+     "median": 4.2,
+     "p95": 4.4
+    },
+    "submitMs": {
+     "median": 0.6,
+     "p95": 0.7
+    },
+    "errorQueriesAFrame": 1,
+    "waitInQueriesMsAFrame": 0.56,
+    "outcomes": {
+     "submitted": 955,
+     "backpressure": 5
+    },
+    "drawCalls": 51
+   },
+   {
+    "version": "speed",
+    "scene": "blur4",
+    "submittedASecond": 239.5,
+    "gapMs": {
+     "median": 4.2,
+     "p95": 4.4
+    },
+    "submitMs": {
+     "median": 0.3,
+     "p95": 0.5
+    },
+    "errorQueriesAFrame": 1,
+    "waitInQueriesMsAFrame": 0.81,
+    "outcomes": {
+     "submitted": 959,
+     "backpressure": 2
+    },
+    "drawCalls": 25
+   },
+   {
+    "version": "shaders",
+    "scene": "plain",
+    "submittedASecond": 214.8,
+    "gapMs": {
+     "median": 4.2,
+     "p95": 8.6
+    },
+    "submitMs": {
+     "median": 3.4,
+     "p95": 4.1
+    },
+    "errorQueriesAFrame": 6,
+    "waitInQueriesMsAFrame": 3.31,
+    "outcomes": {
+     "submitted": 860,
+     "backpressure": 96
+    },
+    "drawCalls": 51
+   },
+   {
+    "version": "shaders",
+    "scene": "blur4",
+    "submittedASecond": 196.2,
+    "gapMs": {
+     "median": 4.6,
+     "p95": 8.2
+    },
+    "submitMs": {
+     "median": 3.6,
+     "p95": 4.9
+    },
+    "errorQueriesAFrame": 6,
+    "waitInQueriesMsAFrame": 4.32,
+    "outcomes": {
+     "submitted": 786,
+     "backpressure": 92
+    },
+    "drawCalls": 25
+   },
+   {
+    "version": "speed",
+    "scene": "plain",
+    "submittedASecond": 240,
+    "gapMs": {
+     "median": 4.2,
+     "p95": 4.3
+    },
+    "submitMs": {
+     "median": 0.5,
+     "p95": 0.6
+    },
+    "errorQueriesAFrame": 1,
+    "waitInQueriesMsAFrame": 0.2,
+    "outcomes": {
+     "submitted": 961
+    },
+    "drawCalls": 51
+   },
+   {
+    "version": "speed",
+    "scene": "blur4",
+    "submittedASecond": 240,
+    "gapMs": {
+     "median": 4.2,
+     "p95": 4.3
+    },
+    "submitMs": {
+     "median": 0.3,
+     "p95": 0.4
+    },
+    "errorQueriesAFrame": 1,
+    "waitInQueriesMsAFrame": 0.22,
+    "outcomes": {
+     "submitted": 961
+    },
+    "drawCalls": 25
+   },
+   {
+    "version": "shaders",
+    "scene": "plain",
+    "submittedASecond": 238.7,
+    "gapMs": {
+     "median": 4.2,
+     "p95": 4.8
+    },
+    "submitMs": {
+     "median": 1.7,
+     "p95": 2.2
+    },
+    "errorQueriesAFrame": 6,
+    "waitInQueriesMsAFrame": 1.38,
+    "outcomes": {
+     "submitted": 956,
+     "backpressure": 5
+    },
+    "drawCalls": 51
+   },
+   {
+    "version": "shaders",
+    "scene": "blur4",
+    "submittedASecond": 239.6,
+    "gapMs": {
+     "median": 4.2,
+     "p95": 4.7
+    },
+    "submitMs": {
+     "median": 1.8,
+     "p95": 2.1
+    },
+    "errorQueriesAFrame": 6,
+    "waitInQueriesMsAFrame": 1.72,
+    "outcomes": {
+     "submitted": 959,
+     "backpressure": 2
+    },
+    "drawCalls": 25
+   },
+   {
+    "version": "shaders",
+    "scene": "plain",
+    "submittedASecond": 235.5,
+    "gapMs": {
+     "median": 4.2,
+     "p95": 4.9
+    },
+    "submitMs": {
+     "median": 2.3,
+     "p95": 2.7
+    },
+    "errorQueriesAFrame": 6,
+    "waitInQueriesMsAFrame": 1.96,
+    "outcomes": {
+     "submitted": 942,
+     "backpressure": 18
+    },
+    "drawCalls": 51
+   },
+   {
+    "version": "shaders",
+    "scene": "blur4",
+    "submittedASecond": 236.9,
+    "gapMs": {
+     "median": 4.2,
+     "p95": 5.1
+    },
+    "submitMs": {
+     "median": 2.3,
+     "p95": 2.7
+    },
+    "errorQueriesAFrame": 6,
+    "waitInQueriesMsAFrame": 2.36,
+    "outcomes": {
+     "submitted": 948,
+     "backpressure": 12
+    },
+    "drawCalls": 25
+   },
+   {
+    "version": "speed",
+    "scene": "plain",
+    "submittedASecond": 235.4,
+    "gapMs": {
+     "median": 4.2,
+     "p95": 4.6
+    },
+    "submitMs": {
+     "median": 0.6,
+     "p95": 0.9
+    },
+    "errorQueriesAFrame": 1,
+    "waitInQueriesMsAFrame": 0.79,
+    "outcomes": {
+     "submitted": 943,
+     "backpressure": 18
+    },
+    "drawCalls": 51
+   },
+   {
+    "version": "speed",
+    "scene": "blur4",
+    "submittedASecond": 232.3,
+    "gapMs": {
+     "median": 4.2,
+     "p95": 5.4
+    },
+    "submitMs": {
+     "median": 0.4,
+     "p95": 0.5
+    },
+    "errorQueriesAFrame": 1,
+    "waitInQueriesMsAFrame": 1.15,
+    "outcomes": {
+     "submitted": 930,
+     "backpressure": 31
+    },
+    "drawCalls": 25
+   }
+  ]
+ },
+ "notCovered": [
+  "The integrated GPU",
+  "Other browsers"
+ ]
+}

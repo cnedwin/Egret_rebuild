@@ -59,20 +59,15 @@ try {
   assert.equal(board.shown, 100, 'every text drew its words');
   assert.ok(board.usage.pages <= 8, 'the words share a few pages: ' + JSON.stringify(board.usage));
   assert.ok(board.usage.regions >= 100);
-  // 70 pictures of their own: the frame is told near its limit, then not drawn, and the loop goes on; with 40 left
-  // the frames are drawn again.
+  // 70 pictures of their own: a frame draws from as many images as it has room to name, without a warning.
   const images = report.images;
   assert.deepEqual(images.errors, [], 'the loop was not stopped');
   assert.equal(images.loop, 'running');
-  assert.ok(images.warned.includes('FRAME_IMAGES_NEAR_LIMIT'), 'told before the limit: ' + images.warned);
-  assert.ok(images.warned.includes('FRAME_IMAGE_BUDGET'), 'told of the frame not drawn: ' + images.warned);
-  assert.ok(
-    images.warned.indexOf('FRAME_IMAGES_NEAR_LIMIT') < images.warned.indexOf('FRAME_IMAGE_BUDGET'),
-    'told near the limit first'
-  );
-  assert.ok(images.over.refusedFrames > 0);
-  assert.equal(images.later.refusedFrames, images.after.refusedFrames, 'with 40 pictures every frame is drawn');
-  assert.ok(images.after.pages <= 64 && images.after.pages >= 40, JSON.stringify(images.after));
+  assert.deepEqual(images.warned, []);
+  assert.equal(images.over.refusedFrames, 0);
+  assert.ok(images.over.pages >= 70, JSON.stringify(images.over));
+  assert.equal(images.later.refusedFrames, 0);
+  assert.ok(images.after.pages <= images.over.pages - 30 && images.after.pages >= 40, JSON.stringify(images.after));
   // 500 labels of createLabel under one parent, which is removed: the text cache holds no label's place after.
   const gone = report.gone;
   assert.deepEqual(gone.errors, []);

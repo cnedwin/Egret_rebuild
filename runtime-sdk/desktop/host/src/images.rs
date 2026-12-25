@@ -7,7 +7,6 @@ pub struct Image {
 }
 
 const MAX_EDGE: u32 = 4096;
-const MAX_BYTES: usize = 16 * 1024 * 1024;
 
 pub fn decode(bytes: &[u8]) -> Option<Image> {
     if bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
@@ -20,7 +19,7 @@ pub fn decode(bytes: &[u8]) -> Option<Image> {
 }
 
 fn admit(width: u32, height: u32) -> bool {
-    width > 0 && height > 0 && width <= MAX_EDGE && height <= MAX_EDGE && (width as usize * height as usize * 4) <= MAX_BYTES
+    (1..=MAX_EDGE).contains(&width) && (1..=MAX_EDGE).contains(&height)
 }
 
 fn decode_png(bytes: &[u8]) -> Option<Image> {

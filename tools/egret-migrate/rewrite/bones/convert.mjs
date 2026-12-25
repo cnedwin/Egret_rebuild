@@ -1819,7 +1819,7 @@ function readsAsIs(png) {
   return true;
 }
 const LARGEST_EDGE = 4096,
-  LARGEST_PICTURE = 4096 * 1024;
+  LARGEST_PICTURE = 4096 * 4096;
 
 /** The sheets of a skeleton with their pictures. Where two hold one name the first one gives it, as in Egret 5. */
 function readSheets(texts, pictures, stem) {

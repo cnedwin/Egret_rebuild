@@ -7,7 +7,7 @@ import {copyImageData2DPixels, createImageData2D} from '@egret/engine';
 import {toCode, toLight} from './wing-glow.mjs';
 import {outlineOf} from './wing-ground.mjs';
 
-// The side of a page of shapes, and how many pages there are at most: 16 MiB.
+// The side of a page of shapes, and how many pages there are where nobody tells: 16 MiB.
 const EDGE = 1024, PAGES = 4;
 // What a picture takes of the packet besides what every mesh does, what each other part of it takes where it is wider or
 // higher than a page, and what a shape has to spare for it at least.
@@ -33,14 +33,16 @@ function over(under, red, green, blue, part) {
     green = (green * part + lights[under >>> 8 & 255] * before) / all;
     blue = (blue * part + lights[under >>> 16 & 255] * before) / all;
   }
-  return Math.round(255 * all) << 24 | codes[Math.round(4095 * blue)] << 16 | codes[Math.round(4095 * green)] << 8 | codes[Math.round(4095 * red)];
+  return (255 * all + .5 | 0) << 24 | codes[4095 * blue + .5 | 0] << 16 | codes[4095 * green + .5 | 0] << 8 | codes[4095 * red + .5 | 0];
 }
 const within = value => value <= 0 ? 0 : value >= 1 ? 1 : value;
+const partOf = value => value <= 0 ? 0 : value >= 1 ? 255 : 255 * value + .5 | 0;
 const codeOf = light => Math.round(255 * toCode(light));
 
 /**
  * Paints a part of a mesh into a page of dots, one triangle over the other. `across` and `down` are the dots of a unit,
- * `left` and `top` the first ones of the part, which go to a place of the page.
+ * `left` and `top` the first ones of the part, which go to a place of the page. Phones run this without a compiler for
+ * it, where every step of a triangle and every call counts: a triangle that has no dot here is left before the rest.
  */
 function paint({positions:p, indices, lightColors:light, vertexCount}, {across, down}, {left, top, width, height}, dots, toX, toY) {
   const x = new Float64Array(vertexCount), y = new Float64Array(vertexCount), right = toX + width, bottom = toY + height;
@@ -48,20 +50,37 @@ function paint({positions:p, indices, lightColors:light, vertexCount}, {across, 
     x[i] = p[2 * i] * across - left + toX;
     y[i] = p[2 * i + 1] * down - top + toY;
   }
-  const isAbove = (a, b) => y[a] < y[b] || (y[a] === y[b] && x[a] < x[b]);
   // The colour of the last corner whose colour was asked for. Many have one.
   let red = -1, green = -1, blue = -1, word = 0;
-  for (let i = 0; i < indices.length; i += 3) {
+  for (let i = 0, count = indices.length; i < count; i += 3) {
+    let a = indices[i], b = indices[i + 1], c = indices[i + 2], ax = x[a], bx = x[b], cx = x[c], other;
+    // Most triangles of a shape that is wider than a page are in the other parts of it.
+    if (ax <= toX ? bx <= toX && cx <= toX : ax >= right && bx >= right && cx >= right) continue;
+    let ay = y[a], by = y[b], cy = y[c];
     // The corners from the top down, so that two triangles find the same dots along a side that they share. Neither
     // leaves one out there, and none is painted twice.
-    let a = indices[i], b = indices[i + 1], c = indices[i + 2], other;
-    if (isAbove(b, a)) { other = a; a = b; b = other; }
-    if (isAbove(c, b)) { other = b; b = c; c = other; }
-    if (isAbove(b, a)) { other = a; a = b; b = other; }
-    const u = x[b] - x[a], v = y[b] - y[a], s = x[c] - x[a], t = y[c] - y[a], area = u * t - s * v;
+    if (by < ay || (by === ay && bx < ax)) {
+      other = a; a = b; b = other;
+      other = ax; ax = bx; bx = other;
+      other = ay; ay = by; by = other;
+    }
+    if (cy < by || (cy === by && cx < bx)) {
+      other = b; b = c; c = other;
+      other = bx; bx = cx; cx = other;
+      other = by; by = cy; cy = other;
+      if (by < ay || (by === ay && bx < ax)) {
+        other = a; a = b; b = other;
+        other = ax; ax = bx; bx = other;
+        other = ay; ay = by; by = other;
+      }
+    }
+    let row = ay <= toY ? toY : Math.ceil(ay - .5);
+    const last = cy >= bottom ? bottom : Math.ceil(cy - .5);
+    if (row >= last) continue;
+    const u = bx - ax, v = by - ay, s = cx - ax, t = cy - ay, area = u * t - s * v;
     if (area === 0) continue;
     const j = 4 * a, k = 4 * b, l = 4 * c, first = light[j + 3], second = light[k + 3] - first, third = light[l + 3] - first;
-    const isFlat = second === 0 && third === 0, last = Math.min(bottom, Math.ceil(y[c] - .5));
+    const isFlat = second === 0 && third === 0;
     if (isFlat && first === 0) continue;
     const isPlain = light[j] === light[k] && light[j] === light[l] && light[j + 1] === light[k + 1] && light[j + 1] === light[l + 1] &&
       light[j + 2] === light[k + 2] && light[j + 2] === light[l + 2];
@@ -74,19 +93,26 @@ function paint({positions:p, indices, lightColors:light, vertexCount}, {across, 
     // How a value of the corners goes on from the first of them, to the right and down.
     const step = (second * t - third * v) / area, drop = (third * u - second * s) / area;
     const long = s / t, upper = v > 0 ? u / v : 0, lower = t > v ? (s - u) / (t - v) : 0;
-    for (let row = Math.max(toY, Math.ceil(y[a] - .5)); row < last; row++) {
-      const below = row + .5 - y[a], one = x[a] + below * long, two = below < v ? x[a] + below * upper : x[b] + (below - v) * lower;
-      const from = Math.max(toX, Math.ceil(Math.min(one, two) - .5)), end = row * EDGE + Math.min(right, Math.ceil(Math.max(one, two) - .5));
+    const whole = isPlain && isFlat ? partOf(first) << 24 | word : 0;
+    for (; row < last; row++) {
+      const below = row + .5 - ay, one = ax + below * long, two = below < v ? ax + below * upper : bx + (below - v) * lower;
+      const start = one < two ? one : two, stop = one < two ? two : one;
+      const from = start <= toX ? toX : Math.ceil(start - .5), to = stop >= right ? right : Math.ceil(stop - .5);
+      if (from >= to) continue;
       let at = row * EDGE + from;
-      if (at >= end) continue;
-      if (isPlain && isFlat && first === 1) {
-        dots.fill(word | 255 << 24, at, end);
+      const end = row * EDGE + to;
+      if (whole !== 0) {
+        if (first === 1) dots.fill(whole, at, end);
+        else for (; at < end; at++) {
+          const under = dots[at];
+          dots[at] = under === 0 ? whole : over(under, red, green, blue, first);
+        }
         continue;
       }
-      let along = from + .5 - x[a], opacity = first + step * along + drop * below;
+      let along = from + .5 - ax, opacity = first + step * along + drop * below;
       if (isPlain) for (; at < end; at++, opacity += step) {
-        const under = dots[at];
-        dots[at] = under === 0 ? Math.round(255 * within(opacity)) << 24 | word : over(under, red, green, blue, within(opacity));
+        const under = dots[at], part = opacity <= 0 ? 0 : opacity >= 1 ? 1 : opacity;
+        dots[at] = under === 0 ? (255 * part + .5 | 0) << 24 | word : over(under, red, green, blue, part);
       } else for (; at < end; at++, along++, opacity += step) {
         const f = (along * t - below * s) / area, g = (below * u - along * v) / area, e = 1 - f - g;
         dots[at] = over(dots[at], within(e * light[j] + f * light[k] + g * light[l]), within(e * light[j + 1] + f * light[k + 1] + g * light[l + 1]),
@@ -120,17 +146,17 @@ function picturesque(material) {
 
 /**
  * The pictures of the shapes of a game. `publish` puts an image in a page of the player, or gives nothing when none is
- * free, `hasRoom` tells whether the player holds so many bytes of these with the pictures of the frame, and `density` is
- * its dots in a unit.
+ * free, `hasRoom` tells whether the player holds so many bytes of these with the pictures of the frame, `density` is its
+ * dots in a unit, and `most` how many pages there may be.
  */
-export function wingBakes({publish, hasRoom, density}) {
+export function wingBakes({publish, hasRoom, density, most = PAGES}) {
   // What is known of a shape: the first frame that had it and the last one, for how many it was as large as it is, and
   // its picture.
   const known = new WeakMap(), pages = new Set();
   let retired = [], given = [], serial = 0;
 
-  function isShape(frame, {kind, materialIndex, regionIndex}) {
-    if (kind !== 'mesh' || frame.pages[frame.regions[regionIndex].pageIndex].builtin !== 'solid-white') return false;
+  function isShape(frame, {kind, materialIndex, regionIndex, shader}) {
+    if (kind !== 'mesh' || shader !== undefined || frame.pages[frame.regions[regionIndex].pageIndex].builtin !== 'solid-white') return false;
     const {blend, dark} = frame.materials[materialIndex];
     // What two triangles of a shape erase one after the other is what their opacities cover together.
     return (blend === 'normal' || blend === 'erase') && dark[0] === 0 && dark[1] === 0 && dark[2] === 0;
@@ -152,9 +178,9 @@ export function wingBakes({publish, hasRoom, density}) {
 
   /**
    * The shapes of a frame for which a picture spares something, those first that spare most for their size. `isNew` tells
-   * that there are others, which no frame had before.
+   * that there are others, which no frame had before. They are among the shapes where `takesNew` tells so.
    */
-  function shapesOf(frame, cornersOf) {
+  function shapesOf(frame, cornersOf, takesNew = false) {
     const all = new Map(), list = [];
     let isNew = false, isMoving = false;
     for (const command of frame.commands) {
@@ -191,15 +217,16 @@ export function wingBakes({publish, hasRoom, density}) {
       const about = known.get(mesh), picture = pictureOf(mesh), size = across / density;
       if (about.since === serial) {
         isNew = true;
-        continue;
+        if (!takesNew) continue;
       }
-      const isGrowing = isMoving && Math.abs(across - down) < 1e-4 * across && size > GROWING.least && size < GROWING.most;
+      const isWrong = picture !== undefined && about.still > 0 && about.still % STILL === 0 &&
+        Math.max(Math.abs(across / picture.across - 1), Math.abs(down / picture.down - 1)) > NEAR;
+      // One that has come to rest has its own size from then on, whatever else still grows.
+      const isGrowing = isMoving && !isWrong && Math.abs(across - down) < 1e-4 * across && size > GROWING.least && size < GROWING.most;
       const look = isGrowing ? lookOf(outlineOf(mesh), density, density, 0, 0) : lookOf(outlineOf(mesh), across, down, right, under);
       const {width, height} = look, spared = most - PART * uses * (Math.ceil(width / EDGE) * Math.ceil(height / EDGE) - 1);
       // One that covers more than a page would leave no room to the others, which spare more for their size.
       if (spared < LEAST || width * height > EDGE * EDGE || mesh.darkColors?.some(value => value !== 0)) continue;
-      const isWrong = picture !== undefined && about.still > 0 && about.still % STILL === 0 &&
-        Math.max(Math.abs(across / picture.across - 1), Math.abs(down / picture.down - 1)) > NEAR;
       list.push({mesh, about, look, spared, isWrong, dots:width * height});
     }
     return {isNew, list:list.sort((a, b) => b.spared / b.dots - a.spared / a.dots)};
@@ -218,7 +245,7 @@ export function wingBakes({publish, hasRoom, density}) {
         return {page, x:0, y:page.end - height};
       }
     }
-    if (pages.size === PAGES) return undefined;
+    if (pages.size === most) return undefined;
     pages.add({rows:[], end:0, image:undefined, handle:undefined, drawn:serial});
     return placeFor(width, height);
   }

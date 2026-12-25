@@ -20,7 +20,7 @@
 
 namespace {
 constexpr uint32_t MaxDimension = 4096;
-constexpr size_t MaxImagePixels = 4 * 1024 * 1024;
+constexpr size_t MaxImagePixels = size_t(MaxDimension) * MaxDimension;
 constexpr size_t MaxTextPixels = 1024 * 1024;
 constexpr size_t MaxImageBytes = 16 * 1024 * 1024;
 constexpr size_t MaxRuns = 256;
@@ -300,14 +300,22 @@ public:
         DrawingCheck();
     }
     RasterImage Finish() {
-        // Retire the canvas and bitmap before returning their borrowed backing store.
-        canvas_.reset();
-        bitmap_.reset();
+        Retire();
         StraightAlpha(image.pixels);
         return std::move(image);
     }
-    RasterImage image;
+    /** The pixels as they were painted, with colours multiplied by alpha. */
+    std::vector<uint8_t> Painted() {
+        Retire();
+        return std::move(image.pixels);
+    }
 private:
+    // The canvas and the bitmap borrow the pixels, so they go before these are given away.
+    void Retire() {
+        canvas_.reset();
+        bitmap_.reset();
+    }
+    RasterImage image;
     Owner<OH_Drawing_Bitmap, OH_Drawing_BitmapDestroy> bitmap_;
     Owner<OH_Drawing_Canvas, OH_Drawing_CanvasDestroy> canvas_;
 };
@@ -354,36 +362,15 @@ JSVM_Value Ink(JSVM_Env env, OH_Drawing_Typography* paragraph, const Metrics& me
     Set(env, object, "width", metrics.advance);
     Set(env, object, "ascent", metrics.ascent);
     Set(env, object, "descent", metrics.descent);
-    double left = 0, top = 0, right = 0, bottom = 0;
-    if (metrics.advance > 0) {
-        const auto padding = static_cast<uint32_t>(std::ceil(run.size * 2));
-        const auto width = std::ceil(metrics.advance) + padding * 2;
-        const auto height = std::ceil(metrics.ascent + metrics.descent) + padding * 2;
-        if (width > MaxDimension || height > MaxDimension) throw std::runtime_error("Harmony ink probe exceeds raster budget");
-        Dimensions(uint32_t(width), uint32_t(height), MaxTextPixels);
-        Canvas canvas{uint32_t(width), uint32_t(height)};
-        const double baseline = padding + metrics.ascent;
-        canvas.Paint(paragraph, padding, baseline - metrics.baseline, 1);
-        auto minX = canvas.image.width, minY = canvas.image.height;
-        uint32_t maxX = 0, maxY = 0;
-        for (uint32_t y = 0; y < canvas.image.height; ++y) {
-            for (uint32_t x = 0; x < canvas.image.width; ++x) {
-                if (!canvas.image.pixels[(size_t(y) * canvas.image.width + x) * 4 + 3]) continue;
-                minX = std::min(minX, x); minY = std::min(minY, y);
-                maxX = std::max(maxX, x + 1); maxY = std::max(maxY, y + 1);
-            }
-        }
-        if (minX < maxX && minY < maxY) {
-            if (!minX || !minY || maxX == canvas.image.width || maxY == canvas.image.height)
-                throw std::runtime_error("Harmony ink probe clipped");
-            left = double(minX) - padding;
-            right = double(maxX) - padding;
-            top = double(minY) - baseline;
-            bottom = double(maxY) - baseline;
-        }
-    }
-    Set(env, object, "left", left); Set(env, object, "top", top);
-    Set(env, object, "right", right); Set(env, object, "bottom", bottom);
+    InkBox ink;
+    if (metrics.advance > 0) ink = FindInk(metrics.advance, metrics.ascent, metrics.descent, run.size,
+        [&](uint32_t width, uint32_t height, double x, double baseline) {
+            Canvas canvas(width, height);
+            canvas.Paint(paragraph, x, baseline - metrics.baseline, 1);
+            return canvas.Painted();
+        });
+    Set(env, object, "left", ink.left); Set(env, object, "top", ink.top);
+    Set(env, object, "right", ink.right); Set(env, object, "bottom", ink.bottom);
     return object;
 }
 

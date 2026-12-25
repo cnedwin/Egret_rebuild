@@ -499,7 +499,7 @@ const commands = {
     need: ['study', 'game', 'out'],
     extra: [
       ...['project', 'steps', 'old', 'view', 'density', 'backend', 'language', 'query', 'storage', 'seed', 'seconds'],
-      ...['playwright', 'executable']
+      ...['engine', 'playwright', 'executable']
     ],
     several: ['query', 'steps'],
     booleans: ['headed', 'online']

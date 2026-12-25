@@ -12,9 +12,12 @@ use affine::AFFINE_MAGIC;
 #[path = "frame_spine_tint.rs"]
 mod tint;
 pub(crate) use tint::{EgretDarkColor2D,EgretMaterialTint2D,ERASE,SCREEN};
+#[path = "frame_shader.rs"]
+mod shader;
+pub(crate) use shader::{EgretShaderProgram2D, EgretShaderUse2D, EgretShaderVertex2D, ShaderFrame, SHADER};
 /// Highest project packet version this native renderer decodes. No GL context is needed.
 #[no_mangle]
-pub extern "C" fn egret_renderer_project_frame_version() -> u32 { 8 }
+pub extern "C" fn egret_renderer_project_frame_version() -> u32 { 9 }
 
 /// Actual native two-color and screen renderer, distinct from affine clipping.
 /// Version 2 also draws the erasers of an effect group.
@@ -24,6 +27,10 @@ pub extern "C" fn egret_renderer_project_tint_version()->u32{2}
 /// Advertise actual affine rectangle rendering independently of the EGR7 codec.
 #[no_mangle]
 pub extern "C" fn egret_renderer_project_clip_version() -> u32 { 1 }
+
+/// The author's own shaders of EGR9 in this GLES renderer: 1 draws objects and filters with those of `egret_shaders_register`.
+#[no_mangle]
+pub extern "C" fn egret_renderer_project_shader_version() -> u32 { 1 }
 
 /// Independent EGR6 alpha mask extension, not a new general packet version.
 #[no_mangle]
@@ -36,6 +43,13 @@ const MAPPING_BYTES: usize = 24;
 pub(crate) const MAX_QUADS: usize = 4096;
 pub(crate) const MAX_FRAME_BYTES: usize = HEADER_BYTES + MAX_QUADS * (PROJECT_QUAD_BYTES + MAPPING_BYTES);
 pub(crate) const PAGE_SLOTS: usize = 256;
+/// Tells whether a packet has a length that its format may have.
+pub(crate) fn has_length(bytes: &[u8]) -> bool {
+    let extra = if word(bytes, 0) == shader::MAGIC { shader::EXTRA_BYTES } else { 0 };
+    (HEADER_BYTES..=MAX_FRAME_BYTES + extra).contains(&bytes.len())
+}
+/// The longest packet of any format.
+pub(crate) const MAX_PACKET_BYTES: usize = MAX_FRAME_BYTES + shader::EXTRA_BYTES;
 pub(crate) const MULTIPLY: u32 = 4;
 pub(crate) const ADD: u32 = 8;
 pub(crate) const LINEAR: u32 = 16;
@@ -102,6 +116,8 @@ pub(crate) struct Batch {
     pub mapping: Option<AtlasMapping>,
     pub indexed: bool,
     pub policy: u32,
+    /// The author's shader. Such a batch has its vertices and indices in the `ShaderFrame`.
+    pub shader: Option<EgretShaderUse2D>,
     // Vertex offset for arrays, or index offset for indexed batches.
     pub first: i32,
     pub count: i32,
@@ -117,7 +133,7 @@ impl Batch {
 /// arrays and elements. Keep mesh offsets stable and append only the quad
 /// ranges to the existing element buffer. At most six indices per quad are
 /// added; quad-only frames keep their array path and effect markers keep IDs.
-#[cfg(any(test, target_os = "android", target_env = "ohos"))]
+#[cfg(any(test, target_os = "android", target_env = "ohos", feature = "gles-host-tests"))]
 pub(crate) fn gles_mixed_indices(batches: &mut [Batch], indices: &mut Vec<u32>) {
     if indices.is_empty() { return; }
     for batch in batches.iter_mut().filter(|b| !b.indexed && b.count > 0) {
@@ -167,6 +183,8 @@ pub(crate) struct ProjectEffect {
     pub blur: f32,
     pub glow: Option<ProjectGlow>,
     pub mask: Option<ProjectMask>,
+    /// Shaders over the finished group, in their order and before everything else here.
+    pub shaders: Vec<EgretShaderUse2D>,
 }
 
 /// Kernels use physical texels, with offsets measured from the top left of the stage.
@@ -198,6 +216,7 @@ pub(crate) struct Header {
     pub effects: Vec<ProjectEffect>,
     pub clip_sets: Vec<Vec<EgretAffineClip2D>>,
     pub two_color:bool,
+    pub shaders: Option<ShaderFrame>,
     pub size: [f32; 2],
     pub clear: [u8; 4],
 }
@@ -212,7 +231,7 @@ fn word(bytes: &[u8], offset: usize) -> u32 {
 fn append_batch(batches: &mut Vec<Batch>, batch: Batch) {
     if let Some(last) = batches.last_mut() {
         if last.policy == batch.policy && last.indexed == batch.indexed && last.page == batch.page && last.opacity == batch.opacity
-            && last.clip == batch.clip && last.clip_id == batch.clip_id && last.tint == batch.tint && last.region == batch.region && last.mapping == batch.mapping {
+            && last.clip == batch.clip && last.clip_id == batch.clip_id && last.tint == batch.tint && last.region == batch.region && last.mapping == batch.mapping && last.shader == batch.shader {
             last.count += batch.count;
             return;
         }
@@ -269,7 +288,7 @@ fn decode_quad(record: &[u8], mapping_bytes: Option<&[u8]>, project: bool, size:
     let d = corner(x1 + x2 - x0, y1 + y2 - y0, u1, v1);
     let first = vertices.len() as i32;
     vertices.extend_from_slice(&[a, b, c, c, b, d]);
-    append_batch(batches, Batch { page, indexed: false, policy, first, count: 6, opacity, clip, clip_id, tint, region, mapping });
+    append_batch(batches, Batch { page, indexed: false, policy, first, count: 6, opacity, clip, clip_id, tint, region, mapping, shader: None });
     Ok(())
 }
 
@@ -299,18 +318,20 @@ pub(crate) fn prepare_lit_frame(
     indices.clear();
     lights.clear();
     darks.clear();
-    if !(HEADER_BYTES..=MAX_FRAME_BYTES).contains(&bytes.len()) {
+    if !has_length(bytes) {
         return Err(Error::Invalid);
     }
     let format = word(bytes, 0);
     let affine = format == AFFINE_MAGIC;
-    let tint_frame = format==tint::MAGIC;
+    let shader_frame = format == shader::MAGIC;
+    // EGR9 is EGR8 with shaders, and has the same table of clips at its start.
+    let tint_frame = format==tint::MAGIC || shader_frame;
     let layered = format == 0x36524745 || affine || tint_frame;
     let (project, mapped, stride) = match format {
         0x31524745 => (false, false, QUAD_BYTES),
         0x32524745 => (true, false, PROJECT_QUAD_BYTES),
         0x33524745 => (true, true, PROJECT_QUAD_BYTES),
-        0x34524745 | 0x35524745 | 0x36524745 | AFFINE_MAGIC | tint::MAGIC => (true, false, 0),
+        0x34524745 | 0x35524745 | 0x36524745 | AFFINE_MAGIC | tint::MAGIC | shader::MAGIC => (true, false, 0),
         _ => return Err(Error::Invalid),
     };
     let width = word(bytes, 8);
@@ -327,13 +348,14 @@ pub(crate) fn prepare_lit_frame(
     let size = [width as f32, height as f32];
     let mut effects = Vec::new();
     let mut tail=&bytes[HEADER_BYTES..];
+    let mut shaders = if shader_frame { Some(ShaderFrame::split(&mut tail)?) } else { None };
     let clip_sets=if tint_frame && tail.starts_with(&[0,0,0,0,8,0,0,0]){tail=&tail[8..];Vec::new()}
         else if affine||tint_frame{affine::decode_table(&mut tail)?}else{Vec::new()};
     if stride == 0 {
         let mapped = indexed::decode(tail, count, size, page_sizes, vertices, batches, indices,
-                                     format == 0x35524745 || layered, layered, clip_sets.len(), tint_frame,lights,darks,&mut effects)?;
+                                     format == 0x35524745 || layered, layered, clip_sets.len(), tint_frame,lights,darks,&mut effects,shaders.as_mut())?;
         let two_color=tint_frame&&(!darks.is_empty()||batches.iter().any(|batch|batch.tint.is_some()));
-        return Ok(Header { project, mapped, size, clear, effects, clip_sets,two_color });
+        return Ok(Header { project, mapped, size, clear, effects, clip_sets,two_color,shaders });
     }
     let records_end = HEADER_BYTES + count * stride;
     let suffix = bytes.get(records_end..).ok_or(Error::Invalid)?;
@@ -353,7 +375,7 @@ pub(crate) fn prepare_lit_frame(
         decode_quad(record, mapping, project, size, 0, 0,None, page_sizes, vertices, batches)?;
     }
     if next.is_some() { return Err(Error::Invalid); }
-    Ok(Header { project, mapped, size, clear, effects,clip_sets,two_color:false })
+    Ok(Header { project, mapped, size, clear, effects,clip_sets,two_color:false,shaders:None })
 }
 
 #[cfg(test)]

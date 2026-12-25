@@ -16,6 +16,10 @@ import type {
   SharedPage2D,
   SharedRegion2D,
   SharedRenderCommand2D,
+  SharedShader2D,
+  SharedShaderCall2D,
+  SharedShaderFilter2D,
+  SharedShaderUse2D,
   TexturedGeometry2D,
   TextureRegion2D,
   TextureViewRegion2D
@@ -31,7 +35,10 @@ import type { TextureImage2D } from './Texture.js';
 import type { TextFieldDisplayState } from './textDisplayState.js';
 import { assertLive, childAtOf, childCountOf, isDisplayNode, isStageRoot, parentOf } from './displayTreeState.js';
 import { engineOf } from './ownership.js';
-import { finite, visualOf } from './displayVisualState.js';
+import { finite, recordMovingFrame, shaderProgramRevision, visualOf } from './displayVisualState.js';
+import { shaderPortOf } from './displayShader.js';
+import { ShaderCapture } from './sharedShaderCapture.js';
+import type { Shade } from './sharedShaderCapture.js';
 import { composeDisplayTransform } from './displayTransform.js';
 import { readBitmapState as bitmapCaptureState } from './bitmapDisplayState.js';
 import { readBitmapImage, readBitmapSource } from './bitmapImage.js';
@@ -48,6 +55,11 @@ export interface CapturedSharedContent2D {
   readonly regions: readonly SharedRegion2D[];
   readonly materials: readonly SharedMaterial2D[];
   readonly geometries: readonly (TexturedGeometry2D | SharedGeometry2D)[];
+  /** All three together, for a frame with custom shaders alone. */
+  readonly shaders?: readonly SharedShader2D[];
+  readonly shaderUses?: readonly SharedShaderUse2D[];
+  readonly shaderRows?: Float32Array<ArrayBuffer>;
+  readonly shadersReading?: true;
 }
 
 type Geometry = TexturedGeometry2D | SharedGeometry2D;
@@ -80,6 +92,7 @@ interface Cursor {
   readonly alpha: number;
   readonly clips: ClipChain | undefined;
   readonly material: SharedMaterial2D;
+  readonly shade: Shade | undefined;
   readonly explicit: Boundary | undefined;
   readonly clip: Boundary | undefined;
   readonly effect: Boundary | undefined;
@@ -130,9 +143,13 @@ interface NodeCapture {
   meshRegionHash: number;
   // The commands it last gave, in order. One is given again when every value in it would be the same.
   commands: SharedRenderCommand2D[];
+  // How it last called its custom shader.
+  shaderCall: SharedShaderCall2D | undefined;
   // The rest of the node: the count of recorded changes at which it last gave `restCount` draws and nothing else,
   // -1 when it has not; what it inherited, with `parentMatrix`; the place of its first command; and what it gave on.
   restChanges: number;
+  /** The revision of the custom shader programs then: a node without a program may have one now. */
+  restPrograms: number;
   restParentAlpha: number;
   restClips: ClipChain | undefined;
   restInherited: SharedMaterial2D | undefined;
@@ -180,7 +197,9 @@ function nodeCapture(): NodeCapture {
     meshRegion: undefined,
     meshRegionHash: 0,
     commands: [],
+    shaderCall: undefined,
     restChanges: -1,
+    restPrograms: 0,
     restParentAlpha: 0,
     restClips: undefined,
     restInherited: undefined,
@@ -246,8 +265,44 @@ function regionFillMaterial(base: SharedMaterial2D, repeat: boolean): SharedMate
     mipmapFilter: base.mipmapFilter
   }));
 }
+// The material of a picture that a source written for Egret 5 draws. Such a source counts over the whole image a picture
+// is cut from, reads past the picture into its neighbours and past the image into its last texels, and got the codes
+// that are stored, mixed as they are and without smaller levels. A view of a page counts over itself: whoever packed the
+// picture there, the game knows it as a whole one.
+const legacyMaterials: readonly WeakMap<SharedMaterial2D, SharedMaterial2D>[] = [new WeakMap(), new WeakMap()];
+function legacyMaterial(base: SharedMaterial2D, view: boolean): SharedMaterial2D {
+  const held = !view && base.addressU === 'clamp-to-edge' && base.addressV === 'clamp-to-edge',
+    known = legacyMaterials[view ? 1 : 0]!;
+  let made = known.get(base);
+  if (made === undefined)
+    known.set(
+      base,
+      (made = createSharedMaterial2D({
+        light: base.light,
+        dark: base.dark,
+        blend: base.blend,
+        // Egret 5 smoothed a picture that nobody told otherwise.
+        filter: base.filter === 'nearest' && base !== defaultMaterial ? 'nearest' : 'linear-srgb',
+        ...(held
+          ? { samplingDomain: 'page' }
+          : {
+              samplingDomain: base.samplingDomain,
+              addressU: base.addressU,
+              addressV: base.addressV,
+              regionIsolation: base.regionIsolation
+            })
+      }))
+    );
+  return made;
+}
 /** The glow or outline of an effect as the frame carries it: one kind of spread from the alpha of the group. */
 type Effect = NonNullable<VisualState['renderEffect']>;
+const NO_EFFECT: Effect = freeze({});
+const IDENTITY_MATRIX = freeze([1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0]);
+/** A colour matrix that also multiplies the alpha it gives. */
+function fadedMatrix(matrix: readonly number[] = IDENTITY_MATRIX, opacity: number): readonly number[] {
+  return opacity === 1 ? matrix : freeze(matrix.map((value, i) => (i < 15 ? value : value * opacity)));
+}
 const glows = new WeakMap<Effect, SharedGlow2D | undefined>();
 function effectGlow(settings: Effect): SharedGlow2D | undefined {
   if (glows.has(settings)) return glows.get(settings);
@@ -335,7 +390,6 @@ class CaptureBudget {
   private triangles = 0;
   private geometryBytes = 0;
   private sourceBytes = 0;
-  private canonicalBytes = 0;
   private commands = 0;
   private effects = 0;
   private clipReferences = 0;
@@ -364,12 +418,9 @@ class CaptureBudget {
   }
   public source(value: TextureImage2D): void {
     if (this.sourceOwners.has(value)) return;
-    debit(this.sourceOwners.size, 1, 64, 'FRAME_IMAGE_BUDGET');
-    // 64 MiB of distinct pages in one frame. A Host may be configured to admit less.
-    const source = debit(this.sourceBytes, value.byteLength, 67108864, 'FRAME_IMAGE_BUDGET');
-    const canonical = debit(this.canonicalBytes, value.byteLength, 67108864, 'FRAME_IMAGE_BUDGET');
-    this.sourceBytes = source;
-    this.canonicalBytes = canonical;
+    // Naming an image uploads nothing: what a frame draws from again costs it nothing, and only the Host knows what is
+    // new to it. This is a guard against a frame that no device holds, 1 GiB; the regions of a frame bound their number.
+    this.sourceBytes = debit(this.sourceBytes, value.byteLength, 1073741824, 'FRAME_IMAGE_BUDGET');
     this.sourceOwners.add(value);
   }
   /** One more effect group, inside `outer` others: a frame has at most 32, nested at most 4 deep. */
@@ -729,8 +780,14 @@ function bitmapRect(bitmap: BitmapCaptureState, material: SharedMaterial2D): Rec
  * derived records.
  */
 export function collectSharedFrameContent(stage: Stage): CapturedSharedContent2D {
-  return captureSharedContent(stage, bitmapCaptureState, liveTree, true);
+  const content = captureSharedContent(stage, bitmapCaptureState, liveTree, true);
+  recordMovingFrame(engineOf(stage)!, moving);
+  moving = undefined;
+  return content;
 }
+
+// What the last capture found out about whether its frame moves by itself, for its caller alone.
+let moving: (() => boolean) | undefined;
 
 /** Runtime-private Stage-owned detached capture; never forwarded from the runtime root. */
 export function collectDetachedSharedFrameContent(stage: Stage, root: DisplayObject): CapturedSharedContent2D {
@@ -802,6 +859,11 @@ function captureSharedContent(
     materialObjects = new Map<SharedMaterial2D, number>(),
     geometryIndexes = new Map<Geometry, number>();
   const stack: Cursor[] = [];
+  // Custom shaders, and the pages of their extra pictures: those read as data, and pictures no region names yet.
+  const programs = shaderProgramRevision();
+  let shaders: ShaderCapture | undefined,
+    dataPages: Map<TextureImage2D, number> | undefined,
+    extraPages: Map<TextureImage2D, number> | undefined;
   let nextOccurrence = 0,
     nextBoundary = 0,
     openEffects = 0,
@@ -826,6 +888,46 @@ function captureSharedContent(
     materialObjects.set(material, index);
     return index;
   }
+  function addPage(image: TextureImage2D, data: boolean): number {
+    budget.metadataBytes(96 + 8);
+    pages.push(
+      isCompressedImageData2D(image)
+        ? freeze({
+            compressedSource: image,
+            // Keep the 7.3 pixel contract. A Host must never take GPU blocks for RGBA pixels.
+            get source(): never {
+              throw new EgretError('TEXTURE_IMAGE_COMPRESSED');
+            },
+            get sourceRepresentation(): never {
+              throw new EgretError('TEXTURE_IMAGE_COMPRESSED');
+            },
+            canonicalRepresentation: 'egret.alpha8-capped-srgb-pma8/1'
+          })
+        : freeze({
+            source: image,
+            ...(image === SHAPE_PAGE ? { builtin: 'solid-white' as const } : {}),
+            sourceRepresentation: 'egret.srgb-straight-rgba8/1',
+            canonicalRepresentation: 'egret.alpha8-capped-srgb-pma8/1',
+            ...(data ? { encoding: 'data' as const } : {})
+          })
+    );
+    return pages.length - 1;
+  }
+  /** The page of an extra picture of a custom shader. A picture read as data has a page apart from the same one drawn. */
+  function extraPage(image: TextureImage2D, data: boolean): number {
+    budget.source(image);
+    const first = data ? undefined : firstRegions.get(image);
+    if (first !== undefined) return regions[first]!.pageIndex;
+    const known = data ? (dataPages ??= new Map()) : (extraPages ??= new Map());
+    let page = known.get(image);
+    if (page === undefined) {
+      debit(pages.length, 1, 4096, 'FRAME_IMAGE_BUDGET');
+      known.set(image, (page = addPage(image, data)));
+    }
+    return page;
+  }
+  const shaderCapture = (): ShaderCapture =>
+    (shaders ??= new ShaderCapture(engine, extraPage, bytes => budget.metadataBytes(bytes)));
   function regionIndex(image: TextureImage2D, value: TextureViewRegion2D, hash?: number): number {
     const first = firstRegions.get(image);
     if (first !== undefined && (regionValues[first] === value || sameRegion(regions[first]!, value))) return first;
@@ -840,30 +942,8 @@ function captureSharedContent(
     // 4,096 distinct regions in one frame. A Host may be configured to admit fewer.
     debit(regions.length, 1, 4096, 'FRAME_IMAGE_BUDGET');
     let pageIndex: number;
-    if (first === undefined) {
-      budget.metadataBytes(96 + 8);
-      pageIndex = pages.length;
-      pages.push(
-        isCompressedImageData2D(image)
-          ? freeze({
-              compressedSource: image,
-              // Keep the 7.3 pixel contract. A Host must never take GPU blocks for RGBA pixels.
-              get source(): never {
-                throw new EgretError('TEXTURE_IMAGE_COMPRESSED');
-              },
-              get sourceRepresentation(): never {
-                throw new EgretError('TEXTURE_IMAGE_COMPRESSED');
-              },
-              canonicalRepresentation: 'egret.alpha8-capped-srgb-pma8/1'
-            })
-          : freeze({
-              source: image,
-              ...(image === SHAPE_PAGE ? { builtin: 'solid-white' as const } : {}),
-              sourceRepresentation: 'egret.srgb-straight-rgba8/1',
-              canonicalRepresentation: 'egret.alpha8-capped-srgb-pma8/1'
-            })
-      );
-    } else pageIndex = regions[first]!.pageIndex;
+    if (first === undefined) pageIndex = extraPages?.get(image) ?? addPage(image, false);
+    else pageIndex = regions[first]!.pageIndex;
     budget.metadataBytes(128 + 8);
     const packed = freeze({
       x: value.packed.x,
@@ -937,6 +1017,7 @@ function captureSharedContent(
     alpha: number,
     clips: ClipChain | undefined,
     material: SharedMaterial2D,
+    shade: Shade | undefined,
     explicit: Boundary | undefined,
     clip: Boundary | undefined,
     effect: Boundary | undefined
@@ -953,11 +1034,27 @@ function captureSharedContent(
       alpha,
       clips,
       material,
+      shade,
       explicit,
       clip,
       effect
     });
     return children;
+  }
+  /** Whether a node draws exactly one image, mesh or text, itself or in the one node inside it, as Egret 5 counted. */
+  function drawsOnePicture(node: DisplayObject): boolean {
+    for (let at = node; ; ) {
+      const state = visualOf(at),
+        count = tree.count(at),
+        content =
+          readBitmap(at) !== undefined || readMeshState(at) !== undefined || readTextFieldState(at) !== undefined;
+      if (state.primitives.length !== 0 || state.shape !== undefined) return false;
+      if (count === 0) return content;
+      if (count > 1 || content) return false;
+      at = tree.child(at, 0)!;
+      const inner = visualOf(at);
+      if (inner.shading !== undefined || inner.renderEffect !== undefined || inner.clipRect !== undefined) return false;
+    }
   }
   /** The commands of one drawn node. Returns false when the node and everything below it are not drawn. */
   function draw(
@@ -972,12 +1069,13 @@ function captureSharedContent(
     parentMatrix: Matrix2D,
     parentAlpha: number,
     inheritedClips: ClipChain | undefined,
-    inheritedMaterial: SharedMaterial2D
+    inheritedMaterial: SharedMaterial2D,
+    inheritedShade: Shade | undefined
   ): boolean {
     const firstOrdinal = commands.length,
       firstOccurrence = nextOccurrence;
     const explicit = state.renderBoundary === 'isolate' ? open('explicit-enter') : undefined;
-    const alpha = parentAlpha * state.alpha;
+    let alpha = parentAlpha * state.alpha;
     // A node that is some node's shape mask is not drawn itself, as Egret hid a mask.
     if (!state.visible || state.maskUsers !== undefined || state.alpha === 0 || alpha === 0) {
       close(explicit, undefined);
@@ -1000,11 +1098,46 @@ function captureSharedContent(
       }
       clips = chain;
     }
-    let effect: Boundary | undefined;
-    if (state.renderEffect !== undefined) {
-      effect = enterEffect(node, state, matrix, clips);
+    let effect: Boundary | undefined,
+      shade = inheritedShade,
+      filters: readonly SharedShaderFilter2D[] | undefined;
+    const shading = state.shading;
+    if (shading !== undefined) {
+      shade = shaderCapture().node(shading, shade, matrix, kept?.shaderCall);
+      if (shading.filters !== null) {
+        const alone = shading.filters.length === 1 ? shaderPortOf(shading.filters[0]!)! : undefined,
+          single = alone !== undefined && alone.padding === 0 && state.renderEffect === undefined,
+          picture = single && alone.legacy ? drawsOnePicture(node) : false;
+        // One filter that asks nothing of its surroundings colours the picture as it is drawn, without a group.
+        if (
+          single &&
+          shade === undefined &&
+          alone.simple &&
+          (alone.legacy
+            ? picture
+            : (bitmap !== undefined || text !== undefined) &&
+              primitiveCount === 0 &&
+              shape === undefined &&
+              tree.count(node) === 0 &&
+              material.blend === 'normal' &&
+              material.samplingDomain === 'region')
+        )
+          shade = shaderCapture().direct(alone, matrix, [], kept?.shaderCall);
+        else filters = shaderCapture().filters(shading.filters, matrix, single && tree.count(node) === 0);
+      }
+    }
+    if (kept !== undefined) kept.shaderCall = shade?.call;
+    if (state.renderEffect !== undefined || filters !== undefined) {
+      // The filters see the picture as it is without the alpha of its node, which then fades what they made of it.
+      effect = enterEffect(node, state, matrix, clips, filters, filters === undefined ? 1 : alpha);
+      if (filters !== undefined) alpha = 1;
+      clips = undefined;
+    } else if (shade?.shader.vertex === true && clips !== undefined) {
+      // Corners that a shader moves are not known here, so the clip cuts their picture instead of them.
+      effect = enterEffect(node, state, matrix, clips, undefined, 1);
       clips = undefined;
     }
+    const call = shade?.call;
     // The place of the next command among those this node gives, and whether it has given draws alone.
     let given = 0,
       plain =
@@ -1013,7 +1146,8 @@ function captureSharedContent(
         effect === undefined &&
         mesh === undefined &&
         text === undefined &&
-        shape === undefined;
+        shape === undefined &&
+        shade === undefined;
     // The places in the tables of the material and the region of its draws.
     let usedMaterial = -1,
       usedRegion = -1;
@@ -1054,6 +1188,7 @@ function captureSharedContent(
         last.ordinal === commands.length &&
         last.occurrenceId === occurrenceId &&
         last.materialIndex === material2 &&
+        last.shader === call &&
         last.matrix === matrix &&
         is(last.opacity, alpha) &&
         last.clips === flat &&
@@ -1073,7 +1208,8 @@ function captureSharedContent(
           clips: flat,
           rect,
           fillColor: primitive.color,
-          fillAlpha: primitive.alpha
+          fillAlpha: primitive.alpha,
+          ...(call === undefined ? undefined : { shader: call })
         });
         commands.push(command);
         if (kept !== undefined) kept.commands[given] = command;
@@ -1082,21 +1218,22 @@ function captureSharedContent(
     }
     // Only once every kept rectangle has been checked under it does the matrix become theirs.
     if (!rectsChecked) kept!.rectsMatrix = matrix;
-    if (shape !== undefined) shapeCommands(shape, matrix, alpha, clips, material);
+    if (shape !== undefined) shapeCommands(shape, matrix, alpha, clips, material, call);
     if (bitmap !== undefined) {
-      const occurrenceId = nextOccurrence++;
+      const occurrenceId = nextOccurrence++,
+        drawn = shade?.shader.appliesTint === true ? legacyMaterial(material, bitmap.viewRegion !== null) : material;
       let rect: Rectangle2D;
       if (
         kept !== undefined &&
         kept.bitmap === bitmap &&
         kept.bitmapMatrix === matrix &&
-        kept.bitmapDomain === material.samplingDomain
+        kept.bitmapDomain === drawn.samplingDomain
       )
         rect = kept.bitmapRect!;
       else if (
         kept !== undefined &&
         kept.bitmap === bitmap &&
-        kept.bitmapDomain === material.samplingDomain &&
+        kept.bitmapDomain === drawn.samplingDomain &&
         kept.bitmapRect !== undefined
       ) {
         // The same bitmap in the same domain has the same rectangle; it is checked under the new matrix.
@@ -1104,11 +1241,11 @@ function captureSharedContent(
         checkRectangle(matrix, rect);
         kept.bitmapMatrix = matrix;
       } else {
-        rect = rectangle(matrix, bitmapRect(bitmap, material));
+        rect = rectangle(matrix, bitmapRect(bitmap, drawn));
         if (kept !== undefined) {
           kept.bitmap = bitmap;
           kept.bitmapMatrix = matrix;
-          kept.bitmapDomain = material.samplingDomain;
+          kept.bitmapDomain = drawn.samplingDomain;
           kept.bitmapRect = rect;
         }
       }
@@ -1134,7 +1271,7 @@ function captureSharedContent(
         budget.source(snapshot.image);
         const sharedRegionIndex = regionIndex(snapshot.image, region, hash);
         budget.emission(clips, false);
-        const material2 = materialIndex(material),
+        const material2 = materialIndex(drawn),
           flat = flattenClips(clips),
           last = kept?.commands[given];
         usedMaterial = material2;
@@ -1145,6 +1282,7 @@ function captureSharedContent(
           last.ordinal === commands.length &&
           last.occurrenceId === occurrenceId &&
           last.materialIndex === material2 &&
+          last.shader === call &&
           last.matrix === matrix &&
           is(last.opacity, alpha) &&
           last.clips === flat &&
@@ -1162,7 +1300,8 @@ function captureSharedContent(
             opacity: alpha,
             clips: flat,
             rect,
-            regionIndex: sharedRegionIndex
+            regionIndex: sharedRegionIndex,
+            ...(call === undefined ? undefined : { shader: call })
           });
           commands.push(command);
           if (kept !== undefined) kept.commands[given] = command;
@@ -1170,12 +1309,13 @@ function captureSharedContent(
         given++;
       }
     }
-    if (mesh !== undefined) given = meshCommand(mesh, matrix, alpha, clips, material, kept, given);
-    if (text !== undefined) textCommand(text, matrix, alpha, clips, material);
+    if (mesh !== undefined) given = meshCommand(mesh, matrix, alpha, clips, material, call, kept, given);
+    if (text !== undefined) textCommand(text, matrix, alpha, clips, material, call);
     // A node that gave draws alone may rest in the next frame: this is everything those draws were derived from.
     if (kept !== undefined) {
       if (plain) {
         kept.restChanges = state.changes;
+        kept.restPrograms = programs;
         kept.restParentAlpha = parentAlpha;
         kept.restClips = inheritedClips;
         kept.restInherited = inheritedMaterial;
@@ -1191,7 +1331,7 @@ function captureSharedContent(
         kept.restTableRegion = usedRegion < 0 ? undefined : regionValues[usedRegion];
       } else kept.restChanges = -1;
     }
-    const children = push(node, true, matrix, alpha, clips, material, explicit, clip, effect);
+    const children = push(node, true, matrix, alpha, clips, material, shade, explicit, clip, effect);
     if (kept !== undefined && plain) kept.restChildless = children === 0;
     return true;
   } /** The matrix of a node under its parent's: the one it kept while nothing it is made from has changed. */
@@ -1276,11 +1416,13 @@ function captureSharedContent(
     node: DisplayObject,
     state: ReturnType<typeof visualOf>,
     matrix: Matrix2D,
-    clips: ClipChain | undefined
+    clips: ClipChain | undefined,
+    filters: readonly SharedShaderFilter2D[] | undefined,
+    opacity: number
   ): Boundary {
     // Before its mask is drawn, which is work a refused frame would lose.
     budget.effect(openEffects++);
-    const settings = state.renderEffect!,
+    const settings = state.renderEffect ?? NO_EFFECT,
       mask = settings.alphaMask;
     let maskPageIndex: number | undefined;
     if (mask !== undefined) {
@@ -1343,8 +1485,11 @@ function captureSharedContent(
           maskRect,
           matrix,
           clips: flattenClips(clips),
-          ...(settings.colorMatrix === undefined ? {} : { colorMatrix: settings.colorMatrix }),
-          ...(glow === undefined ? {} : { glow })
+          ...(settings.colorMatrix === undefined && opacity === 1
+            ? {}
+            : { colorMatrix: fadedMatrix(settings.colorMatrix, opacity) }),
+          ...(glow === undefined ? {} : { glow }),
+          ...(filters === undefined ? {} : { shaders: filters })
         })
       })
     );
@@ -1357,7 +1502,8 @@ function captureSharedContent(
     matrix: Matrix2D,
     alpha: number,
     clips: ClipChain | undefined,
-    material: SharedMaterial2D
+    material: SharedMaterial2D,
+    call: SharedShaderCall2D | undefined
   ): void {
     for (const part of shape.parts) {
       // A node's shapes are geometries of coloured triangles in the place of its rectangles, each over the one white
@@ -1402,7 +1548,8 @@ function captureSharedContent(
           opacity: alpha,
           clips: flattenClips(clips),
           regionIndex: sharedRegionIndex,
-          geometryIndex: sharedGeometryIndex
+          geometryIndex: sharedGeometryIndex,
+          ...(call === undefined ? undefined : { shader: call })
         })
       );
     }
@@ -1414,6 +1561,7 @@ function captureSharedContent(
     alpha: number,
     clips: ClipChain | undefined,
     material: SharedMaterial2D,
+    call: SharedShaderCall2D | undefined,
     kept: NodeCapture | undefined,
     given: number
   ): number {
@@ -1451,6 +1599,7 @@ function captureSharedContent(
       last.ordinal === commands.length &&
       last.occurrenceId === occurrenceId &&
       last.materialIndex === material2 &&
+      last.shader === call &&
       last.matrix === matrix &&
       is(last.opacity, alpha) &&
       last.clips === flat &&
@@ -1468,7 +1617,8 @@ function captureSharedContent(
         opacity: alpha,
         clips: flat,
         regionIndex: sharedRegionIndex,
-        geometryIndex: sharedGeometryIndex
+        geometryIndex: sharedGeometryIndex,
+        ...(call === undefined ? undefined : { shader: call })
       });
       commands.push(command);
       if (kept !== undefined) kept.commands[given] = command;
@@ -1481,7 +1631,8 @@ function captureSharedContent(
     matrix: Matrix2D,
     alpha: number,
     clips: ClipChain | undefined,
-    material: SharedMaterial2D
+    material: SharedMaterial2D,
+    call: SharedShaderCall2D | undefined
   ): void {
     assertTextFieldScope(text.scope);
     const committed = text.committed;
@@ -1511,7 +1662,8 @@ function captureSharedContent(
               opacity: alpha,
               clips: flattenClips(clips),
               rect,
-              regionIndex: sharedRegionIndex
+              regionIndex: sharedRegionIndex,
+              ...(call === undefined ? undefined : { shader: call })
             })
           );
         }
@@ -1573,7 +1725,18 @@ function captureSharedContent(
       kept.restOccurrence = firstOccurrence;
     }
     if (!kept.restChildless)
-      push(node, true, kept.matrix!, kept.restAlpha, clips, kept.restMaterial!, undefined, undefined, undefined);
+      push(
+        node,
+        true,
+        kept.matrix!,
+        kept.restAlpha,
+        clips,
+        kept.restMaterial!,
+        undefined,
+        undefined,
+        undefined,
+        undefined
+      );
     return true;
   }
   function enter(
@@ -1583,7 +1746,8 @@ function captureSharedContent(
     parentMatrix: Matrix2D,
     parentAlpha: number,
     inheritedClips: ClipChain | undefined,
-    inheritedMaterial: SharedMaterial2D
+    inheritedMaterial: SharedMaterial2D,
+    inheritedShade: Shade | undefined
   ): void {
     // Admission: every node, in walk order, independent of visibility.
     budget.node();
@@ -1595,6 +1759,8 @@ function captureSharedContent(
       kept !== undefined &&
       state.renderEffect?.shapeMask === undefined &&
       kept.restChanges === state.changes &&
+      kept.restPrograms === programs &&
+      inheritedShade === undefined &&
       kept.parentMatrix === parentMatrix &&
       is(kept.restParentAlpha, parentAlpha) &&
       kept.restClips === inheritedClips &&
@@ -1639,7 +1805,8 @@ function captureSharedContent(
             parentMatrix,
             parentAlpha,
             inheritedClips,
-            inheritedMaterial
+            inheritedMaterial,
+            inheritedShade
           )
         )
           return;
@@ -1648,10 +1815,10 @@ function captureSharedContent(
         refusal = cause;
       }
     }
-    push(node, false, identity, 0, undefined, defaultMaterial, undefined, undefined, undefined);
+    push(node, false, identity, 0, undefined, defaultMaterial, undefined, undefined, undefined, undefined);
   }
 
-  enter(detachedRoot ?? stage, undefined, true, identity, 1, undefined, defaultMaterial);
+  enter(detachedRoot ?? stage, undefined, true, identity, 1, undefined, defaultMaterial, undefined);
   while (stack.length !== 0) {
     const cursor = stack[stack.length - 1]!;
     if (cursor.nextChild === cursor.children) {
@@ -1675,18 +1842,24 @@ function captureSharedContent(
       cursor.matrix,
       cursor.alpha,
       cursor.clips,
-      cursor.material
+      cursor.material,
+      cursor.shade
     );
   }
   // The whole tree is admitted. This is where the visible pass used to begin.
   engine.assertOpen();
   if (refused) throw refusal;
   engine.assertOpen();
+  moving = shaders?.moving();
   return freeze({
     commands: freeze(commands),
     pages: freeze(pages),
     regions: freeze(regions),
     materials: freeze(materials),
-    geometries: freeze(geometries)
+    geometries: freeze(geometries),
+    ...(shaders === undefined || shaders.uses.length === 0
+      ? undefined
+      : { shaders: freeze(shaders.shaders), shaderUses: freeze(shaders.uses), shaderRows: shaders.rows() }),
+    ...(shaders?.reading === true ? { shadersReading: true } : undefined)
   });
 }

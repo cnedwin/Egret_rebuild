@@ -110,7 +110,9 @@ const glModuleNames = [
   'sharedWebGL2Options',
   'sharedWebGL2Arena',
   'sharedWebGL2Shaders',
-  'webgl2LayerState'
+  'webgl2LayerState',
+  'webgl2Shading',
+  'sharedWebGL2CustomShaders'
 ];
 const glPrivateNames = [
   'SharedGLHost',
@@ -199,7 +201,51 @@ const m14WebGL2LiteralClosure = {
     './webgl2/sharedWebGL2Options.js',
     './webgl2/webgl2Native.js',
     './webgl2/webgl2Types.js'
-  ])
+  ]),
+  // Custom 2D shaders. The Host alone loads the first module, and that module alone the templates.
+  'packages/engine/web/webgl2/webgl2Shading.ts': glEdges([
+    '@egret/contracts',
+    '../../rendering/packSharedDraws2D.js',
+    '../../rendering/prepareSharedDraws2D.js',
+    '../../rendering/sharedEffects2D.js',
+    '../../rendering/sharedShading2D.js',
+    '../shared/sharedDeviceSession.js',
+    '../shared/sharedScreenReads2D.js',
+    './sharedWebGL2Arena.js',
+    './sharedWebGL2Arena.js',
+    './sharedWebGL2CustomShaders.js',
+    './sharedWebGL2CustomShaders.js',
+    './sharedWebGL2Shaders.js',
+    './webgl2Native.js'
+  ]),
+  'packages/engine/dist/web/webgl2/webgl2Shading.js': glEdges([
+    '../../rendering/sharedShading2D.js',
+    '../shared/sharedScreenReads2D.js',
+    './sharedWebGL2Arena.js',
+    './sharedWebGL2CustomShaders.js',
+    './sharedWebGL2Shaders.js'
+  ]),
+  'packages/engine/dist/web/webgl2/webgl2Shading.d.ts': glEdges([
+    '@egret/contracts',
+    '../../rendering/packSharedDraws2D.js',
+    '../../rendering/prepareSharedDraws2D.js',
+    '../../rendering/sharedEffects2D.js',
+    '../shared/sharedDeviceSession.js',
+    '../shared/sharedScreenReads2D.js',
+    './sharedWebGL2Arena.js',
+    './sharedWebGL2CustomShaders.js',
+    './webgl2Native.js'
+  ]),
+  'packages/engine/web/webgl2/sharedWebGL2CustomShaders.ts': glEdges([
+    '@egret/contracts',
+    '../../rendering/sharedShading2D.js',
+    './sharedWebGL2Shaders.js'
+  ]),
+  'packages/engine/dist/web/webgl2/sharedWebGL2CustomShaders.js': glEdges([
+    '../../rendering/sharedShading2D.js',
+    './sharedWebGL2Shaders.js'
+  ]),
+  'packages/engine/dist/web/webgl2/sharedWebGL2CustomShaders.d.ts': glEdges(['@egret/contracts'])
 };
 const glTargets = new Set(glModuleNames.flatMap(name => ['web/' + name + '.js', 'dist/web/' + name + '.js']));
 const glClosureFiles = new Set(
@@ -389,7 +435,8 @@ for (const file of ['packages/engine/web/webgl2/webgl2Native.ts', 'packages/engi
     (hasGLTiming ? timingCapture : ordinaryCapture) +
     'Object.defineProperty(captured,name,{value:' +
     (typed ? '(...args:unknown[]):unknown=>' : '(...args)=>') +
-    '{gate();const value=call(...args);' +
+    // The gate before a call may go by the state where synchronous code has asked already; the one after asks.
+    '{gate(true);const value=call(...args);' +
     pageWriteObservation +
     'gate();return value;}});}';
   if (

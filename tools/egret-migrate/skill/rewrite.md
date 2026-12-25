@@ -564,18 +564,20 @@ part.on(pointer.events.move, ({ payload }) => {
 | `drawRoundRect` | `roundBox(shape.graphics.beginFill(0xffb84d), 0, 0, 200, 60, 24).endFill()` |
 | `blendMode = 'add'` | `node.sharedMaterial = look({ blend: 'add' })` |
 | Colouring with a `ColorMatrixFilter` | `node.sharedMaterial = look({ tint: 0xff8a5c })` |
-| Grey, or any other matrix | `setEffect(box, { matrix: GRAY })`, with the same 20 numbers as before |
+| Grey, or any other matrix | `setEffect(box, { matrix: GRAY })`, with the same 20 numbers as before. Any number of them costs next to nothing and counts for no effect. Do not compute a grey picture pixel by pixel, nor keep a second set of grey ones |
 | `GlowFilter`, `DropShadowFilter` on a still picture | `await haloed(game, art, { color: 0xff9a3c, blur: 18, strength: 2 })` |
 | The same on what moves inside | `setEffect(box, { halo: { color: 0xff9a3c, blur: 18 } })` |
-| `BlurFilter` | `setEffect(box, { blur: 4 })` |
+| `BlurFilter(4, 4)`, `BlurFilter(16, 0)` | `setEffect(box, { blur: 4 })`, `setEffect(box, { blur: 16, blurY: 0 })` |
 | `filters = null` | `setEffect(box)` |
 | `matrix.append(…)`, `matrix.prepend(…)` | they have changed places: write `prepend` for the old `append`, and `append` for the old `prepend` |
 | `scrollRect`, a rectangle as `mask` | `box.clipRect = { x: 0, y: 0, width: 300, height: 200 }` |
 | A shape as `mask` of a picture | `cutOut(game, { art, width: 90, height: 90, layer: box, draw: g => g.drawCircle(45, 45, 44) })`. The edge it cuts is a stair of pixels: cover it with a ring |
 | A shape as `mask` of a group | `box.mask = shape` |
 | `cacheAsBitmap` | leave it out. For a group that fades as one: `setEffect(box, { alpha: 0.5 })` |
-| `RenderTexture.drawToTexture` | `await game.browser.textureFromCanvas(await photograph(game, box, { width: 200, height: 180 }))`, which may take a second or more in a native export |
-| `CustomFilter` | nothing of the kind: make the effect anew from pictures or a clip, and write it down |
+| `RenderTexture.drawToTexture` | `await game.browser.textureFromCanvas(await photograph(game, box, { width: 200, height: 180 }))`, which may take a second or more in a native export. That is for a picture taken once; for one drawn again and again see the next row |
+| A `RenderTexture` or `BitmapData` that changes again and again: a small map, a drawing, a scratch card | Make one, `const map = await game.browser.createWritableTexture(256, 256)`, and show it as a picture. Then write only what changed: `map.value.write({ x, y, width: 16, height: 16 }, pixels)`, straight RGBA. Do not make a new one each time |
+| A flash, a shine, a dissolve, water, a running outline, which the original made of clips, copies of a picture or counted pixels | A shader: the material of `createShaderMaterial2D` is drawn with the picture, the filter of `createShaderFilter2D` works on a group. The card `custom-shaders` of the engine's guide has thirteen that are ready. No clip in its place, and no pixels counted in every frame |
+| `CustomFilter` | `box.filters = [createSweepFilter()]` from `src/shaders/`, which holds the source as it was, and `advanceSweep(filter, seconds)` in every frame. No still picture and no clip in its place: `review` refuses what does not move. One that is not there: `box.filters = [new CustomFilter(vertex, fragment, { uTime: 0 })]` from `@egret/2d`, both sources copied as they are, and in every frame `filter.uniforms.uTime = seconds` |
 | `TextField`, `BitmapText` in the world | `ui.label({ in: box, text: 'Hello', size: 24 })`, `ui.digits({ in: box, text: 12, font: 'num_dmg_fnt' })` |
 
 ### Time, motion, touch
@@ -695,11 +697,11 @@ The skins and `src/kit` already do what Egret 5 did. Know it all the same, for c
 
 | Limit of Egret 7 in 2D | What happens beyond it | What helps |
 | --- | --- | --- |
-| 32 effects or shapes as masks in a frame, 8 in a native app, and 4 inside each other. What is off the screen counts, what is hidden does not | The picture stands still until a frame fits | One effect for a whole group. `haloed`, `cutOut` and `look` count for nothing |
+| 32 effects or shapes as masks in a frame, 8 in a native app, and 4 inside each other. What is off the screen counts, what is hidden does not | The picture stands still until a frame fits | One effect for a whole group. A `matrix` alone, a shader material, `haloed`, `cutOut` and `look` count for nothing. A `matrix` does count on a node with a shape for a mask or a shader of its own, with something blended or with an effect inside, and when it fades or cuts colours off on anything but one picture |
 | 65,536 triangles in a frame, hidden ones too | The same | Paint a still drawing once with `painted`. Take off the stage what is hidden for long |
-| 64 pages of pictures, or 64 MiB, in a frame | The same | Load many pictures in one `ui.load`: those up to 256 × 256 share pages |
-| Blur 8, glow 16 | It stays at that | Paint it into the picture |
-| A PNG of 8 MiB, 4,096 on an edge or 4,194,304 pixels | It is refused. JPEG and WebP are made smaller | Cut it into parts |
+| 1 GiB of pictures in a frame, 4096 by 4096 in one | The same; a larger one is refused | Use a large atlas whole, there is no need to cut it up. A phone runs short long before 1 GiB: keep on the stage what the scene shows, and see `game.browser.host.getTextureStatus()` |
+| Glow 16 | It stays at that | Paint it into the picture |
+| A PNG of 8 MiB or 4,096 on an edge | It is refused. JPEG and WebP are made smaller | Cut it into parts |
 | A line 1,024 wide | It throws | Fill an area with a hole, as for a curtain with a round hole |
 
 ## 6. Easy to get wrong
@@ -715,6 +717,7 @@ The skins and `src/kit` already do what Egret 5 did. Know it all the same, for c
 - Setting `value`, `isOn` or `selected` in code calls nothing back.
 - Give additive blending through `look`, not through `node.blendMode`. It does not work on a node with an effect.
 - Egret 5 masks first and filters then, Egret 7 the other way round: put the mask on an inner node and the effect on an outer one.
+- **Do not work on pictures as a screen opens.** Going through their pixels in code holds the picture still. Leave colours to a `matrix` or a shader. Large pictures that a screen shows at once: `await game.browser.prepareTextures([ui.pictures.art('map')!])`; shaders of your own: `await prepareShaders2D(game, [material])`; both in the loading screen. Those of `setEffect` are made there already by `prepareEffects(game)`: keep that line in a loading screen of your own.
 - Effects are measured on the stage. For a scaled node pass its `scale`.
 - `touchChildren = false` needs a `hitArea`. An error inside `pointer.observe` is told to the page, as one that nobody caught, and the touch goes on.
 - Words changed in `update` are drawn a frame later. Numbers that roll are `ui.digits`.

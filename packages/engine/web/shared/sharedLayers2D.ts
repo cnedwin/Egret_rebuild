@@ -147,16 +147,20 @@ export function readSharedLayerPlacement2D<Revision>(
 
 /**
  * Whether a frame may be baked into a layer: transparent clear, whole pixel sides, and only rectangles and images
- * drawn source-over without effects; `budget` when its target would pass the side or byte limits.
+ * drawn source-over without effects, nor custom shaders that read the time or the place on the screen; `budget` when
+ * its target would pass the side or byte limits; `reading` when the source of a custom shader was still being read as the
+ * frame was captured, for the layer would keep the picture without it.
  */
 export function sharedLayerBakeRefusal2D(
   frame: SharedRenderFrame2D,
   residentBytes: number
-): 'invalid' | 'budget' | undefined {
+): 'invalid' | 'budget' | 'reading' | undefined {
   if (
     frame.clearAlpha !== 0 ||
     !Number.isInteger(frame.width) ||
     !Number.isInteger(frame.height) ||
+    // A layer is kept while time goes on, and is shown at another place of the screen.
+    frame.shaders?.some(shader => shader.usesTime || shader.usesScreen) === true ||
     frame.commands.some(command =>
       command.kind === 'barrier'
         ? command.effect !== undefined
@@ -170,5 +174,34 @@ export function sharedLayerBakeRefusal2D(
     residentBytes + frame.width * frame.height * 4 > MAX_LAYER_BYTES
   )
     return 'budget';
+  if (frame.shadersReading === true) return 'reading';
   return undefined;
+}
+
+/** What `writeWithAllShaders` asks of a Host. `write` draws before it returns; its promise waits for the device. */
+interface SharedLayerShaderPort2D {
+  write(): Promise<void>;
+  /** Draws made so far without a shader that waits to be tried. */
+  heldBack(): number;
+  wait(): Promise<void>;
+  notReady(): unknown;
+}
+/** How often a layer waits for shaders that frames of the stage are trying: half a second. */
+const LAYER_SHADER_WAITS = 30;
+/**
+ * Draws the picture of a layer until every custom shader of it is in it. After a loss that one of several shaders may
+ * have caused, a frame is drawn with one of them at a time and without the others. The stage is drawn again soon; a
+ * layer would keep the picture without them.
+ */
+export async function writeWithAllShaders(port: SharedLayerShaderPort2D): Promise<void> {
+  for (let waits = 0, least = Infinity; ; ) {
+    const before = port.heldBack(),
+      written = port.write(),
+      held = port.heldBack() - before;
+    await written;
+    if (held === 0) return;
+    if (held < least) least = held;
+    else if (++waits > LAYER_SHADER_WAITS) throw port.notReady();
+    else await port.wait();
+  }
 }

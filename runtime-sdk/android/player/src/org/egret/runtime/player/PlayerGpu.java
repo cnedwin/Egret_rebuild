@@ -20,6 +20,15 @@ final class PlayerGpu {
     }
     private static native int projectTintVersionNative();
     static int projectTintVersion(){try{return projectTintVersionNative();}catch(UnsatisfiedLinkError ignored){return 0;}}
+    private static native int projectShaderVersionNative();
+    static int projectShaderVersion(){try{return projectShaderVersionNative();}catch(UnsatisfiedLinkError old){return 0;}}
+    static native long createShaders();
+    static native void destroyShaders(long shaders);
+    static native boolean registerShader(long shaders,int number,byte[] description);
+    static native int shaderState(long shaders,int number,int blend);
+    static native byte[] shaderLog(long shaders,int number);
+    static native void releaseShader(long shaders,int number);
+    static native int buildShaders(long renderer,long shaders,boolean builds);
     private static native int projectSrgbBlendVersionNative();
     static int projectSrgbBlendVersion(){try{return projectSrgbBlendVersionNative();}catch(UnsatisfiedLinkError old){return 0;}}
     private static native int projectLayerVersionNative();

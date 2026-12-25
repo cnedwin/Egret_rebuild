@@ -2,15 +2,23 @@
 /**
  * The pictures a frame draws, on pages the engine holds. A page never changes once it is made: the pictures that are
  * new in a frame are laid out together on pages of their own, and pages that few live pictures are left on are joined.
- * One frame may read 64 pages and 64 MiB; the planner keeps below both.
+ * How much one frame may read is a matter of the engine: see `roomOf`. The planner keeps below it.
  */
 const EDGE = 2048;
-const FRAME_PAGES = 56;
-const FRAME_BYTES = 56 * 1024 * 1024;
-/** Past this, pages that are almost full are joined as well: the engine draws no frame that reads more. */
-const LAST_BYTES = 62 * 1024 * 1024;
-/** What the pages of one frame may take in the engine. */
-export const MOST_BYTES = 64 * 1024 * 1024;
+const MIB = 1024 * 1024;
+/** Few pages make few draw calls: small pages are joined from the first number on, and all are looked through from the second. */
+const FEW_PAGES = 14,
+  MANY_PAGES = 28;
+/**
+ * What one frame may read: `relief` for its pictures alone, from which on the classic renderer draws the largest, `pages`
+ * for its pages, `last`, past which pages that are almost full are joined as well, and `most`, over which the engine
+ * draws no frame.
+ */
+const BEFORE_750 = { relief: 48 * MIB, pages: 56 * MIB, last: 62 * MIB, most: 64 * MIB, count: MANY_PAGES };
+/** Since 7.5.0 a frame may read what the device holds. Only 1 GiB is refused, as no game means that. */
+const SINCE_750 = { relief: 768 * MIB, pages: 896 * MIB, last: 992 * MIB, most: 1024 * MIB, count: Infinity };
+/** The engines that take pictures of 4096 by 4096 are those without a limit of 64 MiB and 64 pages to a frame. */
+export const roomOf = sdk => ((sdk?.IMAGE_LIMITS_2D?.maxSourcePixels ?? 0) > 4194304 ? SINCE_750 : BEFORE_750);
 /** Where a frame would take more, pages with less than this part in use are laid out anew. */
 const WELL_FILLED = 0.97;
 const HELD_BYTES = 128 * 1024 * 1024;
@@ -107,9 +115,9 @@ function fill(boxes, width, edge) {
 
 /**
  * `paint(page, pictures)` returns the straight RGBA bytes of a page; `lease(width, height, bytes)` gives them to the
- * engine; `copy(lease)` reads a page back when its pictures move to another one.
+ * engine; `copy(lease)` reads a page back when its pictures move to another one. `room()` is what a frame may read.
  */
-export function createPages({ paint, lease, copy, onTrouble }) {
+export function createPages({ paint, lease, copy, onTrouble, room = () => BEFORE_750 }) {
   /** What a picture takes of a page: one pixel more on each side, unless it is the whole of its page. */
   const sizeOf = ({ width, height, apart }) => (apart ? { w: width, h: height } : { w: width + 2, h: height + 2 });
   const pages = new Set();
@@ -190,7 +198,8 @@ export function createPages({ paint, lease, copy, onTrouble }) {
       for (const picture of pictures)
         if (picture.page === undefined) freshBytes += (picture.width + 2) * (picture.height + 2) * 4;
       const moved = new Set();
-      if (read.size > FRAME_PAGES / 2 || bytes + freshBytes > FRAME_BYTES) {
+      const { pages: wanted, last, most: limit, count: many } = room();
+      if (read.size > MANY_PAGES || bytes + freshBytes > wanted) {
         // The emptiest pages first: what the frame reads of them moves to the new page.
         const order = [...read].sort((a, b) => a[1] / (a[0].width * a[0].height) - b[1] / (b[0].width * b[0].height));
         let count = read.size,
@@ -198,8 +207,8 @@ export function createPages({ paint, lease, copy, onTrouble }) {
         for (const [page, live] of order) {
           if (page.apart) continue;
           const small = page.width * page.height <= 512 * 512;
-          if (!(total > FRAME_BYTES || (count > FRAME_PAGES / 4 && small) || count > FRAME_PAGES / 2)) break;
-          if (live / (page.width * page.height) > 0.85 && !small && total <= LAST_BYTES) continue;
+          if (!(total > wanted || (count > FEW_PAGES && small) || count > many)) break;
+          if (live / (page.width * page.height) > 0.85 && !small && total <= last) continue;
           moved.add(page);
           count--;
           total += live * 4 - page.width * page.height * 4;
@@ -215,7 +224,7 @@ export function createPages({ paint, lease, copy, onTrouble }) {
         return sum;
       };
       const most = taken(moved, sheets);
-      if (most > MOST_BYTES) {
+      if (most > limit) {
         // The engine would not draw this frame. All that is not well filled is laid out anew, what passes among the rest.
         for (const [page, live] of read)
           if (!page.apart && live < WELL_FILLED * page.width * page.height) moved.add(page);
@@ -287,7 +296,7 @@ export function createPages({ paint, lease, copy, onTrouble }) {
       for (const page of [...pages]) drop(page);
     },
     /** Whether pictures that have their places take more pages than the engine draws in one frame. */
-    crowded: pictures => reading(pictures).bytes > MOST_BYTES,
+    crowded: pictures => reading(pictures).bytes > room().most,
     /** How many pixels were painted so far. */
     get painted() {
       return painted;

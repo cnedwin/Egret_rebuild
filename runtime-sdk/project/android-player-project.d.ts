@@ -153,6 +153,13 @@ declare module '@egret/android-player-project' {
     projectClipVersion?(): number;
     /** Independent actual EGR8 rendering capability. 2 also draws the erasers of an effect group. */
     projectTintVersion?(): number;
+    /** Custom 2D shaders, of which the player builds the functions in the language that it names. */
+    projectShaderVersion?(): number;
+    shader2dLanguage?(): string;
+    shader2d?(number: number, description: string): boolean;
+    shader2dState?(number: number, blend: number): number;
+    shader2dLog?(number: number): string;
+    releaseShader2d?(number: number): void;
     /** Replies are retrieved once by request ID. */
     hostStart?(id: number, action: string, json: string): boolean;
     hostCancel?(id: number): void;

@@ -138,6 +138,11 @@ test('CC03 each kind of leak between entries is named', () => {
     separationFaults('@egret/engine/play', [...plain, engine('dist/web/play.js')], { draws: false }),
     []
   );
+  assert.deepEqual(
+    separationFaults('@egret/engine/shader2d', [...plain, engine('dist/web/shader2d.js')], { draws: false }),
+    []
+  );
+  assert.match(one('@egret/engine', engine('dist/web/shader2d.js')), /loads the web module/);
   assert.match(one('@egret/engine/playback', engine('dist/web/play.js')), /loads the web module dist\/web\/play\.js/);
   assert.match(one('@egret/engine/layout', engine('dist/rendering/world3d/index.js')), /loads the 3D module/);
   assert.match(one('@egret/engine/webgl2', engine('dist/rendering/world3d/index.js'), true), /loads the 3D module/);

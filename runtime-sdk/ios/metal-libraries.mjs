@@ -16,11 +16,32 @@ function insert(world, slot, text) {
   return parts[0] + text + parts[1];
 }
 
+/**
+ * The source of a custom 2D shader, byte for byte as MetalShaders2D.m makes it. `description` is what a scene registers
+ * with its player: see `project/portable-shaders.mjs`.
+ */
+export function shaderSource2D(template, description) {
+  const {drawing, alpha, appliesTint, usesLocal, textures = [], fragment, vertex} = description ?? {};
+  if (!['direct', 'offscreen'].includes(drawing) || !['straight', 'premultiplied'].includes(alpha) || typeof fragment !== 'string'
+      || (vertex !== undefined && (typeof vertex !== 'string' || usesLocal !== true)) || !Array.isArray(textures) || textures.length > 4
+      || Buffer.byteLength(JSON.stringify(description)) > 256*1024) {
+    throw Error('Invalid custom 2D shader in the nativeMetal plan');
+  }
+  const parts = template.split('/* EGRET_SHADER_2D_FUNCTIONS */');
+  if (parts.length !== 2) throw Error('Missing or ambiguous Metal template slot for custom 2D shaders');
+  const bits = (key, value) => textures.reduce((all, texture, i) => all | (texture?.[key] === value ? 1 << i : 0), 0);
+  const defines = {HEAD:usesLocal === true ? '2u' : '0u', PREMULTIPLIED:+(alpha === 'premultiplied'), TINTS:+(appliesTint === true),
+    MOVES:+(vertex !== undefined), FILTERS:+(drawing === 'offscreen'), DATA:bits('kind', 'data') + 'u', REPEAT:bits('wrap', 'repeat') + 'u',
+    SMOOTH:bits('filter', 'linear') + 'u'};
+  return Object.entries(defines).map(([key, value]) => `#define S2D_${key} ${value}\n`).join('') + parts[0] + fragment + '\n'
+    + (vertex ?? '') + '\n' + parts[1];
+}
+
 // Match the exact bytes assembled by MetalWorld, including the per-stage terminator.
 // Only the hash of the complete source selects a specialized library, never a local program id.
-export function metalSources(quad, world, plan = {}) {
+export function metalSources(quad, world, plan = {}, shader2d = '') {
   if (!plan || typeof plan !== 'object' || Array.isArray(plan)
-      || Object.keys(plan).some(key => !['materials', 'post'].includes(key))) {
+      || Object.keys(plan).some(key => !['materials', 'post', 'shaders2D'].includes(key))) {
     throw Error('Invalid nativeMetal plan');
   }
   const sources = new Map([['Quad', quad], ['World', world]]);
@@ -43,6 +64,10 @@ export function metalSources(quad, world, plan = {}) {
     const post = validateMetalStage(plan.post, 'customPost');
     add('#define EGRET_METAL_POST_HOOK 1\n' + insert(world, 'POST', post));
   }
+  if (plan.shaders2D !== undefined) {
+    if (!Array.isArray(plan.shaders2D) || plan.shaders2D.length > 512) throw Error('Invalid custom 2D shaders in the nativeMetal plan');
+    for (const description of plan.shaders2D) add(shaderSource2D(shader2d, description));
+  }
   return sources;
 }
 
@@ -57,7 +82,7 @@ export function compileLibraries(sdk, scene, output) {
     return text;
   }
   const plan = existsSync(path.join(owner, 'metal-plan.json')) ? JSON.parse(read('metal-plan.json')) : {};
-  const sources = metalSources(read('Quad.metal.txt'), read('World.metal.txt'), plan);
+  const sources = metalSources(read('Quad.metal.txt'), read('World.metal.txt'), plan, plan.shaders2D === undefined ? '' : read('Shader2D.metal.txt'));
   mkdirSync(output, {recursive:true});
   const dir = mkdtempSync(path.join(realpathSync(output), 'metal-'));
   const hashes = {};

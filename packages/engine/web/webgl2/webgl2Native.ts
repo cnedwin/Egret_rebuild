@@ -154,10 +154,16 @@ export class GLNativeSession {
   public cleanupFailure: { readonly cause: unknown } | undefined;
   public recordOwners: GLNativeOwner[] | undefined;
   public timingSerial: number | null = null;
+  /** How many native objects this session made, fences aside. A frame that adds none can use only what was proven. */
+  public created = 0;
+  /** Runs before a deletion asks for errors, which would be taken for its own. */
+  public beforeCleanup: (() => void) | undefined;
   /** Working targets hold codes (RGBA8, mixed as a 2D canvas mixes) rather than light (SRGB8_ALPHA8). */
   public codedTargets = false;
   /** Page textures hold SRGB8_ALPHA8 for hardware sRGB decode and TMU filtering instead of RGBA8 integer fetches. */
   public hardwarePages = false;
+  /** The context has KHR_parallel_shader_compile, found when its first programs were made. */
+  public parallelPrograms = false;
   private readonly calls = new Map<string, (...args: unknown[]) => unknown>();
   /** The context's getExtension once it is read: null when the context has none. */
   private lookup: ((name: string) => unknown) | null | undefined;
@@ -165,7 +171,8 @@ export class GLNativeSession {
   private readonly qualifiedDepthTargets = new WeakMap<WebGLTexture, WeakSet<WebGLRenderbuffer>>();
   public constructor(
     public readonly context: WebGL2RenderingContext,
-    private readonly gate: () => void,
+    /** Throws unless this context is the Host's and is there; `before` a captured call of this session. */
+    private readonly gate: (before?: boolean) => void,
     private readonly diagnostics?: GLNativeResourceDiagnostics,
     private readonly timing?: (phase: SharedWebGL2TimingPhase, started: number, serial: number | null) => void
   ) {
@@ -196,7 +203,7 @@ export class GLNativeSession {
           : raw;
       Object.defineProperty(captured, name, {
         value: (...args: unknown[]): unknown => {
-          gate();
+          gate(true);
           const value = call(...args);
           // Observe the real page write before the existing post-call gate can throw.
           if (texel && this.diagnostics) {
@@ -399,8 +406,10 @@ export class GLNativeSession {
       this.observeResource(owner);
       throw cause;
     }
-    if (value !== null && typeof value === 'object') owner.value = value;
-    else {
+    if (value !== null && typeof value === 'object') {
+      owner.value = value;
+      if (kind !== 'Sync') this.created++;
+    } else {
       owner.outcome = 'deleted';
       this.owners.delete(owner);
       throw new Error('WebGL2 allocation returned null: ' + kind);
@@ -413,7 +422,8 @@ export class GLNativeSession {
     this.gate();
     return owner;
   }
-  public cleanup(owner: GLNativeOwner): boolean {
+  /** With `ask` false no error query follows the deletion; the next query of the context finds what it raised. */
+  public cleanup(owner: GLNativeOwner, ask = true): boolean {
     if (owner.outcome !== 'owned') return owner.outcome !== 'unknown';
     if (!owner.value) {
       owner.outcome = 'deleted';
@@ -421,6 +431,7 @@ export class GLNativeSession {
       this.owners.delete(owner);
       return true;
     }
+    if (ask && !this.invalidated) this.beforeCleanup?.();
     if (this.invalidated) {
       owner.outcome = 'context-invalidated';
       this.observeResource(owner);
@@ -433,8 +444,10 @@ export class GLNativeSession {
       this.calls.get('delete' + owner.kind)!(owner.value);
       const lost = this.calls.get('isContextLost')!();
       const query = this.calls.get('getError')!;
-      let error: unknown;
-      if (this.timing && owner.kind === 'Sync') {
+      let error: unknown = 0;
+      if (!ask) {
+        // Left to the next query.
+      } else if (this.timing && owner.kind === 'Sync') {
         const start = this.startTiming();
         try {
           error = query();
@@ -454,6 +467,37 @@ export class GLNativeSession {
     if (owner.outcome !== 'unknown') this.owners.delete(owner);
     else this.cleanupFailure ??= { cause: owner.cleanupCause };
     return owner.outcome !== 'unknown';
+  }
+  /** Deletes objects with one question for errors after all of them. An error leaves the outcome of each unknown. */
+  public cleanupTogether(owners: readonly GLNativeOwner[]): boolean {
+    const [last, ...others] = owners.filter(({ outcome, value }) => outcome === 'owned' && value);
+    if (last === undefined || others.length === 0 || this.invalidated) {
+      let safe = true;
+      for (const owner of owners) if (!this.cleanup(owner)) safe = false;
+      return safe;
+    }
+    this.beforeCleanup?.();
+    // It may have found the context gone, and its objects with it.
+    if (this.invalidated) return this.cleanup(last);
+    for (const owner of others) {
+      owner.outcome = 'unknown';
+      try {
+        this.calls.get('delete' + owner.kind)!(owner.value);
+      } catch (cause) {
+        owner.cleanupCause = cause;
+      }
+    }
+    this.cleanup(last);
+    for (const owner of others) {
+      if (owner.cleanupCause === undefined) {
+        owner.outcome = last.outcome;
+        owner.cleanupCause = last.cleanupCause;
+      }
+      this.observeResource(owner);
+      if (owner.outcome !== 'unknown') this.owners.delete(owner);
+      else this.cleanupFailure ??= { cause: owner.cleanupCause };
+    }
+    return others.every(({ outcome }) => outcome !== 'unknown') && last.outcome !== 'unknown';
   }
   public lose(): void {
     this.invalidated = true;
@@ -481,11 +525,42 @@ export class GLNativeSession {
   }
   public check(): void {
     const value = this.gl.getError();
-    if (value !== 0)
-      throw glFailure(
-        value === 1285 ? 'WEBGL2_OUT_OF_MEMORY' : value === 37442 ? 'WEBGL2_CONTEXT_LOST' : 'WEBGL2_VALIDATION',
-        value
-      );
+    if (value === 0) return;
+    // A texture there was no memory for refuses the writes and draws that follow, so a second error may stand beside
+    // the first. Both are taken: one left behind would be found at the next deletion, which it says nothing of.
+    const short = value !== 37442 && this.takeErrors(value);
+    throw glFailure(
+      short ? 'WEBGL2_OUT_OF_MEMORY' : value === 37442 ? 'WEBGL2_CONTEXT_LOST' : 'WEBGL2_VALIDATION',
+      short ? 1285 : value
+    );
+  }
+  /** Takes the errors that wait after `first`, one of each kind; whether out of memory is among them. */
+  private takeErrors(first: number): boolean {
+    let short = false;
+    for (let value = first, asked = 0; value !== 0 && value !== 37442 && asked < 8; asked++) {
+      if (value === 1285) short = true;
+      value = this.gl.getError();
+    }
+    return short;
+  }
+  /** Whether there was room for everything allocated since the errors were last asked for. */
+  public hasRoom(): boolean {
+    try {
+      this.check();
+      return true;
+    } catch (cause) {
+      if (isGLFailure(cause) && cause.code === 'WEBGL2_OUT_OF_MEMORY') return false;
+      throw cause;
+    }
+  }
+  /** Whether a frame failed for want of memory, which it may not say itself: a target without storage is incomplete. */
+  public isOutOfMemory(cause: unknown): boolean {
+    if (isGLFailure(cause)) return cause.code === 'WEBGL2_OUT_OF_MEMORY';
+    try {
+      return !this.hasRoom();
+    } catch {
+      return false;
+    }
   }
   public program(vertex: string, fragment: string): WebGLProgram {
     return this.finishProgram(this.submitProgram(vertex, fragment, true));
@@ -550,6 +625,7 @@ export class GLNativeSession {
     const completion = extension?.COMPLETION_STATUS_KHR;
     this.gate();
     // COMPLETION_STATUS_KHR is 0x91B1 by the extension's specification; anything else is not that extension.
+    this.parallelPrograms = completion === 0x91b1;
     return completion === 0x91b1 ? this.prepareTogether(sources, completion, wait) : undefined;
   }
   private async prepareTogether(
@@ -646,7 +722,7 @@ export class GLNativeSession {
     if (!qualified) this.qualifiedDepthTargets.set(color, (qualified = new WeakSet()));
     qualified.add(depth);
   }
-  public attachment(working: boolean): void {
+  public attachment(working: boolean, ask = true): void {
     const gl = this.gl,
       attachment = working ? gl.COLOR_ATTACHMENT0 : gl.BACK;
     const start = this.recordOwners ? this.startTiming() : undefined;
@@ -666,7 +742,7 @@ export class GLNativeSession {
     } finally {
       this.finishTiming(working ? 'working-framebuffer-validation' : 'default-framebuffer-validation', start);
     }
-    this.check();
+    if (ask) this.check();
   }
   public reset(width: number, height: number): void {
     const gl = this.gl;
@@ -710,17 +786,20 @@ export class GLNativeSession {
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
   }
-  /** Allocates a texture and sets how it is sampled. A page of a compressed `format` takes that of its blocks. */
+  /**
+   * Allocates a texture and sets how it is sampled. A page of a compressed `format` takes that of its blocks, and one
+   * of `data` holds its bytes as they are, which nothing decodes.
+   */
   public texture(
     owner: GLNativeOwner,
     width: number,
     height: number,
-    working: boolean,
+    working: boolean | 'data',
     levels = 1,
     format?: GLPageFormat
   ): void {
     const gl = this.gl;
-    const srgb = working ? !this.codedTargets : this.hardwarePages;
+    const srgb = working === 'data' ? false : working ? !this.codedTargets : this.hardwarePages;
     gl.bindTexture(gl.TEXTURE_2D, owner.value as WebGLTexture);
     gl.texStorage2D(
       gl.TEXTURE_2D,

@@ -1,6 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { CompressedImageFormat2D, SharedRenderFrame2D, SharedRenderHostAdapter } from '@egret/contracts';
-import type { SharedDeviceSessionStatus, SharedHostResourceStatus } from '../shared/sharedDeviceSession.js';
+import type {
+  CompressedImageData2D,
+  CompressedImageFormat2D,
+  ImageData2D,
+  SharedRenderFrame2D,
+  SharedRenderHostAdapter
+} from '@egret/contracts';
+import type { SharedImagePreparation } from '../shared/pagePreparation2D.js';
+import type {
+  SharedDeviceSessionStatus,
+  SharedHostResourceStatus,
+  SharedTextureStatus
+} from '../shared/sharedDeviceSession.js';
 import type { SharedFrameUpload, SharedFrameUploadOptions } from '../shared/sharedFrameUpload.js';
 
 /** Cache decisions, freshly packed vertex rows and planned 2D batches for one frame. */
@@ -55,6 +66,8 @@ export type WebGL2HostErrorCode =
   | 'WEBGL2_RENDER_FAILED'
   | 'WEBGL2_VALIDATION'
   | 'WEBGL2_OUT_OF_MEMORY'
+  | 'WEBGL2_IMAGE_UNREADABLE'
+  | 'FRAME_SHADER_BUDGET'
   | 'WEBGL2_CONTEXT_LOST'
   | 'WEBGL2_CONTEXT_RESTORING'
   | 'WEBGL2_RESTORE_FAILED'
@@ -140,7 +153,10 @@ export interface SharedWebGL2HostStatus {
 /** A layer drawn once and kept on the GPU: update it, or dispose of it. */
 export interface SharedWebGL2Layer2D {
   readonly state: 'empty' | 'ready' | 'stale' | 'disposed';
-  /** Bake a transparent Engine capture. The current revision remains usable until the replacement completes. */
+  /**
+   * Bake a transparent Engine capture. The current revision remains usable until the replacement completes, and stays
+   * when the bake fails, as it does with `WEBGL2_OUT_OF_MEMORY` when the device has no room for one of its pictures.
+   */
   update(frame: SharedRenderFrame2D): Promise<void>;
   dispose(): void;
 }
@@ -226,6 +242,22 @@ export interface SharedWebGL2Host extends SharedRenderHostAdapter {
    * empty while the host is not active, and after it closes.
    */
   readonly compressedPageFormats?: readonly CompressedImageFormat2D[];
+  /**
+   * Uploads images before a frame draws them, a few milliseconds at a time between frames. Resolves with `true` once
+   * all are on the device, and with `false` when some are not, for want of room or because the host ended: those are
+   * uploaded by the frame that draws them. `mipmaps` prepares their smaller copies too, for a material that samples
+   * them. With `ahead` nobody waits: they are uploaded when there is idle time and room to spare.
+   */
+  prepareSharedImages?(
+    images: readonly (ImageData2D | CompressedImageData2D)[],
+    options?: SharedImagePreparation
+  ): Promise<boolean>;
+  /**
+   * Lets the picture on the screen stay for up to `waitMs` when one frame brings more than 64 MiB of new images: such
+   * a frame is refused with `WEBGL2_BACKPRESSURE`, some of its images are uploaded, and the caller asks for the frame
+   * again at the next beat. Zero, as at the start, draws each frame at once. A frame to be read back is never held.
+   */
+  holdLargeFrames?(waitMs: number): void;
   start(): Promise<void>;
   stop(): void;
   close(): Promise<void>;
@@ -234,6 +266,8 @@ export interface SharedWebGL2Host extends SharedRenderHostAdapter {
   requestReadback(): Promise<SharedWebGL2Readback>;
   getStatus(): WebGL2HostStatus;
   getSharedStatus(): SharedWebGL2HostStatus;
+  /** Where the memory of 2D images is, and how the device's part of it is kept. */
+  getTextureStatus?(): SharedTextureStatus;
   /** Draw calls of the last frame drawn: its batches, a pass for each effect, kept layers and the copy to the canvas. */
   getFrameDrawCalls(): number;
   /** Enable shared 2D preparation counts. Read the last completed ordinary batch plan, if any. */

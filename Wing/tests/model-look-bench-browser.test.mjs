@@ -791,7 +791,8 @@ test('the bench counts excess losses and checks the file when the exporter repor
   // An engine that tells each thing a file lacks, as those after 7.3.2 do.
   const engineDir = path.join(dir, '.engine');
   const text = fs.readFileSync(path.join(wingDir, 'vendor', 'egret3d', 'egret3d.mjs'), 'utf8');
-  const [, own] = /(\w+) as exportGlb3D\b/.exec(text);
+  // The minifier also gives out names with a dollar sign.
+  const [, own] = /([\w$]+) as exportGlb3D\b/.exec(text);
   fs.mkdirSync(path.join(engineDir, 'egret3d'), { recursive: true });
   fs.writeFileSync(
     path.join(engineDir, 'egret3d', 'egret3d.mjs'),

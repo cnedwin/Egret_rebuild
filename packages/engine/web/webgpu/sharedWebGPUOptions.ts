@@ -1,10 +1,15 @@
+import { SHARED_PAGE_LIMITS_2D } from '../shared/sharedPageResidency2D.js';
 import type { WebGPUHostDiagnostic, WebGPUHostOptions } from './WebGPUHost.js';
 
-/** Each may only lower the profile's own bound: 4,096 regions and 64 MiB of pages in a frame, 128 MiB of ready pages. */
+/**
+ * What a frame may name and what is kept between frames. At most 4,096 regions, 1 GiB of pages in a frame and 4 GiB of
+ * ready pages. Without `maxFramePageBytes` the 1 GiB holds; without `maxReadyPageBytes` the Host decides: it keeps
+ * what the last frames drew from and, of the rest, as much as its budget holds.
+ */
 export interface SharedPageLimits2D {
   readonly maxFrameRegions: number;
-  readonly maxFramePageBytes: number;
-  readonly maxReadyPageBytes: number;
+  readonly maxFramePageBytes: number | undefined;
+  readonly maxReadyPageBytes: number | undefined;
 }
 /** A shared WebGPU host's own options: its geometry limits, effects, output alpha, blend space, recovery and kept layers. */
 export interface SharedWebGPUHostOptions extends WebGPUHostOptions, Partial<SharedPageLimits2D> {
@@ -59,10 +64,9 @@ const DEFAULTS: BaseConfiguration = Object.freeze({
   maxPendingGeometryBytes: 33554432,
   maxTupleComparisons: 4194304
 });
-const PAGE_LIMITS: SharedPageLimits2D = Object.freeze({
+const PAGE_LIMITS = Object.freeze({
   maxFrameRegions: 4096,
-  maxFramePageBytes: 67108864,
-  maxReadyPageBytes: 134217728
+  ...SHARED_PAGE_LIMITS_2D
 });
 const PAGE_KEYS = ['maxFrameRegions', 'maxFramePageBytes', 'maxReadyPageBytes'] as const;
 const KEYS = [
@@ -152,9 +156,14 @@ export function admitSharedWebGPUOptions(input: SharedWebGPUHostOptions): {
   const outputAlpha = captured.outputAlpha === undefined ? 'premultiplied' : captured.outputAlpha;
   if (outputAlpha !== 'premultiplied' && outputAlpha !== 'opaque') throw new TypeError('outputAlpha');
   // Judged last, so their arrival changes no earlier refusal.
-  const pages = {} as { -readonly [K in keyof SharedPageLimits2D]: number };
+  const pages: { -readonly [K in keyof SharedPageLimits2D]: SharedPageLimits2D[K] } = {
+    maxFrameRegions: PAGE_LIMITS.maxFrameRegions,
+    maxFramePageBytes: undefined,
+    maxReadyPageBytes: undefined
+  };
   for (const key of PAGE_KEYS) {
-    const value = captured[key] === undefined ? PAGE_LIMITS[key] : captured[key];
+    const value = captured[key];
+    if (value === undefined) continue;
     if (typeof value !== 'number' || !Number.isSafeInteger(value)) throw new TypeError(key);
     if (value <= 0 || value > PAGE_LIMITS[key]) throw new RangeError(key);
     pages[key] = value;

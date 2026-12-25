@@ -59,7 +59,7 @@ game.loop.start();
 
 **各种 PNG。** `game.loadTexture(url)` 和 [Play](play.md) 的 `game.image(url)` 能显示任何完好的 PNG：带调色板的、灰度的或彩色的、指定了一种透明色的、每通道 1 到 16 位的、隔行的，以及带色彩配置、文字、内容凭证（`caBX`）或其他块的。颜色与同一浏览器里 `<img>` 显示的相同，因此白鹭 5 游戏的美术保持原样。动图 PNG 只显示第一帧。加载图片不会验证内容凭证。
 
-不带这些块的 8 位 RGB 和 RGBA 走[严格 PNG 解码](浏览器PNG纹理Provider契约.md)，校验和由浏览器核对；其余的由浏览器解码。过大的 PNG 在解码之前就以 `WEB_PNG_INPUT_LIMIT` 拒绝：文件超过 8 MiB 或 1,024 个块，或者文件头写明的图片任一边超过 4,096 像素、总数超过 4,194,304 像素。损坏的 PNG 也会拒绝：文件截断、结尾之后还有内容、缺少 `IHDR`、`IDAT` 或 `IEND`、校验和不对，以 `WEB_PNG_STRUCTURE_INVALID` 拒绝；由浏览器发现损坏时，以 `WEB_PNG_DECODE_FAILED` 拒绝。资源清单和直接调用的严格 provider 仍然只读 8 位 RGB 和 RGBA。
+不带这些块的 8 位 RGB 和 RGBA 走[严格 PNG 解码](浏览器PNG纹理Provider契约.md)，校验和由浏览器核对；其余的由浏览器解码。过大的 PNG 在解码之前就以 `WEB_PNG_INPUT_LIMIT` 拒绝：文件超过 8 MiB 或 1,024 个块，或者文件头写明的图片任一边超过 4,096 像素。损坏的 PNG 也会拒绝：文件截断、结尾之后还有内容、缺少 `IHDR`、`IDAT` 或 `IEND`、校验和不对，以 `WEB_PNG_STRUCTURE_INVALID` 拒绝；由浏览器发现损坏时，以 `WEB_PNG_DECODE_FAILED` 拒绝。资源清单和直接调用的严格 provider 仍然只读 8 位 RGB 和 RGBA。
 
 2026-12-23，在 Mac 上的无头 Edge 159 中，游戏加载了白鹭 5 游戏的 13,707 张不同的 PNG，其中 12,526 张属于以前会被拒绝的种类。对照的是白鹭 5 做出的纹理，即把 `<img>` 预乘透明度后交给 WebGL：13,677 张完全相同；30 张带色彩配置或 gamma 的图，有些半透明像素相差 255 分之 1。`examples/play/verify-png-kinds.mjs` 用 22 种图在 WebGL2 和 WebGPU 上重复这一对照，并比较屏幕上的画面。没有在 Safari、Firefox 和手机上运行。
 
@@ -67,11 +67,11 @@ game.loop.start();
 
 `tests/web/browser-game.test.mjs` 中的队列回归通过公开 BrowserGame API 暂时扣住真实回环 HTTP 响应：第五、第六次请求只有在前面的占用释放后进入，等待上限明确，释放游戏时尚未进入的请求不会发出。该受控宿主验证准入和生命周期，不证明原生解码像素或浏览器性能基线。
 
-**代码画出的贴图。** `await game.textureFromCanvas(canvas)` 给出画布此刻内容的纹理租约——开局画好的粒子光点、木屑、位图字体页都可以；`await game.textureFromPixels(width, height, pixels)` 给出 RGBA 字节的纹理租约，行从上到下，alpha 未预乘，与 `ImageData` 相同。每次调用都是一张独立的纹理，租约属于 `game.scope`，租约结束时纹理随之结束；之后的纹理沿用已结束纹理的资源 ID，因此 Engine 保留的 ID 不会多于同时存在的纹理。WebGL 画的画布会先复制到一张 2D 画布上再读。单边最多 4,096 像素，总数最多 4,194,304；更大的图请用 [`@egret/engine/web/kit` 的 `textureFromCanvas`](browser-images.md)，它会等比缩小，给出的是纹理本身而不是租约。
+**代码画出的贴图。** `await game.textureFromCanvas(canvas)` 给出画布此刻内容的纹理租约——开局画好的粒子光点、木屑、位图字体页都可以；`await game.textureFromPixels(width, height, pixels)` 给出 RGBA 字节的纹理租约，行从上到下，alpha 未预乘，与 `ImageData` 相同。每次调用都是一张独立的纹理，租约属于 `game.scope`，租约结束时纹理随之结束；之后的纹理沿用已结束纹理的资源 ID，因此 Engine 保留的 ID 不会多于同时存在的纹理。WebGL 画的画布会先复制到一张 2D 画布上再读。单边最多 4,096 像素；更大的图请用 [`@egret/engine/web/kit` 的 `textureFromCanvas`](browser-images.md)，它会等比缩小，给出的是纹理本身而不是租约。
 
 **文本。** `const label = await game.createLabel({ text: '金币 0', fontSize: 14, color: 0xf0c030, locale: 'zh' })` 创建一行文本；把 `label.display` 加到舞台上并定位，之后文字变化时设置 `label.text`。新文字准备好后才画出来，在此之前保留旧文字；`await label.ready` 可以等它完成。可以同时创建或修改任意多个 label：它们每次画两个，其余排队；正在绘制时文字又变了的 label，接着画最新的文字。`ready` 之后，`label.display.width` 和 `.height` 就是文字的大小，所以 `label.display.x = centre - label.display.width / 2` 可以让它居中。字体用页面自己的：系统字体族，或页面已加载的字体。label 默认属于 `game.scope`，`scope` 可以指定别的：在 UI 叶子内容的 `prepare` 里写 `game.createLabel({ text: '声音', scope: context.scope })`，得到的 label 就能放进这个叶子，并随那个 scope 一起结束。第一个 label 会加载页面的文本光栅化器，所以 import map 需要 `@egret/engine/text`、`@egret/engine/web/text` 和 `@egret/runtime/text`。
 
-**很多短标签。** `createLabel` 的每个 label 都是一张独立纹理，显示期间还占着文本缓存里的一个位置。缓存最多容纳 64 段不同的文字、128 个 label 和 16 MiB 的文字图片（每像素四字节），而一帧最多从 64 张不同的图片里取图。五十个字签再加一个场景，就会超出这些上限。`await game.createAtlasLabel({ text: '仵作' })` 接受同样的选项，摆放方式也一样：`label.display` 是一个精灵，`label.bounds` 是文字的框（`label.display.x = centre - label.bounds.width / 2`），`text`、`set`、`ready`、`setRasterActive` 和 `dispose` 与上面相同。它的文字由同一个缓存画出，再复制到一张页上，与同时画出的文字共用这张页，缓存里的位置当即归还。2026 年 11 月 26 日在无头 Chromium 里，100 段不同的两字文字全部画出，只用到一张页；换成 `createLabel` 的 label，有 13 段没有画出来，而且没有任何提示。[play](play.md) 的 `game.text` 就用这种方式画字。共用的页达到 16 张时，所有 label 的文字会重新打包到尽量少的页上。放到页上的文字沿用已结束文字的资源 ID，因此 Engine 保留的 ID 不会多于同时显示的文字。等同时画的 label 都交出文字后才做成一张页，最多等四分之一秒。
+**很多短标签。** `createLabel` 的每个 label 都是一张独立纹理，显示期间还占着文本缓存里的一个位置。缓存最多容纳 64 段不同的文字、128 个 label 和 16 MiB 的文字图片（每像素四字节），所以一百个字签就会超出这些上限。`await game.createAtlasLabel({ text: '仵作' })` 接受同样的选项，摆放方式也一样：`label.display` 是一个精灵，`label.bounds` 是文字的框（`label.display.x = centre - label.bounds.width / 2`），`text`、`set`、`ready`、`setRasterActive` 和 `dispose` 与上面相同。它的文字由同一个缓存画出，再复制到一张页上，与同时画出的文字共用这张页，缓存里的位置当即归还。2026 年 11 月 26 日在无头 Chromium 里，100 段不同的两字文字全部画出，只用到一张页；换成 `createLabel` 的 label，有 13 段没有画出来，而且没有任何提示。[play](play.md) 的 `game.text` 就用这种方式画字。共用的页达到 16 张时，所有 label 的文字会重新打包到尽量少的页上。放到页上的文字沿用已结束文字的资源 ID，因此 Engine 保留的 ID 不会多于同时显示的文字。等同时画的 label 都交出文字后才做成一张页，最多等四分之一秒。
 
 **限宽标签和明确的候选字体。** `createParagraphLabel` 使用原生 Paragraph，不再由游戏把若干测算出来的短标签拼在一起。传入以舞台单位计量的换行宽度 `width`，以及可选的行高 `lineHeight`、对齐 `textAlign` 和最大行数 `maxLines`。现有 Canvas 段落提供者按实际字体测量和换行，包括中、日、英文的断行规则；限制行数时使用它的固定省略号。等待 `label.ready` 后，`label.metrics` 是已提交的段落度量（包括各行和有行数上限时的 `truncated`），`label.bounds` 是逻辑宽高。新请求准备期间旧图和旧度量一起保留；修改之后重新读取 `ready`，被下一请求取代的 Promise 以 `PARAGRAPH_STALE` 拒绝。用 `set({ maxLines: undefined })` 取消行数限制。标签持有同一个原生 Paragraph 显示对象，使用本游戏的段落缓存，随指定 scope（默认为 game.scope）结束。它支持现有 Canvas 段落提供者的左到右、普通字重样式；其他文字排版或丰富字体样式请配置其他段落提供者。不会增加 HTML 文字控件。三种标签都接受以舞台单位表示的 `shadow: { color, alpha, offsetX, offsetY, blur }`，按游戏的像素比绘制；`set({ shadow: undefined })` 会去掉阴影。见[段落中的链接与阴影](paragraph-links-and-shadows.md#浏览器游戏的标签)。
 
@@ -106,15 +106,17 @@ score.text = '37/100'; // 使用同一张图页
 
 **label 随它的显示对象一起结束。** label 的 `display` 被销毁，或者从某个父节点上取下后那个父节点被销毁，这个 label 会在下一帧结束，归还它在文本缓存里的位置。显示对象与父节点属于不同的 scope 时，父节点销毁只会把它取下，不会销毁它；这里处理的就是这种情况。`game.getLabelStatus()` 会先结束这样的 label 再计数。一个父节点下的 500 个 label 被移除后，缓存里不再有任何 label 的位置，只剩它为复用保留的 31 个光栅。
 
-**一帧的图片。** 一帧最多从 64 张不同的图片里取图，最多 4,096 个矩形，共 64 MiB。`game.getFrameUsage()` 给出上一帧用到的量：`pages`、`regions`、`imageBytes`、`limits`，以及 `refusedFrames`。超出上限的帧不画，循环照常继续：屏幕上保留上一帧，直到有一帧放得下。给了 `onWarning` 时：
+**一帧的图片。** 一帧最多从图片里取 4,096 个不同的矩形，这些图片合计不超过 1 GiB。显卡同时留多少张由引擎决定：画过的图留在显存里，不再重复上传；放不下的图用一半大小画，或者略过，其余内容照画（见[2D 纹理怎么管](2d-textures.md)）。`await game.prepareTextures(textures)` 让图片在被画之前就位，`await game.createWritableTexture(width, height)` 给出可以局部改写的纹理，`game.host.getTextureStatus?.()` 说明显存用在哪里。一帧要新上传的图片超过 64 MiB 时，最多等 250 毫秒，期间上一帧留在屏幕上，`game.drawFrame(frame)` 返回 `undefined`。给了 `onWarning` 时，设备放不下会收到 `TEXTURE_MEMORY_SHORT`。`game.getFrameUsage()` 给出上一帧用到的量：`pages`、`regions`、`imageBytes`、`limits`，以及 `refusedFrames`。超出上限的帧不画，循环照常继续：屏幕上保留上一帧，直到有一帧放得下。给了 `onWarning` 时：
 - 一帧用到某项上限的五分之四时，告知 `FRAME_IMAGES_NEAR_LIMIT`；
 - 有帧因图片超限没画时，告知 `FRAME_IMAGE_BUDGET`；
 - 遮罩等[渲染效果](filters.md#一帧能画多少组)超过 32 个，或嵌套超过 4 层的帧同样不画，告知 `FRAME_EFFECT_BUDGET`，也计入 `refusedFrames`；
-- 形状太多的帧同样不画，告知 `FRAME_BUDGET_EXCEEDED`，也计入 `refusedFrames`：超过 65,536 个三角形、节点或命令，4,096 个不同的图形，或 256 种材质；形状外面套的裁剪框太多，一帧裁不完；或者效果覆盖的面积太大，需要超过 64 MiB 的像素。告警的 `cause` 说明是哪一项。7.4.0 及以前这样的一帧会让循环停住；仍想停住的游戏，可以在 `onWarning` 里自己停；
+- `FRAME_SHADER_BUDGET` 涉及两种上限。一帧内着色器与附加纹理的组合超过 1,024 种时，引擎跳过这一帧并计入 `refusedFrames`。如果一帧内需要复制屏幕超过 16 次，引擎仍会画出该帧，后续读取使用各自分组最近的一份副本。
+- 形状太多的帧同样不画，告知 `FRAME_BUDGET_EXCEEDED`，也计入 `refusedFrames`：超过 65,536 个三角形、节点或命令，4,096 个不同的图形，或 256 种材质；形状外面套的裁剪框太多，一帧裁不完；或者效果覆盖的面积太大，需要超过 64 MiB 的像素。告警的 `cause` 说明是哪一项。Host 暂时没有空位，或者设备内存不足的帧会跳过，在后面的一拍画出。7.4.0 及以前被拒绝的帧会让循环停住；仍想停住的游戏，可以在 `onWarning` 里自己停；
 - label 占用文本缓存的五分之四时，告知 `LABEL_CACHE_NEAR_LIMIT`；
 - 有 label 的文字画不出来时，告知 `LABEL_NOT_DRAWN`；
 - `play` 的 `update` 在最近 60 帧里每帧都新建文字、形状或精灵时，告知 `PLAY_MADE_EVERY_FRAME`：这些应当建一次，之后只修改；
-- `backend: 'auto'` 时，浏览器有 WebGPU 但用不了，因而改用 WebGL2 绘制，告知 `BACKEND_FALLBACK`（见 [`'auto'` 怎样选择](#auto-怎样选择)）。
+- `backend: 'auto'` 时，浏览器有 WebGPU 但用不了，因而改用 WebGL2 绘制，告知 `BACKEND_FALLBACK`（见 [`'auto'` 怎样选择](#auto-怎样选择)）；
+- [自定义着色器](custom-shaders-2d.md)写错了，用它的对象改按没有着色器的样子绘制时，告知 `SHADER2D_COMPILE_FAILED`。
 
 每种告警只在开始时告知一次，不会每帧都告知，引擎也不往控制台写任何东西。游戏自己写循环时，可以用 `game.drawFrame(frame)` 按同样的方式画一帧。
 

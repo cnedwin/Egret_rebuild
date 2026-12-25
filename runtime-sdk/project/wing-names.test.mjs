@@ -20,9 +20,9 @@ async function engineNames(mode) {
 }
 
 /** What a native session of this mode gives a game. */
-async function givenNames(mode) {
+async function givenNames(mode, extras) {
   let egret;
-  await assert.rejects(fixture(mode, session => { egret = session.egret; }).open(), /must await wingPlay/);
+  await assert.rejects(fixture(mode, session => { egret = session.egret; }, extras).open(), /must await wingPlay/);
   return egret;
 }
 
@@ -45,5 +45,14 @@ for (const mode of ['2d', '3d']) test(`a native ${mode} game has every name of t
     // The names that it tells to use are there.
     for (const [, other] of told.matchAll(/(?<![.\w])([a-z]\w*)\(\)/g))
       assert.ok(['fetch', 'wingPlay', 'wingPlay3d', ...PACKAGED].includes(other) || (typeof egret[other] === 'function' && !absent.includes(other)), `${name}: ${other}`);
+  }
+});
+
+test('a game that was packed without custom shaders is told so by each of their names', async () => {
+  const [egret, shaded] = [await givenNames('2d', {shaders:undefined}), await givenNames('2d')];
+  assert.deepEqual(Object.keys(egret).sort(), Object.keys(shaded).sort());
+  for (const name of Object.keys(await import('./wing-shaders.mjs'))) {
+    assert.notEqual(egret[name], shaded[name]);
+    assert.throws(() => new egret[name](), error => error.name === 'NotSupportedError' && error.message.startsWith(name + ' is not in'));
   }
 });

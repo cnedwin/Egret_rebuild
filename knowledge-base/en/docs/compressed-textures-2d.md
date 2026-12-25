@@ -53,11 +53,11 @@ The workers run from a script the engine makes as a `blob:` address. A page with
 | Alpha | Premultiplied by the [page rule](shared-render-profile-contract.md), with the premultiplied flag set, when the file stores alpha |
 | Supercompression | Zstandard or none |
 | Levels, layers, faces, depth | One level of one 2D picture |
-| Size | At most 4096 on a side and 4,194,304 pixels, rounded up to whole blocks; the file at most 8 MiB |
+| Size | At most 4096 on a side, rounded up to whole blocks; the file at most 8 MiB |
 
 A file that differs in any of these is refused with `KTX2_INVALID`, its cause naming the check. Nothing is guessed: a file with straight alpha, or another Basis payload such as ETC1S, is not shown with wrong colours. World3D reads such files through its own [KTX2 reader](world3d.md).
 
-The sides need not be multiples of 4. The file holds whole 4 by 4 blocks, its last row and column of blocks padded by the encoder, and its header holds the size of the picture. A compressed page is uploaded with the padded size, and the texture is the crop of the picture's own size at the top left of the blocks: its `width`, `height` and `sourceRect`, its hit area and its repeat period are those of the picture, and sprite sheets, atlases and sequences read their frames within it. The encoder fills the padding by repeating the edge pixels, so linear filtering brings no fringe in at the right and bottom edges. A picture whose padded size passes 4,194,304 pixels, 2047 by 2049 for one, is refused.
+The sides need not be multiples of 4. The file holds whole 4 by 4 blocks, its last row and column of blocks padded by the encoder, and its header holds the size of the picture. A compressed page is uploaded with the padded size, and the texture is the crop of the picture's own size at the top left of the blocks: its `width`, `height` and `sourceRect`, its hit area and its repeat period are those of the picture, and sprite sheets, atlases and sequences read their frames within it. The encoder fills the padding by repeating the edge pixels, so linear filtering brings no fringe in at the right and bottom edges. A picture with more than 4096 on a side is refused.
 
 ## On the device
 
@@ -69,7 +69,7 @@ The sides need not be multiples of 4. The file holds whole 4 by 4 blocks, its la
 
 A WebGL2 Host asks for the three extensions for each context, again after a restored context, and lists formats only while it is active; see the [WebGL2 executor](webgl2-executor-contract.md). A WebGPU Host that requests its own device asks the adapter for the features it offers, as `createBrowserGame` does when it chooses the backend; a borrowed device keeps the features it has. `host.compressedPageFormats` lists what the Host samples now, and is empty before it is ready, while it is lost or recovering, and once it is stopped or closed. The shaders are those of RGBA8 pages: in exact mode the shader reads the sRGB codes and decodes them, in hardware mode and on WebGPU the sampler does.
 
-A frame that draws a compressed page in a format its Host does not list is refused with `WEBGL2_FRAME_PROFILE_UNSUPPORTED` or `WEBGPU_FRAME_PROFILE_UNSUPPORTED`. A compressed page counts its block bytes against the 64 MiB frame budget and the residency budget. After a lost context or device, the Host uploads it again from the blocks the Engine keeps.
+A frame that draws a compressed page in a format its Host does not list is refused with `WEBGL2_FRAME_PROFILE_UNSUPPORTED` or `WEBGPU_FRAME_PROFILE_UNSUPPORTED`. A compressed page is charged the bytes of its blocks, in the frame and in the [budget of page textures](shared-render-profile-contract.md#page-textures). After a lost context or device, the Host uploads it again from the blocks the Engine keeps.
 
 ## Limits
 

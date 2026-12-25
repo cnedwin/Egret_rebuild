@@ -1,0 +1,163 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-25",
+  "sourceBaseline": "2da7870b478692bede5ae4ab51db196aa68a08f7",
+  "device": {
+    "gpu": "Maleoon 910",
+    "os": "OpenHarmony 7.0",
+    "screen": "2844 x 1260 across, 60 Hz",
+    "power": "USB, battery at 33 to 39 degrees Celsius in the rows below; the scripts of an app run without a just-in-time compiler"
+  },
+  "scope": "Signed packages of two templates of Wing and of a small game with thirteen shader effects in the native HarmonyOS player.",
+  "build": "Debug packages from test branches of this work. They hold probes that write to the system log and are not in the change itself. Each row names the first digits of its commit.",
+  "method": "Frames a second come from the time stamps of the layer on the screen, over about 20 seconds. The parts of a frame come from the log of the player, as means over two seconds each; a range is from the lowest to the highest of them. Every row is one run, so small differences say nothing.",
+  "effects": {
+    "commit": "2641f39f2",
+    "programs": 13,
+    "framesASecond": 59,
+    "intervalMs": {
+      "median": 16.5,
+      "p95": 21.7,
+      "longest": 32
+    },
+    "differenceFromPcLevels": 2,
+    "note": "At the places that were compared, on a scale of 255."
+  },
+  "picturesInLight": {
+    "what": "Fogharbor Lamplighter, the player walks, 384 frames. The graphics card turns the colours of pictures into light by itself.",
+    "framesASecond": {
+      "9f07195a0": [
+        26.0,
+        26.2
+      ],
+      "2641f39f2": [
+        33.8,
+        30.4
+      ]
+    },
+    "standing": {
+      "9f07195a0": [
+        29.7,
+        29.9
+      ],
+      "2641f39f2": [
+        29.8,
+        29.8
+      ]
+    }
+  },
+  "effectsByPart": {
+    "what": "Fogharbor Lamplighter, the page of three cards that glow over a blurred game, 167 draws. Blur, glow and colours run only where a group has something.",
+    "before": {
+      "commit": "016642b95",
+      "framesASecond": 15.8,
+      "intervalMs": {
+        "median": 65.6,
+        "p95": 73.7,
+        "p99": 208
+      },
+      "showingMs": [
+        20.6,
+        25.4
+      ],
+      "scriptMs": [
+        25.6,
+        26.5
+      ],
+      "gpuPercent": 100
+    },
+    "after": {
+      "commit": "0daf0ef9a",
+      "framesASecond": 29.1,
+      "intervalMs": {
+        "median": 33.7,
+        "p95": 44.0,
+        "p99": 64.6
+      },
+      "showingMs": [
+        1.4,
+        1.6
+      ],
+      "scriptMs": [
+        22.0,
+        22.7
+      ],
+      "gpuPercent": 77
+    }
+  },
+  "pageAtRest": {
+    "what": "The same page, 168 draws. What has not changed is not worked out again for each frame.",
+    "before": {
+      "commit": "0daf0ef9a",
+      "framesASecond": 29.0,
+      "intervalMs": {
+        "median": 33.5,
+        "p95": 43.1,
+        "p99": 68.7
+      },
+      "scriptMs": [
+        22.0,
+        22.5
+      ],
+      "updateMs": 5.7,
+      "adaptMs": 9.4,
+      "captureMs": 5.1,
+      "encodeMs": 1.6,
+      "showingMs": 1.5,
+      "restMs": 8.2
+    },
+    "after": {
+      "commit": "2da7870b4",
+      "framesASecond": 30.9,
+      "intervalMs": {
+        "median": 32.9,
+        "p95": 40.8,
+        "p99": 61.4
+      },
+      "scriptMs": [
+        18.4,
+        20.6
+      ],
+      "updateMs": 2.5,
+      "adaptMs": 8.0,
+      "captureMs": 6.2,
+      "encodeMs": 2.0,
+      "showingMs": 1.9,
+      "restMs": 9.6
+    },
+    "note": "One stretch of two seconds of the second run had 11.9 ms of script and is left out of its range. The parts that the change does not touch were 17 to 27 percent slower in the second run, so the clock of the processor may have been lower; it was not read."
+  },
+  "otherScenes": {
+    "fight at rest": {
+      "0daf0ef9a": {
+        "framesASecond": 28.1,
+        "scriptMs": 21.4
+      },
+      "2da7870b4": {
+        "framesASecond": 28.4,
+        "scriptMs": 21.1
+      }
+    },
+    "Lantern Bay Market at rest": {
+      "016642b95": {
+        "framesASecond": 27.5,
+        "scriptMs": 23.3
+      },
+      "2da7870b4": {
+        "framesASecond": 28.1,
+        "scriptMs": 23.2
+      }
+    }
+  },
+  "emptyScreen": {
+    "9f07195a0": "After about ten minutes of Lantern Bay Market the screen showed one colour while the game went on. A second run of twelve minutes with 2d02eeb33 did not show it.",
+    "016642b95": "36 changes of pages after the repair: no empty and no refused frame, 14 screenshots were complete. The build from before the repair was not run through the same changes."
+  },
+  "warmth": "A run of eight minutes brought the battery to 43 degrees Celsius. From then on a run stopped at 41 degrees for the battery or 42 for the case. The longest later run was twelve minutes with the case at 38.7 degrees at the most and 424 to 454 MiB of memory.",
+  "notRun": [
+    "The final commit of this work",
+    "A text in a popup while it moves, the hit flash and the outline of a fight, the page after a lost fight",
+    "A release from an app market, and a player with the permission for a just-in-time compiler",
+    "Other phones with HarmonyOS"
+  ]
+}

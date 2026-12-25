@@ -38,7 +38,7 @@ M1.4 包含真实 WebGL context 恢复。M1.5 另行负责统一设备会话、�
 
 样本分别记录冷纹理准备、原生纹理写入、工作与默认帧缓冲校验、同步提交、围栏轮询、完成阶段错误查询、帧记录回收和删除 Sync 后的错误查询。提交与回收包含各自内部阶段。时间来自宿主的单调时钟，每条样本记录上下文代次。已提交帧带提交序号，提交前的准备与上传使用空序号。这些值是调用线程的经过时间，同步查询可能包含等待浏览器或驱动工作的时间。
 
-在同一上下文代内，工作帧缓冲复用同一不可变颜色纹理和可选深度渲染缓冲的格式及完整性校验结果。新附件或上下文恢复会重新执行完整检查。每帧第一次绑定工作帧缓冲时仍检查错误。效果组的各个通道绑定已校验过的目标时不再单独查询：GL 会一直保留错误直到被查询，在绘制画布之前（缓存图层则在结束时）的检查会拒绝该帧。默认画布附件在每次合成输出时继续校验。完成检查和 Sync 删除检查各自保留原有的资源和错误处理。
+在同一上下文代内，工作帧缓冲复用同一不可变颜色纹理和可选深度渲染缓冲的格式及完整性校验结果。新附件或上下文恢复会重新执行完整检查。效果组的各个通道绑定已校验过的目标时不再单独查询：GL 会一直保留错误直到被查询。默认画布附件在每次合成输出时继续校验。一帧在什么时候查询错误，见[一帧的错误](#一帧的错误)。
 
 WebGL2 和 WebGPU 共享一张固定 64 KiB 的查找表来转换冷 RGBA8 纹理页。每个字节沿用原有 Alpha 上限和 sRGB 舍入规则，源字节副本、规范化输出及其资源记账沿用原有生命周期。
 
@@ -77,14 +77,14 @@ RGB 乘数范围为 0 至 4，默认 `[1, 1, 1]`。RGB 加数范围为 0 至 1�
 | maxFrameGeometryBytes / maxPendingGeometryBytes | 16,777,216 / 33,554,432 |
 | maxPendingFrames / maxReadbackBytes | 2 / 67,108,864 |
 | maxFrameRegions | 4,096 |
-| maxFramePageBytes / maxReadyPageBytes | 67,108,864 / 134,217,728 |
+| maxFramePageBytes / maxReadyPageBytes | 不给，即[自动](shared-render-profile-contract.md#页纹理)；最高 1,073,741,824 / 4,294,967,296 |
 | enableReadback | false；只接受布尔值 |
 | preserveDrawingBuffer | false；只接受布尔值 |
 | presentationResize | 默认 `'direct'`；或 `'stable'`，与 enableReadback 不可同时开启 |
 | outputAlpha | 默认 `'premultiplied'`；也可为 `'opaque'` |
 | restoreTimeoutMs | 默认 10,000；不超过 30,000 的正安全整数 |
 
-Scene 选项必须显式提供 `outputAlpha: 'opaque'`。数值上限只能降低；除 pixelRatio 外，数值选项均为正安全整数。不读取未知属性。所有成功读取均只发生一次，并先于语义校验，顺序为：`canvas`、`onDiagnostic`、`pixelRatio`、`maxBackingPixels`、`maxCommands`、`maxClipRectangles`、`maxPreparedVertices`、`maxClipEdgeTests`、`maxUploadBytes`、`maxPendingUploadBytes`、`maxPendingFrames`、`maxReadbackBytes`、`enableReadback`、`maxSourceTriangles`、`maxFrameGeometryBytes`、`maxPendingGeometryBytes`、`maxTupleComparisons`、`enableEffects`、`outputAlpha`、`restoreTimeoutMs`、`measureSharedFrames`、`maxFrameRegions`、`maxFramePageBytes`、`maxReadyPageBytes`、`blendSpace`、`pageBatching`、`preserveDrawingBuffer`、`presentationResize`。Getter 错误以 `WEBGL2_OPTIONS_INVALID` 保留原始 cause。
+Scene 选项必须显式提供 `outputAlpha: 'opaque'`。数值上限只能降低，两个页上限除外，它们没有默认值；除 pixelRatio 外，数值选项均为正安全整数。不读取未知属性。所有成功读取均只发生一次，并先于语义校验，顺序为：`canvas`、`onDiagnostic`、`pixelRatio`、`maxBackingPixels`、`maxCommands`、`maxClipRectangles`、`maxPreparedVertices`、`maxClipEdgeTests`、`maxUploadBytes`、`maxPendingUploadBytes`、`maxPendingFrames`、`maxReadbackBytes`、`enableReadback`、`maxSourceTriangles`、`maxFrameGeometryBytes`、`maxPendingGeometryBytes`、`maxTupleComparisons`、`enableEffects`、`outputAlpha`、`restoreTimeoutMs`、`measureSharedFrames`、`maxFrameRegions`、`maxFramePageBytes`、`maxReadyPageBytes`、`blendSpace`、`pageBatching`、`preserveDrawingBuffer`、`presentationResize`。Getter 错误以 `WEBGL2_OPTIONS_INVALID` 保留原始 cause。
 
 Host 请求 `canvas.getContext('webgl2', {alpha:true, premultipliedAlpha:true, antialias:false, depth:false, stencil:false, preserveDrawingBuffer:<所请求的布尔值>})`（默认 false），核对实际属性与能力，并建立全部使用到的状态。两种输出模式均保留 alpha 存储；不透明输出写入 alpha 一。默认 `presentationResize: 'direct'` 按原有方式将可见绘制缓冲调整到帧尺寸；`'stable'` 保留首次准入的可见 backing 尺寸，将独立尺寸的工作目标 resolve 到其中，尺寸不同时在所选混合空间中做 GPU 双线性采样。画布 CSS 尺寸仍可变化。不增加渲染目标，也不进行 CPU 读回。效果和缓存图层仍使用当前帧请求尺寸。因现有读回从默认缓冲返回精确帧像素尺寸，同时请求 `'stable'` 与 `enableReadback: true` 会在获取 context 之前被拒绝，direct 模式的读回契约不变。调用者在租用期间授予独占 GL 状态访问。浏览器可能返回已有同类型 context；无法检测其历史独占使用。首版不接受原始 context/device、任意属性、扩展选择器、功耗偏好、shader 或资源提供回调。
 
@@ -96,7 +96,7 @@ Host 请求 `canvas.getContext('webgl2', {alpha:true, premultipliedAlpha:true, a
 
 `WebGL2HostFailure` 包含 `code`、`serial: number | null`、`generation`、`phase: 'startup' | 'frame' | 'readback' | 'context' | 'restore' | 'cleanup' | 'callback'` 与原始 `cause`。`WebGL2HostDiagnostic` 增加 `severity: 'error'`。保留整个生命周期的首个失败；只有允许的恢复成功发布新 active generation 时才清除 `generationFailure`。诊断重入及回调返回的 rejected promise 单独隔离、记录。
 
-`WebGL2HostErrorCode` 是以下带 `WEBGL2_` 前缀的有限集合：`OPTIONS_INVALID`、`CONTEXT_UNAVAILABLE`、`CONTEXT_ATTRIBUTES_UNSUPPORTED`、`FORMAT_UNSUPPORTED`、`START_FAILED`、`START_CANCELLED`、`NOT_STARTED`、`STOPPED`、`CLOSED`、`FAILED`、`REENTRANT`、`FRAME_PROFILE_UNSUPPORTED`、`FRAME_INVALID`、`BACKING_LIMIT`、`GEOMETRY_RANGE`、`PRECISION_UNSUPPORTED`、`FRAME_BUDGET`、`BACKPRESSURE`、`CONTEXT_LIMIT`、`SERIAL_EXHAUSTED`、`GENERATION_EXHAUSTED`、`RENDER_FAILED`、`VALIDATION`、`OUT_OF_MEMORY`、`CONTEXT_LOST`、`CONTEXT_RESTORING`、`RESTORE_FAILED`、`RESTORE_TIMEOUT`、`READBACK_DISABLED`、`READBACK_PENDING`、`READBACK_FAILED`、`SYNC_FAILED`、`SYNC_TIMEOUT`、`DIAGNOSTIC_CALLBACK_FAILED`、`CLOSE_UNSAFE`。错误保留原始 cause，不暴露资源或 shader 内容。
+`WebGL2HostErrorCode` 是以下带 `WEBGL2_` 前缀的有限集合：`OPTIONS_INVALID`、`CONTEXT_UNAVAILABLE`、`CONTEXT_ATTRIBUTES_UNSUPPORTED`、`FORMAT_UNSUPPORTED`、`START_FAILED`、`START_CANCELLED`、`NOT_STARTED`、`STOPPED`、`CLOSED`、`FAILED`、`REENTRANT`、`FRAME_PROFILE_UNSUPPORTED`、`FRAME_INVALID`、`BACKING_LIMIT`、`GEOMETRY_RANGE`、`PRECISION_UNSUPPORTED`、`FRAME_BUDGET`、`BACKPRESSURE`、`CONTEXT_LIMIT`、`SERIAL_EXHAUSTED`、`GENERATION_EXHAUSTED`、`RENDER_FAILED`、`VALIDATION`、`OUT_OF_MEMORY`、`CONTEXT_LOST`、`CONTEXT_RESTORING`、`RESTORE_FAILED`、`RESTORE_TIMEOUT`、`READBACK_DISABLED`、`READBACK_PENDING`、`READBACK_FAILED`、`SYNC_FAILED`、`SYNC_TIMEOUT`、`DIAGNOSTIC_CALLBACK_FAILED`、`CLOSE_UNSAFE`。错误保留原始 cause，不暴露资源或 shader 内容。页纹理放不下时，`OUT_OF_MEMORY` 只是一条诊断：这一帧照样画出，Host 不失败，见[页纹理](shared-render-profile-contract.md#页纹理)。
 
 | 调用或事件 | 必须行为 |
 | --- | --- |
@@ -147,6 +147,17 @@ Engine 在调用 Host 前提交真实帧与 frame ID。因此 GL 的同步拒绝
 
 `requestReadback` 只允许 active 且 enableReadback。唯一 outstanding ticket 绑定下一次已接受提交；第二次请求拒绝 READBACK_PENDING。纯准入拒绝保留未绑定 ticket；stop/loss/close/终态失败拒绝它。不可变结果包含 `serial`、`frameId`、`generation`、`width`、`height`、`format: 'rgba8unorm'`、`sourceFormat: 'rgba8unorm'`、`colorSpace: 'srgb'`、`alphaMode: 'premultiplied' | 'opaque'`，以及独立拥有、按左上起始行排列的 `bytes: Uint8Array`。格式承诺以前置资格通过为条件。PBO 与输出各计 `4*width*height`，均纳入 maxReadbackBytes。PACK_ALIGNMENT 为 1，row/skip 参数为零；恰好归一化一次行方向，不暗增未计费的全尺寸副本。
 
+### 一帧的错误
+
+`getError` 要等待浏览器的 GPU 进程，在部分手机上每次需要几毫秒，因此大多数帧只查询一次。
+
+- **提交时当场查询。** 新建了原生对象、改变了画布尺寸、写入缓存图层、需要读回，或分段上传的帧，会在首次绑定目标时、绘制画布之前和结束时查询。出错时该帧被拒绝，提交会抛出错误，画布上不会出现它的任何内容。
+- **围栏完成后查询。** 其他帧只是在已校验过的对象上重复命令，提交时一次都不查询，围栏完成后查询一次。出错时 Host 照旧进入 `failed`，`whenIdle` 拒绝，下一次提交抛出同样的错误码，再往后是 `WEBGL2_FAILED`。内存不足的处理与被拒绝的帧相同：释放空闲资源，Host 继续绘制。
+
+最坏情况下，出错的这一帧，以及在它的围栏完成前提交的另一帧，可能已经显示。GL 不说明错误来自哪一帧，因此所有还没查询过的帧一起判为失败。页面其他代码在同一上下文中造成的错误，也会算作 Host 的错误。错误不会丢失：删除对象、编译新的自定义着色器或新建图片需要查询自己的错误之前，Host 会先查询那些帧的错误，并把结果留到它们的围栏完成时处理。一帧画到一半要新建 Host 自己的程序时，会先查询这一帧到此为止的错误。
+
+上下文是否丢失，在每段同步代码的第一次调用之前和每次调用之后查询。上下文只会在某次调用中或两个任务之间丢失，因此丢失后不会再发出任何调用。
+
 ## 分配与颜色边界
 
 Shared 顶点 stride 为 52B，五个属性的 offset 为 0/8/16/32/44。128B uniform 在 0/16/32 是 float vec4，在 48/64/80/96/112 是 uint uvec4。带区域的绘制使用的程序在顶点阶段还有第二个 block，位于绑定点 1：区域表的一个窗口，1,023 个 uvec4，共 16,368 字节。不带区域的绘制使用没有这个 block 的程序。每个程序的每个 block，GLSL highp/std140 链接后的 offset 和 block size 都必须匹配。启动时要求 MAX_VERTEX_ATTRIBS ≥ 5、MAX_UNIFORM_BLOCK_SIZE ≥ 16,368、MAX_UNIFORM_BUFFER_BINDINGS ≥ 2、MAX_VERTEX_UNIFORM_BLOCKS ≥ 2，均在 OpenGL ES 3.0 的保证范围内。B1 保持 24B 顶点、64B uniform 和 Uint32 索引，包括索引 65,535。
@@ -160,7 +171,7 @@ Shared 顶点 stride 为 52B，五个属性的 offset 为 0/8/16/32/44。128B un
 | V | 33,554,432 B | 67,108,864 B |
 | U | 16,777,216 B | 33,554,432 B |
 
-原联合 upload 与调用者更低的上限继续有效。整块 arena 在 record 的 fence/PBO/CPU 义务全部结束前保持独占。安全归还与其他 buffer/color/depth 竞争同一 32 MiB/4,096 idle-plus-reserved 预算；安全但超额的 owner 被删除。B1 至多增加 128 个 geometry buffer，每个 scene record 的 draw-related buffer 因而至多 130 个，不含页面/target/PBO/sync/固定状态。这些是账面/对象边界，不是实测速度或内存。保留每帧 64 页/16 MiB 逻辑需求、32 MiB/256 READY 页面、32 MiB 冷 CPU 峰值和 8 MiB batch scratch。
+原联合 upload 与调用者更低的上限继续有效。整块 arena 在 record 的 fence/PBO/CPU 义务全部结束前保持独占。安全归还与其他 buffer/color/depth 竞争同一 32 MiB/4,096 idle-plus-reserved 预算；安全但超额的 owner 被删除。B1 至多增加 128 个 geometry buffer，每个 scene record 的 draw-related buffer 因而至多 130 个，不含页面/target/PBO/sync/固定状态。这些是账面/对象边界，不是实测速度或内存。[页纹理](shared-render-profile-contract.md#页纹理)另有规则。batch scratch 仍为 8 MiB。
 
 Canonical capped page bytes 保持 RGBA8。整数 tap 先解码再进行逻辑 nearest/linear 插值，保留 page/region 寻址、trim、quarter turn、虚拟透明、strict isolation 和 8,192 periodic / 2^20 nonperiodic 资格。物理 filter 为 NEAREST、level 为零；POT 与 NPOT 使用同一配方。不新增 16F 或假定硬件 sRGB filtering 的路径。
 

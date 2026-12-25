@@ -82,7 +82,7 @@
       "originRole": "First-party desktop host V8 isolate, bridge callbacks, timers, virtual clock and heap statistics; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "runtime-sdk/desktop/host/src/json.rs",
+      "path": "runtime-sdk/native/src/json.rs",
       "originRole": "First-party desktop host minimal JSON reading and quoting; independently authored with AI assistance; Apache-2.0."
     },
     {

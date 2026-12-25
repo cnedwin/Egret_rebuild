@@ -53,11 +53,11 @@ Worker 运行的是引擎以 `blob:` 地址生成的脚本。设置了内容安�
 | 透明 | 文件存有透明时，按[页面规则](shared-render-profile-contract.md)预乘，并设置预乘标志 |
 | 超压缩 | Zstandard 或不压缩 |
 | 层级、层、面、深度 | 一张 2D 图片的一个层级 |
-| 尺寸 | 每边不超过 4096，按整块补齐后不超过 4,194,304 像素；文件不超过 8 MiB |
+| 尺寸 | 按整块补齐后每边不超过 4096；文件不超过 8 MiB |
 
 任何一项不符合的文件都以 `KTX2_INVALID` 拒绝，cause 会指出是哪一项检查。引擎不做猜测：直通透明的文件，或 ETC1S 等其他 Basis 载荷，不会以错误的颜色显示。World3D 用自己的 [KTX2 读取器](world3d.md)读取这类文件。
 
-宽高不必是 4 的倍数。文件存的是完整的 4×4 块，最后一行和一列块由编码器补齐，文件头记录图片本身的尺寸。压缩页按补齐后的尺寸上传，纹理是块左上角、图片原尺寸的裁剪：它的 `width`、`height` 和 `sourceRect`、点击区域和重复周期都与图片一致，精灵表、图集和序列帧也在图片范围内读取帧。编码器补齐时重复边缘像素，所以线性过滤不会在右边和下边带进色边。补齐后超过 4,194,304 像素的图片会被拒绝，例如 2047×2049。
+宽高不必是 4 的倍数。文件存的是完整的 4×4 块，最后一行和一列块由编码器补齐，文件头记录图片本身的尺寸。压缩页按补齐后的尺寸上传，纹理是块左上角、图片原尺寸的裁剪：它的 `width`、`height` 和 `sourceRect`、点击区域和重复周期都与图片一致，精灵表、图集和序列帧也在图片范围内读取帧。编码器补齐时重复边缘像素，所以线性过滤不会在右边和下边带进色边。任一边超过 4096 的图片会被拒绝。
 
 ## 设备上
 
@@ -69,7 +69,7 @@ Worker 运行的是引擎以 `blob:` 地址生成的脚本。设置了内容安�
 
 WebGL2 Host 为每一代上下文查询这三个扩展，上下文恢复后会再查一次，并且只在 active 状态时列出格式，见 [WebGL2 执行器](webgl2-executor-contract.md)。自己申请设备的 WebGPU Host 会向适配器申请它提供的特性，`createBrowserGame` 选择后端时也是这样；借来的设备保留它原有的特性。`host.compressedPageFormats` 列出 Host 当前能采样的格式；就绪之前、丢失或恢复期间、stop 或 close 之后都为空。着色器与 RGBA8 页面相同：exact 模式下由着色器读取 sRGB 码值后解码，hardware 模式和 WebGPU 由采样器解码。
 
-如果一帧绘制的压缩页格式不在 Host 列出的格式里，这一帧会以 `WEBGL2_FRAME_PROFILE_UNSUPPORTED` 或 `WEBGPU_FRAME_PROFILE_UNSUPPORTED` 拒绝。压缩页按块数据字节计入 64 MiB 的帧预算和驻留预算。上下文或设备丢失后，Host 用 Engine 保留的块数据重新上传。
+如果一帧绘制的压缩页格式不在 Host 列出的格式里，这一帧会以 `WEBGL2_FRAME_PROFILE_UNSUPPORTED` 或 `WEBGPU_FRAME_PROFILE_UNSUPPORTED` 拒绝。压缩页在一帧里和在[页纹理的预算](shared-render-profile-contract.md#页纹理)里，都按块数据的字节计费。上下文或设备丢失后，Host 用 Engine 保留的块数据重新上传。
 
 ## 限制
 

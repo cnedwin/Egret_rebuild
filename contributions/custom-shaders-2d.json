@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/web/shader2d.ts",
+      "originRole": "First-party public entry of custom 2D shaders; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/shader2d/shader2D.ts",
+      "originRole": "First-party shaders made from source: declarations, programs, reports and replacement; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/shader2d/shaderCompiler.ts",
+      "originRole": "First-party translator of shader sources, loaded with the first source that needs it; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/shader2d/shaderMaterial2D.ts",
+      "originRole": "First-party materials and filters of custom 2D shaders; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/shader2d/customFilter.ts",
+      "originRole": "First-party CustomFilter of Egret 5 by its public behaviour: sources, uniforms read for every frame; no Egret 5 code; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/sharedShading2D.ts",
+      "originRole": "First-party shader parameters, filter pictures and margins of a prepared frame; the row index in the vertex follows the region table of this engine; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/runtime/src/displayShader.ts",
+      "originRole": "First-party material, filters and parameters a display object holds; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/runtime/src/sharedShaderCapture.ts",
+      "originRole": "First-party capture of custom shaders, their uses and rows; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/rendering/shader2d-entry.test.mjs",
+      "originRole": "First-party test of the public shader entry and of what a game loads of it; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/rendering/shader2d-capture.test.mjs",
+      "originRole": "First-party test of captured shaders, inherited values, filters and redraws on demand; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/rendering/shader2d-packing.test.mjs",
+      "originRole": "First-party CPU UNIT of shader parameters, batches, filter pictures and kept draws; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "guide/cards/render/custom-shaders.txt",
+      "originRole": "First-party guide card on custom 2D shaders; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "examples/custom-shaders/index.html",
+      "originRole": "First-party page of the custom shader example; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "examples/custom-shaders/main.mjs",
+      "originRole": "First-party example with one custom shader case in each cell and its colours by arithmetic; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/custom-shaders/verify.mjs",
+      "originRole": "First-party real browser check of the custom shader cases on both backends; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/custom-shaders/README.md",
+      "originRole": "First-party English description of the custom shader example; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "examples/custom-shaders/README.zh-CN.md",
+      "originRole": "First-party Simplified Chinese description of the custom shader example; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/custom-shaders-2d.md",
+      "originRole": "First-party English reference of custom 2D shaders; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/custom-shaders-2d.md",
+      "originRole": "First-party Simplified Chinese reference of custom 2D shaders; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/custom-shaders-2d.md",
+      "zh": "knowledge-base/Cns/docs/custom-shaders-2d.md"
+    },
+    {
+      "en": "examples/custom-shaders/README.md",
+      "zh": "examples/custom-shaders/README.zh-CN.md"
+    }
+  ],
+  "frozenInputs": [
+    {
+      "path": "tests/types/shared-render-4-diagnostic-expectations.json",
+      "bytes": 4948,
+      "sha256": "2ceefad02e7e20c8cd9ef9d814b3f476c25626b588fb201204bbf255887aa83c",
+      "originRole": "First-party observed compiler diagnostics of the shared render consumers after the frame gained optional shader fields; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/types/shared-webgl2-5-diagnostic-expectations.json",
+      "bytes": 5452,
+      "sha256": "f598dcbbc2dd15b7a6f3e3937bace687bc80f79297b3a11ef504269a6f63c81c",
+      "originRole": "First-party observed compiler diagnostics of the WebGL2 consumers with the renewed shared pins; independently authored with AI assistance; Apache-2.0."
+    }
+  ]
+}

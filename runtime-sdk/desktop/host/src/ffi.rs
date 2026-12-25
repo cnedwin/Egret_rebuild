@@ -55,6 +55,8 @@ pub const KIND_ARRAYS: u32 = 0;
 pub const KIND_INDEXED: u32 = 1;
 pub const KIND_ENTER: u32 = 2;
 pub const KIND_EXIT: u32 = 3;
+/// Draws indices of the shader frame, with a custom shader.
+pub const KIND_SHADER: u32 = 4;
 pub const POLICY_MULTIPLY: u32 = 4;
 pub const POLICY_ADD: u32 = 8;
 pub const POLICY_LINEAR: u32 = 16;
@@ -147,6 +149,59 @@ pub struct MaterialTint2D {
     pub dark: [f32; 3],
 }
 
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ShaderVertex2D {
+    pub position: [f32; 2],
+    pub uv: [f32; 2],
+    pub light: [f32; 4],
+    pub dark: [f32; 3],
+    pub row: u32,
+    pub region: [f32; 4],
+    pub logical_trim: [i32; 4],
+    pub turn: i32,
+}
+
+pub const SHADER_SCREEN: u32 = 4;
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ShaderProgram2D {
+    pub number: u32,
+    pub stride: u32,
+    pub flags: u32,
+    pub textures: u32,
+    pub columns: u32,
+    pub rows: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ShaderUse2D {
+    pub program: u32,
+    pub window: u32,
+    pub row: u32,
+    pub textures: [u32; 4],
+    pub flags: u32,
+    pub copies: u32,
+    pub bounds: [f32; 4],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ShaderFrame2D {
+    pub time: f32,
+    pub reads_screen: u32,
+    pub vertices: *const ShaderVertex2D,
+    pub indices: *const u32,
+    pub vectors: *const [f32; 4],
+    pub programs: *const ShaderProgram2D,
+    pub vertex_count: usize,
+    pub index_count: usize,
+    pub vector_count: usize,
+    pub program_count: usize,
+}
+
 pub type SaveSink = extern "C" fn(*mut c_void, *const u8, usize) -> i32;
 
 extern "C" {
@@ -159,6 +214,11 @@ extern "C" {
         width: u32, height: u32, out: *mut ProjectFrame2D) -> i32;
     pub fn egret_frame2d_project_mask_version() -> u32;
     pub fn egret_frame2d_get_effect_mask(decoder: *const EgretFrame2D, effect_index: usize) -> *const EffectMask2D;
+    pub fn egret_frame2d_project_shader_version() -> u32;
+    pub fn egret_frame2d_get_shader_frame(decoder: *const EgretFrame2D) -> *const ShaderFrame2D;
+    pub fn egret_frame2d_get_command_shader(decoder: *const EgretFrame2D, command_index: usize) -> *const ShaderUse2D;
+    pub fn egret_frame2d_get_effect_shaders(decoder: *const EgretFrame2D, effect_index: usize, count: *mut usize)
+        -> *const ShaderUse2D;
     pub fn egret_frame2d_project_clip_version() -> u32;
     pub fn egret_frame2d_project_tint_version() -> u32;
     pub fn egret_frame2d_project_tint_modes(decoder: *const EgretFrame2D) -> u32;

@@ -112,6 +112,14 @@ napi_value Active(napi_env env, napi_callback_info info) {
         return Undefined(env);
     });
 }
+napi_value MemoryPressure(napi_env env, napi_callback_info info) {
+    return Invoke(env, [&] {
+        napi_value args[1];
+        ReadArgs(env, info, 1, args);
+        Host().MemoryPressure(ReadText(env, args[0]));
+        return Undefined(env);
+    });
+}
 napi_value CancelPointers(napi_env env, napi_callback_info info) {
     return Invoke(env, [&] {
         Host().CancelPointers();
@@ -306,6 +314,7 @@ napi_value Init(napi_env env, napi_value exports) {
         { "viewport", nullptr, Viewport, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "destroySurface", nullptr, DestroySurface, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "active", nullptr, Active, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "memoryPressure", nullptr, MemoryPressure, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "cancelPointers", nullptr, CancelPointers, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "pointer", nullptr, Pointer, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "tick", nullptr, Tick, nullptr, nullptr, nullptr, napi_default, nullptr },

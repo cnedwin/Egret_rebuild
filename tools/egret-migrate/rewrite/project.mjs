@@ -23,6 +23,8 @@ import { takeSkeletons } from './skeletons.mjs';
 import { readSkin } from './skins.mjs';
 import { blankLedger, settingsOf } from './study.mjs';
 import { toTables, valueText } from './tables.mjs';
+import { shaderFile } from '../shaders/convert.mjs';
+import { shaderNotes } from '../shaders/verdict.mjs';
 import { createViews } from './views.mjs';
 import { wireSkins } from './wiring.mjs';
 
@@ -688,6 +690,23 @@ async function begin(options, out) {
     ];
   for (const file of filesUnder(path.join(HERE, 'kit')))
     if (!unused.includes(path.basename(file))) write(`src/kit/${path.basename(file)}`, fs.readFileSync(file, 'utf8'));
+  // The shaders of the original, each in a file of its own.
+  const shaders = [];
+  if (isFile(path.join(study, 'shaders.json'))) {
+    const kept = JSON.parse(readText(path.join(study, 'shaders.json')));
+    for (const one of kept.shaders) {
+      const made = shaderFile(one, { frameRate: frameRate || kept.frameRate, say });
+      if (made) write(made.file, made.text);
+      shaders.push({
+        ...{ name: one.name, status: one.status, at: one.places.map(place => `${place.file}:${place.line}`) },
+        ...(made && { file: made.file, create: made.create, advance: made.advance }),
+        notes: one.notes,
+        lines: shaderNotes(one, say)
+      });
+    }
+  }
+  if (shaders.length)
+    write('design/shaders.json', json({ schemaVersion: 1, shaders: shaders.map(({ lines, ...one }) => one) }));
   write(
     'src/stage.ts',
     [
@@ -875,8 +894,8 @@ async function begin(options, out) {
   if (crowded.length)
     problems.push(
       say(
-        `These use more pictures than the 64 that a frame holds. Load those of each with one call of \`ui.load\` before it opens, so that small ones share a page: ${crowded.map(([path, count]) => `\`${path}\` (${count})`).join(', ')}`,
-        `这些界面用到的图片比一帧能放的 64 张还多。打开前把它的图片用一次 \`ui.load\` 装好，小图会拼在一起：${crowded.map(([path, count]) => `\`${path}\`（${count} 张）`).join('、')}`
+        `These show more than 64 pictures. They are drawn faster when small ones share a page: load those of each with one call of \`ui.load\` before it opens: ${crowded.map(([path, count]) => `\`${path}\` (${count})`).join(', ')}`,
+        `这些界面用到的图片超过 64 张。小图拼在一页上画得更快：打开前把它的图片用一次 \`ui.load\` 装好：${crowded.map(([path, count]) => `\`${path}\`（${count} 张）`).join('、')}`
       )
     );
   write(
@@ -1151,11 +1170,13 @@ async function begin(options, out) {
         config: dataFiles.at(-1).path,
         actors,
         libraries,
+        shaders,
         screens,
         left: assets.left,
         problems,
         different
       },
+      textOf: source => readText(path.join(owner, source)),
       guide: Boolean(options.guide),
       modules: anew.map(one => ({ ...one, place: placeOf(one.file, one.source) })),
       skinFile: file => {
@@ -1172,6 +1193,7 @@ async function begin(options, out) {
     skins: views.files.length,
     controls: views.used.controls.size,
     tables: Object.keys(tables).length,
+    ...(shaders.length && { shaders: shaders.map(({ name, status, file }) => ({ name, status, file })) }),
     actors: actors.map(({ id, notes }) => ({ id, notes })),
     modules: { kept, anew: anew.map(one => one.file + '.ts') },
     libraries,

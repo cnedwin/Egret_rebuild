@@ -14,6 +14,11 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 
 const wing = path.resolve(import.meta.dirname, '..');
+/** Node's own report, and next to it why the process of a test file ended when none of its tests failed. */
+export const REPORTERS = ['spec', new URL('./exit-reporter.mjs', import.meta.url).href].flatMap(reporter => [
+  `--test-reporter=${reporter}`,
+  '--test-reporter-destination=stdout'
+]);
 const STUDIO = 'game-studio.test.mjs';
 
 /** The runners CI uses, in the order of the seconds below. */
@@ -297,7 +302,7 @@ function main(args) {
   );
   let failed = false;
   for (const run of partRuns(parts, index - 1)) {
-    const result = spawnSync(process.execPath, ['--test', '--test-concurrency=1', ...run], {
+    const result = spawnSync(process.execPath, ['--test', '--test-concurrency=1', ...REPORTERS, ...run], {
       cwd: wing,
       stdio: 'inherit'
     });

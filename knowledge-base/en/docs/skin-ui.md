@@ -104,7 +104,7 @@ A few things hold everywhere:
 
 ### Load the pictures first
 
-A picture that is not loaded yet comes later, and takes no room until then. Load those of a screen before showing it, and load small ones in one call: pictures of up to 256 by 256 then share pages. A frame draws from at most 64 images, and one page counts once.
+A picture that is not loaded yet comes later, and takes no room until then. Load those of a screen before showing it, and load small ones in one call: pictures of up to 256 by 256 then share pages, and pictures on one page are drawn together.
 
 ```ts
 await ui.load(['coin', 'cat', 'owl'], ['gold.fnt'], share => console.log('loaded', Math.round(share * 100)));

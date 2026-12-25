@@ -7,9 +7,11 @@
 #include <functional>
 #include <vector>
 #include "SaveBindings.h"
+#include "ShaderBindings.h"
 #include "RasterBindings.h"
 
 #include "AudioBindings.h"
+#include "LogBindings.h"
 
 /** What the page measured of the surface, in pixels. The insets are left, top, right and bottom. */
 struct SurfaceMeasure {
@@ -54,6 +56,8 @@ public:
     bool LayerCommands(uint32_t epoch,const ApplyPage& apply,const std::function<int32_t(bool,const uint8_t*,size_t)>& execute);
     int32_t LayerRestoreState(uint32_t epoch);
     void LayerFramePresented(uint32_t tick);
+    /** The custom 2D shaders of the game, or null where it has none. */
+    const EgretShaders* Shaders() const { return shaders_.List(); }
     bool HasProgramPreparation();
     void PreparePrograms(const std::function<int32_t(const uint8_t*,size_t)>& prepare);
     using DrawPacket = std::function<int32_t(const uint8_t*, size_t)>;
@@ -61,6 +65,9 @@ public:
     int32_t RecoverFrame(uint32_t epoch, uint32_t frameId, uint8_t expectedFormat, uint32_t resetFlags, const DrawPacket& draw);
     void Pointer(const char* phase, int32_t id, double x, double y);
     void CancelPointers();
+    /** Whether the game does with fewer pictures since the graphics card had no memory for one. Asked once. */
+    bool GaveWay();
+    void MemoryPressure(const std::string& level);
     void Pause();
     void Resume();
     void Close();
@@ -72,10 +79,13 @@ private:
     bool hasAssets_ = false;
     bool hasNetwork_ = false;
     bool hasSenses_ = false;
+    bool gaveWay_ = false;
     SaveBindings saves_;
+    ShaderBindings shaders_;
     RasterBindings raster_;
 
     AudioBindings audio_;
+    LogBindings log_;
     JSVM_Value String(const char* value, size_t length);
     JSVM_Value Number(double value);
     JSVM_Value Get(JSVM_Value owner, const char* name);

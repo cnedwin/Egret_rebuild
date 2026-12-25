@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/android/player/src/org/egret/runtime/player/PlayerMemory.java",
+      "originRole": "First-party rule for how much of pictures an Android player keeps by the memory of the phone, and for the levels of its memory warnings. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/android/player/test/org/egret/runtime/player/PlayerMemoryTest.java",
+      "originRole": "First-party tests of the texture budget and the memory warnings of the Android player. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/native/include/egret_texture_budget.h",
+      "originRole": "First-party rule for how much of pictures the iOS and HarmonyOS players keep by the memory of the phone. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/portable-images.test.mjs",
+      "originRole": "First-party tests of pictures that are decoded again and of the page bridge of the Android player. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/texture-memory.mjs",
+      "originRole": "First-party reading of the texture budget and limit that a native player reports to its scripts. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/wing-residency.mjs",
+      "originRole": "First-party choice of the pictures that a native player keeps on its graphics card. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/wing-residency.test.mjs",
+      "originRole": "First-party tests of which pictures stay on the graphics card of a native player, of refused pictures and of memory warnings. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/Cns/docs/native-texture-memory.md",
+      "originRole": "First-party Chinese guide to the pictures that native players keep and to memory warnings. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": false
+    },
+    {
+      "path": "knowledge-base/en/docs/native-texture-memory.md",
+      "originRole": "First-party English guide to the pictures that native players keep and to memory warnings. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": false
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/native-texture-memory.md",
+      "zh": "knowledge-base/Cns/docs/native-texture-memory.md"
+    }
+  ]
+}

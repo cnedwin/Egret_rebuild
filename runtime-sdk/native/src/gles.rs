@@ -159,6 +159,8 @@ pub struct EgretRenderer {
     index_buffer: u32,
     index_bytes: usize,
     textures: [u32; PAGE_SLOTS],
+    /// See `code_sampler`.
+    codes: u32,
     opaque_pages: [bool; PAGE_SLOTS],
     world_textures: [u32; PAGE_SLOTS],
     world_data_textures: [u32; PAGE_SLOTS],
@@ -223,16 +225,45 @@ pub(crate) unsafe fn link_program(vertex_source:&[u8],fragment_source:&[u8])->Op
     link_program_diagnostic(vertex_source,fragment_source).ok()
 }
 
-unsafe fn texture(width: u32, height: u32, rgba: &[u8]) -> Option<u32> {
+pub(crate) unsafe fn has_extension(wanted: &[u8]) -> bool {
+    // The check on a computer draws all its cases once more as a phone without an extension does.
+    #[cfg(feature = "gles-host-tests")]
+    if std::env::var_os("EGRET_GLES_WITHOUT").is_some_and(|name| name.as_encoded_bytes() == wanted) { return false; }
+    let mut count = 0;
+    glGetIntegerv(NUM_EXTENSIONS, &mut count);
+    (0..count.max(0) as u32).any(|i| {
+        let name = glGetStringi(EXTENSIONS, i);
+        !name.is_null() && std::ffi::CStr::from_ptr(name.cast()).to_bytes() == wanted
+    })
+}
+
+/// A sampler that gives the codes of a page as they are, or 0 on a context that has none. A page has light that is
+/// multiplied by alpha, stored as sRGB codes. With such a sampler the pages are sRGB textures, so the texture unit gives
+/// their light and mixes it for a smooth read, and whoever wants the codes asks through this. The same work in a fragment
+/// shader is up to fifteen powers for each pixel of each picture, which was most of a frame on some phones.
+unsafe fn code_sampler() -> u32 {
+    let mut name = 0;
+    if !has_extension(b"GL_EXT_texture_sRGB_decode") { return 0; }
+    glGenSamplers(1, &mut name);
+    for (key, value) in [(TEXTURE_MIN_FILTER, NEAREST), (TEXTURE_MAG_FILTER, NEAREST), (TEXTURE_WRAP_S, CLAMP_TO_EDGE),
+        (TEXTURE_WRAP_T, CLAMP_TO_EDGE), (TEXTURE_SRGB_DECODE, SKIP_DECODE)] {
+        glSamplerParameteri(name, key, value);
+    }
+    name
+}
+
+/// A page. Its light is what it gives, where `is_light` is set, and else its codes.
+unsafe fn texture(width: u32, height: u32, rgba: &[u8], is_light: bool) -> Option<u32> {
     let mut name = 0;
     glGenTextures(1, &mut name);
     if name == 0 { return None; }
     glBindTexture(TEXTURE_2D, name);
-    glTexParameteri(TEXTURE_2D, TEXTURE_MIN_FILTER, NEAREST);
-    glTexParameteri(TEXTURE_2D, TEXTURE_MAG_FILTER, NEAREST);
+    let (format, filter) = if is_light { (SRGB8_ALPHA8, LINEAR_FILTER) } else { (RGBA8, NEAREST) };
+    glTexParameteri(TEXTURE_2D, TEXTURE_MIN_FILTER, filter);
+    glTexParameteri(TEXTURE_2D, TEXTURE_MAG_FILTER, filter);
     glTexParameteri(TEXTURE_2D, TEXTURE_WRAP_S, CLAMP_TO_EDGE);
     glTexParameteri(TEXTURE_2D, TEXTURE_WRAP_T, CLAMP_TO_EDGE);
-    glTexImage2D(TEXTURE_2D, 0, RGBA8, width as i32, height as i32, 0, RGBA,
+    glTexImage2D(TEXTURE_2D, 0, format, width as i32, height as i32, 0, RGBA,
                  UNSIGNED_BYTE, rgba.as_ptr().cast());
     if glGetError() != 0 {
         glDeleteTextures(1, &name);
@@ -251,7 +282,7 @@ impl EgretRenderer {
             darks:Vec::new(),dark_buffer:0,dark_bytes:0,dark_enabled:false,
             opaque_pages: [true; PAGE_SLOTS], world_textures: [0; PAGE_SLOTS], world_data_textures: [0; PAGE_SLOTS], world_view_bytes:[[0;2];PAGE_SLOTS], environment_cube:None, project: None,layers:LayerGpu::default(),prewarm_pending:false,
             presented_dimensions: [0;4], world_uploads: Default::default(),
-            textures: [0; PAGE_SLOTS], page_sizes: [[0; 2]; PAGE_SLOTS], resident_bytes: 0,
+            textures: [0; PAGE_SLOTS], page_sizes: [[0; 2]; PAGE_SLOTS], resident_bytes: 0, codes: code_sampler(),
             vertices: Vec::new(), indices: Vec::new(), batches: Vec::new(),
         };
         glUseProgram(program);
@@ -278,7 +309,7 @@ impl EgretRenderer {
         glVertexAttrib4f(4,0.,0.,0.,0.);
         glActiveTexture(TEXTURE0);
         glDisable(DITHER);
-        renderer.textures[0] = texture(1, 1, &[255; 4]).unwrap_or(0);
+        renderer.textures[0] = texture(1, 1, &[255; 4], renderer.codes != 0).unwrap_or(0);
         if renderer.logical_size < 0 || page < 0 || limit <= 0 || renderer.vao == 0
             || renderer.buffer == 0 || renderer.textures[0] == 0 || glGetError() != 0
         {
@@ -294,6 +325,7 @@ impl EgretRenderer {
         if let Some(project) = &self.project { project.destroy(); }
         self.layers.destroy();
         glDeleteTextures(PAGE_SLOTS as i32, self.textures.as_ptr());
+        glDeleteSamplers(1, &self.codes);
         glDeleteTextures(PAGE_SLOTS as i32, self.world_textures.as_ptr());
         glDeleteTextures(PAGE_SLOTS as i32, self.world_data_textures.as_ptr());
         glDeleteBuffers(1, &self.buffer);
@@ -449,10 +481,10 @@ impl EgretRenderer {
         let candidate=BakeTarget::create(meta.size);
         let rendered=if let Some(target)=&candidate{
             let header=self.upload_layer_geometry(bake.frame);
-            if self.project.is_none(){self.project=ProjectPipeline::create();}
+            if self.project.is_none(){self.project=ProjectPipeline::create(self.codes);}
             match (header,self.project.as_mut()){
                 (Some(header),Some(pipeline))=>pipeline.render(&header,meta.size,self.vao,&self.textures,&self.world_textures,&self.world_data_textures,
-                    &self.batches,None,Default::default(),BTreeMap::new(),0,Some(target.framebuffer),None,false),
+                    &self.batches,(&self.vertices,&self.indices),None,Default::default(),BTreeMap::new(),0,Some(target.framebuffer),None,false,&self.opaque_pages),
                 _=>false
             }
         }else{false};
@@ -473,11 +505,11 @@ impl EgretRenderer {
             Ok(v)=>v,Err(e)=>return layer_status(e)
         };
         let Some(header)=self.upload_layer_geometry(present.frame)else{return GPU_FAILURE;};
-        if self.project.is_none(){self.project=ProjectPipeline::create();}
+        if self.project.is_none(){self.project=ProjectPipeline::create(self.codes);}
         let Some(pipeline)=self.project.as_mut()else{return GPU_FAILURE;};
         let previous=self.layers.draw_calls;
         if pipeline.render(&header,physical,self.vao,&self.textures,&self.world_textures,&self.world_data_textures,
-            &self.batches,None,Default::default(),BTreeMap::new(),0,None,Some((&mut self.layers,&present.placements)),false){
+            &self.batches,(&self.vertices,&self.indices),None,Default::default(),BTreeMap::new(),0,None,Some((&mut self.layers,&present.placements)),false,&self.opaque_pages){
             0
         }else{self.layers.draw_calls=previous;GPU_FAILURE}
     }
@@ -579,7 +611,7 @@ impl EgretRenderer {
         glViewport(0, 0, width as i32, height as i32);
         if header.project {
             if !self.upload_indices() { return GPU_FAILURE; }
-            if self.project.is_none() { self.project = ProjectPipeline::create(); }
+            if self.project.is_none() { self.project = ProjectPipeline::create(self.codes); }
             let Some(pipeline) = &mut self.project else { return GPU_FAILURE; };
             if let Some(catalog)=world.as_ref().and_then(|f|f.hook_catalog.as_ref()){
                 if !pipeline.prepare_hooks(catalog){return HOOK_COMPILE_FAILED;}
@@ -587,7 +619,7 @@ impl EgretRenderer {
             if size != 0 { glBufferSubData(ARRAY_BUFFER, 0, size as isize, self.vertices.as_ptr().cast()); }
             let previous=self.layers.draw_calls;
             let count=retained.as_ref().map_or(0,|placements|placements.len() as u32);
-            return if pipeline.render(&header, [width, height], self.vao, &self.textures, &self.world_textures, &self.world_data_textures, &self.batches, world.as_ref(), self.world_uploads.take(), instance_rows,environment.texture,None,retained.as_deref().map(|placements|(&mut self.layers,placements)),coded) {
+            return if pipeline.render(&header, [width, height], self.vao, &self.textures, &self.world_textures, &self.world_data_textures, &self.batches, (&self.vertices, &self.indices), world.as_ref(), self.world_uploads.take(), instance_rows,environment.texture,None,retained.as_deref().map(|placements|(&mut self.layers,placements)),coded,&self.opaque_pages) {
                 environment.commit(self);
                 self.layers.draw_calls=count;
                 0
@@ -604,10 +636,13 @@ impl EgretRenderer {
         glBindVertexArray(self.vao);
         glUniform2f(self.logical_size, header.size[0], header.size[1]);
         glBufferSubData(ARRAY_BUFFER, 0, size as isize, self.vertices.as_ptr().cast());
+        // This path mixes the codes of its pictures.
+        glBindSampler(0, self.codes);
         for batch in &self.batches {
             glBindTexture(TEXTURE_2D, self.textures[batch.page]);
             glDrawArrays(TRIANGLES, batch.first, batch.count);
         }
+        glBindSampler(0, 0);
         // This acknowledges command recording, not GPU completion or presentation.
         environment.commit(self);
         0
@@ -672,7 +707,7 @@ pub unsafe extern "C" fn egret_renderer_prepare_world_programs(ptr:*mut EgretRen
             if catalog.dialect!=0{return -1;}
             Some(catalog)
         };
-        if renderer.project.is_none(){renderer.project=ProjectPipeline::create();}
+        if renderer.project.is_none(){renderer.project=ProjectPipeline::create(renderer.codes);}
         let Some(project)=renderer.project.as_mut()else{return -1;};
         let Some(count)=project.prewarm_world_programs(catalog.as_ref())else{return -1;};
         // Loading UI is allowed to present before the first World3D frame. Only an
@@ -681,6 +716,28 @@ pub unsafe extern "C" fn egret_renderer_prepare_world_programs(ptr:*mut EgretRen
             renderer.prewarm_pending=true;
         }
         count as i32
+    })
+}
+
+/// One step of building the custom 2D shaders that the scripts of the game asked for, on the thread of the context: before
+/// each frame, and whenever `egret_shaders_pending` says that they wait. The renderer keeps a share of the list, so frames
+/// find their programs in it. Gives how many are left, or -1 where the renderer has none of its own programs.
+#[no_mangle]
+pub unsafe extern "C" fn egret_renderer_build_shaders(ptr:*mut EgretRenderer,shaders:*const crate::project_shader_store::EgretShaders)->i32{
+    crate::ffi_guard(-1, || unsafe {
+        let (Some(renderer),Some(list))=(ptr.as_mut(),crate::project_shader_store::share(shaders)) else{return -1;};
+        if renderer.project.is_none(){renderer.project=ProjectPipeline::create(renderer.codes);}
+        renderer.project.as_mut().map_or(-1,|project|project.build_shaders(list) as i32)
+    })
+}
+
+/// Gives a renderer the list without building anything of it: a frame that needs a program then waits for it.
+#[no_mangle]
+pub unsafe extern "C" fn egret_renderer_adopt_shaders(ptr:*mut EgretRenderer,shaders:*const crate::project_shader_store::EgretShaders)->i32{
+    crate::ffi_guard(-1, || unsafe {
+        let (Some(renderer),Some(list))=(ptr.as_mut(),crate::project_shader_store::share(shaders)) else{return -1;};
+        if renderer.project.is_none(){renderer.project=ProjectPipeline::create(renderer.codes);}
+        renderer.project.as_mut().map_or(-1,|project|{project.adopt_shaders(list);0})
     })
 }
 
@@ -729,7 +786,7 @@ pub unsafe extern "C" fn egret_renderer_upload(
         if renderer.resident_bytes + renderer.layers.ledger.resident_bytes() + length > MAX_RESIDENT_BYTES { return INVALID; }
         let canonical = canonical_page(rgba);
         // Replace atomically. On a failed allocation the prior page remains drawable.
-        let Some(name) = texture(width, height, canonical.as_deref().unwrap_or(rgba)) else { return GPU_FAILURE; };
+        let Some(name) = texture(width, height, canonical.as_deref().unwrap_or(rgba), renderer.codes != 0) else { return GPU_FAILURE; };
         renderer.opaque_pages[index] = canonical.is_none();
         renderer.release_world_view(index);
         let old = renderer.textures[index];
@@ -1052,7 +1109,7 @@ unsafe fn draw_packet(
     }
     let resident = frame.starts_with(b"E3D7") || frame.starts_with(b"E3D8") || frame.starts_with(b"E3D9") || frame.starts_with(b"E3DA") || frame.starts_with(b"E3DB");
     if !resident { renderer.world_uploads.clear(); }
-    if length > MAX_FRAME_BYTES && !matches!(frame.get(..4), Some(b"E3D2" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8" | b"E3D9" | b"E3DA" | b"E3DB" | b"LFR1" | b"CBR1")) { return INVALID; }
+    if length > MAX_FRAME_BYTES && !frame::has_length(frame) && !matches!(frame.get(..4), Some(b"E3D2" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8" | b"E3D9" | b"E3DA" | b"E3DB" | b"LFR1" | b"CBR1")) { return INVALID; }
     let result = renderer.draw(frame, width, height, portable);
     if result == 0 {
         let world_size = if matches!(frame.get(..4), Some(b"E3D1" | b"E3D2" | b"E3D3" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8" | b"E3D9" | b"E3DA" | b"E3DB")) {

@@ -126,7 +126,8 @@ const m15DeepClauses = {
         'Stage',
         'SharedFrameOptions2D',
         'SharedRenderFrame2D',
-        'Texture'
+        'Texture',
+        'WritableTexture'
       ],
       'target': '@egret/engine'
     }
@@ -153,7 +154,8 @@ const m15DeepClauses = {
         'Stage',
         'SharedFrameOptions2D',
         'SharedRenderFrame2D',
-        'Texture'
+        'Texture',
+        'WritableTexture'
       ],
       'target': '@egret/engine'
     }
@@ -162,13 +164,20 @@ const m15DeepClauses = {
     {
       'operation': 'import',
       'kind': 'value',
-      'members': ['createAssetRef', 'createAssetType', 'createImageData2D', 'createTexture', 'isTexture'],
+      'members': [
+        'createAssetRef',
+        'createAssetType',
+        'createImageData2D',
+        'createTexture',
+        'createWritableTexture',
+        'isTexture'
+      ],
       'target': '@egret/engine'
     },
     {
       'operation': 'import',
       'kind': 'type',
-      'members': ['AssetLease', 'DisplayObject', 'Engine', 'Scope', 'Texture'],
+      'members': ['AssetLease', 'DisplayObject', 'Engine', 'Scope', 'Texture', 'WritableTexture'],
       'target': '@egret/engine'
     }
   ],
@@ -176,7 +185,14 @@ const m15DeepClauses = {
     {
       'operation': 'import',
       'kind': 'value',
-      'members': ['createAssetRef', 'createAssetType', 'createImageData2D', 'createTexture', 'isTexture'],
+      'members': [
+        'createAssetRef',
+        'createAssetType',
+        'createImageData2D',
+        'createTexture',
+        'createWritableTexture',
+        'isTexture'
+      ],
       'target': '@egret/engine'
     }
   ],
@@ -184,7 +200,7 @@ const m15DeepClauses = {
     {
       'operation': 'import',
       'kind': 'type',
-      'members': ['AssetLease', 'DisplayObject', 'Engine', 'Scope', 'Texture'],
+      'members': ['AssetLease', 'DisplayObject', 'Engine', 'Scope', 'Texture', 'WritableTexture'],
       'target': '@egret/engine'
     }
   ],

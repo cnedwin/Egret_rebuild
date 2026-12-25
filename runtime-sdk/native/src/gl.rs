@@ -16,6 +16,14 @@ pub const COPY_WRITE_BUFFER: u32 = 0x8f37;
 pub const UNSIGNED_INT: u32 = 0x1405;
 pub const DYNAMIC_DRAW: u32 = 0x88e8;
 pub const FLOAT: u32 = 0x1406;
+pub const INT: u32 = 0x1404;
+pub const INFO_LOG_LENGTH: u32 = 0x8b84;
+/// Of GL_KHR_parallel_shader_compile.
+pub const COMPLETION_STATUS: u32 = 0x91b1;
+pub const EXTENSIONS: u32 = 0x1f03;
+pub const NUM_EXTENSIONS: u32 = 0x821d;
+pub const UNIFORM_BUFFER: u32 = 0x8a11;
+pub const INVALID_INDEX: u32 = 0xffff_ffff;
 pub const UNSIGNED_BYTE: u32 = 0x1401;
 pub const TEXTURE_2D: u32 = 0x0de1;
 pub const TEXTURE_CUBE_MAP: u32 = 0x8513;
@@ -49,6 +57,9 @@ pub const FRAMEBUFFER_COMPLETE: u32 = 0x8cd5;
 pub const COLOR_ATTACHMENT0: u32 = 0x8ce0;
 pub const SRGB8_ALPHA8: i32 = 0x8c43;
 pub const SRGB: i32 = 0x8c40;
+/// Of GL_EXT_texture_sRGB_decode.
+pub const TEXTURE_SRGB_DECODE: u32 = 0x8a48;
+pub const SKIP_DECODE: i32 = 0x8a4a;
 pub const BACK: u32 = 0x0405;
 pub const FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING: u32 = 0x8210;
 pub const BLEND: u32 = 0x0be2;
@@ -76,10 +87,12 @@ pub const CULL_FACE: u32 = 0x0b44;
 pub const CW: u32 = 0x0900;
 pub const CCW: u32 = 0x0901;
 
-#[link(name = "GLESv3")]
+// A check program on a computer is linked with the library that it names.
+#[cfg_attr(not(feature = "gles-host-tests"), link(name = "GLESv3"))]
 extern "C" {
     pub fn glGetError() -> u32;
     pub fn glFinish();
+    pub fn glFlush();
     pub fn glGetIntegerv(pname: u32, data: *mut i32);
     pub fn glGetFloatv(pname:u32,data:*mut f32);
     pub fn glGetStringi(name:u32,index:u32)->*const u8;
@@ -87,11 +100,16 @@ extern "C" {
     pub fn glShaderSource(shader: u32, count: i32, sources: *const *const c_char, lengths: *const i32);
     pub fn glCompileShader(shader: u32);
     pub fn glGetShaderiv(shader: u32, pname: u32, params: *mut i32);
+    pub fn glGetShaderInfoLog(shader: u32, capacity: i32, length: *mut i32, log: *mut c_char);
     pub fn glDeleteShader(shader: u32);
     pub fn glCreateProgram() -> u32;
     pub fn glAttachShader(program: u32, shader: u32);
     pub fn glLinkProgram(program: u32);
     pub fn glGetProgramiv(program: u32, pname: u32, params: *mut i32);
+    pub fn glGetProgramInfoLog(program: u32, capacity: i32, length: *mut i32, log: *mut c_char);
+    pub fn glGetUniformBlockIndex(program: u32, name: *const c_char) -> u32;
+    pub fn glUniformBlockBinding(program: u32, block: u32, binding: u32);
+    pub fn glBindBufferRange(target: u32, index: u32, buffer: u32, offset: isize, size: isize);
     pub fn glDeleteProgram(program: u32);
     pub fn glUseProgram(program: u32);
     pub fn glGetUniformLocation(program: u32, name: *const c_char) -> i32;
@@ -116,6 +134,7 @@ extern "C" {
     pub fn glVertexAttribDivisor(index: u32, divisor: u32);
     pub fn glVertexAttribPointer(index: u32, size: i32, ty: u32, normalized: u8,
                                  stride: i32, offset: *const c_void);
+    pub fn glVertexAttribIPointer(index: u32, size: i32, ty: u32, stride: i32, offset: *const c_void);
     pub fn glGenSamplers(count:i32,samplers:*mut u32);
     pub fn glDeleteSamplers(count:i32,samplers:*const u32);
     pub fn glSamplerParameteri(sampler:u32,pname:u32,value:i32);

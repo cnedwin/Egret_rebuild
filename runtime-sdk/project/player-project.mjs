@@ -9,6 +9,7 @@ import { createHostServices } from './host-services.mjs';
 import { createPlayerAssets } from './player-text-assets.mjs';
 
 import { createPlayerStorage } from './player-storage.mjs';
+import { releaseDecoded } from './portable-images.mjs';
 
 export function createPlayerProject(definition, native, composeWorld, extendServices, portableCapture = false, portableRaster, {transparentStage = Boolean(composeWorld),maxPageSlot=255,codedFrames=false} = {}) {
   if(!Number.isInteger(maxPageSlot)||maxPageSlot<32||maxPageSlot>255)throw RangeError("Invalid project page partition");
@@ -94,7 +95,8 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
     const entry = { image, handle };
     if (portableCapture) entry.page = Object.freeze({
       slot: id, width: image.width, height: image.height, source: image,
-      pixels: () => copyImageData2DPixels(image)
+      pixels: () => copyImageData2DPixels(image),
+      uploaded: () => releaseDecoded(image)
     });
     resident.set(id, entry);
     pageSnapshot = undefined;

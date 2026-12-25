@@ -564,18 +564,20 @@ part.on(pointer.events.move, ({ payload }) => {
 | `drawRoundRect` | `roundBox(shape.graphics.beginFill(0xffb84d), 0, 0, 200, 60, 24).endFill()` |
 | `blendMode = 'add'` | `node.sharedMaterial = look({ blend: 'add' })` |
 | 用 `ColorMatrixFilter` 染色 | `node.sharedMaterial = look({ tint: 0xff8a5c })` |
-| 变灰，或别的颜色矩阵 | `setEffect(box, { matrix: GRAY })`，20 个数和以前一样 |
+| 变灰，或别的颜色矩阵 | `setEffect(box, { matrix: GRAY })`，20 个数和以前一样。要多少个都行，几乎不花时间，不占效果的名额。不要用代码逐像素另做一张灰图，也不要多存一套灰色图片 |
 | 不动的图上的 `GlowFilter`、`DropShadowFilter` | `await haloed(game, art, { color: 0xff9a3c, blur: 18, strength: 2 })` |
 | 里面会动的，同样的滤镜 | `setEffect(box, { halo: { color: 0xff9a3c, blur: 18 } })` |
-| `BlurFilter` | `setEffect(box, { blur: 4 })` |
+| `BlurFilter(4, 4)`、`BlurFilter(16, 0)` | `setEffect(box, { blur: 4 })`、`setEffect(box, { blur: 16, blurY: 0 })` |
 | `filters = null` | `setEffect(box)` |
 | `matrix.append(…)`、`matrix.prepend(…)` | 两个方法对调了：旧的 `append` 改写成 `prepend`，旧的 `prepend` 改写成 `append` |
 | `scrollRect`、用矩形做 `mask` | `box.clipRect = { x: 0, y: 0, width: 300, height: 200 }` |
 | 用图形做一张图的 `mask` | `cutOut(game, { art, width: 90, height: 90, layer: box, draw: g => g.drawCircle(45, 45, 44) })`。剪出来的边是硬的，用一圈边框盖住 |
 | 用图形做一组东西的 `mask` | `box.mask = shape` |
 | `cacheAsBitmap` | 去掉。整组一起变淡的：`setEffect(box, { alpha: 0.5 })` |
-| `RenderTexture.drawToTexture` | `await game.browser.textureFromCanvas(await photograph(game, box, { width: 200, height: 180 }))`，原生导出里可能要等一秒以上 |
-| `CustomFilter` | 没有对应的：用图片或序列帧重做效果，并写进记录 |
+| `RenderTexture.drawToTexture` | `await game.browser.textureFromCanvas(await photograph(game, box, { width: 200, height: 180 }))`，原生导出里可能要等一秒以上。只拍一次的用它；每隔一会儿重画的，用下一行的办法 |
+| 反复改的 `RenderTexture`、`BitmapData`：小地图、涂抹、刮开 | 只建一次 `const map = await game.browser.createWritableTexture(256, 256)`，当图用；之后只写改过的一块：`map.value.write({ x, y, width: 16, height: 16 }, pixels)`，像素是不预乘的 RGBA。不要每次新建一张 |
+| 一段闪白、流光、溶解、水波、描边，原作用序列帧、多份图或逐像素计算做的 | 着色器：材质 `createShaderMaterial2D` 随图一起画，滤镜 `createShaderFilter2D` 作用于一组。引擎说明卡 `custom-shaders` 里有十三个现成的，先挑最近的改。不要用序列帧顶替，也不要每帧用代码算像素 |
+| `CustomFilter` | `box.filters = [createSweepFilter()]`，来自 `src/shaders/`，源码原样保留；每帧调用 `advanceSweep(filter, seconds)`。不能拿静态图或序列帧顶替，画面不动的 `review` 不给通过。那里没有的，自己写 `box.filters = [new CustomFilter(vertex, fragment, { uTime: 0 })]`，来自 `@egret/2d`，两段源码照抄；每帧写 `filter.uniforms.uTime = seconds` |
 | 世界里的 `TextField`、`BitmapText` | `ui.label({ in: box, text: 'Hello', size: 24 })`、`ui.digits({ in: box, text: 12, font: 'num_dmg_fnt' })` |
 
 ### 计时、动画、触摸
@@ -695,11 +697,11 @@ const doors = cave.layer('marks').objects.filter(one => one.type === 'door');
 
 | 白鹭 7 二维的上限 | 超过以后 | 怎么办 |
 | --- | --- | --- |
-| 一帧 32 个效果或图形遮罩，原生应用里是 8 个，最多套 4 层。屏幕外的也算，隐藏的不算 | 画面停住，直到有一帧放得下 | 一组东西共用一个效果。`haloed`、`cutOut`、`look` 都不占这个数 |
+| 一帧 32 个效果或图形遮罩，原生应用里是 8 个，最多套 4 层。屏幕外的也算，隐藏的不算 | 画面停住，直到有一帧放得下 | 一组东西共用一个效果。单独一个 `matrix`、着色器材质、`haloed`、`cutOut`、`look` 都不占这个数。`matrix` 只在这几种节点上占：有图形遮罩或自己的着色器；里面有混合模式或别的效果；会淡出或把颜色截断的矩阵，用在一张图以外的东西上 |
 | 一帧 65,536 个三角形，藏起来的也算 | 同上 | 不动的图形用 `painted` 画一次存成图。长时间藏着的从舞台上拿下来 |
-| 一帧 64 张图，或 64 MiB | 同上 | 许多图片用一次 `ui.load` 读：256 × 256 以内的会拼在一起 |
-| 模糊 8，发光 16 | 停在这个数 | 直接画进图片里 |
-| PNG 文件 8 MiB、边长 4,096、共 4,194,304 像素 | 不能用。JPEG 和 WebP 会被缩小 | 切成几张 |
+| 一帧用到的图合计 1 GiB，单张 4096×4096 | 同上；更大的图不能用 | 大图集整张用，不必拆开。手机早在 1 GiB 之前就会吃紧：舞台上只留当前场景要显示的图，占用看 `game.browser.host.getTextureStatus()` |
+| 发光 16 | 停在这个数 | 直接画进图片里 |
+| PNG 文件 8 MiB、边长 4,096 | 不能用。JPEG 和 WebP 会被缩小 | 切成几张 |
 | 线宽 1,024 | 报错 | 画一块带洞的颜色，圆洞收拢的过场就是这样做的 |
 
 ## 6. 容易出错的地方
@@ -715,6 +717,7 @@ const doors = cave.layer('marks').objects.filter(one => one.type === 'door');
 - 用代码改 `value`、`isOn`、`selected`，不会触发任何回调。
 - 相加混合要通过 `look` 给，不要写 `node.blendMode`；有效果的节点上不能用。
 - 白鹭 5 先遮罩再滤镜，白鹭 7 正好相反：遮罩加在里面的节点上，效果加在外面的节点上。
+- **进场时不要算图。** 用代码逐像素处理图片会让画面停住。颜色交给 `matrix` 和着色器；一进场就要用的大图先 `await game.browser.prepareTextures([ui.pictures.art('map')!])`，自己的着色器先 `await prepareShaders2D(game, [material])`，都放在加载画面里。`setEffect` 的着色器已经在那里由 `prepareEffects(game)` 备好，换掉加载画面时留着这一句。
 - 效果的大小按舞台算。节点缩放过，就把它的 `scale` 传进去。
 - `touchChildren = false` 要配 `hitArea`。`pointer.observe` 里抛的错会像没人接住的错误一样报在页面上，触摸照常。
 - 在 `update` 里改的文字晚一帧才画出来。滚动的数字用 `ui.digits`。

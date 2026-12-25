@@ -271,6 +271,60 @@ public final class ProjectReplayTapeTest {
         reject(() -> WorldProjectPacket.validate(data.array(), pages, null));
     }
 
+    /** A quad with the program 7 in a group whose filter is the program 9, each with a row of its own. */
+    private static byte[] shaderPacket(int id) {
+        final int trailer = 16 + 2 * 16 + 2 * 8;
+        ByteBuffer b = ByteBuffer.allocate(32 + (4 + 20 + 4 + 28) + (4 + 64 + 12) + 4 + trailer).order(ByteOrder.LITTLE_ENDIAN);
+        b.putInt(0x39524745).putInt(id).putInt(W).putInt(H).putInt(0x123456ff).putInt(3).putInt(0).putInt(8);
+        b.putInt(128).putInt(32).putFloat(0).putFloat(0).putFloat(W).putFloat(H);
+        b.putInt(1).putShort((short)9).putShort((short)1).putInt(0).putInt(2).putFloat(-4).putFloat(-4).putFloat(W).putFloat(H);
+        b.putInt(8192).put((byte)2).put((byte)-1).put((byte)-1).put((byte)-1).putFloat(1);
+        for (float value : new float[]{1, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0, W, H}) b.putFloat(value);
+        b.putShort((short)7).putShort((short)0).put((byte)9).put(new byte[3]).putInt(1);
+        b.putInt(129);
+        for (int i = 0; i < 8; i++) b.putFloat(i);
+        b.putShort((short)7).put((byte)1).put((byte)4).put((byte)1).put(new byte[3]);
+        b.putShort((short)9).put((byte)1).put((byte)16).put(new byte[4]);
+        b.putFloat(1.5f).putShort((short)2).putShort((short)2).putInt(trailer).putInt(0);
+        require(!b.hasRemaining());
+        return b.array();
+    }
+
+    private static void customShaders() throws Exception {
+        Map<Integer, PlayerGraphics.Page> pages = slots(page(120), false);
+        Map<Integer, String> known = new HashMap<>();
+        known.put(7, "{\"name\":\"\u6ce2\"}");
+        known.put(9, "{}");
+        byte[] sound = shaderPacket(0);
+        reject(() -> new ProjectReplayTape.Recorder(W, H).add(new PlayerGraphics.Frame(1, sound, pages), number -> number == 7 ? "{}" : null));
+        int row = sound.length - 64, quad = 32 + 56, use = quad + 68;
+        // A number that no program has, a row past the last one, no picture, an unknown option, a wrong footer, a value that is
+        // no number, a draw that is a filter's, bounds of nothing, and a program that nothing names.
+        int[][] wrong = {{use, 8}, {use, 7 | 2 << 16}, {use + 4, 0}, {use + 8, 8}, {sound.length - 8, 63}, {row, 0x7fc00000},
+            {use, 9}, {32 + 24 + 4 + 12 + 8, 0}, {quad, 0}, {24, 1}};
+        for (int[] change : wrong) {
+            byte[] bytes = sound.clone();
+            ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).putInt(change[0], change[1]);
+            reject(() -> new ProjectReplayTape.Recorder(W, H).add(new PlayerGraphics.Frame(1, bytes, pages), known::get));
+        }
+        reject(() -> new ProjectReplayTape.Recorder(W, H).add(new PlayerGraphics.Frame(1, sound, Collections.singletonMap(2, page(1))), known::get));
+
+        ProjectReplayTape.Recorder recorder = new ProjectReplayTape.Recorder(W, H);
+        for (int i = 0; i < ProjectReplayTape.FRAMES; i++) recorder.add(new PlayerGraphics.Frame(1, i == 0 ? packet(0, 2) : shaderPacket(i), pages), known::get);
+        File file = File.createTempFile("egret-shader-replay-", ".bin");
+        try {
+            String digest = recorder.write(file);
+            ProjectReplayTape tape = ProjectReplayTape.read(file, W, H);
+            require(tape.sha256().equals(digest) && tape.shaders().equals(known) && Arrays.equals(tape.frame(3, 5).bytes, shaderPacket(3)));
+        } finally { Files.deleteIfExists(file.toPath()); }
+
+        ByteBuffer live = ByteBuffer.wrap(sound).order(ByteOrder.LITTLE_ENDIAN);
+        require(WorldProjectPacket.hasShaders(live) && WorldProjectPacket.byteLimit(0x39524745) > PlayerGraphics.MAX_FRAME_BYTES);
+        WorldProjectPacket.requireProjectExtensions(live, 8, 1, 1);
+        try { WorldProjectPacket.requireProjectExtensions(live, 7, 1, 1); throw new AssertionError(); }
+        catch (IllegalArgumentException expected) { /* A player without the tints that every such frame may have. */ }
+    }
+
     private static void residentWorldOverlay() throws Exception {
         Map<Integer, PlayerGraphics.Page> pages = Collections.singletonMap(9, page(120));
         for (boolean textured : new boolean[]{false, true}) {
@@ -1254,6 +1308,7 @@ public final class ProjectReplayTapeTest {
         texturedWorldOverlay();
         lightTableSurvivesReplay();
         residentWorldOverlay();
+        customShaders();
         File dir = Files.createTempDirectory("egret-project-tape-test").toFile();
         File file = new File(dir, "scene.bin");
         try {

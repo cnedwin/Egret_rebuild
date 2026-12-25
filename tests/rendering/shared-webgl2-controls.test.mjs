@@ -751,7 +751,7 @@ test('GL attachment validation follows owned targets and resets after context re
 
 // The Host that drew a scene with a depth buffer is removed, so every working target here has none; the
 // qualification by depth buffer that the native session still holds is not reached from this entry.
-test('GL working validation is made once for a target and a warm bind error still refuses the frame', async () =>
+test('GL working validation is made once for a target, and a bind error of a warm frame fails it after its fence', async () =>
   author(async a => {
     const f = glPorts(),
       h = createSharedWebGL2Host({ canvas: f.canvas, outputAlpha: 'opaque' });
@@ -774,23 +774,27 @@ test('GL working validation is made once for a target and a warm bind error stil
       assert.deepEqual(plain, { color: plain.color, depth: null, status: 1 });
       assert.deepEqual(await draw(), { ...plain, status: 0 });
 
-      // An error raised by rebinding a cached attachment must still fail the frame.
+      // An error raised by rebinding a cached attachment fails the frame when its fence is reached.
       f.onCall = (name, args) => {
         if (name === 'framebufferTexture2D' && args[3] === plain.color) f.errors.push(1285);
       };
       const before = f.events.length;
-      assert.throws(() => h.renderSharedFrame(frame), code('OUT_OF_MEMORY'));
+      h.renderSharedFrame(frame);
       assert.equal(
-        f.events.slice(before).some(row => row[0] === 'drawArrays'),
+        f.events.slice(before).some(row => row[0] === 'getError'),
         false
       );
+      await assert.rejects(h.whenIdle(), code('OUT_OF_MEMORY'));
+      f.onCall = undefined;
+      // What was idle was let go to make room, so the next frame makes a target and validates it.
+      assert.equal((await draw()).status, 1);
     } finally {
       f.onCall = undefined;
       await h.close();
     }
   }));
 
-test('GL effect groups add no error query to a warm frame, and an error among them keeps the frame off the canvas', async () =>
+test('GL effect groups add no error query to a warm frame, and a frame that makes targets there is no memory for stays off the canvas and is drawn when tried again', async () =>
   author(async a => {
     const f = glPorts(),
       h = createSharedWebGL2Host({ canvas: f.canvas, enableEffects: true });
@@ -806,6 +810,7 @@ test('GL effect groups add no error query to a warm frame, and an error among th
       const plain = a.frame();
       await draw(plain);
       const queries = count(await draw(plain), 'getError');
+      assert.equal(queries, 1);
       // Blur, glow and color matrix groups beside each other, so that every kind of pass is in the frame.
       const effects = [
         { blurRadius: 1 },
@@ -827,7 +832,8 @@ test('GL effect groups add no error query to a warm frame, and an error among th
       }
 
       // An error raised between two passes stays until the check before the canvas is drawn.
-      const frame = a.frame();
+      // Its targets are new, so it asks before that; a frame that makes none asks after its fence.
+      const frame = a.engine.captureSharedFrame({ width: 9, height: 9 });
       let binds = 0;
       f.onCall = (name, args) => {
         if (name === 'framebufferTexture2D' && args[3] && ++binds === 5) f.errors.push(1285);
@@ -839,12 +845,317 @@ test('GL effect groups add no error query to a warm frame, and an error among th
         canvas = events.findLastIndex(row => row[0] === 'drawBuffers' && row[1][0] === f.gl.BACK);
       assert.ok(canvas > 0, 'the frame got as far as binding the canvas');
       assert.equal(count(events.slice(canvas), 'drawArrays'), 0, 'and drew nothing on it');
-      assert.equal(h.getStatus().state, 'failed');
+      f.onCall = undefined;
+      await assert.rejects(h.whenIdle(), code('OUT_OF_MEMORY'));
+      assert.equal(h.getStatus().state, 'active', 'one lack of memory ends nothing');
+      assert.ok(count(await draw(frame), 'drawArrays') > 0);
     } finally {
       f.onCall = undefined;
       await h.close();
     }
   }));
+
+test('a warm GL frame asks for errors once, after its fence, and for the loss of its context once a call', async () =>
+  author(async a => {
+    const f = glPorts(),
+      isContextLost = f.gl.isContextLost;
+    f.gl.isContextLost = () => (f.events.push(['isContextLost']), isContextLost());
+    const h = createSharedWebGL2Host({ canvas: f.canvas }),
+      frame = a.frame(),
+      asked = events => events.filter(([name]) => name === 'getError').length;
+    try {
+      await h.start();
+      for (let i = 0; i < 2; i++) {
+        h.renderSharedFrame(frame);
+        await h.whenIdle();
+      }
+      f.autoSignal = false;
+      const from = f.events.length;
+      h.renderSharedFrame(frame);
+      const submitted = f.events.slice(from);
+      assert.ok(submitted.some(([name]) => name === 'drawArrays'));
+      assert.equal(asked(submitted), 0);
+      const lost = submitted.filter(([name]) => name === 'isContextLost').length;
+      // One before the first call of synchronous code, one after each call and a few of the Host's own.
+      assert.ok(lost <= submitted.length - lost + 8, `${lost} for ${submitted.length - lost} calls`);
+      await until(() => f.events.slice(from).filter(([name]) => name === 'clientWaitSync').length > 1);
+      assert.equal(asked(f.events.slice(from)), 0, 'nothing is asked before the fence');
+      f.signalAll();
+      await h.whenIdle();
+      assert.equal(asked(f.events.slice(from)), 1);
+
+      // A context that went between two tasks is seen before the first call, and one that goes in a call right after it.
+      f.autoSignal = true;
+      let calls = 0;
+      f.onCall = name => {
+        if (name !== 'isContextLost' && ++calls === 5) f.lose(false);
+      };
+      assert.throws(() => h.renderSharedFrame(frame), code('CONTEXT_LOST'));
+      assert.equal(calls, 5, 'nothing is called on a context that is gone');
+    } finally {
+      f.onCall = undefined;
+      f.gl.isContextLost = isContextLost;
+      await h.close();
+    }
+  }));
+
+test('an error of a warm GL frame fails the frames that have not asked and is thrown again by the next submission', async () =>
+  author(async a => {
+    const f = glPorts(),
+      h = createSharedWebGL2Host({ canvas: f.canvas }),
+      frame = a.frame();
+    try {
+      await h.start();
+      h.renderSharedFrame(frame);
+      await h.whenIdle();
+      f.autoSignal = false;
+      // The second makes buffers, for the first holds those there were, and so asks at once.
+      for (let i = 0; i < 2; i++) h.renderSharedFrame(frame);
+      f.autoSignal = true;
+      f.signalAll();
+      await h.whenIdle();
+      f.autoSignal = false;
+      const from = f.events.length;
+      for (let i = 0; i < 2; i++) h.renderSharedFrame(frame);
+      assert.equal(f.events.slice(from).filter(([name]) => name === 'getError').length, 0);
+      f.errors.push(1282);
+      f.signalAll();
+      await assert.rejects(h.whenIdle(), error => code('VALIDATION')(error) && error.cause === 1282);
+      assert.equal(h.getStatus().state, 'failed');
+      assert.equal(h.getStatus().pendingFrames, 0);
+      assert.equal(h.getStatus().firstFailure.code, 'WEBGL2_VALIDATION');
+      assert.throws(() => h.renderSharedFrame(frame), code('VALIDATION'));
+      assert.throws(() => h.renderSharedFrame(frame), code('FAILED'));
+    } finally {
+      await h.close();
+    }
+    assert.equal(h.getStatus().cleanupOutcome, 'safe');
+  }));
+
+test('a warm GL frame that ran out of memory leaves the Host drawing', async () =>
+  author(async a => {
+    const f = glPorts(),
+      h = createSharedWebGL2Host({ canvas: f.canvas }),
+      frame = a.frame();
+    try {
+      await h.start();
+      h.renderSharedFrame(frame);
+      await h.whenIdle();
+      f.autoSignal = false;
+      h.renderSharedFrame(frame);
+      f.errors.push(1285, 1282);
+      f.signalAll();
+      await assert.rejects(h.whenIdle(), code('OUT_OF_MEMORY'));
+      assert.equal(h.getStatus().state, 'active');
+      f.autoSignal = true;
+      h.renderSharedFrame(frame);
+      await h.whenIdle();
+    } finally {
+      await h.close();
+    }
+    assert.equal(h.getStatus().cleanupOutcome, 'safe');
+  }));
+
+for (const other of ['a deletion', 'the frame before it'])
+  test(`an error of a warm GL frame is not taken for one of ${other}`, async () =>
+    author(async a => {
+      const f = glPorts(),
+        h = createSharedWebGL2Host({ canvas: f.canvas, enableReadback: true }),
+        frame = a.engine.captureSharedFrame({ width: 9, height: 9 });
+      try {
+        await h.start();
+        const layer = h.createSharedLayer2D();
+        await layer.update(a.engine.captureSharedFrame({ width: 8, height: 8, clearAlpha: 0 }));
+        f.autoSignal = false;
+        // The first makes its objects and asks at once. The second makes a buffer, for the first holds the one there was.
+        h.renderSharedFrame(frame);
+        h.renderSharedFrame(frame);
+        f.signalAll();
+        await h.whenIdle();
+        if (other === 'a deletion') {
+          h.renderSharedFrame(frame);
+          f.errors.push(1282);
+          layer.dispose();
+          assert.deepEqual(
+            f.events.slice(-3).map(([name]) => name),
+            ['getError', 'deleteTexture', 'getError'],
+            'the error was taken before the deletion asked for its own'
+          );
+        } else {
+          h.requestReadback().catch(() => {});
+          h.renderSharedFrame(frame);
+          const from = f.events.length;
+          h.renderSharedFrame(frame);
+          assert.ok(!f.events.slice(from).some(([name]) => name === 'getError'));
+          f.errors.push(1282);
+        }
+        f.signalAll();
+        await assert.rejects(h.whenIdle(), code('VALIDATION'));
+      } finally {
+        await h.close();
+      }
+      assert.equal(h.getStatus().cleanupOutcome, 'safe');
+    }));
+
+/** A Host that has drawn enough for every buffer and target of two frames at a time, and then a frame that has not asked. */
+async function withUnasked(body) {
+  await author(async a => {
+    const f = glPorts(),
+      h = createSharedWebGL2Host({ canvas: f.canvas }),
+      picture = value => egret.createImageData2D({ width: 2, height: 2, pixels: new Uint8Array(16).fill(value) }),
+      show = async (value, material) => {
+        const id = `late-${value}-${a.engine.stage.numChildren}`,
+          type = egret.createAssetType(id, egret.isTexture);
+        a.engine.assets.register(type, {
+          load: async () => egret.createTexture(picture(value)),
+          dispose: value => value.dispose()
+        });
+        const lease = a.scope.use(
+            await a.engine.assets.acquire(egret.createAssetRef(type, id), { signal: a.scope.signal })
+          ),
+          node = a.scope.use(new egret.Bitmap(lease));
+        if (material) node.sharedMaterial = material;
+        a.engine.stage.addChild(node);
+        return node;
+      };
+    try {
+      await h.start();
+      const shown = await show(1);
+      f.autoSignal = false;
+      for (let i = 0; i < 2; i++) h.renderSharedFrame(a.frame());
+      f.signalAll();
+      await h.whenIdle();
+      const from = f.events.length;
+      h.renderSharedFrame(a.frame());
+      assert.ok(!f.events.slice(from).some(([name]) => name === 'getError'), 'the frame has not asked');
+      await body({ ...a, f, h, show, shown, picture });
+    } finally {
+      f.onCall = undefined;
+      f.autoSignal = true;
+      f.signalAll();
+      await h.close().catch(() => {});
+    }
+    assert.equal(h.getStatus().cleanupOutcome, 'safe');
+  });
+}
+
+test('want of memory of a warm GL frame is not taken for that of the pictures the next frame makes', async () =>
+  withUnasked(async ({ f, h, frame, show, shown }) => {
+    f.errors.push(1285);
+    await show(2);
+    shown.dispose();
+    const from = f.events.length;
+    h.renderSharedFrame(frame());
+    assert.equal(
+      f.events.slice(from).filter(([name]) => name === 'texStorage2D').length,
+      1,
+      'the picture is made once'
+    );
+    f.signalAll();
+    await assert.rejects(h.whenIdle(), code('OUT_OF_MEMORY'));
+    assert.equal(h.getStatus().state, 'active');
+  }));
+
+test('an error of a warm GL frame is still its own when a picture is prepared before its fence', async () =>
+  withUnasked(async ({ f, h, frame, picture }) => {
+    f.errors.push(1282);
+    assert.equal(await h.prepareSharedImages([picture(3)]), true);
+    assert.equal(h.getStatus().state, 'active');
+    f.signalAll();
+    await assert.rejects(h.whenIdle(), code('VALIDATION'));
+    assert.throws(() => h.renderSharedFrame(frame()), code('VALIDATION'));
+  }));
+
+test('an error of a GL frame before it makes a program leaves nothing unknown', async () =>
+  withUnasked(async ({ f, h, frame, show, shown }) => {
+    f.signalAll();
+    await h.whenIdle();
+    await show(
+      1,
+      egret.createSharedMaterial2D({
+        light: [1, 1, 1, 1],
+        dark: [0, 0, 0],
+        blend: 'normal',
+        samplingDomain: 'region',
+        filter: 'linear',
+        addressU: 'repeat',
+        addressV: 'repeat',
+        regionIsolation: 'strict',
+        mipLevel: 0,
+        minFilter: 'linear',
+        magFilter: 'linear',
+        maxAnisotropy: 1,
+        mipmapFilter: 'none'
+      })
+    );
+    shown.dispose();
+    f.onCall = name => {
+      if (name === 'clear') (f.onCall = undefined), f.errors.push(1282);
+    };
+    const from = f.events.length;
+    assert.throws(() => h.renderSharedFrame(frame()), code('VALIDATION'));
+    assert.ok(!f.events.slice(from).some(([name]) => name === 'createProgram'));
+  }));
+
+test('a GL context the application loses between two calls of one task is seen before the next', async () =>
+  author(async a => {
+    const f = glPorts();
+    let gone = false;
+    const { isContextLost } = f.gl;
+    f.gl.isContextLost = () => gone || isContextLost();
+    const h = createSharedWebGL2Host({ canvas: f.canvas });
+    try {
+      await h.start();
+      for (let i = 0; i < 2; i++) {
+        h.renderSharedFrame(a.frame());
+        await h.whenIdle();
+      }
+      f.autoSignal = false;
+      h.renderSharedFrame(a.frame());
+      gone = true;
+      const from = f.events.length;
+      assert.throws(() => h.renderSharedFrame(a.frame()), code('CONTEXT_LOST'));
+      assert.deepEqual(f.events.slice(from), [], 'nothing is called on a context that is gone');
+    } finally {
+      await h.close().catch(() => {});
+    }
+  }));
+
+for (const [kind, options, submit] of [
+  ['makes objects', {}, (h, a) => h.renderSharedFrame(a.engine.captureSharedFrame({ width: 11, height: 7 }))],
+  // Drawn before the two of the other size, so that all it takes is there but the size of the canvas.
+  ['gives the canvas another size', {}, (h, a) => h.renderSharedFrame(a.wide)],
+  ['writes a layer', {}, (h, a) => h.createSharedLayer2D().update(a.frame())],
+  [
+    'is read back',
+    { enableReadback: true },
+    (h, a) => (h.requestReadback().catch(() => {}), h.renderSharedFrame(a.frame()))
+  ]
+])
+  test(`a GL frame that ${kind} still asks while it is submitted and stays off the canvas with an error`, async () =>
+    author(async a => {
+      const f = glPorts(),
+        h = createSharedWebGL2Host({ canvas: f.canvas, ...options });
+      try {
+        await h.start();
+        a.wide = a.engine.captureSharedFrame({ width: 9, height: 8 });
+        for (let i = 0; i < 4; i++) {
+          h.renderSharedFrame(i < 2 ? a.wide : a.frame());
+          await h.whenIdle();
+        }
+        const from = f.events.length;
+        f.onCall = name => {
+          if (name === 'drawArrays') (f.onCall = undefined), f.errors.push(1282);
+        };
+        await assert.rejects(async () => submit(h, a), code('VALIDATION'));
+        const events = f.events.slice(from),
+          canvas = events.findLastIndex(([name, value]) => name === 'drawBuffers' && value[0] === f.gl.BACK);
+        assert.ok(canvas < 0 || !events.slice(canvas).some(([name]) => name === 'drawArrays'));
+      } finally {
+        f.onCall = undefined;
+        await h.close();
+      }
+    }));
 
 test('GL effect target switches qualify each distinct target once and refuse an incomplete new target', async () =>
   author(async a => {

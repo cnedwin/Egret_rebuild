@@ -93,6 +93,7 @@ export function createNativeAssetReader(host,{index,prefix='assets/'}={}){
       const bytes=encoded instanceof Uint8Array?encoded:new Uint8Array(encoded);
       const image=await host.images.decode(bytes,signal);check(signal);
       let data=copyImageData2DPixels(image);
+      host.images.release?.(image);
       // A typed RGBA texture source retains the original decoded pixels. Owners
       // call close only after releasing the Texture3D (or failed candidate).
       return Object.freeze({width:image.width,height:image.height,get data(){if(!data)throw new Error('Native image closed');return data;},close(){data=undefined;}});

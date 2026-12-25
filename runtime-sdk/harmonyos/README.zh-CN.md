@@ -28,6 +28,8 @@ ohpm install --all
 hvigorw assembleHap --mode module -p product=default -p module=entry@default -p buildMode=debug --no-daemon
 ```
 
+用 `buildMode=debug` 构建的包会把游戏的 console 写进系统日志，标签是 `EgretGame`，用 `hdc shell hilog -T EgretGame` 查看。游戏没有因此停下的错误，例如某个标签画不出来，只在那里能看到。每两秒还有一行，写明显示了多少帧，每一步的平均和最长耗时（游戏的定时器和脚本、图片上传、绘制、等待屏幕），以及画了多少次。正式包不写这些内容。
+
 正式签名使用自己的签名配置和 `-p buildMode=release`，安装与 App Pack 打包依赖适用的 SDK 及厂商工具。不要把签名凭据放进引擎仓库。
 
 使用 Windows 版 DevEco Studio 26.0.1 的商业 SDK 时，生成的工程也可以直接通过本地命令构建。指定安装根目录后，工具先用选定的 Rust 1.100.0 交叉编译静态库，再通过 DevEco 自带的 Node、JDK 和 SDK 调用 Ohpm 和 Hvigor。
@@ -41,6 +43,15 @@ node build.mjs --hap --deveco 'C:/Program Files/Huawei/DevEco Studio' --signing-
 新工程没有产品签名。第一条命令会生成未签名 HAP。DevEco 26.0.1 自动签名可能仅将签名材料存入 `.sign/sign-config.json5`，尚未把该名称关联到默认产品。第二条命令将指定的现有鸿蒙本地配置关联到产品，生成 `entry-default-signed.hap`。当配置缺失、存在歧义或与既有选择冲突时，工具会报错。开发签名流程不等同于发行签名。使用应用所有者配置的正确签名和 `--build-mode release` 可构建发行模式应用。源码套件不需要签名文件及 IDE 元数据。[华为自动签名指南](https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-signing-auto/)
 
 便携游戏的 `project.json` 声明 `orientation: "landscape"` 或 `"portrait"` 后，生成的 EntryAbility 使用对应启动方向。省略该字段时由系统决定方向。[模块配置说明](https://developer.huawei.com/consumer/en/doc/HarmonyOS-Guides/module-configuration-file/)
+
+## 游戏脚本的运行速度
+
+鸿蒙默认不为应用的脚本提供即时编译。在 Mac 上，模板《灯湾夜市》的脚本没有即时编译时约慢五倍。在一台 Maleoon 910 手机上，Wing 的两款模板每帧有 18 到 27 毫秒是脚本，绘制约 1 毫秒。
+
+- 应用要获得即时编译，需要受限权限 `ohos.permission.kernel.ALLOW_EXECUTABLE_FORT_MEMORY`。请在 AppGallery Connect 提出申请，并说明用途。参见 OpenHarmony 的[申请 JIT 权限](https://gitcode.com/openharmony/docs/blob/master/en/application-dev/napi/jsvm-apply-jit-profile.md)（英文）。
+- 获批以后，用新的 profile 签名，并在导出工程的 `entry/src/main/module.json5` 里把这个权限加进 `requestPermissions`。没有获批就声明它的应用无法安装，所以导出时不会写上。设备开启安全护盾模式时，所有应用都没有即时编译。
+- 本工程没有在获得该权限的情况下运行过，它在手机上的效果没有测量。
+- 没有它时，请少用脚本绘制：移动、淡出形状，不要每帧重画；控制同时移动的节点数；每帧要改变许多节点的效果，改用着色器。
 
 ## 准备《灯影·闹天宫》2D 游戏
 
@@ -113,7 +124,7 @@ node build.mjs --hap --sdk /path/to/public-sdk
 
 此方案的能力边界：
 
-- 逻辑尺寸为 1–16,384，最多 255 个唯一图集槽，紧密排列直通 RGBA8 图集每页 16 MiB、合计 64 MiB 上限。重建渲染器后由游戏重新发布当前仍在使用的全部图集。
+- 逻辑尺寸为 1–16,384，最多 255 个唯一图集槽，紧密排列直通 RGBA8 图集每页每边至多 4096 像素，合计至多 256 MiB。两帧之间保留多少取决于手机内存，见[原生播放器的图片与内存](../../knowledge-base/Cns/docs/native-texture-memory.md)。重建渲染器后由游戏重新发布当前仍在使用的全部图集。
 - 2D 支持不透明输出的独立 EGR2–EGR6 项目帧。3D 支持带索引网格的完整 E3D1/E3D2 帧，可选用 E3D5 在同一帧绘制蒙皮和刚体。每次绘制可使用基础色贴图，深度和透明 EGR2 界面共用这一帧。桥接命令单包上限 2 MiB，游戏脚本上限 16 MiB。宿主在 VM 退出时报告尚未完成的关闭操作。
 - UIAbility 前台状态及页面可见性控制有界宿主时钟和 EGL 代；后台保留 JS 游戏状态。上下文或 Surface 失败时，仅在正确所有上下文上销毁 Rust GPU 所有者，否则放弃旧上下文的 GPU 删除操作。逐帧桥接同步借用 JSVM ArrayBuffer，不将其指针留存。
 - Surface 重建时重新上传固定图集，为标有 `worldColor: true` 的图页重建多级纹理。下一帧包含完整 3D 场景。共享渲染器管理每个 Surface 的颜色和深度目标，最后叠加 2D 界面。
@@ -197,7 +208,7 @@ const page = host.images.page(1, image);
 const glyphs = host.text.rasterizeGlyphs('A中', 32, 22);
 ```
 
-`images.decode(encodedUint8Array, signal)` 接收已有资源读取器获取的完整编码字节，不接收路径或任意 URL。桥接复制选定的字节视图，返回直通 Alpha RGBA 像素；`images.updateRegion` 创建新图页描述，不修改旧图页。解码上限为 16 MiB 编码字节、单边 4096 像素和总计 4 Mi 像素。可移植 PNG 接口读取清单指定的包内文件，编码字节上限 8 MiB、总像素上限 1 Mi；BitmapData Base64 工具的 PNG 上限为 64 KiB。图像输出根据实际 Alpha 方式将预乘颜色还原为直通 Alpha（存在整数舍入误差），拒绝未知 Alpha 类型而不做假设。API 20 及以上使用 PixelMap 当前 Alpha 方式读取接口，不使用旧接口的信息对象默认值。接口拒绝不合法的尺寸，尊重游戏生命周期；异步包内读取支持取消。原生解码和文字绘制本身为同步调用，不打断已经进入的原生调用。
+`images.decode(encodedUint8Array, signal)` 接收已有资源读取器获取的完整编码字节，不接收路径或任意 URL。桥接复制选定的字节视图，返回直通 Alpha RGBA 像素；`images.updateRegion` 创建新图页描述，不修改旧图页。解码上限为 16 MiB 编码字节和单边 4096 像素，同时还要满足引擎自己的图片限制。可移植 PNG 接口读取清单指定的包内文件，编码字节上限 8 MiB、总像素上限 1 Mi；BitmapData Base64 工具的 PNG 上限为 64 KiB。图像输出根据实际 Alpha 方式将预乘颜色还原为直通 Alpha（存在整数舍入误差），拒绝未知 Alpha 类型而不做假设。API 20 及以上使用 PixelMap 当前 Alpha 方式读取接口，不使用旧接口的信息对象默认值。接口拒绝不合法的尺寸，尊重游戏生命周期；异步包内读取支持取消。原生解码和文字绘制本身为同步调用，不打断已经进入的原生调用。
 
 文字输入按单行塑形；多行布局、换行和文字图片缓存由调用方负责。原生绘制测量文字推进宽度，在有界临时位图中计算墨迹边界。可指定系统字体族、字号、字重、斜体和颜色；绘制支持横向宽度限制和可选描边。一次最多 256 个文字段，绘制与墨迹探测总像素上限均为 1 Mi。测得的宽度包含文字末尾的空格。共享字形图集辅助函数使用测量后的字形单元。`raster.graphemes` 先用系统的 ICU 库，再用 JSVM 的 `Intl.Segmenter`，两者都没有时按自带的规则分字，因此带文字的游戏在任何 JSVM 上都能打开。不同系统的字体度量、回退字形、图片颜色管理和方向处理可能不同。本节只涵盖图文栅格接口；包内音频和文字编辑由其他宿主服务负责。按文件路径同步解码内嵌图片仍不支持。
 
@@ -309,7 +320,7 @@ if (result.status === 'confirmed') saveLabel(result.text);
 
 底层可移植游戏可以直接调用 `host.host.call('egret.editText', {text, multiline, maxLength}, signal)`，结果为 `{status:'confirmed', text}` 或 `{status:'canceled'}`。支持最多 8192 个 UTF-16 代码单元、调用者指定的长度上限、可选 `inputMode: 'text' | 'tel'` 及 `digitsOnly`。截断时不切断末尾代理对。单行支持键盘完成及确定/取消按钮；多行保留实际换行，使用确定/取消。上层 player 在游戏已打开时通过已有编辑会话 ID 接收焦点和修改回调。加上 `password: true` 后，弹窗里是单行圆点，弹出密码键盘；输入框要求数字时弹出数字密码键盘。内容不能复制，系统不自动填充，也不提示保存。能这样隐藏内容的宿主会声明 `host.textEditorPassword`。声明了 `host.textEditorValue` 的宿主允许游戏在输入过程中改写弹窗里的文字，例如去掉不允许的字符。此接口不暴露原生输入法组字候选。
 
-一个弹窗持有一个请求，新请求会退休前一个弹窗，Abort 取消时请求以 AbortError 拒绝。切后台取消编辑且不提交文本，重新前台后可重新发起编辑；关闭时拒绝未完成调用，移除的 UI 不再持有键盘。UI 同时按请求 ID 和页面代次隔离过期回调。打开遮罩时取消已按下的游戏触点，编辑触控不会触发背后的游戏。本地文字编辑不增加网络授权，离线 origin 政策保持不变。
+一个弹窗持有一个请求，新请求会退休前一个弹窗，Abort 取消时请求以 AbortError 拒绝。切后台取消编辑且不提交文本，重新前台后可重新发起编辑；关闭时拒绝未完成调用，移除的 UI 不再持有键盘。UI 同时按请求 ID 和页面代次隔离过期回调。打开遮罩时取消已按下的游戏触点，编辑触控不会触发背后的游戏。窗口高度不到 480vp 时（例如手机横放），弹窗贴着顶部、不显示标题，键盘弹出后仍看得到取消和确定。本地文字编辑不增加网络授权，离线 origin 政策保持不变。
 
 构建自制面板并检查实际打包 JS 桥：
 

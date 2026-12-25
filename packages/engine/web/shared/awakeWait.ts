@@ -2,6 +2,8 @@
 
 /** The most of the time between two looks at a wait that counts toward it: a page that ran would have looked sooner. */
 const LONGEST_STEP_MS = 1000;
+/** A loop without an end holds a graphics device this long at least before the device is given up. */
+export const HELD_DEVICE_MS = 1500;
 
 /** Whether the page of a canvas is out of view. A canvas without a page, as in a worker, never is. */
 const isOutOfView = (surface: object): boolean =>
@@ -37,5 +39,14 @@ export class AwakeWait {
   /** In how many milliseconds to look again at the latest, so that all the time of a running page counts. */
   public get nextLookMs(): number {
     return Math.max(0, Math.min(this.limitMs - this.waited, LONGEST_STEP_MS));
+  }
+
+  /** Looks by itself and calls `over` once the limit is reached, unless `isDone` says before that nothing waits. */
+  public watch(schedule: (run: () => void, delayMs: number) => void, isDone: () => boolean, over: () => void): void {
+    schedule(() => {
+      if (isDone()) return;
+      if (this.isOver()) over();
+      else this.watch(schedule, isDone, over);
+    }, this.nextLookMs);
   }
 }

@@ -168,7 +168,7 @@ for (const [name, allowed] of Object.entries(expected)) {
     )
       throw new Error(`${path.relative(root, file)}: host ambient dependency`);
     // WebGL resource kinds use the quoted spelling Buffer; it is not the Node
-    // global. Only these eight literals in five named files have this exception.
+    // global. Only these ten literals in seven named files have this exception.
     const glKindLiterals =
       name === 'engine'
         ? {
@@ -176,7 +176,9 @@ for (const [name, allowed] of Object.entries(expected)) {
             'dist/web/webgl2/webgl2Native.js': 1,
             'dist/web/webgl2/webgl2Native.d.ts': 1,
             'web/webgl2/WebGL2Host.ts': 2,
-            'dist/web/webgl2/WebGL2Host.js': 2
+            'dist/web/webgl2/WebGL2Host.js': 2,
+            'web/webgl2/webgl2Shading.ts': 1,
+            'dist/web/webgl2/webgl2Shading.js': 1
           }[path.relative(dir, file).split(path.sep).join('/')]
         : undefined;
     let ambientCode = code;
@@ -467,8 +469,15 @@ for (const [name, allowed] of Object.entries(expected)) {
         const clause = code.slice(0, match.index).match(/\b(import|export)(\s+type)?\s*\{([^{}]+)\}\s*$/);
         if (
           staticOwner
-            ? !clause || clause[1] !== 'import' || clause[2] || clause[3].trim() !== 'readDetachedGraphicsCapture'
-            : /\b(?:registerDetachedGraphicsCapture|readDetachedGraphicsCapture)\b/.test(clause?.[3] ?? '')
+            ? !clause ||
+              clause[1] !== 'import' ||
+              clause[2] ||
+              clause[3]
+                .split(',')
+                .some(member => !['readDetachedGraphicsCapture', 'watchLoadedTextures'].includes(member.trim()))
+            : /\b(?:registerDetachedGraphicsCapture|readDetachedGraphicsCapture|watchLoadedTextures|reportLoadedTexture)\b/.test(
+                clause?.[3] ?? ''
+              )
         )
           throw new Error(`${file}: private detached capture outside named reader`);
       } else if (imported === '@egret/runtime/paragraph' || imported === '@egret/engine/paragraph') {

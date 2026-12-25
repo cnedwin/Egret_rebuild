@@ -27,12 +27,12 @@
     "implementation": "Omit the source sRGB decode in the premultiplied page table while retaining source alpha, encoding, cap and all other channel operations.",
     "status": "SOURCE_BOUND_GL_CONTROL",
     "original": {
-      "bytes": 10518,
-      "sha256": "bfe0f5e1037f7cdbd9e0b1f2e284491d1c8789b10a0991d64536701f49601203"
+      "bytes": 14779,
+      "sha256": "812360a4eaabf3cafb48ade7f043b50aacf2dcb2f9a1124ab9d4cc26340881a3"
     },
     "changed": {
-      "bytes": 10502,
-      "sha256": "ed8efa63eb1a07d4d4b2f485aa83aff47211bd528d6fdd8e1752bc68b943b11c"
+      "bytes": 14763,
+      "sha256": "aef6f9c9cc9ec7e956205cf5f6d3666d33add57c7f7ce7a72b97763bf3cb6695"
     }
   },
   {
@@ -194,12 +194,12 @@
       "model": "The original A00 red point (52,8) reads transparent-clear top-left row247 if native bottom-left rows are not normalized; all A00 rectangles occupy y=[0,16)."
     },
     "original": {
-      "bytes": 130153,
-      "sha256": "9d926a3a54037c6a29113c57cb0f7314ff50f713baceea2141313e982b4f8c30"
+      "bytes": 157386,
+      "sha256": "a29a221ed487128232e2cf795303d76f770599a2561e6d2b9dc8a6b214d971d6"
     },
     "changed": {
-      "bytes": 130132,
-      "sha256": "faa37fab8448928a92cca245e8340b896d978a15b76240d46e00de4e16783602"
+      "bytes": 157365,
+      "sha256": "6a882e1a7058d463c20b254db1705d4bb27f9a08350b86be5b3441dd7b7f287a"
     }
   },
   {
@@ -212,12 +212,12 @@
     "implementation": "Sort the selected barrier-free physical draw inputs by source page, turning A-B-A into A-A-B while preserving the same geometry and colors.",
     "status": "SOURCE_BOUND_GL_CONTROL",
     "original": {
-      "bytes": 12288,
-      "sha256": "3db99c581420da9c9db123dd31797903f6b7941bc6b25d2a5c7543925f54a499"
+      "bytes": 12757,
+      "sha256": "6209a2acfe7fe1fdfa47a7d0b09633df0150328a564ab34810e30732b4f28bef"
     },
     "changed": {
-      "bytes": 12427,
-      "sha256": "e3c74b3a92a3c1bd3d3af6ee3a7ea5d4f2102f54370ef7de1548ff9b558acc02"
+      "bytes": 12896,
+      "sha256": "33182f903ab5f5180e1802607c54bbb58cf2f3e1df7d27fc6538f6ef4abf31ee"
     }
   }
 ]

@@ -20,7 +20,9 @@ import javax.microedition.khronos.opengles.GL10;
 final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLContextFactory {
     static final int MAX_QUADS = 4096, QUAD_BYTES = 64, ATLAS_BYTES = 24;
     static final int MAX_FRAME_BYTES = 24 + MAX_QUADS * (QUAD_BYTES + ATLAS_BYTES);
-    private static final int MAX_PAGE_BYTES = 64 << 20, MAX_RESIDENT_BYTES = 256 << 20;
+    /** What a frame with custom shaders may have besides: a suffix for each draw, the filters of its groups and the trailer. */
+    static final int SHADER_FRAME_BYTES = MAX_FRAME_BYTES + MAX_QUADS * 12 + 4096 * 16 + 64 * 8 + 16 + 8 * (4 + 4 * 28);
+    static final int MAX_PAGE_BYTES = 64 << 20, MAX_RESIDENT_BYTES = 256 << 20;
     private final EgretPlayerView owner;
     private final AtomicReference<Frame> pending = new AtomicReference<>();
     private long handle;
@@ -57,7 +59,7 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
     private int projectFrameVersion,projectClipVersion,projectTintVersion;
     private int worldComposableVersion;
     private boolean projectLayerSupported;
-    private int projectLayerVersion,projectSrgbBlendVersion;
+    private int projectLayerVersion,projectSrgbBlendVersion,projectShaderVersion;
     private static final long[] RETIRED_INSTANCE_STATS = {0,0,0,0,0,0,0,0,-1,0,0,0,0,0,0,0,0};
     private final long[] worldInstanceTotals = new long[8];
     // Immutable JNI result, published atomically to the UI diagnostics reader.
@@ -75,6 +77,13 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
         if(handle==0 || context==null || !context.equals(EGL14.eglGetCurrentContext()))return -1;
         ByteBuffer buffer=ByteBuffer.allocateDirect(catalog.length);buffer.put(catalog).flip();
         return PlayerGpu.prepareWorldPrograms(handle,buffer);
+    }
+
+    /** On the thread of the context. Without one, the next one builds what its frames need. */
+    void buildShaders(PlayerShaders shaders) {
+        if (handle == 0 || context == null || !context.equals(EGL14.eglGetCurrentContext())) return;
+        try { shaders.step(handle, true); }
+        catch (RuntimeException | LinkageError e) { owner.reportFailure(e.toString()); }
     }
 
     // Called on the actual GL owner before the layer bake or ordinary frame.
@@ -95,8 +104,10 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
         long retry=Long.MAX_VALUE;
         Map<Integer,Page> live=new HashMap<>(uploaded);
         boolean complete=false, swapped=false;
+        // A new page takes the place of the old one once it is there. Where the card has no room for both, the old ones go first.
+        boolean isTight=isTight(uploaded,pages);
         try{
-            for(int id:uploaded.keySet())if(!pages.containsKey(id)){
+            for(int id:uploaded.keySet())if(!pages.containsKey(id)||isTight&&isReplaced(uploaded.get(id),pages.get(id))){
                 check(PlayerGpu.release(handle,id),"release",id);live.remove(id);
                 worldViews[id]=dataViews[id]=null;releases++;residentPages--;
             }
@@ -122,9 +133,13 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
                         retry=Math.min(retry,levelSync+120);continue;
                     }
                     if(refusedLevels!=null)refusedLevels.remove(page);
+                } else if(page.etc2Roles!=0) {
+                    check(PlayerGpu.uploadEtc2(handle,id,page.etc2Packet()),"upload",id);
                 } else {
-                    check(page.etc2Roles==0?PlayerGpu.upload(handle,id,page.width,page.height,page.data):
-                        PlayerGpu.uploadEtc2(handle,id,page.etc2Packet()),"upload",id);
+                    ByteBuffer data=page.data;
+                    if(data==null)throw new PagesLost();
+                    if(PlayerGpu.upload(handle,id,page.width,page.height,data)!=0)throw new PageRefused(id);
+                    page.uploaded();
                 }
                 worldViews[id]=dataViews[id]=null;
                 if(live.put(id,page)!=null)replacedPages++;else residentPages++;
@@ -138,6 +153,25 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
             if(complete&&retry!=Long.MAX_VALUE){deferredLevels=pages;levelRetry=retry;}
         }
     }
+    /** Whether a page with pixels of its own comes in place of another one. */
+    private static boolean isReplaced(Page old,Page next){return next!=old&&old.etc2Roles==0&&next.etc2Roles==0;}
+    /** Whether the pages to come and the old ones that they replace are more than the renderer holds at a time. */
+    static boolean isTight(Map<Integer,Page> old,Map<Integer,Page> next){
+        long bytes=0;
+        for(Page page:next.values())bytes+=page.chargedBytes;
+        for(Map.Entry<Integer,Page> entry:old.entrySet()){
+            Page page=next.get(entry.getKey());
+            if(page!=null&&isReplaced(entry.getValue(),page))bytes+=entry.getValue().chargedBytes;
+        }
+        return bytes>MAX_RESIDENT_BYTES;
+    }
+    /** The card has no memory for a page. The game does with less, and the player goes on. */
+    static final class PageRefused extends IllegalStateException {
+        final int id;
+        PageRefused(int id){super("GLES upload refused ("+id+")");this.id=id;}
+    }
+    /** A frame from before a new context, whose pixels only the old one had. The game sends them again. */
+    static final class PagesLost extends IllegalStateException {}
     // Snapshots share immutable pages. A frame always retains the page versions present
     // when its bytes crossed the bridge, even if a later input edits a texture.
     static final class Pages {
@@ -166,7 +200,9 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
             legacyRgbaPublications++;legacyRgbaBytes+=length;legacyRgbaNanos+=System.nanoTime()-start;
         }
 
-        synchronized boolean publishBinary(int id,int width,int height,ByteBuffer source){
+        synchronized boolean publishBinary(int id,int width,int height,ByteBuffer source){return publishBinary(id,width,height,source,false);}
+        /** The game gives the pixels of a page that is `once` again when they are asked for, so only the card keeps them. */
+        synchronized boolean publishBinary(int id,int width,int height,ByteBuffer source,boolean once){
             if(retired)return false;
             long length=(long)width*height*4;
             if(id<1||id>255||width<1||width>16384||height<1||height>16384||
@@ -179,7 +215,7 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
             // Copy directly into detached native staging storage. Queued frame
             // snapshots still own their previous immutable Page version, and
             // the synchronous callback never retains the borrowed V8 buffer.
-            Page replacement=new Page(width,height,source);
+            Page replacement=new Page(width,height,source,once);
             Map<Integer,Page> copy=new HashMap<>(current);copy.put(id,replacement);
             current=Collections.unmodifiableMap(copy);size=(int)nextSize;
             binaryRgbaPublications++;binaryRgbaBytes+=length;binaryRgbaNanos+=System.nanoTime()-start;
@@ -222,18 +258,26 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
             current = Collections.unmodifiableMap(copy);
         }
 
+        /** Whether the pixels of a page are nowhere but on the card. */
+        synchronized boolean hasReleasedPixels(){
+            for(Page page:current.values())if(page.data==null)return true;
+            return false;
+        }
         synchronized Map<Integer, Page> snapshot() { return current; }
         synchronized void close() { retired = true; current = Collections.emptyMap(); size = 0; }
     }
 
     static final class Page {
         final int width, height,etc2Roles,chargedBytes,first;
-        final ByteBuffer data;
+        // Null once the card has the pixels of a page that the game can give again.
+        volatile ByteBuffer data;
+        private final boolean once;
+        void uploaded(){if(once)data=null;}
         Page(int width,int height,byte[] bytes){this(width,height,bytes,0);}
         Page(int width,int height,byte[] bytes,int etc2Roles) {
             this.width = width;
             this.height = height;
-            this.etc2Roles=etc2Roles;chargedBytes=width*height*4;first=0;
+            this.etc2Roles=etc2Roles;chargedBytes=width*height*4;first=0;once=false;
             data = ByteBuffer.allocateDirect(bytes.length);
             data.put(bytes).flip();
         }
@@ -245,7 +289,7 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
         }
         private Page(Page original,int first){
             width=original.width;height=original.height;etc2Roles=original.etc2Roles;
-            chargedBytes=original.chargedBytes;data=original.data;this.first=first;
+            chargedBytes=original.chargedBytes;data=original.data;this.first=first;once=false;
         }
         // Only the GL owner needs the short packet, and only until the synchronous native copy returns.
         ByteBuffer etc2Packet(){
@@ -262,8 +306,8 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
             result.put(input).flip();
             return result;
         }
-        Page(int width,int height,ByteBuffer source){
-            this.width=width;this.height=height;etc2Roles=0;chargedBytes=width*height*4;first=0;
+        Page(int width,int height,ByteBuffer source,boolean once){
+            this.width=width;this.height=height;etc2Roles=0;chargedBytes=width*height*4;first=0;this.once=once;
             data=ByteBuffer.allocateDirect(source.remaining());data.put(source.duplicate()).flip();
         }
     }
@@ -323,6 +367,7 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
             worldComposableVersion = PlayerGpu.worldComposableVersion();
             projectFrameVersion=PlayerGpu.projectFrameVersion();projectClipVersion=PlayerGpu.projectClipVersion();projectTintVersion=PlayerGpu.projectTintVersion();
             projectSrgbBlendVersion=PlayerGpu.projectSrgbBlendVersion();
+            projectShaderVersion=PlayerGpu.projectShaderVersion();
             projectLayerVersion=PlayerGpu.projectLayerVersion();projectLayerSupported=projectLayerVersion>=1;
             Arrays.fill(worldInstanceTotals, 0);
             resourceSamplingCountdown=0;
@@ -365,6 +410,11 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
             // before changing the resident page or geometry generation.
             ByteBuffer data = frame.packet.view();
             if(projectFrameVersion<8||projectClipVersion<1||projectTintVersion<1)WorldProjectPacket.requireProjectExtensions(data,projectFrameVersion,projectClipVersion,projectTintVersion);
+            if(WorldProjectPacket.hasShaders(data)){
+                PlayerShaders shaders=owner.shaders();
+                if(projectShaderVersion<1||shaders==null)throw new IllegalArgumentException("Custom 2D shaders require native shader version 1");
+                shaders.step(handle,false);
+            }
             if(!projectLayerSupported&&data.getInt(0)==WorldProjectPacket.LAYER_FRAME_MAGIC)throw new IllegalArgumentException("Native retained layer profile unavailable");
             if(projectSrgbBlendVersion<1)WorldProjectPacket.requireSrgbBlend(data,0);
             if(projectLayerVersion<2)WorldProjectPacket.requireLayeredHud(data,projectLayerVersion);
@@ -424,6 +474,10 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
                 }
             }
             owner.ui.post(() -> owner.drawn(frame, drawnStamp));
+        } catch (PageRefused refused) {
+            owner.ui.post(() -> owner.pageRefused(frame, refused.id));
+        } catch (PagesLost lost) {
+            // The new context is told of next, which asks the game for its pages and for another frame.
         } catch (RuntimeException | LinkageError e) { owner.reportFailure(e.toString()); }
     }
 

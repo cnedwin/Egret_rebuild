@@ -12,8 +12,8 @@ import {
 } from '../../tools/egret-migrate/classic/device-cuts.mjs';
 import { areaBands, edgesOfCanvas, pixelBands } from '../../tools/egret-migrate/classic/canvas-edges.mjs';
 import { clipSoftly, clipTo, createDrawList } from '../../tools/egret-migrate/classic/draw-list.mjs';
-import { createLook, createPace } from '../../tools/egret-migrate/classic/pace.mjs';
-import { createPages, layOut } from '../../tools/egret-migrate/classic/pages.mjs';
+import { createLook, createPace, createPatience } from '../../tools/egret-migrate/classic/pace.mjs';
+import { createPages, layOut, roomOf } from '../../tools/egret-migrate/classic/pages.mjs';
 import { createImages, createPagePainter, createPixelSource } from '../../tools/egret-migrate/classic/pictures.mjs';
 import { sameDescription } from '../../tools/egret-migrate/classic/parts.mjs';
 import { cellsOf, onlyColour, repeatsOf } from '../../tools/egret-migrate/classic/repeats.mjs';
@@ -947,7 +947,7 @@ test('what was read from a device that went away is read again', () => {
 });
 
 /** Pages whose pictures are only counted: nothing is painted. */
-function pagesOnly() {
+function pagesOnly(sdk) {
   const made = [];
   return {
     made,
@@ -958,7 +958,8 @@ function pagesOnly() {
         return Promise.resolve({ release: () => (page.released = true) });
       },
       copy: () => undefined,
-      onTrouble: cause => assert.fail(cause)
+      onTrouble: cause => assert.fail(cause),
+      room: () => roomOf(sdk)
     })
   };
 }
@@ -1084,6 +1085,21 @@ test('pages that hold more than a frame may read are joined, also when they are 
     kept.map(({ page }) => page),
     places
   );
+});
+
+test('from Egret 7.5.0 on a frame may read more than 64 MiB, and its pages stay where they are', async () => {
+  const pictures = Array.from({ length: 12 }, () => ({ width: 1500, height: 1500 })),
+    drawn = async sdk => {
+      const { pages, made } = pagesOnly(sdk);
+      for (let i = 1; i <= 12; i++) {
+        pictures.forEach(one => (one.page = i === 1 ? undefined : one.page));
+        pages.begin();
+        await Promise.all(pages.place(pictures.slice(0, i)).map(page => page.ready));
+      }
+      return [pages.crowded(pictures), made.length];
+    };
+  assert.equal((await drawn({ IMAGE_LIMITS_2D: { maxSourcePixels: 4194304 } }))[0], true);
+  assert.deepEqual(await drawn({ IMAGE_LIMITS_2D: { maxSourcePixels: 16777216 } }), [false, 12]);
 });
 
 test('a frame that fills almost all the engine takes is drawn, in whatever order its pictures came', async () => {
@@ -1440,4 +1456,34 @@ test('a look counts what is not as it was in the last one', () => {
   assert.equal(see(1 + 1e-9, 2), 50);
   assert.equal(see(2, 2), 1000);
   assert.equal(look.on, false);
+});
+
+test('a frame that waits for the device is late, and one that is refused or waits for too long is not', () => {
+  let ms = 0,
+    refusedFrames = 0,
+    state = 'ready';
+  const patience = createPatience(() => ms),
+    game = { getFrameUsage: () => ({ refusedFrames }), host: { getSessionStatus: () => ({ state }) } },
+    isLate = (change = () => {}) => {
+      const before = patience.refusedOf(game);
+      change();
+      return patience.isLate(game, before);
+    };
+  assert.equal(isLate(), true, 'also when nothing is left to be sent');
+  ms = 500;
+  assert.equal(isLate(), true);
+  ms = 700;
+  assert.equal(isLate(), false, 'for too long');
+  patience.done();
+  assert.equal(isLate(), true, 'after a frame that was drawn it waits anew');
+  assert.equal(
+    isLate(() => refusedFrames++),
+    false,
+    'too much for a frame'
+  );
+  assert.equal(isLate(), true);
+  state = 'recovering';
+  assert.equal(isLate(), false, 'the device is lost');
+  // An engine that tells nothing of it.
+  assert.equal(createPatience().isLate({ host: {} }, 0), true);
 });

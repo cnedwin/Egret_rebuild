@@ -24,6 +24,7 @@
 | 一次调用启动页面里的游戏：Host、Engine、输入和循环 | `createBrowserGame` | `@egret/engine/web/game` |
 | ……并查看每秒帧数和一帧的内容 | `createBrowserStatsPanel`，或 `stats: true` | `@egret/engine/web/game` |
 | 后台绘制独立 Canvas 2D 图层，只传输变化区域 | [`createBackgroundLayer`、`mountBackgroundPainter`](background-layer.md) | `@egret/engine/web/background` |
+| 用自己写的函数给 2D 对象上色、变形或加滤镜 | [`createShader2D`、`createShaderMaterial2D`、`createShaderFilter2D`、`CustomFilter`](custom-shaders-2d.md) | `@egret/engine/shader2d` |
 | 显示器每显示一帧就驱动一次游戏 | `createBrowserFrameLoop` | `@egret/engine/web/loop` |
 | 按动作读取输入、改键、存档、可复现的随机数、触屏控件 | [`createInputActions`、`createSaveStore`、`createRandom`、`bindBrowserInputActions`、`createTouchStick`](game-kit.md) | `@egret/engine/kit`、`@egret/engine/web/kit` |
 | 把图片加载为纹理 | `createBrowserGame` 的 `game.loadTexture(url)`（代码画出的贴图用 `game.textureFromCanvas`、`game.textureFromPixels`）；确切的 PNG 用 `createBrowserTextureProvider`；任意图片或画好的画布用 [`decodeBrowserImage` 和 `textureFromCanvas`](browser-images.md) | `@egret/engine/web/game`、`@egret/engine/web/image`、`@egret/engine/web/kit` |

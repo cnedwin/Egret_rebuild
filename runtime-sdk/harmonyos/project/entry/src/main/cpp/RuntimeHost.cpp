@@ -6,7 +6,20 @@
 #include <cmath>
 #include <cstring>
 
+#if defined(EGRET_HARMONY_LOG) && EGRET_HARMONY_LOG
+#define EGRET_TIMED(step) const FrameTimes<>::Span timed(times_, FrameTimes<>::step)
+#else
+#define EGRET_TIMED(step)
+#endif
+
 namespace {
+#if defined(EGRET_HARMONY_LOG) && EGRET_HARMONY_LOG
+// Six words begin a 2D frame, the last of them the number of its draws and of the bounds of its effects.
+uint32_t DrawsOf(const uint8_t* bytes, size_t length) {
+    return length < 24 || std::memcmp(bytes, "EGR", 3) ? 0 : uint32_t(bytes[20]) | (uint32_t(bytes[21]) << 8) | (uint32_t(bytes[22]) << 16) | (uint32_t(bytes[23]) << 24);
+}
+#endif
+
 constexpr EGLint ES3_BIT = 0x0040; // EGL_OPENGL_ES3_BIT_KHR
 
 int64_t WorldId(const uint8_t* bytes, size_t length) {
@@ -75,6 +88,11 @@ void RuntimeHost::Active(bool active) {
     } else if (open_) scene_.Resume();
 }
 
+void RuntimeHost::MemoryPressure(const std::string& level) {
+    CheckThread();
+    if (open_ && ready_) scene_.MemoryPressure(level);
+}
+
 void RuntimeHost::CancelPointers() {
     CheckThread();
     if (open_) scene_.CancelPointers();
@@ -87,6 +105,7 @@ void RuntimeHost::Pointer(const char* phase, int32_t id, double x, double y) {
 }
 
 int32_t RuntimeHost::ApplyPage(uint32_t slot, uint32_t w, uint32_t h, const uint8_t* data, size_t bytes, bool color, bool linear,bool compressed) {
+    EGRET_TIMED(Pages);
     if (!data) return egret_renderer_release(renderer_, slot);
     if(compressed)return egret_renderer_upload_etc2(renderer_,slot,data,bytes);
     auto status = egret_renderer_upload(renderer_, slot, w, h, data, bytes);
@@ -128,12 +147,20 @@ bool RuntimeHost::Attach() {
         presentedWorld_ = -1;
         if (ready_ && !scene_.Publish(PageWriter())) {
             Detach();
-            if (++recoveryFailures_ >= 3) throw std::runtime_error("Harmony atlas recovery exhausted");
+            if (!Retry()) throw std::runtime_error("Harmony atlas recovery exhausted");
             return false;
         }
         pagesPublished_=ready_;
         return true;
     } catch (...) { Detach(); throw; }
+}
+
+/** Whether to go on with a new context after this one failed. A game that gives way to a small card may need a few of them. */
+bool RuntimeHost::Retry() {
+#if defined(EGRET_HARMONY_LOG) && EGRET_HARMONY_LOG
+    LogBindings::Write("warn", "The graphics card failed in context " + std::to_string(epoch_) + ". Another one gets all pictures again.");
+#endif
+    return ++recoveryFailures_ < (scene_.GaveWay() ? 16u : 3u);
 }
 
 void RuntimeHost::Detach(bool lost) noexcept {
@@ -167,10 +194,16 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
         elapsed_ += std::min(250.0, std::chrono::duration<double, std::milli>(now - last_).count());
     }
     last_ = now;
-    scene_.Advance(elapsed_);
+    {
+        EGRET_TIMED(Timers);
+        scene_.Advance(elapsed_);
+    }
     ready_ = scene_.Ready(width_, height_);
     const bool preparing=scene_.HasProgramPreparation(),layering=scene_.HasLayerCommands();
-    if (!ready_&&!preparing&&!layering) return false;
+    // A game may wait for its shaders before its first frame, and only a context builds them.
+    const EgretShaders* const shaders=scene_.Shaders();
+    const bool shading=shaders&&egret_shaders_pending(shaders)!=0;
+    if (!ready_&&!preparing&&!layering&&!shading) return false;
     if(ready_){width = width_; height = height_;}
     if (!surfaceId_) return ready_;
     if (!Attach()) return ready_;
@@ -182,13 +215,16 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
     }
     // Only a real EGL context can acknowledge a prepared program catalog.
     if(preparing)scene_.PreparePrograms([this](const uint8_t* data,size_t length){return egret_renderer_prepare_world_programs(renderer_,data,length);});
+    // One step for each frame. A new context gets the list at least, of which its frames then build what they need.
+    if(shading)egret_renderer_build_shaders(renderer_,shaders);
+    else if(shaders)egret_renderer_adopt_shaders(renderer_,shaders);
     // A new context republishes its ordinary pages, then invalidates queued
     // commands from the old epoch before any layer operation is executed.
     int32_t layerState=1;
     if(ready_){
         if(!pagesPublished_){
             if(!scene_.Publish(PageWriter(),!layerPagesDuringOpening_)){
-                Detach();if(++recoveryFailures_>=3)throw std::runtime_error("Harmony atlas recovery exhausted");return true;
+                Detach();if(!Retry())throw std::runtime_error("Harmony atlas recovery exhausted");return true;
             }
             pagesPublished_=true;layerPagesDuringOpening_=false;
         }
@@ -200,7 +236,7 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
         const bool complete=scene_.LayerCommands(epoch_,PageWriter(),[this](bool bake,const uint8_t *bytes,size_t length){
             return bake?egret_renderer_bake_layer(renderer_,bytes,length):egret_renderer_release_layer(renderer_,bytes,length);
         });
-        if(!complete){Detach();if(++recoveryFailures_>=3)throw std::runtime_error("Harmony layer page recovery exhausted");return ready_;}
+        if(!complete){Detach();if(!Retry())throw std::runtime_error("Harmony layer page recovery exhausted");return ready_;}
         if(!ready_)layerPagesDuringOpening_=true;
     }
     if(!ready_)return false;
@@ -217,13 +253,18 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
     int64_t candidate = -1;
     uint8_t format = 0;
     uint32_t resetFlags = 1;
-    // A non-empty EGR8 clip table also requires the independent clip capability.
+    // A non-empty EGR8 or EGR9 clip table also requires the independent clip capability.
     const auto ProjectExtensionSupported=[](const uint8_t *data,size_t size){
         if(data[3]=='7')return egret_renderer_project_frame_version()>=7&&egret_renderer_project_clip_version()>=1;
-        if(data[3]!='8'||size<32||egret_renderer_project_frame_version()<8||egret_renderer_project_tint_version()<1)return false;
+        if(data[3]=='9'&&egret_renderer_project_shader_version()<1)return false;
+        if((data[3]!='8'&&data[3]!='9')||size<32||egret_renderer_project_frame_version()<8||egret_renderer_project_tint_version()<1)return false;
         return !(data[24]||data[25]||data[26]||data[27])||egret_renderer_project_clip_version()>=1;
     };
     const auto draw = [&](const uint8_t* bytes, size_t length) {
+        EGRET_TIMED(Draw);
+#if defined(EGRET_HARMONY_LOG) && EGRET_HARMONY_LOG
+        times_.Holds(DrawsOf(bytes, length));
+#endif
         if(length>=4&&std::memcmp(bytes,"CBR1",4)==0){
             if(egret_renderer_project_srgb_blend_version()<1)return int32_t{1};
             return egret_renderer_draw(renderer_,bytes,length,physicalWidth,physicalHeight);
@@ -258,7 +299,7 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
                     tail+=offset;
                     if(word(tail+4)!=word(bytes+4)||tail[16]!=0)return int32_t{1};
                 }
-                if(tail[0]=='E' && tail[1]=='G' && tail[2]=='R' && (tail[3]=='7'||tail[3]=='8') &&
+                if(tail[0]=='E' && tail[1]=='G' && tail[2]=='R' && (tail[3]>='7'&&tail[3]<='9') &&
                     (bytes[3]!='B' || !ProjectExtensionSupported(tail,length-(size_t)(tail-bytes)))) return int32_t{1};
             }
         }
@@ -272,9 +313,9 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
         // World3D and EGR2 on the existing portable-resident profile, with its
         // material and predecessor admission checks unchanged.
         if (bytes[0] == 'E' && bytes[1] == 'G' && bytes[2] == 'R' &&
-            bytes[3] >= '3' && bytes[3] <= '8') {
+            bytes[3] >= '3' && bytes[3] <= '9') {
             if (bytes[16] != 255) return int32_t{1}; // Opaque standalone target only.
-            if ((bytes[3]=='7'||bytes[3]=='8')&&!ProjectExtensionSupported(bytes,length)) return int32_t{1};
+            if (bytes[3]>='7'&&!ProjectExtensionSupported(bytes,length)) return int32_t{1};
             return egret_renderer_draw(renderer_, bytes, length, physicalWidth, physicalHeight);
         }
         if(bytes[0]=='E'&&bytes[1]=='3'&&bytes[2]=='G'&&bytes[3]=='2')
@@ -296,6 +337,7 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
     const uint32_t index = tick_;
     if (fillsWindow_) ++tick_;
     try {
+        EGRET_TIMED(Script);
         drawStatus = scene_.Frame(index, epoch_, presentedWorld_, PageWriter(), draw);
         if (drawStatus == 4 && candidate >= 0) {
             const uint8_t expected = format == '3' ? '1' : format == '4' ? '2' : format == '7' ? '7' : format == '9' ? '9' : format == 'A' ? 'A' : format == 'B' ? 'B' : '5';
@@ -312,12 +354,20 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
         // Rust reports a GPU failure, which may also be a failed allocation.
         // Retire the whole EGL generation without issuing more GL calls on it.
         Detach(true);
-        if (++recoveryFailures_ >= 3) throw std::runtime_error("Harmony GLES recovery exhausted");
+        if (!Retry()) throw std::runtime_error("Harmony GLES recovery exhausted");
         return true;
     }
     if(drawStatus==5)throw std::runtime_error("Native trusted GLSL hook catalog failed to compile; see renderer diagnostics");
     if (drawStatus != 0) throw std::runtime_error("Rust rejected Harmony frame");
-    if (!eglSwapBuffers(display_, surface_)) {
+    bool shown = false;
+    {
+        EGRET_TIMED(Swap);
+        shown = eglSwapBuffers(display_, surface_);
+    }
+#if defined(EGRET_HARMONY_LOG) && EGRET_HARMONY_LOG
+    LogBindings::Write("info", times_.Shown(epoch_));
+#endif
+    if (!shown) {
         Detach(eglGetError() == EGL_CONTEXT_LOST);
         if (++recoveryFailures_ >= 3) throw std::runtime_error("Harmony presentation recovery exhausted");
         return true;

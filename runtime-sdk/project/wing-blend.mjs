@@ -72,7 +72,7 @@ function overAll(codes, opacity, grounds) {
   }
 }
 /** Tells that a group is laid over the stage as it is: what is in it looks as if it was drawn there. */
-const isBare = ({blurRadius, colorMatrix, glow, maskRect}) => !(blurRadius > 0) && glow === undefined && maskRect === undefined &&
+const isBare = ({blurRadius, colorMatrix, glow, maskRect, shaders}) => shaders === undefined && !(blurRadius > 0) && glow === undefined && maskRect === undefined &&
   (colorMatrix === undefined || colorMatrix.every((value, i) => value === (i % 6 === 0 ? 1 : 0)));
 /** The opacity and the two tints with which a picture of this mean colour looks over a ground as one that is half there does in a page. */
 function fadedOver(codes, opacity, ground) {
@@ -349,6 +349,8 @@ function fadingOf({commands, materials, regions, pages, geometries, width, heigh
 }
 
 const pages = new WeakMap();
+// The extra pictures of custom shaders, which get their dots as they are.
+const extras = new WeakSet();
 let opacities, greys;
 /** The dots of a page of pictures, each with its opacity for linear light. */
 function soften(dots) {
@@ -371,9 +373,9 @@ function soften(dots) {
 }
 function softened(page) {
   // Pages of a world are mixed as light in a page too, and words are nearest to those of a page as they are.
-  if (page.slot > LAST_PICTURE_PAGE || page.worldColor === true || page.worldData === true || isWipe(page.source)) return page;
+  if (page.slot > LAST_PICTURE_PAGE || page.worldColor === true || page.worldData === true || isWipe(page.source) || extras.has(page.source)) return page;
   let made = pages.get(page);
-  if (made === undefined) pages.set(page, made = Object.freeze({...page, pixels:() => soften(page.pixels())}));
+  if (made === undefined) pages.set(page, made = Object.freeze({...page, softened:true, pixels:() => soften(page.pixels())}));
   return made;
 }
 
@@ -395,8 +397,10 @@ export function wingBlend(hasTints, erases = false) {
   const settled = new WeakMap(), small = new WeakMap();
   // The meshes of pictures that are half there at their corners, each as it was made last.
   const faded = new WeakMap();
-  let given, last, result, halves, lastPages, givenPages, lastWhole, parted, held = 0, refused, serial = 0, turn = 0, erasers = 0, inside = 0;
+  let soft, given, last, result, halves, lastPages, givenPages, lastWhole, parted, held = 0, refused, serial = 0, turn = 0, erasers = 0, inside = 0;
   let fading = new Map();
+  // What the grounds of a frame leave for the next one.
+  const memory = {};
   /** A command with the look that `lookOf` gives it over a ground, made anew only for another mesh or ground. */
   function again(command, mesh, ground, lookOf, fillOf) {
     let kept = made.get(command);
@@ -521,7 +525,7 @@ export function wingBlend(hasTints, erases = false) {
   function placeOf(frame, command) {
     const {kind, opacity, fillAlpha, matrix, clips, geometryIndex, regionIndex, materialIndex} = command;
     if (kind === 'barrier') inside += depthOf(command);
-    if (opacity === 0) return undefined;
+    if (opacity === 0 || command.shader !== undefined) return undefined;
     const blend = kind === 'barrier' ? undefined : frame.materials[materialIndex].blend;
     if (blend === 'erase') return erases && ++erasers <= ERASERS ?
       {kind:'rect', matrix, clips, rect:command.rect ?? outlineOf(frame.geometries[geometryIndex])} : undefined;
@@ -566,7 +570,8 @@ export function wingBlend(hasTints, erases = false) {
       }
       if (reason === 'effect-enter') groups.push(isBare(command.effect));
       else if (reason === 'effect-exit') groups.pop();
-      if (kind === 'barrier' || opacity === 0 || frame.materials[materialIndex].blend !== 'normal') return;
+      // The player does this for the colours that a custom shader gives.
+      if (kind === 'barrier' || opacity === 0 || command.shader !== undefined || frame.materials[materialIndex].blend !== 'normal') return;
       const ground = underOf(command);
       let next = command;
       if (kind === 'rect') {
@@ -624,12 +629,19 @@ export function wingBlend(hasTints, erases = false) {
     const isNew = frame !== given;
     given = frame;
     if (isNew) {
+      for (const use of frame.shaderUses ?? []) for (const index of use.pages) {
+        const {source} = frame.pages[index];
+        if (source !== undefined && !extras.has(source)) {
+          extras.add(source);
+          lastPages = undefined;
+        }
+      }
       serial++;
       fading = fadingOf(frame);
     }
     erasers = inside = 0;
     const isLooked = isNew && (frame.outputAlpha === 'opaque' || erases && frame.materials.some(({blend}) => blend === 'erase'));
-    const grounds = isLooked ? groundsOf(frame, command => placeOf(frame, command), toCode, erases) : undefined;
+    const grounds = isLooked ? groundsOf(frame, command => placeOf(frame, command), toCode, erases, memory) : undefined;
     const underOf = command => {
       const ground = grounds?.get(command), kept = small.get(command);
       return kept === undefined ? ground : kept.ground = ground ?? kept.ground;
@@ -639,7 +651,11 @@ export function wingBlend(hasTints, erases = false) {
       const {draws, bytes} = sizeOf(whole);
       if (draws < SMALLER * refused.draws || bytes < SMALLER * refused.bytes) refused = undefined;
     }
-    return refused === undefined ? part(whole) : whole;
+    const next = refused === undefined ? part(whole) : whole;
+    // Tells that opacities are those for linear light, which a custom shader has to undo and to do.
+    if (next.shaders === undefined || next.softened) return next;
+    if (soft?.from !== next) soft = {from:next, frame:{...next, softened:true}};
+    return soft.frame;
   }, {
     leave(code) {
       const isLess = glow.leave(code);

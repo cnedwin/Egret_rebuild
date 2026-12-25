@@ -22,5 +22,7 @@ globalThis.EgretNativePlayer = Object.freeze({
   },
   cancel(id) { pending.delete(id); },
   requestScriptGroup() { return false; },
-  failure(message) { globalThis.EgretHarmonyStatus = { state: 'error', message: String(message) }; }
+  failure(message) { globalThis.EgretHarmonyStatus = { state: 'error', message: String(message) }; },
+  // The log of the system, which a package for tests has.
+  log(level, text) { globalThis.EgretHarmonyLog?.(level, text); }
 });

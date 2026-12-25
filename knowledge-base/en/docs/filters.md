@@ -6,6 +6,10 @@ A render effect can now change what a subtree draws in the ways Egret's filters 
 
 The original checks used Node and headless Chromium with software WebGL2. See the [Shared 2D hardware results](shared-2d-hardware-results.md) for the later native Windows and Android evidence and its workload limits.
 
+## Built in, or a shader?
+
+Use these effects for a grey or tinted subtree, a blur, and a glow, shadow or outline that keeps its color. They need no source. Use a [custom 2D shader](custom-shaders-2d.md) when the effect moves over the picture, eats it away, bends it or shows something else through it. A flash, a shine, a dissolve or ice is then a material, which is drawn with the object and opens no effect group. The [table of effects](shader-effects-2d.md#does-it-need-a-shader) decides case by case.
+
 ## Use
 
 ```js
@@ -50,11 +54,11 @@ window.x = 40;                                    // the mask moves; the next fr
 
 ## How many a frame draws
 
-A node with a `renderEffect` (a mask, a blur, a colour matrix, a glow or an outline) is an effect group. A frame has at most 32, nested at most four deep. A node off the screen counts; a hidden one does not.
+A node with a `renderEffect` (a mask, a blur, a colour matrix, a glow or an outline) or with [`filters` of your own](custom-shaders-2d.md) is an effect group. A frame has at most 32, nested at most four deep. A node off the screen counts; a hidden one does not.
 
 - **A frame with more is not drawn, and the game goes on.** `play` and `createBrowserGame` tell `onWarning` when it begins, with `FRAME_EFFECT_BUDGET`, keep the last frame on the screen, and draw again as soon as a frame fits. `engine.captureSharedFrame` throws an `EgretError` with that code, for a loop of your own to catch.
 - **Nodes that share an effect can share a group.** Put the grey icons in one container and give the container the matrix. Put a row of round pictures in one container and mask it by one sprite that draws a circle for each.
-- **A shape mask costs more than its group.** It is drawn on the CPU when it first shows: 32 circles of 96 units took 0.6 s on a Mac with an M4 Pro. It is also one of the 64 images a frame may hold, so 32 avatars, each with a picture and a mask of its own, fill a frame. A circle filled with the picture, `graphics.beginBitmapFill(lease, …).drawCircle(…)`, needs neither a group nor a mask; its edge is stepped.
+- **A shape mask costs more than its group.** It is drawn on the CPU when it first shows: 32 circles of 96 units took 0.6 s on a Mac with an M4 Pro. It is also an image of its own, which takes memory of the device. A circle filled with the picture, `graphics.beginBitmapFill(lease, …).drawCircle(…)`, needs neither a group nor a mask; its edge is stepped.
 - Up to 7.4.0 a frame had at most eight groups, and a ninth stopped the frame loop. The native players of the Runtime SDK still take eight.
 
 ## How it is drawn
@@ -89,4 +93,4 @@ The group then takes its mask and clips and is drawn over its parent with normal
 
 ## Not in this slice
 
-- Custom shader filters; backdrop blur; a blur of different width across and down (Egret's `blurX` and `blurY` are one `blur` here); quality levels; a glow that turns with its object.
+- Shaders of your own, which [custom 2D shaders](custom-shaders-2d.md) draw; backdrop blur; a blur of different width across and down (Egret's `blurX` and `blurY` are one `blur` here); quality levels; a glow that turns with its object.

@@ -26,12 +26,12 @@
     "to": "Math.floor(255 * encodeSharedSRGB(a * (code / 255)) + 0.5)",
     "implementation": "Omit the source sRGB decode in the premultiplied page table while retaining source alpha, encoding, cap and all other channel operations.",
     "original": {
-      "bytes": 10518,
-      "sha256": "bfe0f5e1037f7cdbd9e0b1f2e284491d1c8789b10a0991d64536701f49601203"
+      "bytes": 14779,
+      "sha256": "812360a4eaabf3cafb48ade7f043b50aacf2dcb2f9a1124ab9d4cc26340881a3"
     },
     "changed": {
-      "bytes": 10502,
-      "sha256": "ed8efa63eb1a07d4d4b2f485aa83aff47211bd528d6fdd8e1752bc68b943b11c"
+      "bytes": 14763,
+      "sha256": "aef6f9c9cc9ec7e956205cf5f6d3666d33add57c7f7ce7a72b97763bf3cb6695"
     },
     "status": "SOURCE_BOUND_CONTROL_NATIVE_OPEN"
   },
@@ -170,12 +170,12 @@
     "to": "if (format !== 'bgra8unorm')",
     "implementation": "Invert the actual storage-format normalization condition so the final raw R/B channels are swapped for either accepted storage format.",
     "original": {
-      "bytes": 172135,
-      "sha256": "d3810a3808a1cb598e0c0b1a676bb71e76d47bed4fa954231001fdd49f569824"
+      "bytes": 193532,
+      "sha256": "1446195fa1052aab1d595c163cadb354a978c8bc6291dcdface90986ef8f1161"
     },
     "changed": {
-      "bytes": 172135,
-      "sha256": "1c06d97c066bd7f11381292df76fb6c88c28337f0eb18b0222cd0ae3048a573b"
+      "bytes": 193532,
+      "sha256": "3646f020cd939ee092ce9100f6d539bab508908885aa256fe6ed82b46313f307"
     },
     "status": "SOURCE_BOUND_CONTROL_NATIVE_OPEN"
   },
@@ -188,12 +188,12 @@
     "to": "export function prepareSharedBatches2D(input, maxBufferSize, scratch, kept, pageLimit = SHARED_BATCH_PAGES_2D) {\n    input = [...input].sort((a, b) => 'barrier' in a || 'barrier' in b ? 0 : (a.prepared.pageIndex ?? -1) - (b.prepared.pageIndex ?? -1));\n    const plan = {",
     "implementation": "Sort the selected barrier-free physical draw inputs by source page, turning A-B-A into A-A-B while preserving the same geometry and colors.",
     "original": {
-      "bytes": 12288,
-      "sha256": "3db99c581420da9c9db123dd31797903f6b7941bc6b25d2a5c7543925f54a499"
+      "bytes": 12757,
+      "sha256": "6209a2acfe7fe1fdfa47a7d0b09633df0150328a564ab34810e30732b4f28bef"
     },
     "changed": {
-      "bytes": 12427,
-      "sha256": "e3c74b3a92a3c1bd3d3af6ee3a7ea5d4f2102f54370ef7de1548ff9b558acc02"
+      "bytes": 12896,
+      "sha256": "33182f903ab5f5180e1802607c54bbb58cf2f3e1df7d27fc6538f6ef4abf31ee"
     },
     "status": "SOURCE_BOUND_CONTROL_NATIVE_OPEN"
   }

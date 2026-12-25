@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "en": {
+    "title": "A native package never shows an empty screen for a frame with too many shapes",
+    "body": "A native player takes 360,472 bytes of a frame, and an interface full of round and smooth shapes can need more. Such a frame was left out. Where the pictures of the last frame were gone by then, as in another scene, only the background was shown, and it stayed that way while the game went on. Now shapes that no frame had before become pictures at once where nothing else can be shown, and a frame that is still too large is drawn without the shapes that have the most corners. The game gets one warning with the code `2d-frame-size`. A shape at rest is also painted only once. Before, it was painted again every six frames while another one grew or shrank, and its page of up to 4 MiB was sent to the graphics card each time. This holds for Android, iOS, HarmonyOS and the desktop."
+  },
+  "zh": {
+    "title": "形状太多的画面，在安装包里不再变成空白屏幕",
+    "body": "原生播放器一帧最多接收 360,472 字节，满是圆角和平滑形状的界面可能超过它。以前这样的一帧会被放弃；如果上一帧的图片已经释放，比如刚换了场景，屏幕上就只剩底色，而且游戏继续运行时一直如此。现在没有别的画面可显示时，第一次出现的形状当场变成图片；仍然放不下时，略去顶点最多的形状，画出其余内容。游戏会收到一次代码为 `2d-frame-size` 的警告。静止的形状也只画一次图片；以前只要有别的形状在放大或缩小，它就每六帧重画一次，并把最多 4 MiB 的一整页重新传给显卡。安卓、iOS、鸿蒙和电脑版都是这样。"
+  }
+}

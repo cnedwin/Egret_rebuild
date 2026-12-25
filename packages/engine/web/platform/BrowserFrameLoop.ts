@@ -105,15 +105,21 @@ export interface BrowserFrameLoop {
 }
 
 const invalid = (): EgretError => new EgretError('FRAME_LOOP_OPTIONS_INVALID');
-const backpressure = (error: unknown): boolean => {
+/**
+ * Whether a frame was not drawn for want of room that a later frame may have: the Host holds as much as it takes until
+ * earlier frames finish, or the device had no memory, after which the Host lets textures go. A Host that can draw no
+ * more fails the next frame with another error.
+ */
+const isHeldBack = (error: unknown): boolean => {
   const cause = (error as { readonly cause?: { readonly code?: unknown } } | null)?.cause;
-  return typeof cause?.code === 'string' && cause.code.endsWith('_BACKPRESSURE');
+  return typeof cause?.code === 'string' && /_(?:BACKPRESSURE|OUT_OF_MEMORY)$/.test(cause.code);
 };
 
 /**
  * The frame loop of a game in a page. On each frame the display shows, or on as many as `frameRate` allows, it advances
  * the Engine's clock, which moves tweens and sequences, calls `update`, and draws one frame. It keeps a step short after
- * the page was hidden, and it skips a frame, without failing, while the Host has not finished the frames it holds.
+ * the page was hidden, and it skips a frame, without failing, while the Host has not finished the frames it holds or
+ * the device has no memory for the frame.
  */
 export function createBrowserFrameLoop<F>(options: BrowserFrameLoopOptions<F>): BrowserFrameLoop {
   if (options === null || typeof options !== 'object') throw invalid();
@@ -302,7 +308,7 @@ export function createBrowserFrameLoop<F>(options: BrowserFrameLoopOptions<F>): 
             consecutiveRenderFailures = 0;
           } catch (error) {
             nextPhase?.();
-            if (host === undefined && backpressure(error)) {
+            if (isHeldBack(error)) {
               skipped++;
               outcome = 'backpressure';
             } else {

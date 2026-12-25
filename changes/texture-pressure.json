@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Compare two builds of the engine under the same texture load",
+    "body": "`examples/texture-pressure` runs twenty scenes, from sixteen 2048² atlases to a lost device, on one or two builds of the engine, on WebGL2 and WebGPU. It writes frame times, stutters, draws, batches, uploads, texture memory, load times and memory side by side, and compares the pictures of fixed steps. Every picture is painted from a fixed seed, and a scene an engine refuses is reported as refused. One command runs it; its README gives it. `games.mjs` beside it plays a finished game on two engines with the same files, steps, chance and clock, and compares every picture and the cost of every frame. The checks cover every round. Shader pictures use a fixed clock. The report separates callback intervals from gaps between draws, counts work outside animation callbacks, and follows memory through two warnings."
+  },
+  "zh": {
+    "title": "用同样的纹理负载对比两个版本的引擎",
+    "body": "`examples/texture-pressure` 有二十个场景，从十六张 2048² 图集到丢失显卡设备，可以在一个或两个版本的引擎上各跑一遍，WebGL2 和 WebGPU 都支持。它把帧时间、卡顿、Draw Call、批次、上传量、纹理占用、加载时间和内存左右对照，并比较固定几步的画面。图片都按固定种子现画，引擎拒绝的场景照实写拒绝。一条命令就能跑，写在它的 README 里。旁边的 `games.mjs` 让一款成品游戏在两个引擎上各玩一遍，文件、步骤、随机数和时钟都相同，逐张比画面，并量每一帧的开销。 每轮都检查画面和错误，动态着色器按固定时刻比图。报告分列循环间隔和绘制间隔，保留动画回调之外的耗时，并记录两次内存警告前后的纹理占用。"
+  }
+}

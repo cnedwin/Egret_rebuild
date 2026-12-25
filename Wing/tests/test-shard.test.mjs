@@ -3,9 +3,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { planParts, partRuns, RUNNERS } from '../scripts/test-shard.mjs';
+import { planParts, partRuns, REPORTERS, RUNNERS } from '../scripts/test-shard.mjs';
 
 const wingDir = path.resolve(import.meta.dirname, '..');
 const files = fs.readdirSync(path.join(wingDir, 'tests')).filter(file => file.endsWith('.test.mjs'));
@@ -159,4 +160,28 @@ test('a file the times do not name yet counts as an average new file, on either 
     assert.ok(seconds['a-new-journey.test.mjs'] > 4 * seconds['mac-start.test.mjs'], runner);
     assert.ok(seconds['a-new-journey.test.mjs'] < seconds['templates.test.mjs'], runner);
   }
+});
+
+test('a part names the exit code of a test file whose process ended by itself, and only then', t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-exit-'));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const files = {
+    'ended.test.mjs': `import test from 'node:test'; test('one', () => {}); test('two', () => process.exit(9));`,
+    'failed.test.mjs': `import test from 'node:test'; test('one', () => { throw new Error('no'); });`,
+    'passed.test.mjs': `import test from 'node:test'; test('one', () => {});`
+  };
+  for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(folder, name), text);
+  // Without this, the inner run takes itself for a file of the run that this test belongs to.
+  const { NODE_TEST_CONTEXT: _, ...env } = process.env;
+  const run = spawnSync(process.execPath, ['--test', ...REPORTERS, ...Object.keys(files)], {
+    cwd: folder,
+    env,
+    encoding: 'utf8'
+  });
+  assert.equal(run.status, 1, run.stderr);
+  const lines = run.stdout.split('\n').filter(line => line.includes('ended by itself'));
+  assert.equal(lines.length, 1, run.stdout);
+  assert.match(lines[0], /ended\.test\.mjs ended by itself: exit code 9 \(0x9\)/);
+  // Node's own report stays as it was.
+  assert.match(run.stdout, /failing tests:/);
 });

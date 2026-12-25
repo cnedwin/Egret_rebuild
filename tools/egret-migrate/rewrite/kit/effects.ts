@@ -1,6 +1,8 @@
 // Light, shadow, blur and colour on a part of the stage, pictures painted once by code, and photographs of the stage.
 import { Matrix, Sprite, copyImageData2DPixels, type DisplayObject, type Graphics, type PlayGame, type RenderEffect2D } from '@egret/2d';
 import { look, type Art } from './picture.ts';
+import { coloursOf, dress } from './shading.ts';
+export { prepareEffects } from './shading.ts';
 
 /** The light around a thing, or its shadow, in the numbers that the glow and shadow filters of Egret 5 take. */
 export interface Halo {
@@ -19,8 +21,10 @@ export interface Halo {
 }
 /** What `setEffect` does to a node and to everything in it, taken as one picture. */
 export interface Effect {
-  /** 1 to 8. */
+  /** How far it is blurred, in stage units, as the `blurX` of the filter of Egret 5. */
   readonly blur?: number;
+  /** How far up and down when that differs, down to 0. */
+  readonly blurY?: number;
   /** Four rows of five numbers: what red, green, blue and alpha come from, and what is added, 0 to 255. */
   readonly matrix?: readonly number[];
   readonly halo?: Halo;
@@ -47,21 +51,27 @@ export const filled = (color: number): number[] => PLAIN.map((v, i) => (i > 14 ?
 
 /**
  * Gives a node an effect, or none when `effect` is left out; a mask it has stays. With `{}` it is only drawn apart, so
- * that what erases inside it leaves the stage alone. A frame takes 32 nodes with an effect or a shape for a mask, and a
- * native export takes 8. One with more is not drawn, and the last one stays on the screen: use `haloed` for things that
- * come in numbers.
+ * that what erases inside it leaves the stage alone.
+ *
+ * A `matrix` alone costs next to nothing, and any number of nodes may have one: they are coloured as they are drawn.
+ * Every other effect, and a shape for a mask, is a picture drawn apart. A frame takes 32 of those, and an installed game
+ * 8; one with more is not drawn, and the last one stays on the screen: use `haloed` for lights that come in numbers. A
+ * matrix counts among them too when it is on a node with a mask or a shader of its own, when something in it is blended
+ * or has an effect, or when it makes an alpha of colours; and one that is not `GRAY`, `tinted` or `filled` but cuts
+ * colours off or fades, on anything but one picture: a `Bitmap`, a `NineSliceBitmap` or a `SkinPicture`.
  */
 export function setEffect(node: DisplayObject, effect?: Effect): void {
-  const mask = node.renderEffect?.shapeMask,
-    kept = mask === undefined ? {} : { shapeMask: mask };
   if (effect === undefined) {
-    node.renderEffect = mask === undefined ? undefined : kept;
+    dress(node);
     return;
   }
-  const { blur = 0, matrix = PLAIN, halo, alpha = 1, scale = 1 } = effect,
-    made: { -readonly [Key in keyof RenderEffect2D]: RenderEffect2D[Key] } = { ...kept };
-  if (blur > 0) made.blurRadius = Math.max(1, Math.min(8, Math.round(blur * scale)));
-  if (blur <= 0 || matrix !== PLAIN || alpha !== 1) made.colorMatrix = matrix.map((v, i) => (i > 14 ? v * alpha : v));
+  const { blur = 0, blurY = blur, matrix = PLAIN, halo, alpha = 1, scale = 1 } = effect,
+    [across, down] = [blur * scale, blurY * scale],
+    isBlurred = across > 0 || down > 0,
+    // The blur of the engine is the same to every side, and reaches no further than 8.
+    isWide = isBlurred && (across !== down || across > 8),
+    made: { -readonly [Key in keyof RenderEffect2D]: RenderEffect2D[Key] } = {};
+  if (matrix !== PLAIN || alpha !== 1) made.colorMatrix = matrix.map((v, i) => (i > 14 ? v * alpha : v));
   if (halo !== undefined) {
     const [x, y] = beside(halo);
     // This light falls off in a straight line, that of Egret 5 in a curve: half the reach comes closest. Its strength
@@ -74,7 +84,12 @@ export function setEffect(node: DisplayObject, effect?: Effect): void {
       offsetY: y * scale
     };
   }
-  node.renderEffect = made;
+  if (isBlurred) {
+    const plain = { ...made, blurRadius: Math.max(1, Math.min(8, Math.round((across + down) / 2))) };
+    dress(node, isWide ? { plain, rest: Object.keys(made).length ? made : undefined, blur: [across, down] } : { plain });
+  } else if (effect.matrix !== undefined && halo === undefined && alpha === 1) dress(node, { plain: made, colours: coloursOf(matrix) });
+  // An identity still draws the node apart.
+  else dress(node, { plain: { colorMatrix: PLAIN, ...made } });
 }
 
 /** Where the light at a point comes from, as measured in Egret 5: six rings, weaker further out, and a little more from the right. */
@@ -333,18 +348,24 @@ async function take(game: PlayGame, node: DisplayObject, shot: Shot): Promise<HT
     // What is larger than the canvas of the game is taken in parts.
     for (let down = 0; down < photo.height; down += canvas.height)
       for (let across = 0; across < photo.width; across += canvas.width) {
-        await host.whenIdle();
-        check();
-        try {
-          alone(across, down, () => {
-            const drawn = browser.drawFrame({ ...browser.frame, clearAlpha: 0 });
-            if (drawn === undefined) throw new Error('A photograph can show no more than 64 images.');
-            pen.drawImage(canvas, across, down);
-          });
-        } finally {
-          // In `setup` the player sees nothing yet, so what is half made stays unseen.
-          if (running || game.time > 0) browser.drawFrame(browser.frame);
-          else drawBlank(game);
+        for (let tries = 0, isDrawn = false; !isDrawn; tries++) {
+          await host.whenIdle();
+          check();
+          try {
+            isDrawn = alone(across, down, () => {
+              if (browser.drawFrame({ ...browser.frame, clearAlpha: 0 }) === undefined) return false;
+              pen.drawImage(canvas, across, down);
+              return true;
+            });
+          } finally {
+            // In `setup` the player sees nothing yet, so what is half made stays unseen.
+            if (running || game.time > 0) browser.drawFrame(browser.frame);
+            else drawBlank(game);
+          }
+          if (isDrawn) break;
+          // Many large pictures that come at once are on their way to the card for a moment.
+          if (tries > 20) throw new Error('What is photographed is more than one frame can show.');
+          await new Promise(go => setTimeout(go, 20));
         }
       }
   } finally {

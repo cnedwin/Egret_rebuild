@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "en": {
+    "title": "Android and HarmonyOS leave the colours of pictures to the graphics card",
+    "body": "On a phone whose graphics card has `GL_EXT_texture_sRGB_decode`, the pictures of a 2D frame are kept as sRGB, so the card itself turns their colours into light and mixes neighbouring pixels. Before, a shader did this for each pixel. On a phone with a Maleoon 910, the template Fogharbor Lamplighter went from 26 frames a second to between 30 and 34 while the player walks. Colours stay as they were: 62 pictures with 8,882 measured colours pass both ways. Other cards draw as before."
+  },
+  "zh": {
+    "title": "安卓和鸿蒙把图片颜色的换算交给显卡",
+    "body": "显卡支持 `GL_EXT_texture_sRGB_decode` 的手机上，二维画面的图片按 sRGB 保存，由显卡自己换算成光并混合相邻像素，以前由着色器逐个像素去算。在一台 Maleoon 910 手机上，模板《雾港借火人》走动时从每秒 26 帧提高到 30 至 34 帧。颜色和以前一样：62 个画面的 8,882 个测量颜色在两种画法下都通过。其他显卡照旧。"
+  }
+}

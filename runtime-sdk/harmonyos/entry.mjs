@@ -6,6 +6,12 @@ import { openGame } from 'egret-harmony:game';
 import manifest from 'egret-harmony:assets';
 import networkEnabled from 'egret-harmony:network';
 
+// The console of a bare JSVM prints nowhere.
+if (globalThis.EgretHarmonyLog) {
+  globalThis.console ??= {};
+  globalThis.EgretRuntimeErrors.openConsole();
+}
+
 const session = createHarmonySession(openGame, manifest, globalThis.EgretHarmonySave,
   {networkEnabled,
     // The page of the host measures the surface of a package that asked for it. An older host does not, and shows the design.
@@ -17,6 +23,8 @@ const session = createHarmonySession(openGame, manifest, globalThis.EgretHarmony
     textEditorValue:globalThis.EgretHarmonyTextEditorValueVersion === 1,
     // The names of what the phone has for this game. An older host has none.
     senses:globalThis.EgretHarmonySenses,
+    // What the graphics card keeps of pictures. An older host keeps 64 MiB.
+    textureBudget:globalThis.EgretHarmonyTextureBudget,textureLimit:globalThis.EgretHarmonyTextureLimit,
     // The languages of the system. An older host tells none.
     languages:globalThis.EgretHarmonyLanguages,
     projectFrameVersion:globalThis.EgretHarmonyProjectFrameVersion,projectClipVersion:globalThis.EgretHarmonyProjectClipVersion,projectTintVersion:globalThis.EgretHarmonyProjectTintVersion,alphaMask:Number.isInteger(globalThis.EgretHarmonyProjectMaskVersion) && globalThis.EgretHarmonyProjectMaskVersion>=1,advancedWorld3D:typeof EGRET_HARMONY_ADVANCED_WORLD3D !== 'undefined' && EGRET_HARMONY_ADVANCED_WORLD3D,
@@ -43,6 +51,8 @@ const session = createHarmonySession(openGame, manifest, globalThis.EgretHarmony
     compressedEtc2:Number.isInteger(globalThis.EgretHarmonyWorldCompressedEtc2Version)&&globalThis.EgretHarmonyWorldCompressedEtc2Version>=1,
     projectLayerVersion:globalThis.EgretHarmonyProjectLayerVersion,
     projectSrgbBlendVersion:globalThis.EgretHarmonyProjectSrgbBlendVersion,
+    // What takes the custom shaders of the game. An older host has none.
+    shaders:globalThis.EgretHarmonyShaders,
     nativeProgramPrewarm:Number.isInteger(globalThis.EgretHarmonyWorldProgramPrewarmVersion)&&globalThis.EgretHarmonyWorldProgramPrewarmVersion>=1,
     composableAdvancedShadows:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion)&&globalThis.EgretHarmonyWorldComposableVersion>=14,
     composableUvTransform:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion)&&globalThis.EgretHarmonyWorldComposableVersion>=15,
@@ -95,6 +105,8 @@ globalThis.EgretHarmonyViewport = (revision, pixelWidth, pixelHeight, pixelRatio
 globalThis.EgretHarmonyPlace = () => session.place();
 globalThis.EgretHarmonyPointer = (phase, id, x, y) => session.pointer(phase, id, x, y);
 globalThis.EgretHarmonyCancel = () => session.cancelPointers();
+globalThis.EgretHarmonyMemoryPressure = level => session.memoryPressure(level);
+globalThis.EgretHarmonyTextureRefused = slot => session.textureRefused(slot);
 globalThis.EgretHarmonyPause = () => session.pause();
 globalThis.EgretHarmonyResume = () => session.resume();
 globalThis.EgretHarmonyClose = () => {

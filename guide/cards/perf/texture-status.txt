@@ -1,0 +1,31 @@
+---
+id: texture-status
+title: "Where 2D texture memory goes, and low-memory warnings"
+applies: [engine, web]
+triggers: [getTextureStatus, SharedTextureStatus, TEXTURE_MEMORY_SHORT, reportMemoryPressure, MemoryPressureLevel, prepareSharedImages, holdLargeFrames, "texture diagnostics", "memory warning", "显存诊断", "内存警告", "显存用在哪里"]
+local: [canvas, engineOptions]
+baseline: 7.5.0
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/game/BrowserGame.ts, line: 331, commit: 6459d4b7fd1023e8cf2e8ce65dd46f845fe7f176, pin: 6459d4b7fd1023e8cf2e8ce65dd46f845fe7f176 }
+engine: 6459d4b7fd1023e8cf2e8ce65dd46f845fe7f176
+---
+
+# Where 2D texture memory goes, and low-memory warnings
+
+`game.browser.host.getTextureStatus?.()` gives a `SharedTextureStatus`:
+
+- `bytes.uploaded` above 0 in every frame: a texture is made each frame. In one frame, with a stutter: prepare the scene (`ready-textures`).
+- `returns` that keeps growing: the pictures of nearby screens do not fit together. Make them smaller, or use KTX2.
+- `halved` or `missing` above 0, or the warning `TEXTURE_MEMORY_SHORT`: one frame uses more than the device holds.
+
+A wrapper whose platform warns of low memory calls `reportMemoryPressure(level)` of `@egret/engine/web/game`; the `MemoryPressureLevel` is `'moderate'` or `'critical'`.
+
+**A Host made by hand** takes images: `prepareSharedImages([texture.imageData])`. It draws every frame at once until `holdLargeFrames(250)`; then a frame with more than 64 MiB of new pictures is refused with `WEBGL2_BACKPRESSURE` or `WEBGPU_BACKPRESSURE` as its cause while they are sent: capture and draw again.
+
+| Host | Members |
+| --- | --- |
+| WebGL2 | `SharedWebGL2Host.prepareSharedImages`, `SharedWebGL2Host.holdLargeFrames`, `SharedWebGL2Host.getTextureStatus` |
+| WebGL2 with layers | `SharedLayerWebGL2Host.prepareSharedImages`, `SharedLayerWebGL2Host.holdLargeFrames`, `SharedLayerWebGL2Host.getTextureStatus` |
+| WebGPU | `SharedWebGPUHost.prepareSharedImages`, `SharedWebGPUHost.holdLargeFrames`, `SharedWebGPUHost.getTextureStatus` |
+
+Not for games: `SharedPage2D.encoding` marks a page of data, not colour; `EngineContext.textureLoaded` tells the engine of a loaded texture.

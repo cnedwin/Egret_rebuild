@@ -10,10 +10,13 @@ use crate::project_layers::PhysicalPlacement;
 
 #[path = "project_effects.rs"]
 mod effects;
-use effects::Effects;
+use effects::{Effects, Part};
 #[path = "project_affine_gles.rs"]
 mod affine;
 use affine::AffineUniforms;
+#[path = "project_shader_gles.rs"]
+mod shaders;
+use shaders::{Shaders, Surroundings};
 #[path = "world_post_gles.rs"]
 mod post;
 use post::PostPipeline;
@@ -31,12 +34,23 @@ const TINT_AFFINE_ATLAS_DRAW: &[u8]=concat!("#version 300 es\n#define EGRET_SPIN
 const RESOLVE_VERTEX: &[u8] = b"#version 300 es\n\
 void main(){ vec2 p=gl_VertexID==0 ? vec2(-1,-1) : (gl_VertexID==1 ? vec2(3,-1) : vec2(-1,3));\n\
 gl_Position=vec4(p,0,1); }\n\0";
-const RESOLVE: &[u8] = b"#version 300 es\nprecision highp float;\n\
+const RESOLVE: &[u8] = b"#version 300 es\n\
+#ifdef EGRET_LIGHT_PAGES\n\
+#define READ textureLod(working,gl_FragCoord.xy/vec2(textureSize(working,0)),0.0)\n\
+#else\n\
+#define READ texelFetch(working,ivec2(gl_FragCoord.xy),0)\n\
+#endif\n\
+precision highp float;\n\
 uniform highp sampler2D working; uniform bool srgbWindow; out vec4 pixel;\n\
 vec3 encoded(vec3 x){return mix(12.92*x,1.055*pow(x,vec3(1.0/2.4))-0.055,greaterThan(x,vec3(0.0031308)));}\n\
 vec3 decoded(vec3 x){return mix(x/12.92,pow((x+0.055)/1.055,vec3(2.4)),greaterThan(x,vec3(0.04045)));}\n\
-void main(){vec4 p=texelFetch(working,ivec2(gl_FragCoord.xy),0);\n\
-vec3 c=p.a>0.0 ? p.a*encoded(clamp(p.rgb/p.a,0.0,1.0)) : vec3(0);\n\
+void main(){vec4 p=READ;vec3 c=p.rgb;\n\
+#ifdef EGRET_LIGHT_PAGES\n\
+// These are codes. A window is opaque nearly everywhere, and there they are what it shows.\n\
+if(p.a<1.0)c=p.a>0.0 ? p.a*encoded(clamp(decoded(c)/p.a,0.0,1.0)) : vec3(0);\n\
+#else\n\
+c=p.a>0.0 ? p.a*encoded(clamp(c/p.a,0.0,1.0)) : vec3(0);\n\
+#endif\n\
 pixel=vec4(srgbWindow ? decoded(c) : c,p.a);}\n\0";
 
 const CODED_TRANSFER: &[u8] = b"#version 300 es\nprecision highp float;\n\
@@ -46,6 +60,15 @@ vec3 decoded(vec3 x){return mix(x/12.92,pow((x+0.055)/1.055,vec3(2.4)),greaterTh
 void main(){vec4 p=texelFetch(working,ivec2(gl_FragCoord.xy),0);\n\
 vec3 c=toCode ? (p.a>0.0 ? p.a*encoded(clamp(p.rgb/p.a,0.0,1.0)) : vec3(0.0)) : p.rgb;\n\
 pixel=vec4(!toCode && srgbWindow ? decoded(c) : c,p.a);}\n\0";
+
+/// A fragment stage for a context whose pages give light: see `code_sampler` in gles.rs.
+fn for_light_pages(source: &[u8]) -> Vec<u8> {
+    let line = source.iter().position(|byte| *byte == b'\n').map_or(0, |at| at + 1);
+    [&source[..line], b"#define EGRET_LIGHT_PAGES\n", &source[line..]].concat()
+}
+unsafe fn link_reader(vertex: &[u8], fragment: &[u8], light_pages: bool) -> Option<u32> {
+    if light_pages { link_program(vertex, &for_light_pages(fragment)) } else { link_program(vertex, fragment) }
+}
 
 /// One opt-in owner-local display-code attachment. The linear world and
 /// output targets retain their existing lifetime; a mode change retires the
@@ -109,13 +132,13 @@ struct DrawProgram {
 }
 
 impl DrawProgram {
-    unsafe fn create(mapped: bool, affine: bool, tint:bool,coded:bool) -> Option<Self> {
+    unsafe fn create(mapped: bool, affine: bool, tint:bool,coded:bool,light_pages:bool) -> Option<Self> {
         let fragment = match (mapped,affine,tint,coded) {
             (false,false,false,false)=>DRAW,(true,false,false,false)=>ATLAS_DRAW,(false,true,false,false)=>AFFINE_DRAW,(true,true,false,false)=>AFFINE_ATLAS_DRAW,
             (false,false,true,false)=>TINT_DRAW,(true,false,true,false)=>TINT_ATLAS_DRAW,(false,true,true,false)=>TINT_AFFINE_DRAW,(true,true,true,false)=>TINT_AFFINE_ATLAS_DRAW,
             (false,false,false,true)=>CODED_DRAW,(true,false,false,true)=>CODED_ATLAS_DRAW,_=>return None,
         };
-        let name = link_program(if tint{TINT_VERTEX}else{VERTEX},fragment)?;
+        let name = link_reader(if tint{TINT_VERTEX}else{VERTEX},fragment,light_pages)?;
         let affine_uniforms = if affine {
             let Some(uniforms) = AffineUniforms::locate(name) else {glDeleteProgram(name); return None;};
             Some(uniforms)
@@ -152,6 +175,8 @@ pub(crate) struct ProjectPipeline {
     coded_mapped_draw:Option<DrawProgram>,
     coded_output:Option<CodedOutput>,
     srgb_window:bool,
+    /// The sampler that gives the codes of a page which gives light, or 0.
+    codes: u32,
     resolve: u32,
     resolve_vao: u32,
     target: u32,
@@ -161,19 +186,20 @@ pub(crate) struct ProjectPipeline {
     physical: [u32; 2],
     accepted_world_size: [u32; 2],
     effects: Effects,
+    shaders: Shaders,
     post: PostPipeline,
 }
 
 impl ProjectPipeline {
-    pub(crate) unsafe fn create() -> Option<Self> {
-        let draw = DrawProgram::create(false,false,false,false)?;
-        let Some(resolve) = link_program(RESOLVE_VERTEX, RESOLVE) else {
+    pub(crate) unsafe fn create(codes: u32) -> Option<Self> {
+        let draw = DrawProgram::create(false,false,false,false,codes!=0)?;
+        let Some(resolve) = link_reader(RESOLVE_VERTEX, RESOLVE, codes!=0) else {
             glDeleteProgram(draw.name);
             return None;
         };
         let mut p = Self {
-            draw, mapped_draw: None, affine_draw:None, affine_mapped_draw:None,tint_draws:Default::default(),coded_draw:None,coded_mapped_draw:None,coded_output:None,srgb_window:false,resolve,
-            resolve_vao: 0, target: 0, target_texture: 0, depth: 0, world: None, physical: [0; 2], accepted_world_size: [0; 2], effects: Effects::default(), post:PostPipeline::default(),
+            draw, mapped_draw: None, affine_draw:None, affine_mapped_draw:None,tint_draws:Default::default(),coded_draw:None,coded_mapped_draw:None,coded_output:None,srgb_window:false,codes,resolve,
+            resolve_vao: 0, target: 0, target_texture: 0, depth: 0, world: None, physical: [0; 2], accepted_world_size: [0; 2], effects: Effects::default(), shaders: Shaders::new(codes), post:PostPipeline::default(),
         };
         glGenVertexArrays(1, &mut p.resolve_vao);
         glUseProgram(resolve);
@@ -193,6 +219,7 @@ impl ProjectPipeline {
 
     pub(crate) unsafe fn destroy(&self) {
         self.effects.destroy();
+        self.shaders.destroy();
         self.post.destroy();
         if let Some(world) = &self.world { world.destroy(); }
         glDeleteRenderbuffers(1, &self.depth);
@@ -255,13 +282,16 @@ impl ProjectPipeline {
         if self.world.is_none(){self.world=Some(WorldPipeline::create());}
         self.world.as_mut()?.prewarm_programs(catalog)
     }
+    /// Builds some of the custom 2D shaders that the scripts of the game asked for, and gives how many are left.
+    pub(crate) unsafe fn build_shaders(&mut self,list:std::sync::Arc<crate::project_shader_store::EgretShaders>)->usize{self.shaders.build(list,self.resolve_vao)}
+    pub(crate) unsafe fn adopt_shaders(&mut self,list:std::sync::Arc<crate::project_shader_store::EgretShaders>){self.shaders.adopt(list)}
     pub(crate) fn world_program_count(&self)->usize{self.world.as_ref().map_or(0,WorldPipeline::program_count)}
     pub(crate) fn accepted_world_size(&self) -> [u32;2] { self.accepted_world_size }
 
     pub(crate) unsafe fn render(&mut self, header: &Header, physical: [u32; 2], vao: u32,
-                                pages: &[u32; PAGE_SLOTS], world_pages: &[u32; PAGE_SLOTS], data_pages: &[u32; PAGE_SLOTS], batches: &[Batch], world: Option<&WorldFrame<'_>>,
+                                pages: &[u32; PAGE_SLOTS], world_pages: &[u32; PAGE_SLOTS], data_pages: &[u32; PAGE_SLOTS], batches: &[Batch], (vertices, indices): (&[crate::frame::Vertex], &[u32]), world: Option<&WorldFrame<'_>>,
                                 mut pending: PendingMeshes, instance_rows:BTreeMap<u32,InstanceRows>, environment:u32,bake_target:Option<u32>,
-                                retained:Option<(&mut LayerGpu,&[PhysicalPlacement])>,coded:bool) -> bool {
+                                retained:Option<(&mut LayerGpu,&[PhysicalPlacement])>,coded:bool,opaque:&[bool;PAGE_SLOTS]) -> bool {
         let mut pending_instances=PendingInstances::default();
         let shadow_size = world.map_or(0, WorldFrame::shadow_target_size);
         let mirror=world.and_then(|scene|scene.reflection.as_ref());
@@ -291,6 +321,8 @@ impl ProjectPipeline {
         let scaled = world_size != physical;
         let main_copy=world.is_some_and(|scene|scene.water.as_ref().is_some_and(|p|!p.rows.is_empty())||scene.thin_transmission.as_ref().is_some_and(|p|p.main_samples()));
         let mirror_copy=world.filter(|scene|scene.thin_transmission.as_ref().is_some_and(|p|p.mirror_samples())).and_then(|scene|scene.reflection.as_ref()).map(|p|p.key.size);
+        // Static layers and the HUD that is mixed by its codes have no custom shaders: the scene draws those without them.
+        if header.shaders.is_some()&&(coded||bake_target.is_some()){return false;}
         // A bake uses its own transparent GPU target and never mutates the
         // active window/effect/world targets or resolves to the window.
         if coded&&(bake_target.is_some()||retained.is_some()||!crate::coded_color_frame::normal_batches(header,batches)){return false;}
@@ -304,6 +336,9 @@ impl ProjectPipeline {
         else { self.effects.trim(maximum); }
         self.post.trim(world_size,scaled,post,depth_post);
         if !self.resize(physical, world.is_some()&&post.is_none()) || !self.effects.prepare(physical,required,header.effects.iter().any(|group|group.clip_id!=0)) { return false; }
+        // The copy of what is drawn already is one more plane, which the budget of the working set does not count: a frame that
+        // reads it is drawn, whatever its groups take.
+        if !self.shaders.prepare(header.shaders.as_ref(),physical){return false;}
         if let Some(plan)=post { if !self.post.prepare(world_size,scaled,plan,depth_post) {return false;} }
         if world.is_some() && self.world.is_none() { self.world = Some(WorldPipeline::create()); }
         if coded{
@@ -316,19 +351,19 @@ impl ProjectPipeline {
         let affine = !header.clip_sets.is_empty() && batches.iter().any(|batch|batch.clip_id!=0);
         let draw = if coded {
             let cached=if header.mapped{&mut self.coded_mapped_draw}else{&mut self.coded_draw};
-            if cached.is_none(){*cached=DrawProgram::create(header.mapped,false,false,true);}
+            if cached.is_none(){*cached=DrawProgram::create(header.mapped,false,false,true,self.codes!=0);}
             let Some(draw)=cached.as_ref()else{return false;};
             draw
         }else if header.two_color {
             let cached=&mut self.tint_draws[usize::from(header.mapped)+2*usize::from(affine)];
-            if cached.is_none(){*cached=DrawProgram::create(header.mapped,affine,true,false);}
+            if cached.is_none(){*cached=DrawProgram::create(header.mapped,affine,true,false,self.codes!=0);}
             let Some(draw)=cached.as_ref()else{return false;};draw
         } else if affine || header.mapped {
             let cached = match (header.mapped,affine) {
                 (true,true)=>&mut self.affine_mapped_draw,(false,true)=>&mut self.affine_draw,
                 (true,false)=>&mut self.mapped_draw,(false,false)=>unreachable!(),
             };
-            if cached.is_none() { *cached=DrawProgram::create(header.mapped,affine,false,false); }
+            if cached.is_none() { *cached=DrawProgram::create(header.mapped,affine,false,false,self.codes!=0); }
             let Some(draw)=cached.as_ref() else {return false;};
             draw
         } else { &self.draw };
@@ -382,31 +417,79 @@ impl ProjectPipeline {
         let mut last_policy = None;
         glEnable(SCISSOR_TEST);
         let mut depth=0usize;
+        // What every open group has drawn so far, the innermost last.
+        let mut parts:Vec<Part>=Vec::new();
+        let around=header.shaders.as_ref().map(|frame|Surroundings{frame,header,physical,pages,opaque});
+        // A draw or a filter with a custom shader has left its own program and vertices bound.
+        let mut is_left=false;
+        let mut bound=None;
         for batch in batches {
+            if let Some(around)=around.as_ref().filter(|_|bound.is_some()&&batch.shader.is_none()){self.shaders.leave(around,&mut bound);}
             if batch.policy==crate::frame::EFFECT_ENTER {
                 self.effects.enter(depth);
+                parts.push(Part::NONE);
                 depth+=1;
                 continue;
             }
             if batch.policy==crate::frame::EFFECT_EXIT {
                 depth-=1;
                 let group=&header.effects[batch.first as usize];
-                self.effects.composite(group,depth,self.target,physical,header.size,self.resolve_vao,group.mask.map(|mask|pages[mask.page]),clip_rows(header,group.clip_id));
+                let [_,_,w,h]=crate::frame::scissor(group.clip,header.size,physical);
+                let mut part=parts.pop().unwrap_or(Part::NONE);
+                if let Some(around)=&around{
+                    // What a filter reads behind its group is what lies there by now. The copy is made for draws after it too.
+                    let behind=if depth==0{self.target}else{self.effects.framebuffer(depth-1)};
+                    for shader in &group.shaders{
+                        if shader.copies!=0{self.shaders.copy_screen(behind);}
+                        if w==0||h==0{continue;}
+                        let (plane,into)=self.effects.planes(depth);
+                        if self.shaders.filter(around,shader,plane.texture,into.framebuffer,self.resolve_vao){
+                            self.effects.replace(depth);
+                            let [left,top,width,height]=shader.bounds;
+                            part=Part::around([[left,top],[left+width,top+height]].into_iter(),header.size,physical);
+                        }
+                    }
+                }
+                let drawn=self.effects.composite(group,depth,self.target,physical,header.size,self.resolve_vao,group.mask.map(|mask|pages[mask.page]),clip_rows(header,group.clip_id),part);
+                if let Some(outer)=parts.last_mut(){*outer=outer.join(drawn);}
                 glUseProgram(draw.name);
                 glBindVertexArray(vao);
                 last_policy=None;
+                is_left=false;
                 continue;
             }
             let [x, y, w, h] = batch.scissor(header.size, physical);
-            if w == 0 || h == 0 { continue; }
-            if last_policy != Some(batch.policy) {
-                match batch.policy & (MULTIPLY | ADD | SCREEN | ERASE) {
-                    MULTIPLY => glBlendFuncSeparate(DST_COLOR, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA),
-                    ADD => glBlendFunc(ONE, ONE),
-                    SCREEN => glBlendFuncSeparate(ONE,ONE_MINUS_SRC_COLOR,ONE,ONE_MINUS_SRC_ALPHA),
-                    ERASE => glBlendFunc(ZERO, ONE_MINUS_SRC_ALPHA),
-                    _ => glBlendFunc(ONE, ONE_MINUS_SRC_ALPHA),
+            if let (Some(shader),Some(around))=(&batch.shader,&around){
+                if shader.copies!=0{
+                    self.shaders.leave(around,&mut bound);
+                    self.shaders.copy_screen(if depth==0{self.target}else{self.effects.framebuffer(depth-1)});
                 }
+                if w==0||h==0{continue;}
+                // A function of the author may move the corners.
+                if let Some(part)=parts.last_mut(){*part=part.join(Part::of([x,y,w,h]));}
+                if !is_left||last_policy!=Some(batch.policy){blend(batch.policy);last_policy=Some(batch.policy);}
+                self.shaders.draw(around,batch,shader,[x,y,w,h],clip_rows(header,batch.clip_id),&mut bound);
+                is_left=true;
+                continue;
+            }
+            if w == 0 || h == 0 { continue; }
+            if let Some(part)=parts.last_mut() {
+                let range=batch.first as usize..(batch.first+batch.count) as usize;
+                let drawn=if batch.indexed {
+                    Part::around(indices[range].iter().map(|&i|vertices[i as usize].position),header.size,physical)
+                } else {
+                    Part::around(vertices[range].iter().map(|vertex|vertex.position),header.size,physical)
+                };
+                *part=part.join(drawn.within(Part::of([x,y,w,h])));
+            }
+            if is_left{
+                glUseProgram(draw.name);
+                glBindVertexArray(vao);
+                last_policy=None;
+                is_left=false;
+            }
+            if last_policy != Some(batch.policy) {
+                blend(batch.policy);
                 glUniform1i(draw.linear_filter, i32::from(batch.policy & LINEAR != 0));
                 last_policy = Some(batch.policy);
             }
@@ -444,6 +527,7 @@ impl ProjectPipeline {
                 glDrawArrays(TRIANGLES, batch.first, batch.count);
             }
         }
+        if let Some(around)=&around{self.shaders.leave(around,&mut bound);}
         glDisable(SCISSOR_TEST);
         glDisable(BLEND);
         glBindFramebuffer(FRAMEBUFFER, 0);
@@ -453,8 +537,10 @@ impl ProjectPipeline {
         }else{
             glUseProgram(self.resolve);
             glBindVertexArray(self.resolve_vao);
+            glBindSampler(0, self.codes);
             glBindTexture(TEXTURE_2D, self.target_texture);
             glDrawArrays(TRIANGLES, 0, 3);
+            glBindSampler(0, 0);
         }
         if glGetError() != 0 { return false; }
         if let (Some(scene), Some(pipeline)) = (world, self.world.as_mut()) {
@@ -462,6 +548,17 @@ impl ProjectPipeline {
         }
         self.accepted_world_size = if world.is_some() { world_size } else { [0;2] };
         true
+    }
+}
+
+/// How a draw is mixed with what lies under it.
+unsafe fn blend(policy:u32) {
+    match policy & (MULTIPLY | ADD | SCREEN | ERASE) {
+        MULTIPLY => glBlendFuncSeparate(DST_COLOR, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA),
+        ADD => glBlendFunc(ONE, ONE),
+        SCREEN => glBlendFuncSeparate(ONE,ONE_MINUS_SRC_COLOR,ONE,ONE_MINUS_SRC_ALPHA),
+        ERASE => glBlendFunc(ZERO, ONE_MINUS_SRC_ALPHA),
+        _ => glBlendFunc(ONE, ONE_MINUS_SRC_ALPHA),
     }
 }
 

@@ -5,6 +5,7 @@ import test from 'node:test';
 import { crc32, deflateSync } from 'node:zlib';
 import assert from 'node:assert/strict';
 import * as egret from '@egret/engine';
+import { createShader2D, createShaderMaterial2D, prepareShaders2D } from '@egret/engine/shader2d';
 import { createBrowserGame, createBrowserStatsPanel } from '@egret/engine/web/game';
 import { createBrowserTextureProvider } from '@egret/engine/web/image';
 import { controlledFixture, runProvider } from '../resources/browser-png-fixture.mjs';
@@ -634,7 +635,7 @@ test('a game refuses a damaged PNG of any kind, and one too large by its header,
 
   const limit = 'WEB_PNG_INPUT_LIMIT';
   await pictures.refused(pictureOf(3, { width: 4097 }, ...palette), limit);
-  await pictures.refused(pictureOf(3, { width: 2049, height: 2048 }, ...palette), limit);
+  await pictures.refused(pictureOf(3, { width: 4097, height: 2048 }, ...palette), limit);
   await pictures.refused(pictureOf(3, { width: 0x7fffffff, height: 0x7fffffff, depth: 1 }, ...palette), limit);
   await pictures.refused(picture(6, manifest, ...Array(1021).fill(pngPart('IDAT'))), limit);
   await pictures.refused(picture(6, pngPart('caBX', Buffer.alloc(8 * 1024 * 1024 - picture(6).length - 11))), limit);
@@ -2061,8 +2062,82 @@ test('a game takes frameRate, drawn on demand too, and lets it be read and set w
   }
 });
 
+// Break caught: the refusal was no budget to the loop, which stopped for good.
+test('BG23b a frame of more than 1,024 uses of custom shaders is not drawn, which is told, and the game goes on', async t => {
+  const warnings = [];
+  const { game, errors, outcomes, step } = await steppedGame(t, glCanvas(), false, {
+    onWarning: warning => warnings.push(warning)
+  });
+  try {
+    const shader = createShader2D({
+      name: 'art',
+      textures: { art: {} },
+      fragment: 'vec4 customFragment(vec4 color, vec2 uv) { return texture(art, uv); }'
+    });
+    await shader.ready;
+    const nodes = Array.from({ length: 1025 }, (_, i) => {
+      const node = game.stage.addChild(game.scope.use(new egret.Sprite())),
+        art = egret.createImageData2D({ width: 1, height: 1, pixels: new Uint8Array([i & 255, i >> 8, 0, 255]) });
+      node.graphics
+        .beginFill(0xffffff)
+        .drawRect(i % 32, i >> 5, 1, 1)
+        .endFill();
+      node.material = createShaderMaterial2D(game.scope, { shader, textures: { art } });
+      return node;
+    });
+    game.loop.start();
+    step(0);
+    nodes[0].visible = false;
+    step(16);
+    assert.deepEqual(outcomes, ['refused', 'submitted']);
+    assert.deepEqual(
+      warnings.map(one => one.code),
+      ['FRAME_SHADER_BUDGET']
+    );
+    assert.match(warnings[0].message, /more custom shaders than a frame may \(1,024 combinations/);
+    assert.deepEqual([game.loop.state, errors], ['running', []]);
+  } finally {
+    await game.dispose();
+  }
+});
+
+test('a game is told once that its shaders need more copies of the screen than a frame has', async t => {
+  const warnings = [];
+  const { game, errors, outcomes, step } = await steppedGame(t, glCanvas(), false, {
+    onWarning: warning => warnings.push(warning)
+  });
+  try {
+    const shader = createShader2D({
+        name: 'behind',
+        fragment: 'vec4 customFragment(vec4 color, vec2 uv) { return texture(screen, screenUv); }'
+      }),
+      material = createShaderMaterial2D(game.scope, { shader });
+    for (let i = 0; i < 34; i++) {
+      const node = game.stage.addChild(game.scope.use(new egret.Sprite()));
+      node.graphics.beginFill(0xffffff).drawRect(0, 0, 4, 4).endFill();
+      if (i % 2 === 1) node.material = material;
+    }
+    await prepareShaders2D(game, [material]);
+    game.loop.start();
+    for (let i = 0; i < 3; i++) {
+      step(16 * i);
+      await game.host.whenIdle();
+    }
+    await new Promise(resolve => setTimeout(resolve));
+    assert.deepEqual([...new Set(outcomes)], ['submitted']);
+    assert.deepEqual(
+      warnings.map(one => one.code),
+      ['FRAME_SHADER_BUDGET']
+    );
+    assert.match(warnings[0].message, /one right after another/);
+    assert.deepEqual(errors, []);
+  } finally {
+    await game.dispose();
+  }
+});
+
 // Break caught: the frame was refused by the Host instead, with an error that stopped the loop for good.
-test('BG23 a frame of more than 32 effects is not drawn, which is told once, and the game goes on once it has 32', async t => {
+test('BG23  a frame of more than 32 effects is not drawn, which is told once, and the game goes on once it has 32', async t => {
   const warnings = [];
   const { game, errors, outcomes, step } = await steppedGame(t, glCanvas(), false, {
     effects: true,
@@ -2089,7 +2164,7 @@ test('BG23 a frame of more than 32 effects is not drawn, which is told once, and
     );
     assert.match(
       warnings[0].message,
-      /^A frame held more effects than a frame may \(32 nodes with .*, and was not drawn/
+      /^A frame held more effects than a frame may \(32 nodes with a filter, .*, and was not drawn/
     );
     icons[32].visible = false;
     step(32);
@@ -2259,6 +2334,194 @@ test('BG26 effects over too large an area leave a frame out, and a canvas too la
 });
 
 // Break caught: `play` keeping the size of a CSS pixel that the window had when the game started.
+/** Four images of 2048 by 2048 and one of one pixel, one pixel of each drawn. */
+async function bigImages(game) {
+  for (let i = 0; i < 5; i++) {
+    const side = i < 4 ? 2048 : 1,
+      pixels = new Uint8Array(4 * side * side).fill(255);
+    pixels[0] = i;
+    const node = game.scope.use(new egret.Bitmap(await game.textureFromPixels(side, side, pixels)));
+    node.sourceRect = { x: 0, y: 0, width: 1, height: 1 };
+    node.x = i;
+    game.stage.addChild(node);
+  }
+}
+const FOUR_AND_ONE = 4 * 4 * 2048 * 2048 + 4;
+
+// Break caught: every picture a game had loaded was converted and sent by the frame that first drew it.
+test('BG35 a texture is on the device before it is drawn: on request, and in idle time once it is loaded', async t => {
+  const ports = glCanvas();
+  let uploaded = 0;
+  ports.gl.texSubImage2D = (...args) => (uploaded += args[8]?.byteLength ?? 0);
+  const { game, step } = await steppedGame(t, ports, false, {});
+  try {
+    const pixels = new Uint8Array(4 * 512 * 512).fill(255),
+      lease = await game.textureFromPixels(512, 512, pixels);
+    assert.equal(await game.prepareTextures([lease, lease.value]), true);
+    assert.equal(uploaded, pixels.byteLength);
+    const second = await game.textureFromPixels(512, 512, pixels.fill(1));
+    for (let i = 0; i < 500 && uploaded < 2 * pixels.byteLength; i++) await new Promise(done => setTimeout(done, 2));
+    assert.equal(uploaded, 2 * pixels.byteLength, 'nobody asked for it');
+    for (const value of [lease, second]) game.stage.addChild(game.scope.use(new egret.Bitmap(value)));
+    game.loop.start();
+    step(0);
+    assert.equal(uploaded, 2 * pixels.byteLength);
+    // Pixels written to a texture of the game are sent alone.
+    const board = await game.createWritableTexture(256, 256);
+    game.stage.addChild(game.scope.use(new egret.Bitmap(board)));
+    await game.host.whenIdle();
+    step(16);
+    await game.host.whenIdle();
+    uploaded = 0;
+    board.value.write({ x: 8, y: 8, width: 4, height: 2 }, new Uint8ClampedArray(32).fill(255));
+    step(32);
+    assert.equal(uploaded, 32);
+    await assert.rejects(game.createWritableTexture(0, 1), coded('BROWSER_GAME_OPTIONS_INVALID'));
+    for (const bad of [undefined, [undefined], [{}], [game.stage]])
+      await assert.rejects(game.prepareTextures(bad), coded('BROWSER_GAME_OPTIONS_INVALID'));
+  } finally {
+    await game.dispose();
+  }
+});
+
+// Break caught: 64 MiB and one pixel of images was more than a frame could name, and nothing was drawn.
+test('BG30 a game draws from four images of 2048 and one more, uploads them once, and goes on', async t => {
+  const ports = glCanvas(),
+    warnings = [];
+  let uploaded = 0;
+  ports.gl.texSubImage2D = (...args) => (uploaded += args[8]?.byteLength ?? 0);
+  const { game, errors, outcomes, step } = await steppedGame(t, ports, false, {
+    onWarning: warning => warnings.push(warning.code)
+  });
+  try {
+    await bigImages(game);
+    game.loop.start();
+    // More than 64 MiB of new pictures is sent over a few beats, and nothing is sent twice.
+    let beats = 0;
+    for (; uploaded < FOUR_AND_ONE; beats++) {
+      assert.ok(beats < 100);
+      step(16 * beats);
+    }
+    assert.ok(beats > 1);
+    assert.equal(uploaded, FOUR_AND_ONE);
+    for (let i = beats; i < beats + 4; i++) step(16 * i);
+    assert.equal(uploaded, FOUR_AND_ONE, 'the second frame uploads nothing');
+    assert.equal(game.loop.state, 'running');
+    const usage = game.getFrameUsage();
+    assert.deepEqual([usage.refusedFrames, usage.pages, usage.imageBytes], [0, 5, FOUR_AND_ONE]);
+    assert.ok(outcomes.includes('submitted') && !outcomes.slice(beats).includes('refused'), String(outcomes));
+    assert.deepEqual([errors, warnings], [[], []]);
+  } finally {
+    await game.dispose();
+  }
+  await withPorts(async f => {
+    stand(t, gamePage());
+    let looked = false;
+    globalThis.navigator.gpu.requestAdapter = () =>
+      Promise.resolve({
+        requestDevice() {
+          const device = looked ? f.device : { destroy() {} };
+          looked = true;
+          return Promise.resolve(device);
+        }
+      });
+    f.device.destroy = () => {};
+    f.canvas.getBoundingClientRect = () => ({ width: 8, height: 8 });
+    uploaded = 0;
+    f.queue.writeTexture = (_to, data) => (uploaded += data.byteLength);
+    const gpu = await pumped(
+      f,
+      createBrowserGame({
+        ...{ ...quietGame, width: 8, height: 8, canvas: f.canvas },
+        onWarning: warning => warnings.push(warning.code),
+        onError: error => errors.push(error)
+      })
+    );
+    try {
+      assert.equal(gpu.backend, 'webgpu');
+      await pumped(f, bigImages(gpu));
+      let waited = 0;
+      for (; gpu.drawFrame(gpu.frame) === undefined; waited++) {
+        assert.ok(waited < 100);
+        await pumped(f, new Promise(done => setTimeout(done, 1)));
+      }
+      assert.ok(waited > 0);
+      assert.equal(uploaded, FOUR_AND_ONE);
+      assert.ok(gpu.drawFrame(gpu.frame));
+      await pumped(f, gpu.host.whenIdle());
+      assert.equal(uploaded, FOUR_AND_ONE);
+      assert.equal(gpu.getFrameUsage().refusedFrames, 0);
+      assert.deepEqual([errors, warnings], [[], []]);
+    } finally {
+      await pumped(f, gpu.dispose());
+    }
+  });
+});
+
+// Break caught: one frame the device had no memory for ended the Host and with it the game.
+test('BG31 a frame there was no memory for is drawn on a later beat, on demand too', async t => {
+  const ports = glCanvas(),
+    { game, errors, outcomes, step } = await steppedGame(t, ports, false, { renderMode: 'on-demand' });
+  try {
+    game.loop.start();
+    let refuse = true;
+    ports.onCall = name => {
+      if (name !== 'drawArrays' || !refuse) return;
+      refuse = false;
+      ports.errors.push(1285);
+    };
+    step(0);
+    assert.equal(refuse, false);
+    await game.host.whenIdle().catch(() => {});
+    step(16);
+    await game.host.whenIdle();
+    step(32);
+    assert.deepEqual(outcomes, ['refused', 'submitted', 'retained']);
+    assert.equal(game.loop.state, 'running');
+    assert.deepEqual([errors, game.host.getStatus().firstFailure], [[], null]);
+  } finally {
+    ports.onCall = undefined;
+    await game.dispose();
+  }
+});
+
+// Break caught: a game whose pictures the device had no room for went on with holes in them and told nobody.
+test('BG45 a device without room for a picture is told as one warning, with where the memory is', async t => {
+  const ports = glCanvas(),
+    warnings = [],
+    { texStorage2D } = ports.gl;
+  // There is never room for the picture, whole or at half its size; for all else there is.
+  ports.gl.texStorage2D = (...args) => {
+    texStorage2D(...args);
+    if ([150, 300].includes(args[3])) ports.errors.push(1285);
+  };
+  const { game, errors, step } = await steppedGame(t, ports, false, { onWarning: warning => warnings.push(warning) });
+  try {
+    const node = game.scope.use(
+      new egret.Bitmap(await game.textureFromPixels(300, 200, new Uint8Array(4 * 300 * 200).fill(255)))
+    );
+    game.stage.addChild(node);
+    game.loop.start();
+    for (let i = 0; i < 4; i++) {
+      step(16 * i);
+      await game.host.whenIdle();
+    }
+    assert.deepEqual(
+      warnings.map(({ code }) => code),
+      ['TEXTURE_MEMORY_SHORT']
+    );
+    assert.match(warnings[0].message, /0 are drawn at half their size and 1 are left out/);
+    const status = game.host.getTextureStatus();
+    assert.ok(status.allocationFailures > 0);
+    assert.equal(status.missing, 1);
+    assert.equal(status.bytes.resident, 0);
+    assert.equal(status.bytes.sources, 4 * 300 * 200);
+    assert.deepEqual(errors, []);
+  } finally {
+    await game.dispose();
+  }
+});
+
 test('BG27 play tells how many units a CSS pixel is in the window as it is now', async t => {
   const { play } = await import('@egret/engine/play');
   const page = laidOutPage({ ports: glPorts({ workingEncoding: 0x2601 }), width: 390, height: 844, empty: true });

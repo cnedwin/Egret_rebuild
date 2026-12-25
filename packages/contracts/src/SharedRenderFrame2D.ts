@@ -41,9 +41,105 @@ export interface SharedPage2D {
   /** Present only for the capture-owned opaque white texel used to fill vector paths. */
   readonly builtin?: 'solid-white';
   readonly compressedSource?: CompressedImageData2D;
+  /**
+   * `'data'` for an image a shader reads as numbers: its bytes reach the shader as they are, not premultiplied and not
+   * decoded to light. Absent for a page of colors, which every draw samples. One image may be in a frame as both.
+   */
+  readonly encoding?: 'data';
   readonly source: ImageData2D;
   readonly sourceRepresentation: 'egret.srgb-straight-rgba8/1';
   readonly canonicalRepresentation: 'egret.alpha8-capped-srgb-pma8/1';
+}
+
+/** A shading language that Hosts and players compile. */
+export type SharedShaderTarget2D = 'glsl' | 'wgsl' | 'msl';
+/** One function of a custom shader in one language, without entry point, bindings or version. */
+export interface SharedShaderText2D {
+  readonly text: string;
+  /** The bridge functions, such as `s2d_param`, that the template has to define. */
+  readonly bridge: readonly string[];
+  /** For each line of `text`, from 0: the line of the author's source it came from, or 0. */
+  readonly lines: readonly number[];
+}
+/** What a driver said about a custom shader. */
+export interface SharedShaderFinding2D {
+  readonly stage: 'compile' | 'link' | 'device';
+  readonly target: SharedShaderTarget2D;
+  readonly part?: 'fragment' | 'vertex';
+  readonly log: string;
+  /** The line of the function's text, from 1, with the lines of the template before it taken off. */
+  readonly line?: number;
+}
+/** An extra picture of a custom shader, as it is declared. */
+export interface SharedShaderTexture2D {
+  readonly name: string;
+  readonly kind: 'color' | 'data';
+  readonly wrap: 'clamp' | 'repeat';
+  readonly filter: 'linear' | 'nearest';
+}
+/**
+ * A checked program of custom 2D shader functions. Only `@egret/engine/shader2d` makes one, and it never changes: new
+ * source is a new program with another `id`. Hosts and players read it and keep what they compile under its `id`.
+ */
+export interface SharedShader2D {
+  /** The same for the same source, declarations and way of drawing. */
+  readonly id: string;
+  /**
+   * The id of the program this one is to take the place of, while a page runs. A Host asked to prepare it compiles it
+   * for every kind of draw it has the other for, so that nothing is drawn without a shader between the two.
+   */
+  readonly replaces?: string | undefined;
+  readonly name: string;
+  /** `direct`: the function colours the pixels of a draw. `offscreen`: it filters the finished picture of a group. */
+  readonly drawing: 'direct' | 'offscreen';
+  /** `premultiplied`: sRGB values already multiplied by alpha go in and come out. */
+  readonly alpha: 'straight' | 'premultiplied';
+  /** The source is of an Egret 5 filter: it applies `s2d_tint` itself, so the template applies neither tint nor alpha. */
+  readonly appliesTint: boolean;
+  /** Vectors of four floats in a row of `SharedRenderFrame2D.shaderRows`, 0 to 16. */
+  readonly rowVectors: number;
+  readonly usesTime: boolean;
+  readonly usesLocal: boolean;
+  readonly usesScreen: boolean;
+  /** Whether it moves corners, by at most `reach` units of the node that has the material. */
+  readonly vertex: boolean;
+  readonly reach: number;
+  /** Columns and rows an image or a rectangle is divided into for the vertex function. */
+  readonly grid: readonly [columns: number, rows: number];
+  readonly textures: readonly SharedShaderTexture2D[];
+  /**
+   * The fragment function (the default) or the vertex function. Undefined for a language that is not prepared yet, for
+   * a vertex function it does not have, and for a source that cannot be said in the language.
+   */
+  text(target: SharedShaderTarget2D, part?: 'fragment' | 'vertex'): SharedShaderText2D | undefined;
+  /** Loads what prints a language. It settles without an error; `text` tells whether it worked. */
+  prepare(target: SharedShaderTarget2D): Promise<void>;
+  /** A Host that compiled the program for the first time says so, which wakes games that draw on demand. */
+  compiled(host: object): void;
+  /** A Host that cannot compile or use the program says why, once. */
+  report(host: object, finding: SharedShaderFinding2D): void;
+}
+/** A program with the extra pictures it reads, by their index in the frame's pages. */
+export interface SharedShaderUse2D {
+  readonly shaderIndex: number;
+  readonly pages: readonly number[];
+}
+/** How a draw or a filter runs a custom shader. */
+export interface SharedShaderCall2D {
+  /** The index in the frame's `shaderUses`. */
+  readonly use: number;
+  /** Where its parameters begin in the frame's `shaderRows`, in vectors of four floats. */
+  readonly row: number;
+  /**
+   * From the frame's logical pixels to the node that has the material or the filter. Present for a program that reads
+   * the local position or moves corners.
+   */
+  readonly local?: Matrix2D;
+}
+/** A filter of a group. Filters run in order on the picture of the group, before its other effects. */
+export interface SharedShaderFilter2D extends SharedShaderCall2D {
+  /** Units of the node, on each side, by which the filtered picture is larger than what the node holds. */
+  readonly padding: number;
 }
 
 /** A region of a page, by the page's index in the frame. */
@@ -59,6 +155,8 @@ export interface SharedDrawState2D {
   readonly matrix: Matrix2D;
   readonly opacity: number;
   readonly clips: readonly ClipRectangle2D[];
+  /** Present only for a draw with a custom shader. A Host that cannot run it yet draws the command without it. */
+  readonly shader?: SharedShaderCall2D;
 }
 
 /** A draw command that fills a rectangle with one color. */
@@ -94,6 +192,8 @@ export interface SharedEffect2D {
   readonly maskRect: Rectangle2D | undefined;
   readonly matrix: Matrix2D;
   readonly clips: readonly ClipRectangle2D[];
+  /** Present only for a group with custom filters: one to four. */
+  readonly shaders?: readonly SharedShaderFilter2D[];
 }
 /** A glow or outline drawn around what an effect layer holds. */
 export interface SharedGlow2D {
@@ -152,6 +252,14 @@ export interface SharedRenderFrame2D {
   readonly regions: readonly SharedRegion2D[];
   readonly materials: readonly SharedMaterial2D[];
   readonly geometries: readonly (TexturedGeometry2D | SharedGeometry2D)[];
+  /** The programs, their uses and their parameters. All three are present when a command names a use, and else none. */
+  readonly shaders?: readonly SharedShader2D[];
+  readonly shaderUses?: readonly SharedShaderUse2D[];
+  readonly shaderRows?: Float32Array<ArrayBuffer>;
+  /** The source of a custom shader was still being read, so what has it is in this frame without it. */
+  readonly shadersReading?: true;
+  /** Seconds of the engine clock, present when a program of the frame reads the time. */
+  readonly time?: number;
 }
 
 /** A host that draws shared frames of this profile. */
@@ -160,4 +268,9 @@ export interface SharedRenderHostAdapter extends HostAdapter {
   /** The blend space the renderer was made for, `linear` when absent. An Engine's frames record it. */
   readonly sharedBlendSpace?: SharedBlendSpace2D;
   renderSharedFrame(frame: SharedRenderFrame2D): undefined;
+  /**
+   * Compiles programs before a frame needs them. It settles when each has been compiled or refused on this Host, or
+   * the Host has closed, and tells the outcome through `compiled` and `report`. Absent on a Host without custom shaders.
+   */
+  prepareShaders2D?(shaders: readonly SharedShader2D[]): Promise<void>;
 }
