@@ -23,8 +23,9 @@ game.stage.addChildAt(preview.display, 0)
 
 const counters = getDisplayTextureStats(game.engine)
 const rgba = await preview.readPixels()
-preview.dispose()
 ```
+
+Call `preview.dispose()` when the preview closes. Keep the target alive after reading pixels if the picture stays on screen.
 
 - The rectangle is local to the root. Its origin may be negative. Its right and bottom edges are excluded. The root's placement, scale and pivot in its parent are ignored. Its opacity, visibility, clipping and children's transforms still apply. The node can be on or off the stage. Capturing it leaves its parent, stage and game clock alone.
 - For plain content the default is its local bounds. Give a rectangle large enough for group effects, filters and their spread. Keep a local mask inside the subtree. Wait for text and local shaders to be ready. Screen and clock dependencies cannot be baked. Keep the borrowed display on the default material. An explicit or inherited shared material, a non-default blend mode or a direct custom shader gives `RENDER_TARGET_SHADER_UNSUPPORTED`.
@@ -39,11 +40,11 @@ preview.dispose()
 import { cacheAsBitmap } from '@egret/engine/display'
 
 const cache = cacheAsBitmap(game.engine, game.scope, shopPanel, { stableFrames: 3 })
-const first = cache.rebuilds
-// After a few real draws inspect cache.hits, cache.rebuilds and cache.reason
-cache.refresh()
-cache.dispose()
 ```
+
+Let the panel draw for a few frames before checking `cache.hits`, `cache.rebuilds` and `cache.reason`. Call `cache.refresh()` to request a rebuild and `cache.dispose()` when the panel closes.
+
+`stableFrames` must be a positive safe integer. If `cacheAsBitmap()` throws `RENDER_TARGET_BOUNDS`, check this value or omit it to use the default of 3.
 
 Pure `captureSharedFrame` preserves the live drawing commands without queuing a build. The original tree still controls layout, picking, events and resource ownership. By default a build starts after three stable draws. Changes and pending work use live drawing. `refresh()` drops the old result and requests another attempt on the next eligible draw. Disposing the cache leaves the tree alone. An on-demand loop does not wake up just to reach the stable frame count.
 

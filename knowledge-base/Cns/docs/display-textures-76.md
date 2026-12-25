@@ -23,8 +23,9 @@ game.stage.addChildAt(preview.display, 0)
 
 const counters = getDisplayTextureStats(game.engine)
 const rgba = await preview.readPixels()
-preview.dispose()
 ```
+
+预览窗口关闭时调用 `preview.dispose()`。如果还要展示合图，读取像素后保留目标。
 
 - `rect` 以根节点的局部坐标为准。负原点有效，右边和下边不包含在内。根在父级中的位移、缩放和锚点不参与。根自身的透明度、裁剪、可见性和子节点变换参与。可以捕获在场或离场的同引擎节点。无需换父、推进游戏时钟或另建舞台。
 - 普通内容省略矩形时使用本地内容范围。带分组效果、滤镜或外扩时请给足矩形空间。局部遮罩也要放在同一棵被捕获的子树内。等文字和局部着色器准备好再画。依赖屏幕或时间的着色器无法保存为这类快照。合图显示节点需保留默认材质。显式指定或从祖先继承共享材质、设置非默认混合模式或直接绑定自定义着色器，都会收到 `RENDER_TARGET_SHADER_UNSUPPORTED`。
@@ -39,11 +40,11 @@ preview.dispose()
 import { cacheAsBitmap } from '@egret/engine/display'
 
 const cache = cacheAsBitmap(game.engine, game.scope, shopPanel, { stableFrames: 3 })
-const first = cache.rebuilds
-// 在实际绘制若干帧后查看 cache.hits、cache.rebuilds 和 cache.reason
-cache.refresh()
-cache.dispose()
 ```
+
+让面板正常绘制几帧，再检查 `cache.hits`、`cache.rebuilds` 和 `cache.reason`。需要主动重建时调用 `cache.refresh()`。关闭面板时调用 `cache.dispose()`。
+
+`stableFrames` 必须是正的安全整数。若 `cacheAsBitmap()` 抛出 `RENDER_TARGET_BOUNDS`，请检查该值，或省略它以使用默认值 3。
 
 单独调用 `captureSharedFrame` 保留原树的绘制命令，不安排缓存更新。原树负责布局、命中、事件和资源所有权。连续三个稳定的绘制帧后才尝试建图，等待期间以及本帧有变化时直绘。`refresh()` 丢弃旧结果，在下一次符合条件的绘制时尝试更新。停止缓存不会释放原树。只有真正绘制的帧参与计数，按需绘制模式不会为了凑足三帧主动唤醒。
 
