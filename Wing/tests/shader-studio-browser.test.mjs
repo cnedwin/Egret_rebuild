@@ -14,6 +14,26 @@ const skip =
   (!process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE for the shader panel') ||
   (!engine.includes('compileShader2D') && 'The engine in this tree has no custom shaders');
 
+// Only a picture slot and a pickable object are needed for the two-window, texture and drop checks.
+// Keep the full template in the end-to-end edit, slow preview, hot reload and template copy checks.
+function singleObject(dir) {
+  fs.writeFileSync(
+    path.join(dir, 'src/main.ts'),
+    `import { wingPlay } from '@egret/wing/runtime';
+await wingPlay({
+  width: 450, height: 800, backend: 'webgl2', pixelRatio: 0.5,
+  setup(game) {
+    game.rect(225, 680, 220, 180, 0x3388ff);
+  }
+});
+`
+  );
+  const file = path.join(dir, 'slots.json');
+  const catalog = JSON.parse(fs.readFileSync(file, 'utf8'));
+  catalog.slots = catalog.slots.filter(slot => slot.id === 'bg-ferry');
+  fs.writeFileSync(file, JSON.stringify(catalog));
+}
+
 async function open(t, { template = false, prepare } = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-shader-'));
   const dir = path.join(home, 'games', 'five-lanterns');
@@ -355,7 +375,7 @@ test('the portal sample loads project textures on the isolated stage origin', {
   skip,
   timeout: 180_000
 }, async t => {
-  const all = await open(t);
+  const all = await open(t, { prepare: singleObject });
   const { page, id, until, errors } = all;
   await withEffect(all, 'portal');
   const sample = id('shader-sample');
@@ -438,7 +458,7 @@ test('a dropped shader keeps the pictures chosen for its object, and follows its
   skip,
   timeout: 180_000
 }, async t => {
-  const all = await open(t);
+  const all = await open(t, { prepare: singleObject });
   const { page, id, errors, asked, read, until, api } = all;
   await withEffect(all, 'portal');
   await id('shader-back').click();
@@ -502,7 +522,7 @@ test('a dropped shader keeps the pictures chosen for its object, and follows its
 });
 
 test('two windows of one game see each other, and neither loses a draft', { skip, timeout: 180_000 }, async t => {
-  const all = await open(t);
+  const all = await open(t, { prepare: singleObject });
   const { browser, page, id, errors, asked, read, until } = all;
   await withEffect(all, 'dissolve');
   const second = await (await browser.newContext({ locale: 'zh-CN' })).newPage();
