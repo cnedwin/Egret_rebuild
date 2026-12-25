@@ -152,7 +152,14 @@ test('CC03 each kind of leak between entries is named', () => {
     ),
     []
   );
-  for (const module of ['dist/web/shared/targetReadback2D.js', 'dist/web/webgl2.js', 'dist/web/webgpu.js'])
+  for (const module of [
+    'dist/web/shared/targetReadback2D.js',
+    'dist/web/webgl2.js',
+    'dist/web/webgpu.js',
+    'dist/web/webgl2/sharedWebGL2Arena.js',
+    'dist/web/shared/sharedSubmissionStorage2D.js',
+    'dist/web/webgl2/repeatedTarget2D.js'
+  ])
     assert.match(one('@egret/engine/display', engine(module)), /loads the web module/);
   assert.match(one('@egret/engine', engine('dist/web/display.js')), /loads the web module/);
   assert.match(one('@egret/engine/playback', engine('dist/web/play.js')), /loads the web module dist\/web\/play\.js/);

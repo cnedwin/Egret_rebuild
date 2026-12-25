@@ -7,9 +7,7 @@ import {
   type RenderTexture2D
 } from '#egret-display';
 import { EgretError } from '@egret/runtime';
-import { qualifySharedWebGL2Alignment } from './webgl2/sharedWebGL2Arena.js';
-import { targetReaders, targetReadbackBytes } from './shared/targetReaders.js';
-import { repeatedTarget } from './webgl2/repeatedTarget2D.js';
+import { createTargetReplay, targetReaders, targetReadbackBytes } from './shared/targetReaders.js';
 
 export * from '#egret-display';
 
@@ -55,9 +53,10 @@ const readPicture: NonNullable<typeof targetReaders.read> = async (
 /** Cache eligible static subtrees, linking the sampler only on their first real draw. */
 export function cacheAsBitmap(...args: Parameters<typeof attach>): BitmapCache2D {
   targetReaders.sampler ??= sampler;
-  targetReaders.repeat ??= repeatedTarget;
+  targetReaders.repeat ??= createTargetReplay();
   targetReaders.withQuad ??= (arena, alignment, reserve) => {
-    const { sharedStride: stride } = qualifySharedWebGL2Alignment(alignment);
+    // The host already qualified its alignment. Reserve one 128-byte DrawUniform at that alignment.
+    const stride = Math.ceil(128 / alignment) * alignment;
     const bytes = 6 * 52;
     reserve('vertex', bytes);
     reserve('uniform', stride);
