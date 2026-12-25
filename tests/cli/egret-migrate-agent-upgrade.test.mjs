@@ -1031,6 +1031,7 @@ test('Agent CLI synthesis: doctor, gap-report, multi-manifest + auto-bones conve
   const bundleInfo = inspectEngineBundle(engineStub);
   assert.equal(bundleInfo.version, '7.0.6');
   assert.deepEqual(bundleInfo.features, {
+    customFilter: false,
     ktx2: false,
     bitmapfont: true,
     textInput: true,

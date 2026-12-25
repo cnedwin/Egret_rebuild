@@ -84,6 +84,8 @@ test('a large movie atlas preserves all RGBA bytes, cross-page regions, source k
     }
   }
   assert.equal(plan.tiles.length, 4);
+  assert.equal(report.engineReview.hosts.web.pages, plan.tiles.length);
+  assert.equal(report.engineReview.hosts.web.status, 'within-limits');
   assert.deepEqual(reconstructed, pixels);
   const rebuilt = await rebuildProject({ source: out, out: path.join(temp, 'rebuilt'), esbuild });
   assert.deepEqual(rebuilt.resourceTransforms, report.resourceTransforms);

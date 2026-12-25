@@ -181,6 +181,12 @@ Run the comparison at the window sizes you ship. `--view 390x844 --density 3` is
 
 ## Publish
 
+Before publishing, check `renderer.diagnostics` in `compare.json`. The running port also exposes `window.egret7.status.diagnostics`. In a converted game import both `launchLegacyWeb` and `renderDiagnosticsOf` from the same `./legacy-web.mjs` in the startup code. Pass the returned host to `renderDiagnosticsOf(host)`. A custom host can import both from one instance of `@egret/migrate/web`. Normal play samples periodically. Comparisons sample each submitted frame and retain peaks across page loads.
+
+- `peakMissing` and `peakHalved` count missing and half-size pages in the worst observed frames. If `textureSamples` is zero, there is no texture measurement.
+- `warnings` counts memory, shader budget and compilation warnings. A degraded frame or such a warning prevents a passing comparison even if later frames match.
+- `peakUploadBytes` is the largest upload in a sampled frame. `returns` counts pages uploaded again within 300 frames of eviction. Repeated uploads alone call for investigation. Check consecutive scenes and redraw after two memory warnings.
+
 `web/` is an ordinary static site. Serve it over HTTP or HTTPS; WebGPU needs HTTPS or localhost. A WebView that loads web games over HTTP(S) opens it like a browser does; test it on your devices. Keep the three files `index.html`, `manifest.json` and `js/egret7-*.js` from the same port together, and let browsers revalidate them.
 
 A save stays readable when the game keeps its address, because `localStorage` belongs to the scheme, host and port. Test this with a copy of a real save before you replace a live game.
@@ -189,7 +195,7 @@ A save stays readable when the game keeps its address, because `localStorage` be
 
 - The result is a web game. Egret 7's native players, its desktop host and mini-game packages have no web page to run it in. WeChat mini-game projects without a web build cannot be ported.
 - The game keeps the size of its classic modules, and Egret 7 comes on top. `port.json` lists both.
-- A port needs more memory than the original. Egret 7 keeps up to 128 MiB of pictures ready on the graphics card and a copy of them in the memory of the page. This limit cannot be set. It also needs more time of the processor for each frame.
+- A port uses page memory and graphics memory. Egret 7.5.0 reclaims idle texture pages. The automatic budget for ready pages starts at 128 MiB when device memory is unknown. It can start lower or higher on other devices and change during play. Pages in use can exceed this figure. Test on the target device.
 - 5.0 projects need 5.1 to 5.4 modules. 4.x and older are not supported.
 - WebGPU rounds an edge that lies exactly on the middle of a pixel row in another way, so single pixels can differ from the original. WebGL 2 does not.
 - A page with `renderMode: "canvas"` looks the same to a player, but not down to the pixel. Soft edges differ by a few values of 255, more where a picture is shrunk or turned, and in Safari some letters by part of a pixel. Two things look different: the classic canvas renderer draws a mesh that is only moved in the wrong place, so it is mostly not seen, and an object whose position is not a number where the one before it was. Egret 7 draws the first where it belongs and leaves the second out. Shapes that are added to a bright ground (`BlendMode.ADD`) differ by up to about 50 of 255 on the outermost pixels of a soft edge. The canvas of the page belongs to WebGL then: `toDataURL` and `toBlob` still give the picture, but a script of the page that asks it for a 2D context or copies it with `drawImage` gets nothing.

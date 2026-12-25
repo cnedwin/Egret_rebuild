@@ -4,7 +4,7 @@ import { getEventListeners } from 'node:events';
 import assert from 'node:assert/strict';
 import * as engine from '@egret/engine';
 import { createPointerInput } from '@egret/engine/input';
-import { launchLegacyWeb } from '../../tools/egret-migrate/legacy-web.mjs';
+import { launchLegacyWeb, renderDiagnosticsOf } from '../../tools/egret-migrate/legacy-web.mjs';
 
 test('classic RES loads local URLs once, reports failures, and shares dynamic groups until released', async () => {
   const { sdk, canvas } = host();
@@ -390,6 +390,39 @@ const resources = {
   resources: [{ name: 'level', type: 'json', url: 'resource/level.json' }],
   groups: [{ name: 'preload', keys: ['level'] }]
 };
+
+test('the web adapter reports missing images, repeated uploads and shader budgets on the running game', async t => {
+  const { sdk, canvas } = host();
+  const warn = t.mock.method(console, 'warn', () => {});
+  const create = sdk.createBrowserGame;
+  let hooks;
+  const status = { bytes: { uploaded: 512 }, missing: 0, halved: 0, returns: 0 };
+  sdk.createBrowserGame = async options => {
+    hooks = options;
+    const game = await create(options);
+    return { ...game, host: { getTextureStatus: () => status } };
+  };
+  const game = await launchLegacyWeb(sdk, {
+    canvas,
+    width: 320,
+    height: 180,
+    projectId: 'p_diagnostics',
+    resources,
+    createMain: ({ egret }) => new egret.DisplayObjectContainer()
+  });
+  t.after(() => game.dispose());
+  hooks.afterFrame();
+  for (const code of ['FRAME_SHADER_BUDGET', 'SHADER2D_COMPILE_FAILED', 'TEXTURE_MEMORY_SHORT']) {
+    hooks.onWarning({ code, message: 'budget' });
+    assert.ok(warn.mock.calls.some(call => call.arguments[0].includes(code)));
+  }
+  Object.assign(status, { missing: 1, halved: 2, returns: 3 });
+  hooks.afterFrame();
+  const seen = renderDiagnosticsOf(game);
+  assert.deepEqual([seen.peakMissing, seen.peakHalved, seen.returns], [1, 2, 3]);
+  seen.warnings.FRAME_SHADER_BUDGET = 100;
+  assert.equal(renderDiagnosticsOf(game).warnings.FRAME_SHADER_BUDGET, 1);
+});
 
 test('legacy templates see their bundle version and pause the game once per browser transition', async () => {
   const { sdk, canvas } = host();

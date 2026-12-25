@@ -264,7 +264,12 @@ const unansweredNotes = ({ old, new: next }) => {
 function heads({ status, view, backend, fineness, starts = [], unanswered, ...rest }) {
   const { screens, sounds, states, failures, errors, stale } = rest;
   const lines = [];
-  if (status === 'not compared')
+  if (!view && status === 'different')
+    lines.push([
+      'The shader comparison failed. No game steps were supplied.',
+      '着色器对照未通过。本次未提供游戏操作步骤。'
+    ]);
+  else if (status === 'not compared')
     lines.push(['The screens were not compared: there were no --steps.', '没有对照画面：没有给 --steps。']);
   else
     lines.push(
@@ -373,6 +378,7 @@ function screenNotes({ words = [], regions = [], sizes, slower, apart, errors = 
 /** What became of a shader: its verdict, the graphics card, and every reason for not calling it the same. */
 export function shaderLines({
   status,
+  backend,
   moments = [],
   renderer = {},
   software,
@@ -386,6 +392,7 @@ export function shaderLines({
   const cards = [...new Set([renderer.old, renderer.new].filter(Boolean))].join(' / '),
     count = moments.length;
   return [
+    ...(backend ? [[`The shader page used ${backend}.`, `着色器对照页使用 ${backend}。`]] : []),
     ...(count
       ? [
           [
@@ -420,6 +427,11 @@ export function shaderLines({
   ];
 }
 
+const shaderTitle = ({ name, way }) => [
+  `Shader ${name}${way ? ' (' + way + ')' : ''}`,
+  `着色器 ${name}${way ? (way === 'direct' ? '（直接绘制）' : '（离屏绘制）') : ''}`
+];
+
 export function reviewText(result) {
   const { screens, sounds, ledger } = result,
     lines = [...heads(result), ledgerHead(ledger)].map(([en]) => en);
@@ -427,7 +439,7 @@ export function reviewText(result) {
     if (rows.length) lines.push('', `# ${title}`, ...rows.map(([en]) => `- ${en}`));
   };
   section('Sounds', sounds.notes.map(heard));
-  for (const one of result.shaders ?? []) section(`Shader ${one.name}: ${WORDS[one.status][0]}`, shaderLines(one));
+  for (const one of result.shaders ?? []) section(`${shaderTitle(one)[0]}: ${WORDS[one.status][0]}`, shaderLines(one));
   for (const one of [...screens.list].sort((a, b) => rank[a.status] - rank[b.status])) {
     if (one.status === 'same') continue;
     lines.push(
@@ -503,7 +515,7 @@ export function reviewPage(result) {
           `<figure><a href="${encodeURI(file)}"><img loading="lazy" src="${encodeURI(file)}" alt=""></a><figcaption>${both(title)}</figcaption></figure>`
       );
     const kind = one.status === 'not compared' ? 'different' : one.status;
-    return `<section class="${kind}"><h2>${both([`Shader ${one.name}`, `着色器 ${one.name}`])} <small>${both(WORDS[one.status])}</small></h2><div>${shown.join('')}</div>${list(shaderLines(one))}</section>`;
+    return `<section class="${kind}"><h2>${both(shaderTitle(one))} <small>${both(WORDS[one.status])}</small></h2><div>${shown.join('')}</div>${list(shaderLines(one))}</section>`;
   };
   const [first, ...rest] = heads(result);
   return `<!DOCTYPE html>
@@ -535,7 +547,7 @@ ${folded(
   ],
   (ledger.idle ?? []).map(one => [one])
 )}</section>
-${status === 'not compared' ? '' : `<section class="${sounds.status}"><h2>${both(['Sounds', '声音'])} <small>${both(WORDS[sounds.status])}</small></h2>${list(sounds.notes.map(heard))}</section>`}
+${!result.view ? '' : `<section class="${sounds.status}"><h2>${both(['Sounds', '声音'])} <small>${both(WORDS[sounds.status])}</small></h2>${list(sounds.notes.map(heard))}</section>`}
 ${(result.shaders ?? []).map(shaderRow).join('\n')}
 ${[...screens.list]
   .sort((one, other) => rank[one.status] - rank[other.status])
@@ -571,8 +583,8 @@ export function reviewSummary({
     },
     sounds: { status: sounds.status, notes: sounds.notes.map(note => heard(note)[0]) },
     ...(shaders.length && {
-      shaders: shaders.map(({ name, status, renderer, software, reasons }) => ({
-        ...{ name, status, renderer },
+      shaders: shaders.map(({ name, status, way, backend, requestedBackend, renderer, software, reasons }) => ({
+        ...{ name, status, way, backend, requestedBackend, renderer },
         ...(software && { software }),
         ...(reasons.length && { why: reasons.map(one => `${one.code}: ${one.en}`) })
       }))

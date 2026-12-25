@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Shared display bindings for admitted legacy 2D projects and the browser host entry.
 import { createClassicFilters, engineShaders } from './compat/filters.mjs';
+import { createRenderDiagnostics } from './compat/render-diagnostics.mjs';
 import { createClassicEditor, browserClassicEditor, TextFieldInputType, TextFieldType } from './compat/text-input.mjs';
 import { bitmapFontResources, classicBitmapTextClass } from './compat/bitmap-label.mjs';
 import { captureTextFlow, HtmlTextParser, layoutTextFlow, richTextEvent } from './compat/rich-text.mjs';
@@ -3223,6 +3224,13 @@ function classicBackdrop({ canvas, cssBackground, clearColor, clearAlpha }) {
   };
 }
 
+const diagnostics = new WeakMap();
+
+/** Rendering warnings and texture samples of a game started by launchLegacyWeb. */
+export function renderDiagnosticsOf(game) {
+  return diagnostics.get(game)?.snapshot();
+}
+
 /** Start the newly generated page on the public Egret browser game. The original runtime is not loaded. */
 export async function launchLegacyWeb(sdk, options) {
   if (typeof options.projectId !== 'string' || !/^p_[A-Za-z0-9_-]{1,126}$/.test(options.projectId)) {
@@ -3230,6 +3238,7 @@ export async function launchLegacyWeb(sdk, options) {
   }
   const upgrade = options.upgrade ?? {};
   const backdrop = classicBackdrop(options);
+  const record = createRenderDiagnostics({ everyFrame: upgrade.stats });
   const clearAlpha = backdrop ? 0 : options.clearAlpha;
   const game = await sdk.createBrowserGame({
     canvas: options.canvas,
@@ -3250,14 +3259,12 @@ export async function launchLegacyWeb(sdk, options) {
     ...(upgrade.textWorkBudgetMs !== undefined ? { textWorkBudgetMs: upgrade.textWorkBudgetMs } : {}),
     ...(upgrade.stats !== undefined ? { stats: upgrade.stats } : {}),
     onError: options.onError,
-    // A shader that the engine cannot run leaves its objects drawn without it. Nobody would know why.
-    onWarning: warning => {
-      if (warning.code === 'SHADER2D_COMPILE_FAILED')
-        console.warn(`[egret-migrate] ${warning.code}: ${warning.message}`);
-    },
+    onWarning: record.warning,
+    afterFrame: () => record.frame(game),
     autoStart: false
   });
   try {
+    diagnostics.set(game, record);
     backdrop?.(game.scope.signal);
     const doc = options.canvas.ownerDocument,
       view = doc.defaultView;

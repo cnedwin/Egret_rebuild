@@ -60,6 +60,10 @@ npx --no-install egret-migrate skill --out ./.claude/skills
 
 ## 核查 7.5.0 迁移
 
+使用 `inspect --source ./old-game --target-host web --engine ./egret2d.mjs` 核对实际引擎的 `CustomFilter` 支持和图片尺寸。查看 `routes.targetHost`。检查旧 Android 适配器时，改用 `--target-host legacy-android` 并去掉 `--engine`。该适配器的页数和像素限制只适用于它本身。
+
+`review` 分开检查直接和离屏绘制。指定 WebGPU 后回落到 WebGL2 会导致检查失败。`compare` 报告缺图、半尺寸绘制、着色器预算警告和重复上传。`rewrite` 生成的加载画面只预热已加载的首屏图片，最多四页。预热失败时仍可在绘制时上传。
+
 自动发现仅选择本地版本为 7.5.0 的 `egret2d.mjs` 或 `@egret/2d`。要指定其他构建，可用 `--engine` 或 `EGRET_MIGRATE_ENGINE`。用 `egret-migrate doctor --engine ./egret2d.mjs` 核对引擎版本和 SHA-256。`rebuild` 沿用原工程锁定的引擎。要升级到 7.5.0，运行 `egret-migrate upgrade --source ./converted --engine ./egret2d.mjs --engine-version 7.5.0 --out ./upgraded`。核对 `conversion.json` 中的 `previousTarget` 和 `target`，在新目录复测同一场景和存档，并单独保留旧版结果。
 
 已有工程锁定 7.3.2 或 7.4.0 时，重建仍支持符合要求的独立 RES KTX2 图片。升级到 7.5.0 时，请保留原目录，核对工程 ID，并在同一浏览器、协议、主机和端口下先存档，再用升级版读档。
@@ -104,11 +108,11 @@ egret-migrate --version
 egret-migrate doctor
 egret-migrate study --source <白鹭5工程> --out <新目录> [--steps <步骤.mjs>] [--view 720x1280] [--query 名字=值]
 egret-migrate rewrite --source <白鹭5工程> --study <读懂目录> --out <新工程> [--id <工程id>] [--title <游戏名>]
-egret-migrate review --study <读懂目录> --game <构建好的网页> --out <新目录> [--project <新工程>] [--steps <步骤.mjs>] [--view 720x1280]
+egret-migrate review --study <读懂目录> --game <构建好的网页> --out <新目录> [--project <新工程>] [--steps <步骤.mjs>] [--view 720x1280] [--backend webgpu|webgl2] [--engine <egret2d.mjs>]
 egret-migrate port --source <白鹭5工程或网页版> --out <新目录> [--release] [--classic-modules <白鹭5引擎目录>] [--backend webgl2|webgpu|auto]
 egret-migrate compare --ported <移植目录> --out <新目录> [--old <能运行的旧版>] [--steps <步骤.mjs>] [--view 720x1280] [--density 1]
 egret-migrate gap-report --source <白鹭5旧工程> --merge-manifests --auto-bones
-egret-migrate inspect --source <白鹭5旧工程> --merge-manifests --auto-bones
+egret-migrate inspect --source <白鹭5旧工程> [--target-host web|legacy-android] [--engine <egret2d.mjs>] --merge-manifests --auto-bones
 egret-migrate convert --source <白鹭5旧工程> --out <白鹭7新工程> [--engine <egret2d.mjs> --engine-version <7.x.y> --esbuild <esbuild模块>] --merge-manifests --auto-bones
 egret-migrate rebuild --source <可编辑转换工程> --out <新构建目录> [--esbuild <esbuild模块>]
 egret-migrate verify [--old <旧版HTML入口>] --converted <白鹭7新工程> --scenario <对照脚本.mjs> [--playwright <playwright模块>] --out <证据目录>

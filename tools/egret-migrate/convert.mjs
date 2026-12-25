@@ -10,6 +10,7 @@ import { MIGRATE_VERSION, TARGET_ENGINE_VERSION } from './compat/versions.mjs';
 import { requiredFeature } from './compatibility.mjs';
 import { reviewSelectedApis } from './gap-report.mjs';
 import { loadTypeScript } from './semantic-usage.mjs';
+import { checkHost, selectedPages } from './host-preflight.mjs';
 import { engineBannerVersion, engineFeatures } from './doctor.mjs';
 import { basisFiles, inspectLegacyKtx2, ktx2Record } from './ktx2.mjs';
 import { bonesPlayerFiles, bonesResourcePaths, playerVersion } from './bones7.mjs';
@@ -482,6 +483,11 @@ export async function convertProject(options) {
     if (info) images.push(info);
   }
   const engineReview = reviewEngine(selection, apiReview, engine, images.length > 0);
+  if (engineReview.missing.includes('customFilter'))
+    refuse('MIGRATE_ENGINE_FEATURES', 'The selected Web bundle cannot confirm support for egret.CustomFilter.', {
+      ...engineReview,
+      suggestedAction: 'Choose a complete @egret/2d bundle with CustomFilter, Sprite.filters and the shader compiler.'
+    });
   if (engineReview.missing.includes('ktx2'))
     refuse('MIGRATE_ENGINE_FEATURES', 'KTX2 images need a browser bundle with a transcoder port.', {
       ...engineReview,
@@ -504,6 +510,18 @@ export async function convertProject(options) {
     });
   }
   const movie = prepareMovieAtlases(options.movieAtlases, selection, read, normalizeImage, options.engineVersion);
+  const pages = selectedPages(uses, read, movie);
+  const web = checkHost('web', pages, apiReview, {
+    version: options.engineVersion,
+    sha256: engineDigest,
+    features: engineReview.features
+  });
+  engineReview.hosts = { web, 'legacy-android': checkHost('legacy-android', pages, apiReview) };
+  if (web.blocked.length)
+    refuse('MIGRATE_RES_UNSUPPORTED', 'The selected Web bundle cannot load these pages.', {
+      ...web,
+      suggestedAction: 'Split the oversized sheets, supply --movie-atlases for a movie clip, or upgrade the engine.'
+    });
   // An atlas that fits a single page is normalized again as an ordinary asset.
   // Keep the first record only when paging actually consumed that input.
   for (let i = resourceTransforms.length - 1; i >= 0; i--)

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { createRenderDiagnostics } from '../compat/render-diagnostics.mjs';
 import { createCanvasSubtrees } from './canvas-subtree.mjs';
 import { deviceOf, drawnBy } from './device-cuts.mjs';
 import { createDrawList } from './draw-list.mjs';
@@ -53,7 +54,12 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
   const web = egret.web,
     sys = egret.sys;
   const { WebGLRenderBuffer, CanvasRenderBuffer, WebGLRenderer } = web;
+  // In a comparison the structured report carries each finding. A second console warning would count as a game error.
+  const record = createRenderDiagnostics(globalThis.__compare?.step ? { everyFrame: true, warn: () => {} } : {});
   const status = {
+    get diagnostics() {
+      return record.snapshot();
+    },
     /** `loading`, `running`, `resizing` until the canvas keeps a new size, or `classic` where Egret 7 did not start. */
     state: 'loading',
     /** Which renderer the player sees now. */
@@ -311,6 +317,7 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
           if (still > LAST_FRAMES && still % REFRESH_FRAMES > 0) drawn = true;
           else if (game.drawFrame({ width: this.width, height: this.height, clearColor: 0, clearAlpha: 0 })) {
             status.frames++;
+            record.frame(game);
             drawn = true;
             held = { width: this.width, height: this.height };
             if (missed === undefined) uncover();
@@ -471,6 +478,11 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
             autoStart: false,
             pointer: false,
             keyboard: false,
+            onWarning: warning => {
+              record.warning(warning);
+              // A device can report a lost frame after drawFrame returned. Even a motionless stage needs another draw.
+              if (warning.code === 'TEXTURE_MEMORY_SHORT') still = 0;
+            },
             onError: cause => {
               if (held === undefined || isHeld(held)) report(cause);
             }

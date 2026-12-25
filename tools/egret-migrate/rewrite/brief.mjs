@@ -188,6 +188,11 @@ export function briefText({
       '原作一起载入的东西列在 `src/data/pictures.ts` 的 `GROUPS` 里。装一组时照 `src/scenes/loading.ts` 装第一组的写法，音效用 `src/app/sound.ts` 的 `loadSounds(GROUPS[组].sounds)`。'
     ),
     '',
+    say(
+      'When you replace the gallery, set `FIRST_PICTURES` in `src/data/pictures.ts` to images of the opening scene. The loading screen prepares at most four pages already loaded. The rest upload on draw.',
+      '换掉画廊时，把 `src/data/pictures.ts` 里的 `FIRST_PICTURES` 改成首屏用到的图片。加载画面只预热已经加载的图片，最多四个纹理页，其余按需绘制。'
+    ),
+    '',
     ...(ledger.skins.length
       ? [
           say(

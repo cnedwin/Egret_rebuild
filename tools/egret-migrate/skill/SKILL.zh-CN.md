@@ -63,6 +63,8 @@ egret-migrate rewrite --source ./old-game --study ./study --out ./new-game --id 
 
 ### 4. 对照
 
+逐项记录着色器对照页实际使用的后端。两种方式都出现时，分别检查 `direct` 和 `offscreen`。回落到 WebGL 2 不能算 WebGPU 通过。替换画廊时更新 `FIRST_PICTURES`，只列出首屏所需图片，并保留按需绘制的退路。
+
 ```sh
 egret-migrate review --study ./study --game ./pages --project ./new-game --steps ./steps/shop.mjs --steps ./steps/battle.mjs --out ./review-1
 ```
@@ -105,6 +107,8 @@ egret-migrate review --study ./study --game ./pages --project ./new-game --steps
 写明版本、可以重复结果的命令、在哪些尺寸下有多少画面是 `same` 和 `close`、测试结果、有意不同的地方、去掉了什么和原因、用了哪些服务、图片或服务器的替身，以及哪些没有检查，例如手机、各种导出和其他浏览器。
 
 ## 移植一款游戏
+
+完成操作并在连续两次内存警告后重绘，查看 `compare.json` 的 `renderer.diagnostics`。记录缺页、半尺寸绘制、着色器预算警告和重复上传。采样为零时无法判断纹理质量。单独出现回收后的重复上传只提示性能风险。
 
 1. **先玩原版。** 用本地服务器打开旧游戏能运行的网页版，记下玩家怎样进入每个主要界面。只有源码而无法构建原版时，下面的步骤都不写 `--old`：`compare` 会用工程自己的渲染器来核对白鹭 7，并在报告里写明没有和真正的原版对照过。两边都无法启动时，没有可以检查的内容，请告诉用户缺少什么。
 2. **检查工具。** 运行 `egret-migrate doctor`。`commands.port.ready` 和 `commands.compare.ready` 都应为 true，按 `needs` 的提示安装缺少的工具。
@@ -154,6 +158,8 @@ egret-migrate review --study ./study --game ./pages --project ./new-game --steps
 写明版本、可以重复结果的命令、在哪些尺寸下对照了多少张图以及最大差值、移植结果里保留了哪些白鹭 5 模块及其大小、哪些内容没有检查，以及限制：结果仍是白鹭 5 工程，也只是网页游戏，无法在白鹭 7 的原生播放器、桌面宿主和小游戏包里运行。要用白鹭 7 继续开发，就需要重写。
 
 ## convert 路线
+
+先运行 `inspect --source <工程> --target-host web --engine <egret2d.mjs>`。查看 `routes.targetHost` 里有哪些无法确认或缺失的 `CustomFilter` 能力，以及图片尺寸。切分图集后复核 `engineReview.hosts`。旧 Android 适配器单独运行 `inspect --source <工程> --target-host legacy-android`。223 个 PNG 页号、每页 1,048,576 像素和不支持自定义滤镜这三条只适用于 `openLegacyAndroid`。
 
 阅读与已安装 CLI 版本对应的中文或英文 Egret Migrate 指南，确认源工程目录与全新的输出目录。
 

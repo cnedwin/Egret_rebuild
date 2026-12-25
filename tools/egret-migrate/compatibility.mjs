@@ -211,6 +211,7 @@ const API_SUGGESTIONS = Object.freeze({
 });
 
 const typeNames = new Set([
+  'egret.CustomFilter',
   'egret.MovieClipData',
   'egret.SoundChannel',
   'egret.Graphics',
@@ -260,6 +261,7 @@ const switches = new Map([
   ['particle', 'particle']
 ]);
 const engineRequirements = new Map([
+  ['egret.CustomFilter', 'customFilter'],
   ['egret.BitmapFont', 'bitmapfont'],
   ['egret.BitmapText', 'bitmapfont'],
   ['eui.BitmapLabel', 'bitmapfont'],

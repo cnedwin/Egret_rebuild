@@ -5,6 +5,7 @@ import { createPointerInput } from '@egret/engine/input';
 import { androidEnvironment, androidLog } from './host-environment.mjs';
 import { androidClassicMusic } from './sound.mjs';
 import { androidClassicEditor } from './text-input.mjs';
+import { legacyAndroidLimits } from './versions.mjs';
 import { nativeAtlasRaster } from './text-atlas.mjs';
 import { createLegacyBindings } from '../legacy-web.mjs';
 import { androidChannel, androidTransport } from './transport-android.mjs';
@@ -185,17 +186,18 @@ function imageRegistry(engine) {
 function imageLoader(services, scope, images) {
   const byPath = new Map(),
     byId = new Set();
+  const { maxEdge, maxPixels, firstPage, lastPage } = legacyAndroidLimits;
   for (const item of images) {
     const { url, width, height, page } = item;
     if (
       typeof url !== 'string' ||
       !url.endsWith('.png') ||
       !url.split('/').every(s => /^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(s)) ||
-      ![width, height].every(n => Number.isInteger(n) && n > 0 && n <= 4096) ||
-      width * height > 1048576 ||
+      ![width, height].every(n => Number.isInteger(n) && n > 0 && n <= maxEdge) ||
+      width * height > maxPixels ||
       !Number.isInteger(page) ||
-      page < 1 ||
-      page > 223 ||
+      page < firstPage ||
+      page > lastPage ||
       byPath.has(url) ||
       byId.has(page)
     )
