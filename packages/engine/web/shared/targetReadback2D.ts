@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import type { TargetSurface2D } from '#egret-textured-frame-state';
 import { EgretError } from '@egret/runtime';
 import { glFailure, type GLNativeOwner, type GLNativeSession } from '../webgl2/webgl2Native.js';
 import { AwakeWait } from './awakeWait.js';
@@ -9,11 +10,14 @@ const PIXEL_PACK_BUFFER_BINDING = 0x88ed;
 
 /** Issue the copy immediately. No target, buffer binding or pack state is left installed across a task. */
 export async function readTargetGL(
+  surface: TargetSurface2D,
   native: GLNativeSession,
   texture: WebGLTexture,
   width: number,
   height: number
 ): Promise<Uint8Array> {
+  // The target may have been disposed or lost while the reader module loaded.
+  if (surface.state !== 'ready' || native.invalidated) throw new EgretError('RENDER_TARGET_STALE');
   const gl = native.gl,
     stride = width * 4,
     size = stride * height,
@@ -94,11 +98,14 @@ export async function readTargetGL(
 
 /** Copy the submitted version to a request-local MAP_READ buffer and strip WebGPU's row padding. */
 export async function readTargetGPU(
-  device: GPUDevice,
+  surface: TargetSurface2D,
+  owner: { readonly device: GPUDevice; readonly invalidated: boolean },
   texture: GPUTexture,
   width: number,
   height: number
 ): Promise<Uint8Array> {
+  if (surface.state !== 'ready' || owner.invalidated) throw new EgretError('RENDER_TARGET_STALE');
+  const { device } = owner;
   const stride = width * 4,
     pitch = Math.ceil(stride / 256) * 256;
   let buffer: GPUBuffer | undefined,

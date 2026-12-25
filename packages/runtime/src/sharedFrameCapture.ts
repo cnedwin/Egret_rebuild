@@ -1253,7 +1253,7 @@ function captureSharedContent(
       )
         commands.push(last);
       else {
-        const command = freeze({
+        const base = {
           kind: 'rect' as const,
           ordinal: commands.length,
           occurrenceId,
@@ -1263,9 +1263,11 @@ function captureSharedContent(
           clips: flat,
           rect,
           fillColor: primitive.color,
-          fillAlpha: primitive.alpha,
-          ...(view ? { target2D: view.token } : call === undefined ? undefined : { shader: call })
-        });
+          fillAlpha: primitive.alpha
+        };
+        const command = freeze(
+          view ? { ...base, target2D: view.token } : call === undefined ? base : { ...base, shader: call }
+        );
         commands.push(command);
         if (kept !== undefined) kept.commands[given] = command;
       }
@@ -1811,7 +1813,8 @@ function captureSharedContent(
     const kept = keeping && drawn && !refused ? (state.sharedCapture as NodeCapture | undefined) : undefined;
     if (render && state.bitmapCache && drawn && !refused && !budget.dense(regions.length)) {
       const matrix = composeDisplayTransform(parentMatrix, state);
-      const view = state.bitmapCache(
+      const cache = state.bitmapCache;
+      const view = cache.read(
         matrix,
         parentAlpha !== 1 ||
           !!inheritedShade ||
@@ -1827,19 +1830,7 @@ function captureSharedContent(
         const explicit = open('explicit-enter');
         budget.emission(undefined, false);
         commands.push(
-          freeze({
-            kind: 'rect' as const,
-            ordinal: commands.length,
-            occurrenceId: nextOccurrence++,
-            materialIndex: materialIndex(defaultMaterial),
-            matrix: freeze(matrix),
-            opacity: 1,
-            clips: noClips,
-            rect: view.rect,
-            target2D: view.token,
-            fillColor: 0xffffff,
-            fillAlpha: 1
-          })
+          cache.command(view, commands.length, nextOccurrence++, materialIndex(defaultMaterial), matrix, noClips)
         );
         close(explicit, undefined);
         return;

@@ -34,7 +34,6 @@ import type {
   SharedFrameSubmission
 } from '../shared/sharedFrameUpload.js';
 import { readOwnedSharedFrame, targetBakes, targetHosts } from '#egret-textured-frame-state';
-import { EgretError } from '@egret/runtime';
 import { targetReaders } from '../shared/targetReaders.js';
 import { admitSharedWebGL2Options } from './sharedWebGL2Options.js';
 import type { SharedWebGL2HostOptions, SharedWebGL2Configuration } from './sharedWebGL2Options.js';
@@ -512,7 +511,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   private limits: Limits | undefined;
   private framebuffer: WebGLFramebuffer | undefined;
   private program: WebGLProgram | undefined;
-  private warmQuad = false;
+  private warmQuad: typeof targetReaders.withQuad;
   private targetProgram?: (() => WebGLProgram) | undefined;
   private solidProgram: WebGLProgram | undefined;
   private pagedProgram: WebGLProgram | undefined;
@@ -564,7 +563,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       warmSampler: () => {
         if (!this.busy && this.state === 'active' && this.native && !this.targetProgram) {
           this.sampleProgram(this.native);
-          this.warmQuad = true;
+          this.warmQuad = targetReaders.withQuad;
         }
       },
       generation: () => this.generation,
@@ -573,8 +572,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       coded: this.options.blendSpace === 'srgb',
       ratio: () => this.options.pixelRatio,
       read: async (surface, width, height) => {
-        const revision = this.layers.slots.get(surface)?.ready;
-        if (!revision || surface.state !== 'ready' || this.busy) throw new EgretError('RENDER_TARGET_STALE');
+        const revision = targetReaders.ready!(surface, this.layers.slots.get(surface)?.ready, this.busy);
         const bytes = targetReaders.bytes!(
           'WEBGL2',
           width,
@@ -587,8 +585,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         try {
           this.sampleResourcePending();
           const { readTargetGL } = await targetReaders.load!();
-          if (surface.state !== 'ready' || revision.native.invalidated) throw new EgretError('RENDER_TARGET_STALE');
-          return await readTargetGL(revision.native, revision.owner.value as WebGLTexture, width, height);
+          return await readTargetGL(surface, revision.native, revision.owner.value as WebGLTexture, width, height);
         } finally {
           this.targetReadbackBytes -= bytes;
           this.layers.unpin(revision);
@@ -990,7 +987,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       this.pagedProgram = undefined;
       this.repeatPrograms.clear();
       this.resolveProgram = undefined;
-      this.warmQuad = false;
+      this.warmQuad = undefined;
       this.targetProgram = undefined;
       this.layerProgram = undefined;
       this.layerEffectProgram = undefined;
@@ -1693,16 +1690,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     // using ordinary checked retention leases. The next draw can reuse them without an allocation stall.
     let charge = p.arena;
     if (this.warmQuad && p.layerWrite?.target) {
-      this.warmQuad = false;
-      const bytes = 6 * 52,
-        { sharedStride } = qualifySharedWebGL2Alignment(this.limits!.alignment);
-      add('vertex', bytes);
-      add('uniform', sharedStride);
-      charge = {
-        ...p.arena,
-        vertexBytes: p.arena.vertexBytes + bytes,
-        uniformBytes: p.arena.uniformBytes + sharedStride
-      };
+      charge = this.warmQuad(p.arena, this.limits!.alignment, add);
+      this.warmQuad = undefined;
     }
     const plan = this.pool.plan(requests);
     this.active();
@@ -2031,7 +2020,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     return true;
   }
   /** Both direct and staged submissions allocate exactly the storage described by the lease key. */
-  private allocateRequests(record: Record2D, requests: readonly KeyedRetentionRequest<Request>[]): void {
+  private allocateRequests(record: Record2D, requests: readonly KeyedRetentionRequest<Request>[]): boolean {
     const native = record.native,
       gl = native.gl;
     let created = false;
@@ -2051,7 +2040,11 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       }
     }
     // Asked before the pages are made, so that what is found there is a page's.
+    // Private targets finish allocating their own color texture immediately below.
+    // Include the quad buffers in that same check, still before any page writes.
+    if (created && record.layerWrite?.target) return true;
     if (created) native.check();
+    return false;
   }
   /** Holds the pages the frame draws from, and lets go of those that make room for what it makes. */
   private beginPages(record: Record2D): void {
@@ -2692,20 +2685,19 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       this.beginPages(record);
       for (const victim of plan.victims) this.disposeHandle(victim, native, this.pool);
       if (this.unsafe) throw glFailure('WEBGL2_CLOSE_UNSAFE');
-      this.allocateRequests(record, requests);
+      const unchecked = this.allocateRequests(record, requests);
       if (record.layerWrite) {
         const reused = this.layers.recycle(record.layerWrite);
-        if (reused) native.reset(width, height);
-        else {
+        native.reset(width, height);
+        if (!reused) {
           const owner = native.create('Texture', p.storage.colorBytes);
           const revision: LayerRevision = { native, owner, pins: 1, retained: false };
           record.layerWrite.revision = revision;
           this.layerBytes += owner.bytes;
-          native.reset(width, height);
           native.texture(owner, width, height, true);
-          // Asked here too: a target without storage is no page's fault, and nothing can be drawn into it.
-          native.check();
         }
+        // One allocation check for the private target and its buffers before making pages.
+        if (!reused || unchecked) native.check();
       } else this.prepareSurface(record);
       this.makePages(record, layout);
       this.substituteRegions(record, p.arena);
@@ -2928,7 +2920,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.framebuffer!);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, colorTexture, 0);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, null);
-    native.workingAttachment(colorTexture, null, this.asks(record));
+    native.workingAttachment(colorTexture, null, this.asks(record), record.layerWrite?.target);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
     const c = frame.clearColor,
       a = frame.clearAlpha;

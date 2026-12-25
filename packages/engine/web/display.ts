@@ -6,6 +6,8 @@ import {
   type BitmapCache2D,
   type RenderTexture2D
 } from '#egret-display';
+import { EgretError } from '@egret/runtime';
+import { qualifySharedWebGL2Alignment } from './webgl2/sharedWebGL2Arena.js';
 import { targetReaders, targetReadbackBytes } from './shared/targetReaders.js';
 
 export * from '#egret-display';
@@ -14,6 +16,10 @@ export * from '#egret-display';
 export function createRenderTexture2D(...args: Parameters<typeof createTarget>): RenderTexture2D {
   const target = createTarget(...args);
   targetReaders.sampler ??= sampler;
+  targetReaders.ready ??= (surface, revision, busy) => {
+    if (!revision || surface.state !== 'ready' || busy) throw new EgretError('RENDER_TARGET_STALE');
+    return revision;
+  };
   targetReaders.bytes ??= targetReadbackBytes;
   targetReaders.load ??= () => import('./shared/targetReadback2D.js');
   return target;
@@ -22,6 +28,13 @@ export function createRenderTexture2D(...args: Parameters<typeof createTarget>):
 /** Cache eligible static subtrees, linking the sampler only on their first real draw. */
 export function cacheAsBitmap(...args: Parameters<typeof attach>): BitmapCache2D {
   targetReaders.sampler ??= sampler;
+  targetReaders.withQuad ??= (arena, alignment, reserve) => {
+    const { sharedStride: stride } = qualifySharedWebGL2Alignment(alignment);
+    const bytes = 6 * 52;
+    reserve('vertex', bytes);
+    reserve('uniform', stride);
+    return { ...arena, vertexBytes: arena.vertexBytes + bytes, uniformBytes: arena.uniformBytes + stride };
+  };
   return attach(...args);
 }
 

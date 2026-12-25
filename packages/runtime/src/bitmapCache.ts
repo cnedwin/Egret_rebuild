@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { copyImageData2DPixels } from '@egret/contracts';
-import type { Matrix2D, Rectangle2D } from '@egret/contracts';
+import type { ClipRectangle2D, Matrix2D, Rectangle2D, SharedRectangleCommand2D } from '@egret/contracts';
 import type { DisplayObject } from './DisplayObject.js';
 import type { VisualState } from './displayVisualState.js';
 import { recordVisualChange, VISUAL_CONTENT, visualOf } from './displayVisualState.js';
@@ -16,6 +16,9 @@ import type { Texture, TextureImage2D } from './Texture.js';
 import type { AssetLease } from './AssetLease.js';
 import { EgretError } from './EgretError.js';
 
+const same = Object.is;
+const freeze = Object.freeze;
+
 interface Cost {
   node(): void;
   authoring(n: number): void;
@@ -23,7 +26,17 @@ interface Cost {
   draws(n: number, clips: undefined): boolean;
 }
 type View = { readonly rect: Rectangle2D; readonly token: object; readonly accept: () => void };
-export type CacheReader = (matrix: Matrix2D, inherited: boolean, budget: Cost, capture: number) => View | undefined;
+export interface CacheReader {
+  read(matrix: Matrix2D, inherited: boolean, budget: Cost, capture: number): View | undefined;
+  command(
+    view: View,
+    ordinal: number,
+    occurrenceId: number,
+    materialIndex: number,
+    matrix: Matrix2D,
+    clips: readonly ClipRectangle2D[]
+  ): SharedRectangleCommand2D;
+}
 interface Member {
   state: VisualState;
   node: DisplayObject;
@@ -71,6 +84,8 @@ export function attachBitmapCache(
   assertLive(root);
   const state = visualOf(root);
   if (state.bitmapCache) throw new EgretError('RENDER_TARGET_PENDING');
+  let verified = false,
+    last: SharedRectangleCommand2D | undefined;
   let members: Member[] = [],
     sources: Source[] = [],
     texts: ReturnType<typeof readTextFieldState>[] = [];
@@ -83,6 +98,8 @@ export function attachBitmapCache(
     return queryDisplayBounds(root, { maxNodes: 65536, maxPrimitives: 262144 });
   }
   function scan(): void {
+    verified = false;
+    last = undefined;
     members = [];
     sources = [];
     texts = [];
@@ -177,7 +194,7 @@ export function attachBitmapCache(
     return true;
   }
 
-  const read: CacheReader = (matrix, inherited, budget, capture) => {
+  const read: CacheReader['read'] = (matrix, inherited, budget, capture) => {
     let result: View | undefined;
     try {
       if (!supported) return sample(matrix, 'unsupported', current, measure);
@@ -191,16 +208,18 @@ export function attachBitmapCache(
       // If a resource expired, the ordinary traversal must report it at the original position in the frame.
       for (const text of texts) assertTextFieldScope(text!.scope);
       for (const { lease, image } of sources) if (readBitmapSource(lease) !== image) return;
+      // Termination, reparenting and binding all advance changes. Verify the private
+      // node tables once per scan, but never reuse an earlier capture's visit stamps.
+      if (state.changes - state.transformRevision !== stamp) return;
       for (let i = 1; i < members.length; i++) {
         const member = members[i]!;
-        assertLive(member.node);
-        if (
-          member.state.seenBy === capture ||
-          parentOf(member.node) !== member.parent ||
-          engineOf(member.node) !== context
-        )
-          return;
+        if (member.state.seenBy === capture || member.state.changes !== member.changes) return;
+        if (!verified) {
+          assertLive(member.node);
+          if (parentOf(member.node) !== member.parent || engineOf(member.node) !== context) return;
+        }
       }
+      verified = true;
     } catch {
       members = [];
       return;
@@ -214,10 +233,47 @@ export function attachBitmapCache(
     for (const source of sources) budget.source(source.image);
     return result;
   };
-  state.bitmapCache = read;
+  // Preserve command identity for the existing preparation and packing caches.
+  // Only the opted-in root retains one immutable draw. A new token always replaces it.
+  const reader: CacheReader = {
+    read,
+    command(view, ordinal, occurrenceId, materialIndex, matrix, clips) {
+      if (
+        last &&
+        last.ordinal === ordinal &&
+        last.occurrenceId === occurrenceId &&
+        last.materialIndex === materialIndex &&
+        last.clips === clips &&
+        last.rect === view.rect &&
+        last.target2D === view.token &&
+        same(last.matrix.tx, matrix.tx) &&
+        same(last.matrix.ty, matrix.ty) &&
+        same(last.matrix.a, matrix.a) &&
+        same(last.matrix.d, matrix.d) &&
+        same(last.matrix.b, matrix.b) &&
+        same(last.matrix.c, matrix.c)
+      )
+        return last;
+      return (last = freeze({
+        kind: 'rect' as const,
+        ordinal,
+        occurrenceId,
+        materialIndex,
+        matrix: freeze(matrix),
+        opacity: 1,
+        clips,
+        rect: view.rect,
+        target2D: view.token,
+        fillColor: 0xffffff,
+        fillAlpha: 1
+      }));
+    }
+  };
+  state.bitmapCache = reader;
   recordVisualChange(root, VISUAL_CONTENT);
   return () => {
-    if (state.bitmapCache !== read) return;
+    if (state.bitmapCache !== reader) return;
+    last = undefined;
     delete state.bitmapCache;
     members = [];
     texts = [];

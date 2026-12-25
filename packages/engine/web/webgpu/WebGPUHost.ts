@@ -830,8 +830,7 @@ class WebGPUHostImplementation {
       coded: SHARED_OPTIONS.get(this)!.blendSpace === 'srgb',
       ratio: () => SHARED_OPTIONS.get(this)!.pixelRatio,
       read: async (surface, width, height) => {
-        const revision = this.layers.slots.get(surface)?.ready;
-        if (!revision || surface.state !== 'ready' || this.busy) throw new EgretError('RENDER_TARGET_STALE');
+        const revision = targetReaders.ready!(surface, this.layers.slots.get(surface)?.ready, this.busy);
         const bytes = targetReaders.bytes!(
           'WEBGPU',
           width,
@@ -844,8 +843,7 @@ class WebGPUHostImplementation {
         try {
           this.sampleResourcePending();
           const { readTargetGPU } = await targetReaders.load!();
-          if (surface.state !== 'ready' || revision.owner.invalidated) throw new EgretError('RENDER_TARGET_STALE');
-          return await readTargetGPU(revision.owner.device, revision.resource.texture, width, height);
+          return await readTargetGPU(surface, revision.owner, revision.resource.texture, width, height);
         } finally {
           this.pendingReadbackBytes -= bytes;
           this.layers.unpin(revision);

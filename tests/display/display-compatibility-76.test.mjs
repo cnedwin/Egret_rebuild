@@ -281,3 +281,230 @@ test('warm WebGL2 target samples reuse the qualified back buffer until a resize 
     await engine.dispose();
   }
 });
+
+// Inspect immutable frame commands through the public host. The controlled port does not rasterize.
+async function cachedPanel(check) {
+  const { glPorts, until } = await import('../fixtures/gl-shared-rendering.mjs');
+  const { createSharedWebGL2Host } = await import('@egret/engine/webgl2');
+  const graphics = createSharedWebGL2Host({ canvas: glPorts().canvas });
+  const engine = await createEngineForProfile({ host: graphics }, SHARED_FRAME_PROFILE_2D);
+  try {
+    const scope = engine.createScope();
+    const panel = engine.stage.addChild(scope.use(new Sprite()));
+    const cache = cacheAsBitmap(engine, scope, panel, { stableFrames: 1 });
+    async function render() {
+      const captured = engine.renderSharedFrame(frame);
+      // Allow the cache to start the bake after the frame transaction.
+      await Promise.resolve();
+      await graphics.whenIdle();
+      await until(() => cache.state !== 'updating');
+      return captured;
+    }
+    async function sample() {
+      const hits = cache.hits;
+      const result = await render();
+      assert.equal(result.targetProfile, 'egret.target2d/1');
+      assert.equal(cache.hits, hits + 1);
+      const targets = result.commands.filter(c => c.kind === 'rect' && c.target2D !== undefined);
+      assert.equal(targets.length, 1);
+      const command = targets[0];
+      assert.equal(result.commands[command.ordinal], command);
+      assert.ok(Object.isFrozen(command) && Object.isFrozen(command.matrix));
+      return command;
+    }
+    await check({ engine, scope, stage: engine.stage, panel, cache, render, sample });
+    scope.dispose();
+    await graphics.whenIdle();
+    assert.equal(graphics.getSharedLayerStatus().residentBytes, 0);
+  } finally {
+    await engine.dispose();
+  }
+}
+
+test('C01 a cache hit reuses a frozen rectangle only at the same position and draw order', () =>
+  cachedPanel(async ({ engine, scope, stage, panel, cache, render, sample }) => {
+    const leaf = panel.addChild(draw(scope.use(new Sprite()), 1));
+    const neighbor = stage.addChild(draw(scope.use(new Sprite()), 2));
+    setSortableChildren(stage, true);
+    assert.deepEqual(colors(await render()), [1, 2]);
+    const first = await sample();
+    assert.equal(await sample(), first);
+    assert.deepEqual(colors(engine.captureSharedFrame(frame)), [1, 2]);
+    assert.equal(await sample(), first);
+    panel.x = 7;
+    const moved = await sample();
+    assert.notEqual(moved, first);
+    assert.equal(moved.target2D, first.target2D);
+    assert.equal(moved.ordinal, first.ordinal);
+    assert.equal(moved.matrix.tx, 7);
+    assert.equal(first.matrix.tx, 0);
+    assert.equal(await sample(), moved);
+    assert.equal(stage.hitTest(8, 1), neighbor);
+    setZIndex(neighbor, -1);
+    const sorted = await sample();
+    assert.notEqual(sorted, moved);
+    assert.equal(sorted.target2D, first.target2D);
+    assert.equal(sorted.ordinal, moved.ordinal + 1);
+    assert.equal(sorted.occurrenceId, moved.occurrenceId + 1);
+    assert.equal(stage.hitTest(8, 1), leaf);
+    assert.equal(stage.getChildAt(0), panel);
+    stage.addChildAt(draw(scope.use(new Sprite()), 3), 0);
+    const inserted = await sample();
+    assert.notEqual(inserted, sorted);
+    assert.equal(inserted.target2D, first.target2D);
+    assert.equal(inserted.ordinal, sorted.ordinal + 1);
+    assert.equal(await sample(), inserted);
+    assert.equal(cache.rebuilds, 1);
+  }));
+
+test('C02 descendant edits, reparenting, disposal and manual refresh replace the sampled picture', () =>
+  cachedPanel(async ({ scope, stage, panel, cache, render, sample }) => {
+    const base = panel.addChild(draw(scope.use(new Sprite()), 1));
+    const left = panel.addChild(scope.use(new Sprite()));
+    const right = panel.addChild(scope.use(new Sprite()));
+    right.x = 20;
+    const item = left.addChild(draw(scope.use(new Sprite()), 2));
+    let last;
+    async function rebuild(expected) {
+      const hits = cache.hits;
+      const builds = cache.rebuilds;
+      assert.deepEqual(colors(await render()), expected);
+      assert.equal(cache.hits, hits);
+      assert.equal(cache.rebuilds, builds + 1);
+      const next = await sample();
+      assert.notEqual(next, last);
+      if (last) assert.notEqual(next.target2D, last.target2D);
+      assert.equal(await sample(), next);
+      last = next;
+    }
+    await rebuild([1, 2]);
+    item.graphics.clear();
+    draw(item, 3);
+    await rebuild([1, 3]);
+    assert.equal(stage.hitTest(1, 1), item);
+    right.addChild(item);
+    await rebuild([1, 3]);
+    assert.equal(stage.hitTest(1, 1), base);
+    assert.equal(stage.hitTest(21, 1), item);
+    item.dispose();
+    await rebuild([1]);
+    assert.equal(stage.hitTest(21, 1), undefined);
+    cache.refresh();
+    await rebuild([1]);
+    assert.equal(cache.rebuilds, 5);
+  }));
+
+test('C01 the cached subtree still consumes the original input and frame budgets', () =>
+  cachedPanel(async ({ engine, scope, stage, panel, cache, render, sample }) => {
+    panel.addChild(draw(scope.use(new Sprite()), 1));
+    const front = panel.addChild(draw(scope.use(new Sprite()), 2));
+    await render();
+    const cached = await sample();
+    assert.equal(await sample(), cached);
+    assert.equal(stage.hitTest(1, 1, { maxNodes: 4 }), front);
+    assert.throws(() => stage.hitTest(1, 1, { maxNodes: 3 }), { code: 'HIT_TEST_TREE_LIMIT' });
+    const hidden = stage.addChild(scope.use(new Sprite()));
+    hidden.visible = false;
+    const hits = cache.hits;
+    // The two authored rectangles in the cached panel still count against the 65,536-unit frame limit.
+    hidden.graphics.beginFill(3);
+    for (let i = 0; i < 65534; i++) hidden.graphics.drawRect(0, 0, 1, 1);
+    const full = await render();
+    assert.deepEqual(colors(full), [1, 2]);
+    assert.equal(cache.hits, hits);
+    hidden.graphics.drawRect(0, 0, 1, 1).endFill();
+    assert.throws(() => engine.renderSharedFrame(frame), { code: 'FRAME_BUDGET_EXCEEDED' });
+    assert.throws(() => engine.captureSharedFrame(frame), { code: 'FRAME_BUDGET_EXCEEDED' });
+    assert.equal(cache.hits, hits);
+    hidden.dispose();
+    assert.equal((await sample()).target2D, cached.target2D);
+  }));
+
+test('C02 cached pixels cannot keep a stale hit mask or a released bitmap lease usable', () =>
+  cachedPanel(async ({ engine, scope, stage, panel, cache, render, sample }) => {
+    const { Bitmap, createAssetRef, createAssetType, createWritableTexture, isTexture } = await import('@egret/engine');
+    const asset = createAssetType('cached-icon', isTexture);
+    const page = createWritableTexture(2, 1);
+    const pixel = { x: 0, y: 0, width: 1, height: 1 };
+    page.write(pixel, new Uint8Array(4).fill(255));
+    engine.assets.register(asset, {
+      async load() {
+        return page;
+      },
+      dispose(texture) {
+        texture.dispose();
+      }
+    });
+    const lease = scope.use(await engine.assets.acquire(createAssetRef(asset, 'icon')));
+    const base = panel.addChild(draw(scope.use(new Sprite()), 1));
+    const icon = panel.addChild(scope.use(new Bitmap(lease)));
+    icon.touchEnabled = true;
+    const mask = createPixelHitMask({ width: 2, height: 1, bits: Uint8Array.of(1) });
+    const hit = enablePixelHit(icon, { mask });
+    await render();
+    const first = await sample();
+    assert.equal(await sample(), first);
+    assert.equal(stage.hitTest(0, 0), icon);
+    assert.equal(stage.hitTest(1, 0), base);
+    page.write(pixel, new Uint8Array(4));
+    assert.equal(stage.hitTest(0, 0), base);
+    assert.equal(hit.reason, 'stale-mask');
+    const direct = await render();
+    assert.equal(direct.targetProfile, undefined);
+    assert.ok(direct.commands.some(c => c.kind === 'image'));
+    const replacement = await sample();
+    assert.notEqual(replacement.target2D, first.target2D);
+    assert.equal(await sample(), replacement);
+    const hits = cache.hits;
+    lease.release();
+    assert.equal(stage.hitTest(0, 0), base);
+    assert.equal(hit.reason, 'invalid-lease');
+    assert.throws(() => engine.renderSharedFrame(frame), { code: 'ASSET_LEASE_RELEASED' });
+    assert.throws(() => engine.captureSharedFrame(frame), { code: 'ASSET_LEASE_RELEASED' });
+    assert.equal(cache.hits, hits);
+  }));
+
+test('C03 matching ordinals do not hide occurrence, material or inherited clip changes', () =>
+  cachedPanel(async ({ scope, stage, panel, cache, render, sample }) => {
+    const { createSharedMaterial2D } = await import('@egret/engine');
+    const prefix = stage.addChildAt(draw(scope.use(new Sprite()), 1), 0);
+    const wrapper = stage.addChild(scope.use(new Sprite()));
+    wrapper.addChild(panel);
+    const leaf = panel.addChild(draw(scope.use(new Sprite()), 2));
+    const clip = { x: 0, y: 0, width: 5, height: 5 };
+    prefix.clipRect = clip;
+    await render();
+    const clippedPrefix = await sample();
+    // Clip entry and exit share an occurrence. Three ordinary draws do not.
+    prefix.clipRect = undefined;
+    draw(prefix, 3);
+    draw(prefix, 4);
+    const moreOccurrences = await sample();
+    assert.notEqual(moreOccurrences, clippedPrefix);
+    assert.equal(moreOccurrences.target2D, clippedPrefix.target2D);
+    assert.equal(moreOccurrences.ordinal, clippedPrefix.ordinal);
+    assert.equal(moreOccurrences.occurrenceId, clippedPrefix.occurrenceId + 1);
+    assert.equal(moreOccurrences.materialIndex, clippedPrefix.materialIndex);
+    prefix.sharedMaterial = createSharedMaterial2D({ light: [1, 0.5, 1, 1] });
+    const tintedPrefix = await sample();
+    assert.notEqual(tintedPrefix, moreOccurrences);
+    assert.equal(tintedPrefix.target2D, moreOccurrences.target2D);
+    assert.equal(tintedPrefix.ordinal, moreOccurrences.ordinal);
+    assert.equal(tintedPrefix.occurrenceId, moreOccurrences.occurrenceId);
+    assert.equal(tintedPrefix.materialIndex, moreOccurrences.materialIndex + 1);
+    assert.equal(await sample(), tintedPrefix);
+    const hits = cache.hits;
+    wrapper.clipRect = clip;
+    const direct = await render();
+    assert.equal(direct.targetProfile, undefined);
+    assert.equal(cache.hits, hits);
+    assert.equal(cache.reason, 'transform');
+    assert.ok(direct.commands.some(c => c.kind === 'rect' && c.fillColor === 2 && c.clips.length === 1));
+    assert.equal(stage.hitTest(1, 1), leaf);
+    assert.equal(stage.hitTest(7, 1), prefix);
+    wrapper.clipRect = undefined;
+    await render();
+    const rebuilt = await sample();
+    assert.notEqual(rebuilt.target2D, tintedPrefix.target2D);
+    assert.equal(stage.hitTest(7, 1), leaf);
+  }));

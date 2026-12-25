@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { egret, glPorts, until } from '../fixtures/gl-shared-rendering.mjs';
 import { createSharedWebGL2Host } from '@egret/engine/webgl2';
+import { createRenderTexture2D, getDisplayTextureStats } from '@egret/engine/display';
 
 const PROFILE = 'egret.shared-frame2d/1';
 const TOP = [
@@ -706,6 +707,116 @@ test('GL G26 a frame of 24,000 triangles inside two clips is within the limits o
       await h.close();
     }
   }));
+
+test('GL private targets share the startup format check but qualify each new framebuffer before drawing', async () => {
+  for (const blendSpace of ['linear', 'srgb']) {
+    const f = glPorts({ workingEncoding: blendSpace === 'srgb' ? 9729 : constantsSRGB() });
+    const h = createSharedWebGL2Host({ canvas: f.canvas, blendSpace });
+    const engine = await egret.createEngineForProfile({ host: h }, egret.SHARED_FRAME_PROFILE_2D);
+    const scope = engine.createScope();
+    const node = scope.use(new egret.Sprite());
+    node.graphics.beginFill(0x445566).drawRect(0, 0, 8, 8).endFill();
+    const working = events =>
+      events.filter(row => row[0] === 'getFramebufferAttachmentParameter' && row[2] === f.gl.COLOR_ATTACHMENT0).length;
+    try {
+      assert.equal(working(f.events), 6);
+      const target = createRenderTexture2D(engine, scope);
+      for (const revision of [1, 2]) {
+        const from = f.events.length;
+        await target.draw(node);
+        const events = f.events.slice(from);
+        const calls = events.map(row => row[0]);
+        const storage = calls.indexOf('texStorage2D');
+        const status = calls.indexOf('checkFramebufferStatus');
+        const draw = calls.indexOf('drawArrays');
+        assert.equal(target.revision, revision);
+        assert.equal(working(events), 0);
+        assert.ok(storage >= 0 && storage < status && status < draw);
+        assert.equal(events[storage][3], blendSpace === 'srgb' ? f.gl.RGBA8 : f.gl.SRGB8_ALPHA8);
+        assert.ok(calls.slice(status, draw).includes('getError'));
+        if (revision === 1) {
+          const buffer = calls.indexOf('bufferData');
+          assert.ok(buffer >= 0 && buffer < storage);
+          assert.equal(calls.slice(buffer, storage).includes('getError'), false);
+          assert.equal(calls.slice(storage, status).filter(name => name === 'getError').length, 1);
+        }
+      }
+      target.dispose();
+      engine.stage.addChild(node);
+      const layer = h.createSharedLayer2D();
+      const from = f.events.length;
+      await layer.update(engine.captureSharedFrame({ width: 8, height: 8 }));
+      assert.equal(working(f.events.slice(from)), 6, 'ordinary layers still qualify their own format');
+      layer.dispose();
+      assert.equal(h.getSharedLayerStatus().residentBytes, 0);
+    } finally {
+      await engine.dispose();
+    }
+    assert.equal(f.live().length, 0);
+  }
+});
+
+test('GL private target allocation and attachment failures never draw or publish the rejected revision', async () => {
+  for (const [fault, reason] of [
+    ['bufferData', 'OUT_OF_MEMORY'],
+    ['texStorage2D', 'OUT_OF_MEMORY'],
+    ['recycled buffer', 'OUT_OF_MEMORY'],
+    ['checkFramebufferStatus', 'VALIDATION'],
+    ['incomplete', 'FORMAT_UNSUPPORTED']
+  ]) {
+    const f = glPorts();
+    const status = f.gl.checkFramebufferStatus;
+    let incomplete = false;
+    f.gl.checkFramebufferStatus = () => {
+      const result = status();
+      return incomplete ? 36054 : result; // FRAMEBUFFER_INCOMPLETE_ATTACHMENT
+    };
+    const h = createSharedWebGL2Host({ canvas: f.canvas });
+    const engine = await egret.createEngineForProfile({ host: h }, egret.SHARED_FRAME_PROFILE_2D);
+    const scope = engine.createScope();
+    const node = scope.use(new egret.Sprite());
+    node.graphics.beginFill(0x445566).drawRect(0, 0, 8, 8).endFill();
+    const target = createRenderTexture2D(engine, scope);
+    try {
+      if (fault !== 'bufferData') await target.draw(node);
+      const recycled = fault === 'recycled buffer';
+      if (recycled) {
+        await target.draw(node);
+        // Two ready images supply a writable back buffer. More geometry forces a new buffer.
+        for (let i = 0; i < 16; i++) node.graphics.beginFill(i).drawRect(0, 0, 4, 4).endFill();
+      }
+      const revision = target.revision;
+      const from = f.events.length;
+      incomplete = fault === 'incomplete';
+      f.onCall = name => {
+        if (name !== (recycled ? 'bufferData' : fault)) return;
+        f.onCall = undefined;
+        f.errors.push(reason === 'OUT_OF_MEMORY' ? f.gl.OUT_OF_MEMORY : f.gl.INVALID_OPERATION);
+      };
+      await assert.rejects(target.draw(node), code(reason));
+      const calls = f.events.slice(from).map(row => row[0]);
+      assert.equal(calls.includes('checkFramebufferStatus'), reason !== 'OUT_OF_MEMORY');
+      assert.equal(calls.includes('drawArrays'), false, fault);
+      assert.equal(target.revision, revision);
+      assert.equal(getDisplayTextureStats(engine).pendingWrites, 0);
+      if (reason === 'OUT_OF_MEMORY') {
+        assert.equal(calls.includes('texStorage2D'), !recycled);
+        assert.equal(target.state, revision ? 'ready' : 'empty');
+        await assert.rejects(h.whenIdle(), code(reason));
+        assert.equal(h.getStatus().state, 'active');
+        await target.draw(node);
+        assert.equal(target.revision, revision + 1);
+      }
+      target.dispose();
+    } finally {
+      f.onCall = undefined;
+      await engine.dispose();
+    }
+    assert.equal(h.getSharedLayerStatus().residentBytes, 0);
+    assert.equal(h.getStatus().cleanupOutcome, 'safe');
+    assert.equal(f.live().length, 0);
+  }
+});
 
 test('GL attachment validation follows owned targets and resets after context restoration', async () =>
   author(async a => {

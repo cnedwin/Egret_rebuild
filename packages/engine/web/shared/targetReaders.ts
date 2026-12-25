@@ -1,10 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+import type { TargetSurface2D } from '#egret-textured-frame-state';
 import { EgretError } from '@egret/runtime';
+import type { SharedWebGL2ArenaPlan } from '../webgl2/sharedWebGL2Arena.js';
 import type { GLNativeSession } from '../webgl2/webgl2Native.js';
 import type { readTargetGL, readTargetGPU } from './targetReadback2D.js';
 
 export const targetReaders: {
+  withQuad?: (
+    arena: SharedWebGL2ArenaPlan,
+    alignment: number,
+    reserve: (role: 'vertex' | 'uniform', bytes: number) => number
+  ) => SharedWebGL2ArenaPlan;
   sampler?: (native: GLNativeSession, vertex: string) => () => WebGLProgram;
+  ready?: <T>(surface: TargetSurface2D, revision: T | undefined, busy: boolean) => T;
   bytes?: typeof targetReadbackBytes;
   load?: () => Promise<{ readTargetGL: typeof readTargetGL; readTargetGPU: typeof readTargetGPU }>;
 } = {};
