@@ -62,6 +62,18 @@ test('join is explicit and sends the ticket only in the versioned first message'
   assert.doesNotMatch(JSON.stringify([client, room]), /local-ticket/);
 });
 
+test('closing the client after the first view cannot resolve a join with a disposed room', async t => {
+  const { client, connections } = setup(t);
+  const joining = client.joinRoom(join);
+  const [socket] = connections;
+  socket.onopen();
+  socket.receive(snapshot);
+  client.dispose();
+  await assert.rejects(joining, hasCode('ROOM_DISPOSED'));
+  assert.equal(socket.closed, true);
+  assert.equal(socket.onmessage, null);
+});
+
 test('Egret event priority, once and independent unsubscribe survive large string sequence numbers', async t => {
   const { room, socket } = await joined(t);
   const seen = [];

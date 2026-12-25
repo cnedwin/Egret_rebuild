@@ -19,6 +19,7 @@ export interface JoinGameRoomWithProviderOptions extends SceneOptions, JoinRoomW
 
 /**
  * Resolves after the first draw. Later drawing failures emit RoomEvent.ERROR and dispose the room.
+ * Disposing the room releases its dedicated client from the scope.
  * Disposing the scope closes this connection, including while joining or reconnecting.
  */
 export declare function joinGameRoom(

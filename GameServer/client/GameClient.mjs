@@ -192,6 +192,14 @@ export function createGameClient(options) {
   return new GameClient(options);
 }
 
+// A scene creates a dedicated client for one room. Ordinary clients can own many.
+const sceneScopes = new WeakMap();
+export function createSceneClient(scope, options) {
+  const client = scope.use(createGameClient(options));
+  sceneScopes.set(client, scope);
+  return client;
+}
+
 export class GameClient {
   #rooms = new Set();
   #options;
@@ -227,10 +235,14 @@ export class GameClient {
     }
     const join = { version: VERSION, type: 'join', roomId, game, ticket };
     checkOutbound(JSON.stringify(join));
-    const room = new GameRoom(ROOM_OWNER, this.#options, join, getTicket, () => this.#rooms.delete(room));
+    const room = new GameRoom(ROOM_OWNER, this.#options, join, getTicket, () => {
+      this.#rooms.delete(room);
+      if (sceneScopes.has(this)) this.dispose();
+    });
     this.#rooms.add(room);
     try {
       await room.reconnect();
+      room.assertUsable();
       return room;
     } catch (error) {
       room.dispose();
@@ -245,6 +257,9 @@ export class GameClient {
     for (const room of this.#rooms) {
       try { room.dispose(); } catch (cause) { errors.push(cause); }
     }
+    const scope = sceneScopes.get(this);
+    sceneScopes.delete(this);
+    try { scope?.forget?.(this); } catch (cause) { errors.push(cause); }
     if (errors.length) throw new EgretError('ROOM_CLEANUP_FAILED', { cause: errors[0], cleanupErrors: errors.slice(1) });
   }
 }
@@ -639,11 +654,17 @@ export class GameRoom extends EventDispatcher {
   dispose() {
     if (this.#state === 'disposed') return;
     this.#state = 'disposed';
-    this.#release();
+    const release = this.#release;
     this.#release = this.#join = this.#tickets = undefined;
-    this.#endConnection(new EgretError('ROOM_DISPOSED'))?.abort();
+    const request = this.#endConnection(new EgretError('ROOM_DISPOSED'));
     this.#cancelCommands('ROOM_DISPOSED');
     this.#unconfirmed.clear();
-    try { this.#detach(); } finally { this.clearListeners(); }
+    // Native cancellation callbacks and user transports can throw during disposal.
+    try {
+      try { request?.abort(); } finally { this.#detach(); }
+    } finally {
+      this.clearListeners();
+      release();
+    }
   }
 }
