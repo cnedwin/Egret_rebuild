@@ -2,6 +2,9 @@
 // The bookkeeping both shared Hosts keep for their kept 2D layers: the slot behind each handle, the revision a slot
 // shows, the frames that pin a revision, and the revisions waiting to be released. It makes no native call; each Host
 // releases a revision and refuses in its own way.
+import { EgretError } from '@egret/runtime';
+import type { SharedRenderFrame2D } from '@egret/contracts';
+import { targetSamples } from '#egret-textured-frame-state';
 import { deferred } from './sharedHostDeferred.js';
 
 /** What a Host keeps of one baked target of a layer: the frames that sample it, and whether a slot shows it. */
@@ -26,6 +29,8 @@ export interface SharedLayerWrite2D<Revision extends SharedLayerRevision2D> {
    * there is room; a layer would lack it for good, so the bake fails and the revision before it stays.
    */
   short: boolean;
+  target?: boolean;
+  reuse?: boolean;
   revision: Revision | undefined;
 }
 /** What a bake needs of its Host: its refusals, checked in this order, and the frame that bakes it. */
@@ -43,6 +48,52 @@ export class SharedLayerLedger2D<Handle extends object, Revision extends SharedL
   /** Revisions no slot shows and no frame samples, which the Host releases when it next sweeps. */
   readonly garbage = new Set<Revision>();
 
+  // Samples in painter order pin the exact revision for the duration of this submission.
+  private sampled?: WeakMap<object, Set<Revision>>;
+  accepts(frame: SharedRenderFrame2D): boolean {
+    if (frame.targetProfile === undefined) return true;
+    if (frame.targetProfile !== 'egret.target2d/1') return false;
+    for (const command of frame.commands) {
+      if (command.kind !== 'rect' || command.target2D === undefined) continue;
+      const surface = targetSamples.get(command.target2D);
+      if (surface?.state !== 'ready' || !this.slots.has(surface as unknown as Handle)) return false;
+    }
+    return true;
+  }
+  sample(record: object, token: object): Revision {
+    const handle = targetSamples.get(token);
+    const revision = handle && this.slots.get(handle as unknown as Handle)?.ready;
+    if (!revision?.retained) throw new EgretError('RENDER_TARGET_STALE');
+    const registry = this.sampled ??= new WeakMap();
+    let held = registry.get(record);
+    if (!held) registry.set(record, held = new Set());
+    if (!held.has(revision)) {
+      held.add(revision);
+      revision.pins++;
+    }
+    return revision;
+  }
+  releaseSamples(record: object): void {
+    const held = this.sampled?.get(record);
+    if (!held) return;
+    this.sampled!.delete(record);
+    for (const revision of held) this.unpin(revision);
+  }
+  /** Only the previous, unpublished back buffer of a two-image target may be overwritten. */
+  charge(write: SharedLayerWrite2D<Revision>, bytes: number, target: boolean): number {
+    write.target = target;
+    write.reuse = target && write.slot.ready?.pins === 0;
+    return write.reuse ? bytes : 0;
+  }
+  recycle(write: SharedLayerWrite2D<Revision>): Revision | undefined {
+    const value = write.slot.ready;
+    if (!write.reuse || !value || value.pins !== 0) return;
+    write.slot.ready = undefined;
+    value.retained = false;
+    value.pins = 1;
+    write.revision = value;
+    return value;
+  }
   /** A slot for a new handle, which the Host puts in `slots` once the handle is made. */
   open(): SharedLayerSlot2D<Revision> {
     return { ready: undefined, pending: undefined, wasReady: false, disposed: false };

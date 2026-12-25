@@ -314,3 +314,22 @@ Object.defineProperty(copyImageData2DPixels, Symbol.for('egret.contracts.imageDa
   writable: false,
   configurable: false
 });
+
+/**
+ * Constant work for input. Reloadable and compressed pages have no resident
+ * RGBA to sample. A query on them must never invoke a decoder or create a
+ * pixel copy. Writable pages already contain the last committed rectangle.
+ */
+function residentAlpha(image: object, x: number, y: number): number | undefined {
+  const bytes = apply(weakGet, owned, [image]) as Uint8Array | (() => Uint8Array) | undefined;
+  if (bytes === undefined || typeof bytes === 'function') return undefined;
+  const { width, height } = image as ImageData2D;
+  if (!safeInteger(x) || !safeInteger(y) || x < 0 || x >= width || y < 0 || y >= height) return undefined;
+  return bytes[(y * width + x) * 4 + 3];
+}
+Object.defineProperty(copyImageData2DPixels, Symbol.for('egret.contracts.imageData2D.residentAlpha'), {
+  value: residentAlpha,
+  enumerable: false,
+  writable: false,
+  configurable: false
+});

@@ -1,3 +1,4 @@
+import { beginDisplayBatch, displayObservers, endDisplayBatch } from "./displayObserverPort.js";
 import {
   assertManagedEdgeMutable,
   assertManagedChildrenMutable,
@@ -102,8 +103,10 @@ export class DisplayObjectContainer extends DisplayObject {
       finalEngine === undefined
         ? undefined
         : [...(receiverWasBound ? [] : validateBinding(this, finalEngine)), ...validateBinding(child, finalEngine)];
+    const notice = displayObservers?.edge(child, this, 'add');
     if (binding !== undefined && finalEngine !== undefined) commitBinding(binding, finalEngine);
     attachNode(this, child);
+    notice?.publish();
     return child;
   }
 
@@ -134,7 +137,9 @@ export class DisplayObjectContainer extends DisplayObject {
     // No earlier tree/list/binding plan survives these callback-capable preflights.
     assertManagedEdgeMutable(this, child);
     const plan = prepareChildInsertion(this, child, index);
+    const notice = displayObservers?.edge(child, this, 'add');
     publishPreparedChildInsertion(plan);
+    notice?.publish();
     return child;
   }
 
@@ -144,7 +149,9 @@ export class DisplayObjectContainer extends DisplayObject {
     engineOf(this)?.assertOpen();
     assertLive(this);
     assertLive(child);
+    const notice = displayObservers?.edge(child, undefined, 'remove');
     removeNode(this, child);
+    notice?.publish();
     return child;
   }
 
@@ -155,7 +162,9 @@ export class DisplayObjectContainer extends DisplayObject {
     assertContainer(this);
     engineOf(this)?.assertOpen();
     assertLive(this);
+    const notice = displayObservers?.clear(this);
     detachChildren(this);
+    notice?.publish();
   }
 
   /** The first child with this name, or undefined. Children's own children are not looked at. */
@@ -203,6 +212,15 @@ export class DisplayObjectContainer extends DisplayObject {
   public override dispose(): void {
     if (isTerminated(this)) return;
     if (!managedTerminal(this)) assertManagedChildrenMutable(this);
+    beginDisplayBatch();
+    try {
+      this.#disposeTree();
+    } finally {
+      endDisplayBatch();
+    }
+  }
+
+  #disposeTree(): void {
     const boundary = disposalBoundaries.get(this) ?? { owner: ownerOf(this) };
     const engine = engineOf(this);
     const failures: unknown[] = [];
@@ -236,7 +254,7 @@ export class DisplayObjectContainer extends DisplayObject {
       const childOwner = ownerOf(child);
       // Detach a foreign-owned subtree intact; its Scope remains responsible for it.
       if (childOwner !== undefined && childOwner !== boundary.owner) {
-        detachNode(child);
+        detachForCleanup(child);
         engine?.report({ code: "FOREIGN_SUBTREE_DETACHED", phase: "display-tree", severity: "warning" });
         continue;
       }
@@ -247,10 +265,16 @@ export class DisplayObjectContainer extends DisplayObject {
         recordFailure(cause);
       } finally {
         disposalBoundaries.delete(child);
-        if (parentOf(child) === this) detachNode(child);
+        if (parentOf(child) === this) detachForCleanup(child);
       }
     }
     if (failures.length !== 0)
       throw new EgretError("DISPLAY_TREE_CLEANUP_FAILED", { cause: failures[0], cleanupErrors: failures.slice(1) });
   }
+}
+
+function detachForCleanup(child: DisplayObject): void {
+  const notice = displayObservers?.edge(child, undefined, 'dispose');
+  detachNode(child);
+  notice?.publish();
 }

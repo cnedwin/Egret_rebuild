@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Bind the explicit layer cache of the WebGL2 or WebGPU Host to the ordinary Engine host transaction.
 // No canvas readback, texture conversion, or replacement display tree.
+import { targetHosts } from '#egret-textured-frame-state';
 import { EgretError } from '@egret/runtime';
 import type { SharedRenderFrame2D, SharedRenderHostAdapter } from '@egret/contracts';
 /**
@@ -170,5 +171,7 @@ export function createBrowserStaticLayers(host: StaticLayerHost): {
         : host.renderSharedFrameWithLayers(frame, placements);
     }
   });
+  const targets = targetHosts.get(host);
+  if (targets) targetHosts.set(adapter, targets);
   return Object.freeze({ api, adapter });
 }

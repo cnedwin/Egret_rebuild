@@ -111,7 +111,8 @@ import type {
   RetentionRequest
 } from './webgpuRetentionPool.js';
 export type { SharedWebGPUHostOptions } from './sharedWebGPUOptions.js';
-import { readOwnedSharedFrame } from '#egret-textured-frame-state';
+import { readOwnedSharedFrame, targetBakes, targetHosts } from '#egret-textured-frame-state';
+import { targetReaders, targetReadbackBytes } from '../shared/targetReaders.js';
 import type { CompressedImageData2D, ImageData2D } from '@egret/contracts';
 import { EgretError } from '@egret/runtime';
 import { GeometryPreparationError } from '../../rendering/prepareRectangles2D.js';
@@ -822,6 +823,30 @@ class WebGPUHostImplementation {
       throw error('WEBGPU_OPTIONS_INVALID', cause);
     }
     this.borrowedPolicy = this.borrowed !== undefined;
+    targetHosts.set(this, {
+      generation: () => this.generation,
+      retained: () => this.layerBytes,
+      create: () => this.createLayer(true),
+      coded: SHARED_OPTIONS.get(this)!.blendSpace === 'srgb',
+      ratio: () => SHARED_OPTIONS.get(this)!.pixelRatio,
+      read: async (surface, width, height) => {
+        const revision = this.layers.slots.get(surface)?.ready;
+        if (!revision || surface.state !== 'ready' || this.busy) throw new EgretError('RENDER_TARGET_STALE');
+        const bytes = targetReadbackBytes('WEBGPU', width, height, this.options.maxReadbackBytes, this.pendingReadbackBytes);
+        this.pendingReadbackBytes += bytes;
+        revision.pins++;
+        try {
+          this.sampleResourcePending();
+          const { readTargetGPU } = await targetReaders.load!();
+          if (surface.state !== 'ready' || revision.owner.invalidated) throw new EgretError('RENDER_TARGET_STALE');
+          return await readTargetGPU(revision.owner.device, revision.resource.texture, width, height);
+        } finally {
+          this.pendingReadbackBytes -= bytes;
+          this.layers.unpin(revision);
+          this.sweepLayers();
+        }
+      }
+    });
     const admittedSpace = SHARED_OPTIONS.get(this)!.blendSpace;
     Object.defineProperties(this, {
       sharedFrameProfile: { value: SHARED_FRAME_PROFILE_2D, enumerable: true },
@@ -898,10 +923,10 @@ class WebGPUHostImplementation {
   private layerReady(revision: LayerRevision | undefined): revision is LayerRevision {
     return revision !== undefined && revision.owner === this.owner && !revision.owner.invalidated;
   }
-  private createLayer(): SharedWebGPULayer2D {
+  private createLayer(target = false): SharedWebGPULayer2D {
     this.active();
     if (this.busy) throw error('WEBGPU_REENTRANT');
-    if (!SHARED_OPTIONS.get(this)?.enableLayers) throw error('WEBGPU_LAYER_DISABLED');
+    if (!target && !SHARED_OPTIONS.get(this)?.enableLayers) throw error('WEBGPU_LAYER_DISABLED');
     if (this.layers.slots.size >= MAX_LAYER_HANDLES) throw error('WEBGPU_LAYER_BUDGET');
     const slot = this.layers.open();
     const host = this;
@@ -1077,6 +1102,7 @@ class WebGPUHostImplementation {
    * target after the completion proof, or gives it back. The bake's target leaves the frame's textures either way.
    */
   private finishLayerRecord(record: Submission): void {
+    this.layers.releaseSamples(record);
     const reads = record.layerReads;
     record.layerReads = undefined;
     for (const read of reads ?? []) this.layers.unpin(read.revision);
@@ -2721,7 +2747,7 @@ class WebGPUHostImplementation {
             const admitted = SHARED_OPTIONS.get(this);
             if (!admitted) refuse('WEBGPU_FRAME_PROFILE_UNSUPPORTED');
             const frame = readOwnedSharedFrame(input);
-            if (!frame) refuse('WEBGPU_FRAME_PROFILE_UNSUPPORTED');
+            if (!frame || !this.layers.accepts(frame)) refuse('WEBGPU_FRAME_PROFILE_UNSUPPORTED');
             if (staging) {
               try {
                 signal = this.captureStageSignal(staging.options);
@@ -2741,7 +2767,11 @@ class WebGPUHostImplementation {
             const refusal = sharedFrameProfileRefusal2D(frame, options.blendSpace, alpha);
             if (refusal) refuse(refusal === 'profile' ? 'WEBGPU_FRAME_PROFILE_UNSUPPORTED' : 'WEBGPU_FRAME_INVALID');
             if (layerWrite) {
-              const bake = sharedLayerBakeRefusal2D(frame, this.layerBytes);
+              const validateTarget = targetBakes.get(frame);
+              validateTarget?.();
+              const target = !!validateTarget;
+              const reused = this.layers.charge(layerWrite, frame.width * frame.height * 4, target);
+              const bake = sharedLayerBakeRefusal2D(frame, this.layerBytes - reused, target);
               if (bake)
                 refuse(
                   bake === 'reading'
@@ -3672,14 +3702,14 @@ class WebGPUHostImplementation {
     regions: GPUBindGroupLayout | undefined;
   } {
     const material = draw.prepared.material,
-      kind = draw.pages.length === 0 ? 'solid' : draw.pages.length > 1 ? 'paged' : 'sampled',
+      kind = draw.prepared.command.kind === 'rect' && draw.prepared.command.target2D ? 'target' : draw.pages.length === 0 ? 'solid' : draw.pages.length > 1 ? 'paged' : 'sampled',
       repeat =
-        kind !== 'solid' &&
+        kind !== 'target' && kind !== 'solid' &&
         material.samplingDomain === 'region' &&
         (material.addressU !== 'clamp-to-edge' || material.addressV !== 'clamp-to-edge'),
       key = kind + (repeat ? ' repeat:' : ':') + material.blend;
     const role = this.sharedPipelines.get(key);
-    if (role !== undefined || !repeat) return role!;
+    if (role !== undefined || (!repeat && kind !== 'target')) return role!;
     const shader = this.shaderModule!,
       make = this.lazyPipeline!;
     const pipeline = createSharedWebGPUPipeline(
@@ -3702,7 +3732,7 @@ class WebGPUHostImplementation {
     );
     const layout = this.method(pipeline, 'getBindGroupLayout', gate)(0);
     gate();
-    const regions = this.method(pipeline, 'getBindGroupLayout', gate)(1);
+    const regions = kind === 'target' ? undefined : this.method(pipeline, 'getBindGroupLayout', gate)(1);
     gate();
     const made = { pipeline, layout, regions };
     this.sharedPipelines.set(key, made);
@@ -3856,7 +3886,8 @@ class WebGPUHostImplementation {
     // And what the frame uploads for its shaders, which no draw names.
     for (const index of plan.made.keys()) realize(index);
     this.tryPage(record, gate, outcomes);
-    if (record.layerWrite) record.layerWrite.short = plan.missing.size > 0;
+    if (record.layerWrite) record.layerWrite.short = plan.missing.size > 0 ||
+      record.layerWrite.target === true && [...plan.hits.values(), ...plan.made.values()].some(entry => entry.grade === "half");
     // The buffers of the frame's uploads, in the order the submission asked for them: its vertex buffers, then its
     // uniform buffers. Each is written once, with every row or block it holds.
     const uploads = p.uploads!,
@@ -3937,11 +3968,18 @@ class WebGPUHostImplementation {
       const entries: GPUBindGroupEntry[] = [
         { binding: 0, resource: { buffer: uniform.buffer, offset: block.offset, size: 128 } }
       ];
+      const token = source.command.kind === 'rect' ? source.command.target2D : undefined;
+      if (token) {
+        const target = this.layers.sample(record, token);
+        entries.push({ binding: 1, resource: target.view! }, {
+          binding: 2, resource: this.sharedSamplers.get('nearest:clamp-to-edge:clamp-to-edge')!
+        });
+      }
       if (sampled) entries.push({ binding: 1, resource: view! }, { binding: 2, resource: sampler! });
       // A batch of several pages has a view for each of the eight units of its pipeline. A unit the batch does not name
       // holds the first page again; no vertex selects it. The cache knows a group by one page, so this group is made
       // for the record and kept by it alone. So is the group of a page left out, whose texture goes with the record.
-      if (draw.pages.length > 1 || (sampled && !image)) {
+      if (token || draw.pages.length > 1 || (sampled && !image)) {
         for (let unit = 1; draw.pages.length > 1 && unit < SHARED_BATCH_PAGES_2D; unit++)
           entries.push({
             binding: 2 + unit,
@@ -4086,13 +4124,15 @@ class WebGPUHostImplementation {
     gate: () => void
   ): { resource: OwnedWebGPUTexture; view: GPUTextureView } {
     gate();
+    const reused = this.layers.recycle(write);
+    if (reused) return { resource: reused.resource, view: reused.view! };
     const texture = record.owner!.native.texture({
       size: { width, height, depthOrArrayLayers: 1 },
       dimension: '2d',
       format: SHARED_OPTIONS.get(this)!.blendSpace === 'srgb' ? 'rgba8unorm' : 'rgba8unorm-srgb',
       mipLevelCount: 1,
       sampleCount: 1,
-      usage: 4 | 16
+      usage: write.target ? 1 | 4 | 16 : 4 | 16
     });
     const bytes = width * height * 4;
     // Register the returned object before any getter can reenter close.

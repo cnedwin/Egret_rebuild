@@ -1,3 +1,4 @@
+import type { Matrix2D, Rectangle2D } from '@egret/contracts';
 import type { SharedFrameOptions2D, SharedRenderFrame2D } from '@egret/contracts';
 import type { DisplayObject, Texture } from '@egret/runtime';
 
@@ -42,3 +43,30 @@ export function registerSharedFrame(frame: SharedRenderFrame2D): void {
 export function readOwnedSharedFrame(value: unknown): SharedRenderFrame2D | undefined {
   return apply(weakGet, completedSharedFrames, [value]) as SharedRenderFrame2D | undefined;
 }
+
+// Target capabilities follow the actual engine and Host, never a user-supplied flag or a texture name.
+export interface TargetSurface2D {
+  readonly state: 'empty' | 'ready' | 'stale' | 'disposed';
+  update(frame: SharedRenderFrame2D): Promise<void>;
+  dispose(): void;
+}
+export interface TargetHost2D {
+  create(): TargetSurface2D;
+  read(surface: TargetSurface2D, width: number, height: number): Promise<Uint8Array>;
+  readonly coded: boolean;
+  ratio(): number;
+  generation(): number;
+  retained(): number;
+}
+export interface TargetEngine2D {
+  readonly host: object;
+  check(scope: object): void;
+  guard(root: DisplayObject): () => void;
+  capture(root: DisplayObject, width: number, height: number, transform: Matrix2D, crop?: Rectangle2D): SharedRenderFrame2D;
+  publish(node: DisplayObject, view: { width: number; height: number; revision: number; ready: boolean; token: object }): void;
+  readonly context: object;
+}
+export const targetEngines = new WeakMap<object, TargetEngine2D>();
+export const targetHosts = new WeakMap<object, TargetHost2D>();
+export const targetBakes = new WeakMap<object, () => void>();
+export const targetSamples = new WeakMap<object, TargetSurface2D>();

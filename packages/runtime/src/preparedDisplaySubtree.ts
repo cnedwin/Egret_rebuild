@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
+import type { RenderViewState } from './renderViewState.js';
+import type { Matrix2D, Rectangle2D } from '@egret/contracts';
+import { displayObservers } from './displayObserverPort.js';
 import type { DisplayObject } from './DisplayObject.js';
 import type { DisplayObjectContainer } from './DisplayObjectContainer.js';
 import type { Stage } from './Stage.js';
@@ -22,7 +25,9 @@ import { bitmapCaptureState, readBitmapImage } from './Bitmap.js';
 import { readMeshState } from './meshDisplayState.js';
 import { readMeshCaptureImage } from './meshCaptureSnapshot.js';
 import { assertTextFieldScope, readTextFieldState } from './textDisplayState.js';
-import { collectDetachedSharedFrameContent, collectSubtreeSharedFrameContent } from './sharedFrameCapture.js';
+import { resolveShape } from './graphicsShape.js';
+import { publishRenderView } from './renderViewState.js';
+import { collectLocalSharedFrameContent, collectDetachedSharedFrameContent, collectSubtreeSharedFrameContent } from './sharedFrameCapture.js';
 
 type Operations = Parameters<NonNullable<EngineContext['registerPreparedDisplayOperations']>>[0];
 const scopeState = Object.getOwnPropertyDescriptor(Scope.prototype, 'state')!.get!;
@@ -75,6 +80,10 @@ export function createPreparedDisplayOperations(stage: Stage): Operations {
     const bitmap = bitmapCaptureState(node),
       mesh = readMeshState(node),
       text = readTextFieldState(node);
+    const shape = visualOf(node).shape;
+    if (shape) for (const part of resolveShape(shape)?.parts ?? []) {
+      if (part.bitmap) readBitmapImage(part.bitmap.lease);
+    }
     if (bitmap) readBitmapImage(bitmap.lease);
     if (mesh) readMeshCaptureImage(mesh);
     if (text) {
@@ -97,9 +106,9 @@ export function createPreparedDisplayOperations(stage: Stage): Operations {
       children
     };
   }
-  function validate(plan: Plan): void {
+  function validateInputs(captures: readonly Capture[]): void {
     engine.assertOpen();
-    for (const item of plan.captures) {
+    for (const item of captures) {
       live(item.node);
       const state = visualOf(item.node),
         owners = ownership(item.node);
@@ -117,6 +126,9 @@ export function createPreparedDisplayOperations(stage: Stage): Operations {
         resource(item.node);
       }
     }
+  }
+  function validate(plan: Plan): void {
+    validateInputs(plan.captures);
     assertManagedChildrenMutable(plan.target);
     assertManagedEdgeMutable(plan.target, plan.candidate);
   }
@@ -133,6 +145,24 @@ export function createPreparedDisplayOperations(stage: Stage): Operations {
     if (plan && pending.get(plan.target) === token) pending.delete(plan.target);
   }
   return Object.freeze({
+    publishView(node: DisplayObject, view: RenderViewState) {
+      live(node);
+      publishRenderView(node, view);
+    },
+    guardLocal(root: DisplayObject) {
+      // A cancellation signal or asynchronous shader preparation can retire a lease before actual submission.
+      const inputs: Capture[] = [];
+      const todo = [root];
+      while (todo.length) {
+        const entry = capture(todo.pop()!, true);
+        inputs.push(entry);
+        for (const child of entry.children!) todo.push(child);
+      }
+      return () => validateInputs(inputs);
+    },
+    captureLocal(root: DisplayObject, transform: Matrix2D, crop?: Rectangle2D) {
+      return collectLocalSharedFrameContent(stage, root, transform, crop);
+    },
     captureDetached(root: DisplayObject) {
       return collectDetachedSharedFrameContent(stage, root);
     },
@@ -217,9 +247,13 @@ export function createPreparedDisplayOperations(stage: Stage): Operations {
     },
     commit(token: object): void {
       const plan = read(token);
-      // No callbacks, allocations or further admission after the complete validation pass.
+      const notice = displayObservers?.replace(
+        [{ parent: plan.target, previous: plan.previous, next: plan.next }], 'prepared'
+      );
+      // Publish the tree and retire the token before any observer can run.
       publishPreparedChildren(plan.target, plan.previous, plan.next);
       dispose(token);
+      notice?.publish();
     },
     dispose
   });

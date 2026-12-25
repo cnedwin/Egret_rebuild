@@ -89,7 +89,8 @@ for (const [name, allowed] of Object.entries(expected)) {
     },
     '#egret-pointer-input': { types: './dist/input/pointerInput.d.ts', import: './dist/input/pointerInput.js' },
     '#egret-keyboard-input': { types: './dist/input/keyboardInput.d.ts', import: './dist/input/keyboardInput.js' },
-    '#egret-text-editor': { types: './dist/ui/textEditor.d.ts', import: './dist/ui/textEditor.js' }
+    '#egret-text-editor': { types: './dist/ui/textEditor.d.ts', import: './dist/ui/textEditor.js' },
+    '#egret-display': { types: './dist/display.d.ts', import: './dist/display.js' }
   };
   if (name === 'engine') {
     if (JSON.stringify(pkg.imports) !== JSON.stringify(registryImports))
@@ -168,7 +169,7 @@ for (const [name, allowed] of Object.entries(expected)) {
     )
       throw new Error(`${path.relative(root, file)}: host ambient dependency`);
     // WebGL resource kinds use the quoted spelling Buffer; it is not the Node
-    // global. Only these ten literals in seven named files have this exception.
+    // global. Only these twelve literals in nine named files have this exception.
     const glKindLiterals =
       name === 'engine'
         ? {
@@ -178,7 +179,9 @@ for (const [name, allowed] of Object.entries(expected)) {
             'web/webgl2/WebGL2Host.ts': 2,
             'dist/web/webgl2/WebGL2Host.js': 2,
             'web/webgl2/webgl2Shading.ts': 1,
-            'dist/web/webgl2/webgl2Shading.js': 1
+            'dist/web/webgl2/webgl2Shading.js': 1,
+            'web/shared/targetReadback2D.ts': 1,
+            'dist/web/shared/targetReadback2D.js': 1
           }[path.relative(dir, file).split(path.sep).join('/')]
         : undefined;
     let ambientCode = code;
@@ -288,6 +291,9 @@ for (const [name, allowed] of Object.entries(expected)) {
           ].includes(relative)
         )
           throw new Error('M3: pointer runtime import outside the named core modules: ' + relative);
+      } else if (imported === '#egret-display') {
+        if (name !== 'engine' || !['web/display.ts', 'dist/web/display.js', 'dist/web/display.d.ts'].includes(packageRelative))
+          throw new Error('Display: core facade imported outside the optional entry: ' + packageRelative);
       } else if (imported === '#egret-text-editor') {
         const relative = path.relative(root, file).split(path.sep).join('/');
         const clause = code.slice(0, match.index).match(/\b(import|export)(\s+type)?\s*\{([^{}]+)\}\s*$/);
@@ -452,12 +458,18 @@ for (const [name, allowed] of Object.entries(expected)) {
       } else if (imported === '#egret-textured-frame-state') {
         // Hosts retain their existing frame-reader authority; only the named texture owner receives detached capture.
         const relative = path.relative(dir, file).split(path.sep).join('/');
+        const layerAdapter = {
+          'web/shared/browserStaticLayers.ts': 'targetHosts',
+          'dist/web/shared/browserStaticLayers.js': 'targetHosts',
+          'web/shared/sharedLayerLedger2D.ts': 'targetSamples',
+          'dist/web/shared/sharedLayerLedger2D.js': 'targetSamples'
+        }[relative];
         const staticOwner = ['web/game/BrowserGameTextures.ts', 'dist/web/game/BrowserGameTextures.js'].includes(
           relative
         );
         if (
           name !== 'engine' ||
-          (!staticOwner &&
+          (!staticOwner && !layerAdapter &&
             ![
               'web/webgpu/WebGPUHost.ts',
               'web/webgl2/WebGL2Host.ts',
@@ -467,6 +479,8 @@ for (const [name, allowed] of Object.entries(expected)) {
         )
           throw new Error(`${file}: private textured registry import outside approved adapters`);
         const clause = code.slice(0, match.index).match(/\b(import|export)(\s+type)?\s*\{([^{}]+)\}\s*$/);
+        if (layerAdapter && (!clause || clause[1] !== 'import' || clause[2] || clause[3].trim() !== layerAdapter))
+          throw new Error(`${file}: layer adapter can only access ${layerAdapter}`);
         if (
           staticOwner
             ? !clause ||

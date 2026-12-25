@@ -7,6 +7,7 @@ import { collectSharedFrameContent } from '@egret/runtime';
 import type { Diagnostic, DiagnosticHandler, HostAdapter } from '@egret/contracts';
 import {
   EgretError,
+  runDisplayBatch,
   createScope,
   createStage,
   createAssetManager,
@@ -22,6 +23,7 @@ import type { BitmapBindingOwner, BitmapBindingTicket } from '../assets/bitmapBi
 import { closeHost } from './closeHost.js';
 import { observeRejectedResult } from '../internal/observeRejection.js';
 import {
+  targetEngines,
   registerDetachedGraphicsCapture,
   registerSharedFrame,
   reportLoadedTexture
@@ -249,6 +251,20 @@ export class Engine {
       if (root === undefined || root === null) throw new EgretError('FRAME_STAGE_INVALID');
       return this.executeSharedFrame(options, false, undefined, undefined, root);
     });
+    targetEngines.set(this, {
+      context: this.#context,
+      host: this.host,
+      check: scope => {
+        this.#context.assertOpen();
+        if (!this.#engineScopes.has(scope as Scope)) throw new EgretError('ENGINE_MISMATCH');
+      },
+      capture: (root, width, height, transform, crop) => this.executeSharedFrame(
+        { width, height, clearColor: 0, clearAlpha: 0, outputAlpha: 'premultiplied' }, false,
+        undefined, undefined, root, () => preparedDisplayOperations!.captureLocal!(root, transform, crop)
+      ),
+      guard: preparedDisplayOperations!.guardLocal!,
+      publish: preparedDisplayOperations!.publishView!
+    });
     this.#displaySubtreeTickets = createDisplaySubtreeTickets(
       {
         assertOpen: this.#context.assertOpen,
@@ -372,7 +388,8 @@ export class Engine {
     render: boolean,
     candidate?: readonly [BitmapBindingTicket],
     displayCandidate?: readonly [DisplaySubtreeTicket],
-    detachedRoot?: DisplayObject
+    detachedRoot?: DisplayObject,
+    localCapture?: () => ReturnType<typeof collectSharedFrameContent>
   ): SharedRenderFrame2D {
     this.#context.assertOpen();
     if (this.frameBusy) throw new EgretError('FRAME_REENTRANT');
@@ -435,8 +452,8 @@ export class Engine {
       const content =
         prepared === undefined
           ? detachedRoot === undefined
-            ? collectSharedFrameContent(this.stage)
-            : this.#captureDetachedContent(detachedRoot)
+            ? collectSharedFrameContent(this.stage, render)
+            : localCapture ? localCapture() : this.#captureDetachedContent(detachedRoot)
           : prepared.captureContent(this.stage);
       this.#context.assertOpen();
       prepared?.validate();
@@ -562,22 +579,24 @@ export class Engine {
     });
     // Cache the result before abort/cleanup/diagnostic callbacks can reenter.
     this.#currentState = 'closing';
-    // Revoke content wrappers before manifest leases and callback-capable cleanup.
-    for (const dispose of [...this.#contentLoaders]) dispose();
-    // Detach managed UI before input and ordinary Scope/Stage cleanup.
-    this.#uiOwner.close();
-    // Revoke every manifest group before cleanup callbacks can reenter.
-    this.#manifestAssetGroupOwner.close();
-    this.#bitmapBindingOwner.close();
-    this.#bitmapResourceSlotOwner.close();
-    // Retire browser input before the remaining callback-capable owners or idle wait.
-    this.#mouseInputOwner.close();
-    // Terminal observations change now, before the existing idle barriers wait.
-    this.#assetGroupOwner.close();
-    this.#tweenOwner.close();
-    this.#sequenceControllerOwner.close();
-    this.#sequencePlaybackOwner.close();
-    this.#gameClockOwner.close();
+    runDisplayBatch(() => {
+      // Revoke content wrappers before manifest leases and callback-capable cleanup.
+      for (const dispose of [...this.#contentLoaders]) dispose();
+      // Detach managed UI before input and ordinary Scope/Stage cleanup.
+      this.#uiOwner.close();
+      // Revoke every manifest group before cleanup callbacks can reenter.
+      this.#manifestAssetGroupOwner.close();
+      this.#bitmapBindingOwner.close();
+      this.#bitmapResourceSlotOwner.close();
+      // Retire browser input before the remaining callback-capable owners or idle wait.
+      this.#mouseInputOwner.close();
+      // Terminal observations change now, before the existing idle barriers wait.
+      this.#assetGroupOwner.close();
+      this.#tweenOwner.close();
+      this.#sequenceControllerOwner.close();
+      this.#sequencePlaybackOwner.close();
+      this.#gameClockOwner.close();
+    });
     void this.runClose().then(resolveClose, rejectClose);
     return this.closePromise;
   }
@@ -587,32 +606,34 @@ export class Engine {
     try {
       if (this.frameIdle !== undefined) await this.frameIdle;
       if (this.#gameClockOwner.isBusy()) await this.#gameClockOwner.whenIdle();
-      for (const scope of [...this.scopes].reverse()) {
+      runDisplayBatch(() => {
+        for (const scope of [...this.scopes].reverse()) {
+          try {
+            scope.dispose();
+          } catch (cause) {
+            this.cleanupErrors.push(cause);
+            this.#context.report({ code: 'ENGINE_SCOPE_CLEANUP_FAILED', phase: 'engine', severity: 'error', cause });
+          }
+        }
         try {
-          scope.dispose();
+          this.stage.dispose();
         } catch (cause) {
           this.cleanupErrors.push(cause);
-          this.#context.report({ code: 'ENGINE_SCOPE_CLEANUP_FAILED', phase: 'engine', severity: 'error', cause });
+          this.#context.report({ code: 'ENGINE_STAGE_CLEANUP_FAILED', phase: 'engine', severity: 'error', cause });
         }
-      }
-      try {
-        this.stage.dispose();
-      } catch (cause) {
-        this.cleanupErrors.push(cause);
-        this.#context.report({ code: 'ENGINE_STAGE_CLEANUP_FAILED', phase: 'engine', severity: 'error', cause });
-      }
-      try {
-        this.assets.dispose();
-      } catch (cause) {
-        this.cleanupErrors.push(cause);
-        this.#context.report({ code: 'ENGINE_ASSETS_CLEANUP_FAILED', phase: 'assets', severity: 'error', cause });
-      }
-      try {
-        this.host.stop?.();
-      } catch (cause) {
-        this.cleanupErrors.push(cause);
-        this.#context.report({ code: 'HOST_STOP_FAILED', phase: 'engine', severity: 'error', cause });
-      }
+        try {
+          this.assets.dispose();
+        } catch (cause) {
+          this.cleanupErrors.push(cause);
+          this.#context.report({ code: 'ENGINE_ASSETS_CLEANUP_FAILED', phase: 'assets', severity: 'error', cause });
+        }
+        try {
+          this.host.stop?.();
+        } catch (cause) {
+          this.cleanupErrors.push(cause);
+          this.#context.report({ code: 'HOST_STOP_FAILED', phase: 'engine', severity: 'error', cause });
+        }
+      });
       await closeHost(this.host, this.timeoutMs, this.releaseSurface, this.cleanupErrors, this.onDiagnostic);
     } finally {
       this.#currentState = 'closed';

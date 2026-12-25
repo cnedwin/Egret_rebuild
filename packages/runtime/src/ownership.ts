@@ -1,3 +1,4 @@
+import type { Matrix2D, Rectangle2D } from '@egret/contracts';
 import type { AssetLease } from './AssetLease.js';
 import type { Texture } from './Texture.js';
 import type { Bitmap } from './Bitmap.js';
@@ -24,6 +25,7 @@ import type { DisplayObjectContainer } from './DisplayObjectContainer.js';
 import type { Scope } from './Scope.js';
 import type { DisplayObject } from './DisplayObject.js';
 import type { AssetGroupOperations } from './assetManagerOwnerState.js';
+import type { RenderViewState } from './renderViewState.js';
 
 /** Internal instance port; runtime never imports the Engine implementation. */
 export interface EngineContext {
@@ -33,6 +35,9 @@ export interface EngineContext {
   readonly registerPreparedDisplayOperations?: (
     operations: Readonly<{
       captureDetached(root: DisplayObject): CapturedSharedContent2D;
+      guardLocal?(root: DisplayObject): () => void;
+      captureLocal?(root: DisplayObject, transform: Matrix2D, crop?: Rectangle2D): CapturedSharedContent2D;
+      publishView?(node: DisplayObject, view: RenderViewState): void;
       prepare(target: DisplayObjectContainer, candidate: DisplayObject): object;
       validate(token: object): void;
       capture(token: object): CapturedSharedContent2D;

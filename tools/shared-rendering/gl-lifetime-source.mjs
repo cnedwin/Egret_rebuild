@@ -16,7 +16,9 @@ const PRIVATE_CONSUMERS = new Map([
   ['#egret-textured-frame-state', [
     'packages/engine/dist/web/webgl2/WebGL2Host.js',
     'packages/engine/dist/web/webgpu/WebGPUHost.js',
-    'packages/engine/dist/web/game/BrowserGameTextures.js'
+    'packages/engine/dist/web/game/BrowserGameTextures.js',
+    'packages/engine/dist/web/shared/sharedLayerLedger2D.js',
+    'packages/engine/dist/web/shared/browserStaticLayers.js'
   ]],
   ['#egret-pointer-input', [
     'packages/engine/dist/web/input/BrowserPointerInput.js',

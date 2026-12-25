@@ -8,6 +8,7 @@ import { Scope } from '../Scope.js';
 import { assertTextFieldScope } from '../textDisplayState.js';
 import type { EngineContext } from '../ownership.js';
 import { claimOwner, prepareChildInsertion, publishPreparedChildInsertion } from '../ownership.js';
+import { beginDisplayBatch, displayObservers, endDisplayBatch } from '../displayObserverPort.js';
 import { childCountOf, parentOf, removeNode } from '../displayTreeState.js';
 import { assertManagedEdgeMutable } from '../ui/managedState.js';
 import { Event } from '../Event.js';
@@ -165,21 +166,31 @@ class ParagraphNode extends DisplayObjectContainer {
               throw new EgretError('PARAGRAPH_STALE');
             assertManagedEdgeMutable(this, image);
             if (previousImage && parentOf(previousImage) === this) assertManagedEdgeMutable(this, previousImage);
-            // Private publication and removal contain no overridable hooks or external callbacks.
-            publishPreparedChildInsertion(insertion);
-            if (previousImage && parentOf(previousImage) === this) removeNode(this, previousImage);
-            s.image = image;
-            s.committed = prepared;
-            s.links = links;
-            s.metrics = prepared.metrics;
-            s.committedRevision = revision;
-            s.committedGeneration = generation;
-            published = true;
-            if (s.pending?.controller === controller) s.pending = undefined;
+            // This new image has never been exposed. Only the old image can already have observers.
+            const notice = previousImage && parentOf(previousImage) === this
+              ? displayObservers?.edge(previousImage, undefined, 'paragraph')
+              : undefined;
+            beginDisplayBatch();
             try {
-              previousImage?.dispose();
+              // Private publication and removal contain no overridable hooks or external callbacks.
+              publishPreparedChildInsertion(insertion);
+              if (previousImage && parentOf(previousImage) === this) removeNode(this, previousImage);
+              s.image = image;
+              s.committed = prepared;
+              s.links = links;
+              s.metrics = prepared.metrics;
+              s.committedRevision = revision;
+              s.committedGeneration = generation;
+              published = true;
+              notice?.publish();
+              if (s.pending?.controller === controller) s.pending = undefined;
+              try {
+                previousImage?.dispose();
+              } finally {
+                previous?.lease.release();
+              }
             } finally {
-              previous?.lease.release();
+              endDisplayBatch();
             }
             return prepared.metrics;
           } finally {

@@ -33,6 +33,7 @@ import {
 import { EventDispatcher } from './EventDispatcher.js';
 import { ASSERT_ATTACHABLE, ASSERT_BINDABLE, OWNERSHIP_CHILDREN } from './ownership.js';
 import type { DisplayObjectContainer } from './DisplayObjectContainer.js';
+import { beginDisplayBatch, displayObservers, endDisplayBatch } from './displayObserverPort.js';
 import { assertLive, isDisplayNode, isTerminated, parentOf, registerNode, terminateNode } from './displayTreeState.js';
 
 /** Egret's names of blend modes, and the blends of the shared material they are. */
@@ -423,7 +424,18 @@ export class DisplayObject extends EventDispatcher {
   public dispose(): void {
     if (isTerminated(this)) return;
     assertManagedMutable(this);
+    const notice = displayObservers?.terminal(this);
     terminateNode(this);
-    this.clearListeners();
+    if (!notice) {
+      this.clearListeners();
+      return;
+    }
+    beginDisplayBatch();
+    try {
+      notice.publish();
+      this.clearListeners();
+    } finally {
+      endDisplayBatch();
+    }
   }
 }

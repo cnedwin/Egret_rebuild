@@ -37,7 +37,9 @@ export const SHARED_NATIVE_ENTRIES=Object.freeze({
 // Each private alias has its exact importers; no other module may use it.
 const PRIVATE_CONSUMERS=Object.freeze({
   '#egret-textured-frame-state':['packages/engine/dist/web/webgpu/WebGPUHost.js','packages/engine/dist/web/webgl2/WebGL2Host.js',
-    'packages/engine/dist/web/game/BrowserGameTextures.js'],
+    'packages/engine/dist/web/game/BrowserGameTextures.js',
+    'packages/engine/dist/web/shared/sharedLayerLedger2D.js',
+    'packages/engine/dist/web/shared/browserStaticLayers.js'],
   '#egret-pointer-input':['packages/engine/dist/web/input/BrowserPointerInput.js','packages/engine/dist/web/screen/screenControlGeometry.js'],
   '#egret-keyboard-input':['packages/engine/dist/web/input/BrowserKeyboardInput.js'],
 });

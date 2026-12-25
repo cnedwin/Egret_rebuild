@@ -1,3 +1,5 @@
+import type { CacheReader } from './bitmapCache.js';
+import type { RenderViewState } from './renderViewState.js';
 import { assertManagedMutable } from "./ui/managedState.js";
 import type { Rectangle2D, SharedMaterial2D } from "@egret/contracts";
 import type { DisplayObject } from "./DisplayObject.js";
@@ -18,6 +20,9 @@ export interface Primitive {
 }
 
 export interface VisualState {
+  /** Only nodes showing an offscreen picture have this field. */
+  renderView?: RenderViewState;
+  bitmapCache?: CacheReader;
   structureRevision: number;
   transformRevision: number;
   appearanceRevision: number;
@@ -245,6 +250,7 @@ export function releaseVisualReferences(node: DisplayObject): void {
     }
   state.shading = undefined;
   forgetShapeMaskImage(node);
+  if (state.renderView) delete state.renderView;
   state.sharedCapture = undefined;
 }
 

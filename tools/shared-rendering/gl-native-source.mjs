@@ -38,7 +38,9 @@ export const SHARED_NATIVE_ENTRIES=Object.freeze({
 // WebGPU Host into the World3D closure, so it is admitted as an importer without being an entry.
 const PRIVATE_CONSUMERS=Object.freeze({
   '#egret-textured-frame-state':['packages/engine/dist/web/webgl2/WebGL2Host.js','packages/engine/dist/web/webgpu/WebGPUHost.js',
-    'packages/engine/dist/web/game/BrowserGameTextures.js'],
+    'packages/engine/dist/web/game/BrowserGameTextures.js',
+    'packages/engine/dist/web/shared/sharedLayerLedger2D.js',
+    'packages/engine/dist/web/shared/browserStaticLayers.js'],
   '#egret-pointer-input':['packages/engine/dist/web/input/BrowserPointerInput.js','packages/engine/dist/web/screen/screenControlGeometry.js'],
   '#egret-keyboard-input':['packages/engine/dist/web/input/BrowserKeyboardInput.js'],
 });

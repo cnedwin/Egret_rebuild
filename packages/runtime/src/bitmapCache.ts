@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: Apache-2.0
+import { copyImageData2DPixels } from '@egret/contracts';
+import type { Matrix2D, Rectangle2D } from '@egret/contracts';
+import type { DisplayObject } from './DisplayObject.js';
+import type { VisualState } from './displayVisualState.js';
+import { recordVisualChange, VISUAL_CONTENT, visualOf } from './displayVisualState.js';
+import { queryDisplayBounds } from './displayBounds.js';
+import { assertLive, childAtOf, childCountOf, isDisplayNode, isStageRoot, parentOf } from './displayTreeState.js';
+import { engineOf } from './engineAffinity.js';
+import { readBitmapState } from './bitmapDisplayState.js';
+import { readBitmapSource } from './bitmapImage.js';
+import { readMeshState } from './meshDisplayState.js';
+import { assertTextFieldScope, readTextFieldState } from './textDisplayState.js';
+import { textureWrites } from './Texture.js';
+import type { Texture, TextureImage2D } from './Texture.js';
+import type { AssetLease } from './AssetLease.js';
+import { EgretError } from './EgretError.js';
+
+interface Cost {
+  node(): void;
+  authoring(n: number): void;
+  source(source: TextureImage2D): void;
+  draws(n: number, clips: undefined): boolean;
+}
+type View = { readonly rect: Rectangle2D; readonly token: object };
+export type CacheReader = (matrix: Matrix2D, inherited: boolean, budget: Cost, capture: number) => View | undefined;
+interface Member {
+  state: VisualState;
+  node: DisplayObject;
+  changes: number;
+  transform: number;
+  parent: DisplayObject | undefined;
+}
+interface Source {
+  lease: AssetLease<Texture>;
+  image: TextureImage2D;
+  version: number | undefined;
+  regions: Rectangle2D[];
+}
+type Changes = (image: object, since: number) => {
+  readonly version: number;
+  readonly rects: readonly Rectangle2D[] | undefined;
+} | undefined;
+function changes(image: object, since: number): ReturnType<Changes> {
+  return (copyImageData2DPixels as unknown as Record<symbol, Changes>)[
+    Symbol.for('egret.contracts.imageData2D.changes')
+  ]!(image, since);
+}
+function touches(a: Rectangle2D, b: Rectangle2D): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+/** The genuine Engine owns the capability. Only an opted-in root holds a dependency list. */
+export function attachBitmapCache(context: object, root: DisplayObject,
+  sample: (matrix: Matrix2D, reason: string | undefined, current: () => boolean,
+    measure: () => Rectangle2D) => View | undefined, supported = true): () => void {
+  if (!isDisplayNode(root) || isStageRoot(root) || engineOf(root) !== context) throw new EgretError('ENGINE_MISMATCH');
+  assertLive(root);
+  const state = visualOf(root);
+  if (state.bitmapCache) throw new EgretError('RENDER_TARGET_PENDING');
+  let members: Member[] = [], sources: Source[] = [], texts: ReturnType<typeof readTextFieldState>[] = [];
+  let units = 0, writes = -1, stamp = 0, blocked: string | undefined;
+
+  function measure(): Rectangle2D {
+    return queryDisplayBounds(root, { maxNodes: 65536, maxPrimitives: 262144 });
+  }
+  function scan(): void {
+    members = [];
+    sources = [];
+    texts = [];
+    const leases = new Map<AssetLease<Texture>, Rectangle2D[]>();
+    const use = (lease: AssetLease<Texture>, region: Rectangle2D) => {
+      const regions = leases.get(lease);
+      if (regions) regions.push(region);
+      else leases.set(lease, [region]);
+    };
+    units = 0;
+    writes = textureWrites();
+    blocked = undefined;
+    const todo = [root];
+    while (todo.length) {
+      const node = todo.pop()!, value = visualOf(node);
+      members.push({ node, state: value, changes: value.changes, transform: value.transformRevision,
+        parent: node === root ? undefined : parentOf(node) });
+      if (node !== root && value.bitmapCache) { blocked = 'nested'; break; }
+      if (members.length > 65536 || value.renderBoundary !== 'none' || value.shading || value.renderEffect || value.maskUsers || value.sharedMaterial ||
+        value.shape || value.renderView || value.clipRect || !value.visible || !value.alpha || readMeshState(node)) {
+        blocked = 'dependency';
+        break;
+      }
+      const bitmap = readBitmapState(node), text = readTextFieldState(node);
+      units += value.primitives.length;
+      if (bitmap) { units++; use(bitmap.lease, bitmap.viewRegion?.packed ?? bitmap.sourceRect); }
+      if (text) {
+        texts.push(text);
+        if (text.committed) units++;
+        if (text.committed?.lease && text.committed.sourceRect) use(text.committed.lease, text.committed.sourceRect);
+      }
+      if (units > 65536 || todo.length + childCountOf(node) > 65536) { blocked = 'budget'; break; }
+      for (let i = 0; i < childCountOf(node); i++) todo.push(childAtOf(node, i)!);
+    }
+    stamp = state.changes - state.transformRevision;
+    if (!blocked) for (const [lease, regions] of leases) {
+      const image = readBitmapSource(lease);
+      sources.push({ lease, image, regions, version: changes(image, 0)?.version });
+    }
+  }
+  // During animation a transform-only change needs no new dependency list.
+  let moved = false;
+  function current(updateTransforms = false): boolean {
+    if (!members.length || state.changes - state.transformRevision !== stamp) return false;
+    for (let i = 1; i < members.length; i++) {
+      const entry = members[i]!;
+      if (entry.state.changes === entry.changes) continue;
+      if (!updateTransforms || entry.state.changes - entry.changes !== entry.state.transformRevision - entry.transform)
+        return false;
+      entry.changes = entry.state.changes;
+      entry.transform = entry.state.transformRevision;
+      moved = true;
+    }
+    if (writes !== textureWrites()) {
+      for (const source of sources) {
+        if (source.version === undefined) continue;
+        const delta = changes(source.image, source.version);
+        if (!delta?.rects || delta.rects.some(d => source.regions.some(r => touches(d, r)))) return false;
+        source.version = delta.version;
+      }
+      writes = textureWrites();
+    }
+    return true;
+  }
+
+  const read: CacheReader = (matrix, inherited, budget, capture) => {
+    let result: View | undefined;
+    try {
+      if (!supported) return sample(matrix, 'unsupported', current, measure);
+      if (inherited || state.alpha !== 1 || matrix.a !== 1 || matrix.d !== 1 || matrix.b !== 0 || matrix.c !== 0)
+        return sample(matrix, 'transform', current, measure);
+      moved = false;
+      const changed = !current(true);
+      if (changed) scan();
+      result = sample(matrix, blocked ?? (changed || moved ? 'changed' : undefined), current, measure);
+      if (!result) return;
+      // If a resource expired, the ordinary traversal must report it at the original position in the frame.
+      for (const text of texts) assertTextFieldScope(text!.scope);
+      for (const { lease, image } of sources) if (readBitmapSource(lease) !== image) return;
+      for (let i = 1; i < members.length; i++) {
+        const member = members[i]!;
+        assertLive(member.node);
+        if (member.state.seenBy === capture || parentOf(member.node) !== member.parent ||
+            engineOf(member.node) !== context) return;
+      }
+    } catch {
+      members = [];
+      return;
+    }
+    if (!budget.draws(Math.max(0, units - 3), undefined)) return;
+    for (let i = 1; i < members.length; i++) {
+      budget.node();
+      members[i]!.state.seenBy = capture;
+    }
+    budget.authoring(units);
+    for (const source of sources) budget.source(source.image);
+    return result;
+  };
+  state.bitmapCache = read;
+  recordVisualChange(root, VISUAL_CONTENT);
+  return () => {
+    if (state.bitmapCache !== read) return;
+    delete state.bitmapCache;
+    members = [];
+    texts = [];
+    sources = [];
+    recordVisualChange(root, VISUAL_CONTENT);
+  };
+}

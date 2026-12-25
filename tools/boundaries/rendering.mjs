@@ -149,6 +149,15 @@ if (JSON.stringify(meshStateNames) !== JSON.stringify([...meshPrivate].sort()))
   throw new Error('runtime: Mesh state private declaration surface mismatch');
 // Task 5 entry controls; Mesh guards above retain their existing reasons.
 const texturedPrivate = [
+  'targetEngines',
+  'targetHosts',
+  'targetBakes',
+  'targetSamples',
+  'TargetSurface2D',
+  'TargetEngine2D',
+  'TargetHost2D',
+  'readTargetGL',
+  'readTargetGPU',
   'registerSharedFrame',
   'readOwnedSharedFrame',
   'registerDetachedGraphicsCapture',

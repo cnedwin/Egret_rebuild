@@ -47,7 +47,7 @@ const finished = (srgb: boolean): string =>
     : `fn finished(c: vec4<f32>) -> vec4<f32> { return c; }
 `;
 // A draw without a region has no region table to read.
-const SOLID =
+const FLAT_VERTEX =
   BLOCK +
   TINT +
   `struct VertexOutput {
@@ -61,8 +61,17 @@ const SOLID =
         1.0 - 2.0 * (position.y - draw.viewport.w) / draw.viewport.y, 0.0, 1.0);
     result.uv = uv; result.light = light; result.dark = dark; result.opacity = slotOpacity.y; return result;
 }
-@fragment fn fragmentMain(input: VertexOutput) -> @location(0) vec4<f32> {
+`;
+const SOLID = FLAT_VERTEX + `@fragment fn fragmentMain(input: VertexOutput) -> @location(0) vec4<f32> {
     return finished(tint(vec4<f32>(1.0), input.light, input.dark, input.opacity));
+}
+`;
+// Both draws share vertex placement. The retained sample is already in the working blend space.
+const TARGET = FLAT_VERTEX + `
+@group(0) @binding(1) var picture: texture_2d<f32>;
+@group(0) @binding(2) var pictureSampler: sampler;
+@fragment fn fragmentMain(input: VertexOutput) -> @location(0) vec4<f32> {
+    return textureSample(picture, pictureSampler, input.uv) * input.opacity;
 }
 `;
 // The vertex stage of a sampled draw reads its region from the bound window of the region table, three
@@ -321,7 +330,7 @@ export const SHARED_PIPELINE_KINDS = ['solid', 'sampled', 'paged'] as const;
 export function createSharedWebGPUPipeline<Made = Promise<GPURenderPipeline>>(
   shader: (d: GPUShaderModuleDescriptor) => GPUShaderModule,
   pipeline: (d: GPURenderPipelineDescriptor) => Made,
-  kind: (typeof SHARED_PIPELINE_KINDS)[number],
+  kind: (typeof SHARED_PIPELINE_KINDS)[number] | 'target',
   blend: SharedMaterial2D['blend'],
   srgb = false,
   repeat = false
@@ -329,7 +338,7 @@ export function createSharedWebGPUPipeline<Made = Promise<GPURenderPipeline>>(
   const module = shader({
     code:
       finished(srgb) +
-      (kind === 'solid' ? SOLID : header(kind === 'paged') + pages(kind === 'paged') + sampledStage(repeat))
+      (kind === 'target' ? TARGET : kind === 'solid' ? SOLID : header(kind === 'paged') + pages(kind === 'paged') + sampledStage(repeat))
   });
   return pipeline({
     layout: 'auto',

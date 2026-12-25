@@ -3,6 +3,7 @@ import type { DisplayObject } from './DisplayObject.js';
 import type { Stage } from './Stage.js';
 import { EgretError } from './EgretError.js';
 import { invertCoordinatePoint } from './coordinateInverse.js';
+import { hitPixel, visualIndices } from './displayPickingState.js';
 import { readDisplayHitState } from './displayHitState.js';
 import { composeDisplayTransform } from './displayTransform.js';
 import { assertLive, childAtOf, childCountOf, isDisplayNode, isStageRoot, parentOf } from './displayTreeState.js';
@@ -82,6 +83,12 @@ function admitStructure(root: Stage, engine: EngineContext, maximum: number): vo
 }
 
 function inversePoint(matrix: Matrix2D, x: number, y: number): Point2D {
+  // With no linear transform each coordinate needs one correctly rounded
+  // subtraction. Keep the exact path's positive zero and overflow cause.
+  if (matrix.a === 1 && matrix.d === 1 && matrix.b === 0 && matrix.c === 0) {
+    const dx = x - matrix.tx, dy = y - matrix.ty;
+    if (finite(dx) && finite(dy)) return { x: dx === 0 ? 0 : dx, y: dy === 0 ? 0 : dy };
+  }
   try {
     return invertCoordinatePoint(matrix, x, y);
   } catch (cause) {
@@ -93,6 +100,9 @@ function inversePoint(matrix: Matrix2D, x: number, y: number): Point2D {
 }
 
 function nonsingular(matrix: Matrix2D): boolean {
+  // A finite diagonal matrix has full rank precisely when both entries are
+  // nonzero. Never form a product that could underflow or overflow here.
+  if (matrix.b === 0 && matrix.c === 0) return matrix.a !== 0 && matrix.d !== 0;
   // This exact-rank probe has zero inverse coordinates when rank is full. It
   // avoids overflowing an irrelevant requested-point inverse on an ancestor.
   try {
@@ -118,9 +128,12 @@ function contains(rectangle: Rectangle2D, point: Point2D): boolean {
  * of its shapes, or its bitmap's rectangle. A node that is touch enabled and has no hit area is hit by this.
  */
 export function containsOwnPaint(node: DisplayObject, point: Point2D): boolean {
+  const pixel = hitPixel(node, point.x, point.y);
+  if (pixel !== undefined) return pixel;
   const visual = visualOf(node),
     x = point.x,
     y = point.y;
+  if (visual.renderView && !visual.renderView.ready) return false;
   for (const { rect } of visual.primitives) if (rect.width > 0 && rect.height > 0 && contains(rect, point)) return true;
   const bitmap = readBitmapState(node);
   if (bitmap !== undefined && x >= 0 && y >= 0 && x < bitmap.width && y < bitmap.height) return true;
@@ -156,6 +169,7 @@ interface NumericalCursor {
   /** The authored hit area; `true` for a touch enabled node without one, which is hit on what it draws. */
   readonly area: Rectangle2D | true | undefined;
   localPoint: Point2D | undefined;
+  readonly order: Uint32Array | undefined;
   nextChild: number;
 }
 
@@ -218,12 +232,14 @@ export function queryDisplayHit(
           : authored.width > 0 && authored.height > 0
             ? authored
             : undefined;
+    const count = state.touchChildren === false ? 0 : childCountOf(node);
     stack.push({
       node,
       matrix,
       area,
       localPoint,
-      nextChild: state.touchChildren === false ? -1 : childCountOf(node) - 1
+      order: count > 1 ? visualIndices(node, count) : undefined,
+      nextChild: count - 1
     });
   }
 
@@ -231,7 +247,8 @@ export function queryDisplayHit(
   while (stack.length !== 0) {
     const cursor = stack[stack.length - 1]!;
     if (cursor.nextChild >= 0) {
-      const child = childAtOf(cursor.node, cursor.nextChild--);
+      const index = cursor.nextChild--;
+      const child = childAtOf(cursor.node, cursor.order?.[index] ?? index);
       if (child === undefined) throw new EgretError('DISPLAY_TREE_INVARIANT');
       enter(child, cursor.matrix);
       continue;

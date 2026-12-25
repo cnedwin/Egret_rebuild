@@ -153,7 +153,8 @@ export function readSharedLayerPlacement2D<Revision>(
  */
 export function sharedLayerBakeRefusal2D(
   frame: SharedRenderFrame2D,
-  residentBytes: number
+  residentBytes: number,
+  target = false
 ): 'invalid' | 'budget' | 'reading' | undefined {
   if (
     frame.clearAlpha !== 0 ||
@@ -161,7 +162,7 @@ export function sharedLayerBakeRefusal2D(
     !Number.isInteger(frame.height) ||
     // A layer is kept while time goes on, and is shown at another place of the screen.
     frame.shaders?.some(shader => shader.usesTime || shader.usesScreen) === true ||
-    frame.commands.some(command =>
+    !target && frame.commands.some(command =>
       command.kind === 'barrier'
         ? command.effect !== undefined
         : command.kind === 'mesh' || frame.materials[command.materialIndex]?.blend !== 'normal'

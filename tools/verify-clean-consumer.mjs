@@ -127,7 +127,10 @@ export function separationFaults(entry, loaded, { draws }) {
     world = entry.includes('world3d');
   for (const file of loaded) {
     if (file.outside) faults.push(entry + ' loads ' + file.path + ' from outside the consumer');
-    if (!web && file.package === '@egret/engine' && file.path.startsWith('dist/web/'))
+    // The display entry binds only the factory and its loading slot. Native readers and Hosts must stay cold.
+    const displayPort = entry === '@egret/engine/display' &&
+      ['dist/web/display.js', 'dist/web/shared/targetReaders.js'].includes(file.path);
+    if (!web && !displayPort && file.package === '@egret/engine' && file.path.startsWith('dist/web/'))
       faults.push(entry + ' loads the web module ' + file.path);
     if (!world && /world3d/i.test(file.path)) faults.push(entry + ' loads the 3D module ' + file.path);
     if (!draws && file.package === THIRD_PARTY.name) faults.push(entry + ' loads ' + THIRD_PARTY.name);

@@ -65,3 +65,9 @@ export type { RenderEffect2D, RenderGlow2D, RenderOutline2D } from "./renderEffe
 export { readShaderPicture2D, registerShaderPort2D } from "./displayShader.js";
 export { recordShaderChange } from "./displayVisualState.js";
 export type { ObjectFilter2D, ObjectMaterial2D, ShaderPort2D, ShaderValue2D } from "./displayShader.js";
+export { attachBitmapCache } from "./bitmapCache.js";
+export { observeDisplay, getDisplayLifecycleStats } from "./displayLifecycle.js";
+export type { DisplayLifecycleEvent, DisplayLifecycleHandlers, DisplayLifecycleOptions, DisplayLifecycleKind, DisplayLifecycleReason, DisplayLifecycleStats } from "./displayLifecycle.js";
+export { setSortableChildren, setZIndex, getZIndex, getDrawOrder, getDrawOrderStatus, getPixelHitStats, enablePixelHit, createPixelHitMask } from "./displayPicking.js";
+export type { DrawOrderStatus, PixelHitStats, PixelHitOptions, PixelHitMask, PixelHitMaskInput, PixelHitController } from "./displayPicking.js";
+export { runDisplayBatch } from "./displayObserverPort.js";

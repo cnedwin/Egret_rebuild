@@ -33,7 +33,9 @@ import type {
   SharedFrameUploadReady,
   SharedFrameSubmission
 } from '../shared/sharedFrameUpload.js';
-import { readOwnedSharedFrame } from '#egret-textured-frame-state';
+import { readOwnedSharedFrame, targetBakes, targetHosts } from '#egret-textured-frame-state';
+import { EgretError } from '@egret/runtime';
+import { targetReaders, targetReadbackBytes } from '../shared/targetReaders.js';
 import { admitSharedWebGL2Options } from './sharedWebGL2Options.js';
 import type { SharedWebGL2HostOptions, SharedWebGL2Configuration } from './sharedWebGL2Options.js';
 import type {
@@ -510,6 +512,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   private limits: Limits | undefined;
   private framebuffer: WebGLFramebuffer | undefined;
   private program: WebGLProgram | undefined;
+  private targetProgram?: WebGLProgram | undefined;
   private solidProgram: WebGLProgram | undefined;
   private pagedProgram: WebGLProgram | undefined;
   /** The programs that repeat a region, of one page (false) and of several (true), made when a batch first needs one. */
@@ -533,6 +536,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   private retiredUnknownBytes = 0;
   /** Draw calls of the last frame drawn: its draws, effect passes, layers and the resolve to the canvas. */
   private frameDrawCalls = 0;
+  private targetReadbackBytes = 0;
   private presentationSize: { readonly width: number; readonly height: number } | undefined;
   private retiredUnknownObjects = 0;
 
@@ -555,6 +559,30 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     } catch (cause) {
       throw glFailure('WEBGL2_OPTIONS_INVALID', cause);
     }
+    targetHosts.set(this, {
+      generation: () => this.generation,
+      retained: () => this.layerBytes,
+      create: () => this.createSharedLayer2D(),
+      coded: this.options.blendSpace === 'srgb',
+      ratio: () => this.options.pixelRatio,
+      read: async (surface, width, height) => {
+        const revision = this.layers.slots.get(surface)?.ready;
+        if (!revision || surface.state !== 'ready' || this.busy) throw new EgretError('RENDER_TARGET_STALE');
+        const bytes = targetReadbackBytes('WEBGL2', width, height, this.options.maxReadbackBytes, this.snapshot().pendingReadbackBytes);
+        this.targetReadbackBytes += bytes;
+        revision.pins++;
+        try {
+          this.sampleResourcePending();
+          const { readTargetGL } = await targetReaders.load!();
+          if (surface.state !== 'ready' || revision.native.invalidated) throw new EgretError('RENDER_TARGET_STALE');
+          return await readTargetGL(revision.native, revision.owner.value as WebGLTexture, width, height);
+        } finally {
+          this.targetReadbackBytes -= bytes;
+          this.layers.unpin(revision);
+          this.sweepLayers();
+        }
+      }
+    });
     Object.defineProperty(this, 'surface', { writable: false, configurable: false });
     Object.defineProperty(this, 'sharedFrameProfile', { writable: false, configurable: false });
     Object.defineProperty(this, 'sharedBlendSpace', { writable: false, configurable: false });
@@ -949,6 +977,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       this.pagedProgram = undefined;
       this.repeatPrograms.clear();
       this.resolveProgram = undefined;
+      this.targetProgram = undefined;
       this.layerProgram = undefined;
       this.layerEffectProgram = undefined;
       this.effectPrograms.clear();
@@ -1171,7 +1200,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     const owner: SharedOwnerSnapshot2D = {
       pendingFrames: this.records.size,
       pendingUploadBytes: 0,
-      pendingReadbackBytes: 0,
+      pendingReadbackBytes: this.targetReadbackBytes,
       pendingTextureBytes: 0,
       pendingGeometryBytes: 0,
       pendingColorBytes: 0,
@@ -1313,6 +1342,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   }
 
   private finishLayerRecord(record: Record2D): void {
+    this.layers.releaseSamples(record);
     for (const read of record.layerReads ?? []) this.layers.unpin(read.revision);
     const write = record.layerWrite;
     if (!write) {
@@ -1434,7 +1464,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         admitted = runOwnedPreparationScope(
           () => {
             const frame = readOwnedSharedFrame(input);
-            if (!frame) throw glFailure('WEBGL2_FRAME_PROFILE_UNSUPPORTED');
+            if (!frame || !this.layers.accepts(frame)) throw glFailure('WEBGL2_FRAME_PROFILE_UNSUPPORTED');
             if (staging) staging.signal = this.captureSignal(staging.options, staging.token);
             const layerWrite = layerInput && 'write' in layerInput ? layerInput.write : undefined;
             const layerReads =
@@ -1447,7 +1477,11 @@ class SharedGLHost implements SharedLayerWebGL2Host {
             if (refusal)
               throw glFailure(refusal === 'profile' ? 'WEBGL2_FRAME_PROFILE_UNSUPPORTED' : 'WEBGL2_FRAME_INVALID');
             if (layerWrite) {
-              const bake = sharedLayerBakeRefusal2D(frame, this.layerBytes);
+              const validateTarget = targetBakes.get(frame);
+              validateTarget?.();
+              const target = !!validateTarget;
+              const reused = this.layers.charge(layerWrite, frame.width * frame.height * 4, target);
+              const bake = sharedLayerBakeRefusal2D(frame, this.layerBytes - reused, target);
               if (bake)
                 throw glFailure(
                   bake === 'reading'
@@ -2084,7 +2118,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     for (const [index, entry] of pagePlan.hits) layout.pageTextures.set(index, entry.resource!);
     for (const [index, entry] of pagePlan.made) layout.pageTextures.set(index, entry.resource!);
     for (const index of pagePlan.missing) layout.pageTextures.set(index, this.readBlankPage(native));
-    if (record.layerWrite) record.layerWrite.short = pagePlan.missing.size > 0;
+    if (record.layerWrite) record.layerWrite.short = pagePlan.missing.size > 0 ||
+      record.layerWrite.target === true && [...pagePlan.hits.values(), ...pagePlan.made.values()].some(entry => entry.grade === 'half');
   }
   private readBlankPage(native: GLNativeSession): Page {
     if (this.blankPage) return this.blankPage;
@@ -2625,14 +2660,18 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       if (this.unsafe) throw glFailure('WEBGL2_CLOSE_UNSAFE');
       this.allocateRequests(record, requests);
       if (record.layerWrite) {
-        const owner = native.create('Texture', p.storage.colorBytes);
-        const revision: LayerRevision = { native, owner, pins: 1, retained: false };
-        record.layerWrite.revision = revision;
-        this.layerBytes += owner.bytes;
-        native.reset(width, height);
-        native.texture(owner, width, height, true);
-        // Asked here too: a target without storage is no page's fault, and nothing can be drawn into it.
-        native.check();
+        const reused = this.layers.recycle(record.layerWrite);
+        if (reused) native.reset(width, height);
+        else {
+          const owner = native.create('Texture', p.storage.colorBytes);
+          const revision: LayerRevision = { native, owner, pins: 1, retained: false };
+          record.layerWrite.revision = revision;
+          this.layerBytes += owner.bytes;
+          native.reset(width, height);
+          native.texture(owner, width, height, true);
+          // Asked here too: a target without storage is no page's fault, and nothing can be drawn into it.
+          native.check();
+        }
       } else this.prepareSurface(record);
       this.makePages(record, layout);
       this.substituteRegions(record, p.arena);
@@ -2811,6 +2850,30 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     else gl.uniform1i(gl.getUniformLocation(program, 'page'), 0);
     this.repeatPrograms.set(paged, program);
     return program;
+  }
+
+  /** A sample already in the working blend space, with the UVs of the clipped rectangle. */
+  private sampleProgram(native: GLNativeSession): WebGLProgram {
+    if (this.targetProgram) return this.targetProgram;
+    native.check();
+    const owners = native.recordOwners;
+    native.recordOwners = undefined;
+    try {
+      const program = native.program(sharedWebGL2SolidVertexSource, `#version 300 es
+precision highp float;
+uniform sampler2D picture;
+in vec2 vertexUV;
+flat in float drawOpacity;
+layout(location = 0) out vec4 color;
+void main() { color = texture(picture, vec2(vertexUV.x, 1.0 - vertexUV.y)) * drawOpacity; }
+`);
+      const gl = native.gl;
+      gl.uniformBlockBinding(program, gl.getUniformBlockIndex(program, 'DrawUniform'), 0);
+      this.targetProgram = program;
+      return program;
+    } finally {
+      native.recordOwners = owners;
+    }
   }
 
   private getLayerProgram(native: GLNativeSession, effect: boolean): LayerProgram {
@@ -3010,7 +3073,9 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         !plain &&
         material.samplingDomain === 'region' &&
         (material.addressU !== 'clamp-to-edge' || material.addressV !== 'clamp-to-edge');
-      const wanted = plain
+      const token = draw.prepared.command.kind === 'rect' ? draw.prepared.command.target2D : undefined;
+      const target = token && this.layers.sample(record, token);
+      const wanted = target ? this.sampleProgram(native) : plain
         ? this.solidProgram!
         : repeat
           ? this.regionRepeatProgram(native, draw.pages.length > 1)
@@ -3040,7 +3105,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         );
       }
       const firstPage = page === undefined ? undefined : pageTextures.get(draw.pages[0]!)!;
-      gl.bindTexture(gl.TEXTURE_2D, firstPage === undefined ? null : (firstPage.native.value as WebGLTexture));
+      gl.bindTexture(gl.TEXTURE_2D, target ? target.owner.value as WebGLTexture : firstPage === undefined ? null : (firstPage.native.value as WebGLTexture));
       if (hardware && !plain && firstPage !== undefined) syncHardwarePage(firstPage, material);
       for (let unit = 1; unit < draw.pages.length; unit++) {
         const index = draw.pages[unit]!,
