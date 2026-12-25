@@ -9,6 +9,7 @@ import {
 import { EgretError } from '@egret/runtime';
 import { qualifySharedWebGL2Alignment } from './webgl2/sharedWebGL2Arena.js';
 import { targetReaders, targetReadbackBytes } from './shared/targetReaders.js';
+import { repeatedTarget } from './webgl2/repeatedTarget2D.js';
 
 export * from '#egret-display';
 
@@ -16,18 +17,45 @@ export * from '#egret-display';
 export function createRenderTexture2D(...args: Parameters<typeof createTarget>): RenderTexture2D {
   const target = createTarget(...args);
   targetReaders.sampler ??= sampler;
-  targetReaders.ready ??= (surface, revision, busy) => {
-    if (!revision || surface.state !== 'ready' || busy) throw new EgretError('RENDER_TARGET_STALE');
-    return revision;
-  };
-  targetReaders.bytes ??= targetReadbackBytes;
-  targetReaders.load ??= () => import('./shared/targetReadback2D.js');
+  targetReaders.read ??= readPicture;
   return target;
 }
+
+// Charge and pin before the first await. The same revision remains pinned through loading, copying and cleanup.
+const readPicture: NonNullable<typeof targetReaders.read> = async (
+  surface,
+  width,
+  height,
+  layers,
+  busy,
+  limitBytes,
+  pending,
+  account,
+  sample,
+  sweep
+) => {
+  const revision = layers.slots.get(surface)?.ready;
+  if (!revision || surface.state !== 'ready' || busy) throw new EgretError('RENDER_TARGET_STALE');
+  const bytes = targetReadbackBytes('native' in revision ? 'WEBGL2' : 'WEBGPU', width, height, limitBytes, pending());
+  account(bytes);
+  revision.pins++;
+  try {
+    sample();
+    const { readTargetGL, readTargetGPU } = await import('./shared/targetReadback2D.js');
+    if ('native' in revision)
+      return await readTargetGL(surface, revision.native, revision.owner.value as WebGLTexture, width, height);
+    return await readTargetGPU(surface, revision.owner, revision.resource.texture, width, height);
+  } finally {
+    account(-bytes);
+    layers.unpin(revision);
+    sweep();
+  }
+};
 
 /** Cache eligible static subtrees, linking the sampler only on their first real draw. */
 export function cacheAsBitmap(...args: Parameters<typeof attach>): BitmapCache2D {
   targetReaders.sampler ??= sampler;
+  targetReaders.repeat ??= repeatedTarget;
   targetReaders.withQuad ??= (arena, alignment, reserve) => {
     const { sharedStride: stride } = qualifySharedWebGL2Alignment(alignment);
     const bytes = 6 * 52;

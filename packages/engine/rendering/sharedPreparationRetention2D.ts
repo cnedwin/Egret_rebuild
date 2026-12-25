@@ -217,6 +217,10 @@ export class SharedPreparationRetention2D {
       throw new RangeError('maxBytes');
     this.#limit = maxBytes;
   }
+  /** Identity of this set of retained rows. Observations require a full preparation for fresh counters. */
+  public get layoutKey(): object | undefined {
+    return this.#measuring ? undefined : this.#kept;
+  }
   /** The logical bytes and the draws kept now. */
   public get bytes(): number {
     return this.#bytes + this.#batchBytes;

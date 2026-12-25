@@ -829,27 +829,21 @@ class WebGPUHostImplementation {
       create: () => this.createLayer(true),
       coded: SHARED_OPTIONS.get(this)!.blendSpace === 'srgb',
       ratio: () => SHARED_OPTIONS.get(this)!.pixelRatio,
-      read: async (surface, width, height) => {
-        const revision = targetReaders.ready!(surface, this.layers.slots.get(surface)?.ready, this.busy);
-        const bytes = targetReaders.bytes!(
-          'WEBGPU',
+      read: (surface, width, height) =>
+        targetReaders.read!(
+          surface,
           width,
           height,
+          this.layers,
+          this.busy,
           this.options.maxReadbackBytes,
-          this.pendingReadbackBytes
-        );
-        this.pendingReadbackBytes += bytes;
-        revision.pins++;
-        try {
-          this.sampleResourcePending();
-          const { readTargetGPU } = await targetReaders.load!();
-          return await readTargetGPU(surface, revision.owner, revision.resource.texture, width, height);
-        } finally {
-          this.pendingReadbackBytes -= bytes;
-          this.layers.unpin(revision);
-          this.sweepLayers();
-        }
-      }
+          () => this.pendingReadbackBytes,
+          delta => {
+            this.pendingReadbackBytes += delta;
+          },
+          () => this.sampleResourcePending(),
+          () => this.sweepLayers()
+        )
     });
     const admittedSpace = SHARED_OPTIONS.get(this)!.blendSpace;
     Object.defineProperties(this, {

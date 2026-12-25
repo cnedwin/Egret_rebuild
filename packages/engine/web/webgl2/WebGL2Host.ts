@@ -571,27 +571,21 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       create: () => this.createSharedLayer2D(),
       coded: this.options.blendSpace === 'srgb',
       ratio: () => this.options.pixelRatio,
-      read: async (surface, width, height) => {
-        const revision = targetReaders.ready!(surface, this.layers.slots.get(surface)?.ready, this.busy);
-        const bytes = targetReaders.bytes!(
-          'WEBGL2',
+      read: (surface, width, height) =>
+        targetReaders.read!(
+          surface,
           width,
           height,
+          this.layers,
+          this.busy,
           this.options.maxReadbackBytes,
-          this.snapshot().pendingReadbackBytes
-        );
-        this.targetReadbackBytes += bytes;
-        revision.pins++;
-        try {
-          this.sampleResourcePending();
-          const { readTargetGL } = await targetReaders.load!();
-          return await readTargetGL(surface, revision.native, revision.owner.value as WebGLTexture, width, height);
-        } finally {
-          this.targetReadbackBytes -= bytes;
-          this.layers.unpin(revision);
-          this.sweepLayers();
-        }
-      }
+          () => this.snapshot().pendingReadbackBytes,
+          delta => {
+            this.targetReadbackBytes += delta;
+          },
+          () => this.sampleResourcePending(),
+          () => this.sweepLayers()
+        )
     });
     Object.defineProperty(this, 'surface', { writable: false, configurable: false });
     Object.defineProperty(this, 'sharedFrameProfile', { writable: false, configurable: false });
@@ -1505,6 +1499,31 @@ class SharedGLHost implements SharedLayerWebGL2Host {
             const backing = sharedBackingExtent2D(frame, options.pixelRatio, options.maxBackingPixels);
             if (!backing) throw glFailure('WEBGL2_BACKING_LIMIT');
             const { width, height } = backing;
+            const repeat = frame.targetProfile && !layerInput && !staging && !this.ticket && targetReaders.repeat;
+            const previous = repeat && repeat(this.retention, frame, options);
+            if (previous) {
+              const { storage, arena } = previous;
+              batch = previous.batch;
+              checkSharedCapacity2D(storage, this.snapshot());
+              this.active();
+              if (this.preparation.holds([], this.largeFrameWait)) throw glFailure('WEBGL2_BACKPRESSURE');
+              this.preparation.finish([]);
+              const pagePlan = this.residency.plan([]);
+              this.active();
+              checkSharedWebGL2ArenaCapacity(arena, this.arenaOwner());
+              return {
+                storage,
+                arena,
+                batch,
+                projections: [],
+                canonicalBytes: 0,
+                pagePlan,
+                layerReads,
+                layerWrite,
+                ticket: undefined,
+                shading: undefined
+              };
+            }
             // A frame baked into a layer is another sequence of frames; it neither takes nor replaces what the ordinary frames keep.
             // A compressed page of a format this generation cannot sample is refused here, as `profile`.
             const prepare = (admit: SharedShaderAdmission2D | undefined): PreparedSharedFrame2D =>
@@ -1609,6 +1628,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
             );
             checkSharedWebGL2ArenaCapacity(arena, this.arenaOwner());
             const shading = prepared.shading && this.shading!.plan(prepared, arena);
+            if (repeat) repeat(this.retention, frame, options, { storage, arena, batch });
             return { storage, arena, batch, ...pages, ticket, pagePlan, layerWrite, layerReads, shading };
           },
           failure => {

@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { egret, glPorts, until } from '../fixtures/gl-shared-rendering.mjs';
 import { createSharedWebGL2Host } from '@egret/engine/webgl2';
-import { createRenderTexture2D, getDisplayTextureStats } from '@egret/engine/display';
+import { cacheAsBitmap, createRenderTexture2D, getDisplayTextureStats } from '@egret/engine/display';
 
 const PROFILE = 'egret.shared-frame2d/1';
 const TOP = [
@@ -816,6 +816,88 @@ test('GL private target allocation and attachment failures never draw or publish
     assert.equal(h.getStatus().cleanupOutcome, 'safe');
     assert.equal(f.live().length, 0);
   }
+});
+
+test('GL cached draws keep the current clear, viewport, readback ticket and target lifetime', async () => {
+  const f = glPorts();
+  const h = createSharedWebGL2Host({ canvas: f.canvas, enableReadback: true });
+  const engine = await egret.createEngineForProfile({ host: h }, egret.SHARED_FRAME_PROFILE_2D);
+  const scope = engine.createScope();
+  const panel = engine.stage.addChild(scope.use(new egret.Sprite()));
+  panel.graphics.beginFill(0x445566).drawRect(0, 0, 3, 3).endFill();
+  panel.x = 4;
+  const cache = cacheAsBitmap(engine, scope, panel, { stableFrames: 1 });
+  const base = { width: 8, height: 8, clearColor: 0xff0000, clearAlpha: 1 };
+  function draw(options = base) {
+    const start = f.events.length;
+    const hits = cache.hits;
+    const frame = engine.renderSharedFrame(options);
+    assert.equal(cache.hits, hits + 1);
+    assert.equal(frame.targetProfile, 'egret.target2d/1');
+    assert.deepEqual([f.canvas.width, f.canvas.height], [options.width, options.height]);
+    const calls = f.events.slice(start);
+    return {
+      frame,
+      clear: calls.find(row => row[0] === 'clearColor'),
+      draws: calls.filter(row => row[0] === 'drawArrays').length
+    };
+  }
+  async function warm() {
+    for (let i = 0; i < 3; i++) {
+      assert.equal(draw().draws, 2);
+      await h.whenIdle();
+    }
+  }
+  try {
+    engine.renderSharedFrame(base);
+    await until(() => cache.state === 'ready');
+    await warm();
+    const green = draw({ ...base, clearColor: 0x00ff00, clearAlpha: 0.5 });
+    assert.deepEqual(green.clear, ['clearColor', 0, 0.5, 0, 0.5]);
+    await h.whenIdle();
+    // The same cached rectangle is now entirely outside the viewport. Only the resolve remains.
+    assert.equal(draw({ ...base, width: 3, height: 6 }).draws, 1);
+    await h.whenIdle();
+    await warm();
+
+    panel.x = 9;
+    assert.equal(draw().draws, 1, 'a moved panel outside the same viewport is clipped');
+    await h.whenIdle();
+    panel.x = 4;
+    await warm();
+
+    f.autoSignal = false;
+    const from = f.events.length;
+    const ticket = h.requestReadback();
+    const blue = draw({ ...base, clearColor: 0x0000ff });
+    assert.equal(f.events.slice(from).filter(row => row[0] === 'readPixels').length, 1);
+    const serial = h.getStatus().lastSerial;
+    const red = draw();
+    assert.deepEqual(blue.clear, ['clearColor', 0, 0, 1, 1]);
+    assert.deepEqual(red.clear, ['clearColor', 1, 0, 0, 1]);
+    assert.ok(green.frame.frameId < blue.frame.frameId && blue.frame.frameId < red.frame.frameId);
+    assert.equal(f.events.slice(from).filter(row => row[0] === 'readPixels').length, 1);
+    assert.equal(h.getStatus().pendingFrames, 2);
+    assert.throws(() => h.renderSharedFrame(red.frame), code('BACKPRESSURE'));
+    assert.equal(cache.rebuilds, 1);
+    cache.dispose();
+    assert.ok(h.getSharedLayerStatus().residentBytes > 0);
+    assert.throws(() => h.renderSharedFrame(red.frame), code('FRAME_PROFILE_UNSUPPORTED'));
+    f.signalAll();
+    const result = await ticket;
+    assert.deepEqual([result.frameId, result.serial, result.width, result.height], [blue.frame.frameId, serial, 8, 8]);
+    await h.whenIdle();
+    assert.equal(h.getSharedLayerStatus().residentBytes, 0);
+    f.autoSignal = true;
+    const direct = engine.renderSharedFrame(base);
+    assert.equal(direct.targetProfile, undefined);
+    assert.equal(direct.commands.find(command => command.kind === 'rect').fillColor, 0x445566);
+    await h.whenIdle();
+  } finally {
+    f.signalAll();
+    await engine.dispose();
+  }
+  assert.equal(f.live().length, 0);
 });
 
 test('GL attachment validation follows owned targets and resets after context restoration', async () =>
