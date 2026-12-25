@@ -1491,7 +1491,7 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     // Frame loop: inert copies of its modules and their build output, for the same reason.
     const loopGraphFiles=['web/loop.ts','web/platform/BrowserFrameLoop.ts','dist/web/loop.js','dist/web/loop.d.ts','dist/web/platform/BrowserFrameLoop.js','dist/web/platform/BrowserFrameLoop.d.ts'];
     // Browser game: inert copies of its modules and their build output, for the same reason.
-    const gameGraphFiles=['game','game/BrowserGame','game/browserGameLabels','game/BrowserGameTextures','shared/staticGraphicsTexture','game/browserGameScreen','game/browserGameDensity','game/browserGameOrientation','shared/canvasTurn','game/browserGameFrameUsage','game/BrowserStatsPanel','shared/browserStaticLayers','game/GameImageAdmission','game/browserGameParagraph','game/browserGameGlyphFont','game/browserGameFamilies','text/browserTextWork','screen/screenControlGeometry','screen/screenClipGeometry','world3d/overlay3D','world3d/overlayScreenReport'].flatMap(name=>['web/'+name+'.ts','dist/web/'+name+'.js','dist/web/'+name+'.d.ts']);
+    const gameGraphFiles=['game','game/BrowserGame','game/browserGameLabels','game/BrowserGameTextures','shared/staticGraphicsTexture','game/browserGameScreen','game/browserGameDensity','game/browserGameOrientation','shared/canvasTurn','shared/webgpuLimits','game/browserGameFrameUsage','game/BrowserStatsPanel','shared/browserStaticLayers','game/GameImageAdmission','game/browserGameParagraph','game/browserGameGlyphFont','game/browserGameFamilies','text/browserTextWork','screen/screenControlGeometry','screen/screenClipGeometry','world3d/overlay3D','world3d/overlayScreenReport'].flatMap(name=>['web/'+name+'.ts','dist/web/'+name+'.js','dist/web/'+name+'.d.ts']);
     // World3D app: names what it imports from the main entry, so it is copied as it is.
     const world3dAppFiles=['app3D','markers3D'].flatMap(name=>['web/world3d/'+name+'.ts','dist/web/world3d/'+name+'.js','dist/web/world3d/'+name+'.d.ts']);
     const playFiles=['play/BrowserPlay','play/playText','play/playAudio','play/playOverlap','play/playDialogs','play/playConfirm','play/playWidgets','play/playTouch','gestures','play/playView','play/playViewParagraph','play/playViewScroll','play/playActivation','play/viewParts','view'].flatMap(name=>['web/'+name+'.ts','dist/web/'+name+'.js','dist/web/'+name+'.d.ts']);
@@ -2244,6 +2244,8 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
           '../../rendering/sharedEffects2D.js']])),
       ['web/webgl2/webgl2Types.ts', ['../shared/pagePreparation2D.js']],
       ['dist/web/webgl2/webgl2Types.d.ts', ['../shared/pagePreparation2D.js']],
+      ['web/webgpu/WebGPUHost.ts', ['../shared/webgpuLimits.js']],
+      ['dist/web/webgpu/WebGPUHost.js', ['../shared/webgpuLimits.js']],
       ['dist/web/webgpu/WebGPUHost.d.ts', ['../shared/pagePreparation2D.js']],
     ]) {
       const name = 'packages/engine/' + file;
