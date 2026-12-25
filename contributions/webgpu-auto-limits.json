@@ -3,7 +3,8 @@
   "files": [
     {
       "path": "packages/engine/web/shared/webgpuLimits.ts",
-      "originRole": "First-party 2D WebGPU device limits shared by automatic browser selection and the renderer. Adapted from the existing WebGPU Host with AI assistance under Apache-2.0."
+      "originRole": "First-party 2D WebGPU device limits shared by automatic browser selection and the renderer. Adapted from the existing WebGPU Host with AI assistance under Apache-2.0.",
+      "criticalComment": true
     }
   ],
   "documents": []
