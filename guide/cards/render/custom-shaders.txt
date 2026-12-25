@@ -36,6 +36,10 @@ enemy.setShaderParameter('amount', 1);
 
 A mistake never stops the game: the object is drawn without the shader. `Shader2D.ready` and `Shader2D.messages` give line, column and what to write instead. `Shader2D.replaceSource` changes the function while the game runs. `await prepareShaders2D(game, [material])` compiles before a scene shows; `SHADER2D_UNSUPPORTED` there means that this Host has none. `SharedHostResourceStatus.shaders` counts programs, refusals and the copies made for `screen`. A build tool may pass the result of `compileShader2D(options)` as `compiled`: the game then loads no translator.
 
+**Egret Wing.** Put the effect in `src/shaders/`. Use `wing_check_shader` to find errors by file and line, then `wing_preview_shader` to inspect the result. Drag the effect onto a stage object and try a picture from the project. Wing keeps shared slider values in `src/shaders/params.json` and the object's overrides in `layout.json`.
+
+在 Wing 中把效果放进 `src/shaders/`，用 `wing_check_shader` 定位报错的文件和行，再用 `wing_preview_shader` 看画面。把效果拖到舞台对象上，选一张项目图片试用。共享的滑块值保存在 `src/shaders/params.json`，对象单独的设置保存在 `layout.json`。
+
 **Replay.** Put 200 sprites of one atlas under one material with a value each: the draw calls stay as they were.
 
 先看判断表，再从十三个现成效果里挑最近的改。材质随每张图绘制、可合批，参数用 `DisplayObject.setShaderParameter` 给；滤镜作用于画好的画面，要开 `effects: true`。写错时对象照常显示，提示给出行号和改法。
