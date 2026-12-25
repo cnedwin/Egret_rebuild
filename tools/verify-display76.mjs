@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Usage: node tools/verify-display76.mjs <playwright index.mjs> <fresh report directory> [soak|loss|stress]
+// Usage: node tools/verify-display76.mjs <playwright index.mjs> <fresh report directory> [pixels|edge|loop|dense|soak|loss|stress|quick]
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -7,6 +7,7 @@ import path from 'node:path';
 import { PNG } from 'pngjs';
 import { createExampleServer } from './serve-example.mjs';
 const [playwright, output, suite = 'pixels'] = process.argv.slice(2);
+assert.ok(['pixels','edge','loop','dense','soak','loss','stress','quick'].includes(suite), 'Unknown suite');
 const { chromium } = await import(pathToFileURL(path.resolve(playwright)).href);
 const out = path.resolve(output);
 await mkdir(out);
@@ -507,6 +508,47 @@ async function verify(backend, blendSpace, ratio) {
             pic.dispose();
           }
           cache.dispose();
+        }
+        if (suite === 'dense') {
+          const panel = sprite(0x00ccaa);
+          stage.addChild(panel);
+          const cache = D.cacheAsBitmap(engine,scope,panel);
+          for(let i=0;i<7;i++) await frame();
+          const start = cache.hits;
+          check(start>0,'no cache');
+          const bulk = sprite(null);
+          bulk.graphics.beginFill(0x888888);
+          for(let i=0;i<65535;i++) bulk.graphics.drawRect(i%512, Math.floor(i/512),1,1);
+          bulk.graphics.endFill();
+          stage.addChildAt(bulk,0);
+          const full = engine.renderSharedFrame(game.frame);
+          await host.whenIdle();
+          check(full.commands.length===65536 && !full.targetProfile && cache.hits === start,'command boundary');
+          stage.setChildIndex(panel,0);
+          const reverse = engine.renderSharedFrame(game.frame);
+          await host.whenIdle();
+          check(reverse.commands.length===65536 && !reverse.targetProfile && cache.hits === start,'early cache admission');
+          bulk.dispose(); cache.dispose(); panel.dispose();
+          const lease = await game.createWritableTexture(128,64);
+          const add = i => {
+            const b = scope.use(new E.Bitmap(lease));
+            b.sourceRect = {x:i%128,y:Math.floor(i/128),width:1,height:1};
+            stage.addChild(b);
+            return b;
+          };
+          const first = add(0), hint = D.cacheAsBitmap(engine,scope,first);
+          for (let i=0;i<7;i++) await frame();
+          const before = hint.hits;
+          check(before>0,'no image cache');
+          for(let i=1;i<4096;i++) add(i);
+          const allowed = engine.renderSharedFrame(game.frame);
+          await host.whenIdle();
+          check(allowed.regions.length===4096 && hint.hits===before,'atlas region limit');
+          const extra = add(4096);
+          await reject(Promise.resolve().then(()=>engine.renderSharedFrame(game.frame)),'FRAME_IMAGE_BUDGET');
+          extra.dispose(); hint.dispose();
+          await frame();
+          evidence.dense = {commands:full.commands.length, reversed:reverse.commands.length,regions:allowed.regions.length};
         }
         await host.whenIdle();
         evidence.final = status();
