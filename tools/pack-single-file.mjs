@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Usage: node tools/pack-single-file.mjs --esbuild <installed esbuild module> --out <new directory> [--version <version>] [--with camera,tilemap,...|studio] [--source-commit <sha>]
+// Usage: node tools/pack-single-file.mjs --esbuild <installed esbuild module> --out <new directory> [--version <version>] [--with camera,display,tilemap,...|studio] [--source-commit <sha>]
 // Writes the engine as one file, and report.json saying what is in each file and how large it is, with llms.txt and the
 // licences beside them:
 //   egret2d.js    for <script src>; everything is on the global `Egret`, so a game is `Egret.play({ ... })`
@@ -36,7 +36,7 @@ export const SINGLE_FILE_ENTRIES_3D = Object.freeze([
   '@egret/engine/world3d'
 ]);
 /**
- * The entries `--with studio` adds: every entry of the engine a browser game may import, beyond those of the file.
+ * The shared Wing preset. Add display separately for an opt-in 7.6 build.
  * The WebGPU entries, the WeChat text field and the UI testing kit stay out.
  */
 export const STUDIO_ENTRIES = Object.freeze([
@@ -346,24 +346,14 @@ export function groupOf(file) {
   return 'Engine';
 }
 
-async function main(args) {
-  const options = {};
-  for (let i = 0; i < args.length; i += 2) {
-    if (
-      !['--esbuild', '--out', '--version', '--with', '--source-commit'].includes(args[i]) ||
-      args[i + 1] === undefined
-    )
-      throw new TypeError(
-        'Usage: node tools/pack-single-file.mjs --esbuild <installed esbuild module> --out <new directory> [--version <version>] [--with bitmapfont,text-input] [--source-commit <sha>]'
-      );
-    options[args[i].slice(2)] = args[i + 1];
-  }
-  if (!options.esbuild || !options.out) throw new TypeError('--esbuild and --out are required');
+/** Extra public entries selected by a comma-separated --with argument. */
+export function singleFileExtras(selection) {
   const optional = new Map([
     ['background', ['@egret/engine/web/background']],
     ['bitmapfont', ['@egret/engine/bitmapfont']],
     ['text-input', ['@egret/engine/web/text-input']],
     ['particles', ['@egret/engine/particles']],
+    ['display', ['@egret/engine/display']],
     ['camera', ['@egret/engine/camera']],
     ['tilemap', ['@egret/engine/tilemap']],
     ['physics2d', ['@egret/engine/physics2d']],
@@ -381,16 +371,31 @@ async function main(args) {
         '@egret/engine/web/semantics'
       ]
     ],
-    // Every entry a browser game may import, for a game that uses the whole engine through one file, as Egret Wing's
-    // studio games do: the backend-specific hosts, the WeChat text field and the UI testing kit stay out.
+    // Keep Wing's preset stable. Standalone builds can select studio,display together.
     ['studio', STUDIO_ENTRIES]
   ]);
-  const selected = options.with === undefined ? [] : options.with.split(',');
+  const selected = selection === undefined ? [] : selection.split(',');
   if (new Set(selected).size !== selected.length || selected.some(name => !optional.has(name)))
     throw new TypeError(
-      '--with accepts a comma-separated selection of background, bitmapfont, text-input, particles, camera, tilemap, physics2d, gestures, semantics, skin, migrate-full, or studio.'
+      '--with accepts a comma-separated selection of background, bitmapfont, text-input, particles, display, camera, tilemap, physics2d, gestures, semantics, skin, migrate-full, or studio.'
     );
-  const extraEntries = [...new Set(selected.flatMap(name => optional.get(name)))];
+  return [...new Set(selected.flatMap(name => optional.get(name)))];
+}
+
+async function main(args) {
+  const options = {};
+  for (let i = 0; i < args.length; i += 2) {
+    if (
+      !['--esbuild', '--out', '--version', '--with', '--source-commit'].includes(args[i]) ||
+      args[i + 1] === undefined
+    )
+      throw new TypeError(
+        'Usage: node tools/pack-single-file.mjs --esbuild <installed esbuild module> --out <new directory> [--version <version>] [--with bitmapfont,text-input] [--source-commit <sha>]'
+      );
+    options[args[i].slice(2)] = args[i + 1];
+  }
+  if (!options.esbuild || !options.out) throw new TypeError('--esbuild and --out are required');
+  const extraEntries = singleFileExtras(options.with);
   const out = path.resolve(options.out);
   if (fs.existsSync(out)) throw refuse('SINGLE_FILE_OUT', 'The output directory must not exist yet: ' + out);
   const version = options.version ?? '0.0.0';

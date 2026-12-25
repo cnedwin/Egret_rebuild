@@ -12,7 +12,7 @@ engine: 33dac24bcb171814564f01dbbc87a97386b233fa
 
 # What changes in 7.6 for 2D display and input
 
-On the 7.6.0 development branch, the new optional entry `@egret/engine/display` covers five jobs. Check the project's installed version before importing it. Existing display lists keep their order and existing hit tests keep their geometry by default.
+On the 7.6.0 development branch, the new optional entry `@egret/engine/display` covers five jobs. Check the project's installed version before importing it. Existing display lists keep their order and existing hit tests keep their geometry by default. For a single file, pass `--with display` or `--with studio,display` to `tools/pack-single-file.mjs` and use the same bundle for all imports.
 
 - Take a picture of a subtree with `createRenderTexture2D`. See `render-texture-2d` for ownership and explicit readback.
 - Reuse a panel's drawing across frames with `cacheAsBitmap`. See `bitmap-cache` for when it draws directly.
@@ -20,4 +20,4 @@ On the 7.6.0 development branch, the new optional entry `@egret/engine/display` 
 - Draw and pick siblings by depth with `setSortableChildren` and `setZIndex`. See `display-order` for ties and logical indices.
 - Track parents, stage membership and final disposal separately with `observeDisplay`. See `display-lifecycle`.
 
-7.6.0 开发分支新增可选入口。需要独立快照就用离屏纹理，静态面板可用绘制缓存，透明按钮可按像素命中。同级深度只改变绘制和命中顺序。用生命周期观察区分换父级、进出台与释放。
+7.6.0 开发分支新增可选入口。需要独立快照就用离屏纹理，静态面板可用绘制缓存，透明按钮可按像素命中。同级深度只改变绘制和命中顺序。用生命周期观察区分换父级、进出台与释放。构建单文件时显式选择 `--with display`，与已有预设组合时用 `--with studio,display`，从同一份引擎导入。

@@ -4,7 +4,7 @@
 
 ## New on the 7.6 development branch
 
-Check the installed build before using [the five 7.6.0 display features](guide/cards/changes/changed-in-7-6.txt). They are opt-in through `@egret/engine/display`.
+Check the installed build before using [the five 7.6.0 display features](guide/cards/changes/changed-in-7-6.txt). They are opt-in through `@egret/engine/display`. A 7.6 single-file build needs `--with display` or `--with studio,display`.
 
 - For a [2D snapshot](guide/cards/render/render-texture-2d.txt), call `createRenderTexture2D` and await its draw. For a mostly still panel, [cache its drawing](guide/cards/render/bitmap-cache.txt) with `cacheAsBitmap` and check the reason when a frame draws directly. Use `getDisplayTextureStats(engine)` to compare target memory, readbacks, cache hits and rebuilds.
 - [Sort siblings](guide/cards/render/display-order.txt) with `setSortableChildren` and `setZIndex`. Use `enablePixelHit` for [transparent pixels and prepared masks](guide/cards/input/pixel-hit.txt). A pick follows the live tree. Check `getPixelHitStats(engine.stage)` for managed bindings, distinct mask bytes and observed invalidations.

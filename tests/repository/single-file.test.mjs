@@ -13,6 +13,7 @@ import {
   SINGLE_FILE_ENTRIES_3D,
   fileSizes,
   groupOf,
+  singleFileExtras,
   singleFileNames,
   singleFileSource,
   singleFileTypes,
@@ -47,6 +48,28 @@ test('SF01 every entry of the file and every private import is found from the ma
   assert.equal(SINGLE_FILE_ENTRIES[0], '@egret/engine/play');
   assert.ok(modules.get('@egret/runtime').endsWith('index.js'));
   assert.ok([...modules.keys()].some(name => name.startsWith('#')));
+});
+
+// Keep the display code opt-in for standalone games, including those using the Wing studio preset.
+test('SF09 a game may add the display entry separately or alongside studio', async () => {
+  const spec = '@egret/engine/display';
+  const display = await import(spec);
+  assert.deepEqual(singleFileExtras(), []);
+  assert.deepEqual(singleFileExtras('display'), [spec]);
+  assert.ok(!singleFileExtras('studio').includes(spec));
+  assert.deepEqual(singleFileExtras('studio,display'), [...singleFileExtras('studio'), spec]);
+  assert.throws(() => singleFileExtras('display,display'), /--with/);
+  assert.throws(() => singleFileExtras('display,unknown'), /--with/);
+  for (const entries of [SINGLE_FILE_ENTRIES, SINGLE_FILE_ENTRIES_3D]) {
+    const base = [];
+    for (const entry of entries) base.push([entry, await import(entry)]);
+    const defaults = singleFileNames(base);
+    const extended = singleFileNames([...base, [spec, display]]);
+    for (const key of Object.keys(display)) {
+      assert.equal(defaults.has(key), false, key);
+      assert.equal(extended.get(key), spec, key);
+    }
+  }
 });
 
 // Break caught: let the second of two different things of one name win silently, or lose a name two entries share.
