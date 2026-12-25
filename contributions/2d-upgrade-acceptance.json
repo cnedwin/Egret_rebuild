@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "verification/devices/2d-upgrade-acceptance-mac-20261225.json",
+      "originRole": "First-party measurements of 2D scenes and finished games before and after the picture and shader work of Engine 7.5.0, on one Mac; Apache-2.0.",
+      "criticalComment": false
+    },
+    {
+      "path": "knowledge-base/en/docs/2d-upgrade-acceptance.md",
+      "originRole": "First-party record of what the 2D texture and shader upgrade was checked on, English edition; Apache-2.0.",
+      "criticalComment": false
+    },
+    {
+      "path": "knowledge-base/Cns/docs/2d-upgrade-acceptance.md",
+      "originRole": "First-party record of what the 2D texture and shader upgrade was checked on, Simplified Chinese edition; Apache-2.0.",
+      "criticalComment": false
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/2d-upgrade-acceptance.md",
+      "zh": "knowledge-base/Cns/docs/2d-upgrade-acceptance.md"
+    }
+  ]
+}

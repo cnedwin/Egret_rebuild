@@ -11,6 +11,7 @@ import {
   SharedScreenReads2D
 } from '../../packages/engine/dist/web/shared/sharedScreenReads2D.js';
 import { lintWgsl } from '../../tools/shader-variants/wgsl-lint.mjs';
+import { withPorts } from '../fixtures/gpu-shared-rendering.mjs';
 
 const FRAGMENT = 'fn s2d_fragment(x1: vec4f, y1: vec2f) -> vec4f {\n  return x1;\n}\n',
   VERTEX = 'fn s2d_vertex(x1: vec2f, y1: vec2f) -> vec2f {\n  return x1;\n}\n';
@@ -144,6 +145,44 @@ test('a lost device compiles its programs again, and prepare waits across the lo
   assert.ok(one.heard.every(word => word === 'compiled'));
   programs.close();
 });
+
+// Start at the private lost state with no device. Only the test's adapter request runs; no native loss is simulated.
+for (const timeout of [false, true])
+  test(`shader preparation ends when recovery ${timeout ? 'times out' : 'runs out of attempts'}`, () =>
+    withPorts(async f => {
+      const host = f.sharedHost({
+          device: { kind: 'acquire' },
+          recovery: { mode: 'manual', timeoutMs: timeout ? 25 : 10000 }
+        }),
+        adapter = Promise.withResolvers(),
+        one = shader('waiting');
+      navigator.gpu.requestAdapter = () => (timeout ? adapter.promise : Promise.resolve(null));
+      host.state = 'lost';
+      // Load the lazy module first so the next call waits for a device, not the import.
+      await host.prepareShaders2D([]);
+      let done = false;
+      const preparation = host.prepareShaders2D([one]).then(() => (done = true));
+      try {
+        await settle();
+        assert.equal(done, false);
+        assert.ok(host.getSharedStatus().resources.shaders.compiling > 0);
+        if (!timeout)
+          for (let i = 0; i < 2; i++) {
+            await assert.rejects(host.recover(), { code: 'WEBGPU_RECOVERY_FAILED' });
+            await settle();
+            assert.equal(host.getSessionStatus().state, 'lost');
+            assert.equal(done, false, 'a retry can still compile the shader');
+          }
+        await assert.rejects(host.recover(), { code: timeout ? 'WEBGPU_RECOVERY_TIMEOUT' : 'WEBGPU_RECOVERY_LIMIT' });
+        await settle();
+        assert.equal(host.getSessionStatus().state, 'failed');
+        assert.equal(done, true, 'a terminal failure leaves no shader waiting for a device');
+        await preparation;
+        assert.deepEqual(one.heard, [], 'no driver compiled or refused the shader');
+      } finally {
+        adapter.resolve(null);
+      }
+    }));
 
 test('what a device that is gone answers late takes nothing from the next one', async () => {
   const one = shader('one', { usesScreen: true }),

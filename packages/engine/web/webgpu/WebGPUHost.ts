@@ -1496,6 +1496,7 @@ class WebGPUHostImplementation {
     if (this.recoveryAttempt !== attempt || attempt.cancelled || !attempt.wait.isOver()) return;
     attempt.cancelled = true;
     this.state = 'failed';
+    this.shaders?.settle();
     const failure = error('WEBGPU_RECOVERY_TIMEOUT');
     this.generationFailure = Object.freeze({
       code: 'WEBGPU_RECOVERY_TIMEOUT',
@@ -1610,6 +1611,8 @@ class WebGPUHostImplementation {
               this.checkRecoveryDeadline(attempt);
               if (!this.startupCancelled() && !attempt.cancelled) {
                 this.state = this.unsafe || this.episodeAttempts >= 3 ? 'failed' : 'lost';
+                // A retry can still compile the waiting shaders. Only a terminal failure ends their wait.
+                if (this.state === 'failed') this.shaders?.settle();
                 const code = this.unsafe
                   ? 'WEBGPU_CLOSE_UNSAFE'
                   : this.episodeAttempts >= 3

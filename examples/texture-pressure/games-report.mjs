@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // The numbers of one run of a game, and the table in Chinese that sets the runs of two engines side by side.
-import { MiB, percentile, rounded, summarize } from './report.mjs';
+import { MiB, drawGapText, percentile, rounded, summarize } from './report.mjs';
 
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 
-/**
- * The numbers of a run. A wait for files or for the device is not a frame that took long: such waits are counted and
- * added up beside the frames.
- */
+/** The time outside animation callbacks includes work as well as waits. Keep it in the measured intervals. */
 export function summarizeGame(rows) {
-  const waits = rows.map(row => row.waited ?? 0).filter(value => value > 6);
   return {
     ...summarize(rows),
     slowCpu: rows.filter(row => row.cpu > 1000 / 60).length,
-    waits: waits.length,
-    waitedMs: rounded(waits.reduce((total, value) => total + value, 0))
+    outsideMs: rounded(rows.reduce((total, row) => total + (row.outside ?? 0), 0))
   };
 }
 
@@ -29,12 +24,14 @@ const each = (runs, show) => (runs.length === 0 ? '–' : runs.map(show).join('�
 
 const ROWS = [
   ['FPS', ({ paced }) => each(paced, one => cell(one.run?.fps))],
-  ['帧时间 平均 / P95 / P99（毫秒）', ({ paced }) => each(paced, one => triple(one.run?.frameMs, 1))],
-  ['每帧 CPU 平均 / P95 / P99（毫秒）', ({ paced }) => each(paced, one => triple(one.run?.cpuMs, 2))],
+  ['循环间隔 平均 / P95 / P99（毫秒）', ({ paced }) => each(paced, one => triple(one.run?.frameMs, 1))],
+  ['有绘制的帧间隔 P95 / 最大（毫秒）', ({ paced }) => each(paced, one => drawGapText(one.run))],
+  ['绘制帧动画回调 平均 / P95 / P99（毫秒）', ({ paced }) => each(paced, one => triple(one.run?.cpuMs, 2))],
   [
     '卡顿帧 / 长卡顿 / 总帧',
     ({ paced }) => each(paced, one => [one.run?.stutters, one.run?.longStutters, one.run?.turns].join(' / '))
   ],
+  ['帧内动画回调以外的时间合计（毫秒，含加载）', ({ paced }) => each(paced, one => cell(one.run?.outsideMs))],
   ['Draw Call', ({ still }) => cell(still.run?.draws)],
   ['每帧用到的图', ({ still }) => cell(still.run?.pages)],
   [
@@ -66,7 +63,7 @@ const ROWS = [
       cell(middleOf(starts.map(one => one.programs.blockedMs)), 1)
   ],
   [
-    '首次加载：第一次画出 / 文件取完（毫秒，中位数，括号里是最快到最慢）',
+    '首次加载：首次绘制调用 / 最后记录的资源响应（毫秒，中位数，括号里是最快到最慢）',
     ({ starts }) =>
       ['firstDrawMs', 'loadedMs']
         .map(key => {
@@ -109,8 +106,11 @@ export function gamesMarkdown(report) {
       '| | ' + names.map(name => NAMES[name]).join(' | ') + ' |',
       '| --- |' + ' --- |'.repeat(names.length)
     );
-    for (const [title, show] of ROWS)
-      lines.push(`| ${title} | ` + names.map(name => show(sides[name])).join(' | ') + ' |');
+    const valid = names.map(name => ({
+      ...sides[name],
+      starts: sides[name].starts.filter(one => !one.failures?.length)
+    }));
+    for (const [title, show] of ROWS) lines.push(`| ${title} | ` + valid.map(show).join(' | ') + ' |');
     lines.push('');
     const other = pictures.filter(one => !one.same);
     if (pictures.length > 0)
@@ -122,8 +122,18 @@ export function gamesMarkdown(report) {
         ''
       );
     for (const name of names) {
-      const { still, paced } = sides[name],
+      const { still, paced, starts } = sides[name],
+        rejected = starts.filter(one => one.failures?.length),
         troubles = [...new Set([still, ...paced].flatMap(one => [...one.failures, ...one.errors]))];
+      if (rejected.length > 0)
+        lines.push(
+          `${NAMES[name]}启动失败 ${rejected.length}/${starts.length} 次，已从启动统计中排除。` +
+            rejected
+              .flatMap(one => one.failures)
+              .join('；')
+              .slice(0, 600),
+          ''
+        );
       if (troubles.length > 0) lines.push(`${NAMES[name]}报的错：${troubles.join('；').slice(0, 600)}`, '');
       const engine = still.end?.engineTextures;
       if (engine)
@@ -133,7 +143,7 @@ export function gamesMarkdown(report) {
         );
       for (const { trend, soak } of paced.filter(one => one.trend))
         lines.push(
-          `${NAMES[name]}接着跑 ${soak.seconds} 秒：CPU 内存 ${trend.map(one => mib(one.heap)).join(' → ')} MiB，纹理 ${trend.map(one => mib(one.textures)).join(' → ')} MiB，程序 ${trend.map(one => one.programs).join(' → ')}，每帧 CPU ${triple(soak.cpuMs, 2)} 毫秒，卡顿 ${soak.stutters} 帧。`,
+          `${NAMES[name]}接着跑 ${soak.seconds} 秒：CPU 内存 ${trend.map(one => mib(one.heap)).join(' → ')} MiB，纹理 ${trend.map(one => mib(one.textures)).join(' → ')} MiB，程序 ${trend.map(one => one.programs).join(' → ')}，绘制帧动画回调 ${triple(soak.cpuMs, 2)} 毫秒，卡顿 ${soak.stutters} 帧。`,
           ''
         );
     }

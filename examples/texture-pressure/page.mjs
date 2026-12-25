@@ -54,6 +54,8 @@ function grab(name) {
   return fetch('/shot?name=' + encodeURIComponent(name) + '&width=' + copy.width + '&height=' + copy.height, {
     method: 'POST',
     body: data
+  }).then(response => {
+    if (!response.ok) throw new Error('Could not save ' + name + ': HTTP ' + response.status);
   });
 }
 /**
@@ -84,8 +86,8 @@ async function drawnFrame({ times = 1, limit = 8000, name } = {}) {
 }
 
 /** Makes the game and the scene, and draws its first frame. */
-async function load() {
-  const refresh = await displayInterval();
+async function load(manual = false) {
+  const refresh = manual ? undefined : await displayInterval();
   canvas.width = scene.width;
   canvas.height = scene.height;
   canvas.style.width = scene.width + 'px';
@@ -136,12 +138,21 @@ async function load() {
     await made.settled?.();
     made.pose(0);
   } catch (error) {
+    if (manual || typeof error?.code !== 'string') throw error;
     return { refresh, openMs: opened - began, refused: codeOf(error) };
   }
+  if (manual) return;
+  // The startup picture has pose zero. Hold shader time there too, even if the GPU takes several turns to draw.
+  if (scene.timed) game.engine.clock.setTimeScale(0);
   const loaded = performance.now();
   let first;
   onTiming = (sample, counts) => {
-    if (counts.draws > 0) first ??= { cpuMs: sample.callbackEndMs - sample.callbackStartMs, ...counts };
+    if (counts.draws > 0 && !first)
+      first = {
+        cpuMs: sample.callbackEndMs - sample.callbackStartMs,
+        cumulative: counter.tally.totals().writtenBytes,
+        ...counts
+      };
   };
   counter.tally.take();
   game.loop.start();
@@ -165,6 +176,7 @@ async function load() {
     firstFrameIdleMs: drawn ? idle - loaded : undefined,
     firstFrameCpuMs: first?.cpuMs,
     firstFrameUploadBytes: first?.writtenBytes,
+    throughFirstFrameUploadBytes: first?.cumulative,
     startMs: drawn ? idle - began : undefined,
     drawn,
     usage: game.getFrameUsage(),
@@ -178,7 +190,10 @@ async function run(steps, from = 0) {
   let step = 0,
     done;
   const finished = new Promise(resolve => (done = resolve));
-  if (from === 0) counter.tally.restartPeak();
+  if (from === 0) {
+    counter.tally.restartPeak();
+    if (scene.timed) game.engine.clock.setTimeScale(1);
+  }
   onUpdate = () => {
     if (step < steps) made.pose(from + step++);
   };
@@ -213,6 +228,23 @@ async function run(steps, from = 0) {
     scene: made.counts?.(),
     failure
   };
+}
+
+/** A fresh game has a fresh clock. Drive it by step only here, outside the measurement of the real loop. */
+async function timedShots(steps) {
+  await load(true);
+  const seen = {};
+  let frame = 0;
+  game.engine.advanceTime(0);
+  for (const step of steps) {
+    while (frame < step) game.engine.advanceTime(++frame / 60);
+    made.pose(step);
+    await game.host.whenIdle();
+    if (game.drawFrame(game.frame) === undefined) throw new Error('Could not draw step ' + step);
+    await grab('step-' + step);
+    seen[step] = true;
+  }
+  return { seen, failure };
 }
 
 /** The canvas at fixed steps, each once its pictures have come and some frames have been drawn. */
@@ -274,10 +306,20 @@ async function press() {
   gameEntry.reportMemoryPressure('critical');
   const drawn = await drawnFrame({ times: 10 }),
     after = counter.tally.textures();
+  // A recent peak can protect the large scene for 120 frames. Keep only the four visible atlases in use,
+  // record the quiet period separately, then check what a second warning actually releases.
+  const quiet = drawn && (await drawnFrame({ times: 130, limit: 30000 })),
+    rested = counter.tally.textures();
+  if (quiet) gameEntry.reportMemoryPressure('critical');
+  const redrawn = quiet && (await drawnFrame({ times: 10 })),
+    repeated = counter.tally.textures();
   onTiming = () => {};
   return {
     told: true,
-    redrawn: drawn,
+    redrawn,
+    secondTold: quiet,
+    quietBytes: quiet ? rested.pageBytes + rested.targetBytes : undefined,
+    repeatedBytes: redrawn ? repeated.pageBytes + repeated.targetBytes : undefined,
     beforeBytes: before.pageBytes + before.targetBytes,
     afterBytes: after.pageBytes + after.targetBytes,
     uploadBytes,
@@ -290,6 +332,7 @@ window.__pressure = {
   load,
   run,
   shots,
+  timedShots,
   lose,
   press,
   hidden: () => ({ visibility, state: document.visibilityState, loop: game.loop.state, failure }),

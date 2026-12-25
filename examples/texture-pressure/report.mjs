@@ -25,6 +25,16 @@ export function summarize(rows) {
     refused = rows.filter(row => row.outcome === 'refused').length,
     seconds = sum(gaps) / 1000,
     each = key => drawn.map(row => row[key]).filter(finite);
+  // A busy device may take no draw for several callbacks. Do not bridge a pause made by the measurement.
+  const drawGaps = [];
+  let lastDraw;
+  for (const row of rows) {
+    if (row.fresh) lastDraw = undefined;
+    if (row.draws > 0) {
+      if (lastDraw !== undefined) drawGaps.push(row.at - lastDraw);
+      lastDraw = row.at;
+    }
+  }
   const referenced = sum(each('pages')),
     written = sum(each('writtenTextures'));
   return {
@@ -40,6 +50,13 @@ export function summarize(rows) {
       p95: rounded(percentile(gaps, 0.95)),
       p99: rounded(percentile(gaps, 0.99)),
       max: rounded(percentile(gaps, 1))
+    },
+    drawGapMs: {
+      intervals: drawGaps.length,
+      p95: rounded(percentile(drawGaps, 0.95)),
+      max: rounded(percentile(drawGaps, 1)),
+      over25: drawGaps.filter(gap => gap > STUTTER_MS).length,
+      over50: drawGaps.filter(gap => gap > STUTTER_MS * 2).length
     },
     cpuMs: {
       mean: rounded(mean(each('cpu'))),
@@ -103,7 +120,8 @@ const percent = value => (finite(value) ? (value * 100).toFixed(1) + '%' : '–'
 const COLUMNS = [
   ['结果', run => STATES[run.state] + (run.reason ? '（' + run.reason + '）' : '')],
   ['FPS', run => cell(run.run?.fps)],
-  ['帧时间 平均 / P95 / P99（毫秒）', run => triple(run.run?.frameMs)],
+  ['循环间隔 平均 / P95 / P99（毫秒）', run => triple(run.run?.frameMs)],
+  ['有绘制的帧间隔 P95 / 最大（毫秒）', run => drawGapText(run.run)],
   ['CPU 时间 平均 / P95 / P99（毫秒）', run => triple(run.run?.cpuMs, 2)],
   [
     '卡顿帧 / 长卡顿 / 总帧',
@@ -114,7 +132,10 @@ const COLUMNS = [
     '每帧新增上传 平均 / 最大（MiB）',
     run => (run.run ? cell(run.run.uploadBytes.mean / MiB, 2) + ' / ' + mib(run.run.uploadBytes.max) : '–')
   ],
-  ['首帧上传（MiB）', run => mib(run.load?.firstFrameUploadBytes)],
+  [
+    '首次绘制所在帧 / 至该帧累计上传（MiB）',
+    run => mib(run.load?.firstFrameUploadBytes) + ' / ' + mib(run.load?.throughFirstFrameUploadBytes)
+  ],
   [
     '纹理占用 现在 / 最高（MiB，按调用推算）',
     run =>
@@ -137,8 +158,24 @@ const COLUMNS = [
   ['CPU 内存（MiB，回收后）', run => mib(run.memory?.after)],
   ['跑完多出的内存（MiB）', run => mib(run.memory ? run.memory.after - run.memory.before : undefined)]
 ];
+export function drawGapText(run) {
+  const gaps = run?.drawGapMs;
+  return gaps?.intervals ? cell(gaps.p95) + ' / ' + cell(gaps.max) : '–';
+}
 function triple(values, digits = 1) {
   return values ? [values.mean, values.p95, values.p99].map(value => cell(value, digits)).join(' / ') : '–';
+}
+
+/** The CPU median is for timing only. Keep failures from every round in both the table and the exit status. */
+export function failedRuns({ rounds, runs }) {
+  const failures = [];
+  for (const [side, list] of Object.entries(rounds ?? runs)) {
+    const all = rounds ? list : [list];
+    for (const [index, run] of all.entries())
+      if (run.state === 'failed' || run.state === 'stopped')
+        failures.push((rounds ? `第 ${index + 1} 轮` : '') + NAMES[side] + STATES[run.state]);
+  }
+  return failures;
 }
 
 function pictureText(scene) {
@@ -151,7 +188,10 @@ function pictureText(scene) {
   }
   if (scene.pictures.length === 0) return '两边没有都画出来的画面可比';
   return scene.pictures
-    .map(({ name, same, pixels, most }) => name + (same ? ' 相同' : ` **不同**：${pixels} 个像素，最多差 ${most}`))
+    .map(
+      ({ round, name, same, pixels, most }) =>
+        (round ? `第 ${round} 轮 ` : '') + name + (same ? ' 相同' : ` **不同**：${pixels} 个像素，最多差 ${most}`)
+    )
     .join('；');
 }
 /** What has to be said of one run beside its numbers. */
@@ -163,7 +203,7 @@ function notesOf(run) {
   if (late > 0) notes.push(`图还没到的次数 ${late}`);
   if (run.run?.held > 0) notes.push(`有 ${run.run.held} 拍没有画，引擎在等前面的帧`);
   if (run.message !== undefined) notes.push('引擎的话：' + run.message.replaceAll('\n', ' ').slice(0, 160));
-  if (run.firstSame === false && !run.timed) notes.push('刚开始的画面和稳定后的不一样');
+  if (run.firstSame === false) notes.push('刚开始的画面和稳定后的不一样');
   if (run.event?.drawn !== undefined)
     notes.push(
       run.event.drawn
@@ -171,10 +211,16 @@ function notesOf(run) {
         : '丢失后没有再画出来'
     );
   if (run.event?.told === false) notes.push('没有报告内存吃紧的接口，这一步没有做');
-  if (run.event?.told === true)
-    notes.push(
-      `报告内存吃紧后纹理占用 ${mib(run.event.beforeBytes)} → ${mib(run.event.afterBytes)} MiB，重传 ${mib(run.event.uploadBytes)} MiB`
-    );
+  if (run.event?.told === true) {
+    const { beforeBytes, afterBytes, secondTold, quietBytes, repeatedBytes, redrawn, uploadBytes } = run.event;
+    let detail = `纹理占用（MiB）初始 ${mib(beforeBytes)} → 首次内存警告后 ${mib(afterBytes)}`;
+    if (secondTold === false) detail += '，未画满 130 帧，未发出第二次警告';
+    else if (secondTold || redrawn) {
+      detail += ` → 再画 130 帧后 ${mib(quietBytes)}`;
+      detail += redrawn ? ` → 第二次警告后 ${mib(repeatedBytes)}` : '，已发出第二次警告，重绘未完成';
+    } else detail += '，未确认第二次警告';
+    notes.push(`${detail}，重传 ${mib(uploadBytes)} MiB`);
+  }
   if (run.trend !== undefined)
     notes.push(
       '每隔一段回收后量一次：CPU 内存 ' +
@@ -208,7 +254,7 @@ export function markdown(report) {
     lines = ['# 2D 纹理压力对照', ''];
   lines.push(`${report.date}，${report.machine.system}，${report.machine.processor}，${report.machine.browser}。`);
   lines.push(
-    `固定种子 ${report.seed}，画面 1280×720（第一项 64×48），每个场景 ${report.steps} 步，长时间场景 ${report.longSteps} 步，每个场景跑 ${report.repeat} 次取中间一次。`
+    `固定种子 ${report.seed}，画面 1280×720（第一项 64×48），每个场景 ${report.steps} 步，长时间场景 ${report.longSteps} 步，每个场景跑 ${report.repeat} 次，时间取 CPU 中位轮次，每一轮都核对画面和错误。`
   );
   lines.push('');
   if (report.machine.busy)
@@ -253,6 +299,10 @@ export function markdown(report) {
       for (const [name, show] of drew ? COLUMNS : COLUMNS.slice(0, 1))
         lines.push(`| ${name} | ` + present.map(side => show(scene.runs[side])).join(' | ') + ' |');
       lines.push('', '画面：' + pictureText(scene) + '。');
+      if (scene.rounds) {
+        const failures = failedRuns(scene);
+        if (failures.length) lines.push('', '**' + failures.join('，') + '。**');
+      }
       for (const side of present) {
         const notes = notesOf(scene.runs[side]);
         if (notes.length > 0) lines.push('', NAMES[side] + '：' + notes.join('；') + '。');

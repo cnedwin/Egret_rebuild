@@ -86,3 +86,5 @@ lease.value.write({ x: 32, y: 0, width: 16, height: 16 }, pixels); // 16 * 16 * 
 ## 核对范围
 
 公开测试让两个 Host 在替身设备上运行，设备会拒绝、会丢失上下文，并逐字节计数。`examples/large-pictures/verify-textures.mjs` 在 macOS 的无头 Edge 里、两种后端上核对了提前准备的图片（含一张 4096×4096）、局部写入、WebGL2 上下文丢失、192 MiB 的场景和大小变化的滤镜。没有用手机，也没有真的把设备内存用尽。
+
+这次改动在哪些场景、游戏和平台上核对过，见[2D 升级验收](2d-upgrade-acceptance.md)。

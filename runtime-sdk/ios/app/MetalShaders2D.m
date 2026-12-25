@@ -218,8 +218,9 @@ static NSDictionary *compileFailure(ShaderProgram2D *program, NSString *before, 
 - (NSString *)logOf:(uint32_t)number {
     [_changed lock];
     ShaderProgram2D *program = _programs[@(number)];
-    NSDictionary *said = program->failure ?: failed(@"device",@"No such shader");
+    NSDictionary *said = program ? program->failure : nil;
     [_changed unlock];
+    if (!said) said = failed(@"device",@"No such shader");
     NSData *json = [NSJSONSerialization dataWithJSONObject:said options:0 error:NULL];
     return json ? [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding] : @"{}";
 }

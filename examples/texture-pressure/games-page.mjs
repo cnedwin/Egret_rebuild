@@ -13,11 +13,77 @@ export function watchGame() {
     tally = createTally(now),
     known = new WeakSet(),
     state = { tally, now, firstDrawMs: undefined, renderer: undefined, asked: false };
+  // A modular game can already fill the default resource timing buffer before the first draw.
+  performance.setResourceTimingBufferSize(10000);
+  performance.addEventListener('resourcetimingbufferfull', () => {
+    state.overflow = true;
+  });
+  // The held clock does not move until a game has asked for its first frame. The WebGL2 Host can be
+  // waiting for a real link before making that request. WebGL2Host polls a parallel link after 8 ms,
+  // or yields for 0 ms between sequential links. Never release game timers by advancing a whole game frame.
+  const real = window.__compare?.real;
+  let linkDelay,
+    started = false;
+  if (real) {
+    const { setTimeout, clearTimeout } = window;
+    const polls = new Map();
+    let next = 0;
+    window.setTimeout = (callback, delay, ...args) => {
+      if (started || linkDelay === undefined || delay !== linkDelay || typeof callback !== 'function')
+        return setTimeout(callback, delay, ...args);
+      linkDelay = undefined;
+      const id = --next;
+      polls.set(
+        id,
+        real.setTimeout(() => {
+          polls.delete(id);
+          callback(...args);
+        }, delay)
+      );
+      return id;
+    };
+    window.clearTimeout = id => {
+      if (!polls.has(id)) return clearTimeout(id);
+      real.clearTimeout(polls.get(id));
+      polls.delete(id);
+    };
+  }
+  // Shader warm-up draws into a private framebuffer. Keep the cost but do not mistake it for a game picture.
+  const drawn = backend => {
+    state.firstDrawMs ??= now();
+    state.backend = state.backend && state.backend !== backend ? 'mixed' : backend;
+  };
+  const forBackend = backend => ({
+    ...tally,
+    linkTimer(delay) {
+      if (!real || started) return;
+      if (delay === 8) {
+        linkDelay = delay;
+        queueMicrotask(() => {
+          linkDelay = undefined;
+        });
+      } else {
+        // The sequential Host awaits the linked program before yielding to the next one.
+        queueMicrotask(() => {
+          linkDelay = delay;
+          queueMicrotask(() => {
+            linkDelay = undefined;
+          });
+        });
+      }
+    },
+    canvasDraw: () => drawn('webgl2'),
+    add(key, amount) {
+      if (key === 'draws' && backend === 'webgpu') drawn(backend);
+      tally.add(key, amount);
+    }
+  });
   let gpu;
   // Frames may go by from when the game has asked for its graphics and waits for a frame, in either order.
   const { requestAnimationFrame } = window;
   let isWaiting = false;
   window.requestAnimationFrame = function (run) {
+    if (state.asked) started = true;
     isWaiting = true;
     return requestAnimationFrame.call(window, function (...given) {
       isWaiting = false;
@@ -33,17 +99,16 @@ export function watchGame() {
       if (kind === 'webgl2' && context !== null && !known.has(context)) {
         known.add(context);
         state.asked = true;
-        state.context = context;
         this.addEventListener('webglcontextlost', () => tally.clear());
         const info = context.getExtension('WEBGL_debug_renderer_info');
         if (info) state.renderer = String(context.getParameter(info.UNMASKED_RENDERER_WEBGL));
-        countContext(context, tally);
+        countContext(context, forBackend('webgl2'));
       }
       return context;
     };
   }
   if (navigator.gpu) {
-    gpu = countGpu(navigator.gpu, tally);
+    gpu = countGpu(navigator.gpu, forBackend('webgpu'));
     const { requestAdapter } = navigator.gpu;
     Object.defineProperty(navigator.gpu, 'requestAdapter', {
       configurable: true,
@@ -53,12 +118,7 @@ export function watchGame() {
       }
     });
   }
-  const { add } = tally;
-  tally.add = function (key, amount) {
-    if (key === 'draws') state.firstDrawMs ??= now();
-    return add.call(this, key, amount);
-  };
-  state.describe = () => state.renderer ?? gpu?.describe();
+  state.describe = () => (state.backend === 'webgpu' ? gpu?.describe() : state.renderer);
   window.__measure = state;
 }
 
@@ -71,18 +131,14 @@ export function paceGame() {
     { real } = window.__compare,
     askFrame = window.requestAnimationFrame,
     rows = [];
-  let busy = 0,
-    began,
-    ended;
+  let busy = 0;
   window.requestAnimationFrame = callback =>
     askFrame(time => {
       const from = state.now();
-      began ??= from;
       try {
         return callback(time);
       } finally {
-        ended = state.now();
-        busy += ended - from;
+        busy += state.now() - from;
       }
     });
   const usage = () => {
@@ -93,23 +149,31 @@ export function paceGame() {
       return undefined;
     }
   };
-  /** Pictures that came during a frame are waited for before the next. Such a wait is told apart from a slow frame. */
-  const WAIT = 6;
-  let resumed = true;
+  // A step boundary may include a screenshot or a trip to the test driver. Inside a step the whole gap counts:
+  // the time outside animation callbacks includes the game's timers and promise handlers as well as file loads.
+  let measuring = false;
   state.step = async count => {
-    resumed = true;
+    if (!measuring) {
+      state.tally.take();
+      measuring = true;
+    }
     for (let left = count; left > 0; left--) {
       const at = await new Promise(resolve => real.requestAnimationFrame(resolve)),
         from = state.now();
       busy = 0;
-      began = ended = undefined;
       const leaves = await window.__compare.step(1),
-        done = state.now(),
-        waited = began === undefined ? done - from : began - from + (done - ended),
+        outside = Math.max(0, state.now() - from - busy),
         counts = state.tally.take();
       if (state.keep !== false)
-        rows.push({ at, cpu: busy, fresh: resumed, waited, outcome: 'submitted', pages: usage()?.pages, ...counts });
-      resumed = waited > WAIT;
+        rows.push({
+          at,
+          cpu: busy,
+          fresh: left === count,
+          outside,
+          outcome: 'submitted',
+          pages: usage()?.pages,
+          ...counts
+        });
       if (leaves) return { to: leaves.to, left: left - 1 + leaves.left };
     }
     return undefined;
@@ -138,7 +202,8 @@ export function tellGame() {
     textures: state.tally.textures(),
     totals: state.tally.totals(),
     programs: state.tally.programs(),
-    backend: state.context === undefined ? 'webgpu' : 'webgl2',
+    backend: state.backend,
+    overflow: state.overflow,
     engineTextures: ask(() => game?.host.getTextureStatus?.()),
     engineShaders: ask(() => game?.host.getSharedStatus?.().resources?.shaders),
     errors: ask(() => window.__wingController?.runtime?.errors?.map(String)) ?? []

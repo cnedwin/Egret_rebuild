@@ -78,6 +78,7 @@ import {
   halveSharedPagePixels,
   sharedFrameProfileRefusal2D,
   sharedHalfPage2D,
+  sharedPageChanges,
   sharedPageLevelLayout2D,
   sharedPageChainBytes2D,
   sharedTargetChannel2D
@@ -223,7 +224,9 @@ const whitePixel = (source: ImageData2D | CompressedImageData2D, pixels: Uint8Ar
   pixels[0] === 255 &&
   pixels[1] === 255 &&
   pixels[2] === 255 &&
-  pixels[3] === 255;
+  pixels[3] === 255 &&
+  // Only an immutable page stays white for the lifetime of its cached texture.
+  sharedPageChanges(source, 0) === undefined;
 const sizeOf = ({ width, height }: ImageData2D | CompressedImageData2D): { width: number; height: number } => ({
   width,
   height

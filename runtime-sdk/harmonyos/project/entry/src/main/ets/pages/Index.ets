@@ -468,22 +468,29 @@ struct Index {
     }
     return false;
   }
+  /**
+   * Whether the window is as low as on a phone that lies on its side. The system moves a page up until its field is above
+   * the keyboard, and what is below the field stays behind it. There the panel is at the top, and no higher than it must be.
+   */
+  private isLow(): boolean { return this.availableHeight < 480; }
   @Builder editorPanel(editor: ActiveEditor) {
-    Stack({alignContent: Alignment.Center}) {
+    Stack({alignContent: this.isLow() ? Alignment.Top : Alignment.Center}) {
       Column()
         .width('100%').height('100%').backgroundColor(0x99000000)
         .hitTestBehavior(HitTestMode.Block)
-      Column({space:12}) {
-        Text(editor.options.multiline ? 'Edit text / 编辑多行文字' :
-          editor.options.password === true ? 'Password / 输入密码' : 'Edit text / 编辑文字')
-          .fontSize(19).fontWeight(FontWeight.Medium).fontColor(0x152332)
+      Column({space:this.isLow() ? 8 : 12}) {
+        if (!this.isLow()) {
+          Text(editor.options.multiline ? 'Edit text / 编辑多行文字' :
+            editor.options.password === true ? 'Password / 输入密码' : 'Edit text / 编辑文字')
+            .fontSize(19).fontWeight(FontWeight.Medium).fontColor(0x152332)
+        }
         if (editor.options.multiline) {
           TextArea({text:this.editorText,placeholder:'Enter text',controller:this.multiLine})
             .id('egret-editor-' + editor.generation.toString() + '-' + editor.id.toString())
             .type(editor.options.digitsOnly ? TextAreaType.NUMBER :
               editor.options.inputMode === 'tel' ? TextAreaType.PHONE_NUMBER : TextAreaType.NORMAL)
             .maxLength(editor.options.maxLength)
-            .height(104).width('100%').fontSize(18).defaultFocus(true).enableKeyboardOnFocus(true)
+            .height(this.isLow() ? 72 : 104).width('100%').fontSize(18).defaultFocus(true).enableKeyboardOnFocus(true)
             .onAppear(() => { this.focusEditor(editor.id, editor.generation); })
             .onFocus(() => { this.reportEditor(editor.id, 'focus', '', editor.generation); })
             .onChange((value:string) => { this.editorChanged(editor.id, value, editor.generation); })
@@ -506,9 +513,9 @@ struct Index {
             .onClick(() => { this.finishEditor(editor.id, false, editor.generation); })
           Button('OK / 确定').layoutWeight(1)
             .onClick(() => { this.finishEditor(editor.id, true, editor.generation); })
-        }.width('100%').height(48)
-      }.width('88%').constraintSize({maxWidth:520})
-        .backgroundColor(0xf5f7fa).borderRadius(20).padding(18)
+        }.width('100%').height(this.isLow() ? 40 : 48)
+      }.width('88%').constraintSize({maxWidth:520}).margin({top:this.isLow() ? 8 : 0})
+        .backgroundColor(0xf5f7fa).borderRadius(20).padding(this.isLow() ? 10 : 18)
     // Default hit testing keeps the modal buttons and text field reachable.
     // The backdrop and explicit game-touch guard prevent editing gestures reaching GLES.
     }.width('100%').height('100%').hitTestBehavior(HitTestMode.Default)

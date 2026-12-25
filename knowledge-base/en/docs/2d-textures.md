@@ -86,3 +86,5 @@ Usually nothing. The budget starts at 64, 128 or 256 MiB by the memory the devic
 ## What was checked
 
 Public tests run both Hosts on stand-in devices that refuse, lose their context and count every byte. `examples/large-pictures/verify-textures.mjs` checks prepared pictures, one of 4096 by 4096, partial writes, a lost WebGL2 context, a scene of 192 MiB and resized filters in headless Edge on macOS, on both backends. No phone was used, and no device was made to run out of memory.
+
+The scenes, games and platforms that the change was checked on are in [2D upgrade: what was accepted](2d-upgrade-acceptance.md).

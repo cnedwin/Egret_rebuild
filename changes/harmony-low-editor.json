@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "en": {
+    "title": "The keyboard of a HarmonyOS phone that lies on its side leaves Cancel and OK in sight",
+    "body": "The panel in which a HarmonyOS game takes text was in the middle of the window. On a phone that lies on its side, the keyboard covered its two buttons, and only the key of the keyboard could finish the text. In a window lower than 480vp the panel is now at the top, has no title and is no higher than it must be. Build the app again with the matching kit to have it."
+  },
+  "zh": {
+    "title": "鸿蒙手机横放打字时，键盘不再挡住“取消”和“确定”",
+    "body": "鸿蒙游戏输入文字的面板原来在窗口正中。手机横放时，弹出的键盘会挡住面板上的两个按钮，只能用键盘上的“完成”结束输入。现在窗口高度不到 480vp 时，面板贴着顶部、不显示标题，高度也收到最小。请用配套套件重新打包应用。"
+  }
+}

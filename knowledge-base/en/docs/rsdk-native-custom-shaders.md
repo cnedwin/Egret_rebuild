@@ -25,9 +25,7 @@ Blends are 0 normal, 1 add, 2 multiply, 3 screen, 4 erase, and 5 for a filter, w
 
 No frame waits for a driver. The scene writes a program into a frame only when the player has said that it is ready for that blend. Until then the object is drawn without it, as also when it failed. A packet can name a program that is not ready only after the graphics card was lost: the player keeps the descriptions, builds them again, and waits in that one frame. A draw whose program failed there is left out, and the rest of the frame is drawn.
 
-Wing puts custom shaders into a package only where a module of the game has one of their names, such as `createShader2D` or `CustomFilter`. A game that puts the name together as it runs is told so by an error.
-
-Wing translates the shaders when it writes the project. When that was possible for each of them, `project.json` says `shadersTranslated: true`, and the packers of all four players leave out the reader and the printers of the language. Custom shaders then add about 22 KB to the script (8.5 KB after gzip) instead of 87 KB (33 KB). A game with a shader whose options only the running game knows, or that uses `CustomFilter`, `compileShader2D` or `replaceSource`, keeps them and translates as it runs.
+Wing puts the reader and the printers of the language into a package only where a module of the game has one of their names, such as `createShader2D` or `CustomFilter`. A game that puts the name together as it runs is told so by an error.
 
 ## The packet
 

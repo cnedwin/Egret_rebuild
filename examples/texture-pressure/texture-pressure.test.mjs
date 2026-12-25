@@ -3,9 +3,10 @@
 // of calls are right on a context of the test's own, and the numbers and the table say what the frames say.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { compareRounds, keep } from './measure.mjs';
 import { SCENES } from './catalog.mjs';
-import { countContext, countDevice, createTally } from './counters.mjs';
-import { MiB, difference, markdown, middle, percentile, summarize } from './report.mjs';
+import { countContext, countDevice, createTally, renewPrograms } from './counters.mjs';
+import { MiB, difference, failedRuns, markdown, middle, percentile, summarize } from './report.mjs';
 import { decodePng, digest, encodePng, paint } from './textures.mjs';
 
 test('every picture of every scene can be painted, the same twice, and read back from its PNG', () => {
@@ -242,4 +243,101 @@ test('a pause that the measuring made is no stutter, and the memory of a long ru
     });
   for (const part of ['10.0 → 11.0 MiB，纹理 80.0 → 90.0', '9 / 120 / 1.3', 'basis_transcoder.wasm 2 KiB'])
     assert.ok(text.includes(part), part);
+});
+
+test('a pressure skip can be saved without pixels and an engine refusal stays a refusal', () => {
+  const scene = { shots: [0, 45] };
+  for (const state of ['skipped', 'refused']) {
+    const saved = keep(undefined, 'test', { state, shots: {} }, scene);
+    assert.equal(saved.state, state);
+    assert.deepEqual(saved.shots, {});
+  }
+});
+
+test('a missing fixed picture, unsuccessful recovery or changed picture after recovery fails the run', () => {
+  const scene = { shots: [0], event: 'lost' };
+  const saved = (shots, event) => keep(undefined, 'test', { state: 'ok', shots, event }, scene);
+  const picture = { sha256: 'abc' }, shots = { first: picture, 'step-0': picture, 'again-0': picture };
+  assert.equal(saved(shots, { drawn: true }).state, 'ok');
+  assert.equal(saved(shots, { hiddenSeen: false }).state, 'failed');
+  const blank = keep('.', 'blank', { state: 'ok', shots, run: { drawn: 0 }, load: { drawn: true } }, { shots: [0] });
+  assert.equal(blank.state, 'failed');
+  const partial = keep('.', 'partial', { state: 'partly', shots, run: { drawn: 1 }, load: { drawn: true }, reason: 'BUDGET' }, { shots: [0] });
+  assert.deepEqual([partial.state, partial.reason], ['partly', 'BUDGET']);
+  assert.equal(saved({}, { drawn: true }).state, 'failed');
+  assert.equal(saved({ 'step-0': picture }, { drawn: true }).state, 'failed');
+  assert.equal(saved(shots, { drawn: false }).state, 'failed');
+  assert.equal(saved({ ...shots, 'again-0': { sha256: 'def' } }, { drawn: true }).state, 'failed');
+});
+
+test('all rounds are checked for failures and compared in order even when the median succeeded', () => {
+  const run = (state, mean, sha256) => ({ state, run: { cpuMs: { mean } }, shots: { first: { sha256 } } });
+  const rounds = {
+    before: [run('ok', 1, 'a'), run('ok', 2, 'a'), run('ok', 3, 'a')],
+    after: [run('ok', 1, 'b'), run('ok', 2, 'a'), run('failed', 3, 'a')]
+  };
+  assert.equal(middle(rounds.after).state, 'ok');
+  const pictures = compareRounds(rounds, shot => ({ width: 1, height: 1, pixels: [shot.sha256 === 'a' ? 0 : 1, 0, 0, 255] }));
+  assert.deepEqual(pictures.map(({ round, same }) => [round, same]), [[1, false], [2, true], [3, true]]);
+  assert.equal(pictures[0].pixels, 1);
+  assert.deepEqual(failedRuns({ rounds }), ['第 3 轮改动后出错']);
+  assert.equal(failedRuns({ runs: { after: { state: 'stopped' } } }).length, 1);
+  assert.deepEqual(failedRuns({ runs: { after: { state: 'refused' } } }), []);
+});
+
+test('a draw gap covers held turns but never a pause of the measurement', () => {
+  const rows = Array.from({ length: 11 }, (_, index) => turn(index * 10, { draws: index === 0 || index === 10 ? 1 : 0 }));
+  const run = summarize([...rows, turn(5000, { fresh: true })]);
+  assert.equal(run.frameMs.p95, 10);
+  assert.deepEqual(run.drawGapMs, { intervals: 1, p95: 100, max: 100, over25: 1, over50: 1 });
+});
+
+test('cold shader sources differ without adding a tint to visible fragments', () => {
+  const source = 'out vec4 result; void main() { result = vec4(0.5); }';
+  const marked = mark => {
+    const gl = { FRAGMENT_SHADER: 1, createShader: () => ({}), shaderSource: (shader, text) => { shader.text = text; } };
+    renewPrograms(gl, mark);
+    const shader = gl.createShader(1), vertex = gl.createShader(2);
+    gl.shaderSource(shader, source);
+    gl.shaderSource(vertex, source);
+    assert.equal(vertex.text, source);
+    assert.ok(shader.text.includes('min(gl_FragCoord.x, 0.0)'));
+    return shader.text;
+  };
+  assert.notEqual(marked(1), marked(9999));
+});
+
+test('pressure notes distinguish a skipped warning from an unfinished redraw and a completed measurement', () => {
+  const report = (secondTold, redrawn) => {
+    const event = {
+      told: true,
+      beforeBytes: 8 * MiB,
+      afterBytes: 6 * MiB,
+      secondTold,
+      quietBytes: secondTold ? 4 * MiB : undefined,
+      redrawn,
+      repeatedBytes: redrawn ? 2 * MiB : undefined,
+      uploadBytes: 0
+    };
+    const runs = { after: { state: redrawn ? 'ok' : 'failed', event, shots: {} } };
+    return markdown({
+      date: 'today',
+      seed: 1,
+      steps: 2,
+      longSteps: 2,
+      repeat: 1,
+      machine: { system: 's', processor: 'p', browser: 'b' },
+      backends: ['webgpu'],
+      sides: [{ name: 'after', code: {} }],
+      checks: [],
+      scenes: [{ name: 'pressure', zh: '压力', backend: 'webgpu', runs, pictures: [] }]
+    });
+  };
+  const skipped = report(false, false);
+  assert.match(skipped, /未发出第二次警告/);
+  assert.doesNotMatch(skipped, /再画 130 帧后|第二次警告后/);
+  const interrupted = report(true, false);
+  assert.match(interrupted, /再画 130 帧后 4.0.*已发出第二次警告，重绘未完成/);
+  assert.doesNotMatch(interrupted, /第二次警告后/);
+  assert.match(report(true, true), /再画 130 帧后 4.0.*第二次警告后 2.0/);
 });

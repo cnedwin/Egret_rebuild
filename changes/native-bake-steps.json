@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "en": {
+    "title": "A phone without a compiler for scripts paints shapes into pictures in half the time",
+    "body": "A frame of a native 2D game that has no room for the corners of its shapes shows some of them from pictures, which the scripts paint once. iOS and HarmonyOS run the scripts of an app without compiling them. On a HarmonyOS phone, a shop stopped for up to 0.29 seconds as it opened. In the slowest of those frames, played again on a computer, four fifths of the time went into painting a striped awning that is wider than a picture.\n\nEach of the three parts of such a shape now leaves the triangles of the others at once, and a triangle takes fewer steps. In V8 without its compiler, 49 pictures of the shapes of that game took 64 ms instead of 131. The pictures are the same dot for dot."
+  },
+  "zh": {
+    "title": "没有即时编译的手机上，把图形画成图片只用一半时间",
+    "body": "原生 2D 游戏的一帧放不下全部图形的顶点时，会把其中一些画成图片来显示，图片由脚本画，只画一次。iOS 和鸿蒙应用里的脚本没有即时编译。在一台鸿蒙手机上，一家商店打开时最长停 0.29 秒。在电脑上重放其中最慢的几帧，五分之四的时间都用在画一块比图片还宽的条纹雨棚。\n\n这样的图形会分成三块，现在每一块都直接跳过属于另外两块的三角形，画一个三角形的步骤也少了。在关掉即时编译的 V8 里，这款游戏的 49 张图形图片从 131 毫秒降到 64 毫秒。画出来的图片逐点相同。"
+  }
+}

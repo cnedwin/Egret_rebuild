@@ -138,3 +138,29 @@ test('WT06 writing pixels is a change that a watched stage has', () =>
     assert.notEqual(watch.revision, before);
     watch.dispose();
   }));
+
+// Break caught: a page first uploaded as one white pixel went on drawing white after its pixels changed.
+test('WT07 WebGL2 samples a repainted white pixel and keeps the solid path for immutable white', () =>
+  backends[0][1]({}, async ({ page, draw, idle, ports }) => {
+    const texture = egret.createWritableTexture(1, 1),
+      pixel = { x: 0, y: 0, width: 1, height: 1 },
+      node = await page(1, 1, { image: texture.imageData }),
+      [sampled, solid] = ports.events.filter(row => row[0] === 'linkProgram').map(row => row[1]);
+    // The first draw paints the bitmap. The final draw resolves the frame.
+    const programFor = async bitmap => {
+      const start = ports.events.length;
+      assert.equal(draw(bitmap).uploaded, 4);
+      await idle();
+      let current;
+      for (const [name, program] of ports.events.slice(start)) {
+        if (name === 'useProgram') current = program;
+        if (name === 'drawArrays') return current;
+      }
+      assert.fail('missing bitmap draw');
+    };
+    texture.write(pixel, filled(1, 1));
+    await programFor(node);
+    texture.write(pixel, filled(1, 1, 255, 0, 0));
+    assert.equal(await programFor(node), sampled);
+    assert.equal(await programFor(await page(1)), solid);
+  }));

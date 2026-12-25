@@ -222,6 +222,11 @@ export function countContext(gl, tally = createTally()) {
     if (format === undefined) tally.unknown('0x' + value.toString(16));
     return format ?? { per: 4 };
   };
+  let offscreen = false;
+  if (tally.canvasDraw)
+    own(gl, 'bindFramebuffer', ([target, value]) => {
+      if (target === 0x8d40 || target === 0x8ca9) offscreen = value !== null;
+    });
   for (const name of [
     'drawArrays',
     'drawElements',
@@ -229,7 +234,10 @@ export function countContext(gl, tally = createTally()) {
     'drawElementsInstanced',
     'drawRangeElements'
   ])
-    own(gl, name, () => tally.add('draws'));
+    own(gl, name, () => {
+      tally.add('draws');
+      if (!offscreen) tally.canvasDraw?.();
+    });
   own(gl, 'activeTexture', ([value]) => void (unit = value));
   own(gl, 'bindTexture', ([target, texture]) => void bound.set(slot(target), texture));
   const LINK_STATUS = 0x8b82,
@@ -239,6 +247,8 @@ export function countContext(gl, tally = createTally()) {
   clocked(gl, 'getShaderParameter', tally);
   clocked(gl, 'getProgramParameter', tally, undefined, (answer, [program, name]) => {
     if (name === LINK_STATUS || (name === COMPLETION_STATUS && answer === true)) tally.compileEnds(program);
+    if (name === COMPLETION_STATUS && answer === false) tally.linkTimer?.(8);
+    if (name === LINK_STATUS && answer === true) tally.linkTimer?.(0);
   });
   own(gl, 'deleteProgram', ([program]) => {
     if (program) tally.programGone();
@@ -289,7 +299,8 @@ export function countContext(gl, tally = createTally()) {
 
 /**
  * Makes every program of a context new to the driver, which otherwise keeps those of earlier runs on the disk: a player
- * who opens the game for the first time has none. `mark` changes the colors by less than a display can show.
+ * who opens the game for the first time has none. Vary the source without changing a colour, even at a rounding boundary.
+ * Fragment centres are inside the viewport, so their window x coordinate is never negative.
  */
 export function renewPrograms(gl, mark) {
   const { createShader, shaderSource } = gl,
@@ -307,7 +318,9 @@ export function renewPrograms(gl, mark) {
       gl,
       shader,
       fragments.has(shader) && out !== undefined && end > 0
-        ? source.slice(0, end) + `  ${out}.r += ${(mark * 1e-9).toExponential(6)};\n` + source.slice(end)
+        ? source.slice(0, end) +
+            `  ${out}.r += min(gl_FragCoord.x, 0.0) * ${(mark * 1e-6).toExponential(6)};\n` +
+            source.slice(end)
         : source
     );
   };
