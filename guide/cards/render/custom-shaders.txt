@@ -12,7 +12,7 @@ engine: 07692dc38d0fc99cbe9ea341967c70210171287d
 
 # Your own 2D shader: a material on each object, a filter on the whole picture
 
-`@egret/engine/shader2d` takes one function in a part of GLSL. First see in [this table](../../../knowledge-base/en/docs/shader-effects-2d.md) whether `renderEffect`, `blendMode` or a tint does it. Then copy the nearest of thirteen [effects](../../../examples/shader-effects/effects.json): flash, shine, fire, dissolve, water, ice, outline, shield, portal, normal map light, wind, UI shine, haze.
+`@egret/engine/shader2d` uses a GLSL subset. [Check](../../../knowledge-base/en/docs/shader-effects-2d.md) whether `renderEffect`, `blendMode` or a tint suffices. Otherwise adapt one of thirteen [effects](../../../examples/shader-effects/effects.json).
 
 ```js
 import { createShader2D, createShaderMaterial2D } from '@egret/engine/shader2d';
@@ -36,9 +36,7 @@ enemy.setShaderParameter('amount', 1);
 
 A mistake never stops the game: the object is drawn without the shader. `Shader2D.ready` and `Shader2D.messages` give line, column and what to write instead. `Shader2D.replaceSource` changes the function while the game runs. `await prepareShaders2D(game, [material])` compiles before a scene shows; `SHADER2D_UNSUPPORTED` there means that this Host has none. `SharedHostResourceStatus.shaders` counts programs, refusals and the copies made for `screen`. A build tool may pass the result of `compileShader2D(options)` as `compiled`: the game then loads no translator.
 
-**Egret Wing.** Put the effect in `src/shaders/`. Use `wing_check_shader` to find errors by file and line, then `wing_preview_shader` to inspect the result. Drag the effect onto a stage object and try a picture from the project. Wing keeps shared slider values in `src/shaders/params.json` and the object's overrides in `layout.json`.
-
-在 Wing 中把效果放进 `src/shaders/`，用 `wing_check_shader` 定位报错的文件和行，再用 `wing_preview_shader` 看画面。把效果拖到舞台对象上，选一张项目图片试用。共享的滑块值保存在 `src/shaders/params.json`，对象单独的设置保存在 `layout.json`。
+In Wing, check `src/shaders/` with `wing_check_shader`, then run `wing_preview_shader`. 在 Wing 中先检查着色器，再预览效果。
 
 **Replay.** Put 200 sprites of one atlas under one material with a value each: the draw calls stay as they were.
 
