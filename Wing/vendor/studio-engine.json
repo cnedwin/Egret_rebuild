@@ -1,8 +1,15 @@
 {
   "version": "7.5.0",
   "profile": "studio",
-  "sourceCommit": "824f10f04a107ab1d24cfd6db74bd650122c1ac7",
+  "sourceCommit": "cb6e72e1a232a1fc286035f053b1d065e3c8ed68",
   "bundler": "esbuild 0.25.12",
+  "releaseJsonSha256": "3ba066efbfff436416dd937fa254038ef515c3634ace119d7f5e3670038f98cd",
+  "browserZipSha256": "3aed5286ec9efa3ca199d3d8ab5cad7a0ed00f9927b05d36cbf704f1045aceef",
+  "packages": {
+    "@egret/contracts": "0f0852036466f1a4712acce1ca70588ae0bcc19afde0e4b0a80a3147721064f8",
+    "@egret/runtime": "e68f764becb6069f67aa00f4074c58e724341bde1e1e0edee3c8d38bbff8e00c",
+    "@egret/engine": "650f302c17ee17c045eb8a6f30b1dcb7c93513db4f451d21dcc1f2f42721bf75"
+  },
   "sha256": {
     "egret2d.js": "7c4c9fa6d5134b5c7c9514fdfd346f1d3abd1c3633b7592f7efc8908aaaff2b7",
     "egret2d.mjs": "434f503bd3d80ea3422969c3561b966b66610ae4a1e04eb68ff9466968f21177",
@@ -15,6 +22,6 @@
     "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
     "NOTICE": "45ca1fe45273afe691d3bf0d34d22c7541dac7da389a85665a8df9d8b992f070",
     "robust-predicates.LICENSE": "88d9b4eb60579c191ec391ca04c16130572d7eedc4a86daa58bf28c6e14c9bcd",
-    "llms.txt": "85d15659d46afb8b7e480b4b03fef7bf6ed291ee82209e7db0056fb36b229424"
+    "llms.txt": "79fcf1cbd5bb928d21e97ab6ece745f7287b953e71bac75ab51842e67a85ef9b"
   }
 }

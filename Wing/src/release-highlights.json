@@ -19,8 +19,8 @@
         "en": "Mini-games can show friend rankings and fill the window with wholeWindow: true. Mobile apps can vibrate, sense tilt and read the location."
       },
       {
-        "zh": "12 款模板换上新光影和新界面，铺满手机屏幕，使用引擎 7.5.0。手机导出用 RSDK 1.3.0，PC 版用桌面宿主 0.2.0。",
-        "en": "All 12 templates have new light and screens that fill a phone, on Engine 7.5.0. Use RSDK 1.3.0 for mobile and Desktop host 0.2.0 for PC."
+        "zh": "12 款模板换上新光影和新界面，铺满手机屏幕，使用引擎 7.5.0。手机导出用 RSDK 1.3.0，PC 版用白鹭桌面播放器 0.2.0。",
+        "en": "All 12 templates have new light and screens that fill a phone, on Engine 7.5.0. Use RSDK 1.3.0 for mobile and Egret Desktop Player 0.2.0 for PC."
       }
     ]
   },
