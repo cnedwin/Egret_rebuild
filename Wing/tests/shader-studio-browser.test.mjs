@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { encodePng } from '../server/native-png.mjs';
 import { startWorkbenchServer } from './workbench-server.mjs';
 
 const root = path.dirname(import.meta.dirname);
@@ -16,6 +17,7 @@ const skip =
 
 // Only a picture slot and a pickable object are needed for the two-window, texture and drop checks.
 // Keep the full template in the end-to-end edit, slow preview, hot reload and template copy checks.
+const pixel = [12, 224, 126, 255];
 function singleObject(dir) {
   fs.writeFileSync(
     path.join(dir, 'src/main.ts'),
@@ -30,7 +32,19 @@ await wingPlay({
   );
   const file = path.join(dir, 'slots.json');
   const catalog = JSON.parse(fs.readFileSync(file, 'utf8'));
-  catalog.slots = catalog.slots.filter(slot => slot.id === 'bg-ferry');
+  fs.writeFileSync(
+    path.join(dir, 'assets/sample.png'),
+    encodePng({ width: 1, height: 1, data: Uint8Array.from(pixel) })
+  );
+  catalog.slots = [
+    {
+      id: 'sample',
+      kind: 'sprite2d',
+      label: 'Sample',
+      file: 'assets/sample.png',
+      url: '/games-live/five-lanterns/assets/sample.png'
+    }
+  ];
   fs.writeFileSync(file, JSON.stringify(catalog));
 }
 
@@ -376,11 +390,10 @@ test('the portal sample loads project textures on the isolated stage origin', {
   timeout: 180_000
 }, async t => {
   const all = await open(t, { prepare: singleObject });
-  const { page, id, until, errors } = all;
+  const { page, id, errors } = all;
   await withEffect(all, 'portal');
-  const sample = id('shader-sample');
   await page.locator('[data-testid=shader-sample][data-state=drawing]').waitFor();
-  const file = '/games-live/five-lanterns/assets/bg-ferry.jpg';
+  const file = '/games-live/five-lanterns/assets/sample.png';
   const failed = [];
   page.on('requestfailed', request => {
     if (new URL(request.url()).pathname !== file) return;
@@ -388,27 +401,23 @@ test('the portal sample loads project textures on the isolated stage origin', {
     if (request.frame() === page.mainFrame() || request.failure().errorText !== 'net::ERR_ABORTED')
       failed.push(request.failure().errorText);
   });
-  // The portal shows the middle of its picture without moving or tinting it.
-  const center = async bytes => {
-    const image = await createImageBitmap(new Blob([bytes]));
-    const context = new OffscreenCanvas(1, 1).getContext('2d');
-    const side = Math.max(1, Math.floor(image.width / 60));
-    context.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 1, 1);
-    image.close();
-    return Array.from(context.getImageData(0, 0, 1, 1).data).slice(0, 3);
-  };
-  const expected = await page.evaluate(
-    center,
-    new Uint8Array(fs.readFileSync(path.join(all.dir, 'assets/bg-ferry.jpg')))
-  );
+  // Check a real frame at the centre of the portal. Read one pixel instead of taking repeated full-page screenshots.
   async function checkPicture(whileLoading) {
-    await id('shader-texture-beyond').selectOption('bg-ferry');
+    await id('shader-texture-beyond').selectOption('sample');
     await whileLoading?.();
-    await until('the ferry picture inside the portal', async () => {
-      const actual = await page.evaluate(center, new Uint8Array(await sample.locator('canvas').screenshot()));
-      assert.deepEqual(failed, []);
-      return actual.every((n, i) => Math.abs(n - expected[i]) < 40);
-    });
+    await page.waitForFunction(
+      expected => {
+        const canvas = document.querySelector('[data-testid="shader-sample"] canvas');
+        if (!canvas) return false;
+        const context = new OffscreenCanvas(1, 1).getContext('2d');
+        context.drawImage(canvas, canvas.width >> 1, canvas.height >> 1, 1, 1, 0, 0, 1, 1);
+        const actual = context.getImageData(0, 0, 1, 1).data;
+        return expected.every((n, i) => Math.abs(n - actual[i]) < 25);
+      },
+      pixel,
+      { timeout: 30000 }
+    );
+    assert.deepEqual(failed, []);
   }
   // A stage can restart after receiving the request, before it has returned any pixels.
   await page
