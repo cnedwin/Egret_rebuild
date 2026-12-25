@@ -24,20 +24,20 @@
 
 `wing.project.json` 的需求说明写明了这一刻：光束本身就是主角，有柔和的辉光、折射和混色；点亮最后一颗晶体时，光沿路径回流，整块棋盘被点亮成一幅图案，每章的关卡图案拼成一幅完整的画。
 
-- **光束。** 每束光由六道由宽到窄的描边叠成，从宽而淡的外晕到浅色的光丝，颜色就是该光谱的真实颜色。每条边上都有一颗亮光点在跑，按这条边离灯座的远近定时，光的方向始终看得清。棱镜处能看到两个彩色出口；两种原色汇到同一条边时，各自的线先并排走一小段，再合成混色。
+- **光束。** 每束光有三层柔边：玻璃上宽而淡的辉光、中间饱和的光束和芯里浅色的光丝，颜色就是该光谱的真实颜色。镜子和棱镜接到光时，周围的玻璃也会亮起来。每条边上都有一颗亮光点在跑，按这条边离灯座的远近定时，光的方向始终看得清。棱镜处能看到两个彩色出口；两种原色汇到同一条边时，各自的线先并排走一小段，再合成混色。
 - **回流与成画。** 走出制胜的一手后，棋盘先静一拍，随后一道光头从每颗晶体出发，逆着真正供光的边往回走，在岔口汇合，穿过潮门跳回。光回到灯座时，铜边沿棋盘描一圈，棋盘显影成这一关的玻璃画片，制胜的光路像银箔一样留在画上，画片再飞进章画里属于它的那一格。
 
 | 环节 | 位置与时机 |
 | --- | --- |
 | 光 | `src/rules.ts` 的 `trace` 按灯座、按原色逐边（格子加方向）传播，颜色按位或合并，所以镜环和门环都会终止。它记录每条边的颜色、各灯座的分量和离灯座的距离（`sourceDepth`） |
-| 光束绘制 | `src/scenes/beam.ts` 的 `createLightField`：六道描边，宽度为 `glowWidth`（14）的 2.4、1.65、1.1、0.62、0.34 和 0.095 倍，流动的光用叠加图层；每个灯座出口一条染色的 `beam-ribbon`；每条边上的光点以每 `pulsePeriod`（0.65 秒）一格的速度前进；垂直光束在空格中交叉处留一小段缺口；同一轨道上颜色不同的两束错开 2.4 单位；新混色的边先显示各原色分量，持续 `mixDuration`（0.2 秒） |
+| 光束绘制 | `src/scenes/beam.ts` 的 `createLightField`：辉光的半宽是 `glowWidth`（14）的 1.85 倍，光束是 0.36 倍，光丝再取光束的 0.36 倍，底下垫一条暗带，让光在浅色海面上也看得清；每层光是一个 `Mesh2D`，都贴着 `src/scenes/light.ts` 画的同一张柔光图；每个灯座出口一条染色的 `beam-ribbon`；每条边上的光点以每 `pulsePeriod`（0.65 秒）一格的速度前进；垂直光束在空格中交叉处留一小段缺口；同一轨道上颜色不同的两束错开 2.4 单位；新混色的边先显示各原色分量，持续 `mixDuration`（0.2 秒） |
 | 一手的反馈 | `src/scenes/level.ts` 的 `createBoard` 比较新旧光路：新分叉播放 `split`，新混色播放 `blend`，被颜色滤镜挡下的光播放 `sieve`，新的潮门跃迁播放 `ferry`，新点亮的晶体播放 `kindle`（音高取光色的 `hz`），并迸出光屑、让晶体 `cheer` |
 | 制胜一手 | `src/scenes/desk.ts` 的 `submit`：`crystalStop`（0.035 秒）顿帧，`crystalShake`（0.75）震屏 `shakeDuration`（0.12 秒），弹出星数，上报 `level_win` |
 | 回流顺序 | `src/rules.ts` 的 `scheduleReturn` 给每条为亮晶供光的边一个 `returnDepth`，从晶体往回数：岔口等最后一支回到再继续，反馈环整体只扫一次（用 Kosaraju 法分组）。只有晶体真正用到的分量才会回流 |
-| 回流绘制 | `returnLead`（0.16 秒）后播放 `return-wave`，光头在 `returnDuration`（0.9 秒）内往回走：头部是 `beam-tip` 图片和多面光晕，穿过潮门占 3.5 拍，走完的边一次性画进单独的图层 |
+| 回流绘制 | `returnLead`（0.16 秒）后播放 `return-wave`，光头在 `returnDuration`（0.9 秒）内往回走：头部是 `beam-tip` 图片和一团柔光，穿过潮门占 3.5 拍，走完的边一次性画进单独的图层 |
 | 显影 | 在 `developDuration`（0.55 秒）内，常亮的光束淡去，画片从棋盘下浮现，制胜的边以回流色留作箔光，铜边沿棋盘顺时针描一圈；播放 `develop` |
 | 归片 | `plateHold`（1.08 秒）后进入 `result` 画面，画片飞进章画中的格子（0.65 秒），星星依次亮起并播放 `star` |
-| 章画 | 本章最后一块画片归入后，`chapter` 画面播放 `daybreak` 乐曲：十五块玻璃从左上角沿对角线依次落座（`paneExposure`），接缝在 1.4 秒内淡去；每章的 `paintEffect` 为画添一处活的光（灯塔的光、帆索上的晨星、花瓣上的闪光、渡船的灯）；播放 `bind` 并上报 `chapter_complete` |
+| 章画 | 本章最后一块画片归入后，`chapter` 画面播放 `daybreak` 乐曲：十五块玻璃从左上角沿对角线依次落座（`paneExposure`），接缝在 1.4 秒内淡去；每章的 `paintEffect` 为画添上活的光（`src/scenes/painting-light.ts`：灯塔扫过海湾的光、帆索上的晨星、花瓣上的闪光、渡船的灯）；播放 `bind` 并上报 `chapter_complete` |
 | 四联画 | 第 60 关之后进入 `end` 画面，展出四幅画，每页至多四幅，一道光扫过；`landfallChord` 让乐曲落到 G 大三和弦，并上报 `campaign_complete` |
 | 上报 | `litCrystals`、`levelSolved` 和 `albumTiles` 经 `wing.state` 每帧上报 |
 
@@ -57,6 +57,7 @@
 | 推盐石 | 沿石槽拖一格，或先点石再点目标格 | 在石上回车，再在目标格上回车 | A |
 | 查看棋格 | 点灯座、晶体、颜色滤镜或潮门读出颜色 | 在格上回车 | A |
 | 撤销、重来、提示、航图 | 底部四个按键 | Z、R、H、M | X、—、Y、— |
+| 在航图里选片 | 上下滑，点画片或「观全画」；点页签换章 | 方向键、回车；Page Up、Page Down 换章 | 十字键、A；L2、R2 |
 | 取消选择 | | Backspace | B |
 | 暂停 | 右上角按钮 | Esc | Start |
 
@@ -68,7 +69,7 @@
 
 | 模块 | 内容 |
 | --- | --- |
-| `src/main.ts` | 入口：在 450×800 上调用 `wingPlay` 并带暂停按钮，加载数据，存档（版本 1），注册画面，每帧调用 `wing.state` |
+| `src/main.ts` | 入口：在 450×800 上调用 `wingPlay`，铺满窗口并带暂停按钮，加载数据，存档（版本 1），注册画面，每帧调用 `wing.state` |
 | `src/stage.ts` | `W`、`H` |
 | `src/content.ts` | `prepareContent`（经 `wing.table` 读表、经 `wing.tune` 读滑杆，缺失时回退到启动数据或随附的 `tables.json` 与 `tuning.json`）、`rowsOf`、`setting`、`optic` |
 | `src/data.ts` | `loadLevels`：复制每行关卡，检查潮门（至多两对，每对两个空闲且在盘内的端点），按章序和关序排序 |
@@ -87,8 +88,13 @@
 | `src/scenes/beam.ts` | `createLightField`：光束、光点、混色、回流光头 |
 | `src/scenes/filter.ts`、`portal.ts`、`spectrum-badge.ts` | 颜色滤镜、潮门对、色标 |
 | `src/scenes/hint.ts` | `createHintDialog`、`hintInstruction` |
+| `src/scenes/chart.ts` | `createChart`：可滚动的航图，每章一扇玻璃窗 |
 | `src/scenes/folio.ts` | 注册 `map`、`result`、`chapter` 和 `end`：航图、结算、章画、四联画 |
-| `src/scenes/chrome.ts` | `theme`、`art`、`tablePrint`、`paintPlate`、`boardPlate`、`backdrop`、`label`、`button` |
+| `src/scenes/chrome.ts` | `theme`、`art`、`tablePrint`、`paintPlate`、`boardPlate`、`backdrop`、`label`、`button`、`pageButton`，以及卡片、金框、状态条和纸带（`glass`、`gilt`、`pill`、`ribbon`） |
+| `src/scenes/room.ts` | `arrange`、`fit`、`deckLayer`、`headLayer`：窗口里哪里放标题，哪里放灯桌 |
+| `src/scenes/light.ts`、`painting-light.ts` | `paintLights`、`createLamp`、`dye`：柔光图和各层光；`paintingLights`：完成的画里的光 |
+| `src/scenes/sheet.ts` | `createSheet`：弹窗升起与落下，背后虚化；弹窗里的内容到第一次打开时才建 |
+| `src/scenes/pen.ts`、`words.ts` | `finePen`、`broad`：图形的软边；`paragraph`：按量出的宽度换行 |
 | `src/scenes/art-slots.ts` | `mountArt`：按字面槽名、`plate-` 美术组或 `wing.slots` 挂图 |
 | `src/scenes/presentation.ts`、`pause-inlay.ts` | 无空白帧的画面切换（`holdFrame`、`prepareFrame`）；装饰过的暂停键 |
 
@@ -104,12 +110,12 @@
 
 | 令牌 | 值 |
 | --- | --- |
-| `primary` / `onPrimary` | `0xd3a767` / `0x132930` |
-| `secondary` / `onSecondary` | `0x203d46` / `0xffecca` |
+| `primary` / `onPrimary` | `0xffb376` / `0x231e48` |
+| `secondary` / `onSecondary` | `0x204775` / `0xfff7df` |
 | `danger` / `onDanger` | `0x924937` / `0xfff1df` |
-| `surface` / `onSurface` / `muted` | `0x102b34` / `0xffecca` / `0xbad2d1` |
+| `surface` / `onSurface` / `muted` | `0x132754` / `0xfff7df` / `0xbfeaff` |
 | `font` | 大标题 36，标题 26，正文 20，注释 17 |
-| `radius`、`height` | 6；主按钮 76，次要 62，文字 62 |
+| `radius`、`height` | 12；主按钮 68，次要 57，文字 62 |
 
 每个画面只有一个主操作。灯桌上是镜盘旁的宽按钮，文字随焦点变化：「转镜」「装镜」「移位」、盐石的「推石」、「镜盘」或「查看棋格」，标题有存档时为「继续修灯」。目标不合法（「这件棋具不能移到这里。」）或尚未选择（「先选中棋具或镜位。」）时，按钮变灰并说明原因；回流和显影期间，按键会提示「正在显影，请等画片归册」。结算页的主操作是「下一关」或「观全画」，旁边是「再试一次」和「航图」。
 
@@ -283,7 +289,7 @@
 | 暂停 | `wingPlay` 的 `pauseButton`，以 `ui-pause` 嵌片装饰，Esc 和 Start；经 `wing.pause.items` 加入「保存并回航图」 |
 | 存档 | `wing.progress.configure` 版本 1，每次动作后存档，每关保留草稿，每个布局版本分别记录最少步数，保存失败时提示 |
 | 界面 | `theme` 经 `wing.ui.theme` 生效，每个画面一个主操作，不可用的按钮说明原因，每个格子都有读屏名称 |
-| 手机 | 竖屏 450×800，按键靠拇指一侧，每种动作都可拖动或两次点按完成 |
+| 手机 | 竖屏 450×800，海湾铺满任何长宽比的屏幕，标题和暂停键避开刘海，按键靠拇指一侧，每种动作都可拖动或两次点按完成 |
 | 新手 | 第 1 关只有一面可转的银镜和一句「点一下镜子，让金光照进晶体。」；每章第一关只教一件事 |
 | 音乐与音效 | 六段渲染配乐、19 个各有槽位的音效、一个用于全程配乐的 `theme-bgm` |
 | 减少动态效果 | `game.reducedMotion`：没有光点、光头、震屏、顿帧和光屑；回流与画片原地亮起 |
@@ -301,11 +307,26 @@
 | `hint_video` | 提示视频的请求、获奖、跳过或不可用 | `scenes/hint.ts` |
 | `chapter_complete`、`campaign_complete` | 一幅章画揭开；四联画打开 | `scenes/folio.ts` |
 
+## 用到的新能力
+
+这些做法来自引擎 7.3 到 7.5 的新接口。每条写明在哪里、为什么这样用、怎么调。
+
+- **铺满窗口**（`main.ts`、`scenes/room.ts`）。`fit: 'expand'` 让海湾铺满任何屏幕，`wholeWindow: true` 让小游戏用上整块屏幕，`arrange` 在窗口变化时重新摆放。设计尺寸仍是 450×800，棋盘不会变形。长屏多出的高度放在标题和棋盘之间，按键留在拇指够得到的下方，标题和暂停键按 `game.safe` 避开刘海。上下各能挪多远由 `room.ts` 的 `reach`（150）决定。普通显示器上由 `room.ts` 的 `sharpness` 算出 `pixelRatio`，按屏幕的像素出图，大窗口里的字和画不发虚；手机和高清屏本来就是每单位两个像素。这里不用 `'screen'`：4K 屏和带鱼屏上它给出的倍数不整齐，带投影的字会画不出来，虚化也会超出一帧的上限。
+- **柔光**（`scenes/light.ts`、`scenes/beam.ts`、`scenes/level.ts`）。启动时用 `game.browser.textureFromPixels` 画一张 512×256 的白色图，里面有圆光、星芒、光带、光束和光环。每处光只是 `Mesh2D` 里贴着它的一个四边形，颜色写在顶点上，所以一层里有上百处光也只画一次，电脑和手机的安装包也放得下。光的宽窄调 `glowWidth`，边缘有多软改 `light.ts` 的 `strength`。
+- **晶体绽放**（`scenes/level.ts`）。晶体刚点亮的 0.6 秒加上 `renderEffect` 的 `glow`，随后取下，所以平时只有给晶体染色的几处滤镜。强弱改 `blur`（14）和 `strength`（2.4）。没有滤镜时，光晕和星芒照样亮起。
+- **弹窗背后的虚化**（`scenes/sheet.ts`）。提示和重来的弹窗升起时，灯桌的 `blurRadius` 逐级加到 5，关掉时再清晰回来。`blurRadius` 只收 0 到 8 的整数。虚化加在 `game.world` 上，换页时它不会重建，所以每一页都用 `wing.scenes.scope.use` 登记收尾：无论谁换的页，弹窗先收掉，画面先变清晰。窗口的像素多到一帧放不下虚化时，`canBlur` 让弹窗只压暗背景。
+- **可滚动的航图**（`scenes/chart.ts`）。`createSkinUi` 把四章六十块画片放进一个列表，只创建看得见的几排。页签跳到各章，右侧的光条显示还有多长。画片、星星和锁用的是模板原有的图，新增章节会自动排进去。进度里的数字用 `TextRun` 放大。这个列表不管键盘和读屏，所以 `folio.ts` 把方向键交给航图的 `move`、`leaf` 和 `press`，让白框停在画片或「观全画」上，每一处另有一个透明的命名按钮。
+- **玻璃按键与金框**（`scenes/chrome.ts`、`scenes/pen.ts`）。按键、卡片和画框用渐变填充，`Graphics.smoothing` 给圆角一条软边。按键的亮边是垫在下面的一块，不是描线，因为带软边的线要多用两倍的三角形。铺满窗口的渐变和自己会淡出的形状用 `broad`，不加软边。
+- **压在画面上的字**（`scenes/chrome.ts` 的 `label`、`scenes/words.ts`）。标题和按键上的字用 `stroke` 与 `shadow`，在亮处暗处都看得清。描边宽度取四分之一的倍数。`breakLines` 按量出的宽度换行，居中的几行长短接近，中英文都不会出框。关名太长时字号缩小，不压到暂停键。
+- **完成的画**（`scenes/painting-light.ts`、`scenes/folio.ts`）。灯塔的光、晨星、露珠和船灯取自同一张柔光图。长屏上画片会放大，用满标题和按键之间的高度。
+
+打开「减少晃动和闪光」后，光点停下，弹窗原地淡入，虚化减到 2，晶体不再绽放，画里的活光也收起。
+
 ## 用到的引擎功能
 
 | API | 用途 | 位置 |
 | --- | --- | --- |
-| `wingPlay`（`@egret/wing/runtime`） | 舞台、背景、暂停按钮、帧时序、`setup`、`update` | `main.ts` |
+| `wingPlay`（`@egret/wing/runtime`） | 舞台、铺满窗口（`fit`、`arrange`、`orientation`、`wholeWindow`、`pixelRatio`）、暂停按钮、帧时序、`setup`、`update` | `main.ts`、`scenes/room.ts` |
 | `wing.scenes` | 六个画面，标题带 `front` | `main.ts`、`scenes/screens.ts`、`scenes/folio.ts` |
 | `wing.table`、`wing.tune` | 表格与滑杆 | `content.ts` |
 | `wing.text`、`wing.language` | 双语 | 各画面、`credits.ts` |
@@ -317,7 +338,10 @@
 | `wing.juice.popup`、`wing.emitEvent`、`wing.state`、`wing.autoplay` | 飘字、事件、逐帧状态、自动试玩 | `scenes/desk.ts`、`main.ts`、`autoplay.ts` |
 | `game.gestures`、`game.onTap`、`game.button`、`game.keys`、`game.hints` | 拖动、点按、按键、按键提示 | `scenes/desk.ts`、`scenes/level.ts`、`scenes/folio.ts` |
 | `game.tween`、`after`、`burst`、`shake`、`hitStop` | 动效与反馈 | 各画面 |
-| Graphics `blendMode`、`renderEffect`、`clipRect`、`game.mix` | 叠加的光、染色的图片、裁切的画片、颜色混合 | `scenes/beam.ts`、`scenes/chrome.ts` |
+| `createSkinUi`、`TextRun` | 滚动列表、页签、按钮、滚动条，字大小不一的一行 | `scenes/chart.ts` |
+| `game.browser.textureFromPixels`、`Mesh2D`、`createTexturedGeometry2D`、`createSharedMaterial2D` | 柔光图，贴着它的各层光，染色的图片 | `scenes/light.ts`、`main.ts` |
+| Graphics 渐变、`smoothing`、`blendMode`、`clipRect`、`game.mix` | 玻璃按键与金框、软边、扫过画的光、裁切的画片、颜色混合 | `scenes/chrome.ts`、`scenes/pen.ts`、`scenes/folio.ts` |
+| `renderEffect` 的 `colorMatrix`、`glow`、`blurRadius` | 晶体的颜色与绽放、弹窗背后的虚化 | `scenes/level.ts`、`scenes/sheet.ts` |
 | `game.sfx`、`game.music`、`createBrowserAudio` | 音效、自定义配乐、在音乐总线上播放的渲染乐谱 | `audio.ts`、`score-player.ts` |
 | `game.browser.loadTexture`、`game.image` | 在画面显示前解码图片 | `scenes/screens.ts`、`scenes/presentation.ts`、`scenes/art-slots.ts` |
 | `game.reducedMotion`、`game.timeScale` | 减少动态效果、自动试玩速度 | 各画面、`autoplay.ts` |

@@ -6,6 +6,7 @@ import {buyAtCamp,outfit} from '../session.ts';
 import {state} from '../state.ts';
 import {previewUpgrade} from '../workshop.ts';
 import {art,button,cream,gold,ink,mist,type,type Item} from './paper.ts';
+import {bodyLayer} from './view.ts';
 
 // The ticket desk handles the same individual purchases offered in the shed and harbor office.
 export function receiptOutfit(g:PlayGame,w:WingContext,onSpent:()=>void) {
@@ -15,10 +16,11 @@ export function receiptOutfit(g:PlayGame,w:WingContext,onSpent:()=>void) {
   const routes=data.maps.filter(r=>r.atTicketDesk);
   const options=[...benches.map(row=>({row,kind:'bench' as const})),...hires.map(row=>({row,kind:'character' as const})),
     ...routes.map(row=>({row,kind:'map' as const}))];
-  const panel=g.sprite(p=>p.lineStyle(1,0x9c865d).beginFill(ink,.94).drawRect(0,0,470,314).endFill(),g.ui);
+  const panel=g.sprite(p=>p.lineStyle(1.4,0xc09a5e).beginLinearGradientFill(0,0,0,314,[{offset:0,color:0x123442,alpha:.97},{offset:1,color:ink,alpha:.97}])
+    .drawRoundRect(0,0,470,314,16).endFill(),bodyLayer(g,w,1));
   panel.x=472;panel.y=102;panel.visible=false;
-  type(g,tr('nextKit'),14,22,20,cream,true,panel);
-  const wallet=type(g,'',453,22,18,gold,true,panel,'right');
+  type(g,tr('nextKit'),16,22,20,cream,true,panel,'left',3);
+  const wallet=type(g,'',453,22,20,gold,true,panel,'right',3);
   const buttons:Item[]=[];
   let page=0,selected=0;
   const purchases=new Map<number,number>();
@@ -63,12 +65,13 @@ export function receiptOutfit(g:PlayGame,w:WingContext,onSpent:()=>void) {
     refresh();return ok;
   }
   options.forEach(({row,kind},i)=>{
-    const tile=g.sprite(p=>p.beginFill(0x263c3d).lineStyle(1,0x7f805e).drawRect(0,0,218,76).endFill(),panel);
+    const tile=g.sprite(p=>p.beginLinearGradientFill(0,0,0,76,[{offset:0,color:0x2c4b4c},{offset:1,color:0x1a3238}]).lineStyle(1.2,0x9c9265,.8)
+      .drawRoundRect(0,0,218,76,12).endFill(),panel);
     tile.x=12+i%2*228;tile.y=41+Math.floor(i%4/2)*82;tile.visible=Math.floor(i/4)===0;
     const slot='slot' in row?row.slot:row.chart;
     images.push(art(g,w,slot,23,56,30,29,tile));
     const caption=type(g,row[lang],8,21,18,cream,true,tile);
-    prices.push(type(g,'',46,55,18,mist,false,tile));
+    prices.push(type(g,'',46,55,18,mist,false,tile,'left',2));
     const mark=g.rect(4,32,3,28,gold,tile);mark.visible=false;
     const activate=()=>{
       selected=i;sfx(g,'focus');refresh();

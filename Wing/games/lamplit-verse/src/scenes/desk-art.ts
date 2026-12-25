@@ -4,10 +4,14 @@ import type { WingContext } from '@egret/wing/runtime';
 import { data } from '../data.ts';
 import { craftContribution } from '../verse.ts';
 import { cacheFace, paperBacking } from './desk-paper.ts';
+import { rim } from './lamp-light.ts';
+import { soft } from './pen.ts';
 
 export const ink = 0x202b27, paper = 0xe9d9b7, gold = 0xf7c879, pale = 0xf5ebd7;
 export const muted = 0xc2c9bb, teal = 0x192e2d, hair = 0x897d5d;
 export const captionSize = 16;
+/** The outline of words that stand on a picture. */
+export const nightInk = 0x0b1716;
 
 // A line of calligraphy is set in a CSS family list, which the engine draws and `measure` measures alike: each
 // character takes the first face of the list the device has. Chinese and numbers take a Kai (or Song) face, and Latin
@@ -43,6 +47,14 @@ export function measure(label: string, size: number, strong = false): number {
   return Math.max(ruler?.measureText(label).width ?? 0, approx);
 }
 
+/** The width of a line in the game's own font, which a coloured line of the interface is set in unless it names another. */
+export function measurePlain(label: string, size: number, bold = false): number {
+  const ruler = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
+  if (!ruler) return Array.from(label).reduce((sum, c) => sum + (c.charCodeAt(0) > 255 ? 1 : .55) * size, 0);
+  ruler.font = (bold ? 'bold ' : '') + size + 'px ' + plainFace;
+  return ruler.measureText(label).width;
+}
+
 /** Narrows a text to `width` when its words are wider. */
 export function squeeze(node: PlayText, label: string, width: number, size: number, strong = false): void {
   node.scaleX = Math.min(1, width / Math.max(1, measure(label, size, strong)));
@@ -52,6 +64,13 @@ export function words(game: PlayGame, layer: Sprite, text: string, x: number, y:
     size: number, color = pale, align: 'left'|'right'|'center' = 'left', calligraphy = false) {
   return game.text(text, { x, y, size, color, layer, align, baseline: 'middle',
     fontFamily: calligraphy ? lettering(text) : undefined, bold: calligraphy });
+}
+
+/** Calligraphy with an ink outline, for words that stand on a picture and change behind them. */
+export function outlined(game: PlayGame, layer: Sprite, text: string, x: number, y: number,
+    size: number, color = pale, align: 'left'|'right'|'center' = 'left', stroke = rim(size)) {
+  return game.text(text, { x, y, size, color, layer, align, baseline: 'middle', fontFamily: lettering(text), bold: true,
+    stroke, strokeColor: nightInk });
 }
 
 /** A line set at `size`, or smaller down to `least`, and then narrowed to fit `width`. */
@@ -66,8 +85,9 @@ export function fitted(game: PlayGame, layer: Sprite, text: string, x: number, y
 
 /** Chinese can wrap between glyphs; English keeps whole words together. */
 export function paragraph(game:PlayGame, layer:Sprite, text:string, x:number, y:number,
-  width:number, size:number, color:number, language:'zh'|'en', leading=size+5) {
+  width:number, size:number, color:number, language:'zh'|'en', leading=size+5, align:'left'|'center'='left') {
   leading=Math.max(size+2,leading);
+  const at=align==='center' ? x+width/2 : x;
   const units=language==='zh'?Array.from(text):text.split(/\s+/);
   const joiner=language==='zh'?'':' ';
   let line='', lineY=y;
@@ -76,11 +96,11 @@ export function paragraph(game:PlayGame, layer:Sprite, text:string, x:number, y:
   for(const unit of units) {
     const candidate=line ? line+joiner+unit : unit;
     if(line && (measurement?.measureText(candidate).width??candidate.length*size)>width) {
-      words(game,layer,line,x,lineY,size,color);
+      words(game,layer,line,at,lineY,size,color,align);
       lineY+=leading;line=unit;
     } else line=candidate;
   }
-  if(line)words(game,layer,line,x,lineY,size,color);
+  if(line)words(game,layer,line,at,lineY,size,color,align);
   return lineY+leading;
 }
 
@@ -95,12 +115,9 @@ export function plate(game: PlayGame, layer: Sprite, x: number, y: number, width
   return node;
 }
 
-export const handPoint = (i: number) => ({ x: 65 + (i % 4) * 107, y: 522 + Math.floor(i / 4) * 95 });
-export const draftPoint = (i: number) => data.playSlots[i];
 // Two heirloom seals have room for their effects. Three to five stones share the
 // same shelf, with full descriptions available on tap or keyboard focus.
 export const sealWidth = (count:number) => count<=2 ? 132 : Math.floor(316/count)-5;
-export const sealPoint = (i:number,count:number) => ({ x:count<=2?98+i*141:17+(i+.5)*316/count, y:303 });
 export type Point = {x:number, y:number};
 
 export function localized(row: {zh:string,en:string}, wing: WingContext) { return row[wing.language]; }
@@ -123,12 +140,12 @@ export function cardDetail(wing:WingContext,id:string,editId?:string) {
 
 
 /** The botanical drawing, lettering and season tab all travel on the same hand slip. */
-export function slip(game: PlayGame, wing: WingContext, layer: Sprite, id: string, small: boolean, editId?:string) {
+export function slip(game: PlayGame, wing: WingContext, layer: Sprite, id: string, small: boolean, editId?:string, height=96) {
   const card = cardOf(id);
   const craft=data.edits.find(row=>row.id===editId);
   const badge=craft?localized(craft,wing):'';
   const band=craft?.bandColor ?? ink;
-  const w = small ? 73 : 94, h = small ? 66 : wing.scenes.current==='table' ? 86 : 96;
+  const w = small ? 73 : 94, h = small ? 66 : height;
   const node = game.sprite(undefined,layer);
   node.hitArea = {x:-w/2, y:-h/2, width:w, height:h};
   node.touchChildren = false;
@@ -152,6 +169,7 @@ export function slip(game: PlayGame, wing: WingContext, layer: Sprite, id: strin
       void game.browser.loadTexture(url).then(texture=>{
         if (art.isDisposed || game.scope.signal.aborted) return;
         const bitmap = new Bitmap(texture);
+        bitmap.sharedMaterial = soft;
         bitmap.scaleX=86/bitmap.width;
         bitmap.scaleY=88/bitmap.height;
         bitmap.x=-43; bitmap.y=-44;
@@ -161,12 +179,14 @@ export function slip(game: PlayGame, wing: WingContext, layer: Sprite, id: strin
     // The season takes the left of the top row and the rank its right; in English the season is narrowed to
     // leave the rank clear, and the word and the finish are fitted to the slip's width.
     const rankWidth=measure(String(card.rank),22,true);
+    const en=wing.language==='en';
     const labels=[
       fitted(game,source,season,-39,-34,Math.min(54,72-rankWidth),22,color,'left',false,14),
       words(game,source,String(card.rank),38,-34,22,ink,'right',true),
-      words(game,source,card.zh,-1,wing.language==='en'&&badge?-8:badge?-3:2,wing.language==='en'&&badge?24:badge?32:40,ink,'center',true)
+      // The character makes room for the word below it in English, and for the finish.
+      words(game,source,card.zh,-1,en?(badge?-8:-4):badge?-3:2,en?(badge?24:35):badge?32:40,ink,'center',true)
     ];
-    if(wing.language==='en')labels.push(fitted(game,source,card.en,0,badge?12:32,84,badge?18:22,ink,'center',false,14));
+    if(en)labels.push(fitted(game,source,card.en,0,badge?12:32,84,badge?18:22,ink,'center',false,14));
     if(badge){
       game.sprite(g=>g.beginFill(band).drawRect(-44,25,88,22).endFill(),source);
       labels.push(fitted(game,source,badge,0,36,82,22,pale,'center',false,15));

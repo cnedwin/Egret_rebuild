@@ -14,6 +14,8 @@ import { prepareEffects } from './native-effects.mjs';
 import { mobileSettings } from './mobile-project.mjs';
 import { unlistedServers } from './release-kit.mjs';
 import { bundlePlayableProject, playableProjectIs3d } from './playable-bundle.mjs';
+import { metalShaders } from './shader-check.mjs';
+import { allShadersTranslated } from './shader-compiler-part.mjs';
 import { projectBoot, projectSlots, publicModule, validSegment } from './play-preview.mjs';
 import { slotLevels } from './slot-lod.mjs';
 import { projectUsesSpine } from './spine-runtime.mjs';
@@ -419,6 +421,9 @@ export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVers
     }
     nativeModels.push(...[...models].filter(file => !pinned.has(file)).sort());
   }
+  // Each player reads one language: Metal on iOS, WGSL on computers, GLSL on Android and HarmonyOS.
+  const shaderNotes = [];
+  const shaderTarget = { ios: 'msl', android: 'glsl', harmonyos: 'glsl' }[target] ?? 'wgsl';
   let hasShaders = false;
   const code = readFromWindow(
     await bundlePlayableProject({
@@ -426,9 +431,12 @@ export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVers
       engineModulePath,
       sdkPath,
       native: true,
+      shaderTarget,
+      shaderNotes,
       onSource: text => void (hasShaders ||= SHADER_NAMES.test(text))
     })
   );
+  const shaders2D = target === 'ios' ? metalShaders(shaderNotes) : [];
   // A kit from before custom shaders has no such module.
   hasShaders &&= fs.existsSync(path.join(runtime, SHADER_MODULE));
   if (hasShaders) withImports(entries, SHADER_MODULE, fromKit);
@@ -453,6 +461,10 @@ export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVers
     pages: [],
     assets: assetNames,
     ...(target === 'ios' && mode === '3d' && { nativeModels }),
+    // Xcode builds these with the app, so that none is built while the game runs.
+    ...(shaders2D.length && { nativeMetal: { shaders2D } }),
+    // Then the package goes without what translates one while the game runs.
+    ...(hasShaders && allShadersTranslated(shaderNotes) && { shadersTranslated: true }),
     nativeCapabilities: { required }
   });
   entries['game.mjs'] = launchModule(

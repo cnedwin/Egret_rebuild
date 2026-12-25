@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "en": {
+    "title": "Wing says when a shader is on a hidden object, and before a build that shaders do not compile",
+    "body": "A shader that is put on an object which the game hides at the moment changes nothing on the stage, and the message now says so. The page for publishing names the custom shaders that do not compile, with file and line. The build is made all the same, and what has such a shader is drawn as it is without one."
+  },
+  "zh": {
+    "title": "着色器用在看不见的对象上、导出前有着色器写错，Wing 都会说明",
+    "body": "把着色器用到游戏此刻隐藏的对象上，舞台上看不出变化，现在提示里会说明这一点。“发布与测试”页会列出写错的着色器，写明在哪个文件、哪一行。不影响导出：用到它的对象会按没有着色器的样子画。"
+  }
+}

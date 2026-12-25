@@ -1,4 +1,5 @@
 import { defineModel, type ModelBuilder, type LoftSection, type ModelPiece, type Vec3 } from './kit/model3d.ts';
+import { strands, type Cape, type Strand } from './strands.ts';
 
 export const pivots = {
   root: [0,.84,0], spine: [0,1.03,0], head: [0,1.55,0],
@@ -83,16 +84,23 @@ function knot(m:ModelBuilder,r:number,color:number){
   return shape(m,[[0,-r,0,0,0],[0,0,0,r,r],[0,r,0,0,0]],color,4);
 }
 
-// A continuous triangular section carries the narrow highlight round each turn of the silk.
+// Loose silk and hair. strands.ts draws them as smooth bodies that wave; the model keeps light stand-ins of the same
+// course, which the design sheet is laid on and Wing's check of the model looks at.
+let worn:Strand[]=[],cape:Cape|undefined,standIns=new Set<string>();
 type Fold=readonly [x:number,y:number,z:number,width:number];
+/** How much wider the drawn silk is than the band that stands for it. */
+const SILK_WIDTH=1.35;
 function silk(m:ModelBuilder,b:Bind,bone:Pivot,name:string,folds:Fold[],colors:number[]){
   const edges=folds.map(([x,y,z,w],i):Vec3[]=>{
     const dx=bone==='ribbon'?-.25*w:w,dy=bone==='ribbon'?w:.2*w,dz=w*(.66*Math.sin(i*1.52)-.36);
     return [[x-dx,y-dy,z-dz],[x+dx,y+dy,z+dz],[x,y,z-.003-.36*w]];
   });
-  for(let i=1;i<edges.length;i++){
-    b(bone,name+i,fittedLoft(m,[edges[i-1],edges[i]],colors[(i-1)%colors.length]));
-  }
+  standIns.add(b(bone,name,fittedLoft(m,edges,colors[1])).partsOf()[0].name);
+  const [from,to]=folds,run:Vec3=[to[0]-from[0],to[1]-from[1],to[2]-from[2]];
+  const across:Vec3=bone==='ribbon'?[-.25,1,-.36]:[1,.2,-.36];
+  worn.push({kind:'silk',bone,loose:1,colors,path:folds.map(([x,y,z]):Vec3=>[x,y,z]),
+    width:folds.map(([,,,w],i)=>SILK_WIDTH*(i===folds.length-1?folds[i-1][3]*.8:w)),
+    facing:[run[1]*across[2]-run[2]*across[1],run[2]*across[0]-run[0]*across[2],run[0]*across[1]-run[1]*across[0]]});
 }
 
 function headTies(m:ModelBuilder,b:Bind,pole:boolean){
@@ -223,7 +231,38 @@ function travellerHead(m:ModelBuilder,b:Bind){
         [s*.008,1.899,-.078,0,0]],i===1?0x34343d:0x222833,i===1?4:3));
     }
   }
+  combHair();
   headTies(m,b,false);
+}
+
+// The combed hair: locks lie over the cap from the red cord to the nape, sweep back from the brow and wind up into the
+// knot. Only the wisps at the temples and the tips at the nape hang free.
+function combHair(){
+  for(const label of ['束髻','鬓发-1','鬓发1','垂鬓-1','垂鬓1','额发-1','额发1','散绺-1','散绺1','鬓光-1','鬓光1',
+    '绾发-10','绾发-11','绾发-12','绾发10','绾发11','绾发12'])standIns.add('head/'+label);
+  const lock=(path:Vec3[],width:number[],color:number,facing:Vec3,loose=0)=>
+    worn.push({kind:'hair',bone:'head',path,width,colors:[0x090c10,color,color,0x232a34],facing,loose});
+  // The skull as rings: height, middle and half-widths. A lock follows them at its own angle, 0 straight behind.
+  const skull:[y:number,z:number,x:number,depth:number][]=[[1.886,-.052,.055,.05],[1.856,.004,.108,.112],[1.79,-.004,.13,.135],[1.708,-.04,.12,.112]];
+  for(let i=0;i<11;i++){
+    const angle=(i-5)*21*Math.PI/180,side=Math.abs(i-5)/5,even=i%2;
+    const at=(r:number,y:number,z:number,x:number,d:number):Vec3=>[Math.sin(angle)*x*r,y,z-Math.cos(angle)*d*r];
+    const tip=1.592+.05*side+.026*even;
+    lock([...skull.map(([y,z,x,d],n)=>at(1.0+.045*even+.02*n,y,z,x,d)),at(1.12,tip+.048,-.052,.112,.1),at(1.2+.1*even,tip,-.056,.116,.108)],
+      [.02,.036,.043,.04,.025,0],[0x0e1319,0x171e27,0x121920][i%3],[Math.sin(angle),.35,-Math.cos(angle)],i===5||!even?.24:0);
+  }
+  for(const s of [-1,1]){
+    // From the brow over the crown to the cord; the first lock covers the temple and tucks behind the ear.
+    lock([[s*.03,1.895,-.05],[s*.071,1.884,.015],[s*.112,1.842,.068],[s*.131,1.785,.07],[s*.133,1.722,.022],[s*.124,1.664,-.03]],[.018,.036,.043,.037,.027,0],0x161d26,[s*.6,1,.3]);
+    lock([[s*.014,1.9,-.045],[s*.036,1.893,.035],[s*.062,1.862,.108],[s*.09,1.814,.137],[s*.117,1.76,.108],[s*.128,1.712,.066]],[.016,.034,.036,.03,.022,0],0x10161c,[s*.2,1,.3]);
+    lock([[s*.004,1.902,-.04],[s*.012,1.9,.04],[s*.026,1.873,.115],[s*.055,1.833,.15],[s*.088,1.79,.146],[s*.108,1.746,.122]],[.014,.028,.029,.022,.015,0],0x1a222c,[0,1,.35]);
+    // One wisp falls before each ear, longer on the left.
+    lock([[s*.066,1.853,.123],[s*.106,1.811,.139],[s*.128,1.74,.118],[s*.127,1.665,.098],[s*.139,1.594-s*.02,.108],[s*.133,1.535-s*.035,.118]],[.008,.012,.012,.01,.007,0],0x10161c,[s,.2,.6],.42);
+  }
+  for(let i=0;i<7;i++){
+    const at=(turn:number,r:number,y:number,x=0):Vec3=>{const a=i*2*Math.PI/7+turn;return [x+Math.sin(a)*r,y,-.067+Math.cos(a)*r];};
+    lock([at(0,.046,1.896),at(.2,.066,1.92),at(.55,.064,1.952,.004),at(1,.036,1.978,.008),at(1.7,.005,1.987,.01)],[.024,.032,.031,.023,.01],i%2?0x171e27:0x0f151b,[Math.sin(i*2*Math.PI/7),.25,Math.cos(i*2*Math.PI/7)]);
+  }
 }
 
 function travellerCoat(m:ModelBuilder,b:Bind){
@@ -301,7 +340,11 @@ function oilskin(m:ModelBuilder,b:Bind){
     const tone=(exposed?ochre:umber)[Math.floor(i/5)];
     b('mantle','油衣折'+i,panel(m,[a.cloth,z.cloth],tone));
     b('mantle','靛衬'+i,panel(m,[a.turn,z.turn],exposed?0x365568:0x1b303e));
+    standIns.add('mantle/油衣折'+i).add('mantle/靛衬'+i);
   }
+  // strands.ts drapes the same pleats as one waving cloth, hem and lining included.
+  cape={bone:'mantle',pleats:folds.map(f=>[...f.cloth,f.turn[1]]),
+    colors:gather.slice(1).map((g,i)=>(g>gather[i]?ochre:umber)[Math.floor(i/5)]),hem:gather.slice(1).map((g,i)=>g>gather[i]?0x336a8c:0x1c4259)};
   // Worn ridges taper back into the cloth instead of outlining every seam.
   for(const i of [3,7,12,18]){
     const ridge=folds[i].cloth.slice(1);
@@ -311,6 +354,7 @@ function oilskin(m:ModelBuilder,b:Bind){
       return [x+(u-x)*t+lift*Math.sign(x),y+(v-y)*t,z+(w-z)*t-lift];
     });
     b('mantle','褶脊'+i,panel(m,[raised,ridge],i===3?0xb37c51:0xdeab70));
+    standIns.add('mantle/褶脊'+i);
   }
 
   // The rolled hood bridges the moving back and the chest. Its lower edge
@@ -636,6 +680,7 @@ function ferrymanProp(m:ModelBuilder,bind:Bind){
 
 function figure(m:ModelBuilder,pole:boolean) {
   const b:Bind=(bone,name,piece)=>piece.name(bone+'/'+name);
+  worn=[];cape=undefined;standIns=new Set();
   legs(m,b,pole);
   arms(m,b,pole);
   if(pole){
@@ -648,6 +693,7 @@ function figure(m:ModelBuilder,pole:boolean) {
     travellerProp(m,b);
   }
   carving[pole?'pole':'hero']=m.partsOf();
+  strands[pole?'pole':'hero']={list:worn,standIns,cape};
 }
 export const heroModel=defineModel('hero',m=>figure(m,false),{budget:4000});
 export const poleModel=defineModel('boss-pole',m=>figure(m,true),{budget:4200});

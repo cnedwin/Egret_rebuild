@@ -1,9 +1,11 @@
-/** Present the supplied horizontal mark using the browser's native indexed PNG decoder. */
+/** Present the supplied horizontal mark. It is far larger than it is shown, so it is scaled once, smoothly, to the
+ * pixels it takes on this screen: its thin strokes would break up if every frame sampled the full picture. */
 import { Bitmap } from '@egret/3d';
 import type { Game, Wing } from './data.ts';
 
-export async function horizontalBrand(g: Game, w: Wing, x: number, y: number, width: number, dark = false, maxHeight = 52) {
-  const layer = g.sprite(undefined, g.ui);
+export async function horizontalBrand(g: Game, w: Wing, x: number, y: number, width: number, dark = false, maxHeight = 52,
+  parent: ReturnType<Game['sprite']> = g.ui) {
+  const layer = g.sprite(undefined, parent);
   layer.touchEnabled = false;
   const scope = w.scenes.scope;
   const url = w.asset('egret7-horizontal-' + (w.language === 'en' ? 'en' : 'zh') + (dark ? '-reverse' : ''));

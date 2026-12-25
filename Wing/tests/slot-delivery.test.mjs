@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { observeTemplateWrites, workbenchFetch } from '../src/workbench/request.ts';
+import { beginSave, beginWait, observeWaits, restWithPreview, workbenchFetch } from '../src/workbench/request.ts';
 import { SlotInbox } from '../src/workbench/slot-inbox.ts';
 import { SlotStream, sendBounded } from '../server/workbench/slot-stream.mjs';
 
-test('only matching template writes share a preview hold, including failure and project changes', async t => {
+test('only matching writes and waits share a preview hold, including failure and project changes', async t => {
   const location = Object.getOwnPropertyDescriptor(globalThis, 'location');
   Object.defineProperty(globalThis, 'location', { value: new URL('http://localhost/'), configurable: true });
   t.after(() => {
@@ -13,7 +13,12 @@ test('only matching template writes share a preview hold, including failure and 
     else delete globalThis.location;
   });
   const events = [];
-  const stop = observeTemplateWrites('moon', 'mine', active => events.push(active));
+  const stop = observeWaits(
+    'moon',
+    'mine',
+    () => true,
+    active => events.push(active)
+  );
   const first = Promise.withResolvers();
   const second = Promise.withResolvers();
   t.mock.method(globalThis, 'fetch', async url => {
@@ -32,7 +37,12 @@ test('only matching template writes share a preview hold, including failure and 
   await assert.rejects(version, /offline/);
   assert.deepEqual(events, [true]);
   stop();
-  const close = observeTemplateWrites('next', 'next-key', active => events.push('next ' + active));
+  const close = observeWaits(
+    'next',
+    'next-key',
+    () => true,
+    active => events.push('next ' + active)
+  );
   try {
     second.resolve(new Response());
     await document;
@@ -41,6 +51,37 @@ test('only matching template writes share a preview hold, including failure and 
   } finally {
     close();
   }
+
+  // Where ordinary saves do not count, only what was begun by name does, for as long as its last request takes.
+  events.length = 0;
+  let writes = false;
+  const quiet = observeWaits(
+    'moon',
+    'mine',
+    () => writes,
+    active => events.push(active)
+  );
+  await post('/api/projects/moon/files');
+  assert.equal(beginSave('moon', 'mine'), undefined);
+  assert.equal(beginWait('moon', 'other'), undefined);
+  assert.equal(beginWait('next', 'mine'), undefined);
+  const made = beginWait('moon', 'mine');
+  // Another picture of the page rests at the same times, one that comes later as well, until it is closed.
+  const sample = [];
+  const leave = restWithPreview(active => sample.push(active));
+  assert.deepEqual(sample, [true]);
+  const listed = beginWait('moon', 'mine');
+  made();
+  assert.deepEqual(events, [true]);
+  listed();
+  assert.deepEqual(events, [true, false]);
+  assert.deepEqual(sample, [true, false]);
+  leave();
+  writes = true;
+  await post('/api/projects/moon/layout');
+  assert.deepEqual(events, [true, false, true, false]);
+  quiet();
+  assert.equal(beginWait('moon', 'mine'), undefined);
 });
 
 const slot = (slotId, url) => ({ projectId: 'moon', slotId, url, stageUrl: url });

@@ -2,15 +2,19 @@ import type { Content, Point } from './content.ts';
 import { screenPoint, type cameraFrame } from './camera.ts';
 import type { Run } from './state.ts';
 
+/** How far the window reaches past the design on each side, as `spare` in edges.ts tells it. */
+export interface Spare { readonly left: number; readonly right: number; readonly top: number; readonly bottom: number }
+const none: Spare = {left:0,right:0,top:0,bottom:0};
+
 /** Position the plate above the lintel; keep its lettering inside the tactical viewport. */
-export function gatePlates(c: Content, r: Run, frame?: ReturnType<typeof cameraFrame>) {
+export function gatePlates(c: Content, r: Run, frame?: ReturnType<typeof cameraFrame>, edge = none) {
     const placed:Point[]=[];
-    const rowEnd=c.waves[r.wave].groups.length>2?123:90;
-    const bottom=r.selected?249:417;
+    const rowEnd=(c.waves[r.wave].groups.length>2?123:90)+edge.top;
+    const bottom=(r.selected?249:417)+edge.bottom;
     return Object.values(c.routes).map(route=>{
         const [x,z]=route.points[0];
         const anchor=screenPoint(r.camera,x,2.35,z,false,c.level.lens,frame);
-        const cx=Math.max(22,Math.min(938,anchor.x));
+        const cx=Math.max(22+edge.left,Math.min(938+edge.right,anchor.x));
         const desired=Math.max(rowEnd,Math.min(bottom,anchor.y-18));
         const near=placed.filter(([px])=>Math.abs(px-cx)<38);
         // Pick the closest free edge of the occupied labels, even when zoomed in.

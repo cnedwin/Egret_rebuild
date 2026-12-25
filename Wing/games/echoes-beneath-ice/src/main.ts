@@ -2,7 +2,7 @@ import { wingPlay3d } from '@egret/wing/runtime';
 import { createBrowserAudio } from '@egret/3d';
 import { prepareAudio } from './audio.ts';
 import { loadData } from './data.ts';
-import { phoneTheme,stageScale } from './presentation.ts';
+import { arrangeScreen,phoneTheme,stageScale } from './presentation.ts';
 import { fitWingMenus } from './shellLayout.ts';
 import { preloadCostumes } from './rig.ts';
 import { registerArena } from './scenes/arena.ts';
@@ -14,6 +14,10 @@ let initialized=false;
 let language='';
 await wingPlay3d({
   width:W,height:H,background:0x182a34,pauseButton:{x:910,y:48},
+  // The lake and its pages reach to every edge of the window. The design keeps its size and stays in the middle, and
+  // the meters, the stick and the keys move out to the edges of the clear part of the screen.
+  fit: 'expand',
+  arrange:arrangeScreen,
   async setup(game,wing) {
     if(!initialized){
       loadData(wing);

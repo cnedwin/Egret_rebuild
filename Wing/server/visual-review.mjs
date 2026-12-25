@@ -157,6 +157,7 @@ export function readFrame({ targets = [], followActors = false } = {}) {
 /** A fixed grid on the visible canvas, excluding bars around it. Quantiles resist a few highlights and HUD glyphs. */
 function toneOf(png, view) {
   try {
+    // A screenshot, not a picture of the game: this keeps the decoding short, whatever the engine takes.
     if (png.readUInt32BE(16) * png.readUInt32BE(20) > 4194304) return null;
     const { width, height, rgba } = decodePngToRgba(png);
     const luma = [];

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Kitewake: silk that streams behind every kart, long tails on the kites, and a race that fills the phone",
+    "body": "Every kart now trails two long bands of dyed silk from the corners of its kite, and scarves and cup ribbons fly behind it: a turn runs down them as a wave, speed pulls them straight and they lift with the kart over the lake. The kites in the evening sky, thirty-six of them at the finish, carry long tails with paper bows. The planks and bamboo of a kart show a grain and its sails a weave that ride with it, and its lacquer has a clear coat that catches the low sun. The game fills the whole screen of a long phone: the readings, the pedals, the turn keys and the buttons of every page stand against the clear edges, clear of a notch, and a tablet sees the same width of road. Place, speed, laps and the other words over the scene have a dark outline. The results show each driver's face, medal colours for the first three, bands behind alternate rows and the player's own row lit; the cup standings line their points up at the right. The key hint has a ground of its own, streaks of speed pass under the readings instead of over them, and the pause button wears its bamboo mark at last. *Less shaking and flashing* calms the silk. For makers, `src/streamers.ts` turns a length, a width and a few colours into a band that streams, the modelling kit's `grain` option gives a model wood or cloth, and the guide lists what is new and which values to turn."
+  },
+  "zh": {
+    "title": "《霞渡放鸢》：每辆车后飘起绸带，纸鸢拖着长尾，手机画面铺满全屏",
+    "body": "每辆车的纸鸢两角都系上了长长的染色绸带，头巾和杯赛绶带也在车后飘着：转弯时波浪顺着带子传下去，跑得快时被风拉直，飞湖时跟着车一起扬起。晚霞里的纸鸢拖着系了纸蝶结的长尾，冲线时一共三十六只。车身的木板和竹架有了木纹，鸢面有了绸纹，花纹都跟着车走；漆面罩了一层清漆，在低低的夕阳下有高光。长屏手机上画面铺满全屏：读数、踏板、转向键和每一页的按钮都贴着避开刘海的边；平板上看到的路面与原来一样宽。名次、时速、圈数和其他压在画面上的字都有深色描边。完赛名单多了每位车手的头像，前三名用奖牌色，隔行有底色，自己那一行亮起；杯赛积分榜的分数在右边对齐。按键提示有了自己的底板，速度线从读数下面穿过、不再压在上面，暂停键终于换上了竹节图标。打开「减少晃动和闪光」后，绸带的飘动会变小。创作者可以用 `src/streamers.ts` 把长度、宽度和几种颜色变成一条会飘的带子，建模工具的 `grain` 选项给模型加上木纹或布纹，指南列出了新用到的能力和可以调的数值。"
+  }
+}

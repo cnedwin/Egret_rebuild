@@ -1,6 +1,6 @@
 import type { PlayGame } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
-import { ink, wine, label, type button } from './chrome.ts';
+import { ink, page, wine, label, type button } from './chrome.ts';
 
 const silk = 0xffe8b1, cinnabar = 0x942a1c;
 
@@ -19,7 +19,7 @@ export function bill(game: PlayGame, wing: WingContext) {
     g.lineStyle(1,cinnabar,.6).drawRoundRect(685,397,197,40,4);
     g.lineStyle(1,cinnabar,.35).drawRoundRect(688,400,191,34,3);
     for(const x of [674,669])g.moveTo(x,397).lineTo(x,438);
-  },game.ui);
+  },page(game));
   sheet.touchEnabled = false;
   const printed = label(game,wing.language === 'zh' ? '白鹭引擎 7' : 'Egret Engine 7',
     802,418,19,cinnabar,'center',true);
@@ -31,7 +31,7 @@ export function bill(game: PlayGame, wing: WingContext) {
       .moveTo(-5,13).lineTo(6,13);
     g.beginFill(cinnabar).moveTo(-16,-7).lineTo(-8,-9).lineTo(-9,-11).lineTo(-16,-7).endFill();
     g.lineStyle().beginFill(ink).drawCircle(-6,-11.7,1.25).endFill();
-  },game.ui);
+  },page(game));
   bird.x = 711;bird.y = 417;
   const fan = game.sprite(g => {
     g.lineStyle(1.6,cinnabar);
@@ -76,12 +76,12 @@ export function casting(game: PlayGame, wing: WingContext, step:(direction: numb
         .lineTo(side*107,0).lineTo(side*94,16).lineTo(side*6,16);
       g.lineStyle(2.8,silk).moveTo(side*83,-6).lineTo(side*91,0).lineTo(side*83,6);
     }
-  },game.ui);
+  },page(game));
   art.x=808;art.y=112;
   const name=label(game,wing.text('selectHero'),808,112,21,silk,'center',true);
   name.scaleX=Math.min(1,148/Math.max(1,name.width));
   for (const side of [-1,1]) {
-    const hit=game.sprite(g=>g.beginFill(ink,.001).drawRect(-56,-38,112,76).endFill(),game.ui);
+    const hit=game.sprite(g=>g.beginFill(ink,.001).drawRect(-56,-38,112,76).endFill(),page(game));
     hit.x=808+side*56;hit.y=112;
     game.onTap(hit,()=>step(side),{
       name:wing.language==='zh'?(side<0?'上一位影人':'下一位影人'):(side<0?'Previous lead':'Next lead')

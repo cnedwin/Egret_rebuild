@@ -23,7 +23,7 @@ import { encodeRgbaToPng } from './atlas-baker.mjs';
 import { firstLook } from './first-look.mjs';
 import { bonesGuide, describeBones } from './bones-guide.mjs';
 import { readRetroMotionSource } from './retro-project.mjs';
-import { recipesFor, studioGuidance, writeEngineKnowledge } from './engine-knowledge.mjs';
+import { recipesFor, SHADER_RULE, studioGuidance, writeEngineKnowledge } from './engine-knowledge.mjs';
 import { projectEngine, projectEngineDir, STUDIO_EDIT_ENGINE_FILE } from './engine-versions.mjs';
 import {
   designProblems,
@@ -140,7 +140,7 @@ export const STUDIO_REVIEW_ROUNDS = 2;
 // A reference in other light units can clip fine detail before the reviewer sees it.
 // World3D shaders3D scales direct light by pi. Three.js r187 uses a normalized diffuse BRDF.
 export const DIRECT_LIGHT_GUIDE =
-  'When matching a Three.js r187 standard material in Egret 7.2.4 through 7.4.0, try the reference directional light intensity divided by Math.PI as a starting sunIntensity (0 to 16). Compare a neutral matte surface at the same exposure, then check highlights in play. ACES curves differ. Keep native presets, emissive values and other light types in their own units.';
+  'When matching a Three.js r187 standard material in Egret 7.2.4 through 7.5.0, try the reference directional light intensity divided by Math.PI as a starting sunIntensity (0 to 16). Compare a neutral matte surface at the same exposure, then check highlights in play. ACES curves differ. Keep native presets, emissive values and other light types in their own units.';
 
 /** How many times Wing plays a changed game and sends the agent what it saw. */
 export const STUDIO_EDIT_REVIEW_ROUNDS = 1;
@@ -770,6 +770,7 @@ const engineSection = mode => `## The engine
 Read \`.wing/studio/engine/README.md\` first. It says where the engine's guide, its documents, its cards (learnt from
 games built on it, with a recipe for each kind of game) and complete example games are. Use what the engine offers
 (pictures, sprite sheets, tiles, tweens, bursts, the camera, 3D models, materials and lights) rather than inventing it.
+${SHADER_RULE} The README says where the finished effects and the steps are.
 The project's \`types/egret/\` and \`types/egret7-wing.d.ts\` say exactly what each call takes.
 ${
   mode === '2d'

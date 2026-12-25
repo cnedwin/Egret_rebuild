@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Wing · Let the WeChat sandbox check run games that draw ellipses",
+    "body": "The check that Wing runs on a WeChat or Douyin package before it is uploaded had no `ellipse` among the methods of its 2D canvas. A game that drew one while it started, such as the Echoes Beneath the Ice template, was reported as broken. All twelve templates pass the check now. Packages themselves are unchanged."
+  },
+  "zh": {
+    "title": "Wing · 微信沙盒检查能运行画椭圆的游戏",
+    "body": "Wing 在上传前会先在沙盒里试跑微信和抖音的包，但沙盒里的 2D 画布少了画椭圆的 `ellipse`。启动时画椭圆的游戏（例如模板“冰下还声”）会被误报成有错。现在 12 款模板都能通过这项检查。导出的包本身没有变化。"
+  }
+}

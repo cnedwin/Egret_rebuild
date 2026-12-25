@@ -1,0 +1,608 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+.tok-call {
+  color: #8ab4f8;
+}
+.tok-engine {
+  color: var(--accent-text);
+  font-weight: 700;
+}
+.tok-param {
+  color: var(--gold-text);
+}
+[data-egret-theme="light"] .tok-call {
+  color: #1f5fbf;
+}
+.rs-buffer .rs-lines span {
+  display: block;
+  height: 22px;
+  line-height: 22px;
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: right;
+  padding-right: 8px;
+}
+.rs-wave.rs-wave-soft i {
+  text-decoration-color: var(--gold-pin);
+}
+
+.sh-studio {
+  color: var(--text-main);
+  font-size: 12.5px;
+}
+.sh-studio p,
+.sh-studio ul,
+.sh-studio dl,
+.sh-studio dd,
+.sh-studio h4 {
+  margin: 0;
+  padding: 0;
+}
+.sh-studio ul {
+  list-style: none;
+}
+.sh-studio h4,
+.sh-sample header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--text-main);
+}
+.sh-studio h4 small {
+  font-weight: 400;
+}
+.sh-studio small,
+.sh-quiet {
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+.sh-scroll > section,
+.sh-side > section,
+.sh-side,
+.sh-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.sh-side {
+  gap: 12px;
+}
+.sh-box,
+.sh-sample {
+  background: var(--bg-subtle-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+}
+.sh-studio h4 button,
+.sh-title button,
+.sh-notice button,
+.sh-error button,
+.sh-wear button {
+  font-size: 11.5px;
+  padding: 3px 9px;
+  white-space: nowrap;
+}
+.sh-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sh-title strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.sh-studio .sh-error,
+.sh-studio .sh-notice,
+.sh-studio .sh-change,
+.sh-studio .sh-ok {
+  border-radius: var(--radius-sm);
+  padding: 7px 10px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.sh-error {
+  color: var(--text-main);
+  border: 1px solid var(--rose-alert);
+}
+.sh-notice,
+.sh-change {
+  background: var(--cyan-glow);
+  color: var(--accent-text);
+}
+.sh-notice {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.sh-studio .sh-ok {
+  color: var(--emerald-ok);
+  padding-inline: 0;
+}
+[data-egret-theme="light"] .sh-ok {
+  color: var(--accent-text);
+}
+
+/* Six tabs in the narrow desk: the longer names take the room they need. */
+.dock-tabs {
+  grid-auto-columns: minmax(max-content, 1fr);
+}
+.dock-tabs .dock-tab {
+  padding-inline: 2px;
+}
+
+/* The fields of the workbench on both of its grounds. */
+.sh-studio input:not([type="range"], [type="radio"], [type="color"]),
+.sh-studio select {
+  color: var(--text-main);
+  background: var(--bg-obsidian);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 5px 8px;
+  font-size: 12px;
+}
+
+/* one sentence, for the agent */
+.sh-wish label {
+  display: block;
+  font-weight: 650;
+  margin-bottom: 6px;
+}
+.sh-wish > div {
+  display: flex;
+  gap: 6px;
+}
+.sh-wish input {
+  flex: 1;
+  min-width: 0;
+}
+.sh-wish button {
+  white-space: nowrap;
+}
+
+/* cards */
+.sh-library {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 8px;
+}
+.sh-library li {
+  display: grid;
+}
+.sh-library button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 3px;
+  padding: 0 0 7px;
+  overflow: hidden;
+  text-align: left;
+  white-space: normal;
+  background: var(--bg-subtle-card);
+}
+.sh-library button:hover:not(:disabled),
+.sh-library button:focus-visible {
+  border-color: var(--border-bright);
+}
+.sh-library img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background: var(--bg-obsidian);
+}
+.sh-library strong,
+.sh-library small {
+  padding: 0 8px;
+}
+.sh-library small {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.sh-library em {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  padding: 1px 6px;
+  border-radius: 9px;
+  font-style: normal;
+  font-size: 10.5px;
+  color: var(--accent-fill-text);
+  background: var(--accent-fill);
+}
+.sh-own {
+  display: grid;
+  gap: 4px;
+}
+.sh-own button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 8px;
+  text-align: left;
+}
+.sh-own button[aria-pressed="true"] {
+  border-color: var(--border-bright);
+  background: var(--cyan-glow);
+}
+.sh-own img,
+.sh-own i {
+  width: 34px;
+  height: 30px;
+  flex: none;
+  object-fit: cover;
+  border-radius: 4px;
+}
+.sh-own i {
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  color: var(--accent-text);
+  background: var(--bg-obsidian);
+}
+.sh-own span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sh-own small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+}
+.sh-own em {
+  font-style: normal;
+  color: var(--gold-text);
+}
+.sh-own em.bad,
+.sh-status.bad {
+  color: var(--rose-alert);
+}
+.sh-blank {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border-bright);
+  border-radius: var(--radius-md);
+}
+.sh-blank label {
+  display: grid;
+  gap: 4px;
+}
+.sh-blank .sh-kinds,
+.sh-blank footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+.sh-blank footer {
+  justify-content: flex-end;
+}
+.sh-blank .sh-kinds label {
+  display: flex;
+  align-items: center;
+}
+.sh-blank input[type="radio"] {
+  width: auto;
+}
+
+/* sample, parameters */
+.sh-sample {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sh-sample canvas {
+  display: block;
+  width: min(100%, 240px);
+  aspect-ratio: 1;
+  margin: 0 auto;
+  border-radius: var(--radius-sm);
+  background: #1c2c38;
+}
+.sh-sample label,
+.sh-pictures label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+}
+.sh-sample label span,
+.sh-pictures label span {
+  white-space: nowrap;
+}
+.sh-sample select,
+.sh-pictures select {
+  flex: 1;
+  min-width: 0;
+}
+.sh-pictures {
+  display: grid;
+  gap: 8px;
+}
+.sh-pictures img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+.sh-params {
+  display: grid;
+  gap: 11px;
+}
+.sh-value,
+.sh-slide,
+.sh-wear {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sh-slide input[type="range"] {
+  flex: 1;
+  min-width: 0;
+}
+.sh-studio .sh-slide input[type="number"] {
+  width: 68px;
+  padding: 2px 6px;
+  font-size: 12px;
+}
+.sh-params input[type="color"] {
+  width: 100%;
+  height: 30px;
+  padding: 2px;
+  cursor: pointer;
+}
+.sh-scope {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.sh-scope button {
+  justify-content: center;
+}
+.sh-wear span {
+  flex: 1;
+  min-width: 0;
+}
+.sh-wear small,
+.sh-wear strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* cost, platforms */
+.sh-notes li {
+  padding-left: 14px;
+  position: relative;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+.sh-notes li + li {
+  margin-top: 4px;
+}
+.sh-notes li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.62em;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent-text);
+}
+.sh-notes li.heavy {
+  color: var(--text-main);
+}
+.sh-notes li.heavy::before {
+  background: var(--gold-pin);
+}
+.sh-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(74px, 1fr));
+  gap: 6px;
+}
+.sh-stats dt {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.sh-stats dd {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.sh-targets li {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+}
+.sh-targets li[data-state="passed"] span {
+  color: var(--emerald-ok);
+}
+[data-egret-theme="light"] .sh-targets li[data-state="passed"] span {
+  color: var(--accent-text);
+}
+.sh-targets li[data-state="failed"] span {
+  color: var(--rose-alert);
+}
+.sh-targets button {
+  padding: 1px 8px;
+}
+.sh-text {
+  margin: 0;
+  max-height: 260px;
+  overflow: auto;
+  padding: 9px;
+  font: 11.5px/1.55 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  background: var(--bg-obsidian);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+/* editor in the desk */
+.dock-body .sh-editor {
+  height: 420px;
+  flex: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.sh-editor .rw-tools {
+  gap: 7px;
+  padding-inline: 10px;
+}
+.sh-editor .rs-buffer {
+  flex: 1;
+  min-height: 0;
+}
+.sh-status {
+  font-size: 11.5px;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+.sh-problems {
+  max-height: 38%;
+  flex: none;
+}
+.sh-problems header button {
+  font-size: 11.5px;
+  padding: 3px 9px;
+}
+.sh-problems > button {
+  white-space: normal;
+  line-height: 1.5;
+}
+.sh-problems > button[data-severity="warning"] strong {
+  color: var(--gold-text);
+}
+.sh-editor .rw-status {
+  gap: 10px;
+  justify-content: space-between;
+}
+.sh-editor .rw-status [data-state="failed"] {
+  color: var(--rose-alert);
+}
+.sh-editor .rw-status button {
+  padding: 1px 7px;
+  margin-left: 6px;
+  font-size: 11px;
+}
+/* A wider desk: the stage makes room and stays in view. */
+.wing-main:has(.sh-wide) {
+  grid-template-columns: minmax(0, 1fr) min(1080px, 64vw);
+}
+.sh-wide .scroll-pane {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-rows: auto;
+  grid-auto-rows: auto;
+  align-content: start;
+  height: 100%;
+}
+.sh-wide .scroll-pane > * {
+  grid-column: 1 / -1;
+}
+.sh-wide .scroll-pane > .sh-editor {
+  grid-column: 1;
+  height: calc(100vh - 190px);
+  position: sticky;
+  top: 0;
+}
+.sh-wide .scroll-pane > .sh-side {
+  grid-column: 2;
+}
+
+/* the retro workspace: list, code, parameters and stage */
+.sh-retro {
+  display: grid;
+  grid-template-columns: clamp(210px, 18vw, 280px) minmax(380px, 1fr) clamp(280px, 24vw, 360px);
+  min-width: 870px;
+  min-height: 0;
+  gap: 1px;
+  background: var(--border-subtle);
+}
+.sh-retro .sh-scroll {
+  padding: 12px;
+  gap: 14px;
+}
+.sh-retro .sh-library {
+  grid-template-columns: 1fr 1fr;
+}
+.sh-retro .sh-wish > div {
+  flex-direction: column;
+}
+.sh-stage .rw-tools {
+  padding: 0;
+  border: 0;
+}
+.sh-stage iframe {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: 300px;
+  margin: 0 auto;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: #000;
+}
+.sh-drop {
+  position: fixed;
+  z-index: 60;
+  display: grid;
+  place-items: end center;
+  padding: 24px;
+  border: 2px dashed var(--border-bright);
+  background: rgba(101, 220, 209, 0.12);
+}
+.sh-drop span {
+  pointer-events: none;
+  padding: 7px 14px;
+  border-radius: 16px;
+  color: var(--accent-fill-text);
+  background: var(--accent-fill);
+}
+@media (max-width: 1100px) {
+  .wing-main:has(.sh-wide) {
+    grid-template-columns: minmax(0, 1fr) 74vw;
+  }
+  .sh-wide .scroll-pane {
+    grid-template-columns: minmax(0, 1fr) 250px;
+  }
+}
+@media (max-width: 760px) {
+  .wing-main:has(.sh-wide) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sh-wide .scroll-pane {
+    display: flex;
+  }
+  .sh-wide .scroll-pane > .sh-editor {
+    position: static;
+    height: 60vh;
+  }
+  .sh-retro {
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+    overflow: auto;
+  }
+  .sh-retro .sh-editor {
+    height: 70vh;
+  }
+}

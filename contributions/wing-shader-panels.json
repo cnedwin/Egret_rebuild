@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/src/CodeBuffer.tsx",
+      "originRole": "First-party code field shared by the source and shader editors of Egret Wing. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/src/shader/RetroShader.tsx",
+      "originRole": "First-party shader panels of the Egret Wing workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/src/shader/ShaderCards.tsx",
+      "originRole": "First-party shader panels of the Egret Wing workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/src/shader/ShaderEditor.tsx",
+      "originRole": "First-party shader panels of the Egret Wing workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/src/shader/ShaderParams.tsx",
+      "originRole": "First-party shader panels of the Egret Wing workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/src/shader/ShaderReport.tsx",
+      "originRole": "First-party shader panels of the Egret Wing workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/src/shader/ShaderSample.tsx",
+      "originRole": "First-party shader panels of the Egret Wing workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/src/shader/ShaderStudio.tsx",
+      "originRole": "First-party shader panels of the Egret Wing workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/src/shader/glsl.ts",
+      "originRole": "First-party shader panels of the Egret Wing workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/src/shader/model.ts",
+      "originRole": "First-party shader panels of the Egret Wing workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/src/shader/own-writes.ts",
+      "originRole": "First-party shader panels of the Egret Wing workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/src/shader/sample.ts",
+      "originRole": "First-party shader panels of the Egret Wing workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/src/shader/shader.css",
+      "originRole": "First-party shader panels of the Egret Wing workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/src/shader/text.ts",
+      "originRole": "First-party shader panels of the Egret Wing workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/src/shader/useShaderStudio.ts",
+      "originRole": "First-party shader panels of the Egret Wing workbench. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/shader-panel.test.mjs",
+      "originRole": "First-party tests of the shader panels of Egret Wing. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/shader-studio-browser.test.mjs",
+      "originRole": "First-party tests of the shader panels of Egret Wing. Independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

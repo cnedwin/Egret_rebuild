@@ -11,13 +11,19 @@ export const harborTheme = {
   radius: 6, height: { primary: 88, secondary: 76, text: 76 }
 };
 
+/** Words of the harbor. Over a picture they get a `stroke`: a dark edge, so they read on a lit window or on foam. */
 export function type(game: PlayGame, words: string, x: number, y: number, size: number,
-  color = cream, serif = false, layer = game.ui, align: 'left'|'center'|'right' = 'left') {
+  color = cream, serif = false, layer = game.ui, align: 'left'|'center'|'right' = 'left', stroke = 0) {
   const family = serif ? (/[\u3400-\u9fff]/.test(words) ? 'SimSun' : 'Georgia') : 'Microsoft YaHei UI';
   const font=harborTheme.font;
   const textSize=size>40?font.display:size>=28?font.title:Math.max(16,Math.min(26,size));
   return game.text(words, {x,y,size:textSize,color,align,layer,fontFamily:family,
-    bold:serif,baseline:'middle'});
+    bold:serif,baseline:'middle',stroke,strokeColor:night});
+}
+/** A number that counts up or down: the last figure stays until the next is drawn. `own` changes its type, `retainLastText` keeps it. */
+export function reading(game: PlayGame, words: string, x: number, y: number, layer: Sprite, own: Parameters<PlayGame['text']>[1] = {}) {
+  return game.text(words, {x,y,size:28,color:gold,layer,fontFamily:'Microsoft YaHei UI',bold:true,baseline:'middle',
+    stroke:4,strokeColor:night,retainLastText:true,...own});
 }
 const harborArt=new Map<string,AssetLease<Texture>>();
 export function warmHarbor(game:PlayGame,w:WingContext) {
@@ -43,13 +49,6 @@ export function art(game: PlayGame, w: WingContext, id: string, x: number, y: nu
   }
   return url ? game.image(url,{x,y,width,height,layer}) : Promise.resolve(null);
 }
-export function scrim(game:PlayGame, layer = game.world) {
-  // A graded ink wash leaves the lit harbor visible on the right.
-  return game.sprite(g => {
-    for(let i=0;i<32;i++) g.beginFill(night, Math.max(0,0.92 - 0.034*i)).drawRect(i*30,0,30.25,540).endFill();
-    g.beginFill(night,0.8).drawRect(0,476,960,64).endFill();
-  },layer);
-}
 export function rule(game:PlayGame,x:number,y:number,width:number,layer=game.ui) {
   return game.sprite(g=>g.beginFill(gold,0.65).drawRect(x,y,width,1).endFill()
     .beginFill(gold).drawRect(x,y-1,11,3).endFill(),layer);
@@ -61,6 +60,7 @@ export function button(game:PlayGame, w:WingContext, words:string, x:number,y:nu
   const control=w.ui.button(words,{x,y,width,layer,role,
     size:primary?harborTheme.font.body:harborTheme.font.caption,
     height:harborTheme.height[role]},action);
+  if(!primary)Object.assign((control.sprite as import('@egret/2d').PlayButton).label,{stroke:3,strokeColor:night});
   const mark=game.rect(-width/2+6,0,3,24,primary?ink:gold,control.sprite);
   mark.visible=false;
   return {node:control.sprite,mark,control,

@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/wing-sandbox-ellipse.json",
+      "originRole": "First-party bilingual changelog entry for the sandbox check of mini-game packages. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

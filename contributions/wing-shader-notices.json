@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/src/shader/PublishShaderNote.tsx",
+      "originRole": "First-party Wing notice of custom shaders that do not compile, shown before a build. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": false
+    }
+  ],
+  "documents": []
+}

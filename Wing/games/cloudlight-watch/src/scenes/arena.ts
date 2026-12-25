@@ -6,10 +6,12 @@ import { chooseOrder, demoCamera, tourCutRate, voyageRate, advanceFleet, firstVo
 import { makeWorld } from '../world.ts';
 import { initialCamera } from '../state.ts';
 import { advance, build, upgrade, selectCrown, callWave, type Fact } from '../rules.ts';
-import { arenaArt, bundled, panel, label, action, controls, amber, ivory, muted } from '../interface.ts';
+import { arenaArt, bundled, figures, fit, panel, label, action, controls, amber, ivory, muted, outline } from '../interface.ts';
 import { buildPalette, paletteTop } from '../buildPalette.ts';
 import { advanceBossCinematic, bossCinematicActive, cinematicClock, skipBossArrival, whalefallStep } from '../boss.ts';
 import { bossHud } from '../bossHud.ts';
+import { battleBanner, battleFigures } from '../battleWords.ts';
+import { corner, spare } from '../edges.ts';
 import { gateLabels } from '../gateLabels.ts';
 import { combatFrames } from '../combatFrames.ts';
 import { combatMix, music, stopMusic } from '../audio.ts';
@@ -26,7 +28,7 @@ export function registerArena(w: Wing) {
             const fallRate = () => motion().fallRate(w.tune('bossSlow', c.tuning.bossSlow));
             g.timeScale = r.bossPhase === 4 && r.bossClock < c.rules.fallSeconds ? fallRate() : 1;
             if (r.bossPhase === 4) stopMusic(g,0); else music(g, r.bossPhase ? 'tense' : 'battle');
-            let finished = false, shownSand = r.sand, shownLife = r.hp, statusUntil = 0, dirty = true;
+            let finished = false, shownSand = r.sand, shownLife = r.hp, statusUntil = 0, dirty = true, lifeHurt = 0;
             const events: Fact[] = [];
             const renderFrame = combatFrames();
             const mix = combatMix(g);
@@ -69,7 +71,10 @@ export function registerArena(w: Wing) {
                 }
             };
             const cinematic = () => bossCinematicActive(r);
-            const input = controls(g, w, c, r.camera, false, (_x, y) => y > (c.waves[r.wave].groups.length>2?110:75) && y < 415 && !(r.selected && y >= paletteTop), select, () => {
+            const input = controls(g, w, c, r.camera, false, (_x, y) => {
+                const edge = spare(g);
+                return y > (c.waves[r.wave].groups.length>2?110:75)+edge.top && y < 415+edge.bottom && !(r.selected && y >= paletteTop+edge.bottom);
+            }, select, () => {
                 if (r.bossPhase !== 1) return false;
                 skipBossArrival(r);
                 return true;
@@ -146,52 +151,67 @@ export function registerArena(w: Wing) {
                 select(c.plots[(i + direction + c.plots.length) % c.plots.length].id);
             };
             const drawGates=gateLabels(g,c,r);
-            const hudPanel=panel(g, 12, 11, 386, 57);
-            panel(g, 12, 11, 4, 57, amber);
-            void arenaArt(g,hudPanel,w.asset('hud-life') ?? bundled('hud-life'),42,39,32);
-            void arenaArt(g,hudPanel,w.asset('hud-sand') ?? bundled('hud-sand'),167,39,30);
-            label(g, w.text('coreHp'), 67, 12, 17, muted);
-            const life = label(g, '', 67, 34, 22, ivory, true);
-            label(g, w.text('sand'), 187, 12, 17, muted);
-            const sand = label(g, '', 187, 34, 22, amber, true);
-            const waveText = label(g, '', 263, 28, 17, ivory, true);
-            panel(g, 407, 11, 452, 63);
-            const extraRow=panel(g,407,74,452,33);
+            const struck=battleFigures(g,c,r);
+            // Each group of controls hangs on its corner, so a wider screen shows more of the island between them.
+            const status=corner(g,'left','top'), sighting=corner(g,'right','top');
+            const advice=corner(g,'left','bottom'), orders=corner(g,'right','bottom');
+            const hudPanel=panel(g, 12, 11, 386, 63, undefined, .95, status);
+            panel(g, 12, 11, 4, 63, amber, .95, status);
+            void arenaArt(g,hudPanel,w.asset('hud-life') ?? bundled('hud-life'),40,42,48);
+            void arenaArt(g,hudPanel,w.asset('hud-sand') ?? bundled('hud-sand'),179,43,46);
+            label(g, w.text('coreHp'), 66, 13, 17, muted, false, 'left', {layer:status});
+            const life = figures(g, 66, 54, {layer:status,size:21});
+            label(g, w.text('sand'), 205, 13, 17, muted, false, 'left', {layer:status});
+            const sand = figures(g, 205, 54, {layer:status,size:21});
+            const waveText = label(g, '', 388, 30, 17, ivory, true, 'right', {layer:status});
+            const forecastPanel=panel(g, 407, 11, 452, 63, undefined, .95, sighting);
+            const extraRow=panel(g,407,74,452,33,undefined,.95,sighting);
             const slots=Object.values(c.enemies).flatMap(species=>{
                 const repeats=Math.max(...c.waves.map(wave=>wave.groups.filter(group=>group.enemy===species.id).length));
                 return Array.from({length:repeats},(_,copy)=>({id:species.id,copy}));
             });
             const portraits=slots.map(slot=>({...slot,image:null as Awaited<ReturnType<typeof arenaArt>>}));
-            const incoming=label(g,w.text('incoming'),419,13,12,amber,true);
+            const incoming=label(g,w.text('incoming'),419,13,12,amber,true,'left',{layer:sighting});
             const previews=Array.from({length:Math.max(...c.waves.map(wave=>wave.groups.length))},()=>({
-                route:label(g,'',0,0,13,amber,true), name:label(g,'',0,0,15,ivory)
+                route:label(g,'',0,0,13,amber,true,'left',{layer:sighting}), name:label(g,'',0,0,15,ivory,false,'left',{layer:sighting})
             }));
             const palette=buildPalette(g,w,c,r,purchase,refit,crown,()=>select(null),()=>cycle(1));
             const forecastLetters=previews.map(view=>view.route);
-            const toolbar = panel(g, 12, 425, 324, 72, undefined, .84);
-            const resetPlate = panel(g, 484, 418, 128, 76, undefined, .84);
-            const hint = label(g, '', 25, 435, 15, muted);
-            const focusButton = action(g,w, w.text('focusPlot'), 411, 456, 122, () => cycle(1));
-            const resetButton = action(g,w, w.text('resetView'), 548, 456, 128, () => Object.assign(r.camera, initialCamera(c)), 'text');
+            const toolbar = panel(g, 12, 425, 324, 72, undefined, .84, advice);
+            const resetPlate = panel(g, 484, 418, 128, 76, undefined, .84, orders);
+            const hint = label(g, '', 25, 435, 15, muted, false, 'left', {layer:advice});
+            const focusButton = action(g,w, w.text('focusPlot'), 411, 456, 122, () => cycle(1), 'secondary', orders);
+            const resetButton = action(g,w, w.text('resetView'), 548, 456, 128, () => Object.assign(r.camera, initialCamera(c)), 'text', orders);
             const speed = action(g,w, w.text('speedRate', { n: r.speed }), 680, 456, 116, () => {
                 r.speed = r.speed % 3 + 1;
                 dirty = true;
-            });
+            }, 'secondary', orders);
             const sendWave = () => {
                 const firstOrder = r.wait === null;
                 callWave(r);
                 if (firstOrder) saveGame();
             };
-            const call = action(g,w, w.text('startWave'), 845, 466, 186, sendWave, 'primary');
-            const defend = action(g,w, w.text('focusPlot'), 845, 466, 186, () => { if (performance.now()-builtAt>350) cycle(1); }, 'secondary');
-            const drawBoss = bossHud(g,w,c,r);
+            const call = action(g,w, w.text('startWave'), 845, 466, 186, sendWave, 'primary', orders);
+            const defend = action(g,w, w.text('focusPlot'), 845, 466, 186, () => { if (performance.now()-builtAt>350) cycle(1); }, 'secondary', orders);
+            const drawBoss = bossHud(g,w,c,r,sighting);
+            const banner = battleBanner(g);
+            // The wave opens on its number and what it brings, in words large enough to read at a glance.
+            const announce = () => banner.tell(w.text('waveOf',{n:r.wave+1,max:c.waves.length}),
+                c.waves[r.wave].groups.map(group=>w.text('groupCount',{name:c.enemies[group.enemy][w.language],n:group.count})).join('  ·  '));
             w.pause.items([{ text: w.text('saveRun'), leave: true, tap: () => { if (saveGame()) {
                         g.sfx.play('save');
                         w.pause.close();
                         void w.scenes.goto('title');
                     } } }]);
+            // The key hint is drawn along the foot in bare white words: it gets a dark band, gone before its ends.
+            const hintBand = g.sprite(p => p.beginLinearGradientFill(-170, 0, 170, 0, [
+                { offset: 0, color: outline, alpha: 0 }, { offset: .24, color: outline, alpha: .78 },
+                { offset: .76, color: outline, alpha: .78 }, { offset: 1, color: outline, alpha: 0 }
+            ]).drawRect(-170, -18, 340, 36).endFill(), corner(g, 'middle', 'bottom'));
+            hintBand.x = 480;
+            hintBand.y = 514;
             if (!r.tutorialBuilt && !r.selected && !cinematic())
-                tutorial = g.hints([{ action: w.text('focusPlot'), key: 'right', pad: 'rb', touch: w.text('hintPlot') }]);
+                tutorial = g.hints([{ action: w.text('focusPlot'), key: 'right', pad: 'r1', touch: w.text('hintPlot') }]);
             function hud() {
                 palette.show();
                 speed.text = w.text('speedRate', { n: r.speed });
@@ -229,6 +249,8 @@ export function registerArena(w: Wing) {
                     view.route.y=view.name.y=baseline(i)-10;
                     view.route.text=group.route;
                     view.name.text=w.text('groupCount',{name:c.enemies[group.enemy][w.language],n:group.count});
+                    // A long name keeps clear of the next column.
+                    fit(view.name,150,true);
                 });
             }
             function drawHUD(dt: number) {
@@ -238,12 +260,14 @@ export function registerArena(w: Wing) {
                 const bossVisible = r.bossPhase > 0;
                 const commands = !cinematic() && !r.selected;
                 for (const piece of [toolbar,resetPlate,hint,resetButton.sprite,speed.sprite]) piece.visible = commands;
+                hintBand.visible = tutorial?.visible === true;
                 focusButton.sprite.visible = commands && r.phase === 'prepare';
                 defend.sprite.visible = commands && r.phase !== 'prepare';
                 shownLife += (r.hp - shownLife) * Math.min(1, dt * 12);
                 shownSand += (r.sand - shownSand) * Math.min(1, dt * 12);
-                life.text = Math.round(shownLife) + ' / ' + c.level.hp;
-                sand.text = String(Math.round(shownSand));
+                lifeHurt = Math.max(0, lifeHurt - dt);
+                life.set([{text:String(Math.round(shownLife)),color:lifeHurt>0?banner.hurt:ivory,size:30},{text:' / '+c.level.hp,color:muted}]);
+                sand.set([{text:String(Math.round(shownSand)),color:amber,size:30}]);
                 drawForecast(bossVisible);
                 drawGates(dt,forecastLetters,!bossVisible && !volleys.shot && r.outcome==='playing',world.frame());
                 incoming.text=r.wait===null?w.text('firstDeployment').split(' · ')[0]:r.phase==='prepare'?w.text('incoming')+'   '+Math.ceil(r.wait)+' s':w.text('incoming');
@@ -297,9 +321,9 @@ export function registerArena(w: Wing) {
                     if(r.selected && g.keys.pressed('up','pad:up'))palette.cycle(-1);
                     if(r.selected && g.keys.pressed('down','pad:down'))palette.cycle(1);
                     input(presentationDt);
-                    if (g.keys.pressed('left', 'pad:lb', 'pad:left'))
+                    if (g.keys.pressed('left', 'pad:l1', 'pad:left'))
                         cycle(-1);
-                    if (g.keys.pressed('right', 'pad:rb', 'pad:right'))
+                    if (g.keys.pressed('right', 'pad:r1', 'pad:right'))
                         cycle(1);
                     if (g.keys.pressed('enter', 'pad:a')) {
                         if (r.selected)
@@ -351,9 +375,13 @@ export function registerArena(w: Wing) {
                     }else advance(r, c, dt, events);
                 }
                 const volley=volleys.shot;
+                struck.read(events);
                 const visible = renderFrame(events,presentationDt,w.autoplay && dt > presentationDt*3,volley?.kind==='chain'?volley.id:undefined);
                 world.draw(visualDt, visible, palette.type(),volley,palette.forecast());
                 volleys.advance(r,Math.min(.095,presentationDt));
+                const clear=!cinematic() && r.outcome==='playing', calm=motion().still;
+                struck.draw(presentationDt,world.frame(),clear,calm);
+                banner.draw(presentationDt,r.outcome==='playing',calm);
                 if (r.bossPhase===0) g.music.intensity=r.phase==='prepare'?.23:.63;
                 let newSupportLink=false;
                 for(const tower of r.towers)if(tower.boost && !buffed.has(tower.plot)){
@@ -372,7 +400,9 @@ export function registerArena(w: Wing) {
                             stopMusic(g,.10);
                         }
                         if (e.kind === 'bossRupture') { showcase=.14; showcaseSpeed=1; }
-                        w.emitEvent('milestone',w.text(arrival?'bossArrives':down?'bossFalls':'bossOpens'),{route:e.route,phase:r.bossPhase});
+                        const told=w.text(arrival?'bossArrives':down?'bossFalls':'bossOpens');
+                        banner.tell(told,'',arrival?banner.hurt:amber,down?1.2:2.2);
+                        w.emitEvent('milestone',told,{route:e.route,phase:r.bossPhase});
                         saveGame();
                     }
                     if(e.kind==='frost'){
@@ -400,9 +430,12 @@ export function registerArena(w: Wing) {
                         w.emitEvent('hit', w.text('damage', { n: e.amount??0 }));
                     }
                     if (e.kind === 'leak') {
+                        lifeHurt = .5;
                         w.emitEvent('miss', w.text('coreBreach'));
                     }
+                    if (e.kind === 'wave' && r.bossPhase === 0) announce();
                     if (e.kind === 'clear') {
+                        if (r.outcome === 'playing') banner.tell('+'+w.text('cost',{n:e.amount??0}),w.text('waveOf',{n:r.wave,max:c.waves.length}),amber,1.5);
                         w.emitEvent('milestone', w.text('waveOf', { n: r.outcome === 'won' ? r.wave + 1 : r.wave, max: c.waves.length }));
                         saveGame();
                     }
@@ -424,8 +457,8 @@ export function registerArena(w: Wing) {
             };
             drawHUD(0);
             for(const portrait of portraits){
-                void arenaArt(g,hudPanel,w.asset('portrait-'+c.enemies[portrait.id].skin)??bundled('portrait-'+c.enemies[portrait.id].skin),429,44,30).then(image=>{
-                    if(!image || hudPanel.isDisposed)return;
+                void arenaArt(g,forecastPanel,w.asset('portrait-'+c.enemies[portrait.id].skin)??bundled('portrait-'+c.enemies[portrait.id].skin),429,44,30).then(image=>{
+                    if(!image || forecastPanel.isDisposed)return;
                     portrait.image=image;
                     image.touchEnabled=false;
                     previewWave=-1;

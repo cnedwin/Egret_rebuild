@@ -484,6 +484,23 @@
         console.warn('3D preview scheduling unavailable. Continuing with live rendering.', error);
       }
     }
+    // The shaders of the game, which the workbench edits while it runs. Hosts with fewer files play without it.
+    let shaderStudio;
+    try {
+      const { installWingShaders } = await import('./runtime/wing-shaders.mjs');
+      shaderStudio = installWingShaders({
+        projectId: params.get('project') || '',
+        rest: () => {
+          const read = {};
+          yieldPreview(read);
+          return () => endWait(read);
+        },
+        post: (type, payload) => {
+          window.parent.postMessage({ source: 'egret-wing-stage', ...(stage ? { stage } : {}), type, ...payload }, '*');
+          window.dispatchEvent(new CustomEvent('wing-stage-event', { detail: { type, ...payload } }));
+        }
+      });
+    } catch {}
     let worldPreview;
     function connectWorldPreview() {
       const runtime = window.__wingController?.runtime;
@@ -931,30 +948,40 @@
         document.documentElement.classList.toggle('watching-replay', Boolean(window.__wingController?.runtime?.replaying));
       }
     });
-    // Under severe rendering pressure the idle preview can consume all available CPU
-    // during a first template write. Measure actual throughput, independently of platform.
-    // Never change the game or editor pause state. Only restart a loop we stopped.
+    // Under severe rendering pressure the preview can consume all available CPU, above all without a graphics card, and
+    // what is waited for comes late: a first template write, or an answer about a shader. Measure actual throughput,
+    // independently of platform. Never change the game or editor pause state. Only restart a loop we stopped.
     let sampleTimer, recoveryTimer, yieldedLoop;
+    // Who waits now: the workbench, and this page for each shader that it reads itself.
+    const waiting = new Set();
     function releasePreview() {
       clearTimeout(sampleTimer);
       clearTimeout(recoveryTimer);
       const loop = yieldedLoop;
-      yieldedLoop = undefined;
+      sampleTimer = yieldedLoop = undefined;
       if (loop?.state === 'idle' && window.__wingController?.runtime.rawGame?.browser?.loop === loop) loop.start();
     }
-    function watchTemplateWrite() {
-      releasePreview();
+    function endWait(who) {
+      if (waiting.delete(who) && waiting.size === 0) releasePreview();
+    }
+    function yieldPreview(who) {
+      waiting.add(who);
+      measurePreview();
+    }
+    function measurePreview() {
       const runtime = window.__wingController?.runtime;
       const loop = runtime?.rawGame?.browser?.loop;
+      if (!waiting.size || sampleTimer || yieldedLoop) return;
       if (!ready || !runtime?.canYieldPreview || loop?.state !== 'running') return;
       const started = performance.now();
       const frames = loop.snapshot().frames;
       sampleTimer = setTimeout(() => {
+        sampleTimer = undefined;
         if (document.hasFocus() || runtime.replaying || loop.state !== 'running' ||
             window.__wingController?.runtime.rawGame?.browser?.loop !== loop) return;
         const elapsed = performance.now() - started;
         const submitted = loop.snapshot().frames - frames;
-        if ((runtime.previewPaused && !submitted) || submitted * 1000 >= elapsed * 15) return;
+        if ((runtime.previewPaused && !submitted) || submitted * 1000 >= elapsed * 45) return;
         loop.stop();
         yieldedLoop = loop;
         // A disconnected parent must never strand the preview.
@@ -1041,6 +1068,9 @@
         return;
       }
 
+      // A shader is changed beside whatever else the stage does: neither the game nor a preview is held for it.
+      if (shaderStudio?.handles(msg.type)) return void (await shaderStudio.handle(msg));
+
       connectWorldPreview();
       if (msg.type === 'editor-cover' || msg.type === 'editor-activity') {
         if (!worldPreview || msg.stage !== stage) return;
@@ -1060,12 +1090,16 @@
       if (msg.type === 'template-write') {
         if (!stage || msg.stage !== stage || window.parent === window || params.has('draft') || params.has('rev')) return;
         if (worldPreview && typeof msg.active === 'boolean') return worldPreview.write(msg.active);
-        if (msg.active === true) watchTemplateWrite();
-        if (msg.active === false) releasePreview();
+        if (msg.active === true) yieldPreview('workbench');
+        if (msg.active === false) endWait('workbench');
         return;
       }
-      // An edit, capture or replay takes priority over background work.
-      releasePreview();
+      // An edit, capture or replay takes priority over background work, and the preview rests again only when it is
+      // still slow after that. The counters, which the shader panel asks for every second, are read as they are.
+      if (msg.type !== 'shader-stats') {
+        releasePreview();
+        measurePreview();
+      }
       const finish = worldPreview?.begin();
       try {
         await applyCommand(ctrl, msg, e.origin);

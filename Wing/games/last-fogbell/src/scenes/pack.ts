@@ -6,7 +6,7 @@ import {strikeReaches} from '../sim/strikes.ts';
 import {weightSource} from '../sim/pendulum.ts';
 import {state,type Input,type Item} from '../state.ts';
 import {content,lootKind} from '../data.ts';
-import {type Game,type Wing,uiLayer,group,plate,line,label,button,pic,cargoPic,grid,clock,kilos,paper,muted,gold,ink,mint} from './paper.ts';
+import {type Game,type Wing,uiLayer,group,plate,line,label,outlined,figures,lit,button,pic,cargoCard,pouch,grid,clock,kilos,paper,muted,gold,ink,mint} from './paper.ts';
 export const packGrid={x:303,y:132,cell:76,pocketX:731};
 const {x:X,y:Y,cell:CELL,pocketX}=packGrid;
 export function notebook(g:Game,w:Wing,command:(input:Input)=>void,onClose:()=>void,onRoute:(id:string)=>void){
@@ -111,10 +111,10 @@ export function notebook(g:Game,w:Wing,command:(input:Input)=>void,onClose:()=>v
       route=chosen.id;
       displayed=chosen;
       plate(g,22,9,842,77,ink,.98,pane);plate(g,22,86,916,444,ink,.98,pane);line(g,22,9,842,pane);
-      label(g,w.text('timetable'),42,25,27,paper,pane,true);
+      label(g,w.text('timetable'),42,22,27,paper,pane,true);
       mapClock=label(g,'',248,25,24,paper,pane);
       mapBell=label(g,'',396,69,21,gold,pane);
-      health=label(g,'',44,55,19,paper,pane);
+      health=label(g,'',44,57,19,paper,pane);
       alert=label(g,'',395,35,19,0xffa58b,pane);
       button(g,w,'close',798,49,124,close,'text',pane);
       void pic(g,art(w,content.map.cardArt),202,182,318,192,pane,'cover');
@@ -145,10 +145,10 @@ export function notebook(g:Game,w:Wing,command:(input:Input)=>void,onClose:()=>v
         weightPin=g.sprite(p=>p.beginFill(gold,.012).drawCircle(0,0,38).endFill().lineStyle(2,gold).drawCircle(0,0,8).drawRect(-3,-3,6,6),chart);
         const marks:Record<string,string>={coal:'coalMark',hoist:'hoistMark',measure:'measureMark',cradle:'cradleMark'};
         for(const wall of content.map.walls){
-          if(marks[wall.kind])label(g,w.text(marks[wall.kind]),sx(wall.x),sz(wall.z)+4,18,paper,chart,true,'center');
+          if(marks[wall.kind])outlined(g,w.text(marks[wall.kind]),sx(wall.x),sz(wall.z)+4,18,paper,chart,'center');
         }
       }
-      for(const e of exits)label(g,String(e.shift),sx(e.x)+8,sz(e.z)-14,17,paper,chart,true);
+      for(const e of exits)outlined(g,String(e.shift),sx(e.x)+9,sz(e.z)-14,e===chosen?24:20,e===chosen?gold:paper,chart);
       if(weightPin && weightSource(state)){
         w.tag(weightPin,{id:'weight-bearing',label:w.text('trackWeight'),role:'button'});
         g.onTap(weightPin,trackWeight);
@@ -206,12 +206,12 @@ export function notebook(g:Game,w:Wing,command:(input:Input)=>void,onClose:()=>v
       if(dropFocused)line(g,377,505,196,pane,gold);
       return;
     }
-    label(g,w.text('bag'),40,63,32,paper,pane,true);
+    label(g,w.text('bag'),40,60,32,paper,pane,true);
     label(g,content.weapon[w.language],155,70,21,mint,pane);
-    label(g,w.text('packLoad',{n:kilos(state.carriedGrams),max:capacity/1000}),535,68,21,mint,pane);
-    label(g,w.text(source?.carrierId?'cradleGoal':source?.kind??'container'),42,103,18,gold,pane);
-    label(g,w.text('bagGrid'),X,103,18,gold,pane);
-    label(g,w.text('insuredPocket'),pocketX,103,18,gold,pane);
+    figures(g,535,75,20,pane).set(lit(w,'packLoad',kilos(state.carriedGrams),state.carriedGrams>capacity*.85?gold:mint,{max:capacity/1000}));
+    label(g,w.text(source?.carrierId?'cradleGoal':source?.kind??'container'),42,104,18,gold,pane);
+    label(g,w.text('bagGrid'),X,99,18,gold,pane);
+    label(g,w.text('insuredPocket'),pocketX,99,18,gold,pane);
     // A candidate never mutates the saved item. Use the exact order of rotation and placement used on confirm.
     const extra=inSource&&it?it.grams:0;
     const pressure=state.carriedGrams+extra;
@@ -220,14 +220,14 @@ export function notebook(g:Game,w:Wing,command:(input:Input)=>void,onClose:()=>v
     preview=fitsBag&&pressure<=capacity?ghost:null;
     const gauge=g.sprite(p=>{
       const span=318;
-      p.beginFill(0x274657).drawRect(535,97,span,6).endFill();
+      p.beginFill(0x274657).drawRect(535,92,span,6).endFill();
       const used=span*Math.min(1,state.carriedGrams/capacity);
       const ahead=span*Math.min(1,pressure/capacity);
-      if(used>0)p.beginFill(mint).drawRect(535,97,used,6).endFill();
-      if(ahead>used)p.beginFill(pressure>capacity?0xff7252:gold).drawRect(535+used,97,ahead-used,6).endFill();
-      if(pressure>capacity)p.beginFill(0xff7252).drawRect(854,95,6,10).endFill();
-      for(let n=1;n<8;n++)p.beginFill(ink).drawRect(535+span*n/8,97,2,6).endFill();
-      if(ahead>used)p.beginFill(paper).drawRect(534+ahead,96,2,8).endFill();
+      if(used>0)p.beginFill(mint).drawRect(535,92,used,6).endFill();
+      if(ahead>used)p.beginFill(pressure>capacity?0xff7252:gold).drawRect(535+used,92,ahead-used,6).endFill();
+      if(pressure>capacity)p.beginFill(0xff7252).drawRect(854,90,6,10).endFill();
+      for(let n=1;n<8;n++)p.beginFill(ink).drawRect(535+span*n/8,92,2,6).endFill();
+      if(ahead>used)p.beginFill(paper).drawRect(534+ahead,91,2,8).endFill();
     },pane);
     gauge.touchEnabled=false;
     const pocketReason=it?pocketDenial(state,it,inSource):undefined;
@@ -238,7 +238,8 @@ export function notebook(g:Game,w:Wing,command:(input:Input)=>void,onClose:()=>v
     if(!available.length)label(g,w.text(source?'emptyCrate':'noCrate'),57,166,18,muted,pane);
     available.slice(page*3,page*3+3).forEach((obj,i)=>{
       const y=132+i*80;slot(name(obj),157,y+38,241,76,()=>choose(obj.id),obj.id===selected);
-      void pic(g,art(w,lootKind(obj.kind).cardArt),58,y+38,32,32,pane!);
+      void pic(g,art(w,lootKind(obj.kind).cardArt),61,y+36,42,42,pane!);
+      outlined(g,w.text('weightKg',{n:kilos(obj.grams)}),268,y+50,16,mint,pane!,'right',3);
     });
     if(available.length>3)button(g,w,'page',155,413,182,()=>{page=(page+1)%Math.ceil(available.length/3);draw();},'text',pane);
     grid(g,X,Y,CELL,pane,cols,rows);
@@ -249,8 +250,9 @@ export function notebook(g:Game,w:Wing,command:(input:Input)=>void,onClose:()=>v
       const fitsHere=fits(state.bag,it,at.col,at.row,at.rotate?it.h:it.w,at.rotate?it.w:it.h,state.fieldGear);
       const why=inSource && state.carriedGrams+it.grams>capacity?w.text('deniedweight'):!fitsHere?w.text('deniedspace'):'';
       const cell=group(g,pane);
-      plate(g,X+c*CELL,Y+r*CELL,CELL,CELL,ink,.01,cell);
-      plate(g,X+c*CELL,Y+r*CELL,CELL-3,CELL-3,positioning&&r===row&&c===col?0x546348:0x21373b,.94,cell);
+      // The tray shows an empty cell. A veil marks where the chosen piece does not fit.
+      plate(g,X+c*CELL,Y+r*CELL,CELL,CELL,ink,why?.42:.01,cell);
+      if(positioning&&r===row&&c===col)plate(g,X+c*CELL,Y+r*CELL,CELL-3,CELL-3,0x9db56f,.55,cell);
       if(preview&&c>=preview.col&&r>=preview.row&&c<preview.col+preview.w&&r<preview.row+preview.h){
         const rail=g.sprite(p=>{
           p.beginFill(0xffb652,.18).drawRect(0,0,CELL-3,CELL-3).endFill();
@@ -262,11 +264,10 @@ export function notebook(g:Game,w:Wing,command:(input:Input)=>void,onClose:()=>v
         },cell);
         rail.x=X+c*CELL;rail.y=Y+r*CELL;rail.touchEnabled=false;
       }
-      if(why)cell.alpha=.48;
       w.tag(cell,{id:'cell-'+c+'-'+r,label:w.text('packCell',{c:c+1,r:r+1}),role:'button'});g.onTap(cell,()=>{if(why)w.ui.toast(why);else placeAt(c,r);});
     }
-    const pocket=plate(g,pocketX,Y,CELL,CELL,0x534934,.9,pane);
-    if(!state.insured)void pic(g,art(w,'hud-secure'),pocketX+CELL/2,Y+CELL/2,30,30,pane);
+    const pocket=pouch(g,pocketX,Y,CELL-3,CELL-3,pane);
+    if(!state.insured)void pic(g,art(w,'hud-secure'),pocketX+CELL/2-1.5,Y+CELL/2-1.5,34,34,pane);
     if(!state.insured && it){
       pocket.alpha=pocketWhy ? .5 : 1;
       g.onTap(pocket,()=>{if(pocketWhy)w.ui.toast(pocketWhy);else moveIntoPocket(it.id);});
@@ -274,9 +275,9 @@ export function notebook(g:Game,w:Wing,command:(input:Input)=>void,onClose:()=>v
     }
     for(const obj of [...state.bag,...(state.insured?[state.insured]:[])]){
       const secured=obj===state.insured,x=secured?pocketX:X+obj.col*CELL,y=secured?Y:Y+obj.row*CELL;
-      const tile=group(g,pane);plate(g,x,y,obj.w*CELL,obj.h*CELL,ink,.01,tile);plate(g,x+2,y+2,obj.w*CELL-6,obj.h*CELL-6,obj.id===selected?0x516457:0x344a46,1,tile);
-      line(g,x+2,y+2,obj.w*CELL-6,tile,obj.id===selected?gold:muted);
-      void cargoPic(g,w,obj,x+obj.w*CELL/2,y+obj.h*CELL/2,Math.min(87,Math.max(obj.w,obj.h)*48,Math.min(obj.w,obj.h)*CELL-8),tile);
+      const tile=group(g,pane);plate(g,x,y,obj.w*CELL,obj.h*CELL,ink,.01,tile);
+      const card=cargoCard(g,w,obj,obj.w*CELL-3,obj.h*CELL-3,obj.id===selected?'chosen':secured?'secured':'packed',tile);
+      card.x=x+(obj.w*CELL-3)/2;card.y=y+(obj.h*CELL-3)/2;
       g.onTap(tile,()=>{if(positioning&&obj.id===selected)placeAt(obj.col,obj.row);else choose(obj.id);});w.tag(tile,{id:obj.id,label:name(obj),role:'button'});
     }
     if(!it){button(g,w,'close',783,474,244,close,'primary',pane);return;}

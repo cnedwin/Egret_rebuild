@@ -3,11 +3,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { RetroRig, type RigCheckpoint } from './RetroRig';
 import { RetroSource, type SourceFile, type SourceCheckpoint } from './RetroSource';
 import { RetroLayout, type LayoutCheckpoint } from './RetroLayout';
+import { RetroShader } from './shader/RetroShader';
+import { t } from './shader/text';
 import { Icon } from './RetroIcon';
 import type { Layout } from './retro-layout';
 import './retro-workspace.css';
 
-const tabs = { layout: 'UI 布局', rig: '骨骼动画', source: '源代码' };
+const tabs = { layout: 'UI 布局', rig: '骨骼动画', source: '源代码', shader: '材质与着色器' };
 type Tab = keyof typeof tabs;
 // The workspace is keyed by the physical project. Keep data only, never a hidden iframe or a running editor.
 type Checkpoints = { rig?: RigCheckpoint; layout?: LayoutCheckpoint; source?: SourceCheckpoint };
@@ -97,7 +99,7 @@ export default function RetroWorkspace(props: Props) {
               }}
             >
               <Icon name={key} size={17} />
-              {tabs[key]}
+              {key === 'shader' ? t('studio') : tabs[key]}
               {tab === key && changed && <i aria-label="尚未保存" />}
             </button>
           ))}
@@ -146,6 +148,15 @@ export default function RetroWorkspace(props: Props) {
           onSaved={onSaved}
           onState={report}
           onContext={setContext}
+        />
+      ) : tab === 'shader' ? (
+        <RetroShader
+          {...common}
+          files={props.files}
+          layout={props.layout}
+          origin={props.origin}
+          slots={props.slots}
+          onAsk={props.onAssist}
         />
       ) : (
         <RetroSource

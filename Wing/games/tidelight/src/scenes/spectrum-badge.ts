@@ -39,9 +39,12 @@ export function spectrumBadge(game: PlayGame, wing: WingContext, layer: Sprite,
       const ink = 0x0b1d28, ivory = 0xfff0c9;
       const fg = filled ? ink : ivory;
       const g = part.tile.graphics.clear();
-      const h = span * .50;
-      g.lineStyle(1.4,ivory).beginFill(filled ? ivory : ink)
-        .drawRoundRect(-h+.65,-h+.65,span-1.3,span-1.3,4).endFill();
+      const h = span * .50, soft = g.smoothing;
+      g.beginFill(ivory).drawRoundRect(-h,-h,span,span,5).endFill();
+      // The dark face lies inside its rim, where a soft edge would not show.
+      g.smoothing = 0;
+      if (!filled) g.beginFill(ink).drawRoundRect(-h+1.35,-h+1.35,span-2.7,span-2.7,2.6).endFill();
+      g.smoothing = soft;
       const pen = part.inscription.graphics.clear();
       const r = span * .24;
       if (mark.bit === 1) pen.beginFill(fg).drawCircle(0,0,r*.86).endFill();

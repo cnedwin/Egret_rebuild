@@ -14,6 +14,8 @@ import { inspectSpecifiers, resolveModule } from './project-modules.mjs';
 import { localDependency, readSource, sourceLocation, sourceEntries } from './project/source-files.mjs';
 import { transform } from 'sucrase';
 import { projectEngineDir } from './engine-versions.mjs';
+import { SHADER_DIR, SHADER_PARAMS_FILE, stageShaderModule } from './shader-check.mjs';
+import { mentionsShaders } from './shader-source.mjs';
 
 const transpileCache = new Map();
 
@@ -470,6 +472,14 @@ function transpileOrReport(sourceText, filePath, projectRootDir) {
 function stageImports(code, filePath, dir, files, revTag) {
   const importer = path.relative(dir, filePath).split(path.sep).join('/');
   const changes = [];
+  if (mentionsShaders(code))
+    code = stageShaderModule({
+      dir,
+      file: importer,
+      code,
+      // An earlier version of the game has the values it was kept with, or none.
+      files: revTag ? { [SHADER_PARAMS_FILE]: '', ...files } : files
+    });
   inspectSpecifiers(code, ({ start, end }, name) => {
     let value;
     if (isEngineSpecifier(name) || name === '@egret/wing/runtime') {
@@ -485,8 +495,11 @@ function stageImports(code, filePath, dir, files, revTag) {
       const url = new URL('http://preview/' + match.suffix);
       if (revTag) url.searchParams.set('rev', revTag);
       else if (!files || !Object.hasOwn(files, match.file)) {
-        const stat = fs.statSync(path.join(dir, match.file), { throwIfNoEntry: false });
-        if (stat) url.searchParams.set('t', String(Math.floor(stat.mtimeMs)));
+        const changed = file => fs.statSync(path.join(dir, file), { throwIfNoEntry: false })?.mtimeMs;
+        // Tuned values of shaders are written into the modules that declare them.
+        const times = [match.file, ...(match.file.startsWith(SHADER_DIR) ? [SHADER_PARAMS_FILE] : [])].map(changed);
+        if (times[0] !== undefined)
+          url.searchParams.set('t', String(Math.floor(Math.max(...times.map(time => time ?? 0)))));
       }
       value = (relative.startsWith('../') ? relative : './' + relative) + url.search + url.hash;
     }

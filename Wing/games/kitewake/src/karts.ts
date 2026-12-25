@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import {defineModel, type ModelBuilder, type Vec3} from './kit/model3d.ts';
-import {paperCuts} from './festival-models.ts';
+import {defineModel, type ModelBuilder, type ModelGrain, type ModelPiece, type Vec3} from './kit/model3d.ts';
+import {paperCuts,silkGrain} from './festival-models.ts';
 
 const kartInk=0x192f3d, kartRed=0xa31a20, kartGold=0xe8963d, kartSilk=0xffdf95;
 const kartJade=0x105458, kartCane=0xc6742e, kartCord=0x59272a;
 const kartVarnish={roughness:.385,metallic:.15};
+/** Bamboo and lacquered planks: their grain runs from bow to stern and rides with the kart. */
+const kartGrain:ModelGrain={surface:'wood',scale:17,strength:.42,bump:.3,along:'z'};
 
 // Stations run from stern to bow, or left to right. Neighbouring sections share
 // corners so the kit can smooth the varnish without rounding over a cut edge.
@@ -129,7 +131,7 @@ export const carModel=defineModel('kart-stave',m=>{
     m.limb([x,.681,-1.27],[x,.857,-.643],.054,kartGold,{sides:6}).name('case-strap');
   }
   kartCab(m,.58,false);
-},{floats:true,shade:.18});
+},{floats:true,shade:.18,grain:kartGrain});
 
 /** The ferry rides in a jade punt. Its ends rise clear of the axle, with
  * copper over the gunwales and a single low lantern under a curled prow. */
@@ -206,7 +208,7 @@ export const ferryModel=defineModel('kart-ferry',m=>{
     m.limb([s*.58,.88,-1.14],[s*.60,.961,-1.211],.076,kartGold,{sides:6}).name('mooring-cleat');
   }
   kartCab(m,.56,true);
-},{floats:true,shade:.18});
+},{floats:true,shade:.18,grain:kartGrain});
 
 /** Rolled brass rims and swept wooden spokes. The tread corners lie on the
  * rolling circle, so a spun wheel never grows past the suspension radius. */
@@ -276,7 +278,7 @@ export const plainModel=defineModel('part-plain',m=>{
   m.prism(.154,.378,kartInk,8).scale(1,1,1.235).turn(0,0,90).at(0,.131,0).name('indigo-clasp');
   m.extrude([[-.112,0],[0,.091],[.112,0],[0,-.091]],.039,kartGold).at(0,.132,-.17).name('woven-seal');
   m.all().ground();
-});
+},{grain:kartGrain});
 
 export const finModel=defineModel('part-fin',m=>{
   kartCrossbar(m,kartInk);
@@ -287,7 +289,7 @@ export const finModel=defineModel('part-fin',m=>{
   const rib=m.limb([.53,.142,.079],[1.066,.86,-.099],.036,kartCane,{sides:6,end:.018}).name('fin-rib');
   m.mirror('x',fin,cut,rib);
   m.all().ground();
-});
+},{grain:kartGrain});
 
 export const braceModel=defineModel('part-brace',m=>{
   kartCrossbar(m,0x28605f);
@@ -299,7 +301,7 @@ export const braceModel=defineModel('part-brace',m=>{
   m.prism(.099,.236,kartRed,8).turn(90,0,0).at(0,.351,0).name('cross-knot');
   m.prism(.053,.043,kartGold,6).turn(90,0,0).at(0,.351,-.126).name('centre-pin');
   m.all().ground();
-});
+},{grain:kartGrain});
 
 /** The cut of the silken apron follows the driver's own woodblock. Its two
  * brows rise over the rear tyres before dipping back to meet the kite case. */
@@ -356,6 +358,8 @@ function kartFold(m:ModelBuilder,id:string,pilot:boolean){
   const sin=Math.sin(angle*Math.PI/180),cos=Math.cos(angle*Math.PI/180);
   const hub=root+height*.42;
   const [ox,oy]=cut.outline.reduce((far,p)=>p[0]>far[0]?p:far);
+  // The tails of the kite: in the game a moving band takes their place at the same knot (src/streamers.ts).
+  const tails:{name:string;knot:ModelPiece;ribbon:ModelPiece[]}[]=[];
   m.prism(.119,.374,kartCord,8).scale(1,1,.84).turn(0,0,90).at(0,.111,0).name('folding-hinge');
   m.limb([0,.094,0],[0,root+height*cut.outline[cut.outline.length-1]![1]+.025,0],.046,kartGold,
     {end:.024,sides:6}).name('bamboo-spine');
@@ -382,28 +386,31 @@ function kartFold(m:ModelBuilder,id:string,pilot:boolean){
       m.limb([0,hub,face*.034],[side*x,y,z+face*.034],.031,kartGold,{sides:5,end:.015}).name('folding-rib');
     }
     const knotX=x*.77,knotY=hub+(y-hub)*.77,knotZ=z*.77;
-    m.limb([side*knotX,knotY-.042,knotZ],[side*knotX,knotY+.042,knotZ],.052,cut.ink,{sides:6}).name('tail-knot');
+    const knot=m.limb([side*knotX,knotY-.042,knotZ],[side*knotX,knotY+.042,knotZ],.052,cut.ink,{sides:6}).name('tail-knot');
     const lift=Math.max(knotY+.134,.763);
-    kartShell(m,'rising-ribbon',cut.silk,[
+    const rising=kartShell(m,'rising-ribbon',cut.silk,[
       [-.545,.067,lift-.108,lift-.048,side*(knotX+.157)],
       [-.445,.08,knotY+.026,knotY+.089,side*(knotX+.122)],
       [-.34,.071,knotY-.039,knotY+.018,side*(knotX+.082)],
       [knotZ,.041,knotY-.031,knotY+.02,side*knotX]
     ],false,6);
-    kartShell(m,'dyed-ribbon-tip',cut.paper,[
+    const tip=kartShell(m,'dyed-ribbon-tip',cut.paper,[
       [-.788,.012,lift+.082,lift+.103,side*(knotX+.222)],
       [-.671,.075,lift+.014,lift+.068,side*(knotX+.128)],
       [-.607,.074,lift-.065,lift-.002,side*(knotX+.146)],
       [-.527,.072,lift-.122,lift-.048,side*(knotX+.155)]
     ],false,6);
+    tails.push({name:side<0?'tail-left':'tail-right',knot,ribbon:[rising,tip]});
   }
   m.prism(.067,.127,kartCord,8).turn(90,0,0).at(0,hub,0).name('hinge-pin');
   m.prism(.043,.148,kartSilk,8).turn(90,0,0).at(0,hub,0).name('ivory-button');
   m.all().ground();
+  for(const {name,knot,ribbon} of tails)
+    for(const part of ribbon.flatMap(piece=>piece.partsOf()))part.swivel={name,at:knot.middle};
 }
 
 export const foldedModel=defineModel('kite-folded',m=>kartFold(m,'sui',false));
 
 export function foldedSail(id:string,pilot:boolean){
-  return defineModel('kite-folded-'+id+(pilot?'-pilot':''),m=>kartFold(m,id,pilot));
+  return defineModel('kite-folded-'+id+(pilot?'-pilot':''),m=>kartFold(m,id,pilot),{grain:silkGrain});
 }

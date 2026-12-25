@@ -11,6 +11,8 @@ const project = realpathSync(fileURLToPath(new URL('./stage', import.meta.url)))
 const publicDir = realpathSync(fileURLToPath(new URL('../../Wing/public', import.meta.url)));
 const assets = new Map([
   ['stage.html', 'text/html; charset=utf-8'],
+  // The stage page asks for this on every start, before it knows whether the game has shaders of its own.
+  ['runtime/wing-shaders.mjs', 'text/javascript; charset=utf-8'],
   ['brand/svg/egret7-favicon.svg', 'image/svg+xml'],
   ['brand/svg/egret7-horizontal-zh-reverse.svg', 'image/svg+xml']
 ]);

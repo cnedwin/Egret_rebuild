@@ -1,6 +1,6 @@
 import type { PlayGame, Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
-import { cream, gold, ink, wine } from './chrome.ts';
+import { gold, wine } from './chrome.ts';
 
 /** The printed socket remains visible while the independent artwork lands on it. */
 export function sealRow(game: PlayGame, w: WingContext, layer: Sprite, x: number, y: number,
@@ -38,19 +38,4 @@ export function sealRow(game: PlayGame, w: WingContext, layer: Sprite, x: number
       game.sfx.play('star', { pitch: [1, 1.125, 1.25][i] });
     });
   });
-}
-
-/** Each socket corresponds to a stable wick ID; finding the third one first lights only the third hole. */
-export function wickSockets(game: PlayGame, layer: Sprite, x: number, y: number, flags: boolean[], dark = false) {
-  game.sprite(g => {
-    flags.forEach((filled, i) => {
-      const cx = x + (i - (flags.length - 1) / 2) * 15;
-      g.lineStyle(1.5, dark ? cream : ink, .85);
-      if (filled) g.beginFill(dark ? gold : wine);
-      g.drawCircle(cx, y, 4.6);
-      if (filled) {
-        g.endFill().lineStyle(1, dark ? wine : cream, 1).moveTo(cx - 1, y + 1).lineTo(cx + 1, y - 2);
-      }
-    });
-  }, layer);
 }

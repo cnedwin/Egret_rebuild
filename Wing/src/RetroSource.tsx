@@ -2,7 +2,7 @@
 import { useVersionWriter } from './workbench/git-editor';
 import { workbenchFetch as fetch } from './workbench/request';
 import { workFetch } from './WorkProgress';
-import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { useMembers } from './RetroMembers';
 import { RetroPreview } from './RetroPreview';
 import type { Layout } from './retro-layout';
@@ -27,35 +27,9 @@ import {
   type Position,
   type SourceFile
 } from './retro-documents';
+import { CodeBuffer, indentKey, typeInto } from './CodeBuffer';
 import './retro-source.css';
 export type { SourceFile } from './retro-documents';
-
-// The transparent textarea preserves native input, IME and undo. Never interpret game source as HTML.
-function highlight(code: string) {
-  if (code.length > 300000) return code;
-  const tokens =
-    /(\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\x60(?:\\.|[^\x60\\])*\x60|\b(?:import|from|export|as|const|let|var|function|type|new|class|extends|interface|return|if|else|for|of|in|while|switch|case|break|continue|async|await|try|catch|void|true|false|null|undefined|string|number|boolean|this)\b|\b\d+(?:\.\d+)?\b)/g;
-  return code.split(tokens).map((s, i) =>
-    i % 2 === 0 ? (
-      s
-    ) : (
-      <span
-        key={i}
-        className={
-          s.startsWith('/')
-            ? 'tok-comment'
-            : /^['"\x60]/.test(s)
-              ? 'tok-string'
-              : /^\d/.test(s)
-                ? 'tok-number'
-                : 'tok-word'
-        }
-      >
-        {s}
-      </span>
-    )
-  );
-}
 
 export type SourceCheckpoint = {
   file: SourceFile;
@@ -222,7 +196,6 @@ function TypeScriptEditor({
       const line = el.value.slice(0, start).split('\n').length;
       el.scrollTop = scroll ?? Math.max(0, (line - 5) * 22);
       el.scrollLeft = 0;
-      sync();
     });
   }
   function changeFile(path: string, area?: Position) {
@@ -377,17 +350,11 @@ function TypeScriptEditor({
       el.removeEventListener('select', remember);
     };
   }, []);
-  const mirror = useRef<HTMLPreElement>(null);
-  const gutter = useRef<HTMLDivElement>(null);
   const searchBox = useRef<HTMLInputElement>(null);
-  const lines = code.split('\n').length;
   const before = code.slice(0, range[0]);
   const row = before.split('\n').length;
   const column = range[0] - before.lastIndexOf('\n');
   const fragment = code.slice(range[0], range[1]);
-  const sourceRows = useMemo(() => code.split('\n'), [code]);
-  const rendered = useMemo(() => highlight(code), [code]);
-  const numbers = useMemo(() => Array.from({ length: lines }, (_, i) => i + 1), [lines]);
   useLayoutEffect(() => {
     onState(dirty, busy);
   }, [dirty, busy, onState]);
@@ -395,16 +362,6 @@ function TypeScriptEditor({
     onContext(file ? '源码 ' + file.path + '，第 ' + row + ' 行，第 ' + column + ' 列' : '');
   }, [file, row, column, onContext]);
 
-  function sync() {
-    const el = ref.current;
-    if (!el) return;
-    if (gutter.current) gutter.current.scrollTop = el.scrollTop;
-    if (mirror.current) {
-      mirror.current.scrollTop = el.scrollTop;
-      mirror.current.scrollLeft = el.scrollLeft;
-    }
-  }
-  useLayoutEffect(sync, [code]);
   async function formatCode() {
     const [{ formatWithCursor }, ts, estree] = await Promise.all([
       import('prettier/standalone'),
@@ -544,45 +501,11 @@ function TypeScriptEditor({
     scrollToLine(at);
   }
   function replace(text: string, start = range[0], end = range[1]) {
-    const el = ref.current!;
-    el.focus();
-    el.setSelectionRange(start, end);
-    // insertText keeps this operation in the browser's native undo history.
-    if (!document.execCommand(text ? 'insertText' : 'delete', false, text)) {
-      el.setRangeText(text, start, end, 'end');
-      edit(el.value);
-    }
+    typeInto(ref.current!, text, start, end, edit);
   }
   function indent(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (busy || e.nativeEvent.isComposing || e.keyCode === 229 || hints.handle(e)) return;
-    if (e.ctrlKey || e.altKey || e.metaKey || (e.key !== 'Enter' && e.key !== 'Tab')) return;
-    const el = e.currentTarget;
-    const start = el.selectionStart,
-      end = el.selectionEnd;
-    const line = start === 0 ? 0 : code.lastIndexOf('\n', start - 1) + 1;
-    if (e.key === 'Enter') {
-      const prefix = code.slice(line, start);
-      const base = /^[ \t]*/.exec(prefix)?.[0] ?? '';
-      const open = prefix.trimEnd().slice(-1);
-      const pair = ['{', '[', '('].indexOf(open);
-      if (!base && pair < 0) return;
-      e.preventDefault();
-      const next = '\n' + base + (pair >= 0 ? '  ' : '');
-      const split = pair >= 0 && code[end] === '}])'[pair];
-      replace(next + (split ? '\n' + base : ''), start, end);
-      if (split) el.setSelectionRange(start + next.length, start + next.length);
-      return;
-    }
-    if (start === end && e.shiftKey) return; // Preserve keyboard focus navigation.
-    e.preventDefault();
-    if (!e.shiftKey && !code.slice(start, end).includes('\n')) return replace('  ', start, end);
-    const last = code.indexOf('\n', end - 1);
-    const stop = last < 0 ? code.length : last;
-    const block = code.slice(line, stop);
-    const shifted = e.shiftKey ? block.replace(/^(?: {1,2}|\t)/gm, '') : block.replace(/^/gm, '  ');
-    if (shifted === block) return;
-    replace(shifted, line, stop);
-    el.setSelectionRange(line, line + shifted.length);
+    indentKey(e, code, replace);
   }
   if (!file)
     return (
@@ -906,65 +829,35 @@ function TypeScriptEditor({
             </button>
           </div>
         )}
-        <div className="rs-buffer">
-          <div ref={gutter} className="rs-lines" aria-label="行号与临时断点">
-            {numbers.map(n => (
-              <button
-                type="button"
-                key={n}
-                tabIndex={-1}
-                className={
-                  (activeIssues.some(d => d.line === n - 1) ? 'rs-line-bad ' : '') +
-                  (breaks[current]?.includes(n) ? 'rs-stop' : '')
-                }
-                title={'第 ' + n + ' 行 · 在独立语句前设置临时断点，需打开浏览器开发者工具'}
-                aria-pressed={!!breaks[current]?.includes(n)}
-                onClick={() => {
-                  const list = breaks[current] ?? [];
-                  setBreaks({ ...breaks, [current]: list.includes(n) ? list.filter(m => m !== n) : [...list, n] });
-                }}
-              >
-                {n}
-              </button>
-            ))}
-          </div>
-          <pre ref={mirror} aria-hidden="true">
-            {activeIssues.slice(0, 120).map((d, i) => (
-              <span key={'error' + i} className="rs-wave" aria-hidden="true" style={{ top: 13 + d.line * 22 }}>
-                {sourceRows[d.line]?.slice(0, d.character)}
-                <i>
-                  {sourceRows[d.line]?.slice(d.character, d.endLine === d.line ? d.endCharacter : undefined) || ' '}
-                </i>
-              </span>
-            ))}
-            {rendered}
-            {'\n'}
-          </pre>
-          <textarea
-            ref={ref}
-            data-path={file.path}
-            aria-label="编辑源代码"
-            aria-describedby="retro-typing-guide"
-            data-testid="retro-source-editor"
-            value={code}
-            readOnly={busy}
-            autoCorrect="off"
-            autoCapitalize="off"
-            spellCheck={false}
-            wrap="off"
-            onScroll={sync}
-            onBlur={hints.close}
-            onPointerDown={hints.close}
-            onSelect={e => select([e.currentTarget.selectionStart, e.currentTarget.selectionEnd])}
-            onChange={e => {
-              edit(e.target.value);
-              fail('');
-              if (!(e.nativeEvent as InputEvent).isComposing) hints.suggest();
-            }}
-            onKeyDown={indent}
-          />
+        <CodeBuffer
+          area={ref}
+          path={file.path}
+          code={code}
+          marks={activeIssues}
+          readOnly={busy}
+          label="编辑源代码"
+          linesLabel="行号与临时断点"
+          testId="retro-source-editor"
+          describedBy="retro-typing-guide"
+          stops={{
+            lines: breaks[current] ?? [],
+            title: n => '第 ' + n + ' 行 · 在独立语句前设置临时断点，需打开浏览器开发者工具',
+            toggle: n => {
+              const list = breaks[current] ?? [];
+              setBreaks({ ...breaks, [current]: list.includes(n) ? list.filter(m => m !== n) : [...list, n] });
+            }
+          }}
+          onLeave={hints.close}
+          onSelect={select}
+          onEdit={(text, composing) => {
+            edit(text);
+            fail('');
+            if (!composing) hints.suggest();
+          }}
+          onKeyDown={indent}
+        >
           {hints.popup}
-        </div>
+        </CodeBuffer>
         {error && (
           <div className="rw-error" role="alert">
             {error}

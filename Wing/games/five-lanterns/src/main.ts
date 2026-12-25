@@ -8,7 +8,10 @@ import { displayedBook, registerScreens } from './scenes/screens.ts';
 import { arenaLightCue, registerBattle, showArrival, refreshArenaControls } from './scenes/battle.ts';
 import { prepareSounds, speak, startScore, tickSound } from './sound.ts';
 import { H, W, journeySlot } from './stage.ts';
-import { confirmingJourney, fitMenuViews, lanternTheme } from './scenes/interface.ts';
+import { confirmingJourney, fitMenuViews, lanternTheme, menuOpen } from './scenes/interface.ts';
+import { standOn } from './scenes/stand.ts';
+import { arrangeScene, openStand } from './scenes/arrange.ts';
+import { closeWindow, softenBehind } from './scenes/depth.ts';
 
 let configured = false;
 let lastArrival = '';
@@ -17,13 +20,11 @@ let arrangeShell = false;
 // Wing attaches its standard buttons after scene setup. Place the front's two
 // utilities in the footer; the playable title already owns Continue in its footer.
 function fitShell(game: PlayGame, wing: WingContext) {
-  const title=wing.scenes.current==='title';
+  if(wing.scenes.current!=='title') return;
   const buttons:PlayButton[]=[];
   for(let i=0;i<game.ui.numChildren;i++) {
     const button=game.ui.getChildAt(i) as PlayButton;
-    if(!button.label) continue;
-    if(title && button.y===30) buttons.push(button);
-    else if(!title && button.x===418 && button.y===32) button.scaleX=button.scaleY=56/48;
+    if(button.label && button.y===30) buttons.push(button);
   }
   if(!buttons.length) return;
   // Use the same public menu callbacks and labels in compact footer controls.
@@ -31,9 +32,36 @@ function fitShell(game: PlayGame, wing: WingContext) {
   refreshArenaControls();
 }
 
+const pauseAt = { x: 418, y: 32 };
+let pauseButton: PlayButton | undefined;
+
+// Found once a scene: from then on it is a node to move, wherever the last arrangement left it.
+function findPause(game: PlayGame) {
+  for(let i=0;i<game.ui.numChildren;i++) {
+    const button=game.ui.getChildAt(i) as PlayButton;
+    if(button.label && button.x===pauseAt.x && button.y===pauseAt.y) return button;
+  }
+}
+
+// A phone on its side turns the print a quarter and keeps it whole. Beside a mouse the window is filled as it is,
+// with the stage's own scenery on both sides of the column.
+const held = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+
 await wingPlay({
-  width: W, height: H, fit: 'contain', background: lanternTheme.palette.surface, pauseButton: { x: 418, y: 32 },
+  width: W, height: H, fit: 'expand', wholeWindow: true, orientation: held ? 'portrait' : 'any',
+  // Beside a mouse the picture is drawn at the screen's own pixels, however large the window is.
+  pixelRatio: held ? 2 : 'screen',
+  background: lanternTheme.palette.surface, pauseButton: pauseAt,
+  arrange(game) {
+    const stand=standOn(game.screen,game.safe);
+    if(!pauseButton || pauseButton.isDisposed) pauseButton=findPause(game);
+    // Small enough for the status bar, with the reach of a fingertip.
+    if(pauseButton) Object.assign(pauseButton,{x:424,y:stand.top+20,scaleX:.75,scaleY:.75,
+      hitArea:{x:-38,y:-38,width:76,height:76}});
+    arrangeScene(stand);
+  },
   async setup(game, wing) {
+    openStand(standOn(game.screen,game.safe));
     loadData(wing);
     if (!configured) {
       wing.progress.configure({version: 4, migrations: {1: migrateSave, 2: migrateSave, 3: migrateSave}});
@@ -63,7 +91,7 @@ await wingPlay({
         if (event.key !== 'Escape' || event.isComposing || confirmingJourney()) return;
         if (event.repeat) {event.stopImmediatePropagation();return;}
         if (wing.pause.paused) wing.pause.close();
-        else if (wing.scenes.current==='title' || game.paused || game.asking || !wing.pause.enabled || !wing.pause.open()) return;
+        else if (!closeWindow() && (wing.scenes.current==='title' || game.paused || game.asking || !wing.pause.enabled || !wing.pause.open())) return;
         event.preventDefault();
         event.stopImmediatePropagation();
       };
@@ -86,6 +114,8 @@ await wingPlay({
   },
   update(dt, game, wing) {
     if(arrangeShell) {fitShell(game,wing); arrangeShell=false;}
+    // A menu holds the game still. The first step after it has the scene sharp again.
+    softenBehind('menu',menuOpen());
     tickSound();
     wing.scenes.step(dt, game);
     autoplay(dt, game, wing);

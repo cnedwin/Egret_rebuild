@@ -18,6 +18,7 @@ import {
   readSource
 } from './project/source-files.mjs';
 import { checkTypeScriptEdit, RetroError } from './retro-project.mjs';
+import { renameShaderFiles, SHADER_PARAMS_FILE } from './shader-check.mjs';
 import {
   bundleModularTsProject,
   ENGINE_DECLARATIONS,
@@ -262,7 +263,7 @@ export function planSources(project, body) {
   }
   checkImports(dir, files);
   const bases = Object.fromEntries([...edits, ...renames].map(item => [item.filePath, item.baseContent]));
-  return { files, added, bases };
+  return { files, added, bases, moves: new Map(renames.map(move => [move.filePath, move.to])) };
 }
 
 /** Preview overlays stay in memory. An editor with an explicit ID never loses
@@ -355,7 +356,7 @@ function candidateCode(dir, sources, files) {
   }
 }
 
-export function commitSources(target, { files, added, bases = {} }, workspace, memory, bundleFor) {
+export function commitSources(target, { files, added, bases = {}, moves }, workspace, memory, bundleFor) {
   const { dir, id } = target;
   const key = target.autoForked ? target.forkedProject.projectKey : projectKey(target);
   const names = Object.keys(files);
@@ -381,7 +382,15 @@ export function commitSources(target, { files, added, bases = {} }, workspace, m
     const metaBytes = projectBytes(dir, 'wing.project.json');
     const meta = JSON.parse(metaBytes);
     const revision = memory.nextRevision(id, meta.revision);
-    const sources = collectModularSrcFiles(dir, files);
+    // What objects wear and the values of shaders name a shader by its file.
+    const named = Object.create(null);
+    for (const name of moves?.size ? [SHADER_PARAMS_FILE, 'layout.json'] : []) {
+      const before = projectBytes(dir, name),
+        after = before && renameShaderFiles(name, before.toString('utf8'), moves);
+      if (after) [entries[name], named[name]] = [{ before, after }, after];
+    }
+    const { [SHADER_PARAMS_FILE]: values } = named;
+    const sources = collectModularSrcFiles(dir, values ? { ...files, [SHADER_PARAMS_FILE]: values } : files);
     for (const name of names) {
       const before = projectBytes(dir, name);
       if (added?.has(name) && before !== null) conflict(name);

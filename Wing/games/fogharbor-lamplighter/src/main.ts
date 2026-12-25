@@ -11,6 +11,7 @@ import { harborTheme, warmHarbor } from './scenes/paper.ts';
 import { fitShellViews } from './scenes/shellViews.ts';
 import { registerScreens } from './scenes/screens.ts';
 import { registerField } from './scenes/field.ts';
+import { loadLampShaders } from './scenes/lampShaders.ts';
 
 let sizePauseButton=false;
 let pauseControl:import('@egret/2d').PlayButton | undefined;
@@ -19,13 +20,21 @@ let loaded = false;
 let cachedCatalog: Awaited<ReturnType<typeof projectCatalog>> | null = null;
 let currentWing: WingContext;
 let sceneLanguage: 'zh' | 'en';
+/** The pause button stays in the corner of what the phone leaves free. */
+function keepPauseInCorner({safe}: import('@egret/2d').PlayGame): void {
+  if (!pauseControl || pauseControl.isDisposed) return;
+  pauseControl.x = safe.x + safe.width - 48;
+  pauseControl.y = safe.y + 43;
+}
 function suspend(): void {
   resetStick();
   if (currentWing && ['field', 'draft'].includes(currentWing.scenes.current ?? '')) saveGame(currentWing);
 }
 
 await wingPlay({
-  width: W, height: H, background: 0x101e24, uiScale: {min:1}, pauseButton: {x:912,y:43},
+  // A window of another shape shows more of the harbor instead of dark bars. Every view keeps to `game.safe`.
+  width: W, height: H, fit: 'expand', orientation: 'landscape', wholeWindow: true,
+  background: 0x061723, uiScale: {min:1}, pauseButton: {x:912,y:43},
   async setup(game, wing) {
     sizePauseButton=true;pauseControl=undefined;coveredPhase=false;
     currentWing = wing;
@@ -82,6 +91,8 @@ await wingPlay({
     registerScreens(wing);
     registerField(wing);
     await wing.scenes.start('title', game);
+    // They are compiled while the title stands, and the first voyage finds them ready.
+    void loadLampShaders(game);
   },
   update(seconds, game, wing) {
     if(sizePauseButton){
@@ -91,8 +102,10 @@ await wingPlay({
         if(node.x===912 && node.y===43 && node.label){
           pauseControl=node;
           node.scaleX=node.scaleY=76/48;
-          node.graphics.clear().lineStyle(1,0xf9bd61,.75).beginFill(0x071c29,.95)
-            .drawCircle(0,0,21).endFill().lineStyle().beginFill(0xffdb8b)
+          keepPauseInCorner(game);
+          game.browser.scope.use({dispose:game.browser.onScreenChange(()=>keepPauseInCorner(game))});
+          node.graphics.clear().lineStyle(1.2,0xf9bd61,.9).beginRadialGradientFill(0,-6,30,[{offset:0,color:0x17465a,alpha:.96},
+            {offset:1,color:0x071c29,alpha:.94}]).drawCircle(0,0,20).endFill().lineStyle().beginFill(0xffdb8b)
             .drawRoundRect(-6,-7,4,14,1).drawRoundRect(2,-7,4,14,1).endFill();
           node.label.visible=false;
           node.hitArea={x:-24,y:-24,width:48,height:48};

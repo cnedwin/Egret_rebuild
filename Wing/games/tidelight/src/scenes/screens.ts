@@ -5,6 +5,8 @@ import { createDesk, saveGame } from './desk.ts';
 import type { DeskControls } from './desk.ts';
 import { fileOnDesk, registerFolio } from './folio.ts';
 import { holdFrame, holdMounted, prepareFrame, sceneRoots } from './presentation.ts';
+import { pageButton } from './chrome.ts';
+import { finePen } from './pen.ts';
 
 export let desk: DeskControls | undefined;
 let navigating = false;
@@ -50,10 +52,13 @@ export function registerScreens(game:PlayGame,wing: WingContext,firstMount:boole
     initialize(state.levels,w.progress.load('auto') ?? w.progress.load('preview'));
     go(w,state.won?'result':'level');
   }
-  async function startDesk(game: PlayGame,w:WingContext,front:boolean) {
+  async function startDesk(plain: PlayGame,w:WingContext,front:boolean) {
+    const game=finePen(plain);
     const before=w.autoplay && !front ? new Set(sceneRoots(game)) : null;
     let mounted:DisplayObject[]=[];
     let prepared:DeskControls;
+    // The editor, a restart and another language end the screen without go(). What asks something over the desk ends with it.
+    w.scenes.scope?.use({dispose:()=>prepared?.dispose()});
     function leave(s:string) {
       const next=state.levels[state.current+1];
       if(w.autoplay && !front && s==='result' && next?.chapter===currentLevel().chapter) {
@@ -91,8 +96,8 @@ export function registerScreens(game:PlayGame,wing: WingContext,firstMount:boole
       if(native.length<2) return;
       const [settings,credits]=native.slice(-2).map(node=>node.label.text);
       for(const node of native) game.remove(node);
-      w.ui.button(settings,{x:140,y:768,width:154,role:'text'},()=>w.settings.open());
-      w.ui.button(credits,{x:310,y:768,width:154,role:'text'},()=>w.credits());
+      pageButton(w,settings,{x:140,y:768,width:154,role:'text',layer:prepared.deck},()=>w.settings.open());
+      pageButton(w,credits,{x:310,y:768,width:154,role:'text',layer:prepared.deck},()=>w.credits());
     });
     desk=prepared;
     if(before) mounted=sceneRoots(game).filter(node=>!before.has(node));

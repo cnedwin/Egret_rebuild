@@ -23,7 +23,7 @@ The brief in `wing.project.json` asks for five things, and the demo must show th
 | --- | --- |
 | The battlefield | `makeWorld` in `src/world.ts` builds the island (slot `island-` + the level's `landscape`, model `island` in `src/models.ts`), the crystal, the sites, the gates, the shore lamps (slot `beacon`) and the roads; `src/sky.ts` lays the `cloud-sea` picture under it. `cameraFrame` in `src/camera.ts` orbits the level's `lens` centre; drags, pinches, the wheel and keys reach it through `controls` in `src/interface.ts` |
 | Lightning, rules | `lockChain` in `src/weapons.ts` adds, from the first target, the nearest visible enemy within `jumpRange` not yet in the chain, until `links` targets. `discharge` hits them in order, `hopDelay` apart, for `damage` × `retention` to the power of the hop, ignoring armour. Damage after the first hop is counted in `secondaryShockDamage` |
-| Lightning, drawing | `src/weaponView.ts` draws each hop as five bends (each offset up to the smaller of 0.30 and 0.13 × the hop's length) in an outer and a core strip, with a burst where it lands. `combatFrames` in `src/combatFrames.ts` shows hops at least 0.085 s apart, so that a fast-forwarded frame still shows every contact in order. The `link` sound rises by 0.18 in pitch at each hop, and a chain that jumps from one road to another sends a `milestone` |
+| Lightning, drawing | `src/weaponView.ts` draws each hop as five bends (each offset up to the smaller of 0.30 and 0.13 × the hop's length) in a white core and a violet light round it that fades to both sides (`ribbon` in `src/softLight.ts`), with a flash at each end and a burst where it lands. `combatFrames` in `src/combatFrames.ts` shows hops at least 0.085 s apart, so that a fast-forwarded frame still shows every contact in order. The `link` sound rises by 0.18 in pitch at each hop, and a chain that jumps from one road to another sends a `milestone` |
 | Shells, rules | `fireTowers` aims a mortar at where its target will be after `flight` (0.72 s), slows included, and never at an airborne enemy. On landing (`impact`), every visible ground enemy within `splash` takes the damage |
 | Shells, drawing | `shellPosition(shell, age, height)`: 2.12 high at the muzzle and 0.18 at the end, plus 4 × height × u × (1 − u) on the way. The slider `shellArc` (2.8) sets that height for the picture only. A ball with a seven-piece tail over the last `shellTrail` (0.22 s), and twelve marks round the landing circle that brighten as the shell comes down |
 | The whale arrives | Each island's last wave ends with a `boss` group marked `afterEscorts`, which spawns once the other groups have all spawned and none of their enemies remain. `bossArrival`, `bossPhase` 1: the battle stops, the music turns `tense`, the `boss` sound plays, and `arrivalCamera` carries the eye on a ring round the island, from the player's view to the whale's entrance and back, over `bossSweep` (2.4 s of display time). *Return to battle*, Enter, Space, A, B or a drag skips it |
@@ -312,7 +312,7 @@ The shortened first islands of the early milestones are checked too: 3 waves in 
 | Pause | `pauseButton` in `wingPlay3d`, Esc and Start; *Save and leave* through `wing.pause.items` |
 | Saves | `wing.progress.configure` at version 9 with migrations; battles resume exactly; the `deny` sound and a message when a save fails |
 | Interface | `interfaceTheme` through `wing.ui.theme`, one primary per screen, cards that say what is missing, named sites, towers, entrances, cards, crowns, crystal and whale (`wing.tag`) |
-| Phone | landscape 960×540, one-finger orbit, two-finger zoom, 44-pixel touch targets |
+| Phone | landscape, filling screens from 16:9 to 20:9 with the controls at the edges of the safe area (`src/edges.ts`); one-finger orbit, two-finger zoom, 44-pixel touch targets |
 | New player | the first wave waits for the first tower; a key hint shows how to choose a site; on the title a label names a site to tap |
 | Music and sounds | Three loops, five legacy overrides and 30 effects |
 | Calm | `calm` or `game.reducedMotion`: straight lightning, no shell tail, no slow motion, lamps lit at once, fixed wide shots |
@@ -331,7 +331,7 @@ The shortened first islands of the early milestones are checked too: 3 waves in 
 
 | API | For | Where |
 | --- | --- | --- |
-| `wingPlay3d` (`@egret/wing/runtime`) | stage, background, pause button, `setup`, `update` | `main.ts` |
+| `wingPlay3d` (`@egret/wing/runtime`) | stage, background, pause button, `fit`, `pixelRatio`, `arrange`, `setup`, `update` | `main.ts`, `edges.ts` |
 | `wing.scenes` | seven screens, `front` on the title | `scenes/*` |
 | `wing.table`, `wing.tune` | tables and sliders, the sliders also read live | `data.ts`, `interface.ts`, `world.ts`, `weaponView.ts`, `scenes/arena.ts` |
 | `wing.text`, `wing.language` | two languages | everywhere |
@@ -341,10 +341,23 @@ The shortened first islands of the early milestones are checked too: 3 waves in 
 | `wing.slot3d`, `wing.asset`, `wing.act`, `wing.tag` | replaceable models and pictures, clips, named things | `world.ts`, `whaleView.ts`, `specialistView.ts`, `buildPalette.ts`, `crownPalette.ts`, scenes |
 | `wing.commercial.track`, `wing.emitEvent`, `wing.state`, `wing.autoplay` | analytics, events, per-frame values, the demo | `data.ts`, `scenes/arena.ts`, `main.ts`, `autoplay.ts` |
 | `createGestures` (`@egret/engine/input`), `game.pointer`, `game.keys`, `game.hints`, `game.confirm`, `game.button` | tap, drag and pinch; wheel; keys; key hints; confirmation | `interface.ts`, `scenes/arena.ts`, `scenes/screens.ts` |
-| `Object3D`, `Mesh3D`, `InstancedMesh3D`, `createGeometry3D`, `createStandardMaterial3D`, `createUnlitMaterial3D`, `loadTexture3D` (`@egret/3d`) | the kit's meshes, instanced scenery and effects, the cloud sea | `kit/model3d.ts`, `modelEffects.ts`, `weaponView.ts`, `whaleView.ts`, `sky.ts` |
+| `Object3D`, `Mesh3D`, `InstancedMesh3D`, `createGeometry3D`, `createStandardMaterial3D`, `createSurfaceMaterial3D`, `createUnlitMaterial3D`, `Texture3D`, `loadTexture3D` (`@egret/3d`) | the kit's meshes with their stone, wood and bark, instanced scenery and effects, soft light, the cloud sea | `kit/model3d.ts`, `softLight.ts`, `modelEffects.ts`, `weaponView.ts`, `whaleView.ts`, `sky.ts` |
 | `game.look`, `game.sun`, `game.lamp`, `game.camera` | light, shadows, lamps, the field of view | `world.ts`, `whaleView.ts` |
 | `game.tween`, `burst`, `shake`, `hitStop`, `flash`, `timeScale`, `reducedMotion` | motion and feedback, slow motion, calm play | `world.ts`, `weaponView.ts`, `scenes/arena.ts` |
 | `game.sfx`, `createBrowserAudio` | Synthesized effects and scene loops | `audio.ts` |
+
+## New abilities it uses
+
+- **Fills every screen.** `src/main.ts` has `fit: 'expand'` and `pixelRatio: 'screen'`: no bars on a phone or a wide monitor, and words drawn at the pixels they are shown with. Coordinates stay those of 960 × 540 and the field of play keeps its shape.
+- **Controls at the edges.** Put a new control into a group such as `corner(g, 'right', 'bottom')` of `src/edges.ts` and it stays in that corner of the safe area; `acrossWindow` is for a bar and `coverWindow` for a picture as large as the window. `arrange: placeEdges` places them again when the window changes.
+- **Gestures in design coordinates.** `createGestures` reports stage coordinates, so `controls` in `src/interface.ts` passes them through `g.fromStage(x, y)` before it looks for the plot under a finger.
+- **Outlined words over the picture.** `label(…, { stroke: 4 })` draws the outline into the letters. It costs no filter and reads the same in the browser and in a packaged game. Use 4 for small words and 7 to 8 for titles; words on a plate need none.
+- **The figure that matters.** `game.text` draws a string in one look, so `figures` in `src/interface.ts` sets several texts in a row, and `change('Damage {n}', '18', '27', amber)` makes the new figure larger and brighter. It is enlarged by the 1.34 in `figures`.
+- **Damage figures and wave titles.** Both are in `src/battleWords.ts`: `life` is how many seconds a figure stays, `fan` is how the figures of one shell spread over a crowd, and the colour follows the weapon. The last argument of `tell` is how long a title stays.
+- **Readouts that never blink.** `retainLastText: true` keeps the last words on screen until the new ones are drawn. Leave it off words on a button. Until then `width` is that of the last words too, so what is placed or narrowed by a width is measured again at `text.ready`, as `figures` and `fit` do.
+- **Stone, wood and turf.** `m.prism(…).surface('brick')`, or `{ surface: 'bark' }` for a whole model, gives a part a grain that lies in the model's own coordinates, so the planks of a turntable turn with it. The cliffs of an island are ribbed with `bark`; its ground wears the softer `plaster`, so that roads, towers and enemies stand out on it (`weathered` in `src/models.ts`). How coarse, strong and deep each one is stands in the `GRAIN` table of `src/kit/model3d.ts`; raise `scale` for a closer camera. Two or three to a model are enough: each is one draw more.
+- **Light that falls off.** `src/softLight.ts` draws one small picture in code, bright in the middle and nothing at the rim. The light of the shore lanterns, the crystal, the towers, the gate lamps and every hit are instances of it, drawn at once. The size, colour and strength of the light on a tower are in `towerLights` of `src/world.ts`. With shake and flashes reduced the light no longer pulses and hits do not flash. A phone starts without post-processing, where light added to screen colours is several times as bright, so only a share of it is used there: change `ON_SCREEN` if lights look too strong or too weak on a phone.
+- **Tall windows keep the island.** `g.camera.keepWidthBelow` in `src/world.ts` lets a squarer screen, as a tablet's, see more sky above and below instead of cutting the sides of the island.
 
 ## How it was made
 

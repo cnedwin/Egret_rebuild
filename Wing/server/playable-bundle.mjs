@@ -6,6 +6,7 @@ import { build, transformSync } from 'esbuild';
 import { shippedAssets } from './art-weight.mjs';
 import { importedSpecifiers, publicModule, resolveModule } from './project-modules.mjs';
 import { SPINE_CORE_FILE, SPINE_RUNTIME_VERSION, projectUsesSpine } from './spine-runtime.mjs';
+import { buildShaderModule, wornShaders } from './shader-check.mjs';
 import { isEngineSpecifier } from './ts-modular.mjs';
 
 export const bonesModules = ['bones-player.mjs', 'egret-bones.mjs', 'motionforge/pose.mjs', 'motionforge/atlas.mjs'];
@@ -113,6 +114,9 @@ export function playableProjectIs3d(projectDir, mode) {
 /**
  * Bundle the reachable game modules for inline HTML or for the static site in the source ZIP. With `start`, the bundle
  * runs as the body of a function, where nothing may be exported: only what the game's entry does is kept.
+ *
+ * Custom 2D shaders are translated here, into the language `shaderTarget` of the player (`page`, `glsl`, `wgsl`,
+ * `msl` or `all`), so that a finished game neither waits for that nor needs the translator. `shaderNotes` receives each of them.
  */
 export async function bundlePlayableProject({
   projectDir,
@@ -121,7 +125,9 @@ export async function bundlePlayableProject({
   externalEngineUrl,
   native = false,
   start = native,
-  /** Hears the text of each module of the game and of Wing's own that is taken in, as its author wrote it. */
+  shaderTarget = 'page',
+  shaderNotes = [],
+  /** Hears the text of each module of the game that is taken in, as its author wrote it. */
   onSource = () => {}
 }) {
   if (externalEngineUrl !== undefined && !sourceEngineUrls.has(externalEngineUrl)) {
@@ -131,6 +137,8 @@ export async function bundlePlayableProject({
   const spine = projectUsesSpine(projectDir);
   const bones = projectUsesBones(projectDir);
   const entry = native && !publicModule(projectDir, entryModule) ? 'game.mjs' : entryModule;
+  // Shaders put on objects by hand are named by layout.json only: the game's own modules may import none of them.
+  const worn = await wornShaders(projectDir);
   const result = await build({
     ...(spine
       ? {
@@ -158,7 +166,10 @@ export async function bundlePlayableProject({
         name: 'wing-playable-project',
         setup({ onResolve, onLoad }) {
           onResolve({ filter: /.*/ }, ({ path: specifier, importer, namespace, kind }) => {
-            if (kind === 'entry-point' && start) return { path: entry, namespace: 'wing-start' };
+            if (kind === 'entry-point' && (start || worn.length)) return { path: entry, namespace: 'wing-start' };
+            if (namespace === 'wing-start' && specifier === 'wing-worn-shaders')
+              return { path: specifier, namespace: 'wing-worn' };
+            if (namespace === 'wing-worn') return { path: specifier, namespace: 'wing-project' };
             if (kind === 'entry-point' || namespace === 'wing-start') return { path: entry, namespace: 'wing-project' };
             if (namespace === 'wing-engine' && externalEngineUrl && specifier === externalEngineUrl) {
               return { path: externalEngineUrl, external: true };
@@ -194,15 +205,42 @@ export async function bundlePlayableProject({
           // Native startup and a mini-game need only the module's side effects. Its exports
           // belong to the game, not the surrounding function.
           onLoad({ filter: /.*/, namespace: 'wing-start' }, () => ({
-            contents: 'import ' + JSON.stringify(entry) + ';',
+            contents:
+              (worn.length ? "import 'wing-worn-shaders';\n" : '') +
+              (start ? 'import ' : 'export * from ') +
+              JSON.stringify(entry) +
+              ';',
             loader: 'js'
           }));
-          onLoad({ filter: /.*/, namespace: 'wing-project' }, ({ path: ownerPath }) => {
+          onLoad({ filter: /.*/, namespace: 'wing-worn' }, () => ({
+            contents: [
+              ...worn.map(
+                ({ file, exported }, i) => `import { ${exported} as shader${i} } from ${JSON.stringify(file)};`
+              ),
+              'globalThis.__WING_SHADER_FILES__ = {',
+              ...worn.map(
+                ({ key, textures, kind }, i) =>
+                  `${JSON.stringify(key)}: { shader: shader${i}, ...${JSON.stringify({ textures, kind })} },`
+              ),
+              '};'
+            ].join('\n'),
+            loader: 'js'
+          }));
+          onLoad({ filter: /.*/, namespace: 'wing-project' }, async ({ path: ownerPath }) => {
             const file = publicModule(projectDir, ownerPath);
             if (!file) return { errors: [{ text: `Unavailable project module ${JSON.stringify(ownerPath)}` }] };
-            const contents = fs.readFileSync(file, 'utf8');
-            onSource(contents);
-            const loader = projectLoader(ownerPath);
+            const written = fs.readFileSync(file, 'utf8');
+            onSource(written);
+            const translated = await buildShaderModule({
+              dir: projectDir,
+              file: ownerPath,
+              source: written,
+              target: shaderTarget,
+              vendorDir: path.dirname(path.dirname(engineModulePath)),
+              notes: shaderNotes
+            });
+            const contents = translated ?? written;
+            const loader = translated === null ? projectLoader(ownerPath) : 'js';
             // RSDK has no page URL. Preserve the authored module directory for relative asset references.
             if (native && contents.includes('import.meta'))
               return {
@@ -216,11 +254,10 @@ export async function bundlePlayableProject({
             return { contents, loader };
           });
 
-          onLoad({ filter: /.*/, namespace: 'wing-runtime' }, () => {
-            const contents = fs.readFileSync(sdkPath, 'utf8');
-            onSource(contents);
-            return { contents, loader: 'js' };
-          });
+          onLoad({ filter: /.*/, namespace: 'wing-runtime' }, () => ({
+            contents: fs.readFileSync(sdkPath, 'utf8'),
+            loader: 'js'
+          }));
 
           onLoad({ filter: /.*/, namespace: 'wing-bones' }, ({ path: file }) => ({
             contents: bones

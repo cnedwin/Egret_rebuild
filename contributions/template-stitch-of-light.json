@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/games/stitch-of-light/src/scenes/paper-ui.ts",
+      "originRole": "First-party module of the A Stitch of Light template that creates its shared 2D interface kit and scroll bar. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/scenes/scene-cards.ts",
+      "originRole": "First-party module of the A Stitch of Light template that shows its scenes as a scrolling list of picture cards. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/scenes/screen-fit.ts",
+      "originRole": "First-party module of the A Stitch of Light template that fills screens of any length and keeps controls in the safe area. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "changes/template-stitch-of-light.json",
+      "originRole": "First-party bilingual changelog entry for the 2D abilities that the A Stitch of Light template now uses. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

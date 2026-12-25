@@ -910,14 +910,14 @@ export function generateEgret7WeappAdapterJs(platform = 'wechat') {
 
 // Run one export per worker. A stuck module, a rejected asynchronous setup or a live interval
 // must not hang or crash Wing. This models a trusted project's host, not a security boundary.
-export async function verifyWeappBundleInJsvmSandbox(zipBuffer, platform = 'wechat') {
+export async function verifyWeappBundleInJsvmSandbox(zipBuffer, platform = 'wechat', { hasWebGL2 = true } = {}) {
   if (typeof platform === 'object') platform = platform?.platform;
   if (!['wechat', 'douyin'].includes(platform)) throw Error('Unsupported mini-game platform');
   const bytes = new Uint8Array(zipBuffer);
   // Set while the program that draws the ranking of friends runs. One that never ends could not tell so itself.
   const ranking = new Int32Array(new SharedArrayBuffer(4));
   const worker = new Worker(new URL(import.meta.url), {
-    workerData: { wingWeappZip: bytes, platform, ranking },
+    workerData: { wingWeappZip: bytes, platform, ranking, hasWebGL2 },
     execArgv: [],
     env: {}
   });
@@ -974,12 +974,14 @@ export async function verifyWeappBundleInJsvmSandbox(zipBuffer, platform = 'wech
 
 if (parentPort && workerData?.wingWeappZip) {
   parentPort.postMessage('unpacking');
-  runWeappSandbox(workerData.wingWeappZip, workerData.platform, workerData.ranking).then(report =>
+  runWeappSandbox(workerData.wingWeappZip, workerData.platform, workerData.ranking, workerData.hasWebGL2).then(report =>
     parentPort.postMessage(report)
   );
 }
 
-async function runWeappSandbox(zipBuffer, platform, isRanking) {
+async function runWeappSandbox(zipBuffer, platform, isRanking, hasWebGL2) {
+  /** What the package told the player in a window of the platform. */
+  const dialogs = [];
   const entries = unzipSync(zipBuffer);
   const root = 'subpackages/assets/';
   const leakedSvgs = Object.keys(entries).filter(k => k.startsWith('subpackages/') && /\.svg$/i.test(k));
@@ -1556,7 +1558,7 @@ async function runWeappSandbox(zipBuffer, platform, isRanking) {
         getContext(type, attrs) {
           if (context) return type === contextType ? context : null;
           contextType = type;
-          if (type === 'webgl2' || type === 'webgl') context = createMockWebGL2Context(c, attrs);
+          if ((type === 'webgl2' && hasWebGL2) || type === 'webgl') context = createMockWebGL2Context(c, attrs);
           if (type === '2d') context = createMock2DContext(c);
           return context ?? null;
         },
@@ -1648,6 +1650,9 @@ async function runWeappSandbox(zipBuffer, platform, isRanking) {
         }
         complete?.();
       });
+    },
+    showModal({ title, content }) {
+      dialogs.push(`${title}\n${content}`);
     },
     createRewardedVideoAd() {
       return {
@@ -1898,6 +1903,7 @@ async function runWeappSandbox(zipBuffer, platform, isRanking) {
   return {
     ok: runtimeErrors.length === 0,
     gameErrors,
+    dialogs,
     warnings,
     adapterMounted,
     mainCanvasIndex,

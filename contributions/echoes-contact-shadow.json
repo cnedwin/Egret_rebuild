@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/echoes-contact-shadow.json",
+      "originRole": "First-party bilingual changelog entry for the contact shadows of the Echoes Beneath the Ice template. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

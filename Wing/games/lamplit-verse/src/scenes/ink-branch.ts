@@ -1,4 +1,5 @@
 import type { PlayGame, Sprite } from '@egret/2d';
+import { fine, plain } from './pen.ts';
 
 const gold = 0xf2cf88, bark = 0x503b2b;
 type Slip = { id: string; season: string };
@@ -54,7 +55,8 @@ function foliage(g: Sprite['graphics'], season: string) {
 
 /** Painted once per changed slip. Each internode writes from the previous
  * joint, then the leaves unfurl and settle a little later than the wood. */
-export function inkBranch(game: PlayGame, parent: Sprite, x: number, y: number, size: number) {
+export function inkBranch(game: PlayGame, parent: Sprite, x: number, y: number, size: number, smooth=false) {
+  const pen=smooth ? fine : plain;
   const root = game.sprite(undefined,parent);
   root.touchChildren = root.touchEnabled = false;
   root.x=x; root.y=y; root.scaleX=size; root.scaleY=Math.abs(size);
@@ -63,7 +65,7 @@ export function inkBranch(game: PlayGame, parent: Sprite, x: number, y: number, 
   function joint(i: number) {
     const [u,v] = joints[i], [a,b] = joints[i+1];
     const w=a-u, dy=b-v, r=3.5-i*.49;
-    const stem = game.sprite(g=>{
+    const stem = game.sprite(pen(g=>{
       g.beginFill(bark).moveTo(-1,r*.5).curveTo(7,2,w*.6,dy+r)
         .lineTo(w+1,dy+r*.45).lineTo(w,dy-1).lineTo(w*.52,dy)
         .curveTo(7,1,0,-r*.5).endFill()
@@ -71,7 +73,7 @@ export function inkBranch(game: PlayGame, parent: Sprite, x: number, y: number, 
         .lineTo(w+3,dy-.8).lineTo(w*.53,dy+1.2).curveTo(6,2,-1,0).endFill()
         .beginFill(gold).moveTo(w-8,dy).lineTo(w+10,dy-6).lineTo(w+2,dy-.2)
         .lineTo(w+8,dy+2).lineTo(w-8,dy).drawCircle(w-3,dy-1,1.5).endFill();
-    },root);
+    }),root);
     stem.x=u; stem.y=v;
     const leaves=game.sprite(undefined,stem);
     leaves.x=w; leaves.y=dy;
@@ -89,7 +91,7 @@ export function inkBranch(game: PlayGame, parent: Sprite, x: number, y: number, 
       if(part.id!==slip.id) {
         changed=true;
         part.id=slip.id;
-        foliage(part.leaves.graphics.clear(),slip.season);
+        pen(g=>foliage(g,slip.season))(part.leaves.graphics.clear());
       }
       // A reordered suffix grows from the last intact joint, even if its tip stayed put.
       if(!changed)continue;

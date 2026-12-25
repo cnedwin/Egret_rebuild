@@ -3,11 +3,12 @@ import type { Game, Wing } from './data.ts';
 import type { Camera } from './state.ts';
 import type { Content } from './content.ts';
 import { orbit, zoom, pickPlot } from './camera.ts';
+import { acrossWindow, coverWindow, type Layer } from './edges.ts';
 import { interfaceTheme, ink, ivory } from './uiTheme.ts';
 export { interfaceTheme, ink, ivory, muted, amber, blue } from './uiTheme.ts';
 
-export function panel(g: Game, x: number, y: number, width: number, height: number, color = ink, opacity = .95) {
-    const box = g.rect(x + width / 2, y + height / 2, width, height, color, g.ui);
+export function panel(g: Game, x: number, y: number, width: number, height: number, color = ink, opacity = .95, layer: Layer = g.ui) {
+    const box = g.rect(x + width / 2, y + height / 2, width, height, color, layer);
     // Draw only the long plates. Short bars also use panel() for fills and selection.
     if (color === ink && width >= 300 && height >= 55) {
         const left = -width / 2, top = -height / 2, right = -left, bottom = -top;
@@ -25,18 +26,141 @@ export function panel(g: Game, x: number, y: number, width: number, height: numb
     return box;
 }
 
-export function label(g: Game, words: string, x: number, y: number, size = 24, color = ivory, bold = false, align: 'left' | 'center' | 'right' = 'left') {
-    const font = interfaceTheme.font;
-    const tier = size >= 40 ? font.display : size >= 26 ? font.title : size >= 20 ? font.body : font.caption;
-    return g.text(words, { x, y, size: tier, layer: g.ui, color, bold, align, fontFamily: 'Microsoft YaHei UI' });
+/** The dark that outlines words lying on the picture itself, and how far it reaches past the letters. */
+export const outline = 0x04131f;
+export interface LabelLook {
+    readonly layer?: Layer;
+    /** Stage units of outline around the letters: 0 on a plate, 4 or more on cloud, stone and fire. */
+    readonly stroke?: number;
 }
 
+export function label(g: Game, words: string, x: number, y: number, size = 24, color = ivory, bold = false,
+    align: 'left' | 'center' | 'right' = 'left', look: LabelLook = {}) {
+    const font = interfaceTheme.font;
+    const tier = size >= 40 ? font.display : size >= 26 ? font.title : size >= 20 ? font.body : font.caption;
+    // No font is named here: the game's own list ends in the sans serif each system has. Words that change, as the
+    // count to the next wave, keep their last picture until the new one is ready and never blink.
+    return g.text(words, { x, y, size: tier, layer: look.layer ?? g.ui, color, bold, align, retainLastText: true,
+        ...(look.stroke ? { stroke: look.stroke, strokeColor: outline } : {}) });
+}
+
+/** One piece of a line: the words around a figure, the figure that was, or the one that matters. */
+export interface Piece {
+    /** A space at either end keeps the piece apart from the next one; a unit such as "%" follows without. */
+    readonly text: string;
+    readonly color?: number;
+    /** The figure to look at: larger, heavier and outlined. */
+    readonly strong?: boolean;
+    /** A size of its own, for a figure on a plate that needs no outline. */
+    readonly size?: number;
+}
+
+type Words = ReturnType<Game['text']>;
+
+/**
+ * Runs `lay` again once the words that were just set are drawn. Words that keep their last picture keep its width as
+ * well until the new one is ready, so what is laid out by their width is laid out twice: at once, and then.
+ */
+function settled(text: Words, lay: () => void) {
+    text.ready.then(lay, lay);
+}
+
+/** Narrows words to the room they have, whatever they say now. With `squeeze` they stay as tall as they were. */
+export function fit(text: Words, room: number, squeeze = false) {
+    const lay = () => {
+        if (text.isDisposed) return;
+        // `width` counts the scale the words have already.
+        text.scaleX = Math.min(1, room / Math.max(1, text.width / text.scaleX));
+        if (!squeeze) text.scaleY = text.scaleX;
+    };
+    lay();
+    settled(text, lay);
+}
+
+/**
+ * One line set in several looks, as in "Power 18 → 27" with the 27 larger and lit. `game.text` draws a string in a
+ * single look, so each piece is a text of its own, set one after the other by its width.
+ */
+export function figures(g: Game, x: number, y: number, look: LabelLook & { readonly size?: number } = {}) {
+    const size = look.size ?? interfaceTheme.font.body, large = Math.round(size * 1.34), space = size * .3;
+    const row = g.sprite(undefined, look.layer ?? g.ui);
+    row.x = x;
+    row.y = y;
+    const texts: Words[] = [];
+    let shown = '', line: readonly Piece[] = [];
+    const lay = () => {
+        if (row.isDisposed || texts.some(text => text.isDisposed)) return;
+        // From picture to picture: the outline of the large figure counts in its width, a space at an end does not.
+        let at = -(texts[0]?.stroke ?? 0);
+        line.forEach((piece, i) => {
+            const text = texts[i];
+            if (piece.text.startsWith(' ')) at += space;
+            text.x = at + text.stroke;
+            at += text.width + (piece.text.endsWith(' ') ? space : 0);
+        });
+    };
+    return {
+        row,
+        set(pieces: readonly Piece[]) {
+            const key = JSON.stringify(pieces);
+            if (key === shown) return;
+            shown = key;
+            line = pieces;
+            pieces.forEach((piece, i) => {
+                const text = texts[i] ??= g.text('', { x: 0, y: 0, size, bold: true, layer: row, strokeColor: outline, baseline: 'middle', retainLastText: true });
+                text.size = piece.size ?? (piece.strong ? large : size);
+                text.stroke = piece.strong ? 5 : 0;
+                text.color = piece.color ?? ivory;
+                text.text = piece.text.trim();
+            });
+            texts.forEach((text, i) => { text.visible = i < pieces.length; });
+            lay();
+            for (const text of texts.slice(0, pieces.length)) settled(text, lay);
+        }
+    };
+}
+
+/** "18 → 27" in pieces: what it was in quiet ink, what it becomes in amber. */
+export function change(words: string, from: string, to: string | undefined, color: number, after = ''): Piece[] {
+    const [before = '', rest = ''] = words.split('{n}');
+    if (to === undefined || to === from) return [{ text: before + from + rest + after }];
+    return [{ text: before + from + ' ' }, { text: '→ ' }, { text: to, color, strong: true }, ...(rest + after ? [{ text: rest + after }] : [])];
+}
+
+// Wing's button names the 2D entry's sprite as its layer; a 3D game's interface is made of the same sprites.
+type ButtonLayer = NonNullable<Parameters<Wing['ui']['button']>[1]['layer']>;
+
 export function action(g: Game, w: Wing, words: string, x: number, y: number, width: number,
-    tap: () => void, role: 'primary' | 'secondary' | 'text' | 'danger' = 'secondary') {
-    return w.ui.button(words, { x, y, width, role, size: role === 'primary' ? interfaceTheme.font.body : interfaceTheme.font.caption }, () => {
+    tap: () => void, role: 'primary' | 'secondary' | 'text' | 'danger' = 'secondary', layer: Layer = g.ui) {
+    return w.ui.button(words, { x, y, width, role, layer: layer as unknown as ButtonLayer,
+        size: role === 'primary' ? interfaceTheme.font.body : interfaceTheme.font.caption }, () => {
         g.sfx.play('button');
         tap();
     });
+}
+
+/** A button of words alone, on a dark plate of its own: bare white words are lost on cloud and lamplight. */
+export function quiet(g: Game, w: Wing, words: string, x: number, y: number, width: number, tap: () => void, layer: Layer = g.ui) {
+    panel(g, x - width / 2, y - 38, width, 76, ink, .84, layer);
+    return action(g, w, words, x, y, width, tap, 'text', layer);
+}
+
+/** A bar across the whole window, however wide, against its top or its foot. */
+export function bar(g: Game, y: number, height: number, color: number, opacity: number, rim: 'top' | 'bottom') {
+    const box = g.rect(480, y + height / 2, 960, height, color, g.ui);
+    box.alpha = opacity;
+    acrossWindow(g, box, y, height, rim);
+    return box;
+}
+
+/** A picture of the design's shape that fills the window behind everything else. */
+export async function backdrop(g: Game, url: string, opacity = 1) {
+    const picture = await art(g, url, 480, 270, 960, 540);
+    if (!picture) return null;
+    picture.alpha = opacity;
+    picture.parent?.setChildIndex(picture, 0);
+    coverWindow(g, picture);
+    return picture;
 }
 
 export function fitShellButton(button: ReturnType<Game['button']>, width: number) {
@@ -55,10 +179,10 @@ export function availability(button: ReturnType<typeof action>, why = '') {
 // Wing binds replacement art in the published kit. The initial editor preview can have empty bindings.
 
 export function bundled(id: string) { return new URL('../assets/' + id + '.png', import.meta.url).href; }
-export async function art(g: Game, url: string | null, x: number, y: number, width: number, height = width) {
+export async function art(g: Game, url: string | null, x: number, y: number, width: number, height = width, layer: Layer = g.ui) {
     if (!url)
         return null;
-    return g.image(url, { x, y, width, height, layer:g.ui });
+    return g.image(url, { x, y, width, height, layer });
 }
 
 /** Decode before asking Play to attach a sprite. Its game scope outlives individual screens. */
@@ -89,18 +213,25 @@ export function controls(g: Game, w: Wing, c: Content, cam: Camera, title: boole
     const area = g.rect(480, 270, 960, 540, 0x182b35, g.ui);
     area.alpha = .001;
     area.touchEnabled = true;
+    // The whole window orbits the island, past the design's edges too.
+    coverWindow(g, area, false);
+    // The title makes its buttons first. The area has to lie under them, or it takes every press meant for them.
+    if (title) g.ui.setChildIndex(area, 0);
     let dragAllowed = false, startDistance = cam.distance;
     const pointer = g.browser.pointer;
     if (pointer)
         createGestures({ engine: g.engine, scope: g.scope, input: pointer, target: area, slop: c.rules.tapSlop,
-            onTap: p => {
+            onTap: point => {
+                // Gestures are told in stage units, which start at the window's corner, not at the design's.
+                const p = g.fromStage(point.x, point.y);
                 if (w.pause.paused || locked?.() || !allowed(p.x, p.y))
                     return;
                 tap(pick ? pick(p.x,p.y) : pickPlot(cam, c.plots, p.x, p.y, title, c.level.lens));
             },
             onDrag: d => {
                 if (d.phase === 'start') {
-                    dragAllowed = allowed(d.x - d.totalX, d.y - d.totalY);
+                    const from = g.fromStage(d.x - d.totalX, d.y - d.totalY);
+                    dragAllowed = allowed(from.x, from.y);
                     if (!w.pause.paused && dragAllowed && interceptDrag?.()) dragAllowed = false;
                 }
                 if (w.pause.paused || locked?.() || !dragAllowed)

@@ -11,10 +11,12 @@ export function damageInk(g: Game, w: Wing, c: Content) {
   const group = g.sprite(undefined,g.ui);
   group.touchEnabled = false;
   const scope = w.scenes.scope;
+  // In the font's own size, 56: a number shown at 24 has an outline of 4, wide enough for white paper and for black ink.
+  const outline = 10;
   const pool: BitmapText[] = [];
   const live: {label:BitmapText; x:number; y:number; half:number; age:number; target:number; hurt:boolean; amount:number}[] = [];
   void g.browser.createGlyphFont({characters:'0123456789−',fontFamily:'Georgia, "Times New Roman", serif',
-    fontWeight:700, italic:true, fontSize:56, strokeWidth:4, strokeColor:0x142020}).then(font => {
+    fontWeight:700, italic:true, fontSize:56, strokeWidth:outline, strokeColor:0x101820}).then(font => {
     if (scope.signal.aborted) font.dispose(); else atlas = font;
   });
   scope.use({dispose() {
@@ -49,7 +51,7 @@ export function damageInk(g: Game, w: Wing, c: Content) {
       const p=projectToViewport3D(g.camera.node,[e.x,hurt?2.7:1.65,e.z],screen.width,screen.height);
       if (!p.onScreen) return;
       const amount=e.amount+(previous?.amount ?? 0);
-      const label=pool.pop() ?? createBitmapText({font:atlas.font,pages:atlas.pages,letterSpacing:-8});
+      const label=pool.pop() ?? createBitmapText({font:atlas.font,pages:atlas.pages,letterSpacing:-2*outline-2});
       label.text=(hurt?'−':'')+Math.round(amount);
       const size=damageSize(amount,c.impacts);
       const half=label.width*size/112;

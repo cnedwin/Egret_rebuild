@@ -71,8 +71,8 @@
 //   part shine with its own colour, as a lamp or a crystal.
 // - A model is one mesh for each material: a part that moves of its own, as a turret that turns or a wheel that
 //   spins, is a kind of its own, added as a thing that follows its body.
-import type { Geometry3D, Material3D, Play3DGame, PlayThing3D } from '@egret/3d';
-import { Mesh3D, Object3D, Texture3D, createGeometry3D, createStandardMaterial3D, createUnlitMaterial3D } from '@egret/3d';
+import type { Geometry3D, Material3D, Play3DGame, PlayThing3D, SdfMeshOptions3D, SdfShape3D } from '@egret/3d';
+import { Mesh3D, Object3D, Texture3D, createGeometry3D, createSdfGeometry3D, createStandardMaterial3D, createUnlitMaterial3D } from '@egret/3d';
 
 export type Vec3 = readonly [number, number, number];
 export type Side = 'left' | 'right' | 'front' | 'back' | '+x' | '-x' | '+z' | '-z';
@@ -826,6 +826,19 @@ class ModelBuilder {
     piece.partsOf()[0].ink = { normals, colors, uv };
   }
 
+  /** A soft body of the engine's distance fields (`sdfSweep`, `sdfUnion`, …), in the same batch as the strokes: one
+   * smooth skin where shapes meet, its colours blended along it. `resolution` is how fine it is cut, `triangles` how
+   * many it keeps. Made once, as the model is; keep both low, for a phone makes it while the player waits. */
+  sculpt(shape: SdfShape3D, label: string, options: SdfMeshOptions3D = {}): void {
+    const mesh = createSdfGeometry3D(shape, { occlusion: .35, ...options });
+    const [points, normals, colors] = ['position', 'normal', 'color'].map(name => {
+      const { data, itemSize } = mesh.getAttribute(name)!, out: number[] = [];
+      for (const vertex of mesh.index!.data) for (let k = 0; k < 3; k++) out.push(data[vertex * itemSize + k]!);
+      return out;
+    }) as [number[], number[], number[]];
+    this.#make(points, 0xffffff, label).partsOf()[0]!.ink = { normals, colors, uv: points.flatMap((_, i) => i % 3 ? [.5] : []) };
+  }
+
   /** A box; `bevel` cuts its edges at 45° by so much, which catches the light as a made thing does. */
   box(width: number, height: number, depth: number, color: number, options: { readonly bevel?: number } = {}): ModelPiece {
     finite(width, height, depth);
@@ -1170,7 +1183,8 @@ function brushUV(group: PartData[]) {
 
 function materialOf(part: PartData, brush: boolean): Material3D {
   if (part.glow) return createUnlitMaterial3D({ vertexColors: true });
-  return createStandardMaterial3D({ vertexColors: true, ...(brush ? {map:dryInk()} : {}), ...MATERIALS[part.material] });
+  // A brush stroke is one painted face: both of its sides are seen as a wing turns over.
+  return createStandardMaterial3D({ vertexColors: true, ...(brush ? {map:dryInk(), side:'double'} : {}), ...MATERIALS[part.material] });
 }
 
 interface Built {

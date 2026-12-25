@@ -3,7 +3,9 @@ import { optic } from '../content.ts';
 import type {PlayGame,Sprite} from '@egret/2d';
 import type {WingContext} from '@egret/wing/runtime';
 import type {Segment,Trace} from '../rules.ts';
-import {halo,lightColor,stroke} from './beam.ts';
+import {lightColor,stroke} from './beam.ts';
+import {createLamp} from './light.ts';
+import {broad} from './pen.ts';
 
 type Point={x:number;y:number};
 type Words={pair:string;otherEnd:string;portalDark:string;input:string;output:string};
@@ -18,13 +20,16 @@ export function createPortalPair(game:PlayGame,wing:WingContext,actors:Sprite,pa
     mountArt(game,wing,optic(wing,'portal').slot,{...p,width:pitch*.84,height:pitch*.84,layer:actors,id:'gate-'+cell,role:'portal',fallbackDraw(){}});
     // The engraved badge and its numeral keep pairs distinguishable in dim light.
     const y=p.y+pitch*.32, x=p.x+pitch*.12, w=Math.max(38,pitch*.52),h=Math.max(20,pitch*.24);
-    game.sprite(g=>g.lineStyle(.85,metal,.94).beginFill(0x0b222c,.97).drawRoundRect(x-w/2,y-h/2,w,h,4).endFill(),actors);
+    game.sprite(g=>{
+      g.beginFill(metal).drawRoundRect(x-w/2-.4,y-h/2-.4,w+.8,h+.8,4.8).endFill();
+      broad(g).beginFill(0x0b222c).drawRoundRect(x-w/2+.5,y-h/2+.5,w-1,h-1,3).endFill();
+    },actors);
     const emblem={x:x-w*.20,y,width:h*.96,height:h*.96,layer:actors,role:'portal-mark',fallbackDraw(){}};
     mountArt(game,wing,optic(wing,'portal').shellSlots![index],emblem);
     game.text(numeral,{x:x+w*.20,y,size:Math.max(wing.ui.tokens.font.caption,h*.86),bold:true,color:metal,align:'center',baseline:'middle',fontFamily:'Georgia',layer:actors});
     return {cell,p};
   });
-  const sheen=game.sprite(undefined,actors), focus=game.sprite(undefined,actors);
+  const shine=createLamp(game,actors,false), sheen=game.sprite(undefined,actors), focus=game.sprite(undefined,actors);
   sheen.graphics.smoothing=0; focus.graphics.smoothing=0;
   let jumps:Segment[]=[];
   let selectedUntil=0;
@@ -54,7 +59,7 @@ export function createPortalPair(game:PlayGame,wing:WingContext,actors:Sprite,pa
         stroke(f,tip,{x:tip.x,y:tip.y-sy*7},1.8,metal,opacity);
       }
     }
-    for(const jump of jumps) {
+    shine.draw(light=>{for(const jump of jumps) {
       const returning=back>=0;
       if(returning && jump.returnDepth===undefined) continue;
       const mask=returning ? jump.returnColor ?? jump.color : jump.color;
@@ -72,11 +77,11 @@ export function createPortalPair(game:PlayGame,wing:WingContext,actors:Sprite,pa
         const extent=entry ? 1-t : t;
         const r=game.reducedMotion ? pitch*.21 : pitch*(.09+extent*.25);
         const alpha=game.reducedMotion ? .52 : (entry ? 1-t*.40 : .60+t*.40);
-        halo(g,p.x,p.y,r*1.21,color,alpha);
+        light.glow(p.x,p.y,r*1.3,color,.7*alpha);
         g.lineStyle(1.8,color,alpha).drawCircle(p.x,p.y,r).endFill();
         g.lineStyle(0).beginFill(game.mix(color,0xfff4d7,.50),alpha).drawCircle(p.x,p.y,2.5).endFill();
       }
-    }
+    }});
   }
   return {pair,reading,setTrace,update,highlight(on:boolean){selectedUntil=on ? 2.8 : 0;}};
 }

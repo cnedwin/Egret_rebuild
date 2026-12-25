@@ -14,7 +14,7 @@ Combat advances 30 times per second. The rig interpolates the last completed str
 
 The six loops are new instrumental arrangements of the traditional shanty *Drunken Sailor*, rendered from the [public-domain score](https://www.gutenberg.org/files/20774/20774-h/20774-h.htm) in R. R. Terry’s *The Shanty Book*, part I (1921), no. 14, pp. 30–31. No modern recording was sampled.
 
-Fogharbor Lamplighter (雾港借火人) is a landscape survivors-like. Fog has swallowed the harbor bells, and the last ferry can only count lights. The player carries the harbor's last living lamp onto the seabed left by the ebb and, for ten minutes, leads a growing horde of fog creatures away from it. The keeper only walks; the tools attack by themselves. Defeated foes drop salt stars, and every level offers three blueprints: a new weapon, a higher rank of one already carried, a passive item, or a supply. A weapon at its top rank that meets its paired passive evolves. An elite arrives every two minutes, the Silent Bellwhale surfaces at 09:00, and the ferry docks at 10:00 only if the lamp is still lit and the whale has fallen. Coins picked up on the voyage go back to the lamp shed for permanent upgrades, two more keepers and a second harbor. Counted from the files: 3 keepers, 2 harbors with 5 landmarks each, 5 rings of seabed, 10 one-minute waves, 6 ordinary enemies, 4 elites and a boss, 7 surges of 240 placed foes, 8 weapons with 5 ranks, 8 passives with 3 ranks, 8 evolutions, 3 supplies, 6 kinds of pickup, 8 camp stations with 5 ranks, 20 content tables and the 17 systems of `plan.json`. The stage is 960×540 landscape and plays with keyboard, gamepad, touch and mouse.
+Fogharbor Lamplighter (雾港借火人) is a landscape survivors-like. Fog has swallowed the harbor bells, and the last ferry can only count lights. The player carries the harbor's last living lamp onto the seabed left by the ebb and, for ten minutes, leads a growing horde of fog creatures away from it. The keeper only walks; the tools attack by themselves. Defeated foes drop salt stars, and every level offers three blueprints: a new weapon, a higher rank of one already carried, a passive item, or a supply. A weapon at its top rank that meets its paired passive evolves. An elite arrives every two minutes, the Silent Bellwhale surfaces at 09:00, and the ferry docks at 10:00 only if the lamp is still lit and the whale has fallen. Coins picked up on the voyage go back to the lamp shed for permanent upgrades, two more keepers and a second harbor. Counted from the files: 3 keepers, 2 harbors with 5 landmarks each, 5 rings of seabed, 10 one-minute waves, 6 ordinary enemies, 4 elites and a boss, 7 surges of 240 placed foes, 8 weapons with 5 ranks, 8 passives with 3 ranks, 8 evolutions, 3 supplies, 6 kinds of pickup, 8 camp stations with 5 ranks, 20 content tables and the 17 systems of `plan.json`. The stage is 960×540 landscape; a long phone or a tablet shows more of the sea instead of dark bars. It plays with keyboard, gamepad, touch and mouse.
 
 ## The wow moment
 
@@ -90,10 +90,15 @@ In Egret Wing's project hub a template's card offers 试玩母版 (play the orig
 | `src/scenes/screens.ts` | Registers `title`, `replace`, `camp`, `roster`, `chart` and `end` |
 | `src/scenes/field.ts` | Registers `field`: the fixed-step loop, events into sound and motion, painting, the demo's speed |
 | `src/scenes/swarm.ts` | `makeSwarm` and `spriteSheetBatch`: the batched horde |
+| `src/shaders/` | the four shaders: the sea, the hit, the mist and the rim |
+| `src/scenes/lampShaders.ts` | gets the shaders ready while the title shows; the scenes take them from here |
 | `src/scenes/fieldHud.ts`, `draft.ts`, `rescueView.ts` | The instrument panel, the blueprint bench, the relight panel |
 | `src/scenes/evolutionView.ts`, `dischargeTrace.ts`, `starRiver.ts` | The seal, the discharge network, the flying stars |
 | `src/scenes/encounterView.ts`, `tideSignals.ts`, `shore.ts`, `weaponEffects.ts` | Elites, hazards and the whale's bar; arrival cracks, warnings, the minimap and announcements; the seabed, edges and landmarks; projectiles, lamps, marks and nets |
 | `src/scenes/workshop.ts`, `harborOffice.ts`, `receiptOutfit.ts` | The lamp shed, the keeper roster and harbor charts, the receipt's *Outfit next voyage* panel |
+| `src/scenes/softLight.ts` | The lights, shadows and night of the fight: small pictures without an edge (`softSpot`, `nightfall`) |
+| `src/scenes/view.ts`, `sight.ts` | Backgrounds out to the edges of the window (`backdrop`, `coverArt`), layers that keep to the safe area (`edgeLayer`), the shaded head and foot of a page; the part of the sea that the window shows (`sightOf`, `inSight`) |
+| `src/scenes/harborUi.ts`, `damageFigures.ts`, `readings.ts` | A row of the list, its scroll bar, the slip of a purchase and lines with marked figures; the damage numbers on the field; the readings that change all the time |
 | `src/scenes/paper.ts`, `shellViews.ts`, `gearArt.ts`, `effectTexture.ts` | Theme, text, buttons and keyboard navigation; Wing's dialogs in stage units; shared equipment pictures; baked effect textures |
 
 `game.mjs` only imports `src/main.ts`. Beside the code, `checks/` holds a media check, two browser checks and a frame-rate profiler (see *Quality it meets*). Below, modules are named by path from `src/`.
@@ -108,14 +113,14 @@ In Egret Wing's project hub a template's card offers 试玩母版 (play the orig
 
 | Token | Value |
 | --- | --- |
-| `primary` / `onPrimary` | `0xedb768` / `0x10232a` |
-| `secondary` / `onSecondary` | `0x263b3c` / `0xf8ebcc` |
+| `primary` / `onPrimary` | `0xffc25c` / `0x0b2331` |
+| `secondary` / `onSecondary` | `0x113642` / `0xfff2ce` |
 | `danger` / `onDanger` | `0x994b3b` / `0xfff3dd` |
-| `surface` / `onSurface` / `muted` | `0x10232a` / `0xf8ebcc` / `0xb3c7c0` |
+| `surface` / `onSurface` / `muted` | `0x0b2331` / `0xfff2ce` / `0xa7d5cf` |
 | `font` | display 50, title 32, body 22, caption 21 |
 | `radius`, `height` | 6; primary 88, secondary 76, text 76 |
 
-Each screen has one primary action: *Set sail* or *Continue* on the title, *Take blueprint* on the bench, *Watch to relight* on the relight panel, the station's *Upgrade · price* in the shed, *Hire*, *Buy chart* or *Select* in the offices, and *Lamp shed* on the receipt. A button that cannot act is disabled and says why when pressed: the coins still needed, a full station, an already selected keeper, or a video that is unavailable. On the field the HUD keeps the portrait, health and the eight-slot belt top left, the brass clock with the wave and the encounter ticks in the middle, lamp level and experience top right, the minimap below it, the harbor and kills bottom left and the coins bottom right.
+Each screen has one primary action: *Set sail* or *Continue* on the title, *Take blueprint* on the bench, *Watch to relight* on the relight panel, the station's *Upgrade · price* in the shed, *Hire*, *Buy chart* or *Select* in the offices, and *Lamp shed* on the receipt. A button that cannot act is disabled and says why when pressed: the coins still needed, a full station, an already selected keeper, or a video that is unavailable. On the field, experience runs along the whole top edge. The portrait and health are top left, the brass clock with the wave and the encounter ticks in the middle, lamp level and experience top right with the minimap below. At the foot are the harbor and kills on the left, one row of equipment in the middle (weapons, then fittings, each with its rank in the corner) and the coins on the right.
 
 ### Keeping hundreds of foes smooth
 
@@ -130,10 +135,10 @@ The rules allow 320 ordinary foes and 5 strong ones (`runRules.foeCap`, `strongC
 | In-place lists | Foes, stars, purses, shots and projectiles are compacted with a write index instead of new arrays |
 | Surge placement | `fillFormation` indexes landed bodies in 32-unit cells, so each of the 240 places tests only its neighbours |
 | One mesh per species | `makeSwarm` draws each ordinary species as one `Mesh2D` of up to 320 quads (`spriteSheetBatch`), plus a second mesh with a shared light material for foes flashing white; the vertex arrays are allocated once and reused |
-| Only what is visible | Foes are submitted only inside the view plus 32 units; drops plus 34; projectiles plus their radius and 48; elites plus 100; floor tiles, landmarks and arrival cracks are hidden outside the view, and the seabed's `clipRect` is set only near an edge |
+| Only what is visible | Foes are submitted only inside the window plus 32 units; drops plus 34; projectiles plus their radius and 48; elites plus 100; floor tiles, landmarks and arrival cracks are hidden outside the window (`sight.ts` goes by the window's real shape, so a long phone sees farther), and the seabed's `clipRect` is set only near an edge |
 | Few real actors | Three pooled `wing.slot2d` actors per species play `attack`, `hit` and `die` for the foes nearest the keeper; every other foe is a quad in its species' mesh, at its true position, facing and breathing pose |
 | Shared effects | Arrival cracks, target marks, the discharge network and the star river are each one mesh on a texture baked once (`effectTexture`), and the cracks keep their mesh while they wait; weapon tokens, nets and equipment pictures are pooled or decoded once (`weaponEffects.ts`, `gearArt.ts`), and `warmHarbor` decodes the main screens' pictures at start |
-| Crowded mode | When 160 foes or 100 flying stars meet a paint that took over 42 ms, `paint` uses one actor per species and 34 star tails for 1.15 s |
+| Crowded mode | When 160 foes or 100 flying stars meet a paint that took over 42 ms, `paint` uses one actor per species and 34 star tails for 1.15 s, and leaves out the beams of the beacons |
 | Feedback limits | Damage numbers at most every 65 ms, bursts every 55 ms, each sound its own minimum interval, actor actions every 35 ms, at most 30 bolts and 18 rings |
 
 `design.md`'s 验收 records the measurements: in its last round (Windows Chrome 158, WebGPU, 960×540, CPU throttled 4×), six 30-second windows that include the first strike, a 219-foe sweep and 269 returning stars kept every whole second at 33 frames or more. The test on a 2–3 GB Android phone is recorded there as still to be done; `checks/profile-android.mjs` is the script for it.
@@ -256,7 +261,7 @@ How the rows connect: a keeper's `starter` names a weapon; a weapon's ranks are 
 ### Add a camp upgrade
 
 1. Add a `metaUpgrades` row: `id`, names, `slot` (`bench-<name>`), `stat` (one of `hp`, `speed`, `damage`, `cooldown`, `armor`, `pickup`, `xp`, `regen`, summed by `campBonuses`), `amount` per rank, `basePrice` (the next rank costs `basePrice × (rank + 1)`), `maxRank`, `unit`, `statZh`/`statEn`, and `atTicketDesk` to offer it on the receipt's *Outfit next voyage* panel.
-2. The shed shows eight stations a page and adds *Next page* beyond eight. A purchase saves the debit and the rank in one snapshot, and the new value applies from the next voyage.
+2. The stations of the shed are a list of two columns that a finger can drag. New rows follow the others, and the screen needs no change. A purchase saves the debit and the rank in one snapshot, and the new value applies from the next voyage.
 3. Raise `metaUpgrades` in `plan.json`; `tests/camp.test.ts` buys the eight stations to rank five and checks forty ranks.
 
 ### Add a keeper
@@ -290,7 +295,7 @@ How the rows connect: a keeper's `starter` names a weapon; a weapon's ranks are 
 
 ## Quality it meets
 
-**Rule tests.** `tests/` holds 30 test files with 128 tests and the fixture `fixtures.ts`. At this revision all 128 pass under Node 26 in about 4 seconds.
+**Rule tests.** `tests/` holds 31 test files with 134 tests and the fixture `fixtures.ts`. At this revision all 134 pass under Node 26 in about 4 seconds.
 
 | Area | Files |
 | --- | --- |
@@ -344,10 +349,10 @@ At this revision all three pass: `node checks/release-media.mjs`, and, with `WIN
 | Pause | `pauseButton` in `wingPlay`, enlarged to 76 units, Esc and Start, *Save voyage* through `wing.pause.items`; the field saves when paused |
 | Saves | `wing.progress.configure` at version 8 with migrations from 0–7, a receipt archive under `harborReceipt`, saves at every wave, card and purchase |
 | Interface | `harborTheme` through `wing.ui.theme`, Wing's dialogs re-laid by `fitShellViews`, one primary per screen, disabled buttons that say why |
-| Phone | floating stick on the left half, a second finger free to pause, 76-unit secondary buttons, landscape |
+| Phone | floating stick on the left half, a second finger free to pause, 76-unit secondary buttons; landscape, out to the edges of a long phone, with readings and buttons clear of a notch |
 | New player | movement key hints until the keeper walks 12 units or 9 s pass; along the bottom, the keeper's departure line, then short lines on automatic attacks and on picking up stars |
 | Music and sounds | 9 cues, 6 shanty arrangements, 46 replaceable effects and 12 voice lines |
-| Calm | `game.reducedMotion`, from Wing's setting or the system preference: a still camera, a static seal, no discharge lines, rings, tails or kill popups, no shakes or hit-stops |
+| Calm | `game.reducedMotion`, from Wing's setting or the system preference: a still camera, a static seal, no discharge lines, rings, tails or kill counts, no beams from the beacons, damage numbers that do not bounce, no shakes or hit-stops |
 | Credits | the `credits` table names the AI and leaves room for the creator |
 | Store page | `release.json`: version 1.0.0, name, summary, description, six keywords per language |
 | Analytics | the moments below |
@@ -364,6 +369,31 @@ At this revision all three pass: `node checks/release-media.mjs`, and, with `WIN
 
 All but `weapon_evolved` and `encounter_defeated`, which carry their id and the voyage seconds, report the wave, the voyage seconds, the kills, the harbor and the keeper. The relight video uses `wing.commercial.rewardedAd` with the placement `voyage_relight`, and milestones such as a 200-foe sweep reach Wing through `wing.emitEvent`.
 
+## New engine features it uses
+
+These are the newer engine features the game relies on. Each entry names the file, the reason for using it and the numbers to change.
+
+- **The lamp really lights the seabed.** `src/scenes/softLight.ts` makes two small pictures without an edge through `game.browser.textureFromPixels`. `softSpot` is a soft light, added to the stones with `blendMode = 'add'`; in a dark colour and without `light` it is a shadow. `nightfall` is the night, clear in the middle and darker the farther out. `src/scenes/field.ts` lays them on the ground, where they follow the keeper below the foes and the salt stars and hide nothing the player has to see. The two numbers of `softSpot` are how wide and how high the light reaches, and `strength` is how bright its middle is; the 130 and 700 of `nightfall` are where it begins to darken and where it is darkest. A picture has four corners however large it is shown, and an installed app draws only so many corners in a frame. So the lights that a fight shows many times are pictures, and a light that stands alone (the title, a card, the seal) is a gradient shape.
+- **A lit beacon casts beams.** In `src/scenes/beaconView.ts`, `pool` is the warm ring at its foot and `beams` are two shafts that sweep slowly over the water: each is one gradient shape from bright to nothing, and `smoothing = 8` softens its edges. The 21 in `r.time*21` is the turn in degrees a second. With *Reduce shaking and flashes*, or when a crowd is hard work for a phone, only the ring stays. The arcs of the lightning are no longer lines one by one either: `field.ts` draws all of them as one mesh through `dischargeTrace`, a white core in a soft teal glow, and 17 is its width with the glow.
+- **Words with their own outline.** The last argument of `type` in `src/scenes/paper.ts` is the width of the outline; the readings on the field (`label` in `fieldHud.ts`) and the title (`face` in `screens.ts`) set `stroke` as well. An outline is drawn into the same picture as the letters and takes none of the few filters a frame may have. With words that read by themselves, the plates behind them can fade out towards the sea instead of being solid boxes.
+- **Damage numbers are drawn once and used again.** `src/scenes/damageFigures.ts` makes one picture of 0 to 9, `×` and `+` with a dark outline through `createGlyphFont`, so dozens of numbers can jump at once without setting any type. The two calls of `numbers.show` in `field.ts` choose size and colour: the harder the hit, the larger and the more yellow, and a sweep such as "×230" is the largest. Health, salt stars, kills, coins and the health of the whale change with almost every blow, so `src/scenes/readings.ts` does the same for them: `readings.add` places a reading, and from then on only its `text` is set. The word is one picture, the number beside it a few corners, and jumping numbers do not slow a modest phone.
+- **The new value stands out in a sentence.** `figures` in `src/scenes/harborUi.ts` uses `textRuns` to set numbers larger, bold and in amber; in an upgrade such as "Damage 18 → 26" only the value after the arrow. The cards, the roster, the charts and the relight panel write such lines with `marked`. Words in the tables can carry marks of their own: write `<b>` or `<font color="#a7d5cf">`.
+- **The lamp shed is a real list.** `src/scenes/workshop.ts` uses `ui.list` of `createSkinUi`: a finger can drag it, only the rows in sight are made, a pressed row gives way and the chosen one has a golden rim. `benchRow` in `harborUi.ts` is the look of a row, `cord` the scroll bar and `slip` the note after a purchase. The skin interface does not handle keys, so arrows, Tab and the pad stay in `update`, which brings the chosen row to the middle with `scrollToItem`.
+- **The field stands behind frosted glass during a choice.** `frostOver` in `field.ts` gives the whole sea `renderEffect = { blurRadius }`, which rises to `frostRadius` (now 6, at most 8) in 0.16 s and ends with the choice, so ordinary play uses no filter. A dark sheet lies over it, and the words stay clear when an installed app has too many filters in a frame and leaves the blur out.
+- **The seal of an evolution glows by itself.** `seal` in `src/scenes/evolutionView.ts` uses `renderEffect.glow`, which follows the real outline of the picture, and `dawn` behind it is a warm gradient. `blur` is the width of the glow (at most 16) and `strength` its brightness.
+- **Any shape of screen is filled.** `src/main.ts` sets `fit: 'expand'`: the 960×540 picture is shown whole, a long phone shows more sea at both sides and a tablet more above and below. Where foes appear and how far the keeper can walk do not change, and graded fog covers the extra strips. On a new screen, draw the background to the edges of the window with `backdrop` or `coverArt` of `src/scenes/view.ts`, and put readings and buttons that belong to an edge into an `edgeLayer`, which follows `game.safe` and stays clear of a notch. To tell whether something on the field can be seen, use `inSight` of `sight.ts` rather than 960 and 540.
+
+### Shaders of its own
+
+The four shaders are in `src/shaders/`, one to a file, and the shader window of Wing has a slider for each number. `src/scenes/lampShaders.ts` gets them ready while the title shows. On a device that does not support them, the game is drawn as before and plays the same.
+
+- **The sea moves** (`seaRipple.ts`, a material on the seabed picture of `shore.ts`): the stones sway a little and light breaks on the water in patches. `sway` is how far, `shimmer` how bright, `pace` how fast.
+- **A hit flashes and you still see who was hit** (`hitFlash.ts`, a material, `swarm.ts`): every enemy nearby shares this one shader, and each has its own `amount` for how bright it flashes. More `lines` keeps the dark lines of the drawing clearer.
+- **Beaten enemies dissolve into the mist** (`mistFade.ts`, a material, `fall` in `swarm.ts` and `encounterView.ts`): each fallen figure has its own `progress` and `seed`, so those that fall together do not look the same. `grain` is the size of the puffs. At most 26 show at a time, 14 in a crowd.
+- **Lamplight draws a rim** (`lampRim.ts`, a filter, `field.ts` and `encounterView.ts`): gold around the keeper for a moment when a beacon takes it in (`rimSeconds` in `field.ts`, now 1.1 seconds), red around a strong enemy that winds up, brighter as the blow comes nearer. It sees the finished group, so the figure and its lamp have one outline. `width` is the solid line, `glow` the soft light outside it. A filter is drawn in a pass of its own, so it is used for the moments that matter.
+
+With reduced motion on, the sea stands still, beaten enemies simply vanish and the rims do not pulse.
+
 ## Engine features it uses
 
 | API | For | Where |
@@ -378,8 +408,9 @@ All but `weapon_evolved` and `encounter_defeated`, which carry their id and the 
 | `wing.slot2d`, `wing.asset`, `wing.act`, `wing.tag` | replaceable actors and pictures, their actions, named landmarks | `actorArt.ts`, `artSlot.ts`, scenes |
 | `wing.say` | voice lines | `audio.ts` |
 | `wing.commercial.track`, `wing.commercial.rewardedAd` | analytics, the relight video | `session.ts`, `rescueSession.ts`, `scenes/field.ts` |
-| `wing.juice.popup`, `wing.emitEvent`, `wing.state`, `wing.autoplay` | popups, events, per-frame values, the demo | `scenes/field.ts`, `main.ts`, `session.ts` |
+| `wing.emitEvent`, `wing.state`, `wing.autoplay` | events, per-frame values, the demo | `scenes/field.ts`, `main.ts`, `session.ts` |
 | `Mesh2D`, `createTexturedGeometry2D`, `createSharedMaterial2D` | batched crowds, drops, cracks, lines and stars; the white-flash material | `scenes/swarm.ts`, `scenes/dischargeTrace.ts`, `scenes/starRiver.ts`, `scenes/encounterView.ts` |
+| `createShader2D`, `createShaderMaterial2D`, `createShaderFilter2D`, `prepareShaders2D` | the sea, the hit, the mist and the rim | `src/shaders/`, `scenes/lampShaders.ts`, `scenes/swarm.ts`, `scenes/shore.ts`, `scenes/encounterView.ts`, `scenes/field.ts` |
 | `game.browser.loadTexture`, `game.browser.textureFromCanvas`, `Bitmap`, `game.image` | decoded pictures, baked effect textures | scenes |
 | `game.browser.pointer`, `game.keys`, `game.pointer`, `game.onTap`, `game.hints` | a stick that never claims taps, keys and pads, taps, key hints | `input.ts`, scenes, `scenes/fieldHud.ts` |
 | `game.view`, `game.world`, `game.ui`, `clipRect` | the camera, world and interface layers, the seabed's edge | `scenes/field.ts`, `scenes/shore.ts` |
@@ -387,6 +418,12 @@ All but `weapon_evolved` and `encounter_defeated`, which carry their id and the 
 | `game.sfx`, `game.music` | effects and music volume | `audio.ts`, `music.ts` |
 | `game.timeScale`, `game.random`, `game.reducedMotion` | demo speed, a new voyage's seed, calm play | `scenes/field.ts`, `session.ts` |
 | `game.show` | Wing's dialogs in stage units | `scenes/shellViews.ts` |
+| `createSkinUi`, `textRuns` | the list and slips of the lamp shed, lines with marked figures | `scenes/harborUi.ts`, `scenes/workshop.ts`, `scenes/draft.ts`, `scenes/harborOffice.ts`, `scenes/rescueView.ts` |
+| `createGlyphFont` | the damage numbers on the field and the readings that change all the time | `scenes/damageFigures.ts`, `scenes/readings.ts` |
+| `textureFromPixels`, `blendMode` | the soft pictures of the lamp, the beacons and the shadows | `scenes/softLight.ts` |
+| `beginRadialGradientFill`, `beginLinearGradientFill`, `smoothing` | the light of the title and the seal, the beams, moonlight, the fog at the edges, plates that fade out | `scenes/screens.ts`, `scenes/field.ts`, `scenes/beaconView.ts`, `scenes/harborAir.ts`, `scenes/view.ts`, `scenes/fieldHud.ts` |
+| `renderEffect` (`blurRadius`, `glow`) | the frosted field behind a choice, the glow of the chosen card and of the seal | `scenes/field.ts`, `scenes/draft.ts`, `scenes/evolutionView.ts` |
+| `fit: 'expand'`, `game.screen`, `game.safe`, `onScreenChange` | a picture that fills the window and stays clear of a notch | `main.ts`, `scenes/view.ts`, `scenes/sight.ts` |
 | `game.sprite`, `text`, `rect`, Graphics | drawing | scenes |
 
 ## How it was made

@@ -5,12 +5,15 @@ import { rows, tune } from '../content.ts';
 import { enemyOf, bossMoveOf, bossOf, type BossMove } from '../data.ts';
 import type { Boss } from '../boss.ts';
 import { currentLevel, state } from '../state.ts';
+import { board, cream, gauge, label, page } from './chrome.ts';
+import { onScreen, safeEdges } from './screen-fit.ts';
 import type { StageWorld } from './stage-world.ts';
 
 interface Bone {name:string;rect?:number[];rects?:number[][];pivot:number[]}
 interface Form {slot:string;width:number;height:number;pieces:Bone[]}
 interface DrumRig {style:string;id:string;forms:Form[];facing?:number}
 type Words={nameZh:string;nameEn:string;turnZh:string;turnEn:string;fallenZh:string;fallenEn:string};
+type Look=Sprite['renderEffect'];
 const clamp=(n:number)=>Math.max(0,Math.min(1,n));
 
 /** Both faces are actual actor slots. Each piece reads its own region of that slot's
@@ -156,9 +159,12 @@ export async function drumScene(game:PlayGame,w:WingContext,stage:StageWorld){
   const planted=game.sprite(undefined,stage.actors),turn=game.sprite(undefined,planted);
   stage.actors.setChildIndex(planted,0);
   const forms=await Promise.all(rig.forms.map(f=>mountForm(game,w,turn,f)));
-  forms[1].root.renderEffect={outline:{color:0x632b25,width:2.2}};
+  // The cut edge of the second form and the ivory flash of a hit are one filter, and leave a level of nesting to the panel
+  // that softens the whole stage: a filter within a filter goes four deep.
+  const ivory=[0,0,0,0,255,0,0,0,0,238,0,0,0,0,191,0,0,0,1,0];
+  const looks:(Look)[]=[undefined,{outline:{color:0x632b25,width:2.2}}];
+  const struck:Look[]=looks.map(look=>({...look,colorMatrix:ivory}));
   const lit={glow:{color:0xffbd54,blur:5,strength:1.15}};
-  const ivory={colorMatrix:[0,0,0,0,255,0,0,0,0,238,0,0,0,0,191,0,0,0,1,0]};
   for(const {form,root} of forms)stage.light?.cast(form.slot,form.width,form.height,()=>({
     x:planted.x,y:planted.y,facing:(rig.facing??-1)*Math.sign(state.boss?.facing??-1),visible:planted.visible && root.visible,
     scaleX:Math.abs(turn.scaleX),rotation:turn.rotation
@@ -180,16 +186,18 @@ export async function drumScene(game:PlayGame,w:WingContext,stage:StageWorld){
   const stitch=rig.style==='sky-wheel'?seamerMarks(game,w,stage,level):undefined;
   const sash=rig.style==='stencil'?w.slot2d('dye-ribbon',{width:104,height:30,layer:stage.actors,role:'dye-sweep',fallbackDraw(){}}):undefined;
   const wavePics=new Map<string,{pic:Sprite;shadow:Sprite|undefined}>();
-  const bar=game.sprite(g=>g.beginFill(0x302029,.96).drawRoundRect(0,0,310,74,7,7).endFill()
-    .beginFill(0x68473b).drawRect(14,34,282,9).endFill(),game.ui);
-  bar.x=278;bar.y=Math.max(0,game.safe.y)+14;
-  const fill=game.sprite(g=>g.beginFill(0xd88050).drawRect(0,0,282,9).endFill(),bar);fill.x=14;fill.y=34;
-  game.sprite(g=>g.beginFill(0xffcd76).moveTo(155,31).lineTo(159,38).lineTo(155,46)
-    .lineTo(151,38).lineTo(155,31).endFill(),bar);
-  game.text(zh?names.nameZh:names.nameEn,{x:14,y:3,size:21,bold:true,color:0xffe2a2,layer:bar});
-  const health=game.text('',{x:298,y:4,size:21,align:'right',color:0xf8dec8,layer:bar});
-  const cue=game.text('',{x:155,y:46,size:21,align:'center',color:0xffda96,layer:bar});
-  let hitTime=0,lastForm=-1;
+  // The boss's board hangs between those of the lead and of the wicks. The mark halfway is where it changes its form.
+  const bar=game.sprite(g=>board(g,0,0,288,82),page(game));
+  onScreen(()=>{ const {left,right,top}=safeEdges(game); bar.x=(left+right-86)/2-144; bar.y=top+12; });
+  const life=gauge(game,bar,12,31,264,20,0xffc07a,0xb8301f);
+  game.sprite(g=>g.lineStyle(1,0x3a1210).beginFill(0xffe08a).moveTo(132,-3).lineTo(137,10).lineTo(132,23)
+    .lineTo(127,10).lineTo(132,-3).endFill(),life.track);
+  const name=label(game,zh?names.nameZh:names.nameEn,14,18,22,0xffe2a2,'left',true,bar);
+  // The figures at the other end of the line keep their place, so a long English name is drawn narrower.
+  name.scaleX=Math.min(1,166/name.width);
+  const health=label(game,'',274,18,21,cream,'right',false,bar,true);
+  const cue=label(game,'',144,66,21,0xffcf7c,'center',false,bar);
+  let hitTime=0,lastForm=-1,lastLook:Look;
   function hit(){hitTime=tune(w,'hitFlashSeconds');const active=forms.find(f=>f.root.visible);if(active)w.act(active.skin,'hit');}
   function update(dt:number){
     const b=state.boss, t=state.elapsed;
@@ -247,8 +255,8 @@ export async function drumScene(game:PlayGame,w:WingContext,stage:StageWorld){
       skin.joints.left.rotation=flutter+pre*11-drumbeat*16;
       skin.joints.right.rotation=-flutter-pre*10+drumbeat*15;
     }
-    if(hitTime>0 && !game.reducedMotion){skin.skin.renderEffect=ivory;}
-    else if(skin.skin.renderEffect)skin.skin.renderEffect=undefined;
+    const look=(hitTime>0 && !game.reducedMotion?struck:looks)[form];
+    if(look!==lastLook)skin.root.renderEffect=lastLook=look;
     hitTime=Math.max(0,hitTime-dt);
     captives[0].visible=!b;captives[1].visible=!b || b.phase===1;
     thread.visible=!b || living;
@@ -258,8 +266,7 @@ export async function drumScene(game:PlayGame,w:WingContext,stage:StageWorld){
     telegraph.visible=!stitch && pre>0 && !b?.marks;telegraph.x=planted.x;telegraph.y=planted.y;
     telegraph.scaleX=facing*(spec?.distance || spec?.reach || 82);telegraph.alpha=.4+.6*pre;
     if(b){
-      fill.scaleX=b.hp/b.maxHp;
-      const value=b.hp+' / '+b.maxHp;if(health.text!==value)health.text=value;
+      const value=b.hp+'/'+b.maxHp;if(health.text!==value){health.text=value;life.fill(b.hp/b.maxHp);}
       const m=spec as (typeof spec & Words)|undefined;
       const words=b.hp===0?(zh?names.fallenZh:names.fallenEn):flip?(zh?names.turnZh:names.turnEn):
         m?(zh?m.nameZh:m.nameEn):'';

@@ -144,6 +144,9 @@ for (const id of FEATURED_TEMPLATE_IDS) {
       [],
       `${id} drew pictures without a slot`
     );
+    // Native players draw a 3D surface that multiplies with ordinary blending, and its light parts cover the scene:
+    // the contact shadows of Echoes Beneath the Ice were white discs in every installed app.
+    assert.doesNotMatch(code, /\bblending\s*[:=]\s*['"]multiply['"]/, `${id} multiplies with a 3D surface`);
     // Nothing of the machine it was made on.
     for (const file of textFiles(dir)) {
       assert.doesNotMatch(fs.readFileSync(path.join(dir, file), 'utf8'), /[A-Z]:[\\/]Users[\\/]|\/home\/\w+\//, file);
@@ -246,6 +249,82 @@ test('the hub lists the official templates, each with a guide and a cover', asyn
     fs.readFileSync(path.join(games, first, 'design.zh-CN.md'), 'utf8')
   );
   assert.ok(!fs.existsSync(path.join(copy, 'design.zh-CN.md')));
+});
+
+test('Cloudlight Watch answers a press on each button of its title, and a drag on the harbour under them', {
+  skip: !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to press the title in Chromium'
+}, async t => {
+  const { chromium } = await import('playwright-core');
+  let browser;
+  const app = await createWingServer({ port: 0, engineSources: null });
+  t.after(async () => {
+    await browser?.close();
+    await app.close();
+  });
+  const { previewOrigin } = await (await fetch(app.url + '/api/bootstrap')).json();
+  browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
+  const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(previewOrigin + '/stage.html?project=cloudlight-watch');
+  // The middle of the button with these words, wherever the title lays it, once a press there reaches the game. The page
+  // is as large as the game's design, so a place on the stage is the same place on the page.
+  const button = async key => {
+    const middle = await page.waitForFunction(
+      key => {
+        if (window.__stageBootError) throw Error(window.__stageBootError);
+        const { wing, runtime } = window.__wingController ?? {};
+        if (runtime?.latestState?.scene !== 'title' || !runtime.rawGame?.canvas) return null;
+        const words = wing.text(key, { name: '' });
+        const find = node => {
+          if (node.label?.text?.startsWith(words)) return node;
+          for (let i = 0; i < (node.numChildren ?? 0); i++) {
+            const found = find(node.getChildAt(i));
+            if (found) return found;
+          }
+          return null;
+        };
+        const point = find(runtime.rawGame.ui)?.localToGlobal(0, 0);
+        // Wing's own cover lies over the game while it loads.
+        return point && document.elementFromPoint(point.x, point.y) === runtime.rawGame.canvas
+          ? { x: point.x, y: point.y }
+          : null;
+      },
+      key,
+      { timeout: 60_000 }
+    );
+    return middle.jsonValue();
+  };
+  const press = async key => {
+    const { x, y } = await button(key);
+    await page.mouse.click(x, y);
+  };
+  const reaches = scene =>
+    page.waitForFunction(name => window.__wingController.runtime.latestState.scene === name, scene, {
+      timeout: 60_000
+    });
+  for (const scene of ['chart', 'workshop']) {
+    await press(scene);
+    await reaches(scene);
+    await page.evaluate(() => window.__wingController.wing.scenes.goto('title'));
+    await reaches('title');
+  }
+  // The camera of the title stands still, from its first frame until the harbour is turned.
+  await button('defend');
+  await page.evaluate(() => new Promise(drawn => requestAnimationFrame(() => requestAnimationFrame(drawn))));
+  const camera = await page.evaluateHandle(() => window.__wingController.runtime.rawGame.camera);
+  const before = await camera.evaluate(({ x, y, z }) => ({ x, y, z }));
+  await page.mouse.move(640, 200);
+  await page.mouse.down();
+  await page.mouse.move(740, 200, { steps: 5 });
+  await page.mouse.up();
+  await page.waitForFunction(
+    ([now, was]) => Math.hypot(now.x - was.x, now.y - was.y, now.z - was.z) > 3,
+    [camera, before]
+  );
+  await press('defend');
+  await reaches('arena');
+  assert.deepEqual(errors, []);
 });
 
 test('Lantern Bay merges adjacent tiles when their hidden names extend beyond the cells', {
@@ -370,7 +449,8 @@ test('Lantern Bay merges adjacent tiles when their hidden names extend beyond th
           return state.scene === 'market' && state.highestMergedTier === 3;
         },
         null,
-        { timeout: 5000 }
+        // Software rendering may take seconds per frame. Poll the game state independently of the next draw.
+        { polling: 100, timeout: 30_000 }
       );
     } catch (cause) {
       const state = await page.evaluate(() => window.__wingController.runtime.latestState);

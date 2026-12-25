@@ -1,5 +1,6 @@
 import { configurePuzzleRules } from './rules.ts';
 import { rowsOf, setting, prepareContent } from './content.ts';
+import { createSharedMaterial2D, createTexturedGeometry2D, Mesh2D } from '@egret/2d';
 import { wingPlay } from '@egret/wing/runtime';
 import { setupAudio } from './audio.ts';
 import { bindCredits } from './credits.ts';
@@ -7,14 +8,23 @@ import { autoplay, presentationSeconds } from './autoplay.ts';
 import { loadLevels } from './data.ts';
 import { changingScene, registerScreens } from './scenes/screens.ts';
 import { alignPrints, theme } from './scenes/chrome.ts';
+import { paintLights } from './scenes/light.ts';
 import { afterFrame } from './scenes/presentation.ts';
+import { arrange, sharpness } from './scenes/room.ts';
 import { H, W } from './stage.ts';
 import { initialize, reportForScene } from './state.ts';
 
 let loaded = false;
+// A phone held sideways turns the picture, so that the board keeps its size. Beside a mouse the window shows more of the bay.
+const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+// A plain monitor gets as many pixels as it shows, so that words stay sharp in a large window.
+const pixelRatio = touch ? undefined : sharpness();
 
 await wingPlay({
   width: W, height: H, background: 0x0b1d28, pauseButton: true, onFrameTiming:afterFrame,
+  // The bay fills the window, whatever its shape. The design stays the column in its middle.
+  fit: 'expand', orientation: touch ? 'portrait' : 'any', wholeWindow: true, arrange,
+  ...(pixelRatio ? { pixelRatio } : {}),
   async setup(game, wing) {
     await prepareContent(wing);
     configurePuzzleRules(setting(wing,'searchLimit'),setting(wing,'twoStarSlack'));
@@ -29,6 +39,7 @@ await wingPlay({
     wing.ui.theme(theme);
     bindCredits(wing);
     setupAudio(game,wing);
+    await paintLights(game,{createSharedMaterial2D,createTexturedGeometry2D,Mesh2D});
     registerScreens(game,wing,firstMount);
     await wing.scenes.start('title', game);
   },

@@ -2,7 +2,8 @@ import type {Game,Wing} from './data.ts';
 import {effectiveRank, topRank, type Content, type Rank} from './content.ts';
 import {rankPrice} from './research.ts';
 import type {Run} from './state.ts';
-import {action,availability,arenaArt,bundled,panel,label,amber,muted,ivory,ink} from './interface.ts';
+import {action,availability,arenaArt,bundled,change,figures,fit,panel,label,amber,muted,ivory,ink,type Piece} from './interface.ts';
+import {corner} from './edges.ts';
 import {sitePreview, type SitePreview} from './sitePreview.ts';
 import {crownPalette} from './crownPalette.ts';
 
@@ -30,15 +31,17 @@ const tierName=(n:number)=>numerals[n] ?? String(n);
 const value=(n:number)=>String(Number(n.toFixed(2)));
 
 export function buildPalette(g:Game,w:Wing,c:Content,run:Run,buy:(type:string)=>void,refit:(level:number)=>void,crown:(id:string)=>void,close:()=>void,nextSite:()=>void) {
-    const back=panel(g,12,paletteTop,936,528-paletteTop,ink,.84);
-    const heading=label(g,'',27,290,22,ivory,true);
-    const detail=label(g,'',932,291,18,muted,false,'right');
-    const comparison=label(g,'',230,340,24,ivory,true);
-    const trait=label(g,'',230,379,18,muted);
-    const footer=label(g,'',175,450,17,muted);
-    const dismiss=action(g,w,w.text('close'),72,477,106,close,'text');
-    const move=action(g,w,w.text('focusPlot'),190,477,122,nextSite);
-    const crowns=crownPalette(g,w,c,run,show);
+    // The panel keeps to the middle of the foot, above a phone's home bar.
+    const foot=corner(g,'middle','bottom');
+    const back=panel(g,12,paletteTop,936,528-paletteTop,ink,.88,foot);
+    const heading=label(g,'',27,290,22,ivory,true,'left',{layer:foot});
+    const detail=label(g,'',932,291,18,muted,false,'right',{layer:foot});
+    const comparison=figures(g,230,350,{layer:foot,size:27});
+    const trait=figures(g,230,392,{layer:foot,size:21});
+    const footer=label(g,'',175,450,17,muted,false,'left',{layer:foot});
+    const dismiss=action(g,w,w.text('close'),72,477,106,close,'text',foot);
+    const move=action(g,w,w.text('focusPlot'),190,477,122,nextSite,'secondary',foot);
+    const crowns=crownPalette(g,w,c,run,show,foot);
     const pageSize=5;
     let index=0;
     let sight:SitePreview|undefined, lastWave=-1, checkedAt=-Infinity;
@@ -64,20 +67,21 @@ export function buildPalette(g:Game,w:Wing,c:Content,run:Run,buy:(type:string)=>
         else if(!tower.branch && crowns.current()) crown(crowns.current()!.id);
         else close();
     }
-    const commit=action(g,w,w.text('build',{name:c.towers[0][w.language]}),742,477,386,confirm,'primary');
+    const commit=action(g,w,w.text('build',{name:c.towers[0][w.language]}),742,477,386,confirm,'primary',foot);
     const page=c.towers.length>pageSize ? action(g,w,w.text('nextTowerPage'),274,477,200,()=>{
         index=(Math.floor(index/pageSize)+1)*pageSize;
         if(index>=c.towers.length)index=0;
         show();
-    }):null;
+    },'secondary',foot):null;
     const views=c.towers.map((type,i)=>{
         const x=22+(i%pageSize)*184;
         const select=()=>{if(!towerAtSite()){index=i;g.sfx.play('focus');show();}};
         const tile=g.button(type[w.language],{x:x+89,y:369,width:178,height:94,size:21,color:0x213e4b,textColor:ivory},()=>{g.sfx.play('button');select();});
+        foot.addChild(tile);
         tile.label.x=25;
         tile.label.y=-21;
-        const stripe=panel(g,x,322,178,4,type.accent);
-        const cost=label(g,'',x+57,373,17,muted);
+        const stripe=panel(g,x,322,178,4,type.accent,.95,foot);
+        const cost=label(g,'',x+57,373,17,muted,false,'left',{layer:foot});
         for(const n of [cost,stripe])n.touchEnabled=false;
         const v={type,x,tile,stripe,cost,icon:null as Awaited<ReturnType<typeof arenaArt>>};
         void arenaArt(g,back,w.asset('card-'+type.kit)??bundled('card-'+type.kit),x+28,370,49).then(icon=>{
@@ -106,7 +110,7 @@ export function buildPalette(g:Game,w:Wing,c:Content,run:Run,buy:(type:string)=>
         footer.x=264;
         footer.y=tower?450:432;
         if(tower)detail.color=muted;
-        comparison.visible=trait.visible=open && !!tower && !crownMode;
+        comparison.row.visible=trait.row.visible=open && !!tower && !crownMode;
         footer.visible=open && (!page || !!tower);
         if(cardBack)cardBack.visible=false;
         views.forEach((v,i)=>{
@@ -157,18 +161,23 @@ export function buildPalette(g:Game,w:Wing,c:Content,run:Run,buy:(type:string)=>
             commit.text=tower.branch?w.text('close'):w.text('chooseCrown')+' · '+w.text('cost',{n:price});
         } else {
             const next=max?undefined:effectiveRank(c,{type:tower.type,level:tower.level+1},run.research);
-            const compare=(n:number,m?:number)=>value(n)+(m===undefined?'':' → '+value(m));
+            // The figure the upgrade buys is the one that is large and lit: "Power 18 → 27".
+            const compare=(words:string,n:number,m:number|undefined,after='')=>change(words,value(n),m===undefined?undefined:value(m),amber,after);
             const effect=(r:Rank)=>Math.round(100*(r.boost??r.slow??0));
-            comparison.text=type.attack==='aura'?w.text('hintSupport',{n:compare(effect(rank),next&&effect(next))}):
-                w.text('damage',{n:compare(rank.damage,next?.damage)});
-            trait.text=w.text('range',{n:compare(rank.range,next?.range)})+' · '+type[w.language==='zh'?'traitZh':'traitEn']
-                +(type.attack==='frost'?' '+compare(effect(rank),next&&effect(next))+'%':'');
+            comparison.set(type.attack==='aura'?compare(w.text('hintSupport',{n:'{n}'}),effect(rank),next&&effect(next)):
+                compare(w.text('damage',{n:'{n}'}),rank.damage,next?.damage));
+            const quiet=(pieces:Piece[])=>pieces.map(piece=>piece.strong?piece:{...piece,color:muted});
+            const traits=type[w.language==='zh'?'traitZh':'traitEn'];
+            trait.set(quiet([
+                ...compare(w.text('range',{n:'{n}'}),rank.range,next?.range,' · '+traits+' '),
+                ...(type.attack==='frost'?compare('{n}',effect(rank),next&&effect(next),'%'):[])
+            ]));
             detail.text=next?w.text('upgrade',{n:tierName(next.level)}):w.text('maxed');
             price=next?rankPrice(next,run.research):0;
             commit.text=next?detail.text+' · '+w.text('cost',{n:price}):w.text('close');
             footer.text=w.text('sand')+' · '+run.sand;
         }
-        footer.scaleX=Math.min(1,268/Math.max(1,footer.width));
+        fit(footer,268,true);
         availability(commit,price>run.sand?w.text('missingSand',{n:price-run.sand}):'');
     }
     show();
@@ -177,7 +186,7 @@ export function buildPalette(g:Game,w:Wing,c:Content,run:Run,buy:(type:string)=>
         focusCrown:(id:string)=>{show();crowns.focus(id);show();},
         cycle:(d:number)=>{if(towerAtSite())crowns.cycle(d);else index=(index+d+views.length)%views.length;show();},
         preview:()=>{
-            const {x,y}=g.pointer;
+            const x=g.pointer.x-foot.x,y=g.pointer.y-foot.y;
             if(x===lastX && y===lastY)return;
             lastX=x;lastY=y;
             if(!run.selected || y<322 || y>416 || x<22 || x>936)return;

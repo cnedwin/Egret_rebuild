@@ -1,5 +1,30 @@
 [
   {
+    "version": "1.8.0",
+    "points": [
+      {
+        "zh": "打开「更多 → 导入白鹭 5 项目」，把旧游戏变成白鹭 7 工程，交给 Agent 重写，再和原作逐屏对照。",
+        "en": "Import an Egret 5 game from the More menu as an Egret 7 project, have your agent rewrite it and compare the two screen by screen."
+      },
+      {
+        "zh": "受击闪白、流光、溶解、水波、描边，说一句或点一下就能加上。改着色器时游戏不用重开，写错也保留原来的画面。",
+        "en": "Add a hit flash, shine, dissolve, water or outline by asking or with a click. Shaders change while the game runs, and a mistake keeps the picture."
+      },
+      {
+        "zh": "用自己的图片做菜单、列表和弹窗，在舞台上直接移动、改字、改色，也能打进手机应用和 PC 包。",
+        "en": "Make menus, lists and pop-ups from your own pictures and edit them on the stage. They also work in mobile apps and PC packages."
+      },
+      {
+        "zh": "小游戏可以显示好友排行，加上 wholeWindow: true 还能铺满窗口。手机应用可以震动、感应方向和读取定位。",
+        "en": "Mini-games can show friend rankings and fill the window with wholeWindow: true. Mobile apps can vibrate, sense tilt and read the location."
+      },
+      {
+        "zh": "12 款模板换上新光影和新界面，铺满手机屏幕，使用引擎 7.5.0。手机导出用 RSDK 1.3.0，PC 版用桌面宿主 0.2.0。",
+        "en": "All 12 templates have new light and screens that fill a phone, on Engine 7.5.0. Use RSDK 1.3.0 for mobile and Desktop host 0.2.0 for PC."
+      }
+    ]
+  },
+  {
     "version": "1.7.0",
     "points": [
       {
@@ -80,23 +105,6 @@
       {
         "en": "Desktop builds report project creation and export events. Set EGRET_WING_TELEMETRY=0 before launch to opt out.",
         "zh": "桌面版提供创建与导出事件统计。启动前设置 EGRET_WING_TELEMETRY=0 可关闭。"
-      }
-    ]
-  },
-  {
-    "version": "1.4.1",
-    "points": [
-      {
-        "en": "Start any of the twelve offline templates with Egret Engine 7.3.1 and matching TypeScript declarations.",
-        "zh": "12 款离线模板统一使用白鹭引擎 7.3.1 和配套的 TypeScript 类型声明。"
-      },
-      {
-        "en": "In World3D, rotation rings, plane handles and the center ball of the transform gizmo no longer cast shadows on the scene.",
-        "zh": "在 World3D 中，变换控件的旋转环、平面手柄和中心球不再向场景投射阴影。"
-      },
-      {
-        "en": "Follow the bundled engine guide to the exact source revision used for the 2D and 3D engines.",
-        "zh": "内置引擎指南中的链接指向 2D 和 3D 引擎所用的同一版源码。"
       }
     ]
   }

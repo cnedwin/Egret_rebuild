@@ -1,7 +1,7 @@
 import { passive } from './artStats.ts';
 import { localName, type Game, type Wing } from './data.ts';
 import { illustration } from './illustration.ts';
-import { action, block, confirmNewRun, glow, ink, menuKeys, muted, night, paper, words } from './interface.ts';
+import { action, backdrop, confirmNewRun, figures, glow, ink, menuKeys, muted, night, paper, words } from './interface.ts';
 import { expedition, resume, selectCharacter, selectExpedition, session, start } from './session.ts';
 
 export function roster(g:Game,w:Wing,back:()=>void,arts:()=>void,openCase:(id:string)=>void) {
@@ -10,14 +10,13 @@ export function roster(g:Game,w:Wing,back:()=>void,arts:()=>void,openCase:(id:st
   let hero=heroes.find(h=>h.id===selected.selectedCharacter) ?? heroes[0];
   let voyage=expedition(), landmark=0, busy=false;
   const lockFor=()=>c.unlocks.find(u=>u.kind==='character'&&u.target===hero.id&&!session.profile.ownedUnlocks.includes(u.id));
-  block(g,491,0,469,540,night,.97);
+  backdrop(g,w,(p,s)=>p.beginFill(night,.97).drawRect(491,s.y,s.x+s.width-491,s.height).endFill());
   const title=words(g,'',514,16,36,paper,{serif:w.language,bold:true});
-  const stats=words(g,'',515,161,21,paper,{bold:true});
+  // The lines of numbers are set anew whenever the choice changes.
+  let numbers: ReturnType<Game['sprite']> | undefined;
   const lockHint=words(g,'',515,392,18,glow,{width:413});
   const artName=words(g,'',578,188,22,paper,{bold:true});
-  const artSpec=words(g,'',578,219,18,muted);
-  const pressure=words(g,'',515,339,19,paper);
-  const reward=words(g,'',515,363,19,muted);
+
   const control=(text:string,x:number,y:number,width:number,height:number,use:()=>void)=>{
     const tap=()=>{if(!busy){g.sfx.play('tap');use();}};
     const sprite=g.button(text,{x,y,width,height,size:21,color:0x253539,textColor:paper},tap);
@@ -98,10 +97,15 @@ export function roster(g:Game,w:Wing,back:()=>void,arts:()=>void,openCase:(id:st
     lockHint.text=lock?w.text('unlockHeroAtCase',{n:lock.price}):'';
     lockHint.scaleX=Math.min(1,413/Math.max(1,lockHint.width));
     title.text=localName(w,m);
-    stats.text=w.text('heroSpec',{hp,s:hero.speed});
-    artName.text=localName(w,art);artSpec.text=w.text('cutSpecs',{d:art.damage,s:art.cooldown});
+    if(numbers) g.remove(numbers);
+    const page=numbers=g.sprite(undefined,g.ui);
+    const line=(text:string,x:number,y:number,color=muted)=>
+      figures(g,page,text,x,y,{size:21,color,accent:glow,grow:1.2,width:x>550?345:413});
+    line(w.text('heroSpec',{hp,s:hero.speed}),515,173,paper);
+    artName.text=localName(w,art);
+    line(w.text('cutSpecs',{d:art.damage,s:art.cooldown}),578,231);
     const details=w.text('expeditionPreview',{hp:Math.ceil(c.ant.hp*d.hp),damage:Math.round(d.damage*100),spawn:Math.round(d.spawn*100),reward:Math.round(d.reward*100)}).split('\n');
-    pressure.text=details[0]; reward.text=details[1];
+    line(details[0],515,351,paper); line(details[1],515,375);
     maps.forEach((card,i)=>{
       const active=c.maps[i].id===m.id;card.rim.visible=active;sheets[i].layer.visible=active;
       card.sprite.visible=maps.length<=2||active;

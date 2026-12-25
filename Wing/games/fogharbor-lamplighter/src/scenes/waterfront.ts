@@ -1,6 +1,6 @@
 import type { PlayGame, Sprite } from '@egret/2d';
-import { W,H } from '../stage.ts';
 import { glow, print, reflection, shape, stroke, type Brush } from './harborPrint.ts';
+import { sightOf } from './sight.ts';
 
 const span=800;
 const ink='#061825',copper='#ce8344',gold='#ffe0a0';
@@ -100,20 +100,21 @@ function moorings(c:Brush){
 // follow the actual receding shore, leaving the old compass and all posts in place.
 export function waterfront(game:PlayGame,layer:Sprite,dock:boolean){
   const top=game.sprite(undefined,layer),bottom=game.sprite(undefined,layer);
-  const tiles=(side:Sprite)=>[-1,0,1].map(i=>{
+  // Five lengths of quay reach past the last tide on the longest phone. Every other one is mirrored, so they join.
+  const tiles=(side:Sprite)=>[-2,-1,0,1,2].map(i=>{
     const tile=game.sprite(undefined,side);
-    tile.x=i*span+(i?span/2:-span/2);tile.scaleX=i?-1:1;
+    tile.x=i*span+(i%2?span/2:-span/2);tile.scaleX=i%2?-1:1;
     return tile;
   });
   const north=tiles(top),south=tiles(bottom);
   const ready=Promise.all([print(game,north,span,266,c=>quay(c,dock)),print(game,south,span,184,moorings)]);
   return {ready,update(halfHeight:number,time:number){
-    const x=game.view.x,y=game.view.y;
+    const sea=sightOf(game);
     top.y=-halfHeight;bottom.y=halfHeight-184;
-    top.visible=y<top.y+266;bottom.visible=y+H>bottom.y;
-    for(let i=0;i<3;i++){
-      const mid=(i-1)*span;
-      north[i].visible=south[i].visible=mid+span/2>x && mid-span/2<x+W;
+    top.visible=sea.top<top.y+266;bottom.visible=sea.bottom>bottom.y;
+    for(let i=0;i<north.length;i++){
+      const mid=(i-2)*span;
+      north[i].visible=south[i].visible=mid+span/2>sea.left && mid-span/2<sea.right;
     }
     const glint=game.reducedMotion?0:Math.sin(time*1.45);
     top.alpha=.78+glint*.025;bottom.alpha=.73-glint*.035;

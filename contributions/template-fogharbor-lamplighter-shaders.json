@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/shaders/hitFlash.ts",
+      "originRole": "First-party 2D shader for hits of the Fogharbor Lamplighter template. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/shaders/mistFade.ts",
+      "originRole": "First-party 2D shader for beaten enemies of the Fogharbor Lamplighter template. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/shaders/seaRipple.ts",
+      "originRole": "First-party 2D shader for the sea of the Fogharbor Lamplighter template. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/shaders/lampRim.ts",
+      "originRole": "First-party 2D shader for the rim of lamplight of the Fogharbor Lamplighter template. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/scenes/lampShaders.ts",
+      "originRole": "First-party preparation of the shaders of the Fogharbor Lamplighter template. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "changes/template-fogharbor-lamplighter-shaders.json",
+      "originRole": "First-party bilingual changelog entry for the shaders of the Fogharbor Lamplighter template. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

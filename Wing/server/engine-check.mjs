@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { ensureTsToolingFiles, upgradeProjectToModularTs } from './ts-modular.mjs';
+import { shaderProblems } from './shader-check.mjs';
 
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
@@ -140,13 +141,15 @@ export function readReport(output) {
  * column, code, message and the source line. `checked` is false when the compiler is missing or did not answer.
  */
 export async function checkProjectEngineUse(projectDir) {
-  if (!engineCheckAvailable()) return { checked: false, problems: [] };
+  // A shader is read by the engine's own compiler, whether or not TypeScript's is here.
+  const shaders = await shaderProblems(fs.realpathSync.native(projectDir));
+  if (!engineCheckAvailable()) return { checked: shaders.length > 0, problems: shaders };
   // The compiler reports paths relative to its physical working directory. Pass that same spelling
   // to -p so declarations reached through a symlink still match the project's own types/ entries.
   const dir = fs.realpathSync.native(projectDir);
   ensureTsToolingFiles(dir);
   const output = await runTsc(dir);
-  if (output === null) return { checked: false, problems: [] };
+  if (output === null) return { checked: shaders.length > 0, problems: shaders };
   const names = declaredNames(dir);
   const lines = new Map();
   const sourceLine = (file, row) => {
@@ -171,7 +174,7 @@ export async function checkProjectEngineUse(projectDir) {
     if (!namesEngine(message, names) && !callsEngine && !engineExpects) continue;
     problems.push({ file: relative, line: row, column, code, message, source });
   }
-  problems.push(...valueProblems(dir));
+  problems.push(...valueProblems(dir), ...shaders);
   return { checked: true, problems };
 }
 
@@ -240,7 +243,7 @@ export function describeEngineProblems(problems) {
   return problems
     .map(
       problem =>
-        `- ${problem.file}:${problem.line}  ${problem.source}\n  ${problem.code ? 'TS' + problem.code : 'Egret'}: ${problem.message}`
+        `- ${problem.file}:${problem.line}  ${problem.source}\n  ${problem.shader ? `Shader ${problem.shader} ${problem.code}` : problem.code ? 'TS' + problem.code : 'Egret'}: ${problem.message}`
     )
     .join('\n');
 }

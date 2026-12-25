@@ -10,7 +10,23 @@ Keep a table number across matches, reject stale grants and let a server referee
 
 Both EGS 0.8.2 client packages pin `@egret/engine@7.4.0`. New projects use the matching 2D module. For native mobile builds, use RSDK 1.2.1 with this engine. Keep the [EGS 0.8.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.1) client and RSDK 1.2.0 for projects on Engine 7.3.2. [EGS 0.8.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.0) uses Engine 7.3.1. Client installation requires access to public npm.
 
-The full Windows installer for Wing 1.7.0 includes EGS 0.8.2. An in-app update keeps the original host. If you have EGS 0.8.0 from Wing 1.6.0, set `EGS_BIN` to the absolute path of the 0.8.2 executable and `EGS_PROJECT` to the absolute path of the matching 0.8.2 project directory containing `game.json`. With Wing 1.5.1, run the 0.8.2 CLI in a separate terminal.
+**With Engine 7.5.0.** The published EGS 0.8.2 client still depends on `@egret/engine` 7.4.0. Client packages rebuilt from this checkout use `@egret/engine@7.5.0`, matching the 2D module in Wing 1.8.0. To use the published client in an npm project on Engine 7.5.0, name one engine for both in its `package.json` before you install, and use RSDK 1.3.0 for native mobile builds. With GitHub Packages, write `@cnedwin/egret-egs-client` in both places.
+
+~~~json
+{
+  "dependencies": {
+    "@egret/egs-client": "0.8.2",
+    "@egret/engine": "7.5.0"
+  },
+  "overrides": {
+    "@egret/egs-client": { "@egret/engine": "$@egret/engine" }
+  }
+}
+~~~
+
+`npm ls @egret/engine` then lists 7.5.0 only. Without the `overrides` entry npm installs both engines, and TypeScript refuses the scene of the game in `joinGameRoom`.
+
+The full Windows installer for Wing 1.8.0 includes EGS 0.8.2. An in-app update keeps the original host. If you have EGS 0.8.0 from Wing 1.6.0, set `EGS_BIN` to the absolute path of the 0.8.2 executable and `EGS_PROJECT` to the absolute path of the matching 0.8.2 project directory containing `game.json`. With Wing 1.5.1, run the 0.8.2 CLI in a separate terminal.
 
 See the [0.8.2 release](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.2). Install the CLI and client from the same channel. The Rust host and CLI use Node.js 26.7.0. The first CLI command that needs the server compiles the locked source using Rust 1.100.0, Cargo and a native linker. Allow access to the dependency registry or prepare a Cargo cache. Only the resulting executable stays in the user cache, keyed by system, architecture and source commit. Version checks work without Cargo. Games that only need the client can install the client alone.
 
@@ -60,7 +76,7 @@ Protocol 1 and the database schema are unchanged. The deployment manifest must m
 
 Rebuilding preserves the existing project’s `client/engine.mjs`. To move it to 7.4.0, compare it with the same template created by 0.8.2 and review any local changes before replacing it.
 
-If the game depends on `@egret/engine` directly, upgrade the game engine and client together. Run `npm ls @egret/engine @egret/runtime @egret/contracts` and verify that both use the same 7.4.0 installation. Mixing 7.3.2 and 7.4.0 can cause TypeScript error `TS2322` when passing the scene’s `Scope` to `joinGameRoom`. Event objects can also fail `instanceof` checks.
+If the game depends on `@egret/engine` directly, upgrade the game engine and client together. Run `npm ls @egret/engine @egret/runtime @egret/contracts` and verify that both use the same 7.4.0 installation. Mixing 7.3.2 and 7.4.0 can cause TypeScript error `TS2322` when passing the scene’s `Scope` to `joinGameRoom`. Event objects can also fail `instanceof` checks. A game on Engine 7.5.0 needs the `overrides` entry [above](#install-082).
 
 ## Upgrade from 0.7.x
 

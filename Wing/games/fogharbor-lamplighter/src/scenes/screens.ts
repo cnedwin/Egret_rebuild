@@ -1,4 +1,4 @@
-import type { PlayGame } from '@egret/2d';
+import type { PlayGame, Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { tour } from '../autoplay.ts';
 import { harborOffice } from './harborOffice.ts';
@@ -11,12 +11,15 @@ import { finishGame, goto, launch, resumeGame, saveGame } from '../session.ts';
 import { receiptPending } from '../economy.ts';
 import { music, sfx } from '../audio.ts';
 import { carryDeparture } from '../input.ts';
-import { art, button, cream, gold, ink, mist, navigation, rule, scrim, type } from './paper.ts';
+import { art, button, cream, gold, ink, mist, navigation, night, reading, rule, type } from './paper.ts';
+import { softSpot } from './softLight.ts';
+import { backdrop, bodyLayer, coverArt, edgeLayer, onStage, pictureLayer, scrim } from './view.ts';
 
 /** The signature on the chart is a resting bird. The light makes one crossing,
- * then the title is still again. Nothing here takes the first steering touch. */
-function lamplight(g:PlayGame,w:WingContext) {
-  const brass=0xe4b570;
+ * then the title is still again. Nothing here takes the first steering touch. `air` lies on the picture and grows with
+ * it, so the light stays in the painted lantern; `corner` keeps the bird in the corner of the window. */
+function lamplight(g:PlayGame,w:WingContext,air:Sprite,corner:Sprite) {
+  const brass=0xe4b570, lamp={x:406,y:269};
   const mark=g.sprite(p=>{
     p.lineStyle(1.6,brass).moveTo(-14,-6).lineTo(-6,-9)
       .curveTo(3,-10,-3,-4).curveTo(-12,5,6,3)
@@ -24,19 +27,23 @@ function lamplight(g:PlayGame,w:WingContext) {
       .moveTo(-5,12).lineTo(4,12);
     p.lineStyle(1.25,0x9fdcc9).moveTo(0,1).curveTo(8,-5,13,8);
     p.beginFill(cream).drawCircle(13,8,1.3).endFill();
-  },g.ui);
+  },corner);
   mark.x=54; mark.y=53;
-  const halo=g.sprite(p=>p.beginRadialGradientFill(0,0,68,[
-    {offset:0,color:0xfff6bf,alpha:.92},
-    {offset:.26,color:0xffbf54,alpha:.55},
+  // The lantern lights the whole deck: a hot heart, and a wide warm ring that reaches the rail and the rain cloak.
+  const wash=g.sprite(undefined,air);
+  softSpot(g,wash,0xffa53d,340,340,{strength:.52});
+  const halo=g.sprite(p=>p.beginRadialGradientFill(0,0,104,[
+    {offset:0,color:0xfff6bf,alpha:.95},
+    {offset:.2,color:0xffbf54,alpha:.6},
     {offset:1,color:0xff8117,alpha:0}
-  ]).drawRect(-68,-68,136,136).endFill(),g.ui);
-  halo.x=406;halo.y=269;
+  ]).drawCircle(0,0,104).endFill(),air);
+  halo.x=wash.x=lamp.x;halo.y=wash.y=lamp.y;
+  halo.blendMode='add';
   const body=g.sprite(p=>{
     p.lineStyle(1.4,0xffecaf).moveTo(-9,-4).curveTo(-1,-3,3,1).lineTo(11,3);
     p.lineStyle(1,brass).moveTo(-10,-4).lineTo(-18,-2);
     p.lineStyle().beginFill(0xfffbcb).drawEllipse(-5,-1,11,4).endFill();
-  },g.ui);
+  },air);
   const wings=g.sprite(p=>{
     p.beginFill(0xffedb4).moveTo(-3,0).curveTo(-8,-10,-19,-11)
       .curveTo(-12,-6,-5,2).lineTo(0,1).curveTo(13,-8,21,-12)
@@ -45,15 +52,19 @@ function lamplight(g:PlayGame,w:WingContext) {
   },body);
   const ash=Array.from({length:12},(_,i)=>g.sprite(p=>{
     p.beginFill(i%3===0?cream:brass).drawEllipse(-1.3,-.9,2.6,1.8).endFill();
-  },g.ui));
+  },air));
   let start=.32;
-  const x=(t:number)=>406-352*t+75*Math.sin(t*Math.PI);
-  const y=(t:number)=>269-216*t-110*Math.sin(t*Math.PI);
+  // From the lantern in the picture to the corner of the window, wherever the two are on this screen.
+  const nest=()=>({x:(corner.x+mark.x-air.x)/air.scaleX,y:(corner.y+mark.y-air.y)/air.scaleY});
+  const x=(t:number)=>lamp.x+(nest().x-lamp.x)*t+75*Math.sin(t*Math.PI);
+  const y=(t:number)=>lamp.y+(nest().y-lamp.y)*t-110*Math.sin(t*Math.PI);
   return (time:number)=>{
     const calm=g.reducedMotion||w.settings.values.calm;
-    if(!calm&&g.pointer.pressed&&Math.hypot(g.pointer.x-406,g.pointer.y-269)<62 && time-start>2.8)start=time;
+    const reach=Math.hypot(g.pointer.x-air.x-lamp.x*air.scaleX,g.pointer.y-air.y-lamp.y*air.scaleY);
+    if(!calm&&g.pointer.pressed&&reach<62*air.scaleX && time-start>2.8)start=time;
     const t=(time-start)/2.35;
-    halo.alpha=calm ? .14:.29+.13*Math.cos(time*3.3)+.36*Math.max(0,1-Math.abs(t)*7);
+    halo.alpha=calm ? .3:.5+.11*Math.cos(time*3.3)+.05*Math.sin(time*7.7)+.36*Math.max(0,1-Math.abs(t)*7);
+    wash.alpha=calm ? .5:.78+.12*Math.cos(time*3.3);
     body.visible=!calm&&t>0&&t<1;
     if(body.visible){
       body.x=x(t);body.y=y(t);
@@ -75,32 +86,42 @@ function lamplight(g:PlayGame,w:WingContext) {
 // Leave the lamp, rain cloak and whale silhouette clear of every title action.
 function pierTitle(g:PlayGame,w:WingContext, port:string,keeper:string,tool:string,fresh:boolean) {
   const cn=w.language==='zh';
-  const artLayer=g.sprite();
-  const loaded=art(g,w,'front-pier',480,270,960,540,artLayer);
-  const face=(words:string,x:number,y:number,size:number,color:number,bold=false,serif=false)=>
-    g.text(words,{layer:g.ui,x,y,size,color,bold,fontFamily:serif?(cn?'KaiTi':'Georgia'):'Microsoft YaHei UI',baseline:'middle'});
+  const loaded=art(g,w,'front-pier',480,270,960,540,pictureLayer(g,w));
   const brass=0xf6c471;
+  // Night gathers behind the title and under the controls. Each is one gradient, out to the edges of the window.
+  backdrop(g,w,(p,{x,y,width,height})=>{
+    const foot=y+height;
+    p.beginLinearGradientFill(x,0,x+width*.62,0,[{offset:0,color:night,alpha:.72},{offset:.5,color:night,alpha:.3},{offset:1,color:night,alpha:0}])
+      .drawRect(x,y,width*.62,height).endFill()
+      .beginLinearGradientFill(0,372,0,foot,[{offset:0,color:0x031620,alpha:0},{offset:.42,color:0x031620,alpha:.6},{offset:1,color:0x031620,alpha:.96}])
+      .drawRect(x,372,width,foot-372).endFill()
+      .beginLinearGradientFill(x,0,x+width,0,[{offset:0,color:brass,alpha:0},{offset:.12,color:brass,alpha:.8},{offset:.88,color:brass,alpha:.8},{offset:1,color:brass,alpha:0}])
+      .drawRect(x,412,width,1.2).endFill();
+  });
+  const air=pictureLayer(g,w,g.ui),corner=edgeLayer(g,w,-1,-1),side=edgeLayer(g,w,-1,0);
+  const signal=lamplight(g,w,air,corner);
+  // The words lie on a picture that changes with the art: each has a dark edge, and the name a light of its own.
+  const face=(words:string,x:number,y:number,size:number,color:number,bold=false,serif=false,layer=side)=>
+    g.text(words,{layer,x,y,size,color,bold,fontFamily:serif?(cn?'KaiTi':'Georgia'):'Microsoft YaHei UI',baseline:'middle',
+      stroke:size>40?6:4,strokeColor:night});
   g.sprite(p=>{
-    // Shallow vignette under the controls, with a brass tide line.
-    for(let i=0;i<9;i++)p.beginFill(0x031620,.09+i*.085).drawRect(0,390+i*17,960,17.5).endFill();
-    p.lineStyle(1,brass,.65).moveTo(23,412).lineTo(933,412).endFill();
     p.lineStyle(1,brass,.6).moveTo(205,55).lineTo(237,55);
     p.lineStyle().beginFill(brass).moveTo(216,55).lineTo(221,51)
       .lineTo(226,55).lineTo(221,59).lineTo(216,55).endFill();
-  },g.ui);
-  const stamp=face(cn?'白 鹭 引 擎 7':'Egret Engine 7',77,54,17,brass,true,true);
+  },corner);
+  const stamp=face(cn?'白 鹭 引 擎 7':'Egret Engine 7',77,54,17,brass,true,true,corner);
   stamp.scaleX=Math.min(1,121/Math.max(1,stamp.width));
-  const route=face(port,247,54,17,cream,true);
+  const route=face(port,247,54,17,cream,true,false,corner);
   route.scaleX=Math.min(1,144/Math.max(1,route.width));
-  const signal=lamplight(g,w);
   const title=w.text('title');
+  const emberName=(words:ReturnType<typeof face>)=>{words.shadow={color:0xff8f2a,alpha:.6,blur:22};};
   if(cn){
-    face(title.slice(0,2),34,130,88,cream,true,true);
-    face(title.slice(2),68,215,83,brass,true,true);
-    face('F O G H A R B O R    /    L A M P L I G H T E R',42,276,12,0xb8dad8,true);
+    face(title.slice(0,2),34,130,92,cream,true,true);
+    emberName(face(title.slice(2),68,219,88,brass,true,true));
+    face('F O G H A R B O R    /    L A M P L I G H T E R',42,281,13,0xb8dad8,true);
   }else{
     face('Fogharbor',34,135,63,cream,true,true);
-    face('Lamplighter',34,198,54,brass,true,true);
+    emberName(face('Lamplighter',34,198,56,brass,true,true));
     face('雾 港 借 火 人',42,258,19,0xb8dad8,true);
   }
   face(w.text('subtitle'),42,317,cn?23:21,cream,true,true);
@@ -113,7 +134,7 @@ function pierTitle(g:PlayGame,w:WingContext, port:string,keeper:string,tool:stri
   const flecks=Array.from({length:16},(_,i)=>g.sprite(p=>{
     const d=i%4===0?2:1;
     p.beginFill(i%3?brass:0xfffadc).moveTo(-d,0).lineTo(0,-d*2.5).lineTo(d,0).lineTo(0,d*2.5).lineTo(-d,0).endFill();
-  },g.ui));
+  },air));
   return {loaded,draw(time:number){
     signal(time);
     flecks.forEach((dot,i)=>{
@@ -179,10 +200,11 @@ export function registerScreens(w:WingContext):void {
         data.weapons.find(row=>row.id===keeper.starter)![w.language],!pending && !saved);
       const loaded=cover.loaded;
       const play=()=>{sfx(g,'confirm');if(pending || saved)resumeGame(g,w);else start(g);};
-      const camp=button(g,w,w.text('camp'),383,480,150,()=>visit(g,'camp'));
-      const main=button(g,w,w.text(pending || saved?'resume':'start'),799,472,250,play,true);
+      const west=edgeLayer(g,w,-1,1),east=edgeLayer(g,w,1,1);
+      const camp=button(g,w,w.text('camp'),383,480,150,()=>visit(g,'camp'),false,west);
+      const main=button(g,w,w.text(pending || saved?'resume':'start'),799,472,250,play,true,east);
       const fresh=(pending || saved) && !unpaid?
-        button(g,w,w.text('newVoyage'),557,480,172,()=>depart(g)):null;
+        button(g,w,w.text('newVoyage'),557,480,172,()=>depart(g),false,west):null;
       main.caption.size=29;
       rail(g,main.node,125,44,true);
       rail(g,camp.node,75,38);
@@ -200,7 +222,7 @@ export function registerScreens(w:WingContext):void {
             const display = screen.orientation as ScreenOrientation & { lock?: (mode: 'landscape') => Promise<void> };
             await display?.lock?.('landscape');
           }).catch(()=>{});
-        }) : null;
+        },false,west) : null;
       if (wide) {
         const cn=w.language==='zh';
         const sync=()=>{wide.control.text=document.fullscreenElement
@@ -218,18 +240,22 @@ export function registerScreens(w:WingContext):void {
         const row:import('@egret/2d').PlayButton[]=[];
         for(let i=0;i<g.ui.numChildren;i++){
           const child=g.ui.getChildAt(i) as import('@egret/2d').PlayButton;
-          if(child.y===480 && child.label && child!==camp.node && child!==fresh?.node && child!==wide?.node)row.push(child);
+          if(child.y===480 && child.label)row.push(child);
         }
         if(row.length!==(saved?3:2))return;
         if(saved)g.remove(row.shift()!);
         const actions=[()=>w.settings.open(),()=>w.credits()];
+        onStage(g,w,()=>row.forEach((node,i)=>{
+          if(node.isDisposed)return;
+          node.x=west.x+82+i*150;node.y=west.y+480;
+        }));
         row.forEach((node,i)=>{
-          node.x=82+i*150;
           node.scaleX=.94;
           node.scaleY=76/44;
           node.label.size=19;
           rail(g,node,74,22);
           node.label.scaleX=1/node.scaleX;node.label.scaleY=1/node.scaleY;
+          node.label.stroke=3;node.label.strokeColor=night;
           const mark=g.rect(-68,0,3,16,gold,node);mark.visible=false;
           items.push({node,caption:node.label,mark,activate:actions[i]});
         });
@@ -262,15 +288,17 @@ export function registerScreens(w:WingContext):void {
 
   w.scenes.register('replace',{label:w.text('newVoyage'),pause:false,
     async setup(g) {
-      const loaded=art(g,w,'camp-shed',480,270,960,540,g.sprite());scrim(g);
+      const loaded=coverArt(g,w,'camp-shed');scrim(g,w);
+      const side=edgeLayer(g,w,-1,0),west=edgeLayer(g,w,-1,1),east=edgeLayer(g,w,1,1);
       const underway=state.run?.outcome==='playing';
-      type(g,w.text(underway?'replaceTitle':'newVoyage'),66,156,34,cream,true);
-      type(g,underway?w.text('replaceBody'):'',66,215,17,mist);
-      const error=type(g,w.text('saveFailed'),66,257,18,gold);
-      const back=button(g,w,w.text(underway?'resume':'back'),underway?785:487,451,underway?264:180,()=>underway?resumeGame(g,w):visit(g,'title'),underway);
+      type(g,w.text(underway?'replaceTitle':'newVoyage'),66,156,46,cream,true,side,'left',5);
+      type(g,underway?w.text('replaceBody'):'',66,219,21,mist,false,side,'left',3);
+      const error=type(g,w.text('saveFailed'),66,261,20,gold,false,side,'left',3);
+      const place=(right:boolean)=>right?east:west;
+      const back=button(g,w,w.text(underway?'resume':'back'),underway?785:487,466,underway?264:180,()=>underway?resumeGame(g,w):visit(g,'title'),underway,place(underway));
       const attempt=()=>{if(!start(g)){sfx(g,'deny');updateActions();}};
-      const sail=button(g,w,w.text('newVoyage'),underway?482:785,451,underway?242:264,attempt,!underway);
-      const retry=button(g,w,w.text('camp.retrySave'),underway?482:785,451,underway?242:264,attempt,!underway);
+      const sail=button(g,w,w.text('newVoyage'),underway?482:785,466,underway?242:264,attempt,!underway,place(!underway));
+      const retry=button(g,w,w.text('camp.retrySave'),underway?482:785,466,underway?242:264,attempt,!underway,place(!underway));
       let nav:ReturnType<typeof navigation>;
       function updateActions(){
         error.visible=departureFailed;
@@ -325,8 +353,9 @@ export function registerScreens(w:WingContext):void {
     const {ending,entries,total:paid}=receipt;
     const calm=g.reducedMotion;
     music(g,ending.music);
-    const backdrop=art(g,w,ending.picture,480,270,960,540,g.sprite());
-    scrim(g);
+    const scenery=coverArt(g,w,ending.picture);
+    scrim(g,w);
+    const west=edgeLayer(g,w,-1,1),east=edgeLayer(g,w,1,1);
     const ticket=g.sprite(gr=>{
       gr.lineStyle(1,0xae8e60).beginFill(0xf0e3c0,.98)
         .moveTo(0,0).lineTo(418,0).lineTo(418,279).lineTo(411,286).lineTo(418,293)
@@ -335,7 +364,7 @@ export function registerScreens(w:WingContext):void {
       gr.lineStyle(1,0xad956d,.9);
       for(let x=16;x<401;x+=11)gr.moveTo(x,286).lineTo(x+6,286);
       gr.endFill();
-    },g.ui);
+    },bodyLayer(g,w,-1));
     ticket.x=35;ticket.y=calm?29:40;
     if(!calm)g.tween(ticket).to({y:29},.26,'quadOut');
     const tr=(key:string)=>w.text('camp.'+key);
@@ -346,17 +375,20 @@ export function registerScreens(w:WingContext):void {
     const reasonLines=w.language==='en'?reason.split(/(?<=\.)\s+/):[reason];
     reasonLines.forEach((line,i)=>type(g,line,22,reasonLines.length===1?103:90+i*24,21,ending.ink,false,ticket));
     rule(g,22,132,374,ticket);
+    // The figures of the receipt count up from nothing.
+    const counted=(x:number,y:number,size:number,color=ink,align:'left'|'right'='right')=>
+      reading(g,'0',x,y,ticket,{size,color,align,fontFamily:'Georgia',stroke:0});
     const readouts=['runTime','repelled','hold'].map((id,i)=>{
       const x=[22,148,300][i];
       type(g,w.text(id),x,149,18,0x475955,false,ticket);
-      return type(g,'0',x,174,22,ink,true,ticket);
+      return counted(x,174,22,ink,'left');
     });
     const funds=entries.map(([label],i)=>{
       type(g,tr(label),22,201+i*22,18,ink,false,ticket);
-      return type(g,'0',396,201+i*22,17,ink,true,ticket,'right');
+      return counted(396,201+i*22,17);
     });
     const deposit=type(g,tr(receiptPending(run)?'unbanked':'banked'),22,313,19,ink,true,ticket);
-    const total=type(g,'0',396,313,29,ending.ink,true,ticket,'right');
+    const total=counted(396,313,32,ending.ink);
     type(g,w.text('elite.kills',{n:run.eliteKills,total:receipt.eliteTotal}),22,346,18,0x435653,false,ticket);
     const balance=type(g,tr('balance')+'  '+state.career.coins,396,346,18,0x435653,false,ticket,'right');
     const record=type(g,w.text('record',{n:state.career.bestKills}),22,370,18,0x435653,false,ticket);
@@ -372,7 +404,7 @@ export function registerScreens(w:WingContext):void {
       firstReturn=w.autoplay && state.career.runs===1 &&
         (state.career.unlockedMaps.length<data.maps.length || state.career.unlockedCharacters.length<data.characters.length);
       let open=false;
-      const deskButton=button(g,w,tr('nextKit'),184,474,254,()=>{
+      const deskButton:import('./paper.ts').Item & Pick<ReturnType<typeof button>,'control'>=button(g,w,tr('nextKit'),184,474,254,()=>{
         open=!open;outfitter.show(open);
         deskButton.control.text=open?w.text('back'):tr('nextKit');
         sfx(g,open?'confirm':'back');
@@ -382,10 +414,10 @@ export function registerScreens(w:WingContext):void {
           let items=outfitter.buttons,walk=navigation(g,[outfitter.confirm,...items,deskButton]);
           nav=()=>{const visible=outfitter.buttons;if(visible[0]!==items[0]){items=visible;walk=navigation(g,[outfitter.confirm,...items,deskButton]);}walk();};
         }else nav=navigation(g,mainButtons);
-      });
+      },false,west);
       const mainButtons=[
-        button(g,w,w.text('camp'),797,474,258,()=>visit(g,'camp'),true),
-        button(g,w,w.text('again'),472,474,208,()=>start(g)),
+        button(g,w,w.text('camp'),797,474,258,()=>visit(g,'camp'),true,east),
+        button(g,w,w.text('again'),472,474,208,()=>start(g),false,west),
         deskButton
       ];
       nav=navigation(g,mainButtons);
@@ -405,7 +437,7 @@ export function registerScreens(w:WingContext):void {
         retry.node.visible=false;
         sfx(g,'save');
         void paidActions();
-      },true);
+      },true,east);
       nav=navigation(g,[retry]);
     }else ready=paidActions();
     sfx(g,ending.sound);
@@ -421,6 +453,6 @@ export function registerScreens(w:WingContext):void {
       if(firstReturn && age>1.15){visit(g,'camp');return;}
       nav();
     };
-    await Promise.all([backdrop,ready]);
+    await Promise.all([scenery,ready]);
   },update:tick});
 }

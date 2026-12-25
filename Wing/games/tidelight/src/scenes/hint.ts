@@ -1,9 +1,11 @@
-import type { DisplayObject, PlayGame } from '@egret/2d';
-import { wrapPlayWords } from '@egret/2d';
+import type { DisplayObject, PlayGame, Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { beginHint, cancelHint, currentLevel, grantHint, invalidateHint, state } from '../state.ts';
 import { sound } from '../audio.ts';
-import { art, brass, cream, label, mist, panel } from './chrome.ts';
+import { art, glass, label, mist, pageButton } from './chrome.ts';
+import { createSheet } from './sheet.ts';
+import { paragraph } from './words.ts';
+import { createLamp } from './light.ts';
 
 export type HintPhase = 'closed' | 'offer' | 'video';
 const dialogOwners=new WeakMap<object,object>();
@@ -36,37 +38,36 @@ function adCanRun() {
     typeof host.__WING_WEAPP_REWARDED_AD__==='function';
 }
 
-export function createHintDialog(game:PlayGame,wing:WingContext,notice:(message:string)=>void,boardInput:(enabled:boolean)=>void) {
+/** `wait` stops the page behind, or gives it back; `behind` is what goes out of focus. */
+export function createHintDialog(game:PlayGame,wing:WingContext,notice:(message:string)=>void,wait:(on:boolean)=>void,
+    behind:readonly DisplayObject[]) {
   const stage=game.canvas ?? game,owner={};
   dialogOwners.set(stage,owner);
   const t=(key:string)=>wing.text(key);
   const scene=wing.scenes.current;
   const level=currentLevel();
-  const root=game.sprite(undefined,game.ui);
-  const curtain=game.rect(225,400,450,800,0x061721,root);
-  curtain.alpha=.76;
-  curtain.touchEnabled=true;
-  root.addChild(panel(game,225,562,392,266,0x102a33,.99));
-  art(game,wing,'ui-hint',225,455,28,28,root);
-  root.addChild(label(game,t('hint'),225,479,26,cream,'center',true));
-  const lines=wrapPlayWords(t('adOffer'),wing.language==='en'?34:20);
-  lines.forEach((line,i)=>root.addChild(label(game,line,225,526+i*21,17,mist,'center')));
-  const cancelButton=wing.ui.button(t('cancel'),{x:117,y:627,width:130,role:'secondary',layer:root},cancel).sprite;
-  const watchControl=wing.ui.button(t('watch'),{x:297,y:627,width:196,role:'primary',layer:root,
-    disabled:!adCanRun(),why:t('adUnavailable')},watchFromButton);
-  const watchButton=watchControl.sprite;
-  const focusMark=game.sprite(undefined,root);
-  root.visible=false;
+  let cancelButton:Sprite,watchButton:Sprite,focusMark:Sprite;
+  const sheet=createSheet(game,225,552,behind,root=>{
+    game.sprite(g=>glass(g,225,552,396,280),root);
+    // The lamp of the hint, in its own light.
+    createLamp(game,root).draw(light=>light.glow(225,452,56,0xffd58c,.75));
+    art(game,wing,'ui-hint',225,452,36,36,root);
+    label(game,root,t('hint'),225,480,28,{align:'center',bold:true});
+    const lines=paragraph(game,root,t('adOffer'),225,532,18,352,23,{color:mist,align:'center'});
+    if(lines.length>1) for(const line of lines) line.y-=8;
+    cancelButton=pageButton(wing,t('cancel'),{x:112,y:627,width:134,role:'secondary',layer:root},cancel).sprite;
+    watchButton=pageButton(wing,t('watch'),{x:299,y:627,width:200,role:'primary',layer:root,
+      disabled:!adCanRun(),why:t('adUnavailable')},watchFromButton).sprite;
+    focusMark=game.sprite(undefined,root);
+  });
 
   let phase:HintPhase='closed';
   let token:number|null=null;
-  let priorPause=false;
   let watchFocused=true;
   let alive=true;
   let stopHandoff:(()=>void)|null=null;
   let resumeReward:(()=>void)|null=null;
   let afterPause:(()=>void)|null=null;
-  const hidden:DisplayObject[]=[];
   const current=()=>alive && dialogOwners.get(stage)===owner && currentLevel()===level && wing.scenes.current===scene;
   function track(status:string) {
     wing.commercial.track('hint_video',{status,level:state.current+1,moves:state.moves});
@@ -74,18 +75,17 @@ export function createHintDialog(game:PlayGame,wing:WingContext,notice:(message:
   function focus(watchSelected:boolean) {
     watchFocused=watchSelected;
     const b=watchSelected ? watchButton : cancelButton;
-    const half=watchSelected ? 101 : 68;
-    focusMark.graphics.clear().lineStyle(1.5,brass,.97).drawRoundRect(b.x-half,b.y-(watchSelected?40:33),2*half,watchSelected?80:66,7).endFill();
+    const half=watchSelected ? 106 : 73,high=watchSelected ? 41 : 35;
+    focusMark.graphics.clear().lineStyle(2.2,0xfff0c4,.96).drawRoundRect(b.x-half,b.y-high+1,2*half,2*high,watchSelected?46:34).endFill();
   }
   function hide(restore=true) {
     if(phase==='closed') return;
     stopHandoff?.();
     afterPause?.();afterPause=null;
     if(resumeReward) {document.removeEventListener('visibilitychange',resumeReward);resumeReward=null;}
-    phase='closed';token=null;root.visible=false;
-    if(restore) for(const n of hidden) if(!n.isDisposed) n.visible=true;
-    hidden.length=0;
-    if(restore) {boardInput(true);wing.pause.enabled=priorPause;}
+    phase='closed';token=null;
+    if(restore) {sheet.set(false);wait(false);}
+    else sheet.drop();
   }
   function open() {
     if(!current() || phase!=='closed' || state.won) return;
@@ -93,12 +93,7 @@ export function createHintDialog(game:PlayGame,wing:WingContext,notice:(message:
     const request=beginHint();
     if(request===null) return;
     token=request;phase='offer';
-    priorPause=wing.pause.enabled;wing.pause.enabled=false;
-    for(let i=0;i<game.ui.numChildren;i++) {
-      const n=game.ui.getChildAt(i);
-      if(n!==root && n.visible) { hidden.push(n);n.visible=false; }
-    }
-    boardInput(false);root.visible=true;game.toFront(root);
+    wait(true);sheet.set(true);
     watchButton.visible=true;focus(true);track('offered');
   }
   function cancel() {
@@ -172,12 +167,12 @@ export function createHintDialog(game:PlayGame,wing:WingContext,notice:(message:
       if(watchFocused) watch();else cancel();
     }
   }
-  return {open,watch,cancel,keys,phase:():HintPhase=>phase,dispose() {
+  return {open,watch,cancel,keys,step:sheet.step,phase:():HintPhase=>phase,dispose() {
     if(!alive) return;
     const owns=dialogOwners.get(stage)===owner;
     alive=false;
     if(token!==null) cancelHint(token);
-    hide(owns);
+    hide(owns);sheet.drop();
     if(owns) {dialogOwners.delete(stage);invalidateHint();}
   }};
 }

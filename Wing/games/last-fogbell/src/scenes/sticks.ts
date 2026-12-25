@@ -1,34 +1,40 @@
-import { type Game, type Wing, group, label, muted, brass, gold } from './paper.ts';
+import { type Game, type Wing, group, outlined, muted, brass, gold } from './paper.ts';
+import { corner } from '../edges.ts';
 
 import {AIM_TRIGGER,insideControl,triggerArea,worldMouse} from '../sim/controls.ts';
 
 export function glassControls(g:Game,w:Wing,overButton:(p:{x:number;y:number})=>boolean) {
   const root=group(g),touch=typeof navigator!=='undefined'&&((navigator.maxTouchPoints??0)>0||matchMedia('(pointer: coarse)').matches);
+  // Each stick hangs on its lower corner, under the thumb of a hand that holds the phone. What is pressed moves with it.
+  const sides=[corner(g,'left','bottom',root),corner(g,'right','bottom',root)];
   const sticks=[{x:100,y:414,id:-1,dx:0,dy:0},{x:859,y:345,id:-1,dx:0,dy:0}];
+  const from=(p:{x:number;y:number},i:number)=>({x:p.x-sides[i].x,y:p.y-sides[i].y});
+  const within=(p:{x:number;y:number},i:number,reach:number)=>{const at=from(p,i);return Math.hypot(at.x-sticks[i].x,at.y-sticks[i].y)<=reach;};
   const legends=sticks.map((s,i)=>{
     const back=g.sprite(p=>{
       p.beginFill(0x102529,.52).lineStyle(1,brass,.7).drawCircle(0,0,51).endFill();
       p.lineStyle(i?2:1,i?gold:brass,i?.84:.5).drawCircle(0,0,i?37*AIM_TRIGGER:33);
       for(let n=0;n<4;n++){const a=n*Math.PI/2;p.moveTo(45*Math.cos(a),45*Math.sin(a)).lineTo(51*Math.cos(a),51*Math.sin(a));}
-    },root);back.x=s.x;back.y=s.y;
-    return label(g,w.text(i?'aim':'move'),s.x,i?s.y-84:s.y+56,15,muted,root,false,'center');
+    },sides[i]);back.x=s.x;back.y=s.y;
+    // The right one lies between the fire button and the edge of the screen, and English says more in it.
+    return outlined(g,w.text(i?'aim':'move'),s.x,i?s.y-82:s.y+54,i&&w.language==='en'?18:21,muted,sides[i],'center');
   });
-  const handles=sticks.map(s=>{
-    const knob=g.sprite(p=>p.beginFill(0x223c3e,.9).lineStyle(1,gold,.8).drawCircle(0,0,15).endFill(),root);
+  const handles=sticks.map((s,i)=>{
+    const knob=g.sprite(p=>p.beginFill(0x223c3e,.9).lineStyle(1,gold,.8).drawCircle(0,0,15).endFill(),sides[i]);
     knob.x=s.x;knob.y=s.y;return knob;
   });
   const bearing=g.sprite(p=>{
     p.lineStyle(8,0x102529,.9).moveTo(-10,-37).lineTo(0,-48).lineTo(10,-37);
     p.lineStyle(4,0xa9f6dc).moveTo(-10,-37).lineTo(0,-48).lineTo(10,-37);
-  },root);
-  const hold=g.sprite(p=>p.lineStyle(3,0xa9f6dc).drawCircle(0,0,23).lineStyle(1,0xa9f6dc).drawCircle(0,0,29),root);
+  },sides[0]);
+  const hold=g.sprite(p=>p.lineStyle(3,0xa9f6dc).drawCircle(0,0,23).lineStyle(1,0xa9f6dc).drawCircle(0,0,29),sides[0]);
   for(const cue of [bearing,hold]){cue.x=sticks[0].x;cue.y=sticks[0].y;cue.visible=false;}
   // Mirror the bearing at the thumb. The player still supplies the aim vector.
   const lamp=g.sprite(p=>{
     p.lineStyle(9,0x102529).moveTo(-10,-38).lineTo(0,-48).lineTo(10,-38);
     p.lineStyle(5,0xffbe63).moveTo(-10,-38).lineTo(0,-48).lineTo(10,-38);
-  },root);
-  const aligned=g.sprite(p=>p.lineStyle(3,0xa9f6dc).drawCircle(0,0,47),root);
+  },sides[1]);
+  const aligned=g.sprite(p=>p.lineStyle(3,0xa9f6dc).drawCircle(0,0,47),sides[1]);
   for(const mark of [lamp,aligned]){mark.x=sticks[1].x;mark.y=sticks[1].y;mark.visible=false;}
   function setLamp(active:boolean,angle:number,centered:boolean){
     if(!touch)return;
@@ -44,7 +50,7 @@ export function glassControls(g:Game,w:Wing,overButton:(p:{x:number;y:number})=>
   }
   root.visible=touch;
   let enabled=touch,triggerFinger=-1;
-  const mouseInput=worldMouse(p=>overButton(p) || enabled && sticks.some(s=>Math.hypot(p.x-s.x,p.y-s.y)<=51));
+  const mouseInput=worldMouse(p=>overButton(p) || enabled && sticks.some((_,i)=>within(p,i,51)));
   const canvas=g.canvas;
   function point(e:PointerEvent){
     const b=canvas.getBoundingClientRect();
@@ -53,7 +59,7 @@ export function glassControls(g:Game,w:Wing,overButton:(p:{x:number;y:number})=>
   function move(e:PointerEvent){
     if(e.pointerType==='mouse'){mouseInput.move(point(e));return;}
     const i=sticks.findIndex(s=>s.id===e.pointerId);if(i<0)return;
-    const s=sticks[i],p=point(e),dx=(p.x-s.x)/39,dy=(p.y-s.y)/39,len=Math.max(1,Math.hypot(dx,dy));
+    const s=sticks[i],p=from(point(e),i),dx=(p.x-s.x)/39,dy=(p.y-s.y)/39,len=Math.max(1,Math.hypot(dx,dy));
     s.dx=dx/len;s.dy=dy/len;handles[i].x=s.x+s.dx*37;handles[i].y=s.y+s.dy*37;e.preventDefault();
   }
   function capture(e:PointerEvent){try{canvas.setPointerCapture(e.pointerId);}catch{/* A contact may already have been cancelled by the browser. */}}
@@ -64,9 +70,9 @@ export function glassControls(g:Game,w:Wing,overButton:(p:{x:number;y:number})=>
     }
     if(!enabled||e.pointerType==='mouse'||w.pause.paused||w.scenes.current!=='mission')return;
     const p=point(e);
-    if(insideControl(p,triggerArea)){triggerFinger=e.pointerId;capture(e);return;}
+    if(insideControl(from(p,1),triggerArea)){triggerFinger=e.pointerId;capture(e);return;}
     if(overButton(p))return;
-    const s=sticks.find(s=>s.id===-1&&Math.hypot(p.x-s.x,p.y-s.y)<=64);
+    const s=sticks.find((s,i)=>s.id===-1&&within(p,i,64));
     if(s){s.id=e.pointerId;capture(e);move(e);}
   }
   function reset(i:number){

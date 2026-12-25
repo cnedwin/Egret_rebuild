@@ -22,7 +22,7 @@ Two complete games, rewritten from Egret 5, were checked on a Galaxy Z Fold7 and
 
 GLES and Metal now show a bump as a dent on the back of a double-sided surface. Native frames preserve `invertNormalMapY` for normal maps that use the opposite green-channel direction. Direct lighting, water refraction, thin transmission and planar reflections now clamp the cosine to the range from 0 to 1 for Fresnel calculations.
 
-The kit’s `wing-world.mjs` adapts objects that exceed native frame limits. When no approximation fits, it can omit that object and keep drawing the rest of the scene. Re-export existing games with the updated adapter to use these substitutions. Wing 1.7.0 includes the updated adapter. Custom shader hooks that use `objectSpace` still require a browser renderer.
+The kit’s `wing-world.mjs` adapts objects that exceed native frame limits. When no approximation fits, it can omit that object and keep drawing the rest of the scene. Re-export existing games with the updated adapter to use these substitutions. Wing 1.7.0 and later include the updated adapter. Custom shader hooks that use `objectSpace` still require a browser renderer.
 
 The shared game entry adapts to keyboard and mouse support and the text density reported by the host. All three kits include `browser-bundle.mjs` to prepare a reference browser page from the same game entry. The engine’s 2D KTX2 entry targets browsers. Check native texture support on each target host.
 

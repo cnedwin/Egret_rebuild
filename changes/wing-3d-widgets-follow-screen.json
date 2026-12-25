@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Docked widgets of a 3D game follow the screen",
+    "body": "A widget that is docked to an edge in Wing's layout editor now moves with that edge in a 3D game too, as it does in a 2D one: when a phone turns or a window changes its shape, with a `fit` that fills the screen. It used to stay where it was when the game opened."
+  },
+  "zh": {
+    "title": "三维游戏里停靠在边上的控件会跟着屏幕走",
+    "body": "在 Wing 布局编辑器里停靠到某一边的控件，现在在三维游戏里也会跟着那一边移动，和二维游戏一样：`fit` 选了铺满屏幕的方式时，转动手机或改变窗口形状，控件都会重新贴边。以前它一直停在游戏打开时的位置。"
+  }
+}

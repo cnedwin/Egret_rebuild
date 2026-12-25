@@ -29,7 +29,9 @@ for (const folder of ['src', 'src/scenes']) {
       // have a literal slot2d binding for Wing's static inspector.
       if (match[1] === 'asset' && !id) continue;
       assert.ok(id, file + ' ' + match[1] + ' 须写可定位的画名或口白');
-      assert.equal(declared.get(id), match[1] === 'say' ? 'audio_voice' : 'sprite2d', file + ' ' + id);
+      // An address can be that of any declared slot: the score asks for its loops in the same way.
+      if (match[1] === 'asset') assert.ok(declared.has(id), file + ' ' + id);
+      else assert.equal(declared.get(id), match[1] === 'say' ? 'audio_voice' : 'sprite2d', file + ' ' + id);
       if (match[1] === 'say') recorded.add(id);
       if (match[1] === 'slot2d') actors.add(id);
     }
