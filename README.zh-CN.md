@@ -74,23 +74,23 @@ npx --no-install egret-wing --no-open
 
 先试试[构建工具包](knowledge-base/Cns/docs/rsdk-developer-preview.md)中的**风旗**示例。各平台套件都包含游戏和平台源码。准备对应的构建工具与签名凭据后，即可构建 [Android APK 或 AAB](knowledge-base/Cns/docs/android-project-player.md)、[iOS 应用](runtime-sdk/ios/README.zh-CN.md)或 [HarmonyOS HAP](runtime-sdk/harmonyos/README.zh-CN.md)。
 
-以下套件配套 Wing 1.7.0 内置的[引擎 7.4.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.4.0)。使用 Wing 1.6.0 内置引擎 7.3.2 的项目请保留 [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0)。锁定引擎 7.3.1 的项目请继续使用 [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1)。
+RSDK 1.3.0 配套 [Engine 7.5.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.5.0)。从 Wing 导出原生项目时，请用[配套的 Wing 1.8.0 源码](https://github.com/cnedwin/Egret_rebuild/tree/rsdk-v1.3.0/Wing)。只升级引擎不会更新导出工具。Wing 1.7.0 项目请保留引擎 7.4.0 和 [RSDK 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.1)。引擎 7.3.2 和 7.3.1 分别配套 [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0) 和 [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1)。
 
-**下载平台源码套件** · [Android ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.2.1/egret-rsdk-android-1.2.1.zip) · [iOS ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.2.1/egret-rsdk-ios-1.2.1.zip) · [HarmonyOS ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.2.1/egret-rsdk-harmonyos-1.2.1.zip)
+**下载平台源码套件** · [Android ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.3.0/egret-rsdk-android-1.3.0.zip) · [iOS ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.3.0/egret-rsdk-ios-1.3.0.zip) · [HarmonyOS ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.3.0/egret-rsdk-harmonyos-1.3.0.zip)
 
 已有游戏可以通过[可移植游戏入口](knowledge-base/Cns/docs/native-portable-project.md)复用玩法逻辑和资源。请对照[渲染能力与设备实测记录](knowledge-base/Cns/docs/rsdk-native-full-runtime.md)核对用到的效果，按目标平台适配依赖浏览器的接口。
 
 ## 发行版本与更新记录
 
-各产品独立发行。点击下表中的版本下载对应文件。桌面宿主为未签名原型。主干可能包含仍在预览的功能。
+各产品独立发行。点击下表中的版本下载对应文件。白鹭桌面播放器为未签名原型。主干可能包含仍在预览的功能。
 
 | 发行版 | npm | 版本要点 |
 | --- | --- | --- |
 | [白鹭引擎 7.5.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.5.0) | [`@egret/engine`](https://www.npmjs.com/package/@egret/engine/v/7.5.0) | 用[皮肤](knowledge-base/Cns/docs/skin-ui.md)搭建界面，试用 13 个 [2D 着色器效果](knowledge-base/Cns/docs/shader-effects-2d.md)，用[纹理诊断](knowledge-base/Cns/docs/2d-textures.md)排查图片缺失。 |
 | [Egret Wing 1.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.7.0) | [`@egret/wing`](https://www.npmjs.com/package/@egret/wing/v/1.7.0) | 开工前可先确认游戏方案，试玩第一版后再决定下一步。支持预览和精修 3D 模型。内置引擎 7.4.0，Windows 完整安装包随附 EGS 0.8.2。 |
 | [龙骨 7.1.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/bones-v7.1.2) | [`@egret/bones`](https://www.npmjs.com/package/@egret/bones/v/7.1.2) | 可独立播放骨骼动画，也可通过 Mesh2D 挂载。安装指南已更新为搭配白鹭引擎 7.4.0。 |
-| [RSDK 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.1) | [`@egret/rsdk`](https://www.npmjs.com/package/@egret/rsdk/v/1.2.1) · [`@egret/rsdk-build-tools`](https://www.npmjs.com/package/@egret/rsdk-build-tools/v/1.2.1) | 适用于引擎 7.4.0。引擎 7.3.2 请用 [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0)，7.3.1 请用 [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1)。 |
-| [桌面宿主 0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0) | — | Windows x64、Linux x64 和 Apple 芯片 Mac 的未签名原型。使用皮肤界面的游戏可铺满窗口，支持系统输入法和文本复制粘贴。Wing 打包 PC 版需要[宿主源码匹配](runtime-sdk/desktop/README.zh-CN.md)的完整工程。 |
+| [RSDK 1.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.0) | [`@egret/rsdk`](https://www.npmjs.com/package/@egret/rsdk/v/1.3.0) · [`@egret/rsdk-build-tools`](https://www.npmjs.com/package/@egret/rsdk-build-tools/v/1.3.0) | 配套引擎 7.5.0，提供 Android、iOS 和 HarmonyOS 源码套件，支持皮肤界面和安全区适配。 |
+| [白鹭桌面播放器 0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0) | — | Windows x64、Linux x64 和 Apple 芯片 Mac 的未签名原型。支持皮肤界面、系统输入法和文本复制粘贴。PC 打包请用[完整源码及其中的 Wing 工具](https://github.com/cnedwin/Egret_rebuild/tree/desktop-host-v0.2.0)。Wing 1.7.0 请保留 [0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1)。 |
 | [白鹭游戏服务器（EGS）0.8.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.2) | [`@egret/egs`](https://www.npmjs.com/package/@egret/egs/v/0.8.2) · [`@egret/egs-client`](https://www.npmjs.com/package/@egret/egs-client/v/0.8.2) | 固定桌号可连续开局，裁判不占座。支持跨主机调度、备用入口重连和集群监控。客户端和新工程使用引擎 7.4.0。[安装与升级](GameServer/release/README.zh-CN.md) |
 | [Egret Migrate 1.5.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.5.0) | [`@egret/migrate`](https://www.npmjs.com/package/@egret/migrate/v/1.5.0) | 新工程默认使用引擎 7.5.0。用 `rewrite` 重写白鹭 5 工程，或用 `port` 保留原有逻辑。 |
 
