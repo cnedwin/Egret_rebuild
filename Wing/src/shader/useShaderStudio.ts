@@ -325,7 +325,8 @@ export function useShaderStudio(host: StudioHost) {
       pendingSaves.current.delete(name);
       if (reply.state !== 'ready') continue;
       const needsBinding =
-        reply.unused && Object.values(layout?.overrides ?? {}).some(item => fileOf(String(item?.shader ?? '')) === name);
+        reply.unused &&
+        Object.values(layout?.overrides ?? {}).some(item => fileOf(String(item?.shader ?? '')) === name);
       if (reply.reload || needsBinding) {
         pendingSaves.current.clear();
         latest.current.onReload();
