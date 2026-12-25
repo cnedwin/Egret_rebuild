@@ -883,7 +883,7 @@ function captureSharedContent(
     nextBoundary = 0,
     openEffects = 0,
     samples = false,
-    cached = false,
+    cached: (() => void)[] | undefined,
     refused = false,
     refusal: unknown;
 
@@ -944,7 +944,7 @@ function captureSharedContent(
     return page;
   }
   const shaderCapture = (): ShaderCapture =>
-    (shaders ??= new ShaderCapture(engine, extraPage, bytes => budget.metadataBytes(bytes)));
+    (shaders ??= new ShaderCapture(engine, extraPage, bytes => budget.metadataBytes(bytes), !!localTransform));
   function regionIndex(image: TextureImage2D, value: TextureViewRegion2D, hash?: number): number {
     const first = firstRegions.get(image);
     if (first !== undefined && (regionValues[first] === value || sameRegion(regions[first]!, value))) return first;
@@ -1782,12 +1782,13 @@ function captureSharedContent(
     budget.node();
     const state = checkNode(node, parent, engine, capture, tree);
     const kept = keeping && drawn && !refused ? (state.sharedCapture as NodeCapture | undefined) : undefined;
-    if (state.bitmapCache && render && drawn && !refused) {
+    if (state.bitmapCache && render && drawn && !refused && !budget.dense(regions.length)) {
       const matrix = composeDisplayTransform(parentMatrix, state);
       const view = state.bitmapCache(matrix, parentAlpha !== 1 || !!inheritedShade || !!inheritedClips ||
         inheritedMaterial !== defaultMaterial || openEffects !== 0, budget, capture);
       if (view) {
-        cached = samples = true;
+        (cached ??= []).push(view.accept);
+        samples = true;
         const explicit = open('explicit-enter');
         budget.emission(undefined, false);
         commands.push(freeze({ kind: 'rect' as const, ordinal: commands.length, occurrenceId: nextOccurrence++,
@@ -1900,6 +1901,7 @@ function captureSharedContent(
   engine.assertOpen();
   if (cached && (refused || budget.dense(regions.length))) return captureSharedContent(stage, bitmapCaptureState);
   if (refused) throw refusal;
+  cached?.forEach(accept => accept());
   engine.assertOpen();
   if (outer) close(undefined, outer);
   moving = shaders?.moving();

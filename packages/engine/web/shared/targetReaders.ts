@@ -3,6 +3,7 @@ import { EgretError } from '@egret/runtime';
 import type { readTargetGL, readTargetGPU } from './targetReadback2D.js';
 
 export const targetReaders: {
+  bytes?: typeof targetReadbackBytes;
   load?: () => Promise<{ readTargetGL: typeof readTargetGL; readTargetGPU: typeof readTargetGPU }>;
 } = {};
 

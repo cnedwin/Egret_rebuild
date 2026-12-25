@@ -122,17 +122,19 @@ function makeRoom(host: TargetHost2D, bytes: number): void {
 export async function bakePicture(owner: TargetEngine2D, host: TargetHost2D, root: DisplayObject,
   options: RenderTextureDrawOptions, previous: Picture | undefined,
   pending: (surface: TargetSurface2D | undefined) => void, active: () => boolean,
-  takeSpare?: (width: number, height: number) => TargetSurface2D | undefined): Promise<Picture> {
+  takeSpare?: (width: number, height: number) => TargetSurface2D | undefined,
+  pixels?: Rectangle2D): Promise<Picture> {
   const { rect, scale = 1, signal } = options;
   const { x, y, width: w, height: h } = rect ?? boundsOf(root);
-  const width = Math.ceil(w * scale), height = Math.ceil(h * scale);
+  // The automatic cache already aligned its edges to integer pixels. Never round those through local units twice.
+  const width = pixels?.width ?? Math.ceil(w * scale), height = pixels?.height ?? Math.ceil(h * scale);
   if (![x,y,w,h,scale,x*scale,y*scale].every(Number.isFinite) || scale <= 0 || width <= 0 || height <= 0)
     fail('BOUNDS');
   if (width > 2048 || height > 2048) fail('LIMIT');
   if (signal?.aborted || !active()) fail('CANCELLED');
   const frame = owner.capture(root, width, height, Object.freeze({
-    a: scale, b: 0, c: 0, d: scale, tx: -x * scale, ty: -y * scale
-  }), width === w * scale && height === h * scale ? undefined :
+    a: scale, b: 0, c: 0, d: scale, tx: -(pixels?.x ?? x * scale), ty: -(pixels?.y ?? y * scale)
+  }), pixels || width === w * scale && height === h * scale ? undefined :
     Object.freeze({ x: 0, y: 0, width: w * scale, height: h * scale }));
   if (frame.shadersReading || frame.shaders?.some(shader => shader.usesScreen || shader.usesTime))
     fail('DEPENDENCY');

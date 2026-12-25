@@ -45,6 +45,12 @@ export function cacheAsBitmap(engine: Engine, scope: Scope, node: DisplayObject,
     retirePicture(picture);
     picture = undefined;
   }
+  function accept(): void {
+    stats.cacheBypasses--;
+    stats.cacheHits++;
+    hits++;
+    reason = 'hit';
+  }
   const detach = attachBitmapCache(owner.context, node, (matrix, change, current, measure) => {
     stats.cacheBypasses++;
     if (!host || ended) return;
@@ -62,11 +68,9 @@ export function cacheAsBitmap(engine: Engine, scope: Scope, node: DisplayObject,
       ratio = scale;
     }
     if (picture && rect) {
-      stats.cacheBypasses--;
-      stats.cacheHits++;
-      hits++;
-      reason = 'hit';
-      return { rect, token: picture.token };
+      // Only the accepted capture counts. Dense frames may still fall back to a direct traversal.
+      reason = 'budget';
+      return { rect, token: picture.token, accept };
     }
     if (queued || (++stable < wait && !force)) return;
     force = false;
@@ -84,7 +88,7 @@ export function cacheAsBitmap(engine: Engine, scope: Scope, node: DisplayObject,
         const height = Math.ceil((area.y + area.height) * scale) - top;
         const region = Object.freeze({ x: left / scale, y: top / scale, width: width / scale, height: height / scale });
         const next = await bakePicture(owner, host, node, { rect: region, scale }, undefined,
-          value => { pending = value; }, active);
+          value => { pending = value; }, active, undefined, { x: left, y: top, width, height });
         if (active() && next.surface.state === 'ready') {
           rect = region;
           picture = next;

@@ -35,7 +35,7 @@ import type {
 } from '../shared/sharedFrameUpload.js';
 import { readOwnedSharedFrame, targetBakes, targetHosts } from '#egret-textured-frame-state';
 import { EgretError } from '@egret/runtime';
-import { targetReaders, targetReadbackBytes } from '../shared/targetReaders.js';
+import { targetReaders } from '../shared/targetReaders.js';
 import { admitSharedWebGL2Options } from './sharedWebGL2Options.js';
 import type { SharedWebGL2HostOptions, SharedWebGL2Configuration } from './sharedWebGL2Options.js';
 import type {
@@ -568,7 +568,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       read: async (surface, width, height) => {
         const revision = this.layers.slots.get(surface)?.ready;
         if (!revision || surface.state !== 'ready' || this.busy) throw new EgretError('RENDER_TARGET_STALE');
-        const bytes = targetReadbackBytes('WEBGL2', width, height, this.options.maxReadbackBytes, this.snapshot().pendingReadbackBytes);
+        const bytes = targetReaders.bytes!('WEBGL2', width, height, this.options.maxReadbackBytes, this.snapshot().pendingReadbackBytes);
         this.targetReadbackBytes += bytes;
         revision.pins++;
         try {

@@ -22,7 +22,7 @@ interface Cost {
   source(source: TextureImage2D): void;
   draws(n: number, clips: undefined): boolean;
 }
-type View = { readonly rect: Rectangle2D; readonly token: object };
+type View = { readonly rect: Rectangle2D; readonly token: object; readonly accept: () => void };
 export type CacheReader = (matrix: Matrix2D, inherited: boolean, budget: Cost, capture: number) => View | undefined;
 interface Member {
   state: VisualState;
@@ -96,7 +96,7 @@ export function attachBitmapCache(context: object, root: DisplayObject,
         if (text.committed) units++;
         if (text.committed?.lease && text.committed.sourceRect) use(text.committed.lease, text.committed.sourceRect);
       }
-      if (units > 65536 || todo.length + childCountOf(node) > 65536) { blocked = 'budget'; break; }
+      if (units > 4095 || todo.length + childCountOf(node) > 65536) { blocked = 'budget'; break; }
       for (let i = 0; i < childCountOf(node); i++) todo.push(childAtOf(node, i)!);
     }
     stamp = state.changes - state.transformRevision;

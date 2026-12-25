@@ -25,6 +25,7 @@ import { bitmapCaptureState, readBitmapImage } from './Bitmap.js';
 import { readMeshState } from './meshDisplayState.js';
 import { readMeshCaptureImage } from './meshCaptureSnapshot.js';
 import { assertTextFieldScope, readTextFieldState } from './textDisplayState.js';
+import { shaderPortOf } from './displayShader.js';
 import { resolveShape } from './graphicsShape.js';
 import { publishRenderView } from './renderViewState.js';
 import { collectLocalSharedFrameContent, collectDetachedSharedFrameContent, collectSubtreeSharedFrameContent } from './sharedFrameCapture.js';
@@ -158,7 +159,15 @@ export function createPreparedDisplayOperations(stage: Stage): Operations {
         inputs.push(entry);
         for (const child of entry.children!) todo.push(child);
       }
-      return () => validateInputs(inputs);
+      return () => {
+        validateInputs(inputs);
+        for (const { node } of inputs) {
+          const shading = visualOf(node).shading;
+          if (shading) for (const source of [shading.material, ...shading.filters ?? []]) {
+            if (source && !shaderPortOf(source)?.images()) throw new EgretError('RENDER_TARGET_DEPENDENCY');
+          }
+        }
+      };
     },
     captureLocal(root: DisplayObject, transform: Matrix2D, crop?: Rectangle2D) {
       return collectLocalSharedFrameContent(stage, root, transform, crop);

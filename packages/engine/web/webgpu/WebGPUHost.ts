@@ -112,7 +112,7 @@ import type {
 } from './webgpuRetentionPool.js';
 export type { SharedWebGPUHostOptions } from './sharedWebGPUOptions.js';
 import { readOwnedSharedFrame, targetBakes, targetHosts } from '#egret-textured-frame-state';
-import { targetReaders, targetReadbackBytes } from '../shared/targetReaders.js';
+import { targetReaders } from '../shared/targetReaders.js';
 import type { CompressedImageData2D, ImageData2D } from '@egret/contracts';
 import { EgretError } from '@egret/runtime';
 import { GeometryPreparationError } from '../../rendering/prepareRectangles2D.js';
@@ -832,7 +832,7 @@ class WebGPUHostImplementation {
       read: async (surface, width, height) => {
         const revision = this.layers.slots.get(surface)?.ready;
         if (!revision || surface.state !== 'ready' || this.busy) throw new EgretError('RENDER_TARGET_STALE');
-        const bytes = targetReadbackBytes('WEBGPU', width, height, this.options.maxReadbackBytes, this.pendingReadbackBytes);
+        const bytes = targetReaders.bytes!('WEBGPU', width, height, this.options.maxReadbackBytes, this.pendingReadbackBytes);
         this.pendingReadbackBytes += bytes;
         revision.pins++;
         try {
