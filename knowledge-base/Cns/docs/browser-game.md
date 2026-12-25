@@ -156,9 +156,9 @@ score.text = '37/100'; // 使用同一张图页
 
 ### `'auto'` 怎样选择
 
-浏览器有 `navigator.gpu`、给出适配器并能用它创建设备时用 WebGPU，否则用 WebGL2。这些都在碰画布之前询问，因为一个画布一旦取得某种上下文就不能再换。为询问而创建的设备会立即销毁，Host 再创建自己的设备。两次创建都会向适配器申请它提供的每个块压缩特性（`texture-compression-astc`、`-bc` 和 `-etc2`），供 [2D 压缩纹理](compressed-textures-2d.md)使用，所以 Host 无法创建的设备在画布交给 WebGPU 之前就能发现。询问最多等三秒，所以请求一直没有结果的页面（某些内嵌网页视图就是这样）会用 WebGL2 启动，而不是一直等下去。之后 WebGPU Host 如果在取得画布之前失败（浏览器的画布格式不是它能绘制的格式，或者画布没有给它上下文），画布同样留给 WebGL2。
+游戏先用 `navigator.gpu` 请求适配器并创建临时设备，在绑定画布前按 2D Host 的要求检查设备上限。如果某项上限缺失、读取时抛错、数值无效或低于要求，游戏会释放临时设备，用同一张画布启动 WebGL2。检查通过时也会释放临时设备，再由 WebGPU Host 创建并检查自己的设备。两次创建都会向适配器申请它提供的每个块压缩特性（`texture-compression-astc`、`-bc` 和 `-etc2`），供 [2D 压缩纹理](compressed-textures-2d.md)使用，所以 Host 无法创建的设备在画布交给 WebGPU 之前就能发现。询问最多等三秒，所以请求一直没有结果的页面（某些内嵌网页视图就是这样）会用 WebGL2 启动，而不是一直等下去。之后 WebGPU Host 如果在取得画布之前失败（浏览器的画布格式不是它能绘制的格式，或者画布没有给它上下文），画布同样留给 WebGL2。
 
-浏览器有 WebGPU 却因上述原因用不了时（读取 `navigator.gpu` 抛错、适配器或设备被拒绝或没有及时给出，或者 Host 在取得画布之前失败），`onWarning` 会在游戏创建时收到一次 `BACKEND_FALLBACK`，`cause` 是出错的原因，`game.backend` 为 `'webgl2'`。没有 `navigator.gpu` 或没有适配器的页面不会收到告警。等待的时间以及回退前那次 WebGPU Host 的尝试都计入 `game.getStartupTiming().backendSelectMs`。
+浏览器有 WebGPU 却因上述原因用不了时（读取 `navigator.gpu` 抛错、适配器或设备被拒绝或没有及时给出、临时设备未通过上限检查，或者 Host 在取得画布之前失败），`onWarning` 会在游戏创建时收到一次 `BACKEND_FALLBACK`，`cause` 是出错的原因，`game.backend` 为 `'webgl2'`。没有 `navigator.gpu` 或没有适配器的页面不会收到告警。等待的时间以及回退前那次 WebGPU Host 的尝试都计入 `game.getStartupTiming().backendSelectMs`。
 
 Host 已经取得画布之后的 WebGPU 失败（它自己的设备、限制或管线）仍然以 Host 的错误使这次调用失败，因为那个画布已经不能再交给 WebGL2。`backend: 'webgpu'` 不事先询问，也不回退：失败就是这次调用的失败。没有适配器的环境（例如无头浏览器）里，浏览器在被询问时可能自己往控制台写一条 "No available adapters."，这不是页面的错误。凡是"有控制台错误就不过"的验收，请显式给 `backend: 'webgl2'`。
 
