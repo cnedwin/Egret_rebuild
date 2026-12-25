@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/template-five-lanterns.json",
+      "originRole": "First-party bilingual changelog entry for the full-screen layout, windows and lights of the Lanterns of the Five template. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/scenes/arrange.ts",
+      "originRole": "First-party Egret Wing five-lanterns playable template source. Original code developed with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/scenes/deck-book.ts",
+      "originRole": "First-party Egret Wing five-lanterns playable template source. Original code developed with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/scenes/depth.ts",
+      "originRole": "First-party Egret Wing five-lanterns playable template source. Original code developed with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/scenes/gauge.ts",
+      "originRole": "First-party Egret Wing five-lanterns playable template source. Original code developed with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/scenes/lantern-ui.ts",
+      "originRole": "First-party Egret Wing five-lanterns playable template source. Original code developed with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/scenes/lights.ts",
+      "originRole": "First-party Egret Wing five-lanterns playable template source. Original code developed with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/scenes/pen.ts",
+      "originRole": "First-party Egret Wing five-lanterns playable template source. Original code developed with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/scenes/shelf.ts",
+      "originRole": "First-party Egret Wing five-lanterns playable template source. Original code developed with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/scenes/stand.ts",
+      "originRole": "First-party Egret Wing five-lanterns playable template source. Original code developed with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/scenes/surround.ts",
+      "originRole": "First-party Egret Wing five-lanterns playable template source. Original code developed with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/scenes/tinted-words.ts",
+      "originRole": "First-party Egret Wing five-lanterns playable template source. Original code developed with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

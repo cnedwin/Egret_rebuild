@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Lantern Bay Market fills the phone and opens its calendar as an album",
+    "body": "The Lantern Bay Market template of Wing uses what engine 7.3 to 7.5 added. On a long phone the market fills the whole screen: the night sky and the street take the extra height, and the counter moves down to the thumb. On a wide window the bay at night shows on both sides instead of black bars. The calendar is an album made with `createSkinUi`; it opens and closes with a motion, its list scrolls, and the counter behind it goes out of focus. A merge lights the new dish from behind, a serving that an order lacks is red and turns green with a tick once it is there, lamps and fireworks are smooth gradients, and the words on the pictures have outlines. Rules, tables and saves are the same. A project made from the template before keeps its own copy; *New abilities it uses* in the template's GUIDE says where each part is and what to change."
+  },
+  "zh": {
+    "title": "灯湾夜市铺满手机屏幕，日历变成能翻开的册子",
+    "body": "Wing 的模板“灯湾夜市”用上了引擎 7.3 到 7.5 新增的能力。长屏手机上市集铺满整个屏幕：多出来的高度给夜空和街景，柜台下移到拇指够得着的地方；宽窗口两侧是夜里的港湾，不再是黑边。日历用 `createSkinUi` 做成一本册子，打开和收起有动作，列表能滚动，身后的柜台会虚化。合成时新菜从背后亮一下；订单缺的份数是红色，备齐后变绿并打勾；灯光和烟花是平滑的渐变，压在画上的字有描边。规则、数据表和存档不变。以前用这个模板建的工程保留自己的代码；模板 GUIDE 的“用到的新能力”一节写明每一处在哪个文件、怎样调。"
+  }
+}

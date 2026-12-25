@@ -162,14 +162,16 @@ export function growthView(g: Play3DGame, w: WingContext<Play3DGame>, c: Content
       rim.visible = arenaQualityTier(g,c).id === 'high';
       if (mesh.parent !== anchor)
         anchor.addChild(mesh);
-      // The spread tip of Moyu curves upward more steeply than Jiling's straight
-      // silver mantle. Lift the outer aperture just enough to clear that primary.
-      const lip = c.characters[run.characterId].model === c.hero.model ? .012 + .062 * (i / Math.max(1,nodes.length-1)) ** 2 : .012;
+      // Moyu's plumes stand higher than Jiling's flat silver mantle, most where the white of the back falls over
+      // the shoulder. Lift each aperture just clear of them, and hold the first one out from the spine.
+      const moyu = c.characters[run.characterId].model === c.hero.model;
+      const out = i / Math.max(1,nodes.length-1), inner = moyu ? (1-out)**2 : 0;
+      const lip = moyu ? .06 + .10*inner + .05*out*out : .012;
       // The GLB shoulder points outwards in bind space. Unlike the kit's
       // swept wing, it gets its backwards sweep from the animated fold parent.
       if (socket) mesh.setPosition(row.x - .17, .14 + (row.y - 1.42) * 1.68 + lip, (row.z + .36) * .19 - .12);
-      else mesh.setPosition(row.x - (joint?.position[0] ?? 0), row.y + lip - (joint?.position[1] ?? 0),
-        row.z - (joint?.position[2] ?? 0));
+      else mesh.setPosition(row.x + .08*inner - (joint?.position[0] ?? 0), row.y + lip - (joint?.position[1] ?? 0),
+        row.z - .10*inner - (joint?.position[2] ?? 0));
       mesh.setQuaternion(-ny / q, nx / q, 0, wq / q);
       if (phoneRings.length) mesh.geometry = phoneRings[Math.max(0,(ranks[i] ?? 0)-1)];
       mesh.material = i < count ? bright : dark;

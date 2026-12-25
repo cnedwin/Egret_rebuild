@@ -1,5 +1,6 @@
 import { defineModel, type LoftSection, type ModelBuilder, type ModelPiece, type Vec3 } from './kit/model3d.ts';
 import { carving, pivots, polePivots, type Joint } from './models.ts';
+import { strands, type Strand } from './strands.ts';
 
 type Skeleton=Record<Joint,Vec3>;
 const bones=(values:Partial<Skeleton>):Skeleton=>({...pivots,...values});
@@ -52,6 +53,15 @@ type Bind=(joint:FigureJoint,label:string,piece:ModelPiece)=>ModelPiece;
 const ivory=0xe2d8b9,teal=0x476c6b,guardianInk=0x29343c,guardianGold=0xcd9456,guardianWood=0x734b37,steel=0x768687;
 const red=0xb43724, bronze=0x9e6f45, gold=0xf2c888, soot=0x18252c;
 const sideNames=['R','L'] as const;
+
+// Loose bands and hair are drawn by strands.ts, which lets them wave. The named parts stand for them in the model.
+let worn:Strand[]=[],standIns=new Set<string>();
+function loosen(joint:FigureJoint,labels:string[],strand:Omit<Strand,'bone'>){
+  for(const label of labels)standIns.add(joint+'/'+label);
+  worn.push({bone:joint,...strand});
+}
+const band=(joint:FigureJoint,labels:string[],path:Vec3[],width:number[],colors:number[],facing:Vec3,loose=1)=>
+  loosen(joint,labels,{kind:'silk',path,width,colors,facing,loose});
 
 /** Camera target at the centre of the bell carried by the final keeper. */
 export const backBellCenter:Vec3=[0,1.73,-.04];
@@ -171,11 +181,15 @@ function tassel(m:ModelBuilder,b:Bind,y:number,z:number,loop:boolean){
     if(loop){
       b('knot','绳圈'+d,m.hull([[0,y,z],[x,y+.039,z],[d*.161,y-.068,z-.014],
         [d*.132,y-.121,z+.023],[x,y-.061,z+.034]],d<0?0xa72117:0xda4424));
+      band('knot',['绳圈'+d],[[d*.01,y+.01,z+.03],[d*.075,y+.052,z+.022],[d*.152,y+.012,z],[d*.158,y-.075,z+.006],[d*.09,y-.088,z+.034],[d*.02,y-.02,z+.05]],
+        [.022,.032,.036,.036,.03,.02],[0xa72117,0xda4424,0xa72117],[0,.3,1],0);
     }
     // Turn the fold out from the waist so each tail catches light on a different edge.
     b('knot','绳尾'+d,m.hull([[0,y,z],[x,y,z-.024],[x*.47,y-.23,z+.071],
       [x*1.89,y-.27,z+.045],[x*1.72,hem+.087,z+.012],[x*.62,hem,z+.067],
       [x*.94,y-.28,z+.029]],d<0?0xd93920:0x9e201c));
+    band('knot',['绳尾'+d],[[x*.4,y-.01,z+.03],[x*.9,y-.13,z+.066],[x*1.5,y-.29,z+.058],[x*1.3,hem+.13,z+.046],[x*1.5,hem,z+.07]],
+      [.03,.037,.043,.043,.034],d<0?[0x9e201c,0xd93920,0xc52e1f]:[0x7d1a18,0xb02a1d,0x9e201c],[-d*.2,.1,1],.8);
   }
 }
 
@@ -227,6 +241,8 @@ function heron(m:ModelBuilder,p:Skeleton,b:Bind){
     b('spine','胸前铜绊'+side,m.limb([0,1.307,.205],[d*.173,1.39,.11],.053,bronze,{sides:5}).material('metal'));
     b('spine','垂朱绫'+side,m.hull([[d*.053,1.314,.194],[d*.107,1.314,.17],[d*.09,1.023,.226],
       [d*.143,.849,.156],[d*.162,.908,.141],[d*.125,.949,.122]],red));
+    band('spine',['垂朱绫'+side],[[d*.076,1.32,.196],[d*.1,1.2,.214],[d*.102,1.06,.226],[d*.128,.94,.2],[d*.156,.83,.17]],
+      [.027,.031,.033,.031,.023],[0x9e201c,0xc52e1f,red],[d*.3,0,1],.8);
     b(th,'鹭腿上节',m.limb(p[th],p[sh],.060,bronze,{end:.032,sides:6}).material('metal'));
     b(sh,'鹭膝铜节',m.prism(.057,.094,guardianGold,8).turn(0,0,90).at(...p[sh]).material('metal'));
     const heel:Vec3=[d*.17,.073,-.049];
@@ -427,6 +443,8 @@ function cup(m:ModelBuilder,p:Skeleton,b:Bind){
     b('plume','髻后红绳'+d,m.hull([[0,1.995,-.016],[d*.057,2.026,-.047],[d*.06,1.968,-.044],...fold],red));
     b('plume','髻后绳尾'+d,m.hull([...fold,[d*.221,1.881,-.221],[d*.24,1.812,-.192],
       [d*.307,1.743-d*.079,-.297]],d>0?0xe43a20:0x982117));
+    band('plume',['髻后红绳'+d,'髻后绳尾'+d],[[d*.02,1.99,-.05],[d*.07,2.022,-.085],[d*.145,1.985,-.13],[d*.2,1.9,-.18],[d*.245,1.81-d*.03,-.26],[d*.33,1.73-d*.079,-.34]],
+      [.022,.032,.036,.036,.034,.026],d>0?[0xb02a1d,0xe43a20,0xc52e1f]:[0x7d1a18,0xa8261a,0x982117],[0,1,-.4]);
   }
   b('handR','长盏柄',m.limb([-.56,.94,.119],[-.56,1.25,.901],.036,guardianWood,{sides:8})).held();
   b('handR','柄头铜箍',m.limb([-.56,1.172,.688],[-.56,1.21,.8],.041,guardianGold,{sides:8}).material('metal')).held();
@@ -449,9 +467,16 @@ function eave(m:ModelBuilder,p:Skeleton,b:Bind){
     b('spine','斜襟'+d,m.limb([d*.131,1.585,0],[-d*.068,1.407,.141],.058,steel,{sides:5}));
     b('spine','垂绫'+d,m.hull([[d*.016,1.252,.164],[d*.045,1.225,.174],[d*.054,.874,.197],
       [d*.067,.532,.248],[d*.019,.394,.26],[d*.027,.692,.18]],red));
+    band('spine',['垂绫'+d],[[d*.03,1.25,.176],[d*.044,1.06,.205],[d*.056,.86,.226],[d*.06,.63,.258],[d*.044,.39,.276]],
+      [.026,.033,.037,.037,.03],[0x8f1f1a,0xc52e1f,red],[d*.2,0,1],.75);
   }
   b('head','颈',m.prism(.07,.176,ivory,8).at(0,1.587,0));
   b('head','檐下垂发',m.taper(.126,.138,.457,soot,8).scale(1,1,.71).at(0,1.634,-.087));
+  for(let i=0;i<9;i++){
+    const angle=(i-4)*26*Math.PI/180,at=(r:number,y:number):Vec3=>[Math.sin(angle)*.13*r,y,-.052-Math.cos(angle)*.1*r],low=1.35+.022*(i%3);
+    loosen('head',['檐下垂发'],{kind:'hair',path:[at(.92,1.87),at(1.02,1.74),at(1.08,1.58),at(1.02,low+.09),at(1.1,low)],
+      width:[.026,.034,.037,.028,0],colors:[0x0a0d11,i%2?0x171e27:0x10161c,0x232a34],facing:[Math.sin(angle),.1,-Math.cos(angle)],loose:.32});
+  }
   b('head','脊兽面',m.loft([[0,0,.079,.021,.027],[0,.048,.042,.074,.078],
     [0,.116,.014,.096,.108],[0,.194,0,.109,.109]],ivory,{sides:10,steps:1}).at(0,1.768,.051));
   b('head','帽圈',m.prism(.135,.143,guardianInk,8).scale(1,1,.83).at(0,1.887,0));
@@ -484,6 +509,8 @@ function eave(m:ModelBuilder,p:Skeleton,b:Bind){
     const d=side==='R'?-1:1,hand=`hand${side}` as const;
     b('head','垂鬓'+side,m.hull([[d*.105,1.873,-.028],[d*.065,1.856,.063],[d*.126,1.801,.029],
       [d*.132,1.476,.005],[d*.101,1.581,.089]],soot));
+    loosen('head',['垂鬓'+side],{kind:'hair',path:[[d*.103,1.876,.012],[d*.124,1.79,.05],[d*.13,1.66,.054],[d*.126,1.53,.044],[d*.14,1.44,.056]],
+      width:[.016,.024,.022,.017,0],colors:[0x0a0d11,0x171e27,0x232a34],facing:[d,.1,.3],loose:.45});
     b('head','长眉'+side,m.hull([[d*.01,1.789,.168],[d*.093,1.814,.119],[d*.107,1.793,.087],
       [d*.047,1.774,.152],[d*.038,1.802,.141]],soot));
     const pendant=`pendant${side}` as const;
@@ -609,7 +636,9 @@ function bell(m:ModelBuilder,p:Skeleton,b:Bind){
 const makers:Record<string,(m:ModelBuilder,p:Skeleton,b:Bind)=>void>={heron,winch,cup,eave,bell};
 export const guardianModels=Object.fromEntries(Object.keys(makers).map(id=>[
   id,defineModel('boss-'+id,m=>{
+    worn=[];standIns=new Set();
     makers[id](m,skeletons[id],(j,label,part)=>part.name(j+'/'+label));
     carving[id]=m.partsOf();
+    strands[id]={list:worn,standIns};
   })
 ]));

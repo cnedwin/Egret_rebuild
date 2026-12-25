@@ -5,7 +5,10 @@ import type { GameState } from '../state.ts';
 import type { MarketData } from '../data.ts';
 import { canDeliver, stallFacade, stallRate } from '../rules.ts';
 import { keeperOffsetX, residentMotion } from '../resident-motion.ts';
-import { art, box, buttonArea, fitPicture, label, star } from './widgets.ts';
+import { plainPen } from './pen.ts';
+import { above, fit, room } from './room.ts';
+import { shaders, wear } from './shader-shelf.ts';
+import { art, box, broad, buttonArea, fitPicture, label, star } from './widgets.ts';
 
 const streetLayers=new WeakMap<PlayGame,{fronts:Sprite;scene:Sprite;decor:Map<string,Sprite>;lookUp:()=>void;fresh:(stall:string)=>void}>();
 
@@ -41,6 +44,18 @@ export function revealRenovation(game:PlayGame,wing:WingContext,state:GameState,
     .call(()=>{if(!plaque.isDisposed)game.remove(plaque);});
 }
 
+/** A stall opens: the blue-and-white drawing of it takes its colors. Without the shader it fades in. */
+function unveil(game:PlayGame,picture:Sprite) {
+  const glaze=shaders()?.opening;
+  if(!glaze){
+    picture.alpha=.3;game.tween(picture).to({alpha:1},.5,'quadOut');
+    return;
+  }
+  const kiln={get fired(){return glaze.uniforms.fired as number;},set fired(value:number){glaze.uniforms.fired=value;}};
+  kiln.fired=0;picture.filters=[glaze];
+  game.tween(kiln).wait(.35).to({fired:1},1.25,'sineInOut').call(()=>{if(!picture.isDisposed)picture.filters=null;});
+}
+
 export function revealInstall(game:PlayGame,wing:WingContext,state:GameState,data:MarketData,id:string) {
   const entry=data.decorations[id], anchor=streetLayers.get(game)?.decor.get(id);
   if(!entry||!anchor||anchor.isDisposed||!state.installedDecorIds.includes(id))return;
@@ -48,7 +63,7 @@ export function revealInstall(game:PlayGame,wing:WingContext,state:GameState,dat
   anchor.alpha=.2;anchor.y=y-(game.reducedMotion?1:12);
   game.tween(anchor).to({alpha:1,y},.5,'quadOut');
   game.burst(entry.x,y+9,{color:0xf9d599,count:game.reducedMotion?3:10,life:.45,size:2,speed:26});
-  wing.juice.popup(entry.x,y+25,entry[wing.language],{size:13,rise:15,color:0xffde9a});
+  wing.juice.popup(entry.x,y+25+room.drop,entry[wing.language],{size:13,rise:15,color:0xffde9a});
 }
 
 export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, state: GameState, data: MarketData,
@@ -56,16 +71,25 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
   const scene = game.sprite(undefined, layer);
   const stall = data.street.stalls.find(s=>s.id===data.keeper.preferredStall);
   const sx=stall.x, sy=50+stall.y;
-  scene.clipRect = {x:0, y:48, width:450, height:126};
-  art(wing, scene, 'bay-skyline', 225, 93, 458, 141);
-  const nightAir=game.sprite(g=>g.beginLinearGradientFill(0,48,0,144,[
-    {offset:0,color:0x162340,alpha:.91},{offset:.65,color:0x162a45,alpha:.84},
-    {offset:1,color:0x19394b,alpha:.68}
-  ]).drawRect(0,48,450,126).endFill(),scene);
+  // The sky reaches the top of the window, behind the resource bar. A longer phone sees more of the bay, not a wider one.
+  const shore=art(wing,scene,'bay-skyline',225,81,517,163.5);
+  const nightAir=game.sprite(undefined,scene);
+  fit(game,scene,()=>{
+    const top=above(),height=174-top;
+    scene.clipRect={x:0,y:top,width:450,height};
+    shore.scaleX=shore.scaleY=(163.5-top)/163.5;
+    shore.y=(163.5+top)/2;
+    shore.x=225-14*(shore.scaleX-1);
+    broad(nightAir.graphics.clear()).beginLinearGradientFill(0,top,0,144,[
+      {offset:0,color:0x162340,alpha:.91},{offset:.65,color:0x162a45,alpha:.84},
+      {offset:1,color:0x19394b,alpha:.68}
+    ]).drawRect(0,top,450,height).endFill();
+  });
   // Put the ferry in the gap under the bridge. A fixed boat in calm mode
   // leaves the same foreground silhouettes, including the roof's two ends.
+  const small=plainPen(game);
   const ferry = game.sprite(undefined,scene);
-  const hull = game.sprite(g=>{
+  const hull = small.sprite(g=>{
     g.beginFill(0x172739).moveTo(-30,-7).curveTo(-13,-1,29,-7)
       .curveTo(22,2,12,1).lineTo(-21,1).lineTo(-30,-7).endFill();
     g.beginFill(0x7f3526).drawRect(-15,-16,25,11).endFill();
@@ -80,21 +104,22 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
     g.lineStyle().beginFill(0xd63721).drawEllipse(20,-22,7,9).endFill();
     g.beginFill(0xffea94).drawEllipse(22,-21,3,6).endFill();
   },ferry);
-  const pole = game.sprite(g=>{
+  const pole = small.sprite(g=>{
     g.lineStyle(1.3,0x41283a).moveTo(0,-4).lineTo(0,14);
     g.lineStyle(2.6,0xfac07e).moveTo(0,10).lineTo(0,14);
   },hull);
   pole.x=-19;pole.y=-10;
-  const ripples = game.sprite(g=>{
+  const ripples = small.sprite(g=>{
     for(let i=0;i<6;i++)g.beginFill(0xffb757,.75-i*.1)
       .drawEllipse(-13+i%2*4,i*1.9,21-i*2,1.3).endFill();
     g.beginFill(0xffedb6,.6).drawEllipse(-39,1,23,1).drawEllipse(18,2,9,1).endFill();
   },ferry);
   ferry.touchEnabled=false;
-  art(wing, scene, 'bay-quay',225,153.5,450,40);
+  // A picture breathes a little: wider than the scene, whose edge cuts it.
+  art(wing, scene, 'bay-quay',225,153.5,478,42.5);
   // Subtle glaze behind the painted street sign keeps the distant shore visible.
   const glaze=game.sprite(g => {
-    g.beginLinearGradientFill(450, 70, 244, 117, [
+    broad(g).beginLinearGradientFill(450, 70, 244, 117, [
       {offset:0,color:0x04272c,alpha:.87},{offset:.65,color:0x102836,alpha:.53},{offset:1,color:0x242337,alpha:0}
     ]).drawRect(239,48,211,126).endFill();
     g.beginLinearGradientFill(0,145,0,174,[
@@ -102,13 +127,13 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
     ]).drawRect(0,144,450,30).endFill();
   },scene);
   const reflections = Array.from({length:7}, (_,i) => {
-    const s = game.sprite(g=>g.beginFill(i%2?0xe8aa71:0x9cd4ca).drawEllipse(-5,-.6,12-(i%3)*2,1.2).endFill(),scene);
+    const s = small.sprite(g=>g.beginFill(i%2?0xe8aa71:0x9cd4ca).drawEllipse(-5,-.6,12-(i%3)*2,1.2).endFill(),scene);
     return {s, x:122+(i*19)%80, y:135+(i*13)%21};
   });
   const lights=data.street.stalls.map(({id,x,y})=>{
     const foot=50+y;
     const pool=game.sprite(g=>{
-      g.beginRadialGradientFill(x,foot-28,69,[
+      broad(g).beginRadialGradientFill(x,foot-28,69,[
         {offset:0,color:0xffcf85,alpha:.69},{offset:.52,color:0xf3a24b,alpha:.30},
         {offset:1,color:0xe99247,alpha:0}
       ],51).drawRect(x-69,foot-79,138,102).endFill();
@@ -123,12 +148,12 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
   const ornaments=game.sprite(undefined,scene),decor=new Map<string,Sprite>();
   const ground=game.sprite(undefined,scene);
   const footprints=Array.from({length:12},()=>{
-    const mark=game.sprite(g=>g.beginFill(0xffcc84,.8).drawEllipse(-3,-1,6,2).endFill(),ground);
+    const mark=small.sprite(g=>g.beginFill(0xffcc84,.8).drawEllipse(-3,-1,6,2).endFill(),ground);
     mark.visible=false;return {mark,age:1};
   });
   let footIndex=0,lastSound=-1;
   // Warm steam rises separately from the moving customers and their hit areas.
-  const steam=Array.from({length:5},(_,i)=>game.sprite(g=>{
+  const steam=Array.from({length:5},(_,i)=>small.sprite(g=>{
     g.lineStyle(1.3,0xfff6d5).moveTo(0,0).curveTo(-4,-4,0,-9).curveTo(4,-14,0,-19);
   },scene));
   const patrons=game.sprite(undefined,scene);
@@ -163,7 +188,7 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
   }
   let aromaAge=2, aromaStall='';
   const radiance=game.sprite(g=>{
-    g.beginRadialGradientFill(0,0,54,[
+    broad(g).beginRadialGradientFill(0,0,54,[
       {offset:0,color:0xffec9f,alpha:.9},{offset:.42,color:0xffac3a,alpha:.4},{offset:1,color:0xff983e,alpha:0}
     ]).drawRect(-54,-54,108,108).endFill();
     for(const side of [-1,1]){
@@ -190,21 +215,23 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
   const lantern = art(wing,scene,'pier-lamp-lit',lampX,50+lampY,31,43);
   const lamps=[lantern];
   const sparks = Array.from({length:6},(_,i)=> {
-    const s=game.sprite(g=>star(g,0,0,1.4,2.2,0xffdb90),scene);
+    const s=small.sprite(g=>star(g,0,0,1.4,2.2,0xffdb90),scene);
     return {s,x:166+i*41%257,y:77+i*19%62};
   });
-  const vapour = Array.from({length:4}, (_,i) => game.sprite(g=>{
+  const vapour = Array.from({length:4}, (_,i) => small.sprite(g=>{
     g.lineStyle(1.6,0xffecca,.8).moveTo(0,2).curveTo(-4,-3,0,-7).curveTo(3,-10,0,-14);
   },scene));
   const title=game.sprite(undefined,scene);
-  const words = wing.text('counter.title');
   const serif = wing.language==='zh'?'KaiTi':'Georgia';
-  const titleSize = wing.language==='zh'?30:22;
-  label(game,title,words,430.5,81.5,titleSize,0x36242b,{align:'right',fontFamily:serif,bold:true});
-  label(game,title,words,429,80,titleSize,0xffe4ab,{align:'right',fontFamily:serif,bold:true});
+  const letters=label(game,title,wing.text('counter.title'),0,0,30,0xffe8b4,{align:'center',fontFamily:serif,bold:true,
+    stroke:3,strokeColor:0x33202a,shadow:{color:0x070d1c,alpha:.75,offsetX:0,offsetY:3,blur:5}});
   const subtitle=game.sprite(undefined,title);
-  game.sprite(g=>g.lineStyle(1.1,0xe3b677,.85).moveTo(410,103).lineTo(428,103),subtitle);
-  label(game,subtitle,data.street[wing.language],404,103,11,0xf9d698,{align:'right',bold:true});
+  const place=label(game,subtitle,data.street[wing.language],0,25,16,0xf9d698,{align:'center',bold:true,stroke:2.5,strokeColor:0x1b2338});
+  game.sprite(g=>{
+    const reach=place.width/2+12;
+    g.lineStyle(1.1,0xe3b677,.85);
+    for(const side of [-1,1])g.moveTo(side*reach,25).lineTo(side*(reach+22),25);
+  },subtitle);
   const locations=game.sprite(undefined,scene);
   const storefronts=new Map<string,{picture:Sprite;grade:number;sample?:Sprite;item:string|null}>();
   let clock = 0;
@@ -216,6 +243,8 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
     nightAir.alpha=.38-.25*levelFraction;
     const calm = game.reducedMotion || wing.settings.values.calm;
     aromaAge=calm?2:Math.min(2,aromaAge+dt);
+    // The lamps along the far bank break on the water below them.
+    wear(shore,calm?null:shaders()?.ripple??null,{shore:.64,sway:2,wave:6,shimmer:.8});
     const glow=aromaAge<1.2?Math.sin(Math.PI*Math.sqrt(aromaAge/1.2)):0;
     radiance.visible=glow>0;
     radiance.alpha=glow;
@@ -244,12 +273,12 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
       let person=people.get(id);
       if(!person) {
         const root=game.sprite(undefined,patrons);
-        game.sprite(g=>g.beginFill(0x231f2b,.35).drawEllipse(-9,-2,18,4).endFill(),root);
+        small.sprite(g=>g.beginFill(0x231f2b,.35).drawEllipse(-9,-2,18,4).endFill(),root);
         const pose=game.sprite(undefined,root);
         const body=art(wing,pose,data.residents[id].slot,0,-24,33,51);
         const parcel=game.sprite(undefined,root);
         art(wing,parcel,'ui-parcel',0,0,15,15);
-        const joy=game.sprite(g=>{
+        const joy=small.sprite(g=>{
           g.lineStyle(1.2,0x692934).beginFill(0xff8263).moveTo(0,4)
             .curveTo(-8,-1,-3,-4).curveTo(-1.5,-5,0,-2.5)
             .curveTo(1.5,-5,3,-4).curveTo(8,-1,0,4).endFill();
@@ -395,7 +424,7 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
         } else {
           buttonArea(game,locations,position.x,foot-6,124,95,stall[wing.language],()=>tapStall(position.id,index));
           view={picture,grade:owned.grade,item:null};storefronts.set(position.id,view);
-          if(dt>0&&!calm){picture.alpha=.3;game.tween(picture).to({alpha:1},.5,'quadOut');}
+          if(dt>0&&!calm)unveil(game,picture);
         }
       }
       if(owned.item!==view.item){
@@ -407,8 +436,14 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
     }
     // The small sign sits above the roofline once all three fronts are present.
     const busy=opened===data.street.stalls.length&&opened>1;
-    title.scaleX=title.scaleY=busy?.55:1;
-    title.x=busy?195:0;title.y=busy?13:0;subtitle.visible=!busy;
+    // A long phone has the whole sky for the name of the street. Else it hangs at the right, clear of the pause button.
+    const sky=48-(room.top-room.drop+58),wide=sky>=84;
+    const size=wide?wing.language==='zh'?38:30:busy?17:wing.language==='zh'?30:22;
+    if(letters.size!==size)letters.size=size;
+    subtitle.visible=wide||!busy;
+    subtitle.y=size/2-10;
+    title.x=wide?225:431-letters.width/2;
+    title.y=wide?room.top-room.drop+58+sky*.36:busy?67:80;
     title.visible=!showingGreeting(game);
     const signAlpha=fireworksInSky()?0:1;
     title.alpha+=Math.sign(signAlpha-title.alpha)*Math.min(Math.abs(signAlpha-title.alpha),dt*5);

@@ -1,5 +1,5 @@
 import { writingCrane } from './river-crane.ts';
-import { viewArt, hostArt } from './art-slots.ts';
+import { deskArt, hostArt } from './art-slots.ts';
 import type { PlayGame, PlayText, Sprite } from '@egret/2d';
 import type { WingContext, WingUiButton } from '@egret/wing/runtime';
 import { data } from '../data.ts';
@@ -10,18 +10,27 @@ import { music, sfx } from '../sound.ts';
 import { state, type Bill } from '../state.ts';
 import { craftContribution, forecastInk, patternStats } from '../verse.ts';
 import { text } from '../words.ts';
+import { followStand, standNow } from './arrange.ts';
+import { backdrop, type Backdrop } from './backdrop.ts';
+import { behindWindows } from './depth.ts';
+import { openFolio } from './folio.ts';
+import { lamplit, onPaper, sumInks, tint } from './ink-words.ts';
+import { lacquer } from './lacquer.ts';
+import { lampLight, rim } from './lamp-light.ts';
+import { Names } from './names.ts';
+import { inkedLine, paperUi } from './paper-ui.ts';
 import { createScoreShow, prepareScoreShow } from './score-show.ts';
 import { fitLine } from './chapter-paper.ts';
-import { revealWindow } from './window-weather.ts';
-import { paperBacking, paperSceneScope } from './desk-paper.ts';
-import { openPatternFolio } from './pattern-folio.ts';
+import { paperSceneScope } from './desk-paper.ts';
 import { readingQuestion } from './shell-layout.ts';
-import { cardDetail, cardName, cardOf, draftPoint, gold, hair, handPoint, ink, localized, measure, muted,
-  pale, paper, paragraph, plate, seal, sealPoint, sealWidth, slip, squeeze, teal, words, type Point } from './desk-art.ts';
+import { deskPlaces, type DeskPlaces, type Stand } from './stand.ts';
+import { Windows } from './windows.ts';
+import { cardDetail, cardName, cardOf, gold, hair, ink, localized, measure, muted, nightInk, outlined,
+  pale, paper, paragraph, plate, seal, sealWidth, slip, squeeze, teal, words, type Point } from './desk-art.ts';
 
 type Kind = 'card'|'seal';
 type Piece = { kind: Kind, id: string, node: Sprite, point: Point, editId?:string, frozen?:boolean,
-  veil?:Sprite, motion?:{stop():void}, stopInput?:()=>void };
+  veil?:Sprite, frame?:Sprite, motion?:{stop():void}, stopInput?:()=>void };
 let active: Desk | undefined;
 
 /** Keyboard, touch and the fair autoplay policy all issue the same commands. */
@@ -39,7 +48,13 @@ class Desk {
   game: PlayGame;
   wing: WingContext;
   layer: Sprite;
-  sheets: Sprite;
+  private view: Backdrop;
+  private windows: Windows;
+  private names: Names;
+  private places: DeskPlaces;
+  /** Everything between two rules of the desk stands in a group of its own, so a taller screen moves a row as a whole. */
+  private rows: Record<'bar'|'wood'|'seals'|'draft'|'rack'|'foot',Sprite>;
+  private inkstone: Point = {x:431,y:352};
   hero: Sprite;
   host: Sprite;
   hostMount:Sprite;
@@ -54,13 +69,18 @@ class Desk {
   private visibleScore=0;
   fee: PlayText;
   pattern: PlayText;
-  forecast: PlayText;
+  private forecast: ReturnType<typeof inkedLine>;
+  private wash: Sprite;
+  private ember: Sprite;
+  private strip?: Sprite;
+  private heroTapped=false;
   branch: ReturnType<typeof writingCrane>;
   private branchFits = false;
   amount: PlayText;
   stock: PlayText;
   private hint?: ReturnType<PlayGame['hints']>;
   buttons: {play:WingUiButton,discard:WingUiButton};
+  private guide: WingUiButton;
   meter: Sprite;
   brush: Sprite;
   focusMark: Sprite;
@@ -70,117 +90,125 @@ class Desk {
   private draftOwner?: Sprite;
   private sealTarget = -1;
   private comparison: Sprite;
-  private trialScore: PlayText;
+  private trialScore: ReturnType<typeof inkedLine>;
   private difference: PlayText;
-  held?: Piece;
   ignoreTapUntil=0;
   mouseOnDesk = false;
-  popup?: Sprite;
   readingHost=false;
-  folio?: ReturnType<typeof openPatternFolio>;
-  popupButtons: WingUiButton[]=[];
+  folio?: ReturnType<typeof openFolio>;
   recitalNotes: Array<()=>void>=[];
   spoken?: SpeechSynthesisUtterance;
   show?: ReturnType<typeof createScoreShow>;
   leaving=false;
-  get ready() { return !this.dragging && !this.draftOwner && this.wing.scenes.current==='table' && !isChangingScene() && !this.leaving && !this.show && !this.popup && !this.folio && !this.wing.pause.paused; }
+  /** The desk stays in sight behind a sheet, so every action asks here first. */
+  get ready() { return !this.dragging && !this.draftOwner && this.wing.scenes.current==='table' && !isChangingScene() && !this.leaving && !this.show && !this.windows.open && !this.folio && !this.wing.pause.paused; }
+  private get calm() { return this.game.reducedMotion || this.wing.settings.values.calm; }
 
   constructor(game:PlayGame, wing:WingContext) {
     this.game=game; this.wing=wing;
     const t=(id:string)=>wing.text(id);
     const stage=currentStage(), encounter=currentEncounter(), host=currentHost();
-    const view=viewArt(wing, stage.view, {x:225,y:400,width:458,height:812,role:'backdrop',
-      fallbackDraw:g=>g.beginFill(teal).drawRect(-225,-400,450,800).endFill()});
+    this.places=deskPlaces(standNow());
+    this.view=backdrop(game,wing,game.world,stage.view,12);
     if(!game.reducedMotion){
-      view.x+=Math.sign(host.gesture?.reach??-1)*3;
-      game.tween(view).to({x:225,y:398},1.5,'quadOut');
+      const {picture}=this.view;
+      picture.x=Math.sign(host.gesture?.reach??-1)*3;
+      game.tween(picture).to({x:0,y:-2},1.5,'quadOut');
     }
-    this.layer=game.sprite(undefined,game.ui);
-    this.sheets=game.sprite(undefined,game.ui);
-    const layer=this.layer;
-    revealWindow(game,layer,stage.view);
-    const shade = (x:number,y:number,w:number,h:number,alpha:number) =>
-      plate(game,layer,x,y,w,h,0x101e1f,alpha,undefined,0);
-    shade(225,51,450,102,.91);
+    const layer=this.layer=game.sprite(undefined,game.ui);
+    this.names=new Names(game);
+    this.windows=new Windows(game,wing,paperUi(game,wing));
+    const {ui}=this.windows;
+    this.rows={bar:game.sprite(undefined,layer),wood:game.sprite(undefined,layer),seals:game.sprite(undefined,layer),
+      draft:game.sprite(undefined,layer),rack:game.sprite(undefined,layer),foot:game.sprite(undefined,layer)};
+    const {bar,wood,seals,draft,rack,foot}=this.rows;
     const placeName=localized(stage,wing);
-    fitLine(game,layer,placeName,17,25,wing.language==='zh'?225:190,wing.language==='zh'?25:20,pale,'left',true);
-    fitLine(game,layer,wing.text('desk_seat_round',{n:data.stages.indexOf(stage)+1,s:t('desk_seat_'+encounter.seat)}),
+    fitLine(game,bar,placeName,17,25,wing.language==='zh'?225:190,wing.language==='zh'?25:20,pale,'left',true);
+    fitLine(game,bar,wing.text('desk_seat_round',{n:data.stages.indexOf(stage)+1,s:t('desk_seat_'+encounter.seat)}),
       380,25,wing.language==='zh'?150:160,16,muted,'right');
-    words(game,layer,t('desk_score'),18,72,16,muted);
-    this.score=words(game,layer,'0',71,67,35,gold,'left',true);
-    words(game,layer,wing.text('target')+' '+state.target,146,72,17,pale);
-    const purse=words(game,layer,t('desk_purse'),294,78,15,muted);
-    this.fee=words(game,layer,String(state.feeBalance),419,78,23,gold,'right',true);
-    game.rect(225,101,420,2,hair,layer);
-    this.meter=game.rect(15,101,420,2,gold,layer);
+    words(game,bar,t('desk_score'),18,70,16,muted);
+    this.score=words(game,bar,'0',71,65,35,gold,'left',true);
+    words(game,bar,wing.text('target')+' '+state.target,146,70,18,pale);
+    const purse=words(game,bar,t('desk_purse'),294,76,15,muted);
+    this.fee=words(game,bar,String(state.feeBalance),419,76,23,gold,'right',true);
+    game.rect(225,99,420,5,0x0a1514,bar);
+    this.meter=game.rect(15,99,420,5,gold,bar);
     this.meter.anchorOffsetX=-210;
-    this.brush=game.sprite(undefined,layer);
+    this.brush=game.sprite(undefined,bar);
     this.brush.touchEnabled=false;
+    // The whole sample and portrait form one named control on touch and in Wing's reader tree.
     this.hero=game.sprite(undefined,layer);
+    this.wash=game.sprite(undefined,this.hero);
     this.hostMount=game.sprite(undefined,this.hero);
-    this.hostMount.x=379;this.hostMount.y=152;
     this.host=hostArt(wing, host.slot, {x:0,y:0,width:121,height:108,layer:this.hostMount,
       label:localized(host,wing),role:'host',fallbackDraw:()=>{}});
-    // The whole sample and portrait form one named control on touch and in Wing's reader tree.
-    this.hero.hitArea={x:12,y:102,width:425,height:99};
-    this.hero.touchChildren=false;
-    game.onTap(this.hero,()=>this.hostPage(),{name:wing.text('desk_read_host',{who:localized(host,wing)})});
     this.hostGesture(false);
     // The river painting is kept open until the per-slip score performance occupies this space.
-    const wash=game.sprite(g=>g.beginLinearGradientFill(0,0,0,64,[
-      {offset:0,color:0x132524,alpha:0},{offset:1,color:0x132524,alpha:.94}
-    ]).drawRect(0,0,450,64).endFill(),this.hero);
-    wash.y=190;
-    this.hostStrip();
-    // The form's name sits clear of the host's caption strip above it (181–205).
-    this.pattern=words(game,this.hero,'',24,220,24,pale,'left',true);
-    this.forecast=words(game,this.hero,'',25,243,16,gold);
-    this.branch=writingCrane(game,this.hero,446,244,-.94);
-    // Borrow the forecast row above the finger, clear of both the edict and the seal rack.
-    this.comparison=plate(game,this.hero,225,229,424,46,0x122725,.98,hair,3);
-    this.comparison.graphics.lineStyle(1,hair).moveTo(69,-15).lineTo(69,15)
-      .lineStyle(2,gold).moveTo(-205,-8).lineTo(-205,-17).lineTo(-193,-17)
-      .moveTo(205,8).lineTo(205,17).lineTo(193,17);
-    this.trialScore=words(game,this.comparison,'',-70,0,22,pale,'center',true);
+    // The form's name sits clear of the host's caption strip above it.
+    this.pattern=outlined(game,this.hero,'',24,this.places.form.y,this.places.form.size);
+    // A hand that would file the verse lights its total.
+    this.ember=lampLight(game,this.hero,0xffa63e,this.places.sum.size*2.1,.8);
+    this.ember.visible=false;
+    this.forecast=inkedLine(ui,this.hero,[''],24,this.places.sum.y,
+      {size:this.places.sum.size,width:404,color:pale,brush:true,stroke:rim(this.places.sum.size),strokeColor:nightInk});
+    this.branch=writingCrane(game,this.hero,446,this.places.crane.y,-this.places.crane.size,true);
+    // Borrow the forecast rows above the finger, clear of both the edict and the seal rack.
+    this.comparison=game.sprite(undefined,this.hero);
+    this.trialScore=inkedLine(ui,this.comparison,[''],-200,0,{size:22,width:262,color:pale,align:'center',brush:true});
     this.difference=words(game,this.comparison,'',139,0,26,gold,'center',true);
     this.comparison.visible=false;
     // The host leans forward on entry over the purse; the purse stays readable above the portrait.
-    game.toFront(purse);game.toFront(this.fee);
-    wing.slot2d('table-desk',{x:225,y:527,width:450,height:548,layer,role:'furniture',
+    const wallet=game.sprite(undefined,layer);
+    wallet.touchEnabled=false;
+    wallet.addChild(purse); wallet.addChild(this.fee);
+    deskArt(game,wing,{x:225,y:527,width:450,height:548,layer:wood,role:'furniture',
       fallbackDraw:g=>g.beginFill(0x172521,.57).drawRect(-225,-274,450,548).endFill()});
-    shade(225,265,430,23,.92);
-    words(game,layer,t('mkt_case'),18,267,16,gold,'left',true);
-    words(game,layer,t('desk_seal_help'),427,267,13,muted,'right');
-    wing.ui.button(t('desk_guide'),{x:383,y:303,width:83,height:56,role:'secondary',size:16,layer},()=>this.book());
-    game.rect(225,340,415,1,hair,layer);
-    words(game,layer,t('desk_draft'),18,356,17,pale,'left',true);
-    this.amount=words(game,layer,'',429,356,15,muted,'right');
+    plate(game,seals,225,265,430,24,0x101e1f,.92,undefined,3);
+    words(game,seals,t('mkt_case'),18,264,17,gold,'left',true);
+    fitLine(game,seals,t('desk_seal_help'),427,264,300,15,muted,'right');
+    this.guide=wing.ui.button(t('desk_guide'),{x:383,y:303,width:83,height:54,role:'secondary',size:17,layer:seals},()=>this.book());
+    lacquer(this.guide.sprite,83,false,54);
+    game.rect(225,340,415,1,hair,seals);
+    words(game,draft,t('desk_draft'),18,356,18,pale,'left',true);
+    this.amount=words(game,draft,'',429,356,16,muted,'right');
     for (let i=0;i<data.playSlots.length;i++) {
-      const p=draftPoint(i);
-      plate(game,layer,p.x,p.y,72,66,0x222e28,.84,hair,5);
+      const p=data.playSlots[i];
+      plate(game,draft,p.x,p.y,72,66,0x222e28,.84,hair,5);
       const mark=game.sprite(g=>g.lineStyle(1,hair,.55).moveTo(-6,0).lineTo(6,0)
-        .moveTo(0,-6).lineTo(0,6),layer);
+        .moveTo(0,-6).lineTo(0,6),draft);
       mark.x=p.x; mark.y=p.y;
       wing.tag(mark,{id:p.id,label:String(p.order),role:'poem-position'});
     }
-    game.rect(225,455,415,1,hair,layer);
-    words(game,layer,t('desk_rack'),18,464,17,pale,'left',true);
-    this.stock=words(game,layer,'',429,464,15,muted,'right');
-    this.focusMark=plate(game,layer,0,0,80,3,gold,1,undefined,1);
+    game.rect(225,455,415,1,hair,rack);
+    words(game,rack,t('desk_rack'),18,464,18,pale,'left',true);
+    this.stock=words(game,rack,'',429,464,16,muted,'right');
+    this.focusMark=plate(game,layer,0,0,80,4,gold,1,undefined,2);
     this.focusMark.visible=false;
     this.buttons={
-      discard:wing.ui.button(wing.text('desk_discard',{n:state.discardsLeft}),{x:99,y:708,width:154,height:56,role:'secondary',size:20,layer},()=>this.discard()),
-      play:wing.ui.button(wing.text('desk_play',{n:state.playsLeft}),{x:311,y:708,width:228,height:68,role:'primary',size:23,layer},()=>this.play())
+      discard:wing.ui.button(wing.text('desk_discard',{n:state.discardsLeft}),{x:99,y:708,width:154,height:58,role:'secondary',size:20,layer:foot},()=>this.discard()),
+      play:wing.ui.button(wing.text('desk_play',{n:state.playsLeft}),{x:311,y:708,width:228,height:68,role:'primary',size:24,layer:foot},()=>this.play())
     };
-    this.witness=plate(game,layer,225,732,415,66,teal,.96,hair,5);
+    lacquer(this.buttons.discard.sprite,154,false,58);
+    lacquer(this.buttons.play.sprite,228,true,68);
+    this.witness=plate(game,foot,225,732,415,66,teal,.96,hair,5);
     fitLine(game,this.witness,localized(host,wing),-112,-15,282,17,gold,'left',true);
     paragraph(game,this.witness,this.quote(),-112,6,302,15,pale,wing.language,17);
     this.witness.visible=false;
     if(encounter.hasEdict){
-      const caption=plate(game,layer,225,780,424,23,teal,.96,undefined,3);
+      const caption=plate(game,foot,225,780,424,25,teal,.96,undefined,3);
       const quote='“'+this.quote()+'”';
       squeeze(words(game,caption,quote,0,0,16,pale,'center'),quote,407,16);
     }
+    behindWindows({layers:[this.view.root,layer],close:()=>this.windows.back()});
+    this.windows.onCover=covered=>{
+      this.names.hush(covered);
+      this.guide.sprite.visible=this.buttons.play.sprite.visible=this.buttons.discard.sprite.visible=!covered;
+      this.selectionHint(!covered);
+      this.focusMarker();
+      if(!covered) this.readingHost=false;
+    };
+    followStand(stand=>this.stand(stand));
+    this.recite();
     // The engine's native input uses the canvas transform; the mouse flag only distinguishes hover from a lifted finger.
     const mouseKind=(event:PointerEvent)=>{this.mouseOnDesk=event.pointerType==='mouse' || event.pointerType==='pen';};
     const leave=()=>{this.mouseOnDesk=false;};
@@ -207,22 +235,64 @@ class Desk {
     music(game,encounter.hasEdict?'host':'table');
     sfx(game,'deal');
     this.refresh();
-    void prepareScoreShow(game,wing,layer,this.score,()=>this.visibleScore,()=>closed)
+    void prepareScoreShow(game,wing,bar,this.score,()=>this.visibleScore,()=>closed)
       .then(digits=>{if(closed) digits?.dispose(); else this.seatDigits=digits;})
       .catch(()=>{/* Keep the text fallback if the glyph page was unavailable. */});
   }
 
+  /** Puts every row where this window has room for it: once as the desk is laid out, and again when the window changes. */
+  private stand(stand:Stand) {
+    const {game,layer,rows}=this, was=this.places, at=this.places=deskPlaces(stand);
+    this.view.place(stand);
+    layer.y=stand.top;
+    const above=stand.top-stand.screen.y;
+    rows.bar.graphics.clear().beginFill(0x101e1f,.92).drawRect(0,-above,450,102+above).endFill();
+    rows.seals.y=at.seals; rows.draft.y=at.draft; rows.rack.y=at.rack; rows.foot.y=at.buttons;
+    // The desk is as wide as the page and reaches the lower edge of the screen. Its inkstone stays in the right corner.
+    const size=(at.desk.bottom-at.desk.top)/548, {wood}=rows;
+    wood.scaleX=wood.scaleY=size;
+    wood.x=450-450*size; wood.y=at.desk.top-253*size;
+    wood.clipRect={x:450-450/size,y:240,width:450/size,height:575};
+    this.inkstone={x:450-19*size,y:at.desk.top+99*size};
+    const {top,bottom}=at.band;
+    this.wash.graphics.clear().beginLinearGradientFill(0,top-22,0,bottom,[
+      {offset:0,color:0x132524,alpha:0},{offset:.34,color:0x132524,alpha:.8},{offset:1,color:0x0f1e1d,alpha:.96}
+    ]).drawRect(0,top-22,450,bottom-top+22).endFill();
+    this.pattern.y=at.form.y;
+    this.forecast.label.place({y:at.sum.y-at.sum.size});
+    const {root}=this.branch;
+    root.y=at.crane.y; root.scaleX=-at.crane.size; root.scaleY=at.crane.size;
+    const high=(46+38*at.open)/2;
+    this.comparison.x=225; this.comparison.y=(top+bottom)/2;
+    this.comparison.graphics.clear().lineStyle(1,hair).beginFill(0x122725,.98).drawRoundRect(-212,-high,424,2*high,6).endFill()
+      .moveTo(69,8-high).lineTo(69,high-8)
+      .lineStyle(2,gold).moveTo(-205,15-high).lineTo(-205,6-high).lineTo(-193,6-high)
+      .moveTo(205,high-15).lineTo(205,high-6).lineTo(193,high-6);
+    if(!this.show && at.open!==was.open) this.hostGesture(false,true);
+    if(!this.strip || at.open!==was.open) {
+      this.hostStrip();
+      // The slips are cut to the height of their row.
+      for(const p of this.cards.values()) {p.stopInput?.(); p.motion?.stop(); game.remove(p.node);}
+      this.cards.clear();
+      this.focus=this.hovering=undefined;
+    }
+    if(this.seals.size && !this.show) this.refresh();
+  }
+  private handAt=(i:number):Point=>({x:65+(i%4)*107,y:this.places.slip.y+Math.floor(i/4)*this.places.slip.pitch});
+  private draftAt=(i:number):Point=>({x:data.playSlots[i].x,y:data.playSlots[i].y+this.places.draft});
+  private sealAt=(i:number,count:number):Point=>({x:count<=2?98+i*141:17+(i+.5)*316/count,y:303+this.places.seals});
+
   /** The editable slot plays one action per reading. Its enclosing mount carries
    * the host's distinct lean, leaving a replacement animated rig in charge of its bones. */
-  hostGesture(recital:boolean) {
+  hostGesture(recital:boolean, still=false) {
     const mount=this.hostMount;
     this.hostMotion?.stop();
-    this.wing.act(this.host,recital?'cheer':'attack');
-    const x=recital?-158:379,y=recital?0:152;
+    if(!still) this.wing.act(this.host,recital?'cheer':'attack');
+    const at=this.places.host;
+    const x=recital?-158:at.x,y=recital?0:at.y;
     mount.x=x;mount.y=y;mount.rotation=0;
-    const size=recital ? .7 : 1;
-    mount.scaleX=mount.scaleY=size;
-    if(this.game.reducedMotion)return;
+    mount.scaleX=mount.scaleY=recital ? .7 : at.size;
+    if(this.game.reducedMotion || still)return;
     const {reach,bow,lift}=currentHost().gesture??{reach:-5,bow:-3,lift:4};
     this.hostMotion=this.game.tween(mount).to({x:x+reach,y:y-lift,rotation:bow},.25,'quadOut')
       .to({x,y,rotation:0},.48,'quadOut');
@@ -240,16 +310,17 @@ class Desk {
     this.branch.set(ordered.map(cardOf));
     const bill=preview(), beats=bill?.steps.filter(s=>s.kind==='card');
     ordered.forEach((id,index)=>{
-      const p=draftPoint(index);
+      const p=this.draftAt(index);
       const node=slip(this.game,this.wing,this.layer,id,true,state.cardEdits[id]);
       node.x=p.x; node.y=p.y;
-      const calm=()=>this.game.reducedMotion||this.wing.settings.values.calm;
+      const calm=()=>this.calm;
       let slide:{stop():void}|undefined;
       if(!calm()){
         node.y-=4;node.alpha=.74;
         slide=this.game.tween(node).to({y:p.y,alpha:1},.13,'quadOut');
       }
-      this.game.onTap(node,()=>{if(performance.now()>=this.ignoreTapUntil)this.select(id);},{name:cardName(this.wing,id,state.cardEdits[id])});
+      this.names.give(node,{x:-36.5,y:-33,width:73,height:66},cardName(this.wing,id,state.cardEdits[id]),
+        ()=>{if(performance.now()>=this.ignoreTapUntil)this.select(id);});
       const stopDrag=this.game.gestures(node,{drag:d=>{
         // A draft and a seal share the desk. Only the first drag can commit a change.
         if(d.phase==='start'){
@@ -274,7 +345,7 @@ class Desk {
         const beat=beats[index], actual=beat.base-beat.beforeBase;
         const raw=craftContribution(cardOf(id),data.edits.find(e=>e.id===state.cardEdits[id])).points;
         this.draftNotes.push(words(this.game,this.layer,raw===actual?'+'+actual:raw+' → '+actual,
-          p.x,445,14,raw===actual?pale:gold,'center',true));
+          p.x,p.y+39,17,raw===actual?lamplit.base:lamplit.multiplier,'center',true));
       }
     });
     const limit=currentPlayLimit();
@@ -310,11 +381,11 @@ class Desk {
       this.game.remove(p.node); map.delete(id);
     }
     ids.forEach((id,index)=>{
-      const at=kind==='card'?handPoint(index):sealPoint(index,ids.length);
+      const at=kind==='card'?this.handAt(index):this.sealAt(index,ids.length);
       let p=map.get(id);
       if (!p) {
         const editId=kind==='card'?state.cardEdits[id]:undefined;
-        const node=kind==='card'?slip(this.game,this.wing,this.layer,id,false,editId):seal(this.game,this.wing,this.layer,id,ids.length);
+        const node=kind==='card'?slip(this.game,this.wing,this.layer,id,false,editId,this.places.slip.height):seal(this.game,this.wing,this.layer,id,ids.length);
         node.x=at.x; node.y=at.y+(this.game.reducedMotion?0:6);
         const frozen=frozenIds.includes(id);
         let veil:Sprite|undefined;
@@ -329,16 +400,26 @@ class Desk {
       p.point=at;
       if(p.veil)p.veil.visible=!!p.frozen;
       const selected=kind==='card' && state.selected.includes(id);
-      p.node.renderEffect=selected?{outline:{color:gold,width:2,alpha:1}}:undefined;
+      this.frame(p,selected);
       this.pose(p);
     });
     if(focusedId)this.focus=map.get(focusedId);
   }
 
+  /** The gilt frame of a chosen slip. A slip is a plain rectangle, so its edge is drawn once and needs no effect. */
+  private frame(p:Piece, chosen:boolean) {
+    if(chosen && !p.frame) {
+      const {slip}=this.places;
+      p.frame=this.game.sprite(g=>g.beginFill(gold).drawRoundRect(-50,-slip.height/2-3,100,slip.height+9,9).endFill());
+      p.node.addChildAt(p.frame,0);
+    }
+    if(p.frame) p.frame.visible=chosen;
+  }
+
   pose(p:Piece,at=p.point) {
     if(this.dragging===p) return;
     p.motion?.stop();
-    if(this.game.reducedMotion || this.wing.settings.values.calm || this.wing.autoplay){
+    if(this.calm || this.wing.autoplay){
       p.node.x=at.x;p.node.y=at.y;p.node.rotation=0;return;
     }
     const raised=p===this.hovering?8:p.kind==='card'&&state.selected.includes(p.id)?4:0;
@@ -363,7 +444,7 @@ class Desk {
       this.stock.text=localized(item,this.wing)+' · '+(this.wing.language==='zh'?item.shortZh:item.shortEn)
         +(over.veil?.visible?' · '+text(this.wing,'desk_frozen'):'');
     } else this.stock.text=this.wing.text('desk_stock',{n:state.deck.length});
-    squeeze(this.stock,this.stock.text,310,15);
+    squeeze(this.stock,this.stock.text,310,16);
   }
 
   // Keep the earned gold line in place while the player moves the seals.
@@ -374,49 +455,67 @@ class Desk {
     if (!line) return;
     const x=15+420*line.from,end=15+420*line.to;
     const color=line.qualifies?0xffce74:0x91d9ca;
-    p.beginFill(color,.55).drawRect(x,97,end-x,3).endFill();
-    p.beginFill(color,.96).drawRect(x,99,end-x,1).endFill();
+    p.beginFill(color,.55).drawRect(x,96.5,end-x,5).endFill();
+    p.beginFill(color,.96).drawRect(x,100,end-x,1.5).endFill();
     if (line.qualifies) {
       // Vermilion chop at the end of the rule, away from the host portrait.
       p.beginFill(0xa13a26).drawRoundRect(419,84,16,16,3).endFill();
       p.lineStyle(1,0xffde9f).drawRoundRect(420,85,14,14,2);
       p.lineStyle(2,0xffefca).moveTo(423,92).lineTo(426,95).lineTo(432,89);
     } else {
-      p.lineStyle(2,color).moveTo(end,94).lineTo(end,101);
+      p.lineStyle(2,color).moveTo(end,93).lineTo(end,102);
     }
   }
 
   updateHero() {
     this.describePiece(this.hovering??this.focus);
-    const proposed=preview();
+    const proposed=preview(), {wing,places}=this, notes:string[]=[];
     this.traceLine(proposed);
+    let said:string, sum=false;
     if(proposed) {
-      this.pattern.text=localized(data.patterns.find(p=>p.id===proposed.patternId)!,this.wing);
-      this.forecast.text=this.wing.text('desk_preview',{b:proposed.base,m:proposed.multiplier,n:proposed.total});
       const form=data.patterns.find(p=>p.id===proposed.patternId)!;
+      this.pattern.text=localized(form,wing);
+      said=wing.text('desk_preview',{b:proposed.base,m:proposed.multiplier,n:proposed.total});
+      sum=true;
       const normal=patternStats(form,state.bookLevels[form.id]??0).multiplier;
-      if(normal!==proposed.initialMultiplier)this.forecast.text+='   ·   '+text(this.wing,'desk_edict_multiplier',{a:normal,b:proposed.initialMultiplier});
+      if(normal!==proposed.initialMultiplier)notes.push(text(wing,'desk_edict_multiplier',{a:normal,b:proposed.initialMultiplier}));
       const cap=proposed.preSealBaseCap;
-      if(cap && cap.beforeBase>cap.base)this.forecast.text+='   ·   '+text(this.wing,'desk_cap',{a:cap.beforeBase,b:cap.base});
+      if(cap && cap.beforeBase>cap.base)notes.push(text(wing,'desk_cap',{a:cap.beforeBase,b:cap.base}));
     } else if(state.selected.length>currentPlayLimit()) {
-      this.pattern.text=text(this.wing,'desk_discard_line');
-      this.forecast.text=text(this.wing,'desk_discard_only',{n:currentPlayLimit()});
+      this.pattern.text=text(wing,'desk_discard_line');
+      said=text(wing,'desk_discard_only',{n:currentPlayLimit()});
     } else {
-      const firstPrompt=state.encounterIndex===0 && state.score===0 && !this.wing.save.get('learnedOpening',false) &&
+      const firstPrompt=state.encounterIndex===0 && state.score===0 && !wing.save.get('learnedOpening',false) &&
         data.runRules[0].openingCards.every(id=>state.hand.includes(id));
-      this.pattern.text=firstPrompt ? this.wing.text('desk_first', {words: data.runRules[0].openingCards.map(id=>localized(cardOf(id),this.wing)).join(this.wing.language==='zh'?'、':', ')}) : this.wing.text('desk_free');
-      this.forecast.text=currentPlayLimit()<data.runRules[0].maxSelected
-        ?text(this.wing,'desk_discard_only',{n:currentPlayLimit()}):this.wing.text('desk_empty');
+      this.pattern.text=firstPrompt ? wing.text('desk_first', {words: data.runRules[0].openingCards.map(id=>localized(cardOf(id),wing)).join(wing.language==='zh'?'、':', ')}) : wing.text('desk_free');
+      said=currentPlayLimit()<data.runRules[0].maxSelected
+        ?text(wing,'desk_discard_only',{n:currentPlayLimit()}):wing.text('desk_empty');
     }
-    // Measured before the field is laid out: the name shrinks toward 16 and then narrows to the row's 400.
-    const name=this.pattern.text, full=this.wing.language==='zh'?24:23;
+    // The numbers have the size of the row; the words around them are a caption.
+    const big=places.sum.size, small=Math.max(17,Math.round(big*.44));
+    const runs=sum ? sumInks(said,lamplit,big) : [{text:said,color:gold}];
+    for(const note of notes) runs.push({text:'   '+note,color:lamplit.multiplier});
+    this.forecast.write(runs,small);
+    const spoken=runs.map(run=>typeof run==='string' ? [run,small] as const : [run.text,run.size??small] as const);
+    const width=spoken.reduce((total,[words,size])=>total+measure(words,size,true),0);
+    // A hand that is enough for this seat lights the total it would write.
+    const files=!!proposed && !!forecastInk(state.score,state.target,state.playsLeft?proposed.total:0)?.qualifies;
+    this.ember.visible=files && !this.calm;
+    if(files && proposed) {
+      const shrink=Math.min(1,404/Math.max(1,width)), points=measure(String(proposed.total),big,true);
+      const before=spoken.slice(0,spoken.findIndex(([words])=>words===String(proposed.total) && words!==spoken[1][0]));
+      const start=(before.length ? before : spoken.slice(0,-1)).reduce((total,[words,size])=>total+measure(words,size,true),0);
+      this.ember.x=24+(start+points/2)*shrink; this.ember.y=places.sum.y;
+      this.ember.scaleX=Math.max(1,points*shrink/big/1.6);
+    }
+    // Measured before the field is laid out: the name shrinks toward 18 and then narrows to its row.
+    const name=this.pattern.text, full=places.form.size, room=places.open>.4 ? 300 : 400;
     const natural=measure(name,full,true);
-    const size=Math.min(full,Math.max(16,Math.floor(full*400/Math.max(1,natural))));
+    const size=Math.min(full,Math.max(18,Math.floor(full*room/Math.max(1,natural))));
     this.pattern.size=size;
-    squeeze(this.pattern,name,400,size,true);
-    const width=measure(this.forecast.text,16);
-    this.forecast.scaleX=Math.min(1,401/Math.max(1,width));
-    this.branchFits=Math.max(natural,width)<218;
+    squeeze(this.pattern,name,room,size,true);
+    // Beside a taller band the crane stands over the end of the sum, so only the name has to leave it room.
+    this.branchFits=(places.open>.4 ? natural : Math.max(natural,width))<250;
     this.branch.root.visible=this.branchFits && !this.comparison.visible;
   }
 
@@ -424,7 +523,7 @@ class Desk {
 
   private impression(index:number) {
     if(index<0 || this.game.reducedMotion) return;
-    const anchor=draftPoint(index);
+    const anchor=this.draftAt(index);
     const print=this.game.sprite(g=>{
       for(const dir of [-1,1]) {
         for(const sy of [-1,1]) {
@@ -465,12 +564,14 @@ class Desk {
     this.refresh(); checkpoint(this.wing); return true;
   }
   move(kind:Kind,id:string,index:number) {
-    if(!this.ready) return false;
+    return this.ready && this.shift(kind,id,index);
+  }
+  private shift(kind:Kind,id:string,index:number) {
     if(!(kind==='card'?moveCard(id,index):moveSeal(id,index))) return false;
     sfx(this.game,'place'); this.refresh(); checkpoint(this.wing); return true;
   }
   placeDraft(id:string,x:number,y:number) {
-    const slot=data.playSlots.findIndex(p=>Math.abs(x-p.x)<=39 && Math.abs(y-p.y)<=36);
+    const slot=data.playSlots.findIndex((_,i)=>{const p=this.draftAt(i); return Math.abs(x-p.x)<=39 && Math.abs(y-p.y)<=36;});
     if(slot<0)return false;
     const others=state.selected.filter(other=>other!==id);
     if(!state.selected.includes(id) && !toggleCard(id))return this.fail('desk_limit');
@@ -522,10 +623,11 @@ class Desk {
     this.hostGesture(true);
     this.buttons.play.sprite.visible=this.buttons.discard.sprite.visible=false;
     this.focusMark.visible=false;
-    for(const piece of this.cards.values()) { piece.node.renderEffect=undefined; this.pose(piece); }
+    for(const piece of this.cards.values()) { this.frame(piece,false); this.pose(piece); }
     this.buttons.play.disable(); this.buttons.discard.disable();
     sfx(this.game,'submit');
     this.show=createScoreShow(this.game,this.wing,{bill,priorScore:prior,target:state.target,
+      stand:standNow(),inkstone:this.inkstone,
       bloomMultiplier:currentEncounter().bloomMultiplier,
       verseId:currentStage().verseId,
       verse:localized(data.verses.find(row=>row.id===currentStage().verseId)!,this.wing),
@@ -536,7 +638,8 @@ class Desk {
         this.show=undefined;
         this.witness.visible=false;
         this.hostMotion?.stop();this.hero.addChildAt(this.hostMount,0);
-        Object.assign(this.hostMount,{x:379,y:152,rotation:0,scaleX:1,scaleY:1});
+        const {x,y,size}=this.places.host;
+        Object.assign(this.hostMount,{x,y,rotation:0,scaleX:size,scaleY:size});
         this.buttons.play.sprite.visible=this.buttons.discard.sprite.visible=true;
         this.hero.visible=true;
         if(state.phase==='table') {this.refresh();this.selectionHint(true);}
@@ -550,9 +653,9 @@ class Desk {
 
   focusMarker() {
     const p=this.focus;
-    this.focusMark.visible=!!p && !this.popup && !this.show;
+    this.focusMark.visible=!!p && !this.windows.open && !this.show;
     if(p) {
-      this.focusMark.x=p.point.x;this.focusMark.y=p.point.y+(p.kind==='card'?46:28);
+      this.focusMark.x=p.point.x;this.focusMark.y=p.point.y+(p.kind==='card'?this.places.slip.height/2+4:30);
       this.focusMark.scaleX=p.kind==='card'?1:Math.min(1,(sealWidth(state.sealOrder.length)-6)/80);
     }
   }
@@ -578,31 +681,34 @@ class Desk {
       if(stone!==p)this.pose(stone,slot.point);
     });
     this.describePiece(p);
-    this.focusMark.x=index<0?p.point.x:sealPoint(index,order.length).x;
+    this.focusMark.x=index<0?p.point.x:this.sealAt(index,order.length).x;
     this.comparison.visible=!!trial?.bill;
     this.traceLine(trial?.bill??preview());
-    this.pattern.visible=this.forecast.visible=!this.comparison.visible;
+    this.pattern.visible=this.forecast.label.visible=!this.comparison.visible;
+    if(this.comparison.visible) this.ember.visible=false;
     this.branch.root.visible=this.branchFits && !this.comparison.visible;
-    if(!trial?.bill || trial.delta===null)return;
+    if(!trial?.bill || trial.delta===null) {if(index<0) this.updateHero(); return;}
     const {bill,delta}=trial;
-    this.trialScore.text=this.wing.text('desk_preview',{b:bill.base,m:bill.multiplier,n:bill.total});
+    const {open}=this.places, large=Math.round(24+12*open);
+    this.trialScore.write(sumInks(this.wing.text('desk_preview',{b:bill.base,m:bill.multiplier,n:bill.total}),lamplit,large),17);
     this.difference.text=delta>0?'+'+delta:delta<0?'−'+(-delta):'±0';
+    this.difference.size=Math.round(28+16*open);
     this.difference.color=delta>0?0x98edc2:delta<0?0xff9979:gold;
-    squeeze(this.trialScore,this.trialScore.text,256,22,true);
-    squeeze(this.difference,this.difference.text,110,26,true);
+    squeeze(this.difference,this.difference.text,126,this.difference.size,true);
   }
 
   input(p:Piece) {
     const {game,wing}=this;
     const name=p.kind==='card'?cardName(wing,p.id,p.editId):localized(data.seals.find(s=>s.id===p.id)!,wing)
       +(p.frozen?' · '+text(wing,'desk_frozen'):'');
-    game.onTap(p.node,()=>{
+    const wide=p.kind==='card'?94:sealWidth(state.sealOrder.length), high=p.kind==='card'?this.places.slip.height:56;
+    this.names.give(p.node,{x:-wide/2,y:-high/2,width:wide,height:high},name,()=>{
       if(!this.ready || performance.now()<this.ignoreTapUntil) return;
       this.focus=p;
       if(p.kind==='card') this.select(p.id); else this.detail(p);
-    },{name});
+    });
     const stopGesture=game.gestures(p.node,{
-      hold:()=>{if(this.ready){this.held=p;this.detail(p);}},
+      hold:()=>{if(this.ready)this.detail(p);},
       drag:d=>{
         if(d.phase==='start') {
           if(!this.ready)return;
@@ -638,61 +744,29 @@ class Desk {
     p.stopInput=stopGesture;
   }
 
-  modal():Sprite {
-    this.selectionHint(false);
-    // Wing publishes named controls which are visible on stage. Hide the actual
-    // desk (including its semantic controls) while a sheet takes input.
-    this.layer.visible=false;
-    const shade=plate(this.game,this.sheets,225,400,450,800,0x0c1817,.78,undefined,0);
-    shade.hitArea={x:-225,y:-400,width:450,height:800}; shade.touchEnabled=true;
-    this.game.onTap(shade,()=>this.closePopup());
-    this.popup=shade;
-    this.focusMark.visible=false;
-    return shade;
-  }
-  closePopup() {
-    for(const b of this.popupButtons)b.remove();
-    this.popupButtons=[];
-    if(this.popup)this.game.remove(this.popup);
-    this.popup=undefined;
-    this.readingHost=false;
-    this.layer.visible=true;
-    this.selectionHint(true);
-    // Hiding a held object also hides it from the captured pointer-up. Rebuild
-    // that single input target on return, preserving its identity in the hand.
-    const held=this.held;
-    if(held){
-      this.held=undefined;
-      held.stopInput?.();
-      this.game.remove(held.node);
-      const pieces=held.kind==='card'?this.cards:this.seals;
-      pieces.delete(held.id);
-      this.refreshPieces(held.kind,held.kind==='card'?state.hand:state.sealOrder,pieces);
-      this.focus=pieces.get(held.id);
-    }
-    this.focusMarker();
-  }
+  /** One slip or one seal on a sheet of its own: what it does, and the two ways it can be moved. */
   detail(p:Piece) {
     if(!this.ready)return;
     this.focus=p; this.hovering=undefined;this.pose(p);
     sfx(this.game,'lift');
-    const shade=this.modal(), {game,wing}=this;
-    const pane=plate(game,shade,0,132,398,306,teal,1,hair);
-    game.onTap(pane,e=>e.stopPropagation());
+    const {game,wing,windows}=this, {body}=windows.show(410,352);
     const row=p.kind==='card'?cardOf(p.id):data.seals.find(s=>s.id===p.id)!;
-    words(game,pane,localized(row,wing),0,-88,27,pale,'center',true);
-    const desc=p.kind==='card'?cardDetail(wing,p.id,p.editId):(p.frozen?this.edictCaption()+'  ':'')+this.description(p.id);
-    paragraph(game,pane,desc,-173,-49,346,17,gold,wing.language);
+    if(p.kind==='card') {
+      const print=slip(game,wing,body,p.id,false,p.editId);
+      print.x=80;print.y=88;print.scaleX=print.scaleY=1.16;print.rotation=-2;
+    } else windows.ui.picture({in:body,x:22,y:26,width:116,height:116,picture:data.seals.find(s=>s.id===p.id)!.slot});
+    fitLine(game,body,localized(row,wing),154,46,232,29,ink,'left',true);
+    const desc=p.kind==='card'?cardDetail(wing,p.id,p.editId):this.description(p.id);
+    windows.ui.label({in:body,x:154,y:72,width:232,size:18,color:ink,lineSpacing:4,wordWrap:true,maxLines:6,
+      text:[...p.frozen?[{text:this.edictCaption()+' ',color:0xa3381f}]:[],...tint(desc,onPaper)]});
     const order=p.kind==='card'?state.hand:state.sealOrder;
     const i=order.indexOf(p.id);
     for(const [index,delta] of [-1,1].entries()) {
-      const invalid=i+delta<0 || i+delta>=order.length;
-      this.popupButtons.push(wing.ui.button(wing.text(delta<0?'desk_moveleft':'desk_moveright'),{
-        layer:pane,x:(index-.5)*185,y:22,width:167,height:56,role:'secondary',disabled:invalid,
-        why:invalid?wing.text(delta<0?'desk_at_first':'desk_at_last'):undefined
-      },()=>{this.closePopup();this.move(p.kind,p.id,i+delta);}));
+      const possible=i+delta>=0 && i+delta<order.length;
+      windows.button(body,wing.text(delta<0?'desk_moveleft':'desk_moveright'),205+(index-.5)*188,240,174,
+        ()=>{windows.close();this.shift(p.kind,p.id,i+delta);},{enabled:possible});
     }
-    this.popupButtons.push(wing.ui.button(wing.text('desk_close'),{layer:pane,x:0,y:104,width:270,height:68,role:'primary'},()=>this.closePopup()));
+    windows.button(body,wing.text('desk_close'),205,307,270,()=>windows.close(),{main:true});
   }
   description(id:string) {
     const item=data.seals.find(row=>row.id===id)!;
@@ -752,107 +826,101 @@ class Desk {
     }
     chime();
   }
+  /** The host's sample at the head of the desk: the slips of the line, what it scored, and what the host asks. */
   hostStrip() {
-    const {game,wing}=this, sample=state.hostSample!;
-    const strip=plate(game,this.hero,167,145,308,74,0x122725,.85,hair);
-    const name=localized(currentHost(),wing);
-    words(game,strip,name,-141,-25,16,pale,'left',true);
-    words(game,strip,wing.text('desk_host_score',{n:sample.bill.total}),140,-25,14,gold,'right');
+    const {game,wing,places}=this, sample=state.hostSample!, {open}=places;
+    if(this.strip) game.remove(this.strip);
+    const root=this.strip=game.sprite(undefined,this.hero);
+    this.hero.setChildIndex(root,this.hero.getChildIndex(this.hostMount)+1);
+    const {y,width,height}=places.strip, right=width/2-14, left=12+width/2;
+    const strip=plate(game,root,left,y,width,height,0x122725,.88,hair);
+    const name=localized(currentHost(),wing), top=-height/2+13+3*open;
+    fitLine(game,strip,name,13-width/2,top,right,17+3*open,pale,'left',true);
+    words(game,strip,wing.text('desk_host_score',{n:sample.bill.total}),right,top,15+2*open,gold,'right');
     // A tile is 33 wide for a Chinese word. English words share the room left of the label at the right, at 13
     // units down to 11 and then narrowed, so a long word is not squeezed into a Chinese tile.
     const host=currentHost(), edict=currentEncounter().hasEdict, zh=wing.language==='zh';
     const label=edict?(zh?host.edictZh:host.edictEn):wing.text('desk_host_recount');
-    const labelSize=zh?15:13;
+    const labelSize=(zh?15:13)+Math.round(2*open), tile=33+9*open;
     const names=sample.bill.cardIds.map(id=>localized(cardOf(id),wing));
-    const room=140-measure(label,labelSize)-8+144.5;
-    const natural=names.map(word=>zh?33:Math.max(33,measure(word,13,true)+8));
+    const start=9.5-width/2, room=right-measure(label,labelSize)-8-start;
+    const natural=names.map(word=>zh?tile:Math.max(tile,measure(word,13+3*open,true)+8));
     const scale=Math.min(1,(room-5*(names.length-1))/natural.reduce((a,b)=>a+b,0));
-    const lettering=zh?20:Math.max(11,Math.round(13*scale));
-    let left=-144.5;
+    const lettering=zh?20+6*open:Math.max(11,Math.round((13+3*open)*scale));
+    const rest=top+36+7*open;
+    let from=start;
     sample.bill.cardIds.forEach((id,i)=>{
-      const width=zh?33:Math.max(26,natural[i]*scale);
-      const node=plate(game,strip,left+width/2,11,width,30,paper,1,hair,2);
-      left+=width+5;
-      fitLine(game,node,names[i],0,0,width-4,lettering,ink,'center',true);
+      const wide=zh?tile*scale:Math.max(26,natural[i]*scale);
+      const node=plate(game,strip,from+wide/2,rest,wide,30+9*open,paper,1,hair,2);
+      from+=wide+5;
+      fitLine(game,node,names[i],0,0,wide-4,lettering,ink,'center',true);
       if(!game.reducedMotion) {
-        node.y=1;node.alpha=.15;
-        game.tween(node).wait(i*.12).to({alpha:1,y:11},.17,'quadOut');
+        node.y=rest-10;node.alpha=.15;
+        game.tween(node).wait(i*.12).to({alpha:1,y:rest},.17,'quadOut');
       }
     });
-    words(game,strip,label,140,10,labelSize,gold,'right');
-    const caption=plate(game,this.hero,225,193,424,23,edict?0x54362a:teal,.97,edict?hair:undefined,3);
-    const said=edict?this.edictCaption():this.quote();
-    squeeze(words(game,caption,said,-200,0,15,edict?gold:pale),said,400,15);
-    this.recite();
-  }
-  pagePane(height:number) {
-    if(this.popup)this.closePopup();
-    const shade=this.modal();
-    const pane=plate(this.game,shade,0,0,416,height,paper,1,hair);
-    paperBacking(this.game,this.wing,pane,416,height);
-    this.game.onTap(pane,e=>e.stopPropagation());
-    return pane;
-  }
-  pageButton(layer:Sprite,label:string,x:number,y:number,width:number,run:()=>void,primary=false) {
-    this.popupButtons.push(this.wing.ui.button(label,{layer,x,y,width,height:primary?68:56,
-      size:this.wing.language==='zh'?18:16,role:primary?'primary':'secondary'},run));
+    words(game,strip,label,right,rest,labelSize,gold,'right');
+    const caption=plate(game,root,225,places.caption.y,424,places.caption.height,edict?0x54362a:teal,.97,edict?hair:undefined,3);
+    const said=edict?this.edictCaption():this.quote(), size=15+Math.round(2*open);
+    squeeze(words(game,caption,said,-200,0,size,edict?gold:pale),said,400,size);
+    const area={x:12,y:102,width:425,height:places.caption.y+places.caption.height/2-104};
+    this.hero.hitArea=area;
+    if(!this.heroTapped) {
+      this.heroTapped=true;
+      this.hero.touchChildren=false;
+      game.onTap(this.hero,()=>this.hostPage());
+    }
+    this.names.call(root,area,wing.text('desk_read_host',{who:name}),()=>this.hostPage());
   }
   exampleRack(pane:Sprite,ids:string[],y:number,edits:Record<string,string>) {
     ids.forEach((id,i)=>{
       const node=slip(this.game,this.wing,pane,id,true,edits[id]);
       node.x=(i-(ids.length-1)/2)*76;node.y=y;
-      if(this.wing.language==='en') {
-        const label=cardOf(id).en;
-        words(this.game,pane,label,node.x,y+43,Math.min(15,Math.floor(115/label.length)),ink,'center');
-      }
     });
   }
   billArithmetic(pane:Sprite,bill:Bill,y:number) {
-    const {game,wing}=this;
+    const {game,wing}=this, {ui}=this.windows;
     const add=bill.steps.filter(s=>s.kind==='card').map(s=>s.base-s.beforeBase);
-    const base=bill.initialBase+add.map(n=>' + '+n).join('')+' = '+(bill.initialBase+add.reduce((a,b)=>a+b,0));
-    words(game,pane,wing.text('desk_word_sum'),-181,y,15,ink);
-    fitLine(game,pane,base,-181,y+26,360,21,ink,'left',true);
+    const whole=bill.initialBase+add.reduce((a,b)=>a+b,0);
+    words(game,pane,wing.text('desk_word_sum'),-181,y,16,0x6f573a);
+    inkedLine(ui,pane,[bill.initialBase+add.map(n=>' + '+n).join('')+' = ',{text:String(whole),color:onPaper.base,size:27}],
+      -181,y+28,{size:21,width:362,color:ink,brush:true});
     const cap=bill.preSealBaseCap;
     if(cap && cap.beforeBase>cap.base)
-      fitLine(game,pane,text(wing,'desk_cap',{a:cap.beforeBase,b:cap.base}),-181,y+47,360,16,0x853b31);
-    words(game,pane,wing.text('desk_form_product',{b:bill.base,m:bill.multiplier,n:bill.total}),
-      -181,y+69,24,0x853b31,'left',true);
+      fitLine(game,pane,text(wing,'desk_cap',{a:cap.beforeBase,b:cap.base}),-181,y+52,360,16,0x853b31);
+    inkedLine(ui,pane,sumInks(wing.text('desk_form_product',{b:bill.base,m:bill.multiplier,n:bill.total}),onPaper,30),
+      -181,y+76,{size:20,width:362,color:ink,brush:true});
   }
   book() {
     if(!this.ready)return;
     sfx(this.game,'read');
-    this.layer.visible=false;
-    this.selectionHint(false);
-    this.folio=openPatternFolio(this.game,this.wing,this.sheets,()=>{
-      this.folio=undefined;
-      this.selectionHint(true);
-      this.layer.visible=true;
-      this.focusMarker();
-    },state.hand.filter(id=>state.selected.includes(id)));
+    this.folio=openFolio(this.windows,()=>{this.folio=undefined;},state.hand.filter(id=>state.selected.includes(id)));
   }
   hostPage() {
     if(!this.ready)return;
-    const {game,wing}=this, sample=state.hostSample!, host=currentHost(), bill=sample.bill;
-    const pane=this.pagePane(710);
+    const {game,wing,windows}=this, sample=state.hostSample!, host=currentHost(), bill=sample.bill;
+    // The rule of the last seat stands under the count, on a longer sheet.
+    const height=currentEncounter().hasEdict ? 724 : 624, {body}=windows.show(424,height);
+    const pane=game.sprite(undefined,body);
+    pane.x=212;pane.y=358;
     this.readingHost=true;
     sfx(game,'read');
-    fitLine(game,pane,wing.text('desk_read_host',{who:localized(host,wing)}),-181,-313,360,25,ink,'left',true);
-    paragraph(game,pane,'“'+this.quote()+'”',-181,-273,362,17,ink,wing.language);
-    words(game,pane,wing.text('desk_clue',{c:cardName(wing,sample.clueId)}),-181,-213,17,0x853b31);
+    windows.ui.picture({in:pane,x:92,y:-346,width:104,height:93,picture:host.slot});
+    fitLine(game,pane,wing.text('desk_read_host',{who:localized(host,wing)}),-181,-315,266,27,ink,'left',true);
+    paragraph(game,pane,'“'+this.quote()+'”',-181,-275,262,17,ink,wing.language);
+    words(game,pane,wing.text('desk_clue',{c:cardName(wing,sample.clueId)}),-181,-211,18,0x853b31);
     this.exampleRack(pane,bill.cardIds,-153,sample.cardEdits);
     bill.steps.filter(s=>s.kind==='card').forEach((step,i)=>{
       const id=step.cardId!, craft=data.edits.find(e=>e.id===sample.cardEdits[id]);
       const raw=craftContribution(cardOf(id),craft).points, actual=step.base-step.beforeBase;
       const x=(i-(bill.cardIds.length-1)/2)*76;
-      words(game,pane,actual===raw?'+'+actual:raw+' → '+actual,x,-89,16,actual===raw?ink:0x853b31,'center',true);
+      words(game,pane,actual===raw?'+'+actual:raw+' → '+actual,x,-87,18,actual===raw?onPaper.base:0x853b31,'center',true);
     });
     const form=data.patterns.find(row=>row.id===bill.patternId)!;
     const normal=patternStats(form,sample.bookLevels[form.id]??0).multiplier;
-    const initial=normal===bill.initialMultiplier?bill.initialBase+' × '+bill.initialMultiplier:
-      bill.initialBase+' × ('+normal+' → '+bill.initialMultiplier+')';
-    const heading=localized(form,wing)+'   '+initial;
-    squeeze(words(game,pane,heading,-181,-51,21,ink,'left',true),heading,361,21,true);
+    inkedLine(windows.ui,pane,[localized(form,wing)+'   ',{text:String(bill.initialBase),color:onPaper.base},{text:' × ',color:onPaper.sign},
+      {text:normal===bill.initialMultiplier?String(bill.initialMultiplier):'('+normal+' → '+bill.initialMultiplier+')',color:onPaper.multiplier}],
+      -181,-51,{size:22,width:362,color:ink,brush:true});
     this.billArithmetic(pane,bill,-16);
     const chain=bill.steps.filter(s=>s.kind==='seal').map(s=>{
       const item=data.seals.find(r=>r.id===s.sealId)!;
@@ -860,13 +928,13 @@ class Desk {
       if(s.triggered===false)return localized(item,wing)+' —';
       return localized(item,wing)+' '+(s.beforeBase!==s.base?s.beforeBase+' → '+s.base:'×'+s.beforeMultiplier+' → ×'+s.multiplier);
     }).join('   ·   ');
-    if(chain)paragraph(game,pane,chain,-181,90,360,15,ink,wing.language,17);
+    if(chain)paragraph(game,pane,chain,-181,94,360,15,ink,wing.language,17);
     if(currentEncounter().hasEdict) {
-      words(game,pane,wing.language==='zh'?host.edictZh:host.edictEn,-181,163,21,0x853b31,'left',true);
-      paragraph(game,pane,this.edictCaption(),-181,193,360,16,ink,wing.language);
+      words(game,pane,wing.language==='zh'?host.edictZh:host.edictEn,-181,166,21,0x853b31,'left',true);
+      windows.ui.label({in:pane,x:-181,y:186,width:362,size:17,color:ink,lineSpacing:3,wordWrap:true,text:tint(this.edictCaption(),onPaper)});
     }
-    this.pageButton(pane,wing.text('desk_listen'),-119,286,124,()=>this.recite());
-    this.pageButton(pane,wing.text('desk_close'),71,286,232,()=>this.closePopup(),true);
+    windows.button(body,wing.text('desk_listen'),91,height-56,136,()=>this.recite());
+    windows.button(body,wing.text('desk_close'),284,height-56,234,()=>windows.close(),{main:true});
   }
 
   /**
@@ -875,25 +943,23 @@ class Desk {
    */
   back():boolean {
     if(active!==this||readingQuestion())return false;
-    if(this.folio){this.folio.close();return true;}
-    if(this.popup){this.closePopup();return true;}
-    return false;
+    return this.windows.back();
   }
 
   update(dt:number) {
     if(this.leaving)return;
     if(this.show) {this.show.update(dt);return;}
-    if(!this.wing.pause.paused)this.branch.tick(dt,this.game.reducedMotion||this.wing.settings.values.calm);
+    if(!this.wing.pause.paused && !this.windows.open)this.branch.tick(dt,this.calm);
     const k=this.game.keys;
     // A focused accessibility button receives its own native Enter/Space click.
     // Consuming that same key here could submit the line while selecting a slip.
     const nativeFocus=typeof document!=='undefined' && document.activeElement?.closest('button,[role="button"]');
     if(this.folio){this.folio.update();return;}
-    if(this.popup) {
-      if(k.pressed('g','pad:b'))this.closePopup();
-      else if(k.pressed('r','pad:y') && this.readingHost)this.recite();
-      return;
-    }
+    if(this.windows.keys(()=>{
+      if(k.pressed('g')) {this.windows.close();return true;}
+      if(this.readingHost && k.pressed('r','pad:y')) {this.recite();return true;}
+      return false;
+    }))return;
     if(!this.ready)return;
     const hover=this.mouseOnDesk&&!this.game.pointer.down
       ?[...this.cards.values(),...this.seals.values()].find(p=>this.game.pointer.over(p.node)):undefined;
@@ -906,12 +972,12 @@ class Desk {
     if(nativeFocus)return;
     if(k.pressed('enter','pad:y')) {this.play();return;}
     if(k.pressed('d','pad:x')) {this.discard();return;}
-    if(k.pressed('g','pad:back')) {this.book();return;}
+    if(k.pressed('g','pad:select')) {this.book();return;}
     if(k.pressed('h')) {this.hostPage();return;}
     const order=[...state.sealOrder.map(id=>this.seals.get(id)!),...state.hand.map(id=>this.cards.get(id)!)];
     let i=this.focus?order.indexOf(this.focus):-1;
-    const left=k.pressed('left','arrowleft','pad:left'), right=k.pressed('right','arrowright','pad:right');
-    const up=k.pressed('up','arrowup','pad:up'),down=k.pressed('down','arrowdown','pad:down');
+    const left=k.pressed('left','pad:left'), right=k.pressed('right','pad:right');
+    const up=k.pressed('up','pad:up'),down=k.pressed('down','pad:down');
     if(left||right||up||down) {
       if(i<0)i=state.sealOrder.length;
       else if(left||right)i+=(right?1:-1);
@@ -926,7 +992,7 @@ class Desk {
     if(k.pressed('space','pad:a')) {
       if(p.kind==='card') this.select(p.id);else this.detail(p);
     }
-    const before=k.pressed('[','bracketleft','pad:lb'),after=k.pressed(']','bracketright','pad:rb');
+    const before=k.pressed('BracketLeft','pad:l1'),after=k.pressed('BracketRight','pad:r1');
     if(before||after) {
       const list=p.kind==='card'?state.hand:state.sealOrder;
       const target=list.indexOf(p.id)+(before?-1:1);
@@ -957,7 +1023,8 @@ export function registerTable(wing:WingContext) {
         w.pause.back(()=>active?.back()??false);
         game.remove(arrival);
       } else {
-        viewArt(wing, currentStage().view, {x:225,y:400,width:450,height:800,role:'backdrop'});
+        const view=backdrop(game,w,game.world,currentStage().view);
+        followStand(stand=>view.place(stand));
         plate(game,game.ui,225,335,380,80,0x182b29,.94,hair);
         words(game,game.ui,w.text(state.outcome==='won'?'endWin':state.seatOutcome==='lost'?'endLoss':'accepted'),225,335,24,pale,'center',true);
         w.ui.button(w.text('resumeSeat'),{x:225,y:695,width:270,height:60,role:'primary'},()=>navigate(w,state.phase));

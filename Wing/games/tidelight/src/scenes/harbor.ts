@@ -1,5 +1,6 @@
 import type { Graphics, PlayGame, Sprite } from '@egret/2d';
 import { clamp01 } from './exposure.ts';
+import { broad, edge } from './pen.ts';
 
 const ivory=0xffedbf, sky=0xc3ebff;
 type Spot={x:number;y:number};
@@ -29,19 +30,26 @@ function shimmer(g:Graphics,zone:number,warm:boolean){
   }
 }
 
-/** Registered to the lantern room in harbor-night.jpg (450 x 800).
+/** Registered to the lantern room in harbor-night.jpg (450 x 800), which `layer` is laid out in.
  * The first plate has open water. Other puzzles keep the shine under the glass. */
 export function harborLight(game:PlayGame,layer:Sprite,openWater:boolean,receiver:Spot){
   const wash=game.sprite(g=>{
-    g.beginLinearGradientFill(0,213,0,536,[
+    broad(g).beginLinearGradientFill(0,213,0,536,[
       {offset:0,color:0x70d5f9,alpha:.09},{offset:.33,color:0x09316e,alpha:.035},
       {offset:1,color:0x051843,alpha:.32}
     ]).moveTo(114,215).lineTo(450,215).lineTo(450,539).lineTo(123,539)
       .lineTo(95,460).lineTo(174,417).lineTo(130,348).endFill();
-    g.beginLinearGradientFill(0,213,0,530,[
-      {offset:0,color:0xfaf4df,alpha:.27},{offset:.29,color:0x8acff7,alpha:.17},
-      {offset:1,color:0x6dc8ff,alpha:0}
-    ]).moveTo(333,215).lineTo(365,215).lineTo(418,524).lineTo(200,524).endFill();
+    // The moon's road over the water: bright in its middle, gone at its sides and towards the viewer.
+    const rows=14;
+    for(let i=0;i<rows;i++) {
+      const at=(n:number)=>({y:215+309*n/rows,left:333-133*n/rows,right:365+53*n/rows});
+      const a=at(i),b=at(i+1),alpha=.34*(1-i/rows)**1.2,mix=i/rows;
+      const color=mix<.3?0xd3e8f2:0x84ccf8;
+      g.beginLinearGradientFill((a.left+b.left)/2-10,0,(a.right+b.right)/2+10,0,[
+        {offset:0,color,alpha:0},{offset:.3,color,alpha:alpha*.42},{offset:.52,color,alpha},
+        {offset:.72,color,alpha:alpha*.42},{offset:1,color,alpha:0}
+      ]).moveTo(a.left-10,a.y).lineTo(a.right+10,a.y).lineTo(b.right+10,b.y).lineTo(b.left-10,b.y).lineTo(a.left-10,a.y).endFill();
+    }
     for(let j=0;j<9;j++){
       const y=223+j*j*4.7;
       const x=248+Math.sin(j*7.2)*47;
@@ -54,6 +62,7 @@ export function harborLight(game:PlayGame,layer:Sprite,openWater:boolean,receive
   const amber=[0,1].map(i=>game.sprite(g=>shimmer(g,i,true),layer));
   const fan=game.sprite(g=>{
     // Three Fresnel bands. The fan swings down on a real exposure.
+    broad(g);
     for(const [reach,edge,power] of [[357,55,.21],[304,34,.36],[223,14,.39]]){
       g.beginLinearGradientFill(0,0,reach,0,[
         {offset:0,color:0xfff4bc,alpha:power},{offset:.38,color:0xffda92,alpha:power*.77},
@@ -63,8 +72,9 @@ export function harborLight(game:PlayGame,layer:Sprite,openWater:boolean,receive
   },layer);
   fan.x=45;fan.y=177;
   const lens=game.sprite(g=>{
-    g.beginRadialGradientFill(0,0,39,[{offset:0,color:0xffffd5,alpha:.98},
+    broad(g).beginRadialGradientFill(0,0,39,[{offset:0,color:0xffffd5,alpha:.98},
       {offset:.27,color:0xffc761,alpha:.62},{offset:1,color:0xfe9643,alpha:0}]).drawCircle(0,0,39).endFill();
+    g.smoothing=edge();
     g.beginFill(0xfff7c0).drawEllipse(-8,-9,16,18).endFill();
     for(const side of [-1,1]){
       g.lineStyle(1.3,0x854537,.78).moveTo(side*7,-10).lineTo(side*7,10);
@@ -78,12 +88,13 @@ export function harborLight(game:PlayGame,layer:Sprite,openWater:boolean,receive
       .lineTo(2,8).lineTo(-4,6).lineTo(-5,1).endFill();
   },layer);
   iris.y=177;
-  const aim=Math.atan2(receiver.y-fan.y,receiver.x-fan.x)*180/Math.PI;
   return (time:number,held:boolean,lit:boolean,wonAt:number)=>{
     const calm=game.reducedMotion, t=calm?0:time;
     const real=wonAt>=0 && Number.isFinite(wonAt);
     const engage=real ? clamp01(wonAt/.34) : 0;
     const idle=-8+3.3*Math.sin(t*.89);
+    // The receiver moves on the picture as the window changes its shape.
+    const aim=Math.atan2(receiver.y-fan.y,receiver.x-fan.x)*180/Math.PI;
     const pulse=.5+.5*Math.cos(t*1.78);
     const catchLight=real ? 1 : held && lit ? .6 : lit ? .38 : 0;
     // The moon remains far out. Near and far strips slip past each other.

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Lantern Bay Market: moving water, steam over new dishes and stalls sketched in blue and white",
+    "body": "The water of the bay now moves, and the lamps break on it. A new dish comes out of its own steam. Lantern light runs over what is to do next, such as the serve button when an order is ready, and now and then over the finest dishes on the board. A stall that is not open yet stands in the ledger as a blue-and-white sketch, and its colors come out from the wheels up on the day it opens. The rules, the controls and the saves are the same. With reduced motion on, the water stands still and none of these lights and changes run. On a device without custom shaders the game looks as it did before. For makers, the four shaders are in `src/shaders/`, and the guide says which number to change."
+  },
+  "zh": {
+    "title": "《灯湾夜市》：河水在动，新菜冒着热气，没开张的摊位是青花底稿",
+    "body": "湾里的水会动，灯影碎在水面上。新做好的菜从自己的一团热气里出来。接下来该点哪里，灯光就从哪里扫过，比如菜齐了的“交单”；案板上最好的几道菜偶尔也会闪一下。还没开张的摊位在账页上是一张青花底稿，开张那天，颜色从车脚往上慢慢出来。玩法、操作和存档都没有变。开启“减少动态”后，水不动，也没有这些光和变化。不支持自定义着色器的设备上，画面和以前一样。创作者可以在 `src/shaders/` 里看到四个着色器，指南写明了想改什么该动哪个数。"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "en": {
+    "title": "The shader panel of Wing keeps up on a computer without a graphics card",
+    "body": "On a computer that draws in software, the preview of a game kept the processor busy. A new shader took ten seconds or more to open. After a save that took as long, the stage started anew and lost the effect just put on an object.\n\nThe preview and the sample of the shader now rest while the panel waits for an answer. They go on afterwards, and the preview as soon as the game is touched. The editor opens before the list of shaders is read again. A long save no longer starts the stage anew. When the stage starts anew for another reason, the object gets its effect again, or Wing says that it was not kept."
+  },
+  "zh": {
+    "title": "电脑没有显卡时，Wing 的着色器面板也跟得上",
+    "body": "电脑只能靠处理器画图时，游戏预览会一直占着处理器。新建的着色器要等十秒以上才打开；保存如果也这么久，舞台会重新开始，刚用到对象上的效果就丢了。\n\n现在着色器面板等结果时，预览和效果小样会先停画，结果回来后接着跑；点一下游戏，预览也会马上继续。编辑器不再等着色器列表重新读完才打开。保存得再久，舞台也不会因此重新开始；因为别的原因重新开始时，对象会再用上刚才的效果，没能留下就直接说明。"
+  }
+}

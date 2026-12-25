@@ -1,5 +1,6 @@
 import { Bitmap, NineSliceBitmap, Sprite, type AssetLease, type PlayGame, type Scope, type Texture } from '@egret/2d';
 import { renderFace } from './face-renderer.ts';
+import { soft } from './pen.ts';
 import type { WingContext } from '@egret/wing/runtime';
 
 /** Wing restarts the UI tree on a page turn. The browser game's root scope stays
@@ -122,6 +123,7 @@ class Face {
   }
   private show(view:Sprite,lease:Lease){
     const bitmap=new Bitmap(lease);
+    bitmap.sharedMaterial=soft;
     bitmap.x=-this.width/2;bitmap.y=-this.height/2;
     bitmap.scaleX=bitmap.scaleY=.5;
     view.addChild(bitmap);

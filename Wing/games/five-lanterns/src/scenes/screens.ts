@@ -1,4 +1,4 @@
-import type { PlayGame, Sprite } from '@egret/2d';
+import type { PlayGame, SkinUi, Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { actorAt, cardOf, elementRules, rewardAt, stageAt, stageCount, type Card } from '../data.ts';
 import { chooseReward } from '../policy.ts';
@@ -8,9 +8,19 @@ import { cue, speak } from '../sound.ts';
 import { setupArena, updateArena } from './battle.ts';
 import { Gallery, brass, paper, ink } from './board-view.ts';
 import { bridgeLight } from './bridge-light.ts';
-import { lanternTheme } from './interface.ts';
+import { lanternTheme, lettering } from './interface.ts';
 import { elementName } from './card-readout.ts';
-import { journeySlot, savedJourney } from '../stage.ts';
+import { followStand } from './arrange.ts';
+import { deckBook } from './deck-book.ts';
+import { behindWindows, sceneEffect } from './depth.ts';
+import { deckButton, lanternUi, legacyRow, nameOf } from './lantern-ui.ts';
+import { lightOf, rim, sayAmount } from './lights.ts';
+import { Shelf } from './shelf.ts';
+import type { Stand } from './stand.ts';
+import { surround } from './surround.ts';
+import { amountColor, tint } from './tinted-words.ts';
+import { H, W, journeySlot, savedJourney } from '../stage.ts';
+import { fine } from './pen.ts';
 
 let step: ((dt: number) => void) | undefined;
 let autoReward: (() => boolean) | undefined;
@@ -39,82 +49,95 @@ export function takeRewardExit(): boolean {
   return autoReward?.() ?? false;
 }
 
+/**
+ * A picture of the bridge over what there is to choose or to read. The page is one layer, so that a window over it can
+ * put all of it out of focus. `arrange` places it: the picture takes half of what a tall phone has to spare.
+ */
 class LanternPage {
-  art: Gallery;
-  ui: Sprite;
-  glow: (dt:number) => void;
-  constructor(readonly game:PlayGame, readonly wing:WingContext, backdrop:string, lit:boolean, readonly book:GameState) {
+  readonly art: Gallery;
+  readonly root: Sprite;
+  readonly skin: SkinUi;
+  readonly step: (dt:number) => void;
+  /** Where the picture ends and the page begins, for the present window. */
+  seam = 262;
+  constructor(readonly game:PlayGame, readonly wing:WingContext, backdrop:string, lit:boolean, readonly book:GameState,
+    beside=backdrop) {
+    this.root = game.sprite();
     this.art = new Gallery(game,wing);
-    game.rect(225,400,450,800,ink);
-    this.glow = bridgeLight(game,this.art,lit,backdrop);
-    this.ui = game.sprite();
-    game.rect(225,264,450,44,0x14171b,this.ui).alpha = .93;
-    game.rect(225,287,414,1,brass,this.ui);
-    this.text(this.name(stageAt(book.stageIndex)),24,264,19,paper,'left',true);
-    this.text(wing.text('clears',{n:book.gatesCleared,total:stageCount()}),426,264,15,brass,'right');
+    this.skin = lanternUi(game,wing);
+    const base=game.rect(225,400,450,800,ink,this.root);
+    const sides=surround(game,this.art,beside,this.root);
+    const view=bridgeLight(game,this.art,lit,backdrop,this.root);
+    this.step = view.step;
+    const veil=game.sprite(undefined,this.root), band=game.sprite(undefined,this.root);
+    this.text(this.name(stageAt(book.stageIndex)),20,-19,22,{bold:true,outlined:true,layer:band,maxWidth:200});
+    this.text(wing.text('clears',{n:book.gatesCleared,total:stageCount()}),430,-19,16,
+      {color:brass,align:'right',bold:true,outlined:true,layer:band});
+    this.frame=stand=>{
+      const {x,y,width,height}=stand.screen;
+      Object.assign(base,{x:x+width/2,y:y+height/2,width:width+4,height:height+4});
+      this.seam=stand.top+262+Math.max(0,stand.foot-stand.top-H)*.5;
+      sides(stand);
+      view.place(y,this.seam);
+      band.y=this.seam;
+      veil.graphics.clear()
+        .beginLinearGradientFill(0,this.seam-74,0,this.seam,[{offset:0,color:ink,alpha:0},{offset:1,color:ink,alpha:.94}])
+        .drawRect(0,this.seam-74,W,74).endFill()
+        .beginLinearGradientFill(0,this.seam,0,y+height,[{offset:0,color:0x0d3440,alpha:1},{offset:1,color:0x03121a,alpha:1}])
+        .drawRect(0,this.seam,W,y+height-this.seam).endFill()
+        .lineStyle(1.6,brass,.8).moveTo(0,this.seam).lineTo(W,this.seam);
+    };
   }
-  name(row:{zh:string; en:string}) { return this.wing.language === 'en' ? row.en : row.zh; }
-  text(value:string,x:number,y:number,size:number,color=paper,align:'left'|'center'|'right'='left',
-    bold=false,layer=this.ui,maxWidth=450) {
-    const node=this.game.text(value,{x,y,size:Math.max(size,lanternTheme.font.caption),color,bold,align,layer,baseline:'middle',
-      fontFamily:this.wing.language === 'en' ? 'Georgia' : 'Microsoft YaHei'});
+  private readonly frame: (stand:Stand) => void;
+  /** Places the frame first, then what the page holds, now and whenever the window changes. */
+  follow(place:(stand:Stand) => void, close?:() => boolean) {
+    behindWindows({layers:[this.root],close});
+    followStand(stand=>{this.frame(stand); place(stand);});
+  }
+  name(row:{zh:string; en:string}) { return nameOf(row,this.wing); }
+  text(value:string,x:number,y:number,size:number,
+    {color=paper,align='left',bold=false,layer=this.root,maxWidth=450,outlined=false}:Style={}) {
+    const real=Math.max(size,lanternTheme.font.caption);
+    const node=this.game.text(value,{x,y,size:real,color,bold,align,layer,baseline:'middle',
+      ...lettering(value,this.wing.language),...(outlined ? {stroke:rim(real),strokeColor:0x02121b} : {})});
     const fit=()=>{if(!node.isDisposed && node.width>maxWidth) node.scaleX=maxWidth/node.width;};
     fit();
     void node.ready.then(fit,()=>{});
     return node;
   }
-  rule(y:number) { this.game.rect(225,y,398,1,0x594a39,this.ui); }
 }
+interface Style { color?:number; align?:'left'|'center'|'right'; bold?:boolean; layer?:Sprite; maxWidth?:number; outlined?:boolean }
 
-function descriptionLines(text:string, en:boolean):string[] {
-  // The row reserves two lines so long English effects keep their ordinary type size.
-  const limit=en ? 35 : 17;
-  if (text.length<=limit) return [text];
-  let cut=en ? text.lastIndexOf(' ',limit) : text.lastIndexOf('，',limit)+1;
-  if (cut<1) cut=limit;
-  return [text.slice(0,cut).trim(),text.slice(cut).trim()];
-}
 function rewardPage(p:LanternPage) {
-  const {game,wing,art,ui}=p;
+  const {game,wing,skin:ui,root}=p;
   const offers=state.rewardOptions.map(id=>cardOf(id)).filter((c):c is Card=>!!c);
-  const en=wing.language==='en';
-  const ys=offers.map((_,i)=>396+i*102);
   const healRoom=Math.min(rewardAt(state.stageIndex)?.heal??0,state.player.maxHp-state.player.hp);
-  const marks:Sprite[]=[];
-  let index=-1, closed=false;
-  p.text(wing.text('choose'),24,309,25,paper,'left',true);
-  p.text(wing.text('reward',{n:healRoom}),24,335,15,brass);
+  let index=-1, closed=false, onDeck=false;
+  const head=game.sprite(undefined,root);
+  p.text(wing.text('choose'),20,28,28,{bold:true,layer:head,maxWidth:410});
+  ui.label({in:head,x:20,y:47,size:17,color:brass,text:tint(wing.text('reward',{n:healRoom}))});
+
+  // Three cards in a list: it lights the one that is chosen, and gives way under a finger.
+  const list=ui.list<Card>({in:root,x:18,width:414,layout:'column',align:'stretch',justify:'stretch',gap:10,
+    item:legacyRow(game,wing,card=>state.player.deck.filter(id=>cardOf(id)?.elem===card.elem).length),items:offers,
+    onShow:(row,card)=>{wing.tag(row,{id:'reward-'+card.id,label:p.name(card),role:'reward'});},
+    onTap:(_card,i)=>select(i)});
   function select(i:number, sound=true) {
     if(closed || i<0 || i>=offers.length) return;
     if(sound) cue(game,'select');
     index=i;
+    list.selected=i;
     confirm.enable();
-    marks.forEach((mark,j)=>{mark.visible=j===i;});
   }
-  offers.forEach((c,i)=>{
-    const y=ys[i], color=elementRules[c.elem].color;
-    const row=game.sprite(g=>{
-      g.beginFill(0x282728).drawRoundRect(18,-48,414,96,5).endFill()
-        .lineStyle(1,0x65503e).drawRoundRect(18,-48,414,96,5)
-        .beginFill(color).drawRect(19,-43,3,86).endFill();
-    },ui);
-    row.y=y;
-    art.picture(row,c.slot,73,0,94,76,'cover');
-    p.text(p.name(c),127,-26,21,paper,'left',true,row,188);
-    art.bead(row,c.elem,338,-27,22,22);
-    p.text(String(c.cost)+' '+elementName(wing,c.elem),355,-26,15,color,'left',true,row,66);
-    const desc=en?c.descEn:c.descZh;
-    descriptionLines(desc,en).forEach((line,j)=>p.text(line,127,-3+j*18,15,paper,'left',false,row,291));
-    const owned=state.player.deck.filter(id=>cardOf(id)?.elem===c.elem).length;
-    p.text(wing.text('deck')+' · '+elementName(wing,c.elem)+' ×'+owned,127,32,13,brass,'left',false,row);
-    const mark=game.sprite(g=>g.lineStyle(2,color).drawRoundRect(18,-48,414,96,5),row);
-    marks.push(mark);
-    wing.tag(row,{id:'reward-'+c.id,label:p.name(c),role:'reward'});
-    game.onTap(row,()=>select(i),{name:p.name(c)});
-  });
-  const deck=art.picture(ui,'card-back',53,724,40,54);
-  p.text(wing.text('deck'),80,714,14,brass);
-  const size=p.text(String(state.player.deck.length),80,736,20,paper,'left',true);
+
+  const book=deckBook(game,wing,ui);
+  const deck=ui.button({in:root,x:14,width:140,height:66,skin:deckButton,text:wing.text('deck'),sound:false,
+    onTap:()=>book.open(state.player.deck)});
+  const size=ui.label({in:deck,loose:true,x:57,y:30,size:24,bold:true,color:paper,text:state.player.deck.length});
+  const ring=ui.shape({in:deck,loose:true,left:-3,right:-3,top:-3,bottom:-3,radius:16,opacity:0,stroke:2.4,strokeColor:paper,visible:false});
+  wing.tag(deck,{id:'see-deck',label:wing.text('deck'),role:'button'});
+  wing.pause.back(book.close);
+
   function claim() {
     if(closed || !offers[index]) return false;
     const picked=offers[index];
@@ -125,25 +148,33 @@ function rewardPage(p:LanternPage) {
     wing.progress.save(journeySlot(wing),snapshot());
     confirm.disable(p.name(picked)+' +1');
     cue(game,'card');
-    const card=art.picture(ui,picked.slot,73,ys[index],94,76,'cover');
+    list.touchChildren=deck.touchEnabled=deck.touchChildren=false;
+    offers.forEach((_,i)=>{const row=list.row(i); if(row && i!==index) game.tween(row).to({alpha:.32},.2,'quadOut');});
+    // The card itself flies from its row into the deck.
+    const row=list.row(index);
+    const from={x:18+61,y:list.y+(row ? row.y+row.height/2 : 0)}, to={x:deck.x+31,y:deck.y+33};
+    const card=ui.picture({in:root,...from,width:104,height:104,anchor:[52,52],picture:picked.slot});
     if(game.reducedMotion) game.tween(card).to({alpha:0},.17,'quadOut');
-    else game.tween(card).to({x:53,y:724,scaleX:.36,scaleY:.48},.39,'quadOut').to({alpha:0},.12,'quadOut');
-    const heal=state.rewardHeal;
-    p.text(p.name(picked)+' +1',24,673,16,paper,'left',true,ui,240);
-    p.text(wing.text('hp')+' +'+heal,426,673,16,0xb5d99c,'right',true);
-    wing.juice.popup(126,737,'+1',{size:15,color:0xffcb77,rise:13});
+    else {
+      sceneEffect(card,{glow:{color:elementRules[picked.elem].color,alpha:.9,blur:10,strength:1.6}});
+      game.tween(card).to({scaleX:1.16,scaleY:1.16},.1,'quadOut').to({...to,scaleX:.36,scaleY:.42},.33,'quadInOut').to({alpha:0},.1,'quadOut');
+    }
+    const heal=state.rewardHeal, below=(list.y+list.height+deck.y)/2;
+    p.text(p.name(picked)+' +1',20,below,18,{bold:true,maxWidth:240});
+    p.text(wing.text('hp')+' +'+heal,430,below,18,{color:0x8ff0c8,align:'right',bold:true});
     if(heal) cue(game,'grow');
-    game.after(.40,()=>{
-      if(ui.isDisposed) return;
-      size.text=String(state.player.deck.length);
-      deck.scaleX=deck.scaleY=1.18;
-      game.tween(deck).to({scaleX:1,scaleY:1},.2,'quadOut');
+    game.after(.42,()=>{
+      if(root.isDisposed) return;
+      size.set({text:state.player.deck.length,color:amountColor});
+      sayAmount(game,new Shelf(game),root,'+1',deck.x+104,deck.y-4,{color:amountColor,size:24,rise:16,light:0xffb13d});
+      if(game.reducedMotion) return;
+      deck.scaleX=deck.scaleY=1.1;
+      game.tween(deck).to({scaleX:1,scaleY:1},.22,'quadOut');
     });
-    game.after(1.2,()=>{if(!ui.isDisposed && wing.scenes.current==='reward') void wing.scenes.goto(currentScene());});
+    game.after(1.2,()=>{if(!root.isDisposed && wing.scenes.current==='reward') void wing.scenes.goto(currentScene());});
     return true;
   }
-  marks.forEach(mark=>{mark.visible=false;});
-  const confirm=wing.ui.button(wing.text('resultButton'),{x:294,y:734,width:266,role:'primary',
+  const confirm=wing.ui.button(wing.text('resultButton'),{x:298,y:734,width:256,layer:root,role:'primary',
     disabled:true,why:wing.text('selectReward')},claim);
   wing.tag(confirm.sprite,{id:'take-legacy',label:wing.text('resultButton'),role:'button'});
   autoReward=()=>{
@@ -153,75 +184,117 @@ function rewardPage(p:LanternPage) {
     select(recommended,false);
     return claim();
   };
+  p.follow(({foot})=>{
+    const line=foot-66, top=p.seam+82;
+    head.y=p.seam;
+    // On a tall phone the rows grow, and what they do not need stands free above the buttons.
+    list.place({y:top,height:Math.min(376,line-86-top)});
+    deck.place({y:line-33});
+    confirm.sprite.y=line;
+  },book.close);
   return (dt:number)=>{
-    p.glow(dt);
-    if(closed || !offers.length) return;
-    const k=game.keys;
-    if(k.pressed('down','right','Tab','pad:down','pad:right')) select((index+1)%offers.length);
-    else if(k.pressed('up','left','pad:up','pad:left')) select(index<0?offers.length-1:(index+offers.length-1)%offers.length);
-    else if(k.pressed('enter','pad:a')) {if(index<0) select(0); else claim();}
+    p.step(dt);
+    if(book.keys() || closed || !offers.length) return;
+    const k=game.keys, last=offers.length;
+    if(k.pressed('d','pad:y')) {book.open(state.player.deck); return;}
+    // The deck is the last stop of the arrows, after the three cards.
+    const step=Number(k.pressed('down','right','Tab','pad:down','pad:right'))-Number(k.pressed('up','left','pad:up','pad:left'));
+    if(step) {
+      const now=onDeck ? last : index;
+      const next=now<0 ? (step>0 ? 0 : last-1) : (now+step+last+1)%(last+1);
+      onDeck=next===last;
+      ring.visible=onDeck;
+      if(onDeck) cue(game,'select'); else select(next);
+    }
+    else if(k.pressed('enter','pad:a')) {
+      if(onDeck) book.open(state.player.deck);
+      else if(index<0) select(0);
+      else claim();
+    }
   };
 }
 
 function endPage(p:LanternPage) {
-  const {game,wing,ui,art,book}=p;
+  const {game,wing,root,art,book}=p;
   const won=book.outcome==='won', finished=book.outcome!=='playing';
   const heading=finished ? (book.archivedDuel && won?'gifted':won?'won':'lost') : 'subtitle';
-  p.text(wing.text(heading),225,314,wing.language==='en'?30:34,paper,'center',true,ui,400);
-  p.text(wing.text('rested',{hp:book.player.hp,max:book.player.maxHp,n:book.totalTurns}),225,348,16,paper,'center');
-  if(won && !book.archivedDuel) {
-    game.rect(225,222,450,36,0x131920,ui).alpha=.72;
-    p.text(wing.text('lineKeeperWin'),225,222,18,paper,'center');
-  }
+  const over=game.sprite(undefined,root), head=game.sprite(undefined,root), gates=game.sprite(undefined,root),
+    legacies=game.sprite(undefined,root), record=game.sprite(undefined,root);
+  p.text(wing.text(heading),225,0,wing.language==='en'?31:36,
+    {color:won ? 0xffdf9a : paper,align:'center',bold:true,layer:head,maxWidth:410});
+  p.text(wing.text('rested',{hp:book.player.hp,max:book.player.maxHp,n:book.totalTurns}),225,37,17,
+    {align:'center',layer:head,maxWidth:410});
+  if(won && !book.archivedDuel)
+    p.text(wing.text('lineKeeperWin'),225,-64,21,{align:'center',bold:true,layer:over,outlined:true});
   if(book.outcome==='lost') {
     const foe=actorAt('foe',book.stageIndex), last=book.lastDefeat;
     const c=last&&cardOf(last.cardId);
-    const source=last?.attacker==='player'?wing.text('player'):p.name(foe);
-    game.rect(225,216,450,52,0x17191c,ui).alpha=.83;
-    p.text(p.name(foe),225,205,19,paper,'center',true);
+    // The foe is named above; the line below says what struck, and how hard.
+    const source=last?.attacker==='player'?wing.text('player'):'';
+    p.text(p.name(foe),225,-88,21,{align:'center',bold:true,layer:over,outlined:true});
     const line=last ? [source,c?p.name(c):'',last.counter?wing.text('counter'):wing.text('damage'),String(last.damage)].filter(Boolean).join(' · ') : '';
-    if(line) p.text(line,225,227,14,brass,'center',false,ui,397);
+    if(line) p.text(line,225,-60,17,{color:brass,align:'center',bold:true,layer:over,maxWidth:397,outlined:true});
   }
-  game.rect(225,392,262,1,0x705638,ui);
+  gates.graphics.lineStyle(1.6,0x8a6a40).moveTo(94,0).lineTo(356,0);
   const count=stageCount();
   for(let i=0;i<count;i++) {
     const width=396/count, x=27+width*(i+.5), lit=i<book.gatesCleared;
-    game.circle(x,392,23,lit?0x58402e:0x22262a,ui);
-    const lamp=art.picture(ui,'icon-lamp',x,388,26,38);
+    game.circle(x,0,25,lit?0x5a3f26:0x12303a,gates);
+    if(lit) lightOf(game,gates,0xffab3a,46).x=x;
+    const lamp=art.picture(gates,'icon-lamp',x,-4,28,41);
     lamp.alpha=lit ? 1 : .32;
-    const seal=game.sprite(g=>g.lineStyle(1.4,lit?0xffca77:0xafa692).beginFill(0x272624)
-      .drawCircle(0,0,6).endFill(),ui);
-    seal.x=x+17; seal.y=406;
-    if(lit) seal.graphics.lineStyle(1.7,0xffca77).moveTo(-3,0).lineTo(-1,2).lineTo(3,-3);
-    p.text(p.name(stageAt(i)),x,430,14,lit?paper:0xaaa69c,'center',lit,ui,width-4);
+    const seal=game.sprite(fine(g=>g.lineStyle(1.4,lit?0xffca77:0xafa692).beginFill(0x272624)
+      .drawCircle(0,0,7).endFill()),gates);
+    seal.x=x+19; seal.y=15;
+    if(lit) seal.graphics.lineStyle(1.9,0xffca77).moveTo(-3.4,0).lineTo(-1,2.4).lineTo(3.4,-3);
+    p.text(p.name(stageAt(i)),x,41,17,{color:lit?paper:0xaaa69c,align:'center',bold:lit,layer:gates,maxWidth:width-4});
   }
-  p.rule(452);
-  p.text(wing.text('choose'),24,474,15,brass);
+  const line=(layer:Sprite, y:number)=>game.rect(225,y,410,1,0xf1c780,layer).alpha=.28;
+  line(legacies,-24);
+  p.text(wing.text('choose'),24,0,17,{color:brass,bold:true,layer:legacies});
   book.legacies.forEach((id,i)=>{
     const c=cardOf(id); if(!c) return;
-    const stride=Math.min(191,386/book.legacies.length);
-    const item=game.sprite(undefined,ui);
-    item.x=38+i*stride; item.y=520;
+    const stride=Math.min(191,386/book.legacies.length), element=elementRules[c.elem];
+    const item=game.sprite(undefined,legacies);
+    item.x=38+i*stride; item.y=52;
     item.scaleX=item.scaleY=stride/191;
-    art.picture(item,c.slot,26,0,72,58,'cover');
-    p.text(p.name(c),68,-12,19,paper,'left',true,item,110);
-    p.text(elementName(wing,c.elem)+' '+c.cost,68,13,14,elementRules[c.elem].color,'left',false,item);
+    art.picture(item,c.slot,26,0,72,62,'cover');
+    item.graphics.lineStyle(1.5,element.color).drawRect(-11,-32,74,64);
+    p.text(p.name(c),72,-14,20,{bold:true,layer:item,maxWidth:110});
+    art.bead(item,c.elem,82,15,21,21);
+    p.text(String(c.cost)+' '+elementName(wing,c.elem),98,15,17,{color:element.color,bold:true,layer:item});
   });
-  if(!book.legacies.length) p.text('—',225,518,22,brass,'center');
-  p.rule(563);
-  p.text(wing.text('record',{n:book.finishedRuns,wins:book.record.wins}),225,591,17,paper,'center');
-  p.text(wing.text('best',{n:book.record.furthest}),225,619,15,brass,'center');
+  if(!book.legacies.length) p.text('—',225,48,22,{color:brass,align:'center',layer:legacies});
+  line(record,-24);
+  p.text(wing.text('record',{n:book.finishedRuns,wins:book.record.wins}),225,2,18,{align:'center',layer:record,maxWidth:410});
+  p.text(wing.text('best',{n:book.record.furthest}),225,28,16,{color:brass,align:'center',layer:record,maxWidth:410});
   const actions=[()=>{
     if(book!==state) restore(book);
     if(finished) startAgain(game,wing);
     else {cue(game,'select');void wing.scenes.goto(currentScene());}
   },()=>{cue(game,'select');void wing.scenes.goto('title');}];
-  let selected=0,leaving=false;
+  let selected=0,leaving=false,keyed=false;
   const choose=(i:number)=>{if(!leaving){leaving=true;actions[i]();}};
   const buttons=[finished?'playAgain':'continue','back'].map((id,i)=>wing.ui.button(wing.text(id),{
-    x:225,y:i?749:671,width:i?180:320,role:i?'secondary':'primary'
+    x:225,y:i?749:671,width:i?180:320,layer:root,role:i?'secondary':'primary'
   },()=>choose(i)));
-  const focus=game.sprite(undefined,ui);
+  const focus=game.sprite(fine(),root);
+  const drawFocus=()=>{
+    const active=buttons[selected].sprite, width=selected?172:312, height=selected?48:60;
+    focus.graphics.clear();
+    if(keyed) focus.graphics.lineStyle(2,paper).drawRoundRect(active.x-width/2,active.y-height/2,width,height,6);
+  };
+  p.follow(({foot})=>{
+    // The four groups share what the window leaves between the picture and the buttons.
+    const {seam}=p, room=foot-167-seam;
+    over.y=seam;
+    head.y=seam+room*.1;
+    gates.y=seam+room*.36;
+    legacies.y=seam+room*.6;
+    record.y=seam+room*.91;
+    buttons.forEach((button,i)=>{button.sprite.y=foot-(i ? 47 : 124);});
+    drawFocus();
+  });
   if(finished && announcedRun!==book.runId) {
     announcedRun=book.runId;
     if(!won || book.archivedDuel) game.flash(won?0xf6c56c:0x773239,.22);
@@ -230,13 +303,12 @@ function endPage(p:LanternPage) {
     wing.emitEvent(won?'win':'fail',wing.text(won?'won':'lost'));
   }
   return (dt:number)=>{
-    p.glow(dt);
+    p.step(dt);
     if(leaving) return;
     if(game.keys.pressed('down','up','Tab','pad:down','pad:up')) {
       selected=1-selected;
-      const active=buttons[selected].sprite;
-      const width=selected?172:312, height=selected?48:60;
-      focus.graphics.clear().lineStyle(2,paper).drawRoundRect(active.x-width/2,active.y-height/2,width,height,6);
+      keyed=true;
+      drawFocus();
       cue(game,'select');
     }
     if(game.keys.pressed('enter','pad:a')) choose(selected);

@@ -96,10 +96,17 @@ Windows Edge 158 无头模式核对了点选、拖合、键盘、取消、首单
 | `src/art-registry.ts` | `artRegistry`：每个已声明图槽的字面挂载项，由 `tools/prepare-art.mjs` 写出 |
 | `src/art-references.ts` | `checkArtReferences`：表中每张图都有已声明的图槽 |
 | `src/scenes/theme.ts` | `marketTheme`，设计令牌 |
-| `src/scenes/widgets.ts` | `art`（挂载图槽）、`label`、`box`、`buttonArea`、`namedButtonArea`、`fitPicture`、`star` |
+| `src/scenes/room.ts` | `room`、`arrange`、`fit`、`pageLayer`、`overlay`、`skyBar`、`shores`：市集在任何形状的窗口里站在哪里 |
+| `src/scenes/pen.ts` | `finePen`：让所有手绘图形边缘平滑；`plainPen`：不带平滑边 |
+| `src/scenes/stamps.ts` | `cutStamps`、`stamp`、`stampLayer`：把反复出现的小件画进一张小图，再贴到各处 |
+| `src/scenes/widgets.ts` | `art`（挂载图槽）、`label`、`box`、`plate`、`brass`、`broad`、`buttonArea`、`namedButtonArea`、`fitPicture`、`star` |
+| `src/scenes/skin.ts` | `marketUi`：全店共用的皮肤界面，以及页面打开的动作、进度条、滚动条和按字数缩放的单行字 |
+| `src/scenes/page.ts` | `openPage`、`paperSheet`、`pageButton`、`counterBehind`：账页的底、纸、按钮和身后虚化的柜台 |
 | `src/scenes/counter.ts` | `buildCounter`：资源栏、订单条、底栏、备料器、引导、键盘焦点区 |
 | `src/scenes/board.ts` | `buildBoard`：格子、拖动、长按、合成回弹、可朗读的格名；`cellCenter` |
 | `src/scenes/street.ts` | `buildStreet`、`revealRenovation`、`revealInstall`、`watchFireworks` |
+| `src/shaders/` | 四个着色器：水面、灯光、热气、青花 |
+| `src/scenes/market-shaders.ts`、`src/scenes/shader-shelf.ts` | 在标题页备好着色器；各画面从架子上取，架子空着就照原样画 |
 | `src/scenes/fireworks.ts` | `lightTheQuay`、`fireworksPlaying` |
 | `src/scenes/ledger.ts` | `buildLedger`：订单、摊位、小票、灯宴进度、菜品、食谱和街饰各页 |
 | `src/scenes/bill.ts` | `buildBill`：离店账单 |
@@ -311,11 +318,42 @@ Windows Edge 158 无头模式核对了点选、拖合、键盘、取消、首单
 | `order_complete` | 开张小票 | `main.ts` |
 | `offline_claim`、`daily_task_claim`、`calendar_stamp`、`decoration_installed`、`feast_complete` | 对应时刻 | `main.ts` |
 
+## 用到的新能力
+
+这些做法来自引擎 7.3 到 7.5 的新接口。每条写明在哪里、为什么这样用、怎么调。
+
+- **铺满手机屏幕**（`main.ts` 的 `fit: 'expand'`、`wholeWindow`，`scenes/room.ts` 的 `arrange`）：设计仍是 450×800，长屏多出来的高度给夜空和街景，柜台整体下移到拇指够得着的地方。资源条避开刘海，宽窗口两侧露出夜里的港湾。`room.ts` 的 `reach` 限定页面一端最多伸长多少。普通显示器上由 `room.ts` 的 `sharpness` 算出 `pixelRatio`，按屏幕的像素出图，大窗口里的字和菜不发虚；手机和高清屏本来就是每单位两个像素。这里不用 `'screen'`：4K 屏和带鱼屏上它给出的倍数不整齐，带投影的字会画不出来，虚化也会超出一帧的上限。
+- **日历是一本翻开的册子**（`scenes/calendar.ts`、`scenes/skin.ts`）：用 `createSkinUi` 的弹窗、页签、翻页、滚动列表和进度条搭成，差事或签到天数加多了，列表自己会滚动，只建看得见的行。册子多高由 `album.height` 决定，打开和收起的动作在 `opening`。引擎的皮肤界面不管键盘焦点，方向键、回车和手柄由 `update` 接住。
+- **封面自己长高**（`scenes/skin.ts` 的 `slices`）：`calendar-paper` 按九宫格拉伸，绳结、流苏和护角不变形。换封面后，把四个数改成新图四边不能拉伸的像素数。
+- **身后的柜台虚化**（`scenes/page.ts` 的 `counterBehind`）：册子打开时，街景和案板用 `renderEffect` 的 `blurRadius` 慢慢失焦，合上时再对准。半径取 0 到 8 的整数，这里用 6。
+- **合成时从背后亮一下**（`scenes/board.ts` 的 `shine`）：只给刚合成的那道菜加 `glow`，一次只亮一道，0.85 秒内收光。`blur` 管光晕多宽，`strength` 过大会变成硬边色块。
+- **压在画上的字**（`scenes/street.ts`、`scenes/welcome.ts`、`scenes/counter.ts`、`feedback.ts`）：街名、标题、数值和飘字都用一份字加 `stroke`，标题再加 `shadow`。原生安装包只画描边，所以字色和描边的明暗差要先够用。
+- **数字先进眼**（`scenes/counter.ts`、`scenes/calendar.ts`）：订单缺料的份数是红色，备齐后变绿并打勾；日历一行里的进度用混排，单独加大和换色。
+- **光是渐变，不再叠圆圈**（`scenes/fireworks.ts`、`scenes/steamer.ts`、`scenes/street.ts`）：灯光和烟花用 `beginRadialGradientFill`，再设 `blendMode = 'add'`。颜色停靠点决定光从中心到边缘怎样变淡。
+- **边缘平滑**（`scenes/pen.ts`）：`finePen` 给手绘图形设 `smoothing`，圆角和细线不再有锯齿。宽度取屏幕像素的 0.7 倍，最窄半个设计单位，改大会发虚。铺满屏幕、自己渐隐或由上百笔细线组成的图形，用 `widgets.ts` 的 `broad` 关掉它：平滑边要多画几倍的三角形，而安装包一帧能画的图形有上限。一直在动的小东西（渡船、蒸汽、花瓣）和页面背后虚化的柜台用 `plainPen`，也不带平滑边。
+- **反复出现的小件共用一张小图**（`scenes/stamps.ts`）：每道菜的等级徽章和影子、案板的格子、青瓷碟、订单里的对勾各只画一次。启动时 `cutStamps` 按画布的清晰度把它们画进一张图（`game.browser.textureFromPixels`），再用 `Mesh2D` 贴到各处，每件只有四个角。页面里只要有一处在动，引擎就把整页的顶点重传一遍，顶点越少，每一帧越省。要改颜色或大小，改 `designs` 里那一件的 `coats`；要加一件，先在 `Stamp` 里加名字，再在 `designs` 里写它的样子。
+- **案板上的夜港只画一次**（`scenes/bay-glaze.ts`）：标题还在的时候，`flattenBay` 把夜港的图形交给 `game.browser.textureFromStaticGraphics`，做成一张图。案板再贴这张图，约九千个顶点变成四个，图里的细线也都有平滑边。图还没做好时，以及在安装包里（还不能做这种图），夜港照旧直接画。两种都出自 `drawBay`，要改这幅画，改这一处就行。
+
+打开「减少晃动和闪光」后，册子只淡入，背后虚化减半，合成光、印章落下和火星都不出现。
+
+### 自己写的着色器
+
+四个着色器都在 `src/shaders/`，一个文件一个，在 Wing 的着色器窗口里能直接拖滑杆试。`src/scenes/market-shaders.ts` 在标题页就把它们备好，画面从 `src/scenes/shader-shelf.ts` 取；哪台设备不支持，游戏就照原来的样子画，照样能玩。
+
+- **湾里的水在动**（`bayRipple.ts`，材质，用在 `street.ts` 的河面和 `bay-glaze.ts` 的案板底图上）：同一个着色器，两张图各写各的数；`shore` 是水面从图的哪一高度开始，`sway` 是摆动的距离，`shimmer` 是灯影的亮度。案板上的水要写得很淡，免得抢了菜。
+- **该点的地方有灯光扫过**（`lanternShine.ts`，材质）：开摊、备米团、交单、账页的主按钮和最高几级的菜共用这一个着色器，每个对象用自己的 `area`、`strength` 和 `delay`，所以不会一起亮。`period` 是隔几秒扫一次，`width` 是光带宽度。
+- **新菜从热气里出来**（`steamRise.ts`，材质，`board.ts` 的 `steam`）：每盘菜有自己的 `progress` 和 `seed`，几盘一起出锅，热气也不一样；时长写在 `steam` 里，现在是 0.7 秒。
+- **没开张的摊位是一张青花底稿**（`underglaze.ts`，滤镜，`ledger.ts` 和 `street.ts`）：它看的是整组画面，摊车和影子一起变成青花；新摊开张时，`fired` 从 0 走到 1，颜色从车脚往上出来。`ink` 是墨色，`paper` 是瓷底色。同屏最多一个。
+
+开启「减少动态」后，水不动、灯光不扫、菜直接出现，新摊也直接上色；账页上的青花底稿本来就不动，照样保留。
+
 ## 用到的引擎功能
 
 | 接口 | 用途 | 位置 |
 | --- | --- | --- |
-| `wingPlay`（`@egret/wing/runtime`） | 舞台、底色、暂停按钮、`setup`、`update` | `main.ts` |
+| `wingPlay`（`@egret/wing/runtime`） | 舞台、铺满窗口、底色、暂停按钮、`setup`、`update`、`arrange` | `main.ts`、`scenes/room.ts` |
+| `createSkinUi` | 日历的弹窗、页签、列表、进度条 | `scenes/skin.ts`、`scenes/calendar.ts` |
+| `renderEffect` | 背后虚化、合成发光 | `scenes/page.ts`、`scenes/board.ts` |
 | `wing.scenes` | 十二个场景，标题的 `front` | `main.ts` |
 | `wing.table`、`wing.tune` | 数据表与手感值 | `content.ts` |
 | `wing.text`、`wing.language` | 双语 | 各场景、`main.ts` |
@@ -331,6 +369,9 @@ Windows Edge 158 无头模式核对了点选、拖合、键盘、取消、首单
 | `game.tween`、`after`、`burst`、`shake`、`hitStop`、`flash` | 动效与反馈 | 各场景、`feedback.ts`、`main.ts` |
 | `game.sfx`、`bindScore` | 操作反馈、音乐切换与暂停 | `feedback.ts`、`score.ts`、`main.ts` |
 | `game.browser.loadTexture` | 画面显示前先解码图片 | `scene-art.ts` |
+| `game.browser.textureFromPixels`、`Mesh2D`、`createTexturedGeometry2D`、`createSharedMaterial2D` | 反复出现的小件 | `scenes/stamps.ts`、`main.ts` |
+| `game.browser.textureFromStaticGraphics`、`Bitmap` | 案板上的夜港 | `scenes/bay-glaze.ts`、`main.ts` |
+| `createShader2D`、`createShaderMaterial2D`、`createShaderFilter2D`、`prepareShaders2D` | 水面、灯光、热气和青花 | `src/shaders/`、`scenes/market-shaders.ts`、`scenes/shader-shelf.ts` |
 | `game.reducedMotion`、`game.timeScale` | 减少动态、试玩速度 | 各场景、`main.ts` |
 | `game.sprite`、`rect`、`circle`、`text`、Graphics、`clipRect` | 绘制 | 各场景 |
 

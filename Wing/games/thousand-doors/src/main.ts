@@ -6,6 +6,7 @@ import { report, state } from './state.ts';
 import { registerLevel } from './scenes/level.ts';
 import { registerScreens } from './scenes/screens.ts';
 import { warmPrints } from './scenes/prints.ts';
+import { arrangeScreen, clearPlaces } from './scenes/screen-fit.ts';
 import { fitWingDialogs } from './scenes/shell.ts';
 import { theme } from './scenes/street.ts';
 import { setupAudio, stepAudio, localizeCredits } from './audio.ts';
@@ -16,8 +17,11 @@ import { reading } from './scenes/reading.ts';
 let initialized=false;
 let paintedLanguage='';
 await wingPlay({
-  width:W,height:H,fit:'contain',background:0x111e2b,pauseButton:{x:416,y:47},semantics:reading,
+  width:W,height:H,background:0x0a1120,pauseButton:{x:416,y:47},semantics:reading,
+  // The street reaches to every edge of the screen, and a phone that is held sideways shows it a quarter turned.
+  fit:'expand',orientation:'portrait',wholeWindow:true,arrange:arrangeScreen,
   async setup(game,wing) {
+    clearPlaces();
     await loadData(wing);
     if(!initialized) {
       // The counter's and the stall's pictures load once the title's own have had the network to themselves.

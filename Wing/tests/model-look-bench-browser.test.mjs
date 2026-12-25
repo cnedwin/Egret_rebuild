@@ -11,6 +11,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { build } from 'esbuild';
 import { openBench } from '../server/model-look-browser.mjs';
 import { LOOK_USAGE } from '../server/model-look-client.mjs';
 import { describeLook, jpegSize, lookAtModel } from '../server/model-look.mjs';
@@ -788,22 +789,24 @@ test('what the browser says of its own drawing is not told as printed by the mod
 });
 
 test('the bench counts excess losses and checks the file when the exporter reports none', options, async () => {
-  // An engine that tells each thing a file lacks, as those after 7.3.2 do.
+  // Wrap the public export. The engine's minifier may give it a different local name with each build.
   const engineDir = path.join(dir, '.engine');
-  const text = fs.readFileSync(path.join(wingDir, 'vendor', 'egret3d', 'egret3d.mjs'), 'utf8');
-  // The minifier also gives out names with a dollar sign.
-  const [, own] = /([\w$]+) as exportGlb3D\b/.exec(text);
-  fs.mkdirSync(path.join(engineDir, 'egret3d'), { recursive: true });
-  fs.writeFileSync(
-    path.join(engineDir, 'egret3d', 'egret3d.mjs'),
-    `${text.replace(`${own} as exportGlb3D`, 'exportTelling as exportGlb3D')}
-function exportTelling(object, options) {
+  await build({
+    stdin: {
+      resolveDir: path.join(wingDir, 'vendor', 'egret3d'),
+      contents: `import { exportGlb3D as writeGlb } from './egret3d.mjs';
+export * from './egret3d.mjs';
+export function exportGlb3D(object, options) {
   if (options.name === 'ring')
     for (let i = 1; i <= 41; i++) options.onLoss({ message: 'line ' + i + ' was left out.' });
-  return ${own}(object, { name: options.name });
+  return writeGlb(object, { name: options.name });
 }
 `
-  );
+    },
+    bundle: true,
+    format: 'esm',
+    outfile: path.join(engineDir, 'egret3d', 'egret3d.mjs')
+  });
   const seen = await look({ model: 'src/models/ring.ts', name: 'ring', export: 'assets/ring.glb' }, { engineDir });
   assert.equal(seen.ok, true, seen.error);
   assert.match(describeLook(seen), /Lost: line 1 was left out; .*; line 30 was left out; and 11 more\./);

@@ -1,5 +1,6 @@
 import type { WingUiButton } from '@egret/wing/runtime';
 import type { Game, Wing } from './data.ts';
+import { corner, onWindow, spare } from './edges.ts';
 import { amber, ivory } from './uiTheme.ts';
 
 type Pen = WingUiButton['sprite']['graphics'];
@@ -8,43 +9,56 @@ const gold = 0xffdb85;
 
 /** The harbour is a live level. Keep the right side open for picking and orbiting. */
 export function paintHarbour(g: Game, w: Wing) {
-    const chart = g.sprite(p => {
-        p.beginLinearGradientFill(0, 114, 0, 540, [
+    // Two gradients shade the cover: one up from the foot, one out from behind the words. A gradient may be any size,
+    // so they are painted for the window as it is, to its very edges.
+    const shade = g.sprite(undefined, g.ui);
+    shade.touchEnabled = false;
+    onWindow(() => {
+        const { screen } = g, left = screen.x, foot = screen.y + screen.height, rise = foot - 540;
+        const inset = spare(g).left - left;
+        shade.graphics.clear().beginLinearGradientFill(0, 114 + rise, 0, foot, [
             {offset: 0, color: indigo, alpha: 0},
             {offset: .48, color: indigo, alpha: .12},
             {offset: .78, color: indigo, alpha: .84},
             {offset: 1, color: 0x041428, alpha: 1},
-        ]).drawRect(0, 114, 960, 426).endFill();
-        p.beginRadialGradientFill(60, 375, 385, [
-            {offset: 0, color: 0x071d37, alpha: 1},
-            {offset: .49, color: indigo, alpha: .96},
-            {offset: .67, color: indigo, alpha: .8},
-            {offset: 1, color: indigo, alpha: 0},
-        ]).drawRect(0, 0, 446, 540).endFill();
-        p.beginFill(indigo, .95).moveTo(0, 16).lineTo(218, 16)
-            .lineTo(204, 33).lineTo(218, 50).lineTo(0, 50).endFill();
-        p.lineStyle(1, gold, .85).moveTo(0, 47).lineTo(207, 47);
-        p.lineStyle(1,gold).drawCircle(33,32,10);
+        ]).drawRect(left, 114 + rise, screen.width, 426).endFill()
+            .beginRadialGradientFill(left + inset + 60, 375 + rise, 385 + inset, [
+                {offset: 0, color: 0x071d37, alpha: 1},
+                {offset: .49, color: indigo, alpha: .96},
+                {offset: .67, color: indigo, alpha: .8},
+                {offset: 1, color: indigo, alpha: 0},
+            ], 385).drawRect(left, screen.y, 446 + 2 * inset, screen.height).endFill();
+    });
+    // The name of the game and the ways in lie over the shade, at the left foot of the window.
+    const larboard = corner(g, 'left', 'bottom');
+    const chart = g.sprite(p => {
         // Lay out the stars along one navigation arc, leaving the text and island touchable.
-        p.lineStyle(1, gold, .78).moveTo(29, 210).lineTo(183, 210)
-            .lineTo(303, 206).lineTo(342, 175).lineTo(371, 120);
-        for (const [x,y,r] of [[29,210,2],[183,210,2],[303,206,3],[342,175,2],[371,120,3]]) {
+        p.lineStyle(1, gold, .78).moveTo(29, 206).lineTo(183, 206)
+            .lineTo(303, 202).lineTo(342, 171).lineTo(371, 116);
+        for (const [x,y,r] of [[29,206,2],[183,206,2],[303,202,3],[342,171,2],[371,116,3]]) {
             p.beginFill(gold).drawCircle(x,y,r).endFill();
         }
-    }, g.ui);
+    }, larboard);
     chart.touchEnabled = false;
+    const crest = corner(g, 'left', 'top');
+    crest.touchEnabled = false;
+    g.sprite(p => {
+        p.beginFill(indigo, .95).moveTo(-400, 16).lineTo(218, 16)
+            .lineTo(204, 33).lineTo(218, 50).lineTo(-400, 50).endFill();
+        p.lineStyle(1, gold, .85).moveTo(-400, 47).lineTo(207, 47);
+        p.lineStyle(1,gold).drawCircle(33,32,10);
+    }, crest);
     g.text(w.language === 'en' ? 'EGRET ENGINE 7' : '白鹭引擎 7', {
-        x: 55, y: 32, size: w.language === 'en' ? 14 : 16, baseline: 'middle', layer: g.ui, bold: true,
-        color: ivory, fontFamily: 'Georgia, Microsoft YaHei UI'
+        x: 55, y: 32, size: w.language === 'en' ? 14 : 16, baseline: 'middle', layer: crest, bold: true, color: ivory
     });
     const needle = g.sprite(p => {
         p.beginFill(gold).moveTo(0,-14).lineTo(4,2).lineTo(-4,2).endFill()
             .beginFill(0x98cddd).moveTo(0,14).lineTo(4,2).lineTo(-4,2).endFill();
-    }, g.ui);
+    }, crest);
     needle.x = 33;
     needle.y = 32;
     needle.touchEnabled = false;
-    return needle;
+    return { compass: needle, larboard };
 }
 
 /** A brass compass on the voyage key and cool enamel on the two side keys. */

@@ -33,9 +33,12 @@ export function warmPrints(game:PlayGame,w:WingContext,ids:string[]) {
   }
 }
 
+const bare=()=>{};
 /** The generated index gives the studio named native actors. A newly registered
- * print also works immediately, including before the next index generation. */
-export function mountPrint(game:PlayGame,wing:WingContext,id:string,options:WingSlotOptions) {
+ * print also works immediately, including before the next index generation. Until its picture is there a print shows what
+ * `fallbackDraw` draws, and without one nothing at all. */
+export function mountPrint(game:PlayGame,wing:WingContext,id:string,look:WingSlotOptions) {
+  const options={...look,fallbackDraw:look.fallbackDraw??bare};
   const indexed=indexedPrint(wing,id,options);
   if(indexed) return indexed;
   if(!Object.hasOwn(wing.slots,id)) throw new Error('剪纸尚未登记：'+id);

@@ -7,12 +7,17 @@ import { autoplay } from './autoplay.ts';
 import { registerRoad } from './scenes/road.ts';
 import { registerScreens, applyRaceTheme } from './scenes/screens.ts';
 import { configureAudio } from './audio.ts';
+import { arrangeScreen, pauseAt } from './screen.ts';
 
 let initialized = false;
 await wingPlay3d({
-  width: W, height: H, background: 0x172e38, pauseButton: { x: 917, y: 34 },
+  // The stage covers the whole window, a long phone's too. The road keeps the proportions it was designed in.
+  width: W, height: H, fit: 'expand', background: 0x172e38, pauseButton: pauseAt,
+  arrange: arrangeScreen,
   async setup(game, wing) {
     if (!initialized) { initialize(wing,await readRacePackage()); initialized = true; }
+    // A tablet is squarer than the design: it sees the same width of road, and more above and below.
+    game.camera.keepWidthBelow = W / H;
     applyRaceTheme(wing);
     configureAudio(game);
     registerScreens(wing);

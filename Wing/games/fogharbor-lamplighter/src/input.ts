@@ -21,8 +21,9 @@ export function changeStickScene(to:string):void {
   resetStick();
 }
 
-export function beginStick(id:number,x:number,y:number,width:number):void {
-  if(finger!==null || suspended || x<0 || x>=width/2)return;
+/** The left half of the window steers, from `left`: on a long phone that is beside the stage, below 0. */
+export function beginStick(id:number,x:number,y:number,width:number,left=0):void {
+  if(finger!==null || suspended || x<left || x>=width/2)return;
   finger=id;stick.active=true;stick.x=x;stick.y=y;stick.dx=stick.dy=0;
 }
 export function moveStick(id:number,x:number,y:number):void {
@@ -43,7 +44,7 @@ export function bindStick(game:PlayGame,mayBegin:()=>boolean):void {
     if(kind==='end' || kind==='cancel'){endStick(id);return;}
     if(kind==='begin' ? !mayBegin() || finger!==null : finger!==id)return;
     const p=game.ui.globalToLocal(contact.globalX,contact.globalY);
-    if(kind==='begin')beginStick(id,p.x,p.y,game.width);
+    if(kind==='begin')beginStick(id,p.x,p.y,game.width,game.screen.x);
     else moveStick(id,p.x,p.y);
   });
   game.browser.scope.use({dispose(){stop?.();resetStick();}});

@@ -9,6 +9,7 @@ import { arrivalCamera, cameraFrame, deploymentFrame, finaleCamera, openingPlot,
 import type { VolleyShot } from './autoplay.ts';
 import { capePennants } from './islandTerrain.ts';
 import { poseCrystal } from './crystalTower.ts';
+import { softLights } from './softLight.ts';
 import { shoreLights, whaleView } from './whaleView.ts';
 import {whaleFallPosition} from './boss.ts';
 import { skyReefs } from './skyReefs.ts';
@@ -18,6 +19,7 @@ import { crown } from './crownModels.ts';
 import { specialist } from './specialists.ts';
 import { specialistView } from './specialistView.ts';
 import * as m from './models.ts';
+import { W, H } from './stage.ts';
 import { signalPaths, commissioning, contactShadow, groundContacts, harbourSignal, marchingShadows, rangeMarkers, statusMark } from './modelEffects.ts';
 
 function at(body: PlayThing3D, x: number, y: number, z: number) {
@@ -60,6 +62,14 @@ function prepareHarbour(g:Game) {
     });
 }
 
+// What shines on a tower: how high above the ground, how wide its halo is, its colour and how strong it is at rest. The
+// halo leaps when the tower fires.
+const towerLights: Record<string, { y: number; size: number; color: number; strength: number }> = {
+    chain: { y: 3.02, size: 2.1, color: 0xa489ff, strength: .42 },
+    frost: { y: 2.2, size: 2.2, color: 0x7fdcff, strength: .3 },
+    aura: { y: 2.1, size: 2.9, color: 0xdfe86f, strength: .42 }
+};
+
 export function makeWorld(g: Game, w: Wing, c: Content, r: Run, title = false) {
     const light=c.level.light;
     const [sx,sy,sz]=light.sunFrom;
@@ -83,8 +93,9 @@ export function makeWorld(g: Game, w: Wing, c: Content, r: Run, title = false) {
         g.lamp(0xffaa4b, { x: 0, y: 2.4, z: .3 }, { range: 5, intensity: 3 });
     for (const [i, [x, z]] of c.level.lamps.entries())
         at(w.slot3d('beacon', { id: 'beacon-' + i, width: .5, height: 1.2, depth: .5, fallback: () => m.lamp(g) }), x, 0, z);
-    const lights = shoreLights(g,c);
-    const whale = whaleView(g,w,r,c,title && c.level.landscape==='cape');
+    const soft = softLights(g), charge = new Map<string, number>();
+    const lights = shoreLights(g,c,soft);
+    const whale = whaleView(g,w,r,c,soft,title && c.level.landscape==='cape');
     const gateSignal = Array.from({length: 5}, (_,i) => {
         const bar=g.box(i===2?2.46:.095,i===2?.10:i%2?.28:2.78,.095,0xffc475);
         bar.visible=false;bar.glow=1.1;
@@ -130,7 +141,7 @@ export function makeWorld(g: Game, w: Wing, c: Content, r: Run, title = false) {
     const showPaths=signalPaths(g,c), showSeal=commissioning(g);
     const mortars = new Map<string, ReturnType<typeof mortarMotion>>();
     const struck = new Map<number, ReturnType<typeof shellResponse> & {time:number}>();
-    const ordnance = weaponView(g,w,(x,z) => {
+    const ordnance = weaponView(g,w,soft,(x,z) => {
         const plot = c.plots.find(p => p.x === x && p.z === z);
         if (plot) return mortarMuzzle(towers.get(plot.id)?.node, crowns.get(plot.id)?.node);
     });
@@ -175,11 +186,14 @@ export function makeWorld(g: Game, w: Wing, c: Content, r: Run, title = false) {
             : falling ? finaleCamera(whaleFrame,r.bossClock,calm,c.level.lens,c.rules.fallSeconds)
             : close ? whaleFrame : volley && !calm ? volleyCamera(player,volley.points,volley.kind==='chain',c.level.lens) : player;
         g.camera.fov = c.level.lens.fov;
+        // A window taller than the design's keeps the island's whole width in view and shows more sky above and below.
+        g.camera.keepWidthBelow = W/H;
         g.camera.x = cam.x;
         g.camera.y = cam.y;
         g.camera.z = cam.z;
         g.camera.lookAt(cam.tx, cam.ty, cam.tz);
         drawnFrame=cam;
+        soft.begin(cam);
         // Only mask architecture crossing the whale's silhouette during its
         // close-up. It is all back in frame before the coast-wide light reveal.
         const clearsWhale=(x:number,z:number)=>{
@@ -189,6 +203,12 @@ export function makeWorld(g: Game, w: Wing, c: Content, r: Run, title = false) {
             return depth < -13 || depth > 11 || Math.abs(dx*cb-dz*s)>3.25;
         };
         core.visible=clearsWhale(0,0) && !(volley?.kind==='chain' && !calm && volley.points.some(p=>Math.hypot(p.x,p.z)<2.7));
+        if(!broken && core.visible){
+            // The heart of the island lights the air and the paving round it.
+            const breath=calm?1:1+.08*Math.sin(t*2);
+            soft.halo(0,1.75,0,3.9*breath,0xffa93c,title ? .62 : .5);
+            soft.pool(0,0,6.2*breath,0xff9f3a,.3);
+        }
         lights(motion.lamps(r.litLamps,falling,r.bossClock,c.rules.lightDelay),falling?r.bossClock:t,falling,calm);
         whale(dt,t,events,sweep,whalePosition??undefined);
         if (!broken && !poseCrystal(core,t,dt,calm,title,r.phase==='march',events.some(e=>e.kind==='leak'))) {
@@ -240,6 +260,13 @@ export function makeWorld(g: Game, w: Wing, c: Content, r: Run, title = false) {
                 });
             }
             gate.body.scaleY = active && r.phase === 'prepare' && r.wait !== null && r.wait <= c.rules.warning ? 1 + .07 * Math.sin(t * 10) : 1;
+            const alarm = r.outcome === 'lost' ? r.lastLeak === gate.id : active && r.outcome === 'playing' && !title;
+            if (gate.body.visible && alarm) {
+                // The two warning lamps burn on the side the wave comes from.
+                const a=gate.body.rotationY*Math.PI/180, power=calm ? .6 : .5+.32*Math.sin(t*5);
+                for (const side of [-.85,.85])
+                    soft.halo(gate.x+side*Math.cos(a),2.05*gate.body.scaleY,gate.z-side*Math.sin(a),1.9,0xff6a35,power);
+            }
             gate.markers.forEach((light, i) => {
                 light.visible = gate.body.visible && (r.outcome === 'lost' ? r.lastLeak === gate.id : active);
                 light.opacity = .48 + .40 * Math.sin(t * 5 - i * 1.9);
@@ -295,6 +322,13 @@ export function makeWorld(g: Game, w: Wing, c: Content, r: Run, title = false) {
                     }
                 }
                 top.rotationY=b.rotationY;
+            }
+            const shine = towerLights[kind.attack];
+            if (shine && b.visible) {
+                const spent = Math.max(0, (charge.get(p.id) ?? 0) - dt * 4.5);
+                charge.set(p.id, spent);
+                const idle = calm ? 1 : 1 + .12 * Math.sin(t * 2.3 + p.x);
+                soft.halo(p.x, tower.branch ? 2.25 : shine.y, p.z, shine.size * (idle + .5 * spent), shine.color, shine.strength * idle + .9 * spent);
             }
             const bands = collars.get(p.id)!;
             while(bands.length<tower.level-1) {
@@ -407,6 +441,12 @@ export function makeWorld(g: Game, w: Wing, c: Content, r: Run, title = false) {
         ordnance(r,c,dt,events,volley?.kind==='chain'?volley.id:undefined);
         for (const e of events) {
             specialists.event(e,foes);
+            if (e.kind === 'shoot' && !calm) charge.set(e.plot!, 1);
+            const raised = !calm && (e.kind === 'build' || e.kind === 'upgrade' || e.kind === 'crown') && plotById.get(e.plot!);
+            if (raised) {
+                soft.flash(raised.x, 1.35, raised.z, 4.4, 0xffc662, .95, .5);
+                soft.flash(raised.x, .2, raised.z, 6, 0xffb14e, .7, .6, true);
+            }
             if (e.kind === 'shoot') {
                 const b = crowns.get(e.plot!) ?? towers.get(e.plot!);
                 if (b) {
@@ -468,6 +508,7 @@ export function makeWorld(g: Game, w: Wing, c: Content, r: Run, title = false) {
             }
         for(const [id,b] of frost)if(!foes.has(id)){g.remove(b);frost.delete(id);}
         specialists.clean(foes);
+        soft.end(dt);
     }
     draw(0);
     if(title)prepareHarbour(g);

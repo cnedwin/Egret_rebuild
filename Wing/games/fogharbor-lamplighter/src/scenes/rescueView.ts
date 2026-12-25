@@ -6,6 +6,8 @@ import { resetStick } from '../input.ts';
 import type { RescueStatus } from '../rescueSession.ts';
 import { state } from '../state.ts';
 import { button, cream, gold, ink, mist, night, type } from './paper.ts';
+import { marked } from './harborUi.ts';
+import { backdrop } from './view.ts';
 
 const feedback = {
   waiting: 'rescueWaiting',
@@ -23,15 +25,19 @@ export function openRescue(game:PlayGame, wing:WingContext, onWatch:()=>void, on
   const calm=game.reducedMotion;
   let status:RescueStatus='ready', elapsed=0, focus=0, closed=false, settling=false;
   resetStick();
-  const overlay=game.sprite(g=>g.beginFill(night,.53).drawRect(0,0,960,540).endFill(),game.ui);
+  // The sea is frosted behind the sheet. Where a host leaves filters out, the sheet alone keeps the words clear of it.
+  const overlay=backdrop(game,wing,(g,s)=>g.beginFill(night,.56).drawRect(s.x,s.y,s.width,s.height).endFill());
   overlay.touchEnabled=true;
   const panel=game.sprite(g=>{
-    g.lineStyle(1,0x967c52).beginFill(ink,.985).moveTo(108,279).lineTo(841,279)
+    g.lineStyle(1.4,0xc09a5e).beginLinearGradientFill(0,279,0,500,[{offset:0,color:0x123442,alpha:.98},{offset:1,color:ink,alpha:.985}]).moveTo(108,279).lineTo(841,279)
       .lineTo(854,292).lineTo(854,486).lineTo(840,500).lineTo(120,500)
       .lineTo(106,486).lineTo(106,281).lineTo(108,279).endFill();
     g.lineStyle(1,0xb49a67,.47).moveTo(124,287).lineTo(282,287)
       .moveTo(124,492).lineTo(282,492).moveTo(306,298).lineTo(306,480);
     g.beginFill(0x0a181c).lineStyle(1,0x8e7753,.65).drawCircle(206,387,68).endFill();
+    // One ember is left in the glass.
+    g.lineStyle().beginRadialGradientFill(206,398,66,[{offset:0,color:0xff9c3a,alpha:.75},{offset:.45,color:0xff9c3a,alpha:.26},
+      {offset:1,color:0xff9c3a,alpha:0}]).drawCircle(206,387,66).endFill();
     g.lineStyle(1,0x54746d,.62).drawCircle(206,387,63).endFill();
   },overlay);
   const lampUrl=wing.asset('rescue-ember');
@@ -44,7 +50,7 @@ export function openRescue(game:PlayGame, wing:WingContext, onWatch:()=>void, on
 
   type(game,tr('rescueOnce'),330,300,18,gold,false,panel);
   type(game,tr('extinguished'),328,337,35,cream,true,panel);
-  type(game,tr('rescueEffect',{hp:amount,seconds}),330,368,17,cream,false,panel);
+  marked(game,wing,panel,tr('rescueEffect',{hp:amount,seconds}),330,369,500,{align:'left',size:19,color:cream,figure:24});
   const notice=type(game,'',330,395,18,mist,false,panel);
 
   function watch() {
@@ -116,12 +122,13 @@ export function openRescue(game:PlayGame, wing:WingContext, onWatch:()=>void, on
 export function showRelight(game:PlayGame, wing:WingContext, screenX:number, screenY:number) {
   const calm=game.reducedMotion;
   sfx(game,'relight');
-  const halo=game.sprite(g=>g.beginFill(0xf3a744,calm?.12:.21).drawCircle(0,0,26).endFill()
-    .lineStyle(1.5,gold,.9).drawCircle(0,0,26).endFill(),game.ui);
+  const halo=game.sprite(g=>g.beginRadialGradientFill(0,0,64,[{offset:0,color:0xffb54e,alpha:calm?.3:.85},
+    {offset:.42,color:0xffb54e,alpha:calm?.12:.36},{offset:1,color:0xffb54e,alpha:0}]).drawCircle(0,0,64).endFill(),game.ui);
+  halo.blendMode='add';
   halo.x=screenX;halo.y=screenY;
   game.tween(halo).to({scaleX:calm?1:2.5,scaleY:calm?1:2.5,alpha:0},calm?.28:.52,'quadOut')
     .call(()=>game.remove(halo));
-  wing.juice.popup(screenX,Math.max(64,screenY-35),
-    wing.text('rescueRelit',{hp:state.run?.hp??0}),
-    {color:cream,size:20,rise:calm?0:16});
+  const words=type(game,wing.text('rescueRelit',{hp:state.run?.hp??0}),screenX,Math.max(game.safe.y+96,screenY-46),24,
+    0xffe6ac,false,game.ui,'center',4);
+  game.tween(words).to({y:words.y-(calm?0:18)},.5,'quadOut').wait(.6).to({alpha:0},.3).call(()=>game.remove(words));
 }

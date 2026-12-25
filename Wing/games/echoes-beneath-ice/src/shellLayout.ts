@@ -124,8 +124,8 @@ export function fitNativeButtons(game:Game,first:number,front:boolean,touch:numb
     if(front && item.y===frontRowY)game.remove(item);
     else if(!front && item.x===910 && item.y===48){
       item.scaleX=item.scaleY=Math.max(1,touch/48);
-      item.x=Math.min(960,game.safe.x+game.safe.width)-touch/2-12;
-      item.y=Math.max(0,game.safe.y)+touch/2+8;
+      // The engine keeps it in the corner when the window changes shape or a notch moves.
+      game.pin(item,{right:12,top:8});
     }
   }
 }

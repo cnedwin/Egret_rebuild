@@ -76,8 +76,19 @@ const ENTRY_DOCS = [
   'video.md',
   'resource-acquisition-groups.md',
   'sequence-controls.md',
-  'local-linear-layout-spec.md'
+  'local-linear-layout-spec.md',
+  'custom-shaders-2d.md',
+  'shader-effects-2d.md'
 ];
+
+/** How to write a 2D shader, step by step, for an agent: beside the effects of `Wing/public/shader-effects/`. */
+const SHADER_SKILL = [
+  'SKILL.md',
+  'references/effects.md',
+  'references/language.md',
+  'references/repairs.md',
+  'references/speed.md'
+].map(name => path.join('tools', 'shader-2d', 'skill', name));
 
 /**
  * Programs of the engine's entries, each a folder of `examples/` with its README: the UI controls and screens of a
@@ -127,6 +138,10 @@ function entryExampleFiles(root, folder) {
     .sort()
     .map(name => path.join('examples', folder, name));
 }
+
+/** What Wing tells every AI that makes or changes a game. */
+export const SHADER_RULE =
+  'Make visual effects such as hit flashes, shine, dissolving, water ripples, shields, distortion and outlines with a 2D shader first: write each to `src/shaders/<name>.ts` with `createShader2D` of `@egret/engine/shader2d`, one `export const` a file. Never use a sprite sheet or change pixels every frame for them. 这类效果先用着色器，写成 src/shaders/<名>.ts，不要用序列帧或每帧改像素。';
 
 /** Complete games written with `play` and `play3d`. */
 const ENGINE_EXAMPLES = {
@@ -210,6 +225,7 @@ export function packEngineKnowledge(target, root = engineKnowledgeRoot()) {
   for (const name of ['index.txt', 'resolved.json', 'cases.json', 'areas', 'cards']) copy(path.join('guide', name));
   for (const name of GUIDE_TOOLS) copy(path.join('tools', name));
   for (const name of Object.values(FRIENDS)) copy(name);
+  for (const name of SHADER_SKILL) copy(name);
   copy(path.join('knowledge-base', 'Cns', 'docs', 'error-codes.md'));
   copy(path.join('knowledge-base', 'en', 'docs', 'api-reference.md'));
 }
@@ -318,7 +334,7 @@ export function recipesFor({ brief = '', mode = '2d', kinds = [] } = {}, cards =
 }
 
 /** What a workspace's `engine/README.md` says: what lies where, and how a game in Wing differs from the guide's. */
-function knowledgeIndex({ mode, docs, entryDocs, examples, entryExamples, friends, cards, recipes }) {
+function knowledgeIndex({ mode, docs, entryDocs, examples, entryExamples, friends, shaders, cards, recipes }) {
   const areas = [...new Set(cards.map(card => card.area))];
   return `# Egret Engine 7, for a game in Egret Wing
 
@@ -336,7 +352,15 @@ ${
 }- \`examples/\`: complete games: ${examples.map(name => `\`${name}\``).join(', ')}.${entryExamples.length ? ` Programs of the engine's entries, each a folder with its README: ${entryExamples.map(name => `\`${name}/\``).join(', ')}.` : ''}
 - The project's \`types/egret/\` holds the engine's type declarations, and \`types/egret7-wing.d.ts\` Wing's runtime: they say exactly what each call takes. A call the documents or cards name and they do not is newer than this game's engine.
 ${recipes.length ? `\nRecipes that may suit this game: ${recipes.map(card => `\`guide/cards/genre/${card.name}\``).join(', ')}. Wing found them by its kind and its words: make sure that such a game plays like this one.\n` : ''}
-## How a game in Wing differs from the guide
+${
+  shaders
+    ? `## Effects with 2D shaders
+
+${SHADER_RULE} \`examples/shader-effects/effects.json\` tells of finished effects, what each is good for, its cost and its parameters; copy the nearest from \`examples/shader-effects/effects/\` and change it. \`tools/shader-2d/skill/SKILL.md\` leads through the work. Its commands are not here: Wing checks every shader when you are done and gives mistakes back with their lines, and \`wing_check_shader\` and \`wing_preview_shader\` of Wing's MCP server do so before, where you have them. People tune the parameters in Wing, which keeps their values in \`src/shaders/params.json\`: leave that file as it is.
+
+`
+    : ''
+}## How a game in Wing differs from the guide
 
 - Import \`wingPlay\` (2D) or \`wingPlay3d\` (3D) from \`'@egret/wing/runtime'\`. They take the same options as \`play\` and \`play3d\` and give the same \`game\`; \`setup\` and \`update\` also receive \`wing\`, Wing's hooks. Engine classes and types come from \`'@egret/2d'\` or \`'@egret/3d'\`, or from the engine's own entries (below). \`play\` is where a game starts, not a limit: a game of commercial scale builds its screens, controls and world with the whole engine.
 - The guide's commands (\`node vendor/egret.mjs …\`, \`npm test\`, \`verify-game\`) are not available here, nor the examples' \`index.html\` pages and their own canvas: a game in Wing has its stage from \`wingPlay\`. Where an entry's example makes an engine, a scope, a host or a canvas for itself, use \`game.engine\`, \`game.scope\` and \`game.canvas\`, and add what it builds to \`game.world\` or, for screens over the world, \`game.ui\`. Wing checks the code against the engine's declarations and plays the game in a browser, then sends you what it found and pictures of the game.
@@ -439,6 +463,15 @@ export function writeEngineKnowledge(
     const file = path.join(dir, 'friends', 'shared-canvas.ts');
     fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace("from '@egret/2d'", "from '@egret/3d'"));
   }
+  const skill = root ? SHADER_SKILL.filter(name => copy(path.join(root, name), path.join(dir, name))) : [];
+  const effects = path.join(WING_DIR, 'public', 'shader-effects');
+  const shaders = skill.length > 0 && fs.existsSync(path.join(effects, 'effects.json'));
+  if (shaders) {
+    const to = path.join(dir, 'examples', 'shader-effects');
+    copy(path.join(effects, 'effects.json'), path.join(to, 'effects.json'));
+    for (const name of fs.readdirSync(path.join(effects, 'effects')).sort())
+      if (name.endsWith('.mjs')) copy(path.join(effects, 'effects', name), path.join(to, 'effects', name));
+  }
   const cards = readEngineCards(root);
   for (const card of cards) copy(card.file, path.join(dir, 'guide', 'cards', card.area, card.name));
   const guideFile = engineGuidePath(mode, engineDir);
@@ -448,7 +481,17 @@ export function writeEngineKnowledge(
   }
   fs.writeFileSync(
     path.join(dir, 'README.md'),
-    knowledgeIndex({ mode, docs, entryDocs, examples, entryExamples, friends, cards, recipes: recipes.slice(0, 2) })
+    knowledgeIndex({
+      mode,
+      docs,
+      entryDocs,
+      examples,
+      entryExamples,
+      friends,
+      shaders,
+      cards,
+      recipes: recipes.slice(0, 2)
+    })
   );
   written.push('README.md');
   return {
@@ -490,9 +533,13 @@ function apiExcerpt(mode, engineDir) {
 const BETTER_LOOK =
   /精细|精致|细致|逼真|写实|[更再够太]真实|真实(?:一点|一些|感)|好看|漂亮|难看|[太很好]丑|粗糙|简陋|细节(?:再?多|更多|太少|不够|丰富)|(?:更多|加点|加些)细节|\b(?:finer|nicer|prettier|ugly|lifelike|more (?:real|realistic|refined|detail|detailed)|better[- ]looking|look(?:s|ing)? (?:better|nicer|finer|cheap|crude|rough|plain|too \w+))\b/i;
 const NO_MODEL =
-  /按钮|界面|菜单|标题|图标|文字|字体|写得|立绘|头像|图片|背景|天空|水面|海面|下雨|下雪|天气|昼夜|灯光|光照|阴影|特效|粒子|爆炸|动作|动画|声音|音效|音乐|镜头|剧情|故事|对话|台词|教程|排行|关卡设计|规则|玩法|难度|数值|手感|物理|\b(?:buttons?|menus?|ui|hud|titles?|icons?|fonts?|text|portraits?|backgrounds?|sky|weather|water|lighting|shadows?|effects?|particles?|explosions?|animations?|motion|sounds?|music|camera|story|plot|dialogues?|tutorials?|leaderboards?|level design|rules?|gameplay|difficulty|balance|controls|physics|ai)\b/i;
+  /着色器|闪白|流光|扫光|溶解|消融|水波|波纹|涟漪|护盾|能量盾|扭曲|热浪|描边|勾边|外发光|传送门|冰冻|结冰|按钮|界面|菜单|标题|图标|文字|字体|写得|立绘|头像|图片|背景|天空|水面|海面|下雨|下雪|天气|昼夜|灯光|光照|阴影|特效|粒子|爆炸|动作|动画|声音|音效|音乐|镜头|剧情|故事|对话|台词|教程|排行|关卡设计|规则|玩法|难度|数值|手感|物理|\b(?:buttons?|menus?|ui|hud|titles?|icons?|fonts?|text|portraits?|backgrounds?|sky|weather|water|lighting|shadows?|effects?|particles?|explosions?|animations?|motion|sounds?|music|camera|story|plot|dialogues?|tutorials?|leaderboards?|level design|rules?|gameplay|difficulty|balance|controls|physics|ai)\b/i;
 const asksForLook = request =>
   request.split(/[，,。.！!？?；;\n]/).some(clause => BETTER_LOOK.test(clause) && !NO_MODEL.test(clause));
+/** Whether a request names an effect that a 2D shader draws: "受击闪白", "加一道流光", "outline the hero". */
+const SHADER_LOOK =
+  /着色器|闪白|(?:受击|被击|命中|受伤)[^，,。.]{0,6}闪|流光|扫光|溶解|消融|水波|波纹|涟漪|水面|护盾|能量盾|扭曲|热浪|热气|描边|勾边|轮廓光|外发光|传送门|冰冻|结冰|石化|燃烧|全息|随风|\b(?:shaders?|hit[- ]?flash(?:es)?|flash(?:es)? white|white flash|shine|sheen|glint|dissolv(?:e|es|ing)|ripples?|water (?:surface|waves?)|(?:energy |force )?shields?|distort(?:s|ed|ion)?|heat[- ]?haze|outlin(?:e|es|ed|ing)|portals?|freez(?:e|es|ing)|frozen|burning|hologra(?:m|ms|phic)|sway(?:s|ing)?)\b/i;
+export const asksForShader = request => SHADER_LOOK.test(request);
 
 /**
  * Freeze the same delivery checks for the playtest, reviewer, polish and re-check. Keep the game's genre stable
@@ -544,6 +591,12 @@ export function studioGuidance({ brief = '', request = '', genre = '', mode = '2
     const selected = recommend?.(cards, { genre: recipe?.id, phase, query }) || [];
     const checks = [];
     let text = api;
+    if (asksForShader(edit || brief)) {
+      text +=
+        '\n\n<egret_shader_effects>\n' +
+        SHADER_RULE +
+        ' With files at hand read `tools/shader-2d/skill/SKILL.md` and start from the nearest effect of `examples/shader-effects/`, both beside the engine guide. Give each parameter a default, a range and a label. Keep one material and give each object its value with `setShaderParameter`.\n</egret_shader_effects>';
+    }
     // Props can need local movement without naming a clip or animation workflow.
     if (mode === '3d' && !motion && !task && /模型|\b(?:glb|gltf|model)\b/i.test(edit || brief)) {
       text +=
@@ -603,9 +656,10 @@ export function studioGuidance({ brief = '', request = '', genre = '', mode = '2
 
 /**
  * A prompt for a model without file tools. Reserve the matching recipe before deciding whether the whole guide
- * fits. Count the introductory text, tags and separators too, and never cut through a card or a code sample.
+ * fits. Count the introductory text, tags and separators too, and never cut through a card or a code sample. The
+ * default budget holds the whole guide of Engine 7.5.0, a recipe and the first cards it says to read.
  */
-export function engineKnowledgeSection({ brief = '', mode = '2d', budget = 60000, engineDir = undefined } = {}) {
+export function engineKnowledgeSection({ brief = '', mode = '2d', budget = 64000, engineDir = undefined } = {}) {
   if (!(budget > 0)) return '';
   const guideFile = engineGuidePath(mode, engineDir);
   const guide = guideFile ? fs.readFileSync(guideFile, 'utf8').trim() : '';

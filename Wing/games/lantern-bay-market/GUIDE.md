@@ -96,10 +96,17 @@ Each guest is a single painted figure. In `src/resident-motion.ts`, tune stride 
 | `src/art-registry.ts` | `artRegistry`: a literal mount for each declared picture slot, written by `tools/prepare-art.mjs` |
 | `src/art-references.ts` | `checkArtReferences`: every table picture has a declared slot |
 | `src/scenes/theme.ts` | `marketTheme`, the design tokens |
-| `src/scenes/widgets.ts` | `art` (mounts a slot), `label`, `box`, `buttonArea`, `namedButtonArea`, `fitPicture`, `star` |
+| `src/scenes/room.ts` | `room`, `arrange`, `fit`, `pageLayer`, `overlay`, `skyBar`, `shores`: where the market stands in a window of any shape |
+| `src/scenes/pen.ts` | `finePen`: smooth edges for every shape drawn by hand. `plainPen`: without them |
+| `src/scenes/stamps.ts` | `cutStamps`, `stamp`, `stampLayer`: the small parts that repeat, painted once into one picture |
+| `src/scenes/widgets.ts` | `art` (mounts a slot), `label`, `box`, `plate`, `brass`, `broad`, `buttonArea`, `namedButtonArea`, `fitPicture`, `star` |
+| `src/scenes/skin.ts` | `marketUi`: the skin interface of the whole market, how a page opens, the progress bar, the scroll thread and lines that shrink to fit |
+| `src/scenes/page.ts` | `openPage`, `paperSheet`, `pageButton`, `counterBehind`: the ground of a page, its paper, its buttons and the blurred counter behind it |
 | `src/scenes/counter.ts` | `buildCounter`: resource bar, order strip, dock, generator, guidance, keyboard zones |
 | `src/scenes/board.ts` | `buildBoard`: cells, drag, hold, merge pop, readable cell names; `cellCenter` |
 | `src/scenes/street.ts` | `buildStreet`, `revealRenovation`, `revealInstall`, `watchFireworks` |
+| `src/shaders/` | the four shaders: the water, the light, the steam and the blue-and-white sketch |
+| `src/scenes/market-shaders.ts`, `src/scenes/shader-shelf.ts` | get the shaders ready while the title shows; the scenes take them from the shelf, and draw as before while it is empty |
 | `src/scenes/fireworks.ts` | `lightTheQuay`, `fireworksPlaying` |
 | `src/scenes/ledger.ts` | `buildLedger`: the orders, stalls, receipt, goal, food, recipes and decorations pages |
 | `src/scenes/bill.ts` | `buildBill`: the offline bill |
@@ -311,11 +318,42 @@ These are feel values only; `feel` reads them live through `wing.tune`. All rule
 | `order_complete` | the first receipt | `main.ts` |
 | `offline_claim`, `daily_task_claim`, `calendar_stamp`, `decoration_installed`, `feast_complete` | those moments | `main.ts` |
 
+## New abilities it uses
+
+These come from what engine 7.3 to 7.5 added. Each line says where it is, why it is done so and what to change.
+
+- **It fills a phone's screen** (`fit: 'expand'` and `wholeWindow` in `main.ts`, `arrange` in `scenes/room.ts`): the design stays 450×800. A long phone gives its extra height to the night sky and the street, and the counter moves down to the thumb. The resource bar keeps clear of a notch, and a wide window shows the bay at night on both sides. `reach` in `room.ts` limits how far a page grows at one end. On a plain monitor `sharpness` in `room.ts` works out a `pixelRatio` that draws as many pixels as it shows, so that words and dishes stay sharp in a large window; phones and finer screens have two for each unit anyway. It is not `'screen'`: on a 4K or a very wide monitor that gives an uneven number, with which words that have a shadow are not drawn, and a blur takes more than a frame may hold.
+- **The calendar is an album that opens** (`scenes/calendar.ts`, `scenes/skin.ts`): it is made of the windows, tabs, pages, scrolling lists and bars of `createSkinUi`. With more errands or stamp days the list scrolls by itself and makes only the rows in sight. `album.height` says how high the album is, and `opening` how it comes and goes. The skin interface has no keyboard focus, so `update` takes the arrow keys, Enter and a pad.
+- **The cover grows by itself** (`slices` in `scenes/skin.ts`): `calendar-paper` is stretched in nine parts, and its knots, tassel and laces keep their shape. For another cover, set the four numbers to the pixels of its edges that may not be stretched.
+- **The counter behind goes out of focus** (`counterBehind` in `scenes/page.ts`): while the album opens, the `blurRadius` of `renderEffect` takes the street and the board out of focus, and brings them back as it closes. The radius is a whole number from 0 to 8; here it is 6.
+- **A merge is lit from behind** (`shine` in `scenes/board.ts`): only the dish just made gets a `glow`, one at a time, gone in 0.85 seconds. `blur` sets how wide the light is; too much `strength` turns it into a patch with a hard edge.
+- **Words on a picture** (`scenes/street.ts`, `scenes/welcome.ts`, `scenes/counter.ts`, `feedback.ts`): the street's name, the title, the numbers and the rising words are one text each with a `stroke`, and the title has a `shadow`. Installed native packages draw the outline alone, so the contrast of the words and their outline has to do by itself.
+- **Numbers catch the eye first** (`scenes/counter.ts`, `scenes/calendar.ts`): a serving that an order still lacks is red, and turns green with a tick once it is there. In a row of the calendar the progress is a run of its own, larger and in another colour.
+- **Light is a gradient, not a stack of circles** (`scenes/fireworks.ts`, `scenes/steamer.ts`, `scenes/street.ts`): lamps and fireworks use `beginRadialGradientFill` with `blendMode = 'add'`. The colour stops say how the light fades from its middle to its edge.
+- **Smooth edges** (`scenes/pen.ts`): `finePen` sets the `smoothing` of shapes drawn by hand, so that round corners and thin lines have no steps. It is 0.7 of a pixel of the screen, and half a unit of the design at least; more makes them look soft. Shapes that fill the screen, fade out by themselves or are a hundred fine strokes turn it off with `broad` in `widgets.ts`: a smooth edge takes several times the triangles, and an installed package draws only so many in a frame. Small things that move all the time (the ferry, steam, petals) and the counter that goes out of focus behind a page use `plainPen`, which has none either.
+- **Small parts that repeat share one picture** (`scenes/stamps.ts`): the level badge and the shadow of every dish, the wells of the board, the celadon saucer and the tick of an order are each drawn once. At the start `cutStamps` paints them into one picture, as fine as the canvas (`game.browser.textureFromPixels`), and `Mesh2D` puts them wherever they stand, with four corners to each. When anything on a page moves, the engine sends every corner of the page again, so fewer corners make every frame cheaper. To change a colour or a size, edit the `coats` of that part in `designs`. For a new part, add its name to `Stamp` and describe it in `designs`.
+- **The bay on the board is painted once** (`scenes/bay-glaze.ts`): while the title shows, `flattenBay` hands the drawing of the bay to `game.browser.textureFromStaticGraphics`, which makes one picture of it. The board then shows that picture, with four corners in place of some nine thousand, and every thin stroke in it has a smooth edge. Until the picture is ready, and in an installed package, which cannot make one yet, the bay is drawn as before. Both come from `drawBay`, so that is the one place to change the scene.
+
+With *Reduce shaking and flashes* on, the album only fades in, the blur behind it is halved, and neither the light of a merge, the falling seal nor its sparks appear.
+
+### Shaders of its own
+
+The four shaders are in `src/shaders/`, one to a file, and the shader window of Wing has a slider for each number. `src/scenes/market-shaders.ts` gets them ready while the title shows, and the scenes take them from `src/scenes/shader-shelf.ts`. On a device that does not support them, the game is drawn as before and plays the same.
+
+- **The water of the bay moves** (`bayRipple.ts`, a material on the river of `street.ts` and on the picture under the board in `bay-glaze.ts`): one shader, and each picture has its own numbers. `shore` is the height in the picture where the water begins, `sway` how far it moves, `shimmer` how bright the lamps break on it. Keep it faint under the board, so that the dishes stay in front.
+- **Lantern light runs over what to tap** (`lanternShine.ts`, a material): the opening button, the prep button, the serve button, the main button of a page and the dishes of the top tiers share this one shader. Each has its own `area`, `strength` and `delay`, so they do not light up together. `period` is the seconds between two passes, `width` the width of the band.
+- **A new dish comes out of its steam** (`steamRise.ts`, a material, `steam` in `board.ts`): each dish has its own `progress` and `seed`, so several that are made together do not look the same. The length is set in `steam`, now 0.7 seconds.
+- **A stall that is not open yet is a blue-and-white sketch** (`underglaze.ts`, a filter, `ledger.ts` and `street.ts`): it sees the finished group, so the cart and its shadow become one drawing. When a stall opens, `fired` runs from 0 to 1 and the colors come out from the wheels up. `ink` is the color of the line, `paper` that of the porcelain. There is one at a time.
+
+With *Reduce shaking and flashes* on, the water stands still, no light runs, a dish simply appears and a new stall has its colors at once. The sketch on the page does not move anyway and stays.
+
 ## Engine features it uses
 
 | API | For | Where |
 | --- | --- | --- |
-| `wingPlay` (`@egret/wing/runtime`) | stage, background, pause button, `setup`, `update` | `main.ts` |
+| `wingPlay` (`@egret/wing/runtime`) | stage, a full window, background, pause button, `setup`, `update`, `arrange` | `main.ts`, `scenes/room.ts` |
+| `createSkinUi` | the windows, tabs, lists and bars of the calendar | `scenes/skin.ts`, `scenes/calendar.ts` |
+| `renderEffect` | the blur behind, the light of a merge | `scenes/page.ts`, `scenes/board.ts` |
 | `wing.scenes` | twelve screens, `front` on the title | `main.ts` |
 | `wing.table`, `wing.tune` | tables and feel values | `content.ts` |
 | `wing.text`, `wing.language` | two languages | scenes, `main.ts` |
@@ -331,6 +369,9 @@ These are feel values only; `feel` reads them live through `wing.tune`. All rule
 | `game.tween`, `after`, `burst`, `shake`, `hitStop`, `flash` | motion and feedback | scenes, `feedback.ts`, `main.ts` |
 | `game.sfx`, `bindScore` | action sounds, cue changes and pause | `feedback.ts`, `score.ts`, `main.ts` |
 | `game.browser.loadTexture` | decoding a screen's pictures before it shows | `scene-art.ts` |
+| `game.browser.textureFromPixels`, `Mesh2D`, `createTexturedGeometry2D`, `createSharedMaterial2D` | the small parts that repeat | `scenes/stamps.ts`, `main.ts` |
+| `game.browser.textureFromStaticGraphics`, `Bitmap` | the bay on the board | `scenes/bay-glaze.ts`, `main.ts` |
+| `createShader2D`, `createShaderMaterial2D`, `createShaderFilter2D`, `prepareShaders2D` | the water, the light, the steam and the blue-and-white sketch | `src/shaders/`, `scenes/market-shaders.ts`, `scenes/shader-shelf.ts` |
 | `game.reducedMotion`, `game.timeScale` | calm play, demo speed | scenes, `main.ts` |
 | `game.sprite`, `rect`, `circle`, `text`, Graphics, `clipRect` | drawing | scenes |
 

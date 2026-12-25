@@ -60,6 +60,31 @@ jobs:
           RUSTUP_TOOLCHAIN: 1.100.0
         run: |
           set -euo pipefail
+          # A PR may carry the next engine. Only an untagged, explicitly missing npm version can use local archives.
+          candidate=()
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            engine=$(jq -er 'select(.name=="@egret/2d") | .version' Wing/vendor/egret2d/package.json)
+            tag=$(git tag --list "v$engine")
+            if [[ -z "$tag" ]]; then
+              metadata="$RUNNER_TEMP/engine.json"
+              status=$(curl -sS --retry 3 -o "$metadata" -w '%{http_code}' "https://registry.npmjs.org/@egret%2fengine/$engine")
+              if [[ "$status" == 404 ]]; then
+                jq -e --arg v "$engine" '. == ("version not found: " + $v)' "$metadata"
+                digest=$(sha256sum Wing/vendor/egret2d/egret2d.mjs | cut -d' ' -f1)
+                jq -e --arg v "$engine" --arg digest "$digest" \
+                  '.profile=="studio" and .version==$v and .sha256["egret2d.mjs"]==$digest' Wing/vendor/studio-engine.json
+                npm install --global pnpm@11.25.0 --ignore-scripts
+                pnpm install --frozen-lockfile --ignore-scripts
+                pnpm build
+                node tools/pack-release.mjs --version "$engine" --out "$RUNNER_TEMP/engine"
+                for part in contracts runtime engine; do
+                  candidate+=("$RUNNER_TEMP/engine/npm-egret-$part-$engine.tgz")
+                done
+              else
+                test "$status" = 200
+              fi
+            fi
+          fi
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           EGS_TEST_RELEASE_CLI=1 node --test GameServer/tests/release.test.mjs
           release="$RUNNER_TEMP/release"
@@ -78,7 +103,12 @@ jobs:
             export XDG_CACHE_HOME="$consumer/cache"
             printf '%s\n' '{"private":true,"type":"module"}' > package.json
             npm install --ignore-scripts --no-audit --no-fund --save-exact \
-              "$release/$prefix-$VERSION.tgz" "$release/$prefix-client-$VERSION.tgz"
+              "$release/$prefix-$VERSION.tgz" "$release/$prefix-client-$VERSION.tgz" "${candidate[@]}"
+            if ((${#candidate[@]})); then
+              for part in contracts runtime engine; do
+                jq -e --arg n "@egret/$part" --arg v "$engine" '.name==$n and .version==$v' "node_modules/@egret/$part/package.json"
+              done
+            fi
             client=$(jq -er --arg f "$prefix-client-$VERSION.tgz" '.packages[] | select(.file==$f) | .name' "$release/egs-release.json")
             node --input-type=module -e '
               import assert from "node:assert/strict";

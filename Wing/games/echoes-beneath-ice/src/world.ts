@@ -24,6 +24,7 @@ import { surgingWaters } from './surgingWater.ts';
 import { floodGeometry, keeperImmersion, lakeFrame } from './phase.ts';
 import { landscapePigment } from './woodcut.ts';
 import { slotFile } from './hudArt.ts';
+import { H,W } from './stage.ts';
 
 const DEG=180/Math.PI;
 type WorldOptions={counter?:RiposteCue;title?:boolean;replay?:boolean;yaw?:number;pitch?:number;compact?:boolean};
@@ -377,7 +378,7 @@ export function setupWorld(game:Play3DGame,wing:WingContext<Play3DGame>,bossId=s
         chest:jointPosition(heroRig?.chest),shell:jointPosition(bossRig?.shell),
         leaping:family==='leap'&&(state.bossStage==='windup'||state.bossStage==='active')}:undefined,
       gauge:bossId==='heron'&&state.bossPhase===2,reveal,tideX,bellOnPhone:options.compact&&bossId==='bell'},dt,tune(wing,'followDamping'));
-    game.camera.fov=45;game.camera.x=camera.x;game.camera.y=camera.y;game.camera.z=camera.z;
+    game.camera.fov=45;game.camera.keepWidthBelow=W/H;game.camera.x=camera.x;game.camera.y=camera.y;game.camera.z=camera.z;
     game.camera.lookAt(camera.focusX,camera.focusY,camera.focusZ);
     execution.draw(cut,follow.bearing,hx,hz,bx,bz,calm(),spec.executionChestHeight,state.bossPhase===2&&(executing||dead==='boss'),executing?bladeContact(heroRig,undefined,false):undefined);
     layout.sway(dt,quiet);
@@ -417,6 +418,6 @@ export function setupWorld(game:Play3DGame,wing:WingContext<Play3DGame>,bossId=s
     worldLook(game,{rim:false});
     Object.assign(post,previous);Object.assign(game.sun.shadow,shadowPrevious);
     game.app.renderer.shadowsEnabled=priorShadows;
-    game.sun.castShadow=castPrevious;game.camera.fov=fovPrevious;
+    game.sun.castShadow=castPrevious;game.camera.fov=fovPrevious;game.camera.keepWidthBelow=0;
   }};
 }

@@ -1,4 +1,4 @@
-import type { Game, Wing } from './presentation.ts';
+import { clearPlacements, type Game, type Wing } from './presentation.ts';
 import { fresh, restore, snapshot, state, type GameState } from './state.ts';
 import { retryDuel,enterNextDuel,chooseForm } from './campaign.ts';
 import { catalog } from './data.ts';
@@ -14,6 +14,7 @@ let firstInput:{x?:number;z?:number;light?:boolean;heavy?:boolean;dodge?:boolean
 export function enter(dispose?:()=>void) {
   retire?.();
   retire=dispose;
+  clearPlacements();
   navigating=false;
 }
 export function go(w:Wing,id:ScreenName,browse=false) {

@@ -1,7 +1,8 @@
 import type { Research } from '../content.ts';
 import { buyResearch, campaign, islandContent, researchStatus, type Game, type Wing } from '../data.ts';
 import { music } from '../audio.ts';
-import { action, availability, art, bundled, ivory, muted, amber, panel, label } from '../interface.ts';
+import { action, availability, art, backdrop, bar, bundled, change, figures, ivory, muted, amber, panel, label } from '../interface.ts';
+import { corner, coverWindow } from '../edges.ts';
 import { researchPreview } from '../research.ts';
 import { workshopTour } from '../workshopTour.ts';
 
@@ -45,15 +46,15 @@ export function registerWorkshop(w: Wing) {
                 }
             };
             const illustrations: Promise<unknown>[] = [];
-            illustrations.push(art(g, w.asset('workshop-back') ?? bundled('workshop-back'), 480, 270, 960, 540)
-                .then(backdrop => backdrop?.parent?.setChildIndex(backdrop, 0)));
-            panel(g, 0, 0, 960, 540, 0x071921, .44);
-            panel(g, 0, 0, 960, 85, 0x102632, .97);
-            action(g,w, '‹  ' + w.text('back'), 77, 43, 117, leave, 'text');
-            label(g, w.text('workshop'), 154, 7, 31, ivory, true);
-            label(g, w.text('nextRunEffect'), 155, 53, 16, muted);
-            illustrations.push(art(g, w.asset('hud-wick') ?? bundled('hud-wick'), 746, 33, 37));
-            const purse = label(g, '', 774, 17, 25, amber, true);
+            illustrations.push(backdrop(g, w.asset('workshop-back') ?? bundled('workshop-back')));
+            coverWindow(g, panel(g, 0, 0, 960, 540, 0x071921, .44), false);
+            bar(g, 0, 85, 0x102632, .97, 'top');
+            const heading = corner(g, 'left', 'top'), store = corner(g, 'right', 'top');
+            action(g,w, '‹  ' + w.text('back'), 77, 43, 117, leave, 'text', heading);
+            label(g, w.text('workshop'), 154, 7, 31, ivory, true, 'left', { layer: heading });
+            label(g, w.text('nextRunEffect'), 155, 53, 16, muted, false, 'left', { layer: heading });
+            illustrations.push(art(g, w.asset('hud-wick') ?? bundled('hud-wick'), 746, 33, 37, 37, store));
+            const purse = label(g, '', 774, 17, 25, amber, true, 'left', { layer: store });
 
             const nodeViews = new Map<string, {
                 outline: ReturnType<typeof panel>;
@@ -97,7 +98,7 @@ export function registerWorkshop(w: Wing) {
             const effect = label(g, '', 649, 190, 17, muted);
             panel(g, 646, 282, 276, 72, 0x173744);
             const metric = label(g, '', 659, 286, 16, muted);
-            const preview = label(g, '', 659, 315, 24, ivory, true);
+            const preview = figures(g, 659, 331, { size: 24 });
             const prerequisite = label(g, '', 649, 361, 17, muted);
             const buyButton = action(g,w,w.text('researchBuy'),784,474,284,buy,'primary');
             function reason() {
@@ -123,8 +124,7 @@ export function registerWorkshop(w: Wing) {
                 metric.text = data[1];
                 const earlier = status === 'owned' ? campaign.learned.filter(id => id !== selected.id) : campaign.learned;
                 const {before, after} = researchPreview(c, earlier, selected);
-                preview.text = statValue(selected, before) + '   →   ' + statValue(selected, after);
-                preview.color = status === 'owned' ? verdigris : ivory;
+                preview.set(change('{n}', statValue(selected, before), statValue(selected, after), status === 'owned' ? verdigris : amber));
                 prerequisite.text = parent ? (campaign.learned.includes(parent.id) ? '✓  ' : '◇  ')
                     + parent[w.language] : '◇   →   ' + selected[w.language];
                 purse.text = w.text('wickBalance', {n: campaign.wicks});

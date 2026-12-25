@@ -50,13 +50,16 @@ export function harborAir(game:PlayGame, ground:Sprite, overhead:Sprite) {
         .moveTo(x,y).lineTo(x+3+i%9,y-1-i%3).endFill();
     }
   },depth);
+  // Moonlight comes through the cloud in three shafts. Each is brightest along its middle and has no edge.
   const shafts=game.sprite(g=>{
+    const tint=0x9fe6ee,slope=.44;
     for(let i=0;i<3;i++){
-      const w=9+i*8,x=i*43;
-      g.beginFill(0xb2f4ff,.024+i*.006).moveTo(x,0).lineTo(x+w,0)
-        .lineTo(x-223+w*3,500).lineTo(x-223,500).lineTo(x,0).endFill();
+      const w=54+i*44,x=i*92-i*i*8,fall=920,to=w/(1+slope*slope);
+      g.beginLinearGradientFill(x,0,x+to,to*slope,[{offset:0,color:tint,alpha:0},{offset:.5,color:tint,alpha:.17-i*.03},{offset:1,color:tint,alpha:0}])
+        .moveTo(x,0).lineTo(x+w,0).lineTo(x+w-slope*fall,fall).lineTo(x-slope*fall,fall).lineTo(x,0).endFill();
     }
   },depth);
+  shafts.blendMode='add';
   const particles=Array.from({length:24},(_,i)=>game.sprite(g=>{
     if(i%4===0)g.beginFill(0xffcf73).moveTo(-1,0).lineTo(0,-3).lineTo(1,0)
       .lineTo(0,2).lineTo(-1,0).endFill();
@@ -67,13 +70,14 @@ export function harborAir(game:PlayGame, ground:Sprite, overhead:Sprite) {
     const x=game.view.x,y=game.view.y;
     const quiet=reduced(),time=quiet?0:r.time;
     overhead.x=x;overhead.y=y;
+    const {screen}=game,near=screen.x,far=near+screen.width;
     shadow.x=r.x;shadow.y=r.y;
     const drift=Math.sin(time*.38);
     steps.x=-210+x*.26+drift*17;steps.y=-90+y*.18+drift*7;
     shafts.x=x+820+Math.cos(time*.25)*46;shafts.y=y-120;
     for(const [i,fog] of currents.entries()){
       const atEdge=i>=3;
-      fog.x=(atEdge?i===3?16:944:x*.15+(i-1)*425)+95*Math.sin(time*.16+i*2);
+      fog.x=(atEdge?i===3?near+16:far-16:x*.15+(i-1)*425)+95*Math.sin(time*.16+i*2);
       // Clear the shipping lane beneath the actors. Quiet mode only changes opacity.
       const side=i===0 || i===3 ? -1:1;
       if(!quiet)fog.x+=side*opening*(atEdge?205:486);
@@ -92,6 +96,7 @@ export function harborAir(game:PlayGame, ground:Sprite, overhead:Sprite) {
     }
     if(!quiet&&r.distanceWalked-distance>=18.85){
       if(distance>=0)marks.push({x:r.x,y:r.y+2,age:0});
+      if(marks.length>10)marks.shift();
       distance=r.distanceWalked;
     }
     const g=wakes.graphics.clear();
@@ -106,7 +111,8 @@ export function harborAir(game:PlayGame, ground:Sprite, overhead:Sprite) {
     if(spray.visible)particles.forEach((bit,i)=>{
       const ash=i%4===0;
       const t=(time*(ash?.24:.77)+i*.618)%1;
-      bit.x=((i*257-t*(ash?42:113)-x*.18+1650)%1100)-54;
+      const wide=screen.width+140;
+      bit.x=(((i*257-t*(ash?42:113)-x*.18)%wide)+wide)%wide+near-54;
       bit.y=ash?528-t*492:t*550;
       bit.alpha=Math.sin(Math.PI*t)*(ash?.75:.26);
     });

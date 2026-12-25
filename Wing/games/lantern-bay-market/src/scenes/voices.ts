@@ -1,6 +1,7 @@
 import type { PlayGame, Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import type { Resident } from '../data.ts';
+import { fit, room } from './room.ts';
 import { box, label } from './widgets.ts';
 
 /** Prefer a replacement recording; offer local speech in the selected language over the bundled Mandarin rendering. */
@@ -41,9 +42,10 @@ export function greet(game:PlayGame,wing:WingContext,person:Resident,x:number):v
   const words=person[wing.language]+' · '+person.voice[wing.language];
   const width=Math.min(418,wing.language==='zh'?words.length*14+25:words.length*7.4+25);
   const left=Math.max(9,Math.min(441-width,x-width/2));
-  const cy=64;
-  box(game,layer,left+width/2,cy,width,27,7,0x364942,0xebbd76);
-  const caption=label(game,layer,words,left+width/2,cy,13,0xffedc6,{align:'center',bold:true});
+  // Under the resource bar, or lower where a long phone leaves the bar high above the street.
+  fit(game,layer,()=>{layer.y=room.drop-room.top>90?room.drop+36:room.top+66;});
+  box(game,layer,left+width/2,0,width,27,7,0x364942,0xebbd76);
+  const caption=label(game,layer,words,left+width/2,0,13,0xffedc6,{align:'center',bold:true});
   if(caption.width>width-14)caption.scaleX=(width-14)/caption.width;
   layer.alpha=0;
   game.tween(layer).to({alpha:1},.14,'quadOut').wait(2.65)

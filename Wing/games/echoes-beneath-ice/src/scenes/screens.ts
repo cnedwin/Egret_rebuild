@@ -7,7 +7,7 @@ import { tune } from '../tuning.ts';
 import { setupWorld } from '../world.ts';
 import { fresh, restore, state } from '../state.ts';
 import {backTo,begin,browsingChart,fightNext,retry,learnAndSave,enter,go,readPage,resume,shoreCount} from '../journey.ts';
-import { command,shade,theme,words,type Game,type Wing } from '../presentation.ts';
+import { backdrop,command,counted,hold,onScreen,outline,shade,theme,words,type Game,type Wing } from '../presentation.ts';
 import {installArt} from '../hudArt.ts';
 import {choosingDeparture,fitNativeButtons,frontRowY} from '../shellLayout.ts';
 import {shoreLabelWidth,wrapText} from '../interfaceLayout.ts';
@@ -37,13 +37,14 @@ export function registerScreens(w:Wing) {
     world.sync(preview,0,[],{title:true});
     // Keep the real shore visible behind the title. None of the ornaments own a hit area.
     const lacquer=0x09182c, gilt=0xffda91;
-    const dusk=g.sprite(p=>{
-      for(let i=0;i<28;i++)p.beginFill(lacquer,.48*Math.pow(1-i/28,1.5))
-        .drawRect(i*13,0,13,540).endFill();
-      for(let i=0;i<10;i++)p.beginFill(lacquer,(i+1)*.038)
-        .drawRect(0,410+i*13,960,13).endFill();
-    },g.ui);
+    const dusk=g.sprite(undefined,g.ui);
     dusk.touchEnabled=false;
+    onScreen(()=>{
+      // The dark sides follow the screen: the left edge under the title, the lower edge under the menu.
+      const {x,y,width,height}=g.screen,p=dusk.graphics.clear(),side=364-x,step=side/28;
+      for(let i=0;i<28;i++)p.beginFill(lacquer,.48*Math.pow(1-i/28,1.5)).drawRect(x+i*step,y,step,height).endFill();
+      for(let i=0;i<10;i++)p.beginFill(lacquer,(i+1)*.038).drawRect(x,y+height-130+i*13,width,13).endFill();
+    });
     const silk=installArt(g,g.ui,w.asset('front-wash'),'front-wash',190,126,293,183);
     silk.alpha=.035;
     const book=g.sprite(p=>{
@@ -65,15 +66,17 @@ export function registerScreens(w:Wing) {
     const chapter=words(g,existing?name(shore):w.text('chapter'),40,28,18,gilt,true);
     chapter.size=w.language==='zh'?16:15;
     const title=g.text(w.text('title'),{x:36,y:w.language==='zh'?50:63,size:w.language==='zh'?56:28,
-      fontFamily:'KaiTi, STKaiti, "Songti SC", "Noto Serif CJK SC", serif',bold:true,color:0xfff6e2,layer:g.ui});
+      fontFamily:'KaiTi, STKaiti, "Songti SC", "Noto Serif CJK SC", serif',bold:true,color:0xfff6e2,layer:g.ui,
+      stroke:5,strokeColor:outline,shadow:{color:0x000814,alpha:.7,offsetX:0,offsetY:5,blur:9}});
     title.touchEnabled=false;
+    const upper:{x:number;y:number}[]=[silk,book,chapter,title];
     if(w.language==='zh'){
-      const seal=words(g,'归\n声',317,62,18,0xffeed1,true,'center');seal.size=16;
+      const seal=words(g,'归\n声',317,62,18,0xffeed1,true,'center');seal.size=16;upper.push(seal);
     }
-    const subtitle=words(g,existing?w.text('echoes',{n:state.defeatedBossIds.length}):w.text('opening'),40,124,18);
-    subtitle.size=17;
+    const subtitle=counted(g,existing?w.text('echoes',{n:state.defeatedBossIds.length}):w.text('opening'),40,124,18).node;
+    upper.push(subtitle);
     const stepHint=words(g,existing?name(bossFor(shore.bossId)):'',40,185,18,0xb1e4f2);
-    stepHint.size=16;
+    stepHint.size=16;upper.push(stepHint);
     // An artist's seal over the sky. Keep the duellists and the menu clear.
     const sign = g.sprite(p => {
       p.beginFill(0x731f1b,.93).moveTo(831,20).lineTo(937,19).lineTo(936,54)
@@ -88,16 +91,19 @@ export function registerScreens(w:Wing) {
     const maker=words(g,w.language==='zh'?'白鹭 7':'Egret 7',896,27,17,0xffebc9,true,'center');
     maker.size=16;
     // Two sheets of snow at different speeds, each tiled vertically at a fixed cost.
-    const snow=[0,1].map(depth=>{
-      const sheet=g.sprite(p=>{
-        for(let i=0;i<37;i++){
-          const x=393+(i*103+depth*31)%597,y=(i*173+depth*52)%540;
-          for(const offset of [-540,0])p.beginFill(0xe9faff,.26+depth*.32)
-             .drawCircle(x,y+offset,.76+depth*.7).endFill();
+    const snow=[0,1].map(()=>{const sheet=g.sprite(undefined,g.ui);sheet.touchEnabled=false;return sheet;});
+    let fall=540;
+    onScreen(()=>{
+      const {x,y,width,height}=g.screen,from=393,wide=x+width-from+30;
+      fall=height;
+      snow.forEach((sheet,depth)=>{
+        const p=sheet.graphics.clear();
+        for(let i=0;i<Math.round(37*wide*height/(597*540));i++){
+          const at=from+(i*103+depth*31)%wide,down=y+(i*173+depth*52)%height;
+          for(const offset of [-height,0])p.beginFill(0xe9faff,.26+depth*.32)
+             .drawCircle(at,down+offset,.76+depth*.7).endFill();
         }
-      },g.ui);
-      sheet.touchEnabled=false;
-      return sheet;
+      });
     });
     let lastDevice:GuideDevice|undefined;
     function showFirstStep(){
@@ -109,7 +115,7 @@ export function registerScreens(w:Wing) {
     }
     showFirstStep();
     const start=()=>existing?resume(g,w):begin(g,w);
-    command(g,w,existing?'continueJourney':'startIce',788,460,292,start,'primary');
+    const primary=command(g,w,existing?'continueJourney':'startIce',788,460,292,start,'primary');
     const trim=g.sprite(p=>{
       for(const side of [-1,1]){
         const x=788+side*137;
@@ -120,16 +126,19 @@ export function registerScreens(w:Wing) {
       }
     },g.ui);
     trim.touchEnabled=false;
-    command(g,w,'chart',102,306,164,()=>readPage(w,'chart','title'));
-    command(g,w,'folio',280,306,164,()=>readPage(w,'folio','title'));
+    const pages=[command(g,w,'chart',102,306,164,()=>readPage(w,'chart','title')),
+      command(g,w,'folio',280,306,164,()=>readPage(w,'folio','title'))];
     const barWidth=existing?498:316;
-    shade(g,18,423,barWidth,78,.44,lacquer);
-    shade(g,18,423,barWidth,1,.48,gilt);
-    command(g,w,'lakeSettings',96,462,148,()=>w.settings.open(),'text');
-    command(g,w,'lakeCredits',254,462,144,()=>w.credits(),'text');
-    if(existing) command(g,w,'newTrip',426,462,172,async()=>{
+    const menu:{x:number;y:number}[]=[shade(g,18,423,barWidth,78,.44,lacquer),shade(g,18,423,barWidth,1,.48,gilt),
+      command(g,w,'lakeSettings',96,462,148,()=>w.settings.open(),'text').sprite,
+      command(g,w,'lakeCredits',254,462,144,()=>w.credits(),'text').sprite];
+    if(existing) menu.push(command(g,w,'newTrip',426,462,172,async()=>{
       if(await g.confirm(w.text('overwrite'),{title:w.text('newTrip'),yes:w.text('newTrip'),no:w.text('keepTrip')})) begin(g,w);
-    },'danger');
+    },'danger').sprite);
+    hold(g,upper.concat(pages.map(page=>page.sprite)),{x:'left',y:'top'});
+    hold(g,[sign,maker],{x:'right',y:'top'});
+    hold(g,menu,{x:'left',y:'bottom'});
+    hold(g,[primary.sprite,trim],{x:'right',y:'bottom'});
     let nativeStart=g.ui.numChildren;
     let age=0;
     tick=(dt)=>{
@@ -137,7 +146,7 @@ export function registerScreens(w:Wing) {
       if(g.asking||choosingDeparture(g))return;
       age+=dt;
       if(!g.reducedMotion&&!w.settings.values.calm)snow.forEach((sheet,i)=>{
-        sheet.y=age*(18+26*i)%540;sheet.x=Math.sin(i+age*.58)*(8+i*17);
+        sheet.y=age*(18+26*i)%fall;sheet.x=Math.sin(i+age*.58)*(8+i*17);
       });
       controls.poll(dt);
       showFirstStep();
@@ -169,12 +178,20 @@ export function registerScreens(w:Wing) {
     // 手绘底图尚在解码时，已有岸线可循；图片随后覆盖这张简图。
     const shores=catalog.bosses.map(boss=>arenaFor(boss.id));
     const markers=shores.map(shore=>shore.chartMarker);
-    shade(g,0,0,960,540,1,0x192e38);
+    // The map keeps its size, since the places on it are marked in units of the design. On a longer screen it lies on
+    // the paper of the score, like a scroll on a table.
+    backdrop(g,w.asset('score-paper'),'score-paper',0x192e38);
     const route=g.sprite(undefined,g.ui);
     route.touchEnabled=false;
     route.graphics.lineStyle(4,0xb58350,.86).moveTo(markers[0][0],markers[0][1]);
     for(const [x,y] of markers.slice(1))route.graphics.lineTo(x,y);
     installArt(g,g.ui,w.asset('lake-chart'),'lake-chart',480,270,960,540);
+    const table=g.sprite(p=>{
+      for(const [x,side] of [[0,-1],[960,1]])for(let i=0;i<9;i++)
+        p.beginFill(0x050b14,.30*Math.pow(1-i/9,2)).drawRect(side<0?x-(i+1)*4:x+i*4,-200,4,940).endFill();
+      p.lineStyle(2,0xbf9f72,.55).moveTo(0,-200).lineTo(0,740).moveTo(960,-200).lineTo(960,740);
+    },g.ui);
+    table.touchEnabled=false;
     shade(g,16,12,488,188,.94);
     const travel=state.campaignStage==='travel' && !browsingChart;
     const target=state.campaignStage==='travel'?state.defeatedBossIds.length:state.bossIndex;
@@ -252,22 +269,25 @@ export function registerScreens(w:Wing) {
   },update});
 
   function paper(g:Game){
-    shade(g,0,0,960,540,1,0x10232e);
-    installArt(g,g.ui,w.asset('score-paper'),'score-paper',480,270,960,540);
+    backdrop(g,w.asset('score-paper'),'score-paper');
   }
   function pageBindings(g:Game){
     const input=watchPageInput(g);
     enter(input.dispose);
-    const labels:{node:string;label:ReturnType<typeof words>;wrapAt?:number}[]=[];
+    // On a card the keys may take a second line, centred on its own; what stands `below` them moves down for it.
+    const labels:{node:string;label:ReturnType<typeof words>;wrapAt?:number;second?:ReturnType<typeof words>;below?:{y:number}}[]=[];
     let last:GuideDevice|undefined;
     return {labels,update(){
       const device=input.read();
       if(last===device)return;
       last=device;
       const buttons=formButtons(device,key=>w.text(key));
-      for(const {node,label,wrapAt} of labels){
-        const sequence=buttons.sequence(node);
-        label.text=wrapAt?wrap(sequence,wrapAt):sequence;
+      for(const {node,label,wrapAt,second,below} of labels){
+        const sequence=buttons.sequence(node),text=wrapAt?wrap(sequence,wrapAt):sequence;
+        if(!second||!below){label.text=text;continue;}
+        const [first,rest='']=text.split('\n'),line=label.size*1.3;
+        label.text=first;second.text=rest;
+        second.y=label.y+line;below.y=label.y+line*(rest?2:1)+label.size*.32;
       }
     }};
   }
@@ -278,7 +298,7 @@ export function registerScreens(w:Wing) {
     const phone=typeof window!=='undefined' && compactLandscape(window.innerWidth,window.innerHeight);
     words(g,w.text('learnOne',{name:name(bossFor(state.bossId))}),40,24,31,0xffdfab,true);
     const rings:ReturnType<typeof shade>[]=[];
-    const descriptions:ReturnType<typeof words>[]=[];
+    const descriptions:ReturnType<typeof counted>[]=[];
     let selected=-1,finished=false,autoConfirmed=false,age=0;
     const takeButton=command(g,w,'learn',768,463,248,take,'primary');
     function select(i:number){
@@ -307,12 +327,13 @@ export function registerScreens(w:Wing) {
       const top=artY-artSize/2-buttonY;
       choice.sprite.hitArea={x:-118,y:top,width:236,height:w.ui.tokens.height.secondary/2-top};
       const gesture=words(g,'',0,phone?182:206,phone?22:17,0xa5e6e2,true,'center');
-      fold.addChild(gesture);
-      bindings.labels.push({node:form.node,label:gesture,wrapAt:phone?(w.language==='en'?19:11):undefined});
-      const description=words(g,wrap(w.language==='en'?form.descEn:form.descZh,w.language==='en'?22:11),
-        0,phone?229:236,21,0xe8f2ee,false,'center');
+      const second=words(g,'',0,phone?182:206,phone?22:17,0xa5e6e2,true,'center');
+      fold.addChild(gesture);fold.addChild(second);
+      const description=counted(g,wrap(w.language==='en'?form.descEn:form.descZh,w.language==='en'?22:11),
+        0,phone?229:236,21,0xe8f2ee,0xffb648,'center');
       descriptions.push(description);
-      fold.addChild(description);
+      fold.addChild(description.node);
+      bindings.labels.push({node:form.node,label:gesture,wrapAt:w.language==='en'?(phone?20:25):13,second,below:description.node});
     });
     bindings.update();select(-1);
     function take(){
@@ -376,7 +397,7 @@ export function registerScreens(w:Wing) {
       words(g,name(form),368,153,38,0xffd499,true);
       shade(g,371,216,450,2,.7,0xa88b5b);
       bindings.labels.push({node:form.node,label:words(g,'',371,235,24,0xa5e6e2,true)});
-      words(g,wrap(w.language==='en'?form.descEn:form.descZh,w.language==='en'?34:16),371,290,23);
+      counted(g,wrap(w.language==='en'?form.descEn:form.descZh,w.language==='en'?34:16),371,290,23);
     }else learned.forEach((f,i)=>{
       const slot=pages.slot(i),group=pages.group(i);
       const x=54+slot*288,y=117;
@@ -384,7 +405,7 @@ export function registerScreens(w:Wing) {
       group.addChild(words(g,wrap(name(f),18),x+76,y+10,21,0xf3bc72,true));
       const label=words(g,'',x,y+91,21,0xa5e6e2,true);
       group.addChild(label);bindings.labels.push({node:f.node,label,wrapAt:w.language==='en'?20:12});
-      group.addChild(words(g,wrap(w.language==='en'?f.descEn:f.descZh,w.language==='en'?23:12),x,y+163,21));
+      group.addChild(counted(g,wrap(w.language==='en'?f.descEn:f.descZh,w.language==='en'?23:12),x,y+163,21).node);
     });
     function closeFolio(){
       returningToResults=backTo==='end';
@@ -407,11 +428,10 @@ export function registerScreens(w:Wing) {
       const count=state.defeatedBossIds.length;
       const travel=state.campaignStage==='travel',here=arenaFor(travel?rewardFor(state.bossId).nextBossId:state.bossId);
       score(g,'theme-bgm');
-      shade(g,0,0,960,540,1);
-      installArt(g,g.ui,w.asset('thawed-hall'),'thawed-hall',480,270,960,540);
+      backdrop(g,w.asset('thawed-hall'),'thawed-hall');
       shade(g,24,33,660,164,.92);
       words(g,w.text('listenShores'),46,49,23,0xf3bc72,true);
-      words(g,w.text('echoes',{n:count}),45,83,39,0xfff3db,true);
+      counted(g,w.text('echoes',{n:count}),45,83,39,0xfff3db,0xffc65c);
       const location=travel?w.text('sailTo',{place:name(here)}):name(here)+' · '+name(bossFor(here.bossId));
       const caption=words(g,location,47,145,22);
       shade(g,24,229,912,154,.94);
@@ -442,8 +462,7 @@ export function registerScreens(w:Wing) {
     if(state.practice){
       const won=state.outcome==='won',art=won?'thawed-hall':'fallen-water';
       score(g,won?'theme-bgm':'fall-bgm');
-      shade(g,0,0,960,540,1);
-      installArt(g,g.ui,w.asset(art),art,480,270,960,540);
+      backdrop(g,w.asset(art),art);
       shade(g,24,33,562,285,.92);
       words(g,w.text('practice'),51,54,21,0xf3bc72,true);
       words(g,w.text(won?'practiceWon':'practiceLost'),49,105,39,0xfff3db,true);
@@ -459,12 +478,11 @@ export function registerScreens(w:Wing) {
       return;
     }
     const won=state.outcome==='won';score(g,won?'return-bgm':'fall-bgm');
-    shade(g,0,0,960,540,1);
-    if(won)installArt(g,g.ui,w.asset('thawed-hall'),'thawed-hall',480,270,960,540);
-    else installArt(g,g.ui,w.asset('fallen-water'),'fallen-water',480,270,960,540);
+    const ground=won?'thawed-hall':'fallen-water';
+    backdrop(g,w.asset(ground),ground);
     shade(g,24,33,won?474:562,won?185:301,.92);
     words(g,name(arenaFor(state.bossId)),51,54,20,0xf3bc72,true);
-    const heading=words(g,w.text(won?'listenShores':'chapterLost'),49,103,w.language==='en'?34:43,0xfff3db,true);
+    const heading=words(g,w.text(won?'listenShores':'chapterLost'),49,won?93:103,w.language==='en'?34:43,0xfff3db,true);
     const verse=w.text(won?'wonNote':'lostNote',{n:shoreCount(w,state.defeatedBossIds.length)});
     const note=words(g,won?'':verse,51,won?153:172,w.language==='en'?19:22);
     if(!won && state.defeatSource){
@@ -522,7 +540,10 @@ export function registerScreens(w:Wing) {
       credits.forEach((row,i)=>{
         const y=59+creditPages.slot(i)*53,english=w.language==='en',group=creditPages.group(i);
         group.addChild(words(g,(english?row.roleEn:row.roleZh)||row.role,522,y,21,0xb3c7ca));
-        group.addChild(words(g,(english?row.nameEn:row.nameZh)||row.name,522,y+24,21));
+        const credited=words(g,(english?row.nameEn:row.nameZh)||row.name,522,y+24,21);
+        // A long line is drawn smaller, so that it stays on the panel.
+        credited.scaleX=credited.scaleY=Math.min(1,408/credited.width);
+        group.addChild(credited);
       });
       for(const choice of resultChoices)
         command(g,w,choice.key,choice.x,454,choice.width,choice.tap,choice.role);

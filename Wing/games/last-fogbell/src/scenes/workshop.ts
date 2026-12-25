@@ -5,12 +5,12 @@ import {availableStock,equipment,installPlan,benchToInspect,planStatus,selectFie
 import {boardingStart,timetable} from '../sim/ferries.ts';
 import {demoBlueprint,demoKit} from '../autoplay.ts';
 import {playScore} from '../sound.ts';
-import {type Game,type Wing,art,artReady,resetArt,pic,group,label,button,plate,line,seal,clock,uiLayer,gold,paper,mint,muted,ink} from './paper.ts';
+import {type Game,type Wing,art,artReady,resetArt,pic,scenery,group,label,figures,numbers,change,button,plate,board,line,seal,clock,uiLayer,gold,paper,mint,muted,ink} from './paper.ts';
 
 function sheet(g:Game,w:Wing,title:string){
   g.timeScale=1;
   playScore(g,w,'home');
-  void pic(g,art(w,'bg-home'),480,270,960,540);
+  scenery(g,art(w,'bg-home'));
   plate(g,18,14,924,512,ink,.95);
   seal(g,51,51);
   label(g,w.text(title),81,30,34,paper,g.ui,true);
@@ -47,19 +47,20 @@ export function registerWorkshop(w:Wing,launch:()=>void){
         tab.sprite.alpha=plan.group===kind?1:.65;
         if(plan.group===kind)plate(g,40,106+i*80,5,46,gold,1,layer);
       });
-      plate(g,270,107,270,282,0x193a3b,1,layer);
+      board(g,270,107,270,282,layer);
       void pic(g,art(w,plan.cardArt),405,247,254,254,layer);
       label(g,w.text('blueprintNo',{n:index+1,total:content.upgrades.length}),565,111,18,gold,layer);
       label(g,plan[w.language],564,141,31,paper,layer,true);
       line(g,565,189,330,layer);
-      const before=value(w,plan,ids),after=value(w,plan,[...ids,plan.id]);
-      label(g,before===after?after:before+' → '+after,565,202,19,mint,layer);
+      const gain=figures(g,565,215,19,layer);
+      gain.set(change(value(w,plan,ids),value(w,plan,[...ids,plan.id])));
+      gain.row.scaleX=gain.row.scaleY=Math.min(1,335/Math.max(1,gain.row.width));
       label(g,w.text('planStock'),565,245,18,muted,layer);
       Object.entries(plan.cost).forEach(([kind,n],i)=>{
         const stock=availableStock(state,kind),y=270+i*36;
-        void pic(g,art(w,lootKind(kind).cardArt),581,y+10,31,31,layer);
+        void pic(g,art(w,lootKind(kind).cardArt),581,y+12,36,36,layer);
         label(g,lootKind(kind)[w.language],608,y,19,paper,layer);
-        label(g,stock+' / '+n,890,y,21,stock<n?gold:mint,layer,false,'right');
+        figures(g,890,y+13,20,layer,'right').set([{text:String(stock),color:stock<n?0xff8a6e:mint,strong:true},{text:' / '+n,color:muted}]);
       });
       label(g,why,565,346,18,status==='readyPlan'?mint:gold,layer);
       const route=content.maps.find(m=>m.requireUpgrade===plan.id);
@@ -126,7 +127,7 @@ export function registerWorkshop(w:Wing,launch:()=>void){
         tab.sprite.alpha=i===mapIndex?1:state.unlockedDistrictIds.includes(district.id)?.78:.55;
         if(i===mapIndex)plate(g,52+i*tabWidth,164,tabWidth-32,3,gold,1,layer);
       });
-      plate(g,37,174,441,238,0x1c3738,1,layer);
+      board(g,37,174,441,238,layer);
       void pic(g,art(w,m.cardArt),105,214,124,76,layer,'cover');
       const req=content.upgrades.find(p=>p.id===m.requireUpgrade),prev=content.maps.find(p=>p.id===m.requireWin);
       const needs:string[]=[];
@@ -141,12 +142,12 @@ export function registerWorkshop(w:Wing,launch:()=>void){
         label(g,exit[w.language],x,y,18,paper,layer);
         label(g,clock(boardingStart(exit))+' – '+clock(exit.end),x,y+23,18,mint,layer);
       });
-      plate(g,498,174,427,238,0x1d3739,1,layer);
+      board(g,498,174,427,238,layer);
       void pic(g,art(w,gun.cardArt),798,215,225,75,layer);
       label(g,gun[w.language],518,183,25,paper,layer,true);
       const plan=content.upgrades.find(p=>p.weapon===gun.id);
       label(g,owned?w.text('gearReady'):w.text('gunNeeds',{name:plan?.[w.language]??''}),518,253,18,owned?mint:gold,layer);
-      label(g,w.text('gunStats',{d:gun.damage,c:gun.clip,t:gun.reload}),518,281,18,mint,layer);
+      figures(g,518,294,18,layer).set(numbers(w.text('gunStats',{d:gun.damage,c:gun.clip,t:gun.reload}),mint));
       line(g,518,313,388,layer);
       label(g,w.text('loadoutStatus',{a:gear.armor}),518,328,18,muted,layer);
       label(g,w.text('bagSpec',{c:gear.cols,r:gear.rows,kg:gear.capacity/1000}),518,362,20,paper,layer);

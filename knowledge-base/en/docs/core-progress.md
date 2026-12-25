@@ -4,12 +4,12 @@ English | [简体中文](../../Cns/docs/core-progress.md)
 
 ## Current versions and open checks
 
-These are stable releases. Preview results and device coverage are listed separately below.
+The table shows which versions work together. The tools ship separately. Check the [release list](https://github.com/cnedwin/Egret_rebuild/releases) for each version before installing. Until Wing 1.8.0 is available, use [Wing 1.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.7.0) with Engine 7.4.0 and RSDK 1.2.1. Preview results and device coverage are listed separately below.
 
 | Guide | Where to start |
 | --- | --- |
 | [Egret Engine 7.5.0](release-archives.md) | Start with [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.5.0) or add [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.5.0) to an existing project. The [guide](agent-guide.md#offline-projects-without-wing) works offline. |
-| [Egret Wing 1.7.0](wing-mobile-builds.md) | The 12 offline templates use Engine 7.4.0. Use the matching RSDK 1.2.1 kit for native exports or select offline H5 for games that need browser APIs. The full Windows installer includes EGS 0.8.2. |
+| [Egret Wing 1.8.0](wing-mobile-builds.md) | The 12 offline templates use Engine 7.5.0. Use the matching RSDK 1.3.0 kit for native exports or select offline H5 for games that need browser APIs. The full Windows installer includes EGS 0.8.2. |
 | [RSDK 1.3.0](rsdk-developer-preview.md) | For Engine 7.5.0. Use [RSDK 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.1) for Engine 7.4.0, [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0) for 7.3.2 and [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1) for 7.3.1. |
 | [Desktop host 0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0) | Unsigned prototype for Windows x64, Linux x64 and Apple silicon Macs. A game fills the window and takes the whole mouse, input methods and the clipboard. Wing PC builds require a full checkout with matching host sources. |
 | [Egret Game Server (EGS) 0.8.2](https://github.com/cnedwin/Egret_rebuild/blob/egs-v0.8.2/GameServer/README.md) | Reuse table numbers, run a referee without a seat, place rooms across hosts and monitor capacity. The client and new projects use Engine 7.4.0. |

@@ -20,7 +20,8 @@ export function mix(a:number,b:number,t:number) {
   return channel(16)<<16 | channel(8)<<8 | channel(0);
 }
 
-export function wash(m:ModelBuilder,label:string,path:Section[],axis:Vec3,sides:number,color:Wash) {
+/** `grain` 0 leaves the dry-brush streaks out, for silk, skin and horn. */
+export function wash(m:ModelBuilder,label:string,path:Section[],axis:Vec3,sides:number,color:Wash,grain=1) {
   const points:Vec3[] = [], colors:number[] = [], indices:number[] = [];
   const coords:number[]=[];
   const normals:Vec3[] = [];
@@ -36,7 +37,7 @@ export function wash(m:ModelBuilder,label:string,path:Section[],axis:Vec3,sides:
       const angle=j*2*Math.PI/sides;
       const u=tip?0:Math.cos(angle), v=tip?0:Math.sin(angle);
       points.push([x+r*u*wide[0]+h*v*deep[0],y+r*u*wide[1]+h*v*deep[1],z+r*u*wide[2]+h*v*deep[2]]);
-      coords.push(.025+.951*i/last,.5+.482*u);
+      coords.push(.025+.951*i/last,.5+.482*u*grain);
       colors.push(typeof color==='number'?color:color(i/last,u,v,i));
       normals.push([0,0,0]);
     }
@@ -80,4 +81,79 @@ export function stroke(m:ModelBuilder,label:string,a:Vec3,b:Vec3,bow:Vec3,axis:V
     path.push([d(0),d(1),d(2),width*pressure,depth*pressure]);
   }
   wash(m,label,path,axis,sides,paint);
+}
+
+/** How a brush is pressed: what sets a plume from a torn hem is only these numbers. */
+export interface Press {
+  /** Which way the painted face looks. Up unless given. */
+  readonly face?: Vec3;
+  /** Bristles side by side; each keeps one tone, so more of them show more streaks. 5 unless given. */
+  readonly bristles?: number;
+  /** Where along the stroke the bristles part, 0 to 1. .62 unless given. */
+  readonly part?: number;
+  /** How unevenly they run dry, 0 for one clean end to 1 for a torn one. .3 unless given. */
+  readonly dry?: number;
+  /** The width left at the far end: 0 closes to a point, 1 stays open as cloth does. .3 unless given. */
+  readonly spread?: number;
+  /** The width at the root, as a share of the whole. .3 unless given. */
+  readonly root?: number;
+  /** How far it arches across its width, and how it is turned about its length, so a row overlaps like shingles. */
+  readonly arch?: number;
+  readonly roll?: number;
+  /** 0 leaves out the fine streaks of a dry brush, for clean white plumes. 1 unless given. */
+  readonly grain?: number;
+  readonly seed?: number;
+}
+const wear=(n:number)=>{ const v=Math.sin(n*12.9898)*43758.5453; return v-Math.floor(v); };
+const ease=(t:number)=>{ const k=Math.min(1,Math.max(0,t)); return k*k*(3-2*k); };
+
+/** One press of a brush, from `a` to `b`: bristles that travel together, part, and run dry one after another.
+ * It is a single painted face with no back, so a plume costs nine triangles a bristle and its torn end stays sharp
+ * at any size. `paint` gives the ink of a bristle from its place along the stroke, across it, and a number of its own. */
+export function bristle(m:ModelBuilder,label:string,a:Vec3,b:Vec3,bow:Vec3,across:Vec3,width:number,
+    paint:(t:number,u:number,own:number)=>number,press:Press={}) {
+  const { face=[0,1,0], bristles=5, part=.62, dry=.3, spread=.3, root=.3, arch=.5, roll=0, grain=1, seed=0 }=press;
+  const points:number[]=[], normals:number[]=[], pigments:number[]=[], uv:number[]=[];
+  const place=(t:number):Vec3=>{ const k=4*t*(1-t); return [0,1,2].map(i=>a[i]+(b[i]-a[i])*t+bow[i]*k) as Vec3; };
+  const rib=(t:number)=>{
+    const before=place(Math.max(0,t-.02)), after=place(Math.min(1,t+.02));
+    const along=unit(after[0]-before[0],after[1]-before[1],after[2]-before[2]);
+    let deep=normal(along,across);
+    if(deep[0]*face[0]+deep[1]*face[1]+deep[2]*face[2]<0) deep=[-deep[0],-deep[1],-deep[2]];
+    let wide=normal(deep,along);
+    if(wide[0]*across[0]+wide[1]*across[1]+wide[2]*across[2]<0) wide=[-wide[0],-wide[1],-wide[2]];
+    const c=Math.cos(roll), s=Math.sin(roll);
+    return { at:place(t), half:width*(root+(1-root)*ease(t/.3))*(1-(1-spread)*ease((t-.42)/.58)),
+      wide:wide.map((v,i)=>v*c+deep[i]*s) as Vec3, deep:deep.map((v,i)=>v*c-wide[i]*s) as Vec3 };
+  };
+  const corner=(r:ReturnType<typeof rib>,u:number,t:number,pigment:number)=>{
+    const lift=arch*.5*r.half*(1-u*u), n=unit(...r.deep.map((v,i)=>v+r.wide[i]*arch*1.5*u) as Vec3);
+    return { p:r.at.map((v,i)=>v+r.wide[i]*r.half*u+r.deep[i]*lift) as Vec3, n, pigment, uv:[.025+.951*t,.5+.482*u*grain] };
+  };
+  type Corner=ReturnType<typeof corner>;
+  const face3=(one:Corner,two:Corner,three:Corner)=>{
+    const [p,q,r]=[one.p,two.p,three.p];
+    const nx=(q[1]-p[1])*(r[2]-p[2])-(q[2]-p[2])*(r[1]-p[1]);
+    const ny=(q[2]-p[2])*(r[0]-p[0])-(q[0]-p[0])*(r[2]-p[2]);
+    const nz=(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);
+    const order=nx*one.n[0]+ny*one.n[1]+nz*one.n[2]<0 ? [one,three,two] : [one,two,three];
+    for(const v of order) { points.push(...v.p); normals.push(...v.n); pigments.push(v.pigment); uv.push(...v.uv); }
+  };
+  const shared=[0,.12,.32,part], ribs=shared.map(rib);
+  for(let j=0;j<bristles;j++) {
+    const own=wear(seed*7.31+j*3.17+1), left=-1+2*j/bristles, right=left+2/bristles, mid=(left+right)/2;
+    const end=1-dry*(.12+.62*own+.26*Math.abs(mid));
+    // Past the parting each bristle narrows about its own middle, so paper shows between them.
+    const bend=part+(end-part)*.55, narrow=rib(bend), tip=rib(end);
+    const edge=(r:ReturnType<typeof rib>,u:number,t:number)=>corner(r,u,t,paint(t,mid,own));
+    for(let i=1;i<ribs.length;i++) {
+      const [t,at]=[shared[i-1],shared[i]];
+      const p=edge(ribs[i-1],left,t), q=edge(ribs[i-1],right,t), r=edge(ribs[i],left,at), s=edge(ribs[i],right,at);
+      face3(p,q,r); face3(r,q,s);
+    }
+    const l=mid+(left-mid)*.74, k=mid+(right-mid)*.74;
+    const p=edge(ribs[3],left,part), q=edge(ribs[3],right,part), r=edge(narrow,l,bend), s=edge(narrow,k,bend);
+    face3(p,q,r); face3(r,q,s); face3(r,s,edge(tip,mid,end));
+  }
+  m.inkSurface(points,normals,pigments,uv,label);
 }

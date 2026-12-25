@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/scenes/damageFigures.ts",
+      "originRole": "First-party damage numbers of the Fogharbor Lamplighter template. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/scenes/harborUi.ts",
+      "originRole": "First-party list, scroll bar and marked lines of the Fogharbor Lamplighter template. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/scenes/readings.ts",
+      "originRole": "First-party readings of the Fogharbor Lamplighter template that change all the time. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/scenes/sight.ts",
+      "originRole": "First-party helper of the Fogharbor Lamplighter template that tells which part of the sea a window shows. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/scenes/softLight.ts",
+      "originRole": "First-party soft lights, shadows and night of the Fogharbor Lamplighter template. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/scenes/view.ts",
+      "originRole": "First-party backgrounds and edge layers of the Fogharbor Lamplighter template. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "changes/template-fogharbor-lamplighter.json",
+      "originRole": "First-party bilingual changelog entry for the Fogharbor Lamplighter template. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

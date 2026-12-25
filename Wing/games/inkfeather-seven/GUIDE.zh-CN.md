@@ -25,33 +25,33 @@
 | 提前载入标志 | 第一位首领登场时，`combatView` 启动 `prepareSkyMark`（`combatView.ts:48–51`）。它经 `wing.asset` 读取四个竖版槽位，交给浏览器解码，只有四张尺寸完全一致才采用（`src/skyMark.ts:46–67`）；手机上按 640 像素宽解码（`:34`）。缺图或尺寸不符时退回 `brand` 词条 EGRET ENGINE 7，以墨色书写、7 为青色（`:14–27`、`:62–64`） |
 | 最后一击 | 墨渊的击杀把 `outcome` 设为 `won`（`arts.ts:96`），`step` 随即停止推进（`src/rules.ts:18–19`）。战场里的 `commitResult`（`src/scenes/arena.ts:132–167`）经 `finish`（`src/session.ts:85–98`）结算：凭据、钱包和 `profile.lastPainting`（`settle`，`src/state.ts:232–250`）在一次存档中一起写入；存档失败时战局停在结算中，每 1.5 秒重试（`arena.ts:133–138`）。接着剑客欢呼，画面闪一下，战斗界面隐去，`skyFinale` 开始（`:141–162`） |
 | 时间轴 | `rulesets.finale` 以秒记录各个节点：`release` 0.7、`gather` 2.4、`print` 3.08、`inkFade` 3.18、`light` 3.5、`fullLight` 4.03、`paper` 5.8、`end` 6.5。`finaleFrame`（`src/finaleRules.ts:35–50`）把时间换算成每一层读取的数值 |
-| 抬镜 | `frameCamera`（`src/skyFinale.ts:43–46`）在 0–0.7 秒间把镜头抬高 4.1 米、后拉 8.4 米，视线上扬到天空 |
-| 摆出标志 | 0.7 秒时 `release`（`skyFinale.ts:66–97`）把泛光阈值降到 0.51、饱和度设为 0.93（`:70–74`），播放 `finaleBreath`，并在定住的镜头前 9 米处铺开品牌各层的四边形，大小适配任意横屏比例（`:76–85`）：墨层（`:86`）、完整原图（`:87`）、按 7 最上一行像素以上切成十条竖带的青色层（`:88–94`）、由 7 模糊出的柔和光晕（`:95`），以及 7 本身——以原图透明度为发光口径的自发光材质，亮到足以泛光（`:96`、`:57–59`）。光晕由 `lightSpill` 生成（`skyMark.ts:70–86`），战场的回调隐去战斗，只留下景物和墨迹实例页（`arena.ts:151–156`） |
-| 墨升起、聚拢 | `flightPaths`（`skyFinale.ts:98–116`）给每团记录下的墨在墨层的不透明像素上分配一个终点（每 5 像素取样、透明度高于 150），并在四股墨流之一里分配一个聚合点；`lift`（`:118–143`）让每个实例行在 0.7–2.4 秒间从地面沿弧线升入墨流（`rise`），2.4–3.5 秒间落到终点（`join`），途中转身、变细，并从 3.18 秒起淡去（`wash`） |
-| 印面与连线 | 3.08–3.5 秒墨层淡入（`print`），十条青色竖带从左到右依次亮起，每条比前一条稍晚（`:163–166`）；飞行的实例在 3.5 秒隐去（`flyInk`，`:156–160`） |
-| 青色的 7 | 3.5 秒响起 `finaleSeven`（`:170–173`），3.5–4.03 秒光晕和 7 逐渐亮起（`:167–168`）；全亮后，完整原图接替拼合的墨层和青色层，发光的 7 仍叠在最上面（`holdOriginal`，`:161–163`） |
-| 合纸 | 5.8 秒出现「看画卷」按钮并响起 `finalePaper`；纸幕一直合到 6.5 秒，按钮、Enter、空格或手柄 A 可立即继续（`:174–179`）；随后战场切到 `end`（`arena.ts:76–79`） |
-| 成画 | `end`（`src/scenes/screens.ts:167–197`）建出 `paintingReport`（`src/paintingReport.ts:10–130`），其中 `hangPainting`（`src/paintingView.ts:28–156`）在一张画布上作画：岛的 `map-<id>` 底图，墨越多底图越淡（`:30–31`）；每次羽闪用同一图集的飞白格子加一条细青线（`:69–78`）；每团墨用自己的笔刷格子加三点干溅（`:80–95`）；行迹是一条分两遍描的连续线，来回走过的地方不会越描越黑（`:97–110`）；首领落点画成菱形图钉，相互重叠时错开，最后一点画成青色圆环（`:111–148`）。画布最后变成一张位图（`:149–155`）。用时、击倒、行程、最高连斩和墨晶从零数到实值（`paintingReport.ts:110–127`） |
-| 净画 | `scroll`（`screens.ts:199–229`）展示同一张画，没有操作栏，以横版标志和种子号落款（`paintingReport.ts:24–27`）；整幅画就是返回键（`screens.ts:217–225`） |
+| 抬镜 | `frameCamera`（`src/skyFinale.ts:44–47`）在 0–0.7 秒间把镜头抬高 4.1 米、后拉 8.4 米，视线上扬到天空 |
+| 摆出标志 | 0.7 秒时 `release`（`skyFinale.ts:67–100`）把泛光阈值降到 0.51、饱和度设为 0.93（`:71–75`），播放 `finaleBreath`，并在定住的镜头前 9 米处铺开品牌各层的四边形，大小适配任意横屏比例（`:77–88`）：墨层（`:89`）、完整原图（`:90`）、按 7 最上一行像素以上切成十条竖带的青色层（`:91–97`）、由 7 模糊出的柔和光晕（`:98`），以及 7 本身——以原图透明度为发光口径的自发光材质，亮到足以泛光（`:99`、`:58–60`）。光晕由 `lightSpill` 生成（`skyMark.ts:70–86`），战场的回调隐去战斗，只留下景物和墨迹实例页（`arena.ts:151–156`） |
+| 墨升起、聚拢 | `flightPaths`（`skyFinale.ts:101–119`）给每团记录下的墨在墨层的不透明像素上分配一个终点（每 5 像素取样、透明度高于 150），并在四股墨流之一里分配一个聚合点；`lift`（`:121–146`）让每个实例行在 0.7–2.4 秒间从地面沿弧线升入墨流（`rise`），2.4–3.5 秒间落到终点（`join`），途中转身、变细，并从 3.18 秒起淡去（`wash`） |
+| 印面与连线 | 3.08–3.5 秒墨层淡入（`print`），十条青色竖带从左到右依次亮起，每条比前一条稍晚（`:166–169`）；飞行的实例在 3.5 秒隐去（`flyInk`，`:159–163`） |
+| 青色的 7 | 3.5 秒响起 `finaleSeven`（`:173–176`），3.5–4.03 秒光晕和 7 逐渐亮起（`:170–171`）；全亮后，完整原图接替拼合的墨层和青色层，发光的 7 仍叠在最上面（`holdOriginal`，`:164–166`） |
+| 合纸 | 5.8 秒出现「看画卷」按钮并响起 `finalePaper`；纸幕一直合到 6.5 秒，按钮、Enter、空格或手柄 A 可立即继续（`:177–182`）；随后战场切到 `end`（`arena.ts:76–79`） |
+| 成画 | `end`（`src/scenes/screens.ts:210–240`）建出 `paintingReport`（`src/paintingReport.ts:10–130`），其中 `hangPainting`（`src/paintingView.ts:28–156`）在一张画布上作画：岛的 `map-<id>` 底图，墨越多底图越淡（`:30–31`）；每次羽闪用同一图集的飞白格子加一条细青线（`:69–78`）；每团墨用自己的笔刷格子加三点干溅（`:80–95`）；行迹是一条分两遍描的连续线，来回走过的地方不会越描越黑（`:97–110`）；首领落点画成菱形图钉，相互重叠时错开，最后一点画成青色圆环（`:111–148`）。画布最后变成一张位图（`:149–155`）。用时、击倒、行程、最高连斩和墨晶从零数到实值（`paintingReport.ts:110–127`） |
+| 净画 | `scroll`（`screens.ts:242–276`）展示同一张画，没有操作栏，以横版标志和种子号落款（`paintingReport.ts:24–27`）；整幅画就是返回键（`screens.ts:259–266`） |
 | 还没有画的时候 | 尚无存档画卷时打开战报或净画，会在雪岭古寺用种子 1、在一份临时档案上另跑一局（`examplePainting`，`src/examplePainting.ts:9–30`），战报标注「示范战报」 |
-| 状态报告 | `main.ts:35–48` 把 `phase` 报为 `settling`、`finale`、`mounting` 和 `results`，终章另报 `finaleSeconds`、`finaleInkRows`、`finaleCamera`、`finaleGather` 和 `finaleLight`（`skyFinale.ts:180–181`） |
+| 状态报告 | `main.ts:35–48` 把 `phase` 报为 `settling`、`finale`、`mounting` 和 `results`，终章另报 `finaleSeconds`、`finaleInkRows`、`finaleCamera`、`finaleGather` 和 `finaleLight`（`skyFinale.ts:183–184`） |
 
 **官方标志。** `assets/brand/` 里是白鹭引擎 7 的官方标志，原样取自 Wing 的 `public/brand/png/`（视觉识别 v1.0），下表写明了每个文件是什么。这些图片不得重画、改色、描边、裁切或仿制，只能按原比例缩放。游戏通过各自的 `sprite2d` 槽位读取它们，槽位里放的就是原始文件：
 
 | 槽位 | 文件 | 用在 |
 | --- | --- | --- |
-| `egret7-horizontal-zh`、`egret7-horizontal-en` | 浅底用横版标志 | `horizontalBrand`（`src/brand.ts:5–46`），随语言切换：题屏（300×112 范围，`screens.ts:54`）、行前选卷和翼谱（184×52，`:117`、`:129`）、净画落款（204×64，`paintingReport.ts:24`） |
-| `egret7-horizontal-zh-reverse`、`egret7-horizontal-en-reverse` | 深底用横版标志 | 墨晶匣（`screens.ts:140`） |
-| `egret7-stacked-en-ink` | 竖版主标的墨色部分：白鹭和字样 | 飞墨的落点，以及印出的墨层（`skyFinale.ts:86`、`:99–103`） |
-| `egret7-stacked-en-teal` | 竖版主标的青色部分：连线、五个节点和 7 | 墨落定后亮起的十条竖带；7 所在的行留给下一层（`:88–94`） |
-| `egret7-stacked-en-seven` | 单独的 7 | 最后、最亮的一层及其光晕（`:95–96`） |
-| `egret7-stacked-en` | 完整的竖版主标 | 7 全亮后整幅显示（`:87`、`:161–163`） |
+| `egret7-horizontal-zh`、`egret7-horizontal-en` | 浅底用横版标志 | `horizontalBrand`（`src/brand.ts:6–48`），随语言切换：题屏（300×112 范围，`screens.ts:62`）、行前选卷和翼谱（184×52，`:160`、`:172`）、净画落款（204×64，`paintingReport.ts:24`） |
+| `egret7-horizontal-zh-reverse`、`egret7-horizontal-en-reverse` | 深底用横版标志 | 墨晶匣（`screens.ts:183`） |
+| `egret7-stacked-en-ink` | 竖版主标的墨色部分：白鹭和字样 | 飞墨的落点，以及印出的墨层（`skyFinale.ts:89`、`:102–106`） |
+| `egret7-stacked-en-teal` | 竖版主标的青色部分：连线、五个节点和 7 | 墨落定后亮起的十条竖带；7 所在的行留给下一层（`:91–97`） |
+| `egret7-stacked-en-seven` | 单独的 7 | 最后、最亮的一层及其光晕（`:98–99`） |
+| `egret7-stacked-en` | 完整的竖版主标 | 7 全亮后整幅显示（`:90`、`:164–166`） |
 
-三个分层与完整主标同尺寸（1600 × 1444），逐像素对齐，所以 `prepareSkyMark` 拒收尺寸不一的组合；创作者要替换其中一层，就要换上同一版本的整组源图。`horizontalBrand` 用浏览器自带的解码器按屏幕像素密度解码 PNG，小尺寸的标志也保持清晰（`brand.ts:14–37`），文件不存在时以文字写出 EGRET ENGINE 7（`:42–45`）。
+三个分层与完整主标同尺寸（1600 × 1444），逐像素对齐，所以 `prepareSkyMark` 拒收尺寸不一的组合；创作者要替换其中一层，就要换上同一版本的整组源图。`horizontalBrand` 用浏览器自带的解码器按屏幕像素密度解码 PNG，小尺寸的标志也保持清晰（`brand.ts:16–39`），文件不存在时以文字写出 EGRET ENGINE 7（`:44–47`）。
 
-**减少动态。** 开启 Wing 的「减少晃动和闪光」（`wing.settings.values.calm`）或系统的减少动态偏好（`game.reducedMotion`）时，镜头停在战斗结束的位置，墨不再飞起（地上的墨在 0.7 秒隐去），墨层在 0.7–2.4 秒间淡入，十条青色竖带一起亮起，7 仍在原来的时刻亮起（`finaleRules.ts:37–43`；`skyFinale.ts:149–152`、`:166`）；最后一击不闪屏（`arena.ts:142`）。设计文档「验收」一节提出的要求与此相同。
+**减少动态。** 开启 Wing 的「减少晃动和闪光」（`wing.settings.values.calm`）或系统的减少动态偏好（`game.reducedMotion`）时，镜头停在战斗结束的位置，墨不再飞起（地上的墨在 0.7 秒隐去），墨层在 0.7–2.4 秒间淡入，十条青色竖带一起亮起，7 仍在原来的时刻亮起（`finaleRules.ts:37–43`；`skyFinale.ts:152–155`、`:169`）；最后一击不闪屏（`arena.ts:142`）。设计文档「验收」一节提出的要求与此相同。
 
-**自动试玩里。** Wing 自己试玩时（`wing.autoplay`），`menuPilot` 依次走过题屏、行前选卷、翼谱并返回，选中雪岭古寺后出征（`src/autoplay.ts:257–282`；`roster.ts:139–140`），种子为 1（`session.ts:67`）。战斗中剑客由 `steer`（`autoplay.ts:190–231`）驾驶，发出的正是玩家用的摇杆、羽闪、滑翔和选牌输入；战斗以 320 倍速推进，每帧最多花 4 毫秒计算战步（`arena.ts:187–194`、`:223`），只在 `previewHold`（`src/previewHold.ts:7–43`）要求的时刻放慢：每位首领登场按手动时长的三分之一，其首个预兆 0.16 秒，第五分钟和第六分钟各自的首次墨晶回充 1.3 秒，每种进化的第一笔 0.32 秒，首只墨犬 0.18 秒，首个精英、七斩、羽闪和起飞各 0.10 秒，墨渊体力降到 13% 时 0.22 秒。第一手牌保持可读 1 秒（`choiceView.ts:191–193`）；之后的手牌直接选定、不再展示（`arena.ts:206–209`）。终章以两倍速播放，共 3.25 秒（`arena.ts:160`）。之后试玩打开净画、返回，再打开墨晶匣，用本局所得把买得起的都买下，最后回到战报（`autoplay.ts:257–260`；`buyFirstAvailable`，`src/crystalCase.ts:103–109`）。
+**自动试玩里。** Wing 自己试玩时（`wing.autoplay`），`menuPilot` 依次走过题屏、行前选卷、翼谱并返回，选中雪岭古寺后出征（`src/autoplay.ts:257–282`；`roster.ts:143–144`），种子为 1（`session.ts:67`）。战斗中剑客由 `steer`（`autoplay.ts:190–231`）驾驶，发出的正是玩家用的摇杆、羽闪、滑翔和选牌输入；战斗以 320 倍速推进，每帧最多花 4 毫秒计算战步（`arena.ts:187–194`、`:223`），只在 `previewHold`（`src/previewHold.ts:7–43`）要求的时刻放慢：每位首领登场按手动时长的三分之一，其首个预兆 0.16 秒，第五分钟和第六分钟各自的首次墨晶回充 1.3 秒，每种进化的第一笔 0.32 秒，首只墨犬 0.18 秒，首个精英、七斩、羽闪和起飞各 0.10 秒，墨渊体力降到 13% 时 0.22 秒。第一手牌保持可读 1 秒（`choiceView.ts:198–200`）；之后的手牌直接选定、不再展示（`arena.ts:206–209`）。终章以两倍速播放，共 3.25 秒（`arena.ts:160`）。之后试玩打开净画、返回，再打开墨晶匣，用本局所得把买得起的都买下，最后回到战报（`autoplay.ts:257–260`；`buyFirstAvailable`，`src/crystalCase.ts:103–109`）。
 
 ## 试玩与克隆
 
@@ -73,7 +73,7 @@
 | 菜单 | 方向键或 Tab 移动，Enter 或空格使用，Esc 或退格返回 | 十字键、A、B | 点按 |
 | 暂停、保存并离开 | Esc | Start | 右上角暂停键 |
 
-战场在 `readControls`（`src/scenes/arena.ts:168–183`）中读取输入：键盘、手柄左摇杆和触屏摇杆都经 `game.keys.axis()` 汇成同一个方向轴；羽闪是一次按下，正好留给一个固定战步，所以比一个战步还短的点击也会生效（`:92–94`、`:198–199`）。触屏摇杆和两个按键在 `arenaHud` 中创建（`src/arenaHud.ts:255–278`），它们按下的就是 `shift` 和 `space` 两个键，每个触点各有自己的指针归属。触屏设备或手机大小的窗口会显示它们，并随最后使用的输入方式切换（`:280–307`）。底部的教学条依次提示移动、羽闪和滑翔（`:441–457`）。三羽择艺的按键在 `choiceView` 中读取（`src/choiceView.ts:195–199`），菜单的按键在 `menuKeys` 中读取（`src/interface.ts:110–123`）。
+战场在 `readControls`（`src/scenes/arena.ts:168–183`）中读取输入：键盘、手柄左摇杆和触屏摇杆都经 `game.keys.axis()` 汇成同一个方向轴；羽闪是一次按下，正好留给一个固定战步，所以比一个战步还短的点击也会生效（`:92–94`、`:198–199`）。触屏摇杆和两个按键在 `arenaHud` 中创建（`src/arenaHud.ts:262–286`），它们按下的就是 `shift` 和 `space` 两个键，每个触点各有自己的指针归属。触屏设备或手机大小的窗口会显示它们，并随最后使用的输入方式切换（`:288–315`）。底部的教学条依次提示移动、羽闪和滑翔（`:455–471`）。三羽择艺的按键在 `choiceView` 中读取（`src/choiceView.ts:202–206`），菜单的按键在 `menuKeys` 中读取（`src/interface.ts:183–196`）。
 
 题屏是湖岸。「入岛」用存档里的剑客、岛屿和难度开一局，有未完行程时是「继续战斗」；旁边是「行前选卷」（选岛、剑客和难度，并可浏览翼谱和合笔谱）、「墨晶匣」、有未完行程时需要确认的「重新出征」、已有画卷时的最近画卷，以及 Wing 的设置和制作人员。一局结束于水墨战报，那里有「再入岛」、「净画」、墨晶匣和回题屏。
 
@@ -219,7 +219,7 @@
 | `rulesets` | 1 | 规则 | `id` 及另外 60 列：战步，默认地图、难度和角色，两种走法，经验与等级，满阶凝晶，选牌，拾取，受伤保护，墨晶收益，刷怪，连斩与墨印，画质阈值，敌群与围困，终章节点，教学，命中窗口，减少动态的下限，音乐，存档间隔 | 所有规则模块、视图和自动试玩 |
 | `strings` | 89 | 一条界面词句 | `id`、`zh`、`en` | `wing.text` |
 | `credits` | 3 | 一条署名 | `id`、`role`、`roleZh`、`roleEn`、`nameZh`、`nameEn` | Wing 的制作人员面板；创作者可以在这里写上自己的名字 |
-| `bossMoves` | 7 | 一式首领招式的提示 | `id`、`zh`、`en` | 首领条上的招式提示（`arenaHud.ts:191`） |
+| `bossMoves` | 7 | 一式首领招式的提示 | `id`、`zh`、`en` | 首领条上的招式提示（`arenaHud.ts:195`） |
 | `qualityTiers` | 3 | 一档画质 | `id`、`pixelRatio`、`reflectionSize`、`reflectionInterval`、`particles`、`damageLabels`、`shadow`，低档另有 `phone`，即手机改用的数值（`arenaQuality.ts:43`） | `arenaQuality`、`inkFlowers`、`damageInk`、湖面 |
 | `impacts` | 3 | 一档伤害 | `id`、`damage`、`shake`、`freeze`、`fontSize` | `impactFor`、`damageSize`、`damageInk` |
 | `sounds` | 50 | 一种合成音色 | `id`、`patch`（一个配方或多层配方） | `voices`（`sound.ts:4–6`） |
@@ -243,7 +243,7 @@
 | 分组 | 键（默认值） | 读取位置 |
 | --- | --- | --- |
 | 笔锋 | `impactStrength`（1）、`impactShakeSeconds`（0.1） | `combatView.ts:20`、`:55` |
-| 笔锋 | `brushTrailSeconds`（0.3） | `weaponView.ts:344` |
+| 笔锋 | `brushTrailSeconds`（0.3） | `weaponView.ts:369` |
 | 笔锋 | `killTimeScale`（0.55）、`bossSlowSeconds`（0.42）、`eliteSlowSeconds`（0.24） | `scenes/arena.ts:275–279` |
 | 羽闪 | `featherTrailSeconds`（0.31） | `wingMotionView.ts:57`、`:73–76` |
 | 择艺 | `choiceTimeScale`（0.72） | `scenes/arena.ts:267` |
@@ -257,14 +257,14 @@
 - **顿帧与震动。** 首个命中帧按该帧最重一击立即反馈。`impacts` 分成 20 以下、20–49、50 及以上三档，对应镜头震动 0.035、0.09、0.18 米，顿帧 12、28、45 毫秒。`impactStrength` 控制震幅，`impactShakeSeconds` 控制时长。`hitWindowSeconds` 默认 100 毫秒，期间后续命中继续按目标合并伤害数字，不追加顿帧。
 - **慢动作。** 斩杀精英或首领的一击，让画面以 0.55 倍速走过 0.24 或 0.42 秒真实时间（`arena.ts:272–280`、`:356–359`）。手牌展开时画面放缓到 0.72 倍（`:265–271`）；规则本身则停在原地，直到选定一张牌。
 - **飞墨。** 每次击杀都沿受斩方向炸开一团 GPU 墨花，按画质档位各 28、16 或 8 瓣，手机上 5 瓣，首领更大（`inkFlowers.ts:32–62`），并在地上留下一团墨，直到这局结束（`groundInk.ts`）。花瓣随连斩变化：先是圆形溅点，再是开叉的笔锋，最后是长长的飞白（`inkFlowers.ts:9–22`）。墨魇受击会后仰，出手时会前倾（`crowdView.ts:78–87`）。
-- **连斩。** 距上一次击杀不到 1.8 秒的击杀让连斩加一（`arts.ts:76–79`）。开局四秒后状态栏显示连斩，下方一条细线表示剩余时间，到 24 连斩变成纸白色，每跨一档都会轻轻一弹（`arenaHud.ts:102–127`）。8、24、64 连斩把击杀音从 `splash` 换成 `splashPaper`、`splashRim` 和 `splashDrum`，每个配方都是在前一个上加一层（`inkFlowers.ts:70–74`；`rulesets.comboSounds`）。
-- **上行的拾取音。** 每收到一束经验羽，`featherChime` 就在十级音阶上升高一级（0、2、4、7、9、12、14、16、19、21 个半音）；0.06 秒内相继到达的经验羽合成根音、五度和八度的和弦；0.6 秒没有拾取，音阶从头开始（`growthView.ts:114–126`、`:164–172`；`rulesets.pickupMusic`）。学到新武器时，对应翼环随 `ringAwake` 亮起并闪光（`:131–135`）。
-- **伤害数字。** 数字取自同一张带深色描边的斜体字形图集（`damageInk.ts:16–19`），同一目标的伤害合并显示（`:46–51`），按 `impacts` 分档用 20、26 或 34 号字，按画质档位同屏最多 4、7 或 10 个（手机上 3 个），0.55 秒内上浮 23 像素，并避开状态栏（`:33–64`）。显示题字或手牌时数字隐去（`arena.ts:348`、`:380`）。
+- **连斩。** 距上一次击杀不到 1.8 秒的击杀让连斩加一（`arts.ts:76–79`）。开局四秒后状态栏显示连斩，下方一条细线表示剩余时间，到 24 连斩变成纸白色，每跨一档都会轻轻一弹（`arenaHud.ts:105–130`）。8、24、64 连斩把击杀音从 `splash` 换成 `splashPaper`、`splashRim` 和 `splashDrum`，每个配方都是在前一个上加一层（`inkFlowers.ts:70–74`；`rulesets.comboSounds`）。
+- **上行的拾取音。** 每收到一束经验羽，`featherChime` 就在十级音阶上升高一级（0、2、4、7、9、12、14、16、19、21 个半音）；0.06 秒内相继到达的经验羽合成根音、五度和八度的和弦；0.6 秒没有拾取，音阶从头开始（`growthView.ts:114–126`、`:164–174`；`rulesets.pickupMusic`）。学到新武器时，对应翼环随 `ringAwake` 亮起并闪光（`:131–135`）。
+- **伤害数字。** 数字取自同一张带深色描边的斜体字形图集（`damageInk.ts:18–21`），同一目标的伤害合并显示（`:48–53`），按 `impacts` 分档用 20、26 或 34 号字，按画质档位同屏最多 4、7 或 10 个（手机上 3 个），0.55 秒内上浮 23 像素，并避开状态栏（`:35–66`）。显示题字或手牌时数字隐去（`arena.ts:348`、`:380`）。
 - **同一时刻只有一条题字。** 教学、进化、奖励、首领题名和系统提示共用一条题字；高优先级替换低优先级，过时的读招直接丢弃，绝不排队（`battleReadability.ts:3–19`；`battleNotices.ts`）。
 - **预兆。** 每次攻击落下之前，都会在地上用带深色边的纸白色先画出来；首领的落点形状和碰撞判定是同一个函数（`threatView.ts`；`bosses.ts:12–21`）。读招也能听到，离得越远越轻（`threatView.ts:218–224`）。
-- **首领登场。** 首领登场时镜头从它那一侧推近，墨色从画面边缘渗进来，题名写在题字的位置（`bossEntrance.ts`；`bossPresentation.ts:29–46`、`:74–78`）。它的专曲接管音乐（`:49–55`）。
-- **随战局起伏的音乐。** 10 米内有 20 只墨魇或连斩达到 24 时，战斗曲加入鼓与旋律，安静 2 秒后回落（`combatFeel.ts:42–54`；`bossPresentation.ts:59–70`）。
-- **减少动态。** 开启「减少晃动和闪光」或系统的减少动态偏好后，没有震动，每次顿帧只有 0.008 秒（`combatFeel.ts:6`）；斩杀慢动作不慢于 0.94 倍、最长 0.1 秒，选牌放缓不慢于 0.95 倍（`arena.ts:268`、`:276–279`）；终局不闪屏；墨花最多五瓣、缩小到 0.64（`inkFlowers.ts:39`、`:57–59`）；招式使用最低档的残影预算（`brushRules.ts:8–10`）；拖尾更淡（`wingMotionView.ts:101`）；首领登场保留题名和减淡的墨压，镜头不动（`bossEntrance.ts:26–31`）；牌在原位出现（`choiceView.ts:161–165`）；状态栏不弹动（`arenaHud.ts:81`、`:116`）；题屏插画也不漂移（`screens.ts:105`）。
+- **首领登场。** 首领登场时镜头从它那一侧推近，墨色从画面边缘渗进来，题名写在题字的位置（`bossEntrance.ts`；`bossPresentation.ts:29–50`、`:78–82`）。它的专曲接管音乐（`:53–59`）。
+- **随战局起伏的音乐。** 10 米内有 20 只墨魇或连斩达到 24 时，战斗曲加入鼓与旋律，安静 2 秒后回落（`combatFeel.ts:42–54`；`bossPresentation.ts:63–74`）。
+- **减少动态。** 开启「减少晃动和闪光」或系统的减少动态偏好后，没有震动，每次顿帧只有 0.008 秒（`combatFeel.ts:6`）；斩杀慢动作不慢于 0.94 倍、最长 0.1 秒，选牌放缓不慢于 0.95 倍（`arena.ts:268`、`:276–279`）；终局不闪屏；墨花最多五瓣、缩小到 0.64（`inkFlowers.ts:39`、`:57–59`）；招式使用最低档的残影预算（`brushRules.ts:8–10`）；拖尾更淡（`wingMotionView.ts:101`）；首领登场保留题名和减淡的墨压，镜头不动（`bossEntrance.ts:26–31`）；牌在原位出现（`choiceView.ts:168–172`）；状态栏不弹动（`arenaHud.ts:84`、`:119`）；题屏插画也不漂移（`screens.ts:151`）。
 
 ## 改造指南
 
@@ -273,7 +273,7 @@
 1. 在 `weapons` 中加一行，选六种 `behavior` 之一，并填上该行为需要的列：`brush` 要 `arc`；`dart` 要 `shots`、`speed`、`lifetime`；`vortex` 要 `radius`、`interval`、`ticks`；`chain` 要 `jumps`、`jumpRange`、`retention`；`gust` 要 `arc`、`knockback`；`seven` 要 `segmentSeconds`、`strokeWidth` 和三个点的 `path`。每行还都需要 `damage`、`range`、`cooldown`、`minLevel` 和两种走法的优先级。缺列时载表会停下，并指出表、行和列（`behaviorColumns.ts:37–66`）。
 2. 写上名称、说明和 `icon`：在 `wing.game.json` 和 `slots.json` 中新建一个 `art-<id>` 图片槽，JPEG 放进 `assets/`（`artUrl`，`data.ts:17–21`），或沿用已有图标。
 3. 它从 `minLevel` 起立即进入候选（`eligible`，`growth.ts:47–54`），习得后占一个翼环；武器槽数等于 `wingNodes` 的行数。若要放进墨晶匣出售，再加一行 `kind` 为 `weapon`、`target` 为它的 `unlocks`。
-4. 它的笔锋和出招声来自它的行为（`weaponView.ts:288–330`）。新的行为需要写代码：`content.ts:49` 中的类型、`behaviorColumns.ts` 中的列、`advanceArts` 中的分支（`arts.ts:308–320`），以及 `weaponView.ts` 中的笔锋和声音。
+4. 它的笔锋和出招声来自它的行为（`weaponView.ts:263–305`）。新的行为需要写代码：`content.ts:49` 中的类型、`behaviorColumns.ts` 中的列、`advanceArts` 中的分支（`arts.ts:308–320`），以及 `weaponView.ts` 中的笔锋和声音。
 5. 调高 `plan.json` 中的 `weapons`（`scale.counts`）：`template-content.test.ts` 会把每个计数与 `tables.json` 核对，它还会新增一种同类武器，抽到、装备并核对伤害。把它加进设计文档的武器表。若存档里的武器编号已不在表中，这个战局会被舍弃（`restore`，`state.ts:309–316`）。
 
 ### 新增被动
@@ -302,7 +302,7 @@
 
 1. `waves` 的一行就是一分钟：`second`、`rate`（每秒只数）、`cap` 和 `desktopCap`、按行为的 `weights`，以及 `elites`。各行按 `second` 排序（`content.ts:384`），到最终首领的秒数即停止刷怪（`tides.ts:65–68`）。
 2. 最后一行的上限决定用到多少阵位（`claimSeat`，`formation.ts:9–10`）：`formationSeats` 有 800 行，即二十个来向、各 40 席，排列方式使前 300 席恰好每个来向各取 15 席。若把桌面上限提到 800 以上，需要补充阵位行。
-3. 状态栏的波次战钟为每一行画一格（`arenaHud.ts:89–96`），并显示该波的 `zh`/`en` 名称。
+3. 状态栏的波次战钟为每一行画一格（`arenaHud.ts:92–99`），并显示该波的 `zh`/`en` 名称。
 4. `seven-tides.test.ts` 核对配额、上限和预留席位，`movement-survival.test.ts` 核对整分钟换潮。同步更新 `plan.json`、设计文档的波次表和平衡（见下文）。
 
 ### 新增首领
@@ -323,7 +323,7 @@
 
 1. 在 `characters` 中加一行：`model`（一个可绑骨骼的 `model3d` 槽）、`portrait`（图片槽）、`hp`、`speed`、`accelSeconds`、`brakeSeconds` 和起手 `weapon`。
 2. 模型文件缺失或加载失败时，槽位为 `hero-jiling` 时用霁翎，其他槽位一律用墨羽，在雪岭古寺换用飞羽更长的版本（`makeHero`，`world.ts:29–32`；`snowHeroModel`，`models.ts:114`）；专属模型要在 `models.ts` 中用 `defineModel` 写出，并在那里加一个分支。翼环挂在墨羽模型的 `moyu-pinion-right` 或后备模型的 `pinion-right` 关节上。
-3. 若要出售，加一行 `kind` 为 `character` 的 `unlocks`，说明里用 `{hp}` 和 `{speed}`；购买前它是锁定的（`canSelectCharacter`，`state.ts:195–199`），行前选卷会把玩家带到墨晶匣（`roster.ts:126–129`）。
+3. 若要出售，加一行 `kind` 为 `character` 的 `unlocks`，说明里用 `{hp}` 和 `{speed}`；购买前它是锁定的（`canSelectCharacter`，`state.ts:195–199`），行前选卷会把玩家带到墨晶匣（`roster.ts:130–133`）。
 4. 平衡测试会跑每一位角色（`balance.test.ts:20`）。调高 `plan.json` 中的 `characters`；`unlocks.test.ts` 固定了四次兑换及其合计 456 晶。
 
 ### 新增解锁
@@ -351,8 +351,8 @@
 ### 新增按键绑定
 
 1. 键位在 `readControls`（`scenes/arena.ts:168–183`）中读取：羽闪是 `shift`、`pad:r1` 和鼠标右键，滑翔是按住的 `space` 和 `pad:a`；移动来自 `game.keys.axis()`。把新键加进对应的 `pressed` 或 `down` 调用即可。
-2. 触屏按键按下的是 `shift` 和 `space`（`arenaHud.ts:275–278`）；新的触屏键就在那里再加一个 `wingKey`。
-3. 选牌在 `choiceView.ts:195–199`，菜单在 `menuKeys`（`interface.ts:110–123`），净画在 `screens.ts:222`。
+2. 触屏按键按下的是 `shift` 和 `space`（`arenaHud.ts:283–286`）；新的触屏键就在那里再加一个 `wingKey`。
+3. 选牌在 `choiceView.ts:202–206`，菜单在 `menuKeys`（`interface.ts:183–196`），净画在 `screens.ts:268`。
 4. 操作说明还写在 `arenaKeys`、`arenaPad`、`arenaTouch`、`dashKey`、`glideKey` 和 `padKey` 词条，`wing.project.json` 与 `wing.game.json` 的 `controls`，`release.json`、商店页面以及设计文档的「玩法」里；改动时保持一致。
 
 ## 质量标准
@@ -378,28 +378,42 @@
 
 `store/screenshots.test.mjs` 检查两种语言的商店页面展示的正是 `release.json` 指定的截图，且为 960×540 的 PNG；它不在 `tests/` 下，Wing 不会把它和规则测试一起运行。
 
+## 用到的新能力
+
+这里挑出游戏里较新的几项引擎能力。每条说明它在哪个文件、为什么这样用、想改时动哪个数。
+
+- **头颈是一笔捏成的。** `src/moyu.ts` 的 `head` 用 `sdfSweep` 沿一条曲线扫出脖颈，再用 `sdfUnion` 把头和喙根融进去，颈根到头顶看不到接缝。想让脖子更细或更弯，改那串半径和坐标；想让轮廓更圆，加大 `resolution` 和 `triangles`，面数也会随之增加。
+- **一件衣服里从白到墨。** 同一文件的 `mantle` 用 `sdfPattern` 的 `gradient` 给鹭身上色，胸口是纸白，腰下是墨色。改 `from` 和 `to` 两个高度，就能上下移动分界。
+- **羽毛是写出来的。** `src/ink-surface.ts` 的 `bristle` 是一次运笔：几根笔毛从一处起笔，途中分开，先后写干。`bristles` 是笔毛的根数，`part` 是分开的程度，`dry` 是从哪里开始枯，`spread` 是收笔张得多开。
+- **一笔里自带浓淡。** `src/weaponView.ts` 的 `sheet` 让每个顶点带四个颜色分量，第四个是不透明度。所以一道剑气只有一层面，中间是白芯，边上化成青色，最外沿收成墨线。`blade`、`wet`、`thread` 和 `swirl` 四张表从一侧到另一侧写明颜色和浓度，改表就能换一种笔锋。
+- **字自带描边和投影。** 状态栏（`src/arenaHud.ts` 的 `label`）和战场题字（`src/battleNotices.ts`）用 `game.text` 的 `stroke`、`strokeColor` 和 `shadow`。它们和字画在同一张图里，不占一帧里有限的滤镜名额，底板因此可以淡到露出战场。描边粗细是 `stroke`；安装包里只画描边、不画投影，所以可读性要靠描边。
+- **一句话里，数字最醒目。** `src/interface.ts` 的 `figures` 把一句话里的数字单独放大、加粗、换色；像「19 → 26」这样的升级，只突出箭头后面的新值。选牌、合笔谱、行前选卷和翼谱都用它。`grow` 是放大的倍数，`accent` 是颜色。
+- **铺满任何形状的屏幕。** `src/main.ts` 写了 `fit: 'expand'`：960×540 的画面完整显示，长屏手机多出左右两边，平板多出上下两边。新加一页时，背景用 `backdrop` 或 `coverArt` 画到 `game.screen` 的边缘，贴边的按钮放进 `edgeLayer`，它会跟着 `game.safe` 避开刘海。题屏的画在长屏上由 `src/frontispiece.ts` 的 `coverPainting` 接上一张左右翻转的同一幅画。
+- **墨从纸边渗进来。** 首领登场时两侧的墨由 `src/bossPresentation.ts` 的 `beginLinearGradientFill` 画成：一片由浓到无，另一片在边缘留一道浅浅的水痕。改 `alpha` 调整浓淡，改两个倍数（1.5 和 0.8）调整渗进来的深度。
+- **斜边和圆弧不再有锯齿。** 状态栏的笔触底、充能刻度、触屏按键和题屏按钮都先设 `graphics.smoothing = .5`，再画形状。这个数是边缘淡出的宽度，越大越柔。
+
 ## 用到的引擎功能
 
 | API | 用途 | 位置 |
 | --- | --- | --- |
 | `wingPlay3d`（`@egret/wing/runtime`） | 舞台、背景、暂停键、`setup`、`update` | `main.ts:14–51` |
 | `defineModel`（Wing 的建模工具）、`wing.slot3d` | 剑客、墨魇、经验羽、岩石、竹子、芦苇、岸山和古寺建筑，各自是可替换槽位的替身 | `models.ts`、`templeModels.ts`；`world.ts:25–49`、`:195–222`；`templeWorld.ts:110–123` |
-| `InstancedMesh3D` | 按材质每页 256 个实例绘制的敌群（`slotField.ts:93–125`）、地上的墨（`groundInk.ts:79–95`）、手机上重复的景物（`world.ts:275–296`）、笔锋、预兆和翼环（`weaponView.ts:179`、`threatView.ts:194`、`growthView.ts:47`） | 见左 |
+| `InstancedMesh3D` | 按材质每页 256 个实例绘制的敌群（`slotField.ts:93–125`）、地上的墨（`groundInk.ts:79–95`）、手机上重复的景物（`world.ts:275–296`）、笔锋、预兆和翼环（`weaponView.ts:177`、`threatView.ts:194`、`growthView.ts:47`） | 见左 |
 | `frustumIntersectsSphere`、`mat4Compose`、`quatFromEuler` | 墨魇占用实例行之前先做视锥剔除，并组合矩阵 | `slotField.ts:59–64`、`:88–91` |
 | `createGpuParticles3D` | 击杀时的墨花，经验羽和墨晶的闪光 | `inkFlowers.ts:43–48`、`:89–92` |
 | `createTrail3D` | 羽闪和滑翔时刀尖与两侧翼尖的拖尾 | `wingMotionView.ts:59–72` |
-| `renderer.postProcess`（泛光、层级、SSAO、阈值、饱和度）、自发光材质 | 按画质档位开关泛光；终章降低阈值、发光的 7 | `arenaQuality.ts:51–55`；`skyFinale.ts:57–59`、`:70–74` |
+| `renderer.postProcess`（泛光、层级、SSAO、阈值、饱和度）、自发光材质 | 按画质档位开关泛光；终章降低阈值、发光的 7 | `arenaQuality.ts:51–55`；`skyFinale.ts:58–60`、`:71–75` |
 | `game.look`、`worldLook` | 纸白天光与雾；建模工具的调色，含泛光、环境光遮蔽、暗角、饱和度和对比度 | `world.ts:303–305`；`templeWorld.ts:70–74` |
 | `createHeightField3D`、`createTerrain3D` | 湖岸和古寺台地，分块细节层次（手机上为单块、单层），顶点颜色来自 `groundWash`，再铺上手绘宣纸 | `world.ts:74–97`；`templeWorld.ts:77–95`；`terrainPaper.ts` |
 | `createWater3D`、`renderReflection` | 墨湖的波纹和竹影的平面倒映，尺寸和刷新间隔随画质档位调整（手机上每 24 帧一次） | `world.ts:103–119`、`:320–335` |
-| `game.follow`、镜头 | 跟随镜头、向最近首领的偏移、登场镜头，以及终章的抬镜 | `scenes/arena.ts:33–41`、`:229–262`；`skyFinale.ts:15–19`、`:43–46` |
+| `game.follow`、镜头 | 跟随镜头、向最近首领的偏移、登场镜头，以及终章的抬镜 | `scenes/arena.ts:33–41`、`:229–262`；`skyFinale.ts:15–19`、`:44–47` |
 | `game.app.setQuality`、`renderer.resizeToDisplaySize`、阴影 | 按实测帧时切换设备画质档位：像素比、阴影、泛光、水面 | `arenaQuality.ts:17–93`；`combatFeel.ts:59–75` |
 | `game.shake`、`game.hitStop`、`game.timeScale`、`game.flash`、`game.burst` | 命中反馈、慢动作、最后一闪、小团的飞墨与光点 | `combatView.ts:53–57`；`scenes/arena.ts:142`、`:263–281`；`threatView.ts`、`weaponView.ts`、`wingMotionView.ts:120–133` |
-| `createBitmapText`、`browser.createGlyphFont`、`projectToViewport3D` | 飘动的伤害数字 | `damageInk.ts:16–19`、`:49–52` |
-| `browser.textureFromCanvas`、`Bitmap`、`loadTexture3D`、`browser.loadTexture` | 按屏幕像素密度显示的标志、画卷、墨印图集和手绘地面 | `brand.ts:29–31`；`paintingView.ts:13`、`:149–155`；`groundInk.ts:72`；`terrainPaper.ts:9` |
-| `createGeometry3D`、`createUnlitMaterial3D`、`createStandardMaterial3D`、`Mesh3D` | 品牌四边形、山脊、雾、波纹、影子和笔锋 | `skyFinale.ts:51–65`；`paintedHeadlands.ts`；`world.ts:179–186` |
-| `game.sfx`、`game.music` | 来自 `sounds` 的 50 个配方、风声循环、生成配乐及其强度 | `sound.ts`；`wingMotionView.ts:139–143`；`bossPresentation.ts:49–70` |
-| `game.touchStick`、`game.touchButton`、`game.hints`、`game.keys`、`game.pointer` | 触屏操作、教学条、键盘、手柄和鼠标右键 | `arenaHud.ts:251–278`；`scenes/arena.ts:168–183` |
+| `createBitmapText`、`browser.createGlyphFont`、`projectToViewport3D` | 飘动的伤害数字 | `damageInk.ts:18–21`、`:51–54` |
+| `browser.textureFromCanvas`、`Bitmap`、`loadTexture3D`、`browser.loadTexture` | 按屏幕像素密度显示的标志、画卷、墨印图集和手绘地面 | `brand.ts:31–33`；`paintingView.ts:13`、`:149–155`；`groundInk.ts:72`；`terrainPaper.ts:9` |
+| `createGeometry3D`、`createUnlitMaterial3D`、`createStandardMaterial3D`、`Mesh3D` | 品牌四边形、山脊、雾、波纹、影子和笔锋 | `skyFinale.ts:52–66`；`paintedHeadlands.ts`；`world.ts:179–186` |
+| `game.sfx`、`game.music` | 来自 `sounds` 的 50 个配方、风声循环、生成配乐及其强度 | `sound.ts`；`wingMotionView.ts:139–143`；`bossPresentation.ts:53–74` |
+| `game.touchStick`、`game.touchButton`、`game.hints`、`game.keys`、`game.pointer` | 触屏操作、教学条、键盘、手柄和鼠标右键 | `arenaHud.ts:263–292`；`scenes/arena.ts:168–183` |
 | `wing.scenes`、`wing.progress`、`wing.pause`、`wing.ui`、`game.show` | 七个画面；带版本号的存档；暂停菜单的保存项；主题、按钮和提示；由游戏排版的 Wing 卡片 | `scenes/`；`session.ts:13–34`；`scenes/arena.ts:67–72`；`main.ts:19`；`shellLayout.ts` |
 | `wing.table`、`wing.tune`、`wing.text`、`wing.language`、`wing.asset` | 数据表、滑杆、两种语言、可替换的图片 | `data.ts`；`combatView.ts:20`；各处 |
 | `wing.act`、`wing.tag` | 剑客和替换模型的动作；带标签的剑客 | `combatView.ts:65–84`；`slotField.ts:73`、`:158`；`scenes/arena.ts:29`、`:141` |

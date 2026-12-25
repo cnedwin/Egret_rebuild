@@ -1,8 +1,11 @@
-import type { PlayGame, Sprite, ViewDescription, ViewPart } from '@egret/2d';
+import type { PlayGame, PlayView, ViewDescription, ViewPart } from '@egret/2d';
+import { softenBehind } from './depth.ts';
 
 export const lanternTheme = {
   palette: {
-    primary: 0xffc557, onPrimary: 0x481f11, secondary: 0x134854, onSecondary: 0xffefc7,
+    // One step below full red. An installed game takes a see-through fill of full red over full red for a solid one,
+    // so the breathing edge of a button would flash.
+    primary: 0xfec557, onPrimary: 0x481f11, secondary: 0x134854, onSecondary: 0xffefc7,
     danger: 0x993d2e, onDanger: 0xffefda, surface: 0x061d29, onSurface: 0xffefc7, muted: 0xf1c780
   },
   font: { display: 34, title: 26, body: 19, caption: 16 },
@@ -10,13 +13,26 @@ export const lanternTheme = {
   height: { primary: 64, secondary: 56, text: 56 }
 };
 
+/** English names and headings are set in a serif. Amounts and Chinese keep the game's own face, whose figures line up. */
+export const lettering=(words:string, language:string)=>
+  language==='en' && words && !/\d/.test(words) ? {fontFamily:'Georgia, serif'} : {};
+
+/** The corners of a menu. The engine frames the chosen button in a rectangle, and rounder ones would show outside it. */
+const corner=8;
+
 // Wing supplies the menu contents, bindings and focus. Its older templates
 // specify fixed row heights, so apply the game's phone layout as the view opens.
 export function fitMenuViews(game: PlayGame) {
   const show=game.show;
   const confirm=game.confirm;
   let dismissQuestion: (()=>void) | undefined;
-  game.show=(view,options)=>show(menuLayout(view),options);
+  // The scene behind a menu goes out of focus. It comes back with the first step the game takes without one.
+  const over=(opened:PlayView)=>{menu=opened; softenBehind('menu',true);};
+  game.show=(view,options)=>{
+    const opened=show(menuLayout(view),options);
+    if(view.modal) over(opened);
+    return opened;
+  };
   game.confirm=(message,options)=>{
     if(!options?.yes || !options.no) return confirm(message,options);
     if(dismissQuestion) return Promise.resolve(false);
@@ -29,11 +45,10 @@ export function fitMenuViews(game: PlayGame) {
         resolve(leave);
       };
       const question=show({label:message,modal:true,area:'safe',uiScale:false,
-        skin:{text:palette.onSurface,panel:palette.surface,size:font.body,radius:lanternTheme.radius},
-        root:{type:'panel',card:true,anchor:'center',width:400,height:438,padding:24,layout:'column',gap:14,
+        skin:{text:palette.onSurface,panel:palette.surface,accent:palette.primary,size:font.body,radius:corner},
+        root:{type:'panel',card:true,anchor:'center',width:400,height:310,padding:24,layout:'column',gap:14,
           children:[
             {type:'text',name:'question',text:message,height:114,size:font.body,align:'center'},
-            {type:'space',height:'fill'},
             {type:'button',name:'leave',text:options.yes,x:47,width:258,height:height.secondary,
               color:palette.danger,textColor:palette.onDanger},
             {type:'button',name:'stay',text:options.no,height:height.primary,
@@ -44,6 +59,7 @@ export function fitMenuViews(game: PlayGame) {
         }});
       dismissQuestion=()=>finish(false);
       questionOpen=true;
+      over(question);
     });
   };
   game.scope.use({dispose:()=>{dismissQuestion?.(); game.show=show; game.confirm=confirm;}});
@@ -51,6 +67,10 @@ export function fitMenuViews(game: PlayGame) {
 
 let questionOpen=false;
 export const confirmingJourney=()=>questionOpen;
+
+let menu:{readonly visible:boolean} | undefined;
+/** Whether one of Wing's menus, or a question of the game, stands over the scene. */
+export const menuOpen=()=>!!menu?.visible;
 
 function menuLayout(view: ViewDescription): ViewDescription {
   const veil=view.root;
@@ -60,7 +80,7 @@ function menuLayout(view: ViewDescription): ViewDescription {
   const parts=card.children ?? [];
   const action=parts.find(p=>p.type==='button' && (p.name==='resume' || p.name==='close'));
   if(!action || action.type!=='button') return view;
-  const {palette,font,height,radius}=lanternTheme;
+  const {palette,font,height}=lanternTheme;
   const children:ViewPart[]=parts.filter(p=>p!==action && p.type!=='space').map(p=>{
     if(p.type==='panel' && p.layout==='row') return {...p,height:height.secondary,
       children:p.children?.map(c=>c.type==='button'?{...c,width:height.secondary}:c)};
@@ -73,7 +93,7 @@ function menuLayout(view: ViewDescription): ViewDescription {
   const contentHeight=children.reduce((sum,p)=>sum+(typeof p.height==='number'?p.height:0),0);
   return {...view,area:'safe',uiScale:false,
     skin:{...view.skin,panel:palette.surface,text:palette.onSurface,accent:palette.primary,
-      button:palette.secondary,buttonText:palette.onSecondary,radius,size:font.body},
-    root:{...veil,children:[{...card,width:412,height:Math.max(460,contentHeight+children.length*10+40),
-      children}]}};
+      button:palette.secondary,buttonText:palette.onSecondary,radius:corner,size:font.body},
+    // As high as what it holds, with some air over the main button.
+    root:{...veil,children:[{...card,width:412,height:contentHeight+children.length*10+56,children}]}};
 }

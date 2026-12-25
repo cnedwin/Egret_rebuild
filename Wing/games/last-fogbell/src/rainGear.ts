@@ -3,10 +3,11 @@ import { defineModel } from './kit/model3d.ts';
 import { bundle } from './models.ts';
 import type { SalvagePose } from './sim/presentation.ts';
 import { ease, joint, piping, shell, unit } from './quayForm.ts';
+import { buckleStraps, putOnHood, scarfTails, soften, waxed, windScarf } from './softGear.ts';
 
 // 潮线以下的布料偏黑褐，迎雨面偏橘红。帽沿、卷口包、摆动的黄领从上方也各占一块。
 const rubber=0x11202c, seam=0x54272a, leather=0x713b29, storm=0x263c50;
-const red=0xb63418, oil=0xf35817, fold=0xff8525, gold=0xffb635, salt=0xffe3a3;
+const red=0xb63418, oil=0xf35817, fold=0xff8525, salt=0xffe3a3;
 const blue=0x164368, enamel=0x28759a, brass=0xe9a54a, darkBrass=0x976031;
 const both=[-1,1];
 const beltY=.81;
@@ -29,28 +30,15 @@ const slicker=defineModel('foldlamp-storm-coat',m=>{
   shell(m,'cape shadow',seam,[[1.05,.471,.312],[1.127,.489,.318],[1.352,.248,.221]],14,slope);
   shell(m,'shoulder cape',oil,[[1.08,.49,.321],[1.165,.469,.317],[1.313,.337,.239],[1.368,.24,.203]],14,slope);
   shell(m,'washed seam',fold,[[1.083,.494,.325],[1.116,.493,.325],[1.132,.474,.313]],14,slope);
-  for(const s of both){
-    // 背架的两条带子越过肩头，落到胸前的黄铜插扣。
-    piping(m,'pack yoke',[[s*.193,.86,.208],[s*.25,1.146,.255],[s*.292,1.303,.101],
-      [s*.271,1.325,-.095],[s*.202,1.212,-.314]],.049,storm,6);
-    m.box(.103,.078,.064,brass,{bevel:.014}).turn(-13,s*21,0).at(s*.228,1.032,.254).name('tensioner');
-  }
+  // 背架的两条带子在 softGear.ts，越过肩头后落到胸前的黄铜插扣。
+  for(const s of both)m.box(.132,.078,.05,brass,{bevel:.014}).turn(-6,s*14,0).at(s*.24,1.03,.343).name('tensioner');
   m.hull([[-.468,1.115,.08],[-.39,1.235,.109],[-.298,1.284,.045],
     [-.32,1.266,-.171],[-.454,1.133,-.106],[-.395,1.175,-.008]],salt).name('salted shoulder');
-  shell(m,'wool collar',gold,[[1.241,.273,.258,.045],[1.315,.38,.321],
-    [1.392,.34,.294,.007],[1.448,.285,.242,.01]],12,(_,x,z)=>-.04*x+.035*z);
   m.all().move(0,-beltY,0);
 },{shade:.2});
 
 const hood=defineModel('foldlamp-sou-wester',m=>{
-  // 檐口前探，蓝玻璃陷在橡胶眼罩中，后脑有一条顺水的压胶接缝。
-  shell(m,'oil hood',oil,[[-.105,.228,.231,-.022],[-.03,.326,.298,-.034],
-    [.14,.349,.347,-.021],[.313,.322,.354,.014],[.443,.239,.28,.016],
-    [.508,.124,.153,.023],[.524,.049,.07,.028]],16);
-  shell(m,'nape fold',red,[[-.056,.324,.312,-.044],[.011,.351,.315,-.046],
-    [.073,.34,.289,-.06]],12,(_,x,z)=>.053*z-.024*x);
-  piping(m,'taped crown',[[0,.024,-.353],[0,.165,-.361],[0,.316,-.33],
-    [0,.448,-.247],[0,.518,-.107],[0,.53,.071],[0,.46,.264],[0,.36,.357]],.021,fold);
+  // 帽身、帽檐和披水在 softGear.ts。这里是陷在帽口里的橡胶眼罩、蓝玻璃和呼吸阀。
   shell(m,'mask',rubber,[[-.014,.125,.083,.209],[.076,.23,.134,.191],[.219,.267,.147,.213],
     [.31,.231,.114,.241],[.358,.135,.07,.239]],12);
   for(const s of both){
@@ -63,9 +51,6 @@ const hood=defineModel('foldlamp-sou-wester',m=>{
   }
   m.prism(.084,.105,storm,10).turn(104,0,0).at(0,.065,.351).name('breather');
   for(let i=-1;i<=1;i++) m.box(.104,.012,.024,brass).turn(14,0,0).at(0,.053+i*.03,.405+i*.007).name('valve');
-  const brim=(i:number,x:number,z:number)=>-.061*x*x+.041*z;
-  shell(m,'visor shadow',seam,[[.309,.315,.267,.147],[.35,.342,.279,.144]],16,brim);
-  shell(m,'peaked brim',fold,[[.337,.353,.294,.147],[.379,.323,.28,.137],[.426,.236,.191,.118]],16,brim);
   piping(m,'flex hose',[[-.091,.046,.336],[-.216,.017,.313],[-.306,.02,.166],
     [-.334,.055,.02],[-.32,.092,-.085]],.044,storm,7);
 },{shade:.22});
@@ -98,14 +83,6 @@ const pack=defineModel('foldlamp-drawer-frame',m=>{
   m.box(.135,.057,.225,leather).at(.351,-.099,-.061).name('rope keeper');
 },{shade:.29});
 
-const scarf=defineModel('foldlamp-knot',m=>{
-  shell(m,'wind fold',gold,[[-.388,.026,.026,-.316,-.171],[-.286,.113,.032,-.28,-.152],
-    [-.16,.106,.053,-.178,-.121],[-.036,.114,.068,-.069,-.056],[.035,.077,.065]],8,
-    (_,x)=>.039*x);
-  shell(m,'second fold',0xd97720,[[-.286,.025,.012,-.327,-.056],[-.209,.08,.031,-.271,-.046],
-    [-.084,.083,.06,-.158,-.046],[.023,.061,.038]],8);
-});
-
 const sleeve=defineModel('foldlamp-free-arm',m=>{
   shell(m,'bent sleeve',oil,[[-.555,.093,.086,.151,-.109],[-.455,.119,.104,.106,-.125],
     [-.308,.125,.129,.014,-.13],[-.24,.131,.128,-.029,-.102],[-.08,.147,.133,0,-.049],[.06,.089,.084]]);
@@ -115,9 +92,9 @@ const sleeve=defineModel('foldlamp-free-arm',m=>{
 });
 
 const lightArm=defineModel('foldlamp-hand-lamp',m=>{
-  m.limb([0,0,0],[.138,-.287,.039],.143,oil,{sides:8,end:.118}).name('rain sleeve');
-  m.ball(.134,red).at(.125,-.268,.051).name('elbow');
-  m.limb([.14,-.28,.057],[.067,-.198,.306],.128,fold,{sides:8,end:.089}).name('gauntlet');
+  m.limb([0,0,0],[.138,-.287,.039],.143,oil,{sides:14,end:.118}).name('rain sleeve');
+  m.ball(.146,red,2).at(.13,-.272,.046).name('elbow');
+  m.limb([.14,-.28,.057],[.067,-.198,.306],.122,fold,{sides:14,end:.089}).name('gauntlet');
   m.limb([.085,-.222,.204],[.067,-.195,.308],.111,rubber,{sides:8}).name('storm cuff');
   m.ball(.113,storm).at(.067,-.196,.326).name('clasp');
   // 折叠灯架从手背抬起，灯口向前，两个折角在帽沿外形成一小段负形。
@@ -197,11 +174,14 @@ function packCargo(casework:Object3D,free:Object3D){
 
 export function makeFoldlamp(){
   const node=new Object3D(),pivot=joint(node,null,0,.87),base=joint(pivot,null,0,-.87);
-  const trunk=joint(base,slicker),head=joint(trunk,hood,0,1.324-beltY,.048);
-  const casework=joint(trunk,pack),knot=joint(trunk,scarf,-.265,1.32-beltY,-.158);
-  const free=joint(trunk,sleeve,-.312,1.179-beltY,.015);
-  const lamp=joint(trunk,lightArm,.306,1.164-beltY,.012);
+  const trunk=waxed(joint(base,slicker)),head=joint(trunk,hood,0,1.324-beltY,.048);
+  const casework=joint(trunk,pack),knot=joint(trunk,null,-.292,1.31-beltY,-.15);
+  const free=waxed(joint(trunk,sleeve,-.312,1.179-beltY,.015));
+  const lamp=waxed(joint(trunk,lightArm,.306,1.164-beltY,.012));
   const left=strideLeg(base,-1),right=strideLeg(base,1);
+  soften(node);
+  putOnHood(head);buckleStraps(trunk);windScarf(trunk);
+  const flow=scarfTails(knot);
   const carry=packCargo(casework,free);
   const contact=[0,0,0],point=[0,0,0],elbowAxis=[1,0,0];
   let phase=0,walk=0,lag=0,previous=0,lean=0,lastX=0,lastZ=0;
@@ -271,7 +251,8 @@ export function makeFoldlamp(){
       -.322-.025*lean-.055*impact);
     casework.setRotation(-.087-.09*lean+.068*gait*wave+.16*impact,-.27*lag,
       .062*gait*Math.cos(phase-.42)+.19*impact);
-    knot.setRotation(.18+.57*gait+.112*breath+.178*gait*wave,-lag,.13*step*gait);
+    // At rest the ends hang and stir. A run, the cable or a turn lifts them off the back.
+    flow(p.time,.3+.95*gait+.8*brace+.35*p.lift+.05*breath,-lag,motion*(.055+.12*gait+.1*brace));
     const swing=-.07+.64*gait*wave-.38*brace-.65*tuck;
     if(work || lifting){
       // Aim the sleeved arm in shoulder space. Leave the legs on their real

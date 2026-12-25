@@ -6,6 +6,7 @@ import * as ink from './portrait-ink.ts';
 import { gateTool, lampCage } from './gate-tools.ts';
 import { masonParts, boatParts } from './gate-ink.ts';
 import type { Gallery } from './board-view.ts';
+import { drawnStand, duelPlaces, type DuelPlaces } from './stand.ts';
 
 type Side = 'player' | 'foe';
 type Draw = (ink: Graphics) => void;
@@ -197,13 +198,22 @@ export function makeActors(game: PlayGame, w: WingContext, art: Gallery, playerS
   anchors:{heroX:number;heroY:number;foeX:number;foeY:number}, layer:Sprite) {
   const atlas = art.source('actor-joints');
   const common = { layer, y: 145, width: 150, height: 136, role: 'actor', fallbackDraw: () => {} };
-  const playerOptions = { ...common, x:anchors.heroX-34, y:anchors.heroY-108, label:w.text('player') };
+  const drawn = duelPlaces(drawnStand);
+  const playerOptions = { ...common, x:drawn.hero.x, y:drawn.hero.y, label:w.text('player') };
   const playerActor = w.slot2d('actor-' + playerSlot.slice('actor-'.length), playerOptions);
   const player = mountRig(game, playerActor, playerSlot, true, w, atlas);
-  const foeOptions = { ...common, x:anchors.foeX+35, y:anchors.foeY-98, label:foeName };
+  const foeOptions = { ...common, x:drawn.foe.x, y:drawn.foe.y, label:foeName };
   const foeSlotActor = w.slot2d('actor-' + foeSlot.slice('actor-'.length), foeOptions);
   const foe = mountRig(game, foeSlotActor, foeSlot, false, w, atlas);
-  for (const actor of [playerActor,foeSlotActor]) actor.scaleX=actor.scaleY=.67;
+  // The stage table moves a portrait from where the duel was drawn for it: x 88 and 355 on the ground at 197 and 186.
+  const place = ({hero,foe:rival}:DuelPlaces) => {
+    for(const [actor,at,dx,dy] of [[playerActor,hero,anchors.heroX-88,anchors.heroY-197],
+      [foeSlotActor,rival,anchors.foeX-355,anchors.foeY-186]] as const) {
+      actor.scaleX=actor.scaleY=at.size;
+      actor.x=at.x+dx; actor.y=at.y+dy;
+    }
+  };
+  place(drawn);
   const rigs = { player, foe };
   let aiming=false;
   function step(dt: number): void {
@@ -213,13 +223,15 @@ export function makeActors(game: PlayGame, w: WingContext, art: Gallery, playerS
   step(0);
   return {
     step,
+    place,
     aim(active:boolean){aiming=active;},
-    wick(){
+    /** The keeper's flame, in the coordinates of the layer that draws the cast. */
+    wick(layer:Sprite){
       // Only the visible jointed print owns this flame. Replacement portraits
       // keep their original screen anchor even while the hidden rig moves.
       if(!player.lamp || !player.root.parent?.visible)return;
       const p=player.lamp.localToGlobal(0,21);
-      return game.ui.globalToLocal(p.x,p.y);
+      return layer.globalToLocal(p.x,p.y);
     },
     act(side: Side, move: string): void {
       const rig = rigs[side];

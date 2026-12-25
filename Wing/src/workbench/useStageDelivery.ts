@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import { SlotInbox } from './slot-inbox';
-import { observeTemplateWrites, workbenchId } from './request';
+import { observeWaits, workbenchId } from './request';
 
 type Options = {
   project: string;
   origin: string;
   revision: number;
   view: string;
-  template: boolean;
+  /** Every save may let the preview rest: a template's first ones make a copy, and the shader panel waits for its own. */
+  writes: boolean;
   socket: RefObject<WebSocket | null>;
   iframe: RefObject<HTMLIFrameElement | null>;
   enabled: boolean;
@@ -20,7 +21,7 @@ export function useStageDelivery({
   origin,
   revision,
   view,
-  template,
+  writes,
   socket,
   iframe,
   enabled,
@@ -28,6 +29,8 @@ export function useStageDelivery({
 }: Options) {
   const reportRef = useRef(report);
   reportRef.current = report;
+  const everyWrite = useRef(writes);
+  everyWrite.current = writes;
   const active = useMemo(() => {
     const stage = workbenchId();
     function subscribe() {
@@ -46,14 +49,14 @@ export function useStageDelivery({
   }, [project, origin, revision, view, enabled, socket, iframe]);
 
   useEffect(() => {
-    if (!enabled || !template || !view || !project || !origin) return;
-    return observeTemplateWrites(project, view, writing => {
+    if (!enabled || !view || !project || !origin) return;
+    const tell = (waiting: boolean) =>
       iframe.current?.contentWindow?.postMessage(
-        { target: 'egret-wing-stage', type: 'template-write', stage: active.stage, active: writing },
+        { target: 'egret-wing-stage', type: 'template-write', stage: active.stage, active: waiting },
         origin
       );
-    });
-  }, [active, enabled, template, view, project, origin, iframe]);
+    return observeWaits(project, view, () => everyWrite.current, tell);
+  }, [active, enabled, view, project, origin, iframe]);
 
   // The socket lives longer than one iframe. Route callbacks only to the live destination.
   const live = useRef(active);

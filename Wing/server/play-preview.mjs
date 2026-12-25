@@ -23,6 +23,7 @@ import { previewReader } from './preview-identity.mjs';
 import { gameTextureBytes } from './studio-texture.mjs';
 import { slotLevels } from './slot-lod.mjs';
 import { motionforgePreviewPage } from './spine-character.mjs';
+import { checkShaderDraft } from './shader-check.mjs';
 import { runtimeImports, transpileModuleForLiveStage, transpileModuleTextForLiveStage } from './ts-modular.mjs';
 
 // Historical code may read local runtime and asset files, but cannot start workers, embed other pages or pay.
@@ -41,6 +42,7 @@ const historyPolicy = [
 const stageFiles = new Set([
   'stage.html',
   'runtime/editor-preview-3d.mjs',
+  'runtime/wing-shaders.mjs',
   'runtime/wing-sdk.mjs',
   'runtime/spine-player.mjs',
   'runtime/bones-player.mjs',
@@ -841,6 +843,16 @@ export function stagePageFor(html, version) {
   return html.replace(/<head>/i, match => match + '\n  ' + head);
 }
 
+async function readShaderDraft(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    if ((size += chunk.length) > 1024 * 1024) throw new RangeError('The shader is too large');
+    chunks.push(chunk);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+}
+
 export async function startPreview({
   hosts,
   originFile,
@@ -870,6 +882,19 @@ export async function startPreview({
       if (!acceptsAuthority(req, [req.socket.localAddress])) {
         res.writeHead(403).end();
         return;
+      }
+      // The stage has a page of its own beside the workbench: it asks here what a shader it swaps in says. Nothing is
+      // written, and a frozen version has no editor.
+      const checked = req.method === 'POST' && /^\/games-live\/([^/]+)\/shader-check$/.exec(req.url);
+      if (checked && !fixedRevision && validSegment(checked[1]) && resolveProject(checked[1])) {
+        if (new URL(req.headers.origin ?? 'http://none').host !== req.headers.host) return res.writeHead(403).end();
+        try {
+          const body = await readShaderDraft(req);
+          const files = resolveEdit(checked[1])?.files ?? null;
+          return sendJson(res, 200, await checkShaderDraft(resolveProject(checked[1]), body, { files }));
+        } catch (error) {
+          return sendJson(res, error.status ?? 400, { code: error.code, message: error.message });
+        }
       }
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         res.writeHead(405, { Allow: 'GET, HEAD' }).end();

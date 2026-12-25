@@ -2,6 +2,9 @@ import type { AudioSound, BrowserAudio, MusicOptions, PlayGame } from '@egret/2d
 import { createBrowserAudio } from '@egret/engine/web/audio';
 import type { WingContext } from '@egret/wing/runtime';
 import { rows } from './content.ts';
+import { board, edgeOf, page } from './scenes/chrome.ts';
+import { paperUi } from './scenes/paper-ui.ts';
+import { safeEdges } from './scenes/screen-fit.ts';
 
 interface Song { id: string; slot: string; play: MusicOptions; intensity: number }
 interface Cue { id: string; recipe: Parameters<PlayGame['sfx']['define']>[1] }
@@ -48,16 +51,17 @@ export function callLine(wing: WingContext, slot: string) {
     }).catch(() => { if (generation===pit.line && wing.settings.values.voice) wing.say('call-' + id.slice(5)); });
   });
 }
-/** The caption hangs from the top rail, below the stage HUD and clear of the touch controls. */
-export function entranceCaption(game: PlayGame, words: string) {
-  const panel = game.sprite(undefined, game.ui);
-  const glyphUnits = [...words].reduce((sum,c) => sum + (/[^\x00-\x7f]/.test(c) && c !== '’' ? 1 : .55),0);
-  const width = Math.min(game.safe.width-24,Math.ceil(21*glyphUnits)+28);
-  panel.graphics.beginFill(0x39272b,.94).drawRoundRect(-width/2,-17,width,34,6,6).endFill();
-  panel.x=game.safe.x+game.safe.width/2;
-  panel.y=Math.max(0,game.safe.y)+117;
-  game.text(words,{x:0,y:0,align:'center',baseline:'middle',size:21,color:0xffeed7,layer:panel});
-  game.after(2.15,()=>game.remove(panel));
+/** The caption hangs from the top rail, below the stage HUD and clear of the touch controls. Its board is as wide as the
+ * words need, and a long line breaks. */
+export function entranceCaption(game: PlayGame, wing: WingContext, words: string) {
+  const ui = paperUi(game, wing), { left, right, top } = safeEdges(game), width = right - left;
+  const row = ui.box({ in: page(game), x: left, y: top + 104, width, layout: 'row', justify: 'center' });
+  const panel = ui.box({ in: row, layout: 'row', padding: [8, 20, 7, 20] });
+  const back = game.sprite(undefined, panel);
+  ui.label({ in: panel, maxWidth: Math.min(700, width - 60), text: words, size: 21, color: 0xffeed7, align: 'center',
+    wordWrap: true, ...edgeOf(0xffeed7, 21) });
+  board(back.graphics, 0, 0, panel.width, panel.height, 14);
+  game.after(2.15,()=>game.remove(row));
   return panel;
 }
 

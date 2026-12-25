@@ -3,8 +3,8 @@ export type Point={x:number;y:number};
 export interface BoardLayout { x:number; y:number; pitch:number }
 export const battleLayout={x:17,y:247,pitch:52};
 export const wellX=(element:number)=>33+44*element;
-export function energyWell(element:number,foe:boolean) {
-  return foe ? {x:148+38*element,y:125} : {x:wellX(element),y:151};
+export function energyWell(element:number,foe:boolean,foeY=125) {
+  return foe ? {x:148+38*element,y:foeY} : {x:wellX(element),y:151};
 }
 export function cellPoint(i:number,{x,y,pitch}:BoardLayout=battleLayout) {
   return {x:x+(i%8+.5)*pitch,y:y+(Math.floor(i/8)+.5)*pitch};
@@ -56,7 +56,7 @@ export function flight(age:number,j:number) {
 export function burstPlan(cells:readonly number[],board:readonly number[],seeds:readonly number[]=[],
   gains?:ReadonlyMap<number,number>) {
   const all=[...new Set(cells)].sort((a,b)=>a-b);
-  const remaining=new Set(all),hits:number[]=[],lines:[number,number][]=[];
+  const remaining=new Set(all),hits:number[]=[],matches:number[][]=[],lines:[number,number][]=[];
   function visit(a:number){
     if(remaining.delete(a))hits.push(a);
   }
@@ -72,6 +72,7 @@ export function burstPlan(cells:readonly number[],board:readonly number[],seeds:
         visit(b);
       }
     }
+    matches.push(hits.slice(start));
   }
   // Preserve one arrival per credited colour even for an edited full-board clear.
   const counts=new Map<number,number>(),flying:number[]=[],extra:number[]=[];
@@ -83,5 +84,5 @@ export function burstPlan(cells:readonly number[],board:readonly number[],seeds:
   }
   flying.push(...extra.slice(0,Math.max(0,10-flying.length)));
   const chosen=new Set(flying);
-  return {hits,lines,flying:hits.filter(a=>chosen.has(a))};
+  return {hits,matches,lines,flying:hits.filter(a=>chosen.has(a))};
 }

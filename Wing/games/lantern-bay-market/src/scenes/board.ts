@@ -1,7 +1,7 @@
 import { deliveryCells, focusedTicket } from '../rules/orders.ts';
 import { paintBay } from './bay-glaze.ts';
 import { feel } from '../content.ts';
-import type { PlayGame, Sprite } from '@egret/2d';
+import type { DisplayObject, PlayGame, Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import type { MarketData, BoardLayout } from '../data.ts';
 import type { GameState } from '../state.ts';
@@ -9,7 +9,10 @@ import type { PrepPlan } from '../rules/prep.ts';
 import { buildPrepNote } from './prep-note.ts';
 import { canMergeAt, prepLanding } from '../rules/board.ts';
 import type { Action } from '../rules.ts';
-import { art, namedButtonArea, label, star } from './widgets.ts';
+import { room } from './room.ts';
+import { give, shaders, shine as runLight, wear } from './shader-shelf.ts';
+import { stamp, stampLayer, type Place } from './stamps.ts';
+import { art, broad, namedButtonArea, label, star } from './widgets.ts';
 
 export function cellCenter(i:number,b:BoardLayout) {
   return {x:b.x+(i%b.columns+.5)*b.cellWidth,y:b.y+(Math.floor(i/b.columns)+.5)*b.cellHeight};
@@ -27,62 +30,54 @@ type BoardInput = {
   info(i:number):void;
 };
 
-export function buildBoard(game:PlayGame,wing:WingContext,layer:Sprite,state:GameState,data:MarketData,input:BoardInput) {
-  const b=data.board;
+/** The board itself, without a dish on it: its walnut rim, the porcelain wells and the bay glazed over them. */
+export function paintBoard(game:PlayGame,wing:WingContext,layer:Sprite,b:BoardLayout,delivered:number) {
   const width=b.columns*b.cellWidth,height=b.rows*b.cellHeight;
   const {x,y}=b;
   const frame=game.sprite(g=>{
     g.beginFill(0x482b30).drawRoundRect(x-12,y-6,width+24,height+13,18).endFill();
-    g.lineStyle(1,0xc27c44).beginFill(0x795039).drawRoundRect(x-7,y-3,width+14,height+7,13).endFill();
+    // The painted rim lies over the rest.
+    broad(g).lineStyle(1,0xc27c44).beginFill(0x795039).drawRoundRect(x-7,y-3,width+14,height+7,13).endFill();
     g.lineStyle(1,0xf5c282,.85).drawRoundRect(x-4,y-1,width+8,height+3,9);
   },layer);
-  wing.tag(frame,{id:'prep-board',role:'board',label:wing.text('counter.board')});
   const surface=game.sprite(undefined,layer);
   surface.clipRect={x:x-8,y:y-4,width:width+16,height:height+10};
   art(wing,surface,'prep-board',x+width/2,y+height/2,width+18,height+12);
   // Keep a narrow warm grout line between wells. The carved walnut remains
   // visible around the rim without interrupting the underglaze at each tile.
   game.sprite(g=>g.beginFill(0xc48c58,.91).drawRoundRect(x+1,y+1,width-2,height-2,10).endFill(),layer);
-  // Paint the inlaid porcelain wells once. The interactive grid and every
-  // drop destination continue to use the editable board dimensions.
-  game.sprite(g=>{
-    for(let row=0;row<b.rows;row++)for(let col=0;col<b.columns;col++){
-      const j=row*b.columns+col,p=cellCenter(j,b),w=b.cellWidth-2,h=b.cellHeight-2;
-      const left=p.x-w/2,top=p.y-h/2;
-      g.beginFill(0x623626,.27).drawRoundRect(left-1,top,w+2,h+1,8).endFill();
-      g.beginFill(0xc48b53,.69).drawRoundRect(left,top,w,h,8).endFill();
-      g.beginFill((row+col)%2?0xffe9c3:0xfff1cf,.89).drawRoundRect(left,top,w,h-1,8).endFill();
-      g.lineStyle(1,0xfff3c8,.81).moveTo(left+7,top+2).lineTo(left+w-7,top+2).endFill();
-      g.lineStyle();
-      if((col+row*3)%5===0) {
-        for(const [dx,dy] of [[4,0],[-4,0],[0,4],[0,-4]]) {
-          g.beginFill(0xa45521,.08).drawCircle(p.x+dx,p.y-1+dy,2.5).endFill();
-        }
-      }
-    }
-  },layer);
-  const updateGlaze=paintBay(game,layer,b,state.deliveredOrders);
+  // Lay the inlaid porcelain wells once, all as one mesh. The interactive grid and
+  // every drop destination continue to use the editable board dimensions.
+  const wells:Place[]=[];
+  for(let row=0;row<b.rows;row++)for(let col=0;col<b.columns;col++){
+    const {x:at,y:foot}=cellCenter(row*b.columns+col,b);
+    wells.push({stamp:(row+col)%2?'warm':'pale',x:at,y:foot});
+    if((col+row*3)%5===0)wells.push({stamp:'flower',x:at,y:foot-1});
+  }
+  stampLayer(game,layer).put(wells);
+  return {frame,glaze:paintBay(game,layer,b,delivered)};
+}
+
+export function buildBoard(game:PlayGame,wing:WingContext,layer:Sprite,state:GameState,data:MarketData,input:BoardInput) {
+  const b=data.board;
+  const width=b.columns*b.cellWidth,height=b.rows*b.cellHeight;
+  const {x,y}=b;
+  const {frame,glaze:updateGlaze}=paintBoard(game,wing,layer,b,state.deliveredOrders);
+  wing.tag(frame,{id:'prep-board',role:'board',label:wing.text('counter.board')});
   const noteLayer=game.sprite(undefined,layer);
   let prepNote:ReturnType<typeof buildPrepNote>|undefined;
-  const saucers=game.sprite(undefined,layer);
+  const saucers=stampLayer(game,layer);
   const contents=game.sprite(undefined,layer);
-  const seals=game.sprite(undefined,layer);
-  seals.touchEnabled=saucers.touchEnabled=false;
+  const seals=stampLayer(game,layer);
   let paid=state.deliveredOrders, stock=state.prepEnergySpent, serving=0;
   // A scalloped celadon saucer connects the order strip to just the dishes
   // it will take. Matching duplicates on the board remain unmarked.
+  let ordered=false;
   function plateOrder(picked:number[]|null) {
-    const g=saucers.graphics.clear(),stamp=seals.graphics.clear();
-    if(!picked)return;
-    for(const i of picked){
-      const {x,y}=cellCenter(i,b);
-      g.beginFill(0x77351e,.31).drawEllipse(x-25,y-17,50,40).endFill();
-      g.beginFill(0x145956).drawEllipse(x-26,y-22,52,43).endFill();
-      g.lineStyle(1.6,0xffd18c).drawEllipse(x-24,y-20,48,39).lineStyle();
-      g.beginFill(0xfff5ce).drawEllipse(x-21,y-17,42,34).endFill();
-      stamp.beginFill(0xb93819).drawRoundRect(x-26,y-22,15,15,5).endFill();
-      stamp.lineStyle(2.1,0xfff8d8).moveTo(x-23,y-15).lineTo(x-20,y-12).lineTo(x-15,y-18).lineStyle();
-    }
+    const at=(picked??[]).map(i=>cellCenter(i,b));
+    ordered=at.length>0;
+    saucers.put(at.map(p=>({stamp:'saucer',...p})));
+    seals.put(at.map(p=>({stamp:'seal',...p})));
   }
   const hints=game.sprite(undefined,layer);
   const matches=game.sprite(undefined,hints);
@@ -104,9 +99,11 @@ export function buildBoard(game:PlayGame,wing:WingContext,layer:Sprite,state:Gam
     g.lineStyle().beginFill(0x083e41).moveTo(-5,12).lineTo(0,18).lineTo(5,12).lineTo(-5,12).endFill();
   },prompt);
   const promptLabel=label(game,prompt,instruction,0,0,wing.language==='zh'?15:14,0xffedc1,{align:'center',bold:true});
-  const faces:({id:string;root:Sprite}|null)[]=Array(b.rows*b.columns).fill(null);
+  const faces:({id:string;root:Sprite;dish?:DisplayObject}|null)[]=Array(b.rows*b.columns).fill(null);
   // Keep retired dish faces in this scene. A fast second merge may arrive while its slot is mounting.
   const spareFaces=new Map<string,Sprite[]>();
+  // The picture of the dish in a face, without its shadow and its number: what a merge lights from behind.
+  const served=new WeakMap<Sprite,DisplayObject>();
   const ghosts=new Map<string,Sprite>();
   const controls=game.sprite(undefined,layer);
   const cells:ReturnType<typeof namedButtonArea>[]=[];
@@ -127,24 +124,26 @@ export function buildBoard(game:PlayGame,wing:WingContext,layer:Sprite,state:Gam
       hold:()=>{if(!layer.isDisposed&&layer.parent&&state.board[i])input.info(i);},
       drag:e=>{
         if(layer.isDisposed||!layer.parent||hit.isDisposed||game.scope.signal.aborted)return;
+        // The finger is told in the window's place, and the counter may have moved down in it.
+        const at={x:e.x,y:e.y-room.drop};
         if (e.phase==='start') {
           const id=state.board[i];
           if(!id||drag)return;
-          const ghost=ghosts.get(id)??art(wing,layer,data.items[id].slot,e.x,e.y,51,48);
+          const ghost=ghosts.get(id)??art(wing,layer,data.items[id].slot,at.x,at.y,58,54);
           ghosts.set(id,ghost);
           ghost.visible=true;
           drag={from:i,item:id,ghost};
           if(faces[i])faces[i].root.alpha=.28;
         }
         if(!drag||drag.from!==i)return;
-        drag.ghost.x=e.x;drag.ghost.y=e.y;
-        hover=cellAt(e.x,e.y,b);
+        drag.ghost.x=at.x;drag.ghost.y=at.y;
+        hover=cellAt(at.x,at.y,b);
         if(e.phase==='cancel'){returnGhost();return;}
         if(e.phase==='end') {
           const item=drag.item,target=hover;
-          const stall=e.y>=74&&e.y<=173 ? data.street.stalls.find(s=>
-            state.stalls[s.id]&&Math.abs(e.x-s.x)<=62) : undefined;
-          const dock=e.y>=742&&e.y<=794&&e.x>=293&&e.x<=359;
+          const stall=at.y>=74&&at.y<=173 ? data.street.stalls.find(s=>
+            state.stalls[s.id]&&Math.abs(at.x-s.x)<=62) : undefined;
+          const dock=at.y>=742&&at.y<=794&&at.x>=293&&at.x<=359;
           returnGhost();
           if(stall||dock)input.stock(i,item,stall?.id);
           else if(target!==i)input.drag(i,target,item);
@@ -153,14 +152,57 @@ export function buildBoard(game:PlayGame,wing:WingContext,layer:Sprite,state:Gam
     });
   }
   let elapsed=0, traceKey='';
-  function pulseCell(i:number) {
+  let shining:DisplayObject|undefined;
+  /** The dish just made is lit from behind and dims. One at a time: quick hands never spend more than one filter of the frame. */
+  function shine(dish:DisplayObject|undefined,tier:number) {
+    if(shining && !shining.isDisposed)shining.renderEffect=undefined;
+    shining=dish;
+    if(!dish)return;
+    const color=tier>=data.displayTier?0xff9a1f:0xffb02e;
+    const lamp={
+      lit:1,
+      get power(){return this.lit;},
+      set power(alpha:number){
+        this.lit=alpha;
+        if(dish.isDisposed || shining!==dish)return;
+        dish.renderEffect=alpha>.02?{glow:{color,alpha,blur:15,strength:2.4}}:undefined;
+      },
+    };
+    lamp.power=1;
+    game.tween(lamp).wait(.25).to({power:0},.6,'quadIn');
+  }
+  /** The best dishes, those that call the fireworks, catch the light of the lanterns now and then, each at its own moment. */
+  function gleam(dish:DisplayObject|undefined,i:number) {
+    if(!dish || dish.isDisposed)return;
+    const best=(data.tiers.find(t=>t.tier===data.items[state.board[i]??'']?.tier)?.fireworks??0)>0;
+    const calm=game.reducedMotion||wing.settings.values.calm;
+    runLight(dish,best&&!calm,[-24,-22,48,44],{strength:.5,width:7,period:4.6,delay:i*.83%4.6});
+  }
+  /** A new dish comes out of its steam. Any number of them may do so together. */
+  function steam(dish:DisplayObject|undefined,i:number) {
+    const material=shaders()?.steam;
+    if(!dish || !material)return;
+    wear(dish,material,{progress:0,seed:i%64});
+    const cloud={at:0,get lifted(){return this.at;},set lifted(value:number){
+      this.at=value;
+      if(!dish.isDisposed && dish.material===material)give(dish,{progress:value});
+    }};
+    game.tween(cloud).to({lifted:1},.7,'sineOut').call(()=>{
+      if(dish.isDisposed || dish.material!==material)return;
+      wear(dish,null);
+      if(faces[i]?.dish===dish)gleam(dish,i);
+    });
+  }
+  function pulseCell(i:number,made=false) {
     const root=faces[i]?.root;
     if(!root||root.isDisposed||layer.isDisposed||game.reducedMotion||wing.settings.values.calm)return;
+    steam(faces[i]?.dish,i);
+    if(made)shine(faces[i]?.dish,data.items[state.board[i]??'']?.tier??1);
     root.scaleX=.77;root.scaleY=.77;
     const pop=feel('mergePop'), seconds=feel('mergeTime');
     game.tween(root).to({scaleX:pop,scaleY:pop},seconds*.44,'quadOut').to({scaleX:1,scaleY:1},seconds*.56,'quadOut');
   }
-  let semanticKey='',noteKey='',free=false;
+  let semanticKey='',noteKey='',free=false,quiet=false,lit=false;
   function markMatches(from:number) {
     // Redraw the jade corners only when the board or the held item changes.
     const p=matches.graphics.clear();
@@ -199,7 +241,7 @@ export function buildBoard(game:PlayGame,wing:WingContext,layer:Sprite,state:Gam
     serving=drag||focusCell>=0||selected>=0||stock!==state.prepEnergySpent?0:Math.max(0,serving-dt);
     stock=state.prepEnergySpent;
     noteLayer.visible=serving===0;
-    seals.visible=saucers.visible=!drag;
+    seals.node.visible=saucers.node.visible=ordered && !drag;
     const inventory=(ticket??0)+'|'+source+'|'+state.board.join('.')+'|'+landing+'|'+state.activeChain;
     if(showPlan&&!prepNote)prepNote=buildPrepNote(game,wing,noteLayer,data);
     if(prepNote){
@@ -217,6 +259,10 @@ export function buildBoard(game:PlayGame,wing:WingContext,layer:Sprite,state:Gam
     }
     const calm=game.reducedMotion || wing.settings.values.calm;
     updateGlaze(dt,state.deliveredOrders,calm);
+    if(calm!==quiet || !lit && shaders()){
+      quiet=calm;lit=!!shaders();
+      faces.forEach((face,i)=>gleam(face?.dish,i));
+    }
     if(semanticKey!==inventory) {
       semanticKey=inventory;
       const held=state.board[source];
@@ -261,15 +307,15 @@ export function buildBoard(game:PlayGame,wing:WingContext,layer:Sprite,state:Gam
       root.x=p.x;root.y=p.y;
       root.visible=true;root.alpha=1;
       if(!reused) {
-        game.sprite(g=>g.beginFill(0x502214,.28).drawEllipse(-19,9,38,9).endFill(),root);
-        art(wing,root,item.slot,-1,-2,48,44);
-        game.sprite(g=>g.lineStyle(.9,0xffddb0).beginFill(data.tiers.find(t=>t.tier===item.tier)?.displayable?0xaa341e:0x075554)
-          .drawCircle(16,13,10.5).endFill(),root);
+        stamp(game,root,'shadow');
+        served.set(root,art(wing,root,item.slot,-1,-2,48,44));
+        stamp(game,root,data.tiers.find(t=>t.tier===item.tier)?.displayable?'crimson':'jade',16,13);
         label(game,root,item.tier,16.5,13.5,16,0xfff0cb,{align:'center',bold:true});
       }
       wing.tag(root,{id:'dish-'+i,role:'item',label:item[wing.language]});
-      faces[i]={root,id};
-      if(elapsed>0)pulseCell(i);
+      faces[i]={root,id,dish:served.get(root)};
+      gleam(faces[i].dish,i);
+      if(elapsed>0)pulseCell(i,!!old && data.items[old.id]?.next===id);
     }
     if (matches.visible) matches.alpha=calm ? 1 : .88+.12*Math.cos(elapsed*4);
     const cursor=hover>=0?hover:selected;

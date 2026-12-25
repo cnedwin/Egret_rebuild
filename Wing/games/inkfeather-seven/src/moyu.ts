@@ -1,172 +1,169 @@
 // SPDX-License-Identifier: Apache-2.0
-// Keep the portrait's gold eye, long crown, and S-neck visible against the ink cape.
-// All the washes are vertex colour. No external mesh or runtime texture readback.
+// Moyu, a calligraphic egret: a white neck in one breath, ink wings in single presses of a brush, jade ribbons.
+// The neck and the ribbons are the engine's soft sweeps (`sdfSweep`), every plume is a `bristle` from ink-surface.ts.
+// All of it is vertex colour: no external mesh, no picture to load.
+import { sdfEllipsoid, sdfPattern, sdfSweep, sdfUnion } from '@egret/3d';
 import { defineModel, type ModelBuilder } from './kit/model3d.ts';
-import { mix, stroke, wash } from './ink-surface.ts';
+import { bristle, mix, wash } from './ink-surface.ts';
 type Vec3 = [number,number,number];
 
 const sides = [-1,1] as const;
-const pearl=0xf5f0e2, paper=0xfffcf4, moon=0xb8c8ca, fog=0x72898f;
-const jade=0x4acebd, lake=0x116663, night=0x10171d, ink=0x070a10, slate=0x364550;
-const across:Vec3=[1,0,0], high:Vec3=[0,1,0];
+const pearl=0xf3f1e8, paper=0xfffdf6, moon=0xc3d0d1, fog=0x7f9195;
+const jade=0x55d8c6, lake=0x14807a, night=0x18222a, ink=0x0b1116, slate=0x3d4c56;
+const across:Vec3=[1,0,0];
 const sin=Math.sin;
+const on=(a:Vec3,b:Vec3,k:number):Vec3=>[a[0]+b[0]*k,a[1]+b[1]*k,a[2]+b[2]*k];
 
-function head(m:ModelBuilder) {
-  wash(m,'回锋 · 玉颈',[
-    [0,1.12,.12,0,0],[0,1.31,.24,.27,.29],[-.018,1.47,.415,.199,.211],
-    [-.056,1.61,.493,.153,.151],[-.074,1.70,.47,.128,.131],
-    [-.087,1.79,.335,.118,.125],[-.094,1.87,.157,.105,.116],
-    [-.066,1.974,.049,.097,.11],[-.015,2.077,.047,.102,.11],
-    [.055,2.163,.154,.118,.123],[.101,2.209,.31,.153,.153],
-    [.128,2.212,.442,.143,.15],[.122,2.185,.552,.103,.128],[.095,2.155,.669,0,0]
-  ],across,16,(t,u,v)=>mix(moon,paper,.72+u*.25-.18*v+.11*sin(t*13)));
-  for(const s of sides) {
-    const x=.123+s*.151;
-    stroke(m,'墨眼线',[.11+s*.054,2.272,.204],[.10+s*.049,2.173,.763],[s*.084,.004,0],
-      high,.058,.022,ink);
-    m.ball(.041,0xe9ac31,1).at(x+s*.007,2.226,.498).scale(.58,1.02,1.3).name('鎏金眼');
-    m.ball(.021,ink,1).at(x+s*.024,2.227,.511).name('瞳');
-    m.ball(.009,paper,0).at(x+s*.041,2.238,.523).name('眼中天光');
-    // Coverts sweep past the nape, tapering to isolated dry-brush tips.
-    for(let i=0;i<7;i++) {
-      const l=i/6;
-      stroke(m,'风冠 '+s+'/'+i,[.15+s*.028,2.284-l*.115,.50],
-        [-.205+s*(.09+l*.177),2.378-.394*l+.066*sin(4*i),-.726+.54*l+.09*sin(i*4+s)],
-        [s*.105,(.216-.168*l)*(.91+.191*sin(s*4+i*8)),-.036],[s*.7,1,0],.058-.011*l,.012,
-        (t,u)=>mix(i===5?fog:moon,paper,.77-.3*u*s-t*.31),4);
-    }
-    stroke(m,'眉锋',[.12+s*.064,2.247,.584],[-.068+s*.141,2.41,-.25],
-      [s*.069,.072,0],high,.042,.035,pearl);
-  }
-  stroke(m,'冠尾青丝',[.1,2.321,.39],[-.41,2.247,-.87],[.034,.297,-.028],
-    high,.012,.013,lake,9,4);
-  wash(m,'剑喙',[[.13,2.154,.44,0,0],[.114,2.17,.56,.074,.068],
-    [.084,2.124,.771,.045,.047],[-.026,2.029,1.222,.014,.018],[-.08,1.97,1.433,0,0]],
-    across,10,(_t,_u,v)=>mix(ink,slate,Math.max(0,v)));
-  m.limb([.103,2.232,.637],[-.08,1.97,1.433],.009,fog,{end:.001,sides:4}).name('喙脊');
+/** A point on the smooth curve through a row of points, `t` from 0 at the first to 1 at the last. */
+function curve(row:readonly Vec3[],t:number):Vec3 {
+  const k=Math.min(.99999,Math.max(0,t))*(row.length-1), i=Math.floor(k), f=k-i;
+  const [a,b,c,d]=[row[Math.max(0,i-1)],row[i],row[i+1],row[Math.min(row.length-1,i+2)]];
+  return [0,1,2].map(n=>.5*(2*b[n]+(c[n]-a[n])*f+(2*a[n]-5*b[n]+4*c[n]-d[n])*f*f+(3*b[n]-a[n]-3*c[n]+d[n])*f*f*f)) as Vec3;
 }
 
-function mantle(m:ModelBuilder) {
-  wash(m,'墨衣',[[0,.54,-.36,0,0],[0,.735,-.256,.224,.285],
-    [0,.99,-.139,.254,.327],[0,1.214,-.113,.36,.446],[0,1.379,-.032,.386,.369],
-    [0,1.507,.044,.271,.326],[0,1.562,.22,0,0]],across,16,
-    (t,u,v)=>mix(ink,slate,.19+t*.46-.236*v+.12*sin(u*21)));
-  for (const s of sides) {
-    for(let i=0;i<7;i++) {
-      const t=i/6;
-      stroke(m,'胸前雪缨',[s*.04,1.538,.343],[s*(.046+t*.337),.947+t*.38,.419-.36*t*t],
-        [s*.074,.006,.163-t*.075],[1,s*.43,0],.072,.041,
-        (a,u)=>mix(i===6?slate:moon,pearl,.84-a*.59+u*.25),3);
-    }
-    // The open coat makes a dark triangle at the hips. An inner wash catches
-    // blue light in the folds instead of outlining every feather in gold.
-    for(let i=0;i<7;i++) {
-      const t=i/6;
-      stroke(m,'衣摆墨痕 '+i,[s*(.08+.19*t),1.235,-.21+.329*t],
-        [s*(.052+.595*t),.243+.15*t+.114*sin(i*4),-1.73+1.482*t*t],
-        [s*.113,-.05,-.163],[1,s*.46,-s*t],.169-.04*t,.052,
-        (a,u)=>mix(ink,i===6?lake:slate,.49+.2*sin(4*i)-.41*a+.28*u*s),3);
-    }
-    stroke(m,'白肩领',[s*.059,1.508,.31],[s*.299,1.033,-.735],
-        [s*.121,.166,-.012],[1,-s*.23,0],.119,.043,(a,u)=>mix(moon,night,.19+a*.81),5);
-    m.articulated(s<0?'step-left':'step-right',[s*.128,.886,-.17],()=>{
-      m.limb([s*.109,.94,-.19],[s*.186,.621,-.177],.121,night,{end:.05,sides:8}).name('腿羽');
-      m.limb([s*.186,.623,-.177],[s*.158,.074,s*.075],.042,ink,{end:.025,sides:7}).name('跗骨');
-      for(const j of [-1,0,1,2])m.limb([s*.158,.074,s*.075],[s*.16+(j===2?0:.129*j),.018,
-        s*.075+(j===2?-.109:.285-.065*Math.abs(j))],.024,night,{end:.006,sides:5}).name('趾');
-    });
-    stroke(m,'交领青绸',[s*.286,1.25,.108],[-s*.215,1.016,.209],
-      [s*.06,.063,.138],high,.052,.041,(a,u)=>mix(lake,jade,.4+.3*u-.25*a));
+/** Ink that dries towards its end: most bristles stay dark, a few run pale and let the paper through, and the bristle
+ * at one edge is always a little lighter, so that each feather is told from the next. */
+const dryInk=(deep:number,pale:number,share=.3)=>(t:number,u:number,own:number)=>
+  u>.7 ? mix(deep,pale,(.20+.45*own)*(.45+.55*t)) :
+    mix(deep,own<share ? pale : mix(deep,pale,.22),own<share ? .25+.75*t : .15+.5*t*t);
+/** White plumes greying where they thin out. */
+const plume=(tip:number)=>(t:number,_u:number,own:number)=>mix(own>.72 ? moon : paper,tip,.75*t*t);
+
+function head(m:ModelBuilder,sash:number) {
+  // One line from the breast to the crown. The radius is the pressure of the brush, the colours are its load of ink.
+  m.sculpt(sdfUnion([
+    sdfSweep([[0,1.12,.02],[0,1.32,.25],[-.02,1.52,.45],[-.055,1.71,.49],[-.085,1.90,.35],[-.09,2.08,.17],
+      [-.05,2.26,.10],[.02,2.41,.16],[.08,2.475,.30]],[.17,.235,.178,.134,.111,.098,.095,.108,.116],
+      {colors:[fog,pearl,paper,paper,pearl,moon,pearl,paper,paper]}),
+    sdfEllipsoid([.110,.104,.19],{at:[.098,2.487,.37],color:paper}),
+    sdfSweep([[.10,2.475,.48],[.094,2.452,.60],[.086,2.425,.74]],[.092,.062,.03],{colors:[paper,slate,ink]})
+  ],{smooth:.05}),'玉颈',{resolution:44,triangles:1300});
+  wash(m,'剑喙',[[.094,2.452,.58,0,0],[.09,2.438,.66,.05,.052],[.072,2.386,.92,.034,.038],[.03,2.302,1.27,.018,.022],
+    [-.022,2.214,1.62,0,0]],across,8,(_t,_u,v)=>mix(ink,slate,Math.max(0,v)),0);
+  for(const s of sides) {
+    // One long stroke starts on the bill, runs under the eye and leaves by the nape.
+    bristle(m,'墨眼线',[.094+s*.048,2.448,.70],[.05+s*.120,2.50,-.06],[s*.066,-.016,0],[0,1,0],.030,
+      dryInk(ink,slate,.2),{face:[s,.15,0],bristles:3,root:.25,spread:.1,arch:.2});
+    m.ball(.043,0xf0b02c,1).at(.098+s*.100,2.508,.440).scale(.5,1,1.2).name('鎏金眼');
+    m.ball(.022,ink,1).at(.098+s*.117,2.509,.450).name('瞳');
+    m.ball(.008,paper,0).at(.098+s*.136,2.520,.460).name('眼中天光');
+    bristle(m,'眼先一点青',[.094+s*.050,2.472,.62],[.094+s*.104,2.476,.50],[s*.010,.004,0],[0,1,0],.018,
+      ()=>sash,{face:[s,.1,0],bristles:1,root:.5,spread:.4});
   }
-  m.ball(.078,0xb39a68,1).scale(1,1,.55).at(.063,1.112,.335).name('铜扣');
-  m.ball(.047,lake,1).at(.063,1.112,.363).name('青玉');
-  m.articulated('ink-streamers',[0,1.256,-.51],()=>{
-    for(const s of sides) {
-      for(let i=0;i<5;i++) {
-        const l=i/4;
-        stroke(m,'长墨尾',[s*.15,1.336,-.34],[s*(.07+.46*l),.43+.24*l,
-          -2.178+.951*l+.125*sin(i*5)],[s*.097,.13,-.086],[1,s*.22,0],.129,.031,
-          (t,u)=>mix(ink,i===1?0x6f8380:slate,.62-t*.5+u*s*.27),5);
-      }
-      wash(m,'青绦',[[s*.028,1.41,-.229,0,0],[s*.129,1.358,-.511,.051,.021],
-        [s*.205,1.232,-.774,.066,.018],[s*.224,1.193,-1.123,.075,.019],
-        [s*.154,1.133,-1.419,.067,.017],[s*.192,.988,-1.74,.05,.016],
-        [s*.362,.811,-2.11-.123*s,.032,.008],[s*.484,.807,-2.548-.191*s,0,0]],
-        [1,.24*s,0],6,(t,u)=>mix(lake,0x60d7c4,.52+.26*sin(t*14)+.36*u*s));
+  // The crown streams back as if into wind: two long white plumes at the middle, short inked ones beside them.
+  for(let i=0;i<7;i++) {
+    const l=(i-3)/3, inked=i===1 || i===5, far=inked ? 1.12 : (i%2 ? .80 : 1.08)*(1-.34*Math.abs(l));
+    bristle(m,'风冠 '+i,[.095+.06*l,2.578-.04*Math.abs(l),.36],[.03+.26*l,2.47-.16*Math.abs(l)+.06*sin(i*2.4),.34-1.15*far],
+      [.05*l,.17-.05*Math.abs(l),.02],across,inked ? .021 : .036,inked ? ()=>night : plume(slate),
+      {bristles:3,part:.4,dry:.35,spread:.4,root:.6,grain:0,seed:i});
+  }
+}
+
+/** A silk ribbon through a few points: flat, a little twisted, drawn to a point at both ends. */
+function ribbon(m:ModelBuilder,label:string,row:readonly Vec3[],width:number,color:number) {
+  const steps=14;
+  wash(m,label,Array.from({length:steps+1},(_,i)=>{
+    const t=i/steps, [x,y,z]=curve(row,t), w=i===0 || i===steps ? 0 : width*Math.min(1,.45+t*4)*(1-t**4)*(.86+.14*sin(t*11));
+    return [x,y,z,w,w*.16] as [number,number,number,number,number];
+  }),[1,.35,0],6,(t,u,v)=>mix(lake,color,.80+.24*sin(t*13+.6)+.16*u+.16*v),0);
+}
+
+function mantle(m:ModelBuilder,sash:number) {
+  // White where the neck comes down, ink below the waist: the coat itself is only strokes hung on this.
+  m.sculpt(sdfPattern(sdfUnion([sdfEllipsoid([.265,.27,.30],{at:[0,1.27,.07]}),
+    sdfEllipsoid([.20,.20,.40],{at:[0,1.13,-.24],rotation:[.42,0,0]})],{smooth:.14,color:paper}),
+    {kind:'gradient',color:ink,axis:'y',from:1.20,to:.98}),'鹭身',{resolution:32,triangles:520});
+  for(const s of sides) {
+    // Breast plumes hang from the neck and open towards the shoulder.
+    for(let i=0;i<5;i++) {
+      const t=i/4;
+      bristle(m,'胸前蓑羽 '+i,[s*(.03+.06*t),1.57-.02*t,.545-.10*t],[s*(.04+.27*t),.80+.24*t,.33-.20*t],
+        [s*.06,.02,.17-.06*t],[1,0,-s*.5*t],.078,plume(moon),
+        {face:[s*.4*t,.1,1],bristles:4,part:.40,dry:.52,spread:.55,root:.55,grain:0,seed:20+i+s});
     }
+    // The coat: three long torn presses a side, a paler one showing under them.
+    for(let i=0;i<4;i++) {
+      const t=i/3, under=i===1;
+      bristle(m,'墨衣长摆 '+i,[s*(.07+.17*t),1.40-.05*t,-.16+.24*t],
+        [s*(.13+.60*t),.36+.26*t+(under ? -.10 : 0),-1.52+1.02*t*t],[s*.12,.06,-.16],[1,.1*s,.55*s*t],.215-.02*t,
+        under ? dryInk(slate,moon,.35) : dryInk(ink,fog,.22),
+        {face:[s*(.2+.6*t),.55,-.8],bristles:6,part:.5,dry:.42,spread:.85,root:.62,arch:.6,seed:31+i*3+s});
+    }
+    m.articulated(s<0?'step-left':'step-right',[s*.128,.886,-.17],()=>{
+      m.limb([s*.109,.94,-.19],[s*.186,.621,-.177],.115,night,{end:.045,sides:8}).name('腿羽');
+      m.limb([s*.186,.623,-.177],[s*.158,.074,s*.075],.036,ink,{end:.022,sides:7}).name('跗骨');
+      for(const j of [-1,0,1,2])m.limb([s*.158,.074,s*.075],[s*.16+(j===2?0:.129*j),.018,
+        s*.075+(j===2?-.109:.285-.065*Math.abs(j))],.022,night,{end:.006,sides:5}).name('趾');
+    });
+  }
+  // Aigrettes: the loose white plumes an egret grows on its back. They cross the black coat towards the camera.
+  for(let i=0;i<9;i++) {
+    const l=(i-4)/4, far=1-.36*Math.abs(l)-.10*(i%2);
+    bristle(m,'背上蓑羽 '+i,[.15*l,1.60-.05*Math.abs(l),.03],[.50*l+.04*sin(i*4),1.13-.46*far+.05*sin(i*5),-.30-1.00*far],
+      [.06*l,.17,-.10],across,.062,plume(moon),{face:[.3*l,1,-.5],bristles:4,part:.36,dry:.5,spread:.62,root:.7,grain:0,seed:50+i});
+  }
+  m.articulated('ink-streamers',[0,1.256,-.51],()=>{
+    for(const s of sides) for(let i=0;i<3;i++) {
+      const l=i/2;
+      bristle(m,'长墨尾 '+i,[s*(.05+.06*l),1.24,-.42],[s*(.10+.34*l),.52+.13*l,-2.05+.55*l],[s*.06,.10,-.10],[1,.2*s,0],
+        .125-.02*l,dryInk(ink,i===1 ? moon : fog,.3),{face:[s*.2,1,-.3],bristles:5,part:.5,dry:.4,spread:.5,root:.5,seed:70+i*2+s});
+    }
+    m.ball(.062,sash,1).scale(1.25,.8,.8).at(0,1.35,-.40).name('青绦结');
+    ribbon(m,'长青绦',[[.03,1.34,-.36],[.17,1.36,-.70],[.29,1.20,-1.04],[.21,1.03,-1.44],[.33,1.05,-1.84],[.60,.93,-2.18],[.66,.78,-2.66]],.072,sash);
+    ribbon(m,'短青绦',[[-.03,1.34,-.36],[-.17,1.29,-.74],[-.33,1.24,-1.10],[-.33,1.02,-1.48],[-.20,.88,-1.80],[-.36,.80,-2.24]],.066,sash);
   });
 }
 
-function wings(m:ModelBuilder,s:number,snow:boolean,outer:boolean) {
-  const teal=snow?0x94cdff:0x60c4b8;
+/** A wing is an arm and what hangs from it. `t` runs from the shoulder to the tip of the hand. */
+function wing(m:ModelBuilder,s:number,outer:boolean) {
   const p=(x:number,y:number,z:number):Vec3=>[x*s,y,z];
-  const mantleEdge=(t:number)=>p(.126+1.638*t,1.376+.61*t+.113*sin(3.4*t),.09-.29*t*t);
-  const vanes:Vec3[]=[
-    [.297,1.032,-.988],[.414,1.01,-1.09],[.551,1.043,-1.133],[.713,1.026,-1.19],
-    [.91,1.008,-1.30],[1.064,1.061,-1.326],[1.198,1.048,-1.29],[1.356,1.112,-1.32],
-    [1.602,1.169,-1.26],[1.762,1.228,-1.222],[1.893,1.279,-1.203],[2.132,1.33,-1.169],
-    [2.244,1.396,-1.155],[2.487,1.508,-1.073],[2.634,1.655,-.919],[2.713,1.778,-.837],
-    [2.726,1.901,-.651],[2.692,2.078,-.508],[2.516,2.187,-.398],[2.273,2.213,-.279]
-  ];
-  const pigments=[ink,0x0d1720,0x17232e,0x090d13,0x182129];
-  // The wrist carries only the long primaries. The inner rows overlap the
-  // fold at rest and hide its hinge as the tip feathers spread in flight.
-  for(let i=outer?12:0;i<(outer?vanes.length:12);i++) {
-    const [x,y,z]=vanes[i],t=i/(vanes.length-1);
-    const a=mantleEdge(t), b=p(x+.058*sin(i*5.32),y+.044*sin(i*11),z+.067*sin(i*2.86));
-    const axis=p(1-t*.54,.14+t*.31,.07+t*.811);
-    const at=(f:number,k:number):Vec3=>[a[0]+(b[0]-a[0])*f,
-      a[1]+(b[1]-a[1])*f+k,a[2]+(b[2]-a[2])*f];
-    const pigment=pigments[(i+3)%5],tip=i>11;
-    const name=s+'/'+i;
-    stroke(m,'长翎 '+name,a,b,p(-.037-.045*t,.118-.112*t,-.037),axis,
-      .178-.081*t,.026,(k,u,v)=>mix(pigment,0x637284,.12+.085*sin(i*2.3)-k*.146+.145*v+.173*u*s),5);
-    if(tip || i%2) {
-      // The slits run with the grain. Breaking the outline is more important than
-      // drawing a uniform perimeter along every primary.
-      const barb=at(.923+.086*sin(i*7.9),-.003);
-      barb[0]-=s*.076; barb[1]-=.037; barb[2]-=.073;
-      stroke(m,'缺锋 '+name,at(.36,.022),barb,p(.032,.027,.01),axis,.038,.008,pigment,3,4);
-    }
-    const mark=at(.589+.096*sin(2.69*i),.057);
-    stroke(m,'石青 '+name,at(-.034,.008),mark,p(.039,.12-.057*t,0),axis,.15-.039*t,
-      .031,(k,u)=>mix(0x0d202d,teal,.20+.65*sin(k*2.72)-.38*k-.15*u*s+.187*sin(i*4.5)),4);
-    const cover=at(.512+.087*sin(4.2*i)-.23*t,.103);
-    stroke(m,'霞光 '+name,p(.082+1.55*t,a[1]+.013,a[2]-.02),cover,p(.034,.092,.032),axis,
-      .147-.029*t,.039,(k,u)=>mix(moon,i>16?fog:paper,.64+.27*sin(i*4)-.51*k+.34*s*u),4);
-    if(i>=7 && i%3!==1) {
-      const edge=at(.76+.135*sin(i*4.84),.011);
-      stroke(m,'飞白 '+name,at(.33,.12),edge,p(-.031,.021,-.03),axis,.013,.009,
-        (a)=>mix(i%4===1 ? moon:teal,night,.16+a*.85),3,4);
-    }
-    if(i>0 && i<16) {
-      const end=at(.481+.12*sin(i*4),-.033);
-      stroke(m,'翼里 '+name,at(-.084,.018),end,p(.009,-.041,0),axis,.153,.026,
-        (t,u)=>mix(i<6?moon:0x367d7a,pearl,.731-.56*t+.152*u),2,4);
-    }
+  // Shoulder, elbow, wrist, hand: the bend at the wrist is what makes a wing of a fan.
+  const arm:Vec3[]=[p(.14,1.36,.05),p(.50,1.53,-.10),p(.88,1.76,-.07),p(1.22,1.93,.02),p(1.60,2.06,-.05),p(1.94,2.10,-.21)];
+  const ends:Vec3[]=[p(.30,1.03,-.96),p(.56,.99,-1.13),p(.90,.98,-1.27),p(1.30,1.04,-1.34),p(1.76,1.17,-1.32),
+    p(2.20,1.38,-1.21),p(2.58,1.66,-1.00),p(2.80,1.95,-.72),p(2.78,2.20,-.46),p(2.52,2.33,-.27)];
+  const up=(t:number):Vec3=>[-.35*s*(1-.6*t),1,.12];
+  const span=(t:number):Vec3=>{ const a=curve(arm,t-.03), b=curve(arm,t+.03); return on(b,a,-1); };
+  const quills=19, inner=11;
+  for(let i=outer?inner:0;i<(outer?quills:inner);i++) {
+    const q=i/(quills-1), hand=i>=inner, t=.05+.93*q**1.08;
+    const a=curve(arm,t), b=curve(ends,q+.012*sin(i*5.3)), lift=.006*i;
+    // The hand's quills stand apart like fingers. Those of the arm close into one dark sail.
+    bristle(m,(hand?'初级飞羽 ':'次级飞羽 ')+i,on(a,up(t),lift),on(b,up(t),lift),p(.03-.10*q,.13-.10*q,-.02),
+      span(t),hand ? .092-.012*(q-.6) : .128,dryInk(i%4===2 ? night : ink,i%3===0 ? moon : fog,.24),
+      {face:up(t),bristles:5,part:hand ? .60 : .66,dry:hand ? .34 : .26,spread:hand ? .16 : .34,root:.42,arch:.7,roll:-s*.10,seed:100+i});
   }
+  // Coverts: a second, shorter press over the roots, its bristles ending in broken white.
+  const rows=13;
+  for(let i=outer?8:0;i<(outer?rows:8);i++) {
+    const q=i/(rows-1), t=.03+.92*q, a=curve(arm,t), far=curve(ends,q), reach=.50-.10*q+.05*sin(i*3.1);
+    const b:Vec3=[a[0]+(far[0]-a[0])*reach,a[1]+(far[1]-a[1])*reach+.02,a[2]+(far[2]-a[2])*reach];
+    bristle(m,'覆羽 '+i,on(a,up(t),.045),on(b,up(t),.05),p(.02,.07,0),span(t),.118-.03*q,dryInk(night,i%2 ? moon : fog,.36),
+      {face:up(t),bristles:4,part:.5,dry:.42,spread:.5,root:.6,arch:.8,roll:-s*.12,seed:140+i});
+  }
+  // The shoulder is white in long strokes along the arm. They break up over the ink before they reach the wrist.
+  const swoosh=outer ? [] : [0,1,2,3,4,5];
+  for(const i of swoosh) {
+    const from=.01+.045*i, to=.44+.075*i-.05*(i%2), back=.03+.055*i;
+    const a=on(curve(arm,from),[-.02*s,-.02,-1],back*.8), b=on(curve(arm,to),[0,-.26,-1],back*1.35);
+    bristle(m,'肩上白锋 '+i,on(a,up(from),.10-.006*i),on(b,up(to),.075),p(.0,.10,.03),[0,.25,1],.092-.006*i,
+      plume(i>3 ? slate : fog),{face:up(from),bristles:5,part:.42,dry:.55,spread:.5,root:.55,arch:.8,grain:0,seed:170+i});
+  }
+  const bone=(outer ? [.60,.72,.86,1] : [0,.12,.28,.45,.66]).map((t,i,all)=>{
+    const [x,y,z]=curve(arm,t), r=(i===0 || i===all.length-1) ? 0 : .062-.042*t;
+    return [x+up(t)[0]*.03,y+.03,z+.012,r,r*.8] as [number,number,number,number,number];
+  });
+  wash(m,'翼骨一笔',bone,[0,0,1],7,t=>outer ? mix(slate,ink,t*1.6) : mix(paper,moon,t),0);
 }
 
 export function moyuPlumage(snow:boolean) {
+  const sash=snow ? 0x7fc3f0 : jade;
   return defineModel(snow?'moyu-snow-plumage':'hero-moyu',m=>{
-    mantle(m);
-    // Snow at the shoulder, a dark gap and a single kingfisher clasp on
-    // the spine. These marks are on the side the player actually sees.
-    for(const s of sides) {
-      for(let i=0;i<3;i++) {
-        const z=-.30-i*.085;
-        stroke(m,'鹭背雪缨',[s*.215,1.49-i*.057,z+.116],[s*.028,1.174-i*.112,z-.33],
-          [s*.02,.088,-.05],[1,s*.24,0],.115-i*.01,.035,
-          (t,u)=>mix(i===2 ? lake : fog, i===2 ? jade : paper,.72-t*.55+u*s*.22),3,5);
-      }
-    }
-    stroke(m,'背玉',[0,1.362,-.505],[0,.828,-1.062],[0,.057,-.12],across,
-      .079,.046,(t,u)=>mix(lake,0xb8fff4,.81-.43*t+.42*u),4,6);
-    m.articulated('ink-nape',[0,1.283,.223],()=>head(m));
+    mantle(m,sash);
+    m.articulated('ink-nape',[0,1.283,.223],()=>head(m,sash));
     for (const s of sides) {
-      m.articulated(s<0?'pinion-left':'pinion-right',[s*.19,1.25,-.06],()=>wings(m,s,snow,false));
-      m.articulated(s<0?'quills-left':'quills-right',[s*1.205,1.87,-.036],()=>wings(m,s,snow,true));
+      m.articulated(s<0?'pinion-left':'pinion-right',[s*.19,1.25,-.06],()=>wing(m,s,false));
+      m.articulated(s<0?'quills-left':'quills-right',[s*1.205,1.87,-.036],()=>wing(m,s,true));
     }
     m.all().ground();
-  },{shade:.14,brush:true,budget:12500});
+  },{shade:.10,brush:true,budget:12500});
 }

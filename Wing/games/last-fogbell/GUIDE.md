@@ -21,21 +21,21 @@ The brief in `wing.project.json` names the moment and asks for it to be seen in 
 
 | Piece | Where and when |
 | --- | --- |
-| The lamp | `dockWeather` (`src/dockfx.ts`): `createVolumetricFog3D` at the `fogDensity` slider (0.036) and `createSpotLight3D` at `lampIntensity` (28), range `lightRange` (18 m) and the half of `lightAngle` (36°), `castShadow: true` (`dockfx.ts:59–61`); every frame `update` places it at Foldlamp's hand and aims it along the facing (`dockfx.ts:122`), with an additive beam mesh beside it |
-| The fog that clears | `streetFogBank` (`src/fogBank.ts`): a density texture whose samples belong to paving coordinates, so walking or turning cannot drag the cleared patch along; `update` (`fogBank.ts:27`) clears the cells inside the cone, and `localClearance` (`src/sim/mist.ts`) lets them refill over `mistRefill` (0.8 s) |
-| The rolling mist | `mistCurl` (`src/sim/mist.ts`): each curl crosses, rises, tilts and fades over `mistRefill`, stronger for a faster sweep; `dockWeather` spawns pairs of curls along the beam's edges and moves them (`dockfx.ts:159`) |
-| The eyes | `fogSight` (`src/sim/fogSight.ts`) reads `eyeRange` (20), `rallyEyeRange` (25), `nearBody` (5.5) and `fadeMeters` (2.5) from `streetRules`. `createStreet` (`src/street.ts`) fades each guard through its own copy of its materials (`showGuard`), and draws two red eye pools and two alarm cores at the kind's `eyeHeight` and `eyeFront`, wider and brighter when only the eyes show or the guard is rallying (`street.ts:533–549`); a wall between hides both |
-| The lit threat | `fight` (`src/rules.ts:150–159`) picks the living, visible guard inside the cone and range closest to the axis as `litThreatId`; the lock ring (`street.ts:426–427`) pulses while it winds up; `updateReadout` (`src/scenes/mission.ts`) names it |
-| The bell | `tick` (`rules.ts:230–245`): `rallyExitId` is set when the open ferry's `end` is within `bellSeconds` (10); a `bell` event at the phases 10, 6 and 2, placed at the map's `tower` wall |
-| The rally | `guardStep` (`src/sim/guards.ts:59–72`): with a rally ferry every living guard switches to `rally`, cancels its windup and walks to a point 3 m around the ferry (index × 2.4 rad), or to the ferry itself if that point is blocked. When the ferry leaves, rallying guards turn to `search` at the spot they reached |
-| Bell, hammer and ticks | `createStreetAudio` (`src/sound.ts:220–223`) plays the bell from a long-range positional source at the tower (reference distance 20, up to 190): the `sfx-bell` slot's file, else the packaged `assets/sfx-bell.wav`, with a synthesized bronze bell until a file has loaded; the `bell` score replaces the street music (`mission.ts:439`); the `clock-hammer` model swings 47° and settles (`street.ts:593`); ten dial ticks circle the ferry (`street.ts:179–186`, `:578–581`) and the green boarding light shows over it (`street.ts:196`, `:407–409`) |
+| The lamp | `dockWeather` (`src/dockfx.ts`): `createVolumetricFog3D` at the `fogDensity` slider (0.036) and `createSpotLight3D` at `lampIntensity` (28), range `lightRange` (18 m) and the half of `lightAngle` (36°), `castShadow: true`; every frame its `update` places it at Foldlamp's hand and aims it along the facing, with an additive beam mesh beside it. The halo at the glass, the lit fog that thins out along the beam and the light where it lands are drawn by `shine` in `street.ts` |
+| The fog that clears | `streetFogBank` (`src/fogBank.ts`): a density texture whose samples belong to paving coordinates, so walking or turning cannot drag the cleared patch along; its `update` clears the cells inside the cone, and `localClearance` (`src/sim/mist.ts`) lets them refill over `mistRefill` (0.8 s) |
+| The rolling mist | `mistCurl` (`src/sim/mist.ts`): each curl crosses, rises, tilts and fades over `mistRefill`, stronger for a faster sweep; `dockWeather` spawns pairs of curls along the beam's edges and moves them |
+| The eyes | `fogSight` (`src/sim/fogSight.ts`) reads `eyeRange` (20), `rallyEyeRange` (25), `nearBody` (5.5) and `fadeMeters` (2.5) from `streetRules`. `createStreet` (`src/street.ts`) fades each guard through its own copy of its materials (`showGuard`), and draws two red eye pools and two alarm cores at the kind's `eyeHeight` and `eyeFront`, wider and brighter when only the eyes show or the guard is rallying; `shine` adds the red halo around them and its reflection on the deck; a wall between hides both |
+| The lit threat | `fight` (`src/rules.ts`) picks the living, visible guard inside the cone and range closest to the axis as `litThreatId`; the lock ring, drawn by `update` in `street.ts`, pulses while it winds up; `updateReadout` (`src/scenes/mission.ts`) names it |
+| The bell | `tick` (`rules.ts`): `rallyExitId` is set when the open ferry's `end` is within `bellSeconds` (10); a `bell` event at the phases 10, 6 and 2, placed at the map's `tower` wall |
+| The rally | `guardStep` (`src/sim/guards.ts`): with a rally ferry every living guard switches to `rally`, cancels its windup and walks to a point 3 m around the ferry (index × 2.4 rad), or to the ferry itself if that point is blocked. When the ferry leaves, rallying guards turn to `search` at the spot they reached |
+| Bell, hammer and ticks | `createStreetAudio` (`src/sound.ts`) plays the bell from a long-range positional source at the tower (reference distance 20, up to 190): the `sfx-bell` slot's file, else the packaged `assets/sfx-bell.wav`, with a synthesized bronze bell until a file has loaded; the `bell` score replaces the street music (`mission.ts`); in `street.ts` the `clock-hammer` model swings 47° and settles, ten dial ticks circle the ferry and the green boarding light shows over it |
 | The framing | `streetFraming` (`src/sim/framing.ts`): within 18 m of the rally ferry the camera blends over 0.6 s to frame the ferry, Foldlamp and every visible rallying guard within 24 m of it, rising from 13 to up to 26 units, the field of view opening from 53° to 56° |
-| Boarding | `tick` (`rules.ts:263–264`): inside `radius` (2.4) of the open ferry with no more than `boardSeconds` (4) left, `settle` (`src/sim/settlement.ts`) pays a fare if any and emits `win`; the `lift` sound and the `cheer` clip follow (`street.ts:392–395`) |
-| The lift | `landingCue` (`src/sim/presentation.ts`) gives `lift` (eased over `liftSeconds`, 1.2) and `speed` (`liftSpeed`, 0.28); the mission scene sets `g.timeScale` to it and updates the street with real seconds × speed (`mission.ts:349–358`); `streetFraming` adds `lift × 8` to the height and `lift × 4` to the distance; Foldlamp and the ferry rise by `lift × 1.25` (`street.ts:415`, `:591`); rallying guards keep walking at the slowed speed (`street.ts:487–493`) |
-| The manifest | `settle` keeps the bag (on a win) and the insured item as `lastManifest`; `manifestLayout` (`src/sim/manifest.ts`) places each item at its own column and row, the secure pocket after all regular cells; the `manifest` scene (`src/scenes/screens.ts:231–247`) drops each tile 34 px into place with `cargoCue`, one every `manifestInterval` (0.18 s), with a glint and the `cargoDrop` sound |
+| Boarding | `tick` (`rules.ts`): inside `radius` (2.4) of the open ferry with no more than `boardSeconds` (4) left, `settle` (`src/sim/settlement.ts`) pays a fare if any and emits `win`; the `lift` sound and the `cheer` clip follow (`effect` in `street.ts`) |
+| The lift | `landingCue` (`src/sim/presentation.ts`) gives `lift` (eased over `liftSeconds`, 1.2) and `speed` (`liftSpeed`, 0.28); the mission scene sets `g.timeScale` to it and updates the street with real seconds × speed (`update` in `scenes/mission.ts`); `streetFraming` adds `lift × 8` to the height and `lift × 4` to the distance; Foldlamp and the ferry rise by `lift × 1.25`; rallying guards keep walking at the slowed speed |
+| The manifest | `settle` keeps the bag (on a win) and the insured item as `lastManifest`; `manifestLayout` (`src/sim/manifest.ts`) places each item at its own column and row, the secure pocket after all regular cells; the `manifest` scene (`src/scenes/screens.ts`) drops each tile 34 px into place with `cargoCue`, one every `manifestInterval` (0.18 s), with a glint and the `cargoDrop` sound |
 | Reported | `remainingSeconds`, `litThreatId`, `guardAlert`, `openExitId`, `rallyExitId`, `lastRecoveredGrams` and `outcome` through `wing.state` (`report` in `src/state.ts`) |
 
-**Reduced motion.** With `game.reducedMotion`, the lift is left out (the cue ends at once at normal speed), the framing does not widen at the bell, the hammer does not swing, the pickups fly in 0.12 s, the manifest tiles appear in place without falling or glinting, and shakes and the hit stop are not played. The beam, the eyes, the bell and the dial ticks stay.
+**Reduced motion.** With `game.reducedMotion`, the lift is left out (the cue ends at once at normal speed), the framing does not widen at the bell, the hammer does not swing, the pickups fly in 0.12 s, the manifest tiles appear in place without falling or glinting, the lamps and the boarding light do not pulse, shots, hits and the bell do not flash, and shakes and the hit stop are not played. The beam, the eyes, the bell and the dial ticks stay.
 
 **In the demo.** When Wing plays by itself (`wing.autoplay`), `demoInput` (`src/autoplay.ts`) drives the same `Input` as a player, and `demoSpeed` sets how many rule steps run per real second: 3× for the first 3.1 s (two sweeps of the lamp, captured as moments), 1× while the first drawer is opened, 20× in the first 12 s and while the fare page is open, 3× while the first ferry is watched and 1.4× from its bell, and 2200× otherwise; later sorties run at 2400×. On the first sortie `demoWatchGate` watches the Tidecut Quay's `berthWatch` ferry, the Scale Lift, from 4 s before its bell: the Cup Hound `cup-2` changes watch from its far post, the lamp turns to the nearest visible guard across the ferry, to the hound between 12 and 8 s before departure, back across, and to the ferry in the last 4 s; automatic fire is switched off so the guards stay in sight, and Foldlamp steps into the light in the last 4 s. `captureDemoBeat` records the sweeps, the posts, the strike, the closing seconds, the lift and the cargo. The demo saves to its own slot, `demonstration`, and carries on through the workbench, the arcade and the foundry to the pendulum.
 
@@ -65,8 +65,9 @@ In Egret Wing's project hub a template's card offers 试玩母版 (play the orig
 
 | Module | What it holds |
 | --- | --- |
-| `src/main.ts` | Entry: `wingPlay3d` on 960×540 with the pause button at (914, 44); once: `bindTuning`, `loadData`, a fresh state, `wing.progress.configure({version: 1})`; then, on every setup (Wing runs it again for each change of screen and of language), the title face for the language (`useLanguage`), the sounds, `ticketTheme`, Wing's shell sheets, the pause item *Save and return to dock*, the screens and `mission`, and `title`. Every frame: `wing.scenes.step` and `wing.state` with `report()`, `phase`, `scene`, `outcome`, `shiftOutcome` and `voyageOutcome` |
+| `src/main.ts` | Entry: `wingPlay3d` on 960×540, with `fit: 'expand'` to fill every screen, `pixelRatio: 'screen'` to draw words at the pixels they are shown with, `placeEdges` as its `arrange`, and the pause button at the top right; once: `bindTuning`, `loadData`, a fresh state, `wing.progress.configure({version: 1})`; then, on every setup (Wing runs it again for each change of screen and of language), the title face for the language (`useLanguage`), the sounds, `ticketTheme`, Wing's shell sheets, the pause item *Save and return to dock*, the screens and `mission`, and `title`. Every frame: `wing.scenes.step` and `wing.state` with `report()`, `phase`, `scene`, `outcome`, `shiftOutcome` and `voyageOutcome` |
 | `src/stage.ts` | `W`, `H` (960, 540) |
+| `src/edges.ts` | What belongs to the edges: `corner` (a layer in one corner of the safe area), `coverWindow` (a picture over the whole window), `windowPaint` (a plate painted again for each shape of the window), `spare` and `shift` (how far the safe area reaches past the design), `onWindow`; and `place`, which turns a point of the world into design coordinates with `projectToViewport3D` |
 | `src/sim/catalog.ts` | `catalog`: the export's inline boot payload, Wing's `boot.json`, or the packaged `tables.json` and `tuning.json` in Node; `feel` (a slider's value), `bindTuning` (`wing.tune` and `wing.onTune`) |
 | `src/data.ts` | `content` (the rows of every table, the current district and gun), `loadData` (each table through `wing.table`), `lootKind`, `containerKind`, `enemyKind`, `useDistrictKit` |
 | `src/state.ts` | `Spot`, `Item`, `Crate`, `Guard`, `Input`, `SimEvent`, `Receipt`; `createState`, the single serializable `state`; `report` |
@@ -88,7 +89,11 @@ In Egret Wing's project hub a template's card offers 试玩母版 (play the orig
 | `src/dockfx.ts` | `dockWeather` (volumetric fog, the lamp, the beam, mist curls), `freeDistance`, `poolGeometry` |
 | `src/fogBank.ts` | `streetFogBank`: the low fog that the lamp clears |
 | `src/nativeStreet.ts` | `connectStreetQueries`: a physics world of the walls, a navigation mesh, character motors and ray casts handed to `sim/geometry.ts` while a district is on screen |
-| `src/models.ts` | The quay's models built with the kit: Foldlamp, four guards, paving, walls, landmarks, ferries, containers, markings, the Needle Driver |
+| `src/softLight.ts` | `softLights`: halos, pools of light and reflections on the wet deck, the whole street in one draw |
+| `src/rainGear.ts`, `src/softGear.ts` | Foldlamp: `makeFoldlamp` builds the body, the lamp and the pack and poses them; `softGear.ts` is what is soft, the hood `putOnHood`, the scarf `windScarf` with its loose ends `scarfTails`, the straps `buckleStraps`, and the materials `oilskin` and `woollen` |
+| `src/softGearCut.ts`, `src/softGearMesh.ts` | The cut of the soft gear, its points, thickness, colours and how fine the mesh is; and the meshes made of it beforehand, written by `tests/soft-gear-mesh.mjs` |
+| `src/patrolArt.ts`, `src/bellSpire.ts`, `src/quayForm.ts` | The moving parts of the guards and their poses (`makeWatch`); the clock tower; the shells, joints and piping several models share |
+| `src/models.ts` | The quay's models built with the kit: the bodies of four guards, paving, walls, landmarks, ferries, containers, markings, the Needle Driver |
 | `src/marketModels.ts` | The arcade's and foundry's models: Mantle Guard, Inverted Timekeeper, the Mother Pendulum, two guns, paving, eight landmarks |
 | `src/clockBench.ts` | `drawClockBench`: the inspection bench of the finale, with the pendulum and rod |
 | `src/sound.ts` | `installSounds` (the recipes through `game.sfx.define`), `playScore` (local WAV files with scene fades), `createStreetAudio` (a 3D listener on Foldlamp and positional sources) |
@@ -98,7 +103,8 @@ In Egret Wing's project hub a template's card offers 试玩母版 (play the orig
 | `src/scenes/mission.ts` | Registers `mission`: the HUD, keys, sticks and mouse, the fixed steps from real time, effects, saves, analytics and the lift |
 | `src/scenes/pack.ts` | `notebook`: the bag page (grid, pocket, rotate, drop, use) and the ferry chart page |
 | `src/scenes/sticks.ts` | `glassControls`: the two touch sticks and the mouse |
-| `src/scenes/paper.ts`, `theme.ts`, `shell.ts` | Drawing helpers and pictures by slot (`art`, `pic` with `cover` for maps and paintings, `cargoPic` for square cargo pictures turned with the piece, `label` with the title face of the language); `ticketTheme`; Wing's pause, settings and credits sheets styled and fitted (each setup wraps the `show` Wing hands it, so a sheet is laid out once), the pause key's `hud-pause` picture |
+| `src/scenes/field.ts`, `src/scenes/boarding-pass.ts` | `fieldMarks`: the name, distance and direction of a guard, kept clear of the panels; `boardingPass` and `harborMark`: the ticket button and the badge of the title |
+| `src/scenes/paper.ts`, `theme.ts`, `shell.ts` | Drawing helpers and pictures by slot (`art`, `pic` with `cover` for maps and paintings, `cargoPic` for square cargo pictures turned with the piece, `label` with the title face of the language, `outlined` for words over the picture, `figures`, `numbers` and `change` for a line with its figures brought out, `grid`, `cargoCard` and `pouch` for the cells of the bag); `ticketTheme`; Wing's pause, settings and credits sheets styled and fitted (each setup wraps the `show` Wing hands it, so a sheet is laid out once), the pause key's `hud-pause` picture |
 | `src/kit/model3d.ts` | Wing's model kit: `defineModel`, `ModelBuilder`, `ModelKind`, `worldLook`. It is Wing's, copied into the project; the top of the file is its reference |
 
 `game.mjs` only imports `src/main.ts`. `types/` holds the engine's declarations. Below, modules are named by path from `src/`.
@@ -113,12 +119,12 @@ In Egret Wing's project hub a template's card offers 试玩母版 (play the orig
 
 | Token | Value |
 | --- | --- |
-| `primary` / `onPrimary` | `0xffc977` / `0x251b11` |
-| `secondary` / `onSecondary` | `0x25444a` / `0xf0f6ec` |
+| `primary` / `onPrimary` | `0xff942f` / `0x251b11` |
+| `secondary` / `onSecondary` | `0x1f3c57` / `0xf0f6ec` |
 | `danger` / `onDanger` | `0xa83931` / `0xfff5e9` |
-| `surface` / `onSurface` / `muted` | `0x122329` / `0xeef3e9` / `0xb0c5c1` |
+| `surface` / `onSurface` / `muted` | `0x0b192b` / `0xf8f2dc` / `0xc1ddec` |
 | `font` | display 46, title 32, body 24, caption 21 |
-| `radius`, `height` | 8; primary buttons 90, secondary buttons 76, text keys 76 |
+| `radius`, `height` | 4; primary buttons 90, secondary buttons 76, text keys 76 |
 
 ## Systems
 
@@ -171,7 +177,7 @@ Each system names a value of `wing.state` that Wing watches in its playtests: `r
 
 ### Add a district or map
 
-1. Add a `maps` row: a new `id`, names, `seconds`, `spawn` and `bounds`. Draw `walls` as boxes (`x`, `z`, `w`, `d`, `kind`); the kind picks the model in `createStreet` (`street.ts:81–116`): `tower` is the bell tower (one per map, the bell sounds from it), `wall`, `spool`, `shed`, `gauge`, `ticket` and `berth` use the quay's models, `cloth`, `arcade`, `sign` and `tax` the arcade's, `coal`, `hoist`, `measure` and `cradle` the foundry's, and anything else the weigh house.
+1. Add a `maps` row: a new `id`, names, `seconds`, `spawn` and `bounds`. Draw `walls` as boxes (`x`, `z`, `w`, `d`, `kind`); the kind picks the model in `createStreet` (`street.ts`): `tower` is the bell tower (one per map, the bell sounds from it), `wall`, `spool`, `shed`, `gauge`, `ticket` and `berth` use the quay's models, `cloth`, `arcade`, `sign` and `tax` the arcade's, `coal`, `hoist`, `measure` and `cradle` the foundry's, and anything else the weigh house.
 2. Add `crates` with a container `kind` and optional `guaranteed` items, and `patrols` with an enemy `kind` and a `route` of at least two points; `sideDoors` are the points a second responder takes to flank. Lay `streets` as polylines for the brass route rails.
 3. Gate it with `requireUpgrade` (an upgrade id) and `requireWin` (a district id); `updateRoutes` opens it after a settlement or an install.
 4. Add its four `exits` rows with the new `district`, shifts 1–4, windows inside `seconds`, and fees.
@@ -182,7 +188,7 @@ Each system names a value of `wing.state` that Wing watches in its playtests: `r
 
 1. Add a `weapons` row: `damage`, `interval`, `clip`, `reload`, `range`, `noise`, a `shotSound`, `cardArt` and `model`.
 2. Give it an upgrade: a `gun` row in `upgrades` with `weapon` set to the new id; `equipment` adds it to the guns `prepare` offers.
-3. The model: `createStreet` picks the gun's builder by slot (`street.ts:170`); add a model with `defineModel` beside `reedGun` in `marketModels.ts` and a branch there.
+3. The model: `createStreet` picks the gun's builder by slot (`gun` in `street.ts`); add a model with `defineModel` beside `reedGun` in `marketModels.ts` and a branch there.
 4. The sound: add a recipe named by `shotSound` to `recipes` in `sound.ts` and an `sfx-` slot for it.
 5. `combat.test.ts` checks the magazine, reload and first ray hit; add a case for the new rates.
 
@@ -191,7 +197,7 @@ Each system names a value of `wing.state` that Wing watches in its playtests: `r
 1. Add an `enemies` row with the base columns. The optional columns give it a behaviour that already exists in `guardStep`: `listenPause`, `retreatDistance` and `aimWidth` (a ranged shot with a visible line), `flankDistance`, `strikeArc` (a fan warning), the `pulse` columns, `rearCargo`. A new behaviour needs a branch in `sim/guards.ts`.
 2. `salvage` lists loot it always drops and `salvageCount` caps its `fallen` container.
 3. Place it in a map's `patrols`.
-4. The model: `createStreet` looks the builder up by the part of `model` after `enemy-` (`bodies` at `street.ts:230`); add a `defineModel` in `models.ts` and the key there. Set `eyeHeight` and `eyeFront` to where its eyes are on the model, so the eye pools sit on them in the fog.
+4. The model: `makeWatch` in `patrolArt.ts` looks the body up in `cases` by the part of `model` after `enemy-`, and uses the Tick Warden's for a name it does not know; add a `defineModel` in `models.ts` and the key there, and a branch in `makeWatch` if it has moving parts. Set `eyeHeight` and `eyeFront` to where its eyes are on the model, so the eye pools sit on them in the fog.
 5. `alert.test.ts`, `watch.test.ts` and `rally.test.ts` cover hearing, calls, flanking and the rally; `balance.test.ts` reports the encounters by kind.
 
 ### Add loot and its value
@@ -204,8 +210,8 @@ Each system names a value of `wing.state` that Wing watches in its playtests: `r
 ### Change extraction rules and the timer
 
 1. The shift is the map's `seconds`; the ferries are `exits` rows: move `start`, `end`, `radius`, `fee` and `quantity`. `currentFerry` takes the one whose window holds the clock.
-2. The bell and the boarding window are the sliders `bellSeconds` and `boardSeconds`. The bell's strikes at 10, 6 and 2 s are written in `tick` (`rules.ts:233`); the dial ticks follow `bellSeconds`.
-3. The rally points are set in `guardStep` (`guards.ts:63–65`); `berthWatch` makes one guard change posts ahead of a ferry (`lead` seconds).
+2. The bell and the boarding window are the sliders `bellSeconds` and `boardSeconds`. The bell's strikes at 10, 6 and 2 s are written in `tick` (`rules.ts`); the dial ticks follow `bellSeconds`.
+3. The rally points are set in `guardStep` (`sim/guards.ts`); `berthWatch` makes one guard change posts ahead of a ferry (`lead` seconds).
 4. What a loss keeps is in `settle`: the pocket only.
 5. The lift: `liftSeconds` and `liftSpeed`; the camera's rise in `streetFraming`.
 6. `ferry.test.ts`, `rally.test.ts`, `clock.test.ts`, `settlement.test.ts` and `insurance.test.ts` pin these rules.
@@ -225,15 +231,15 @@ Each system names a value of `wing.state` that Wing watches in its playtests: `r
 
 ### Replace a model, picture or sound
 
-1. **Models.** `src/models.ts` builds Foldlamp and the clock tower for the `salvager-foldlamp` and `city-belltower` slots. The game controls the bell hammer. To replace a model, keep +Y up and +Z forward and match the file in both manifests. The [earlier Tripo P1 meshes](https://github.com/cnedwin/Egret_rebuild/blob/4a908e089dff06acbe8dbaec4a7e343ca988d769/contributions/egret-wing.json#L5277-L5415) are no longer bundled.
+1. **Models.** Without an imported model, `makeFoldlamp` in `src/rainGear.ts` fills the `salvager-foldlamp` slot and the tower of `src/bellSpire.ts` the `city-belltower` slot. The game controls the bell hammer. To replace a model, keep +Y up and +Z forward and match the file in both manifests. The [earlier Tripo P1 meshes](https://github.com/cnedwin/Egret_rebuild/blob/4a908e089dff06acbe8dbaec4a7e343ca988d769/contributions/egret-wing.json#L5277-L5415) are no longer bundled.
 2. **Pictures.** The 42 `sprite2d` slots have files in `assets/`; `art` in `scenes/paper.ts` asks `wing.asset` and falls back to the packaged file the slot names. The opaque families, `bg-`, `map-`, `upgrade-` and `weapon-`, are baseline JPEGs and the rest 8-bit non-interlaced PNGs: `packagedArt` in `data.ts` builds the file name, and `tests/art-profile.test.ts` holds the slots to it and checks the formats with the assets present. Families named by the tables: `item-`, `weapon-`, `upgrade-`, `map-`, `portrait-`; fixed: `hud-*`, `bg-*`, `decal-step`, `decal-hole`, `icon`. Maps and the ending painting are cut to their frame about the centre (`pic` with `cover`), so a replacement of another shape is not stretched. `assets/style.jpg` is the style picture the art was drawn from; it has no slot.
 3. **Sounds.** The 32 `audio_sfx` slots map to recipes in `sound.ts`; a file in a slot replaces the synthesized sound, and in the street it plays from its place through the 3D listener. The bell and the lift fall back to the packaged `assets/sfx-bell.wav` and `assets/sfx-lift.wav`.
 4. **Music** Six loops adapt the opening of Grieg’s In the Hall of the Mountain King, [Peer Gynt, Op. 46, IV](https://imslp.org/wiki/Peer_Gynt_Suite_No.1_Op.46_%28Grieg%2C_Edvard%29) (1888). The title and street share low plucked tones. The hideout and manifest share a glass timbre. Alert, last bell, loss and restoration each have their own treatment. These are local renders of a public-domain score. No external recording is included.
 
 ### Add a control binding
 
-1. Keys and pad buttons are read in the `mission` scene's `update` (`mission.ts:360–387`) through `g.keys.pressed(...)`, which take a keyboard name and a `pad:` name together; held movement, aim and fire go through `readControls` (`sim/controls.ts`).
-2. For a new action, add a field to `Input` (`state.ts`), queue it from the key, list it in the edge-kept keys of `step` (`rules.ts:276`) if it is a press, and read it in the rules.
+1. Keys and pad buttons are read in the `mission` scene's `update` (`scenes/mission.ts`) through `g.keys.pressed(...)`, which take a keyboard name and a `pad:` name together; held movement, aim and fire go through `readControls` (`sim/controls.ts`).
+2. For a new action, add a field to `Input` (`state.ts`), queue it from the key, list it in the edge-kept keys of `step` (`rules.ts`) if it is a press, and read it in the rules.
 3. For touch, add a key with `actionKey` in the mission scene and a `hud-` picture; the sticks are in `scenes/sticks.ts`.
 4. Update `keyLegend` in `strings`, the `controls` line of `wing.project.json`, and `tests/controls.test.ts`.
 
@@ -245,29 +251,49 @@ Wing measured on 2026-12-08: 90 rule tests pass in 21 files (91 after the releas
 
 | Feature | For | Where |
 | --- | --- | --- |
-| Models built in code with the kit (`defineModel`, `worldLook`) | the salvager, six guards, three guns, paving, landmarks, ferries, containers and the clock bench | `src/kit/model3d.ts:1274–1276`; `src/models.ts:8`, `:48`, `:177`, `:193`; `src/marketModels.ts:5`, `:71`, `:84`; `src/clockBench.ts:7`, `:47`, `:60–62` |
-| `wing.slot3d`, `wing.act`, `wing.tag` | replaceable models with the kit's model as fallback; attack, hit, die, jump and cheer clips; named landmarks | `src/street.ts:36–38`, `:62`, `:114`, `:311`, `:353`, `:377`, `:386–396` |
-| Camera | a top-down follow with look-ahead, the bell's framing, the lift; the title's view; the bench | `src/street.ts:440–455`; `src/sim/framing.ts:9–27`; `src/clockBench.ts:57–58` |
-| `game.look` (sun, sky, fog colour) and `createPointLight3D` | the night key light; lamp-post lights and the green boarding light | `src/street.ts:43`, `:149–150`, `:196` |
-| `createSpotLight3D` with `castShadow` | the flashlight, aimed every frame | `src/dockfx.ts:61`, `:122` |
-| `createVolumetricFog3D` | the fog the beam lights | `src/dockfx.ts:59–60` |
-| Fog bank and mist curls (unlit meshes and textures) | the fog the lamp clears and the curls it lifts | `src/fogBank.ts:8`, `:27`; `src/sim/mist.ts`; `src/dockfx.ts:159` |
-| Post-processing (`renderer.postProcess`, `worldLook`) | bloom, ambient occlusion (SSAO, off on low quality), FXAA, exposure, vignette, contrast | `src/street.ts:47–50`; `src/clockBench.ts:56` |
-| `createNavMesh3D`, `findPath` | guards' routes, flanks and the rally around walls | `src/nativeStreet.ts:24`, `:40–55`; `src/sim/geometry.ts:111`, `:116`; `src/sim/guards.ts:29` |
-| `createPhysicsWorld3D`, `world.raycast` | sight lines and the shot's first hit against walls | `src/nativeStreet.ts:9–12`, `:56`; `src/sim/geometry.ts:20` |
-| `Raycaster3D` | pointer aiming onto the ground; footprints and bullet holes on the hit mesh | `src/street.ts:275`, `:304`, `:367–368`, `:400–402` |
-| `createCharacterMotor3D` | the player's and guards' collision and wall sliding | `src/nativeStreet.ts:26–38`; `src/sim/geometry.ts:51` |
-| `createRagdoll3D` | a defeated guard falls along the shot | `src/street.ts:306–323`, `:459`, `:470–474` |
-| `createDecal3D` | boot prints (up to 72) and bullet holes (up to 48), with the `decal-step` and `decal-hole` pictures | `src/street.ts:279–298`, `:304`, `:372` |
-| `game.burst` (particles) | muzzle sparks, wall chips, hit sparks, enemy shots, calls | `src/street.ts:356`, `:366`, `:379–382` |
-| Hit feel | muzzle flash and tracer, six ejected shells, white hit flash, knockback, shakes only on harm and the Timekeeper's pulse, a 0.045 s hit stop (`game.hitStop`) when that pulse reaches Foldlamp, the red hurt flash, pickups flying into the bag | `src/street.ts:330–337`, `:353–358`, `:431–439`, `:497–498`, `:384–386`; `src/rules.ts:203–204`; `src/scenes/mission.ts:205–213` |
-| `g.timeScale` | the slow motion of the lift | `src/scenes/mission.ts:352` |
-| `createAudioListener3D`, `createPositionalAudio3D` | footsteps, shots and the bell heard from where they happen | `src/sound.ts:161`, `:192–194`, `:220–233` |
-| `game.sfx`, `game.music`, `createBrowserAudio` | synthesized sounds; scores with local WAV playback | `src/sound.ts:57`, `:89`, `:96` |
-| Two touch sticks | move and aim apart on a phone | `src/scenes/sticks.ts:7`; `src/scenes/mission.ts:393–400` |
-| `wingPlay3d` (`@egret/wing/runtime`) | stage, background, pause button, `setup`, `update` | `src/main.ts:21–55` |
+| Models built in code with the kit (`defineModel`, `worldLook`) | the salvager, six guards, three guns, paving, landmarks, ferries, containers and the clock bench | `src/kit/model3d.ts`; `src/models.ts`; `src/marketModels.ts`; `src/rainGear.ts`; `src/patrolArt.ts`; `src/bellSpire.ts`; `src/clockBench.ts` |
+| Shapes carved from fields (`sdfSweep`, `sdfTorus`, `sdfLathe`, `sdfSubtract`, `createSdfRig3D`) | the hood, scarf and straps of Foldlamp, and the ends of the scarf that lift as it runs | `src/softGear.ts` |
+| Surface materials that move with a part (`createSurfaceMaterial3D`) | the weave of oilskin and wool | `oilskin` and `woollen` in `src/softGear.ts` |
+| `InstancedMesh3D` | halos, pools of light and reflections in one draw | `src/softLight.ts` |
+| `wing.slot3d`, `wing.act`, `wing.tag` | replaceable models with the kit's model as fallback; attack, hit, die, jump and cheer clips; named landmarks | `src/street.ts` |
+| Camera | a top-down follow with look-ahead, the bell's framing, the lift; the title's view; the bench | `src/street.ts`; `src/sim/framing.ts`; `src/clockBench.ts` |
+| `game.look` (sun, sky, fog colour) and `createPointLight3D` | the night key light; lamp-post lights and the green boarding light | `src/street.ts` |
+| `createSpotLight3D` with `castShadow` | the flashlight, aimed every frame | `src/dockfx.ts` |
+| `createVolumetricFog3D` | the fog the beam lights | `src/dockfx.ts` |
+| Fog bank and mist curls (unlit meshes and textures) | the fog the lamp clears and the curls it lifts | `src/fogBank.ts`; `src/sim/mist.ts`; `src/dockfx.ts` |
+| Post-processing (`renderer.postProcess`, `worldLook`) | bloom, ambient occlusion (SSAO, off on low quality), FXAA, exposure, vignette, contrast | `src/street.ts`; `src/clockBench.ts` |
+| `createNavMesh3D`, `findPath` | guards' routes, flanks and the rally around walls | `src/nativeStreet.ts`; `src/sim/geometry.ts`; `src/sim/guards.ts` |
+| `createPhysicsWorld3D`, `world.raycast` | sight lines and the shot's first hit against walls | `src/nativeStreet.ts`; `src/sim/geometry.ts` |
+| `Raycaster3D` | pointer aiming onto the ground; footprints and bullet holes on the hit mesh | `src/street.ts` |
+| `createCharacterMotor3D` | the player's and guards' collision and wall sliding | `src/nativeStreet.ts`; `src/sim/geometry.ts` |
+| `createRagdoll3D` | a defeated guard falls along the shot | `src/street.ts` |
+| `createDecal3D` | boot prints (up to 72) and bullet holes (up to 48), with the `decal-step` and `decal-hole` pictures | `src/street.ts` |
+| `game.burst` (particles) | muzzle sparks, wall chips, hit sparks, enemy shots, calls | `src/street.ts` |
+| Hit feel | muzzle flash and tracer, six ejected shells, white hit flash, knockback, shakes only on harm and the Timekeeper's pulse, a 0.045 s hit stop (`game.hitStop`) when that pulse reaches Foldlamp, the red hurt flash, pickups flying into the bag | `src/street.ts`; `src/rules.ts`; `src/scenes/mission.ts` |
+| `g.timeScale` | the slow motion of the lift | `src/scenes/mission.ts` |
+| `createAudioListener3D`, `createPositionalAudio3D` | footsteps, shots and the bell heard from where they happen | `src/sound.ts` |
+| `game.sfx`, `game.music`, `createBrowserAudio` | synthesized sounds; scores with local WAV playback | `src/sound.ts` |
+| Two touch sticks | move and aim apart on a phone | `src/scenes/sticks.ts`; `src/scenes/mission.ts` |
+| `wingPlay3d` (`@egret/wing/runtime`) | stage, background, pause button, `setup`, `update` | `src/main.ts` |
 | `wing.scenes`, `wing.table`, `wing.tune`, `wing.text`, `wing.progress`, `wing.pause`, `wing.ui.theme`, `wing.ui.toast` | nine screens, tables and sliders, two languages, versioned saves, the pause item, tokens and messages | `src/main.ts`, `src/data.ts`, `src/sim/catalog.ts`, `src/persistence.ts`, scenes |
-| `wing.commercial.track`, `wing.emitEvent`, `wing.state`, `wing.autoplay` | analytics (`level_win`, `level_lose`, `tutorial_step`, `tutorial_complete`), events, per-frame values, the demo | `src/scenes/mission.ts:192`, `:221–231`, `:431–432`; `src/main.ts:53`; `src/autoplay.ts` |
+| `wing.commercial.track`, `wing.emitEvent`, `wing.state`, `wing.autoplay` | analytics (`level_win`, `level_lose`, `tutorial_step`, `tutorial_complete`), events, per-frame values, the demo | `src/scenes/mission.ts`; `src/main.ts`; `src/autoplay.ts` |
+
+## New abilities it uses
+
+- **Fills every screen.** `src/main.ts` has `fit: 'expand'` and `pixelRatio: 'screen'`: no bars on a phone or a wide monitor, and words drawn at the pixels they are shown with. Coordinates stay those of 960 × 540 and the field of play keeps its shape.
+- **Controls at the edges.** Put a new control into a group such as `corner(g, 'right', 'bottom')` of `src/edges.ts` and it stays in that corner of the safe area, clear of a notch. End `corner` with `'screen'` for a picture that comes in from the edge, such as the portrait of the title page: it then keeps to the real edge of the window. `coverWindow` is for a picture as large as the window. The two touch sticks hang on the lower corners as well, and where a finger is pressed is counted from there (`src/scenes/sticks.ts`).
+- **Aim over the whole window.** The camera fills the window, so `aimAt` in `src/street.ts` counts the pointer from `game.screen`, and the parts a phone shows beyond the design aim as well as the middle.
+- **Outlined words over the picture.** `outlined` in `src/scenes/paper.ts` draws the outline into the letters with `stroke`. It costs no filter and reads the same in the browser and in a packaged game. Use it for names, titles and hints over the street. `button` outlines a text button by itself, such as Auto and New run, because it has no plate; words on a plate need none.
+- **The figures that matter.** `game.text` draws a string in one look, so `figures` sets several texts in a row: `numbers(words, colour)` enlarges and lights every figure of a line, and `change('Bench 1', 'Bench 2')` only what is new. How much larger is set in `figures`.
+- **Readouts that never blink.** `retainLastText: true` keeps the last words on screen until the new ones are drawn. Leave it off words on a button. Until then `width` is that of the last words too, so what is placed by a width is measured again at `text.ready`, as `figures` does.
+- **The cells of the bag and the manifest.** `cargoCard` draws the picture, name, weight and ground of an item together; lost cargo is hatched and rimmed in red, and `pouch` draws the secure pocket. A cell less than 56 on its short side leaves out the weight.
+- **Hood, scarf and straps.** Their points, thickness and colours are in `src/softGearCut.ts`, and `src/softGear.ts` shapes each as one body: the hood of ellipsoids, a turned skirt and an opening cut for the face, the scarf of two rings, and the straps swept along a curve with `sdfSweep`, so that no bend shows a joint.
+- **Shapes made beforehand.** Turning a shape into a mesh takes less than a second in a browser and several in a packaged native game, so the meshes are kept in `src/softGearMesh.ts` and only read when the game starts. Change `softGearCut.ts` and the game shapes the piece anew by itself, so the change shows at once; when it is right, run `node tests/soft-gear-mesh.mjs` in the template's folder to write the meshes down again. `tests/soft-gear.test.ts` reminds you if you forget.
+- **A scarf that flies.** Each loose end has three or four bones, and `createSdfRig3D` finds out which of them every point of the cloth follows. `scarfTails` hangs the ends on the knot, and `src/rainGear.ts` bends them every frame with `flow(time, lift, lag, flutter)`. The faster the run, the higher they lift; with shake and flashes reduced they do not flutter.
+- **A weave that stays on the cloth.** `oilskin` and `woollen` use `space: 'object'`, so the pattern lies in the part's own coordinates and does not slide when Foldlamp turns or rolls. `scale` sets how fine it is, `strength` how strong and `clearcoat` how wet. A packaged native game shows the colour and gloss without the weave.
+- **Light that falls off.** `src/softLight.ts` draws one small picture in code, bright in the middle and nothing at the rim. The light of the street lamps, the hand lamp, the eyes and the boarding signal are instances of it, drawn at once. Size, colour and strength are in `shine` of `src/street.ts`: `halo` is the glow around a lamp, `pool` the light on the ground, `sheen` the long reflection on the wet deck and `flash` a light that is gone at once.
+- **Light and fog cast no shadow.** A mesh casts a shadow unless told not to, and so does a transparent sheet of fog. `shadowless` in `src/dockfx.ts` turns it off; do the same for a new glowing or transparent mesh, or hard-edged discs appear on the ground.
+- **Tall windows keep the street.** `game.camera.keepWidthBelow` in `src/street.ts` lets a squarer screen, as a tablet's, see more above and below instead of cutting the sides.
 
 ## How it was made
 

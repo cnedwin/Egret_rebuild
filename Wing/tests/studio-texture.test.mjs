@@ -10,6 +10,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { crc32, deflateSync } from 'node:zlib';
 import { settleStudioArt, prepareStudioEdit } from '../server/game-studio.mjs';
+import { gameTextureBytes } from '../server/studio-texture.mjs';
 import { decodePngToRgba } from '../server/atlas-baker.mjs';
 import { OPAQUE_PNG_MAX_BYTES, shippedAssets, slimPictures } from '../server/art-weight.mjs';
 import { captureComposition } from '../server/playtest.mjs';
@@ -39,6 +40,25 @@ function picture(type = 6, before = [], after = [], tint) {
     chunk('IEND')
   ]);
 }
+
+test('a picture as large as the engine takes loses the manifest that the engine refuses', () => {
+  // The header alone tells the size: nothing is decoded here.
+  const sized = (width, height) => {
+    const bytes = picture(6, [metadata]);
+    bytes.writeUInt32BE(width, 16);
+    bytes.writeUInt32BE(height, 20);
+    bytes.writeUInt32BE(crc32(bytes.subarray(12, 29)), 29);
+    return bytes;
+  };
+  for (const [width, height] of [
+    [2048, 2048],
+    [4096, 4096],
+    [4096, 1500]
+  ])
+    assert.ok(!gameTextureBytes(sized(width, height)).includes('caBX'), width + ' x ' + height);
+  const tooWide = sized(4097, 16);
+  assert.equal(gameTextureBytes(tooWide), tooWide);
+});
 
 const previewId = 'paper';
 function fixture(t, images, cutout = false) {
@@ -310,7 +330,8 @@ test('the 3D stage handles direct and slot images, leaves raw fetch intact and r
     );
     await settleStudioArt(dir, { previewId });
     fs.writeFileSync(path.join(dir, 'assets/direct.png'), original);
-    fs.writeFileSync(path.join(dir, 'assets/broken.png'), picture(6, [metadata, metadata]));
+    // Engine 7.5.0 shows any intact PNG, so the damaged one is cut short.
+    fs.writeFileSync(path.join(dir, 'assets/broken.png'), original.subarray(0, -20));
     app = await createWingServer({ gamesRoot, port: 0 });
     const { previewOrigin } = await (await fetch(app.url + '/api/bootstrap')).json();
     const { chromium } = await import('playwright-core');
@@ -322,7 +343,7 @@ test('the 3D stage handles direct and slot images, leaves raw fetch intact and r
     const direct = await capture('&original=1');
     assert.ok(direct.shot, direct.skipped);
     const refused = await capture('&bad=1');
-    assert.match(refused.skipped, /WEB_PNG_PROFILE_UNSUPPORTED/);
+    assert.match(refused.skipped, /WEB_PNG_STRUCTURE_INVALID/);
     const ready = await capture('');
     assert.ok(ready.shot, ready.skipped);
     const { width, height, rgba } = decodePngToRgba(fs.readFileSync(ready.shot.file));

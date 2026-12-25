@@ -19,12 +19,33 @@ export function label(game: PlayGame, layer: Sprite, value: string | number, x: 
 export function box(game: PlayGame, layer: Sprite, x: number, y: number, w: number, h: number,
   radius: number, fill: number, outline?: number) {
   const s = game.sprite(g => {
-    g.beginFill(fill);
-    if (outline !== undefined) g.lineStyle(1, outline);
-    g.drawRoundRect(-w/2, -h/2, w, h, radius).endFill();
+    // The rim is a shape under the face: a line with soft edges takes more than twice the corners.
+    const rim = outline === undefined ? 0 : .5;
+    if (outline !== undefined) g.beginFill(outline).drawRoundRect(-w/2-rim, -h/2-rim, w+1, h+1, radius+1).endFill();
+    g.beginFill(fill).drawRoundRect(-w/2+rim, -h/2+rim, w-2*rim, h-2*rim, radius-2*rim).endFill();
   }, layer);
   s.x = x; s.y = y;
   return s;
+}
+
+/** A lacquered plate around (x, y): a rim, and a face shaded from its top to its bottom. */
+export function plate(g:Graphics,x:number,y:number,w:number,h:number,corner:number,top:number,bottom:number,rim:number) {
+  g.lineStyle().beginFill(rim).drawRoundRect(x-w/2,y-h/2,w,h,corner).endFill();
+  g.beginLinearGradientFill(0,y-h/2,0,y+h/2,[{offset:0,color:top},{offset:1,color:bottom}])
+    .drawRoundRect(x-w/2+1.2,y-h/2+1.2,w-2.4,h-2.4,corner-2.4).endFill();
+  return g;
+}
+
+/** The golden button of the market around (x, y): a pale rim, a dark red edge, and lantern light on its face. */
+export function brass(g:Graphics,x:number,y:number,w:number,h:number) {
+  const left=x-w/2,top=y-h/2;
+  g.lineStyle().beginFill(0xffedb9).drawRoundRect(left,top,w,h,30).endFill();
+  g.beginFill(0x993418).drawRoundRect(left+2,top+2,w-4,h-4,27).endFill();
+  g.beginLinearGradientFill(0,top+3,0,top+h-8,[
+    {offset:0,color:0xffdf82},{offset:.35,color:0xffc64c},{offset:1,color:0xf78924}
+  ]).drawRoundRect(left+4,top+3,w-8,h-11,25).endFill();
+  g.lineStyle(1,0xb45113,.82).drawRoundRect(left+9,top+8,w-18,h-21,21).lineStyle();
+  return g;
 }
 
 export function buttonArea(game: PlayGame, layer: Sprite, x: number, y: number,
@@ -72,6 +93,15 @@ export function fitPicture(picture:{pictureWidth:number;pictureHeight:number},ma
   if(!Number.isFinite(w)||!Number.isFinite(h)||w<=0||h<=0)return {width:maxWidth,height:maxHeight};
   const scale=Math.min(maxWidth/w,maxHeight/h);
   return {width:w*scale,height:h*scale};
+}
+
+/**
+ * A broad brush, without soft edges: for what fills the window, fades out by itself or is a hundred small strokes. Nobody
+ * sees an edge of it, and it has a quarter of the corners. The native packages take 360 KB of drawn shapes in a frame.
+ */
+export function broad(g:Graphics) {
+  g.smoothing=0;
+  return g;
 }
 
 export function star(g: Graphics, x: number, y: number, w: number, h: number, fill: number, alpha = 1) {

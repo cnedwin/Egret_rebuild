@@ -3,17 +3,17 @@ import type { Painting } from './state.ts';
 import { localName, type Game, type Wing } from './data.ts';
 import type { Content } from './content.ts';
 import { hangPainting } from './paintingView.ts';
-import { block, glow, ink, jade, muted, night, paper, placeArt, words } from './interface.ts';
+import { backdrop, block, coverArt, glow, ink, jade, muted, night, paper, placeArt, words } from './interface.ts';
 
 /** The inscription belongs to the painting. Both versions show the same sheet;
  * the screenshot view removes just the toolbar and settles all counters immediately. */
 export function paintingReport(g: Game,w: Wing,c: Content,p: Painting,clean: boolean, example=false, settled=clean) {
   const island=c.mapById[p.mapId], hero=c.characters[p.characterId], difficulty=c.difficultyById[p.difficultyId];
   const won=p.outcome==='won';
-  block(g,0,0,960,540,paper);
-  placeArt(g,w,'report-paper',480,270,960,540);
-  block(g,618,0,342,540,night,.97);
-  block(g,618,0,3,540,jade);
+  backdrop(g,w,(p,s)=>p.beginFill(paper).drawRect(s.x,s.y,s.width,s.height).endFill());
+  coverArt(g,w,'report-paper');
+  backdrop(g,w,(p,s)=>p.beginFill(night,.97).drawRect(618,s.y,s.x+s.width-618,s.height).endFill()
+    .beginFill(jade).drawRect(618,s.y,3,s.height).endFill());
   const english=w.language==='en';
   words(g,localName(w,island),27,11,35,ink,{bold:true,serif:w.language,width:397});
   words(g,w.text('title'),599,26,19,jade,{bold:true,align:'right',width:185});
@@ -88,7 +88,7 @@ export function paintingReport(g: Game,w: Wing,c: Content,p: Painting,clean: boo
     const row=c.passives[id];
     if (!row)return;
     const x=left+i*36;
-    const y=420;
+    const y=english?416:408;
     placeArt(g,w,row.icon,x+10,y,20,20);
     words(g,String(rank),x+20,y-9,17,muted);
   });

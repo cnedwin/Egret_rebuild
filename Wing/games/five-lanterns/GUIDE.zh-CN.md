@@ -18,14 +18,14 @@
 
 ## 玩法
 
-《五行照夜》（Lanterns of the Five）是一款竖屏卡牌对战，双方共用一块三消珠盘。守灯人阿照要在天亮前点亮渡口沿线的三盏引航灯。每到一关，她与守关人轮流在同一块 8×8 珠盘上行动：交换相邻两珠凑成三连，消掉什么颜色就攒什么能量；能量按牌的本色付费出牌；每方每消六珠还会落下一张临牌。守关人会提前亮出下一手要打的牌，所以每次换珠也是在决定给对手留下哪些颜色。按文件清点：3 关、3 名守关人（连同阿照共 4 个角色）、5 种元素共 15 张牌、10 张起始牌组、2 组双牌羁绊、关间 2 次择牌，以及 `plan.json` 中的 11 个系统。舞台为 450×800 竖屏，支持鼠标、触屏、键盘和手柄。
+《五行照夜》（Lanterns of the Five）是一款竖屏卡牌对战，双方共用一块三消珠盘。守灯人阿照要在天亮前点亮渡口沿线的三盏引航灯。每到一关，她与守关人轮流在同一块 8×8 珠盘上行动：交换相邻两珠凑成三连，消掉什么颜色就攒什么能量；能量按牌的本色付费出牌；每方每消六珠还会落下一张临牌。守关人会提前亮出下一手要打的牌，所以每次换珠也是在决定给对手留下哪些颜色。按文件清点：3 关、3 名守关人（连同阿照共 4 个角色）、5 种元素共 15 张牌、10 张起始牌组、2 组双牌羁绊、关间 2 次择牌，以及 `plan.json` 中的 11 个系统。舞台按 450×800 竖屏设计，铺满任何形状的屏幕，支持鼠标、触屏、键盘和手柄。
 
 ## 高光时刻
 
 `wing.project.json` 的 `wow` 字段和 `design.md` 写明了两个时刻。
 
 - **五行相生演出。** 一张牌紧接在生它的元素之后打出时（木 → 火 → 土 → 金 → 水 → 木），屏幕上从上一张牌的元素开始，五道光环依次亮起，环心的印章上是两颗珠和「相生」二字。镜头在 1.04 秒内推向对峙双方再回位，手牌和棋盘始终不动；五声铃响起，被加成的伤害数字放大并转为暖色。不造成伤害的牌同样能起环（灯花之后打垒石），但只有直接伤害才乘 1.5。
-- **末关一击。** 最后一关的守关人（无月渡的听潮客）被最后一击击倒时，顶栏的灯一齐点亮，一段取自该关 `victoryBackdrop` 版画（`bg-arrival`）的河面渐渐浮现，三盏渡灯的光在水上摇曳；守关人倒下时，两个人物都以约一半的速度动作。1.24 秒后进入结局画面。
+- **末关一击。** 最后一关的守关人（无月渡的听潮客）被最后一击击倒时，顶栏的灯一齐点亮，一段取自该关 `victoryBackdrop` 版画（`bg-arrival`）的河面渐渐浮现，三盏渡灯的光在水上摇曳，下方的提示和按钮随之暗去；守关人倒下时，两个人物都以约一半的速度动作。1.24 秒后进入结局画面。
 
 | 环节 | 位置 |
 | --- | --- |
@@ -53,7 +53,7 @@
 | 切换焦点（棋盘、手牌、按钮） | | Tab | RB |
 | 暂停（标题除外） | 右上角按钮 | Esc | Start |
 
-战斗中的主按钮也在带新手走：它会执行建议的换珠，选出一张付得起的牌，再把它打出（见「界面」）。第一关第一回合（包括标题棋盘），屏幕底部有一行提示，按玩家所用的设备写出换珠的操作（回车、A 键或触屏说法），一直保留到第一次换珠；选中手牌时暂时让开。标题画面已经铺好第一关的真实棋盘：在这里走的第一手就会开局并计入战局；「起行」、回车或空格也能进场。有存档时，标题的主按钮变为「继续」，「重新起行」会先确认才放弃当前行程；「设置」和「制作名单」位于标题顶栏。奖励页先点选一张牌，再按「带走此牌」，也可以用方向键或 Tab 加回车；结局页提供「再走一次」（或「继续」）和「返回标题」。
+战斗中的主按钮也在带新手走：它会执行建议的换珠，选出一张付得起的牌，再把它打出（见「界面」）。第一关第一回合（包括标题棋盘），屏幕底部有一行提示，按玩家所用的设备写出换珠的操作（回车、A 键或触屏说法），一直保留到第一次换珠；选中手牌时暂时让开。标题画面已经铺好第一关的真实棋盘：在这里走的第一手就会开局并计入战局；「起行」、回车或空格也能进场。有存档时，标题的主按钮变为「继续」，「重新起行」会先确认才放弃当前行程；「设置」和「制作名单」位于标题顶栏。奖励页先点选一张牌，再按「带走此牌」，也可以用方向键或 Tab 加回车；点「本局牌组」或按 D（手柄 Y）翻看整副牌，方向键逐张移动，回车或 Esc 收起；结局页提供「再走一次」（或「继续」）和「返回标题」。
 
 在 Egret Wing 的项目中心，这个模板的卡片上有「试玩母版」「导读」（即本文）和「克隆为我的项目」。克隆会生成一个属于你自己的项目，模板本身保持原样。由于 `wing.project.json` 写明了 `"exampleOf": "cardbattle"`，从卡牌对战骨架新建游戏时，Wing 还会把本模板的 `src/`、`tests/`、`design.md`、`plan.json`、`tables.json`、`release.json` 和本导读交给智能体作为范例。
 
@@ -80,9 +80,20 @@
 | `src/tutorial.ts` | `openingGuide`：第一关中只依据可见的珠子和手牌，给出下一步有用的换珠或出牌 |
 | `src/autoplay.ts` | `autoplay`：替守关人行动；Wing 自行试玩时也替玩家行动（先走固定开局，之后战斗 8 倍速、领奖 3 倍速） |
 | `src/sound.ts` | 音效配方、按优先级混音的 `cue`、配乐 `startScore`、台词 `speak` |
-| `src/scenes/interface.ts` | 设计令牌 `lanternTheme`；`fitMenuViews`，按令牌重排 Wing 的菜单和重开确认框；`confirmingJourney` |
+| `src/scenes/interface.ts` | 设计令牌 `lanternTheme`；`lettering`，英文名称用的衬线字体；`fitMenuViews`，按令牌重排 Wing 的菜单和重开确认框；`confirmingJourney` |
+| `src/scenes/stand.ts` | `standOn`：当前屏幕比 450×800 多出多少、分给谁；`duelPlaces`：立绘、名牌、预告框的位置和大小 |
+| `src/scenes/arrange.ts` | `followStand`：场景把自己的摆放交到这里，窗口一变就重摆 |
+| `src/scenes/surround.ts` | 窗口比竖版宽时两侧的虚化背景和金边 |
+| `src/scenes/depth.ts` | `behindWindows`、`softenBehind`、`sceneEffect`：打开窗口时场景虚化，场景自己的发光暂时让开 |
+| `src/scenes/lantern-ui.ts` | `lanternUi` 皮肤界面；三选一的牌 `legacyRow`、牌组里的牌 `deckRow`、两种按钮；`bordered`：两层填充叠出来的带边圆角牌 |
+| `src/scenes/deck-book.ts` | `deckBook`：本局牌组窗口，触摸和按键都能翻看 |
+| `src/scenes/tinted-words.ts` | `tint`：给一句话里的数字、五行和效果词上色；`tintBriefly` 用在常变的那一行 |
+| `src/scenes/lights.ts` | `rim` 描边宽度、`glowDisc` 和 `lightOf` 一团光、`glint` 没有亮心的光、`paintedLight` 会飞的光、`sayAmount` 跳出的数字 |
+| `src/scenes/shelf.ts` | `Shelf`：撤下的字和光先藏起来，下次要用一样的就直接拿出来 |
+| `src/scenes/pen.ts` | `fine`：让一次绘制的边缘平滑，用在终局页静止的印记上；`framed`：带边的圆角底板，三角形只要描边画法的四分之一 |
+| `src/scenes/gauge.ts` | `Gauge`：圆角血条和将要失去的一段 |
 | `src/scenes/battle.ts` | `Arena`：标题棋盘与战斗画面、状态栏、手牌、敌方预告、按钮、输入、按时序回放规则结果、存档与埋点 |
-| `src/scenes/screens.ts` | 标题、奖励与结局：`registerScreens`、`rewardPage`、`endPage` |
+| `src/scenes/screens.ts` | 标题、奖励与结局：`registerScreens`、`rewardPage`、`endPage`；两页共用的画幅 `LanternPage` |
 | `src/scenes/board-view.ts` | `Gallery`（从槽位取图，按元素取珠）、棋盘布局、`BoardView`（珠子动画、引导箭头、选珠圈） |
 | `src/scenes/card-readout.ts` | 费用、缺色、倍率与羁绊提示的文字 |
 | `src/scenes/five-lights.ts` | `FiveLights`：相生演出与末关演出 |
@@ -103,21 +114,21 @@
 
 | 令牌 | 取值 |
 | --- | --- |
-| `primary` / `onPrimary` | `0xffc675` / `0x291c16` |
-| `secondary` / `onSecondary` | `0x38332f` / `0xf1dfc0` |
+| `primary` / `onPrimary` | `0xfec557` / `0x481f11` |
+| `secondary` / `onSecondary` | `0x134854` / `0xffefc7` |
 | `danger` / `onDanger` | `0x993d2e` / `0xffefda` |
-| `surface` / `onSurface` / `muted` | `0x17191c` / `0xf1dfc0` / `0xc99b61` |
+| `surface` / `onSurface` / `muted` | `0x061d29` / `0xffefc7` / `0xf1c780` |
 | `font` | 大标题 34、标题 26、正文 19、注释 16 |
-| `radius`、`height` | 6；主按钮 64，次按钮和文字按钮 56 |
+| `radius`、`height` | 15；主按钮 64，次按钮和文字按钮 56 |
 
-舞台底色取 `palette.surface`，`board-view.ts` 的 `ink`、`paper`、`brass` 由调色板派生，场景文字不小于 `font.caption`。`fitMenuViews` 按这些令牌重排 Wing 的暂停、设置、制作名单界面和重开确认框，并把收尾操作放在底部，做成加高的主按钮。每个画面只有一个主按钮（`wing.ui.button` 的 `primary`），最亮，并带呼吸光晕：
+舞台底色取 `palette.surface`，`board-view.ts` 的 `ink`、`paper`、`brass` 由调色板派生，场景文字不小于 `font.caption`。`fitMenuViews` 按这些令牌重排 Wing 的暂停、设置、制作名单界面和重开确认框，窗口高度随内容增减，收尾操作放在底部，做成加高的主按钮。每个画面只有一个主按钮（`wing.ui.button` 的 `primary`），最亮，并带呼吸光晕：
 
 | 画面 | 主操作 | 次要操作 |
 | --- | --- | --- |
 | 标题 | 「起行」，有存档时为「继续」 | 「重新起行」（先经 `game.confirm` 确认）、「设置」「制作名单」；选了牌时还有「出牌」 |
 | 战斗·玩家回合 | 指向下一步：「上推火珠」（`pushEmber`）、「沿箭头换珠」（`swapArrow`）、「选择换珠起点」（`pickSwap`），有牌付得起时为「选一张手牌」（`selectCard`），选中后为「出牌」（`play`）；没有可付的牌且换珠已用完时为「收手」 | 「收手」 |
 | 水牌选珠 | 「选择目标珠」（`pickBead`） | 「取消」 |
-| 奖励 | 「带走此牌」（`resultButton`） | 三张候选牌 |
+| 奖励 | 「带走此牌」（`resultButton`） | 三张候选牌、「本局牌组」（`deck`） |
 | 结局 | 「再走一次」或「继续」 | 「返回标题」 |
 | Wing 的暂停、设置、制作名单 | 继续或关闭 | 其余各项 |
 | 重开确认 | 留下（「取消」） | 放弃（「重新起行」，警示色） |
@@ -158,8 +169,8 @@
 | `stages` | 3 | 一关，按出场顺序 | `id`、`zh`、`en`、`foe`、`backdrop`、`reward`、`heroX`、`heroY`、`foeX`、`foeY`、`board`、`music`、`entryVoice`、`entryLine`、`openingHand`、`victoryBackdrop` |
 | `bonds` | 2 | 一组羁绊 | `id`、`zh`、`en`、`from`、`to`、`discount` 或 `firstHitBonus`、`slot`、`hintZh`、`hintEn`；`chain` 另有 `waitZh`、`waitEn` |
 | `rewards` | 2 | 某关之后的三张传承 | `id`、`cards`、`heal` |
-| `strings` | 82 | 一条界面文字 | `id`、`zh`、`en` |
-| `credits` | 4 | 一行制作名单 | `id`、`role`、`name` |
+| `strings` | 83 | 一条界面文字 | `id`、`zh`、`en` |
+| `credits` | 5 | 一行制作名单 | `id`、`role`、`name` |
 
 元素编号为 0 火、1 土、2 金、3 水、4 木，用于 `elem`、`generates`、`overcomes` 和 `board` 的 64 格；`dropCard` 是该色第六颗珠落下的临牌。牌的 `tag`（`ember`、`shield`、`sword`、`tide`、`bud`）就是羁绊的 `from` 和 `to` 所指的牌印；`targets` 为 0、一颗珠或同一行相邻两颗珠；`growthFirst` 表示先成长再出手。羁绊的 `hintZh`、`hintEn` 可以带 `{discount}` 或 `{firstHitBonus}` 占位符。守关人的 `foes` 行与 `actors` 行共用同一个 `id`；手里凑齐 `combo` 两张时就预告这一对，否则预告 `priority` 中排在最前的两张。`stages` 中，`foe` 指向这个 id，`music` 指向 `theme-<music>` 槽位，`entryVoice` 与 `entryLine` 是登场语音槽和文字，`openingHand` 是先发的牌，`victoryBackdrop` 是末关演出和结局页用的版画。除最后一关外，每关都必须指向一行 `rewards`；最后一行的 `reward` 只在其后再加关卡时才会用到。`loadData` 读取前八张表；Wing 用 `strings` 提供 `wing.text`，用 `credits` 生成制作名单面板，名单写明出自 AI，并留出一行请创作者署上自己的名字。
 
@@ -172,7 +183,7 @@
 
 **数据从哪里来。** `loadData(wing)` 经 `wing.table` 读取每张表、经 `wing.tune` 读取每个参数（向下取整，且不小于 1），所以在 Wing 中游戏用的就是 `tables.json` 和 `tuning.json` 里的内容。`src/bundled-defaults.ts` 让规则在没有 Wing 时也能载入（`data.ts` 被导入时会调用一次 `loadData()`），并按 `id` 给缺列的旧行补上新列。测试通过 `tests/project-data.ts`（`loadProjectData`）自行载入 `tables.json` 和 `tuning.json`，因此游戏和测试读的是同一份文件。`tests/content.test.ts` 的第一个测试断言内置副本与两份文件完全相同，所以改动其中任何一份，都要在同一次修改里抄进 `src/bundled-defaults.ts`，有出入时这个测试会指出来。
 
-**双语。** `wing.text(id, params)` 按当前语言返回 `strings` 中该行的 `zh` 或 `en`，并填入 `{n}` 之类的占位符；找不到的 id 原样显示。内容的名称和描述放在各自的数据行上（`zh`/`en`、`descZh`/`descEn`、`markZh`/`markEn`、`shapeZh`/`shapeEn`、`hintZh`/`hintEn`），羁绊名称也是如此，由场景按 `wing.language` 选用。英文用 Georgia 字体，中文用 Microsoft YaHei，过长的行会缩放到合适宽度。`release.json` 中的商店文案同样有中英两份。
+**双语。** `wing.text(id, params)` 按当前语言返回 `strings` 中该行的 `zh` 或 `en`，并填入 `{n}` 之类的占位符；找不到的 id 原样显示。内容的名称和描述放在各自的数据行上（`zh`/`en`、`descZh`/`descEn`、`markZh`/`markEn`、`shapeZh`/`shapeEn`、`hintZh`/`hintEn`），羁绊名称也是如此，由场景按 `wing.language` 选用。英文名称用 Georgia，数字和中文用玩家设备自带的字体（`interface.ts` 的 `lettering`），过长的行会缩放到合适宽度。`release.json` 中的商店文案同样有中英两份。
 
 ## 改造指南
 
@@ -208,7 +219,7 @@
 ### 替换图片或声音
 
 1. 在 `wing.game.json` 中找到对应槽位：图片是 `sprite2d`，角色是 `spine2d`。Wing 依据这些声明生成 `slots.json`，资源面板和导出都读取它。数据表里写明了各自用的图（`elements.slot`、`cards.slot`、`bonds.slot`、`actors.slot`、`stages.backdrop`、`stages.victoryBackdrop`）。
-2. 在 Wing 的资源面板里给槽位换新文件，或用同名文件覆盖 `assets/<id>.png`：`Gallery` 先问 `wing.asset(id)`，取不到再读这个文件。背景在战斗中裁成 450×154，在奖励页、结局页和末关演出中裁成 470×300；珠子按 40×40 绘制，牌面最大 94×76。
+2. 在 Wing 的资源面板里给槽位换新文件，或用同名文件覆盖 `assets/<id>.png`：`Gallery` 先问 `wing.asset(id)`，取不到再读这个文件。背景在战斗中横贯整个窗口，高 113 单位，长屏手机上最高 233；奖励页和结局页按 450×286 裁切，长屏上放大到铺满上半屏；末关演出裁成 470×300。珠子按 40×40 绘制，牌面最大 106×106。
 3. 角色槽位里是自带的 450×408 版画时，游戏改为显示一套可动的木刻骨架，部件来自 `actor-joints` 图集（每格 256 像素，每行四格），衣摆借用版画本身。换成其他文件（插画、序列帧、Spine 骨骼）都会取代骨架显示，`wing.act` 会把 `attack`、`block`、`hurt`、`die`、`cheer` 传给它。
 4. 音效由 `src/sound.ts` 中的 `sounds` 配方合成；给 `audio_sfx` 槽位（如 `sfx-hit`）放入文件，就会替换该槽位 `sounds` 列出的音效。
 5. `theme-hearth`、`theme-stone`、`theme-tide`、`theme-choice`、`theme-home`、`theme-ash` 对应 `assets/` 中的 WAV；`startScore` 先播槽位文件，其次是自带文件。解码失败时保留音效。`theme-bgm` 里放入文件会替换整套配乐。
@@ -237,7 +248,7 @@
 
 ## 质量标准
 
-**规则测试。** `tests/` 下有 15 个测试文件共 66 个测试，另有两个辅助文件：`tests/project-data.ts`（载入项目数据表）和 `tests/journey-fixture.ts`；它们只引入规则模块和本地辅助模块。
+**规则测试。** `tests/` 下有 17 个测试文件共 74 个测试，另有两个辅助文件：`tests/project-data.ts`（载入项目数据表）和 `tests/journey-fixture.ts`；它们只引入规则模块和本地辅助模块。
 
 | 文件 | 测试数 | 覆盖内容 |
 | --- | ---: | --- |
@@ -252,7 +263,9 @@
 | `tests/five-lights.test.ts` | 4 | 末关获胜才亮渡灯，前几关获胜或末关被反击打倒都不亮；哪些出牌会亮起光环；减动模式下 0.32 秒暖光的变化曲线 |
 | `tests/intent.test.ts` | 3 | 敌方手牌只发一次、承诺按序兑现或放弃、双方同一套规则 |
 | `tests/journey.test.ts` | 4 | 按数据表核对每关的守关人、初盘、首手和奖励，预告规则，最后一击与第二关落败，第 3 版存档 |
+| `tests/lanterns.test.ts` | 4 | 消除后三个灯芯点亮的时刻、两条线共用的格子只点一次、最多十条飞线、出牌从手牌的哪个位置离手 |
 | `tests/legacy.test.ts` | 3 | 九种传承组合、领奖只算一次并回复 8 点生命、择牌可复现 |
+| `tests/original-print.test.ts` | 4 | 贴合原画的细节只画在原图上：换过的图、晚到的图、缺的图和动画图都保持原样 |
 | `tests/record.test.ts` | 2 | 继续后补珠、牌堆和决策逐项复现；整局每一步都存读一次 |
 | `tests/techniques.test.ts` | 7 | 十五张牌的牌面效果、预估与实际一致、暴击与反击、同时倒地判防守方胜、寒意、成长、水牌选珠 |
 | `tests/tutorial.test.ts` | 5 | 开局引导，以及走了别的步、敌方回合、盘面改变之后的引导 |
@@ -275,12 +288,12 @@
 
 | 项目 | 游戏中的实现 |
 | --- | --- |
-| 双语 | `strings`（82 行）、内容行上的 `zh`/`en`、`release.json`；语言在 Wing 设置中切换 |
+| 双语 | `strings`（83 行）、内容行上的 `zh`/`en`、`release.json`；语言在 Wing 设置中切换 |
 | 标题 | 主按钮为「起行」或「继续」，「重新起行」须先确认，「设置」和「制作名单」在顶栏 |
 | 暂停 | `wingPlay` 的 `pauseButton`，战斗、奖励和结局中可用 Esc 和 Start，经 `wing.pause.items` 加入「保存并返回」 |
 | 存档 | `wing.progress.configure` 第 4 版，可从第 1–3 版迁移；每次换珠、出牌、交权、领奖落定后自动保存 |
 | 界面 | `lanternTheme` 经 `wing.ui.theme` 生效，每个画面一个 `wing.ui.button` 主按钮，不可用的按钮说明原因 |
-| 手机 | 滑动或依次点两颗珠换珠、按钮高度不低于 56 单位（主按钮 64；第一回合的换珠提示显示时为 44）、战斗与页面文字不小于 16 单位、`fit: 'contain'` |
+| 手机 | 滑动或依次点两颗珠换珠、按钮高度不低于 56 单位（主按钮 64；第一回合的换珠提示显示时为 44）、战斗与页面文字不小于 16 单位；`fit: 'expand'` 铺满长屏，刘海和底部横条以内才放文字和按钮 |
 | 新手引导 | 第一回合的换珠提示行（`game.hints`）、第一关的 `openingGuide` 箭头与提示、会引路的主按钮、首局使用教学种子 3，以及费用、缺色、羁绊和相生提示 |
 | 音乐与音效 | 六首配乐、22 种按优先级混音的合成音效、八个带字幕的语音槽位 |
 | 减少动态 | 不震屏、不顿帧，演出改为暖光，背景不再漂移；闪光由引擎减弱 |
@@ -296,11 +309,31 @@
 | `element_generation` | 一张牌接在生它的元素之后 | 另加 `actor`、`card`、`from`、`to`、`damageBoost` | `Arena.cast` |
 | `legacy_selected` | 带走一张传承 | `runId`、`level`、`card` | `rewardPage` |
 
+## 用到的新能力
+
+每一条都能在游戏里看到，也都可以单独抄走。
+
+- **铺满屏幕**：`main.ts` 用 `fit: 'expand'` 去掉长屏手机上下的黑边，`scenes/stand.ts` 把多出来的高度七成给对战、其余给按钮；`duelGrowth` 是对战最多加高多少，`arrange` 里改过的位置在转屏、拉窗口时都会重新算。
+- **电脑两侧的背景**：`scenes/surround.ts` 在 450 宽的棋盘两边铺同一张关卡图，用 `renderEffect` 的 `blurRadius` 虚化，免得抢眼；取值是 0 到 8 的整数，越小越清楚。
+- **打开窗口时背后虚化**：`scenes/depth.ts` 在牌组、菜单和确认框打开时把背后的整个画面虚化，标题页也一样，让人先看窗口；`softness` 调虚化程度。场景里原有的发光这时先收起，因为效果里再套效果要多占一整屏的显存。
+- **用素材当界面皮肤**：奖励三选一和「本局牌组」由 `createSkinUi` 搭成（`scenes/lantern-ui.ts`、`scenes/deck-book.ts`），图片名就是素材槽位，换图即换肤；棋匣的金边用 `slices` 拉成任意大小的窗口，列表只建看得见的几行，行高和留白写在 `legacyRow`、`deckRow` 里。
+- **一句话里的数字变色**：`scenes/tinted-words.ts` 的 `tint` 把说明拆成几段 `textRuns`，数字是金色，五行取 `elements` 表里的颜色；想突出别的词，在 `kinds` 里加一行即可，数据表里的句子不用改。棋盘下那行提示一秒会换好几次，用的是 `tintBriefly`：引擎给每一段各画一张图，所以那里把词和它的数字并成一段，段少就画得少。
+- **画面上的字带描边**：标题、数值、伤害数字都用 `game.text` 的 `stroke`，亮背景上也看得清；宽度由 `scenes/lights.ts` 的 `rim` 按字号算出，`share` 越大越粗，结果保持 0.25 的倍数，有些小数会让那段字画不出来。
+- **一团干净的光**：灯笼、炉火和五行环上的光由 `scenes/lights.ts` 的 `glowDisc`、`glint` 用径向渐变画成，不再叠很多圈半透明圆；`strength` 调亮度，半径随意。
+- **光多了也不卡**：消除、出牌、命中时的光由同一文件的 `paintedLight` 用代码逐点画成一张 64×64 的小图，再交给 `game.browser.textureFromPixels`，不用素材文件。一团只有两个三角形，用渐变画要 176 个，所以十几团一起飞也不费劲；浓淡由 `fade` 和 `heart` 两个式子决定，连成一排的珠子共用一片，横着拉长就行。
+- **数字不会叠在一起**：同一个人身上接连跳出的数字，由 `scenes/battle.ts` 的 `say` 把先出来的往上推，天空放不下就先收走最早的一条；`sayAmount` 的 `rise` 是上飘多高，`seconds` 是停多久，`room` 是左右不能越过的范围。
+- **反复出现的字和光不重画**：每走一步手牌都要重摆，连消、相克的字和消除的光也一再出现。`scenes/shelf.ts` 的 `Shelf` 把撤下的先藏在台上，下次一样的直接拿来用；引擎会替藏着的 `game.text` 留着画好的字，所以用过的牌名不会空一下，画面也更省；`Shelf` 的 `room` 是最多留几件。能量、护盾这类数字用 `game.text` 的 `retainLastText`：新数字画好之前，旧的先留着，变化时不闪。
+- **选中的牌发光**：`renderEffect` 的 `glow` 标出要打的手牌和要带走的传承，`blur` 是光晕宽度，`strength` 是浓淡；同一时刻只亮一张，因为手机安装包一帧最多画 8 个这样的效果，画不下时还有描边表示选中。
+- **静止的圆没有锯齿**：终局页的闯关印记和选中框由 `scenes/pen.ts` 的 `fine` 加上 `graphics.smoothing`；`edge` 是边缘淡出的宽度，半个单位约等于手机上的一个像素。平滑边的三角形多四倍，画面里只要有东西在动就要每帧重新上传，所以对战里不用。
+- **血条不必重画**：`scenes/gauge.ts` 把圆角渐变条画一次，掉血时只移动 `clipRect`；金色的一段是选中的牌将打掉的生命。
+
+`game.reducedMotion` 打开时，这些光、飞行和弹跳都会省去或减弱，窗口只淡入淡出。
+
 ## 用到的引擎功能
 
 | 接口 | 用途 | 位置 |
 | --- | --- | --- |
-| `wingPlay`（`@egret/wing/runtime`） | 舞台、适配、底色、暂停按钮、`setup`、`update` | `main.ts` |
+| `wingPlay`（`@egret/wing/runtime`） | 舞台、铺满屏幕、`arrange` 重新摆放、底色、暂停按钮、`setup`、`update` | `main.ts` |
 | `wing.scenes` | 四个场景，标题的 `front` | `screens.ts`、`battle.ts`、`main.ts` |
 | `wing.table`、`wing.tune` | 数据表与调参 | `data.ts` |
 | `wing.text`、`wing.language` | 双语 | 各场景、`main.ts` |
@@ -316,6 +349,9 @@
 | `game.show`、`game.confirm` | 按游戏版式显示 Wing 的菜单和重开确认框 | `interface.ts`、`battle.ts` |
 | `game.sprite`、`rect`、`circle`、`text`、`onTap`、`image`、Graphics | 绘制与点击 | 各场景 |
 | `Bitmap`（`textureLease`、`sourceRect`）、`clipRect` | 共享图片、图集切片、裁剪 | `board-view.ts`、`actors.ts`、`bridge-light.ts`、`five-lights.ts` |
+| `game.browser.textureFromPixels`、`createSharedMaterial2D` | 用代码画的小光，叠加时提亮下面的画面 | `lights.ts` |
+| `createSkinUi`（`@egret/2d`） | 奖励、牌组窗口、战斗说明的彩色文字 | `lantern-ui.ts`、`deck-book.ts`、`battle.ts` |
+| `renderEffect`、`graphics.smoothing`、渐变填充 | 虚化、发光、平滑边缘、灯光 | `depth.ts`、`surround.ts`、`pen.ts`、`lights.ts` |
 | `game.tween`、`after`、`burst`、`shake`、`hitStop`、`flash` | 动效与打击反馈 | `battle.ts`、`board-view.ts`、`screens.ts` |
 | `createCamera2D`（`@egret/2d`） | 推镜 | `five-lights.ts` |
 | `game.reducedMotion`、`game.timeScale` | 减少动态、快速演示 | 各场景、`autoplay.ts`、`battle.ts` |

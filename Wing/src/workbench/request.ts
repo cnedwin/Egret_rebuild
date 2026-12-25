@@ -5,35 +5,56 @@ const session = workbenchId();
 let writes = 0;
 let freeze: { nonce: string; socket: WebSocket; inert: boolean } | undefined;
 
-// The live template preview is local to this tab. Give only its own writes a chance to
-// relieve rendering pressure, without waiting for the frame or sharing editor credentials.
-let preview: { project: string; key: string; begin: () => () => void } | undefined;
-export function observeTemplateWrites(project: string, key: string, notify: (active: boolean) => void) {
+// The live preview is local to this tab. A computer without a graphics card spends nearly its whole processor on it, and
+// the server's answers come late. Give only this tab's own work a chance to relieve that pressure, without waiting for the
+// frame or sharing editor credentials. `writes`: whether every save counts, or only what is begun with `beginWait`.
+let preview: { project: string; key: string; writes: () => boolean; begin: () => () => void } | undefined;
+let waiting = false;
+const others = new Set<(active: boolean) => void>();
+export function observeWaits(project: string, key: string, writes: () => boolean, notify: (active: boolean) => void) {
   let pending = 0;
+  const tell = (active: boolean) => {
+    waiting = active;
+    notify(active);
+    for (const other of others) other(active);
+  };
   const owner = {
     project: encodeURIComponent(project),
     key,
+    writes,
     begin() {
-      if (++pending === 1) notify(true);
+      if (++pending === 1) tell(true);
       return () => {
-        if (--pending === 0 && preview === owner) notify(false);
+        if (--pending === 0 && preview === owner) tell(false);
       };
     }
   };
   preview = owner;
   return () => {
     if (preview === owner) preview = undefined;
-    if (pending) notify(false);
+    if (pending) tell(false);
   };
 }
 
-// A save that verifies a lost receipt and opens a copy owns all of its requests together.
-export function beginTemplateSave(project: string, key: string) {
+// Anything else on the page that draws all the time, like the sample of a shader, may rest at the same times.
+export function restWithPreview(rest: (active: boolean) => void) {
+  others.add(rest);
+  if (waiting) rest(true);
+  return () => void others.delete(rest);
+}
+
+// Work of several requests holds them together, like a new shader and the list that is read after it.
+export function beginWait(project: string, key: string) {
   if (preview?.key === key && preview.project === encodeURIComponent(project)) return preview.begin();
 }
 
-function templateWrite(path: string, headers: Headers) {
-  if (!preview || headers.get('x-wing-project-key') !== preview.key) return;
+// So does a save that verifies a lost receipt and opens a copy.
+export function beginSave(project: string, key: string) {
+  if (preview?.writes()) return beginWait(project, key);
+}
+
+function beginWrite(path: string, headers: Headers) {
+  if (!preview?.writes() || headers.get('x-wing-project-key') !== preview.key) return;
   const write =
     /^\/api\/projects\/([^/]+)\/(?:git\/save|tuning|layout|tables|files|upgrade-modular|slots\/[^/]+\/generate)$/.exec(
       path
@@ -87,7 +108,7 @@ export const workbenchFetch: typeof fetch = async (input, init) => {
   headers.set('x-wing-session', session);
   if (!headers.has('x-wing-operation')) headers.set('x-wing-operation', workbenchId());
   const update = /^\/api\/desktop\/(apply|rollback)-update$/.test(url.pathname);
-  const release = method === 'POST' ? templateWrite(url.pathname, headers) : undefined;
+  const release = method === 'POST' ? beginWrite(url.pathname, headers) : undefined;
   if (!update) writes++;
   try {
     return await globalThis.fetch(input, { ...init, headers });

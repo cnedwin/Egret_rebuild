@@ -69,7 +69,7 @@ export function scallopedStage(game:PlayGame,world:Sprite,map:string[],size:numb
 
 // The drying courtyard has two layers of painted silk. The fretted moon
 // window is on the back one. Its base fades into the printed roofline.
-export function moonWindow(game:PlayGame) {
+export function moonWindow(game:PlayGame,layer:Sprite) {
   const frame=game.sprite(g=>{
     const at=(a:number,r:number):[number,number]=>[Math.cos(a)*r,Math.sin(a)*r];
     for(const [r,w] of [[111,2],[115,1],[125,2.8]]){
@@ -98,7 +98,7 @@ export function moonWindow(game:PlayGame) {
       }
       g.lineStyle().beginFill(0x963728,.62).drawCircle(x,y,r*.32).endFill();
     }
-  },game.world);
+  },layer);
   frame.y=269;
   frame.alpha=.43;
   frame.touchEnabled=false;

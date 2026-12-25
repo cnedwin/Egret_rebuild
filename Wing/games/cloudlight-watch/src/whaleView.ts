@@ -1,44 +1,30 @@
-import {createSphereGeometry3D,createCylinderGeometry3D,createStandardMaterial3D,InstancedMesh3D,type Geometry3D,type PlayThing3D} from '@egret/3d';
+import {createSphereGeometry3D,createStandardMaterial3D,InstancedMesh3D,type PlayThing3D} from '@egret/3d';
 import type {Game, Wing} from './data.ts';
 import type {Content} from './content.ts';
 import type {Run} from './state.ts';
 import type {Fact} from './rules.ts';
+import type {SoftLights} from './softLight.ts';
 
 import {whaleHull, whaleFin, whaleRidge, whalePleats, whaleLamp, saddles, swimTail} from './whaleModels.ts';
 
-// A lantern is only a few pixels across in the coast-wide reveal. The two
-// light volumes keep their round silhouette and share one mesh per layer.
-const lanternSphere=createSphereGeometry3D({radius:1,widthSegments:12,heightSegments:8});
-const lanternPool=createCylinderGeometry3D({radiusTop:.97,radiusBottom:.97,height:.018,radialSegments:18});
+const lanternFlame=createSphereGeometry3D({radius:1,widthSegments:12,heightSegments:8});
 
-export function shoreLights(g:Game,c:Content){
+/** The shore lanterns: a small bright flame in each, a halo in the air round it and the pool it throws on the ground. */
+export function shoreLights(g:Game,c:Content,soft:SoftLights){
     const lamps=c.level.lamps;
-    function layer(name:string,geometry:Geometry3D,color:number,intensity:number,opacity:number,y:number){
-        const solid=opacity===1;
-        const material=createStandardMaterial3D({color,emissive:color,emissiveIntensity:intensity,
-            roughness:.75,fog:false,opacity,alphaMode:solid?'opaque':'blend',
-            blending:solid?'normal':'additive',depthWrite:solid});
-        const mesh=new InstancedMesh3D(geometry,material,Math.max(1,lamps.length));
-        mesh.name=name;
-        mesh.castShadow=solid;
-        mesh.receiveShadow=true;
-        mesh.visible=false;
-        mesh.frustumCulled=false;
-        lamps.forEach(([x,z],i)=>mesh.setTransformAt(i,[x,y,z]));
-        g.add(mesh);
-        return {mesh,material};
-    }
-    const flame=layer('岸灯灯焰',lanternSphere,0xffdf89,2.1,1,.94);
-    const halo=layer('岸灯光晕',lanternSphere,0xffbe60,.82,.2,.97);
-    const pool=layer('岸灯照地',lanternPool,0xf5ad55,.5,.18,.115);
-    let shown=0,firstLight=0,lastFlame=-1,lastHalo=-1;
+    const material=createStandardMaterial3D({color:0xffdf89,emissive:0xffdf89,emissiveIntensity:2.1,roughness:.75,fog:false});
+    const flame=new InstancedMesh3D(lanternFlame,material,Math.max(1,lamps.length));
+    flame.name='岸灯灯焰';
+    flame.visible=flame.frustumCulled=false;
+    flame.castShadow=true;
+    lamps.forEach(([x,z],i)=>flame.setTransformAt(i,[x,.94,z]));
+    g.add(flame);
+    let shown=0,firstLight=0,lastFlame=-1;
     return (lit:number,t:number,falling:boolean,calm:boolean)=>{
         if(!lit && !shown)return;
         if(lit!==shown){
-            for(const {mesh} of [flame,halo,pool]){
-                mesh.visible=lit>0;
-                mesh.count=Math.min(lamps.length,lit);
-            }
+            flame.visible=lit>0;
+            flame.count=Math.min(lamps.length,lit);
         }
         if(lit>shown){
             firstLight=falling?c.rules.lightDelay:t-.30;
@@ -50,24 +36,22 @@ export function shoreLights(g:Game,c:Content){
         }
         const rise=calm?1:Math.max(0,Math.min(1,(t-firstLight)/.15));
         const glow=rise*rise*(3-2*rise);
+        // The lamp flares as it catches, then burns with a slow breath.
         const ignition=calm?0:Math.max(0,1-(t-firstLight)/.32);
-        const h=.43*(.96+(calm?0:.06*Math.sin(t*3))+ignition*.64)*(.4+.6*glow);
         const r=.245*(.32+.68*glow);
-        if(lit && (h!==lastHalo || r!==lastFlame || lit!==shown)){
-            for(let i=0;i<lit && i<lamps.length;i++){
-                const [x,z]=lamps[i];
-                if(h!==lastHalo || i>=shown)halo.mesh.setTransformAt(i,[x,.97,z],undefined,h);
-                if(r!==lastFlame || i>=shown)flame.mesh.setTransformAt(i,[x,.94,z],undefined,[r,1.34*r,r]);
-            }
+        for(let i=0;i<lit && i<lamps.length;i++){
+            const [x,z]=lamps[i];
+            const breath=calm?1:1+.07*Math.sin(t*2.6+i*1.7);
+            soft.halo(x,.97,z,(1.9+1.3*ignition)*breath,0xffb457,(.74+.7*ignition)*glow);
+            soft.pool(x,z,4.1*breath,0xffa648,(.46+.4*ignition)*glow);
+            if(r!==lastFlame || i>=shown)flame.setTransformAt(i,[x,.94,z],undefined,[r,1.34*r,r]);
         }
-        halo.material.opacity=(.20+ignition*.17)*glow;
-        flame.material.emissiveIntensity=(2.1+ignition*.68)*glow;
-        pool.material.opacity=.21*glow;
-        lastHalo=h;lastFlame=r;shown=lit;
+        material.emissiveIntensity=(2.1+ignition*.68)*glow;
+        lastFlame=r;shown=lit;
     };
 }
 
-export function whaleView(g:Game,w:Wing,r:Run,c:Content,harbour=false){
+export function whaleView(g:Game,w:Wing,r:Run,c:Content,soft:SoftLights,harbour=false){
     function spawn(){
         const species=c.enemies[r.foes.find(f=>f.id===r.bossPose?.id)?.type] ?? Object.values(c.enemies).find(row=>row.boss)!;
         const body=w.slot3d('enemy-'+species.skin,{id:'mountain-whale',label:species[w.language],width:2.56,height:2.1,depth:5.16,fallback:()=>whaleHull(g)});
@@ -145,6 +129,7 @@ export function whaleView(g:Game,w:Wing,r:Run,c:Content,harbour=false){
             fire.visible=a>.05;
             fire.scale=size*scale*s*(1.11+.08*Math.sin(t*6+i));
             fire.scaleY=fire.scale*1.14;
+            if(fire.visible)soft.halo(fire.x,fire.y+.25*fire.scale,fire.z,2.5*fire.scale,0xffa437,.8*s*(1-.55*dive));
         });
         fins.forEach((part,i)=>{
             const side=i===0?-1:1;

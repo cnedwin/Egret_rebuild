@@ -4,7 +4,7 @@ import { recipeBook } from './recipeBook.ts';
 import { artUrl, type Game, type Wing } from './data.ts';
 import type { Content } from './content.ts';
 import { rank } from './growth.ts';
-import { coverInterface, uiLayer, ink, jade, glow, paper } from './interface.ts';
+import { backdrop, coverInterface, figures, uiLayer, ink, jade, glow, paper } from './interface.ts';
 import type { Run } from './state.ts';
 
 type Layer = ReturnType<Game['sprite']>;
@@ -120,8 +120,10 @@ export function choiceView(g: Game, w: Wing, r: Run, c: Content, commit: (id: st
     signature = r.level + ':' + r.offers.join('/');
     age = 0; ready=false; visibleFrames=0; pending=[];
     covered = coverInterface(g);
-    sheet = g.sprite(p => p.beginFill(0x081319,.98).drawRect(0,0,960,540).endFill(),g.ui);
-    sheet.touchEnabled = true;
+    sheet = g.sprite(undefined,g.ui);
+    // The battle stands still behind the hand: dark enough to read on, open enough to see where it will go on.
+    const veil = backdrop(g,w,(p,s) => p.beginFill(0x081319,.90).drawRect(s.x,s.y,s.width,s.height).endFill(),sheet);
+    veil.touchEnabled = sheet.touchEnabled = true;
     sheet.alpha=.001;
     caption(g,sheet,w.text('levelShort',{n:r.level}),480,31,19,glow,true);
     caption(g,sheet,w.text('chooseTitle'),480,72,43,paper,true);
@@ -140,7 +142,7 @@ export function choiceView(g: Game, w: Wing, r: Run, c: Content, commit: (id: st
       const current = rank(r,id);
       const stage=evo?rankLabel(rank(r,evo.main))+' → ✦':
         current?rankLabel(current)+' → '+rankLabel(current+1):rankLabel(1);
-      caption(g,card,stage,80,-127,18,ink,true,78);
+      pending.push(figures(g,card,stage,103,-127,{size:21,color:ink,accent:jade,align:'right',width:74,mark:/[IVXLCDM✦]+$/g}).ready);
       pending.push(illustration(g,w,card,row.icon,0,-48,130,130));
       caption(g,card,title,0,43,27,ink,true,224);
       const body = en ? row.descriptionEn : row.descriptionZh;
@@ -149,9 +151,14 @@ export function choiceView(g: Game, w: Wing, r: Run, c: Content, commit: (id: st
         const split = en?body.indexOf(' ',Math.max(8,body.length/2-5)):Math.ceil(body.length/2);
         if (split>0) lines.splice(0,1,body.slice(0,split),body.slice(split+(en?1:0)));
       }
-      lines.forEach((s,j)=>caption(g,card,s,0,72+j*20,18,0x364749,false,224));
+      lines.forEach((s,j)=>{
+        pending.push(figures(g,card,s,0,70+j*21,{size:21,grow:1.08,color:0x364749,accent:jade,align:'center',width:224}).ready);
+      });
       const primary=evo&&c.weapons[evo.main];
-      caption(g,card,evo?w.text('evoMain')+' · '+(en?primary.en:primary.zh):artChange(w,r,c,id),0,123,20,jade,true,225);
+      if (evo) caption(g,card,w.text('evoMain')+' · '+(en?primary.en:primary.zh),0,122,20,jade,true,225);
+      // The number to choose by: the new value is what a player compares, so it is the largest thing under the title.
+      else pending.push(figures(g,card,artChange(w,r,c,id),0,122,
+        {size:21,grow:1.6,color:0x51696a,accent:jade,align:'center',width:225}).ready);
       const border = g.sprite(p => {
         p.lineStyle(4,glow).drawRect(-124,-148,248,296);
         p.beginFill(jade).drawRect(-123,143,246,5).endFill();

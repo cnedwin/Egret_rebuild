@@ -24,16 +24,20 @@ export function bossPresentation(g: Game, w: Wing, c: Content, r: Run,
   announce: (words: string, kind: 'boss', seconds: number) => void) {
   let score: BossKind | null | undefined;
   let entrance: { id: number; x: number; z: number; age: number; shot: EntranceShot } | undefined;
-  // Four overlapping bands of diluted ink bleed inward from the paper edge.
-  // Their contours vary continuously; the central field stays open for play.
+  // Two washes of diluted ink bleed inward from the paper edge: a wide one that thins out to nothing, and a narrow one
+  // that keeps the faint tide line wet ink leaves where it dries. The central field stays open for play.
   const margin = g.sprite(p => {
+    p.smoothing = 1.5;
     for (const side of [-1, 1]) {
       const edge = side < 0 ? 0 : 960;
-      for (let layer = 0; layer < 5; layer++) {
-        p.beginFill(0x0b141b, .10 + layer * .037).moveTo(edge, 0);
+      for (const [reach, dark, tide] of [[1.5, .54, 0], [.8, .34, .05]]) {
+        const width = 118 * reach;
+        p.beginLinearGradientFill(edge, 0, edge - side * width, 0, [
+          { offset: 0, color: 0x0b141b, alpha: dark }, { offset: .45, color: 0x0b141b, alpha: dark * .42 },
+          { offset: 1, color: 0x0b141b, alpha: tide }]).moveTo(edge, 0);
         for (let i = 0; i <= 36; i++) {
           const t = i / 36;
-          const bleed = (28 + 98 * (2*t-1)**2 + 5*Math.sin(t*29+side) + 4*Math.sin(t*61-layer)) * (1-layer*.19);
+          const bleed = (28 + 98 * (2*t-1)**2 + 5*Math.sin(t*29+side) + 4*Math.sin(t*61-reach*4)) * reach;
           p.lineTo(edge-side*bleed, t*540);
         }
         p.lineTo(edge,540).lineTo(edge,0).endFill();

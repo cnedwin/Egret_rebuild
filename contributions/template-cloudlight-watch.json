@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/games/cloudlight-watch/src/battleWords.ts",
+      "originRole": "First-party damage figures and wave titles of the Cloudlight Watch template. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/edges.ts",
+      "originRole": "First-party groups that keep the controls of the Cloudlight Watch template at the edges of the window. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/softLight.ts",
+      "originRole": "First-party halos, pools and ribbons of light of the Cloudlight Watch template. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "changes/template-cloudlight-watch.json",
+      "originRole": "First-party bilingual changelog entry for the Cloudlight Watch template. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

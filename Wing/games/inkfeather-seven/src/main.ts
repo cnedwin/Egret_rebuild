@@ -12,7 +12,7 @@ import { arenaRenderSnapshot, registerArena } from './scenes/arena.ts';
 
 let shownLanguage = '';
 await wingPlay3d({
-  width: W, height: H, background: 0xf2f7f7, pauseButton: true, uiScale: { min: .86 },
+  width: W, height: H, fit: 'expand', background: 0xf2f7f7, pauseButton: true, uiScale: { min: .86 },
   async setup(g, w) {
     await initialize(w);
     voices(g);

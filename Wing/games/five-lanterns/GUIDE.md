@@ -25,7 +25,7 @@ Lanterns of the Five (五行照夜) is a portrait card battle fought over a shar
 `wing.project.json` (`wow`) and `design.md` name two moments.
 
 - **The five-element show.** When a card follows the element that generates it (wood → fire → earth → metal → water → wood), five rings light in turn around the screen, starting from the previous card's element, around a crest with both beads and the word *Generation*. Within 1.04 s the camera leans in on the duel and returns while the hand and the board stay put; a five-note chime plays and the boosted damage numbers rise larger and warmer. A card without damage raises the rings too (Rampart after Spark), but only direct damage takes the ×1.5.
-- **The last gate.** When the final hit brings down the gatekeeper of the last stage (the Tidekeeper at Moonless Ferry), the lamps on the top bar light, a river band cut from the stage's `victoryBackdrop` print (`bg-arrival`) fades in with three lantern glows rippling on the water, and both figures move at about half speed as the gatekeeper falls. The end screen follows 1.24 s later.
+- **The last gate.** When the final hit brings down the gatekeeper of the last stage (the Tidekeeper at Moonless Ferry), the lamps on the top bar light, a river band cut from the stage's `victoryBackdrop` print (`bg-arrival`) fades in with three lantern glows rippling on the water, the words and buttons below it go dark, and both figures move at about half speed as the gatekeeper falls. The end screen follows 1.24 s later.
 
 | Piece | Where |
 | --- | --- |
@@ -53,7 +53,7 @@ Lanterns of the Five (五行照夜) is a portrait card battle fought over a shar
 | Move focus (board, hand, buttons) | | Tab | RB |
 | Pause (not on the title) | the button at the top right | Esc | Start |
 
-The battle's primary button also leads a new player: it makes the suggested swap, picks a payable card, then casts it (see *Interface*). On the first turn of the first gate, the title board included, a hint line at the bottom names the swap control for the device in use (Enter, A, or the touch words) and stays until the first swap; it steps aside while a card is selected. The title already lays out the first gate's real board: the first swap there starts the run and counts, and *Begin*, Enter or Space also enter. With a saved journey the title's primary button is *Continue*, and *New run* asks before it discards the journey; *Settings* and *Credits* sit in the title's header. The reward screen takes a tap on a card and then *Take this card*, or arrows/Tab and Enter; the end screen offers *Play again* (or *Continue*) and *Title*.
+The battle's primary button also leads a new player: it makes the suggested swap, picks a payable card, then casts it (see *Interface*). On the first turn of the first gate, the title board included, a hint line at the bottom names the swap control for the device in use (Enter, A, or the touch words) and stays until the first swap; it steps aside while a card is selected. The title already lays out the first gate's real board: the first swap there starts the run and counts, and *Begin*, Enter or Space also enter. With a saved journey the title's primary button is *Continue*, and *New run* asks before it discards the journey; *Settings* and *Credits* sit in the title's header. The reward screen takes a tap on a card and then *Take this card*, or arrows/Tab and Enter; *Run deck*, D or Y on a gamepad opens the whole deck, arrows go through it, Enter or Esc puts it away; the end screen offers *Play again* (or *Continue*) and *Title*.
 
 In Egret Wing's project hub the template's card offers 试玩母版 (play the original), 导读 (this guide) and 克隆为我的项目 (clone as my project). Cloning makes a project of your own; the template stays as it is. Because `wing.project.json` sets `"exampleOf": "cardbattle"`, Wing also hands its agent this template's `src/`, `tests/`, `design.md`, `plan.json`, `tables.json`, `release.json` and this guide as the worked example when a new game starts from the card-battle skeleton.
 
@@ -80,9 +80,20 @@ The actor export includes the shared atlas page, which also contains other figur
 | `src/tutorial.ts` | `openingGuide`: the next useful swap or card at the first gate, from what is visible |
 | `src/autoplay.ts` | `autoplay`: plays the gatekeeper's turns; when Wing plays by itself, the player's too (a scripted opening, then battles at 8× and rewards at 3×) |
 | `src/sound.ts` | Effect recipes, the priority mix `cue`, music `startScore`, voice lines `speak` |
-| `src/scenes/interface.ts` | The design tokens `lanternTheme`; `fitMenuViews`, which lays out Wing's menus and the restart question in them; `confirmingJourney` |
+| `src/scenes/interface.ts` | The design tokens `lanternTheme`; `lettering`, the serif of English names; `fitMenuViews`, which lays out Wing's menus and the restart question in them; `confirmingJourney` |
+| `src/scenes/stand.ts` | `standOn`: what the present screen has beyond 450×800 and who gets it; `duelPlaces`: places and sizes of the portraits, name plates and promise |
+| `src/scenes/arrange.ts` | `followStand`: a scene hands in how it places its parts, and is asked again when the window changes |
+| `src/scenes/surround.ts` | The blurred scenery and gilt edges beside the column in a wide window |
+| `src/scenes/depth.ts` | `behindWindows`, `softenBehind`, `sceneEffect`: the scene goes out of focus behind a window, and its own glows step aside |
+| `src/scenes/lantern-ui.ts` | `lanternUi`, the skinned interface; the legacy card `legacyRow`, the deck card `deckRow`, two buttons; `bordered`, a round card with a border made of two fills |
+| `src/scenes/deck-book.ts` | `deckBook`: the run deck in a window, by touch and by keys |
+| `src/scenes/tinted-words.ts` | `tint`: colours for the amounts, elements and effects in a sentence; `tintBriefly` for a line that keeps changing |
+| `src/scenes/lights.ts` | `rim` for outline widths, `glowDisc` and `lightOf` for a light, `glint` for one without a heart, `paintedLight` for one that flies, `sayAmount` for numbers that jump out |
+| `src/scenes/shelf.ts` | `Shelf`: words and lights that were taken down wait hidden, and the next ones that are the same are those again |
+| `src/scenes/pen.ts` | `fine`: smooth edges for a drawing, for the marks at rest on the ending; `framed`: a round panel with a border, in a quarter of the triangles |
+| `src/scenes/gauge.ts` | `Gauge`: a rounded health bar and the part about to be lost |
 | `src/scenes/battle.ts` | `Arena`: the title board and battle screen, HUD, hand, intents, buttons, input, the timed replay of rule results, saves, analytics |
-| `src/scenes/screens.ts` | Title, reward and end screens: `registerScreens`, `rewardPage`, `endPage` |
+| `src/scenes/screens.ts` | Title, reward and end screens: `registerScreens`, `rewardPage`, `endPage`; `LanternPage`, the frame two of them share |
 | `src/scenes/board-view.ts` | `Gallery` (pictures from slots, beads by element), board layouts, `BoardView` (bead motion, guide arrow, target rings) |
 | `src/scenes/card-readout.ts` | Words for costs, shortages, multipliers and bond hints |
 | `src/scenes/five-lights.ts` | `FiveLights`: the generation show and the finale |
@@ -103,21 +114,21 @@ The actor export includes the shared atlas page, which also contains other figur
 
 | Token | Value |
 | --- | --- |
-| `primary` / `onPrimary` | `0xffc675` / `0x291c16` |
-| `secondary` / `onSecondary` | `0x38332f` / `0xf1dfc0` |
+| `primary` / `onPrimary` | `0xfec557` / `0x481f11` |
+| `secondary` / `onSecondary` | `0x134854` / `0xffefc7` |
 | `danger` / `onDanger` | `0x993d2e` / `0xffefda` |
-| `surface` / `onSurface` / `muted` | `0x17191c` / `0xf1dfc0` / `0xc99b61` |
+| `surface` / `onSurface` / `muted` | `0x061d29` / `0xffefc7` / `0xf1c780` |
 | `font` | display 34, title 26, body 19, caption 16 |
-| `radius`, `height` | 6; primary 64, secondary 56, text 56 |
+| `radius`, `height` | 15; primary 64, secondary 56, text 56 |
 
-The stage background is `palette.surface`, `board-view.ts` derives `ink`, `paper` and `brass` from the palette, and captions never go below `font.caption`. `fitMenuViews` lays out Wing's pause, settings and credits views and the restart question with these tokens, the closing action as the tall primary button at the foot. Every screen has one primary `wing.ui.button`, the brightest, with a breathing glow:
+The stage background is `palette.surface`, `board-view.ts` derives `ink`, `paper` and `brass` from the palette, and captions never go below `font.caption`. `fitMenuViews` lays out Wing's pause, settings and credits views and the restart question with these tokens, each as high as what it holds, with the closing action as the tall primary button at the foot. Every screen has one primary `wing.ui.button`, the brightest, with a breathing glow:
 
 | Screen | Primary | Secondary |
 | --- | --- | --- |
 | Title | *Begin*, or *Continue* with a save | *New run* (asks first through `game.confirm`), *Settings*, *Credits*; *Cast* when a card is picked |
 | Battle, player's turn | the next step: *Slide the ember up* (`pushEmber`), *Swap along the arrow* (`swapArrow`), *Select a bead* (`pickSwap`), *Select a card* (`selectCard`) once one is payable, then *Cast* (`play`); *End turn* once nothing is payable and no swap is left | *End turn* |
 | Water-card targets | *Pick target* (`pickBead`) | *Cancel* |
-| Reward | *Take this card* (`resultButton`) | the three cards to pick from |
+| Reward | *Take this card* (`resultButton`) | the three cards to pick from, *Run deck* (`deck`) |
 | End | *Play again* or *Continue* | *Title* |
 | Wing's pause, settings and credits | resume or close | the other items |
 | Restart question | stay (*Cancel*) | leave (*New run*, danger) |
@@ -158,8 +169,8 @@ Each check key is sent every frame through `wing.state` (`report()`, plus `light
 | `stages` | 3 | a gate, in play order | `id`, `zh`, `en`, `foe`, `backdrop`, `reward`, `heroX`, `heroY`, `foeX`, `foeY`, `board`, `music`, `entryVoice`, `entryLine`, `openingHand`, `victoryBackdrop` |
 | `bonds` | 2 | a bond | `id`, `zh`, `en`, `from`, `to`, `discount` or `firstHitBonus`, `slot`, `hintZh`, `hintEn`; `chain` adds `waitZh`, `waitEn` |
 | `rewards` | 2 | the three legacies after a gate | `id`, `cards`, `heal` |
-| `strings` | 82 | an interface word or line | `id`, `zh`, `en` |
-| `credits` | 4 | a credits line | `id`, `role`, `name` |
+| `strings` | 83 | an interface word or line | `id`, `zh`, `en` |
+| `credits` | 5 | a credits line | `id`, `role`, `name` |
 
 Elements are numbered 0 fire, 1 earth, 2 metal, 3 water, 4 wood in `elem`, `generates`, `overcomes` and the 64 cells of `board`; `dropCard` is the temporary card a sixth bead of that colour drops. A card's `tag` (`ember`, `shield`, `sword`, `tide`, `bud`) is what a bond's `from` and `to` name, `targets` is 0, one bead or two neighbours in a row, and `growthFirst` grows before the hit. A bond's `hintZh` and `hintEn` may carry `{discount}` or `{firstHitBonus}`. A gatekeeper's `foes` row and `actors` row share its `id`; it announces its `combo` when both cards are in hand, otherwise its two cards highest in `priority`. In `stages`, `foe` names that id, `music` a `theme-<music>` slot, `entryVoice` and `entryLine` the entrance voice slot and string, `openingHand` the cards dealt first, and `victoryBackdrop` the print of the finale and the end screen. Every stage but the last must name a `rewards` row; the last row's `reward` is used only once another row follows it. `loadData` reads the first eight tables; Wing reads `strings` for `wing.text` and `credits` for its credits panel, which names the AI and invites the creator to put their own name.
 
@@ -172,7 +183,7 @@ Elements are numbered 0 fire, 1 earth, 2 metal, 3 water, 4 wood in `elem`, `gene
 
 **Where the data comes from.** `loadData(wing)` takes each table through `wing.table` and each parameter through `wing.tune`, rounded down and at least 1, so in Wing the game plays what `tables.json` and `tuning.json` hold. `src/bundled-defaults.ts` lets the rules load without Wing (`data.ts` calls `loadData()` once on import) and fills in columns an older row lacks, matched by `id`. The tests load `tables.json` and `tuning.json` themselves through `tests/project-data.ts` (`loadProjectData`), so the game and the tests read the same files. The first test of `tests/content.test.ts` asserts that the bundled copy equals both files, so a change to either is copied into `src/bundled-defaults.ts` in the same edit, and the test reports any difference.
 
-**Two languages.** `wing.text(id, params)` returns the `strings` row's `zh` or `en` for the current language, filling placeholders such as `{n}`; an unknown id shows as itself. Content names and descriptions sit on their own rows (`zh`/`en`, `descZh`/`descEn`, `markZh`/`markEn`, `shapeZh`/`shapeEn`, `hintZh`/`hintEn`), bond names included, chosen by `wing.language`. English captions use Georgia, Chinese ones Microsoft YaHei, and long lines are scaled to fit. `release.json` carries the store text in both languages.
+**Two languages.** `wing.text(id, params)` returns the `strings` row's `zh` or `en` for the current language, filling placeholders such as `{n}`; an unknown id shows as itself. Content names and descriptions sit on their own rows (`zh`/`en`, `descZh`/`descEn`, `markZh`/`markEn`, `shapeZh`/`shapeEn`, `hintZh`/`hintEn`), bond names included, chosen by `wing.language`. English names use Georgia, amounts and Chinese the face the player's device has (`lettering` in `interface.ts`), and long lines are scaled to fit. `release.json` carries the store text in both languages.
 
 ## How to
 
@@ -208,7 +219,7 @@ Elements are numbered 0 fire, 1 earth, 2 metal, 3 water, 4 wood in `elem`, `gene
 ### Replace a picture or a sound
 
 1. Find the slot in `wing.game.json`: pictures are `sprite2d`, characters `spine2d`. Wing writes `slots.json`, the list its asset panel and exporter read, from these declarations. The tables name the pictures they use (`elements.slot`, `cards.slot`, `bonds.slot`, `actors.slot`, `stages.backdrop`, `stages.victoryBackdrop`).
-2. Put a new file into the slot in Wing's asset panel, or overwrite `assets/<id>.png` under the same name: `Gallery` asks `wing.asset(id)` first and falls back to that file. Backdrops are cropped to 450×154 in battle and 470×300 behind the reward and end screens and in the finale; beads are drawn at 40×40, cards at up to 94×76.
+2. Put a new file into the slot in Wing's asset panel, or overwrite `assets/<id>.png` under the same name: `Gallery` asks `wing.asset(id)` first and falls back to that file. In battle a backdrop spans the window, 113 units high and up to 233 on a tall phone; the reward and end screens crop it to 450×286 and enlarge it on a tall screen; the finale crops it to 470×300. Beads are drawn at 40×40, cards at up to 106×106.
 3. While an actor slot holds its bundled 450×408 print, the game shows a jointed woodcut rig instead, built from the `actor-joints` atlas (256-pixel tiles, four to a row) and the print's hem. Any other file in the slot (an illustration, a sheet, a Spine skeleton) shows in its place, and `wing.act` passes it `attack`, `block`, `hurt`, `die` and `cheer`.
 4. Effects are synthesized from the `sounds` recipes in `src/sound.ts`; a file in an `audio_sfx` slot such as `sfx-hit` replaces the sounds its `sounds` list names.
 5. `theme-hearth`, `theme-stone`, `theme-tide`, `theme-choice`, `theme-home` and `theme-ash` hold the WAVs in `assets/`; `startScore` plays the slot's file, then the bundled one. Decode failures leave effects available. A file in `theme-bgm` replaces the whole score.
@@ -237,7 +248,7 @@ Elements are numbered 0 fire, 1 earth, 2 metal, 3 water, 4 wood in `elem`, `gene
 
 ## Quality it meets
 
-**Rule tests.** `tests/` holds 15 test files with 66 tests and two helpers, `tests/project-data.ts` (loads the project's tables) and `tests/journey-fixture.ts`; they import only rules modules and local helpers.
+**Rule tests.** `tests/` holds 17 test files with 74 tests and two helpers, `tests/project-data.ts` (loads the project's tables) and `tests/journey-fixture.ts`; they import only rules modules and local helpers.
 
 | File | Tests | Covers |
 | --- | ---: | --- |
@@ -252,7 +263,9 @@ Elements are numbered 0 fire, 1 earth, 2 metal, 3 water, 4 wood in `elem`, `gene
 | `tests/five-lights.test.ts` | 4 | the finale lights only when the last stage is won, not on earlier wins or a loss to a counter; which casts raise the rings; the reduced-motion glow's 0.32 s curve |
 | `tests/intent.test.ts` | 3 | the foe's hand dealt once, promises paid in order or dropped, one rule for both sides |
 | `tests/journey.test.ts` | 4 | each stage's gatekeeper, board, first move and rewards as the tables give them, intent planning, the final hit and a loss at gate 2, a version-3 save |
+| `tests/lanterns.test.ts` | 4 | when each wick lights after a match, cells shared by two lines lit once, at most ten flights, where a cast leaves the hand |
 | `tests/legacy.test.ts` | 3 | all nine legacy pairs, a pick taken once with 8 HP healed, a reproducible fair pick |
+| `tests/original-print.test.ts` | 4 | the fitted details appear only over the original pictures: replaced, late, missing and animated art stays as it is |
 | `tests/record.test.ts` | 2 | Continue reproduces refills, piles and decisions; whole runs with a save round trip after every action |
 | `tests/techniques.test.ts` | 7 | the fifteen printed effects, preview equal to result, crits and counters, a double knockout goes to the defender, chill, growth, water targets |
 | `tests/tutorial.test.ts` | 5 | the opening guide and what it points to after other moves, on the foe's turn and on a changed board |
@@ -280,7 +293,7 @@ It also prints 218 temporary cards for the player and 130 points of overflow.
 | Pause | `pauseButton` in `wingPlay`, Esc and Start in battle, reward and end, *Save & return* through `wing.pause.items` |
 | Saves | `wing.progress.configure` at version 4, migrations from 1–3, a save after every settled swap, cast, turn and pick |
 | Interface | `lanternTheme` through `wing.ui.theme`, one primary `wing.ui.button` per screen, disabled buttons that say why |
-| Phone | swipe or two taps, buttons at least 56 units tall (64 for the primary; 44 while the first-turn hint line shows), arena and page captions at least 16 units, `fit: 'contain'` |
+| Phone | swipe or two taps, buttons at least 56 units tall (64 for the primary; 44 while the first-turn hint line shows), arena and page captions at least 16 units; `fit: 'expand'` fills a tall screen, with words and buttons clear of the notch and the home bar |
 | New player | the first-turn swap hint line (`game.hints`), the `openingGuide` arrow and lines at the first gate, the guiding primary button, teaching seed 3 for a first run, cost, shortage, bond and generation lines |
 | Music and sounds | six themes, 22 synthesized effects with a priority mix, eight voice slots with subtitles |
 | Calm | no shakes or hit-stops, the glow instead of the show, still backdrops; the engine keeps flashes faint |
@@ -296,11 +309,31 @@ It also prints 218 temporary cards for the player and 130 points of overflow.
 | `element_generation` | a card follows its generating element | plus `actor`, `card`, `from`, `to`, `damageBoost` | `Arena.cast` |
 | `legacy_selected` | a legacy is taken | `runId`, `level`, `card` | `rewardPage` |
 
+## New engine features in use
+
+Each of these can be seen in the game, and each can be taken over on its own.
+
+- **The whole screen**: `fit: 'expand'` in `main.ts` leaves no black bars on a tall phone, and `scenes/stand.ts` gives seven tenths of the extra height to the duel and the rest to the buttons; `duelGrowth` is the most the duel grows by, and what `arrange` places is placed again when the phone turns or the window changes.
+- **Scenery beside the column**: `scenes/surround.ts` shows the gate's own picture on both sides of the 450-unit board, blurred with the `blurRadius` of `renderEffect` so that it stays in the background; it takes a whole number from 0 to 8, and less is sharper.
+- **A blurred scene behind a window**: `scenes/depth.ts` puts the scene out of focus while the deck, a menu or a question is open, on the title page as well; `softness` sets how far. The scene's own glows rest meanwhile, because an effect within an effect needs the memory of one more screen.
+- **Game art as interface skins**: the three legacies and the *Run deck* window are made with `createSkinUi` (`scenes/lantern-ui.ts`, `scenes/deck-book.ts`). Picture names are asset slots, so new art is a new skin; `slices` stretches the gilt edge of the board tray to a window of any size, and the list makes only the rows in view. Row heights and margins are in `legacyRow` and `deckRow`.
+- **Coloured amounts in a sentence**: `tint` in `scenes/tinted-words.ts` splits a description into `textRuns`: amounts are gold, elements have their colour from the `elements` table. Another word to bring out is one more line in `kinds`; the sentences in the tables stay as they are. The line under the board changes several times a second and uses `tintBriefly`: the engine draws a picture for every stretch, so there a word and its amount are one stretch, and fewer are drawn.
+- **Outlined words on the picture**: titles, amounts and damage use the `stroke` of `game.text` and stay readable on a bright scene. `rim` in `scenes/lights.ts` takes the width from the size of the letters: a larger `share` is thicker, and the result stays a multiple of 0.25, as some fractions keep the words from being drawn.
+- **One clean light**: `glowDisc` and `glint` in `scenes/lights.ts` draw the lamps, the furnace and the ring of five with radial gradients instead of many faint circles; `strength` sets how bright, and the radius may be anything.
+- **Lights by the dozen**: the lights of a chain, a cast and a hit are a `paintedLight` of the same file, a picture of 64 × 64 dots painted in code and handed to `game.browser.textureFromPixels`, so no art file is needed. Each is two triangles where a gradient takes 176, and a dozen in the air cost little; `fade` and `heart` are the two formulas for how dense it is, and beads cleared in a row share one, stretched to their length.
+- **Amounts that never cover each other**: when several jump out of one portrait, `say` in `scenes/battle.ts` lifts the earlier ones above the new one and lets the oldest go where the sky ends; `rise` of `sayAmount` is how high one floats, `seconds` how long it stays and `room` how far to the left and right it may reach.
+- **Words and lights that come back are not drawn again**: the hand is laid out anew on every move, and the words of a chain or an advantage and the light of cleared beads return again and again. `Shelf` in `scenes/shelf.ts` keeps what was taken down hidden on the stage and hands it out when the same is needed; the engine keeps the words of a hidden `game.text` drawn, so a card that stood there before has its name at once and a frame costs less. The `room` of `Shelf` is the most it keeps. Amounts such as energy and shield use `retainLastText` of `game.text`: the old number stays until the new one is drawn, so nothing blinks.
+- **A glow on what is chosen**: the `glow` of `renderEffect` marks the card about to be cast and the legacy about to be taken; `blur` is how wide it is and `strength` how dense. One card glows at a time, because an installed phone game draws at most 8 such effects in a frame; without it the outline still shows the choice.
+- **Round is round**: the gate marks and the focus frame of the ending get `graphics.smoothing` from `fine` in `scenes/pen.ts`; `edge` is how wide an edge fades, and half a unit is about one pixel of a phone. A smooth edge has four times the triangles, and they are sent again in every frame in which anything moves, so the duel goes without.
+- **A bar that is drawn once**: `scenes/gauge.ts` draws the rounded gradient bar once, and a hit only moves its `clipRect`; the golden part is what the chosen card will take.
+
+With `game.reducedMotion` on, these lights, flights and bounces are left out or weaker, and windows only fade.
+
 ## Engine features it uses
 
 | API | For | Where |
 | --- | --- | --- |
-| `wingPlay` (`@egret/wing/runtime`) | stage, fit, background, pause button, `setup`, `update` | `main.ts` |
+| `wingPlay` (`@egret/wing/runtime`) | stage, filling the screen, placing again in `arrange`, background, pause button, `setup`, `update` | `main.ts` |
 | `wing.scenes` | the four screens, `front` on the title | `screens.ts`, `battle.ts`, `main.ts` |
 | `wing.table`, `wing.tune` | tables and tuning | `data.ts` |
 | `wing.text`, `wing.language` | two languages | scenes, `main.ts` |
@@ -316,6 +349,9 @@ It also prints 218 temporary cards for the player and 130 points of overflow.
 | `game.show`, `game.confirm` | Wing's menus and the restart question in the game's layout | `interface.ts`, `battle.ts` |
 | `game.sprite`, `rect`, `circle`, `text`, `onTap`, `image`, Graphics | drawing and taps | scenes |
 | `Bitmap` (`textureLease`, `sourceRect`), `clipRect` | shared pictures, atlas tiles, crops | `board-view.ts`, `actors.ts`, `bridge-light.ts`, `five-lights.ts` |
+| `game.browser.textureFromPixels`, `createSharedMaterial2D` | small lights painted in code that brighten what is under them | `lights.ts` |
+| `createSkinUi` (`@egret/2d`) | the reward cards, the deck window, coloured words in battle | `lantern-ui.ts`, `deck-book.ts`, `battle.ts` |
+| `renderEffect`, `graphics.smoothing`, gradient fills | blur, glow, smooth edges, lights | `depth.ts`, `surround.ts`, `pen.ts`, `lights.ts` |
 | `game.tween`, `after`, `burst`, `shake`, `hitStop`, `flash` | motion and feedback | `battle.ts`, `board-view.ts`, `screens.ts` |
 | `createCamera2D` (`@egret/2d`) | the push-in | `five-lights.ts` |
 | `game.reducedMotion`, `game.timeScale` | calm play, fast demo | scenes, `autoplay.ts`, `battle.ts` |

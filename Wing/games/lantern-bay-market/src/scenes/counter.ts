@@ -10,8 +10,11 @@ import { prepLine } from './prep-note.ts';
 import { buildBoard } from './board.ts';
 import { buildStreet } from './street.ts';
 import { fireworksPlaying } from './fireworks.ts';
-import { art, box, buttonArea, namedButtonArea, label, GOLD_POINT } from './widgets.ts';
+import { art, box, buttonArea, namedButtonArea, label, plate, GOLD_POINT } from './widgets.ts';
 import { displayDish } from './display-dish.ts';
+import { above, below, fit, room, shores, skyBar } from './room.ts';
+import { stamp } from './stamps.ts';
+import { shine } from './shader-shelf.ts';
 import { nextEnergySeconds } from '../rules/clock.ts';
 export { cellCenter } from './board.ts';
 export { GOLD_POINT, STALL_POINT } from './widgets.ts';
@@ -23,23 +26,21 @@ export interface CounterActions {
 }
 
 function resourceBar(game:PlayGame,wing:WingContext,root:Sprite,state:GameState,data:MarketData) {
-  box(game,root,225,24,450,48,0,0x072b30);
-  game.sprite(g=>{
-    g.beginLinearGradientFill(0,0,450,48,[{offset:0,color:0x14504a},{offset:.65,color:0x0a2e33},{offset:1,color:0x081c26}])
-      .drawRect(0,0,450,48).endFill();
-    g.lineStyle(1,0xc18c55).moveTo(0,47).lineTo(450,47);
-    g.lineStyle(.75,0x74604f).moveTo(176,12).lineTo(176,36);
-  },root);
+  skyBar(game,root);
   art(wing,root,'ui-xp',24,24,32,35);
-  const level=label(game,root,'',45,15,15,0xffe2ab,{bold:true});
-  const xp=label(game,root,'',45,32,12,0xe8d5b9);
+  const inked={bold:true,retainLastText:true,stroke:2.5,strokeColor:0x05161b};
+  const level=label(game,root,'',45,15,15,0xffe2ab,inked);
+  const xp=label(game,root,'',45,32,12,0xe8d5b9,inked);
   const gauge=game.sprite(undefined,root);
-  box(game,root,241,24,128,31,14,0x071f24,0xa37b45);
-  box(game,root,352,24,84,29,14,0x071f24,0xa37b45);
-  art(wing,root,'ui-coin',GOLD_POINT.x,GOLD_POINT.y,22,23);
-  art(wing,root,'ui-energy',325,24,20,22);
+  for(const [x,w] of [[241,128],[352,84]])game.sprite(g=>{
+    g.beginFill(0xc79a5b).drawRoundRect(x-w/2,8.5,w,31,31).endFill();
+    g.beginLinearGradientFill(0,10,0,38,[{offset:0,color:0x03151a},{offset:1,color:0x0c343a}])
+      .drawRoundRect(x-w/2+1.2,9.7,w-2.4,28.6,28.6).endFill();
+  },root);
+  art(wing,root,'ui-coin',GOLD_POINT.x,GOLD_POINT.y-1,26,27);
+  art(wing,root,'ui-energy',326,23,23,25);
   const coins=label(game,root,state.gold,295,24,16,0xffdf94,{bold:true,align:'right',retainLastText:true});
-  const energy=label(game,root,'',382,24,14,0xf1e0b6,{bold:true,align:'right'});
+  const energy=label(game,root,'',384,24,14,0xf1e0b6,{bold:true,align:'right',retainLastText:true});
   let last='',gold=state.gold;
   return (dt:number)=>{
     const key=[state.marketLevel,state.xp,state.energy].join('/');
@@ -50,8 +51,9 @@ function resourceBar(game:PlayGame,wing:WingContext,root:Sprite,state:GameState,
       const now=data.levels.find(l=>l.level===state.marketLevel),next=data.levels.find(l=>l.level>state.marketLevel);
       const fraction=next ? Math.min(1,(state.xp-now.xp)/Math.max(1,next.xp-now.xp)) : (state.xp>0?1:0);
       const g=gauge.graphics.clear();
-      g.beginFill(0x1a1b27).drawRoundRect(112,30,50,4,4).endFill();
-      if(fraction>0)g.beginFill(0xc8a363).drawRoundRect(112,30,50*fraction,4,4).endFill();
+      g.beginFill(0x05161b,.8).drawRoundRect(111,28,53,8,8).endFill();
+      if(fraction>0)g.beginLinearGradientFill(0,29,0,35,[{offset:0,color:0xffe29a},{offset:1,color:0xe29a3a}])
+        .drawRoundRect(112,29,Math.max(6,51*fraction),6,6).endFill();
       last=key;
     }
     if(gold!==state.gold) {
@@ -76,11 +78,12 @@ function orderStrip(game:PlayGame,wing:WingContext,root:Sprite,state:GameState,d
   const title=label(game,root,'',58,189,16,0x4d302b,{bold:true,fontFamily:wing.language==='zh'?'SimSun':'Georgia'});
   const tip=label(game,root,'',58,211,13,0x654737);
   const hold=game.sprite(undefined,root);
-  let needs: {id:string;qty:number;count:ReturnType<typeof label>}[]=[];
+  interface Dish {icon:Sprite;tick:ReturnType<typeof stamp>;count:ReturnType<typeof label>}
+  let needs: ({id:string;qty:number} & Dish)[]=[];
   const people = new Map<string,Sprite>();
-  const dishes=new Map<string,{icon:Sprite;count:ReturnType<typeof label>}>();
+  const dishes=new Map<string,Dish>();
   const serve=box(game,root,393,199,78,33,10,0x80513f,0xc28b5b);
-  const serveLabel=label(game,root,wing.text('counter.serve'),393,199,15,0xffedc8,{bold:true,align:'center'});
+  const serveLabel=label(game,root,wing.text('counter.serve'),393,199,16,0xffedc8,{bold:true,align:'center',stroke:2,strokeColor:0x7c1c08});
   const guideMark=game.sprite(g=>g.lineStyle(2,0xf9e18d).drawRoundRect(352,181,82,36,9),root);
   const ordersHit=namedButtonArea(game,root,176,199,328,51,wing.text('counter.orders'),()=>api.open('orders'));
   let shownTicket=-1, switchTo='';
@@ -98,6 +101,8 @@ function orderStrip(game:PlayGame,wing:WingContext,root:Sprite,state:GameState,d
     const order=head?data.orders[head.id]:undefined;
     const arriving=head?undefined:state.guests.reduce<Guest|undefined>((first,g)=>
       g.phase==='approaching' && g.queueIndex===0 && (!first||g.endsAt<first.endsAt)?g:first,undefined);
+    // Lantern light runs over the button while the dishes for the ticket are ready.
+    shine(serve,buttonStyle==='serve'&&!game.reducedMotion&&!wing.settings.values.calm,[-40,-18,80,36],{width:10});
     const seconds=arriving?Math.max(1,Math.ceil((arriving.endsAt-state.streetMs)/1000)):0;
     const queued=state.guests.filter(g=>g.phase==='waiting'&&(!order||g.stall===order.stall)).length;
     const status=[inventory,arriving?.visit,seconds,queued,instruction,serveNext,head?0:rate(state,data)].join('|');
@@ -110,7 +115,7 @@ function orderStrip(game:PlayGame,wing:WingContext,root:Sprite,state:GameState,d
     serve.visible=serveLabel.visible=serveHit.visible=!!head;
     if(key!==ticketKey) {
       guidance='';
-      for(const face of dishes.values()){face.icon.visible=false;face.count.visible=false;}
+      for(const face of dishes.values())face.icon.visible=face.count.visible=face.tick.visible=false;
       needs=[];
       for(const face of people.values()) face.visible=false;
       if(customer){
@@ -125,20 +130,27 @@ function orderStrip(game:PlayGame,wing:WingContext,root:Sprite,state:GameState,d
         const p=338-((order.needs.length-i)*45)+19;
         let face=dishes.get(need.item);
         if(!face) {
-          face={icon:art(wing,hold,data.items[need.item].slot,p,191,28,25),
-            count:label(game,hold,'',p,212,17,0x67452f,{align:'center',bold:true})};
+          face={icon:art(wing,hold,data.items[need.item].slot,p,189,30,27),
+            tick:stamp(game,hold,'tick'),
+            count:label(game,hold,'',p,211,16,0x67452f,{align:'center',bold:true,retainLastText:true,
+              stroke:2.5,strokeColor:0xfff3da})};
+          face.tick.y=182;
           dishes.set(need.item,face);
         }
-        const {icon,count}=face;
-        icon.visible=count.visible=true;icon.x=count.x=p;
-        needs.push({id:need.item,qty:need.qty,count});
+        const {icon,count,tick}=face;
+        icon.visible=count.visible=true;icon.x=count.x=p;tick.x=p+13;
+        needs.push({id:need.item,qty:need.qty,...face});
       }
       ticketKey=key;
     }
     for(const n of needs) {
       const amount=countItem(state,n.id),words=Math.min(amount,n.qty)+'/'+n.qty;
       if(n.count.text!==words) n.count.text=words;
-      n.count.color=amount>=n.qty?0x305e48:0x794936;
+      // Enough reads at a glance: a jade number and a tick, or a red number under a pale dish.
+      const enough=amount>=n.qty;
+      n.count.color=enough?0x0f6a4c:0xc62f14;
+      n.icon.alpha=enough?1:.62;
+      n.tick.visible=enough;
     }
     if(arriving){
       const arrival=wing.text('counter.arriving',{name:data.residents[arriving.id][wing.language],n:seconds});
@@ -161,9 +173,10 @@ function orderStrip(game:PlayGame,wing:WingContext,root:Sprite,state:GameState,d
     const ready=!!head&&canDeliver(state,data,head.ticket);
     const style=ready?'serve':switchTo?'switch':'pending';
     if(style!==buttonStyle) {
-      serve.graphics.clear().lineStyle(1,ready?0xffdda0:0xa67e65)
-        .beginFill(ready?0xc13e18:switchTo?0x12504e:0x745947).drawRoundRect(-39,-16.5,78,33,10).endFill();
+      plate(serve.graphics.clear(),0,0,80,35,14,ready?0xe0602c:switchTo?0x1d6a66:0x8b7160,
+        ready?0xb02d10:switchTo?0x0b3f40:0x644b3c,ready?0xffdda0:0xa67e65);
       serveLabel.color=ready?0xfff3c6:0xfff9e3;serve.alpha=ready||switchTo?1:.82;
+      serveLabel.strokeColor=ready?0x7c1c08:switchTo?0x07302f:0x4d382c;
       serveLabel.text=wing.text(switchTo?'counter.switch':'counter.serve');
       buttonStyle=style;
     }
@@ -174,9 +187,9 @@ function orderStrip(game:PlayGame,wing:WingContext,root:Sprite,state:GameState,d
 }
 
 function navButton(game:PlayGame,wing:WingContext,root:Sprite,x:number,y:number,key:string,slot:string,action:()=>void) {
-  box(game,root,x,y,65,51,11,0x124744,0xb98e51);
-  art(wing,root,slot,x,y-9,29,27);
-  label(game,root,wing.text(key),x,y+14,14,0xf7dfbc,{bold:true,align:'center'});
+  game.sprite(g=>plate(g,x,y,66,52,16,0x1d625c,0x0b3337,0xc49a59),root);
+  art(wing,root,slot,x,y-9,32,30);
+  label(game,root,wing.text(key),x,y+14.5,14,0xffecc8,{bold:true,align:'center',stroke:2,strokeColor:0x072a2d});
   buttonArea(game,root,x,y,66,51,wing.text(key),action);
 }
 
@@ -184,8 +197,9 @@ export interface BoardFocus {selected:number;focusCell:number;usingKeys:boolean}
 export function buildCounter(game:PlayGame,wing:WingContext,state:GameState,data:MarketData,api:CounterActions,front:boolean,locateCell?:number,previous?:BoardFocus) {
   if (front && wing.asset('lantern-welcome')) return openBasket(game,wing,state,data,api);
   const layer=game.sprite(undefined,game.world);
-  game.rect(225,400,450,800,0x052126,layer);
-  const updateResources=resourceBar(game,wing,layer,state,data);
+  shores(game,wing,layer);
+  const night=game.sprite(undefined,layer);
+  fit(game,layer,()=>{night.graphics.clear().beginFill(0x052126).drawRect(0,above(),450,below()-above()).endFill();});
   let selected=locateCell??previous?.selected??-1;
   let focusCell=locateCell===undefined && previous?previous.focusCell:selected>=0?selected:Math.max(0,state.board.findIndex(Boolean));
   let zone=locateCell===-1?2:0, usingKeys=locateCell!==undefined || !!previous?.usingKeys;
@@ -219,6 +233,7 @@ export function buildCounter(game:PlayGame,wing:WingContext,state:GameState,data
     api.open('stalls',index??data.street.stalls.findIndex(s=>s.id===data.chains[state.activeChain].stall));
   }
   const updateStreet=buildStreet(game,wing,layer,state,data,goStall,()=>fireworksPlaying(game));
+  const updateResources=resourceBar(game,wing,game.sprite(undefined,layer),state,data);
   const strip=orderStrip(game,wing,layer,state,data,api,ticket=>{
     // Only a dish taken by this sale loses selection. Keep a deliberate empty landing.
     const held=chosen();
@@ -230,15 +245,18 @@ export function buildCounter(game:PlayGame,wing:WingContext,state:GameState,data
     tap:i=>{usingKeys=false;touchCell(i);},drag:move,stock,info:i=>api.open('food',i),
   });
   const dock=game.sprite(undefined,layer);
-  game.sprite(g=>{
+  const lacquer=game.sprite(undefined,dock);
+  fit(game,dock,()=>{
+    // It goes on under a phone's home bar.
+    const g=lacquer.graphics.clear();
     g.beginLinearGradientFill(0,692,0,800,[{offset:0,color:0x144643},{offset:.38,color:0x0c3436},{offset:1,color:0x061d27}])
-      .drawRect(0,693,450,107).endFill();
+      .drawRect(0,693,450,Math.max(107,below()-693)).endFill();
     g.lineStyle(1,0xd09859).moveTo(12,695).lineTo(438,695);
-  },dock);
+  });
   const ledge=game.sprite(g=>{
     g.lineStyle(1,0x9b7943,.88).moveTo(101,715).lineTo(174,715)
-      .moveTo(352,715).lineTo(422,715).endFill();
-    for(const x of [174,352])g.beginFill(0xffcc70).drawCircle(x,715,2).endFill();
+      .moveTo(352,715).lineTo(422,715).lineStyle();
+    for(const x of [174,352])g.beginFill(0x9b7943).drawCircle(x,715,2.5).endFill().beginFill(0xffcc70).drawCircle(x,715,1.6).endFill();
   },dock);
   const availability=label(game,dock,'',264,716,13,0xffdf9d,{align:'center',bold:true});
   const ribbon=game.sprite(undefined,dock);
@@ -252,7 +270,7 @@ export function buildCounter(game:PlayGame,wing:WingContext,state:GameState,data
     else api.open('food',selected);
   };
   const ribbonHit=namedButtonArea(game,ribbon,280,715,214,51,wing.text('openFood'),ribbonAction);
-  let generatorHighlight:Sprite|undefined, updateGenerator=()=>{};
+  let generatorHighlight:Sprite|undefined, prepFace:Sprite|undefined, updateGenerator=()=>{};
   if(front) {
     const words=wing.text(!wing.autoplay && wing.progress.has('auto')?'counter.resume':'counter.open');
     box(game,dock,225,718,392,56,11,marketTheme.palette.primary);
@@ -270,14 +288,17 @@ export function buildCounter(game:PlayGame,wing:WingContext,state:GameState,data
     let name=prepName();
     const {palette}=marketTheme;
     const prep=box(game,nav,121,752,218,54,11,palette.primary);
+    prepFace=prep;
     let icon=art(wing,nav,gen.slot,43,752,48,46);
     const caption=label(game,nav,name,143,741,18,palette.onPrimary,{bold:true,align:'center'});
     caption.scaleX=Math.min(1,155/Math.max(1,caption.width));
     const fee=label(game,nav,'',143,764,16,palette.onPrimary,{align:'center'});
     const hit=namedButtonArea(game,nav,121,752,218,54,name,generate);
     generatorHighlight=game.sprite(g=>g.lineStyle(2,0xffdda0).drawRoundRect(12,725,218,54,11),nav);
-    const arrow=box(game,nav,262,752,52,52,10,palette.secondary);
-    game.sprite(g=>g.lineStyle(2.5,palette.onSecondary).moveTo(-7,-3).lineTo(0,4).lineTo(7,-3),arrow);
+    game.sprite(g=>{
+      plate(g,262,752,52,52,16,0x1d625c,0x0b3337,0xc49a59);
+      g.lineStyle(3,palette.onSecondary,1,{caps:'round',joints:'round'}).moveTo(255,749).lineTo(262,756).lineTo(269,749);
+    },nav);
     buttonArea(game,nav,262,752,52,52,wing.text('counter.chain'),()=>api.open('chains'));
     let previous='';
     updateGenerator=()=>{
@@ -299,9 +320,11 @@ export function buildCounter(game:PlayGame,wing:WingContext,state:GameState,data
       fee.text=full?wing.text('err_full'):cost;
       fee.scaleX=Math.min(1,156/Math.max(1,fee.width));
       hit.label.text=blocked?name+' · '+fee.text:name;
-      prep.graphics.clear().lineStyle(1,blocked?0x879090:0xffe9a5)
-        .beginFill(blocked?0x4e4849:0xa34414).drawRoundRect(-108,-26,216,52,16).endFill()
-        .lineStyle().beginFill(blocked?0x514b4c:palette.primary).drawRoundRect(-106,-25,212,47,15).endFill();
+      const g=prep.graphics.clear();
+      plate(g,0,0,218,53,18,blocked?0x4e4849:0xa34414,blocked?0x4e4849:0x8d3410,blocked?0x879090:0xffe9a5);
+      g.beginLinearGradientFill(0,-25,0,22,blocked?[{offset:0,color:0x625b5c},{offset:1,color:0x474142}]
+        :[{offset:0,color:0xffe08a},{offset:.5,color:palette.primary},{offset:1,color:0xf79a34}])
+        .drawRoundRect(-107,-24.6,214,46.4,16).endFill();
       caption.color=fee.color=blocked?0xf1deca:palette.onPrimary;
       icon.alpha=blocked?.52:1;
     };
@@ -416,6 +439,7 @@ export function buildCounter(game:PlayGame,wing:WingContext,state:GameState,data
     const needsPrep=guideAction?.type==='generate';
     if(generatorHighlight){
       generatorHighlight.visible=needsPrep;
+      shine(prepFace!,needsPrep&&!game.reducedMotion&&!wing.settings.values.calm,[-109,-27,218,54]);
       if(needsPrep)generatorHighlight.alpha=game.reducedMotion || wing.settings.values.calm ? .86 : .72+Math.sin(game.time*4.8)*.24;
     }
     updateResources(dt);updateStreet(dt);updateGenerator();

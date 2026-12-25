@@ -9,7 +9,8 @@ import { DT, step, type FrameEvent } from '../rules.ts';
 import { currentLevel, startRun, state } from '../state.ts';
 import { makePuppet } from './puppets.ts';
 import { saveGame, setupPause } from './screens.ts';
-import { stageHud, stageInputs } from './stage-interface.ts';
+import { lampLight, notice, page } from './chrome.ts';
+import { leap, stageHud, stageInputs } from './stage-interface.ts';
 import { hangStage } from './stage-world.ts';
 import { trioScene } from './trio.ts';
 import { drumScene } from './drum.ts';
@@ -20,7 +21,7 @@ async function openLevel(game:PlayGame,w:WingContext) {
   const level=currentLevel();
   const hud=stageHud(game,w), controls=stageInputs(game,w);
   const loadingStage=hangStage(game,w);
-  const player=makePuppet(game,w,game.ui,heroOf(state.heroId).slot);
+  const player=makePuppet(game,w,page(game),heroOf(state.heroId).slot);
   const spawn=state.player;
   player.pose({x:Math.min(spawn.x,480),y:Math.min(spawn.y,452),facing:spawn.facing,
     speed:0,verticalSpeed:0,air:false},state.elapsed,0);
@@ -49,12 +50,12 @@ async function openLevel(game:PlayGame,w:WingContext) {
   let playback=w.autoplay?84:1;
   const sound=stageSounds(game,()=>w.autoplay && playback>1);
   const entrance=state.elapsed===0 ? callLine(w,'voice-'+state.heroId+'-enter') : '';
-  const caption=entrance ? entranceCaption(game,entrance) : undefined;
+  const caption=entrance ? entranceCaption(game,w,entrance) : undefined;
   game.timeScale=1;
   let accumulator=0, nextFoot=0, finishTime=-1, zoomTime=0;
   const snap=tune(w,'hitPause'), shake=tune(w,'hitShake');
   const warned=new Set<string>();
-  const point=(ev:FrameEvent, lift=30)=>stage.camera.worldToScreen(ev.x,ev.y-lift);
+  const point=(ev:FrameEvent, lift=30)=>stage.at(ev.x,ev.y-lift);
   const puff=(ev:FrameEvent, lift:number, count:number) => {
     if(game.reducedMotion) return;
     const at=point(ev,lift);
@@ -63,13 +64,13 @@ async function openLevel(game:PlayGame,w:WingContext) {
   // During a compressed passage, several real blows can arrive in one rendered frame.
   // Space their labels in screen time so the next tell and the fighters remain visible.
   let lastImpactLabel=-Infinity;
-  function impactLabel(x:number,y:number,words:string,opts:Parameters<typeof w.juice.popup>[3]) {
+  function impactLabel(...[x,y,words,color,size,rise]:[x:number,y:number,words:string,color:number,size:number,rise?:number]) {
     if(w.autoplay && playback>1) {
       const now=performance.now();
       if(now-lastImpactLabel<240)return;
       lastImpactLabel=now;
     }
-    w.juice.popup(x,y,words,opts);
+    leap(game,words,x,y,color,size,rise);
   }
   // A single trailing cut of paper follows the hero's wrist. Use stage
   // coordinates after camera projection and never introduce a new hit area.
@@ -89,7 +90,7 @@ async function openLevel(game:PlayGame,w:WingContext) {
             .lineTo(u+13,v+side*5).lineTo(u,v).endFill();
         }
       }
-    },game.ui);
+    },page(game));
     cut.x=x; cut.y=y; cut.rotation=-18*facing;
     cut.scaleX=facing*.46;cut.scaleY=.4;
     game.tween(cut).to({scaleX:facing*weight, scaleY:weight, alpha:0,
@@ -119,7 +120,7 @@ async function openLevel(game:PlayGame,w:WingContext) {
       case 'trioHit':
         if(ev.id===state.boss?.id)bossView?.hit();
         foes.get(ev.id)?.act('hit'); w.emitEvent('hit',ev.id);
-        impactLabel(at.x,at.y-48,String(ev.amount),{color:0xffe3a1,size:ev.combo===3?33:26,rise:30});
+        impactLabel(at.x,at.y-48,String(ev.amount),ev.combo===3?0xffc23d:0xfff0c4,ev.combo===3?42:31);
         stage.burst(ev.x,ev.y-37,false,8);
         sound(ev.combo===3?'finish-hit':'hit');
         if(ev.combo===3 && !game.reducedMotion){game.shake(shake,.15);game.hitStop(snap/Math.max(1,playback));}
@@ -147,7 +148,7 @@ async function openLevel(game:PlayGame,w:WingContext) {
       case 'secret':
         if (!state.player.liftTick) sound('secret');
         stage.burst(ev.x,ev.y-40,false,16);
-        if(!w.autoplay || playback===1) w.ui.toast(w.text('foundRoute'),{seconds:1.1}); w.emitEvent('milestone',ev.id); break;
+        if(!w.autoplay || playback===1) notice(game,w,w.text('foundRoute'),game.safe.y+176,1.1); w.emitEvent('milestone',ev.id); break;
       case 'warning':
         sound('warning'); break;
       case 'detonate':
@@ -182,8 +183,8 @@ async function openLevel(game:PlayGame,w:WingContext) {
         foes.get(ev.id)?.act('hit');
         sound(finisher?'finish-hit':'hit');
         w.emitEvent('hit',ev.id);
-        impactLabel(at.x,at.y-62,String(ev.amount),{color:heavy?0x902f24:0x512326,size:heavy?32:26,rise:30});
-        if(ev.combo>1) impactLabel(at.x+28,at.y-43,'×'+ev.combo,{color:0x752c26,size:21,rise:17});
+        impactLabel(at.x,at.y-62,String(ev.amount),heavy?0xffc23d:0xfff0c4,heavy?42:31);
+        if(ev.combo>1) impactLabel(at.x+42,at.y-44,'×'+ev.combo,0xffa552,25,18);
         stage.burst(ev.x,ev.y-30,false,heavy?14:8);
         puff(ev,30,heavy?6:3);
         silk(at.x,at.y,heavy?1.38:.92);
@@ -201,24 +202,27 @@ async function openLevel(game:PlayGame,w:WingContext) {
       case 'hurt':
         player.act('hit'); sound('hurt');
         if(!game.reducedMotion) { game.shake(shake,tune(w,'hurtShakeSeconds')); game.hitStop(snap*tune(w,'hurtPauseRatio')/Math.max(1,playback)); }
-        impactLabel(at.x,at.y-84,'−'+ev.amount,{color:0xaa3329,size:27,rise:30});
+        impactLabel(at.x,at.y-84,'−'+ev.amount,0xff7a5c,34);
         w.emitEvent('miss',ev.kind); break;
       case 'wick': {
         const loc=point(ev,0);
         sound('wick'); stage.burst(ev.x,ev.y,false,12);
         if(!game.reducedMotion) {
-          const ember=w.slot2d('wick',{x:loc.x,y:loc.y,width:24,height:29,layer:game.ui,role:'pickup',fallbackDraw(){}});
-          game.tween(ember).to({x:116,y:69,scaleX:0.38,scaleY:0.38,alpha:0.2},0.42,'quadOut');
-          game.after(0.43,()=>game.remove(ember));
+          const ember=game.sprite(undefined,page(game));
+          ember.x=loc.x; ember.y=loc.y;
+          lampLight(game,ember,0,0,46,46,.9);
+          w.slot2d('wick',{layer:ember,width:30,height:36,role:'pickup',fallbackDraw(){}});
+          game.tween(ember).to({...hud.lampAt(),scaleX:0.55,scaleY:0.55},0.46,'quadIn');
+          game.after(0.47,()=>game.remove(ember));
         }
         const tally = w.text('hudWicks', { n: state.pickedIds.length, m: level.wicks.length });
-        impactLabel(loc.x,loc.y-12,ev.amount ? '+'+ev.amount : tally,{color:0x75491e,size:23,rise:29});
+        impactLabel(loc.x,loc.y-12,ev.amount ? '+'+ev.amount : tally,0xffe07a,28);
         w.emitEvent('milestone',ev.id); break;
       }
       case 'anchor':
         saveGame(w); w.emitEvent('milestone',ev.id);
         sound('anchor-lit'); stage.burst(ev.x,ev.y-55,false,19);
-        if(!w.autoplay || playback===1) w.ui.toast(w.text('anchorNotice'),{seconds:1.05}); break;
+        if(!w.autoplay || playback===1) notice(game,w,w.text('anchorNotice'),game.safe.y+176,1.05); break;
       case 'win':
       case 'lose': {
         const won=ev.type==='win';
@@ -273,8 +277,9 @@ async function openLevel(game:PlayGame,w:WingContext) {
     if(stage.light)player.shadow.visible=false;
     bossView?.update(dt);
     stage.light?.update(view.x,view.width);
+    stage.rims(!state.ultimate);
     showTrio(dt);
-    hud(controls.pressingDown);
+    hud.update(controls.pressingDown);
   }
   draw(0);
   return (seconds:number)=>{

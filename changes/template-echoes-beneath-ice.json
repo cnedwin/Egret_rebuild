@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Echoes Beneath the Ice: silk, hair and a cape that move, and a picture that fills the phone",
+    "body": "Tan She's red ribbons, his combed hair and his pleated cape now swing with every turn and stroke and stream in the wind off the lake, and so do the ribbons, cords and long hair of five of the six keepers; *Less shaking and flashing* calms them. The weave of the clothes and the grain of the bamboo and wood stay on each part as it moves. The game fills the whole screen of a long phone: the scene reaches every edge, and the meters, the stick, the four keys and the title's menus stand against the clear edges. Every word over the ice has a dark outline, a blow shows its number large, and in the choice of three sword forms the number each one adds stands out in yellow; the three keys of a form no longer run over the words under them. The dark patch under the fighters' feet is drawn right in the desktop package, where it had been a white disc. For makers, `src/strands.ts` turns a curve, a width and a colour into a moving ribbon or lock of hair, and the guide lists what is new and which values to turn."
+  },
+  "zh": {
+    "title": "《冰下还声》：红绸、长发和披风会飘了，手机画面铺满全屏",
+    "body": "檀涉的红绸、梳起的头发和打褶的披风，会随转身和出剑摆动，也会被湖风吹起；六位守关者中有五位的飘带、绳尾和长发同样如此，打开「减少晃动和闪光」后幅度变小。衣料的布纹、竹木的木纹留在各自的部件上，动起来不会滑动。长屏手机上画面铺满全屏：湖面一直画到屏幕边，血条、摇杆、四个动作键和标题菜单都贴着避开刘海的边。压在冰雪上的字都有深色描边，每一击的伤害数字更大；三选一剑式时，每式加多少用黄色数字标出，三段连招的按键也不再压住下面的说明。电脑安装包里，两人脚下的接地影不再是白色圆盘。创作者可以用 `src/strands.ts` 把一条曲线、宽度和颜色变成会飘的绸带或发束，指南列出了新用到的能力和可以调的数值。"
+  }
+}

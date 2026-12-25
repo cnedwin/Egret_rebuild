@@ -1,13 +1,17 @@
 import { mountPrint } from './prints.ts';
-import type { PlayGame } from '@egret/2d';
+import { hangSeal } from './still-prints.ts';
+import type { Graphics, PlayGame } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
-import { content,countWord,type RecipeRow } from '../data.ts';
+import { content,countWord,type Point,type RecipeRow } from '../data.ts';
 import { keeperLine, sound } from '../audio.ts';
 import { state } from '../state.ts';
-import { printedLines } from './draft.ts';
+import { fireFlower } from './fight-effects.ts';
+import { figures, passage } from './paper-ui.ts';
+import { lampLight } from './light.ts';
 import { cream, gold, label } from './street.ts';
 import { readScene } from './reading.ts';
 import { signatureTiming,weaveFrame } from '../signature-timing.ts';
+import { acrossScreen, page } from './screen-fit.ts';
 
 export const paperY=472;
 const centerY=263, materialX=[108,342];
@@ -20,42 +24,43 @@ function ability(recipe:RecipeRow,en:boolean) {
 /** Browse the printed recipe book or page through just the pairs in the pouch. */
 export function mountRecipeBook(g:PlayGame,w:WingContext,recipes:RecipeRow[],start:number,ready:boolean) {
   const en=w.language==='en',lang=en?'en':'zh';
-  const caption=label(g,'',225,199,17,gold);
+  const caption=label(g,'',225,199,18,gold);
+  lampLight(g,page(g),225,267,104,92,.8);
   const name=label(g,'',225,328,en?24:28,gold,true);
-  const lines=Array.from({length:3},(_,i)=>label(g,'',225,366+i*21,17,cream));
+  const effect=passage(g,w,'',225,386,368,72,18,cream);
   const pages=recipes.map(r=>{
     const pair=[r.a,r.b].map((id,i)=>{
       const tube=content.tubes[id];
       return [
-        mountPrint(g,w,tube.slot,{x:materialX[i],y:paperY,width:72,height:72,layer:g.ui,role:'reward'}),
-        label(g,tube[lang],materialX[i],525,en?16:19,cream,true)
+        mountPrint(g,w,tube.slot,{x:materialX[i],y:paperY,width:72,height:72,layer:page(g),role:'reward'}),
+        label(g,tube[lang],materialX[i],525,en?18:20,cream,true)
       ];
     });
-    return [mountPrint(g,w,content.tubes[r.result].slot,{x:225,y:267,width:83,height:83,layer:g.ui,role:'reward'}),...pair.flat()];
+    return [mountPrint(g,w,content.tubes[r.result].slot,{x:225,y:267,width:83,height:83,layer:page(g),role:'reward'}),...pair.flat()];
   });
-  const seal=w.slot2d('ui-fusion',{x:225,y:paperY,width:52,height:52,layer:g.ui});
-  const ranks=label(g,'',225,551,16,cream);
-  const pageLabel=label(g,'',225,598,16,gold);
-  let page=start;
+  const seal=hangSeal(g,w,'ui-fusion',page(g),54);
+  seal.x=225;seal.y=paperY;
+  const ranks=label(g,'',225,551,18,cream);
+  const pageLabel=label(g,'',225,598,18,gold);
+  let leaf=start;
   const redraw=()=>{
-    const r=recipes[page];
+    const r=recipes[leaf];
     caption.text=w.text(ready?'fusionReady':'recipeNeed',{n:content.rules.maxTubeLevel});
     name.text=r[lang];
-    const rows=printedLines(ability(r,en),en,18,362);
-    lines.forEach((text,i)=>{text.text=rows[i]||'';});
+    effect.set({text:figures(ability(r,en),0xffd36e)});
     ranks.text=w.text('fusionLevels',{a:state.inventory[r.a]??0,b:state.inventory[r.b]??0,max:content.rules.maxTubeLevel});
-    pageLabel.text=w.text('recipePage',{n:page+1,total:recipes.length});
-    pages.forEach((nodes,i)=>nodes.forEach(node=>{node.visible=page===i;}));
+    pageLabel.text=w.text('recipePage',{n:leaf+1,total:recipes.length});
+    pages.forEach((nodes,i)=>nodes.forEach(node=>{node.visible=leaf===i;}));
   };
   redraw();
   readScene(w,()=>{
-    const recipe=recipes[page];
+    const recipe=recipes[leaf];
     return [name.text,content.tubes[recipe.a][lang],content.tubes[recipe.b][lang],
       caption.text,ranks.text,ability(recipe,en),pageLabel.text].join(' · ');
   });
-  return {current:()=>recipes[page],seal,
+  return {current:()=>recipes[leaf],seal,
     move(step:number) {
-      page=(page+step+recipes.length)%recipes.length;
+      leaf=(leaf+step+recipes.length)%recipes.length;
       redraw();sound(g,'switch');
     }};
 }
@@ -71,22 +76,52 @@ function flamePoint(progress:number,i:number) {
   return {x:225+Math.cos(angle)*radius,y:paperY+(centerY-paperY)*progress+Math.sin(angle)*radius*.19};
 }
 
+/** A burning thread along `path`, wider and brighter towards its head. Every piece ends on the slant on which the next one
+ * starts, so the light has no notch where the path bends. */
+function thread(p:Graphics,path:readonly Point[],color:number,tail:number,head:number,strength:number) {
+  const last=path.length-1;
+  const cuts=path.map((_,j)=>{
+    const a=path[Math.max(0,j-1)],b=path[Math.min(last,j+1)],half=(tail+(head-tail)*j/last)/2/(Math.hypot(b.x-a.x,b.y-a.y)||1);
+    return {x:(a.y-b.y)*half,y:(b.x-a.x)*half};
+  });
+  for(let j=1;j<=last;j++) {
+    const a=path[j-1],b=path[j],m=cuts[j-1],n=cuts[j];
+    if(Math.hypot(b.x-a.x,b.y-a.y)<.1) continue;
+    p.beginFill(color,strength*(.18+.77*j/last)).moveTo(a.x+m.x,a.y+m.y).lineTo(b.x+n.x,b.y+n.y).lineTo(b.x-n.x,b.y-n.y)
+      .lineTo(a.x-m.x,a.y-m.y).lineTo(a.x+m.x,a.y+m.y).endFill();
+  }
+}
+
 export function mountWeave(g:PlayGame,w:WingContext,recipe:RecipeRow,done:()=>void) {
   const en=w.language==='en';
-  const veil=g.sprite(p=>p.beginFill(0x0a1020).drawRect(0,0,450,800).endFill(),g.ui);
+  // Night closes in over the whole screen, deepest at its edges, and the two fuses are light in it.
+  const veil=acrossScreen(g,page(g),({graphics:p},x,y,width,height)=>{
+    p.beginRadialGradientFill(225,330,Math.max(width,height)*.62,[{offset:0,color:0x2a2036},{offset:.4,color:0x101429},{offset:1,color:0x04060d}])
+      .drawRect(x,y,width,height).endFill();
+  });
   w.tag(veil,{id:'fusion-night',label:w.text('fusionTitle'),role:'scenery'});
-  const lines=g.sprite(undefined,g.ui);
+  const flower=fireFlower(g,page(g),0xffa838,48,112);
+  flower.x=225;flower.y=centerY;flower.visible=false;
+  const lines=g.sprite(undefined,page(g));
+  lines.blendMode='add';
+  // The burning head of each fuse: three lights in one another, and a star of eight points.
+  const flames=threadColours.map((color,i)=>{
+    const flame=lampLight(g,page(g),0,0,58,58,.62,color);
+    lampLight(g,flame,0,0,24,24,.9,threadLight[i]);
+    lampLight(g,flame,0,0,11,11,1,0xffffff);
+    g.sprite(p=>p.beginFill(threadLight[i]).moveTo(0,-12).lineTo(4,-3).lineTo(12,0).lineTo(4,3).lineTo(0,12)
+      .lineTo(-4,3).lineTo(-12,0).lineTo(-4,-3).lineTo(0,-12).endFill(),flame);
+    return flame;
+  });
   const heads=[recipe.a,recipe.b].map(id=>mountPrint(g,w,content.tubes[id].slot,{
-    x:225,y:paperY,width:54,height:54,layer:g.ui,role:'reward'
+    x:225,y:paperY,width:54,height:54,layer:page(g),role:'reward'
   }));
-  const halo=g.sprite(undefined,g.ui);
-  const item=mountPrint(g,w,content.tubes[recipe.result].slot,{x:225,y:centerY,width:143,height:143,layer:g.ui,role:'reward'});
+  const item=mountPrint(g,w,content.tubes[recipe.result].slot,{x:225,y:centerY,width:143,height:143,layer:page(g),role:'reward'});
   w.tag(item,{id:'bound-'+recipe.result,label:recipe[en?'en':'zh'],role:'reward'});
   const title=label(g,recipe[en?'en':'zh'],225,412,en?28:36,gold,true);
-  const words=printedLines(ability(recipe,en),en,18,365);
-  const detail=words.map((s,i)=>label(g,s,225,465+25*i,18,cream));
-  const first=label(g,w.text('ignitionHint',{n:countWord(content.arena.lights.length,w.language)}),225,586,17,gold);
-  const subtitle=label(g,keeperLine(w,'fuse'),225,649,17,cream);
+  const detail=passage(g,w,figures(ability(recipe,en),0xffd36e),225,494,376,96,20,cream);
+  const first=label(g,w.text('ignitionHint',{n:countWord(content.arena.lights.length,w.language)}),225,586,18,gold);
+  const subtitle=label(g,keeperLine(w,'fuse'),225,649,19,cream);
   readScene(w,()=>[subtitle.text,title.text,first.text].join(' · '));
   const clock={elapsed:0,closed:false,opened:false,crossed:false};
   const finish=()=>{
@@ -98,7 +133,7 @@ export function mountWeave(g:PlayGame,w:WingContext,recipe:RecipeRow,done:()=>vo
     clock.elapsed+=dt;
     const {t,reveal,moving,start,end}=weaveFrame(clock.elapsed,g.reducedMotion);
     if(!clock.crossed && clock.elapsed>=.36) {clock.crossed=true;sound(g,'weave',1.335);}
-    veil.alpha=.65+.34*Math.min(clock.elapsed/.18,1);
+    veil.alpha=.65+.35*Math.min(clock.elapsed/.18,1);
     subtitle.alpha=1-Math.min(reveal*1.6,1);
     const p=lines.graphics.clear();
     for(let i=0;i<2;i++) {
@@ -107,27 +142,18 @@ export function mountWeave(g:PlayGame,w:WingContext,recipe:RecipeRow,done:()=>vo
       const point=flamePoint(t,i);
       head.x=point.x;head.y=point.y;head.rotation=(i===0?-1:1)*t*45;head.alpha=Math.max(0,1-t*3);
       // In calm mode the engraved paths stay still and change only in opacity.
-      const steps=32;
-      let from=flamePoint(start,i);
-      for(let j=1;j<=steps;j++) {
-        const fraction=j/steps,to=flamePoint(start+(end-start)*fraction,i);
-        const alpha=(1-reveal)*(g.reducedMotion?.52:(.18+fraction*.77));
-        p.lineStyle(4+fraction*11,threadColours[i],alpha*.36).moveTo(from.x,from.y).lineTo(to.x,to.y);
-        p.lineStyle(2+fraction*5,threadColours[i],alpha).moveTo(from.x,from.y).lineTo(to.x,to.y);
-        p.lineStyle(1+fraction*1.7,threadLight[i],alpha).moveTo(from.x,from.y).lineTo(to.x,to.y);
-        if(j%4===0) {
-          p.lineStyle(0).beginFill(threadColours[i],alpha).drawCircle(to.x+Math.sin(j+i)*12,to.y+7,2.1).endFill();
-        }
-        from=to;
+      const steps=32,path=Array.from({length:steps+1},(_,j)=>flamePoint(start+(end-start)*j/steps,i));
+      const strength=(1-reveal)*(g.reducedMotion?.7:1);
+      if(strength>0) {
+        thread(p,path,threadColours[i],6,26,strength*.14);
+        thread(p,path,threadColours[i],3.5,14,strength*.34);
+        thread(p,path,threadColours[i],2,7,strength);
+        thread(p,path,threadLight[i],1,2.8,strength);
+        for(let j=4;j<=steps;j+=4)
+          p.beginFill(threadColours[i],strength*(.18+.77*j/steps)).drawCircle(path[j].x+Math.sin(j+i)*12,path[j].y+7,2.1).endFill();
       }
-      if(moving) {
-        p.lineStyle(0);
-        for(const [r,a] of [[22,.11],[15,.23],[9,.96]]) p.beginFill(threadColours[i],a).drawCircle(point.x,point.y,r).endFill();
-        p.beginFill(threadLight[i]).moveTo(point.x,point.y-12).lineTo(point.x+4,point.y-3)
-          .lineTo(point.x+12,point.y).lineTo(point.x+4,point.y+3).lineTo(point.x,point.y+12)
-          .lineTo(point.x-4,point.y+3).lineTo(point.x-12,point.y).lineTo(point.x-4,point.y-3)
-          .lineTo(point.x,point.y-12).endFill();
-      }
+      flames[i].visible=moving;
+      flames[i].x=point.x;flames[i].y=point.y;
     }
     if(t===1&&!clock.opened) {
       clock.opened=true;sound(g,'reward',1.32);
@@ -135,16 +161,16 @@ export function mountWeave(g:PlayGame,w:WingContext,recipe:RecipeRow,done:()=>vo
     }
     // Type is fully legible for the latter part of the four-tenths reveal.
     const opacity=Math.min(reveal*3,1);
-    item.alpha=title.alpha=first.alpha=opacity;
-    detail.forEach(field=>{field.alpha=opacity;});
-    item.scaleX=item.scaleY=g.reducedMotion?1:.78+Math.min(reveal*1.8,1)*.22;
-    const rays=halo.graphics.clear();
-    if(reveal>0) for(let i=0;i<24;i++) {
-      const a=i*Math.PI/12,dx=Math.cos(a),dy=Math.sin(a);
-      const length=68+(g.reducedMotion?14:26*reveal);
-      rays.lineStyle(i%2?1:2,gold,opacity*.6).moveTo(225+dx*length,centerY+dy*length)
-        .lineTo(225+dx*(length+(i%2?7:15)),centerY+dy*(length+(i%2?7:15)));
+    item.alpha=title.alpha=first.alpha=detail.alpha=opacity;
+    // The bound tube opens in a flower of its own, which fades to the light that the print keeps.
+    flower.visible=reveal>0;
+    if(flower.visible) {
+      const since=clock.elapsed-signatureTiming().weave,burst=g.reducedMotion?1:1-(1-Math.min(1,since/.6))**3;
+      flower.scaleX=flower.scaleY=.35+.65*burst;
+      flower.rotation=g.reducedMotion?0:since*7;
+      flower.alpha=opacity*(g.reducedMotion?.5:1-.42*Math.min(1,Math.max(0,since-.4)/.8));
     }
+    item.scaleX=item.scaleY=g.reducedMotion?1:.78+Math.min(reveal*1.8,1)*.22;
     if(clock.elapsed>=signatureTiming().weave+signatureTiming().reveal+signatureTiming().display) finish();
   }
   draw(0);

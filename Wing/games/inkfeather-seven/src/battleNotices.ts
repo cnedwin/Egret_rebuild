@@ -8,10 +8,11 @@ export function battleNotices(g: Game, w: Wing) {
   const holder = g.sprite(undefined, g.ui);
   holder.visible = holder.touchEnabled = false;
   const lines = [0,1].map(() => {
-    const line = g.text('', {layer:holder, align:'center', baseline:'middle', size:22,
-      color:0xf4f0e4, bold:true, fontFamily:displayFont(w.language)});
-    line.renderEffect = {outline:{color:0x142020, width:2}};
-    return line;
+    // The scene behind changes from white paper to black ink. A dark outline and a soft shadow, drawn with the
+    // letters themselves, keep them legible on both and take none of the few effects a frame may have.
+    return g.text('', {layer:holder, align:'center', baseline:'middle', size:22,
+      color:0xf4f0e4, bold:true, fontFamily:displayFont(w.language),
+      stroke:5, strokeColor:0x101820, shadow:{color:0x101820,alpha:.5,offsetY:2,blur:9}});
   });
   let last: typeof channel.current;
   let previousWidth = 0;

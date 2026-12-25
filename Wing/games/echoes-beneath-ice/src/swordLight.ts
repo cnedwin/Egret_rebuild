@@ -23,15 +23,17 @@ export function crossingNote(g:Play3DGame) {
    },dispose(){blade.dispose();echo.dispose();}};
 }
 /** 墨色接地影由三圈顶点色渐退，边缘不描圆，人物脚下保留贴地的深色。 */
+// Black that thins out to the edge darkens the ice as a multiplied ink would, and every platform draws it.
 export function contactInk(g:Play3DGame,radius:number){
  const positions:number[]=[],colors:number[]=[],indices:number[]=[];
  for(let band=0;band<4;band++)for(let i=0;i<=28;i++){
    const a=i*Math.PI/14,r=[0,.28,.65,1][band]*radius;
    positions.push(Math.sin(a)*r,0,Math.cos(a)*r*.76);
-   const c=[.26,.39,.75,1][band];colors.push(c,c,c);
+   // Black that fades out. Installed apps cannot multiply: they would lay a white disc on the ice.
+   colors.push(0,0,0,[.453,.342,.119,0][band]);
    if(band<3&&i<28){const k=band*29+i;indices.push(k,k+29,k+1,k+1,k+29,k+30);}
  }
- const geometry=createGeometry3D({positions,colors,indices}),mat=createUnlitMaterial3D({vertexColors:true,side:'double',alphaMode:'blend',blending:'multiply',depthWrite:false,toneMapped:false});
+ const geometry=createGeometry3D({positions,colors,indices}),mat=createUnlitMaterial3D({vertexColors:true,side:'double',alphaMode:'blend',depthWrite:false,fog:false,toneMapped:false});
  const mesh=new Mesh3D(geometry,mat);mesh.name='脚底团墨';mesh.castShadow=false;mesh.receiveShadow=false;g.scene.addChild(mesh);
  return {mesh,dispose(){mesh.removeFromParent();geometry.dispose();mat.dispose();}};
 }

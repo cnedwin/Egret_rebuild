@@ -1,5 +1,6 @@
 import type { PlayGame, Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
+import { lamplight, softSpot } from './softLight.ts';
 
 // Only the bundled Cen illustration has a matching joint layout. Keep custom
 // skins, hot replacements and the other two keepers on Wing's slot player.
@@ -114,7 +115,7 @@ export function lampwright(game: PlayGame, wing: WingContext, layer: Sprite, ori
   const halo = joint(lamp,'halo',0,12);
   const flame = joint(lamp,'wick',0,15);
   const cage = joint(lamp,'crown',0,0);
-  for (let r=23;r>=9;r-=5) halo.graphics.beginFill(0xffb524,.12).drawCircle(0,0,r).endFill();
+  softSpot(game,halo,lamplight,42,42,{strength:.85});
   lamp.graphics.lineStyle(1.6,ink).drawCircle(0,3,4).endFill()
     .beginFill(0xff8b0e).drawRoundRect(-6,5,12,15,4).endFill().lineStyle()
     .beginFill(0xfffbb8).drawRoundRect(-4,7,8,11,3).endFill()

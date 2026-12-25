@@ -3,7 +3,7 @@ import type { PlayGame } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { gameRows, content } from '../data.ts';
 import { state } from '../state.ts';
-import { uiFont } from './street.ts';
+import { board, label } from './street.ts';
 
 interface GuideCopy {
   id:string; regionZh:string; regionEn:string; steerZh:string; steerEn:string;
@@ -21,10 +21,9 @@ export function firstWatchGuide(game:PlayGame,w:WingContext,manual:boolean) {
         .lineTo(x-side*6,cueY-5).moveTo(x,cueY).lineTo(x-side*6,cueY+5);
     }
   },game.world);
-  const tag=game.sprite(g=>g.beginFill(0x172235,.95).drawRoundRect(-54,-13,108,26,5).endFill(),band);
+  const tag=game.sprite(g=>board(g,-58,-14,116,28,12,.96),band);
   tag.x=225;tag.y=cueY;
-  const caption=game.text(words(copy.regionZh,copy.regionEn),{x:0,y:0,size:18,color:0xffde97,bold:true,
-    align:'center',baseline:'middle',layer:tag,fontFamily:uiFont});
+  const caption=label(game,words(copy.regionZh,copy.regionEn),0,0,18,0xffde97,true,tag);
   const next=game.sprite(undefined,game.world);
   band.visible=next.visible=false;
   // Earlier saves recorded a launch here, even when the thumb never moved.

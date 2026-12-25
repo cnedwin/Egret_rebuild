@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { beginTemplateSave, workbenchFetch as fetch } from './workbench/request';
+import { beginSave, workbenchFetch as fetch } from './workbench/request';
 import { beginWork } from './WorkProgress';
 import { useBibleRecovery } from './workbench/bible-recovery';
 import { useRef, useState, type RefObject } from 'react';
@@ -48,7 +48,7 @@ export function useBibleDocument(
 
   async function save() {
     if (!key || !source || draft?.saving || currentKey() !== key || latest.current.get(key) !== draft) return;
-    const release = beginTemplateSave(source.project.id, key);
+    const release = beginSave(source.project.id, key);
     try {
       return await saveDraft(source, key);
     } finally {

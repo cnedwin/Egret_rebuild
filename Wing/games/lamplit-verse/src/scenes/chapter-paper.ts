@@ -1,9 +1,10 @@
-import { viewArt } from './art-slots.ts';
 import { NineSliceBitmap, type PlayGame, type Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { data } from '../data.ts';
-import { captionSize, ink, localized, measure, words } from './desk-art.ts';
-import { revealWindow } from './window-weather.ts';
+import { followStand, standNow } from './arrange.ts';
+import { backdrop } from './backdrop.ts';
+import { behindWindows } from './depth.ts';
+import { captionSize, ink, lettering, localized, measure, words } from './desk-art.ts';
 
 /** Measure the requested font before the line is made, so that its size is chosen first and translated names fit on
  * frame one. */
@@ -16,15 +17,37 @@ export function fitLine(game:PlayGame, layer:Sprite, label:string, x:number, y:n
   return line;
 }
 
-/** Keep stage art and all text on one disposable layer when flipping the scroll. */
-export function page(game: PlayGame, wing: WingContext, art: string, parent = game.ui): Sprite {
-  const layer = game.sprite(undefined, parent);
-  const placement = { x: 225, y: 400, width: 450, height: 800, layer, role: 'backdrop',
-    fallbackDraw: g => { g.beginFill(0x192829).drawRect(-225,-400,450,800).endFill(); } };
-  if (art === 'front-desk') wing.slot2d('front-desk', placement);
-  else viewArt(wing, art, placement);
-  revealWindow(game,layer,art);
-  return layer;
+export interface Leaf {
+  readonly layer:Sprite;
+  /**
+   * A group of the page that keeps the numbers it was drawn with. On a taller screen it moves as a whole: 0 stays under
+   * the upper edge, 1 stands on the lower one, and .5 has as much room above it as below.
+   */
+  row(share:number):Sprite;
+}
+
+/**
+ * One page of the scroll. The painting of its place fills the screen, and its groups share the height that a tall phone
+ * has to spare. All of it is on one layer, so a page is turned by taking the layer away, and one blur covers it all.
+ */
+export function page(game:PlayGame, wing:WingContext, art:string, parent=game.ui):Leaf {
+  const layer=game.sprite(undefined,parent), view=backdrop(game,wing,layer,art);
+  const rows:{node:Sprite; share:number}[]=[];
+  const place=({node,share}:typeof rows[number],{top,spare}=standNow())=>{node.y=top+spare*share;};
+  followStand(stand=>{view.place(stand); for(const row of rows) place(row,stand);});
+  behindWindows({layers:[layer]});
+  return {layer,row(share) {
+    const row={node:game.sprite(undefined,layer),share};
+    rows.push(row);
+    place(row);
+    return row.node;
+  }};
+}
+
+/** The dusk along the upper edge that the title of a page stands on. It goes on above a notch, and thins out below. */
+export function dusk(game:PlayGame, row:Sprite, height:number, strength=.86) {
+  game.sprite(g=>g.beginLinearGradientFill(0,0,0,height,[{offset:0,color:0x0c1c1e,alpha:strength},
+    {offset:.66,color:0x102123,alpha:strength*.86},{offset:1,color:0x102123,alpha:0}]).drawRect(0,-400,450,height+400).endFill(),row);
 }
 
 /** A strip of `folio` paper of any size: the slot shows the picture at once, and a nine-slice of the same picture,
@@ -46,13 +69,19 @@ export function folioStrip(game: PlayGame, wing: WingContext, layer: Sprite, x: 
   return mount;
 }
 
+/** Ink with a thin gilt edge, as a verse is written on the scroll. */
+export function gilded(game:PlayGame, layer:Sprite, line:string, x:number, y:number, size:number) {
+  return game.text(line,{x,y,size,layer,align:'center',baseline:'middle',bold:true,fontFamily:lettering(line),
+    color:ink,stroke:2,strokeColor:0xe3b765});
+}
+
 export function poem(game: PlayGame, wing: WingContext, layer: Sprite, at: number, verseId: string,height=156): void {
   const row = data.verses.find(v => v.id === verseId) ?? data.verses[0];
   folioStrip(game, wing, layer, 225, at, 400, height);
   const line = localized(row,wing);
   if (wing.language === 'zh') {
-    words(game,layer,line,225,at,35,0xac772b,'center',true);
-    words(game,layer,line,224,at-1,35,ink,'center',true);
+    const size=Math.min(40,Math.floor(356/Math.max(1,measure(line,1,true))));
+    gilded(game,layer,line,225,at,size);
   } else {
     const middle = line.length/2;
     const spaces = Array.from(line.matchAll(/ /g),m=>m.index!);

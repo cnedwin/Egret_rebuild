@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/strands.ts",
+      "originRole": "First-party Echoes Beneath the Ice ribbons, hair and cape: shaped once with the engine's own signed-distance sweeps, laid along curves written with the models and moved by a small spring chain. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "changes/template-echoes-beneath-ice.json",
+      "originRole": "First-party bilingual changelog entry for the Echoes Beneath the Ice template. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

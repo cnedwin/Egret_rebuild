@@ -4,12 +4,13 @@ import { rows } from '../content.ts';
 import { bossOf, type Level } from '../data.ts';
 import { state } from '../state.ts';
 import { lampMotion } from '../lamp-motion.ts';
-import { W,H } from '../stage.ts';
+import { acrossScreen } from './screen-fit.ts';
 
 interface ShadowFrame {id:string;x:number;y:number;width:number;height:number}
 interface Foot {x:number;y:number;facing?:number;visible?:boolean;rotation?:number;scaleX?:number}
 
-export async function hangLamp(game:PlayGame,w:WingContext,world:Sprite,level:Level,glow:Sprite) {
+/** `view` is the window onto the stage that holds `world`: the lamp and the dusk hang behind it. */
+export async function hangLamp(game:PlayGame,w:WingContext,world:Sprite,view:Sprite,level:Level,glow:Sprite) {
   if(!level.arena) return undefined;
   const spec=bossOf(level.arena.bossId);
   const frames=new Map(rows<ShadowFrame>(w,'shadowParts').map(r=>[r.id,r]));
@@ -47,10 +48,12 @@ export async function hangLamp(game:PlayGame,w:WingContext,world:Sprite,level:Le
       entries.push({node,sample:()=>({x:first*level.tileSize,y:r*level.tileSize})});
     }
   }
-  const veil=game.sprite(g=>g.beginFill(0x382331).drawRect(0,0,W,H).endFill(),game.world);
-  game.world.setChildIndex(veil,game.world.getChildIndex(world));
+  const veil=acrossScreen(game,game.world,({graphics},x,y,width,height)=>{
+    graphics.beginFill(0x382331).drawRect(x,y,width,height).endFill();
+  });
+  game.world.setChildIndex(veil,game.world.getChildIndex(view));
   const hanger=game.sprite(undefined,game.world);
-  game.world.setChildIndex(hanger,game.world.getChildIndex(world));
+  game.world.setChildIndex(hanger,game.world.getChildIndex(view));
   hanger.x=672;hanger.y=-8;
   game.sprite(g=>g.lineStyle(2,0x593623).moveTo(0,0).lineTo(0,75),hanger);
   const pan=w.slot2d('oil-lamp',{x:0,y:111,width:76,height:102,layer:hanger,role:'lamp',fallbackDraw(){}});
@@ -65,8 +68,8 @@ export async function hangLamp(game:PlayGame,w:WingContext,world:Sprite,level:Le
     pan.rotation=game.reducedMotion?0:-light.angle*.27;
     reflection.rotation=game.reducedMotion?0:-light.angle*.7;
     veil.alpha=.035+Math.abs(light.tilt/spec.lamp.tilt)*.19;
-    glow.x=355-light.angle*6.4;
-    glow.y=160+Math.abs(light.angle)*1.3;
+    glow.x=490-light.angle*6.4;
+    glow.y=244+Math.abs(light.angle)*1.3;
     for(const {node,sample} of entries) {
       const p=sample();
       node.visible=p.visible!==false;

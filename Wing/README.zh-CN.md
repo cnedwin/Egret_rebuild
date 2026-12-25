@@ -1,13 +1,15 @@
 # 🪽 Egret Wing · 白鹭引擎 7 AI-Native 游戏创作剧场
 
 > **羽翼为形，连接为意 · 墨色为骨，青色为心**  
-> 面向个人创作者、独立工作室与商业团队的跨平台（Windows / macOS / Web）AI-Native All-in-One 游戏创作平台，深度驱动 **白鹭引擎 7（Egret Engine 7.4.0 · `egret2d` & `egret3d` World3D）**。
+> 面向个人创作者、独立工作室与商业团队的跨平台（Windows / macOS / Web）AI-Native All-in-One 游戏创作平台，深度驱动 **白鹭引擎 7（Egret Engine 7.5.0 · `egret2d` & `egret3d` World3D）**。
 
 Wing 的整个工具环境叫作**剧场**：中间的**舞台**运行游戏；右边是**副导演台**，放着副导演的建议、游戏体检、手感与配表、美术与音效和记忆；副导演台下方是**导播台**，创作者在这里说要改什么。
 
-**1.7.0 更新。** 新建游戏时，可先让 AI 写一页说明，确认后再开工。选择「先做第一版给我试」，试玩后再决定下一步。可以在美术与音效面板预览和精修 3D 模型。即使已配置服务密钥，云端 3D 模型自动生成也默认关闭。
+**1.8.0 更新。** 打开「更多 → 导入白鹭 5 项目」，把白鹭 5 的游戏带进 Wing。Wing 会运行旧游戏，把图片、声音、界面和数据表转换成白鹭 7 工程，再把 Agent 写的新版本和原作逐屏对照。用 [`createSkinUi`](../knowledge-base/Cns/docs/skin-ui.md) 拿自己的图片做菜单、列表和弹窗，直接在舞台上移动、改字、改色。这样的界面也能打进原生手机应用和 PC 包。微信和抖音小游戏可以显示好友排行，手机应用可以震动、感应方向、读取定位并连接自己的服务器。12 款模板换上新的光影和界面，铺满手机屏幕。
 
-12 款模板升级到引擎 7.4.0，与独立发行的 Migrate 1.4.1 新转换默认目标一致。原生移动导出配套 RSDK 1.2.1。Windows 完整安装包内置 EGS 0.8.2，打开「更多 → 联机服务」即可离线试玩双人抢答。
+点选、拖动和自动试玩现在都落在看到的部件上，不论它套在几层盒子里。加上 `wholeWindow: true`，二维游戏就能铺满微信和抖音小游戏的整个窗口。舞台报错时，Wing 不改动模块化游戏的入口文件，只显示报错。
+
+12 款模板使用引擎 7.5.0，Migrate 1.5.0 为新工程选用同一版本。原生移动导出配套 RSDK 1.3.0，PC 版配套桌面宿主 0.2.0 的源码。Windows 完整安装包内置 EGS 0.8.2，打开「更多 → 联机服务」即可离线试玩双人抢答。
 
 **试玩十二款模板。** 新建一份模板副本，先玩一局再动手改。《冰下还声》里看篙衣举桨，挡开后看冰上的铜色刻度，距离合适再出刀。《霞渡放鸢》里沿岸找入弯路线，松开漂移时看车轮后的绸带。《灯湾夜市》里按青瓷碟上的红记号出餐，前三单会依次点亮船、塔和桥。已有工程与存档留在原处。
 
@@ -178,7 +180,7 @@ node benchmarks/motion-games/run.mjs --wardrobe "$RESULTS/outfits" --out "$RESUL
 
 - **浏览器。** 运行旧游戏和对照都要用 Edge、Chrome 或 Chromium。没有浏览器时，Wing 仍能照源码建工程，画面以后再补拍。
 - **旧游戏的引擎。** 能运行的原作是白鹭 5.1.0 及以后的版本。工程里没有带引擎模块，或者引擎更旧时，按 Wing 的提示选一个较新的白鹭 5 引擎文件夹。白鹭 4 及更早的工程，以及没有源码的已发布游戏，不能导入。
-- **下载。** 第一次导入会从 npm 下载 Egret Migrate 1.5.0 和 TypeScript 5.9.3；Wing 自带的引擎不是 7.5.0 时，也下载引擎 7.5.0。每个都核对 SHA-512。以后的导入直接使用，离线也可以。
+- **下载。** 已安装的 Wing 首次导入需要从 npm 下载 `@egret/migrate@1.5.0` 和 TypeScript 5.9.3。配套的迁移工具尚未上架时，可使用已构建的仓库源码及其中的迁移工具。Wing 未内置引擎 7.5.0 时还会下载该引擎。每个下载包都会核对 SHA-512，缓存后可以离线使用。
 - **Agent 的轮数。** 重写用的是你自己的 Agent 和它的额度。小游戏可能要几轮，大游戏要很多轮。连着两轮没有进展会自动停下，也可以随时点「停止」。Agent 会读这个工程，包括 `design/original` 里的旧代码，并把读到的内容发给它自己的服务，和做其他游戏时一样。
 - **没有带过来的东西。** 第三方库和旧游戏背后的服务器写在 `design.md` 里，要由你决定怎么办。
 - **你的文件。** 旧工程只读不改，它的代码只在那个浏览器里运行，Wing 不上传任何东西。画面和报告放在 Wing 主目录的 `imports/` 里，把这次导入从列表里去掉时一起删除；新工程会留着。
@@ -282,6 +284,18 @@ Wing 在卡片接近可视区时才加载图片和动画预览。滚远后会卸
 ```
 
 新表需要游戏读取才会生效。用上面的敌人表，用行里的 `hp` 初始化生命，把 50 改成 45，重开后检查斥候生命为 45、守卫仍为 100，再在导出版本里复验。可以请编程智能体把这条检查加入工程的规则测试。修改录音说明不会改变音频文件。
+
+### 编写和调整 2D 着色器
+
+受击闪白、流光、溶解、水波、护盾、扭曲、描边这类效果写成 2D 着色器，一个效果一个文件：`src/shaders/<名>.ts`，里面写一个 `export const <名> = createShader2D({ ... })`，从 `@egret/engine/shader2d` 导入。语言见[自定义 2D 着色器](../knowledge-base/Cns/docs/custom-shaders-2d.md)，随 Wing 附带的十三个现成效果见 [2D 着色器效果](../knowledge-base/Cns/docs/shader-effects-2d.md)。
+
+- **直接说要什么。** 在要求里写出效果，例如“敌人受击时闪白”。Agent 从最接近的现成效果改起。做完后 Wing 检查每个着色器，有错就带着文件、行、列交给 Agent 修。
+- **自己挑或自己写。** 简洁和专业模式的“效果”页签，以及复古模式的“材质与着色器”，列出这个游戏的着色器和现成效果。加一个，再在舞台上点选对象，或把卡片拖到对象上。简洁模式只有滑块，没有代码；另外两种模式还有编辑器、报错列表和各平台的结果。报错只有点了按钮才会交给 AI。没有名字的对象按出场次序来认，游戏改动后可能要重新用一次。锁定在 7.5.0 以前引擎的游戏照常运行，页签会提示先换新引擎。
+- **改了马上看到。** 舞台在游戏运行时换上新的着色器函数。源码有错时保留原来的画面，并指出是哪一行。增加或改名参数、贴图，或者改 `reach`、`grid`，舞台会重新开始。电脑画得慢时，比如没有显卡，面板等结果的那几秒里预览会先停画，好让结果早点出来。之后它自己接着跑，点一下游戏也会马上继续。
+- **调参数不改源码。** 在 Wing 里调的值保存在源码旁边的 `src/shaders/params.json`，源码不会被改写。预览和所有导出都使用这些值。游戏运行时自己设置的值优先。
+- **成品游戏。** 导出时就把着色器转换好写进游戏：网页带 GLSL 和 WGSL，微信、抖音、安卓、鸿蒙带 GLSL，电脑带 WGSL，苹果带 Metal。成品里没有转换器，也不用等转换。选项要到运行时才知道的着色器，以及用到 `CustomFilter`、`compileShader2D`、`replaceSource` 的游戏，会保留转换器，gzip 后约 27 KB。引擎拒绝的声明会拦下导出，并指出文件、行、列。着色器函数里的错误不会拦下导出：对象按没有着色器的样子画。所以导出前先看一眼报错列表。
+- **小游戏。** 自定义着色器需要 WebGL 2，引擎本身也需要。手机没有 WebGL 2 时，游戏会用微信或抖音的弹窗告诉玩家。显卡驱动只拒绝某个着色器时，对象按没有着色器的样子画，游戏照常进行。
+- **给别的 AI 工具。** `egret-wing mcp` 的 `wing_check_shader` 返回游戏着色器或草稿的诊断；`wing_preview_shader` 在固定时刻画出一个着色器，返回图片和数值，`sweep` 让一个参数从最小走到最大。
 
 ### 2. 📦 多文件模块化 TypeScript 与局部手术级补丁（P0-2）
 - **标准四目录工程架构**：新克隆或升级的项目自动按职责拆分为 `src/scenes/stage.scene.ts`、`src/entities/actors.ts`、`src/ui/hud.ts`、`src/systems/gameplay.ts` 及 `src/main.ts`，并附带完整的 `tsconfig.json` 与 `types/egret7-wing.d.ts` 类型声明（Cursor / VS Code 打开即享完整类型提示）。
@@ -424,7 +438,7 @@ Windows 上的抖音开发者工具 4.5.7 已编译两个工程。官方模拟�
 ### 6. 🖥️ 免环境独立桌面客户端、崩溃守护与 OTA 热更新（P2）
 - **Windows 安装包。** `npm run build:desktop` 使用 Rust 1.100.0 编译移动构建助手。x64 安装包内置该助手和 Node.js，可运行 Wing 并打包 H5。RSDK 原生构建还需安装 Rust 及目标平台的标准库。仓库也提供 Tauri 和 Electron 桌面构建配置。
 - **系统托盘 + 全局快捷键 + `<0.6s` 崩溃自动守护**：支持 `Alt+Space` 灵感胶囊快捕、`Alt+P` 暂停直编、`Ctrl+S` 热保存模块、`Alt+Shift+W` 桌面端全局唤醒；内置 Watchdog 在后台子进程异常退出后自动拉起恢复。
-- **桌面更新。** 从 1.0.3 升级时，请先按下文使用安装包或 npm 安装 1.7.0。从 1.0.4 起，Wing 通过受信任的 npm 源获取完整的 `@egret/wing` 包并校验 SHA-512，也支持带有受信任 Ed25519 签名清单的增量 ZIP。更新会写入独立目录，重启后生效，可回滚到上一版。已有个人工程保留在原工作区。桌面热更新会保留原有的命令行工具和 Windows 构建助手。要使用 1.7.0 的 Git 和移动端命令，请通过 npm 或 Windows 完整安装包安装 1.7.0。若更新要求更换 Node.js 主版本，请使用完整安装包。
+- **桌面更新。** 从 1.0.3 升级时，请先按下文使用安装包或 npm 安装已发布的版本。从 1.0.4 起，Wing 通过受信任的 npm 源获取完整的 `@egret/wing` 包并校验 SHA-512，也支持带有受信任 Ed25519 签名清单的增量 ZIP。更新会写入独立目录，重启后生效，可回滚到上一版。已有个人工程保留在原工作区。桌面热更新会保留原有的命令行工具和 Windows 构建助手。要使用 1.8.0 的 Git 和移动端命令，请通过 npm 或 Windows 完整安装包安装 1.8.0。若更新要求更换 Node.js 主版本，请使用完整安装包。
 
 ### 7. 🧠 实时因果舞台 · 四层活体记忆 · 13 大 BYOK 模型与本地 CLI
 - **因果舞台**支持暂停点选对象局部精修、时间线快照、手感滑块同步和双版对照。
@@ -435,9 +449,11 @@ Windows 上的抖音开发者工具 4.5.7 已编译两个工程。官方模拟�
 
 ## 快速启动
 
-Wing 1.7.0 为 12 款离线模板内置白鹭引擎 7.4.0 和配套类型声明。已指定引擎版本的项目继续使用所选版本。原生移动导出需要与项目引擎版本完全匹配的目标平台 RSDK 工具包。使用内置引擎时，请确认 `kit.json` 中的 `engineVersion` 为 `7.4.0`，并将 `EGRET_RSDK_ROOT` 设为解压后的根目录绝对路径。
+**选择已发布的版本。** 本文介绍 Wing 1.8.0 的源码。使用下方下载和安装命令前，请在[发行列表](https://github.com/cnedwin/Egret_rebuild/releases)确认已有 `wing-v1.8.0`，并核对所选渠道是否已提供该版本。尚未发布时，可安装 [Wing 1.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.7.0)，配套引擎 7.4.0 和 RSDK 1.2.1，或构建本仓库源码体验新功能。
 
-使用 Node.js 26.7.0，可在本地目录运行 `npm install --ignore-scripts @egret/wing@1.7.0` 从 npm 安装。使用 GitHub Packages 的用户，在已配置 `@cnedwin:registry=https://npm.pkg.github.com` 并具有包读取权限的环境中运行 `npm install --ignore-scripts @cnedwin/egret-wing@1.7.0`。任选其一安装后，运行 `npx --no-install egret-wing` 启动。
+Wing 1.8.0 为 12 款离线模板内置白鹭引擎 7.5.0 和配套类型声明。已指定引擎版本的项目继续使用所选版本。原生移动导出需要与项目引擎版本完全匹配的目标平台 RSDK 工具包。使用内置引擎时，请确认 `kit.json` 中的 `engineVersion` 为 `7.5.0`，并将 `EGRET_RSDK_ROOT` 设为解压后的根目录绝对路径。
+
+使用 Node.js 26.7.0，可在本地目录运行 `npm install --ignore-scripts @egret/wing@1.8.0` 从 npm 安装。使用 GitHub Packages 的用户，在已配置 `@cnedwin:registry=https://npm.pkg.github.com` 并具有包读取权限的环境中运行 `npm install --ignore-scripts @cnedwin/egret-wing@1.8.0`。任选其一安装后，运行 `npx --no-install egret-wing` 启动。
 
 **编辑时的 3D 预览。** 默认 3D 主舞台在暂停或被对话框遮挡时保留画面，记录灵感时继续采集操作。截图、回放和试玩使用游戏原有画质。指向编辑器控件、编辑或写入模板时，绘制缓慢的视图也可以短暂让出资源，正在进行的游戏输入优先。自定义水面反射等离屏绘制可在 `game.app.view?.paused` 为真时跳过额外绘制，继续运行游戏逻辑。已有工程保留自己的代码。显式帧回调、历史对照、草稿和导出的游戏沿用原来的绘制策略。
 
@@ -445,7 +461,7 @@ Wing 1.7.0 为 12 款离线模板内置白鹭引擎 7.4.0 和配套类型声明�
 
 使用此功能需要在电脑上安装 Git 并设置提交姓名和邮箱。请只在可信仓库中使用，Git 会执行仓库钩子并沿用本机签名配置。若同一文件中只有部分修改已暂存，请先在 Git 中处理。也可运行 `npx --no-install egret-wing git save --project ./my-game` 保存版本，或运行 `npx --no-install egret-wing git history --project ./my-game` 查看历史。把示例路径换成个人游戏目录。命令行读取磁盘文件，请先保存编辑器草稿。
 
-Windows x64 用户可从发行页下载 `EgretWing-Setup-1.7.0-x64.exe` 和 `SHA256SUMS.txt`。安装包尚未签名，运行前请核对 SHA-256。macOS 用户可下载该标签对应的源码，按下文启动。[Wing 1.7.0 下载](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.7.0) · [Wing 1.6.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.6.0) · [Wing 1.5.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.5.1)
+Windows x64 用户可从发行页下载 `EgretWing-Setup-1.8.0-x64.exe` 和 `SHA256SUMS.txt`。安装包尚未签名，运行前请核对 SHA-256。macOS 用户可下载该标签对应的源码，按下文启动。[Wing 发行列表](https://github.com/cnedwin/Egret_rebuild/releases?q=wing-v) · [Wing 1.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.7.0) · [Wing 1.6.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.6.0)
 
 在引擎仓库中进入 Wing 目录。编辑服务和 MCP 在本机运行，游戏试玩使用独立来源。打开手机二维码面板，可在同一局域网分享所选游戏的只读试玩。剧场构建、单文件 HTML、游戏源码 ZIP 和小游戏 ZIP 都携带引擎发行许可及声明。
 
@@ -470,7 +486,7 @@ npm test
 
 # 4. 打包免 Node 环境 Windows 独立单文件安装程序 (.exe)
 npm run build:desktop
-# 输出产物: release/EgretWing-Setup-1.7.0-x64.exe 与 release/EgretWing-win-x64/EgretWing.exe
+# 输出产物: release/EgretWing-Setup-1.8.0-x64.exe 与 release/EgretWing-win-x64/EgretWing.exe
 ```
 
 Wing 使用与引擎相同的工具链：Node.js 26.7.0，类型检查用 TypeScript 7.0.2。TypeScript 7 不再提供逐个文件的转译接口，所以服务端用 sucrase 3.35.1 去掉游戏模块里的类型，保留原有的注释和排版；再用与引擎相同版本的 acorn 8.19.0 读取剩下的 JavaScript，检查语法并识别 import。`npm run build:desktop` 只接受这个版本的 Node，因为安装包会把执行构建的 Node 作为运行时一起打包。
@@ -495,7 +511,7 @@ Windows 完整安装包包含本机对局程序。从旧版热更新或通过 np
 
 1. 在「新建」里描述一款联机游戏，或打开「更多设置」勾选「联机游戏 · EGS」。如果只想在同一台设备上轮流玩，可以取消勾选。直接创建和分步创作都会记住选择，并在创作时准备本机服务。单机项目不会触发安装。
 2. 打开「更多 → 联机服务」。Wing 先检查本机 8787 端口，也可以用 `EGS_LOCAL_PORT` 指定端口。只有 `/healthz` 和 `/v1/socket` 的 WebSocket 握手都通过，才提示连通。外部进程由原程序管理。健康检查中的 1 是协议版本，不能据此推断程序版本或玩家是否已入座。点击「检查更新」可以比对已识别的程序版本与 npm 正式版。请在对局结束后确认更新。
-3. Wing 1.7.0 的 Windows 完整安装包内置 EGS 0.8.2。应用内更新会保留原有运行环境，仍可使用 Wing 1.6.0 随附的 EGS 0.8.0 或 Wing 1.5.x 随附的 EGS 0.6.0、0.7.0。如需升级 Wing 管理的服务，请在对局结束后点击「检查更新」并确认更新。
+3. Wing 1.8.0 的 Windows 完整安装包内置 EGS 0.8.2。应用内更新会保留原有运行环境，仍可使用 Wing 1.6.0 随附的 EGS 0.8.0 或 Wing 1.5.x 随附的 EGS 0.6.0、0.7.0。如需升级 Wing 管理的服务，请在对局结束后点击「检查更新」并确认更新。
 
    找不到可用程序时，Wing 会从 npm 下载 `@egret/egs` CLI。支持 0.6.x、0.7.x 和 0.8.x 正式版。如果 npm 最新正式版超出这三个系列，Wing 会选用 0.8.2。Wing 按 npm 记录核对归档的 SHA-512，对 0.6.0、0.7.0、0.8.0、0.8.1 和 0.8.2 还会核对预先固定的校验值。若本机已有同一提交的 CLI 编译缓存，Wing 会直接复用。从源码构建需要 Rust 1.100.0、Cargo、系统链接器和锁定依赖的访问权限。
 
