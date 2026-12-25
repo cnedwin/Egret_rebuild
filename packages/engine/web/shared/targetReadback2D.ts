@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { TargetSurface2D } from '#egret-textured-frame-state';
+import type { GLNativeOwner, GLNativeSession } from '../webgl2/webgl2Native.js';
 import { EgretError } from '@egret/runtime';
-import { glFailure, type GLNativeOwner, type GLNativeSession } from '../webgl2/webgl2Native.js';
+import { glFailure } from '../webgl2/webgl2Native.js';
 import { AwakeWait } from './awakeWait.js';
+
+/** Only the state of the pinned surface is needed after loading the reader. */
+export interface ReadbackSurface2D {
+  readonly state: 'empty' | 'ready' | 'stale' | 'disposed';
+}
 
 // Fixed WebGL2 tokens outside the host's draw-time set.
 const READ_FRAMEBUFFER_BINDING = 0x8caa;
@@ -10,7 +15,7 @@ const PIXEL_PACK_BUFFER_BINDING = 0x88ed;
 
 /** Issue the copy immediately. No target, buffer binding or pack state is left installed across a task. */
 export async function readTargetGL(
-  surface: TargetSurface2D,
+  surface: ReadbackSurface2D,
   native: GLNativeSession,
   texture: WebGLTexture,
   width: number,
@@ -98,7 +103,7 @@ export async function readTargetGL(
 
 /** Copy the submitted version to a request-local MAP_READ buffer and strip WebGPU's row padding. */
 export async function readTargetGPU(
-  surface: TargetSurface2D,
+  surface: ReadbackSurface2D,
   owner: { readonly device: GPUDevice; readonly invalidated: boolean },
   texture: GPUTexture,
   width: number,

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { TargetSurface2D } from '#egret-textured-frame-state';
-import { EgretError } from '@egret/runtime';
 import type { SharedWebGL2ArenaPlan } from '../webgl2/sharedWebGL2Arena.js';
 import type { GLNativeSession } from '../webgl2/webgl2Native.js';
-import type { readTargetGL, readTargetGPU } from './targetReadback2D.js';
+import type { readTargetGL, readTargetGPU, ReadbackSurface2D } from './targetReadback2D.js';
 import type { SharedRenderFrame2D } from '@egret/contracts';
 import type { SharedPreparationRetention2D } from '../../rendering/sharedPreparationRetention2D.js';
 import type { PreparedSharedBatchPlan2D } from '../../rendering/preparedSharedBatches2D.js';
 import type { SharedSubmissionStorage2D } from './sharedSubmissionStorage2D.js';
 import type { SharedWebGL2Configuration } from '../webgl2/sharedWebGL2Options.js';
+
+import { EgretError } from '@egret/runtime';
 
 interface Layout {
   storage: SharedSubmissionStorage2D;
@@ -26,12 +26,12 @@ export const targetReaders: {
     reserve: (role: 'vertex' | 'uniform', bytes: number) => number
   ) => SharedWebGL2ArenaPlan;
   sampler?: (native: GLNativeSession, vertex: string) => () => WebGLProgram;
-  read?: <T extends ReadableRevision>(
-    surface: TargetSurface2D,
+  read?: <T extends ReadableRevision, Surface extends ReadbackSurface2D>(
+    surface: Surface,
     width: number,
     height: number,
     layers: {
-      readonly slots: { get(surface: TargetSurface2D): { readonly ready: T | undefined } | undefined };
+      readonly slots: { get(surface: Surface): { readonly ready: T | undefined } | undefined };
       unpin(revision: T): void;
     },
     busy: boolean,
