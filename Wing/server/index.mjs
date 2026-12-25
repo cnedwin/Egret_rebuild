@@ -1647,7 +1647,12 @@ export async function createWingServer(options = {}) {
           if (guarded) broadcast('project-created', { projectId: target.id });
           else broadcast('project-forked', { sourceId: source.id, forked: target.forkedProject, follow: false });
         }
-        broadcast('project-updated', { projectId: target.id, reason: 'file-edited', filePath: body.filePath });
+        broadcast('project-updated', {
+          projectId: target.id,
+          reason: 'file-edited',
+          filePath: body.filePath,
+          operationId: workspaceRequest().operation
+        });
         sendJson(res, 200, result);
         return;
       }
