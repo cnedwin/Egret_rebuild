@@ -1205,7 +1205,16 @@ test('the panel tells which way a model was made, and opens one made from code a
   await modal.getByRole('button', { name: '生成预览' }).click();
   await ready.waitFor();
   assert.match(await route.innerText(), /^写出的代码没能做成模型，这一稿改用部件参数拼装/);
-  await modal.getByRole('button', { name: '重新生成' }).click();
+  // The code worker alone can take 135 seconds. Check the generation result before waiting for its label.
+  const [response] = await Promise.all([
+    page.waitForResponse(r => r.url().endsWith('/model-design') && r.request().postDataJSON()?.action === 'preview', {
+      timeout: 180_000
+    }),
+    modal.getByRole('button', { name: '重新生成' }).click()
+  ]);
+  const preview = await response.json();
+  assert.equal(response.status(), 200, preview.error);
+  assert.equal(preview.route, 'code', preview.instead);
   await route.getByText('这一稿由代码建成').waitFor();
   await modal.getByText(/1 件 · 1,024 个三角形/).waitFor();
   assert.equal(await modal.getByText(/件曲面/).count(), 0);

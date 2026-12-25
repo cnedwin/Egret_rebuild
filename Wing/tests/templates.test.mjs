@@ -449,7 +449,8 @@ test('Lantern Bay merges adjacent tiles when their hidden names extend beyond th
           return state.scene === 'market' && state.highestMergedTier === 3;
         },
         null,
-        { timeout: 5000 }
+        // Software rendering may take seconds per frame. Poll the game state independently of the next draw.
+        { polling: 100, timeout: 30_000 }
       );
     } catch (cause) {
       const state = await page.evaluate(() => window.__wingController.runtime.latestState);

@@ -250,7 +250,10 @@ test('a preview that draws slowly rests while the panel waits, and the editor op
   await id('mode-pro').click();
   await id('dock-tab-shader').click();
   await page.locator('[data-effect=dissolve]').waitFor();
-  const stage = page.frames().find(frame => frame.url().includes('stage.html'));
+  // The library can appear before the iframe has even navigated to stage.html.
+  await stageReady(page);
+  const stage = await (await id('main-stage-iframe').elementHandle()).contentFrame();
+  assert.ok(stage, 'the live stage is attached');
   await stage.waitForFunction(() => window.__wingController?.runtime.frameCount > 1);
   const loop = () => stage.evaluate(() => window.__wingController.runtime.rawGame.browser.loop.state);
   // Each frame takes as long as on a computer that draws without a graphics card.
