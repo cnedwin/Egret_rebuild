@@ -2,9 +2,10 @@
 id: choose-entry
 title: Choose the smallest entry that does the job
 applies: [play, play3d, engine, world3d, web]
-triggers: [play, play3d, createBrowserGame, createWorld3DApp, createWorld3DView, startWorld3DLoop, pickWorld3DBackend, "which import", "which entry", "entry point", "import map", "webgl2 or webgpu", "start a game", "backend choice", "用哪个入口", "导入哪个", "从哪里开始", "选择后端"]
+triggers: [play, play3d, createBrowserGame, createWorld3DApp, createWorld3DView, startWorld3DLoop, pickWorld3DBackend, "which import", "which entry", "entry point", "import map", "webgl2 or webgpu", "start a game", "backend choice", "用哪个入口", "导入哪个", "从哪里开始", "选择后端", "Device limit", WEBGPU_START_FAILED, "backend fallback", "WebGPU 启动失败"]
 local: []
 evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/browser-game.md, line: 164, commit: db5d55444cef21430ea5f19e47cc8da46a9bc242, pin: db5d55444cef21430ea5f19e47cc8da46a9bc242 }
   - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/entry-points.md, line: 66, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
   - { repo: cnedwin/PortedGamesEgret, path: FPS/src/main.mjs, line: 37, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
   - { repo: cnedwin/PortedGamesEgret, path: jelly-pandas/src/main.mjs, line: 495, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
@@ -29,6 +30,7 @@ Rules:
 - Keep rules in DOM-free entries. Use browser adapters for page input and drawing (see `sim-view-split`).
 - The root entry loads no Host. A page imports exactly one backend entry, or picks one at run time.
 - Pick the backend once, before anything is made. The large games read `?backend=webgpu` and import the matching entry; `createWorld3DApp` and `pickWorld3DBackend` do the same and fall back to WebGL2 when there is no adapter.
+- For 2D `play` and `createBrowserGame`, leave the backend on `auto`. In builds with the device-limit fix, a missing, unreadable or insufficient limit on the probe device selects WebGL2 before the canvas is bound. Check the BACKEND_FALLBACK warning and its cause. On an older build reporting `WEBGPU_START_FAILED` with `Device limit`, start with `backend: 'webgl2'` on a fresh canvas. Explicit WebGPU requests and failures after context binding do not switch backends.
 - Test the chosen backend on the target device. A direct dynamic import below selects a module and does no adapter detection or fallback.
 - Register disposable resources with their owner, for example `scope.use(renderer)`. Follow the lifetime contract of each factory.
 
