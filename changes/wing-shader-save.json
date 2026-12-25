@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "en": {
+    "title": "Keep the game running when saving a shader in Wing",
+    "body": "Saving during a check or compilation could restart the preview and lose the current game state. Wing now matches the saved source to its own stage reply. A mistake leaves the last working picture on screen. A change to a bound parameter name still restarts the stage once. Delayed save notifications stay with the edit that produced them, even when two windows share a project."
+  },
+  "zh": {
+    "title": "在 Wing 中保存着色器时保持游戏运行",
+    "body": "过去，在检查或编译期间保存着色器，预览可能会重新开始，丢失当前游戏进度。现在 Wing 会核对已保存的源码和对应的舞台回复。代码有错时保留上一次正常显示的画面。给已绑定的参数改名时，舞台仍会重启一次。两个窗口同时编辑同一个项目时，延迟到达的保存通知也会对应到各自的操作。"
+  }
+}

@@ -220,17 +220,7 @@ test('an effect goes from the library to an object of the stage, through a mista
     }
   });
 
-  await id('shader-pick').click();
-  const stage = await id('main-stage-iframe').boundingBox();
-  await until('an object', async () => {
-    await page.mouse.click(stage.x + stage.width / 2, stage.y + stage.height * 0.87);
-    await page.waitForTimeout(300);
-    return !(await id('shader-put-on').isDisabled());
-  });
-  await id('shader-put-on').click();
-  await id('shader-take-off').waitFor();
-  const wearers = () => Object.values(JSON.parse(read('layout.json')).overrides).filter(one => one?.shader);
-  await until('the layout', () => wearers().length === 1);
+  await putOn(all);
   await id('shader-change').waitFor();
   assert.ok(Number(await page.locator('[data-stat=batches] dd').textContent()) > 0);
   assert.equal(stages(), loaded, 'the game was never started anew');
@@ -385,6 +375,156 @@ test('the stage always ends with the text that was kept, and a mistake that was 
   assert.match(told, /有 1 个着色器写错了/);
   assert.match(told, /src\/shaders\/dissolve\.ts 第 \d+ 行/);
   await page.getByLabel('关闭发布与测试').click();
+  assert.deepEqual([asked, errors], [[], []]);
+});
+
+// Keep a real answer in flight until the editor has finished saving. No machine-speed assumptions.
+async function holdCheck(page, endpoint, source) {
+  const release = Promise.withResolvers();
+  await page.route(endpoint, async route => {
+    if (route.request().postDataJSON().source !== source) return route.continue();
+    const response = await route.fetch();
+    await release.promise;
+    await route.fulfill({ response });
+  });
+  return release.resolve;
+}
+
+async function saveSource({ page, id, until, read }, source) {
+  const editor = id('shader-editor');
+  await Promise.all([
+    page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/files') && r.ok()),
+    editor.press('ControlOrMeta+s')
+  ]);
+  await until('the save and its refresh', () => editor.isEditable());
+  assert.equal(read('src/shaders/dissolve.ts'), source);
+}
+
+test('saving while the stage compiles keeps the same running game', { skip, timeout: 120_000 }, async t => {
+  const all = await open(t, { prepare: singleObject });
+  const { page, id, given, stages, errors, asked } = all;
+  await withEffect(all, 'dissolve');
+  const editor = id('shader-editor');
+  const frame = id('main-stage-iframe');
+  const src = await frame.getAttribute('src');
+  const loaded = stages();
+  const last = await given();
+  const next = (await editor.inputValue()).replace('0.25', '0.45');
+  const release = await holdCheck(page, '**/games-live/*/shader-check', next);
+  try {
+    await editor.fill(next);
+    await page.locator('[data-testid=shader-live][data-state=compiling]').waitFor();
+    assert.equal(await last(), next);
+    await saveSource(all, next);
+    assert.equal(await frame.getAttribute('src'), src, 'a pending compile cannot request a restart');
+  } finally {
+    release();
+  }
+  await page.locator('[data-testid=shader-live][data-state=ready]').waitFor();
+  assert.equal(stages(), loaded);
+  assert.equal(await last(), next);
+  assert.deepEqual([asked, errors], [[], []]);
+});
+
+test('saving before the first check keeps mistakes off the stage and previews the repair', {
+  skip,
+  timeout: 120_000
+}, async t => {
+  const all = await open(t, { prepare: singleObject });
+  const { page, id, stages, given, until, errors, asked } = all;
+  await withEffect(all, 'dissolve');
+  const editor = id('shader-editor');
+  const frame = id('main-stage-iframe');
+  const src = await frame.getAttribute('src');
+  const loaded = stages();
+  const last = await given();
+  const text = await editor.inputValue();
+  const wrong = text.replace("type: 'float'", "type: 'flaot'");
+  const fixed = text.replace('0.25', '0.45');
+  for (const source of [wrong, fixed]) {
+    const release = await holdCheck(page, '**/api/projects/*/shaders/check', source);
+    try {
+      await editor.fill(source);
+      await saveSource(all, source);
+      assert.equal(await frame.getAttribute('src'), src, 'saving unchecked text cannot restart the stage');
+    } finally {
+      release();
+    }
+    if (source === wrong) {
+      await page.locator('[data-testid=shader-check][data-state=failed]').waitFor();
+      assert.equal(await last(), undefined);
+    }
+  }
+  await until('the first valid source', async () => (await last()) === fixed);
+  await page.locator('[data-testid=shader-live][data-state=ready]').waitFor();
+  assert.equal(stages(), loaded);
+  assert.deepEqual([asked, errors], [[], []]);
+});
+
+async function putOn({ page, id, until, read }) {
+  await id('shader-pick').click();
+  const stage = await id('main-stage-iframe').boundingBox();
+  await until('an object', async () => {
+    await page.mouse.click(stage.x + stage.width / 2, stage.y + stage.height * 0.87);
+    await page.waitForTimeout(300);
+    return !(await id('shader-put-on').isDisabled());
+  });
+  await id('shader-put-on').click();
+  await id('shader-take-off').waitFor();
+  const wearers = () => Object.values(JSON.parse(read('layout.json')).overrides).filter(one => one?.shader);
+  await until('the layout', () => wearers().length === 1);
+}
+
+test('a saved change to a bound uniform restarts the stage once, whichever reply arrives first', {
+  skip,
+  timeout: 120_000
+}, async t => {
+  const all = await open(t, { prepare: singleObject });
+  const { page, id, stages, until, errors, asked } = all;
+  await withEffect(all, 'dissolve');
+  await stageReady(page, true);
+  await putOn(all);
+  const editor = id('shader-editor');
+  const frame = id('main-stage-iframe');
+  const initial = await editor.inputValue();
+  const renamed = initial.replaceAll(/\bgrain\b/g, 'grainSize');
+  assert.notEqual(initial, renamed);
+
+  for (const source of [renamed, initial]) {
+    const loaded = stages();
+    const src = await frame.getAttribute('src');
+    if (source === renamed) {
+      await editor.fill(source);
+      await page.locator('[data-testid=shader-live] button').waitFor();
+      assert.equal(await frame.getAttribute('src'), src, 'an unsaved change cannot restart the stage');
+      // Refreshing the sidebar is independent of both the file commit and the stage reply.
+      const list = '**/api/projects/*/shaders';
+      await page.route(list, route => route.fulfill({ status: 503, json: { error: 'offline' } }));
+      try {
+        await Promise.all([
+          page.waitForResponse(r => r.url().endsWith('/shaders') && r.status() === 503),
+          saveSource(all, source)
+        ]);
+      } finally {
+        await page.unroute(list);
+      }
+    } else {
+      const release = await holdCheck(page, '**/games-live/*/shader-check', source);
+      try {
+        await editor.fill(source);
+        await page.locator('[data-testid=shader-live][data-state=compiling]').waitFor();
+        await saveSource(all, source);
+        assert.equal(await frame.getAttribute('src'), src, 'wait for the stage to confirm the shape change');
+      } finally {
+        release();
+      }
+    }
+    await until('a new stage', () => stages() > loaded);
+    await stageReady(page, true);
+    const revision = url => Number(new URL(url).searchParams.get('t'));
+    assert.equal(revision(await frame.getAttribute('src')), revision(src) + 1);
+    assert.equal(stages(), loaded + 1);
+  }
   assert.deepEqual([asked, errors], [[], []]);
 });
 
