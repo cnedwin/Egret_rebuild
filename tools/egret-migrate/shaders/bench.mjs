@@ -65,7 +65,7 @@ async function drawOld(browser, { root, scripts, plan }) {
 }
 
 /** The new game's side, drawn by the engine that its pages hold and by the file of its project. */
-async function drawNew(browser, { engine, project, plan, webgl2 }) {
+async function drawNew(browser, { engine, project, plan }) {
   const names = Object.fromEntries(
       ['@egret/2d', '@egret/engine', '@egret/wing/runtime'].map(name => [name, '/engine.mjs'])
     ),
@@ -87,14 +87,16 @@ async function drawNew(browser, { engine, project, plan, webgl2 }) {
     one =>
       one.type() === 'error' && !/Failed to load resource/.test(one.text()) && errors.push(one.text().slice(0, 400))
   );
+  let backend;
   try {
-    if (webgl2)
+    if (plan.next.backend === 'webgl2')
       await page.evaluate(() =>
         Object.defineProperty(Navigator.prototype, 'gpu', { configurable: true, get: () => undefined })
       );
     const renderer = await page.evaluate(cardName),
-      { trouble, backend } = await page.evaluate(openNewShader, plan.next);
-    if (trouble) return { renderer, trouble };
+      opened = await page.evaluate(openNewShader, plan.next);
+    backend = opened.backend;
+    if (opened.trouble) return { renderer, backend, trouble: opened.trouble };
     const shoot = async uniforms => {
       await page.evaluate(showNewShader, uniforms);
       return page.screenshot({ clip: { x: 0, y: 0, ...plan.size } });
@@ -104,7 +106,7 @@ async function drawNew(browser, { engine, project, plan, webgl2 }) {
     for (const uniforms of plan.next.moments) frames.push(await shoot(uniforms));
     return { renderer, backend, plain, frames, ...(errors.length && { errors: [...new Set(errors)].slice(0, 8) }) };
   } catch (error) {
-    return { renderer: await page.evaluate(cardName).catch(() => ''), trouble: errors[0] ?? firstLine(error) };
+    return { backend, renderer: await page.evaluate(cardName).catch(() => ''), trouble: errors[0] ?? firstLine(error) };
   } finally {
     await page.close().catch(() => {});
   }
@@ -121,7 +123,7 @@ export function judgeDrawn({ old, next, moments, still }) {
 
 /**
  * Compares all shaders that the study saw. `seen` holds what the new game wore while it was played, one list of looks
- * for each, and `wasWorn` the sources that the original drew with in the same steps. `draw` may stand in for the browser: `(side, plan) => { plain, frames, renderer }`.
+ * for each, and `wasWorn` the sources that the original drew with in the same steps. `draw` may stand in for the browser: `(side, plan) => { plain, frames, renderer, backend }`.
  */
 export async function compareShaders({
   study,
@@ -131,7 +133,7 @@ export async function compareShaders({
   out,
   seen = [],
   wasWorn = [],
-  webgl2,
+  backend,
   browser,
   tell,
   draw
@@ -149,10 +151,11 @@ export async function compareShaders({
   for (const shader of shaders) {
     const { name, run, picture, still, vertex, fragment } = shader,
       made = own.get(name),
+      ways = ['direct', 'offscreen'].filter(way => run?.ways?.[way] > 0),
       base = { name, at: shader.places.map(one => `${one.file}:${one.line}`), ...(made?.file && { file: made.file }) };
     const without = (code, en, zh) =>
       results.push({ ...base, status: 'not compared', renderer: {}, reasons: [{ code, en, zh }] });
-    if (!run || !picture) {
+    if (!ways.length || !picture) {
       without(
         'SHADER_NOT_SEEN',
         'The study never saw this shader draw, so nothing tells what it looked like. Write steps that come to it and study the original again.',
@@ -162,62 +165,77 @@ export async function compareShaders({
     }
     const png = fs.readFileSync(path.join(study, picture)),
       { width: wide, height: high } = decodePng(png),
-      padding = Math.ceil(run.padding || 0),
-      size = { width: wide + 2 * padding, height: high + 2 * padding },
+      image = `data:image/png;base64,${png.toString('base64')}`,
       { moments } = run,
-      way = run.ways.direct ? 'direct' : 'offscreen',
-      shared = { ...size, padding, way, ground: GROUND, picture: `data:image/png;base64,${png.toString('base64')}` };
-    const plan = {
-      ...{ name, size },
-      old: {
-        ...{ ...shared, vertex, fragment },
-        moments: moments.map(one => one.uniforms)
-      },
-      next: {
-        ...{ ...shared, engine: '/engine.mjs', module: `/project/${made?.file}`, create: made?.create },
-        moments: moments.map(one => one.uniforms)
-      }
-    };
-    tell?.(`Comparing the shader ${name}`);
-    let old, next;
-    try {
-      old = draw
-        ? await draw('old', plan)
-        : scripts.length > 1
-          ? await drawOld(browser, { root, scripts, plan })
-          : { trouble: 'the pages of the original hold no scripts of Egret 5 by themselves' };
-    } catch (error) {
-      old = { trouble: firstLine(error) };
-    }
-    const exists = made?.file && isFile(path.join(project, made.file));
-    if (!exists)
-      next = {
-        trouble: made?.file ? `there is no ${made.file} in the project` : 'design/shaders.json names no file for it'
-      };
-    else if (draw) next = await draw('new', plan);
-    else if (!engine) next = { trouble: 'the pages of the new game hold no egret2d.mjs' };
-    else next = await drawNew(browser, { engine, project, plan, webgl2 });
-    const judged = judgeDrawn({ old, next, moments, still }),
-      pictures = {};
-    for (const [side, { plain, frames = [] }] of Object.entries({ old, new: next }))
-      if (plain) {
-        fs.mkdirSync(path.join(out, 'shaders'), { recursive: true });
-        pictures[side] = [plain, ...frames].map((bytes, i) => {
-          const to = `shaders/${name}-${side}-${i ? i : 'plain'}.png`;
-          fs.writeFileSync(path.join(out, to), bytes);
-          return to;
-        });
-      }
-    const names = Object.keys(run.begins),
+      names = Object.keys(run.begins),
       use = judgeUse({
         worn: seen.filter(one => names.every(key => one.names.includes(key))).map(one => one.looks),
         ...{ still, wasWorn: wasWorn.includes(fragment) }
       });
-    results.push({
-      ...{ ...base, ...withUse(judged, use), pictures },
-      ...(next.backend && { backend: next.backend }),
-      ...(next.errors && { errors: next.errors })
-    });
+    const exists = made?.file && isFile(path.join(project, made.file));
+    for (const way of ways) {
+      // Study keeps the largest padding of all uses of a source. Any padding forces an offscreen draw.
+      const padding = way === 'direct' ? 0 : Math.ceil(run.padding || 0),
+        size = { width: wide + 2 * padding, height: high + 2 * padding },
+        shared = { ...size, padding, way, ground: GROUND, picture: image },
+        stem = ways.length === 1 ? name : `${name}.${way}`;
+      const plan = {
+        ...{ name, size },
+        old: {
+          ...{ ...shared, vertex, fragment },
+          moments: moments.map(one => one.uniforms)
+        },
+        next: {
+          ...(way === 'direct' && ways.length === 2 && run.padding > 0 && { clearPadding: true }),
+          ...{ ...shared, backend, engine: '/engine.mjs', module: `/project/${made?.file}`, create: made?.create },
+          moments: moments.map(one => one.uniforms)
+        }
+      };
+      tell?.(`Comparing the shader ${name} (${way})`);
+      let old, next;
+      try {
+        old = draw
+          ? await draw('old', plan)
+          : scripts.length > 1
+            ? await drawOld(browser, { root, scripts, plan })
+            : { trouble: 'the pages of the original hold no scripts of Egret 5 by themselves' };
+      } catch (error) {
+        old = { trouble: firstLine(error) };
+      }
+      if (!exists)
+        next = {
+          trouble: made?.file ? `there is no ${made.file} in the project` : 'design/shaders.json names no file for it'
+        };
+      else if (draw) next = await draw('new', plan);
+      else if (!engine) next = { trouble: 'the pages of the new game hold no egret2d.mjs' };
+      else next = await drawNew(browser, { engine, project, plan });
+      const judged = judgeDrawn({ old, next, moments, still }),
+        pictures = {};
+      for (const [side, { plain, frames = [] }] of Object.entries({ old, new: next }))
+        if (plain) {
+          fs.mkdirSync(path.join(out, 'shaders'), { recursive: true });
+          pictures[side] = [plain, ...frames].map((bytes, i) => {
+            const to = `shaders/${stem}-${side}-${i ? i : 'plain'}.png`;
+            fs.writeFileSync(path.join(out, to), bytes);
+            return to;
+          });
+        }
+      // The independent page can choose another backend even when the game used the requested one.
+      if (backend && exists && (engine || draw) && next.backend !== backend) {
+        judged.status = 'different';
+        judged.reasons.push({
+          code: 'SHADER_BACKEND_MISMATCH',
+          en: `The shader page was asked for ${backend} and reported ${next.backend || 'no backend'}. Run it again on a device that supports ${backend}.`,
+          zh: `要求着色器对照页使用 ${backend}，但${next.backend ? '实际使用了 ' + next.backend : '没有报告渲染后端'}。请在支持 ${backend} 的设备上重新对照。`
+        });
+      }
+      results.push({
+        ...{ ...base, way, ...withUse(judged, use), pictures },
+        ...(backend && { requestedBackend: backend }),
+        ...(next.backend && { backend: next.backend }),
+        ...(next.errors && { errors: next.errors })
+      });
+    }
   }
   return results;
 }

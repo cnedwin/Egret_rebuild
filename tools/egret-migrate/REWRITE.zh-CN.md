@@ -140,6 +140,8 @@ Wing 1.7.0 自带的是 7.4.0，要先取回引擎：在项目主页选一款 Wi
 
 ## 3. 重写游戏的行为
 
+加载画面调用 `prepareEffects`，并为首屏提前准备至多四个不同的纹理页。`src/data/pictures.ts` 的 `FIRST_PICTURES` 初始列出画廊第一个皮肤在初始状态下可见、来源固定的图片。把画廊换成实际场景时，请同步修改这份清单。只准备已加载的图片，未取得的跳过。设备拒绝预热时仍可进场，绘制时再按需上传。
+
 按 `design.md` 里的顺序写各个文件。它也写明每个文件放在哪里，几乎都是旧文件原来的位置。类和方法用原来的名字。对着图把旧文件从头读到尾，用白鹭 7 写出同样的行为：
 
 ```ts
@@ -188,6 +190,10 @@ advanceSweep(sweep, seconds);
 文件开头和 `design.md` 里写着它是可自动、可转但要留意，还是要人工，带着 TypeScript 和着色器里的行号，含义见[诊断码说明](DIAGNOSTICS.zh-CN.md#着色器)。静态图和序列帧不能顶替着色器。
 
 ## 4. 对照新旧两款游戏
+
+除了游戏页面，还要核对独立的着色器对照页。逐条查看 `review.json` 里着色器的 `requestedBackend` 和 `backend`。指定 `--backend webgpu` 后，若回落到 WebGL 2 或没有报告后端，即使像素一致也不能通过。要验证 WebGL 2，请单独运行 `--backend webgl2`。
+
+同一着色器既直接绘制又离屏绘制时，分别查看 `way` 为 `direct` 和 `offscreen` 的两行。在 `design/ledger.json` 里说明有意保留的画面差异时，分别用 `shader <名称> direct` 或 `shader <名称> offscreen`。只有一种绘制方式时仍可用 `shader <名称>`。后端不符不能通过登记差异豁免。
 
 在 Wing 里用 **发布与测试 → 其他导出 → 工程源码 ZIP** 导出新游戏的网页版，解压到工程外面。
 

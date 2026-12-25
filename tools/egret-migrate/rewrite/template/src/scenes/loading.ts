@@ -4,9 +4,10 @@
  */
 import type { SkinBar } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
+import { prepareFirstPictures } from '../app/first-pictures.ts';
 import { loadSounds } from '../app/sound.ts';
 import { theUi } from '../app/ui.ts';
-import { GROUPS } from '../data/pictures.ts';
+import { FIRST_PICTURES, GROUPS } from '../data/pictures.ts';
 import { prepareEffects } from '../kit/effects.ts';
 
 /** The screen that follows. */
@@ -26,6 +27,7 @@ export function registerLoading(wing: WingContext): void {
         screen = ui.screen(),
         { pictures, fonts, sounds } = GROUPS.first;
       left = false;
+      part = shown = 0;
       bar = ui.bar({ in: screen, centerX: 0, centerY: 0, width: '56%', height: 18, seconds: 0 });
       // Small pictures share pages with those they are loaded with, so they come in few large parts.
       const steps = Array.from({ length: Math.ceil(pictures.length / 64) }, (_, i) => pictures.slice(i * 64, (i + 1) * 64));
@@ -37,9 +39,9 @@ export function registerLoading(wing: WingContext): void {
         await Promise.all([load([], fonts), prepareEffects(game)]);
         for (const names of steps) {
           await load(names);
-          part = ++done / steps.length;
+          part = ++done / (steps.length + 1);
         }
-        await loadSounds(sounds);
+        await Promise.all([loadSounds(sounds), prepareFirstPictures(game, ui, FIRST_PICTURES)]);
         part = 1;
       })();
     },

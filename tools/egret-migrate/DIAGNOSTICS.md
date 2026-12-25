@@ -74,6 +74,7 @@ What keeps the original from running does not stop `study`. The `README.md` that
 | `SHADER_LOW_PRECISION` | `lowp` or `mediump` is asked for, and Egret 7 counts more finely. | Look at the pictures when it hides a random pattern. |
 | `SHADER_BY_FRAME` | A number moves by a step in each frame. The new file moves it by the second, as fast as the original was meant to be. | Give `advance…` the seconds of the frame. |
 | `SHADER_MOVES_ITS_OWN_WAY` | The game moves a number with more than a step in every frame: there and back, by a tween, or by the time that passed. | Write those lines again and set `filter.uniforms`. |
+| `SHADER_BACKEND_MISMATCH` | The shader page used a different backend or reported none. | Compare `requestedBackend` and `backend` for each path. Retest on a device that supports the request. A ledger entry cannot waive this failure. |
 | `SHADER_NOT_SEEN` | The run did not come to where the game draws it. | Add a `--steps` that goes there and run `study` again. |
 | `SHADER_OLD_NOT_DRAWN` | Egret 5 of the original could not draw the shader here. | Read the errors beside it, and run `review` where a graphics card is at hand. |
 | `SHADER_OLD_NO_EFFECT` | The original looks the same with the shader and without, so nothing is proved. | Play to a moment where it shows. |
@@ -135,6 +136,12 @@ The port was written. These codes are in its `notes`, and most of them need noth
 
 ## compare
 
+The renderer counts these engine warnings in `renderer.diagnostics.warnings`.
+
+- `TEXTURE_MEMORY_SHORT` The device ran short of texture memory. Check `peakMissing` and `peakHalved`. Reduce the number or size of visible pages.
+- `FRAME_SHADER_BUDGET` A frame exceeded its shader budget. Check material and texture combinations and the number of offscreen draws.
+- `SHADER2D_COMPILE_FAILED` Shader compilation failed on the target backend. Check the source and parameters separately on that backend.
+
 `compare` also ends with exit code 1 when the two games differ. That is a result and has no code. [The guide](PORT.md) explains each status.
 
 | Code | What the tool found | What to do |
@@ -184,7 +191,7 @@ The port was written. These codes are in its `notes`, and most of them need noth
 | `MIGRATE_DRAGONBONES_TINT_CLAMPED` | This is only in `findings` and does not stop the conversion. The colour of a slot adds up to more than full brightness, so its middle tones can look different from Egret 5. | Look at that slot in the converted game. If you can see a difference, change the colour in the skeleton, or use `port`. |
 | `MIGRATE_MOVIE_ATLAS` | The list given with `--movie-atlases <json>` or one of its pictures is not accepted. It takes 1 to 128 pairs such as `{"data":"action_json","texture":"action_png"}`. | Name the JSON and the PNG of a movie clip, and use each picture for nothing else. Keep it within 8192 pixels a side and 16,777,216 pixels in all. Or use `port`. |
 | `MIGRATE_API_REVIEW` | You passed `--strict-api`, and the sources use Egret 5 API that a converted game does not have or that needs a binding. `details.issues` lists file, line and advice. | Change these calls. Or leave out `--strict-api` and test the places that use them. Or use `port`. |
-| `MIGRATE_ENGINE_FEATURES` | The Egret 7 browser bundle lacks a part that the game needs. `details.missing` names it: `ktx2`, or with `--strict-api` also `bitmapfont` and `textInput`. | Build a bundle in the engine repository with `tools/pack-single-file.mjs --with migrate-full` and pass it with `--engine <egret2d.mjs>`. For `ktx2` alone, `@egret/2d@7.5.0` is enough, or go back to PNG pictures. |
+| `MIGRATE_ENGINE_FEATURES` | `details.missing` names absent or unconfirmed capabilities. Projects using `customFilter` or `ktx2` need these features. With `--strict-api` the checks also cover `bitmapfont` and `textInput`. | Run `doctor --engine <file>` on the actual build. Custom filters require the public class, display setter and shader compiler. Try a build made with `tools/pack-single-file.mjs --with migrate-full`. |
 | `MIGRATE_COMPILE` | The sources do not compile, or a project with namespaces has a source with `import` or `export`. `details` lists file, line and message. | Correct the sources and convert into a new folder. |
 | `MIGRATE_TYPESCRIPT` | `--typescript` is not the unchanged `lib/typescript.js` of `typescript@5.9.3`. Or the conversion used it, and `rebuild` or `upgrade` was run without it. | Install `typescript@5.9.3` and pass its `lib/typescript.js`. `port` takes any TypeScript 5. |
 | `MIGRATE_TARGET_VERSION` | The Egret 7 version is not an exact `7.x.y`, or `--engine-version` differs from the version that the file names. | Pass the right file with `--engine <egret2d.mjs>`. Leave out `--engine-version` if the file names its version. |

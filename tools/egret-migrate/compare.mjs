@@ -7,6 +7,7 @@ import { external, inputHashes, isFile, isFolder, readPage, withoutQuery } from 
 import { conclude, consoleTrouble, errorKey, judgePictures, markUnsteady } from './compare-judge.mjs';
 import { centerOf, controlPage, findTargets, stageState } from './compare-page.mjs';
 import { reportPage } from './compare-report.mjs';
+import { combineDiagnostics } from './compat/render-diagnostics.mjs';
 import { discoverPlaywright } from './doctor.mjs';
 import { hash, json, refuse } from './inspect.mjs';
 import { findOnStage, inPage, middleOf } from './rewrite/find.mjs';
@@ -236,11 +237,20 @@ export async function openSide(browser, name, shared) {
     const told = await within(
       3000,
       page.evaluate(() => {
-        const { state, backend = null, frames, covered, reasons, rests, errors } = window.egret7?.status ?? {};
+        const {
+          state,
+          backend = null,
+          frames,
+          covered,
+          reasons,
+          rests,
+          errors,
+          diagnostics
+        } = window.egret7?.status ?? {};
         return {
           egret: window.egret?.Capabilities?.engineVersion ?? null,
           sounds: window.__compare.sounds,
-          renderer: state ? { state, backend, frames, covered, reasons, rests, errors } : null
+          renderer: state ? { state, backend, frames, covered, reasons, rests, errors, diagnostics } : null
         };
       })
     );
@@ -415,7 +425,11 @@ function deviceName() {
 /** What a renderer did in pages that followed each other. */
 function addUp(before, now) {
   if (!before || !now) return now ?? before;
-  const sum = { ...now, reasons: { ...before.reasons } };
+  const sum = {
+    ...now,
+    reasons: { ...before.reasons },
+    diagnostics: combineDiagnostics(before.diagnostics, now.diagnostics)
+  };
   for (const name of ['frames', 'covered', 'rests', 'errors']) sum[name] += before[name];
   for (const [reason, frames] of Object.entries(now.reasons)) sum.reasons[reason] = (sum.reasons[reason] ?? 0) + frames;
   return sum;

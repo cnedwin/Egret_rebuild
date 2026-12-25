@@ -259,10 +259,16 @@ export function shaderFile(entry, { frameRate = 60, say = english => english } =
     ...(drawn?.length
       ? [
           say(
-            drawn.includes('direct')
-              ? 'Egret 5 drew the object straight with it.'
-              : 'Egret 5 painted the object as one picture first, and drew that with it.',
-            drawn.includes('direct') ? '白鹭 5 直接用它画对象。' : '白鹭 5 先把对象画成一张图，再用它画这张图。'
+            drawn.length > 1
+              ? 'Egret 5 drew this shader both directly and offscreen. Check both in the review.'
+              : drawn.includes('direct')
+                ? 'Egret 5 drew the object straight with it.'
+                : 'Egret 5 painted the object as one picture first, and drew that with it.',
+            drawn.length > 1
+              ? '白鹭 5 用这个着色器既直接绘制，也离屏绘制。请分别对照两种结果。'
+              : drawn.includes('direct')
+                ? '白鹭 5 直接用它画对象。'
+                : '白鹭 5 先把对象画成一张图，再用它画这张图。'
           )
         ]
       : []),

@@ -74,6 +74,7 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 | `SHADER_LOW_PRECISION` | 着色器用了 `lowp` 或 `mediump`，白鹭 7 算得更细。 | 图案靠误差生成时看一眼图。 |
 | `SHADER_BY_FRAME` | 参数每帧加一步。新文件按秒推进，快慢照原作的帧率。 | 把这一帧的秒数传给 `advance…`。 |
 | `SHADER_MOVES_ITS_OWN_WAY` | 参数的变化不只是每帧加一步：来回变、用缓动，或按经过的时间算。 | 把那几行重写一遍，设置 `filter.uniforms`。 |
+| `SHADER_BACKEND_MISMATCH` | 着色器对照页没有使用指定的渲染后端，或未能报告后端。 | 核对每条绘制路径的 `requestedBackend` 和 `backend`。在支持指定后端的设备复测，不能用差异说明豁免。 |
 | `SHADER_NOT_SEEN` | 运行时没有玩到画它的地方。 | 加一份走到那里的 `--steps`，重跑 `study`。 |
 | `SHADER_OLD_NOT_DRAWN` | 原作的白鹭 5 在这里画不出这个着色器。 | 看旁边的报错，在有显卡的机器上跑 `review`。 |
 | `SHADER_OLD_NO_EFFECT` | 原版加不加着色器都一样，证明不了什么。 | 玩到它看得出来的时刻。 |
@@ -135,6 +136,12 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 
 ## compare
 
+以下三个引擎警告计入 `renderer.diagnostics.warnings`。
+
+- `TEXTURE_MEMORY_SHORT` 设备没有足够的纹理空间。 核对 `peakMissing` 和 `peakHalved`，减少同时可见的图页或缩小图片。
+- `FRAME_SHADER_BUDGET` 单帧着色器用量超过预算。 检查同时使用的材质、纹理组合和离屏绘制次数。
+- `SHADER2D_COMPILE_FAILED` 指定后端没有编译成功。 在同一后端单独检查着色器源码和参数。
+
 两边的游戏不一样时，`compare` 的退出码也是 1。那是对照结果，没有诊断码，各种状态的含义见[移植指南](PORT.zh-CN.md)。
 
 | 诊断码 | 工具发现了什么 | 怎么办 |
@@ -184,7 +191,7 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 | `MIGRATE_DRAGONBONES_TINT_CLAMPED` | 只出现在 `findings` 里，不会阻止转换。某个插槽的颜色相加后超过最大亮度，中间色调可能与白鹭 5 不同。 | 在转换后的游戏里看一看这个插槽。如果能看出差别，修改骨架里的颜色，或改用 `port`。 |
 | `MIGRATE_MOVIE_ATLAS` | `--movie-atlases <json>` 给出的列表或其中的图片不被接受。列表里可以有 1 到 128 组，写法如 `{"data":"action_json","texture":"action_png"}`。 | 填写影片剪辑的 JSON 和 PNG，每张图片不要再作他用。图片每边不超过 8192 像素，总数不超过 16,777,216 像素。也可以改用 `port`。 |
 | `MIGRATE_API_REVIEW` | 命令带有 `--strict-api`，而源码用到了转换后的游戏没有的，或需要另外绑定的白鹭 5 接口。`details.issues` 列出文件、行和建议。 | 修改这些调用。也可以去掉 `--strict-api`，并测试用到它们的地方。也可以改用 `port`。 |
-| `MIGRATE_ENGINE_FEATURES` | 白鹭 7 浏览器文件缺少游戏需要的功能。`details.missing` 列出了它们：`ktx2`；带有 `--strict-api` 时，还有 `bitmapfont` 和 `textInput`。 | 在引擎仓库里用 `tools/pack-single-file.mjs --with migrate-full` 构建一个文件，再用 `--engine <egret2d.mjs>` 指定它。如果只缺 `ktx2`，用 `@egret/2d@7.5.0` 就够了，也可以换回 PNG 图片。 |
+| `MIGRATE_ENGINE_FEATURES` | `details.missing` 列出引擎缺少或无法确认的能力。使用 `customFilter` 或 `ktx2` 时必须具备对应能力。加上 `--strict-api` 还会检查 `bitmapfont` 和 `textInput`。 | 用 `doctor --engine <文件>` 检查实际构建。自定义滤镜需要公开接口、设置接口和着色器编译器。可用 `tools/pack-single-file.mjs --with migrate-full` 构建后复测。 |
 | `MIGRATE_COMPILE` | 源码编译失败；或者工程用了命名空间，某个源码里又有 `import` 或 `export`。`details` 列出文件、行和错误文字。 | 改正源码，再转换到一个新目录。 |
 | `MIGRATE_TYPESCRIPT` | `--typescript` 指定的不是 `typescript@5.9.3` 原版的 `lib/typescript.js`；或者转换时用过它，运行 `rebuild` 或 `upgrade` 时却没有传。 | 安装 `typescript@5.9.3`，传入它的 `lib/typescript.js`。`port` 可以用任何 TypeScript 5。 |
 | `MIGRATE_TARGET_VERSION` | 白鹭 7 的版本不是确切的 `7.x.y`，或者 `--engine-version` 与文件自己标明的版本不同。 | 用 `--engine <egret2d.mjs>` 指定正确的文件。文件标明了版本时，不要再传 `--engine-version`。 |

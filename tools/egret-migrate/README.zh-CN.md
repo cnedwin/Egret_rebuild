@@ -31,6 +31,18 @@ npx egret-migrate rewrite --source ./old-game --study ./study --out ./new-game
 
 ## convert 路线
 
+转换前先核对实际引擎文件和目标宿主。
+
+```sh
+npx egret-migrate doctor --engine ./egret2d.mjs
+npx egret-migrate inspect --source ./old-game --target-host web --engine ./egret2d.mjs
+npx egret-migrate inspect --source ./old-game --target-host legacy-android
+```
+
+查看 `routes.targetHost`。状态为 `blocked` 时先处理列出的阻塞项，`review-required` 时逐条核对 `pending`，`within-limits` 只代表已列出的检查通过。工具静态读取 Web 引擎文件，不执行其中的代码。所选源码使用了 `egret.CustomFilter` 时，转换器要能在这份构建中确认公开滤镜类、显示对象的滤镜设置接口和编译器。仅凭版本号无法确认这些能力。默认检查使用词法规则。遇到复杂类型、嵌套解构或局部同名变量时，请在 `inspect` 和 `convert` 中都传入 `--typescript`，再核对动态访问。
+
+`inspect` 统计原始资源页。使用影片图集切分后，请看转换报告中的 `engineReview.hosts`。Web 工程超过 64 页时，要核对**同一帧**实际使用的页数。旧 `openLegacyAndroid` 适配器接受页号 1 至 223 的 PNG 绑定，单边最多 4,096 像素，单页最多 1,048,576 像素，不支持 `CustomFilter`。这些限制只适用于这个适配器，其他 RSDK 播放器要单独核对。
+
 `convert` 面向受支持的经典白鹭 5 Web 2D 源工程，复用白鹭 7 的工程存储和现有浏览器验收工具。它拒收的工程，通常可以直接用 `port` 移植，不用修改。
 
 Migrate 1.5.0 的 CLI 和技能默认以白鹭 7.5.0 为新工程的迁移目标。自动发现仅选择本地版本为 7.5.0 的 `egret2d.mjs` 或 `@egret/2d`。要用其他构建，就用 `--engine` 或 `EGRET_MIGRATE_ENGINE` 指定并写明版本，例如 `--engine ./egret2d-7.4.0.mjs --engine-version 7.4.0`。`rebuild` 沿用原工程锁定的引擎。要更换引擎，请按[迁移核查步骤](#核对白鹭-750-迁移结果)使用 `upgrade`，在新目录复测玩法与存档。

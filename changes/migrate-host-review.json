@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "en": {
+    "title": "Egret Migrate checks the actual host, shader paths and texture use",
+    "body": "Run `inspect --target-host web --engine <file>` to check custom filter support and image sizes before converting. Use `--target-host legacy-android` to inspect the old Android adapter separately. Rebuilds keep the recorded engine.\n\n`review` checks direct and offscreen shader draws separately. A WebGL 2 fallback fails a requested WebGPU comparison. `compare` reports missing or half-size pages, shader budget warnings and repeated uploads.\n\nThe loading screen that `rewrite` creates can prepare up to four distinct texture pages already loaded for the opening view. If the device declines, the game uploads them when drawing."
+  },
+  "zh": {
+    "title": "Egret Migrate 核对目标宿主、着色器绘制方式和纹理用量",
+    "body": "转换前用 `inspect --target-host web --engine <文件>` 核对实际引擎对自定义滤镜的支持和图片尺寸。用 `--target-host legacy-android` 单独检查旧 Android 适配器。重建时继续使用原来锁定的引擎。\n\n`review` 分别检查着色器的直接绘制和离屏绘制。指定 WebGPU 后，回落到 WebGL 2 不能通过。`compare` 报告缺图、半尺寸绘制、着色器预算警告和重复上传。\n\n`rewrite` 生成的加载画面会在已加载的首屏图片中预热至多四个不同的纹理页。如果设备拒绝预热，游戏会在绘制时按需上传。"
+  }
+}

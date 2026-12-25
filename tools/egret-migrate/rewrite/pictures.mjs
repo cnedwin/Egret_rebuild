@@ -123,6 +123,19 @@ export function createNames() {
 /** More parts than this are too many for a slot each. */
 const MOST = 1000;
 
+// Rewrite targets the current Web engine. A large source sheet can be split offline;
+// the limit applies to the resulting pictures, including the border put back around a part.
+export function checkPicture(name, width, height, problems, say) {
+  if ([width, height].every(n => Number.isInteger(n) && n >= 1 && n <= 4096)) return true;
+  problems.push(
+    say(
+      `${name} is ${width}x${height}. Each output picture needs sides of 1 to 4096 pixels. Split the picture or correct the frame size.`,
+      `${name} 的尺寸是 ${width}×${height}。每张输出图片的边长应在 1 到 4096 像素之间，请拆分图片或修正帧尺寸。`
+    )
+  );
+  return false;
+}
+
 /**
  * Writes every picture that the resource lists name to `folder` and gives back, by name, where it is, how large it is,
  * and which file it came from. `resources` is what `readResources` gave. A picture in `skip` belongs to something else,
@@ -185,7 +198,7 @@ export async function takePictures({
     for (const [name, frame] of Object.entries(frames)) {
       if (count > MOST && !asked.has(name) && !asked.has(`${one.name}.${name}`)) continue;
       const { x, y, w, h, offX = 0, offY = 0, sourceW = w, sourceH = h, scale9grid } = frame;
-      if (!(sourceW > 0 && sourceH > 0)) continue;
+      if (!checkPicture(`${one.file}#${name}`, sourceW, sourceH, problems, say)) continue;
       if (x < 0 || y < 0 || x + w > sheet.width || y + h > sheet.height) beyond.push(name);
       const file = names(homeOf(one.file, resources.lists), plain(name), '.png'),
         cut = cutPicture(sheet, {
@@ -228,8 +241,9 @@ export async function takePictures({
       at = path.posix.join(path.posix.dirname(one.file), atlas.imagePath ?? '');
     for (const part of atlas.SubTexture) {
       if (!missing.has(part.name) || pictures.has(part.name)) continue;
-      const { x, y, width, height, frameX = 0, frameY = 0, frameWidth = width, frameHeight = height } = part,
-        file = names(homeOf(one.file, resources.lists), part.name, '.png');
+      const { x, y, width, height, frameX = 0, frameY = 0, frameWidth = width, frameHeight = height } = part;
+      if (!checkPicture(`${one.file}#${part.name}`, frameWidth, frameHeight, problems, say)) continue;
+      const file = names(homeOf(one.file, resources.lists), part.name, '.png');
       try {
         write(
           file,

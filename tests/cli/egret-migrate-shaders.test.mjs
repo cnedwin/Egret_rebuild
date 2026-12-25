@@ -3,6 +3,7 @@
 // them into the new project, saying what is left to do, and holding both sides against each other. No browser is used
 // here: the page functions run against stand-ins, and the pictures that are judged are made up.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire, stripTypeScriptTypes } from 'node:module';
 import os from 'node:os';
@@ -10,6 +11,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { createClassicFilters, engineShaders } from '../../tools/egret-migrate/compat/filters.mjs';
 import { encodePng } from '../../tools/egret-migrate/rewrite/png.mjs';
+import { explain } from '../../tools/egret-migrate/rewrite/review.mjs';
 import { shaderLines } from '../../tools/egret-migrate/rewrite/review-report.mjs';
 import { compareShaders } from '../../tools/egret-migrate/shaders/bench.mjs';
 import { combineShaders, shaderFile } from '../../tools/egret-migrate/shaders/convert.mjs';
@@ -561,12 +563,12 @@ test('a shader that the game does not wear, or never moves, is not done', () => 
   assert.equal(use({ worn: [[{ time: 1 }, { time: 2 }]], wasWorn: true }).status, 'same');
 });
 
-test('a review draws every shader of the study with the numbers that the original had', async t => {
+function shaderReview(t, { ways = { direct: 9 }, padding = 0, others = false } = {}) {
   const run = {
       ...{
         filters: 1,
-        ways: { direct: 9 },
-        padding: 0,
+        ways,
+        padding,
         texture: [40, 10],
         worn: [],
         begins: { time: 0 },
@@ -588,8 +590,12 @@ test('a review draws every shader of the study with the numbers that the origina
         schemaVersion: 1,
         shaders: [
           { ...shader, name: 'sweep', run, picture: 'shaders/sweep.png' },
-          { ...shader, name: 'lost', run, picture: 'shaders/sweep.png' },
-          { ...shader, name: 'unseen' }
+          ...(others
+            ? [
+                { ...shader, name: 'lost', run, picture: 'shaders/sweep.png' },
+                { ...shader, name: 'unseen' }
+              ]
+            : [])
         ]
       })
     }),
@@ -605,6 +611,11 @@ test('a review draws every shader of the study with the numbers that the origina
     out = folder(t);
   fs.mkdirSync(path.join(study, 'shaders'));
   fs.writeFileSync(path.join(study, 'shaders/sweep.png'), encodePng(picture()));
+  return { study, project, out };
+}
+
+test('a review draws every shader of the study with the numbers that the original had', async t => {
+  const { study, project, out } = shaderReview(t, { others: true });
   const asked = [],
     draw = isStill => async (name, plan) => {
       assert.equal(plan.next.way, plan.old.way, 'both sides draw it straight, or both over an offscreen picture');
@@ -629,6 +640,150 @@ test('a review draws every shader of the study with the numbers that the origina
   const [faked] = await compareShaders({ study, project, out, seen, draw: draw(true) });
   assert.equal(faked.status, 'different');
   assert.ok(codes(faked.reasons).includes('SHADER_NEW_STANDS_STILL'));
+});
+
+// Both filters share one source and one picture. Only the offscreen program changes a column of the picture.
+test('a shader drawn in both ways can differ offscreen alone', async t => {
+  const { study, project, out } = shaderReview(t, { ways: { direct: 2, offscreen: 6 }, padding: 3 });
+  const calls = [];
+  const draw = async (side, plan) => {
+    const { way, padding, moments } = side === 'old' ? plan.old : plan.next;
+    calls.push([side, way, padding]);
+    const shift = side === 'new' && way === 'offscreen' ? 1 : 0;
+    return {
+      renderer: CARD,
+      backend: 'webgpu',
+      plain: encodePng(picture()),
+      frames: moments.map(one => encodePng(picture(one.time + shift)))
+    };
+  };
+  const shaders = await compareShaders({ study, project, out, draw, backend: 'webgpu' });
+  assert.deepEqual(calls, [
+    ['old', 'direct', 0],
+    ['new', 'direct', 0],
+    ['old', 'offscreen', 3],
+    ['new', 'offscreen', 3]
+  ]);
+  assert.deepEqual(
+    shaders.map(one => [one.name, one.way, one.status]),
+    [
+      ['sweep', 'direct', 'same'],
+      ['sweep', 'offscreen', 'different']
+    ]
+  );
+  const [straight, off] = shaders;
+  assert.deepEqual(
+    straight.moments.map(one => one.share),
+    [0, 0, 0]
+  );
+  assert.deepEqual(
+    off.moments.map(one => one.share),
+    [5, 5, 5]
+  );
+  assert.ok(codes(off.reasons).includes('SHADER_PICTURE_DIFFERS'));
+  const saved = shaders.flatMap(one => [...one.pictures.old, ...one.pictures.new]);
+  assert.equal(new Set(saved).size, 16);
+  for (const file of saved) assert.ok(fs.existsSync(path.join(out, file)));
+  const notes = { shaders, screens: [], states: [], sounds: { notes: [] } };
+  assert.deepEqual(explain(notes, { 'shader sweep': 'Only direct was checked.' }), ['shader sweep']);
+  assert.equal(off.status, 'different');
+  assert.deepEqual(explain(notes, { 'shader sweep offscreen': 'Deliberately offset.' }), []);
+  assert.equal(off.status, 'explained');
+  assert.equal(straight.status, 'same');
+});
+
+// A separate browser page can select another backend even when the game's own page got what it asked for.
+test('the command refuses a shader page on the wrong backend even with a complete ledger and no game steps', t => {
+  const { study, project, out } = shaderReview(t, { ways: { offscreen: 5 } });
+  const images = [undefined, 0, 10, 20].map(at => 'data:image/png;base64,' + encodePng(picture(at)).toString('base64'));
+  const dir = folder(t, {
+    'egret.js': '',
+    'egret.web.js': '',
+    'egret2d.mjs': '',
+    'playwright.mjs': `
+const [plain, ...frames] = ${JSON.stringify(images)};
+const newPage = async () => {
+  let image = plain;
+  return {
+    route() {}, goto() {}, on() {}, async close() {},
+    async evaluate(call, input) {
+      if (call.name === 'cardName') return ${JSON.stringify(CARD)};
+      if (call.name === 'drawOldShader') return { plain, frames };
+      if (call.name === 'openNewShader') return { backend: 'webgl2' };
+      if (call.name === 'showNewShader') image = input ? frames[input.time / 10] : plain;
+    },
+    screenshot: async () => Buffer.from(image.split(',')[1], 'base64')
+  };
+};
+export const chromium = { launch: async () => ({ newPage, async close() {} }) };
+`
+  });
+  fs.writeFileSync(path.join(study, 'ledger.json'), '{"units":[]}');
+  fs.writeFileSync(path.join(project, 'design/ledger.json'), '{"units":{},"differences":{"shader sweep":"Known."}}');
+  const review = backend => {
+    const destination = path.join(out, backend ?? 'auto'),
+      command = path.resolve(import.meta.dirname, '../../tools/egret-migrate/bin.mjs'),
+      { status, stdout, stderr } = spawnSync(
+        process.execPath,
+        [
+          command,
+          'review',
+          '--study',
+          study,
+          '--game',
+          project,
+          '--old',
+          dir,
+          '--out',
+          destination,
+          '--engine',
+          path.join(dir, 'egret2d.mjs'),
+          '--playwright',
+          path.join(dir, 'playwright.mjs'),
+          ...(backend ? ['--backend', backend] : [])
+        ],
+        { encoding: 'utf8' }
+      );
+    assert.ok(stdout, stderr);
+    return { exit: status, ...JSON.parse(stdout) };
+  };
+  const result = review('webgpu');
+  assert.deepEqual([result.exit, result.status, result.ledger.status], [1, 'different', 'complete']);
+  const [summary] = result.shaders;
+  assert.deepEqual([summary.way, summary.backend, summary.requestedBackend], ['offscreen', 'webgl2', 'webgpu']);
+  const read = file => fs.readFileSync(path.join(out, 'webgpu', file), 'utf8');
+  const [one] = JSON.parse(read('review.json')).shaders;
+  assert.equal(one.status, 'different');
+  assert.deepEqual(codes(one.reasons), ['SHADER_BACKEND_MISMATCH']);
+  assert.deepEqual(
+    one.moments.map(row => row.share),
+    [0, 0, 0]
+  );
+  assert.match(read('review.txt'), /SHADER_BACKEND_MISMATCH/);
+  assert.doesNotMatch(read('review.txt'), /View undefined|original ran twice/);
+  assert.match(read('index.html'), /离屏/);
+  for (const backend of ['webgl2', undefined]) {
+    const accepted = review(backend);
+    assert.deepEqual([accepted.exit, accepted.shaders[0].status], [0, 'same']);
+  }
+});
+
+test('an unknown or unavailable backend cannot prove that the shader ran on WebGPU', async t => {
+  const paths = shaderReview(t);
+  const drawn = {
+    plain: encodePng(picture()),
+    frames: [0, 10, 20].map(at => encodePng(picture(at))),
+    renderer: CARD
+  };
+  for (const reply of [drawn, { trouble: 'The WebGPU device was unavailable.' }]) {
+    const [one] = await compareShaders({
+      ...paths,
+      backend: 'webgpu',
+      draw: async side => (side === 'old' ? drawn : reply)
+    });
+    assert.equal(one.status, 'different');
+    assert.ok(codes(one.reasons).includes('SHADER_BACKEND_MISMATCH'));
+  }
 });
 
 test('a converted game keeps its CustomFilter: the engine gets the sources and reads the live numbers', () => {

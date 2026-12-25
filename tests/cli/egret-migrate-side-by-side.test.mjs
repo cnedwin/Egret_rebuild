@@ -160,6 +160,28 @@ const steps = `export default async player => {
   await player.step(100);
   const more = (await drawn()) - before;
   if (more > 5) throw new Error('A stage on which nothing moved was drawn ' + more + ' times.');
+  // Both requests arrive while the stage is still. The next refresh must keep every page already on screen.
+  const frame = await player.evaluate(async () => {
+    if (!window.egret7) return;
+    const { reportMemoryPressure } = await import('./js/egret7-engine.js');
+    const { status } = window.egret7;
+    if (!status.game?.host.getTextureStatus) return;
+    if (!status.diagnostics.textureSamples) throw new Error('The port took no texture samples.');
+    if (!reportMemoryPressure) throw new Error('The texture Host did not expose reportMemoryPressure.');
+    await status.game.host.whenIdle();
+    reportMemoryPressure('moderate');
+    reportMemoryPressure('critical');
+    return status.frames;
+  });
+  await player.step(65);
+  if (frame !== undefined) {
+    const { frames, uploaded, missing, halved } = await player.evaluate(() => {
+      const { frames, game } = window.egret7.status;
+      const { bytes, missing, halved } = game.host.getTextureStatus();
+      return { frames, uploaded: bytes.uploaded, missing, halved };
+    });
+    if (frames <= frame || uploaded || missing || halved) throw new Error('The stage failed to reuse its pages after pressure.');
+  }
   await player.shot('still');
 };
 `;
@@ -235,6 +257,33 @@ const busy = `export default async player => {
 };
 `;
 
+// Exercise the warning path independently of the graphics card's capacity. A real port receives two simulated late
+// device warnings after a motionless frame. A screenshot after a reload must not erase the first page's warnings.
+const short = `export default async player => {
+  await player.page.route('**/js/egret7-engine.js', route => route.fulfill({
+    contentType: 'text/javascript',
+    body: [
+      "export * from './egret7-engine.js?original';",
+      "import { createBrowserGame as open } from './egret7-engine.js?original';",
+      "export function createBrowserGame(options) { window.warnGame = options.onWarning; return open(options); }"
+    ].join(' ')
+  }));
+  await player.reload();
+  await player.step(30);
+  const frame = await player.evaluate(() => {
+    if (!window.egret7) return;
+    for (const code of ['TEXTURE_MEMORY_SHORT', 'TEXTURE_MEMORY_SHORT', 'FRAME_SHADER_BUDGET'])
+      window.warnGame({ code, message: 'test warning' });
+    return window.egret7.status.frames;
+  });
+  await player.step(2);
+  if (frame !== undefined && await player.evaluate(() => window.egret7.status.frames) <= frame)
+    throw new Error('A still stage was not drawn again after a memory warning.');
+  await player.reload();
+  await player.step(30);
+  await player.shot('after a reload');
+};`;
+
 function project(dir) {
   const write = (key, data) => {
     const file = path.join(dir, 'kite', key);
@@ -296,6 +345,12 @@ test('a ported game looks and answers as the original, also where the classic re
     assert.ok(['same', 'close'].includes(found.status), JSON.stringify({ ...found, sounds: undefined }, null, 1));
     assert.equal(found.pictures.same + found.pictures.close, 7);
     assert.equal(found.renderer.covered, 0);
+    const { textureSamples, peakMissing, peakHalved, returns } = found.renderer.diagnostics;
+    if (textureSamples) {
+      assert.equal(textureSamples, found.renderer.frames);
+      assert.deepEqual([peakMissing, peakHalved, returns], [0, 0, 0]);
+      t.diagnostic(`${raster}: ${textureSamples} texture samples including redraw after two memory warnings`);
+    }
     assert.equal(found.states.compared, 1);
   }
   // After its graphics device was lost and given back, both renderers draw what they drew before.
@@ -313,6 +368,14 @@ test('a ported game looks and answers as the original, also where the classic re
   const waited = await compare('busy', { steps: path.join(dir, 'busy.mjs') });
   assert.equal(waited.renderer.covered, 0, JSON.stringify(waited.renderer));
   assert.equal(waited.pictures.same + waited.pictures.close, 1, JSON.stringify(waited.pictures, null, 1));
+  fs.writeFileSync(path.join(dir, 'short.mjs'), short);
+  const warned = await compare('short', { steps: path.join(dir, 'short.mjs') });
+  assert.deepEqual(warned.failures, { old: [], new: [] });
+  assert.deepEqual(warned.errors.new, []);
+  assert.equal(warned.pictures.same + warned.pictures.close, 1);
+  assert.equal(warned.status, 'incomplete');
+  assert.deepEqual(warned.renderer.diagnostics.warnings, { TEXTURE_MEMORY_SHORT: 2, FRAME_SHADER_BUDGET: 1 });
+  assert.match(fs.readFileSync(warned.report, 'utf8'), /FRAME_SHADER_BUDGET/);
   // Without WebGL 2 the classic renderer goes on. The canvas below it still takes the input at any size.
   fs.writeFileSync(path.join(ported, 'web/js/egret7-engine.js'), 'export {};\n');
   const covered = await compare('covered');

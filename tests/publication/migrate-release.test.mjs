@@ -62,7 +62,18 @@ async function checkConversion(dir, bin, esbuild) {
     assert.equal(result.status, 0, result.stderr);
     return JSON.parse(result.stdout);
   };
+  const inspected = spawnSync(
+    process.execPath,
+    [bin, 'inspect', '--source', source, '--target-host', 'web', '--engine', path.join(source, 'egret2d.mjs')],
+    { cwd: dir, env, encoding: 'utf8' }
+  );
+  assert.equal(inspected.status, 0, inspected.stderr);
+  const targetHost = JSON.parse(inspected.stdout).routes.targetHost;
+  assert.equal(targetHost.engine.sha256, sha(old));
+  assert.equal(targetHost.customFilter.available, false);
   const report = convert(out);
+  assert.equal(report.engineReview.hosts.web.engine.sha256, sha(current));
+  assert.equal(report.engineReview.hosts['legacy-android'].limits.lastPage, 223);
   const read = name => JSON.parse(fs.readFileSync(path.join(out, name), 'utf8'));
   assert.deepEqual(read('conversion.json'), report);
   assert.deepEqual(report.target, { version: '7.5.0', sha256: sha(current) });
@@ -350,6 +361,9 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
       for (const [subpath, target] of Object.entries(packageJson.exports))
         for (const file of typeof target === 'string' ? [target] : Object.values(target))
           assert.ok(fs.existsSync(path.join(extracted, file)), subpath + ' exports missing ' + file);
+      const web = await import(pathToFileURL(path.join(extracted, 'legacy-web.mjs')).href);
+      assert.equal(typeof web.renderDiagnosticsOf, 'function');
+      assert.ok(fs.existsSync(path.join(extracted, 'rewrite/template/src/app/first-pictures.ts')));
       const coverage = await import(pathToFileURL(path.join(extracted, 'compat/coverage.mjs')).href);
       assert.equal(typeof coverage.checkLegacyBindings, 'function');
 
@@ -399,6 +413,8 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
         assert.ok(instructions.includes('Migrate ' + manifest.version));
         assert.ok(instructions.includes('original.bones[].playback'));
         assert.ok(instructions.includes('--engine-version 7.5.0'));
+        for (const hint of ['--target-host', 'renderer.diagnostics', 'offscreen', 'FIRST_PICTURES'])
+          assert.ok(instructions.includes(hint), edition + ' is missing ' + hint);
         assert.ok(instructions.includes('caBX'));
         assert.ok(instructions.includes('KTX2') && instructions.includes('Basis Universal 2.50'));
       }

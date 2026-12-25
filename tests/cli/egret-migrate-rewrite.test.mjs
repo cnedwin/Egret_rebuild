@@ -1030,6 +1030,100 @@ test('an interface of more pictures than a frame holds is told before anyone ope
   assert.equal(few, '');
 });
 
+test(
+  'only the opening skin and its initial visible images suggest textures for the loading screen',
+  compiles,
+  async () => {
+    const names = ['front', 'hidden', 'later', 'other', 'inside', 'day', 'off'];
+    const { out } = await begin(
+      {
+        ...small('5.4.1'),
+        ...Object.fromEntries(names.map((name, i) => [`resource/${name}.png`, paint(16 + i, 32)])),
+        'resource/default.res.json': {
+          groups: [{ name: 'preload', keys: names.map(name => name + '_png').join(',') }],
+          resources: names.map(name => ({ name: name + '_png', type: 'image', url: name + '.png' }))
+        },
+        'resource/HomeSkin.exml': exml(
+          'HomeSkin',
+          `<e:Image source="front_png"/><e:Image source="front_png"/>
+         <e:Group visible="false"><e:Image source="hidden_png"/></e:Group>
+         <e:Image source="later_png" includeIn="night"/>
+         <e:Image source="off_png" excludeFrom="day"/>
+         <e:Group><e:Image source="inside_png"/></e:Group>
+         <e:Image source="later_png" source.day="day_png"/>`,
+          'states="day,night"'
+        ),
+        'resource/ShopSkin.exml': exml('ShopSkin', '<e:Image source="other_png"/>')
+      },
+      alone
+    );
+    const { FIRST_PICTURES, GROUPS } = await import(pathToFileURL(path.join(out, 'src/data/pictures.ts')));
+    assert.equal(GROUPS.first.pictures.length, names.length);
+    assert.deepEqual(FIRST_PICTURES, ['front_png', 'inside_png', 'day_png']);
+    const hidden = await begin(
+      {
+        ...small('5.4.1'),
+        'resource/HomeSkin.exml': exml(
+          'HomeSkin',
+          '<e:Image source="front_png"/>',
+          'states="off,on" visible.off="false"'
+        ),
+        'resource/front.png': paint(12, 12),
+        'resource/default.res.json': { groups: [], resources: [{ name: 'front_png', type: 'image', url: 'front.png' }] }
+      },
+      alone
+    );
+    const empty = await import(pathToFileURL(path.join(hidden.out, 'src/data/pictures.ts')));
+    assert.deepEqual(empty.FIRST_PICTURES, []);
+  }
+);
+
+test('opening textures use only loaded pages, share uploads, and leave the rest for the draw', async () => {
+  const { prepareFirstPictures } = await import('../../tools/egret-migrate/rewrite/template/src/app/first-pictures.ts');
+  const lease = id => ({ value: { imageData: { id } } });
+  const a = lease('a'),
+    b = lease('b');
+  const pages = { a, b, second: { value: { imageData: a.value.imageData } } };
+  const seen = [];
+  const ui = { pictures: { art: key => pages[key] } };
+  const game = {
+    browser: {
+      async prepareTextures([page]) {
+        seen.push(page);
+        return page !== b;
+      }
+    }
+  };
+  await prepareFirstPictures(game, ui, []);
+  await prepareFirstPictures(game, ui, ['missing', 'a', 'second', 'b', 'a']);
+  assert.deepEqual(seen, [a, b]);
+  const c = lease('c');
+  pages.c = c;
+  seen.length = 0;
+  await prepareFirstPictures(game, ui, ['b', 'c']);
+  assert.deepEqual(seen, [b]);
+  seen.length = 0;
+  for (let i = 0; i < 12; ++i) pages['page' + i] = lease(i);
+  await prepareFirstPictures(
+    game,
+    ui,
+    Object.keys(pages).filter(key => key.startsWith('page'))
+  );
+  assert.equal(seen.length, 4);
+  await prepareFirstPictures({ browser: {} }, ui, ['a']);
+  await prepareFirstPictures(
+    {
+      browser: {
+        prepareTextures: async () => {
+          throw Error('context lost');
+        }
+      }
+    },
+    ui,
+    ['a']
+  );
+});
+
 test('what a group of the game loads includes its sounds, but no music', compiles, async () => {
   const { out } = await stall(),
     { GROUPS } = await import(pathToFileURL(path.join(out, 'src/data/pictures.ts')));

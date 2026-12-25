@@ -4,6 +4,9 @@ import path from 'node:path';
 import { inspectLegacyProject, readProjectFile, refuse } from './inspect.mjs';
 import { reviewSelectedApis } from './gap-report.mjs';
 import { inspectHostUsage } from './host-usage.mjs';
+import { discoverEngineBundle } from './doctor.mjs';
+import { collectAssetUses } from './legacy-assets.mjs';
+import { checkHost, selectedPages } from './host-preflight.mjs';
 import { inspectOriginalRoute } from './original-route.mjs';
 
 function webRoute(report) {
@@ -62,6 +65,25 @@ export function inspectRoutes(source, config = {}, options = {}) {
     );
     if (web.apiReview.status === 'review-required') web.nextAction = 'review-selected-apis-before-conversion';
   }
+  let targetHost;
+  if (options.targetHost !== undefined || options.engine !== undefined) {
+    const host = options.targetHost ?? 'web';
+    if (host !== 'web' && host !== 'legacy-android')
+      refuse('MIGRATE_ARGUMENTS', 'Choose --target-host web or legacy-android.');
+    if (host !== 'web' && options.engine !== undefined)
+      refuse('MIGRATE_ARGUMENTS', '--engine selects a Web bundle, not the openLegacyAndroid adapter.');
+    const engine = host === 'web' && discoverEngineBundle(options.engine && path.resolve(options.engine), source);
+    const selected = new Map(report.inputs?.map(item => [item.path, item.sha256]));
+    const pages =
+      report.resources?.files &&
+      selectedPages(collectAssetUses(report.resources), key => {
+        const file = readProjectFile(source, key);
+        if (file.identity.sha256 !== selected.get(key))
+          refuse('MIGRATE_INPUT_CHANGED', 'A selected image changed during host inspection.', { path: key });
+        return file.bytes;
+      });
+    targetHost = checkHost(host, pages, web.apiReview, engine);
+  }
   const android = inspectOriginalRoute(source, report, options);
   let sources = report.inventory?.scripts.sourceOrder ?? report.sources?.map(s => s.path) ?? [];
   let scanScope = 'authored-manifest-sources';
@@ -88,5 +110,5 @@ export function inspectRoutes(source, config = {}, options = {}) {
   };
   if (hostUsage.findings && Object.keys(hostUsage.findings).length)
     android.reviewBeforeGameplay = Object.keys(hostUsage.findings);
-  return { ...report, routes: { schemaVersion: 1, web, android, hostUsage } };
+  return { ...report, routes: { schemaVersion: 1, web, android, hostUsage, ...(targetHost && { targetHost }) } };
 }
