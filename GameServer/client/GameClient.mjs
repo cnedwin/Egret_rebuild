@@ -659,12 +659,11 @@ export class GameRoom extends EventDispatcher {
     const request = this.#endConnection(new EgretError('ROOM_DISPOSED'));
     this.#cancelCommands('ROOM_DISPOSED');
     this.#unconfirmed.clear();
-    // Native cancellation callbacks and user transports can throw during disposal.
+    // Cancellation, transport and listener cleanup can each throw. Always release ownership.
     try {
       try { request?.abort(); } finally { this.#detach(); }
     } finally {
-      this.clearListeners();
-      release();
+      try { this.clearListeners(); } finally { release(); }
     }
   }
 }

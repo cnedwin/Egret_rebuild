@@ -238,6 +238,24 @@ test('a throwing socket close still releases the scene client and outstanding co
   room.dispose();
 });
 
+test('listener cleanup failure still releases the room from its scene', async t => {
+  const { scene, scope, options, sockets } = await fixture(t);
+  const before = scope.size;
+  const joining = joinGameRoom(scene, options);
+  sockets[0].view(0, 10);
+  const room = await joining;
+  const cause = new Error('fixture unsubscribe');
+  const signal = {
+    aborted: false, reason: undefined, addEventListener() {},
+    removeEventListener() { throw cause; }
+  };
+  room.on(RoomEvent.CHANGE, () => {}, { signal });
+  assert.throws(() => room.dispose(), error => hasCode('EVENT_LISTENER_CLEANUP_FAILED')(error) && error.cause === cause);
+  room.dispose();
+  assert.equal(scope.size, before);
+  assert.equal(sockets[0].closed, 1);
+});
+
 test('asynchronous invalidation fails the first draw and releases the transport', async t => {
   const { scope, options, sockets } = await fixture(t);
   const joining = joinGameRoom({ scope, async invalidate() {} }, options);
