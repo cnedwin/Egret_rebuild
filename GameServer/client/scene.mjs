@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { EgretError, Event } from './engine.mjs';
-import { createGameClient, RoomEvent } from './index.mjs';
+import { createSceneClient, RoomEvent } from './GameClient.mjs';
 
 function synchronous(result) {
   if (typeof result?.then === 'function') {
@@ -30,7 +30,7 @@ export async function joinGameRoom(scene, options) {
   }
 
   // Acquire ownership before the first socket opens, including while joinRoom is pending.
-  const client = scope.use(createGameClient(options));
+  const client = createSceneClient(scope, options);
   try {
     const room = await client.joinRoom(options);
     room.on(RoomEvent.CHANGE, () => {

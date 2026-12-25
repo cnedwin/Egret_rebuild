@@ -17,7 +17,7 @@ const launcher = 'GameServer/release/launcher.mjs';
 const hash = (data, algorithm = 'sha256', format = 'hex') => createHash(algorithm).update(data).digest(format);
 const write = (file, text) => writeFileSync(file, canonicalTextBytes(text), { flag: 'wx' });
 const json = value => JSON.stringify(value, null, 2);
-const git = (...args) => execFileSync('git', args, { cwd: root });
+const git = (...args) => execFileSync('git', args, { cwd: root, maxBuffer: 4 * 1024 * 1024 });
 
 function checkRevision(version) {
   assert.match(version, /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/, 'Expected a stable EGS version');
@@ -40,6 +40,15 @@ function checkRevision(version) {
   const engine = JSON.parse(blob('Wing/vendor/egret2d/package.json'));
   assert.equal(engine.name, '@egret/2d', 'Wrong engine package');
   assert.match(engine.version, /^7\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/, 'Expected a stable Egret 7 engine package');
+  // Read the same commit as the source kit. A development snapshot can reuse a release version.
+  const studio = JSON.parse(blob('Wing/vendor/studio-engine.json'));
+  assert.equal(studio.profile, 'studio', 'Unexpected Studio receipt profile');
+  assert.equal(studio.version, engine.version, 'Studio receipt version mismatch');
+  assert.match(studio.sourceCommit, /^[0-9a-f]{40}$/, 'Invalid Studio receipt source commit');
+  const module = blob('Wing/vendor/egret2d/egret2d.mjs');
+  assert.equal(hash(module), studio.sha256?.['egret2d.mjs'], 'Studio module digest mismatch');
+  assert.ok(module.toString('utf8', 0, 80).startsWith('/*! Egret engine ' + engine.version + ','),
+    'Studio module version mismatch');
   return { sourceCommit: commit, engine: engine.version };
 }
 

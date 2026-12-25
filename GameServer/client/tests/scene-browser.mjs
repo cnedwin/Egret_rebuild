@@ -87,6 +87,11 @@ test('Play scenes render two seats on demand and release their own connections',
       two.submitted === two.frames.length, scenes);
     assert.equal(await scenes.evaluate(([one]) => one.frames.length), count);
     const secondClosed = sockets[1].waitForEvent('close');
+    assert.equal(await scenes.evaluate(([, two]) => {
+      const before = two.game.scope.size;
+      two.room.dispose();
+      return before - two.game.scope.size;
+    }), 1);
     await scenes.evaluate(([, two]) => two.game.dispose());
     await secondClosed;
     assert.deepEqual(await scenes.evaluate(states => states.map(s => [s.game.scope.state, s.room.state, ...s.errors])),

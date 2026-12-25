@@ -2,6 +2,8 @@
 
 English | [简体中文](MILESTONES.zh-CN.md) · [Project](README.md) · [Design](docs/design.md)
 
+**0.8.3** Both client packages and new projects use Engine 7.5.0. Packaging checks the Studio module. Installation tests check scene `Scope` and event identity. Leaving a room, a failed join or a drawing error releases the room’s dedicated client from the scene scope. If the client closes after the first view but before the join completes, the join rejects with `ROOM_DISPOSED`. On Windows the first build uses a shorter temporary path and keeps the existing executable cache layout. Protocol 1, server rules and the database schema are unchanged.
+
 **0.8.2** The client and the 2D module for new projects move to Engine 7.4.0. This fixes the `Scope` type conflict in `joinGameRoom` for 7.4.0 projects. Protocol 1, server rules and the database schema are unchanged.
 
 **0.8.1** The client and the 2D module in the source kit move from Engine 7.3.1 to 7.3.2. Server rules, protocol and database schema are unchanged. Rebuild the editable project in a new directory and let active rooms finish on the original server.

@@ -105,6 +105,8 @@ test('only configured routes are used, even for server hints, socket errors and 
   room.pause();
   tick(10000);
   assert.equal(sockets.length, 4);
+  room.dispose();
+  assert.equal(client.isDisposed, false);
   assert.equal(sibling.state, 'ready');
 });
 

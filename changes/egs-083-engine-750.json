@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "en": {
+    "title": "EGS 0.8.3 uses Engine 7.5.0 for rooms and new projects",
+    "body": "Both client packages share Engine 7.5.0 with the game. Scenes release room clients on exit or failure. Closing a client during a join can no longer return a disposed room. Windows builds use shorter temporary paths. The 0.8.2 host remains compatible. Keep the 0.8.2 client for Engine 7.4.0."
+  },
+  "zh": {
+    "title": "EGS 0.8.3 的联机客户端和新工程使用引擎 7.5.0",
+    "body": "两个客户端包都与游戏共用引擎 7.5.0。退房、入房失败或绘制出错时，场景会释放房间的专用客户端。入房期间关闭客户端不会再返回已释放的房间。Windows 编译改用较短的临时路径。现有 0.8.2 服务端可继续使用。引擎 7.4.0 工程请保留 0.8.2 客户端。"
+  }
+}

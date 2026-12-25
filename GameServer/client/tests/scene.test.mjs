@@ -86,17 +86,22 @@ test('a plain scene can dispose one binding without stopping the other', async t
   const { scope, options, sockets } = await fixture(t);
   const values = [];
   const attach = () => joinGameRoom({ scope }, { ...options, draw(view) { values.push(view.tick); } });
+  const before = scope.size;
   const first = attach();
   const second = attach();
   sockets[0].view(1, 10);
   sockets[1].view(2, 20);
   const [a, b] = await Promise.all([first, second]);
+  assert.equal(scope.size, before + 2);
   a.dispose();
   a.dispose();
+  assert.equal(scope.size, before + 1);
   sockets[0].view(3, 30);
   sockets[1].view(4, 40);
   assert.deepEqual(values, [1, 2, 4]);
   assert.equal(b.state, 'ready');
+  b.dispose();
+  assert.equal(scope.size, before);
   scope.dispose();
   assert.deepEqual(sockets.map(s => s.closed), [1, 1]);
 });
@@ -164,6 +169,9 @@ test('a socket factory cannot overwrite a newer connection with an abandoned att
 
 test('invalid callbacks and failed joins leave no live socket or listener', async t => {
   const { scene, options, sockets } = await fixture(t);
+  const before = scene.scope.size;
+  await assert.rejects(joinGameRoom(scene, { ...options, ticket: '' }), hasCode('INVALID_JOIN'));
+  assert.equal(scene.scope.size, before);
   await assert.rejects(joinGameRoom(scene, { ...options, draw: null }), hasCode('INVALID_GAME_SCENE'));
   await assert.rejects(joinGameRoom({}, options), hasCode('INVALID_GAME_SCENE'));
   await assert.rejects(joinGameRoom({ ...scene, invalidate: 4 }, options), hasCode('INVALID_GAME_SCENE'));
@@ -171,6 +179,7 @@ test('invalid callbacks and failed joins leave no live socket or listener', asyn
   const joining = joinGameRoom(scene, options);
   sockets[0].onmessage({ data: JSON.stringify({ version: 1, type: 'error', error: 'INVALID_TICKET' }) });
   await assert.rejects(joining, hasCode('INVALID_TICKET'));
+  assert.equal(scene.scope.size, before);
   assert.equal(sockets[0].closed, 1);
 });
 
@@ -183,9 +192,11 @@ test('first draw rejects on disposal, synchronous failure or an async event hand
   ];
   for (const [draw, expected] of cases) {
     const { scene, options, sockets, updates } = await fixture(t);
+    const before = scene.scope.size;
     const joining = joinGameRoom(scene, { ...options, draw });
     sockets[0].view(0, 10);
     await assert.rejects(joining, expected);
+    assert.equal(scene.scope.size, before);
     assert.deepEqual(updates, []);
     assert.equal(sockets[0].closed, 1);
   }
@@ -193,6 +204,7 @@ test('first draw rejects on disposal, synchronous failure or an async event hand
 
 test('a later draw failure reaches RoomEvent.ERROR and ends only this room', async t => {
   const { scene, scope, options, sockets } = await fixture(t);
+  const before = scope.size;
   const joining = joinGameRoom(scene, options);
   sockets[0].view(0, 10);
   const room = await joining;
@@ -207,6 +219,41 @@ test('a later draw failure reaches RoomEvent.ERROR and ends only this room', asy
   assert.equal(room.state, 'disposed');
   assert.equal(sockets[0].closed, 1);
   assert.equal(scope.state, 'open');
+  assert.equal(scope.size, before);
+});
+
+test('a throwing socket close still releases the scene client and outstanding commands', async t => {
+  const { scene, scope, options, sockets } = await fixture(t);
+  const before = scope.size;
+  const joining = joinGameRoom(scene, options);
+  sockets[0].view(0, 10);
+  const room = await joining;
+  const pending = room.sendCommand('move', { x: 1, y: 0 });
+  const cause = new Error('fixture close');
+  sockets[0].close = () => { throw cause; };
+  assert.throws(() => room.dispose(), error => error === cause);
+  await assert.rejects(pending, hasCode('ROOM_DISPOSED'));
+  assert.equal(scope.size, before);
+  assert.equal(sockets[0].onmessage, null);
+  room.dispose();
+});
+
+test('listener cleanup failure still releases the room from its scene', async t => {
+  const { scene, scope, options, sockets } = await fixture(t);
+  const before = scope.size;
+  const joining = joinGameRoom(scene, options);
+  sockets[0].view(0, 10);
+  const room = await joining;
+  const cause = new Error('fixture unsubscribe');
+  const signal = {
+    aborted: false, reason: undefined, addEventListener() {},
+    removeEventListener() { throw cause; }
+  };
+  room.on(RoomEvent.CHANGE, () => {}, { signal });
+  assert.throws(() => room.dispose(), error => hasCode('EVENT_LISTENER_CLEANUP_FAILED')(error) && error.cause === cause);
+  room.dispose();
+  assert.equal(scope.size, before);
+  assert.equal(sockets[0].closed, 1);
 });
 
 test('asynchronous invalidation fails the first draw and releases the transport', async t => {

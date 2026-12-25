@@ -1,7 +1,7 @@
 name: Egret Game Server
 on:
   pull_request:
-    paths: ['GameServer/**', '.github/workflows/game-server.yml', 'Wing/vendor/egret2d/egret2d.mjs', 'Wing/server/play-preview.mjs', 'Wing/server/game-health.mjs', 'Wing/server/mcp-server.mjs', 'Wing/bin/egret-wing-mcp.mjs', 'runtime-sdk/project/**', 'runtime-sdk/ios/prepare.mjs', 'runtime-sdk/android/player/export-project.mjs']
+    paths: ['GameServer/**', '.github/workflows/game-server.yml', 'Wing/vendor/egret2d/egret2d.mjs', 'Wing/public/stage.html', 'Wing/public/runtime/wing-shaders.mjs', 'Wing/server/play-preview.mjs', 'Wing/server/game-health.mjs', 'Wing/server/mcp-server.mjs', 'Wing/bin/egret-wing-mcp.mjs', 'runtime-sdk/project/**', 'runtime-sdk/ios/prepare.mjs', 'runtime-sdk/android/player/export-project.mjs']
   push:
     branches: [main]
     paths: ['GameServer/**', '.github/workflows/game-server.yml']

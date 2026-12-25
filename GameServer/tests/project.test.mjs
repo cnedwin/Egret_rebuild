@@ -19,6 +19,16 @@ test('independent editable game, reproducible private package and public allowli
   const play=(...args)=>run('--project',project,...args);
   run('new',project,'--template','buzzer');
   assert.throws(()=>run('new',project));
+  // New projects inherit the matching engine and client. Rebuilding keeps local edits to all three.
+  const customized = new Map();
+  for (const name of ['engine.mjs', 'GameClient.mjs', 'scene.mjs']) {
+    const source = name === 'engine.mjs' ? '../../Wing/vendor/egret2d/egret2d.mjs' : '../client/' + name;
+    const stock = await readFile(new URL(source, import.meta.url));
+    const file = join(project, 'client', name);
+    assert.deepEqual(await readFile(file), stock);
+    customized.set(name, Buffer.concat([stock, Buffer.from('\n// Project-local change.\n')]));
+    await writeFile(file, customized.get(name));
+  }
   const guide=await readFile(join(project,'AGENTS.md'),'utf8');
   assert.match(guide,/egs inspect/);
   assert.match(guide,/joinGameRoom/);
@@ -33,6 +43,10 @@ test('independent editable game, reproducible private package and public allowli
   await writeFile(join(project,'.env'),'test_only_secret');
   await writeFile(join(project,'play','hidden.map'),'test_only_secret');
   const build=play('build','--output',dist);
+  for (const [name, bytes] of customized) {
+    assert.deepEqual(await readFile(join(project, 'client', name)), bytes);
+    assert.deepEqual(await readFile(join(dist, 'public', 'client', name)), bytes);
+  }
   assert.equal(build.buildHash,play('build','--output',join(tmp,'dist2')).buildHash);
   assert.throws(()=>play('build','--output',dist));
   assert.deepEqual((await readdir(join(dist,'public'),{recursive:true,withFileTypes:true})).filter(x=>x.isFile()).map(x=>x.name).sort(),
