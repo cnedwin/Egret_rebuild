@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "en": {
+    "title": "Wing 1.8.1 includes EGS 0.8.3 for offline multiplayer on Windows",
+    "body": "The full Windows installer includes [EGS 0.8.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.3). Its two-player quiz now uses Engine 7.5.0, the same version as all 12 Wing templates. The npm and GitHub Packages distributions omit the native host.\n\nAn in-app update keeps the existing offline host, including EGS 0.8.2 from Wing 1.8.0. To update a host managed by Wing, finish the game and open **More → Multiplayer service**. Connect to the local service if needed, then check for updates. Confirm the update to start a new room. Your project keeps its engine and client. Use `@egret/egs-client` 0.8.3 with Engine 7.5.0 and keep 0.8.2 with Engine 7.4.0."
+  },
+  "zh": {
+    "title": "Wing 1.8.1 的 Windows 完整安装包内置 EGS 0.8.3，可离线联机试玩",
+    "body": "Windows 完整安装包随附 [EGS 0.8.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.3)。双人抢答和 Wing 的 12 款模板现在都使用引擎 7.5.0。npm 和 GitHub Packages 分发的包不含原生服务端。\n\n应用内更新会保留原来的离线服务端，包括 Wing 1.8.0 随附的 EGS 0.8.2。要升级 Wing 管理的服务，请先结束对局，再打开「更多 → 联机服务」。未连接时先点「连接本地服务」，再点「检查更新」。确认升级后会另开房间。已有工程的引擎和客户端保持不变。引擎 7.5.0 推荐用 `@egret/egs-client` 0.8.3，7.4.0 请保留 0.8.2。"
+  }
+}
