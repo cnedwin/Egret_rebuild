@@ -1990,14 +1990,14 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   }
   /**
    * Whether a frame asks for errors while it is submitted, so that one is refused before it reaches the canvas: when
-   * it made a native object, gave the canvas a new size, writes a layer or is read back. Any other frame repeats
-   * commands on objects that were proven, and asks once, after its fence: each query waits for the GPU process.
+   * it made a native object, gave the canvas a new size, writes a legacy layer or is read back. A private target
+   * never reaches the canvas before its fence. Storage and framebuffer qualification are still checked immediately.
+   * Its draw joins the existing pending error check before the revision can be published or sampled.
    */
   private asks(record: Record2D): boolean {
+    if (record.layerWrite) return !record.layerWrite.target;
     return (record.asking ||=
-      record.layerWrite !== undefined ||
-      record.ticket !== undefined ||
-      (record.created !== undefined && record.native.created !== record.created));
+      record.ticket !== undefined || (record.created !== undefined && record.native.created !== record.created));
   }
   /** GL does not say which frame raised an error, so every frame that has not asked yet fails with the one found. */
   private failUnasked(failure: unknown): void {
@@ -3315,7 +3315,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         gl.activeTexture(gl.TEXTURE0);
       }
     if (record.layerWrite) {
-      native.check();
+      if (this.asks(record)) native.check();
       return;
     }
     gl.disable(gl.BLEND);

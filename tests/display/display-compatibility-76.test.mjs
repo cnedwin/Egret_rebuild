@@ -203,3 +203,47 @@ test('F01 the 7.5 host and subclass type-check alongside all five optional publi
   if (result.error) throw result.error;
   assert.equal(result.status, 0, result.stdout + result.stderr);
 });
+
+test('a private WebGL2 texture cannot publish a draw that fails at the fence', async () => {
+  const { glPorts } = await import('../fixtures/gl-shared-rendering.mjs');
+  const { createSharedWebGL2Host } = await import('@egret/engine/webgl2');
+  const port = glPorts();
+  const graphics = createSharedWebGL2Host({ canvas: port.canvas });
+  const engine = await createEngineForProfile({ host: graphics }, SHARED_FRAME_PROFILE_2D);
+  const scope = engine.createScope();
+  const node = scope.use(new Sprite());
+  node.graphics.beginFill(0xff3300).drawRect(0, 0, 16, 16).endFill();
+  const target = createRenderTexture2D(engine, scope);
+  try {
+    await target.draw(node);
+    const revision = target.revision;
+    let issued = false;
+    port.onCall = name => {
+      if (name === 'drawArrays' && !issued) {
+        issued = true;
+        port.errors.push(1285);
+      }
+    };
+    const before = port.events.length;
+    const update = target.draw(node);
+    const rejected = assert.rejects(update, e => e.code === 'WEBGL2_OUT_OF_MEMORY');
+    const calls = port.events.slice(before).map(row => row[0]);
+    assert.ok(issued);
+    assert.ok(calls.includes('checkFramebufferStatus'));
+    assert.ok(calls.indexOf('checkFramebufferStatus') < calls.indexOf('drawArrays'));
+    assert.equal(calls.slice(calls.indexOf('drawArrays')).includes('getError'), false);
+    assert.equal(target.revision, revision);
+    await rejected;
+    assert.ok(port.events.slice(before + calls.length).some(row => row[0] === 'getError'));
+    port.onCall = undefined;
+    assert.equal(target.revision, revision);
+    assert.equal(target.state, 'ready');
+    await target.draw(node);
+    assert.equal(target.revision, revision + 1);
+    target.dispose();
+    assert.equal(graphics.getSharedLayerStatus().residentBytes, 0);
+  } finally {
+    port.onCall = undefined;
+    await engine.dispose();
+  }
+});

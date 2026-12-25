@@ -1262,10 +1262,9 @@ function captureSharedContent(
           opacity: alpha,
           clips: flat,
           rect,
-          ...(view ? { target2D: view.token } : {}),
           fillColor: primitive.color,
           fillAlpha: primitive.alpha,
-          ...(call === undefined ? undefined : { shader: call })
+          ...(view ? { target2D: view.token } : call === undefined ? undefined : { shader: call })
         });
         commands.push(command);
         if (kept !== undefined) kept.commands[given] = command;
@@ -1810,7 +1809,7 @@ function captureSharedContent(
     budget.node();
     const state = checkNode(node, parent, engine, capture, tree);
     const kept = keeping && drawn && !refused ? (state.sharedCapture as NodeCapture | undefined) : undefined;
-    if (state.bitmapCache && render && drawn && !refused && !budget.dense(regions.length)) {
+    if (render && state.bitmapCache && drawn && !refused && !budget.dense(regions.length)) {
       const matrix = composeDisplayTransform(parentMatrix, state);
       const view = state.bitmapCache(
         matrix,
@@ -1851,8 +1850,8 @@ function captureSharedContent(
     const resting =
       kept !== undefined &&
       state.renderEffect?.shapeMask === undefined &&
-      state.renderView === undefined &&
       kept.restChanges === state.changes &&
+      state.renderView === undefined &&
       kept.restPrograms === programs &&
       inheritedShade === undefined &&
       kept.parentMatrix === parentMatrix &&
