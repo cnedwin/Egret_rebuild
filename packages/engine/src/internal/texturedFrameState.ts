@@ -63,8 +63,17 @@ export interface TargetEngine2D {
   readonly host: object;
   check(scope: object): void;
   guard(root: DisplayObject): () => void;
-  capture(root: DisplayObject, width: number, height: number, transform: Matrix2D, crop?: Rectangle2D): SharedRenderFrame2D;
-  publish(node: DisplayObject, view: { width: number; height: number; revision: number; ready: boolean; token: object }): void;
+  capture(
+    root: DisplayObject,
+    width: number,
+    height: number,
+    transform: Matrix2D,
+    crop?: Rectangle2D
+  ): SharedRenderFrame2D;
+  publish(
+    node: DisplayObject,
+    view: { width: number; height: number; revision: number; ready: boolean; token: object }
+  ): void;
   readonly context: object;
 }
 export const targetEngines = new WeakMap<object, TargetEngine2D>();

@@ -359,7 +359,12 @@ function stagePlacement(node: DisplayObject, root?: DisplayObject): Matrix2D | u
  * Where a shape mask is in the masked node's units: where it is on the stage when both are on it, as Egret places a
  * mask on the display list, and otherwise as if it were a child of the node.
  */
-function maskPlacement(node: DisplayObject, mask: DisplayObject, maskState: VisualState, root?: DisplayObject): Matrix2D {
+function maskPlacement(
+  node: DisplayObject,
+  mask: DisplayObject,
+  maskState: VisualState,
+  root?: DisplayObject
+): Matrix2D {
   const own = stagePlacement(mask, root),
     of = own === undefined ? undefined : stagePlacement(node, root);
   if (own === undefined || of === undefined) return composeDisplayTransform(identity, maskState);
@@ -793,7 +798,16 @@ export function collectSharedFrameContent(stage: Stage): CapturedSharedContent2D
 
 /** Only a real draw may schedule and sample a disposable bitmap cache. */
 export function collectStageContent(stage: Stage, render: boolean): CapturedSharedContent2D {
-  const content = captureSharedContent(stage, bitmapCaptureState, liveTree, true, undefined, undefined, undefined, render);
+  const content = captureSharedContent(
+    stage,
+    bitmapCaptureState,
+    liveTree,
+    true,
+    undefined,
+    undefined,
+    undefined,
+    render
+  );
   recordMovingFrame(engineOf(stage)!, moving);
   moving = undefined;
   return content;
@@ -803,7 +817,12 @@ export function collectStageContent(stage: Stage, render: boolean): CapturedShar
 let moving: (() => boolean) | undefined;
 
 /** Runtime-private Stage-owned detached capture; never forwarded from the runtime root. */
-export function collectLocalSharedFrameContent(stage: Stage, root: DisplayObject, transform: Matrix2D, crop?: Rectangle2D): CapturedSharedContent2D {
+export function collectLocalSharedFrameContent(
+  stage: Stage,
+  root: DisplayObject,
+  transform: Matrix2D,
+  crop?: Rectangle2D
+): CapturedSharedContent2D {
   return captureSharedContent(stage, bitmapCaptureState, liveTree, false, root, transform, crop);
 }
 
@@ -857,7 +876,11 @@ function captureSharedContent(
   // A detached display capture is isolated from the Stage and its inherited state. Every admitted node still
   // uses the genuine bound tree and the same capture quotas, including hidden descendants.
   if (detachedRoot !== undefined) {
-    if (!isDisplayNode(detachedRoot) || isStageRoot(detachedRoot) || (!localTransform && parentOf(detachedRoot) !== undefined))
+    if (
+      !isDisplayNode(detachedRoot) ||
+      isStageRoot(detachedRoot) ||
+      (!localTransform && parentOf(detachedRoot) !== undefined)
+    )
       throw new EgretError('FRAME_STAGE_INVALID');
     assertLive(detachedRoot);
     if (engineOf(detachedRoot) !== engine) throw new EgretError('ENGINE_MISMATCH');
@@ -1789,16 +1812,36 @@ function captureSharedContent(
     const kept = keeping && drawn && !refused ? (state.sharedCapture as NodeCapture | undefined) : undefined;
     if (state.bitmapCache && render && drawn && !refused && !budget.dense(regions.length)) {
       const matrix = composeDisplayTransform(parentMatrix, state);
-      const view = state.bitmapCache(matrix, parentAlpha !== 1 || !!inheritedShade || !!inheritedClips ||
-        inheritedMaterial !== defaultMaterial || openEffects !== 0, budget, capture);
+      const view = state.bitmapCache(
+        matrix,
+        parentAlpha !== 1 ||
+          !!inheritedShade ||
+          !!inheritedClips ||
+          inheritedMaterial !== defaultMaterial ||
+          openEffects !== 0,
+        budget,
+        capture
+      );
       if (view) {
         (cached ??= []).push(view.accept);
         samples = true;
         const explicit = open('explicit-enter');
         budget.emission(undefined, false);
-        commands.push(freeze({ kind: 'rect' as const, ordinal: commands.length, occurrenceId: nextOccurrence++,
-          materialIndex: materialIndex(defaultMaterial), matrix: freeze(matrix), opacity: 1, clips: noClips,
-          rect: view.rect, target2D: view.token, fillColor: 0xffffff, fillAlpha: 1 }));
+        commands.push(
+          freeze({
+            kind: 'rect' as const,
+            ordinal: commands.length,
+            occurrenceId: nextOccurrence++,
+            materialIndex: materialIndex(defaultMaterial),
+            matrix: freeze(matrix),
+            opacity: 1,
+            clips: noClips,
+            rect: view.rect,
+            target2D: view.token,
+            fillColor: 0xffffff,
+            fillAlpha: 1
+          })
+        );
         close(explicit, undefined);
         return;
       }
@@ -1871,9 +1914,24 @@ function captureSharedContent(
 
   // Clip the fractional part of the last texel independently of the integer backing allocation.
   const outer = crop && open('clip-enter');
-  const area = crop && { previous: undefined, clip: freeze({ matrix: identity, rect: crop }), depth: 1,
-    bounds: clipBounds(identity, crop, undefined), flat: undefined, charged: 0 };
-  enter(detachedRoot ?? stage, localTransform ? parentOf(detachedRoot!) : undefined, true, identity, 1, area, defaultMaterial, undefined);
+  const area = crop && {
+    previous: undefined,
+    clip: freeze({ matrix: identity, rect: crop }),
+    depth: 1,
+    bounds: clipBounds(identity, crop, undefined),
+    flat: undefined,
+    charged: 0
+  };
+  enter(
+    detachedRoot ?? stage,
+    localTransform ? parentOf(detachedRoot!) : undefined,
+    true,
+    identity,
+    1,
+    area,
+    defaultMaterial,
+    undefined
+  );
   while (stack.length !== 0) {
     const cursor = stack[stack.length - 1]!;
     if (cursor.nextChild === cursor.children) {

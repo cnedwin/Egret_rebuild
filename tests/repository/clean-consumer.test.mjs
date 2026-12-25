@@ -145,9 +145,11 @@ test('CC03 each kind of leak between entries is named', () => {
   assert.match(one('@egret/engine', engine('dist/web/shader2d.js')), /loads the web module/);
   // The explicit display entry only binds a factory. A native reader or Host must stay cold until requested.
   assert.deepEqual(
-    separationFaults('@egret/engine/display', [
-      ...plain, engine('dist/web/display.js'), engine('dist/web/shared/targetReaders.js')
-    ], { draws: false }),
+    separationFaults(
+      '@egret/engine/display',
+      [...plain, engine('dist/web/display.js'), engine('dist/web/shared/targetReaders.js')],
+      { draws: false }
+    ),
     []
   );
   for (const module of ['dist/web/shared/targetReadback2D.js', 'dist/web/webgl2.js', 'dist/web/webgpu.js'])

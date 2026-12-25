@@ -575,7 +575,13 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       read: async (surface, width, height) => {
         const revision = this.layers.slots.get(surface)?.ready;
         if (!revision || surface.state !== 'ready' || this.busy) throw new EgretError('RENDER_TARGET_STALE');
-        const bytes = targetReaders.bytes!('WEBGL2', width, height, this.options.maxReadbackBytes, this.snapshot().pendingReadbackBytes);
+        const bytes = targetReaders.bytes!(
+          'WEBGL2',
+          width,
+          height,
+          this.options.maxReadbackBytes,
+          this.snapshot().pendingReadbackBytes
+        );
         this.targetReadbackBytes += bytes;
         revision.pins++;
         try {
@@ -1688,10 +1694,15 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     let charge = p.arena;
     if (this.warmQuad && p.layerWrite && targetBakes.has(p.storage.prepared.frame)) {
       this.warmQuad = false;
-      const bytes = 6 * 52, { sharedStride } = qualifySharedWebGL2Alignment(this.limits!.alignment);
+      const bytes = 6 * 52,
+        { sharedStride } = qualifySharedWebGL2Alignment(this.limits!.alignment);
       add('vertex', bytes);
       add('uniform', sharedStride);
-      charge = { ...p.arena, vertexBytes: p.arena.vertexBytes + bytes, uniformBytes: p.arena.uniformBytes + sharedStride };
+      charge = {
+        ...p.arena,
+        vertexBytes: p.arena.vertexBytes + bytes,
+        uniformBytes: p.arena.uniformBytes + sharedStride
+      };
     }
     const plan = this.pool.plan(requests);
     this.active();
@@ -2138,8 +2149,11 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     for (const [index, entry] of pagePlan.hits) layout.pageTextures.set(index, entry.resource!);
     for (const [index, entry] of pagePlan.made) layout.pageTextures.set(index, entry.resource!);
     for (const index of pagePlan.missing) layout.pageTextures.set(index, this.readBlankPage(native));
-    if (record.layerWrite) record.layerWrite.short = pagePlan.missing.size > 0 ||
-      record.layerWrite.target === true && [...pagePlan.hits.values(), ...pagePlan.made.values()].some(entry => entry.grade === 'half');
+    if (record.layerWrite)
+      record.layerWrite.short =
+        pagePlan.missing.size > 0 ||
+        (record.layerWrite.target === true &&
+          [...pagePlan.hits.values(), ...pagePlan.made.values()].some(entry => entry.grade === 'half'));
   }
   private readBlankPage(native: GLNativeSession): Page {
     if (this.blankPage) return this.blankPage;
@@ -2874,7 +2888,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
 
   /** A sample already in the working blend space, with the UVs of the clipped rectangle. */
   private sampleProgram(native: GLNativeSession): () => WebGLProgram {
-    return this.targetProgram ??= targetReaders.sampler!(native, sharedWebGL2SolidVertexSource);
+    return (this.targetProgram ??= targetReaders.sampler!(native, sharedWebGL2SolidVertexSource));
   }
 
   private getLayerProgram(native: GLNativeSession, effect: boolean): LayerProgram {
@@ -3076,13 +3090,15 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         (material.addressU !== 'clamp-to-edge' || material.addressV !== 'clamp-to-edge');
       const token = draw.prepared.command.kind === 'rect' ? draw.prepared.command.target2D : undefined;
       const target = token && this.layers.sample(record, token);
-      const wanted = target ? this.sampleProgram(native)() : plain
-        ? this.solidProgram!
-        : repeat
-          ? this.regionRepeatProgram(native, draw.pages.length > 1)
-          : draw.pages.length > 1
-            ? this.pagedProgram!
-            : this.program!;
+      const wanted = target
+        ? this.sampleProgram(native)()
+        : plain
+          ? this.solidProgram!
+          : repeat
+            ? this.regionRepeatProgram(native, draw.pages.length > 1)
+            : draw.pages.length > 1
+              ? this.pagedProgram!
+              : this.program!;
       if (draw.shader) {
         bindShader(
           draw.shader,
@@ -3106,7 +3122,14 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         );
       }
       const firstPage = page === undefined ? undefined : pageTextures.get(draw.pages[0]!)!;
-      gl.bindTexture(gl.TEXTURE_2D, target ? target.owner.value as WebGLTexture : firstPage === undefined ? null : (firstPage.native.value as WebGLTexture));
+      gl.bindTexture(
+        gl.TEXTURE_2D,
+        target
+          ? (target.owner.value as WebGLTexture)
+          : firstPage === undefined
+            ? null
+            : (firstPage.native.value as WebGLTexture)
+      );
       if (hardware && !plain && firstPage !== undefined) syncHardwarePage(firstPage, material);
       for (let unit = 1; unit < draw.pages.length; unit++) {
         const index = draw.pages[unit]!,

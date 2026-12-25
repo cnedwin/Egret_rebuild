@@ -37,10 +37,15 @@ interface Source {
   version: number | undefined;
   regions: Rectangle2D[];
 }
-type Changes = (image: object, since: number) => {
-  readonly version: number;
-  readonly rects: readonly Rectangle2D[] | undefined;
-} | undefined;
+type Changes = (
+  image: object,
+  since: number
+) =>
+  | {
+      readonly version: number;
+      readonly rects: readonly Rectangle2D[] | undefined;
+    }
+  | undefined;
 function changes(image: object, since: number): ReturnType<Changes> {
   return (copyImageData2DPixels as unknown as Record<symbol, Changes>)[
     Symbol.for('egret.contracts.imageData2D.changes')
@@ -51,15 +56,28 @@ function touches(a: Rectangle2D, b: Rectangle2D): boolean {
 }
 
 /** The genuine Engine owns the capability. Only an opted-in root holds a dependency list. */
-export function attachBitmapCache(context: object, root: DisplayObject,
-  sample: (matrix: Matrix2D, reason: string | undefined, current: () => boolean,
-    measure: () => Rectangle2D) => View | undefined, supported = true): () => void {
+export function attachBitmapCache(
+  context: object,
+  root: DisplayObject,
+  sample: (
+    matrix: Matrix2D,
+    reason: string | undefined,
+    current: () => boolean,
+    measure: () => Rectangle2D
+  ) => View | undefined,
+  supported = true
+): () => void {
   if (!isDisplayNode(root) || isStageRoot(root) || engineOf(root) !== context) throw new EgretError('ENGINE_MISMATCH');
   assertLive(root);
   const state = visualOf(root);
   if (state.bitmapCache) throw new EgretError('RENDER_TARGET_PENDING');
-  let members: Member[] = [], sources: Source[] = [], texts: ReturnType<typeof readTextFieldState>[] = [];
-  let units = 0, writes = -1, stamp = 0, blocked: string | undefined;
+  let members: Member[] = [],
+    sources: Source[] = [],
+    texts: ReturnType<typeof readTextFieldState>[] = [];
+  let units = 0,
+    writes = -1,
+    stamp = 0,
+    blocked: string | undefined;
 
   function measure(): Rectangle2D {
     return queryDisplayBounds(root, { maxNodes: 65536, maxPrimitives: 262144 });
@@ -79,31 +97,60 @@ export function attachBitmapCache(context: object, root: DisplayObject,
     blocked = undefined;
     const todo = [root];
     while (todo.length) {
-      const node = todo.pop()!, value = visualOf(node);
-      members.push({ node, state: value, changes: value.changes, transform: value.transformRevision,
-        parent: node === root ? undefined : parentOf(node) });
-      if (node !== root && value.bitmapCache) { blocked = 'nested'; break; }
-      if (members.length > 65536 || value.renderBoundary !== 'none' || value.shading || value.renderEffect || value.maskUsers || value.sharedMaterial ||
-        value.shape || value.renderView || value.clipRect || !value.visible || !value.alpha || readMeshState(node)) {
+      const node = todo.pop()!,
+        value = visualOf(node);
+      members.push({
+        node,
+        state: value,
+        changes: value.changes,
+        transform: value.transformRevision,
+        parent: node === root ? undefined : parentOf(node)
+      });
+      if (node !== root && value.bitmapCache) {
+        blocked = 'nested';
+        break;
+      }
+      if (
+        members.length > 65536 ||
+        value.renderBoundary !== 'none' ||
+        value.shading ||
+        value.renderEffect ||
+        value.maskUsers ||
+        value.sharedMaterial ||
+        value.shape ||
+        value.renderView ||
+        value.clipRect ||
+        !value.visible ||
+        !value.alpha ||
+        readMeshState(node)
+      ) {
         blocked = 'dependency';
         break;
       }
-      const bitmap = readBitmapState(node), text = readTextFieldState(node);
+      const bitmap = readBitmapState(node),
+        text = readTextFieldState(node);
       units += value.primitives.length;
-      if (bitmap) { units++; use(bitmap.lease, bitmap.viewRegion?.packed ?? bitmap.sourceRect); }
+      if (bitmap) {
+        units++;
+        use(bitmap.lease, bitmap.viewRegion?.packed ?? bitmap.sourceRect);
+      }
       if (text) {
         texts.push(text);
         if (text.committed) units++;
         if (text.committed?.lease && text.committed.sourceRect) use(text.committed.lease, text.committed.sourceRect);
       }
-      if (units > 4095 || todo.length + childCountOf(node) > 65536) { blocked = 'budget'; break; }
+      if (units > 4095 || todo.length + childCountOf(node) > 65536) {
+        blocked = 'budget';
+        break;
+      }
       for (let i = 0; i < childCountOf(node); i++) todo.push(childAtOf(node, i)!);
     }
     stamp = state.changes - state.transformRevision;
-    if (!blocked) for (const [lease, regions] of leases) {
-      const image = readBitmapSource(lease);
-      sources.push({ lease, image, regions, version: changes(image, 0)?.version });
-    }
+    if (!blocked)
+      for (const [lease, regions] of leases) {
+        const image = readBitmapSource(lease);
+        sources.push({ lease, image, regions, version: changes(image, 0)?.version });
+      }
   }
   // During animation a transform-only change needs no new dependency list.
   let moved = false;
@@ -147,8 +194,12 @@ export function attachBitmapCache(context: object, root: DisplayObject,
       for (let i = 1; i < members.length; i++) {
         const member = members[i]!;
         assertLive(member.node);
-        if (member.state.seenBy === capture || parentOf(member.node) !== member.parent ||
-            engineOf(member.node) !== context) return;
+        if (
+          member.state.seenBy === capture ||
+          parentOf(member.node) !== member.parent ||
+          engineOf(member.node) !== context
+        )
+          return;
       }
     } catch {
       members = [];

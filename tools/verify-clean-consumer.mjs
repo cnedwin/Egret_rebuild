@@ -128,7 +128,8 @@ export function separationFaults(entry, loaded, { draws }) {
   for (const file of loaded) {
     if (file.outside) faults.push(entry + ' loads ' + file.path + ' from outside the consumer');
     // The display entry binds only the factory and its loading slot. Native readers and Hosts must stay cold.
-    const displayPort = entry === '@egret/engine/display' &&
+    const displayPort =
+      entry === '@egret/engine/display' &&
       ['dist/web/display.js', 'dist/web/shared/targetReaders.js'].includes(file.path);
     if (!web && !displayPort && file.package === '@egret/engine' && file.path.startsWith('dist/web/'))
       faults.push(entry + ' loads the web module ' + file.path);

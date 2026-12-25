@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Only the explicit snapshot factory connects the browser readers. The display API stays host-neutral.
-import { createRenderTexture2D as createTarget, cacheAsBitmap as attach, type BitmapCache2D, type RenderTexture2D } from '#egret-display';
+import {
+  createRenderTexture2D as createTarget,
+  cacheAsBitmap as attach,
+  type BitmapCache2D,
+  type RenderTexture2D
+} from '#egret-display';
 import { targetReaders, targetReadbackBytes } from './shared/targetReaders.js';
 
 export * from '#egret-display';
@@ -25,17 +30,20 @@ const sampler: NonNullable<typeof targetReaders.sampler> = (native, vertex) => {
   const owners = native.recordOwners;
   native.recordOwners = undefined;
   try {
-    const finish = native.beginProgram(vertex, `#version 300 es
+    const finish = native.beginProgram(
+      vertex,
+      `#version 300 es
 precision highp float;
 uniform sampler2D picture;
 in vec2 vertexUV;
 flat in float drawOpacity;
 layout(location = 0) out vec4 color;
 void main() { color = texture(picture, vec2(vertexUV.x, 1.0 - vertexUV.y)) * drawOpacity; }
-`);
+`
+    );
     let program: WebGLProgram | undefined;
     // DrawUniform is this program's only block and uses the initial binding point 0.
-    return () => program ??= finish();
+    return () => (program ??= finish());
   } finally {
     native.recordOwners = owners;
   }

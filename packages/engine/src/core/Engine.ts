@@ -260,10 +260,15 @@ export class Engine {
         this.#context.assertOpen();
         if (!this.#engineScopes.has(scope as Scope)) throw new EgretError('ENGINE_MISMATCH');
       },
-      capture: (root, width, height, transform, crop) => this.executeSharedFrame(
-        { width, height, clearColor: 0, clearAlpha: 0, outputAlpha: 'premultiplied' }, false,
-        undefined, undefined, root, () => preparedDisplayOperations!.captureLocal!(root, transform, crop)
-      ),
+      capture: (root, width, height, transform, crop) =>
+        this.executeSharedFrame(
+          { width, height, clearColor: 0, clearAlpha: 0, outputAlpha: 'premultiplied' },
+          false,
+          undefined,
+          undefined,
+          root,
+          () => preparedDisplayOperations!.captureLocal!(root, transform, crop)
+        ),
       guard: preparedDisplayOperations!.guardLocal!,
       publish: preparedDisplayOperations!.publishView!
     });
@@ -454,8 +459,12 @@ export class Engine {
       const content =
         prepared === undefined
           ? detachedRoot === undefined
-            ? render ? this.#renderContent() : collectSharedFrameContent(this.stage)
-            : localCapture ? localCapture() : this.#captureDetachedContent(detachedRoot)
+            ? render
+              ? this.#renderContent()
+              : collectSharedFrameContent(this.stage)
+            : localCapture
+              ? localCapture()
+              : this.#captureDetachedContent(detachedRoot)
           : prepared.captureContent(this.stage);
       this.#context.assertOpen();
       prepared?.validate();

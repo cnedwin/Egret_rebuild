@@ -28,7 +28,12 @@ import { assertTextFieldScope, readTextFieldState } from './textDisplayState.js'
 import { shaderPortOf } from './displayShader.js';
 import { resolveShape } from './graphicsShape.js';
 import { publishRenderView } from './renderViewState.js';
-import { collectStageContent, collectLocalSharedFrameContent, collectDetachedSharedFrameContent, collectSubtreeSharedFrameContent } from './sharedFrameCapture.js';
+import {
+  collectStageContent,
+  collectLocalSharedFrameContent,
+  collectDetachedSharedFrameContent,
+  collectSubtreeSharedFrameContent
+} from './sharedFrameCapture.js';
 
 type Operations = Parameters<NonNullable<EngineContext['registerPreparedDisplayOperations']>>[0];
 const scopeState = Object.getOwnPropertyDescriptor(Scope.prototype, 'state')!.get!;
@@ -82,9 +87,10 @@ export function createPreparedDisplayOperations(stage: Stage): Operations {
       mesh = readMeshState(node),
       text = readTextFieldState(node);
     const shape = visualOf(node).shape;
-    if (shape) for (const part of resolveShape(shape)?.parts ?? []) {
-      if (part.bitmap) readBitmapImage(part.bitmap.lease);
-    }
+    if (shape)
+      for (const part of resolveShape(shape)?.parts ?? []) {
+        if (part.bitmap) readBitmapImage(part.bitmap.lease);
+      }
     if (bitmap) readBitmapImage(bitmap.lease);
     if (mesh) readMeshCaptureImage(mesh);
     if (text) {
@@ -164,9 +170,10 @@ export function createPreparedDisplayOperations(stage: Stage): Operations {
         validateInputs(inputs);
         for (const { node } of inputs) {
           const shading = visualOf(node).shading;
-          if (shading) for (const source of [shading.material, ...shading.filters ?? []]) {
-            if (source && !shaderPortOf(source)?.images()) throw new EgretError('RENDER_TARGET_DEPENDENCY');
-          }
+          if (shading)
+            for (const source of [shading.material, ...(shading.filters ?? [])]) {
+              if (source && !shaderPortOf(source)?.images()) throw new EgretError('RENDER_TARGET_DEPENDENCY');
+            }
         }
       };
     },
@@ -258,7 +265,8 @@ export function createPreparedDisplayOperations(stage: Stage): Operations {
     commit(token: object): void {
       const plan = read(token);
       const notice = displayObservers?.replace(
-        [{ parent: plan.target, previous: plan.previous, next: plan.next }], 'prepared'
+        [{ parent: plan.target, previous: plan.previous, next: plan.next }],
+        'prepared'
       );
       // Publish the tree and retire the token before any observer can run.
       publishPreparedChildren(plan.target, plan.previous, plan.next);

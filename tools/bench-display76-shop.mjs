@@ -22,16 +22,18 @@ export function setup(sdk, scope, lease, scenario, arm) {
       bitmap.x = x;
       bitmap.y = y;
       bitmap.scaleX = bitmap.scaleY = size / 16;
-      bitmap.sourceRect = { x: cell % 16 * 16, y: (cell >> 4) * 16, width: 16, height: 16 };
+      bitmap.sourceRect = { x: (cell % 16) * 16, y: (cell >> 4) * 16, width: 16, height: 16 };
       icons.push(bitmap);
     }
     icon(i, 24, 4, 48);
     for (let j = 0; j < 5; j++) icon(j < (i % 5) + 1 ? 37 : 38, 8 + j * 16, 56, 16);
     icon(49, 30, 76, 16);
-    icon(64 + i % 10, 50, 76, 16);
+    icon(64 + (i % 10), 50, 76, 16);
   }
   if (icons.length !== 200 || panel.width !== 512 || panel.height !== 512) throw Error('Bad panel');
-  let cache, dynamic = false, start;
+  let cache,
+    dynamic = false,
+    start;
   return {
     step(k) {
       if (dynamic) icons[0].x = 24 + (k % 2);
@@ -82,8 +84,14 @@ export function setup(sdk, scope, lease, scenario, arm) {
       const time = performance.now();
       const elapsed = start && time - start;
       start = time;
-      return { elements: icons.length + 25, elapsed, hits: cache?.hits, rebuilds: cache?.rebuilds,
-        state: cache?.state, reason: cache?.reason };
+      return {
+        elements: icons.length + 25,
+        elapsed,
+        hits: cache?.hits,
+        rebuilds: cache?.rebuilds,
+        state: cache?.state,
+        reason: cache?.reason
+      };
     }
   };
 }

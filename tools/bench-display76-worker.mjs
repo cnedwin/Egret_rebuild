@@ -11,8 +11,18 @@ const enabled = arm === 'c';
 const manifest = JSON.parse(readFileSync('./packages/engine/package.json', 'utf8'));
 const entry = name => import(pathToFileURL(resolve('packages/engine', manifest.exports[name].import)).href);
 const {
-  Bitmap, DisplayObject, DisplayObjectContainer, Event, Sprite, createEngine, createEventType,
-  createAssetRef, createAssetType, createImageData2D, createTexture, isTexture
+  Bitmap,
+  DisplayObject,
+  DisplayObjectContainer,
+  Event,
+  Sprite,
+  createEngine,
+  createEventType,
+  createAssetRef,
+  createAssetType,
+  createImageData2D,
+  createTexture,
+  isTexture
 } = await entry('.');
 const display = enabled ? await entry('./display') : undefined;
 const host = () => ({
@@ -24,8 +34,10 @@ const host = () => ({
   }
 });
 const frame = { width: 1280, height: 720 };
-const warmup = 300, frames = 1800;
-const traces = {}, observations = {};
+const warmup = 300,
+  frames = 1800;
+const traces = {},
+  observations = {};
 function clock(start) {
   return performance.now() - start;
 }
@@ -67,7 +79,8 @@ function heap(engine) {
 function siblings(engine) {
   const parent = engine.stage.addChild(new DisplayObjectContainer());
   const batch = 64;
-  let revisited = 0, armed = false;
+  let revisited = 0,
+    armed = false;
   class Canary extends Sprite {
     assertUsable() {
       if (armed) revisited++;
@@ -101,7 +114,8 @@ function siblings(engine) {
 
 function bubbling(engine) {
   const root = engine.stage.addChild(new DisplayObjectContainer());
-  let leaf = root, calls = 0;
+  let leaf = root,
+    calls = 0;
   for (let i = 0; i < 10; i++) leaf = leaf.addChild(new DisplayObjectContainer());
   const tap = createEventType('bench-bubble', { bubbles: true });
   root.on(tap, () => calls++);
@@ -121,7 +135,10 @@ function capture(engine) {
   const panel = engine.stage.addChild(new DisplayObjectContainer());
   const sprites = Array.from({ length: 256 }, (_, i) => {
     const sprite = panel.addChild(new Sprite());
-    sprite.graphics.beginFill(0x4832aa + i).drawRect(0, 0, 12, 12).endFill();
+    sprite.graphics
+      .beginFill(0x4832aa + i)
+      .drawRect(0, 0, 12, 12)
+      .endFill();
     sprite.x = (i * 37) % 1200;
     sprite.y = (i * 53) % 680;
     return sprite;
@@ -146,9 +163,14 @@ function mounting(engine) {
   const children = Array.from({ length: 1000 }, () => panel.addChild(new DisplayObject()));
   engine.stage.removeChild(panel);
   const empty = () => {};
-  const stop = enabled ? children.map(node => display.observeDisplay(node, {
-    addedToStage: empty, removedFromStage: empty
-  })) : [];
+  const stop = enabled
+    ? children.map(node =>
+        display.observeDisplay(node, {
+          addedToStage: empty,
+          removedFromStage: empty
+        })
+      )
+    : [];
   const before = enabled ? display.getDisplayLifecycleStats().notifications : 0;
   for (let k = -warmup; k < frames; k++) {
     const start = performance.now();
@@ -179,8 +201,12 @@ async function hit(engine, scope) {
   for (let i = 0; i < size * size; i++) if (i % size >= 8) pixels[4 * i + 3] = 255;
   const type = createAssetType('sample-left-transparent', isTexture);
   engine.assets.register(type, {
-    async load() { return createTexture(createImageData2D({ width: size, height: size, pixels })); },
-    dispose(texture) { texture.dispose(); }
+    async load() {
+      return createTexture(createImageData2D({ width: size, height: size, pixels }));
+    },
+    dispose(texture) {
+      texture.dispose();
+    }
   });
   const lease = scope.use(await engine.assets.acquire(createAssetRef(type, 'test'), { signal: scope.signal }));
   const bitmaps = Array.from({ length: 1000 }, () => {
@@ -226,8 +252,9 @@ function sorting(engine, scope, count) {
     depth[i] = n;
     if (enabled) display.setZIndex(nodes[i], n);
   };
-  const read = enabled ? () => display.getDrawOrder(panel) :
-    () => [...nodes].sort((a, b) => depth[indexes.get(a)] - depth[indexes.get(b)]);
+  const read = enabled
+    ? () => display.getDrawOrder(panel)
+    : () => [...nodes].sort((a, b) => depth[indexes.get(a)] - depth[indexes.get(b)]);
   for (let i = 0; i < count; i++) write(i, (i * 31) % 2048);
   read();
   const before = enabled ? display.getDrawOrderStatus(panel).sorts : 0;

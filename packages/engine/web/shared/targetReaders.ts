@@ -25,7 +25,10 @@ export function targetReadbackBytes(
   throw new EgretError(backend + (over ? '_FRAME_BUDGET' : '_BACKPRESSURE'), {
     details: {
       reason: over ? 'readback' : 'pending-readback',
-      width, height, depth: 0, limitBytes,
+      width,
+      height,
+      depth: 0,
+      limitBytes,
       requestedBytes: over ? amount : pending + amount,
       hint: over ? 'Reduce the render texture size.' : 'Wait for an earlier readback to finish.'
     }

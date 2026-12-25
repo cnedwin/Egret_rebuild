@@ -5,9 +5,12 @@ import { Sprite } from '@egret/engine';
 import { createRenderTexture2D } from '@egret/engine/display';
 
 export async function* target(backend, warm, n, canvas, scenario, arm) {
-  const side = 1024, counterFrames = 300;
+  const side = 1024,
+    counterFrames = 300;
   const diagnostics = [];
-  const onDiagnostic = d => { if (diagnostics.length < 20) diagnostics.push(d.code); };
+  const onDiagnostic = d => {
+    if (diagnostics.length < 20) diagnostics.push(d.code);
+  };
   canvas.width = canvas.height = side;
   const frame = { width: side, height: side, clearColor: 0, clearAlpha: 0 };
   const spec = await (backend === 'webgpu' ? webgpu : webgl)(canvas, onDiagnostic);
@@ -16,23 +19,29 @@ export async function* target(backend, warm, n, canvas, scenario, arm) {
   const scope = sdk.createScope();
   const { device, timer } = spec;
   let visible = document.visibilityState === 'visible';
-  document.addEventListener('visibilitychange', () => { visible &&= document.visibilityState === 'visible'; });
+  document.addEventListener('visibilitychange', () => {
+    visible &&= document.visibilityState === 'visible';
+  });
   try {
     const pixels = new Uint8Array(256 * 256 * 4);
     for (let i = 0; i < 256 * 256; i++) pixels.set([i & 255, i >> 8, (31 * i) & 255, 224], 4 * i);
     const type = createAssetType('offscreen-atlas', isTexture);
     sdk.assets.register(type, {
-      async load() { return createTexture(createImageData2D({ width: 256, height: 256, pixels })); },
-      dispose(texture) { texture.dispose(); }
+      async load() {
+        return createTexture(createImageData2D({ width: 256, height: 256, pixels }));
+      },
+      dispose(texture) {
+        texture.dispose();
+      }
     });
     const lease = scope.use(await sdk.assets.acquire(createAssetRef(type, 'a'), { signal: scope.signal }));
     const panel = sdk.stage.addChild(scope.use(new Sprite()));
     for (let i = 0; i < 256; i++) {
       const image = panel.addChild(new Bitmap(lease));
-      image.x = i % 16 * 64;
+      image.x = (i % 16) * 64;
       image.y = (i >> 4) * 64;
       image.scaleX = image.scaleY = 4;
-      image.sourceRect = { x: i % 16 * 16, y: (i >> 4) * 16, width: 16, height: 16 };
+      image.sourceRect = { x: (i % 16) * 16, y: (i >> 4) * 16, width: 16, height: 16 };
     }
     const snapshot = arm === 'c' ? createRenderTexture2D(sdk, scope) : undefined;
     const options = { rect: { x: 0, y: 0, width: side, height: side } };
@@ -76,13 +85,33 @@ export async function* target(backend, warm, n, canvas, scenario, arm) {
       timing = false;
     }
     return {
-      backend, arm, scenario, timer, device, visible, diagnostics, firstMs, startRevision,
-      userAgent: navigator.userAgent, crossOriginIsolated: globalThis.crossOriginIsolated,
-      width: canvas.width, height: canvas.height, dpr: window.devicePixelRatio,
-      state: snapshot?.state, revision: snapshot?.revision, counterFrames, samples,
-      counters: { ...stats, pageUpload: after.totals.pageWriteBytes - before.totals.pageWriteBytes,
-        readbackPeak: after.highWater.pending.readbackCreditBytes, readyBytes: after.current.images.readyBytes },
-      failure: host.getStatus().firstFailure?.code, gpuMs: gpuMs.slice(0, n), composeMs: gpuMs.slice(n)
+      backend,
+      arm,
+      scenario,
+      timer,
+      device,
+      visible,
+      diagnostics,
+      firstMs,
+      startRevision,
+      userAgent: navigator.userAgent,
+      crossOriginIsolated: globalThis.crossOriginIsolated,
+      width: canvas.width,
+      height: canvas.height,
+      dpr: window.devicePixelRatio,
+      state: snapshot?.state,
+      revision: snapshot?.revision,
+      counterFrames,
+      samples,
+      counters: {
+        ...stats,
+        pageUpload: after.totals.pageWriteBytes - before.totals.pageWriteBytes,
+        readbackPeak: after.highWater.pending.readbackCreditBytes,
+        readyBytes: after.current.images.readyBytes
+      },
+      failure: host.getStatus().firstFailure?.code,
+      gpuMs: gpuMs.slice(0, n),
+      composeMs: gpuMs.slice(n)
     };
   } finally {
     scope.dispose();

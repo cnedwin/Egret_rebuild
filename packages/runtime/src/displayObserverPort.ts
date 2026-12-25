@@ -10,7 +10,11 @@ export interface DisplayNotice {
 
 /** No listeners or storage on a display node. The observer module connects only on demand. */
 interface ObserverPort {
-  edge(node: DisplayObject, parent: DisplayObjectContainer | undefined, reason: 'add' | 'remove' | 'ui' | 'dispose' | 'paragraph'): DisplayNotice | undefined;
+  edge(
+    node: DisplayObject,
+    parent: DisplayObjectContainer | undefined,
+    reason: 'add' | 'remove' | 'ui' | 'dispose' | 'paragraph'
+  ): DisplayNotice | undefined;
   clear(parent: DisplayObjectContainer): DisplayNotice | undefined;
   replace(rows: readonly UiTreeReplacement[], reason: 'ui' | 'prepared'): DisplayNotice | undefined;
   terminal(node: DisplayObject): DisplayNotice | undefined;

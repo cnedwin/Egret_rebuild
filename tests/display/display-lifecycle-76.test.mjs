@@ -8,7 +8,8 @@ import { host } from '../helpers/engine.mjs';
 
 const code = expected => error => error?.code === expected;
 const kinds = ['attached', 'detached', 'addedToStage', 'removedFromStage', 'disposed'];
-const record = (node, rows) => observeDisplay(node, Object.fromEntries(kinds.map(key => [key, event => rows.push(event)])));
+const record = (node, rows) =>
+  observeDisplay(node, Object.fromEntries(kinds.map(key => [key, event => rows.push(event)])));
 async function engineFor(t, diagnostics = []) {
   const engine = await createEngine({ host: host().adapter, onDiagnostic: d => diagnostics.push(d) });
   t.after(() => engine.dispose());
@@ -23,11 +24,19 @@ test('L01 commits one parent edge and ordered subtree membership without alterin
   const first = new Sprite();
   const second = new Sprite();
   const nested = new Sprite();
-  const names = new Map([[root, 'root'], [first, 'one'], [second, 'two'], [nested, 'inner']]);
+  const names = new Map([
+    [root, 'root'],
+    [first, 'one'],
+    [second, 'two'],
+    [nested, 'inner']
+  ]);
   const rows = [];
   for (const node of names.keys()) record(node, rows);
   function take(...expected) {
-    assert.deepEqual(rows.map(r => names.get(r.node) + '.' + r.kind), expected);
+    assert.deepEqual(
+      rows.map(r => names.get(r.node) + '.' + r.kind),
+      expected
+    );
     assert.ok(rows.every(Object.isFrozen));
     return rows.splice(0);
   }
@@ -36,7 +45,13 @@ test('L01 commits one parent edge and ordered subtree membership without alterin
   root.addChildAt(second, 1);
   take('one.attached', 'inner.attached', 'two.attached');
   a.addChildAt(root, 0);
-  const entered = take('root.attached', 'root.addedToStage', 'one.addedToStage', 'inner.addedToStage', 'two.addedToStage');
+  const entered = take(
+    'root.attached',
+    'root.addedToStage',
+    'one.addedToStage',
+    'inner.addedToStage',
+    'two.addedToStage'
+  );
   assert.ok(entered.every(e => e.oldStage === undefined && e.newStage === stage && e.commit === entered[0].commit));
   assert.equal(entered[2].oldParent, root);
   assert.equal(entered[2].newParent, root);
@@ -52,14 +67,26 @@ test('L01 commits one parent edge and ordered subtree membership without alterin
   assert.ok(moved[0].commit > entered[0].commit);
   assert.equal(moved[0].commit, moved[1].commit);
   b.removeChild(root);
-  const left = take('inner.removedFromStage', 'one.removedFromStage', 'two.removedFromStage', 'root.removedFromStage', 'root.detached');
+  const left = take(
+    'inner.removedFromStage',
+    'one.removedFromStage',
+    'two.removedFromStage',
+    'root.removedFromStage',
+    'root.detached'
+  );
   assert.ok(left.every(e => e.oldStage === stage && e.newStage === undefined));
   a.addChild(root);
   take('root.attached', 'root.addedToStage', 'one.addedToStage', 'inner.addedToStage', 'two.addedToStage');
   const counts = [];
   observeDisplay(first, { detached: () => counts.push(root.numChildren) });
   root.removeChildren();
-  const removed = take('inner.removedFromStage', 'one.removedFromStage', 'one.detached', 'two.removedFromStage', 'two.detached');
+  const removed = take(
+    'inner.removedFromStage',
+    'one.removedFromStage',
+    'one.detached',
+    'two.removedFromStage',
+    'two.detached'
+  );
   assert.deepEqual(counts, [0]);
   assert.ok(removed.every(e => e.reason === 'removeChildren' && e.commit === removed[0].commit));
   first.dispose();
@@ -94,12 +121,19 @@ test('L02 no publication on failed validation, wrong engine, preview, cancellati
   observeDisplay(old, {
     removedFromStage() {
       seen.push(target.getChildAt(0), old.parent);
-      try { ticket.commit(); } catch (error) { seen.push(error.code); }
+      try {
+        ticket.commit();
+      } catch (error) {
+        seen.push(error.code);
+      }
     }
   });
   ticket.commit();
   assert.deepEqual(seen, [candidate, undefined, 'DISPLAY_SUBTREE_RETIRED']);
-  assert.deepEqual(rows.map(e => e.kind), ['removedFromStage', 'detached', 'attached', 'addedToStage']);
+  assert.deepEqual(
+    rows.map(e => e.kind),
+    ['removedFromStage', 'detached', 'attached', 'addedToStage']
+  );
   assert.ok(rows.every(e => e.reason === 'prepared' && e.commit === rows[0].commit));
 });
 
@@ -114,7 +148,10 @@ test('L02 UI observers see a committed, unlocked revision, including replacement
       const content = scope.use(new Sprite());
       const child = content.addChild(scope.use(new Sprite()));
       const n = this.revision;
-      for (const [node, label] of [[content, 'content'], [child, 'child']]) {
+      for (const [node, label] of [
+        [content, 'content'],
+        [child, 'child']
+      ]) {
         observeDisplay(node, {
           addedToStage() {
             rows.push([n, label, 'in']);
@@ -122,8 +159,12 @@ test('L02 UI observers see a committed, unlocked revision, including replacement
             // This operation must not be rejected as a reentrant commit.
             if (n === 1 && label === 'content') root.setViewport({ width: 99, height: 100 }, 1);
           },
-          removedFromStage() { rows.push([n, label, 'out']); },
-          disposed() { rows.push([n, label, 'end']); }
+          removedFromStage() {
+            rows.push([n, label, 'out']);
+          },
+          disposed() {
+            rows.push([n, label, 'end']);
+          }
         });
       }
       return { content, measuredHeight: 10 };
@@ -131,8 +172,12 @@ test('L02 UI observers see a committed, unlocked revision, including replacement
   };
   const tree = () => ({ id: 'label', kind: 'leaf', content: source });
   const root = createUiRoot({
-    engine, scope: engine.createScope(), id: 'panel',
-    viewport: { width: 100, height: 100 }, density: 1, tree: tree()
+    engine,
+    scope: engine.createScope(),
+    id: 'panel',
+    viewport: { width: 100, height: 100 },
+    density: 1,
+    tree: tree()
   });
   const prepare = async () => {
     for (let i = 0; i < 8; i++) {
@@ -144,7 +189,10 @@ test('L02 UI observers see a committed, unlocked revision, including replacement
   const first = await prepare();
   assert.deepEqual(rows, []);
   root.commit(first);
-  assert.deepEqual(rows, [[1, 'content', 'in'], [1, 'child', 'in']]);
+  assert.deepEqual(rows, [
+    [1, 'content', 'in'],
+    [1, 'child', 'in']
+  ]);
   assert.equal(states[0], root.snapshot().committedRevision);
   source.revision++;
   root.setTree(tree());
@@ -152,13 +200,19 @@ test('L02 UI observers see a committed, unlocked revision, including replacement
   assert.equal(rows.length, 2);
   root.commit(next);
   assert.deepEqual(rows.filter(r => r[2] !== 'end').slice(2), [
-    [1, 'child', 'out'], [1, 'content', 'out'], [2, 'content', 'in'], [2, 'child', 'in']
+    [1, 'child', 'out'],
+    [1, 'content', 'out'],
+    [2, 'content', 'in'],
+    [2, 'child', 'in']
   ]);
   assert.ok(states[2] > states[0]);
   root.dispose();
   assert.equal(rows.filter(r => r[2] === 'end').length, 4);
   assert.equal(rows.filter(r => r[2] === 'out').length, 4);
-  assert.deepEqual(diagnostics.filter(d => d.code.startsWith('DISPLAY_OBSERVER')), []);
+  assert.deepEqual(
+    diagnostics.filter(d => d.code.startsWith('DISPLAY_OBSERVER')),
+    []
+  );
 });
 
 test('L03 reentry queues the next batch, cancellation is immediate, errors do not undo the edit', async t => {
@@ -171,15 +225,34 @@ test('L03 reentry queues the next batch, cancellation is immediate, errors do no
     attached(event) {
       seen.push('first');
       controller.abort();
-      observeDisplay(leaf, { addedToStage() { seen.push('too early'); }, detached() { seen.push('next'); } });
+      observeDisplay(leaf, {
+        addedToStage() {
+          seen.push('too early');
+        },
+        detached() {
+          seen.push('next');
+        }
+      });
       stage.removeChild(leaf);
       seen.push(event.newParent === stage && leaf.parent === undefined ? 'committed' : 'stale');
       throw new Error('bad observer');
     },
-    addedToStage() { seen.push('in'); },
-    removedFromStage() { seen.push('out'); }
+    addedToStage() {
+      seen.push('in');
+    },
+    removedFromStage() {
+      seen.push('out');
+    }
   });
-  const cancel = observeDisplay(leaf, { attached() { seen.push('cancelled'); } }, { signal: controller.signal });
+  const cancel = observeDisplay(
+    leaf,
+    {
+      attached() {
+        seen.push('cancelled');
+      }
+    },
+    { signal: controller.signal }
+  );
   stage.addChild(leaf);
   cancel();
   cancel();
@@ -196,8 +269,14 @@ test('L03 a long chain yields safely, keeps event order and cannot recurse witho
   const leaf = new Sprite();
   let visits = 0;
   const off = observeDisplay(leaf, {
-    attached() { visits++; stage.removeChild(leaf); },
-    detached() { visits++; stage.addChild(leaf); }
+    attached() {
+      visits++;
+      stage.removeChild(leaf);
+    },
+    detached() {
+      visits++;
+      stage.addChild(leaf);
+    }
   });
   stage.addChild(leaf);
   assert.ok(visits > 0 && visits < 4096);
@@ -214,11 +293,34 @@ test('L03 a hostile thrown value cannot interrupt later observers or terminal cl
   const node = new Sprite();
   const bad = Proxy.revocable({}, {});
   bad.revoke();
-  let released = 0, done = 0;
-  const signal = { aborted: false, addEventListener() {}, removeEventListener() { released++; } };
+  let released = 0,
+    done = 0;
+  const signal = {
+    aborted: false,
+    addEventListener() {},
+    removeEventListener() {
+      released++;
+    }
+  };
   const before = getDisplayLifecycleStats();
-  const stop = observeDisplay(node, { disposed() { throw bad.proxy; } }, { signal });
-  observeDisplay(node, { disposed() { done++; } }, { signal });
+  const stop = observeDisplay(
+    node,
+    {
+      disposed() {
+        throw bad.proxy;
+      }
+    },
+    { signal }
+  );
+  observeDisplay(
+    node,
+    {
+      disposed() {
+        done++;
+      }
+    },
+    { signal }
+  );
   node.dispose();
   stop();
   assert.equal(done, 1);
@@ -228,9 +330,18 @@ test('L03 a hostile thrown value cannot interrupt later observers or terminal cl
 });
 
 test('L03 terminal feedback is bounded without dropping pending disposal or cleanup', async () => {
-  let visits = 0, releases = 0, attempts = 0, retired = 0;
+  let visits = 0,
+    releases = 0,
+    attempts = 0,
+    retired = 0;
   const before = getDisplayLifecycleStats();
-  const signal = { aborted: false, addEventListener() {}, removeEventListener() { releases++; } };
+  const signal = {
+    aborted: false,
+    addEventListener() {},
+    removeEventListener() {
+      releases++;
+    }
+  };
   const handlers = {
     disposed() {
       visits++;
@@ -261,12 +372,26 @@ test('L03 invalid observer registration and cancellation rollback never leave ca
   const group = new Sprite();
   const controller = new AbortController();
   const calls = [];
-  const handlers = { attached() { calls.push(1); } };
+  const handlers = {
+    attached() {
+      calls.push(1);
+    }
+  };
   controller.abort();
   observeDisplay(leaf, handlers, { signal: controller.signal });
-  assert.throws(() => observeDisplay(leaf, handlers, {
-    signal: { aborted: false, addEventListener() { throw new Error('register'); }, removeEventListener() {} }
-  }), code('EVENT_SUBSCRIPTION_FAILED'));
+  assert.throws(
+    () =>
+      observeDisplay(leaf, handlers, {
+        signal: {
+          aborted: false,
+          addEventListener() {
+            throw new Error('register');
+          },
+          removeEventListener() {}
+        }
+      }),
+    code('EVENT_SUBSCRIPTION_FAILED')
+  );
   assert.throws(() => observeDisplay(leaf, {}), code('DISPLAY_OBSERVER_INVALID'));
   assert.throws(() => observeDisplay({}, handlers), code('INVALID_DISPLAY_OBJECT'));
   assert.throws(() => observeDisplay(leaf, { detached: 1 }), code('DISPLAY_OBSERVER_INVALID'));
@@ -288,7 +413,9 @@ test('L04 parent disposal ends ownership once and reports the live foreign subtr
   const rows = [];
   for (const node of [parent, local, other, descendant]) record(node, rows);
   observeDisplay(parent, {
-    disposed() { snapshots.push([scope.state, parent.numChildren, local.isDisposed, other.parent, other.isDisposed]); }
+    disposed() {
+      snapshots.push([scope.state, parent.numChildren, local.isDisposed, other.parent, other.isDisposed]);
+    }
   });
   scope.dispose();
   parent.dispose();
@@ -310,10 +437,32 @@ test('L04 engine closure retires stage membership and cancellation hooks exactly
   const q = p.addChild(new Sprite());
   const rows = [];
   let releases = 0;
-  const signal = { aborted: false, addEventListener() {}, removeEventListener() { releases++; } };
-  const off = observeDisplay(q, { disposed() { rows.push('done'); } }, { signal });
-  observeDisplay(p, { removedFromStage() { rows.push('p'); } });
-  observeDisplay(q, { removedFromStage() { rows.push('q'); } });
+  const signal = {
+    aborted: false,
+    addEventListener() {},
+    removeEventListener() {
+      releases++;
+    }
+  };
+  const off = observeDisplay(
+    q,
+    {
+      disposed() {
+        rows.push('done');
+      }
+    },
+    { signal }
+  );
+  observeDisplay(p, {
+    removedFromStage() {
+      rows.push('p');
+    }
+  });
+  observeDisplay(q, {
+    removedFromStage() {
+      rows.push('q');
+    }
+  });
   await engine.dispose();
   await engine.dispose();
   off();

@@ -292,7 +292,10 @@ for (const [name, allowed] of Object.entries(expected)) {
         )
           throw new Error('M3: pointer runtime import outside the named core modules: ' + relative);
       } else if (imported === '#egret-display') {
-        if (name !== 'engine' || !['web/display.ts', 'dist/web/display.js', 'dist/web/display.d.ts'].includes(packageRelative))
+        if (
+          name !== 'engine' ||
+          !['web/display.ts', 'dist/web/display.js', 'dist/web/display.d.ts'].includes(packageRelative)
+        )
           throw new Error('Display: core facade imported outside the optional entry: ' + packageRelative);
       } else if (imported === '#egret-text-editor') {
         const relative = path.relative(root, file).split(path.sep).join('/');
@@ -469,7 +472,8 @@ for (const [name, allowed] of Object.entries(expected)) {
         );
         if (
           name !== 'engine' ||
-          (!staticOwner && !layerAdapter &&
+          (!staticOwner &&
+            !layerAdapter &&
             ![
               'web/webgpu/WebGPUHost.ts',
               'web/webgl2/WebGL2Host.ts',

@@ -64,12 +64,16 @@ const FLAT_VERTEX =
     result.uv = uv; result.light = light; result.dark = dark; result.opacity = slotOpacity.y; return result;
 }
 `;
-const SOLID = FLAT_VERTEX + `@fragment fn fragmentMain(input: VertexOutput) -> @location(0) vec4<f32> {
+const SOLID =
+  FLAT_VERTEX +
+  `@fragment fn fragmentMain(input: VertexOutput) -> @location(0) vec4<f32> {
     return finished(tint(vec4<f32>(1.0), input.light, input.dark, input.opacity));
 }
 `;
 // Both draws share vertex placement. The retained sample is already in the working blend space.
-const TARGET = FLAT_VERTEX + `
+const TARGET =
+  FLAT_VERTEX +
+  `
 @group(0) @binding(1) var picture: texture_2d<f32>;
 @group(0) @binding(2) var pictureSampler: sampler;
 @fragment fn fragmentMain(input: VertexOutput) -> @location(0) vec4<f32> {
@@ -340,7 +344,11 @@ export function createSharedWebGPUPipeline<Made = Promise<GPURenderPipeline>>(
   const module = shader({
     code:
       finished(srgb) +
-      (kind === 'target' ? TARGET : kind === 'solid' ? SOLID : header(kind === 'paged') + pages(kind === 'paged') + sampledStage(repeat))
+      (kind === 'target'
+        ? TARGET
+        : kind === 'solid'
+          ? SOLID
+          : header(kind === 'paged') + pages(kind === 'paged') + sampledStage(repeat))
   });
   return pipeline({
     layout: 'auto',

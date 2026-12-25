@@ -7,8 +7,14 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createEngineForProfile, Sprite, SHARED_FRAME_PROFILE_2D } from '@egret/engine';
 import {
-  cacheAsBitmap, createRenderTexture2D, observeDisplay, enablePixelHit,
-  createPixelHitMask, setZIndex, getZIndex, setSortableChildren
+  cacheAsBitmap,
+  createRenderTexture2D,
+  observeDisplay,
+  enablePixelHit,
+  createPixelHitMask,
+  setZIndex,
+  getZIndex,
+  setSortableChildren
 } from '@egret/engine/display';
 import { host } from '../helpers/engine.mjs';
 
@@ -50,13 +56,19 @@ for (const extension of ['none', 'unrecognized', 'lookalike']) {
     let probes = 0;
     if (extension === 'unrecognized') {
       Object.defineProperty(adapter, 'sharedFrameExtensions', {
-        get() { probes++; throw new Error('An unknown field is outside this protocol'); }
+        get() {
+          probes++;
+          throw new Error('An unknown field is outside this protocol');
+        }
       });
     }
     if (extension === 'lookalike') {
       adapter.sharedFrameExtensions = ['game.extra/99', 'egret.target2d/1'];
       adapter.targetProfile = 'egret.target2d/1';
-      adapter.createRenderTexture2D = () => { probes++; throw new Error('Lookalikes confer no capability'); };
+      adapter.createRenderTexture2D = () => {
+        probes++;
+        throw new Error('Lookalikes confer no capability');
+      };
       adapter.createSharedLayer2D = adapter.createRenderTexture2D;
     }
     const engine = await createEngineForProfile({ host: adapter, onDiagnostic: e => diagnostics.push(e) }, profile);
@@ -107,7 +119,9 @@ for (const extension of ['none', 'unrecognized', 'lookalike']) {
 test('X04 an unknown base profile is refused before startup or submission and the surface remains usable', async () => {
   const { adapter, calls, trace } = originalHost();
   adapter.sharedFrameProfile = 'egret.shared-frame2d/99';
-  await assert.rejects(createEngineForProfile({ host: adapter }, profile), { code: 'ENGINE_RENDER_PROFILE_UNSUPPORTED' });
+  await assert.rejects(createEngineForProfile({ host: adapter }, profile), {
+    code: 'ENGINE_RENDER_PROFILE_UNSUPPORTED'
+  });
   assert.deepEqual(trace, []);
   assert.equal(calls.length, 0);
   adapter.sharedFrameProfile = profile;
@@ -125,8 +139,12 @@ test('F01 existing game fields and callbacks stay private to the subclass before
     zIndex = 'foreground';
     sortableChildren = 'by-cost';
     pixelHitTest = 'ink';
-    cacheAsBitmap() { return 'inventory'; }
-    onAddedToStage() { return 'open'; }
+    cacheAsBitmap() {
+      return 'inventory';
+    }
+    onAddedToStage() {
+      return 'open';
+    }
   }
   const { adapter } = originalHost();
   const engine = await createEngineForProfile({ host: adapter }, profile);
@@ -171,9 +189,17 @@ test('F01 existing game fields and callbacks stay private to the subclass before
 
 test('F01 the 7.5 host and subclass type-check alongside all five optional public tools without DOM types', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
-  const result = spawnSync(process.execPath, [
-    'node_modules/typescript/bin/tsc', '--project', 'tests/display/display-compatibility-76.json', '--pretty', 'false'
-  ], { cwd: root, encoding: 'utf8' });
+  const result = spawnSync(
+    process.execPath,
+    [
+      'node_modules/typescript/bin/tsc',
+      '--project',
+      'tests/display/display-compatibility-76.json',
+      '--pretty',
+      'false'
+    ],
+    { cwd: root, encoding: 'utf8' }
+  );
   if (result.error) throw result.error;
   assert.equal(result.status, 0, result.stdout + result.stderr);
 });

@@ -2,14 +2,24 @@
 // One non-streaming synthetic atlas, 256 visible sprites and one texture. 26 move each frame.
 // Performance.now() covers script + capture + submit. GPU timers run separately on the same
 // warmed scene, without counting their query resolves or staging buffers as game work.
-import { Bitmap, createAssetRef, createAssetType, createEngineForProfile, createImageData2D,
-  createTexture, isTexture, SHARED_FRAME_PROFILE_2D } from '@egret/engine';
+import {
+  Bitmap,
+  createAssetRef,
+  createAssetType,
+  createEngineForProfile,
+  createImageData2D,
+  createTexture,
+  isTexture,
+  SHARED_FRAME_PROFILE_2D
+} from '@egret/engine';
 import { createSharedWebGL2Host } from '@egret/engine/webgl2';
 import { createSharedWebGPUHost } from '@egret/engine/webgpu';
 
-const pending = [], gpuMs = [];
+const pending = [],
+  gpuMs = [];
 const stats = { draws: 0, readbacks: 0, passes: 0, uploadBytes: 0, textureWrites: 0 };
-let counting = false, timing = false;
+let counting = false,
+  timing = false;
 function watch(object, name, observe) {
   const fn = object[name].bind(object);
   object[name] = (...args) => {
@@ -51,7 +61,9 @@ async function webgl(canvas, onDiagnostic) {
     };
     watch(gl, 'drawElements', () => stats.draws++);
     watch(gl, 'readPixels', () => stats.readbacks++);
-    watch(gl, 'bindFramebuffer', (_, target) => { if (target) stats.passes++; });
+    watch(gl, 'bindFramebuffer', (_, target) => {
+      if (target) stats.passes++;
+    });
     watch(gl, 'texSubImage2D', () => stats.textureWrites++);
     watch(gl, 'bufferSubData', (_, __, src, offset = 0, count = 0) => {
       const size = src.BYTES_PER_ELEMENT ?? 1;
@@ -61,9 +73,15 @@ async function webgl(canvas, onDiagnostic) {
   };
   return {
     host: createSharedWebGL2Host({ canvas, pixelRatio: 1, onDiagnostic }),
-    get device() { return info; },
-    get timer() { return Boolean(ext); },
-    start() { gl.getParameter(ext.GPU_DISJOINT_EXT); },
+    get device() {
+      return info;
+    },
+    get timer() {
+      return Boolean(ext);
+    },
+    start() {
+      gl.getParameter(ext.GPU_DISJOINT_EXT);
+    },
     async finish() {
       let complete = false;
       for (let i = 0; i < 120; i++) {
@@ -89,8 +107,10 @@ async function webgpu(canvas, onDiagnostic) {
   const { vendor, architecture, description, isFallbackAdapter } = adapter.info;
   const encode = d.createCommandEncoder.bind(d);
   const submit = d.queue.submit.bind(d.queue);
-  const work = new WeakMap(), available = [];
-  const limit = 16, bytes = 16 * limit;
+  const work = new WeakMap(),
+    available = [];
+  const limit = 16,
+    bytes = 16 * limit;
   let set, resolve;
   watch(d.queue, 'writeTexture', () => stats.textureWrites++);
   watch(d.queue, 'writeBuffer', (_, __, src, offset = 0, count) => {
@@ -105,9 +125,16 @@ async function webgpu(canvas, onDiagnostic) {
     watch(encoder, 'copyTextureToBuffer', () => stats.readbacks++);
     encoder.beginRenderPass = pass => {
       if (timing && index >= limit) throw Error('Too many timed render passes');
-      const result = timing ? begin({ ...pass, timestampWrites: {
-        querySet: set, beginningOfPassWriteIndex: index * 2, endOfPassWriteIndex: index * 2 + 1
-      } }) : begin(pass);
+      const result = timing
+        ? begin({
+            ...pass,
+            timestampWrites: {
+              querySet: set,
+              beginningOfPassWriteIndex: index * 2,
+              endOfPassWriteIndex: index * 2 + 1
+            }
+          })
+        : begin(pass);
       index++;
       if (counting) {
         stats.passes++;
@@ -120,9 +147,12 @@ async function webgpu(canvas, onDiagnostic) {
       const finish = encoder.finish.bind(encoder);
       encoder.finish = options => {
         if (index === 0) return finish(options);
-        const target = available.pop() ?? d.createBuffer({
-          size: bytes, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST
-        });
+        const target =
+          available.pop() ??
+          d.createBuffer({
+            size: bytes,
+            usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST
+          });
         encoder.resolveQuerySet(set, 0, index * 2, resolve, 0);
         encoder.copyBufferToBuffer(resolve, 0, target, 0, index * 16);
         const commands = finish(options);
@@ -141,14 +171,16 @@ async function webgpu(canvas, onDiagnostic) {
       if (!record) continue;
       const { target, index } = record;
       const i = pending.length;
-      pending.push(target.mapAsync(GPUMapMode.READ, 0, 16 * index).then(() => {
-        const rows = new BigUint64Array(target.getMappedRange(0, 16 * index));
-        let ns = 0n;
-        for (let j = 0; j < rows.length; j += 2) ns += rows[j + 1] - rows[j];
-        gpuMs[i] = Number(ns) / 1e6;
-        target.unmap();
-        available.push(target);
-      }));
+      pending.push(
+        target.mapAsync(GPUMapMode.READ, 0, 16 * index).then(() => {
+          const rows = new BigUint64Array(target.getMappedRange(0, 16 * index));
+          let ns = 0n;
+          for (let j = 0; j < rows.length; j += 2) ns += rows[j + 1] - rows[j];
+          gpuMs[i] = Number(ns) / 1e6;
+          target.unmap();
+          available.push(target);
+        })
+      );
     }
   };
   return {
@@ -165,14 +197,18 @@ async function webgpu(canvas, onDiagnostic) {
       resolve.destroy();
       set.destroy();
     },
-    close() { d.destroy(); }
+    close() {
+      d.destroy();
+    }
   };
 }
 
 export default async function* measure(backend, warm, n, canvas, scenario, arm, setup) {
   const diagnostics = [];
   const frame = { width: canvas.width, height: canvas.height, clearColor: 0x272d36, clearAlpha: 1 };
-  const onDiagnostic = d => { if (diagnostics.length < 20) diagnostics.push(d.code); };
+  const onDiagnostic = d => {
+    if (diagnostics.length < 20) diagnostics.push(d.code);
+  };
   const startBoot = performance.now();
   const hostSpec = await (backend === 'webgpu' ? webgpu : webgl)(canvas, onDiagnostic);
   const { host } = hostSpec;
@@ -181,26 +217,34 @@ export default async function* measure(backend, warm, n, canvas, scenario, arm, 
   const { device, timer } = hostSpec;
   const startupMs = performance.now() - startBoot;
   let visible = document.visibilityState === 'visible';
-  document.addEventListener('visibilitychange', () => { visible &&= document.visibilityState === 'visible'; });
+  document.addEventListener('visibilitychange', () => {
+    visible &&= document.visibilityState === 'visible';
+  });
   try {
     const pixels = new Uint8Array(256 * 256 * 4);
     for (let j = 0; j < 256 * 256; j++) pixels.set([j & 255, j >> 8, (j * 31) & 255, 224], j * 4);
     const type = createAssetType('bench-atlas', isTexture);
     sdk.assets.register(type, {
-      async load() { return createTexture(createImageData2D({ width: 256, height: 256, pixels })); },
-      dispose(texture) { texture.dispose(); }
+      async load() {
+        return createTexture(createImageData2D({ width: 256, height: 256, pixels }));
+      },
+      dispose(texture) {
+        texture.dispose();
+      }
     });
     const lease = scope.use(await sdk.assets.acquire(createAssetRef(type, 'a'), { signal: scope.signal }));
     const fixture = setup?.(sdk, scope, lease, scenario, arm);
-    const all = fixture ? [] : Array.from({ length: 256 }, (_, i) => {
-      const item = scope.use(new Bitmap(lease));
-      item.x = i * 37 % 1080;
-      item.y = i * 53 % 520;
-      item.scaleX = item.scaleY = 12;
-      item.sourceRect = { x: (i % 16) * 16, y: (i >> 4) * 16, width: 16, height: 16 };
-      sdk.stage.addChild(item);
-      return item;
-    });
+    const all = fixture
+      ? []
+      : Array.from({ length: 256 }, (_, i) => {
+          const item = scope.use(new Bitmap(lease));
+          item.x = (i * 37) % 1080;
+          item.y = (i * 53) % 520;
+          item.scaleX = item.scaleY = 12;
+          item.sourceRect = { x: (i % 16) * 16, y: (i >> 4) * 16, width: 16, height: 16 };
+          sdk.stage.addChild(item);
+          return item;
+        });
     function step(k) {
       if (fixture) return fixture.step(k);
       const dx = k % 2 === 0 ? 1 : -1;
@@ -215,7 +259,7 @@ export default async function* measure(backend, warm, n, canvas, scenario, arm, 
     draw(0);
     await host.whenIdle();
     const firstMs = performance.now() - t0;
-    const firstCache = fixture && await fixture.initialize(draw, host);
+    const firstCache = fixture && (await fixture.initialize(draw, host));
     for (let i = 1; i < warm; i++) {
       draw(i);
       await host.whenIdle();
@@ -262,9 +306,16 @@ export default async function* measure(backend, warm, n, canvas, scenario, arm, 
         else throw e;
       }
       const sent = performance.now();
-      samples.push({ stamp, skipped, step: changed - start, total: sent - start, accepted,
-        ...(fixture ? { render: sent - changed } :
-          { capture: (prepared ?? sent) - changed, submit: sent - (prepared ?? sent) }) });
+      samples.push({
+        stamp,
+        skipped,
+        step: changed - start,
+        total: sent - start,
+        accepted,
+        ...(fixture
+          ? { render: sent - changed }
+          : { capture: (prepared ?? sent) - changed, submit: sent - (prepared ?? sent) })
+      });
       if ((k + 1) % blockSize === 0) {
         samples[k].interval = (await tick()) - stamp;
         await host.whenIdle();
@@ -284,14 +335,34 @@ export default async function* measure(backend, warm, n, canvas, scenario, arm, 
     }
     const status = host.getSharedStatus();
     return {
-      backend, arm, scenario, startupMs, firstMs, timer, device, visible, diagnostics,
-      firstCache, initial, warmed, final: fixture?.status(),
-      userAgent: navigator.userAgent, crossOriginIsolated: globalThis.crossOriginIsolated,
-      width: canvas.width, height: canvas.height, dpr: window.devicePixelRatio,
-      counterFrames, counters: { ...stats, pageUpload: after.totals.pageWriteBytes - before.totals.pageWriteBytes,
+      backend,
+      arm,
+      scenario,
+      startupMs,
+      firstMs,
+      timer,
+      device,
+      visible,
+      diagnostics,
+      firstCache,
+      initial,
+      warmed,
+      final: fixture?.status(),
+      userAgent: navigator.userAgent,
+      crossOriginIsolated: globalThis.crossOriginIsolated,
+      width: canvas.width,
+      height: canvas.height,
+      dpr: window.devicePixelRatio,
+      counterFrames,
+      counters: {
+        ...stats,
+        pageUpload: after.totals.pageWriteBytes - before.totals.pageWriteBytes,
         readbackPeak: status.resources.highWater.pending.readbackCreditBytes,
-        readyBytes: status.resources.current.images.readyBytes },
-      failure: host.getStatus().firstFailure?.code, samples, gpuMs
+        readyBytes: status.resources.current.images.readyBytes
+      },
+      failure: host.getStatus().firstFailure?.code,
+      samples,
+      gpuMs
     };
   } finally {
     scope.dispose();

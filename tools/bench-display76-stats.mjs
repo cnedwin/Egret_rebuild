@@ -17,7 +17,7 @@ function measure(values, rank) {
 const limits = { 50: [0.03, 0.05], 95: [0.05, 0.1], 99: [0.08, 0.2] };
 function margin(key, rank, baseline, mode) {
   if (key === 'heapBytes20000') return Math.max(baseline * 0.02, 128 * 1024);
-  if (key.startsWith('hit')) return Math.max(baseline * 0.10, 0.10);
+  if (key.startsWith('hit')) return Math.max(baseline * 0.1, 0.1);
   if (mode === 'bc' && key === 'orderQuery2000') return 0.5;
   if (mode === 'bc' && key.endsWith('mount1000')) return 1;
   const [factor, floor] = limits[rank];
@@ -81,16 +81,25 @@ export function compare(manifest, data, calibration) {
         else status = excess <= 0 && successes >= 5 ? 'pass' : 'fail';
       }
       metrics.push({
-        key: name, gate, status, successes, unit: key.startsWith('heap') ? 'bytes' : 'ms',
-        left: median(rows.map(r => r.a)), right: median(rows.map(r => r.b)),
+        key: name,
+        gate,
+        status,
+        successes,
+        unit: key.startsWith('heap') ? 'bytes' : 'ms',
+        left: median(rows.map(r => r.a)),
+        right: median(rows.map(r => r.b)),
         medianPairedChange: median(rows.map(r => r.b - r.a)),
-        medianAbsoluteDifference: median(rows.map(r => Math.abs(r.b - r.a))), rows
+        medianAbsoluteDifference: median(rows.map(r => Math.abs(r.b - r.a))),
+        rows
       });
     }
   }
   assert.ok(metrics.some(m => m.gate !== 'report'));
-  const verdict = metrics.some(m => m.status === 'fail') ? 'fail' :
-    metrics.every(m => m.status === 'pass' || m.status === 'report') ? 'pass' : 'incomplete';
+  const verdict = metrics.some(m => m.status === 'fail')
+    ? 'fail'
+    : metrics.every(m => m.status === 'pass' || m.status === 'report')
+      ? 'pass'
+      : 'incomplete';
   return { manifest, verdict, metrics };
 }
 
@@ -114,18 +123,20 @@ export function compareBrowser(directory, calibration) {
   }
   const records = [];
   for (const backend of backends) {
-    const data = Array.from({ length: pairs }, (_, i) => ['left', 'right'].map((side, index) => {
-      const arm = read(directory, backend + '-' + (i + 1) + '-' + side);
-      assert.equal(arm.arm, mode[index]);
-      assert.equal(arm.backend, backend);
-      assert.equal(arm.samples.length, target ? 300 : frames);
-      const clocks = target ? ['issuedMs', 'elapsedMs'] : [
-        'total', 'step', 'interval', 'skipped', ...(atlas ? ['capture', 'submit'] : ['render'])
-      ];
-      for (const sample of arm.samples) for (const key of clocks)
-        assert.ok(Number.isFinite(sample[key]) && sample[key] >= 0);
-      return arm;
-    }));
+    const data = Array.from({ length: pairs }, (_, i) =>
+      ['left', 'right'].map((side, index) => {
+        const arm = read(directory, backend + '-' + (i + 1) + '-' + side);
+        assert.equal(arm.arm, mode[index]);
+        assert.equal(arm.backend, backend);
+        assert.equal(arm.samples.length, target ? 300 : frames);
+        const clocks = target
+          ? ['issuedMs', 'elapsedMs']
+          : ['total', 'step', 'interval', 'skipped', ...(atlas ? ['capture', 'submit'] : ['render'])];
+        for (const sample of arm.samples)
+          for (const key of clocks) assert.ok(Number.isFinite(sample[key]) && sample[key] >= 0);
+        return arm;
+      })
+    );
     const first = data[0][0];
     const calibrated = reference?.records.find(r => r.backend === backend);
     if (calibrated) assert.deepEqual(calibrated.device, first.device);
@@ -141,39 +152,66 @@ export function compareBrowser(directory, calibration) {
           issues.add('missing draws');
         if (target) {
           if (row.width !== 1024 || row.height !== 1024) issues.add('wrong target size');
-          if (row.arm === 'c' && (row.state !== 'ready' || row.revision !== row.startRevision + 300 + frames ||
-            row.samples.some((s, i) => s.revision !== row.startRevision + i + 1) || row.composeMs.length !== 300))
+          if (
+            row.arm === 'c' &&
+            (row.state !== 'ready' ||
+              row.revision !== row.startRevision + 300 + frames ||
+              row.samples.some((s, i) => s.revision !== row.startRevision + i + 1) ||
+              row.composeMs.length !== 300)
+          )
             issues.add('missing target samples');
         } else if (!atlas) {
-          if (row.warmed.elements < 200 || row.counters.draws < 20 * row.counterFrames && row.arm !== 'c')
+          if (row.warmed.elements < 200 || (row.counters.draws < 20 * row.counterFrames && row.arm !== 'c'))
             issues.add('direct panel too small');
-          if (row.arm === 'c' && shop && (row.initial.state !== 'ready' || row.initial.rebuilds !== 1 ||
-            row.final.rebuilds !== 1 || row.warmed.hits - row.initial.hits !== 300 ||
-            row.final.hits - row.warmed.hits !== frames * (row.timer ? 2 : 1))) issues.add('cache misses');
+          if (
+            row.arm === 'c' &&
+            shop &&
+            (row.initial.state !== 'ready' ||
+              row.initial.rebuilds !== 1 ||
+              row.final.rebuilds !== 1 ||
+              row.warmed.hits - row.initial.hits !== 300 ||
+              row.final.hits - row.warmed.hits !== frames * (row.timer ? 2 : 1))
+          )
+            issues.add('cache misses');
           if (row.arm === 'c' && !shop) {
             const steady = row.firstCache.steady;
-            if (steady.length !== 600 || steady.slice(3).some(p => p.rebuilds !== steady[2].rebuilds)
-              || row.final.rebuilds !== steady[2].rebuilds || row.final.state !== 'direct')
+            if (
+              steady.length !== 600 ||
+              steady.slice(3).some(p => p.rebuilds !== steady[2].rebuilds) ||
+              row.final.rebuilds !== steady[2].rebuilds ||
+              row.final.state !== 'direct'
+            )
               issues.add('cache still rebuilding');
           }
         }
-        if (row.counters.readbacks || row.counters.readbackPeak || row.counters.pageUpload || row.counters.textureWrites)
+        if (
+          row.counters.readbacks ||
+          row.counters.readbackPeak ||
+          row.counters.pageUpload ||
+          row.counters.textureWrites
+        )
           issues.add('readback or repeated texture upload');
       }
       for (const key of ['draws', 'passes', 'uploadBytes', 'readyBytes'])
         if (right.counters[key] > left.counters[key]) issues.add('more ' + key);
     }
-    const timed = data.flat().every(arm =>
-      arm.timer && arm.gpuMs.length === frames && arm.gpuMs.some(v => v > 0) &&
-      arm.gpuMs.every(v => Number.isFinite(v) && v >= 0)
-    );
+    const timed = data
+      .flat()
+      .every(
+        arm =>
+          arm.timer &&
+          arm.gpuMs.length === frames &&
+          arm.gpuMs.some(v => v > 0) &&
+          arm.gpuMs.every(v => Number.isFinite(v) && v >= 0)
+      );
     if (!timed) issues.add('unmeasured GPU');
     const metrics = [];
     function add(key, evaluate, marginFor, requiredDelta) {
       const rows = data.map(([left, right]) => {
-        const a = evaluate(left), b = evaluate(right);
-        const allowed = mode !== 'aa' && requiredDelta ? requiredDelta(a) :
-          marginFor ? marginFor(a) / (mode === 'aa' ? 2 : 1) : null;
+        const a = evaluate(left),
+          b = evaluate(right);
+        const allowed =
+          mode !== 'aa' && requiredDelta ? requiredDelta(a) : marginFor ? marginFor(a) / (mode === 'aa' ? 2 : 1) : null;
         return { a, b, allowed, observed: mode === 'aa' ? Math.abs(b - a) : b - a };
       });
       const successes = rows.filter(r => r.allowed !== null && r.observed <= r.allowed).length;
@@ -186,49 +224,110 @@ export function compareBrowser(directory, calibration) {
         else status = excess <= 0 && successes >= 5 ? 'pass' : 'fail';
       }
       metrics.push({
-        key, status, successes, left: median(rows.map(r => r.a)), right: median(rows.map(r => r.b)),
+        key,
+        status,
+        successes,
+        left: median(rows.map(r => r.a)),
+        right: median(rows.map(r => r.b)),
         medianPairedChange: median(rows.map(r => r.b - r.a)),
-        medianAbsoluteDifference: median(rows.map(r => Math.abs(r.b - r.a))), rows
+        medianAbsoluteDifference: median(rows.map(r => Math.abs(r.b - r.a))),
+        rows
       });
     }
     for (const rank of [50, 95, 99]) {
       const bound = x => margin('total', rank, x, mode);
       if (target) {
-        if (timed) add('gpu.p' + rank, arm => measure(arm.gpuMs, rank),
-          rank === 95 ? a => Math.max(0.15 * a, 0.30) : undefined);
+        if (timed)
+          add('gpu.p' + rank, arm => measure(arm.gpuMs, rank), rank === 95 ? a => Math.max(0.15 * a, 0.3) : undefined);
         for (const key of ['issuedMs', 'elapsedMs'])
-          add(key + '.p' + rank, arm => measure(arm.samples.map(s => s[key]), rank));
+          add(key + '.p' + rank, arm =>
+            measure(
+              arm.samples.map(s => s[key]),
+              rank
+            )
+          );
         continue;
       }
-      add('cpu.p' + rank, arm => measure(arm.samples.map(s => s.total), rank),
-        atlas || (!shop && rank === 95) ? bound : undefined);
+      add(
+        'cpu.p' + rank,
+        arm =>
+          measure(
+            arm.samples.map(s => s.total),
+            rank
+          ),
+        atlas || (!shop && rank === 95) ? bound : undefined
+      );
       if (timed) add('gpu.p' + rank, arm => measure(arm.gpuMs, rank), atlas || rank === 95 ? bound : undefined);
       for (const key of ['step', 'skipped', 'interval', ...(atlas ? ['capture', 'submit'] : ['render'])])
-        add(key + '.p' + rank, arm => measure(arm.samples.map(s => s[key]), rank));
+        add(key + '.p' + rank, arm =>
+          measure(
+            arm.samples.map(s => s[key]),
+            rank
+          )
+        );
     }
     if (shop) {
-      add('drawsPerFrame', arm => arm.counters.draws / arm.counterFrames, () => 0, a => -0.8 * a);
-      add('captureAndPrepare.p50', arm => measure(arm.samples.map(s => s.render), 50),
-        a => 0.2 * a, a => -0.2 * a);
+      add(
+        'drawsPerFrame',
+        arm => arm.counters.draws / arm.counterFrames,
+        () => 0,
+        a => -0.8 * a
+      );
+      add(
+        'captureAndPrepare.p50',
+        arm =>
+          measure(
+            arm.samples.map(s => s.render),
+            50
+          ),
+        a => 0.2 * a,
+        a => -0.2 * a
+      );
       // First cost plus sixty warmed draws must consume no more CPU than direct display on the same clock.
       const first = arm => arm.firstCache.attach + arm.firstCache.draws.reduce((sum, d) => sum + d.cpuMs, 0);
-      const warm = arm => measure(arm.firstCache.steady.map(s => s.cpuMs), 50);
+      const warm = arm =>
+        measure(
+          arm.firstCache.steady.map(s => s.cpuMs),
+          50
+        );
       add('first.cpu', first);
       add('steady.cpu.p50', warm);
-      add('firstAnd60.cpu', arm => first(arm) + 60 * warm(arm), a => a, () => 0);
+      add(
+        'firstAnd60.cpu',
+        arm => first(arm) + 60 * warm(arm),
+        a => a,
+        () => 0
+      );
       add('first.wall', arm => arm.firstCache.elapsed);
-      add('steady.wall.p50', arm => measure(arm.firstCache.steady.map(s => s.wallMs), 50));
+      add('steady.wall.p50', arm =>
+        measure(
+          arm.firstCache.steady.map(s => s.wallMs),
+          50
+        )
+      );
     }
     // Budget overruns at this monitor's actual cadence; no claim that its physical rate was changed.
-    if (!target) for (const rate of [60, 120]) {
-      add('intervalOver' + rate + 'HzPct',
-        arm => arm.samples.filter(s => s.interval > 1000 / rate).length * 100 / frames, atlas ? () => 0.5 : undefined);
-      add('cpuOver' + rate + 'HzPct',
-        arm => arm.samples.filter(s => s.total > 1000 / rate).length * 100 / frames);
-    }
-    const composition = target && mode === 'bc' && data.every(pair => pair[1].composeMs.length === 300)
-      ? data.map(pair => [50, 95, 99].map(q => measure(pair[1].composeMs, q))) : undefined;
-    records.push({ backend, device: first.device, counters: first.counters, issues: [...issues], metrics, composition });
+    if (!target)
+      for (const rate of [60, 120]) {
+        add(
+          'intervalOver' + rate + 'HzPct',
+          arm => (arm.samples.filter(s => s.interval > 1000 / rate).length * 100) / frames,
+          atlas ? () => 0.5 : undefined
+        );
+        add('cpuOver' + rate + 'HzPct', arm => (arm.samples.filter(s => s.total > 1000 / rate).length * 100) / frames);
+      }
+    const composition =
+      target && mode === 'bc' && data.every(pair => pair[1].composeMs.length === 300)
+        ? data.map(pair => [50, 95, 99].map(q => measure(pair[1].composeMs, q)))
+        : undefined;
+    records.push({
+      backend,
+      device: first.device,
+      counters: first.counters,
+      issues: [...issues],
+      metrics,
+      composition
+    });
   }
   let verdict = 'pass';
   if (records.some(r => r.issues.length || r.metrics.some(m => ['uncalibrated', 'noisy'].includes(m.status))))

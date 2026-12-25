@@ -86,7 +86,8 @@ function inversePoint(matrix: Matrix2D, x: number, y: number): Point2D {
   // With no linear transform each coordinate needs one correctly rounded
   // subtraction. Keep the exact path's positive zero and overflow cause.
   if (matrix.a === 1 && matrix.d === 1 && matrix.b === 0 && matrix.c === 0) {
-    const dx = x - matrix.tx, dy = y - matrix.ty;
+    const dx = x - matrix.tx,
+      dy = y - matrix.ty;
     if (finite(dx) && finite(dy)) return { x: dx === 0 ? 0 : dx, y: dy === 0 ? 0 : dy };
   }
   try {

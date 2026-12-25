@@ -162,11 +162,12 @@ export function sharedLayerBakeRefusal2D(
     !Number.isInteger(frame.height) ||
     // A layer is kept while time goes on, and is shown at another place of the screen.
     frame.shaders?.some(shader => shader.usesTime || shader.usesScreen) === true ||
-    !target && frame.commands.some(command =>
-      command.kind === 'barrier'
-        ? command.effect !== undefined
-        : command.kind === 'mesh' || frame.materials[command.materialIndex]?.blend !== 'normal'
-    )
+    (!target &&
+      frame.commands.some(command =>
+        command.kind === 'barrier'
+          ? command.effect !== undefined
+          : command.kind === 'mesh' || frame.materials[command.materialIndex]?.blend !== 'normal'
+      ))
   )
     return 'invalid';
   if (

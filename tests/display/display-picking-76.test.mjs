@@ -3,11 +3,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createEngine, Sprite, DisplayObjectContainer, Bitmap, createAssetRef, createAssetType, createTexture, isTexture,
-  createTextureView, createImageData2D, createWritableTexture, createSpriteSheet, createCompressedImageData2D
+  createEngine,
+  Sprite,
+  DisplayObjectContainer,
+  Bitmap,
+  createAssetRef,
+  createAssetType,
+  createTexture,
+  isTexture,
+  createTextureView,
+  createImageData2D,
+  createWritableTexture,
+  createSpriteSheet,
+  createCompressedImageData2D
 } from '@egret/engine';
 import {
-  observeDisplay, enablePixelHit, createPixelHitMask, getPixelHitStats, setZIndex, getZIndex, setSortableChildren, getDrawOrder, getDrawOrderStatus
+  observeDisplay,
+  enablePixelHit,
+  createPixelHitMask,
+  getPixelHitStats,
+  setZIndex,
+  getZIndex,
+  setSortableChildren,
+  getDrawOrder,
+  getDrawOrderStatus
 } from '@egret/engine/display';
 import { createPointerInput } from '@egret/engine/input';
 import { createHoverInput } from '@egret/engine/input/hover';
@@ -20,12 +39,17 @@ const fails = code => error => error.code === code;
 async function fixture(run) {
   const adapter = host();
   const engine = await createEngine({ host: adapter.adapter });
-  const scope = engine.createScope(), stage = engine.stage;
+  const scope = engine.createScope(),
+    stage = engine.stage;
   const type = createAssetType('picking-page', isTexture);
   const inputs = new Map();
   engine.assets.register(type, {
-    async load(ref) { return inputs.get(ref.id); },
-    dispose(texture) { texture.dispose(); }
+    async load(ref) {
+      return inputs.get(ref.id);
+    },
+    dispose(texture) {
+      texture.dispose();
+    }
   });
   async function acquire(texture) {
     const id = 'page-' + inputs.size;
@@ -60,13 +84,17 @@ function expectOrder(actual, expected) {
 
 function rgba(width, height, alpha) {
   const pixels = new Uint8Array(width * height * 4);
-  alpha.forEach((value, i) => { pixels[i * 4 + 3] = value; });
+  alpha.forEach((value, i) => {
+    pixels[i * 4 + 3] = value;
+  });
   return createImageData2D({ width, height, pixels });
 }
 
 test('Z01 stable depth changes neither the authored indices nor other parents', () =>
   fixture(({ stage, engine, rect }) => {
-    const a = rect(1), b = rect(2), c = rect(3);
+    const a = rect(1),
+      b = rect(2),
+      c = rect(3);
     setZIndex(a, 4);
     setZIndex(b, -1);
     setZIndex(c, 4);
@@ -140,7 +168,7 @@ test('Z03 handle mutation, reparenting, invalid writes and repeated reads withou
     const next = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0);
     for (let i = 0; i < 128; i++) {
       const item = items[(next() >>> 8) % items.length];
-      const dest = (next() >>> 29) > 4 ? group : other;
+      const dest = next() >>> 29 > 4 ? group : other;
       const position = next() % (dest.numChildren + 1);
       dest.addChildAt(item, position);
       setZIndex(item, (next() >>> 28) - 8);
@@ -149,7 +177,10 @@ test('Z03 handle mutation, reparenting, invalid writes and repeated reads withou
         return children.sort((a, b) => getZIndex(a) - getZIndex(b));
       });
       assert.equal(stage.hitTest(1, 1), expected.at(-1));
-      assert.deepEqual(colors(engine.captureSharedFrame(frame)), expected.map(x => items.indexOf(x) + 1));
+      assert.deepEqual(
+        colors(engine.captureSharedFrame(frame)),
+        expected.map(x => items.indexOf(x) + 1)
+      );
     }
     const previous = getDrawOrderStatus(group);
     for (let i = 0; i < 300; i++) {
@@ -227,11 +258,18 @@ test('P02 a non-square packed crop maps all quarter turns to direct, unclamped s
     alpha[8] = 255;
     const image = rgba(5, 4, alpha);
     for (const [quarterTurn, width, height, x, y] of [
-      [0, 3, 2, 2, 0], [1, 2, 3, 0, 0], [2, 3, 2, 0, 1], [3, 2, 3, 1, 2]
+      [0, 3, 2, 2, 0],
+      [1, 2, 3, 0, 0],
+      [2, 3, 2, 0, 1],
+      [3, 2, 3, 1, 2]
     ]) {
       const view = createTextureView(image, {
-        packed: { x: 1, y: 1, width: 3, height: 2 }, trimX: 2, trimY: 1,
-        logicalWidth: width + 3, logicalHeight: height + 2, quarterTurn
+        packed: { x: 1, y: 1, width: 3, height: 2 },
+        trimX: 2,
+        trimY: 1,
+        logicalWidth: width + 3,
+        logicalHeight: height + 2,
+        quarterTurn
       });
       const node = await bitmap(view);
       node.x = 32;
@@ -243,10 +281,14 @@ test('P02 a non-square packed crop maps all quarter turns to direct, unclamped s
       node.rotation = 90;
       enablePixelHit(node);
       // Transform samples at texel centres. Every trimmed or unwritten texel must miss.
-      for (let row = -1; row <= height; row++) for (let col = -2; col <= width; col++) {
-        assert.equal(stage.hitTest(32 - (row + 0.5) * 4, 16 - (col + 0.5) * 2),
-          row === y && col === x ? node : undefined, 'turn ' + quarterTurn + ', ' + col + '/' + row);
-      }
+      for (let row = -1; row <= height; row++)
+        for (let col = -2; col <= width; col++) {
+          assert.equal(
+            stage.hitTest(32 - (row + 0.5) * 4, 16 - (col + 0.5) * 2),
+            row === y && col === x ? node : undefined,
+            'turn ' + quarterTurn + ', ' + col + '/' + row
+          );
+        }
       node.clipRect = { x: 0, y: 0, width: 1, height: 1 };
       assert.equal(stage.hitTest(32 - (y + 0.5) * 4, 16 - (x + 0.5) * 2), undefined);
       node.dispose();
@@ -256,10 +298,22 @@ test('P02 a non-square packed crop maps all quarter turns to direct, unclamped s
 test('P02 a sheet frame keeps trimmed margins empty and follows packed sourceRect changes', () =>
   fixture(async ({ stage, acquire, scope }) => {
     const page = await acquire(createTexture(rgba(3, 2, [0, 0, 255, 0, 0, 0])));
-    const sheet = scope.use(createSpriteSheet(page, [{
-      name: 'ink', x: 0, y: 0, width: 3, height: 2,
-      layout: { sourceWidth: 5, sourceHeight: 6, trimX: 2, trimY: 2, packedRotation: 90 }
-    }], 'trim-rotation-v1'));
+    const sheet = scope.use(
+      createSpriteSheet(
+        page,
+        [
+          {
+            name: 'ink',
+            x: 0,
+            y: 0,
+            width: 3,
+            height: 2,
+            layout: { sourceWidth: 5, sourceHeight: 6, trimX: 2, trimY: 2, packedRotation: 90 }
+          }
+        ],
+        'trim-rotation-v1'
+      )
+    );
     const node = stage.addChild(scope.use(sheet.createBitmap('ink')));
     node.touchEnabled = true;
     enablePixelHit(node);
@@ -333,14 +387,29 @@ test('P03 local maps span row boundaries and invalid map sizes are rejected befo
   fixture(({ stage, rect }) => {
     const node = rect(9);
     const mask = createPixelHitMask({ width: 3, height: 3, bits: Uint8Array.of(8, 1) });
-    assert.throws(() => createPixelHitMask({ width: 3, height: 3, bits: Uint8Array.of(1) }), fails('HIT_TEST_MASK_INVALID'));
-    assert.throws(() => createPixelHitMask({ width: 4097, height: 1, bits: new Uint8Array(513) }), fails('HIT_TEST_MASK_INVALID'));
+    assert.throws(
+      () => createPixelHitMask({ width: 3, height: 3, bits: Uint8Array.of(1) }),
+      fails('HIT_TEST_MASK_INVALID')
+    );
+    assert.throws(
+      () => createPixelHitMask({ width: 4097, height: 1, bits: new Uint8Array(513) }),
+      fails('HIT_TEST_MASK_INVALID')
+    );
     enablePixelHit(node, { mask });
     assert.equal(stage.hitTest(0, 1), node);
     assert.equal(stage.hitTest(2, 2), node);
     assert.equal(stage.hitTest(0, 0), undefined);
     assert.equal(stage.hitTest(3, 1), undefined);
-    assert.throws(() => enablePixelHit(node, { get mask() { node.dispose(); return mask; } }), fails('OBJECT_DISPOSED'));
+    assert.throws(
+      () =>
+        enablePixelHit(node, {
+          get mask() {
+            node.dispose();
+            return mask;
+          }
+        }),
+      fails('OBJECT_DISPOSED')
+    );
   }));
 
 test('P04 mouse, touch, pen and hover pick the same sorted targets and retain active capture', () =>
@@ -355,7 +424,11 @@ test('P04 mouse, touch, pen and hover pick the same sorted targets and retain ac
     const notices = [];
     const input = createPointerInput({ ...options, onContact: notice => notices.push(notice) });
     let time = 1;
-    for (const [pointerId, pointerType] of [[1, 'mouse'], [2, 'touch'], [3, 'pen']]) {
+    for (const [pointerId, pointerType] of [
+      [1, 'mouse'],
+      [2, 'touch'],
+      [3, 'pen']
+    ]) {
       const first = { pointerId, pointerType, globalX: 0.5, globalY: 0.5, timestamp: time++ };
       const token = input.begin({ ...first, buttons: 1 });
       assert.equal(notices.at(-1).target, top);
@@ -383,7 +456,9 @@ test('P04 mouse, touch, pen and hover pick the same sorted targets and retain ac
 
 test('Z02 sorting a live list changes no parent edges and emits no lifecycle notifications', () =>
   fixture(({ stage, rect }) => {
-    const first = rect(1), second = rect(2), seen = [];
+    const first = rect(1),
+      second = rect(2),
+      seen = [];
     const log = event => seen.push(event.kind);
     observeDisplay(first, { attached: log, detached: log, addedToStage: log, removedFromStage: log, disposed: log });
     setSortableChildren(stage, true);
@@ -436,8 +511,10 @@ test('P04 translation-only picks round once at ties and retain the arithmetic fa
     top.x = -Number.MAX_VALUE;
     const winner = rect(7);
     winner.x = Number.MAX_VALUE;
-    assert.throws(() => stage.hitTest(Number.MAX_VALUE, 0), error =>
-      error.code === 'HIT_TEST_ARITHMETIC_RANGE' && error.cause?.code === 'COORDINATE_ARITHMETIC_RANGE');
+    assert.throws(
+      () => stage.hitTest(Number.MAX_VALUE, 0),
+      error => error.code === 'HIT_TEST_ARITHMETIC_RANGE' && error.cause?.code === 'COORDINATE_ARITHMETIC_RANGE'
+    );
     top.touchEnabled = false;
     assert.equal(stage.hitTest(Number.MAX_VALUE, 0), winner);
     top.touchEnabled = true;
@@ -446,45 +523,48 @@ test('P04 translation-only picks round once at ties and retain the arithmetic fa
   }));
 
 test('P03 stats follow scoped bindings across detach, replacement and disposal, with distinct bytes per engine', () =>
-  fixture(({ stage, scope }) => fixture(({ stage: otherStage, scope: otherScope }) => {
-    const input = { width: 3, height: 3, bits: Uint8Array.of(8, 1) };
-    const mask = createPixelHitMask(input);
-    const first = scope.use(new Sprite()), second = scope.use(new Sprite());
-    const other = otherScope.use(new Sprite());
-    const empty = getPixelHitStats(stage);
-    assert.ok(Object.isFrozen(empty));
-    const expected = (active, bytes) => ({ active, bytes, invalidations: 0 });
-    assert.throws(() => getPixelHitStats(first), fails('HIT_TEST_RECEIVER_INVALID'));
-    const a = enablePixelHit(first, { mask });
-    const b = enablePixelHit(second, { mask });
-    const c = enablePixelHit(other, { mask });
-    assert.deepEqual(empty, expected(0, 0));
-    assert.deepEqual(getPixelHitStats(stage), expected(2, 2));
-    assert.deepEqual(getPixelHitStats(otherStage), expected(1, 2));
-    stage.addChild(first);
-    stage.removeChild(first);
-    assert.deepEqual(getPixelHitStats(stage), expected(2, 2));
-    const replacement = enablePixelHit(first, { mask: createPixelHitMask(input) });
-    a.dispose();
-    assert.deepEqual(getPixelHitStats(stage), expected(2, 4));
-    assert.throws(() => enablePixelHit(first, { mask, threshold: 3 }), fails('HIT_TEST_MASK_INVALID'));
-    assert.deepEqual(getPixelHitStats(stage), expected(2, 4));
-    b.dispose();
-    b.dispose();
-    assert.deepEqual(getPixelHitStats(stage), expected(1, 2));
-    scope.dispose();
-    assert.equal(replacement.state, 'disposed');
-    assert.deepEqual(getPixelHitStats(stage), expected(0, 0));
-    assert.deepEqual(getPixelHitStats(otherStage), expected(1, 2));
-    other.dispose();
-    assert.equal(c.state, 'disposed');
-    assert.deepEqual(getPixelHitStats(otherStage), expected(0, 0));
-    // A node with no scope can disappear without a lifecycle notification.
-    const bare = stage.addChild(new Sprite());
-    enablePixelHit(bare, { mask });
-    assert.deepEqual(getPixelHitStats(stage), expected(0, 0));
-    bare.dispose();
-  })));
+  fixture(({ stage, scope }) =>
+    fixture(({ stage: otherStage, scope: otherScope }) => {
+      const input = { width: 3, height: 3, bits: Uint8Array.of(8, 1) };
+      const mask = createPixelHitMask(input);
+      const first = scope.use(new Sprite()),
+        second = scope.use(new Sprite());
+      const other = otherScope.use(new Sprite());
+      const empty = getPixelHitStats(stage);
+      assert.ok(Object.isFrozen(empty));
+      const expected = (active, bytes) => ({ active, bytes, invalidations: 0 });
+      assert.throws(() => getPixelHitStats(first), fails('HIT_TEST_RECEIVER_INVALID'));
+      const a = enablePixelHit(first, { mask });
+      const b = enablePixelHit(second, { mask });
+      const c = enablePixelHit(other, { mask });
+      assert.deepEqual(empty, expected(0, 0));
+      assert.deepEqual(getPixelHitStats(stage), expected(2, 2));
+      assert.deepEqual(getPixelHitStats(otherStage), expected(1, 2));
+      stage.addChild(first);
+      stage.removeChild(first);
+      assert.deepEqual(getPixelHitStats(stage), expected(2, 2));
+      const replacement = enablePixelHit(first, { mask: createPixelHitMask(input) });
+      a.dispose();
+      assert.deepEqual(getPixelHitStats(stage), expected(2, 4));
+      assert.throws(() => enablePixelHit(first, { mask, threshold: 3 }), fails('HIT_TEST_MASK_INVALID'));
+      assert.deepEqual(getPixelHitStats(stage), expected(2, 4));
+      b.dispose();
+      b.dispose();
+      assert.deepEqual(getPixelHitStats(stage), expected(1, 2));
+      scope.dispose();
+      assert.equal(replacement.state, 'disposed');
+      assert.deepEqual(getPixelHitStats(stage), expected(0, 0));
+      assert.deepEqual(getPixelHitStats(otherStage), expected(1, 2));
+      other.dispose();
+      assert.equal(c.state, 'disposed');
+      assert.deepEqual(getPixelHitStats(otherStage), expected(0, 0));
+      // A node with no scope can disappear without a lifecycle notification.
+      const bare = stage.addChild(new Sprite());
+      enablePixelHit(bare, { mask });
+      assert.deepEqual(getPixelHitStats(stage), expected(0, 0));
+      bare.dispose();
+    })
+  ));
 
 test('P03 repeated missing-source reads count once, successful recovery arms the next invalidation', () =>
   fixture(async ({ bitmap, stage, acquire }) => {

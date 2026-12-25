@@ -832,7 +832,13 @@ class WebGPUHostImplementation {
       read: async (surface, width, height) => {
         const revision = this.layers.slots.get(surface)?.ready;
         if (!revision || surface.state !== 'ready' || this.busy) throw new EgretError('RENDER_TARGET_STALE');
-        const bytes = targetReaders.bytes!('WEBGPU', width, height, this.options.maxReadbackBytes, this.pendingReadbackBytes);
+        const bytes = targetReaders.bytes!(
+          'WEBGPU',
+          width,
+          height,
+          this.options.maxReadbackBytes,
+          this.pendingReadbackBytes
+        );
         this.pendingReadbackBytes += bytes;
         revision.pins++;
         try {
@@ -3702,9 +3708,17 @@ class WebGPUHostImplementation {
     regions: GPUBindGroupLayout | undefined;
   } {
     const material = draw.prepared.material,
-      kind = draw.prepared.command.kind === 'rect' && draw.prepared.command.target2D ? 'target' : draw.pages.length === 0 ? 'solid' : draw.pages.length > 1 ? 'paged' : 'sampled',
+      kind =
+        draw.prepared.command.kind === 'rect' && draw.prepared.command.target2D
+          ? 'target'
+          : draw.pages.length === 0
+            ? 'solid'
+            : draw.pages.length > 1
+              ? 'paged'
+              : 'sampled',
       repeat =
-        kind !== 'target' && kind !== 'solid' &&
+        kind !== 'target' &&
+        kind !== 'solid' &&
         material.samplingDomain === 'region' &&
         (material.addressU !== 'clamp-to-edge' || material.addressV !== 'clamp-to-edge'),
       key = kind + (repeat ? ' repeat:' : ':') + material.blend;
@@ -3886,8 +3900,11 @@ class WebGPUHostImplementation {
     // And what the frame uploads for its shaders, which no draw names.
     for (const index of plan.made.keys()) realize(index);
     this.tryPage(record, gate, outcomes);
-    if (record.layerWrite) record.layerWrite.short = plan.missing.size > 0 ||
-      record.layerWrite.target === true && [...plan.hits.values(), ...plan.made.values()].some(entry => entry.grade === "half");
+    if (record.layerWrite)
+      record.layerWrite.short =
+        plan.missing.size > 0 ||
+        (record.layerWrite.target === true &&
+          [...plan.hits.values(), ...plan.made.values()].some(entry => entry.grade === 'half'));
     // The buffers of the frame's uploads, in the order the submission asked for them: its vertex buffers, then its
     // uniform buffers. Each is written once, with every row or block it holds.
     const uploads = p.uploads!,
@@ -3971,9 +3988,13 @@ class WebGPUHostImplementation {
       const token = source.command.kind === 'rect' ? source.command.target2D : undefined;
       if (token) {
         const target = this.layers.sample(record, token);
-        entries.push({ binding: 1, resource: target.view! }, {
-          binding: 2, resource: this.sharedSamplers.get('nearest:clamp-to-edge:clamp-to-edge')!
-        });
+        entries.push(
+          { binding: 1, resource: target.view! },
+          {
+            binding: 2,
+            resource: this.sharedSamplers.get('nearest:clamp-to-edge:clamp-to-edge')!
+          }
+        );
       }
       if (sampled) entries.push({ binding: 1, resource: view! }, { binding: 2, resource: sampler! });
       // A batch of several pages has a view for each of the eight units of its pipeline. A unit the batch does not name

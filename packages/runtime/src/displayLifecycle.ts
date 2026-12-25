@@ -69,8 +69,7 @@ class Subscription {
     if (current?.length === 1) drop(node);
     else if (current) {
       const next: Subscription[] = [];
-      for (let i = 0; i < current.length; i++)
-        if (current[i] !== this) next[next.length] = current[i]!;
+      for (let i = 0; i < current.length; i++) if (current[i] !== this) next[next.length] = current[i]!;
       put(node, next);
     }
     if (subscriptions === 0 && !first && !delivering) setDisplayObservers(undefined);
@@ -123,8 +122,12 @@ function failure(node: DisplayObject, cause: unknown, code = 'DISPLAY_OBSERVER_F
 }
 
 function reportResult(node: DisplayObject, result: unknown): void {
-  if (result != null && (typeof result === 'object' || typeof result === 'function') &&
-      'then' in result && typeof result.then === 'function') {
+  if (
+    result != null &&
+    (typeof result === 'object' || typeof result === 'function') &&
+    'then' in result &&
+    typeof result.then === 'function'
+  ) {
     void Promise.resolve(result).catch((cause: unknown) => failure(node, cause));
     failure(node, new EgretError('ASYNC_EVENT_HANDLER'));
   }
@@ -158,9 +161,12 @@ class Notices implements DisplayNotice {
   constructor(private readonly optionalEdit = false) {}
 
   record(
-    kind: DisplayLifecycleKind, node: DisplayObject,
-    oldParent: DisplayObjectContainer | undefined, newParent: DisplayObjectContainer | undefined,
-    oldStage: Stage | undefined, newStage: Stage | undefined,
+    kind: DisplayLifecycleKind,
+    node: DisplayObject,
+    oldParent: DisplayObjectContainer | undefined,
+    newParent: DisplayObjectContainer | undefined,
+    oldStage: Stage | undefined,
+    newStage: Stage | undefined,
     reason: DisplayLifecycleReason
   ): void {
     const listeners = read(node);
@@ -204,8 +210,7 @@ function dispatch(row: Delivery): void {
         reportResult(event.node, callback(event));
       } catch (cause) {
         // A thrown value may even be a revoked Proxy. Never inspect its prototype or properties.
-        failure(event.node, cause, limits?.has(cause as object)
-          ? 'DISPLAY_OBSERVER_LIMIT' : 'DISPLAY_OBSERVER_FAILED');
+        failure(event.node, cause, limits?.has(cause as object) ? 'DISPLAY_OBSERVER_LIMIT' : 'DISPLAY_OBSERVER_FAILED');
       }
     }
     if (event.kind === 'disposed') subscription.unsubscribe();
@@ -260,9 +265,14 @@ function stageOf(node: DisplayObject | undefined): Stage | undefined {
 
 /** Post-order leaves, pre-order enters. Walk each descendant at most once per transition. */
 function membership(
-  batch: Notices, root: DisplayObject, before: DisplayObjectContainer | undefined,
-  after: DisplayObjectContainer | undefined, from: Stage | undefined, to: Stage | undefined,
-  reason: DisplayLifecycleReason, entering: boolean
+  batch: Notices,
+  root: DisplayObject,
+  before: DisplayObjectContainer | undefined,
+  after: DisplayObjectContainer | undefined,
+  from: Stage | undefined,
+  to: Stage | undefined,
+  reason: DisplayLifecycleReason,
+  entering: boolean
 ): void {
   const stack: DisplayObject[] = [root];
   const indices = [0];
@@ -273,7 +283,15 @@ function membership(
     const index = indices[top]!;
     if (index === 0 && entering) {
       const parent = node === root ? undefined : parentOf(node);
-      batch.record('addedToStage', node, node === root ? before : parent, node === root ? after : parent, from, to, reason);
+      batch.record(
+        'addedToStage',
+        node,
+        node === root ? before : parent,
+        node === root ? after : parent,
+        from,
+        to,
+        reason
+      );
     }
     if (children && index < children.length) {
       indices[top] = index + 1;
@@ -282,7 +300,15 @@ function membership(
     } else {
       if (!entering) {
         const parent = node === root ? undefined : parentOf(node);
-        batch.record('removedFromStage', node, node === root ? before : parent, node === root ? after : parent, from, to, reason);
+        batch.record(
+          'removedFromStage',
+          node,
+          node === root ? before : parent,
+          node === root ? after : parent,
+          from,
+          to,
+          reason
+        );
       }
       top--;
     }
@@ -290,18 +316,26 @@ function membership(
 }
 
 function move(
-  batch: Notices, node: DisplayObject, after: DisplayObjectContainer | undefined, reason: DisplayLifecycleReason
+  batch: Notices,
+  node: DisplayObject,
+  after: DisplayObjectContainer | undefined,
+  reason: DisplayLifecycleReason
 ): void {
   const before = parentOf(node);
   if (before === after) return;
-  const from = stageOf(before), to = stageOf(after);
+  const from = stageOf(before),
+    to = stageOf(after);
   if (from && from !== to) membership(batch, node, before, after, from, to, reason, false);
   if (before) batch.record('detached', node, before, after, from, to, reason);
   if (after) batch.record('attached', node, before, after, from, to, reason);
   if (to && from !== to) membership(batch, node, before, after, from, to, reason, true);
 }
 
-function edge(node: DisplayObject, parent: DisplayObjectContainer | undefined, reason: DisplayLifecycleReason): Notices | undefined {
+function edge(
+  node: DisplayObject,
+  parent: DisplayObjectContainer | undefined,
+  reason: DisplayLifecycleReason
+): Notices | undefined {
   if (parentOf(node) === parent) return;
   const optional = reason === 'add' || reason === 'remove';
   if (optional) admitEdit();
@@ -312,7 +346,8 @@ function edge(node: DisplayObject, parent: DisplayObjectContainer | undefined, r
 
 function clear(parent: DisplayObjectContainer): Notices {
   admitEdit();
-  const batch = new Notices(true), list = childrenOf(parent)!;
+  const batch = new Notices(true),
+    list = childrenOf(parent)!;
   for (let i = 0; i < list.length; i++) move(batch, list[i]!, undefined, 'removeChildren');
   return batch;
 }
@@ -359,8 +394,10 @@ function replace(rows: readonly UiTreeReplacement[], reason: 'prepared' | 'ui'):
   const changed = (node: DisplayObject): boolean => parentOf(node) !== nextParent(node);
   const record = (node: DisplayObject, entering: boolean): void => {
     if (!read(node)) return;
-    const before = parentOf(node), after = nextParent(node);
-    const from = stageOf(before), to = destination(after);
+    const before = parentOf(node),
+      after = nextParent(node);
+    const from = stageOf(before),
+      to = destination(after);
     if (entering) {
       if (after && before !== after) batch.record('attached', node, before, after, from, to, reason);
       if (to && from !== to) batch.record('addedToStage', node, before, after, from, to, reason);
@@ -418,7 +455,9 @@ const port = { edge, clear, terminal, replace, flush };
  * earlier commits. The returned function and cancellation both stop observation immediately.
  */
 export function observeDisplay(
-  node: DisplayObject, handlers: DisplayLifecycleHandlers, options: DisplayLifecycleOptions = {}
+  node: DisplayObject,
+  handlers: DisplayLifecycleHandlers,
+  options: DisplayLifecycleOptions = {}
 ): () => void {
   if (!nodes.has(node)) throw new EgretError('INVALID_DISPLAY_OBJECT');
   assertLive(node);

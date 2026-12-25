@@ -44,28 +44,45 @@ function fingerprint(root) {
     for (const file of readdirSync(path.join(root, dist), { recursive: true }).sort())
       if (file.endsWith('.js')) files.push(path.join(dist, file));
   }
-  return sha256(JSON.stringify(files.map(file => [file.split(path.sep).join('/'), sha256(readFileSync(path.join(root, file)))])));
+  return sha256(
+    JSON.stringify(files.map(file => [file.split(path.sep).join('/'), sha256(readFileSync(path.join(root, file)))]))
+  );
 }
 const hashes = () => Object.fromEntries([...new Set(mode)].map(letter => [letter, fingerprint(roots[letter])]));
-const script = suite === 'legacy' ? path.join(roots[mode[0]], 'tools', 'bench-2d.mjs') :
-  path.join(import.meta.dirname, 'bench-display76-worker.mjs');
+const script =
+  suite === 'legacy'
+    ? path.join(roots[mode[0]], 'tools', 'bench-2d.mjs')
+    : path.join(import.meta.dirname, 'bench-display76-worker.mjs');
 const build = hashes();
 const timer = new Date();
 const manifest = {
-  scope: 'Node CPU only', mode, suite, pairs: mode === 'aa' ? 5 : 7, build,
-  started: timer.toISOString(), node: process.version, platform: platform(), release: release(),
-  cpu: cpus()[0]?.model, logicalCpus: cpus().length, ramBytes: totalmem(),
-  driver: sha256(readFileSync(import.meta.filename)), worker: sha256(readFileSync(script))
+  scope: 'Node CPU only',
+  mode,
+  suite,
+  pairs: mode === 'aa' ? 5 : 7,
+  build,
+  started: timer.toISOString(),
+  node: process.version,
+  platform: platform(),
+  release: release(),
+  cpu: cpus()[0]?.model,
+  logicalCpus: cpus().length,
+  ramBytes: totalmem(),
+  driver: sha256(readFileSync(import.meta.filename)),
+  worker: sha256(readFileSync(script))
 };
 save('manifest.json', manifest);
 const data = [];
 for (let pair = 0; pair < manifest.pairs; pair++) {
   const arms = [];
   for (const index of pair % 2 ? [1, 0] : [0, 1]) {
-    const arm = mode[index], root = roots[arm];
+    const arm = mode[index],
+      root = roots[arm];
     const name = 'pair-' + (pair + 1) + '-' + (index ? 'right' : 'left') + '-' + arm;
-    const args = suite === 'legacy' ? [path.join(root, 'tools', 'bench-2d.mjs'), '--json', '--rounds', '1'] :
-      ['--expose-gc', script, suite, arm];
+    const args =
+      suite === 'legacy'
+        ? [path.join(root, 'tools', 'bench-2d.mjs'), '--json', '--rounds', '1']
+        : ['--expose-gc', script, suite, arm];
     const run = spawnSync(process.execPath, args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
     if (run.status !== 0 || run.stderr)
       save(name + '-diagnostics.json', { status: run.status, stderr: run.stderr, message: run.error?.message });
@@ -82,18 +99,30 @@ assert.deepEqual(hashes(), build, 'The build changed during the run');
 if (suite === 'legacy') {
   // These pre-existing workloads report medians or averages per process, never tail latencies.
   const rows = data[0][0].map((row, i) => ({
-    group: row.group, name: row.name, unit: row.unit,
-    pairs: data.map(pair => pair.map(arm => {
-      assert.equal(row.name, arm[i].name);
-      return arm[i].value;
-    }))
+    group: row.group,
+    name: row.name,
+    unit: row.unit,
+    pairs: data.map(pair =>
+      pair.map(arm => {
+        assert.equal(row.name, arm[i].name);
+        return arm[i].value;
+      })
+    )
   }));
   save('legacy.json', { note: 'Single rounds only. Supplementary evidence, no percentile gate.', rows });
 } else {
   const { compare } = await import('./bench-display76-stats.mjs');
-  const calibration = values.calibration ? JSON.parse(readFileSync(path.join(values.calibration, 'summary.json'))) : undefined;
+  const calibration = values.calibration
+    ? JSON.parse(readFileSync(path.join(values.calibration, 'summary.json')))
+    : undefined;
   const result = compare(manifest, data, calibration);
   save('summary.json', result);
-  console.log(result.verdict, result.metrics.filter(m => m.status !== 'pass' && m.status !== 'report').map(m => m.key).join(', '));
+  console.log(
+    result.verdict,
+    result.metrics
+      .filter(m => m.status !== 'pass' && m.status !== 'report')
+      .map(m => m.key)
+      .join(', ')
+  );
   if (result.verdict !== 'pass') process.exitCode = 1;
 }

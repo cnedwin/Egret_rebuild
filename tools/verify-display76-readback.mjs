@@ -82,12 +82,23 @@ export async function verify(backend) {
 `;
 const built = await esbuild.build({
   stdin: { contents: source, sourcefile: 'consumer.mjs', resolveDir: process.cwd() },
-  format: 'esm', platform: 'browser', target: 'es2022', bundle: true, minify: true, write: false
+  format: 'esm',
+  platform: 'browser',
+  target: 'es2022',
+  bundle: true,
+  minify: true,
+  write: false
 });
 assert.equal(built.outputFiles.length, 1);
 const bytes = Buffer.from(built.outputFiles[0].contents);
 const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--enable-unsafe-webgpu'] });
-const report = { browser: browser.version(), bundler: esbuild.version, sha256: createHash('sha256').update(bytes).digest('hex'), rows: [], errors: [] };
+const report = {
+  browser: browser.version(),
+  bundler: esbuild.version,
+  sha256: createHash('sha256').update(bytes).digest('hex'),
+  rows: [],
+  errors: []
+};
 try {
   const session = await browser.newBrowserCDPSession();
   report.gpus = (await session.send('SystemInfo.getInfo')).gpu.devices.map(d => d.deviceString);
@@ -115,16 +126,28 @@ try {
       const fee = backend === 'WEBGL2' ? 168 : 852;
       assert.equal(row.charge, fee);
       assert.deepEqual(row.log, [0, fee, 0, 0, 0, fee, 0, 0]);
-      assert.deepEqual(row.pressure, { code: backend + '_BACKPRESSURE', reason: 'pending-readback', requested: 2 * fee, limit: fee });
+      assert.deepEqual(row.pressure, {
+        code: backend + '_BACKPRESSURE',
+        reason: 'pending-readback',
+        requested: 2 * fee,
+        limit: fee
+      });
       assert.deepEqual(row.held, row.pressure);
-      assert.deepEqual(row.budget, { code: backend + '_FRAME_BUDGET', reason: 'readback', requested: backend === 'WEBGL2' ? 672 : 1872, limit: fee });
+      assert.deepEqual(row.budget, {
+        code: backend + '_FRAME_BUDGET',
+        reason: 'readback',
+        requested: backend === 'WEBGL2' ? 672 : 1872,
+        limit: fee
+      });
       assert.ok(['RENDER_TARGET_CANCELLED', 'RENDER_TARGET_STALE'].includes(row.cancelled.code));
       for (const colors of row.colors) assert.deepEqual(colors, [84, 255, 0, 0, 255, 0, 0, 255, 255]);
       console.log(backend, JSON.stringify(row));
     } catch (error) {
       report.errors.push(String(error));
       console.error(backend, error);
-    } finally { await page.close(); }
+    } finally {
+      await page.close();
+    }
   }
   assert.deepEqual(report.errors, []);
 } finally {

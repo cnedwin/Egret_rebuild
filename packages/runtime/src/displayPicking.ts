@@ -243,7 +243,8 @@ export function getPixelHitStats(stage: Stage): PixelHitStats {
 // A scope owns its live nodes until their terminal cleanup. A bare node may
 // instead disappear by GC without notification, so never count it as managed.
 function track(node: DisplayObject, binding: Binding): void {
-  const engine = engineOf(node), owner = ownerOf(node);
+  const engine = engineOf(node),
+    owner = ownerOf(node);
   if (!engine || !owner || !isScope(owner)) return;
   let counts = totals?.get(engine);
   if (!counts) {
@@ -287,15 +288,23 @@ export function createPixelHitMask(input: PixelHitMaskInput): PixelHitMask {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new EgretError('HIT_TEST_MASK_INVALID');
   const { width, height, bits, threshold = 1 } = input;
   checkThreshold(threshold);
-  if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1 ||
-      width > IMAGE_LIMITS_2D.maxSourceEdge || height > IMAGE_LIMITS_2D.maxSourceEdge)
+  if (
+    !Number.isSafeInteger(width) ||
+    !Number.isSafeInteger(height) ||
+    width < 1 ||
+    height < 1 ||
+    width > IMAGE_LIMITS_2D.maxSourceEdge ||
+    height > IMAGE_LIMITS_2D.maxSourceEdge
+  )
     throw new EgretError('HIT_TEST_MASK_INVALID');
-  const byteLength = Math.ceil(width * height / 8);
+  const byteLength = Math.ceil((width * height) / 8);
   let copy: Uint8Array;
   try {
     const proto = Object.getPrototypeOf(Uint8Array.prototype);
-    if (Object.getOwnPropertyDescriptor(proto, Symbol.toStringTag)!.get!.call(bits) !== 'Uint8Array' ||
-        Object.getOwnPropertyDescriptor(proto, 'byteLength')!.get!.call(bits) !== byteLength)
+    if (
+      Object.getOwnPropertyDescriptor(proto, Symbol.toStringTag)!.get!.call(bits) !== 'Uint8Array' ||
+      Object.getOwnPropertyDescriptor(proto, 'byteLength')!.get!.call(bits) !== byteLength
+    )
       throw new TypeError('A packed Uint8Array of the exact size is required');
     copy = new Uint8Array(byteLength);
     copy.set(bits);
@@ -336,7 +345,8 @@ function sample(node: DisplayObject, binding: Binding, x?: number, y = 0, bind =
     const view = readRenderView(node);
     if (!view?.ready) return unavailable(binding, 'missing-source');
     if (binding.mask === undefined) return unavailable(binding, 'mask-required');
-    if (view.width !== binding.mask.width || view.height !== binding.mask.height) return unavailable(binding, 'mask-size');
+    if (view.width !== binding.mask.width || view.height !== binding.mask.height)
+      return unavailable(binding, 'mask-size');
     if (bind) binding.revision = view.revision;
     if (binding.revision !== view.revision) return unavailable(binding, 'stale-mask');
     binding.reason = undefined;
@@ -358,7 +368,8 @@ function sample(node: DisplayObject, binding: Binding, x?: number, y = 0, bind =
   }
 
   if (binding.mask !== undefined) {
-    if (binding.mask.width !== image.width || binding.mask.height !== image.height) return unavailable(binding, 'mask-size');
+    if (binding.mask.width !== image.width || binding.mask.height !== image.height)
+      return unavailable(binding, 'mask-size');
     // Mask identity follows the whole source page. Changing an atlas crop on that page is safe.
     if (bind) {
       binding.image!.add(image);
@@ -374,7 +385,9 @@ function sample(node: DisplayObject, binding: Binding, x?: number, y = 0, bind =
   if (x === undefined) return true;
 
   // Reverse the same trim and clockwise packing as the shared 2D page sampler.
-  const rect = bitmap.sourceRect, view = bitmap.viewRegion, layout = bitmap.layout;
+  const rect = bitmap.sourceRect,
+    view = bitmap.viewRegion,
+    layout = bitmap.layout;
   const turn = view?.quarterTurn ?? (layout?.packedRotation === 90 ? 1 : 0);
   const u = Math.floor(x) - (view?.trimX ?? layout?.trimX ?? 0);
   const v = Math.floor(y) - (view?.trimY ?? layout?.trimY ?? 0);
@@ -432,7 +445,7 @@ export function enablePixelHit(node: DisplayObject, options: PixelHitOptions = {
   const { mask, threshold } = options;
   const bits = mask === undefined ? undefined : masks?.get(mask);
   if (mask !== undefined && bits === undefined) throw new EgretError('HIT_TEST_MASK_INVALID');
-  const cutoff = checkThreshold(threshold === undefined ? mask?.threshold ?? 1 : threshold);
+  const cutoff = checkThreshold(threshold === undefined ? (mask?.threshold ?? 1) : threshold);
   if (mask && cutoff !== mask.threshold) throw new EgretError('HIT_TEST_MASK_INVALID');
   // Option accessors may have disposed or rebound this node.
   assertVisualMutable(node);
@@ -440,9 +453,17 @@ export function enablePixelHit(node: DisplayObject, options: PixelHitOptions = {
   if (source === 'local' && !mask) throw new EgretError('HIT_TEST_PIXEL_UNAVAILABLE');
   const token = { node };
   const binding: Binding = {
-    token, threshold: cutoff, mask, bits, source, counts: undefined, usage: undefined,
+    token,
+    threshold: cutoff,
+    mask,
+    bits,
+    source,
+    counts: undefined,
+    usage: undefined,
     image: source === 'bitmap' && mask ? new WeakSet() : undefined,
-    revision: undefined, writes: textureWrites(), reason: undefined
+    revision: undefined,
+    writes: textureWrites(),
+    reason: undefined
   };
   if (!sample(node, binding, undefined, 0, true)) throw new EgretError('HIT_TEST_PIXEL_UNAVAILABLE');
   if (!bindings) {

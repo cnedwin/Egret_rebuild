@@ -103,7 +103,7 @@ export class DisplayObjectContainer extends DisplayObject {
       finalEngine === undefined
         ? undefined
         : [...(receiverWasBound ? [] : validateBinding(this, finalEngine)), ...validateBinding(child, finalEngine)];
-    const notice = displayObservers?.edge(child, this, 'add');
+    const notice = displayObservers?.edge(child, this, "add");
     if (binding !== undefined && finalEngine !== undefined) commitBinding(binding, finalEngine);
     attachNode(this, child);
     notice?.publish();
@@ -137,7 +137,7 @@ export class DisplayObjectContainer extends DisplayObject {
     // No earlier tree/list/binding plan survives these callback-capable preflights.
     assertManagedEdgeMutable(this, child);
     const plan = prepareChildInsertion(this, child, index);
-    const notice = displayObservers?.edge(child, this, 'add');
+    const notice = displayObservers?.edge(child, this, "add");
     publishPreparedChildInsertion(plan);
     notice?.publish();
     return child;
@@ -149,7 +149,7 @@ export class DisplayObjectContainer extends DisplayObject {
     engineOf(this)?.assertOpen();
     assertLive(this);
     assertLive(child);
-    const notice = displayObservers?.edge(child, undefined, 'remove');
+    const notice = displayObservers?.edge(child, undefined, "remove");
     removeNode(this, child);
     notice?.publish();
     return child;
@@ -274,7 +274,7 @@ export class DisplayObjectContainer extends DisplayObject {
 }
 
 function detachForCleanup(child: DisplayObject): void {
-  const notice = displayObservers?.edge(child, undefined, 'dispose');
+  const notice = displayObservers?.edge(child, undefined, "dispose");
   detachNode(child);
   notice?.publish();
 }

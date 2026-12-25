@@ -29,7 +29,9 @@ export interface RenderTexture2D {
   dispose(): void;
 }
 
-const fail = (code: string): never => { throw new EgretError('RENDER_TARGET_' + code); };
+const fail = (code: string): never => {
+  throw new EgretError('RENDER_TARGET_' + code);
+};
 const writing = new WeakSet<object>();
 const forget = Scope.prototype.forget;
 const disposed = Object.getOwnPropertyDescriptor(DisplayObject.prototype, 'isDisposed')!.get!;
@@ -45,8 +47,8 @@ export function targetAccess(engine: Engine, scope: Scope): [TargetEngine2D, Tar
 
 /** Convert the working attachment exactly once. Alpha is independent of the sRGB transfer function. */
 function straight(bytes: Uint8Array, coded: boolean): Uint8Array {
-  const decode = (x: number) => x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
-  const encode = (x: number) => x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055;
+  const decode = (x: number) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
+  const encode = (x: number) => (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055);
   for (let i = 0; i < bytes.length; i += 4) {
     const a = bytes[i + 3]! / 255;
     if (a === 1) continue;
@@ -75,8 +77,17 @@ const counters = new WeakMap<TargetEngine2D, Counts>();
 export function textureStats(owner: TargetEngine2D): Counts {
   let value = counters.get(owner);
   if (!value) {
-    value = { updates: 0, failures: 0, pendingWrites: 0, readbacks: 0, cacheHits: 0,
-      cacheRebuilds: 0, cacheBypasses: 0, residentBytes: 0, peakResidentBytes: 0 };
+    value = {
+      updates: 0,
+      failures: 0,
+      pendingWrites: 0,
+      readbacks: 0,
+      cacheHits: 0,
+      cacheRebuilds: 0,
+      cacheBypasses: 0,
+      residentBytes: 0,
+      peakResidentBytes: 0
+    };
     counters.set(owner, value);
   }
   return value;
@@ -105,7 +116,7 @@ export interface Picture {
 const reclaimable = new WeakMap<TargetHost2D, Map<Picture, () => void>>();
 export function offerPicture(host: TargetHost2D, picture: Picture, release: () => void): void {
   let pool = reclaimable.get(host);
-  if (!pool) reclaimable.set(host, pool = new Map());
+  if (!pool) reclaimable.set(host, (pool = new Map()));
   pool.set(picture, release);
 }
 
@@ -119,37 +130,67 @@ function makeRoom(host: TargetHost2D, bytes: number): void {
   }
 }
 
-export async function bakePicture(owner: TargetEngine2D, host: TargetHost2D, root: DisplayObject,
-  options: RenderTextureDrawOptions, previous: Picture | undefined,
-  pending: (surface: TargetSurface2D | undefined) => void, active: () => boolean,
+export async function bakePicture(
+  owner: TargetEngine2D,
+  host: TargetHost2D,
+  root: DisplayObject,
+  options: RenderTextureDrawOptions,
+  previous: Picture | undefined,
+  pending: (surface: TargetSurface2D | undefined) => void,
+  active: () => boolean,
   takeSpare?: (width: number, height: number) => TargetSurface2D | undefined,
-  pixels?: Rectangle2D): Promise<Picture> {
+  pixels?: Rectangle2D
+): Promise<Picture> {
   const { rect, scale = 1, signal } = options;
   const { x, y, width: w, height: h } = rect ?? boundsOf(root);
   // The automatic cache already aligned its edges to integer pixels. Never round those through local units twice.
-  const width = pixels?.width ?? Math.ceil(w * scale), height = pixels?.height ?? Math.ceil(h * scale);
-  if (![x,y,w,h,scale,x*scale,y*scale].every(Number.isFinite) || scale <= 0 || width <= 0 || height <= 0)
+  const width = pixels?.width ?? Math.ceil(w * scale),
+    height = pixels?.height ?? Math.ceil(h * scale);
+  if (![x, y, w, h, scale, x * scale, y * scale].every(Number.isFinite) || scale <= 0 || width <= 0 || height <= 0)
     fail('BOUNDS');
   if (width > 2048 || height > 2048) fail('LIMIT');
   if (signal?.aborted || !active()) fail('CANCELLED');
-  const frame = owner.capture(root, width, height, Object.freeze({
-    a: scale, b: 0, c: 0, d: scale, tx: -(pixels?.x ?? x * scale), ty: -(pixels?.y ?? y * scale)
-  }), pixels || width === w * scale && height === h * scale ? undefined :
-    Object.freeze({ x: 0, y: 0, width: w * scale, height: h * scale }));
-  if (frame.shadersReading || frame.shaders?.some(shader => shader.usesScreen || shader.usesTime))
-    fail('DEPENDENCY');
+  const frame = owner.capture(
+    root,
+    width,
+    height,
+    Object.freeze({
+      a: scale,
+      b: 0,
+      c: 0,
+      d: scale,
+      tx: -(pixels?.x ?? x * scale),
+      ty: -(pixels?.y ?? y * scale)
+    }),
+    pixels || (width === w * scale && height === h * scale)
+      ? undefined
+      : Object.freeze({ x: 0, y: 0, width: w * scale, height: h * scale })
+  );
+  if (frame.shadersReading || frame.shaders?.some(shader => shader.usesScreen || shader.usesTime)) fail('DEPENDENCY');
   if (!rect && frame.commands.some(c => c.kind === 'barrier' && c.effect)) fail('BOUNDS');
-  if (frame.targetProfile && frame.commands.some(c => c.kind === 'rect' && c.target2D &&
-      (c.target2D === previous?.token || writing.has(c.target2D)))) fail('FEEDBACK');
+  if (
+    frame.targetProfile &&
+    frame.commands.some(
+      c => c.kind === 'rect' && c.target2D && (c.target2D === previous?.token || writing.has(c.target2D))
+    )
+  )
+    fail('FEEDBACK');
   const generation = host.generation();
   const guard = signal || frame.shaders ? owner.guard(root) : undefined;
-  const changes = (copyImageData2DPixels as unknown as Record<symbol, (image: object, version: number) =>
-    { version: number } | undefined>)[Symbol.for('egret.contracts.imageData2D.changes')]!;
+  const changes = (
+    copyImageData2DPixels as unknown as Record<
+      symbol,
+      (image: object, version: number) => { version: number } | undefined
+    >
+  )[Symbol.for('egret.contracts.imageData2D.changes')]!;
   const revisions = guard && frame.pages.map(page => changes(page.compressedSource ?? page.source, 0)?.version);
   const validate = () => {
     if (host.generation() !== generation) fail('STALE');
     guard?.();
-    if (revisions && frame.pages.some((page, i) => revisions[i] !== changes(page.compressedSource ?? page.source, 0)?.version))
+    if (
+      revisions &&
+      frame.pages.some((page, i) => revisions[i] !== changes(page.compressedSource ?? page.source, 0)?.version)
+    )
       fail('DEPENDENCY');
   };
   const spare = takeSpare?.(width, height);
@@ -165,7 +206,9 @@ export async function bakePicture(owner: TargetEngine2D, host: TargetHost2D, roo
   }
   pending(surface);
   let listening = true;
-  const cancel = () => { if (listening) surface.dispose(); };
+  const cancel = () => {
+    if (listening) surface.dispose();
+  };
   try {
     signal?.addEventListener('abort', cancel, { once: true });
     if (signal?.aborted || !active()) fail('CANCELLED');
@@ -192,7 +235,11 @@ export async function bakePicture(owner: TargetEngine2D, host: TargetHost2D, roo
     pending(undefined);
     listening = false;
     // A foreign signal must not mask a rendering error or strand an already completed picture.
-    try { signal?.removeEventListener('abort', cancel); } catch { /* A retained listener is now inert. */ }
+    try {
+      signal?.removeEventListener('abort', cancel);
+    } catch {
+      /* A retained listener is now inert. */
+    }
   }
 }
 
@@ -207,7 +254,8 @@ export function retirePicture(picture: Picture | undefined): void {
 export function createRenderTexture2D(engine: Engine, scope: Scope): RenderTexture2D {
   const [owner, port] = targetAccess(engine, scope);
   if (!port) throw new EgretError('RENDER_TARGET_UNSUPPORTED');
-  const host = port, stats = textureStats(owner);
+  const host = port,
+    stats = textureStats(owner);
   const display = scope.use(new DisplayObject());
   owner.publish(display, Object.freeze({ width: 0, height: 0, revision: 0, ready: false, token: Object.freeze({}) }));
   let picture: Picture | undefined, spare: Picture | undefined, pending: TargetSurface2D | undefined;
@@ -219,16 +267,25 @@ export function createRenderTexture2D(engine: Engine, scope: Scope): RenderTextu
     retirePicture(value);
     return;
   }
-  let revision = 0, ended = false, updating = false, reading = false;
+  let revision = 0,
+    ended = false,
+    updating = false,
+    reading = false;
   const active = () => !ended && !disposed.call(display) && scopeState.call(scope) === 'open';
   const target: RenderTexture2D = Object.freeze({
     display,
     get state(): RenderTexture2D['state'] {
-      return !active() ? 'disposed' : updating ? 'updating' : picture?.surface.state ?? 'empty';
+      return !active() ? 'disposed' : updating ? 'updating' : (picture?.surface.state ?? 'empty');
     },
-    get width() { return picture?.width ?? 0; },
-    get height() { return picture?.height ?? 0; },
-    get revision() { return revision; },
+    get width() {
+      return picture?.width ?? 0;
+    },
+    get height() {
+      return picture?.height ?? 0;
+    },
+    get revision() {
+      return revision;
+    },
     async draw(root: DisplayObject, options: RenderTextureDrawOptions = {}): Promise<void> {
       if (!active()) fail('DISPOSED');
       if (updating) fail('PENDING');
@@ -238,13 +295,32 @@ export function createRenderTexture2D(engine: Engine, scope: Scope): RenderTextu
       if (oldToken) writing.add(oldToken);
       let next: Picture | undefined;
       try {
-        next = await bakePicture(owner, host, root, options, picture, value => { pending = value; }, active, takeSpare);
+        next = await bakePicture(
+          owner,
+          host,
+          root,
+          options,
+          picture,
+          value => {
+            pending = value;
+          },
+          active,
+          takeSpare
+        );
         if (!active() || options.signal?.aborted || next.surface.state !== 'ready') fail('CANCELLED');
         const { width, height, token, surface } = next;
-        owner.publish(display, Object.freeze({
-          width, height, token, revision: revision + 1,
-          get ready() { return surface.state === 'ready'; }
-        }));
+        owner.publish(
+          display,
+          Object.freeze({
+            width,
+            height,
+            token,
+            revision: revision + 1,
+            get ready() {
+              return surface.state === 'ready';
+            }
+          })
+        );
         const old = picture;
         stats.updates++;
         revision++;

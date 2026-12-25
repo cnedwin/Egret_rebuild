@@ -167,9 +167,10 @@ class ParagraphNode extends DisplayObjectContainer {
             assertManagedEdgeMutable(this, image);
             if (previousImage && parentOf(previousImage) === this) assertManagedEdgeMutable(this, previousImage);
             // This new image has never been exposed. Only the old image can already have observers.
-            const notice = previousImage && parentOf(previousImage) === this
-              ? displayObservers?.edge(previousImage, undefined, 'paragraph')
-              : undefined;
+            const notice =
+              previousImage && parentOf(previousImage) === this
+                ? displayObservers?.edge(previousImage, undefined, 'paragraph')
+                : undefined;
             beginDisplayBatch();
             try {
               // Private publication and removal contain no overridable hooks or external callbacks.

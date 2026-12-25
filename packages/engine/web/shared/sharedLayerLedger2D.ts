@@ -64,9 +64,9 @@ export class SharedLayerLedger2D<Handle extends object, Revision extends SharedL
     const handle = targetSamples.get(token);
     const revision = handle && this.slots.get(handle as unknown as Handle)?.ready;
     if (!revision?.retained) throw new EgretError('RENDER_TARGET_STALE');
-    const registry = this.sampled ??= new WeakMap();
+    const registry = (this.sampled ??= new WeakMap());
     let held = registry.get(record);
-    if (!held) registry.set(record, held = new Set());
+    if (!held) registry.set(record, (held = new Set()));
     if (!held.has(revision)) {
       held.add(revision);
       revision.pins++;
