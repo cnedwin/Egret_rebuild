@@ -512,7 +512,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   private limits: Limits | undefined;
   private framebuffer: WebGLFramebuffer | undefined;
   private program: WebGLProgram | undefined;
-  private targetProgram?: WebGLProgram | undefined;
+  private warmQuad = false;
+  private targetProgram?: (() => WebGLProgram) | undefined;
   private solidProgram: WebGLProgram | undefined;
   private pagedProgram: WebGLProgram | undefined;
   /** The programs that repeat a region, of one page (false) and of several (true), made when a batch first needs one. */
@@ -560,6 +561,12 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       throw glFailure('WEBGL2_OPTIONS_INVALID', cause);
     }
     targetHosts.set(this, {
+      warmSampler: () => {
+        if (!this.busy && this.state === 'active' && this.native && !this.targetProgram) {
+          this.sampleProgram(this.native);
+          this.warmQuad = true;
+        }
+      },
       generation: () => this.generation,
       retained: () => this.layerBytes,
       create: () => this.createSharedLayer2D(),
@@ -977,6 +984,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       this.pagedProgram = undefined;
       this.repeatPrograms.clear();
       this.resolveProgram = undefined;
+      this.warmQuad = false;
       this.targetProgram = undefined;
       this.layerProgram = undefined;
       this.layerEffectProgram = undefined;
@@ -1650,6 +1658,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     }
   }
   private planRecord(p: PreparedRecord): {
+    charge: SharedWebGL2ArenaPlan;
     requests: KeyedRetentionRequest<Request>[];
     plan: LedgerPlan<Request, GLNativeOwner>;
     layout: RecordLayout;
@@ -1674,14 +1683,25 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       effectTargets.push(add('color', bytes, width, height), add('color', bytes, width, height));
     }
     const effectUniforms = effects.groups.map(group => add('uniform', group.uniform.byteLength));
+    // The first cache hit needs a six-vertex quad. Allocate its tiny buffers with the first real bake,
+    // using ordinary checked retention leases. The next draw can reuse them without an allocation stall.
+    let charge = p.arena;
+    if (this.warmQuad && p.layerWrite && targetBakes.has(p.storage.prepared.frame)) {
+      this.warmQuad = false;
+      const bytes = 6 * 52, { sharedStride } = qualifySharedWebGL2Alignment(this.limits!.alignment);
+      add('vertex', bytes);
+      add('uniform', sharedStride);
+      charge = { ...p.arena, vertexBytes: p.arena.vertexBytes + bytes, uniformBytes: p.arena.uniformBytes + sharedStride };
+    }
     const plan = this.pool.plan(requests);
     this.active();
     checkSharedCapacity2D(p.storage, this.snapshot());
-    checkSharedWebGL2ArenaCapacity(p.arena, this.arenaOwner());
+    checkSharedWebGL2ArenaCapacity(charge, this.arenaOwner());
     if (!this.residency.isCurrent(p.pagePlan)) throw glFailure('WEBGL2_FRAME_INVALID');
     return {
       requests,
       plan,
+      charge,
       layout: { vertex, uniform, regions, shaders, color, effectTargets, effectUniforms, pageTextures: new Map() }
     };
   }
@@ -1839,7 +1859,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   }
   private admitUpload(p: PreparedRecord, input: StageInput): SharedFrameUpload {
     this.stageLife(input.token);
-    const { requests, plan, layout } = this.planRecord(p),
+    const { requests, plan, layout, charge } = this.planRecord(p),
       native = this.native!;
     const control: UploadControl = {
       token: input.token,
@@ -1859,8 +1879,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       serial: 0,
       generation: this.generation,
       storage: p.storage,
-      vertexArenaBytes: p.arena.vertexBytes,
-      uniformArenaBytes: p.arena.uniformBytes,
+      vertexArenaBytes: charge.vertexBytes,
+      uniformArenaBytes: charge.uniformBytes,
       canonicalBytes: p.canonicalBytes,
       reservedPageBytes: reservedPages(p.pagePlan),
       projections: p.projections,
@@ -2604,15 +2624,15 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     const native = this.native!,
       gl = native.gl,
       { width, height } = p.storage.prepared;
-    const { requests, plan, layout } = this.planRecord(p),
+    const { requests, plan, layout, charge } = this.planRecord(p),
       { vertex, uniform, regions, shaders } = layout,
       moved = p.shading?.moved;
     const record: Record2D = {
       serial: this.serial + 1,
       generation: this.generation,
       storage: p.storage,
-      vertexArenaBytes: p.arena.vertexBytes,
-      uniformArenaBytes: p.arena.uniformBytes,
+      vertexArenaBytes: charge.vertexBytes,
+      uniformArenaBytes: charge.uniformBytes,
       canonicalBytes: p.canonicalBytes,
       reservedPageBytes: reservedPages(p.pagePlan),
       projections: p.projections,
@@ -2853,27 +2873,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   }
 
   /** A sample already in the working blend space, with the UVs of the clipped rectangle. */
-  private sampleProgram(native: GLNativeSession): WebGLProgram {
-    if (this.targetProgram) return this.targetProgram;
-    native.check();
-    const owners = native.recordOwners;
-    native.recordOwners = undefined;
-    try {
-      const program = native.program(sharedWebGL2SolidVertexSource, `#version 300 es
-precision highp float;
-uniform sampler2D picture;
-in vec2 vertexUV;
-flat in float drawOpacity;
-layout(location = 0) out vec4 color;
-void main() { color = texture(picture, vec2(vertexUV.x, 1.0 - vertexUV.y)) * drawOpacity; }
-`);
-      const gl = native.gl;
-      gl.uniformBlockBinding(program, gl.getUniformBlockIndex(program, 'DrawUniform'), 0);
-      this.targetProgram = program;
-      return program;
-    } finally {
-      native.recordOwners = owners;
-    }
+  private sampleProgram(native: GLNativeSession): () => WebGLProgram {
+    return this.targetProgram ??= targetReaders.sampler!(native, sharedWebGL2SolidVertexSource);
   }
 
   private getLayerProgram(native: GLNativeSession, effect: boolean): LayerProgram {
@@ -3075,7 +3076,7 @@ void main() { color = texture(picture, vec2(vertexUV.x, 1.0 - vertexUV.y)) * dra
         (material.addressU !== 'clamp-to-edge' || material.addressV !== 'clamp-to-edge');
       const token = draw.prepared.command.kind === 'rect' ? draw.prepared.command.target2D : undefined;
       const target = token && this.layers.sample(record, token);
-      const wanted = target ? this.sampleProgram(native) : plain
+      const wanted = target ? this.sampleProgram(native)() : plain
         ? this.solidProgram!
         : repeat
           ? this.regionRepeatProgram(native, draw.pages.length > 1)

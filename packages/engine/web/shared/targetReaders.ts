@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { EgretError } from '@egret/runtime';
+import type { GLNativeSession } from '../webgl2/webgl2Native.js';
 import type { readTargetGL, readTargetGPU } from './targetReadback2D.js';
 
 export const targetReaders: {
+  sampler?: (native: GLNativeSession, vertex: string) => () => WebGLProgram;
   bytes?: typeof targetReadbackBytes;
   load?: () => Promise<{ readTargetGL: typeof readTargetGL; readTargetGPU: typeof readTargetGPU }>;
 } = {};

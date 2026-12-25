@@ -72,7 +72,14 @@ export function cacheAsBitmap(engine: Engine, scope: Scope, node: DisplayObject,
       reason = 'budget';
       return { rect, token: picture.token, accept };
     }
-    if (queued || (++stable < wait && !force)) return;
+    if (queued) return;
+    if (stable++ === 0 && host.warmSampler) {
+      // Link alongside the first real frame. Do not compile on attachment, previews or a host without this path.
+      void Promise.resolve().then(() => {
+        if (!ended && stable) host.warmSampler!();
+      }).catch(() => { /* The first sample still checks the program through the normal draw path. */ });
+    }
+    if (stable < wait && !force) return;
     force = false;
     queued = true;
     reason = 'updating';

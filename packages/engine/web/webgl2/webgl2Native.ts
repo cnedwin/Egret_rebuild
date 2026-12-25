@@ -562,6 +562,11 @@ export class GLNativeSession {
       return false;
     }
   }
+  /** Start linking without synchronously querying either shader. Finish on demand in this generation. */
+  public beginProgram(vertex: string, fragment: string): () => WebGLProgram {
+    const submitted = this.submitProgram(vertex, fragment, false);
+    return () => this.finishProgram(submitted, true);
+  }
   public program(vertex: string, fragment: string): WebGLProgram {
     return this.finishProgram(this.submitProgram(vertex, fragment, true));
   }
@@ -665,7 +670,7 @@ export class GLNativeSession {
     return { program, v, f, verified: verify };
   }
   /** Checks a submitted program's link, then lets its shaders go. A failed link names a failed compile first. */
-  private finishProgram({ program, v, f, verified }: SubmittedProgram): WebGLProgram {
+  private finishProgram({ program, v, f, verified }: SubmittedProgram, together = false): WebGLProgram {
     const gl = this.gl;
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
       if (!verified)
@@ -676,6 +681,11 @@ export class GLNativeSession {
     }
     gl.detachShader(program, v.value as WebGLShader);
     gl.detachShader(program, f.value as WebGLShader);
+    // A late link is checked in the render loop. Retire the pair with a single checked GL round trip.
+    if (together) {
+      if (!this.cleanupTogether([v, f])) throw glFailure('WEBGL2_CLOSE_UNSAFE', this.cleanupFailure?.cause);
+      return program;
+    }
     const vSafe = this.cleanup(v),
       fSafe = this.cleanup(f);
     if (!vSafe || !fSafe) throw glFailure('WEBGL2_CLOSE_UNSAFE', this.cleanupFailure?.cause);

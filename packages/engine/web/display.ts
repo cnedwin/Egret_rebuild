@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Only the explicit snapshot factory connects the browser readers. The display API stays host-neutral.
-import { createRenderTexture2D as createTarget, type RenderTexture2D } from '#egret-display';
+import { createRenderTexture2D as createTarget, cacheAsBitmap as attach, type BitmapCache2D, type RenderTexture2D } from '#egret-display';
 import { targetReaders, targetReadbackBytes } from './shared/targetReaders.js';
 
 export * from '#egret-display';
@@ -8,7 +8,35 @@ export * from '#egret-display';
 /** Capture a display subtree as a texture. Only an explicit readPixels call loads the pixel readers. */
 export function createRenderTexture2D(...args: Parameters<typeof createTarget>): RenderTexture2D {
   const target = createTarget(...args);
+  targetReaders.sampler ??= sampler;
   targetReaders.bytes ??= targetReadbackBytes;
   targetReaders.load ??= () => import('./shared/targetReadback2D.js');
   return target;
 }
+
+/** Cache eligible static subtrees, linking the sampler only on their first real draw. */
+export function cacheAsBitmap(...args: Parameters<typeof attach>): BitmapCache2D {
+  targetReaders.sampler ??= sampler;
+  return attach(...args);
+}
+
+// A sample already in the working blend space. The generation owns both the pending link and the finished program.
+const sampler: NonNullable<typeof targetReaders.sampler> = (native, vertex) => {
+  const owners = native.recordOwners;
+  native.recordOwners = undefined;
+  try {
+    const finish = native.beginProgram(vertex, `#version 300 es
+precision highp float;
+uniform sampler2D picture;
+in vec2 vertexUV;
+flat in float drawOpacity;
+layout(location = 0) out vec4 color;
+void main() { color = texture(picture, vec2(vertexUV.x, 1.0 - vertexUV.y)) * drawOpacity; }
+`);
+    let program: WebGLProgram | undefined;
+    // DrawUniform is this program's only block and uses the initial binding point 0.
+    return () => program ??= finish();
+  } finally {
+    native.recordOwners = owners;
+  }
+};
