@@ -1,5 +1,26 @@
 [
   {
+    "version": "1.8.1",
+    "points": [
+      {
+        "en": "The full Windows installer includes EGS 0.8.3. The offline two-player quiz now uses Engine 7.5.0, just like all 12 templates.",
+        "zh": "Windows 完整安装包内置 EGS 0.8.3。离线双人抢答和 12 款模板现在都使用引擎 7.5.0。"
+      },
+      {
+        "en": "An in-app update keeps your offline host. You can still play offline with EGS 0.8.2 from Wing 1.8.0.",
+        "zh": "应用内更新会保留原有的离线服务端。从 Wing 1.8.0 更新后，仍可用随附的 EGS 0.8.2 离线试玩。"
+      },
+      {
+        "en": "Finish the game. In More → Multiplayer service, connect locally if needed, then check for updates. Updating a Wing-managed host starts a new room.",
+        "zh": "结束对局后打开「更多 → 联机服务」。未连接时先点「连接本地服务」，再点「检查更新」。确认升级后会另开房间。"
+      },
+      {
+        "en": "Your project keeps its engine and client. Use EGS client 0.8.3 with Engine 7.5.0 and keep client 0.8.2 with Engine 7.4.0.",
+        "zh": "升级服务端会保留项目的引擎和客户端。引擎 7.5.0 推荐用 EGS 客户端 0.8.3，7.4.0 请保留客户端 0.8.2。"
+      }
+    ]
+  },
+  {
     "version": "1.8.0",
     "points": [
       {
@@ -84,27 +105,6 @@
       {
         "en": "Keep using EGS 0.6.x, including the copy bundled with Wing 1.5.0. Finish your game before confirming a managed update.",
         "zh": "可继续使用 EGS 0.6.x，包括 Wing 1.5.0 随附的版本。请在对局结束后再确认更新。"
-      }
-    ]
-  },
-  {
-    "version": "1.5.0",
-    "points": [
-      {
-        "en": "Start a multiplayer project and let Wing find a local Egret Game Server. The Windows installer includes EGS 0.6.0.",
-        "zh": "创建联机项目时，Wing 会查找本机服务。Windows 安装包自带 EGS 0.6.0。"
-      },
-      {
-        "en": "Open Multiplayer Service under More to check connectivity, look for updates and try a two-player quiz with a spectator.",
-        "zh": "在「更多 → 联机服务」检查连接和更新，打开两个玩家窗口和旁观窗口试玩抢答。"
-      },
-      {
-        "en": "Set public lobby, session and WebSocket endpoints before export. Wing keeps local playtest invitations out of the game.",
-        "zh": "导出前配置公开大厅地址、换票和实时通信接口。本机试玩邀请不会写入游戏的联机配置。"
-      },
-      {
-        "en": "Desktop builds report project creation and export events. Set EGRET_WING_TELEMETRY=0 before launch to opt out.",
-        "zh": "桌面版提供创建与导出事件统计。启动前设置 EGRET_WING_TELEMETRY=0 可关闭。"
       }
     ]
   }

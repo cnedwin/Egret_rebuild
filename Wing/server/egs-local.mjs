@@ -215,6 +215,10 @@ export function createEgsService({ root, env = process.env, lookup = latestHost,
         .catch(reason => {
           if (signal.aborted) return;
           phase = running ? 'ready' : 'error';
+          if (reason.code === 'ENGINE_INTEGRITY') {
+            error = running ? 'EGS 下载校验失败，已保留原服务。' : 'EGS 下载校验失败，已拒绝安装。请稍后重试。';
+            return;
+          }
           error =
             reason.message?.includes('EGS') || reason.message?.includes('Rust')
               ? reason.message
