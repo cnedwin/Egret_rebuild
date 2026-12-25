@@ -50,4 +50,4 @@ console.log(log, getDisplayLifecycleStats().pending);
 
 `getDisplayLifecycleStats()` 返回当前运行时的冻结快照。`notifications` 记录处理器调用数，`errors` 记录失败数，`pending` 和 `queuePeak` 分别记录等待派发的节点事件数和峰值。销毁节点会解除订阅。长期离场的节点应在工作结束时取消订阅。没有观察者时，不增加整树遍历、逐节点队列或逐帧广播。
 
-[生命周期测试](../../../tests/display/display-lifecycle-76.test.mjs)覆盖顺序、票据和 UI 提交、重入及所有权。示例和测试由 AI 依据仓库实现辅助编写，发布复审待完成。
+仓库中的 `tests/display/display-lifecycle-76.test.mjs` 覆盖顺序、票据和 UI 提交、重入及所有权。示例和测试由 AI 依据仓库实现辅助编写，发布复审待完成。

@@ -64,4 +64,4 @@ Retained layers share a 32 MiB limit subject to stricter device limits. Two 1024
 
 A frame that samples targets carries the negotiated `targetProfile` extension `egret.target2d/1`. Its references are local to the session. Do not copy, serialize or manufacture them. Ordinary shared frames retain their original contract. Native and mini-game support needs separate verification.
 
-Run the picture, pressure, recovery and soak cases in `tools/verify-display76.mjs`. For a browser import map, see the public entry and companion internal mapping in [textures.html](../../../examples/large-pictures/textures.html). See also the [display lifecycle](display-lifecycle-76.md).
+Run the picture, pressure, recovery and soak cases in `tools/verify-display76.mjs`. For a browser import map, see the public entry and companion internal mapping in `examples/large-pictures/textures.html`. See also the [display lifecycle](display-lifecycle-76.md).

@@ -50,4 +50,4 @@ Callbacks run in registration order after the outer operation releases its locks
 
 `getDisplayLifecycleStats()` returns a frozen snapshot for this runtime. `notifications` counts callback calls, `errors` counts failures, and `pending` and `queuePeak` count queued node events. A disposed node drops its subscriptions. For a long-lived detached node, cancel the subscription when the work ends. Without observers the runtime adds no tree walk, per-node queue or frame broadcast.
 
-The [lifecycle tests](../../../tests/display/display-lifecycle-76.test.mjs) check ordering, ticket and UI commits, reentry and ownership. The examples and tests were prepared with AI assistance from the repository implementation. Release review is pending.
+The tests in `tests/display/display-lifecycle-76.test.mjs` check ordering, ticket and UI commits, reentry and ownership. The examples and tests were prepared with AI assistance from the repository implementation. Release review is pending.

@@ -64,4 +64,4 @@ cache.dispose()
 
 只有双方具备能力时，含目标采样的帧才携带 `targetProfile` 为 `egret.target2d/1` 的扩展。禁止复制、序列化或伪造其中的引用。普通共享帧继续采用原有合同。原生和小游戏宿主需要分别验证支持范围。
 
-可复跑 `tools/verify-display76.mjs` 中的画面、压力、设备恢复和长稳用例。浏览器直接使用导入映射时，参考 [textures.html](../../../examples/large-pictures/textures.html) 的公开入口及配套内部映射。另见[显示树生命周期](display-lifecycle-76.md)。
+可复跑 `tools/verify-display76.mjs` 中的画面、压力、设备恢复和长稳用例。浏览器直接使用导入映射时，参考 `examples/large-pictures/textures.html` 的公开入口及配套内部映射。另见[显示树生命周期](display-lifecycle-76.md)。
