@@ -1692,7 +1692,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     // The first cache hit needs a six-vertex quad. Allocate its tiny buffers with the first real bake,
     // using ordinary checked retention leases. The next draw can reuse them without an allocation stall.
     let charge = p.arena;
-    if (this.warmQuad && p.layerWrite && targetBakes.has(p.storage.prepared.frame)) {
+    if (this.warmQuad && p.layerWrite?.target) {
       this.warmQuad = false;
       const bytes = 6 * 52,
         { sharedStride } = qualifySharedWebGL2Alignment(this.limits!.alignment);
@@ -3321,7 +3321,11 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     gl.disable(gl.BLEND);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.drawBuffers([gl.BACK]);
-    native.attachment(false, this.asks(record));
+    // The target profile samples immutable storage within this generation. The back buffer was qualified at
+    // startup and is checked again after resize, allocation or readback. On a warm sample the six synchronous
+    // format queries would only repeat that proof. Keep the original frame profile's validation schedule.
+    const ask = this.asks(record);
+    if (ask || !frame.targetProfile) native.attachment(false, ask);
     gl.useProgram(this.resolveProgram!);
     gl.bindVertexArray(this.resolveVAO!);
     gl.bindTexture(gl.TEXTURE_2D, colorTexture);

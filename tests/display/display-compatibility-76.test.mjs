@@ -247,3 +247,37 @@ test('a private WebGL2 texture cannot publish a draw that fails at the fence', a
     await engine.dispose();
   }
 });
+
+test('warm WebGL2 target samples reuse the qualified back buffer until a resize or new allocation', async () => {
+  const { glPorts } = await import('../fixtures/gl-shared-rendering.mjs');
+  const { createSharedWebGL2Host } = await import('@egret/engine/webgl2');
+  const port = glPorts();
+  const graphics = createSharedWebGL2Host({ canvas: port.canvas });
+  const engine = await createEngineForProfile({ host: graphics }, SHARED_FRAME_PROFILE_2D);
+  const scope = engine.createScope();
+  const node = scope.use(new Sprite());
+  node.graphics.beginFill(0x445566).drawRect(0, 0, 8, 8).endFill();
+  const target = createRenderTexture2D(engine, scope);
+  const draw = async width => {
+    const at = port.events.length;
+    engine.renderSharedFrame({ width, height: 24 });
+    await graphics.whenIdle();
+    const calls = port.events.slice(at);
+    assert.ok(calls.some(row => row[0] === 'getError'));
+    return calls.filter(row => row[0] === 'getFramebufferAttachmentParameter' && row[2] === port.gl.BACK).length;
+  };
+  try {
+    await target.draw(node);
+    engine.stage.addChild(target.display);
+    assert.equal(await draw(24), 6);
+    assert.equal(await draw(24), 0);
+    assert.equal(await draw(48), 6);
+    assert.equal(await draw(48), 0);
+    engine.stage.removeChild(target.display);
+    engine.stage.addChild(node);
+    assert.equal(await draw(48), 6);
+    assert.equal(await draw(48), 6);
+  } finally {
+    await engine.dispose();
+  }
+});
