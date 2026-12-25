@@ -1,11 +1,11 @@
 {
   "date": "2026-12-24",
   "en": {
-    "title": "Egret Engine 7.5.0 builds screens from a design and shows every kind of PNG",
-    "body": "Build menus, shops, bags and settings with `createSkinUi`. A skin has named parts and states, parts keep to edges, centres, percentages, rows, columns and grids, and lists, popups, tabs, sliders and text fields are ready to use. `game.text` draws outlines and shadows. `game.image` shows every kind of PNG. Gradients are right wherever they lie in a shape and take far fewer triangles. A frame holds up to 32 effects and four times as many triangles inside clips, and one that asks for more no longer stops the game. `orientation` turns the picture for a phone held the other way, and `frameRate` limits the frames of a second. 2D games on WebGL2 start on the Maleoon 910, and a game goes on when its player comes back after a while. When upgrading, undo a turned gradient box whose width and height were swapped."
+    "title": "Egret Engine 7.5.0 adds Skin UI, custom 2D shaders and texture diagnostics",
+    "body": "Build menus, shops, bags and settings with `createSkinUi`. A skin has named parts and states, parts keep to edges, centres, percentages, rows, columns and grids, and lists, popups, tabs, sliders and text fields are ready to use. `game.text` draws outlines and shadows. `game.image` shows every kind of PNG. Use `@egret/engine/shader2d` to write materials and filters, with 13 effects to try. On WebGL2 and WebGPU, check `getTextureStatus` for images drawn at half size or skipped under memory pressure. Gradients are right wherever they lie in a shape and take far fewer triangles. A frame holds up to 32 effects and four times as many triangles inside clips, and one that asks for more no longer stops the game. `orientation` turns the picture for a phone held the other way, and `frameRate` limits the frames of a second. 2D games on WebGL2 start on the Maleoon 910, and a game goes on when its player comes back after a while. When upgrading, undo a turned gradient box whose width and height were swapped."
   },
   "zh": {
-    "title": "白鹭引擎 7.5.0 可以按设计稿搭建界面，并能显示各种格式的 PNG",
-    "body": "用 `createSkinUi` 搭建菜单、商店、背包和设置界面。皮肤带有命名部件和状态，部件按边距、居中、百分比、行、列和网格摆放，列表、弹窗、页签、滑条和输入框可以直接使用。`game.text` 能画描边和投影，`game.image` 能显示各种格式的 PNG。渐变在形状里的任何位置都画得正确，用的三角形也少得多。一帧最多可以有 32 个特效，裁剪框里能放的三角形是以前的四倍，超出时游戏不再停住。`orientation` 在手机拿反方向时把画面转过来，`frameRate` 限制每秒的帧数。使用 WebGL2 的 2D 游戏可以在 Maleoon 910 上启动，玩家离开一阵再回来时游戏接着运行。升级时，如果转了角度的渐变框写反了宽和高，请改回来。"
+    "title": "白鹭引擎 7.5.0 新增皮肤界面、自定义 2D 着色器与纹理诊断",
+    "body": "用 `createSkinUi` 搭建菜单、商店、背包和设置界面。皮肤带有命名部件和状态，部件按边距、居中、百分比、行、列和网格摆放，列表、弹窗、页签、滑条和输入框可以直接使用。`game.text` 能画描边和投影，`game.image` 能显示各种格式的 PNG。用 `@egret/engine/shader2d` 编写材质和滤镜，可参考 13 个示例效果。在 WebGL2 和 WebGPU 上，显存不足时可用 `getTextureStatus` 查看被缩小或跳过的图片数量。渐变在形状里的任何位置都画得正确，用的三角形也少得多。一帧最多可以有 32 个特效，裁剪框里能放的三角形是以前的四倍，超出时游戏不再停住。`orientation` 在手机拿反方向时把画面转过来，`frameRate` 限制每秒的帧数。使用 WebGL2 的 2D 游戏可以在 Maleoon 910 上启动，玩家离开一阵再回来时游戏接着运行。升级时，如果转了角度的渐变框写反了宽和高，请改回来。"
   }
 }

@@ -21,9 +21,13 @@
 
 GitHub 在 2026 年 11 月 22 日核对时对两个更早版本的标签和发行下载返回 404。研究历史版本请使用 [7.0.1-rc.2 的源码](https://github.com/cnedwin/Egret_rebuild/tree/859bd0eecdc039ffc34e89c55d5de0986bafb67c)、[0.1.0-preview.1 的源码](https://github.com/cnedwin/Egret_rebuild/tree/51b122555503533a4064736e7cbad4934db70862) 和 [7.0.1-rc.1 浏览器构建记录](https://github.com/cnedwin/Egret_rebuild/pull/367)。
 
+**原生项目升级前**，请在[发行列表](https://github.com/cnedwin/Egret_rebuild/releases)确认配套工具已发布。使用 Wing 1.7.0 和 RSDK 1.2.1 打包时请保留引擎 7.4.0。
+
 ## 7.5.0 更新内容
 
 - **[按设计稿搭建界面](skin-ui.md)**。`createSkinUi` 按美术画好的样子搭建游戏界面。一份皮肤就是一个函数，带有命名部件和状态，部件按边距、居中、百分比、行、列和网格摆放。按钮、开关、滑条、进度条、列表、页签、弹窗、提示和输入框都可以直接使用，列表只创建看得见的行。按下、拖动、甩出和回弹的手感与白鹭 5 一致。
+- **[自定义 2D 着色器](custom-shaders-2d.md)**。从 `@egret/engine/shader2d` 导入所需接口，给单个对象设置材质，或对合成后的画面应用滤镜。可以从[溶解、水波纹等 13 个效果](shader-effects-2d.md)开始。
+- **[大图与纹理诊断](2d-textures.md)**。WebGL2 和 WebGPU 都会在显存紧张时先缩小大图，仍放不下才跳过部分图片。用 `game.browser.host.getTextureStatus?.()` 查看上一帧受影响的图片数量。
 - **文字和图片**。`game.text` 支持 `stroke`、`strokeColor` 和 `shadow`。`game.image` 能显示各种格式的 PNG，包括带调色板、每通道 16 位和带色彩配置的图片。白鹭 5 位图字体的每个字符会说明自己的高度。
 - **渐变、特效和图形**。渐变在形状里的任何位置都画得正确，用的三角形也少得多。一帧最多可以有 32 个特效和形状遮罩，裁剪框里能放的三角形是以前的四倍。超出时不画这一帧并给出警告，游戏继续运行。带柔边的曲线分得更细。
 - **屏幕方向和帧率**。`orientation: 'portrait'` 或 `'landscape'` 会在手机拿反方向时把画面转 90 度。`frameRate` 限制每秒的帧数，游戏运行时可以用 `game.frameRate` 调整。

@@ -4,7 +4,7 @@
 
 ## 当前版本与待验事项
 
-下表列出稳定版。预览记录和设备验收范围见下文。
+下表列出配套版本。各款工具独立发行，安装前请在[发行列表](https://github.com/cnedwin/Egret_rebuild/releases)核对所需版本。Wing 1.8.0 尚未发布时，可使用 [Wing 1.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.7.0)，配套引擎 7.4.0 和 RSDK 1.2.1。预览记录和设备验收范围见下文。
 
 | 指南 | 从哪里开始 |
 | --- | --- |
