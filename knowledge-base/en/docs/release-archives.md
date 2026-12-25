@@ -21,9 +21,13 @@ The previous stable releases [7.4.0](https://github.com/cnedwin/Egret_rebuild/re
 
 On November 22, 2026, GitHub returned 404 for the tags and release downloads of two earlier versions. For historical builds, use the [7.0.1-rc.2 source](https://github.com/cnedwin/Egret_rebuild/tree/859bd0eecdc039ffc34e89c55d5de0986bafb67c), [0.1.0-preview.1 source](https://github.com/cnedwin/Egret_rebuild/tree/51b122555503533a4064736e7cbad4934db70862) or [7.0.1-rc.1 browser-build record](https://github.com/cnedwin/Egret_rebuild/pull/367).
 
+**Before upgrading a native project**, check the [release list](https://github.com/cnedwin/Egret_rebuild/releases) for matching tools. Keep Engine 7.4.0 when packaging with Wing 1.7.0 and RSDK 1.2.1.
+
 ## What's new in 7.5.0
 
 - **[Screens from a design](skin-ui.md).** `createSkinUi` builds a game's screens the way an artist draws them. A skin is a function with named parts and states, and its parts keep to edges, centres, percentages, rows, columns and grids. Buttons, switches, sliders, progress bars, lists, tabs, popups, toasts and text fields are ready to use. A list makes only the rows in view. Presses, drags, throws and bounces feel the way they did in Egret 5.
+- **[Custom 2D shaders](custom-shaders-2d.md).** Import `@egret/engine/shader2d` to apply a material to individual objects or a filter to the combined image. Try [13 effects including dissolve and water ripples](shader-effects-2d.md).
+- **[Large images and texture diagnostics](2d-textures.md).** When memory runs low, WebGL2 and WebGPU reduce large images to half size before skipping any that still do not fit. Use `game.browser.host.getTextureStatus?.()` to check the last frame.
 - **Words and pictures.** `game.text` takes `stroke`, `strokeColor` and `shadow`. `game.image` shows every kind of PNG, with a palette, 16 bits a channel or a colour profile as well. A character of an Egret 5 bitmap font states its own height.
 - **Gradients, effects and shapes.** A gradient is right wherever it lies in its shape and takes far fewer triangles. A frame holds up to 32 effects and masks with a shape, and four times as many triangles inside clips as before. A frame that asks for more is left out with a warning, and the game goes on. Curves with a soft edge are finer.
 - **Orientation and frame rate.** `orientation: 'portrait'` or `'landscape'` turns the picture by a right angle when a phone is held the other way. `frameRate` limits the frames of a second, and `game.frameRate` changes it while the game runs.
