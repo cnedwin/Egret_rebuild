@@ -197,7 +197,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | --- | --- | --- |
 | `BitmapCache2D` | interface | Controls an optional display cache and reports its latest decision and lifetime counters. |
 | `BitmapCacheOptions` | interface | Controls when a stable subtree may replace its draws with a retained picture. |
-| `cacheAsBitmap` | function | Reuses a stable subtree at its original draw position, falling back to live drawing when needed. |
+| `cacheAsBitmap` | function | Cache eligible static subtrees, linking the sampler only on their first real draw. |
 | `createPixelHitMask` | function | Copy a tightly packed one-bit map at load time. |
 | `createRenderTexture2D` | function | Capture a display subtree as a texture. |
 | `DisplayLifecycleEvent` | interface | The references as they were at commit, even when a newer mutation has already happened. |

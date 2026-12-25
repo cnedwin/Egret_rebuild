@@ -197,7 +197,7 @@
 | --- | --- | --- |
 | `BitmapCache2D` | 接口 | Controls an optional display cache and reports its latest decision and lifetime counters. |
 | `BitmapCacheOptions` | 接口 | Controls when a stable subtree may replace its draws with a retained picture. |
-| `cacheAsBitmap` | 函数 | Reuses a stable subtree at its original draw position, falling back to live drawing when needed. |
+| `cacheAsBitmap` | 函数 | Cache eligible static subtrees, linking the sampler only on their first real draw. |
 | `createPixelHitMask` | 函数 | Copy a tightly packed one-bit map at load time. |
 | `createRenderTexture2D` | 函数 | Capture a display subtree as a texture. |
 | `DisplayLifecycleEvent` | 接口 | The references as they were at commit, even when a newer mutation has already happened. |
