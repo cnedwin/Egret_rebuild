@@ -570,3 +570,21 @@ test('EC16 missing Wing aliases fail without a vendor copy map, but other packag
   );
   assert.match(result.findings[1].message, /@egret\/2d/);
 });
+
+test('EC17 a standalone quote in JSX or unfinished code and attribute examples cannot hide later imports', t => {
+  const { root, folder } = game({
+    'src/page.tsx': '<span>Don\'t worry.</span>\nimport { Ghost } from "@egret/2d";',
+    'src/unclosed.ts': "const message = \"unfinished\nexport { Ghost } from '@egret/3d';",
+    'index.html': "<script data-msg=\" type='note'\" type=module>import { Ghost } from '@egret/2d';</script>"
+  });
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const result = checkGame(folder, ROOT);
+  assert.deepEqual(
+    result.findings.map(item => [item.rule, item.file, item.line]),
+    [
+      ['unknown-name', 'index.html', 1],
+      ['unknown-name', 'src/page.tsx', 2],
+      ['unknown-name', 'src/unclosed.ts', 2]
+    ]
+  );
+});

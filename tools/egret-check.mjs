@@ -173,7 +173,7 @@ function maskLiterals(text) {
       continue;
     }
     if (levels.length && (value === '{' || value === '}')) levels[levels.length - 1] += value === '{' ? 1 : -1;
-    if (value[0] === "'" || value[0] === '"') {
+    if (value.length >= 2 && (value[0] === "'" || value[0] === '"')) {
       mask(match.index, token.lastIndex, value[0] + '_'.repeat(value.length - 2) + value.at(-1));
       expression = false;
       continue;
@@ -198,7 +198,14 @@ function pageCode(text) {
   let end = 0;
   for (const script of text.matchAll(scripts)) {
     if (script[1] === undefined) continue;
-    const type = /\s+type\s*=\s*["']?([^"'\s;]*)/i.exec(script[1])?.[1];
+    // Consume complete attribute values, including quoted examples such as data-msg=" type='note'".
+    const attributes = /\s+([^\s"'=<>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
+    let type;
+    for (const [, name, double, single, bare] of script[1].matchAll(attributes)) {
+      if (name.toLowerCase() !== 'type') continue;
+      type = (double ?? single ?? bare ?? '').split(';', 1)[0].trim();
+      break;
+    }
     if (type && !/^(?:module|(?:application|text)\/(?:java|ecma|type)script)$/i.test(type)) continue;
     const [start, stop] = script.indices[2];
     parts.push(blanks(text.slice(end, start)), maskLiterals(script[2]));
