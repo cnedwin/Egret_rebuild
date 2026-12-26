@@ -3,7 +3,7 @@ import { copyImageData2DPixels } from '@egret/contracts';
 import type { ClipRectangle2D, Matrix2D, Rectangle2D, SharedRectangleCommand2D } from '@egret/contracts';
 import type { DisplayObject } from './DisplayObject.js';
 import type { VisualState } from './displayVisualState.js';
-import { recordVisualChange, VISUAL_CONTENT, visualOf } from './displayVisualState.js';
+import { recordVisualChange, VISUAL_CONTENT, visualEditCount, visualOf } from './displayVisualState.js';
 import { queryDisplayBounds } from './displayBounds.js';
 import { assertLive, childAtOf, childCountOf, isDisplayNode, isStageRoot, parentOf } from './displayTreeState.js';
 import { engineOf } from './engineAffinity.js';
@@ -89,6 +89,8 @@ export function attachBitmapCache(
   let members: Member[] = [],
     sources: Source[] = [],
     texts: ReturnType<typeof readTextFieldState>[] = [];
+  let moving: Member | undefined;
+  let checkedEdits = 0;
   let units = 0,
     writes = -1,
     stamp = 0,
@@ -98,6 +100,7 @@ export function attachBitmapCache(
     return queryDisplayBounds(root, { maxNodes: 65536, maxPrimitives: 262144 });
   }
   function scan(): void {
+    moving = undefined;
     verified = false;
     last = undefined;
     members = [];
@@ -173,6 +176,23 @@ export function attachBitmapCache(
   let moved = false;
   function current(updateTransforms = false): boolean {
     if (!members.length || state.changes - state.transformRevision !== stamp) return false;
+    // If one member accounts for every intervening edit, its motion alone forces a miss.
+    // A stop, reparent, sibling edit or texture write takes the full path. Never use
+    // this shortcut to authorize a hit or publish an in-flight picture.
+    if (updateTransforms && moving && !blocked && writes === textureWrites()) {
+      const delta = visualEditCount - checkedEdits;
+      if (
+        delta > 0 &&
+        delta === moving.state.changes - moving.changes &&
+        delta === moving.state.transformRevision - moving.transform
+      ) {
+        moving.changes = moving.state.changes;
+        moving.transform = moving.state.transformRevision;
+        checkedEdits = visualEditCount;
+        moved = true;
+        return true;
+      }
+    }
     for (let i = 1; i < members.length; i++) {
       const entry = members[i]!;
       if (entry.state.changes === entry.changes) continue;
@@ -180,6 +200,7 @@ export function attachBitmapCache(
         return false;
       entry.changes = entry.state.changes;
       entry.transform = entry.state.transformRevision;
+      moving = entry;
       moved = true;
     }
     if (writes !== textureWrites()) {
@@ -191,6 +212,7 @@ export function attachBitmapCache(
       }
       writes = textureWrites();
     }
+    if (updateTransforms) checkedEdits = visualEditCount;
     return true;
   }
 
@@ -275,6 +297,7 @@ export function attachBitmapCache(
     if (state.bitmapCache !== reader) return;
     last = undefined;
     delete state.bitmapCache;
+    moving = undefined;
     members = [];
     texts = [];
     sources = [];

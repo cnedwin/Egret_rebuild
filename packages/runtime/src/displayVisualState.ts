@@ -130,6 +130,10 @@ export const VISUAL_BINDING = 16;
 // Never publish MAX_SAFE_INTEGER: invalidate every old key before restarting.
 const REVISION_RESTART = 9007199254740990;
 
+// A conservative hint for the direct-draw path. Unrelated edits also invalidate the hint.
+// No ancestor walks, allocations or observer callbacks on visual writes.
+export let visualEditCount = 0;
+
 /**
  * Publish after the original authoritative write. No lifecycle check, callback or
  * explicit allocation may enter tree/ticket commits or terminal cleanup here.
@@ -144,6 +148,7 @@ export function recordVisualChange(node: object, changes: number): void {
     // A synchronous counter is safe in a commit. Never run an observer callback here.
     if (observed !== undefined) observed.revision = observed.revision >= REVISION_RESTART ? 0 : observed.revision + 1;
   }
+  visualEditCount = visualEditCount >= REVISION_RESTART ? 0 : visualEditCount + 1;
   state.changes++;
   if (
     ((changes & VISUAL_STRUCTURE) !== 0 && state.structureRevision >= REVISION_RESTART) ||

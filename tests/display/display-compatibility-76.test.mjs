@@ -283,7 +283,7 @@ test('warm WebGL2 target samples reuse the qualified back buffer until a resize 
 });
 
 // Inspect immutable frame commands through the public host. The controlled port does not rasterize.
-async function cachedPanel(check) {
+async function cachedPanel(check, stableFrames = 1) {
   const { glPorts, until } = await import('../fixtures/gl-shared-rendering.mjs');
   const { createSharedWebGL2Host } = await import('@egret/engine/webgl2');
   const graphics = createSharedWebGL2Host({ canvas: glPorts().canvas });
@@ -291,7 +291,7 @@ async function cachedPanel(check) {
   try {
     const scope = engine.createScope();
     const panel = engine.stage.addChild(scope.use(new Sprite()));
-    const cache = cacheAsBitmap(engine, scope, panel, { stableFrames: 1 });
+    const cache = cacheAsBitmap(engine, scope, panel, { stableFrames });
     async function render() {
       const captured = engine.renderSharedFrame(frame);
       // Allow the cache to start the bake after the frame transaction.
@@ -393,6 +393,56 @@ test('C02 descendant edits, reparenting, disposal and manual refresh replace the
     await rebuild([1]);
     assert.equal(cache.rebuilds, 5);
   }));
+
+test('C02 moving descendants back off, then rebuild after a full stable interval even if the mover leaves', () =>
+  cachedPanel(async ({ scope, panel, stage, cache, render, sample }) => {
+    const row = panel.addChild(scope.use(new Sprite()));
+    const first = row.addChild(draw(scope.use(new Sprite()), 1));
+    const other = panel.addChild(draw(scope.use(new Sprite()), 2));
+    for (let i = 0; i < 3; i++) await render();
+    const old = await sample();
+    for (let i = 1; i < 9; i++) {
+      first.x = i;
+      if (i === 4) other.x = 10;
+      if (i === 6) {
+        other.graphics.clear();
+        draw(other, 3);
+      }
+      const out = await render();
+      assert.deepEqual(colors(out), [1, i < 6 ? 2 : 3]);
+      assert.equal(out.commands[0].matrix.tx, i);
+      assert.equal(out.commands[1].matrix.tx, i < 4 ? 0 : 10);
+      assert.equal(cache.state, 'direct');
+      assert.equal(cache.rebuilds, 1);
+    }
+    const hits = cache.hits;
+    stage.addChild(row);
+    for (let i = 1; i <= 3; i++) {
+      first.x += 1;
+      assert.deepEqual(colors(await render()), [3, 1]);
+      assert.equal(cache.hits, hits);
+      assert.equal(cache.rebuilds, i < 3 ? 1 : 2);
+    }
+    assert.notEqual((await sample()).target2D, old.target2D);
+    panel.addChild(row);
+    for (let i = 0; i < 3; i++) {
+      first.y += 1;
+      await render();
+    }
+    first.y += 1;
+    cache.refresh();
+    assert.deepEqual(colors(await render()), [3, 1]);
+    assert.equal(cache.rebuilds, 3);
+    await sample();
+    for (let i = 0; i < 3; i++) {
+      first.x++;
+      await render();
+    }
+    other.x += 1;
+    for (let i = 0; i < 3; i++) await render();
+    assert.equal(cache.rebuilds, 4);
+    await sample();
+  }, 3));
 
 test('C01 the cached subtree still consumes the original input and frame budgets', () =>
   cachedPanel(async ({ engine, scope, stage, panel, cache, render, sample }) => {
