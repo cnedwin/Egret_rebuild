@@ -1970,8 +1970,7 @@ export default function App() {
         if (d.stage === liveStage) stageDelivery.current.inbox.bind(liveStage, d.slotBoot ?? {}, d.slotVersions);
         // The hub can open before a newly navigated stage has installed its listener.
         if (projectHubOpen) postToStage({ type: 'hub-visible', stage: liveStage, visible: true });
-        if (editorCoverRef.current && d.mode === '3d')
-          postToStage({ type: 'editor-cover', stage: liveStage, visible: true });
+        if (editorCoverRef.current) postToStage({ type: 'editor-cover', stage: liveStage, visible: true });
         if (browsingAssets) postToStage({ type: 'asset-workspace', active: true });
         setStageError('');
         // A scene can be selected before its asynchronous setup installs the audit player.

@@ -2,10 +2,10 @@
   "date": "2026-12-26",
   "en": {
     "title": "Open a restored Wing game without starting its preview twice",
-    "body": "Wing waits for the selected project details before loading the live preview and subscribing to updates. This prevents a second stage from replacing the title screen while a player starts the game."
+    "body": "Wing waits for the selected project details before loading the live preview and subscribing to updates. This prevents a second stage from replacing the title screen while a player starts the game. Reopening retries failed project reads. A slow default 2D preview can briefly yield while a dialog covers it."
   },
   "zh": {
     "title": "恢复工程后，Wing 只启动一次游戏预览",
-    "body": "Wing 会等所选工程的详情就绪，再加载预览并订阅更新。玩家在标题画面按下开始键时，不会再因第二次加载舞台而丢失按键。"
+    "body": "Wing 会等所选工程的详情就绪，再加载预览并订阅更新。玩家在标题画面按下开始键时，不会再因第二次加载舞台而丢失按键。读取失败后可以重开工程重试。弹窗遮挡舞台时，运行缓慢的默认 2D 预览可以暂时让出渲染资源。"
   }
 }

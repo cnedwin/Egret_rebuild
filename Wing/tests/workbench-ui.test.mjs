@@ -5,6 +5,7 @@
 // with an input method not sent half-way; a layout that fits a laptop and keeps the stage on a phone; and a stage check
 // that leaves the game as the creator left it, with the keys going to the game after a scene tab.
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -648,10 +649,15 @@ test('a project is deleted only after asking, and comes back from the recycle bi
   await frame.waitForFunction(
     id =>
       new URLSearchParams(location.search).get('project') === id &&
-      window.__wingController?.runtime.latestState?.scene === 'title',
+      window.__wingController?.runtime.latestState?.scene === 'title' &&
+      document.hasFocus() &&
+      document.activeElement === document.body,
     id
   );
-  await frame.locator('body').press('Enter');
+  // The stage takes focus when it is ready. Send one real key without looking up and
+  // focusing the body again while a software renderer is drawing the title.
+  const timeout = AbortSignal.timeout(30_000);
+  await Promise.race([page.keyboard.press('Enter'), once(timeout, 'abort').then(() => timeout.throwIfAborted())]);
   await frame.waitForFunction(() => window.__wingController.runtime.latestState?.scene === 'battle');
   assert.equal(launches.length, 1, JSON.stringify(launches));
 });
