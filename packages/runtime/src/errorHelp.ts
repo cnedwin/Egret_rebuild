@@ -528,12 +528,13 @@ interface Tables {
   readonly endings: readonly (readonly [string, string, string?])[];
   readonly written: Readonly<Record<string, string>>;
   readonly other: (area: string, rest: string) => string;
-  cache: Map<string, string> | undefined;
+  readonly cache: Map<string, string>;
 }
 // Errors read the selected dictionary directly. A game using only the default language
 // need not retain the multilingual API or its other dictionaries in a bundled build.
+// Keep cache construction out of error handling, which also runs after an allocation fails.
 const english: Tables = {
-  cache: undefined,
+  cache: new Map(),
   areas: AREAS,
   endings: ENDINGS,
   written: WRITTEN,
@@ -543,7 +544,7 @@ let selected = english;
 const TABLES: Readonly<Record<ErrorLanguage, Tables>> = {
   en: english,
   zh: {
-    cache: undefined,
+    cache: new Map(),
     areas: ZH_AREAS,
     endings: ZH_ENDINGS,
     written: ZH_WRITTEN,
@@ -578,7 +579,7 @@ export function currentErrorHelp(code: string): string {
 }
 function sentence(code: string, tables: Tables): string {
   if (typeof code !== 'string') return '';
-  const cache = (tables.cache ??= new Map()),
+  const cache = tables.cache,
     known = cache.get(code);
   if (known !== undefined) return known;
   let text = Object.hasOwn(tables.written, code) ? tables.written[code]! : '';
