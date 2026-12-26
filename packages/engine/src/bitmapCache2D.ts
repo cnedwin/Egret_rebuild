@@ -162,7 +162,7 @@ export function cacheAsBitmap(
     },
     !!host
   );
-  const stop = observeDisplay(node, { disposed: () => controller.dispose(), removedFromStage: () => drop('detached') });
+  let stop: (() => void) | undefined;
   const controller: BitmapCache2D = Object.freeze({
     get state(): BitmapCache2D['state'] {
       return ended ? 'disposed' : queued ? 'updating' : picture?.surface.state === 'ready' ? 'ready' : 'direct';
@@ -185,11 +185,18 @@ export function cacheAsBitmap(
     dispose() {
       if (ended) return;
       ended = true;
-      stop();
+      stop?.();
       detach();
       drop('disposed');
       if (scopeState.call(scope) === 'open') forget.call(scope, controller);
     }
   });
-  return scope.use(controller);
+  // Registration can be refused during observer feedback. The reader is already attached.
+  try {
+    stop = observeDisplay(node, { disposed: () => controller.dispose(), removedFromStage: () => drop('detached') });
+    return scope.use(controller);
+  } catch (cause) {
+    controller.dispose();
+    throw cause;
+  }
 }

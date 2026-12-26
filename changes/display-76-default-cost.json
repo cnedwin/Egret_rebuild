@@ -2,14 +2,15 @@
   "date": "2026-12-27",
   "en": {
     "title": "Smaller game bundles and less bookkeeping for ordinary 2D scenes",
-    "body": "Bundlers can omit the Chinese error dictionary when a game uses only the default messages and does not query or switch languages. Offscreen texture callbacks are created on demand. Engines without bitmap caches skip per-node cache lookups. Desktop atlas comparisons balance the order of the two runs and report waits near the 120 Hz frame budget."
+    "body": "Bundlers can omit the Chinese error dictionary when a game uses only the default messages and does not query or switch languages. Offscreen texture callbacks are created on demand. Engines without bitmap caches skip per-node cache lookups. Desktop atlas comparisons balance the order of the two runs and report waits near the 120 Hz frame budget. If an observer limit prevents creation of a cache or render texture, the game can retry without a stale attachment."
   },
   "zh": {
     "title": "减小游戏包体，减少普通 2D 场景的额外开销",
-    "body": "游戏只用默认报错、不查询或切换语言时，打包器可移除中文错误词典。离屏纹理回调按需创建，未使用位图缓存的引擎跳过逐节点缓存查询。桌面图集对照均衡安排两组的先后顺序，单独报告 120 Hz 帧预算附近的等待情况。"
+    "body": "游戏只用默认报错、不查询或切换语言时，打包器可移除中文错误词典。离屏纹理回调按需创建，未使用位图缓存的引擎跳过逐节点缓存查询。桌面图集对照均衡安排两组的先后顺序，单独报告 120 Hz 帧预算附近的等待情况。监听器达到上限导致缓存或离屏纹理创建失败时，游戏可在清理后重试，不会遗留绑定。"
   },
   "guide": {
     "files": [
+      "packages/engine/src/bitmapCache2D.ts",
       "packages/engine/src/core/Engine.ts",
       "packages/engine/src/internal/texturedFrameState.ts",
       "packages/engine/src/renderTexture2D.ts",
@@ -24,6 +25,6 @@
       "packages/runtime/src/errorHelp.ts",
       "packages/runtime/src/sharedFrameCapture.ts"
     ],
-    "internal": "Defer optional 2D ports, cache tracking and translations without changing the public API or default language. 延后初始化可选绘制接口、缓存计数和翻译，保留公开 API 和默认语言。"
+    "internal": "Delay texture ports, prune unused translations and undo failed registrations. Public calls and defaults stay the same. 纹理端口按需创建，未用翻译可裁剪，注册失败会回滚。调用和默认行为不变。"
   }
 }

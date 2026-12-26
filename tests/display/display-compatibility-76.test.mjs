@@ -9,6 +9,8 @@ import { createEngineForProfile, Sprite, SHARED_FRAME_PROFILE_2D } from '@egret/
 import {
   cacheAsBitmap,
   createRenderTexture2D,
+  getDisplayLifecycleStats,
+  getDisplayTextureStats,
   observeDisplay,
   enablePixelHit,
   createPixelHitMask,
@@ -355,6 +357,70 @@ async function cachedPanel(check, stableFrames = 1) {
     await engine.dispose();
   }
 }
+
+// Reach the real L03 feedback limit, then try a factory in the same notification.
+// The runtime isolates errors in callbacks, so check the original refusal after draining.
+async function refusedRegistration(create) {
+  let refusal, limit;
+  let visits = 0;
+  const handlers = {
+    disposed() {
+      if (++visits > 5000) return;
+      const next = new Sprite();
+      try {
+        observeDisplay(next, handlers);
+      } catch (error) {
+        limit = error;
+        try {
+          create();
+        } catch (cause) {
+          refusal = cause;
+        }
+      } finally {
+        next.dispose();
+      }
+    }
+  };
+  const first = new Sprite();
+  observeDisplay(first, handlers);
+  first.dispose();
+  for (let i = 0; i < 80 && getDisplayLifecycleStats().pending; i++) await Promise.resolve();
+  assert.equal(getDisplayLifecycleStats().pending, 0);
+  assert.equal(limit?.code, 'DISPLAY_OBSERVER_LIMIT');
+  assert.equal(refusal?.code, limit.code);
+}
+
+test('observer refusal leaves the panel uncached and permits an immediate retry', () =>
+  cachedPanel(async ({ engine, scope, panel, cache, render }) => {
+    cache.dispose();
+    draw(panel, 1);
+    const held = scope.size;
+    const before = getDisplayTextureStats(engine).cacheBypasses;
+    await refusedRegistration(() => cacheAsBitmap(engine, scope, panel));
+    assert.equal(scope.size, held);
+    assert.deepEqual(colors(await render()), [1]);
+    assert.equal(getDisplayTextureStats(engine).cacheBypasses, before);
+    const next = cacheAsBitmap(engine, scope, panel, { stableFrames: 1 });
+    await render(next);
+    await render(next);
+    assert.equal(next.hits, 1);
+    next.dispose();
+    assert.equal(scope.size, held);
+  }));
+
+test('observer refusal releases the unpublished render texture display and permits an immediate retry', () =>
+  cachedPanel(async ({ engine, scope, panel, cache }) => {
+    cache.dispose();
+    draw(panel, 1);
+    const held = scope.size;
+    await refusedRegistration(() => createRenderTexture2D(engine, scope));
+    assert.equal(scope.size, held);
+    const next = createRenderTexture2D(engine, scope);
+    await next.draw(panel);
+    assert.equal(next.state, 'ready');
+    next.dispose();
+    assert.equal(scope.size, held);
+  }));
 
 test('C01 disposing the last cache on one Engine leaves the other Engine sampling', () =>
   cachedPanel(async a => {

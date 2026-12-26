@@ -257,7 +257,7 @@ export function createRenderTexture2D(engine: Engine, scope: Scope): RenderTextu
   const host = port,
     stats = textureStats(owner);
   const display = scope.use(new DisplayObject());
-  owner.publish(display, Object.freeze({ width: 0, height: 0, revision: 0, ready: false, token: Object.freeze({}) }));
+  let stop: (() => void) | undefined;
   let picture: Picture | undefined, spare: Picture | undefined, pending: TargetSurface2D | undefined;
   function takeSpare(width: number, height: number): TargetSurface2D | undefined {
     const value = spare;
@@ -361,7 +361,7 @@ export function createRenderTexture2D(engine: Engine, scope: Scope): RenderTextu
     dispose() {
       if (ended) return;
       ended = true;
-      stop();
+      stop?.();
       pending?.dispose();
       retirePicture(spare);
       spare = undefined;
@@ -371,6 +371,13 @@ export function createRenderTexture2D(engine: Engine, scope: Scope): RenderTextu
       if (!disposed.call(display)) display.dispose();
     }
   });
-  const stop = observeDisplay(display, { disposed: () => target.dispose() });
-  return scope.use(target);
+  // The scope already holds the display. Release it if publication or observer registration fails.
+  try {
+    owner.publish(display, Object.freeze({ width: 0, height: 0, revision: 0, ready: false, token: Object.freeze({}) }));
+    stop = observeDisplay(display, { disposed: () => target.dispose() });
+    return scope.use(target);
+  } catch (cause) {
+    target.dispose();
+    throw cause;
+  }
 }
