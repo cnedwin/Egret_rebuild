@@ -16,12 +16,12 @@ const mavenCentral = [
   'https://maven-central.storage-download.googleapis.com/maven2/'
 ];
 
-async function openDownload(input) {
+async function openDownload(input, request) {
   const failures = [];
   for (const url of input.urls ?? [input.url]) {
     let response;
     try {
-      response = await fetch(url, {signal: AbortSignal.timeout(300_000)});
+      response = await request(url, {signal: AbortSignal.timeout(300_000)});
     } catch (error) {
       failures.push(url + ': ' + error.message);
       continue;
@@ -29,7 +29,10 @@ async function openDownload(input) {
     if (response.ok) return response;
     await response.body?.cancel();
     const failure = url + ': HTTP ' + response.status;
-    if (![404, 408, 429, 500, 502, 503, 504].includes(response.status)) throw new Error(failure);
+    // A public Maven endpoint may deny a runner. Only the same pinned AAR has
+    // alternate origins. Authentication failures and checksum failures stay terminal.
+    const mirrorDenied = response.status === 403 && input.urls?.length > 1;
+    if (!mirrorDenied && ![404, 408, 429, 500, 502, 503, 504].includes(response.status)) throw new Error(failure);
     failures.push(failure);
   }
   throw new Error('Cannot download ' + input.name + ' from its pinned sources: ' + failures.join(', '));
@@ -41,7 +44,7 @@ async function digest(file) {
   return hash.digest('hex');
 }
 
-async function pinnedFile(cache, input) {
+async function pinnedFile(cache, input, request) {
   const target = path.join(cache, input.name);
   await mkdir(cache, {recursive: true});
   try {
@@ -51,7 +54,7 @@ async function pinnedFile(cache, input) {
     const temporary = target + '.' + randomUUID() + '.part';
     try {
       // A mirror may recover an unavailable endpoint. The first successful body must match the lock.
-      const response = await openDownload(input);
+      const response = await openDownload(input, request);
       if (input.base64) {
         await writeFile(temporary, Buffer.from(await response.text(), 'base64'));
       } else {
@@ -68,12 +71,12 @@ async function pinnedFile(cache, input) {
   return target;
 }
 
-export async function prepareV8({profile, cache, working, jar, strip, run, playerBinary}) {
+export async function prepareV8({profile, cache, working, jar, strip, run, playerBinary}, request = fetch) {
   if (!Object.hasOwn(profiles, profile)) throw new Error('--v8-profile must be standard or trimmed');
   const {artifact, sha256} = profiles[profile];
   const name = artifact + '-' + javet + '.aar';
   const coordinate = 'com/caoccao/javet/' + artifact + '/' + javet + '/' + name;
-  const aar = await pinnedFile(cache, {name, urls: mavenCentral.map(base => base + coordinate), sha256});
+  const aar = await pinnedFile(cache, {name, urls: mavenCentral.map(base => base + coordinate), sha256}, request);
   const lib = 'lib' + artifact + '.v.' + javet + '.so';
   const upstreamLib = 'jni/arm64-v8a/' + lib;
   const licenses = ['LICENSE', 'LICENSE.node', 'LICENSE.v8'];
@@ -91,7 +94,7 @@ export async function prepareV8({profile, cache, working, jar, strip, run, playe
   const thirdParty = fileURLToPath(new URL('../../third-party/', import.meta.url));
   await asset(path.join(thirdParty, 'v8-' + provenance.v8.version + '.NOTICES'), 'assets/licenses/v8-third-party.txt');
   if (profile === 'standard') {
-    await asset(await pinnedFile(cache, icu), 'assets/icudtl.dat');
+    await asset(await pinnedFile(cache, icu, request), 'assets/icudtl.dat');
     await asset(path.join(thirdParty, 'icu-19dfb44.LICENSE'), 'assets/licenses/icu.txt');
     await writeFile(working('assets/icu-sha256.txt'), icu.sha256 + '\n');
     entries.push('assets/icu-sha256.txt');
