@@ -6,7 +6,7 @@
 // The rules, from the guide's cards and the games' engine notes:
 //
 //   incomplete-check    warning  a missing source or declaration makes the scan incomplete
-//   unknown-entry       error    an @egret/engine specifier that is not an entry of the engine
+//   unknown-entry       error    an unknown @egret/engine entry or Wing alias
 //   unknown-name        error    a name the entry does not export (with the entry that does, or the nearest name)
 //   entry-not-in-copy   error    an entry the engine copy was not made with (vendor/importmap.json)
 //   entry-not-in-page   error    an entry the page's own import map leaves out
@@ -131,20 +131,89 @@ function declarationNames(folder, root, spec) {
 const lineOf = (text, index) => text.slice(0, index).split('\n').length;
 // Preserve offsets across comments and literals, including multiline examples. The quotes mark the location
 // of a literal specifier, which we read from the original bytes. The copied command needs no compiler.
-const LITERALS =
-  /(?<!\\)\/\/[^\r\n]*|(?<!\\)\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\\r\n])*"|'(?:\\[\s\S]|[^'\\\r\n])*'|`(?:\\[\s\S]|[^`\\])*`/g;
 const IMPORT =
   /\b(?:import|export)\s*(?:(type\b(?!\s+from\b)\s*)?(?:([$\p{ID_Continue}]+)\s*(?:,\s*)?)?(?:\*\s*(?:as\s+[$\p{ID_Continue}]+\s*)?|\{([^}]*)\}\s*)?from\s*|\(\s*)?(['"]_*['"])/dgu;
 
+const blanks = token => token.replace(/[^\r\n]/g, ' ');
+
+// Keep the command portable in the standalone kit. In a template literal only its expressions are code.
+// A slash can open a regex where an expression starts, including a character class containing // or quotes.
 function maskLiterals(text) {
-  return text.replace(LITERALS, token =>
-    token[0] === '/' ? token.replace(/[^\r\n]/g, ' ') : token[0] + '_'.repeat(token.length - 2) + token.at(-1)
-  );
+  const token =
+    /\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\\r\n])*"|'(?:\\[\s\S]|[^'\\\r\n])*'|[\w$]+|\+\+|--|[^\s]/g;
+  const regex = /\/(?:\\[^\r\n]|\[(?:\\[^\r\n]|[^\]\\\r\n])*\]|[^/\\[\r\n])+\/[a-z]*/y;
+  const boundary = /\\[\s\S]|`|\$\{/g;
+  const levels = [];
+  const output = [];
+  let cursor = 0,
+    expression = true,
+    match;
+  function mask(start, end, value = blanks(text.slice(start, end))) {
+    output.push(text.slice(cursor, start), value);
+    cursor = token.lastIndex = end;
+  }
+  while ((match = token.exec(text))) {
+    const [value] = match;
+    if (value.startsWith('//') || value.startsWith('/*')) {
+      mask(match.index, token.lastIndex);
+      continue;
+    }
+    if (value === '`' || (value === '}' && levels.at(-1) === 0)) {
+      if (value === '}') levels.pop();
+      boundary.lastIndex = token.lastIndex;
+      let next;
+      do {
+        next = boundary.exec(text);
+      } while (next?.[0].startsWith('\\'));
+      expression = next?.[0] === '${';
+      if (expression) levels.push(0);
+      if (value === '`' && next?.[0] === '`') {
+        mask(match.index, boundary.lastIndex, "'" + '_'.repeat(boundary.lastIndex - match.index - 2) + "'");
+      } else mask(match.index, next ? boundary.lastIndex : text.length);
+      continue;
+    }
+    if (levels.length && (value === '{' || value === '}')) levels[levels.length - 1] += value === '{' ? 1 : -1;
+    if (value[0] === "'" || value[0] === '"') {
+      mask(match.index, token.lastIndex, value[0] + '_'.repeat(value.length - 2) + value.at(-1));
+      expression = false;
+      continue;
+    }
+    regex.lastIndex = match.index;
+    if (value === '/' && expression && regex.test(text)) {
+      mask(match.index, regex.lastIndex);
+      expression = false;
+      continue;
+    }
+    expression = /^(?:[([{,;:=!?~+*/%&|^<>-]|return|throw|yield|await|case|typeof|void|delete|in|of|instanceof)$/.test(
+      value
+    );
+  }
+  return output.join('') + text.slice(cursor);
+}
+
+// A quote in the page or another script must never hide an import. Preserve offsets for diagnostics.
+function pageCode(text) {
+  const scripts = /<!--[\s\S]*?-->|<script(?=[\s>])((?:"[^"]*"|'[^']*'|[^>"'])*)>([\s\S]*?)(?:<\/script\s*>|$)/dgi;
+  const parts = [];
+  let end = 0;
+  for (const script of text.matchAll(scripts)) {
+    if (script[1] === undefined) continue;
+    const type = /\s+type\s*=\s*["']?([^"'\s;]*)/i.exec(script[1])?.[1];
+    if (type && !/^(?:module|(?:application|text)\/(?:java|ecma|type)script)$/i.test(type)) continue;
+    const [start, stop] = script.indices[2];
+    parts.push(blanks(text.slice(end, start)), maskLiterals(script[2]));
+    end = stop;
+  }
+  return parts.join('');
 }
 
 /** Read static imports, re-exports and literal dynamic imports. Keep original lines for multiline specifiers. */
-export function importsOf(text, typeScript = false) {
-  const masked = maskLiterals(text);
+export function importsOf(
+  text,
+  typeScript = false,
+  html = !typeScript && /^\s*</.test(text) && /<script\b/i.test(text)
+) {
+  const masked = html ? pageCode(text) : maskLiterals(text);
   const found = [];
   const typeQuery = /\s*\)\s*\.\s*([$\p{ID_Continue}]+)/uy;
   for (const match of masked.matchAll(IMPORT)) {
@@ -293,7 +362,7 @@ export function checkGame(folder, root, { resolvedGuide } = {}) {
   for (const file of files) {
     const text = fs.readFileSync(file, 'utf8');
     const relative = relativeOf(file);
-    for (const item of importsOf(text, TYPESCRIPT.test(relative))) {
+    for (const item of importsOf(text, TYPESCRIPT.test(relative), relative.endsWith('.html'))) {
       const spec = item.specifier;
       if (/(^|\/)vendor\/[^'"]*\/dist\//.test(spec) || spec.startsWith('#egret-')) {
         add(
@@ -323,7 +392,11 @@ export function checkGame(folder, root, { resolvedGuide } = {}) {
       }
       // The engine's other packages (@egret/contracts, @egret/runtime) are copied when an entry needs them; their names
       // are not checked here.
-      if (!names && !spec.startsWith('@egret/engine')) {
+      const wingEntry =
+        /^@egret\/(?:wing\/(?!package\.json$)|\d+d(?:\/|$))/i.test(spec) &&
+        !Object.hasOwn(copyMap ?? {}, spec) &&
+        !Object.hasOwn(pageMap ?? {}, spec);
+      if (!names && !spec.startsWith('@egret/engine') && !wingEntry) {
         if (!item.typeOnly && copyMap && !(spec in copyMap))
           add(
             'entry-not-in-copy',
@@ -334,7 +407,7 @@ export function checkGame(folder, root, { resolvedGuide } = {}) {
         continue;
       }
       if (!names) {
-        const near = nearest(spec, exportsByEntry.keys());
+        const near = nearest(spec, wingEntry ? ALIASES.keys() : exportsByEntry.keys());
         add(
           'unknown-entry',
           relative,

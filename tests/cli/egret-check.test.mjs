@@ -498,3 +498,75 @@ test('EC13 every modular Wing template checks its own sources and resolves the W
     );
   }
 });
+
+test('EC14 HTML checks isolate scripts from page text, comments and non-code script bodies', t => {
+  const { root, folder } = game({
+    'index.html': [
+      "<p>Don't worry.</p><pre>import { Tutorial } from '@egret/2d';</pre>",
+      "<!-- <script>import { Hidden } from '@egret/2d';</script> -->",
+      "<script type='text/plain'>import { Example } from '@egret/2d';</script>",
+      "<script type='module'>import { Unknown } from '@egret/2d';</script>",
+      "<p>I've finished.</p><script>import('@egret/wing/rumtime');</script>"
+    ].join('\n')
+  });
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const result = checkGame(folder, ROOT);
+  assert.deepEqual(
+    result.findings.map(item => [item.rule, item.line]),
+    [
+      ['unknown-name', 4],
+      ['unknown-entry', 5]
+    ]
+  );
+  assert.match(result.findings[0].message, /Unknown/);
+  assert.equal(
+    importsOf("<p>Don't worry.</p><script type='module'>import { Unknown } from '@egret/2d';</script>")[0].names[0],
+    'Unknown'
+  );
+  assert.match(result.findings[1].message, /@egret\/wing\/runtime/);
+});
+
+test('EC15 regex literals, division and nested template expressions preserve live imports only', () => {
+  const text = [
+    "const re=/[//]/; import { Nothing } from '@egret/engine';",
+    "const quoted = /['\"]import { Hidden } from 'elsewhere'/;",
+    "const ratio = a / b / c; export { Sprite as Hero } from '@egret/2d';",
+    "const tutorial = `import('hidden') \\${import('escaped')}`;",
+    "const url = `prefix ${opts ? { load: `${import('@egret/3d')}` } : import('@egret/engine/play')}`;",
+    "import type { WingContext as Context } from '@egret/wing/runtime';",
+    'const literal = import(`@egret/2d`);'
+  ].join('\n');
+  assert.deepEqual(
+    importsOf(text, true).map(item => [item.line, item.specifier]),
+    [
+      [1, '@egret/engine'],
+      [3, '@egret/2d'],
+      [5, '@egret/3d'],
+      [5, '@egret/engine/play'],
+      [6, '@egret/wing/runtime'],
+      [7, '@egret/2d']
+    ]
+  );
+});
+
+test('EC16 missing Wing aliases fail without a vendor copy map, but other packages remain independent', t => {
+  const { root, folder } = game({
+    'src/main.ts': [
+      "import type { Context } from '@egret/wing/rumtime';",
+      "export { Sprite as Player } from '@egret/22d';",
+      "import { Sprite } from '@egret/2d';",
+      "import { Other } from '@egret/runtime';",
+      "import { Widget } from '@egret/2d-widgets';"
+    ].join('\n')
+  });
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const result = checkGame(folder, ROOT);
+  assert.deepEqual(
+    result.findings.map(item => [item.rule, item.line]),
+    [
+      ['unknown-entry', 1],
+      ['unknown-entry', 2]
+    ]
+  );
+  assert.match(result.findings[1].message, /@egret\/2d/);
+});

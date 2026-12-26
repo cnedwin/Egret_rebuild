@@ -123,7 +123,7 @@ node tools/egret.mjs help --json --project runtime-sdk/examples/portable-square 
 
 `egret check <game> --strict --json --detail` 扫描游戏的 TypeScript、JavaScript 和 HTML，覆盖嵌套模块。`coverage.entry` 标出识别到的入口，例如 Wing 的 `src/main.ts`。`typeScriptFiles` 统计含测试在内的 TypeScript 源文件数量，`declarations` 记录检查 Wing 别名时使用的声明表。对 `@egret/2d`、`@egret/3d` 和 `@egret/wing/runtime`，检查器优先读取项目的声明文件，项目未提供时再从 Wing 安装目录查找。声明文件用于查找名称，不计入游戏源码。
 
-没有扫到源码、源码文件大于 2 MiB、带显式扩展名的 TypeScript 相对导入未被扫描，或缺少别名声明表时，检查器会发出 `incomplete-check` 警告，将 `coverage.complete` 设为 false，并让 `--strict` 检查失败。没有导入引擎的游戏也可以通过。显式的纯类型导入和转导出会检查名称，不要求浏览器导入映射中存在对应项。静态导入检查无需编译器。要验证类型和模块解析，还应运行项目自身的 TypeScript 构建，再试玩实际产物。
+没有扫到源码、源码文件大于 2 MiB、带显式扩展名的 TypeScript 相对导入未被扫描，或缺少别名声明表时，检查器会发出 `incomplete-check` 警告，将 `coverage.complete` 设为 false，并让 `--strict` 检查失败。没有导入引擎的游戏也可以通过。显式的纯类型导入和转导出会检查名称，不要求浏览器导入映射中存在对应项。HTML 中只检查可执行的内联脚本所用的导入。模板表达式中使用字面量的动态导入也会被识别。运行时拼接的模块名仍需在游戏中验证。静态导入检查无需编译器。要验证类型和模块解析，还应运行项目自身的 TypeScript 构建，再试玩实际产物。
 
 `verify --json` 读取这次运行的 `report.json`，输出：
 
