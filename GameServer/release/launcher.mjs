@@ -44,7 +44,9 @@ async function main(args) {
   if (!existsSync(program)) {
     mkdirSync(cache, { recursive: true, mode: 0o700 });
     // Building directly under node_modules would inherit a consumer's Rust workspace.
-    const scratch = mkdtempSync(join(cache, 'build-'));
+    // Windows linkers can exceed MAX_PATH beneath the per-commit cache. Keep the
+    // temporary build on the same volume for the final atomic rename.
+    const scratch = mkdtempSync(windows ? join(base, 'egret', 'b-') : join(cache, 'build-'));
     try {
       const project = join(scratch, 'GameServer');
       cpSync(source, project, { recursive: true });

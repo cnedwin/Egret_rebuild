@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/egs-083-engine-750.json",
+      "originRole": "First-party bilingual notes on EGS 0.8.3, Engine 7.5.0 client compatibility and host upgrades. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

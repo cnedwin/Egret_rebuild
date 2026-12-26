@@ -2,15 +2,17 @@
 
 English | [简体中文](README.zh-CN.md) · [EGS](../README.md) · [External study](study.md) · [0.4 storage migration](../docs/stability.md)
 
-The 0.8.2 source kit contains the Rust CLI, editable games, the pinned Egret 2D browser module, runtime source, license files and deployment example. Use the full repository for Wing, RSDK, the generation compiler suite and optional browser checks. Keep local archives, builds, invitations, study data and recordings out of Git and CI artifacts.
+The 0.8.3 source kit contains the Rust CLI, editable games, the pinned Egret 2D browser module, runtime source, license files and deployment example. Use the full repository for Wing, RSDK, the generation compiler suite and optional browser checks. Keep local archives, builds, invitations, study data and recordings out of Git and CI artifacts.
 
-## Install 0.8.2
+## Install 0.8.3
 
 Keep a table number across matches, reject stale grants and let a server referee rule without occupying a seat. Fleet can place new rooms across hosts and show capacity in the operator console. Clients can retry through configured backup endpoints. [Successive matches](../examples/table-rotation/README.md) · [Deployment and recovery](../deploy/README.md) · [Shared worlds](../docs/world.md)
 
-Both EGS 0.8.2 client packages pin `@egret/engine@7.4.0`. New projects use the matching 2D module. For native mobile builds, use RSDK 1.2.1 with this engine. Keep the [EGS 0.8.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.1) client and RSDK 1.2.0 for projects on Engine 7.3.2. [EGS 0.8.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.0) uses Engine 7.3.1. Client installation requires access to public npm.
+Both EGS 0.8.3 clients pin `@egret/engine@7.5.0`. New projects use the matching 2D module. Use RSDK 1.3.0 for native mobile builds. A game on 7.5.0 shares one engine with the client without an EGS `overrides` entry. Check the [release list](https://github.com/cnedwin/Egret_rebuild/releases) and your chosen registry before installing. Client installation requires access to public npm.
 
-**With Engine 7.5.0.** The published EGS 0.8.2 client still depends on `@egret/engine` 7.4.0. Client packages rebuilt from this checkout use `@egret/engine@7.5.0`, matching the 2D module in Wing 1.8.0. To use the published client in an npm project on Engine 7.5.0, name one engine for both in its `package.json` before you install, and use RSDK 1.3.0 for native mobile builds. With GitHub Packages, write `@cnedwin/egret-egs-client` in both places.
+Keep [EGS 0.8.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.2) and RSDK 1.2.1 for Engine 7.4.0. Use [EGS 0.8.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.1) and RSDK 1.2.0 for Engine 7.3.2, and [EGS 0.8.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.0) for Engine 7.3.1.
+
+**If you need to keep the 0.8.2 client.** The published client depends on Engine 7.4.0. If the game already uses 7.5.0, add the following to the project’s `package.json` before installing. With GitHub Packages, write `@cnedwin/egret-egs-client` in both places.
 
 ~~~json
 {
@@ -24,21 +26,21 @@ Both EGS 0.8.2 client packages pin `@egret/engine@7.4.0`. New projects use the m
 }
 ~~~
 
-`npm ls @egret/engine` then lists 7.5.0 only. Without the `overrides` entry npm installs both engines, and TypeScript refuses the scene of the game in `joinGameRoom`.
+Check that `npm ls @egret/engine` lists only 7.5.0. When upgrading to the 0.8.3 client, remove the override for the old client and keep any unrelated overrides.
 
-The full Windows installer for Wing 1.8.0 includes EGS 0.8.2. An in-app update keeps the original host. If you have EGS 0.8.0 from Wing 1.6.0, set `EGS_BIN` to the absolute path of the 0.8.2 executable and `EGS_PROJECT` to the absolute path of the matching 0.8.2 project directory containing `game.json`. With Wing 1.5.1, run the 0.8.2 CLI in a separate terminal.
+The full Wing 1.8.0 Windows installer includes the EGS 0.8.2 host. In-app updates keep the original host. To test 0.8.3 in Wing, set `EGS_BIN` to the absolute path of the 0.8.3 executable and `EGS_PROJECT` to the absolute path of the matching project directory containing `game.json`. With Wing 1.5.1, run the CLI in a separate terminal.
 
-See the [0.8.2 release](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.2). Install the CLI and client from the same channel. The Rust host and CLI use Node.js 26.7.0. The first CLI command that needs the server compiles the locked source using Rust 1.100.0, Cargo and a native linker. Allow access to the dependency registry or prepare a Cargo cache. Only the resulting executable stays in the user cache, keyed by system, architecture and source commit. Version checks work without Cargo. Games that only need the client can install the client alone.
+Install the CLI and client from the same channel. The Rust host and CLI use Node.js 26.7.0. The first CLI command that needs the server compiles the locked source using Rust 1.100.0, Cargo and a native linker. Allow access to the dependency registry or prepare a Cargo cache. Only the resulting executable stays in the user cache, keyed by system, architecture and source commit. On Windows the first build uses a shorter temporary path and keeps the existing executable cache layout. Version checks work without Cargo. Games that only need the client can install the client alone.
 
 Run `egs capabilities` before creating a project. Set `EGS_NPM_MODEL_HTTP=1` for the optional model client. It builds once in a separate cache for the same system, architecture and source revision. Unset the variable or set it to `0` to reuse the offline build. `--version` alone cannot confirm build features. [Configuration and explicit probes](../docs/compute-and-models.md).
 
-- **Release archives.** Download the seven assets into an empty directory. Compare the GitHub digest of `egs-release.json` with the local SHA-256 and check its `sourceCommit` against the tag. Run `shasum -a 256 -c SHA256SUMS`. In a fresh project replace the package names in the install command below with the paths to `egret-egs-0.8.2.tgz` and `egret-egs-client-0.8.2.tgz`. The EGS 0.8.2 client pins `@egret/engine` 7.4.0. For other builds, check `dependencies["@egret/engine"]` in the client’s `package.json`. To build without installing npm packages, extract `egret-egs-0.8.2-source.tar.gz` into an empty directory and follow the Cargo steps below.
-- **npm.** Once both packages are available, run these commands in an empty directory. Expect version 0.8.2, two team wins and two function exports followed by `true`.
-- **GitHub Packages.** With package read access, map only `@cnedwin` to `https://npm.pkg.github.com`. Use `@cnedwin/egret-egs@0.8.2` and `@cnedwin/egret-egs-client@0.8.2` and change the import accordingly. Keep credentials outside the project.
+- **Release archives.** Download the seven assets into an empty directory. Compare the GitHub digest of `egs-release.json` with the local SHA-256 and check its `sourceCommit` against the tag. Run `shasum -a 256 -c SHA256SUMS`. In a fresh project replace the package names in the install command below with the paths to `egret-egs-0.8.3.tgz` and `egret-egs-client-0.8.3.tgz`. The EGS 0.8.3 client pins `@egret/engine` 7.5.0. For other builds, check `dependencies["@egret/engine"]` in the client’s `package.json`. To build without installing npm packages, extract `egret-egs-0.8.3-source.tar.gz` into an empty directory and follow the Cargo steps below.
+- **npm.** Once both packages are available, run these commands in an empty directory. Expect version 0.8.3, two team wins and two function exports followed by `true`.
+- **GitHub Packages.** With package read access, map only `@cnedwin` to `https://npm.pkg.github.com`. Use `@cnedwin/egret-egs@0.8.3` and `@cnedwin/egret-egs-client@0.8.3` and change the import accordingly. Keep credentials outside the project.
 
 ~~~sh
 npm init -y
-npm install --ignore-scripts --save-exact @egret/egs@0.8.2 @egret/egs-client@0.8.2
+npm install --ignore-scripts --save-exact @egret/egs@0.8.3 @egret/egs-client@0.8.3
 npm ls @egret/engine
 ./node_modules/.bin/egs --version
 ./node_modules/.bin/egs new sample --template dribble
@@ -70,17 +72,19 @@ cargo build --locked --manifest-path GameServer/Cargo.toml --features apple-serv
 
 Follow the [lobby guide](../examples/lobby/README.md) for player bindings, application identifiers and private keys. StoreKit requires PostgreSQL. Use separate namespaces for sandbox and production orders. Drain all replicas and coordinate migration before changing Apple login settings on a shared lobby. Installing the client leaves payments disabled.
 
-## Upgrade from 0.8.0 or 0.8.1
+## Upgrade from 0.8.0, 0.8.1 or 0.8.2
 
-Protocol 1 and the database schema are unchanged. The deployment manifest must match the exact EGS version. Rebuild the editable project with 0.8.2 in a new directory and preserve the original deployment and manifest. Route only new rooms to the new build. Keep active rooms and reconnects on their original processes. To roll back, stop creating rooms on the new build and let matches finish before switching back to the original entry point.
+For a client-only upgrade, you can keep the 0.8.2 host. Protocol 1 and the database schema are unchanged. The deployment manifest must match the exact EGS version. If upgrading the host, rebuild the editable project with 0.8.3 in a new directory and preserve the original deployment and manifest. Route only new rooms to the new build. Keep active rooms and reconnects on their original processes. To roll back, stop creating rooms on the new build and let matches finish before switching back to the original entry point.
 
-Rebuilding preserves the existing project’s `client/engine.mjs`. To move it to 7.4.0, compare it with the same template created by 0.8.2 and review any local changes before replacing it.
+Rebuilding preserves the project’s `client/` files. To upgrade the bundled client, create the same template in a new directory with 0.8.3. Compare both copies and preserve local changes. Update `GameClient.mjs`, `scene.mjs` and `scene.d.mts` together. The new scene adapter imports a function from the new client. Include `engine.mjs` when moving to Engine 7.5.0.
 
-If the game depends on `@egret/engine` directly, upgrade the game engine and client together. Run `npm ls @egret/engine @egret/runtime @egret/contracts` and verify that both use the same 7.4.0 installation. Mixing 7.3.2 and 7.4.0 can cause TypeScript error `TS2322` when passing the scene’s `Scope` to `joinGameRoom`. Event objects can also fail `instanceof` checks. A game on Engine 7.5.0 needs the `overrides` entry [above](#install-082).
+Leaving a room, a failed join or a drawing error releases the room’s dedicated client from the scene scope. If the client closes after the first view but before the join completes, the join rejects with `ROOM_DISPOSED`.
+
+If your game depends on `@egret/engine` directly, upgrade the game engine and client together. Run `npm ls @egret/engine @egret/runtime @egret/contracts` and verify that both use the same 7.5.0 installation. Mixing 7.4.0 and 7.5.0 can cause `TS2345` or `TS2322` when passing a scene or its `Scope` to `joinGameRoom`. Event objects can also fail `instanceof` checks.
 
 ## Upgrade from 0.7.x
 
-Protocol 1 remains supported. Back up the database and rebuild the editable project into a new directory. Route new games gradually. Keep existing rooms and reconnects on the original processes, keys and database until drained. To roll back, stop admitting new rooms on 0.8.2 and let active matches finish before restoring the previous entry point.
+Protocol 1 remains supported. Back up the database and rebuild the editable project into a new directory. Route new games gradually. Keep existing rooms and reconnects on the original processes, keys and database until drained. To roll back, stop admitting new rooms on 0.8.3 and let active matches finish before restoring the previous entry point.
 
 Use `egs dev` locally without Linux or a database. Standalone memory hosts support [match generations](../docs/table-generations.md). For multiple hosts use a dedicated PostgreSQL database and an encrypted private network. Follow the [deployment guide](../deploy/README.md) to provision identical builds and signing secrets with a separate admin key for each host. Build the offline Linux kit separately from source.
 
@@ -90,12 +94,12 @@ Custom rules stay isolated by default. Share processes only for reviewed statele
 
 **Moving from [0.6.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.6.0).** Room APIs are unchanged. Run `egs world` and `egs chat` separately. Read the [deployment guide](../docs/world.md) before enabling optional world persistence. The game supplies the Agora Web SDK. Run token issuance and result delivery only on a trusted backend.
 
-**Moving from [0.5.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.5.1).** Leave unmarked Quest projects unchanged to keep their original move budgets. Use the 0.8.2 host, rules and Wing adapter together for `turnActionV1`. Older lobbies lack `getRoomDetails`. If the client reports `CLOUD_NOT_FOUND`, keep the existing session and check the lobby version before issuing another write. Check the [live lobby origin policy](../docs/live-lobby.md) before accepting browser connections through a proxy.
+**Moving from [0.5.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.5.1).** Leave unmarked Quest projects unchanged to keep their original move budgets. Use the 0.8.3 host, rules and Wing adapter together for `turnActionV1`. Older lobbies lack `getRoomDetails`. If the client reports `CLOUD_NOT_FOUND`, keep the existing session and check the lobby version before issuing another write. Check the [live lobby origin policy](../docs/live-lobby.md) before accepting browser connections through a proxy.
 
-Rebuild the editable project into a new directory with 0.8.2. The deployment manifest records the EGS version, so loading a 0.7.x, 0.6.x, 0.5.x or 0.4 deployment directly fails verification. Keep the original manifest and server until existing rooms finish. The original room schema remains compatible. New multi-host features create additional tables. Shared lobbies preserve the original signature at default limits. Keep [capacity settings](../docs/live-lobby.md) consistent across replicas and plan a migration before changing shared limits.
+Rebuild the editable project into a new directory with 0.8.3. The deployment manifest records the EGS version, so loading a 0.7.x, 0.6.x, 0.5.x or 0.4 deployment directly fails verification. Keep the original manifest and server until existing rooms finish. The original room schema remains compatible. New multi-host features create additional tables. Shared lobbies preserve the original signature at default limits. Keep [capacity settings](../docs/live-lobby.md) consistent across replicas and plan a migration before changing shared limits.
 
 - **Database sessions.** A node with `EGS_DATABASE_URL` keeps up to six PostgreSQL sessions instead of four: four for room actors, one for admission and one for node upkeep. A fleet router uses one admission session, and `egs export-replay` opens its own session. Count the sessions of every node that uses the database, of either version, against `max_connections`. The [deployment guide](../deploy/README.md) describes the sessions and the schema installation on first boot.
-- **Rules.** Projects created with 0.4.3 or earlier keep their `worker.mjs`. Their unchanged built-in rules still share the rules pool, and an exception in the rules still suspends the room. To have such a player command refused with `RULES_FAILED`, copy `GameServer/worker.mjs` from the 0.8.2 source into the editable project and rebuild it. The rules hash and build hash then change, so rooms started with the earlier package must finish on it. See the [stability notes](../docs/stability.md).
+- **Rules.** Projects created with 0.4.3 or earlier keep their `worker.mjs`. Their unchanged built-in rules still share the rules pool, and an exception in the rules still suspends the room. To have such a player command refused with `RULES_FAILED`, copy `GameServer/worker.mjs` from the 0.8.3 source into the editable project and rebuild it. The rules hash and build hash then change, so rooms started with the earlier package must finish on it. See the [stability notes](../docs/stability.md).
 - **Clients.** Clients of 0.4 keep working. The protocol is unchanged, and `RULES_FAILED` arrives as an ordinary refusal receipt. Each player seat may have eight commands in flight, and all spectators of a room share sixteen. Beyond that the server stops reading the connection until earlier commands are answered. Credentials of either version are accepted by the other, as described under compatibility and rollout below.
 - **Capacity reports.** `connections` now counts admitted sockets only. Until its credential verifies, a socket waits outside that count for at most two seconds, in a budget of 64 per node, or 64 per allowed node at a fleet router.
 
@@ -107,14 +111,14 @@ From a clean repository checkout, confirm the version in both Cargo files, run t
 
 ~~~sh
 out="$(mktemp -d)/release"
-node GameServer/release/pack.mjs --version 0.8.2 --out "$out"
+node GameServer/release/pack.mjs --version 0.8.3 --out "$out"
 (cd "$out" && shasum -a 256 -c SHA256SUMS)
 node tools/publish-registry.mjs --product egs --release "$out" --dry-run
 ~~~
 
-1. After the pull request and main checks pass, tag the reviewed main commit `egs-v0.8.2`. The [release workflow](../../.github/workflows/egs-release.yml) builds from the committed bytes, tests both pairs in new directories and checks the source build. Only a tag publishes GitHub assets and GitHub Packages. The latter are checked by package name, version, repository and integrity. Check their visibility separately.
+1. First confirm that Wing’s Studio module uses the released engine. The packer checks the module version and digest. The tag workflow also verifies the engine source commit and release assets. After the pull request and main checks pass, tag the reviewed main commit `egs-v0.8.3`. The [release workflow](../../.github/workflows/egs-release.yml) builds from the committed bytes, tests both pairs in new directories and checks the source build. Only a tag publishes GitHub assets and GitHub Packages. The latter are checked by package name, version, repository and integrity. Check their visibility separately.
 2. Download the release and verify its seven assets. Check that each npm package trusts `cnedwin/Egret_rebuild`, `npm-publish.yml`, environment `npm`, with publish and dist-tag permissions.
-3. Run the [npm workflow](../../.github/workflows/npm-publish.yml) from main with `tag`, the full `source_commit` and the 64 hex digits of the GitHub asset digest for `egs-release.json` as `manifest_sha256`. Keep `tags_only=false` for a new version so GitHub Actions publishes with OIDC. Use `tags_only=true` only when both versions are already published with matching bytes. The workflow checks the exact bytes, installs by name and runs the sample before reconciling `next`. Check both packages with `node tools/check-npm-next.mjs --plan egs-v0.8.2`. After a clean installation, run `npm audit signatures` and check both provenance statements against the workflow run and archive digests.
+3. Run the [npm workflow](../../.github/workflows/npm-publish.yml) from main with `tag`, the full `source_commit` and the 64 hex digits of the GitHub asset digest for `egs-release.json` as `manifest_sha256`. Keep `tags_only=false` for a new version so GitHub Actions publishes with OIDC. Use `tags_only=true` only when both versions are already published with matching bytes. The workflow checks the exact bytes, installs by name and runs the sample before reconciling `next`. Check both packages with `node tools/check-npm-next.mjs --plan egs-v0.8.3`. After a clean installation, run `npm audit signatures` and check both provenance statements against the workflow run and archive digests.
 4. If interrupted, compare every published digest and rerun the failed job for the same tag. Keep matching packages. Stop on different bytes, incomplete release assets or a newer stable version. Investigate before issuing a new patch. Never move a released tag. Archive the commit, asset digests, registry integrity and test results privately.
 
 ## Build from a known commit

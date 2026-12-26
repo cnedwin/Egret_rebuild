@@ -29,11 +29,12 @@ function fixture(t) {
   // Match the source repository's byte policy when this fixture archives committed files on Windows.
   const source = run('git', ['archive', 'HEAD', 'GameServer', '.gitattributes', '.cargo/config.toml', 'LICENSE', 'NOTICE',
     'third-party/robust-predicates-3.0.3.LICENSE', 'third-party/jsonc-parser-3.3.1.LICENSE',
-    'Wing/vendor/egret2d', 'tools/lib/file-identity.mjs'], root, { encoding: null });
+    'Wing/vendor/egret2d', 'Wing/vendor/studio-engine.json', 'tools/lib/file-identity.mjs'], root, { encoding: null });
   run('tar', ['-xf', '-'], repo, { input: source, stdio: ['pipe', 'pipe', 'pipe'] });
-  for (const file of [producer, 'GameServer/release/launcher.mjs', 'GameServer/release/README.md',
+  for (const file of ['GameServer/client/GameClient.mjs', 'GameServer/client/scene.mjs', 'GameServer/client/scene.d.mts',
+    producer, 'GameServer/release/launcher.mjs', 'GameServer/release/README.md',
     'GameServer/release/README.zh-CN.md', 'GameServer/Cargo.toml', 'GameServer/Cargo.lock',
-    'Wing/vendor/egret2d/package.json', 'Wing/vendor/egret2d/egret2d.mjs']) {
+    'Wing/vendor/egret2d/package.json', 'Wing/vendor/egret2d/egret2d.mjs', 'Wing/vendor/studio-engine.json']) {
     copyFileSync(join(root, file), join(repo, file));
   }
   const git = (...args) => run('git', args, repo).trim();
@@ -77,6 +78,33 @@ test('the EGS release refuses mismatched versions, an altered producer and an ex
   writeFileSync(join(repo, producer), read(repo, producer) + '\n');
   assert.throws(() => pack('invalid'), /producer/i);
   assert.equal(existsSync(join(dir, 'invalid')), false);
+});
+
+test('the EGS packer rejects a mismatched Studio receipt and changed 2D bytes under the same version', t => {
+  const { dir, repo, pack, snapshot } = fixture(t);
+  const receipt = 'Wing/vendor/studio-engine.json';
+  const studio = json(repo, receipt);
+  const module = 'Wing/vendor/egret2d/egret2d.mjs';
+  const original = read(repo, module);
+  for (const change of [{ version: '7.999.999' }, { profile: 'other' }, { sourceCommit: 'unknown' }]) {
+    writeFileSync(join(repo, receipt), JSON.stringify({ ...studio, ...change }));
+    snapshot();
+    assert.throws(() => pack('mismatch'), /Studio receipt/);
+    assert.equal(existsSync(join(dir, 'mismatch')), false);
+  }
+  writeFileSync(join(repo, receipt), JSON.stringify(studio));
+  writeFileSync(join(repo, module), original + '\n');
+  snapshot();
+  assert.throws(() => pack('changed'), /Studio module digest/);
+  assert.equal(existsSync(join(dir, 'changed')), false);
+  // A fresh digest cannot make an old bundle match a new package version.
+  const wrong = original.toString().replace('Egret engine ' + studio.version + ',', 'Egret engine 7.999.999,');
+  writeFileSync(join(repo, module), wrong);
+  studio.sha256['egret2d.mjs'] = hash(wrong);
+  writeFileSync(join(repo, receipt), JSON.stringify(studio));
+  snapshot();
+  assert.throws(() => pack('wrong-banner'), /Studio module version/);
+  assert.equal(existsSync(join(dir, 'wrong-banner')), false);
 });
 
 test('the EGS kit and both registry pairs are reproducible from the same Git objects', t => {
@@ -234,7 +262,7 @@ async function checkFleet(entry, cwd, env) {
 test('a read-only npm CLI builds in the user cache and runs from an unrelated Rust workspace', {
   skip: process.env.EGS_TEST_RELEASE_CLI !== '1'
 }, async t => {
-  const { dir, pack, version } = fixture(t);
+  const { dir, pack, version, commit } = fixture(t);
   pack('release');
   const cwd = join(dir, 'consumer'), cache = join(cwd, 'cache');
   mkdirSync(cwd);
@@ -259,6 +287,15 @@ test('a read-only npm CLI builds in the user cache and runs from an unrelated Ru
     assert.throws(() => cli(cwd, 'capabilities'), /EGS_NPM_MODEL_HTTP/);
     assert.equal(existsSync(cache), false);
     delete env.EGS_NPM_MODEL_HTTP;
+    const withoutCargo = { ...env };
+    for (const key of Object.keys(withoutCargo)) if (key.toUpperCase() === 'PATH') delete withoutCargo[key];
+    withoutCargo.PATH = cwd;
+    const cached = mode => run(process.execPath, [join(pkg, 'launcher.mjs'), 'capabilities', '--template', 'quest'],
+      cwd, { env: { ...withoutCargo, EGS_NPM_MODEL_HTTP: mode } });
+    assert.throws(() => cached('0'), /Install Rust .* with Cargo/);
+    const platform = join(cache, 'egret', 'game-server', process.platform + '-' + process.arch);
+    assert.deepEqual(readdirSync(join(cache, 'egret')), ['game-server']);
+    assert.deepEqual(readdirSync(join(platform, commit)), []);
     cli(cwd, 'new', 'sample game', '--template', 'dribble');
     assert.equal(JSON.parse(cli(cwd, '--project', 'sample game', 'test', '--games', '2')).wins.team, 2);
     assert.equal(JSON.parse(cli(join(cwd, 'sample game'), 'inspect')).game, 'dribble');
@@ -276,6 +313,10 @@ test('a read-only npm CLI builds in the user cache and runs from an unrelated Ru
     assert.equal(preflight().modelHttp, true);
     env.EGS_NPM_MODEL_HTTP = '0';
     assert.equal(preflight().author.status, 'featureMissing');
+    assert.deepEqual(readdirSync(join(cache, 'egret')), ['game-server']);
+    assert.deepEqual(readdirSync(platform).sort(), [commit, commit + '-model-http']);
+    assert.equal(JSON.parse(cached('0')).modelHttp, false);
+    assert.equal(JSON.parse(cached('1')).modelHttp, true);
     assert.equal(readdirSync(cache, { recursive: true }).filter(name => /(?:^|[\\/])egs(?:\.exe)?$/.test(name)).length, 2);
   } finally {
     if (process.platform !== 'win32') for (const folder of folders) chmodSync(folder, 0o755);

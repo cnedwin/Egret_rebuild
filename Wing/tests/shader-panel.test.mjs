@@ -117,29 +117,27 @@ test('a request for a repair names file, line and column, and leaves warnings ou
 
 test('only the news of the own write keeps the stage, and only once', t => {
   t.mock.timers.enable({ apis: ['Date'], now: 1_000 });
-  const news = { reason: 'file-edited', projectId: 'game' };
+  const news = { reason: 'file-edited', projectId: 'game', operationId: 'first' };
   assert.equal(wroteShader(news), false);
-  const first = expectWrite('game');
+  const first = expectWrite('game', 'first');
   assert.equal(wroteShader({ ...news, reason: 'layout' }), false);
+  assert.equal(wroteShader({ ...news, projectId: 'different' }), false);
+  assert.equal(wroteShader({ ...news, operationId: 'other-window' }), false);
+  assert.equal(wroteShader({ ...news, operationId: undefined }), false);
   assert.equal(wroteShader(news), true);
-  assert.equal(wroteShader(news), false);
-  expectWrite('game')(false);
-  first(false);
+  first(true);
   assert.equal(wroteShader(news), false);
 
-  // A slow computer takes long over a save. Its news comes shortly before the answer or after it.
-  const slow = expectWrite('game');
+  // The HTTP replies and the editor's event stream can arrive in different orders.
+  const slow = expectWrite('game', 'slow');
+  expectWrite('game', 'fast')(true);
+  expectWrite('game', 'failed')(false);
   t.mock.timers.tick(60_000);
-  assert.equal(wroteShader(news), true);
+  assert.equal(wroteShader({ ...news, operationId: 'failed' }), false);
+  assert.equal(wroteShader({ ...news, operationId: 'fast' }), true);
+  assert.equal(wroteShader({ ...news, operationId: 'slow' }), true);
   slow(true);
-  assert.equal(wroteShader(news), false);
-  expectWrite('game')(true);
-  t.mock.timers.tick(4_000);
-  assert.equal(wroteShader(news), true);
-  // Much later it is the news of somebody else.
-  expectWrite('game')(true);
-  t.mock.timers.tick(6_000);
-  assert.equal(wroteShader(news), false);
+  assert.equal(wroteShader({ ...news, operationId: 'slow' }), false);
 });
 
 function editFor(object) {

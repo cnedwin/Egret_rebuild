@@ -4,6 +4,7 @@ import childProcess from 'node:child_process';
 import { EventEmitter, once } from 'node:events';
 import fs from 'node:fs';
 import { createServer } from 'node:http';
+import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -32,8 +33,8 @@ test('only an explicit creation choice opts the agent in and preserves offline p
 });
 
 test('EGS accepts stable 0.6, 0.7 and 0.8 releases only', () => {
-  assert.equal(bundledEgs.version, '0.8.2');
-  for (const v of ['0.6.0', '0.6.12', '0.7.0', '0.7.10', '0.8.0', '0.8.1', '0.8.2', '0.8.10'])
+  assert.equal(bundledEgs.version, '0.8.3');
+  for (const v of ['0.6.0', '0.6.12', '0.7.0', '0.7.10', '0.8.0', '0.8.1', '0.8.2', '0.8.3', '0.8.10'])
     assert.equal(compatible(v), true, v);
   for (const v of [
     '0.5.1',
@@ -83,12 +84,16 @@ test('the registry must match all pinned CLI releases and provide SHA-512 for la
     {
       version: '0.8.2',
       integrity: 'sha512-4dW6t5J/RlID/qFjhVJubOuw8E95j895iUH5NCFBDFRB8om2OAaEMaArtXHZHhdEk+i3vSV3Vfb0js80T0ygSw=='
+    },
+    {
+      version: '0.8.3',
+      integrity: 'sha512-iR2g52CzJZsKTkWVIxUvxQURspf22lBzqStRVCP6gSdsENSpaNKCcUqFBS2ZGnbv/7dUVaWVtMqOh6UzJioRgw=='
     }
   ]) {
     await assert.rejects(lookup(version, other), /SHA-512/);
     assert.deepEqual(await lookup(version, integrity), { version, integrity });
   }
-  for (const version of ['0.6.1', '0.7.1', '0.8.3']) {
+  for (const version of ['0.6.1', '0.7.1', '0.8.4']) {
     assert.deepEqual(await lookup(version, other), { version, integrity: other });
     for (const invalid of [undefined, [other], 'sha1-AAAA', 'sha512-short'])
       await assert.rejects(lookup(version, invalid), /SHA-512/);
@@ -152,12 +157,31 @@ test('an offline Wing update finds the original Windows host and checks the vers
   assert.deepEqual(await resolveHost(options), original);
   const patch = prepare(options.root, '0.8.1');
   assert.deepEqual(await resolveHost(options), patch);
-  const current = prepare(runtime, '0.8.2');
-  assert.deepEqual(await resolveHost(options), current);
+  const retained = prepare(runtime, '0.8.2');
+  assert.deepEqual(await resolveHost(options), retained);
   assert.deepEqual(await resolveHost({ ...options, env: {} }), patch);
+
+  // An in-app update keeps Wing 1.8.0's host. A bad upgrade must leave it usable offline.
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async address => {
+    requests.push(address);
+    return new Response('incorrect archive');
+  });
+  await assert.rejects(resolveHost({ ...options, update: bundledEgs, report() {} }), { code: 'ENGINE_INTEGRITY' });
+  assert.deepEqual(requests, ['https://registry.npmjs.org/@egret/egs/-/egs-0.8.3.tgz']);
+  assert.deepEqual(await resolveHost(options), retained);
+
+  const current = prepare(runtime, '0.8.3');
+  assert.deepEqual(await resolveHost(options), current);
   assert.deepEqual(await resolveHost({ ...options, update: bundledEgs }), current);
+  const sameVersion = prepare(options.root, '0.8.3');
+  assert.deepEqual(await resolveHost(options), sameVersion);
+  prepare(options.root, '0.8.4', 'broken');
+  assert.deepEqual(await resolveHost(options), sameVersion);
   prepare(options.root, '0.8.3', 'broken');
   assert.deepEqual(await resolveHost(options), current);
+  prepare(runtime, '0.8.3', '0.8.2');
+  assert.deepEqual(await resolveHost(options), retained);
   prepare(runtime, '0.8.2', 'invalid');
   assert.deepEqual(await resolveHost(options), patch);
   prepare(options.root, '0.8.1', 'invalid');
@@ -172,7 +196,7 @@ test('an offline Wing update finds the original Windows host and checks the vers
 
 test('automatic installation and updates check the CLI archive before extracting anything', async t => {
   const options = installOptions(t);
-  const url = 'https://registry.npmjs.org/@egret/egs/-/egs-0.8.2.tgz';
+  const url = 'https://registry.npmjs.org/@egret/egs/-/egs-0.8.3.tgz';
   const requests = [];
   t.mock.method(globalThis, 'fetch', async address => {
     requests.push(address);
@@ -183,7 +207,7 @@ test('automatic installation and updates check the CLI archive before extracting
   await assert.rejects(resolveHost({ ...options, update: bundledEgs }), mismatch);
   const future = { version: '0.9.0', integrity: 'sha512-' + Buffer.alloc(64).toString('base64') };
   await assert.rejects(resolveHost({ ...options, lookup: async () => future }), mismatch);
-  for (const version of ['0.6.0', '0.7.0', '0.8.0', '0.8.1', '0.8.2'])
+  for (const version of ['0.6.0', '0.7.0', '0.8.0', '0.8.1', '0.8.2', '0.8.3'])
     await assert.rejects(resolveHost({ ...options, update: { ...future, version } }), /SHA-512/);
   assert.deepEqual(requests, [url, url, url]);
   assert.deepEqual(fs.readdirSync(options.root), []);
@@ -191,7 +215,7 @@ test('automatic installation and updates check the CLI archive before extracting
 
 test('installer staging ignores a custom binary and refuses a changed local archive or a reused directory', async t => {
   const options = installOptions(t);
-  const archive = path.join(path.dirname(options.root), 'egret-egs-0.8.2.tgz');
+  const archive = path.join(path.dirname(options.root), 'egret-egs-0.8.3.tgz');
   fs.writeFileSync(archive, 'wrong CLI bytes');
   const env = { EGS_BIN: 'ignore-this', WING_EGS_ARCHIVE: archive };
   const stage = () => resolveHost({ ...options, staging: true, env });
@@ -246,6 +270,81 @@ async function fixture(t, wsEnabled) {
   t.after(() => app.close());
   return app.address().port;
 }
+
+test('an integrity failure rejects a first install and preserves the running room on update', async t => {
+  const oldPort = await fixture(t, true);
+  const newPort = await fixture(t, true);
+  const request = globalThis.fetch;
+  t.mock.method(globalThis, 'fetch', (url, options) => {
+    if (url === 'http://127.0.0.1:8787/healthz') throw new Error('no external service');
+    return request(url, options);
+  });
+
+  // Simulate the CLI startup line, but require the real HTTP and WebSocket probes.
+  const stopped = [];
+  const spawn = t.mock.method(childProcess, 'spawn', binary => {
+    const port = binary === '0.8.2' ? oldPort : newPort;
+    const child = new EventEmitter();
+    child.exitCode = null;
+    child.kill = () => {
+      stopped.push(binary);
+      child.exitCode = 0;
+      child.emit('close');
+    };
+    child.stdout = new PassThrough();
+    const links = {};
+    for (const seat of ['p1', 'p2', 'spectator'])
+      links[seat] = 'http://127.0.0.1:' + port + '/?roomId=test&game=buzzer#ticket=' + seat + '.test';
+    queueMicrotask(() => child.stdout.end(JSON.stringify({ port, roomId: 'test', game: 'buzzer', links }) + '\n'));
+    return child;
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    spawn.mock.restore();
+    syncBuiltinESMExports();
+  });
+
+  let reject = true;
+  const service = createEgsService({
+    env: {},
+    lookup: async () => bundledEgs,
+    install: async ({ update }) => {
+      if (reject)
+        throw Object.assign(new Error('EGS /private/archive.tgz#ticket=secret'), { code: 'ENGINE_INTEGRITY' });
+      const version = update?.version || '0.8.2';
+      return { source: 'managed', binary: version, project: 'test', version };
+    }
+  });
+  t.after(() => service.stop());
+  await service.start();
+  assert.equal(service.status().phase, 'error');
+  assert.equal(service.status().error, 'EGS 下载校验失败，已拒绝安装。请稍后重试。');
+  assert.doesNotMatch(JSON.stringify(service.status()), /private|ticket|secret/);
+  reject = false;
+  await service.start();
+  const old = await service.check();
+  assert.equal(old.version, '0.8.2');
+  assert.equal(old.port, oldPort);
+  assert.equal(old.update, true);
+  const invitations = await service.invitations();
+  assert.ok(invitations.p1);
+  reject = true;
+  await service.start(true);
+  assert.deepEqual(service.status(), { ...old, error: 'EGS 下载校验失败，已保留原服务。' });
+  assert.doesNotMatch(JSON.stringify(service.status()), /private|ticket|secret/);
+  assert.deepEqual(await service.invitations(), invitations);
+  assert.deepEqual(stopped, []);
+  reject = false;
+  await service.start(true);
+  const current = await service.check();
+  assert.equal(current.version, '0.8.3');
+  assert.equal(current.port, newPort);
+  assert.equal(current.update, false);
+  assert.equal(current.error, '');
+  assert.deepEqual(stopped, ['0.8.2']);
+  await service.stop();
+  assert.deepEqual(stopped, ['0.8.2', '0.8.3']);
+});
 
 // The workbench can disconnect without owning the server that answered the probe.
 test('two requests share discovery, no download for a live service and stop leaves it running', async t => {
@@ -329,8 +428,8 @@ test('real binary, version discovery, local seats, reconnection and process disp
   assert.equal(first.protocol, 1);
   assert.equal(first.source, 'custom');
   assert.ok(compatible(first.version));
-  assert.equal(first.latest, '0.8.2');
-  assert.equal(first.update, /^0\.(?:[67]\.|8\.[01]$)/.test(first.version));
+  assert.equal(first.latest, '0.8.3');
+  assert.equal(first.update, /^0\.(?:[67]\.|8\.[012]$)/.test(first.version));
   assert.equal(first.warning, '');
   await s.start();
   assert.equal(first.port, s.status().port);

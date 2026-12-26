@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { beginWait, workbenchFetch as fetch } from '../workbench/request';
+import { beginWait, workbenchFetch as fetch, workbenchId } from '../workbench/request';
 import { lf, requestHeaders, type SourceFile } from '../retro-documents';
 import {
   copiedFrom,
@@ -64,6 +64,7 @@ export type StudioHost = {
   onAsk: (request: string) => void;
 };
 export type LiveState = {
+  requestId?: number;
   state: 'compiling' | 'ready' | 'failed';
   problems: Problem[];
   compileMs?: number;
@@ -71,6 +72,7 @@ export type LiveState = {
   reload?: boolean;
   unused?: boolean;
 };
+type SavedSource = { source: string; checked?: boolean };
 type Draft = { base: string; content: string };
 type Carry = { projectId: string; key: string; arm?: Record<string, Value> | true };
 
@@ -141,7 +143,8 @@ export function useShaderStudio(host: StudioHost) {
   const scene = useRef<string | undefined>(undefined);
   const own = draftsOf(project.projectKey);
   /** The source the running stage was last given for a file; it draws with this until it starts anew. */
-  const staged = useRef(new Map<string, string>());
+  const staged = useRef(new Map<string, { source: string; requestId: number }>());
+  const pendingSaves = useRef(new Map<string, SavedSource>());
   useEffect(() => {
     if (carried?.projectId === project.id) carried = undefined;
     forgetCopy(project.id);
@@ -228,8 +231,9 @@ export function useShaderStudio(host: StudioHost) {
   }, [gone, dirty, own, path]);
   const give = useCallback(
     (name: string, source: string) => {
-      staged.current.set(name, source);
-      send({ type: 'shader-source', path: name, source });
+      const requestId = nextShaderRequest();
+      staged.current.set(name, { source, requestId });
+      send({ type: 'shader-source', path: name, source, requestId });
     },
     [send]
   );
@@ -260,7 +264,7 @@ export function useShaderStudio(host: StudioHost) {
           // went back to the saved text, or was saved at once, may differ from what the stage was given before.
           if (
             (own.has(path) || staged.current.has(path)) &&
-            staged.current.get(path) !== code &&
+            staged.current.get(path)?.source !== code &&
             !hasErrors(item.problems)
           )
             give(path, code);
@@ -289,19 +293,52 @@ export function useShaderStudio(host: StudioHost) {
       return { ...param, value: value ?? saved ?? param.value };
     })
   };
-  const driver = path && live[path]?.state === 'failed' ? live[path]!.problems : [];
+  const preview = staged.current.get(path);
+  const currentLive =
+    preview && (preview.source !== code || preview.requestId !== live[path]?.requestId) ? undefined : live[path];
+  const driver = currentLive?.state === 'failed' ? currentLive.problems : [];
   const problems = [...(current?.item.problems ?? listed?.problems ?? [])];
   for (const one of driver)
     if (!problems.some(known => known.line === one.line && known.column === one.column && known.code === one.code))
       problems.push(one);
 
   // ——— the stage ———
+  // Saving and compiling can finish in either order. Only a matching, successful preview
+  // can ask for a restart. Consume it once, even if the project bundle is refreshed twice.
+  useEffect(() => {
+    for (const [name, save] of pendingSaves.current) {
+      if (own.has(name) || diskOf(name) !== save.source) {
+        pendingSaves.current.delete(name);
+        continue;
+      }
+      const stagedFile = staged.current.get(name);
+      if (stagedFile?.source !== save.source) {
+        // A first save can beat the draft check. Only this mounted panel can send the checked source.
+        const item = checked?.path === name && checked.source === save.source ? checked.item : undefined;
+        if (!item && save.checked === undefined) continue;
+        if (item ? hasErrors(item.problems) : !save.checked) pendingSaves.current.delete(name);
+        else give(name, save.source);
+        continue;
+      }
+      const reply = live[name];
+      if (reply?.requestId !== stagedFile.requestId || reply.state === 'compiling') continue;
+      pendingSaves.current.delete(name);
+      if (reply.state !== 'ready') continue;
+      const needsBinding =
+        reply.unused &&
+        Object.values(layout?.overrides ?? {}).some(item => fileOf(String(item?.shader ?? '')) === name);
+      if (reply.reload || needsBinding) {
+        pendingSaves.current.clear();
+        latest.current.onReload();
+        break;
+      }
+    }
+  }, [live, files, version, own, layout, checked, give]);
   const heard = useRef<(d: any) => void>(() => {});
   heard.current = (d: any) => {
     if (d.type === 'shader-state') {
+      if (d.requestId !== staged.current.get(d.path)?.requestId) return;
       setLive(old => ({ ...old, [d.path]: d }));
-      // Saved before the stage had looked at it: names or types that changed need a fresh start.
-      if (d.reload && !own.has(d.path) && staged.current.get(d.path) === diskOf(d.path)) latest.current.onReload();
     } else if (d.type === 'shader-stats') {
       const count = { at: performance.now(), copies: d.screenCopies ?? 0 };
       const next: Stats = { ...d, screenCopies: copiesPerFrame(counted.current, count, fps ?? 60) };
@@ -329,6 +366,7 @@ export function useShaderStudio(host: StudioHost) {
       setLive({});
       // A stage that starts anew has the saved files: give it the drafts again.
       staged.current.clear();
+      pendingSaves.current.clear();
       for (const [name, one] of own) if (one.content !== one.base) give(name, one.content);
       if (arm) beginPick();
       putAgain();
@@ -616,17 +654,18 @@ export function useShaderStudio(host: StudioHost) {
     const to = SHADER_DIR + freeName(id, names()) + '.ts';
     setSaving('code');
     fail('');
-    const written = expectWrite(project.id);
+    const operation = workbenchId();
+    const written = expectWrite(project.id, operation);
     const done = wait();
     try {
       const data = await answer(
         await fetch('/api/projects/' + encodeURIComponent(project.id) + '/ts-files', {
           method: 'POST',
-          headers: requestHeaders(project.projectKey),
+          headers: { ...requestHeaders(project.projectKey), 'x-wing-operation': operation },
           body: JSON.stringify({ edits: [], creates: [{ filePath: to, content }], renames: [] })
         })
       );
-      written(true);
+      written(!data.autoForked);
       if (data.autoForked) carried = { projectId: data.projectId, key: to, arm: wears };
       latest.current.onSaved({ ...data, filePath: undefined });
       if (!data.autoForked) {
@@ -653,21 +692,16 @@ export function useShaderStudio(host: StudioHost) {
     if (!one || one.content === one.base || saving === 'code') return;
     const base = files.find(file => file.path === path);
     const sent = one.content;
-    // The stage already draws with this source, unless names or types changed: then it starts anew. It also does if an
-    // object could not wear the shader before. One with a mistake never starts it: the picture before stays.
-    const wears = Object.values(layout?.overrides ?? {}).some(item => fileOf(String(item?.shader ?? '')) === path);
-    const wrong = checked?.path === path && checked.source === sent && hasErrors(checked.item.problems);
-    const now = live[path];
-    const reloads = !wrong && (now?.state !== 'ready' || !!now.reload || (!!now.unused && wears));
     setSaving('code');
     fail('');
-    const written = expectWrite(project.id);
+    const operation = workbenchId();
+    const written = expectWrite(project.id, operation);
     const done = wait();
     try {
       const data = await answer(
         await fetch('/api/projects/' + encodeURIComponent(project.id) + (gone ? '/ts-files' : '/files'), {
           method: 'POST',
-          headers: requestHeaders(project.projectKey),
+          headers: { ...requestHeaders(project.projectKey), 'x-wing-operation': operation },
           body: JSON.stringify(
             gone
               ? { edits: [], creates: [{ filePath: path, content: sent }], renames: [] }
@@ -675,14 +709,17 @@ export function useShaderStudio(host: StudioHost) {
           )
         })
       );
-      written(true);
+      written(!data.autoForked);
       if (one.content === sent) own.delete(path);
       else one.base = sent;
       if (data.autoForked) carried = { projectId: data.projectId, key: selected };
       latest.current.onSaved({ ...data, filePath: undefined });
       if (!data.autoForked) {
-        await refresh();
-        if (reloads) latest.current.onReload();
+        const pending: SavedSource = { source: sent };
+        pendingSaves.current.set(path, pending);
+        // The list also checks a file that the user leaves before its draft check finishes.
+        const items = (await refresh())?.filter(item => item.path === path);
+        if (items) pending.checked = items.length > 0 && !items.some(item => hasErrors(item.problems));
       }
       redraw(n => n + 1);
       return data as StudioSaved;
@@ -754,7 +791,7 @@ export function useShaderStudio(host: StudioHost) {
     item,
     problems,
     checking: checking || (!!path && current?.source !== code),
-    live: path ? live[path] : undefined,
+    live: path ? currentLive : undefined,
     stats,
     change,
     fps,

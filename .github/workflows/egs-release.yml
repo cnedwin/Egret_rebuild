@@ -8,6 +8,8 @@ on:
       - '.github/workflows/npm-publish.yml'
       - 'GameServer/**'
       - 'Wing/vendor/egret2d/**'
+      - 'Wing/vendor/studio-engine.json'
+      - 'Wing/scripts/verify-desktop-engine.mjs'
       - 'tools/publish-registry.mjs'
       - 'tools/check-npm-next.mjs'
 
@@ -35,6 +37,11 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version-file: .node-version
+      - name: Verify the tagged engine and its release assets before distributing the Studio module
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node --input-type=module -e 'import { verifyEngineRelease } from "./Wing/scripts/verify-desktop-engine.mjs"; await verifyEngineRelease()'
       - name: Verify packaging contract and immutable source identities
         id: pack
         run: |
@@ -61,24 +68,24 @@ jobs:
         run: |
           set -euo pipefail
           # A PR may carry the next engine. Only an untagged, explicitly missing npm version can use local archives.
-          candidate=()
+          engine=$(jq -er 'select(.name=="@egret/2d") | .version' Wing/vendor/egret2d/package.json)
+          typescript=$(jq -er '.devDependencies.typescript' package.json)
+          game_engine=("@egret/engine@$engine")
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            engine=$(jq -er 'select(.name=="@egret/2d") | .version' Wing/vendor/egret2d/package.json)
             tag=$(git tag --list "v$engine")
             if [[ -z "$tag" ]]; then
               metadata="$RUNNER_TEMP/engine.json"
               status=$(curl -sS --retry 3 -o "$metadata" -w '%{http_code}' "https://registry.npmjs.org/@egret%2fengine/$engine")
               if [[ "$status" == 404 ]]; then
                 jq -e --arg v "$engine" '. == ("version not found: " + $v)' "$metadata"
-                digest=$(sha256sum Wing/vendor/egret2d/egret2d.mjs | cut -d' ' -f1)
-                jq -e --arg v "$engine" --arg digest "$digest" \
-                  '.profile=="studio" and .version==$v and .sha256["egret2d.mjs"]==$digest' Wing/vendor/studio-engine.json
+                # pack.mjs already checked the committed Studio receipt and module digest.
                 npm install --global pnpm@11.25.0 --ignore-scripts
                 pnpm install --frozen-lockfile --ignore-scripts
                 pnpm build
                 node tools/pack-release.mjs --version "$engine" --out "$RUNNER_TEMP/engine"
+                game_engine=()
                 for part in contracts runtime engine; do
-                  candidate+=("$RUNNER_TEMP/engine/npm-egret-$part-$engine.tgz")
+                  game_engine+=("$RUNNER_TEMP/engine/npm-egret-$part-$engine.tgz")
                 done
               else
                 test "$status" = 200
@@ -103,16 +110,20 @@ jobs:
             export XDG_CACHE_HOME="$consumer/cache"
             printf '%s\n' '{"private":true,"type":"module"}' > package.json
             npm install --ignore-scripts --no-audit --no-fund --save-exact \
-              "$release/$prefix-$VERSION.tgz" "$release/$prefix-client-$VERSION.tgz" "${candidate[@]}"
-            if ((${#candidate[@]})); then
-              for part in contracts runtime engine; do
-                jq -e --arg n "@egret/$part" --arg v "$engine" '.name==$n and .version==$v' "node_modules/@egret/$part/package.json"
-              done
-            fi
+              "$release/$prefix-$VERSION.tgz" "$release/$prefix-client-$VERSION.tgz" "${game_engine[@]}" "typescript@$typescript"
+            for part in contracts runtime engine; do
+              jq -e --arg n "@egret/$part" --arg v "$engine" '.name==$n and .version==$v' "node_modules/@egret/$part/package.json"
+            done
             client=$(jq -er --arg f "$prefix-client-$VERSION.tgz" '.packages[] | select(.file==$f) | .name' "$release/egs-release.json")
             node --input-type=module -e '
               import assert from "node:assert/strict";
+              import { readFileSync, writeFileSync } from "node:fs";
+              import { EventDispatcher } from "@egret/engine";
               const name = process.argv[1];
+              // A second engine breaks both runtime identity and the private members of Scope.
+              assert.ok((await import(name)).GameRoom.prototype instanceof EventDispatcher);
+              const test = readFileSync(process.env.GITHUB_WORKSPACE + "/GameServer/client/tests/scene-api.mts", "utf8");
+              writeFileSync("scene.mts", test.replace("../index.mjs", name).replace("../scene.mjs", name + "/scene"));
               for (const suffix of ["", "/native", "/cloud", "/scene"]) await import(name + suffix);
               const world = await import(name + "/world");
               for (const key of ["openWorld", "openChat", "maintainWorld"]) assert.equal(typeof world[key], "function");
@@ -121,6 +132,7 @@ jobs:
               assert.equal(typeof native.createNativeGameCloud, "function");
               assert.equal(typeof native.createAppleGameCloud, "function");
             ' "$client"
+            node_modules/.bin/tsc --ignoreConfig --strict --noEmit --target es2023 --module nodenext --lib ES2023,DOM scene.mts
             test "$(node_modules/.bin/egs --version)" = "egret-game-server $VERSION"
             node_modules/.bin/egs world --help > /dev/null
             node_modules/.bin/egs chat --help > /dev/null
