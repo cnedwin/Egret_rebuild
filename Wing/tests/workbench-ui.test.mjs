@@ -656,6 +656,53 @@ test('a project is deleted only after asking, and comes back from the recycle bi
   assert.equal(launches.length, 1, JSON.stringify(launches));
 });
 
+test('a fast return waits for fresh project details and reopening retries a failed read', { skip }, async t => {
+  const template = 'five-lanterns';
+  const { page } = await openWing(t, { templates: [template], games: [], deferStage: true });
+  const hub = page.getByTestId('project-hub');
+  const select = page.getByTestId('project-select');
+  await page.getByTestId('btn-fork-' + template).click();
+  await hub.waitFor({ state: 'detached' });
+  const id = await select.inputValue();
+  const ready = page.locator(`iframe[data-testid="main-stage-iframe"][src*="project=${id}&"]`);
+  await ready.waitFor({ state: 'attached' });
+
+  // Return to the copy before the template can answer, then fail just the first read on return.
+  const templateGate = Promise.withResolvers();
+  const copyGate = Promise.withResolvers();
+  let reads = 0;
+  await page.route('**/api/projects/' + template, async route => {
+    await templateGate.promise;
+    await route.continue();
+  });
+  await page.route('**/api/projects/' + id, async route => {
+    if (++reads > 1) return route.continue();
+    await copyGate.promise;
+    await route.fulfill({ status: 503, json: { error: '工程暂时不可用' } });
+  });
+  try {
+    for (const project of [template, id]) {
+      const request = page.waitForRequest('**/api/projects/' + project);
+      await select.selectOption(project);
+      await request;
+    }
+    const early = await ready.count();
+    copyGate.resolve();
+    await page.getByText('工程暂时不可用', { exact: true }).waitFor();
+    const failed = await ready.count();
+    await page.getByTestId('open-project-hub').click();
+    const card = page.getByTestId('user-proj-card-' + id);
+    await card.getByRole('button', { name: '打开', exact: true }).click();
+    await hub.waitFor({ state: 'detached' });
+    await ready.waitFor({ state: 'attached' });
+    assert.deepEqual({ early, failed, reads }, { early: 0, failed: 0, reads: 2 });
+  } finally {
+    copyGate.resolve();
+    templateGate.resolve();
+    await page.unrouteAll({ behavior: 'wait' });
+  }
+});
+
 test("a game's health shows its readiness, steps, playtest, review and stores in one tab", { skip }, async t => {
   const { page, home } = await openWing(t, {
     prepare(home) {
