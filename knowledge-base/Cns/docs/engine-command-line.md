@@ -113,13 +113,17 @@ node tools/egret.mjs help --json --project runtime-sdk/examples/portable-square 
 | 命令 | 不加 `--detail` | `--detail` 增加 |
 | --- | --- | --- |
 | `verify` | 每个未通过的检查一条诊断，附首要原因；报告和截图作为输出；以及 `counts` | 完整报告 `details.report`；浏览器运行写过 stderr 时还有 `details.stderr` |
-| `check` | 每条发现一条诊断，附文件、行号和卡片；以及 `counts` | 无：check 没有其他报告 |
+| `check` | 每条诊断附文件、行号和卡片，另有 `counts` 和 `coverage` | `details.sources` 列出实际检查过的项目相对路径 |
 | `doctor` | 每项未通过的检查一条诊断，附修复方法 | 全部检查，无论是否通过 |
 | `build`、`export` | 输出和诊断 | 收集到的脚本输出、微信导出报告或 Wing 导出的大小 |
 
 ### `check` 与 `verify`
 
 `check --json` 把每条发现只给出一次，作为一条诊断：`code` 是它的规则（`unknown-name`、`bare-storage` 等），`file`、`line` 和 `card` 指出位置与讲解卡片。`counts` 包含 `errors`、`warnings`、`files` 和 `engineImports`，即命令最后一行输出的那些数字。
+
+`egret check <game> --strict --json --detail` 扫描游戏的 TypeScript、JavaScript 和 HTML，覆盖嵌套模块。`coverage.entry` 标出识别到的入口，例如 Wing 的 `src/main.ts`。`typeScriptFiles` 统计含测试在内的 TypeScript 源文件数量，`declarations` 记录检查 Wing 别名时使用的声明表。对 `@egret/2d`、`@egret/3d` 和 `@egret/wing/runtime`，检查器优先读取项目的声明文件，项目未提供时再从 Wing 安装目录查找。声明文件用于查找名称，不计入游戏源码。
+
+没有扫到源码、源码文件大于 2 MiB、带显式扩展名的 TypeScript 相对导入未被扫描，或缺少别名声明表时，检查器会发出 `incomplete-check` 警告，将 `coverage.complete` 设为 false，并让 `--strict` 检查失败。没有导入引擎的游戏也可以通过。显式的纯类型导入和转导出会检查名称，不要求浏览器导入映射中存在对应项。静态导入检查无需编译器。要验证类型和模块解析，还应运行项目自身的 TypeScript 构建，再试玩实际产物。
 
 `verify --json` 读取这次运行的 `report.json`，输出：
 

@@ -113,13 +113,17 @@ Without `--detail`, `details` is left out and `omitted` names it. The summary, t
 | Command | Without `--detail` | `--detail` adds |
 | --- | --- | --- |
 | `verify` | A diagnostic for each failed check with its first reason, the report and the pictures as outputs, and `counts` | The whole report as `details.report`, and the browser run's stderr as `details.stderr` when it wrote any |
-| `check` | A diagnostic for each finding with its file, line and card, and `counts` | Nothing: a check has no other report |
+| `check` | Each diagnostic with its file, line and card, plus `counts` and `coverage` | The project-relative paths checked, in `details.sources` |
 | `doctor` | A diagnostic for each failed check with its repair | Every check, passed or not |
 | `build`, `export` | The outputs and diagnostics | The captured output of a script, the WeChat export report or the size of a Wing export |
 
 ### `check` and `verify`
 
 `check --json` gives each finding once, as a diagnostic whose `code` is its rule (`unknown-name`, `bare-storage` and so on) and whose `file`, `line` and `card` place it. `counts` holds `errors`, `warnings`, `files` and `engineImports`, the numbers of the line the command prints last.
+
+`egret check <game> --strict --json --detail` scans the game's TypeScript, JavaScript and HTML, including nested modules. `coverage.entry` identifies a recognized entry such as Wing's `src/main.ts`, `typeScriptFiles` counts the TypeScript sources including tests, and `declarations` identifies the tables used for Wing aliases. For `@egret/2d`, `@egret/3d` and `@egret/wing/runtime`, the checker reads the project's declaration files first, then those of the Wing installation when available. Declaration files are lookup data and do not count as game sources.
+
+An empty scan, a source file larger than 2 MiB, an unscanned relative TypeScript import with an explicit extension or a missing alias table gives `incomplete-check`. The warning sets `coverage.complete` to false and fails `--strict`. A game may have no engine imports. Explicit type-only imports and re-exports are checked for missing names without requiring a browser import map entry. This static import check runs without a compiler. Use the project's own TypeScript build for type checking and module resolution, then play the result.
 
 `verify --json` reads the run's `report.json` and prints:
 

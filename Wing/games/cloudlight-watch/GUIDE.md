@@ -340,7 +340,7 @@ The shortened first islands of the early milestones are checked too: 3 waves in 
 | `wing.pause`, `wing.settings` | pause menu, calm mode | `scenes/arena.ts`, `world.ts` |
 | `wing.slot3d`, `wing.asset`, `wing.act`, `wing.tag` | replaceable models and pictures, clips, named things | `world.ts`, `whaleView.ts`, `specialistView.ts`, `buildPalette.ts`, `crownPalette.ts`, scenes |
 | `wing.commercial.track`, `wing.emitEvent`, `wing.state`, `wing.autoplay` | analytics, events, per-frame values, the demo | `data.ts`, `scenes/arena.ts`, `main.ts`, `autoplay.ts` |
-| `createGestures` (`@egret/engine/input`), `game.pointer`, `game.keys`, `game.hints`, `game.confirm`, `game.button` | tap, drag and pinch; wheel; keys; key hints; confirmation | `interface.ts`, `scenes/arena.ts`, `scenes/screens.ts` |
+| `createGestures` (`@egret/3d`), `game.pointer`, `game.keys`, `game.hints`, `game.confirm`, `game.button` | tap, drag and pinch; wheel; keys; key hints; confirmation | `interface.ts`, `scenes/arena.ts`, `scenes/screens.ts` |
 | `Object3D`, `Mesh3D`, `InstancedMesh3D`, `createGeometry3D`, `createStandardMaterial3D`, `createSurfaceMaterial3D`, `createUnlitMaterial3D`, `Texture3D`, `loadTexture3D` (`@egret/3d`) | the kit's meshes with their stone, wood and bark, instanced scenery and effects, soft light, the cloud sea | `kit/model3d.ts`, `softLight.ts`, `modelEffects.ts`, `weaponView.ts`, `whaleView.ts`, `sky.ts` |
 | `game.look`, `game.sun`, `game.lamp`, `game.camera` | light, shadows, lamps, the field of view | `world.ts`, `whaleView.ts` |
 | `game.tween`, `burst`, `shake`, `hitStop`, `flash`, `timeScale`, `reducedMotion` | motion and feedback, slow motion, calm play | `world.ts`, `weaponView.ts`, `scenes/arena.ts` |

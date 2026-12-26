@@ -1,4 +1,4 @@
-import { createGestures } from '@egret/engine/input';
+import { createGestures } from '@egret/3d';
 import type { Game, Wing } from './data.ts';
 import type { Camera } from './state.ts';
 import type { Content } from './content.ts';
