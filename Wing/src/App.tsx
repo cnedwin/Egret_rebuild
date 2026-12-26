@@ -756,7 +756,7 @@ export default function App() {
     writes: !!bundle?.project?.isTemplate || (dockTab === 'shader' && !projectIs3d),
     socket: wsRef,
     iframe: mainIframeRef,
-    enabled: !stageDraft && !inRetro,
+    enabled: !!editorKey && !stageDraft && !inRetro,
     report: notify
   });
   const liveStage = stageDelivery.current.stage;
@@ -4273,7 +4273,7 @@ export default function App() {
                 title="Egret 7 主舞台"
                 sandbox="allow-scripts allow-same-origin"
                 src={
-                  !previewOrigin || (!activeId && !stageDraft)
+                  !previewOrigin || (!editorKey && !stageDraft)
                     ? undefined
                     : stageDraft
                       ? `${previewOrigin}/stage.html?project=${encodeURIComponent(stageDraft.studioId)}&draft=1&t=${stageDraft.token}`

@@ -634,6 +634,13 @@ test('a project is deleted only after asking, and comes back from the recycle bi
   assert.deepEqual(contents(project), original);
 
   await resumeStage();
+  // Selecting a restored copy must not boot a provisional stage and replace it after the project loads.
+  const launches = [];
+  page.on('request', request => {
+    if (!request.isNavigationRequest()) return;
+    const url = new URL(request.url());
+    if (url.pathname === '/stage.html' && url.searchParams.get('project') === id) launches.push(url.href);
+  });
   await card.getByRole('button', { name: '打开', exact: true }).click();
   await hub.waitFor({ state: 'detached' });
   const game = await page.getByTestId('main-stage-iframe').elementHandle();
@@ -646,6 +653,7 @@ test('a project is deleted only after asking, and comes back from the recycle bi
   );
   await frame.locator('body').press('Enter');
   await frame.waitForFunction(() => window.__wingController.runtime.latestState?.scene === 'battle');
+  assert.equal(launches.length, 1, JSON.stringify(launches));
 });
 
 test("a game's health shows its readiness, steps, playtest, review and stores in one tab", { skip }, async t => {
