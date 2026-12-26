@@ -33,13 +33,15 @@ const TINT = `fn tint(value: vec4<f32>, light: vec4<f32>, dark: vec3<f32>, opaci
  * mixes the stored codes as a 2D canvas does, the colour encoded and then multiplied by its alpha. Light added with
  * no alpha, as an additive draw may give, is encoded as it is.
  */
+// Keep the upper endpoint exact before multiplying by alpha, as in sharedWebGL2Shaders.
 const finished = (srgb: boolean): string =>
   srgb
     ? `fn finished(c: vec4<f32>) -> vec4<f32> {
     let a = clamp(c.a, 0.0, 1.0);
     var u = c.rgb; if (a > 0.0) { u = c.rgb / a; }
     u = clamp(u, vec3<f32>(0.0), vec3<f32>(1.0));
-    let e = select(12.92 * u, 1.055 * pow(u, vec3<f32>(1.0 / 2.4)) - vec3<f32>(0.055), u > vec3<f32>(0.0031308));
+    var e = select(12.92 * u, 1.055 * pow(u, vec3<f32>(1.0 / 2.4)) - vec3<f32>(0.055), u > vec3<f32>(0.0031308));
+    e = max(e, u);
     if (a > 0.0) { return vec4<f32>(a * e, a); }
     return vec4<f32>(e, a);
 }
@@ -47,7 +49,7 @@ const finished = (srgb: boolean): string =>
     : `fn finished(c: vec4<f32>) -> vec4<f32> { return c; }
 `;
 // A draw without a region has no region table to read.
-const SOLID =
+const FLAT_VERTEX =
   BLOCK +
   TINT +
   `struct VertexOutput {
@@ -61,7 +63,10 @@ const SOLID =
         1.0 - 2.0 * (position.y - draw.viewport.w) / draw.viewport.y, 0.0, 1.0);
     result.uv = uv; result.light = light; result.dark = dark; result.opacity = slotOpacity.y; return result;
 }
-@fragment fn fragmentMain(input: VertexOutput) -> @location(0) vec4<f32> {
+`;
+const SOLID =
+  FLAT_VERTEX +
+  `@fragment fn fragmentMain(input: VertexOutput) -> @location(0) vec4<f32> {
     return finished(tint(vec4<f32>(1.0), input.light, input.dark, input.opacity));
 }
 `;
@@ -321,15 +326,20 @@ export const SHARED_PIPELINE_KINDS = ['solid', 'sampled', 'paged'] as const;
 export function createSharedWebGPUPipeline<Made = Promise<GPURenderPipeline>>(
   shader: (d: GPUShaderModuleDescriptor) => GPUShaderModule,
   pipeline: (d: GPURenderPipelineDescriptor) => Made,
-  kind: (typeof SHARED_PIPELINE_KINDS)[number],
+  kind: (typeof SHARED_PIPELINE_KINDS)[number] | 'target',
   blend: SharedMaterial2D['blend'],
   srgb = false,
-  repeat = false
+  repeat = false,
+  targetFragment?: string
 ): Made {
   const module = shader({
     code:
       finished(srgb) +
-      (kind === 'solid' ? SOLID : header(kind === 'paged') + pages(kind === 'paged') + sampledStage(repeat))
+      (kind === 'target'
+        ? FLAT_VERTEX + targetFragment!
+        : kind === 'solid'
+          ? SOLID
+          : header(kind === 'paged') + pages(kind === 'paged') + sampledStage(repeat))
   });
   return pipeline({
     layout: 'auto',

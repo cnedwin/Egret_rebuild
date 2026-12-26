@@ -427,6 +427,15 @@
 | `DISPLAY_EFFECT_MASK_INVALID` | 交给渲染效果的 `mask` 无效。 |
 | `DISPLAY_EFFECT_MASK_UNSUPPORTED` | 渲染效果不支持 `mask`。 |
 
+### DISPLAY_OBSERVER
+
+| 错误码 | 含义 |
+| --- | --- |
+| `DISPLAY_OBSERVER_CLEANUP_FAILED` | 从取消信号中移除显示树观察者失败。 |
+| `DISPLAY_OBSERVER_FAILED` | 显示树观察者失败了。原因在 cause 中。 |
+| `DISPLAY_OBSERVER_INVALID` | 交给显示树观察者的内容无效。 |
+| `DISPLAY_OBSERVER_LIMIT` | 显示树观察者反复改树。请先解除循环触发再重试。 |
+
 ### DISPLAY_SUBTREE
 
 | 错误码 | 含义 |
@@ -562,7 +571,10 @@
 | `HIT_TEST_AREA_INVALID` | 交给命中测试的 `area` 无效。 |
 | `HIT_TEST_ARITHMETIC_RANGE` | `arithmetic` 超出了命中测试的范围。 |
 | `HIT_TEST_INPUT_INVALID` | 交给命中测试的 `input` 无效。 |
+| `HIT_TEST_MASK_INVALID` | 交给命中测试的 `mask` 无效。 |
+| `HIT_TEST_PIXEL_UNAVAILABLE` | 像素命中需要可读像素或匹配的掩码。 |
 | `HIT_TEST_RECEIVER_INVALID` | 交给命中测试的 `receiver` 无效。 |
+| `HIT_TEST_THRESHOLD_INVALID` | 交给命中测试的 `threshold` 无效。 |
 | `HIT_TEST_TREE_LIMIT` | 超出了命中测试的 `tree` 上限。 |
 | `HIT_TEST_VALUE_INVALID` | 交给命中测试的 `value` 无效。 |
 
@@ -854,6 +866,21 @@
 | --- | --- |
 | `RANDOM_RANGE_INVALID` | 交给随机数生成器的 `range` 无效。 |
 | `RANDOM_SEED_INVALID` | 交给随机数生成器的 `seed` 无效。 |
+
+### RENDER_TARGET
+
+| 错误码 | 含义 |
+| --- | --- |
+| `RENDER_TARGET_BOUNDS` | 渲染纹理需要有限的边界值、正缩放比和非空范围。 |
+| `RENDER_TARGET_CANCELLED` | 渲染纹理被取消了。 |
+| `RENDER_TARGET_DEPENDENCY` | 渲染纹理不能依赖屏幕或时钟。 |
+| `RENDER_TARGET_DISPOSED` | 渲染纹理已销毁，不再接受任何操作。 |
+| `RENDER_TARGET_FEEDBACK` | 渲染纹理更新时不能采样自身。 |
+| `RENDER_TARGET_LIMIT` | 超出了渲染纹理的一项上限。 |
+| `RENDER_TARGET_PENDING` | 渲染纹理还有未完成的工作。 |
+| `RENDER_TARGET_SHADER_UNSUPPORTED` | 渲染纹理不支持 `shader`。 |
+| `RENDER_TARGET_STALE` | 读取像素前请重新绘制渲染纹理。 |
+| `RENDER_TARGET_UNSUPPORTED` | 渲染纹理不支持这种用法。 |
 
 ### SAVE_STORE
 

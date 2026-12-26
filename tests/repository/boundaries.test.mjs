@@ -114,7 +114,10 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     const runtimeRootValues = ['CancellationController','EgretError','describeErrorCode','setErrorLanguage','getErrorLanguage','Scope','createScope','Event','createEventType',
       'EventDispatcher','DisplayObject','DisplayObjectContainer','Stage','createStage','reportDiagnostic','AssetManager',
       'createAssetManager','AssetLease','createAssetType','createAssetRef','Sprite','Graphics',
-      'Texture','createTexture','isTexture','Bitmap','createSequenceClip','SequencePlayer'];
+      'Texture','createTexture','isTexture','Bitmap','createSequenceClip','SequencePlayer',
+      // Inert runtime values for the explicit display entry and the Engine commit boundary.
+      'observeDisplay','getDisplayLifecycleStats','runDisplayBatch','attachBitmapCache','setSortableChildren','setZIndex',
+      'getZIndex','getDrawOrder','getDrawOrderStatus','getPixelHitStats','enablePixelHit','createPixelHitMask'];
     write('packages/runtime/dist/index.js', readFileSync(path.join(root,'packages/runtime/dist/index.js'),'utf8')
       + runtimeRootValues.map(name => `export function ${name}() {}\n`).join(''));
     const textTypes = ['TextShadow','TextRasterRequestInput','TextSourceLine','TextRasterRequest','TextBounds2D','TextLineMetricsInput',
@@ -588,6 +591,10 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     append('packages/runtime/dist/Texture.js','export function createTextureView() {}\nexport function createWritableTexture() {}\n');
     append('packages/runtime/dist/sharedFrameCapture.js','export function collectSharedFrameContent() {}\n');
     append('packages/runtime/dist/displayShader.js','export function readShaderPicture2D() {}\nexport function recordShaderChange() {}\nexport function registerShaderPort2D() {}\n');
+    // The genuine UI commit imports private optional ports. The fixture never connects them.
+    write('packages/runtime/dist/displayObserverPort.js', 'export let displayObservers; export function beginDisplayBatch() {} export function endDisplayBatch() {}\n');
+    write('packages/runtime/dist/displayPickingState.js', 'export function releaseDisplayPicking() {} export function visualIndices() {} export function hitPixel() {}\n');
+    write('packages/runtime/dist/renderViewState.js', 'export function readRenderView() {} export function publishRenderView() {}\n');
     append('packages/runtime/dist/displayBounds.js','export function watchDisplayBounds() {}\n');
     write('packages/runtime/dist/sharedFrameCapture.d.ts',readFileSync(path.join(repository,'packages/runtime/dist/sharedFrameCapture.d.ts')));
     write('packages/runtime/dist/Mesh2D.d.ts',readFileSync(path.join(repository,'packages/runtime/dist/Mesh2D.d.ts')));
@@ -696,7 +703,7 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     write("packages/engine/web/ktx2/BrowserKtx2.ts", "export type Ktx2TextureOptions2D = unknown;\n");
     write("packages/engine/dist/web/ktx2/BrowserKtx2.js", "export {};\n");
     write("packages/engine/dist/web/ktx2/BrowserKtx2.d.ts", "export type Ktx2TextureOptions2D = unknown;\n");
-    append('node_modules/@egret/runtime/index.js',"export {EgretError} from '../../../packages/runtime/dist/index.js';\n");
+    append('node_modules/@egret/runtime/index.js',"export {EgretError,runDisplayBatch} from '../../../packages/runtime/dist/index.js';\n");
     const m15HostForward="export type {SharedDeviceSessionState,SharedDeviceSessionStatus,SharedHostResourceStatus} from './shared/sharedDeviceSession.js';\nexport type {SharedFrameUploadOptions,SharedFrameUploadReady,SharedFrameSubmission,SharedFrameUpload} from './shared/sharedFrameUpload.js';\n";
     for(const name of ['webgpu','webgl2']) for(const [directory,suffix] of [['web','.ts'],['dist/web','.d.ts']])
       append('packages/engine/'+directory+'/'+name+suffix,m15HostForward);
@@ -1484,7 +1491,7 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     // Frame loop: inert copies of its modules and their build output, for the same reason.
     const loopGraphFiles=['web/loop.ts','web/platform/BrowserFrameLoop.ts','dist/web/loop.js','dist/web/loop.d.ts','dist/web/platform/BrowserFrameLoop.js','dist/web/platform/BrowserFrameLoop.d.ts'];
     // Browser game: inert copies of its modules and their build output, for the same reason.
-    const gameGraphFiles=['game','game/BrowserGame','game/browserGameLabels','game/BrowserGameTextures','shared/staticGraphicsTexture','game/browserGameScreen','game/browserGameDensity','game/browserGameOrientation','shared/canvasTurn','game/browserGameFrameUsage','game/BrowserStatsPanel','shared/browserStaticLayers','game/GameImageAdmission','game/browserGameParagraph','game/browserGameGlyphFont','game/browserGameFamilies','text/browserTextWork','screen/screenControlGeometry','screen/screenClipGeometry','world3d/overlay3D','world3d/overlayScreenReport'].flatMap(name=>['web/'+name+'.ts','dist/web/'+name+'.js','dist/web/'+name+'.d.ts']);
+    const gameGraphFiles=['game','game/BrowserGame','game/browserGameLabels','game/BrowserGameTextures','shared/staticGraphicsTexture','game/browserGameScreen','game/browserGameDensity','game/browserGameOrientation','shared/canvasTurn','shared/webgpuLimits','game/browserGameFrameUsage','game/BrowserStatsPanel','shared/browserStaticLayers','game/GameImageAdmission','game/browserGameParagraph','game/browserGameGlyphFont','game/browserGameFamilies','text/browserTextWork','screen/screenControlGeometry','screen/screenClipGeometry','world3d/overlay3D','world3d/overlayScreenReport'].flatMap(name=>['web/'+name+'.ts','dist/web/'+name+'.js','dist/web/'+name+'.d.ts']);
     // World3D app: names what it imports from the main entry, so it is copied as it is.
     const world3dAppFiles=['app3D','markers3D'].flatMap(name=>['web/world3d/'+name+'.ts','dist/web/world3d/'+name+'.js','dist/web/world3d/'+name+'.d.ts']);
     const playFiles=['play/BrowserPlay','play/playText','play/playAudio','play/playOverlap','play/playDialogs','play/playConfirm','play/playWidgets','play/playTouch','gestures','play/playView','play/playViewParagraph','play/playViewScroll','play/playActivation','play/viewParts','view'].flatMap(name=>['web/'+name+'.ts','dist/web/'+name+'.js','dist/web/'+name+'.d.ts']);
@@ -1611,7 +1618,7 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
       write(file,ports.join('\n')+'\n'+functions.join('\n')+'\n');
     }
     const nativeEditingPackage=JSON.parse(readFileSync(path.join(root,'packages/engine/package.json'),'utf8'));
-    write('packages/engine/package.json',{...nativeEditingPackage,imports:{...nativeEditingPackage.imports,'#egret-text-editor':{types:'./dist/ui/textEditor.d.ts',import:'./dist/ui/textEditor.js'}}});
+    write('packages/engine/package.json',{...nativeEditingPackage,imports:{...nativeEditingPackage.imports,'#egret-text-editor':{types:'./dist/ui/textEditor.d.ts',import:'./dist/ui/textEditor.js'},'#egret-display':{types:'./dist/display.d.ts',import:'./dist/display.js'}}});
     for(const name of ['runtime','engine']){
       const file='node_modules/@egret/'+name+'/package.json',value=JSON.parse(readFileSync(path.join(root,file),'utf8'));
       value.exports['./ui/editing']='./ui-editing.js';if(name==='engine')value.exports['./web/editing']='./web-editing.js';write(file,value);
@@ -2237,6 +2244,8 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
           '../../rendering/sharedEffects2D.js']])),
       ['web/webgl2/webgl2Types.ts', ['../shared/pagePreparation2D.js']],
       ['dist/web/webgl2/webgl2Types.d.ts', ['../shared/pagePreparation2D.js']],
+      ['web/webgpu/WebGPUHost.ts', ['../shared/webgpuLimits.js']],
+      ['dist/web/webgpu/WebGPUHost.js', ['../shared/webgpuLimits.js']],
       ['dist/web/webgpu/WebGPUHost.d.ts', ['../shared/pagePreparation2D.js']],
     ]) {
       const name = 'packages/engine/' + file;

@@ -214,8 +214,10 @@ for (const transport of ['HTTP', 'stdio']) {
       const backups = path.join(fork, '.wing/backups');
       const [first] = fs.readdirSync(backups).sort();
       const initial = unzipSync(fs.readFileSync(path.join(backups, first)));
-      if (transport === 'stdio') assert.deepEqual(Buffer.from(initial['game.mjs']), original['game.mjs']);
-      else assert.ok(initial['src/main.ts']);
+      // A legacy JS edit must not silently become a bridge write when the server has TS tooling.
+      assert.deepEqual(Buffer.from(initial['game.mjs']), original['game.mjs']);
+      assert.equal(initial['src/main.ts'], undefined);
+      assert.equal(fs.existsSync(path.join(fork, 'src/main.ts')), false);
       assert.deepEqual(fs.readFileSync(path.join(fork, 'assets', 'sprite.png')), original.assets['sprite.png']);
       assert.equal(
         (await call('wing_get_project', { projectId: written.projectId })).gameMjs,
@@ -292,5 +294,185 @@ for (const transport of ['HTTP', 'stdio']) {
       else process.env.EGRET_WING_HOME = previousHome;
       fs.rmSync(root, { recursive: true, force: true });
     }
+  });
+}
+
+for (const transport of ['HTTP', 'stdio']) {
+  test(`MCP ${transport} edits the TypeScript used by the stage, history and all three exports`, async t => {
+    const { root, workspace } = workspaceFixture(t);
+    const projectId = 'five-lanterns';
+    const dir = path.join(root, 'games', projectId);
+    const source = "import { points } from './score.ts';\nconsole.log(points);";
+    const bridge = "import './src/main.ts';\n";
+    seedProject(dir, projectId);
+    fs.mkdirSync(path.join(dir, 'src'));
+    fs.writeFileSync(path.join(dir, 'src/main.ts'), source);
+    fs.writeFileSync(path.join(dir, 'src/score.ts'), 'export const points = 3;');
+    fs.writeFileSync(path.join(dir, 'src/score.test.ts'), 'export const example = 0;');
+    fs.writeFileSync(path.join(dir, 'game.mjs'), bridge);
+    fs.writeFileSync(
+      path.join(dir, 'tuning.json'),
+      JSON.stringify({
+        parameters: [
+          { key: 'speed', value: 2, min: 1, max: 4, step: 0.5 },
+          { key: 'ratio', value: 13 / 7, min: 1, max: 3, step: 0.01 }
+        ]
+      })
+    );
+    const original = tree(dir);
+    const app =
+      transport === 'HTTP' &&
+      (await createWingServer({ gamesRoot: path.join(root, 'games'), protectTemplates: true, port: 0 }));
+    if (app) t.after(() => app.close());
+    const send = app
+      ? async rpc =>
+          (
+            await fetch(app.url + '/mcp', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(rpc)
+            })
+          ).json()
+      : stdioClient(root);
+    const invoke = async (name, args = {}) => {
+      const reply = await send({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name, arguments: { projectId, ...args } }
+      });
+      if (reply.error) return { error: reply.error.data?.code ?? reply.error.message };
+      return JSON.parse(reply.result.content[0].text);
+    };
+    const read = await invoke('wing_get_project');
+    assert.equal(read.entry, 'src/main.ts');
+    assert.deepEqual(read.editableFiles, ['src/main.ts', 'src/score.ts']);
+    assert.deepEqual(read.sourceFiles, { 'src/main.ts': source });
+    assert.equal(read.gameMjs, undefined);
+    const score = await invoke('wing_get_project', { paths: ['src/score.ts', 'src/score.ts'] });
+    assert.deepEqual(score.sourceFiles, { 'src/score.ts': 'export const points = 3;' });
+    assert.equal(score.baseVersion, read.baseVersion);
+    const write = (args = {}) => invoke('wing_write_game', { baseVersion: read.baseVersion, ...args });
+    assert.equal((await write({ gameMjs: bridge + 'console.log(4);' })).error, 'MODULE_ENTRY_REQUIRED');
+    assert.equal((await write({ sourceFiles: { 'src/main.ts': 'const x: = ;' } })).error, 'MODULE_SYNTAX');
+    assert.equal((await write({ sourceFiles: { 'src/main.ts': "import './missing.ts';" } })).error, 'MODULE_IMPORT');
+    for (const file of [
+      'src/score.test.ts',
+      'src/Score.ts',
+      'src\\score.ts',
+      'C:\\src\\score.ts',
+      'src/nul.ts',
+      'game.mjs',
+      'src/../game.mjs',
+      '/src/main.ts',
+      'src/unknown.ts'
+    ]) {
+      assert.equal((await invoke('wing_get_project', { paths: [file] })).error, 'MODULE_PATH_INVALID');
+      assert.equal((await write({ sourceFiles: { [file]: 'console.log(0);' } })).error, 'MODULE_PATH_INVALID');
+    }
+    assert.deepEqual(fs.readdirSync(workspace.getUserWorkspaceRoot()), []);
+    const marker = 'EGRET_MCP_SOURCE_CHANGED';
+    const edits = {
+      'src/main.ts': source + "\nconsole.log('" + marker + "');",
+      'src/score.ts': 'export const points = 17;'
+    };
+    assert.equal((await invoke('wing_write_game', { sourceFiles: edits })).error, 'PROJECT_CONFLICT');
+    assert.deepEqual(fs.readdirSync(workspace.getUserWorkspaceRoot()), []);
+    for (const broken of [null, "// import './src/main.ts';\nexport const original = true;"]) {
+      const pathToBridge = path.join(dir, 'game.mjs');
+      if (broken === null) fs.unlinkSync(pathToBridge);
+      else fs.writeFileSync(pathToBridge, broken);
+      const damaged = tree(dir);
+      const { baseVersion, sourceFiles } = await invoke('wing_get_project');
+      assert.equal(sourceFiles['src/main.ts'], source);
+      assert.equal((await write({ sourceFiles: edits, baseVersion })).error, 'MODULE_BRIDGE_INVALID');
+      assert.deepEqual(tree(dir), damaged);
+      assert.deepEqual(fs.readdirSync(workspace.getUserWorkspaceRoot()), []);
+      fs.writeFileSync(pathToBridge, bridge);
+    }
+    const widened = await write({
+      sourceFiles: edits,
+      tuning: { parameters: [{ key: 'speed', value: 999, min: 1, max: 999 }] }
+    });
+    assert.equal(widened.error, 'TUNING_INVALID');
+    const same = await write({ sourceFiles: read.sourceFiles });
+    assert.equal(same.unchanged, true);
+    const originalRatio = await invoke('wing_patch_tuning', {
+      baseVersion: read.baseVersion,
+      values: { ratio: 13 / 7 }
+    });
+    assert.equal(originalRatio.unchanged, true);
+    for (const values of [{ spped: 3 }, { speed: 4.5 }, { speed: 1.1 }]) {
+      const refused = await invoke('wing_patch_tuning', { baseVersion: read.baseVersion, values });
+      assert.equal(refused.error, 'TUNING_INVALID');
+    }
+    assert.deepEqual(fs.readdirSync(workspace.getUserWorkspaceRoot()), []);
+    const written = await write({ sourceFiles: edits });
+    assert.equal(written.ok, true, JSON.stringify(written));
+    assert.equal(written.autoForked, true);
+    assert.equal(written.revision, 2);
+    assert.equal(written.entry, 'src/main.ts');
+    assert.equal(written.agentChange.direction, 'undo');
+    assert.deepEqual(tree(dir), original);
+    const fork = path.join(workspace.getUserWorkspaceRoot(), written.projectId);
+    const file = name => path.join(fork, name);
+    const contents = name => fs.readFileSync(file(name), 'utf8');
+    assert.equal(contents('game.mjs'), bridge);
+    const current = await invoke('wing_get_project', { projectId: written.projectId, paths: Object.keys(edits) });
+    assert.deepEqual(current.sourceFiles, edits);
+    assert.notEqual(current.baseVersion, read.baseVersion);
+    const snap = JSON.parse(contents('.wing/revisions.json')).revisions.at(-1);
+    assert.equal(snap.sourceFiles['src/main.ts'], edits['src/main.ts']);
+    assert.equal(snap.sourceFiles['src/score.ts'], edits['src/score.ts']);
+    assert.ok(snap.code.includes(marker));
+    const options = {
+      projectDir: fork,
+      vendorDir: path.join(ROOT_DIR, 'vendor'),
+      sdkPath: path.join(ROOT_DIR, 'public/runtime/wing-sdk.mjs')
+    };
+    const { exportPlayableHtml, exportWechatMiniGameZip, exportProjectSourceZip } = await import(
+      '../server/exporter.mjs'
+    );
+    assert.ok((await exportPlayableHtml(options)).includes(marker));
+    assert.ok(
+      Object.entries(unzipSync(exportWechatMiniGameZip(options))).some(
+        ([name, bytes]) => name.endsWith('.js') && Buffer.from(bytes).includes(marker)
+      )
+    );
+    const zip = unzipSync(await exportProjectSourceZip(options));
+    assert.ok(Buffer.from(zip['game.mjs']).includes(marker));
+    assert.equal(Buffer.from(zip['src/main.ts']).toString(), edits['src/main.ts']);
+    const { applyAgentChange } = await import('../server/project/agent-undo.mjs');
+    const redo = applyAgentChange(fork, written.agentChange);
+    assert.equal(contents('src/main.ts'), source);
+    assert.equal(contents('src/score.ts'), score.sourceFiles['src/score.ts']);
+    applyAgentChange(fork, redo);
+    assert.equal(contents('src/main.ts'), edits['src/main.ts']);
+    const second = await invoke('wing_get_project', { projectId: written.projectId });
+    fs.writeFileSync(file('src/score.ts'), 'export const points = 22;');
+    const retry = {
+      projectId: written.projectId,
+      baseVersion: second.baseVersion,
+      sourceFiles: { 'src/main.ts': source }
+    };
+    assert.equal((await write(retry)).error, 'PROJECT_CONFLICT');
+    assert.equal(contents('src/main.ts'), edits['src/main.ts']);
+    const latest = await invoke('wing_get_project', { projectId: written.projectId });
+    const changed = await write({ ...retry, baseVersion: latest.baseVersion });
+    assert.equal(changed.ok, true);
+    assert.equal(changed.autoForked, false);
+    assert.equal(changed.revision, 3);
+    assert.equal(contents('src/main.ts'), source);
+    assert.equal(contents('src/score.ts'), 'export const points = 22;');
+    assert.equal((await write({ ...retry, baseVersion: latest.baseVersion })).error, 'PROJECT_CONFLICT');
+    const last = await invoke('wing_get_project', { projectId: written.projectId });
+    const patch = { projectId: written.projectId, values: { speed: 2.5 } };
+    assert.equal((await invoke('wing_patch_tuning', patch)).error, 'PROJECT_CONFLICT');
+    const tuned = await invoke('wing_patch_tuning', { ...patch, baseVersion: last.baseVersion });
+    assert.equal(tuned.tuning.parameters[0].value, 2.5);
+    assert.equal(tuned.agentChange.direction, 'undo');
+    applyAgentChange(fork, tuned.agentChange);
+    assert.equal(JSON.parse(contents('tuning.json')).parameters[0].value, 2);
+    assert.deepEqual(tree(dir), original);
   });
 }

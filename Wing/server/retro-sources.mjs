@@ -339,7 +339,7 @@ export function createDraft(drafts, project, body) {
 }
 
 // Build the candidate from its own source bytes. A backup or compile failure must precede the first live rename.
-function candidateCode(dir, sources, files) {
+export function candidateCode(dir, sources, files) {
   if (!sources) return files['game.mjs'] ?? bundleModularTsProject(dir);
   if (!Object.keys(files).some(name => name.startsWith('src/'))) return bundleModularTsProject(dir);
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-source-'));

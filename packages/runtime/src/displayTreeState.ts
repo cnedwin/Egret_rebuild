@@ -5,6 +5,7 @@ import { recordVisualChange, releaseVisualReferences, VISUAL_STRUCTURE } from ".
 import { engineOf } from "./engineAffinity.js";
 import { assertLive, childLists, nodes, parentOf, parents, roots, terminated } from "./displayNodeState.js";
 import { ended } from "./scopeHoldings.js";
+import { releaseDisplayPicking } from "./displayPickingState.js";
 export {
   assertLive,
   childAtOf,
@@ -138,6 +139,7 @@ export function terminateNode(node: DisplayObject): void {
   recordVisualChange(node, VISUAL_STRUCTURE);
   // A disposed node gives back the shape mask it took, and a disposed mask stops masking.
   releaseVisualReferences(node);
+  releaseDisplayPicking(node);
   detachNode(node);
 }
 

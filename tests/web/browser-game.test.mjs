@@ -1319,7 +1319,155 @@ test('BG08 with backend auto, a device the browser refuses gives WebGL2 before t
   }
 });
 
+// An adapter can give out a device whose reported limits cannot run a shared frame.
+// The probe must release it before the page gives its one canvas to either backend.
+for (const [key, problem] of [
+  ['maxTextureDimension2D', 'missing'],
+  ['maxBufferSize', 'missing'],
+  ['maxVertexBuffers', 'missing'],
+  ['maxVertexAttributes', 'missing'],
+  ['maxVertexBufferArrayStride', 'missing'],
+  ['maxColorAttachments', 'missing'],
+  ['maxColorAttachmentBytesPerSample', 'missing'],
+  ['maxBindGroups', 'missing'],
+  ['maxBindingsPerBindGroup', 'missing'],
+  ['maxSampledTexturesPerShaderStage', 'missing'],
+  ['maxSamplersPerShaderStage', 'missing'],
+  ['maxUniformBuffersPerShaderStage', 'missing'],
+  ['maxUniformBufferBindingSize', 'missing'],
+  ['maxBindGroupsPlusVertexBuffers', 'missing'],
+  ['maxInterStageShaderVariables', 'missing'],
+  ['maxBufferSize', 'zero'],
+  ['maxColorAttachments', 'fractional'],
+  ['maxTextureDimension2D', 'unsafe'],
+  ['maxUniformBufferBindingSize', 'too small'],
+  ['maxColorAttachmentBytesPerSample', 'throwing getter']
+]) {
+  test('BG08b auto falls back before binding the canvas for ' + key + ' (' + problem + ')', async t => {
+    const limits = await withPorts(async f => ({ ...f.limits }));
+    if (problem === 'missing') delete limits[key];
+    else if (problem === 'too small') limits[key]--;
+    else if (problem === 'zero') limits[key] = 0;
+    else if (problem === 'fractional') limits[key] += 0.5;
+    else if (problem === 'unsafe') limits[key] = Number.MAX_SAFE_INTEGER + 1;
+    else
+      Object.defineProperty(limits, key, {
+        get() {
+          throw new Error('unreadable device property');
+        }
+      });
+
+    const ports = glCanvas(),
+      warnings = [],
+      errors = [],
+      released = [];
+    let adapters = 0;
+    class GPUDevice {
+      get limits() {
+        return limits;
+      }
+      get lost() {
+        return new Promise(() => {});
+      }
+      destroy() {
+        released.push([this === device, asked(ports.events, 'webgpu'), asked(ports.events, 'webgl2')]);
+      }
+    }
+    const device = new GPUDevice();
+    stand(t, {
+      ...gamePage(),
+      GPUDevice,
+      navigator: {
+        userAgent: '',
+        gpu: {
+          getPreferredCanvasFormat: () => 'bgra8unorm',
+          async requestAdapter() {
+            adapters++;
+            return { requestDevice: async () => device };
+          }
+        }
+      }
+    });
+    const game = await createBrowserGame({
+      ...quietGame,
+      canvas: ports.canvas,
+      onWarning: warning => warnings.push(warning),
+      onError: error => errors.push(error)
+    });
+    try {
+      assert.equal(game.backend, 'webgl2');
+      assert.equal(adapters, 1);
+      assert.deepEqual([asked(ports.events, 'webgpu'), asked(ports.events, 'webgl2')], [0, 1]);
+      assert.deepEqual(
+        warnings.map(w => w.code),
+        ['BACKEND_FALLBACK']
+      );
+      assert.ok(
+        [warnings[0].message, warnings[0].cause?.message].some(message => message?.includes(key)),
+        key
+      );
+      game.stage.addChild(game.scope.use(new egret.Sprite())).graphics.beginFill(1).drawRect(0, 0, 8, 8).endFill();
+      assert.ok(game.drawFrame(game.frame));
+    } finally {
+      await game.dispose();
+    }
+    assert.deepEqual(errors, []);
+    assert.deepEqual(released, [[true, 0, 0]]);
+  });
+}
+
+test('BG08c play reaches setup once with an incomplete device and retains the original canvas', async t => {
+  const { play } = await import('@egret/engine/play');
+  const limits = await withPorts(async f => ({ ...f.limits }));
+  delete limits.maxBindGroupsPlusVertexBuffers;
+  const ports = glPorts({ workingEncoding: 0x2601 });
+  const page = laidOutPage({ ports, width: 390, height: 844, empty: true });
+  let released = 0,
+    setups = 0;
+  const warnings = [];
+  stand(t, {
+    ...page.globals,
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame: () => {},
+    navigator: {
+      userAgent: '',
+      gpu: {
+        requestAdapter: async () => ({
+          requestDevice: async () => ({
+            limits,
+            destroy() {
+              released++;
+            }
+          })
+        })
+      }
+    }
+  });
+  const game = await play({
+    width: 720,
+    height: 1280,
+    audio: false,
+    parent: page.holder,
+    onWarning: warning => warnings.push(warning),
+    setup() {
+      setups++;
+    }
+  });
+  try {
+    assert.equal(game.browser.backend, 'webgl2');
+    assert.equal(setups, 1);
+    assert.equal(released, 1);
+    assert.deepEqual([asked(ports.events, 'webgpu'), asked(ports.events, 'webgl2')], [0, 1]);
+    assert.equal(warnings.length, 1);
+    assert.equal(warnings[0].code, 'BACKEND_FALLBACK');
+    assert.match(warnings[0].cause.message, /maxBindGroupsPlusVertexBuffers/);
+  } finally {
+    await game.dispose();
+  }
+});
+
 test('BG09 with backend auto, a WebGPU Host that fails before it takes the canvas leaves it to WebGL2', async t => {
+  const limits = await withPorts(async f => ({ ...f.limits }));
   let destroyed = 0;
   stand(t, {
     ...gamePage(),
@@ -1332,6 +1480,7 @@ test('BG09 with backend auto, a WebGPU Host that fails before it takes the canva
           Promise.resolve({
             requestDevice: () =>
               Promise.resolve({
+                limits,
                 destroy() {
                   destroyed++;
                 }
@@ -1428,6 +1577,7 @@ test('BG11 with backend auto, a WebGPU that works draws the game, and the device
           Promise.resolve(
             first
               ? {
+                  limits: f.limits,
                   destroy() {
                     looked++;
                   }
@@ -1505,6 +1655,7 @@ test('BG11b the device that shows WebGPU works asks for the compression features
           return Promise.resolve(
             first
               ? {
+                  limits: f.limits,
                   destroy() {
                     looked++;
                   }
@@ -2256,7 +2407,7 @@ test('BG25 a frame whose shapes lie in too many clips is not drawn, and the game
     globalThis.navigator.gpu.requestAdapter = () =>
       Promise.resolve({
         requestDevice() {
-          const device = looked ? f.device : { destroy() {} };
+          const device = looked ? f.device : { limits: f.limits, destroy() {} };
           looked = true;
           return Promise.resolve(device);
         }
@@ -2420,7 +2571,7 @@ test('BG30 a game draws from four images of 2048 and one more, uploads them once
     globalThis.navigator.gpu.requestAdapter = () =>
       Promise.resolve({
         requestDevice() {
-          const device = looked ? f.device : { destroy() {} };
+          const device = looked ? f.device : { limits: f.limits, destroy() {} };
           looked = true;
           return Promise.resolve(device);
         }

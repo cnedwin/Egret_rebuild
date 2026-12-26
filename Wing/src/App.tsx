@@ -756,7 +756,7 @@ export default function App() {
     writes: !!bundle?.project?.isTemplate || (dockTab === 'shader' && !projectIs3d),
     socket: wsRef,
     iframe: mainIframeRef,
-    enabled: !stageDraft && !inRetro,
+    enabled: !!editorKey && !stageDraft && !inRetro,
     report: notify
   });
   const liveStage = stageDelivery.current.stage;
@@ -842,7 +842,11 @@ export default function App() {
   }, [browsingAssets, previewOrigin]);
   function postToStage(msg: Record<string, any>, alsoCompare = false) {
     if (!previewOrigin) return;
-    mainIframeRef.current?.contentWindow?.postMessage({ target: 'egret-wing-stage', ...msg }, previewOrigin);
+    // The editor owns about:blank while the new cross-origin stage loads. The ready handler
+    // replays cover, hub and asset state after the game installs its listener.
+    const frame = mainIframeRef.current;
+    if (frame?.hasAttribute('src') && frame.contentDocument?.URL !== 'about:blank')
+      frame.contentWindow?.postMessage({ target: 'egret-wing-stage', ...msg }, previewOrigin);
     if (alsoCompare) {
       compareIframeRef.current?.contentWindow?.postMessage({ target: 'egret-wing-stage', ...msg }, previewOrigin);
     }
@@ -1044,8 +1048,10 @@ export default function App() {
       setBuildsOpen(false);
       setQueueOpen(false);
     };
-    if (id === activeId) open();
-    else leaveEditor(open);
+    if (id === activeId) {
+      open();
+      if (!editorKey) void loadProject(id, true);
+    } else leaveEditor(open);
   }
 
   function changeMode(mode: WingMode) {
@@ -1665,6 +1671,8 @@ export default function App() {
   React.useLayoutEffect(() => {
     activeIdRef.current = activeId;
     projectReads.current = new ProjectReads();
+    setBundle((prev: any) => (prev?.project?.id === activeId ? prev : null));
+    loadedStageProjectRef.current = '';
     hubReads.current.clear();
     sliderGesture.current = null;
     setSelectedEntity(null);
@@ -1683,7 +1691,9 @@ export default function App() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ projectId: activeId })
-      }).catch(() => {});
+      })
+        .then(response => response.text())
+        .catch(() => {});
     }
   }, [activeId]);
 
@@ -1960,8 +1970,7 @@ export default function App() {
         if (d.stage === liveStage) stageDelivery.current.inbox.bind(liveStage, d.slotBoot ?? {}, d.slotVersions);
         // The hub can open before a newly navigated stage has installed its listener.
         if (projectHubOpen) postToStage({ type: 'hub-visible', stage: liveStage, visible: true });
-        if (editorCoverRef.current && d.mode === '3d')
-          postToStage({ type: 'editor-cover', stage: liveStage, visible: true });
+        if (editorCoverRef.current) postToStage({ type: 'editor-cover', stage: liveStage, visible: true });
         if (browsingAssets) postToStage({ type: 'asset-workspace', active: true });
         setStageError('');
         // A scene can be selected before its asynchronous setup installs the audit player.
@@ -4273,7 +4282,7 @@ export default function App() {
                 title="Egret 7 主舞台"
                 sandbox="allow-scripts allow-same-origin"
                 src={
-                  !previewOrigin || (!activeId && !stageDraft)
+                  !previewOrigin || (!editorKey && !stageDraft)
                     ? undefined
                     : stageDraft
                       ? `${previewOrigin}/stage.html?project=${encodeURIComponent(stageDraft.studioId)}&draft=1&t=${stageDraft.token}`

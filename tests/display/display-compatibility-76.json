@@ -1,0 +1,18 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": [
+      "ES2022"
+    ],
+    "types": [],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "skipLibCheck": false,
+    "noEmit": true,
+    "strict": true,
+    "exactOptionalPropertyTypes": true
+  },
+  "files": [
+    "display-compatibility-76.ts"
+  ]
+}

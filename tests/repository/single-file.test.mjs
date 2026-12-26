@@ -13,6 +13,7 @@ import {
   SINGLE_FILE_ENTRIES_3D,
   fileSizes,
   groupOf,
+  singleFileExtras,
   singleFileNames,
   singleFileSource,
   singleFileTypes,
@@ -47,6 +48,28 @@ test('SF01 every entry of the file and every private import is found from the ma
   assert.equal(SINGLE_FILE_ENTRIES[0], '@egret/engine/play');
   assert.ok(modules.get('@egret/runtime').endsWith('index.js'));
   assert.ok([...modules.keys()].some(name => name.startsWith('#')));
+});
+
+// Keep the display code opt-in for standalone games, including those using the Wing studio preset.
+test('SF09 a game may add the display entry separately or alongside studio', async () => {
+  const spec = '@egret/engine/display';
+  const display = await import(spec);
+  assert.deepEqual(singleFileExtras(), []);
+  assert.deepEqual(singleFileExtras('display'), [spec]);
+  assert.ok(!singleFileExtras('studio').includes(spec));
+  assert.deepEqual(singleFileExtras('studio,display'), [...singleFileExtras('studio'), spec]);
+  assert.throws(() => singleFileExtras('display,display'), /--with/);
+  assert.throws(() => singleFileExtras('display,unknown'), /--with/);
+  for (const entries of [SINGLE_FILE_ENTRIES, SINGLE_FILE_ENTRIES_3D]) {
+    const base = [];
+    for (const entry of entries) base.push([entry, await import(entry)]);
+    const defaults = singleFileNames(base);
+    const extended = singleFileNames([...base, [spec, display]]);
+    for (const key of Object.keys(display)) {
+      assert.equal(defaults.has(key), false, key);
+      assert.equal(extended.get(key), spec, key);
+    }
+  }
 });
 
 // Break caught: let the second of two different things of one name win silently, or lose a name two entries share.
@@ -277,6 +300,7 @@ function observedBrowser({
   reloadDeclaredReadyAt,
   canvas = 'visible',
   hangEvaluate = false,
+  hangAfterScreenshot = false,
   reloadHangEvaluate = false,
   localRequestAt,
   localRequestUntil,
@@ -292,6 +316,7 @@ function observedBrowser({
     inputs: [],
     evaluations: [],
     localRequests: [],
+    hungStarted: false,
     hungSettled: false,
     savedStart: undefined
   };
@@ -302,7 +327,6 @@ function observedBrowser({
     initScript,
     context,
     hungTimer,
-    hasHung = false,
     pendingLocal,
     navClicks = 0;
   const blank = picture(10, 10, () => [0, 0, 0, 255]);
@@ -427,8 +451,12 @@ function observedBrowser({
     },
     async evaluate(read, arg) {
       telemetry.evaluations.push({ navigation: calls.navigation, at: telemetry.elapsed });
-      if ((hangEvaluate || (reloadHangEvaluate && calls.navigation > 1)) && !hasHung) {
-        hasHung = true;
+      const hang =
+        hangEvaluate ||
+        (reloadHangEvaluate && calls.navigation > 1) ||
+        (hangAfterScreenshot && telemetry.screenshots.length > 0);
+      if (hang && !telemetry.hungStarted) {
+        telemetry.hungStarted = true;
         // Let a broken implementation finish instead of leaking a serving
         // socket forever. The correct runner returns before this resolves.
         await new Promise(resolve => {
@@ -622,6 +650,28 @@ test('SF startup timeout fails closed without blind input or ineligible canvas p
         assert.equal(browser.telemetry.screenshots.length, 0, 'never screenshot an ineligible canvas');
       assert.equal(browser.calls.closed, 1);
     });
+});
+
+// Stop the next observation immediately after a blank, motionless sample.
+// A partial final interval must not erase the last observed blank picture.
+test('SF a stalled blank canvas reports both missing startup signals at the deadline', async () => {
+  const browser = observedBrowser({
+    declaredReadyAt: 0,
+    drawAt: Infinity,
+    frameStartAt: Infinity,
+    hangAfterScreenshot: true
+  });
+  const report = await verifyGame({ ...browser, startupTimeoutMs: 250 });
+  const startup = report.checks.startupReady;
+  assert.equal(report.pass, false);
+  assert.equal(startup.timedOut, true);
+  assert.equal(startup.pictureObserved, true);
+  assert.equal(startup.framesObserved, 0);
+  assert.equal(startup.reason, 'timeout-frames-and-nonblank-picture');
+  assert.equal(browser.telemetry.hungStarted, true);
+  assert.equal(browser.telemetry.hungSettled, false);
+  assert.equal(browser.telemetry.inputs.length, 0);
+  assert.equal(browser.calls.closed, 1);
 });
 
 // Break caught: a hung renderer/evaluation may not be allowed to consume an

@@ -69,9 +69,9 @@ const mcp = createMcpDispatcher({
   prepareDouyinProject: projectPreparer(prepareDouyin),
   workspace,
   // A standalone MCP installation can operate on existing sources without the optional engine declarations.
-  ensureWritableTarget: projectId =>
+  ensureWritableTarget: (projectId, options) =>
     workspace.writableProject(projectId, undefined, {
-      modular: 'if-available'
+      modular: options?.modular ?? 'if-available'
     }),
   memory,
   orchestrator

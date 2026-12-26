@@ -9,6 +9,7 @@
   },
   "engine": {
     ".": "index",
+    "./display": "web/display",
     "./webgpu": "web/webgpu",
     "./text": "text",
     "./layout": "layout",

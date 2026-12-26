@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { egret, glPorts, until } from '../fixtures/gl-shared-rendering.mjs';
 import { createSharedWebGL2Host } from '@egret/engine/webgl2';
+import { cacheAsBitmap, createRenderTexture2D, getDisplayTextureStats } from '@egret/engine/display';
 
 const PROFILE = 'egret.shared-frame2d/1';
 const TOP = [
@@ -706,6 +707,198 @@ test('GL G26 a frame of 24,000 triangles inside two clips is within the limits o
       await h.close();
     }
   }));
+
+test('GL private targets share the startup format check but qualify each new framebuffer before drawing', async () => {
+  for (const blendSpace of ['linear', 'srgb']) {
+    const f = glPorts({ workingEncoding: blendSpace === 'srgb' ? 9729 : constantsSRGB() });
+    const h = createSharedWebGL2Host({ canvas: f.canvas, blendSpace });
+    const engine = await egret.createEngineForProfile({ host: h }, egret.SHARED_FRAME_PROFILE_2D);
+    const scope = engine.createScope();
+    const node = scope.use(new egret.Sprite());
+    node.graphics.beginFill(0x445566).drawRect(0, 0, 8, 8).endFill();
+    const working = events =>
+      events.filter(row => row[0] === 'getFramebufferAttachmentParameter' && row[2] === f.gl.COLOR_ATTACHMENT0).length;
+    try {
+      assert.equal(working(f.events), 6);
+      const target = createRenderTexture2D(engine, scope);
+      for (const revision of [1, 2]) {
+        const from = f.events.length;
+        await target.draw(node);
+        const events = f.events.slice(from);
+        const calls = events.map(row => row[0]);
+        const storage = calls.indexOf('texStorage2D');
+        const status = calls.indexOf('checkFramebufferStatus');
+        const draw = calls.indexOf('drawArrays');
+        assert.equal(target.revision, revision);
+        assert.equal(working(events), 0);
+        assert.ok(storage >= 0 && storage < status && status < draw);
+        assert.equal(events[storage][3], blendSpace === 'srgb' ? f.gl.RGBA8 : f.gl.SRGB8_ALPHA8);
+        assert.ok(calls.slice(status, draw).includes('getError'));
+        if (revision === 1) {
+          const buffer = calls.indexOf('bufferData');
+          assert.ok(buffer >= 0 && buffer < storage);
+          assert.equal(calls.slice(buffer, storage).includes('getError'), false);
+          assert.equal(calls.slice(storage, status).filter(name => name === 'getError').length, 1);
+        }
+      }
+      target.dispose();
+      engine.stage.addChild(node);
+      const layer = h.createSharedLayer2D();
+      const from = f.events.length;
+      await layer.update(engine.captureSharedFrame({ width: 8, height: 8 }));
+      assert.equal(working(f.events.slice(from)), 6, 'ordinary layers still qualify their own format');
+      layer.dispose();
+      assert.equal(h.getSharedLayerStatus().residentBytes, 0);
+    } finally {
+      await engine.dispose();
+    }
+    assert.equal(f.live().length, 0);
+  }
+});
+
+test('GL private target allocation and attachment failures never draw or publish the rejected revision', async () => {
+  for (const [fault, reason] of [
+    ['bufferData', 'OUT_OF_MEMORY'],
+    ['texStorage2D', 'OUT_OF_MEMORY'],
+    ['recycled buffer', 'OUT_OF_MEMORY'],
+    ['checkFramebufferStatus', 'VALIDATION'],
+    ['incomplete', 'FORMAT_UNSUPPORTED']
+  ]) {
+    const f = glPorts();
+    const status = f.gl.checkFramebufferStatus;
+    let incomplete = false;
+    f.gl.checkFramebufferStatus = () => {
+      const result = status();
+      return incomplete ? 36054 : result; // FRAMEBUFFER_INCOMPLETE_ATTACHMENT
+    };
+    const h = createSharedWebGL2Host({ canvas: f.canvas });
+    const engine = await egret.createEngineForProfile({ host: h }, egret.SHARED_FRAME_PROFILE_2D);
+    const scope = engine.createScope();
+    const node = scope.use(new egret.Sprite());
+    node.graphics.beginFill(0x445566).drawRect(0, 0, 8, 8).endFill();
+    const target = createRenderTexture2D(engine, scope);
+    try {
+      if (fault !== 'bufferData') await target.draw(node);
+      const recycled = fault === 'recycled buffer';
+      if (recycled) {
+        await target.draw(node);
+        // Two ready images supply a writable back buffer. More geometry forces a new buffer.
+        for (let i = 0; i < 16; i++) node.graphics.beginFill(i).drawRect(0, 0, 4, 4).endFill();
+      }
+      const revision = target.revision;
+      const from = f.events.length;
+      incomplete = fault === 'incomplete';
+      f.onCall = name => {
+        if (name !== (recycled ? 'bufferData' : fault)) return;
+        f.onCall = undefined;
+        f.errors.push(reason === 'OUT_OF_MEMORY' ? f.gl.OUT_OF_MEMORY : f.gl.INVALID_OPERATION);
+      };
+      await assert.rejects(target.draw(node), code(reason));
+      const calls = f.events.slice(from).map(row => row[0]);
+      assert.equal(calls.includes('checkFramebufferStatus'), reason !== 'OUT_OF_MEMORY');
+      assert.equal(calls.includes('drawArrays'), false, fault);
+      assert.equal(target.revision, revision);
+      assert.equal(getDisplayTextureStats(engine).pendingWrites, 0);
+      if (reason === 'OUT_OF_MEMORY') {
+        assert.equal(calls.includes('texStorage2D'), !recycled);
+        assert.equal(target.state, revision ? 'ready' : 'empty');
+        await assert.rejects(h.whenIdle(), code(reason));
+        assert.equal(h.getStatus().state, 'active');
+        await target.draw(node);
+        assert.equal(target.revision, revision + 1);
+      }
+      target.dispose();
+    } finally {
+      f.onCall = undefined;
+      await engine.dispose();
+    }
+    assert.equal(h.getSharedLayerStatus().residentBytes, 0);
+    assert.equal(h.getStatus().cleanupOutcome, 'safe');
+    assert.equal(f.live().length, 0);
+  }
+});
+
+test('GL cached draws keep the current clear, viewport, readback ticket and target lifetime', async () => {
+  const f = glPorts();
+  const h = createSharedWebGL2Host({ canvas: f.canvas, enableReadback: true });
+  const engine = await egret.createEngineForProfile({ host: h }, egret.SHARED_FRAME_PROFILE_2D);
+  const scope = engine.createScope();
+  const panel = engine.stage.addChild(scope.use(new egret.Sprite()));
+  panel.graphics.beginFill(0x445566).drawRect(0, 0, 3, 3).endFill();
+  panel.x = 4;
+  const cache = cacheAsBitmap(engine, scope, panel, { stableFrames: 1 });
+  const base = { width: 8, height: 8, clearColor: 0xff0000, clearAlpha: 1 };
+  function draw(options = base) {
+    const start = f.events.length;
+    const hits = cache.hits;
+    const frame = engine.renderSharedFrame(options);
+    assert.equal(cache.hits, hits + 1);
+    assert.equal(frame.targetProfile, 'egret.target2d/1');
+    assert.deepEqual([f.canvas.width, f.canvas.height], [options.width, options.height]);
+    const calls = f.events.slice(start);
+    return {
+      frame,
+      clear: calls.find(row => row[0] === 'clearColor'),
+      draws: calls.filter(row => row[0] === 'drawArrays').length
+    };
+  }
+  async function warm() {
+    for (let i = 0; i < 3; i++) {
+      assert.equal(draw().draws, 2);
+      await h.whenIdle();
+    }
+  }
+  try {
+    engine.renderSharedFrame(base);
+    await until(() => cache.state === 'ready');
+    await warm();
+    const green = draw({ ...base, clearColor: 0x00ff00, clearAlpha: 0.5 });
+    assert.deepEqual(green.clear, ['clearColor', 0, 0.5, 0, 0.5]);
+    await h.whenIdle();
+    // The same cached rectangle is now entirely outside the viewport. Only the resolve remains.
+    assert.equal(draw({ ...base, width: 3, height: 6 }).draws, 1);
+    await h.whenIdle();
+    await warm();
+
+    panel.x = 9;
+    assert.equal(draw().draws, 1, 'a moved panel outside the same viewport is clipped');
+    await h.whenIdle();
+    panel.x = 4;
+    await warm();
+
+    f.autoSignal = false;
+    const from = f.events.length;
+    const ticket = h.requestReadback();
+    const blue = draw({ ...base, clearColor: 0x0000ff });
+    assert.equal(f.events.slice(from).filter(row => row[0] === 'readPixels').length, 1);
+    const serial = h.getStatus().lastSerial;
+    const red = draw();
+    assert.deepEqual(blue.clear, ['clearColor', 0, 0, 1, 1]);
+    assert.deepEqual(red.clear, ['clearColor', 1, 0, 0, 1]);
+    assert.ok(green.frame.frameId < blue.frame.frameId && blue.frame.frameId < red.frame.frameId);
+    assert.equal(f.events.slice(from).filter(row => row[0] === 'readPixels').length, 1);
+    assert.equal(h.getStatus().pendingFrames, 2);
+    assert.throws(() => h.renderSharedFrame(red.frame), code('BACKPRESSURE'));
+    assert.equal(cache.rebuilds, 1);
+    cache.dispose();
+    assert.ok(h.getSharedLayerStatus().residentBytes > 0);
+    assert.throws(() => h.renderSharedFrame(red.frame), code('FRAME_PROFILE_UNSUPPORTED'));
+    f.signalAll();
+    const result = await ticket;
+    assert.deepEqual([result.frameId, result.serial, result.width, result.height], [blue.frame.frameId, serial, 8, 8]);
+    await h.whenIdle();
+    assert.equal(h.getSharedLayerStatus().residentBytes, 0);
+    f.autoSignal = true;
+    const direct = engine.renderSharedFrame(base);
+    assert.equal(direct.targetProfile, undefined);
+    assert.equal(direct.commands.find(command => command.kind === 'rect').fillColor, 0x445566);
+    await h.whenIdle();
+  } finally {
+    f.signalAll();
+    await engine.dispose();
+  }
+  assert.equal(f.live().length, 0);
+});
 
 test('GL attachment validation follows owned targets and resets after context restoration', async () =>
   author(async a => {
@@ -2329,6 +2522,52 @@ test('GL G24 a loss while restored programs are built hands over to the next res
     await h.close().catch(error => assert.ok(code('CLOSE_UNSAFE')(error)));
   }
 });
+
+for (const parallel of [true, false]) {
+  test(`GL G24b immediate second restore retires the interrupted ${parallel ? 'parallel' : 'sequential'} build`, {
+    timeout: 2000
+  }, async () => {
+    const { f, control } = parallelPorts(parallel);
+    const h = createSharedWebGL2Host({ canvas: f.canvas });
+    try {
+      await h.start();
+      f.lose();
+      const rejected = assert.rejects(h.whenReady(), code('CONTEXT_LOST'));
+      control.hold = true;
+      let oldQueries;
+      const interrupt = () => {
+        control.onAsk = f.onCall = undefined;
+        // Restore before the previous compiler's next poll or yield resumes.
+        setTimeout(() => {
+          oldQueries = new Map(control.counts);
+          f.lose();
+          control.hold = false;
+          f.restore();
+        }, 0);
+      };
+      if (parallel) {
+        control.onAsk = interrupt;
+      } else {
+        f.onCall = name => {
+          if (name === 'linkProgram') interrupt();
+        };
+      }
+      f.restore();
+      await rejected;
+      await h.whenReady();
+      for (const [program, count] of oldQueries) {
+        assert.equal(control.counts.get(program), count, 'the interrupted program must never be queried again');
+      }
+      assert.equal(h.getStatus().state, 'active');
+      assert.equal(h.getStatus().generation, 3);
+    } finally {
+      await h.close();
+    }
+    assert.equal(h.getStatus().cleanupOutcome, 'safe');
+    assert.equal(f.live().length, 0);
+    assert.equal(f.listenerCount(), 0);
+  });
+}
 
 test('GL G25 close while startup programs are built ends the wait and lets them all go', {
   timeout: 2000

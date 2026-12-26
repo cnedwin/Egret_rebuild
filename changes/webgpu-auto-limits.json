@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-25",
+  "guide": [
+    "choose-entry"
+  ],
+  "en": {
+    "title": "Browser games check WebGPU limits before binding the canvas",
+    "body": "With the default `auto` backend, [play and createBrowserGame](docs/browser-game.md) use WebGL2 on the same canvas when the probe device reports an unusable 2D limit. Check `BACKEND_FALLBACK` for the cause. An explicit `webgpu` request still fails if the device cannot draw the game."
+  },
+  "zh": {
+    "title": "浏览器游戏在绑定画布前检查 WebGPU 设备上限",
+    "body": "使用默认的 `auto` 后端时，如果临时设备的上限不满足 2D 绘制要求，[play 和 createBrowserGame](docs/browser-game.md) 会使用同一张画布启动 WebGL2。可在 `BACKEND_FALLBACK` 告警中查看原因。显式选择 `webgpu` 时，设备不满足要求仍会报告启动失败。"
+  }
+}

@@ -509,7 +509,25 @@ const QUERIES = [
   ['7.5.0', 'changed-in-7-5'],
   ['what changed in 7.5.0', 'changed-in-7-5'],
   ['7.5.0 新增了哪些 API', 'changed-in-7-5'],
-  ['what changed', 'changed-in-7-5'],
+  ['7.6.0', 'changed-in-7-6'],
+  ['what changed in 7.6.0', 'changed-in-7-6'],
+  ['7.6.0 新增了哪些 API', 'changed-in-7-6'],
+  ['what changed', 'changed-in-7-6'],
+  ['upgrade to 7.6', 'changed-in-7-6'],
+  ['createRenderTexture2D', 'render-texture-2d'],
+  ['2D 离屏纹理', 'render-texture-2d'],
+  ['cacheAsBitmap', 'bitmap-cache'],
+  ['getDisplayTextureStats', 'bitmap-cache'],
+  ['缓存总占用', 'bitmap-cache'],
+  ['缓存静态面板', 'bitmap-cache'],
+  ['enablePixelHit', 'pixel-hit'],
+  ['getPixelHitStats', 'pixel-hit'],
+  ['命中图字节', 'pixel-hit'],
+  ['透明像素穿透', 'pixel-hit'],
+  ['setZIndex', 'display-order'],
+  ['同级深度排序', 'display-order'],
+  ['observeDisplay', 'display-lifecycle'],
+  ['进出台通知', 'display-lifecycle'],
   ['upgrade to 7.5', 'changed-in-7-5'],
   ['upgrade to 7.4', 'changed-in-7-4'],
   ['upgrade to 7.3', 'changed-in-7-3'],
@@ -537,12 +555,14 @@ const QUERIES = [
 test('GD14 a question about what a release changed finds its card, and only such a question', () => {
   for (const query of [
     'What changed in the engine?',
-    'Egret 7.5 release notes',
-    'breaking changes in 7.5',
+    'Egret 7.6 release notes',
+    'breaking changes in 7.6',
     '白鹭引擎升级后哪些默认值变了',
-    'Egret 7.5 有哪些新 API',
+    'Egret 7.6 有哪些新 API',
     'what changed?'
   ])
+    assert.equal(answer(cards, query).ids[0], 'changed-in-7-6', query);
+  for (const query of ['Egret 7.5 release notes', 'breaking changes in 7.5', 'Egret 7.5 有哪些新 API'])
     assert.equal(answer(cards, query).ids[0], 'changed-in-7-5', query);
   for (const query of ['Egret 7.4 release notes', 'breaking changes in 7.4', 'Egret 7.4 有哪些新 API'])
     assert.equal(answer(cards, query).ids[0], 'changed-in-7-4', query);

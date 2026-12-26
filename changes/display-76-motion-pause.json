@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-26",
+  "en": {
+    "title": "Preserve manual 3D pauses and reduce work during 2D panel motion",
+    "body": "The World3D frame loop keeps a game paused across long gaps and loop restarts. A cached panel that falls back to direct drawing can skip repeated dependency scans when the same descendant keeps moving. Sampling or publishing a picture still requires full validation."
+  },
+  "zh": {
+    "title": "保留 3D 游戏的手动暂停，减少 2D 面板动画期间的重复检查",
+    "body": "World3D 在长帧和重启帧循环后保留游戏主动设置的暂停。缓存面板退回直接绘制时，若持续移动的是同一个子节点，可跳过重复的依赖遍历。采样或发布图像前仍执行完整校验。"
+  }
+}

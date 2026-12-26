@@ -1,3 +1,4 @@
+import { displayObservers } from '../displayObserverPort.js';
 import type { Rectangle2D } from '@egret/contracts';
 import { DisplayObjectContainer } from '../DisplayObjectContainer.js';
 import type { DisplayObject } from '../DisplayObject.js';
@@ -349,6 +350,7 @@ export function createUiDisplayOperations(stage: Stage): UiDisplayOperations {
       plans.delete(token);
       assertStage();
       validatePlan(plan);
+      const notice = displayObservers?.replace(plan.replacements, 'ui');
       // All callbacks, validation and allocations precede this straight-line publication.
       publishUiTree(plan.replacements);
       for (let index = 0; index < plan.updates.length; index++) {
@@ -364,6 +366,7 @@ export function createUiDisplayOperations(stage: Stage): UiDisplayOperations {
       }
       mountedRoot = plan.root;
       epoch++;
+      notice?.publish();
     },
     presentRoot(
       root: DisplayObjectContainer,
@@ -436,12 +439,14 @@ export function createUiDisplayOperations(stage: Stage): UiDisplayOperations {
       if (detached) return;
       if (!managedBy(root, authority) && !managedTerminal(root)) refuse('UI_OWNER_INVALID');
       if (mountedRoot !== undefined && root !== mountedRoot) refuse('UI_OWNER_INVALID');
+      const notice = displayObservers?.edge(root, undefined, 'ui');
       detached = true;
       epoch++;
       visualOf(root).visible = false;
       readDisplayHitState(root).touchEnabled = false;
       detachNode(root);
       recordVisualChange(root, VISUAL_APPEARANCE);
+      notice?.publish();
     },
     disposeWrapper(wrapper: DisplayObjectContainer): void {
       if (managedTerminal(wrapper)) return;

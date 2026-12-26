@@ -116,12 +116,14 @@ const TINTED = `vec4 tinted(vec4 value) {
  * that mixes the stored codes, as a 2D canvas does, takes the colour encoded and then multiplied by its alpha.
  * Light added with no alpha, as an additive draw may give, is encoded as it is.
  */
+// In [0,1] the sRGB curve is never below its input. Preserve exact white before premultiplication.
 const finished = (srgb: boolean): string =>
   srgb
     ? `vec4 finished(vec4 c) {
     float a = clamp(c.a, 0.0, 1.0);
     vec3 u = clamp(a > 0.0 ? c.rgb / a : c.rgb, vec3(0.0), vec3(1.0));
     vec3 e = mix(12.92 * u, 1.055 * pow(u, vec3(1.0 / 2.4)) - vec3(0.055), greaterThan(u, vec3(0.0031308)));
+    e = max(e, u);
     return vec4(a > 0.0 ? a * e : e, a);
 }
 `

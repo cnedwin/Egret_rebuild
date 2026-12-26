@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { selectPlayerBuild } from './bundle-v8.mjs';
 import { createHash } from 'node:crypto';
+import { prepareV8 } from '../v8-dependencies.mjs';
 import { selectV8Profile } from './v8-profile.mjs';
 
 test('embedded V8 selection considers declared transitive capabilities and explicit host choice', () => {
@@ -68,4 +69,31 @@ test('the packaged notice preserves every pinned source byte and the ICU license
   }
   assert.equal(pos, bundle.length);
   assert.equal(sha(readFileSync(new URL('icu-19dfb44.LICENSE', legal))), lock.icu.licenseSha256);
+});
+
+test('public Maven mirrors recover an endpoint denial and never replace a mismatched archive', async t => {
+  const cache = mkdtempSync(path.join(os.tmpdir(), 'egret-javet-'));
+  t.after(() => rmSync(cache, {recursive:true, force:true}));
+  const lock = JSON.parse(readFileSync(new URL('../v8-provenance.json', import.meta.url)));
+  const artifact = lock.profiles.trimmed.artifact, version = lock.javet.version;
+  const coordinate = 'com/caoccao/javet/' + artifact + '/' + version + '/' + artifact + '-' + version + '.aar';
+  const urls = [
+    'https://repo.maven.apache.org/maven2/',
+    'https://repo1.maven.org/maven2/',
+    'https://maven-central.storage-download.googleapis.com/maven2/'
+  ].map(base => base + coordinate);
+  async function rejects(statuses, pattern) {
+    const seen = [];
+    const request = async url => {
+      seen.push(url);
+      return new Response('untrusted archive', {status: statuses[seen.length - 1] ?? 500});
+    };
+    await assert.rejects(prepareV8({profile: 'trimmed', cache}, request), pattern);
+    assert.deepEqual(seen, urls.slice(0, statuses.length));
+    assert.deepEqual(readdirSync(cache), []);
+  }
+  await rejects([403, 403, 200], /SHA-256 mismatch/);
+  await rejects([403, 403, 403], /pinned sources.*HTTP 403/);
+  await rejects([401], /HTTP 401/);
+  await rejects([200], /SHA-256 mismatch/);
 });

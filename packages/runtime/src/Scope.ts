@@ -1,3 +1,4 @@
+import { beginDisplayBatch, endDisplayBatch } from "./displayObserverPort.js";
 import { cleanupManagedWrapper } from "./ui/managedState.js";
 import type { CancellationSignal, ScopeValue } from "@egret/contracts";
 import { isAssetLease, isReleasedAssetLease } from "./AssetLease.js";
@@ -160,6 +161,7 @@ export class Scope {
   /** Cancel first, then clean up what is still held, in reverse acquisition order despite failures. */
   public dispose(): void {
     if (this.#currentState !== "open") return;
+    beginDisplayBatch();
     this.#currentState = "closing";
     try {
       this.#controller.abort(new EgretError("SCOPE_CLOSED"));
@@ -181,9 +183,13 @@ export class Scope {
       }
     } finally {
       // What remains reported no end of its own, or failed in its cleanup: a closed scope holds nothing.
-      for (const value of this.#held) ended(value);
-      this.#currentState = "closed";
-      this.#onClosed(this);
+      try {
+        for (const value of this.#held) ended(value);
+        this.#currentState = "closed";
+        this.#onClosed(this);
+      } finally {
+        endDisplayBatch();
+      }
     }
   }
 }

@@ -1,4 +1,4 @@
-import { describeErrorCode } from './errorHelp.js';
+import { currentErrorHelp } from './errorHelp.js';
 
 const byteReasons = [
   'color',
@@ -93,7 +93,7 @@ export class EgretError extends Error {
   public constructor(code: string, options: EgretErrorOptions = {}) {
     // The message is the code and, where this SDK has one, a sentence about it. Programs read `code`.
     // What caused it follows, so a log line that shows only the message still names the first failure.
-    const help = describeErrorCode(code);
+    const help = currentErrorHelp(code);
     super((help === '' ? code : code + ': ' + help) + causeText(options.cause, code), { cause: options.cause });
     this.name = 'EgretError';
     this.code = code;

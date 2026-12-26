@@ -26,6 +26,7 @@ import {
   createTimer,
   isTexture
 } from '@egret/engine';
+import { cacheAsBitmap, createRenderTexture2D } from '@egret/engine/display';
 import { host } from '../helpers/engine.mjs';
 import { literalProvider } from '../text/text-raster-public-helpers.mjs';
 
@@ -516,6 +517,19 @@ async function shaderFactories() {
 // by the name the check gives each, with every way their values can end. `settle` runs after every value was asked
 // to end, for the ways that end with the clock; `finish` runs after the scope closed.
 const LEAVES_WHEN_IT_ENDS = {
+  'engine/renderTexture2D#createRenderTexture2D': {
+    async withEngine(run) {
+      const { pressureWebGL2 } = await import('../fixtures/texture-pressure.mjs');
+      await pressureWebGL2({}, ({ engine, diagnostics }) => run({ engine, diagnostics }));
+    },
+    make: ({ engine, scope }) => createRenderTexture2D(engine, scope),
+    ways: { dispose: { end: value => value.dispose() }, display: { end: value => value.display.dispose() } }
+  },
+  'engine/bitmapCache2D#cacheAsBitmap': {
+    prepare: ({ engine }) => ({ inputs: engine.createScope() }),
+    make: ({ engine, scope, inputs }) => cacheAsBitmap(engine, scope, inputs.use(new Sprite())),
+    ways: { dispose: { end: value => value.dispose() } }
+  },
   'engine/time/gameClockTypes#GameClock.onTick': {
     make: ({ engine, scope }) => engine.clock.onTick(scope, () => undefined),
     ways: { dispose: { end: value => value.dispose() } }
@@ -842,7 +856,7 @@ const PENDING_MIGRATION = {
 const COUNT = 64;
 /** Reads the count, makes 64 values, ends each in one way, and requires the count to be the first reading again. */
 async function countCase(row, wayName, way) {
-  await withEngine(async ({ engine, clock, diagnostics }) => {
+  await (row.withEngine ?? withEngine)(async ({ engine, clock, diagnostics }) => {
     const scope = engine.createScope();
     const context = { engine, scope, clock, acquire: textureType(engine) };
     Object.assign(context, await row.prepare?.(context));

@@ -1,0 +1,30 @@
+---
+id: display-order
+title: Draw and pick siblings by depth without changing the display list
+applies: [engine, web]
+triggers: ["setSortableChildren", "setZIndex", "getZIndex", "getDrawOrder", "getDrawOrderStatus", "DrawOrderStatus", "zIndex", "sort siblings by depth", "bring a sprite to the front", "同级深度排序", "同层排序", "显示顺序", "点击最上层"]
+local: []
+baseline: 7.6.0
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: packages/runtime/src/displayPicking.ts, line: 98, commit: 33dac24bcb171814564f01dbbc87a97386b233fa, pin: 33dac24bcb171814564f01dbbc87a97386b233fa }
+engine: 33dac24bcb171814564f01dbbc87a97386b233fa
+---
+
+# Draw and pick siblings by depth without changing the display list
+
+Use the [sorting and picking guide](../../../knowledge-base/en/docs/display-picking-76.md) when a foreground sprite must also receive the first click.
+
+```js
+import { setSortableChildren, setZIndex, getZIndex, getDrawOrder, getDrawOrderStatus } from '@egret/engine/display'
+setSortableChildren(panel, true)
+setZIndex(button, 1)
+const depth = getZIndex(button)
+const backToFront = getDrawOrder(panel)
+const counts = getDrawOrderStatus(panel)
+```
+
+Only direct children of an enabled parent are sorted. Depth starts at zero and may be any finite number. Higher values draw later and are picked first, even before the next frame. Equal values follow the current logical order. Use `panel.setChildIndex` to break ties. `panel.getChildAt` and layout still follow logical order. Reordering sends no stage notifications.
+
+Batch depth changes before the next draw or pick. Both use the same sorted index as previews. Change a depth before preparing a preview to avoid a stale ticket. The snapshot copies the list. Read `DrawOrderStatus` for cumulative sorts and sorted children without forcing a sort. Turn sorting off with `setSortableChildren(panel, false)`. Assigned depths remain.
+
+同级按深度升序绘制，点击从前往后查。同深度按逻辑索引，子节点不能跨父级插队。

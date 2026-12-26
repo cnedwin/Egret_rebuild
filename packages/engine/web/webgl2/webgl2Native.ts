@@ -562,6 +562,11 @@ export class GLNativeSession {
       return false;
     }
   }
+  /** Start linking without synchronously querying either shader. Finish on demand in this generation. */
+  public beginProgram(vertex: string, fragment: string): () => WebGLProgram {
+    const submitted = this.submitProgram(vertex, fragment, false);
+    return () => this.finishProgram(submitted, true);
+  }
   public program(vertex: string, fragment: string): WebGLProgram {
     return this.finishProgram(this.submitProgram(vertex, fragment, true));
   }
@@ -665,7 +670,7 @@ export class GLNativeSession {
     return { program, v, f, verified: verify };
   }
   /** Checks a submitted program's link, then lets its shaders go. A failed link names a failed compile first. */
-  private finishProgram({ program, v, f, verified }: SubmittedProgram): WebGLProgram {
+  private finishProgram({ program, v, f, verified }: SubmittedProgram, together = false): WebGLProgram {
     const gl = this.gl;
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
       if (!verified)
@@ -676,6 +681,11 @@ export class GLNativeSession {
     }
     gl.detachShader(program, v.value as WebGLShader);
     gl.detachShader(program, f.value as WebGLShader);
+    // A late link is checked in the render loop. Retire the pair with a single checked GL round trip.
+    if (together) {
+      if (!this.cleanupTogether([v, f])) throw glFailure('WEBGL2_CLOSE_UNSAFE', this.cleanupFailure?.cause);
+      return program;
+    }
     const vSafe = this.cleanup(v),
       fSafe = this.cleanup(f);
     if (!vSafe || !fSafe) throw glFailure('WEBGL2_CLOSE_UNSAFE', this.cleanupFailure?.cause);
@@ -701,7 +711,12 @@ export class GLNativeSession {
    * is already qualified is not followed by an error query: each query waits for the GPU process, over a millisecond on
    * some phones, and GL keeps an error until it is asked for. The caller then has to ask before the canvas is drawn.
    */
-  public workingAttachment(color: WebGLTexture, depth: WebGLRenderbuffer | null, ask = true): void {
+  public workingAttachment(
+    color: WebGLTexture,
+    depth: WebGLRenderbuffer | null,
+    ask = true,
+    fixedFormat = false
+  ): void {
     // The host owns level-zero immutable color storage and allocates depth once per owner.
     // Weak keys keep the proof in this generation without retaining released targets.
     if (depth === null) {
@@ -709,7 +724,9 @@ export class GLNativeSession {
         if (ask) this.check();
         return;
       }
-      this.attachment(true);
+      // The private render target uses the exact immutable level-zero format tested at startup.
+      // Check each new framebuffer for completeness and errors before admitting the first draw.
+      this.attachment(true, true, fixedFormat);
       this.qualifiedColorTargets.add(color);
       return;
     }
@@ -722,21 +739,22 @@ export class GLNativeSession {
     if (!qualified) this.qualifiedDepthTargets.set(color, (qualified = new WeakSet()));
     qualified.add(depth);
   }
-  public attachment(working: boolean, ask = true): void {
+  public attachment(working: boolean, ask = true, fixedFormat = false): void {
     const gl = this.gl,
       attachment = working ? gl.COLOR_ATTACHMENT0 : gl.BACK;
     const start = this.recordOwners ? this.startTiming() : undefined;
     try {
-      for (const [name, expected] of [
-        [gl.FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING, working && !this.codedTargets ? gl.SRGB : gl.LINEAR],
-        [gl.FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE, gl.UNSIGNED_NORMALIZED],
-        [gl.FRAMEBUFFER_ATTACHMENT_RED_SIZE, 8],
-        [gl.FRAMEBUFFER_ATTACHMENT_GREEN_SIZE, 8],
-        [gl.FRAMEBUFFER_ATTACHMENT_BLUE_SIZE, 8],
-        [gl.FRAMEBUFFER_ATTACHMENT_ALPHA_SIZE, 8]
-      ])
-        if (gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER, attachment!, name!) !== expected)
-          throw glFailure('WEBGL2_FORMAT_UNSUPPORTED');
+      if (!fixedFormat)
+        for (const [name, expected] of [
+          [gl.FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING, working && !this.codedTargets ? gl.SRGB : gl.LINEAR],
+          [gl.FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE, gl.UNSIGNED_NORMALIZED],
+          [gl.FRAMEBUFFER_ATTACHMENT_RED_SIZE, 8],
+          [gl.FRAMEBUFFER_ATTACHMENT_GREEN_SIZE, 8],
+          [gl.FRAMEBUFFER_ATTACHMENT_BLUE_SIZE, 8],
+          [gl.FRAMEBUFFER_ATTACHMENT_ALPHA_SIZE, 8]
+        ])
+          if (gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER, attachment!, name!) !== expected)
+            throw glFailure('WEBGL2_FORMAT_UNSUPPORTED');
       if (working && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
         throw glFailure('WEBGL2_FORMAT_UNSUPPORTED');
     } finally {

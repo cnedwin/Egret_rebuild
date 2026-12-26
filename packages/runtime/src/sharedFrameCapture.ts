@@ -1,3 +1,4 @@
+import { visualIndices } from './displayPickingState.js';
 import {
   createSharedMaterial2D,
   isCompressedImageData2D,
@@ -35,7 +36,7 @@ import type { TextureImage2D } from './Texture.js';
 import type { TextFieldDisplayState } from './textDisplayState.js';
 import { assertLive, childAtOf, childCountOf, isDisplayNode, isStageRoot, parentOf } from './displayTreeState.js';
 import { engineOf } from './ownership.js';
-import { finite, recordMovingFrame, shaderProgramRevision, visualOf } from './displayVisualState.js';
+import { bitmapCacheOwners, finite, recordMovingFrame, shaderProgramRevision, visualOf } from './displayVisualState.js';
 import { shaderPortOf } from './displayShader.js';
 import { ShaderCapture } from './sharedShaderCapture.js';
 import type { Shade } from './sharedShaderCapture.js';
@@ -50,6 +51,7 @@ import { assertTextFieldScope, readTextFieldState } from './textDisplayState.js'
 import { EgretError } from './EgretError.js';
 
 export interface CapturedSharedContent2D {
+  readonly targetProfile?: 'egret.target2d/1';
   readonly commands: readonly SharedRenderCommand2D[];
   readonly pages: readonly SharedPage2D[];
   readonly regions: readonly SharedRegion2D[];
@@ -86,6 +88,7 @@ interface Boundary {
 interface Cursor {
   readonly node: DisplayObject;
   readonly children: number;
+  readonly child: TreeView['child'];
   nextChild: number;
   readonly drawn: boolean;
   readonly matrix: Matrix2D;
@@ -339,15 +342,16 @@ function effectGlow(settings: Effect): SharedGlow2D | undefined {
 }
 const identity: Matrix2D = freeze({ a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 });
 /** Where a node is on the stage, or undefined when it is not on one. */
-function stagePlacement(node: DisplayObject): Matrix2D | undefined {
+function stagePlacement(node: DisplayObject, root?: DisplayObject): Matrix2D | undefined {
   const chain: DisplayObject[] = [];
   let at: DisplayObject | undefined = node;
-  while (at !== undefined && !isStageRoot(at)) {
+  while (at !== undefined && at !== root && !isStageRoot(at)) {
     chain.push(at);
     at = parentOf(at) as DisplayObject | undefined;
   }
+  if (root && at !== root) throw new EgretError('RENDER_TARGET_DEPENDENCY');
   if (at === undefined) return undefined;
-  let matrix = composeDisplayTransform(identity, visualOf(at));
+  let matrix = root ? identity : composeDisplayTransform(identity, visualOf(at));
   for (let i = chain.length - 1; i >= 0; i--) matrix = composeDisplayTransform(matrix, visualOf(chain[i]!));
   return matrix;
 }
@@ -355,9 +359,14 @@ function stagePlacement(node: DisplayObject): Matrix2D | undefined {
  * Where a shape mask is in the masked node's units: where it is on the stage when both are on it, as Egret places a
  * mask on the display list, and otherwise as if it were a child of the node.
  */
-function maskPlacement(node: DisplayObject, mask: DisplayObject, maskState: VisualState): Matrix2D {
-  const own = stagePlacement(mask),
-    of = own === undefined ? undefined : stagePlacement(node);
+function maskPlacement(
+  node: DisplayObject,
+  mask: DisplayObject,
+  maskState: VisualState,
+  root?: DisplayObject
+): Matrix2D {
+  const own = stagePlacement(mask, root),
+    of = own === undefined ? undefined : stagePlacement(node, root);
   if (own === undefined || of === undefined) return composeDisplayTransform(identity, maskState);
   const det = of.a * of.d - of.b * of.c;
   if (det === 0 || !Number.isFinite(det)) return composeDisplayTransform(identity, maskState);
@@ -401,6 +410,10 @@ class CaptureBudget {
   /** `capture` is the number of the capture this budget is for. */
   public constructor(private readonly capture: number) {}
 
+  // A cached picture can hide atlas regions, or add two isolation commands. Check dense frames directly.
+  public dense(regions: number): boolean {
+    return this.units + regions >= 4096 || this.commands > 65530 || this.metadata >= 30 * 1024 * 1024;
+  }
   public node(): void {
     this.nodes = debit(this.nodes, 1, 65536);
   }
@@ -477,6 +490,11 @@ interface TreeView {
   parent(node: DisplayObject): DisplayObjectContainer | undefined;
 }
 const liveTree: TreeView = { count: childCountOf, child: childAtOf, parent: parentOf };
+
+// Only a sorted container needs an index lookup. Keep its closure out of ordinary cursor construction.
+function orderedChild(read: TreeView['child'], order: Uint32Array): TreeView['child'] {
+  return (node, index) => read(node, order[index]!);
+}
 
 // Every capture has a number of its own, which it leaves on each node it visits.
 let captures = 0;
@@ -780,7 +798,21 @@ function bitmapRect(bitmap: BitmapCaptureState, material: SharedMaterial2D): Rec
  * derived records.
  */
 export function collectSharedFrameContent(stage: Stage): CapturedSharedContent2D {
-  const content = captureSharedContent(stage, bitmapCaptureState, liveTree, true);
+  return collectStageContent(stage, false);
+}
+
+/** Only a real draw may schedule and sample a disposable bitmap cache. */
+export function collectStageContent(stage: Stage, render: boolean): CapturedSharedContent2D {
+  const content = captureSharedContent(
+    stage,
+    bitmapCaptureState,
+    liveTree,
+    true,
+    undefined,
+    undefined,
+    undefined,
+    render
+  );
   recordMovingFrame(engineOf(stage)!, moving);
   moving = undefined;
   return content;
@@ -790,6 +822,15 @@ export function collectSharedFrameContent(stage: Stage): CapturedSharedContent2D
 let moving: (() => boolean) | undefined;
 
 /** Runtime-private Stage-owned detached capture; never forwarded from the runtime root. */
+export function collectLocalSharedFrameContent(
+  stage: Stage,
+  root: DisplayObject,
+  transform: Matrix2D,
+  crop?: Rectangle2D
+): CapturedSharedContent2D {
+  return captureSharedContent(stage, bitmapCaptureState, liveTree, false, root, transform, crop);
+}
+
 export function collectDetachedSharedFrameContent(stage: Stage, root: DisplayObject): CapturedSharedContent2D {
   return captureSharedContent(stage, bitmapCaptureState, liveTree, false, root);
 }
@@ -829,15 +870,23 @@ function captureSharedContent(
   readBitmap: BitmapCaptureView['read'],
   tree: TreeView = liveTree,
   keeping = false,
-  detachedRoot?: DisplayObject
+  detachedRoot?: DisplayObject,
+  localTransform?: Matrix2D,
+  crop?: Rectangle2D,
+  render = false
 ): CapturedSharedContent2D {
   if (!isStageRoot(stage)) throw new EgretError('FRAME_STAGE_INVALID');
   const engine = engineOf(stage)!;
   engine.assertOpen();
+  render = render && !!bitmapCacheOwners?.get(engine);
   // A detached display capture is isolated from the Stage and its inherited state. Every admitted node still
   // uses the genuine bound tree and the same capture quotas, including hidden descendants.
   if (detachedRoot !== undefined) {
-    if (!isDisplayNode(detachedRoot) || isStageRoot(detachedRoot) || parentOf(detachedRoot) !== undefined)
+    if (
+      !isDisplayNode(detachedRoot) ||
+      isStageRoot(detachedRoot) ||
+      (!localTransform && parentOf(detachedRoot) !== undefined)
+    )
       throw new EgretError('FRAME_STAGE_INVALID');
     assertLive(detachedRoot);
     if (engineOf(detachedRoot) !== engine) throw new EgretError('ENGINE_MISMATCH');
@@ -867,6 +916,8 @@ function captureSharedContent(
   let nextOccurrence = 0,
     nextBoundary = 0,
     openEffects = 0,
+    samples = false,
+    cached: (() => void)[] | undefined,
     refused = false,
     refusal: unknown;
 
@@ -927,7 +978,7 @@ function captureSharedContent(
     return page;
   }
   const shaderCapture = (): ShaderCapture =>
-    (shaders ??= new ShaderCapture(engine, extraPage, bytes => budget.metadataBytes(bytes)));
+    (shaders ??= new ShaderCapture(engine, extraPage, bytes => budget.metadataBytes(bytes), !!localTransform));
   function regionIndex(image: TextureImage2D, value: TextureViewRegion2D, hash?: number): number {
     const first = firstRegions.get(image);
     if (first !== undefined && (regionValues[first] === value || sameRegion(regions[first]!, value))) return first;
@@ -1025,9 +1076,11 @@ function captureSharedContent(
     // Leaves still pass admission and draw in full. Only an open boundary needs an exit visit.
     const children = tree.count(node);
     if (children === 0 && explicit === undefined && clip === undefined && effect === undefined) return 0;
+    const order = children > 1 && visualIndices(node, children);
     stack.push({
       node,
       children,
+      child: order ? orderedChild(tree.child, order) : tree.child,
       nextChild: 0,
       drawn,
       matrix,
@@ -1074,17 +1127,23 @@ function captureSharedContent(
   ): boolean {
     const firstOrdinal = commands.length,
       firstOccurrence = nextOccurrence;
-    const explicit = state.renderBoundary === 'isolate' ? open('explicit-enter') : undefined;
+    const view = state.renderView;
+    const explicit = view || state.renderBoundary === 'isolate' ? open('explicit-enter') : undefined;
     let alpha = parentAlpha * state.alpha;
     // A node that is some node's shape mask is not drawn itself, as Egret hid a mask.
     if (!state.visible || state.maskUsers !== undefined || state.alpha === 0 || alpha === 0) {
       close(explicit, undefined);
       return false;
     }
+    if (view && !view.ready) {
+      close(explicit, undefined);
+      if (localTransform) throw new EgretError('RENDER_TARGET_STALE');
+      return false;
+    }
     if (!finite(alpha)) throw new EgretError('FRAME_TRANSFORM_INVALID');
     const material = state.sharedMaterial ?? inheritedMaterial;
     let kept = keeping ? (state.sharedCapture as NodeCapture | undefined) : undefined;
-    const matrix = nodeMatrix(state, kept, parentMatrix);
+    const matrix = localTransform && node === detachedRoot ? localTransform : nodeMatrix(state, kept, parentMatrix);
     // A node that keeps its capture has one now.
     if (keeping && kept === undefined) kept = state.sharedCapture as NodeCapture | undefined;
     let clips = inheritedClips,
@@ -1138,6 +1197,7 @@ function captureSharedContent(
       clips = undefined;
     }
     const call = shade?.call;
+    if (view && (call || material !== defaultMaterial)) throw new EgretError('RENDER_TARGET_SHADER_UNSUPPORTED');
     // The place of the next command among those this node gives, and whether it has given draws alone.
     let given = 0,
       plain =
@@ -1177,6 +1237,7 @@ function captureSharedContent(
         plain = false;
         continue;
       }
+      if (view) samples = true;
       budget.emission(clips, false);
       const material2 = materialIndex(material),
         flat = flattenClips(clips),
@@ -1194,11 +1255,12 @@ function captureSharedContent(
         last.clips === flat &&
         last.rect === rect &&
         last.fillColor === primitive.color &&
+        last.target2D === view?.token &&
         last.fillAlpha === primitive.alpha
       )
         commands.push(last);
       else {
-        const command = freeze({
+        const base = {
           kind: 'rect' as const,
           ordinal: commands.length,
           occurrenceId,
@@ -1208,9 +1270,11 @@ function captureSharedContent(
           clips: flat,
           rect,
           fillColor: primitive.color,
-          fillAlpha: primitive.alpha,
-          ...(call === undefined ? undefined : { shader: call })
-        });
+          fillAlpha: primitive.alpha
+        };
+        const command = freeze(
+          view ? { ...base, target2D: view.token } : call === undefined ? base : { ...base, shader: call }
+        );
         commands.push(command);
         if (kept !== undefined) kept.commands[given] = command;
       }
@@ -1426,6 +1490,7 @@ function captureSharedContent(
       mask = settings.alphaMask;
     let maskPageIndex: number | undefined;
     if (mask !== undefined) {
+      if (localTransform) stagePlacement(mask, detachedRoot);
       assertLive(mask);
       if (engineOf(mask) !== engine) throw new EgretError('ENGINE_MISMATCH');
       const binding = readBitmap(mask);
@@ -1462,7 +1527,7 @@ function captureSharedContent(
           shapeMask,
           maskState.primitives,
           maskState.shape === undefined ? undefined : resolveShape(maskState.shape),
-          maskPlacement(node, shapeMask, maskState),
+          maskPlacement(node, shapeMask, maskState, localTransform && detachedRoot),
           2 * Math.sqrt(Math.abs(matrix.a * matrix.d - matrix.b * matrix.c))
         );
       budget.source(drawn.image);
@@ -1753,7 +1818,36 @@ function captureSharedContent(
     budget.node();
     const state = checkNode(node, parent, engine, capture, tree);
     const kept = keeping && drawn && !refused ? (state.sharedCapture as NodeCapture | undefined) : undefined;
+    if (render && state.bitmapCache && drawn && !refused && !budget.dense(regions.length)) {
+      const matrix =
+        kept && kept.restChanges === state.changes && kept.parentMatrix === parentMatrix && kept.matrix
+          ? kept.matrix
+          : composeDisplayTransform(parentMatrix, state);
+      const cache = state.bitmapCache;
+      const view = cache.read(
+        matrix,
+        parentAlpha !== 1 ||
+          !!inheritedShade ||
+          !!inheritedClips ||
+          inheritedMaterial !== defaultMaterial ||
+          openEffects !== 0,
+        budget,
+        capture
+      );
+      if (view) {
+        (cached ??= []).push(view.accept);
+        samples = true;
+        const explicit = open('explicit-enter');
+        budget.emission(undefined, false);
+        commands.push(
+          cache.command(view, commands.length, nextOccurrence++, materialIndex(defaultMaterial), matrix, noClips)
+        );
+        close(explicit, undefined);
+        return;
+      }
+    }
     // At rest, the node is a sprite or a bitmap as it was, with as many primitives: its units are those it had.
+    // Publishing a render view changes the node and its explicit boundary keeps it out of the plain draw path.
     // A node masked by shapes is captured anew: its mask may have changed without it.
     const resting =
       kept !== undefined &&
@@ -1818,7 +1912,26 @@ function captureSharedContent(
     push(node, false, identity, 0, undefined, defaultMaterial, undefined, undefined, undefined, undefined);
   }
 
-  enter(detachedRoot ?? stage, undefined, true, identity, 1, undefined, defaultMaterial, undefined);
+  // Clip the fractional part of the last texel independently of the integer backing allocation.
+  const outer = crop && open('clip-enter');
+  const area = crop && {
+    previous: undefined,
+    clip: freeze({ matrix: identity, rect: crop }),
+    depth: 1,
+    bounds: clipBounds(identity, crop, undefined),
+    flat: undefined,
+    charged: 0
+  };
+  enter(
+    detachedRoot ?? stage,
+    localTransform ? parentOf(detachedRoot!) : undefined,
+    true,
+    identity,
+    1,
+    area,
+    defaultMaterial,
+    undefined
+  );
   while (stack.length !== 0) {
     const cursor = stack[stack.length - 1]!;
     if (cursor.nextChild === cursor.children) {
@@ -1833,7 +1946,7 @@ function captureSharedContent(
       stack.pop();
       continue;
     }
-    const child = tree.child(cursor.node, cursor.nextChild++);
+    const child = cursor.child(cursor.node, cursor.nextChild++);
     if (child === undefined) throw new EgretError('DISPLAY_TREE_INVARIANT');
     enter(
       child,
@@ -1848,10 +1961,14 @@ function captureSharedContent(
   }
   // The whole tree is admitted. This is where the visible pass used to begin.
   engine.assertOpen();
+  if (cached && (refused || budget.dense(regions.length))) return captureSharedContent(stage, bitmapCaptureState);
   if (refused) throw refusal;
+  cached?.forEach(accept => accept());
   engine.assertOpen();
+  if (outer) close(undefined, outer);
   moving = shaders?.moving();
   return freeze({
+    ...(samples ? { targetProfile: 'egret.target2d/1' as const } : undefined),
     commands: freeze(commands),
     pages: freeze(pages),
     regions: freeze(regions),

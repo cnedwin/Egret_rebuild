@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-25",
+  "guide": [
+    "bitmap-cache",
+    "display-lifecycle",
+    "display-order",
+    "pixel-hit",
+    "render-texture-2d"
+  ],
+  "en": {
+    "title": "Five opt-in tools for 2D drawing and interaction in Egret Engine 7.6",
+    "body": "Use `@egret/engine/display` to [take an offscreen picture or reuse a still panel](docs/display-textures-76.md). `createRenderTexture2D` produces an explicit snapshot. `cacheAsBitmap` lets an eligible subtree reuse its drawing while input follows the live tree. [Sort siblings and pick transparent images](docs/display-picking-76.md) with `setSortableChildren`, `setZIndex` and `enablePixelHit`. A prepared mask can represent compressed or GPU-only pictures. Use `observeDisplay` to [distinguish a change of parent, a stage transition and final disposal](docs/display-lifecycle-76.md). Existing lists keep their logical order and existing hit tests keep their geometry unless you opt in."
+  },
+  "zh": {
+    "title": "白鹭引擎 7.6 增加五项可选的 2D 绘制和交互能力",
+    "body": "使用 `@egret/engine/display` [获取离屏快照或复用静态面板绘制结果](docs/display-textures-76.md)。`createRenderTexture2D` 按需生成独立快照，`cacheAsBitmap` 缓存符合条件的子树，输入仍由原树处理。使用 `setSortableChildren`、`setZIndex` 和 `enablePixelHit` [调整同级绘制顺序并按像素命中](docs/display-picking-76.md)。压缩图、仅存于 GPU 的结果可绑定预制命中图。使用 `observeDisplay` [区分换父级、进出台与最终释放](docs/display-lifecycle-76.md)。未启用时保留原有逻辑顺序和几何命中规则。"
+  }
+}

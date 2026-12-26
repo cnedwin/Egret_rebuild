@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { watchWorkbench } from './workbench-interaction.mjs';
 import { startWorkbenchServer } from './workbench-server.mjs';
 
 const executablePath = process.env.WING_TEST_BROWSER_EXE;
@@ -76,6 +77,7 @@ test('professional and retro code trees preserve drafts and project ownership', 
       page.setDefaultTimeout(14000);
       const id = name => page.getByTestId(name);
       const pro = mode === 'pro';
+      const interaction = await watchWorkbench(context, page, app);
       const errors = [];
       const writes = [];
       page.on('pageerror', error => errors.push(error.message));
@@ -166,10 +168,13 @@ test('professional and retro code trees preserve drafts and project ownership', 
       assert.equal(await file(other).count(), 0);
       assert.deepEqual(writes, []);
       assert.equal(fs.readFileSync(path.join(dir, chosen), 'utf8'), original);
-      const [saved] = await Promise.all([
-        page.waitForResponse(r => r.url() === url + '/files' && r.request().method() === 'POST'),
-        id(pro ? 'btn-save-module' : 'retro-source-save').click()
-      ]);
+      const save = pro ? 'btn-save-module' : 'retro-source-save';
+      const { response: saved } = await interaction.click(id(save), {
+        label: mode + ' module save',
+        testId: save,
+        endpoint: '/api/projects/' + project + '/files',
+        timeout: 14000
+      });
       const error = saved.ok() ? null : await saved.json();
       assert.equal(saved.status(), 200, mode + ' save ' + (error?.code ?? '') + ' ' + (error?.filePath ?? ''));
       assert.deepEqual(writes, [chosen]);

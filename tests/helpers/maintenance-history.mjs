@@ -6605,6 +6605,18 @@ export const ENTRIES_BEFORE_LATER = Object.freeze([
 ]);
 export function withoutLaterEntries(raw) {
   const value = JSON.parse(raw);
+  // The 7.6 display facade and its private core import arrived together. Undo only that exact pair.
+  if (Object.hasOwn(value.exports, './display') || Object.hasOwn(value.imports ?? {}, '#egret-display')) {
+    assert.deepEqual(value.exports['./display'], {
+      types: './dist/web/display.d.ts',
+      import: './dist/web/display.js'
+    });
+    assert.deepEqual(value.imports?.['#egret-display'], {
+      types: './dist/display.d.ts',
+      import: './dist/display.js'
+    });
+    delete value.imports['#egret-display'];
+  }
   const later = Object.keys(value.exports).filter(key => !ENTRIES_BEFORE_LATER.includes(key));
   if (later.length === 0) return raw;
   for (const key of later) {

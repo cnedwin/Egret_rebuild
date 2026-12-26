@@ -2641,6 +2641,14 @@ reviseClosureEdges('packages/engine/web/webgl2/WebGL2Host.ts', [
   customShading2D
 ]);
 reviseClosureEdges('packages/engine/dist/web/webgl2/WebGL2Host.js', [customShading2D]);
+// Browser selection and the Host check the same 2D device limits before starting a pipeline.
+for (const name of ['web/webgpu/WebGPUHost.ts', 'dist/web/webgpu/WebGPUHost.js'])
+  reviseClosureEdges('packages/engine/' + name, ['../shared/webgpuLimits.js']);
+currentSceneLiteralClosure['packages/engine/web/shared/webgpuLimits.ts'] = [
+  ['static', '../../rendering/packSharedDraws2D.js']
+];
+currentSceneLiteralClosure['packages/engine/dist/web/shared/webgpuLimits.js'] = [];
+currentSceneLiteralClosure['packages/engine/dist/web/shared/webgpuLimits.d.ts'] = [];
 // Both Hosts keep the sizes of their effect targets between frames, and the preparation carries them.
 for (const file of [
   'web/webgl2/WebGL2Host.ts',

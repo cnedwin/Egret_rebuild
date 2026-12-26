@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-27",
+  "en": {
+    "title": "Game startup checks retain the blank canvas diagnosis at the deadline",
+    "body": "When a game declares itself ready but the canvas stays blank, a short final sample can also lack enough frames. The verifier reports both missing signals and continues to withhold input. The time limit and acceptance rules are unchanged."
+  },
+  "zh": {
+    "title": "游戏启动检查超时时保留黑屏诊断",
+    "body": "游戏已声明就绪但画布仍为空白时，最后一次采样也可能因时间太短而没有足够的帧。验证工具会同时报告这两个问题，继续阻止输入。超时时限和通过条件不变。"
+  }
+}

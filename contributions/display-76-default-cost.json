@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tests/repository/bench-display76-stats.test.mjs",
+      "originRole": "First-party synthetic regression tests for the desktop atlas sampling order, calibration identity and frame budget reports. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

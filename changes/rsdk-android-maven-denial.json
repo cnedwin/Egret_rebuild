@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-27",
+  "en": {
+    "title": "Recover when a Maven mirror denies the Android runtime download",
+    "body": "If a public Maven endpoint returns HTTP 403 for the Android V8 archive, the packager tries its existing mirrors for that same version. A checksum mismatch still stops the build."
+  },
+  "zh": {
+    "title": "Android 打包在下载 V8 遇到 403 时可切换镜像",
+    "body": "公共 Maven 站点返回 HTTP 403 时，打包工具会通过已有镜像获取同版本的 Android V8 归档。校验值不匹配仍会停止构建。"
+  }
+}

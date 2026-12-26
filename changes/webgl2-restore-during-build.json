@@ -1,0 +1,17 @@
+{
+  "date": "2026-12-27",
+  "en": {
+    "title": "WebGL2 games recover after a second context loss during shader compilation",
+    "body": "When the browser restores a context again before the previous shader build has finished, the host stops querying the old programs. The latest recovery can finish and the game can redraw its cached panels and offscreen textures."
+  },
+  "zh": {
+    "title": "修复 WebGL2 在着色器编译期间再次丢失上下文后无法恢复的问题",
+    "body": "浏览器在上一轮着色器编译结束前再次恢复上下文时，引擎会停止查询已经失效的程序。新一轮恢复可以正常完成，游戏可重新绘制缓存面板和离屏纹理。"
+  },
+  "guide": {
+    "files": [
+      "packages/engine/web/webgl2/WebGL2Host.ts"
+    ],
+    "internal": "Enforce the existing context generation and readiness rules. Public APIs and timeouts are unchanged. 依照现有约定隔离上下文代次和就绪状态，公开接口及超时时限不变。"
+  }
+}

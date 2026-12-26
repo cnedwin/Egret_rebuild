@@ -2,6 +2,8 @@
 // Controlled clock/renderer ports: CPU phase and RAF observations, not GPU timings.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createEngine } from '@egret/engine';
+import { host } from '../helpers/engine.mjs';
 import { createFrameTrace3D, createWorld3DView, startWorld3DLoop } from '@egret/engine/webgl2/world3d';
 
 test('WDT01 World3D view separates update and render and preserves a refused draw', () => {
@@ -334,6 +336,65 @@ test('WDT02 World3D loop correlates actual callback timestamp, clock advance and
     for (const [key, d] of saved)
       if (d) Object.defineProperty(globalThis, key, d);
       else delete globalThis[key];
+  }
+});
+
+test('World3D long gaps and a restarted RAF loop preserve an explicit pause until gameplay resumes', async () => {
+  const engine = await createEngine({ host: host().adapter, clock: { maxDeltaSeconds: 0.125 } });
+  const saved = Object.getOwnPropertyDescriptors(globalThis);
+  const samples = [];
+  let next, loop;
+  const start = () => startWorld3DLoop(engine, undefined, { onFrameTiming: sample => samples.push(sample) });
+  try {
+    Object.defineProperty(globalThis, 'requestAnimationFrame', {
+      configurable: true,
+      value: callback => {
+        next = callback;
+        return 1;
+      }
+    });
+    Object.defineProperty(globalThis, 'cancelAnimationFrame', {
+      configurable: true,
+      value: () => {
+        next = undefined;
+      }
+    });
+    loop = start();
+    next(0);
+    next(16);
+    const elapsed = engine.clock.elapsedSeconds;
+    assert.ok(elapsed > 0);
+    engine.clock.pause();
+    for (const t of [32, 5000, 5016]) {
+      next(t);
+      assert.equal(engine.clock.state, 'paused');
+      assert.equal(engine.clock.elapsedSeconds, elapsed);
+      assert.equal(samples.at(-1).reanchored, false);
+    }
+    loop.dispose();
+    loop = start();
+    next(10000);
+    next(20000);
+    assert.equal(engine.clock.state, 'paused');
+    assert.equal(engine.clock.elapsedSeconds, elapsed);
+    engine.clock.resume();
+    next(20016);
+    assert.equal(engine.clock.elapsedSeconds, elapsed);
+    next(20032);
+    assert.ok(Math.abs(engine.clock.elapsedSeconds - elapsed - 0.016) < 1e-9);
+    const beforeGap = engine.clock.elapsedSeconds;
+    next(30000);
+    assert.equal(samples.at(-1).reanchored, true);
+    assert.equal(engine.clock.elapsedSeconds, beforeGap);
+    next(30016);
+    assert.ok(engine.clock.elapsedSeconds > beforeGap);
+  } finally {
+    loop?.dispose();
+    for (const name of ['requestAnimationFrame', 'cancelAnimationFrame']) {
+      if (saved[name]) Object.defineProperty(globalThis, name, saved[name]);
+      else delete globalThis[name];
+    }
+    await engine.dispose();
   }
 });
 

@@ -8,6 +8,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./display": {
+      "types": "./dist/web/display.d.ts",
+      "import": "./dist/web/display.js"
+    },
     "./webgpu": {
       "types": "./dist/web/webgpu.d.ts",
       "import": "./dist/web/webgpu.js"
@@ -250,6 +254,10 @@
     "#egret-text-editor": {
       "types": "./dist/ui/textEditor.d.ts",
       "import": "./dist/ui/textEditor.js"
+    },
+    "#egret-display": {
+      "types": "./dist/display.d.ts",
+      "import": "./dist/display.js"
     }
   }
 }

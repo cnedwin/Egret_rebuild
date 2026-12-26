@@ -1,0 +1,28 @@
+---
+id: render-texture-2d
+title: Take a 2D snapshot and show it again without reading pixels
+applies: [engine, web]
+triggers: ["createRenderTexture2D", "RenderTexture2D", "RenderTextureDrawOptions", "SharedRectangleCommand2D.target2D", "2D render texture", "offscreen draw", "2D snapshot", "2D 离屏纹理", "离屏绘制", "子树快照", "SharedRenderFrame2D.targetProfile", "CapturedSharedContent2D.targetProfile", "egret.target2d/1"]
+local: []
+baseline: 7.6.0
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/src/renderTexture2D.ts, line: 205, commit: 33dac24bcb171814564f01dbbc87a97386b233fa, pin: 33dac24bcb171814564f01dbbc87a97386b233fa }
+engine: 33dac24bcb171814564f01dbbc87a97386b233fa
+---
+
+# Take a 2D snapshot and show it again without reading pixels
+
+Use `createRenderTexture2D` from `@egret/engine/display` with an open scope on a supported host. Take a snapshot when you choose. For automatic updates, see `bitmap-cache`.
+
+```js
+import { createRenderTexture2D } from '@egret/engine/display'
+const picture = createRenderTexture2D(engine, scope)
+await picture.draw(panel, { rect: { x: 0, y: 0, width: 96, height: 48 }, scale: 2 })
+engine.stage.addChild(picture.display)
+```
+
+A `RenderTexture2D` keeps the picture until another successful draw. Its borrowed display node has the result's pixel dimensions, here 192 × 96. Scale the node for a different display size. Keep its default material. An explicit or inherited shared material, a non-default blend mode or a direct custom shader on the display is rejected. Pass a local rectangle, scale and optional cancellation signal as `RenderTextureDrawOptions`. Keep the output out of its own input subtree. Do not start a second draw while one is pending.
+
+A supported host samples the GPU result directly. Frames with a target sample carry the optional capability `egret.target2d/1` in `SharedRenderFrame2D.targetProfile` and `CapturedSharedContent2D.targetProfile`. Keep ordinary frames on the original profile. Only a host with negotiated sampling support can draw this extension. Hosts treat `SharedRectangleCommand2D.target2D` as an opaque session token. Never fabricate one. Only when CPU pixels are needed, use `await picture.readPixels()` for straight sRGB RGBA8 rows from the top. For picking, use a prepared mask from `pixel-hit`. Redraw after a stale result. Call `picture.dispose()` when done or close its scope. See [2D textures and caches](../../../knowledge-base/en/docs/display-textures-76.md).
+
+需要独立快照时，用局部矩形绘制子树，完成后再显示。结果不自动跟随原树。显示节点保留默认材质，不直接使用自定义着色器。只在需要 CPU 数据时显式回读。

@@ -1,0 +1,633 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-26",
+  "timeZone": "UTC+08:00",
+  "scope": "F02 mobile display checks only. Partial evidence, not release approval.",
+  "status": "incomplete-with-dynamic-budget-failure",
+  "candidate": "b0cf31d4aeaa9f2831e397325ec42c48e11520f2",
+  "baseline": "cb6e72e1a232a1fc286035f053b1d065e3c8ed68",
+  "fixtureArchiveSha256": "37391663cc87a396285b59979ed6f44bb043d01ed8284d78c6b24c7efe0268e5",
+  "node": "26.7.0",
+  "limits": [
+    "The frozen fixtures predate the separate WebGPU startup limit change. Do not apply this result to that patch or to other heads.",
+    "Five same-version pairs were required before each seven-pair comparison. The original calibration tool had to exit 0 and report success. No scores from incomplete calibration or mixed series.",
+    "Side values are medians of the per-side measurements. Admission uses paired differences and at least five of seven pairs, not a ratio of these medians.",
+    "No dedicated device-loss setup. Loss during recovery and ten controlled recoveries remain open. No simulated substitute. GPU allocation and total memory attributable to one tab are unknown.",
+    "Private raw exports and screenshots are retained off Git. The manifest digests bind sorted UTF-8 lines of lowercase SHA-256, two spaces, the archive-relative file path and LF. Intermediate reviews and calibration copies are not additional samples."
+  ],
+  "android": {
+    "device": "Galaxy Z Fold7 SM-F966U1, Android 17, Chrome 159.0.8154.112",
+    "screen": "1080 x 2520 outer display in portrait, DPR 2.625, adaptive refresh",
+    "adapters": {
+      "webgl2": "ANGLE Adreno 830, no GPU timer",
+      "webgpu": "Qualcomm adreno-8xx with timestamp queries"
+    },
+    "mode": "Foreground USB, secure and cross-origin isolated. Normal Chrome. OS input before and after timed batches. No recording or debugger during measurement. Battery readings 30.8 to 35.5 C. Thermal status 0 when checked.",
+    "originals": {
+      "pageExports": 72,
+      "sha256OfExportManifest": "2c44bb70b2bc523f5b355fbd15c96b095fdd45d53babbdbe08821d3cf8595f06"
+    },
+    "functionality": {
+      "distinctPassed": 10,
+      "runs": 12,
+      "assertions": 864
+    },
+    "touch": {
+      "method": "Android system input, not hand taps",
+      "cases": 24,
+      "trustedTouches": 192,
+      "homeReturns": 24,
+      "hiddenMs": [
+        5845.475,
+        5955.09
+      ],
+      "sceneCleanups": 72,
+      "limitations": "168 active pairs of images differ at edges. The other 24 were captured after disposal with part of the reference clipped. The 12 WebGPU canvases there show the CSS background. Final pre-disposal pixels not confirmed."
+    },
+    "gpu": [
+      {
+        "group": "fold7-p01--atlas--webgl2",
+        "status": "incomplete",
+        "calibration": "incomplete",
+        "issues": [
+          "unmeasured GPU"
+        ],
+        "flags": []
+      },
+      {
+        "group": "fold7-p01--atlas--webgpu",
+        "status": "incomplete",
+        "calibration": "incomplete",
+        "issues": [],
+        "flags": [
+          [
+            "cpu.p95",
+            "noisy"
+          ]
+        ]
+      },
+      {
+        "group": "fold7-p02--atlas--webgpu",
+        "status": "incomplete",
+        "calibration": "incomplete",
+        "issues": [],
+        "flags": [
+          [
+            "cpu.p50",
+            "noisy"
+          ],
+          [
+            "cpu.p99",
+            "noisy"
+          ]
+        ]
+      },
+      {
+        "group": "fold7-p01--dynamic--webgl2",
+        "status": "incomplete",
+        "calibration": "incomplete",
+        "issues": [
+          "unmeasured GPU"
+        ],
+        "flags": []
+      },
+      {
+        "group": "fold7-p01--dynamic--webgpu",
+        "status": "fail",
+        "calibration": "pass",
+        "issues": [],
+        "flags": [],
+        "sevenPairs": [
+          {
+            "metric": "cpu.p95",
+            "off": 3.055,
+            "on": 3.27,
+            "pairsWithinLimit": 1,
+            "verdict": "fail"
+          },
+          {
+            "metric": "gpu.p95",
+            "off": 1.835008,
+            "on": 1.835008,
+            "pairsWithinLimit": 7,
+            "verdict": "pass"
+          }
+        ]
+      },
+      {
+        "group": "fold7-p02--dynamic--webgpu",
+        "status": "fail",
+        "calibration": "pass",
+        "issues": [],
+        "flags": [],
+        "sevenPairs": [
+          {
+            "metric": "cpu.p95",
+            "off": 3.27,
+            "on": 3.47,
+            "pairsWithinLimit": 3,
+            "verdict": "fail"
+          },
+          {
+            "metric": "gpu.p95",
+            "off": 1.835008,
+            "on": 1.835008,
+            "pairsWithinLimit": 7,
+            "verdict": "pass"
+          }
+        ]
+      },
+      {
+        "group": "fold7-p01--shop--webgl2",
+        "status": "incomplete",
+        "calibration": "incomplete",
+        "issues": [
+          "unmeasured GPU"
+        ],
+        "flags": []
+      },
+      {
+        "group": "fold7-p01--shop--webgpu",
+        "status": "pass",
+        "calibration": "pass",
+        "issues": [],
+        "flags": [],
+        "sevenPairs": [
+          {
+            "metric": "gpu.p95",
+            "off": 1.835008,
+            "on": 0.98304,
+            "pairsWithinLimit": 7,
+            "verdict": "pass"
+          },
+          {
+            "metric": "drawsPerFrame",
+            "off": 51,
+            "on": 2,
+            "pairsWithinLimit": 7,
+            "verdict": "pass"
+          },
+          {
+            "metric": "captureAndPrepare.p50",
+            "off": 4.485,
+            "on": 0.95,
+            "pairsWithinLimit": 7,
+            "verdict": "pass"
+          },
+          {
+            "metric": "firstAnd60.cpu",
+            "off": 85.449997,
+            "on": 47.879998,
+            "pairsWithinLimit": 7,
+            "verdict": "pass"
+          }
+        ]
+      },
+      {
+        "group": "fold7-p01--target--webgl2",
+        "status": "incomplete",
+        "calibration": "incomplete",
+        "issues": [
+          "unmeasured GPU"
+        ],
+        "flags": []
+      },
+      {
+        "group": "fold7-p02--target--webgpu",
+        "status": "pass",
+        "calibration": "pass",
+        "issues": [],
+        "flags": [],
+        "sevenPairs": [
+          {
+            "metric": "gpu.p95",
+            "off": 2.097152,
+            "on": 1.114112,
+            "pairsWithinLimit": 7,
+            "verdict": "pass"
+          }
+        ]
+      }
+    ],
+    "excluded": "The first WebGPU target calibration had a screenshot check 7734 ms before completion. Archived without a comparison. A fresh full series followed.",
+    "cpu": {
+      "features": {
+        "state": "awaiting-device-review",
+        "bb": 5,
+        "bc": 7,
+        "metricsMs": [
+          {
+            "key": "mount1000.p95",
+            "off": 0.165,
+            "on": 0.305,
+            "pairsWithinLimit": 7
+          },
+          {
+            "key": "unmount1000.p95",
+            "off": 0.005,
+            "on": 0.14,
+            "pairsWithinLimit": 7
+          },
+          {
+            "key": "orderQuery2000.p95",
+            "off": 0.835,
+            "on": 0.3,
+            "pairsWithinLimit": 7
+          }
+        ]
+      },
+      "hit": {
+        "state": "awaiting-device-review",
+        "bb": 5,
+        "bc": 7,
+        "metricsMs": [
+          {
+            "key": "hit1000-depth-1.p95",
+            "off": 0.215,
+            "on": 0.22,
+            "pairsWithinLimit": 7
+          },
+          {
+            "key": "hit1000-depth-8.p95",
+            "off": 0.22,
+            "on": 0.22,
+            "pairsWithinLimit": 7
+          },
+          {
+            "key": "hit1000-depth-32.p95",
+            "off": 0.225,
+            "on": 0.23,
+            "pairsWithinLimit": 7
+          }
+        ]
+      }
+    },
+    "soak": [
+      {
+        "backend": "webgl2",
+        "status": "recorded",
+        "rounds": 223,
+        "elapsedMs": 1801011.725,
+        "assertions": 1341,
+        "errors": 0,
+        "failures": 0,
+        "warnings": 0,
+        "badRounds": 0,
+        "partial": false,
+        "interrupted": false,
+        "issues": [],
+        "closedLogicalZero": true,
+        "last20IdlePoolBytes": [
+          1050520,
+          1050520
+        ],
+        "last20HeapBytes": [
+          202551697,
+          202982533
+        ],
+        "inspect": [
+          "observedHeapBytes"
+        ]
+      },
+      {
+        "backend": "webgpu",
+        "status": "recorded",
+        "rounds": 224,
+        "elapsedMs": 1804546.285,
+        "assertions": 1347,
+        "errors": 0,
+        "failures": 0,
+        "warnings": 0,
+        "badRounds": 0,
+        "partial": false,
+        "interrupted": false,
+        "issues": [],
+        "closedLogicalZero": true,
+        "last20IdlePoolBytes": [
+          1064960,
+          1064960
+        ],
+        "last20HeapBytes": [
+          198489506,
+          199119970
+        ],
+        "inspect": [
+          "observedHeapBytes"
+        ]
+      }
+    ],
+    "processPssKB": {
+      "webgl2": [
+        340013,
+        323333
+      ],
+      "webgpu": [
+        316791,
+        319096
+      ]
+    },
+    "heap": "The last 20 JS heap values grew on both backends. Both runs also showed drops earlier. Page records themselves grow. Engine counters reached zero at close. This does not isolate a leak.",
+    "reviewExit": 2,
+    "gpuMethod": "Each backend first ran an atlas probe. Four WebGL2 groups lack hardware time. Both WebGPU atlas series stopped before any cross-version comparison. The three other WebGPU comparisons are 7.6 off versus on.",
+    "rotation": "Returned to automatic rotation. Active orientation after returning home differed from the initial landscape reading."
+  },
+  "ios": {
+    "device": "iPhone 15 Pro Max, iOS 27.2.1, Safari 27.2",
+    "screen": "430 x 932 CSS pixels, DPR 3, portrait. Refresh rate and thermal state unknown.",
+    "adapters": {
+      "webgl2": "Apple GPU, no GPU timer",
+      "webgpu": "Apple GPU with timestamp queries"
+    },
+    "mode": "Supplementary only. Ordinary Safari over a device-local loopback. Secure context and cross-origin isolation. Functional and preliminary probes used Web Inspector. A scripted button activation was scheduled in advance for separate runs. Inspector detached before timing and reconnected afterwards. All 45 detached exports have positive measured time margins on both sides. Excluded from formal performance acceptance.",
+    "originals": {
+      "pageExports": 55,
+      "sha256OfExportManifest": "eb5d5fb71334618b1be66ddc58aefdbe544f811cabc27c9eb2e4f1b44836122f"
+    },
+    "functionality": {
+      "distinctPassed": 10,
+      "runs": 12,
+      "assertions": 864
+    },
+    "touch": "Not run. XCTest required device-owner approval. No synthetic pointer events.",
+    "supplementaryGpu": [
+      {
+        "group": "ip15aux01--atlas--webgl2",
+        "status": "incomplete",
+        "calibration": "incomplete",
+        "issues": [
+          "unmeasured GPU"
+        ],
+        "flags": [
+          [
+            "cpu.p95",
+            "noisy"
+          ],
+          [
+            "cpu.p99",
+            "noisy"
+          ],
+          [
+            "intervalOver60HzPct",
+            "noisy"
+          ]
+        ]
+      },
+      {
+        "group": "ip15aux01--atlas--webgpu",
+        "status": "incomplete",
+        "calibration": "incomplete",
+        "issues": [],
+        "flags": [
+          [
+            "intervalOver60HzPct",
+            "noisy"
+          ]
+        ]
+      },
+      {
+        "group": "ip15aux01--dynamic--webgl2",
+        "status": "incomplete",
+        "calibration": "incomplete",
+        "issues": [
+          "unmeasured GPU"
+        ],
+        "flags": [
+          [
+            "cpu.p95",
+            "noisy"
+          ]
+        ]
+      },
+      {
+        "group": "ip15aux01--dynamic--webgpu",
+        "status": "incomplete",
+        "calibration": "incomplete",
+        "issues": [],
+        "flags": [
+          [
+            "cpu.p95",
+            "noisy"
+          ],
+          [
+            "gpu.p95",
+            "noisy"
+          ]
+        ]
+      },
+      {
+        "group": "ip15aux01--shop--webgl2",
+        "status": "incomplete",
+        "calibration": "incomplete",
+        "issues": [
+          "unmeasured GPU"
+        ],
+        "flags": []
+      },
+      {
+        "group": "ip15aux01--shop--webgpu",
+        "status": "pass",
+        "calibration": "pass",
+        "issues": [],
+        "flags": [],
+        "sevenPairs": [
+          {
+            "metric": "gpu.p95",
+            "off": 0.929875,
+            "on": 0.466126,
+            "pairsWithinLimit": 7,
+            "verdict": "pass"
+          },
+          {
+            "metric": "drawsPerFrame",
+            "off": 51,
+            "on": 2,
+            "pairsWithinLimit": 7,
+            "verdict": "pass"
+          },
+          {
+            "metric": "captureAndPrepare.p50",
+            "off": 2.84,
+            "on": 1.1,
+            "pairsWithinLimit": 7,
+            "verdict": "pass"
+          },
+          {
+            "metric": "firstAnd60.cpu",
+            "off": 18.02,
+            "on": 9.12,
+            "pairsWithinLimit": 7,
+            "verdict": "pass"
+          }
+        ]
+      },
+      {
+        "group": "ip15aux01--target--webgl2",
+        "status": "incomplete",
+        "calibration": "incomplete",
+        "issues": [
+          "unmeasured GPU"
+        ],
+        "flags": []
+      },
+      {
+        "group": "ip15aux01--target--webgpu",
+        "status": "pass",
+        "calibration": "pass",
+        "issues": [],
+        "flags": [],
+        "sevenPairs": [
+          {
+            "metric": "gpu.p95",
+            "off": 1.299668,
+            "on": 0.044583,
+            "pairsWithinLimit": 7,
+            "verdict": "pass"
+          }
+        ]
+      },
+      {
+        "group": "ip15aux02--atlas--webgpu",
+        "status": "incomplete",
+        "calibration": "incomplete",
+        "issues": [],
+        "flags": [
+          [
+            "cpu.p95",
+            "noisy"
+          ],
+          [
+            "intervalOver60HzPct",
+            "noisy"
+          ]
+        ]
+      },
+      {
+        "group": "ip15aux02--dynamic--webgpu",
+        "status": "pass",
+        "calibration": "pass",
+        "issues": [],
+        "flags": [],
+        "sevenPairs": [
+          {
+            "metric": "cpu.p95",
+            "off": 3,
+            "on": 3.02,
+            "pairsWithinLimit": 5,
+            "verdict": "pass"
+          },
+          {
+            "metric": "gpu.p95",
+            "off": 0.939042,
+            "on": 0.944625,
+            "pairsWithinLimit": 7,
+            "verdict": "pass"
+          }
+        ]
+      }
+    ],
+    "supplementaryCpu": {
+      "features": {
+        "state": "awaiting-device-review",
+        "bb": 5,
+        "bc": 7,
+        "metricsMs": [
+          {
+            "key": "mount1000.p95",
+            "off": 0.22,
+            "on": 0.34,
+            "pairsWithinLimit": 7
+          },
+          {
+            "key": "unmount1000.p95",
+            "off": 0.02,
+            "on": 0.1,
+            "pairsWithinLimit": 7
+          },
+          {
+            "key": "orderQuery2000.p95",
+            "off": 0.24,
+            "on": 0.38,
+            "pairsWithinLimit": 7
+          }
+        ]
+      },
+      "hit": {
+        "state": "awaiting-device-review",
+        "bb": 5,
+        "bc": 7,
+        "metricsMs": [
+          {
+            "key": "hit1000-depth-1.p95",
+            "off": 0.24,
+            "on": 0.26,
+            "pairsWithinLimit": 7
+          },
+          {
+            "key": "hit1000-depth-8.p95",
+            "off": 0.24,
+            "on": 0.26,
+            "pairsWithinLimit": 7
+          },
+          {
+            "key": "hit1000-depth-32.p95",
+            "off": 0.24,
+            "on": 0.26,
+            "pairsWithinLimit": 7
+          }
+        ]
+      }
+    },
+    "supplementarySoak": [
+      {
+        "backend": "webgl2",
+        "status": "recorded",
+        "rounds": 223,
+        "elapsedMs": 1804134.88,
+        "assertions": 1341,
+        "errors": 0,
+        "failures": 0,
+        "warnings": 0,
+        "badRounds": 0,
+        "partial": false,
+        "interrupted": false,
+        "issues": [],
+        "closedLogicalZero": true,
+        "last20IdlePoolBytes": [
+          1050520,
+          1050520
+        ],
+        "last20HeapBytes": null,
+        "inspect": []
+      },
+      {
+        "backend": "webgpu",
+        "status": "recorded",
+        "rounds": 224,
+        "elapsedMs": 1801213.38,
+        "assertions": 1347,
+        "errors": 0,
+        "failures": 0,
+        "warnings": 0,
+        "badRounds": 0,
+        "partial": false,
+        "interrupted": false,
+        "issues": [],
+        "closedLogicalZero": true,
+        "last20IdlePoolBytes": [
+          1064960,
+          1064960
+        ],
+        "last20HeapBytes": null,
+        "inspect": []
+      }
+    ],
+    "reviewExit": 2,
+    "reviewExitScope": "Functional export only. Supplemental timing groups reviewed separately, not included in the formal input."
+  },
+  "reproduction": [
+    "Use the dynamic variant of tools/bench-display76-shop.mjs at the candidate. On the 512 x 512 panel of 25 cards and 200 icons, alternate the first icon between x=24 and x=25. Keep every other element unchanged.",
+    "Compare direct rendering with cacheAsBitmap using the same page. Include 600 moving frames before the regular 1800 samples. Both Android runs passed the five-pair same-version calibration, then missed the CPU p95 limit. GPU p95 stayed within the limit in all pairs.",
+    "In both groups the median step p95 remained 0.015 ms. Median synchronous render p95 was 3.045 to 3.255 ms and 3.255 to 3.455 ms. At the end the cache reported direct / changed and one rebuild. Review dependency validation in packages/runtime/src/bitmapCache.ts before assigning a cause."
+  ],
+  "cleanup": "The Android test tab and only the temporary port mappings were removed. Automatic rotation was restored. The dedicated Safari tabs and temporary test apps were removed. The existing diagnostic app was kept stopped."
+}

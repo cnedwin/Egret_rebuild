@@ -1,3 +1,5 @@
+import { displayObservers } from "./displayObserverPort.js";
+import type { DisplayNotice } from "./displayObserverPort.js";
 import { isTexturedGeometry2D, isSharedGeometry2D } from "@egret/contracts";
 import type { TexturedGeometry2D, SharedGeometry2D, TextureRegion2D, TextureViewRegion2D } from "@egret/contracts";
 import { isAssetLease, readAssetLeaseValue } from "./AssetLease.js";
@@ -83,6 +85,7 @@ export class Mesh2D<G extends TexturedGeometry2D | SharedGeometry2D = TexturedGe
     const initial = readMeshTexture(textureLease),
       engine = engineOf(textureLease)!;
     engine.assertOpen();
+    let notice: DisplayNotice | undefined;
     let disposed = false,
       cleaned = false,
       finishListeners = (): void => {};
@@ -106,12 +109,18 @@ export class Mesh2D<G extends TexturedGeometry2D | SharedGeometry2D = TexturedGe
       cleaned = true;
       const cleanup = finishListeners;
       finishListeners = () => {};
-      cleanup();
+      try {
+        cleanup();
+      } finally {
+        notice?.publish();
+        notice = undefined;
+      }
     }
     // Retire all resources before any external cancellation-listener cleanup can reenter an owner.
     function beginDispose(): () => void {
       if (!disposed) {
         disposed = true;
+        notice = displayObservers?.terminal(node);
         writeMeshState(node, undefined);
         terminateNode(node);
       }

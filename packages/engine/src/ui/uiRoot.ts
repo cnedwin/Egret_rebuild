@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { runDisplayBatch } from '@egret/runtime';
 import { requireUiTheme, sameThemeMetrics, applyUiTheme } from './theme.js';
 import type { UiTheme } from './theme.js';
 import { EgretError, DisplayObject } from '@egret/runtime';
@@ -707,7 +708,7 @@ export function createUiRoot(options: UiRootOptions): UiRoot {
       }
     },
     commit(preparation) {
-      return commitPreparation(preparation);
+      return runDisplayBatch(() => commitPreparation(preparation));
     },
     snapshot() {
       return freeze({
@@ -718,88 +719,90 @@ export function createUiRoot(options: UiRootOptions): UiRoot {
       });
     },
     dispose() {
-      if (closed) return;
-      closed = true;
-      owner.remove(onOwnerAbort);
-      const errors: unknown[] = preparedWindow?.cleanupErrors ?? [];
-      errors.push(...closeEditorRoot());
-      cancelFlight?.(new EgretError('UI_CLOSED'));
-      for (const candidate of [...candidates]) clearCandidate(candidate, errors);
-      try {
-        keyboard?.dispose();
-      } catch (cause) {
-        errors.push(cause);
-      }
-      try {
-        display.detach(rootWrapper);
-      } catch (e) {
-        errors.push(e);
-      }
-      if (input?.state() === 'active') sync(errors);
-      discardWindow(errors, 'dispose');
-      for (const leaf of [...allLeafBindings]) retireLeaf(leaf, errors);
-      leafBindings.clear();
-      for (const b of [...allBindings]) retire(b, 'dispose', errors);
-      for (const s of [...shells.values(), ...pool]) {
+      runDisplayBatch(() => {
+        if (closed) return;
+        closed = true;
+        owner.remove(onOwnerAbort);
+        const errors: unknown[] = preparedWindow?.cleanupErrors ?? [];
+        errors.push(...closeEditorRoot());
+        cancelFlight?.(new EgretError('UI_CLOSED'));
+        for (const candidate of [...candidates]) clearCandidate(candidate, errors);
         try {
-          s.scope.dispose();
+          keyboard?.dispose();
+        } catch (cause) {
+          errors.push(cause);
+        }
+        try {
+          display.detach(rootWrapper);
         } catch (e) {
           errors.push(e);
         }
-      }
-      for (const s of fills) {
+        if (input?.state() === 'active') sync(errors);
+        discardWindow(errors, 'dispose');
+        for (const leaf of [...allLeafBindings]) retireLeaf(leaf, errors);
+        leafBindings.clear();
+        for (const b of [...allBindings]) retire(b, 'dispose', errors);
+        for (const s of [...shells.values(), ...pool]) {
+          try {
+            s.scope.dispose();
+          } catch (e) {
+            errors.push(e);
+          }
+        }
+        for (const s of fills) {
+          try {
+            s.dispose();
+          } catch (e) {
+            errors.push(e);
+          }
+        }
         try {
-          s.dispose();
+          if (listWrapper !== undefined) display.disposeWrapper(listWrapper);
+          display.disposeWrapper(rootWrapper);
         } catch (e) {
           errors.push(e);
         }
-      }
-      try {
-        if (listWrapper !== undefined) display.disposeWrapper(listWrapper);
-        display.disposeWrapper(rootWrapper);
-      } catch (e) {
-        errors.push(e);
-      }
-      bindings.clear();
-      shells.clear();
-      pool = [];
-      fills = [];
-      preparedWindow = undefined;
-      retentions.clear();
-      editorRetentions.clear();
-      retentionCount = 0;
-      heightUpdates.clear();
-      dirty.clear();
-      source = undefined;
-      revealIntent = undefined;
-      committedSource = undefined;
-      committedIndex = undefined;
-      plan = undefined;
-      committedTree = undefined;
-      tree = emptyTree;
-      authoredTree = emptyTree;
-      themeBindings = new Map();
-      theme = undefined;
-      committedTheme = undefined;
-      leafContents = new Map();
-      input = undefined;
-      inputIdentity = undefined;
-      unsubscribeClose();
-      snapshot = freeze({
-        ...snapshot,
-        theme: undefined,
-        rows: freeze([]),
-        boxes: freeze([]),
-        scrollExtent: 0,
-        scrollOffset: 0,
-        anchor: undefined,
-        counters: counters()
-      });
-      if (errors.length !== 0)
-        throw new EgretError('UI_CLEANUP_FAILED', {
-          cause: errors[0],
-          cleanupErrors: errors.slice(1)
+        bindings.clear();
+        shells.clear();
+        pool = [];
+        fills = [];
+        preparedWindow = undefined;
+        retentions.clear();
+        editorRetentions.clear();
+        retentionCount = 0;
+        heightUpdates.clear();
+        dirty.clear();
+        source = undefined;
+        revealIntent = undefined;
+        committedSource = undefined;
+        committedIndex = undefined;
+        plan = undefined;
+        committedTree = undefined;
+        tree = emptyTree;
+        authoredTree = emptyTree;
+        themeBindings = new Map();
+        theme = undefined;
+        committedTheme = undefined;
+        leafContents = new Map();
+        input = undefined;
+        inputIdentity = undefined;
+        unsubscribeClose();
+        snapshot = freeze({
+          ...snapshot,
+          theme: undefined,
+          rows: freeze([]),
+          boxes: freeze([]),
+          scrollExtent: 0,
+          scrollOffset: 0,
+          anchor: undefined,
+          counters: counters()
         });
+        if (errors.length !== 0)
+          throw new EgretError('UI_CLEANUP_FAILED', {
+            cause: errors[0],
+            cleanupErrors: errors.slice(1)
+          });
+      });
     }
   };
   // Layer publication has its own epoch: pending content can finish without resurrecting an old overlay.

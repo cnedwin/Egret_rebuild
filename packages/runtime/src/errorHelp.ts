@@ -36,6 +36,7 @@ const AREAS: readonly (readonly [string, string])[] = [
   ['CONTENT', 'content loading'],
   ['COORDINATE', 'a coordinate query'],
   ['DISPLAY_EFFECT', 'a render effect'],
+  ['DISPLAY_OBSERVER', 'a display observer'],
   ['DISPLAY_SUBTREE', 'a prepared display subtree'],
   ['DISPLAY_TREE', 'the display tree'],
   ['DISPLAY', 'a display object'],
@@ -57,6 +58,7 @@ const AREAS: readonly (readonly [string, string])[] = [
   ['KEYBOARD', 'the keyboard'],
   ['KTX2', 'KTX2 picture decoding'],
   ['LAYOUT', 'a layout'],
+  ['RENDER_TARGET', 'a render texture'],
   ['SHADER2D', 'a custom 2D shader'],
   ['MANIFEST_BINDING', 'a manifest binding'],
   ['MANIFEST_GROUP', 'a manifest group'],
@@ -381,6 +383,13 @@ const WRITTEN: Readonly<Record<string, string>> = {
     'A value given to a display object is not valid: positions, scales, rotation and alpha are finite numbers (an alpha is held to 0 and 1) and visible is a boolean.',
   DISPLAY_SIZE_UNAVAILABLE:
     'The object draws nothing, so it has no width or height to scale to a size. Draw it first, or set scaleX and scaleY.',
+  DISPLAY_OBSERVER_LIMIT: 'A display observer kept editing the tree. Stop the feedback loop before retrying.',
+  DISPLAY_OBSERVER_CLEANUP_FAILED: 'The cancellation signal failed to remove its display observer.',
+  RENDER_TARGET_BOUNDS: 'Use finite bounds and a positive scale for a nonempty render texture.',
+  RENDER_TARGET_DEPENDENCY: 'A render texture cannot depend on the screen or clock.',
+  RENDER_TARGET_FEEDBACK: 'A render texture cannot sample itself during an update.',
+  RENDER_TARGET_STALE: 'Draw the render texture again before reading its pixels.',
+  HIT_TEST_PIXEL_UNAVAILABLE: 'Pixel hit testing needs readable pixels or a matching mask.',
   DISPLAY_CYCLE: 'A container cannot be added to itself or to one of its own descendants.',
   DISPLAY_TREE_INVARIANT:
     'The display tree changed while it was being walked, or a node was reached twice. Do not change the tree from inside a capture or a query.',
@@ -521,20 +530,25 @@ interface Tables {
   readonly other: (area: string, rest: string) => string;
   readonly cache: Map<string, string>;
 }
+// Errors read the selected dictionary directly. A game using only the default language
+// need not retain the multilingual API or its other dictionaries in a bundled build.
+// Keep cache construction out of error handling, which also runs after an allocation fails.
+const english: Tables = {
+  cache: new Map(),
+  areas: AREAS,
+  endings: ENDINGS,
+  written: WRITTEN,
+  other: (area, rest) => 'A problem with ' + area + ': ' + rest + '.'
+};
+let selected = english;
 const TABLES: Readonly<Record<ErrorLanguage, Tables>> = {
-  en: {
-    areas: AREAS,
-    endings: ENDINGS,
-    written: WRITTEN,
-    other: (area, rest) => 'A problem with ' + area + ': ' + rest + '.',
-    cache: new Map()
-  },
+  en: english,
   zh: {
+    cache: new Map(),
     areas: ZH_AREAS,
     endings: ZH_ENDINGS,
     written: ZH_WRITTEN,
-    other: (area, rest) => area + '出现问题：`' + rest + '`。',
-    cache: new Map()
+    other: (area, rest) => area + '出现问题：`' + rest + '`。'
   }
 };
 let language: ErrorLanguage = 'en';
@@ -544,6 +558,7 @@ let language: ErrorLanguage = 'en';
  */
 export function setErrorLanguage(value: ErrorLanguage): void {
   if (value !== 'en' && value !== 'zh') throw new TypeError('The language of errors is "en" or "zh".');
+  selected = TABLES[value];
   language = value;
 }
 /** The language error messages are written in. */
@@ -556,12 +571,18 @@ const words = (tokens: readonly string[]): string => tokens.join(' ').toLowerCas
  * language given, or the one set by `setErrorLanguage`. A code this SDK does not know gives an empty string.
  */
 export function describeErrorCode(code: string, inLanguage: ErrorLanguage = language): string {
-  const tables = TABLES[inLanguage];
-  if (typeof code !== 'string' || tables === undefined) return '';
+  return inLanguage === 'en' || inLanguage === 'zh' ? sentence(code, TABLES[inLanguage]) : '';
+}
+/** The currently selected language for a newly constructed error. */
+export function currentErrorHelp(code: string): string {
+  return sentence(code, selected);
+}
+function sentence(code: string, tables: Tables): string {
+  if (typeof code !== 'string') return '';
   const cache = tables.cache,
     known = cache.get(code);
   if (known !== undefined) return known;
-  let text = tables.written[code] ?? '';
+  let text = Object.hasOwn(tables.written, code) ? tables.written[code]! : '';
   if (text === '' && /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/.test(code)) {
     const area = tables.areas.find(([prefix]) => code === prefix || code.startsWith(prefix + '_'));
     // A code without a known area has a sentence only when it is written above.

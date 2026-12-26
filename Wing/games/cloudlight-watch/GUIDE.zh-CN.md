@@ -340,7 +340,7 @@
 | `wing.pause`、`wing.settings` | 暂停菜单、平静模式 | `scenes/arena.ts`、`world.ts` |
 | `wing.slot3d`、`wing.asset`、`wing.act`、`wing.tag` | 可替换的模型和图片、动作片段、有名字的物体 | `world.ts`、`whaleView.ts`、`specialistView.ts`、`buildPalette.ts`、`crownPalette.ts`、各画面 |
 | `wing.commercial.track`、`wing.emitEvent`、`wing.state`、`wing.autoplay` | 数据统计、事件、每帧数值、自动试玩 | `data.ts`、`scenes/arena.ts`、`main.ts`、`autoplay.ts` |
-| `createGestures`（`@egret/engine/input`）、`game.pointer`、`game.keys`、`game.hints`、`game.confirm`、`game.button` | 点击、拖动和双指；滚轮；按键；按键提示；确认框 | `interface.ts`、`scenes/arena.ts`、`scenes/screens.ts` |
+| `createGestures`（`@egret/3d`）、`game.pointer`、`game.keys`、`game.hints`、`game.confirm`、`game.button` | 点击、拖动和双指；滚轮；按键；按键提示；确认框 | `interface.ts`、`scenes/arena.ts`、`scenes/screens.ts` |
 | `Object3D`、`Mesh3D`、`InstancedMesh3D`、`createGeometry3D`、`createStandardMaterial3D`、`createSurfaceMaterial3D`、`createUnlitMaterial3D`、`Texture3D`、`loadTexture3D`（`@egret/3d`） | 建模工具的网格和石、木、树皮纹理，实例化的景物和特效，柔光，云海 | `kit/model3d.ts`、`softLight.ts`、`modelEffects.ts`、`weaponView.ts`、`whaleView.ts`、`sky.ts` |
 | `game.look`、`game.sun`、`game.lamp`、`game.camera` | 光照、阴影、灯、视场角 | `world.ts`、`whaleView.ts` |
 | `game.tween`、`burst`、`shake`、`hitStop`、`flash`、`timeScale`、`reducedMotion` | 动效与反馈、慢镜、平静模式 | `world.ts`、`weaponView.ts`、`scenes/arena.ts` |

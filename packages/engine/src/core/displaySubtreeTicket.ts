@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Scope, EgretError } from '@egret/runtime';
+import { Scope, EgretError, runDisplayBatch } from '@egret/runtime';
 import type { DisplayObject, DisplayObjectContainer, EngineContext } from '@egret/runtime';
 
 declare const displaySubtreeTicketBrand: unique symbol;
@@ -48,8 +48,10 @@ export function createDisplaySubtreeTickets(context: Context, operations: Operat
           if (this !== handle) throw new EgretError('DISPLAY_SUBTREE_TICKET_INVALID');
           const current = available(handle);
           idle();
-          operations.commit(current.token!);
-          current.token = undefined;
+          runDisplayBatch(() => {
+            operations.commit(current.token!);
+            current.token = undefined;
+          });
         },
         dispose(this: unknown): void {
           if (this !== handle) throw new EgretError('DISPLAY_SUBTREE_TICKET_INVALID');

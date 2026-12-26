@@ -237,6 +237,33 @@ test('all three exporters admit the narrow native entry and enforce the same str
     assert.deepEqual(report.required,['world3d','world3d.instancing','world3d.mixedMaterials']);
     if(target!=='android')assert.ok(!report.available.includes('world3d.transparent'));
   }
+  // Portable display functions share the same runtime objects as the main engine.
+  const displaySource=[
+    "import {Sprite} from '@egret/engine';",
+    "import {observeDisplay, enablePixelHit, setZIndex, getZIndex} from '@egret/engine/display';",
+    'export function openGame() {',
+    '  const sprite = new Sprite();',
+    '  setZIndex(sprite, 3);',
+    '  return [getZIndex(sprite), typeof observeDisplay, typeof enablePixelHit];',
+    '}',
+    'globalThis.fixture = openGame;'
+  ].join('\n');
+  await writeGame(displaySource,['ui']);
+  for (const [target,exportGame] of Object.entries(publicExport)) {
+    const out=path.join(directory,'display-'+target);
+    await exportGame(out);
+    const report=JSON.parse(await readFile(path.join(out,'native-capabilities.json'),'utf8'));
+    assert.equal(report.mode,'required');
+    assert.equal(report.admitted,true,target);
+    assert.equal(report.unsupportedImportCount,0,target);
+  }
+  // Even an unused browser import alongside the portable entry must still fail before publication.
+  await writeGame(displaySource+"\nimport '@egret/engine/web/input';",['ui']);
+  for (const [target,exportGame] of Object.entries(publicExport)) {
+    const out=path.join(directory,'display-browser-'+target);
+    await assert.rejects(exportGame(out), /Native capability admission refused.*@egret\/engine\/web\/input/s);
+    await assert.rejects(access(out),{code:'ENOENT'});
+  }
   await writeGame(browserSource,['ui']);
   for (const [target,exportGame] of Object.entries(publicExport)) {
     const out=path.join(directory,'refused-'+target);

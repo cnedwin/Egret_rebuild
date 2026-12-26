@@ -161,6 +161,8 @@ export interface SharedDrawState2D {
 
 /** A draw command that fills a rectangle with one color. */
 export interface SharedRectangleCommand2D extends SharedDrawState2D {
+  /** A session-owned GPU sample. Only a Host that negotiated target sampling can draw this command. */
+  readonly target2D?: object;
   readonly kind: 'rect';
   readonly rect: Rectangle2D;
   readonly fillColor: number;
@@ -238,6 +240,8 @@ declare const sharedRenderFrame2DBrand: unique symbol;
 export interface SharedRenderFrame2D {
   readonly [sharedRenderFrame2DBrand]: true;
   readonly profile: SharedFrameProfile2D;
+  /** Only a negotiated Host can sample the session-bound target references of this extension. */
+  readonly targetProfile?: 'egret.target2d/1';
   readonly colorRecipe: 'egret.linear-srgb-pma/1' | 'egret.srgb-pma/1';
   readonly targetRepresentation: 'egret.srgb-pma8-target/1' | 'egret.encoded-srgb-pma8-target/1';
   readonly outputRepresentation: 'egret.srgb-premultiplied-unorm8/1' | 'egret.srgb-opaque-unorm8/1';

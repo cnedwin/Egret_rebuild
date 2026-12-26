@@ -60,12 +60,16 @@ export class ShaderCapture {
   public constructor(
     private readonly engine: EngineContext,
     private readonly pageOf: (image: TextureImage2D, data: boolean) => number,
-    private readonly charge: (bytes: number) => void
+    private readonly charge: (bytes: number) => void,
+    private readonly snapshot = false
   ) {}
 
   #use(port: ShaderPort2D, shader: SharedShader2D): number | undefined {
     const images = port.images();
-    if (images === undefined) return undefined;
+    if (images === undefined) {
+      if (this.snapshot) throw new EgretError('RENDER_TARGET_DEPENDENCY');
+      return undefined;
+    }
     let shaderIndex = this.#indexes.get(shader.id);
     if (shaderIndex === undefined) {
       this.charge(256);
@@ -145,7 +149,7 @@ export class ShaderCapture {
     port.seen(this.engine);
     const shader = port.program('direct', true);
     if (shader === undefined) {
-      this.reading ||= port.reading;
+      this.reading ||= this.snapshot || port.reading;
       return undefined;
     }
     const local = shader.usesLocal || shader.vertex ? inverseOf(matrix) : undefined;
@@ -167,7 +171,7 @@ export class ShaderCapture {
       port.seen(this.engine);
       const shader = port.program('offscreen', upright),
         local = shader?.usesLocal === true ? inverseOf(matrix) : undefined;
-      if (shader === undefined) this.reading ||= port.reading;
+      if (shader === undefined) this.reading ||= this.snapshot || port.reading;
       if (shader === undefined || local === null) continue;
       const use = this.#use(port, shader);
       if (use === undefined) continue;

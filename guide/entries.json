@@ -6,6 +6,7 @@
     "@egret/engine/audio": [],
     "@egret/engine/bitmapfont": [],
     "@egret/engine/camera": [],
+    "@egret/engine/display": [],
     "@egret/engine/input": [],
     "@egret/engine/input/gamepad": [],
     "@egret/engine/input/hover": [],

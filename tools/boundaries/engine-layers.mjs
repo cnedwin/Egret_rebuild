@@ -64,6 +64,9 @@ const engineLazyImports = new Set([
   // The WebGPU Host loads the templates and the programs of custom 2D shaders with the first one it is given.
   'web/webgpu/WebGPUHost.ts -> ./webgpuShader2D.js',
   'dist/web/webgpu/WebGPUHost.js -> ./webgpuShader2D.js',
+  // Only the snapshot factory in the opt-in display facade can ask for native readback.
+  'web/display.ts -> ./shared/targetReadback2D.js',
+  'dist/web/display.js -> ./shared/targetReadback2D.js',
   // Static baking is optional: importing the game or Play alone must not load geometric preparation.
   'web/shared/staticGraphicsTexture.ts -> ../../rendering/prepareSharedDraws2D.js',
   'dist/web/shared/staticGraphicsTexture.js -> ../../rendering/prepareSharedDraws2D.js',

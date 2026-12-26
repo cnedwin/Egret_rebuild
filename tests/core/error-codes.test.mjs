@@ -56,6 +56,10 @@ test('EC02 a code of no known area has its code as its message, and a cause is k
   assert.equal(plain.code, 'ZZ_NOT_A_CODE');
   assert.equal(plain.cause, cause);
   assert.equal(describeErrorCode('ZZ_NOT_A_CODE'), '');
+  for (const key of ['__proto__', 'constructor', 'toString']) {
+    for (const language of ['en', 'zh']) assert.equal(describeErrorCode(key, language), '');
+    assert.equal(new egret.EgretError(key).message, key);
+  }
   // Put together from an area and an ending, with the name between them kept.
   assert.equal(
     describeErrorCode('TWEEN_NOT_STARTED'),
@@ -139,6 +143,7 @@ test('EC05 the sentence of a message is in the language that was set, and the co
   }
   assert.equal(new egret.EgretError('FRAME_RENDER_FAILED').message, english.message);
   assert.equal(describeErrorCode('FRAME_RENDER_FAILED', 'de'), '');
+  assert.equal(describeErrorCode('FRAME_RENDER_FAILED', '__proto__'), '');
 });
 
 test('EC-cause a message ends with what caused the error, so a log of the message alone names the first failure', () => {

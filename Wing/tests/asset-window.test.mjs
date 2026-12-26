@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { saveRetroRig } from '../server/retro-project.mjs';
 import { createWingServer } from '../server/index.mjs';
+import { filterWorkbenchSlot, watchWorkbench } from './workbench-interaction.mjs';
 
 const skip = !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to run the built workbench in Chromium';
 
@@ -54,6 +55,13 @@ test('large asset lists release distant media, keep focused controls and yield s
   // graphics card a click has waited its full 30 seconds behind it. Nothing here looks at how sharp the picture is, so
   // draw half as many pixels to a side.
   const page = await browser.newPage({ deviceScaleFactor: 0.5 });
+  const interaction = await watchWorkbench(t, page);
+  const category = async key => {
+    const testId = 'asset-cat-' + key;
+    const button = page.getByTestId(testId);
+    await interaction.click(button, { testId, label: 'filter ' + key, sameDocument: true });
+    await button.and(page.locator('.active')).waitFor();
+  };
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   const opened = await page.request.post(app.url + '/api/workspace/opened', { data: { projectId } });
@@ -135,13 +143,15 @@ test('large asset lists release distant media, keep focused controls and yield s
     'scrolling does not destroy the focused control'
   );
   await provider.evaluate(node => node.blur());
-  await page.getByTestId('asset-search-input').fill('sfx-select');
+  await filterWorkbenchSlot(page, 'sfx-select', 30000);
   const generate = page.getByTestId('btn-gen-sfx-select');
   await generate.waitFor();
   const choose = generate.locator('..').locator('select');
   await choose.selectOption('procedural-wav');
+  // Filter before clearing the query. Otherwise a new rig iframe starts up just to be discarded by the click.
+  await category('audio');
   await page.getByTestId('asset-search-input').fill('');
-  await page.getByTestId('asset-cat-audio').click();
+  await page.getByTestId('btn-gen-sfx-return').waitFor();
   assert.equal(await choose.inputValue(), 'procedural-wav');
   // Sample while actually scrolling and filtering. Holding this test idle
   // with both the game and the rig preview drawing can starve software GL.
@@ -153,8 +163,10 @@ test('large asset lists release distant media, keep focused controls and yield s
     return new Set([...range.getClientRects()].map(rect => rect.top)).size;
   });
   assert.equal(lines, 1, 'the category and its count fit together on a narrow screen');
-  await page.getByTestId('asset-cat-all').click();
   await page.getByTestId('asset-search-input').fill('keeper-night');
+  await generate.waitFor({ state: 'detached' });
+  assert.equal(await bottom.count(), 0);
+  await category('all');
   await bottom.waitFor();
   await bottom.scrollIntoViewIfNeeded();
   assert.ok(await bottom.evaluate(node => node.getBoundingClientRect().right <= innerWidth));

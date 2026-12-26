@@ -13,7 +13,6 @@
  * scripts/build-desktop.mjs writes), or else those of the checkout. They answer as the command does, without a checkout.
  */
 import fs from 'node:fs';
-import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -161,17 +160,17 @@ export const WING_MCP_TOOLS = [
   {
     name: 'wing_get_project',
     description:
-      'Reads a game project: its metadata, the source of game.mjs, the feel parameters of tuning.json and a summary of its four layers of memory. 读取指定白鹭 7 游戏工程的元信息、game.mjs 源码、tuning.json 手感参数与四层活体记忆摘要。',
+      'Reads project metadata, tuning, memory, entry, editableFiles and baseVersion. For TypeScript, sourceFiles contains src/main.ts by default. Request specific editable modules with paths. Single-file projects return gameMjs. 读取真实入口、可编辑文件、版本、参数和记忆。模块工程默认返回 src/main.ts，可通过 paths 读取其他源码。单文件工程返回 gameMjs。',
     inputSchema: {
       type: 'object',
-      properties: { projectId: { type: 'string' } },
+      properties: { projectId: { type: 'string' }, paths: { type: 'array', items: { type: 'string' }, maxItems: 256 } },
       required: ['projectId']
     }
   },
   {
     name: 'wing_write_game',
     description:
-      'Writes game.mjs and, if given, tuning.json, keeping the @pinned parameters and recording a revision. Editing a built-in template makes a personal copy: use the projectId returned for later calls. 更新 game.mjs 与可选 tuning.json，保留 @pinned 参数并记录修订。编辑内置模板会创建个人副本，后续操作请使用返回的 projectId。',
+      'Writes complete file contents and optional tuning as one revision, preserving pins. For TypeScript pass baseVersion and sourceFiles keyed by existing editableFiles from wing_get_project. For a single-file project pass gameMjs. Use the returned projectId after editing a template. 模块工程请用读取到的 baseVersion 和 sourceFiles 提交完整模块，单文件工程传 gameMjs。保留锁定参数并记录修订，编辑模板后请使用返回的副本 ID。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -182,15 +181,16 @@ export const WING_MCP_TOOLS = [
         },
         summary: { type: 'string' },
         gameMjs: { type: 'string' },
+        sourceFiles: { type: 'object', minProperties: 1, maxProperties: 256, additionalProperties: { type: 'string' } },
         tuning: { type: 'object' }
       },
-      required: ['projectId', 'gameMjs']
+      required: ['projectId']
     }
   },
   {
     name: 'wing_patch_tuning',
     description:
-      'Changes the feel parameters of tuning.json that are not pinned. Editing a built-in template makes a personal copy: use the projectId returned for later calls. 更新 tuning.json 中未锁定的手感参数。编辑内置模板会创建个人副本，后续操作请使用返回的 projectId。',
+      'Updates unpinned tuning values. Pass the baseVersion from wing_get_project for a TypeScript project. Editing a built-in template makes a personal copy: use the projectId returned for later calls. 更新未锁定的手感参数，模块工程须传入 baseVersion。编辑内置模板会创建个人副本，后续操作请使用返回的 projectId。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -360,28 +360,6 @@ export async function loadGameServerTools() {
     // A partial installation or invalid local configuration must leave ordinary Wing tools available.
     return undefined;
   }
-}
-
-function readMcpInputs(project, projectBytes, projectKey) {
-  const { dir } = project;
-  const meta = projectBytes(dir, 'wing.project.json');
-  const tuningBytes = projectBytes(dir, 'tuning.json');
-  const code = projectBytes(dir, 'game.mjs');
-  const pins = projectBytes(dir, '.wing/pins.json');
-  const digest = createHash('sha256').update(projectKey(project));
-  for (const data of [meta, tuningBytes, code, pins]) {
-    digest.update(String(data?.length ?? -1) + ':');
-    if (data) digest.update(data);
-  }
-  return {
-    baseVersion: digest.digest('hex'),
-    meta,
-    code,
-    tuningBytes,
-    project: JSON.parse(meta),
-    tuning: JSON.parse(tuningBytes),
-    gameMjs: code.toString('utf8')
-  };
 }
 
 export function createMcpDispatcher({
@@ -582,75 +560,8 @@ export function createMcpDispatcher({
     }
     if (['wing_get_project', 'wing_write_game', 'wing_patch_tuning'].includes(name)) {
       // Engine discovery must also work in a standalone server without a workspace or editor.
-      const { projectKey, editorProject } = await import('./retro-sources.mjs');
-      const { commitProjectSync, projectBytes, projectJson, readProject } = await import('./project/commit.mjs');
-      const mcpInputs = project => readMcpInputs(project, projectBytes, projectKey);
-      const source = workspace.requireProject(args.projectId);
-      const sourceKey = projectKey(source);
-      if (name === 'wing_get_project') {
-        return readProject(source.dir, () => {
-          editorProject(workspace, source.id, sourceKey);
-          const { project, tuning, gameMjs, baseVersion } = mcpInputs(source);
-          return { project, tuning, gameMjs, baseVersion, memoryBrief: memory.buildAgentMemoryBrief(source.id) };
-        });
-      }
-      const initial = readProject(source.dir, () => mcpInputs(source));
-      const writing = name === 'wing_write_game';
-      if (writing && typeof args.gameMjs !== 'string') throw new Error('gameMjs must be a string');
-      if (args.baseVersion !== undefined && args.baseVersion !== initial.baseVersion)
-        throw new Error('PROJECT_CONFLICT: read the project again');
-      const target = await ensureWritableTarget(args.projectId);
-      const { id: projectId, dir, autoForked } = target;
-      const key = projectKey(target);
-      const base = autoForked ? readProject(dir, () => mcpInputs(target)) : initial;
-      const patch = writing
-        ? (args.tuning ?? base.tuning)
-        : {
-            ...base.tuning,
-            parameters: (base.tuning.parameters || []).map(p =>
-              Object.hasOwn(args.values || {}, p.key) ? { ...p, value: args.values[p.key] } : p
-            )
-          };
-      const { tuningDoc, protectedKeys } = memory.enforcePinsOnTuning(projectId, patch);
-      const changes = { 'tuning.json': { before: base.tuningBytes, after: projectJson(tuningDoc) } };
-      let revision;
-      if (writing) {
-        revision = memory.nextRevision(projectId, base.project.revision);
-        const next = { ...base.project, revision, updatedAt: new Date().toISOString() };
-        const { before, after } = memory.planRevisionSnapshot(projectId, {
-          revision,
-          summary: args.summary || 'MCP 写入修订 r' + revision,
-          code: args.gameMjs,
-          tuning: tuningDoc,
-          project: next
-        });
-        changes['game.mjs'] = { before: base.code, after: args.gameMjs };
-        changes['.wing/revisions.json'] = { before, after };
-        changes['wing.project.json'] = { before: base.meta, after: projectJson(next) };
-      }
-      const receipt = commitProjectSync(dir, {
-        kind: writing ? 'code' : 'tuning',
-        changes,
-        verify: () => {
-          const original = editorProject(workspace, source.id, sourceKey);
-          const current = editorProject(workspace, projectId, key);
-          if (
-            mcpInputs(current).baseVersion !== base.baseVersion ||
-            (autoForked && mcpInputs(original).baseVersion !== initial.baseVersion)
-          )
-            throw new Error('PROJECT_CONFLICT: read the project again');
-        }
-      });
-      if (writing) onProjectMutated?.(projectId, 'code-updated');
-      else onProjectMutated?.(projectId, 'tuning-updated', tuningDoc);
-      return {
-        ok: true,
-        projectId,
-        autoForked,
-        protectedKeys,
-        seq: receipt.seq,
-        ...(writing ? { revision } : { tuning: tuningDoc })
-      };
+      const { projectTool } = await import('./project/mcp-project.mjs');
+      return projectTool(name, args, { workspace, memory, ensureWritableTarget, onProjectMutated });
     }
     if (name === 'wing_capture_spark') {
       const target = args.projectId ? await ensureWritableTarget(args.projectId) : null;

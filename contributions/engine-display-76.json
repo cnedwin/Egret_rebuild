@@ -1,0 +1,183 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "guide/cards/changes/changed-in-7-6.txt",
+      "originRole": "First-party Agent guidance and discovery for 2D display features. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "guide/cards/input/pixel-hit.txt",
+      "originRole": "First-party Agent guidance and discovery for 2D display features. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "guide/cards/render/bitmap-cache.txt",
+      "originRole": "First-party Agent guidance and discovery for 2D display features. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "guide/cards/render/display-order.txt",
+      "originRole": "First-party Agent guidance and discovery for 2D display features. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "guide/cards/render/render-texture-2d.txt",
+      "originRole": "First-party Agent guidance and discovery for 2D display features. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "guide/cards/structure/display-lifecycle.txt",
+      "originRole": "First-party Agent guidance and discovery for 2D display features. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/display-lifecycle-76.md",
+      "originRole": "First-party bilingual guide to 2D display features. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/display-picking-76.md",
+      "originRole": "First-party bilingual guide to 2D display features. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/display-textures-76.md",
+      "originRole": "First-party bilingual guide to 2D display features. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/display-lifecycle-76.md",
+      "originRole": "First-party bilingual guide to 2D display features. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/display-picking-76.md",
+      "originRole": "First-party bilingual guide to 2D display features. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/display-textures-76.md",
+      "originRole": "First-party bilingual guide to 2D display features. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "packages/engine/src/bitmapCache2D.ts",
+      "originRole": "First-party implementation of optional 2D display features and their browser host support. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/display.ts",
+      "originRole": "First-party implementation of optional 2D display features and their browser host support. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/renderTexture2D.ts",
+      "originRole": "First-party implementation of optional 2D display features and their browser host support. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/display.ts",
+      "originRole": "First-party implementation of optional 2D display features and their browser host support. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/shared/targetReadback2D.ts",
+      "originRole": "First-party implementation of optional 2D display features and their browser host support. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/shared/targetReaders.ts",
+      "originRole": "First-party implementation of optional 2D display features and their browser host support. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/runtime/src/bitmapCache.ts",
+      "originRole": "First-party implementation of optional 2D display features and their browser host support. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/runtime/src/displayLifecycle.ts",
+      "originRole": "First-party implementation of optional 2D display features and their browser host support. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/runtime/src/displayObserverPort.ts",
+      "originRole": "First-party implementation of optional 2D display features and their browser host support. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/runtime/src/displayPicking.ts",
+      "originRole": "First-party implementation of optional 2D display features and their browser host support. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/runtime/src/displayPickingState.ts",
+      "originRole": "First-party implementation of optional 2D display features and their browser host support. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/runtime/src/renderViewState.ts",
+      "originRole": "First-party implementation of optional 2D display features and their browser host support. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/display/display-compatibility-76.json",
+      "originRole": "First-party public API, compatibility and display-tree regression fixtures. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "tests/display/display-compatibility-76.test.mjs",
+      "originRole": "First-party public API, compatibility and display-tree regression fixtures. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "tests/display/display-compatibility-76.ts",
+      "originRole": "First-party public API, compatibility and display-tree regression fixtures. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "tests/display/display-lifecycle-76.test.mjs",
+      "originRole": "First-party public API, compatibility and display-tree regression fixtures. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "tests/display/display-picking-76.test.mjs",
+      "originRole": "First-party public API, compatibility and display-tree regression fixtures. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "tools/bench-display76-browser.mjs",
+      "originRole": "First-party display performance or browser validation harness and self-authored fixtures. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "tools/bench-display76-gpu.mjs",
+      "originRole": "First-party display performance or browser validation harness and self-authored fixtures. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "tools/bench-display76-shop.mjs",
+      "originRole": "First-party display performance or browser validation harness and self-authored fixtures. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "tools/bench-display76-stats.mjs",
+      "originRole": "First-party display performance or browser validation harness and self-authored fixtures. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "tools/bench-display76-target.mjs",
+      "originRole": "First-party display performance or browser validation harness and self-authored fixtures. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "tools/bench-display76-worker.mjs",
+      "originRole": "First-party display performance or browser validation harness and self-authored fixtures. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "tools/bench-display76.mjs",
+      "originRole": "First-party display performance or browser validation harness and self-authored fixtures. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "tools/verify-display76-readback.mjs",
+      "originRole": "First-party display performance or browser validation harness and self-authored fixtures. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "tools/verify-display76.mjs",
+      "originRole": "First-party display performance or browser validation harness and self-authored fixtures. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/display-lifecycle-76.md",
+      "zh": "knowledge-base/Cns/docs/display-lifecycle-76.md"
+    },
+    {
+      "en": "knowledge-base/en/docs/display-picking-76.md",
+      "zh": "knowledge-base/Cns/docs/display-picking-76.md"
+    },
+    {
+      "en": "knowledge-base/en/docs/display-textures-76.md",
+      "zh": "knowledge-base/Cns/docs/display-textures-76.md"
+    }
+  ]
+}

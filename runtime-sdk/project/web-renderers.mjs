@@ -13,8 +13,11 @@ const OPENER = /[\\/]packages[\\/]engine[\\/]dist[\\/]web[\\/]game[\\/]BrowserGa
 const TRANSLATOR = /[\\/](?:shaderCompiler|shaderMsl2D|shaderDiagnosticText2D)\.js$/;
 const SHADERS = /[\\/]packages[\\/]engine[\\/]dist[\\/]web[\\/]shader2d[\\/]shader2D\.js$/;
 
-/** For the `setup` of an esbuild plugin. An entry that a game imports by its name stays what it is. */
+/** Install before each native packer's workspace resolver. */
 export function omitWebRenderers(builder, project) {
+  // Use the engine's own display implementation without linking the browser readback and sampler.
+  // The player's host still determines snapshot availability and whether a cache falls back to live draws.
+  builder.onResolve({filter: /^@egret\/engine\/display$/}, ({kind}) => builder.resolve('#egret-display', {kind}));
   const path = fileURLToPath(new URL('./no-web-renderer.mjs', import.meta.url));
   builder.onResolve({filter: RENDERERS}, ({kind, importer}) => kind === 'dynamic-import' && OPENER.test(importer) ? {path} : undefined);
   if (project?.shadersTranslated !== true) return;
