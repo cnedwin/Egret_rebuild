@@ -11,6 +11,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gzipSync } from 'node:zlib';
+import { atlasSchedule, requireAtlasCalibration, compareBrowser } from './bench-display76-stats.mjs';
 
 const { values: args } = parseArgs({
   options: {
@@ -105,6 +106,14 @@ else {
   const pairs = args.probe ? 1 : mode === 'aa' ? 5 : 7;
   const warmup = args.probe ? 20 : 300,
     frames = args.probe ? 40 : 1800;
+  const protocol =
+    scene === 'atlas' ? { driver: sha(readFileSync(import.meta.filename)), schedule: atlasSchedule(frames) } : {};
+  // Refuse an incompatible calibration before spending seven pairs on it.
+  if (scene === 'atlas' && mode === 'ab' && !args.probe) {
+    assert.ok(args.calibration, 'Desktop atlas comparison requires --calibration <A/A directory>');
+    const reference = JSON.parse(readFileSync(path.join(args.calibration, 'summary.json'), 'utf8'));
+    requireAtlasCalibration({ ...protocol, frames }, reference, backends);
+  }
   const start = () => chromium.launch({ channel, headless: true });
   let browser = await start();
   const manifest = {
@@ -124,6 +133,7 @@ else {
     probe: Boolean(args.probe),
     headless: true,
     bundler: esbuild.version,
+    ...protocol,
     worker: sha(pageSource + fixture),
     build: Object.fromEntries(Object.entries(programs).map(([k, p]) => [k, p.stats]))
   };
@@ -155,7 +165,7 @@ else {
       await page.goto('http://localhost/');
       const results = await page.evaluate(
         async params => {
-          const { backend, warmup, frames, scene, mode, pair } = params;
+          const { backend, warmup, frames, scene, mode, pair, leaders } = params;
           const canvases = document.querySelectorAll('canvas');
           const workers = await Promise.all(
             [0, 1].map(async i => {
@@ -171,17 +181,21 @@ else {
               );
             })
           );
-          // Alternate short blocks for clock drift. A block always drains before the other arm runs.
-          const order = pair % 2 ? [0, 1] : [1, 0];
+          // A block drains before the other arm starts. Warmup consumes no
+          // measurement slot. Reuse the same 30 leaders for the GPU replay.
           const state = [];
+          let block = 0;
           do {
-            for (const i of order) state[i] = await workers[i].next();
+            const first = leaders ? leaders[block] : (pair - 1) % 2;
+            state[first] = await workers[first].next();
+            state[1 - first] = await workers[1 - first].next();
             if (state[0].done !== state[1].done || (!state[0].done && state[0].value !== state[1].value))
               throw Error('Unequal measurement phases');
+            if (leaders && !state[0].done && state[0].value !== 'ready') block = (block + 1) % leaders.length;
           } while (!state[0].done);
           return state.map(item => item.value);
         },
-        { backend, warmup, frames, scene, mode, pair }
+        { backend, warmup, frames, scene, mode, pair, leaders: protocol.schedule?.[pair % 2 ? 'odd' : 'even'] }
       );
       return results.map(result => ({ errors, ...result }));
     } finally {
@@ -221,7 +235,6 @@ else {
     await browser?.close();
   }
   if (!args.probe) {
-    const { compareBrowser } = await import('./bench-display76-stats.mjs');
     const report = compareBrowser(out, args.calibration);
     save('summary', report);
     console.log(report.verdict);

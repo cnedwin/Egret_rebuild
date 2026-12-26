@@ -76,7 +76,9 @@ export interface TargetEngine2D {
   ): void;
   readonly context: object;
 }
-export const targetEngines = new WeakMap<object, TargetEngine2D>();
-export const targetHosts = new WeakMap<object, TargetHost2D>();
+// Preserve the original identity through Host adapters. Only the first target request
+// allocates the Engine or Host port with its capture, readback and accounting callbacks.
+export const targetEngines = new WeakMap<object, () => TargetEngine2D>();
+export const targetHosts = new WeakMap<object, () => TargetHost2D>();
 export const targetBakes = new WeakMap<object, () => void>();
 export const targetSamples = new WeakMap<object, TargetSurface2D>();

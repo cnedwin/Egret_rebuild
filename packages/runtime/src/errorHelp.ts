@@ -530,20 +530,25 @@ interface Tables {
   readonly other: (area: string, rest: string) => string;
   readonly cache: Map<string, string>;
 }
+// Errors read the selected dictionary directly. A game using only the default language
+// need not retain the multilingual API or its other dictionaries in a bundled build.
+// Keep cache construction out of error handling, which also runs after an allocation fails.
+const english: Tables = {
+  cache: new Map(),
+  areas: AREAS,
+  endings: ENDINGS,
+  written: WRITTEN,
+  other: (area, rest) => 'A problem with ' + area + ': ' + rest + '.'
+};
+let selected = english;
 const TABLES: Readonly<Record<ErrorLanguage, Tables>> = {
-  en: {
-    areas: AREAS,
-    endings: ENDINGS,
-    written: WRITTEN,
-    other: (area, rest) => 'A problem with ' + area + ': ' + rest + '.',
-    cache: new Map()
-  },
+  en: english,
   zh: {
+    cache: new Map(),
     areas: ZH_AREAS,
     endings: ZH_ENDINGS,
     written: ZH_WRITTEN,
-    other: (area, rest) => area + '出现问题：`' + rest + '`。',
-    cache: new Map()
+    other: (area, rest) => area + '出现问题：`' + rest + '`。'
   }
 };
 let language: ErrorLanguage = 'en';
@@ -553,6 +558,7 @@ let language: ErrorLanguage = 'en';
  */
 export function setErrorLanguage(value: ErrorLanguage): void {
   if (value !== 'en' && value !== 'zh') throw new TypeError('The language of errors is "en" or "zh".');
+  selected = TABLES[value];
   language = value;
 }
 /** The language error messages are written in. */
@@ -565,12 +571,18 @@ const words = (tokens: readonly string[]): string => tokens.join(' ').toLowerCas
  * language given, or the one set by `setErrorLanguage`. A code this SDK does not know gives an empty string.
  */
 export function describeErrorCode(code: string, inLanguage: ErrorLanguage = language): string {
-  const tables = TABLES[inLanguage];
-  if (typeof code !== 'string' || tables === undefined) return '';
+  return inLanguage === 'en' || inLanguage === 'zh' ? sentence(code, TABLES[inLanguage]) : '';
+}
+/** The currently selected language for a newly constructed error. */
+export function currentErrorHelp(code: string): string {
+  return sentence(code, selected);
+}
+function sentence(code: string, tables: Tables): string {
+  if (typeof code !== 'string') return '';
   const cache = tables.cache,
     known = cache.get(code);
   if (known !== undefined) return known;
-  let text = tables.written[code] ?? '';
+  let text = Object.hasOwn(tables.written, code) ? tables.written[code]! : '';
   if (text === '' && /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/.test(code)) {
     const area = tables.areas.find(([prefix]) => code === prefix || code.startsWith(prefix + '_'));
     // A code without a known area has a sentence only when it is written above.

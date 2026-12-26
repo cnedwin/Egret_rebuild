@@ -8,12 +8,12 @@
     "to": "fn wrongEncode(value: vec3<f32>) -> vec3<f32> {\n    return select(12.92 * value, 1.055 * pow(value, vec3<f32>(1.0 / 2.4)) - vec3<f32>(0.055), value > vec3<f32>(0.0031308));\n}\nfn wrongDecode(value: vec3<f32>) -> vec3<f32> {\n    return select(value / 12.92, pow((value + vec3<f32>(0.055)) / 1.055, vec3<f32>(2.4)), value > vec3<f32>(0.04045));\n}\nfn encodedTap(index: vec2<i32>, input: VertexOutput) -> vec4<f32> {\n    let value = regionTap(index, input); return vec4<f32>(wrongEncode(value.rgb), value.a);\n}\nfn encodedAverage(input: VertexOutput) -> vec4<f32> {\n    let extent = vec2<f32>(input.logicalTrim.xy);\n    let q = clamp(input.uv * extent, vec2<f32>(0.0), extent) - vec2<f32>(0.5);\n    let base = vec2<i32>(floor(q)); let weight = fract(q);\n    let average = mix(mix(encodedTap(base, input), encodedTap(base + vec2<i32>(1, 0), input), weight.x),\n        mix(encodedTap(base + vec2<i32>(0, 1), input), encodedTap(base + vec2<i32>(1, 1), input), weight.x), weight.y);\n    return vec4<f32>(wrongDecode(average.rgb), average.a);\n}\n@fragment fn fragmentMain(input: VertexOutput) -> @location(0) vec4<f32> {\n    // Derivatives are taken here, where every fragment of the draw runs: the block is the same for all of them.\n    var extent = vec2<f32>(input.logicalTrim.xy);\n    if (draw.domain.w == 1u) { extent = vec2<f32>(input.page.yz); }\n    let texels = input.uv * extent;\n    let rho = max(length(dpdx(texels)), length(dpdy(texels)));\n    var value: vec4<f32>;\n    if (draw.samplerPolicy.z == 2u) { value = sampleCodes(input, texels, extent); }\n    else { value = sampled(input); }\n    if (draw.domain.w == 0u && draw.samplerPolicy.z != 0u) { value = encodedAverage(input); }",
     "implementation": "For a linear region draw, re-encode each decoded canonical tap, interpolate the encoded RGB, then decode once. The original sampling still runs first, so every binding stays live and derivatives stay in uniform control flow.",
     "original": {
-      "bytes": 19793,
-      "sha256": "5889b4ceff1c95dad182712b9331a55a2d57d3b09c88faa76eeb60546924df26"
+      "bytes": 19439,
+      "sha256": "eba615f10b4c8ff7c3b2bd538daf63284a1f2f84dbfd2ff180cdaf3dd987c13b"
     },
     "changed": {
-      "bytes": 20921,
-      "sha256": "bd673496c9c95d267c772a75f571c76f54e08df533e95df4bcb629999884e0ab"
+      "bytes": 20567,
+      "sha256": "13cb8c49c55532e14ee786492f4a16327a5669639cb62f6d8a11755a5380dbe4"
     },
     "status": "SOURCE_BOUND_CONTROL_NATIVE_OPEN"
   },
@@ -44,12 +44,12 @@
     "to": "(vec3<f32>(a) - v) * vec3<f32>(0.0)",
     "implementation": "Omit only the material dark term.",
     "original": {
-      "bytes": 19793,
-      "sha256": "5889b4ceff1c95dad182712b9331a55a2d57d3b09c88faa76eeb60546924df26"
+      "bytes": 19439,
+      "sha256": "eba615f10b4c8ff7c3b2bd538daf63284a1f2f84dbfd2ff180cdaf3dd987c13b"
     },
     "changed": {
-      "bytes": 19786,
-      "sha256": "a326d9e1fac38258c47c35d7d47041dbf2c16f00b98242e18963f6142337fa1f"
+      "bytes": 19432,
+      "sha256": "6c87661e197c6acedbb137390f8c898b072769dc3fdfbfde38a16647b2ac948c"
     },
     "status": "SOURCE_BOUND_CONTROL_NATIVE_OPEN"
   },
@@ -62,12 +62,12 @@
     "to": "let p = a * clamp(value.rgb, vec3<f32>(0.0), vec3<f32>(a));",
     "implementation": "Apply sampled alpha to already premultiplied RGB a second time; keep output alpha unchanged.",
     "original": {
-      "bytes": 19793,
-      "sha256": "5889b4ceff1c95dad182712b9331a55a2d57d3b09c88faa76eeb60546924df26"
+      "bytes": 19439,
+      "sha256": "eba615f10b4c8ff7c3b2bd538daf63284a1f2f84dbfd2ff180cdaf3dd987c13b"
     },
     "changed": {
-      "bytes": 19797,
-      "sha256": "3f929031bba31e03b1b244c92bd6322acdf41dc6b9dbbadfc216fbdba7580523"
+      "bytes": 19443,
+      "sha256": "4b37da28a5a71c0c3f90902b4554733ec24a578e37e62805353b121a44193e20"
     },
     "status": "SOURCE_BOUND_CONTROL_NATIVE_OPEN"
   },
@@ -80,12 +80,12 @@
     "to": "* 1.0;",
     "implementation": "Omit bounded-region virtual trim coverage after the content sample.",
     "original": {
-      "bytes": 19793,
-      "sha256": "5889b4ceff1c95dad182712b9331a55a2d57d3b09c88faa76eeb60546924df26"
+      "bytes": 19439,
+      "sha256": "eba615f10b4c8ff7c3b2bd538daf63284a1f2f84dbfd2ff180cdaf3dd987c13b"
     },
     "changed": {
-      "bytes": 19771,
-      "sha256": "65652d85c829c2a1ce60c0f6eb906be0d51e6414b9136f78f8988a133328ccad"
+      "bytes": 19417,
+      "sha256": "03d046efd743b865abc8b932a58e6e9e04d8397f3bd530e144635dabb4d4c3e2"
     },
     "status": "SOURCE_BOUND_CONTROL_NATIVE_OPEN"
   },
@@ -98,12 +98,12 @@
     "to": "let c = q;",
     "implementation": "Use logical edge coordinates as continuous content coordinates, exposing the blue page neighbor at the selected untrimmed red-region edge.",
     "original": {
-      "bytes": 19793,
-      "sha256": "5889b4ceff1c95dad182712b9331a55a2d57d3b09c88faa76eeb60546924df26"
+      "bytes": 19439,
+      "sha256": "eba615f10b4c8ff7c3b2bd538daf63284a1f2f84dbfd2ff180cdaf3dd987c13b"
     },
     "changed": {
-      "bytes": 19733,
-      "sha256": "032b351cd8b44b9da7b70f6db3c3a3822debfa4db654fb0d6b56f14c163eca87"
+      "bytes": 19379,
+      "sha256": "252872dc969430099279ae8cab741bbce158930e14e0c6070f77aaeef266d55e"
     },
     "status": "SOURCE_BOUND_CONTROL_NATIVE_OPEN"
   },
@@ -116,12 +116,12 @@
     "to": "'one'",
     "implementation": "Replace the factor-multiply source factor with one, yielding source-over for the selected opaque-white layers over transparent black.",
     "original": {
-      "bytes": 19793,
-      "sha256": "5889b4ceff1c95dad182712b9331a55a2d57d3b09c88faa76eeb60546924df26"
+      "bytes": 19439,
+      "sha256": "eba615f10b4c8ff7c3b2bd538daf63284a1f2f84dbfd2ff180cdaf3dd987c13b"
     },
     "changed": {
-      "bytes": 19755,
-      "sha256": "f77419c3ef067a297cebff4088aa87e533a1d98aefa26671a09d6c65d989ee46"
+      "bytes": 19401,
+      "sha256": "e3603a4e26fd5a2dd2b0e3614e02222b7307bf24b058f4e15d7971c2dc326d80"
     },
     "status": "SOURCE_BOUND_CONTROL_NATIVE_OPEN"
   },
@@ -170,12 +170,12 @@
     "to": "if (format !== 'bgra8unorm')",
     "implementation": "Invert the actual storage-format normalization condition so the final raw R/B channels are swapped for either accepted storage format.",
     "original": {
-      "bytes": 193507,
-      "sha256": "d9be93689812e17ef9eaf4a1ef4125672fd4dd450f49ce10d0e20c28cd9c6a78"
+      "bytes": 193566,
+      "sha256": "76336a12396302a5560fb6a2c129a28b43b6984d80faa6bbabc400baf59b8c52"
     },
     "changed": {
-      "bytes": 193507,
-      "sha256": "ebe87bc26ac3f244a31b90518060f0c55fe9957fbd06c8671f90d137e97e90c8"
+      "bytes": 193566,
+      "sha256": "0f7c926e8fd74784d5275b3fb216ae347ab6321dad4f50b82be9d9cd11df4aaf"
     },
     "status": "SOURCE_BOUND_CONTROL_NATIVE_OPEN"
   },

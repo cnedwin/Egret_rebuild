@@ -3,7 +3,13 @@ import { copyImageData2DPixels } from '@egret/contracts';
 import type { ClipRectangle2D, Matrix2D, Rectangle2D, SharedRectangleCommand2D } from '@egret/contracts';
 import type { DisplayObject } from './DisplayObject.js';
 import type { VisualState } from './displayVisualState.js';
-import { recordVisualChange, VISUAL_CONTENT, visualEditCount, visualOf } from './displayVisualState.js';
+import {
+  recordVisualChange,
+  trackBitmapCache,
+  VISUAL_CONTENT,
+  visualEditCount,
+  visualOf
+} from './displayVisualState.js';
 import { queryDisplayBounds } from './displayBounds.js';
 import { assertLive, childAtOf, childCountOf, isDisplayNode, isStageRoot, parentOf } from './displayTreeState.js';
 import { engineOf } from './engineAffinity.js';
@@ -291,12 +297,14 @@ export function attachBitmapCache(
       }));
     }
   };
+  trackBitmapCache(context, 1);
   state.bitmapCache = reader;
   recordVisualChange(root, VISUAL_CONTENT);
   return () => {
     if (state.bitmapCache !== reader) return;
     last = undefined;
     delete state.bitmapCache;
+    trackBitmapCache(context, -1);
     moving = undefined;
     members = [];
     texts = [];

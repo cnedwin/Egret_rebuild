@@ -9,6 +9,8 @@ import { createEngineForProfile, Sprite, SHARED_FRAME_PROFILE_2D } from '@egret/
 import {
   cacheAsBitmap,
   createRenderTexture2D,
+  getDisplayLifecycleStats,
+  getDisplayTextureStats,
   observeDisplay,
   enablePixelHit,
   createPixelHitMask,
@@ -129,6 +131,41 @@ test('X04 an unknown base profile is refused before startup or submission and th
   try {
     assert.equal(engine.renderSharedFrame(frame), calls[0]);
     assert.equal(calls[0].frameId, 1);
+  } finally {
+    await engine.dispose();
+  }
+});
+
+test('nested parents keep independent draw and pick order across warm sorting changes', async () => {
+  const { adapter } = originalHost();
+  const engine = await createEngineForProfile({ host: adapter }, profile);
+  try {
+    const scope = engine.createScope();
+    const stage = engine.stage;
+    const group = stage.addChild(scope.use(new Sprite()));
+    const first = group.addChild(draw(scope.use(new Sprite()), 1));
+    const second = group.addChild(draw(scope.use(new Sprite()), 2));
+    const last = stage.addChild(draw(scope.use(new Sprite()), 3));
+    function check(expected, top) {
+      assert.deepEqual(colors(engine.renderSharedFrame(frame)), expected);
+      assert.deepEqual(colors(engine.captureSharedFrame(frame)), expected);
+      assert.equal(stage.hitTest(1, 1), top);
+      assert.equal(stage.getChildAt(0), group);
+      assert.equal(group.getChildAt(0), first);
+    }
+    check([1, 2, 3], last);
+    setZIndex(group, 4);
+    setZIndex(first, 2);
+    check([1, 2, 3], last);
+    setSortableChildren(stage, true);
+    check([3, 1, 2], second);
+    setSortableChildren(group, true);
+    check([3, 2, 1], first);
+    setSortableChildren(stage, false);
+    check([2, 1, 3], last);
+    setSortableChildren(group, false);
+    check([1, 2, 3], last);
+    scope.dispose();
   } finally {
     await engine.dispose();
   }
@@ -292,12 +329,12 @@ async function cachedPanel(check, stableFrames = 1) {
     const scope = engine.createScope();
     const panel = engine.stage.addChild(scope.use(new Sprite()));
     const cache = cacheAsBitmap(engine, scope, panel, { stableFrames });
-    async function render() {
+    async function render(pending = cache) {
       const captured = engine.renderSharedFrame(frame);
       // Allow the cache to start the bake after the frame transaction.
       await Promise.resolve();
       await graphics.whenIdle();
-      await until(() => cache.state !== 'updating');
+      await until(() => pending.state !== 'updating');
       return captured;
     }
     async function sample() {
@@ -320,6 +357,105 @@ async function cachedPanel(check, stableFrames = 1) {
     await engine.dispose();
   }
 }
+
+// Reach the real L03 feedback limit, then try a factory in the same notification.
+// The runtime isolates errors in callbacks, so check the original refusal after draining.
+async function refusedRegistration(create) {
+  let refusal, limit;
+  let visits = 0;
+  const handlers = {
+    disposed() {
+      if (++visits > 5000) return;
+      const next = new Sprite();
+      try {
+        observeDisplay(next, handlers);
+      } catch (error) {
+        limit = error;
+        try {
+          create();
+        } catch (cause) {
+          refusal = cause;
+        }
+      } finally {
+        next.dispose();
+      }
+    }
+  };
+  const first = new Sprite();
+  observeDisplay(first, handlers);
+  first.dispose();
+  for (let i = 0; i < 80 && getDisplayLifecycleStats().pending; i++) await Promise.resolve();
+  assert.equal(getDisplayLifecycleStats().pending, 0);
+  assert.equal(limit?.code, 'DISPLAY_OBSERVER_LIMIT');
+  assert.equal(refusal?.code, limit.code);
+}
+
+test('observer refusal leaves the panel uncached and permits an immediate retry', () =>
+  cachedPanel(async ({ engine, scope, panel, cache, render }) => {
+    cache.dispose();
+    draw(panel, 1);
+    const held = scope.size;
+    const before = getDisplayTextureStats(engine).cacheBypasses;
+    await refusedRegistration(() => cacheAsBitmap(engine, scope, panel));
+    assert.equal(scope.size, held);
+    assert.deepEqual(colors(await render()), [1]);
+    assert.equal(getDisplayTextureStats(engine).cacheBypasses, before);
+    const next = cacheAsBitmap(engine, scope, panel, { stableFrames: 1 });
+    await render(next);
+    await render(next);
+    assert.equal(next.hits, 1);
+    next.dispose();
+    assert.equal(scope.size, held);
+  }));
+
+test('observer refusal releases the unpublished render texture display and permits an immediate retry', () =>
+  cachedPanel(async ({ engine, scope, panel, cache }) => {
+    cache.dispose();
+    draw(panel, 1);
+    const held = scope.size;
+    await refusedRegistration(() => createRenderTexture2D(engine, scope));
+    assert.equal(scope.size, held);
+    const next = createRenderTexture2D(engine, scope);
+    await next.draw(panel);
+    assert.equal(next.state, 'ready');
+    next.dispose();
+    assert.equal(scope.size, held);
+  }));
+
+test('C01 disposing the last cache on one Engine leaves the other Engine sampling', () =>
+  cachedPanel(async a => {
+    a.panel.addChild(draw(a.scope.use(new Sprite()), 1));
+    await a.render();
+    await a.sample();
+    await cachedPanel(async b => {
+      b.panel.addChild(draw(b.scope.use(new Sprite()), 2));
+      await b.render();
+      await b.sample();
+      a.cache.dispose();
+      assert.deepEqual(colors(await a.render()), [1]);
+      await b.sample();
+      assert.equal(b.cache.rebuilds, 1);
+    });
+  }));
+
+test('C01 releasing a sibling twice keeps the active cache and the final release permits reattachment', () =>
+  cachedPanel(async ({ engine, scope, stage, panel, cache, render, sample }) => {
+    const leaf = panel.addChild(draw(scope.use(new Sprite()), 1));
+    const sibling = stage.addChild(draw(scope.use(new Sprite()), 2));
+    const other = cacheAsBitmap(engine, scope, sibling);
+    other.dispose();
+    other.dispose();
+    assert.deepEqual(colors(await render()), [1, 2]);
+    await sample();
+    cache.dispose();
+    leaf.x = 1;
+    assert.deepEqual(colors(await render()), [1, 2]);
+    const next = cacheAsBitmap(engine, scope, panel, { stableFrames: 1 });
+    assert.deepEqual(colors(await render(next)), [1, 2]);
+    assert.equal((await render(next)).targetProfile, 'egret.target2d/1');
+    assert.equal(next.hits, 1);
+    assert.equal(next.rebuilds, 1);
+  }));
 
 test('C01 a cache hit reuses a frozen rectangle only at the same position and draw order', () =>
   cachedPanel(async ({ engine, scope, stage, panel, cache, render, sample }) => {

@@ -11,10 +11,23 @@ import { createTargetReplay, targetReaders, targetReadbackBytes } from './shared
 
 export * from '#egret-display';
 
+// Both backends sample an already blended target. Keep their target-only programs
+// with the optional factories, including when display loads after the Host starts.
+function installSamplers(): void {
+  targetReaders.sampler ??= sampler;
+  targetReaders.fragment ??= `
+@group(0) @binding(1) var picture: texture_2d<f32>;
+@group(0) @binding(2) var pictureSampler: sampler;
+@fragment fn fragmentMain(input: VertexOutput) -> @location(0) vec4<f32> {
+    return textureSample(picture, pictureSampler, input.uv) * input.opacity;
+}
+`;
+}
+
 /** Capture a display subtree as a texture. Only an explicit readPixels call loads the pixel readers. */
 export function createRenderTexture2D(...args: Parameters<typeof createTarget>): RenderTexture2D {
   const target = createTarget(...args);
-  targetReaders.sampler ??= sampler;
+  installSamplers();
   targetReaders.read ??= readPicture;
   return target;
 }
@@ -52,7 +65,7 @@ const readPicture: NonNullable<typeof targetReaders.read> = async (
 
 /** Cache eligible static subtrees, linking the sampler only on their first real draw. */
 export function cacheAsBitmap(...args: Parameters<typeof attach>): BitmapCache2D {
-  targetReaders.sampler ??= sampler;
+  installSamplers();
   targetReaders.repeat ??= createTargetReplay();
   targetReaders.withQuad ??= (arena, alignment, reserve) => {
     // The host already qualified its alignment. Reserve one 128-byte DrawUniform at that alignment.

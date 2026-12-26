@@ -36,7 +36,7 @@ import type { TextureImage2D } from './Texture.js';
 import type { TextFieldDisplayState } from './textDisplayState.js';
 import { assertLive, childAtOf, childCountOf, isDisplayNode, isStageRoot, parentOf } from './displayTreeState.js';
 import { engineOf } from './ownership.js';
-import { finite, recordMovingFrame, shaderProgramRevision, visualOf } from './displayVisualState.js';
+import { bitmapCacheOwners, finite, recordMovingFrame, shaderProgramRevision, visualOf } from './displayVisualState.js';
 import { shaderPortOf } from './displayShader.js';
 import { ShaderCapture } from './sharedShaderCapture.js';
 import type { Shade } from './sharedShaderCapture.js';
@@ -88,7 +88,7 @@ interface Boundary {
 interface Cursor {
   readonly node: DisplayObject;
   readonly children: number;
-  readonly order: Uint32Array | undefined;
+  readonly child: TreeView['child'];
   nextChild: number;
   readonly drawn: boolean;
   readonly matrix: Matrix2D;
@@ -491,6 +491,11 @@ interface TreeView {
 }
 const liveTree: TreeView = { count: childCountOf, child: childAtOf, parent: parentOf };
 
+// Only a sorted container needs an index lookup. Keep its closure out of ordinary cursor construction.
+function orderedChild(read: TreeView['child'], order: Uint32Array): TreeView['child'] {
+  return (node, index) => read(node, order[index]!);
+}
+
 // Every capture has a number of its own, which it leaves on each node it visits.
 let captures = 0;
 /** The checks of one node, and its state. `capture` is the number of this capture: a node it has left that number on was visited before. */
@@ -873,6 +878,7 @@ function captureSharedContent(
   if (!isStageRoot(stage)) throw new EgretError('FRAME_STAGE_INVALID');
   const engine = engineOf(stage)!;
   engine.assertOpen();
+  render = render && !!bitmapCacheOwners?.get(engine);
   // A detached display capture is isolated from the Stage and its inherited state. Every admitted node still
   // uses the genuine bound tree and the same capture quotas, including hidden descendants.
   if (detachedRoot !== undefined) {
@@ -1070,10 +1076,11 @@ function captureSharedContent(
     // Leaves still pass admission and draw in full. Only an open boundary needs an exit visit.
     const children = tree.count(node);
     if (children === 0 && explicit === undefined && clip === undefined && effect === undefined) return 0;
+    const order = children > 1 && visualIndices(node, children);
     stack.push({
       node,
       children,
-      order: children > 1 ? visualIndices(node, children) : undefined,
+      child: order ? orderedChild(tree.child, order) : tree.child,
       nextChild: 0,
       drawn,
       matrix,
@@ -1840,12 +1847,12 @@ function captureSharedContent(
       }
     }
     // At rest, the node is a sprite or a bitmap as it was, with as many primitives: its units are those it had.
+    // Publishing a render view changes the node and its explicit boundary keeps it out of the plain draw path.
     // A node masked by shapes is captured anew: its mask may have changed without it.
     const resting =
       kept !== undefined &&
       state.renderEffect?.shapeMask === undefined &&
       kept.restChanges === state.changes &&
-      state.renderView === undefined &&
       kept.restPrograms === programs &&
       inheritedShade === undefined &&
       kept.parentMatrix === parentMatrix &&
@@ -1939,8 +1946,7 @@ function captureSharedContent(
       stack.pop();
       continue;
     }
-    const index = cursor.nextChild++;
-    const child = tree.child(cursor.node, cursor.order?.[index] ?? index);
+    const child = cursor.child(cursor.node, cursor.nextChild++);
     if (child === undefined) throw new EgretError('DISPLAY_TREE_INVARIANT');
     enter(
       child,
