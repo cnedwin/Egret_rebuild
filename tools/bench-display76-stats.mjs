@@ -103,6 +103,102 @@ export function compare(manifest, data, calibration) {
   return { manifest, verdict, metrics };
 }
 
+// Desktop atlas only. Each entry identifies the first canvas (left=0, right=1)
+// in a drained block. Both the CPU pass and the GPU replay start at block zero.
+const blockSize = 60;
+export function atlasSchedule(frames) {
+  const odd = Array.from({ length: Math.ceil(frames / blockSize) }, (_, i) => i % 2);
+  return { blockSize, odd, even: odd.map(side => 1 - side) };
+}
+
+export function checkAtlasProtocol(manifest, reference) {
+  // Historical runs and the offline mobile collector lack both fields. Never
+  // combine either with the desktop crossover protocol, even on the same build.
+  if (manifest.driver !== undefined || manifest.schedule !== undefined) {
+    assert.match(manifest.driver, /^[0-9a-f]{64}$/, 'Invalid atlas driver');
+    assert.deepEqual(manifest.schedule, atlasSchedule(manifest.frames), 'Invalid atlas schedule');
+  }
+  if (reference) {
+    assert.equal(reference.driver, manifest.driver, 'A/A mismatch: driver');
+    assert.deepEqual(reference.schedule, manifest.schedule, 'A/A mismatch: schedule');
+  }
+}
+
+// Validate the selected backends before opening a browser. A failed A/A is
+// evidence about repeatability and cannot support a version comparison.
+export function requireAtlasCalibration(protocol, reference, backends) {
+  checkAtlasProtocol(protocol, reference.manifest);
+  assert.equal(reference.manifest.mode, 'aa');
+  assert.equal(reference.manifest.pairs, 5);
+  for (const backend of backends) {
+    const result = reference.records.find(r => r.backend === backend);
+    assert.ok(
+      result?.metrics.length &&
+        !result.issues.length &&
+        result.metrics.every(m => m.status === 'pass' || m.status === 'report') &&
+        result.metrics.some(m => m.key === 'intervalOver120HzPct' && m.status === 'pass'),
+      'Missing or unstable atlas calibration for ' + backend
+    );
+  }
+}
+
+function intervalBreakdown(data, schedule) {
+  return data.map((arms, index) => {
+    const pair = index + 1;
+    const order = schedule?.[pair % 2 ? 'odd' : 'even'];
+    const [left, right] = arms.map(({ samples }, side) => {
+      const counts = {
+        intervals: samples.length,
+        over: 0,
+        overNextWait: 0,
+        overNoNextWait: 0,
+        overBlockEnd: 0,
+        near8330us: 0,
+        near8330usNextWait: 0,
+        near8335us: 0,
+        near8335usNextWait: 0,
+        firstIntervals: 0,
+        firstOver: 0
+      };
+      for (const [i, { interval }] of samples.entries()) {
+        // The last stamp in each block is a separate tick before the drain.
+        // Other intervals include the following sample's wait, never their own.
+        const end = (i + 1) % blockSize === 0;
+        const nextWait = !end && samples[i + 1].skipped > 0;
+        const first = (order?.[Math.floor(i / blockSize)] ?? index % 2) === side;
+        if (first) counts.firstIntervals++;
+        // Nearest-microsecond bins are descriptive and overlap the wait counts.
+        // Only the original, unrounded milliseconds determine overruns.
+        const us = Math.round(interval * 1000);
+        if (us === 8330) {
+          counts.near8330us++;
+          if (nextWait) counts.near8330usNextWait++;
+        }
+        if (us === 8335) {
+          counts.near8335us++;
+          if (nextWait) counts.near8335usNextWait++;
+        }
+        if (interval > 1000 / 120) {
+          counts.over++;
+          if (first) counts.firstOver++;
+          if (end) counts.overBlockEnd++;
+          else if (nextWait) counts.overNextWait++;
+          else counts.overNoNextWait++;
+        }
+      }
+      return counts;
+    });
+    const first = left.firstOver + right.firstOver;
+    return {
+      pair,
+      left,
+      right,
+      rightMinusLeft: Object.fromEntries(Object.keys(left).map(key => [key, right[key] - left[key]])),
+      firstMinusSecondOver: first - (left.over + right.over - first)
+    };
+  });
+}
+
 /** GPU samples are from a second replay. Their percentiles are not added to script or submit times. */
 export function compareBrowser(directory, calibration) {
   const read = (dir, name) => JSON.parse(readFileSync(path.join(dir, name + '.json'), 'utf8'));
@@ -113,6 +209,7 @@ export function compareBrowser(directory, calibration) {
   const shop = scene === 'shop';
   const atlas = scene === 'atlas';
   assert.ok(!manifest.probe && manifest.warmup === 300 && frames === 1800);
+  if (atlas) checkAtlasProtocol(manifest, reference?.manifest);
   assert.equal(pairs, mode === 'aa' ? 5 : 7);
   if (reference) {
     const ref = reference.manifest;
@@ -206,13 +303,18 @@ export function compareBrowser(directory, calibration) {
       );
     if (!timed) issues.add('unmeasured GPU');
     const metrics = [];
-    function add(key, evaluate, marginFor, requiredDelta) {
+    function add(key, evaluate, marginFor, requiredDelta, toUnit = value => value) {
+      const changes = [];
       const rows = data.map(([left, right]) => {
-        const a = evaluate(left),
-          b = evaluate(right);
+        const x = evaluate(left),
+          y = evaluate(right),
+          a = toUnit(x),
+          b = toUnit(y),
+          delta = toUnit(y - x);
+        changes.push(delta);
         const allowed =
           mode !== 'aa' && requiredDelta ? requiredDelta(a) : marginFor ? marginFor(a) / (mode === 'aa' ? 2 : 1) : null;
-        return { a, b, allowed, observed: mode === 'aa' ? Math.abs(b - a) : b - a };
+        return { a, b, allowed, observed: mode === 'aa' ? Math.abs(delta) : delta };
       });
       const successes = rows.filter(r => r.allowed !== null && r.observed <= r.allowed).length;
       const excess = marginFor ? median(rows.map(r => r.observed - r.allowed)) : null;
@@ -229,8 +331,8 @@ export function compareBrowser(directory, calibration) {
         successes,
         left: median(rows.map(r => r.a)),
         right: median(rows.map(r => r.b)),
-        medianPairedChange: median(rows.map(r => r.b - r.a)),
-        medianAbsoluteDifference: median(rows.map(r => Math.abs(r.b - r.a))),
+        medianPairedChange: median(changes),
+        medianAbsoluteDifference: median(changes.map(Math.abs)),
         rows
       });
     }
@@ -309,11 +411,13 @@ export function compareBrowser(directory, calibration) {
     // Budget overruns at this monitor's actual cadence; no claim that its physical rate was changed.
     if (!target)
       for (const rate of [60, 120]) {
-        add(
-          'intervalOver' + rate + 'HzPct',
-          arm => (arm.samples.filter(s => s.interval > 1000 / rate).length * 100) / frames,
-          atlas ? () => 0.5 : undefined
-        );
+        const over = arm => arm.samples.filter(s => s.interval > 1000 / rate).length;
+        const pct = count => (count * 100) / frames;
+        const key = 'intervalOver' + rate + 'HzPct';
+        // Desktop crossover runs subtract integer counts before conversion. No
+        // epsilon or rounding of the frame interval. Preserve historical reports.
+        if (atlas && manifest.schedule) add(key, over, () => 0.5, undefined, pct);
+        else add(key, arm => pct(over(arm)), atlas ? () => 0.5 : undefined);
         add('cpuOver' + rate + 'HzPct', arm => (arm.samples.filter(s => s.total > 1000 / rate).length * 100) / frames);
       }
     const composition =
@@ -326,6 +430,9 @@ export function compareBrowser(directory, calibration) {
       counters: first.counters,
       issues: [...issues],
       metrics,
+      ...(atlas && manifest.channel !== 'offline-html'
+        ? { interval120Hz: intervalBreakdown(data, manifest.schedule) }
+        : {}),
       composition
     });
   }
