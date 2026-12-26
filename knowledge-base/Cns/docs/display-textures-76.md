@@ -4,6 +4,8 @@
 
 在 7.6 开发分支，换装预览可以保存某一刻的外观。商店面板可以随原树更新。两种做法都通过 `@egret/engine/display` 启用，使用同一引擎的作用域和浏览器 WebGL2 或 WebGPU 宿主。旧宿主调用显式合图会收到 `RENDER_TARGET_UNSUPPORTED`，缓存控制器报告 `unsupported` 并继续直绘。
 
+Android、iOS、鸿蒙和桌面端的 RSDK 打包器会为 `@egret/engine/display` 选择与宿主无关的引擎实现。`observeDisplay`、`setZIndex` 和 `enablePixelHit` 仍从同一入口导入。当前原生播放器没有合图所需的渲染目标，`createRenderTexture2D` 会在读回像素前报错，`cacheAsBitmap` 则保持直绘。移动端的严格打包检查仍会拒绝导入浏览器宿主。
+
 构建浏览器单文件时，给 `node tools/pack-single-file.mjs` 加上 `--with display`。沿用 `studio` 预设的项目可以使用 `--with studio,display`。从同一份 `egret2d.mjs` 或 `egret3d.mjs` 导入这些函数，经典脚本使用 `Egret` 全局对象。默认包和单独的 `studio` 预设保持原有入口。
 
 ## 保存一张合图

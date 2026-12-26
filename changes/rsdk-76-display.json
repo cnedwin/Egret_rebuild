@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-26",
+  "en": {
+    "title": "Use display events, draw order and pixel picking in native games",
+    "body": "RSDK now selects the host-neutral implementation of `@egret/engine/display`. Android, iOS and HarmonyOS projects with strict capability checks can import it without pulling in browser readers. Desktop uses the same mapping. Explicit snapshots still require a supporting host, and panels keep drawing live when caching is unavailable."
+  },
+  "zh": {
+    "title": "原生游戏可使用显示对象事件、绘制顺序和像素命中",
+    "body": "RSDK 为 `@egret/engine/display` 选择与宿主无关的实现。开启严格能力检查的 Android、iOS 和鸿蒙项目可以导入这个入口，无需引入浏览器像素读回代码。桌面端沿用同一映射。显式合图仍需宿主支持，面板在无法缓存时继续直绘。"
+  }
+}

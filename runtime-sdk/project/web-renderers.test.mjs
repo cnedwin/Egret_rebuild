@@ -10,7 +10,11 @@ const root = path.resolve(import.meta.dirname, '../..'), web = path.join(root, '
 /** What a packer of a native player resolves an import to. */
 function resolve(request, project) {
   let found;
-  omitWebRenderers({onLoad() {}, onResolve({filter}, look) { if (filter.test(request.path)) found ??= look(request); }}, project);
+  omitWebRenderers({
+    onLoad() {},
+    resolve(name, {kind}) { assert.equal(kind, request.kind); return {path:name}; },
+    onResolve({filter}, look) { if (filter.test(request.path)) found ??= look(request); }
+  }, project);
   return found?.path;
 }
 
@@ -30,7 +34,15 @@ test('the renderers of a page are opened in one place, which gets a stand-in for
   }
 });
 
-test('what a game imports itself stays what it is', () => {
+test('only the exact public display entry uses the workspace host-neutral implementation', () => {
+  for (const kind of ['import-statement', 'dynamic-import']) {
+    assert.equal(resolve({path:'@egret/engine/display', kind}), '#egret-display');
+    for (const name of ['@egret/engine/web/input', '@egret/engine/display/web', './display.js', '#egret-display'])
+      assert.equal(resolve({path:name, kind}), undefined, name);
+  }
+});
+
+test('explicit browser renderer imports stay visible to admission', () => {
   assert.equal(resolve({path:'../webgl2.js', kind:'import-statement', importer:opener}), undefined);
   assert.equal(resolve({path:'../webgl2.js', kind:'dynamic-import', importer:path.join(web, 'world3d/app3D.js')}), undefined);
   assert.equal(resolve({path:'@egret/engine/webgl2', kind:'dynamic-import', importer:opener}), undefined);

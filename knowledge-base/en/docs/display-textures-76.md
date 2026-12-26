@@ -4,6 +4,8 @@ English | [简体中文](../../Cns/docs/display-textures-76.md)
 
 On the 7.6 development branch, an outfit preview can keep the appearance you chose. A shop panel can follow the live tree. Import either feature from `@egret/engine/display` with a scope and a WebGL2 or WebGPU browser host of the same engine. A host without this capability refuses explicit snapshots with `RENDER_TARGET_UNSUPPORTED`. The cache reports `unsupported` and keeps drawing the live panel.
 
+RSDK resolves `@egret/engine/display` to the host-neutral engine code on Android, iOS, HarmonyOS and desktop. Use `observeDisplay`, `setZIndex` and `enablePixelHit` through this same entry. The native players have no snapshot target, so `createRenderTexture2D` fails before readback and `cacheAsBitmap` keeps drawing live. Importing a browser host still fails strict mobile packaging.
+
 When building a single file for the browser, add `--with display` to `node tools/pack-single-file.mjs`. Projects that use the `studio` preset can pass `--with studio,display`. Import these functions from the same `egret2d.mjs` or `egret3d.mjs` as the game. Classic scripts use the global `Egret` object. The default bundle and the `studio` preset alone keep their existing entries.
 
 ## Save a picture
