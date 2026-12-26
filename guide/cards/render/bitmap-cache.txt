@@ -22,6 +22,8 @@ const cache = cacheAsBitmap(engine, scope, panel, { stableFrames: 3 })
 
 `BitmapCacheOptions` takes a positive integer count of unchanged draws. The default is three. Only real draws build or use this cache. A pure `engine.captureSharedFrame` keeps the original commands. Keep animated counters and moving highlights outside the cached panel. Inspect the `BitmapCache2D` controller's `cache.state`, `cache.reason`, `cache.hits` and `cache.rebuilds`. Frequent rebuilds with few hits are a reason to try a smaller region or remove the hint.
 
+If an icon moves every frame, expect direct draws while it moves. Watch `cache.rebuilds` during the animation, then let the panel draw unchanged for the stability interval and allow the capture to finish. On an eligible panel, later draws should increase `cache.hits`. Calling `cache.refresh()` every frame defeats this check.
+
 The original drawing remains available while a capture is pending, after invalidation or when no matching GPU path is available. Align the panel to whole device pixels if the reason is subpixel positioning. Call `cache.refresh()` to discard a picture and request a rebuild on an eligible draw. Call `cache.dispose()` to remove the hint, or close its scope. See [eligibility and lifetime](../../../knowledge-base/en/docs/display-textures-76.md).
 
 Read `getDisplayTextureStats(engine)` for a `DisplayTextureStats` snapshot. Compare updates, failures, pending writes and explicit readbacks with cache hits, rebuilds and bypasses. Compare resident bytes with their peak when deciding how many panels to cache. Look at the individual controller to explain a bypass.
@@ -29,3 +31,5 @@ Read `getDisplayTextureStats(engine)` for a `DisplayTextureStats` snapshot. Comp
 The engine uses `runtime.attachBitmapCache` to track a root's dependencies with its own context. Use the scoped controller in game code. Enable it only once on an attached node other than the stage.
 
 静态面板只在实际绘制时建立或复用缓存，纯帧捕获保留原命令，输入仍按原树命中。查看原因和命中、重建次数判断是否值得保留缓存。
+
+例如图标每帧移动时，面板会直接绘制。先观察 `cache.rebuilds` 是否反复增长。图标停止后，让面板稳定绘制到设定帧数，等合图完成，再看后续绘制是否增加 `cache.hits`。不要每帧调用 `cache.refresh()`。

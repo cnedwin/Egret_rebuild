@@ -52,6 +52,8 @@ Pure `captureSharedFrame` preserves the live drawing commands without queuing a 
 
 Use ordinary rectangles, bitmaps and committed text. Translation by whole device pixels can reuse the result. Child transforms, image changes, text publication, order and structure invalidate it. Writable pages track the source rectangles in use. Cache hits still check leases and logical costs. Keep counters that change every frame outside the panel.
 
+If an icon moves every frame, expect direct draws while it moves. Watch `cache.rebuilds` during the animation, then let the panel draw unchanged for the stability interval and allow the capture to finish. On an eligible panel, later draws should increase `cache.hits`. Calling `cache.refresh()` every frame defeats this check.
+
 | Last decision | Meaning |
 | --- | --- |
 | `hit`, `ready` | The frame used a picture, or a new one is ready |
