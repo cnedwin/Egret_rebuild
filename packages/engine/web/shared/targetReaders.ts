@@ -25,6 +25,7 @@ export const targetReaders: {
     alignment: number,
     reserve: (role: 'vertex' | 'uniform', bytes: number) => number
   ) => SharedWebGL2ArenaPlan;
+  fragment?: string;
   sampler?: (native: GLNativeSession, vertex: string) => () => WebGLProgram;
   read?: <T extends ReadableRevision, Surface extends ReadbackSurface2D>(
     surface: Surface,

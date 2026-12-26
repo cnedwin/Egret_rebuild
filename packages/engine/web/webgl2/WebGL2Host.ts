@@ -33,7 +33,7 @@ import type {
   SharedFrameUploadReady,
   SharedFrameSubmission
 } from '../shared/sharedFrameUpload.js';
-import { readOwnedSharedFrame, targetBakes, targetHosts } from '#egret-textured-frame-state';
+import { type TargetHost2D, readOwnedSharedFrame, targetBakes, targetHosts } from '#egret-textured-frame-state';
 import { targetReaders } from '../shared/targetReaders.js';
 import { admitSharedWebGL2Options } from './sharedWebGL2Options.js';
 import type { SharedWebGL2HostOptions, SharedWebGL2Configuration } from './sharedWebGL2Options.js';
@@ -559,34 +559,39 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     } catch (cause) {
       throw glFailure('WEBGL2_OPTIONS_INVALID', cause);
     }
-    targetHosts.set(this, {
-      warmSampler: () => {
-        if (!this.busy && this.state === 'active' && this.native && !this.targetProgram) {
-          this.sampleProgram(this.native);
-          this.warmQuad = targetReaders.withQuad;
-        }
-      },
-      generation: () => this.generation,
-      retained: () => this.layerBytes,
-      create: () => this.createSharedLayer2D(),
-      coded: this.options.blendSpace === 'srgb',
-      ratio: () => this.options.pixelRatio,
-      read: (surface, width, height) =>
-        targetReaders.read!(
-          surface,
-          width,
-          height,
-          this.layers,
-          this.busy,
-          this.options.maxReadbackBytes,
-          () => this.snapshot().pendingReadbackBytes,
-          delta => {
-            this.targetReadbackBytes += delta;
+    let port: TargetHost2D | undefined;
+    targetHosts.set(
+      this,
+      () =>
+        (port ??= {
+          warmSampler: () => {
+            if (!this.busy && this.state === 'active' && this.native && !this.targetProgram) {
+              this.sampleProgram(this.native);
+              this.warmQuad = targetReaders.withQuad;
+            }
           },
-          () => this.sampleResourcePending(),
-          () => this.sweepLayers()
-        )
-    });
+          generation: () => this.generation,
+          retained: () => this.layerBytes,
+          create: () => this.createSharedLayer2D(),
+          coded: this.options.blendSpace === 'srgb',
+          ratio: () => this.options.pixelRatio,
+          read: (surface, width, height) =>
+            targetReaders.read!(
+              surface,
+              width,
+              height,
+              this.layers,
+              this.busy,
+              this.options.maxReadbackBytes,
+              () => this.snapshot().pendingReadbackBytes,
+              delta => {
+                this.targetReadbackBytes += delta;
+              },
+              () => this.sampleResourcePending(),
+              () => this.sweepLayers()
+            )
+        })
+    );
     Object.defineProperty(this, 'surface', { writable: false, configurable: false });
     Object.defineProperty(this, 'sharedFrameProfile', { writable: false, configurable: false });
     Object.defineProperty(this, 'sharedBlendSpace', { writable: false, configurable: false });

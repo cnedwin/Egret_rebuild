@@ -23,6 +23,7 @@ import type { BitmapBindingOwner, BitmapBindingTicket } from '../assets/bitmapBi
 import { closeHost } from './closeHost.js';
 import { observeRejectedResult } from '../internal/observeRejection.js';
 import {
+  type TargetEngine2D,
   targetEngines,
   registerDetachedGraphicsCapture,
   registerSharedFrame,
@@ -253,25 +254,31 @@ export class Engine {
       if (root === undefined || root === null) throw new EgretError('FRAME_STAGE_INVALID');
       return this.executeSharedFrame(options, false, undefined, undefined, root);
     });
-    targetEngines.set(this, {
-      context: this.#context,
-      host: this.host,
-      check: scope => {
-        this.#context.assertOpen();
-        if (!this.#engineScopes.has(scope as Scope)) throw new EgretError('ENGINE_MISMATCH');
-      },
-      capture: (root, width, height, transform, crop) =>
-        this.executeSharedFrame(
-          { width, height, clearColor: 0, clearAlpha: 0, outputAlpha: 'premultiplied' },
-          false,
-          undefined,
-          undefined,
-          root,
-          () => preparedDisplayOperations!.captureLocal!(root, transform, crop)
-        ),
-      guard: preparedDisplayOperations!.guardLocal!,
-      publish: preparedDisplayOperations!.publishView!
-    });
+    const targetHost = this.host;
+    let port: TargetEngine2D | undefined;
+    targetEngines.set(
+      this,
+      () =>
+        (port ??= {
+          context: this.#context,
+          host: targetHost,
+          check: scope => {
+            this.#context.assertOpen();
+            if (!this.#engineScopes.has(scope as Scope)) throw new EgretError('ENGINE_MISMATCH');
+          },
+          capture: (root, width, height, transform, crop) =>
+            this.executeSharedFrame(
+              { width, height, clearColor: 0, clearAlpha: 0, outputAlpha: 'premultiplied' },
+              false,
+              undefined,
+              undefined,
+              root,
+              () => preparedDisplayOperations!.captureLocal!(root, transform, crop)
+            ),
+          guard: preparedDisplayOperations!.guardLocal!,
+          publish: preparedDisplayOperations!.publishView!
+        })
+    );
     this.#displaySubtreeTickets = createDisplaySubtreeTickets(
       {
         assertOpen: this.#context.assertOpen,

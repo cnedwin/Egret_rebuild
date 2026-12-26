@@ -70,16 +70,6 @@ const SOLID =
     return finished(tint(vec4<f32>(1.0), input.light, input.dark, input.opacity));
 }
 `;
-// Both draws share vertex placement. The retained sample is already in the working blend space.
-const TARGET =
-  FLAT_VERTEX +
-  `
-@group(0) @binding(1) var picture: texture_2d<f32>;
-@group(0) @binding(2) var pictureSampler: sampler;
-@fragment fn fragmentMain(input: VertexOutput) -> @location(0) vec4<f32> {
-    return textureSample(picture, pictureSampler, input.uv) * input.opacity;
-}
-`;
 // The vertex stage of a sampled draw reads its region from the bound window of the region table, three
 // vec4<u32> for each of 341 regions, and hands it to every fragment of the triangle unchanged. The row names
 // the region's page; `page` is the texture unit that holds that page, and the page's width and height.
@@ -339,13 +329,14 @@ export function createSharedWebGPUPipeline<Made = Promise<GPURenderPipeline>>(
   kind: (typeof SHARED_PIPELINE_KINDS)[number] | 'target',
   blend: SharedMaterial2D['blend'],
   srgb = false,
-  repeat = false
+  repeat = false,
+  targetFragment?: string
 ): Made {
   const module = shader({
     code:
       finished(srgb) +
       (kind === 'target'
-        ? TARGET
+        ? FLAT_VERTEX + targetFragment!
         : kind === 'solid'
           ? SOLID
           : header(kind === 'paged') + pages(kind === 'paged') + sampledStage(repeat))

@@ -112,7 +112,7 @@ import type {
   RetentionRequest
 } from './webgpuRetentionPool.js';
 export type { SharedWebGPUHostOptions } from './sharedWebGPUOptions.js';
-import { readOwnedSharedFrame, targetBakes, targetHosts } from '#egret-textured-frame-state';
+import { type TargetHost2D, readOwnedSharedFrame, targetBakes, targetHosts } from '#egret-textured-frame-state';
 import { targetReaders } from '../shared/targetReaders.js';
 import type { CompressedImageData2D, ImageData2D } from '@egret/contracts';
 import { EgretError } from '@egret/runtime';
@@ -807,28 +807,33 @@ class WebGPUHostImplementation {
       throw error('WEBGPU_OPTIONS_INVALID', cause);
     }
     this.borrowedPolicy = this.borrowed !== undefined;
-    targetHosts.set(this, {
-      generation: () => this.generation,
-      retained: () => this.layerBytes,
-      create: () => this.createLayer(true),
-      coded: SHARED_OPTIONS.get(this)!.blendSpace === 'srgb',
-      ratio: () => SHARED_OPTIONS.get(this)!.pixelRatio,
-      read: (surface, width, height) =>
-        targetReaders.read!(
-          surface,
-          width,
-          height,
-          this.layers,
-          this.busy,
-          this.options.maxReadbackBytes,
-          () => this.pendingReadbackBytes,
-          delta => {
-            this.pendingReadbackBytes += delta;
-          },
-          () => this.sampleResourcePending(),
-          () => this.sweepLayers()
-        )
-    });
+    let port: TargetHost2D | undefined;
+    targetHosts.set(
+      this,
+      () =>
+        (port ??= {
+          generation: () => this.generation,
+          retained: () => this.layerBytes,
+          create: () => this.createLayer(true),
+          coded: SHARED_OPTIONS.get(this)!.blendSpace === 'srgb',
+          ratio: () => SHARED_OPTIONS.get(this)!.pixelRatio,
+          read: (surface, width, height) =>
+            targetReaders.read!(
+              surface,
+              width,
+              height,
+              this.layers,
+              this.busy,
+              this.options.maxReadbackBytes,
+              () => this.pendingReadbackBytes,
+              delta => {
+                this.pendingReadbackBytes += delta;
+              },
+              () => this.sampleResourcePending(),
+              () => this.sweepLayers()
+            )
+        })
+    );
     const admittedSpace = SHARED_OPTIONS.get(this)!.blendSpace;
     Object.defineProperties(this, {
       sharedFrameProfile: { value: SHARED_FRAME_PROFILE_2D, enumerable: true },
@@ -3684,7 +3689,8 @@ class WebGPUHostImplementation {
       kind,
       material.blend,
       SHARED_OPTIONS.get(this)!.blendSpace === 'srgb',
-      true
+      true,
+      targetReaders.fragment
     );
     const layout = this.method(pipeline, 'getBindGroupLayout', gate)(0);
     gate();

@@ -133,6 +133,15 @@ const REVISION_RESTART = 9007199254740990;
 // A conservative hint for the direct-draw path. Unrelated edits also invalidate the hint.
 // No ancestor walks, allocations or observer callbacks on visual writes.
 export let visualEditCount = 0;
+// Only active cache readers compare edits. A frame consults the ownership table once, before the walk.
+export let bitmapCacheOwners: WeakMap<object, number> | undefined;
+let cacheCount = 0;
+export function trackBitmapCache(context: object, delta: 1 | -1): void {
+  const owners = (bitmapCacheOwners ??= new WeakMap());
+  owners.set(context, (owners.get(context) ?? 0) + delta);
+  cacheCount += delta;
+  if (!cacheCount) bitmapCacheOwners = undefined;
+}
 
 /**
  * Publish after the original authoritative write. No lifecycle check, callback or
@@ -148,7 +157,7 @@ export function recordVisualChange(node: object, changes: number): void {
     // A synchronous counter is safe in a commit. Never run an observer callback here.
     if (observed !== undefined) observed.revision = observed.revision >= REVISION_RESTART ? 0 : observed.revision + 1;
   }
-  visualEditCount = visualEditCount >= REVISION_RESTART ? 0 : visualEditCount + 1;
+  if (bitmapCacheOwners) visualEditCount = visualEditCount >= REVISION_RESTART ? 0 : visualEditCount + 1;
   state.changes++;
   if (
     ((changes & VISUAL_STRUCTURE) !== 0 && state.structureRevision >= REVISION_RESTART) ||

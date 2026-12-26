@@ -134,6 +134,41 @@ test('X04 an unknown base profile is refused before startup or submission and th
   }
 });
 
+test('nested parents keep independent draw and pick order across warm sorting changes', async () => {
+  const { adapter } = originalHost();
+  const engine = await createEngineForProfile({ host: adapter }, profile);
+  try {
+    const scope = engine.createScope();
+    const stage = engine.stage;
+    const group = stage.addChild(scope.use(new Sprite()));
+    const first = group.addChild(draw(scope.use(new Sprite()), 1));
+    const second = group.addChild(draw(scope.use(new Sprite()), 2));
+    const last = stage.addChild(draw(scope.use(new Sprite()), 3));
+    function check(expected, top) {
+      assert.deepEqual(colors(engine.renderSharedFrame(frame)), expected);
+      assert.deepEqual(colors(engine.captureSharedFrame(frame)), expected);
+      assert.equal(stage.hitTest(1, 1), top);
+      assert.equal(stage.getChildAt(0), group);
+      assert.equal(group.getChildAt(0), first);
+    }
+    check([1, 2, 3], last);
+    setZIndex(group, 4);
+    setZIndex(first, 2);
+    check([1, 2, 3], last);
+    setSortableChildren(stage, true);
+    check([3, 1, 2], second);
+    setSortableChildren(group, true);
+    check([3, 2, 1], first);
+    setSortableChildren(stage, false);
+    check([2, 1, 3], last);
+    setSortableChildren(group, false);
+    check([1, 2, 3], last);
+    scope.dispose();
+  } finally {
+    await engine.dispose();
+  }
+});
+
 test('F01 existing game fields and callbacks stay private to the subclass before and after opting in', async () => {
   class QuestItem extends Sprite {
     zIndex = 'foreground';
@@ -292,12 +327,12 @@ async function cachedPanel(check, stableFrames = 1) {
     const scope = engine.createScope();
     const panel = engine.stage.addChild(scope.use(new Sprite()));
     const cache = cacheAsBitmap(engine, scope, panel, { stableFrames });
-    async function render() {
+    async function render(pending = cache) {
       const captured = engine.renderSharedFrame(frame);
       // Allow the cache to start the bake after the frame transaction.
       await Promise.resolve();
       await graphics.whenIdle();
-      await until(() => cache.state !== 'updating');
+      await until(() => pending.state !== 'updating');
       return captured;
     }
     async function sample() {
@@ -320,6 +355,41 @@ async function cachedPanel(check, stableFrames = 1) {
     await engine.dispose();
   }
 }
+
+test('C01 disposing the last cache on one Engine leaves the other Engine sampling', () =>
+  cachedPanel(async a => {
+    a.panel.addChild(draw(a.scope.use(new Sprite()), 1));
+    await a.render();
+    await a.sample();
+    await cachedPanel(async b => {
+      b.panel.addChild(draw(b.scope.use(new Sprite()), 2));
+      await b.render();
+      await b.sample();
+      a.cache.dispose();
+      assert.deepEqual(colors(await a.render()), [1]);
+      await b.sample();
+      assert.equal(b.cache.rebuilds, 1);
+    });
+  }));
+
+test('C01 releasing a sibling twice keeps the active cache and the final release permits reattachment', () =>
+  cachedPanel(async ({ engine, scope, stage, panel, cache, render, sample }) => {
+    const leaf = panel.addChild(draw(scope.use(new Sprite()), 1));
+    const sibling = stage.addChild(draw(scope.use(new Sprite()), 2));
+    const other = cacheAsBitmap(engine, scope, sibling);
+    other.dispose();
+    other.dispose();
+    assert.deepEqual(colors(await render()), [1, 2]);
+    await sample();
+    cache.dispose();
+    leaf.x = 1;
+    assert.deepEqual(colors(await render()), [1, 2]);
+    const next = cacheAsBitmap(engine, scope, panel, { stableFrames: 1 });
+    assert.deepEqual(colors(await render(next)), [1, 2]);
+    assert.equal((await render(next)).targetProfile, 'egret.target2d/1');
+    assert.equal(next.hits, 1);
+    assert.equal(next.rebuilds, 1);
+  }));
 
 test('C01 a cache hit reuses a frozen rectangle only at the same position and draw order', () =>
   cachedPanel(async ({ engine, scope, stage, panel, cache, render, sample }) => {
