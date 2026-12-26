@@ -1,3 +1,4 @@
+import { insufficientWebGPULimit, readWebGPULimits } from '../shared/webgpuLimits.js';
 import type { CancellationSignal } from '@egret/contracts';
 import { AwakeWait, HELD_DEVICE_MS } from '../shared/awakeWait.js';
 import type {
@@ -441,23 +442,6 @@ function pageRowLayout(format: ImageResidencyFormat, width: number): { bytes: nu
     ? { bytes: 4 * width, texels: 1 }
     : { bytes: 16 * (width / 4), texels: 4 };
 }
-const DEVICE_LIMIT_KEYS = [
-  'maxTextureDimension2D',
-  'maxBufferSize',
-  'maxVertexBuffers',
-  'maxVertexAttributes',
-  'maxVertexBufferArrayStride',
-  'maxColorAttachments',
-  'maxColorAttachmentBytesPerSample',
-  'maxBindGroups',
-  'maxBindingsPerBindGroup',
-  'maxSampledTexturesPerShaderStage',
-  'maxSamplersPerShaderStage',
-  'maxUniformBuffersPerShaderStage',
-  'maxUniformBufferBindingSize',
-  'maxBindGroupsPlusVertexBuffers',
-  'maxInterStageShaderVariables'
-] as const;
 interface GenerationOwner {
   readonly number: number;
   readonly device: GPUDevice;
@@ -1413,28 +1397,9 @@ class WebGPUHostImplementation {
     gate();
     const limitsObject = limitsGetter.call(device) as GPUSupportedLimits;
     gate();
-    const limits: Record<string, number> = {};
-    for (const key of DEVICE_LIMIT_KEYS) {
-      limits[key] = limitsObject[key];
-      gate();
-      if (!Number.isSafeInteger(limits[key]) || limits[key]! <= 0) throw new TypeError('Device limit');
-    }
-    if (
-      limits['maxVertexBuffers']! < 1 ||
-      limits['maxVertexAttributes']! < 5 ||
-      limits['maxVertexBufferArrayStride']! < 52 ||
-      limits['maxColorAttachments']! < 1 ||
-      limits['maxColorAttachmentBytesPerSample']! < 4 ||
-      limits['maxBindGroups']! < 2 ||
-      limits['maxBindingsPerBindGroup']! < 2 + SHARED_BATCH_PAGES_2D ||
-      limits['maxSampledTexturesPerShaderStage']! < SHARED_BATCH_PAGES_2D ||
-      limits['maxSamplersPerShaderStage']! < 1 ||
-      limits['maxUniformBuffersPerShaderStage']! < 2 ||
-      limits['maxUniformBufferBindingSize']! < SHARED_REGION_WINDOW_BYTES_2D ||
-      limits['maxBindGroupsPlusVertexBuffers']! < 3 ||
-      limits['maxInterStageShaderVariables']! < 8
-    )
-      throw new TypeError('Device capabilities');
+    const limits = readWebGPULimits(limitsObject, gate);
+    const insufficient = insufficientWebGPULimit(limits);
+    if (insufficient) throw insufficient;
     let compressedFormats = NO_COMPRESSED_FORMATS;
     if (typeof featuresGetter === 'function') {
       const features: unknown = featuresGetter.call(device);
@@ -1827,16 +1792,13 @@ class WebGPUHostImplementation {
         pipeline = native?.pipeline ?? this.method(device, 'createRenderPipelineAsync', gate);
       this.shaderModule = shader;
       this.lazyPipeline = native?.lazyPipeline ?? this.method(device, 'createRenderPipeline', gate);
-      const captured: Record<string, number> = native?.limits ?? {};
-      if (!native) {
+      let captured = native?.limits;
+      if (!captured) {
         const limits = device.limits;
         gate();
-        for (const key of DEVICE_LIMIT_KEYS) {
-          captured[key] = limits[key];
-          gate();
-          if (!Number.isSafeInteger(captured[key]) || captured[key]! <= 0)
-            throw new ClassifiedWebGPUFailure('WEBGPU_DEVICE_LIMIT');
-        }
+        captured = readWebGPULimits(limits, gate, cause => {
+          throw new ClassifiedWebGPUFailure('WEBGPU_DEVICE_LIMIT', cause);
+        });
       }
       // What the device samples is judged by its own features: a borrowed device keeps those it was made with.
       let compressedFormats = native?.compressedFormats;
@@ -1909,22 +1871,10 @@ class WebGPUHostImplementation {
       this.removeListener = () => remove('uncapturederror', listener);
       add('uncapturederror', listener);
       gate();
-      if (
-        captured['maxVertexBuffers']! < 1 ||
-        captured['maxVertexAttributes']! < 5 ||
-        captured['maxVertexBufferArrayStride']! < 52 ||
-        captured['maxColorAttachments']! < 1 ||
-        captured['maxColorAttachmentBytesPerSample']! < 4 ||
-        captured['maxBindGroups']! < 2 ||
-        captured['maxBindingsPerBindGroup']! < 2 + SHARED_BATCH_PAGES_2D ||
-        captured['maxSampledTexturesPerShaderStage']! < SHARED_BATCH_PAGES_2D ||
-        captured['maxSamplersPerShaderStage']! < 1 ||
-        captured['maxUniformBuffersPerShaderStage']! < 2 ||
-        captured['maxUniformBufferBindingSize']! < SHARED_REGION_WINDOW_BYTES_2D ||
-        captured['maxBindGroupsPlusVertexBuffers']! < 3 ||
-        captured['maxInterStageShaderVariables']! < 8
-      )
-        throw new ClassifiedWebGPUFailure('WEBGPU_DEVICE_LIMIT');
+      if (!native) {
+        const insufficient = insufficientWebGPULimit(captured);
+        if (insufficient) throw new ClassifiedWebGPUFailure('WEBGPU_DEVICE_LIMIT', insufficient);
+      }
       if (
         SHARED_OPTIONS.get(this)?.enableEffects &&
         (captured['maxUniformBufferBindingSize']! < EFFECT_UNIFORM_BYTES ||

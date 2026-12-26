@@ -653,7 +653,12 @@ test('GPU G10 a device one below any limit the batched layout needs is refused a
       f.limits[key] = least - 1;
       const h = f.sharedHost(), start = h.start(); start.catch(() => {});
       await f.pump();
-      await assert.rejects(start, hasCode('DEVICE_LIMIT'), key);
+      await assert.rejects(start, error => {
+        assert.ok(hasCode('DEVICE_LIMIT')(error), key);
+        assert.ok(error.cause.message.includes(key), key);
+        return true;
+      });
+      assert.equal(h.getSessionStatus().generation, 1, 'positive limits are checked after device ownership: ' + key);
       assert.equal(f.pipelines.length, 0, key); assert.equal(f.textures.length, 0, key);
       assert.equal(h.getStatus().state, 'failed');
       await f.close(h);

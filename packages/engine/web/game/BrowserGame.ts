@@ -16,6 +16,7 @@ import type {
   Texture,
   WritableTexture
 } from '@egret/engine';
+import { insufficientWebGPULimit, readWebGPULimits } from '../shared/webgpuLimits.js';
 import { createBrowserTextWork } from '../text/browserTextWork.js';
 import type { CanvasWorkSchedule } from '../text/browserTextWork.js';
 import { createBrowserStaticLayers } from '../shared/browserStaticLayers.js';
@@ -109,7 +110,7 @@ export interface BrowserGameOptions {
   /** The size of the stage, in the game's own units, whatever the size of the canvas on the page. */
   readonly width: number;
   readonly height: number;
-  /** "auto", unless given: WebGPU where the browser gives an adapter, WebGL2 otherwise. */
+  /** "auto", unless given: WebGPU when the probe device meets the 2D limits, WebGL2 otherwise. */
   readonly backend?: 'auto' | BrowserGameBackend;
   /**
    * Canvas pixels for each unit of the canvas's own width. The device's ratio unless given, and then never more than 2;
@@ -430,7 +431,7 @@ interface WebGPUProbe {
  * that throws, a request that is refused and a wait that runs out are troubles a game is warned of.
  */
 async function probeWebGPU(): Promise<WebGPUProbe> {
-  type Device = { destroy?(): void } | null | undefined;
+  type Device = { readonly limits: GPUSupportedLimits; destroy?(): void } | null | undefined;
   type Adapter = {
     readonly features?: unknown;
     requestDevice(descriptor: { readonly requiredFeatures: string[] }): Promise<Device>;
@@ -471,14 +472,22 @@ async function probeWebGPU(): Promise<WebGPUProbe> {
     } catch (cause) {
       return trouble('the browser refused a device', cause);
     }
-    // The device only shows that one can be made. It is destroyed as it comes, even after the wait ran out; the Host
-    // makes its own.
+    if (device === undefined || device === null) return trouble('the browser gave no device');
+    // A successful request alone does not guarantee the 2D pipeline fits. The canvas is still free here.
     try {
-      device?.destroy?.();
-    } catch {
-      /* A device that cannot be destroyed is the browser's to end. */
+      const insufficient = insufficientWebGPULimit(readWebGPULimits(device.limits));
+      if (insufficient) throw insufficient;
+      return { usable: true };
+    } catch (cause) {
+      return trouble('the WebGPU device did not meet the 2D limits', cause);
+    } finally {
+      // A late device is ours too, even when the wait has already selected WebGL2.
+      try {
+        device.destroy?.();
+      } catch {
+        /* A device that cannot be destroyed is the browser's to end. */
+      }
     }
-    return device === undefined || device === null ? trouble('the browser gave no device') : { usable: true };
   })();
   let timer: number | undefined;
   const waited = new Promise<WebGPUProbe>(resolve => {
