@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "verification/devices/display76-f02-mobile-20261226.json",
+      "originRole": "First-party record of the 7.6 display fixtures on Android Chrome and supplementary iPhone Safari diagnostics, including calibration gaps and the repeated dynamic panel timing failure. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}
