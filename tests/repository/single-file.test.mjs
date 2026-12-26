@@ -300,6 +300,7 @@ function observedBrowser({
   reloadDeclaredReadyAt,
   canvas = 'visible',
   hangEvaluate = false,
+  hangAfterScreenshot = false,
   reloadHangEvaluate = false,
   localRequestAt,
   localRequestUntil,
@@ -315,6 +316,7 @@ function observedBrowser({
     inputs: [],
     evaluations: [],
     localRequests: [],
+    hungStarted: false,
     hungSettled: false,
     savedStart: undefined
   };
@@ -325,7 +327,6 @@ function observedBrowser({
     initScript,
     context,
     hungTimer,
-    hasHung = false,
     pendingLocal,
     navClicks = 0;
   const blank = picture(10, 10, () => [0, 0, 0, 255]);
@@ -450,8 +451,12 @@ function observedBrowser({
     },
     async evaluate(read, arg) {
       telemetry.evaluations.push({ navigation: calls.navigation, at: telemetry.elapsed });
-      if ((hangEvaluate || (reloadHangEvaluate && calls.navigation > 1)) && !hasHung) {
-        hasHung = true;
+      const hang =
+        hangEvaluate ||
+        (reloadHangEvaluate && calls.navigation > 1) ||
+        (hangAfterScreenshot && telemetry.screenshots.length > 0);
+      if (hang && !telemetry.hungStarted) {
+        telemetry.hungStarted = true;
         // Let a broken implementation finish instead of leaking a serving
         // socket forever. The correct runner returns before this resolves.
         await new Promise(resolve => {
@@ -645,6 +650,28 @@ test('SF startup timeout fails closed without blind input or ineligible canvas p
         assert.equal(browser.telemetry.screenshots.length, 0, 'never screenshot an ineligible canvas');
       assert.equal(browser.calls.closed, 1);
     });
+});
+
+// Stop the next observation immediately after a blank, motionless sample.
+// A partial final interval must not erase the last observed blank picture.
+test('SF a stalled blank canvas reports both missing startup signals at the deadline', async () => {
+  const browser = observedBrowser({
+    declaredReadyAt: 0,
+    drawAt: Infinity,
+    frameStartAt: Infinity,
+    hangAfterScreenshot: true
+  });
+  const report = await verifyGame({ ...browser, startupTimeoutMs: 250 });
+  const startup = report.checks.startupReady;
+  assert.equal(report.pass, false);
+  assert.equal(startup.timedOut, true);
+  assert.equal(startup.pictureObserved, true);
+  assert.equal(startup.framesObserved, 0);
+  assert.equal(startup.reason, 'timeout-frames-and-nonblank-picture');
+  assert.equal(browser.telemetry.hungStarted, true);
+  assert.equal(browser.telemetry.hungSettled, false);
+  assert.equal(browser.telemetry.inputs.length, 0);
+  assert.equal(browser.calls.closed, 1);
 });
 
 // Break caught: a hung renderer/evaluation may not be allowed to consume an

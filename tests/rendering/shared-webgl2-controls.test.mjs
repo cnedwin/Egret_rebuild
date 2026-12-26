@@ -2523,6 +2523,52 @@ test('GL G24 a loss while restored programs are built hands over to the next res
   }
 });
 
+for (const parallel of [true, false]) {
+  test(`GL G24b immediate second restore retires the interrupted ${parallel ? 'parallel' : 'sequential'} build`, {
+    timeout: 2000
+  }, async () => {
+    const { f, control } = parallelPorts(parallel);
+    const h = createSharedWebGL2Host({ canvas: f.canvas });
+    try {
+      await h.start();
+      f.lose();
+      const rejected = assert.rejects(h.whenReady(), code('CONTEXT_LOST'));
+      control.hold = true;
+      let oldQueries;
+      const interrupt = () => {
+        control.onAsk = f.onCall = undefined;
+        // Restore before the previous compiler's next poll or yield resumes.
+        setTimeout(() => {
+          oldQueries = new Map(control.counts);
+          f.lose();
+          control.hold = false;
+          f.restore();
+        }, 0);
+      };
+      if (parallel) {
+        control.onAsk = interrupt;
+      } else {
+        f.onCall = name => {
+          if (name === 'linkProgram') interrupt();
+        };
+      }
+      f.restore();
+      await rejected;
+      await h.whenReady();
+      for (const [program, count] of oldQueries) {
+        assert.equal(control.counts.get(program), count, 'the interrupted program must never be queried again');
+      }
+      assert.equal(h.getStatus().state, 'active');
+      assert.equal(h.getStatus().generation, 3);
+    } finally {
+      await h.close();
+    }
+    assert.equal(h.getStatus().cleanupOutcome, 'safe');
+    assert.equal(f.live().length, 0);
+    assert.equal(f.listenerCount(), 0);
+  });
+}
+
 test('GL G25 close while startup programs are built ends the wait and lets them all go', {
   timeout: 2000
 }, async () => {

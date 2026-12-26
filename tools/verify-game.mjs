@@ -728,7 +728,9 @@ async function observeStartup({ navigate, state, wait, capture, network, timeout
       }
       if (performance.now() < deadline && advancing && hasPicture(picture))
         return { receipt: receipt(true, 'ready'), state: last, picture };
-      waitingFor = advancing ? 'nonblank-picture' : 'frames';
+      // A short final interval can miss the frame minimum while the last picture is still blank.
+      // Preserve both observations if the deadline interrupts the next poll.
+      waitingFor = advancing ? 'nonblank-picture' : hasPicture(picture) ? 'frames' : 'frames-and-nonblank-picture';
     }
     return { receipt: receipt(false, 'timeout'), state: last, picture };
   } catch (error) {

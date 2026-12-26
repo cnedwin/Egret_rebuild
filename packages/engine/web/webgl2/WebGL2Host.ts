@@ -729,7 +729,11 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     if ((this.phase === 'render' || this.phase === 'upload') && this.state !== 'active') throw this.stateError();
     if (this.phase === 'upload' && this.uploading?.upload?.control.revoked)
       throw this.uploading.upload.control.failure ?? glFailure('WEBGL2_UPLOAD_ABORTED');
-    if (this.phase === 'initialize' && this.state !== 'starting' && this.state !== 'restoring') throw this.stateError();
+    if (this.phase === 'initialize') {
+      // A newer restore can be queued while the previous generation is still awaiting its shader checks.
+      if (this.lossToken === token) throw glFailure('WEBGL2_CONTEXT_LOST');
+      if (this.state !== 'starting' && this.state !== 'restoring') throw this.stateError();
+    }
   }
   /**
    * The gate of the native session. A context is lost in a call, which the gate after it sees, or between two tasks. So
@@ -1186,7 +1190,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     } catch (cause) {
       // A distinct attempted generation may already own a new recovery barrier.
       // This cancelled attempt can settle only the barrier captured on entry.
-      if (this.state === 'lost' && this.ready !== barrier) {
+      if (this.ready !== barrier) {
         barrier.reject(glFailure('WEBGL2_CONTEXT_LOST', cause));
         return;
       }
