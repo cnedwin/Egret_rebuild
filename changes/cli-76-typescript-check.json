@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-26",
+  "en": {
+    "title": "Check TypeScript imports in Wing games",
+    "body": "`egret check` and `wing_check_project` now inspect TypeScript modules, including named imports and re-exports through Wing aliases. Strict checks flag incomplete scans. Read `coverage` in JSON or use `--detail` to see the files checked."
+  },
+  "zh": {
+    "title": "检查 Wing 游戏的 TypeScript 导入",
+    "body": "`egret check` 和 `wing_check_project` 现在检查 TypeScript 模块，覆盖通过 Wing 别名引入和转导出的名称。扫描不完整时严格检查会失败。JSON 结果中的 `coverage` 说明覆盖情况，命令行加上 `--detail` 可查看实际检查过的文件。"
+  }
+}

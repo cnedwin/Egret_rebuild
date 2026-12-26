@@ -1812,7 +1812,10 @@ function captureSharedContent(
     const state = checkNode(node, parent, engine, capture, tree);
     const kept = keeping && drawn && !refused ? (state.sharedCapture as NodeCapture | undefined) : undefined;
     if (render && state.bitmapCache && drawn && !refused && !budget.dense(regions.length)) {
-      const matrix = composeDisplayTransform(parentMatrix, state);
+      const matrix =
+        kept && kept.restChanges === state.changes && kept.parentMatrix === parentMatrix && kept.matrix
+          ? kept.matrix
+          : composeDisplayTransform(parentMatrix, state);
       const cache = state.bitmapCache;
       const view = cache.read(
         matrix,

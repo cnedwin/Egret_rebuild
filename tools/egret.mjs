@@ -478,6 +478,8 @@ export function checkResult({ code, text }) {
   const errors = report.findings.filter(item => item.severity === 'error').length;
   return commandResult('check', {
     exitCode: code,
+    coverage: report.coverage,
+    details: { sources: report.sources },
     diagnostics: report.findings.map(item =>
       diagnostic(item.severity, item.rule, item.message, { file: item.file, line: item.line, card: item.card })
     ),
@@ -584,7 +586,7 @@ export async function main(args, cards = loadCards(), options = {}) {
     return printed(stoppedResult(name, error), true);
   }
   if (!json) return done;
-  if (command === 'check') return printed(checkResult(done), true);
+  if (command === 'check') return printed(compactResult(checkResult(done), detail), true);
   if (command === 'verify' && done.out !== undefined) return printed(compactResult(verifyResult(done), detail), true);
   const fields = {};
   if (command === 'new' && done.code === EXIT.OK)

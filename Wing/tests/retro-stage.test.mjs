@@ -235,6 +235,43 @@ test('a slow primary preview yields for its own template write and wakes on rele
   assert.equal(await frame.evaluate(() => window.__wingController.runtime.rawGame.paused), true);
 });
 
+test('a slow main 2D preview yields under a blocking editor and resumes its own loop on uncover', {
+  skip,
+  timeout: 30000
+}, async t => {
+  const { load, page } = await bridge(t);
+  const frame = await load('&wingStage=primary&slow');
+  await frame.waitForFunction(() => window.steps > 0);
+  const cover = (visible, stage = 'primary') =>
+    page.evaluate(
+      message => {
+        const iframe = document.querySelector('iframe');
+        iframe.contentWindow.postMessage(message, new URL(iframe.src).origin);
+      },
+      { target: 'egret-wing-stage', type: 'editor-cover', stage, visible }
+    );
+  const before = await frame.evaluate(() => {
+    window.slowFrames = 16;
+    return window.steps;
+  });
+  await cover(true);
+  await frame.waitForFunction(() => window.__wingController.runtime.rawGame.browser.loop.state === 'idle', null, {
+    polling: 50,
+    timeout: 4000
+  });
+  const held = await frame.evaluate(() => {
+    window.slowFrames = 0;
+    return window.steps;
+  });
+  assert.ok(held > before);
+  await cover(false, 'previous');
+  await frame.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await frame.evaluate(() => window.steps), held);
+  await cover(false);
+  await frame.waitForFunction(n => window.steps > n, held);
+  assert.equal(await frame.evaluate(() => window.__wingController.runtime.pausedByStudio), false);
+});
+
 test('only the current main 3D view yields and a covered capture includes fresh world pixels', {
   skip,
   timeout: 45000

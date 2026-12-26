@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-26",
+  "en": {
+    "title": "An agent editing a Wing game can change the TypeScript that ships",
+    "body": "An edit to a template's startup script could appear on the stage but vanish from an export. Wing now shows MCP clients the game's real entry and editable modules, saves module changes together and refuses a stale version. A write to the bridge is refused before Wing makes a copy. Single-file games keep their JavaScript entry."
+  },
+  "zh": {
+    "title": "外部智能体能直接修改 Wing 导出的 TypeScript 源码",
+    "body": "过去改动模板的启动脚本后，舞台上能看到的变化可能在导出时消失。现在通过 MCP 可以读取实际入口和可编辑模块，一次保存多个模块。版本过期时会提示重新读取。写入桥接文件会在生成副本前被拒绝，单文件游戏保留原来的 JavaScript 入口。"
+  }
+}

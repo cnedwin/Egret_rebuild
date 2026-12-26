@@ -4,6 +4,8 @@
 
 在 7.6 开发分支，换装预览可以保存某一刻的外观。商店面板可以随原树更新。两种做法都通过 `@egret/engine/display` 启用，使用同一引擎的作用域和浏览器 WebGL2 或 WebGPU 宿主。旧宿主调用显式合图会收到 `RENDER_TARGET_UNSUPPORTED`，缓存控制器报告 `unsupported` 并继续直绘。
 
+Android、iOS、鸿蒙和桌面端的 RSDK 打包器会为 `@egret/engine/display` 选择与宿主无关的引擎实现。`observeDisplay`、`setZIndex` 和 `enablePixelHit` 仍从同一入口导入。当前原生播放器没有合图所需的渲染目标，`createRenderTexture2D` 会在读回像素前报错，`cacheAsBitmap` 则保持直绘。移动端的严格打包检查仍会拒绝导入浏览器宿主。
+
 构建浏览器单文件时，给 `node tools/pack-single-file.mjs` 加上 `--with display`。沿用 `studio` 预设的项目可以使用 `--with studio,display`。从同一份 `egret2d.mjs` 或 `egret3d.mjs` 导入这些函数，经典脚本使用 `Egret` 全局对象。默认包和单独的 `studio` 预设保持原有入口。
 
 ## 保存一张合图
@@ -49,6 +51,8 @@ const cache = cacheAsBitmap(game.engine, game.scope, shopPanel, { stableFrames: 
 单独调用 `captureSharedFrame` 保留原树的绘制命令，不安排缓存更新。原树负责布局、命中、事件和资源所有权。连续三个稳定的绘制帧后才尝试建图，等待期间以及本帧有变化时直绘。`refresh()` 丢弃旧结果，在下一次符合条件的绘制时尝试更新。停止缓存不会释放原树。只有真正绘制的帧参与计数，按需绘制模式不会为了凑足三帧主动唤醒。
 
 缓存适合普通矩形、位图与已提交文字。整设备像素的平移可以复用。子节点变换、换图、文字提交、顺序和结构变化会让结果失效。可写图按照实际引用的源矩形检查更新。缓存命中仍要验证租约和逻辑预算。将持续变化的计数器放到面板以外。
+
+例如图标每帧移动时，面板会直接绘制。先观察 `cache.rebuilds` 是否反复增长。图标停止后，让面板稳定绘制到设定帧数，等合图完成，再看后续绘制是否增加 `cache.hits`。不要每帧调用 `cache.refresh()`。
 
 | 最近一次判断 | 含义 |
 | --- | --- |

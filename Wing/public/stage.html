@@ -1073,7 +1073,16 @@
 
       connectWorldPreview();
       if (msg.type === 'editor-cover' || msg.type === 'editor-activity') {
-        if (!worldPreview || msg.stage !== stage) return;
+        if (!livePreview || msg.stage !== stage) return;
+        if (!worldPreview) {
+          // Only the main, default 2D renderer can yield. Keep the hub, game pause,
+          // replay and write lifetimes independent. Activity alone never holds a 2D game.
+          if (msg.type === 'editor-cover' && ctrl.runtime.canYieldPreview) {
+            if (msg.visible === true) yieldPreview('editor-cover');
+            else if (msg.visible === false) endWait('editor-cover');
+          }
+          return;
+        }
         if (msg.type === 'editor-activity') {
           if (msg.approach === true) worldPreview.approach();
           else worldPreview.edit();
@@ -1369,6 +1378,8 @@
       if (params.has('rev')) query.set('rev', params.get('rev'));
       await import(`/games-live/${encodeURIComponent(projectId)}/game.mjs?${query}`);
       ready = true;
+      // A dialog may have been open before the first game module finished loading.
+      measurePreview();
       connectWorldPreview();
       worldPreview?.refresh();
     } catch (err) {

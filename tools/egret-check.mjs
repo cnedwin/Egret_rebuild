@@ -5,7 +5,8 @@
 //
 // The rules, from the guide's cards and the games' engine notes:
 //
-//   unknown-entry       error    an @egret/engine specifier that is not an entry of the engine
+//   incomplete-check    warning  a missing source or declaration makes the scan incomplete
+//   unknown-entry       error    an unknown @egret/engine entry or Wing alias
 //   unknown-name        error    a name the entry does not export (with the entry that does, or the nearest name)
 //   entry-not-in-copy   error    an entry the engine copy was not made with (vendor/importmap.json)
 //   entry-not-in-page   error    an entry the page's own import map leaves out
@@ -16,12 +17,16 @@
 //   notes-resolved      warning  ENGINE-NOTES still marks open a fault the engine copy has resolved
 import fs from 'node:fs';
 import path from 'node:path';
+import { ownerRelativePath, samePhysicalPath } from './lib/file-identity.mjs';
 import { parseNotes, readNotesAgainst, readResolved } from './egret-notes.mjs';
 
 const SKIP = new Set(['vendor', 'node_modules', '.git', 'dist', 'out', 'build', 'coverage']);
-const SOURCE = /\.(?:m?js|html)$/;
+const SOURCE = /\.(?:[cm]?[jt]s|[jt]sx|html)$/;
+const TYPESCRIPT = /\.(?:[cm]?ts|tsx)$/;
+const DECLARATION = /\.d\.[cm]?ts$/;
 const MAX_BYTES = 2 * 1024 * 1024;
 export const RULES = Object.freeze({
+  'incomplete-check': { severity: 'warning', card: 'choose-entry' },
   'unknown-entry': { severity: 'error', card: 'choose-entry' },
   'unknown-name': { severity: 'error', card: 'choose-entry' },
   'entry-not-in-copy': { severity: 'error', card: 'vendor-engine' },
@@ -56,19 +61,25 @@ export function exportsFromReference(text) {
   return entries;
 }
 
-/** The game's own source files: scripts and pages outside vendor/, node_modules/ and build output. */
-export function sourceFiles(folder) {
+/** The game's own scripts and pages. Record an incomplete scan before dropping oversized files or links. */
+export function sourceFiles(folder, omitted = () => {}) {
   const files = [];
   const walk = dir => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
-      if (entry.name.startsWith('.') && entry.name !== '.') continue;
+      if (entry.name.startsWith('.')) continue;
       const file = path.join(dir, entry.name);
       if (entry.isDirectory()) {
-        if (!SKIP.has(entry.name)) walk(file);
-      } else if (SOURCE.test(entry.name)) {
-        // A link that leads nowhere, or to a folder, is not a file to read.
-        const stat = fs.statSync(file, { throwIfNoEntry: false });
-        if (stat?.isFile() && stat.size <= MAX_BYTES) files.push(file);
+        if (!SKIP.has(process.platform === 'win32' ? entry.name.toLowerCase() : entry.name)) walk(file);
+      } else if (SOURCE.test(entry.name) && !DECLARATION.test(entry.name)) {
+        // A broken link or a directory with a script extension isn't a source. Never follow a link into another game.
+        if (!entry.isFile()) {
+          if (entry.isSymbolicLink() && fs.statSync(file, { throwIfNoEntry: false })?.isFile())
+            omitted(file, 'The source is a link. Check a regular file in this project.');
+          continue;
+        }
+        if (fs.statSync(file).size > MAX_BYTES)
+          omitted(file, 'This source exceeds the 2 MiB check limit. Split the file.');
+        else files.push(file);
       }
     }
   };
@@ -76,26 +87,180 @@ export function sourceFiles(folder) {
   return files;
 }
 
-const lineOf = (text, index) => text.slice(0, index).split('\n').length;
-const IMPORT =
-  /\b(?:import|export)\s*(?:(\*\s+as\s+[\w$]+|[\w$]+(?:\s*,\s*\{[^}]*\})?|\{[^}]*\})\s*from\s*)?['"]([^'"\n]+)['"]|\bimport\(\s*['"]([^'"\n]+)['"]\s*\)/g;
+// Wing makes these aliases from a single-file engine and its SDK. A project pin takes precedence over the
+// installation. Read declarations as data only, never execute project code or resolve a tool from its node_modules.
+const ALIASES = new Map([
+  ['@egret/2d', ['types/egret/egret2d.d.ts', 'vendor/egret2d/egret2d.d.ts']],
+  ['@egret/3d', ['types/egret/egret3d.d.ts', 'vendor/egret3d/egret3d.d.ts']],
+  ['@egret/wing/runtime', ['types/egret7-wing.d.ts', 'server/project-types/egret7-wing.d.ts']]
+]);
 
-/** The imports of one file: specifier, the names asked for (undefined for `* as`, a default or a dynamic import), line. */
-export function importsOf(text) {
+function declarationNames(folder, root, spec) {
+  const [projectPath, wingPath] = ALIASES.get(spec);
+  const candidates = [[folder, projectPath, 'project']];
+  // The desktop copy of this command lives at Wing/vendor/egret-knowledge. A game's vendor/egret
+  // contains no Wing installation, so it must use the project's own declarations.
+  if (!fs.existsSync(path.join(root, 'exports.json'))) {
+    const packaged = path.resolve(root, '../..', 'vendor', 'egret-knowledge');
+    const wing = samePhysicalPath(path.resolve(root), packaged) ? path.resolve(root, '../..') : path.join(root, 'Wing');
+    candidates.push([wing, wingPath, 'Wing']);
+  }
+  for (const [base, relative, owner] of candidates) {
+    if (!fs.existsSync(base)) continue;
+    const directory = fs.realpathSync.native(base);
+    const file = path.join(directory, relative);
+    if (!fs.existsSync(file)) continue;
+    if (!samePhysicalPath(file, fs.realpathSync.native(file))) break;
+    const stat = fs.lstatSync(file);
+    if (!stat.isFile() || stat.size > MAX_BYTES) break;
+    const text = maskLiterals(fs.readFileSync(file, 'utf8'));
+    // The generated bundles re-export lists, and the Wing SDK declares individual exports.
+    const names = new Set();
+    for (const match of text.matchAll(/^export (?:declare )?(?:interface|type|class|function|const|enum) (\w+)/gm))
+      names.add(match[1]);
+    for (const match of text.matchAll(/^export\s+(?:type\s+)?\{([^}]*)\}/gm))
+      for (const item of match[1].split(',')) {
+        const name = item.trim().split(/\s+/).at(-1);
+        if (name) names.add(name);
+      }
+    if (names.size) return { names, source: { owner, file: relative } };
+    break;
+  }
+}
+
+const lineOf = (text, index) => text.slice(0, index).split('\n').length;
+// Preserve offsets across comments and literals, including multiline examples. The quotes mark the location
+// of a literal specifier, which we read from the original bytes. The copied command needs no compiler.
+const IMPORT =
+  /\b(?:import|export)\s*(?:(type\b(?!\s+from\b)\s*)?(?:([$\p{ID_Continue}]+)\s*(?:,\s*)?)?(?:\*\s*(?:as\s+[$\p{ID_Continue}]+\s*)?|\{([^}]*)\}\s*)?from\s*|\(\s*)?(['"]_*['"])/dgu;
+
+const blanks = token => token.replace(/[^\r\n]/g, ' ');
+
+// Keep the command portable in the standalone kit. In a template literal only its expressions are code.
+// A slash can open a regex where an expression starts, including a character class containing // or quotes.
+function maskLiterals(text) {
+  const token =
+    /\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\\r\n])*"|'(?:\\[\s\S]|[^'\\\r\n])*'|[\w$]+|\+\+|--|[^\s]/g;
+  const regex = /\/(?:\\[^\r\n]|\[(?:\\[^\r\n]|[^\]\\\r\n])*\]|[^/\\[\r\n])+\/[a-z]*/y;
+  const boundary = /\\[\s\S]|`|\$\{/g;
+  const levels = [];
+  const output = [];
+  let cursor = 0,
+    expression = true,
+    match;
+  function mask(start, end, value = blanks(text.slice(start, end))) {
+    output.push(text.slice(cursor, start), value);
+    cursor = token.lastIndex = end;
+  }
+  while ((match = token.exec(text))) {
+    const [value] = match;
+    if (value.startsWith('//') || value.startsWith('/*')) {
+      mask(match.index, token.lastIndex);
+      continue;
+    }
+    if (value === '`' || (value === '}' && levels.at(-1) === 0)) {
+      if (value === '}') levels.pop();
+      boundary.lastIndex = token.lastIndex;
+      let next;
+      do {
+        next = boundary.exec(text);
+      } while (next?.[0].startsWith('\\'));
+      expression = next?.[0] === '${';
+      if (expression) levels.push(0);
+      if (value === '`' && next?.[0] === '`') {
+        mask(match.index, boundary.lastIndex, "'" + '_'.repeat(boundary.lastIndex - match.index - 2) + "'");
+      } else mask(match.index, next ? boundary.lastIndex : text.length);
+      continue;
+    }
+    if (levels.length && (value === '{' || value === '}')) levels[levels.length - 1] += value === '{' ? 1 : -1;
+    if (value.length >= 2 && (value[0] === "'" || value[0] === '"')) {
+      mask(match.index, token.lastIndex, value[0] + '_'.repeat(value.length - 2) + value.at(-1));
+      expression = false;
+      continue;
+    }
+    regex.lastIndex = match.index;
+    if (value === '/' && expression && regex.test(text)) {
+      mask(match.index, regex.lastIndex);
+      expression = false;
+      continue;
+    }
+    expression = /^(?:[([{,;:=!?~+*/%&|^<>-]|return|throw|yield|await|case|typeof|void|delete|in|of|instanceof)$/.test(
+      value
+    );
+  }
+  return output.join('') + text.slice(cursor);
+}
+
+// A quote in the page or another script must never hide an import. Preserve offsets for diagnostics.
+function pageCode(text) {
+  const scripts = /<!--[\s\S]*?-->|<script(?=[\s>])((?:"[^"]*"|'[^']*'|[^>"'])*)>([\s\S]*?)(?:<\/script\s*>|$)/dgi;
+  const parts = [];
+  let end = 0;
+  for (const script of text.matchAll(scripts)) {
+    if (script[1] === undefined) continue;
+    // Consume complete attribute values, including quoted examples such as data-msg=" type='note'".
+    const attributes = /\s+([^\s"'=<>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
+    let type;
+    for (const [, name, double, single, bare] of script[1].matchAll(attributes)) {
+      if (name.toLowerCase() !== 'type') continue;
+      type = (double ?? single ?? bare ?? '').split(';', 1)[0].trim();
+      break;
+    }
+    if (type && !/^(?:module|(?:application|text)\/(?:java|ecma|type)script)$/i.test(type)) continue;
+    const [start, stop] = script.indices[2];
+    parts.push(blanks(text.slice(end, start)), maskLiterals(script[2]));
+    end = stop;
+  }
+  return parts.join('');
+}
+
+/** Read static imports, re-exports and literal dynamic imports. Keep original lines for multiline specifiers. */
+export function importsOf(
+  text,
+  typeScript = false,
+  html = !typeScript && /^\s*</.test(text) && /<script\b/i.test(text)
+) {
+  const masked = html ? pageCode(text) : maskLiterals(text);
   const found = [];
-  for (const match of text.matchAll(IMPORT)) {
-    const specifier = match[2] ?? match[3];
-    const clause = match[1]?.trim();
-    let names;
-    const braces = clause?.match(/\{([^}]*)\}/);
-    if (braces)
-      names = braces[1]
-        .split(',')
-        .map(item => item.trim().replace(/^type\s+/, ''))
-        .filter(Boolean)
-        .map(item => item.split(/\s+as\s+/)[0].trim());
-    const isDefault = clause !== undefined && /^[\w$]+/.test(clause) && !clause.startsWith('*');
-    found.push({ specifier, names, isDefault, line: lineOf(text, match.index) });
+  const typeQuery = /\s*\)\s*\.\s*([$\p{ID_Continue}]+)/uy;
+  for (const match of masked.matchAll(IMPORT)) {
+    const [start, end] = match.indices[4];
+    const specifier = text.slice(start + 1, end - 1);
+    // A direct member in import('...').Game is a type query. A promise method on a real dynamic import isn't.
+    typeQuery.lastIndex = end;
+    const member = typeScript && match[0].includes('(') && typeQuery.exec(masked);
+    if (member && !['then', 'catch', 'finally'].includes(member[1])) {
+      found.push({
+        specifier,
+        names: [member[1]],
+        lines: [lineOf(text, typeQuery.lastIndex)],
+        isDefault: false,
+        typeOnly: true,
+        line: lineOf(text, match.index)
+      });
+      continue;
+    }
+    const names = match[3] === undefined ? undefined : [];
+    const lines = [];
+    let typeOnly = !!match[3] && !match[2];
+    for (const binding of match[3]?.matchAll(/[^,\s][^,]*/g) ?? []) {
+      const parts = binding[0].trim().split(/\s+/);
+      const typed = parts[0] === 'type' && parts.length > 1 && parts[1] !== 'as';
+      if (!typed) typeOnly = false;
+      const offset = match.indices[3][0] + binding.index;
+      const name = parts[typed ? 1 : 0];
+      const position = offset + binding[0].indexOf(name, typed ? 4 : 0);
+      names.push(/^['"]/.test(name) ? text.slice(position + 1, position + name.length - 1) : name);
+      lines.push(lineOf(text, position));
+    }
+    found.push({
+      specifier,
+      names,
+      lines,
+      isDefault: !!match[2],
+      typeOnly: !!match[1] || typeOnly,
+      line: lineOf(text, match.index)
+    });
   }
   return found;
 }
@@ -171,10 +336,20 @@ export function checkGame(folder, root, { resolvedGuide } = {}) {
   const resolved =
     resolvedGuide && fs.existsSync(path.join(resolvedGuide, 'resolved.json')) ? readResolved(resolvedGuide) : [];
   const fixed = topic => resolved.some(entry => entry.topic === topic && entry.status === 'resolved');
-  const files = sourceFiles(folder);
+  const relativeOf = file => ownerRelativePath(path.resolve(folder), path.resolve(file));
+  const incomplete = (file, line, message) => add('incomplete-check', file, line, message);
+  const files = sourceFiles(folder, (file, message) => incomplete(relativeOf(file), 1, message));
+  const sources = new Set(files.map(relativeOf));
+  if (sources.size === 0) incomplete('.', 1, 'No game sources were checked. Select the folder containing the game.');
+  const entry = ['src/main.ts', 'game.mjs', 'src/main.mjs', 'src/main.js', 'index.html'].find(file =>
+    sources.has(file)
+  );
+  const aliases = new Map();
+  const declarations = {};
+  const typeScriptFiles = [...sources].filter(file => TYPESCRIPT.test(file)).length;
   // The page's own import map, unless it loads the engine copy's importmap.js, which holds every entry of the copy.
   const page = path.join(folder, 'index.html');
-  const pageText = fs.existsSync(page) ? fs.readFileSync(page, 'utf8') : '';
+  const pageText = sources.has('index.html') ? fs.readFileSync(page, 'utf8') : '';
   let pageMap;
   if (!/vendor\/importmap\.js/.test(pageText)) {
     const inline = pageText.match(/<script type="importmap">([\s\S]*?)<\/script>/);
@@ -193,8 +368,8 @@ export function checkGame(folder, root, { resolvedGuide } = {}) {
   let used = 0;
   for (const file of files) {
     const text = fs.readFileSync(file, 'utf8');
-    const relative = path.relative(folder, file).split(path.sep).join('/');
-    for (const item of importsOf(text)) {
+    const relative = relativeOf(file);
+    for (const item of importsOf(text, TYPESCRIPT.test(relative), relative.endsWith('.html'))) {
       const spec = item.specifier;
       if (/(^|\/)vendor\/[^'"]*\/dist\//.test(spec) || spec.startsWith('#egret-')) {
         add(
@@ -205,13 +380,31 @@ export function checkGame(folder, root, { resolvedGuide } = {}) {
         );
         continue;
       }
+      if (spec.startsWith('.') && TYPESCRIPT.test(spec) && !DECLARATION.test(spec)) {
+        const imported = path.posix.join(path.posix.dirname(relative), spec);
+        if (!sources.has(imported)) incomplete(relative, item.line, `${spec} was not scanned. Check the source path.`);
+      }
       if (!spec.startsWith('@egret/')) continue;
       used++;
-      const names = exportsByEntry.get(spec);
+      let names = exportsByEntry.get(spec);
+      if (!names && ALIASES.has(spec)) {
+        if (!aliases.has(spec)) aliases.set(spec, declarationNames(folder, root, spec));
+        const alias = aliases.get(spec);
+        if (!alias) {
+          incomplete(relative, item.line, `Cannot verify ${spec}. Restore ${ALIASES.get(spec)[0]} or check from Wing.`);
+          continue;
+        }
+        declarations[spec] = alias.source;
+        names = alias.names;
+      }
       // The engine's other packages (@egret/contracts, @egret/runtime) are copied when an entry needs them; their names
       // are not checked here.
-      if (!names && !spec.startsWith('@egret/engine')) {
-        if (copyMap && !(spec in copyMap))
+      const wingEntry =
+        /^@egret\/(?:wing\/(?!package\.json$)|\d+d(?:\/|$))/i.test(spec) &&
+        !Object.hasOwn(copyMap ?? {}, spec) &&
+        !Object.hasOwn(pageMap ?? {}, spec);
+      if (!names && !spec.startsWith('@egret/engine') && !wingEntry) {
+        if (!item.typeOnly && copyMap && !(spec in copyMap))
           add(
             'entry-not-in-copy',
             relative,
@@ -221,7 +414,7 @@ export function checkGame(folder, root, { resolvedGuide } = {}) {
         continue;
       }
       if (!names) {
-        const near = nearest(spec, exportsByEntry.keys());
+        const near = nearest(spec, wingEntry ? ALIASES.keys() : exportsByEntry.keys());
         add(
           'unknown-entry',
           relative,
@@ -230,14 +423,14 @@ export function checkGame(folder, root, { resolvedGuide } = {}) {
         );
         continue;
       }
-      if (copyMap && !(spec in copyMap))
+      if (!item.typeOnly && copyMap && !(spec in copyMap))
         add(
           'entry-not-in-copy',
           relative,
           item.line,
           `The engine copy was made without ${spec}: copy the engine again with that entry added (tools/vendor-game.mjs <game> ... ${spec}).`
         );
-      if (pageMap && !(spec in pageMap))
+      if (!item.typeOnly && pageMap && !(spec in pageMap))
         add(
           'entry-not-in-page',
           relative,
@@ -251,14 +444,14 @@ export function checkGame(folder, root, { resolvedGuide } = {}) {
           item.line,
           `${spec} has no default export: import the names it exports, in braces.`
         );
-      for (const name of item.names ?? []) {
+      for (const [index, name] of (item.names ?? []).entries()) {
         if (names.has(name)) continue;
         const elsewhere = allNames.get(name);
         const near = nearest(name, names);
         add(
           'unknown-name',
           relative,
-          item.line,
+          item.lines[index],
           `${name} is not exported by ${spec}.` +
             (elsewhere
               ? ` It is exported by ${elsewhere.join(', ')}.`
@@ -338,7 +531,14 @@ export function checkGame(folder, root, { resolvedGuide } = {}) {
       a.file.localeCompare(b.file) ||
       a.line - b.line
   );
-  return { files: files.length, engineImports: used, findings };
+  const complete = !findings.some(item => item.rule === 'incomplete-check');
+  return {
+    files: files.length,
+    engineImports: used,
+    findings,
+    coverage: { complete, entry, typeScriptFiles, declarations },
+    sources: [...sources]
+  };
 }
 
 /** The report of `egret check`: a line per finding, then the counts; exit 1 on an error, or on a warning with --strict. */
@@ -353,6 +553,11 @@ export function checkReport(folder, root, { command, resolvedGuide, json = false
     item =>
       `${item.severity.padEnd(7)} ${item.file}:${item.line}  ${item.rule}  ${item.message}  (${command} card ${item.card})`
   );
+  if (result.coverage.typeScriptFiles)
+    lines.push(
+      `Checked imports in ${result.coverage.typeScriptFiles} TypeScript files.` +
+        (result.coverage.entry ? ` Entry: ${result.coverage.entry}.` : '')
+    );
   lines.push(
     `${errors} errors and ${warnings} warnings in ${result.files} files, ${result.engineImports} imports of the engine.` +
       (result.findings.length ? '' : ' Run the game next.')

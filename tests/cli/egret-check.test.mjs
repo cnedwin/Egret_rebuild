@@ -348,3 +348,243 @@ test('EC07 with --json a check prints one result object, also when a command sto
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+// A declaration-only dependency needs an exported name, but never a browser import map entry.
+test('EC08 check follows the Wing entry into TypeScript and checks both types and values at the imported name', async t => {
+  const { folder, root } = game({
+    'game.mjs': "import './src/main.ts';",
+    'src/main.ts': "import { Hero } from './nested/hero.ts';",
+    'src/nested/hero.ts': [
+      "import type { BitmapResourceSlot as Slot } from '@egret/engine';",
+      "export type { WingContext } from '@egret/wing/runtime';",
+      "export { Sprite as Hero, type PlayGame } from '@egret/2d';",
+      'import /* comments */ {',
+      '  createEngine as engine,',
+      '  WrongName as renamed',
+      "} from '@egret/2d';",
+      "// import { falseAlarm } from '@egret/engine';",
+      "/* export { falseAlarm } from '@egret/3d'; */",
+      'const example = "import { bad } from \'@egret/2d\'";'
+    ].join('\n'),
+    'src/other.mts': "export type { Missing as Alias } from '@egret/3d';",
+    'tests/check.cts': "import { type PlayGame } from '@egret/2d';",
+    'types/egret/egret2d.d.ts': "export { Sprite, PlayGame, createEngine } from 'engine';",
+    'types/egret/egret3d.d.ts': "export { Sprite3D } from 'engine';",
+    'types/egret7-wing.d.ts': 'export interface WingContext {}',
+    'index.html': '<script type="importmap">{"imports":{"@egret/2d":"./vendor.js"}}</script>',
+    'node_modules/pkg/skip.ts': "import { Bad } from '@egret/engine';",
+    'dist/main.js': "import { Bad } from '@egret/engine';"
+  });
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const response = await main(['check', folder, '--strict', '--json', '--detail'], []);
+  assert.equal(response.code, 1, response.text);
+  const report = JSON.parse(response.text);
+  assert.deepEqual(
+    report.diagnostics.map(d => [d.code, d.file, d.line]),
+    [
+      ['unknown-name', 'src/nested/hero.ts', 6],
+      ['unknown-name', 'src/other.mts', 1]
+    ]
+  );
+  assert.equal(report.counts.engineImports, 6);
+  assert.equal(report.coverage.entry, 'src/main.ts');
+  assert.equal(report.coverage.typeScriptFiles, 4);
+  assert.ok(report.details.sources.includes('src/nested/hero.ts'));
+  assert.match(report.diagnostics[0].message, /WrongName is not exported/);
+  assert.match(report.diagnostics[1].message, /Missing is not exported/);
+});
+
+test('EC09 strict check refuses empty and incomplete scans without requiring an engine import', async t => {
+  for (const files of [
+    { 'types/x.d.ts': 'export interface X {}' },
+    { 'src/main.ts': ' '.repeat(2 * 1024 * 1024 + 1), 'helper.js': '' },
+    { 'game.mjs': "import './src/main.ts';" }
+  ]) {
+    const { root, folder } = game(files);
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const result = JSON.parse((await main(['check', folder, '--strict', '--json'], [])).text);
+    assert.equal(result.ok, false, JSON.stringify(files).slice(0, 70));
+    assert.equal(result.coverage.complete, false);
+    assert.ok(result.diagnostics.some(item => item.code === 'incomplete-check'));
+  }
+  const { root, folder } = game({ 'src/main.ts': 'export const count: number = 1;' });
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const valid = JSON.parse((await main(['check', folder, '--strict', '--json'], [])).text);
+  assert.equal(valid.ok, true);
+  assert.equal(valid.coverage.complete, true);
+  assert.equal(valid.counts.engineImports, 0);
+});
+
+test('EC10 the standalone kit checks TS exports, aliases and erased imports against its own pin', t => {
+  const { root, folder } = game({
+    'src/main.ts': [
+      "import type { PlayGame } from '@egret/engine/play';",
+      "export { Sprite as Hero } from '@egret/engine';",
+      "import { Spritee as Hero2 } from '@egret/engine';",
+      "type Active = import('@egret/engine/play').PlayGame;",
+      "type Missing = import('@egret/engine/play').PlayGem;"
+    ].join('\n')
+  });
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  vendorGame(folder, ['@egret/engine']);
+  const run = spawnSync(process.execPath, ['vendor/egret.mjs', 'check', '.', '--strict', '--json'], {
+    cwd: folder,
+    encoding: 'utf8'
+  });
+  assert.equal(run.status, 1, run.stderr || run.stdout);
+  const report = JSON.parse(run.stdout);
+  assert.deepEqual(
+    report.diagnostics.map(d => [d.code, d.file, d.line]),
+    [
+      ['unknown-name', 'src/main.ts', 3],
+      ['unknown-name', 'src/main.ts', 5]
+    ]
+  );
+  assert.equal(report.counts.engineImports, 5);
+});
+
+test('EC11 literal names and namespace forms survive comments, multibyte aliases and escaped slashes', () => {
+  const text = [
+    String.raw`const regex = /\/\//; export { "Sprite" as 主角 } from '@egret/engine';`,
+    "import type * as 类型 from '@egret/engine';",
+    "export * from '@egret/engine/input';",
+    "import 主角 from '@egret/engine';",
+    "const tutorial = `import { Missing } from '@egret/3d';`;"
+  ].join('\n');
+  assert.deepEqual(
+    importsOf(text).map(item => [item.line, item.names, item.typeOnly, item.isDefault]),
+    [
+      [1, ['Sprite'], false, false],
+      [2, undefined, true, false],
+      [3, undefined, false, false],
+      [4, undefined, false, true]
+    ]
+  );
+});
+
+test('EC12 a missing declaration table cannot stand in for a strict pass', t => {
+  const { root, folder } = game({
+    'src/main.ts': "import { Sprite } from '@egret/2d';",
+    'types/egret/egret2d.d.ts': '/* truncated before the exports */'
+  });
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const response = checkReport(folder, ROOT, { strict: true, json: true });
+  const result = JSON.parse(response.text);
+  assert.equal(response.code, 1);
+  assert.equal(result.coverage.complete, false);
+  assert.equal(result.findings[0].rule, 'incomplete-check');
+  assert.equal(result.findings[0].file, 'src/main.ts');
+});
+
+test('EC13 every modular Wing template checks its own sources and resolves the Wing declarations', () => {
+  const templates = path.join(ROOT, 'Wing/games');
+  const games = fs.readdirSync(templates).filter(name => fs.existsSync(path.join(templates, name, 'src/main.ts')));
+  assert.ok(games.length > 0);
+  for (const name of games) {
+    const dir = path.join(templates, name);
+    const scanned = checkGame(dir, ROOT, { resolvedGuide: GUIDE });
+    assert.equal(scanned.coverage.entry, 'src/main.ts', name);
+    assert.deepEqual(scanned.findings, [], name);
+    const owner = fs.existsSync(path.join(dir, 'types/egret7-wing.d.ts')) ? 'project' : 'Wing';
+    assert.equal(scanned.coverage.declarations['@egret/wing/runtime']?.owner, owner, name);
+    const expected = fs
+      .readdirSync(path.join(dir, 'src'), { recursive: true })
+      .filter(file => file.endsWith('.ts') && !file.endsWith('.d.ts'))
+      .map(file => 'src/' + file.split(path.sep).join('/'));
+    assert.deepEqual(
+      scanned.sources.filter(file => file.startsWith('src/') && file.endsWith('.ts')).sort(),
+      expected.sort(),
+      name
+    );
+  }
+});
+
+test('EC14 HTML checks isolate scripts from page text, comments and non-code script bodies', t => {
+  const { root, folder } = game({
+    'index.html': [
+      "<p>Don't worry.</p><pre>import { Tutorial } from '@egret/2d';</pre>",
+      "<!-- <script>import { Hidden } from '@egret/2d';</script> -->",
+      "<script type='text/plain'>import { Example } from '@egret/2d';</script>",
+      "<script type='module'>import { Unknown } from '@egret/2d';</script>",
+      "<p>I've finished.</p><script>import('@egret/wing/rumtime');</script>"
+    ].join('\n')
+  });
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const result = checkGame(folder, ROOT);
+  assert.deepEqual(
+    result.findings.map(item => [item.rule, item.line]),
+    [
+      ['unknown-name', 4],
+      ['unknown-entry', 5]
+    ]
+  );
+  assert.match(result.findings[0].message, /Unknown/);
+  assert.equal(
+    importsOf("<p>Don't worry.</p><script type='module'>import { Unknown } from '@egret/2d';</script>")[0].names[0],
+    'Unknown'
+  );
+  assert.match(result.findings[1].message, /@egret\/wing\/runtime/);
+});
+
+test('EC15 regex literals, division and nested template expressions preserve live imports only', () => {
+  const text = [
+    "const re=/[//]/; import { Nothing } from '@egret/engine';",
+    "const quoted = /['\"]import { Hidden } from 'elsewhere'/;",
+    "const ratio = a / b / c; export { Sprite as Hero } from '@egret/2d';",
+    "const tutorial = `import('hidden') \\${import('escaped')}`;",
+    "const url = `prefix ${opts ? { load: `${import('@egret/3d')}` } : import('@egret/engine/play')}`;",
+    "import type { WingContext as Context } from '@egret/wing/runtime';",
+    'const literal = import(`@egret/2d`);'
+  ].join('\n');
+  assert.deepEqual(
+    importsOf(text, true).map(item => [item.line, item.specifier]),
+    [
+      [1, '@egret/engine'],
+      [3, '@egret/2d'],
+      [5, '@egret/3d'],
+      [5, '@egret/engine/play'],
+      [6, '@egret/wing/runtime'],
+      [7, '@egret/2d']
+    ]
+  );
+});
+
+test('EC16 missing Wing aliases fail without a vendor copy map, but other packages remain independent', t => {
+  const { root, folder } = game({
+    'src/main.ts': [
+      "import type { Context } from '@egret/wing/rumtime';",
+      "export { Sprite as Player } from '@egret/22d';",
+      "import { Sprite } from '@egret/2d';",
+      "import { Other } from '@egret/runtime';",
+      "import { Widget } from '@egret/2d-widgets';"
+    ].join('\n')
+  });
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const result = checkGame(folder, ROOT);
+  assert.deepEqual(
+    result.findings.map(item => [item.rule, item.line]),
+    [
+      ['unknown-entry', 1],
+      ['unknown-entry', 2]
+    ]
+  );
+  assert.match(result.findings[1].message, /@egret\/2d/);
+});
+
+test('EC17 a standalone quote in JSX or unfinished code and attribute examples cannot hide later imports', t => {
+  const { root, folder } = game({
+    'src/page.tsx': '<span>Don\'t worry.</span>\nimport { Ghost } from "@egret/2d";',
+    'src/unclosed.ts': "const message = \"unfinished\nexport { Ghost } from '@egret/3d';",
+    'index.html': "<script data-msg=\" type='note'\" type=module>import { Ghost } from '@egret/2d';</script>"
+  });
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const result = checkGame(folder, ROOT);
+  assert.deepEqual(
+    result.findings.map(item => [item.rule, item.file, item.line]),
+    [
+      ['unknown-name', 'index.html', 1],
+      ['unknown-name', 'src/page.tsx', 2],
+      ['unknown-name', 'src/unclosed.ts', 2]
+    ]
+  );
+});

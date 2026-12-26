@@ -465,6 +465,10 @@ Windows x64 用户可从发行页下载 `EgretWing-Setup-1.8.0-x64.exe` 和 `SHA
 
 在引擎仓库中进入 Wing 目录。编辑服务和 MCP 在本机运行，游戏试玩使用独立来源。打开手机二维码面板，可在同一局域网分享所选游戏的只读试玩。剧场构建、单文件 HTML、游戏源码 ZIP 和小游戏 ZIP 都携带引擎发行许可及声明。
 
+**通过 MCP 编辑实际导出的源码。** 先用 `projectId` 调用 `wing_get_project`，核对入口 `entry`、可编辑文件 `editableFiles` 和版本 `baseVersion`。TypeScript 工程默认在 `sourceFiles` 中返回 `src/main.ts`。需要其他模块时传入 `paths`，例如两份文件都在列表中时可用 `["src/main.ts", "src/score.ts"]`。请在同一版本上编辑。
+
+调用 `wing_write_game` 时传入 `projectId`、读取时的 `baseVersion` 和 `sourceFiles`。后者以修改的文件路径为键，对应每个文件的完整新内容，可一起保存多个已有 TypeScript 模块。向启动桥接文件 `game.mjs` 写入时会在复制模板前返回 `MODULE_ENTRY_REQUIRED`。如果旧客户端已覆盖启动桥接文件或文件缺失，仍可读取 TypeScript。遇到 `MODULE_BRIDGE_INVALID` 时，请先备份现有 `game.mjs`，恢复文件中的 `import './src/main.ts';` 后重新读取工程。单文件 JavaScript 工程仍使用 `gameMjs`。单独调参时用 `wing_patch_tuning`，传入 `values` 和同一版本。遇到 `PROJECT_CONFLICT` 请重新读取并核对修改。内容没变时不建副本。修改成功后，Wing 能保留撤销记录时会在 `agentChange` 返回凭据，否则为 null。保存不会自动运行游戏，请重新打开返回的工程并试玩导出结果。
+
 剧场会记住本机和手机的试玩地址。重启后，使用同一浏览器配置和原地址即可继续该项目的存档。若地址被占用，请释放端口后重新打开；手机还需要保持原网络地址。通过 MCP 编辑内置模板时，后续操作应使用返回的个人副本项目 ID。MCP 按 `egret` 命令的方式提供引擎指南，Windows 安装包自带指南，同样可用：`wing_search_egret_guide` 返回最能回答问题的卡片，`wing_explain_error` 用中英文解释引擎错误码并附上相关卡片，`wing_check_project` 检查游戏文件中智能体最常犯的错误。从引擎仓库运行时，MCP 还提供 `wing_describe_commands`、`wing_build_engine`、`wing_export_project` 和 `wing_doctor`。导出前可用 `projectId` 和可选的 `target` 调用 `wing_describe_commands`。缺少可移植 RSDK 工程清单 `project.json` 的 Wing 工程无法直接导出到原生目标。这些工具调用引擎 `egret` 命令的同一组函数，返回该命令在 `--json` 下输出的结果对象；除非用 `detail` 要求，结果不含委托对象的报告（[引擎命令行](../knowledge-base/Cns/docs/engine-command-line.md#wing-的-mcp-工具)）。用 Windows 安装包安装的 Wing 没有引擎仓库，这四个工具返回 `EGRET_CLI_CHECKOUT_REQUIRED`。如果仓库中的命令组件加载失败，四个工具返回 `EGRET_CLI_UNAVAILABLE`，独立的工作区工具仍可使用。每个工具的说明都先写英文，再写中文。
 
 首次离线打开手机试玩时，将电脑和手机连到同一局域网，在二维码面板重试即可。在电脑和手机上试玩项目副本时，拖入舞台的图片都从副本自己的素材目录读取。

@@ -66,6 +66,7 @@ export function startWorld3DLoop(
   let request = 0,
     stopped = false,
     previous: number | undefined;
+  const paused = () => 'state' in engine.clock && engine.clock.state === 'paused';
   const reanchor = (): void => {
     engine.clock.pause();
     engine.clock.resume();
@@ -80,7 +81,8 @@ export function startWorld3DLoop(
     let outcome: World3DLoopTiming['outcome'] = 'advanced';
     let ended: number | undefined;
     try {
-      if (previous !== undefined && seconds - previous > engine.clock.maxDeltaSeconds) {
+      // Paused samples only update the clock's accepted floor. Gameplay owns the next resume.
+      if (previous !== undefined && seconds - previous > engine.clock.maxDeltaSeconds && !paused()) {
         reanchor();
         reanchored = true;
       }
@@ -89,7 +91,8 @@ export function startWorld3DLoop(
       } catch (cause) {
         // A restarted loop has no previous RAF timestamp. The Engine refuses an oversized first
         // sample before ticking, so only that refusal can be retried against a fresh anchor.
-        if (previous !== undefined || !(cause instanceof EgretError) || cause.code !== 'CLOCK_DELTA_LIMIT') throw cause;
+        if (previous !== undefined || !(cause instanceof EgretError) || cause.code !== 'CLOCK_DELTA_LIMIT' || paused())
+          throw cause;
         reanchor();
         reanchored = true;
         engine.advanceTime(seconds);

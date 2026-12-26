@@ -4,6 +4,8 @@ English | [简体中文](../../Cns/docs/display-textures-76.md)
 
 On the 7.6 development branch, an outfit preview can keep the appearance you chose. A shop panel can follow the live tree. Import either feature from `@egret/engine/display` with a scope and a WebGL2 or WebGPU browser host of the same engine. A host without this capability refuses explicit snapshots with `RENDER_TARGET_UNSUPPORTED`. The cache reports `unsupported` and keeps drawing the live panel.
 
+RSDK resolves `@egret/engine/display` to the host-neutral engine code on Android, iOS, HarmonyOS and desktop. Use `observeDisplay`, `setZIndex` and `enablePixelHit` through this same entry. The native players have no snapshot target, so `createRenderTexture2D` fails before readback and `cacheAsBitmap` keeps drawing live. Importing a browser host still fails strict mobile packaging.
+
 When building a single file for the browser, add `--with display` to `node tools/pack-single-file.mjs`. Projects that use the `studio` preset can pass `--with studio,display`. Import these functions from the same `egret2d.mjs` or `egret3d.mjs` as the game. Classic scripts use the global `Egret` object. The default bundle and the `studio` preset alone keep their existing entries.
 
 ## Save a picture
@@ -49,6 +51,8 @@ Let the panel draw for a few frames before checking `cache.hits`, `cache.rebuild
 Pure `captureSharedFrame` preserves the live drawing commands without queuing a build. The original tree still controls layout, picking, events and resource ownership. By default a build starts after three stable draws. Changes and pending work use live drawing. `refresh()` drops the old result and requests another attempt on the next eligible draw. Disposing the cache leaves the tree alone. An on-demand loop does not wake up just to reach the stable frame count.
 
 Use ordinary rectangles, bitmaps and committed text. Translation by whole device pixels can reuse the result. Child transforms, image changes, text publication, order and structure invalidate it. Writable pages track the source rectangles in use. Cache hits still check leases and logical costs. Keep counters that change every frame outside the panel.
+
+If an icon moves every frame, expect direct draws while it moves. Watch `cache.rebuilds` during the animation, then let the panel draw unchanged for the stability interval and allow the capture to finish. On an eligible panel, later draws should increase `cache.hits`. Calling `cache.refresh()` every frame defeats this check.
 
 | Last decision | Meaning |
 | --- | --- |

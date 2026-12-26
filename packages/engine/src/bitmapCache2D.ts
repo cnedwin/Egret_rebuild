@@ -52,7 +52,7 @@ export function cacheAsBitmap(
     stable = 0;
     reason = why;
     pending?.dispose();
-    retirePicture(picture);
+    if (picture) retirePicture(picture);
     picture = undefined;
   }
   function accept(): void {
@@ -76,6 +76,20 @@ export function cacheAsBitmap(
         drop('subpixel');
         return;
       }
+      // Repeated motion leaves the first stable draw counted. There is no work to
+      // retire, cancel or prewarm again until a quiet draw or explicit refresh.
+      if (
+        change === 'changed' &&
+        reason === 'changed' &&
+        stable === 1 &&
+        wait > 1 &&
+        !force &&
+        !queued &&
+        !picture &&
+        !pending &&
+        ratio === scale
+      )
+        return;
       if (change || ratio !== scale || (picture && picture.surface.state !== 'ready')) {
         drop(change ?? (ratio !== scale ? 'pixel-ratio' : 'session'));
         ratio = scale;
