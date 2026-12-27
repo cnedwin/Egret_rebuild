@@ -1,16 +1,52 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * The ways through a game as a folder holds them: steps files, each of which exports a function by default. Beside them
- * may lie files that several of them share. Those are no ways, and go wherever the ones that import them go.
+ * may lie files that several of them share. Those are no ways, and go wherever the ones that import them go. What a way
+ * is about is read from its text for people, to whom a name such as `05-item-tip-panel-2` says nothing. Nothing runs here.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { isFile, isFolder } from '../classic-project.mjs';
 import { createFileNames } from '../compare.mjs';
+import { wordsSeen } from '../rewrite/live.mjs';
 import { refuseIn } from './say.mjs';
 
 const PLAYS = /(?:^|[;}])\s*export\s*(?:default\b|\{[^}]*\bdefault\b[^}]*\})/m,
   IMPORTS = /\b(?:from|import)\s*\(?\s*(['"])(\.{1,2}\/[^'"\n]+)\1/g;
+
+/** What a player presses on a way, in the words of the game. */
+export function tapsIn(text) {
+  const taps = [
+    ...text.matchAll(/\.tapOn\(\s*(?:(['"`])(.*?)\1|\{[^}]*?\b(?:text|has|near)"?:\s*(['"`])(.*?)\3)/g)
+  ].map(([, , words, , more]) => (words ?? more).trim());
+  return taps.filter((one, n) => one && one !== taps[n - 1]).slice(0, 12);
+}
+
+/** What the author of the steps says of them in the first line, up to its first colon or full stop. */
+export function aboutIn(text) {
+  const line = /^\s*\/\/[ \t]*(.+)/.exec(text)?.[1].trim() ?? '';
+  // What programs write there is for programs: their own mark, a licence, or the name of a file.
+  if (/^(?:Found by|SPDX-|Copyright|@|eslint|biome)/i.test(line) || /^\S+\.\w+$/.test(line)) return undefined;
+  const about = line.split(/[：。]|[:.](?:\s|$)/)[0].trim();
+  return about.length > 80 ? `${about.slice(0, 79)}…` : about || undefined;
+}
+
+/** What a way is about, for people. */
+export const wayIn = text => ({ about: aboutIn(text), taps: tapsIn(text) });
+
+/**
+ * What was pressed last before each picture of a way that this tool found by itself, which is one plain list of steps:
+ * '' before anything was pressed, and null where no words name it.
+ */
+export function pressedIn(text) {
+  const pressed = {};
+  let last = '';
+  if (!text.startsWith('// Found by `egret-migrate study')) return pressed;
+  for (const [, act, what] of text.matchAll(/^ {2}await player\.(tapOn|dragOn|shot)\((.*)\);$/gm))
+    if (act === 'shot') pressed[what.slice(1, -1)] = last;
+    else last = (act === 'tapOn' && wordsSeen(JSON.parse(what))) || null;
+  return pressed;
+}
 
 /** The files in a folder that play a way, by their names. */
 export const waysIn = folder =>

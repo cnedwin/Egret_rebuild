@@ -17,6 +17,7 @@ const chinese = (localStorage.getItem('migrate-language') ?? navigator.language)
 document.documentElement.lang = chinese ? 'zh-CN' : 'en';
 document.title = title;
 document.getElementById('title').textContent = title;
+document.getElementById('back').textContent = say('‹ Workbench', '‹ 回到工作台');
 document.getElementById('hint').textContent = say(
   'Many games rest while you play the other one. Click it, and it goes on.',
   '不少游戏会在你去玩另一边时自己暂停，点它一下就继续。'
@@ -54,11 +55,19 @@ function draw() {
         title: NAMES[name],
         allow: 'autoplay; fullscreen; gamepad'
       }),
-      caption = Object.assign(document.createElement('figcaption'), { textContent: NAMES[name] });
+      caption = Object.assign(document.createElement('figcaption'), { textContent: NAMES[name] }),
+      // Nothing of a game can be seen from here, not even whether it has drawn anything yet.
+      opening = Object.assign(document.createElement('small'), {
+        textContent: say('Opening. It may stay dark for some seconds.', '正在打开，头几秒可能是黑的，等一下就好。')
+      });
     frame.sandbox = 'allow-scripts allow-same-origin allow-forms allow-modals allow-pointer-lock';
     frame.src = `/play/${name}`;
-    // It takes keys as soon as it is there.
-    frame.onload = () => shown.length === 1 && frame.focus();
+    frame.onload = () => {
+      setTimeout(() => opening.remove(), 8000);
+      // It takes keys as soon as it is there.
+      if (shown.length === 1) frame.focus();
+    };
+    caption.append(opening);
     figure.append(frame, caption);
     if (name === 'old') box.prepend(figure);
     else box.append(figure);

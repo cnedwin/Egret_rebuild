@@ -8,7 +8,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { deliveredFiles, filesUnder, isFile, isFolder, isInside, readClassicProject } from '../classic-project.mjs';
+import {
+  deliveredFiles,
+  filesUnder,
+  isFile,
+  isFolder,
+  isInside,
+  readClassicProject,
+  titleIn
+} from '../classic-project.mjs';
 import { rm } from '../files.mjs';
 import { json, refuse } from '../inspect.mjs';
 import { findCompiler } from '../port.mjs';
@@ -453,7 +461,7 @@ async function begin(options, out) {
     .join('');
   const chinese = options.language ? /^zh/.test(options.language) : /[\u4e00-\u9fff]/.test(words),
     say = (en, zh) => (chinese ? zh : en);
-  const title = options.title ?? (/<title>\s*([^<]*?)\s*<\/title>/i.exec(html)?.[1] || path.basename(owner)),
+  const title = options.title ?? titleIn(html, owner),
     projectId =
       options.id ??
       (path

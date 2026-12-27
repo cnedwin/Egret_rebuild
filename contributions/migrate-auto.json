@@ -199,6 +199,16 @@
       "criticalComment": true
     },
     {
+      "path": "tools/egret-migrate/auto/terminal.mjs",
+      "originRole": "First-party view of a migration in a terminal: the lines that stay, and one below them that tells what goes on now. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/auto/pace.mjs",
+      "originRole": "First-party estimate of how long a migration takes: what each kind of work usually takes, corrected by the agents of this migration and laid out over its order. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
       "path": "tools/egret-migrate/files.mjs",
       "originRole": "First-party file helpers of Egret Migrate that wait a moment where Windows holds a file, and write a file whole. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true
@@ -206,6 +216,11 @@
     {
       "path": "tests/cli/egret-migrate-auto-people.test.mjs",
       "originRole": "First-party regression checks of what `auto` and `guard` say to somebody who has never used them: the folders they take, the help, the reasons and the end. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tests/cli/egret-migrate-auto-pace.test.mjs",
+      "originRole": "First-party tests of how long `auto` says that it takes, against a migration that was measured. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
     }
   ],
   "documents": [

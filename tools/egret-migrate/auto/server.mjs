@@ -54,12 +54,18 @@ function gameIn({ run, folder }, name) {
 }
 
 /**
- * Serves the page of `state`. `act(what, body)` does what is asked for on it. With `look` nothing works on this
+ * Serves the page of `first`. `act(what, body)` does what is asked for on it. With `look` nothing works on this
  * migration now, and the page says so. When another program has `port`, the page gets a free one and `moved` tells it.
+ * With the `port` and the `key` of an earlier run, a page that is open since then goes on by itself. `follow(next)` has
+ * every open page go on with another state of the same migration.
  */
-export async function serveRun(state, { port = 0, act, look = false }) {
-  const key = crypto.randomBytes(18).toString('base64url'),
-    open = new Set(),
+export async function serveRun(
+  first,
+  { port = 0, key = crypto.randomBytes(18).toString('base64url'), act, look = false }
+) {
+  let state = first;
+  const /** The pages that are open, each with what has it hear of `state`. */
+    open = new Map(),
     /** The games that somebody opened, by folder. Each has an address of its own, so that its code cannot use this page. */
     games = new Map();
   let address;
@@ -110,19 +116,25 @@ export async function serveRun(state, { port = 0, act, look = false }) {
         );
       if (url.pathname === '/live') {
         response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
-        const write = message => response.write(`data: ${JSON.stringify(message)}\n\n`),
-          writeAll = () => write({ run: state.run, events: state.recent(), now: state.now(), look });
         // A page that sleeps reads nothing. What it misses is not kept for it: it gets all of it anew once it reads on.
-        let missed = false;
-        const send = message => (response.writableNeedDrain ? (missed = true) : write(message));
+        let missed = false,
+          leave = () => {};
+        const write = message => response.write(`data: ${JSON.stringify(message)}\n\n`),
+          send = message => (response.writableNeedDrain ? (missed = true) : write(message)),
+          sendAll = () => send({ run: state.run, events: state.recent(), now: state.now(), look }),
+          join = () => {
+            leave();
+            leave = state.listen(send);
+            sendAll();
+          };
         response.on('drain', () => {
-          if (missed) writeAll();
+          if (!missed) return;
           missed = false;
+          sendAll();
         });
-        writeAll();
-        const leave = state.listen(send),
-          alive = setInterval(() => response.writableNeedDrain || response.write(': \n\n'), 20_000);
-        open.add(response);
+        join();
+        const alive = setInterval(() => response.writableNeedDrain || response.write(': \n\n'), 20_000);
+        open.set(response, join);
         request.on('close', () => {
           clearInterval(alive);
           open.delete(response);
@@ -195,9 +207,15 @@ export async function serveRun(state, { port = 0, act, look = false }) {
   address = `${HOST}:${server.address().port}`;
   return {
     url: `http://${address}/?key=${key}`,
-    moved,
+    ...{ port: server.address().port, key, moved },
+    /** Whether somebody has the page open. */
+    isWatched: () => open.size > 0,
+    follow(next) {
+      state = next;
+      for (const join of open.values()) join();
+    },
     close() {
-      for (const one of open) one.end();
+      for (const one of open.keys()) one.end();
       for (const game of games.values()) game.then(one => one.close());
       server.close();
       // A browser keeps its connections for a while, and the process would wait for them.

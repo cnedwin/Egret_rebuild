@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import zlib from 'node:zlib';
-import { causeOf, findAgents, readEvent, takeTurn } from '../../tools/egret-migrate/auto/agents.mjs';
+import { causeOf, createFlow, findAgents, readEvent, takeTurn } from '../../tools/egret-migrate/auto/agents.mjs';
 import { checkPiece, notOwn, writePart } from '../../tools/egret-migrate/auto/gates.mjs';
 import { beginVersions, keep, openFolder, takeOver } from '../../tools/egret-migrate/auto/git.mjs';
 import { handOver } from '../../tools/egret-migrate/auto/handover.mjs';
@@ -18,14 +18,14 @@ import { afresh, lateWays, takeUp, troublesOf, workThrough, writeParts } from '.
 import { doAct } from '../../tools/egret-migrate/auto/acts.mjs';
 import { inLayers, planWork } from '../../tools/egret-migrate/auto/plan.mjs';
 import { jsonIn, linesOf } from '../../tools/egret-migrate/auto/prompts.mjs';
-import { autoMigrate, optionsNow, tapsIn, thatEnd, waysToSeeAll } from '../../tools/egret-migrate/auto/run.mjs';
+import { autoMigrate, optionsNow, thatEnd, waysToSeeAll } from '../../tools/egret-migrate/auto/run.mjs';
 import { serveRun } from '../../tools/egret-migrate/auto/server.mjs';
 import { openState } from '../../tools/egret-migrate/auto/state.mjs';
-import { findTools, gatherTools } from '../../tools/egret-migrate/auto/tools.mjs';
+import { findTools, gatherTools, secondsLeft, troubleOf } from '../../tools/egret-migrate/auto/tools.mjs';
 import { createTurns } from '../../tools/egret-migrate/auto/turns.mjs';
 import { unzipInto } from '../../tools/egret-migrate/auto/unzip.mjs';
-import { copyWays, waysIn } from '../../tools/egret-migrate/auto/ways.mjs';
-import { wordsOf } from '../../tools/egret-migrate/auto/words.mjs';
+import { aboutIn, copyWays, pressedIn, tapsIn, waysIn } from '../../tools/egret-migrate/auto/ways.mjs';
+import { nameOfWay, wordsOf } from '../../tools/egret-migrate/auto/words.mjs';
 import { TARGET_ENGINE_VERSION } from '../../tools/egret-migrate/compat/versions.mjs';
 import { rm } from '../../tools/egret-migrate/files.mjs';
 import { exportsOf, playConfined } from '../../tools/egret-migrate/rewrite/confined.mjs';
@@ -174,21 +174,47 @@ test('what an agent says is read alike from both of them', () => {
   assert.deepEqual([codex[1].act, codex[1].what], ['writes', 'src/b.ts']);
   assert.equal(codex[2].answer, 'Done');
   assert.deepEqual(codex[3].usage, { input: 10, cached: 80, output: 4 });
-  const typed = command =>
-    readEvent('codex', { type: 'item.started', item: { type: 'command_execution', command } }, '/work').what;
+  const typed = command => {
+    const { act, what } = readEvent('codex', { type: 'item.started', item: { type: 'command_execution', command } });
+    return `${act} ${what}`;
+  };
   for (const [told, seen] of [
-    [`/bin/zsh -lc 'pwd -P; git status'`, 'pwd -P; git status'],
-    [`/bin/bash -lc "sed -n 1,9p src/a.ts"`, 'sed -n 1,9p src/a.ts'],
-    [`bash -c 'echo '\\''hi'\\'''`, "echo 'hi'"],
-    [`/bin/zsh -lc ls`, 'ls'],
-    [`"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -NoProfile -Command 'Get-Content a.ts'`, 'Get-Content a.ts'],
-    [`git push -c core.x=1`, 'git push -c core.x=1'],
-    [undefined, '']
+    [`/bin/zsh -lc 'pwd -P; git status'`, 'runs pwd -P; git status'],
+    // It reads and looks for files with the commands of a shell, and people hear what for.
+    [`/bin/bash -lc "sed -n '1,9p' src/a.ts"`, 'reads src/a.ts'],
+    [`/bin/bash -lc 'cd src && nl -ba "b.ts" | head -40'`, 'reads b.ts'],
+    [`/bin/zsh -lc 'rg -n "class Foo" src'`, 'searches '],
+    [`bash -c 'echo '\\''hi'\\'''`, "runs echo 'hi'"],
+    [`/bin/zsh -lc ls`, 'searches '],
+    [`"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -NoProfile -Command 'Get-Content src/a.ts'`, 'reads src/a.ts'],
+    [`git push -c core.x=1`, 'runs git push -c core.x=1'],
+    [undefined, 'runs ']
   ])
     assert.equal(typed(told), seen);
+  const seeks = pattern =>
+    readEvent('claude', {
+      type: 'assistant',
+      message: { content: [{ type: 'tool_use', name: 'Glob', input: { pattern } }] }
+    }).what;
+  assert.deepEqual(['**/docs/**/skin-ui.md', 'src/**/*.ts', 'class\\s+Foo'].map(seeks), ['skin-ui.md', '', '']);
   assert.equal(causeOf('You have hit your usage limit'), 'quota');
   assert.equal(causeOf("Claude Code isn't signed in"), 'signed-out');
   assert.equal(causeOf('The type Foo has no member bar'), undefined);
+});
+
+test('while a large file is written, whoever watches hears how far it is', () => {
+  const flow = createFlow('/work'),
+    begins = content_block => flow({ type: 'content_block_start', content_block }),
+    adds = partial_json => flow({ type: 'content_block_delta', delta: { type: 'input_json_delta', partial_json } });
+  assert.deepEqual(begins({ type: 'thinking' }), { act: 'thinks', what: '' });
+  assert.equal(begins({ type: 'tool_use', name: 'Write' }), undefined);
+  assert.equal(adds('{"file_path": "/work/src/Ho'), undefined);
+  assert.deepEqual(adds('me.ts", "content": "// one\\n'), { act: 'writes', what: 'src/Home.ts', lines: 1 });
+  assert.equal(adds('two\\nthree\\n'), undefined, 'not at every line');
+  assert.deepEqual(adds('four\\nfive\\nsix\\n'), { act: 'writes', what: 'src/Home.ts', lines: 6 });
+  begins({ type: 'tool_use', name: 'Read' });
+  assert.equal(adds('{"file_path": "/work/src/a.ts"}'), undefined);
+  assert.equal(flow({ type: 'message_stop' }), undefined);
 });
 
 test('what CodeBuddy says is read like Claude Code, but for what its turn took and why it failed', () => {
@@ -524,6 +550,88 @@ test('a TypeScript of the old project that does not fit hides none that was inst
   );
 });
 
+test('what npm says when it brings nothing is told as a reason and what to do about it', () => {
+  const lines = (...all) => all.map(line => `npm error ${line}`).join('\n'),
+    told = text => {
+      const { said, ...trouble } = troubleOf(text);
+      return [trouble.trouble, trouble.what, said, wordsOf({ code: 'install-again', ...trouble, minutes: 0.25 }, true)];
+    };
+  for (const [text, trouble, what, said, words] of [
+    [
+      lines(
+        'code E404',
+        '404 Not Found - GET https://registry.npmjs.org/@egret/wing/-/wing-1.9.0.tgz - Not found',
+        '404',
+        `404  The requested resource '@egret/wing@https://registry.npmjs.org/@egret/wing/-/wing-1.9.0.tgz' could not be found or you do not have permission to access it.`
+      ),
+      ...['missing', '@egret/wing', /^404 Not Found - GET/, /^npm 上暂时下载不到 @egret\/wing。.*15 秒后自动再试/]
+    ],
+    [
+      lines('code ETARGET', 'notarget No matching version found for @egret/2d@9.9.9.'),
+      ...['missing', '@egret/2d', /No matching version/, /下载不到 @egret\/2d/]
+    ],
+    [
+      lines('code ENOTFOUND', 'syscall getaddrinfo', 'network request to https://registry.npmjs.org/typescript failed'),
+      ...['network', undefined, /^network request/, /^连不上 npm。/]
+    ],
+    [lines('code ENOSPC', 'nospc no space left on device'), 'full', undefined, /^nospc/, /^磁盘满了/],
+    [lines('code EACCES', 'syscall mkdir', 'Your cache folder'), 'denied', undefined, /^Your cache/, /^没有权限/],
+    [lines('Cannot read properties of undefined'), undefined, undefined, /^Cannot read/, /^npm 没能装好/]
+  ]) {
+    const [cause, name, own, spoken] = told(text);
+    assert.deepEqual([cause, name], [trouble, what]);
+    assert.match(own, said);
+    assert.match(spoken, words);
+  }
+});
+
+test('how long the rest takes is said once the speed is known, and not while nothing comes', () => {
+  assert.equal(secondsLeft([[0, 0]], 300), undefined);
+  assert.equal(
+    secondsLeft(
+      [
+        [0, 0],
+        [10_000, 40]
+      ],
+      300
+    ),
+    undefined,
+    'the first seconds say nothing yet'
+  );
+  assert.equal(
+    secondsLeft(
+      [
+        [0, 0],
+        [20_000, 10],
+        [30_000, 30]
+      ],
+      300
+    ),
+    270
+  );
+  assert.equal(
+    secondsLeft(
+      [
+        [0, 30],
+        [60_000, 30]
+      ],
+      300
+    ),
+    undefined
+  );
+  assert.equal(
+    secondsLeft(
+      [
+        [0, 100],
+        [60_000, 310]
+      ],
+      300
+    ),
+    5,
+    'the size was reckoned too small'
+  );
+});
+
 test('tools that are missing are fetched once, and whoever waits hears how much of them has come', async t => {
   const dir = folder(t, {
       'old/egretProperties.json': '{}',
@@ -541,9 +649,25 @@ test('tools that are missing are fetched once, and whoever waits hears how much 
             'package.json': { version: '${TARGET_ENGINE_VERSION}', main: 'egret2d.mjs' },
             'egret2d.mjs': '/*! Egret engine ${TARGET_ENGINE_VERSION} */'
           },
-          '@egret/wing': { 'package.json': { version: '1.0.0' }, 'bin/egret-wing.mjs': 'x'.repeat(5e6) }
+          '@egret/wing': { 'package.json': { version: '99.0.0' }, 'bin/egret-wing.mjs': 'x'.repeat(5e6) }
         };
         fs.appendFileSync(path.join(__dirname, 'asked.txt'), args.join(' ') + '\\n');
+        // A line that breaks again and again, each time a little later.
+        const breaks = path.join(__dirname, 'breaks.txt');
+        if (fs.existsSync(breaks)) {
+          const left = Number(fs.readFileSync(breaks, 'utf8'));
+          fs.writeFileSync('part-' + left + '.bin', 'x'.repeat(2e6));
+          if (left > 1) fs.writeFileSync(breaks, String(left - 1));
+          else fs.unlinkSync(breaks);
+          console.error('npm error code ECONNRESET\\nnpm error network aborted');
+          process.exit(1);
+        }
+        const refusal = path.join(__dirname, 'refuses.txt');
+        if (fs.existsSync(refusal)) {
+          console.error(fs.readFileSync(refusal, 'utf8'));
+          fs.unlinkSync(refusal);
+          process.exit(1);
+        }
         for (const one of args.filter(one => /.@/.test(one))) {
           const name = one.slice(0, one.lastIndexOf('@'));
           for (const [file, content] of Object.entries(files[name])) {
@@ -569,22 +693,44 @@ test('tools that are missing are fetched once, and whoever waits hears how much 
   });
   const notes = [],
     heard = [],
-    gather = () =>
+    gather = again =>
       gatherTools(
         { source: path.join(dir, 'old') },
-        { tell: (code, detail) => notes.push({ code, ...detail }), live: one => heard.push(one) }
+        { again, tell: (code, detail) => notes.push({ code, ...detail }), live: one => heard.push(one) }
       );
-  const tools = await gather();
+  // What waiting does not mend ends the run at once, and what may be over soon does so after the last time.
+  put(dir, { 'refuses.txt': 'npm error code ENOSPC\nnpm error nospc no space left' });
+  await assert.rejects(gather([0]), ({ code, chinese }) => {
+    assert.deepEqual([code, notes.splice(0).map(one => one.code)], ['AUTO_INSTALL', ['installing']]);
+    return /^磁盘满了.*\nnpm 的原话：nospc no space left$/.test(chinese);
+  });
+  put(dir, { 'refuses.txt': "npm error code E404\nnpm error 404 '@egret/wing@1.9.0' is not here" });
+  await assert.rejects(gather([]), { code: 'AUTO_INSTALL', message: /^npm cannot fetch @egret\/wing at the moment/ });
+  // Where nothing more arrives, the same trouble ends it after the last time that was allowed.
+  put(dir, { 'npm-cli.js.off': '', 'refuses.txt': 'npm error code ECONNRESET\nnpm error network aborted' });
+  await assert.rejects(gather([]), { code: 'AUTO_INSTALL', message: /^npm cannot be reached/ });
+  notes.length = heard.length = 0;
+  put(dir, { 'asked.txt': '', 'breaks.txt': '3' });
+  const tools = await gather([0]);
   assert.equal(tools.browser, '9');
-  const [{ code, what, size }] = notes;
-  assert.deepEqual([notes.length, code], [1, 'installing']);
+  const [{ code, what, size }, ...more] = notes;
+  assert.deepEqual([code, more.map(one => one.code)], ['installing', Array(3).fill('install-again')]);
+  assert.equal(more[0].trouble, 'network');
   for (const name of ['typescript@5.9.3', '@egret/2d@']) assert.ok(what.includes(name), what);
   assert.match(wordsOf(notes[0], true), new RegExp(`第一次用，先下载要用的工具，约 ${size} MB`));
   assert.ok(heard[0].all === size && heard[0].here >= 0, JSON.stringify(heard));
   assert.deepEqual(heard.at(-1), {}, 'the bar goes away once it is there');
   // The next migration finds it all.
   assert.equal((await gather()).typescript, tools.typescript);
-  assert.deepEqual([notes.length, read(dir, 'asked.txt').trim().split('\n').length], [1, 1]);
+  assert.deepEqual([notes.length, read(dir, 'asked.txt').trim().split('\n').length], [4, 4]);
+  // A Wing that an earlier version of this tool brought may lack what this one needs.
+  const wing = path.join(dir, 'home/tools/node_modules/@egret/wing');
+  put(wing, { 'package.json': { name: '@egret/wing', version: '1.10.0' } });
+  const own = findTools({ source: dir }, path.join(dir, 'home/tools')).wing;
+  put(wing, { 'package.json': { name: '@egret/wing', version: '1.8.1' } });
+  const older = findTools({ source: dir }, path.join(dir, 'home/tools')).wing;
+  // In a checkout whose Wing is ready, that one is taken.
+  if (own.startsWith(dir)) assert.equal(older, undefined);
 });
 
 test('questions, decisions and findings are found in what an agent writes', () => {
@@ -1258,7 +1404,8 @@ test('an agent hears only of what is left to mend', async t => {
 test('whoever compares the code gives an answer to go by, or it is told that nobody did', async t => {
   const game = await begunGame(t, { steps: [] }),
     { run } = game.state,
-    looks = [];
+    looks = [],
+    asked = [];
   await workThrough(
     game.state,
     kitOf(
@@ -1267,20 +1414,53 @@ test('whoever compares the code gives an answer to go by, or it is told that nob
         const id = path.basename(work),
           piece = run.jobs.find(one => one.id === id);
         if (!readOnly) {
-          if (/Another agent compared/.test(prompt)) looks.push(`${id} hears`);
-          return (writeAll(work, piece), { text: '', session: 's' });
+          const hears = /Another agent compared/.test(prompt);
+          if (hears) looks.push(`${id} hears`);
+          return (writeAll(work, piece), { text: hears ? 'The fee is back.' : '', session: 's' });
         }
         looks.push(id);
+        if (id === 'b') asked.push(prompt);
         if (id === 'a') return { text: 'It all looks fine to me.' };
         const seen = looks.filter(one => one === id).length > 1;
         return {
-          text: id === 'b' && !seen ? '{"findings":[{"what":"The fee is gone.","grave":true}]}' : '{"findings":[]}'
+          text:
+            id === 'b' && !seen
+              ? '{"findings":[{"what":"The fee is gone.","player":"Nobody pays.","grave":true}]}'
+              : '{"findings":[]}'
         };
       },
       { judge: true, workers: 1 }
     )
   );
   assert.deepEqual(looks, ['common', 'a', 'a', 'b', 'b hears', 'b']);
+  // Whoever looks a second time begins with what the first one found, and what became of it.
+  assert.doesNotMatch(asked[0], /before you/);
+  assert.match(
+    asked[1],
+    /Somebody looked at it before you[^]*- The fee is gone\.[^]*> The fee is back\.[^]*"again":true/
+  );
+  assert.deepEqual(
+    game.state
+      .recent()
+      .filter(one => one.code === 'judged' && one.job === 'b')
+      .map(one => [one.seen, wordsOf(one), wordsOf(one, true)]),
+    [
+      [
+        ['Nobody pays.'],
+        'Another agent compared it with the original and found 1 difference, which are mended now. You need not do anything',
+        '另一个 Agent 拿原代码核对，挑出 1 处不一样，这就改好，你不用管'
+      ],
+      [[], 'Compared once more: all that was found before is mended', '又核对了一遍：上次挑出的都改好了']
+    ]
+  );
+  assert.equal(
+    wordsOf({ code: 'judged', findings: 3, grave: 3, still: 1 }, true),
+    '又核对了一遍：上次挑出的还有 1 处没改好，另外找到 2 处。这就去改，你不用管'
+  );
+  assert.match(
+    wordsOf({ code: 'judged', findings: 3, grave: 3, still: 1 }),
+    /1 thing found before is still so, and 2 more came up\./
+  );
   assert.deepEqual(
     run.jobs.map(one => [one.id, one.status, one.unread]),
     [
@@ -1502,11 +1682,11 @@ test('every event has words in both languages', () => {
   for (const code of codes) assert.notEqual(wordsOf({ code, ...event }, true), code);
   assert.equal(
     wordsOf({ code: 'checked', open: 3, types: 2, ledger: 1, turn: 1 }),
-    'turn 1: 2 type errors, 1 open entry left'
+    'turn 1: the checks found 2 mistakes in the code, 1 thing of the original not done yet. It goes on mending'
   );
   assert.equal(
     wordsOf({ code: 'checked', open: 3, types: 2, ledger: 1, turn: 1 }, true),
-    '第 1 轮：还有 2 个类型错误，1 件事没有着落'
+    '第 1 轮：检查出 2 处代码写错，1 个原作的功能点还没做，接着改'
   );
 });
 
@@ -1762,7 +1942,41 @@ test('the exploration names things as a player sees them, and writes its ways as
     "player.shot('end')"
   ]);
   assert.deepEqual(tapsIn(steps.text), ['Shop', 'Buy']);
+  assert.deepEqual(pressedIn(steps.text), { home: '', shop: 'Shop', end: 'Buy' });
   assert.equal(framesIn(steps.text), 240 + 1800 * 0 + 40 + 30 + 10 + 3 * 44 + 3 * 24);
+});
+
+test('a way through the game has a name that people understand', () => {
+  for (const [line, about] of [
+    ['// 一盏灯笼也没点到的一局：0 分、没有星星。', '一盏灯笼也没点到的一局'],
+    ['// A return after a day. The save is of yesterday.', 'A return after a day'],
+    ['//Back at 12:30', 'Back at 12:30'],
+    // What programs write there is for programs.
+    ['// SPDX-License-Identifier: Apache-2.0', undefined],
+    ['// Found by `egret-migrate study --explore`. The same steps', undefined],
+    ['// steps/start.mjs', undefined],
+    ['export default async player => {}; // Not this', undefined]
+  ])
+    assert.equal(aboutIn(`${line}\nexport default 1;`), about);
+  assert.equal(aboutIn(`// ${'x'.repeat(200)}`).length, 80);
+  const found = [
+    '// Found by `egret-migrate study --explore`. The same steps play the original and the new game.',
+    ...[
+      '  await player.shot("home");',
+      '  await player.tapOn({"picture":"close_png"});',
+      '  await player.shot("shut");'
+    ],
+    ...['  await player.tapOn({"picture":"frame","near":"Shop"});', "  await player.shot('end');"]
+  ].join('\n');
+  // A picture without words beside it has no name for people, and what an agent wrote is no plain list.
+  assert.deepEqual(pressedIn(found), { home: '', shut: null, end: 'Shop' });
+  assert.deepEqual(pressedIn(found.replace('Found by', 'Written by')), {});
+  assert.deepEqual(tapsIn(found), ['Shop']);
+  const taps = ['A', 'B', 'C'];
+  assert.equal(nameOfWay({ name: '02-more', about: 'A lost round', taps }), 'A lost round');
+  assert.equal(nameOfWay({ name: '02-more', taps }, true, 2), 'A → B …');
+  assert.deepEqual([nameOfWay({ name: '02-more' }, true), nameOfWay({ name: '02-more' })], ['第 2 条走法', 'Way 2']);
+  assert.equal(nameOfWay({ name: 'boss' }, true), 'boss');
 });
 
 test('the owner takes a difference as it is, or has something changed, while the run goes on', async t => {
@@ -1846,6 +2060,56 @@ test('the owner takes a difference as it is, or has something changed, while the
     ['constructor', {}]
   ])
     assert.throws(() => act(what, body), what);
+});
+
+test('whatever the owner says while the work goes on is heard by whoever can do it', async t => {
+  const game = await begunGame(t),
+    { state } = game,
+    { run } = state,
+    told = [],
+    act = (what, body) => doAct(state, what, body, { wake() {}, stop() {} }),
+    toldTo = id => told.filter(([one]) => one === id).map(([, prompt]) => prompt);
+  run.options.language = 'zh-CN';
+  // It was stopped before a turn, and goes on with a word for the agents.
+  Object.assign(run.jobs[0], { next: 'Go on with it.', turns: 1, session: 's' });
+  run.notes.push({ text: 'No new sounds.' });
+  let said = false;
+  await workThrough(
+    state,
+    kitOf(game, ({ folder: work, prompt }) => {
+      const id = path.basename(work),
+        piece = run.jobs.find(one => one.id === id);
+      told.push([id, prompt]);
+      if (!piece.asked) writeAll(work, piece, `export const done = ${piece.turns + 1};\n`);
+      if (id !== 'a') return { text: '' };
+      // It has begun already, and what comes now is not in its words.
+      if (!said) act('note', { text: 'Write the title in Chinese.' });
+      said = true;
+      return { text: 'DECISION: The back key closes a window.' };
+    })
+  );
+  const of = id => run.jobs.find(one => one.id === id);
+  assert.match(toldTo('common')[0], /^Go on with it\.[^]*The owner of the game says[^]*- No new sounds\./);
+  assert.equal(toldTo('a').length, 2);
+  assert.match(
+    toldTo('a')[1],
+    /Nothing: every check passed\.[^]*The owner of the game says[^]*- Write the title in Chinese\./
+  );
+  assert.match(toldTo('b').join('\n'), /Write the title in Chinese\./, 'however far it was');
+  // The common layer was done when it was said, so that takes somebody of its own.
+  assert.deepEqual(
+    [of('wish-1').asked, of('wish-1').maybe, of('wish-1').status],
+    ['Write the title in Chinese.', true, 'done']
+  );
+  assert.equal(toldTo('common').length, 1);
+
+  // What was decided can be taken back, and is no difference on purpose any more.
+  act('undo', { decision: 0 });
+  assert.deepEqual([of('wish-2').needs, of('wish-2').back], [['a'], true]);
+  assert.match(of('wish-2').asked, /照原作的来：The back key closes a window\.$/);
+  assert.throws(() => act('undo', { decision: 0 }), /never decided/);
+  const report = await handOver(state, { project: game.project, blank: game.blank, language: 'en' });
+  assert.doesNotMatch(read(game.project, 'design.md') + fs.readFileSync(report, 'utf8'), /back key/);
 });
 
 test('whoever watches sees one way at a time, and how much of all of them is played', async t => {

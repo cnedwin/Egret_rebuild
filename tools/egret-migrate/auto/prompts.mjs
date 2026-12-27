@@ -18,12 +18,14 @@ const rules = ({ language }) => `
 
 - You cannot run anything here, and need not. When you end your turn, the tool checks the types, runs the tests, reads the ledger, and later plays the old game and the new one with the same steps. It then comes back to you with what it found.
 - Do the whole of it in this turn. Do not stop to ask whether to go on, and do not leave parts for later.
+- Whoever knows the original has to find the same game. Add nothing that it does not do, however useful it seems, not even keys, animations or sounds that the new engine would give for nothing. An idea that would make the game better is a \`QUESTION\`, and stays out of the code until the owner says yes.
 - Nobody answers questions while you work. Decide as the original does. Where only the owner of the game can decide, take the way that is closest to the original, and end your answer with a line \`QUESTION: …\`. Whatever a player will notice as different on purpose gets a line \`DECISION: …\`. What an earlier answer of yours says stays known, so say nothing twice. Write these lines in ${language}, in words that someone who does not program understands.
 - \`design/original\`, \`design/how.md\`, \`design.md\`, \`types\` and the project's settings are there to be read. The tool puts back any change to them, and any change to the files of another piece.
 - What the common layer lacks you may add there. Keep what is there working, as other pieces stand on it.
 - People go on working on this game for years. Keep the names of the original, give each module a short comment that says what it is for, write small functions, and leave no traces of the old engine, no copies of code and nothing that is not used.`;
 
-const NOTES = notes =>
+/** What the owner of the game said on the page. */
+export const notesText = notes =>
   section('The owner of the game says', notes?.length ? list(notes.map(one => one.replace(/\s+/g, ' '))) : '');
 
 const guide = (files = []) =>
@@ -98,7 +100,7 @@ export function pieceText(piece, { language, screens, notes, mend = [], begun = 
 ${begun ? '\nAn earlier session began this part. What it wrote is in the files. Look at it first, then go on from there.\n' : ''}
 ${guide(first ? [] : [`\`${COMMON_GUIDE}\`: what the common layer offers. Use it, and do not write any of it again.`])}
 ${section('The files', table(piece))}${section('How it looks', isCommon && !(piece.skins.length && screens?.length) ? '' : seenIn(screens))}${section('What belongs to it', list(own))}${rules({ language })}
-${NOTES(notes)}`;
+${notesText(notes)}`;
 }
 
 /** What the tool found once a turn ended. */
@@ -106,7 +108,7 @@ export const againText = (lines, { notes } = {}) => `The tool checked your work.
 
 ${lines.join('\n')}
 Mend all of it, and look for the same mistake elsewhere in your files. An entry of the ledger is \`done\` only when the new code really does it.
-${NOTES(notes)}`;
+${notesText(notes)}`;
 
 /** For an agent that did not write a piece, and only looks. */
 export const judgeText = (
@@ -121,7 +123,7 @@ ${table(piece)}
 ${list([
   `\`${LEDGER}\` says where each thing of the old code went. Look at each place.`,
   `\`${COMMON_GUIDE}\` says what the common layer offers, and \`design/how.md\` what each part of Egret 5 becomes in Egret 7.`,
-  'Look for: conditions that were turned around or left out, numbers, times and easings that differ, order of drawing, what happens when a window closes during an animation, listeners and timers that are never ended, values that are not saved or are saved under another name, sounds that are missing, texts that differ, and rows that keep what the row before them showed.',
+  'Look for: conditions that were turned around or left out, numbers, times and easings that differ, order of drawing, what happens when a window closes during an animation, listeners and timers that are never ended, values that are not saved or are saved under another name, sounds that are missing, texts that differ, rows that keep what the row before them showed, and what the new game does although the original never did.',
   'A difference in how the code is written is no finding. Neither is anything that you cannot point to in both files.',
   ...(piece.later?.length
     ? [
@@ -129,10 +131,20 @@ ${list([
       ]
     : [])
 ])}
+${
+  piece.found?.length
+    ? `
+Somebody looked at it before you and found this:
 
+${list(piece.found)}
+
+${piece.reply ? `Its author answered:\n\n${piece.reply.replace(/^/gm, '> ')}\n\n` : ''}Look at each of these first. Tell one again, with \`"again":true\`, only where it is still so and the author gave no good reason for it. Then look for what was missed.
+`
+    : ''
+}
 Answer with JSON alone:
 
-{"findings":[{"old":"file:line","new":"file:line","what":"what differs, and what the new code has to do","player":"what a player notices, in ${language}","grave":true}]}
+{"findings":[{"old":"file:line","new":"file:line","what":"what differs, and what the new code has to do","player":"what a player notices, in one short sentence without any names from the code, in ${language}","grave":true}]}
 
 \`grave\` is true when a player sees, hears, gains or loses something else than in the original, or when an entry of the ledger is not true. Without findings, answer {"findings":[]}.`;
 
@@ -144,7 +156,7 @@ export const findingsText = (
 ${list(findings.map(one => `${one.what} (old: ${one.old || '?'}, new: ${one.new || '?'})`))}
 
 Check each against the old code. Mend what is right, and leave what is not, with one line in your answer that says why. Mend the ledger too where it claimed something that was not so.
-${NOTES(notes)}`;
+${notesText(notes)}`;
 
 /** For the differences that the two games showed when both were played. */
 export function walkText(
@@ -186,7 +198,7 @@ Where chance or the hour decides what both show, two right games differ as well.
 
 Only what is meant to differ goes into \`differences\` of \`${LEDGER}\`, under the name that the report gives it, with the reason in ${language}: what the owner of the game wants otherwise, a fault of the original that was mended, or a service that no longer exists. A difference that you cannot mend is not one of these: end your answer with a line \`UNFIXABLE: <its name in the report> <why, in ${language}>\` for it, and change nothing for its sake.
 ${rules({ language })}
-${NOTES(notes)}`;
+${notesText(notes)}`;
 }
 
 /** For the next agent, after one that changed nothing. */
@@ -228,6 +240,7 @@ ${section(
 ## What to write
 
 - One file for each way through the game, short, with a name that says what it is about: a lost round, a full bag, a return after a day.
+- Its first line says the same in ${language}, as a comment of a few words: \`// A lost round\`. People who watch the work read it.
 - Begin from the first screen, as a player does. To begin further on, export \`storage\` with a save such as the game writes itself. The code says what is in it.
 - Wait for what the screen shows (\`until\`, \`gone\`), not for a number of frames. Take a \`shot\` of every state that a player sees.
 - What only the code can bring about goes through \`evaluate\` in the old game alone and is worth nothing for a comparison. Leave it out.

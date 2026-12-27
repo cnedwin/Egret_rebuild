@@ -4,6 +4,7 @@
  * question, take a difference as it is, or have something changed. None of it is ever waited for.
  */
 import { afresh, isOver, isPiece } from './jobs.mjs';
+import { speaksChinese } from './say.mjs';
 
 /** Words that somebody typed: one line of a sensible length, or nothing. */
 const wordsIn = text =>
@@ -47,7 +48,7 @@ export function doAct(state, what, body, { wake, stop }) {
           ...{ status: 'waiting', turns: 0, ...more }
         })
       );
-      state.note('wish', { text: asked });
+      if (!run.notes.some(one => one.text === asked)) state.note('wish', { text: asked });
     };
   const acts = {
     stop,
@@ -65,9 +66,22 @@ export function doAct(state, what, body, { wake, stop }) {
       if (!text) throw new Error('There is nothing to tell.');
       const job = jobOf(body.job),
         isIdle = run.jobs.length > 0 && run.jobs.every(isOver);
-      // Whoever still works hears it. Once nobody does, it takes somebody to do it.
-      if (isIdle || job?.status === 'done') want(text, job, { maybe: true });
-      else note(text, job?.id);
+      if (isIdle || job?.status === 'done') return want(text, job, { maybe: true });
+      note(text, job?.id);
+      // Whoever still works hears it, and whoever comes later. What is written already takes somebody to change it.
+      if (!job && run.jobs.some(one => isPiece(one) && one.status === 'done')) want(text, undefined, { maybe: true });
+    },
+    /** What an agent decided is not to be: the original is right after all. */
+    undo() {
+      const decision = run.decisions[body.decision],
+        job = jobOf(decision?.job);
+      if (!decision || decision.undone) throw new Error('This was never decided.');
+      state.change(() => (decision.undone = true));
+      const asked = speaksChinese(run.options?.language)
+        ? `这一处不要自己改，照原作的来：${decision.text}`
+        : `Not so. Do here as the original does: ${decision.text}`;
+      if (job?.status === 'done') want(asked, job, { back: true });
+      else note(asked, job?.id);
     },
     answer() {
       const question = run.questions[body.question],

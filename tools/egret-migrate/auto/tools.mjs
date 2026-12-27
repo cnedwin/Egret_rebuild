@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
+import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { TARGET_ENGINE_VERSION } from '../compat/versions.mjs';
 import { launchBrowser } from '../compare.mjs';
@@ -15,15 +16,28 @@ import { discoverEngineBundle, discoverModulePath, inspectEngineBundle } from '.
 import { json } from '../inspect.mjs';
 import { git } from './git.mjs';
 import { refuseIn } from './say.mjs';
+import { installTrouble } from './words.mjs';
 
 const TYPESCRIPT = '5.9.3',
   PLAYWRIGHT = '1',
   ESBUILD = '0.25',
+  /** The Wing that this tool was tried with. One that is newer and there already does as well. */
+  WING = '1.9.0',
   /** About how many megabytes each of them takes. A bar that moves on needs no more than that. */
   WEIGHTS = { typescript: 25, playwright: 17, esbuild: 11, engine: 5, wing: 258, chromium: 260 },
   INSTALL_MS = 30 * 60_000,
   /** So often somebody who waits hears how much has arrived. */
   WEIGH_MS = 2000,
+  /** The speed is that of the last minute, and nobody hears of it before it is worth something. */
+  PACE_MS = 60_000,
+  FEW_MS = 20_000,
+  /**
+   * After so many minutes npm is asked once more. It begins anew whenever more has arrived than before: what is there is
+   * kept, so a line that breaks again and again brings all of it in the end.
+   */
+  AGAIN = [0.25, 0.5, 1, 2, 3, 5, 5, 5, 5, 5],
+  /** How often that may help, by the kind of trouble. What is not named here lasts until somebody does something. */
+  HELPS = { network: Number.POSITIVE_INFINITY, missing: 4, unknown: 2 },
   beside = path.dirname(fileURLToPath(import.meta.url)),
   /** The folder of the tool: the one above in a checkout of the sources, and that of the single file it is packed as. */
   home = [path.dirname(beside), beside].find(folder => fs.existsSync(path.join(folder, 'bin.mjs')));
@@ -51,7 +65,13 @@ function run(file, args, { cwd, signal, verbatim, hear }) {
         windowsVerbatimArguments: verbatim
       },
       (error, stdout, stderr) =>
-        error ? reject(new Error(stderr.trim().split('\n').slice(-6).join('\n') || error.message)) : resolve(stdout)
+        error
+          ? reject(
+              Object.assign(new Error(stderr.trim().split('\n').slice(-6).join('\n') || error.message), {
+                told: stderr
+              })
+            )
+          : resolve(stdout)
     );
     if (hear) child.stdout.on('data', hear);
   });
@@ -71,23 +91,61 @@ export function weightOf(folder) {
   }
 }
 
-/** Tells how much of `all` megabytes has arrived in a folder, for as long as `work` takes. */
+/** How many seconds are left at the speed of the last minute, by what had arrived when. Nothing while it stands still. */
+export function secondsLeft(seen, all) {
+  const [[since, was], [now, here]] = [seen[0], seen.at(-1)];
+  if (now - since < FEW_MS || here <= was) return undefined;
+  return Math.max(5, Math.round(((all - here) * (now - since)) / (here - was) / 1000));
+}
+
+/**
+ * Tells how much of `all` megabytes has arrived in a folder, for as long as `work` takes. That one can ask for it too:
+ * what npm takes away again after a failure has arrived all the same.
+ */
 async function weighed(folder, all, live, work) {
   const before = weightOf(folder) ?? 0,
-    timer = setInterval(() => {
-      const now = weightOf(folder);
-      if (now !== undefined) live({ here: Math.round(now - before), all });
-    }, WEIGH_MS);
+    seen = [[Date.now(), 0]],
+    look = () => {
+      const now = weightOf(folder) ?? 0;
+      seen.push([Date.now(), Math.max(seen.at(-1)[1], Math.round(now - before))]);
+      while (seen.length > 2 && seen.at(-1)[0] - seen[0][0] > PACE_MS) seen.shift();
+      return seen.at(-1)[1];
+    },
+    timer = setInterval(() => live({ here: look(), all, left: secondsLeft(seen, all) }), WEIGH_MS);
   try {
-    return await work();
+    return await work(look);
   } finally {
     clearInterval(timer);
     live({});
   }
 }
 
-/** Installs packages with the npm that came with this Node. Nothing in them runs while they are installed. */
-async function install(folder, packages, { signal }) {
+/** Why npm brought nothing, by what it says: the kind of trouble, the package that it is about, and its own words. */
+export function troubleOf(text) {
+  const lines = text
+    .split('\n')
+    .map(line => line.replace(/^npm (?:error|ERR!)\s*/, '').trim())
+    .filter(line => line.length > 3 && !/^(?:code|errno|syscall|path|dest)\b|^A complete log|^npm warn/i.test(line));
+  return {
+    trouble: [
+      ['full', /ENOSPC|no space left|not enough space/i],
+      ['denied', /EACCES|EPERM|EROFS|permission denied/],
+      ['missing', /\bE?404\b|ETARGET|No matching version/],
+      [
+        'network',
+        /ECONN|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|ERR_SOCKET|network|socket hang up|timed? ?out|certificate|\b50[234]\b/i
+      ]
+    ].find(([, pattern]) => pattern.test(text))?.[0],
+    what: /(?:'|for )((?:@[\w.-]+\/)?[\w.-]+)@/.exec(text)?.[1],
+    said: lines[0]
+  };
+}
+
+/**
+ * Installs packages with the npm that came with this Node. Nothing in them runs while they are installed. `arrived()`
+ * says how much is there, by which it is seen whether asking once more brings anything.
+ */
+async function install(folder, packages, { signal, tell, again, arrived }) {
   fs.mkdirSync(folder, { recursive: true });
   const manifest = path.join(folder, 'package.json');
   if (!fs.existsSync(manifest)) fs.writeFileSync(manifest, json({ private: true, name: 'egret-migrate-tools' }));
@@ -98,19 +156,30 @@ async function install(folder, packages, { signal }) {
       path.join(node, 'node_modules/npm/bin/npm-cli.js'),
       path.join(node, '../lib/node_modules/npm/bin/npm-cli.js')
     ].find(file => file && /npm-cli\.js$/.test(file) && fs.existsSync(file));
-  try {
-    if (npm) await run(process.execPath, [npm, ...args], { cwd: folder, signal });
-    else if (process.platform === 'win32')
-      await run('cmd.exe', ['/d', '/s', '/c', `npm ${args.join(' ')}`], { cwd: folder, signal });
-    else await run('npm', args, { cwd: folder, signal });
-  } catch (error) {
-    signal?.throwIfAborted();
-    refuseIn(
-      'AUTO_INSTALL',
-      `npm could not install ${packages.join(', ')}. ${error.message}`,
-      `npm 没能装好 ${packages.join('、')}，多半是网络或磁盘空间的问题。它说：${error.message}`
-    );
-  }
+  for (let n = 0, most = 0; ; n++)
+    try {
+      if (npm) return await run(process.execPath, [npm, ...args], { cwd: folder, signal });
+      if (process.platform === 'win32')
+        return await run('cmd.exe', ['/d', '/s', '/c', `npm ${args.join(' ')}`], { cwd: folder, signal });
+      return await run('npm', args, { cwd: folder, signal });
+    } catch (error) {
+      signal?.throwIfAborted();
+      const { said = error.message, ...trouble } = troubleOf(error.told || error.message);
+      if (arrived() > most) [n, most] = [0, arrived()];
+      if (n >= Math.min(again.length, HELPS[trouble.trouble ?? 'unknown'] ?? 0)) {
+        const [english, chinese] = installTrouble({ ...trouble, folder });
+        refuseIn('AUTO_INSTALL', `${english}\nnpm said: ${said}`, `${chinese}\nnpm 的原话：${said}`);
+      }
+      tell('install-again', { ...trouble, minutes: again[n] });
+      await pause(again[n] * 60_000, undefined, { signal });
+    }
+}
+
+/** Whether a version is at least another one: 1.10.0 is more than 1.9.2. */
+function isAtLeast(version, least) {
+  const [one, other] = [version, least].map(text => text.split(/[.-]/).map(Number)),
+    at = other.findIndex((part, n) => part !== one[n]);
+  return at < 0 || one[at] > other[at];
 }
 
 /** The version of a package that a file belongs to. */
@@ -139,7 +208,9 @@ function findWing(given, folder) {
   if (path.basename(home) === 'egret-migrate' && fs.existsSync(path.join(own, 'node_modules')))
     return path.join(own, 'bin/egret-wing.mjs');
   const installed = path.join(folder, 'node_modules/@egret/wing/bin/egret-wing.mjs');
-  return fs.existsSync(installed) ? installed : undefined;
+  return fs.existsSync(installed) && isAtLeast(packageOf(installed, '@egret/wing')?.version ?? '0.0.0', WING)
+    ? installed
+    : undefined;
 }
 
 /**
@@ -174,9 +245,9 @@ export function findTools(options, folder) {
 
 /**
  * Finds everything, installs what is missing, and says what is used. `tell(code, detail)` hears of each step, and `live`
- * of how much has arrived while something is fetched.
+ * of how much has arrived while something is fetched. `again` holds after how many minutes npm is asked once more.
  */
-export async function gatherTools(options, { tell = () => {}, live = () => {}, signal } = {}) {
+export async function gatherTools(options, { tell = () => {}, live = () => {}, signal, again = AGAIN } = {}) {
   if ((await git(os.tmpdir(), ['--version'], { quiet: true })) === undefined)
     refuseIn(
       'AUTO_GIT',
@@ -191,17 +262,17 @@ export async function gatherTools(options, { tell = () => {}, live = () => {}, s
       playwright: `playwright-core@${PLAYWRIGHT}`,
       esbuild: `esbuild@${ESBUILD}`,
       engine: `@egret/2d@${TARGET_ENGINE_VERSION}`,
-      wing: '@egret/wing@latest'
+      wing: `@egret/wing@${WING}`
     },
     missing = Object.keys(packages).filter(name => !tools[name]);
   if (missing.length) {
     const size = missing.reduce((sum, name) => sum + WEIGHTS[name], 0);
     tell('installing', { what: missing.map(name => packages[name]).join(', '), size });
-    await weighed(folder, size, live, () =>
+    await weighed(folder, size, live, arrived =>
       install(
         folder,
         missing.map(name => packages[name]),
-        { signal }
+        { signal, tell, again, arrived }
       )
     );
     tools = find();

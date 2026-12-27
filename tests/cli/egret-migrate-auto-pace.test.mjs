@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: Apache-2.0
+// How long `auto` says that it takes. Whoever hears an hour leaves for an hour, so it has to be about right from the
+// beginning, and it must not grow while one waits.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createClock, remember, timeToGo, usually } from '../../tools/egret-migrate/auto/pace.mjs';
+import { roughly, toGo } from '../../tools/egret-migrate/auto/words.mjs';
+
+const MINUTE = 60_000,
+  piece = (id, lines, needs, more = {}) => ({
+    ...{
+      id,
+      kind: needs.length ? 'feature' : 'common',
+      names: [id],
+      lines,
+      needs,
+      status: 'waiting',
+      turns: 0,
+      looks: 0
+    },
+    ...more
+  }),
+  walk = (n, needs, more = {}) => ({
+    ...{ id: `way-${n}`, kind: 'walk', names: [`${n}`], needs, steps: [`${n}.mjs`], status: 'waiting', turns: 0 },
+    ...more
+  }),
+  runOf = (jobs, ways = 12) => ({
+    jobs,
+    // So many frames were drawn while the original was studied.
+    study: { frames: 1450 * ways },
+    ways: Object.fromEntries(Array.from({ length: ways }, (_, n) => [`${n}`, {}]))
+  }),
+  /** A small game as it was really divided: 20 classes, with 12 ways through it and three more windows. */
+  small = () => {
+    const pieces = [piece('common', 197, []), piece('quest', 179, ['common']), piece('home', 177, ['common'])],
+      needs = pieces.map(one => one.id),
+      ways = Array.from({ length: 12 }, (_, n) => walk(n, needs)),
+      all = ways.flatMap(one => one.steps);
+    return runOf([...pieces, ...ways, ...['long', 'phone', 'last'].map(id => walk(id, needs, { steps: all }))]);
+  },
+  minutes = (run, workers = 2) => timeToGo(run, workers) / MINUTE;
+
+test('a small game is said to take about as long as one really took', () => {
+  // It was 59 minutes with Codex, and two agents at a time.
+  assert.ok(minutes(small()) > 45 && minutes(small()) < 75, `${minutes(small())}`);
+  const over = small();
+  for (const job of over.jobs) job.status = 'done';
+  assert.equal(minutes(over), 0);
+  over.jobs.at(-1).status = 'aside';
+  assert.equal(minutes(over), 0, 'nobody works on what was set aside');
+});
+
+test('more agents help as far as pieces do not wait for each other, and the browser has one comparison at a time', () => {
+  const chain = runOf([piece('a', 200, []), piece('b', 200, ['a']), piece('c', 200, ['b'])]);
+  assert.equal(minutes(chain, 1), minutes(chain, 4));
+  const wide = runOf([piece('a', 200, []), ...['b', 'c', 'd', 'e'].map(id => piece(id, 200, ['a']))]);
+  assert.ok(minutes(wide, 4) < 0.6 * minutes(wide, 1));
+  // Ways of some minutes each, as through the fights of a large game.
+  const played = {
+    ...runOf(
+      Array.from({ length: 40 }, (_, n) => walk(n, [])),
+      1
+    ),
+    study: { frames: 60_000 }
+  };
+  assert.ok(minutes(played, 8) > 0.6 * minutes(played, 2), 'the games are drawn one after another');
+});
+
+test('it goes by the agents of this migration as soon as they have done something', () => {
+  const run = small(),
+    [common] = run.jobs,
+    before = usually(run, common, 'writing');
+  assert.equal(before / MINUTE, 8 + (0.66 * 197) / 60);
+  // Twice as fast as others, more than once.
+  for (let n = 0; n < 3; n++) remember(run, common, 'turns', before / 2);
+  const after = usually(run, common, 'writing') / before;
+  assert.ok(after > 0.5 && after < 0.7, `${after}`);
+  assert.ok(minutes(run) < minutes(small()));
+  assert.ok(
+    usually(run, { ...common, turns: 1 }, 'writing') < 0.5 * usually(run, common, 'writing'),
+    'to mend is less'
+  );
+  assert.equal(usually(run, common, 'joining'), 20_000);
+  for (let n = 0; n < 30; n++) remember(run, common, 'looks', 1000);
+  assert.equal(run.took.looks.length, 20);
+});
+
+test('what takes longer than usual is not said to be over at once', () => {
+  const run = small();
+  Object.assign(run.jobs[0], { status: 'writing', since: Date.now() - 3 * 3600_000, expect: 10 * MINUTE });
+  assert.ok(minutes(run) > 20, `${minutes(run)}`);
+  const last = runOf([walk(1, [], { status: 'mending', since: Date.now() - 3600_000, expect: 4 * MINUTE })]);
+  assert.ok(minutes(last) > 0.5);
+});
+
+test('the clock runs down, and says something else only when that is far from right', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const run = small(),
+    clock = createClock(run, 2),
+    first = clock();
+  assert.ok(Math.abs(first / 60 - minutes(run)) < 0.1);
+  // Nothing has begun, so all of it is still ahead. A few minutes make no other clock of it.
+  t.mock.timers.tick(5 * MINUTE);
+  assert.equal(clock(), first - 300);
+  t.mock.timers.tick(40 * MINUTE);
+  assert.ok(Math.abs(clock() / 60 - minutes(run)) < 0.1);
+  for (const job of run.jobs) if (job.kind !== 'walk') job.status = 'done';
+  assert.ok(clock() < first / 2);
+});
+
+test('how long it takes is said as people say it', () => {
+  const spoken = [
+    [20, '一两分钟', 'a minute or two'],
+    [250, '4 分钟', '4 minutes'],
+    [23 * 60, '25 分钟', '25 minutes'],
+    [57 * 60, '一个小时', 'an hour'],
+    [77 * 60, '一个半小时', 'an hour and a half'],
+    [137 * 60, '两个半小时', '2 and a half hours'],
+    [4 * 3600, '四个小时', '4 hours'],
+    [9.6 * 3600, '10 个小时', '10 hours']
+  ];
+  for (const [seconds, zh, en] of spoken) assert.deepEqual([roughly(seconds, true), roughly(seconds, false)], [zh, en]);
+  assert.deepEqual(
+    [toGo(20, true), toGo(250, true), toGo(4800, true)],
+    ['还要一两分钟', '大约还要 4 分钟', '大约还要一个半小时']
+  );
+  assert.deepEqual([toGo(20, false), toGo(4800, false)], ['a minute or two to go', 'about an hour and a half to go']);
+});

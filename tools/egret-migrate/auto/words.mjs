@@ -8,10 +8,56 @@ const many = (count, one, more = `${one}s`) => `${count} ${count === 1 ? one : m
 export const STAGE_WORDS = {
   tools: ['Tools', '准备工具'],
   study: ['Study the original', '研究原作'],
-  scout: ['Look for the rest', '补探没走到的'],
+  scout: ['Look for the rest', '找漏掉的地方'],
   rewrite: ['Begin the project', '建立新工程'],
   write: ['Write and compare', '重写与对照'],
   'hand-over': ['Hand over', '交付']
+};
+
+/** What each stage does and how long it lasts, for somebody who sees all of this for the first time. */
+export const STAGE_PLANS = {
+  tools: {
+    does: ['Fetches the tools, about 300 MB. Only the first time.', '下载要用的工具，约 300 MB。只有第一次要下。'],
+    takes: ['some minutes', '几分钟']
+  },
+  study: {
+    does: [
+      'Opens the old game by itself, presses whatever can be pressed and keeps every screen that it sees.',
+      '自己打开原来的游戏，把能按的都按一遍，记下看到的每一幅画面。'
+    ],
+    takes: ['5 to 20 minutes', '5 到 20 分钟']
+  },
+  scout: {
+    does: [
+      'An AI reads the code for what was not reached, and finds a way there.',
+      '让 AI 对着代码看还有哪里没走到，再想办法走过去。'
+    ],
+    takes: ['skipped when little is missing', '漏得少就跳过']
+  },
+  rewrite: {
+    does: [
+      'Begins a project of Egret 7 with the pictures, sounds, texts and interfaces of the old one.',
+      '建一个白鹭 7 的新工程，把图片、声音、文字和界面搬过去。'
+    ],
+    takes: ['a minute or two', '一两分钟']
+  },
+  write: {
+    does: [
+      'The AI writes the game anew, piece by piece. Then both games are played with the same steps, and what differs is mended.',
+      'AI 一块一块地重写，再让新旧两个游戏照同样的步骤玩，哪里不一样就改到一样。'
+    ],
+    takes: [
+      'the longest: an hour for a small game, many hours for a large one',
+      '最久：小游戏约一小时，大游戏要好多个小时'
+    ]
+  },
+  'hand-over': {
+    does: [
+      'Writes down how to go on with the game. You can play it at once, and ask for changes.',
+      '写好说明。这时就能当场试玩，还想改什么也可以接着提。'
+    ],
+    takes: ['a minute', '一分钟']
+  }
 };
 
 export const STATUS_WORDS = {
@@ -35,6 +81,75 @@ export const RUN_WORDS = {
   finished: ['Finished', '完成'],
   'needs you': ['Needs you', '需要你看一下']
 };
+
+/** What a second look at a piece brought. It begins with what the first one had found. */
+const lookedAgain = (findings, still) => {
+  const fresh = findings - still;
+  return [
+    `Compared once more: ${still ? `${many(still, 'thing')} found before ${still === 1 ? 'is' : 'are'} still so` : 'all that was found before is mended'}${fresh ? `, and ${many(fresh, 'more', 'more')} came up` : ''}${findings ? '. It goes on mending, and you need not do anything' : ''}`,
+    `又核对了一遍：${still ? `上次挑出的还有 ${still} 处没改好` : '上次挑出的都改好了'}${fresh ? `，另外找到 ${fresh} 处` : ''}${findings ? '。这就去改，你不用管' : ''}`
+  ];
+};
+
+/** Whether a job writes a part of the game. The others play both games on a way through them. */
+export const isPiece = job => job.kind !== 'walk';
+
+/** What people call a way through the game: what its author says of it, what is pressed on it, or its number. */
+export function nameOfWay({ name = '', about, taps }, chinese, most = 4) {
+  if (about) return about;
+  if (taps?.length) return `${taps.slice(0, most).join(' → ')}${taps.length > most ? ' …' : ''}`;
+  const number = Number(/^(\d+)-/.exec(name)?.[1]);
+  return number ? (chinese ? `第 ${number} 条走法` : `Way ${number}`) : name;
+}
+
+/** What people call a job: the files that are written, what a way is about, or the window of a comparison. */
+export function nameOfJob(job, chinese, most = 4) {
+  const say = (en, zh) => (chinese ? zh : en);
+  if (job.asked) return job.asked;
+  if (isPiece(job)) {
+    const some = job.names.slice(0, most).join(say(', ', '、')),
+      all = job.names.length,
+      names = all > most ? say(`${some} and ${all - most} more`, `${some} 等 ${all} 个`) : some;
+    return job.kind === 'common' ? say(`What all screens share (${names})`, `各处都要用的部分（${names}）`) : names;
+  }
+  if (job.view) return say(`The window ${job.view.replace('x', '×')}`, `${job.view.replace('x', '×')} 的窗口`);
+  if (job.whole) return say('All ways once more', '全部走法再走一遍');
+  return nameOfWay({ ...job, name: job.names[0] }, chinese, most);
+}
+
+/** How long something takes, as people say it: nobody needs the minute of what takes hours. */
+export function roughly(seconds, chinese) {
+  const say = (en, zh) => (chinese ? zh : en),
+    minutes = seconds / 60;
+  if (minutes < 2) return say('a minute or two', '一两分钟');
+  if (minutes < 10) return say(`${Math.round(minutes)} minutes`, `${Math.round(minutes)} 分钟`);
+  if (minutes < 53) return say(`${Math.round(minutes / 5) * 5} minutes`, `${Math.round(minutes / 5) * 5} 分钟`);
+  if (minutes >= 300) return say(`${Math.round(minutes / 60)} hours`, `${Math.round(minutes / 60)} 个小时`);
+  const halves = Math.max(2, Math.round(minutes / 30)),
+    hours = Math.floor(halves / 2),
+    count = ['', '一', '两', '三', '四', '五'][hours];
+  return halves % 2
+    ? say(hours === 1 ? 'an hour and a half' : `${hours} and a half hours`, `${count}个半小时`)
+    : say(hours === 1 ? 'an hour' : `${hours} hours`, `${count}个小时`);
+}
+/** How long it takes yet. */
+export const toGo = (seconds, chinese) =>
+  chinese
+    ? `${seconds < 120 ? '还要' : '大约还要'}${joined(roughly(seconds, true))}`
+    : `${seconds < 120 ? '' : 'about '}${roughly(seconds, false)} to go`;
+/** Digits have room before them. */
+const joined = words => (/^\d/.test(words) ? ` ${words}` : words);
+
+/** How much is written and compared so far, as in “3 of 22 pieces”. Nothing before the work is divided. */
+export function tally(jobs, chinese) {
+  const count = list => [list.filter(one => one.status === 'done').length, list.length],
+    [written, pieces] = count(jobs.filter(isPiece)),
+    [compared, walks] = count(jobs.filter(one => !isPiece(one)));
+  if (!pieces) return '';
+  return chinese
+    ? `写好 ${written} / ${pieces} 块，对照好 ${compared} / ${walks} 组`
+    : `${written} of ${pieces} pieces written, ${compared} of ${walks} comparisons done`;
+}
 
 const CAUSES = {
   quota: ['has used up its allowance', '的额度用完了'],
@@ -60,13 +175,33 @@ const hindrance = ({ agent, cause, why }, n) => {
   return `${agent} ${causeWords(cause, n)}${said}`;
 };
 
+/** Why npm brought nothing, in both languages, and what somebody can do about it. */
+export function installTrouble({ trouble, what, folder }) {
+  const TROUBLES = {
+    missing: [
+      `npm cannot fetch ${what ?? 'one of the tools'} at the moment. A version that came out just now takes some minutes, and the registry of a company may be behind.`,
+      `npm 上暂时下载不到 ${what ?? '其中一个工具'}。刚发布的版本要过几分钟才能下载，公司自己的 npm 源也可能还没更新。`
+    ],
+    network: [
+      'npm cannot be reached. Look at the network and the proxy.',
+      '连不上 npm。请看看网络通不通，代理开着的话设置对不对。'
+    ],
+    full: [
+      `The disk is full. The tools need about 1 GB in ${folder}.`,
+      `磁盘满了。这些工具要装在 ${folder}，请先腾出大约 1 GB。`
+    ],
+    denied: [`Nothing may be written to ${folder}.`, `没有权限往 ${folder} 里写东西。`]
+  };
+  return TROUBLES[trouble] ?? ['npm could not install the tools.', 'npm 没能装好要用的工具。'];
+}
+
 const left = event =>
   [
     ['marks', 'place that two versions changed', 'places that two versions changed', '处两边都改过'],
-    ['types', 'type error', 'type errors', '个类型错误'],
+    ['types', 'mistake in the code', 'mistakes in the code', '处代码写错'],
     ['tests', 'failing test', 'failing tests', '个测试没过'],
-    ['habits', 'line against the rules', 'lines against the rules', '处不合规矩'],
-    ['ledger', 'open entry', 'open entries', '件事没有着落']
+    ['habits', 'line against the rules', 'lines against the rules', '处写法不合规范'],
+    ['ledger', 'thing of the original not done yet', 'things of the original not done yet', '个原作的功能点还没做']
   ].filter(([name]) => event[name] > 0);
 
 /** The screens that do not simply agree with the original, in both languages. */
@@ -117,10 +252,14 @@ const EVENTS = {
   installing: ({ what, size }) =>
     size
       ? [
-          `Only this first time, tools are fetched. They take about ${size} MB, and some minutes: ${what}`,
-          `第一次用，先下载要用的工具，约 ${size} MB，要几分钟，以后不用再下：${what}`
+          `Only this first time, tools are fetched: about ${size} MB. That takes some minutes, or longer on a slow line. When the line breaks, it goes on by itself.`,
+          `第一次用，先下载要用的工具，约 ${size} MB。网络好的话要几分钟，慢的话会久一些；中途断了会自己接着下。以后不用再下。`
         ]
       : [`Installing ${what}`, `正在安装 ${what}`],
+  'install-again': event => [
+    `${installTrouble(event)[0]} It tries again by itself in ${minuteWords(event.minutes, 0)}. Nothing is fetched twice.`,
+    `${installTrouble(event)[1]}${minuteWords(event.minutes, 1)}后自动再试，已经下好的不用重下。`
+  ],
   'no-agent': ({ name, why, version }) =>
     why === 'old'
       ? [
@@ -128,9 +267,9 @@ const EVENTS = {
           `${name} ${version} 太旧，不能把它限制在文件夹里工作，请更新。`
         ]
       : [`${name} is not on this computer.`, `这台电脑上没有 ${name}。`],
-  writers: ({ agents, own }) => [
-    `${agents.join(' and ')} ${agents.length === 1 ? 'writes' : 'write'} the game${own ? ', on your own account' : ''}.`,
-    `由 ${agents.join(' 和 ')} 来写${own ? '，用你自己的额度' : ''}。`
+  writers: ({ agents, own, kinds = [] }) => [
+    `${agents.join(' and ')} ${agents.length === 1 ? 'writes' : 'write'} the game${own ? ', on your own account' : ''}.${kinds.length ? ` To have only one of them, stop with Ctrl+C and add --agent ${kinds.join(' or --agent ')} to the command.` : ''}`,
+    `由 ${agents.join(' 和 ')} 来写${own ? '，用你自己的额度' : ''}。${kinds.length ? `只想用其中一个，就按 Ctrl+C 停下，在命令后面加上 --agent ${kinds.join(' 或 --agent ')} 再运行。` : ''}`
   ],
   'signed-out': ({ agent, remedy, others = [] }) =>
     others.length
@@ -143,36 +282,38 @@ const EVENTS = {
           `${agent} 还不能开始。另开一个终端，运行一次下面的命令，照它说的做完，这里会自动接着做：${remedy}`
         ],
   studied: ({ does, ran, skins, skinsSeen }) => [
-    `The original does ${does} things. ${ran} of them ran while it was played, and ${skinsSeen} of ${skins} interfaces were seen.`,
-    `原作一共做 ${does} 件事，自动游玩时走到了 ${ran} 件，${skins} 份界面里看到了 ${skinsSeen} 份。`
+    `The code of the original holds ${does} things that it does. ${ran} of them ran while it was played, and ${skinsSeen} of ${skins} interfaces were seen.`,
+    `原作的代码里数出 ${does} 个功能点，玩的时候碰到了 ${ran} 个；${skins} 份界面看到了 ${skinsSeen} 份。`
   ],
   scouted: ({ gained, failures }) => [
-    `New steps reached ${many(Math.max(gained, 0), 'more thing')}${failures ? `, and ${many(failures, 'of them stopped', 'of them stopped')}` : ''}.`,
-    `新的步骤脚本又走到了 ${Math.max(gained, 0)} 件事${failures ? `，其中 ${failures} 处中途停下` : ''}。`
+    `${gained > 0 ? `New ways reached ${many(gained, 'more thing')}` : 'New ways reached nothing more'}${failures ? `, and ${failures} of them stopped halfway` : ''}.`,
+    `${gained > 0 ? `AI 想出的新走法又碰到了 ${gained} 个功能点` : 'AI 又找了一遍，没有碰到新的功能点'}${failures ? `，有 ${failures} 条没走通` : ''}。`
   ],
-  planned: ({ pieces, walks }) => [
-    `The work is in ${many(pieces, 'piece')}, and ${many(walks, 'comparison')} will follow.`,
-    `要写的分成 ${pieces} 块，之后要做 ${walks} 组对照。`
+  planned: ({ pieces, walks, seconds }) => [
+    `The work is in ${many(pieces, 'piece')}, and ${many(walks, 'comparison')} will follow.${seconds ? ` That takes about ${roughly(seconds, false)} in all.` : ''}`,
+    `要写的分成 ${pieces} 块，之后要做 ${walks} 组对照${seconds ? `，一共大约要${joined(roughly(seconds, true))}` : ''}。`
   ],
   begins: () => ['begins', '开始'],
   checked: event =>
     event.open
       ? [
-          `turn ${event.turn}: ${left(event)
+          `turn ${event.turn}: the checks found ${left(event)
             .map(([name, one, more]) => many(event[name], one, more))
-            .join(', ')} left`,
-          `第 ${event.turn} 轮：还有 ${left(event)
+            .join(', ')}. It goes on mending`,
+          `第 ${event.turn} 轮：检查出 ${left(event)
             .map(([name, , , zh]) => `${event[name]} ${zh}`)
-            .join('，')}`
+            .join('，')}，接着改`
         ]
       : [`turn ${event.turn}: every check passed`, `第 ${event.turn} 轮：各项检查都通过了`],
-  judged: ({ grave, findings }) =>
-    findings
-      ? [
-          `Another agent compared it with the original: ${many(findings, 'finding')}, ${grave} of them grave`,
-          `另一个 Agent 对照原代码，提出 ${findings} 处，其中 ${grave} 处要紧`
-        ]
-      : ['Another agent compared it with the original and found nothing', '另一个 Agent 对照了原代码，没有发现问题'],
+  judged: ({ grave, findings, still }) =>
+    still !== undefined
+      ? lookedAgain(findings, still)
+      : findings
+        ? [
+            `Another agent compared it with the original and found ${many(findings, 'difference')}${grave ? ', which are mended now. You need not do anything' : ' that nobody would notice'}`,
+            `另一个 Agent 拿原代码核对，挑出 ${findings} 处不一样${grave ? '，这就改好，你不用管' : '，玩家都看不出来'}`
+          ]
+        : ['Another agent compared it with the original and found nothing', '另一个 Agent 拿原代码核对，没有挑出问题'],
   'steps-added': ({ names }) => [
     `New ways through the game, to be compared too: ${names.join(', ')}`,
     `新加的走法，也会参加对照：${names.join('、')}`
@@ -195,9 +336,9 @@ const EVENTS = {
     `It found more ways than can be compared, and left out the ${count === 1 ? 'one' : count} that showed the least.`,
     `找到的走法太多，去掉了内容最少的 ${count} 条。`
   ],
-  'stops-early': ({ names }) => [
-    `These ways stop in the original itself, and are left out: ${names.join(', ')}`,
-    `这些走法在原作里自己就走不完，已经去掉：${names.join('、')}`
+  'stops-early': ({ names, given = [] }) => [
+    `${many(names.length, 'way')} ${names.length === 1 ? 'stops' : 'stop'} halfway in the original itself, and ${names.length === 1 ? 'is' : 'are'} left out${given.length ? `. You gave ${given.join(', ')}` : ''}.`,
+    `有 ${names.length} 条走法在原作里自己就走不完，已经去掉${given.length ? `，其中有你给的 ${given.join('、')}` : ''}。`
   ],
   collides: () => ['collides with what others wrote, and is settled now', '和别处的改动撞上了，正在理顺'],
   written: ({ turns }) => [`is part of the game after ${many(turns, 'turn')}`, `用了 ${turns} 轮，已经并入游戏`],

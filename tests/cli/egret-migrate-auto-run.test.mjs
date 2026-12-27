@@ -195,6 +195,45 @@ test('a command that stops says why and what to do, and the same command goes on
   assert.equal((await run({ until: 'plan' })).status, 'planned');
 });
 
+test('what stopped a migration is settled while its page stays, and the next run has the same address', async t => {
+  const { at, put, options } = await begin(t),
+    known = name => JSON.parse(fs.readFileSync(at('game-migration', name), 'utf8')),
+    given = { ...options, out: at('game'), 'no-scout': true, until: 'plan', 'no-open': true };
+  put({ 'world.json': { ...WORLD, refuses: { study: ['src/A.ts needs egret.js.', 'PORT_MODULES_MISSING'] } } });
+  const ended = runAuto({ ...given, stay: true }, { command: at('command.mjs') }),
+    hasFailed = () => fs.existsSync(at('game-migration/run.json')) && known('run.json').status === 'failed';
+  while (!hasFailed()) await pause(20);
+  assert.equal(known('run.json').title, 'old', 'it has its name before anything is known of it');
+  const { url } = known('page.json'),
+    { origin } = new URL(url),
+    headers = { cookie: (await fetch(url)).headers.get('set-cookie').split(';')[0] },
+    act = what => fetch(`${origin}/do`, { method: 'POST', headers, body: JSON.stringify({ act: what }) });
+  assert.equal((await act('pause')).status, 400, 'nobody works on it');
+  put({ 'world.json': WORLD });
+  assert.equal((await act('retry')).status, 200);
+  assert.equal((await ended).status, 'planned');
+  // Nobody answers there any more. The next run does, for a page that is still open.
+  const { port, key, ...rest } = known('page.json');
+  assert.deepEqual([rest, `${origin}/?key=${key}`, Number(new URL(url).port)], [{}, url, port]);
+  const shown = runAuto({ show: true, run: at('game-migration'), 'no-open': true });
+  for (let turn = 0; turn < 100 && !(await fetch(url).catch(() => {}))?.ok; turn++) await pause(20);
+  assert.equal((await act('leave')).status, 200);
+  assert.equal((await shown).status, 'planned');
+  // Whoever ends it instead hears once more what stopped it.
+  put({ 'world.json': { ...WORLD, refuses: { study: ['It is full.', 'STUDY_OUTPUT'] } } });
+  const other = runAuto({ ...given, out: at('other'), stay: true }, { command: at('command.mjs') }),
+    end = assert.rejects(other, { code: 'AUTO_STEP', message: /^study: It is full\./ });
+  while (!fs.existsSync(at('other-migration/page.json'))) await pause(20);
+  const place = JSON.parse(fs.readFileSync(at('other-migration/page.json'), 'utf8')).url,
+    cookie = (await fetch(place)).headers.get('set-cookie').split(';')[0],
+    leave = () =>
+      fetch(new URL('/do', place), { method: 'POST', headers: { cookie }, body: JSON.stringify({ act: 'leave' }) });
+  // It hears that only once it has stopped.
+  while (JSON.parse(fs.readFileSync(at('other-migration/run.json'), 'utf8')).status !== 'failed') await pause(20);
+  assert.equal((await leave()).status, 200);
+  await end;
+});
+
 test('steps that an agent wrote badly are told to it, and end nothing', async t => {
   const { run, held, agent } = await begin(t),
     work = agent.run;

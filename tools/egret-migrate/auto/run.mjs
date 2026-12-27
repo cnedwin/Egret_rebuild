@@ -8,7 +8,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { isFile, isFolder } from '../classic-project.mjs';
+import { isFile, isFolder, titleIn } from '../classic-project.mjs';
 import { MIGRATE_VERSION, TARGET_ENGINE_VERSION } from '../compat/versions.mjs';
 import { rm } from '../files.mjs';
 import { framesIn } from '../rewrite/live.mjs';
@@ -17,12 +17,13 @@ import { readJson, textIn } from './gates.mjs';
 import { beginVersions, closeFolder, keep, standStill } from './git.mjs';
 import { handOver } from './handover.mjs';
 import { afresh, isHiccup, isLate, isPiece, takeUp, waysTold, workThrough, writeParts } from './jobs.mjs';
+import { createClock, timeToGo } from './pace.mjs';
 import { planWork } from './plan.mjs';
 import { linesOf, scoutText } from './prompts.mjs';
 import { openState } from './state.mjs';
 import { COMMAND, gatherTools } from './tools.mjs';
 import { createTurns } from './turns.mjs';
-import { copyWays, plainName, waysIn } from './ways.mjs';
+import { copyWays, plainName, pressedIn, wayIn, waysIn } from './ways.mjs';
 import { startWing } from './wing.mjs';
 import { refuseIn, withHelp } from './say.mjs';
 
@@ -235,6 +236,8 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
   Object.assign(run, { ...{ tool: MIGRATE_VERSION, status: 'running', paused: false, leaving: false } });
   Object.assign(run, { failure: undefined, ended: undefined });
   delete run.waiting;
+  // Whoever looks sees from the first moment on which game it is.
+  run.title ??= run.options.title ?? nameOfGame(run.options.source);
   for (const job of run.jobs) Object.assign(job, takeUp(job));
 
   /** Whatever rests now, by what ends it. */
@@ -324,10 +327,12 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
       { page, play } = readJson(path.join(own(place), 'ledger.json')),
       seen = play?.scenes ?? [],
       view = windowOf(given, page),
-      ways = waysIn(own('steps')).map(nameOf),
+      texts = new Map(waysIn(own('steps')).map(file => [nameOf(file), fs.readFileSync(file, 'utf8')])),
+      ways = [...texts.keys()],
       ran = does - lostIn(place, ways).length;
     state.change(() => {
-      run.study = { place, units, does, ran, skins, skinsSeen, view };
+      run.study = { place, units, does, ran, skins, skinsSeen, view, frames: play?.frames ?? 0 };
+      run.ways = Object.fromEntries([...texts].map(([way, text]) => [way, wayIn(text)]));
       // The album: every screen that was seen of the original. What becomes of it is put beside it.
       run.screens = Object.fromEntries(
         seen
@@ -336,8 +341,9 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
             // A single way does not name itself. A way that was taken out is never compared, so nothing comes of it.
             const way = ways.find(one => name.startsWith(`${one}: `)) ?? (name.includes(': ') ? undefined : ways[0]);
             if (!way) return [];
-            const key = name.startsWith(`${way}: `) ? name : `${way}: ${name}`;
-            return [[key, { way, name: key, old: `${place}/${picture}`, status: 'old' }]];
+            const key = name.startsWith(`${way}: `) ? name : `${way}: ${name}`,
+              after = pressedIn(texts.get(way))[key.slice(way.length + 2)];
+            return [[key, { way, name: key, after, old: `${place}/${picture}`, status: 'old' }]];
           })
       );
     });
@@ -358,8 +364,10 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
     state.change(() => {
       for (const file of added) {
         const job = walkFor(file, pieces),
-          known = run.jobs.find(one => one.id === job.id);
-        if (known) Object.assign(known, afresh(known), { taps: job.taps });
+          known = run.jobs.find(one => one.id === job.id),
+          { about, taps } = job;
+        (run.ways ??= {})[nameOf(file)] = { about, taps };
+        if (known) Object.assign(known, afresh(known), { about, taps });
         else run.jobs.splice(last ? run.jobs.indexOf(last) : run.jobs.length, 0, job);
         if (!last) continue;
         last.all = [...new Set([...(last.all ?? last.steps), ...job.steps])];
@@ -402,7 +410,9 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
         if (ready.length)
           state.note('writers', {
             agents: ready.map(one => one.name),
-            own: ready.every(one => one.kind !== 'module')
+            own: ready.every(one => one.kind !== 'module'),
+            // Whoever wants only one of them hears how to say so.
+            ...(ready.length > 1 && !given.agent?.length && { kinds: ready.map(one => one.kind) })
           });
         for (const { name, remedies } of found.filter(one => one.signedOut))
           state.note('signed-out', { agent: name, remedy: remedies['signed-out'], others: ready.map(one => one.name) });
@@ -438,8 +448,13 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
           good = thatEnd(all, found.summary.failures),
           dropped = found.summary.explored?.dropped;
         if (dropped) state.note('ways-dropped', { count: dropped });
-        if (good.length < all.length)
-          state.note('stops-early', { names: all.filter(one => !good.includes(one)).map(nameOf) });
+        if (good.length < all.length) {
+          const bad = all.filter(one => !good.includes(one));
+          state.note('stops-early', {
+            names: bad.map(nameOf),
+            given: bad.filter(one => copies.includes(one)).map(nameOf)
+          });
+        }
         copyWays(good, own('steps'));
         takeStudy(found);
       },
@@ -552,7 +567,10 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
           ...walksFor(waysIn(own('steps')), pieces, view, ledger)
         ];
       });
-      state.note('planned', { pieces: pieces.length, walks: run.jobs.length - pieces.length });
+      state.note('planned', {
+        ...{ pieces: pieces.length, walks: run.jobs.length - pieces.length },
+        seconds: Math.round(timeToGo(run, given.workers ?? WORKERS) / 1000)
+      });
     });
     if (given.until === 'plan') {
       Object.assign(run, { status: 'planned' });
@@ -607,7 +625,15 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
         'write',
         async () => {
           await openWing();
-          await workThrough(state, kit);
+          const left = createClock(run, kit.workers),
+            tellLeft = () => run.paused || run.waiting || state.live({ stage: 'write', left: left() }),
+            clock = setInterval(tellLeft, 10_000);
+          tellLeft();
+          try {
+            await workThrough(state, kit);
+          } finally {
+            clearInterval(clock);
+          }
         },
         { always: run.jobs.some(one => one.status !== 'done') }
       );
@@ -646,7 +672,8 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
       return answerOf(state);
     }
     const { code, message, chinese } = error;
-    Object.assign(run, { status: 'failed', failure: { code, message, chinese } });
+    // Somebody who watches can have it try again on the page.
+    Object.assign(run, { status: 'failed', failure: { code, message, chinese, ...(stay && { stays: true }) } });
     state.note('failed', { message, chinese });
     // Whoever listened knows it by now.
     throw Object.assign(error, { told: true });
@@ -656,6 +683,11 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
   }
 }
 
+/** What the old project calls its game. */
+function nameOfGame(source) {
+  const page = ['index.html', 'template/web/index.html'].map(name => path.join(source, name)).find(isFile);
+  return titleIn(page ? fs.readFileSync(page, 'utf8') : '', source);
+}
 const languageOf = ({ language }) => (language && !/^zh/i.test(language) ? 'English' : 'Chinese');
 const readView = view =>
   /^(\d+)x(\d+)$/
@@ -672,14 +704,6 @@ function albumOf(piece, ledger, screens) {
   return Object.entries(screens ?? {})
     .filter(([, one]) => pictures.has(path.basename(one.old, '.png')))
     .map(([key]) => key);
-}
-
-/** What a player presses on a way, in the words of the game: they tell people what the way is about. */
-export function tapsIn(text) {
-  const taps = [...text.matchAll(/\.tapOn\(\s*(?:(['"`])(.*?)\1|\{\s*"?(?:text|has)"?:\s*(['"`])(.*?)\3)/g)].map(
-    ([, , words, , more]) => (words ?? more).trim()
-  );
-  return taps.filter((one, n) => one && one !== taps[n - 1]).slice(0, 12);
 }
 
 /**
@@ -707,7 +731,7 @@ function walkFor(file, pieces) {
     known = pieces.filter(one => one.steps.includes(name)),
     taking = known.length ? known : pieces;
   return {
-    ...{ id: `way-${name}`, kind: 'walk', names: [name], title: name, taps: tapsIn(fs.readFileSync(file, 'utf8')) },
+    ...{ id: `way-${name}`, kind: 'walk', names: [name], title: name, ...wayIn(fs.readFileSync(file, 'utf8')) },
     ...{ needs: taking.map(one => one.id), units: taking.flatMap(one => one.units), steps: [path.basename(file)] },
     ...{ places: [], skins: [], files: [], free: true, status: 'waiting', turns: 0 }
   };

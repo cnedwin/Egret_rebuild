@@ -287,6 +287,8 @@ function argumentsOf(agent, { session, readOnly, effort, answer }) {
     return [
       ...['-p', 'Your task is on the standard input. Read all of it, then do it in this folder.'],
       ...['--output-format', 'stream-json', '--verbose', '--permission-mode', mode, '--tools', tools.join(',')],
+      // A large file takes minutes to write, and nothing else is heard until it is there.
+      ...(isClaude ? ['--include-partial-messages'] : []),
       ...['--setting-sources', 'user', '--strict-mcp-config', '--settings', JSON.stringify(settings)],
       ...(session ? ['--resume', session] : []),
       ...(agent.model ? ['--model', agent.model] : []),
@@ -332,12 +334,69 @@ function typed(command) {
   return bare.replaceAll(`'\\''`, "'").replaceAll(`'"'"'`, "'");
 }
 
+const READS = /^(?:cat|sed|head|tail|nl|less|more|awk|type|get-content|gc)$/,
+  SEEKS = /^(?:rg|grep|find|fd|ls|dir|tree|select-string|get-childitem|gci)$/;
+/** What a command is about: with most of them Codex only reads files or looks for them. */
+function doingOf(command) {
+  const line = typed(command),
+    first = line.split(/&&|\|\||[;|\n]/).find(part => !/^\s*(?:(?:cd|pwd|export|set)\b|$)/.test(part)) ?? '',
+    [program = '', ...rest] = first.trim().split(/\s+/),
+    name = program
+      .split(/[\\/]/)
+      .at(-1)
+      .replace(/\.exe$/i, '')
+      .toLowerCase(),
+    file = rest.map(one => one.replace(/^["']|["']$/g, '')).findLast(one => /^[^-].*\.\w+$/.test(one));
+  if (READS.test(name) && file) return { act: 'reads', what: short(file) };
+  return SEEKS.test(name) ? { act: 'searches', what: '' } : { act: 'runs', what: short(line) };
+}
+/** What is looked for, where it is the name of a file. A pattern for a program tells people nothing. */
+function sought(pattern) {
+  const name =
+    String(pattern ?? '')
+      .split('/')
+      .at(-1) ?? '';
+  return /[*?[\](){}|\\^$+]/.test(name) ? '' : short(name);
+}
+
+/**
+ * Listens to Claude Code while it writes. Answers with what it does at this moment, whenever a file has grown by some
+ * lines or it begins to think.
+ */
+export function createFlow(folder = '') {
+  let tool,
+    text = '',
+    file,
+    lines = 0,
+    told = 0;
+  return ({ type, content_block: block, delta }) => {
+    if (type === 'content_block_start') {
+      tool = block?.type === 'tool_use' ? block.name : undefined;
+      text = '';
+      file = undefined;
+      lines = told = 0;
+      return block?.type === 'thinking' ? { act: 'thinks', what: '' } : undefined;
+    }
+    if (type !== 'content_block_delta' || delta?.type !== 'input_json_delta' || tool !== 'Write') return undefined;
+    lines += (delta.partial_json.match(/\\n/g) ?? []).length;
+    if (file === undefined) {
+      text += delta.partial_json;
+      const found = /"file_path"\s*:\s*("(?:[^"\\]|\\.)*")/.exec(text)?.[1];
+      if (!found) return undefined;
+      file = inside(folder, JSON.parse(found));
+    } else if (lines < told + 5) return undefined;
+    told = lines;
+    return { act: 'writes', what: short(file), lines };
+  };
+}
+const inside = (folder, file) => {
+  const one = String(file ?? '');
+  return one.startsWith(folder) ? one.slice(folder.length).replace(/^[\\/]+/, '') : one;
+};
+
 /** What one event of an agent says of its work: the session, what it does now, its answer, its cost, why it stopped. */
 export function readEvent(kind, event, folder = '') {
-  const inFolder = file => {
-    const one = String(file ?? '');
-    return one.startsWith(folder) ? one.slice(folder.length).replace(/^[\\/]+/, '') : one;
-  };
+  const inFolder = file => inside(folder, file);
   if (kind === 'codex') {
     const { item = {}, type } = event;
     if (type === 'thread.started') return { session: event.thread_id };
@@ -348,8 +407,7 @@ export function readEvent(kind, event, folder = '') {
       const { input_tokens: input = 0, cached_input_tokens: cached = 0, output_tokens: output = 0 } = event.usage ?? {};
       return { usage: { input: input - cached, cached, output }, done: true, over: true };
     }
-    if (type === 'item.started' && item.type === 'command_execution')
-      return { act: 'runs', what: short(typed(item.command)) };
+    if (type === 'item.started' && item.type === 'command_execution') return doingOf(item.command);
     if (type !== 'item.completed') return {};
     if (item.type === 'agent_message') return { act: 'says', what: short(item.text), answer: item.text };
     if (item.type === 'reasoning') return { act: 'thinks', what: short(item.text) };
@@ -366,7 +424,7 @@ export function readEvent(kind, event, folder = '') {
     if (tool) {
       const { file_path: file, path: place, pattern } = tool.input ?? {},
         act = { Read: 'reads', Edit: 'writes', Write: 'writes', Glob: 'searches', Grep: 'searches' }[tool.name];
-      if (act) return { ...session, act, what: short(act === 'searches' ? (pattern ?? place) : inFolder(file)) };
+      if (act) return { ...session, act, what: act === 'searches' ? sought(pattern ?? place) : short(inFolder(file)) };
     }
     return text ? { ...session, act: 'says', what: short(text.text) } : session;
   }
@@ -448,6 +506,7 @@ export async function takeTurn(agent, { folder, prompt, session, readOnly = fals
         longest = setTimeout(() => stop('late'), TURN_MS);
       let silence,
         rest = '';
+      const flow = createFlow(own);
       const hear = () => {
         clearTimeout(silence);
         silence = setTimeout(() => stop('silent'), SILENT_MS);
@@ -458,6 +517,10 @@ export async function takeTurn(agent, { folder, prompt, session, readOnly = fals
           event = JSON.parse(line);
         } catch {
           return void (errors = (errors + line + '\n').slice(-4000));
+        }
+        if (event.type === 'stream_event') {
+          const now = flow(event.event ?? {});
+          return void (now && tell(now));
         }
         const { act, what, answer: said, ...more } = readEvent(agent.kind, event, own);
         if (more.session) told.session = more.session;

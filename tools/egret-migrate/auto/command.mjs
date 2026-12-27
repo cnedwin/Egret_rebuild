@@ -12,7 +12,8 @@ import { autoMigrate } from './run.mjs';
 import { endOf, refuseIn, speaksChinese } from './say.mjs';
 import { serveRun, showPage } from './server.mjs';
 import { openState } from './state.mjs';
-import { wordsOf } from './words.mjs';
+import { createTerminal, nowWords } from './terminal.mjs';
+import { nameOfJob, wordsOf } from './words.mjs';
 
 const numberIn = (values, name, least, most, whole = false) => {
     if (values[name] === undefined) return undefined;
@@ -30,8 +31,10 @@ const numberIn = (values, name, least, most, whole = false) => {
 /** What ends a migration in good order. The last one comes when somebody closes the window of the terminal. */
 const ENDS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 
-/** How often the time that the work took so far is written down. */
-const CLOCK_MS = 20_000;
+/** How often the terminal says how far it is. */
+const TICK_MS = 1000,
+  /** So long an open page may take to notice that its migration goes on. */
+  BACK_MS = 5000;
 
 /** Options that name a file or a folder, as seen from where the command runs. */
 const PLACES = ['source', 'out', 'run', 'steps', 'storage', 'old', 'open-data-context', 'classic-modules'].concat([
@@ -90,8 +93,17 @@ const STAYS = [
   '这次运行结束了，网页还开着。按 Ctrl+C，或在网页上点“收工”，就退出。'
 ];
 
-/** One event as the terminal tells it. */
-const lineOf = (event, chinese) => `${event.job ? `${event.job}: ` : ''}${wordsOf(event, chinese)}`;
+/** What the terminal says when something is in the way that somebody can settle. */
+const SETTLE = [
+  'Once that is settled, press Enter here or “Try again” on the page, and it goes on from where it stopped. Ctrl+C ends it.',
+  '解决以后，在这里按回车，或者在网页上点“再试一次”，就从停下的地方接着做。不做了就按 Ctrl+C。'
+];
+
+/** One event as the terminal tells it, with the name that people have for the job that it is about. */
+function lineOf(event, jobs, chinese) {
+  const job = jobs.find(one => one.id === event.job);
+  return `${job ? `${nameOfJob(job, chinese, 2)}${chinese ? '：' : ': '}` : ''}${wordsOf(event, chinese)}`;
+}
 
 /**
  * The last words of a command: for somebody at the terminal where everything is, and with `stay` that the page is open
@@ -103,7 +115,8 @@ export function lastLines(command, report, { chinese, stay, isPerson = process.s
   return [...(more ? [more] : []), ...(stay && isOver ? [STAYS[chinese ? 1 : 0]] : [])];
 }
 
-const tell = line => process.stderr.write(`${line}\n`);
+const terminal = createTerminal(process.stderr),
+  tell = line => terminal.line(line);
 
 /** Has `end` called for each signal that ends a command, until the function that this gives back is called. */
 export function onEnds(end) {
@@ -170,37 +183,18 @@ export function placeOf({ source, out, run, show }, here = process.cwd()) {
   );
 }
 
-/**
- * Adds up in `run.worked` how long pieces were really worked on, so that the page can tell how much longer it takes. A
- * night in which the migration was stopped, or the computer asleep, is no part of it.
- */
-export function keepClock({ run, change }, every = CLOCK_MS) {
-  let last = Date.now();
-  const clock = setInterval(() => {
-    const spent = Math.min(Date.now() - last, 2 * every),
-      isWriting = run.stages.some(one => one.id === 'write' && one.status === 'running'),
-      isAtWork = run.jobs.some(one => !['waiting', 'done', 'aside'].includes(one.status));
-    last = Date.now();
-    if (run.status !== 'running' || run.waiting || !isWriting || !isAtWork) return;
-    // Nobody counted for a migration that an earlier version began.
-    if (run.worked === undefined && run.jobs.some(one => one.ended)) return;
-    change(() => (run.worked = (run.worked ?? 0) + spent));
-  }, every);
-  clock.unref();
-  return () => clearInterval(clock);
-}
-
 /** Where the address of the page stands while a migration runs. It holds the key, so nobody else may read it. */
 const placeOfPage = folder => path.join(folder, 'page.json');
-function keepAddress(folder, url) {
+function keepAddress(folder, address) {
   rm(placeOfPage(folder));
-  fs.writeFileSync(placeOfPage(folder), JSON.stringify({ url }), { mode: 0o600 });
+  fs.writeFileSync(placeOfPage(folder), JSON.stringify(address), { mode: 0o600 });
 }
+/** `url` is there as long as the page answers. `port` and `key` are those of the last time. */
 function addressOf(folder) {
   try {
-    return readJson(placeOfPage(folder)).url;
+    return readJson(placeOfPage(folder));
   } catch {
-    return undefined;
+    return {};
   }
 }
 
@@ -210,7 +204,7 @@ async function showOnly(folder, { serve, open, stop, stopping }) {
   try {
     state = openState(folder);
   } catch (error) {
-    const url = error.code === 'AUTO_RUNNING' && addressOf(folder);
+    const url = error.code === 'AUTO_RUNNING' && addressOf(folder).url;
     if (!url) throw error;
     const run = readJson(path.join(folder, 'run.json'));
     tell(inChinese(run) ? `这次迁移正在进行，它的网页在：${url}` : `This migration is running. Its page is ${url}`);
@@ -259,7 +253,11 @@ export async function runAuto(given, { command } = {}) {
     // Somebody who watches may want to look through the finished game before the page goes.
     stay = values.stay === true || (process.stderr.isTTY === true && !values['no-open']);
   let server,
-    stopClock = () => {},
+    chinese,
+    /** Does what the page asks for. */
+    act,
+    hasBegun = false,
+    endClocks = () => {},
     wake = () => {};
   const stop = () => {
       if (stopping.signal.aborted) process.exit(130);
@@ -269,48 +267,96 @@ export async function runAuto(given, { command } = {}) {
     done = onEnds(stop),
     open = url => !values['no-open'] && process.stderr.isTTY && showPage(url),
     serve = async (state, more) => {
-      const one = await serveRun(state, { port, ...more });
-      if (one.moved)
+      const last = addressOf(state.folder),
+        one = await serveRun(state, { port: port ?? last.port, key: last.key, ...more });
+      if (one.moved && port)
         tell(
           inChinese(state.run)
             ? `端口 ${port} 被别的程序占用了，网页换到了另一个端口：`
             : `Another program has port ${port}, so the page is at another one:`
         );
       tell(`${inChinese(state.run) ? '工作台，在浏览器里看：' : 'The workbench, to watch in a browser: '}${one.url}`);
-      open(one.url);
+      // A page that is still open from the last time finds its way back within some seconds.
+      if (!last.key) open(one.url);
+      else setTimeout(() => one.isWatched() || open(one.url), BACK_MS).unref();
       return one;
     };
 
+  const notes = (values.note ?? []).filter(text => text.trim()),
+    attempt = () =>
+      autoMigrate(options, {
+        ...{ signal: stopping.signal, stay, command },
+        ended(report) {
+          lastLines('auto', report, { chinese, stay }).forEach(tell);
+          terminal.ring();
+        },
+        async begun(state, wakeUp) {
+          hasBegun = true;
+          wake = wakeUp;
+          chinese = inChinese(state.run);
+          act = (what, body) => doAct(state, what, body, { wake: () => wake(), stop });
+          state.listen(({ event }) => {
+            if (event) tell(lineOf(event, state.run.jobs, chinese));
+          });
+          // As if it were said on the page: once nobody works any more, it takes somebody to do it.
+          for (const text of notes.splice(0)) act('note', { text });
+          if (server) server.follow(state);
+          else {
+            server = await serve(state, { act: (what, body) => act(what, body) });
+            keepAddress(state.folder, { url: server.url, port: server.port, key: server.key });
+          }
+          const ticking = setInterval(
+            () => terminal.below(nowWords({ run: state.run, now: state.now() }, chinese)),
+            TICK_MS
+          );
+          ticking.unref();
+          endClocks = () => {
+            clearInterval(ticking);
+            terminal.below();
+          };
+        }
+      }),
+    /** Waits until somebody says that what was in the way is settled. `false` when they end it instead. */
+    isSettled = () =>
+      new Promise(resolve => {
+        const { stdin } = process,
+          isAsked = stdin.isTTY === true,
+          answer = isOver => {
+            if (isAsked) stdin.off('data', enter).pause();
+            resolve(!isOver);
+          },
+          enter = () => answer(false);
+        act = what => {
+          if (!['retry', 'leave', 'stop'].includes(what)) throw new Error('Nobody works on it at this moment.');
+          answer(what !== 'retry');
+        };
+        if (isAsked) stdin.on('data', enter).resume();
+        stopping.signal.addEventListener('abort', () => answer(true), { once: true });
+      });
+
   try {
     if (values.show) return await showOnly(folder, { serve, open, stop, stopping: stopping.signal });
-    let chinese;
-    return await autoMigrate(options, {
-      ...{ signal: stopping.signal, stay, command },
-      ended: report => lastLines('auto', report, { chinese, stay }).forEach(tell),
-      async begun(state, wakeUp) {
-        wake = wakeUp;
-        chinese = inChinese(state.run);
-        const act = (what, body) => doAct(state, what, body, { wake: () => wake(), stop });
-        state.listen(({ event }) => {
-          if (event) tell(lineOf(event, chinese));
-        });
-        // As if it were said on the page: once nobody works any more, it takes somebody to do it.
-        for (const text of values.note ?? []) if (text.trim()) act('note', { text });
-        server = await serve(state, { act });
-        keepAddress(state.folder, server.url);
-        stopClock = keepClock(state);
+    for (;;)
+      try {
+        hasBegun = false;
+        return await attempt();
+      } catch (error) {
+        endClocks();
+        if (!stay || !hasBegun || stopping.signal.aborted) throw error;
+        tell(SETTLE[chinese ? 1 : 0]);
+        terminal.ring();
+        if (!(await isSettled())) throw error;
       }
-    });
   } catch (error) {
-    const url = error.code === 'AUTO_RUNNING' && addressOf(folder);
+    const url = error.code === 'AUTO_RUNNING' && addressOf(folder).url;
     if (url) {
       error.message += ` Its page is ${url}`;
       error.chinese += `它的网页在 ${url}`;
     }
     throw error;
   } finally {
-    stopClock();
-    if (server) rm(placeOfPage(folder));
+    endClocks();
+    if (server) keepAddress(folder, { port: server.port, key: server.key });
     server?.close();
     done();
   }

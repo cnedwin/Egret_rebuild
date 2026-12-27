@@ -138,8 +138,9 @@ export function openState(folder, first) {
     },
     /** Tells what someone does at this moment. Only the last of each is known, and none of it is kept. */
     live(detail) {
-      now.set(detail.job ?? detail.stage, detail);
-      tell({ live: detail });
+      const live = { at: Date.now(), ...detail };
+      now.set(live.job ?? live.stage, live);
+      tell({ live });
     },
     now: () => [...now.values()],
     listen(listener) {

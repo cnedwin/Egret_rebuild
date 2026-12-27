@@ -93,7 +93,7 @@ const OPTIONS = {
       ['--model <agent=model>', 'the model of an agent', '某个 Agent 用的模型'],
       ['--effort <level>', 'how hard the agents think', 'Agent 的思考深度'],
       ['--no-judge, --judge', 'without or with a second agent that compares', '要不要第二个 Agent 核对'],
-      ['--no-scout, --scout', 'without or with an agent that looks for the rest', '要不要 Agent 补探没走到的'],
+      ['--no-scout, --scout', 'without or with an agent that looks for the rest', '要不要让 AI 去找漏掉的地方'],
       ['--turns <24>', 'the presses of the first way through the original', '第一条走法按多少下'],
       ['--view <720x1280>', 'the window', '窗口大小'],
       ['--density <1>', 'pixels of the screen for each one of the window', '屏幕的像素密度'],

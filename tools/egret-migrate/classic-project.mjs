@@ -205,6 +205,12 @@ const withoutMarkupComments = html =>
     part.startsWith('<!--') ? ' '.repeat(part.length) : part
   );
 
+/** What a game is called: as its page has it, unless that is what every new project begins with, or as its folder is named. */
+export function titleIn(html, owner) {
+  const title = /<title>\s*([^<]*?)\s*<\/title>/i.exec(html)?.[1];
+  return title && !/^egret$/i.test(title) ? title : path.basename(owner);
+}
+
 /** How the page starts the game: through manifest.json, or with script elements it lists itself. */
 export function readPage(html) {
   const markup = withoutMarkupComments(html);

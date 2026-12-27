@@ -12,8 +12,20 @@ import { json } from '../inspect.mjs';
 import { checkLedger } from '../rewrite/review.mjs';
 import { checkPiece, joinPart, LEDGER, lookAtPart, partPlace, readJson, textIn, writePart } from './gates.mjs';
 import { changedByHand, changedFiles, closeFolder, DESK, git, giveBack, keep, openFolder, takeOver } from './git.mjs';
-import { againText, findingsText, jsonIn, judgeText, linesOf, pieceText, secondText, walkText } from './prompts.mjs';
+import { remember, usually } from './pace.mjs';
+import {
+  againText,
+  findingsText,
+  jsonIn,
+  judgeText,
+  linesOf,
+  notesText,
+  pieceText,
+  secondText,
+  walkText
+} from './prompts.mjs';
 import { createTurns } from './turns.mjs';
+import { isPiece } from './words.mjs';
 
 /** So many turns without any progress: then the agent begins anew, another one tries, and the piece is set aside. */
 const FRESH = 2,
@@ -24,8 +36,14 @@ const FRESH = 2,
   STEP = 0.05,
   /** How often one may try to bring what it mended into the project. */
   MENDS = 5,
+  /** So much of an answer to what was found is told to whoever looks next, and so many findings to whoever watches. */
+  MOST_REPLY = 4000,
+  MOST_SEEN = 12,
   /** How often another agent looks at one piece. */
   LOOKS = 2,
+  /** What is left when only the owner has said something. */
+  ONLY_SAID =
+    'Nothing: every check passed. But the owner of the game said something meanwhile, which stands below. Do what it asks of your files. When it has nothing to do with them, change nothing.',
   /** What an agent is told and shown of a comparison. */
   MOST_WORDS = 12_000,
   MOST_PICTURES = 6,
@@ -47,7 +65,7 @@ function createLock() {
   };
 }
 
-export const isPiece = job => job.kind !== 'walk';
+export { isPiece };
 /** Whether a job plays the ways of others once more, in another window or last of all. */
 export const isWindow = job => Boolean(job.view || job.whole);
 export const isOver = job => job.status === 'done' || job.status === 'aside';
@@ -143,20 +161,6 @@ const agreedWith = (job, steps, but = []) => [
   ...new Set([...(job.agreed ?? []), ...steps.filter(one => !but.includes(one))])
 ];
 
-const median = list => list.toSorted((one, other) => one - other)[Math.floor(list.length / 2)];
-
-/** How many milliseconds something usually takes: by the times of this run, and by experience before there are any. */
-function usually({ took = {} }, job, status) {
-  const lines = Math.max(80, job.lines ?? 0),
-    of = (name, most) => (took[name]?.length ? median(took[name]) : most);
-  if (status === 'writing') return Math.round(of('line', 900) * lines + 60_000);
-  if (status === 'judged') return of('judged', 150_000);
-  if (status === 'mending') return of('mending', 240_000);
-  if (status === 'playing')
-    return Math.round((job.playTook ?? of('playing', 60_000)) * Math.max(1, (job.now ?? job.steps ?? []).length));
-  return 20_000;
-}
-
 /** The name of a screen in the album: the way on which it was seen, and what the steps call it. */
 export const screenKey = ({ name, steps }) => (!steps || name.startsWith(`${steps}: `) ? name : `${steps}: ${name}`);
 
@@ -181,7 +185,7 @@ export async function workThrough(state, kit) {
     notesFor = job => [
       ...run.notes.filter(one => !one.job || one.job === job.id).map(one => one.text),
       ...run.jobs
-        .filter(one => one.met && one.id !== job.id)
+        .filter(one => one.met && !one.back && one.id !== job.id)
         .map(one => `This was changed on my wish, and stays so although the original has it otherwise: ${one.asked}`),
       ...(run.byHand?.length
         ? [
@@ -192,25 +196,30 @@ export async function workThrough(state, kit) {
     folderOf = job => path.join(work, job.id),
     pieces = run.jobs.filter(isPiece);
 
-  /** Keeps how long something took, for the next of its kind. */
-  const took = (name, milliseconds) =>
-    state.change(() => {
-      const list = ((run.took ??= {})[name] ??= []);
-      list.push(Math.round(milliseconds));
-      if (list.length > 20) list.shift();
-    });
+  const took = (job, name, milliseconds) => state.change(() => remember(run, job, name, milliseconds));
+
+  /** What the owner said since whoever works on a job was told anything. */
+  const unheard = job =>
+    run.notes
+      .slice(job.told ?? 0)
+      .filter(one => !one.job || one.job === job.id)
+      .map(one => one.text);
 
   /** One turn on a job. Whoever takes it goes on with the job, unless it only looks. */
-  async function turn(job, prompt, { whole, readOnly = false, agent = job.agent } = {}) {
+  async function turn(job, text, { whole, readOnly = false, agent = job.agent } = {}) {
+    // The owner may have said something since these words were put together.
+    const late = readOnly ? [] : unheard(job).filter(one => !text.includes(one)),
+      prompt = late.length ? `${text}\n${notesText(late)}` : text;
+    if (!readOnly) set(job, { told: run.notes.length });
     const { spent, ...answer } = await turns.turn({
       ...{ job: job.id, folder: folderOf(job), agent, prompt, whole, readOnly },
       session: readOnly ? undefined : job.session,
-      tell: ({ act, what }) => state.live({ job: job.id, act, what })
+      tell: ({ act, what, lines }) => state.live({ job: job.id, act, what, lines })
     });
-    if (readOnly) took('judged', spent);
+    if (readOnly) took(job, 'looks', spent);
     else {
-      if (!isPiece(job)) took('mending', spent);
-      else if (!job.turns) took('line', Math.max(0, spent - 60_000) / Math.max(80, job.lines));
+      if (!isPiece(job)) took(job, 'mends', spent);
+      else if (!job.turns) took(job, 'turns', spent);
       set(job, { agent: answer.agent, session: answer.session });
     }
     return answer;
@@ -360,7 +369,9 @@ export async function workThrough(state, kit) {
         set(job, { status: 'writing' });
         answer = await turn(job, job.next, { whole: () => `${whole(true)}\n\n${job.next}` });
         hear(job, answer.text);
-        set(job, { turns: job.turns + 1, status: 'checking' });
+        // The next look hears what became of the last one.
+        const reply = job.found && `${job.reply ?? ''}\n${answer.text ?? ''}`.trim().slice(-MOST_REPLY);
+        set(job, { turns: job.turns + 1, status: 'checking', reply });
       }
       await keep(folder, `${job.names.slice(0, 4).join(', ')}: turn ${job.turns}`);
       const found = await check(job);
@@ -380,10 +391,17 @@ export async function workThrough(state, kit) {
       if (job.looks < LOOKS && kit.judge) {
         set(job, { status: 'judged' });
         const findings = await lookedAt(job),
-          grave = findings?.filter(one => one.grave !== false) ?? [];
+          grave = findings?.filter(one => one.grave !== false) ?? [],
+          before = job.found;
         set(job, { looks: job.looks + 1, unread: job.unread !== false && !findings });
-        if (findings) state.note('judged', { job: job.id, grave: grave.length, findings: findings.length });
-        else state.note('not-judged', { job: job.id });
+        if (findings) {
+          set(job, { found: findings.map(one => String(one.what)), reply: undefined });
+          state.note('judged', {
+            ...{ job: job.id, grave: grave.length, findings: findings.length },
+            ...(before?.length && { still: findings.filter(one => one.again === true).length }),
+            seen: findings.slice(0, MOST_SEEN).map(one => String(one.player || one.what).slice(0, 300))
+          });
+        } else state.note('not-judged', { job: job.id });
         if (grave.length) {
           const next = findingsText(findings, { notes: notesFor(job) });
           set(job, { best: undefined, idle: 0, next: job.session ? next : `${whole(true)}\n\n${next}` });
@@ -391,6 +409,10 @@ export async function workThrough(state, kit) {
         }
       }
 
+      if (unheard(job).length) {
+        set(job, { next: againText([ONLY_SAID], { notes: notesFor(job) }) });
+        continue;
+      }
       set(job, { status: 'joining' });
       if (job.id === pieces[0].id) dropGallery(folder);
       const kept = await join(job, `Write ${job.names.join(', ')} anew`);
@@ -399,7 +421,10 @@ export async function workThrough(state, kit) {
       if (!goOn(job, undefined, againText(kept.lines, { notes: notesFor(job) }), () => whole(true)))
         return setAside(job, kept.lines.slice(0, 12).join('\n'));
     }
-    set(job, { status: 'done', ended: Date.now(), next: undefined, best: undefined });
+    set(job, {
+      ...{ status: 'done', ended: Date.now(), next: undefined, best: undefined },
+      ...{ found: undefined, reply: undefined }
+    });
     state.note('written', { job: job.id, turns: job.turns });
     callBack(job.id);
     await inProject(() => closeFolder(project, folder));
@@ -583,8 +608,7 @@ export async function workThrough(state, kit) {
       const began = Date.now();
       try {
         const report = await kit.play(job, steps, inProject);
-        set(job, { playTook: Math.round((Date.now() - began) / steps.length) });
-        took('playing', job.playTook);
+        took({ ...job, now: steps }, 'plays', Date.now() - began);
         return report;
       } catch (error) {
         signal?.throwIfAborted();

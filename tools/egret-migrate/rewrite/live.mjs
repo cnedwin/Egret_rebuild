@@ -13,9 +13,9 @@ const EVERY = 600,
   /** So many frames one game may be ahead of the other. */
   AHEAD = 48;
 
-/** What a step names, as a person would say it. */
-const wordsOf = what =>
-  typeof what === 'string' ? what : String(what?.text ?? what?.has ?? what?.name ?? what?.picture ?? '').trim();
+/** What a step names, by the words that a player sees. The name of a picture or of a field says nothing to anybody. */
+export const wordsSeen = what =>
+  typeof what === 'string' ? what : String(what?.text ?? what?.has ?? what?.near ?? '').trim();
 
 /** So many frames a steps file takes, about: what it says that it steps, and some for each press and picture. */
 export function framesIn(text) {
@@ -78,10 +78,9 @@ export function createLive(folder) {
       const since = new Map();
       return {
         met: (name, at) => void since.set(name, { from: at, at: 0, times: (since.get(name)?.times ?? 0) + 1 }),
-        /** What was pressed, by the words that a player sees. The name of a picture says nothing to anybody. */
+        /** What was pressed. */
         did(name, what) {
-          const words = wordsOf(what);
-          if (name !== 'again' && shown === index) say({ did: /^\w+$/.test(words) && /_/.test(words) ? '' : words });
+          if (name !== 'again' && shown === index) say({ did: wordsSeen(what) });
         },
         /** Where a finger went down, as a share of the width and the height. */
         touched(name, at) {

@@ -133,8 +133,7 @@ const SITES = [
     'tools/egret-migrate/auto/command.mjs',
     'rm(placeOfPage(folder));',
     'temporary',
-    'the address of the page of this run, once the page is gone',
-    2
+    'the address of the page of this run, which is written anew at once'
   ],
   ['tools/egret-migrate/auto/guard.mjs', 'rm(work);', 'temporary', 'a mkdtemp folder'],
   [

@@ -10,7 +10,8 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { lastLines, placeOf } from '../../tools/egret-migrate/auto/command.mjs';
 import { helpOf, withHelp } from '../../tools/egret-migrate/auto/say.mjs';
-import { wordsOf } from '../../tools/egret-migrate/auto/words.mjs';
+import { createTerminal, cut, nowWords } from '../../tools/egret-migrate/auto/terminal.mjs';
+import { nameOfJob, wordsOf } from '../../tools/egret-migrate/auto/words.mjs';
 import { rm } from '../../tools/egret-migrate/files.mjs';
 
 const AUTO = new URL('../../tools/egret-migrate/auto/', import.meta.url),
@@ -181,6 +182,57 @@ test('every reason that ends a run is there in both languages', () => {
     }
   }
   assert.ok(count > 30, `${count}`);
+});
+
+test('the last line of a terminal is written anew in its place, and a program reads the others alone', () => {
+  const written = [],
+    stream = { isTTY: true, columns: 20, write: text => written.push(text) },
+    lines = to => {
+      const terminal = createTerminal(to);
+      terminal.line('one');
+      for (const words of ['准备工具 0:01 · 已下载 3 MB', '准备工具 0:01 · 已下载 3 MB']) terminal.below(words);
+      terminal.line('two');
+      terminal.below();
+      terminal.line('three');
+      return written.splice(0).join('');
+    },
+    // Chinese takes two columns, and a line that wraps could not be written over.
+    below = '准备工具 0:01 · 已';
+  assert.equal(lines(stream), `one\n${below}\r\x1b[Ktwo\n${below}\r\x1b[Kthree\n`);
+  assert.equal(lines({ ...stream, isTTY: false }), 'one\ntwo\nthree\n');
+  assert.deepEqual([cut('abc', 2), cut('写好', 3), cut('写好', 4)], ['ab', '写', '写好']);
+});
+
+test('the last line tells the stage, how long it lasts and how far it is', () => {
+  const piece = (kind, status, more) => ({ kind, status, names: ['Home', 'Boat', 'Row'], ...more }),
+    words = (stage, more = {}, now = []) =>
+      [true, false].map(chinese =>
+        nowWords(
+          {
+            run: { status: 'running', stages: [{ id: stage, status: 'running', began: Date.now() - 65_300 }], ...more },
+            now
+          },
+          chinese
+        )
+      );
+  assert.deepEqual(words('tools', {}, [{ stage: 'tools', here: 60, all: 305 }]), [
+    '准备工具 1:05 · 已下载 60 MB，共约 305 MB',
+    'Tools 1:05 · 60 of about 305 MB'
+  ]);
+  assert.equal(words('study', {}, [{ stage: 'study', seen: 12 }])[0], '研究原作 1:05 · 看到 12 幅画面');
+  assert.equal(words('rewrite')[0], '建立新工程 1:05');
+  const jobs = [piece('common', 'done'), piece('feature', 'writing'), piece('walk', 'waiting')];
+  assert.deepEqual(words('write', { jobs }), [
+    '重写与对照 1:05 · 写好 1 / 2 块，对照好 0 / 1 组',
+    'Write and compare 1:05 · 1 of 2 pieces written, 0 of 1 comparisons done'
+  ]);
+  const waiting = { agent: 'Codex', cause: 'quota', minutes: 5, since: Date.now() - 60_000 };
+  assert.equal(words('write', { jobs, waiting })[0], 'Codex 的额度用完了，4 分钟后自动继续。');
+  assert.match(words('write', { jobs, paused: true })[0], /^按你的意思歇着/);
+  assert.equal(nowWords({ run: { status: 'finished', stages: [] }, now: [] }, true), '');
+  // People know a piece by what it holds, and not by the name that it has in here.
+  assert.equal(nameOfJob(jobs[0], true, 2), '各处都要用的部分（Home、Boat 等 3 个）');
+  assert.equal(nameOfJob(jobs[1], false, 2), 'Home, Boat and 1 more');
 });
 
 test('whoever begins hears who writes, on whose account, and how another one can join', () => {

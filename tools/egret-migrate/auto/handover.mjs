@@ -115,6 +115,9 @@ ${rows.join('\n')}
 `;
 }
 
+/** What the agents decided, but for what the owner had taken back. */
+const decisionsOf = run => run.decisions.filter(one => !one.undone).map(one => one.text);
+
 function guideText({ run, folder }, say, project) {
   const relative = path.relative(project, folder).split(path.sep).join('/'),
     study = `${relative}/${run.study.place}`,
@@ -217,7 +220,7 @@ ${list(
 )}${list(
   say('Decided, and different from the original', '已经决定、和原作不同的'),
   some([
-    ...run.decisions.map(one => one.text),
+    ...decisionsOf(run),
     ...ledger.reasons.map(one => ledgerNote(one)[chinese]),
     ...differences.map(one => `${one.name}: ${one.why}`)
   ])
@@ -254,7 +257,7 @@ export async function handOver(state, { project, blank, language }) {
     reasons = [
       ...account.ledger.reasons.map(one => ledgerNote(one)[say(0, 1)]),
       ...account.differences.map(one => `${one.name}: ${one.why}`),
-      ...run.decisions.map(one => one.text)
+      ...decisionsOf(run)
     ];
   if (reasons.length && fs.existsSync(design))
     putInto(
