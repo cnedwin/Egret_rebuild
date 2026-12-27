@@ -10,6 +10,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isFile, isInside, readClassicProject, withoutQuery } from '../classic-project.mjs';
 import { createFileNames, openBrowser, openSide, playerOf, storageOf, tour, viewOf } from '../compare.mjs';
+import { rm } from '../files.mjs';
 import { hash, json, refuse } from '../inspect.mjs';
 import { findCompiler, portProject } from '../port.mjs';
 import { exportsOf, playConfined } from './confined.mjs';
@@ -142,7 +143,7 @@ export async function inNewFolder(given, code, fill) {
   try {
     return await fill(out);
   } catch (error) {
-    fs.rmSync(out, { recursive: true, force: true });
+    rm(out);
     throw error;
   }
 }

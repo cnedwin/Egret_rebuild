@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { rm, writeWhole } from '../files.mjs';
 import { refuseIn } from './say.mjs';
 
 const SCHEMA = 1,
@@ -13,22 +14,6 @@ const SCHEMA = 1,
   RECENT = 400,
   /** How often the state is laid aside as a second copy. */
   SPARE_MS = 60_000;
-
-/** Writes a file so that a reader, or a process that ends in the middle, finds the old text or the new one. */
-export function writeWhole(file, text) {
-  const beside = `${file}.${process.pid}.tmp`;
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  // Without the flush a power cut can leave the new name with nothing in it.
-  fs.writeFileSync(beside, text, { flush: true });
-  for (let turn = 0; ; turn++)
-    try {
-      return fs.renameSync(beside, file);
-    } catch (error) {
-      // On Windows a reader holds the file for a moment.
-      if (turn === 20 || !['EPERM', 'EACCES', 'EBUSY'].includes(error.code)) throw error;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
-    }
-}
 
 function isAlive(pid) {
   try {
@@ -163,7 +148,7 @@ export function openState(folder, first) {
     },
     close() {
       save();
-      fs.rmSync(lock, { force: true });
+      rm(lock);
     }
   };
 }

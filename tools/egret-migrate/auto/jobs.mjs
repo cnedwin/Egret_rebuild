@@ -7,6 +7,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { rm } from '../files.mjs';
 import { json } from '../inspect.mjs';
 import { checkLedger } from '../rewrite/review.mjs';
 import { checkPiece, joinPart, LEDGER, lookAtPart, partPlace, readJson, textIn, writePart } from './gates.mjs';
@@ -341,7 +342,7 @@ export async function workThrough(state, kit) {
           fs.readFileSync(path.join(folder, one), 'utf8').includes(`/${path.posix.basename(file, '.ts')}.ts'`)
       );
       if (isUsed) return;
-      fs.rmSync(path.join(folder, file), { force: true });
+      rm(path.join(folder, file));
     }
   }
 
@@ -401,13 +402,13 @@ export async function workThrough(state, kit) {
     set(job, { status: 'done', ended: Date.now(), next: undefined, best: undefined });
     state.note('written', { job: job.id, turns: job.turns });
     callBack(job.id);
-    await inProject(() => closeFolder(project, folder, job.id));
+    await inProject(() => closeFolder(project, folder));
   }
 
   /** Lays the report of a comparison on the desk of the one who mends it. */
   function layOut(folder, report, troubles) {
     const desk = path.join(folder, DESK, 'review');
-    fs.rmSync(desk, { recursive: true, force: true });
+    rm(desk);
     fs.mkdirSync(desk, { recursive: true });
     // What is close enough, or right as the owner has it, would only invite changes.
     const settled = report.screens.list.filter(one => one.status === 'close' || one.status === 'explained'),
@@ -595,7 +596,7 @@ export async function workThrough(state, kit) {
   async function giveOut(job, taking, steps, troubles, { report, broken } = {}) {
     const folder = await inProject(() => openFolder(project, folderOf(job), job.id));
     await takeOver(project, folder);
-    fs.rmSync(path.join(folder, LEDGER), { force: true });
+    rm(path.join(folder, LEDGER));
     writePart(project, folder, job);
     // What the ledger lacks from here on was brought about by whoever mends this.
     set(job, { tried: undefined, gaps: lookAtPart(folder, job, blank).open.length });
@@ -732,7 +733,7 @@ export async function workThrough(state, kit) {
     // What the owner wanted otherwise does not look like the original any more.
     state.note(job.met ? 'met' : job.asked ? 'as-it-is' : 'agrees', { job: job.id });
     if (!isWindow(job)) callBack(job.id);
-    await inProject(() => closeFolder(project, folderOf(job), job.id));
+    await inProject(() => closeFolder(project, folderOf(job)));
   }
 
   /** Tells how much of the pieces that are written now is there: so many lines, beside those of the old files. */

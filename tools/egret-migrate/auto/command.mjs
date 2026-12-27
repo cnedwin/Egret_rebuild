@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isFile } from '../classic-project.mjs';
+import { rm } from '../files.mjs';
 import { reviewSummary } from '../rewrite/review-report.mjs';
 import { readJson } from './gates.mjs';
 import { doAct } from './acts.mjs';
@@ -173,7 +174,7 @@ export function keepClock({ run, change }, every = CLOCK_MS) {
 /** Where the address of the page stands while a migration runs. It holds the key, so nobody else may read it. */
 const placeOfPage = folder => path.join(folder, 'page.json');
 function keepAddress(folder, url) {
-  fs.rmSync(placeOfPage(folder), { force: true });
+  rm(placeOfPage(folder));
   fs.writeFileSync(placeOfPage(folder), JSON.stringify({ url }), { mode: 0o600 });
 }
 function addressOf(folder) {
@@ -290,7 +291,7 @@ export async function runAuto(given, { command } = {}) {
     throw error;
   } finally {
     stopClock();
-    if (server) fs.rmSync(placeOfPage(folder), { force: true });
+    if (server) rm(placeOfPage(folder));
     server?.close();
     done();
   }

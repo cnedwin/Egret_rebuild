@@ -10,6 +10,7 @@ import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { isFile, isFolder } from '../classic-project.mjs';
 import { createFileNames, openBrowser, openSide, playerOf, serve, viewOf } from '../compare.mjs';
+import { rm } from '../files.mjs';
 import { hash, json, refuse } from '../inspect.mjs';
 import { compareShaders, engineOf, gatherLooks } from '../shaders/bench.mjs';
 import { wornShaders } from '../shaders/bench-page.mjs';
@@ -664,7 +665,7 @@ async function playAll(options, steps, { ledger, study, before, web, project, ou
     for (const [side, { told }] of Object.entries({ old, new: next }))
       fs.writeFileSync(path.join(out, `${side}-${file}.json`), JSON.stringify(told));
   }
-  fs.rmSync(path.join(out, 'again'), { recursive: true });
+  rm(path.join(out, 'again'));
   const ear = createEar({ originals, made: soundRecords([project, web].filter(Boolean), resources) }),
     named = side => side.heard.map(({ loud, high, ...one }) => ({ ...one, ...ear({ ...one, loud, high }) })),
     parts = played.map(part => ({

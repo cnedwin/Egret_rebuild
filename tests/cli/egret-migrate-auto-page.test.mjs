@@ -16,6 +16,7 @@ import { guardProject } from '../../tools/egret-migrate/auto/guard.mjs';
 import { serveRun } from '../../tools/egret-migrate/auto/server.mjs';
 import { startWing } from '../../tools/egret-migrate/auto/wing.mjs';
 import { wordsOf } from '../../tools/egret-migrate/auto/words.mjs';
+import { rm } from '../../tools/egret-migrate/files.mjs';
 
 const AUTO = new URL('../../tools/egret-migrate/auto/', import.meta.url),
   BIN = fileURLToPath(new URL('../bin.mjs', AUTO)),
@@ -30,7 +31,7 @@ function put(dir, files) {
 }
 function folder(t, files = {}) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'egret5-page-')));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
+  t.after(() => rm(dir));
   put(dir, files);
   return dir;
 }

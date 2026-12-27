@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { rm } from '../files.mjs';
 import { refuseIn } from './say.mjs';
 
 const TURN_MS = 60 * 60_000,
@@ -512,6 +513,6 @@ export async function takeTurn(agent, { folder, prompt, session, readOnly = fals
     signal?.throwIfAborted();
     return { ...told, failure: error.message, cause: 'other' };
   } finally {
-    fs.rmSync(kept, { recursive: true, force: true });
+    rm(kept);
   }
 }

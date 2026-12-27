@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deliveredFiles, filesUnder, isFile, isFolder, isInside, readClassicProject } from '../classic-project.mjs';
+import { rm } from '../files.mjs';
 import { json, refuse } from '../inspect.mjs';
 import { findCompiler } from '../port.mjs';
 import { borderNote, takeAssets } from './assets.mjs';
@@ -402,7 +403,7 @@ export async function beginRewrite(options) {
   try {
     return await begin(options, out);
   } catch (error) {
-    fs.rmSync(out, { recursive: true, force: true });
+    rm(out);
     throw error;
   }
 }

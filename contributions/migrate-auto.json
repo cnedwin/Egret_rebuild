@@ -199,6 +199,11 @@
       "criticalComment": true
     },
     {
+      "path": "tools/egret-migrate/files.mjs",
+      "originRole": "First-party file helpers of Egret Migrate that wait a moment where Windows holds a file, and write a file whole. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
       "path": "tests/cli/egret-migrate-auto-people.test.mjs",
       "originRole": "First-party regression checks of what `auto` and `guard` say to somebody who has never used them: the folders they take, the help, the reasons and the end. Independently authored with AI assistance. Apache-2.0."
     }

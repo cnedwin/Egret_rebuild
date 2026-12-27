@@ -11,6 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { doAct } from '../../tools/egret-migrate/auto/acts.mjs';
 import { runAuto } from '../../tools/egret-migrate/auto/command.mjs';
 import { autoMigrate } from '../../tools/egret-migrate/auto/run.mjs';
+import { rm } from '../../tools/egret-migrate/files.mjs';
 
 const file = (name, { kinds = ['view'], things = 4, uses = [], steps = [] } = {}) => ({
     ...{ source: `src/${name}.ts`, original: `design/original/src/${name}.ts`, place: `src/${name}.ts` },
@@ -60,7 +61,7 @@ async function begin(t) {
             .map(line => JSON.parse(line))
             .filter(one => one.name === name)
         : [];
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
+  t.after(() => rm(dir));
   for (const name of ['command', 'wing', 'agent', 'playwright'])
     fs.copyFileSync(new URL(`../fixtures/migrate-auto/${name}.mjs`, import.meta.url), at(`${name}.mjs`));
   put({

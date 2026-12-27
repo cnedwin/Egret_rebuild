@@ -78,8 +78,11 @@ function hold(file, { begin = () => {}, answer, silent }) {
       if (!open) return;
       open = false;
       clearTimeout(timer);
+      // Windows does not let go of the folder of a process before it has ended, and its user may clear that next.
+      const isOver = child.pid === undefined || child.exitCode !== null || child.signalCode !== null;
+      if (isOver) return void settle(value);
+      child.once('exit', () => settle(value));
       child.kill('SIGKILL');
-      settle(value);
     };
     // A file that computes without end asks for nothing. While a call is played, the time is the tool's.
     const watch = () => {

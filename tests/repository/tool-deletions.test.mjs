@@ -109,111 +109,102 @@ const SITES = [
     'its own lock file on close, checked by identity and bytes'
   ],
   ['tools/content/store.mjs', 'rmdirSync(named.absolute)', 'temporary', 'its own staging folder, only when empty'],
-  [
-    'tools/egret-migrate/auto/agents.mjs',
-    'fs.rmSync(kept, { recursive: true, force: true });',
-    'temporary',
-    'a mkdtemp folder for the answer of one turn'
-  ],
+  ['tools/egret-migrate/auto/agents.mjs', 'rm(kept);', 'temporary', 'a mkdtemp folder for the answer of one turn'],
   [
     'tools/egret-migrate/auto/git.mjs',
-    'fs.rmSync(file, { recursive: true, force: true });',
+    'rm(file);',
     'temporary',
     'the pointer of a worktree this run added, written again in the next line'
   ],
   [
     'tools/egret-migrate/auto/git.mjs',
-    'fs.rmSync(folder, { recursive: true, force: true });',
+    'rm(folder);',
     'temporary',
     'the worktree of a piece, a folder in the run folder of this migration',
     3
   ],
   [
     'tools/egret-migrate/auto/git.mjs',
-    'fs.rmSync(path.join(folder, file), { force: true });',
+    'rm(path.join(folder, file));',
     'temporary',
     'a file that an agent put into the worktree of its piece where it may not write'
   ],
   [
     'tools/egret-migrate/auto/command.mjs',
-    'fs.rmSync(placeOfPage(folder), { force: true });',
+    'rm(placeOfPage(folder));',
     'temporary',
     'the address of the page of this run, once the page is gone',
     2
   ],
-  [
-    'tools/egret-migrate/auto/guard.mjs',
-    'fs.rmSync(work, { recursive: true, force: true, maxRetries: 5 });',
-    'temporary',
-    'a mkdtemp folder'
-  ],
+  ['tools/egret-migrate/auto/guard.mjs', 'rm(work);', 'temporary', 'a mkdtemp folder'],
   [
     'tools/egret-migrate/auto/jobs.mjs',
-    'fs.rmSync(desk, { recursive: true, force: true });',
+    'rm(desk);',
     'temporary',
     'the last report on the desk of a worktree, before the next one is laid there'
   ],
   [
     'tools/egret-migrate/auto/jobs.mjs',
-    'fs.rmSync(path.join(folder, LEDGER), { force: true });',
+    'rm(path.join(folder, LEDGER));',
     'temporary',
     'the ledger on the desk of a worktree, which is written anew'
   ],
   [
     'tools/egret-migrate/auto/jobs.mjs',
-    'fs.rmSync(path.join(folder, file), { force: true });',
+    'rm(path.join(folder, file));',
     'new-output',
     'the two gallery files that rewrite wrote into the new project, in a worktree of it, once nothing imports them'
   ],
   [
     'tools/egret-migrate/auto/run.mjs',
-    'fs.rmSync(place, { recursive: true, force: true });',
+    'rm(place);',
     'new-output',
     'a folder in the run folder, which must be new when the migration begins',
     4
   ],
   [
     'tools/egret-migrate/auto/run.mjs',
-    'fs.rmSync(plain, { recursive: true, force: true });',
+    'rm(plain);',
     'new-output',
     'copies of the steps that an agent wrote, in the run folder, before the next ones are laid there'
   ],
   [
     'tools/egret-migrate/auto/run.mjs',
-    "fs.rmSync(own('given'), { recursive: true, force: true });",
+    "rm(own('given'));",
     'new-output',
     'the copy of the steps that its user named, in the run folder, before it is made again'
   ],
   [
     'tools/egret-migrate/auto/run.mjs',
-    "fs.rmSync(own('steps'), { recursive: true, force: true });",
+    "rm(own('steps'));",
     'new-output',
     'the steps in the run folder, before the ones of a better study take their place',
     2
   ],
   [
     'tools/egret-migrate/auto/run.mjs',
-    'fs.rmSync(out, { recursive: true, force: true });',
+    'rm(out);',
     'new-output',
     'the project that this run was making when it was interrupted; the folder must be new or empty before'
   ],
   [
     'tools/egret-migrate/auto/run.mjs',
-    'fs.rmSync(report, { recursive: true, force: true });',
+    'rm(report);',
     'new-output',
     'the report of a comparison that was interrupted, in the run folder'
   ],
   [
     'tools/egret-migrate/auto/run.mjs',
-    'if (!isShown) fs.rmSync(own(earlier), { recursive: true, force: true });',
+    'if (!isShown) rm(own(earlier));',
     'new-output',
     'an old report of a comparison, in the run folder, unless the album shows a picture of it'
   ],
+  ['tools/egret-migrate/auto/state.mjs', 'rm(lock);', 'temporary', 'its own lock file, when the run ends'],
   [
-    'tools/egret-migrate/auto/state.mjs',
-    'fs.rmSync(lock, { force: true });',
+    'tools/egret-migrate/files.mjs',
+    'patiently(() => fs.rmSync(place, { recursive: true, force: true }))',
     'temporary',
-    'its own lock file, when the run ends'
+    'the one call behind rm(), which tries again where Windows refuses for a moment; every caller has a row of its own'
   ],
   [
     'tools/egret-migrate/compile-classic.mjs',
@@ -236,19 +227,19 @@ const SITES = [
   ],
   [
     'tools/egret-migrate/rewrite/project.mjs',
-    'fs.rmSync(out, { recursive: true, force: true });',
+    'rm(out);',
     'temporary',
     'the new project of a run that failed; the folder must not exist when the run begins'
   ],
   [
     'tools/egret-migrate/rewrite/review.mjs',
-    "fs.rmSync(path.join(out, 'again'), { recursive: true });",
+    "rm(path.join(out, 'again'));",
     'new-output',
     'the pictures of the second run of the old game, once they have been compared'
   ],
   [
     'tools/egret-migrate/rewrite/study.mjs',
-    'fs.rmSync(out, { recursive: true, force: true });',
+    'rm(out);',
     'temporary',
     'the folder of a study or a review that failed; it must not exist when the run begins'
   ],

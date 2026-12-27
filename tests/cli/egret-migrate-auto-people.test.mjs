@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { lastLines, placeOf } from '../../tools/egret-migrate/auto/command.mjs';
 import { helpOf } from '../../tools/egret-migrate/auto/say.mjs';
 import { wordsOf } from '../../tools/egret-migrate/auto/words.mjs';
+import { rm } from '../../tools/egret-migrate/files.mjs';
 
 const AUTO = new URL('../../tools/egret-migrate/auto/', import.meta.url),
   BIN = fileURLToPath(new URL('../bin.mjs', AUTO)),
@@ -18,7 +19,7 @@ const AUTO = new URL('../../tools/egret-migrate/auto/', import.meta.url),
 
 function folder(t, files = {}) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'egret5-people-')));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
+  t.after(() => rm(dir));
   for (const [name, text] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
     fs.writeFileSync(path.join(dir, name), text);

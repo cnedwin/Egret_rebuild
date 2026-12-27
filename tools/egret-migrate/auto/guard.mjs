@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { isFile } from '../classic-project.mjs';
+import { rm } from '../files.mjs';
 import { json } from '../inspect.mjs';
 import { reviewChange } from '../rewrite/review.mjs';
 import { readJson } from './gates.mjs';
@@ -92,7 +93,7 @@ export async function guardProject(options, { signal, tell = () => {} } = {}) {
     giveBack();
     const inProject = args => spawnSync('git', args, { cwd: project, stdio: 'ignore', windowsHide: true });
     inProject(['worktree', 'remove', '--force', earlier]);
-    fs.rmSync(work, { recursive: true, force: true, maxRetries: 5 });
+    rm(work);
     inProject(['worktree', 'prune']);
   };
   process.on('exit', tidy);

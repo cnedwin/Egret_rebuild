@@ -26,6 +26,7 @@ import { createTurns } from '../../tools/egret-migrate/auto/turns.mjs';
 import { unzipInto } from '../../tools/egret-migrate/auto/unzip.mjs';
 import { copyWays, waysIn } from '../../tools/egret-migrate/auto/ways.mjs';
 import { wordsOf } from '../../tools/egret-migrate/auto/words.mjs';
+import { rm } from '../../tools/egret-migrate/files.mjs';
 import { exportsOf, playConfined } from '../../tools/egret-migrate/rewrite/confined.mjs';
 import { nameOnStage, stepsOf } from '../../tools/egret-migrate/rewrite/explore.mjs';
 import { createLive, framesIn } from '../../tools/egret-migrate/rewrite/live.mjs';
@@ -33,7 +34,7 @@ import { createLive, framesIn } from '../../tools/egret-migrate/rewrite/live.mjs
 function folder(t, files = {}) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'egret5-auto-')));
   // Git may still tidy up in there.
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  t.after(() => rm(dir));
   put(dir, files);
   return dir;
 }
@@ -1585,7 +1586,8 @@ export default async player => {
         "import fs from 'node:fs';\nfs.readFileSync(new URL('../secret.txt', import.meta.url));\nexport default () => {};",
       'steps/starts.mjs':
         "import { execSync } from 'node:child_process';\nexport default async () => { execSync('id'); };",
-      'steps/fails.mjs': "export default async player => {\n  await player.tapOn('gone');\n};"
+      'steps/fails.mjs': "export default async player => {\n  await player.tapOn('gone');\n};",
+      'steps/who.mjs': 'export default async player => { await player.tap(process.pid); };'
     }),
     calls = [],
     note =
@@ -1620,6 +1622,9 @@ export default async player => {
   await assert.rejects(playConfined(path.join(dir, 'steps/starts.mjs'), player), /access|permission/i);
   const failed = await playConfined(path.join(dir, 'steps/fails.mjs'), player).catch(error => error);
   assert.match(failed.stack, /gone[^]*fails\.mjs:2/);
+  // Its process is gone before anyone goes on: Windows keeps the folder of one that still ends from being cleared.
+  await playConfined(path.join(dir, 'steps/who.mjs'), player);
+  assert.throws(() => process.kill(calls.at(-1)[1], 0), { code: 'ESRCH' });
   // A review plays many at a time. Node warns the user where each of them listens for itself how the command ends.
   const before = process.listenerCount('exit'),
     many = Array.from({ length: 12 }, () => playConfined(path.join(dir, 'steps/way.mjs'), player));

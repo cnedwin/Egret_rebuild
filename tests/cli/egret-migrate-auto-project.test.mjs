@@ -2,7 +2,7 @@
 // The ground that `egret-migrate auto` stands on: how a game is divided when its code can be read, what a piece has to
 // pass, and what becomes of versions and state on a computer with settings of its own, or after it was cut off.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,6 +18,7 @@ import {
 import {
   beginVersions,
   changedByHand,
+  closeFolder,
   giveBack,
   keep,
   openFolder,
@@ -26,6 +27,7 @@ import {
 import { planWork } from '../../tools/egret-migrate/auto/plan.mjs';
 import { pieceText } from '../../tools/egret-migrate/auto/prompts.mjs';
 import { openState, readRun } from '../../tools/egret-migrate/auto/state.mjs';
+import { rm } from '../../tools/egret-migrate/files.mjs';
 
 function put(dir, files) {
   for (const [name, content] of Object.entries(files)) {
@@ -35,7 +37,7 @@ function put(dir, files) {
 }
 function folder(t, files = {}) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'egret5-auto-')));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => rm(dir));
   put(dir, files);
   return dir;
 }
@@ -428,6 +430,37 @@ test('a folder that was cut off while it was made is made again, and one with wo
   fs.rmSync(path.join(place, 'wing.project.json'));
   await openFolder(project, place, 'b');
   assert.equal(read(place, 'src/b.ts'), 'export const b = 1;\n');
+});
+
+// Windows refuses to clear a folder that something holds. Elsewhere one that nobody may change refuses as well.
+test('a folder that something holds for a moment is cleared after it, and one that it keeps holds nobody up', async t => {
+  const dir = folder(t, { 'held/a/b.txt': 'b', 'project/src/a.ts': 'export {};\n' }),
+    held = path.join(dir, 'held/a'),
+    letGo = place => fs.chmodSync(place, 0o755);
+  fs.chmodSync(held, 0o555);
+  const other = spawn(process.execPath, [
+    ...['-e', 'setTimeout(() => require("node:fs").chmodSync(process.argv[1], 0o755), 300)', held]
+  ]);
+  rm(held);
+  assert.equal(fs.existsSync(held), false);
+  await new Promise(resolve => (other.exitCode === null ? other.once('exit', resolve) : resolve()));
+
+  const project = path.join(dir, 'project'),
+    place = path.join(dir, 'work/a');
+  await beginVersions(project);
+  const work = await openFolder(project, place, 'a');
+  fs.writeFileSync(path.join(work, 'src/a.ts'), 'export const a = 1;\n');
+  await keep(work, 'Write it');
+  const pointer = read(work, '.git');
+  fs.chmodSync(path.join(work, 'src'), 0o555);
+  t.after(() => fs.existsSync(path.join(work, 'src')) && letGo(path.join(work, 'src')));
+  await closeFolder(project, work);
+  // What is left there is no folder to work in, also when it still looks like one. The next one gets it whole.
+  if (fs.existsSync(path.join(work, 'src'))) letGo(path.join(work, 'src'));
+  rm(work);
+  put(work, { '.git': pointer });
+  await openFolder(project, place, 'a');
+  assert.equal(read(work, 'src/a.ts'), 'export const a = 1;\n');
 });
 
 test('what the Finder leaves behind is no work, and chapters of several parts stand beside each other', async t => {

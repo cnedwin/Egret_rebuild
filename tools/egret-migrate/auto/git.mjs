@@ -7,6 +7,7 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isFile } from '../classic-project.mjs';
+import { rm } from '../files.mjs';
 import { refuseIn } from './say.mjs';
 
 /** What the tool hands to the agent of a piece, and the ledger of the piece. None of it becomes part of a version. */
@@ -32,7 +33,7 @@ function pointBack(folder) {
     right = pointers.get(folder);
   if (isFile(file) && fs.readFileSync(file, 'utf8') === right) return;
   // Git hides this file on Windows, where a hidden file cannot be written over.
-  fs.rmSync(file, { recursive: true, force: true });
+  rm(file);
   fs.writeFileSync(file, right);
 }
 
@@ -100,12 +101,12 @@ function isHeavy(folder) {
 
 /** Whether a folder got all its files. Git lists them once the last one is there, so one that was cut off lists none. */
 const isFilled = async folder =>
-  fs.existsSync(path.join(folder, '.git')) && (await git(folder, ['ls-files'], { quiet: true })) !== '';
+  fs.existsSync(path.join(folder, '.git')) && Boolean(await git(folder, ['ls-files'], { quiet: true }));
 
 /** The folder in which a piece is written, with what the project holds now. One that is there already stays as it is. */
 export async function openFolder(project, folder, id) {
   if (!(await isFilled(folder))) {
-    fs.rmSync(folder, { recursive: true, force: true });
+    rm(folder);
     await git(project, ['worktree', 'prune']);
     const branch = branchOf(id),
       known = (await git(project, ['rev-parse', '-q', '--verify', branch], { quiet: true })) !== undefined;
@@ -128,7 +129,7 @@ export async function openFolder(project, folder, id) {
 export async function standStill(project, folder) {
   const head = (await git(project, ['rev-parse', 'HEAD'])).trim();
   if (!fs.existsSync(path.join(folder, '.git'))) {
-    fs.rmSync(folder, { recursive: true, force: true });
+    rm(folder);
     await git(project, ['worktree', 'prune']);
     await git(project, ['worktree', 'add', '-q', '--detach', '--no-checkout', folder, head]);
     if (isHeavy(path.join(project, 'assets')))
@@ -138,12 +139,15 @@ export async function standStill(project, folder) {
   return head;
 }
 
-export async function closeFolder(project, folder, id, { drop = false } = {}) {
+export async function closeFolder(project, folder) {
   pointers.delete(folder);
   await git(project, ['worktree', 'remove', '--force', folder], { quiet: true });
-  fs.rmSync(folder, { recursive: true, force: true });
+  try {
+    rm(folder);
+  } catch {
+    // Something that an agent started and left behind still has it on Windows. What is in it was joined before.
+  }
   await git(project, ['worktree', 'prune'], { quiet: true });
-  if (drop) await git(project, ['branch', '-q', '-D', branchOf(id)], { quiet: true });
 }
 
 /** The files in which two versions were not put together yet. Git forgets it once they are added. */
@@ -195,7 +199,7 @@ export async function putBack(folder, base, files) {
       await git(folder, ['checkout', '-q', base, '--', file]);
     else {
       await git(folder, ['rm', '-q', '--cached', '--ignore-unmatch', '--', file]);
-      fs.rmSync(path.join(folder, file), { force: true });
+      rm(path.join(folder, file));
     }
   }
 }

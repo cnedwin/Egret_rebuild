@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isFile, isFolder } from '../classic-project.mjs';
 import { MIGRATE_VERSION, TARGET_ENGINE_VERSION } from '../compat/versions.mjs';
+import { rm } from '../files.mjs';
 import { framesIn } from '../rewrite/live.mjs';
 import { findAgents } from './agents.mjs';
 import { readJson, textIn } from './gates.mjs';
@@ -280,7 +281,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
   /** The folder in which a command shows its games, empty at first, and who hears of it. */
   const liveOf = detail => {
     const place = own('live');
-    fs.rmSync(place, { recursive: true, force: true });
+    rm(place);
     return { folder: place, tell: now => state.live({ ...detail, ...now }) };
   };
 
@@ -296,7 +297,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
   async function study(name, more) {
     const place = own(name),
       show = liveOf({ stage: 'study', act: 'plays' });
-    fs.rmSync(place, { recursive: true, force: true });
+    rm(place);
     const summary = await runCommand(
       [
         ...['study', '--source', source, '--out', place, '--live', show.folder, '--seconds', String(STUDY_SECONDS)],
@@ -411,7 +412,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
       'study',
       async () => {
         // Copies of the steps that the user gave, with what they import: what is wrong with them is told right away.
-        fs.rmSync(own('given'), { recursive: true, force: true });
+        rm(own('given'));
         copyWays(named, own('given'));
         const found = await study('study', [
           ...copies.flatMap(one => ['--steps', one]),
@@ -419,7 +420,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
         ]);
         const why = whyNotPlayed(found.summary, readJson(path.join(own('study'), 'ledger.json')));
         if (why) refuseIn('AUTO_ORIGINAL', ...why);
-        fs.rmSync(own('steps'), { recursive: true, force: true });
+        rm(own('steps'));
         const all = [...waysIn(path.join(own('study'), 'steps')), ...copies],
           good = thatEnd(all, found.summary.failures),
           dropped = found.summary.explored?.dropped;
@@ -437,7 +438,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
       const lost = () => lostIn(run.study.place, waysIn(own('steps')).map(nameOf));
       if (given.scout === false || lost().length <= Math.max(2, run.study.does * FEW)) return false;
       const place = own('scout');
-      fs.rmSync(place, { recursive: true, force: true });
+      rm(place);
       layOutScout(place, { source, study: own(run.study.place), steps: own('steps') });
       const { turn } = createTurns(state, { agents, rest, signal, effort: given.effort });
       const { play, explored } = readJson(path.join(own(run.study.place), 'ledger.json')),
@@ -464,7 +465,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
         // By the names that the commands give them. One that cannot be copied is for the agent to mend.
         const plain = own('scouted'),
           wrong = [];
-        fs.rmSync(plain, { recursive: true, force: true });
+        rm(plain);
         for (const way of waysIn(path.join(place, 'steps')))
           try {
             copyWays([way], plain);
@@ -486,7 +487,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
         state.note('scouted', { gained, failures: failures.length });
         if (gained <= 0 && !failures.length) break;
         if (gained > 0) {
-          fs.rmSync(own('steps'), { recursive: true, force: true });
+          rm(own('steps'));
           copyWays(good, own('steps'));
           takeStudy(next);
         }
@@ -503,7 +504,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
             `${out} holds something that this migration did not make. Move it away.`,
             `${out} 里有不是这次迁移写的东西。请先把它移走。`
           );
-        fs.rmSync(out, { recursive: true, force: true });
+        rm(out);
       }
       // From here to the end of this stage the folder holds what this run wrote, and may be begun again.
       state.change(() => (run.making = true));
@@ -560,20 +561,20 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
           const head = await standStill(out, still);
           // The game is exported anew when anything of it changed.
           if (pages === head) return;
-          fs.rmSync(place, { recursive: true, force: true });
+          rm(place);
           await openWing();
           await wing.pages(wing.project, place);
           pages = head;
         });
         const show = liveOf({ job: job.id, act: 'plays' }),
           report = own(`reviews/${job.id}-${(job.plays ?? 0) + 1}`);
-        fs.rmSync(report, { recursive: true, force: true });
+        rm(report);
         // The last ones are enough to see what changed, with those whose pictures the album still shows.
         const earlier = `reviews/${job.id}-${(job.plays ?? 0) - 2}`,
           isShown = Object.values(run.screens ?? {}).some(
             one => one.report === earlier || one.elsewhere?.report === earlier
           );
-        if (!isShown) fs.rmSync(own(earlier), { recursive: true, force: true });
+        if (!isShown) rm(own(earlier));
         await runCommand(
           [
             ...['review', '--study', own(run.study.place), '--game', place, '--project', still, '--out', report],
