@@ -20,8 +20,8 @@ export class FiveLights {
   private calm=false;
   private ending?:{cue:LastGateCue; age:number; duration:number; paint:(age:number)=>void; river?:Sprite; night?:Sprite};
 
-  constructor(private game:PlayGame, private art:Gallery, duel:Sprite, private shelf:Shelf) {
-    this.camera=game.scope.use(createCamera2D({world:duel,width:W,height:H}));
+  constructor(private game:PlayGame, private art:Gallery, duel:Sprite, private shelf:Shelf, scope:PlayGame['scope']) {
+    this.camera=scope.use(createCamera2D({world:duel,width:W,height:H}));
     this.layer=game.sprite(undefined,game.ui);
     this.layer.touchChildren=this.layer.touchEnabled=false;
   }

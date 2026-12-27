@@ -145,10 +145,9 @@ test('Douyin uses the selected Web game, local package APIs and IDE-only QR guid
   const plan = await downloaded;
   assert.equal(plan.suggestedFilename(), 'douyin-cdn-plan.json');
   assert.deepEqual(JSON.parse(fs.readFileSync(await plan.path(), 'utf8')), loading.cdn);
-  assert.equal(
-    await panel.getByTestId('btn-export-douyin').getAttribute('href'),
-    project + '/export/douyin-minigame.zip'
-  );
+  const zip = new URL(await panel.getByTestId('btn-export-douyin').getAttribute('href'), app.url);
+  assert.equal(zip.pathname, project + '/export/douyin-minigame.zip');
+  assert.equal(zip.searchParams.get('projectKey'), (await (await fetch(app.url + project)).json()).project.projectKey);
   assert.equal(await panel.getByTestId('wechat-preview').count(), 0);
   await panel.getByTestId('douyin-build').click();
   assert.equal(await panel.getByLabel('抖音工程目录').inputValue(), buildDir);

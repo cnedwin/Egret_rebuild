@@ -36,6 +36,8 @@
 
 ## 试玩与克隆
 
+想从空句起笔，就点「入席写诗」。想带一个字开局，就直接点三张笺中的一张。新卷用哪种方式入席，首席的目标都是 180 分。
+
 | 操作 | 触屏或鼠标 | 键盘 | 手柄 |
 | --- | --- | --- | --- |
 | 入席、续写，收稿页去小铺 | 点宽按钮 | 回车 | A |
@@ -257,6 +259,8 @@
 **双语。** `wing.text(id, params)` 返回 `strings` 中对应行的 `zh` 或 `en`，并填入 `{n}` 之类的占位符。名称和说明写在各自的内容行上（`zh`/`en`、`descriptionZh`/`descriptionEn`、`shortZh`/`shortEn`、`edictZh`/`edictEn`、`lineZh`/`lineEn`、`sampleZh`/`sampleEn`），由 `localized` 按 `wing.language` 取用。花笺在两种语言下都写着它的汉字，英文版在字下另加英文词。英文行会先量宽再排（`fitLine`、`paragraph`），较长的英文诗句在最靠近中点的空格处断成两行。切换语言时，`prepareCatalog` 会同步切换每行署名的 `role` 和 `name`；`release.json` 存放双语商店文案。
 
 ## 改造指南
+
+**用键盘试入席按钮。** `src/button-keys.ts` 的 `routeButtonKeys` 把按下和松开交给同一个按钮。让焦点落在「入席写诗」上，按住回车，等入席再松开，诗句应仍为空。另开新卷，改用空格试同一个按钮，松开时才应入席。
 
 ### 新增一种牌型
 

@@ -56,17 +56,23 @@ await wingPlay({
         game.browser.scope.use({dispose:()=>icon.remove()});
       }
       loadSession(wing);
+      // A drag starts on the title and keeps steering in the field until the same finger lifts.
+      bindStick(game,()=>!wing.pause.paused && (wing.scenes.current==='title' ||
+        wing.scenes.current==='field' && state.run?.phase==='field'));
       loaded = true;
-      if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => {
-        if (document.hidden) suspend();
-      });
-      if (typeof window !== 'undefined') window.addEventListener('pagehide', suspend);
+      if (typeof document !== 'undefined') {
+        const hide=()=>{ if (document.hidden) suspend(); };
+        document.addEventListener('visibilitychange', hide);
+        game.scope.use({dispose:()=>document.removeEventListener('visibilitychange', hide)});
+      }
+      if (typeof window !== 'undefined') {
+        window.addEventListener('pagehide', suspend);
+        game.scope.use({dispose:()=>window.removeEventListener('pagehide', suspend)});
+      }
     }
     configureInput(data.input.stickRadius,data.input.stickDeadZone);
-    bindStick(game,()=>!wing.pause.paused && (wing.scenes.current==='title' ||
-      wing.scenes.current==='field' && state.run?.phase==='field'));
     wing.ui.theme(harborTheme);
-    fitShellViews(game);
+    fitShellViews(game,wing.scenes.scope);
     prepareAudio(game);
     bindMusic(wing);
     warmHarbor(game,wing);
@@ -78,14 +84,14 @@ await wingPlay({
       sfx(game,paused?'pause':'resume');
       if(paused && wing.scenes.current==='field')saveGame(wing);
     },100);
-    game.browser.scope.use({dispose:()=>clearInterval(shellSound)});
+    wing.scenes.scope.use({dispose:()=>clearInterval(shellSound)});
     const pauseItems=()=>wing.pause.items([{ text: wing.text('save'), tap: () => {
       const ok = saveGame(wing);
       sfx(game, ok ? 'save' : 'deny');
       game.toast(wing.text(ok ? 'saved' : 'saveFailed'));
     }}]);
     pauseItems();
-    game.browser.scope.use({dispose:wing.settings.onChange((_values,change)=>{
+    wing.scenes.scope.use({dispose:wing.settings.onChange((_values,change)=>{
       if(change.languageChanged)pauseItems();
     })});
     registerScreens(wing);
@@ -103,7 +109,7 @@ await wingPlay({
           pauseControl=node;
           node.scaleX=node.scaleY=76/48;
           keepPauseInCorner(game);
-          game.browser.scope.use({dispose:game.browser.onScreenChange(()=>keepPauseInCorner(game))});
+          wing.scenes.scope.use({dispose:game.browser.onScreenChange(()=>keepPauseInCorner(game))});
           node.graphics.clear().lineStyle(1.2,0xf9bd61,.9).beginRadialGradientFill(0,-6,30,[{offset:0,color:0x17465a,alpha:.96},
             {offset:1,color:0x071c29,alpha:.94}]).drawCircle(0,0,20).endFill().lineStyle().beginFill(0xffdb8b)
             .drawRoundRect(-6,-7,4,14,1).drawRoundRect(2,-7,4,14,1).endFill();

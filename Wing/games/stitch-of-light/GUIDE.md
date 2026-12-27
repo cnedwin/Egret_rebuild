@@ -6,7 +6,7 @@ Tap either end of the embroidered strip to change the lead. The little egret on 
 
 In Drying Alley, jump over the first step and keep running. When the gold thread reaches for the shoulder pin below the high curtain, tap Slip (L or the right bumper) while facing right. The line pulls taut, lifts the figure and lets go above the ledge. Keep moving to pick up the wick. Jump or press down to break the pull. The double jump still works on its own. Low openings still lead through the floor.
 
-**Playing on 7.2.1**
+**From casting to the first fight**
 
 The cutouts, backlit cloth, proscenium and seven stage cues are unchanged. Tap either side figure to change the cast. Its rods follow the figure and the new lead bows. Start the act, hold right and jump. Close the distance to the first opponent and try light, light, heavy. Recovery notices stay above the action so the landing is visible.
 
@@ -43,6 +43,8 @@ The brief in `wing.project.json` names two moments and asks for both to be seen 
 **In the demo.** When Wing plays by itself (`wing.autoplay`), `driveMenus` (`src/menu-autoplay.ts`) presses the same controls as a player through `menuControl`: from the title to the playbill after 0.55 s, and into the next open scene after 0.30 s. After the first clear it reads the talents page once, and from then on it changes the lead with the playbill's cast button before every scene, so the three heroes take turns. On stage `steer` (`src/autoplay.ts`) gives the same `Input` as the keys, one action a tick, and `previewPacing(…, true)` sets the playback speed of the fixed-step loop in `src/scenes/level.ts`: 32× until the first boss flip and 84× after it, 1× for a feature seen for the first time (the first air jump of Drying Alley, the first Notchwing and Crackle Tassel warnings, the first slip on Flower Bridge, the trio and its shreds), 0.25× through the first trio's entrance and 0.5× through the first lamp swing and the first shuttle ride. In Drying Alley Tassel Needle fills the lamp and calls the trio on a living puppet; at Bellydrum Gate `steer` drives the Warden past half with combos, lets the Twin wingbeats finish, walks to the second tethered sentry and casts the trio there. Played by these rules, `tests/trio-showcase.test.ts` prints for the first act: the first trio at 1.77 s of shown time, its entrance on screen for 0.87 s, the first flip at 8.0 s with 1.9 s of lamp swing, and the whole act in 10.4 s. The demo saves to the `preview` slot and carries on to the curtain call.
 
 ## Play and clone
+
+Choose a side figure and wait for it to take centre stage. Tap the lettering on *Raise the curtain*. On a first visit to Drying Alley, the puppet you picked should make the first jump.
 
 | Action | Touch | Keyboard | Gamepad |
 | --- | --- | --- | --- |
@@ -251,6 +253,8 @@ How the rows connect: a hero's `ultimateId` names an `ultimates` row, whose `tra
 
 ## How to
 
+**Change just the first act.** Leave `theme-bgm` empty and replace `score-alley`. Switch leads on the title, then raise the curtain. The title should keep `score-overture`. Listen for the new cue as Drying Alley opens, with no overture underneath.
+
 ### Add a scene as tile-map rows
 
 1. Copy a `levels` row of the act and give it a new `id`, `nameZh`, `nameEn`, `revision: 1` and a `place` picture (`place-<name>`, the scene's backdrop and its playbill print).
@@ -318,7 +322,7 @@ How the rows connect: a hero's `ultimateId` names an `ultimates` row, whose `tra
 3. The heroes and the four ground enemies are drawn as jointed plates from `rig-parts` only while their picture's bytes match the rig's `sourceSignature` (its size and FNV-1a hash, checked every 0.3 s); a replaced picture is shown whole and still acts through `wing.act`. The check is of bytes, not pixels: a picture stored again, even with the same pixels, needs its new signature, which `tests/rig-signatures.test.ts` computes. The pictures were made smaller on 2026-12-08 without their signatures, and the seven puppets lost their joints and hit flash until the signatures were refreshed. Notchwing, Crackle Tassel and both forms of each boss are cut from their own pictures by fractional rectangles, so a replacement with the same layout stays jointed.
 4. Atlases keep their cells: `tiles-<act>` has three 32×32 cells (top edge, soil, plank), `ui-actions` and `ui-marks` are 3×3 grids, `missiles` a 2×2 grid, and `shadow-atlas` and `rig-parts` are cut by the rectangles in `shadowParts` and `rigs`.
 5. Sounds are the 24 recipes of the `sounds` table (`game.sfx.define`). Each has an `audio_sfx` slot `sfx-<id>`, with no file shipped, whose `sounds` list names it; a file there replaces the synthesized sound.
-6. Music: each of the seven `music` rows has an `audio_bgm` slot `score-<id>` with a WAV rendered from the row's `parts` by `tools/render-score.mjs`. `music` in `audio.ts` decodes it and plays it on the engine mixer's music bus with a 0.2 s crossfade (`boss-second` starts at once, on its silent first beat); without the mixer or the file, `game.music.play` generates a song from the row's `play`. The title, playbill, talents and a lost scene's results play `overture`, a scene its act's score, a boss `boss-first` and then `boss-second`, and a won scene's results and the curtain call `curtain`. A file in the single `theme-bgm` slot replaces all of them, and the game then stops its own. To change a score, edit `parts` and run `node tools/render-score.mjs`.
+6. Music: each of the seven `music` rows has an `audio_bgm` slot `score-<id>` with a WAV rendered from the row's `parts` by `tools/render-score.mjs`. `music` in `audio.ts` decodes it and plays it on the engine mixer's music bus with a 0.2 s crossfade (`boss-second` starts at once, on its silent first beat); without the mixer or the file, `game.music.play` generates a song from the row's `play`. The title, playbill, talents and a lost scene's results play `overture`, a scene its act's score, a boss `boss-first` and then `boss-second`, and a won scene's results and the curtain call `curtain`. With `theme-bgm` filled, the game stops its local recording and calls `game.music.play` so Wing can play the replacement across scenes. To change a score, edit `parts` and run `node tools/render-score.mjs`.
 7. Voices: the six lines in two languages. The `voice-<id>` and `voice-<id>-en` slots hold no recording; a file there plays through `wing.say`. Otherwise a local voice of the device reads the line (never a remote service), and otherwise the bundled `call-<id>-<lang>` take plays on the voice bus. The caption shows in every case, also with the voice volume at zero. `node tools/render-calls.mjs` writes the twelve takes from `phrasing` and `delivery`.
 8. `assets/style.jpg` is the style picture the art was drawn from; no slot uses it.
 

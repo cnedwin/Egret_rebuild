@@ -39,6 +39,8 @@ The brief in `wing.project.json` asks for five things, and the demo must show th
 
 ## Play and clone
 
+On your first visit, tap either compass on *Defend Cape of Sails*. The crystal starts with 20 health and the tower sites are empty. Drag over the island to line up two roads before you place your first tower.
+
 | Action | Touch or mouse | Keyboard | Gamepad |
 | --- | --- | --- | --- |
 | Orbit the island | drag | Q, E | |
@@ -192,6 +194,8 @@ How the rows connect: an island's routes, sites and waves name it in `level`; a 
 **Two languages.** `wing.text(id, params)` returns the `strings` row's `zh` or `en`, filling placeholders such as `{name}`. Names, traits, crown and research descriptions live on their content rows, chosen by `wing.language`; changing the language reloads the current screen. `release.json` carries the store text in both languages.
 
 ## How to
+
+**Redraw the compass.** In `src/harbourArt.ts`, keep the ornaments inside `voyageKey` and leave `touchChildren` off. Widen the window and try the lettering and the compass on separate starts. Both should take you to the same island. Tap along the button’s horizontal centre line, four units past either end. You should stay in port.
 
 ### Add a tower, its ranks and its crowns
 

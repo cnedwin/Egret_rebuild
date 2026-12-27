@@ -443,7 +443,9 @@ for (const transport of ['HTTP', 'stdio']) {
       )
     );
     const zip = unzipSync(await exportProjectSourceZip(options));
-    assert.ok(Buffer.from(zip['game.mjs']).includes(marker));
+    assert.match(Buffer.from(zip['game.mjs']).toString(), /import ['"]\.\/src\/main\.ts['"]/);
+    assert.match(Buffer.from(zip['index.html']).toString(), /src="\.\/wing-web\.mjs"/);
+    assert.ok(Buffer.from(zip['wing-web.mjs']).includes(marker));
     assert.equal(Buffer.from(zip['src/main.ts']).toString(), edits['src/main.ts']);
     const { applyAgentChange } = await import('../server/project/agent-undo.mjs');
     const redo = applyAgentChange(fork, written.agentChange);

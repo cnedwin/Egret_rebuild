@@ -36,6 +36,8 @@ The opening hand shows all of it. With *Moss*, *Lotus* and *Fulling Stone* (spri
 
 ## Play and clone
 
+For a blank line, tap *Take your seat*. To bring a word with you, tap one of the three slips instead. On a fresh scroll the first seat asks for 180 points either way.
+
 | Action | Touch or mouse | Keyboard | Gamepad |
 | --- | --- | --- | --- |
 | Take a seat, go on writing, leave the receipt for the shop | the wide button | Enter | A |
@@ -257,6 +259,8 @@ How the rows connect: a slip's `season` names a `seasons` row; a stop's `hostId`
 **Two languages.** `wing.text(id, params)` returns the `strings` row's `zh` or `en` with placeholders such as `{n}` filled. Names and descriptions sit on their content rows (`zh`/`en`, `descriptionZh`/`descriptionEn`, `shortZh`/`shortEn`, `edictZh`/`edictEn`, `lineZh`/`lineEn`, `sampleZh`/`sampleEn`), chosen by `localized` from `wing.language`. A slip shows its Chinese character in both languages, with the English word under it in English. English lines are measured and fitted (`fitLine`, `paragraph`), and a long English verse is split into two lines at the space nearest its middle. `prepareCatalog` switches each credits line's `role` and `name` when the language changes, and `release.json` carries the store text in both languages.
 
 ## How to
+
+**Test the seat button with the keyboard.** `routeButtonKeys` in `src/button-keys.ts` keeps a press with the button that took it. Focus *Take your seat*, hold Enter until you are seated, then release it. The first line should still be empty. On another fresh scroll, focus the same button and try Space. The desk should open only on release.
 
 ### Add a verse form
 

@@ -17,6 +17,9 @@ export function pageButton(wing:WingContext,words:string,
   options:WingUiButtonOptions & {readonly width:number},run:()=>void) {
   const role=options.role??'secondary',face=wing.ui.button(words,options,run);
   const w=options.width,h=options.height??marketTheme.height[role==='primary'?'primary':'secondary'];
+  // The glow and the changing bill amount stay inside the same action.
+  face.sprite.hitArea={x:-w/2,y:-h/2,width:w,height:h};
+  face.sprite.touchChildren=false;
   const g=face.sprite.graphics;
   g.clear();
   g.smoothing=room.pixel*soft;

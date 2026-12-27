@@ -1864,6 +1864,366 @@ function stageReplay(runtime, currentScene, report) {
   return { game: { bind }, capture, start, advance, forget, cancel: () => finish(true) };
 }
 
+// The optional display entry must belong to the very same bundle as play(). Never import a second Engine.
+function createRetroDisplay(game, kit) {
+  const records = new Map();
+  const groups = new Map();
+  const sortable = ['setSortableChildren', 'setZIndex', 'getZIndex', 'getDrawOrder', 'getDrawOrderStatus'].every(
+    key => typeof kit?.[key] === 'function'
+  );
+  let queue = Promise.resolve();
+  let previews = 0,
+    pixels = 0,
+    masks = 0,
+    maskPixels = 0;
+  let depthParents;
+  const unsupported = reason => ({ available: false, state: 'unsupported', reason });
+  const capability = (widget, present, reason) =>
+    !widget
+      ? unsupported('widget-only')
+      : !present
+        ? unsupported('display-module')
+        : reason
+          ? unsupported(reason)
+          : { available: true, state: 'off' };
+  const failed = error => {
+    const reason = typeof error?.code === 'string' ? error.code : 'render-target';
+    return reason === 'RENDER_TARGET_UNSUPPORTED' ? unsupported(reason) : { available: true, state: 'error', reason };
+  };
+
+  function capabilities(spec) {
+    const g = game();
+    const host = !g?.engine || !g.scope ? 'host' : undefined;
+    const draw = typeof kit?.createRenderTexture2D === 'function';
+    const button = ['scale9-btn', 'currency-bar', 'hp-bar'].includes(spec?.kind) && !spec.dataKey;
+    return {
+      observeDisplay: capability(spec, typeof kit?.observeDisplay === 'function'),
+      zIndex: capability(spec, sortable),
+      cacheAsBitmap: capability(spec, typeof kit?.cacheAsBitmap === 'function', host),
+      renderTexture: capability(spec, draw, host || (typeof document === 'undefined' ? 'canvas' : undefined)),
+      pixelHit: capability(
+        spec,
+        draw && typeof kit?.createPixelHitMask === 'function' && typeof kit?.enablePixelHit === 'function',
+        !button ? 'button-only' : host || (!g?.onTap || !g.browser?.pointer ? 'pointer' : undefined)
+      )
+    };
+  }
+
+  function spawn(spec, widgets, layer = game().ui) {
+    const g = game();
+    const display = capabilities(spec);
+    const record = { display };
+    // Sorting the game's entire ui layer would also reorder the game's own controls. Only our siblings share a group.
+    let parent = layer;
+    if (sortable && !depthParents) {
+      depthParents = new Set(widgets.filter(item => Number.isFinite(item.zIndex)).map(item => item.parentId ?? null));
+    }
+    if (layer && depthParents?.has(spec.parentId ?? null)) {
+      try {
+        if (!groups.has(layer)) {
+          const group = g.sprite(undefined, layer);
+          try {
+            kit.setSortableChildren(group, true);
+          } catch (error) {
+            g.remove(group);
+            throw error;
+          }
+          groups.set(layer, group);
+        }
+        parent = record.group = groups.get(layer);
+      } catch (error) {
+        display.zIndex = failed(error);
+      }
+    }
+    let node;
+    if (spec.observeDisplay && display.observeDisplay.available) {
+      // Subscribe before the first addChild, otherwise the initial notifications would be lost.
+      const detached = typeof kit.Sprite === 'function' && g.scope?.use && parent?.addChild;
+      node = detached ? g.scope.use(new kit.Sprite()) : g.sprite(undefined, parent);
+      const log = { available: true, state: 'active', count: 0, events: [] };
+      const note = ({ kind }) => {
+        log.last = kind;
+        log.count++;
+        if (log.events.length === 8) log.events.shift();
+        log.events.push(kind);
+        if (kind === 'disposed') log.state = 'disposed';
+      };
+      try {
+        record.stop = kit.observeDisplay(node, {
+          attached: note,
+          detached: note,
+          addedToStage: note,
+          removedFromStage: note,
+          disposed: note
+        });
+        display.observeDisplay = log;
+      } catch (error) {
+        display.observeDisplay = failed(error);
+      }
+      if (detached) parent.addChild(node);
+    } else node = g.sprite(undefined, parent);
+    records.set(node, record);
+    if (record.group) {
+      try {
+        kit.setZIndex(node, spec.zIndex ?? 0);
+        display.zIndex = { available: true, state: 'active' };
+      } catch (error) {
+        display.zIndex = failed(error);
+      }
+    } else if (Number.isFinite(spec.zIndex) && !sortable) {
+      // On earlier bundles Wing mounted the siblings in stable depth order.
+      display.zIndex = { available: false, state: 'fallback', reason: 'authored-order', value: spec.zIndex };
+    }
+    return node;
+  }
+
+  // A button uses centered coordinates, whereas a local Engine mask starts at (0,0). Pick the shifted child
+  // and let its tap bubble to the original button. A rectangle on the parent must not eat transparent corners.
+  function bindMask(node, record, rect, width, height, rgba) {
+    const bits = new Uint8Array(Math.ceil((width * height) / 8));
+    for (let i = 0; i < width * height; i++) if (rgba[4 * i + 3]) bits[i >> 3] |= 1 << (i & 7);
+    const mask = kit.createPixelHitMask({ width, height, bits });
+    const child = game().sprite(undefined, node);
+    try {
+      child.x = rect.x;
+      child.y = rect.y;
+      const binding = kit.enablePixelHit(child, { mask });
+      if (binding.state !== 'ready') throw { code: binding.reason || 'HIT_TEST_PIXEL_UNAVAILABLE' };
+      child.touchEnabled = true;
+      record.binding = binding;
+      record.hitLayer = child;
+      record.touch = node.touchEnabled;
+      node.touchEnabled = false;
+      record.display.pixelHit = { available: true, state: binding.state, bytes: mask.byteLength };
+    } catch (error) {
+      child.dispose();
+      throw error;
+    }
+  }
+
+  function picture(width, height, rgba) {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw { code: 'canvas' };
+    const image = ctx.createImageData(width, height);
+    image.data.set(rgba);
+    ctx.putImageData(image, 0, 0);
+    return canvas.toDataURL('image/png');
+  }
+
+  // An offscreen cross-origin preview can stop receiving animation frames. Never hold
+  // the inspector's render queue indefinitely while editing beneath a narrow stage.
+  function presentationTick() {
+    return new Promise(resolve => {
+      const frame = requestAnimationFrame(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+      const timer = setTimeout(() => {
+        cancelAnimationFrame(frame);
+        resolve();
+      }, 150);
+    });
+  }
+
+  // Read back at most once per requested feature and mount. Serialize targets and release each after export.
+  function capture(node, record, source, rect, key, scale) {
+    const live = () => records.get(node) === record && !node.isDisposed;
+    record.display[key] = { available: true, state: 'pending' };
+    queue = queue
+      .then(async () => {
+        if (!live()) return;
+        const g = game();
+        const target = (record.target = kit.createRenderTexture2D(g.engine, g.scope));
+        try {
+          // A submitted frame may still occupy the host's queue. Retry only an explicit busy response,
+          // on a later frame and with a hard limit. Any other error belongs in the inspector.
+          for (let attempt = 0; ; attempt++) {
+            try {
+              await target.draw(source, { rect, scale });
+              break;
+            } catch (error) {
+              if (
+                attempt >= 5 ||
+                !['WEBGL2_BACKPRESSURE', 'WEBGPU_BACKPRESSURE'].includes(error?.code) ||
+                typeof requestAnimationFrame !== 'function'
+              )
+                throw error;
+              await presentationTick();
+              if (!live()) return;
+            }
+          }
+          if (!live()) return;
+          const rgba = await target.readPixels();
+          if (!live()) return;
+          const { width, height, revision } = target;
+          if (key === 'pixelHit') bindMask(node, record, rect, width, height, rgba);
+          else
+            record.display.renderTexture = {
+              available: true,
+              state: 'ready',
+              width,
+              height,
+              revision,
+              picture: picture(width, height, rgba)
+            };
+        } finally {
+          record.target = null;
+          target.dispose();
+        }
+      })
+      .catch(error => {
+        if (live()) record.display[key] = failed(error);
+      });
+  }
+
+  function apply(node, spec) {
+    const record = records.get(node);
+    const { display } = record;
+    const g = game();
+    if (spec.cacheAsBitmap && display.cacheAsBitmap.available) {
+      try {
+        record.cache = kit.cacheAsBitmap(g.engine, g.scope, node);
+      } catch (error) {
+        display.cacheAsBitmap = failed(error);
+      }
+    }
+    const { width, height } = spec;
+    const rect = { x: -width / 2, y: -height / 2, width, height };
+    if (spec.pixelHit && display.pixelHit.available) {
+      const area = Math.ceil(width) * Math.ceil(height);
+      if (!node.touchEnabled || !node.numChildren) display.pixelHit = unsupported('pointer');
+      else if (width > 2048 || height > 2048 || masks >= 32 || maskPixels + area > 1048576)
+        display.pixelHit = unsupported('budget');
+      else {
+        masks++;
+        maskPixels += area;
+        // Only the static backing art determines the hit silhouette. Text, badges and child controls can change.
+        capture(node, record, node.getChildAt(0), rect, 'pixelHit', 1);
+      }
+    }
+    if (spec.renderTexture && display.renderTexture.available) {
+      const scale = Math.min(1, 384 / Math.max(width, height));
+      const area = Math.ceil(width * scale) * Math.ceil(height * scale);
+      if (previews >= 16 || pixels + area > 1048576) display.renderTexture = unsupported('budget');
+      else {
+        previews++;
+        pixels += area;
+        record.preview = { rect, scale };
+        display.renderTexture = { available: true, state: 'pending' };
+      }
+    }
+  }
+
+  function finish() {
+    // Preview snapshots belong to the inspector. Normal play only needs the hit masks.
+    let presenting = false;
+    for (const [node, record] of records) {
+      if (!record.preview) continue;
+      if (!presenting && typeof requestAnimationFrame === 'function') {
+        // Give text its first presentation before taking the local picture, including in a paused draft.
+        presenting = true;
+        queue = queue.then(() => {
+          if (!records.has(node)) return;
+          game().invalidate?.();
+          return presentationTick().then(presentationTick);
+        });
+      }
+      const { rect, scale } = record.preview;
+      record.preview = null;
+      capture(node, record, node, rect, 'renderTexture', scale);
+    }
+    return queue;
+  }
+
+  function index(node) {
+    const group = records.get(node)?.group;
+    if (group && group === node.parent) {
+      try {
+        return kit.getDrawOrder(group).indexOf(node);
+      } catch {}
+    }
+    return node.parent.getChildIndex(node);
+  }
+
+  function frame(node) {
+    const record = records.get(node);
+    if (!record) return { display: capabilities() };
+    const display = { ...record.display };
+    const { cache, binding, group } = record;
+    if (cache) {
+      const { state, reason, hits, rebuilds } = cache;
+      display.cacheAsBitmap = { available: reason !== 'unsupported', state, reason, hits, rebuilds };
+    }
+    if (binding) display.pixelHit = { ...display.pixelHit, state: binding.state, reason: binding.reason };
+    if (record.stop) display.observeDisplay = { ...display.observeDisplay, events: [...display.observeDisplay.events] };
+    if (group && display.zIndex.state === 'active') {
+      try {
+        const value = kit.getZIndex(node);
+        const position = index(node);
+        const { enabled, sorts, sortedChildren } = kit.getDrawOrderStatus(group);
+        display.zIndex = {
+          available: enabled,
+          state: enabled ? 'active' : 'off',
+          value,
+          index: position,
+          sorts,
+          sortedChildren
+        };
+      } catch (error) {
+        display.zIndex = failed(error);
+      }
+    } else if (display.zIndex.state === 'fallback' && node.parent)
+      display.zIndex = { ...display.zIndex, index: index(node) };
+    return { display };
+  }
+
+  function hit(node, x, y) {
+    const layer = records.get(node)?.hitLayer;
+    if (!layer) return undefined;
+    try {
+      const g = game();
+      const point = g.ui?.localToGlobal?.(x, y) ?? g.toStage(x, y);
+      return g.browser.stage.hitTest(point.x, point.y) === layer;
+    } catch {
+      return false;
+    }
+  }
+
+  function remove(node) {
+    const record = records.get(node);
+    if (!record) return;
+    records.delete(node);
+    record.stop?.();
+    record.target?.dispose();
+    record.cache?.dispose();
+    record.binding?.dispose();
+    if (record.hitLayer) {
+      if (!record.hitLayer.isDisposed) record.hitLayer.dispose();
+      if (!node.isDisposed) node.touchEnabled = record.touch;
+    }
+  }
+
+  function dispose() {
+    for (const node of records.keys()) remove(node);
+    for (const group of groups.values()) if (!group.isDisposed && group.parent) game().remove(group);
+    groups.clear();
+    queue = Promise.resolve();
+    depthParents = undefined;
+    previews = pixels = masks = maskPixels = 0;
+  }
+
+  // Bring a live modal above the authored range [-99999, 99999]. Reordering children
+  // alone cannot win against a higher zIndex in a sortable display group.
+  function modal(node, spec, raised) {
+    if (records.get(node)?.group) kit.setZIndex(node, raised ? 100000 : (spec.zIndex ?? 0));
+    if (raised) game().toFront?.(node);
+  }
+  return { spawn, apply, finish, frame, index, hit, remove, dispose, modal };
+}
+
 function createWingController(mode, initialConfig, kit = null) {
   const projectId =
     initialConfig.projectId ||
@@ -1983,6 +2343,15 @@ function createWingController(mode, initialConfig, kit = null) {
   }
   /** The sounds an audio slot replaces, when its definition names them; `sfx-<name>` replaces `<name>` otherwise. */
   const slotSounds = { ...(initialConfig.sounds || {}) };
+  const audioKinds = new Map(Object.entries(initialConfig.audioKinds || {}));
+  const gameMusicSlots = new Set(initialConfig.gameMusicSlots || []);
+  // Scene recordings and individual stems are read through wing.asset. Only a global theme may displace
+  // game.music. Older workbenches also assigned sfx- IDs to music, effects and voice alike.
+  function isMusicSlot(id) {
+    if (gameMusicSlots.has(id)) return false;
+    if (!audioKinds.has(id)) return id.endsWith('-bgm');
+    return audioKinds.get(id) === 'audio_bgm' && (id.endsWith('-bgm') || id.startsWith('sfx-'));
+  }
   /**
    * 3D slots, by slot id: every stand-in the game placed with `wing.slot3d`, which the game moves and tests, and the
    * model that follows it once the slot holds one. An id may have many, as every soldier of a kind does.
@@ -2153,7 +2522,8 @@ function createWingController(mode, initialConfig, kit = null) {
    * game's music. Filled, Kitewake's theme had looped on every screen and over each course's own recorded tracks. A
    * game whose code writes no music (`gameMusic: false` in its boot) has none to follow, and hears the file throughout.
    */
-  const musicFollowsGame = initialConfig.gameMusic !== false;
+  // A template that plays the theme itself must also own a new global override, even without game.music calls.
+  const musicFollowsGame = initialConfig.gameMusic !== false || gameMusicSlots.has('theme-bgm');
   /** The piece the game asked for last and has not stopped since, `{ mood }`, or null. */
   let musicAsked = null;
   /** Whether the game asked for music while the screen now being set up was set up. */
@@ -2223,7 +2593,7 @@ function createWingController(mode, initialConfig, kit = null) {
    */
   function musicSlot() {
     if (typeof Audio === 'undefined') return null;
-    return [...audioSlotUrls].find(([id, url]) => id.endsWith('-bgm') && url && !failedBgm.has(url)) ?? null;
+    return [...audioSlotUrls].find(([id, url]) => isMusicSlot(id) && url && !failedBgm.has(url)) ?? null;
   }
 
   /** Whether a music slot's file is to be heard now: where the game plays its music, or throughout. */
@@ -2427,6 +2797,9 @@ function createWingController(mode, initialConfig, kit = null) {
   const entities = new Map();
   const spawnedPropActors = [];
   const spawnedUiWidgets = [];
+  const widgetEntries = new WeakMap();
+  const retroDisplay = createRetroDisplay(() => runtime.rawGame, kit);
+  let widgetSkin;
   let widgetTap = null;
   let heroShieldTimer = 0;
   const sceneDefs = new Map();
@@ -3487,7 +3860,7 @@ function createWingController(mode, initialConfig, kit = null) {
   /** Where an object is drawn among all others: its place in each container it sits in, from the stage down. */
   function drawOrder(node) {
     const order = [];
-    for (let at = node; at?.parent?.getChildIndex; at = at.parent) order.unshift(at.parent.getChildIndex(at));
+    for (let at = node; at?.parent?.getChildIndex; at = at.parent) order.unshift(retroDisplay.index(at));
     return order;
   }
 
@@ -3508,6 +3881,33 @@ function createWingController(mode, initialConfig, kit = null) {
       // A scene of too many objects is not searched.
       return null;
     }
+  }
+
+  // The inspector needs the entire authored box even for a row outside a scroll window.
+  // The overlay and image capture also need the intersection of all enclosing windows.
+  function widgetClip(node, sx, sy) {
+    let clip;
+    for (let at = node.parent; at; at = at.parent) {
+      const bounds = at.clipRect;
+      if (!bounds) continue;
+      const box = boxOnStage(at, bounds);
+      const left = Math.max(clip?.left ?? -Infinity, box.left * sx);
+      const top = Math.max(clip?.top ?? -Infinity, box.top * sy);
+      const right = Math.min(clip ? clip.left + clip.width : Infinity, (box.left + box.width) * sx);
+      const bottom = Math.min(clip ? clip.top + clip.height : Infinity, (box.top + box.height) * sy);
+      clip = { left, top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+    }
+    return clip;
+  }
+
+  function widgetState(node) {
+    const entry = widgetEntries.get(node);
+    if (!entry?.scroll) return {};
+    return {
+      scrollY: entry.scroll.scrollY,
+      maxScrollY: entry.scroll.maxY,
+      ...(entry.list && { selectedIndex: entry.list.selected })
+    };
   }
 
   // The layout editor works in the game's units. Report the actual local bounds (including
@@ -3537,7 +3937,7 @@ function createWingController(mode, initialConfig, kit = null) {
       if (!(right > left && bottom > top)) continue;
       // Numeric position edits may put a control outside the canvas. Keep its layer available for reset.
       const onCanvas = right > 0 && bottom > 0 && left < rect.width && top < rect.height;
-      if (!onCanvas && !layoutOverrideFor(rec.layoutId || rec.id)) continue;
+      if (!onCanvas && !rec.uiSpec?.parentId && !layoutOverrideFor(rec.layoutId || rec.id)) continue;
       const origin = n.parent.localToGlobal(0, 0);
       const px = n.parent.localToGlobal(1, 0);
       const py = n.parent.localToGlobal(0, 1);
@@ -3561,6 +3961,8 @@ function createWingController(mode, initialConfig, kit = null) {
         isSpawnedProp: rec.isSpawnedProp,
         isUiWidget: rec.isUiWidget,
         uiSpec: spec,
+        ...(spec && { clip: widgetClip(n, sx, sy) }),
+        ...retroDisplay.frame(n),
         source: rec.source,
         color: hexString(rec.color),
         cx: (left + right) / 2,
@@ -3578,6 +3980,7 @@ function createWingController(mode, initialConfig, kit = null) {
           alpha: n.alpha,
           parentScaleX: px.x - origin.x,
           parentScaleY: py.y - origin.y,
+          ...widgetState(n),
           room: roomBeside(n),
           // Words in runs of several looks are not one line to type over.
           text: words === undefined || Array.isArray(words) ? undefined : String(words),
@@ -3608,12 +4011,7 @@ function createWingController(mode, initialConfig, kit = null) {
       placeUiWidgets();
       return;
     }
-    for (const { container, spec } of spawnedUiWidgets) {
-      runtime.rawGame.remove(container);
-      entities.delete(spec.id);
-    }
-    spawnedUiWidgets.length = 0;
-    for (const spec of widgets) spawnUiWidgetOnStage(spec);
+    replaceUiWidgets();
   }
 
   // Only an explicit image request reads pixels. Draw into the clipped canvas directly so neither
@@ -3623,10 +4021,11 @@ function createWingController(mode, initialConfig, kit = null) {
     const rect = runtime.rawGame.canvas.getBoundingClientRect();
     const box = retroBoxes(rect).find(b => b.id === id && b.editable);
     if (!box) return {};
-    const left = Math.max(0, box.left),
-      top = Math.max(0, box.top);
-    const width = Math.min(rect.width, box.left + box.width) - left;
-    const height = Math.min(rect.height, box.top + box.height) - top;
+    const clip = box.clip ?? box;
+    const left = Math.max(0, box.left, clip.left),
+      top = Math.max(0, box.top, clip.top);
+    const width = Math.min(rect.width, box.left + box.width, clip.left + clip.width) - left;
+    const height = Math.min(rect.height, box.top + box.height, clip.top + clip.height) - top;
     if (!(width > 0 && height > 0)) return {};
     const scale = Math.min(2, 384 / Math.max(width, height));
     const canvas = document.createElement('canvas');
@@ -3645,7 +4044,17 @@ function createWingController(mode, initialConfig, kit = null) {
   // The layer list is still available when an artist hides a control. These masks never enter
   // layout.json and are removed before gameplay or a scene change.
   const maskedControls = new Set();
-  async function applyRetroLayout({ layout: next, playing, sceneId, hidden, hiddenScene, captureId }) {
+  async function applyRetroLayout({
+    layout: next,
+    playing,
+    sceneId,
+    hidden,
+    hiddenScene,
+    captureId,
+    inspectOnly,
+    allowPendingDisplay
+  }) {
+    if (inspectOnly) return retroFrame();
     if (captureId) return captureControl(captureId);
     for (const node of maskedControls) {
       if (!node.isDisposed && !node.removed) node.visible = true;
@@ -3676,8 +4085,19 @@ function createWingController(mode, initialConfig, kit = null) {
     if (runtime.pausedByStudio !== !playing) {
       runtime.pausedByStudio = !playing;
       // While editing, an initially hidden popup must be available for selection.
-      for (const { spec, container } of spawnedUiWidgets) {
-        if (spec.kind === 'popup-panel') container.visible = !playing || !spec.initialHidden;
+      for (const { spec, container, scroll, list } of spawnedUiWidgets) {
+        if (spec.kind === 'popup-panel') {
+          container.visible = !playing || !spec.initialHidden;
+          retroDisplay.modal(container, spec, playing && container.visible);
+        }
+        if (scroll) {
+          scroll.enabled = !!playing;
+          scroll.touchChildren = !!playing;
+          if (!playing) {
+            if (list) list.selected = -1;
+            scroll.scrollY = spec.scrollY ?? 0;
+          }
+        }
       }
       if (playing) {
         // Ignore later controls created by gameplay after an empty first screen.
@@ -3687,13 +4107,15 @@ function createWingController(mode, initialConfig, kit = null) {
       } else {
         game.pause();
         // A popup brought forward during play should not change the editor's layer order.
-        for (const { container } of spawnedUiWidgets) game.toFront?.(container);
+        for (const { spec, container } of spawnedUiWidgets) if (!spec.parentId) game.toFront?.(container);
       }
       followPause();
     }
-    const { left, top, width, height } = game.canvas.getBoundingClientRect();
-    const rect = { left, top, width, height };
-    const boxes = retroBoxes(rect);
+    const ready = retroDisplay.finish();
+    // Only an editor that polls pending previews can request an immediate geometry response.
+    // Play mode and callers requesting a completed render still wait for pixel picking.
+    if (playing || !allowPendingDisplay) await ready;
+    const frame = retroFrame();
     if (!playing && Array.isArray(hidden) && (!hiddenScene || hiddenScene === activeSceneId)) {
       const mask = new Set(hidden);
       for (const rec of entities.values()) {
@@ -3702,6 +4124,12 @@ function createWingController(mode, initialConfig, kit = null) {
         rec.node.visible = false;
       }
     }
+    return frame;
+  }
+
+  function retroFrame() {
+    const { left, top, width, height } = runtime.rawGame.canvas.getBoundingClientRect();
+    const rect = { left, top, width, height };
     return {
       designWidth: runtime.designWidth,
       designHeight: runtime.designHeight,
@@ -3709,7 +4137,7 @@ function createWingController(mode, initialConfig, kit = null) {
       rect,
       currentScene: activeSceneId,
       scenes: wing.scenes.list(),
-      boxes,
+      boxes: retroBoxes(rect),
       dataKeys: { state: Object.keys(runtime.latestState), save: Object.keys(saveMem), tuning: Object.keys(tuning) }
     };
   }
@@ -3779,6 +4207,7 @@ function createWingController(mode, initialConfig, kit = null) {
         isSpawnedProp: Boolean(rec.isSpawnedProp),
         isUiWidget: Boolean(rec.isUiWidget),
         uiSpec: rec.uiSpec ? { ...rec.uiSpec } : null,
+        ...(rec.uiSpec && { clip: widgetClip(n, scaleX, scaleY) }),
         source: rec.source,
         color: hexString(rec.color),
         cx: middle.x * scaleX,
@@ -3796,6 +4225,7 @@ function createWingController(mode, initialConfig, kit = null) {
           rotation: Math.round(Number(n.rotation) || 0),
           scaleX: Number((n.scaleX ?? 1).toFixed(2)),
           scaleY: Number((n.scaleY ?? 1).toFixed(2)),
+          ...widgetState(n),
           alpha: Number((n.alpha ?? 1).toFixed(2))
         }
       });
@@ -3848,15 +4278,20 @@ function createWingController(mode, initialConfig, kit = null) {
   async function applySlot2D(slotId, url) {
     const before = new Map([...slotHolders.keys()].map(id => [id, slotFile(id, false)]));
     slots[slotId] = url;
-    if (isAudioUrl(url) || Array.isArray(slotSounds[slotId]) || /^(?:sfx|voice)-|-sfx$|-bgm$/.test(slotId)) {
+    if (
+      audioKinds.has(slotId) ||
+      isAudioUrl(url) ||
+      Array.isArray(slotSounds[slotId]) ||
+      /^(?:sfx|voice)-|-sfx$|-bgm$/.test(slotId)
+    ) {
       if (!url) {
         audioSlotUrls.delete(slotId);
         // Emptied, the music slot that plays gives way to another's file, or to the game's own music.
-        if (slotId.endsWith('-bgm') && bgmAudioEl && bgmSlotId === slotId) stopBgm();
+        if (bgmAudioEl && bgmSlotId === slotId) stopBgm();
       } else {
         audioSlotUrls.set(slotId, url);
         // A file the workbench gives again is tried again. It is heard at once where the game plays its music.
-        if (slotId.endsWith('-bgm')) {
+        if (isMusicSlot(slotId)) {
           failedBgm.delete(url);
           if (musicWanted()) playBgm(url, slotId);
         }
@@ -4208,7 +4643,7 @@ function createWingController(mode, initialConfig, kit = null) {
         }
       }
 
-      if (typeof url === 'string' && url.includes('.sheet.json')) {
+      if (typeof url === 'string' && /\.sheet\.json(?:[?#]|$)/i.test(url)) {
         const res = await fetch(url, { cache: 'no-store' });
         const sheet = await res.json();
         const frameUrls = Array.isArray(sheet.frames) ? sheet.frames : [];
@@ -4229,6 +4664,9 @@ function createWingController(mode, initialConfig, kit = null) {
           }
           clearMountedVisuals();
           holder.animSprites = loaded.splice(0);
+          holder.fourState = sheet.type === 'wing-anim-4state' && holder.animSprites.length === 4;
+          holder.frameRate = Number.isFinite(sheet.fps) && sheet.fps > 0 ? sheet.fps : 10;
+          holder.framePosition = 0;
           holder.animSprites[0].visible = true;
           if (holder.fallbackSprite) holder.fallbackSprite.visible = false;
           postToWorkbench('slot-applied', {
@@ -4268,6 +4706,7 @@ function createWingController(mode, initialConfig, kit = null) {
 
   /** The sounds an audio slot replaces. */
   function soundsOfSlot(slotId) {
+    if (audioKinds.get(slotId) === 'audio_bgm' || isMusicSlot(slotId)) return [];
     const named = slotSounds[slotId];
     if (Array.isArray(named) && named.length) return named;
     return slotId.startsWith('sfx-') ? [slotId.slice(4)] : [];
@@ -5694,7 +6133,11 @@ function createWingController(mode, initialConfig, kit = null) {
      * kind (`portrait` for `portrait-caocao`, when the code builds the name as `'portrait-' + id`); null without one.
      */
     asset(slotId) {
-      return slotFile(slotId, false);
+      const file = slotFile(slotId, false);
+      // A game with an editable master theme either plays it itself or yields to Wing while it is filled.
+      // When the creator adds a separate global slot, the same player must own it.
+      if (!file && slotId === 'theme-bgm' && audioKinds.get(slotId) === 'audio_bgm') return musicSlot()?.[1] ?? null;
+      return file;
     },
     tune(key, fallback) {
       if (Object.prototype.hasOwnProperty.call(tuning, key)) {
@@ -6564,6 +7007,8 @@ function createWingController(mode, initialConfig, kit = null) {
 
   /** Where a widget of Wing's own stands: docked to a side of the screen, or where it was put, all of it in sight. */
   function resolveUiWidgetCoords(spec) {
+    // Nested coordinates belong to the parent's centre, including positions beyond a scroll window.
+    if (spec.parentId) return { x: spec.x ?? 0, y: spec.y ?? 0 };
     const scale = Math.abs(spec.scale || 1);
     const w = (Number(spec.width) || 140) * scale;
     const h = (Number(spec.height) || 44) * scale;
@@ -6633,11 +7078,19 @@ function createWingController(mode, initialConfig, kit = null) {
 
   function hitTestUiWidget(uw, px, py) {
     // Plain text and panel art are decoration, even when drawn on top of a button.
-    if (uw?.spec.kind === 'label' || uw?.spec.kind === 'panel') return false;
-    if (!uw?.container || uw.container.removed || uw.container.visible === false) return false;
-    const halfW = (Number(uw.spec.width) || 140) * Math.abs(uw.container.scaleX || 1) * 0.5;
-    const halfH = (Number(uw.spec.height) || 44) * Math.abs(uw.container.scaleY || 1) * 0.5;
-    return Math.abs(px - uw.container.x) <= halfW && Math.abs(py - uw.container.y) <= halfH;
+    if (!uw || uw.decoration || !shownOnStage(uw.container)) return false;
+    const { container, spec } = uw;
+    const point = runtime.rawGame.ui?.localToGlobal?.(px, py) ?? { x: px, y: py };
+    for (let at = container.parent; at; at = at.parent) {
+      const clip = at.clipRect;
+      if (!clip) continue;
+      const { x, y } = at.globalToLocal(point.x, point.y);
+      if (x < clip.x || x > clip.x + clip.width || y < clip.y || y > clip.y + clip.height) return false;
+    }
+    const pixel = retroDisplay.hit(container, px, py);
+    if (pixel !== undefined) return pixel;
+    const { x, y } = container.globalToLocal(point.x, point.y);
+    return Math.abs(x) <= spec.width / 2 && Math.abs(y) <= spec.height / 2;
   }
 
   runtime.isPointerConsumedByUi = ptr => {
@@ -6682,7 +7135,65 @@ function createWingController(mode, initialConfig, kit = null) {
         : words;
   }
 
-  function spawnUiWidgetOnStage(widgetSpec) {
+  // Mount by ancestry, not file order. A missing parent, a cycle or a parent in a different
+  // scene must not turn a child into a full-screen control. The same order drives picking.
+  function mountUiWidgets() {
+    const children = new Map();
+    for (const spec of layout.uiWidgets) {
+      const parent = spec.parentId || null;
+      if (!children.has(parent)) children.set(parent, []);
+      children.get(parent).push(spec);
+    }
+    const mounted = new Set();
+    function mount(parent, depth = 1) {
+      if (depth > 8) return;
+      const group = children.get(parent?.spec.id ?? null);
+      if (!group) return;
+      group.sort((a, b) => (a.zIndex ?? 0) - (b.zIndex ?? 0));
+      for (const spec of group) {
+        if (mounted.has(spec.id)) continue;
+        if (parent && (spec.kind === 'popup-panel' || (parent.spec.sceneId ?? null) !== (spec.sceneId ?? null)))
+          continue;
+        const entry = spawnUiWidgetOnStage(spec, parent);
+        if (!entry) continue;
+        mounted.add(spec.id);
+        if (['skin', 'scroll', 'panel'].includes(spec.kind)) mount(entry, depth + 1);
+        retroDisplay.apply(entry.container, entry.spec);
+      }
+    }
+    mount();
+    if (!runtime.pausedByStudio) {
+      for (const { spec, container } of spawnedUiWidgets)
+        if (spec.kind === 'popup-panel' && container.visible) retroDisplay.modal(container, spec, true);
+    }
+  }
+
+  function replaceUiWidgets() {
+    widgetTap = null;
+    for (const { container, spec } of spawnedUiWidgets) {
+      if (!spec.parentId && !container.isDisposed) runtime.rawGame.remove(container);
+      entities.delete(spec.id);
+    }
+    spawnedUiWidgets.length = 0;
+    retroDisplay.dispose();
+    mountUiWidgets();
+  }
+
+  // Play text supports the same outline and shadow on a fixed label and on a reused list row.
+  function widgetTextStyle(spec) {
+    const { strokeWidth, shadowBlur = 0, shadowX = 0, shadowY = 0 } = spec;
+    const style = {};
+    if (strokeWidth > 0) {
+      style.stroke = strokeWidth;
+      style.strokeColor = inkValue(spec.strokeColor) ?? 0;
+    }
+    if (shadowBlur || shadowX || shadowY) {
+      style.shadow = { color: inkValue(spec.shadowColor) ?? 0, blur: shadowBlur, offsetX: shadowX, offsetY: shadowY };
+    }
+    return style;
+  }
+
+  function spawnUiWidgetOnStage(widgetSpec, parent) {
     const g = runtime.rawGame;
     if (!g || (runtime.mode !== '2d' && !g.ui)) return null;
     if (widgetSpec.sceneId && activeSceneId && widgetSpec.sceneId !== activeSceneId) return null;
@@ -6697,6 +7208,9 @@ function createWingController(mode, initialConfig, kit = null) {
     const defaults = {
       label: { width: 180, height: 36, label: '文本', text: '文本', anchor: 'free', action: 'none', badge: '' },
       panel: { width: 240, height: 120, label: '底板', text: '', anchor: 'free', action: 'none', badge: '' },
+      skin: { width: 240, height: 120, label: '皮肤', text: '', anchor: 'free', action: 'none', badge: '' },
+      scroll: { width: 240, height: 180, label: '滚动容器', text: '', anchor: 'free', action: 'none', badge: '' },
+      list: { width: 240, height: 180, label: '列表', text: '', anchor: 'free', action: 'none', badge: '' },
       'currency-bar': {
         width: narrow ? 148 : 176,
         height: 38,
@@ -6744,17 +7258,24 @@ function createWingController(mode, initialConfig, kit = null) {
     };
 
     const rawW = Number(widgetSpec.width) || defaults.width;
-    const w = Math.min(rawW, Math.max(96, dw - 20));
+    const w = parent ? rawW : Math.min(rawW, Math.max(96, dw - 20));
     const h = Number(widgetSpec.height) || defaults.height;
     widgetSpec.width = w;
     widgetSpec.height = h;
-    if (!widgetSpec.anchor) widgetSpec.anchor = defaults.anchor;
+    if (parent) widgetSpec.anchor = 'free';
+    else if (!widgetSpec.anchor) widgetSpec.anchor = defaults.anchor;
     if (widgetSpec.text === undefined) widgetSpec.text = defaults.text;
     if (widgetSpec.action === undefined) widgetSpec.action = defaults.action;
     if (widgetSpec.badge === undefined) widgetSpec.badge = defaults.badge;
 
-    const uiLayer = g.ui || undefined;
-    const container = g.sprite(undefined, uiLayer);
+    const skin = widgetSpec.kind === 'skin';
+    const viewport = widgetSpec.kind === 'scroll' || widgetSpec.kind === 'list';
+    if ((skin || viewport) && kit?.createSkinUi) widgetSkin ??= kit.createSkinUi(g);
+    if (viewport && (!widgetSkin?.scroll || (widgetSpec.kind === 'list' && !widgetSkin.list) || !g.browser?.pointer)) {
+      warnOnce('滚动容器和列表需要支持 Skin 和指针输入的引擎，已跳过该控件。');
+      return null;
+    }
+    const container = retroDisplay.spawn(widgetSpec, layout.uiWidgets, parent?.children ?? g.ui);
     const pos = resolveUiWidgetCoords(widgetSpec);
     if (widgetSpec.kind === 'popup-panel' && widgetSpec.initialHidden && !runtime.pausedByStudio) {
       container.visible = false;
@@ -6769,26 +7290,47 @@ function createWingController(mode, initialConfig, kit = null) {
     let labelNode = null;
     let badgeNode = null;
 
-    const decoration = widgetSpec.kind === 'panel' || widgetSpec.kind === 'label';
     const panel = widgetSpec.kind === 'panel';
+    const decoration = panel || skin || widgetSpec.kind === 'label';
     const background =
-      inkValue(widgetSpec.backgroundColor) ?? (panel ? (inkValue(widgetSpec.color) ?? 0x1e293b) : undefined);
+      inkValue(widgetSpec.backgroundColor) ??
+      (panel ? (inkValue(widgetSpec.color) ?? 0x1e293b) : skin || viewport ? 0x1e293b : undefined);
     const color = panel && !widgetSpec.backgroundColor ? 0xffffff : (inkValue(widgetSpec.color) ?? 0xffffff);
     const accent = inkValue(widgetSpec.accentColor) ?? 0x65dcd1;
     const darkInk = (accent >>> 16) * 299 + ((accent >>> 8) & 255) * 587 + (accent & 255) * 114 > 145000;
     const radius = fallback =>
       Number.isFinite(widgetSpec.radius)
-        ? Math.max(0, Math.min(widgetSpec.radius, w / 2, h / 2, fallback === 12 ? 18 : 64))
+        ? Math.max(0, Math.min(widgetSpec.radius, w / 2, h / 2, widgetSpec.kind === 'popup-panel' ? 18 : 64))
         : fallback;
     const fontSize = Math.max(1, Math.min(256, Number(widgetSpec.fontSize) || 0));
     const size = fallback => (widgetSpec.fontSize ? fontSize : fallback);
+    const style = widgetTextStyle(widgetSpec);
+    const uiEntry = {
+      spec: widgetSpec,
+      container,
+      decoration,
+      children: container,
+      inScroll: Boolean(parent?.inScroll || parent?.scroll),
+      lastCoins: wing.save.get('coins', 100)
+    };
+    const tap = (extra = {}) => {
+      if (runtime.pausedByStudio || runtime.modalPaused || runtime.shellPaused || !shownOnStage(container)) return;
+      widgetTap = { entry: uiEntry, ...extra };
+    };
+    if (skin && widgetSkin) {
+      const box = widgetSkin.box({ in: container, x: -w / 2, y: -h / 2, width: w, height: h });
+      widgetSkin.shape({ in: box, width: w, height: h, color: background, radius: radius(12) });
+      uiEntry.children = box;
+    }
     // Draw the backing art for a panel, or the geometry of a commercial widget.
     g.sprite(gr => {
-      if (widgetSpec.kind === 'label') return;
-      if (widgetSpec.kind === 'panel') {
-        gr.beginFill(background)
-          .drawRect(-w / 2, -h / 2, w, h)
-          .endFill();
+      if (widgetSpec.kind === 'label' || (skin && widgetSkin)) return;
+      if (panel || skin || viewport) {
+        const corner = radius(skin ? 12 : 0);
+        gr.beginFill(background);
+        if (corner > 0) gr.drawRoundRect(-w / 2, -h / 2, w, h, corner);
+        else gr.drawRect(-w / 2, -h / 2, w, h);
+        gr.endFill();
       } else if (widgetSpec.kind === 'currency-bar') {
         gr.beginFill(background ?? 0x101820, 0.92)
           .drawRoundRect(-w / 2, -h / 2, w, h, 10)
@@ -6866,20 +7408,73 @@ function createWingController(mode, initialConfig, kit = null) {
       }
     }, container);
 
-    // Label text
-    if (decoration) {
+    if (viewport) {
+      const scroll = widgetSkin.scroll({
+        in: container,
+        x: -w / 2,
+        y: -h / 2,
+        width: w,
+        height: h,
+        horizontal: false,
+        bounce: false,
+        enabled: !runtime.pausedByStudio
+      });
+      uiEntry.scroll = scroll;
+      scroll.touchChildren = !runtime.pausedByStudio;
+      // Play also polls presses. Register the viewport with Play so the game cannot take a row's press.
+      g.onTap?.(scroll, () => {});
+      if (widgetSpec.kind === 'scroll') {
+        const content = widgetSkin.box({ in: scroll, width: w, height: Math.max(h, widgetSpec.contentHeight ?? h) });
+        // A scroll of zero places the origin at the centre of the window, not the centre of the entire content.
+        uiEntry.children = Object.assign(g.sprite(undefined, content), { x: w / 2, y: h / 2 });
+      } else {
+        const rowHeight = widgetSpec.rowHeight ?? 36;
+        uiEntry.list = widgetSkin.list({
+          in: scroll,
+          items: widgetSpec.items ?? [],
+          item(ui, row) {
+            row.natural({ width: w, height: rowHeight });
+            const stripe = ui.shape({ in: row, width: w, height: rowHeight, color: accent, opacity: 0 });
+            const label = g.text('', {
+              ...style,
+              x: 10,
+              y: rowHeight / 2,
+              size: size(16),
+              color,
+              baseline: 'middle',
+              layer: row
+            });
+            return {
+              update(item) {
+                label.text = item;
+              },
+              show(state, selected) {
+                stripe.set({ opacity: state === 'down' ? 0.55 : selected ? 0.35 : 0 });
+              }
+            };
+          },
+          onTap: (item, index) => tap({ item, index })
+        });
+      }
+      scroll.scrollY = widgetSpec.scrollY ?? 0;
+    } else if (decoration) {
       if (widgetSpec.text || widgetSpec.dataKey) {
         labelNode = g.text(String(widgetSpec.text), {
+          ...style,
+          ...(skin && widgetSkin && { x: w / 2, y: h / 2 }),
           size: size(24),
           color,
           align: 'center',
           baseline: 'middle',
-          layer: container
+          layer: uiEntry.children
         });
       }
+      if (skin && widgetSkin)
+        uiEntry.children = Object.assign(g.sprite(undefined, uiEntry.children), { x: w / 2, y: h / 2 });
     } else if (widgetSpec.kind === 'currency-bar') {
       const coinsVal = wing.save.get('coins', 100);
       labelNode = g.text(`${widgetSpec.text}: ${coinsVal}`, {
+        ...style,
         x: -4,
         y: widgetSpec.fontSize ? -fontSize / 2 : -8,
         size: size(14),
@@ -6891,6 +7486,7 @@ function createWingController(mode, initialConfig, kit = null) {
       g.text('+', { x: w / 2 - 17, y: -9, size: 16, color: 0xffffff, align: 'center', bold: true, layer: container });
     } else if (widgetSpec.kind === 'popup-panel') {
       labelNode = g.text(widgetSpec.text, {
+        ...style,
         x: 0,
         y: -h / 2 + (widgetSpec.fontSize ? 19 - fontSize / 2 : 10),
         size: size(15),
@@ -6917,6 +7513,7 @@ function createWingController(mode, initialConfig, kit = null) {
               .slice(0, -1)
               .join('') + '…';
         g.text(lines.slice(0, rows).join('\n'), {
+          ...style,
           y: -6,
           size: bodySize,
           color,
@@ -6927,6 +7524,7 @@ function createWingController(mode, initialConfig, kit = null) {
       }
       const buttonText = widgetSpec.action === 'close-popup' ? '关闭' : '✨ 点击领取 +88 星币';
       g.text(widgetSpec.buttonText ?? buttonText, {
+        ...style,
         x: 0,
         y: h / 2 - 33,
         size: 13,
@@ -6937,6 +7535,7 @@ function createWingController(mode, initialConfig, kit = null) {
       });
     } else {
       labelNode = g.text(widgetSpec.text, {
+        ...style,
         x: 0,
         y: widgetSpec.fontSize ? -fontSize / 2 : -8,
         size: size(widgetSpec.kind === 'hp-bar' ? 12 : 14),
@@ -6984,18 +7583,18 @@ function createWingController(mode, initialConfig, kit = null) {
       source: `UI预制件 (${widgetSpec.anchor})`
     });
 
-    const uiEntry = { spec: widgetSpec, container, labelNode, badgeNode, lastCoins: wing.save.get('coins', 100) };
-    if (!decoration && typeof g.onTap === 'function') {
+    Object.assign(uiEntry, { labelNode, badgeNode });
+    widgetEntries.set(container, uiEntry);
+    if (!decoration && !viewport && typeof g.onTap === 'function') {
       // A sprite registered with the engine wins picking over a game button below it. Polling
       // pointer.pressed alone misses that press because the button consumes it before update.
       if (widgetSpec.kind !== 'popup-panel') container.hitArea = { x: -w / 2, y: -h / 2, width: w, height: h };
-      g.onTap(container, activation => {
-        if (runtime.pausedByStudio || runtime.modalPaused || runtime.shellPaused || !container.visible) return;
-        widgetTap = {
-          entry: uiEntry,
-          outside: Math.abs(activation?.localX || 0) > w / 2 || Math.abs(activation?.localY || 0) > h / 2
-        };
-      });
+      // Skin's listener releases a button as soon as an ancestor starts scrolling.
+      if (uiEntry.inScroll) widgetSkin.onTap(container, () => tap());
+      else
+        g.onTap(container, activation =>
+          tap({ outside: Math.abs(activation?.localX || 0) > w / 2 || Math.abs(activation?.localY || 0) > h / 2 })
+        );
     }
     refreshWidgetValue(uiEntry);
     spawnedUiWidgets.push(uiEntry);
@@ -7005,14 +7604,13 @@ function createWingController(mode, initialConfig, kit = null) {
   function spawnSavedLevelProps() {
     spawnedPropActors.length = 0;
     widgetTap = null;
+    retroDisplay.dispose();
     spawnedUiWidgets.length = 0;
     heroShieldTimer = 0;
     for (const p of layout.props) {
       spawnLevelPropOnStage(p);
     }
-    for (const uw of layout.uiWidgets) {
-      spawnUiWidgetOnStage(uw);
-    }
+    mountUiWidgets();
   }
 
   /**
@@ -7039,6 +7637,10 @@ function createWingController(mode, initialConfig, kit = null) {
       try {
         rawGame.scope.use({
           dispose: () => {
+            retroDisplay.dispose();
+            widgetTap = null;
+            spawnedUiWidgets.length = 0;
+            widgetSkin = undefined;
             replay.forget();
             endLine();
             for (const [slotId, holder] of standIns()) if (holder.motion?.own) dropStandIn(slotId, holder);
@@ -7083,7 +7685,7 @@ function createWingController(mode, initialConfig, kit = null) {
       if (isAudioUrl(initUrl)) {
         audioSlotUrls.set(initSlotId, initUrl);
         // A game that writes no music of its own hears a music slot's file from the start, through all its scenes.
-        if (!musicFollowsGame && initSlotId.endsWith('-bgm') && !bgmAudioEl && !failedBgm.has(initUrl)) {
+        if (!musicFollowsGame && isMusicSlot(initSlotId) && !bgmAudioEl && !failedBgm.has(initUrl)) {
           playBgm(initUrl, initSlotId);
         }
       }
@@ -7645,10 +8247,14 @@ function createWingController(mode, initialConfig, kit = null) {
           continue;
         }
 
-        const hasSheet = Array.isArray(h.animSprites) && h.animSprites.length >= 4;
+        const hasSheet = h.animSprites.length > 0;
         let activeIdx = 0;
         if (hasSheet) {
-          if (h.actionTimer > 0) activeIdx = 3;
+          if (!h.fourState) {
+            const elapsed = Number.isFinite(dt) && dt > 0 ? dt : 0;
+            h.framePosition = (h.framePosition + elapsed * h.frameRate) % h.animSprites.length;
+            activeIdx = Math.floor(h.framePosition);
+          } else if (h.actionTimer > 0) activeIdx = 3;
           else if (isMoving) activeIdx = Math.floor(nowT * 9.5) % 2 === 0 ? 2 : 1;
           else activeIdx = Math.floor(nowT * 2.4) % 4 === 3 ? 1 : 0;
           h.animSprites.forEach((sp, idx) => {
@@ -7797,6 +8403,7 @@ function createWingController(mode, initialConfig, kit = null) {
       if (justClicked && openModal && (tapped ? tapped.outside : !hitTestUiWidget(openModal, ptr.x, ptr.y))) {
         // Clicking outside the modal card on its dim backdrop dismisses the modal without clicking the game beneath.
         openModal.container.visible = false;
+        retroDisplay.modal(openModal.container, openModal.spec, false);
       } else {
         // Last drawn wins, like the editor's layer stack.
         for (let i = spawnedUiWidgets.length - 1; i >= 0; i--) {
@@ -7812,8 +8419,11 @@ function createWingController(mode, initialConfig, kit = null) {
             uw.container.visible !== false &&
             (tapped ? tapped.entry === uw : hitTestUiWidget(uw, ptr.x, ptr.y))
           ) {
+            // Only the list's own release can select a row. A drag, an empty row area and a bare
+            // scroll window consume the press without activating a button underneath.
+            if (uw.scroll && tapped?.index === undefined) break;
             // The built-in squash returns to unit scale. Never overwrite a custom layout transform.
-            if (runtime.mode === '2d' && (uw.spec.scale ?? 1) === 1 && !runtime.rawGame.reducedMotion)
+            if (!uw.scroll && runtime.mode === '2d' && (uw.spec.scale ?? 1) === 1 && !runtime.rawGame.reducedMotion)
               wing.juice.squash(uw.container, 1.12, 0.88, 0.16);
             try {
               runtime.rawGame?.sfx?.play('pop');
@@ -7827,7 +8437,7 @@ function createWingController(mode, initialConfig, kit = null) {
               );
               if (modalEntry?.container) {
                 modalEntry.container.visible = !modalEntry.container.visible;
-                if (modalEntry.container.visible) runtime.rawGame.toFront?.(modalEntry.container);
+                retroDisplay.modal(modalEntry.container, modalEntry.spec, modalEntry.container.visible);
               }
             } else if (act === 'goto-scene' && sceneDefs.has(uw.spec.sceneTarget)) {
               void wing.scenes.goto(uw.spec.sceneTarget).catch(error => {
@@ -7835,11 +8445,16 @@ function createWingController(mode, initialConfig, kit = null) {
                 postToWorkbench('runtime-error', { message: String(error?.message || error) });
               });
             } else if (act === 'emit-event' && uw.spec.eventName) {
-              const detail = { widgetId: uw.spec.id, sceneId: activeSceneId };
+              const detail = {
+                widgetId: uw.spec.id,
+                sceneId: activeSceneId,
+                ...(uw.list && { item: tapped.item, index: tapped.index })
+              };
               wing.emitEvent('ui', uw.spec.eventName, detail);
               for (const listener of [...(uiListeners.get(uw.spec.eventName) || [])]) listener(detail);
             } else if (act === 'close-popup') {
               uw.container.visible = false;
+              if (uw.spec.kind === 'popup-panel') retroDisplay.modal(uw.container, uw.spec, false);
             } else if (act === 'claim-popup') {
               wing.save.add('coins', 88, 100);
               try {
@@ -7850,6 +8465,7 @@ function createWingController(mode, initialConfig, kit = null) {
                 size: 18
               });
               uw.container.visible = false;
+              if (uw.spec.kind === 'popup-panel') retroDisplay.modal(uw.container, uw.spec, false);
             } else if (act === 'rewarded-ad') {
               wing.commercial.rewardedAd({
                 placement: uw.spec.text || 'UI按钮激励奖励',
@@ -8151,7 +8767,7 @@ function createWingController(mode, initialConfig, kit = null) {
         uiEntry.anchor = 'free';
         uiEntry.x = nx;
         uiEntry.y = ny;
-        if (rec.uiSpec) rec.uiSpec = { ...uiEntry };
+        if (rec.uiSpec) Object.assign(rec.uiSpec, { anchor: 'free', x: nx, y: ny });
       } else if (propEntry) {
         propEntry.x = nx;
         propEntry.y = ny;
@@ -8170,7 +8786,7 @@ function createWingController(mode, initialConfig, kit = null) {
       const propEntry = layout.props.find(p => p.id === entityId);
       if (uiEntry) {
         uiEntry.scale = clamped;
-        if (rec.uiSpec) rec.uiSpec = { ...uiEntry };
+        if (rec.uiSpec) rec.uiSpec.scale = clamped;
       } else if (propEntry) {
         propEntry.scaleX = clamped;
         propEntry.scaleY = clamped;
@@ -8188,7 +8804,7 @@ function createWingController(mode, initialConfig, kit = null) {
         ...extra
       };
       layout.uiWidgets.push(spec);
-      spawnUiWidgetOnStage(spec);
+      replaceUiWidgets();
       postToWorkbench('layout-changed', { layout: JSON.parse(JSON.stringify(layout)), boxes: getEntityScreenBoxes() });
       return { widget: spec, layout: JSON.parse(JSON.stringify(layout)), boxes: getEntityScreenBoxes() };
     },
@@ -8197,17 +8813,7 @@ function createWingController(mode, initialConfig, kit = null) {
       if (idx === -1) return null;
       const updated = { ...layout.uiWidgets[idx], ...patch };
       layout.uiWidgets[idx] = updated;
-      // Re-mount cleanly so nine-slice text, badge, and safe-area anchor update in 0ms!
-      const oldRec = entities.get(widgetId);
-      if (oldRec?.node) {
-        try {
-          runtime.rawGame?.remove(oldRec.node);
-        } catch {}
-        entities.delete(widgetId);
-      }
-      const wIdx = spawnedUiWidgets.findIndex(u => u.spec.id === widgetId);
-      if (wIdx >= 0) spawnedUiWidgets.splice(wIdx, 1);
-      spawnUiWidgetOnStage(updated);
+      replaceUiWidgets();
       postToWorkbench('layout-changed', { layout: JSON.parse(JSON.stringify(layout)), boxes: getEntityScreenBoxes() });
       return { widget: updated, layout: JSON.parse(JSON.stringify(layout)), boxes: getEntityScreenBoxes() };
     },
@@ -8232,7 +8838,17 @@ function createWingController(mode, initialConfig, kit = null) {
       const idx = layout.props.findIndex(p => p.id === entityId);
       if (idx >= 0) layout.props.splice(idx, 1);
       const uIdx = layout.uiWidgets.findIndex(w => w.id === entityId);
-      if (uIdx >= 0) layout.uiWidgets.splice(uIdx, 1);
+      if (uIdx >= 0) {
+        const removed = new Set([entityId]);
+        for (const id of removed) for (const spec of layout.uiWidgets) if (spec.parentId === id) removed.add(spec.id);
+        layout.uiWidgets = layout.uiWidgets
+          .filter(spec => !removed.has(spec.id))
+          .map(spec =>
+            spec.popupId && removed.has(spec.popupId) ? { ...spec, popupId: undefined, action: 'none' } : spec
+          );
+        for (const id of removed) delete layout.overrides[id];
+        replaceUiWidgets();
+      }
       delete layout.overrides[entityId];
       const rec = entities.get(entityId);
       if (rec?.node && rec.isSpawnedProp) {
@@ -8243,8 +8859,6 @@ function createWingController(mode, initialConfig, kit = null) {
       }
       const actorIdx = spawnedPropActors.findIndex(a => a.spec.id === entityId);
       if (actorIdx >= 0) spawnedPropActors.splice(actorIdx, 1);
-      const uiSpawnIdx = spawnedUiWidgets.findIndex(u => u.spec.id === entityId);
-      if (uiSpawnIdx >= 0) spawnedUiWidgets.splice(uiSpawnIdx, 1);
       postToWorkbench('layout-changed', { layout: JSON.parse(JSON.stringify(layout)), boxes: getEntityScreenBoxes() });
       return { layout: JSON.parse(JSON.stringify(layout)), boxes: getEntityScreenBoxes() };
     },

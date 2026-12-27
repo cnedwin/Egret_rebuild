@@ -98,6 +98,7 @@
     },
     {
       "id": "theme-bgm",
+      "playback": "game",
       "kind": "audio_bgm",
       "label": "借火人的航次配乐",
       "url": null,

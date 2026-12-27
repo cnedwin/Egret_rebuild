@@ -137,7 +137,7 @@ class Arena {
     this.handLayer = g.sprite(undefined, this.deck);
     this.flow = new MatchFlow(g, title ? titleLayout : battleLayout, this.art, this.shelf);
     // Over the beats of the board: beads that clear may not cover the words of the ring.
-    this.lights=new FiveLights(g,this.art,landscape,this.shelf);
+    this.lights=new FiveLights(g,this.art,landscape,this.shelf,w.scenes.scope);
     if(isFinalStage(state.stageIndex)) this.art.preload([stage.victoryBackdrop]);
     // A window has the title page behind it until the run begins, and the battle from then on.
     const behind=()=>this.cover ? [this.cover.layer] : [g.world,this.ui];

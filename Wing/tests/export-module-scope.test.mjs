@@ -43,7 +43,7 @@ function makeProject(t) {
   };
 }
 
-function assertGameLaunch(root, expected, classic, bootstrap = '') {
+function assertGameLaunch(root, expected, classic, bootstrap = '', entry = 'game.mjs') {
   fs.writeFileSync(path.join(root, 'boot.js'), classic);
   const launch = spawnSync(
     process.execPath,
@@ -56,7 +56,7 @@ function assertGameLaunch(root, expected, classic, bootstrap = '') {
         'globalThis.window = globalThis;',
         "vm.runInThisContext(fs.readFileSync('boot.js', 'utf8'));",
         bootstrap,
-        "await import('./game.mjs');",
+        `await import(${JSON.stringify('./' + entry)});`,
         'console.log(JSON.stringify(globalThis.wingExportResult));'
       ].join('\n')
     ],
@@ -85,17 +85,21 @@ function assertHtmlLaunch(root, html, expected) {
 function assertZipLaunch(root, zip, mode, expected, bootstrap) {
   const entries = unzipSync(zip);
   const html = Buffer.from(entries['index.html']).toString('utf8');
-  assert.match(html, /<script type="module" src="\.\/game\.mjs"><\/script>/);
+  // Run the exact module shipped to the browser, not Wing's editable TypeScript bridge.
+  const entry = /<script type="module" src="\.\/(wing-web\.mjs|game\.mjs)"><\/script>/.exec(html)?.[1];
+  assert.equal(entry, entries['src/main.ts'] ? 'wing-web.mjs' : 'game.mjs');
+  if (entries['src/main.ts'])
+    assert.match(Buffer.from(entries['game.mjs']).toString(), /import ['"]\.\/src\/main\.ts['"]/);
   const classic = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1];
   assert.ok(classic, 'the page embeds the boot configuration');
-  for (const name of ['game.mjs', 'runtime/wing-sdk.mjs', `vendor/egret/egret${mode}.mjs`]) {
+  for (const name of [entry, 'runtime/wing-sdk.mjs', `vendor/egret/egret${mode}.mjs`]) {
     assert.ok(entries[name], name);
     const file = path.join(root, name);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, entries[name]);
   }
 
-  assertGameLaunch(root, expected, classic, bootstrap);
+  assertGameLaunch(root, expected, classic, bootstrap, entry);
 }
 
 test('standalone HTML preserves module-local bindings and runs without external script imports', async t => {
@@ -106,6 +110,42 @@ test('standalone HTML preserves module-local bindings and runs without external 
 test('source ZIP preserves module-local bindings and launches from its packaged runtime', async t => {
   const { root, options } = makeProject(t);
   assertZipLaunch(root, await exportProjectSourceZip(options), '2d', [3, 7, 'function', 'function']);
+});
+
+test('browser exports run custom startup code and retain its reachable sources in the ZIP', async t => {
+  const { root, options } = makeProject(t);
+  const sources = {
+    'game.mjs':
+      "import './setup.mjs';\nimport './src/main.ts';\nglobalThis.wingExportResult.push(globalThis.setup + 1);\n",
+    'setup.mjs': "import { value } from './seed.mjs';\nglobalThis.setup = value;\n",
+    'seed.mjs': 'export const value = 18;\n'
+  };
+  for (const [file, code] of Object.entries(sources)) fs.writeFileSync(path.join(options.projectDir, file), code);
+  fs.writeFileSync(path.join(options.projectDir, 'unused.mjs'), 'throw Error();');
+  const zip = await exportProjectSourceZip(options);
+  const entries = unzipSync(zip);
+  for (const [file, code] of Object.entries(sources)) assert.equal(Buffer.from(entries[file]).toString(), code, file);
+  assert.equal(entries['unused.mjs'], undefined);
+  const expected = [3, 7, 'function', 'function', 19];
+  assertZipLaunch(root, zip, '2d', expected);
+  assertHtmlLaunch(root, await exportPlayableHtml(options), expected);
+});
+
+test('source ZIP never replaces a custom startup dependency with a generated file', async t => {
+  const { options } = makeProject(t);
+  fs.mkdirSync(path.join(options.projectDir, 'runtime'));
+  for (const file of ['runtime/wing-sdk.mjs', 'wing-web.mjs', 'Wing-Web.mjs']) {
+    const source = 'export const myBoot = 19;\n';
+    const local = path.join(options.projectDir, file);
+    fs.writeFileSync(local, source);
+    fs.writeFileSync(
+      path.join(options.projectDir, 'game.mjs'),
+      `import { myBoot } from './${file}';\nimport './src/main.ts';\nglobalThis.wingExportResult.push(myBoot);\n`
+    );
+    await assert.rejects(exportProjectSourceZip(options), error => error.message.includes(file));
+    assert.equal(fs.readFileSync(local, 'utf8'), source);
+    fs.unlinkSync(local);
+  }
 });
 
 // Such a game played in Wing and exported to the web; WeChat and Douyin alone answered 500, `Unexpected "export"`.

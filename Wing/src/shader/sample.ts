@@ -4,7 +4,7 @@
  * object of the game wears yet, and the same draft on WebGL2 and on WebGPU.
  */
 import type { ShaderItem, Stage, Value } from './model';
-import { say } from './text';
+import { say } from './text.ts';
 
 const ENGINE = '/vendor/egret/egret2d.mjs';
 const SIZE = 240;
@@ -80,7 +80,7 @@ type Pixels = { width: number; height: number; pixels: ArrayBuffer };
 
 // Only the target frame at the preview origin receives the reply port. One port
 // per request also keeps a late picture out of another editor or project.
-async function requestPicture({ frame, origin }: SampleStage, url: string, signal: AbortSignal) {
+export async function requestPicture({ frame, origin }: SampleStage, url: string, signal: AbortSignal) {
   const target = frame.current?.contentWindow;
   const failure = Error(
     say({
@@ -93,13 +93,18 @@ async function requestPicture({ frame, origin }: SampleStage, url: string, signa
   try {
     return await new Promise<Pixels>((resolve, reject) => {
       let reply: MessagePort | undefined;
+      let timer: number | undefined;
       const cancel = () => reject(failure);
       const ask = () => {
+        window.clearTimeout(timer);
+        timer = window.setTimeout(cancel, 10000);
         reply?.close();
         const { port1, port2 } = new MessageChannel();
         reply = port1;
         const requestId = crypto.randomUUID();
-        port1.onmessageerror = cancel;
+        port1.onmessageerror = () => {
+          if (reply === port1) cancel();
+        };
         port1.onmessage = ({ data }) => {
           if (reply !== port1) return;
           const { width, height, pixels } = data ?? {};
@@ -126,7 +131,7 @@ async function requestPicture({ frame, origin }: SampleStage, url: string, signa
           cancel();
         }
       };
-      // A navigation discards the transferred port. Retry once on the same stage within the original deadline.
+      // Navigation discards the original port. Give the one retry its own fetch and decode budget.
       const ready = (event: MessageEvent) => {
         if (
           event.origin !== origin ||
@@ -139,7 +144,6 @@ async function requestPicture({ frame, origin }: SampleStage, url: string, signa
         window.removeEventListener('message', ready);
         ask();
       };
-      const timer = window.setTimeout(cancel, 10000);
       cleanup = () => {
         window.clearTimeout(timer);
         window.removeEventListener('message', ready);

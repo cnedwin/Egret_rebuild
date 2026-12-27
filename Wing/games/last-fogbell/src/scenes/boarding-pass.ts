@@ -7,6 +7,9 @@ const brass=0xffbd6b;
 
 /** Keep the original control geometry and focus behaviour. The detachable stub belongs to the player. */
 export function boardingPass(control:ReturnType<typeof button>) {
+  // Use the cut edge of the ticket for both a new departure and a saved one.
+  control.sprite.hitArea={x:-123,y:-45,width:246,height:90};
+  control.sprite.touchChildren=false;
   const p=control.sprite.graphics;
   p.clear().beginLinearGradientFill(0,-45,0,45,[
     {offset:0,color:0xffcc76},{offset:.15,color:0xffb24d},{offset:1,color:0xec7521}

@@ -63,22 +63,26 @@ function hasLettering(bytes:Uint8Array,width:number,height:number,regions:Frames
 }
 
 class FaceRenderer {
-  private host?:Promise<SharedLayerWebGL2Host>;
+  private host?:SharedLayerWebGL2Host;
+  private failed=new WeakSet<PlayGame>();
   private tail:Promise<void>=Promise.resolve();
   private closed=false;
 
-  constructor(private game:PlayGame){}
   dispose() {
     this.closed=true;
-    void this.tail.then(()=>this.host?.then(host=>host.close())).catch(()=>{});
+    void this.tail.then(()=>this.host?.close()).catch(()=>{});
   }
-  texture(source:Sprite,width:number,height:number,alive:()=>boolean,labels:readonly Sprite[]):Promise<AssetLease<Texture>|undefined> {
+  texture(game:PlayGame,source:Sprite,width:number,height:number,alive:()=>boolean,labels:readonly Sprite[]):Promise<AssetLease<Texture>|undefined> {
     const task=this.tail.then(async()=>{
       if(this.closed||!alive())throw new Error('Face retired');
-      const frames=capture(this.game,source,width,height,labels);
+      if(this.failed.has(game))throw new Error('Face renderer unavailable on this screen');
+      const frames=capture(game,source,width,height,labels);
       if(!frames)return;
-      if(!this.host)this.host=this.open(frames);
-      const host=await this.host;
+      // Fall back for this screen, then allow a fresh screen to recover from a transient startup failure.
+      if(!this.host){
+        try {this.host=await this.open(frames);}catch(error){this.failed.add(game);throw error;}
+      }
+      const host=this.host;
       const layer=host.createSharedLayer2D();
       const plate=host.createSharedLayer2D();
       try {
@@ -100,7 +104,7 @@ class FaceRenderer {
           const alpha=rgba[i+3];if(alpha===0||alpha===255)continue;
           for(let channel=0;channel<3;channel++)rgba[i+channel]=Math.min(255,Math.round(rgba[i+channel]*255/alpha));
         }
-        return this.game.browser.textureFromPixels(w,h,rgba);
+        return game.browser.textureFromPixels(w,h,rgba);
       } finally {plate.dispose();layer.dispose();}
     });
     this.tail=task.then(()=>{},()=>{});
@@ -113,9 +117,10 @@ class FaceRenderer {
     try {await host.start();return host;}catch(error){await host.close();throw error;}
   }
 }
-const renderers=new WeakMap<PlayGame,FaceRenderer>();
+// Screen changes replace the PlayGame wrapper but keep the engine and its GPU host.
+const renderers=new WeakMap<PlayGame['scope'],FaceRenderer>();
 export function renderFace(game:PlayGame,source:Sprite,width:number,height:number,alive:()=>boolean,labels:readonly Sprite[]) {
-  let renderer=renderers.get(game);
-  if(!renderer){renderer=game.scope.use(new FaceRenderer(game));renderers.set(game,renderer);}
-  return renderer.texture(source,width,height,alive,labels);
+  let renderer=renderers.get(game.scope);
+  if(!renderer){renderer=game.scope.use(new FaceRenderer());renderers.set(game.scope,renderer);}
+  return renderer.texture(game,source,width,height,alive,labels);
 }

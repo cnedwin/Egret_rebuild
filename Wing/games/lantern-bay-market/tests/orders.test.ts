@@ -64,15 +64,17 @@ test('serving releases only the paid square and skips the empty Serve button in 
   // Run the counter's input and order rules without mounting artwork.
   const pen:object=new Proxy({},{get:()=>()=>pen})
   const noop=()=>{}
+  const sceneResources:{dispose():void}[]=[]
+  let claims=0
   let keys:string[]=[]
   const game={
     world:{},reducedMotion:true,scope:{signal:{},use:noop},sfx:{play:noop},
-    keys:{claim:noop,down:(key:string)=>keys.includes(key),pressed:(...names:string[])=>names.some(k=>keys.includes(k))},
+    keys:{claim:(key:string)=>{assert.equal(key,'Tab');claims++;return ()=>{claims--}},down:(key:string)=>keys.includes(key),pressed:(...names:string[])=>names.some(k=>keys.includes(k))},
     sprite:(_draw:unknown,parent:object)=>({parent,graphics:pen}),button:()=>({label:{},graphics:pen}),
     text:(text:string)=>({text,width:1}),rect:noop,onTap:noop,gestures:noop,toFront:noop
   } as unknown as Parameters<typeof buildCounter>[0]
   const wing={
-    language:'en',settings:{values:{}},scenes:{current:'market'},text:(key:string)=>key,
+    language:'en',settings:{values:{}},scenes:{current:'market',scope:{use:(item:{dispose():void})=>sceneResources.push(item)}},text:(key:string)=>key,
     slot2d:()=>({}),tag:noop,asset:noop
   } as unknown as Parameters<typeof buildCounter>[1]
   // The ticket takes cell 2. Cell 3 holds a spare, and 4 is an intentional empty target.
@@ -99,6 +101,9 @@ test('serving releases only the paid square and skips the empty Serve button in 
       press('enter')
       assert.equal(counter.boardFocus().selected,2)
     }
+    assert.equal(claims,1)
+    for(const resource of sceneResources.splice(0)) resource.dispose()
+    assert.equal(claims,0)
   }
 })
 

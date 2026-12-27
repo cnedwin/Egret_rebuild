@@ -104,7 +104,7 @@ import { iosInputs, iosPlugins, nativeExportIssue } from './rsdk-project.mjs';
 import { assetSummary } from './mobile/ios-asset-packs.mjs';
 import { downloadProject, finishDownload, withFrozenProject } from './workspace/freeze.mjs';
 import { createEgsService } from './egs-local.mjs';
-import { releaseOriginality, releaseState, writeRelease } from './release-kit.mjs';
+import { planRelease, releaseOriginality, releaseState, writeRelease } from './release-kit.mjs';
 import { clearLiveData, importLiveData, insightLines, liveInsights, recordLiveBatch } from './live-insights.mjs';
 import { generateQrSvg } from './qr-svg.mjs';
 import { Egret5Imports, ImportError } from './egret5-import.mjs';
@@ -146,6 +146,7 @@ import {
 import {
   ensureTsToolingFiles,
   refreshTsToolingFiles,
+  ModuleUpgradeError,
   upgradeProjectToModularTs,
   listProjectSourceFiles,
   bundleModularTsProject
@@ -1016,6 +1017,10 @@ export async function createWingServer(options = {}) {
       }
       const ownerMatch = /^\/api\/projects\/([^/]+)/.exec(pathname);
       if (owner !== undefined && ownerMatch) editorProject(workspace, ownerMatch[1], owner);
+      // A native download link cannot supply the editor header. Check its captured directory before packaging.
+      const download = /^\/api\/projects\/([^/]+)\/export\//.exec(pathname);
+      if (download && req.method === 'GET' && parsedUrl.searchParams.has('projectKey'))
+        editorProject(workspace, download[1], parsedUrl.searchParams.get('projectKey'));
       // A Content-Security-Policy source cannot name an IPv6 literal, so a page opened at [::1] could never frame its
       // game previews. Opening the page there moves it to localhost on the same port, the same loopback server.
       if (req.method === 'GET' && req.headers['sec-fetch-dest'] === 'document' && req.headers.host.startsWith('[')) {
@@ -1115,7 +1120,7 @@ export async function createWingServer(options = {}) {
           sendJson(res, 200, await egs.check());
         } else if (action === 'play') {
           const links = await egs.invitations().catch(() => undefined);
-          if (links) sendJson(res, 200, { links });
+          if (links) sendJson(res, 200, { links, status: egs.status() });
           else sendJson(res, 409, { error: '双人试玩房间不可用，请重新连接本地服务。' });
         } else sendJson(res, 404, { error: '未知联机服务操作' });
         return;
@@ -1424,7 +1429,8 @@ export async function createWingServer(options = {}) {
           : false;
         const opened = workspace.openExternalFolder({
           folderPath: body.folderPath,
-          onScaffoldModular: body.upgradeModular ? (dir, meta) => upgradeProjectToModularTs(dir, meta) : null
+          scaffoldEmpty: body.upgradeModular === 'if-empty',
+          onScaffoldModular: body.upgradeModular === true ? upgradeProjectToModularTs : null
         });
         const catalog = workspace.listCatalog();
         if (isFreshExternal) trackCreatedProject('open_external', opened);
@@ -1514,9 +1520,24 @@ export async function createWingServer(options = {}) {
           typeof body !== 'object' ||
           Object.keys(body).length > 0;
         const id = upgradeModMatch[1];
-        const { target, result: upg } = guarded
-          ? await upgradeEditorEntry(workspace, id, owner, body, projectId => jobs.runningFor(projectId))
-          : { target: await ensureWritableTarget(id) };
+        const current = workspace.requireProject(id);
+        const needsUpgrade = !guarded && slotJournal.projectBytes(current.dir, 'src/main.ts') === null;
+        const legacy = needsUpgrade && {
+          filePath: 'game.mjs',
+          baseContent: slotJournal.projectBytes(current.dir, 'game.mjs')?.toString('utf8')
+        };
+        const { target, result: upg } =
+          guarded || needsUpgrade
+            ? await upgradeEditorEntry(
+                workspace,
+                id,
+                guarded ? owner : projectKey(current),
+                guarded ? body : legacy,
+                projectId => jobs.runningFor(projectId)
+              )
+            : { target: await ensureWritableTarget(id) };
+        if (!upg && slotJournal.projectBytes(target.dir, 'src/main.ts') === null)
+          throw new RetroError(409, 'MODULE_STALE', '工程入口已变化，请重新打开工程。');
         const upgraded = upg ?? upgradeProjectToModularTs(target.dir);
         const key = projectKey(target);
         await workspace.snapshotProject(target.id, '升级为多模块 TypeScript 架构');
@@ -1641,7 +1662,9 @@ export async function createWingServer(options = {}) {
         const target =
           source.isTemplate && Object.hasOwn(plan.files, 'game.mjs')
             ? await workspace.writableProject(source.id, undefined, { modular: false })
-            : workspace.ensureWritableTarget(source.id);
+            : workspace.ensureWritableTarget(source.id, undefined, {
+                preserveDesign: Object.hasOwn(plan.files, 'design.md') || Object.hasOwn(plan.files, 'design.zh-CN.md')
+              });
         const result = commitSources(target, plan, workspace, memory, loadProjectBundle);
         if (target.autoForked) {
           if (guarded) broadcast('project-created', { projectId: target.id });
@@ -1680,13 +1703,15 @@ export async function createWingServer(options = {}) {
 
       const importAssetsMatch = /^\/api\/projects\/([^/]+)\/assets\/import$/.exec(pathname);
       if (importAssetsMatch && req.method === 'POST') {
-        const target = await ensureWritableTarget(importAssetsMatch[1]);
         const body = await readBodyJson(req, 60 * 1024 * 1024, { file: true });
+        if (owner !== undefined) editorProject(workspace, importAssetsMatch[1], owner);
+        const target = await ensureWritableTarget(importAssetsMatch[1]);
         checkModelWrite(target, String(body.targetSlotId || ''));
         const imported = importLocalDroppedAssets({
           projectId: target.id,
           projectDir: target.dir,
           files: Array.isArray(body.files) ? body.files : [],
+          groupSequences: body.groupSequences !== false,
           targetSlotId: String(body.targetSlotId || ''),
           dropStagePos: body.dropStagePos || null
         });
@@ -1708,6 +1733,7 @@ export async function createWingServer(options = {}) {
       if (genSpineMatch && req.method === 'POST') {
         const [, rawProjectId, slotId] = genSpineMatch;
         const body = await readBodyJson(req);
+        if (owner !== undefined) editorProject(workspace, rawProjectId, owner);
         const target = await ensureWritableTarget(rawProjectId, { share: true });
         const slotsPath = path.join(target.dir, 'slots.json');
         const prior = projectSlots(target.dir, target.id).slots.find(s => s.id === slotId);
@@ -2403,7 +2429,7 @@ export async function createWingServer(options = {}) {
         const body = await readBodyJson(req);
         // A 3D game shows models in its world and pictures on its interface, a 2D game pictures and skeletons: a
         // slot that would show nothing is refused before anything is copied or written.
-        const source = workspace.requireProject(addSlotMatch[1]);
+        const source = editorProject(workspace, addSlotMatch[1], owner);
         const is3d = JSON.parse(fs.readFileSync(path.join(source.dir, 'wing.project.json'), 'utf8')).mode === '3d';
         if ((is3d && body.kind === 'spine2d') || (!is3d && body.kind === 'model3d')) {
           sendJson(res, 400, {
@@ -2429,7 +2455,7 @@ export async function createWingServer(options = {}) {
             : kind === 'spine2d'
               ? 'spine'
               : 'sprite';
-        const slotId = `${idPrefix}-${Date.now().toString(36)}`;
+        const slotId = kind === 'audio_bgm' ? `music-${randomUUID()}-bgm` : `${idPrefix}-${Date.now().toString(36)}`;
         const newSlot = {
           id: slotId,
           label,
@@ -2576,7 +2602,14 @@ export async function createWingServer(options = {}) {
         let gen;
         try {
           gen = body.animate
-            ? await byok.generateAnimatedSheet({ slotId, label: slot.label, prompt, projectDir: dir })
+            ? await byok.generateAnimatedSheet({
+                slotId,
+                label: slot.label,
+                prompt,
+                projectDir: dir,
+                projectId,
+                providerOverride: body.provider || null
+              })
             : await byok.generateSlotAsset({
                 slotId,
                 label: slot.label,
@@ -2642,12 +2675,15 @@ export async function createWingServer(options = {}) {
             if (gen.placeholder) slot.placeholder = true;
           }
         }
-        // Rewrite the files' addresses if autoForked changed projectId
-        if (target.autoForked) {
+        // Generators that only know the destination folder use its basename. External folders
+        // can be renamed independently of the game's id. Only remap this folder's own assets.
+        const folderAssets = '/games-live/' + path.basename(dir) + '/assets/';
+        const gameAssets = '/games-live/' + encodeURIComponent(projectId) + '/assets/';
+        if (folderAssets !== gameAssets) {
           for (const key of ['url', 'glbUrl', 'previewUrl']) {
-            if (typeof gen[key] === 'string') {
-              gen[key] = gen[key].replace(`/games-live/${path.basename(dir)}/`, `/games-live/${projectId}/`);
-            }
+            const url = gen[key];
+            if (typeof url === 'string' && url.startsWith(folderAssets))
+              gen[key] = gameAssets + url.slice(folderAssets.length);
           }
         }
         slot.prompt = prompt;
@@ -2691,6 +2727,7 @@ export async function createWingServer(options = {}) {
       if (slotUploadMatch && req.method === 'POST') {
         const [, rawProjectId, slotId] = slotUploadMatch;
         const body = await readBodyJson(req, undefined, { file: true });
+        if (owner !== undefined) editorProject(workspace, rawProjectId, owner);
         const target = await ensureWritableTarget(rawProjectId, { share: true });
         const projectId = target.id;
         const dir = target.dir;
@@ -2705,6 +2742,9 @@ export async function createWingServer(options = {}) {
         // A new file, or none, replaces whatever the slot held, a generated model included.
         if (slot.kind === 'model3d') checkModelWrite(target, slotId);
         slot.glbUrl = null;
+        // Neither the workbench nor an export should fall back to the previous sheet, preview or source.
+        slot.animated = false;
+        for (const key of ['file', 'previewUrl', 'spineMeta', 'cutout', 'lastProvider', 'provider']) delete slot[key];
         if (slot.kind === 'model3d')
           for (const key of [
             'modelStats',
@@ -2715,8 +2755,6 @@ export async function createWingServer(options = {}) {
             'taskError',
             'taskProvider',
             'taskPrompt',
-            'lastProvider',
-            'file',
             'placeholder'
           ])
             delete slot[key];
@@ -3061,17 +3099,34 @@ export async function createWingServer(options = {}) {
         return;
       }
       if (releaseMatch && req.method === 'PUT') {
-        const target = await ensureWritableTarget(releaseMatch[1]);
         const body = await readBodyJson(req);
-        let release;
+        const source = editorProject(workspace, releaseMatch[1], owner);
+        const patch = body.release;
+        if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+          sendJson(res, 400, { error: '请提供上架信息。' });
+          return;
+        }
+        let release, target;
         try {
-          release = writeRelease(target.dir, body.release && typeof body.release === 'object' ? body.release : {});
+          if (source.isTemplate) planRelease(source.dir, patch, body.expected);
+          target = await ensureWritableTarget(source.id);
+          editorProject(workspace, source.id, owner);
+          if (target.autoForked) {
+            // The revision described the template. A copy may have a different default name.
+            delete patch.revision;
+            const local = 'http://' + req.headers.host + '/api/projects/' + encodeURIComponent(source.id) + '/live';
+            if (patch.analyticsUrl === local)
+              patch.analyticsUrl =
+                'http://' + req.headers.host + '/api/projects/' + encodeURIComponent(target.id) + '/live';
+          }
+          release = writeRelease(target.dir, patch, target.autoForked ? undefined : body.expected);
         } catch (error) {
-          sendJson(res, 400, { error: error.message });
+          sendJson(res, error.status || 400, { code: error.code, error: error.message });
           return;
         }
         sendJson(res, 200, {
           projectId: target.id,
+          projectKey: projectKey(target),
           autoForked: target.autoForked,
           projects: target.autoForked ? listAllProjects() : undefined,
           ...releaseState(target.dir, release)
@@ -3109,6 +3164,7 @@ export async function createWingServer(options = {}) {
         }
         if (!collect && req.method === 'POST') {
           const body = await readBodyJson(req);
+          editorProject(workspace, liveMatch[1], owner);
           const imported = importLiveData(resolved.dir, body.text);
           const insights = liveInsights(resolved.dir);
           sendJson(res, 200, { ...imported, insights, lines: insightLines(insights) });
@@ -3152,6 +3208,7 @@ export async function createWingServer(options = {}) {
           return;
         }
         const projectId = previewWechat[1];
+        if (owner !== undefined) editorProject(workspace, projectId, owner);
         const bytes = await withFrozenProject(wechatProject(projectId), wechatArchive);
         res.setHeader('Cache-Control', 'no-store');
         const wechatOut = await requestWechatOutput({
@@ -3172,6 +3229,7 @@ export async function createWingServer(options = {}) {
       if (gameTool && req.method === 'POST') {
         const [, projectId, scope, operation] = gameTool;
         const body = await readBodyJson(req);
+        if (owner !== undefined) editorProject(workspace, projectId, owner);
         const platform = body?.platform === undefined ? (scope ? 'douyin' : 'wechat') : body.platform;
         if (!body || !['wechat', 'douyin'].includes(platform) || (scope && platform !== 'douyin')) {
           sendJson(res, 400, { error: 'Unknown mini-game platform' });
@@ -3211,6 +3269,7 @@ export async function createWingServer(options = {}) {
           return;
         }
         const [, id, target, format] = nativeBuild;
+        if (owner !== undefined) editorProject(workspace, id, owner);
         try {
           const projectDir = resolveProjectDir(id);
           if (req.method === 'GET') {
@@ -3629,6 +3688,7 @@ export async function createWingServer(options = {}) {
       }
       if (
         err instanceof ShaderRequestError ||
+        err instanceof ModuleUpgradeError ||
         err instanceof RetroError ||
         err instanceof ImportError ||
         err instanceof ModelDesignError ||
@@ -3644,7 +3704,7 @@ export async function createWingServer(options = {}) {
           code: err.code,
           error: err.message,
           ...(err.code === 'BIBLE_CONFLICT' ? { currentBible: err.currentBible, projectKey: err.projectKey } : {}),
-          filePath: err instanceof RetroError ? err.filePath : undefined
+          filePath: err instanceof RetroError || err instanceof ModuleUpgradeError ? err.filePath : undefined
         });
         return;
       }

@@ -369,7 +369,11 @@ export function registerMission(w:Wing) {
       threat=outlined(g,'',480,101,21,gold,hud,'center');
       function hudButton(key:string,x:number,y:number,width:number,tap:()=>void,role:'primary'|'secondary'|'text',layer:Layer,height=role==='primary'?w.ui.tokens.height.primary:w.ui.tokens.height.secondary){
         const b=button(g,w,key,x,y,width,tap,role,layer,height);
-        controls.push({x,y,width,height:Math.max(w.ui.tokens.height.secondary,height),layer,sprite:b.sprite});
+        // Use the same rectangle for touch and steering as the search percentage and action name change.
+        height=Math.max(w.ui.tokens.height.secondary,height);
+        b.sprite.hitArea={x:-width/2,y:-height/2,width,height};
+        b.sprite.touchChildren=false;
+        controls.push({x,y,width,height,layer,sprite:b.sprite});
         return b;
       }
       function actionKey(key:string,icon:string,x:number,y:number,width:number,tap:()=>void,layer:Layer){
@@ -422,7 +426,7 @@ export function registerMission(w:Wing) {
       };
       let disposed=false;cleanup=()=>{if(!disposed){disposed=true;release();}};
       releaseMission=cleanup;
-      g.scope.use({dispose:cleanup});
+      w.scenes.scope.use({dispose:cleanup});
       playScore(g,w,'streets');
     },
     update(dt,g){

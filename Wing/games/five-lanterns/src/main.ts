@@ -74,7 +74,7 @@ await wingPlay({
       configured = true;
     }
     wing.ui.theme(lanternTheme);
-    fitMenuViews(game);
+    fitMenuViews(game, wing.scenes.scope);
     prepareSounds(game);
     registerScreens(wing);
     registerBattle(wing);
@@ -96,7 +96,7 @@ await wingPlay({
         event.stopImmediatePropagation();
       };
       window.addEventListener('keydown',onEscape,true);
-      game.scope.use({dispose:()=>window.removeEventListener('keydown',onEscape,true)});
+      wing.scenes.scope.use({dispose:()=>window.removeEventListener('keydown',onEscape,true)});
     }
     arrangeShell=true;
     const scene = wing.scenes.current;

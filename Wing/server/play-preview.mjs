@@ -19,7 +19,7 @@ import {
 export { importedSpecifiers, publicModule, validSegment };
 import { ICON_SLOT, readRelease } from './release-kit.mjs';
 import { maxModelBytes } from './model-lod.mjs';
-import { snapshotDependency } from './project/source-files.mjs';
+import { archivedWebEntry, snapshotDependency } from './project/source-files.mjs';
 import { previewReader } from './preview-identity.mjs';
 import { gameTextureBytes } from './studio-texture.mjs';
 import { slotLevels } from './slot-lod.mjs';
@@ -71,7 +71,7 @@ export function acceptsAuthority(req, hosts, ports = [req.socket.localPort]) {
 
 // Other project directories expose only runtime modules reachable from the entry.
 function importsModule(dir, requested, files, snapshot = false) {
-  const pending = [snapshot ? 'src/main.ts' : 'game.mjs'];
+  const pending = [snapshot || archivedWebEntry(dir) ? 'src/main.ts' : 'game.mjs'];
   const visited = new Set();
   while (pending.length) {
     const file = pending.pop();
@@ -95,19 +95,23 @@ function readAssetJson(dir, projectId, target, draftOwner) {
   const meta = projectFile(dir, 'wing.project.json');
   const forked = meta && JSON.parse(fs.readFileSync(meta, 'utf8')).forkedFrom;
   const text = fs.readFileSync(target, 'utf8');
-  if (!forked && !draftOwner) return JSON.parse(text);
-  // Older copies and copies of copies may still name the original asset owner.
-  return JSON.parse(text, (_, value) =>
-    typeof value === 'string' &&
-    (forked ||
-      value.startsWith('/games-live/' + draftOwner + '/assets/') ||
-      value.startsWith('/games-live/' + encodeURIComponent(draftOwner) + '/assets/'))
-      ? value.replace(
-          /^\/games-live\/[^/]+\/assets\//,
-          () => '/games-live/' + encodeURIComponent(projectId) + '/assets/'
-        )
-      : value
-  );
+  const descriptor = /\.(?:sheet|spine|bones)\.json$/i.test(target);
+  if (!forked && !draftOwner && !descriptor) return JSON.parse(text);
+  const prefix = '/games-live/' + encodeURIComponent(projectId) + '/assets/';
+  return JSON.parse(text, (_, value) => {
+    if (typeof value !== 'string') return value;
+    // A source ZIP makes nested atlas and frame URLs relative to index.html.
+    // Reopen them under this preview's game, without modifying the exported files.
+    if (descriptor && value.startsWith('./assets/')) return prefix + value.slice('./assets/'.length);
+    if (
+      forked ||
+      (draftOwner &&
+        (value.startsWith('/games-live/' + draftOwner + '/assets/') ||
+          value.startsWith('/games-live/' + encodeURIComponent(draftOwner) + '/assets/')))
+    )
+      return value.replace(/^\/games-live\/[^/]+\/assets\//, () => prefix);
+    return value;
+  });
 }
 
 export function projectSlots(dir, projectId, draftOwner) {
@@ -116,7 +120,16 @@ export function projectSlots(dir, projectId, draftOwner) {
   const doc = readAssetJson(dir, projectId, file, draftOwner);
   const meta = projectFile(dir, 'wing.project.json');
   const mode = meta ? JSON.parse(fs.readFileSync(meta, 'utf8')).mode : undefined;
-  return { ...doc, slots: normalizeSlots(doc.slots, mode) };
+  const slots = normalizeSlots(doc.slots, mode);
+  // Standalone exports and the live stage must hear the same file-backed audio.
+  // Only resolve ordinary assets from this project, even when a copy changed its id.
+  for (const slot of slots) {
+    if (!slot?.kind?.startsWith('audio_') || slot.url || typeof slot.file !== 'string') continue;
+    const parts = slot.file.split('/');
+    if (parts[0] === 'assets' && parts.every(validSegment) && projectFile(dir, slot.file))
+      slot.url = '/games-live/' + encodeURIComponent(projectId) + '/' + parts.map(encodeURIComponent).join('/');
+  }
+  return { ...doc, slots };
 }
 
 /** The kinds of slot Wing knows: a picture, a Spine skeleton, a 3D model, a sound and a piece of music. */
@@ -474,7 +487,7 @@ function gameCode(dir, revision, files) {
     return revision.code ? [revision.code] : [];
   }
   const entry = projectFile(dir, 'game.mjs');
-  if (entry) read(entry);
+  if (entry && !archivedWebEntry(dir)) read(entry);
   try {
     const src = path.join(dir, 'src');
     if (fs.existsSync(src) && fs.lstatSync(src).isDirectory()) {
@@ -607,6 +620,11 @@ export function bootMeta(dir, slots = []) {
   };
   const meta = read('wing.project.json');
   const game = read('wing.game.json');
+  // Keep even empty music slots: the workbench may fill one after the stage started.
+  const audio = (Array.isArray(slots) ? slots : []).filter(slot => /^audio_/.test(slot?.kind));
+  const gameMusicSlots = audio
+    .filter(slot => slot.kind === 'audio_bgm' && slot.playback === 'game')
+    .map(slot => slot.id);
   const artBy = [
     ...new Set(
       (Array.isArray(slots) ? slots : [])
@@ -627,6 +645,8 @@ export function bootMeta(dir, slots = []) {
     title: String(meta.title || game.title || ''),
     names,
     language: game.language === 'en' || meta.language === 'en' ? 'en' : 'zh',
+    ...(gameMusicSlots.length ? { gameMusicSlots } : {}),
+    ...(audio.length ? { audioKinds: Object.fromEntries(audio.map(slot => [slot.id, slot.kind])) } : {}),
     artBy
   };
 }
@@ -978,6 +998,17 @@ export async function startPreview({
         }
         if (revision && moduleExtension.test(file)) {
           const code = snapshotCode(dir, file, revision);
+          res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+          res.end(req.method === 'HEAD' ? undefined : code);
+          return;
+        }
+        if (dir && file === 'game.mjs' && archivedWebEntry(dir)) {
+          const code = transpileModuleTextForLiveStage(
+            "import './src/main.ts';\n",
+            path.join(dir, file),
+            dir,
+            edit?.files
+          );
           res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
           res.end(req.method === 'HEAD' ? undefined : code);
           return;

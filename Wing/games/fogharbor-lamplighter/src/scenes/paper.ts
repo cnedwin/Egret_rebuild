@@ -56,10 +56,12 @@ export function rule(game:PlayGame,x:number,y:number,width:number,layer=game.ui)
 export interface Item { node:Sprite; activate:()=>void; mark:Sprite; caption:ReturnType<typeof type> }
 export function button(game:PlayGame, w:WingContext, words:string, x:number,y:number,width:number,
   action:()=>void, primary=false, layer=game.ui) {
-  const role=primary?'primary':'secondary';
-  const control=w.ui.button(words,{x,y,width,layer,role,
-    size:primary?harborTheme.font.body:harborTheme.font.caption,
-    height:harborTheme.height[role]},action);
+  const role=primary?'primary':'secondary', height=harborTheme.height[role];
+  const control=w.ui.button(words,{x,y,width,height,layer,role,
+    size:primary?harborTheme.font.body:harborTheme.font.caption},action);
+  // Keep the light outside the plaque free for steering gestures.
+  control.sprite.hitArea={x:-width/2,y:-height/2,width,height};
+  control.sprite.touchChildren=false;
   if(!primary)Object.assign((control.sprite as import('@egret/2d').PlayButton).label,{stroke:3,strokeColor:night});
   const mark=game.rect(-width/2+6,0,3,24,primary?ink:gold,control.sprite);
   mark.visible=false;

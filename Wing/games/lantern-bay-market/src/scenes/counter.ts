@@ -406,7 +406,7 @@ export function buildCounter(game:PlayGame,wing:WingContext,state:GameState,data
   }
   const scene=front?'title':'market';
   const releaseTab=game.keys.claim('Tab',()=>wing.scenes.current===scene&&!wing.pause.paused&&!layer.isDisposed);
-  game.scope.use({dispose:releaseTab});
+  wing.scenes.scope.use({dispose:releaseTab});
   let guideState='', guideAction:Action|null=null, instruction='', plan:PrepPlan|null=null;
   const update=(dt:number)=>{
     if(layer.isDisposed||!layer.parent||game.scope.signal.aborted)return;

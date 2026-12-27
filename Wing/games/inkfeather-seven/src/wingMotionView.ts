@@ -235,7 +235,7 @@ export function wingMotionView(g: Play3DGame, w: WingContext<Play3DGame>, c: Con
         continue;
       f.trail.opacity = (dash ? .94 : .43) * (calm() ? .58 : 1);
       f.trail.width = f.width * (dash ? 1.52 : .76);
-      let x = f.side, y = f.y, z = f.front;
+      let x: number = f.side, y: number = f.y, z: number = f.front;
       const side = Math.sign(x);
       const wrist = side < 0 ? rig?.left.wrist : rig?.right.wrist;
       const quill = tips[side < 0 ? 0 : 1];

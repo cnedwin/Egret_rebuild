@@ -10,6 +10,7 @@ function concert() {
   const tunes: unknown[] = [];
   const hits: { id:string; pitch:number; pan:number }[] = [];
   const game = {
+    scope:{},
     music:{intensity:0, play(score:unknown){tunes.push(score);return Promise.resolve();}},
     sfx:{define(id:string,recipe:unknown){definitions.set(id,recipe);},
       play(id:string,options:{pitch:number;pan:number}){hits.push({id,...options});}}
@@ -38,6 +39,18 @@ test('六曲按场景换拍，同柜翻页接原曲；二十一种声效和六�
     assert.ok(line.zh && line.en && line.rate>0 && line.pitch>0);
     assert.ok(manifest.slots.some((s:{id:string;kind:string;line:string})=>s.id===id && s.kind==='audio_voice' && s.line===line.zh));
   }
+});
+
+test('同局新画面换用另一层代理时沿用混音状态，不串到另一局',()=>{
+  const {g,tunes}=concert();
+  music(g,'lane');
+  const next=new Proxy(g,{});
+  music(next,'lane');
+  music(next,'boss');
+  assert.equal(tunes.length,2);
+  const another=concert();
+  music(another.g,'boss');
+  assert.equal(another.tunes.length,1);
 });
 
 test('右手敲鼓用现有两种音色叠出鼓槌与鼓皮，满响前不压低伴奏',()=>{

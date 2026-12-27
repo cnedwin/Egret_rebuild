@@ -11,7 +11,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parse } from 'acorn';
 import { inspectSpecifiers, resolveModule } from './project-modules.mjs';
-import { readSource, sourceLocation, sourceEntries, snapshotDependency } from './project/source-files.mjs';
+import {
+  playableEntry,
+  readSource,
+  sourceLocation,
+  sourceEntries,
+  snapshotDependency
+} from './project/source-files.mjs';
 import { transform } from 'sucrase';
 import { projectEngineDir } from './engine-versions.mjs';
 import { SHADER_DIR, SHADER_PARAMS_FILE, stageShaderModule } from './shader-check.mjs';
@@ -234,6 +240,84 @@ export function refreshTsToolingFiles(projectDir) {
   if (fs.existsSync(path.join(projectDir, 'src', 'main.ts'))) ensureTsToolingFiles(projectDir);
 }
 
+export class ModuleUpgradeError extends Error {
+  constructor(code, filePath, message) {
+    super(message);
+    this.code = code;
+    this.filePath = filePath;
+    this.status = code === 'MODULE_NAME_TAKEN' ? 409 : 422;
+  }
+}
+
+// Before publishing an entry, compile its actual graph without executing any user code.
+// The candidate may be in memory while its existing dependencies are still at the source.
+export function checkModularEntry(dir, files = {}) {
+  const pending = ['src/main.ts'];
+  const checked = new Set();
+  while (pending.length) {
+    const file = pending.pop();
+    if (checked.has(file)) continue;
+    checked.add(file);
+    const target = Object.hasOwn(files, file) ? null : sourceLocation(dir, file, undefined, true);
+    const text = files[file] ?? (target?.info && readSource(target));
+    if (typeof text !== 'string')
+      throw new ModuleUpgradeError('MODULE_IMPORT', file, '无法读取模块 ' + file + '，请检查文件及其归属。');
+    let code;
+    try {
+      code = /\.tsx?$/.test(file) ? transpileTypeScript(text, file) : text;
+      parse(code, { ecmaVersion: 'latest', sourceType: 'module', allowHashBang: true });
+    } catch (error) {
+      throw new ModuleUpgradeError('MODULE_SYNTAX', file, '无法编译 ' + file + '。' + error.message);
+    }
+    for (const spec of inspectSpecifiers(code)) {
+      if (!/^\.\.?\//.test(spec)) continue;
+      const target = resolveModule(dir, file, spec, files);
+      if (!target || target.file === 'game.mjs')
+        throw new ModuleUpgradeError('MODULE_IMPORT', file, '无法解析 ' + file + ' 引用的 ' + spec + '。');
+      pending.push(target.file);
+    }
+  }
+}
+
+// Moving the entry two directories down also moves every relative module request.
+// Keep imports at module scope, including aliases, side effects and multi-line declarations.
+function sceneSource(code) {
+  let program;
+  try {
+    program = parse(code, { ecmaVersion: 'latest', sourceType: 'module', allowHashBang: true });
+  } catch (error) {
+    throw new ModuleUpgradeError('MODULE_SYNTAX', 'game.mjs', '无法解析 game.mjs。' + error.message);
+  }
+  const changes = [];
+  const imports = [];
+  for (const node of program.body) {
+    if (node.type !== 'ImportDeclaration') continue;
+    const name = node.source.value;
+    const sdk = name === '/runtime/wing-sdk.mjs' || name === '@egret/wing/runtime';
+    // The scene wraps these two names locally. Preserve any other imported bindings.
+    const wrapped =
+      sdk &&
+      node.specifiers.length &&
+      node.specifiers.every(
+        spec => ['wingPlay', 'wingPlay3d'].includes(spec.local.name) && spec.imported?.name === spec.local.name
+      );
+    if (!wrapped) {
+      const spec = sdk ? '@egret/wing/runtime' : name.startsWith('./') ? '../../' + name.slice(2) : name;
+      imports.push(
+        code.slice(node.start, node.source.start) + JSON.stringify(spec) + code.slice(node.source.end, node.end)
+      );
+    }
+    changes.push({ start: node.start, end: node.end, text: '' });
+  }
+  inspectSpecifiers(code, ({ start, end }, spec) => {
+    if (!spec.startsWith('./') || changes.some(item => start >= item.start && end <= item.end)) return;
+    changes.push({ start, end, text: JSON.stringify('../../' + spec.slice(2)) });
+  });
+  for (const { start, end, text } of changes.sort((a, b) => b.start - a.start))
+    code = code.slice(0, start) + text + code.slice(end);
+  return { imports: imports.join('\n'), body: code.replace(/^#!/, '//').trim() };
+}
+
 /**
  * Upgrades or scaffolds a project into the 4-directory modular TypeScript architecture:
  *   - `src/main.ts`
@@ -242,21 +326,19 @@ export function refreshTsToolingFiles(projectDir) {
  *   - `src/systems/gameplay.ts`
  *   - `src/scenes/stage.scene.ts`
  */
-export function upgradeProjectToModularTs(projectDir, meta = null) {
-  ensureTsToolingFiles(projectDir);
+export function upgradeProjectToModularTs(projectDir, meta = null, sourceDir = projectDir) {
   const srcDir = path.join(projectDir, 'src');
   if (fs.existsSync(path.join(srcDir, 'main.ts'))) {
+    ensureTsToolingFiles(projectDir);
     return { alreadyModular: true, entry: 'src/main.ts' };
   }
 
   const projectMeta = meta || JSON.parse(fs.readFileSync(path.join(projectDir, 'wing.project.json'), 'utf8'));
   const rawGamePath = path.join(projectDir, 'game.mjs');
-  const existingCode = fs.existsSync(rawGamePath) ? fs.readFileSync(rawGamePath, 'utf8') : '';
-
-  fs.mkdirSync(path.join(srcDir, 'scenes'), { recursive: true });
-  fs.mkdirSync(path.join(srcDir, 'entities'), { recursive: true });
-  fs.mkdirSync(path.join(srcDir, 'ui'), { recursive: true });
-  fs.mkdirSync(path.join(srcDir, 'systems'), { recursive: true });
+  const raw = sourceLocation(projectDir, 'game.mjs');
+  const existingCode = raw?.missing ? '' : raw?.info && readSource(raw);
+  if (typeof existingCode !== 'string')
+    throw new ModuleUpgradeError('MODULE_IMPORT', 'game.mjs', '无法安全读取 game.mjs，请检查入口文件。');
 
   // 1. `src/entities/actors.ts`
   const actorsTs = `// 角色与舞台实体属性模块 (Entities Module)
@@ -387,15 +469,15 @@ export function installModularSystems(wing: WingContext, game: PlayGame): void {
 `;
 
   // 4. `src/scenes/stage.scene.ts` — wraps the project's stage implementation cleanly with exact `wingPlay(options)` signature
-  const bodyWithoutImport = existingCode
-    .replace(/^\s*import\s*\{[^}]+\}\s*from\s*['"](?:\/runtime\/wing-sdk\.mjs|@egret\/wing\/runtime)['"];?\s*/m, '')
-    .trim();
+  const { imports, body: bodyWithoutImport } = sceneSource(existingCode);
+  const title = String(projectMeta.title || projectMeta.id).replace(/[\r\n\u2028\u2029]/g, ' ');
 
-  const stageSceneTs = `// 主舞台场景编排模块 (Stage Scene Module — ${projectMeta.title || projectMeta.id})
+  const stageSceneTs = `// 主舞台场景编排模块 (Stage Scene Module — ${title})
 import { wingPlay as rawWingPlay, wingPlay3d as rawWingPlay3d } from '@egret/wing/runtime';
 import type { PlayGame } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { installModularSystems } from '../systems/gameplay.ts';
+${imports}
 
 export async function mountStageScene(): Promise<void> {
   const wingPlay: typeof rawWingPlay = (options) => {
@@ -423,18 +505,31 @@ ${
 `;
 
   // 5. `src/main.ts`
-  const mainTs = `// 《${projectMeta.title || projectMeta.id}》多模块 TypeScript 主入口
+  const mainTs = `// 《${title}》多模块 TypeScript 主入口
 // 目录职责：scenes(场景路由) · entities(角色属性) · ui(HUD飘字) · systems(战斗与流派系统)
 import { mountStageScene } from './scenes/stage.scene.ts';
 
 await mountStageScene();
 `;
 
-  fs.writeFileSync(path.join(srcDir, 'entities', 'actors.ts'), actorsTs, 'utf8');
-  fs.writeFileSync(path.join(srcDir, 'ui', 'hud.ts'), hudTs, 'utf8');
-  fs.writeFileSync(path.join(srcDir, 'systems', 'gameplay.ts'), gameplayTs, 'utf8');
-  fs.writeFileSync(path.join(srcDir, 'scenes', 'stage.scene.ts'), stageSceneTs, 'utf8');
-  fs.writeFileSync(path.join(srcDir, 'main.ts'), mainTs, 'utf8');
+  const files = {
+    'src/entities/actors.ts': actorsTs,
+    'src/ui/hud.ts': hudTs,
+    'src/systems/gameplay.ts': gameplayTs,
+    'src/scenes/stage.scene.ts': stageSceneTs,
+    'src/main.ts': mainTs
+  };
+  for (const name of Object.keys(files)) {
+    if (!sourceLocation(sourceDir, name)?.missing)
+      throw new ModuleUpgradeError('MODULE_NAME_TAKEN', name, name + ' 已存在或不可写，未替换原工程。');
+  }
+  checkModularEntry(sourceDir, files);
+  ensureTsToolingFiles(projectDir);
+  for (const [name, text] of Object.entries(files)) {
+    const dest = path.join(projectDir, name);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, text, { flag: 'wx' });
+  }
 
   // Keep root `game.mjs` as lightweight ES-module bridge so live stage loads `src/main.ts` natively
   const bridgeMjs = `// Auto-bridged to Modular TypeScript Architecture (edit modules under src/**/*.ts)\nimport './src/main.ts';\n`;
@@ -741,7 +836,7 @@ export function bundleModularTsProject(projectDir, includedFiles = null) {
 // Follow runtime edges of the candidate, including unsaved changes. Capture
 // only reachable dependencies outside the regular source inventory.
 export function runtimeDependencies(dir, files, imports) {
-  const pending = [Object.hasOwn(files, 'src/main.ts') ? 'src/main.ts' : 'game.mjs'];
+  const pending = ['src/main.ts', 'game.mjs'].filter(file => Object.hasOwn(files, file));
   const seen = new Set();
   const extra = new Map();
   const names = new Map();
@@ -776,6 +871,7 @@ export function runtimeDependencies(dir, files, imports) {
 export function listProjectSourceFiles(projectDir, maxCodeBytes = Infinity, archive = false) {
   const results = [];
   const libraries = archive ? { declarations: true } : null;
+  const entry = archive && playableEntry(projectDir);
   const add = (file, content, dependency = false) => {
     results.push({
       path: file,
@@ -786,6 +882,7 @@ export function listProjectSourceFiles(projectDir, maxCodeBytes = Infinity, arch
     });
   };
   for (const { file, absolute, info } of sourceEntries(projectDir, /\.(?:ts|mjs|js|json|md)$/i, false, libraries)) {
+    if (archive && file === 'game.mjs' && entry !== file) continue;
     if (archive && !file.startsWith('types/') && snapshotDependency(file)) continue;
     if (info.size > maxCodeBytes && !/\.(?:json|md)$/i.test(file)) continue;
     add(file, fs.readFileSync(absolute, 'utf8'));

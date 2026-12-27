@@ -100,8 +100,13 @@ export function shade(g:Game,x:number,y:number,w:number,h:number,alpha=.92,color
 
 export function command(g:Game,w:Wing,key:string,x:number,y:number,width:number,
     tap:()=>void,role:'primary'|'secondary'|'text'|'danger'='secondary') {
-  return w.ui.button(w.text(key),{x,y,width,role,size:role==='primary'?w.ui.tokens.font.body:w.ui.tokens.font.caption},()=>{
+  const height=w.ui.tokens.height[role==='danger'?'secondary':role];
+  const control=w.ui.button(w.text(key),{x,y,width,height,role,size:role==='primary'?w.ui.tokens.font.body:w.ui.tokens.font.caption},()=>{
     g.sfx.play('tap');
     tap();
   });
+  // Keep the lake available for gestures just beyond the key, even with a long caption.
+  control.sprite.hitArea={x:-width/2,y:-height/2,width,height};
+  control.sprite.touchChildren=false;
+  return control;
 }

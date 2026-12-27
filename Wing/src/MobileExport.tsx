@@ -145,7 +145,18 @@ const labels = {
   simulator: '仅模拟器'
 };
 
-export function MobileExport({ project, desktop, revision }: { project: string; desktop: boolean; revision: number }) {
+export function MobileExport({
+  project,
+  projectKey,
+  desktop,
+  revision
+}: {
+  project: string;
+  projectKey?: string;
+  desktop: boolean;
+  revision: number;
+}) {
+  const headers: Record<string, string> = projectKey ? { 'X-Wing-Project-Key': projectKey } : {};
   const [runtime, setRuntime] = useState<Runtime>('native');
   const native = runtime === 'native';
   const query = '?runtime=' + runtime;
@@ -196,7 +207,7 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
     async function read() {
       try {
         const scope = native ? '?target=' + target + '&runtime=native' : '';
-        const meta = await fetch(route + 'mobile' + scope, { cache: 'no-store' });
+        const meta = await fetch(route + 'mobile' + scope, { cache: 'no-store', headers });
         const data = await meta.json();
         if (!active) return;
         if (!meta.ok) {
@@ -205,7 +216,7 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
         }
         setConfig(data);
         if (desktop) {
-          const response = await fetch(task, { cache: 'no-store' });
+          const response = await fetch(task, { cache: 'no-store', headers });
           const status = await response.json();
           if (!active) return;
           if (!response.ok) throw new Error(status.error);
@@ -221,7 +232,7 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
       active = false;
       window.clearTimeout(timer);
     };
-  }, [route, task, retry, desktop, revision]);
+  }, [route, task, retry, desktop, revision, projectKey]);
   async function act(kind: 'project' | 'build' | 'show') {
     const work = kind === 'project' ? beginWork('正在打包移动端项目') : null;
     setPending(true);
@@ -229,14 +240,14 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
     try {
       const res =
         kind === 'project'
-          ? await fetch(route + target + '.zip' + query)
+          ? await fetch(route + target + '.zip' + query, { headers })
           : kind === 'show'
             ? await fetch('/api/desktop/reveal', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ targetPath: check?.job?.result?.out })
               })
-            : await fetch(task, { method: 'POST', headers: { 'X-Wing-Mobile': 'build' } });
+            : await fetch(task, { method: 'POST', headers: { ...headers, 'X-Wing-Mobile': 'build' } });
       if (!res.ok) throw new Error((await res.json()).error || '操作未完成，请重试');
       if (kind === 'project') {
         const link = document.createElement('a');

@@ -7,14 +7,20 @@ import { Icon } from './RetroIcon';
 import { Inspector } from './RetroInspector';
 import { RetroLayers, type Masks, type LayerFlag } from './RetroLayers';
 import './retro-layers.css';
+import { adopt, arrange, copyBranches, siblings, translate, type Arrangement } from './retro-arrange';
 import {
+  ancestors,
+  branchIds,
+  canParent,
+  containerWidget,
+  geometryOf,
+  scrollOffset,
   advance,
   components,
   alignBox,
   applyBrush,
   assistantContext,
   brushFor,
-  placeCopy,
   removeWidget,
   sourceLink,
   type Brush,
@@ -37,7 +43,29 @@ import {
 } from './retro-layout';
 
 const transferKey = 'application/x-wing-component';
-type Drag = { pointer: number; box: Box; frame: Frame; start: Position; next: Layout; resize: boolean };
+type Drag = { pointer: number; box: Box; frame: Frame; start: Position; next: Layout; resize: boolean; ids: string[] };
+const arrangements: [Arrangement, string][] = [
+  ['left', '左对齐'],
+  ['middle-x', '水平居中'],
+  ['right', '右对齐'],
+  ['top', '顶对齐'],
+  ['middle-y', '垂直居中'],
+  ['bottom', '底对齐'],
+  ['space-x', '水平等距'],
+  ['space-y', '垂直等距']
+];
+function clipOverlay(box: Box) {
+  const { clip } = box;
+  if (!clip) return;
+  if (clip.width <= 0 || clip.height <= 0) return 'inset(100%)';
+  const cuts = [
+    clip.top - box.top,
+    box.left + box.width - clip.left - clip.width,
+    box.top + box.height - clip.top - clip.height,
+    clip.left - box.left
+  ];
+  if (cuts.some(n => n > 0)) return 'inset(' + cuts.map(n => Math.max(0, n) + 'px').join(' ') + ')';
+}
 export type LayoutCheckpoint = {
   history: ReturnType<typeof startHistory>;
   selected: string;
@@ -83,12 +111,19 @@ export function RetroLayout({
   const [history, update] = useState(() => saved?.history ?? startHistory(layout));
   const [transient, show] = useState<Layout | null>(null);
   const draft = transient ?? history.draft;
-  const [selected, select] = useState(saved?.selected ?? '');
+  const [selected, focusLayer] = useState(saved?.selected ?? '');
+  const [peers, choose] = useState<string[]>([]);
+  const [multiple, allowMultiple] = useState(false);
+  const [target, insertInto] = useState('');
+  function select(id: string) {
+    focusLayer(id);
+    choose([]);
+  }
   const [conflicted, conflict] = useState(false);
   const [raw, render] = useState<Frame | null>(null);
   const [device, setDevice] = useState(saved?.device ?? '');
   const [sets, setLayers] = useState<Record<string, Masks>>(saved?.sets ?? {});
-  const [library, stash] = useState<Widget[]>([]);
+  const [library, stash] = useState<{ root: Widget; branch: Widget[] }[]>([]);
   const [brush, remember] = useState<Brush>();
   const [switching, transition] = useState(false);
   const [playing, play] = useState(false);
@@ -104,6 +139,7 @@ export function RetroLayout({
   const viewport = useRef<HTMLDivElement>(null);
   const iframe = useRef<HTMLIFrameElement>(null);
   const sequence = useRef(0);
+  const counterRequest = useRef(0);
   const cropSequence = useRef(0);
   const lastScene = useRef<string | undefined>(undefined);
   const drag = useRef<Drag | null>(null);
@@ -129,7 +165,13 @@ export function RetroLayout({
   });
   const frame =
     raw &&
-    (!device ? raw : { ...raw, rect: projectRect(raw.rect), boxes: raw.boxes.map(b => ({ ...b, ...projectRect(b) })) });
+    (!device
+      ? raw
+      : {
+          ...raw,
+          rect: projectRect(raw.rect),
+          boxes: raw.boxes.map(b => ({ ...b, ...projectRect(b), clip: b.clip && projectRect(b.clip) }))
+        });
   const shown = frame ? screenOf(frame) : size;
   const masks = sets[scene || ''] ?? {};
   function setMask(ids: string[], changes: LayerFlag) {
@@ -137,7 +179,11 @@ export function RetroLayout({
     for (const id of ids) next[id] = { ...next[id], ...changes };
     setLayers({ ...sets, [scene || '']: next });
   }
-  const blocked = (id: string) => masks[id]?.locked || masks[id]?.hidden;
+  function pathOf(id: string) {
+    const w = byId.get(id);
+    return w ? [id, ...ancestors(widgets, w).map(a => a.id)] : [id];
+  }
+  const blocked = (id: string) => pathOf(id).some(key => masks[key]?.locked || masks[key]?.hidden);
   // The iframe reports geometry asynchronously. Controlled inputs and arrow keys need the
   // most recent local value even when several edits arrive in a single animation frame.
   const boxes = (frame?.boxes ?? [])
@@ -148,8 +194,28 @@ export function RetroLayout({
       return patch && patch.signature === b.signature ? withEdit(b, patch) : b;
     });
   const widgets = draft.uiWidgets ?? [];
+  const byId = new Map(widgets.map(w => [w.id, w]));
   const visible = widgets.filter(item => !item.sceneId || !scene || item.sceneId === scene);
   const item = visible.find(widget => widget.id === selected);
+  const picked = item ? [selected, ...peers.filter(id => byId.has(id) && siblings(item, byId.get(id)!))] : [];
+  const batch = picked.length > 1;
+  const destination = visible.find(w => w.id === target && containerWidget(w) && !blocked(w.id));
+  function pick(id: string, extend = false) {
+    if (!id || (!extend && !multiple) || !item || !byId.has(id)) return select(id);
+    if (picked.includes(id)) {
+      const keep = picked.filter(k => k !== id);
+      focusLayer(keep[0] || '');
+      choose(keep.slice(1));
+      return;
+    }
+    if (!siblings(item, byId.get(id)!)) {
+      fail('请选择同一容器和场景中的组件。');
+      return;
+    }
+    fail('');
+    choose(picked);
+    focusLayer(id);
+  }
   const box = boxes.find(b => b.id === selected);
   const editable = !!item || !!(box?.editable && !box.isUiWidget && !box.isSpawnedProp);
   const key = overrideKey(draft, scene, selected, box);
@@ -192,9 +258,23 @@ export function RetroLayout({
       )
         return;
       warn('');
-      if (lastScene.current !== undefined && lastScene.current !== d.currentScene) select('');
+      if (lastScene.current !== undefined && lastScene.current !== d.currentScene) {
+        select('');
+        insertInto('');
+      }
       lastScene.current = d.currentScene;
-      render(d);
+      if (d.requestId === counterRequest.current) {
+        // A paused stage omits nodes hidden by the editor. Poll only the live counters,
+        // leaving every layer and its visibility button in the editable tree.
+        render(previous => {
+          if (!previous || previous.currentScene !== d.currentScene) return d;
+          const live = new Map<string, Box>(d.boxes.map((b: Box) => [b.id, b]));
+          return {
+            ...previous,
+            boxes: previous.boxes.map(b => (live.has(b.id) ? { ...b, display: live.get(b.id)?.display } : b))
+          };
+        });
+      } else render(d);
     }
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
@@ -206,6 +286,7 @@ export function RetroLayout({
         target: 'egret-wing-stage',
         type: 'retro-apply',
         layout: draft,
+        allowPendingDisplay: true,
         playing,
         hidden: Object.keys(masks).filter(id => masks[id].hidden),
         hiddenScene: scene,
@@ -220,6 +301,35 @@ export function RetroLayout({
     const tick = requestAnimationFrame(() => send());
     return () => cancelAnimationFrame(tick);
   }, [draft, ready, playing, scale, origin, sets, scene, device]);
+
+  // Inspect asynchronously completed textures and counters without replaying the layout.
+  const inspect = !!(
+    !batch &&
+    item &&
+    !blocked(item.id) &&
+    ((item.cacheAsBitmap && box?.display?.cacheAsBitmap?.available) ||
+      box?.display?.renderTexture?.state === 'pending' ||
+      box?.display?.pixelHit?.state === 'pending' ||
+      (item.observeDisplay && box?.display?.observeDisplay?.available) ||
+      (playing && (item.kind === 'list' || item.kind === 'scroll')))
+  );
+  useEffect(() => {
+    if (!ready || !inspect || switching || busy || transient) return;
+    const timer = window.setInterval(() => {
+      if (document.hidden || drag.current) return;
+      if (!playing) counterRequest.current = sequence.current + 1;
+      iframe.current?.contentWindow?.postMessage(
+        {
+          target: 'egret-wing-stage',
+          type: 'retro-apply',
+          inspectOnly: true,
+          requestId: ++sequence.current
+        },
+        origin
+      );
+    }, 750);
+    return () => clearInterval(timer);
+  }, [ready, inspect, switching, busy, origin, transient, draft, playing]);
 
   // A game's icons can arrive after the title even when its simulation is paused.
   // Retry at fixed offsets from scene entry, using the current draft, never an old snapshot.
@@ -277,40 +387,79 @@ export function RetroLayout({
   }
   function patch(values: Partial<Widget> & Override) {
     if (!editable || blocked(selected) || locked) return;
+    if ('parentId' in values) return attach(selected, values.parentId ?? '');
     commit(patchLayout(history.draft, shown, scene, selected, values, box));
+  }
+  function attach(id: string, parentId: string) {
+    if (locked || blocked(id)) return;
+    const source = visible.find(w => w.id === id);
+    const parent = visible.find(w => w.id === parentId);
+    if (!source || (source.parentId || '') === parentId) return;
+    if (parentId && (!parent || blocked(parentId) || !canParent(widgets, source, parent))) {
+      fail('无法移入该容器。请检查锁定、场景和嵌套层级，最多支持 8 层。');
+      return;
+    }
+    const next = adopt(widgets, source, parent, shown, boxes);
+    commit({ ...draft, uiWidgets: widgets.map(w => (w === source ? next : w)) });
+    select(id);
   }
   function add(kind: string, point?: Position) {
     if (locked || !components.some(c => c.kind === kind)) return;
-    const entry = newWidget(kind, shown, scene, point);
+    let entry = newWidget(kind, shown, scene, point);
+    if (destination && kind !== 'popup-panel') {
+      entry.sceneId = destination.sceneId || null;
+      if (!canParent(widgets, entry, destination)) return fail('已经达到 8 层嵌套上限，请改选上级容器。');
+      entry = adopt(widgets, entry, destination, shown, boxes);
+      if (!point) {
+        entry.x = 0;
+        entry.y = scrollOffset(destination);
+      }
+    }
     commit({ ...draft, uiWidgets: [...widgets, entry] });
     select(entry.id);
     filter('');
   }
-  function reuse(source: Widget, clicked?: Box) {
+  function reuse(source: Widget[], roots: string[], fromLibrary = false) {
     if (locked) return;
-    const copy = placeCopy(source, widgets, shown, scene, clicked);
-    commit({ ...draft, uiWidgets: [...widgets, copy] });
-    select(copy.id);
+    const result = copyBranches(source, roots, widgets, shown, scene, fromLibrary ? [] : boxes, fromLibrary);
+    commit({ ...draft, uiWidgets: [...widgets, ...result.copies] });
+    focusLayer(result.roots[0]);
+    choose(result.roots.slice(1));
     filter('');
   }
   function duplicate() {
-    if (item && !blocked(selected)) reuse(item, box);
+    if (item && !picked.some(blocked)) reuse(widgets, picked);
   }
   function remove() {
-    if (!item || locked || blocked(selected)) return;
-    const connected = widgets.filter(w => w.popupId === selected);
+    if (!item || locked || picked.some(blocked)) return;
+    const gone = branchIds(widgets, picked);
+    if (Array.from(gone).some(blocked)) return fail('子图层已隐藏或锁定，请先显示并解锁后再删除。');
+    const connected = widgets.filter(w => !gone.has(w.id) && w.popupId && gone.has(w.popupId));
     if (
-      connected.length &&
-      !window.confirm('删除此弹窗会同时取消 ' + connected.length + ' 个按钮的打开动作，确定删除？')
+      connected.some(w =>
+        pathOf(w.id).some(id => Object.values(sets).some(group => group[id]?.locked || group[id]?.hidden))
+      )
+    )
+      return fail('关联按钮已锁定或隐藏。请先将按钮和所属容器显示并解锁。');
+    if (
+      (connected.length || gone.size > 1) &&
+      !window.confirm(
+        '删除所选组件及子项，共 ' +
+          gone.size +
+          ' 项。' +
+          (connected.length ? '同时取消 ' + connected.length + ' 个按钮的打开动作。' : '') +
+          '确定删除？'
+      )
     )
       return;
-    commit({ ...draft, uiWidgets: removeWidget(widgets, selected) });
+    commit({ ...draft, uiWidgets: removeWidget(widgets, picked) });
     select('');
   }
   function reorder(delta: number) {
-    if (!item) return;
-    const peer = visible[visible.indexOf(item) + delta];
-    if (!peer || masks[peer.id]?.locked) return;
+    if (!item || locked || blocked(item.id)) return;
+    const level = visible.filter(w => siblings(item, w) && (w.zIndex ?? 0) === (item.zIndex ?? 0));
+    const peer = level[level.indexOf(item) + delta];
+    if (!peer || blocked(peer.id)) return fail('该方向没有可移动的同级组件，请检查深度与锁定。');
     const list = [...widgets];
     list[widgets.indexOf(item)] = peer;
     list[widgets.indexOf(peer)] = item;
@@ -397,7 +546,10 @@ export function RetroLayout({
       if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]')) return;
       if (code === 'escape') {
         if (playing) play(false);
-        else select('');
+        else {
+          select('');
+          allowMultiple(false);
+        }
         return;
       }
       if (locked) return;
@@ -410,13 +562,17 @@ export function RetroLayout({
       } else if (item && (code === 'delete' || code === 'backspace')) {
         e.preventDefault();
         remove();
-      } else if (box && editable && code.startsWith('arrow')) {
+      } else if ((box || item) && editable && code.startsWith('arrow')) {
         e.preventDefault();
         const step = e.shiftKey ? 10 : 1;
-        patch({
-          x: box.props.x + (code === 'arrowleft' ? -step : code === 'arrowright' ? step : 0),
-          y: box.props.y + (code === 'arrowup' ? -step : code === 'arrowdown' ? step : 0)
-        });
+        const dx = code === 'arrowleft' ? -step : code === 'arrowright' ? step : 0;
+        const dy = code === 'arrowup' ? -step : code === 'arrowdown' ? step : 0;
+        if (batch) {
+          if (!picked.some(blocked)) commit(translate(draft, shown, picked, boxes, { x: dx, y: dy }));
+        } else {
+          const at = item ? geometryOf(item, box, shown) : box?.props;
+          if (at) patch({ x: at.x + dx, y: at.y + dy });
+        }
       }
     };
     window.addEventListener('keydown', keys);
@@ -426,13 +582,19 @@ export function RetroLayout({
   function begin(event: React.PointerEvent<HTMLDivElement>, target: Box, resize: boolean) {
     event.stopPropagation();
     if (event.button !== 0 || locked || !frame || drag.current || !overlay.current) return;
-    select(target.id);
+    if (!resize && (event.ctrlKey || event.metaKey || event.shiftKey || (multiple && !picked.includes(target.id)))) {
+      pick(target.id, true);
+      return;
+    }
+    const ids = batch && picked.includes(target.id) ? picked : [target.id];
+    if (ids.length === 1) select(target.id);
     event.currentTarget.focus({ preventScroll: true });
-    if (blocked(target.id) || !target.editable || (target.isSpawnedProp && !target.isUiWidget)) return;
+    if (ids.some(blocked) || !target.editable || (target.isSpawnedProp && !target.isUiWidget)) return;
     // A control can disappear from the clipped stage during a drag. Its owner must outlive it.
     overlay.current.setPointerCapture(event.pointerId);
     drag.current = {
       pointer: event.pointerId,
+      ids,
       box: target,
       frame,
       resize,
@@ -448,14 +610,25 @@ export function RetroLayout({
     const { box: target, frame: start } = action;
     const screen = screenOf(start);
     const w = history.draft.uiWidgets?.find(entry => entry.id === target.id);
+    if (action.ids.length > 1) {
+      const at = moveBy(target, start, dx, dy, snap);
+      action.next = translate(history.draft, screen, action.ids, start.boxes, {
+        x: at.x - target.props.x,
+        y: at.y - target.props.y
+      });
+      show(action.next);
+      return;
+    }
     const values =
       action.resize && w
         ? {
             width: Math.round(
-              (w.width ?? target.width / scale) + (dx * 2 * screen.width) / start.rect.width / (w.scale || 1)
+              (w.width ?? target.width / scale) +
+                (dx * 2 * screen.width) / start.rect.width / (w.scale || 1) / (target.props.parentScaleX || 1)
             ),
             height: Math.round(
-              (w.height ?? target.height / scale) + (dy * 2 * screen.height) / start.rect.height / (w.scale || 1)
+              (w.height ?? target.height / scale) +
+                (dy * 2 * screen.height) / start.rect.height / (w.scale || 1) / (target.props.parentScaleY || 1)
             )
           }
         : moveBy(
@@ -481,7 +654,27 @@ export function RetroLayout({
         <h3>
           <Icon name="grid" />
           组件库
+          <small>{components.length}</small>
         </h3>
+        {visible.some(containerWidget) && (
+          <label className="rw-insert">
+            添加到
+            <select
+              aria-label="新组件的父容器"
+              data-testid="retro-insert-parent"
+              value={destination?.id ?? ''}
+              disabled={locked}
+              onChange={e => insertInto(e.target.value)}
+            >
+              <option value="">场景根层</option>
+              {visible.filter(containerWidget).map(w => (
+                <option key={w.id} value={w.id} disabled={blocked(w.id) || ancestors(widgets, w).length >= 7}>
+                  {w.text || widgetName(w.kind)} · {w.id.slice(-4)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <div className="rw-palette">
           {components.map(c => (
             <button
@@ -492,7 +685,7 @@ export function RetroLayout({
               disabled={locked}
               onClick={() => add(c.kind)}
               onDragStart={e => e.dataTransfer.setData(transferKey, c.kind)}
-              title={'添加' + c.title + '，或拖到舞台'}
+              title={'添加' + c.title + '，或拖到舞台' + (c.kind === 'popup-panel' ? '（弹窗始终添加到根层）' : '')}
             >
               <Icon name={c.kind} size={20} />
               {c.title}
@@ -502,12 +695,12 @@ export function RetroLayout({
         {!!library.length && (
           <details open className="rw-library">
             <summary>复用组件 · 本次编辑</summary>
-            {library.map(w => (
+            {library.map(({ root: w, branch }) => (
               <div key={w.id}>
-                <button disabled={locked} title="添加到当前场景" onClick={() => reuse(w)}>
+                <button disabled={locked} title="添加到当前场景" onClick={() => reuse(branch, [w.id], true)}>
                   ＋ {w.text || widgetName(w.kind)}
                 </button>
-                <button aria-label="移出复用组件" onClick={() => stash(library.filter(row => row.id !== w.id))}>
+                <button aria-label="移出复用组件" onClick={() => stash(library.filter(row => row.root.id !== w.id))}>
                   ×
                 </button>
               </div>
@@ -517,10 +710,26 @@ export function RetroLayout({
         <h3>
           <Icon name="layers" />
           显示列表 <small>{visible.length + boxes.filter(b => !b.isUiWidget).length}</small>
+          <button
+            type="button"
+            className="rw-multiple"
+            data-testid="retro-multiple"
+            disabled={locked}
+            aria-pressed={multiple}
+            onClick={() => allowMultiple(!multiple)}
+            title="点选同级组件，也可按住 Shift、Ctrl 或 ⌘ 选择"
+          >
+            多选
+          </button>
         </h3>
         <input placeholder="筛选图层…" aria-label="筛选图层" value={query} onChange={e => filter(e.target.value)} />
         <nav aria-label="显示列表">
-          <RetroLayers widgets={visible} disabled={locked} {...{ boxes, masks, setMask, selected, select, query }} />
+          <RetroLayers
+            widgets={visible}
+            disabled={locked}
+            select={pick}
+            {...{ boxes, masks, setMask, selected, picked, attach, blocked, query }}
+          />
           {frame && !visible.length && !boxes.length && <p>当前场景未注册 UI，可从组件库添加。</p>}
         </nav>
       </aside>
@@ -630,7 +839,7 @@ export function RetroLayout({
                 }}
               >
                 {boxes
-                  .filter(b => !masks[b.id]?.hidden)
+                  .filter(b => !pathOf(b.id).some(id => masks[id]?.hidden))
                   .map(b => (
                     <div
                       role="button"
@@ -638,24 +847,25 @@ export function RetroLayout({
                       tabIndex={blocked(b.id) ? -1 : 0}
                       aria-label={b.label || b.id}
                       data-testid={'retro-box-' + b.id}
-                      className={'rw-box' + (b.id === selected ? ' active' : '')}
+                      className={'rw-box' + (b.id === selected || picked.includes(b.id) ? ' active' : '')}
                       style={{
                         left: b.left,
                         top: b.top,
                         width: b.width,
                         height: b.height,
+                        clipPath: clipOverlay(b),
                         cursor: b.editable ? 'move' : 'pointer',
                         pointerEvents: b.editable && !blocked(b.id) ? 'auto' : 'none'
                       }}
                       onKeyDown={e => {
-                        if (e.key === 'Enter') select(b.id);
+                        if (e.key === 'Enter') pick(b.id, e.shiftKey || e.metaKey || e.ctrlKey);
                       }}
                       onPointerDown={e => begin(e, b, false)}
                     >
                       {b.id === selected && (
                         <>
-                          <span>{name}</span>
-                          {item && !blocked(b.id) && (
+                          <span>{batch ? '已选择 ' + picked.length + ' 项' : name}</span>
+                          {item && !batch && !blocked(b.id) && (
                             <div className="rw-handle" onPointerDown={e => begin(e, b, true)} />
                           )}
                         </>
@@ -735,47 +945,126 @@ export function RetroLayout({
             放弃草稿并重新读取布局
           </button>
         )}
-        <Inspector
-          key={selected}
-          {...{
-            box,
-            item,
-            patch,
-            duplicate,
-            remove,
-            reorder,
-            restore,
-            editable,
-            size,
-            link,
-            onOpenSource,
-            frame,
-            widgets
-          }}
-          group={masks[selected]?.group ?? ''}
-          groups={Array.from(
-            new Set(
-              Object.values(masks)
-                .map(x => x.group?.trim())
-                .filter((name): name is string => !!name)
-            )
-          )}
-          assignGroup={group => setMask([selected], { group })}
-          locked={locked || !!blocked(selected)}
-          mask={masks[selected]}
-          unlock={() => setMask([selected], { hidden: false, locked: false })}
-          align={edge => {
-            if (frame && box) patch(alignBox(box, frame, edge));
-          }}
-          reuse={() => {
-            if (item) stash([item, ...library.filter(w => w.id !== item.id)].slice(0, 16));
-          }}
-          copyStyle={() => remember(brushFor(item, box))}
-          pasteStyle={brush ? () => patch(applyBrush(brush, item)) : undefined}
-          context={frame && box ? { ...assistantContext(frame, box, widgets), picture } : undefined}
-          title={name}
-          changed={!!draft.overrides?.[key]}
-        />
+        {!batch && item && pathOf(item.id).slice(1).some(blocked) && (
+          <p className="rw-intro">父容器已锁定或隐藏。请先在显示列表中解锁或显示父容器。</p>
+        )}
+        {batch ? (
+          <div className="rw-properties rw-batch" data-testid="retro-batch">
+            <h3>
+              <Icon name="layers" />
+              已选择 {picked.length} 个组件
+            </h3>
+            <p>按所选组件的外边缘对齐。按方向键微调，按住 Shift 每次移动 10 像素。</p>
+            <fieldset disabled={locked || picked.some(blocked)}>
+              <h4>对齐和分布</h4>
+              <div className="rw-align">
+                {arrangements.map(([action, caption]) => (
+                  <button
+                    type="button"
+                    key={action}
+                    data-testid={'retro-batch-' + action}
+                    disabled={action.startsWith('space-') && picked.length < 3}
+                    onClick={() => frame && commit(arrange(draft, picked, frame, action))}
+                  >
+                    {caption}
+                  </button>
+                ))}
+              </div>
+              <div className="rw-row">
+                <button type="button" onClick={duplicate}>
+                  复制所选
+                </button>
+                <button type="button" onClick={remove}>
+                  删除所选
+                </button>
+              </div>
+            </fieldset>
+            <div className="rw-batch-actions">
+              {(['locked', 'hidden'] as const).map(field => {
+                const on = picked.every(id => masks[id]?.[field]);
+                return (
+                  <button
+                    type="button"
+                    key={field}
+                    disabled={locked}
+                    data-testid={'retro-batch-' + field}
+                    onClick={() => setMask(picked, { [field]: !on })}
+                  >
+                    {field === 'locked' ? (on ? '解锁' : '锁定') : on ? '显示' : '隐藏'}所选
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => {
+                  select('');
+                  allowMultiple(false);
+                }}
+              >
+                取消选择
+              </button>
+            </div>
+            <p>隐藏与锁定只在编辑时生效。等距分布需要至少 3 个同级组件。</p>
+          </div>
+        ) : (
+          <Inspector
+            key={selected}
+            {...{
+              box,
+              item,
+              patch,
+              duplicate,
+              remove,
+              reorder,
+              restore,
+              editable,
+              size,
+              link,
+              onOpenSource,
+              frame,
+              widgets
+            }}
+            group={masks[selected]?.group ?? ''}
+            groups={Array.from(
+              new Set(
+                Object.values(masks)
+                  .map(x => x.group?.trim())
+                  .filter((name): name is string => !!name)
+              )
+            )}
+            assignGroup={group => setMask([selected], { group })}
+            locked={locked || !!blocked(selected)}
+            mask={masks[selected]}
+            unlock={() => setMask([selected], { hidden: false, locked: false })}
+            align={edge => {
+              const owner = item?.parentId && byId.get(item.parentId);
+              if (owner && item) {
+                const parent = geometryOf(
+                  owner,
+                  boxes.find(b => b.id === owner.id),
+                  shown
+                );
+                const child = geometryOf(item, box, shown);
+                const dx = (parent.width - child.width * (item.scale || 1)) / 2;
+                const dy = (parent.height - child.height * (item.scale || 1)) / 2;
+                if (['left', 'middle-x', 'right'].includes(edge))
+                  patch({ x: edge === 'left' ? -dx : edge === 'right' ? dx : 0 });
+                else patch({ y: scrollOffset(parent) + (edge === 'top' ? -dy : edge === 'bottom' ? dy : 0) });
+              } else if (frame && box) patch(alignBox(box, frame, edge));
+            }}
+            reuse={() => {
+              if (!item) return;
+              const ids = branchIds(widgets, [item.id]);
+              const entry = { root: item, branch: widgets.filter(w => ids.has(w.id)) };
+              stash([entry, ...library.filter(w => w.root.id !== item.id)].slice(0, 16));
+            }}
+            copyStyle={() => remember(brushFor(item, box))}
+            pasteStyle={brush ? () => patch(applyBrush(brush, item)) : undefined}
+            context={frame && box ? { ...assistantContext(frame, box, widgets), picture } : undefined}
+            title={name}
+            changed={!!draft.overrides?.[key]}
+          />
+        )}
       </aside>
     </div>
   );

@@ -346,7 +346,7 @@ export function notebook(g:Game,w:Wing,command:(input:Input)=>void,onClose:()=>v
   }
   function cancel(){drag=undefined;if(ghost&&!ghost.isDisposed)g.remove(ghost);ghost=null;}
   g.canvas.addEventListener('pointermove',move,true);g.canvas.addEventListener('pointerdown',down,true);g.canvas.addEventListener('pointerup',up,true);g.canvas.addEventListener('pointercancel',cancel);
-  g.scope.use({dispose(){cancel();g.canvas.removeEventListener('pointermove',move,true);g.canvas.removeEventListener('pointerdown',down,true);g.canvas.removeEventListener('pointerup',up,true);g.canvas.removeEventListener('pointercancel',cancel);}});
+  w.scenes.scope.use({dispose(){cancel();g.canvas.removeEventListener('pointermove',move,true);g.canvas.removeEventListener('pointerdown',down,true);g.canvas.removeEventListener('pointerup',up,true);g.canvas.removeEventListener('pointercancel',cancel);}});
   return {get mode(){return mode;},selectShift,trackWeight,damage(){hurtUntil=performance.now()+1500;},close,draw,useSelected,secureDrawerSelection,toggleRotate,askDrop(){if(state.bag.some(it=>it.id===selected)||state.insured?.id===selected){confirming=true;dropFocused=false;draw();}},open(next:'bag'|'map'){if(mode===next){close();return;}mode=next;page=0;signature='';draw();},
     key(dir:number,vertical=false){
       if(mode==='map'){const exits=timetable(state.currentDistrictId);const i=Math.max(0,exits.findIndex(e=>e.id===route));if(!dir){if(state.elapsed>=exits[i].end){const next=reachableFerry(state,exits);if(next)selectShift(next.shift);else w.ui.toast(w.text('noConnection'));}else{onRoute(exits[i].id===state.guidedExitId?'':exits[i].id);close();}}else{route=exits[(i+dir+exits.length)%exits.length].id;draw();}return;}

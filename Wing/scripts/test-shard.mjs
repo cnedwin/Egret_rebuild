@@ -125,6 +125,8 @@ const FILE_SECONDS = {
   'studio-texture.test.mjs': [18, 20],
   'table-runtime.test.mjs': [20, 25],
   'template-tables.test.mjs': [7, 10],
+  // Twelve fresh stages and a sustained touch across a scene transition (December 27 CI).
+  'templates-picking.test.mjs': [270, 443],
   'templates.test.mjs': [344, 381],
   'toolchain.test.mjs': [7, 17],
   'ui-design.test.mjs': [25, 29],

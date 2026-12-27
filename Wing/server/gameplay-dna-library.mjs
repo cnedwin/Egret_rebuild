@@ -178,7 +178,7 @@ export function synthesizeDeepPlayableFromSpark(brief, attachments = [], choices
   const height = isPortrait ? 800 : 540;
 
   if (archetype === 'world3d-arena') {
-    return buildWorld3dBossArena({ brief, shortTitle, theme, uploadedImgUrl });
+    return buildWorld3dBossArena({ brief, shortTitle, theme, uploadedImgUrl, width, height, isPortrait });
   }
   if (archetype === 'ricochet-prism') {
     return buildRicochetPrismBreaker({
@@ -1932,7 +1932,7 @@ await wingPlay({
 // ============================================================================
 // ARCHETYPE 6: World3D Boss & Shrine Arena (Dash Invulnerability + 3-Choice Blessing + Multi-Part 3D Boss!)
 // ============================================================================
-function buildWorld3dBossArena({ brief, shortTitle, theme, uploadedImgUrl }) {
+function buildWorld3dBossArena({ brief, shortTitle, theme, uploadedImgUrl, width, height, isPortrait }) {
   const gameMjs = `// SPDX-License-Identifier: Apache-2.0
 // 《${shortTitle}》 — 3D Dash Blessing & Giant Golem Boss Arena on Egret Engine 7 World3D
 import { wingPlay3d } from '/runtime/wing-sdk.mjs';
@@ -1941,8 +1941,8 @@ let hero, heroLamp, shrines, drones, bossGroup, bossRing, energyBar, bossBar, hu
 let collected, score, energy, dashCd, dashTime, perkDone, perks, bossHp, bossMaxHp, bossSlamCd, ended;
 
 await wingPlay3d({
-  width: 960,
-  height: 540,
+  width: ${width},
+  height: ${height},
   setup(game, wing) {
     shrines = [];
     drones = [];
@@ -2009,10 +2009,10 @@ await wingPlay3d({
 
     game.follow(hero, { x: 0, y: 6.2, z: 9.0, smooth: 6 });
     energyBar = game.bar({ x: 20, y: 50, width: 190, height: 11, value: 100, max: 100, color: ${theme.heroColor}, back: 0x1e293b });
-    bossBar = game.bar({ x: 350, y: 50, width: 260, height: 12, value: bossMaxHp, max: bossMaxHp, color: ${theme.bossColor}, back: 0x1e293b });
+    bossBar = game.bar({ x: ${width / 2 - 130}, y: ${isPortrait ? 74 : 50}, width: 260, height: 12, value: bossMaxHp, max: bossMaxHp, color: ${theme.bossColor}, back: 0x1e293b });
     bossBar.visible = false;
-    hudTitle = game.text('《${shortTitle}》 · 唤醒圣坛 0 / 4 · 0 分', { x: 20, y: 16, size: 19, color: 0xf8fafc, bold: true, retainLastText: true });
-    hudHint = game.text('WASD/触屏移动，按【空格】无敌冲刺！点亮 4 座圣坛召唤立体巨像首领战', { x: 20, y: 506, size: 13, color: 0x94a3b8 });
+    hudTitle = game.text('《${shortTitle}》 · 唤醒圣坛 0 / 4 · 0 分', { x: 20, y: 16, size: ${isPortrait ? 14 : 19}, color: 0xf8fafc, bold: true, retainLastText: true });
+    hudHint = game.text('WASD/触屏移动，空格冲刺！点亮 4 座圣坛召唤首领', { x: 20, y: ${height - 34}, size: 13, color: 0x94a3b8 });
     wing.juice.banner('🧊 第 1 幕 · 唤醒四方圣坛', '空格冲刺期间自带无敌帧并可撞击首领弱点！', '#67e8f9', 1.6);
     wing.state({ phase: 'shrines', collected, score, energy: 100 });
   },
@@ -2040,8 +2040,8 @@ await wingPlay3d({
     const axis = game.keys.axis();
     let mx = axis.x, mz = axis.y;
     if (game.pointer.down) {
-      mx = Math.max(-1, Math.min(1, (game.pointer.x - 480) / 210));
-      mz = Math.max(-1, Math.min(1, (game.pointer.y - 290) / 170));
+      mx = Math.max(-1, Math.min(1, (game.pointer.x - ${width / 2}) / ${Math.min(210, width / 3)}));
+      mz = Math.max(-1, Math.min(1, (game.pointer.y - ${height / 2 + 20}) / 170));
     }
     const mul = dashTime > 0 ? dashPower : 1;
     hero.x = Math.max(-16, Math.min(16, hero.x + mx * speed * mul * dt));
@@ -2059,7 +2059,7 @@ await wingPlay3d({
         score += 220;
         game.sfx.play('powerup', { pitch: 0.95 + collected * 0.08 });
         game.burst(s.x, 1.6, s.z, { color: ${theme.accentColor}, count: 26, speed: 5.8, life: 0.7, size: 0.17 });
-        wing.juice.popup(480, 190, '✨ 圣坛共鸣 +220', { color: 0xfde047, size: 20 });
+        wing.juice.popup(${width / 2}, ${height / 2 - 80}, '✨ 圣坛共鸣 +220', { color: 0xfde047, size: 20 });
 
         if (collected === 2 && !perkDone) {
           perkDone = true;
@@ -2126,7 +2126,7 @@ await wingPlay3d({
         score += 180;
         game.sfx.play('hit', { pitch: 1.2 });
         game.burst(bossGroup.x, 1.8, bossGroup.z, { color: ${theme.accentColor}, count: 26, speed: 6.5, life: 0.6, size: 0.18 });
-        wing.juice.popup(480, 175, '💥 闪击重创 -' + dmg, { color: 0xfde047, size: 21 });
+        wing.juice.popup(${width / 2}, ${height / 2 - 95}, '💥 闪击重创 -' + dmg, { color: 0xfde047, size: 21 });
         hero.z += 2.2;
       }
 
@@ -2139,7 +2139,7 @@ await wingPlay3d({
         game.burst(bossGroup.x, 2.2, bossGroup.z, { color: ${theme.accentColor}, count: 50, speed: 7.5, life: 1.1, size: 0.22 });
         hudTitle.text = '🏆 立体巨像击破！【' + grade.label + '】 · ' + score + ' 分';
         wing.emitEvent('win', '击破3D首领 ' + grade.rank);
-        game.button('再战立体圣域', { x: 480, y: 270, width: 184, height: 46, color: 0xd97706 }, () => game.restart());
+        game.button('再战立体圣域', { x: ${width / 2}, y: ${height / 2}, width: 184, height: 46, color: 0xd97706 }, () => game.restart());
         return;
       }
     }
@@ -2152,7 +2152,7 @@ await wingPlay3d({
       game.sfx.play('lose');
       hudTitle.text = '⚡ 护盾耗尽 · 得分 ' + score;
       wing.emitEvent('fail', '护盾归零');
-      game.button('立即重新挑战', { x: 480, y: 270, width: 176, height: 46, color: 0x0284c7 }, () => game.restart());
+      game.button('立即重新挑战', { x: ${width / 2}, y: ${height / 2}, width: 176, height: 46, color: 0x0284c7 }, () => game.restart());
     }
     wing.state({ phase: bossGroup ? 'boss' : 'shrines', collected, score, energy: Math.round(energy) });
   }
@@ -2163,9 +2163,9 @@ await wingPlay3d({
     title: shortTitle,
     subtitle: `3D 立体圣域首领战：无敌帧闪击 + 圣域三选一赐福 + 多部件立体巨像蓄力红圈对决`,
     mode: '3d',
-    aspect: '16:9',
-    width: 960,
-    height: 540,
+    aspect: isPortrait ? '9:16' : '16:9',
+    width,
+    height,
     controls: 'WASD / 方向键或触屏移动，按【空格】发动无敌帧脉冲闪击——既可穿越弹幕，又能在终幕直接重创巨像首领核心！',
     summary: `已为你生成白鹭 7 World3D 深度动作战境《${shortTitle}》，包含四方圣坛唤醒、三选一立体战技赐福、以及带地面红圈蓄力预警的多部件立体首领对决！`,
     gameMjs,

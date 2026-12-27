@@ -70,6 +70,8 @@ export function namedButtonArea(game:PlayGame, layer:Sprite, x:number, y:number,
   // but let only the painted rectangle size the pointer and semantic targets.
   target.label.visible=false;
   target.label.scaleX=target.label.scaleY=0;
+  // The caption, focus ring and any replacement art share the same gesture target.
+  target.touchChildren=false;
   target.hitArea={x:-width/2,y:-height/2,width,height};
   return target;
 }

@@ -204,7 +204,7 @@ export const VOICE_LINES_AT_ONCE = 40;
 
 /** Whether a slot is a character's line with words to say and no voice yet. */
 export function waitsForVoice(slot) {
-  return slot?.kind === 'audio_voice' && Boolean(String(slot.line ?? '').trim()) && !slot.url;
+  return slot?.kind === 'audio_voice' && Boolean(String(slot.line ?? '').trim()) && !slot.url && !slot.file;
 }
 
 /**

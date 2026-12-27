@@ -46,6 +46,9 @@ type Look=NonNullable<Parameters<WingContext['ui']['button']>[1]>;
 export function lacquered(wing:WingContext, words:string, look:Look & {x:number; y:number; width:number; role:'primary'|'secondary'}, tap:()=>void):WingUiButton {
   const main=look.role==='primary', height=Math.max(wing.ui.tokens.height[look.role],look.height ?? 0);
   const control=wing.ui.button(words,{...look,height},tap);
+  // The edge of the lacquer separates this action from the slips above it.
+  control.sprite.hitArea={x:-look.width/2,y:-height/2,width:look.width,height};
+  control.sprite.touchChildren=false;
   lacquer(control.sprite,look.width,main,height);
   return control;
 }

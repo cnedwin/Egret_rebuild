@@ -30,7 +30,15 @@ async function withSoundJournal(dir, work) {
 }
 
 // Only the local file publication can be retried. A provider may already have charged for its answer.
-export async function generateSound({ target, slot, body, byok, operationId = randomUUID(), verifyOwner }) {
+export async function generateSound({
+  target,
+  slot,
+  body,
+  byok,
+  operationId = randomUUID(),
+  verifyOwner,
+  backgroundVoice = false
+}) {
   const { id: projectId, dir } = target;
   const slotId = slot.id;
   if (!validSegment(slotId) || !validSegment(projectId) || !/^[A-Za-z0-9_-]{1,128}$/.test(operationId))
@@ -70,11 +78,14 @@ export async function generateSound({ target, slot, body, byok, operationId = ra
     return await withSoundJournal(dir, async () => {
       for (let attempt = 0; ; attempt++) {
         verifyOwner();
-        const { before, after } = readProject(dir, () => {
+        const change = readProject(dir, () => {
           const before = fs.readFileSync(path.join(dir, 'slots.json'));
           const doc = projectSlots(dir, projectId);
           const actual = doc.slots.find(row => row.id === slotId);
-          if (!isDeepStrictEqual(slot, actual)) conflict('生成期间音频槽位已更改，未覆盖新内容。');
+          if (!isDeepStrictEqual(slot, actual)) {
+            if (backgroundVoice) return null;
+            conflict('生成期间音频槽位已更改，未覆盖新内容。');
+          }
           Object.assign(actual, {
             prompt,
             lastProvider: gen.provider || slot.lastProvider || null,
@@ -85,6 +96,19 @@ export async function generateSound({ target, slot, body, byok, operationId = ra
           });
           return { before, after: JSON.stringify(doc, null, 2) + '\n' };
         });
+        // Retain a late take outside the published game without changing the active slot or its delivery receipt.
+        if (!change) {
+          const candidate = '.wing/voice-candidates/' + slotId + '-' + operationId + path.extname(name);
+          return commitProject(dir, {
+            operationId,
+            requestHash,
+            claim: prior.claim,
+            kind: 'voice-candidate',
+            key: slotId,
+            result: { candidate },
+            changes: { [candidate]: { before: null, after: audio } }
+          });
+        }
         try {
           return await commitProject(dir, {
             operationId,
@@ -93,7 +117,7 @@ export async function generateSound({ target, slot, body, byok, operationId = ra
             kind: 'sound',
             key: slotId,
             result,
-            changes: { ['assets/' + name]: { before: null, after: audio }, 'slots.json': { before, after } }
+            changes: { ['assets/' + name]: { before: null, after: audio }, 'slots.json': change }
           });
         } catch (error) {
           if (attempt >= 3 || error.code !== 'PROJECT_CONFLICT') throw error;

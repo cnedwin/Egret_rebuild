@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 import { WebSocket } from 'ws';
@@ -95,7 +96,8 @@ async function launch(host, env, signal, origin) {
     }
     const proof = await probeEgs(data.port, signal);
     if (proof.game !== data.game || child.exitCode !== null) throw new Error();
-    return { ...host, ...proof, links, dispose, closed };
+    // A restarted room may reuse its predecessor's port and game. Keep invitations private.
+    return { ...host, ...proof, instance: randomUUID(), links, dispose, closed };
   } catch {
     await dispose();
     throw new Error('EGS 未能提供有效的双人试玩房间，请检查项目和本机端口后重试');
@@ -126,6 +128,7 @@ export function createEgsService({ root, env = process.env, lookup = latestHost,
       version: running.version,
       protocol: running.protocol,
       canPlay: Boolean(running.links),
+      instance: running.instance,
       update: Boolean(
         compatible(available?.version) && running.version && compareVersions(available.version, running.version) > 0
       )

@@ -35,7 +35,8 @@ import {
   describeEngineProblems,
   engineProblemKey
 } from './engine-check.mjs';
-import { reconcileSlots, slotCalls, slotReached, slotServes, validTables } from './play-preview.mjs';
+import { projectSlots, reconcileSlots, slotCalls, slotReached, slotServes, validTables } from './play-preview.mjs';
+import { generateSound } from './workbench/sound-operation.mjs';
 import { createModelBatch } from './model-delivery.mjs';
 import { generateAgentBonesCharacter } from './bones-character.mjs';
 import { generateAgentSpineCharacter } from './asset-pipeline.mjs';
@@ -3175,43 +3176,62 @@ export class AgentOrchestrator {
     const provider = this.byok.voiceProvider?.();
     if (!provider) return [];
     const dir = this.resolveDir(projectId);
-    const slotsFile = path.join(dir, 'slots.json');
-    const read = () => {
-      try {
-        return JSON.parse(fs.readFileSync(slotsFile, 'utf8'));
-      } catch {
-        return { slots: [] };
-      }
+    const target = { id: projectId, dir };
+    const identity = projectKey(target);
+    const verifyOwner = () => {
+      if (
+        projectKey({ id: projectId, dir: this.resolveDir(projectId) }) !== identity ||
+        projectKey(target) !== identity
+      )
+        throw new Error('工程已切换，未写入配音。');
     };
-    const wanted = (read().slots || []).filter(waitsForVoice).slice(0, VOICE_LINES_AT_ONCE);
+    const read = () => readProject(dir, () => projectSlots(dir, projectId).slots);
+    const wanted = read().filter(waitsForVoice).slice(0, VOICE_LINES_AT_ONCE);
     const tried = [];
     if (wanted.length) {
       this.reportProgress(projectId, 'voice', `🗣️ 正在给 ${wanted.length} 句台词配音…`);
     }
     for (const slot of wanted) {
       try {
-        const made = await this.byok.generateSlotAsset({
-          slotId: slot.id,
-          label: slot.label,
-          kind: 'audio_voice',
-          prompt: slot.line,
-          voice: slot.prompt || '',
-          projectDir: dir,
-          providerOverride: provider
+        verifyOwner();
+        // A queued line may have changed while an earlier one was being spoken.
+        if (
+          !isDeepStrictEqual(
+            slot,
+            read().find(entry => entry.id === slot.id)
+          )
+        )
+          continue;
+        const { result } = await generateSound({
+          target,
+          slot,
+          body: { provider },
+          byok: this.byok,
+          verifyOwner,
+          backgroundVoice: true
         });
-        const now = read();
-        const target = (now.slots || []).find(entry => entry.id === slot.id);
-        if (!target) continue;
-        Object.assign(target, { url: made.url, lastProvider: made.provider });
-        writeJsonAtomic(slotsFile, now);
-        tried.push({ id: slot.id, url: made.url });
-        onSlot(target);
+        verifyOwner();
+        if (result.candidate) {
+          tried.push({ id: slot.id, candidate: result.candidate });
+          continue;
+        }
+        const current = read().find(entry => entry.id === slot.id);
+        if (current?.url !== result.url) continue;
+        tried.push({ id: slot.id, url: result.url });
+        onSlot(current);
       } catch (error) {
         tried.push({ id: slot.id, error: error?.message || String(error) });
       }
     }
     const voiced = tried.filter(entry => entry.url).length;
-    if (wanted.length) this.reportProgress(projectId, 'voice', `🗣️ 配好了 ${voiced} 句台词`);
+    const saved = tried.filter(entry => entry.candidate).length;
+    if (wanted.length)
+      this.reportProgress(
+        projectId,
+        'voice',
+        `🗣️ 配好了 ${voiced} 句台词` +
+          (saved ? `，另有 ${saved} 句已变更，候选录音保存在工程的 .wing/voice-candidates 目录` : '')
+      );
     return tried;
   }
 

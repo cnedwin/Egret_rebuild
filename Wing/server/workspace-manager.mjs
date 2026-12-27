@@ -24,7 +24,9 @@ import { workspaceRequest } from './workbench/lifecycle.mjs';
 import { DESIGN_CHINESE_FILE, DESIGN_FILE } from './game-design.mjs';
 import { getUserWingHome } from './memory-engine.mjs';
 import { lockOf, readJsonChecked, withFileLock, writeJsonDurable, writeFileDurable } from './durable-file.mjs';
-import { upgradeProjectToModularTs } from './ts-modular.mjs';
+import { checkModularEntry, ModuleUpgradeError, upgradeProjectToModularTs } from './ts-modular.mjs';
+import { projectBytes } from './project/commit.mjs';
+import { sourceLocation } from './project/source-files.mjs';
 
 /**
  * Wing's official templates: whole games built in its studio and polished to its template standard, each the
@@ -159,6 +161,18 @@ export { copyDirRecursiveSync, snapshotBytes };
 
 /** How long a deleted project waits in the recycle bin before it is emptied. */
 export { TRASH_DAYS };
+
+// A workspace or copy destination may not exist yet. Resolve its nearest existing
+// ancestor before creating anything, including when a directory junction leads into a template.
+function physicalDirectory(dir) {
+  let ancestor = dir;
+  while (!fs.existsSync(ancestor)) {
+    const upper = path.dirname(ancestor);
+    if (upper === ancestor) throw new Error('无法确认目录，请更换工作区。');
+    ancestor = upper;
+  }
+  return path.resolve(fs.realpathSync.native(ancestor), path.relative(ancestor, dir));
+}
 
 function slugifyId(prefix = 'wing-proj') {
   const clean =
@@ -366,6 +380,23 @@ export class WorkspaceManager {
     );
   }
 
+  // A matching ID outside the installation is a personal copy. Check the physical
+  // folder instead, including when a previously registered shortcut changes target.
+  #protectedDirectory(realDir) {
+    if (!this.protectTemplates || !fs.existsSync(this.templatesRoot)) return false;
+    const relative = path.relative(fs.realpathSync.native(this.templatesRoot), realDir);
+    return !relative || (!path.isAbsolute(relative) && OFFICIAL_TEMPLATE_IDS.includes(relative.split(path.sep)[0]));
+  }
+
+  #requirePersonalDirectory(realDir) {
+    if (this.#protectedDirectory(realDir))
+      throw new ModuleUpgradeError(
+        'TEMPLATE_READ_ONLY',
+        'wing.project.json',
+        '官方模板目录只读。请从项目主页创建模板副本，并保存在模板目录之外。'
+      );
+  }
+
   getUserWorkspaceRoot() {
     const cfg = this.getConfig();
     fs.mkdirSync(cfg.userWorkspaceRoot, { recursive: true });
@@ -375,6 +406,7 @@ export class WorkspaceManager {
   setUserWorkspaceRoot(targetDir) {
     const resolved = path.resolve(String(targetDir || '').trim());
     if (!resolved) throw new Error('工作区目录路径不能为空');
+    this.#requirePersonalDirectory(physicalDirectory(resolved));
     fs.mkdirSync(resolved, { recursive: true });
     this.#updateConfig(cfg => {
       cfg.userWorkspaceRoot = resolved;
@@ -396,7 +428,11 @@ export class WorkspaceManager {
 
     // 1. Registered external project anywhere on disk (e.g. D:\MyGames\StarHero)
     const ext = cfg.externalProjects.find(e => e.id === projectId);
-    if (ext && hasManifest(path.join(ext.path, 'wing.project.json'))) {
+    if (
+      ext &&
+      hasManifest(path.join(ext.path, 'wing.project.json')) &&
+      !this.#protectedDirectory(fs.realpathSync.native(ext.path))
+    ) {
       return {
         id: projectId,
         dir: path.resolve(ext.path),
@@ -417,7 +453,7 @@ export class WorkspaceManager {
 
     // 2. User workspace directory (~/.egret-wing/projects/<id> or custom root)
     const wsDir = path.join(cfg.userWorkspaceRoot, projectId);
-    if (hasLocalManifest(wsDir, hasManifest)) {
+    if (hasLocalManifest(wsDir, hasManifest) && !this.#protectedDirectory(fs.realpathSync.native(wsDir))) {
       return {
         id: projectId,
         dir: path.resolve(wsDir),
@@ -450,7 +486,7 @@ export class WorkspaceManager {
     return info;
   }
 
-  ensureWritableTarget(projectId, onFork) {
+  ensureWritableTarget(projectId, onFork, { preserveDesign = false } = {}) {
     const project = this.requireProject(projectId);
     if (!project.isTemplate) {
       return { id: project.id, dir: project.dir, autoForked: false, forkedProject: null };
@@ -462,6 +498,7 @@ export class WorkspaceManager {
       this.forkProject({
         sourceId: project.id,
         onScaffoldModular: upgradeProjectToModularTs,
+        preserveDesign,
         intents: intent ? [intent] : []
       });
     if (!recovered) this.onAutoFork?.(project.id, forked);
@@ -535,6 +572,7 @@ export class WorkspaceManager {
       const metaPath = path.join(ext.path, 'wing.project.json');
       if (fs.existsSync(metaPath)) {
         try {
+          if (this.#protectedDirectory(fs.realpathSync.native(ext.path))) continue;
           const item = this.decorateMeta(path.resolve(ext.path), 'external', false);
           if (!seen.has(item.id)) {
             seen.add(item.id);
@@ -552,6 +590,7 @@ export class WorkspaceManager {
         const dir = path.join(cfg.userWorkspaceRoot, name);
         if (!listable(dir)) continue;
         try {
+          if (this.#protectedDirectory(fs.realpathSync.native(dir))) continue;
           const item = this.decorateMeta(path.resolve(dir), 'workspace', false);
           if (!seen.has(item.id)) {
             seen.add(item.id);
@@ -601,25 +640,17 @@ export class WorkspaceManager {
   /**
    * Forks an official template (or existing project) into the user workspace or a custom parent folder on disk.
    */
-  #planFork({ sourceId, newTitle = '', targetParentDir = '' }) {
-    const srcInfo = this.requireProject(sourceId);
-
-    const manifest = fs.readFileSync(path.join(srcInfo.dir, 'wing.project.json'));
-    const srcMeta = JSON.parse(manifest.toString('utf8'));
+  #planFork({ sourceId, newTitle = '', targetParentDir = '', preserveDesign = false }, unregistered) {
+    const srcInfo = unregistered ?? this.requireProject(sourceId);
+    const manifest = projectBytes(srcInfo.dir, 'wing.project.json');
+    const srcMeta = unregistered?.meta ?? JSON.parse(manifest.toString('utf8'));
     const parentRoot = targetParentDir ? path.resolve(String(targetParentDir).trim()) : this.getUserWorkspaceRoot();
-    // Resolve the nearest existing parent before creating a directory. A junction back into
-    // the source would make a recursive fork copy its own destination.
-    let ancestor = parentRoot;
-    while (!fs.existsSync(ancestor)) {
-      const upper = path.dirname(ancestor);
-      if (upper === ancestor) throw new Error('无法确认副本目录，请更换工作区。');
-      ancestor = upper;
-    }
-    const realParent = path.resolve(fs.realpathSync(ancestor), path.relative(ancestor, parentRoot));
-    const relative = path.relative(fs.realpathSync(srcInfo.dir), realParent);
+    const realParent = physicalDirectory(parentRoot);
+    const relative = path.relative(fs.realpathSync.native(srcInfo.dir), realParent);
     if (!path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep)) {
       throw new Error('副本目录不能位于原作内部，请选择独立的工作区。');
     }
+    this.#requirePersonalDirectory(realParent);
     fs.mkdirSync(parentRoot, { recursive: true });
 
     const newId = slugifyId(sourceId);
@@ -640,6 +671,8 @@ export class WorkspaceManager {
     return {
       sourceId,
       manifest,
+      unregistered,
+      localizeDesign: srcInfo.isTemplate && !preserveDesign,
       srcDir: fs.realpathSync(srcInfo.dir),
       parentRoot,
       realParent,
@@ -665,12 +698,13 @@ export class WorkspaceManager {
     return this.decorateMeta(destDir, external ? 'external' : 'workspace', false);
   }
 
-  #checkFork({ srcDir, sourceId, manifest, workspaceRoot, parentRoot, realParent, destDir, nextMeta }) {
+  #checkFork({ srcDir, sourceId, manifest, unregistered, workspaceRoot, parentRoot, realParent, destDir, nextMeta }) {
+    const current = projectBytes(srcDir, 'wing.project.json');
     if (
       workspaceRoot !== this.getUserWorkspaceRoot() ||
-      fs.realpathSync(this.requireProject(sourceId).dir) !== srcDir ||
-      !fs.readFileSync(path.join(srcDir, 'wing.project.json')).equals(manifest) ||
-      fs.realpathSync(parentRoot) !== realParent ||
+      fs.realpathSync(unregistered?.dir ?? this.requireProject(sourceId).dir) !== srcDir ||
+      (manifest === null ? current !== null : !current?.equals(manifest)) ||
+      fs.realpathSync.native(parentRoot) !== realParent ||
       this.resolveProject(nextMeta.id) ||
       fs.existsSync(destDir)
     )
@@ -696,15 +730,19 @@ export class WorkspaceManager {
   }
 
   forkProject(options) {
-    const plan = this.#planFork(options);
+    return this.#copyProject(this.#planFork(options), options);
+  }
+
+  #copyProject(plan, options) {
     const { scratch, staging } = this.#stageFork(plan);
     try {
       const baseline = inputs(plan.srcDir);
       copyDirRecursiveSync(plan.srcDir, staging);
       assertSame(baseline, inputs(staging));
       assertSame(baseline, inputs(plan.srcDir));
-      prepareCopy(staging, plan.nextMeta, options.onScaffoldModular);
+      prepareCopy(staging, plan.nextMeta, options.onScaffoldModular, plan.localizeDesign);
       saveBackup(staging, plan.nextMeta.id, '初始克隆基线', this.homeDir);
+      if (plan.unregistered) assertSame(baseline, inputs(plan.srcDir));
       return this.#publishFork(plan, staging, options.intents ?? []);
     } finally {
       fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 3 });
@@ -732,6 +770,7 @@ export class WorkspaceManager {
             baseline,
             home: this.homeDir,
             nextMeta: plan.nextMeta,
+            localizeDesign: plan.localizeDesign,
             modular: options.modular
           },
           signal
@@ -856,21 +895,30 @@ export class WorkspaceManager {
    * Opens an existing project folder anywhere on disk (e.g. D:\MyGames\HeroQuest).
    * If the folder has `game.mjs` or `src/main.ts` without `wing.project.json`, initializes `wing.project.json` non-destructively.
    */
-  openExternalFolder({ folderPath, onScaffoldModular = null }) {
-    const resolved = path.resolve(String(folderPath || '').trim());
-    if (!resolved || !fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) {
+  openExternalFolder({ folderPath, onScaffoldModular = null, scaffoldEmpty = false }) {
+    const request = String(folderPath || '').trim();
+    const resolved = path.resolve(request);
+    if (!request || !fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) {
       throw new Error(`本地目录不存在或不可访问: ${folderPath}`);
     }
 
+    this.#requirePersonalDirectory(fs.realpathSync.native(resolved));
     const metaPath = path.join(resolved, 'wing.project.json');
+    const empty = !fs.readdirSync(resolved).length;
+    const entry = sourceLocation(resolved, 'game.mjs');
+    const main = sourceLocation(resolved, 'src/main.ts');
+    if (!entry || !main) throw new ModuleUpgradeError('MODULE_IMPORT', 'game.mjs', '请使用当前工程中的普通入口文件。');
+    if (main.info && entry.missing) checkModularEntry(resolved);
+    if (!empty && main.missing && entry.missing && (scaffoldEmpty || onScaffoldModular))
+      throw new ModuleUpgradeError(
+        'MODULE_ENTRY_REQUIRED',
+        'game.mjs',
+        '此目录已有文件，请先提供 game.mjs 或 src/main.ts 入口。'
+      );
     let meta;
-    if (fs.existsSync(metaPath)) {
+    const existing = regularManifest(metaPath);
+    if (existing) {
       meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
-      // Avoid ID collision with official templates
-      if (OFFICIAL_TEMPLATE_IDS.includes(meta.id)) {
-        meta.id = slugifyId(meta.id);
-        writeJsonAtomic(metaPath, meta);
-      }
     } else {
       const folderName = path.basename(resolved);
       const id = slugifyId(folderName);
@@ -888,28 +936,43 @@ export class WorkspaceManager {
         createdAt: now,
         updatedAt: now
       };
-      writeJsonAtomic(metaPath, meta);
-      if (!fs.existsSync(path.join(resolved, 'slots.json'))) {
-        writeJsonAtomic(path.join(resolved, 'slots.json'), { slots: [] });
-      }
-      if (!fs.existsSync(path.join(resolved, 'game.mjs')) && !fs.existsSync(path.join(resolved, 'src', 'main.ts'))) {
-        writeFileDurable(
-          path.join(resolved, 'game.mjs'),
-          `import { wingPlay } from '/runtime/wing-sdk.mjs';\nawait wingPlay({ width: 960, height: 540 }, async (wing, game) => {\n  wing.juice.banner('✨ 本地工程已挂载', '${folderName}', '#65DCD1', 2.2);\n});\n`,
-          { keepPrevious: false }
-        );
-      }
     }
-    // Every edit writes the sliders of the game beside its code. One made elsewhere begins with none.
-    if (!fs.existsSync(path.join(resolved, 'tuning.json'))) {
-      writeJsonAtomic(path.join(resolved, 'tuning.json'), { parameters: [] });
+    const initialize = dir => {
+      for (const [name, data] of [
+        ['slots.json', { slots: [] }],
+        ['tuning.json', { parameters: [] }]
+      ]) {
+        const file = path.join(dir, name);
+        if (projectBytes(dir, name) === null) writeJsonDurable(file, data, { expected: null, keepPrevious: false });
+      }
+    };
+    // Explicit migration works on an unpublished copy. In particular, do not initialize
+    // an unregistered source or replace a template's id just to make the copy possible.
+    if (onScaffoldModular && entry.info && main.missing) {
+      const plan = this.#planFork({ sourceId: meta.id }, { dir: resolved, meta });
+      return this.#copyProject(plan, {
+        onScaffoldModular(dir, record) {
+          initialize(dir);
+          onScaffoldModular(dir, record);
+        }
+      });
     }
 
-    if (typeof onScaffoldModular === 'function') {
-      try {
-        onScaffoldModular(resolved, meta);
-      } catch {}
+    if (!existing) writeJsonDurable(metaPath, meta, { expected: null, keepPrevious: false });
+    else if (OFFICIAL_TEMPLATE_IDS.includes(meta.id)) {
+      // The exported slots and stage layout still point to the template's asset namespace.
+      meta.forkedFrom = meta.id;
+      meta.id = slugifyId(meta.id);
+      writeJsonAtomic(metaPath, meta);
     }
+    initialize(resolved);
+    if (entry.missing && (main.info || !existing)) {
+      const code = main.info
+        ? "import './src/main.ts';\n"
+        : `import { wingPlay } from '/runtime/wing-sdk.mjs';\nawait wingPlay({ width: 960, height: 540, setup(game, wing) {\n  wing.juice.banner('✨ 本地工程已挂载', ${JSON.stringify(meta.title)}, '#65DCD1', 2.2);\n} });\n`;
+      writeFileDurable(path.join(resolved, 'game.mjs'), code, { expected: null, keepPrevious: false });
+    }
+    if (empty && (scaffoldEmpty || onScaffoldModular)) upgradeProjectToModularTs(resolved, meta);
 
     this.#updateConfig(cfg => {
       cfg.externalProjects = [
@@ -988,11 +1051,22 @@ export class WorkspaceManager {
   }
 }
 
-export function prepareCopy(dir, nextMeta, scaffold) {
+export function prepareCopy(dir, nextMeta, scaffold, localizeDesign = false) {
   const chineseDesign = path.join(dir, DESIGN_CHINESE_FILE);
-  if (fs.existsSync(chineseDesign)) fs.renameSync(chineseDesign, path.join(dir, DESIGN_FILE));
+  const design = path.join(dir, DESIGN_FILE);
+  // Only official template copies adopt the Chinese design. A first edit of either
+  // document must compare the original bytes, and a user's own translations stay separate.
+  if (localizeDesign && fs.existsSync(chineseDesign)) fs.renameSync(chineseDesign, design);
   writeJsonAtomic(path.join(dir, 'wing.project.json'), nextMeta);
-  if (scaffold) scaffold(dir, nextMeta);
+  if (scaffold) {
+    try {
+      scaffold(dir, nextMeta);
+    } catch (error) {
+      // Copy-on-write must still work for legacy projects Wing cannot split.
+      // Only the automatic scaffold can fall back, and only on a preflight refusal.
+      if (scaffold !== upgradeProjectToModularTs || !(error instanceof ModuleUpgradeError)) throw error;
+    }
+  }
 }
 
 export function backupBytes(dir) {

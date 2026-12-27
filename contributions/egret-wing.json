@@ -9462,6 +9462,22 @@
       "originRole": "First-party regression for preserving saved play addresses when starting another workbench."
     },
     {
+      "path": "Wing/tests/lantern-button.test.mjs",
+      "originRole": "First-party browser regression for the movable Lantern Bay opening button in the editor, preview and offline HTML, independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/local-assets.test.mjs",
+      "originRole": "First-party Wing tests for mixed asset imports, animation playback, slot replacement and offline exports, independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/templates-picking.test.mjs",
+      "originRole": "First-party Wing template interaction and hit testing checks in Chromium, independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/wing-edit-races.test.mjs",
+      "originRole": "First-party Wing regression tests covering concurrent edits, local generation and release settings, independently authored with AI assistance under Apache-2.0."
+    },
+    {
       "path": "Wing/tests/templates.test.mjs",
       "originRole": "First-party regression for the studio: the folder and its engine knowledge, the agent's art settled, Codex and Claude Code writing in their folders, playtests sent back, and gene suggestions ranked by taste."
     },

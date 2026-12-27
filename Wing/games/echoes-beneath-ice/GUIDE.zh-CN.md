@@ -45,6 +45,8 @@
 
 ## 试玩与克隆
 
+在白茭埠，先在空冰面上拖动，转一转视角。点一下「踏上冰面」，等左下角出现摇杆，再推杆向篙衣靠近。
+
 | 操作 | 键鼠 | 手柄 | 触屏 |
 | --- | --- | --- | --- |
 | 行走、绕着守关者走 | WASD 或方向键 | 左摇杆 | 左下角摇杆（半径 39，死区 0.1） |
@@ -237,6 +239,8 @@
 **双语。** `wing.text(id, params)` 返回 `strings` 行的 `zh` 或 `en`，并填入 `{n}`、`{name}`、`{place}`、`{button}` 等占位符。名称和词句以成对的列放在内容行上（`nameZh`/`nameEn`、`noteZh`/`noteEn`、`descZh`/`descEn`、`cueZh`/`cueEn`、`instrumentZh`/`instrumentEn`，以及署名的 `roleZh`/`roleEn` 和 `nameZh`/`nameEn`），按 `wing.language` 选用；切换语言会重载当前画面（`main.ts` 的 `update`）。`release.json` 载有两种语言的商店文案。
 
 ## 改造指南
+
+**给对决换曲。** 把一段容易辨认的循环音乐放进 `duel-bgm`，保留 `slots.json` 中各配乐槽的 `"playback": "game"`。重新启程，渡口用 `theme-bgm`，第一轮交手才响起新曲，进入第二阶段再切到 `flood-bgm`。
 
 ### 新增首领及其两个阶段
 

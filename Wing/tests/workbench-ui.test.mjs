@@ -989,6 +989,129 @@ test('opening a project plays nothing; the stage check asked for leaves no save;
   assert.equal(await page.evaluate(() => document.activeElement?.dataset?.testid), 'main-stage-iframe');
 });
 
+test('publishing keeps another window’s AppID and typing that followed the save click', { skip }, async t => {
+  const { page, app } = await openWing(t, { deferStage: true });
+  const by = id => page.getByTestId(id);
+  await by('open-publish-modal').click();
+  await by('release-drawer').locator('summary').click();
+  const name = by('release-name-en');
+  await name.fill('New title');
+  const url = app.url + '/api/projects/catch-the-moon/release';
+  const appId = 'wx1234567890abcdef';
+  assert.ok((await page.request.put(url, { data: { release: { wechat: { appId } } } })).ok());
+
+  const sent = Promise.withResolvers();
+  const deliver = Promise.withResolvers();
+  await page.route(
+    url,
+    async route => {
+      const result = await route.fetch();
+      sent.resolve(route.request().postDataJSON());
+      await deliver.promise;
+      await route.fulfill({ response: result });
+    },
+    { times: 1 }
+  );
+  await by('btn-save-release').click();
+  try {
+    const body = await sent.promise;
+    assert.deepEqual(body.release, { name: { en: 'New title' } });
+    await name.fill('Next draft');
+  } finally {
+    deliver.resolve();
+  }
+  await page.waitForFunction(id => document.querySelector('[data-testid=release-wechat-appid]')?.value === id, appId);
+  assert.equal(await name.inputValue(), 'Next draft');
+  assert.equal((await (await page.request.get(url)).json()).release.name.en, 'New title');
+  const [saved] = await Promise.all([
+    page.waitForResponse(r => r.url() === url && r.request().method() === 'PUT'),
+    by('btn-save-release').click()
+  ]);
+  assert.equal((await saved.json()).release.name.en, 'Next draft');
+});
+
+test('offline portrait 3D runs at the chosen stage size', { skip }, async t => {
+  const { page, app } = await openWing(t);
+  const response = await page.request.post(app.url + '/api/projects/spark-create', {
+    data: { brief: '立体竖屏跑酷', choices: { dimension: '3d', orientation: 'portrait' }, attachments: [] }
+  });
+  assert.ok(response.ok());
+  const { project } = await response.json();
+  assert.deepEqual([project.width, project.height], [450, 800]);
+  await page.setViewportSize({ width: 450, height: 800 });
+  await page.goto(app.orchestrator.previewOrigin + '/stage.html?project=' + project.id);
+  await page.waitForFunction(() => window.__wingController?.runtime || window.__stageBootError);
+  assert.deepEqual(
+    await page.evaluate(() => {
+      const runtime = window.__wingController?.runtime;
+      return window.__stageBootError || [runtime.designWidth, runtime.designHeight];
+    }),
+    [450, 800]
+  );
+});
+
+test('EGS discards invitations after a restart in another window, even across an idle poll', {
+  skip: skip || (!process.env.WING_TEST_EGS_BIN && 'Set WING_TEST_EGS_BIN for local room tests')
+}, async t => {
+  const { page, app } = await openWing(t, {
+    deferStage: true,
+    egs: {
+      env: {
+        ...process.env,
+        EGS_BIN: process.env.WING_TEST_EGS_BIN,
+        EGS_LOCAL_PORT: '',
+        EGS_PROJECT: process.env.EGS_PROJECT || path.resolve(wingDir, '../GameServer')
+      },
+      lookup: async () => ({ version: '0.8.3' })
+    }
+  });
+  const control = async action => {
+    const response = await page.request.fetch(app.url + '/api/egs/' + action, {
+      method: action === 'status' ? 'GET' : 'POST',
+      headers: { 'X-Wing-EGS': '1' }
+    });
+    assert.ok(response.ok());
+    return response.json();
+  };
+  const start = async () => {
+    let state = await control('start');
+    for (let n = 0; state.phase !== 'ready' && n < 150; n++) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+      state = await control('status');
+    }
+    assert.equal(state.phase, 'ready');
+    assert.ok(state.canPlay);
+    return state;
+  };
+  const first = await start();
+  await control('check');
+  await page.clock.install();
+  await page.getByTestId('open-more-menu').click();
+  await page.getByTestId('open-egs').click();
+  const panel = page.locator('.egs-panel');
+  const play = panel.getByText('双人试玩', { exact: true });
+  const invite = async room => {
+    await play.click();
+    await panel.locator('a').nth(2).waitFor();
+    const ports = await panel.locator('a').evaluateAll(links => links.map(a => Number(new URL(a.href).port)));
+    assert.deepEqual(ports, [room.port, room.port, room.port]);
+  };
+  await invite(first);
+  await control('stop');
+  const second = await start();
+  assert.notEqual(first.instance, second.instance);
+  await page.clock.fastForward(16000);
+  await play.waitFor();
+  assert.equal(await panel.locator('a').count(), 0);
+  await invite(second);
+  await control('stop');
+  await page.clock.fastForward(16000);
+  await panel.getByText('未连接', { exact: true }).waitFor();
+  const third = await start();
+  await page.clock.fastForward(16000);
+  await invite(third);
+});
+
 test('multiplayer creation starts EGS and refuses public delivery until the endpoints are saved', {
   skip:
     skip || (!process.env.WING_TEST_EGS_BIN && 'Set WING_TEST_EGS_BIN to a trusted EGS 0.6.x, 0.7.x or 0.8.x binary')

@@ -348,6 +348,7 @@
     },
     {
       "id": "theme-bgm",
+      "playback": "game",
       "label": "全局背景音乐",
       "kind": "audio_bgm",
       "url": null,

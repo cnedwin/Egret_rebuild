@@ -13,6 +13,8 @@ engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
 
 Open the balance sheet and inspect which code reads `wing.table('enemies', [])` during setup. In a copy, reduce early enemy health once. Exclude bosses, read-only cells and unrelated rows. A percentage applies to the current draft. Preserve ids and validate the range before saving and restarting preview.
 
-**Replay.** Load the same old save in each copy. Check the first two encounters, boss health and the exported table after relaunch. A changed cell with unchanged gameplay suggests a different reader.
+Save only sheets you edited. A sheet discovered from a code default must keep following that default until you choose to override it. Use row arrays or objects with a `rows` array. Keep large identifiers as strings.
 
-配表要核对读取点、旧存档和导出结果。不要改行标识。
+**Replay.** Load the same old save in each copy. Check the first two encounters, boss health and the exported table after relaunch. Change an untouched sheet's default in code and reopen. Then restore an earlier revision and check its table values and design notes together.
+
+保留行标识，只保存实际修改的表。再改另一张表的代码默认值，重开确认它仍生效。回退时一起核对目标版本的配表和设计说明。
