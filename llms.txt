@@ -2,11 +2,11 @@
 
 > Egret Engine 7 is an open-source TypeScript game engine. Use `play` with `egret2d.js` for 2D or `play3d` with `egret3d.js` for World3D. Both have module entries. Check the installed build and target host before choosing APIs.
 
-## New on the 7.6 development branch
+## 7.6 feature freeze
 
-Check the installed build before using [the five 7.6.0 display features](guide/cards/changes/changed-in-7-6.txt). They are opt-in through `@egret/engine/display`. A 7.6 single-file build needs `--with display` or `--with studio,display`.
+Check the installed build before using [the five 7.6.0 display features](guide/cards/changes/changed-in-7-6.txt). They are opt-in through `@egret/engine/display`. A 7.6 single-file build needs `--with display` or `--with studio,display`. Check the runtime exports of the selected Wing engine before writing imports.
 
-- For a [2D snapshot](guide/cards/render/render-texture-2d.txt), call `createRenderTexture2D` and await its draw. For a mostly still panel, [cache its drawing](guide/cards/render/bitmap-cache.txt) with `cacheAsBitmap`. If a moving child keeps the panel drawing directly, let it settle and check `cache.hits` before calling `refresh()`. Use `getDisplayTextureStats(engine)` to compare target memory, readbacks, cache hits and rebuilds.
+- For a [2D snapshot](guide/cards/render/render-texture-2d.txt), call `createRenderTexture2D` and pass a live root even with an explicit crop. Await the draw. For a mostly still panel, [cache its drawing](guide/cards/render/bitmap-cache.txt) with `cacheAsBitmap`. If `cache.reason` is `budget`, keep the direct draw. If a moving child keeps the panel drawing directly, let it settle and check `cache.hits` before calling `refresh()`. Use `getDisplayTextureStats(engine)` to compare target memory, readbacks, cache hits and rebuilds.
 - [Sort siblings](guide/cards/render/display-order.txt) with `setSortableChildren` and `setZIndex`. Use `enablePixelHit` for [transparent pixels and prepared masks](guide/cards/input/pixel-hit.txt). A pick follows the live tree. Check `getPixelHitStats(engine.stage)` for managed bindings, distinct mask bytes and observed invalidations.
 - Use `observeDisplay` to distinguish a change of parent, [entering or leaving the stage](guide/cards/structure/display-lifecycle.txt) and final disposal.
 

@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parse } from 'acorn';
 import { inspectSpecifiers, resolveModule } from './project-modules.mjs';
-import { localDependency, readSource, sourceLocation, sourceEntries } from './project/source-files.mjs';
+import { readSource, sourceLocation, sourceEntries, snapshotDependency } from './project/source-files.mjs';
 import { transform } from 'sucrase';
 import { projectEngineDir } from './engine-versions.mjs';
 import { SHADER_DIR, SHADER_PARAMS_FILE, stageShaderModule } from './shader-check.mjs';
@@ -660,7 +660,7 @@ export function bundleModularTsProject(projectDir, includedFiles = null) {
     visited.add(norm);
 
     const raw = fs.readFileSync(norm, 'utf8');
-    const transpiled = norm.endsWith('.ts') ? transpileOrReport(raw, norm, projectDir) : raw;
+    const transpiled = /\.tsx?$/.test(norm) ? transpileOrReport(raw, norm, projectDir) : raw;
 
     // Discover local relative imports first (depth-first topological order). They are read by the module's syntax;
     // a module that does not parse is read line by line, as before.
@@ -738,9 +738,9 @@ export function bundleModularTsProject(projectDir, includedFiles = null) {
   );
 }
 
-// Some older games import local libraries from src/vendor. Follow runtime
-// edges in the candidate (including unsaved changes), never the whole library.
-export function runtimeDependencies(dir, files) {
+// Follow runtime edges of the candidate, including unsaved changes. Capture
+// only reachable dependencies outside the regular source inventory.
+export function runtimeDependencies(dir, files, imports) {
   const pending = [Object.hasOwn(files, 'src/main.ts') ? 'src/main.ts' : 'game.mjs'];
   const seen = new Set();
   const extra = new Map();
@@ -750,16 +750,23 @@ export function runtimeDependencies(dir, files) {
     if (seen.has(file)) continue;
     seen.add(file);
     let content = files[file];
-    if (localDependency(file)) {
+    if (!Object.hasOwn(files, file)) {
       const location = sourceLocation(dir, file, names, true);
       content = location?.info && readSource(location);
       if (typeof content !== 'string') throw new Error('无法确认本地依赖 ' + file);
       extra.set(file, content);
     }
     if (typeof content !== 'string') continue;
-    for (const spec of runtimeImports(file, content)) {
+    // A save reads the original and candidate repeatedly under the commit lock.
+    // Reuse parsing only within that operation, never file resolution or bytes.
+    let cached = imports?.get(file);
+    if (cached?.content !== content) {
+      cached = { content, names: runtimeImports(file, content) };
+      imports?.set(file, cached);
+    }
+    for (const spec of cached.names) {
       const dep = resolveModule(dir, file, spec, files);
-      if (dep?.file.startsWith('src/')) pending.push(dep.file);
+      if (dep && dep.file !== 'game.mjs') pending.push(dep.file);
     }
   }
   return extra;
@@ -769,21 +776,24 @@ export function runtimeDependencies(dir, files) {
 export function listProjectSourceFiles(projectDir, maxCodeBytes = Infinity, archive = false) {
   const results = [];
   const libraries = archive ? { declarations: true } : null;
-  const add = (file, content) => {
+  const add = (file, content, dependency = false) => {
     results.push({
       path: file,
+      ...(dependency ? { dependency: true } : {}),
       lines: content.split('\n').length,
       bytes: Buffer.byteLength(content, 'utf8'),
       content
     });
   };
   for (const { file, absolute, info } of sourceEntries(projectDir, /\.(?:ts|mjs|js|json|md)$/i, false, libraries)) {
+    if (archive && !file.startsWith('types/') && snapshotDependency(file)) continue;
     if (info.size > maxCodeBytes && !/\.(?:json|md)$/i.test(file)) continue;
     add(file, fs.readFileSync(absolute, 'utf8'));
   }
-  if (libraries?.found) {
+  if (archive) {
     const sources = Object.fromEntries(results.map(row => [row.path, row.content]));
-    for (const [name, text] of runtimeDependencies(projectDir, sources)) add(name, text);
+    if (Object.hasOwn(sources, 'src/main.ts') || Object.hasOwn(sources, 'game.mjs'))
+      for (const [name, text] of runtimeDependencies(projectDir, sources)) add(name, text, true);
   }
   results.sort((a, b) => {
     const rank = p => (p === 'src/main.ts' ? 0 : p.startsWith('src/') ? 1 : p.startsWith('types/') ? 2 : 3);

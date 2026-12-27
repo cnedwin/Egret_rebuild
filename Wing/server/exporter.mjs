@@ -1601,7 +1601,7 @@ export async function exportProjectSourceZip({ projectDir, vendorDir, sdkPath })
   files['layout.json'] = strToU8(JSON.stringify(layoutDoc, null, 2));
   files['game.mjs'] = strToU8(gameCode);
   for (const sf of listProjectSourceFiles(projectDir, Infinity, true)) {
-    if (sf.path.startsWith('src/') || sf.path.startsWith('types/') || sf.path === 'tsconfig.json') {
+    if (sf.dependency || sf.path.startsWith('src/') || sf.path.startsWith('types/') || sf.path === 'tsconfig.json') {
       files[sf.path] = strToU8(sf.content);
     }
   }

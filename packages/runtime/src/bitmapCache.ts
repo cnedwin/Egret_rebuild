@@ -31,7 +31,12 @@ interface Cost {
   source(source: TextureImage2D): void;
   draws(n: number, clips: undefined): boolean;
 }
-type View = { readonly rect: Rectangle2D; readonly token: object; readonly accept: () => void };
+type View = {
+  readonly rect: Rectangle2D;
+  readonly token: object;
+  readonly accept: () => void;
+  readonly maxCommands?: number;
+};
 export interface CacheReader {
   read(matrix: Matrix2D, inherited: boolean, budget: Cost, capture: number): View | undefined;
   command(

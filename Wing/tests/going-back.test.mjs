@@ -294,6 +294,71 @@ test('restoring a paid slot with a revised prompt keeps its latest upload', asyn
   assert.deepEqual(JSON.parse(game.read('slots.json')), latest);
 });
 
+async function scorePatch(t) {
+  const { AgentOrchestrator } = await import('../server/agent-orchestrator.mjs');
+  const game = await bay(t);
+  game.write({
+    ...FIRST,
+    'src/main.ts': "import '../scoreA';\n" + FIRST['src/main.ts'],
+    'scoreA.ts': 'export const score = 1;\n',
+    'scoreB.ts': "import './bonus';\nexport const score = 2;\n",
+    'bonus.ts': 'export const bonus = 3;\n'
+  });
+  const patches = [{ file: 'src/main.ts', search: '../scoreA', replace: '../scoreB' }];
+  const writer = new AgentOrchestrator({
+    gamesRoot: game.gamesRoot,
+    memory: game.app.memory,
+    byok: {
+      loadRawConfig: () => ({ studio: false }),
+      getPublicStatus: () => ({ preferredBrain: 'fixture' }),
+      resolveLocalClis: () => [],
+      pickAvailableLlm: () => 'fixture',
+      generateMultimodalText: async () => ({ provider: 'fixture', text: JSON.stringify({ patches }) })
+    }
+  });
+  return { ...game, edit: () => writer.writeEdit({ projectId: 'bay', prompt: '换个计分规则' }) };
+}
+
+test('an AI patch keeps only the newly reachable dependencies for history and rollback', async t => {
+  const game = await scorePatch(t);
+  await game.edit();
+  const [before, after] = game.app.memory.getRevisions('bay');
+  assert.equal(before.sourceFiles['scoreA.ts'], game.read('scoreA.ts'));
+  assert.equal(before.sourceFiles['scoreB.ts'], undefined);
+  assert.equal(after.sourceFiles['scoreA.ts'], undefined);
+  for (const file of ['src/main.ts', 'scoreB.ts', 'bonus.ts']) assert.equal(after.sourceFiles[file], game.read(file));
+  assert.match(after.code, /const bonus = 3/);
+  assert.match(after.code, /const score = 2/);
+  game.write({ 'bonus.ts': 'export const bonus = 8;\n' });
+  const { previewOrigin } = await game.call('/api/bootstrap');
+  const saved = await fetch(previewOrigin + '/games-live/bay/bonus.ts?rev=' + after.revision);
+  assert.equal(saved.status, 200);
+  assert.match(await saved.text(), /const bonus = 3/);
+  await game.back(before.revision);
+  const blocked = await game.call('/api/projects/bay/rollback', { revision: after.revision, preview: true });
+  assert.equal(blocked.status, 409);
+  assert.equal(game.read('bonus.ts'), 'export const bonus = 8;\n');
+  game.write({ 'bonus.ts': after.sourceFiles['bonus.ts'] });
+  await game.back(after.revision);
+  assert.equal(game.read('src/main.ts'), after.sourceFiles['src/main.ts']);
+});
+
+test('an AI patch refuses a changed dependency between snapshot planning and commit', async t => {
+  const game = await scorePatch(t);
+  const memory = game.app.memory;
+  const plan = memory.planRevisionSnapshot.bind(memory);
+  const original = game.read('src/main.ts');
+  memory.planRevisionSnapshot = (id, snapshot) => {
+    const prepared = plan(id, snapshot);
+    if (snapshot.revision === 2) game.write({ 'bonus.ts': 'export const bonus = 9;\n' });
+    return prepared;
+  };
+  await assert.rejects(game.edit(), { code: 'PROJECT_CONFLICT', status: 409 });
+  assert.equal(game.read('bonus.ts'), 'export const bonus = 9;\n');
+  assert.equal(game.read('src/main.ts'), original);
+  assert.equal(memory.getRevisions('bay').length, 1);
+});
+
 test('regeneration refuses to overwrite an intervening edit or to install an unbuildable game', async t => {
   const { AgentOrchestrator } = await import('../server/agent-orchestrator.mjs');
   const game = await bay(t);

@@ -54,6 +54,7 @@ export interface TargetHost2D {
   create(): TargetSurface2D;
   read(surface: TargetSurface2D, width: number, height: number): Promise<Uint8Array>;
   readonly coded: boolean;
+  readonly maxCommands: number;
   ratio(): number;
   warmSampler?(): void;
   generation(): number;

@@ -198,11 +198,14 @@ test('a saved modular build runs in Chromium after its live modules change, then
     'src/main.ts',
     `import {wingPlay} from '@egret/wing/runtime';
     import {field} from './field';
+    import {bonus} from '../bonus';
     const {score}=await import('./score.ts');
-    await wingPlay({width:960,height:540,setup(game,wing){wing.state({field,score});}});`
+    await wingPlay({width:960,height:540,setup(game,wing){wing.state({field,score,bonus});}});`
   );
   write('src/field.ts', "export const field:string='old';");
   write('src/score.ts', 'export const score:number=8;');
+  write('bonus.ts', "import {multiplier} from './src/extra.cjs'; export const bonus:number=2*multiplier;");
+  write('src/extra.cjs', 'export const multiplier=5;');
   const snap = new MemoryEngine(gamesRoot).saveRevisionSnapshot('review', {
     revision: 6,
     code: 'export {};',
@@ -211,6 +214,8 @@ test('a saved modular build runs in Chromium after its live modules change, then
   assert.match(snap.previewIdentity, /^[0-9a-f]{64}$/);
   write('src/field.ts', "export const field:string='new';");
   fs.unlinkSync(target('src/score.ts'));
+  fs.unlinkSync(target('bonus.ts'));
+  write('src/extra.cjs', 'export const multiplier=8;');
   const { chromium } = await import('playwright-core');
   const browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
   try {
@@ -222,7 +227,8 @@ test('a saved modular build runs in Chromium after its live modules change, then
     assert.equal(await page.evaluate(() => document.featurePolicy.allowsFeature('payment')), false);
     assert.deepEqual(await page.evaluate(() => window.__wingController.runtime.latestState), {
       field: 'old',
-      score: 8
+      score: 8,
+      bonus: 10
     });
     write('assets/added.bin', 'new');
     assert.equal((await page.goto(url)).status(), 409);

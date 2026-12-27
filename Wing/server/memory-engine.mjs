@@ -115,13 +115,12 @@ function userProfile(profile) {
   };
 }
 
-export function collectModularSrcFiles(projectDir, changes = {}) {
+export function collectModularSrcFiles(projectDir, changes = {}, imports) {
   const kind = sourceKind(projectDir);
   if (kind === 'single') return null;
   if (kind !== 'modular') throw new Error('不能为链接目录或其他工程保存源码历史。');
   const out = {};
-  const libraries = {};
-  for (const { file, absolute } of sourceEntries(projectDir, historicalFormat, true, libraries)) {
+  for (const { file, absolute } of sourceEntries(projectDir, historicalFormat, true)) {
     const raw = fs.readFileSync(absolute);
     out[file] = raw.toString('utf8');
     if (!raw.equals(Buffer.from(out[file]))) throw new Error('无法无损保存非 UTF-8 源码。');
@@ -131,9 +130,7 @@ export function collectModularSrcFiles(projectDir, changes = {}) {
     if (content === null) delete out[file];
     else out[file] = content;
   }
-  if (libraries.found) {
-    for (const [file, content] of runtimeDependencies(projectDir, out)) out[file] = content;
-  }
+  for (const [file, content] of runtimeDependencies(projectDir, out, imports)) out[file] = content;
   if (!Object.hasOwn(out, 'src/main.ts')) throw new Error('无法确认源码历史中的工程入口。');
   return out;
 }

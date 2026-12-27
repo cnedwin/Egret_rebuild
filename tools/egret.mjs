@@ -679,7 +679,7 @@ async function checkoutCommand(command, rest, json, detail, engine = {}) {
  * The commands that print text, each as it always has. With `json` a browser run's own output stays off the terminal,
  * and verify returns what verifyResult reads instead of its text.
  */
-async function runCommand(command, rest, cards, json, { spawnSync: runNode = spawnSync } = {}) {
+async function runCommand(command, rest, cards, json, { spawnSync: runNode = spawnSync, inspectEngine } = {}) {
   const options = { guide: GUIDE, root: ROOT, command: COMMAND + ' guide' };
   switch (command) {
     case 'guide':
@@ -736,6 +736,7 @@ async function runCommand(command, rest, cards, json, { spawnSync: runNode = spa
       return checkReport(folders[0] ?? process.cwd(), ROOT, {
         command: COMMAND,
         resolvedGuide: GUIDE,
+        inspectEngine,
         json,
         strict: flags.has('--strict')
       });

@@ -9,6 +9,7 @@ import path from 'node:path';
 import { resolveModule, validSegment } from './project-modules.mjs';
 import {
   moduleLimit,
+  snapshotDependency,
   codeName,
   editReason,
   editableModule,
@@ -168,16 +169,13 @@ function checkImports(dir, files) {
   // A move also needs a consistent graph for callers outside the submitted patch.
   if (moves) {
     const candidate = { ...files };
-    const libraries = {};
-    for (const { file, absolute } of sourceEntries(dir, /\.(?:[cm]?js|tsx?)$/i, true, libraries)) {
+    for (const { file, absolute } of sourceEntries(dir, /\.(?:[cm]?js|tsx?)$/i, true)) {
       if (own(files, file) || /\.d\.ts$/i.test(file)) continue;
       const content = fs.readFileSync(absolute, 'utf8');
       candidate[file] = content;
       validate(file, content, true);
     }
-    if (libraries.found) {
-      for (const [file, content] of runtimeDependencies(dir, candidate)) validate(file, content, true);
-    }
+    for (const [file, content] of runtimeDependencies(dir, candidate)) validate(file, content, true);
   }
 }
 
@@ -345,7 +343,8 @@ export function candidateCode(dir, sources, files) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-source-'));
   try {
     for (const [name, content] of Object.entries(sources)) {
-      if (!name.startsWith('src/') || !name.split('/').every(validSegment)) invalid(name);
+      if ((!name.startsWith('src/') && !snapshotDependency(name)) || !name.split('/').every(validSegment))
+        invalid(name);
       const target = path.join(temp, name);
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.writeFileSync(target, content, { flag: 'wx' });

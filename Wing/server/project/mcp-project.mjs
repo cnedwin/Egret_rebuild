@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { collectModularSrcFiles } from '../memory-engine.mjs';
-import { importedSpecifiers, resolveModule } from '../project-modules.mjs';
+import { resolveModule, staticImports } from '../project-modules.mjs';
 import { candidateCode, editorProject, planSources, projectKey } from '../retro-sources.mjs';
 import { agentChange, commitAgentEdit } from './agent-undo.mjs';
 import { projectBytes, projectJson, readProject } from './commit.mjs';
@@ -21,13 +22,13 @@ const badPath = () => fail('MODULE_PATH_INVALID', 'Choose a file listed in edita
 
 // The revision covers the editable project, even for a one-file read. A change to an imported module
 // outside Wing may leave both the project metadata and the bridge unchanged.
-function inputs(project) {
+function inputs(project, imports) {
   const { dir } = project;
   const meta = projectBytes(dir, 'wing.project.json');
   const tuningBytes = projectBytes(dir, 'tuning.json');
   const code = projectBytes(dir, legacy);
   const pins = projectBytes(dir, '.wing/pins.json');
-  const modules = collectModularSrcFiles(dir);
+  const modules = collectModularSrcFiles(dir, {}, imports);
   const files = modules ? Object.keys(modules).sort() : [];
   const digest = createHash('sha256');
   for (const data of [tuningBytes, code, pins]) {
@@ -100,8 +101,14 @@ function checkValue(parameter, value) {
     return;
   }
   const { min, max, step } = parameter;
-  if (!Number.isFinite(value) || value < min || value > max) invalidTuning();
-  if (Number.isFinite(step) && step > 0) {
+  if (
+    !Number.isFinite(value) ||
+    (min !== undefined && (!Number.isFinite(min) || value < min)) ||
+    (max !== undefined && (!Number.isFinite(max) || value > max))
+  )
+    invalidTuning();
+  if (step !== undefined) {
+    if (!Number.isFinite(step) || step <= 0) invalidTuning();
     const offset = (value - (min ?? 0)) / step;
     if (!Number.isFinite(offset) || Math.abs(offset - Math.round(offset)) > 1e-7) invalidTuning();
   }
@@ -128,9 +135,10 @@ function tuningEdit(tuning, writing, args) {
     seen.add(p.key);
     const previous = known.get(p.key);
     // A pre-existing value may be a ratio computed before a slider step was chosen.
-    if (previous && p.value === previous.value) continue;
+    const sameValue = previous && p.value === previous.value;
+    if (sameValue && p.min === previous.min && p.max === previous.max && p.step === previous.step) continue;
     // Changing a number and its advertised limits together must not bypass the original range.
-    if (previous) checkValue(previous, p.value);
+    if (previous && !sameValue) checkValue(previous, p.value);
     if (writing) checkValue(p, p.value);
   }
   return next;
@@ -156,7 +164,7 @@ function planCode(project, base, args) {
   // keep the source readable for recovery, but do not claim a stage edit the player cannot load.
   const linked =
     base.code &&
-    importedSpecifiers(base.code.toString('utf8')).some(
+    staticImports(base.code.toString('utf8')).some(
       spec => resolveModule(project.dir, legacy, spec, base.modules, true)?.file === main
     );
   if (!linked)
@@ -177,9 +185,10 @@ function planCode(project, base, args) {
 export async function projectTool(name, args, { workspace, memory, ensureWritableTarget, onProjectMutated }) {
   const source = workspace.requireProject(args.projectId);
   const sourceKey = projectKey(source);
+  const imports = new Map();
   const initial = readProject(source.dir, () => {
     editorProject(workspace, source.id, sourceKey);
-    const base = inputs(source);
+    const base = inputs(source, imports);
     if (name !== 'wing_get_project') return base;
     const { project, tuning, baseVersion, entry, editableFiles } = base;
     return {
@@ -201,6 +210,8 @@ export async function projectTool(name, args, { workspace, memory, ensureWritabl
   if (initial.modules && !args.baseVersion) conflict();
   const patch = tuningEdit(initial.tuning, writing, args);
   const { tuningDoc, protectedKeys } = memory.enforcePinsOnTuning(source.id, patch);
+  // An older pin may restore only the value, leaving newly supplied limits in place.
+  if (protectedKeys.length) tuningEdit(initial.tuning, true, { tuning: tuningDoc });
   const changedFiles = Object.keys(files).filter(
     file => files[file] !== (initial.modules ? initial.modules[file] : initial.code.toString('utf8'))
   );
@@ -216,17 +227,19 @@ export async function projectTool(name, args, { workspace, memory, ensureWritabl
       ...(writing ? { revision: initial.project.revision } : { tuning: tuningDoc })
     };
   }
+  // An edit can introduce new runtime dependencies. Check these before a template
+  // copy, and require the same candidate graph when the write actually commits.
+  const sourceFiles = writing && initial.modules ? collectModularSrcFiles(source.dir, files, imports) : null;
   const target = await ensureWritableTarget(args.projectId, initial.modules ? undefined : { modular: false });
   const { id: projectId, dir, autoForked } = target;
   const key = projectKey(target);
-  const base = autoForked ? readProject(dir, () => inputs(target)) : initial;
+  const base = autoForked ? readProject(dir, () => inputs(target, imports)) : initial;
   if (base.contentVersion !== initial.contentVersion) conflict();
   const changes = { 'tuning.json': { before: base.tuningBytes, after: projectJson(tuningDoc) } };
   let revision;
   if (writing) {
     revision = memory.nextRevision(projectId, base.project.revision);
     const next = { ...base.project, revision, updatedAt: new Date().toISOString() };
-    const sourceFiles = base.modules ? collectModularSrcFiles(dir, files) : null;
     const code = candidateCode(dir, sourceFiles, files);
     const { before, after } = memory.planRevisionSnapshot(projectId, {
       revision,
@@ -248,8 +261,9 @@ export async function projectTool(name, args, { workspace, memory, ensureWritabl
       const original = editorProject(workspace, source.id, sourceKey);
       const current = editorProject(workspace, projectId, key);
       if (
-        inputs(current).baseVersion !== base.baseVersion ||
-        (autoForked && inputs(original).baseVersion !== initial.baseVersion)
+        inputs(current, imports).baseVersion !== base.baseVersion ||
+        (autoForked && inputs(original, imports).baseVersion !== initial.baseVersion) ||
+        (sourceFiles && !isDeepStrictEqual(sourceFiles, collectModularSrcFiles(dir, files, imports)))
       )
         conflict();
     }

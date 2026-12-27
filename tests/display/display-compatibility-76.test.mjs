@@ -319,6 +319,259 @@ test('warm WebGL2 target samples reuse the qualified back buffer until a resize 
   }
 });
 
+test('a missing root with or without a crop cannot capture the stage or replace the previous picture', async () => {
+  const { glPorts } = await import('../fixtures/gl-shared-rendering.mjs');
+  const { createSharedWebGL2Host } = await import('@egret/engine/webgl2');
+  const port = glPorts();
+  const graphics = createSharedWebGL2Host({ canvas: port.canvas });
+  const engine = await createEngineForProfile({ host: graphics }, SHARED_FRAME_PROFILE_2D);
+  try {
+    const scope = engine.createScope();
+    const panel = engine.stage.addChild(draw(scope.use(new Sprite()), 0xff0000));
+    const target = createRenderTexture2D(engine, scope);
+    const crop = { rect: { x: 12, y: 12, width: 4, height: 4 } };
+    for (const revision of [0, 1]) {
+      const before = port.events.length;
+      for (const root of [undefined, null]) await assert.rejects(target.draw(root), { code: 'FRAME_STAGE_INVALID' });
+      for (const root of [undefined, null, engine.stage, {}])
+        await assert.rejects(target.draw(root, crop), { code: 'FRAME_STAGE_INVALID' });
+      assert.equal(port.events.length, before);
+      assert.equal(target.revision, revision);
+      assert.equal(target.state, revision ? 'ready' : 'empty');
+      if (!revision) await target.draw(panel);
+    }
+    const start = port.events.length;
+    await target.draw(panel, crop);
+    assert.equal(target.revision, 2);
+    assert.equal(
+      port.events.slice(start).some(row => row[0] === 'drawArrays'),
+      false
+    );
+  } finally {
+    await engine.dispose();
+  }
+  assert.equal(port.live().length, 0);
+});
+
+async function gpuPicture(check, options, count = 1) {
+  const { withPorts, tick } = await import('../fixtures/gpu-shared-rendering.mjs');
+  await withPorts(async f => {
+    const graphics = f.sharedHost(options);
+    const starting = createEngineForProfile({ host: graphics }, SHARED_FRAME_PROFILE_2D);
+    await f.pump();
+    const engine = await starting;
+    try {
+      const scope = engine.createScope();
+      const panel = scope.use(new Sprite());
+      panel.graphics.beginFill(0xff0000).drawRect(0, 0, 8, 8).endFill();
+      const [target, ...others] = Array.from({ length: count }, () => createRenderTexture2D(engine, scope));
+      for (const picture of [target, ...others]) {
+        const drawing = picture.draw(panel);
+        await f.pump();
+        await drawing;
+      }
+      // The first request imports the reader. Wait for its own validation scope, independent of module load time.
+      const popped = Promise.withResolvers();
+      f.hooks.pop = popped.resolve;
+      await check({ f, tick, graphics, engine, target, others, popped: popped.promise });
+    } finally {
+      const closing = engine.dispose();
+      await f.pump();
+      if (graphics.getStatus().cleanupOutcome === 'unsafe')
+        await assert.rejects(closing, { code: 'ENGINE_CLOSE_FAILED' });
+      else await closing;
+    }
+  });
+}
+
+for (const hold of ['validation', 'map']) {
+  test('WebGPU idle and close drain an export paused at ' + hold, () =>
+    gpuPicture(async ({ f, tick, graphics, engine, target, popped }) => {
+      const reading = assert.rejects(target.readPixels(), { code: 'RENDER_TARGET_CANCELLED' });
+      let idle = false;
+      const waiting = graphics.whenIdle().then(() => (idle = true));
+      await popped;
+      if (hold === 'map') {
+        f.settleScopes();
+        await tick();
+      }
+      const buffer = f.buffers.at(-1),
+        texture = f.textures.at(-1);
+      assert.equal(f.maps.length, hold === 'map' ? 1 : 0);
+      let closed = false;
+      const closing = engine.dispose().then(() => (closed = true));
+      await tick();
+      for (const fence of f.fences) fence.resolve();
+      await tick();
+      assert.equal(idle, false);
+      assert.equal(closed, false);
+      assert.equal(graphics.getStatus().cleanupOutcome, 'pending');
+      assert.equal(graphics.getStatus().pendingReadbackBytes, 2304);
+      assert.equal(graphics.getSharedLayerStatus().residentBytes, 256);
+      assert.equal(buffer.destroyed + texture.destroyed, 0);
+      const cut = f.calls.length;
+      await f.pump();
+      await Promise.all([reading, waiting, closing]);
+      assert.equal(
+        f.calls.slice(cut).some(([name]) => name === 'map' || name === 'range'),
+        false
+      );
+      assert.equal(buffer.unmapped, hold === 'map' ? 1 : 0);
+      assert.equal(buffer.destroyed, 1);
+      assert.equal(texture.destroyed, 1);
+      assert.equal(graphics.getStatus().cleanupOutcome, 'safe');
+      assert.equal(graphics.getStatus().pendingReadbackBytes, 0);
+      assert.equal(graphics.getSharedLayerStatus().residentBytes, 0);
+      const end = f.calls.length;
+      await graphics.close();
+      await f.pump();
+      assert.equal(f.calls.length, end);
+    })
+  );
+}
+
+for (const fault of ['pop', 'map', 'unmap', 'destroyBuffer']) {
+  test('WebGPU refuses safe return after a failed export operation at ' + fault, () =>
+    gpuPicture(async ({ f, tick, graphics, target, popped }) => {
+      const cause = new Error(fault);
+      f.allowUnsafe(graphics);
+      const reading = assert.rejects(target.readPixels(), { code: 'WEBGPU_READBACK_FAILED' });
+      const idle = assert.rejects(graphics.whenIdle(), { code: 'WEBGPU_READBACK_FAILED' });
+      await popped;
+      if (fault === 'pop') f.scopes.at(-1).reject(cause);
+      else {
+        f.settleScopes();
+        await tick();
+        if (fault === 'map') f.maps.at(-1).reject(cause);
+        else
+          f.hooks[fault] = () => {
+            throw cause;
+          };
+      }
+      await f.pump();
+      delete f.hooks[fault];
+      await Promise.all([reading, idle]);
+      await f.close(graphics, true, cause);
+      assert.equal(graphics.getStatus().pendingReadbackBytes, 0);
+      assert.equal(graphics.getSharedLayerStatus().residentBytes, 0);
+      assert.equal(f.buffers.at(-1).destroyed, 1);
+    })
+  );
+}
+
+test('WebGPU keeps the first readback failure when both cleanup calls fail', () =>
+  gpuPicture(async ({ f, tick, graphics, target, popped }) => {
+    const first = new Error('unmap'),
+      second = new Error('destroyBuffer');
+    f.allowUnsafe(graphics);
+    const reading = assert.rejects(target.readPixels(), error => {
+      assert.equal(error.code, 'WEBGPU_READBACK_FAILED');
+      assert.equal(error.cause, first);
+      assert.deepEqual(error.cleanupErrors, [second]);
+      return true;
+    });
+    await popped;
+    f.settleScopes();
+    await tick();
+    f.hooks.unmap = () => {
+      throw first;
+    };
+    f.hooks.destroyBuffer = () => {
+      throw second;
+    };
+    try {
+      await f.pump();
+    } finally {
+      delete f.hooks.unmap;
+      delete f.hooks.destroyBuffer;
+    }
+    await f.close(graphics, true, first);
+    await reading;
+    assert.equal(graphics.getStatus().pendingReadbackBytes, 0);
+    assert.equal(f.buffers.at(-1).destroyed, 1);
+  }));
+
+test('WebGPU snapshots charge padded rows and idle captures only exports already accepted', () =>
+  gpuPicture(
+    async ({ f, tick, graphics, target, others: [second, third], popped }) => {
+      const first = target.readPixels();
+      const idle = graphics.whenIdle();
+      await popped;
+      const firstBuffer = f.buffers.at(-1);
+      new Uint8Array(firstBuffer.data).set([120, 90, 60, 255], 256);
+      const nextPop = Promise.withResolvers();
+      f.hooks.pop = nextPop.resolve;
+      const later = second.readPixels();
+      await nextPop.promise;
+      assert.equal(graphics.getStatus().pendingReadbackBytes, 4608);
+      await assert.rejects(third.readPixels(), { code: 'WEBGPU_BACKPRESSURE' });
+      assert.equal(graphics.getStatus().pendingReadbackBytes, 4608);
+      f.scopes.at(-2).resolve(null);
+      await tick();
+      f.maps.at(-1).resolve();
+      const bytes = await first;
+      await idle;
+      assert.equal(bytes.length, 256);
+      assert.deepEqual([...bytes.slice(32, 36)], [120, 90, 60, 255]);
+      assert.equal(firstBuffer.unmapped, 1);
+      assert.equal(firstBuffer.destroyed, 1);
+      assert.equal(graphics.getStatus().pendingReadbackBytes, 2304);
+      await f.pump();
+      assert.equal((await later).length, 256);
+      assert.equal(graphics.getStatus().pendingReadbackBytes, 0);
+    },
+    { maxReadbackBytes: 4608 },
+    3
+  ));
+
+test('a returned validation error rejects the export without breaking the WebGPU lease', () =>
+  gpuPicture(async ({ f, graphics, target, popped }) => {
+    const reading = assert.rejects(target.readPixels(), { code: 'WEBGPU_READBACK_FAILED' });
+    const idle = assert.rejects(graphics.whenIdle(), { code: 'WEBGPU_READBACK_FAILED' });
+    await popped;
+    f.scopes.at(-1).resolve(new Error('validation'));
+    await Promise.all([reading, idle]);
+    assert.equal(f.maps.length, 0);
+    assert.equal(f.buffers.at(-1).destroyed, 1);
+    assert.equal(graphics.getStatus().pendingReadbackBytes, 0);
+    assert.equal(graphics.getStatus().state, 'active');
+    const retried = target.readPixels();
+    await f.pump();
+    assert.equal((await retried).length, 256);
+    await graphics.whenIdle();
+  }));
+
+test('a failed WebGPU mapping does not release a second pending export during close', () =>
+  gpuPicture(
+    async ({ f, tick, graphics, target, others: [second], popped }) => {
+      const cause = new Error('map');
+      f.allowUnsafe(graphics);
+      const reading = assert.rejects(target.readPixels(), { code: 'WEBGPU_READBACK_FAILED' });
+      await popped;
+      const nextPop = Promise.withResolvers();
+      f.hooks.pop = nextPop.resolve;
+      const cancelled = assert.rejects(second.readPixels(), { code: 'RENDER_TARGET_CANCELLED' });
+      await nextPop.promise;
+      f.settleScopes();
+      await tick();
+      const closing = graphics.close();
+      assert.equal(graphics.close(), closing);
+      const unsafe = assert.rejects(closing, error => error.code === 'WEBGPU_CLOSE_UNSAFE' && error.cause === cause);
+      f.maps[0].reject(cause);
+      await reading;
+      await tick();
+      assert.equal(graphics.getStatus().cleanupOutcome, 'pending');
+      assert.equal(graphics.getStatus().pendingReadbackBytes, 2304);
+      assert.equal(graphics.getSharedLayerStatus().residentBytes, 256);
+      f.maps[1].resolve();
+      await Promise.all([cancelled, unsafe]);
+      assert.equal(graphics.getStatus().pendingReadbackBytes, 0);
+      assert.equal(graphics.getSharedLayerStatus().residentBytes, 0);
+    },
+    {},
+    2
+  ));
+
 // Inspect immutable frame commands through the public host. The controlled port does not rasterize.
 async function cachedPanel(check, stableFrames = 1) {
   const { glPorts, until } = await import('../fixtures/gl-shared-rendering.mjs');

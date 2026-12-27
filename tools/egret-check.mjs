@@ -16,11 +16,17 @@
 //   bare-storage        warning  localStorage written without the save store's care for full or private storage
 //   notes-resolved      warning  ENGINE-NOTES still marks open a fault the engine copy has resolved
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { ownerRelativePath, samePhysicalPath } from './lib/file-identity.mjs';
 import { parseNotes, readNotesAgainst, readResolved } from './egret-notes.mjs';
 
 const SKIP = new Set(['vendor', 'node_modules', '.git', 'dist', 'out', 'build', 'coverage']);
+// Output names such as build and dist are ordinary modules under a Wing project's src tree.
+// Keep the editor's project and dependency boundaries even inside those directories.
+const WING_EXCLUDED = /^(?:private|secrets?|assets|backups?|node_modules|vendor|third[-_]party)$/i;
+const wingMarker = folder =>
+  ['wing.project.json', '.wing/studio/edit-engine.json'].find(name => fs.existsSync(path.join(folder, name)));
 const SOURCE = /\.(?:[cm]?[jt]s|[jt]sx|html)$/;
 const TYPESCRIPT = /\.(?:[cm]?ts|tsx)$/;
 const DECLARATION = /\.d\.[cm]?ts$/;
@@ -62,14 +68,16 @@ export function exportsFromReference(text) {
 }
 
 /** The game's own scripts and pages. Record an incomplete scan before dropping oversized files or links. */
-export function sourceFiles(folder, omitted = () => {}) {
+export function sourceFiles(folder, omitted = () => {}, wing = Boolean(wingMarker(folder))) {
   const files = [];
-  const walk = dir => {
+  const walk = (dir, inSource = false) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
       if (entry.name.startsWith('.')) continue;
       const file = path.join(dir, entry.name);
       if (entry.isDirectory()) {
-        if (!SKIP.has(process.platform === 'win32' ? entry.name.toLowerCase() : entry.name)) walk(file);
+        if (wing && (WING_EXCLUDED.test(entry.name) || fs.existsSync(path.join(file, 'wing.project.json')))) continue;
+        if (!inSource && SKIP.has(process.platform === 'win32' ? entry.name.toLowerCase() : entry.name)) continue;
+        walk(file, inSource || (wing && dir === folder && entry.name === 'src'));
       } else if (SOURCE.test(entry.name) && !DECLARATION.test(entry.name)) {
         // A broken link or a directory with a script extension isn't a source. Never follow a link into another game.
         if (!entry.isFile()) {
@@ -87,33 +95,84 @@ export function sourceFiles(folder, omitted = () => {}) {
   return files;
 }
 
-// Wing makes these aliases from a single-file engine and its SDK. A project pin takes precedence over the
-// installation. Read declarations as data only, never execute project code or resolve a tool from its node_modules.
+// A Wing project follows its selected release. Elsewhere, keep the project's own declaration pin.
+// Read bundles as data only. Never execute game code or resolve a tool from its node_modules.
 const ALIASES = new Map([
   ['@egret/2d', ['types/egret/egret2d.d.ts', 'vendor/egret2d/egret2d.d.ts']],
   ['@egret/3d', ['types/egret/egret3d.d.ts', 'vendor/egret3d/egret3d.d.ts']],
   ['@egret/wing/runtime', ['types/egret7-wing.d.ts', 'server/project-types/egret7-wing.d.ts']]
 ]);
 
-function declarationNames(folder, root, spec) {
+// The standalone kit has no installation. Only the checker's own checkout may supply executable tools.
+function wingInstallation(root) {
+  if (fs.existsSync(path.join(root, 'exports.json'))) return;
+  const packaged = path.resolve(root, '../..', 'vendor', 'egret-knowledge');
+  return samePhysicalPath(path.resolve(root), packaged) ? path.resolve(root, '../..') : path.join(root, 'Wing');
+}
+
+function readRegular(base, relative, max = MAX_BYTES) {
+  if (!base || !fs.existsSync(base)) return;
+  const file = path.join(fs.realpathSync.native(base), relative);
+  const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+  if (stat?.isFile() && stat.size <= max && samePhysicalPath(file, fs.realpathSync.native(file)))
+    return fs.readFileSync(file, 'utf8');
+}
+
+function wingSelection(folder, root, sources, inspectEngine, file) {
+  if (!file) return;
+  try {
+    const meta = JSON.parse(readRegular(folder, file));
+    const mode =
+      meta.mode === '3d' ||
+      (meta.mode !== '2d' && sources.has('src/main.ts') && readRegular(folder, 'src/main.ts')?.includes('wingPlay3d'))
+        ? '3d'
+        : '2d';
+    if (!inspectEngine) {
+      const wing = wingInstallation(root);
+      if (!wing || !samePhysicalPath(path.resolve(root, 'tools'), import.meta.dirname)) return {};
+      const resolver = path.resolve(wing, 'server/engine-versions.mjs');
+      if (!samePhysicalPath(resolver, fs.realpathSync.native(resolver))) return {};
+      inspectEngine = createRequire(import.meta.url)(resolver).inspectEngine;
+    }
+    const engine = inspectEngine(meta);
+    return { mode, dir: engine.dir, label: engine.builtin ? 'builtin' : engine.version };
+  } catch {
+    return {};
+  }
+}
+
+// Both packers finish the browser module with a single named export list. Read it as data even for a local release.
+// A missing or unfamiliar list cannot certify a successful check. The packed 3D engine exceeds the game source limit.
+function runtimeNames(dir, mode) {
+  const code = readRegular(dir, `egret${mode}/egret${mode}.mjs`, 16 * 1024 * 1024);
+  const list = code?.match(/(?:^|[;}\n])\s*export\s*\{([^{}]*)\}\s*;?\s*$/);
+  if (!list) return;
+  const names = new Set();
+  for (const item of list[1].split(',')) {
+    const name = item
+      .trim()
+      .split(/\s+as\s+/)
+      .at(-1);
+    if (name) names.add(name);
+  }
+  if (names.size) return names;
+}
+
+function declarationNames(folder, root, spec, engine) {
   const [projectPath, wingPath] = ALIASES.get(spec);
-  const candidates = [[folder, projectPath, 'project']];
+  const candidates = engine
+    ? [[engine.dir, wingPath.slice('vendor/'.length), 'Wing']]
+    : [[folder, projectPath, 'project']];
   // The desktop copy of this command lives at Wing/vendor/egret-knowledge. A game's vendor/egret
   // contains no Wing installation, so it must use the project's own declarations.
-  if (!fs.existsSync(path.join(root, 'exports.json'))) {
-    const packaged = path.resolve(root, '../..', 'vendor', 'egret-knowledge');
-    const wing = samePhysicalPath(path.resolve(root), packaged) ? path.resolve(root, '../..') : path.join(root, 'Wing');
-    candidates.push([wing, wingPath, 'Wing']);
-  }
+  const wing = wingInstallation(root);
+  if (!engine && wing) candidates.push([wing, wingPath, 'Wing']);
   for (const [base, relative, owner] of candidates) {
-    if (!fs.existsSync(base)) continue;
-    const directory = fs.realpathSync.native(base);
-    const file = path.join(directory, relative);
-    if (!fs.existsSync(file)) continue;
-    if (!samePhysicalPath(file, fs.realpathSync.native(file))) break;
-    const stat = fs.lstatSync(file);
-    if (!stat.isFile() || stat.size > MAX_BYTES) break;
-    const text = maskLiterals(fs.readFileSync(file, 'utf8'));
+    if (!base || !fs.existsSync(base)) continue;
+    if (!fs.existsSync(path.join(base, relative))) continue;
+    const contents = readRegular(base, relative);
+    if (contents === undefined) break;
+    const text = maskLiterals(contents);
     // The generated bundles re-export lists, and the Wing SDK declares individual exports.
     const names = new Set();
     for (const match of text.matchAll(/^export (?:declare )?(?:interface|type|class|function|const|enum) (\w+)/gm))
@@ -200,12 +259,13 @@ function pageCode(text) {
     if (script[1] === undefined) continue;
     // Consume complete attribute values, including quoted examples such as data-msg=" type='note'".
     const attributes = /\s+([^\s"'=<>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
-    let type;
+    let type,
+      external = false;
     for (const [, name, double, single, bare] of script[1].matchAll(attributes)) {
-      if (name.toLowerCase() !== 'type') continue;
-      type = (double ?? single ?? bare ?? '').split(';', 1)[0].trim();
-      break;
+      if (name.toLowerCase() === 'src') external = true;
+      if (name.toLowerCase() === 'type') type ??= (double ?? single ?? bare ?? '').split(';', 1)[0].trim();
     }
+    if (external) continue;
     if (type && !/^(?:module|(?:application|text)\/(?:java|ecma|type)script)$/i.test(type)) continue;
     const [start, stop] = script.indices[2];
     parts.push(blanks(text.slice(end, start)), maskLiterals(script[2]));
@@ -220,15 +280,37 @@ export function importsOf(
   typeScript = false,
   html = !typeScript && /^\s*</.test(text) && /<script\b/i.test(text)
 ) {
-  const masked = html ? pageCode(text) : maskLiterals(text);
+  return readImports(text, typeScript, html ? pageCode(text) : maskLiterals(text));
+}
+
+// A bare colon can introduce a value in an object or a conditional expression. Require
+// a declaration, parameter or type member before treating "typeof import(...)" as erased.
+function moduleTypeQuery(before) {
+  const query = /\b(?:keyof\s+)?typeof\s*$/.exec(before);
+  if (!query) return false;
+  const context = before.slice(0, query.index).trimEnd();
+  if (/(?:\btype\s+[$\w]+(?:<[^;=]*>)?\s*=|\bas|\bsatisfies)$/.test(context)) return true;
+  if (!context.endsWith(':')) return false;
+  return (
+    /\b(?:const|let|var)\s+[$\w]+\s*:$/.test(context) ||
+    /\((?:[^(){};]*,)?\s*[$\w]+\??\s*:$/.test(context) ||
+    /\b(?:interface\s+[$\w]+|type\s+[$\w]+\s*=)\s*\{[^{}]*:$/.test(context)
+  );
+}
+
+function readImports(text, typeScript, masked) {
   const found = [];
+  const argumentEnd = /\s*[,)]/y;
   const typeQuery = /\s*\)\s*\.\s*([$\p{ID_Continue}]+)/uy;
   for (const match of masked.matchAll(IMPORT)) {
     const [start, end] = match.indices[4];
+    const dynamic = match[0].includes('(');
+    argumentEnd.lastIndex = end;
+    if (dynamic && !argumentEnd.test(masked)) continue;
     const specifier = text.slice(start + 1, end - 1);
     // A direct member in import('...').Game is a type query. A promise method on a real dynamic import isn't.
     typeQuery.lastIndex = end;
-    const member = typeScript && match[0].includes('(') && typeQuery.exec(masked);
+    const member = typeScript && dynamic && typeQuery.exec(masked);
     if (member && !['then', 'catch', 'finally'].includes(member[1])) {
       found.push({
         specifier,
@@ -240,13 +322,16 @@ export function importsOf(
       });
       continue;
     }
+    const typeOfModule = typeScript && dynamic && moduleTypeQuery(masked.slice(0, match.index));
     const names = match[3] === undefined ? undefined : [];
+    const erased = [];
     const lines = [];
     let typeOnly = !!match[3] && !match[2];
     for (const binding of match[3]?.matchAll(/[^,\s][^,]*/g) ?? []) {
       const parts = binding[0].trim().split(/\s+/);
       const typed = parts[0] === 'type' && parts.length > 1 && parts[1] !== 'as';
       if (!typed) typeOnly = false;
+      erased.push(typed);
       const offset = match.indices[3][0] + binding.index;
       const name = parts[typed ? 1 : 0];
       const position = offset + binding[0].indexOf(name, typed ? 4 : 0);
@@ -258,11 +343,32 @@ export function importsOf(
       names,
       lines,
       isDefault: !!match[2],
-      typeOnly: !!match[1] || typeOnly,
+      erased,
+      typeOnly: !!match[1] || typeOnly || typeOfModule,
       line: lineOf(text, match.index)
     });
   }
   return found;
+}
+
+// Match the relative forms Wing can load. Resolve only against the files actually scanned, never through a link.
+function scannedModule(sources, importer, specifier, wingRuntime) {
+  let relative;
+  try {
+    relative = decodeURIComponent(specifier.split(/[?#]/, 1)[0]);
+  } catch {
+    return false;
+  }
+  const base = path.posix.join(path.posix.dirname(importer), relative).replace(/\/$/, '');
+  const ext = path.posix.extname(relative);
+  if (ext && !relative.endsWith('/')) {
+    if (DECLARATION.test(relative) || !SOURCE.test(relative)) return true;
+    // Standalone TypeScript builds can emit score.js from score.ts. Wing serves the requested source directly.
+    return sources.has(base) || (!wingRuntime && ext === '.js' && sources.has(base.slice(0, -3) + '.ts'));
+  }
+  const index = ['/index.ts', '/index.mjs', '/index.js'];
+  const suffixes = relative.endsWith('/') ? index : ['.ts', '.mjs', '.js', ...index];
+  return suffixes.some(suffix => sources.has(base + suffix));
 }
 
 /** The edit distance of two names, for the nearest name an entry does export. */
@@ -308,7 +414,7 @@ export function updateBodies(text) {
 }
 
 /** Findings for one game folder. `root` is the folder this command runs from: the repository, or vendor/egret. */
-export function checkGame(folder, root, { resolvedGuide } = {}) {
+export function checkGame(folder, root, { resolvedGuide, inspectEngine } = {}) {
   const findings = [];
   const add = (rule, file, line, message) =>
     findings.push({ rule, severity: RULES[rule].severity, card: RULES[rule].card, file, line, message });
@@ -338,12 +444,23 @@ export function checkGame(folder, root, { resolvedGuide } = {}) {
   const fixed = topic => resolved.some(entry => entry.topic === topic && entry.status === 'resolved');
   const relativeOf = file => ownerRelativePath(path.resolve(folder), path.resolve(file));
   const incomplete = (file, line, message) => add('incomplete-check', file, line, message);
-  const files = sourceFiles(folder, (file, message) => incomplete(relativeOf(file), 1, message));
+  const marker = wingMarker(folder);
+  const files = sourceFiles(folder, (file, message) => incomplete(relativeOf(file), 1, message), Boolean(marker));
   const sources = new Set(files.map(relativeOf));
   if (sources.size === 0) incomplete('.', 1, 'No game sources were checked. Select the folder containing the game.');
   const entry = ['src/main.ts', 'game.mjs', 'src/main.mjs', 'src/main.js', 'index.html'].find(file =>
     sources.has(file)
   );
+  const wing = wingSelection(folder, root, sources, inspectEngine, marker);
+  const bundles = new Map();
+  const bundleFor = (engine, mode) => {
+    if (!bundles.has(mode))
+      bundles.set(mode, {
+        declarations: declarationNames(folder, root, '@egret/' + mode, engine),
+        values: runtimeNames(engine.dir, mode)
+      });
+    return bundles.get(mode);
+  };
   const aliases = new Map();
   const declarations = {};
   const typeScriptFiles = [...sources].filter(file => TYPESCRIPT.test(file)).length;
@@ -369,7 +486,9 @@ export function checkGame(folder, root, { resolvedGuide } = {}) {
   for (const file of files) {
     const text = fs.readFileSync(file, 'utf8');
     const relative = relativeOf(file);
-    for (const item of importsOf(text, TYPESCRIPT.test(relative), relative.endsWith('.html'))) {
+    const code = relative.endsWith('.html') ? pageCode(text) : maskLiterals(text);
+    const imports = readImports(text, TYPESCRIPT.test(relative), code);
+    for (const item of imports) {
       const spec = item.specifier;
       if (/(^|\/)vendor\/[^'"]*\/dist\//.test(spec) || spec.startsWith('#egret-')) {
         add(
@@ -380,14 +499,24 @@ export function checkGame(folder, root, { resolvedGuide } = {}) {
         );
         continue;
       }
-      if (spec.startsWith('.') && TYPESCRIPT.test(spec) && !DECLARATION.test(spec)) {
-        const imported = path.posix.join(path.posix.dirname(relative), spec);
-        if (!sources.has(imported)) incomplete(relative, item.line, `${spec} was not scanned. Check the source path.`);
-      }
+      if (/^\.\.?\//.test(spec) && !scannedModule(sources, relative, spec, wing && !item.typeOnly))
+        incomplete(relative, item.line, `${spec} was not scanned. Check the source path.`);
       if (!spec.startsWith('@egret/')) continue;
       used++;
       let names = exportsByEntry.get(spec);
-      if (!names && ALIASES.has(spec)) {
+      const aliasMode = spec === '@egret/2d' || spec === '@egret/3d' ? spec.slice(-2) : undefined;
+      const formal = names && /^@egret\/engine(?:\/|$)/.test(spec);
+      const mode = aliasMode ?? wing?.mode;
+      let engine = wing && (aliasMode || formal) ? wing : undefined;
+      if (engine && !wing.dir) {
+        incomplete(
+          relative,
+          item.line,
+          `Cannot resolve the selected Wing engine for ${spec}. Check wing.project.json in Wing.`
+        );
+        continue;
+      }
+      if (!engine && !names && ALIASES.has(spec)) {
         if (!aliases.has(spec)) aliases.set(spec, declarationNames(folder, root, spec));
         const alias = aliases.get(spec);
         if (!alias) {
@@ -396,6 +525,24 @@ export function checkGame(folder, root, { resolvedGuide } = {}) {
         }
         declarations[spec] = alias.source;
         names = alias.names;
+        if (aliasMode && alias.source.owner === 'Wing')
+          engine = { dir: path.join(wingInstallation(root), 'vendor'), label: 'builtin', mode };
+      }
+      let bundle, exported;
+      if (engine) {
+        // The stage respects explicit 2D/3D aliases. The playable exporter maps both to the project's mode.
+        bundle = bundleFor(engine, mode);
+        exported = item.typeOnly ? undefined : bundleFor(engine, engine.mode);
+        if (!bundle.declarations || (!item.typeOnly && (!bundle.values || !exported.values))) {
+          incomplete(
+            relative,
+            item.line,
+            `Cannot verify ${spec} in Wing ${engine.label}. Restore egret${mode} declarations and runtime.`
+          );
+          continue;
+        }
+        declarations[spec] = bundle.declarations.source;
+        names ??= bundle.declarations.names;
       }
       // The engine's other packages (@egret/contracts, @egret/runtime) are copied when an entry needs them; their names
       // are not checked here.
@@ -445,7 +592,25 @@ export function checkGame(folder, root, { resolvedGuide } = {}) {
           `${spec} has no default export: import the names it exports, in braces.`
         );
       for (const [index, name] of (item.names ?? []).entries()) {
-        if (names.has(name)) continue;
+        if (names.has(name)) {
+          if (bundle) {
+            const erased = item.typeOnly || item.erased[index];
+            const available = erased ? bundle.declarations.names : bundle.values;
+            const missing = !available.has(name)
+              ? mode
+              : !erased && !exported.values.has(name)
+                ? engine.mode
+                : undefined;
+            if (missing)
+              add(
+                'entry-not-in-copy',
+                relative,
+                item.lines[index],
+                `${name} from ${spec} is missing in Wing ${engine.label} egret${missing}.${erased ? 'd.ts' : 'mjs'}. Choose an engine that includes it or use a supported import.`
+              );
+          }
+          continue;
+        }
         const elsewhere = allNames.get(name);
         const near = nearest(name, names);
         add(
@@ -464,7 +629,7 @@ export function checkGame(folder, root, { resolvedGuide } = {}) {
     // Tests and tools drive the page from outside: the rules about the game's own frames and storage are for its code.
     const own = !/^(?:test|tests|tools)\//.test(relative);
     if (own)
-      for (const body of updateBodies(text))
+      for (const body of updateBodies(code))
         for (const match of body.text.matchAll(
           /\b(game\.text|createLabel|createAtlasLabel|textureFromCanvas|textureFromPixels)\s*\(/g
         ))
@@ -474,24 +639,25 @@ export function checkGame(folder, root, { resolvedGuide } = {}) {
             lineOf(text, body.start + match.index),
             `${match[1]}() in update makes new text or a new texture every frame. Make it once in setup and change it (label.text = …) when it changes.`
           );
-    if (
-      fixed('play-page-keys') &&
-      /addEventListener\(\s*['"]keydown['"][\s\S]{0,400}?stopPropagation\(\)[\s\S]{0,200}?,\s*(?:true|\{\s*capture:\s*true)/.test(
-        text
-      ) &&
-      /@egret\/engine\/play/.test(text)
-    ) {
-      const at = text.search(/addEventListener\(\s*['"]keydown['"]/);
-      add(
-        'stale-workaround',
-        relative,
-        lineOf(text, at),
-        'A capture-phase keydown listener that stops keys for play is no longer needed: an embedded play takes keys only while its canvas has the focus, and this listener now stops the game hearing them.'
-      );
+    if (fixed('play-page-keys') && imports.some(item => item.specifier === '@egret/engine/play')) {
+      const at = [
+        ...code.matchAll(
+          /addEventListener\(\s*['"]_{7}['"][\s\S]{0,400}?stopPropagation\(\)[\s\S]{0,200}?,\s*(?:true|\{\s*capture:\s*true)/g
+        )
+      ].find(match => /^addEventListener\(\s*['"]keydown['"]/.test(text.slice(match.index)))?.index;
+      if (at !== undefined)
+        add(
+          'stale-workaround',
+          relative,
+          lineOf(text, at),
+          'A capture-phase keydown listener that stops keys for play is no longer needed: an embedded play takes keys only while its canvas has the focus, and this listener now stops the game hearing them.'
+        );
     }
     if (fixed('play-clear-holder')) {
-      const at = text.search(/canvas\.parentElement\.style\.background\s*=\s*['"]transparent['"]/);
-      if (at >= 0)
+      const at = [...code.matchAll(/canvas\.parentElement\.style\.background\s*=\s*['"]_{11}['"]/g)].find(match =>
+        /['"]transparent['"]$/.test(text.slice(match.index, match.index + match[0].length))
+      )?.index;
+      if (at !== undefined)
         add(
           'stale-workaround',
           relative,
@@ -499,10 +665,10 @@ export function checkGame(folder, root, { resolvedGuide } = {}) {
           'play({ transparent: true }) already clears its holder; this line can go.'
         );
     }
-    for (const match of own ? text.matchAll(/\blocalStorage\.setItem\s*\(/g) : []) {
-      const before = text.slice(Math.max(0, match.index - 300), match.index);
+    for (const match of own ? code.matchAll(/\blocalStorage\.setItem\s*\(/g) : []) {
+      const before = code.slice(Math.max(0, match.index - 300), match.index);
       // A storage adapter (`setItem: (key, value) => localStorage.setItem(key, value)`) handed to the save store is fine.
-      const line = text.slice(text.lastIndexOf('\n', match.index) + 1, match.index);
+      const line = code.slice(code.lastIndexOf('\n', match.index) + 1, match.index);
       if (!/\btry\s*\{[^}]*$/.test(before) && !/\bsetItem\s*:/.test(line))
         add(
           'bare-storage',
@@ -542,9 +708,13 @@ export function checkGame(folder, root, { resolvedGuide } = {}) {
 }
 
 /** The report of `egret check`: a line per finding, then the counts; exit 1 on an error, or on a warning with --strict. */
-export function checkReport(folder, root, { command, resolvedGuide, json = false, strict = false } = {}) {
+export function checkReport(
+  folder,
+  root,
+  { command, resolvedGuide, inspectEngine, json = false, strict = false } = {}
+) {
   if (!fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) return { code: 2, text: `No folder ${folder}.\n` };
-  const result = checkGame(folder, root, { resolvedGuide });
+  const result = checkGame(folder, root, { resolvedGuide, inspectEngine });
   const errors = result.findings.filter(item => item.severity === 'error').length;
   const warnings = result.findings.length - errors;
   const code = errors > 0 || (strict && warnings > 0) ? 1 : 0;

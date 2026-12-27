@@ -652,6 +652,20 @@ test('a code preview cannot send the description to a newly selected service whe
   }
 });
 
+// A failed module can use the last scripted reply for a correction, leaving none for the fallback.
+// Keep the original build problem in the assertion without printing prompt text or image data.
+function previewFailure(requests, message) {
+  for (const { userPrompt } of requests) {
+    try {
+      const { problem } = JSON.parse(userPrompt);
+      if (typeof problem === 'string') return [message, problem].filter(Boolean).join(' — ');
+    } catch {
+      // An initial request may be plain text.
+    }
+  }
+  return message;
+}
+
 test('a module goes back once with its error, and parts take over after two or without a browser', async t => {
   const modules = stubModules();
   const { answers, requests, run } = planning(t, [inBlock('broken'), inBlock('mended'), 'DONE'], modules);
@@ -661,6 +675,7 @@ test('a module goes back once with its error, and parts take over after two or w
   const [first, second] = requests.splice(0);
   assert.ok(second.systemPrompt.startsWith(first.systemPrompt));
   assert.equal(JSON.parse(second.userPrompt).problem, 'E.broken is not a function');
+  assert.equal(previewFailure([first, second], '502'), '502 — E.broken is not a function');
   assert.match(JSON.parse(second.userPrompt).previousAnswer, /E\.broken/);
 
   answers.push(inBlock('broken'), 'no code', shape);
@@ -1205,6 +1220,7 @@ test('the panel tells which way a model was made, and opens one made from code a
   await modal.getByRole('button', { name: '生成预览' }).click();
   await ready.waitFor();
   assert.match(await route.innerText(), /^写出的代码没能做成模型，这一稿改用部件参数拼装/);
+  const beforeRegeneration = requests.length;
   // The code worker alone can take 135 seconds. Check the generation result before waiting for its label.
   const [response] = await Promise.all([
     page.waitForResponse(r => r.url().endsWith('/model-design') && r.request().postDataJSON()?.action === 'preview', {
@@ -1213,8 +1229,9 @@ test('the panel tells which way a model was made, and opens one made from code a
     modal.getByRole('button', { name: '重新生成' }).click()
   ]);
   const preview = await response.json();
-  assert.equal(response.status(), 200, preview.error);
-  assert.equal(preview.route, 'code', preview.instead);
+  const regeneration = requests.slice(beforeRegeneration);
+  assert.equal(response.status(), 200, previewFailure(regeneration, preview.error));
+  assert.equal(preview.route, 'code', previewFailure(regeneration, preview.instead));
   await route.getByText('这一稿由代码建成').waitFor();
   await modal.getByText(/1 件 · 1,024 个三角形/).waitFor();
   assert.equal(await modal.getByText(/件曲面/).count(), 0);

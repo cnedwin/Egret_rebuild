@@ -2,7 +2,14 @@
 import { createHash } from 'node:crypto';
 import { bibleWith, revisionCoverage, withAbout } from '../memory-engine.mjs';
 import { roadmapBack } from '../step-cards.mjs';
-import { historicalFormat, localDependency, readSource, sourceKind, sourceLocation } from './source-files.mjs';
+import {
+  historicalFormat,
+  localDependency,
+  readSource,
+  snapshotDependency,
+  sourceKind,
+  sourceLocation
+} from './source-files.mjs';
 import { projectKey, editorProject } from '../retro-sources.mjs';
 import { commitProjectSync, projectBytes, projectJson, readProject } from './commit.mjs';
 import { filesBack as keptFilesBack } from './revision-files.mjs';
@@ -12,21 +19,16 @@ import { RetroError } from '../retro-project.mjs';
 // live owner before reading the rollback scope, and again after any backup.
 function checkSourceTargets(dir, files) {
   const directoryNames = new Map();
-  // Hidden libraries are snapshot inputs only. Never replace one on rollback.
+  // Libraries and other read-only dependencies must still match. Never replace them on rollback.
   const matches = name => {
-    const library = localDependency(name);
-    const location = sourceLocation(dir, name, directoryNames, library);
-    return library ? location?.info && readSource(location) === files[name] : location;
+    const dependency = snapshotDependency(name);
+    if (!dependency && (!name.startsWith('src/') || !(historicalFormat.test(name) || /\.md$/i.test(name))))
+      return false;
+    const readOnly = dependency || localDependency(name);
+    const location = sourceLocation(dir, name, directoryNames, readOnly);
+    return readOnly ? location?.info && readSource(location) === files[name] : location;
   };
-  if (
-    sourceKind(dir) === 'unavailable' ||
-    Object.keys(files ?? {}).some(
-      name =>
-        !name.startsWith('src/') ||
-        (!historicalFormat.test(name) && !/\.md$/i.test(name) && !(localDependency(name) && /\.cjs$/i.test(name))) ||
-        !matches(name)
-    )
-  )
+  if (sourceKind(dir) === 'unavailable' || !Object.keys(files ?? {}).every(matches))
     throw new RetroError(409, 'REVISION_INVALID', '历史源码路径不可用或已属于其他工程，未更改文件。');
 }
 
@@ -74,7 +76,7 @@ function filesBack(memory, source, target, snap, copy) {
   let modules = [];
   if (snap.sourceFiles) {
     for (const [name, content] of Object.entries(snap.sourceFiles))
-      if (!localDependency(name)) files.set(name, content);
+      if (!localDependency(name) && !snapshotDependency(name)) files.set(name, content);
     files.set('game.mjs', "import './src/main.ts';\n");
     const known = new Set(rows.flatMap(row => Object.keys(row.sourceFiles ?? {})));
     modules = [...known].filter(
@@ -82,6 +84,7 @@ function filesBack(memory, source, target, snap, copy) {
         name.startsWith('src/') &&
         !Object.hasOwn(snap.sourceFiles, name) &&
         !localDependency(name) &&
+        !snapshotDependency(name) &&
         sourceLocation(dir, name)?.info
     );
     for (const name of modules) files.set(name, null);

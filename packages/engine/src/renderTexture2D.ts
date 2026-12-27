@@ -141,6 +141,8 @@ export async function bakePicture(
   takeSpare?: (width: number, height: number) => TargetSurface2D | undefined,
   pixels?: Rectangle2D
 ): Promise<Picture> {
+  // A missing detached root must never be interpreted as the entire stage.
+  if (root === undefined || root === null) throw new EgretError('FRAME_STAGE_INVALID');
   const { rect, scale = 1, signal } = options;
   const { x, y, width: w, height: h } = rect ?? boundsOf(root);
   // The automatic cache already aligned its edges to integer pixels. Never round those through local units twice.
