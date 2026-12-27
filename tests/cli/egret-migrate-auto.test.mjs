@@ -25,7 +25,7 @@ import { unzipInto } from '../../tools/egret-migrate/auto/unzip.mjs';
 import { wordsOf } from '../../tools/egret-migrate/auto/words.mjs';
 import { exportsOf, playConfined } from '../../tools/egret-migrate/rewrite/confined.mjs';
 import { nameOnStage, stepsOf } from '../../tools/egret-migrate/rewrite/explore.mjs';
-import { framesIn } from '../../tools/egret-migrate/rewrite/live.mjs';
+import { createLive, framesIn } from '../../tools/egret-migrate/rewrite/live.mjs';
 
 function folder(t, files = {}) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'egret5-auto-')));
@@ -816,4 +816,36 @@ test('the owner takes a difference as it is, or has something changed, while the
     ['constructor', {}]
   ])
     assert.throws(() => act(what, body), what);
+});
+
+test('whoever watches sees one way at a time, and how much of all of them is played', async t => {
+  const place = path.join(folder(t), 'live'),
+    live = createLive(place),
+    devtools = { send: async () => ({ data: Buffer.from('picture').toString('base64') }) },
+    moved = (way, name, done) => way.moved(name, done, devtools, { width: 100, height: 200 }, 1),
+    told = async () => {
+      await new Promise(go => setTimeout(go, 200));
+      return JSON.parse(fs.readFileSync(path.join(place, 'now.json'), 'utf8'));
+    },
+    first = live.way(0, 2, 100),
+    second = live.way(1, 2, 100);
+  await moved(first, 'old', 50);
+  await moved(second, 'old', 90);
+  first.did('old', { text: 'Buy' });
+  second.did('old', { text: 'Sail' });
+  assert.deepEqual(((one = {}) => [one.did, one.part, one.size])(await told()), ['Buy', 0.25, [100, 200]]);
+  await moved(first, 'new', 100);
+  // The original plays a third time, to tell chance from change. Nobody has to see that.
+  first.over('old');
+  first.over('new');
+  await moved(first, 'again', 10);
+  second.did('old', { text: 'Sail' });
+  assert.equal((await told()).did, 'Buy');
+  await new Promise(go => setTimeout(go, 500));
+  await moved(second, 'old', 95);
+  await moved(second, 'new', 95);
+  second.did('old', { text: 'Sail' });
+  const last = await told();
+  assert.equal(last.did, 'Sail');
+  assert.ok(last.part > 0.9, `${last.part}`);
 });

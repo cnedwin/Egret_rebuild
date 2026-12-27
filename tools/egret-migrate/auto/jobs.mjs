@@ -72,7 +72,8 @@ function usually({ took = {} }, job, status) {
   if (status === 'writing') return Math.round(of('line', 900) * lines + 60_000);
   if (status === 'judged') return of('judged', 150_000);
   if (status === 'mending') return of('mending', 240_000);
-  if (status === 'playing') return job.playTook ?? of('playing', 60_000);
+  if (status === 'playing')
+    return Math.round((job.playTook ?? of('playing', 60_000)) * Math.max(1, (job.now ?? job.steps ?? []).length));
   return 20_000;
 }
 
@@ -329,8 +330,8 @@ export async function workThrough(state, kit) {
           set(job, { status: 'playing' });
           const began = Date.now(),
             answer = await kit.play(job, steps, inProject);
-          set(job, { playTook: Date.now() - began });
-          took('playing', job.playTook / steps.length);
+          set(job, { playTook: Math.round((Date.now() - began) / steps.length) });
+          took('playing', job.playTook);
           return answer;
         });
       settle(job, report);

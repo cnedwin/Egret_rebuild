@@ -42,6 +42,11 @@ export function createLive(folder) {
     late,
     /** Several ways may be played at the same time. One of them is shown, until it ends. */
     shown;
+  /** The ways that are over, and which games of the others have ended. */
+  const ended = new Map(),
+    games = new Set();
+  const isOver = index => ['old', 'new'].every(name => !games.has(name) || ended.get(index)?.has(name)),
+    whole = () => [...ended.keys()].filter(isOver).length;
   const put = (name, bytes) => {
     try {
       const file = path.join(folder, name);
@@ -85,7 +90,10 @@ export function createLive(folder) {
         },
         /** A game has gone on to a frame. `devtools` takes its picture, when the last one is old enough. */
         async moved(name, done, devtools, { width, height }, density) {
-          shown ??= index;
+          if (name !== 'again') {
+            shown ??= index;
+            games.add(name);
+          }
           const own = since.get(name),
             beside = name === 'old' ? 'new' : 'old',
             other = since.get(beside),
@@ -98,7 +106,7 @@ export function createLive(folder) {
           if (name === 'again' || shown !== index || Date.now() - (looked.get(name) ?? 0) < EVERY) return;
           looked.set(name, Date.now());
           if (frames && (name === 'new' || !looked.has('new')))
-            say({ part: (index + Math.min(0.97, done / Math.max(1, frames))) / count });
+            say({ part: Math.max(now.part ?? 0, (whole() + Math.min(0.97, done / Math.max(1, frames))) / count) });
           const clip = { x: 0, y: 0, width, height, scale: Math.min(1, WIDTH / (width * density)) };
           await devtools
             .send('Page.captureScreenshot', { format: 'jpeg', quality: 72, optimizeForSpeed: true, clip })
@@ -116,7 +124,8 @@ export function createLive(folder) {
         },
         over(name) {
           since.delete(name);
-          if (shown === index && name !== 'again') shown = undefined;
+          ended.set(index, (ended.get(index) ?? new Set()).add(name));
+          if (shown === index && name !== 'again' && isOver(index)) shown = undefined;
         }
       };
     }
