@@ -114,7 +114,13 @@ const EVENTS = {
     'What was known last could not be read, as after a power cut. It goes on from the copy of a minute before.',
     '最后一次记录读不出来了，可能是断过电。现在用大约一分钟前的备份接着做。'
   ],
-  installing: ({ what }) => [`Installing ${what}`, `正在安装 ${what}`],
+  installing: ({ what, size }) =>
+    size
+      ? [
+          `Only this first time, tools are fetched. They take about ${size} MB, and some minutes: ${what}`,
+          `第一次用，先下载要用的工具，约 ${size} MB，要几分钟，以后不用再下：${what}`
+        ]
+      : [`Installing ${what}`, `正在安装 ${what}`],
   'no-agent': ({ name, why, version }) =>
     why === 'old'
       ? [

@@ -19,7 +19,11 @@ import { refuseIn } from './say.mjs';
 const TYPESCRIPT = '5.9.3',
   PLAYWRIGHT = '1',
   ESBUILD = '0.25',
-  INSTALL_MS = 15 * 60_000,
+  /** About how many megabytes each of them takes. A bar that moves on needs no more than that. */
+  WEIGHTS = { typescript: 25, playwright: 17, esbuild: 11, engine: 5, wing: 258, chromium: 260 },
+  INSTALL_MS = 30 * 60_000,
+  /** So often somebody who waits hears how much has arrived. */
+  WEIGH_MS = 2000,
   beside = path.dirname(fileURLToPath(import.meta.url)),
   /** The folder of the tool: the one above in a checkout of the sources, and that of the single file it is packed as. */
   home = [path.dirname(beside), beside].find(folder => fs.existsSync(path.join(folder, 'bin.mjs')));
@@ -37,9 +41,9 @@ export const toolFolder = () =>
     'tools'
   );
 
-function run(file, args, { cwd, signal, verbatim }) {
+function run(file, args, { cwd, signal, verbatim, hear }) {
   return new Promise((resolve, reject) => {
-    execFile(
+    const child = execFile(
       file,
       args,
       {
@@ -49,7 +53,37 @@ function run(file, args, { cwd, signal, verbatim }) {
       (error, stdout, stderr) =>
         error ? reject(new Error(stderr.trim().split('\n').slice(-6).join('\n') || error.message)) : resolve(stdout)
     );
+    if (hear) child.stdout.on('data', hear);
   });
+}
+
+/** How many megabytes lie in a folder. Nothing while somebody puts it in order, as npm does at its end. */
+export function weightOf(folder) {
+  try {
+    return (
+      fs
+        .readdirSync(folder, { recursive: true, withFileTypes: true })
+        .filter(one => one.isFile())
+        .reduce((sum, one) => sum + fs.statSync(path.join(one.parentPath, one.name)).size, 0) / 1e6
+    );
+  } catch {
+    return undefined;
+  }
+}
+
+/** Tells how much of `all` megabytes has arrived in a folder, for as long as `work` takes. */
+async function weighed(folder, all, live, work) {
+  const before = weightOf(folder) ?? 0,
+    timer = setInterval(() => {
+      const now = weightOf(folder);
+      if (now !== undefined) live({ here: Math.round(now - before), all });
+    }, WEIGH_MS);
+  try {
+    return await work();
+  } finally {
+    clearInterval(timer);
+    live({});
+  }
 }
 
 /** Installs packages with the npm that came with this Node. Nothing in them runs while they are installed. */
@@ -138,8 +172,11 @@ export function findTools(options, folder) {
   };
 }
 
-/** Finds everything, installs what is missing, and says what is used. `tell(code, detail)` hears of each step. */
-export async function gatherTools(options, { tell = () => {}, signal } = {}) {
+/**
+ * Finds everything, installs what is missing, and says what is used. `tell(code, detail)` hears of each step, and `live`
+ * of how much has arrived while something is fetched.
+ */
+export async function gatherTools(options, { tell = () => {}, live = () => {}, signal } = {}) {
   if ((await git(os.tmpdir(), ['--version'], { quiet: true })) === undefined)
     refuseIn(
       'AUTO_GIT',
@@ -158,11 +195,14 @@ export async function gatherTools(options, { tell = () => {}, signal } = {}) {
     },
     missing = Object.keys(packages).filter(name => !tools[name]);
   if (missing.length) {
-    tell('installing', { what: missing.map(name => packages[name]).join(', ') });
-    await install(
-      folder,
-      missing.map(name => packages[name]),
-      { signal }
+    const size = missing.reduce((sum, name) => sum + WEIGHTS[name], 0);
+    tell('installing', { what: missing.map(name => packages[name]).join(', '), size });
+    await weighed(folder, size, live, () =>
+      install(
+        folder,
+        missing.map(name => packages[name]),
+        { signal }
+      )
     );
     tools = find();
     const still = missing.filter(name => !tools[name]);
@@ -185,10 +225,17 @@ export async function gatherTools(options, { tell = () => {}, signal } = {}) {
     browser = await open();
   } catch (error) {
     if (options.executable) throw error;
-    tell('installing', { what: 'Chromium' });
+    tell('installing', { what: 'Chromium', size: WEIGHTS.chromium });
     const command = path.join(packageOf(tools.playwright, 'playwright-core')?.folder ?? '', 'cli.js');
     if (!fs.existsSync(command)) throw error;
-    await run(process.execPath, [command, 'install', 'chromium'], { cwd: folder, signal });
+    await run(process.execPath, [command, 'install', 'chromium'], {
+      ...{ cwd: folder, signal },
+      hear(text) {
+        const [, share, all] = /(\d+)% of ([\d.]+) MiB\s*$/.exec(text) ?? [];
+        if (all) live({ here: Math.round((all * share) / 100), all: Math.round(all) });
+      }
+    });
+    live({});
     browser = await open();
   }
   return { ...tools, browser };

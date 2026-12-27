@@ -382,7 +382,10 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
     await stage(
       'tools',
       async () => {
-        tools = await gatherTools(given, { signal, tell: (code, detail) => state.note(code, detail) });
+        tools = await gatherTools(given, {
+          ...{ signal, tell: (code, detail) => state.note(code, detail) },
+          live: detail => state.live({ stage: 'tools', ...detail })
+        });
         const { found, missing } = await findAgents({
             ...{ agents: given.agent, models: given.models, sandbox: given['codex-sandbox'] }
           }),

@@ -15,13 +15,13 @@ Migrate 1.7.0 默认使用引擎 7.6.0。运行 `egret-migrate doctor` 核对本
 
 ## 重写一款游戏
 
-电脑上有 Claude Code、Codex 或 WorkBuddy 时，一条命令就够了：
+电脑上装好 [Node.js](https://nodejs.org) 26 或更新的版本、[Git](https://git-scm.com)，以及 Claude Code、Codex 或 WorkBuddy，一条命令就够了。在旧工程的文件夹里运行，也就是有 `egretProperties.json` 的那个文件夹：
 
 ```sh
-npx --yes @egret/migrate@1.7.0 auto --source ./old-game --out ./new-game
+npx --yes @egret/migrate@1.7.0 auto
 ```
 
-它会做什么、哪里可以由您参与，见[自动重写整个游戏](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.7.0/tools/egret-migrate/AUTO.zh-CN.md)。想一步一步来：
+新工程放在旧工程旁边，旧工程不会改动。过程可以在浏览器里看着，做完就能在那里试玩新旧两个游戏。它会做什么、哪里可以由您参与，见[自动重写整个游戏](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.7.0/tools/egret-migrate/AUTO.zh-CN.md)。想一步一步来：
 
 ```sh
 npm install --save-dev --save-exact @egret/migrate@1.7.0 @egret/2d@7.6.0 typescript@5.9.3 playwright-core

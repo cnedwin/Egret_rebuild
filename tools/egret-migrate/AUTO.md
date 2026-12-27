@@ -16,7 +16,7 @@ Say the folder of the old project is called `boats` and holds `egretProperties.j
 npx --yes @egret/migrate@1.7.0 auto
 ```
 
-The new project goes beside it, as `boats-egret7`. The old one is only read. TypeScript, Playwright, Egret 7.6.0 and Egret Wing are installed into `~/.egret-migrate` where they are missing.
+The new project goes beside it, as `boats-egret7`. The old one is only read. TypeScript, Playwright, Egret 7.6.0 and Egret Wing are installed into `~/.egret-migrate` where they are missing: about 300 MB the first time, with a bar on the page, and never again after that.
 
 The [workbench](#the-workbench) opens in your browser. You can close it and come back at any time. The terminal shows its address. At the end you can play both games from there.
 

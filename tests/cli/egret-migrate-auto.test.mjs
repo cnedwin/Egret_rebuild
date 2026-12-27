@@ -21,11 +21,12 @@ import { jsonIn, linesOf } from '../../tools/egret-migrate/auto/prompts.mjs';
 import { autoMigrate, optionsNow, tapsIn, thatEnd, waysToSeeAll } from '../../tools/egret-migrate/auto/run.mjs';
 import { serveRun } from '../../tools/egret-migrate/auto/server.mjs';
 import { openState } from '../../tools/egret-migrate/auto/state.mjs';
-import { findTools } from '../../tools/egret-migrate/auto/tools.mjs';
+import { findTools, gatherTools } from '../../tools/egret-migrate/auto/tools.mjs';
 import { createTurns } from '../../tools/egret-migrate/auto/turns.mjs';
 import { unzipInto } from '../../tools/egret-migrate/auto/unzip.mjs';
 import { copyWays, waysIn } from '../../tools/egret-migrate/auto/ways.mjs';
 import { wordsOf } from '../../tools/egret-migrate/auto/words.mjs';
+import { TARGET_ENGINE_VERSION } from '../../tools/egret-migrate/compat/versions.mjs';
 import { rm } from '../../tools/egret-migrate/files.mjs';
 import { exportsOf, playConfined } from '../../tools/egret-migrate/rewrite/confined.mjs';
 import { nameOnStage, stepsOf } from '../../tools/egret-migrate/rewrite/explore.mjs';
@@ -521,6 +522,69 @@ test('a TypeScript of the old project that does not fit hides none that was inst
     findTools({ source: old }, tools).typescript,
     path.join(old, 'node_modules/typescript/lib/typescript.js')
   );
+});
+
+test('tools that are missing are fetched once, and whoever waits hears how much of them has come', async t => {
+  const dir = folder(t, {
+      'old/egretProperties.json': '{}',
+      // In place of npm: it brings the packages that it is asked for, and takes its time with them.
+      'npm-cli.js': `
+        const fs = require('node:fs'), path = require('node:path'), [, , ...args] = process.argv;
+        const files = {
+          typescript: { 'package.json': { version: '5.9.3', main: 'lib/typescript.js' }, 'lib/typescript.js': '' },
+          'playwright-core': {
+            'package.json': { version: '1.0.0', main: 'index.js' },
+            'index.js': 'exports.chromium = { launch: async () => ({ version: () => "9", close: async () => {} }) };'
+          },
+          esbuild: { 'package.json': { version: '0.25.0', main: 'index.js' }, 'index.js': '' },
+          '@egret/2d': {
+            'package.json': { version: '${TARGET_ENGINE_VERSION}', main: 'egret2d.mjs' },
+            'egret2d.mjs': '/*! Egret engine ${TARGET_ENGINE_VERSION} */'
+          },
+          '@egret/wing': { 'package.json': { version: '1.0.0' }, 'bin/egret-wing.mjs': 'x'.repeat(5e6) }
+        };
+        fs.appendFileSync(path.join(__dirname, 'asked.txt'), args.join(' ') + '\\n');
+        for (const one of args.filter(one => /.@/.test(one))) {
+          const name = one.slice(0, one.lastIndexOf('@'));
+          for (const [file, content] of Object.entries(files[name])) {
+            const place = path.join('node_modules', name, file);
+            fs.mkdirSync(path.dirname(place), { recursive: true });
+            fs.writeFileSync(place, typeof content === 'string' ? content : JSON.stringify({ name, ...content }));
+          }
+        }
+        setTimeout(() => {}, 2600);`
+    }),
+    set = {
+      ...Object.fromEntries(Object.keys(process.env).map(name => [name, /^EGRET_MIGRATE_/.test(name) && undefined])),
+      ...{ EGRET_MIGRATE_HOME: path.join(dir, 'home'), npm_execpath: path.join(dir, 'npm-cli.js') }
+    },
+    before = { ...process.env };
+  for (const [name, value] of Object.entries(set))
+    if (value === undefined) delete process.env[name];
+    else if (value) process.env[name] = value;
+  t.after(() => {
+    for (const name of Object.keys(set))
+      if (before[name] === undefined) delete process.env[name];
+      else process.env[name] = before[name];
+  });
+  const notes = [],
+    heard = [],
+    gather = () =>
+      gatherTools(
+        { source: path.join(dir, 'old') },
+        { tell: (code, detail) => notes.push({ code, ...detail }), live: one => heard.push(one) }
+      );
+  const tools = await gather();
+  assert.equal(tools.browser, '9');
+  const [{ code, what, size }] = notes;
+  assert.deepEqual([notes.length, code], [1, 'installing']);
+  for (const name of ['typescript@5.9.3', '@egret/2d@']) assert.ok(what.includes(name), what);
+  assert.match(wordsOf(notes[0], true), new RegExp(`第一次用，先下载要用的工具，约 ${size} MB`));
+  assert.ok(heard[0].all === size && heard[0].here >= 0, JSON.stringify(heard));
+  assert.deepEqual(heard.at(-1), {}, 'the bar goes away once it is there');
+  // The next migration finds it all.
+  assert.equal((await gather()).typescript, tools.typescript);
+  assert.deepEqual([notes.length, read(dir, 'asked.txt').trim().split('\n').length], [1, 1]);
 });
 
 test('questions, decisions and findings are found in what an agent writes', () => {

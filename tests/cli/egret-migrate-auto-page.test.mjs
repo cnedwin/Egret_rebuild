@@ -258,6 +258,24 @@ test('the page reckons what is left from the time that was worked', async t => {
   assert.doesNotMatch(page.of('headline').textContent, /大约/);
 });
 
+test('whoever waits for the tools the first time sees how much of them has come', async t => {
+  const page = await openPage(t),
+    say = () => page.of('headline').textContent,
+    stages = [{ id: 'tools', status: 'running' }, ...runOf('running', []).stages.slice(1)];
+  await page.show({
+    ...{ run: runOf('running', [], { stages }), events: [], now: [{ stage: 'tools', here: 75, all: 300 }] }
+  });
+  assert.equal(say(), '正在下载要用的工具。只有第一次要等，以后就不用了。');
+  assert.equal(page.of('act').querySelector('.meter')['aria-valuenow'], 25);
+  assert.match(page.of('act').textContent, /75 MB共约 300 MB/);
+  // The bar never says that it is there before it is.
+  await page.show({ live: { stage: 'tools', here: 320, all: 300 } });
+  assert.equal(page.of('act').querySelector('.meter')['aria-valuenow'], 97);
+  await page.show({ live: { stage: 'tools' } });
+  assert.equal(say(), '正在准备要用的工具。');
+  assert.doesNotMatch(page.of('act').textContent, /MB/);
+});
+
 test('the page says at the end what agrees, what is meant and what nobody compared', async t => {
   const page = await openPage(t),
     screens = Object.fromEntries(

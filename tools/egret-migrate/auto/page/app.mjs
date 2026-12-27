@@ -116,6 +116,8 @@ const /** Whether somebody works on it now, and hears what is said here. */
   /** What stands there as running although nobody works on it was cut off. */
   statusNow = () => (run.status === 'running' && (look || (stopping && gone)) ? 'stopped' : run.status),
   activeJobs = () => run.jobs.filter(job => ACTIVE.includes(job.status)),
+  /** How much of the tools has arrived, while they are fetched. */
+  fetched = () => now.get('tools')?.all && now.get('tools'),
   stageNow = () => run.stages.find(one => one.status === 'running'),
   screensOf = way => Object.entries(run.screens ?? {}).filter(([, one]) => one.way === way),
   isRight = one => GOOD.includes(one.status) && !one.elsewhere,
@@ -218,7 +220,13 @@ function headline() {
     return wordsOf({ code: 'waits', ...waiting, minutes: Math.max(0.02, minutes) }, chinese);
   }
   const stage = stageNow()?.id;
-  if (stage === 'tools') return say('Getting the tools ready.', '正在准备要用的工具。');
+  if (stage === 'tools')
+    return fetched()
+      ? say(
+          'Fetching the tools. Only the first time takes this long.',
+          '正在下载要用的工具。只有第一次要等，以后就不用了。'
+        )
+      : say('Getting the tools ready.', '正在准备要用的工具。');
   if (stage === 'study')
     return say('Playing the original by itself, to see all that is in it.', '正在自己玩原作，看看里面都有什么。');
   if (stage === 'scout')
@@ -449,6 +457,18 @@ function drawTheatre() {
         : say('first what all screens share', '先写各处都要用的部分')
     );
     middle({ title: nameOfJob(job), part, from: of(STATUS_WORDS[job.status]), to: percent(part) });
+    return undefined;
+  }
+  if (!isStill && stage?.id === 'tools' && fetched() && !run.waiting) {
+    const { here, all } = fetched(),
+      part = Math.min(0.97, here / all);
+    right.classList.add('empty');
+    caption(left, oldGame);
+    caption(right, newGame, say('not here yet', '还没做到这里'));
+    middle({
+      title: say('Fetching the tools', '下载要用的工具'),
+      ...{ part, from: `${Math.min(here, all)} MB`, to: say(`of about ${all} MB`, `共约 ${all} MB`) }
+    });
     return undefined;
   }
   // Nothing moves, so the screens that are across go by one after another.

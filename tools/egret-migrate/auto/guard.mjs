@@ -18,6 +18,7 @@ import { gatherTools, toolFolder } from './tools.mjs';
 import { waysIn } from './ways.mjs';
 import { startWing } from './wing.mjs';
 import { refuseIn } from './say.mjs';
+import { wordsOf } from './words.mjs';
 
 /** Holds the project in `options.project` against its version `options.from`. */
 export async function guardProject(options, { signal, tell = () => {} } = {}) {
@@ -66,7 +67,7 @@ export async function guardProject(options, { signal, tell = () => {} } = {}) {
 
   const tools = await gatherTools(
       { ...options, source: project },
-      { signal, tell: (_, { what }) => tell(`Installing ${what}`, `正在安装 ${what}`) }
+      { signal, tell: (code, detail) => tell(...[false, true].map(chinese => wordsOf({ code, ...detail }, chinese))) }
     ),
     work = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-migrate-guard-')),
     earlier = path.join(work, 'earlier'),

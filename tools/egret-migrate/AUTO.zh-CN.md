@@ -16,7 +16,7 @@
 npx --yes @egret/migrate@1.7.0 auto
 ```
 
-新工程会放在它旁边，名叫 `boats-egret7`。旧工程只读，不会改动。缺少 TypeScript、Playwright、白鹭 7.6.0 或 Egret Wing 时，会自动装到 `~/.egret-migrate`。
+新工程会放在它旁边，名叫 `boats-egret7`。旧工程只读，不会改动。缺少 TypeScript、Playwright、白鹭 7.6.0 或 Egret Wing 时，会自动装到 `~/.egret-migrate`：第一次要下载约 300 MB，网页上有进度，以后不用再下。
 
 [工作台](#工作台)会在浏览器里打开，随时可以关掉再回来，网址显示在终端里。做完以后，在那里点一下就能玩原作和新游戏。
 

@@ -15,13 +15,13 @@ Migrate 1.7.0 targets Engine 7.6.0 by default. Run `egret-migrate doctor` to che
 
 ## Rewrite a game
 
-In one command, with Claude Code, Codex or WorkBuddy on your computer:
+You need [Node.js](https://nodejs.org) 26 or newer, [Git](https://git-scm.com), and Claude Code, Codex or WorkBuddy on your computer. Then one command does it. Run it in the folder of the old project, the one with `egretProperties.json`:
 
 ```sh
-npx --yes @egret/migrate@1.7.0 auto --source ./old-game --out ./new-game
+npx --yes @egret/migrate@1.7.0 auto
 ```
 
-[Have a whole game rewritten](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.7.0/tools/egret-migrate/AUTO.md) says what it does and where you can have a say. Step by step:
+The new project goes beside the old one, which is not changed. You can watch in the browser, and play both games there at the end. [Have a whole game rewritten](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.7.0/tools/egret-migrate/AUTO.md) says what happens on the way and where you can have a say. Step by step:
 
 ```sh
 npm install --save-dev --save-exact @egret/migrate@1.7.0 @egret/2d@7.6.0 typescript@5.9.3 playwright-core
