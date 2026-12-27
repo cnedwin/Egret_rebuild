@@ -18,7 +18,7 @@ import { hash, json, readProjectFile, refuse } from './inspect.mjs';
 import { comparePort, openBrowser } from './compare.mjs';
 import { inspectRoutes } from './inspect-routes.mjs';
 import { portProject } from './port.mjs';
-import { runAuto, runGuard } from './auto/command.mjs';
+import { runAuto, runGuard, runWeb } from './auto/command.mjs';
 import { calledAs, helpOf, speaksChinese } from './auto/say.mjs';
 import { beginRewrite } from './rewrite/project.mjs';
 import { reviewRewrite } from './rewrite/review.mjs';
@@ -40,6 +40,7 @@ const skillSourceDir = fileURLToPath(new URL('./skill', import.meta.url));
 const requiredChecks = ['first-action', 'round-finished', 'restart', 'first-action-after-restart', 'save-restored'];
 const usage = `egret-migrate auto [--source <Egret 5 project>] [--out <new project>] [--run <folder of the migration>] [--agent claude|codex|codebuddy|<trusted mjs>]... [--model <agent>=<model>]... [--effort <level>] [--codex-sandbox unelevated|elevated] [--workers <2>] [--explore <900>] [--steps <mjs>]... [--note <text>]... [--until plan] [--show] [--stay] [--no-judge | --judge] [--no-scout | --scout] [--no-open] [--port <number>] [--id <project-id>] [--title <name>] [--language zh-CN] [--view 720x1280] [--density 1] [--storage <json>] [--query <a=b>] [--seed 7] [--turns <24>] [--page <index.html>] [--old <folder of a running build>] [--backend webgpu|webgl2] [--open-data-context <folder of the ranking of friends>] [--classic-modules <folder of an Egret 5 release>] [--engine <egret2d.mjs>] [--wing <folder of Egret Wing>] [--typescript <5.x module>] [--esbuild <module>] [--playwright <module>] [--executable <browser>] [--online]
 egret-migrate guard [--project <project of the rewrite>] [--keep] [--from <version in Git>] [--out <new directory>] [--steps <mjs>]... [--query <a=b>] [--storage <json>] [--seed 7] [--view 720x1280] [--density 1] [--language zh-CN] [--backend webgpu|webgl2] [--seconds 900] [--no-open] [--wing <folder of Egret Wing>] [--playwright <module>] [--executable <browser>]
+egret-migrate web [--project <project of the rewrite>] [--out <folder>] [--wing <folder of Egret Wing>]
 egret-migrate study --source <Egret 5 project> --out <new directory> [--steps <trusted mjs>]... [--explore <seconds>] [--turns <24>] [--old <folder of a running build>] [--view 720x1280] [--density 1] [--language zh-CN] [--storage <json>] [--query <a=b>] [--seed 7] [--seconds 300] [--page <index.html>] [--classic-modules <folder of an Egret 5 release>] [--engine <egret2d.mjs>] [--typescript <5.x module>] [--esbuild <module>] [--playwright <module>] [--executable <browser>] [--headed] [--online] [--confined] [--live <directory>]
 egret-migrate rewrite --source <Egret 5 project> --study <directory of study> --out <new directory> [--id <project-id>] [--title <name>] [--language zh-CN] [--open-data-context <folder of the ranking of friends>] [--typescript <5.x module>] [--playwright <module>] [--executable <browser>]
 egret-migrate review --study <directory of study> --game <web pages of the rewrite, or its project> --out <new directory> [--steps <trusted mjs>]... [--project <project of the rewrite>] [--engine <egret2d.mjs>] [--old <folder of a running build>] [--view 720x1280] [--density 1] [--backend webgpu|webgl2] [--language zh-CN] [--storage <json>] [--query <a=b>] [--seed 7] [--seconds 300] [--playwright <module>] [--executable <browser>] [--headed] [--online] [--confined] [--live <directory>]
@@ -393,6 +394,7 @@ async function inspectOrConvert(command, values) {
   }
   if (command === 'auto') return runAuto(values);
   if (command === 'guard') return runGuard(values);
+  if (command === 'web') return runWeb(values);
   if (command === 'rewrite') return rewriteProject(values);
   if (command === 'compile-theme') return compileTheme(values);
   if (command === 'compile-classic') {
@@ -504,6 +506,7 @@ const commands = {
     several: ['steps', 'query'],
     booleans: ['keep', 'no-open']
   },
+  web: { need: [], extra: ['project', 'out', 'wing'] },
   compare: {
     need: ['ported', 'out'],
     extra: [
@@ -676,7 +679,7 @@ export async function runCli([command, ...args]) {
         chinese: `没有 ${command} 这条命令。多数游戏只要一条：egret-migrate auto。不带参数运行 egret-migrate，可以看到全部命令。`
       }
     );
-  const forPeople = ['auto', 'guard'].includes(command);
+  const forPeople = ['auto', 'guard', 'web'].includes(command);
   if (forPeople && (args.includes('--help') || args.includes('-h'))) {
     const chinese = speaksChinese();
     console.log(

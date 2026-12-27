@@ -6,7 +6,7 @@ Egret Migrate gives a code whenever it stops or has something to point out. For 
 
 ## Where a code appears
 
-A command that fails ends with exit code 1 and writes one line of JSON to standard error. At a terminal, `auto` and `guard` say the reason in words and put the code after it. The JSON looks like this:
+A command that fails ends with exit code 1 and writes one line of JSON to standard error. At a terminal, `auto`, `guard` and `web` say the reason in words and put the code after it. The JSON looks like this:
 
 ```json
 {"status":"failed","diagnostic":{"code":"…","message":"…","details":{}},"next":"…"}
@@ -19,7 +19,7 @@ Look up `code` on this page. `message` and `details` name the file, line or valu
 - For a 5.3 project, `convert` collects its open points in `details.reasons` and `details.diagnostics` of `MIGRATE_REVIEW_REQUIRED`.
 - A game made with `convert` throws errors with a `LEGACY_` code while it runs. Read `code` on the error in the browser console or in the rejected Promise. A game made with `port` runs on its own Egret 5 modules and does not throw these.
 
-A code without the prefix `AUTO_`, `GUARD_`, `STUDY_`, `REWRITE_`, `REVIEW_`, `PORT_`, `COMPARE_`, `MIGRATE_` or `LEGACY_` comes from Node.js. `ERR_PARSE_ARGS_UNKNOWN_OPTION` is an option that the command does not have, `ENOENT` is a file or folder that does not exist, and `EEXIST` is an output folder that exists already.
+A code without the prefix `AUTO_`, `GUARD_`, `WEB_`, `STUDY_`, `REWRITE_`, `REVIEW_`, `PORT_`, `COMPARE_`, `MIGRATE_` or `LEGACY_` comes from Node.js. `ERR_PARSE_ARGS_UNKNOWN_OPTION` is an option that the command does not have, `ENOENT` is a file or folder that does not exist, and `EEXIST` is an output folder that exists already.
 
 There are three routes to Egret 7. `rewrite` begins a new Egret 7 project, in which the behaviour of the game is written anew. `port` keeps the project as it is and lets Egret 7 draw it. `convert` rewrites the project for Egret 7 display objects and takes only the forms it knows. Where a row below says "use `port`", run this command. The project needs no change for it:
 
@@ -27,9 +27,9 @@ There are three routes to Egret 7. `rewrite` begins a new Egret 7 project, in wh
 egret-migrate port --source <project or published web build> --out <new directory>
 ```
 
-## auto and guard
+## auto, guard and web
 
-These two run the commands below and may end with their codes too: `message` then begins with the name of the command. After you have settled the cause, the same `auto` command goes on where it was.
+`auto` and `guard` run the commands below and may end with their codes too: `message` then begins with the name of the command. After you have settled the cause, the same `auto` command goes on where it was.
 
 | Code | What the tool found | What to do |
 | --- | --- | --- |
@@ -46,6 +46,8 @@ These two run the commands below and may end with their codes too: `message` the
 | `AUTO_STEP` | One of the commands that `auto` runs ended without a report. | `message` has its last words. Run `auto` again: it goes on with this step. |
 | `AUTO_EXPORT` | The pages that Wing exported cannot be unpacked. | Run the command again. If it stays, report it with the version of Wing. |
 | `GUARD_INPUT` | The project is not one of Wing or not in Git, `--from` names no version of it, or `design/steps` has no steps. | Correct what `message` names. |
+| `WEB_INPUT` | The folder is no project of Egret Wing. | Run `web` in the folder of the new project, or name it with `--project`. |
+| `WEB_OUTPUT` | The folder for the web site exists and holds something else than this game. Nothing in it was touched. | Name another folder with `--out`. |
 
 ## study, rewrite and review
 
@@ -175,7 +177,7 @@ The renderer counts these engine warnings in `renderer.diagnostics.warnings`.
 | Code | What the tool found | What to do |
 | --- | --- | --- |
 | `MIGRATE_ARGUMENTS` | A required option is missing, the command does not exist, a value is out of range, or two options exclude each other. Or the command needs esbuild, Playwright or an Egret 7 browser bundle and did not find it. | Follow `message`: it names what is missing or misspelled and gives the options of the command. `egret-migrate doctor` shows which tools are missing. |
-| `MIGRATE_NODE` | The Node.js of this computer is too old. `auto` and `guard` look first, and the other commands stop once they need something that it does not have. | Install Node.js 26 or newer from [nodejs.org](https://nodejs.org), open the terminal anew, and run the same command again. |
+| `MIGRATE_NODE` | The Node.js of this computer is too old. `auto`, `guard` and `web` look first, and the other commands stop once they need something that it does not have. | Install Node.js 26 or newer from [nodejs.org](https://nodejs.org), open the terminal anew, and run the same command again. |
 | `MIGRATE_FAILED` | An error that has no code of its own. Examples are damaged JSON in a file given as an option, and a `--steps` file with a syntax error. | Read `message`, which is the text of the original error. |
 
 ## convert, inspect and gap-report

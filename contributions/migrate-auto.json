@@ -246,6 +246,26 @@
       "path": "tests/cli/egret-migrate-auto-guard.test.mjs",
       "originRole": "First-party tests of `guard`: two versions of a game that are played alike, what their owner reads of it and what is kept. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/auto/site.mjs",
+      "originRole": "First-party choice of the files that players of a rewritten game need, with addresses that work at any place of a web site. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/auto/web.mjs",
+      "originRole": "First-party command that makes the folder of a rewritten game for a web site. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-auto-web.test.mjs",
+      "originRole": "First-party tests of the folder for a web site and of the command that makes it. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/fixtures/migrate-auto/zip.mjs",
+      "originRole": "First-party test helper that packs files as the export of Egret Wing does. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
     }
   ],
   "documents": [

@@ -6,7 +6,7 @@
  */
 import fs from 'node:fs';
 import { ledgerNote } from '../rewrite/review-report.mjs';
-import { calledAs, pageOf } from './say.mjs';
+import { calledAs, megabytes, ONLINE, pageOf } from './say.mjs';
 import {
   broughtOver,
   exceptions,
@@ -167,7 +167,7 @@ export function pageWith({ chinese, title, lead, main }) {
     .replace(/\{(lang|title|lead|main)\}/g, (_, name) => parts[name]);
 }
 
-export function reportPage({ run }, account, things, { project, chinese }) {
+export function reportPage({ run, folder }, account, things, { project, chinese }) {
   const say = (en, zh) => (chinese ? zh : en),
     of = pair => pair[chinese ? 1 : 0],
     { screens = {} } = run,
@@ -323,7 +323,26 @@ export function reportPage({ run }, account, things, { project, chinese }) {
       )}<pre><code>${enter}\n${calledAs()} auto --note "${say('What you want', '想改什么，写在这里')}"</code></pre></li><li>${say(
         'After you changed something yourself, see what a player would notice. Both versions are played with the same steps:',
         '自己改过以后，看看玩家会注意到什么。它把改动前后的游戏照同样的步骤各玩一遍：'
-      )}<pre><code>${enter}\n${calledAs()} guard</code></pre></li></ol>`
+      )}<pre><code>${enter}\n${calledAs()} guard</code></pre></li></ol><p>${say(
+        'This report, all pictures and the progress of the work lie in the folder below, which can be some hundreds of MB. Delete it once you want no more changes from the AI and need the report no longer. The game does without it.',
+        '这份报告、全部截图和工作进度都在下面这个文件夹里，可能有几百 MB。不再让 AI 改、也不用再看报告时，就可以删掉它，不影响游戏。'
+      )}</p><pre><code>${folder}</code></pre>`
+    );
+
+  const { web } = run,
+    online = sectionOf(
+      say('Put it on your web site', '放到网上'),
+      html`${
+        web
+          ? html`<p id="web">${say(
+              `This folder holds the game as players need it, in ${web.files} files of ${megabytes(web.bytes)} MB:`,
+              `这个文件夹里就是能放到网上的游戏，一共 ${web.files} 个文件，${megabytes(web.bytes)} MB：`
+            )}</p><pre><code>${web.folder}</code></pre><ul class="plain">${ONLINE.map(one => html`<li>${of(one)}</li>`)}</ul><p>${say('After a change, make it anew:', '以后改了游戏，重新做一份：')}</p>`
+          : html`<p id="web">${say('This makes a folder for your web site:', '运行下面的命令，会做出一个能放到网上的文件夹：')}</p>`
+      }<pre><code>${enter}\n${calledAs()} web</code></pre><p>${say(
+        'Mini games for WeChat and Douyin and apps for phones and computers come from Egret Wing, under 发布与测试 (publish and test).',
+        '要做成微信、抖音小游戏，或者手机和电脑上的安装包，就在 Egret Wing 的「发布与测试」里导出。'
+      )}</p>`
     );
 
   const details = [
@@ -352,6 +371,6 @@ export function reportPage({ run }, account, things, { project, chinese }) {
       );
   return pageWith({
     ...{ chinese, title: run.title, lead },
-    main: [waiting, stand, album, different, said, next, programmers]
+    main: [waiting, stand, album, different, said, online, next, programmers]
   });
 }

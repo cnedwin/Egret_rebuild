@@ -18,7 +18,7 @@
 npx --yes @egret/migrate@1.7.0 auto
 ```
 
-它自己玩一遍原作，再让 Agent 照着重写，直到新旧两个游戏玩起来一样。小游戏约一小时，大游戏要好几个小时，用的是您自己的 Agent 额度。新工程放在旧工程旁边，旧工程不会改动。过程可以在浏览器里看着，做完就能在那里试玩新旧两个游戏。
+它自己玩一遍原作，再让 Agent 照着重写，直到新旧两个游戏玩起来一样。小游戏约一小时，大游戏要好几个小时，用的是您自己的 Agent 额度。新工程放在旧工程旁边，旧工程不会改动。过程可以在浏览器里看着，做完就能在那里试玩新旧两个游戏，还会有一个可以直接放到网站上的文件夹。
 
 **只想重写一款游戏，看到这里就够了。** 它会做什么、哪里可以由您参与，见[自动重写整个游戏](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.7.0/tools/egret-migrate/AUTO.zh-CN.md)。
 
@@ -27,11 +27,12 @@ npx --yes @egret/migrate@1.7.0 auto
 | 命令 | 得到什么 |
 | --- | --- |
 | `auto` | 上面说的：一条命令重写整个游戏，并和原作逐屏对照 |
+| `guard`、`web` | 给重写好的游戏用。`guard` 在改动以后把前后两个版本各玩一遍，指出玩家会注意到什么；`web` 做出可以直接放到网站上的文件夹 |
 | `study`、`rewrite`、`review` | 同样的白鹭 7 游戏，由您一步一步来做：一个可以继续开发的 [Egret Wing](https://github.com/cnedwin/Egret_rebuild#play-a-template-in-egret-wing) 工程。图片、声音、数据、界面、骨骼（龙骨 2 到 5.6）、粒子和 Tiled 地图按规则转换，微信好友排行沿用原来的排行程序，游戏的行为由您或 Agent 对着原作重新写 |
 | `port`、`compare` | 原样运行的老游戏，仍带着自己的白鹭 5 模块，由白鹭 7 画出舞台。它还是白鹭 5 工程：要改就改旧源码，再移植一次 |
 | `inspect`、`convert`、`verify` | 只用到受支持接口的工程，按规则改用白鹭 7 的显示对象 |
 
-Migrate 1.7.0 默认使用引擎 7.6.0。除 `auto` 以外的命令要自己备好引擎：运行 `egret-migrate doctor` 核对本机找到的是哪一个。要指定其他构建，可给 `doctor`、`inspect`、`convert`、`port`、`study` 或 `review` 加上 `--engine ./egret2d.mjs`。`rewrite` 不接受这个参数。
+Migrate 1.7.0 默认使用引擎 7.6.0。`auto`、`guard` 和 `web` 自己会准备好引擎，其余命令要您先备好：运行 `egret-migrate doctor` 核对本机找到的是哪一个。要指定其他构建，可给 `doctor`、`inspect`、`convert`、`port`、`study` 或 `review` 加上 `--engine ./egret2d.mjs`。`rewrite` 不接受这个参数。
 
 一步一步重写时这样开始：
 

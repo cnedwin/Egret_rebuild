@@ -75,7 +75,8 @@ function ended(more = {}) {
     },
     things = gather(run, { ledger, differences });
   return {
-    page: chinese => reportPage({ run }, account, things, { project: '/games/boats 7', chinese }),
+    page: chinese =>
+      reportPage({ run, folder: '/games/boats 7-migration' }, account, things, { project: '/games/boats 7', chinese }),
     text: chinese => reportText({ run }, account, things, chinese)
   };
 }
@@ -108,6 +109,14 @@ test('the page of the report speaks to the owner of the game, and runs nothing',
   assert.doesNotMatch(told, /存档坏了/, 'what was taken back is no difference');
   const enter = 'cd &quot;/games/boats 7&quot; egret-migrate';
   assert.ok(told.includes(`${enter} auto --note "`) && told.includes(`${enter} guard `));
+  assert.match(told, /放到网上 运行下面的命令，会做出一个能放到网上的文件夹：/);
+  assert.ok(told.includes(`${enter} web `));
+  const web = { folder: '/games/boats 7-web', files: 35, bytes: 2_297_815 };
+  assert.match(
+    plain(ended({ web }).page(true)),
+    /一共 35 个文件，2\.3 MB： \/games\/boats 7-web 把里面的全部文件传到你的网站上.*老玩家的存档.*以后改了游戏，重新做一份： cd .*egret-migrate web /
+  );
+  assert.match(told, /全部截图和工作进度都在下面这个文件夹里.*就可以删掉它，不影响游戏。 \/games\/boats 7-migration /);
   // Pictures lie beside the page, under whatever name.
   assert.match(page, /<img loading="lazy" src="old%201\.png" alt="原作">/);
   assert.match(

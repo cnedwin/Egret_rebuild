@@ -63,7 +63,7 @@ async function begin(t) {
             .filter(one => one.name === name)
         : [];
   t.after(() => rm(dir));
-  for (const name of ['command', 'wing', 'agent', 'playwright'])
+  for (const name of ['command', 'wing', 'zip', 'agent', 'playwright'])
     fs.copyFileSync(new URL(`../fixtures/migrate-auto/${name}.mjs`, import.meta.url), at(`${name}.mjs`));
   put({
     ...{ 'old/egretProperties.json': '{}', 'old/src/Main.ts': '', 'engine.mjs': '', 'esbuild.js': '' },
@@ -175,6 +175,14 @@ test('a migration goes on from wherever it was stopped, and keeps what it knows 
       .trim()
       .split('\n').length;
   assert.deepEqual([git('branch'), git('worktree', 'list')], [1, 1]);
+  // What was compared is what goes to a web server.
+  assert.equal(done.web, at('game-web'));
+  for (const place of ['game-web', 'game-migration/pages'])
+    assert.deepEqual(
+      fs.readdirSync(at(place)).filter(name => !name.startsWith('.')),
+      ['index.html', 'wing-web.js'],
+      place
+    );
 });
 
 test('a command that stops says why and what to do, and the same command goes on once that is settled', async t => {
@@ -301,15 +309,21 @@ test('what goes wrong on the way is made good, and what is wanted later is done 
     return work(task);
   };
   // Alone and in two other windows it is right. In the last look at everything it takes four turns to mend.
-  put({ 'world.json': { ...WORLD, differs: { 'x-more': [3, 4] } } });
-  assert.equal((await run()).status, 'finished');
+  put({ 'world.json': { ...WORLD, differs: { 'x-more': [3, 4] } }, 'game-web/photo.txt': 'mine' });
+  const first = await run();
+  assert.equal(first.status, 'finished');
   assert.ok(events.includes('wing-again'));
+  // Somebody has something else where the folder for a web server goes. The migration is done all the same.
+  assert.deepEqual([first.web, events.includes('no-web')], [undefined, true]);
+  assert.deepEqual(fs.readdirSync(at('game-web')), ['photo.txt']);
+  rm(at('game-web'));
   assert.deepEqual([mends, lost], [4, []]);
 
   // Steps that come late are played like the others, and in the last look at everything.
   const played = calls('review').length;
   put({ 'late.mjs': STEPS });
-  assert.equal((await run({ steps: [at('late.mjs')] })).ways.done, 7);
+  const second = await run({ steps: [at('late.mjs')] });
+  assert.deepEqual([second.ways.done, second.web], [7, at('game-web')]);
   assert.deepEqual(
     calls('review')
       .slice(played)

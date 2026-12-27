@@ -3,8 +3,8 @@
 // beginning, and it must not grow while one waits.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createClock, remember, timeToGo, usually } from '../../tools/egret-migrate/auto/pace.mjs';
-import { roughly, toGo } from '../../tools/egret-migrate/auto/words.mjs';
+import { createClock, remember, timeToGo, usually, workToDo } from '../../tools/egret-migrate/auto/pace.mjs';
+import { roughly, toGo, wordsOf } from '../../tools/egret-migrate/auto/words.mjs';
 
 const MINUTE = 60_000,
   piece = (id, lines, needs, more = {}) => ({
@@ -48,6 +48,20 @@ test('a small game is said to take about as long as one really took', () => {
   assert.equal(minutes(over), 0);
   over.jobs.at(-1).status = 'aside';
   assert.equal(minutes(over), 0, 'nobody works on what was set aside');
+});
+
+test('before anything is written it says how much of an allowance that takes', () => {
+  // The agents of the same small game worked for 70 minutes in all, and most of that side by side.
+  const run = small(),
+    work = workToDo(run) / MINUTE;
+  assert.ok(work > minutes(run) && work > 60 && work < 100, `${work}`);
+  const [en, zh] = [false, true].map(chinese =>
+    wordsOf({ code: 'planned', pieces: 3, walks: 15, seconds: 3500, work: work * 60 }, chinese)
+  );
+  assert.match(zh, /一共大约要一个小时。要用的额度，大约相当于让一个 AI 连续写一个半小时代码。$/);
+  assert.match(en, /about an hour in all\. .*one agent that writes code for an hour and a half without a break\.$/);
+  for (const job of run.jobs) job.status = 'done';
+  assert.equal(workToDo(run), 0);
 });
 
 test('more agents help as far as pieces do not wait for each other, and the browser has one comparison at a time', () => {

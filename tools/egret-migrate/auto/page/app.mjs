@@ -43,6 +43,8 @@ let run,
   gone = false,
   /** Whether this page only shows a migration that nothing works on now. */
   look = false,
+  /** The command that goes on with it. */
+  again = '',
   /** What was pressed here and is still under way, or was the last thing. */
   stopping = false,
   left = false,
@@ -256,8 +258,15 @@ function headline() {
       say(` ${soFar}.`, `${soFar}。`) +
       timeLeft()
     );
-  if (jobs.some(job => job.status === 'mending'))
-    return say(`Mending what differs. ${soFar}.`, `正在修正和原作不一样的地方。${soFar}。`) + timeLeft();
+  const mending = jobs.filter(job => job.status === 'mending');
+  if (mending.length)
+    return (
+      (mending.every(job => job.asked)
+        ? say('Changing what you asked for.', '正在照你说的改。')
+        : say('Mending what differs.', '正在修正和原作不一样的地方。')) +
+      say(` ${soFar}.`, `${soFar}。`) +
+      timeLeft()
+    );
   if (jobs.some(job => job.status === 'playing'))
     return (
       say(`Both games are played with the same steps. ${soFar}.`, `新旧两边正在照同样的步骤玩。${soFar}。`) + timeLeft()
@@ -791,27 +800,48 @@ const failedEntry = ({ code, message = '', chinese: zh }) =>
               'Once that is settled, run the same command again. It goes on from here.',
               '解决以后再运行同一条命令，会从这里接着做。'
             )
-          )
+          ),
+          ...againEntry()
         ])
   ]);
+/** The command that goes on from here, to be taken over into a terminal. */
+const againEntry = () =>
+  again
+    ? [
+        put('pre', 'again', again),
+        button(
+          say('Copy it', '复制'),
+          async ({ target }) => {
+            await navigator.clipboard.writeText(again);
+            target.textContent = say('Copied', '复制好了');
+          },
+          'quiet'
+        )
+      ]
+    : [];
 /** What there is to do at the end, in the last entry. */
 function lastWords() {
   if (isLeft())
     return look
       ? say('This page may be closed.', '这个网页可以关掉了。')
       : say(
-          'This page may be closed. To change something later, run the same command again.',
-          '这个网页可以关掉了。以后想接着改，再运行同一条命令。'
+          'This page may be closed. To change something later, run this in a terminal:',
+          '这个网页可以关掉了。以后想接着改，在终端里运行：'
         );
+  if (statusNow() === 'stopped' && !look)
+    return say(
+      'All that was done is kept. To go on from here, run this in a terminal. This page then goes on by itself:',
+      '做好的都留着。想接着做，在终端里运行下面的命令，这个网页会自己接上：'
+    );
   if (gone)
     return say(
-      `The program in the terminal does not answer any more. To go on, run the same command again${look ? ' without --show' : ''}.`,
-      `和终端里的程序断开了，这里不会再变。想接着做，再运行同一条命令${look ? '，不带 --show' : ''}。`
+      'The program in the terminal does not answer any more. To go on, run this there. This page then goes on by itself:',
+      '和终端里的程序断开了。想接着做，在终端里运行下面的命令，这个网页会自己接上：'
     );
   if (look)
     return say(
-      'This page only shows it. To go on or to change something, run the same command without --show.',
-      '这里只能看。想接着做，或者想改什么，在终端里运行同一条命令，不带 --show。'
+      'This page only shows it. To go on or to change something, run this in a terminal:',
+      '这里只能看。想接着做，或者想改什么，在终端里运行：'
     );
   return Object.values(run.screens ?? {}).some(one => isRight(one) || isWrong(one))
     ? say(
@@ -838,12 +868,22 @@ const lastEntry = () =>
   put('li', '', [
     ...wishesDone().map(wishLine),
     put('p', '', lastWords()),
-    ...(gone || isLeft()
+    ...(isIdle() && !canAct() && !(look && isLeft()) ? againEntry() : []),
+    ...(gone || isLeft() || (statusNow() === 'stopped' && !look)
       ? []
       : [
           put('div', 'do', [
             ...(run.report
               ? [button(say('Read the report', '看结果'), () => open(file(run.report), '_blank', 'noopener'))]
+              : []),
+            ...(run.report && run.web
+              ? [
+                  button(
+                    say('Put it on my web site', '放到网上'),
+                    () => open(`${file(run.report)}#web`, '_blank', 'noopener'),
+                    'quiet'
+                  )
+                ]
               : []),
             button(say('That is all', '收工'), async () => {
               const { ok } = await act('leave');
@@ -871,8 +911,8 @@ function drawInbox() {
         .filter(job => !waits.includes(job))
         .map(job => ({ id: job.id, more: [job.why, job.reasons], make: () => asideEntry(job) }))
     ],
-    hasLast = look || isLeft() || ['finished', 'needs you'].includes(run.status),
-    hasFailed = run.status === 'failed' && run.failure;
+    hasFailed = run.status === 'failed' && run.failure,
+    hasLast = !hasFailed && (look || gone || isLeft() || ['stopped', 'finished', 'needs you'].includes(statusNow()));
   for (const id of met) if (!things.some(one => one.id === id)) met.delete(id);
   for (const { id } of things) if (met.size < FEW || every) met.add(id);
   const some = things.filter(({ id }) => met.has(id)),
@@ -899,13 +939,17 @@ function drawInbox() {
         ? say('For you to look at', '想请你看一眼')
         : isLeft()
           ? say('That is all', '收工了')
-          : run.status === 'finished'
-            ? wishesDone().some(job => job.met)
-              ? say('Done as you asked', '照你说的改好了')
-              : say('All of it is written', '都写好了')
-            : look
-              ? say('Only to look at', '只看不动')
-              : of(RUN_WORDS[run.status])
+          : gone && statusNow() === 'running'
+            ? say('Cut off', '断开了')
+            : statusNow() === 'stopped' && !look
+              ? of(RUN_WORDS.stopped)
+              : run.status === 'finished'
+                ? wishesDone().some(job => job.met)
+                  ? say('Done as you asked', '照你说的改好了')
+                  : say('All of it is written', '都写好了')
+                : look
+                  ? say('Only to look at', '只看不动')
+                  : of(RUN_WORDS[run.status])
   );
   fill($('inbox').querySelector('ol'), [
     ...(hasFailed ? [entry(['failed', run.failure.message, canRetry()], () => failedEntry(run.failure))] : []),
@@ -1554,6 +1598,7 @@ function hear({ data }) {
   gone = false;
   if (message.run) run = message.run;
   if (message.look !== undefined) look = message.look;
+  if (message.again) again = message.again;
   if (message.events) {
     // All of it comes anew. What somebody did before is over.
     events = message.events;

@@ -12,6 +12,7 @@ import { isPiece, partsText } from './jobs.mjs';
 import { checkLedger, notesOf, PLAY } from '../rewrite/review.mjs';
 import { COMMON_GUIDE } from './prompts.mjs';
 import { gather, mainReason, reportPage, reportText } from './report.mjs';
+import { speaksChinese } from './say.mjs';
 import { outcomeOf } from './words.mjs';
 
 const MARK = ['<!-- written by egret-migrate auto -->', '<!-- /egret-migrate auto -->'];
@@ -167,6 +168,7 @@ node --test "tests/*.test.ts"
 npx --yes @egret/migrate@${run.tool} guard --project .
 npx --yes @egret/migrate@${run.tool} guard --project . --from main   ${say('# against another version', '# 和别的版本对照')}
 npx --yes @egret/migrate@${run.tool} guard --project . --keep        ${say('# all of it is as it should be: keep it', '# 变化都是想要的：记下来')}
+npx --yes @egret/migrate@${run.tool} web --project .                 ${say('# the folder for a web server, beside the project', '# 在工程旁边做出能放到网上的文件夹')}
 \`\`\`
 
 ${say(
@@ -177,6 +179,11 @@ ${say(
 ${say(
   'What is meant to change shows up there too. When all of it is as it should be, `guard --keep` commits it, and the next look starts from there. It also writes down what a later `auto` has to know: under which name the steps find a thing by now (`design/play.json`), and which screens differ from the original on purpose (`differences` in `design/ledger.json`). A plain commit does neither.',
   '有意的改动也会列出来。都没有问题，就用 `guard --keep` 提交，下一次从那里比起。它还会写下以后 `auto` 要知道的事：步骤里找的东西现在叫什么（`design/play.json`），哪些画面是有意和原作不同的（`design/ledger.json` 的 `differences`）。自己直接提交就没有这些。'
+)}
+
+${say(
+  'For a web server take the folder that `web` makes, and not the source ZIP of Egret Wing: that one holds all of the project, plays at the root of a site only, and stays empty where the server does not know `.mjs`.',
+  '要放到网上，就用 `web` 做的文件夹，不要用 Egret Wing 的工程源码 ZIP：那一份带着整个工程，只能放在网站的根目录，服务器不认识 `.mjs` 时打开是空白的。'
 )}
 
 ${say(
@@ -257,8 +264,8 @@ function notePlay({ run, folder }, project) {
 }
 
 /** Writes all of it into the project and the folder of the run. */
-export async function handOver(state, { project, blank, language }) {
-  const chinese = !language || /^zh/i.test(language),
+export async function handOver(state, { project, blank, language, web }) {
+  const chinese = speaksChinese(language),
     say = (en, zh) => (chinese ? zh : en);
   noteAccepted(state, project);
   const account = accountOf(state, { project, blank }),
@@ -276,8 +283,10 @@ export async function handOver(state, { project, blank, language }) {
       design,
       `## ${say('Different from the original on purpose, as it stands now', '有意和原作不同的地方（现在）')}\n\n${say('Every single reason is in `design/ledger.json`.', '逐条的理由在 `design/ledger.json` 里。')}\n\n${things.map(one => `- ${one.text}`).join('\n')}`
     );
+  const site = await web?.();
   state.change(() => {
     delete run.renamed;
+    run.web = site;
     run.report = 'report.html';
     run.account = {
       ...{ settled: account.ledger.done + account.ledger.changed + account.ledger.dropped },

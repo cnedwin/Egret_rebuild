@@ -19,7 +19,7 @@ const codes = new Set(
     .flatMap(name =>
       found(
         read(name),
-        /['"`]((?:AUTO|GUARD|MIGRATE|PORT|COMPARE|LEGACY|STUDY|REWRITE|REVIEW|SHADER)_[A-Z0-9_]+)['"`]/g
+        /['"`]((?:AUTO|GUARD|WEB|MIGRATE|PORT|COMPARE|LEGACY|STUDY|REWRITE|REVIEW|SHADER)_[A-Z0-9_]+)['"`]/g
       )
     )
 );
@@ -27,7 +27,7 @@ const codes = new Set(
 const rows = page => found(read(page), /^\|\s*`([A-Z][A-Z0-9_]*)`\s*\|/gm);
 /** The codes that a page names anywhere, in a table or in a sentence. */
 const named = page =>
-  found(read(page), /`((?:AUTO|GUARD|MIGRATE|PORT|COMPARE|LEGACY|STUDY|REWRITE|REVIEW|SHADER)_[A-Z0-9_]+)`/g);
+  found(read(page), /`((?:AUTO|GUARD|WEB|MIGRATE|PORT|COMPARE|LEGACY|STUDY|REWRITE|REVIEW|SHADER)_[A-Z0-9_]+)`/g);
 
 for (const page of pages) {
   test(`${page} has one row for each code in the sources`, () => {

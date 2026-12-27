@@ -25,7 +25,7 @@ import {
   walkText
 } from './prompts.mjs';
 import { createTurns } from './turns.mjs';
-import { isPiece } from './words.mjs';
+import { isPiece, mendedOf, versionOf } from './words.mjs';
 
 /** So many turns without any progress: then the agent begins anew, another one tries, and the piece is set aside. */
 const FRESH = 2,
@@ -76,14 +76,6 @@ const isIn = job => job.status === 'done' || job.joined === true,
   ANY_WAY = '*',
   /** What makes a difference to a player, among the files of a project. */
   isOfGame = file => !/^(?:docs|tests|design(?!\/steps\/))\/|^[^/]+\.md$/.test(file);
-
-/** What the history of the project says of a turn that mended something. */
-const mendedIn = ({ asked, whole, view, title, id }) =>
-  asked
-    ? `As asked: ${asked.slice(0, 100)}`
-    : whole
-      ? 'Settle what the last look at the whole game showed'
-      : `Mend what differs in ${view ? `a window of ${view}` : (title ?? id)}`;
 
 /** What a job begins anew with once it was set aside. The turns that it took stay counted. */
 export const afresh = job => ({
@@ -173,6 +165,7 @@ export const screenKey = ({ name, steps }) => (!steps || name.startsWith(`${step
 export async function workThrough(state, kit) {
   const { run } = state,
     { project, work, blank, agents, workers, typescript, signal, language } = kit,
+    chinese = language === 'Chinese',
     turns = createTurns(state, kit),
     inProject = createLock(),
     inBrowser = createLock(),
@@ -277,7 +270,7 @@ export async function workThrough(state, kit) {
   const join = (job, message) =>
     inProject(async () => {
       const folder = folderOf(job);
-      if ((await changedByHand(project)) && (await keep(project, 'Changes made by hand'))) {
+      if ((await changedByHand(project)) && (await keep(project, versionOf('by-hand', chinese)))) {
         const files = await gameFilesSince('HEAD~1');
         state.change(() => (run.byHand = [...new Set([...(run.byHand ?? []), ...files])]));
         state.note('by-hand');
@@ -391,7 +384,7 @@ export async function workThrough(state, kit) {
         if (goOn(job, open, againText(lines, { notes: notesFor(job) }), () => whole(true))) continue;
         // What stands is worth having as soon as the rest of the game works with it.
         if (found.ledger.done && !found.counts.marks && !found.counts.types && !found.counts.tests)
-          await join(job, `${job.names[0]}, in part`);
+          await join(job, versionOf('in-part', chinese, job));
         return setAside(job, found.lines.slice(0, 12).join('\n'));
       }
 
@@ -422,7 +415,7 @@ export async function workThrough(state, kit) {
       }
       set(job, { status: 'joining' });
       if (job.id === pieces[0].id) dropGallery(folder);
-      const kept = await join(job, `Write ${job.names.join(', ')} anew`);
+      const kept = await join(job, versionOf('written', chinese, job));
       if (!kept) break;
       state.note('collides', { job: job.id });
       if (!goOn(job, undefined, againText(kept.lines, { notes: notesFor(job) }), () => whole(true)))
@@ -729,7 +722,7 @@ export async function workThrough(state, kit) {
       if (!marks && !types && !tests && !habits && ledger <= (job.gaps ?? 0)) {
         const seen = job.playedAt;
         set(job, { status: 'joining' });
-        found = await join(job, mendedIn(job));
+        found = await join(job, mendedOf(job, chinese));
         if (!found) {
           // What agreed counts no longer once the game is another one. The ledger alone changes nothing in it.
           const isSame = seen && !(await gameFilesSince(seen)).length;

@@ -246,9 +246,10 @@ export function findTools(options, folder) {
 /**
  * Finds everything, installs what is missing, and says what is used. `tell(code, detail)` hears of each step, and `live`
  * of how much has arrived while something is fetched. `again` holds after how many minutes npm is asked once more.
+ * `needs` names those that are enough, and no browser is looked for then.
  */
-export async function gatherTools(options, { tell = () => {}, live = () => {}, signal, again = AGAIN } = {}) {
-  if ((await git(os.tmpdir(), ['--version'], { quiet: true })) === undefined)
+export async function gatherTools(options, { tell = () => {}, live = () => {}, signal, again = AGAIN, needs } = {}) {
+  if (!needs && (await git(os.tmpdir(), ['--version'], { quiet: true })) === undefined)
     refuseIn(
       'AUTO_GIT',
       'Install Git (https://git-scm.com). Every step of a migration is a version of the project.',
@@ -264,7 +265,7 @@ export async function gatherTools(options, { tell = () => {}, live = () => {}, s
       engine: `@egret/2d@${TARGET_ENGINE_VERSION}`,
       wing: `@egret/wing@${WING}`
     },
-    missing = Object.keys(packages).filter(name => !tools[name]);
+    missing = (needs ?? Object.keys(packages)).filter(name => !tools[name]);
   if (missing.length) {
     const size = missing.reduce((sum, name) => sum + WEIGHTS[name], 0);
     tell('installing', { what: missing.map(name => packages[name]).join(', '), size });
@@ -285,6 +286,7 @@ export async function gatherTools(options, { tell = () => {}, live = () => {}, s
       );
   }
   if (tools.esbuild === 'not needed') tools.esbuild = undefined;
+  if (needs) return tools;
   const open = async () => {
     const browser = await launchBrowser({ executable: options.executable, playwright: tools.playwright }, 'gpu'),
       version = browser.version();

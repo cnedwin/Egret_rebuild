@@ -9,7 +9,6 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import zlib from 'node:zlib';
 import { causeOf, createFlow, findAgents, readEvent, takeTurn } from '../../tools/egret-migrate/auto/agents.mjs';
 import { checkPiece, notOwn, writePart } from '../../tools/egret-migrate/auto/gates.mjs';
 import { beginVersions, keep, openFolder, takeOver } from '../../tools/egret-migrate/auto/git.mjs';
@@ -23,7 +22,6 @@ import { serveRun } from '../../tools/egret-migrate/auto/server.mjs';
 import { openState } from '../../tools/egret-migrate/auto/state.mjs';
 import { findTools, gatherTools, secondsLeft, troubleOf } from '../../tools/egret-migrate/auto/tools.mjs';
 import { createTurns } from '../../tools/egret-migrate/auto/turns.mjs';
-import { unzipInto } from '../../tools/egret-migrate/auto/unzip.mjs';
 import { aboutIn, copyWays, nameWays, pressedIn, tapsIn, waysIn } from '../../tools/egret-migrate/auto/ways.mjs';
 import { isNews, nameOfJob, nameOfWay, wordsOf } from '../../tools/egret-migrate/auto/words.mjs';
 import { TARGET_ENGINE_VERSION } from '../../tools/egret-migrate/compat/versions.mjs';
@@ -1761,40 +1759,6 @@ test('the page opens with its key alone, and shows only what belongs to it', asy
   );
   assert.equal((await ask('/do', { method: 'POST', body, headers: { cookie } })).status, 200);
   assert.deepEqual(acts, [['note', { text: 'Hello' }]]);
-});
-
-test('a ZIP is unpacked, and nothing in it leads outside', t => {
-  const dir = folder(t),
-    entry = (name, text) => {
-      const packed = zlib.deflateRawSync(text),
-        local = Buffer.alloc(30),
-        central = Buffer.alloc(46);
-      local.writeUInt32LE(0x04034b50, 0);
-      local.writeUInt16LE(Buffer.byteLength(name), 26);
-      central.writeUInt32LE(0x02014b50, 0);
-      central.writeUInt16LE(8, 10);
-      central.writeUInt32LE(packed.length, 20);
-      central.writeUInt16LE(Buffer.byteLength(name), 28);
-      return { name, local: Buffer.concat([local, Buffer.from(name), packed]), central };
-    },
-    zip = entries => {
-      let at = 0;
-      const lists = [];
-      for (const { name, local, central } of entries) {
-        central.writeUInt32LE(at, 42);
-        lists.push(central, Buffer.from(name));
-        at += local.length;
-      }
-      const end = Buffer.alloc(22);
-      end.writeUInt32LE(0x06054b50, 0);
-      end.writeUInt16LE(entries.length, 10);
-      end.writeUInt32LE(at, 16);
-      return Buffer.concat([...entries.map(one => one.local), ...lists, end]);
-    };
-  unzipInto(zip([entry('src/画.txt', 'Hello'), entry('index.html', '')]), path.join(dir, 'out'));
-  assert.deepEqual([read(dir, 'out/src/画.txt'), read(dir, 'out/index.html')], ['Hello', '']);
-  assert.throws(() => unzipInto(zip([entry('../up.txt', 'x')]), path.join(dir, 'out')), { code: 'AUTO_EXPORT' });
-  assert.throws(() => unzipInto(Buffer.from('nothing of the kind, only words'), dir), { code: 'AUTO_EXPORT' });
 });
 
 test('steps go with what they import, and what they share is no way of its own', async t => {

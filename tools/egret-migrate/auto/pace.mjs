@@ -83,6 +83,10 @@ function ahead(run, job) {
   };
 }
 
+/** How many milliseconds the agents work on all that is left, each of them counted. That is what an allowance feels. */
+export const workToDo = run =>
+  run.jobs.filter(job => !['done', 'aside'].includes(job.status)).reduce((sum, job) => sum + ahead(run, job).desk, 0);
+
 /** How many milliseconds all that is left takes, with so many jobs at a time. */
 export function timeToGo(run, workers) {
   const over = new Set(run.jobs.filter(job => ['done', 'aside'].includes(job.status)).map(job => job.id)),

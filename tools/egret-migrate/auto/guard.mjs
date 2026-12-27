@@ -20,8 +20,9 @@ import { readJson } from './gates.mjs';
 import { git, keepOwn, treeOf } from './git.mjs';
 import { gatherTools, toolFolder } from './tools.mjs';
 import { waysIn } from './ways.mjs';
-import { startWing } from './wing.mjs';
+import { lend, projectAt, startWing } from './wing.mjs';
 import { refuseIn, speaksChinese } from './say.mjs';
+import { writeSite } from './site.mjs';
 import { withoutStop, wordsOf } from './words.mjs';
 
 /** How a game may be played: what stands in its address, the save that it begins with, its chance, and its window. */
@@ -47,22 +48,15 @@ function playedAs(project) {
 
 /** The project that `options` name, with its file and the folder of its versions. */
 async function projectOf(options) {
-  const project = path.resolve(options.project ?? '.'),
-    manifest = path.join(project, 'wing.project.json');
-  if (!isFile(manifest))
-    refuseIn(
-      'GUARD_INPUT',
-      `There is no project of Egret Wing in ${project}. Run this in the folder of the new project, or name it with --project.`,
-      `${project} 里没有 Egret Wing 的工程。请在新工程的文件夹里运行，或者用 --project 指出它。`
-    );
-  const top = await git(project, ['rev-parse', '--show-toplevel'], { quiet: true });
+  const project = projectAt(options, 'GUARD_INPUT'),
+    top = await git(project, ['rev-parse', '--show-toplevel'], { quiet: true });
   if (!top)
     refuseIn(
       'GUARD_INPUT',
       `${project} has no versions to go back to. Keep it in Git.`,
       `${project} 没有用 Git 保存过版本，没有东西可以对照。`
     );
-  return { project, manifest, top };
+  return { project, top };
 }
 
 const headOf = async (project, from = 'HEAD') =>
@@ -141,7 +135,7 @@ export async function keepProject(options, { signal, tell } = {}) {
 
 /** Holds the project in `options.project` against its version `options.from`. */
 export async function guardProject(options, { signal, tell = () => {} } = {}) {
-  const { project, manifest, top } = await projectOf(options),
+  const { project, top } = await projectOf(options),
     from = options.from ?? 'HEAD',
     commit = await headOf(project, from);
   if (!commit) refuseIn('GUARD_INPUT', `The project has no version ${from}.`, `工程里没有 ${from} 这个版本。`);
@@ -196,23 +190,13 @@ export async function guardProject(options, { signal, tell = () => {} } = {}) {
     ),
     work = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-migrate-guard-')),
     earlier = path.join(work, 'earlier'),
-    // Wing brings these two up to date when it opens a project, which is none of the business of a check.
-    written = [manifest, path.join(project, 'tsconfig.json')]
-      .filter(isFile)
-      .map(file => ({ file, content: fs.readFileSync(file) })),
-    { engine, engineVersion, width, height } = JSON.parse(written[0].content),
+    giveBack = lend(project),
+    { title = '', engine, engineVersion, width, height } = readJson(path.join(project, 'wing.project.json')),
     short = commit.slice(0, 7),
     about =
       from === 'HEAD'
         ? [`the version that was kept last (${short})`, `上次记下的样子（${short}）`]
         : [`${from} (${short})`, `${from}（${short}）`];
-  // What changes in them once Wing is gone was changed by somebody who works on the game, so this is done only once.
-  let isBack = false;
-  const giveBack = () => {
-    for (const { file, content } of isBack ? [] : written)
-      if (!isFile(file) || !fs.readFileSync(file).equals(content)) fs.writeFileSync(file, content);
-    isBack = true;
-  };
   /** Leaves nothing behind. The browser ends the whole process on a signal, so none of this may wait. */
   const tidy = () => {
     process.off('exit', tidy);
@@ -244,7 +228,7 @@ export async function guardProject(options, { signal, tell = () => {} } = {}) {
         );
         const mine = readJson(path.join(folder, 'wing.project.json')),
           id = await wing.open(folder, mine.engine ?? engine ?? engineVersion);
-        return wing.pages(id, path.join(work, `${name}-pages`));
+        return writeSite(await wing.site(id), path.join(work, `${name}-pages`));
       };
     try {
       return { before: await pagesOf(place, 'earlier'), game: await pagesOf(project, 'now') };
@@ -268,10 +252,7 @@ export async function guardProject(options, { signal, tell = () => {} } = {}) {
         ...new Map((report.renamed ?? []).map(({ what, now }) => [JSON.stringify(what), [what, now]])).values()
       ],
       page = path.join(out, 'report.html');
-    fs.writeFileSync(
-      page,
-      changePage(report, changes, { title: JSON.parse(written[0].content).title ?? '', project, canAsk, chinese })
-    );
+    fs.writeFileSync(page, changePage(report, changes, { title, project, canAsk, chinese }));
     if (isWhole) fs.writeFileSync(await placeOfLook(project), json({ tree, head: commit, ...told, renamed }));
     return { review: report, page, renamed, ...told };
   } finally {

@@ -92,7 +92,7 @@ h1 { font: 600 30px/1.25 'Songti SC', 'STSong', 'Noto Serif CJK SC', 'SimSun', G
 main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 28px 32px; padding: 28px 32px; max-width: 1560px; margin: 0 auto; }
 .theatre { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, 220px) minmax(0, 1fr); gap: 20px; align-items: center; justify-items: center; position: sticky; top: 28px; }
 .phone { width: 100%; max-width: 330px; align-self: start; }
-.glass { position: relative; background: #0c2227; border: 9px solid light-dark(#0c2227, #2d4a52); border-radius: 26px; overflow: hidden; box-sizing: content-box; aspect-ratio: var(--shape, 9 / 16); width: min(100% - 18px, calc(clamp(300px, 100vh - 410px, 62vh) * (var(--shape, 9 / 16)))); margin: 0 auto; }
+.glass { position: relative; background: #0c2227; border: 9px solid light-dark(#0c2227, #2d4a52); border-radius: 26px; overflow: hidden; box-sizing: content-box; aspect-ratio: var(--shape, 9 / 16); width: min(100% - 18px, calc(clamp(300px, 100vh - 434px, 62vh) * (var(--shape, 9 / 16)))); margin: 0 auto; }
 .glass img { width: 100%; height: 100%; object-fit: contain; }
 .phone figcaption { text-align: center; text-wrap: balance; margin-top: 10px; color: var(--soft); }
 .phone figcaption b { white-space: nowrap; color: var(--ink); font-weight: 600; }
@@ -176,6 +176,7 @@ blockquote small { display: block; font-size: 12px; }
 .inbox li:first-child { border-top: 0; }
 /* A reason may take several lines: what happened, and what to do. */
 .inbox li p { white-space: pre-line; }
+.again { margin: 10px 0 0; padding: 10px 12px; border-radius: 6px; background: var(--plume); font: 13px/1.6 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .inbox .do { display: flex; gap: 8px; margin-top: 8px; }
 .inbox input { flex: 1; min-width: 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--plume); }
 .story li { display: grid; grid-template-columns: 46px 1fr; gap: 8px; padding: 4px 0; font-size: 14px; overflow-wrap: anywhere; }

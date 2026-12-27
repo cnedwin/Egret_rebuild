@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * What `auto` and `guard` say to somebody who sits at a terminal: how they are used, how a run ended, and why one was
+ * What `auto`, `guard` and `web` say to somebody who sits at a terminal: how they are used, how a run ended, and why one was
  * refused, in the language of that person. A program that calls them reads JSON instead.
  */
 
@@ -161,6 +161,14 @@ const OPTIONS = {
       ['--wing <folder>', 'an Egret Wing of your own', '用你自己的 Egret Wing'],
       ['--playwright <module>', 'a module of your own', '用你自己的模块']
     ]
+  ],
+  web: [
+    [
+      ['Options', '选项'],
+      ['--project <folder>', 'the project, if it is not the folder you are in', '工程，不写就是当前文件夹'],
+      ['--out <folder>', 'where the folder for your site goes', '做好的文件夹放在哪里，不写就放在工程旁边'],
+      ['--wing <folder>', 'an Egret Wing of your own', '用你自己的 Egret Wing']
+    ]
   ]
 };
 const ABOUT = {
@@ -195,6 +203,20 @@ When all that it shows is as you want it, keep the game as it is now. The next l
 
 它指出的变化都是你想要的，就把现在的样子记下来，下一次从这里比起：
   ${me} guard --keep`
+  ],
+  web: me => [
+    `Makes a folder for your web site of the game as it is now. It holds what players need, and nothing else.
+
+Run it in the folder of the new project:
+  ${me} web
+
+The folder goes beside the project, as <project>-web. Put all that is in it on your site.`,
+    `把现在的游戏做成能放到网上的文件夹，里面只有玩游戏要用的文件。
+
+在新工程的文件夹里运行：
+  ${me} web
+
+文件夹放在工程旁边，名字是 <工程>-web。把里面的全部文件传到你的网站上就行。`
   ]
 };
 
@@ -224,7 +246,7 @@ export function helpOf(command, chinese, guide) {
 }
 
 /** Where everything is after `auto`, and what to do next. How it ended was told before. */
-function endOfAuto({ status, project, run, pieces, questions = [], aside = [] }, chinese) {
+function endOfAuto({ status, project, run, web, pieces, questions = [], aside = [] }, chinese) {
   if (!project) return '';
   const me = calledAs(),
     asks = questions.filter(one => !one.answer).length + aside.length,
@@ -245,6 +267,14 @@ function endOfAuto({ status, project, run, pieces, questions = [], aside = [] },
             ]
           ]
         : []),
+      ...(web
+        ? [
+            [
+              `To put the game on your web site, take all files in ${web}`,
+              `想放到网上：把 ${web} 里的全部文件传到你的网站`
+            ]
+          ]
+        : []),
       [
         'To go on with the game: run `npx --yes @egret/wing`, and open the folder of the new project there.',
         '接着做这款游戏：运行 npx --yes @egret/wing，在「打开电脑上已有的游戏文件夹」里选新工程。'
@@ -257,7 +287,8 @@ function endOfAuto({ status, project, run, pieces, questions = [], aside = [] },
       [
         `  ${me} guard   after a change of your own: shows what a player would notice`,
         `  ${me} guard   自己改过以后，看看玩家会注意到什么`
-      ]
+      ],
+      [`  ${me} web   makes the folder for your web site anew`, `  ${me} web   改过以后，重新做一份能放到网上的文件夹`]
     ];
   return list.map(both => both[chinese ? 1 : 0]).join('\n');
 }
@@ -311,7 +342,10 @@ function endOfGuard({ status, report, isNew, ...told }, chinese) {
     ...(errors.length ? [say(`The game reports an error now: ${errors[0]}`, `现在的游戏会报错：${errors[0]}`)] : []),
     ...(stopped.length
       ? [
-          say(`On ${all(stopped)} ways it stops halfway now:`, `有 ${all(stopped)} 条走法，现在走到一半就停下了：`),
+          say(
+            `On ${all(stopped)} ${all(stopped) === 1 ? 'way' : 'ways'} it stops halfway now:`,
+            `有 ${all(stopped)} 条走法，现在走到一半就停下了：`
+          ),
           ...halts
         ]
       : []),
@@ -353,5 +387,38 @@ function endOfGuard({ status, report, isNew, ...told }, chinese) {
   ].join('\n');
 }
 
+/** What somebody has to know who puts the folder of `web` on a server. */
+export const ONLINE = [
+    [
+      'Put all of its files on your web site. The game plays from any folder there, but not with a double click on this computer.',
+      '把里面的全部文件传到你的网站上，放在哪个目录下都能玩。在自己电脑上双击 index.html 是打不开的。'
+    ],
+    [
+      'Whoever played the old game has the save in the browser, which gives it only to the same web site. Put the new game there as well, and it is found.',
+      '老玩家的存档在他们自己的浏览器里，只有同一个网站才读得到。新游戏放在老游戏所在的网站上，存档就接得上。'
+    ]
+  ],
+  megabytes = bytes => (bytes / 1e6).toFixed(1);
+
+const endOfWeb = ({ web, files, bytes, overwritten }, chinese) =>
+  [
+    [
+      `The folder for your web site: ${web} (${files} files, ${megabytes(bytes)} MB)`,
+      `能放到网上的文件夹：${web}（${files} 个文件，${megabytes(bytes)} MB）`
+    ],
+    ...(overwritten
+      ? [
+          [
+            `You had changed these files there, and they are new now. Put your changes in again: ${overwritten.join(', ')}`,
+            `这些文件你在里面改过，现在换成了新的，你的改动要再加一次：${overwritten.join('、')}`
+          ]
+        ]
+      : []),
+    ...ONLINE
+  ]
+    .map(both => both[chinese ? 1 : 0])
+    .join('\n');
+
 /** What the terminal says at the end of a command, after what it told on the way. */
-export const endOf = (command, report, chinese) => (command === 'guard' ? endOfGuard : endOfAuto)(report, chinese);
+export const endOf = (command, report, chinese) =>
+  ({ guard: endOfGuard, web: endOfWeb })[command]?.(report, chinese) ?? endOfAuto(report, chinese);

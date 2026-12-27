@@ -13,7 +13,7 @@ import { isFile } from '../classic-project.mjs';
 import { serve } from '../compare.mjs';
 import { plainNotes, screenNotes } from '../rewrite/review-report.mjs';
 import { screenKey } from './jobs.mjs';
-import { pageOf } from './say.mjs';
+import { calledAs, pageOf } from './say.mjs';
 
 const HOST = '127.0.0.1',
   PAGE = {
@@ -27,6 +27,9 @@ const HOST = '127.0.0.1',
   TYPES = { png: 'image/png', jpg: 'image/jpeg', html: 'text/html', json: 'application/json', md: 'text/plain' },
   /** What of the folder of a run the page may show. */
   SHOWN = /^(?:reviews\/|live\/(?:old|new|seen-\d+)\.jpg$|study[^/]*\/pictures\/|report\.(?:html|md)$)/;
+
+/** What goes on with a migration from anywhere, once nothing works on it any more. */
+const againIn = ({ folder }) => `cd "${folder}"\n${calledAs()} auto`;
 
 /** What a comparison says of one screen of the album, each in both languages: `plain` for everybody, `notes` for programmers. */
 function notesOf({ run, folder }, key) {
@@ -118,7 +121,8 @@ export async function serveRun(
           leave = () => {};
         const write = message => response.write(`data: ${JSON.stringify(message)}\n\n`),
           send = message => (response.writableNeedDrain ? (missed = true) : write(message)),
-          sendAll = () => send({ run: state.run, events: state.recent(), now: state.now(), look }),
+          sendAll = () =>
+            send({ run: state.run, events: state.recent(), now: state.now(), look, again: againIn(state) }),
           join = () => {
             leave();
             leave = state.listen(send);

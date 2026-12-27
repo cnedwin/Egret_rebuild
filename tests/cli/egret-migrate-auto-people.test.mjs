@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// What `auto` and `guard` are to somebody who has never used them: which folders they mean when none is named, what the
+// What `auto`, `guard` and `web` are to somebody who has never used them: which folders they mean when none is named, what the
 // help says, and what the terminal says when something is missing, wrong or done. A program that calls them reads JSON.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -113,7 +113,7 @@ test('the help names every option, and each one that it names is there', t => {
     all = run(['--help'], { cwd }).stdout;
   // What most people need stands before the list of all commands.
   assert.match(all.split('\negret-migrate ')[0], /egret-migrate auto/);
-  for (const command of ['auto', 'guard'])
+  for (const command of ['auto', 'guard', 'web'])
     for (const chinese of [false, true]) {
       const known = optionsIn(all.split('\n').find(one => one.startsWith(`egret-migrate ${command} `))),
         text = helpOf(command, chinese, 'AUTO.md');
@@ -132,6 +132,7 @@ test('somebody at a terminal is told in words what is wrong, and a program in JS
     [['auto'], 'MIGRATE_ARGUMENTS', /这个文件夹里没有白鹭 5 的工程/, /holds no Egret 5 project/],
     [['auto', '--sorce', 'x'], 'ERR_PARSE_ARGS_UNKNOWN_OPTION', /^--sorce 写得不对.*--help/, /--sorce/],
     [['guard'], 'GUARD_INPUT', /没有 Egret Wing 的工程/, /no project of Egret Wing/],
+    [['web'], 'WEB_INPUT', /没有 Egret Wing 的工程/, /no project of Egret Wing/],
     [['atuo'], 'MIGRATE_ARGUMENTS', /^没有 atuo 这条命令.*egret-migrate auto/, /no command "atuo"/]
   ]) {
     const [chinese, english, program] = [
@@ -156,10 +157,11 @@ test('a Node that is too old is named before anything else is', t => {
   const { status, stderr } = run(['auto'], { ...old, terminal: 'zh-CN' });
   assert.equal(status, 1);
   assert.match(stderr, /需要 Node\.js 26 或更新的版本，这台电脑上现在用的是 24\.1\.0。.*https:\/\/nodejs\.org/);
-  assert.match(
-    run(['guard'], { ...old, terminal: 'en-US' }).stderr,
-    /needs Node\.js 26 or newer, and this is 24\.1\.0/
-  );
+  for (const command of ['guard', 'web'])
+    assert.match(
+      run([command], { ...old, terminal: 'en-US' }).stderr,
+      /needs Node\.js 26 or newer, and this is 24\.1\.0/
+    );
   assert.equal(JSON.parse(run(['auto'], old).stderr).diagnostic.code, 'MIGRATE_NODE');
   assert.deepEqual(fs.readdirSync(cwd), ['egretProperties.json']);
   // The other commands go on for as long as they can.
@@ -288,6 +290,23 @@ test('the end tells where everything is, and what to do next', () => {
   assert.doesNotMatch(told('finished', { questions: [answered] }), /想请你看一眼/, 'nobody is asked twice');
   assert.match(told('planned'), /分成 5 块/);
   assert.match(told('stopped'), /已经做好的都在 \/games\/boats-egret7-migration/);
+  const web = '/games/boats-egret7-web';
+  assert.match(told('finished', { web }), /想放到网上：把 \/games\/boats-egret7-web 里的全部文件传到你的网站\n/);
+  assert.doesNotMatch(told('finished'), /想放到网上/);
+  assert.match(told('finished'), /\n {2}egret-migrate web {3}改过以后，重新做一份能放到网上的文件夹$/);
+  const [folderLine, ...hints] = lastLines(
+    'web',
+    { status: 'ready', web, files: 35, bytes: 2_297_815 },
+    { chinese: true, isPerson: true }
+  )
+    .join('\n')
+    .split('\n');
+  assert.equal(folderLine, `能放到网上的文件夹：${web}（35 个文件，2.3 MB）`);
+  assert.match(hints.join(''), /全部文件传到你的网站上.*老玩家的存档.*同一个网站/);
+  assert.match(
+    lastLines('web', { web, files: 1, bytes: 1, overwritten: ['index.html'] }, { chinese: true, isPerson: true })[0],
+    /你的改动要再加一次：index\.html\n/
+  );
 
   const guard = (more, chinese = true) =>
     lastLines('guard', { status: 'different', report: '/r/report.html', ...more }, { chinese, isPerson: true }).join(

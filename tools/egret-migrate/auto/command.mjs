@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-/** The commands `auto` and `guard` as the terminal has them: their options, their signals, and what they print. */
+/** The commands `auto`, `guard` and `web` as the terminal has them: their options, their signals, and what they print. */
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -14,6 +14,7 @@ import { endOf, refuseIn, speaksChinese } from './say.mjs';
 import { serveRun, showPage } from './server.mjs';
 import { openState } from './state.mjs';
 import { createTerminal, nowWords } from './terminal.mjs';
+import { webProject } from './web.mjs';
 import { isNews, nameOfJob, wordsOf } from './words.mjs';
 
 const numberIn = (values, name, least, most, whole = false) => {
@@ -93,6 +94,15 @@ const STAYS = [
   'This run is over and its page is still open. Press Ctrl+C, or “That is all” on the page, to end the command.',
   '这次运行结束了，网页还开着。按 Ctrl+C，或在网页上点“收工”，就退出。'
 ];
+
+/** What the terminal says once somebody has ended it there or on the page. */
+const OVER = {
+  auto: [
+    'That is all. To change something later, run the same command again.',
+    '收工了。以后想接着改，再运行同一条命令。'
+  ],
+  show: ['The page is closed.', '网页已经关上了。']
+};
 
 /** What the terminal says when something is in the way that somebody can settle. */
 const SETTLE = [
@@ -228,6 +238,7 @@ async function showOnly(folder, { serve, open, stop, stopping }) {
   );
   if (!stopping.aborted) await new Promise(resolve => stopping.addEventListener('abort', resolve, { once: true }));
   server.close();
+  tell(OVER.show[inChinese(state.run) ? 1 : 0]);
   return { status: state.run.status, run: state.folder };
 }
 
@@ -340,7 +351,10 @@ export async function runAuto(given, { command } = {}) {
     for (;;)
       try {
         hasBegun = false;
-        return await attempt();
+        const report = await attempt();
+        // What was stopped halfway has its own words.
+        if (stay && ['finished', 'needs you'].includes(report.status)) tell(OVER.auto[chinese ? 1 : 0]);
+        return report;
       } catch (error) {
         endClocks();
         if (!stay || !hasBegun || stopping.signal.aborted) throw error;
@@ -402,6 +416,27 @@ export async function runGuard(given) {
     // Somebody at a terminal sees what has changed right away. Where nothing has, there is nothing to see.
     if (!noOpen && process.stdout.isTTY && process.stderr.isTTY && !['same', 'close'].includes(report.status))
       showPage(pathToFileURL(page).href);
+    return report;
+  } catch (error) {
+    if (!stopping.signal.aborted) throw error;
+    tell(chinese ? '已停下，工程和原来一样。' : 'Stopped. The project is as it was.');
+    return process.exit(130);
+  } finally {
+    done();
+  }
+}
+
+export async function runWeb(given) {
+  const values = fromHere({ project: '.', ...given }),
+    chinese = speaksChinese(languageOf(values)),
+    stopping = new AbortController(),
+    done = onEnds(() => {
+      if (stopping.signal.aborted) process.exit(130);
+      stopping.abort(new Error('stopped'));
+    });
+  try {
+    const report = await webProject(values, { signal: stopping.signal, tell: (en, zh) => tell(chinese ? zh : en) });
+    lastLines('web', report, { chinese }).forEach(tell);
     return report;
   } catch (error) {
     if (!stopping.signal.aborted) throw error;

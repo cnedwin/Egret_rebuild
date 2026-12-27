@@ -16,7 +16,7 @@ It plays the original by itself, has the agents of your computer write the game 
 
 ## Choose a route
 
-Migrate 1.7.0 targets Engine 7.6.0 by default. Every command but `auto` takes the engine that you provide: `egret-migrate doctor` tells which local build it found. To select a different build, pass `--engine ./egret2d.mjs` to `doctor`, `inspect`, `convert`, `port`, `study` or `review`. Omit this option on `rewrite`.
+Migrate 1.7.0 targets Engine 7.6.0 by default. `auto`, `guard` and `web` bring the engine along. The other commands take the one that you provide: `egret-migrate doctor` tells which local build it found. To select a different build, pass `--engine ./egret2d.mjs` to `doctor`, `inspect`, `convert`, `port`, `study` or `review`. Omit this option on `rewrite`.
 
 To go step by step yourself, or only to have the old game run again, there are three routes:
 

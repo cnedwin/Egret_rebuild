@@ -17,7 +17,7 @@ import { readJson, textIn } from './gates.mjs';
 import { beginVersions, closeFolder, keep, standStill } from './git.mjs';
 import { handOver } from './handover.mjs';
 import { afresh, isHiccup, isLate, isPiece, takeUp, waysTold, workThrough, writeParts } from './jobs.mjs';
-import { createClock, timeToGo } from './pace.mjs';
+import { createClock, timeToGo, workToDo } from './pace.mjs';
 import { planWork } from './plan.mjs';
 import { linesOf, scoutText } from './prompts.mjs';
 import { openState } from './state.mjs';
@@ -25,8 +25,10 @@ import { COMMAND, gatherTools } from './tools.mjs';
 import { createTurns } from './turns.mjs';
 import { copyWays, nameWays, plainName, pressedIn, wayIn, waysIn } from './ways.mjs';
 import { startWing } from './wing.mjs';
-import { refuseIn, withHelp } from './say.mjs';
-import { outcomeOf } from './words.mjs';
+import { refuseIn, speaksChinese, withHelp } from './say.mjs';
+import { checkPlace, renewSite, writeSite } from './site.mjs';
+import { placeOfWeb } from './web.mjs';
+import { outcomeOf, versionOf } from './words.mjs';
 
 /** The stages, in their order. */
 export const STAGES = ['tools', 'study', 'scout', 'rewrite', 'write', 'hand-over'];
@@ -359,7 +361,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
     state.note('steps-added', { names: added.map(nameOf) });
     if (!run.jobs.length) return;
     copyWays(files, path.join(out, 'design/steps'));
-    await keep(out, 'More ways through the game');
+    await keep(out, versionOf('ways', speaksChinese(given.language)));
     const pieces = run.jobs.filter(isPiece),
       last = run.jobs.find(one => one.whole);
     state.change(() => {
@@ -560,7 +562,10 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
       );
       if (loose.length && pieces[0]) pieces[0].mend = loose;
       writeParts(out, pieces);
-      await beginVersions(out, `Begin ${run.title} in Egret ${TARGET_ENGINE_VERSION}`);
+      await beginVersions(
+        out,
+        versionOf('begun', speaksChinese(given.language), { title: run.title, engine: TARGET_ENGINE_VERSION })
+      );
       state.change(() => {
         run.making = undefined;
         run.jobs = [
@@ -571,7 +576,8 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
       });
       state.note('planned', {
         ...{ pieces: pieces.length, walks: run.jobs.length - pieces.length },
-        seconds: Math.round(timeToGo(run, given.workers ?? WORKERS) / 1000)
+        seconds: Math.round(timeToGo(run, given.workers ?? WORKERS) / 1000),
+        work: Math.round(workToDo(run) / 1000)
       });
     });
     if (given.until === 'plan') {
@@ -594,9 +600,10 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
           const head = await standStill(out, still);
           // The game is exported anew when anything of it changed.
           if (pages === head) return;
-          rm(place);
           await openWing();
-          await wing.pages(wing.project, place);
+          const files = await wing.site(wing.project);
+          rm(place);
+          writeSite(files, place);
           pages = head;
         });
         const show = liveOf({ job: job.id, act: 'plays' }),
@@ -622,6 +629,23 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
         return { ...readJson(path.join(report, 'review.json')), out: report, version: pages };
       }
     };
+    /** The folder for a web server, beside the new project. A migration is no less done without it. */
+    const forServers = async () => {
+      try {
+        const to = placeOfWeb(out);
+        checkPlace(to);
+        await openWing();
+        const files = await wing.site(wing.project);
+        // What is played by hand is the same game: its name may have changed since both were compared.
+        rm(own('pages'));
+        writeSite(files, own('pages'));
+        return renewSite(files, to);
+      } catch (error) {
+        signal?.throwIfAborted();
+        state.note('no-web', { message: error.message, chinese: error.chinese });
+        return undefined;
+      }
+    };
     for (;;) {
       await stage(
         'write',
@@ -642,8 +666,8 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
       await stage(
         'hand-over',
         async () => {
-          await handOver(state, { project: out, blank, language: given.language });
-          await keep(out, 'Say how to go on with the game');
+          await handOver(state, { project: out, blank, language: given.language, web: forServers });
+          await keep(out, versionOf('hand-over', speaksChinese(given.language)));
         },
         { always: true }
       );
@@ -687,7 +711,8 @@ function nameOfGame(source) {
   const page = ['index.html', 'template/web/index.html'].map(name => path.join(source, name)).find(isFile);
   return titleIn(page ? fs.readFileSync(page, 'utf8') : '', source);
 }
-const languageOf = ({ language }) => (language && !/^zh/i.test(language) ? 'English' : 'Chinese');
+/** The language in which the agents talk to whoever has the game. */
+const languageOf = ({ language }) => (speaksChinese(language) ? 'Chinese' : 'English');
 const readView = view =>
   /^(\d+)x(\d+)$/
     .exec(view ?? '')
@@ -801,6 +826,7 @@ function answerOf({ run, folder }) {
     count = (jobs, status) => jobs.filter(one => one.status === status).length;
   return {
     ...{ status: run.status, project: run.options.out, run: folder, engine: run.engine },
+    ...(run.web && { web: run.web.folder }),
     ...(run.study && { study: run.study }),
     pieces: { all: pieces.length, done: count(pieces, 'done'), aside: count(pieces, 'aside') },
     ways: { all: walks.length, done: count(walks, 'done'), aside: count(walks, 'aside') },

@@ -164,6 +164,12 @@ const SITES = [
   ],
   [
     'tools/egret-migrate/auto/run.mjs',
+    "rm(own('pages'));",
+    'new-output',
+    'the pages of the new game in the run folder, before those that go to a web server take their place'
+  ],
+  [
+    'tools/egret-migrate/auto/run.mjs',
     'rm(plain);',
     'new-output',
     'copies of the steps that an agent wrote, in the run folder, before the next ones are laid there'

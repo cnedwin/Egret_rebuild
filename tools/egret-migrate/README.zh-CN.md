@@ -16,7 +16,7 @@ npx --yes @egret/migrate@1.7.0 auto
 
 ## 选择路线
 
-Migrate 1.7.0 默认使用引擎 7.6.0。除 `auto` 以外的命令要自己备好引擎：运行 `egret-migrate doctor` 核对本机找到的是哪一个。要指定其他构建，可给 `doctor`、`inspect`、`convert`、`port`、`study` 或 `review` 加上 `--engine ./egret2d.mjs`。`rewrite` 不接受这个参数。
+Migrate 1.7.0 默认使用引擎 7.6.0。`auto`、`guard` 和 `web` 自己会准备好引擎，其余命令要你先备好：运行 `egret-migrate doctor` 核对本机找到的是哪一个。要指定其他构建，可给 `doctor`、`inspect`、`convert`、`port`、`study` 或 `review` 加上 `--engine ./egret2d.mjs`。`rewrite` 不接受这个参数。
 
 想一步一步自己做，或者只想让老游戏重新跑起来，有三条路线：
 

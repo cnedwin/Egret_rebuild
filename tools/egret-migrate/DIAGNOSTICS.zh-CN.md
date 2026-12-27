@@ -6,7 +6,7 @@ Egret Migrate 停下来或需要提醒时，会给出一个诊断码。本页逐
 
 ## 诊断码出现在哪里
 
-命令失败时，退出码为 1，并在标准错误里写一行 JSON。直接在终端里运行 `auto` 和 `guard` 时，它们用文字说明原因，最后写上诊断码。JSON 是这样的：
+命令失败时，退出码为 1，并在标准错误里写一行 JSON。直接在终端里运行 `auto`、`guard` 和 `web` 时，它们用文字说明原因，最后写上诊断码。JSON 是这样的：
 
 ```json
 {"status":"failed","diagnostic":{"code":"…","message":"…","details":{}},"next":"…"}
@@ -19,7 +19,7 @@ Egret Migrate 停下来或需要提醒时，会给出一个诊断码。本页逐
 - 对 5.3 工程，`convert` 把没有解决的问题集中写在 `MIGRATE_REVIEW_REQUIRED` 的 `details.reasons` 和 `details.diagnostics` 里。
 - `convert` 做出来的游戏在运行时会抛出以 `LEGACY_` 开头的诊断码。请在浏览器控制台或被拒绝的 Promise 里，查看错误对象的 `code`。`port` 做出来的游戏运行在自己的白鹭 5 模块上，不会抛出这些诊断码。
 
-不以 `AUTO_`、`GUARD_`、`STUDY_`、`REWRITE_`、`REVIEW_`、`PORT_`、`COMPARE_`、`MIGRATE_` 或 `LEGACY_` 开头的错误码来自 Node.js。`ERR_PARSE_ARGS_UNKNOWN_OPTION` 表示命令没有这个参数，`ENOENT` 表示文件或目录不存在，`EEXIST` 表示输出目录已经存在。
+不以 `AUTO_`、`GUARD_`、`WEB_`、`STUDY_`、`REWRITE_`、`REVIEW_`、`PORT_`、`COMPARE_`、`MIGRATE_` 或 `LEGACY_` 开头的错误码来自 Node.js。`ERR_PARSE_ARGS_UNKNOWN_OPTION` 表示命令没有这个参数，`ENOENT` 表示文件或目录不存在，`EEXIST` 表示输出目录已经存在。
 
 移到白鹭 7 有三条路线。`rewrite` 建出一个新的白鹭 7 工程，游戏的行为在里面重新写。`port` 保持工程原样，由白鹭 7 画出舞台。`convert` 把工程改写成白鹭 7 的显示对象，只接受它认识的写法。下文写着“改用 `port`”时，运行这条命令，工程不需要为此修改：
 
@@ -27,9 +27,9 @@ Egret Migrate 停下来或需要提醒时，会给出一个诊断码。本页逐
 egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 ```
 
-## auto 和 guard
+## auto、guard 和 web
 
-这两条命令会运行下面各条命令，也可能带着它们的诊断码结束，这时 `message` 以那条命令的名字开头。解决原因以后，再运行同一条 `auto` 命令，就从原来的地方继续。
+`auto` 和 `guard` 会运行下面各条命令，也可能带着它们的诊断码结束，这时 `message` 以那条命令的名字开头。解决原因以后，再运行同一条 `auto` 命令，就从原来的地方继续。
 
 | 诊断码 | 工具发现了什么 | 怎么办 |
 | --- | --- | --- |
@@ -46,6 +46,8 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 | `AUTO_STEP` | `auto` 运行的某条命令没有给出报告就结束了。 | `message` 里是它最后的话。再运行一次 `auto`，会从这一步接着做。 |
 | `AUTO_EXPORT` | Wing 导出的网页没能解开。 | 再运行一次。如果还是这样，请连同 Wing 的版本号反馈给我们。 |
 | `GUARD_INPUT` | 工程不是 Wing 工程，或者不在 Git 里；`--from` 写的版本不存在；或者 `design/steps` 里没有步骤脚本。 | 按 `message` 改正。 |
+| `WEB_INPUT` | 这个文件夹不是 Egret Wing 的工程。 | 在新工程的文件夹里运行 `web`，或者用 `--project` 指出它。 |
+| `WEB_OUTPUT` | 要放网页的文件夹已经存在，里面是别的东西。里面的文件一个也没有动。 | 用 `--out` 换一个文件夹。 |
 
 ## study、rewrite 和 review
 
@@ -175,7 +177,7 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 | 诊断码 | 工具发现了什么 | 怎么办 |
 | --- | --- | --- |
 | `MIGRATE_ARGUMENTS` | 缺少必填参数，没有这个命令，取值超出范围，或者两个参数不能同时使用。也可能是命令需要 esbuild、Playwright 或白鹭 7 浏览器文件，却没有找到。 | 按 `message` 处理：它会写明缺了什么或哪里拼错了，并给出这条命令的参数。`egret-migrate doctor` 会列出缺少的工具。 |
-| `MIGRATE_NODE` | 这台电脑上的 Node.js 太旧。`auto` 和 `guard` 一开始就检查，其他命令在用到它没有的功能时才会停下。 | 从 [nodejs.org](https://nodejs.org) 安装 Node.js 26 或更新的版本，重新打开终端，再运行同一条命令。 |
+| `MIGRATE_NODE` | 这台电脑上的 Node.js 太旧。`auto`、`guard` 和 `web` 一开始就检查，其他命令在用到它没有的功能时才会停下。 | 从 [nodejs.org](https://nodejs.org) 安装 Node.js 26 或更新的版本，重新打开终端，再运行同一条命令。 |
 | `MIGRATE_FAILED` | 错误本身没有诊断码。例如参数指定的文件里 JSON 损坏，或者 `--steps` 文件有语法错误。 | 看 `message`，它是原始错误的文字。 |
 
 ## convert、inspect 与 gap-report

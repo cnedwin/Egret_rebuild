@@ -5,8 +5,8 @@
 const args = process.argv.slice(2),
   LEAST = 26,
   isOld = Number(process.versions.node.split('.')[0]) < LEAST,
-  // These two are for people. Whoever sits at a terminal is told in words, and a program reads JSON.
-  isForPeople = args[0] === 'auto' || args[0] === 'guard',
+  // These are for people. Whoever sits at a terminal is told in words, and a program reads JSON.
+  isForPeople = args[0] === 'auto' || args[0] === 'guard' || args[0] === 'web',
   chinese = /^zh/i.test(Intl.DateTimeFormat().resolvedOptions().locale);
 
 function fail(error) {
@@ -48,6 +48,6 @@ const tooOld = () => ({
   .catch(fail)
   .then(() => {
     // A steps file may leave a timer or a connection of its own, and the command would wait for it.
-    if (['auto', 'guard', 'compare', 'study', 'review'].includes(args[0]))
+    if (['auto', 'guard', 'web', 'compare', 'study', 'review'].includes(args[0]))
       process.stdout.write('', () => process.stderr.write('', () => process.exit()));
   });

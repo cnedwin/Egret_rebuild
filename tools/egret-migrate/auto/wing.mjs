@@ -8,8 +8,10 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { unzipInto } from './unzip.mjs';
+import { isFile } from '../classic-project.mjs';
 import { refuseIn } from './say.mjs';
+import { siteOf } from './site.mjs';
+import { filesIn } from './unzip.mjs';
 
 const HOST = '127.0.0.1',
   /** Fetching an engine takes as long as the network does. */
@@ -28,6 +30,36 @@ const freePort = () =>
       server.close(() => resolve(port));
     });
   });
+
+/** The folder of the project that `options` name. Without a name it is the one in which the command runs. */
+export function projectAt(options, code) {
+  const project = path.resolve(options.project ?? '.');
+  if (!isFile(path.join(project, 'wing.project.json')))
+    refuseIn(
+      code,
+      `There is no project of Egret Wing in ${project}. Run this in the folder of the new project, or name it with --project.`,
+      `${project} 里没有 Egret Wing 的工程。请在新工程的文件夹里运行，或者用 --project 指出它。`
+    );
+  return project;
+}
+
+/**
+ * Wing brings two files of a project up to date when it opens it. That is none of the business of a command that only
+ * reads the game, so the function that this gives back puts them as they were. It does so once: what changes in them
+ * when Wing is gone was changed by somebody who works on the game.
+ */
+export function lend(project) {
+  const written = ['wing.project.json', 'tsconfig.json']
+    .map(name => path.join(project, name))
+    .filter(isFile)
+    .map(file => ({ file, content: fs.readFileSync(file) }));
+  let isBack = false;
+  return () => {
+    for (const { file, content } of isBack ? [] : written)
+      if (!isFile(file) || !fs.readFileSync(file).equals(content)) fs.writeFileSync(file, content);
+    isBack = true;
+  };
+}
 
 /** Starts the Wing whose command is `bin`, with its files in `home`. */
 export async function startWing({ bin, home, signal }) {
@@ -114,11 +146,10 @@ export async function startWing({ bin, home, signal }) {
       }
       return id;
     },
-    /** Writes the game as web pages into the new folder `out`. */
-    async pages(id, out) {
+    /** The game as web pages: its files for a web server, by their names. */
+    async site(id) {
       const response = await ask(`/projects/${id}/export/source.zip`, undefined, EXPORT_MS);
-      unzipInto(Buffer.from(await response.arrayBuffer()), out);
-      return out;
+      return siteOf(filesIn(Buffer.from(await response.arrayBuffer())));
     },
     async stop() {
       process.off('exit', end);

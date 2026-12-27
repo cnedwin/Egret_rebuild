@@ -21,7 +21,7 @@ Say the folder of the old project is called `boats` and holds `egretProperties.j
 npx --yes @egret/migrate@1.7.0 auto
 ```
 
-The new project goes beside it, as `boats-egret7`. The old one is only read. The [workbench](#the-workbench) opens in your browser. You can close it and come back at any time. The terminal shows its address. At the end you can play both games from there.
+The new project goes beside it, as `boats-egret7`. The old one is only read. The [workbench](#the-workbench) opens in your browser. You can close it and come back at any time. The terminal shows its address. At the end you can play both games from there, and a folder beside the project, `boats-egret7-web`, is ready to go [on your web site](#put-it-on-your-web-site).
 
 **How long it takes, and what it uses.** The first time it fetches tools of about 300 MB (TypeScript, Playwright, Egret 7.6.0 and Egret Wing) into `~/.egret-migrate`, and never again after that. A computer without Edge or Chrome gets a browser of about 260 MB as well. The rest depends on the game: a small one of 20 classes took about an hour when it was measured, and one of more than a hundred classes takes several hours. The page and the terminal always say about how long it takes yet. The agents work on your account, and use about as much of its allowance as if they wrote code for that long.
 
@@ -134,6 +134,24 @@ It exports the game as it is and as it was kept last, plays both along the steps
 - **Not looked at to the end.** Some ways stop at the same place in both versions. This change did not break them, and the report lists them apart.
 
 `--from main` compares with another version, `--out` says where the report goes, and `--no-open` does not open it.
+
+The folder of the migration, `boats-egret7-migration`, holds its progress, its pictures and the report, which can be some hundreds of MB. Delete it once you want nothing more from `auto` and need the report no longer. The game, `guard` and `web` do without it.
+
+## Put it on your web site
+
+`boats-egret7-web` holds what players need, and nothing else. Put all of its files on your web site. The game plays from any folder there, but not with a double click on `index.html` on your computer.
+
+**The saves of those who played before.** They lie in the browser of each player, which gives them only to the same web site. Put the new game on the site of the old one, and it finds them. On another site everybody begins anew.
+
+After a change, run `web` in the folder of the new project to make it anew:
+
+```sh
+npx --yes @egret/migrate@1.7.0 web
+```
+
+It replaces only what it wrote there itself, and leaves other files that you put beside them. A file of its own that you changed, say to add statistics to `index.html`, is replaced as well. It names such files, so that you can put your change in again. `--out` takes another folder.
+
+Do not put the source ZIP of Wing on a site: it holds the whole project, plays only at the root of a site, and stays empty on the many servers that do not know what a `.mjs` file is. Mini games for WeChat and Douyin and apps for phones and computers come from **发布与测试** (publish and test) in Wing.
 
 ## What is safe to know
 

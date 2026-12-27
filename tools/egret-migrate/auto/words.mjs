@@ -334,6 +334,26 @@ const left = event =>
     ['ledger', 'thing of the original not done yet', 'things of the original not done yet', '个原作的功能点还没做']
   ].filter(([name]) => event[name] > 0);
 
+/** What the history of the new project says of each version, to whoever has the game. */
+const VERSIONS = {
+  begun: ({ title, engine }) => [`Begin ${title} in Egret ${engine}`, `用白鹭 ${engine} 开始重做 ${title}`],
+  written: ({ names }) => [`Write ${names.join(', ')} anew`, `重写好了 ${names.join('、')}`],
+  'in-part': ({ names: [name] }) => [`${name}, in part`, `${name} 写好了一部分`],
+  asked: ({ asked }) => [`As asked: ${asked.slice(0, 100)}`, `照你说的改：${asked.slice(0, 100)}`],
+  settled: () => ['Settle what the last look at the whole game showed', '改好最后一遍对照时看到的不同'],
+  mended: ({ name }) => [`Mend what differs: ${name}`, `改好和原作不一样的地方：${name}`],
+  'by-hand': () => ['Changes made by hand', '你自己改过的地方'],
+  ways: () => ['More ways through the game', '多加了几条走法'],
+  'hand-over': () => ['Say how to go on with the game', '写明怎样接着做这款游戏']
+};
+export const versionOf = (what, chinese, more = {}) => VERSIONS[what](more)[chinese ? 1 : 0];
+/** The same for a job that mended something. */
+export const mendedOf = (job, chinese) =>
+  versionOf(job.asked ? 'asked' : job.whole ? 'settled' : 'mended', chinese, {
+    ...job,
+    name: nameOfJob(job, chinese, 2)
+  });
+
 /** The screens that do not simply agree with the original, in both languages: `because` says what most of them show. */
 export function exceptions({ explained, unseen, because }) {
   const list = [
@@ -419,9 +439,9 @@ const EVENTS = {
     `${gained > 0 ? `New ways reached ${many(gained, 'more thing')}` : 'New ways reached nothing more'}${failures ? `, and ${failures} of them stopped halfway` : ''}.`,
     `${gained > 0 ? `AI 想出的新走法又碰到了 ${gained} 个功能点` : 'AI 又找了一遍，没有碰到新的功能点'}${failures ? `，有 ${failures} 条没走通` : ''}。`
   ],
-  planned: ({ pieces, walks, seconds }) => [
-    `The work is in ${many(pieces, 'piece')}, and ${many(walks, 'comparison')} will follow.${seconds ? ` That takes about ${roughly(seconds, false)} in all.` : ''}`,
-    `要写的分成 ${pieces} 块，之后要做 ${walks} 组对照${seconds ? `，一共大约要${joined(roughly(seconds, true))}` : ''}。`
+  planned: ({ pieces, walks, seconds, work }) => [
+    `The work is in ${many(pieces, 'piece')}, and ${many(walks, 'comparison')} will follow.${seconds ? ` That takes about ${roughly(seconds, false)} in all.` : ''}${work ? ` It uses about as much of your allowance as one agent that writes code for ${roughly(work, false)} without a break.` : ''}`,
+    `要写的分成 ${pieces} 块，之后要做 ${walks} 组对照${seconds ? `，一共大约要${joined(roughly(seconds, true))}` : ''}。${work ? `要用的额度，大约相当于让一个 AI 连续写${joined(roughly(work, true))}代码。` : ''}`
   ],
   begins: () => ['begins', '开始'],
   checked: event =>
@@ -519,6 +539,10 @@ const EVENTS = {
             `${hindrance(event, 0)}. It goes on by itself in ${minuteWords(event.minutes, 0)}.`,
             `${hindrance(event, 1)}，${minuteWords(event.minutes, 1)}后自动继续。`
           ],
+  'no-web': ({ message, chinese }) => [
+    `The folder for a web server could not be made: ${message}`,
+    `能放到网上的文件夹没有做出来：${chinese ?? message}`
+  ],
   'by-hand': () => ['Changes that you made in the project were taken in', '已收下你在工程里做的改动'],
   question: ({ text }) => [`Asks you: ${text}`, `想问你：${text}`],
   decision: ({ text }) => [`Decided: ${text}`, `已决定：${text}`],

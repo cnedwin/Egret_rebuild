@@ -234,6 +234,8 @@ async function openPage(
     }
   };
 }
+/** What the page gets to go on with a migration. */
+const AGAIN = 'cd "/games/boats-migration"\negret-migrate auto';
 /** The button with these words. */
 const button = (box, words) => box.querySelectorAll('button').find(one => one.textContent === words);
 
@@ -447,26 +449,29 @@ test('whoever ends the work on the page is told that it has ended', async t => {
   const page = await openPage(t),
     run = runOf('needs you', [piece('a', 'aside', { why: 'Type errors (3):' })]),
     inbox = page.of('inbox');
-  await page.show({ run, events: [] });
+  await page.show({ run, events: [], again: AGAIN });
   // Nothing was compared, so nobody is sent to look at the screens.
   assert.match(inbox.textContent, /还没有画面能对照/);
   await page.lose();
-  assert.match(inbox.textContent, /代码里还有写错的地方.*和终端里的程序断开了.*再运行同一条命令。$/);
+  assert.match(inbox.textContent, /代码里还有写错的地方.*和终端里的程序断开了.*这个网页会自己接上：cd /);
+  assert.equal(inbox.querySelector('pre').textContent, AGAIN);
   await page.show({ run });
   await button(inbox, '收工').onclick();
   for (const next of [() => page.show({ run: { ...run, leaving: true } }), page.lose]) {
-    assert.match(inbox.textContent, /^收工了这个网页可以关掉了。/);
+    assert.match(inbox.textContent, /^收工了这个网页可以关掉了。以后想接着改，在终端里运行：cd /);
     await next();
   }
   assert.match(inbox.textContent, /^收工了/);
 });
 
 test('a page that was told to stop says so, and shows nobody at work once it has', async t => {
-  const page = await openPage(t),
+  let copied;
+  const clipboard = { writeText: async text => (copied = text) },
+    page = await openPage(t, 'zh-CN', { browser: { navigator: { language: 'zh-CN', clipboard } } }),
     jobs = [piece('a', 'writing', { since: 1 })],
     way = { kind: 'walk', names: ['w'], taps: ['Shop'], status: 'playing', id: 'way-w', lines: 0, turns: 0, since: 1 },
     run = runOf('running', [...jobs, way], { screens: { 'w: 1': { way: 'w', status: 'old', old: 'o.png' } } });
-  await page.show({ run, events: [] });
+  await page.show({ run, events: [], again: AGAIN });
   // It lies beside other buttons, so one click only asks.
   await page.of('stop').onclick();
   assert.equal(page.of('stop').textContent, '再点一次就停');
@@ -474,8 +479,18 @@ test('a page that was told to stop says so, and shows nobody at work once it has
   await page.of('stop').onclick();
   assert.match(page.of('headline').textContent, /^正在停下/);
   assert.ok(page.of('stop').hidden && page.of('pause').hidden && !page.of('desks').hidden);
+  assert.equal(page.of('inbox').hidden, true);
   await page.show({ run: { ...run, status: 'stopped' } });
   assert.match(page.of('headline').textContent, /^已经停下/);
+  // Nobody has to look for the command in the terminal.
+  for (const next of [page.lose, () => {}]) {
+    assert.match(page.of('inbox').textContent, /^已停下做好的都留着。想接着做，在终端里运行下面的命令.*：cd /);
+    await next();
+  }
+  assert.equal(button(page.of('inbox'), '收工'), undefined);
+  const copy = button(page.of('inbox'), '复制');
+  await copy.onclick({ target: copy });
+  assert.deepEqual([copied, copy.textContent], [AGAIN, '复制好了']);
   assert.equal(page.of('desks').hidden, true);
   assert.match(page.of('strips').textContent, /还没对照/);
   button(page.of('tabs'), '代码写到哪了').onclick();
@@ -700,6 +715,8 @@ test('whoever asks for something after all is done can say it there, and hears w
   assert.equal(page.of('viewer').open, true);
   await show([{ ...wish, id: 'wish-1', status: 'done' }]);
   assert.match(inbox.textContent, /^都写好了“按钮改成「出航」”看过了，不用改。/);
+  await show([{ ...wish, id: 'wish-3', status: 'mending' }], 'running');
+  assert.match(page.of('headline').textContent, /^正在照你说的改。/);
   await show([{ ...wish, id: 'wish-3', status: 'writing' }], 'running');
   assert.match(talk.elements.text.placeholder, /^有话跟 Agent 说/);
 });
@@ -714,9 +731,9 @@ test('a page that only shows a migration offers nothing that nobody would do', a
         .map(one => one.textContent);
   await page.show({ run, events: [], look: false });
   assert.deepEqual(buttons(), ['再试一次', '看结果', '收工']);
-  await page.show({ run, look: true });
-  assert.deepEqual(buttons(), ['看结果', '收工']);
-  assert.match(page.of('inbox').textContent, /这里只能看。.*不带 --show/);
+  await page.show({ run, look: true, again: AGAIN });
+  assert.deepEqual(buttons(), ['复制', '看结果', '收工']);
+  assert.match(page.of('inbox').textContent, /这里只能看。想接着做，或者想改什么，在终端里运行：cd /);
   // A run that was cut off still stands there as running.
   await page.show({ run: runOf('running', [piece('a', 'writing')]), look: true });
   assert.ok(page.of('pause').hidden && page.of('stop').hidden && page.of('talk').hidden && page.of('desks').hidden);

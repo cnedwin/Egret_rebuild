@@ -18,7 +18,7 @@ Then one command does it. Run it in the folder of the old project, the one with 
 npx --yes @egret/migrate@1.7.0 auto
 ```
 
-It plays the original by itself and has the agent write it anew, until both games play the same. That takes about an hour for a small game and several hours for a large one, on the allowance of your own agent. The new project goes beside the old one, which is not changed. You can watch in the browser, and play both games there at the end.
+It plays the original by itself and has the agent write it anew, until both games play the same. That takes about an hour for a small game and several hours for a large one, on the allowance of your own agent. The new project goes beside the old one, which is not changed. You can watch in the browser, and play both games there at the end. You also get a folder that goes on your web site as it is.
 
 **If you only want to rewrite a game, you need not read any further.** [Have a whole game rewritten](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.7.0/tools/egret-migrate/AUTO.md) says what happens on the way and where you can have a say.
 
@@ -27,11 +27,12 @@ It plays the original by itself and has the agent write it anew, until both game
 | Commands | What you get |
 | --- | --- |
 | `auto` | The above: the whole rewrite in one command, compared with the original screen by screen |
+| `guard`, `web` | For a game that was rewritten. `guard` plays it as it was before a change and after it, and shows what a player would notice. `web` makes a folder of it that goes on your web site as it is |
 | `study`, `rewrite`, `review` | The same game of Egret 7, step by step and by your own hand: a project of [Egret Wing](https://github.com/cnedwin/Egret_rebuild#play-a-template-in-egret-wing) that you go on developing. Pictures, sounds, data, interfaces, skeletons of DragonBones 2 to 5.6, particles and Tiled maps come over by rule, and the ranking of friends in WeChat keeps the program that draws it. What the game does, you or an agent write anew, with the original beside it |
 | `port`, `compare` | The old game as it is, with its own Egret 5 modules, while Egret 7 draws the stage. It stays an Egret 5 project: to change it, edit the old sources and port them again |
 | `inspect`, `convert`, `verify` | A project that uses supported APIs only, moved by rule onto Egret 7 display objects |
 
-Migrate 1.7.0 targets Engine 7.6.0 by default. Every command but `auto` takes the engine that you provide: `egret-migrate doctor` tells which local build it found. To select a different build, pass `--engine ./egret2d.mjs` to `doctor`, `inspect`, `convert`, `port`, `study` or `review`. Omit this option on `rewrite`.
+Migrate 1.7.0 targets Engine 7.6.0 by default. `auto`, `guard` and `web` bring the engine along. The other commands take the one that you provide: `egret-migrate doctor` tells which local build it found. To select a different build, pass `--engine ./egret2d.mjs` to `doctor`, `inspect`, `convert`, `port`, `study` or `review`. Omit this option on `rewrite`.
 
 To rewrite a game step by step, begin like this:
 
