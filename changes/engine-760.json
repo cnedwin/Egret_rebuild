@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-27",
+  "en": {
+    "title": "Egret Engine 7.6.0 adds 2D snapshots, panel caching and pixel picking",
+    "body": "Import `@egret/engine/display` to capture a subtree, reuse a static panel or let clicks pass through transparent pixels. Sort siblings by depth without moving their logical indices. Observe changes of parent, stage entry and exit, and final disposal separately. Existing games keep their drawing order and geometric hit tests by default. 2D browser games using `auto` can start with WebGL2 on the same canvas when WebGPU device limits fall short. World3D keeps a manual pause across frame loop restarts. See the [7.6.0 upgrade notes](docs/release-archives.md)."
+  },
+  "zh": {
+    "title": "白鹭引擎 7.6.0 新增 2D 快照、面板缓存和像素命中",
+    "body": "从 `@egret/engine/display` 按需导入，可截取子树画面、复用静态面板的绘制结果，让点击穿过图片透明区域。同级对象可以按深度排序，逻辑索引保持不变。可分别观察换父级、进出舞台和最终释放。旧游戏默认沿用原有绘制顺序和几何命中规则。2D 浏览器游戏使用 `auto` 时，若 WebGPU 设备上限不足，可在同一张画布上使用 WebGL2 启动。World3D 重启帧循环后仍保留手动暂停状态。详见 [7.6.0 升级说明](docs/release-archives.md)。"
+  }
+}

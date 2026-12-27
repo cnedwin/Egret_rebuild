@@ -8,7 +8,7 @@ The table shows which versions work together. The tools ship separately. Check t
 
 | Guide | Where to start |
 | --- | --- |
-| [Egret Engine 7.5.0](release-archives.md) | Start with [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.5.0) or add [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.5.0) to an existing project. The [guide](agent-guide.md#offline-projects-without-wing) works offline. |
+| [Egret Engine 7.6.0](release-archives.md) | Start with [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.6.0) or add [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.6.0) to an existing project. The [guide](agent-guide.md#offline-projects-without-wing) works offline. |
 | [Egret Wing 1.8.1](wing-mobile-builds.md) | The 12 offline templates use Engine 7.5.0. Use the matching RSDK 1.3.0 kit for native exports or select offline H5 for games that need browser APIs. The full Windows installer includes EGS 0.8.3. |
 | [RSDK 1.3.0](rsdk-developer-preview.md) | For Engine 7.5.0. Use [RSDK 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.1) for Engine 7.4.0, [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0) for 7.3.2 and [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1) for 7.3.1. |
 | [Egret Desktop Player 0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0) | Unsigned prototype for Windows x64, Linux x64 and Apple silicon Macs. Games can follow the window size and use mouse buttons, the wheel, input methods and text copy and paste. Wing PC builds require a full checkout with matching host sources. |

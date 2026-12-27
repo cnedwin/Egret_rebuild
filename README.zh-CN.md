@@ -20,7 +20,7 @@
 使用 Node.js 26.7.0，创建一个能直接玩的打砖块游戏。
 
 ```sh
-npm create egret@7.5.0 my-game
+npm create egret@7.6.0 my-game
 cd my-game
 npm install
 npm start
@@ -28,11 +28,11 @@ npm start
 
 打开[本地游戏](http://127.0.0.1:8000)，用左右方向键移动挡板。在 `main.mjs` 中把挡板速度从 `300` 改成 `450`，保存后刷新，试试手感。
 
-- **想做 3D** · 将第一条命令换成 `npm create egret@7.5.0 my-game -- --3d`，用方向键或 WASD 移动小球，按空格跳上高台，收集四颗星。
+- **想做 3D** · 将第一条命令换成 `npm create egret@7.6.0 my-game -- --3d`，用方向键或 WASD 移动小球，按空格跳上高台，收集四颗星。
 - **用 Agent 开发** · 在编码助手中打开工程目录。两个起始工程都带有 `AGENTS.md`、`CLAUDE.md` 和离线指南。
-- **下载示例** · 解压[可编辑入门示例](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.5.0/egret-first-game.zip)，运行 `npm install` 和 `npm start`，点击金色方块即可体验最小交互。
+- **下载示例** · 解压[可编辑入门示例](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.6.0/egret-first-game.zip)，运行 `npm install` 和 `npm start`，点击金色方块即可体验最小交互。
 
-已有项目可以运行 `npm install --save-exact @egret/engine@7.5.0` 安装引擎模块。需要单文件脚本时，选择 `@egret/2d` 或 `@egret/3d`，也可以[直接下载浏览器文件与许可证](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.5.0/egret-browser.zip)。
+已有项目可以运行 `npm install --save-exact @egret/engine@7.6.0` 安装引擎模块。需要单文件脚本时，选择 `@egret/2d` 或 `@egret/3d`，也可以[直接下载浏览器文件与许可证](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.6.0/egret-browser.zip)。预构建的单文件不含 `@egret/engine/display`。[自行构建单文件](knowledge-base/Cns/docs/release-archives.md)时可加上 `--with display`。
 
 ### 用 Egret Wing 试玩并改造模板
 
@@ -57,7 +57,7 @@ npx --no-install egret-wing --no-open
 | 用自己的图片做界面 | [皮肤界面](knowledge-base/Cns/docs/skin-ui.md)有按钮、滚动列表、弹窗和输入框，长什么样由你的图片决定。从引擎 7.5.0 起可用。 |
 | 制作角色动画 | 在 [Wing 中调整角色动作](Wing/README.zh-CN.md#调整角色动作并用于场景)，将导出的动画交给 [龙骨播放器](Bones/README.zh-CN.md)，通过白鹭 Mesh2D 绘制。 |
 | 调整 3D 模型 | 在 [Wing 中预览和精修模型](Wing/README.zh-CN.md#制作和检查-3d-模型)。符合条件的静态 GLB 文件可[生成远景层级](knowledge-base/Cns/docs/world3d-offline-lod.md)。 |
-| 与 AI 编码助手协作 | 用 [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.5.0) 新建游戏，或给已有工程添加 [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.5.0)。参见[离线指南](knowledge-base/Cns/docs/agent-guide.md#不使用-wing-的离线项目)、[llms.txt](llms.txt) 和[首次交互指南](guide/cards/game/first-playable-world.txt)。 |
+| 与 AI 编码助手协作 | 用 [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.6.0) 新建游戏，或给已有工程添加 [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.6.0)。参见[离线指南](knowledge-base/Cns/docs/agent-guide.md#不使用-wing-的离线项目)、[llms.txt](llms.txt) 和[首次交互指南](guide/cards/game/first-playable-world.txt)。 |
 | 开一局多人游戏 | [白鹭游戏服务器](GameServer/README.zh-CN.md) 用 Rust 宿主运行 TypeScript 玩法规则。打开两个玩家窗口和一个观战窗口，再试试断线重连。 |
 | 导出小游戏 | 在 Wing 检查资源和分包，再用[微信](Wing/README.zh-CN.md#5-调试微信小游戏)或[抖音](Wing/README.zh-CN.md#51-调试抖音小游戏)官方开发者工具预览。 |
 | 打包手机应用 | 为 Android、iOS 或 HarmonyOS [选择 Wing 或 RSDK](#移动应用打包)。 |
@@ -88,7 +88,7 @@ RSDK 1.3.0 配套 [Engine 7.5.0](https://github.com/cnedwin/Egret_rebuild/releas
 
 | 发行版 | npm | 版本要点 |
 | --- | --- | --- |
-| [白鹭引擎 7.5.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.5.0) | [`@egret/engine`](https://www.npmjs.com/package/@egret/engine/v/7.5.0) | 用[皮肤](knowledge-base/Cns/docs/skin-ui.md)搭建界面，试用 13 个 [2D 着色器效果](knowledge-base/Cns/docs/shader-effects-2d.md)，用[纹理诊断](knowledge-base/Cns/docs/2d-textures.md)排查图片缺失。 |
+| [白鹭引擎 7.6.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.6.0) | [`@egret/engine`](https://www.npmjs.com/package/@egret/engine/v/7.6.0) | [缓存静态面板](knowledge-base/Cns/docs/display-textures-76.md)，让点击[穿过图片的透明区域](knowledge-base/Cns/docs/display-picking-76.md)，[区分移出舞台与最终释放](knowledge-base/Cns/docs/display-lifecycle-76.md)。 |
 | [Egret Wing 1.8.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.8.1) | [`@egret/wing`](https://www.npmjs.com/package/@egret/wing/v/1.8.1) | 导入白鹭 5 工程并逐屏对照，在舞台上编辑皮肤界面，实时预览 2D 着色器。12 款模板使用引擎 7.5.0，旧工程保留原锁定版本。Windows 完整安装包内置 EGS 0.8.3。 |
 | [龙骨 7.1.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/bones-v7.1.2) | [`@egret/bones`](https://www.npmjs.com/package/@egret/bones/v/7.1.2) | 可独立播放骨骼动画，也可通过 Mesh2D 挂载。安装指南已更新为搭配白鹭引擎 7.4.0。 |
 | [RSDK 1.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.0) | [`@egret/rsdk`](https://www.npmjs.com/package/@egret/rsdk/v/1.3.0) · [`@egret/rsdk-build-tools`](https://www.npmjs.com/package/@egret/rsdk-build-tools/v/1.3.0) | 配套引擎 7.5.0，提供 Android、iOS 和 HarmonyOS 源码套件，支持皮肤界面和安全区适配。 |

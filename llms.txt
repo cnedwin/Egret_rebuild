@@ -2,7 +2,7 @@
 
 > Egret Engine 7 is an open-source TypeScript game engine. Use `play` with `egret2d.js` for 2D or `play3d` with `egret3d.js` for World3D. Both have module entries. Check the installed build and target host before choosing APIs.
 
-## 7.6 feature freeze
+## 7.6 display and input
 
 Check the installed build before using [the five 7.6.0 display features](guide/cards/changes/changed-in-7-6.txt). They are opt-in through `@egret/engine/display`. A 7.6 single-file build needs `--with display` or `--with studio,display`. Check the runtime exports of the selected Wing engine before writing imports.
 

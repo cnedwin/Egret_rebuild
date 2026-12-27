@@ -8,7 +8,7 @@
 
 | 指南 | 从哪里开始 |
 | --- | --- |
-| [白鹭引擎 7.5.0](release-archives.md) | 用 [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.5.0) 建项，或给现有项目添加 [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.5.0)。[指南](agent-guide.md#不使用-wing-的离线项目)支持离线查询。 |
+| [白鹭引擎 7.6.0](release-archives.md) | 用 [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.6.0) 建项，或给现有项目添加 [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.6.0)。[指南](agent-guide.md#不使用-wing-的离线项目)支持离线查询。 |
 | [Egret Wing 1.8.1](wing-mobile-builds.md) | 12 款离线模板使用引擎 7.5.0。默认导出的原生工程需要配套的 RSDK 1.3.0 工具包。依赖浏览器接口的离线游戏可选 H5。Windows 完整安装包内置 EGS 0.8.3。 |
 | [RSDK 1.3.0](rsdk-developer-preview.md) | 适用于引擎 7.5.0。引擎 7.4.0 请用 [RSDK 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.1)，7.3.2 请用 [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0)，7.3.1 请用 [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1)。 |
 | [白鹭桌面播放器 0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0) | Windows x64、Linux x64 和 Apple 芯片 Mac 的未签名原型。游戏可随窗口缩放，支持鼠标按键、滚轮、输入法和文本复制粘贴。Wing 打包 PC 版需要宿主源码匹配的完整工程。 |

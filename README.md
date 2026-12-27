@@ -20,7 +20,7 @@ Try placing the first house in a [riverside village](https://cnedwin.github.io/P
 With Node.js 26.7.0, create a playable brick breaker.
 
 ```sh
-npm create egret@7.5.0 my-game
+npm create egret@7.6.0 my-game
 cd my-game
 npm install
 npm start
@@ -28,11 +28,11 @@ npm start
 
 Open [the game](http://127.0.0.1:8000) and move the paddle with the arrow keys. In `main.mjs`, change the paddle speed from `300` to `450`, save and reload.
 
-- **3D** · Start with `npm create egret@7.5.0 my-game -- --3d` instead of the first command. Move with the arrow keys or WASD and press Space to jump onto the platform. Collect all four stars.
+- **3D** · Start with `npm create egret@7.6.0 my-game -- --3d` instead of the first command. Move with the arrow keys or WASD and press Space to jump onto the platform. Collect all four stars.
 - **Coding agents** · Both starters include `AGENTS.md`, `CLAUDE.md` and an offline guide. Open the project folder in your agent.
-- **Download** · The [editable starter](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.5.0/egret-first-game.zip) is a smaller example. Unzip it, run `npm install` and `npm start`, then click the gold square.
+- **Download** · The [editable starter](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.6.0/egret-first-game.zip) is a smaller example. Unzip it, run `npm install` and `npm start`, then click the gold square.
 
-Already have a project? Run `npm install --save-exact @egret/engine@7.5.0` for modules. For a single script, choose `@egret/2d` or `@egret/3d`, or [download the browser files and licences](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.5.0/egret-browser.zip).
+Already have a project? Run `npm install --save-exact @egret/engine@7.6.0` for modules. For a single script, choose `@egret/2d` or `@egret/3d`, or [download the browser files and licences](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.6.0/egret-browser.zip). The prebuilt scripts omit `@egret/engine/display`. For a [custom single file](knowledge-base/en/docs/release-archives.md), add `--with display`.
 
 ### Play a template in Egret Wing
 
@@ -57,7 +57,7 @@ Pick one of 12 games and play offline. You only need a coding agent for assisted
 | Build menus from your own pictures | [Skin UI](knowledge-base/en/docs/skin-ui.md) has buttons, scrolling lists, windows and text boxes that look the way you draw them. Available from Engine 7.5.0. |
 | Animate a character | [Pose a character in Wing](Wing/README.md#pose-a-character-and-use-it-in-a-scene), then [play the exported animation](Bones/README.md) with `@egret/bones` and Egret Mesh2D. |
 | Refine a 3D asset | [Preview and edit a model in Wing](Wing/README.md#shape-and-check-a-3d-model). For eligible static GLB files, [prepare a second level of detail](knowledge-base/en/docs/world3d-offline-lod.md) for distant views. |
-| Work with a coding agent | Start a game with [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.5.0) or add [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.5.0) to an existing project. See the [offline guide](knowledge-base/en/docs/agent-guide.md#offline-projects-without-wing), [llms.txt](llms.txt) and [first playable interaction](guide/cards/game/first-playable-world.txt). |
+| Work with a coding agent | Start a game with [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.6.0) or add [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.6.0) to an existing project. See the [offline guide](knowledge-base/en/docs/agent-guide.md#offline-projects-without-wing), [llms.txt](llms.txt) and [first playable interaction](guide/cards/game/first-playable-world.txt). |
 | Run a multiplayer match | [Egret Game Server](GameServer/README.md) runs TypeScript rules on a Rust host. Open two player views and a spectator view, then try reconnecting. |
 | Export a mini game | Check assets and subpackages in Wing, then preview in the official [WeChat](Wing/README.md#5-test-a-wechat-mini-game) or [Douyin](Wing/README.md#51-test-a-douyin-mini-game) developer tools. |
 | Build a mobile app | [Choose Wing or RSDK](#mobile-apps) for Android, iOS or HarmonyOS. |
@@ -88,7 +88,7 @@ Each product ships independently. Choose a version below for downloads. Egret De
 
 | Release | npm | Highlights |
 | --- | --- | --- |
-| [Egret Engine 7.5.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.5.0) | [`@egret/engine`](https://www.npmjs.com/package/@egret/engine/v/7.5.0) | Build screens with [Skin UI](knowledge-base/en/docs/skin-ui.md), try 13 [2D shader effects](knowledge-base/en/docs/shader-effects-2d.md) and trace missing images with [texture diagnostics](knowledge-base/en/docs/2d-textures.md). |
+| [Egret Engine 7.6.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.6.0) | [`@egret/engine`](https://www.npmjs.com/package/@egret/engine/v/7.6.0) | [Cache a static panel](knowledge-base/en/docs/display-textures-76.md), [let clicks pass through transparent pixels](knowledge-base/en/docs/display-picking-76.md) and [tell when an object leaves the stage or is disposed](knowledge-base/en/docs/display-lifecycle-76.md). |
 | [Egret Wing 1.8.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.8.1) | [`@egret/wing`](https://www.npmjs.com/package/@egret/wing/v/1.8.1) | Import Egret 5 games for screen comparisons, edit skin UIs on stage and preview 2D shaders live. The 12 templates use Engine 7.5.0. Existing projects keep their pinned engine. The full Windows installer includes EGS 0.8.3. |
 | [Egret Bones 7.1.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/bones-v7.1.2) | [`@egret/bones`](https://www.npmjs.com/package/@egret/bones/v/7.1.2) | Play skeletal animations on their own or mount them with Mesh2D. The installation guide now pairs Bones with Engine 7.4.0. |
 | [RSDK 1.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.0) | [`@egret/rsdk`](https://www.npmjs.com/package/@egret/rsdk/v/1.3.0) · [`@egret/rsdk-build-tools`](https://www.npmjs.com/package/@egret/rsdk-build-tools/v/1.3.0) | Android, iOS and HarmonyOS source kits for Engine 7.5.0 with skin UIs and support for screen safe areas. |
