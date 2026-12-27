@@ -106,12 +106,15 @@ export const canRun = () => Boolean(findBrowser());
  * The model that `source` makes: `{ source, model, modelStats, clips, report, views }`, with the bytes of the .glb, what
  * Wing measured in it as text, and its four views as the pixels of a picture in base64, unless none could be drawn. Rejects
  * with `MODEL_PLAN_INVALID` and the `reason` for the module's author, or with `MODEL_CODE_NO_BROWSER`. `pageMs` is the
- * time a page has.
+ * time a page has. With `picture: false` Wing still opens and checks the exported file, but skips the four views.
  */
-export async function modelOfModule(source, { budget = DEFAULT_MODEL_BUDGET, signal, pageMs = PAGE_MS } = {}) {
+export async function modelOfModule(
+  source,
+  { budget = DEFAULT_MODEL_BUDGET, signal, pageMs = PAGE_MS, picture = true } = {}
+) {
   const dir = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'wing-model-code-'));
   const worker = new Worker(new URL(import.meta.url), {
-    workerData: { kind: 'wing-model-code', dir, source, budget, pageMs },
+    workerData: { kind: 'wing-model-code', dir, source, budget, pageMs, picture },
     execArgv: [],
     resourceLimits: { maxOldGenerationSizeMb: WORKER_HEAP_MB }
   });
@@ -138,7 +141,7 @@ export async function modelOfModule(source, { budget = DEFAULT_MODEL_BUDGET, sig
 }
 
 /** Makes the model in the worker: runs the module, checks its file, and looks at what the file shows. */
-async function make({ dir, source, budget, pageMs }) {
+async function make({ dir, source, budget, pageMs, picture }) {
   const bench = openBench({ sealed: true, pageMs });
   const options = { bench, budget, engineDir: BUILTIN_ENGINE_DIR };
   try {
@@ -151,7 +154,7 @@ async function make({ dir, source, budget, pageMs }) {
     const { lost } = made.exported;
     const model = fs.readFileSync(path.join(dir, 'assets', 'model.glb'));
     fs.writeFileSync(path.join(dir, 'src', 'result.mjs'), opening(model));
-    const shown = await lookAtModel(dir, { model: 'src/result.mjs', views: VIEWS }, options);
+    const shown = await lookAtModel(dir, { model: 'src/result.mjs', views: VIEWS }, { ...options, picture });
     if (!shown.ok) return { problem: `The .glb the module gave cannot be opened. ${describeLook(shown)}` };
     const [{ triangles, parts, clips }] = shown.models;
     if (triangles > MOST_TRIANGLES)
