@@ -19,6 +19,7 @@ import { makeReadings } from './readings.ts';
 import { inSight, sightOf } from './sight.ts';
 import { lamplight, nightfall, softSpot } from './softLight.ts';
 import { backdrop, onStage } from './view.ts';
+import { cream, gold, mist } from './paper.ts';
 import { H, W } from '../stage.ts';
 import { state, type Run, type Point } from '../state.ts';
 import { makeEvolutionView } from './evolutionView.ts';
@@ -53,11 +54,45 @@ function visible(game: PlayGame, point: Point) {
   return inSight(sightOf(game), point.x, point.y, 34);
 }
 
+// Keep the first frame independent of the texture queue, including on a cold start.
+function departureLight(game: PlayGame, wing: WingContext) {
+  const light = game.sprite(g => {
+    for (const side of [-1, 1]) {
+      g.lineStyle(1, gold, .55).moveTo(side * 32, 0).lineTo(side * 138, 0).endFill()
+        .beginFill(gold).drawCircle(side * 32, 0, 2).endFill();
+    }
+    g.lineStyle(2, gold).drawCircle(0, -16, 6).endFill()
+      .beginFill(0x15434b).drawRoundRect(-13, -13, 26, 30, 8).endFill()
+      .lineStyle().beginFill(gold).drawRoundRect(-8, -9, 16, 22, 5).endFill()
+      .beginFill(cream).drawCircle(0, 2, 5).endFill()
+      .beginFill(gold).drawRect(-16, -15, 32, 3).drawRect(-16, 16, 32, 3).endFill();
+  }, game.ui);
+  light.x = W / 2;
+  light.y = H / 2 - 53;
+  light.touchEnabled = light.touchChildren = false;
+  const zh = wing.language === 'zh';
+  const label = zh ? '正在点亮引航灯…' : 'Lighting the beacons…';
+  wing.tag(light, { id: 'departure-light', label, role: 'status' });
+  // A transient view keeps the voyage's editable text and button numbers stable.
+  const words = game.show({
+    area: 'screen', label, root: { type: 'panel', width: 'fill', height: 'fill', children: [
+      { type: 'text', text: data.map[wing.language], anchor: 'center', y: 6, align: 'center',
+        size: 32, color: cream, bold: true, fontFamily: zh ? 'SimSun' : 'Georgia' },
+      { type: 'text', text: label, anchor: 'center', y: 48, align: 'center',
+        size: 19, color: mist, fontFamily: 'Microsoft YaHei UI' }
+    ] }
+  });
+  return () => { words.close(); game.remove(light); };
+}
+
 function makeField(game: PlayGame, wing: WingContext, run: Run) {
   requireSavedReceipt(run);
   frameCamera(game, run);
   game.world.x=-game.view.x;game.world.y=-game.view.y;
   const lens=game.sprite();
+  // The browser keeps submitting frames while setup awaits the artwork. Keep the
+  // unfinished sea and HUD out of those frames without pausing the held pointer.
+  lens.visible=false;
   const layer=()=>game.sprite(undefined,lens);
   const terrain=layer(),dusk=layer(),groundLight=layer(),gemsLayer=layer(),omenFloor=layer(),foeLayer=layer();
   const river=starRiver(game,gemsLayer,data.rules.gemCap);
@@ -65,6 +100,7 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
   const numbers=damageFigures(game,layer()),readings=makeReadings(game);
   // The readings and signals of a voyage. They go together when a choice is laid over the field.
   const chrome=game.sprite(undefined,game.ui);
+  chrome.visible=false;
   plate.visible=false;
   const shore=makeShore(game,wing,terrain);
   const air=harborAir(game,groundLight,layer());
@@ -626,15 +662,17 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
     } else if ((run as Run).phase==='rescue') offerRescue();
     else if ((run as Run).phase==='end') endVoyage();
   }
-  paint(0);
-  onStage(game,wing,()=>{if(!leaving && fieldScope.state==='open' && !draft && !rescue){paintedAt=-1;paint(0);}});
-  const loaded = Promise.all(artLoads).then(() => {
-    if (fieldScope.state !== 'open') return;
-    paintedAt=-1;paint(0);
+  const dismissLight = departureLight(game, wing);
+  const loaded = Promise.all(artLoads);
+  function reveal() {
+    // onStage paints immediately at the latest size, then on subsequent resizes.
+    onStage(game,wing,()=>{if(!leaving && fieldScope.state==='open' && !draft && !rescue){paintedAt=-1;paint(0);}});
+    dismissLight();
+    lens.visible=chrome.visible=true;
     if (run.phase === 'draft') chooseFromBench();
     if (run.phase === 'rescue') offerRescue();
-  });
-  return { advance, loaded };
+  }
+  return { advance, loaded, reveal };
 }
 
 export function registerField(wing: WingContext): void {
@@ -644,6 +682,9 @@ export function registerField(wing: WingContext): void {
     label: wing.text('field.scene'),
     async setup(game,w) {
       const id = ++version;
+      const scene = w.scenes.scope;
+      const current = () => id === version && w.scenes.current === 'field' &&
+        scene.state === 'open' && game.scope.state === 'open';
       field = null;
       if (!state.run) { goto(game,w,'title'); return; }
       game.timeScale = 1;
@@ -656,10 +697,12 @@ export function registerField(wing: WingContext): void {
       try {
         await visit.loaded;
       } catch (error) {
-        if (id !== version || w.scenes.current !== 'field' || (error as Error)?.name === 'AbortError') return;
+        if (!current()) return;
         throw error;
       }
-      if (id === version && w.scenes.current === 'field') field = visit;
+      if (!current()) return;
+      visit.reveal();
+      field = visit;
     },
     update(dt) { field?.advance(dt); }
   });

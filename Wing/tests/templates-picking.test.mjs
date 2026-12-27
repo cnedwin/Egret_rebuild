@@ -3,11 +3,102 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { createWingServer } from '../server/index.mjs';
 import { FEATURED_TEMPLATE_IDS } from '../server/workspace-manager.mjs';
 import { isolateWingHome } from './wing-home.mjs';
 
 isolateWingHome();
+
+// The voyage can stop before the tap reaches the button, before the checkpoint is accepted, or during
+// the asynchronous field setup. Observe these separately without advancing the game or replaying input.
+function watchPage(page, sub) {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const pending = new Set();
+  const failed = [];
+  let voyage;
+  sub.after(async () => {
+    try {
+      if (voyage) {
+        // A stalled renderer must not keep the failed test from closing its page.
+        const trace = await Promise.race([
+          voyage.evaluate(read => read()).catch(error => error.message.split('\n')[0]),
+          delay(1000, 'renderer did not answer', { ref: false })
+        ]);
+        const loading = [...pending].slice(0, 4).map(r => new URL(r.url()).pathname);
+        sub.diagnostic('Fogharbor ' + JSON.stringify({ trace, errors, loading, failed: failed.slice(0, 4) }));
+      }
+    } finally {
+      await page.close();
+    }
+  });
+  async function watchVoyage(button = null) {
+    page.on('request', request => pending.add(request));
+    page.on('requestfinished', request => pending.delete(request));
+    page.on('requestfailed', request => {
+      pending.delete(request);
+      failed.push([new URL(request.url()).pathname, request.failure()?.errorText]);
+    });
+    page.on('response', response => {
+      if (response.status() >= 400) failed.push([new URL(response.url()).pathname, response.status()]);
+    });
+    voyage = await page.evaluateHandle(button => {
+      const { runtime, wing } = window.__wingController;
+      const events = [];
+      const note = (event, detail) => events.push([Math.round(performance.now()), event, detail]);
+      const state = () => {
+        const game = runtime.rawGame;
+        const loop = game?.browser?.loop;
+        const host = game?.browser?.host?.getStatus();
+        const reported = runtime.latestState;
+        return {
+          current: wing.scenes.current,
+          reported: reported?.scene,
+          time: reported?.time,
+          round: runtime.round,
+          updates: runtime.frameCount,
+          frames: loop?.snapshot().frames,
+          lastSerial: host?.lastSerial,
+          pendingFrames: host?.pendingFrames,
+          firstSubmitMs: game?.browser?.getStartupTiming?.().firstSubmitMs,
+          loop: loop?.state,
+          paused: game?.paused,
+          errors: runtime.errors.slice(0, 2)
+        };
+      };
+      note('title ready', state());
+      for (const type of ['pointerdown', 'pointerup', 'pointercancel']) {
+        window.addEventListener(type, e => note(type, [e.pointerId, e.clientX, e.clientY]), true);
+      }
+      runtime.rawGame.browser.pointer.observe(({ kind, contact, target, reason }) => {
+        note(kind, { id: contact.session.pointerId, button: button ? button === target : undefined, reason });
+      });
+      let current = wing.scenes.current;
+      window.addEventListener('wing-stage-event', ({ detail }) => {
+        if (detail.type === 'funnel-event' && detail.event === 'level_start') note('level_start', detail.at);
+        if (detail.type === 'scenes-updated' && detail.currentScene !== current) {
+          current = detail.currentScene;
+          note('scene', current);
+        }
+      });
+      let last = 'title';
+      const timer = setInterval(() => {
+        const reported = runtime.latestState;
+        if (reported?.scene !== last) {
+          last = reported?.scene;
+          note('reported', state());
+        }
+        if (last === 'field' && reported.time > 0) {
+          note('playing', state());
+          clearInterval(timer);
+        }
+      }, 100);
+      return () => ({ events, elapsed: Math.round(performance.now()), final: state() });
+    }, button);
+  }
+  return { errors, watchVoyage };
+}
 
 // Design centre, width and height of the playable face, and the first scene a fresh game shows after a tap.
 // Tidelight plays its first puzzle on the title itself. The door in Lantern Bay is painted 1.5 units below its pivot.
@@ -42,9 +133,7 @@ test('Each official template keeps its opening action on the painted key when th
       const design = JSON.parse(fs.readFileSync(project, 'utf8'));
       const viewport = { width: design.width, height: design.height };
       const page = await browser.newPage({ viewport, hasTouch: true });
-      sub.after(() => page.close());
-      const errors = [];
-      page.on('pageerror', error => errors.push(error.message));
+      const { errors, watchVoyage } = watchPage(page, sub);
       await page.goto(previewOrigin + '/stage.html?project=' + id);
       const opening = () =>
         page.waitForFunction(
@@ -136,6 +225,7 @@ test('Each official template keeps its opening action on the painted key when th
       }, width);
       assert.deepEqual(point.area, { x: -width / 2, y: offset - height / 2, width, height }, id);
       assert.ok(point.centre && !point.outside && point.onCanvas, JSON.stringify(point));
+      if (id === 'fogharbor-lamplighter') await watchVoyage(control);
       await page.touchscreen.tap(Math.round(point.x), Math.round(point.y));
       await page.waitForFunction(
         ({ id, scene }) => {
@@ -157,9 +247,7 @@ test('Each official template keeps its opening action on the painted key when th
 
   await t.test('Fogharbor steers with the same finger that dragged the boat away from the title', async sub => {
     const page = await browser.newPage({ viewport: { width: 960, height: 540 }, hasTouch: true });
-    sub.after(() => page.close());
-    const errors = [];
-    page.on('pageerror', error => errors.push(error.message));
+    const { errors, watchVoyage } = watchPage(page, sub);
     await page.goto(previewOrigin + '/stage.html?project=fogharbor-lamplighter');
     await page.waitForFunction(
       () => {
@@ -187,6 +275,7 @@ test('Each official template keeps its opening action on the painted key when th
       }, time);
       return (await state.jsonValue()).distanceWalked - distanceWalked;
     };
+    await watchVoyage();
     await drag('touchStart', 180, 220);
     await drag('touchMove', 255, 220);
     // The screen name changes before setup has loaded the field's textures.
@@ -213,6 +302,85 @@ test('Each official template keeps its opening action on the painted key when th
       sailing > 10 && centred < 10 && steering > 10 && released < 10,
       JSON.stringify({ sailing, centred, steering, released })
     );
+    assert.deepEqual(errors, []);
+  });
+
+  await t.test('Fogharbor keeps the unfinished field hidden until the last landmark arrives', async sub => {
+    const page = await browser.newPage({ viewport: { width: 960, height: 540 }, hasTouch: true });
+    const { errors } = watchPage(page, sub);
+    await page.goto(previewOrigin + '/stage.html?project=fogharbor-lamplighter');
+    const timeout = { timeout: 90_000 };
+    await page.waitForFunction(() => window.__wingController?.runtime.latestState?.scene === 'title', null, timeout);
+    // Hold a real, non-preloaded texture. Let the render loop and all other loads proceed normally.
+    const asset = await page.evaluate(
+      () => new URL(window.__wingController.wing.asset('mark-post'), location.href).href
+    );
+    const { origin, pathname } = new URL(asset);
+    const match = url => url.origin === origin && url.pathname === pathname;
+    const gate = Promise.withResolvers();
+    await page.route(
+      match,
+      async route => {
+        await gate.promise;
+        if (!page.isClosed()) await route.continue();
+      },
+      { times: 1 }
+    );
+    const checkFrame = async loading => {
+      const serial = await page.evaluate(
+        () => window.__wingController.runtime.rawGame.browser.host.getStatus().lastSerial
+      );
+      await page.waitForFunction(
+        previous => {
+          const { runtime } = window.__wingController;
+          if (runtime.errors.length) throw Error(runtime.errors.join(', '));
+          return runtime.rawGame.browser.host.getStatus().lastSerial > previous;
+        },
+        serial,
+        timeout
+      );
+      const view = await page.evaluate(() => {
+        const ctrl = window.__wingController;
+        const boxes = ctrl.getEntityScreenBoxes();
+        const keeper = ctrl.wing.table('characters', []).find(row => row.id === 'cen');
+        return {
+          scene: ctrl.wing.scenes.current,
+          loading: boxes.some(box => box.id === 'departure-light'),
+          landmark: boxes.some(box => box.id === 'mark-post'),
+          hud: ctrl.getShownWords().includes(keeper[ctrl.wing.language]),
+          playing: ctrl.runtime.latestState.time > 0,
+          errors: ctrl.runtime.errors
+        };
+      });
+      assert.deepEqual(view, {
+        scene: 'field',
+        loading,
+        landmark: !loading,
+        hud: !loading,
+        playing: !loading,
+        errors: []
+      });
+    };
+    try {
+      const [x, y] = openings['fogharbor-lamplighter'];
+      await Promise.all([page.waitForRequest(req => match(new URL(req.url())), timeout), page.touchscreen.tap(x, y)]);
+      await page.setViewportSize({ width: 1180, height: 570 });
+      await page.waitForFunction(() => window.__wingController.runtime.rawGame.screen.width > 960, null, timeout);
+      await checkFrame(true);
+      assert.equal(await page.evaluate(() => window.__wingController.runtime.latestState.time), 0);
+    } finally {
+      gate.resolve();
+    }
+    await page.waitForFunction(
+      () => {
+        const { runtime } = window.__wingController;
+        if (runtime.errors.length) throw Error(runtime.errors.join(', '));
+        return runtime.latestState.scene === 'field' && runtime.latestState.time > 0;
+      },
+      null,
+      timeout
+    );
+    await checkFrame(false);
     assert.deepEqual(errors, []);
   });
 });
