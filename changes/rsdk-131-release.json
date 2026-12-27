@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-27",
+  "en": {
+    "title": "RSDK 1.3.1 for Engine 7.6.0",
+    "body": "The Android, iOS and HarmonyOS source kits use Engine 7.6.0. Native builds resolve @egret/engine/display without browser pixel readers. If a public Maven endpoint returns HTTP 403 for the Android V8 AAR, the build can try another listed source and still checks the same SHA-256. Keep RSDK 1.3.0 for Engine 7.5.0 projects."
+  },
+  "zh": {
+    "title": "配套引擎 7.6.0 的 RSDK 1.3.1",
+    "body": "Android、iOS 和 HarmonyOS 源码套件采用引擎 7.6.0。原生工程可引入 @egret/engine/display，无需打包浏览器的像素回读代码。若公共 Maven 站点下载 Android V8 AAR 时返回 HTTP 403，构建工具可尝试清单中的另一来源，并按原有 SHA-256 校验。使用引擎 7.5.0 的项目请保留 RSDK 1.3.0。"
+  }
+}
