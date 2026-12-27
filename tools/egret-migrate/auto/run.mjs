@@ -11,6 +11,7 @@ import path from 'node:path';
 import { isFile, isFolder } from '../classic-project.mjs';
 import { MIGRATE_VERSION, TARGET_ENGINE_VERSION } from '../compat/versions.mjs';
 import { refuse } from '../inspect.mjs';
+import { framesIn } from '../rewrite/live.mjs';
 import { findAgents, takeTurn } from './agents.mjs';
 import { readJson } from './gates.mjs';
 import { beginVersions, closeFolder, keep, standStill } from './git.mjs';
@@ -98,7 +99,7 @@ const flags = (options, names) =>
     return value === undefined || value === false ? [] : [value].flat().flatMap(one => [`--${name}`, String(one)]);
   });
 
-/** The windows in which every way is played once more: a longer one, the screen of a phone, and last the first again. */
+/** The windows in which the game is played once more: a longer one, the screen of a phone, and last the first again. */
 function windowsFor([width, height]) {
   const tall = height >= width,
     turn = (one, other) => (tall ? `${one}x${other}` : `${other}x${one}`);
@@ -374,7 +375,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
       state.change(() => {
         run.jobs = [
           ...pieces.map(piece => freshJob(piece, albumOf(piece, ledger, run.screens))),
-          ...walksFor(stepsIn(own('steps')), pieces, view)
+          ...walksFor(stepsIn(own('steps')), pieces, view, ledger)
         ];
       });
       state.note('planned', { pieces: pieces.length, walks: run.jobs.length - pieces.length });
@@ -489,8 +490,27 @@ export function tapsIn(text) {
   return taps.filter((one, n) => one && one !== taps[n - 1]).slice(0, 12);
 }
 
+/**
+ * The fewest ways that show every interface and run every file that any way runs. The place of things in another window
+ * needs no more: what a way does was held against the original before. `frames` tells the length of a way.
+ */
+export function waysToSeeAll(ways, { units, skins }, frames = () => 1) {
+  const shows = new Map(ways.map(way => [way, new Set()]));
+  for (const { file, seen = [] } of skins) for (const name of seen) shows.get(name.split(': ')[0])?.add(`skin ${file}`);
+  for (const { id, does } of units) for (const { by = [] } of does) for (const way of by) shows.get(way)?.add(id);
+  const left = new Set([...shows.values()].flatMap(all => [...all])),
+    taken = [];
+  while (left.size) {
+    const news = way => shows.get(way).intersection(left).size / frames(way),
+      best = ways.reduce((one, other) => (news(other) > news(one) ? other : one));
+    taken.push(best);
+    for (const one of shows.get(best)) left.delete(one);
+  }
+  return ways.filter(way => taken.includes(way));
+}
+
 /** The jobs that play the ways through the game. Each waits for the pieces whose code runs on it. */
-function walksFor(steps, pieces, view) {
+function walksFor(steps, pieces, view, ledger) {
   const walks = steps.map(file => {
     const name = path.basename(file, '.mjs'),
       taking = pieces.filter(one => one.steps.includes(name));
@@ -501,10 +521,14 @@ function walksFor(steps, pieces, view) {
     };
   });
   let before = walks.length ? walks.map(one => one.id) : pieces.map(one => one.id);
+  const names = steps.map(file => path.basename(file, '.mjs')),
+    lengths = new Map(names.map((name, n) => [name, framesIn(fs.readFileSync(steps[n], 'utf8'))])),
+    fewest = waysToSeeAll(names, ledger, name => lengths.get(name)).map(name => `${name}.mjs`);
   const windows = windowsFor(view).map(one => {
     const job = {
       ...{ kind: 'walk', names: [one.view ?? `${view.join('x')}`], title: one.view ?? view.join('x') },
-      ...{ needs: before, units: pieces.flatMap(piece => piece.units), steps: steps.map(file => path.basename(file)) },
+      ...{ needs: before, units: pieces.flatMap(piece => piece.units) },
+      steps: one.whole || !fewest.length ? steps.map(file => path.basename(file)) : fewest,
       ...{ places: [], skins: [], files: [], free: true, status: 'waiting', turns: 0 },
       ...one
     };

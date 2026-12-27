@@ -18,7 +18,7 @@ import { troublesOf, workThrough, writeParts } from '../../tools/egret-migrate/a
 import { doAct } from '../../tools/egret-migrate/auto/acts.mjs';
 import { inLayers, planWork } from '../../tools/egret-migrate/auto/plan.mjs';
 import { jsonIn, linesOf } from '../../tools/egret-migrate/auto/prompts.mjs';
-import { tapsIn } from '../../tools/egret-migrate/auto/run.mjs';
+import { tapsIn, waysToSeeAll } from '../../tools/egret-migrate/auto/run.mjs';
 import { serveRun } from '../../tools/egret-migrate/auto/server.mjs';
 import { openState } from '../../tools/egret-migrate/auto/state.mjs';
 import { unzipInto } from '../../tools/egret-migrate/auto/unzip.mjs';
@@ -110,6 +110,29 @@ test('a large game is divided further, and no piece waits for a later one', () =
     before.add(one.id);
   }
   assert.ok(work.filter(one => one.kind === 'feature').length >= 10);
+});
+
+test('another window is looked at along the fewest ways that show everything', () => {
+  const does = (...by) => [{ by }, { by: [] }, {}],
+    ledger = {
+      skins: [
+        { file: 'Shop.exml', seen: ['01-start: shop', '02-shop: shop'] },
+        { file: 'Quest.exml', seen: ['03-quest: quest-panel'] },
+        { file: 'Never.exml', seen: [] }
+      ],
+      units: [
+        { id: 'Home.ts', does: does('01-start', '02-shop', '03-quest') },
+        { id: 'Lost.ts', does: does('x-lost') }
+      ]
+    },
+    ways = ['01-start', '02-shop', '03-quest', 'x-lost'];
+  assert.deepEqual(waysToSeeAll(ways, ledger), ['01-start', '03-quest', 'x-lost']);
+  // Of two that show the same, the shorter one.
+  assert.deepEqual(
+    waysToSeeAll(ways, ledger, way => (way === '01-start' ? 900 : 300)),
+    ['02-shop', '03-quest', 'x-lost']
+  );
+  assert.deepEqual(waysToSeeAll([], ledger), []);
 });
 
 test('files that use each other in a circle stay together', () => {

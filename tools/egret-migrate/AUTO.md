@@ -39,7 +39,7 @@ A piece becomes part of the game when all of this holds:
 - no file of another piece was touched;
 - a second agent, which did not write it, compared it with the old code and found nothing grave.
 
-Once all pieces on a way through the game are there, both games play it with the same steps, and what looks, sounds or counts differently goes back to an agent with the pictures. In the end every way is played again in a longer window, on the sharp screen of a phone, and once more in the first window.
+Once all pieces on a way through the game are there, both games play it with the same steps, and what looks, sounds or counts differently goes back to an agent with the pictures. Then every interface is looked at again in a longer window and on the sharp screen of a phone, and in the end all ways are played once more.
 
 An agent that brings nothing further begins afresh, then the other agent tries, and then the piece is set aside with the reason while the rest goes on. Pieces set aside are the only ones that wait for you.
 
