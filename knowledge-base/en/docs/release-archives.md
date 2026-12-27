@@ -23,7 +23,7 @@ On November 22, 2026, GitHub returned 404 for the tags and release downloads of 
 
 **Before upgrading a native project**, check the [release list](https://github.com/cnedwin/Egret_rebuild/releases) for matching tools. Keep Engine 7.4.0 when packaging with Wing 1.7.0 and RSDK 1.2.1. Keep Engine 7.5.0 when packaging with Wing 1.8.1 and RSDK 1.3.0.
 
-For native mobile builds with Engine 7.6.0, use [RSDK 1.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.1) and verify that `engineVersion` in the platform kit’s `kit.json` is `7.6.0`.
+The 12 templates in [Wing 1.9.0](wing-mobile-builds.md) use the standard Studio build of Engine 7.6.0, which omits the optional `display` module. Existing projects keep their pinned version. For native mobile builds with 7.6.0, use [RSDK 1.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.1) and verify that `engineVersion` in the platform kit’s `kit.json` is `7.6.0`.
 
 ## What's new in 7.6.0
 

@@ -25,7 +25,7 @@ import { gameTextureBytes } from './studio-texture.mjs';
 import { slotLevels } from './slot-lod.mjs';
 import { motionforgePreviewPage } from './spine-character.mjs';
 import { checkShaderDraft } from './shader-check.mjs';
-import { runtimeImports, transpileModuleForLiveStage, transpileModuleTextForLiveStage } from './ts-modular.mjs';
+import { legacyStageMode, runtimeImports, transpileModuleForLiveStage, transpileModuleTextForLiveStage } from './ts-modular.mjs';
 
 // Historical code may read local runtime and asset files, but cannot start workers, embed other pages or pay.
 const historyPolicy = [
@@ -1002,12 +1002,18 @@ export async function startPreview({
           res.end(req.method === 'HEAD' ? undefined : code);
           return;
         }
+        const mode = dir && moduleExtension.test(file)
+          ? legacyStageMode(dir, file, edit?.files, url.searchParams.getAll('__wingStageMode').at(-1))
+          : undefined;
         if (dir && file === 'game.mjs' && archivedWebEntry(dir)) {
           const code = transpileModuleTextForLiveStage(
             "import './src/main.ts';\n",
             path.join(dir, file),
             dir,
-            edit?.files
+            edit?.files,
+            '',
+            undefined,
+            mode
           );
           res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
           res.end(req.method === 'HEAD' ? undefined : code);
@@ -1034,9 +1040,10 @@ export async function startPreview({
                   moduleRoot,
                   edit.files,
                   '',
-                  edit.breakpoints?.[file]
+                  edit.breakpoints?.[file],
+                  mode
                 )
-              : transpileModuleForLiveStage(target, moduleRoot, edit?.files);
+              : transpileModuleForLiveStage(target, moduleRoot, edit?.files, mode);
             res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
             res.end(code);
             return;

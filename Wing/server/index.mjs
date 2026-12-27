@@ -146,6 +146,7 @@ import {
 import {
   ensureTsToolingFiles,
   refreshTsToolingFiles,
+  projectIs3d,
   ModuleUpgradeError,
   upgradeProjectToModularTs,
   listProjectSourceFiles,
@@ -855,7 +856,11 @@ export async function createWingServer(options = {}) {
     });
 
     return {
-      project,
+      // Infer a legacy game's mode for the open editor only. Do not rewrite its metadata or scan the whole hub.
+      project:
+        project.mode === '2d' || project.mode === '3d'
+          ? project
+          : { ...project, mode: projectIs3d(dir) ? '3d' : '2d' },
       tuning,
       tables,
       layout,

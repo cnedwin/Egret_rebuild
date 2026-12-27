@@ -6,14 +6,14 @@ Choose a starting point below, or browse the full [English knowledge base](knowl
 
 ## Current project entry
 
-The [release table](README.md#releases-and-changelog) lists the published versions of Egret Engine, Wing, Bones, RSDK, Game Server and Migrate. Use the documentation at the tag you installed. The main branch may include unreleased features. [Release history](https://github.com/cnedwin/Egret_rebuild/releases) · [Website](https://www.egret.com/english/)
+The [release table](README.md#releases-and-changelog) lists matching versions of Egret Engine, Wing, Bones, RSDK, Game Server and Migrate. Use the documentation at the tag you installed. The main branch may include unreleased features. [Release history](https://github.com/cnedwin/Egret_rebuild/releases) · [Website](https://www.egret.com/english/)
 
 - **Try the engine in a game.** [Play the community showcase](https://cnedwin.github.io/PortedGamesEgret/?lang=en) · [Browse the game sources](https://github.com/cnedwin/PortedGamesEgret) · [Iterate and retest with 26 games](knowledge-base/en/docs/game-iteration.md)
 - **Start with a template.** [Install and launch Wing](Wing/npm/README.md) · [Try a rule change on a copy](Wing/docs/GAMEPLAY-GENES.md) · [Wing guide](Wing/README.md)
 - **Animate a character.** [Create and edit motions in Wing](Wing/README.md#pose-a-character-and-use-it-in-a-scene) · [Play exported clips with Egret Bones](Bones/README.md)
 - **Build with code or a coding agent.** [Play](knowledge-base/en/docs/play.md) · [Play3D](knowledge-base/en/docs/play3d.md) · [Single files](knowledge-base/en/docs/single-file.md) · [Public imports](knowledge-base/en/docs/entry-points.md) · [llms.txt](llms.txt) · [Start a project and use the offline guide](knowledge-base/en/docs/agent-guide.md#offline-projects-without-wing)
 - **Test multiplayer.** [Run a match](GameServer/README.md) · [Install and upgrade](GameServer/release/README.md) · [Preview in Wing](GameServer/wing/README.md)
-- **Build for mobile with Wing 1.8.1.** [Choose native RSDK or offline H5 and check local signing tools](knowledge-base/en/docs/wing-mobile-builds.md)
+- **Build for mobile with Wing 1.9.0.** [Choose native RSDK 1.3.1 or offline H5 and check local signing tools](knowledge-base/en/docs/wing-mobile-builds.md)
 - **Build a native app.** [RSDK build toolkit](knowledge-base/en/docs/rsdk-developer-preview.md) · [Portable game entry](knowledge-base/en/docs/native-portable-project.md) · [Platform coverage](knowledge-base/en/docs/runtime-sdk.md) · [Android APK/AAB](knowledge-base/en/docs/android-project-player.md) · [Android build kit](knowledge-base/en/docs/android-migration-build-kit.md) · [iOS app and simulator](runtime-sdk/ios/README.md) · [HarmonyOS HAP](runtime-sdk/harmonyos/README.md)
 - **Bring a legacy game.** [Egret Migrate CLI](tools/egret-migrate/README.md) · [Egret 5 to Android](knowledge-base/en/docs/classic-game-android.md)
 - **Publish to the web or mini-game platforms.** [Browser archives and npm](knowledge-base/en/docs/release-archives.md) · [GitHub Packages browser collection](tools/github-browser-distribution/README.md) · [WeChat host](knowledge-base/en/docs/wechat-minigame.md) · [Test in WeChat](Wing/README.md#5-test-a-wechat-mini-game) · [Test in Douyin](Wing/README.md#51-test-a-douyin-mini-game)

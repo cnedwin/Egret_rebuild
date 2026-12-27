@@ -7,10 +7,10 @@ import { inSight,sightOf } from './sight.ts';
 import { edgeLayer } from './view.ts';
 import { spriteSheetBatch } from './swarm.ts';
 import { beacons } from '../beacons.ts';
-import { effectTexture } from './effectTexture.ts';
+import { effectTexture, keepTexture } from './effectTexture.ts';
 
 export function makeTideSignals(game:PlayGame,wing:WingContext,layer:Sprite,chrome:Sprite) {
-  const scope=game.scope;
+  const scope=wing.scenes.scope;
   const warnings=game.sprite(undefined,layer);
   let faultBatch:ReturnType<typeof spriteSheetBatch>|undefined;
   // The 240 arrival marks have identical ink. Batch every enemy's actual warning
@@ -19,9 +19,8 @@ export function makeTideSignals(game:PlayGame,wing:WingContext,layer:Sprite,chro
     brush.strokeStyle='#ffbd78';brush.lineWidth=2.3;brush.lineJoin='round';
     brush.beginPath();brush.moveTo(1,8);brush.lineTo(26,4);brush.lineTo(32,12);brush.lineTo(63,6);brush.stroke();
   }).then(lease=>{
-    if(!lease)return;
-    if(scope.state!=='open'){lease.release();return;}
-    faultBatch=spriteSheetBatch(game,warnings,scope.use(lease),data.rules.foeCap,undefined,true);
+    if(!keepTexture(scope,lease))return;
+    faultBatch=spriteSheetBatch(scope,warnings,lease,data.rules.foeCap,undefined,true);
   });
   const lines=game.sprite(undefined,layer);
   // During the sparse first tide an arrival can still be behind a HUD plate.

@@ -23,7 +23,7 @@ GitHub 在 2026 年 11 月 22 日核对时对两个更早版本的标签和发�
 
 **原生项目升级前**，请在[发行列表](https://github.com/cnedwin/Egret_rebuild/releases)确认配套工具已发布。使用 Wing 1.7.0 和 RSDK 1.2.1 打包时请保留引擎 7.4.0。使用 Wing 1.8.1 和 RSDK 1.3.0 打包时请保留引擎 7.5.0。
 
-使用引擎 7.6.0 打包原生移动应用时，请选用 [RSDK 1.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.1)，并核对目标平台的 `kit.json` 中 `engineVersion` 为 `7.6.0`。
+[Wing 1.9.0](wing-mobile-builds.md) 的 12 款模板使用引擎 7.6.0 的标准 Studio 版本，默认不含可选的 `display` 模块。已有工程保留锁定版本。用 7.6.0 打包原生移动应用时，请选用 [RSDK 1.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.1)，并核对目标平台的 `kit.json` 中 `engineVersion` 为 `7.6.0`。
 
 ## 7.6.0 更新内容
 

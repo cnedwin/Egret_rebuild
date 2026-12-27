@@ -1,3 +1,4 @@
+import { stageTexture } from './curtain-art.ts';
 import { Bitmap, type PlayGame, type Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { rows } from '../content.ts';
@@ -14,7 +15,7 @@ export async function hangLamp(game:PlayGame,w:WingContext,world:Sprite,view:Spr
   if(!level.arena) return undefined;
   const spec=bossOf(level.arena.bossId);
   const frames=new Map(rows<ShadowFrame>(w,'shadowParts').map(r=>[r.id,r]));
-  const lease=game.scope.use(await game.browser.loadTexture(w.asset('shadow-atlas')));
+  const lease=await stageTexture(game,w,w.asset('shadow-atlas'));
   const layer=game.sprite(undefined,world);
   const entries:{node:Sprite;sample:()=>Foot}[]=[];
   function release(node:Sprite|undefined) {

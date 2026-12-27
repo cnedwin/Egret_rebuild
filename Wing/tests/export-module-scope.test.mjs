@@ -11,6 +11,12 @@ import { unzipSync } from 'fflate';
 import { exportPlayableHtml, exportProjectSourceZip, exportWechatMiniGameZip } from '../server/exporter.mjs';
 import { projectUsesSpine } from '../server/spine-runtime.mjs';
 import { packRgbaSpritesToAtlas } from '../server/atlas-baker.mjs';
+import {
+  ensureTsToolingFiles,
+  projectIs3d,
+  transpileModuleForLiveStage,
+  upgradeProjectToModularTs
+} from '../server/ts-modular.mjs';
 
 const wing = fileURLToPath(new URL('../', import.meta.url));
 
@@ -164,6 +170,30 @@ test('a game whose entry exports something is packed for a mini-game, which has 
   }
 });
 
+for (const [start, mode] of [['wingPlay', '2d'], ['wingPlay3d', '3d']]) {
+  test('upgrading an older ' + mode + ' game without a mode keeps its engine', t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-upgrade-mode-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    fs.writeFileSync(path.join(dir, 'wing.project.json'), JSON.stringify({ id: 'old-game', title: 'Old game' }));
+    fs.writeFileSync(
+      path.join(dir, 'game.mjs'),
+      "import { " + start + " } from '@egret/wing/runtime';\n" +
+        "import { Sprite } from '@egret/2d';\n" +
+        'await ' + start + '({ width: 960, height: 540, setup() { return new Sprite(); } });\n'
+    );
+    assert.equal(projectIs3d(dir), mode === '3d');
+    upgradeProjectToModularTs(dir);
+    const scene = path.join(dir, 'src/scenes/stage.scene.ts');
+    assert.match(fs.readFileSync(scene, 'utf8'), /const wingPlay3d = rawWingPlay3d/);
+    assert.equal(projectIs3d(dir), mode === '3d');
+    const live = transpileModuleForLiveStage(scene, dir);
+    assert.ok(live.includes('/vendor/egret/egret' + mode + '.mjs'));
+    ensureTsToolingFiles(dir);
+    const config = JSON.parse(fs.readFileSync(path.join(dir, 'tsconfig.json'), 'utf8'));
+    assert.deepEqual(config.compilerOptions.paths['@egret/2d'], ['./types/egret/egret' + mode + '.d.ts']);
+  });
+}
+
 test('browser exports infer 3D from a runtime import in the module graph', async t => {
   const { root, options } = makeProject(t);
   fs.writeFileSync(
@@ -179,12 +209,22 @@ test('browser exports infer 3D from a runtime import in the module graph', async
     [
       "import { wingPlay3d as play } from '@egret/wing/runtime';",
       "import { createPerspectiveCamera3D as camera } from '@egret/3d';",
+      "import { Sprite } from '@egret/3d';",
+      "import { Hud } from './hud';",
       'const view = camera({ near: 2 });',
-      'export const result = [typeof play, view.projectionKind, view.near];',
+      'export const result = [typeof play, view.projectionKind, view.near, Hud === Sprite];',
       ''
     ].join('\n')
   );
-  const expected = ['function', 'perspective', 2];
+  const hud = path.join(options.projectDir, 'src', 'hud.ts');
+  fs.writeFileSync(hud, "export { Sprite as Hud } from '@egret/2d';\n");
+  const expected = ['function', 'perspective', 2, true];
+  await t.test('a HUD in a project without a declared mode uses the same engine as the 3D entry', () => {
+    assert.match(transpileModuleForLiveStage(hud, options.projectDir), /\/vendor\/egret\/egret3d\.mjs/);
+    ensureTsToolingFiles(options.projectDir);
+    const config = JSON.parse(fs.readFileSync(path.join(options.projectDir, 'tsconfig.json'), 'utf8'));
+    assert.deepEqual(config.compilerOptions.paths['@egret/2d'], ['./types/egret/egret3d.d.ts']);
+  });
 
   await t.test('standalone HTML', async () => {
     assertHtmlLaunch(root, await exportPlayableHtml(options), expected);

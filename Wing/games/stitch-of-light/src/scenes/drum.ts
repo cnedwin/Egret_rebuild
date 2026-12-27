@@ -1,3 +1,4 @@
+import { stageTexture } from './curtain-art.ts';
 import { paperGlyph } from './paper-glyph.ts';
 import { Bitmap, type PlayGame, type Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
@@ -22,7 +23,7 @@ async function mountForm(game:PlayGame,w:WingContext,parent:Sprite,form:Form){
   const root=game.sprite(undefined,parent);
   const opts={x:0,y:-form.height/2,width:form.width,height:form.height,layer:root,role:'boss',fallbackDraw(){}};
   const skin=w.slot2d('boss-' + form.slot.slice(5),opts);
-  const lease=game.scope.use(await game.browser.loadTexture(w.asset('boss-' + form.slot.slice(5))));
+  const lease=await stageTexture(game,w,w.asset('boss-' + form.slot.slice(5)));
   const bones=game.sprite(undefined,skin),joints:Record<string,Sprite>={};
   const tex=lease.value;
   for(const p of form.pieces){

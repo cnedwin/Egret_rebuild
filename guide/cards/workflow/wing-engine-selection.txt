@@ -13,8 +13,12 @@ engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
 
 Read the engine selection in `wing.project.json`. A numbered selection, the builtin engine and an inherited default are different. Resolve the actual installed release and inspect its own declarations and guide. A source commit on a card identifies a reference, never the local binary.
 
+Wing 1.9.0 templates use Engine 7.6.0. Check both the declarations and the runtime exports of the selected build. In a 3D game with a 2D overlay, use one engine for both. Check that preview requests only `egret3d.mjs` for the game, then test the overlay in the export.
+
 Check the runtime and editor separately. Retro's nine widgets include a Skin container, scroll container and list. Move an exposed 7.5 Skin part and check its anchor. The standard 7.6 Studio preset omits the optional display entry. In its absence, Wing preserves display settings and draws siblings in depth order. In a build with display, check the actual status of the render texture, bitmap cache, pixel hits, sibling sorting and lifecycle events in the inspector. A checked option alone does not prove activation.
 
 **Replay.** Open a pinned project and one inheriting the default. Compare the selected releases and reopen the pinned project after changing only the default. Move a popup, save and reopen. Check a feature in the selected engine's exports before claiming that its controls are available.
+
+先核对项目选用的引擎、类型声明和实际导出。Wing 1.9.0 模板使用引擎 7.6.0。3D 场景和 2D 界面共用一份引擎。检查预览中的游戏只加载 `egret3d.mjs`，再验证导出后的界面。
 
 复古模式的九种组件包含皮肤容器、滚动容器和列表。移动 7.5 的 Skin 部件后检查停靠关系。7.6 默认 Studio 预设未包含可选显示入口。缺少模块时保留预设并按深度绘制。包含模块时，在「显示与层级」检查纹理预览、缓存命中、像素命中、深度和事件记录，再保存重开。
