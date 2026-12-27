@@ -202,11 +202,11 @@ Only use repositories you trust. Wing invokes system Git with local hooks and si
 
 ## 4. TypeScript projects
 
-When opening an external folder the workbench sends `upgradeModular: "if-empty"`. It can create a sample in an empty folder, validate a TypeScript entry and add its missing bridge, or open an existing game unchanged. A requested conversion of a single-file game runs in a separate copy. The built-in template folder and its descendants stay read-only, including through directory links.
+When opening an external folder the workbench sends `upgradeModular: "if-empty"`. It can create a sample in an empty folder, validate a TypeScript entry and add its missing bridge, or preserve an existing `game.mjs`. Wing may complete missing project metadata. A requested conversion of a single-file game runs in a separate copy. The built-in template folder and its descendants stay read-only, including through directory links.
 
 The project ID locates an entry in the current workspace. A second folder can have the same ID. Capture the directory's `projectKey` with the document or file selection, send it in `X-Wing-Project-Key` and discard late replies after a switch. A native download carries the same key in its query. On a 409 response keep the draft and reload the destination. Release edits carry the original values of the fields being changed so two windows can safely edit different fields.
 
-A modular source ZIP contains an editable bridge in `game.mjs` and a web build in `wing-web.mjs`. The browser runs the module named in `index.html`. The Wing preview follows the bridge to `src/main.ts` and resolves nested atlas and frame paths under the copy's own asset directory. Opening an older Wing archive checks its generated page and guide together before treating a compiled entry as a snapshot.
+A modular source ZIP contains a generated startup bridge in `game.mjs`, editable TypeScript in `src/` and a web build in `wing-web.mjs`. The browser runs the module named in `index.html`. The Wing preview follows the bridge to `src/main.ts` and resolves nested atlas and frame paths under the copy's own asset directory. Opening an older Wing archive checks its generated page and guide together before treating a compiled entry as a snapshot.
 
 A modular project imports Wing's runtime and the engine's types by name:
 
