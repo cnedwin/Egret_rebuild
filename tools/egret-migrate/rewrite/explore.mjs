@@ -62,13 +62,20 @@ function within(node) {
 /**
  * What a player would call the object with the number `n`: its words, its picture, or either beside something that has
  * words of its own. Nothing when only its place tells it from others. `holds` tells whether the game itself holds some
- * words. A name that chance has put together is another one in the new game, so it comes last.
+ * words. A name that chance has put together is another one in the new game, so it comes last. `by` is the way that it
+ * will be dragged: a list of Egret 5 stops following a finger that leaves it, so the finger begins where it has room.
  */
-export function nameOnStage(told, n, holds) {
-  return (holds && nameWith(told, n, holds)) || nameWith(told, n, () => true);
+export function nameOnStage(told, n, holds, by) {
+  const any = () => true;
+  for (const way of by ? [by, undefined] : [undefined])
+    for (const known of holds ? [holds, any] : [any]) {
+      const name = nameWith(told, n, known, way);
+      if (name) return name;
+    }
+  return null;
 }
 
-function nameWith(told, n, holds) {
+function nameWith(told, n, holds, [byX, byY] = [0, 0]) {
   const all = numbered(told),
     { node } = all.get(n) ?? {};
   if (!node) return null;
@@ -80,8 +87,9 @@ function nameWith(told, n, holds) {
   const finds = what => {
     const found = findOnStage(told, what);
     if (!found || !own.has(found.n)) return false;
-    const [x, y] = middleOf(found);
-    return x >= left - 1 && x <= right + 1 && y >= top - 1 && y <= bottom + 1;
+    const [x, y] = middleOf(found),
+      holdsIt = (x, y) => x >= left - 1 && x <= right + 1 && y >= top - 1 && y <= bottom + 1;
+    return holdsIt(x, y) && holdsIt(x + byX, y + byY);
   };
   const words = inside.map(wordsOf).filter(text => text && text.length <= 60 && holds(text)),
     pictures = inside.map(one => one.picture).filter(name => typeof name === 'string' && !name.startsWith('(')),
@@ -200,7 +208,7 @@ export async function exploreGame({ open, milliseconds, pause, holds, answer = A
     const found = [];
     nameless = [];
     for (const one of await side.evaluate(findPressable)) {
-      const what = one.kind !== 'input' && nameOnStage(told, one.n, holds);
+      const what = one.kind !== 'input' && nameOnStage(told, one.n, holds, one.by);
       if (!what) {
         const { node } = numbered(told).get(one.n);
         nameless.push([`${one.kind} ${node.class}`, middleOf(node).map(Math.round).join(',')]);

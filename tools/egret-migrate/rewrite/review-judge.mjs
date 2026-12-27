@@ -154,13 +154,16 @@ function createLens({ width, height }) {
   return { width, height, unit, cell, reach, across, down, enough, gapAt, differs, eachDot };
 }
 
-/** How many dots of each square differ, and which ones. `only` names the squares to look at. */
+/**
+ * How many dots of each square differ, and which ones. `only` names the squares to look at. The outermost dots of a
+ * screen are left out: a stage may end within them, and what fills it covers them in part or not at all.
+ */
 function compareDots(lens, one, other, only) {
   const { width, height, cell, across, down, differs } = lens,
     counts = new Uint16Array(across * down),
     dots = new Uint8Array(width * height);
-  for (let y = 0; y < height; y++)
-    for (let x = 0; x < width; x++) {
+  for (let y = 1; y < height - 1; y++)
+    for (let x = 1; x < width - 1; x++) {
       const at = Math.floor(y / cell) * across + Math.floor(x / cell);
       if ((only && !only[at]) || !differs(one, other, x, y)) continue;
       dots[y * width + x] = 1;
@@ -450,7 +453,8 @@ const moreOf = (one, other) => (likeness(one, other) >= 0.85 ? timesOf(amount(on
 
 /**
  * Compares two screens. Each side gives `picture`, a file, `later`, files of two pictures some frames later, and `told`,
- * its described stage. `again` is the original once more, with other random numbers: where it is not like itself, the
+ * its described stage. `beside` is one more picture, of the moment at which its clock tells what that of the other side
+ * told at first. `again` is the original once more, with other random numbers: where it is not like itself, the
  * new game need not be like it either. `fickle` are the paths that `ficklePaths` found, and `out` names a picture that
  * marks the differences on the original.
  *
@@ -463,6 +467,7 @@ export function compareScreens(old, next, { again, fickle, out } = {}) {
   const [olds, news, others] = [old, next, again].map(side =>
       side ? [side.picture, ...(side.later ?? [])].map(readPicture) : []
     ),
+    besideOf = side => (side?.beside ? [readPicture(side.beside)] : []),
     [one] = olds,
     [other] = news,
     { width, height } = one;
@@ -478,7 +483,7 @@ export function compareScreens(old, next, { again, fickle, out } = {}) {
     all = across * down,
     changing = ([first, ...later]) => (first ? changingCells(lens, first, later) : new Uint16Array(all)),
     [oldMoves, newMoves, otherMoves] = [olds, news, others].map(changing),
-    range = rangeOf(news),
+    range = rangeOf([...news, ...besideOf(next)]),
     density = old.density ?? 1;
   let chance = others.length
     ? compareDots(lens, rangeOf(olds), rangeOf(others)).counts.map(count => (count >= enough ? 1 : 0))
@@ -516,7 +521,7 @@ export function compareScreens(old, next, { again, fickle, out } = {}) {
       lens,
       oldMoves.map((value, at) => value | newMoves[at] | (apart ? 0 : otherMoves[at]))
     ),
-    before = rangeOf([...olds, ...others]),
+    before = rangeOf([...olds, ...besideOf(old), ...others, ...(apart ? [] : besideOf(again))]),
     { counts, dots } = compareDots(lens, before, range);
   const describe = (cells, rest) => {
     const columns = cells.map(at => at % across),

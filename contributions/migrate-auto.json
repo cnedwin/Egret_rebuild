@@ -137,6 +137,11 @@
       "criticalComment": true
     },
     {
+      "path": "tools/egret-migrate/rewrite/moments.mjs",
+      "originRole": "First-party alignment of two games that are compared: since when each text has been on the stage, where the games wait for each other, and which milliseconds and whole units both of them go by. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
       "path": "tools/egret-migrate/AUTO.md",
       "originRole": "First-party English guide to having a whole Egret 5 game rewritten with one command, its workbench and the check of later changes. Independently authored with AI assistance. Apache-2.0."
     },

@@ -167,8 +167,13 @@ test('a migration goes on from wherever it was stopped, and keeps what it knows 
   await assert.rejects(run({ out: at('other'), run: at('game-migration') }), { code: 'AUTO_ARGUMENTS' });
   assert.ok(fs.existsSync(at('other/design/plan.json')));
 
+  // An earlier version of the tool did not keep what is pressed on each way.
+  const { ways, ...earlier } = JSON.parse(fs.readFileSync(at('game-migration/run.json'), 'utf8'));
+  put({ 'game-migration/run.json': earlier });
   const done = await run();
   assert.deepEqual([done.status, done.pieces.done, done.ways.done], ['finished', 4, 6]);
+  assert.deepEqual(Object.keys(ways), ['01', 'x-more', 'x-shop']);
+  assert.deepEqual(JSON.parse(JSON.stringify(held.state.run.ways)), ways);
   // The project has one history now. Nothing of the pieces is left beside it.
   const git = (...args) =>
     execFileSync('git', args, { cwd: at('game'), encoding: 'utf8' })
@@ -285,8 +290,14 @@ test('steps that come before the last look are a part of it', async t => {
     return work(task);
   };
   assert.equal((await run({ steps: [at('late.mjs')] })).status, 'finished');
-  const ways = calls('review').map(one => one.ways);
+  const played = calls('review'),
+    ways = played.map(one => one.ways);
   assert.deepEqual([ways.length, ways.at(-1)], [8, ['01', 'x-more', 'x-shop', 'late']]);
+  // What every comparison would find again is looked at in the first one and in the last one.
+  assert.deepEqual(
+    played.filter(one => one.shaders).map(one => one.ways),
+    [['01'], ways.at(-1)]
+  );
 });
 
 test('what goes wrong on the way is made good, and what is wanted later is done and looked at', async t => {

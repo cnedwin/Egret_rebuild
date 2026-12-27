@@ -11,7 +11,7 @@ import { combineDiagnostics } from './compat/render-diagnostics.mjs';
 import { discoverPlaywright } from './doctor.mjs';
 import { hash, json, refuse } from './inspect.mjs';
 import { findOnStage, inPage, middleOf, standIn } from './rewrite/find.mjs';
-import { describeGame, whatCovers } from './rewrite/game-page.mjs';
+import { describeGame, whatCovers, wholeUnits } from './rewrite/game-page.mjs';
 import { describeStage } from './rewrite/scene-page.mjs';
 
 /**
@@ -340,9 +340,10 @@ export async function openSide(browser, name, shared) {
   /**
    * Looks for `what` as long as `look` wants, which gets the stage, what was found there and the frames that went by.
    * Steps that are older than a change ask for a thing by the name that it had: `names` holds the one it has now, and
-   * without it the earlier version of the game, which plays beside this one, shows where to look.
+   * without it the earlier version of the game, which plays beside this one, shows where to look. `stride` gives the
+   * frames until the next look.
    */
-  const lookFor = async (act, what, look) => {
+  const lookFor = async (act, what, look, stride = () => 2) => {
     const call = `${act} ${JSON.stringify(what)}`,
       nth = (asked.get(call) ?? 0) + 1,
       key = `${call} ${nth}`,
@@ -350,7 +351,7 @@ export async function openSide(browser, name, shared) {
     asked.set(call, nth);
     let frames = 0;
     try {
-      for (; ; frames += 2) {
+      for (;;) {
         const told = await side.scene();
         let found = told && (findOnStage(told, what) ?? (other === undefined ? null : findOnStage(told, other)));
         if (name === 'old') trail?.tell(key, frames, found ? { told, node: found } : undefined);
@@ -361,7 +362,9 @@ export async function openSide(browser, name, shared) {
         }
         const answer = await look({ told, found, frames });
         if (answer !== undefined) return answer;
-        await side.step(2);
+        const more = await stride();
+        await side.step(more);
+        frames += more;
       }
     } finally {
       if (name === 'old') trail?.end(key, frames);
@@ -422,10 +425,12 @@ export async function openSide(browser, name, shared) {
     },
     async down(x, y) {
       shared.live?.touched(name, [x / screen.width, y / screen.height]);
-      await page.mouse.move(x, y);
+      await side.move(x, y);
       await page.mouse.down();
     },
-    move: (x, y) => page.mouse.move(x, y),
+    /** `aim` is the frame of the original, once both games have met. A place in the page is always one of its page. */
+    move: async (...place) =>
+      page.mouse.move(...(classic ? place : await page.evaluate(wholeUnits, { place, frame: side.aim }))),
     up: () => page.mouse.up(),
     async tap(x, y, frames = 3) {
       await side.down(x, y);
@@ -437,7 +442,7 @@ export async function openSide(browser, name, shared) {
       await side.down(x, y);
       await side.step();
       for (let i = 1; i <= frames; i++) {
-        await page.mouse.move(x + ((toX - x) * i) / frames, y + ((toY - y) * i) / frames);
+        await side.move(x + ((toX - x) * i) / frames, y + ((toY - y) * i) / frames);
         await side.step();
       }
       await page.mouse.up();
@@ -495,23 +500,43 @@ export async function openSide(browser, name, shared) {
     /**
      * Where a press reaches it, in the page. Waits until it is there and nothing lies over it. Egret 5 may lay out what
      * is new on the stage some frames later, so only its place at the third look counts. This takes the same frames in
-     * both games: one that asks for the time of day at a press gets the same answer.
+     * both games: one that asks for the time of day at a press gets the same answer. A game that is some frames further in
+     * its scene than the original takes less between its looks.
      */
-    find(what, { off = [0, 0], within = 300 } = {}) {
+    async find(what, { off = [0, 0], within = 300 } = {}) {
+      const meeting = await side.comes?.(`find ${JSON.stringify(what)}`);
       let looks = 0;
-      return lookFor('find', what, async ({ told, found, frames }) => {
-        let why = `Nothing on the stage shows ${JSON.stringify(what)}.`;
-        if (found) {
-          const [x, y] = middleOf(found),
-            place = [x + off[0], y + off[1]],
-            over = await page.evaluate(whatCovers, { n: found.n, x: place[0], y: place[1] });
-          if (over) why = `${JSON.stringify(what)} lies behind ${over}.`;
-          else if (++looks === 3 || frames >= within)
-            return { place: inPage(told, place), away: (byX, byY) => inPage(told, [place[0] + byX, place[1] + byY]) };
-        }
-        if (frames >= within) throw new Error(why);
-        return undefined;
-      });
+      const placeOf = node => middleOf(node).map((at, n) => at + off[n]),
+        placeIn = (told, place) => inPage(side.aim ?? told, place),
+        spotOf = (told, place) => ({
+          place: placeIn(told, place),
+          away: (...by) =>
+            placeIn(
+              told,
+              place.map((at, n) => at + by[n])
+            )
+        });
+      const spot = await lookFor(
+        'find',
+        what,
+        async ({ told, found, frames }) => {
+          let why = `Nothing on the stage shows ${JSON.stringify(what)}.`;
+          if (found) {
+            const place = placeOf(found),
+              over = await page.evaluate(whatCovers, { n: found.n, x: place[0], y: place[1] });
+            if (over) why = `${JSON.stringify(what)} lies behind ${over}.`;
+            else if (++looks === 3 || frames >= within) return spotOf(told, place);
+          }
+          if (frames >= within) throw new Error(why);
+          return undefined;
+        },
+        async () => (looks ? await side.stride?.() : undefined) ?? 2
+      );
+      if (!(await side.align?.(meeting))?.wait) return spot;
+      // It may have moved on while this game waited for the other one.
+      const told = await side.scene(),
+        found = told && findOnStage(told, what);
+      return found ? spotOf(told, placeOf(found)) : spot;
     },
     /** Presses what shows these words or this picture. `off` moves the finger away from the middle, in stage units. */
     async tapOn(what, { frames, ...where } = {}) {

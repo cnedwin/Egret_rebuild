@@ -16,7 +16,7 @@ import { findAgents } from './agents.mjs';
 import { readJson, textIn } from './gates.mjs';
 import { beginVersions, closeFolder, keep, standStill } from './git.mjs';
 import { handOver } from './handover.mjs';
-import { afresh, isHiccup, isLate, isPiece, takeUp, waysTold, workThrough, writeParts } from './jobs.mjs';
+import { afresh, isHiccup, isLate, isPiece, mindsShaders, takeUp, waysTold, workThrough, writeParts } from './jobs.mjs';
 import { createClock, timeToGo, workToDo } from './pace.mjs';
 import { planWork } from './plan.mjs';
 import { linesOf, scoutText } from './prompts.mjs';
@@ -325,6 +325,11 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
     );
     return { place: name, summary };
   }
+  /** What is pressed on each way, for the names that people read. */
+  const readWays = () =>
+    nameWays(
+      Object.fromEntries(waysIn(own('steps')).map(file => [nameOf(file), wayIn(fs.readFileSync(file, 'utf8'))]))
+    );
   const takeStudy = ({ place, summary }) => {
     const { units, does, skins, skinsSeen = 0 } = summary,
       { page, play } = readJson(path.join(own(place), 'ledger.json')),
@@ -335,7 +340,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
       ran = does - lostIn(place, ways).length;
     state.change(() => {
       run.study = { place, units, does, ran, skins, skinsSeen, view, frames: play?.frames ?? 0 };
-      run.ways = nameWays(Object.fromEntries([...texts].map(([way, text]) => [way, wayIn(text)])));
+      run.ways = readWays();
       // The album: every screen that was seen of the original. What becomes of it is put beside it.
       run.screens = Object.fromEntries(
         seen
@@ -386,6 +391,13 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
     wing.project = await wing.open(out, TARGET_ENGINE_VERSION);
     return wing;
   }
+
+  // An earlier version of this tool may have begun the run. It called nearly all ways by the same first presses.
+  if (run.study && !run.ways)
+    state.change(() => {
+      run.ways = readWays();
+      nameWalks(run);
+    });
 
   try {
     await begun(state, wake);
@@ -622,7 +634,8 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
             ...flags({ ...given, ...(job.density && { density: job.density }) }, FOR_REVIEW),
             ...flags({ view: job.view ?? given.view }, ['view']),
             ...toolFlags(['typescript', 'esbuild']),
-            ...['--seconds', String(PLAY_SECONDS * (run.patience ?? 1)), '--confined', '--live', show.folder]
+            ...['--seconds', String(PLAY_SECONDS * (run.patience ?? 1)), '--confined', '--live', show.folder],
+            ...(mindsShaders(job, run.jobs) ? [] : ['--no-shaders'])
           ],
           { signal, command, live: show }
         );

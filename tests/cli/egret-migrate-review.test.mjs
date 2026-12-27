@@ -103,6 +103,10 @@ test('screens are the same up to edges, close with small trouble, and different 
   const aside = by => [button[0] + by, ...button.slice(1)];
   assert.deepEqual(judge(button), ['same']);
   assert.deepEqual(judge(button, [50, 50, 1, 1, [255, 0, 0]]), ['same']);
+  // A panel of the original ends within the last row of a phone. One that fills it is no difference that anybody sees.
+  const last = size - 1;
+  assert.deepEqual(judge(button, [0, last, size, 1, [0, 0, 0]], [last, 0, 1, size, [0, 0, 0]]), ['same']);
+  assert.deepEqual(judge(button, [0, last - 3, size, 4, [0, 0, 0]]), ['different', 'looks']);
   assert.deepEqual(judge(aside(1)), ['same']);
   assert.deepEqual(judge(aside(3)), ['close', 'moved']);
   assert.deepEqual(judge(aside(9)), ['different', 'looks']);
@@ -171,6 +175,19 @@ test('what moves by itself is held to how much it moves, and not to where it is'
   assert.deepEqual(inTime(still, at(100), at(100)), [['late', 'close', 'later']]);
   assert.deepEqual(inTime(still, still, at(100)), [['late', 'close', 'later']]);
   assert.deepEqual(inTime(at(100), at(100), still), [['late', 'close', 'sooner']]);
+});
+
+test('what goes by the clock of a page is seen where the clock of the other page is as far', t => {
+  const screen = painter(t),
+    /** An island that floats, slowly enough to be at rest in the pictures of one screen. */
+    at = x => screen(...Array(3).fill([button, [x, 200, 40, 40, light]])),
+    [old, behind] = [at(100), at(80)],
+    beside = at(100).picture;
+  assert.equal(compareScreens(old, behind).status, 'different');
+  assert.equal(compareScreens(old, { ...behind, beside }).status, 'same');
+  assert.equal(compareScreens({ ...behind, beside }, old).status, 'same');
+  // Something else in that one more picture excuses nothing.
+  assert.equal(compareScreens(old, { ...behind, beside: at(300).picture }).status, 'different');
 });
 
 test('where the original does not look like itself, chance decides and the new game is free', t => {
@@ -447,9 +464,11 @@ const bell = print(1, 0.6, at => 0.8 * Math.exp(-4 * at)),
   drum = print(1, 0.05, at => 0.8 * Math.exp(-14 * at)),
   sha = text => createHash('sha256').update(text).digest('hex');
 
-test('a frame of the new game waits for its device and its loads, and the first loads take some frames', async t => {
+test('a frame of the new game waits for its device and its loads, and those of its loading screen take some frames', async t => {
   const ports = [],
-    game = { time: 0 };
+    pictures = [],
+    ui = { numChildren: 1, getChildAt: () => ({ numChildren: pictures.length, getChildAt: n => pictures[n] }) },
+    game = { time: 0, ui };
   let frames = 0;
   class Channel extends MessageChannel {
     constructor() {
@@ -484,7 +503,12 @@ test('a frame of the new game waits for its device and its loads, and the first 
     for (let i = 0; came === undefined && i < 20; i++) await step(1);
     return came;
   };
-  // It takes as many frames on a slow computer.
+  // Before there is a loading screen nobody waits, and the clock of the game does not run ahead of the original's.
+  assert.equal(await asked(0), 0);
+  pictures.push({ texture: {}, visible: false });
+  assert.equal(await asked(0), 0);
+  pictures.push({ texture: {} });
+  // Then it takes as many frames on a slow computer.
   assert.deepEqual([await asked(0), await asked(40)], [5, 5]);
   game.time = 1;
   assert.equal(await asked(0), 0);

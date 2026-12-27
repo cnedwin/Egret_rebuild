@@ -441,6 +441,20 @@ test('steps that the exploration writes press the same things in the same frames
   assert.deepEqual(played, [['Shop at 158', 'Lamp oil at 245'], ['Map at 116'], []]);
 });
 
+test('the exploration drags a list from where the finger stays on it, and so do its steps', async () => {
+  const drags = [],
+    open = async () => {
+      const game = smallGame({ Title: ['Silk', 'Lamp oil', 'Rope'] });
+      return Object.assign(game, {
+        evaluate: async () => (game.frames < 76 ? [] : [{ kind: 'drag', n: 1, by: [0, -140] }]),
+        dragOn: async (what, by) => void drags.push([what, ...by])
+      });
+    },
+    { files } = await exploreGame({ open, milliseconds: 60000, pause: 42 });
+  assert.deepEqual(drags[0], ['Lamp oil', 0, -140]);
+  assert.match(files.map(one => one.text).join(), /dragOn\("Lamp oil", \[0,-140\]\)/);
+});
+
 test('the exploration goes no way for ever', async () => {
   // What is first seen after the last press that a way may have.
   const rooms = Array.from({ length: 20 }, (_, n) => `Room ${'abcdefghijklmnopqrst'[n]}`),
@@ -1095,6 +1109,38 @@ test('what a press is called by is what the game itself holds, before what chanc
     nameOnStage(told, 1, () => false),
     'Mira of the Swift Gull'
   );
+});
+
+// Break caught: a list that was dragged by its first row, so the finger left it on its way and Egret 5 let go of it.
+test('what is dragged is taken where the finger stays on it the whole way', () => {
+  const rows = [
+      ['Silk', 110],
+      ['Lamp oil', 300],
+      ['Rope', 500]
+    ],
+    told = {
+      stage: [720, 1280],
+      tree: {
+        ...{ n: 0, class: 'egret.Stage', at: [0, 0, 720, 1280] },
+        children: [
+          {
+            ...{ n: 1, class: 'eui.Scroller', at: [0, 100, 720, 500] },
+            children: rows.map(([text, top], n) => ({ n: n + 2, class: 'eui.Label', text, at: [20, top, 200, 40] }))
+          }
+        ]
+      }
+    };
+  assert.equal(nameOnStage(told, 1), 'Silk');
+  assert.equal(nameOnStage(told, 1, undefined, [0, 200]), 'Silk');
+  assert.equal(nameOnStage(told, 1, undefined, [0, -200]), 'Lamp oil');
+  assert.equal(nameOnStage(told, 1, undefined, [0, -350]), 'Rope');
+  // Even words that chance has put together are better than those from where the finger leaves the list.
+  assert.equal(
+    nameOnStage(told, 1, text => text === 'Silk', [0, -200]),
+    'Lamp oil'
+  );
+  // Nothing in the list has room for a way that long. It is dragged all the same.
+  assert.equal(nameOnStage(told, 1, undefined, [0, -900]), 'Silk');
 });
 
 test('a map is told by how many tiles it has, and a font of pictures by its name', () => {

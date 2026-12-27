@@ -13,11 +13,12 @@ import { createFileNames, createTrail, openBrowser, openSide, playerOf, serve, v
 import { rm } from '../files.mjs';
 import { hash, json, refuse } from '../inspect.mjs';
 import { compareShaders, engineOf, gatherLooks } from '../shaders/bench.mjs';
-import { wornShaders } from '../shaders/bench-page.mjs';
+import { keepWorn, wornShaders } from '../shaders/bench-page.mjs';
 import { watchShaders } from '../shaders/evidence-page.mjs';
 import { askedAnew } from './find.mjs';
 import { awaitDevice, gameState, printsOf, printSounds, turnChance } from './game-page.mjs';
 import { createLive } from './live.mjs';
+import { createMeetingPoint, FRAME_MS, keepAges, keepPace, momentOf } from './moments.mjs';
 import { keysUnder } from './resources.mjs';
 import { compareScreens, compareSounds, compareWords, createEar, ficklePaths, worstOf } from './review-judge.mjs';
 import { reviewPage, reviewText } from './review-report.mjs';
@@ -40,9 +41,10 @@ const hideWebGpu = () =>
   Object.defineProperty(Navigator.prototype, 'gpu', { configurable: true, get: () => undefined });
 /** So many frames later than in the original anyone notices that something takes longer. */
 const SLOW = 18;
-/** The second run of the original begins so many frames later, each as long as a screen shows it. */
-const LATE_START = 7,
-  FRAME_MS = 1000 / 60;
+/** The second run of the original begins so many frames later. */
+const LATE_START = 7;
+/** A long way is gone in parts of so many frames, so that each game hears how far the original is. */
+const STRIDE = 60;
 /** A time of day that nobody noted is a full multiple of this. */
 const ROUND_MS = 10_000;
 /** What a project keeps of how it was played: the times of day, and the names that things got since. */
@@ -284,7 +286,11 @@ const drewShaders = () => [...(window.__studyShaders?.filters.values() ?? [])].m
 async function openPlayer(browser, name, shared) {
   const side = await openSide(browser, name, {
     ...shared,
-    before: async page => (await preparePage(page), await shared.before?.(page))
+    async before(page) {
+      await preparePage(page);
+      await page.addInitScript(keepAges);
+      await shared.before?.(page);
+    }
   });
   Object.assign(side, {
     screens: new Map(),
@@ -293,12 +299,88 @@ async function openPlayer(browser, name, shared) {
     drew: new Set(),
     heard: listenTo(side, shared.known)
   });
-  /** What shaders are worn at this moment: by the stage of the new game, or by the drawing of the original. */
+  let loads = 0;
+  /** What shaders this page wore so far: on the stage of the new game, or in the drawing of the original. */
   const lookAtShaders = async () => {
-    if (name === 'new') side.looks.push((await side.evaluate(wornShaders)) ?? []);
+    if (name === 'new')
+      side.looks[loads] = ((await side.evaluate(wornShaders)) ?? []).map(one => ({ ...one, id: `${loads}.${one.id}` }));
     else for (const one of (await side.evaluate(drewShaders)) ?? []) side.drew.add(one);
   };
-  const { shot, down, tapOn, dragOn, press } = side;
+  const { point } = shared,
+    { step, shot, down, tapOn, dragOn, press } = side,
+    calls = new Map(),
+    ages = async () => (await side.evaluate(momentOf))?.ages ?? [];
+  /** By how many frames this game is further in its scene than the original was where they met, and what it left out. */
+  let early = 0,
+    skipped = 0;
+  if (name === 'old')
+    side.step = async (frames = 1) => {
+      for (let rest = frames; rest > 0; rest -= STRIDE) {
+        await step(Math.min(rest, STRIDE));
+        point.goes(side.frames);
+      }
+    };
+  /** The steps come to a press, a picture or a value. */
+  side.comes = async call => {
+    const nth = (calls.get(call) ?? 0) + 1,
+      at = `${call} ${nth}`;
+    calls.set(call, nth);
+    // What was left out on the way was meant for another place, to which only the original comes.
+    if (skipped && !point.isAt(at)) await side.step(skipped);
+    skipped = 0;
+    return { at, from: side.frames };
+  };
+  /**
+   * Waits for the other games, and then until what came to the stage has been there as long as in the original. Tells how
+   * long that was, and by how many frames the clock of each game is ahead of its own now.
+   */
+  side.align = async ({ at, from }) => {
+    const moment = (await side.evaluate(momentOf)) ?? { ages: [], now: 0, rest: 0 },
+      met = await point.meet(name, { at, ...moment, taken: side.frames - from, frames: side.frames });
+    if (met.wait) await side.step(met.wait);
+    if (met.lag !== undefined) early = Math.max(0, met.lag);
+    // The second run of the original has a time of its own, so that it shows what goes by that.
+    await side.evaluate(keepPace, name === 'new' ? met : { ...met, day: undefined });
+    side.aim = met.frame;
+    return met;
+  };
+  if (name !== 'old')
+    side.stride = async () => {
+      const way = await point.wayOf(name, side.frames, ages, true);
+      if (way !== Infinity) return Math.min(2, way);
+      const spared = Math.min(2, early);
+      early -= spared;
+      return 2 - spared;
+    };
+  /** So many frames as the steps say, but no more than until this game is as far as the original at its next place. */
+  const go = async (frames = 1) => {
+    if (name === 'old') return side.step(frames);
+    const spared = Math.min(frames, early);
+    early -= spared;
+    for (let rest = frames - spared; rest > 0; ) {
+      const part = Math.min(rest, STRIDE, await point.wayOf(name, side.frames, ages));
+      if (part === 0) {
+        skipped += rest;
+        return;
+      }
+      await side.step(part);
+      rest -= part;
+    }
+  };
+  /** What the steps play with: all that they do to a game or ask of it comes at the same moment in every game. */
+  side.asked = () => {
+    const meets = (call, words = () => call) => ({
+      [call]: async (...given) => {
+        await side.align(await side.comes(words(...given)));
+        return side[call](...given);
+      }
+    });
+    return playerOf({
+      ...{ ...side, step: go, wait: milliseconds => go(Math.max(1, Math.round((milliseconds * 60) / 1000))) },
+      ...{ ...meets('tap'), ...meets('drag'), ...meets('press'), ...meets('down') },
+      ...{ ...meets('state', given => `state ${given}`), ...meets('shows', what => `shows ${JSON.stringify(what)}`) }
+    });
+  };
   let what;
   const naming = (call, words) =>
     async function (asked, ...rest) {
@@ -342,16 +424,20 @@ async function openPlayer(browser, name, shared) {
   const { reload, close } = side;
   side.reload = async to => {
     await caught();
+    await lookAtShaders();
     await reload(to);
     heardErrors = 0;
+    loads++;
   };
   side.close = async () => {
     // A page that is gone has nothing more to say.
     await caught().catch(() => {});
+    await lookAtShaders().catch(() => {});
     await close();
   };
   let since = 0;
   side.shot = async given => {
+    const { ahead } = await side.align(await side.comes(`shot ${given}`));
     await shot(given);
     const [label, picture] = [...side.pictures].at(-1),
       screen = {
@@ -362,16 +448,20 @@ async function openPlayer(browser, name, shared) {
         later: [],
         on: await side.hear()
       };
-    await lookAtShaders();
+    // An island that floats goes by the clock of the page, and not by when its scene came. Where that of the other game
+    // is ahead, this one gets there some frames later, and is seen there as well.
+    const own = Math.max(...ahead),
+      ends = LATER.map((_, n) => LATER.slice(0, n + 1).reduce((sum, more) => sum + more)),
+      moments = new Set([...ends, ...(own > 0 && own < ends.at(-1) ? [own] : [])].sort((one, two) => one - two));
     let frames = 0;
-    for (const more of LATER) {
-      await side.step(more);
-      frames += more;
-      await shot(`${label} +${frames}`);
-      await lookAtShaders();
+    for (const at of moments) {
+      await side.step(at - frames);
+      frames = at;
+      await shot(`${label} +${at}`);
       const [later, file] = [...side.pictures].at(-1);
       side.pictures.delete(later);
-      screen.later.push(file);
+      if (ends.includes(at)) screen.later.push(file);
+      else screen.beside = file;
     }
     screen.late = await side.scene();
     const errors = await caught();
@@ -426,16 +516,18 @@ export function createMeetings(noted) {
  */
 export async function playSides(browser, plans, { run, storage }, { control, change, ...shared }, milliseconds) {
   const meetings = createMeetings(change?.days),
-    trail = change && createTrail();
+    trail = change && createTrail(),
+    point = createMeetingPoint(plans.map(({ name }) => name));
   // All of them open before any plays: a game that already runs takes the time in which another one has to start.
   const sides = await Promise.all(
     plans.map(({ name, ...plan }) =>
-      openPlayer(browser, name, { ...shared, meetings, trail, milliseconds, control: control(storage), ...plan })
+      openPlayer(browser, name, { ...shared, meetings, trail, point, milliseconds, control: control(storage), ...plan })
     )
   );
   await Promise.all(
     sides.map(async (side, n) => {
-      if (!side.failures.length) await playSide(side, () => run(playerOf(side)), milliseconds);
+      if (!side.failures.length) await playSide(side, () => run(side.asked()), milliseconds);
+      point.leave(plans[n].name);
       // The new game waits no longer for one that never came so far.
       if (plans[n].name === 'old') {
         meetings.over();
@@ -602,6 +694,7 @@ async function playAll(options, steps, { ledger, study, before, web, project, ou
       async before(page) {
         if (options.backend === 'webgl2') await page.addInitScript(hideWebGpu);
         await page.addInitScript(awaitDevice);
+        if (study && isFile(path.join(study, 'shaders.json'))) await page.addInitScript(keepWorn);
       }
     },
     // What it is held against: the original, or an earlier version of the rewrite.
@@ -674,7 +767,7 @@ async function playAll(options, steps, { ledger, study, before, web, project, ou
       for (const [name, side] of Object.entries({ old, new: next, again }))
         lists.failures[name].push(...side.failures.map(within));
       // Every steps file has a page, and counts its objects from the beginning.
-      looks.push(...next.looks.map(list => list.map(look => ({ ...look, id: `${one.name} ${look.id}` }))));
+      looks.push(next.looks.flat().map(look => ({ ...look, id: `${one.name} ${look.id}` })));
       for (const source of old.drew) drew.add(source);
       played.push({ name: one.name, old, new: next, again, days: one.sides.days });
     }
@@ -814,7 +907,7 @@ function picturesOf(project) {
 
 /** Holds the shaders against those of the original, once the pages of both games are there. */
 async function drawShaders(options, { study, web, project, out, seen }) {
-  if (!isFile(path.join(study, 'shaders.json')) || !(web || seen || options.engine)) return [];
+  if (options['no-shaders'] || !isFile(path.join(study, 'shaders.json')) || !(web || seen || options.engine)) return [];
   const browser = await openBrowser(options, 'gpu');
   try {
     return await compareShaders({

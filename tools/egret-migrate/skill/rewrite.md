@@ -50,7 +50,7 @@ curl -s -o ../pages.zip $WING/projects/sample-game/export/source.zip && unzip -q
 egret-migrate review --study ../study --game ../pages --project . --steps ../steps/quests.mjs --out ../review-quests
 ```
 
-In Wing's window, the pages are under **发布与测试 → 其他导出 → 工程源码 ZIP**. Keep them outside the project. `review` says when the project has changed since. It ends with exit code 1 as long as the ledger has gaps, so go by the `status` and the screens in `review.txt`.
+In Wing's window, the pages are under **发布与测试 → 其他导出 → 工程源码 ZIP**. Keep them outside the project. `review` says when the project has changed since. It ends with exit code 1 as long as the ledger has gaps, so go by the `status` and the screens in `review.txt`. Before each press and each picture it brings both games to the same moment of the scene, so one that loads sooner is no difference.
 
 ```js
 // steps/quests.mjs
@@ -667,7 +667,8 @@ A map comes over in the JSON form of Tiled. The property `slot` in it says which
 | `fadeIn('walk', 0.2)`; on some bones only | `hero.play('walk', { fade: 0.2 })`; `hero.overlay('arm', 'wave', { bones: ['arm_r'] })` |
 | `gotoAndStopByProgress('attack', 0.5)` | `hero.hold('attack', 0.5)` |
 | `timeScale`, for one or for all | `hero.speed = 1.5`, `cast.speed = 2`, `cast.paused = true` |
-| `slot.displayIndex = 1`, `= -1` | `hero.show('hat', 1)`, `hero.show('hat', null)` |
+| `slot.displayIndex = 1`, `= -1` | `hero.show('hat', 1, { lasts: false })`, `hero.show('hat', null, { lasts: false })`: until a clip turns the slot to another picture |
+| The same after `slot.displayController = 'none'` | `hero.show('hat', 1)`: through all clips |
 | `slot.display = node` | `hero.attach(spark, 'fx')` |
 | `bone.offset`, `invalidUpdate()`, `bone.global` | `hero.nudge('head', { rotation: 10 })`, in degrees; `hero.bone('head')` |
 | `FRAME_EVENT`, `LOOP_COMPLETE`, `COMPLETE` | `hero.onEvent(({ name }) => {})`, `hero.onLoop(done)`, `hero.onEnd(done)` |
@@ -690,10 +691,11 @@ The skins and `src/kit` already do what Egret 5 did. Know it all the same, for c
 | --- | --- |
 | Time | Tweens count whole milliseconds and begin to move in the next frame. A loop shows its end, then its first values. Of two tweens on one number, the older has the last word |
 | Timers and tweens | They go by the pictures of the screen, 60 a second, also in a game that is drawn 30 times, so twice in one of its frames. A timer counts from its last call: 36 ms are three pictures, or 50 ms |
+| Figures | A clip stands on its first pose in the frame in which it begins, and moves from the next picture of the screen on, by whole milliseconds. `cast.update(seconds)` sees to that wherever it stands in `update` |
 | Order in a frame, in the new game | `move`, then `repeat` and `clip`, then `game.after`, then `update`, then the drawing |
 | Lines of words | A line is as high as its largest letters. A centred line starts at a whole number. Where a height is given, a line whose middle lies outside is left out. From 5.4 on no line begins with a digit. Before, it may: for such a game `src/app/ui.ts` gives `neverFirst` |
 | Pressing | Down and up on the same thing is a tap, wherever the finger was between. The look stays pressed until the finger is lifted, also when it has slid away. A row and the button in it both hear the tap: `onButton` tells them apart |
-| Scrolling | Begins after 5 units, goes half as fast beyond the end and springs back in 0.3 s. A press stops it, and without a movement still taps the row |
+| Scrolling | Begins after 5 units, goes half as fast beyond the end and springs back in 0.3 s. A press stops it, and without a movement still taps the row. A list of Egret 5 let go of a finger that left it. Here it follows on, which is better and stays so |
 | Bars and sliders | A bar takes 0.5 s for its whole range and stops at whole numbers; `step: 0` lets it stop anywhere. When a new value came while it still ran, it jumped to the one before first. So a bar that is set in every frame, such as one for time, simply follows: give it `seconds: 0`. A press on the track of a slider lets the thumb glide there |
 | Lists | A new `dataProvider` goes to the top, so set `scroll.scrollY = 0`; `replaceAll` stays where it was. A pressed row stays pressed wherever the finger goes, until the list scrolls. Rows are used again for other items: write everything in `onShow`, also what is usual |
 
@@ -721,6 +723,7 @@ The skins and `src/kit` already do what Egret 5 did. Know it all the same, for c
 - Setting `value`, `isOn` or `selected` in code calls nothing back.
 - Give additive blending through `look`, not through `node.blendMode`. It does not work on a node with an effect.
 - Egret 5 masks first and filters then, Egret 7 the other way round: put the mask on an inner node and the effect on an outer one.
+- Egret 5 painted a group at twice its size before a shader drew it, which left it a little blurred on an ordinary screen. Egret 7 draws it sharp. Do not copy the blur.
 - **Prepare only pictures the opening scene will show.** Keep `prepareEffects(game)` in the loading screen. Then `prepareFirstPictures` requests up to four distinct texture pages from images already loaded. A refusal stops preparation and leaves uploads to the draw. For your own shaders use `await prepareShaders2D(game, [material])`.
 - Effects are measured on the stage. For a scaled node pass its `scale`.
 - `touchChildren = false` needs a `hitArea`. An error inside `pointer.observe` is told to the page, as one that nobody caught, and the touch goes on.

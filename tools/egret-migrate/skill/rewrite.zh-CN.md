@@ -50,7 +50,7 @@ curl -s -o ../pages.zip $WING/projects/sample-game/export/source.zip && unzip -q
 egret-migrate review --study ../study --game ../pages --project . --steps ../steps/quests.mjs --out ../review-quests
 ```
 
-在 Wing 的窗口里，网页版在 **发布与测试 → 其他导出 → 工程源码 ZIP**。把它放在工程外面。导出以后工程又改过，`review` 会说出来。台账没填完时，退出码一直是 1，所以看 `review.txt` 里的 `status` 和各个画面。
+在 Wing 的窗口里，网页版在 **发布与测试 → 其他导出 → 工程源码 ZIP**。把它放在工程外面。导出以后工程又改过，`review` 会说出来。台账没填完时，退出码一直是 1，所以看 `review.txt` 里的 `status` 和各个画面。每次按键和拍照之前，它先让两边走到场景里的同一时刻，所以哪边加载得快一些不算不同。
 
 ```js
 // steps/quests.mjs
@@ -667,7 +667,8 @@ const doors = cave.layer('marks').objects.filter(one => one.type === 'door');
 | `fadeIn('walk', 0.2)`；只动一部分骨头 | `hero.play('walk', { fade: 0.2 })`；`hero.overlay('arm', 'wave', { bones: ['arm_r'] })` |
 | `gotoAndStopByProgress('attack', 0.5)` | `hero.hold('attack', 0.5)` |
 | `timeScale`，一个的或全部的 | `hero.speed = 1.5`、`cast.speed = 2`、`cast.paused = true` |
-| `slot.displayIndex = 1`、`= -1` | `hero.show('hat', 1)`、`hero.show('hat', null)` |
+| `slot.displayIndex = 1`、`= -1` | `hero.show('hat', 1, { lasts: false })`、`hero.show('hat', null, { lasts: false })`：直到动画把这个槽位换成别的图 |
+| 先写了 `slot.displayController = 'none'` 再这样写 | `hero.show('hat', 1)`：播什么动画都不变 |
 | `slot.display = node` | `hero.attach(spark, 'fx')` |
 | `bone.offset`、`invalidUpdate()`、`bone.global` | `hero.nudge('head', { rotation: 10 })`，单位是度；`hero.bone('head')` |
 | `FRAME_EVENT`、`LOOP_COMPLETE`、`COMPLETE` | `hero.onEvent(({ name }) => {})`、`hero.onLoop(done)`、`hero.onEnd(done)` |
@@ -690,10 +691,11 @@ const doors = cave.layer('marks').objects.filter(one => one.type === 'door');
 | --- | --- |
 | 时间 | 缓动按整毫秒算，下一帧才开始动。循环时先显示终点，再回到起点。两段缓动改同一个数时，先建的那段说了算 |
 | 定时器和缓动 | 跟着屏幕的画面走，每秒 60 次，每秒只画 30 次的游戏也一样，所以一帧里可能走两次。定时器从上一次叫的时候算起：36 毫秒就是每三次画面叫一次，也就是 50 毫秒 |
+| 骨骼角色 | 动作开始的那一帧停在第一个姿势，屏幕的下一次画面才动，按整毫秒走。`cast.update(seconds)` 写在 `update` 的哪里都是这样 |
 | 新游戏一帧里的顺序 | 先 `move`，再 `repeat` 和 `clip`，再 `game.after`，再 `update`，最后画出来 |
 | 文字的行 | 行高等于这一行里最大的字。居中的行从整数位置开始。给了高度时，中线落在外面的行不画。5.4 起数字不站在行首。更早的版本可以，这样的游戏在 `src/app/ui.ts` 里写着 `neverFirst` |
 | 按 | 在同一样东西上按下又抬起就是点中，中间手指去过哪里都算。按下的样子一直留到抬手，手指滑到旁边也一样。列表的行和行里的按钮都会收到点击，用 `onButton` 分辨 |
-| 滚动 | 挪动 5 以后开始，拉过头时只走一半，0.3 秒弹回来。滚动时按一下就停住，手指没有挪动的话仍然算点中那一行 |
+| 滚动 | 挪动 5 以后开始，拉过头时只走一半，0.3 秒弹回来。滚动时按一下就停住，手指没有挪动的话仍然算点中那一行。手指滑出列表后，白鹭 5 的列表就不跟了，新的会一直跟着：这样更好，不用改回去 |
 | 进度条和滑条 | 进度条走完全程用 0.5 秒，停在整数上；`step: 0` 可以停在任何地方。还在走的时候又来了新的值，它会先跳到上一个值。所以每帧都改的进度条，例如倒计时，看起来就是直接跟着走：给它 `seconds: 0`。点滑条的轨道，滑块会滑过去 |
 | 列表 | 换新的 `dataProvider` 会回到顶上，所以要写 `scroll.scrollY = 0`；`replaceAll` 停在原处。按着的行，手指挪到哪里都是按下的样子，直到列表滚起来。行会拿去显示别的条目，所以 `onShow` 里什么都要写，平常的样子也要写 |
 
@@ -721,6 +723,7 @@ const doors = cave.layer('marks').objects.filter(one => one.type === 'door');
 - 用代码改 `value`、`isOn`、`selected`，不会触发任何回调。
 - 相加混合要通过 `look` 给，不要写 `node.blendMode`；有效果的节点上不能用。
 - 白鹭 5 先遮罩再滤镜，白鹭 7 正好相反：遮罩加在里面的节点上，效果加在外面的节点上。
+- 给一组东西加着色器时，白鹭 5 先按两倍大小把它画一遍，所以在普通屏幕上略微发虚。白鹭 7 画出来是清楚的，不要去模仿那点模糊。
 - **首屏只准备马上要画的图片。** 加载画面调用 `prepareEffects(game)`。随后 `prepareFirstPictures` 只为已经装好的首屏图片请求至多四个不同的纹理页。设备拒绝时停止请求，进场后按需上传。自己的着色器用 `await prepareShaders2D(game, [material])`。
 - 效果的大小按舞台算。节点缩放过，就把它的 `scale` 传进去。
 - `touchChildren = false` 要配 `hitArea`。`pointer.observe` 里抛的错会像没人接住的错误一样报在页面上，触摸照常。

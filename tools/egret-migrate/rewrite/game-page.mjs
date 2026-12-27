@@ -139,6 +139,24 @@ export function describeGame(keys = []) {
 }
 
 /**
+ * Where in the page a finger goes in a game written anew, so that the game hears of the same `place` as the original.
+ * Egret 5 is told of whole dots of the page, and makes whole units of the stage of them. Half a unit more in the last
+ * frames before a list is let go of would carry it thirty units farther. `frame` is the stage of the original and where
+ * it lies in its page, for its height has no fraction.
+ */
+export function wholeUnits({ place, frame }) {
+  const game = window.__wingController?.runtime?.rawGame;
+  if (!game?.screen) return place;
+  const { left, top, width, height } = game.canvas.getBoundingClientRect(),
+    own = { stage: [game.screen.width, game.screen.height], view: [left, top, width, height] },
+    { stage, view } = frame ?? own;
+  return place.map((at, n) => {
+    const unit = Math.round(((Math.floor(at) - view[n]) * stage[n]) / view[n + 2]);
+    return own.view[n] + (unit * own.view[n + 2]) / own.stage[n];
+  });
+}
+
+/**
  * Runs before the scripts of a page and after `controlPage`. An event says when it happened by the clock that the page
  * reads. By the browser's own clock, a press may seem older than the text field that it closes, and a list that is let go
  * of goes on at the speed of this computer.
@@ -158,7 +176,8 @@ export function stampEvents() {
  * Runs before the scripts of a game written anew and after `controlPage`. Its engine asks the graphics device and the
  * decoders for things that end in real time, and leaves frames out while the device is busy. Here a frame begins once all
  * of them have ended: every frame is drawn, and two runs are alike. In the first half second of the game a request takes
- * some frames all the same, or nobody would see its loading screen.
+ * some frames all the same, or nobody would see its loading screen. Until that screen is there a request takes none: the
+ * longer a game starts, the further everything that goes by its clock would be from the original.
  */
 export function awaitDevice() {
   const { step, real } = window.__compare,
@@ -194,10 +213,24 @@ export function awaitDevice() {
         return answer;
       };
     }
+  let isSeen = false;
+  /** Whether a picture or a text is on the stage of the game. */
+  const showsAny = () => {
+    let stage = window.__wingController?.runtime?.rawGame?.ui;
+    while (stage?.parent) stage = stage.parent;
+    const nodes = stage ? [stage] : [];
+    while (nodes.length) {
+      const node = nodes.pop();
+      if (node.visible === false) continue;
+      if (node.texture || node.text) return true;
+      for (let i = 0; i < (node.numChildren ?? 0); i++) nodes.push(node.getChildAt(i));
+    }
+    return false;
+  };
   const { fetch } = window;
   window.fetch = (...args) => {
     const answer = fetch(...args);
-    if (window.__wingController?.runtime?.rawGame?.time > 0.5) return answer;
+    if (window.__wingController?.runtime?.rawGame?.time > 0.5 || !(isSeen ||= showsAny())) return answer;
     return new Promise((resolve, reject) => answers.push({ at: frame + 6, tell: () => answer.then(resolve, reject) }));
   };
   // WebGL has no promises: a game asks in every frame whether it is done. `finish` returns once it is.
@@ -497,7 +530,9 @@ export function gameState() {
 
 /**
  * What would take a press at a place instead of the object that was asked for, or nothing. An object that hears nothing
- * itself passes a press on to the nearest one around it that does.
+ * itself passes a press on to the nearest one around it that does. In Egret 7 each part of a button may hear for itself,
+ * such as the plate and the words on it. A part that lies on another one of the same group, and within it, hides nothing:
+ * in the original the press at this place reached the button as well.
  */
 export function whatCovers({ n, x, y }) {
   const node = window.__studyNodes?.[n];
@@ -522,6 +557,21 @@ export function whatCovers({ n, x, y }) {
   while (hit) {
     if (hit === listener) return null;
     hit = hit.parent;
+  }
+  if (!old) {
+    let part = first;
+    while (part && !hears(part)) part = part.parent;
+    const edgesOf = one => {
+      const { x: left, y: top, width, height } = one.hitArea,
+        ends = [left, left + width].flatMap(at => [top, top + height].map(down => one.localToGlobal(at, down)));
+      return ['x', 'y'].flatMap(axis => [Math.min, Math.max].map(end => end(...ends.map(one => one[axis]))));
+    };
+    let around = part?.parent;
+    while (around && around !== listener.parent) around = around.parent;
+    if (around) {
+      const [inner, outer] = [part, listener].map(edgesOf);
+      if ([0, 2].every(n => inner[n] >= outer[n] - 1 && inner[n + 1] <= outer[n + 1] + 1)) return null;
+    }
   }
   const nameOf = one => one?.name || one?.__class__ || one?.constructor?.name;
   const names = [];

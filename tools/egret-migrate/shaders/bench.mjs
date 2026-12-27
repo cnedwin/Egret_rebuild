@@ -27,8 +27,8 @@ export function shaderFiles(project) {
 }
 
 /** Opens a page that is given `files(name)` for everything it asks: `{ body, type }`, or nothing. */
-async function openPage(browser, size, files) {
-  const page = await browser.newPage({ viewport: size, deviceScaleFactor: 1 });
+async function openPage(browser, size, files, density = 1) {
+  const page = await browser.newPage({ viewport: size, deviceScaleFactor: density });
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
     const found = url.origin === new URL(HOME).origin ? files(decodeURIComponent(url.pathname.slice(1))) : undefined;
@@ -57,6 +57,7 @@ async function drawOld(browser, { root, scripts, plan }) {
     return {
       renderer: await page.evaluate(cardName),
       ...(told.trouble && { trouble: told.trouble }),
+      ...(told.density && { density: told.density }),
       ...(told.plain && { plain: asPng(told.plain), frames: told.frames.map(asPng) })
     };
   } finally {
@@ -71,7 +72,7 @@ async function drawNew(browser, { engine, project, plan }) {
     ),
     map = JSON.stringify({ imports: { ...names, '@egret/engine/': '/engine/' } }),
     html = `<!doctype html><meta charset="utf-8"><script type="importmap">${map}</script><body style="margin:0">`;
-  const page = await openPage(browser, plan.size, name => {
+  const files = name => {
     if (name === 'bench.html') return { type: 'text/html', body: html };
     if (name === 'engine.mjs') return script(engine);
     if (name.startsWith('engine/')) return { type: 'text/javascript', body: "export * from '/engine.mjs';" };
@@ -79,7 +80,8 @@ async function drawNew(browser, { engine, project, plan }) {
     if (!file || !isFile(file)) return undefined;
     const text = fs.readFileSync(file, 'utf8');
     return { type: 'text/javascript', body: file.endsWith('.ts') ? stripTypeScriptTypes(text) : text };
-  });
+  };
+  const page = await openPage(browser, plan.size, files, plan.density);
   const errors = [];
   page.on('pageerror', error => errors.push(firstLine(error)));
   page.on(
@@ -94,7 +96,7 @@ async function drawNew(browser, { engine, project, plan }) {
         Object.defineProperty(Navigator.prototype, 'gpu', { configurable: true, get: () => undefined })
       );
     const renderer = await page.evaluate(cardName),
-      opened = await page.evaluate(openNewShader, plan.next);
+      opened = await page.evaluate(openNewShader, { ...plan.next, density: plan.density });
     backend = opened.backend;
     if (opened.trouble) return { renderer, backend, trouble: opened.trouble };
     const shoot = async uniforms => {
@@ -202,6 +204,8 @@ export async function compareShaders({
       } catch (error) {
         old = { trouble: firstLine(error) };
       }
+      // The original says at what density it draws a group without a blur of its own.
+      plan.density = old.density ?? 1;
       if (!exists)
         next = {
           trouble: made?.file ? `there is no ${made.file} in the project` : 'design/shaders.json names no file for it'
@@ -231,6 +235,7 @@ export async function compareShaders({
       }
       results.push({
         ...{ ...base, way, ...withUse(judged, use), pictures },
+        ...(plan.density > 1 && { density: plan.density }),
         ...(backend && { requestedBackend: backend }),
         ...(next.backend && { backend: next.backend }),
         ...(next.errors && { errors: next.errors })

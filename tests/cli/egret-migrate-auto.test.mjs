@@ -13,7 +13,15 @@ import { causeOf, createFlow, findAgents, readEvent, takeTurn } from '../../tool
 import { checkPiece, notOwn, writePart } from '../../tools/egret-migrate/auto/gates.mjs';
 import { beginVersions, keep, openFolder, takeOver } from '../../tools/egret-migrate/auto/git.mjs';
 import { handOver } from '../../tools/egret-migrate/auto/handover.mjs';
-import { afresh, lateWays, takeUp, troublesOf, workThrough, writeParts } from '../../tools/egret-migrate/auto/jobs.mjs';
+import {
+  afresh,
+  lateWays,
+  mindsShaders,
+  takeUp,
+  troublesOf,
+  workThrough,
+  writeParts
+} from '../../tools/egret-migrate/auto/jobs.mjs';
 import { doAct } from '../../tools/egret-migrate/auto/acts.mjs';
 import { inLayers, planWork } from '../../tools/egret-migrate/auto/plan.mjs';
 import { jsonIn, linesOf } from '../../tools/egret-migrate/auto/prompts.mjs';
@@ -1635,14 +1643,31 @@ test('what a comparison found is told apart from what an agent need not mend', (
       ]
     },
     sounds: { status: 'different', notes: [{ sound: 'click', kind: 'never' }] },
+    shaders: ['same', 'different', 'not compared'].map((status, n) => ({ name: `glow${n}`, status })),
     errors: {
       old: ['error: 404 /rank'],
       new: ['warning: No available adapters.', 'exception: Error: x', 'error: 404 /rank']
     },
     ledger: { unfinished: [{ unit: 'src/A.ts', thing: '3 rule' }] }
   };
-  assert.deepEqual(troublesOf(report), ['error: exception: Error: x', 'different: a', 'sound: click never']);
+  assert.deepEqual(troublesOf(report), [
+    ...['error: exception: Error: x', 'different: a', 'sound: click never', 'shader: glow1']
+  ]);
   assert.equal(troublesOf(report, { whole: true }).at(-1), 'ledger: src/A.ts > 3 rule');
+  // A comparison that left the shaders to another one says nothing of them.
+  assert.doesNotMatch(troublesOf({ ...report, shaders: undefined }).join(), /shader/);
+});
+
+test('the effects of a game are looked at by themselves in the first comparison and in the last one', () => {
+  const jobs = [
+    { id: 'boat', kind: 'view' },
+    ...['way-a', 'way-b', 'window-long'].map(id => ({ id, kind: 'walk' })),
+    { id: 'window-last', kind: 'walk', whole: true }
+  ];
+  assert.deepEqual(
+    jobs.filter(job => mindsShaders(job, jobs)).map(one => one.id),
+    ['way-a', 'window-last']
+  );
 });
 
 test('a run keeps its state, and only one process works on it', t => {

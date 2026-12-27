@@ -58,13 +58,37 @@ export async function drawOldShader({ vertex, fragment, padding, way, picture, w
   }
   [wear.x, wear.y] = [padding, padding];
   stage.addChild(whole);
+  let density = 1;
   const shoot = () => {
     const paper = new egret.RenderTexture();
-    paper.drawToTexture(whole, new egret.Rectangle(0, 0, width, height));
+    paper.drawToTexture(whole, new egret.Rectangle(0, 0, width, height), density);
     const png = paper.toDataURL('image/png');
     paper.dispose();
     return png;
   };
+  /** How far a shader that changes nothing leaves the picture from what it is without one. */
+  const blurAt = async size => {
+    density = size;
+    const through =
+        'precision mediump float; varying vec2 vTextureCoord; uniform sampler2D uSampler; void main() { gl_FragColor = texture2D(uSampler, vTextureCoord); }',
+      shots = [];
+    for (const filters of [[], [new egret.CustomFilter(vertex, through, {})]]) {
+      wear.filters = filters;
+      const shown = Object.assign(new Image(), { src: shoot() });
+      await shown.decode();
+      const pen = Object.assign(document.createElement('canvas'), {
+        width: shown.width,
+        height: shown.height
+      }).getContext('2d');
+      pen.drawImage(shown, 0, 0);
+      shots.push(pen.getImageData(0, 0, shown.width, shown.height).data);
+    }
+    wear.filters = [];
+    return shots[0].reduce((sum, value, i) => sum + Math.abs(value - shots[1][i]), 0) / shots[0].length;
+  };
+  // Egret 5.3 and 5.4 paint a group at twice its size before the shader draws it, and earlier versions as it is. On a
+  // screen of another density that picture is a little blurred, whatever the shader does. So both games draw where it is not.
+  if (way === 'offscreen') density = (await blurAt(1)) < (await blurAt(2)) ? 1 : 2;
   const plain = shoot(),
     frames = [];
   for (const uniforms of moments) {
@@ -75,7 +99,7 @@ export async function drawOldShader({ vertex, fragment, padding, way, picture, w
   }
   console.error = error;
   const trouble = errors.find(one => /shader|compile|program/i.test(one));
-  return { plain, frames, ...(trouble && { trouble: trouble.slice(0, 400) }) };
+  return { plain, frames, density, ...(trouble && { trouble: trouble.slice(0, 400) }) };
 }
 
 /** In a page of the new game: `engine` and `module` are addresses, `create` the name of what the file exports. */
@@ -90,7 +114,8 @@ export async function openNewShader({
   height,
   ground,
   backend,
-  clearPadding
+  clearPadding,
+  density = 1
 }) {
   const [sdk, file] = await Promise.all([import(engine), import(module)]),
     make =
@@ -101,19 +126,25 @@ export async function openNewShader({
   document.body.append(canvas);
   const game = await new Promise((resolve, reject) => {
     sdk
-      .play({ canvas, width, height, backend, background: ground, pixelRatio: 1, pauseButton: false, setup: resolve })
+      .play({
+        ...{ canvas, width, height, backend, background: ground, pixelRatio: density },
+        ...{ pauseButton: false, setup: resolve }
+      })
       ?.catch?.(reject);
     setTimeout(() => reject(new Error('Egret 7 did not start within 20 seconds')), 20000);
   });
-  const lease = await game.browser.loadTexture(picture),
-    wear = new sdk.Sprite();
+  const wear = new sdk.Sprite(),
+    // As the pictures of a game that was written anew: enlarged smoothly, and mixed as they are stored.
+    sharedMaterial = sdk.createSharedMaterial2D({ filter: 'linear-srgb' }),
+    show = async size =>
+      wear.addChild(
+        Object.assign(new sdk.Bitmap(await game.browser.loadTexture(picture)), {
+          ...{ sharedMaterial, scaleX: size, scaleY: size }
+        })
+      );
   // As on the old side: one thing alone is drawn straight, and two become one picture first.
-  wear.addChild(new sdk.Bitmap(lease));
-  if (way === 'offscreen') {
-    const clear = new sdk.Bitmap(await game.browser.loadTexture(picture));
-    clear.scaleX = clear.scaleY = 0.0001;
-    wear.addChild(clear);
-  }
+  await show(1);
+  if (way === 'offscreen') await show(0.0001);
   [wear.x, wear.y] = [padding, padding];
   game.world.addChild(wear);
   window.__shaderBench = { game, wear, make, clearPadding, prepare: sdk.prepareShaders2D, filter: undefined };
@@ -152,18 +183,15 @@ export async function showNewShader(uniforms) {
   for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
 }
 
-/** The numbers of every shader that something on the stage of the new game wears now, by the object that wears it. */
-export function wornShaders() {
-  let stage = window.__wingController?.runtime?.rawGame?.ui;
-  if (!stage) return [];
-  while (stage.parent) stage = stage.parent;
-  const ids = (window.__shaderIds ??= new WeakMap()),
-    found = [],
-    nodes = [stage];
-  const idOf = one => {
-    if (!ids.has(one)) ids.set(one, (window.__shaderCount = (window.__shaderCount ?? 0) + 1));
-    return ids.get(one);
-  };
+/**
+ * Runs before the scripts of the new game and after `controlPage`. It keeps which shaders its stage wore and some of the
+ * numbers that each of them had. An effect may begin and end between two pictures.
+ */
+export function keepWorn() {
+  const kept = new Map(),
+    /** So many frames from one look to the next, shaders in all, and different numbers of each. */
+    [EVERY, MOST, FEW] = [4, 4096, 3];
+  let frame = 0;
   const plain = given =>
     Object.fromEntries(
       Object.entries(given ?? {}).map(([name, value]) => [
@@ -171,12 +199,34 @@ export function wornShaders() {
         value !== null && typeof value === 'object' ? { ...value } : value
       ])
     );
-  for (let i = 0; i < nodes.length && i < 65536; i++) {
-    const node = nodes[i];
-    if (node.visible === false) continue;
-    for (const one of [...(node.filters ?? []), ...(node.material?.uniforms ? [node.material] : [])])
-      if (one?.uniforms) found.push({ id: idOf(one), names: Object.keys(one.uniforms), uniforms: plain(one.uniforms) });
-    for (let k = 0; k < (node.numChildren ?? 0); k++) nodes.push(node.getChildAt(k));
-  }
-  return found;
+  const look = () => {
+    let stage = window.__wingController?.runtime?.rawGame?.ui;
+    while (stage?.parent) stage = stage.parent;
+    const nodes = stage ? [stage] : [];
+    for (let i = 0; i < nodes.length && i < 65536; i++) {
+      const node = nodes[i];
+      if (node.visible === false) continue;
+      for (const one of [...(node.filters ?? []), ...(node.material?.uniforms ? [node.material] : [])]) {
+        if (!one?.uniforms) continue;
+        if (!kept.has(one) && kept.size < MOST) kept.set(one, { id: kept.size + 1, looks: [], known: new Set() });
+        const its = kept.get(one);
+        if (!its || its.known.size === FEW) continue;
+        const uniforms = plain(one.uniforms),
+          text = JSON.stringify(uniforms);
+        // The same numbers once more tell as well: whatever is worn that long and does not move stands still.
+        if (its.known.has(text) && its.looks.length >= FEW) continue;
+        its.known.add(text);
+        its.looks.push(uniforms);
+      }
+      for (let k = 0; k < (node.numChildren ?? 0); k++) nodes.push(node.getChildAt(k));
+    }
+  };
+  window.__compare.after.push(() => frame++ % EVERY === 0 && look());
+  window.__wornShaders = () =>
+    [...kept.values()].flatMap(({ id, looks }) =>
+      looks.map(uniforms => ({ id, names: Object.keys(uniforms), uniforms }))
+    );
 }
+
+/** What `keepWorn` has kept so far. */
+export const wornShaders = () => window.__wornShaders?.() ?? [];

@@ -147,7 +147,7 @@ const open = () => {
     goto: async url => void (says = await (await fetch(url)).json()),
     evaluate: async (run, given) => {
       if (/compare\\.meet/.test(run)) return says.met ? undefined : ((says.met = true), { nth: 1, day: says.day ?? 12345 });
-      if (/setDay/.test(run)) says.describeGame.tree.children[0].text = 'at ' + given;
+      if (/setDay/.test(run) && typeof given === 'number') says.describeGame.tree.children[0].text = 'at ' + given;
       return says[run.name] ?? null;
     }
   };

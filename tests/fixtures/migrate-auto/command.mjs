@@ -93,6 +93,9 @@ const commands = {
 if (fs.existsSync(out)) fail(`${name}: The output folder exists. Name a new one.`);
 if (world.refuses?.[name]) fail(...world.refuses[name]);
 if (hangs) write('half.txt', 'half');
-fs.appendFileSync(log, `${JSON.stringify({ name, ways, out: path.basename(out) })}\n`);
+fs.appendFileSync(
+  log,
+  `${JSON.stringify({ name, ways, out: path.basename(out), shaders: !args.includes('--no-shaders') })}\n`
+);
 if (hangs) setInterval(() => {}, 1000);
 else console.log(JSON.stringify(commands[name]()));

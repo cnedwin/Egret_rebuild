@@ -127,6 +127,7 @@ ${list([
   `\`${COMMON_GUIDE}\` says what the common layer offers, and \`design/how.md\` what each part of Egret 5 becomes in Egret 7.`,
   'Look for: conditions that were turned around or left out, numbers, times and easings that differ, order of drawing, what happens when a window closes during an animation, listeners and timers that are never ended, values that are not saved or are saved under another name, sounds that are missing, texts that differ, rows that keep what the row before them showed, and what the new game does although the original never did.',
   'A difference in how the code is written is no finding. Neither is anything that you cannot point to in both files.',
+  'What nobody notices without measuring is no finding either: a pixel at the edge of what can be touched, parts of a pixel, a few milliseconds. Both games are played with the same steps later on, and every picture, sound and number is compared then. So look above all for what happens seldom, and what goes wrong for good.',
   ...(piece.later?.length
     ? [
         `Later parts write these files, so what the old code does with them is not here yet: ${piece.later.map(one => `\`${one}\``).join(', ')}. That is no finding as long as this part left a place at which they add themselves.`
@@ -195,6 +196,8 @@ Pictures come in pairs: \`old-\` is the original, \`new-\` the new game. A numbe
 ${files.map(([old, next]) => `| \`${old}\` | \`${next}\` |`).join('\n')}
 
 Look for the cause, not for a number that makes the pictures equal. When the new game stopped before the end of the steps, begin with that. What was not reached is told as missing.
+
+Before each press and each picture both games are brought to the same moment of a scene, however long each of them took to load it. So add no waits for that. Lists of \`ui.scroll\` glide and come back as those of Egret 5 do: write nothing of your own for it. In one thing they are better, and stay so: a list of Egret 5 lets go of a finger that leaves it, and one of Egret 7 follows it on. Where the steps drag a list that far, begin the drag at a place from which the finger stays on it.
 
 Where chance or the hour decides what both show, two right games differ as well. Then, and when the steps stop in the original, change the steps in \`design/steps\` and not the game: give both the same start with \`export const query = 'seed=7'\`, if the original reads such a parameter, or with \`export const storage\`. The pictures that the steps take have to stay.
 

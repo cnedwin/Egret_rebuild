@@ -101,8 +101,14 @@ export function takeUp(job) {
 }
 
 /**
- * What of a comparison an agent has to mend, each in a few words. What takes more than one way to judge, the ledger and
- * the shaders, counts only for the last look at the whole game.
+ * Whether a comparison looks at every shader by itself as well: the first one that plays both games does, and the last
+ * look at the whole game. In between nobody has to hear of the same thing again.
+ */
+export const mindsShaders = (job, jobs) => Boolean(job.whole) || jobs.find(one => one.kind === 'walk')?.id === job.id;
+
+/**
+ * What of a comparison an agent has to mend, each in a few words. The ledger takes more than one way to judge, so it
+ * counts only for the last look at the whole game.
  */
 export function troublesOf(report, { whole = false } = {}) {
   const { screens, sounds, states = [], shaders = [], failures, errors, ledger } = report;
@@ -116,12 +122,8 @@ export function troublesOf(report, { whole = false } = {}) {
       .map(one => `${one.status}: ${one.name}`),
     ...(sounds.status === 'different' ? sounds.notes.map(one => `sound: ${one.sound} ${one.kind}`) : []),
     ...states.filter(one => one.status === 'different' || one.status === 'missing').map(one => `value: ${one.name}`),
-    ...(whole
-      ? [
-          ...shaders.filter(one => one.status === 'different').map(one => `shader: ${one.name}`),
-          ...(ledger.unfinished ?? []).map(openEntry)
-        ]
-      : [])
+    ...shaders.filter(one => one.status === 'different').map(one => `shader: ${one.name}`),
+    ...(whole ? (ledger.unfinished ?? []).map(openEntry) : [])
   ];
 }
 /** What the owner wants of a job, until an agent did it, or found that nothing is to be done. */
@@ -518,7 +520,7 @@ export async function workThrough(state, kit) {
       }
       // What agreed in another version of the game has to show it again.
       if (job.playedAt !== report.version) set(job, { agreed: undefined, playedAt: report.version });
-      if (job.whole && report.shaders)
+      if (report.shaders)
         state.change(() => (run.shaders = report.shaders.map(({ name, status }) => ({ name, status }))));
       const late = lateWays(steps, report.failures);
       settle(job, report, late);

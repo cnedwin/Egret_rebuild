@@ -4,6 +4,20 @@ import { Bitmap, Sprite, type DisplayObject, type PlayGame } from '@egret/2d';
 import { look, type Art, type Look } from './picture.ts';
 
 type Run = (milliseconds: number) => void;
+/** When something is: in which frame, and after how many of the pictures that the screen shows in the time of one. */
+export interface Moment {
+  readonly frame: number;
+  readonly step: number;
+}
+/** How a game goes on, for what it moves by itself in `update`: the figures of `actor.ts`. */
+export interface Pace {
+  readonly now: () => Moment;
+  /**
+   * Goes through the steps of this frame, and tells what passes in each: seconds of whole milliseconds. `seconds` are those
+   * since the last frame, which a game may have made more or fewer. While the player is away there is no step.
+   */
+  readonly steps: (seconds: number, go: (seconds: number, step?: Moment) => void) => void;
+}
 interface Clock {
   /** What each move changes and belongs to; the newest is run first, so that of two on one thing the older has the last word. */
   readonly moves: Map<Run, readonly unknown[]>;
@@ -15,6 +29,7 @@ interface Clock {
   readonly hold: (away: boolean) => void;
   /** `game.restart` sets the time back, and calls everything off. */
   readonly renew: () => void;
+  readonly pace: Pace;
 }
 
 /**
@@ -48,20 +63,47 @@ function clockOf(game: PlayGame): Clock {
     others: Clock['others'] = new Set(),
     /** How much of the frame was over when something began in the middle of it. */
     missed = new WeakMap<Run, number>(),
-    played = (): number => game.engine.clock.elapsedSeconds * 1000;
+    played = (): number => game.engine.clock.elapsedSeconds * 1000,
+    /** How many pictures the screen shows for one of the game. */
+    pictures = (): number => Math.max(1, Math.round(60 / (game.frameRate ?? 60))),
+    /** The seconds that pass in each step of this frame. */
+    passes: number[] = [];
   let { time } = game,
     // By the clock of the page: the time of the last step, when its frame was made, and what it is ahead of the engine.
     at = performance.now(),
     seen = at,
     ahead = at - played(),
+    // By the clock of the engine: when the last frame was, and how long this one is.
+    last = played(),
+    lasts = 0,
     // In whole milliseconds: the time of the last step, and the latest that the game has heard of.
     sum = whole(at),
     told = sum,
     isNew = true,
     isHeld = false,
-    isFrame = false;
+    isFrame = false,
+    // Whether all steps of this frame are known, and it is not over.
+    isKnown = false,
+    frame = 0,
+    // The last step of a frame has the number of its pictures, also when a stall leaves the others out.
+    step = 0;
+  const pace: Pace = {
+    now() {
+      if (isFrame) return { frame, step };
+      // Between two frames, the pictures count that the screen has shown since the last one.
+      const shown = Math.floor(((performance.now() - seen) * 60) / 1000 + 0.1);
+      return { frame: frame + 1, step: Math.min(shown, pictures() - 1) };
+    },
+    steps(seconds, go) {
+      if (!isKnown || lasts <= 0) return go(seconds);
+      passes.forEach((passed, i) => {
+        step = pictures() - passes.length + i + 1;
+        go((passed * seconds * 1000) / lasts, { frame, step });
+      });
+    }
+  };
   const clock: Clock = {
-    ...{ moves, others },
+    ...{ moves, others, pace },
     now() {
       // While the game stands still no more than a frame goes by.
       const since = isFrame ? 0 : Math.min(performance.now() - seen, 1000 / (game.frameRate ?? 60));
@@ -91,6 +133,8 @@ function clockOf(game: PlayGame): Clock {
         if (before === 0 || before < passed) safely(() => run(passed - before));
       };
     at = to;
+    // As Egret 5 takes one time in seconds from the other, with the same traces of rounding.
+    passes.push((sum + passed) * 0.001 - sum * 0.001);
     sum += passed;
     // What is begun in here is moved from the next step on, and what is stopped in here moves no more.
     const rest = [...others];
@@ -100,19 +144,29 @@ function clockOf(game: PlayGame): Clock {
   clocks.set(game, clock);
   game.engine.clock.onTick(game.scope, () => {
     clock.renew();
-    if (isHeld) return;
+    [lasts, last] = [played() - last, played()];
+    passes.length = 0;
+    frame++;
+    void Promise.resolve().then(() => (isFrame = isKnown = false));
+    if (isHeld) {
+      isKnown = true;
+      return;
+    }
     seen = performance.now();
     // A clock that was made between two frames has not seen the whole of its first one.
     if (isNew) ahead = Math.min(ahead, seen - played());
     [isNew, isFrame] = [false, true];
-    void Promise.resolve().then(() => (isFrame = false));
     // Egret 5 moves things with every picture of the screen, also in a game that shows only 30 a second. So one frame of
     // such a game is two steps here, and a timer of 50 milliseconds rings as often as it did. A stall is a single step.
     const from = at,
       length = Math.max(0, played() + ahead - from),
       count = Math.round((length * 60) / 1000),
-      steps = count > 1 && count <= Math.round(60 / (game.frameRate ?? 60)) ? count : 1;
-    for (let i = 1; i <= steps; i++) goOn(from + (length * i) / steps);
+      steps = count > 1 && count <= pictures() ? count : 1;
+    for (let i = 1; i <= steps; i++) {
+      step = pictures() - steps + i;
+      goOn(from + (length * i) / steps);
+    }
+    isKnown = true;
   });
   return clock;
 }
@@ -129,6 +183,9 @@ export const timer = (game: PlayGame): number => clockOf(game).now();
  * makes up for all of that time at once, as in Egret 5: what was moving stands where it would be by now.
  */
 export const holdTime = (game: PlayGame, away: boolean): void => clockOf(game).hold(away);
+
+/** How this game goes on: what moves by the hand of its rules can keep step with its timers. */
+export const paceOf = (game: PlayGame): Pace => clockOf(game).pace;
 
 type Curve = 'quad' | 'cubic' | 'quart' | 'quint' | 'sine' | 'circ' | 'back' | 'bounce' | 'elastic';
 /**

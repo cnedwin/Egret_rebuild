@@ -248,6 +248,8 @@ export function openBench({ browserPath = findBrowser(), pageMs = LOOK_PAGE_MS, 
         working.catch(async error => {
           const why = await Promise.race([lost, after(300)]);
           if (why) return why;
+          // A busy computer tells of the new address much later. Only a page that goes away takes its context with it.
+          if (/Execution context was destroyed/.test(error?.message)) return { left: true };
           throw error;
         }),
         lost,

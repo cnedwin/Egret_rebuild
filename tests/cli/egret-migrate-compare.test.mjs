@@ -31,6 +31,15 @@ import {
   playerOf,
   serve
 } from '../../tools/egret-migrate/compare.mjs';
+import { whatCovers, wholeUnits } from '../../tools/egret-migrate/rewrite/game-page.mjs';
+import {
+  createMeetingPoint,
+  keepAges,
+  keepPace,
+  lagOf,
+  momentOf,
+  wayTo
+} from '../../tools/egret-migrate/rewrite/moments.mjs';
 import { playSides } from '../../tools/egret-migrate/rewrite/review.mjs';
 
 function folder(t) {
@@ -664,7 +673,8 @@ function openPage({ seed = 7, online = false, storage = null, session, navigatio
 test('the time of a page moves with its frames alone, and what is due runs in the order of its time', async () => {
   const { page, step, failures, saved } = openPage({ storage: { lives: '3' } }),
     seen = [];
-  const note = name => () => seen.push([name, Math.round(page.performance.now())]);
+  // As Egret 5 counts them, frames last 16, 17 and 17 milliseconds.
+  const note = name => () => seen.push([name, page.performance.now()]);
   assert.deepEqual(saved, { lives: '3' });
   page.setTimeout(note('late'), 40);
   page.setTimeout(note('second'), 12);
@@ -682,9 +692,9 @@ test('the time of a page moves with its frames alone, and what is due runs in th
   assert.deepEqual(seen, []);
   await step(3);
   assert.deepEqual(seen, [
-    ['soon', 17],
-    ['second', 17],
-    ['frame', 17],
+    ['soon', 16],
+    ['second', 16],
+    ['frame', 16],
     ['every', 33],
     ['frame', 33],
     ['late', 50],
@@ -836,6 +846,589 @@ test('the new game does not wait for an original that stopped on its way', async
   assert.deepEqual(next.failures, []);
 });
 
+/**
+ * A page whose stage shows things, each with its words and its place: one of Egret 5, or one of a game written anew. Its
+ * canvas lies in the middle of the page, at half the size of the stage. The new game does not round its stage. A game that
+ * has fewer frames than the screen goes on when it is told to.
+ */
+function stagePage(classic, frameRate = 60) {
+  const holds = things =>
+      classic ? { $children: things } : { numChildren: things.length, getChildAt: n => things[n] },
+    height = classic ? 800 : 801.3,
+    stage = classic ? { stageWidth: 400, stageHeight: height, frameRate } : {},
+    canvas = { getBoundingClientRect: () => ({ left: 10, top: 0, width: 200, height: 400 }) },
+    rawGame = { ui: { parent: stage }, canvas, screen: { width: 400, height }, frameRate, time: 0 },
+    hears = [];
+  class DisplayObject {
+    addEventListener(type, call) {
+      if (type === 'enterFrame') hears.push(call);
+    }
+  }
+  const goOn = () => {
+      rawGame.time += 1 / frameRate;
+      for (const call of hears) call();
+    },
+    game = openPage({
+      more: {
+        document: {
+          ...{ baseURI: 'http://127.0.0.1:1/', adoptedStyleSheets: [], timeline: {}, getAnimations: () => [] },
+          querySelector: name => (!classic ? null : name.endsWith('canvas') ? canvas : { 'egret-player': { stage } })
+        },
+        ...(classic ? { egret: { DisplayObject } } : { __wingController: { runtime: { rawGame } } })
+      }
+    });
+  let shown = [];
+  const show = things => {
+    shown = things.map(one => ({ visible: true, at: [0, 0], ...(typeof one === 'string' ? { text: one } : one) }));
+    Object.assign(stage, holds(shown.map(one => ({ ...one, ...holds([]) }))));
+  };
+  show([]);
+  vm.runInContext(`(${keepAges})()`, game.page);
+  return {
+    ...{ ...game, show, goOn, ask: run => vm.runInContext(`(${run})()`, game.page) },
+    told: () => ({
+      ...{ stage: [400, height], view: [10, 0, 200, 400] },
+      tree: {
+        ...{ n: 0, class: 'Stage', at: [0, 0, 400, height] },
+        children: shown.map(({ text, at }, n) => ({ n: n + 1, class: 'Label', text, at: [...at, 20, 10] }))
+      }
+    })
+  };
+}
+
+test('since when words are on the stage is known in both games, whatever object shows them', async () => {
+  for (const classic of [true, false]) {
+    const { show, step, ask } = stagePage(classic),
+      ages = () => Object.fromEntries(ask(momentOf).ages);
+    await step(2);
+    assert.deepEqual(ages(), {});
+    show(['Shop', '12', { text: [{ text: 'Silk ' }, { text: 'rope' }] }, { picture: 'lamp' }]);
+    await step(3);
+    // A row of a list shows another thing now, with the object that it had before.
+    show(['Shop', '13', 'Silk rope', { text: 'Sold', visible: false }]);
+    await step(2);
+    assert.deepEqual(ages(), { Shop: 4, 13: 1, 'Silk rope': 4 });
+    show(['Shop', '12', { text: 'Sold' }]);
+    await step(1);
+    assert.deepEqual(ages(), { Shop: 5, 12: 0, Sold: 0 });
+    const { now, frame } = ask(momentOf);
+    assert.deepEqual([now, frame.stage[1], frame.view.join()], [133, classic ? 800 : 801.3, '10,0,200,400']);
+  }
+  // A page that was not prepared has nothing to tell, and one whose game is not there yet no stage.
+  assert.equal(vm.runInContext(`(${momentOf})()`, openPage().page), null);
+  const early = openPage({
+    more: { document: { adoptedStyleSheets: [], getAnimations: () => [], querySelector() {} } }
+  });
+  vm.runInContext(`(${keepAges})()`, early.page);
+  await early.step(1);
+  assert.equal(vm.runInContext(`(${momentOf})()`, early.page).frame, undefined);
+});
+
+test('in a game of 30 frames a second it counts whether words came before it went on or after', async () => {
+  for (const classic of [true, false]) {
+    const { show, step, ask, goOn } = stagePage(classic, 30),
+      ages = () => Object.fromEntries(ask(momentOf).ages);
+    await step(4);
+    // Its next frame is this one, and the words have been through it when the screen shows them first.
+    show(['Shop']);
+    goOn();
+    await step(1);
+    assert.deepEqual(ages(), { Shop: 1 });
+    // These come just after it. In the next picture of the screen the game does nothing, and goes on in the one after.
+    show(['Shop', 'Silk']);
+    await step(1);
+    assert.deepEqual(ages(), { Shop: 2, Silk: 0 });
+    show(['Shop', 'Silk', 'Rope']);
+    goOn();
+    await step(1);
+    assert.deepEqual(ages(), { Shop: 3, Silk: 1, Rope: 1 }, 'both have seen one frame of the game');
+    // One that stands still is no further than between two of its frames.
+    await step(5);
+    show(['Shop', 'Lamp']);
+    await step(1);
+    assert.equal(ages().Lamp, 0);
+  }
+});
+
+test('how far two games are apart in a scene is told by what came, as long as its words agree on that', () => {
+  const side = (ages, { since = 100, known = [] } = {}) => ({
+      ages: Object.entries(ages),
+      since,
+      known: new Set(known)
+    }),
+    shop = age => ({ Shop: age, Silk: age, Rope: age });
+  assert.equal(lagOf(side(shop(24)), side(shop(30))), 6);
+  assert.equal(lagOf(side(shop(30)), side(shop(24))), -6);
+  assert.equal(lagOf(side(shop(30)), side(shop(30))), 0);
+  // What was there when they last met tells nothing of this scene, and neither do two words.
+  const home = { known: ['Home'] };
+  assert.equal(lagOf(side({ ...shop(24), Home: 400 }, home), side({ ...shop(30), Home: 900 }, home)), 6);
+  assert.equal(lagOf(side({ Shop: 24, Silk: 24 }), side({ Shop: 30, Silk: 30 })), undefined);
+  assert.equal(lagOf(side({ Shop: 24, Silk: 24, Rope: 20 }), side(shop(30))), undefined);
+  assert.equal(lagOf(side({ ...shop(24), Gold: 3, Lamp: 9 }), side({ ...shop(30), Gold: 3, Lamp: 9 })), 6);
+  // One of them took its words away for a moment, and they stand there as before.
+  const known = ['Shop', 'Silk', 'Rope'];
+  assert.equal(lagOf(side(shop(20), { known }), side(shop(160), { known })), undefined);
+  assert.equal(lagOf(side(shop(20)), side(shop(160), { known })), 140);
+  // A word that came in the first picture after they met may count as one that is a picture older.
+  assert.equal(lagOf(side(shop(100)), side(shop(100))), 0);
+  // Whoever is that far behind does something else.
+  assert.equal(lagOf(side(shop(20), { since: 900 }), side(shop(400), { since: 900 })), undefined);
+});
+
+test('a game goes no further than the original, also while the words of the scene have not come', () => {
+  const side = (ages, { since = 100, known = [] } = {}) => ({
+      ages: Object.entries(ages),
+      since,
+      known: new Set(known)
+    }),
+    shop = age => ({ Shop: age, Silk: age, Rope: age });
+  assert.deepEqual([wayTo(side(shop(30)), side(shop(24))), wayTo(side(shop(24)), side(shop(30)))], [6, 0]);
+  // If the shop came right now, it would be as old as there after so many frames, and not before.
+  assert.equal(wayTo(side(shop(30)), side({ Home: 7 })), 30);
+  assert.equal(wayTo(side({ ...shop(30), Gold: 2, Lamp: 31 }), side({ Shop: 1, Silk: 1 })), 29);
+  assert.equal(wayTo(side({ Shop: 0, Silk: 0, Rope: 0 }), side({})), 1);
+  // Nothing came, or too little to tell. Then the steps alone say how far it goes.
+  assert.equal(wayTo(side({ Home: 400 }, { known: ['Home'] }), side({ Home: 380 }, { known: ['Home'] })), Infinity);
+  assert.equal(wayTo(side({ Shop: 30, Silk: 30 }), side({})), Infinity);
+});
+
+/** The words of a shop, each on the stage for so many frames. */
+const shopFor = age => ['Shop', 'Silk', 'Rope'].map(words => [words, age]);
+
+test('games meet at the same place of their steps, and nobody is held up by one that goes elsewhere', async () => {
+  const frame = { stage: [750, 1624], view: [0, 0, 390, 844] },
+    point = createMeetingPoint(['old', 'new', 'again']),
+    at = (place, more) => ({ at: place, ages: [], now: 1000, frames: 60, rest: 0, ...more }),
+    own = { rest: 0.25, random: 9, day: 777, frame };
+  assert.deepEqual(
+    await Promise.all([
+      point.meet('again', at('shot shop', { ages: shopFor(24), now: 2000, rest: 0.5, random: 4, day: 5 })),
+      point.meet('new', at('shot shop', { ages: shopFor(24), now: 1500 })),
+      point.meet('old', at('shot shop', { ages: shopFor(30), now: 2000, ...own }))
+    ]),
+    [
+      { wait: 6, lag: -6, ...own, ahead: [-6, -30, 0] },
+      { wait: 6, lag: -6, ...own, ahead: [24, 0, 30] },
+      { wait: 0, lag: 0, ...own, ahead: [0, -24, 6] }
+    ]
+  );
+  // The original waits for nobody, or it would be another game than the one that its steps were found in.
+  assert.deepEqual(
+    (
+      await Promise.all([
+        point.meet('old', at('shot more', { ages: shopFor(24), frames: 99 })),
+        point.meet('new', at('shot more', { ages: shopFor(30), frames: 99 })),
+        point.meet('again', at('shot more', { frames: 99 }))
+      ])
+    ).map(({ wait, lag }) => [wait, lag]),
+    [
+      [0, 0],
+      [0, 6],
+      [0, undefined]
+    ]
+  );
+  const order = [],
+    go = (name, place) => point.meet(name, at(place)).then(() => order.push(`${name} ${place}`));
+  // The new game goes another way than the others. Then it is ahead of them, and waits.
+  await Promise.all([go('new', 'find Buy'), go('old', 'find Silk'), go('again', 'find Silk')]);
+  order.length = 0;
+  const ahead = go('new', 'shot end');
+  await Promise.all([go('old', 'find Buy'), go('again', 'find Buy')]);
+  assert.deepEqual(order.toSorted(), ['again find Buy', 'old find Buy']);
+  await Promise.all([ahead, go('old', 'shot end'), go('again', 'shot end')]);
+  // It comes to a place where the original has been already, and is let go on at once.
+  order.length = 0;
+  const others = Promise.all([go('old', 'shot last'), go('again', 'shot last')]);
+  await go('new', 'find Silk');
+  assert.deepEqual(order, ['new find Silk']);
+  await Promise.all([others, go('new', 'shot last')]);
+  // One whose steps have ended is waited for no longer, and one that hangs not for ever.
+  point.leave('old');
+  const last = go('new', 'shot late');
+  point.leave('again');
+  await last;
+  const short = createMeetingPoint(['old', 'new'], 20);
+  // Without this the process would end before the time is over.
+  const awake = setTimeout(() => {}, 5000);
+  const { wait, ahead: clocks } = await short.meet('new', at('shot shop'));
+  assert.deepEqual([wait, clocks], [0, [0]]);
+  assert.equal(await short.wayOf('new', 60, () => []), Infinity);
+  clearTimeout(awake);
+});
+
+test('between two places of the steps a game stays behind the original, and stops where that is', async () => {
+  const point = createMeetingPoint(['old', 'new']),
+    /** The answer, or `waits` where there is none yet. */
+    soon = async asked => {
+      const waits = new Promise(resolve => setTimeout(resolve, 20, 'waits'));
+      return Promise.race([asked, waits]);
+    },
+    own = age => async () => (age === undefined ? [['Home', 90]] : shopFor(age));
+  // Nobody knows yet whether the scene comes sooner there.
+  const first = point.wayOf('new', 10, own());
+  assert.equal(await soon(first), 'waits');
+  point.goes(200);
+  assert.equal(await soon(first), 'waits');
+  point.goes(350);
+  assert.equal(await first, 40, 'far enough behind the original');
+  // Now that is at its next place, and has looked four frames long for what it presses.
+  const old = point.meet('old', { at: 'find Buy 1', ages: shopFor(34), now: 0, rest: 0, frames: 360, taken: 4 });
+  assert.equal(await point.wayOf('new', 50, own()), 30);
+  assert.equal(await point.wayOf('new', 80, own(12)), 18);
+  assert.equal(await point.wayOf('new', 80, own(12), true), 22);
+  assert.equal(await point.wayOf('new', 120, own(33)), 0);
+  assert.deepEqual([point.isAt('find Buy 1'), point.isAt('find Sell 1')], [true, false]);
+  const met = await point.meet('new', { at: 'find Buy 1', ages: shopFor(34), now: 0, rest: 0, frames: 340 });
+  assert.deepEqual([met.wait, (await old).wait], [0, 0]);
+  // One that is at its place already does not go on without knowing the other one.
+  const there = point.wayOf('new', 341, own(), true);
+  // From there on it counts anew. After its last step the original is waited for no longer.
+  const next = point.wayOf('new', 341, own());
+  point.goes(500);
+  assert.equal(await soon(next), 'waits');
+  point.goes(670);
+  assert.equal(await next, 9);
+  const last = point.wayOf('new', 400, own());
+  assert.deepEqual([await soon(last), await soon(there)], ['waits', 'waits']);
+  point.leave('old');
+  assert.deepEqual([await last, await there], [Infinity, Infinity]);
+  // Where the new game was before the original, it does not wait again.
+  const other = createMeetingPoint(['old', 'new']),
+    at = place => ({ at: place, ages: shopFor(34), now: 0, rest: 0, frames: 60 });
+  await Promise.all([other.meet('new', at('find Silk 1')), other.meet('old', at('find Buy 1'))]);
+  other.meet('old', { ...at('find Silk 1'), ages: shopFor(10), frames: 90 });
+  assert.equal(await other.wayOf('new', 60, own(12)), Infinity);
+  other.leave('old');
+});
+
+test('a finger is as fast in both games, although one of them began some frames later', async () => {
+  const [old, next] = [openPage(), openPage()],
+    lengths = async ({ page, step }) => {
+      const all = [];
+      for (let i = 0; i < 6; i++) {
+        const from = page.performance.now();
+        await step(1);
+        all.push(page.performance.now() - from);
+      }
+      return all.join();
+    };
+  await old.step(14);
+  await next.step(31);
+  vm.runInContext('Math.random()', old.page);
+  const { rest, random, day } = old.page.__compare;
+  vm.runInContext(`(${keepPace})(${JSON.stringify({ rest, random, day })})`, next.page);
+  // Chance goes on the same there, and so does the time of day. Many a game takes its chance from that.
+  const told = ({ page }) => [...vm.runInContext('[Date.now(), Math.random(), Math.random()]', page)];
+  assert.deepEqual(told(next), told(old));
+  assert.equal(await lengths(next), await lengths(old));
+  // Without that a frame of 16 milliseconds would lie elsewhere.
+  await next.step(1);
+  assert.notEqual(await lengths(next), await lengths(old));
+});
+
+test('a finger touches the same whole unit in both games, whatever window they run in', () => {
+  const canvas = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 390, height: 844 }) },
+    page = vm.createContext({
+      __wingController: { runtime: { rawGame: { canvas, screen: { width: 750, height: 1623.08 } } } }
+    }),
+    // Egret 5 gives its stage a whole and even height.
+    frame = { stage: [750, 1624], view: [0, 0, 390, 844] };
+  page.window = page;
+  const put = given => vm.runInContext(`(${wholeUnits})(${JSON.stringify(given)})`, page);
+  for (const y of [300.4, 306.47, 312.55, 318.6, 700.9]) {
+    const [x, own] = put({ place: [100.7, y], frame }),
+      heard = Math.round((Math.floor(y) * 1624) / 844);
+    assert.ok(Math.abs((own * 1623.08) / 844 - heard) < 1e-6, `${y} is ${heard}, and not ${(own * 1623.08) / 844}`);
+    assert.ok(Math.abs((x * 750) / 390 - 192) < 1e-6);
+  }
+  // Two versions of the new game have no other frame than their own, and a page without a game takes what it is given.
+  const [, alone] = put({ place: [0, 300.4] });
+  assert.ok(Math.abs((alone * 1623.08) / 844 - 577) < 1e-6);
+  page.__wingController = undefined;
+  assert.deepEqual([...put({ place: [100.7, 300.4], frame })], [100.7, 300.4]);
+});
+
+test('words on a button do not cover it, and what lies elsewhere does', () => {
+  const stage = { name: 'stage' },
+    shop = { name: 'shop', parent: stage },
+    button = { name: 'button', parent: shop },
+    /** A thing that hears presses for itself, at a place on the stage. */
+    part = (name, parent, [left, top, width, height]) => ({
+      ...{ name, parent, touchEnabled: true, hitArea: { x: 0, y: 0, width, height } },
+      localToGlobal: (x, y) => ({ x: left + x, y: top + y })
+    }),
+    plate = part('plate', button, [100, 200, 120, 60]),
+    words = part('words', button, [140, 215, 40, 30]),
+    badge = part('badge', button, [200, 180, 40, 40]),
+    veil = part('veil', shop, [0, 0, 400, 800]),
+    small = part('small', shop, [150, 220, 20, 20]),
+    page = vm.createContext({ __studyNodes: { 1: plate, 2: words, 3: button } });
+  page.window = page;
+  let over;
+  stage.hitTest = () => over;
+  const covers = (n, hit) => {
+    over = hit;
+    return vm.runInContext(`(${whatCovers})({ n: ${n}, x: 160, y: 230 })`, page);
+  };
+  assert.deepEqual(
+    [covers(1, plate), covers(1, words), covers(1, { name: 'letter', parent: words })],
+    [null, null, null]
+  );
+  // Words that lie on a plate, asked for by themselves, are found below nothing. A mark at its corner is a thing apart.
+  assert.equal(covers(2, plate), 'shop > button > plate');
+  assert.equal(covers(1, badge), 'shop > button > badge');
+  // What belongs to something else covers it, however small it is.
+  assert.deepEqual([covers(1, veil), covers(1, small)], ['shop > veil', 'shop > small']);
+  assert.equal(covers(1, null), 'nothing that hears a press');
+  // What hears nothing, and nothing around it, has nothing to be covered.
+  assert.equal(covers(3, veil), null);
+});
+
+/**
+ * The page of a game that comes to its shop so many frames after a press on `Play`. The button there moves along. The page
+ * tells how long the shop has been there at every press and every picture, how far its clock is between two milliseconds,
+ * and which unit of its stage the finger is on. For so many frames something lies over the shop.
+ */
+function shopPage(classic, loads, veiled = 0) {
+  const { page, show, told, step } = stagePage(classic),
+    seen = { presses: [], pictures: [], looks: [] },
+    { stage, view } = told();
+  let frame = 0,
+    came;
+  page.requestAnimationFrame(function again() {
+    frame++;
+    if (frame >= came)
+      show(['Shop', 'Silk', { text: 'Buy', at: [2 * (frame - came), 595] }, { text: 'Rope', at: [0, 90] }]);
+    page.requestAnimationFrame(again);
+  });
+  show(['Play']);
+  const heard = place =>
+    place.map((at, n) =>
+      // A browser tells Egret 5 of whole dots, and Egret 5 makes whole units of them.
+      classic
+        ? Math.round(((Math.floor(at) - view[n]) * stage[n]) / view[n + 2])
+        : Number((((at - view[n]) * stage[n]) / view[n + 2]).toFixed(6))
+    );
+  const stand = {
+    ...{ on() {}, addInitScript() {}, goto() {}, url: () => 'http://127.0.0.1:1/' },
+    mouse: {
+      move: (...place) => void (stand.at = place),
+      up() {},
+      down() {
+        if (came === undefined) came = frame + loads;
+        else seen.presses.push([frame - came, page.__compare.rest.toFixed(3), ...heard(stand.at)]);
+      }
+    },
+    async evaluate(run, given) {
+      if (/^describe/.test(run.name)) {
+        seen.looks.push(frame - came);
+        return told();
+      }
+      if (['momentOf', 'keepPace', 'wholeUnits'].includes(run.name))
+        return vm.runInContext(`(${run})(${JSON.stringify(given)})`, page);
+      if (run.name === 'whatCovers') return frame - came < veiled ? 'Shop > veil' : null;
+      if (run.name === 'ageOf') return frame - came;
+      if (run.name)
+        return { gameState: { ready: true }, stageState: 'draws', centerOf: { x: 30, y: 40 } }[run.name] ?? null;
+      if (String(run).includes('.step(')) return void (await step(given));
+      return null;
+    }
+  };
+  return { page, stand, seen, picture: () => void seen.pictures.push(frame - came) };
+}
+
+/** What steps ask their page for: how long the shop has been there. */
+function ageOf() {}
+
+/**
+ * Plays the same steps in an original that loads its shop in nine frames, in a new game that takes four, and once more in
+ * the original.
+ */
+async function playShops(t, run, { veiled, before } = {}) {
+  const data = PNG.sync.write(new PNG({ width: 40, height: 40 })).toString('base64'),
+    pages = [shopPage(true, 9, veiled), shopPage(false, 4), shopPage(true, 9, veiled)],
+    servers = [],
+    contexts = pages.map(({ stand, picture }) => ({
+      newPage: async () => stand,
+      close: async () => {},
+      newCDPSession: async () => ({
+        send: async name => {
+          if (name === 'Page.captureScreenshot') picture();
+          return { data };
+        }
+      })
+    }));
+  t.after(async () => (await Promise.all(servers)).forEach(server => server.close()));
+  before?.(...pages.map(one => one.page));
+  const sides = await playSides(
+    { newContext: async () => contexts.shift() },
+    ['old', 'new', 'again'].map(name => ({ name, classic: name !== 'new' })),
+    { run: player => run(player, pages.find(one => one.stand === player.page).seen) },
+    {
+      ...{ root: folder(t), servers, view: { width: 40, height: 40 }, density: 1, query: '' },
+      ...{ out: folder(t), fileOf: createFileNames(), control: () => ({}) }
+    },
+    5000
+  );
+  assert.deepEqual(pages[2].seen, pages[0].seen, 'both runs of the original are alike');
+  return { sides: sides.slice(0, 2), seen: pages.map(one => one.seen), pages: pages.map(one => one.page) };
+}
+
+test('two games that load a scene in different times are pictured and pressed at the same moments of it', async t => {
+  const {
+    sides: [old, next],
+    seen: [seen, own]
+  } = await playShops(t, async player => {
+    await player.tapOn('Play');
+    await player.step(20);
+    await player.shot('shop');
+    await player.tapOn('Buy');
+    await player.shot('bought');
+  });
+  assert.deepEqual([old.failures, next.failures], [[], []]);
+  // The original goes as many frames as the steps say. It was pressed for five of them, and loaded for nine.
+  const first = 5 + 20 - 9;
+  assert.deepEqual(seen.pictures.slice(0, 3), [first, first + 9, first + 42]);
+  // The new game went five frames less, so the clock of the original is as far ahead. It shows what it looks like then, too.
+  assert.deepEqual(own.pictures.slice(0, 4), [first, first + 5, first + 9, first + 42]);
+  const shown = [old, next].map(side => side.screens.get('shop'));
+  assert.deepEqual([shown[0].beside, ...shown.map(one => one.later.length)], [undefined, 2, 2]);
+  assert.match(path.basename(shown[1].beside), /shop/);
+  // They stay together. The finger is on the same whole unit, although the stage of the new game is no whole number high.
+  assert.equal(seen.presses.length, 1);
+  assert.deepEqual(own.presses, seen.presses);
+  assert.deepEqual(own.pictures.slice(4), [seen.pictures[3], seen.pictures[3] + 5, ...seen.pictures.slice(4)]);
+});
+
+test('whatever steps do to a game or ask of it comes at the same moment of the scene', async t => {
+  const calls = {
+    tap: player => player.tap(30, 40),
+    drag: player => player.drag(30, 40, 30, 60),
+    press: player => player.press(ageOf),
+    down: player => player.down(30, 40),
+    state: async (player, seen) => seen.presses.push([await player.state('age', ageOf)]),
+    async shows(player, seen) {
+      assert.equal(await player.shows('Silk'), true);
+      seen.presses.push([seen.looks.at(-1)]);
+    }
+  };
+  for (const [name, call] of Object.entries(calls)) {
+    const {
+      sides,
+      seen: [seen, own]
+    } = await playShops(t, async (player, sees) => {
+      await player.tapOn('Play');
+      await player.wait(300);
+      await call(player, sees);
+      await player.step(10);
+      await player.shot('end');
+    });
+    assert.deepEqual(
+      sides.map(one => one.failures),
+      [[], []],
+      name
+    );
+    assert.equal(seen.presses[0][0], 14, name);
+    assert.deepEqual(own.presses, seen.presses, name);
+    assert.equal(own.pictures[0], seen.pictures[0], name);
+  }
+});
+
+test('the new game goes on by the chance and the time of day of the original, whose second run has its own', async t => {
+  const day = Date.UTC(2020, 0, 1),
+    draws = [],
+    { pages } = await playShops(
+      t,
+      async player => {
+        await player.tapOn('Play');
+        await player.step(30);
+        await player.shot('shop');
+      },
+      {
+        before(old, next, again) {
+          for (const [page, at] of [
+            [old, day],
+            [next, day + 5000],
+            [again, day + 9000]
+          ])
+            page.__compare.setDay(at);
+          // It threw its dice once more on the way.
+          vm.runInContext('Math.random()', next);
+        }
+      }
+    );
+  for (const page of pages) draws.push([...vm.runInContext('[Date.now(), Math.random()]', page)]);
+  const [[now, luck], own, twin] = draws;
+  assert.ok(now > day && now < day + 2000);
+  // All of them show the same moments after the picture. The new game sees one more, where the original is ahead.
+  assert.deepEqual(own, [now, luck]);
+  assert.deepEqual([twin[0] - now, twin[1]], [9000, luck]);
+});
+
+test('a game that is further than the original goes less from there on', async t => {
+  const {
+    sides,
+    seen: [seen, own]
+  } = await playShops(t, async player => {
+    await player.tapOn('Play');
+    // One look every other frame: the original has just come there, and the new game has been there for a frame.
+    await player.until('Shop');
+    await player.shot('come');
+    await player.tapOn('Buy');
+    await player.step(10);
+    await player.shot('bought');
+  });
+  assert.deepEqual(
+    sides.map(one => one.failures),
+    [[], []]
+  );
+  assert.deepEqual([seen.pictures[0], own.pictures[0]], [0, 1]);
+  assert.deepEqual([seen.presses[0][0], own.presses[0][0]], [46, 46]);
+  assert.ok(own.pictures.includes(seen.pictures[3]));
+});
+
+test('what moved on while a game waited is pressed where it is by then', async t => {
+  const {
+    sides,
+    seen: [seen, own]
+  } = await playShops(
+    t,
+    async player => {
+      await player.tapOn('Play');
+      await player.tapOn('Buy');
+      await player.shot('bought');
+    },
+    // Something lies over the shop of the original for a while. The new game could press at once.
+    { veiled: 16 }
+  );
+  assert.deepEqual(
+    sides.map(one => one.failures),
+    [[], []]
+  );
+  assert.deepEqual(own.presses, seen.presses);
+  const [[age, , ...place]] = seen.presses;
+  assert.equal(age, 20);
+  assert.deepEqual(place, [2 * age + 10, 600]);
+});
+
+test('frames that were left out for a place to which only the original comes are made up for', async t => {
+  const {
+    seen: [seen, own]
+  } = await playShops(t, async player => {
+    await player.tapOn('Play');
+    await player.step(20);
+    if (player.name === 'old') await player.tapOn('Silk');
+    await player.step(10);
+    await player.shot('shop');
+    await player.step(10);
+    await player.shot('end');
+  });
+  assert.equal(seen.pictures[0], 16 + 4 + 5 + 10);
+  // It came there without the press, after all frames that the steps ask for.
+  assert.equal(own.pictures[0], 21 + 10);
+});
+
 /** A side whose stage shows one button, at a place that depends on how many frames went by. */
 async function sideWith(t, placeAt) {
   const servers = [],
@@ -885,7 +1478,7 @@ test('time stands still while the graphics device has no room for the last frame
     stage: true,
     status: { state: 'running' },
     flush() {
-      asked.push(Math.round(page.performance.now()));
+      asked.push(page.performance.now());
       return hasRoom ? new Promise(resolve => setTimeout(resolve, 5)) : new Promise(() => {});
     }
   };
@@ -893,15 +1486,15 @@ test('time stands still while the graphics device has no room for the last frame
   const { page, step } = openPage({ more: { egret7, setTimeout: (run, ms) => setTimeout(run, ms / 1000) } });
   const frames = [];
   page.requestAnimationFrame(function again() {
-    frames.push(Math.round(page.performance.now()));
+    frames.push(page.performance.now());
     page.requestAnimationFrame(again);
   });
   await step(3);
   assert.deepEqual(
     [asked, frames],
     [
-      [0, 17, 33],
-      [17, 33, 50]
+      [0, 16, 33],
+      [16, 33, 50]
     ]
   );
   // A device that never answers holds nothing up for good.
@@ -990,7 +1583,7 @@ test('a page that loads itself anew stays until the frame is over, and says wher
   assert.deepEqual({ ...(await step(10)) }, { to: 'http://127.0.0.1:1/?again', left: 8 });
   assert.deepEqual(seen, [false, true], 'a place in the page itself is no other page');
   assert.equal(await step(8), undefined);
-  assert.equal(Math.round(page.performance.now()), 167);
+  assert.equal(page.performance.now(), 166);
 });
 
 test('a server on this computer is reached, for steps that bring one', () => {

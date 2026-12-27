@@ -17,6 +17,8 @@ export function controlPage({ seed, epoch, storage, online }) {
       performance: { now: realNow }
     };
   let now = 0,
+    /** The same with its fractions. Egret 5 goes by whole milliseconds, so that is what every page here is told. */
+    exact = 0,
     lastId = 1000000,
     random = seed >>> 0,
     /** How often a page of this game has met the other one. */
@@ -524,7 +526,8 @@ export function controlPage({ seed, epoch, storage, online }) {
       left--;
       await idle();
       await drawn();
-      now += length;
+      exact += length;
+      now = Math.floor(exact + 0.001);
       for (;;) {
         let due;
         for (const [id, timer] of timers)
@@ -539,6 +542,12 @@ export function controlPage({ seed, epoch, storage, online }) {
       frames.clear();
       for (const callback of asked) run(callback, now);
       moveStyles();
+      for (const look of window.__compare.after)
+        try {
+          look();
+        } catch {
+          // Whoever looks on may ask an object of the game for something that it cannot tell. The game goes on.
+        }
     }
     await idle();
     if (leaves === null) return undefined;
@@ -556,6 +565,8 @@ export function controlPage({ seed, epoch, storage, online }) {
     step,
     real,
     sounds,
+    /** What looks at the page at the end of every frame. It changes nothing. */
+    after: [],
     get now() {
       return now;
     },
@@ -568,11 +579,37 @@ export function controlPage({ seed, epoch, storage, online }) {
       if (met) return undefined;
       met = true;
       random = (seed ^ Math.imul(++meetings, 0x9e3779b9)) >>> 0;
-      return { day: epoch + now, nth: meetings };
+      return { day: window.__compare.day, nth: meetings };
     },
-    /** Sets the time of day, and nothing that runs: a game that loads longer begins no later than the other one. */
+    /**
+     * What the clock is ahead of its whole milliseconds. It makes frames last 16, 17 and 17 of them in turn, and a finger
+     * is faster by a sixteenth in a frame of 16, so that it throws a list farther.
+     */
+    get rest() {
+      return exact - now;
+    },
+    set rest(given) {
+      exact = now + given;
+    },
+    /** Where chance is now: whoever begins with the same number draws the same ones from there on. */
+    get random() {
+      return random;
+    },
+    set random(given) {
+      random = given >>> 0;
+    },
+    /** The time of day, with its fractions. */
+    get day() {
+      return epoch + exact;
+    },
+    /**
+     * Sets the time of day, and nothing that runs: a game that loads longer begins no later than the other one. From
+     * here on the milliseconds of both games end at the same moments.
+     */
     setDay(at) {
-      epoch = at - now;
+      const whole = Math.floor(at + 0.001);
+      epoch = whole - now;
+      exact = now + Math.max(0, at - whole);
     },
     /** Before the page is loaded anew: the time of day and the random numbers go on from here. */
     leave() {
