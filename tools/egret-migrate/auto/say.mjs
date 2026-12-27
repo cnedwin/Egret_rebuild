@@ -4,12 +4,55 @@
  * refused, in the language of that person. A program that calls them reads JSON instead.
  */
 
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 /** Whether to speak Chinese: the language of the game counts, or else that of the computer. */
 export const speaksChinese = language => /^zh/i.test(language ?? Intl.DateTimeFormat().resolvedOptions().locale);
 
 /** Refuses in both languages. `message` is what a program reads, and `chinese` what a person in China sees. */
 export function refuseIn(code, message, chinese) {
   throw Object.assign(new Error(message), { code, chinese });
+}
+
+/** A guide of this tool. It lies beside the file that the commands are packed as, and above this one in the sources. */
+export function guideOf(name) {
+  const beside = path.dirname(fileURLToPath(import.meta.url));
+  return [beside, path.dirname(beside)].map(folder => path.join(folder, name)).find(file => fs.existsSync(file));
+}
+
+/** What the page of codes tells about one: what it means and what to do, without its links and marks. */
+function rowOf(code, page) {
+  const file = code && guideOf(page),
+    row =
+      file &&
+      fs
+        .readFileSync(file, 'utf8')
+        .split('\n')
+        .find(line => line.startsWith(`| \`${code}\` |`));
+  return row
+    ?.split(/(?<!\\)\|/)
+    .slice(2, 4)
+    .map(cell =>
+      cell
+        .trim()
+        .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+        .replaceAll('`', '')
+    );
+}
+
+/**
+ * What a command of this tool said when it stopped, in both languages, with what the page of codes knows about it. The
+ * command itself speaks English alone.
+ */
+export function withHelp(message, code) {
+  const [, todo] = rowOf(code, 'DIAGNOSTICS.md') ?? [],
+    [found, act] = rowOf(code, 'DIAGNOSTICS.zh-CN.md') ?? [];
+  return [
+    `${message}${todo ? `\nWhat to do: ${todo}` : ''}`,
+    `${found ? `原因：${found}\n怎么办：${act}\n` : ''}原话：${message}`
+  ];
 }
 
 /** How the user called this command, so that what it tells them to run next works as it stands. */

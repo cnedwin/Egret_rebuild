@@ -582,7 +582,10 @@ async function playAll(options, steps, { ledger, study, before, web, project, ou
       ),
       live = options.live && createLive(options.live),
       runs = await abreast(steps, async (one, index) => {
-        options.tell?.(`Playing ${one.name} (${index + 1} of ${steps.length})`);
+        options.tell?.(
+          `Playing ${one.name} (${index + 1} of ${steps.length})`,
+          `两边同玩 ${one.name}（第 ${index + 1} 条，共 ${steps.length} 条）`
+        );
         const shared = {
           live: live?.way(index, steps.length, one.frames),
           ...{ view, density, language: options.language ?? 'zh-CN', query: queryOf(options, one.query) },
@@ -641,7 +644,7 @@ async function playAll(options, steps, { ledger, study, before, web, project, ou
     for (const server of await Promise.all(servers)) server.close();
     await browser.close().catch(() => {});
   }
-  options.tell?.(`Judging ${shown.length} screens`);
+  options.tell?.(`Judging ${shown.length} screens`, `对照 ${shown.length} 幅画面`);
   const chance = {
     fickle: ficklePaths(
       shown.map(({ sides: [old, , again] }) => [old?.told, again?.told]).filter(pair => pair.every(Boolean))

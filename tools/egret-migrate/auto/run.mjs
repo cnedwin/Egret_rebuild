@@ -24,7 +24,7 @@ import { COMMAND, gatherTools } from './tools.mjs';
 import { createTurns } from './turns.mjs';
 import { copyWays, plainName, waysIn } from './ways.mjs';
 import { startWing } from './wing.mjs';
-import { refuseIn } from './say.mjs';
+import { refuseIn, withHelp } from './say.mjs';
 
 /** The stages, in their order. */
 export const STAGES = ['tools', 'study', 'scout', 'rewrite', 'write', 'hand-over'];
@@ -42,7 +42,9 @@ const EXPLORE_SECONDS = 900,
   FOR_STUDY = ['old', 'turns', 'view', 'density', 'language', 'query', 'storage', 'seed', 'page', 'classic-modules'],
   FOR_REVIEW = ['old', 'density', 'language', 'query', 'storage', 'seed', 'backend'];
 
-const posix = file => file.split(path.sep).join('/');
+const posix = file => file.split(path.sep).join('/'),
+  /** What a command does, as somebody in China would say it. */
+  ACTS = { study: '研究原作时', rewrite: '建立新工程时', review: '两边对照时' };
 
 /** One command of this tool as a process of its own, which ends with the migration. It answers with what it prints. */
 export function runCommand(args, { signal, tell = () => {}, live, command = COMMAND }) {
@@ -89,13 +91,19 @@ export function runCommand(args, { signal, tell = () => {}, live, command = COMM
       } catch {
         // It said why in words.
       }
-      let why = told.trim().split('\n').slice(-12).join('\n') || out.trim().slice(-2000);
+      let why = told.trim().split('\n').slice(-12).join('\n') || out.trim().slice(-2000),
+        because;
       try {
-        why = JSON.parse(told.trim().split('\n').at(-1)).diagnostic.message;
+        ({ message: why, code: because } = JSON.parse(told.trim().split('\n').at(-1)).diagnostic);
       } catch {
         // The process ended without its last words.
       }
-      reject(Object.assign(new Error(`${args[0]}: ${why}`), { code: 'AUTO_STEP' }));
+      const [english, chinese] = withHelp(why, because);
+      reject(
+        Object.assign(new Error(`${args[0]}: ${english}`), {
+          ...{ code: 'AUTO_STEP', chinese: `${ACTS[args[0]] ?? args[0]}停下了。${chinese}` }
+        })
+      );
     });
   });
 }
@@ -132,8 +140,10 @@ export function thatEnd(files, failures = []) {
 /** Whether the original did anything at all while it was played. */
 function whyNotPlayed(summary, ledger) {
   if (summary.stops?.length) {
-    const told = summary.stops.map(one => one.message ?? one.code ?? one).join('\n');
-    return [told, `原作没有跑起来：${told}`];
+    const [told, chinese] = [0, 1].map(n =>
+      summary.stops.map(one => withHelp(one.message ?? String(one.code ?? one), one.code)[n]).join('\n')
+    );
+    return [told, `原作没有跑起来。${chinese}`];
   }
   const thrown = (ledger.play?.errors ?? []).filter(one => /exception: /.test(one));
   if (summary.does > 10 && summary.ran / summary.does < 0.04)
@@ -623,7 +633,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
     }
     if (run.status === 'finished')
       for (const { id } of [...run.jobs, { id: 'shown' }])
-        await closeFolder(out, id === 'shown' ? own(id) : path.join(own('work'), id), id, { drop: true });
+        await closeFolder(out, id === 'shown' ? own(id) : path.join(own('work'), id), { drop: id });
     return answerOf(state);
   } catch (error) {
     if (signal?.aborted) {

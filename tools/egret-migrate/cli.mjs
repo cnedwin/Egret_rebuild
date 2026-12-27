@@ -666,9 +666,14 @@ export async function runCli([command, ...args]) {
   }
   const syntax = Object.hasOwn(commands, command) && commands[command];
   if (!syntax)
-    refuse(
-      'MIGRATE_ARGUMENTS',
-      `There is no command ${JSON.stringify(command)}. The commands are ${Object.keys(commands).join(', ')}. \`egret-migrate <command> --help\` gives the options of one.`
+    throw Object.assign(
+      new Error(
+        `There is no command ${JSON.stringify(command)}. The commands are ${Object.keys(commands).join(', ')}. \`egret-migrate <command> --help\` gives the options of one.`
+      ),
+      {
+        ...{ code: 'MIGRATE_ARGUMENTS', isForPeople: true },
+        chinese: `没有 ${command} 这条命令。多数游戏只要一条：egret-migrate auto。不带参数运行 egret-migrate，可以看到全部命令。`
+      }
     );
   const forPeople = ['auto', 'guard'].includes(command);
   if (forPeople && (args.includes('--help') || args.includes('-h'))) {

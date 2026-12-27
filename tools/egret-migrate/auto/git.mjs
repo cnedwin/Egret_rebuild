@@ -139,7 +139,8 @@ export async function standStill(project, folder) {
   return head;
 }
 
-export async function closeFolder(project, folder) {
+/** Takes the folder of a piece away, and with `drop`, the name of the piece, its branch as well. */
+export async function closeFolder(project, folder, { drop } = {}) {
   pointers.delete(folder);
   await git(project, ['worktree', 'remove', '--force', folder], { quiet: true });
   try {
@@ -148,6 +149,7 @@ export async function closeFolder(project, folder) {
     // Something that an agent started and left behind still has it on Windows. What is in it was joined before.
   }
   await git(project, ['worktree', 'prune'], { quiet: true });
+  if (drop) await git(project, ['branch', '-q', '-D', branchOf(drop)], { quiet: true });
 }
 
 /** The files in which two versions were not put together yet. Git forgets it once they are added. */

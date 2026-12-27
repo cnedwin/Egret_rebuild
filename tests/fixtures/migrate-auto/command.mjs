@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Stands in for the commands that a migration runs: `study`, `rewrite` and `review`. A test copies it into a folder of
 // its own. What the old game holds stands there in `world.json`, and every call goes into `calls.jsonl`. The one that
-// writes the folder `world.hang` begins and never ends.
+// writes the folder `world.hang` begins and never ends, and `world.refuses` holds the last words of one that stops.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -18,8 +18,8 @@ const [name, ...args] = process.argv.slice(2),
     fs.mkdirSync(path.dirname(path.join(out, file)), { recursive: true });
     fs.writeFileSync(path.join(out, file), typeof content === 'string' ? content : JSON.stringify(content));
   },
-  fail = message => {
-    console.error(JSON.stringify({ diagnostic: { message } }));
+  fail = (message, code) => {
+    console.error(JSON.stringify({ diagnostic: { message, code } }));
     process.exit(1);
   };
 
@@ -91,6 +91,7 @@ const commands = {
 
 // Like the real ones, they write into a new folder alone.
 if (fs.existsSync(out)) fail(`${name}: The output folder exists. Name a new one.`);
+if (world.refuses?.[name]) fail(...world.refuses[name]);
 if (hangs) write('half.txt', 'half');
 fs.appendFileSync(log, `${JSON.stringify({ name, ways, out: path.basename(out) })}\n`);
 if (hangs) setInterval(() => {}, 1000);

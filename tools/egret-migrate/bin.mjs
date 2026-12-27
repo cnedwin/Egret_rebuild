@@ -10,7 +10,7 @@ const args = process.argv.slice(2),
   chinese = /^zh/i.test(Intl.DateTimeFormat().resolvedOptions().locale);
 
 function fail(error) {
-  if (isForPeople && process.stderr.isTTY) {
+  if ((isForPeople || error.isForPeople) && process.stderr.isTTY) {
     // What stopped a migration was told already, and is not said twice.
     if (!error.told) console.error((chinese && error.chinese) || error.message);
     if (error.told)

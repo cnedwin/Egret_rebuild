@@ -3,6 +3,7 @@
 // compare both games are stand-ins, and so are Egret Wing, the browser and the agent. What is real is the course of it:
 // what is kept, how it goes on after a stop, and what is looked at again.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -168,6 +169,30 @@ test('a migration goes on from wherever it was stopped, and keeps what it knows 
 
   const done = await run();
   assert.deepEqual([done.status, done.pieces.done, done.ways.done], ['finished', 4, 6]);
+  // The project has one history now. Nothing of the pieces is left beside it.
+  const git = (...args) =>
+    execFileSync('git', args, { cwd: at('game'), encoding: 'utf8' })
+      .trim()
+      .split('\n').length;
+  assert.deepEqual([git('branch'), git('worktree', 'list')], [1, 1]);
+});
+
+test('a command that stops says why and what to do, and the same command goes on once that is settled', async t => {
+  const { put, run, held } = await begin(t),
+    refuses = { study: ['src/A.ts needs egret.js.', 'PORT_MODULES_MISSING'] };
+  put({ 'world.json': { ...WORLD, refuses } });
+  await assert.rejects(run(), ({ code, message, chinese, told }) => {
+    assert.deepEqual([code, told], ['AUTO_STEP', true]);
+    assert.match(message, /^study: src\/A\.ts needs egret\.js\.\nWhat to do: .*egret build -e/);
+    assert.match(
+      chinese,
+      /^研究原作时停下了。原因：.*\n怎么办：.*egret build -e.*\n原话：src\/A\.ts needs egret\.js\.$/
+    );
+    return true;
+  });
+  assert.equal(held.state.run.failure.code, 'AUTO_STEP');
+  put({ 'world.json': WORLD });
+  assert.equal((await run({ until: 'plan' })).status, 'planned');
 });
 
 test('steps that an agent wrote badly are told to it, and end nothing', async t => {

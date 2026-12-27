@@ -144,6 +144,8 @@ blockquote small { display: block; font-size: 12px; }
 .known li { padding: 3px 0; }
 .inbox li { padding: 12px 0; border-top: 1px solid light-dark(#efd6c6, #553325); overflow-wrap: anywhere; }
 .inbox li:first-child { border-top: 0; }
+/* A reason may take several lines: what happened, and what to do. */
+.inbox li p { white-space: pre-line; }
 .inbox .do { display: flex; gap: 8px; margin-top: 8px; }
 .inbox input { flex: 1; min-width: 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--plume); }
 .story li { display: grid; grid-template-columns: 46px 1fr; gap: 8px; padding: 4px 0; font-size: 14px; overflow-wrap: anywhere; }

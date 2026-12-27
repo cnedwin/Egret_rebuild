@@ -9,7 +9,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { lastLines, placeOf } from '../../tools/egret-migrate/auto/command.mjs';
-import { helpOf } from '../../tools/egret-migrate/auto/say.mjs';
+import { helpOf, withHelp } from '../../tools/egret-migrate/auto/say.mjs';
 import { wordsOf } from '../../tools/egret-migrate/auto/words.mjs';
 import { rm } from '../../tools/egret-migrate/files.mjs';
 
@@ -17,13 +17,16 @@ const AUTO = new URL('../../tools/egret-migrate/auto/', import.meta.url),
   BIN = fileURLToPath(new URL('../bin.mjs', AUTO)),
   isChinese = text => /\p{Script=Han}/u.test(text);
 
-function folder(t, files = {}) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'egret5-people-')));
-  t.after(() => rm(dir));
+function put(dir, files) {
   for (const [name, text] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
     fs.writeFileSync(path.join(dir, name), text);
   }
+}
+function folder(t, files = {}) {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'egret5-people-')));
+  t.after(() => rm(dir));
+  put(dir, files);
   return dir;
 }
 
@@ -63,6 +66,9 @@ test('whoever names no folder means the one they are in', t => {
   assert.deepEqual(placeOf({ source: at('boats') }, dir), { source: at('boats'), out: at('boats-egret7') });
   // In the new project it is the migration that made it.
   assert.deepEqual(placeOf({}, at('new')), { out: at('new') });
+  assert.deepEqual(placeOf({}, at('new-migration')), { run: at('new-migration') });
+  // Whoever only looks at a migration needs no old project for it.
+  assert.deepEqual(placeOf({ show: true, out: at('x') }, at('new')), {});
   // One that was begun knows its old project, whatever folder somebody is in now.
   assert.deepEqual(placeOf({ out: at('new') }, at('other')), {});
   assert.deepEqual(placeOf({ run: at('x') }, dir), {});
@@ -76,6 +82,28 @@ test('whoever names no folder means the one they are in', t => {
       () => placeOf(given, here),
       error => error.code === 'MIGRATE_ARGUMENTS' && about.test(error.message) && isChinese(error.chinese)
     );
+  // One folder too high, it says where to go.
+  put(dir, { 'games/my boats/egretProperties.json': '{}' });
+  const refusal = here => {
+    try {
+      return placeOf({}, at(here));
+    } catch (error) {
+      return error;
+    }
+  };
+  assert.match(refusal('games').message, /run cd "my boats", and then the same command\.$/);
+  assert.match(refusal('games').chinese, /先运行 cd "my boats"，再运行同一条命令。$/);
+  assert.match(refusal('.').chinese, /它下面有这几个：boats、other。$/);
+});
+
+test('what a command says when it stops comes with what is known about it, in the language of the user', () => {
+  const [english, chinese] = withHelp('There is no egret.js.', 'PORT_MODULES_MISSING');
+  assert.match(english, /^There is no egret\.js\.\nWhat to do: Run egret build -e/);
+  assert.match(chinese, /^原因：.*工程里没有副本.*\n怎么办：.*egret build -e.*\n原话：There is no egret\.js\.$/);
+  // Neither the marks of the page nor its links mean anything in a terminal.
+  for (const text of [english, chinese]) assert.doesNotMatch(text, /`|\]\(/);
+  assert.deepEqual(withHelp('Oh.', 'NOBODY_KNOWS'), ['Oh.', '原话：Oh.']);
+  assert.deepEqual(withHelp('Oh.'), ['Oh.', '原话：Oh.']);
 });
 
 test('the help names every option, and each one that it names is there', t => {
@@ -102,7 +130,8 @@ test('somebody at a terminal is told in words what is wrong, and a program in JS
   for (const [args, code, zh, en] of [
     [['auto'], 'MIGRATE_ARGUMENTS', /这个文件夹里没有白鹭 5 的工程/, /holds no Egret 5 project/],
     [['auto', '--sorce', 'x'], 'ERR_PARSE_ARGS_UNKNOWN_OPTION', /^--sorce 写得不对.*--help/, /--sorce/],
-    [['guard'], 'GUARD_INPUT', /没有 Egret Wing 的工程/, /no project of Egret Wing/]
+    [['guard'], 'GUARD_INPUT', /没有 Egret Wing 的工程/, /no project of Egret Wing/],
+    [['atuo'], 'MIGRATE_ARGUMENTS', /^没有 atuo 这条命令.*egret-migrate auto/, /no command "atuo"/]
   ]) {
     const [chinese, english, program] = [
       run(args, { cwd, terminal: 'zh-CN' }),

@@ -133,21 +133,40 @@ const isBegun = out => isFile(path.join(`${out}-migration`, 'run.json'));
  * The migration that somebody means who names no folder: they are in the old project, whose new one goes beside it, or
  * in the new one.
  */
-export function placeOf({ source, out, run }, here = process.cwd()) {
-  // A migration that was begun knows its old project.
-  if (run || (out && (source || isBegun(out)))) return {};
+export function placeOf({ source, out, run, show }, here = process.cwd()) {
+  // A migration that was begun knows its old project, and to look at one takes none.
+  if (run || (out && (source || show || isBegun(out)))) return {};
   const old = source ?? here,
     isOld = isFile(path.join(old, 'egretProperties.json'));
   if (isOld) return { source: old, out: out ?? `${old}-egret7` };
   if (!source && !out && isBegun(here)) return { out: here };
+  if (!source && !out && isFile(path.join(here, 'run.json'))) return { run: here };
+  // Somebody may be one folder above it.
+  const near = fs
+      .readdirSync(old, { withFileTypes: true })
+      .filter(one => one.isDirectory() && isFile(path.join(old, one.name, 'egretProperties.json')))
+      .map(one => (/[^\w.\u4e00-\u9fff-]/.test(one.name) ? `"${one.name}"` : one.name)),
+    [first] = near;
   return refuseIn(
     'MIGRATE_ARGUMENTS',
-    source
-      ? `There is no egretProperties.json in ${source}, so it is no Egret 5 project.`
-      : 'This folder holds no Egret 5 project: there is no egretProperties.json. Run this in the folder of the old project, or name it with --source.',
-    source
-      ? `${source} 里没有 egretProperties.json，它不是白鹭 5 的工程。`
-      : '这个文件夹里没有白鹭 5 的工程（没有 egretProperties.json）。请在旧工程的文件夹里运行，或者用 --source 指出它。'
+    [
+      source
+        ? `There is no egretProperties.json in ${source}, so it is no Egret 5 project.`
+        : 'This folder holds no Egret 5 project: there is no egretProperties.json. Run this in the folder of the old project, or name it with --source.',
+      ...(near.length === 1
+        ? [`${first} in it is one${source ? '.' : `: run cd ${first}, and then the same command.`}`]
+        : []),
+      ...(near.length > 1 ? [`In it are ${near.slice(0, 5).join(', ')}.`] : [])
+    ].join(' '),
+    [
+      source
+        ? `${source} 里没有 egretProperties.json，它不是白鹭 5 的工程。`
+        : '这个文件夹里没有白鹭 5 的工程（没有 egretProperties.json）。请在旧工程的文件夹里运行，或者用 --source 指出它。',
+      ...(near.length === 1
+        ? [`它下面的 ${first} 就是一个${source ? '。' : `：先运行 cd ${first}，再运行同一条命令。`}`]
+        : []),
+      ...(near.length > 1 ? [`它下面有这几个：${near.slice(0, 5).join('、')}。`] : [])
+    ].join('')
   );
 }
 
