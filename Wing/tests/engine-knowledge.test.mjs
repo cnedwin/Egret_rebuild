@@ -158,6 +158,9 @@ test('Wing limits the whole section in characters and keeps a complete recipe be
   assert.match(small, /<egret_engine_card id="genre-tower-defence">[\s\S]*Done means[\s\S]*<\/egret_engine_card>/);
   const full = engineKnowledgeSection({ brief });
   assert.match(full, /<egret_engine_guide>/);
+  for (const section of [full, engineKnowledgeSection({ budget: 4000 })]) {
+    assert.match(section, /standard Studio build omits @egret\/engine\/display/);
+  }
   assert.ok(full.length <= 64000);
   assert.equal(engineKnowledgeSection({ brief, budget: full.length }), full);
   for (const budget of [0, 1, 120, 1000, 2500, 40000, full.length - 1]) {
@@ -409,7 +412,7 @@ test("the engine's README of a 3D game sends no agent to tools that are not in i
   const readme = fs.readFileSync(path.join(dir, 'README.md'), 'utf8');
   assert.match(readme, /`examples\/models`, `tools\/model-preview\.mjs` and `tools\/bake-models\.mjs`.*are not here/);
   assert.match(readme, /Your task's section on art says .* how to look at one while you work/);
-  assert.match(readme, /A call the documents or cards name and they do not is newer than this game's engine/);
+  assert.match(readme, /a newer engine or an optional module/);
   for (const name of ['examples/models', 'tools/model-preview.mjs', 'tools/bake-models.mjs'])
     assert.equal(fs.existsSync(path.join(dir, name)), false, name);
 });

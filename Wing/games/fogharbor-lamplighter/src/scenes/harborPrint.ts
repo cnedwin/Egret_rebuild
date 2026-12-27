@@ -1,17 +1,17 @@
 import { Bitmap, type PlayGame, type Sprite } from '@egret/2d';
-import { effectTexture } from './effectTexture.ts';
+import { effectTexture, keepTexture } from './effectTexture.ts';
 
 export type Brush = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
 // One baked impression per scene, even where a whole row of lights shares it.
 // Make parents synchronously so completion order never changes the depth of a print.
-export async function print(game:PlayGame, nodes:Sprite[], width:number, height:number,
+export async function print(game:PlayGame, scope:PlayGame['scope'], nodes:Sprite[], width:number, height:number,
   draw:(c:Brush)=>void, x=0,y=0, fallback?:(node:Sprite)=>void) {
-  const scope=game.scope;
   const lease=await effectTexture(game,width,height,draw);
-  if(scope.state!=='open'){lease?.release();return;}
-  if(!lease){if(fallback)nodes.forEach(fallback);return;}
-  scope.use(lease);
+  if(!keepTexture(scope,lease)){
+    if(scope.state==='open' && fallback)nodes.forEach(fallback);
+    return;
+  }
   for(const node of nodes){
     const image=node.addChild(scope.use(new Bitmap(lease)));
     image.x=x;image.y=y;

@@ -961,6 +961,11 @@
       sampleTimer = yieldedLoop = undefined;
       if (loop?.state === 'idle' && window.__wingController?.runtime.rawGame?.browser?.loop === loop) loop.start();
     }
+    // A disconnected parent must never strand the preview.
+    function armRecovery() {
+      clearTimeout(recoveryTimer);
+      recoveryTimer = setTimeout(releasePreview, 20000);
+    }
     function endWait(who) {
       if (waiting.delete(who) && waiting.size === 0) releasePreview();
     }
@@ -984,8 +989,7 @@
         if ((runtime.previewPaused && !submitted) || submitted * 1000 >= elapsed * 45) return;
         loop.stop();
         yieldedLoop = loop;
-        // A disconnected parent must never strand the preview.
-        recoveryTimer = setTimeout(releasePreview, 20000);
+        armRecovery();
       }, 600);
     }
     window.addEventListener('pagehide', releasePreview);
@@ -1042,6 +1046,12 @@
       if (!msg || msg.target !== 'egret-wing-stage') return;
       const ctrl = window.__wingController;
       if (!ctrl) return;
+      if (msg.type === 'template-write-active') {
+        // Renew only a hold we still own. Input, focus or the end of the wait wins even if a message was in flight.
+        if (livePreview && msg.stage === stage && ctrl.runtime.mode === '2d' && waiting.has('workbench') &&
+            yieldedLoop?.state === 'idle' && yieldedLoop === ctrl.runtime.rawGame?.browser?.loop) armRecovery();
+        return;
+      }
       if (retro) {
         if (msg.type !== 'retro-apply' || !Number.isSafeInteger(msg.requestId)) return;
         const apply = async () => {

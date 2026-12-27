@@ -25,7 +25,7 @@ export function hangVent(game: PlayGame, wing: WingContext, world: Sprite, vent:
   const body = wing.slot2d('vent', {x: vent.x - dir * 9, y: vent.y - 17, width: 48, height: 38,
     layer: world, role: 'scenery', fallbackDraw() {}});
   body.scaleX = dir;
-  const chips = game.scope.use(createParticleEmitter({texture, rate: 0, running: false, maxParticles: 20,
+  const chips = wing.scenes.scope.use(createParticleEmitter({texture, rate: 0, running: false, maxParticles: 20,
     lifetime: [.24, .42], speed: [120, 185], angle: dir > 0 ? [-15, 2] : [178, 195],
     gravity: {x: 0, y: 32}, size: {width: 6, height: 2}, spin: [-100, 140],
     startColor: 0xbc7d4a, endColor: 0xf5c47c, endScale: .32, endAlpha: 0}));

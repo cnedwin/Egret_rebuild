@@ -98,7 +98,7 @@ function moorings(c:Brush){
 
 // The opening bank is framed by a lit waterfront and a low rope rail. They
 // follow the actual receding shore, leaving the old compass and all posts in place.
-export function waterfront(game:PlayGame,layer:Sprite,dock:boolean){
+export function waterfront(game:PlayGame,layer:Sprite,dock:boolean,scope:PlayGame['scope']){
   const top=game.sprite(undefined,layer),bottom=game.sprite(undefined,layer);
   // Five lengths of quay reach past the last tide on the longest phone. Every other one is mirrored, so they join.
   const tiles=(side:Sprite)=>[-2,-1,0,1,2].map(i=>{
@@ -107,7 +107,7 @@ export function waterfront(game:PlayGame,layer:Sprite,dock:boolean){
     return tile;
   });
   const north=tiles(top),south=tiles(bottom);
-  const ready=Promise.all([print(game,north,span,266,c=>quay(c,dock)),print(game,south,span,184,moorings)]);
+  const ready=Promise.all([print(game,scope,north,span,266,c=>quay(c,dock)),print(game,scope,south,span,184,moorings)]);
   return {ready,update(halfHeight:number,time:number){
     const sea=sightOf(game);
     top.y=-halfHeight;bottom.y=halfHeight-184;

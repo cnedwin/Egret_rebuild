@@ -12,7 +12,7 @@ import { moonWindow, scallopedStage } from './paper-stage.ts';
 import { hangThread } from './shadow-thread.ts';
 import { hangLamp } from './lamp.ts';
 import { hangVent } from './vent.ts';
-import { hangPrint, puppetTextureUrl } from './curtain-art.ts';
+import { hangPrint, MissingStageTexture, puppetTextureUrl, stageTexture } from './curtain-art.ts';
 import { lampColor, lampLight, rim } from './chrome.ts';
 import { acrossScreen, onScreen } from './screen-fit.ts';
 
@@ -52,6 +52,7 @@ export async function warmStage(game: PlayGame, wing: WingContext) {
 }
 
 export async function hangStage(game: PlayGame, wing: WingContext) {
+  const scene = wing.scenes.scope;
   const level = currentLevel();
   const stageArt={role:'scenery',fallbackDraw(){}};
   // The far cloths hang in one set, W × H in its own units and enlarged to cover the screen. The set is a little out of
@@ -94,7 +95,7 @@ export async function hangStage(game: PlayGame, wing: WingContext) {
   const view=game.sprite(undefined,game.world), world=game.sprite(undefined,view);
   const light=await hangLamp(game,wing,world,view,level,glow);
   const size = level.tileSize;
-  const camera = game.scope.use(createCamera2D({world,width:game.screen.width,height:H,
+  const camera = scene.use(createCamera2D({world,width:game.screen.width,height:H,
     bounds:{x:0,y:0,width:level.map[0].length*size,height:Math.max(H,level.map.length*size)}}));
   onScreen(()=>{
     const {x,y,width,height}=game.screen;
@@ -116,9 +117,9 @@ export async function hangStage(game: PlayGame, wing: WingContext) {
 
   const act = actOf(level), atlas = 'tiles-' + act.tiles;
   const url = wing.asset('tiles-' + act.tiles);
-  if (!url) throw new Error('缺少舞台瓦片图集 '+atlas);
-  const lease = game.scope.use(await game.browser.loadTexture(url));
-  const tiles = game.scope.use(createTileMap({map:mapData(level.map,size,atlas),textures:{paper:lease},chunkSize:16}));
+  if (!url) throw new MissingStageTexture('缺少舞台瓦片图集 '+atlas);
+  const lease = await stageTexture(game,wing,url);
+  const tiles = scene.use(createTileMap({map:mapData(level.map,size,atlas),textures:{paper:lease},chunkSize:16}));
   for (const [i,wick] of level.wicks.entries()) {
     if (level.place!=='place-drying' || i===1) continue;
     const rack=wing.slot2d('place-drying',{...stageArt,x:wick.x+50,y:level.start.y-68,width:170,height:136,layer:world});
@@ -181,25 +182,25 @@ export async function hangStage(game: PlayGame, wing: WingContext) {
   const shots=new Map<string,Sprite>();
   // A single paper chip texture is multiplied by the emitter's vertex colours.
   const chip = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAKUlEQVQoU2NgQAL/oQBZDA5gklgVoUvCAF5JGCCsAJ8peN2BIgkD2CQBM1afYR2Da3IAAAAASUVORK5CYII=';
-  const tex = game.scope.use(await game.browser.loadTexture(chip));
+  const tex = await stageTexture(game,wing,chip);
   const vents = (level.vents ?? []).map(spawn => {
     const vent = hangVent(game, wing, world, spawn, tex, state.elapsed);
     light?.cast('vent',48,38,()=>({x:vent.body.x,y:vent.body.y+19,facing:spawn.dir,rotation:vent.body.rotation}));
     return vent;
   });
   if (vents.length) world.setChildIndex(actors, world.numChildren - 1);
-  const paper = game.scope.use(createParticleEmitter({texture:tex,rate:0,running:false,maxParticles:120,
+  const paper = scene.use(createParticleEmitter({texture:tex,rate:0,running:false,maxParticles:120,
     lifetime:[0.35,0.84],speed:[40,152],angle:[195,345],gravity:{x:0,y:250},drag:0.4,size:{width:6,height:4},
     spin:[-310,310],startColor:0xe98a52,endColor:0x5a2c27,endScale:0.35,endAlpha:0}));
   world.addChild(paper.display);
-  const sparkTexture=game.scope.use(await game.browser.loadTexture(wing.asset('spark')));
-  const sparks = game.scope.use(createParticleEmitter({texture:sparkTexture,rate:0,running:false,maxParticles:120,
+  const sparkTexture=await stageTexture(game,wing,wing.asset('spark'));
+  const sparks = scene.use(createParticleEmitter({texture:sparkTexture,rate:0,running:false,maxParticles:120,
     lifetime:[0.16,0.42],speed:[55,160],angle:[195,347],gravity:{x:0,y:85},size:{width:5,height:2},
     startColor:0xffda76,endColor:0xf5a04e,endAlpha:0,endScale:0.2,blendMode:'add'}));
   world.addChild(sparks.display);
   const paperSlot = ultimateOf(heroOf(state.heroId).ultimateId).confetti;
   const paperTexture = wing.asset(paperSlot);
-  const perforated=game.scope.use(await game.browser.loadTexture(paperTexture));
+  const perforated=await stageTexture(game,wing,paperTexture);
   const shreds=new Map<string,ReturnType<typeof createParticleEmitter>>();
   function shred(x:number,y:number,kind:string) {
     const calm=game.reducedMotion, key=kind+(calm?'/calm':'');
@@ -207,7 +208,7 @@ export async function hangStage(game: PlayGame, wing: WingContext) {
     if(!emitter) {
       // An ultimate can deal the final blow to the boss as well as an ordinary puppet.
       const ink = (enemyOf(kind) ?? enemyOf(bossOf(kind).minionKind)).paperInk;
-      emitter=game.scope.use(createParticleEmitter({texture:perforated,rate:0,running:false,maxParticles:72,
+      emitter=scene.use(createParticleEmitter({texture:perforated,rate:0,running:false,maxParticles:72,
         lifetime:[1.04,1.32],speed:calm?[16,36]:[88,240],angle:[190,350],gravity:{x:calm?0:18,y:calm?80:270},
         drag:.65,size:{width:19,height:11},spin:calm?[-16,16]:[-250,290],startColor:ink,endColor:0x9d673d,endAlpha:0,endScale:.57}));
       world.addChild(emitter.display);shreds.set(key,emitter);

@@ -34,9 +34,9 @@ type Status = {
 
 const platforms: Record<Platform, string> = { windows: 'Windows', macos: 'macOS', linux: 'Linux' };
 const graphics: Record<Platform, string> = {
-  windows: 'Direct3D 12 · Vulkan · GL 兼容档',
+  windows: 'Direct3D 12 · Vulkan',
   macos: 'Metal',
-  linux: 'Vulkan · GL'
+  linux: 'Vulkan'
 };
 const stages = {
   scene: '正在准备场景…',
@@ -55,11 +55,13 @@ function noticesText(notices: Notices) {
 export function PcExport({
   project,
   projectKey,
+  projectIs3d,
   desktop,
   revision
 }: {
   project: string;
   projectKey?: string;
+  projectIs3d: boolean;
   desktop: boolean;
   revision: number;
 }) {
@@ -120,24 +122,34 @@ export function PcExport({
   return (
     <section className="mobile-export pc-export" data-testid="pc-export" aria-label="PC 版">
       <div className="mobile-row">
-        <strong>PC 版</strong>
+        <strong>PC 版 · 打包原型</strong>
         <span className="mobile-detail">
-          {status?.platform
-            ? platforms[status.platform] + ' · Rust 原生宿主 · ' + graphics[status.platform]
-            : 'Rust 原生宿主 · 可上传 Steam 的文件夹'}
+          {status?.platform ? (
+            <>
+              {platforms[status.platform]} · {graphics[status.platform]}
+              {!projectIs3d && status.platform !== 'macos' && ' · GL 兼容档'}
+            </>
+          ) : (
+            'Rust 原生宿主'
+          )}
         </span>
+      </div>
+      <div className="mobile-detail">
+        <div>仅生成当前系统的未签名游戏包。Steam 工具只在本地暂存文件，上传需另用 SteamCMD。</div>
+        {projectIs3d && (
+          <div>3D 仅支持可组合的 World3D（E3DB）。请用桌面套件从 Wing 工程构建，移动端的 game.mjs 可能无法启动。</div>
+        )}
       </div>
       <div className="mobile-row">
         <span className="mobile-detail">
           {!desktop
-            ? '请在 Wing 桌面版中本机构建。每台电脑只构建自己系统的版本。'
+            ? '请在目标系统上使用 Wing 桌面版或命令行构建。移动端 RSDK 不含桌面工具。'
             : status
-              ? '生成可直接运行的文件夹，内含游戏、宿主和许可声明。' +
-                (status.host === 'prebuilt'
-                  ? '使用 EGRET_DESKTOP_HOST 指定的宿主。'
-                  : status.host === 'release'
-                    ? '宿主取自与本套件源码一致的预构建版本，逐个文件核对 SHA-256；取不到时用本机 Rust 构建。'
-                    : '宿主由本机 Rust 工具构建。')
+              ? status.host === 'prebuilt'
+                ? '使用 EGRET_DESKTOP_HOST 指定的宿主。'
+                : status.host === 'release'
+                  ? '优先复用校验通过的配套宿主。联网时可下载，无法取得时尝试用本机 Rust 编译。'
+                  : '需要用本机 Rust 编译宿主。'
               : problem
                 ? '暂时无法读取 PC 构建状态'
                 : '检测本机工具…'}

@@ -139,6 +139,10 @@ function entryExampleFiles(root, folder) {
     .map(name => path.join('examples', folder, name));
 }
 
+/** The guide also covers modules that are absent from a game's single-file engine. */
+export const DISPLAY_RULE =
+  "Check the selected engine's declarations and runtime exports before importing optional APIs. Wing's standard Studio build omits @egret/engine/display. Without it, use child order, rectangular hit areas and direct drawing. Keep one engine for the game and its UI.";
+
 /** What Wing tells every AI that makes or changes a game. */
 export const SHADER_RULE =
   'Make visual effects such as hit flashes, shine, dissolving, water ripples, shields, distortion and outlines with a 2D shader first: write each to `src/shaders/<name>.ts` with `createShader2D` of `@egret/engine/shader2d`, one `export const` a file. Never use a sprite sheet or change pixels every frame for them. 这类效果先用着色器，写成 src/shaders/<名>.ts，不要用序列帧或每帧改像素。';
@@ -350,7 +354,7 @@ ${
         .join(', ')} describe its screens and controls, input, gamepads, fonts, text, video, resources and sequences.\n`
     : ''
 }- \`examples/\`: complete games: ${examples.map(name => `\`${name}\``).join(', ')}.${entryExamples.length ? ` Programs of the engine's entries, each a folder with its README: ${entryExamples.map(name => `\`${name}/\``).join(', ')}.` : ''}
-- The project's \`types/egret/\` holds the engine's type declarations, and \`types/egret7-wing.d.ts\` Wing's runtime: they say exactly what each call takes. A call the documents or cards name and they do not is newer than this game's engine.
+- The project's \`types/egret/\` holds the engine's type declarations, and \`types/egret7-wing.d.ts\` Wing's runtime: they say exactly what each call takes. If a documented call is missing from the declarations, it may require a newer engine or an optional module.
 ${recipes.length ? `\nRecipes that may suit this game: ${recipes.map(card => `\`guide/cards/genre/${card.name}\``).join(', ')}. Wing found them by its kind and its words: make sure that such a game plays like this one.\n` : ''}
 ${
   shaders
@@ -364,7 +368,7 @@ ${SHADER_RULE} \`examples/shader-effects/effects.json\` tells of finished effect
 
 - Import \`wingPlay\` (2D) or \`wingPlay3d\` (3D) from \`'@egret/wing/runtime'\`. They take the same options as \`play\` and \`play3d\` and give the same \`game\`; \`setup\` and \`update\` also receive \`wing\`, Wing's hooks. Engine classes and types come from \`'@egret/2d'\` or \`'@egret/3d'\`, or from the engine's own entries (below). \`play\` is where a game starts, not a limit: a game of commercial scale builds its screens, controls and world with the whole engine.
 - The guide's commands (\`node vendor/egret.mjs …\`, \`npm test\`, \`verify-game\`) are not available here, nor the examples' \`index.html\` pages and their own canvas: a game in Wing has its stage from \`wingPlay\`. Where an entry's example makes an engine, a scope, a host or a canvas for itself, use \`game.engine\`, \`game.scope\` and \`game.canvas\`, and add what it builds to \`game.world\` or, for screens over the world, \`game.ui\`. Wing checks the code against the engine's declarations and plays the game in a browser, then sends you what it found and pictures of the game.
-- Import what a card, a recipe or a document imports from \`@egret/engine/...\` as it names it: Wing serves every entry a browser game may import from the one engine of the game's mode (\`@egret/engine/ui\`, \`@egret/engine/input\`, \`@egret/engine/web/gamepad\`, \`@egret/engine/bitmapfont\`, \`@egret/engine/video\` and the others), typed, and the game may use all of it. Where a card names \`src/sim\` files, keep the idea: rules apart from the picture, data in tables, the view drawing the state.
+- Wing maps supported imports from \`@egret/engine/...\` to the selected engine for the game's mode (\`@egret/engine/ui\`, \`@egret/engine/input\`, \`@egret/engine/web/gamepad\`, \`@egret/engine/bitmapfont\`, \`@egret/engine/video\`). ${DISPLAY_RULE} Where a card names \`src/sim\` files, keep the idea: rules apart from the picture, data in tables, the view drawing the state.
 ${
   friends
     ? `- **A ranking of friends** in a WeChat or Douyin mini-game is drawn by a small program beside the game, which alone may read what friends have scored. Copy \`friends/openDataContext/index.js\` to \`minigame/openDataContext/index.js\`, where Wing finds it for both platforms, and \`friends/shared-canvas.ts\` to \`src/shared-canvas.ts\`. Give \`${mode === '3d' ? 'wingPlay3d' : 'wingPlay'}\` the option \`onFrameTiming: drawSharedCanvas\`. Where there is a \`wx\`, or a \`tt\` in Douyin, save each best score as words: \`wx.setUserCloudStorage({ KVDataList: [{ key: 'score', value: String(score) }] })\`. Show the ranking with \`const board = showSharedCanvas(game, { x, y, width, height, message: { command: 'open', key: 'score', title: '好友排行' } })\`, its place in units of \`game.ui\`. It covers all that the game draws there, so put the buttons beside it: \`board.post({ command: 'next' })\` and \`'previous'\` turn its pages, \`board.dispose()\` takes it away. The program draws anew at every message, by the size that \`sharedCanvas\` has then: keep that when you change its look. A browser has no such canvas and no friends, so the game must go on without them, and only a phone shows the real ranking.\n`
@@ -657,7 +661,7 @@ export function studioGuidance({ brief = '', request = '', genre = '', mode = '2
 /**
  * A prompt for a model without file tools. Reserve the matching recipe before deciding whether the whole guide
  * fits. Count the introductory text, tags and separators too, and never cut through a card or a code sample. The
- * default budget holds the whole guide of Engine 7.5.0, a recipe and the first cards it says to read.
+ * selected guide may be longer than the available space. Keep the capability check in the shorter version too.
  */
 export function engineKnowledgeSection({ brief = '', mode = '2d', budget = 64000, engineDir = undefined } = {}) {
   if (!(budget > 0)) return '';
@@ -672,12 +676,12 @@ export function engineKnowledgeSection({ brief = '', mode = '2d', budget = 64000
   if (cards && intro.length + cards.length <= budget) cards = intro + cards;
   let heading = '';
   if (guide) {
-    const full = `\n\nEGRET ENGINE 7'S OWN GUIDE: its llms.txt, shipped with the engine this game runs on. It is the authority for every engine call; where Wing's notes above differ from it, follow the guide. Its links point to documents you cannot open: what you need is here.\n<egret_engine_guide>\n${guide}\n</egret_engine_guide>`;
+    const full = `\n\nEGRET ENGINE 7'S OWN GUIDE: its llms.txt, shipped with the engine this game runs on. It is the authority for every engine call; where Wing's notes above differ from it, follow the guide. Its links point to documents you cannot open. ${DISPLAY_RULE}\n<egret_engine_guide>\n${guide}\n</egret_engine_guide>`;
     const opening = guide
       .split(/\r?\n\r?\n/)
       .slice(0, 2)
       .join('\n\n');
-    const short = `\n\nOpening of the engine guide\n<egret_engine_guide>\n${opening}\n</egret_engine_guide>`;
+    const short = `\n\nOpening of the engine guide. ${DISPLAY_RULE}\n<egret_engine_guide>\n${opening}\n</egret_engine_guide>`;
     if (full.length + cards.length <= budget) heading = full;
     else if (short.length + cards.length <= budget) heading = short;
   }

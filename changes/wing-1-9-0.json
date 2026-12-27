@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-27",
+  "guide": [
+    "wing-engine-selection",
+    "wing-mobile-runtime"
+  ],
+  "en": {
+    "title": "Wing 1.9.0 uses Engine 7.6.0 across all 12 templates",
+    "body": "A 3D scene and its 2D controls now share one engine in preview and in exports. Existing projects keep their pinned engine. The standard Studio build omits the optional `display` module. Check the selected build’s exports and declarations before using it.\n\nIf artwork fails to load, **Fogharbor Lamplighter** lets you retry the same voyage. **A Stitch of Light** returns to the title screen and offers to resume when a save is available. It retries unavailable audio devices on scene changes and releases the previous setup each time. **Inkfeather Seven** can sketch the route if it cannot read the results canvas.\n\nFor Engine 7.6.0, use Migrate 1.6.0 for Egret 5 imports and RSDK 1.3.1 for native mobile builds. The unsigned PC prototype uses Desktop Player 0.2.1. Desktop 3D requires composable World3D packets (`E3DB`). Steam staging stays local.\n\nThe full Windows installer includes EGS 0.8.4. The npm and GitHub Packages distributions omit the native host. In-app updates keep your offline host, including EGS 0.8.3 from Wing 1.8.1. To upgrade a host managed by Wing, finish the match and check for updates under **More → Multiplayer service**. Confirm the upgrade. A successful update starts a new room. The project keeps its own client."
+  },
+  "zh": {
+    "title": "Wing 1.9.0 的 12 款模板统一使用引擎 7.6.0",
+    "body": "预览和导出时，3D 场景与 2D 控件共用一份引擎。旧工程保留原先锁定的引擎。标准 Studio 版本默认不含可选的 `display` 模块，使用前请核对所选版本的实际导出和类型声明。\n\n素材加载失败时，《雾港借火人》可重试同一航次，《一灯缀夜》会返回标题，有可恢复的存档时可续演。音频设备不可用时，该模板会在切换场景时重试，并释放上一次的音频资源。《墨羽七斩》读不到战报画布时会改用简图展示路线。\n\n使用引擎 7.6.0 时，导入白鹭 5 工程配套 Migrate 1.6.0，原生移动打包配套 RSDK 1.3.1。未签名的 PC 原型使用桌面播放器 0.2.1，桌面 3D 仅支持可组合的 World3D 数据包（`E3DB`）。Steam 工具只在本地暂存文件。\n\nWindows 完整安装包内置 EGS 0.8.4，npm 和 GitHub Packages 包均不含原生服务端。应用内更新保留原有的离线服务端，包括 Wing 1.8.1 随附的 EGS 0.8.3。升级 Wing 管理的服务前，请结束对局，再到「更多 → 联机服务」检查更新。确认并升级成功后会另开房间，工程仍使用原来的客户端。"
+  }
+}

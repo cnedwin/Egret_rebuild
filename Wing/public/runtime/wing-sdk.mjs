@@ -2028,6 +2028,23 @@ function createRetroDisplay(game, kit) {
     });
   }
 
+  // Animation frames can keep arriving while the GPU is still working through the same full queue.
+  // Wait for the submitted frames, with the same bound as a presentation tick if the canvas goes offscreen.
+  async function waitForCapacity(host) {
+    if (!host?.whenIdle || !host.getStatus?.().pendingFrames) return presentationTick();
+    let timer;
+    try {
+      await Promise.race([
+        host.whenIdle(),
+        new Promise(resolve => {
+          timer = setTimeout(resolve, 150);
+        })
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   // Read back at most once per requested feature and mount. Serialize targets and release each after export.
   function capture(node, record, source, rect, key, scale) {
     const live = () => records.get(node) === record && !node.isDisposed;
@@ -2038,8 +2055,7 @@ function createRetroDisplay(game, kit) {
         const g = game();
         const target = (record.target = kit.createRenderTexture2D(g.engine, g.scope));
         try {
-          // A submitted frame may still occupy the host's queue. Retry only an explicit busy response,
-          // on a later frame and with a hard limit. Any other error belongs in the inspector.
+          // Retry only an explicit busy response, with a hard limit. Any other error belongs in the inspector.
           for (let attempt = 0; ; attempt++) {
             try {
               await target.draw(source, { rect, scale });
@@ -2051,7 +2067,7 @@ function createRetroDisplay(game, kit) {
                 typeof requestAnimationFrame !== 'function'
               )
                 throw error;
-              await presentationTick();
+              await waitForCapacity(g.browser?.host);
               if (!live()) return;
             }
           }

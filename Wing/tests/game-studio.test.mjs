@@ -453,6 +453,10 @@ test('the studio folder holds the task, the engine to read, the genes, the types
     assert.ok(fs.existsSync(path.join(engine, 'examples', file)), file);
   assert.ok(!fs.existsSync(path.join(engine, 'examples', 'ui-inventory', 'index.html')));
   assert.match(readme, /`docs\/entry-points\.md` names every entry and what it holds/);
+  for (const instructions of [readme, task]) {
+    assert.match(instructions, /standard Studio build omits @egret\/engine\/display/);
+    assert.match(instructions, /selected engine's declarations and runtime exports/);
+  }
   assert.match(readme, /use `game\.engine`, `game\.scope` and `game\.canvas`/);
   assert.match(readme, /Give a camera an empty `game\.sprite\(\)` as its `world`/);
   // Effects that answer the player belong to every game; self-play speeds a long game up instead of shortening it,

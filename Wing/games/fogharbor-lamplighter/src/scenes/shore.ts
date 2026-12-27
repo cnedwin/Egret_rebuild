@@ -3,6 +3,7 @@ import { Bitmap, type PlayGame, type Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { data } from '../data.ts';
 import { waterfront } from './waterfront.ts';
+import { keepTexture } from './effectTexture.ts';
 import { sightOf } from './sight.ts';
 import { lampShaders } from './lampShaders.ts';
 import type { Run } from '../state.ts';
@@ -14,10 +15,10 @@ export function makeShore(game:PlayGame,wing:WingContext,layer:Sprite) {
   const tiles=game.sprite(undefined,layer);
   const wash=game.sprite(g=>g.beginFill(map.washColor,map.washAlpha)
     .drawRect(-maxW/2,-maxH/2,maxW,maxH).endFill(),layer);
-  const wharf=waterfront(game,layer,map.id==='dock');
+  const scope=wing.scenes.scope;
+  const wharf=waterfront(game,layer,map.id==='dock',scope);
   const objects=game.sprite(undefined,layer);
   const tide=game.sprite(undefined,layer);
-  const scope=game.scope;
   const blocks:{node:Sprite;x:number;y:number}[]=[];
   const anchorNodes:{node:Sprite;ring:number;x:number;y:number;departure:boolean}[]=[];
   const jobs:Promise<unknown>[]=[wharf.ready];
@@ -25,8 +26,7 @@ export function makeShore(game:PlayGame,wing:WingContext,layer:Sprite) {
   if(sky) jobs.push(game.image(sky,{layer:sea,x:0,y:0,width:maxW+256,height:maxH+256}));
   const url=artSlot(wing,map.floor);
   if(url) jobs.push(game.browser.loadTexture(url).then(lease=>{
-    if(scope.state!=='open'){lease.release();return;}
-    scope.use(lease);
+    if(!keepTexture(scope,lease))return;
     for(let y=-1;y<=1;y++) for(let x=-1;x<=1;x++) {
       const node=game.sprite(undefined,tiles);
       node.x=x*width;node.y=y*height;
