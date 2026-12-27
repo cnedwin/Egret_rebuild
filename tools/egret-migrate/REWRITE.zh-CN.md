@@ -8,6 +8,8 @@ Egret Migrate 帮你把白鹭 5 的网页游戏变成真正的白鹭 7 游戏。
 
 这是一份编程工作。如果只想让游戏重新跑起来，以后也很少改，请用 [`port`](PORT.zh-CN.md)：它快得多，但结果仍是白鹭 5 工程。
 
+Migrate 1.6.0 默认使用引擎 7.6.0。运行 `egret-migrate doctor` 核对本机找到的引擎。要指定其他构建，可给 `doctor`、`inspect`、`convert`、`port`、`study` 或 `review` 加上 `--engine ./egret2d.mjs`。`rewrite` 不接受这个参数。
+
 ## 整个过程
 
 | 步骤 | 做什么 |
@@ -24,14 +26,14 @@ Egret Migrate 帮你把白鹭 5 的网页游戏变成真正的白鹭 7 游戏。
 | --- | --- |
 | 游戏的源码：TypeScript、EXML 皮肤、资源 | 工程目录。只有发布出来的网页版时，可以读懂它，但不能重写 |
 | Node.js 26 或更新版本 | [nodejs.org](https://nodejs.org) |
-| 白鹭 7.5.0 浏览器包 | `@egret/2d@7.5.0`，或 `--engine <egret2d.mjs>` |
+| 白鹭 7.6.0 浏览器包 | `@egret/2d@7.6.0`，或 `--engine <egret2d.mjs>` |
 | 白鹭 5 模块，5.1.0 到 5.4.1 | 工程的 `libs/modules`。没有这个目录时，运行一次 `egret build -e`，或传入 `--classic-modules <某个白鹭 5 版本的目录>` |
 | TypeScript 5 | `typescript@5.9.3`，或 `--typescript <模块>` |
 | `playwright-core` 和 Chrome 或 Edge | 用来玩游戏，需要一台有显卡的电脑。`--executable` 可以指定别的 Chromium 浏览器 |
 | Egret Wing 1.8.0 或更新版本 | [安装方法](https://github.com/cnedwin/Egret_rebuild/blob/main/README.zh-CN.md#用-egret-wing-试玩并改造模板) |
 
 ```sh
-npm install --save-dev @egret/migrate @egret/2d@7.5.0 typescript@5.9.3 playwright-core
+npm install --save-dev --save-exact @egret/migrate@1.6.0 @egret/2d@7.6.0 typescript@5.9.3 playwright-core
 npx egret-migrate doctor
 ```
 
@@ -129,12 +131,14 @@ export function toastSkin(ui: SkinUi, root: SkinBox) {
 
 ### 在 Wing 里看看
 
-工程要用引擎 7.5.0，Wing 1.8.0 自带的就是它。
+要同时运行重写后的皮肤和转换后的显示功能，可用 `--with migrate-full,display,skin` 构建。在 `doctor` 中确认 `engine.features.skinUi` 为真。仅有 `display` 的引擎包可能缺少 `createSkinUi`。
+
+先核对工程记录的引擎版本和 Wing 实际载入的版本。Wing 1.8.0 和 1.8.1 自带引擎 7.5.0。要验证 7.6.0，先在 Wing 中准备匹配的引擎和类型文件。
 
 1. 把新目录交给 Git，启动 Wing。
 2. 在 **项目主页** 展开 **项目存放位置**，在 **打开电脑上已有的游戏文件夹** 里填新游戏的目录，点 **打开**。目录留在原处。
 
-Wing 1.7.0 自带的是 7.4.0，要先取回引擎：在项目主页选一款 Wing 自带的游戏，点 **克隆为我的项目**，打开工程名旁边的引擎菜单，选 7.5.0，等到出现 **已换用 7.5.0**，再打开新游戏。
+7.6.0 尚不可用时，可在 7.5.0 工程中核对皮肤和已有功能。验收记录应写明实际使用的引擎。
 
 第一屏是全部界面的图廊。用底部的两个按钮翻页，把每份界面和原作的图比一比。
 
@@ -160,7 +164,7 @@ listQuest.fill(rows(), {
 root.own(on('quest', () => (listQuest.items = rows())));
 ```
 
-[参考文档](skill/rewrite.zh-CN.md) 里有旧写法到新写法的对照表、Wing 工程的规则、旧引擎的真实行为，还有一份能直接运行的公共层。它是写给编码 Agent 的，人也用得上。想让 Agent 来做，就安装[技能](README.zh-CN.md#在-agent-中使用)，告诉它要重写哪款游戏。
+[参考文档](skill/rewrite.zh-CN.md) 里有旧写法到新写法的对照表、Wing 工程的规则、旧引擎的真实行为，还有一份能直接运行的公共层。它是写给编码 Agent 的，人也用得上。想让 Agent 来做，就安装[技能](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.6.0/tools/egret-migrate/README.zh-CN.md#在-agent-中使用)，告诉它要重写哪款游戏。
 
 游戏能运行的时候，才在 Wing 的窗口里打开它。文件写到一半，舞台报了错，Wing 会自己动手修复，可能换掉 `game.mjs`，见[常见问题](#常见问题)。
 
@@ -241,7 +245,7 @@ npx egret-migrate review --study ./study --game ./pages --project ./new-game \
 
 ## 限制
 
-- **手机和电脑的安装包。** Wing 1.8.0 配合 RSDK 1.3.0 和桌面宿主 0.2.0 打包，转过来的界面和网页里一样显示、一样操作。安装包里一帧最多画 8 个效果或任意形状的遮罩，文字有描边，没有投影。其余不同之处见[打包说明](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/Cns/docs/wing-mobile-builds.md#原生播放器里的-2d-游戏和皮肤界面)。
+- **手机和电脑的安装包。** 引擎 7.5.0 工程的原生移动导出配套 RSDK 1.3.0，电脑版使用桌面宿主 0.2.0。引擎 7.6.0 工程请等对应平台的移动套件发布，核对 `kit.json` 中的 `engineVersion` 为 `7.6.0` 后再导出。导出电脑版时，使用含 `runtime-sdk/desktop` 的完整源码，核对 `Wing/vendor/studio-engine.json` 中的引擎版本与工程一致，并确认宿主的源码摘要匹配。安装包里一帧最多画 8 个效果或任意形状的遮罩，文字有描边，没有投影。其余不同之处见[打包说明](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/Cns/docs/wing-mobile-builds.md#原生播放器里的-2d-游戏和皮肤界面)。
 - **效果。** 自定义着色器滤镜连源码一起搬过来，见[着色器](#着色器)。会移动顶点、要读第二张图的要人工改。变灰和别的颜色矩阵也由着色器随图上色，要多少个都行。其余的效果和任意形状的遮罩一帧最多 32 个。每种滤镜和遮罩怎样写，参考文档里都有。
 - **不是每个像素都相同。** 文字和柔和的边缘由另一个引擎绘制，`close` 已经考虑到这一点。原作自己每次玩都不一样的地方，例如随机飞散的火花，报告只能要求重写版做到原作两次运行都有的样子，这样的画面请自己看图。
 - **写在代码里的九宫边。** 代码给图片规定的九宫边，`rewrite` 会读出来。图片或数字要到运行时才知道的，`design.md` 写明在哪一行，由你来填。
@@ -259,7 +263,7 @@ npx egret-migrate review --study ./study --game ./pages --project ./new-game \
 
 ## 常见问题
 
-**Wing 里出现了一款没见过的游戏，或者舞台报告缺少 `createSkinUi`。** 舞台报了错，Wing 把 `game.mjs` 换成了它自带的一款小游戏。这个文件本来只有一行 `import './src/main.ts';`，写回去，或者从 Git 里恢复。如果工程当时用的是早于 7.5.0 的引擎，就在引擎菜单里选 7.5.0；否则先改好出错的文件。然后重新打开工程。
+**Wing 里出现了一款没见过的游戏，或者舞台报告缺少 `createSkinUi`。** 先核对 Wing 实际运行的引擎是否为 7.5.0 或更新版本，并导出了 `createSkinUi`。再检查 `game.mjs`。如果 Wing 在舞台报错后替换了它，就写回原来的一行 `import './src/main.ts';`，或者从 Git 恢复。修复启动错误后重新打开工程。
 
 **`review` 以错误结束，可是每张图都是 `same` 或 `close`。** 要么台账还没填完，要么图以外的地方不一样：声音、数值、只有重写版报出的错误，或者步骤中途停下了。`review.txt` 开头几行写着是哪一种，台账缺的条目列在后面。
 

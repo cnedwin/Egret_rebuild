@@ -23,7 +23,11 @@ GitHub 在 2026 年 11 月 22 日核对时对两个更早版本的标签和发�
 
 **原生项目升级前**，请在[发行列表](https://github.com/cnedwin/Egret_rebuild/releases)确认配套工具已发布。使用 Wing 1.7.0 和 RSDK 1.2.1 打包时请保留引擎 7.4.0。使用 Wing 1.8.1 和 RSDK 1.3.0 打包时请保留引擎 7.5.0。
 
+使用引擎 7.6.0 打包原生移动应用时，请选用 [RSDK 1.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.1)，并核对目标平台的 `kit.json` 中 `engineVersion` 为 `7.6.0`。
+
 ## 7.6.0 更新内容
+
+Migrate 1.6.0 的新工程默认使用引擎 7.6.0。用 `doctor` 检查所选引擎包是否包含可选的 `display` 模块。`rebuild` 保留工程锁定的引擎版本。升级时请用 `upgrade` 输出到新目录，并在同一来源下核对存档。
 
 从 `@egret/engine/display` 按需导入。旧项目默认沿用原有的显示顺序和几何命中规则。自行构建单文件时，给 `tools/pack-single-file.mjs` 传入 `--with display` 或 `--with studio,display`，所有模块都从同一份引擎导入。
 

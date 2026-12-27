@@ -249,7 +249,9 @@ export async function plannedModel(
  * takes the place of the first; "DONE", any other answer and none leave the first.
  */
 async function codedModel(byok, { modelOfModule, label, base, change, budget, views, signal, live, planner, until }) {
-  const read = text => modelOfModule(moduleOf(text), { budget, signal });
+  // A corrected first draft still goes to review. The creator previews the GLB itself after a review or a change.
+  const read = (text, picture = !base && planner.pictures) =>
+    modelOfModule(moduleOf(text), { budget, signal, picture });
   const prompts = pictured =>
     base ? moduleChange(label, base, change, budget, pictured) : moduleRequest(label, change, budget);
   const [first, again] = [prompts(views !== undefined), prompts(false)];
@@ -262,7 +264,7 @@ async function codedModel(byok, { modelOfModule, label, base, change, budget, vi
     const review = moduleReview(first, planned.plan);
     const seen = planner.pictures ? planned.plan.views : undefined;
     const answer = await inPrivateFolder(cwd => planner.ask(review, cwd, { views: seen, signal, timeoutMs }));
-    return { ...planned, ...answer, plan: await read(answer.text) };
+    return { ...planned, ...answer, plan: await read(answer.text, false) };
   } catch {
     if (signal?.aborted) throw expired();
     return planned;

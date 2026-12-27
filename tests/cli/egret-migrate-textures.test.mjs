@@ -264,3 +264,164 @@ test('ImageLoader applies its per-game CORS default and discards replaced or can
     await h.engine.dispose();
   }
 });
+
+test('GPU snapshots retain the last good picture on failure and reject late completions', async t => {
+  const { createLegacyTextures } = await import('../../tools/egret-migrate/compat/legacy-textures.mjs');
+  const controller = new AbortController(),
+    entries = new WeakMap(),
+    closed = [],
+    released = [];
+  t.after(() => controller.abort());
+  const pending = [];
+  const game = { engine: {}, scope: { signal: controller.signal } };
+  const adapter = {
+    createRenderTexture2D(engine, scope) {
+      assert.equal(engine, game.engine);
+      assert.equal(scope, game.scope);
+      const id = pending.length,
+        waiting = Promise.withResolvers();
+      pending.push(waiting);
+      return {
+        width: 2,
+        height: 1,
+        draw(node, { signal, rect, scale }) {
+          assert.equal(signal, controller.signal);
+          assert.equal(scale, 1);
+          assert.deepEqual(rect, { x: -1, y: 0, width: 2, height: 1 });
+          return waiting.promise;
+        },
+        readPixels: async () => new Uint8Array([id, 0, 0, 255, 1, 2, 3, 255]),
+        dispose: () => closed.push(id)
+      };
+    }
+  };
+  const surface = (width, height, rgba) => ({
+    width,
+    height,
+    getPixel32: () => Array.from(rgba.slice(0, 4)),
+    toDataURL: () => String(rgba[0]),
+    upload: async () => ({ id: rgba[0], release: () => released.push(rgba[0]) })
+  });
+  const { types, watch } = createLegacyTextures(
+    adapter,
+    game,
+    entries,
+    class {},
+    { pixelSurface: surface, surfaceRaster: () => surface(2, 1, [77, 0, 0, 255]) },
+    p => p.catch(assert.fail)
+  );
+  const tex = new types.RenderTexture();
+  const draw = () => tex.drawToTextureAsync({}, { x: -1, y: 0, width: 2, height: 1 });
+  const initial = draw();
+  pending[0].resolve();
+  assert.equal(await initial, true);
+  assert.equal(tex.textureWidth, 2);
+  const off = watch(tex, () => {});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(entries.get(tex).id, 0);
+  off();
+  assert.equal(entries.get(tex).id, 0);
+  const failed = draw();
+  pending[1].reject(new Error('lost device'));
+  await assert.rejects(failed, /lost device/);
+  assert.equal(tex.toDataURL(), '0');
+  const slow = draw(),
+    quick = draw();
+  pending[3].resolve();
+  assert.equal(await quick, true);
+  pending[2].resolve();
+  assert.equal(await slow, false);
+  assert.deepEqual(tex.getPixel32(0, 0), [3, 0, 0, 255]);
+  const older = draw();
+  assert.equal(tex.drawToTexture({}), true);
+  pending[4].resolve();
+  assert.equal(await older, false);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(entries.get(tex).id, 77);
+  const fresh = new types.RenderTexture();
+  assert.equal(fresh.drawToTexture({}), true);
+  const badRoot = fresh.drawToTextureAsync({}, { x: -1, y: 0, width: 2, height: 1 });
+  pending[5].reject(new Error('invalid root'));
+  await assert.rejects(badRoot, /invalid root/);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(entries.get(fresh)?.id, 77);
+  fresh.dispose();
+  assert.deepEqual(released, [0, 3, 77]);
+  assert.equal(entries.get(tex).id, 77);
+  const last = draw();
+  tex.dispose();
+  pending[6].resolve();
+  assert.equal(await last, false);
+  assert.deepEqual(closed, [0, 1, 3, 2, 4, 5, 6]);
+  assert.deepEqual(released, [0, 3, 77, 77]);
+  assert.equal(entries.has(tex), false);
+  const old = createLegacyTextures({}, game, entries, class {}, {}, () => {});
+  await assert.rejects(new old.types.RenderTexture().drawToTextureAsync({}), {
+    code: 'LEGACY_TEXTURE_SOURCE_UNSUPPORTED'
+  });
+});
+
+test('replacing a snapshot clears out-of-bounds crops and restores them if the page grows', async t => {
+  const { createLegacyTextures } = await import('../../tools/egret-migrate/compat/legacy-textures.mjs');
+  const engine = await sdk.createEngine({
+    host: { surface: {}, start() {}, stop() {}, async close() {}, setTimeout: () => () => {} }
+  });
+  t.after(() => engine.dispose());
+  const scope = engine.createScope(),
+    entries = new WeakMap();
+  let width = 4;
+  const type = sdk.createAssetType('fixture.resize', sdk.isTexture);
+  engine.assets.register(type, {
+    load() {
+      return sdk.createTexture(sdk.createImageData2D({ width, height: 2, pixels: new Uint8Array(width * 8) }));
+    },
+    dispose(texture) {
+      texture.dispose();
+    }
+  });
+  let page = 0;
+  const bindings = createLegacyTextures(
+    {
+      ...sdk,
+      createRenderTexture2D: () => ({
+        width,
+        height: 2,
+        async draw() {},
+        async readPixels() {
+          return new Uint8Array(width * 8);
+        },
+        dispose() {}
+      })
+    },
+    { engine, scope },
+    entries,
+    class {},
+    {
+      pixelSurface: (width, height) => ({
+        width,
+        height,
+        upload: async () =>
+          scope.use(await engine.assets.acquire(sdk.createAssetRef(type, 'page' + ++page), { signal: scope.signal }))
+      })
+    },
+    p => p.catch(assert.fail)
+  );
+  const tex = new bindings.types.RenderTexture();
+  await tex.drawToTextureAsync({});
+  const sheet = new bindings.types.SpriteSheet(tex);
+  const cropped = sheet.createTexture('piece', 2, 0, 2, 2);
+  const left = sheet.createTexture('left', 0, 0, 1, 2);
+  assert.ok(entries.get(cropped).page.value);
+  width = 1;
+  assert.equal(await tex.drawToTextureAsync({}), true);
+  assert.equal(entries.has(cropped), false);
+  assert.ok(entries.get(left).page.value);
+  assert.throws(() => sheet.createTexture('invalid', 2, 0, 1, 1));
+  width = 4;
+  assert.equal(await tex.drawToTextureAsync({}), true);
+  assert.ok(entries.get(cropped).page.value);
+  tex.dispose();
+  assert.equal(entries.has(cropped), false);
+  assert.equal(entries.has(left), false);
+  sheet.dispose();
+});

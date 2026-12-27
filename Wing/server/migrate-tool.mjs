@@ -32,9 +32,9 @@ import {
 const WING_DIR = path.resolve(import.meta.dirname, '..');
 export const MIGRATE_PACKAGE = '@egret/migrate';
 /** The release of Egret Migrate this Wing is made for. */
-export const MIGRATE_VERSION = '1.5.0';
+export const MIGRATE_VERSION = '1.6.0';
 /** The engine the projects that release makes run on. */
-export const MIGRATE_ENGINE = '7.5.0';
+export const MIGRATE_ENGINE = '7.6.0';
 export const COMPILER_VERSION = '5.9.3';
 /** The SHA-256 of `lib/typescript.js` in `typescript@5.9.3`. */
 export const COMPILER_SHA256 = '3ae902c92cc44dace175c0e69e13a4b0899f6983c6121d76b9ab8dd5795e7675';

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-27",
+  "en": {
+    "title": "Skip unused four-view renders when refining 3D models in Wing",
+    "body": "On slower machines, drawing an extra sheet of four views could cause a model refinement to time out. For models built from code, Wing now draws the sheet only for visual review of the first draft. A draft corrected after an error remains eligible for review. Wing still reopens and checks the exported GLB and uses it for the interactive preview."
+  },
+  "zh": {
+    "title": "Wing 精修 3D 模型时省去多余的四视图绘制",
+    "body": "在较慢的设备上，额外绘制一张四视图可能导致模型精修超时。使用代码建模时，Wing 现在只为首稿的视觉复审绘制四视图。首稿出错后，修正的版本仍可参加复审。Wing 仍会重新打开并检查导出的 GLB 文件，并用该文件提供交互预览。"
+  }
+}

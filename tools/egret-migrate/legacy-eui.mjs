@@ -928,12 +928,6 @@ export function createLegacyEui({
   class Image extends sized(Bitmap) {
     createChildren() {}
     childrenCreated() {}
-    get pixelHitTest() {
-      return false;
-    }
-    set pixelHitTest(value) {
-      if (value) refused('Per-pixel EUI image hit testing requires a texture readback adapter.');
-    }
     #source;
     #fillMode = 'scale';
     #grid;
@@ -2660,7 +2654,7 @@ export function createLegacyEui({
         const minTap = padHitArea > 0 && node instanceof Button ? padHitArea : 0;
         const padX = width > 0 && width < minTap ? (minTap - width) / 2 : 0;
         const padY = height > 0 && height < minTap ? (minTap - height) / 2 : 0;
-        node.hitArea =
+        const area =
           !(node instanceof Group && node.touchThrough) && width > 0 && height > 0
             ? {
                 x: (data.viewportOffsetX ?? 0) - padX,
@@ -2669,6 +2663,8 @@ export function createLegacyEui({
                 height: height + padY * 2
               }
             : undefined;
+        if (node instanceof Image && typeof node.setLegacyImageHitArea === 'function') node.setLegacyImageHitArea(area);
+        else node.hitArea = area;
       }
     } finally {
       data.arranging = false;

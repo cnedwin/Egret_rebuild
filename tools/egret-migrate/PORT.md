@@ -10,10 +10,12 @@ English | [简体中文](PORT.zh-CN.md)
 
 Use `port` for a game that has to run again as it was and will hardly change, or when only its published build is left. All three routes are compared in the [README](README.md#choose-a-route). Error codes are explained in [Diagnostics](DIAGNOSTICS.md).
 
+Migrate 1.6.0 targets Engine 7.6.0 by default. Run `egret-migrate doctor` to check which local build it found. To select a different build, pass `--engine ./egret2d.mjs` to `doctor`, `inspect`, `convert`, `port`, `study` or `review`. Omit this option on `rewrite`.
+
 ## Quick start
 
 ```sh
-npm install --save-dev @egret/migrate @egret/2d@7.5.0 typescript@5.9.3 playwright-core
+npm install --save-dev --save-exact @egret/migrate@1.6.0 @egret/2d@7.6.0 typescript@5.9.3 playwright-core
 npx egret-migrate doctor
 npx egret-migrate port --source ./old-game --out ./ported
 npx egret-migrate compare --ported ./ported --old ./old-game --out ./compared
@@ -28,7 +30,7 @@ A release build is a second run with `--release` and a new output folder. It use
 | Item | Where it comes from |
 | --- | --- |
 | Node.js 26 or newer | [nodejs.org](https://nodejs.org) |
-| Egret 7.5.0 browser bundle | `@egret/2d@7.5.0`, or `--engine <egret2d.mjs>` |
+| Egret 7.6.0 browser bundle | `@egret/2d@7.6.0`, or `--engine <egret2d.mjs>` |
 | Egret 5 modules, 5.1.0 to 5.4.1 | `libs/modules` of the project. If the folder is missing, run `egret build -e` once or pass `--classic-modules <folder of an Egret 5 release>` |
 | TypeScript 5 | `typescript@5.9.3`, or `--typescript <module>`. Without it, the scripts in `bin-debug` from the last classic build are used, and the report says so |
 | esbuild | Optional, to minify the game's scripts in a release |
@@ -195,6 +197,7 @@ A save stays readable when the game keeps its address, because `localStorage` be
 
 - The result is a web game. Egret 7's native players, its desktop host and mini-game packages have no web page to run it in. WeChat mini-game projects without a web build cannot be ported.
 - The game keeps the size of its classic modules, and Egret 7 comes on top. `port.json` lists both.
+- With `auto`, a WebGPU device limit can make 7.6 start on WebGL2. For `BACKEND_FALLBACK`, check the actual backend and verify WebGPU separately.
 - A port uses page memory and graphics memory. Egret 7.5.0 reclaims idle texture pages. The automatic budget for ready pages starts at 128 MiB when device memory is unknown. It can start lower or higher on other devices and change during play. Pages in use can exceed this figure. Test on the target device.
 - 5.0 projects need 5.1 to 5.4 modules. 4.x and older are not supported.
 - WebGPU rounds an edge that lies exactly on the middle of a pixel row in another way, so single pixels can differ from the original. WebGL 2 does not.

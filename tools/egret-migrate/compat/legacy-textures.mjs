@@ -170,7 +170,17 @@ export function createChunkedSpriteSheet(sdk, lease, frames, profile) {
 
 // Every drawable record points into the same lease map used by RES and Bitmap.
 // A cropped Texture holds geometry metadata only. The page owner retires its storage.
-export function createLegacyTextures(sdk, game, entries, HashObject, ports, observe, readField, isContainer) {
+export function createLegacyTextures(
+  sdk,
+  game,
+  entries,
+  HashObject,
+  ports,
+  observe,
+  readField,
+  isContainer,
+  prepareOrder
+) {
   // The most pixels of one picture, as the engine beneath the game says: more since 7.5.0.
   const largest = sdk.IMAGE_LIMITS_2D?.maxSourcePixels ?? 4194304;
   const dataRows = new WeakMap(),
@@ -310,6 +320,17 @@ export function createLegacyTextures(sdk, game, entries, HashObject, ports, obse
         return;
       }
       const rotated = frame.rotated === true;
+      // Only previously admitted crops may go dormant when their snapshot shrinks.
+      // A new invalid crop must still fail validation at createTexture.
+      if (
+        d.logical &&
+        row.disconnect &&
+        (frame.x + (rotated ? frame.height : frame.width) > d.width ||
+          frame.y + (rotated ? frame.width : frame.height) > d.height)
+      ) {
+        publish(texture, undefined);
+        return;
+      }
       const sheet = sdk.createSpriteSheet(
         d.lease,
         [
@@ -429,7 +450,7 @@ export function createLegacyTextures(sdk, game, entries, HashObject, ports, obse
             const old = view.lease;
             view.lease = next;
             try {
-              publish(texture, next);
+              if (!textureRows.get(texture).surfaceSnapshot) publish(texture, next);
             } finally {
               old?.release();
             }
@@ -446,7 +467,7 @@ export function createLegacyTextures(sdk, game, entries, HashObject, ports, obse
       const old = view.lease;
       view.lease = undefined;
       try {
-        publish(texture, undefined);
+        if (!textureRows.get(texture).surfaceSnapshot) publish(texture, undefined);
       } finally {
         old?.release();
       }
@@ -475,6 +496,9 @@ export function createLegacyTextures(sdk, game, entries, HashObject, ports, obse
   }
   class RenderTexture extends Texture {
     #drawSerial = 0;
+    // A pending GPU request supersedes an older request, but cannot revoke a successful
+    // synchronous draw until the new image is actually ready to publish.
+    #request = 0;
     constructor() {
       super();
       const row = textureRows.get(this);
@@ -488,14 +512,18 @@ export function createLegacyTextures(sdk, game, entries, HashObject, ports, obse
       assertOpen();
       const row = textureRows.get(this);
       if (row.atlas.closed) return false;
+      prepareOrder?.(display);
       // Try lossless logical text atlas first; fall back to browser Canvas2D mixed-subtree capture when available.
       try {
         if (!ports.atlasRaster && !ports.surfaceRaster) throw problem('The host has no render texture rasterizer.');
         if (ports.atlasRaster) {
           const page = captureTextAtlas(display, clip, scale, readField, isContainer);
           if (!page) return false;
+          this.#request++;
+          this.#drawSerial++;
           row.surfaceSnapshot = undefined;
           row.atlas.page = page;
+          if (row.surfaceLease) this.#replaceLease(row, undefined);
           Object.assign(dataRows.get(row.data), { width: page.width, height: page.height });
           for (const view of row.atlas.views) view.refresh();
           return true;
@@ -505,9 +533,8 @@ export function createLegacyTextures(sdk, game, entries, HashObject, ports, obse
       }
       const captured = ports.surfaceRaster(display, clip, scale);
       if (!captured) return false;
-      row.atlas.page = undefined;
-      row.surfaceSnapshot = captured;
-      Object.assign(dataRows.get(row.data), { width: captured.width, height: captured.height });
+      this.#request++;
+      this.#setSurface(row, captured);
       const serial = ++this.#drawSerial;
       observe(
         Promise.resolve()
@@ -517,18 +544,66 @@ export function createLegacyTextures(sdk, game, entries, HashObject, ports, obse
               lease?.release();
               return;
             }
-            const previous = row.surfaceLease;
-            row.surfaceLease = lease;
-            dataRows.get(row.data).lease = lease;
-            try {
-              publish(this, lease);
-              notify(dataRows.get(row.data).listeners);
-            } finally {
-              previous?.release();
-            }
+            this.#replaceLease(row, lease);
           })
       );
       return true;
+    }
+    // Explicit opt-in only. Egret 5 drawToTexture must still return a boolean synchronously.
+    // A failed export, superseded request or closed game must not replace the last usable picture.
+    async drawToTextureAsync(display, clip, scale = 1) {
+      assertOpen();
+      const row = textureRows.get(this);
+      if (row.atlas.closed) return false;
+      if (typeof sdk.createRenderTexture2D !== 'function' || !ports.pixelSurface)
+        throw problem('drawToTextureAsync needs the Web host and a 7.6 bundle built with --with display.');
+      prepareOrder?.(display);
+      const serial = ++this.#request;
+      const current = () => !signal.aborted && !row.atlas.closed && serial === this.#request;
+      // Avoid competing for the same readback slot as a frame that has not retired yet.
+      if (typeof game.host?.whenIdle === 'function') {
+        await game.host.whenIdle();
+        if (!current()) return false;
+      }
+      const target = sdk.createRenderTexture2D(game.engine, game.scope);
+      let captured;
+      try {
+        const rect = clip && { x: clip.x, y: clip.y, width: clip.width, height: clip.height };
+        await target.draw(display, { ...(rect && { rect }), scale, signal });
+        if (!current()) return false;
+        const bytes = await target.readPixels();
+        if (!current()) return false;
+        captured = ports.pixelSurface(target.width, target.height, bytes);
+      } finally {
+        target.dispose();
+      }
+      const lease = await captured.upload();
+      if (!current() || !lease) {
+        lease?.release();
+        return false;
+      }
+      this.#drawSerial++;
+      this.#setSurface(row, captured);
+      this.#replaceLease(row, lease);
+      return true;
+    }
+    #setSurface(row, captured) {
+      row.atlas.page = undefined;
+      row.surfaceSnapshot = captured;
+      Object.assign(dataRows.get(row.data), { width: captured.width, height: captured.height });
+      // Cancel any pending logical text uploads. Views drawn from the old atlas are no longer valid.
+      for (const view of row.atlas.views) view.refresh();
+    }
+    #replaceLease(row, lease) {
+      const previous = row.surfaceLease;
+      row.surfaceLease = lease;
+      dataRows.get(row.data).lease = lease;
+      try {
+        publish(this, lease);
+        notify(dataRows.get(row.data).listeners);
+      } finally {
+        previous?.release();
+      }
     }
     toDataURL(type = 'image/png', encoderOptions) {
       assertOpen();
@@ -549,8 +624,7 @@ export function createLegacyTextures(sdk, game, entries, HashObject, ports, obse
       row.atlas.closed = true;
       row.atlas.page = undefined;
       row.surfaceSnapshot = undefined;
-      row.surfaceLease?.release();
-      row.surfaceLease = undefined;
+      if (row.surfaceLease) this.#replaceLease(row, undefined);
       row.virtual.stop();
       for (const view of [...row.atlas.views]) view.stop();
       super.dispose();
