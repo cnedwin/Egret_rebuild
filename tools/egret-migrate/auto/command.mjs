@@ -11,7 +11,7 @@ import { readJson } from './gates.mjs';
 import { doAct } from './acts.mjs';
 import { guardProject, keepProject, languageOf } from './guard.mjs';
 import { autoMigrate } from './run.mjs';
-import { endOf, refuseIn, speaksChinese } from './say.mjs';
+import { endOf, quotedPlace, refuseIn, speaksChinese } from './say.mjs';
 import { serveRun, showPage } from './server.mjs';
 import { openState } from './state.mjs';
 import { createTerminal, nowWords } from './terminal.mjs';
@@ -196,15 +196,15 @@ export function placeOf({ source, out, run, show, note }, here = process.cwd()) 
     if (known.length > 1)
       refuseIn(
         'MIGRATE_ARGUMENTS',
-        `Several migrations of this project were begun. Say which one to go on with: ${known.map(one => `--out ${one.out}`).join(', or ')}`,
-        `这个工程做过几次迁移。请说明接着做哪一次：${known.map(one => `--out ${one.out}`).join('，或者 ')}`
+        `Several migrations of this project were begun. Say which one to go on with: ${known.map(one => `--out ${quotedPlace(one.out)}`).join(', or ')}`,
+        `这个工程做过几次迁移。请说明接着做哪一次：${known.map(one => `--out ${quotedPlace(one.out)}`).join('，或者 ')}`
       );
     // Whoever says something to a migration means one that was begun. A new one would take hours.
     if (!known.length && note?.length)
       refuseIn(
         'MIGRATE_ARGUMENTS',
-        `No migration of this project was begun beside it. If its new project is elsewhere, run this in the folder of that one. To begin one now with these words, add --out "${old}-egret7".`,
-        `这个旧工程旁边还没有做过迁移。如果新工程放在别处，就到那个新工程的文件夹里运行这条命令。想现在从头做一次，并带上这句话，就加上 --out "${old}-egret7"。`
+        `No migration of this project was begun beside it. If its new project is elsewhere, run this in the folder of that one. To begin one now with these words, add --out ${quotedPlace(`${old}-egret7`)}.`,
+        `这个旧工程旁边还没有做过迁移。如果新工程放在别处，就到那个新工程的文件夹里运行这条命令。想现在从头做一次，并带上这句话，就加上 --out ${quotedPlace(`${old}-egret7`)}。`
       );
     return known.length ? { source: old, ...known[0] } : { source: old, out: `${old}-egret7` };
   }

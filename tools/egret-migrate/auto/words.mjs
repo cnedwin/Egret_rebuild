@@ -162,7 +162,7 @@ export function outcomeOf({ screens = {}, jobs, account, questions = [] }) {
     open = jobs.filter(one => one.status === 'aside'),
     aside = open.length,
     // What only waits for another one that was set aside begins by itself once that is settled.
-    waits = open.filter(job => open.some(one => one.id === LACKS.exec(job.why ?? '')?.[1])).length,
+    waits = open.filter(job => onlyWaits(job, open)).length,
     asks = aside - waits + questions.filter(one => !one.answer).length;
   return {
     ...{ asks, waits, explained, close, wrong, unseen, aside, all: jobs.length },
@@ -215,8 +215,12 @@ export function whyStopped(line) {
   return [`something went wrong: ${first}`, `中途出错：${first}`];
 }
 
-/** What a job lacks that waits for another one. */
-export const LACKS = /^It needs (\S+),/;
+/** What a job lacks that waits for another one, and what a window says that has no way to show yet. */
+const LACKS = /^It needs (\S+),/;
+export const NO_WAY = 'No way through the game agrees with the original yet.';
+/** Whether a job of those that were set `aside` only waits for others of them. It begins by itself once they are settled. */
+export const onlyWaits = ({ why = '' }, aside) =>
+  aside.some(one => (why === NO_WAY ? one.why !== NO_WAY : one.id === LACKS.exec(why)?.[1]));
 /** Why something was set aside, from what the tool noted of it. */
 const REASONS = [
   [
@@ -411,6 +415,11 @@ export function exceptions({ explained, close, wrong, unseen, because }) {
   ].filter(Boolean);
   return [list.map(([en]) => en), list.map(([, zh]) => zh)];
 }
+/** So many things need their owner, and so many more only wait for those. */
+const forYou = (asks, waits) =>
+  `${many(asks, 'thing')} ${asks === 1 ? 'needs' : 'need'} you to look at ${asks === 1 ? 'it' : 'them'}${
+    waits ? `, and ${waits} more ${waits === 1 ? 'waits' : 'wait'} for ${asks === 1 ? 'it' : 'them'}` : ''
+  }`;
 /** How much of the game is done when some of it was set aside: `aside` of `all`. */
 export function broughtOver({ aside, all, blind, asks = aside, waits = 0 }) {
   if (blind && !aside)
@@ -426,11 +435,11 @@ export function broughtOver({ aside, all, blind, asks = aside, waits = 0 }) {
     ];
   if (aside > all / 3)
     return [
-      `Part of it is done: ${all - aside} of ${all}. The other ${aside} need you to look at them.`,
+      `Part of it is done: ${all - aside} of ${all}. ${forYou(asks, waits)}.`,
       `做成了一部分：${all} 处里完成了 ${all - aside} 处，另外 ${asks} 处需要你看一下${waits ? `，还有 ${waits} 处要等它们` : ''}。`
     ];
   return [
-    `${many(aside, 'part')} could not be finished without you. The rest is done.`,
+    `${forYou(asks, waits)}. The rest is done.`,
     `有 ${asks} 处需要你看一下${waits ? `，还有 ${waits} 处要等它们` : ''}，其余都做完了。`
   ];
 }

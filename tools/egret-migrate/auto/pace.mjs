@@ -7,15 +7,16 @@ import { isPiece } from './words.mjs';
 
 const MINUTE = 60_000,
   // What a turn takes however small a piece is, and what each line of the old code adds. This was measured with Codex and
-  // Claude Code, on pieces of 180 to 890 lines.
-  FIRST = [8 * MINUTE, 660],
-  NEXT = [2 * MINUTE, 350],
-  LOOK = [1.5 * MINUTE, 200],
-  MEND = 4 * MINUTE,
-  // Both games and the original once more are played with a clock of their own, so a frame is over as soon as it is drawn.
-  FRAME = 5,
+  // Claude Code, in a game of 3 pieces and in one of 22, on pieces of 180 to 890 lines.
+  FIRST = [8 * MINUTE, 600],
+  NEXT = [3 * MINUTE, 270],
+  LOOK = [2.5 * MINUTE, 150],
+  MEND = 5 * MINUTE,
+  // Both games and the original once more are played with a clock of their own, so a frame is over as soon as it is drawn:
+  // 4 milliseconds in the small game, and three times that in the large one.
+  FRAME = 10,
   // How many turns a piece takes, and how often another agent reads it. All others stand on the first one.
-  USUAL = { first: { turns: 3.7, looks: 2 }, other: { turns: 2, looks: 1.3 } },
+  USUAL = { first: { turns: 3.7, looks: 2 }, other: { turns: 2.4, looks: 1.7 } },
   // How many comparisons find something to be mended.
   MENDED = 0.35,
   MOST = 20;

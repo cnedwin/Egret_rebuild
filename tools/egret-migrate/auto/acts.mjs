@@ -97,8 +97,11 @@ export function doAct(state, what, body, { wake, stop }) {
       if (!question || !text) throw new Error('This question does not exist.');
       state.change(() => (question.answer = text));
       note(`${question.text} — ${text}`);
-      if (job?.status === 'aside') retry(job);
-      else if (job && !isWritten(job)) want(text, job, { question: question.text, maybe: true });
+      const isAside = job?.status === 'aside';
+      if (isAside) retry(job);
+      // A comparison that agrees by now asks nobody anything.
+      if (job && (isAside ? !isPiece(job) && !job.asked : !isWritten(job)))
+        want(text, job, { question: question.text, maybe: true });
     },
     /** Something that was set aside gets another try, with everything that was said since. */
     again() {
@@ -106,6 +109,7 @@ export function doAct(state, what, body, { wake, stop }) {
       if (job?.status !== 'aside') throw new Error('This was not set aside.');
       if (text) note(text, job.id);
       retry(job);
+      if (text && !isPiece(job) && !job.asked) want(text, job, { maybe: true });
     },
     /** A difference is meant, or does not matter. */
     accept() {

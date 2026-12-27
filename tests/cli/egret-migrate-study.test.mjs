@@ -24,6 +24,7 @@ import {
   abreast,
   blankLedger,
   controlOf,
+  lanesFor,
   loadSteps,
   nameSounds,
   noteRuns,
@@ -730,6 +731,12 @@ test('some steps files are played at a time, and the results keep their order', 
   assert.deepEqual(results, [60, 2, 40, 2, 2, 2]);
   assert.ok(most <= 3);
   assert.deepEqual(await abreast([], assert.fail), []);
+  // Three at once took nine gigabytes on the screen of a phone: a computer with less plays fewer of them.
+  const lanes = (cores, gigabytes) => lanesFor(cores, gigabytes * 2 ** 30);
+  assert.deepEqual(
+    [lanes(14, 64), lanes(32, 24), lanes(8, 16), lanes(8, 8), lanes(4, 64), lanes(2, 4)],
+    [3, 3, 2, 1, 1, 1]
+  );
 });
 
 /** What the scripts of a small game do. `declared` is what its engine declares. */

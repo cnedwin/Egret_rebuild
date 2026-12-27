@@ -180,6 +180,11 @@
       "criticalComment": true
     },
     {
+      "path": "tests/fixtures/migrate-auto/wing-of-pages.mjs",
+      "originRole": "First-party test stand-in for Egret Wing: exports the page that a project says it has. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
       "path": "tests/fixtures/migrate-auto/agent.mjs",
       "originRole": "First-party test stand-in for a programming agent, whose work each test provides. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true
@@ -265,6 +270,16 @@
     {
       "path": "tests/cli/egret-migrate-auto-web.test.mjs",
       "originRole": "First-party tests of the folder for a web site and of the command that makes it. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-auto-owner.test.mjs",
+      "originRole": "First-party tests of what the owner of a game changes, says and chooses while `auto` writes it and afterwards. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-auto-again.test.mjs",
+      "originRole": "First-party tests of a migration that a power cut, an unlucky name or an old Git gets in the way of. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true
     },
     {

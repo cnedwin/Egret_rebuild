@@ -1,6 +1,6 @@
 // Motion in time: numbers moved in steps, timers, and pictures shown one after another. All of it counts whole
 // milliseconds from frame to frame, as Egret 5 does, so that the same frame shows the same values.
-import { Bitmap, Sprite, type DisplayObject, type PlayGame } from '@egret/2d';
+import { Bitmap, Sprite, type DisplayObject, type PlayGame, type SkinUi } from '@egret/2d';
 import { look, type Art, type Look } from './picture.ts';
 
 type Run = (milliseconds: number) => void;
@@ -188,6 +188,54 @@ export const timer = (game: PlayGame): number => clockOf(game).now();
  * makes up for all of that time at once, as in Egret 5: what was moving stands where it would be by now.
  */
 export const holdTime = (game: PlayGame, away: boolean): void => clockOf(game).hold(away);
+
+/**
+ * Has an interface move with every picture of the screen, as in Egret 5, and not only with those that a game of 30 frames a
+ * second shows. A list reads the speed of a finger as it moves: read half as often, a quick throw goes a third less far.
+ */
+export function moveWithScreen(ui: SkinUi): void {
+  const { game, time } = ui,
+    follow = time.follow.bind(time);
+  time.follow = step => {
+    if (Math.round(60 / (game.frameRate ?? 60)) < 2) return follow(step);
+    const begun = performance.now();
+    let last = begun,
+      // How much of the next frame has passed already, in the pictures before it.
+      had = 0,
+      isFrame = false,
+      isOver = false;
+    const go = (seconds: number): void => {
+        if (seconds <= 0) return;
+        try {
+          step(seconds);
+        } catch (error) {
+          stop();
+          ui.onError(error);
+        }
+      },
+      move = follow(seconds => {
+        // It may have begun in the middle of its first frame.
+        const passed = Math.min(seconds, (performance.now() - begun) / 1000) - had;
+        [had, isFrame] = [0, true];
+        go(passed);
+      }),
+      stop = (): void => {
+        isOver = true;
+        move.stop();
+      },
+      show = (now: number): void => {
+        if (isOver) return;
+        requestAnimationFrame(show);
+        // This picture showed a frame of the game, or it lies between two of them.
+        const passed = isFrame ? 0 : Math.min(0.1, Math.max(0, now - last) / 1000);
+        [last, isFrame] = [now, false];
+        had += passed;
+        go(passed);
+      };
+    requestAnimationFrame(show);
+    return { stop };
+  };
+}
 
 /** How this game goes on: what moves by the hand of its rules can keep step with its timers. */
 export const paceOf = (game: PlayGame): Pace => clockOf(game).pace;

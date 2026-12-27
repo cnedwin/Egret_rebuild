@@ -313,8 +313,8 @@ export function planWork(plan, { lines = MOST_LINES, things = MOST_THINGS, textO
     else features.push([...group]);
   }
 
-  // `src/parts/index.ts` is the list of all parts.
-  const taken = new Set(['index']),
+  // `src/parts/index.ts` is the list of all parts, and the others are the last comparisons of the whole game.
+  const taken = new Set(['index', 'window-long', 'window-phone', 'window-last']),
     named = source => {
       const slug = slugOf(source);
       let id = slug;

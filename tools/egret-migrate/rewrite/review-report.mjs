@@ -413,7 +413,7 @@ const WHERE = [
   ]
 ];
 /** Where something stands on the screen, as people say it. */
-function whereOf([x, y, width = 0, height = 0], [wide, high]) {
+export function whereOf([x, y, width = 0, height = 0], [wide, high]) {
   if (width * height > 0.6 * wide * high) return ['all over the screen', '整个画面'];
   const third = (at, all) => Math.min(2, Math.max(0, Math.floor((3 * at) / all)));
   return WHERE[third(y + height / 2, high)][third(x + width / 2, wide)];
@@ -468,8 +468,8 @@ const covers = ([x, y, width, height], [left, top]) =>
 export const sizeOf = view => /^(\d+)x(\d+)/.exec(view)?.slice(1).map(Number) ?? [1, 1];
 /**
  * What differs on a screen, for somebody who plays the game: what is said of it, in short sentences without any names of
- * the code, and `at`, the place on the screen where it is one. What is `minor` makes no difference on its own, and
- * `looks` tells how a place differs of which nothing more is known.
+ * the code, and `at`, the place on the screen where it is one. What is `minor` makes no difference on its own, `looks`
+ * tells how a place differs of which nothing more is known, and `word` is what was found of a single text.
  */
 export function plainFindings(
   { status, on, words = [], regions = [], sizes, slower, errors = [], purpose },
@@ -506,7 +506,7 @@ export function plainFindings(
       ...together.map(list => ({ said: plainTexts(list[0].kind, list, list[0].at, size), at: list[0].at })),
       ...wrong
         .filter(one => !together.some(list => list.includes(one)))
-        .map(one => ({ said: plainWord(one, size), at: one.at })),
+        .map(one => ({ said: plainWord(one, size), at: one.at, word: one })),
       ...places
         .filter(({ at }) => !wrong.some(one => covers(at, one.corner)))
         .map(one => ({ said: plainPlace(one, size), at: one.at, looks: one.kind ?? 'other' }))

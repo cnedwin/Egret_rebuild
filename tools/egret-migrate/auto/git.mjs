@@ -217,11 +217,11 @@ const isFilled = async folder =>
 export async function openFolder(project, folder, id) {
   if (!(await isFilled(folder))) {
     rm(folder);
-    await git(project, ['worktree', 'prune']);
     const branch = branchOf(id),
       known = (await git(project, ['rev-parse', '-q', '--verify', branch], { quiet: true })) !== undefined;
     await git(project, [
-      ...['worktree', 'add', '-q', '--no-checkout'],
+      // Git may still know this folder from before. Its owner may have others, on a disk that is not here now.
+      ...['worktree', 'add', '-q', '-f', '--no-checkout'],
       ...(known ? [folder, branch] : ['-b', branch, folder, 'HEAD'])
     ]);
     if (isHeavy(path.join(project, 'assets'))) await leaveOutAssets(folder);
@@ -239,8 +239,7 @@ export async function standStill(project, folder) {
   const head = (await git(project, ['rev-parse', 'HEAD'])).trim();
   if (!(await isFilled(folder))) {
     rm(folder);
-    await git(project, ['worktree', 'prune']);
-    await git(project, ['worktree', 'add', '-q', '--detach', '--no-checkout', folder, head]);
+    await git(project, ['worktree', 'add', '-q', '-f', '--detach', '--no-checkout', folder, head]);
     if (isHeavy(path.join(project, 'assets'))) await leaveOutAssets(folder);
   }
   await git(folder, ['checkout', '-q', '--force', '--detach', head]);
@@ -256,7 +255,6 @@ export async function closeFolder(project, folder, { drop } = {}) {
   } catch {
     // Something that an agent started and left behind still has it on Windows. What is in it was joined before.
   }
-  await git(project, ['worktree', 'prune'], { quiet: true });
   if (drop) await git(project, ['branch', '-q', '-D', branchOf(drop)], { quiet: true });
 }
 

@@ -297,6 +297,9 @@ export async function handOver(state, { project, blank, language, web }) {
   const account = accountOf(state, { project, blank }),
     { run } = state;
   if (run.renamed) nameProject(project, run.renamed);
+  // Whoever gave it another name in Egret Wing finds that one in the report.
+  else if (fs.existsSync(path.join(project, 'wing.project.json')))
+    state.change(() => (run.title = readJson(path.join(project, 'wing.project.json')).title ?? run.title));
   notePlay(state, project);
   fs.mkdirSync(path.join(project, 'docs'), { recursive: true });
   putInto(path.join(project, 'docs/map.md'), mapText(state, { project, blank, filled: account.filled }, say));

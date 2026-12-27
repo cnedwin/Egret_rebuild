@@ -475,7 +475,9 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
             turns: run.agents.find(one => one.name === name)?.turns ?? 0
           }));
         });
-        for (const one of missing) if (found.length === 0 || given.agent?.length) state.note('no-agent', one);
+        // One that is here and takes no part all the same is always told.
+        for (const one of missing)
+          if (!found.length || given.agent?.length || one.why === 'servers') state.note('no-agent', one);
         if (ready.length)
           state.note('writers', {
             agents: ready.map(one => one.name),
@@ -546,9 +548,9 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
     );
     await takeWays(named.filter(file => isFile(file) && (!isFile(copyOf(file)) || !isSame(file, copyOf(file)))));
 
-    if (wantsScout) {
-      if (run.jobs.length) state.note('scout-late');
-      else stageOf('scout').status = 'waiting';
+    if (given.scout !== false && stageOf('scout').status === 'skipped') {
+      if (!run.jobs.length) stageOf('scout').status = 'waiting';
+      else if (wantsScout) state.note('scout-late');
     }
     await stage('scout', async () => {
       const lost = () => lostIn(run.study.place, waysIn(own('steps')).map(nameOf));
@@ -625,8 +627,6 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
         move(out, aside);
         state.note('moved-aside', { folder: aside });
       }
-      // An empty one is as good as none, and `rewrite` makes its own.
-      else if (isFolder(out)) fs.rmdirSync(out);
       // From here to the end of this stage the folder holds what this run wrote, and may be begun again.
       state.change(() => (run.making = true));
       state.save();
@@ -764,7 +764,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
           await noteKept(state, out);
           // Whoever asked for something may want to see what else is otherwise than when all of it was done last.
           const changed = await gameFilesSince(out, run.over);
-          Object.assign(run, { since: changed.length ? run.over : undefined, over: run.keptAt });
+          Object.assign(run, { since: changed?.length ? run.over : undefined, over: run.keptAt });
         },
         { always: true }
       );

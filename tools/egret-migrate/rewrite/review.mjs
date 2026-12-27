@@ -347,18 +347,25 @@ async function openPlayer(browser, name, shared) {
     calls.set(call, nth);
     // What was left out on the way was meant for another place, to which only the original comes.
     if (skipped && !isFirst && !point.isAt(at)) await side.step(skipped);
+    const less = isFirst ? skipped : 0;
     skipped = 0;
-    return { at, from: side.frames };
+    return { at, from: side.frames, less };
   };
   /**
    * Waits for the other games, and then until what came to the stage has been there as long as in the original. Tells how
    * long that was, and by how many frames the clock of each game is ahead of its own now.
    */
-  side.align = async ({ at, from }) => {
+  side.align = async ({ at, from, less = 0 }) => {
     const lacks = (isFirst && course?.comes(at, side.frames)) || 0;
     if (lacks) await side.step(lacks);
     const moment = (await side.evaluate(momentOf)) ?? { ages: [], now: 0, rest: 0 },
-      met = await point.meet(name, { at, ...moment, taken: side.frames - from, frames: side.frames });
+      met = await point.meet(name, {
+        at,
+        ...moment,
+        taken: side.frames - from,
+        frames: side.frames,
+        more: lacks - less
+      });
     if (met.wait) await side.step(met.wait);
     if (met.lag !== undefined) early = Math.max(0, met.lag);
     if (met.day !== undefined) {

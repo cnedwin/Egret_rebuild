@@ -208,6 +208,8 @@ npx egret-migrate review --study ./study --game ./pages --project ./new-game \
   --steps ./steps/start.mjs --steps ./steps/shop.mjs --out ./review
 ```
 
+Both games are always compared at the same moment of a scene: before each press and each picture they are brought as far in it as each other, however long either took to load it. The steps need no waits for that.
+
 `index.html` in the output shows the pictures of both games side by side with what differs: places, words, colours and sounds. `review.txt` says the same as text.
 
 | Status of a picture | Meaning |

@@ -388,6 +388,7 @@ test(
     assert.match(text, /const btnOpen = ui\.button\(\{[^}]*skin: goldSkin/s);
     // A control that the code makes without a skin has that of the theme, as before.
     assert.match(read('src/app/ui.ts'), /^ {4}skins: THEME,$/m);
+    assert.match(read('src/app/ui.ts'), /^ {2}moveWithScreen\(made\);$/m);
     assert.match(read('src/skins/theme.ts'), /^export const THEME = \{\n {2}button: goldSkin,\n {2}toggle: tickSkin/m);
     const bar = read('src/CoinBar.ts');
     assert.match(bar, /^import \{ coinBarSkin \} from '\.\/skins\/CoinBar\.ts';$/m);
@@ -1217,6 +1218,21 @@ test(
     assert.equal(entries['src/rules.ts'].status, 'done');
   }
 );
+
+// Break caught: whoever had made the folder for the new project beforehand, and stood in it, had to name another one.
+test('an empty folder takes the new project, and is there and empty when nothing came of it', compiles, async () => {
+  const source = folder(small('5.4.1')),
+    study = folder({ 'ledger.json': alone.study['ledger.json'] }),
+    // What goes wrong here does so when a few files are written already.
+    broken = folder({ 'ledger.json': alone.study['ledger.json'], 'shaders.json': '{' }),
+    made = folder(),
+    away = path.join(folder(), 'new');
+  for (const out of [made, away])
+    await assert.rejects(beginRewrite({ source, study: broken, out, typescript: compiler }), SyntaxError);
+  assert.deepEqual([fs.readdirSync(made), fs.existsSync(away)], [[], false]);
+  await beginRewrite({ source, study, out: made, typescript: compiler });
+  assert.ok(fs.existsSync(path.join(made, 'wing.project.json')));
+});
 
 test('a folder that is there already is left alone, and what cannot be begun from is refused with its reason', async () => {
   const source = folder(small('5.4.1')),

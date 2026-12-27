@@ -208,6 +208,8 @@ npx egret-migrate review --study ./study --game ./pages --project ./new-game \
   --steps ./steps/start.mjs --steps ./steps/shop.mjs --out ./review
 ```
 
+两边总在同一场景的同一时刻比：每次按下和截图以前，先让两款游戏在这个场景里走得一样远，不管各自加载用了多久。步骤里不用为此加等待。
+
 输出目录里的 `index.html` 并排放着两款游戏的图，写明哪里不同：位置、文字、颜色和声音。`review.txt` 是同样内容的文字版。
 
 | 画面的状态 | 含义 |

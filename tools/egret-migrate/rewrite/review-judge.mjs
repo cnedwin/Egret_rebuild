@@ -1369,9 +1369,10 @@ export function compareSounds(parts) {
     if (silent.has(name)) notes.push({ kind: 'silent', status: 'different', sound: name, presses: silent.get(name) });
     if (extra.has(name)) notes.push({ kind: 'uncalled', status: 'different', sound: name, presses: extra.get(name) });
     if (twice.has(name)) notes.push({ kind: 'twice', status: 'different', sound: name, presses: twice.get(name) });
-    const [first, ...more] = (
-      levels.get(name) ?? [[plays, now].map(list => middleValue(list.map(one => one.volume)))]
-    ).filter(([before, after]) => Math.abs(20 * Math.log10(after / before)) > 3);
+    const apart = ([before, after]) => Math.abs(20 * Math.log10(after / before)),
+      [first, ...more] = (levels.get(name) ?? [[plays, now].map(list => middleValue(list.map(one => one.volume)))])
+        .filter(one => apart(one) > 3)
+        .sort((one, other) => apart(other) - apart(one));
     if (first) {
       const [before, after, at] = first;
       notes.push({

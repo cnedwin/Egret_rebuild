@@ -9,13 +9,16 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { lastLines, runGuard } from '../../tools/egret-migrate/auto/command.mjs';
 import { guardProject } from '../../tools/egret-migrate/auto/guard.mjs';
+import { calledAs, quotedPlace } from '../../tools/egret-migrate/auto/say.mjs';
 import { serveRun } from '../../tools/egret-migrate/auto/server.mjs';
+import { createTurns } from '../../tools/egret-migrate/auto/turns.mjs';
 import { startWing } from '../../tools/egret-migrate/auto/wing.mjs';
-import { wordsOf } from '../../tools/egret-migrate/auto/words.mjs';
+import { outcomeOf, wordsOf } from '../../tools/egret-migrate/auto/words.mjs';
 import { rm } from '../../tools/egret-migrate/files.mjs';
 
 const AUTO = new URL('../../tools/egret-migrate/auto/', import.meta.url),
@@ -330,6 +333,36 @@ test('until there is a picture, the page tells what is to come and how long it t
   assert.deepEqual([ahead.hidden, theatre.hidden], [true, false]);
 });
 
+test('the page promises to go on by itself only while it does', async t => {
+  const page = await openPage(t),
+    ahead = page.of('ahead'),
+    /** Whether it promises. What the steps are stands there all the same. */
+    promises = () => {
+      assert.deepEqual([ahead.hidden, ahead.querySelectorAll('li').length], [false, 6]);
+      const [title, words] = ahead.children;
+      assert.equal(title.hidden, words.hidden);
+      return !title.hidden;
+    },
+    running = { run: runOf('running', []), events: [], look: false };
+  await page.show(running);
+  assert.equal(promises(), true);
+  await page.lose();
+  assert.equal(promises(), false, 'nobody is there any more');
+  const failure = { code: 'AUTO_INSTALL', message: 'npm cannot be reached.', stays: true };
+  for (const [message, about] of [
+    [{ run: runOf('failed', [], { failure }) }, 'something stopped it'],
+    [{ run: runOf('stopped', []) }, 'somebody did'],
+    [{ ...running, look: true }, 'this page only shows it']
+  ]) {
+    await page.show(message);
+    assert.equal(promises(), false, about);
+    await page.show(running);
+    assert.equal(promises(), true);
+  }
+  for (let click = 0; click < 2; click++) await page.of('stop').onclick();
+  assert.equal(promises(), false, 'it is being stopped');
+});
+
 test('what stopped it is told once, and it tries again on the page as long as somebody waits there', async t => {
   const page = await openPage(t),
     inbox = page.of('inbox'),
@@ -371,6 +404,37 @@ test('the page says at the end what agrees, what is meant and what nobody compar
   assert.match(say(), /^这次没有做成：2 处全都放下了/);
   await page.show({ run: runOf('needs you', [aside(1), piece('a', 'done'), piece('b', 'done'), piece('c', 'done')]) });
   assert.equal(say(), '有 1 处需要你看一下，其余都做完了。');
+});
+
+test('what waits for the owner is counted alike at the top, beside it and in the terminal', async t => {
+  const page = await openPage(t),
+    run = runOf(
+      'needs you',
+      [
+        piece('a', 'aside', { why: 'Type errors (3):' }),
+        // It begins by itself once the other one is written.
+        piece('b', 'aside', { why: 'It needs a, which is not written.' }),
+        ...['c', 'd', 'e', 'f'].map(id => piece(id, 'done')),
+        { ...{ kind: 'walk', id: 'way-w', names: ['w'], lines: 0, turns: 0 }, status: 'done' }
+      ],
+      {
+        questions: [
+          { job: 'c', text: 'Which address?' },
+          { text: 'And the font?', answer: 'Any' }
+        ]
+      }
+    ),
+    { questions, jobs } = run,
+    aside = jobs.filter(one => one.status === 'aside'),
+    all = '有 2 处需要你看一下，还有 1 处要等它们，其余都做完了。';
+  await page.show({ run, events: [] });
+  assert.equal(page.of('headline').textContent, all);
+  assert.equal(page.of('asks').textContent, '有 2 处想请你看一眼');
+  assert.match(page.of('inbox').textContent, /另外有 1 处，要等上面的写好才能开始。/);
+  assert.equal(wordsOf({ code: 'needs-you', ...outcomeOf(run) }, true), all);
+  const report = { status: 'needs you', project: '/games/boats-egret7', run: '/games/x', questions, aside },
+    [last] = lastLines('auto', report, { chinese: true, stay: false, isPerson: true });
+  assert.match(last, /\n报告里有 2 处想请你看一眼。\n/);
 });
 
 test('what somebody types stays while other things turn up, and one cause is told once', async t => {
@@ -570,6 +634,42 @@ test('whoever watches a desk sees what is done there, and that somebody thinks w
   assert.match(await lasts(300, 60), /比平常久/);
 });
 
+test('only what has no agent to go on with rests, and the others are shown at work', async t => {
+  const page = await openPage(t),
+    run = runOf(
+      'running',
+      ['a', 'b', 'c'].map(id => piece(id, 'writing', { since: Date.now() })),
+      { agents: [{ name: 'One' }, { name: 'Two' }], usage: {} }
+    );
+  let isBack = false,
+    seen;
+  const agents = [
+      { name: 'One', kind: 'module', run: () => (isBack ? {} : { failure: 'fetch failed', cause: 'network' }) },
+      { name: 'Two', kind: 'module', run: () => ({}) }
+    ],
+    { turn } = createTurns(
+      { run, note() {}, change: act => act() },
+      {
+        agents,
+        // It is over once every piece has come as far as it does.
+        async rest() {
+          await new Promise(setImmediate);
+          seen = structuredClone(run);
+          isBack = true;
+        }
+      }
+    );
+  await Promise.all(['a', 'b', 'c'].map((job, n) => turn({ job, prompt: '', agent: n === 2 ? 1 : 0 })));
+  await page.show({ run: seen, events: [], now: [{ job: 'c', act: 'writes', what: 'src/c.ts', lines: 120 }] });
+  assert.deepEqual(
+    page
+      .of('desks')
+      .querySelectorAll('p')
+      .map(one => one.textContent),
+    ['正在写 先歇着', '正在写 先歇着', '正在写 在写 c.ts 第 120 行']
+  );
+});
+
 test('whoever opens a screen reads right away what differs on it, and programmers can read more', async t => {
   const answer = {
       plain: [['“Shop” is missing', '上方少了文字“Shop”']],
@@ -609,6 +709,40 @@ test('whoever opens a screen reads right away what differs on it, and programmer
   assert.equal(button(viewer, '标出不同'), undefined, 'there is nothing to mark');
   viewer.onclick({ target: viewer });
   assert.equal(viewer.open, false);
+});
+
+test('what waits because of another window leads to the pictures from there', async t => {
+  const page = await openPage(t),
+    way = { kind: 'walk', names: ['02'], marks: ['Shop'], status: 'done', id: 'way-02', lines: 0, turns: 0 },
+    picture = { old: 'o.png', new: 'n.png' },
+    elsewhere = { ...{ status: 'different', view: '720x1560' }, old: 'long-old.png', new: 'long-new.png' },
+    screens = {
+      // Wrong as well, but on none of the ways that were taken again.
+      '01: home': { way: '01', status: 'different', ...picture },
+      '02: shop': { way: '02', status: 'same', job: 'way-02', ...picture },
+      '02: map': { way: '02', status: 'same', job: 'way-02', ...picture, elsewhere }
+    },
+    show = async more => {
+      const aside = { ...way, id: `window-${more.names}`, status: 'aside', why: 'different: 02: map', ...more };
+      await page.show({ run: runOf('needs you', [way, aside], { screens }), events: [] });
+      return button(page.of('inbox'), '看画面');
+    },
+    viewer = page.of('viewer');
+  for (const window of [
+    { names: ['720x1560'], view: '720x1560', steps: ['02.mjs'] },
+    { names: ['720x1280'], whole: true, steps: [], all: ['02.mjs'] }
+  ]) {
+    (await show(window)).onclick();
+    assert.deepEqual(
+      ['.one', '.two'].map(name => viewer.querySelector(name).src),
+      ['/files/long-old.png', '/files/long-new.png']
+    );
+    assert.match(viewer.querySelector('.panel').textContent, /^和原作还不一样.*换成 720×1560 的屏幕时/);
+    viewer.close();
+  }
+  assert.equal(await show({ names: ['390x844'], view: '390x844', steps: ['03.mjs'] }), undefined);
+  // The way agreed in its own window, and says nevertheless that it is not right yet.
+  assert.equal(page.of('strips').querySelectorAll('h3')[1].textContent, 'Shop有 1 幅还不一样');
 });
 
 test('what was decided for the owner stands together, and can be taken back', async t => {
@@ -729,7 +863,10 @@ test('whoever asks for something after all is done can say it there, and hears w
 
 test('a page that only shows a migration offers nothing that nobody would do', async t => {
   const page = await openPage(t),
-    run = runOf('needs you', [piece('a', 'aside', { why: 'Type errors (3):' })], { report: 'report.md' }),
+    run = runOf('needs you', [piece('a', 'aside', { why: 'Type errors (3):' })], {
+      ...{ report: 'report.md', decisions: [{ job: 'a', text: '按返回键会关掉窗口。' }] }
+    }),
+    decided = page.of('decided'),
     buttons = () =>
       page
         .of('inbox')
@@ -737,8 +874,11 @@ test('a page that only shows a migration offers nothing that nobody would do', a
         .map(one => one.textContent);
   await page.show({ run, events: [], look: false });
   assert.deepEqual(buttons(), ['再试一次', '看结果', '收工']);
+  assert.match(decided.textContent, /不想要的，点一下就照原作的来。按返回键会关掉窗口。照原作的来/);
   await page.show({ run, look: true, again: AGAIN });
   assert.deepEqual(buttons(), ['复制', '看结果', '收工']);
+  assert.match(decided.textContent, /这些地方会和原作不太一样。按返回键会关掉窗口。/);
+  assert.doesNotMatch(decided.textContent, /照原作的来/);
   assert.match(
     page.of('inbox').textContent,
     /这里只能看。想接着做，或者想改什么，在终端里运行：egret-migrate auto --run /
@@ -916,6 +1056,18 @@ test('a page that is open goes on with the next run of the same migration', asyn
   assert.equal(await (await heard(second)).next(), 3);
 });
 
+test('the page is told the command that goes on with its migration from any folder', async t => {
+  const dir = path.join(folder(t), 'my boats-migration'),
+    server = await serveRun(stateOf(dir), { act() {} });
+  t.after(() => server.close());
+  const { headers } = await visit(server.url),
+    request = http.get(`${new URL(server.url).origin}/live`, { headers }),
+    [response] = await once(request, 'response');
+  t.after(() => request.destroy());
+  const { again } = JSON.parse(String((await once(response, 'data'))[0]).slice(6));
+  assert.equal(again, `${calledAs()} auto --run ${quotedPlace(dir)}`);
+});
+
 test('a page that reads nothing gets the last state later, and not all of them', async t => {
   let written = 0;
   const run = {
@@ -975,7 +1127,14 @@ test('a game is played by hand once it is there, and only by whoever has the pag
   assert.equal((await bare('/')).status, 403);
   assert.equal((await bare('/?play-key=wrong')).status, 403);
   assert.equal((await bare('/manifest.webmanifest')).status, 200, 'a browser asks for it without a cookie');
-  assert.equal((await fetch(new URL('/', now), { headers: { cookie: cookie.split(';')[0] } })).status, 200);
+  const ask = place => fetch(new URL(place, now), { headers: { cookie: cookie.split(';')[0] } });
+  assert.equal((await ask('/')).status, 200);
+  // Some games ask for a picture by its content. No file can have such a name.
+  for (const name of [`${'iVBORw0KGgo'.repeat(40)}.png`, 'a%00.png']) assert.equal((await ask(`/${name}`)).status, 404);
+  // A file that is there but cannot be read ends its own answer.
+  t.mock.method(fs, 'createReadStream', () => new Readable({ read: () => {} }).destroy(new Error('EIO')), { times: 1 });
+  await assert.rejects(ask('/').then(one => one.text()));
+  assert.equal(await (await ask('/')).text(), 'new');
   server.close();
   await assert.rejects(pause(50).then(() => fetch(now)));
 });

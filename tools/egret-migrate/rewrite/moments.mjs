@@ -19,6 +19,7 @@ export function keepAges() {
     frame = 0,
     /** How many pictures ago the game went on, by its own clock or by what Egret 5 calls in each of its frames. */
     beat = 0,
+    pictures = 1,
     time,
     isOn = false,
     listener;
@@ -62,8 +63,8 @@ export function keepAges() {
     frame++;
     const game = window.__wingController?.runtime?.rawGame,
       now = new Map(),
-      stage = stageNow(),
-      pictures = Math.max(1, Math.round(60 / (game?.frameRate ?? stage?.frameRate ?? 60)));
+      stage = stageNow();
+    pictures = Math.max(1, Math.round(60 / (game?.frameRate ?? stage?.frameRate ?? 60)));
     beat = hasGoneOn(game) ? 0 : Math.min(beat + 1, pictures - 1);
     const fresh = frame - (pictures - 1 - beat),
       // The stage of Egret 5 itself warns when it is asked whether it is visible.
@@ -82,6 +83,7 @@ export function keepAges() {
   window.__moment = () => ({
     ...{ now: performance.now(), frame: frameNow() },
     ...{ rest: window.__compare.rest, random: window.__compare.random, day: window.__compare.day },
+    pictures,
     ages: [...since].map(([words, first]) => [words, frame - first])
   });
 }
@@ -114,6 +116,9 @@ const isFresh = ({ since, known }, words, age) => age < since || !known.has(word
  * By how many frames `other` is further in its scene than `first`, the original. What came to the stage since they last
  * met tells it, and nothing does where too few texts came or where they do not agree. `ages` are those of `momentOf`,
  * `since` the frames since the last meeting, and `known` the texts that stood on the stage then.
+ *
+ * A game of 30 frames a second has two `pictures` for each. A row that comes to a list in the first of them is a picture
+ * older than one that the original shows with the second. It is not further for that: both went so many frames.
  */
 export function lagOf(first, other) {
   const its = new Map(other.ages),
@@ -129,8 +134,10 @@ export function lagOf(first, other) {
     all++;
     votes.set(own - age, (votes.get(own - age) ?? 0) + 1);
   }
-  const [lag, count] = [...votes].sort((one, two) => two[1] - one[1])[0] ?? [0, 0];
-  return count >= LEAST && count * 2 >= all && Math.abs(lag) <= MOST ? lag : undefined;
+  const [lag, count] = [...votes].sort((one, two) => two[1] - one[1])[0] ?? [0, 0],
+    went = other.since - first.since;
+  if (count < LEAST || count * 2 < all || Math.abs(lag) > MOST) return undefined;
+  return Math.abs(lag - went) < (first.pictures ?? 1) ? went : lag;
 }
 
 /**
@@ -214,11 +221,13 @@ export function createMeetingPoint(names, patience = PATIENCE) {
         go(true);
       });
     });
-  const sceneOf = ({ name, ages, frames }) => ({
-    ages,
+  const sceneOf = ({ name, ages, frames, pictures }) => ({
+    ...{ ages, pictures },
     since: frames - last.get(name).frames,
     known: last.get(name).known
   });
+  /** The frames since the last meeting. */
+  const goneBy = ({ name, frames }) => frames - Math.max(0, last.get(name).frames);
   const letGo = (sides, lags = []) => {
     const waits = sides.map((_, n) => Math.max(0, -(lags[n] ?? 0))),
       clocks = sides.map(({ now }, n) => now + waits[n] * FRAME_MS);
@@ -245,7 +254,9 @@ export function createMeetingPoint(names, patience = PATIENCE) {
     if (behind.length) return letGo(behind);
     const together = sides.filter(one => one.at === lead.at),
       [first, ...others] = together.map(sceneOf);
-    letGo(together, [0, ...others.map(other => lagOf(first, other))]);
+    // Where too few texts tell it, the others lack what the original went beyond its steps.
+    const lagIn = one => Math.max(-Math.max(0, lead.more ?? 0), Math.min(0, goneBy(one) - goneBy(lead))) || undefined;
+    letGo(together, [0, ...others.map((other, n) => lagOf(first, other) ?? lagIn(together[n + 1]))]);
     letGo(elsewhere.filter(one => !last.get(one.name).passed.has(lead.at)));
   };
   return {
@@ -282,10 +293,15 @@ export function createMeetingPoint(names, patience = PATIENCE) {
           own = last.get(name);
         if (gone.has(original) || own.passed.has(first?.at)) return Infinity;
         if (first) {
-          const { ages, since, known } = sceneOf(first),
+          const { ages, since, known, pictures } = sceneOf(first),
             taken = isThere ? 0 : (first.taken ?? 0),
             before = ages.filter(([, age]) => age >= taken).map(([words, age]) => [words, age - taken]);
-          return wayTo({ ages: before, since: since - taken, known }, sceneOf({ name, frames, ages: await tell() }));
+          const way = wayTo(
+            { ages: before, since: since - taken, known, pictures },
+            sceneOf({ name, frames, ages: await tell() })
+          );
+          // Where too few texts tell it, the others leave out what the original left out of its steps.
+          return way === Infinity && first.more < 0 ? Math.max(0, goneBy(first) - goneBy({ name, frames })) : way;
         }
         const [its, mine] = [last.get(original), own].map(one => Math.max(0, one.frames)),
           free = went - its - (frames - mine) - MOST;

@@ -119,13 +119,19 @@ export function queryOf({ query: given }, own) {
 }
 
 /**
+ * How many ways a computer plays at the same time. One of them has three pages open, which take four cores, and between
+ * two and three gigabytes where a phone is shown. The agents and the rest of the computer need some, too.
+ */
+export const lanesFor = (cores, memory) => Math.max(1, Math.min(3, cores >> 2, Math.floor(memory / 7.5 / 2 ** 30)));
+
+/**
  * Plays some steps files at the same time, as many as this computer bears, and gives the results in order. Every page has
  * a clock of its own, so none of them notices the others.
  */
 export async function abreast(steps, play) {
   const results = [],
     waiting = [...steps.entries()],
-    lanes = Math.max(1, Math.min(3, os.availableParallelism() >> 2));
+    lanes = lanesFor(os.availableParallelism(), os.totalmem());
   await Promise.all(
     Array.from({ length: lanes }, async () => {
       for (let next = waiting.shift(); next; next = waiting.shift()) results[next[0]] = await play(next[1], next[0]);

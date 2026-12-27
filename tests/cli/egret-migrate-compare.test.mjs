@@ -31,6 +31,7 @@ import {
   playerOf,
   serve
 } from '../../tools/egret-migrate/compare.mjs';
+import { playConfined } from '../../tools/egret-migrate/rewrite/confined.mjs';
 import { whatCovers, wholeUnits } from '../../tools/egret-migrate/rewrite/game-page.mjs';
 import {
   createCourse,
@@ -948,6 +949,7 @@ test('in a game of 30 frames a second it counts whether words came before it wen
     show(['Shop', 'Lamp']);
     await step(1);
     assert.equal(ages().Lamp, 0);
+    assert.equal(ask(momentOf).pictures, 2);
   }
 });
 
@@ -975,6 +977,35 @@ test('how far two games are apart in a scene is told by what came, as long as it
   assert.equal(lagOf(side(shop(100)), side(shop(100))), 0);
   // Whoever is that far behind does something else.
   assert.equal(lagOf(side(shop(20), { since: 900 }), side(shop(400), { since: 900 })), undefined);
+});
+
+// Break caught: a list of a game of 30 frames a second was thrown, and the new game was held back by a frame at the end of
+// that, as the rows had come to it with the first of two pictures and to the original with the second.
+test('a word that comes half a frame of the game sooner does not say that one of them is further', () => {
+  const side = (age, since, pictures = 2) => ({
+    ages: ['Shop', 'Silk', 'Rope'].map(words => [words, age]),
+    ...{ since, pictures, known: new Set() }
+  });
+  assert.deepEqual(
+    [19, 20, 21].map(age => lagOf(side(20, 72), side(age, 72))),
+    [0, 0, 0]
+  );
+  // It went a frame less, or loads its scene for longer.
+  assert.deepEqual(
+    [19, 20].map(age => lagOf(side(20, 72), side(age, 71))),
+    [-1, -1]
+  );
+  assert.equal(wayTo(side(20, 72), side(20, 71)), 1);
+  assert.deepEqual(
+    [18, 22].map(age => lagOf(side(20, 72), side(age, 72))),
+    [-2, 2]
+  );
+  assert.equal(lagOf(side(20, 72), side(31, 84)), 12);
+  // With 60 frames a second every picture is a frame.
+  assert.deepEqual(
+    [19, 21].map(age => lagOf(side(20, 72, 1), side(age, 72, 1))),
+    [-1, 1]
+  );
 });
 
 test('a game goes no further than the original, also while the words of the scene have not come', () => {
@@ -1101,6 +1132,14 @@ test('between two places of the steps a game stays behind the original, and stop
   other.meet('old', { ...at('find Silk 1'), ages: shopFor(10), frames: 90 });
   assert.equal(await other.wayOf('new', 60, own(12)), Infinity);
   other.leave('old');
+  // In a game of 30 frames a second, the picture in which a text came is no reason to go less far.
+  const slow = createMeetingPoint(['old', 'new']),
+    both = { ages: [], now: 0, rest: 0, frames: 100, pictures: 2 };
+  await Promise.all(['old', 'new'].map(name => slow.meet(name, { ...both, at: 'down 1' })));
+  slow.meet('old', { ...both, at: 'shot list 1', ages: shopFor(20), frames: 160 });
+  assert.equal(await slow.wayOf('new', 159, own(20)), 1);
+  assert.equal(await slow.wayOf('new', 160, own(21)), 0);
+  slow.leave('old');
 });
 
 test('a finger is as fast in both games, although one of them began some frames later', async () => {
@@ -1189,9 +1228,9 @@ test('words on a button do not cover it, and what lies elsewhere does', () => {
 /**
  * The page of a game that comes to its shop so many frames after a press on `Play`. The button there moves along. The page
  * tells how long the shop has been there at every press and every picture, how far its clock is between two milliseconds,
- * and which unit of its stage the finger is on. For so many frames something lies over the shop.
+ * and which unit of its stage the finger is on. Between two frames of its life something lies over the shop.
  */
-function shopPage(classic, loads, veiled = 0) {
+function shopPage(classic, loads, [from, to] = []) {
   const { page, show, told, step } = stagePage(classic),
     seen = { presses: [], pictures: [], looks: [] },
     { stage, view } = told();
@@ -1228,7 +1267,7 @@ function shopPage(classic, loads, veiled = 0) {
       }
       if (['momentOf', 'keepPace', 'wholeUnits'].includes(run.name))
         return vm.runInContext(`(${run})(${JSON.stringify(given)})`, page);
-      if (run.name === 'whatCovers') return frame - came < veiled ? 'Shop > veil' : null;
+      if (run.name === 'whatCovers') return frame - came >= from && frame - came < to ? 'Shop > veil' : null;
       if (run.name === 'ageOf') return frame - came;
       if (run.name)
         return { gameState: { ready: true }, stageState: 'draws', centerOf: { x: 30, y: 40 } }[run.name] ?? null;
@@ -1246,10 +1285,11 @@ function ageOf() {}
  * Plays the same steps in an original that loads its shop in nine frames, in a new game that takes four, and once more in
  * the original.
  */
-async function playShops(t, run, { veiled, before, change } = {}) {
+async function playShops(t, run, { veiled = {}, before, change } = {}) {
   const data = PNG.sync.write(new PNG({ width: 40, height: 40 })).toString('base64'),
     // With a `change` all three are the new game, which has no original beside it any more.
-    pages = [shopPage(!change, change ? 4 : 9, veiled), shopPage(false, 4), shopPage(!change, change ? 4 : 9, veiled)],
+    first = () => shopPage(!change, change ? 4 : 9, veiled.old),
+    pages = [first(), shopPage(false, 4, veiled.new), first()],
     servers = [],
     contexts = pages.map(({ stand, picture }) => ({
       newPage: async () => stand,
@@ -1288,6 +1328,27 @@ async function playShops(t, run, { veiled, before, change } = {}) {
     ...{ seen: pages.map(one => one.seen), pages: pages.map(one => one.page) }
   };
 }
+
+// Break caught: a button of the new game was covered for a while, and it left out frames to come up with the original.
+// Later on the present version could not tell from two words, and was pictured eleven frames after the noted one.
+test('two versions leave out the same frames, also where there are few words to tell the moment by', async t => {
+  const veil = [2, 15],
+    steps = async player => {
+      await player.tapOn('Play');
+      await player.tapOn('Buy');
+      await player.step(30);
+      await player.shot('bought');
+    },
+    moments = ({ seen }) => seen.slice(0, 2).map(one => [one.presses[0][0], one.pictures[0]]),
+    first = await playShops(t, steps, { veiled: { new: veil } }),
+    course = { places: first.places, isSame: true },
+    later = await playShops(t, steps, { veiled: { old: veil, new: veil }, change: { days: first.days, course } });
+  assert.deepEqual(
+    later.sides.map(one => one.failures),
+    [[], []]
+  );
+  assert.deepEqual(moments(later), Array(2).fill(moments(first)[1]));
+});
 
 test('two games that load a scene in different times are pictured and pressed at the same moments of it', async t => {
   const {
@@ -1423,10 +1484,12 @@ test('a later version goes the course that the game took beside the original', a
     assert.equal(later.seen[side].pictures[0], own.pictures[0]);
     assert.deepEqual(luck(later.pages[side]), now);
   }
-  // Where the course had more frames than the steps say, it makes up for them.
-  const slower = places.map(([at, frames, ...rest]) => [at, frames + (at === 'shot shop 1' ? 6 : 0), ...rest]),
+  // Where the course had more frames than the steps say, it makes up for them. The button has moved on meanwhile.
+  const slower = places.map(([at, frames, ...rest]) => [at, frames + (/shop|Buy/.test(at) ? 6 : 0), ...rest]),
     { seen: late } = await playShops(t, steps, { change: { days, course: { places: slower, isSame: true } } });
   assert.deepEqual([late[0].pictures[0], late[1].pictures[0]], Array(2).fill(own.pictures[0] + 6));
+  const [[since, , left], [before, , there]] = [late[0], own].map(one => one.presses[0]);
+  assert.deepEqual([since - before, left - there], [12, 24]);
   // Without the course it goes on for as long as the steps say, and is further in its scene by what the original loaded.
   const alone = await playShops(t, steps, { change: { days } });
   assert.equal(alone.seen[0].pictures[0], own.pictures[0] + 5);
@@ -1456,7 +1519,7 @@ test('a course knows how far it is to its next place, and leaves out those to wh
   assert.equal(course.comes('find "Buy" 1', 50), 0);
   assert.equal(course.left(50), Infinity);
   // Back at an earlier place.
-  assert.equal(course.comes('shot shop 1', 60), 0);
+  assert.deepEqual([course.comes('shot shop 1', 60), course.left(60)], [0, Infinity]);
   const other = createCourse({ places, isSame: false });
   assert.deepEqual(
     [other.left(0), other.comes('find "Play" 1', 1), other.goesOn('find "Buy" 1').random],
@@ -1501,7 +1564,7 @@ test('what moved on while a game waited is pressed where it is by then', async t
       await player.shot('bought');
     },
     // Something lies over the shop of the original for a while. The new game could press at once.
-    { veiled: 16 }
+    { veiled: { old: [0, 16] } }
   );
   assert.deepEqual(
     sides.map(one => one.failures),
@@ -1511,6 +1574,31 @@ test('what moved on while a game waited is pressed where it is by then', async t
   const [[age, , ...place]] = seen.presses;
   assert.equal(age, 20);
   assert.deepEqual(place, [2 * age + 10, 600]);
+});
+
+// Break caught: the new game looked again and again without a frame between, and what lay over the button stayed there.
+test('what comes over a thing goes away in its own time, also where the original is ready to press', async t => {
+  const {
+    sides,
+    seen: [seen, own]
+  } = await playShops(
+    t,
+    async player => {
+      await player.tapOn('Play');
+      await player.tapOn('Buy');
+      await player.step(20);
+      await player.shot('bought');
+    },
+    // The new game saw the button before that, and goes no further than the original does before it presses.
+    { veiled: { new: [2, 15] } }
+  );
+  assert.deepEqual(
+    sides.map(one => one.failures),
+    [[], []]
+  );
+  assert.deepEqual([seen.presses[0][0], own.presses[0][0]], [4, 15]);
+  // It goes less from there on, until they are together again.
+  assert.equal(own.pictures[0], seen.pictures[0]);
 });
 
 test('frames that were left out for a place to which only the original comes are made up for', async t => {
@@ -1531,7 +1619,7 @@ test('frames that were left out for a place to which only the original comes are
 });
 
 /** A side whose stage shows one button, at a place that depends on how many frames went by. */
-async function sideWith(t, placeAt) {
+async function sideWith(t, placeAt, more) {
   const servers = [],
     downs = [];
   let frames = 0;
@@ -1543,12 +1631,13 @@ async function sideWith(t, placeAt) {
         if (run.name !== 'describeStage') return null;
         const button = { class: 'Button', n: 1, at: [...placeAt(frames), 20, 10], text: 'Buy' };
         return { stage: [400, 400], view: [0, 0, 400, 400], tree: { n: 0, at: [0, 0, 400, 400], children: [button] } };
-      }
+      },
+      ...more
     },
     browser = { newContext: async () => ({ newPage: async () => page, newCDPSession: async () => ({ send() {} }) }) };
   t.after(async () => (await servers[0]).close());
   const view = { width: 400, height: 400 },
-    side = await openSide(browser, 'old', { root: folder(t), servers, classic: true, view, density: 1 });
+    side = await openSide(browser, 'old', { root: folder(t), servers, classic: true, view, density: 1, query: '' });
   return { side, downs };
 }
 
@@ -1568,6 +1657,38 @@ test('a press waits until what it presses has its place on the stage', async t =
     [50, 5, 4],
     [100, 5, 9]
   ]);
+});
+
+// Break caught: steps that an agent wrote had the browser open any file of the computer, and read what it showed.
+test('steps load the page of their game anew, or another address of it, and nothing else', async t => {
+  const went = [],
+    { side } = await sideWith(t, () => [0, 0], {
+      url: () => went.at(-1),
+      goto: async to => void went.push(to),
+      reload: async () => void went.push(went.at(-1))
+    }),
+    [game] = went;
+  for (const to of ['file:///etc/hosts', 'about:blank', 'https://example.com/', 'http://127.0.0.1:1/'])
+    await assert.rejects(side.reload(to), /^Error: Only an address of the game can be loaded/);
+  assert.deepEqual(went, [game]);
+  await side.reload();
+  await side.reload(`${game}?level=2`);
+  // The page is there now, wherever that is.
+  await side.reload();
+  assert.deepEqual(went, [game, game, `${game}?level=2`, `${game}?level=2`]);
+});
+
+test('steps that nobody has read have no way to end another program', async t => {
+  const file = path.join(folder(t), 'steps.mjs'),
+    noted = [];
+  fs.writeFileSync(
+    file,
+    `import whole from 'node:process';
+    const ways = [process, whole, await import('node:process')].flatMap(one => [one.kill, one._kill, one._debugProcess]);
+    export default player => player.shot(ways.map(one => typeof one).join());\n`
+  );
+  await playConfined(file, { name: 'old', shot: async name => void noted.push(name) });
+  assert.deepEqual(noted, [Array(9).fill('undefined').join()]);
 });
 
 // Break caught: a page whose clock ran past the time that Egret 7 waits for a busy device, so the classic renderer took

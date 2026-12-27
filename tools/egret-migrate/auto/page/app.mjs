@@ -10,10 +10,10 @@ import {
   isNews,
   isOnWayOf,
   isRight,
-  LACKS,
   nameOfJob,
   nameOfScreen,
   nameOfWay,
+  onlyWaits,
   outcomeOf,
   RUN_WORDS,
   STAGE_PLANS,
@@ -921,7 +921,7 @@ let every = false;
 function drawInbox() {
   const aside = isLeft() ? [] : run.jobs.filter(job => job.status === 'aside'),
     // What only waits for another one that was set aside gets no entry of its own.
-    waits = aside.filter(job => aside.some(one => one.id === LACKS.exec(job.why ?? '')?.[1])),
+    waits = aside.filter(job => onlyWaits(job, aside)),
     things = [
       ...run.questions
         .map((one, index) => ({ ...one, index }))

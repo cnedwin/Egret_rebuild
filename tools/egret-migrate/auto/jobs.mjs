@@ -37,7 +37,7 @@ import {
   walkText
 } from './prompts.mjs';
 import { createTurns } from './turns.mjs';
-import { isPiece, mendedOf, versionOf } from './words.mjs';
+import { isPiece, mendedOf, NO_WAY, versionOf } from './words.mjs';
 
 /** So many turns without any progress: then the agent begins anew, another one tries, and the piece is set aside. */
 const FRESH = 2,
@@ -89,10 +89,10 @@ const isIn = job => job.status === 'done' || job.joined === true,
   /** What makes a difference to a player, among the files of a project. */
   isOfGame = file => !/^(?:docs|tests|design(?!\/steps\/))\/|^[^/]+\.md$/.test(file);
 
-/** The files of the game itself that are otherwise than in an earlier version. Without that version nothing is known. */
+/** The files of the game itself that are otherwise than in an earlier version, or nothing where that is not known. */
 export async function gameFilesSince(project, version) {
   const told = version && (await git(project, ['diff', '--name-only', '-z', version, 'HEAD'], { quiet: true }));
-  return (told ?? '').split('\0').filter(one => one && isOfGame(one));
+  return told?.split('\0').filter(one => one && isOfGame(one));
 }
 
 /**
@@ -102,7 +102,7 @@ export async function gameFilesSince(project, version) {
 export async function takeByHand(state, project, chinese) {
   const { run } = state,
     isLoose = (await changedByHand(project)) && (await keep(project, versionOf('by-hand', chinese))),
-    files = await gameFilesSince(project, run.keptAt ?? (isLoose ? 'HEAD~1' : undefined));
+    files = (await gameFilesSince(project, run.keptAt ?? (isLoose ? 'HEAD~1' : undefined))) ?? [];
   await noteKept(state, project);
   if (!isLoose && !files.length) return;
   state.change(() => (run.byHand = [...new Set([...(run.byHand ?? []), ...files])]));
@@ -358,8 +358,8 @@ export async function workThrough(state, kit) {
     if (last?.status !== 'done') return false;
     const isNew = waysOf(last).some(one => !last.steps.includes(one)),
       seen = last.playedAt;
-    // Nobody knows which version a run of an earlier tool looked at.
-    if (!isNew && seen && !(await gameFilesSince(project, seen)).length) return false;
+    // Nobody knows which version a run of an earlier tool looked at, or one of versions that were begun anew since.
+    if (!isNew && (await gameFilesSince(project, seen))?.length === 0) return false;
     set(last, afresh(last));
     state.note('looks-again', { job: last.id });
     return true;
@@ -741,11 +741,13 @@ export async function workThrough(state, kit) {
         set(job, { turns: job.turns + 1, status: 'checking' });
       }
       // The owner took as it is what this was to mend. So it stays as it was, and the rest is seen in the next comparison.
-      if (job.shown?.some(key => run.accepted?.[key])) {
+      const isLeft = async () => {
+        if (!job.shown?.some(key => run.accepted?.[key])) return false;
         await inProject(() => closeFolder(project, folderOf(job), { drop: job.id }));
         set(job, { next: undefined, session: undefined, shown: undefined });
         return true;
-      }
+      };
+      if (await isLeft()) return true;
       const kept = await keep(folderOf(job), `${job.id}: turn ${job.turns}`),
         changed = kept || wasEnded || ledgerOf(job) !== before,
         reasons = linesOf('UNFIXABLE', answer.text),
@@ -763,7 +765,7 @@ export async function workThrough(state, kit) {
         }
         // Not everything that the owner says asks for a change. What was begun for it, and what was put back, says that this does.
         const isBegun = !job.met && (job.vain || (await changedFiles(project, folderOf(job))).length > 0);
-        if (job.maybe && !job.heard && !answer.failure && !reasons.length && !isBegun) {
+        if ((job.maybe || job.met) && !job.heard && !answer.failure && !reasons.length && !isBegun) {
           set(job, { next: undefined, heard: true });
           return true;
         }
@@ -785,6 +787,7 @@ export async function workThrough(state, kit) {
       const did = linesOf('MENDED', answer.text).at(-1);
       if (did) set(job, { did: did.slice(0, MOST_DID) });
       let found = await check(job);
+      if (await isLeft()) return true;
       // The ledger may have had open entries before. They are no reason to keep this out.
       const { marks, types, tests, habits, ledger } = found.counts,
         { changed: own, back, lines } = found;
@@ -802,7 +805,7 @@ export async function workThrough(state, kit) {
             continue;
           }
           // What agreed counts no longer once the game is another one. The ledger alone changes nothing in it.
-          const isSame = seen && !(await gameFilesSince(project, seen)).length;
+          const isSame = (await gameFilesSince(project, seen))?.length === 0;
           state.note('mended', { job: job.id, text: job.did });
           set(job, { next: undefined, did: undefined, ...(isSame ? { playedAt: job.commit } : { agreed: undefined }) });
           return true;
@@ -824,7 +827,7 @@ export async function workThrough(state, kit) {
       taking = involved.length ? involved : pieces;
     if (isWindow(job)) {
       set(job, { all: job.all ?? job.steps, steps: waysOf(job) });
-      if (!job.steps.length) return setAside(job, 'No way through the game agrees with the original yet.', ANY_WAY);
+      if (!job.steps.length) return setAside(job, NO_WAY, ANY_WAY);
     }
     // A run that was stopped while something was mended goes on there.
     let begun = Boolean(job.next) && fs.existsSync(path.join(folderOf(job), LEDGER));

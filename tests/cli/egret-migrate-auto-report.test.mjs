@@ -1,10 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 // The report at the end of a migration. Every agent gives its reasons for every screen, so most of them say one thing
 // many times: whoever reads the report hears it once. The page is for the owner of the game, and the text beside it
-// keeps every single reason for programmers and agents.
+// keeps every single reason for programmers and agents. What either tells to run runs as it stands.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { changePage, changesIn } from '../../tools/egret-migrate/auto/change.mjs';
+import { handOver } from '../../tools/egret-migrate/auto/handover.mjs';
 import { gather, mainReason, reportPage, reportText } from '../../tools/egret-migrate/auto/report.mjs';
+import { calledAs, quoted, quotedPlace, startsWing } from '../../tools/egret-migrate/auto/say.mjs';
+import { broughtOver, NO_WAY, outcomeOf, whyAside } from '../../tools/egret-migrate/auto/words.mjs';
+import { rm } from '../../tools/egret-migrate/files.mjs';
+import { checkLedger, stopsOf } from '../../tools/egret-migrate/rewrite/review.mjs';
 
 const screens = {
     '01: home': { way: '01', name: 'home', after: '', status: 'explained', old: 'old 1.png', new: 'new-1.png' },
@@ -25,7 +36,12 @@ const screens = {
     { name: 'home', why: '主人要求把首页的大标题改成「灯笼码头」' },
     { name: '02: home', why: { note: '首页大标题改成了「灯笼码头」，是游戏主人的要求' } },
     { name: 'shop', why: '价格的颜色深了一点，看得更清楚' }
-  ];
+  ],
+  /** Of a game in which nothing is otherwise on purpose. */
+  ALIKE = { differences: [], ledger: { ...ledger, reasons: [] } },
+  PLACES = { folder: '/games/boats 7-migration', project: '/games/boats 7' },
+  AUTO = new URL('../../tools/egret-migrate/auto/', import.meta.url),
+  BIN = fileURLToPath(new URL('../bin.mjs', AUTO));
 
 test('a difference with many reasons is told once, with every screen that shows it', () => {
   const things = gather({ screens, decisions }, { ledger, differences });
@@ -48,8 +64,49 @@ test('a difference with many reasons is told once, with every screen that shows 
   assert.equal(mainReason([{ text: 'A. B', screens: ['x'] }], 1), 'A');
 });
 
-/** A game whose report is written: three pieces of which one was set aside, two ways, a phone, and a wish. */
-function ended(more = {}) {
+test('reasons that only begin or end alike stay apart, and one that was joined can be read all the same', () => {
+  const told = reasons => {
+      const named = reasons.map((why, n) => ({ name: `0${n}: x`, why })),
+        run = {
+          decisions: [],
+          screens: Object.fromEntries(
+            named.map(({ name }, n) => [name, { way: `0${n}`, after: 'x', status: 'explained', old: 'o', new: 'n' }])
+          )
+        },
+        known = { ...ALIKE, differences: named };
+      return { things: gather(run, known), words: plain(ended(run, known).page(true)) };
+    },
+    servers = [
+      '排行榜的服务器已经不在了，这里只显示自己的成绩',
+      '签到的服务器已经不在了，这里按手机日期来算',
+      '邮件的服务器已经不在了，这里不再显示红点'
+    ],
+    // `guard --keep` begins every reason with the same words.
+    kept = ['中间的「开始游戏」变成了「马上出航」', '右上角的「¥6」变成了「¥12」', '左上角少了文字「好友排行」'].map(
+      one => `按主人的意思改的：${one}`
+    );
+  for (const reasons of [servers, kept]) {
+    const { things, words } = told(reasons);
+    assert.deepEqual(
+      things.map(one => [one.text, one.screens]),
+      reasons.map((one, n) => [one, [`0${n}: x`]])
+    );
+    for (const one of reasons) assert.ok(words.includes(one), one);
+    // No sentence at the end names one of them for all.
+    assert.equal(mainReason(things, reasons.length), undefined);
+  }
+  const { things, words } = told(
+    ['ranking', 'mail'].map(one => `The ${one} server has been gone for years, so nothing is shown here`)
+  );
+  assert.equal(things.length, 1);
+  assert.match(words, /另有 1 条说法相近的理由 The mail server has been gone/);
+});
+
+/**
+ * A game whose report is written: three pieces of which one was set aside, two ways, a phone, and a wish. `known` is what
+ * its ledger and its comparisons say instead.
+ */
+function ended(more = {}, known = {}) {
   const job = (id, rest) => ({ id, kind: 'piece', names: [id], status: 'done', files: [], turns: 1, ...rest }),
     way = (name, rest) => ({ ...job(`way-${name}`), kind: 'walk', names: [name], marks: ['Shop'], ...rest }),
     run = {
@@ -71,12 +128,12 @@ function ended(more = {}) {
     account = {
       ...{ ledger, walks, seen: 3, things: 4, unchecked: [['b: nobody', 'b：没有人核对过']] },
       unseen: [{ file: 'src/Rank.ts', id: '4 rule', what: 'sorts' }],
-      aside: run.jobs.filter(one => one.status === 'aside')
+      aside: run.jobs.filter(one => one.status === 'aside'),
+      ...known
     },
-    things = gather(run, { ledger, differences });
+    things = gather(run, { ledger, differences, ...known });
   return {
-    page: chinese =>
-      reportPage({ run, folder: '/games/boats 7-migration' }, account, things, { project: '/games/boats 7', chinese }),
+    page: (chinese, { folder, project } = PLACES) => reportPage({ run, folder }, account, things, { project, chinese }),
     text: chinese => reportText({ run }, account, things, chinese)
   };
 }
@@ -109,7 +166,7 @@ test('the page of the report speaks to the owner of the game, and runs nothing',
   assert.doesNotMatch(told, /存档坏了/, 'what was taken back is no difference');
   // Each command says which game it is about, so that it can be copied into any folder.
   const mark = process.platform === 'win32' ? '&quot;' : '&#39;',
-    isTold = words => told.includes(` egret-migrate ${words.replaceAll("'", mark)} `);
+    isTold = words => told.includes(` ${calledAs()} ${words.replaceAll("'", mark)} `);
   assert.ok(isTold("auto --run '/games/boats 7-migration' --note '想改什么，写在这里'"));
   assert.ok(isTold("guard --project '/games/boats 7'"));
   assert.match(told, /放到网上 运行下面的命令，会做出一个能放到网上的文件夹：/);
@@ -117,7 +174,7 @@ test('the page of the report speaks to the owner of the game, and runs nothing',
   const web = { folder: '/games/boats 7-web', files: 35, bytes: 2_297_815 };
   assert.match(
     plain(ended({ web }).page(true)),
-    /一共 35 个文件，2\.3 MB： \/games\/boats 7-web 把里面的全部文件传到你的网站上.*老玩家的存档.*以后改了游戏，重新做一份： egret-migrate web --project /
+    /一共 35 个文件，2\.3 MB： \/games\/boats 7-web 把里面的全部文件传到你的网站上.*老玩家的存档.*以后改了游戏，重新做一份： egret-migrate(?:\.cmd)? web --project /
   );
   assert.match(told, /全部截图和工作进度都在下面这个文件夹里.*就可以删掉它，不影响游戏。 \/games\/boats 7-migration /);
   // Pictures lie beside the page, under whatever name.
@@ -141,8 +198,161 @@ test('what was set aside stands first in the report, with its reason and its pic
     [, waiting] = /<section class="calls">([^]*?)<\/section>/.exec(page);
   assert.match(plain(waiting), /想请你看一眼 Shop → Buy 按下“Shop”以后，画面和原作还对不上/);
   assert.equal(waiting.match(/<img /g).length, 2);
+  assert.match(plain(page), /比了 4 幅画面：1 幅一致，2 幅画面有意和原作不同，1 幅还和原作不一样。/);
+  assert.match(plain(page), /还有 1 幅画面没有改好，和原作不一样，见上面的「想请你看一眼」。/);
   assert.doesNotMatch(plain(page), /可以接着往下做/);
   assert.doesNotMatch(ended({ questions: [] }).page(true), /class="calls"/);
+});
+
+test('what waits for the owner is counted, and what only waits for that is told apart', () => {
+  const job = (id, more) => ({ ...{ id, kind: 'feature', names: [id], files: [], status: 'done' }, ...more }),
+    jobs = [
+      ...['Home', 'Shop', 'Boat', 'Map'].map(id => job(id)),
+      job('Rank', { status: 'aside', why: 'Type errors (3):' }),
+      job('Score', { status: 'aside', why: 'It needs Rank, which is not written.' }),
+      job('way-01', { kind: 'walk', names: ['01'] })
+    ],
+    told = (some, questions = []) => plain(ended({ jobs: some, questions }).page(true)),
+    words = told(jobs, [{ text: 'Which address?' }, { text: 'Blue?', answer: 'Yes' }]);
+  assert.match(words, /有 2 处需要你看一下，还有 1 处要等它们，其余都做完了。/);
+  assert.match(words, /Score 要等 Rank 先写好/);
+  assert.match(told(jobs.slice(3)), /4 处里完成了 2 处，另外 1 处需要你看一下，还有 1 处要等它们。/);
+});
+
+// Break caught: the windows that wait until any way agrees were counted as so many more things for the owner, and only
+// the Chinese words told them apart.
+test('a window that waits until a way agrees is no matter of its own, unless nothing else is the matter', () => {
+  const aside = (id, why) => ({ id, status: 'aside', why }),
+    windows = ['window-long', 'window-phone', 'window-last'].map(id => aside(id, NO_WAY)),
+    jobs = [
+      ...[aside('common', 'Type errors (3):'), aside('way-01', 'It needs common, which is not written.')],
+      ...windows,
+      ...Array.from({ length: 12 }, (_, n) => ({ id: `piece-${n}`, status: 'done' }))
+    ],
+    counts = list => {
+      const { asks, waits } = outcomeOf({ jobs: list });
+      return [asks, waits];
+    };
+  assert.deepEqual(counts(jobs), [1, 4]);
+  assert.deepEqual(counts(windows), [3, 0]);
+  assert.deepEqual(broughtOver(outcomeOf({ jobs })), [
+    '1 thing needs you to look at it, and 4 more wait for it. The rest is done.',
+    '有 1 处需要你看一下，还有 4 处要等它们，其余都做完了。'
+  ]);
+  assert.equal(
+    broughtOver(outcomeOf({ jobs: [...jobs, aside('Rank', 'x'), aside('Shop', 'It needs Rank, which')] }))[0],
+    'Part of it is done: 12 of 19. 2 things need you to look at them, and 5 more wait for them.'
+  );
+});
+
+test('the report says that both games agree only where all that was compared does', () => {
+  const told = (statuses, more = {}) =>
+      plain(
+        ended(
+          {
+            ...{ decisions: [], questions: [], ...more },
+            screens: Object.fromEntries(
+              statuses.map((one, n) => [`01: ${n}`, { way: '01', after: 'x', old: 'o.png', new: 'n.png', ...one }])
+            )
+          },
+          ALIKE
+        ).page(true)
+      ),
+    [same, close, different, missing] = ['same', 'close', 'different', 'missing'].map(status => ({ status })),
+    agrees = '没有。对照过的地方都和原作一致。',
+    isOpen = '还有 2 幅画面没有改好，和原作不一样，见上面的「想请你看一眼」。';
+  for (const [statuses, count, rest] of [
+    [[same, same], '2 幅一致', agrees],
+    [[same, close], '1 幅一致，1 幅画面有很小的不同', '没有大的不同。很小的不同可以在上面逐幅对照的画面里看到。'],
+    [[same, close, different, missing], '1 幅一致，1 幅画面有很小的不同，2 幅还和原作不一样', isOpen],
+    // What agrees here differs in another window.
+    [[same, different, { ...same, elsewhere: different }], '1 幅一致，2 幅还和原作不一样', isOpen]
+  ]) {
+    const words = told(statuses);
+    assert.ok(words.includes(`比了 ${statuses.length} 幅画面：${count}。`), words);
+    assert.ok(words.includes(`和原作不同的地方 ${rest}`), words);
+    assert.equal(words.includes(agrees), rest === agrees);
+  }
+  // Where no way could be played, nobody knows.
+  const nothing = told([], { jobs: [{ id: 'Home', kind: 'piece', names: ['Home'], status: 'done', files: [] }] });
+  assert.equal(nothing.match(/都写好了，但新旧两边一幅画面都没有对照过/g).length, 2);
+  assert.doesNotMatch(nothing, /可以接着往下做|都和原作一致/);
+});
+
+test('what differs in another window alone is told with the pictures from there', () => {
+  const elsewhere = { status: 'different', old: 'long-old.png', new: 'long-new.png' },
+    seen = { ...screens, '02: map': { ...screens['02: map'], elsewhere } };
+  for (const [window, name, pictures] of [
+    [{ view: '720x1560', names: ['720x1560'], steps: ['02.mjs'] }, '换成更长的屏幕（720×1560）', 2],
+    // Only some of the ways may be left to play in the last look at all of them.
+    [{ whole: true, names: ['720x1280'], steps: ['01.mjs'], all: ['01.mjs', '02.mjs'] }, '全部走法再走一遍', 2],
+    [{ view: '390x844', density: 3, names: ['390x844'], steps: ['01.mjs'] }, '换成手机屏幕（390×844）', 0]
+  ]) {
+    const why = 'different: 02: map',
+      jobs = [{ ...{ id: 'window', kind: 'walk', files: [], plays: 3 }, status: 'aside', why, ...window }],
+      [, waiting] = /<section class="calls">([^]*?)<\/section>/.exec(
+        ended({ jobs, screens: seen, questions: [] }).page(true)
+      );
+    assert.ok(plain(waiting).includes(`${name} 按下“Map”以后，画面和原作还对不上`));
+    assert.deepEqual(
+      [...waiting.matchAll(/ src="([^"]*)"/g)].map(([, one]) => one),
+      ['long-old.png', 'long-new.png'].slice(0, pictures)
+    );
+  }
+});
+
+test('the report counts the ways that were played, and in which windows they were taken again', () => {
+  const way = (name, more) => ({ ...{ id: name, kind: 'walk', names: [name], files: [], status: 'done' }, ...more }),
+    waits = { status: 'aside', why: 'It needs Rank, which is not written.' },
+    run = {
+      jobs: [
+        ...[way('01'), way('02'), way('03', { status: 'aside', plays: 2, why: 'different: 03: x' }), way('04', waits)],
+        way('720x1560', { view: '720x1560', steps: ['01.mjs', '02.mjs'], leftOut: ['03.mjs'] }),
+        // Not even the original gets through one of them on the screen of a phone.
+        way('390x844', { view: '390x844', density: 3, steps: [], plays: 1, status: 'aside', why: 'x' })
+      ]
+    },
+    told = chinese => plain(ended(run).page(chinese));
+  assert.match(
+    told(true),
+    /走法 走了 3 条走法，每一条都是从打开游戏开始的一串点击；换成 720×1560 的屏幕，又走了其中 2 条。还有 1 条没能走。/
+  );
+  assert.match(
+    told(false),
+    /Ways 3 ways through the game, [^.]*\. In a window of 720×1560, 2 of them were taken again\. 1 more could not be played yet\./
+  );
+  const single = { jobs: [way('01'), way('720x1560', { view: '720x1560', steps: ['01.mjs'] })] };
+  assert.match(
+    plain(ended(single).page(false)),
+    /Ways One way through the game, a row of clicks from its start\. In a window of 720×1560, 1 of them was taken again\./
+  );
+});
+
+test('what is left to do or was never seen is counted thing by thing, and the text names all of it', () => {
+  const units = Array.from({ length: 10 }, (_, n) => ({ id: `src/U${n}.ts`, does: [{ id: '1 rule' }] })),
+    written = units
+      .slice(0, 3)
+      .map(({ id: at }) => [at, { at, status: 'done', does: { '1 rule': { at, status: 'done' } } }]),
+    of100 = make => Array.from({ length: 100 }, (_, n) => make(n)),
+    known = {
+      ...{ things: 10, seen: 4, unseen: of100(n => ({ file: 'src/Pay.ts', id: `${n} pay`, what: 'sells' })) },
+      ledger: {
+        ...checkLedger(units, { units: Object.fromEntries(written) }, () => ''),
+        reasons: of100(n => ({ unit: `src/T${n}.ts`, status: 'changed', note: 'One timer counts for all.' }))
+      },
+      differences: of100(n => ({ name: `0${n}: sea`, why: 'The river is wider.' }))
+    },
+    { page, text } = ended({ decisions: [] }, known),
+    words = plain(page(true)),
+    count = (all, pattern) => all.match(pattern).length;
+  assert.match(words, /数出 10 个功能点，还有 7 条没有着落；试玩时见过其中 4 个运行。/);
+  assert.equal(count(words, /Pay\.ts:\d+ pay/g), 60);
+  assert.match(words, /59 pay sells ……还有 40 条，在 report\.md 里/);
+  const all = text(true);
+  for (const pattern of [/Pay\.ts:\d+ pay/g, /0\d+: sea: The river/g, /src\/T\d+\.ts：/g])
+    assert.equal(count(all, pattern), 100);
+  assert.doesNotMatch(all, /还有/);
+  assert.doesNotMatch(plain(ended({}, { unseen: known.unseen.slice(40) }).page(true)), /还有 \d+ 条/);
 });
 
 test('the text of the report keeps every reason, for programmers and agents', () => {
@@ -156,4 +366,165 @@ test('the text of the report keeps every reason, for programmers and agents', ()
   assert.match(text, /- 首页的大标题[^\n]*\n {2}- home: 主人要求[^\n]*\n {2}- 02: home: 首页大标题/);
   assert.match(text, /## Different in the code only\n\n- .*src\/Toast\.ts.*One timer of the engine counts for all\./);
   assert.doesNotMatch(text, /存档坏了|undefined/);
+});
+
+test('why something was set aside is told in the language of its reader, whatever the tool noted', () => {
+  const run = { screens, jobs: [{ id: 'rank', kind: 'feature', names: ['Rank'] }] },
+    told = why => [false, true].map(chinese => whyAside({ why }, run, chinese)),
+    noted = ['jobs', 'gates'].map(name => fs.readFileSync(new URL(`${name}.mjs`, AUTO), 'utf8')).join('\n');
+  for (const [begin, end, ...words] of [
+    ['the owner asks: ', '按钮改成红色', 'Not done as you asked yet: 按钮改成红色', '你要的还没有改成：按钮改成红色'],
+    ['No turn changed anything.', '', 'The agents changed nothing', 'Agent 试了几次，都没有动手改'],
+    [
+      ...['In this window the original itself does not get to the end of any way: ', '01: Error: No "Shop".'],
+      'The original itself cannot be played to its end in this window',
+      '在这个窗口里原作自己也走不完，没有东西可以对照'
+    ],
+    [...[NO_WAY, ''], ...['No way agrees with the original yet', '还没有一条走法和原作一致，这一步没法开始']],
+    [
+      ...['Against the rules of the guide:', '\n- src/rank.ts:3 takes `any`'],
+      ...['Its code does not keep to the rules yet', '代码里还有不合规矩的写法没改好']
+    ],
+    ...[
+      'These files still hold both versions of the same lines. Settle them:',
+      'What you wrote and what others finished in the meantime collide in these files.',
+      'Someone else changed or deleted these files at the same time.'
+    ].map(one => [
+      ...[one, '\n- src/rank.ts', 'It still collides with what others wrote', '和别处的改动撞在一起，还没有理顺']
+    ]),
+    [
+      ...['ledger: ', 'src/Rank.ts > 7 pay'],
+      ...['Some things of the original are not done yet', '原作里还有几个功能点没做完']
+    ],
+    ['value: ', 'score', 'The value “score” is not as in the original', '数值「score」和原作不一样'],
+    ['shader: ', 'glow', 'The effect “glow” is not drawn alike', '特效「glow」和原作画得不一样'],
+    ['It needs ', 'rank, which is not written.', 'It waits for Rank', '要等 Rank 先写好']
+  ]) {
+    assert.deepEqual(told(begin + end), words);
+    assert.ok(noted.includes(begin === NO_WAY ? 'setAside(job, NO_WAY,' : begin), `${begin}: noted no more`);
+  }
+  // What nobody foresaw is at least known for what it is.
+  assert.deepEqual(told('write EPIPE\nat Socket'), ['write EPIPE', '没有改好。工具记下的原话：write EPIPE']);
+  assert.equal(told('云是随机飘的')[1], '云是随机飘的');
+});
+
+/* What it tells to run */
+
+test('no terminal reads anything of its own into the words of a command', () => {
+  // Between these marks PowerShell and the Command Prompt read `$`, a backtick, `%` and curly marks as their own, and a
+  // backslash at the end would take the last mark along.
+  for (const [text, one] of [
+    ['把“$5.99”改回“$4.99”', '把「＄5.99」改回「＄4.99」'],
+    ['集市 `date` 打 5% 折', '集市 ｀date｀ 打 5％ 折'],
+    ['It is "on", and “so on', "It is 'on', and 'so on"],
+    ['D:\\games\\', 'D:\\games＼'],
+    ['马上出航!', '马上出航!']
+  ])
+    assert.equal(quoted(text, 'win32'), `"${one}"`);
+  // By another name a folder would not be found. Between double marks PowerShell would look for a `$5` of its own.
+  assert.equal(quotedPlace('D:\\100% fun\\boats-migration', 'win32'), '"D:\\100% fun\\boats-migration"');
+  assert.equal(quotedPlace("D:\\Tom's $5 boats", 'win32'), "'D:\\Tom''s $5 boats'");
+  // It refuses `npx` and `egret-migrate` as well, until somebody allows scripts, and never these.
+  const { npm_command: before } = process.env;
+  try {
+    for (const [command, elsewhere, onWindows] of [
+      ['exec', /^npx --yes @egret\/migrate@\d+\.\d+\.\d+$/, /^npx\.cmd --yes @egret\/migrate@\d+\.\d+\.\d+$/],
+      ['', /^egret-migrate$/, /^egret-migrate\.cmd$/]
+    ]) {
+      process.env.npm_command = command;
+      assert.match(calledAs('linux'), elsewhere);
+      assert.match(calledAs('win32'), onWindows);
+    }
+  } finally {
+    if (before === undefined) delete process.env.npm_command;
+    else process.env.npm_command = before;
+  }
+  assert.deepEqual([startsWing('darwin'), startsWing('win32')], ['npx --yes @egret/wing', 'npx.cmd --yes @egret/wing']);
+  for (const system of ['darwin', 'linux'])
+    for (const [text, one] of [
+      ['把“$5.99”改回“`4.99`!”', "'把“$5.99”改回“`4.99`!”'"],
+      ["/games/Tom's $5 boats", "'/games/Tom'\\''s $5 boats'"]
+    ])
+      assert.deepEqual([quoted(text, system), quotedPlace(text, system)], [one, one]);
+});
+
+function folder(t, files) {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'egret5-report-')));
+  t.after(() => rm(dir));
+  for (const [name, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    fs.writeFileSync(path.join(dir, name), text, { mode: 0o755 });
+  }
+  return dir;
+}
+
+test('the commands of both reports run as they stand, whatever the game says and its folders are called', {
+  skip: process.platform === 'win32'
+}, t => {
+  const dir = folder(t, { '01.mjs': '// The first way\n', 'egret-migrate': '#!/bin/sh\nprintf "%s\\n" "$@"\n' }),
+    project = "/games/Tom's $5 `boats`",
+    migration = `${project}-migration`,
+    [was, is] = ["Tom's $4.99", 'Only `5.99`!'],
+    price = { kind: 'replaced', words: was, now: is, at: [402, 822], status: 'different' },
+    MARKS = { '#39': "'", quot: '"', lt: '<', gt: '>', amp: '&' },
+    /** What each command brings with it when it is copied from a page into a terminal. */
+    arrives = page =>
+      [...page.matchAll(/<code>(egret-migrate [^<]*)<\/code>/g)].map(([, command]) =>
+        execFileSync('sh', ['-c', command.replace(/&([^;]+);/g, (_, mark) => MARKS[mark])], {
+          env: { ...process.env, PATH: `${dir}${path.delimiter}${process.env.PATH}` },
+          encoding: 'utf8'
+        })
+          .trimEnd()
+          .split('\n')
+      ),
+    review = {
+      ...{ status: 'different', view: '640x960@1', steps: ['01'], renamed: [], states: [] },
+      ...{ errors: { old: [], new: [] }, failures: { old: [], new: [], again: [] }, change: { from: ['x', 'x'] } },
+      sounds: { status: 'same', notes: [], old: [], new: [] },
+      screens: {
+        list: [{ ...{ name: '01: home', steps: '01', file: 'home', status: 'different' }, words: [price], regions: [] }]
+      }
+    };
+  review.stops = stopsOf(review);
+  assert.deepEqual(arrives(ended().page(true, { folder: migration, project })), [
+    ['web', '--project', project],
+    ['auto', '--run', migration, '--note', '想改什么，写在这里'],
+    ['guard', '--project', project]
+  ]);
+  const options = { title: 'Boats', project, migration, canAsk: true, chinese: true };
+  assert.deepEqual(arrives(changePage(review, changesIn(review, [path.join(dir, '01.mjs')]), options)), [
+    ['guard', '--project', project, '--keep'],
+    ['auto', '--run', migration, '--note', `把“${is}”改回“${was}”`]
+  ]);
+});
+
+test('the commands in the guide of the new project can be copied line by line', async t => {
+  const help = execFileSync(process.execPath, [BIN, '--help'], { encoding: 'utf8' });
+  for (const language of ['zh-CN', 'en']) {
+    const dir = folder(t, { 'my boats/design/ledger.json': '{ "units": {} }', 'my boats/src/parts/index.ts': '' }),
+      run = {
+        ...{ title: 'Boats', tool: '1.7.0', engine: '7.6.0', study: { place: 'study' }, jobs: [], questions: [] },
+        ...{ notes: [], unreachable: [], usage: { turns: 0 } }
+      },
+      state = { run, folder: path.join(dir, 'my boats-migration'), change: act => act() },
+      project = path.join(dir, 'my boats');
+    fs.mkdirSync(state.folder);
+    await handOver(state, { project, blank: { units: [] }, language });
+    const guide = fs.readFileSync(path.join(project, 'AGENTS.md'), 'utf8'),
+      lines = [...guide.matchAll(/```sh\n([^]*?)```/g)].flatMap(([, block]) => block.trim().split('\n')),
+      [, again] = /`(npx [^`]* review [^`]*)`/.exec(guide);
+    // A terminal of macOS takes a remark behind a command for more of the command.
+    for (const line of lines) assert.doesNotMatch(line, /#/);
+    assert.match(again, / --study "\.\.\/my boats-migration\/study" --game "[^"]+" .* --out "[^"]+"$/);
+    for (const [name, line] of [
+      ['guard', lines.at(-2)],
+      ['web', lines.at(-1)],
+      ['review', again]
+    ]) {
+      const known = help.split('\n').find(one => one.startsWith(`egret-migrate ${name} `));
+      // Whoever has only npx has no command of the name `egret-migrate`.
+      assert.ok(line.startsWith(`npx --yes @egret/migrate@1.7.0 ${name} --`), line);
+      for (const [option] of line.matchAll(/--(?!yes)[a-z-]+/g)) assert.ok(known.includes(option), `${name} ${option}`);
+    }
+  }
 });

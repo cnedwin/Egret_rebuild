@@ -92,8 +92,9 @@ const commands = {
   }
 };
 
-// Like the real ones, they write into a new folder alone.
-if (fs.existsSync(out)) fail(`${name}: The output folder exists. Name a new one.`);
+// Like the real ones, they write into a new folder alone, and `rewrite` into an empty one as well.
+if (fs.existsSync(out) && (name !== 'rewrite' || fs.readdirSync(out).length))
+  fail(`${name}: The output folder exists. Name a new one.`);
 if (world.refuses?.[name]) fail(...world.refuses[name]);
 if (hangs) write('half.txt', 'half');
 fs.appendFileSync(

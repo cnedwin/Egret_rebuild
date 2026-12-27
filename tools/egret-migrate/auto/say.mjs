@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MIGRATE_VERSION } from '../compat/versions.mjs';
-import { LACKS } from './words.mjs';
+import { onlyWaits } from './words.mjs';
 
 /** Whether to speak Chinese: the language of the game counts, or else that of the computer. */
 export const speaksChinese = language => /^zh/i.test(language ?? Intl.DateTimeFormat().resolvedOptions().locale);
@@ -61,9 +61,17 @@ export function withHelp(message, code) {
   ];
 }
 
+/** A command that npm brought. PowerShell refuses the script of that name, unless somebody allowed scripts, but not this. */
+const fromNpm = (name, system) => (system === 'win32' ? `${name}.cmd` : name);
+
 /** How the user called this command, so that what it tells them to run next works as it stands. */
-export const calledAs = () =>
-  process.env.npm_command === 'exec' ? `npx --yes @egret/migrate@${MIGRATE_VERSION}` : 'egret-migrate';
+export const calledAs = (system = process.platform) =>
+  process.env.npm_command === 'exec'
+    ? `${fromNpm('npx', system)} --yes @egret/migrate@${MIGRATE_VERSION}`
+    : fromNpm('egret-migrate', system);
+
+/** How Egret Wing is started. */
+export const startsWing = (system = process.platform) => `${fromNpm('npx', system)} --yes @egret/wing`;
 
 /** Words for a command that somebody copies into a terminal of this computer, which reads nothing of its own into them. */
 export const quoted = (text, system = process.platform) =>
@@ -75,9 +83,12 @@ export const quoted = (text, system = process.platform) =>
         .replace(/\\+$/, '＼')}"`
     : `'${text.replaceAll("'", "'\\''")}'`;
 
-/** The same for a file or a folder. On Windows none has a quotation mark in its name. */
-export const quotedPlace = (place, system = process.platform) =>
-  system === 'win32' ? `"${place}"` : quoted(place, system);
+/** The same for a file or a folder. On Windows none has a double quotation mark in its name. */
+export function quotedPlace(place, system = process.platform) {
+  if (system !== 'win32') return quoted(place, system);
+  // Between double ones PowerShell would put something else in the place of these.
+  return /[$`]/.test(place) ? `'${place.replaceAll("'", "''")}'` : `"${place}"`;
+}
 
 /** Each option with its value, and what it does. */
 const OPTIONS = {
@@ -272,9 +283,7 @@ function endOfAuto({ status, project, run, web, overwritten, since, pieces, ques
   if (!project) return '';
   const me = calledAs(),
     // What only waits for another one of them is no matter of its own. The page counts alike.
-    asks =
-      questions.filter(one => !one.answer).length +
-      aside.filter(one => !aside.some(({ id }) => id === LACKS.exec(one.why ?? '')?.[1])).length,
+    asks = questions.filter(one => !one.answer).length + aside.filter(one => !onlyWaits(one, aside)).length,
     list = {
       planned: [
         [`${pieces?.all} pieces are planned in ${project}.`, `工程建好了，分成 ${pieces?.all} 块：${project}`],
@@ -302,27 +311,29 @@ function endOfAuto({ status, project, run, web, overwritten, since, pieces, ques
           ]
         : []),
       [
-        'To go on with the game: run `npx --yes @egret/wing`, and open the folder of the new project there.',
-        '接着做这款游戏：运行 npx --yes @egret/wing，在「打开电脑上已有的游戏文件夹」里选新工程。'
+        `To go on with the game: run \`${startsWing()}\`, and open the folder of the new project there.`,
+        `接着做这款游戏：运行 ${startsWing()}，在「打开电脑上已有的游戏文件夹」里选新工程。`
       ],
       ['In the folder of the new project you can also run:', '在新工程的文件夹里还可以运行：'],
-      [
-        `  ${me} auto --note "…"   has the AI change something more, or answers what it asked`,
-        `  ${me} auto --note "……"   让 AI 再改什么，或者回答它的问题`
-      ],
-      [
-        `  ${me} guard   after a change of your own: shows what a player would notice`,
-        `  ${me} guard   自己改过以后，看看玩家会注意到什么`
-      ],
-      ...(since
-        ? [
-            [
-              `  ${me} guard --from ${since.slice(0, 7)}   shows what is otherwise than when all was done last`,
-              `  ${me} guard --from ${since.slice(0, 7)}   看看和上一次做完时比，变了什么`
+      ...[
+        [
+          'auto --note "…"',
+          'Have the AI change something more, or answer what it asked',
+          '让 AI 再改什么，或者回答它的问题'
+        ],
+        ['guard', 'After a change of your own, see what a player would notice', '自己改过以后，看看玩家会注意到什么'],
+        ...(since
+          ? [
+              [
+                `guard --from ${since.slice(0, 7)}`,
+                'See what is otherwise than when all was done last',
+                '看看和上一次做完时比，变了什么'
+              ]
             ]
-          ]
-        : []),
-      [`  ${me} web   makes the folder for your web site anew`, `  ${me} web   改过以后，重新做一份能放到网上的文件夹`]
+          : []),
+        ['web', 'Make the folder for your web site anew', '改过以后，重新做一份能放到网上的文件夹']
+        // The command has a line to itself, so that somebody may copy all of it.
+      ].map(([command, en, zh]) => [`  ${en}:\n    ${me} ${command}`, `  ${zh}：\n    ${me} ${command}`])
     ];
   return list.map(both => both[chinese ? 1 : 0]).join('\n');
 }
@@ -380,13 +391,24 @@ function endOfGuard({ status, report, isNew, ...told }, chinese) {
       say('A player would notice no change.', '玩家不会注意到任何变化。'),
       say(`The report: ${report}`, `报告：${report}`)
     ].join('\n');
-  const isBroken = stopped.length || errors.length;
+  const isBroken = stopped.length || errors.length,
+    lesser =
+      small.length && !changes.length && !isBroken
+        ? [
+            say(
+              `No large change. ${small.length} small ${small.length === 1 ? 'difference' : 'differences'} to look at:`,
+              `没有大的变化。有 ${small.length} 处小的不同，请看一眼：`
+            ),
+            ...some(small, ({ text }) => text)
+          ]
+        : [];
   return [
+    ...lesser,
     ...(inner.length && !changes.length && !isBroken
       ? [
           say(
-            `The screen is as it was. The steps found this under another name: ${inner.map(one => one.join(' → ')).join(', ')}`,
-            `画面没有变，只是步骤里要找的东西换了内部名字：${inner.map(one => one.join(' → ')).join('、')}`
+            `${lesser.length ? '' : 'The screen is as it was. '}The steps found this under another name: ${inner.map(one => one.join(' → ')).join(', ')}`,
+            `${lesser.length ? '' : '画面没有变，只是'}步骤里要找的东西换了内部名字：${inner.map(one => one.join(' → ')).join('、')}`
           )
         ]
       : []),
@@ -402,7 +424,7 @@ function endOfGuard({ status, report, isNew, ...told }, chinese) {
       : []),
     ...(changes.length
       ? [say('A player would notice this:', '玩家会注意到这些变化：'), ...noticed]
-      : status === 'incomplete'
+      : status === 'incomplete' && !lesser.length
         ? [say('What was seen is as before.', '看到的地方都和改动前一样。')]
         : []),
     ...(after.length

@@ -17,6 +17,7 @@ import { rm, writeWhole } from '../files.mjs';
 import { json } from '../inspect.mjs';
 import { git } from './git.mjs';
 import { refuseIn } from './say.mjs';
+import { isAlive } from './state.mjs';
 import { installTrouble } from './words.mjs';
 
 const TYPESCRIPT = '5.9.3',
@@ -253,18 +254,22 @@ async function checkGit() {
     );
 }
 
-/** The names of what npm was asked for and may not have brought whole. When that cannot be read, `all` may be. */
+/**
+ * The names of what npm was asked for and may not have brought whole, and whether whoever asked is still at it. When that
+ * cannot be read, `all` may be.
+ */
 const markOf = folder => path.join(folder, 'unfinished.json');
 function unfinishedIn(folder, all) {
-  if (!fs.existsSync(markOf(folder))) return [];
+  if (!fs.existsSync(markOf(folder))) return { unfinished: [], isComing: false };
   try {
-    return all.filter(name => JSON.parse(fs.readFileSync(markOf(folder), 'utf8')).includes(name));
+    const { names, by } = JSON.parse(fs.readFileSync(markOf(folder), 'utf8'));
+    return { unfinished: all.filter(name => names.includes(name)), isComing: by !== process.pid && isAlive(by) };
   } catch {
-    return all;
+    return { unfinished: all, isComing: false };
   }
 }
 function noteUnfinished(folder, names) {
-  if (names.length) writeWhole(markOf(folder), JSON.stringify(names));
+  if (names.length) writeWhole(markOf(folder), JSON.stringify({ names, by: process.pid }));
   else rm(markOf(folder));
 }
 
@@ -310,9 +315,17 @@ export async function gatherTools(options, { tell = () => {}, live = () => {}, s
       engine: `@egret/2d@${TARGET_ENGINE_VERSION}`,
       wing: `@egret/wing@${WING}`
     },
-    unfinished = unfinishedIn(folder, Object.keys(packages)),
-    // npm unpacks one file after another, so one that was cut off may look as if it were there.
-    isWhole = name => tools[name] && !(unfinished.includes(name) && String(tools[name]).startsWith(folder + path.sep)),
+    { unfinished, isComing } = unfinishedIn(folder, Object.keys(packages));
+  // npm unpacks one file after another. What was cut off may look as if it were there, and what that needs may do so to
+  // npm itself. So all of it comes anew, and npm still has what it fetched.
+  if (unfinished.length && !isComing) {
+    rm(path.join(folder, 'node_modules'));
+    unfinished.length = 0;
+    noteUnfinished(folder, unfinished);
+    tools = find();
+  }
+  const isWhole = name =>
+      tools[name] && !(unfinished.includes(name) && String(tools[name]).startsWith(folder + path.sep)),
     missing = (needs ?? Object.keys(packages)).filter(name => !isWhole(name));
   if (missing.length) {
     noteUnfinished(folder, [...new Set([...unfinished, ...missing])]);

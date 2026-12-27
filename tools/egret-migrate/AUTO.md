@@ -25,7 +25,7 @@ If Windows says that running scripts is disabled, write `npx.cmd` in place of `n
 
 The new project goes beside it, as `boats-egret7`. The old one is only read. The [workbench](#the-workbench) opens in your browser. You can close it and come back at any time. The terminal shows its address. At the end you can play both games from there, and a folder beside the project, `boats-egret7-web`, is ready to go [on your web site](#put-it-on-your-web-site).
 
-**How long it takes, and what it uses.** The first time it fetches tools of about 300 MB (TypeScript, Playwright, Egret 7.6.0 and Egret Wing) into `~/.egret-migrate`, and never again after that. A computer without Edge or Chrome gets a browser of about 260 MB as well. The rest depends on the game: a small one of 20 classes took about an hour when it was measured, and one of more than a hundred classes takes several hours. The page and the terminal always say about how long it takes yet. The agents work on your account, and use about as much of its allowance as if they wrote code for that long.
+**How long it takes, and what it uses.** The first time it fetches tools of about 300 MB (TypeScript, Playwright, Egret 7.6.0 and Egret Wing) into `~/.egret-migrate`, and never again after that. A computer without Edge or Chrome gets a browser of about 260 MB as well. The rest depends on the game: a small one of 20 classes took about an hour when it was measured, and a large one of 127 source files with some 9,100 lines took just under nine hours with four agents at once (`--workers 4`). The page and the terminal always say about how long it takes yet. While both games are compared, each way through them takes about 3 GB of memory in the browser. The tool plays as many ways at once as the memory of the computer allows, so more of it saves time. The agents work on your account, and use about as much of its allowance as if they wrote code for that long.
 
 **It may be cut off.** Everything the run knows stands in `boats-egret7-migration`. After a restart or a stop with Ctrl+C, run the same command again: it goes on where it was, and a page that is still open finds its way back. Without a connection it tries again by itself. When an allowance is used up, another agent takes over, or the run waits and tries again. If something is in the way that it cannot settle, the page and the terminal say what it is and what helps, and **Try again** goes on from there.
 
@@ -163,7 +163,7 @@ Do not put the source ZIP of Wing on a site: it holds the whole project, plays o
 
 - The agents have no shell in Claude Code and CodeBuddy, and stay in the folder of their piece. Codex works in its own sandbox: it writes to that folder alone and has no network, but can read other files of this computer. Your plugins, hooks and MCP servers are off while they work here.
 - Steps that an agent wrote run in a process that can read their folder and nothing more. Tests can read the project, and neither write nor reach the network.
-- The games play without the network, unless you pass `--online`.
+- The games play without the network, unless you pass `--online`. If the migration had it, `guard` has it too.
 - The page and the games that you can play answer on this computer alone, to whoever has the key in the address. The key also stands in `page.json` in the folder of the migration, and the next run takes it again. Give it to nobody.
 
 Error codes that begin with `AUTO_` are in [Diagnostics](DIAGNOSTICS.md).

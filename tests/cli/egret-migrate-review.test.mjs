@@ -34,8 +34,10 @@ import {
   agrees,
   breaks,
   checkLedger,
+  coursesIn,
   explain,
   judgeScreen,
+  keepCourses,
   reviewChange,
   reviewRewrite,
   soundRecords,
@@ -62,25 +64,31 @@ function folder(t, files = {}) {
 }
 
 const size = 720;
-/** Writes pictures of a screen: a floor of soft waves, and boxes on it as [left, top, width, height, colour]. */
-function painter(t) {
-  const dir = folder(t);
+/**
+ * Writes pictures of a screen: a floor of soft waves, and boxes on it as [left, top, width, height, colour]. One with a
+ * smaller `scale` takes less time.
+ */
+function painter(t, scale = 1) {
+  const dir = folder(t),
+    side = size * scale;
   let count = 0;
   const paint = boxes => {
-    const png = new PNG({ width: size, height: size });
-    for (let y = 0, i = 0; y < size; y++)
-      for (let x = 0; x < size; x++, i += 4) {
-        const wave = Math.round(12 * Math.sin(x / 40) + 12 * Math.cos(y / 50));
+    const png = new PNG({ width: side, height: side });
+    for (let y = 0, i = 0; y < side; y++)
+      for (let x = 0; x < side; x++, i += 4) {
+        const wave = Math.round(12 * Math.sin(x / scale / 40) + 12 * Math.cos(y / scale / 50));
         png.data.set([110 + wave, 120 + wave, 130 + wave, 255], i);
       }
-    for (const [left, top, width, height, colour] of boxes)
-      for (let y = top; y < top + height; y++)
-        for (let x = left; x < left + width; x++) {
-          const i = (y * size + x) * 4;
+    for (const [left, top, width, height, colour] of boxes) {
+      const [first, highest, last, lowest] = [left, top, left + width, top + height].map(at => Math.round(at * scale));
+      for (let y = highest; y < lowest; y++)
+        for (let x = first; x < last; x++) {
+          const i = (y * side + x) * 4;
           // A list of colours is one that is added to what is there.
           for (let c = 0; c < 3; c++)
             png.data[i + c] = typeof colour === 'number' ? png.data[i + c] + colour : colour[c];
         }
+    }
     const file = path.join(dir, `${++count}.png`);
     fs.writeFileSync(file, PNG.sync.write(png));
     return file;
@@ -191,7 +199,7 @@ test('what goes by the clock of a page is seen where the clock of the other page
 });
 
 test('a light that runs by the clock of its page is held to that, and not to when the page was opened', t => {
-  const screen = painter(t),
+  const screen = painter(t, 0.5),
     /** A wide light that runs over the title again and again. `spot` is something else. */
     paint = (clock, ...spot) => screen([button, [10 + 10 * (clock % 50), 150, 200, 160, light], ...spot]).picture,
     /** A page whose clock began at `clock`, seen at some more frames than the usual three. */
@@ -200,16 +208,36 @@ test('a light that runs by the clock of its page is held to that, and not to whe
       return { picture: moments[0][1], later: [moments[1][1], moments[2][1]], moments, ahead };
     },
     [old, again] = [page(20, [32]), page(22, [])],
-    judge = next => {
-      const { status, regions } = compareScreens(old, next, { again });
-      return [status, ...regions.map(one => [one.kind, one.alone].filter(Boolean).join(' '))];
+    judge = (next, first = old, second = again) => {
+      const { status, regions } = compareScreens(first, next, { again: second });
+      return [status, ...regions.map(one => [one.kind, one.alone, one.when].filter(Boolean).join(' '))];
     };
   // The new page was opened ten frames later. Without more pictures nobody could tell.
   assert.equal(judge(page(10, []))[0], 'different');
-  assert.deepEqual(judge(page(10, [10, 19], { ahead: 10 })), ['close', 'late']);
-  // A light that runs by another clock, or does not run at all, is still seen.
+  assert.deepEqual(
+    judge(page(10, [10, 19], { ahead: 10 })).map(one => one.split(' ')[0]),
+    ['close', 'late']
+  );
+  // A quick one is seen in places to which the clock of the other page does not come, whichever of them is behind.
+  const shown = new Map(),
+    quick = clock => {
+      const picture = shown.get(clock) ?? screen([button, [10 + 10 * (clock % 60), 150, 40, 160, light]]).picture;
+      shown.set(clock, picture);
+      return picture;
+    },
+    behind = ahead => page(10, [10, 19], { ahead, draw: quick }),
+    further = ahead => page(20, [32], { ahead, draw: quick }),
+    twin = began => page(began + 2, [], { draw: quick });
+  assert.deepEqual(judge(behind(10), further(), twin(20)), ['close', 'late later']);
+  assert.deepEqual(judge(further(-10), behind(), twin(10)), ['close', 'late sooner']);
+  // Where nobody took more than the usual three pictures, those decide.
+  const usual = one => ({ ...one, moments: undefined });
+  assert.equal(judge(usual(further(-10)), usual(behind()), twin(10))[0], 'different');
+  // A light that runs by another clock, does not run at all or has another colour is still seen.
+  const red = clock => screen([button, [10 + 10 * (clock % 50), 150, 200, 160, [255, 60, 60]]]).picture;
   assert.equal(judge(page(4, [10, 19], { ahead: 10 }))[0], 'different');
   assert.equal(judge(page(10, [10, 19], { ahead: 10, draw: () => paint(0) }))[0], 'different');
+  assert.equal(judge(page(10, [10, 19], { ahead: 10, draw: red }))[0], 'different');
   // So is something else that only one of them shows, although the clock of the other one was never there.
   const flash = (clock, at) => paint(clock, ...(at === 9 ? [[400, 560, 200, 120, [255, 60, 60]]] : []));
   assert.equal(judge(page(10, [10, 19], { ahead: 10, draw: flash }))[0], 'different');
@@ -229,6 +257,38 @@ test('where the original does not look like itself, chance decides and the new g
   const elsewhere = screen([[0, 0, size, size, [20, 60, 90]]]),
     found = compareScreens(old, next, { again: elsewhere });
   assert.deepEqual([found.status, found.apart], ['different', true]);
+});
+
+test('chance picks which picture is there, and not whether there is one', t => {
+  const screen = painter(t, 0.5),
+    bare = { ...screen([button]), told: stageWith() },
+    card = (name, colour, at = [100, 100, 60, 90]) => ({
+      ...screen([button, [...at, colour]]),
+      told: stageWith({ class: 'Sprite', id: 'card', picture: name, at })
+    }),
+    old = { ...card('fox_png', [240, 120, 20]), density: 0.5 },
+    next = card('cat_png', [20, 200, 90]),
+    judge = (other, more) => {
+      const { status, regions } = compareScreens(old, other, { again: card('owl_png', [40, 60, 200]), ...more });
+      return [status, ...regions.map(one => one.kind)];
+    };
+  assert.deepEqual(judge(next), ['same']);
+  assert.deepEqual(judge(bare), ['different', 'looks']);
+  assert.deepEqual(compareScreens(old, bare, { again: card('owl_png', [40, 60, 200]) }).regions[0].old, [
+    '#card fox_png'
+  ]);
+  // Where one run of the original has no card, the new game may have none.
+  assert.deepEqual(judge(bare, { again: bare }), ['same']);
+  // One card is smaller than the other.
+  assert.deepEqual(judge(card('ant_png', [90, 20, 90], [105, 107, 45, 70])), ['same']);
+  // A star that twinkles by chance is dark for a moment.
+  assert.deepEqual(judge(bare, { again: card('fox_png', [250, 220, 180]) }), ['same']);
+  // Two versions of one game throw the same dice, so another card comes from the change.
+  assert.deepEqual(judge(next, { isChange: true }), ['close', 'chance']);
+  assert.deepEqual(judge(bare, { isChange: true }), ['different', 'looks']);
+  assert.deepEqual(judge(old, { isChange: true }), ['same']);
+  const speck = { ...old, ...screen([button, [100, 100, 60, 90, [240, 120, 20]], [120, 120, 4, 4, light]]) };
+  assert.deepEqual(judge(speck, { isChange: true }), ['same']);
 });
 
 test('sparks may fly elsewhere only as far as the original strews its own', t => {
@@ -474,9 +534,13 @@ test('a screen that comes much later is worth a look', t => {
   const screen = painter(t),
     told = stageWith(label('title', 'Shop', 20, 20)),
     side = took => ({ ...screen([button]), told, took }),
-    judge = took => judgeScreen(side(30), side(took), path.join(screen.dir, 'mark.png'));
+    judge = (took, more) => judgeScreen(side(30), side(took), path.join(screen.dir, 'mark.png'), more);
   assert.deepEqual([judge(40).status, judge(40).slower], ['same', undefined]);
   assert.deepEqual([judge(90).status, judge(90).slower], ['close', 1]);
+  // More than a second is no small thing, unless the original takes longer at times as well.
+  assert.deepEqual([judge(330).status, judge(330).slower], ['different', 5]);
+  assert.equal(judge(330, { again: side(40) }).status, 'different');
+  assert.equal(judge(330, { again: side(200) }).status, 'close');
   assert.equal(fs.existsSync(path.join(screen.dir, 'mark.png')), false);
 });
 
@@ -727,6 +791,40 @@ test('a sound is as loud as in the original wherever both sides play it, however
     judge(side([song(0.9), song(0.3, 9000), song(0.3, 99000)], 0.9, 0.3, 0.3), side([song(0.9)], 0.9, 0.3, 0.3)),
     []
   );
+});
+
+test('a sound that is hardly there any more is no small thing, and neither is one that comes far more often', () => {
+  const heard = (count, volume = 0.6) => ({
+      sounds: Array.from({ length: count }, (_, n) => ({
+        ...{ name: 'boom_mp3', resource: 'boom_mp3', at: n * 1000, press: 0, since: n * 1000, seconds: 0.4 },
+        ...{ volume, loop: false }
+      })),
+      ...{ presses: [], on: new Map() }
+    }),
+    judge = (old, next, again) => {
+      const { status, notes } = compareSounds([{ name: 'first', old, new: next, ...(again && { again }) }]);
+      return [status, ...notes.map(one => one.kind)];
+    };
+  assert.deepEqual(judge(heard(4), heard(4, 0.3)), ['close', 'volume']);
+  assert.deepEqual(judge(heard(4), heard(4, 0.05)), ['different', 'volume']);
+  assert.deepEqual(judge(heard(4, 0.05), heard(4)), ['different', 'volume']);
+  assert.deepEqual(judge(heard(10), heard(6)), ['close', 'times']);
+  assert.deepEqual(judge(heard(10), heard(1)), ['different', 'times']);
+  assert.deepEqual(judge(heard(2), heard(40)), ['different', 'times']);
+  // Another run of the original has fewer of them.
+  assert.deepEqual(judge(heard(20), heard(9), heard(17)), ['close', 'times']);
+  // A song that is a little softer on one screen and as good as gone on another is judged by the worse one.
+  const song = volume => ({ ...heard(1, volume).sounds[0], name: 'sea_mp3', resource: 'sea_mp3', loop: true }),
+    plays = levels => ({
+      ...{ sounds: [song(levels[0])], presses: [] },
+      on: new Map(levels.map((volume, n) => [`screen ${n}`, [song(volume)]]))
+    });
+  for (const [old, next, status] of [
+    [[0.5, 0.9], [0.3, 0.05], 'different'],
+    [[0.9, 0.5], [0.05, 0.3], 'different'],
+    [[0.5, 0.9], [0.3, 0.6], 'close']
+  ])
+    assert.deepEqual(judge(plays(old), plays(next)), [status, 'volume'], String(next));
 });
 
 test('chance may pick any words that the files of the original hold', t => {
@@ -1050,8 +1148,8 @@ test('an error that only the new game has makes it different, also one that its 
 /**
  * A browser as far as a review needs one. The page of a game holds what it answers, by the name of the function that asks
  * it, `reports`, what it says to the browser, and `lost`, the addresses that gave it nothing with the error of the
- * browser. `saved` is what else it answers a player who has been there before, `again` what it answers in the second run
- * of the original, and `closed` why the page does not open.
+ * browser. `picture` is what it looks like, `saved` what else it answers a player who has been there before, `again` what
+ * it answers in the second run of the original, and `closed` why the page does not open.
  */
 const standInBrowser = () => {
   const png = new PNG({ width: 40, height: 40 });
@@ -1071,6 +1169,7 @@ const open = () => {
     async goto(url) {
       const { saved: more, ...rest } = await (await fetch(url)).json();
       says = { ...rest, ...(saved && more), ...(page.again && rest.again) };
+      page.picture = says.picture ?? data;
       if (says.closed) throw new Error(says.closed);
       for (const error of says.reports ?? []) tell.pageerror(error);
       for (const [address, errorText] of says.lost ?? [])
@@ -1081,11 +1180,14 @@ const open = () => {
   };
   return page;
 };
-const newContext = async () => ({
-  newPage: async () => open(),
-  newCDPSession: async () => ({ send: async () => ({ data }) }),
-  close: async () => {}
-});
+const newContext = async () => {
+  const page = open();
+  return {
+    newPage: async () => page,
+    newCDPSession: async () => ({ send: async () => ({ data: page.picture }) }),
+    close: async () => {}
+  };
+};
 export const chromium = { launch: async () => ({ newContext, close: async () => {} }) };
 `;
 };
@@ -1181,6 +1283,51 @@ test('a version of the rewrite is the same as itself, and still needs a picture'
   assert.deepEqual([same.status, same.failures.old, same.screens.same], ['same', [], 2]);
   assert.match(page7, /<title>The game before and after a change: same<[^]*改动前后的对照[^]*上次提交的版本。/);
   assert.match((await guard('none')).failures.old.join(), /They took no picture/);
+});
+
+test('a new game may show another card than chance gave the original, and a later version of it may not', async t => {
+  const card = (...colour) => {
+      const png = new PNG({ width: 40, height: 40 });
+      png.data.fill(200);
+      for (let y = 10; y < 22; y++) for (let x = 10; x < 20; x++) png.data.set(colour, (y * 40 + x) * 4);
+      return { picture: PNG.sync.write(png).toString('base64') };
+    },
+    [old, next] = [{ ...card(230, 40, 40), again: card(40, 40, 230) }, card(40, 200, 40)],
+    steps = shots('home'),
+    page = { gameState: { ready: true }, stageState: 'none' },
+    dir = folder(t, {
+      ...{ 'playwright.mjs': standInBrowser(), 'home.mjs': steps },
+      ...{ 'earlier/index.html': { ...page, ...old }, 'now/index.html': { ...page, ...next } }
+    }),
+    [playwright, before, game, out] = ['playwright.mjs', 'earlier', 'now', 'out'].map(name => path.join(dir, name));
+  assert.equal((await playedWith(t, { home: steps }, { old, next })).status, 'same');
+  const { status, screens } = await reviewChange({
+    ...{ playwright, before, game, out, project: dir, steps: [path.join(dir, 'home.mjs')], view: '40x40', page: {} }
+  });
+  assert.deepEqual([status, screens.list[0].regions.map(one => one.kind)], ['close', ['chance']]);
+});
+
+test('the course that a new game took beside the original is kept, way by way', async t => {
+  const moment = { momentOf: { ages: [], now: 0, rest: 0, random: 7, day: 5.5 } },
+    steps = { home: shots('home'), shop: `${shots('shop')}// Its own.\n` },
+    { out } = await playedWith(t, steps, { old: moment, next: moment }),
+    file = path.join(out, 'courses.json'),
+    courses = coursesIn(file);
+  assert.deepEqual(
+    [courses.home.places, courses.shop.places],
+    [[['shot home 1', 0, 5.5, 7]], [['shot shop 1', 0, 5.5, 7]]]
+  );
+  // It names the steps that it was gone with, for they may change.
+  assert.equal(new Set(Object.values(courses).map(one => one.steps)).size, 2);
+  // A later look adds its own to those that are there, and each has one line.
+  const shop = { steps: 'others', places: [] };
+  keepCourses(file, { shop });
+  assert.deepEqual(coursesIn(file), { home: courses.home, shop });
+  assert.equal(fs.readFileSync(file, 'utf8').split('\n').length, 5);
+  // Where nobody could tell the time there is none, and no file.
+  const none = path.join((await playedWith(t, steps)).out, 'courses.json');
+  keepCourses(none, {});
+  assert.deepEqual([fs.existsSync(none), coursesIn(none), coursesIn(undefined)], [false, {}, {}]);
 });
 
 test('what changes from run to run in a value of the original says nothing about the rest of it', async t => {

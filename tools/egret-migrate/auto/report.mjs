@@ -6,7 +6,7 @@
  */
 import fs from 'node:fs';
 import { ledgerNote } from '../rewrite/review-report.mjs';
-import { calledAs, megabytes, ONLINE, overwrittenWords, pageOf, quoted, quotedPlace } from './say.mjs';
+import { calledAs, megabytes, ONLINE, overwrittenWords, pageOf, quoted, quotedPlace, startsWing } from './say.mjs';
 import {
   broughtOver,
   exceptions,
@@ -240,7 +240,7 @@ export function reportPage({ run, folder }, account, things, { project, chinese 
       ? row(
           say('Ways', '走法'),
           say(
-            `${walked.length} ways through the game, each a row of clicks from its start${windows.map(one => `. In a window of ${sizeOf(one)}, ${one.steps.length} of them were taken again`).join('')}.${ways.length > walked.length ? ` ${ways.length - walked.length} more could not be played yet.` : ''}`,
+            `${walked.length === 1 ? 'One way through the game, a row of clicks from its start' : `${walked.length} ways through the game, each a row of clicks from its start`}${windows.map(one => `. In a window of ${sizeOf(one)}, ${one.steps.length} of them ${one.steps.length === 1 ? 'was' : 'were'} taken again`).join('')}.${ways.length > walked.length ? ` ${ways.length - walked.length} more could not be played yet.` : ''}`,
             `走了 ${walked.length} 条走法，每一条都是从打开游戏开始的一串点击${windows.map(one => `；换成 ${sizeOf(one)} 的屏幕，又走了其中 ${one.steps.length} 条`).join('')}。${ways.length > walked.length ? `还有 ${ways.length - walked.length} 条没能走。` : ''}`
           )
         )
@@ -341,7 +341,7 @@ export function reportPage({ run, folder }, account, things, { project, chinese 
     html`<ol class="steps"><li>${say(
       'Go on with the game in Egret Wing. Open the folder of the new project there:',
       '在 Egret Wing 里接着做这款游戏。运行下面的命令，在「打开电脑上已有的游戏文件夹」里选新工程：'
-    )} <code>${project}</code><pre><code>npx --yes @egret/wing</code></pre></li><li>${say(
+    )} <code>${project}</code><pre><code>${startsWing()}</code></pre></li><li>${say(
       'Have the AI change something more, or answer what it asked:',
       '还想让 AI 改什么，或者回答它的问题：'
     )}<pre><code>${calledAs()} auto --run ${quotedPlace(folder)} --note ${quoted(say('What you want', '想改什么，写在这里'))}</code></pre></li><li>${say(

@@ -195,12 +195,6 @@ const SITES = [
   ],
   [
     'tools/egret-migrate/auto/run.mjs',
-    'else if (isFolder(out)) fs.rmdirSync(out);',
-    'new-output',
-    'the empty folder where the new project goes; rmdir refuses one that holds anything'
-  ],
-  [
-    'tools/egret-migrate/auto/run.mjs',
     'rm(report);',
     'new-output',
     'the report of a comparison that was interrupted, in the run folder'
@@ -212,6 +206,12 @@ const SITES = [
     'an old report of a comparison, in the run folder, unless the album shows a picture of it'
   ],
   ['tools/egret-migrate/auto/state.mjs', 'rm(lock);', 'temporary', 'its own lock file, when the run ends'],
+  [
+    'tools/egret-migrate/auto/tools.mjs',
+    "rm(path.join(folder, 'node_modules'));",
+    'temporary',
+    'its own tools, when npm was stopped before they were whole'
+  ],
   [
     'tools/egret-migrate/auto/tools.mjs',
     'else rm(markOf(folder));',
@@ -245,9 +245,15 @@ const SITES = [
   ],
   [
     'tools/egret-migrate/rewrite/project.mjs',
-    'rm(out);',
+    'if (isMade) for (const name of fs.readdirSync(out)) rm(path.join(out, name));',
     'temporary',
-    'the new project of a run that failed; the folder must not exist when the run begins'
+    'the new project of a run that failed; the folder must be empty when the run begins'
+  ],
+  [
+    'tools/egret-migrate/rewrite/project.mjs',
+    'else rm(out);',
+    'temporary',
+    'the new project of a run that failed; nothing must be there when the run begins'
   ],
   [
     'tools/egret-migrate/rewrite/review.mjs',

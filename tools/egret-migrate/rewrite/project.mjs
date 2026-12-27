@@ -406,12 +406,16 @@ function listText(names, indent) {
 const key = name => (/^[A-Za-z_$][\w$]*$/.test(name) ? name : `'${name.replace(/'/g, "\\'")}'`);
 
 export async function beginRewrite(options) {
-  const out = path.resolve(options.out);
-  if (fs.existsSync(out)) refuse('REWRITE_OUTPUT', 'The output folder exists. Name a new one.');
+  const out = path.resolve(options.out),
+    // Somebody may have made it beforehand, or stand in it.
+    isMade = isFolder(out);
+  if (isMade ? fs.readdirSync(out).length : fs.existsSync(out))
+    refuse('REWRITE_OUTPUT', 'The output folder holds something. Name a new one.');
   try {
     return await begin(options, out);
   } catch (error) {
-    rm(out);
+    if (isMade) for (const name of fs.readdirSync(out)) rm(path.join(out, name));
+    else rm(out);
     throw error;
   }
 }

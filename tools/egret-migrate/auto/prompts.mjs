@@ -270,7 +270,11 @@ Nobody answers questions while you work, and you cannot run the steps. The tool 
 export const linesOf = (word, text) =>
   [...String(text ?? '').matchAll(new RegExp(`^[\\s>*\`-]*${word}[*\`]*\\s*[:：][*\`]*\\s*(.+)$`, 'gm'))].map(
     ([, line]) => {
-      const bare = line.replace(/\*+$/, '').trim();
+      const bare = line
+        .trim()
+        .replace(/^(\*+|`)([^*`]+)\1$/, '$2')
+        .replace(/\*+$/, '')
+        .trim();
       // A whole line may be shown as code. Then its end is still there.
       return bare.split('`').length % 2 ? bare : bare.replace(/`$/, '');
     }

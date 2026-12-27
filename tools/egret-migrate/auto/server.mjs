@@ -176,9 +176,11 @@ export async function serveRun(
       }
       if (url.pathname === '/do' && request.method === 'POST') {
         if (origin && new URL(origin).host !== host) return answer(response, 403, 'text/plain', '');
+        request.setEncoding('utf8');
         let text = '';
-        for await (const part of request)
-          if ((text += part).length > 20_000) return answer(response, 413, 'text/plain', '');
+        // Whoever is cut off while sending reads no answer.
+        for await (const part of request) if (text.length <= 20_000) text += part;
+        if (text.length > 20_000) return answer(response, 413, 'text/plain', '');
         const { act: what, ...body } = JSON.parse(text);
         await act(what, body);
         return answer(response, 200, 'application/json', '{}');

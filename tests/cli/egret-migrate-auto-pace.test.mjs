@@ -38,6 +38,17 @@ const MINUTE = 60_000,
       all = ways.flatMap(one => one.steps);
     return runOf([...pieces, ...ways, ...['long', 'phone', 'last'].map(id => walk(id, needs, { steps: all }))]);
   },
+  /** A large one: 127 files with 9,000 lines. Five parts of its common layer wait for each other, and all else for them. */
+  large = () => {
+    const chain = [885, 893, 353, 487, 451],
+      common = chain.map((lines, n) => piece(`common-${n}`, lines, n ? [`common-${n - 1}`] : [])),
+      rest = [880, 470, 240, 409, 207, 252, 234, 280, 439, 414, 300, 246, 252, 335, 708, 171, 52],
+      pieces = [...common, ...rest.map((lines, n) => piece(`part-${n}`, lines, ['common-4']))],
+      needs = pieces.map(one => one.id),
+      ways = Array.from({ length: 68 }, (_, n) => walk(n, needs)),
+      last = walk('last', needs, { steps: ways.flatMap(one => one.steps) });
+    return { ...runOf([...pieces, ...ways, last], 68), study: { frames: 173_649 } };
+  },
   minutes = (run, workers = 2) => timeToGo(run, workers) / MINUTE;
 
 test('a small game is said to take about as long as one really took', () => {
@@ -48,6 +59,13 @@ test('a small game is said to take about as long as one really took', () => {
   assert.equal(minutes(over), 0);
   over.jobs.at(-1).status = 'aside';
   assert.equal(minutes(over), 0, 'nobody works on what was set aside');
+});
+
+test('a large game is said to take hours, as one did', () => {
+  // The agents worked for almost twelve hours in all, four at a time. It was over after not quite eight.
+  const [work, time] = [workToDo(large()), timeToGo(large(), 4)].map(one => one / 60 / MINUTE);
+  assert.ok(work > 9 && work < 14, `${work}`);
+  assert.ok(time > 5 && time < 9, `${time}`);
 });
 
 test('before anything is written it says how much of an allowance that takes', () => {
@@ -84,7 +102,7 @@ test('it goes by the agents of this migration as soon as they have done somethin
   const run = small(),
     [common] = run.jobs,
     before = usually(run, common, 'writing');
-  assert.equal(before / MINUTE, 8 + (0.66 * 197) / 60);
+  assert.equal(before, 8 * MINUTE + 600 * 197);
   // Twice as fast as others, more than once.
   for (let n = 0; n < 3; n++) remember(run, common, 'turns', before / 2);
   const after = usually(run, common, 'writing') / before;

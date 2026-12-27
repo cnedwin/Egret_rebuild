@@ -6,7 +6,7 @@
  */
 import fs from 'node:fs';
 import { troublesOf } from '../rewrite/review.mjs';
-import { asChange, plainFindings, sizeOf, soundNote } from '../rewrite/review-report.mjs';
+import { asChange, plainFindings, sizeOf, soundNote, whereOf } from '../rewrite/review-report.mjs';
 import { addressOf, html, listOf, pageWith, pairOf, sectionOf } from './report.mjs';
 import { calledAs, quoted, quotedPlace } from './say.mjs';
 import { nameWays, plainName, pressedIn, wayIn } from './ways.mjs';
@@ -22,6 +22,65 @@ function shareOf([x, y, width, height], [left, top, wide, high]) {
   const across = Math.max(0, Math.min(x + width, left + wide) - Math.max(x, left)),
     down = Math.max(0, Math.min(y + height, top + high) - Math.max(y, top));
   return (across * down) / Math.max(1, width * height, wide * high);
+}
+
+/** The place around some others. */
+function around(places) {
+  const [left, top] = [0, 1].map(n => Math.min(...places.map(one => one[n]))),
+    [right, bottom] = [0, 1].map(n => Math.max(...places.map(one => one[n] + (one[n + 2] ?? 0))));
+  return [left, top, right - left, bottom - top];
+}
+
+/** Whether a place on the screen lies in another one, or as good as in it. */
+function isIn([x, y, width = 0, height = 0], [left, top, wide = 0, high = 0]) {
+  const across = Math.min(x + width, left + wide) - Math.max(x, left),
+    down = Math.min(y + height, top + high) - Math.max(y, top);
+  return across > 0 && down > 0 && across * down >= 0.8 * width * height;
+}
+
+/**
+ * What got other words and another place as well: the comparison misses it where it was, and finds something new where it
+ * is. The steps know both by `names`, so it is one change, with all that is seen in either place.
+ */
+function joinMoved(found, names, size) {
+  for (const [was, is] of names) {
+    const by = (kind, words) => found.filter(({ word }) => word?.kind === kind && word.words === words),
+      [gone, came] = [by('missing', was), by('extra', is)],
+      both = gone.flatMap(one => one.keys).find(key => came.some(one => one.keys.includes(key)));
+    if (!both) continue;
+    const parts = [...gone, ...came],
+      places = parts.flatMap(one => Object.values(one.at)),
+      seen = new Map(),
+      see = (key, at) => seen.set(key, [...(seen.get(key) ?? []), at]);
+    let isSure = parts.some(one => one.isSure);
+    for (const { at } of parts) for (const key in at) see(key, at[key]);
+    // Where a window hides the words, the rest of the thing is seen there all the same.
+    for (const one of found.filter(({ looks }) => looks))
+      for (const key of [...one.keys])
+        if (places.some(place => isIn(one.at[key], place))) {
+          see(key, one.at[key]);
+          isSure ||= one.isSure;
+          one.keys.splice(one.keys.indexOf(key), 1);
+          delete one.at[key];
+        }
+    const [en, zh] = whereOf(gone.find(one => one.at[both]).at[both], size),
+      thing = {
+        said: [
+          `“${was}” ${en} says “${is}” now, and stands in another place`,
+          `${zh}的“${was}”变成了“${is}”，位置也挪了`
+        ],
+        keys: [both, ...[...seen.keys()].filter(key => key !== both)],
+        at: Object.fromEntries([...seen].map(([key, list]) => [key, around(list)])),
+        names: [],
+        isSure
+      };
+    found.splice(
+      0,
+      found.length,
+      thing,
+      ...found.filter(one => !parts.includes(one) && !(one.looks && !one.keys.length))
+    );
+  }
 }
 
 /** Ways by the reason that ended them: one mistake may stop many of them, and needs to be told once. */
@@ -54,12 +113,12 @@ export function changesIn(review, files) {
     stops = review.stops ?? [],
     small = [],
     halted = new Set(stops.filter(one => one.new.length).map(one => one.name));
-  const add = (said, { key, at, looks, way, name } = {}) => {
+  const add = (said, { key, at, looks, word, way, name } = {}) => {
     // Its words tell one change from another. Where nothing but the place is known, the place does.
     let thing = found.find(one =>
       looks ? one.looks === looks && shareOf(at, one.at[one.keys[0]]) > 0.6 : one.said[0] === said[0]
     );
-    if (!thing) found.push((thing = { said, looks, keys: [], at: {}, names: [], isSure: false }));
+    if (!thing) found.push((thing = { said, looks, word, keys: [], at: {}, names: [], isSure: false }));
     if (name) thing.names.push(name);
     if (key && !thing.keys.includes(key)) thing.keys.push(key);
     if (at) thing.at[key] = at;
@@ -84,7 +143,7 @@ export function changesIn(review, files) {
       }
     if (one.status !== 'missing') {
       const notes = plainFindings(one, review.view).filter(({ minor }) => !minor);
-      for (const { said, at, looks } of notes) add(asChange(said), { ...place, at, looks });
+      for (const { said, at, looks, word } of notes) add(asChange(said), { ...place, at, looks, word });
       if (one.status === 'different' && !notes.length)
         add(['This screen looks different', '这幅画面看起来不一样'], place);
       continue;
@@ -99,6 +158,11 @@ export function changesIn(review, files) {
         place
       );
   }
+  joinMoved(
+    found,
+    (review.renamed ?? []).flatMap(one => one.names),
+    sizeOf(review.view)
+  );
   for (const note of review.sounds.notes)
     if (note.status === 'different')
       add(asChange(soundNote(note)), { name: note.sound ?? [...note.new, ...note.old][0] });
@@ -208,8 +272,8 @@ export function headOf({ status, screens, steps }, { things, small = [], stopped
     );
   return status === 'incomplete'
     ? say(
-        `What was seen is as before. Not all of it was seen: ${endedBy(unseen)} of ${all} ways end early, before the change and after it.`,
-        `看到的地方都和改动前一样，不过没有全部查完：${all} 条走法里有 ${endedBy(unseen)} 条，改动前后都走不到底。`
+        `${small.length ? 'No large change' : 'What was seen is as before'}. Not all of it was seen: ${endedBy(unseen)} of ${all} ways end early, before the change and after it.`,
+        `${small.length ? `没有大的变化，有 ${small.length} 处小的不同` : '看到的地方都和改动前一样'}，不过没有全部查完：${all} 条走法里有 ${endedBy(unseen)} 条，改动前后都走不到底。`
       )
     : say(
         `A player would notice no change. ${screens.list.length} screens were compared.`,

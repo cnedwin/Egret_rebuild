@@ -15,7 +15,8 @@ const SCHEMA = 1,
   /** How often the state is laid aside as a second copy. */
   SPARE_MS = 60_000;
 
-function isAlive(pid) {
+/** Whether a process is still there. */
+export function isAlive(pid) {
   try {
     process.kill(pid, 0);
     return true;

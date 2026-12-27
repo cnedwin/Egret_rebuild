@@ -394,10 +394,11 @@ export async function openSide(browser, name, shared) {
           if (told) trail?.showed(told);
           trail?.tell(key, frames, found ? { told, node: found, by: by?.other } : undefined);
         }
-        const isKnown = [...side.renamed.values()].some(one => JSON.stringify(one.what) === JSON.stringify(what));
+        const isKnown = [...side.renamed.values()].find(one => JSON.stringify(one.what) === JSON.stringify(what));
         // What is gone has no other name, unless it was found under one before.
         if (name === 'new' && told && !found && trail && (isKnown || act !== 'gone')) {
-          const before = await trail.seen(key, frames);
+          // It may stay longer here than in the earlier version.
+          const before = (await trail.seen(key, frames)) ?? (act === 'gone' ? isKnown.before : undefined);
           found = before && standIn(told, before);
           if (found && !isKnown && trail.knew(found, before.node)) found = null;
           if (found) {

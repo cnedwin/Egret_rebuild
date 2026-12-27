@@ -9,7 +9,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { lastLines, placeOf } from '../../tools/egret-migrate/auto/command.mjs';
-import { helpOf, withHelp } from '../../tools/egret-migrate/auto/say.mjs';
+import { calledAs, helpOf, startsWing, withHelp } from '../../tools/egret-migrate/auto/say.mjs';
 import { createTerminal, cut, nowWords } from '../../tools/egret-migrate/auto/terminal.mjs';
 import { nameOfJob, wordsOf } from '../../tools/egret-migrate/auto/words.mjs';
 import { rm } from '../../tools/egret-migrate/files.mjs';
@@ -31,8 +31,11 @@ function folder(t, files = {}) {
   return dir;
 }
 
-/** Runs the command. `node` is the version that it finds, and a `terminal` in a language is one somebody sits at. */
-function run(args, { cwd, node, terminal, language = terminal }) {
+/**
+ * Runs the command. `node` is the version that it finds, `env` what it finds otherwise, and a `terminal` in a language is
+ * one somebody sits at.
+ */
+function run(args, { cwd, env, node, terminal, language = terminal }) {
   const before = [
     ...(node
       ? [`Object.defineProperty(process, 'versions', { value: { ...process.versions, node: '${node}' } });`]
@@ -49,12 +52,15 @@ function run(args, { cwd, node, terminal, language = terminal }) {
   ].join('\n');
   return spawnSync(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(before)}`, BIN, ...args], {
     cwd,
+    env: { ...process.env, ...env },
     encoding: 'utf8'
   });
 }
 
 test('whoever names no folder means the one they are in', t => {
   const dir = folder(t, {
+      // Something that was cut off is no migration of anybody.
+      'torn/run.json': '{ "options": ',
       'boats/egretProperties.json': '{}',
       'boats/src/Main.ts': '',
       'other/egretProperties.json': '{}',
@@ -112,7 +118,7 @@ test('the help names every option, and each one that it names is there', t => {
     optionsIn = text => new Set(text.match(/--[a-z][a-z-]*/g)),
     all = run(['--help'], { cwd }).stdout;
   // What most people need stands before the list of all commands.
-  assert.match(all.split('\negret-migrate ')[0], /egret-migrate auto/);
+  assert.ok(all.split('\negret-migrate ')[0].includes(`${calledAs()} auto`));
   for (const command of ['auto', 'guard', 'web'])
     for (const chinese of [false, true]) {
       const known = optionsIn(all.split('\n').find(one => one.startsWith(`egret-migrate ${command} `))),
@@ -122,7 +128,7 @@ test('the help names every option, and each one that it names is there', t => {
       assert.equal(isChinese(text), chinese);
     }
   const { stdout } = run(['auto', '--help'], { cwd, language: 'zh-CN' });
-  assert.match(stdout, /在旧工程的文件夹里运行：\n {2}egret-migrate auto\n/);
+  assert.ok(stdout.includes(`在旧工程的文件夹里运行：\n  ${calledAs()} auto\n`));
   assert.ok(fs.existsSync(/全部说明：(.*)/.exec(stdout)[1]));
 });
 
@@ -149,6 +155,102 @@ test('somebody at a terminal is told in words what is wrong, and a program in JS
     assert.deepEqual([status, diagnostic.code], ['failed', code]);
     assert.match(diagnostic.message, en);
   }
+});
+
+test('whoever has no Git, or an old one, hears where to get it and to try again in a new terminal', t => {
+  const dir = folder(t, {
+      'boats/egretProperties.json': '{}',
+      'none/x': '',
+      'old/git': '#!/bin/sh\necho git version 2.30.1\n'
+    }),
+    at = name => path.join(dir, name);
+  fs.chmodSync(at('old/git'), 0o755);
+  for (const [place, zh] of [
+    ['none', /请先安装 Git（https:\/\/git-scm\.com），装好后新开一个终端，再运行同一条命令。/],
+    ['old', /这台电脑上的 Git 是 2\.30\.1，太旧了，要 2\.34 或更新的。.*装好后新开一个终端，再运行同一条命令。/]
+  ].slice(0, process.platform === 'win32' ? 1 : 2)) {
+    const given = { cwd: at('boats'), env: { PATH: at(place), EGRET_MIGRATE_HOME: at('home') } },
+      ask = more => run(['auto', '--no-open'], { ...given, ...more }),
+      program = ask({});
+    assert.match(ask({ terminal: 'zh-CN' }).stderr, zh);
+    // A program finds nothing in the output, and the reason in the last line beside it.
+    assert.deepEqual([program.status, program.stdout], [1, '']);
+    const { status, diagnostic } = JSON.parse(program.stderr.trim().split('\n').at(-1));
+    assert.deepEqual([status, diagnostic.code], ['failed', 'AUTO_GIT']);
+    assert.match(diagnostic.message, /open a new terminal, and run the same command there\./);
+  }
+});
+
+test('a program learns by the exit code whether something is left to do, as the guides say', () => {
+  const ends = {
+      auto: { finished: 0, 'needs you': 1, planned: 0, stopped: 1 },
+      guard: { same: 0, close: 0, kept: 0, different: 1, incomplete: 1 }
+    },
+    // What a command found is given here. What it ends with is up to the tool.
+    code = `import { registerHooks } from 'node:module';
+      const format = 'module',
+        source = 'export const runAuto = ({ out }) => ({ status: out }); export { runAuto as runGuard, runAuto as runWeb };';
+      registerHooks({ load: (url, context, next) =>
+        url.endsWith('/auto/command.mjs') ? { format, source, shortCircuit: true } : next(url, context) });
+      const { runCli } = await import(${JSON.stringify(new URL('../cli.mjs', AUTO).href)}),
+        ends = ${JSON.stringify(ends)};
+      for (const [command, codes] of Object.entries(ends))
+        for (const status of Object.keys(codes)) {
+          process.exitCode = 0;
+          await runCli([command, '--out', status]);
+          codes[status] = process.exitCode;
+        }
+      process.exitCode = 0;
+      console.log(JSON.stringify(ends));`,
+    { stdout, stderr } = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8' });
+  assert.deepEqual(JSON.parse(stdout.trim().split('\n').at(-1) || '{}'), ends, stderr);
+  for (const [name, auto, guard] of [
+    [
+      'AUTO.md',
+      /is 0 for `finished` and `planned`, and 1 for the others\./,
+      /or a way was not played to its end, it ends with an error \(exit code 1\)/
+    ],
+    [
+      'AUTO.zh-CN.md',
+      /`finished` 和 `planned` 的退出码是 0，其余是 1。/,
+      /有不同，或者有的走法没有查完，就以错误结束（退出码是 1）/
+    ]
+  ]) {
+    const guide = fs.readFileSync(new URL(`../${name}`, AUTO), 'utf8'),
+      [, table] = /\n\| `status` \|.*\n.*\n((?:\|.*\n)+)/.exec(guide);
+    assert.deepEqual(
+      [...table.matchAll(/^\| `([^`]+)`/gm)].map(([, status]) => status),
+      Object.keys(ends.auto)
+    );
+    assert.match(guide, auto);
+    assert.match(guide, guard);
+  }
+});
+
+test('every guide says right after its first command what to do where Windows refuses it', () => {
+  for (const place of ['egret-migrate/AUTO', 'egret-migrate/README', 'migrate-distribution/README'])
+    for (const language of ['', '.zh-CN']) {
+      const guide = fs.readFileSync(new URL(`../../${place}${language}.md`, AUTO), 'utf8');
+      assert.match(guide, /```sh\nnpx --yes @egret\/migrate@\S+ auto\n```\n\n.*`npx\.cmd`/, `${place}${language}`);
+    }
+});
+
+test('whoever compares by hand gets the browser that `auto` has fetched', t => {
+  const dir = folder(t, {
+      'home/tools/node_modules/playwright-core/package.json': '{ "name": "playwright-core", "main": "index.js" }',
+      'home/tools/node_modules/playwright-core/index.js':
+        'exports.chromium = { launch: async ({ executablePath }) => `started ${executablePath}` };',
+      'none/x': ''
+    }),
+    at = name => path.join(dir, name),
+    code = `const { launchBrowser } = await import(${JSON.stringify(new URL('../compare.mjs', AUTO).href)});
+      console.log(await launchBrowser({ executable: ${JSON.stringify(at('browser'))} }));`,
+    { stdout, stderr } = spawnSync(process.execPath, ['--input-type=module', '-e', code], {
+      // Nothing else on this computer is found.
+      env: { ...process.env, PATH: at('none'), EGRET_MIGRATE_HOME: at('home'), EGRET_MIGRATE_PLAYWRIGHT: '' },
+      ...{ cwd: at('none'), encoding: 'utf8' }
+    });
+  assert.equal(stdout.trim(), `started ${at('browser')}`, stderr);
 });
 
 test('a Node that is too old is named before anything else is', t => {
@@ -269,15 +371,16 @@ test('the end tells where everything is, and what to do next', () => {
     }
   assert.match(
     told('finished'),
-    /新工程：\/games\/boats-egret7\n结果报告，用浏览器打开：.*report\.html\n[^\n]*npx --yes @egret\/wing/
+    /新工程：\/games\/boats-egret7\n结果报告，用浏览器打开：.*report\.html\n[^\n]*@egret\/wing/
   );
+  assert.ok(told('finished').includes(`运行 ${startsWing()}，`));
   // What it tells to run runs as it stands: npm asks nothing in between, and fetches the same tool.
   const known = process.env.npm_command;
   process.env.npm_command = 'exec';
   try {
     assert.match(
       told('finished'),
-      /npx --yes @egret\/migrate@\d+\.\d+\.\d+ auto --note [^]*npx --yes @egret\/migrate@\S+ guard/
+      /npx(?:\.cmd)? --yes @egret\/migrate@\d+\.\d+\.\d+ auto --note [^]*npx(?:\.cmd)? --yes @egret\/migrate@\S+ guard/
     );
   } finally {
     if (known === undefined) delete process.env.npm_command;
@@ -293,7 +396,8 @@ test('the end tells where everything is, and what to do next', () => {
   const web = '/games/boats-egret7-web';
   assert.match(told('finished', { web }), /想放到网上：把 \/games\/boats-egret7-web 里的全部文件传到你的网站\n/);
   assert.doesNotMatch(told('finished'), /想放到网上/);
-  assert.match(told('finished'), /\n {2}egret-migrate web {3}改过以后，重新做一份能放到网上的文件夹$/);
+  // A whole line can be copied, and is a command and nothing else.
+  assert.ok(told('finished').endsWith(`\n  改过以后，重新做一份能放到网上的文件夹：\n    ${calledAs()} web`));
   const [folderLine, ...hints] = lastLines(
     'web',
     { status: 'ready', web, files: 35, bytes: 2_297_815 },
@@ -321,7 +425,7 @@ test('the end tells where everything is, and what to do next', () => {
     guard({ changes }),
     /^玩家会注意到这些变化：\n {2}第 0 处\n {2}第 1 处（2 幅画面）\n[^]*……还有 4 处\n带图的报告/
   );
-  assert.match(guard({ changes }), /这正是你想要的，就记下来：egret-migrate guard --keep/);
+  assert.match(guard({ changes }), /这正是你想要的，就记下来：egret-migrate(?:\.cmd)? guard --keep/);
   const unseen = [{ why: '画面上找不到“Gold”', ways: ['a', 'b'] }];
   assert.equal(
     guard({ status: 'incomplete', unseen }),

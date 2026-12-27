@@ -10,6 +10,8 @@ import path from 'node:path';
 import test, { after } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as egret from '@egret/engine';
+import { createPointerInput } from '@egret/engine/input';
+import { createSkinUi } from '@egret/engine/web/skin';
 import { host } from '../helpers/engine.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url)),
@@ -32,9 +34,10 @@ put(
 );
 put(
   'page-clock.mjs',
-  `/** What the page's clock says. */
-export const page = { now: 0 };
+  `/** What the page's clock says, and what waits for its next picture. */
+export const page = { now: 0, waits: [] };
 export const performance = { now: () => page.now };
+export const requestAnimationFrame = run => page.waits.push(run);
 /** What was thrown where nothing catches it. */
 export const uncaught = [];
 export const setTimeout = run => {
@@ -49,14 +52,14 @@ export const setTimeout = run => {
 for (const name of ['motion.ts', 'picture.ts'])
   put(
     name,
-    `import { performance, setTimeout } from './page-clock.mjs';\n${fs.readFileSync(path.join(root, 'tools/egret-migrate/rewrite/kit', name), 'utf8')}`
+    `import { performance, requestAnimationFrame, setTimeout } from './page-clock.mjs';\n${fs.readFileSync(path.join(root, 'tools/egret-migrate/rewrite/kit', name), 'utf8')}`
   );
 for (const name of ['effects.ts', 'shading.ts'])
   put(name, fs.readFileSync(path.join(root, 'tools/egret-migrate/rewrite/kit', name), 'utf8'));
 const { haloed, setEffect, prepareEffects, GRAY, tinted, filled } = await import(
   pathToFileURL(path.join(project, 'effects.ts')).href
 );
-const { move, stopMoves, repeat, clip, holdTime, timer } = await import(
+const { move, moveWithScreen, stopMoves, repeat, clip, holdTime, timer } = await import(
     pathToFileURL(path.join(project, 'motion.ts')).href
   ),
   { uncaught, page, performance: clock } = await import(pathToFileURL(path.join(project, 'page-clock.mjs')).href);
@@ -526,6 +529,31 @@ test('RK09 what moves stands still while the player is away, and is where it wou
   });
 });
 
+// Break caught: a countdown was over at once for a player who had paused the game, taken a call and pressed Go on.
+test('RK09 a paused game goes on from where it was, however long the player was away meanwhile', async t => {
+  t.after(() => (page.now = 0));
+  // The player pauses it before they go, or it pauses itself when they do.
+  for (const pausesItself of [false, true])
+    await play(async ({ game, frame }) => {
+      const thing = { x: 0 },
+        rang = [];
+      move(game, thing, [{ to: { x: 600 }, seconds: 10 }]);
+      repeat(game, { seconds: 0.1, call: count => rang.push(count) });
+      for (let i = 0; i < 6; i++) frame();
+      game.paused = !pausesItself;
+      // A page may hear twice that it is hidden.
+      holdTime(game, true);
+      holdTime(game, true);
+      game.paused = true;
+      page.now += 120_000;
+      holdTime(game, false);
+      game.paused = false;
+      frame();
+      // One frame more than the hundred milliseconds before.
+      assert.deepEqual([Math.round(thing.x * 100) / 100, rang, timer(game)], [6.96, [1], 116]);
+    });
+});
+
 /**
  * The light around a picture as the kit first painted it, one point after the other. It was measured against Egret 5, so
  * every faster way has to give the same bytes.
@@ -833,4 +861,81 @@ test('RK14 a mask that goes gives the shader back, and an effect of the game its
     frame();
     assert.equal(wayOf(soft), '', 'the game took the blur away');
   });
+});
+
+// Break caught: in a game of 30 frames a second, which is what Egret 5 begins every project with, a list that is thrown
+// went up to a third less far than in the original, as the engine read the speed of the finger half as often.
+test('RK15 a list is thrown as far in a game of 30 frames a second as in one of 60', async () => {
+  /** How far the list is after each picture of the screen, once a finger moved it by `far` in so many `moves`. */
+  async function thrown({ frameRate, withScreen = true, moves = 6, far = 300, early = 0 }) {
+    [page.now, page.waits.length] = [0, 0];
+    const engine = await egret.createEngine({ host: host().adapter }),
+      scope = engine.createScope(),
+      errors = [],
+      [width, height] = [400, 600],
+      pointer = createPointerInput({ engine, scope, width, height }),
+      game = {
+        ...{ engine, scope, ui: engine.stage.addChild(scope.use(new egret.Sprite())), canvas: { width, height } },
+        ...(frameRate && { frameRate }),
+        ...{ screen: { x: 0, y: 0, width, height }, safe: { x: 0, y: 0, width, height } },
+        browser: {
+          ...{ pointer, stage: engine.stage, frame: { width, height }, unitsPerCssPixel: 1 },
+          onScreenChange: () => () => {}
+        }
+      },
+      ui = createSkinUi(game, { onError: error => errors.push(error.message) }),
+      places = [];
+    if (withScreen) moveWithScreen(ui);
+    engine.advanceTime(0);
+    const area = ui.scroll({ in: ui.screen(), left: 0, right: 0, top: 0, bottom: 0 });
+    ui.shape({ in: area, width: 100, height: 20_000 });
+    let count = 0,
+      calls = 0;
+    /** The screen shows its next picture. The game makes a frame for it, or it leaves this one out. */
+    const show = () => {
+        count++;
+        page.now = (count * 1000) / 60;
+        if ((count * (frameRate ?? 60)) % 60 === 0) engine.advanceTime(count / 60);
+        for (const run of page.waits.splice(0)) run(page.now);
+      },
+      at = y => ({ globalX: 200, globalY: y, buttons: 1, timestamp: page.now });
+    for (let i = 0; i < 4 + early; i++) show();
+    const contact = pointer.begin({ pointerId: 1, pointerType: 'touch', ...at(500) });
+    show();
+    for (let i = 1; i <= moves; i++) {
+      pointer.move(contact, at(500 - (far * i) / moves));
+      show();
+      places.push(area.scrollY);
+    }
+    pointer.end(contact, at(500 - far));
+    for (let i = 0; i < 200; i++) {
+      show();
+      places.push(area.scrollY);
+    }
+    // What begins between two frames of the game has the time since then, and no more.
+    while (count % 2 === 0) show();
+    let passed = 0;
+    const from = page.now,
+      counted = ui.time.follow(seconds => void (passed += seconds));
+    for (let i = 0; i < 5; i++) show();
+    counted.stop();
+    if (withScreen) assert.ok(Math.abs(passed - (page.now - from) / 1000) < 1e-9, `${passed} seconds`);
+    // What a step throws is told once, and the step is over. What is stopped has no more steps.
+    ui.time.follow(() => {
+      throw new Error('a step');
+    });
+    ui.time.follow(() => void calls++).stop();
+    for (let i = 0; i < 6; i++) show();
+    assert.deepEqual([errors, calls], [['a step'], 0]);
+    await engine.dispose();
+    return places.map(place => Math.round(place * 1000) / 1000);
+  }
+  for (const finger of [{}, { early: 1 }, { moves: 12, far: 450 }, { moves: 3, far: 60, early: 1 }]) {
+    const usual = await thrown(finger);
+    assert.ok(usual.at(-1) > usual[0] + 300, 'it goes on by itself');
+    assert.deepEqual(await thrown({ ...finger, frameRate: 60 }), usual);
+    assert.deepEqual(await thrown({ ...finger, frameRate: 30 }), usual);
+  }
+  const [slow, usual] = [await thrown({ frameRate: 30, withScreen: false }), await thrown({})].map(one => one.at(-1));
+  assert.ok(slow < 0.8 * usual, 'the engine by itself reads another speed');
 });
