@@ -1,0 +1,141 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tools/egret-migrate/auto/command.mjs",
+      "originRole": "First-party `auto` and `guard` commands: reads what the terminal gives, opens the page of a migration and prints how it ended. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/auto/run.mjs",
+      "originRole": "First-party course of a whole migration: tools, study, the search for ways, the new project, writing, comparing and handing over, each step resumed where it stopped. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/auto/state.mjs",
+      "originRole": "First-party keeper of what a migration knows: its state, its story of events and the lock that lets one process work on it. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/auto/tools.mjs",
+      "originRole": "First-party search for and installation of what a migration needs beside itself: TypeScript, Playwright, the engine and Egret Wing. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/auto/wing.mjs",
+      "originRole": "First-party client of a headless Egret Wing that opens the new project, fetches its engine and exports its web pages. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/auto/unzip.mjs",
+      "originRole": "First-party reader of the ZIP files that Egret Wing exports, which lets no entry out of its folder. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/auto/plan.mjs",
+      "originRole": "First-party division of a game into pieces for agents: the common layer first, then screens and windows with what only they use, by what each file needs. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/auto/git.mjs",
+      "originRole": "First-party use of Git worktrees, so that each piece is written in a folder and on a branch of its own and joins the project as one version. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/auto/gates.mjs",
+      "originRole": "First-party checks that a piece must pass before it joins the game: types, tests, ledger, forbidden habits and files of others. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/auto/agents.mjs",
+      "originRole": "First-party adapter for the Claude Code and Codex command lines and for modules in their place: turns, sessions, allowances and what they say. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/auto/prompts.mjs",
+      "originRole": "First-party instructions for the agents that write a piece, look for ways, mend a difference or judge the work of another. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/auto/jobs.mjs",
+      "originRole": "First-party scheduler of pieces and ways: who writes what, when both games are compared, how a difference is mended and when a piece is set aside. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/auto/handover.mjs",
+      "originRole": "First-party writer of the map from old to new files, the guide for agents, the accepted differences and the report of a migration. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/auto/guard.mjs",
+      "originRole": "First-party `guard`: plays a rewritten game as it is now against an earlier version of itself by the same steps. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/auto/acts.mjs",
+      "originRole": "First-party handling of what a person does on the page of a migration: answers, notes, accepted differences, wishes, pause and stop. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/auto/server.mjs",
+      "originRole": "First-party local server of the page of a migration, which answers on this computer alone and to the holder of its key. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/auto/words.mjs",
+      "originRole": "First-party wording of all events of a migration in English and Chinese, for the page and the terminal. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/auto/page/index.html",
+      "originRole": "First-party page of a migration: its frame. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/auto/page/style.css",
+      "originRole": "First-party page of a migration: its look, in light and dark and on small windows. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/auto/page/app.mjs",
+      "originRole": "First-party page of a migration: both games live, desks with progress, the album of screens and the viewer that compares two pictures. The drawing of the egret and all artwork are original. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/explore.mjs",
+      "originRole": "First-party search for the ways through a classic game: presses what can be pressed on every screen, names it as a player sees it and writes the ways as steps files. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/explore-page.mjs",
+      "originRole": "First-party page script that tells the search what is on the stage of a classic game and what listens for touches. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/confined.mjs",
+      "originRole": "First-party player for steps that nobody has read: runs them in a process of its own without rights and passes only what steps may ask for. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/steps-child.mjs",
+      "originRole": "First-party process in which steps run that nobody has read. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/live.mjs",
+      "originRole": "First-party small pictures of games while they are played, for the page of a migration. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-auto.test.mjs",
+      "originRole": "First-party checks of `auto`: division into pieces, agents, gates, comparison and mending, resumption, the page, the search for ways and confined steps, with stand-ins for agents and games. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": [
+    {
+      "en": "tools/egret-migrate/AUTO.md",
+      "zh": "tools/egret-migrate/AUTO.zh-CN.md"
+    }
+  ]
+}

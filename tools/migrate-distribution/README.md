@@ -6,22 +6,31 @@ English | [简体中文](README.zh-CN.md)
 
 | Commands | What you get |
 | --- | --- |
+| `auto` | The whole rewrite in one command, written by Claude Code or Codex on your computer and compared with the original screen by screen. You watch both games on a page meanwhile |
 | `study`, `rewrite`, `review` | A genuine Egret 7 game: a project of [Egret Wing](https://github.com/cnedwin/Egret_rebuild#play-a-template-in-egret-wing) that you go on developing. Pictures, sounds, data, interfaces, skeletons of DragonBones 2 to 5.6, particles and Tiled maps come over by rule, and the ranking of friends in WeChat keeps the program that draws it. What the game does, you or an agent write anew, with the original beside it |
 | `port`, `compare` | The old game as it is, with its own Egret 5 modules, while Egret 7 draws the stage. It stays an Egret 5 project: to change it, edit the old sources and port them again |
 | `inspect`, `convert`, `verify` | A project that uses supported APIs only, moved by rule onto Egret 7 display objects |
 
-Migrate 1.6.0 targets Engine 7.6.0 by default. Run `egret-migrate doctor` to check which local build it found. To select a different build, pass `--engine ./egret2d.mjs` to `doctor`, `inspect`, `convert`, `port`, `study` or `review`. Omit this option on `rewrite`.
+Migrate 1.7.0 targets Engine 7.6.0 by default. Run `egret-migrate doctor` to check which local build it found. To select a different build, pass `--engine ./egret2d.mjs` to `doctor`, `inspect`, `convert`, `port`, `study` or `review`. Omit this option on `rewrite`.
 
 ## Rewrite a game
 
+In one command, with Claude Code or Codex signed in on your computer:
+
 ```sh
-npm install --save-dev --save-exact @egret/migrate@1.6.0 @egret/2d@7.6.0 typescript@5.9.3 playwright-core
+npx --yes @egret/migrate@1.7.0 auto --source ./old-game --out ./new-game
+```
+
+[Have a whole game rewritten](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.7.0/tools/egret-migrate/AUTO.md) says what it does and where you can have a say. Step by step:
+
+```sh
+npm install --save-dev --save-exact @egret/migrate@1.7.0 @egret/2d@7.6.0 typescript@5.9.3 playwright-core
 npx egret-migrate doctor
 npx egret-migrate study --source ./old-game --out ./study
 npx egret-migrate rewrite --source ./old-game --study ./study --out ./new-game
 ```
 
-`study` reads the sources, plays the original in a browser and lists everything that the game does. `rewrite` begins the new project, which shows every interface of the old game at once. `design.md` in it says what is left to write. When a part of it is written, `review` plays both games with the same steps and shows where a picture, a word or a sound differs. [Rewrite an Egret 5 game](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.6.0/tools/egret-migrate/REWRITE.md) goes through each step.
+`study` reads the sources, plays the original in a browser and lists everything that the game does. `rewrite` begins the new project, which shows every interface of the old game at once. `design.md` in it says what is left to write. When a part of it is written, `review` plays both games with the same steps and shows where a picture, a word or a sound differs. [Rewrite an Egret 5 game](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.7.0/tools/egret-migrate/REWRITE.md) goes through each step.
 
 ## Keep an old game running
 
@@ -30,26 +39,26 @@ npx egret-migrate port --source ./old-game --out ./ported
 npx egret-migrate compare --ported ./ported --old ./old-game --out ./compared
 ```
 
-`./ported/web` is the finished web game, and `./compared/index.html` shows the pictures of both sides. It takes projects and published web builds for Egret 5.1.0 to 5.4.1. Read [Port an Egret 5 game](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.6.0/tools/egret-migrate/PORT.md) for the options, the steps file and the limits.
+`./ported/web` is the finished web game, and `./compared/index.html` shows the pictures of both sides. It takes projects and published web builds for Egret 5.1.0 to 5.4.1. Read [Port an Egret 5 game](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.7.0/tools/egret-migrate/PORT.md) for the options, the steps file and the limits.
 
-[Diagnostics](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.6.0/tools/egret-migrate/DIAGNOSTICS.md) explains every error code.
+[Diagnostics](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.7.0/tools/egret-migrate/DIAGNOSTICS.md) explains every error code.
 
 ## Quick start for AI coding agents (Codex / Claude Code / WorkBuddy)
 
 The CLI copies the three Bones 7.1.2 playback modules only when a rig qualifies. These files are byte-for-byte identical to 7.1.0 and 7.1.1. The portable skill ZIP contains instructions only.
 
-Use `--auto-bones` on both `inspect` and `convert` for a classic project declaring dragonBones. Check `original.bones[].playback` in `conversion.json`. For ambiguous names, supply a reviewed `--bones` map of RES triples. Add `"compatibilityOnly": true` to a mapping to keep its previous player. See the [conversion rules and browser checks](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.6.0/tools/egret-migrate/README.md).
+Use `--auto-bones` on both `inspect` and `convert` for a classic project declaring dragonBones. Check `original.bones[].playback` in `conversion.json`. For ambiguous names, supply a reviewed `--bones` map of RES triples. Add `"compatibilityOnly": true` to a mapping to keep its previous player. See the [conversion rules and browser checks](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.7.0/tools/egret-migrate/README.md).
 
-Download the CLI archive and portable skill ZIP from the [Migrate 1.6.0 release](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.6.0). To install the CLI from public npm, run the following command.
+Download the CLI archive and portable skill ZIP from the [Migrate 1.7.0 release](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.7.0). To install the CLI from public npm, run the following command.
 
 ```sh
-npm install --save-exact @egret/migrate@1.6.0
+npm install --save-exact @egret/migrate@1.7.0
 ```
 
 To use GitHub Packages, add `@cnedwin:registry=https://npm.pkg.github.com` to the project’s `.npmrc` and sign in to GitHub Packages with read access. Keep `@egret` on public npm to download the engine.
 
 ```sh
-npm install --save-exact @cnedwin/egret-migrate@1.6.0
+npm install --save-exact @cnedwin/egret-migrate@1.7.0
 ```
 
 Export the built-in agent skill directly into your agent's `skills/` directory (such as `~/.codex/skills`, `./.claude/skills`, or your WorkBuddy workspace skills folder):
@@ -125,4 +134,4 @@ egret-migrate upgrade --source <Egret-7-project> --out <upgraded-project> --pres
 
 Converted projects already bundle the required classic compatibility bridges locally and run without extra runtime dependencies. Advanced projects that wire custom assemblies manually may also import `@egret/migrate/web`, `@egret/migrate/protocol`, `@egret/migrate/theme-factories`, `@egret/migrate/android`, or `@egret/migrate/scene`.
 
-Full workflow documentation and scope boundaries: [Egret Migrate guide](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.6.0/tools/egret-migrate/README.md).
+Full workflow documentation and scope boundaries: [Egret Migrate guide](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.7.0/tools/egret-migrate/README.md).

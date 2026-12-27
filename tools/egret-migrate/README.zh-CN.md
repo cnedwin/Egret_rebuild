@@ -4,7 +4,7 @@
 
 Egret Migrate 是本地命令行工具和 Agent 技能，用来把经典白鹭 5 网页游戏变成白鹭 7 游戏。请把旧工程和它能在浏览器里运行的构建与新工程一起保留。
 
-Migrate 1.6.0 默认使用引擎 7.6.0。运行 `egret-migrate doctor` 核对本机找到的引擎。要指定其他构建，可给 `doctor`、`inspect`、`convert`、`port`、`study` 或 `review` 加上 `--engine ./egret2d.mjs`。`rewrite` 不接受这个参数。
+Migrate 1.7.0 默认使用引擎 7.6.0。运行 `egret-migrate doctor` 核对本机找到的引擎。要指定其他构建，可给 `doctor`、`inspect`、`convert`、`port`、`study` 或 `review` 加上 `--engine ./egret2d.mjs`。`rewrite` 不接受这个参数。
 
 ## 选择路线
 
@@ -18,10 +18,16 @@ Migrate 1.6.0 默认使用引擎 7.6.0。运行 `egret-migrate doctor` 核对本
 | 以后怎样修改游戏 | 在 Wing 里或在代码里修改新工程 | 改原来的工程，再移植一次。Wing，以及小游戏、原生应用和桌面版的导出，都不能用在移植结果上 | 直接修改新工程 |
 | 指南 | [重写白鹭 5 游戏](REWRITE.zh-CN.md) | [移植白鹭 5 游戏](PORT.zh-CN.md) | [convert 路线](#convert-路线) |
 
-先从 `rewrite` 开始：
+电脑上有 Claude Code 或 Codex 时，一条命令就能重写整个游戏，过程中可以在网页上看着新旧两边。做法见[自动重写整个游戏](AUTO.zh-CN.md)：
 
 ```sh
-npm install --save-dev --save-exact @egret/migrate@1.6.0 @egret/2d@7.6.0 typescript@5.9.3 playwright-core
+npx --yes @egret/migrate@1.7.0 auto --source ./old-game --out ./new-game
+```
+
+想一步一步自己做，就从 `study` 和 `rewrite` 开始：
+
+```sh
+npm install --save-dev --save-exact @egret/migrate@1.7.0 @egret/2d@7.6.0 typescript@5.9.3 playwright-core
 npx egret-migrate doctor
 npx egret-migrate study --source ./old-game --out ./study
 npx egret-migrate rewrite --source ./old-game --study ./study --out ./new-game
@@ -49,7 +55,7 @@ npx egret-migrate inspect --source ./old-game --target-host legacy-android
 
 ## 核对转换工程的显示能力
 
-标准包 `@egret/2d@7.6.0` 和单独使用的 Studio 预设都不含可选的 `display` 入口。请在上面安装了 `@egret/migrate@1.6.0` 的工具目录中运行以下命令。将 `ENGINE_ROOT` 设为已构建的引擎标签 `v7.6.0` 源码根目录的绝对路径，`ESBUILD` 设为已安装的 esbuild 模块的绝对路径。只在引擎目录打包单文件。该标签中的迁移工具仍是 1.5.0。
+标准包 `@egret/2d@7.6.0` 和单独使用的 Studio 预设都不含可选的 `display` 入口。请在上面安装了 `@egret/migrate@1.7.0` 的工具目录中运行以下命令。将 `ENGINE_ROOT` 设为已构建的引擎标签 `v7.6.0` 源码根目录的绝对路径，`ESBUILD` 设为已安装的 esbuild 模块的绝对路径。只在引擎目录打包单文件。该标签中的迁移工具仍是 1.5.0。
 
 ```sh
 OUT="$PWD/engine76"
@@ -77,7 +83,7 @@ node "$MIGRATE" convert --source ./old-game --auto-bones --esbuild "$ESBUILD" --
 
 `RenderTexture.drawToTexture` 保留同步光栅化行为。在已适配的 Web 代码里，如需 GPU 快照，可在导出 `createRenderTexture2D` 的引擎包上显式调用 `await texture.drawToTextureAsync(sprite, rect, 1)`。这个 Migrate 扩展会读回像素，供 `getPixel32`、`toDataURL` 和位图复用。输入对象需已绑定到本局引擎，首次挂到舞台后移除仍可使用。调用会等待宿主空闲，适合偶尔截图，每边最多 2,048 像素。缩小快照时越界的旧裁片暂时隐藏，尺寸恢复后重新显示。检查布尔返回值并处理异步异常。失败时保留上次成功的图片，用完后释放纹理。未提供快照入口时会报 `LEGACY_TEXTURE_SOURCE_UNSUPPORTED`。
 
-Migrate 1.6.0 的 CLI 和技能默认以白鹭 7.6.0 为新工程的迁移目标。自动发现仅选择本地版本为 7.6.0 的 `egret2d.mjs` 或 `@egret/2d`。要用其他构建，就用 `--engine` 或 `EGRET_MIGRATE_ENGINE` 指定并写明版本，例如 `--engine ./egret2d-7.4.0.mjs --engine-version 7.4.0`。`rebuild` 沿用原工程锁定的引擎。要更换引擎，请按[迁移核查步骤](#核对白鹭-760-迁移结果)使用 `upgrade`，在新目录复测玩法与存档。
+Migrate 1.7.0 的 CLI 和技能默认以白鹭 7.6.0 为新工程的迁移目标。自动发现仅选择本地版本为 7.6.0 的 `egret2d.mjs` 或 `@egret/2d`。要用其他构建，就用 `--engine` 或 `EGRET_MIGRATE_ENGINE` 指定并写明版本，例如 `--engine ./egret2d-7.4.0.mjs --engine-version 7.4.0`。`rebuild` 沿用原工程锁定的引擎。要更换引擎，请按[迁移核查步骤](#核对白鹭-760-迁移结果)使用 `upgrade`，在新目录复测玩法与存档。
 
 已有工程锁定 7.3.2、7.4.0 或 7.5.0 时，重建仍支持符合要求的独立 RES KTX2 图片。升级到 7.6.0 时，请保留原目录，核对工程 ID，并在同一浏览器、协议、主机和端口下先存档，再用升级版读档。
 
@@ -174,10 +180,10 @@ egret-migrate compile-classic --source ./old-client --compiler ./original-tools/
 
 ## 安装和运行
 
-从 [Migrate 1.6.0 发行页](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.6.0) 下载 CLI 归档，或从公共 npm 安装 `@egret/migrate@1.6.0`，从 GitHub Packages 安装 `@cnedwin/egret-migrate@1.6.0`。CLI 支持将内置技能导出至 Codex、Claude Code 或 WorkBuddy。
+从 [Migrate 1.7.0 发行页](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.7.0) 下载 CLI 归档，或从公共 npm 安装 `@egret/migrate@1.7.0`，从 GitHub Packages 安装 `@cnedwin/egret-migrate@1.7.0`。CLI 支持将内置技能导出至 Codex、Claude Code 或 WorkBuddy。
 
 ```text
-npm install --save-exact @egret/migrate@1.6.0
+npm install --save-exact @egret/migrate@1.7.0
 npx --no-install egret-migrate skill --out ./.claude/skills
 ```
 
@@ -185,7 +191,7 @@ npx --no-install egret-migrate skill --out ./.claude/skills
 
 ```text
 node tools/egret-migrate/pack.mjs --esbuild <esbuild-module> --npm <npm-cli.js> --out <new-package-dir>
-npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-1.6.0.tgz
+npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-1.7.0.tgz
 ```
 
 使用安装后的 `egret-migrate` 命令，也可以直接运行 `node <tool-folder>/node_modules/@egret/migrate/bin.mjs`。CLI 可以在引擎仓库之外运行。准备固定版本的白鹭 7 `egret2d.mjs`（7.0.2 或更高；7.2.0 起精灵表帧的平铺填充会平铺，7.0 上按拉伸绘制）、esbuild 模块和带 Chromium 的 Playwright。扫码预览另需 qrcode-generator 2.0.4。使用时显式传入这些工具的路径。
@@ -304,7 +310,7 @@ DragonBones 的 `curve` 以四个数表示一段从 (0, 0) 到 (1, 1) 的三次�
 
 ## 核对白鹭 7.6.0 迁移结果
 
-用 `egret-migrate --version` 确认版本为 1.6.0。在完成构建的仓库中，也可以用 `node tools/egret-migrate/bin.mjs` 替换下方的 `egret-migrate`。保留可玩的旧版，在副本上操作。以下命令假定已安装 esbuild、Playwright，并已确认场景脚本可信。
+用 `egret-migrate --version` 确认版本为 1.7.0。在完成构建的仓库中，也可以用 `node tools/egret-migrate/bin.mjs` 替换下方的 `egret-migrate`。保留可玩的旧版，在副本上操作。以下命令假定已安装 esbuild、Playwright，并已确认场景脚本可信。
 
 ```sh
 egret-migrate doctor --engine ./egret2d.mjs

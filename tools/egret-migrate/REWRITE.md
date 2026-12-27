@@ -6,9 +6,11 @@ Egret Migrate helps you turn a classic Egret 5 web game into a genuine Egret 7 g
 
 Pictures, sounds, data, interfaces and skeletons come over by rule. What the game does is written anew, by you or by a coding agent, with the original beside it. Then both games play the same steps, and a report compares them screen by screen.
 
+[`auto`](AUTO.md) goes the way below by itself, with the coding agents on your computer. This guide is for doing it step by step, and for finishing by hand what `auto` set aside.
+
 This is programming work. If your game only has to run again and will hardly change, take [`port`](PORT.md): it is much quicker, but the result stays an Egret 5 project.
 
-Migrate 1.6.0 targets Engine 7.6.0 by default. Run `egret-migrate doctor` to check which local build it found. To select a different build, pass `--engine ./egret2d.mjs` to `doctor`, `inspect`, `convert`, `port`, `study` or `review`. Omit this option on `rewrite`.
+Migrate 1.7.0 targets Engine 7.6.0 by default. Run `egret-migrate doctor` to check which local build it found. To select a different build, pass `--engine ./egret2d.mjs` to `doctor`, `inspect`, `convert`, `port`, `study` or `review`. Omit this option on `rewrite`.
 
 ## The way in short
 
@@ -33,7 +35,7 @@ Migrate 1.6.0 targets Engine 7.6.0 by default. Run `egret-migrate doctor` to che
 | Egret Wing 1.8.0 or newer | [How to install it](https://github.com/cnedwin/Egret_rebuild#play-a-template-in-egret-wing) |
 
 ```sh
-npm install --save-dev --save-exact @egret/migrate@1.6.0 @egret/2d@7.6.0 typescript@5.9.3 playwright-core
+npm install --save-dev --save-exact @egret/migrate@1.7.0 @egret/2d@7.6.0 typescript@5.9.3 playwright-core
 npx egret-migrate doctor
 ```
 
@@ -164,7 +166,7 @@ listQuest.fill(rows(), {
 root.own(on('quest', () => (listQuest.items = rows())));
 ```
 
-[The reference](skill/rewrite.md) has tables from the old code to the new, the rules of a Wing project, what the old engine really does, and a small common layer that runs. It is written for coding agents and serves people as well. To let an agent do the work, install the [skill](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.6.0/tools/egret-migrate/README.md#use-with-an-agent) and tell it which game to rewrite.
+[The reference](skill/rewrite.md) has tables from the old code to the new, the rules of a Wing project, what the old engine really does, and a small common layer that runs. It is written for coding agents and serves people as well. To let an agent do the work, install the [skill](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.7.0/tools/egret-migrate/README.md#use-with-an-agent) and tell it which game to rewrite.
 
 Show the game in Wing's window only while it runs. When a file is half written and the stage reports an error, Wing tries to repair the game by itself and may replace `game.mjs`; see [Questions](#questions).
 

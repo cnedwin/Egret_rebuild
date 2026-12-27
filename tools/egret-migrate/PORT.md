@@ -10,12 +10,12 @@ English | [简体中文](PORT.zh-CN.md)
 
 Use `port` for a game that has to run again as it was and will hardly change, or when only its published build is left. All three routes are compared in the [README](README.md#choose-a-route). Error codes are explained in [Diagnostics](DIAGNOSTICS.md).
 
-Migrate 1.6.0 targets Engine 7.6.0 by default. Run `egret-migrate doctor` to check which local build it found. To select a different build, pass `--engine ./egret2d.mjs` to `doctor`, `inspect`, `convert`, `port`, `study` or `review`. Omit this option on `rewrite`.
+Migrate 1.7.0 targets Engine 7.6.0 by default. Run `egret-migrate doctor` to check which local build it found. To select a different build, pass `--engine ./egret2d.mjs` to `doctor`, `inspect`, `convert`, `port`, `study` or `review`. Omit this option on `rewrite`.
 
 ## Quick start
 
 ```sh
-npm install --save-dev --save-exact @egret/migrate@1.6.0 @egret/2d@7.6.0 typescript@5.9.3 playwright-core
+npm install --save-dev --save-exact @egret/migrate@1.7.0 @egret/2d@7.6.0 typescript@5.9.3 playwright-core
 npx egret-migrate doctor
 npx egret-migrate port --source ./old-game --out ./ported
 npx egret-migrate compare --ported ./ported --old ./old-game --out ./compared

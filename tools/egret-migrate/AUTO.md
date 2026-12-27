@@ -2,7 +2,7 @@
 
 English | [简体中文](AUTO.zh-CN.md)
 
-`egret-migrate auto` takes an Egret 5 game from its old project to a project of Egret 7 in one command. It plays the original to learn what is in it, begins the new project, has your coding agents write it piece by piece, and holds both games side by side until they agree. You can watch it in the browser, and you are asked for nothing while it works.
+`egret-migrate auto` takes an Egret 5 game from its old project to a project of Egret 7 in one command. It plays the original to learn what is in it, begins the new project, has your coding agents write it piece by piece, and holds both games side by side until they agree. You can watch both games in the browser while it works, and it asks you nothing on the way.
 
 It does by itself what [the rewrite guide](REWRITE.md) has you do step by step. The result is the same: an ordinary project of Egret Wing without anything of the old engine in it.
 
@@ -11,12 +11,12 @@ It does by itself what [the rewrite guide](REWRITE.md) has you do step by step. 
 You need Node.js 26, Git, the sources of the game, and [Claude Code](https://claude.com/claude-code) 2.1.314 or newer, or [Codex](https://openai.com/codex), signed in on this computer. The agents work on your account and use up its allowance.
 
 ```sh
-npx --yes @egret/migrate@1.6.0 auto --source ./old-game --out ./new-game
+npx --yes @egret/migrate@1.7.0 auto --source ./old-game --out ./new-game
 ```
 
 TypeScript, Playwright, Egret 7.6.0 and Egret Wing are installed into `~/.egret-migrate` where they are missing. The old project is only read.
 
-The terminal shows an address on this computer. Open it to see how far the game is, what each agent does at the moment, and the pictures of both games. You can pause there, or tell the agents something.
+The [workbench](#the-workbench) opens in your browser. You can close it and come back at any time. The terminal shows its address.
 
 Everything the run knows stands in `new-game-migration`. After a restart, a stop with Ctrl+C or a used-up allowance, run the same command again: it goes on where it was.
 
@@ -43,12 +43,34 @@ Once all pieces on a way through the game are there, both games play it with the
 
 An agent that brings nothing further begins afresh, then the other agent tries, and then the piece is set aside with the reason while the rest goes on. Pieces set aside are the only ones that wait for you.
 
+## The workbench
+
+The page shows the game change sides: the egret at the top flies as far as the work has come.
+
+- **Both games, live.** While they are played side by side you see them run, the original on the left and the new one on the right, with every touch. While an agent writes, a screen of the game goes from outline to colour as its things are done.
+- **Who does what.** Each piece under way has a desk with the agent, what it does at the moment, and a bar for how much of the piece is written. While something is waited for, such as an allowance that comes back at three o'clock, the page counts down to it.
+- **The album.** Every screen that was compared, one strip for each way through the game. A screen is grey while only the original has it, and turns to colour with a tick once both agree.
+
+Nothing here has to be pressed. If you want to have a say, these are there:
+
+| | |
+| --- | --- |
+| Click a screen | Opens both pictures: slide one over the other, blink between them, put them side by side, or mark what differs |
+| **Leave it as it is** | You take the difference as meant. The report and the ledger of the project keep it |
+| **Change it so** | Write what you would like, also for a screen that agrees already. An agent gets the screen with your words, and the way is played again |
+| **For you to look at** | Questions of the agents and pieces that were set aside. It goes on without your answer |
+| The line at the bottom | Tells all agents something, from their next turn on |
+| **Pause**, **Stop** | Pause lets every agent end its turn first. Stop ends the run, and the same command goes on |
+
+The page follows the language and the light or dark look of your browser, and works on a small window too.
+
 ## What you decide
+
 
 Agents decide as the original does. What only you can know they write down as a question, and go on. Questions, decisions and pieces set aside stand on the page and in `new-game-migration/report.md`. Answer on the page, or with the next run:
 
 ```sh
-npx --yes @egret/migrate@1.6.0 auto --out ./new-game --note "The daily bonus no longer needs the server. Give it at midnight."
+npx --yes @egret/migrate@1.7.0 auto --out ./new-game --note "The daily bonus no longer needs the server. Give it at midnight."
 ```
 
 The run ends with one of these:
@@ -74,6 +96,7 @@ The run ends with one of these:
 | `--until plan` | Stops once the project is begun and the pieces are laid out, before an agent writes anything |
 | `--no-judge`, `--no-scout` | Leaves out the second agent, or the agent that looks for the rest |
 | `--no-open`, `--port 4900` | Does not open the page, or gives it this port |
+| `--stay` | Leaves the page open when the run has ended. In a terminal that is the default |
 | `--show` | Only shows the page of a migration |
 | `--run <folder>` | Another folder for what the run knows |
 
@@ -86,7 +109,7 @@ Open the project in Wing, or have an agent work on it. `AGENTS.md` says how the 
 After a change, `guard` shows what a player would notice:
 
 ```sh
-npx --yes @egret/migrate@1.6.0 guard --project ./new-game
+npx --yes @egret/migrate@1.7.0 guard --project ./new-game
 ```
 
 It exports the game as it is and as it was in the last commit, plays both along the steps in `design/steps`, and compares pictures, sounds and values. It ends with an error when something differs. `--from main` takes another version. The old game is not needed for this. What you meant to change is listed as well: look at it, commit it, and the next `guard` begins there.

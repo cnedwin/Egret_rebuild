@@ -247,7 +247,7 @@ process.exit(bad ? 2 : 0);`
     ...{
       title: 'Game',
       engine: '7.6.0',
-      tool: '1.6.0',
+      tool: '1.7.0',
       options: {},
       study: { place: 'study' },
       jobs: [...pieces, ...walks]

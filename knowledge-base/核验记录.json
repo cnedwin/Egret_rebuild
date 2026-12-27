@@ -1,397 +1,353 @@
 {
   "schemaVersion": 1,
-  "knowledgeBaseVersion": "0.45.1",
-  "checkedAtUtc": "2026-10-13T13:23:47.3230743Z",
+  "knowledgeBaseVersion": "0.61.0",
+  "checkedAtUtc": "2026-12-27T10:38:46.845Z",
   "status": "passed",
   "scope": "documentation_structure_only",
   "registryCounts": {
     "requirements": 21,
     "decisions": 17,
     "hypotheses": 8,
-    "deliverables": 49,
-    "sources": 98
+    "deliverables": 65,
+    "sources": 114
   },
-  "markdownFiles": 289,
-  "localLinksChecked": 2455,
-  "registryReferencesChecked": 1218,
-  "publicCandidateFilesScanned": 512,
+  "markdownFiles": 749,
+  "localLinksChecked": 4848,
+  "registryReferencesChecked": 1573,
+  "publicCandidateFilesScanned": 984,
   "issues": [],
   "fileHashes": [
     {
-      "path": "documentation-layout.json",
-      "sha256": "1d5a7b53c0b143d1e4d28afbb10cfe945680235c0434960a9c29dc8f89dfdd24"
-    },
-    {
-      "path": "README.md",
-      "sha256": "45084a8f88b9e1529610a16acd96ef225951ca15825a35101859cdd7341f83bd"
-    },
-    {
-      "path": "README.zh-CN.md",
-      "sha256": "c0d04e9c85db0604d957241695962b8db199661aeefe217230f8fda2e6b16ea8"
-    },
-    {
-      "path": "Cns/当前版本.json",
-      "sha256": "bc061a7a4a130b77dc856c4caf80c6142677ca9e665954c8fff602420fa3dfbf"
-    },
-    {
       "path": "Cns/ACKNOWLEDGEMENTS.md",
-      "sha256": "903dfab1d8534312c45a8c91f639e3f52bf077ae1f9fefbce676b3330fc6203e"
+      "sha256": "bf680752acff234165cf8fc574b3bf17cfb50304fdb108db7d946cf590bd15c5"
     },
     {
-      "path": "Cns/CHANGELOG.md",
-      "sha256": "b318813681f0c67846bf5313d21431e933a365f5262e4d662820ac9050e5aeb1"
-    },
-    {
-      "path": "Cns/CONTRIBUTING.md",
-      "sha256": "2871da3c6741b3f98d4d8832630e5b3b04be9633631bc7e72d8aaffd0ff06170"
-    },
-    {
-      "path": "Cns/README.md",
-      "sha256": "6886dca2052ac9de2baa24f30fc6279637604418adb7f2111847a9f30a037192"
-    },
-    {
-      "path": "Cns/archive/第二轮研究.md",
-      "sha256": "70081fdb978a41ed27e941ebb618dbf1d85bd61b6176e939bee35ce8942d2c3a"
-    },
-    {
-      "path": "Cns/archive/第三轮研究.md",
-      "sha256": "e9a440a5116e0e7b52c5a1d661fd9fc572bb4a2737f229b4d9fb22f7956722ab"
+      "path": "Cns/archive/根说明截至0.52.0.md.txt",
+      "sha256": "a8704762502a2c0683475ff9e54e19195125d5fc4cd48adf9739569ae31a00e7"
     },
     {
       "path": "Cns/archive/第一轮研究.md",
       "sha256": "acb8d98a91ad732b31125f2fdec8adb8e81b79180464ce63ad4fbb9fdd48e75d"
     },
     {
+      "path": "Cns/archive/第三轮研究.md",
+      "sha256": "e9a440a5116e0e7b52c5a1d661fd9fc572bb4a2737f229b4d9fb22f7956722ab"
+    },
+    {
+      "path": "Cns/archive/第二轮研究.md",
+      "sha256": "70081fdb978a41ed27e941ebb618dbf1d85bd61b6176e939bee35ce8942d2c3a"
+    },
+    {
+      "path": "Cns/CHANGELOG.md",
+      "sha256": "ed113048ff8a88dc8e6f084879dfe6f1bea2bc93fbdf49962a1329d7b8a30197"
+    },
+    {
+      "path": "Cns/CONTRIBUTING.md",
+      "sha256": "059a3ee6ce3f96bea1713c6ba81b4bac357e53ff91002c20be063f9f7cb9a7df"
+    },
+    {
+      "path": "Cns/docs/2d-textures.md",
+      "sha256": "a30775a7d4a6777f166ceb4c85907b7d370e14629bd7a8d540c4f2845d0fc0d5"
+    },
+    {
+      "path": "Cns/docs/2d-upgrade-acceptance.md",
+      "sha256": "0e592f507fe8af1ed0c5ee7d61e92ffb11344d6bd50240fb9722539185e0ae45"
+    },
+    {
       "path": "Cns/docs/3d-cpu-scene-contract.md",
-      "sha256": "2e30e4ed3adeac3ef75b0e8baf0cd7f1368d034f1e5b5424354ddd233cc77fb7"
+      "sha256": "9903fbf48f8caa691db8957c6c2e9abae811cee6b8694bb64edf62c019d0d9c2"
     },
     {
       "path": "Cns/docs/3d-cpu-scene-evidence.md",
-      "sha256": "484f77efe458b2a284e4701f3c742d419df89f5a8c238612903f0d8246447243"
+      "sha256": "b3805bd7834377cdeaaf829fb999892569cb20e8d1ac99f9c3fdfc8674a966d5"
     },
     {
       "path": "Cns/docs/3d-foundation.md",
-      "sha256": "f8aa4ed10d7424b3336e8aa5c4e8119d7cfc267db33d4cd64ae797fb04a11e38"
+      "sha256": "aa728c073b23b9cc907c44ce8332437d1d62ce943344d7f7f90971f33503ad41"
     },
     {
       "path": "Cns/docs/3d-webgpu-mesh-contract.md",
-      "sha256": "24f9170ef93cb2e5b29f836f589fc4f6835c6752e68dd870add6c18552ac11af"
+      "sha256": "e4c98e5e2c7e61546bbcf33d0a6af3ff6aa0683e9896bef58ffb1ba55bf50588"
     },
     {
       "path": "Cns/docs/3d-webgpu-mesh-evidence.md",
-      "sha256": "e5bc7ba2356a2e80dd4c10ba4770296d2a581d67f178d9d6fe0cd2c48e23214c"
+      "sha256": "9b03d3a9e4d312b1b036aaca154c48a2aba1ffc09791d117d4f0e466195f502b"
     },
     {
-      "path": "Cns/docs/标量补间契约.md",
-      "sha256": "fbf3776807a5885494f42d2fee05555d268aa59b7792590c8d7a4a79e5db2342"
+      "path": "Cns/docs/agent-bench.md",
+      "sha256": "2572870999c8bd25819b8539ca1a3b9e950bf963432034a538eabfac83af16a7"
     },
     {
-      "path": "Cns/docs/标量补间证据.md",
-      "sha256": "ee04779b07945e749757f169886454e1fa90b9c3610e5ba70aae1dc7d22a9ac8"
+      "path": "Cns/docs/agent-guide-routing-study.md",
+      "sha256": "eb1d42663e41cec1789763222b8e4bac08b3c756c6aaaa68ea54cb54b4bd81b4"
     },
     {
-      "path": "Cns/docs/仓库路径身份与换行规范.md",
-      "sha256": "cce6331505479a2ecfe93a60176437d7d75bfd83a98de3ef56f7dcd084e4922c"
-    },
-    {
-      "path": "Cns/docs/仓库路径与换行验证记录.md",
-      "sha256": "0f94572494e6c48341373471c54015446e1f67e1ab0d6eb400f9f4918f397a95"
-    },
-    {
-      "path": "Cns/docs/产品需求说明书.md",
-      "sha256": "f34fac1de90cad1b367f621adcb98991e554fd15ff3b95dcc8ccbe5eb24c2417"
-    },
-    {
-      "path": "Cns/docs/产品组成.md",
-      "sha256": "d4340567d44fb78c90232e2594247c5e85325585d3fedecb251e5d81ca679e2a"
-    },
-    {
-      "path": "Cns/docs/代码规范与质量门禁.md",
-      "sha256": "9aa4bc62bb42bc7b2dec01dbf4ed4f24d3898acc2cd5b754d6e6b5b7dafacdab"
-    },
-    {
-      "path": "Cns/docs/独立实现与第三方依赖规范.md",
-      "sha256": "30fe03921cdadd5852de183e267ad23e50a8c88cfeae19ea90face68a3abee6c"
-    },
-    {
-      "path": "Cns/docs/工程规划.md",
-      "sha256": "5934e7b43e4b314e2a88bb540768eba511096ab981afac6a3e978c4b57f256a7"
-    },
-    {
-      "path": "Cns/docs/工程技术架构与项目结构.md",
-      "sha256": "f3046831310e86efb6a912c9322947dddf00d6aec418b33a1535da9644027228"
-    },
-    {
-      "path": "Cns/docs/工程事务核心合同.md",
-      "sha256": "49f39a0a5b2356dbb7e4187206bafc1143a3edf898cea3f98137eedebd39cc28"
-    },
-    {
-      "path": "Cns/docs/工程事务核心实现证据.md",
-      "sha256": "e0d3ecd946865de06bd948084d521aa7651e9f099849299060c83796e6a9ce2b"
-    },
-    {
-      "path": "Cns/docs/公共3D场景契约.md",
-      "sha256": "6fcdacce4bd4ac308de7c2401d32d3c26e3b979d886a92b6c15d24391c1d43db"
-    },
-    {
-      "path": "Cns/docs/公共API设计与命名规范.md",
-      "sha256": "68e577bca4f5f5e062f7248031d5de490f4faefe4a1e6c03fd1ff32ea54b0fa0"
-    },
-    {
-      "path": "Cns/docs/核心框架实现记录.md",
-      "sha256": "b42b6b568b62f85f03c35a9b8f69164f0c367519dcf7da5de0c8b771a2d5d0ac"
-    },
-    {
-      "path": "Cns/docs/核心框架首段实现计划.md",
-      "sha256": "0e14c948bd6e7170e08684aa47064712f0c47ba6ae9daea407e269b7771313f3"
-    },
-    {
-      "path": "Cns/docs/核心框架证据缺口与研究清单.md",
-      "sha256": "6d164fbd847a50333e63333c606e70373cbf5cc96b1a9b1a38032551e1edd9a5"
-    },
-    {
-      "path": "Cns/docs/核心优势与验证.md",
-      "sha256": "8f95d3b60b9a594e69540478634bc21bcfcf381c469a5b64d95667f852221bef"
-    },
-    {
-      "path": "Cns/docs/技术白皮书.md",
-      "sha256": "527da7081fabdf350785a03ba42c51a615f8b615a26672a87c29b5d4ac6e6374"
-    },
-    {
-      "path": "Cns/docs/技术架构.md",
-      "sha256": "a0b6ac86e7dae2b728572c6693f262966557362bd8ccf99fd08f23e38f352619"
-    },
-    {
-      "path": "Cns/docs/交付计划.md",
-      "sha256": "0af601ab2cabe66ba358b62a57fc2b9989f2f8dbe95cf735e3a33d0e54646fc6"
-    },
-    {
-      "path": "Cns/docs/竞品演进与生态.md",
-      "sha256": "f5db4d0f6f8ebeb5d91c04229141cc7b88a9c02152569fbac452a1f80c448b09"
-    },
-    {
-      "path": "Cns/docs/九宫格几何NS1契约.md",
-      "sha256": "b8d08882f7cd318ac40790df6ab435b0ec6d9cd30250bf40cae6a320e23211e1"
-    },
-    {
-      "path": "Cns/docs/九宫格几何NS1证据.md",
-      "sha256": "2c5e280d7d19c6f92868b5a4dae29bcaa2105fa1de4cf8d9058c716ea89c9945"
-    },
-    {
-      "path": "Cns/docs/旧工程迁移.md",
-      "sha256": "1ae544b31809cc6f5c470c825c9fbbd637f18dfd0ec9a01a50974f0b9d359514"
-    },
-    {
-      "path": "Cns/docs/决策与开放问题.md",
-      "sha256": "d036663f357ed616a961a94fc60572dda935f5c197c45d6910b0fc656808138c"
-    },
-    {
-      "path": "Cns/docs/开源参考实现与采用方案.md",
-      "sha256": "db414bf3f13cd302b8e19f64228d6514f5979491b727f561de0ecd277e4f6fb9"
-    },
-    {
-      "path": "Cns/docs/开源实现优先与验证分工.md",
-      "sha256": "75029af917aed03a27569ebd83f427eb0080525c58e09f197b2188170d6acd5b"
-    },
-    {
-      "path": "Cns/docs/开源协作与公开表达规范.md",
-      "sha256": "d40b31f39b08cb7af6bf4a422e9c760019e4a3735007e0474803a1ebb237d656"
-    },
-    {
-      "path": "Cns/docs/历史资产与研究边界.md",
-      "sha256": "c286a7e254804b7c9772485b8c7ec2aec96a89f643c8dd1beaeef7818194d154"
-    },
-    {
-      "path": "Cns/docs/命名图集契约.md",
-      "sha256": "9376edad41c83ae5a475b18dffe84c80accb848585d6f38be5bcbc109f6d055a"
-    },
-    {
-      "path": "Cns/docs/命名图集证据.md",
-      "sha256": "9b958bfb027a0e2a4f54b5a6c5c10a81cc38283af3228e5fb2aacdfde6c32483"
-    },
-    {
-      "path": "Cns/docs/设计理念与定位.md",
-      "sha256": "6b7c8c264f246763c6616630910ce4549bba13ca2e1bfe6cb9670f7383c41021"
-    },
-    {
-      "path": "Cns/docs/社区参与.md",
-      "sha256": "ac9dc1a71b01df744acc36bf4a0d1a661f38b94f33209fe27a3d8eeb565c43d5"
-    },
-    {
-      "path": "Cns/docs/时钟驱动序列动画契约.md",
-      "sha256": "01f236961836641690317db6ba076bc5b8c7a13a755348d7ab40fc083d7e5e83"
-    },
-    {
-      "path": "Cns/docs/时钟驱动序列动画证据.md",
-      "sha256": "3602d358896e825d36959bda7a8b2ec68e231c87d8117b075eb7617e1ac81582"
-    },
-    {
-      "path": "Cns/docs/术语表.md",
-      "sha256": "87990e3b64cb9d887b68751876d9b8cfe4045d8c9aa04caef964498656da9cd3"
-    },
-    {
-      "path": "Cns/docs/双语文档与推送前检查.md",
-      "sha256": "cabdf49de67a9af98d305554048799a9e436d0f1f6f829963552ccadc6055209"
-    },
-    {
-      "path": "Cns/docs/图形后端编译与原生Runtime选型.md",
-      "sha256": "02f9c9e2990634cdd14f466b9e8486fdd9dcc271f4590ce8342d7e7535f6e9c1"
-    },
-    {
-      "path": "Cns/docs/文字显示TF1契约.md",
-      "sha256": "f7e99183fcea0bbbfade0aa2d1fa38a66d64d504d4a60d07b95617ca38d2609f"
-    },
-    {
-      "path": "Cns/docs/文字显示TF1证据.md",
-      "sha256": "f217769146df71c10b54b61c20f5641e392fd78757702f99099fafefd73f1298"
-    },
-    {
-      "path": "Cns/docs/文字栅格T1契约.md",
-      "sha256": "b0a5cefef249d203f673f6322267ecdd2801e009aa64b2928bd225ced2f3f5b8"
-    },
-    {
-      "path": "Cns/docs/文字栅格T1证据.md",
-      "sha256": "ce28c7b2f87c75ad5583ccf94400f511dba957b2ed430b3349c7d7add04649a4"
-    },
-    {
-      "path": "Cns/docs/纹理Profile的CPU证据与待完成门禁.md",
-      "sha256": "fa327dd91378af3c1e59ebec823e7acf245aabb2885f33942a654decd5d48a50"
-    },
-    {
-      "path": "Cns/docs/显示命中HT1.md",
-      "sha256": "1fae95b096f8c5958587497ea85731a0d113b51b34c8343e472185f77d24fd1f"
-    },
-    {
-      "path": "Cns/docs/显示内容边界契约.md",
-      "sha256": "2243999008b5ebf5e58e819b167adb31ebc1c3a461c45c653dd9811673c27431"
-    },
-    {
-      "path": "Cns/docs/显示内容边界证据.md",
-      "sha256": "790575a0bd6c52526f9d4a7641b0ea8e24a15d5bcbfa6cc7a954d30ced326ea5"
-    },
-    {
-      "path": "Cns/docs/显示拾取示例.md",
-      "sha256": "0accd87786662dd8f63bb2c72e0d3c147a65d25a606706b96b88bebb9c4c44cf"
-    },
-    {
-      "path": "Cns/docs/显示树扩展性.md",
-      "sha256": "dc9fcd3a028c53459db1400d3663958127b8b8a6793b539ef0d8d0fd8cda8e98"
-    },
-    {
-      "path": "Cns/docs/显示与帧执行合同.md",
-      "sha256": "ba5009d0d9767d309f6ae3047e53ef17cda48c0ecebaa7f03708551db9c69f0a"
-    },
-    {
-      "path": "Cns/docs/显示与帧执行实现计划.md",
-      "sha256": "635325aaa2a7c1d7d3dbbc34b2acf75203a7b02d8e4b1b1072249bd90faf38c8"
-    },
-    {
-      "path": "Cns/docs/显示与帧执行实现记录.md",
-      "sha256": "012021e46b132244aa4b1f7cd4305cf8bd081fa6c0e3c906f8767f2e4109c78e"
-    },
-    {
-      "path": "Cns/docs/显示坐标查询契约.md",
-      "sha256": "8e6bfbc874bec4e6cda5c24123be420caf4ad51af4481048f4461dc5bd13018a"
-    },
-    {
-      "path": "Cns/docs/显示坐标查询证据.md",
-      "sha256": "089da44799cf278498f7726ab1bc0553590178e4d00723054a9e79add1492a6f"
-    },
-    {
-      "path": "Cns/docs/显式时间序列播放器契约.md",
-      "sha256": "6db7ac80073b070891071594a90f4c79fc36590fa22b1644523511c4c93bb64b"
-    },
-    {
-      "path": "Cns/docs/渲染引擎与运行时.md",
-      "sha256": "f1f4787639a1589678e8b7b6a82cc10ffec4880191b1f0c2c29d79ca8922e7f6"
-    },
-    {
-      "path": "Cns/docs/游戏时间核心契约.md",
-      "sha256": "fc67d70a95abeb696c248bf98e55dc0d3789dffc1f0f5bb12ed5ed4478fa2e8c"
-    },
-    {
-      "path": "Cns/docs/游戏时间核心证据.md",
-      "sha256": "7aff3d7cdaf300ba213f6f49cdf46d6001abf103e7a38384d791ccef5b9a448b"
-    },
-    {
-      "path": "Cns/docs/知识库维护.md",
-      "sha256": "e996a5f9524b5e1393c2ece0c1adab77ba827b10b1a72847e12ec6928b2b5c44"
-    },
-    {
-      "path": "Cns/docs/主鼠标输入契约.md",
-      "sha256": "8cca508cf5b5aa6ffd676dbde9574d907268ffbef3c881ced59b4d49639531dd"
-    },
-    {
-      "path": "Cns/docs/资源核心合同.md",
-      "sha256": "2e7a111ba400e8135e0d16fb9c0fa291188238dc079da4f7fd3d903db50f5797"
-    },
-    {
-      "path": "Cns/docs/资源核心实现记录.md",
-      "sha256": "30823285766bb8afce7643e523511411f8865b0c4202af7d21bcf0a29270cfd6"
-    },
-    {
-      "path": "Cns/docs/资源批量获取.md",
-      "sha256": "a8051df39c1281eae42f3a3fd1852944788cdc6e120de5422e73e4c9ed60763b"
-    },
-    {
-      "path": "Cns/docs/字节读取器BR1契约.md",
-      "sha256": "c4f4203a62c06996cb251afafad7ff6151a63002f1311a2865f35bd1580f5158"
-    },
-    {
-      "path": "Cns/docs/字节读取器BR1证据.md",
-      "sha256": "04e326b77a226115b2d03bd94c4c9bff9a157a05536c08954b36a1a5cf2ca92a"
-    },
-    {
-      "path": "Cns/docs/字节写入器BW1契约.md",
-      "sha256": "b299b08f5796395fb4f486b8e5e3a2cf04dfc48544f469b38596758e04ad93e5"
-    },
-    {
-      "path": "Cns/docs/字节写入器BW1证据.md",
-      "sha256": "4c2c362ca9d4b4e66376658e209787f28df91043ef2d060b0138977e9b099b47"
-    },
-    {
-      "path": "Cns/docs/自有纹理几何与Mesh2D契约.md",
-      "sha256": "f8f01b5e6462d00a247d2879506745fdb7294369031521c3a0b87809b84384d9"
-    },
-    {
-      "path": "Cns/docs/自有纹理几何与Mesh2D证据.md",
-      "sha256": "53c635ff3a2cf30098edb835e5a2d02b76b3d1da741a71d61c4697d93b57aebb"
+      "path": "Cns/docs/agent-guide.md",
+      "sha256": "158d0e1f7f54fba030cbe6dfaf76b3357ba0501279a518c580ef944c4c981972"
     },
     {
       "path": "Cns/docs/AI创作与工程接口.md",
-      "sha256": "7ac30df8ed0f0f10efe70c6faf1295df6ffa1d98d46230c812fe27abfa91fc19"
+      "sha256": "de5a81a4c95b04ec285f77fe617862593fbe9618a0008eec1d39c157e0e565f8"
+    },
+    {
+      "path": "Cns/docs/android-device-validation.md",
+      "sha256": "c187f02cf67120427708ca486f3936b189a23a196fdecfc3d52ee1b10f514f0d"
+    },
+    {
+      "path": "Cns/docs/android-migration-build-kit.md",
+      "sha256": "4206e8d22eed2b23e8346136e9883e8fdee69d203da09e3bfcdc8931e0e7f7f2"
+    },
+    {
+      "path": "Cns/docs/android-native-release-20261129.md",
+      "sha256": "0d722c05330cbd54ddab3a83482805e01e9b3733ec17a47103980f7d45ee0197"
+    },
+    {
+      "path": "Cns/docs/android-native-text-editing.md",
+      "sha256": "79d36573c978a4052f23c0f7ae1b2acf4de54ae1629d62f5109f69e413b3a2ac"
+    },
+    {
+      "path": "Cns/docs/android-project-player-v8.md",
+      "sha256": "bbee1b61b51b03e95868fef2a46572702f940e535d3e91d5d3c22803d07b27b4"
+    },
+    {
+      "path": "Cns/docs/android-project-player.md",
+      "sha256": "2dd1f9991466d65ca1d7e38f735551f25e3bde307ae8b7e6135a1b9145573eb9"
+    },
+    {
+      "path": "Cns/docs/api-reference.md",
+      "sha256": "6eed5adf26ba10b78c2fb01d8d844ba016fee3eac1cda18fbcb48d4d4c5600a1"
+    },
+    {
+      "path": "Cns/docs/architecture-and-engineering-plan.md",
+      "sha256": "7ceffc37539040ff7652025dace790d117380548094437c90be7236acef379e0"
+    },
+    {
+      "path": "Cns/docs/atlas-frame-layout-contract.md",
+      "sha256": "ce9625c8dbacb4d22f9434a15e16ff92d090567a7db28361e6b7b6cb55f95300"
+    },
+    {
+      "path": "Cns/docs/atlas-frame-layout-evidence.md",
+      "sha256": "2da93f3644356427dd577b072cd97c1238bd73f0afcd53782242350fa329865e"
+    },
+    {
+      "path": "Cns/docs/atlas-import-plan-contract.md",
+      "sha256": "8fe2f2a5c6fcc434a7e9dc26fcbf896ec6993ebee242137f82051c61ef48206e"
+    },
+    {
+      "path": "Cns/docs/atlas-import-plan-evidence.md",
+      "sha256": "e3c3e28f62dc960d74686698f64ce1851f381792779f826638d10ddbc065bf73"
+    },
+    {
+      "path": "Cns/docs/audio.md",
+      "sha256": "60d0b48aff7891a122c09f76c5c279c3fe6364fe8edc4d60746c29aa8e0d7c90"
+    },
+    {
+      "path": "Cns/docs/authored-scene3d.md",
+      "sha256": "ab1f128d9c4a08f1cd0f0466c2fc2f4efe57b8f239e8f258e0d0bb44b7aaef78"
     },
     {
       "path": "Cns/docs/b1-browser-verifier.md",
-      "sha256": "3d4407434d660f444958cccd9d25348323a6721708f545f872caf919dee40961"
+      "sha256": "1715f0d2d1a4192b6dad1a8af44a48df4191563852a4c42116d03bc29bea7a3b"
     },
     {
       "path": "Cns/docs/b1-host-contract.md",
-      "sha256": "883c42ca0a776a9d01b39602cc3d9cce0defda74de949ea916cd190266ec89a1"
+      "sha256": "25a41e5a8a43292110913707d244c21d6125a4041735ba6c41270e00f5a7f575"
     },
     {
       "path": "Cns/docs/b1-host-evidence.md",
-      "sha256": "99a25b744504bfa50bc1219fffa039405680bfa871972c9f6bf8f61cced4c7f7"
+      "sha256": "1f6c6ff56609a50a54c1d11bde6afc83c8daffdc5f8d90f90fb553dda88df55a"
+    },
+    {
+      "path": "Cns/docs/background-layer.md",
+      "sha256": "801d248d9ae470715d072bfd17479c7c027e0f64c567ed7295c8b8e105f7de38"
+    },
+    {
+      "path": "Cns/docs/bitmap-font.md",
+      "sha256": "3a1978e1b1240ab63965bb434f3800b8fad3fd045e6818e3c5a13dc02858219e"
     },
     {
       "path": "Cns/docs/bitmap-region-contract.md",
-      "sha256": "741a5f71d2e27709d94e690e62f2cbb17fa84f143d3eb4df640f929d3c1f9163"
+      "sha256": "832e84d94e4e2211d212011b2afd530546ca94e23fd6bac82fe0b9bca09210e5"
     },
     {
       "path": "Cns/docs/bitmap-region-evidence.md",
-      "sha256": "d53fedf8fd1b853e344921e262865627afc922f27f804898667d98f90d99466a"
+      "sha256": "0bb5ae1b41bca3bdfbce7cad23bdc7345107c9ddff901138766d878d2ae7c542"
+    },
+    {
+      "path": "Cns/docs/blend-modes.md",
+      "sha256": "8c0e680aecaba7d3e50c6095ef8520983f1d4ef837a27bea8277687106e367d4"
+    },
+    {
+      "path": "Cns/docs/browser-game.md",
+      "sha256": "718a7b9974e7a8fb4ab3f9c5d8b3dd7da1be7792cd29bfb84e062c3e1b05adbf"
+    },
+    {
+      "path": "Cns/docs/browser-images.md",
+      "sha256": "a9850c2f3aac6888d3d51f9ffa5c014b1a69f4e3dbc604c0d30ac7cc3ec31b7c"
+    },
+    {
+      "path": "Cns/docs/camera-2d.md",
+      "sha256": "b10a36f314ac119d145d16c47192a9fc9136373164262a876f3ca2312c86bd84"
     },
     {
       "path": "Cns/docs/Canvas文字WC1.md",
-      "sha256": "af7b75d68d6cfe93f271c0604bdc4753b2ab51f81a2775c620906f31c145bcac"
+      "sha256": "4e6a64dd62988e29b80488c581b22195039245c65268e261083b920e3cfdb4d3"
+    },
+    {
+      "path": "Cns/docs/check-maintenance.md",
+      "sha256": "cdacd9aac407ab7c0d94ed9916c920d354e600f9177720de28fa8d2923d77aae"
+    },
+    {
+      "path": "Cns/docs/classic-game-android.md",
+      "sha256": "b658aed4fb884254624e694072326337b569bb9cdec90647ec98da2c973531aa"
+    },
+    {
+      "path": "Cns/docs/clean-consumer.md",
+      "sha256": "c6548a3e1a04a90fa33ec5e7b0a27de4955db7c4151050f4744f29dd19592f75"
+    },
+    {
+      "path": "Cns/docs/compressed-textures-2d.md",
+      "sha256": "5f43408ccbe9d5490322fba25b860e981e762dc31a8f1c0a12ff750bcb53960a"
+    },
+    {
+      "path": "Cns/docs/content-build-pipeline.md",
+      "sha256": "e7b427e7302896583a874edc755798ed4ebceb16d9dbca689d9150208eb91d25"
     },
     {
       "path": "Cns/docs/core-progress.md",
-      "sha256": "76c749f1d6fefaaef3f29384cea6586a1f0e1cadf289c1b5abe24ef93a26caca"
+      "sha256": "0636a9f059f1cfdf5e41b1d22944841b44534c803c2fe328b2d18cc48ad3667a"
+    },
+    {
+      "path": "Cns/docs/custom-shaders-2d.md",
+      "sha256": "649ef81089266401bb7ebf0e21518fcff7dc93df38146f21f0b9d630ff1e81ad"
+    },
+    {
+      "path": "Cns/docs/dependency-aware-checks.md",
+      "sha256": "e421653e2bf83ff26fd37bce52c824ec79c7053c7a503950db8657a2d511b8ad"
+    },
+    {
+      "path": "Cns/docs/display-lifecycle-76.md",
+      "sha256": "cf26014698e026bd829248217d7b12e75f90caacb66d76ff291e1917b397f0ac"
+    },
+    {
+      "path": "Cns/docs/display-picking-76.md",
+      "sha256": "10f8591d40e4ed2ecd00f7634b1c9834e90cfe223cc9d27102e8d50ffce467e3"
+    },
+    {
+      "path": "Cns/docs/display-textures-76.md",
+      "sha256": "4a4e84a1902ab147f728423b1967c74320819e5a93b8c7d5fd8005bf510d888e"
     },
     {
       "path": "Cns/docs/documentation-layout.md",
-      "sha256": "0535259dac461c27c4cd05d7fc412dadcb8d935dbf23f0e4e9b96d33a0da4ad3"
+      "sha256": "2c9f9b449d45b258b7adf11ad4ca8b783075806e597323ec01ebeeef27ff2aa4"
+    },
+    {
+      "path": "Cns/docs/egret-api-migration.md",
+      "sha256": "310fcbb0be141c4284544cd6b998bff2632de235a05b4e88e6699f58a17b7c64"
+    },
+    {
+      "path": "Cns/docs/egret-api.md",
+      "sha256": "e7bac667f7b7446881bfbefde9ca18bfad26217501f063d3fe80ba4a2d527b25"
+    },
+    {
+      "path": "Cns/docs/egret-dev.md",
+      "sha256": "90330f270fec7099f0ec010a6fddd5de94473d1c83e95019de17c9b2c2711dc2"
+    },
+    {
+      "path": "Cns/docs/engine-command-line.md",
+      "sha256": "3af484ee27df8b96d97a34569baa7f4fe32780bd3fd65dbcae9cafb82baf7dc6"
+    },
+    {
+      "path": "Cns/docs/entry-points.md",
+      "sha256": "58e964b23bcf4c8d96f09a88fb73f0d5937ccd62eb5178aab9df456420c80f9e"
+    },
+    {
+      "path": "Cns/docs/error-codes.md",
+      "sha256": "eb41b6091f85f98c9e13ef989b9da5094a3b27ff947c16fadf7090cf16ea471a"
+    },
+    {
+      "path": "Cns/docs/evidence-lane.md",
+      "sha256": "54c22c7219c5b0404621450a24c59d212cce99ba545e47e5da71b51c0b00f276"
+    },
+    {
+      "path": "Cns/docs/filters.md",
+      "sha256": "fb1dc8ce621effcce3c4918b65273190a862a79cbde81dd6aae899817021c2fd"
+    },
+    {
+      "path": "Cns/docs/first-playable-entry-study.md",
+      "sha256": "cc3b0f6e5295e6ef8aacc36966b4683f7bf3c075ed7633f7d3dd0d40ed3af116"
+    },
+    {
+      "path": "Cns/docs/font-resource-generations.md",
+      "sha256": "db5647432ad554e99198e328a646987e981aa68e277c2a7b1f2ee8ee1e43e4c9"
+    },
+    {
+      "path": "Cns/docs/frame-loop.md",
+      "sha256": "9d781ddf1200a37f5a45c7d247f2cc359a3ea45329fd6eceb881c4e09819bc8c"
+    },
+    {
+      "path": "Cns/docs/game-iteration.md",
+      "sha256": "32827d09a5369d8c3c271c52020c959bf3a92b9445d42cf10e4d3eeac1562763"
+    },
+    {
+      "path": "Cns/docs/game-kit.md",
+      "sha256": "6d4605f6cf484eb936328bf9ff5ad07a23378385b8a22bca116357596cba217c"
+    },
+    {
+      "path": "Cns/docs/gamepad.md",
+      "sha256": "7fe8d97f5b340041d0e5203f58713c89a39ef45f7434ecd248e7760814c8b1f3"
+    },
+    {
+      "path": "Cns/docs/gestures.md",
+      "sha256": "abc9f478f78715769cd0ac7d0fda4f2b1c93a0e0af6750db3425c2d1421c50bc"
+    },
+    {
+      "path": "Cns/docs/getting-started.md",
+      "sha256": "b27b31964859ce45a5f998af24d1590a5fa4879d2b525693c2ccbfdabdec22b0"
+    },
+    {
+      "path": "Cns/docs/gpu-image-residency-contract.md",
+      "sha256": "0c292a2ce7f43ae4dc8a113dda8447a7366f145b26cb8f994dcc3e0b29aec5c9"
+    },
+    {
+      "path": "Cns/docs/gpu-image-residency-evidence.md",
+      "sha256": "205f522c9a05e70ffac227b214ce26654e54f7ac7463d9602a958796b75966c8"
+    },
+    {
+      "path": "Cns/docs/graphics.md",
+      "sha256": "16b0c2233236fcf867042f0680350e830aa6423eef380c97be88036a5f72ca1a"
+    },
+    {
+      "path": "Cns/docs/harmonyos-snowtemple-audio.md",
+      "sha256": "5caa83e5a71f495abaa92b76ede771498ee14037e4b75312250696f5671ea594"
+    },
+    {
+      "path": "Cns/docs/harmonyos-snowtemple-device.md",
+      "sha256": "a49e174ff1ecde39a355fb9ba0a8613884204b65d33408b9289ab775e31e2de5"
+    },
+    {
+      "path": "Cns/docs/harmonyos-snowtemple-diagnostic.md",
+      "sha256": "a312e3f9628ab49ceef41de968493cde8e01973235c3b8e29f812560f844dd78"
+    },
+    {
+      "path": "Cns/docs/historical-browser-workflow.md",
+      "sha256": "bec240c192e0ac05274fefe5760b6dac7b2acaf474a8bbadcaa0470413e16542"
+    },
+    {
+      "path": "Cns/docs/incremental-frame-preparation-contract.md",
+      "sha256": "fad6287277e2578a8604191d755241806ab1c68e86f0cde41c481935bc9f982f"
+    },
+    {
+      "path": "Cns/docs/incremental-frame-preparation-evidence.md",
+      "sha256": "58ae7ba2b32a04d83a23761c92ea6cdfe460f319f2055a8f468a05ce7ecad399"
+    },
+    {
+      "path": "Cns/docs/iphone-safari-device-batches.md",
+      "sha256": "6c92b909e812d8e440f164185671abab7bb1eb5ade4c95c391b9c47db8392953"
+    },
+    {
+      "path": "Cns/docs/keyboard-focus-input.md",
+      "sha256": "90a621ad385463681346e4071be2eb9480a928960129f171956fa212bfd15467"
     },
     {
       "path": "Cns/docs/legacy-movieclip-contract.md",
@@ -399,55 +355,479 @@
     },
     {
       "path": "Cns/docs/legacy-movieclip-evidence.md",
-      "sha256": "6fd6f723381f6af554807b175f28135b813ff0880c8190b4be3e2ee06f36392e"
+      "sha256": "05f3099a91d086e566d0dbe9f589e5cd341a0447b68a66254810abf46f491f27"
     },
     {
       "path": "Cns/docs/legacy-res-declarations.md",
-      "sha256": "b6dd84cbd8d77005f405dae83a5e340cb8d3547f7a7d42069453c16927fd9018"
+      "sha256": "a23f5b37d7031cd3c5b34892e0ec46910a864a14214a3eb397afefaf7cfe4732"
     },
     {
       "path": "Cns/docs/legacy-res-plan-contract.md",
-      "sha256": "ac91a795350e6891e2b13abbd0910bb9cd8104d5ee102939a0d94825ae7b83e9"
+      "sha256": "6e83afed1ed6b4ed217b7a34bde52ffbba132efeff1bb12e43a268cc489d0cc3"
     },
     {
       "path": "Cns/docs/legacy-res-plan-evidence.md",
-      "sha256": "f5d276b4d0f46f0f39d3882f84062c231a2d75129314dc86e9e347d3e8a5bee8"
+      "sha256": "14e0b1be1328ae94d77e3cb172dc92e48425338e360a757e15766087fb3012ef"
+    },
+    {
+      "path": "Cns/docs/local-linear-layout-evidence.md",
+      "sha256": "a94e775a3e3f924ba8ad440bf0125794264090769725fc6e0cf8fbbc3dbeb59d"
+    },
+    {
+      "path": "Cns/docs/local-linear-layout-spec.md",
+      "sha256": "ce85733373af3c86f28d8bdf47ed3ac2d3aa7c62f62ec0601f62d78b4bded723"
+    },
+    {
+      "path": "Cns/docs/m0-community-foundations.md",
+      "sha256": "c0b20169c15d26a477520ae3a2a55aaae408ff50c81b511d795cb6f500ff6039"
+    },
+    {
+      "path": "Cns/docs/m1-rendering-resource-plan.md",
+      "sha256": "6c4f661fd3ca0d20e03fe371a6e6b39bf18869156ae5acab77f946bbb20a12a4"
+    },
+    {
+      "path": "Cns/docs/m2-m4-delivery-plan.md",
+      "sha256": "921bd304205e27b7601e7416eaccc0751e88d84e0bca1e9f67417aa1d02b76ea"
+    },
+    {
+      "path": "Cns/docs/m2-spine-content-plan.md",
+      "sha256": "dfdffc30e3884fb3336af57150c07f7f251a96b76c6c39d8b29ce365a0962b7d"
+    },
+    {
+      "path": "Cns/docs/m3-ui-text-input-plan.md",
+      "sha256": "cac27604468060964001585720742f688d5abb7309dd2fa91dbea2fbb18e2cdb"
+    },
+    {
+      "path": "Cns/docs/m4-core-acceptance-plan.md",
+      "sha256": "abcff0156c55e2c86e03d534da078fb2b61ccfd8e34f9638739769ad71ad4e9c"
+    },
+    {
+      "path": "Cns/docs/mobile-examples.md",
+      "sha256": "5efd6952691702d6651f69d36d5cef1e2bfe36ef7b5964af94345dda84eedd8c"
+    },
+    {
+      "path": "Cns/docs/model-benchmark.md",
+      "sha256": "8e0e1fdfda04028781ead26ea26e4d697fa1a6602a4b578ca3a777db7db245f2"
+    },
+    {
+      "path": "Cns/docs/motionforge.md",
+      "sha256": "73a5136455c113ea4e9133736274631c151ecb8082414a3605ee3e8c130fb82b"
+    },
+    {
+      "path": "Cns/docs/multi-pointer-input.md",
+      "sha256": "ff0d20e171308873762bb54e3f82af100b5d2905cbe30dca46516884c1cd9cb3"
+    },
+    {
+      "path": "Cns/docs/multipage-atlas-content.md",
+      "sha256": "a6d60c632622bbdfb0c536d002ec2f0e79eddef83f7c4999f2c16d26a203fb72"
+    },
+    {
+      "path": "Cns/docs/native-network-production.md",
+      "sha256": "96f3f98886a950c2eba71d55b1ba22eda0b11f9ab91ff273ed6d57751d8a1871"
+    },
+    {
+      "path": "Cns/docs/native-portable-model.md",
+      "sha256": "bc019735687fff319b8d46989693486bf2679918cc4addf50f0819c37e292882"
+    },
+    {
+      "path": "Cns/docs/native-portable-project.md",
+      "sha256": "f89a5b0e47fbafd72d432879fd94f9f4a3a7ea6579b21ce68e219a9e6b15077c"
+    },
+    {
+      "path": "Cns/docs/native-text-editing.md",
+      "sha256": "c9cc213773eebca28337292205bebc8fa4dd705a8078f69f96459f8165543449"
+    },
+    {
+      "path": "Cns/docs/native-texture-memory.md",
+      "sha256": "a41064cfc35aaf73c82789f45e3096568b8e46261c7a36e5d95594d64134edab"
+    },
+    {
+      "path": "Cns/docs/november-27-claude-hardware.md",
+      "sha256": "d36e8b4123ef2836ee7de9acde3617854e8ce03caf945d4162cb908ecc60e8bd"
+    },
+    {
+      "path": "Cns/docs/november-29-claude-hardware.md",
+      "sha256": "88bbbcd389c533825f8edb5c07da4aef73ce453ce3428aeb19bb507f62f34a6f"
+    },
+    {
+      "path": "Cns/docs/november-browser-hardware.md",
+      "sha256": "733097827ad7909eb9b349d00385dc0be65bba83f29eb9635a9e9ccd86a617ea"
+    },
+    {
+      "path": "Cns/docs/original5-atlas-verification.md",
+      "sha256": "4b0696b4a0c21d956c40af4089482feec6e7730ab59f3ec6fe2613fa882a76f4"
+    },
+    {
+      "path": "Cns/docs/paragraph-bidi-comparison.md",
+      "sha256": "eeb56910c139bb2d55fe75e9dac5d91914deebddc4d3fef42de73087154d4d74"
+    },
+    {
+      "path": "Cns/docs/paragraph-layout-controls.md",
+      "sha256": "38c701dc9a20e49e41b99f6f9385bd48255caa6bc62b897236392411d3e7d76c"
+    },
+    {
+      "path": "Cns/docs/paragraph-line-bidi.md",
+      "sha256": "c249e5cc5c623c0655eb34c53ceab069e57742b964a8b01e69cd5b07796bb2f0"
+    },
+    {
+      "path": "Cns/docs/paragraph-links-and-shadows.md",
+      "sha256": "6c7e26fe1d9abd1a62403a44ca9b34f05081642455fc20b1f41dc7e08823c5c5"
+    },
+    {
+      "path": "Cns/docs/paragraph-styled-runs.md",
+      "sha256": "b555238bebc4a973268c13d414370385277c0700593be3a4febeb6b9a2196f7e"
+    },
+    {
+      "path": "Cns/docs/paragraph-text-geometry.md",
+      "sha256": "eccefffbb7341e1999689a178f4d26b95add2fc03eea97c74b3bf7722ce8cd08"
+    },
+    {
+      "path": "Cns/docs/particles.md",
+      "sha256": "77551b7ca7b9413576437d0b9f6984b7b377fc675379e1c506278beb78cc0d79"
+    },
+    {
+      "path": "Cns/docs/physics-2d.md",
+      "sha256": "569f602b73c7ac119b274d3ec70a23524cd94821102a9a938b02e3c5a521713c"
+    },
+    {
+      "path": "Cns/docs/play.md",
+      "sha256": "1da4b1054491b397e7950df015670857c491c16c3df62dd1cdc867e63cd567a2"
+    },
+    {
+      "path": "Cns/docs/play3d.md",
+      "sha256": "c1dd9abf07c6f7b330ce50083dace674872342b90a868a25076c46928cd39de8"
+    },
+    {
+      "path": "Cns/docs/pointer-hover.md",
+      "sha256": "cc9aa20ef36d7953ef50c4c2ded99d83025460105d504096cc47dd9af4a2816b"
+    },
+    {
+      "path": "Cns/docs/prepared-display-subtree.md",
+      "sha256": "9c0ddbfc4bd18b163318ee7b9a4239fdce477470d0d9391de5abe35e480d54c8"
+    },
+    {
+      "path": "Cns/docs/prepared-resource-groups-evidence.md",
+      "sha256": "862604e4cf1c5886edf52b33326a213788366b0cb5e60b1fbaafd99e8fa151f3"
+    },
+    {
+      "path": "Cns/docs/prepared-resource-groups-spec.md",
+      "sha256": "9912e4f37dbaac613a3557e81ae7ba4923f7cf301fa5f768875b00349553de19"
+    },
+    {
+      "path": "Cns/docs/readonly-paragraph-sdk.md",
+      "sha256": "94865607d93fb227335486a7346ed85065cdfe03a3071e9970499614ccb69e32"
+    },
+    {
+      "path": "Cns/docs/release-archives.md",
+      "sha256": "3631d30bb0a9e378c1a278a0f5d28cc35d8218e49708ae3b23ad9675c4cad960"
+    },
+    {
+      "path": "Cns/docs/resource-browser-workflow.md",
+      "sha256": "bcfd9530c0c978d8e874770da10c64ab4c7eefc0aff7d2f5dc0685206be3a1cf"
+    },
+    {
+      "path": "Cns/docs/resource-recovery-contract.md",
+      "sha256": "63a603fddfd390f353c6ff953b360175fe9faab226e35f7d696aeffd98149681"
+    },
+    {
+      "path": "Cns/docs/resource-recovery-evidence.md",
+      "sha256": "a3fefaf9b5d02069ed758082e886de081de1cad6c7320b6616bf7336eae23a54"
+    },
+    {
+      "path": "Cns/docs/resource-scene-integration.md",
+      "sha256": "e8f3424cf73c51b9bdb890f8eeb175697f8e476718f6650a357133999ef56721"
+    },
+    {
+      "path": "Cns/docs/rsdk-developer-preview.md",
+      "sha256": "ff2f9a912974b3ce5fc5fb57586d48fe9edc18e43fa2f16f5a6991afeb7f1496"
+    },
+    {
+      "path": "Cns/docs/rsdk-ios-astc.md",
+      "sha256": "47002be72e86473b047671e33c47038b369cce42485d25511ce397a59cd48c14"
+    },
+    {
+      "path": "Cns/docs/rsdk-native-adaptive-rendering.md",
+      "sha256": "7ec2a0ccb919eb022cb593c289ec04eef59b751f328b3e72dfc91517afe5216b"
+    },
+    {
+      "path": "Cns/docs/rsdk-native-advanced-transparency.md",
+      "sha256": "9768c4a327dffe7163cb25e21c8c513e5a477932006a503682271dc1b10240f6"
+    },
+    {
+      "path": "Cns/docs/rsdk-native-affine-clip.md",
+      "sha256": "bbb22edfd791e8195a41d29661480f359cbdd250bdf007abb72a1d204376bdb2"
+    },
+    {
+      "path": "Cns/docs/rsdk-native-alpha-mask.md",
+      "sha256": "c55f22bf49b7a1fb836629eaa63f2d21292d5a6ac1d1ecde6e43b6366ab02f38"
+    },
+    {
+      "path": "Cns/docs/rsdk-native-coded-ui.md",
+      "sha256": "63e04004f5336391988ba2131adfb2a79e8870533c2c2846091ac1f52157edd9"
+    },
+    {
+      "path": "Cns/docs/rsdk-native-composable-ibl.md",
+      "sha256": "6dc27626c90b7cf497676163e1971ea5079ecb4bf437be5ddc1062a43fad6131"
+    },
+    {
+      "path": "Cns/docs/rsdk-native-composable-lighting.md",
+      "sha256": "e43cd97a57029630cd4a7792307a79fda7621ea41a71d86a9e818bcff2f8efce"
+    },
+    {
+      "path": "Cns/docs/rsdk-native-composable-particles.md",
+      "sha256": "0719dcc768c7feffb1fa8382bca80eeb8b3f2b39cb16fc1aa6f9fce3cfb7d8aa"
+    },
+    {
+      "path": "Cns/docs/rsdk-native-composable-reflection.md",
+      "sha256": "a6712f8aae94f9b9b10d80cf8be6691c292827368424ae6a5383b6cadc4cbac0"
+    },
+    {
+      "path": "Cns/docs/rsdk-native-composable-samplers.md",
+      "sha256": "8e39b59fcb38af7048cf05b5011247976fa4433cb823ea3a171f952bb6a96423"
+    },
+    {
+      "path": "Cns/docs/rsdk-native-composable-tiled-lights.md",
+      "sha256": "584aed177a6717d3302214130031a3979a4e28750f13ed18746d7f1c9f3c2e1a"
+    },
+    {
+      "path": "Cns/docs/rsdk-native-composable-water.md",
+      "sha256": "f3d3ffe3a14158a807bf93c3b76a7d01f425524e645ca09e4b3dfedf05011ce6"
+    },
+    {
+      "path": "Cns/docs/rsdk-native-compressed-etc2.md",
+      "sha256": "04ddadc7661fbbe7a2692f115c2a760b1328ccdc700325f0182524adc7324606"
+    },
+    {
+      "path": "Cns/docs/rsdk-native-custom-shaders.md",
+      "sha256": "e2caf747e194801d5c4b2c2cbb95b8a30b713e0f9726877c5a6f4abe803df822"
+    },
+    {
+      "path": "Cns/docs/rsdk-native-declarative-views.md",
+      "sha256": "9a581fc4d894b76927ac73c390851a4c100cb8085271ad99acfcac0166002761"
+    },
+    {
+      "path": "Cns/docs/rsdk-native-depth-post.md",
+      "sha256": "893d0819b75493723e12c160824bb743b2a49d942a1e086cd05502c02da9f37e"
+    },
+    {
+      "path": "Cns/docs/rsdk-native-fog-sky.md",
+      "sha256": "83a243ece0dea4da852876cafd2dd5da9f683cbfb44b70a6573e19a3322dcb59"
+    },
+    {
+      "path": "Cns/docs/rsdk-native-full-runtime.md",
+      "sha256": "2688f99ec5a4c358fe61e869e0ef50a8ea9f09d768abeca6741b16167c7f9dcc"
+    },
+    {
+      "path": "Cns/docs/rsdk-native-glsl-hooks.md",
+      "sha256": "ff9eb075b40005f5e4329d0e17fd29fb27a68d721dbbe2774e852b7e088c793a"
+    },
+    {
+      "path": "Cns/docs/rsdk-native-instancing.md",
+      "sha256": "d199e58c2a68624b7fd2fe4dc64e81c5d76206f9922743f124d0745843b8d21f"
+    },
+    {
+      "path": "Cns/docs/rsdk-native-large-instances.md",
+      "sha256": "d337db38c2e476c4a86d851f2383c87b7f1406a1d4746ce8d87067b2c6389ed4"
+    },
+    {
+      "path": "Cns/docs/rsdk-native-metal-hooks.md",
+      "sha256": "8062779ac74413f3664d476a3c93161b710d9a39543089e1cc2370fe529291e2"
+    },
+    {
+      "path": "Cns/docs/rsdk-native-mixed-materials.md",
+      "sha256": "8cfd3c53f19e322ee0be5129d89d25115a0d51f27a1a7ba27c95b37057faf0f3"
+    },
+    {
+      "path": "Cns/docs/rsdk-native-offscreen-canvas.md",
+      "sha256": "f51bcc47afb3644b578a7e7c38552ee015bcbab019c9fa0fda4a6841a8d8bb14"
+    },
+    {
+      "path": "Cns/docs/rsdk-native-paragraphs.md",
+      "sha256": "d3cf045c40a719bec806d741eae0d765d631a1fbcedf7a622286930530e58875"
+    },
+    {
+      "path": "Cns/docs/rsdk-native-performance-baseline.md",
+      "sha256": "685fae4982c2ccf6c63970271f88236e425d216709348ef659cbd2ec1b95414f"
+    },
+    {
+      "path": "Cns/docs/rsdk-native-segmented-geometry.md",
+      "sha256": "948d1a2f3fd1eb6232482bbf1ca4f7b3236ac2fdba6894c6f097ba5b37192105"
+    },
+    {
+      "path": "Cns/docs/rsdk-native-shadow-atlas-contract.md",
+      "sha256": "8ddf1258825ff3454cc5ee3911e3d308e5760345d98baf8ff0cc4eaa905bd33b"
+    },
+    {
+      "path": "Cns/docs/rsdk-native-spine-tint.md",
+      "sha256": "9f1a99b8c1ece7afd6c97e65be45449dab8c479e883af23bf3b6f2e7cd2206fc"
+    },
+    {
+      "path": "Cns/docs/rsdk-native-static-layers.md",
+      "sha256": "d73d4b2a10e1360e1e87f058752d03041db85037d67f314ed568732044805da5"
+    },
+    {
+      "path": "Cns/docs/rsdk-native-thin-transmission.md",
+      "sha256": "5d68d87c8080b8e3ae556db9777dff9465148a1c40ecfba1e4730b27f4cef922"
+    },
+    {
+      "path": "Cns/docs/rsdk-native-ui-host.md",
+      "sha256": "210a75f746194d77d946e45741bb83e56abb97f32f924ce460acc0bfd0c2124e"
+    },
+    {
+      "path": "Cns/docs/rsdk-native-uv-billboard-contract.md",
+      "sha256": "6d62238c287d5c04add34f6fb3c7ad80797b7dee71479832c93dedce3aa6edbd"
+    },
+    {
+      "path": "Cns/docs/rsdk-shared-game-entry.md",
+      "sha256": "cf8664ae1e3586d416aaa76684de746b5a77353ce0adc992131928d7b910b0d5"
+    },
+    {
+      "path": "Cns/docs/rsdk-trimmed-unicode.md",
+      "sha256": "2012667ebfbba3c97b35eb81e7feda1e9568950fdf2091a86acd91a3cc1279da"
+    },
+    {
+      "path": "Cns/docs/runtime-sdk-android-parity.md",
+      "sha256": "13a0812ea195216dcf5a855d58e2a0ae857f002fb7d997976dfe7691d95fc1b4"
+    },
+    {
+      "path": "Cns/docs/runtime-sdk-android-portable-audio.md",
+      "sha256": "7e8c901262f78c90fef9b416af229379700b71c3b61eccf76b1f456d7c86aa0b"
+    },
+    {
+      "path": "Cns/docs/runtime-sdk-fold7.md",
+      "sha256": "ac85ba6c63b5e56dbb5feec2bbc10cada3f470b24877c2ac1bb8f48e7addad0b"
+    },
+    {
+      "path": "Cns/docs/runtime-sdk-harmony-audio.md",
+      "sha256": "c0d48cd2577185e5d9fa0049913c907429043eec8afe84d896b5572f4cf66a8c"
+    },
+    {
+      "path": "Cns/docs/runtime-sdk-harmony-lantern-audio.md",
+      "sha256": "494bf7a248a5c4bc6c689cfdc5305eab1fe30605a855d522ca42110925eb7ed5"
+    },
+    {
+      "path": "Cns/docs/runtime-sdk-harmonyos.md",
+      "sha256": "d0263080f21b4df2d3c77ed54bf8b14b5eb34d7bf1c639db9ccafe3e349db0d0"
+    },
+    {
+      "path": "Cns/docs/runtime-sdk-native-custom-fragment.md",
+      "sha256": "f5d2ed9efd4c10e1865a23ea6f30b244c44946d401b343f9129d41b2d2085845"
+    },
+    {
+      "path": "Cns/docs/runtime-sdk-native-planar-reflection.md",
+      "sha256": "a0937664eb53fb443da915d8fd21d3e5fbb831946552c387ad74a679c0abaef7"
+    },
+    {
+      "path": "Cns/docs/runtime-sdk-v8-fold7.md",
+      "sha256": "52e3a1dea8ff63eabcff75fe6245ef47735d33886d2013bd7097fd10c8f9f72f"
+    },
+    {
+      "path": "Cns/docs/runtime-sdk.md",
+      "sha256": "02fd45dec9d8d446bf55877f8097c1a19c98afb04563a9649bbd56831cd4aa7d"
     },
     {
       "path": "Cns/docs/Scope私有所有权.md",
-      "sha256": "badc7458c3ad4bd88f4b7126431bee3840a4f0e2eefb0f1eed1fb82d7b6a839a"
+      "sha256": "23e5d6113a04a10c2beb8af5827a84701c2dd0ff1fa15e2318d60edd8e1bf6ee"
+    },
+    {
+      "path": "Cns/docs/screen-fit.md",
+      "sha256": "56f6602b7fdd38637f258ba93c067d84488d07befe9ef5d7cf7a0f407e71dcd5"
     },
     {
       "path": "Cns/docs/sequence-clip-contract.md",
-      "sha256": "a262155bb89d583a5c3ea7d408e3dc1fb5db65b9a0546b811092b1c5cc9f91b5"
+      "sha256": "21dbd7ec776d2713a62c0109564b94b921bfd976e02df8e39836dbd6dfda4909"
     },
     {
       "path": "Cns/docs/sequence-clip-evidence.md",
-      "sha256": "a311a313303b680b2965aa427b02445ebaea823c7e24c5d714ea7d1b8fbf59bb"
+      "sha256": "137ecc846a3dc2ee3472280288556db813ba6cf486e8259659ba20d96a5f41bf"
+    },
+    {
+      "path": "Cns/docs/sequence-controls.md",
+      "sha256": "d1d7cce4fd4cc952fa2209e382ad6c44b5003df1d4f77276349d74b1776db123"
+    },
+    {
+      "path": "Cns/docs/shader-effects-2d.md",
+      "sha256": "c75476c9536969c88bd65cdd294810e8d16928906659e8ca5157ae2086a6d74b"
+    },
+    {
+      "path": "Cns/docs/shader-language-2d.md",
+      "sha256": "9e586c64dd9b08a5cbe234e475be15367a9c12ae9a1bd19184bd13521aa36a4b"
+    },
+    {
+      "path": "Cns/docs/shader-variant-census.md",
+      "sha256": "5aa3c58f93955af975d05be4e0f2d0391a8972d37b4e43e071a483764522bfeb"
     },
     {
       "path": "Cns/docs/Shaders与Playground产品技术启发.md",
-      "sha256": "153bb0d8f96d86a1d7c44aef25a6cabeaa882a884fc16b5507fdbd7f5dcccb1a"
+      "sha256": "84ff310b1f0ba81bf245ba81ec6a181a2f148c0bb31ed6c84149708aeef784fe"
     },
     {
-      "path": "Cns/docs/Spine导入计划契约.md",
-      "sha256": "44fa975c93ec221b296a43ba42be0e4e591f89a76b7c46421acf3f0c1b190843"
+      "path": "Cns/docs/shared-2d-hardware-results.md",
+      "sha256": "9b93abf0b33bfd85732905c828e333306ec72c787e9d4573b5cb110341ac5e39"
     },
     {
-      "path": "Cns/docs/Spine导入计划证据.md",
-      "sha256": "ae47feba5dc8b82c109e48c2c16bba454b5f8856c8959b7963629317217fa620"
+      "path": "Cns/docs/shared-render-profile-contract.md",
+      "sha256": "12e3f82c6db384a3f4fe2fcb2e038fd2d27616bbf018a8f6dcc4ed61e5c9f361"
+    },
+    {
+      "path": "Cns/docs/shared-rendering-evidence.md",
+      "sha256": "d6d57ec07921d94c8264abe0fe81303ffb2a2fa69b9ed246abe86a548a3aa2fb"
+    },
+    {
+      "path": "Cns/docs/shared-ui-effects.md",
+      "sha256": "e20f4c32eb013008178989980ae53b77309deb9ad4d6daf703ffb584cb0cde84"
+    },
+    {
+      "path": "Cns/docs/shared-webgl2-lifetime.md",
+      "sha256": "2e4ec29c5a20819b71d06c75f77746cab7b488c7e292c63faa15ebd0a112201d"
+    },
+    {
+      "path": "Cns/docs/single-file.md",
+      "sha256": "1dd832e0f0bdee7b18d2391183a7c5ea77ccbcf0e2bb771f959bb17c4ba4ecbe"
+    },
+    {
+      "path": "Cns/docs/skin-ui.md",
+      "sha256": "4636fc0991db30e32a196edbdc48df247134599755cf08c5462a17f1748fcf70"
+    },
+    {
+      "path": "Cns/docs/spine-content-ingress.md",
+      "sha256": "5e48ed4d94840b6416ffe23e95fb8a8f8300671ea3454329fafc00b217dd7e89"
+    },
+    {
+      "path": "Cns/docs/spine-follow-and-cull.md",
+      "sha256": "b5e233fe3da606cf4fe683b26d10a6f234c5001911602a59f9a312091b2516a3"
+    },
+    {
+      "path": "Cns/docs/spine-recovery-integration.md",
+      "sha256": "915d0374069456557195563dbd8c599d88b943d397860947d8a3a0f246154ff7"
+    },
+    {
+      "path": "Cns/docs/spine-reset-slot.md",
+      "sha256": "0a46d0657b69f2a399ba75a5e07442c0253d00a40109b8d3f7cc83035352d889"
+    },
+    {
+      "path": "Cns/docs/spine-seek.md",
+      "sha256": "8afae0bba56d626927ad397b2e47b4d43e072260f995dcad45620e26b91303db"
+    },
+    {
+      "path": "Cns/docs/SpineCore手动网格桥接.md",
+      "sha256": "994203fe8e34e6d4825754c65081de487a56b18617c495969a973b618e9478cf"
+    },
+    {
+      "path": "Cns/docs/SpineCore手动网格桥接证据.md",
+      "sha256": "e3914c89a01e3e1a0554e4581eece0c0985106c5ca53cfbbf3b96dd5e71c7a08"
     },
     {
       "path": "Cns/docs/Spine动画支持需求与验收.md",
-      "sha256": "edf530f3f3d093fcdba7cd656049dfd52c1a6eb8058baaf37f17318571e3f12b"
+      "sha256": "cad349e214035d0fe05da776478d12e3480f3ff12213a2cf376d109406b4bba5"
     },
     {
-      "path": "Cns/docs/Spine网格源规划契约.md",
-      "sha256": "cb45fad6aa79a54f8637dc51dd51834cb4d799d161f0a842b8a53a8947216089"
+      "path": "Cns/docs/Spine导入计划契约.md",
+      "sha256": "a6318dd48ca7b922a6fdcc0e5d7d68009a2e782faa9753139e5807bd470a7f7f"
     },
     {
-      "path": "Cns/docs/Spine网格源规划证据.md",
-      "sha256": "d79c1bb560636064d421503ce02094e745990b15e6584c811a1be5d0d5b58701"
+      "path": "Cns/docs/Spine导入计划证据.md",
+      "sha256": "0ca567777db6c1fc6e7d2518b5d683dfea680c6089d202e9d31a16e1b8ef0f8a"
     },
     {
       "path": "Cns/docs/Spine线性动画源规格契约.md",
@@ -458,24 +838,544 @@
       "sha256": "21c2712e1d0e8b9524d29d4cb97cea7df8e2d60ca1f8b841837ee5f9ba7c5488"
     },
     {
+      "path": "Cns/docs/Spine网格源规划契约.md",
+      "sha256": "cb45fad6aa79a54f8637dc51dd51834cb4d799d161f0a842b8a53a8947216089"
+    },
+    {
+      "path": "Cns/docs/Spine网格源规划证据.md",
+      "sha256": "8adbd977358948d285c07bb475790ac18dbbea9f1d154396da6a4bf7bc777b15"
+    },
+    {
+      "path": "Cns/docs/starter-graphics-hardware.md",
+      "sha256": "69efca91653c76138cc92b16e24eb66489e1592b1142e8133e40207f4ce44352"
+    },
+    {
+      "path": "Cns/docs/text-input.md",
+      "sha256": "cb50d4ad90ffb015cac4537a08710900eacc464475ad08a0f5380735de46a672"
+    },
+    {
+      "path": "Cns/docs/texture-a1-evidence.md",
+      "sha256": "378be3723bdcf91f90d9c0665793ba6f75f9982069fe2929a6fc579d0726bf8c"
+    },
+    {
+      "path": "Cns/docs/texture-a1.md",
+      "sha256": "613b1515c40c4c35c10f4856e6fa172d5fd4b8ab853acab5b6e1dfaebc5a6391"
+    },
+    {
       "path": "Cns/docs/texture-first-four-evidence.md",
-      "sha256": "1a0f30e5d274989094bf2ac7a96620cc6107d079293d6bc93506c82a3fc8a5b2"
+      "sha256": "dd49364983b6d229c16d9c267865bea41db25fba3959ecab2d621bc3ef859d7d"
     },
     {
       "path": "Cns/docs/textured-scene-host-contract.md",
-      "sha256": "422d49db8b6ad22a94354186c6d6bd7c71fb0da8faf6741b3c350f136325a3ce"
+      "sha256": "bfffca00102ad0d34a5080879dc205662c5df572d7e53241656165a96815834c"
+    },
+    {
+      "path": "Cns/docs/tilemap.md",
+      "sha256": "6a81917a6b7a685b9b9fe5a1c41507caac12d7d5878d95a8a851db2b22b6f451"
+    },
+    {
+      "path": "Cns/docs/ui-controls.md",
+      "sha256": "ffac4fed24185b8293b12859ff81ac085233e74cff91f0a52f811c794e548996"
+    },
+    {
+      "path": "Cns/docs/ui-data-panel.md",
+      "sha256": "8608353ba0f8b5869541f96702fecf0f180029d796d4b347937a9a4126e3772d"
+    },
+    {
+      "path": "Cns/docs/ui-examples.md",
+      "sha256": "958e00eac7cb0e9c7dcf121cb7a5061a5167025c7e107a5dbf9d726d88987a42"
+    },
+    {
+      "path": "Cns/docs/ui-layers.md",
+      "sha256": "b1daa883a0dbb878597c91d7e0015b1e7109074d9efe3770cfc84501020110de"
+    },
+    {
+      "path": "Cns/docs/ui-screen-stack.md",
+      "sha256": "6c6e0e88435f49c427d01e6cda7460bf352377767ce835692cfdf96a4399403a"
+    },
+    {
+      "path": "Cns/docs/ui-semantics.md",
+      "sha256": "f5e6fe9bcd404b45fde0cea7e4dd9e3272220f23cb47209a17effbea3d809103"
+    },
+    {
+      "path": "Cns/docs/ui-testing.md",
+      "sha256": "a91f9ac7da8c61f51d8e1a8a0936ff84bd1e7d242a78082313eaa4217ccfd26e"
+    },
+    {
+      "path": "Cns/docs/ui-theme-generations.md",
+      "sha256": "8e722f435a807d2a768cb99a872b24b2b0dd2544ff31849ca70145292dfce0a5"
+    },
+    {
+      "path": "Cns/docs/ui-views.md",
+      "sha256": "4dc513162e150291c165964b952c89f570b869cb9cd970108706e3be85b629d6"
+    },
+    {
+      "path": "Cns/docs/version-and-deprecation-policy.md",
+      "sha256": "46910a9137e15dde92dc42238ae9cf767285e3b8be376683aa89b8b3c47c7ae5"
+    },
+    {
+      "path": "Cns/docs/video.md",
+      "sha256": "6aa193ea77a358882b69ab8a74c356eb654d7e072e2b1bbc7d0459534fd474da"
+    },
+    {
+      "path": "Cns/docs/warm-submission-contract.md",
+      "sha256": "393e07a07f6b885f010f10156a85af69dcf88555c70762158b76657a8b62292b"
+    },
+    {
+      "path": "Cns/docs/warm-submission-evidence.md",
+      "sha256": "0a2b99167d53e42fa5edf87f33f5fd220c481111f58fdaf360aafdae73843c22"
+    },
+    {
+      "path": "Cns/docs/webgl2-executor-contract.md",
+      "sha256": "9c162ee8d61c538dc4d5e9dd5d92083c5f7d94ef6804f75413059b93d8a57ffb"
+    },
+    {
+      "path": "Cns/docs/webgl2-executor-evidence.md",
+      "sha256": "4d6deeef224de2332c1f5d5d5098a943e1f740e26a6c478f61c7cb080a4bc9f7"
     },
     {
       "path": "Cns/docs/WebGPU矩形实施计划.md",
-      "sha256": "89eaca935392a51d52c3290325710326212cc4bcf24ba9c33e861472b61a3d50"
+      "sha256": "3c1c2c7de021af46364dd2970132a9cdb0cc4481ecd89416981361d37d80b787"
     },
     {
       "path": "Cns/docs/WebGPU矩形实现证据.md",
-      "sha256": "1abc8c91d8dbe48ae38c98fb8111afd723b6e2ee116fd13d1a661bc463ef6717"
+      "sha256": "1e99c10b7648b6d5f99d1aa73780165caffa6f206f4b7e2f2b1dd62e0ad0e938"
     },
     {
       "path": "Cns/docs/WebGPU矩形执行合同.md",
-      "sha256": "bd7eb60777e919ad47d4e54c7ef0c6f888e300d6d992e3d4c07c4eb523bd880f"
+      "sha256": "e090c8bacc9ad55082c7084a20658ea88a1f5dbdb6a5ccce6ef09dec09b09012"
+    },
+    {
+      "path": "Cns/docs/wechat-minigame.md",
+      "sha256": "8659c749ac71d9d1ac16ab414eded086865291b3e27a204064caedbf93b168fa"
+    },
+    {
+      "path": "Cns/docs/windows-ci-governance.md",
+      "sha256": "d83daab6ddbf209d07c9b9e3bc464735394ea541154adf15e4d0648ae7589163"
+    },
+    {
+      "path": "Cns/docs/wing-mobile-builds.md",
+      "sha256": "d28efc09b5cf646a4eda12d6fe42a2bd35cb13d7aff27b4c2eb26429c1b6e2d1"
+    },
+    {
+      "path": "Cns/docs/world3d-app.md",
+      "sha256": "bee13f822e046d7d606061a866721ba088316c714db3c1544cd9adb4ba10215d"
+    },
+    {
+      "path": "Cns/docs/world3d-character-shapes.md",
+      "sha256": "5e113ef5b7d4bad1eef7fef53d6ffc246b228a95bdd7ce7dc105a7246c6b6d1a"
+    },
+    {
+      "path": "Cns/docs/world3d-offline-lod.md",
+      "sha256": "fb067283aba77ca54bfeaf2650b279b4ad5853c321182cae5d10c1658be417ad"
+    },
+    {
+      "path": "Cns/docs/world3d-residency.md",
+      "sha256": "892c86d47187ee28f4cbfb1dbb2548b628b0be2dc51113260e3670a0bae86b02"
+    },
+    {
+      "path": "Cns/docs/world3d-webgpu-memory.md",
+      "sha256": "0bc9b9d098727b2b721b286bb1d563756ba01a769e6905beba7bbb62589c3f47"
+    },
+    {
+      "path": "Cns/docs/world3d-webgpu-pipeline-warmup.md",
+      "sha256": "14aa87317b13a27d672329c8b6a835e8b5e5f7115c16cf7cf23bbc9dedac283c"
+    },
+    {
+      "path": "Cns/docs/world3d-webgpu-timing.md",
+      "sha256": "acbf6901b1a5976ac84bfcb413f922bea23718b1e0598dc92b5a37c9679e3118"
+    },
+    {
+      "path": "Cns/docs/world3d.md",
+      "sha256": "8c4b8d04054256d1a3dc7412862acbf8d5fd906277740703f960f2df75fb9bc9"
+    },
+    {
+      "path": "Cns/docs/主鼠标输入契约.md",
+      "sha256": "4af165ea457b5b7d5080ecb038112d5987792e617767e551f116377cbb7af852"
+    },
+    {
+      "path": "Cns/docs/九宫格位图原生核验指南.md",
+      "sha256": "37c610a188dda19c415e2497c788ec7981129932c9f0ac76b8a1e5a6f3adaaa2"
+    },
+    {
+      "path": "Cns/docs/九宫格位图契约.md",
+      "sha256": "5b927862ceb096c8de51aa620574da21338f1102441d926ddf972e072d8ec9ab"
+    },
+    {
+      "path": "Cns/docs/九宫格位图证据.md",
+      "sha256": "3aea99c3ab6a1e4bb9512f8cbe5dc7b87bc0ff3a2350d654a160575f31e119fa"
+    },
+    {
+      "path": "Cns/docs/九宫格几何NS1契约.md",
+      "sha256": "ac4190030bf82c68c27ee4ac58de60ad45c0fa79de726e3c2f5cf7ec0a8213db"
+    },
+    {
+      "path": "Cns/docs/九宫格几何NS1证据.md",
+      "sha256": "d5df2ebff4ef1342ce0496f172d91504527442122e36b310fc86885bd94513c9"
+    },
+    {
+      "path": "Cns/docs/交付计划.md",
+      "sha256": "bc82632e947b7133d24806e1226aafd2211944ba37f60df72480dd1c5fc15630"
+    },
+    {
+      "path": "Cns/docs/产品组成.md",
+      "sha256": "f1e558c28c3128ca9b65dc7d8cc0607e4de1cfc0db99d911f8eb5ad93591bc73"
+    },
+    {
+      "path": "Cns/docs/产品需求说明书.md",
+      "sha256": "c57479d1f6bdf4ab575bc6b2f7386c6719f1a514e0f2979b65168b6e36a6e280"
+    },
+    {
+      "path": "Cns/docs/仓库路径与换行验证记录.md",
+      "sha256": "0b6a1d9d1ed9c8ec76279d580ca7b84b9c3975dc8ee28d72db11d347c5002f9d"
+    },
+    {
+      "path": "Cns/docs/仓库路径身份与换行规范.md",
+      "sha256": "f9ced09202b2977e2c1473f998ca602e554d3de568e880b9121b97fb9b616318"
+    },
+    {
+      "path": "Cns/docs/代码规范与质量门禁.md",
+      "sha256": "5c6c0338af7c448a2e49076703e5226619350398f8ecb550d69fe414b9a13b19"
+    },
+    {
+      "path": "Cns/docs/位图按钮契约.md",
+      "sha256": "45a8e8bd35102d3f20b62881dd7dbb4c26968d5cfd0a5d8e37aeb5ced0acdebb"
+    },
+    {
+      "path": "Cns/docs/位图按钮实施计划.md",
+      "sha256": "2b944413c0807f2c0f3fac6e23e246474db0f4bdc586e6267fcb1c0751e9a52c"
+    },
+    {
+      "path": "Cns/docs/位图按钮核验.md",
+      "sha256": "1f9fd8bc7ffa840fda5a58ec69df51a78c46bfbd714e3e63b55c240109200a36"
+    },
+    {
+      "path": "Cns/docs/位图资源槽核验.md",
+      "sha256": "96f7ecc96ef813ebe33a3c8a8aef41e57928a18ef8f954096b33f18fe8825241"
+    },
+    {
+      "path": "Cns/docs/位图资源槽规格.md",
+      "sha256": "0d9b5a13ec630a1a90192535a96869d41a32be714a8c8c2c8e0ee17d8bb88036"
+    },
+    {
+      "path": "Cns/docs/公共3D场景契约.md",
+      "sha256": "635215491f08b1ea066e1fc85c9ff92af7edd44e64c5746af513e8821b3617e3"
+    },
+    {
+      "path": "Cns/docs/公共API设计与命名规范.md",
+      "sha256": "66bbbdc2b15a34e61f17bc3afa441375c532d07a648ff883e85fb96e061583b5"
+    },
+    {
+      "path": "Cns/docs/决策与开放问题.md",
+      "sha256": "493a5c1ac3505e9b4f32235d9264825d0c8e614392b38a85a503df4372fac179"
+    },
+    {
+      "path": "Cns/docs/历史资产与研究边界.md",
+      "sha256": "862c3d57faa41c9a998b60c1ccdf473d9786a13399ebe99d335162d57ec2b297"
+    },
+    {
+      "path": "Cns/docs/双语文档与推送前检查.md",
+      "sha256": "0e4f31a9cd69c25552ac4b916d3a8f8167f615cb781a4dff545c575fb3104695"
+    },
+    {
+      "path": "Cns/docs/命名图集契约.md",
+      "sha256": "3731630a26b2a7d1792aabfe5a09946b608c89cae0d48af7e7e644139a45c80d"
+    },
+    {
+      "path": "Cns/docs/命名图集证据.md",
+      "sha256": "3341d3e63baa93bbd797e1581c91120b582a6e6899e3ac454c1ff68805c83712"
+    },
+    {
+      "path": "Cns/docs/图形后端编译与原生Runtime选型.md",
+      "sha256": "478a433dfa8ebe390895fe11108e9cf7ca6b093e13bab795c307a674f84f9d15"
+    },
+    {
+      "path": "Cns/docs/字节写入器BW1契约.md",
+      "sha256": "b299b08f5796395fb4f486b8e5e3a2cf04dfc48544f469b38596758e04ad93e5"
+    },
+    {
+      "path": "Cns/docs/字节写入器BW1证据.md",
+      "sha256": "6901964ca2a6762fec7fba23310aed9780db184940b140d5806d233fd1cf9460"
+    },
+    {
+      "path": "Cns/docs/字节读取器BR1契约.md",
+      "sha256": "c4f4203a62c06996cb251afafad7ff6151a63002f1311a2865f35bd1580f5158"
+    },
+    {
+      "path": "Cns/docs/字节读取器BR1证据.md",
+      "sha256": "05c6f17c706c580aa2e6d9b3fa2feeb1074a46b7abb6f6c295080eb338fec630"
+    },
+    {
+      "path": "Cns/docs/容器子节点索引契约.md",
+      "sha256": "923ab9043778e047eb3ac4726f1d2b76a9a551e15096d520b8f7c50feac27fe6"
+    },
+    {
+      "path": "Cns/docs/容器子节点索引工程计划.md",
+      "sha256": "d1394e7b31c91461c13cb24eff0c5ffa234117480ff356e3b1bf8620e570dab6"
+    },
+    {
+      "path": "Cns/docs/容器子节点索引证据.md",
+      "sha256": "02a4b3ec1f7b4875863b68781d08ab6f3ce76dde891476237b5f91604fde03f3"
+    },
+    {
+      "path": "Cns/docs/容器按索引插入契约.md",
+      "sha256": "564639839c9fbe74ea96ae0d2ebb6b20f9262265fd5ec58f90c86d8e5378bdf9"
+    },
+    {
+      "path": "Cns/docs/容器按索引插入工程计划.md",
+      "sha256": "4967945f5ee9e11f9a303bedc64163da79fcb701e1091ad991f629d02462c971"
+    },
+    {
+      "path": "Cns/docs/容器按索引插入证据.md",
+      "sha256": "87dc392bbdeadd334e024c25571df5b6e1db825c83a8907fb72930306aa3ad3a"
+    },
+    {
+      "path": "Cns/docs/容器清空子节点原生核验指南.md",
+      "sha256": "52c3db6c290797aaebed6415cdc9cb76642b282888dd216d25ba2f2b6226cd39"
+    },
+    {
+      "path": "Cns/docs/容器清空子节点契约.md",
+      "sha256": "42eb1ca29a26cc93ef6ccd96e9cd68720a8973f0262a65755e8a995bb9774212"
+    },
+    {
+      "path": "Cns/docs/容器清空子节点证据.md",
+      "sha256": "8ce384e6934a0f88ef947e93afe85730953b574488829737924904d5e90a13fd"
+    },
+    {
+      "path": "Cns/docs/工程事务核心合同.md",
+      "sha256": "49f39a0a5b2356dbb7e4187206bafc1143a3edf898cea3f98137eedebd39cc28"
+    },
+    {
+      "path": "Cns/docs/工程事务核心实现证据.md",
+      "sha256": "d119c5b6a5924cb3acfee2fc8d6008d2484075478516419d31f1d4508061ced2"
+    },
+    {
+      "path": "Cns/docs/工程技术架构与项目结构.md",
+      "sha256": "324b79e0a6865283f92078e81be5c9aaa22f9fd876e065c567124016ba31c0ba"
+    },
+    {
+      "path": "Cns/docs/工程规划.md",
+      "sha256": "d165eacde73bbc52bfdf05c5314c5fae960d04f88865bc6205e5c99d3435309c"
+    },
+    {
+      "path": "Cns/docs/序列动画RESET替换.md",
+      "sha256": "88caa7093c29a9cfa512fbb09cc9d5b7bd7b608cd32e9588e71e23590cd92a02"
+    },
+    {
+      "path": "Cns/docs/开源协作与公开表达规范.md",
+      "sha256": "d40b31f39b08cb7af6bf4a422e9c760019e4a3735007e0474803a1ebb237d656"
+    },
+    {
+      "path": "Cns/docs/开源参考实现与采用方案.md",
+      "sha256": "4d13bf467134a28829afb166c450a843c46bdd0aa4ae20d063d5055a5969c8a5"
+    },
+    {
+      "path": "Cns/docs/开源实现优先与验证分工.md",
+      "sha256": "d312e6f5a94e73274e904588432d9cb7068e422304380bdca5f1078607479794"
+    },
+    {
+      "path": "Cns/docs/技术架构.md",
+      "sha256": "832721beb91481b6aece596905ffa538de27f61a2637af23ed83bc4723da3cf0"
+    },
+    {
+      "path": "Cns/docs/技术白皮书.md",
+      "sha256": "abaf787a741eca57a21c9e71faf826eb19d41972c523f596cf3c6f01a73d4b77"
+    },
+    {
+      "path": "Cns/docs/文字显示TF1契约.md",
+      "sha256": "f7e99183fcea0bbbfade0aa2d1fa38a66d64d504d4a60d07b95617ca38d2609f"
+    },
+    {
+      "path": "Cns/docs/文字显示TF1证据.md",
+      "sha256": "6c8234c3c8a84d5ab97f79ef9ed5e64650bf66217e447036cd22883ce8609e01"
+    },
+    {
+      "path": "Cns/docs/文字栅格T1契约.md",
+      "sha256": "f70c3d6202c04c889e5f881b6d1efeadc97293ea7baa12f22a08cc8fd699131c"
+    },
+    {
+      "path": "Cns/docs/文字栅格T1证据.md",
+      "sha256": "ce28c7b2f87c75ad5583ccf94400f511dba957b2ed430b3349c7d7add04649a4"
+    },
+    {
+      "path": "Cns/docs/旧工程迁移.md",
+      "sha256": "65d1a1b617b827368e9ce21adc6d75f06c9c68c6857f1a7bc863313f9cf5219a"
+    },
+    {
+      "path": "Cns/docs/时钟驱动序列动画契约.md",
+      "sha256": "322ad240d6485937d225875706e2fca3a0044a4159f621cf71f4b91bfd8d8711"
+    },
+    {
+      "path": "Cns/docs/时钟驱动序列动画证据.md",
+      "sha256": "cb46786fc8b628e51b81d36a87d6c5a86346b855b21eee857223a7ca990ffd25"
+    },
+    {
+      "path": "Cns/docs/显式时间序列播放器契约.md",
+      "sha256": "94654849ec78453d508d1757513b525dda38eccb62f548ccda60884170a422f3"
+    },
+    {
+      "path": "Cns/docs/显示与帧执行合同.md",
+      "sha256": "92fa48ad2bfb446a3bc09b2683ff680c29039883f17e90055b2bfa815cd264d8"
+    },
+    {
+      "path": "Cns/docs/显示与帧执行实现计划.md",
+      "sha256": "1db55ba3c9d1de23e2c60dea0f0f2098a260a12fba3208a3ee5912f3d7276d6f"
+    },
+    {
+      "path": "Cns/docs/显示与帧执行实现记录.md",
+      "sha256": "a0ecc20e25687215288e9a0b9a6f0b478ea9e27ba5e9a3c9886ad66d9ed2d733"
+    },
+    {
+      "path": "Cns/docs/显示内容边界契约.md",
+      "sha256": "559b7b24dc1d907d9813a2cc03dcea7311dfe4e8f562e0a935a36aca87675c6a"
+    },
+    {
+      "path": "Cns/docs/显示内容边界证据.md",
+      "sha256": "5d976b6b1bc50abf848db39386215a7c946a45b72f42963d313c66f28e6d77e8"
+    },
+    {
+      "path": "Cns/docs/显示命中HT1.md",
+      "sha256": "d3ad5319af604e2b19463289c048c40fe89f5ffdace9825f4113a5c3df0d2df0"
+    },
+    {
+      "path": "Cns/docs/显示坐标查询契约.md",
+      "sha256": "aedcad6495bd0c4a9ca5686a9ad6520c601684f5850215d4292a356f3377dbb1"
+    },
+    {
+      "path": "Cns/docs/显示坐标查询证据.md",
+      "sha256": "7bd8c4f8f4fff3f0c55b2ceb316f51195f7e5fe8f9af80eb401f992aa47af775"
+    },
+    {
+      "path": "Cns/docs/显示拾取示例.md",
+      "sha256": "a3334194a422022ab8c5b54600b409718516463588616e7f07fa356b2ec67510"
+    },
+    {
+      "path": "Cns/docs/显示树扩展性.md",
+      "sha256": "ccffeb42cf280074c0a20c97f1875739588e880180dd2d29b45f868d398c2052"
+    },
+    {
+      "path": "Cns/docs/显示锚点偏移契约.md",
+      "sha256": "170b429f483499b0db2d2bae1c94d881ccaa57836720688bc318714a84fb5105"
+    },
+    {
+      "path": "Cns/docs/显示锚点偏移工程计划.md",
+      "sha256": "78f696e2ab01befe3f31d53a3b6a8ef626592e18e2441ba5df767547415c6926"
+    },
+    {
+      "path": "Cns/docs/显示锚点偏移证据.md",
+      "sha256": "66ce41f1ab51e3ff7f4e731234667c3b02c1ba7f6ee4780a1a065d46a8060533"
+    },
+    {
+      "path": "Cns/docs/术语表.md",
+      "sha256": "1b2b89b91b9252b62ef86be21e0a0bddb428b7c67ba7195af49c28f4a9d8f326"
+    },
+    {
+      "path": "Cns/docs/标量补间契约.md",
+      "sha256": "0ac245f144e8f2dfa0da6aeafc06df2d38027e2982449d9989b3cfafe953b653"
+    },
+    {
+      "path": "Cns/docs/标量补间证据.md",
+      "sha256": "4c05c634a2d93b43e287e91e0b86e7dbdc46336e66db78a1990515d46713d245"
+    },
+    {
+      "path": "Cns/docs/核心优势与验证.md",
+      "sha256": "65f1f01ff21caa41f717e7f0912761a2fd034d32a67997f13b78cd956842a2c7"
+    },
+    {
+      "path": "Cns/docs/核心框架实现记录.md",
+      "sha256": "8a48189a701f06fe34b10853fba4fa4e3e4f1dda19c54af6b823a54630c8abe6"
+    },
+    {
+      "path": "Cns/docs/核心框架证据缺口与研究清单.md",
+      "sha256": "6b27b1b01e9911a1c77875adc74a5823fea9f627310068e846f23c62a58564af"
+    },
+    {
+      "path": "Cns/docs/核心框架首段实现计划.md",
+      "sha256": "cd72cc269596524d5d51c28af6d232e91a1ed27a671fda59046d3c472fe9c613"
+    },
+    {
+      "path": "Cns/docs/浏览器PNG原生验证计划.md",
+      "sha256": "46811270f16ffa7587290fa2405dd6d5774ba84ac6ad826810903c49d67f8fe8"
+    },
+    {
+      "path": "Cns/docs/浏览器PNG实施计划.md",
+      "sha256": "fc3bb1f7ac32e8fdcf365100951a8ef86bcf55a7f056626cd18b0fac291019a3"
+    },
+    {
+      "path": "Cns/docs/浏览器PNG纹理Provider契约.md",
+      "sha256": "d1b4068a933a696c2ed38a9119accff64bbe9fb25aa407a9867651b10dc5c42d"
+    },
+    {
+      "path": "Cns/docs/浏览器PNG验证证据.md",
+      "sha256": "97a53133e5a0ccb6e2d6f27db0bfe411d0e6e4fc5400cafc32f6b446899cd5f3"
+    },
+    {
+      "path": "Cns/docs/渲染引擎与运行时.md",
+      "sha256": "ffc73814cb1093e8128e2a5baa8348032e11bf9907a4c2834827dca4c92dea6b"
+    },
+    {
+      "path": "Cns/docs/游戏时间核心契约.md",
+      "sha256": "81354954eb400f7198235f87f7556b511a12bd128c5461a2ecb6c1a16bdbbb1f"
+    },
+    {
+      "path": "Cns/docs/游戏时间核心证据.md",
+      "sha256": "5aeb6153b1e87baf04fe4d1d128a9920ad5abf39bd6092096947e96497cf5746"
+    },
+    {
+      "path": "Cns/docs/独立实现与第三方依赖规范.md",
+      "sha256": "ac46b3adf0b45d8116977022192264fee09e2df8c2f9111e45e7b0b18a865106"
+    },
+    {
+      "path": "Cns/docs/知识库维护.md",
+      "sha256": "c2775ba4e941504445986273fd83f5f7299671d67022ec1d8b141307a51003c3"
+    },
+    {
+      "path": "Cns/docs/社区参与.md",
+      "sha256": "0340af3eeb55718a13034c16791e071d61e63aced05e2f5f20161c6fd2a84599"
+    },
+    {
+      "path": "Cns/docs/竞品演进与生态.md",
+      "sha256": "252d083dec9a9ca05de08dbb1d526d3731c0bdac69293ee4397d733f1d9b9b3e"
+    },
+    {
+      "path": "Cns/docs/纹理Profile的CPU证据与待完成门禁.md",
+      "sha256": "9d478e92ce5eef8ed05545de2bfd903def411cc1baafb6dad07cd741e1d48320"
+    },
+    {
+      "path": "Cns/docs/自有纹理几何与Mesh2D契约.md",
+      "sha256": "c495083b44357e576e0fd0c0b24fc829d17d1cd70d0a0bdcc4799e8bdcb2eaa6"
+    },
+    {
+      "path": "Cns/docs/自有纹理几何与Mesh2D证据.md",
+      "sha256": "53c635ff3a2cf30098edb835e5a2d02b76b3d1da741a71d61c4697d93b57aebb"
+    },
+    {
+      "path": "Cns/docs/设计理念与定位.md",
+      "sha256": "d706895e35aa25df26c1a5efcf7adb38a984c2218bb0d86913d876552c999a71"
+    },
+    {
+      "path": "Cns/docs/资源批量获取.md",
+      "sha256": "91c96b4f0dcb4764a4fbb2b1c2b7543b3b0dbd7f34a05d919f76f80bb620643a"
+    },
+    {
+      "path": "Cns/docs/资源核心合同.md",
+      "sha256": "66e1d452cedbf1c10819d3f9f2ce6c5ddf574546e317a27a5d3f90f8ce74233b"
+    },
+    {
+      "path": "Cns/docs/资源核心实现记录.md",
+      "sha256": "18ffcd06c32fbca3ca3f717ad8b3ec7af5fcd0b92094a8787f4caa82f2876899"
+    },
+    {
+      "path": "Cns/docs/锚点图集播放契约.md",
+      "sha256": "5e8a19c2461aab0eabc8011bf9e194035474058b85b52fcf5979340777c12b03"
+    },
+    {
+      "path": "Cns/docs/锚点图集播放工程计划.md",
+      "sha256": "5c48960ea8d9a01ebadf418dd717417e6525f4eda4c928f0f5a520aaf231365a"
+    },
+    {
+      "path": "Cns/docs/锚点图集播放证据.md",
+      "sha256": "979d9611a0a641fea6ae675592e3b48267da03932f997597c9aa97e402fe58bb"
     },
     {
       "path": "Cns/evidence/asset-reference-initial-code-review.md",
@@ -488,14 +1388,6 @@
     {
       "path": "Cns/evidence/asset-reference-red-provenance.md",
       "sha256": "e343288a459884c8f2361f57aab988900a05bf6e4f6ceb0cc9047dd4e7ce3f8d"
-    },
-    {
-      "path": "Cns/experiments/asset-reference-probe/README.md",
-      "sha256": "4440d1873bdd6ff0626672f5f5dea7ea3f8f6e6e0c2374eeee4879a6f3d8f4f6"
-    },
-    {
-      "path": "Cns/experiments/asset-reference-probe/THIRD_PARTY_NOTICES.md",
-      "sha256": "e1a8ed1bd84de3a164177bc338b60abaf01ff8bb2ca1a79b0e1f831f55fea6e4"
     },
     {
       "path": "Cns/experiments/asset-reference-probe/assets/RiggedSimple/LICENSE.md",
@@ -546,6 +1438,14 @@
       "sha256": "26206c9574da1f976794eb7c38eedb90db3cf3759765cc462217228d2fbd8e28"
     },
     {
+      "path": "Cns/experiments/asset-reference-probe/README.md",
+      "sha256": "3cb8350a5708143906f83e00285d726b531fdddc9c8486f7657310f5b46919b6"
+    },
+    {
+      "path": "Cns/experiments/asset-reference-probe/THIRD_PARTY_NOTICES.md",
+      "sha256": "e1a8ed1bd84de3a164177bc338b60abaf01ff8bb2ca1a79b0e1f831f55fea6e4"
+    },
+    {
       "path": "Cns/experiments/async-resource-probe/README.md",
       "sha256": "ee0699c78ccbe097f53d1fe460184ba644e432dbeac73f8287c35dc5d2049f40"
     },
@@ -554,12 +1454,12 @@
       "sha256": "0a05cd4bdb6cdf4568b7ceb3cba6a79fa830d0008ea430896b9ed21753582e3d"
     },
     {
-      "path": "Cns/experiments/browser-probe/README.md",
-      "sha256": "4b1fc0e642e860c20853c16ae8abe2d722c4ca2e789abdb06830b7b06815fa8b"
-    },
-    {
       "path": "Cns/experiments/browser-probe/history/attempt-1/README.md",
       "sha256": "a87861ef685e56bed9e2319a7382d988e276fe7461c8093e3ba3b310d7d4c626"
+    },
+    {
+      "path": "Cns/experiments/browser-probe/README.md",
+      "sha256": "4b1fc0e642e860c20853c16ae8abe2d722c4ca2e789abdb06830b7b06815fa8b"
     },
     {
       "path": "Cns/experiments/contract-probe/README.md",
@@ -579,23 +1479,31 @@
     },
     {
       "path": "Cns/experiments/spine-f1/README.md",
-      "sha256": "4a47b527cd224eef7e461d640fd31a5ff0952a8bb075818ed29493bfa47720e4"
+      "sha256": "b63cf91e22e27a86ef79922aa2fac779f798f8ade84625d67cd115fdb971f938"
     },
     {
       "path": "Cns/experiments/spine-f2/README.md",
-      "sha256": "fc3e7206aaa25696213eb673b634b7b0d197168dd8bb2a4bcc3ae2946fae4896"
+      "sha256": "7dc9d042486ccd65705842896ba3aef67248a2648d6ab118de2d7d6fc7e0b72f"
+    },
+    {
+      "path": "Cns/experiments/spine-f2-core/README.md",
+      "sha256": "904259faa1c972d4f806739e03d98bf89b7766720e022ec16567cd4d5bd29b01"
     },
     {
       "path": "Cns/proposals/README.md",
       "sha256": "eec3c91b28230136fd03948fcc8d9fd253172001864d5c9b76cb500e35826c31"
     },
     {
-      "path": "Cns/registry/假设.json",
-      "sha256": "f4636adbe92106492fe6a5b0ee2694a8446693eddc99b025e23af1b63bfa8648"
+      "path": "Cns/README.md",
+      "sha256": "7bc79c08126b57320ebee602246fdd7e933033b79e3d98e3793684888fd4f853"
     },
     {
       "path": "Cns/registry/交付.json",
-      "sha256": "79c2933c63e83360b0f4352cd106d1daab3f8fa6565b145beeced5efd53bb31a"
+      "sha256": "7852661b8cd51d5e8f8bbcbb556c8e44b2904531a3a4da9ea0d49c9013d4931d"
+    },
+    {
+      "path": "Cns/registry/假设.json",
+      "sha256": "f4636adbe92106492fe6a5b0ee2694a8446693eddc99b025e23af1b63bfa8648"
     },
     {
       "path": "Cns/registry/决策.json",
@@ -603,11 +1511,19 @@
     },
     {
       "path": "Cns/registry/来源.json",
-      "sha256": "71529003df299f4a84e6fa404e7312c42d11916a3aa436ee1bb8940e032501ba"
+      "sha256": "43fa8e9dc932e0420cf7b9ea9266c20c5a30341af9aafbf6a4342fc37148cebf"
     },
     {
       "path": "Cns/registry/需求.json",
-      "sha256": "d42568a12b23a3bc4cb16f7c5a2090b561995a24c90a8caf6756468347a93fc7"
+      "sha256": "39a9f363a4c705a039aaacd5b27c8ceff3946c417e4ef31bd163aa84514d2bc3"
+    },
+    {
+      "path": "Cns/templates/ADR决策记录.md",
+      "sha256": "0fc6192ae9b5846583423975f2f5d06041351e4214c3a677c80317eb3f061d7e"
+    },
+    {
+      "path": "Cns/templates/RFC提案.md",
+      "sha256": "1800d95a0380964c0263c1d345066748ef890419e7d30ec6c9711ddc9ff5593d"
     },
     {
       "path": "Cns/templates/实现来源记录.md",
@@ -618,32 +1534,20 @@
       "sha256": "d310b55dbc74df5e0fe9b808f610a88fc4adaf78ab95415b96629b1e99a12633"
     },
     {
-      "path": "Cns/templates/ADR决策记录.md",
-      "sha256": "0fc6192ae9b5846583423975f2f5d06041351e4214c3a677c80317eb3f061d7e"
+      "path": "Cns/当前版本.json",
+      "sha256": "1e0198692961da91fda8de8ff33bc9b19a51382c60230f65d98299deb025bb34"
     },
     {
-      "path": "Cns/templates/RFC提案.md",
-      "sha256": "a1b0c4f1d1f7f6206998238ea8e81788bf3681360b1b6cb702545172c149071d"
+      "path": "documentation-layout.json",
+      "sha256": "8eedd38f11671f20f4f24c0131ea15f723c41d323d26d7797c18870e4711bae4"
     },
     {
       "path": "en/ACKNOWLEDGEMENTS.md",
-      "sha256": "c9b5990f3bd2c72a8ec22a162d2f1d987977abcc0977adbdc9bc89123bd8f67b"
+      "sha256": "a1d0bc84e5ae03d3aad4f105ce2214360a215fff5a489f1e4d24f0b6451cc311"
     },
     {
-      "path": "en/CHANGELOG.md",
-      "sha256": "335a6899740010419ab64178394c35c429a81aa640fcd598b0d762528c4a05bf"
-    },
-    {
-      "path": "en/CONTRIBUTING.md",
-      "sha256": "7703c2cd385d8a12e9de9bf521ae717b44240922e5e55e517a2fbe4dad3ad604"
-    },
-    {
-      "path": "en/current-version.json",
-      "sha256": "4c1f93913c6e1b0a036a78b055e47a10bd5bd2707885dfb24661c7618b2b73ac"
-    },
-    {
-      "path": "en/README.md",
-      "sha256": "8e8ab5d32b30d6703c8e8e2d3941deb462cbc0cf6af61790005b1d2ec4e061fe"
+      "path": "en/archive/root-readme-through-0.52.0.md.txt",
+      "sha256": "425a0906f3658f41a5e3931e29d4b9a86c3d1271b098d85aed1fa61742a82a7a"
     },
     {
       "path": "en/archive/round-1-research.md",
@@ -658,52 +1562,208 @@
       "sha256": "92313ed092b6916f94592525e462b7d4516540ec943f07cd984394a55473c9ac"
     },
     {
+      "path": "en/CHANGELOG.md",
+      "sha256": "fced513b52a497b9b28abdee8088f0a2ef8363ba72c13c6356e8b461eb426ac2"
+    },
+    {
+      "path": "en/CONTRIBUTING.md",
+      "sha256": "350e4676715fdd73dfb725e5dcf931ca9eca85b75104bc0c7994af83251ab986"
+    },
+    {
+      "path": "en/current-version.json",
+      "sha256": "5bc79e87a9734d209e30bc723be1c3c810e3dd25093b81d8673202193cadb9f6"
+    },
+    {
+      "path": "en/docs/2d-textures.md",
+      "sha256": "ec848441aa6baf18ecc1559842176089eac20a34828f666cd93bf2c18a4e88da"
+    },
+    {
+      "path": "en/docs/2d-upgrade-acceptance.md",
+      "sha256": "45e86db49d32ef224f268d2a5a723fba50fdeb3112a710db28d1984fb80073e9"
+    },
+    {
       "path": "en/docs/3d-cpu-scene-contract.md",
-      "sha256": "34ec43fde9cfbe4a7dfed988e6de0b41e2253b9471c84b42f51967f961d11657"
+      "sha256": "7352b1ac96e57cd51bff27c11c6577a8aa81c00616afd8fe8bbddc2b2fd05a05"
     },
     {
       "path": "en/docs/3d-cpu-scene-evidence.md",
-      "sha256": "2988804860e711953d994ae9a7c5934d9c861f61c80e0551877adb746008c788"
+      "sha256": "8035ee2c86c8d5a962162b62157b03963134332417c0ec14e9510fff22378b17"
     },
     {
       "path": "en/docs/3d-foundation.md",
-      "sha256": "469bb9059de6563f62e329b7ff4a4adc85ad0fc3d98170c6f001629ca41d34fb"
+      "sha256": "079e37d8ab94fba3616adc64d935c8d63fc796273d3ff3e5482526e8532e64e7"
     },
     {
       "path": "en/docs/3d-webgpu-mesh-contract.md",
-      "sha256": "c99b99a341e9078e03be86a635a823c4156f2d2ba1f2b29f19b9f39e2c813213"
+      "sha256": "2586b38c75e068eb8700cf7042c02e4363e56ef718d41cebb6ef795f66f2dd41"
     },
     {
       "path": "en/docs/3d-webgpu-mesh-evidence.md",
-      "sha256": "2a2ff6ddc2343779965a184d47fb3187bd238ce85cf0457fa90a3bd71d0a82b6"
+      "sha256": "66527d941b3cf5f1e091bffeff18c433fa3df604d69bfcd52b66bc29cfbdef0c"
+    },
+    {
+      "path": "en/docs/agent-bench.md",
+      "sha256": "a5bfaa46487d70b04e36bec7408d344e18ba87e0e9ce6687abac9118310c840d"
+    },
+    {
+      "path": "en/docs/agent-guide-routing-study.md",
+      "sha256": "f3b3c5499a55d441ab44175c38a8ceee812049e08d819d3fa20f9e3b27966ab9"
+    },
+    {
+      "path": "en/docs/agent-guide.md",
+      "sha256": "21298954c31e8e723bb506970c76b89bd2db59861f71f350e79568b99a8f7660"
     },
     {
       "path": "en/docs/ai-creation-and-engineering-interfaces.md",
-      "sha256": "215db126a207f016f386ac6678dc43175b5d18f5e02e31d6e16a7c026861a56a"
+      "sha256": "8ade6829b0355fdfc56a87ebc3cc000dcd5f3e5953ba11bacd559a6bdb936362"
+    },
+    {
+      "path": "en/docs/anchored-atlas-playback-contract.md",
+      "sha256": "3c8f339b0b1ed5a68392e8d5ca6161b49d19d8ea4daad7a5360cfe1a3434eaac"
+    },
+    {
+      "path": "en/docs/anchored-atlas-playback-evidence.md",
+      "sha256": "4a0507f5cb2c135328fef7a137a0b0ebbfa61be1c2da0563e3d1353fda19d73d"
+    },
+    {
+      "path": "en/docs/anchored-atlas-playback-implementation-plan.md",
+      "sha256": "80754b400f5900025a15808eff2de612071067aca326575d019b730381e82f4e"
+    },
+    {
+      "path": "en/docs/android-device-validation.md",
+      "sha256": "0c30850b1a3ec162645ca95c7ee3db2192925182ae6addef25beab589619feb7"
+    },
+    {
+      "path": "en/docs/android-migration-build-kit.md",
+      "sha256": "b7d084aec88e043c0a3e1fd50bd7ad4b663c1108fc539d2bb1e5c60a80c153c1"
+    },
+    {
+      "path": "en/docs/android-native-release-20261129.md",
+      "sha256": "d0c02ee3fa42ef88f65c1d2532b5fc4b0cd49a8ed5c4f8a5d341cf5e32231431"
+    },
+    {
+      "path": "en/docs/android-native-text-editing.md",
+      "sha256": "4d51bb4a229abb983303526b4a63c2562e26626fd42c4ade5715c86064857700"
+    },
+    {
+      "path": "en/docs/android-project-player-v8.md",
+      "sha256": "08fbd9e4489f5c3b0a2d1383df5802feddd292f65c29c1590ef4e0acb5b7a346"
+    },
+    {
+      "path": "en/docs/android-project-player.md",
+      "sha256": "5bc4576e8e40853e202d328860676946e0ba42c676326949ad1826bc738a39dc"
+    },
+    {
+      "path": "en/docs/api-reference.md",
+      "sha256": "869b14b7a52c83f92b9e12a580903410b3e6b476b0101f16750f10d73ebba673"
+    },
+    {
+      "path": "en/docs/architecture-and-engineering-plan.md",
+      "sha256": "8c53458552cde3fc3f17e310d44c9227cdd217d4868043f07ea0fc384bbaf8ac"
+    },
+    {
+      "path": "en/docs/atlas-frame-layout-contract.md",
+      "sha256": "5d82f5f946b6b06915e39fa50911dea21fc9bb03eff48788848a453ec3a5c36e"
+    },
+    {
+      "path": "en/docs/atlas-frame-layout-evidence.md",
+      "sha256": "2b6f82b7d100d0d9282e57e503f780e7f2238de947993bd367b33a2f7ea280a4"
+    },
+    {
+      "path": "en/docs/atlas-import-plan-contract.md",
+      "sha256": "3a6ea1aa361d3ec772f22e691fad0bd5369f763073a53c28d606affdc95e93e9"
+    },
+    {
+      "path": "en/docs/atlas-import-plan-evidence.md",
+      "sha256": "04a3ca2c6da36ab36dbf25433369355e3f527a01dcd62a4beeba2c0bad4b3769"
+    },
+    {
+      "path": "en/docs/audio.md",
+      "sha256": "e2c8bf0a3a5beed18bf4008913b1769ef24f48f60cca5e48245b20ccacec56ae"
+    },
+    {
+      "path": "en/docs/authored-scene3d.md",
+      "sha256": "555de6192c558e76addcfe625c01c5b1ac8d2d865689596571042a4de5b2a341"
     },
     {
       "path": "en/docs/b1-browser-verifier.md",
-      "sha256": "8ad85b7191fb43b30158dd66d7c82c902e52ca84eb8f50a1736889fb715a79d1"
+      "sha256": "007da1f2918f4ebaacf48f651eec23926ab0de6dbe34b158afe8e1a4944fb24b"
     },
     {
       "path": "en/docs/b1-host-contract.md",
-      "sha256": "6427f72f62e937fcf124297341bde8a27ea13175add7326db5eadb9b785fe519"
+      "sha256": "6d93bb23891719f8371e25ccac1b87637ac79a7ceb2ce438c3fbce94791d2e51"
     },
     {
       "path": "en/docs/b1-host-evidence.md",
-      "sha256": "d7d0c910913f3af02c1090d4358ef25bd69f06ee496dfa2ed7aeb2f29835a351"
+      "sha256": "c9b9ca029cde21b1da599527d9e1152d52124b973827fe2bd1dba70561dd28d7"
+    },
+    {
+      "path": "en/docs/background-layer.md",
+      "sha256": "525839dbe36d5bbecd26089775c3fb49d5747021caccb9a1c22c13c9c5368851"
     },
     {
       "path": "en/docs/bilingual-documentation-and-prepush-checks.md",
-      "sha256": "32e21df2d3e183d349e276d26ac73498c481e84522dfff1e11951a0683243878"
+      "sha256": "6e21b9a6d802700e752ccbdd647df182a9d2bda25b6c0232a3db5647e37e111c"
+    },
+    {
+      "path": "en/docs/bitmap-button-contract.md",
+      "sha256": "a87b54dc272ceb15baabd5fb17c1eb0f9fa4b85c42a5eb558a847afec1e68066"
+    },
+    {
+      "path": "en/docs/bitmap-button-evidence.md",
+      "sha256": "0c71523e0ff6579e800cfb4a16afe602c37974f8b2a5c11db18d1bb05300a162"
+    },
+    {
+      "path": "en/docs/bitmap-button-implementation-plan.md",
+      "sha256": "8a3b468ae4c4aa445e89ede568d1b43e2d30fd0deeaf8097810b8e2bc47f2c03"
+    },
+    {
+      "path": "en/docs/bitmap-font.md",
+      "sha256": "74ebd176941438a3eccb3330040ed1e8ef1aee47f1ca091f5b9ddb3cef9bf06e"
     },
     {
       "path": "en/docs/bitmap-region-contract.md",
-      "sha256": "c47f3a78b702c4f805b6d3471f1898b8006aca56813e7025116df89c8ad9edf5"
+      "sha256": "926d268859e058b9664be1f6d12c44e521596fcef4f1bf821745e34ea3bb55c2"
     },
     {
       "path": "en/docs/bitmap-region-evidence.md",
-      "sha256": "bcba323905f1633aed5ac8379aa1ac3bfdc9dd45dded6f0b78695fa99ded7a2a"
+      "sha256": "19c9384bf434739e7eab05e2add6c33442d4a3b704b664cc4e63e2205396654f"
+    },
+    {
+      "path": "en/docs/bitmap-resource-slot-evidence.md",
+      "sha256": "89a57b5fceb5da65af6d794a09644ccd29d8fd0e8f71ac68348de5a3ec77ac06"
+    },
+    {
+      "path": "en/docs/bitmap-resource-slot-spec.md",
+      "sha256": "db831c59a066ff2b1ff44d80cd7cf17418b254114ce1049dc862e8075680042d"
+    },
+    {
+      "path": "en/docs/blend-modes.md",
+      "sha256": "edaaf9b89e9e01ae7a3e3cbdbd4db491610fe95ab5377adc6cde129d48d21da1"
+    },
+    {
+      "path": "en/docs/browser-game.md",
+      "sha256": "5e3d42aeef80086f6fd939c2e0adc0e3a83a2db7477e79f258822796b664c698"
+    },
+    {
+      "path": "en/docs/browser-images.md",
+      "sha256": "782fa0a6d3b96353e9ddb6c7522d31e0b5588feedf42b1d1dca252919f6549e4"
+    },
+    {
+      "path": "en/docs/browser-png-contract.md",
+      "sha256": "985467be74114cbb7cfad2cc9f8f5f03d5c4ab8d61914c435d10533f1c56316b"
+    },
+    {
+      "path": "en/docs/browser-png-evidence.md",
+      "sha256": "e006abc6eaa4c4987852d64a4bc99e6fac9db1f012cd99c6291b569b2023f28b"
+    },
+    {
+      "path": "en/docs/browser-png-implementation-plan.md",
+      "sha256": "2d4cbad22a754b1f5393df5b39092bf298a9d3c786d7289a2e28662626f73b37"
+    },
+    {
+      "path": "en/docs/browser-png-native-plan.md",
+      "sha256": "7331a0441a9322a0063328d54ec82fe2c7b79c0d925d7491905b06d204685bea"
     },
     {
       "path": "en/docs/byte-reader-br1-contract.md",
@@ -711,7 +1771,7 @@
     },
     {
       "path": "en/docs/byte-reader-br1-evidence.md",
-      "sha256": "d729dfc9cba4fd6ab09696c155d316ebec7b8f3a8b1bf9f271dab9f92565cfde"
+      "sha256": "b4a96c869e17fc2f15c0abf9015fc3929a8563078758c00eeba18e8aff5a780d"
     },
     {
       "path": "en/docs/byte-writer-bw1-contract.md",
@@ -719,135 +1779,335 @@
     },
     {
       "path": "en/docs/byte-writer-bw1-evidence.md",
-      "sha256": "be3ae31ed8ac46bab9cdc4f476d1dd5ec8bd9158c3b23fb9a5232d3592223b49"
+      "sha256": "eb14e52b9d4b5509d12b6d5098886de1b2fe1e43e7cdf2107a5f0c440e11d278"
+    },
+    {
+      "path": "en/docs/camera-2d.md",
+      "sha256": "a33b5e5d5290a497eb2d322215d1153bff761f64757ecd5361ac8a240dcc7b1e"
     },
     {
       "path": "en/docs/canvas-text-wc1-canvas.md",
-      "sha256": "535ee4a7f079a360aa371a6e6fb7604bfa86bee32a2b4436fd1b4b73673e32e3"
+      "sha256": "4b3eae29b4170afff1f18bf5bc8db5e4205fc4d19beecbbb8e415d5dbcf532a9"
+    },
+    {
+      "path": "en/docs/check-maintenance.md",
+      "sha256": "c91d32a43d1d932f29f2a627fe3388004269e231d3dea57d4015baf077ac0339"
+    },
+    {
+      "path": "en/docs/classic-game-android.md",
+      "sha256": "ec9f6c175540f199be3aba43a91889f52f433e5a126fe659bccd8094742b6824"
+    },
+    {
+      "path": "en/docs/clean-consumer.md",
+      "sha256": "cac863c3f2cb26538db2a0ba2de3df3657121c70a2f2641916cb0d96debb249e"
     },
     {
       "path": "en/docs/code-standards-and-quality-gates.md",
-      "sha256": "d11a99e8937f113ffa2f5361abcd2a30a60afd6ccfccff8ba21a17c104b3b202"
+      "sha256": "290ac097dca04d3059909f411c4580bc6008590391920cdf1d6ba52473e189d3"
     },
     {
       "path": "en/docs/community-participation.md",
-      "sha256": "27f01701a975f0f5a2745f6fa87b8f3603c232754d4cee31f864e122a6cb822b"
+      "sha256": "053fc9d84bafbd19f673b3bc9731b4fc98d54206a23241455d8e22148a36371c"
     },
     {
       "path": "en/docs/competitor-evolution-and-ecosystems.md",
-      "sha256": "f4a07a89f6f77fbd702fd2b0d52524a35aa7428b5af9ef8698edc4bb65045ffc"
+      "sha256": "c25848b5bdbd476d16c452fe7a88363c7e40c5d9464e9165b67da56c321ceb1a"
+    },
+    {
+      "path": "en/docs/compressed-textures-2d.md",
+      "sha256": "7c0e25eea5eecd8407091975446287d9d7fc5ba08aa3c0fe13f81a04bc741814"
+    },
+    {
+      "path": "en/docs/container-add-child-at-contract.md",
+      "sha256": "4e08e05b9e4e190ec73055145e5ab535c402d972df79f97bf135cf52212d5d25"
+    },
+    {
+      "path": "en/docs/container-add-child-at-evidence.md",
+      "sha256": "b2bf763a934649b8eb3442eb7d9b10744f5d13abfdb0faddf76145ad80ba6a85"
+    },
+    {
+      "path": "en/docs/container-add-child-at-implementation-plan.md",
+      "sha256": "eea4b2dfcf0e3a59d004b9af90ad3195aabe16831ca1355c51124b3b0d95970b"
+    },
+    {
+      "path": "en/docs/container-child-index-contract.md",
+      "sha256": "b454384d0069e88dae3bbad0f2e9d48795b59112789c8ab6f7a41ba7c18da5f3"
+    },
+    {
+      "path": "en/docs/container-child-index-evidence.md",
+      "sha256": "c2264d03e2b8b5cf97062e0d19e2c3bf5a1f2a8ff0cfd0134fe12b252c4ad49d"
+    },
+    {
+      "path": "en/docs/container-child-index-implementation-plan.md",
+      "sha256": "38ea2e0739ffee3172cc20eb9fddee53f0266c19a086b927f2f65e6fdd95b7cb"
+    },
+    {
+      "path": "en/docs/container-remove-children-contract.md",
+      "sha256": "581f36f06bd6e0621aea229f85901308a6c8f8c35c654e874afbafb6b6773563"
+    },
+    {
+      "path": "en/docs/container-remove-children-evidence.md",
+      "sha256": "019ac28c926222825ff36ae0b1f1885f643b54d4af184934d419aee53866a0f7"
+    },
+    {
+      "path": "en/docs/container-remove-children-native-verifier.md",
+      "sha256": "5146d2dd0e9766b24ff4753fc6499630da32902b44d7959311808565e6abb074"
+    },
+    {
+      "path": "en/docs/content-build-pipeline.md",
+      "sha256": "2e731493f286414040bb315ce3fda4fe2ce0353d7997431f03d728cf66fc8dfe"
     },
     {
       "path": "en/docs/core-advantages-and-verification.md",
-      "sha256": "dc94c0cad1a51263c6189ea073d845eba348273a50432e7c53f40f8429f831c4"
+      "sha256": "6a3af70a0a2c0fe99ff4d33e80f7bbb04a6ddc4fac39f12e427c1326f3fecfc3"
     },
     {
       "path": "en/docs/core-framework-evidence-gaps.md",
-      "sha256": "474ec37c8b372dee47e036ae310b49a3694200f12387ef7f41ba9f9214a70ab6"
+      "sha256": "748a584b4f1a4bb8783fd95ce29242d2c6ba5f9cc03b758f1ef166e058737f31"
     },
     {
       "path": "en/docs/core-framework-first-slice-plan.md",
-      "sha256": "e8367b1f379f4d5c5625db5a0096b41e75e1ae91745f684c13ddb8dd5ea5df33"
+      "sha256": "104eab1d80ee143224e494224753025b225be1d8df3a9a71f80966d97eda2be4"
     },
     {
       "path": "en/docs/core-framework-implementation-record.md",
-      "sha256": "c4f2fe15399c83f3ead04f5bb852cc1f078b8787355eef678bf88d7e3bc63b32"
+      "sha256": "f6b78dc9fb4dee8258c93ebd995ced2763788126ce368917c8e1acabf75765f8"
     },
     {
       "path": "en/docs/core-progress.md",
-      "sha256": "fff7bd4b44c5561224d80949eab217f8cad748f4cd09de12d38894f09f8c76f0"
+      "sha256": "4fd5355b1c42af52be3193c524076027a0d3a3ff09d9ce449c17225f2ecc8e2b"
+    },
+    {
+      "path": "en/docs/custom-shaders-2d.md",
+      "sha256": "c36f5d3ed7bb3577fabeed287ca4e13b3e085ee150e3452420b71bfaa575f65b"
     },
     {
       "path": "en/docs/decisions-and-open-questions.md",
-      "sha256": "50f6599f3152328fe3db0af4d3f92c675a275deca2713395290616bf60d4c77e"
+      "sha256": "96e283106cdfb2c1002400cc655c2b19d75cf228a0052f8f64a1605f581aed10"
     },
     {
       "path": "en/docs/delivery-plan.md",
-      "sha256": "782958580a37d230c8a4c4f51a3d9462e69afd807bef9a8de31c77c00090f4e4"
+      "sha256": "c30e499fcd67fa7035bd7e5df48bb47ba6f4966d593a771c919f01260567b59a"
+    },
+    {
+      "path": "en/docs/dependency-aware-checks.md",
+      "sha256": "ad35c9aaa86814e3fdca6f9cf27ecf73853f6faaf3fc18df4f2ce43f68184380"
     },
     {
       "path": "en/docs/design-philosophy-and-positioning.md",
-      "sha256": "f62264c9b5533dc5a4cec58fdd0e27dc131117ccc1d11f12282e403690f05c18"
+      "sha256": "ad91bf2d69cba7442e8713d6ed72d036ec79d1ebaa395becf7d366fff8bcba48"
+    },
+    {
+      "path": "en/docs/display-anchor-offsets-contract.md",
+      "sha256": "094262e9c8e39aac78cbdd8fbba9a3c8009b6fbacf7ff211ab3ce030bd26b11d"
+    },
+    {
+      "path": "en/docs/display-anchor-offsets-evidence.md",
+      "sha256": "076c03027f7f414105a2801690aab4d405d7eabce676d4d0c7c26829aa23edc0"
+    },
+    {
+      "path": "en/docs/display-anchor-offsets-implementation-plan.md",
+      "sha256": "ed22874ada49990f065515d6a175c2650281f22f6f224a83b552c795f306488b"
     },
     {
       "path": "en/docs/display-and-frame-execution-contract.md",
-      "sha256": "c183c27fa68d7d1081e13f501a790f68fb8ba45864d14486ab6bf298f3b1a9ba"
+      "sha256": "c34e97798dd24e816af8f349dd5ecd5a7cb9694810afd29b4f460f0df1c0183d"
     },
     {
       "path": "en/docs/display-and-frame-implementation-plan.md",
-      "sha256": "1819b8fc09cf6dd2d01481cded4974ee62eda9daed726dcd286e92149135aa69"
+      "sha256": "28a89d61c28cdebd4e99a517f445c4679ac2a1c408efac2436371f1b6e3c3230"
     },
     {
       "path": "en/docs/display-and-frame-implementation-record.md",
-      "sha256": "6b451a613a01f61902707b37c5513b1a74d6382ac6b66aa68f2c9b1692b92fe3"
+      "sha256": "b37c91c3b5bebf71464a656729a6847c5dcada3f75715b2b3edc58c02094dc1c"
     },
     {
       "path": "en/docs/display-content-bounds-contract.md",
-      "sha256": "38b59894aeecbf9d661abb5ceeede5cdaf925c4213099b6d0633164b10348533"
+      "sha256": "5277c101e98c408b91bba6d55c503a134360ef4684605ad3856eb4a72bd57053"
     },
     {
       "path": "en/docs/display-content-bounds-evidence.md",
-      "sha256": "c80867173018aa5389bf4dbb9b3c19592b2e834fef3e9d800da6cc024a9ffd95"
+      "sha256": "1dc3215e863dc8b743102947d66a6a855e3f4912d78c323304949c5268b0a2f1"
     },
     {
       "path": "en/docs/display-coordinate-query-contract.md",
-      "sha256": "641e64d552f9850e0b8ba8c53eb65de9db39a5b6e7650758d306cfadad5ddbb1"
+      "sha256": "c99dbf511e1ec0c33330877fa27d77085e736845fa88da2d3eef79fb933a9ff5"
     },
     {
       "path": "en/docs/display-coordinate-query-evidence.md",
-      "sha256": "f86fc237d581565acbafbb46aa4b521edb91a4974718fd8e767c45d39c246df5"
+      "sha256": "9aeca5635a76c5005caa9df4507c715595504e1ecc6df52cdfff22ccc29b0786"
     },
     {
       "path": "en/docs/display-hit-test-ht1.md",
-      "sha256": "2e1bcd3b938bf6c37b4a35ac9d9a49f28eb6bd36e52a5741b324436bbc0fc617"
+      "sha256": "edbec8ebfcd8967e1cd32f8e8ab65ca734940049f3582864be64312e724dca6c"
+    },
+    {
+      "path": "en/docs/display-lifecycle-76.md",
+      "sha256": "50f506d6f02b6bcd28e37ba4941bf59b0e5310ff839240518b2396ae342a1ad7"
+    },
+    {
+      "path": "en/docs/display-picking-76.md",
+      "sha256": "9d5e7f4909576ee35895c8261227db7a1662a3c9691641e803c140b5b23b8c63"
     },
     {
       "path": "en/docs/display-picking-example.md",
-      "sha256": "c4c73ff0b3b95619f05276af2f578262de5efa429daaa48bbc89ea09b6663754"
+      "sha256": "20bdfbb6b4669787928a6e722198f8a733788420da5fdb7bdab22db8430bb68b"
+    },
+    {
+      "path": "en/docs/display-textures-76.md",
+      "sha256": "6c5f6fb80881c31a693b42acefefaa027ebab0b5e3887896544844251ea89812"
     },
     {
       "path": "en/docs/display-tree-scaling.md",
-      "sha256": "1b5b109e362e0acb1ac07855be9e7b820d1671be3f728e434d8a94a740ac9d3c"
+      "sha256": "1d0eafd56112972461bfbdecc7a1dd7ddafa598c518723dfdfb48068982d321c"
     },
     {
       "path": "en/docs/documentation-layout.md",
-      "sha256": "07c7152baf1d701b9fd44a7d30c02ffb8c9b449c9cd2d72c17dc28dbaec551d9"
+      "sha256": "9b24360725581e9f680eb21d68f8ce0d8855c3df56def7a9f7d3d3b0af03e9db"
+    },
+    {
+      "path": "en/docs/egret-api-migration.md",
+      "sha256": "a77d7f1f3f2ccbdae78ba7abb956f1f9d9d06630900029276ccaea57b3f7f8ca"
+    },
+    {
+      "path": "en/docs/egret-api.md",
+      "sha256": "5ad8b1acf66936833a8235c7a3978a3e0434dd3124040eefb54744f0427edf98"
+    },
+    {
+      "path": "en/docs/egret-dev.md",
+      "sha256": "fa436289795e386964eebf5be22fe380fcf7269e933e3a4299566993b05bdc8d"
+    },
+    {
+      "path": "en/docs/engine-command-line.md",
+      "sha256": "64c0ce41dd4e7502f9659abff18ac90f8959630bb7fd900408987c78bf51a289"
     },
     {
       "path": "en/docs/engineering-architecture-and-project-structure.md",
-      "sha256": "df7919fd3a6094088734fc35845bd6446078c768a03869093bf909f352dcb45e"
+      "sha256": "8c5fd2da25fcf7b5a661beb804b7673724442b5db94ba7f00de8bf250daba646"
     },
     {
       "path": "en/docs/engineering-plan.md",
-      "sha256": "7f92a107e827c18ffed31b0fb280b58df60e2cd5ae72376897a3a1814b324d8b"
+      "sha256": "f0f9703f4f817a75e4a7cbb1e221438ce01fcc88d9ae190c170d4ab68a0575e6"
+    },
+    {
+      "path": "en/docs/entry-points.md",
+      "sha256": "50f7bc5f3ae94c11b79d8e0d81c8eab8afc23f3d9c1a3cfe58232d66ae3d6f7a"
+    },
+    {
+      "path": "en/docs/error-codes.md",
+      "sha256": "bfcc05be3a5ef54d082e3f5d972f23e5d6ce4d2e7c483f06aba945288ed38024"
+    },
+    {
+      "path": "en/docs/evidence-lane.md",
+      "sha256": "53c8b81705a85a60f8e83d25cb88fbfdd5eb96dfbb01dda6eed3e6e9a7e8410f"
+    },
+    {
+      "path": "en/docs/filters.md",
+      "sha256": "eeb095418371c5b24e07ec8ae43b122016bbbeba290006dc9ee164231ee46c64"
+    },
+    {
+      "path": "en/docs/first-playable-entry-study.md",
+      "sha256": "ce00971e146cc96e15c6d45d170fb2fe974831472e675ff01956dd1fe4f817a0"
+    },
+    {
+      "path": "en/docs/font-resource-generations.md",
+      "sha256": "eca2f960851a3cdfde85a735c4039cc77e9edd61aeac77527071394448dec354"
+    },
+    {
+      "path": "en/docs/frame-loop.md",
+      "sha256": "76c35a1bc5f37dfe4d05840928fbc045ffe70d4e30a67d20b5f7b57935ecd1e5"
     },
     {
       "path": "en/docs/game-clock-contract.md",
-      "sha256": "7f0a0024b12c9531fd4092443f1e7c386bdaef1eef77acb52c96da9a56c1ae68"
+      "sha256": "bf02a156b85b30c140846930a6b59c836f2f37ba268e14b4c297293845c2c12a"
     },
     {
       "path": "en/docs/game-clock-evidence.md",
-      "sha256": "c290cc0241cd97a701f64348195f3ef4b0d42a3fdad32a7ebacc9ac9a2a62221"
+      "sha256": "ba75bd83bc692d6a95679137b7d38cdc73d6dc28b09ca213825e10b4ae49b064"
+    },
+    {
+      "path": "en/docs/game-iteration.md",
+      "sha256": "d97105f1bf586bd5f82b057211510a6f006cd8399f440000cfdcd20abfcb5811"
+    },
+    {
+      "path": "en/docs/game-kit.md",
+      "sha256": "46766def006a54c35ff705006a92783cfaf5c644c2a1236417bfa5b937315f63"
+    },
+    {
+      "path": "en/docs/gamepad.md",
+      "sha256": "ced807ba2b8fe0b7a96444b80fb39e96570a3f2ab3742df7521ab1ac2ad7146f"
+    },
+    {
+      "path": "en/docs/gestures.md",
+      "sha256": "6beed53f94e8fb02ef2c23a3f85c8bdf230aac42883401f79bf6407bc4008dba"
+    },
+    {
+      "path": "en/docs/getting-started.md",
+      "sha256": "9e4ff41bf2ecbd7bf438a36809f73915abd4423853f782fdcaef910098a59839"
     },
     {
       "path": "en/docs/glossary.md",
-      "sha256": "21d030b75f455b861d923441b542229730654838aaaaa8b5424753571978ab90"
+      "sha256": "2762ddf799bc19904d66f08ea6045eddcc512bb6079986e95280e4b4bd54932e"
+    },
+    {
+      "path": "en/docs/gpu-image-residency-contract.md",
+      "sha256": "4f4cf8fd27ee9e48316639eb32ba9b3214b2a659d6995a5485d0f0c245a62756"
+    },
+    {
+      "path": "en/docs/gpu-image-residency-evidence.md",
+      "sha256": "1e754f62a6d57201c9b1806e3eb2bf74a313c0688087f4b8e474ca6ba2e2ef9d"
     },
     {
       "path": "en/docs/graphics-backends-and-native-runtime-selection.md",
-      "sha256": "d1982b8526ef1495b42f9f3e5d8b72de13641ac5db428bf647aa6b7e4bb4a63a"
+      "sha256": "398f0517c0ffee3ea263c40ab72a568c1fac621237d76043f7f3d51d4aa098d2"
+    },
+    {
+      "path": "en/docs/graphics.md",
+      "sha256": "7d461ba803c3cc4028c436a6d074743e66cc41d7ec8b279e1ddbe916ec056442"
+    },
+    {
+      "path": "en/docs/harmonyos-snowtemple-audio.md",
+      "sha256": "f49ac13de009bd586f582d32eb0d537789df8a8aa24f051926daf4d48e7c9be8"
+    },
+    {
+      "path": "en/docs/harmonyos-snowtemple-device.md",
+      "sha256": "18ce791188d1c2c7ea7fb0f526c615fc7711a7063491c626b6f46947ad63bb25"
+    },
+    {
+      "path": "en/docs/harmonyos-snowtemple-diagnostic.md",
+      "sha256": "278f165c88dc20b82a098ab7d90c09600977e2cde44a9bfdc369afe315b6d383"
     },
     {
       "path": "en/docs/historical-assets-and-research-boundaries.md",
-      "sha256": "10d94280f08cb73f7fc38b43f4f74dde7c7ed4a8e6c38365ddf256be4eef2412"
+      "sha256": "bfce06cbf3caa24429e5616ce8d59c5718e14d55c35c0398ea5b8c2a1100d02c"
+    },
+    {
+      "path": "en/docs/historical-browser-workflow.md",
+      "sha256": "fe11717a7b1af12380f7fc836e828204338ca5a878dc1a273d5da9cb0731adda"
+    },
+    {
+      "path": "en/docs/incremental-frame-preparation-contract.md",
+      "sha256": "4306d88e4846f9e45b7b13d392c8969b23ff5ef7e9719d69f56d0a62eb0f680e"
+    },
+    {
+      "path": "en/docs/incremental-frame-preparation-evidence.md",
+      "sha256": "a8f0fca0af34cfe9a47e7d45d3acf16350ff141531b534796b7d284917b07e9f"
     },
     {
       "path": "en/docs/independent-implementation-and-dependency-policy.md",
-      "sha256": "408fa6fe8e8503cd00876fa462720784b9fa31a305c796252621c5df297c61d2"
+      "sha256": "a74943c07a1acbc93e9a6bb296e1a5b3fb48dd36082378d7e0ad5eb084d617fd"
+    },
+    {
+      "path": "en/docs/iphone-safari-device-batches.md",
+      "sha256": "aad3532937c89c603768406fd7196d6ec0dfd1ececc12dd6801b6c4bd645045f"
+    },
+    {
+      "path": "en/docs/keyboard-focus-input.md",
+      "sha256": "08c2d5f3b68d2ab5eac40907b7a2194f6f3b6b3dbbd8e5d76be39f89fe26086a"
     },
     {
       "path": "en/docs/knowledge-base-maintenance.md",
-      "sha256": "df40a533ef3480df54b0dea5703c54d029ec6ff0b2773e4b3ce6f860c0f9a5a1"
+      "sha256": "77cbdda66ec934a3909dc4cca307e9ccd94763c0343d2b03626c0e13a495443b"
     },
     {
       "path": "en/docs/legacy-movieclip-contract.md",
@@ -855,31 +2115,127 @@
     },
     {
       "path": "en/docs/legacy-movieclip-evidence.md",
-      "sha256": "833d1b9d439182d32004f4c62ab23f594a8f90a208c13f7c105e2ca791ed11e2"
+      "sha256": "2a0dae3e71af3e74bac7666d20607038ae04c8528b7868674637cef36080db63"
     },
     {
       "path": "en/docs/legacy-project-migration.md",
-      "sha256": "96cce64759d1f397ca48b684fc5e28c3655f05e2fea1379bd501f766479d3ceb"
+      "sha256": "ad089b64835f76316dcfca20c41f48f275d0d51b3b0ae2edbab16661f1eaf540"
     },
     {
       "path": "en/docs/legacy-res-declarations.md",
-      "sha256": "b9849eea23f8d61fe2f77fa64786cec10dc27a92698d7a95af62156e0389e865"
+      "sha256": "f9d71f87676ce1a42aded30086f12f0e99a7cfd93aea6608cd1fd935214d7041"
     },
     {
       "path": "en/docs/legacy-res-plan-contract.md",
-      "sha256": "3dea08662a853538cd8caacaa37effceea459ae912f8d4661af03dff3680a2b0"
+      "sha256": "7d2ec3470ff2da71bd021b8409115804f1a61eaee256ea8c05030b995c304c78"
     },
     {
       "path": "en/docs/legacy-res-plan-evidence.md",
-      "sha256": "a3c471f61409a9652b485d18a499cbb957c11a68c2142f91ce0bd954f6d503eb"
+      "sha256": "9f7a8ce08abd4aaebd5918cfc2fa22a030b3f11bfc884de1768aeca3c2cb6f6d"
+    },
+    {
+      "path": "en/docs/local-linear-layout-evidence.md",
+      "sha256": "4e18e741a6ca4c09e08350e9f144403c8585436f6430d5665f8f6072ffaaf6b4"
+    },
+    {
+      "path": "en/docs/local-linear-layout-spec.md",
+      "sha256": "330f8998305c4a9a8cf31c6212cdbb7718ed1a0dbcdc28bf58e55602d802b9eb"
+    },
+    {
+      "path": "en/docs/m0-community-foundations.md",
+      "sha256": "cfc0ecb900d69cebdc155bb0b4301129c231d65031fea6e2404d6c7ef9300433"
+    },
+    {
+      "path": "en/docs/m1-rendering-resource-plan.md",
+      "sha256": "63d14a47f89a195a4d9fe00625a01f812193f03aeb7ac38894963c64e76590d0"
+    },
+    {
+      "path": "en/docs/m2-m4-delivery-plan.md",
+      "sha256": "abbc1461059bd236ba2867e7aa83288e659ed6fe632cf92fafc28b8bb67bde7b"
+    },
+    {
+      "path": "en/docs/m2-spine-content-plan.md",
+      "sha256": "3ad755bd72e2110c30676b06980165e237e9d155fe7b8dddd42840a18cc050b0"
+    },
+    {
+      "path": "en/docs/m3-ui-text-input-plan.md",
+      "sha256": "5e609cd3ea1587087803a9265dbbbeb5e95e28941a248eb138f4991fb4de156a"
+    },
+    {
+      "path": "en/docs/m4-core-acceptance-plan.md",
+      "sha256": "4452195d753865940f2cfe8f3801c6e0aaad41d03607fcbed3062f49879d10bc"
+    },
+    {
+      "path": "en/docs/mobile-examples.md",
+      "sha256": "4af182544bce6528421c0ae6ae0f10f81155bc667dd1867d1e0d543f5794a6e4"
+    },
+    {
+      "path": "en/docs/model-benchmark.md",
+      "sha256": "05275f519b49d5755a167231faffc23df82e9c636fc83633c30a4aeb1e168760"
+    },
+    {
+      "path": "en/docs/motionforge.md",
+      "sha256": "e333a417f039bb38fb53e4acc602e1d80de079a56ad743bfa95f0fbe8e6a5976"
+    },
+    {
+      "path": "en/docs/multi-pointer-input.md",
+      "sha256": "8de8ce49482d7964c47cee4543e773a89e57d229813f4b0f53d905e3c2bfefd8"
+    },
+    {
+      "path": "en/docs/multipage-atlas-content.md",
+      "sha256": "2de9235856dfcad72efb192d577cece4d41f4632f4aab99a52991a92a09d89c2"
+    },
+    {
+      "path": "en/docs/native-network-production.md",
+      "sha256": "09143a1999a5879532dfd02fb57ea133c265d13fd424485644ce84d6ba5bdf82"
+    },
+    {
+      "path": "en/docs/native-portable-model.md",
+      "sha256": "f21da981ecfcffd77a7bbca07726bba7073ae1a4fb01863f3eeb862a65589ead"
+    },
+    {
+      "path": "en/docs/native-portable-project.md",
+      "sha256": "20bbaace0f1d6d09daa0315fed49f18b1de5e98ad0e82fa38f33f66d3433b8a6"
+    },
+    {
+      "path": "en/docs/native-text-editing.md",
+      "sha256": "300bceb5908334cea934b47ea149a9143a0e693f4ad9d1d9333d9e7461102f53"
+    },
+    {
+      "path": "en/docs/native-texture-memory.md",
+      "sha256": "b2bc3fd0603753eba54587ccbf987f3fdc499de132db9adfb3a0a6cb8597be41"
+    },
+    {
+      "path": "en/docs/nine-slice-bitmap-contract.md",
+      "sha256": "fe880c542c55d34060c4bd2e566b7791bb421eece0e447f4c4280a1a2b68652c"
+    },
+    {
+      "path": "en/docs/nine-slice-bitmap-evidence.md",
+      "sha256": "1e7a154811bcb3c3d16c7f60d62b09e97de11f966a441d322021e0de894a78de"
+    },
+    {
+      "path": "en/docs/nine-slice-bitmap-native-verifier.md",
+      "sha256": "678be3d0ea9b4d6669bfab23b198384b192dfdd0e00a2e16fbc9596a633df717"
     },
     {
       "path": "en/docs/nine-slice-geometry-ns1-contract.md",
-      "sha256": "13e44e1bc1fa69762ce29b00ca152bd6ea97ee24f4aa209cac21c7ed7b8f1d07"
+      "sha256": "aae5aa77ca8c11aa42a6029ac259bf84db59492a6a7f5b82872e1a2608538c85"
     },
     {
       "path": "en/docs/nine-slice-geometry-ns1-evidence.md",
-      "sha256": "242a9b4d834ae4f501f7844734ac90e9a9b8f847a1a6e2fb0f6a2927eb3a6061"
+      "sha256": "7c060f92572ddca58d76e4d7f76a3aefda1afcb6c7b0494056069f5f246b4e92"
+    },
+    {
+      "path": "en/docs/november-27-claude-hardware.md",
+      "sha256": "092bb3467b178cbdb7fc23f6de0fa35bb8cf6b25990b68fc1fadfbb3f055fe8b"
+    },
+    {
+      "path": "en/docs/november-29-claude-hardware.md",
+      "sha256": "b9b1980fc76f2eb1c9293b8abebaa1793a4d16096f80fe1905eff10b8f3125cc"
+    },
+    {
+      "path": "en/docs/november-browser-hardware.md",
+      "sha256": "bc257de5a477c0e6b1eb5a0f92fd55b0a90f11e1638e062f0d670234e07d654f"
     },
     {
       "path": "en/docs/open-source-collaboration-and-public-communication.md",
@@ -887,23 +2243,83 @@
     },
     {
       "path": "en/docs/open-source-reference-implementations-and-adoption.md",
-      "sha256": "ab35527e7b43eae2149f4d62b08a12797d5e415c9e8dbf3cffb153b10500d0e2"
+      "sha256": "5d290936c33f103b47ce631e9b4d15fdfd02e6ad7b891b9e9573341ef28ec134"
     },
     {
       "path": "en/docs/open-source-research-and-validation-roles.md",
-      "sha256": "156bbb211890953f47804c409a17fb45911263eda81e0aefa19a233c97ec85f6"
+      "sha256": "09539862d547b609597c300fc93a755190034e62670566bdcf6691cc4208e708"
+    },
+    {
+      "path": "en/docs/original5-atlas-verification.md",
+      "sha256": "155f634817124197f9357cbe9ee0f9d56dbc286b978127aa399948f40efbfa96"
+    },
+    {
+      "path": "en/docs/paragraph-bidi-comparison.md",
+      "sha256": "5405758ae0da3683c4c74d8d13cbc57bedb75eec249541c9d56047cee683b647"
+    },
+    {
+      "path": "en/docs/paragraph-layout-controls.md",
+      "sha256": "6e4af94c8377ae2ca6ae9466cace84dfcd4040cfd980e8556c0202bb4fc8c0a2"
+    },
+    {
+      "path": "en/docs/paragraph-line-bidi.md",
+      "sha256": "e820395e1412fe58132e740180d735dbda020daf8bc98da378f84689d63e1f39"
+    },
+    {
+      "path": "en/docs/paragraph-links-and-shadows.md",
+      "sha256": "7242b7030a058a18a7ef7008b2008caf921e46386d689ad0c2ee72d28639fdb5"
+    },
+    {
+      "path": "en/docs/paragraph-styled-runs.md",
+      "sha256": "2415fdd6581e07b25b63f33dac9ad72f91795beaa951d0087582c2b28a4ff950"
+    },
+    {
+      "path": "en/docs/paragraph-text-geometry.md",
+      "sha256": "4ff314db6a1a3a56e35bd2f56b0028b8194317333dd5d8180dc05eccb70f17e4"
+    },
+    {
+      "path": "en/docs/particles.md",
+      "sha256": "a9dac09a99f5deaa37beb4b5a7ffea03606d96bcd3ab8cabf073ab00384d0e23"
+    },
+    {
+      "path": "en/docs/physics-2d.md",
+      "sha256": "403333243799285a38e2dd21c27837957bb318afdbca2a3ccd8acc52a6d72c4c"
+    },
+    {
+      "path": "en/docs/play.md",
+      "sha256": "5ec01c412a379b1174f72a03bb5cc2b74324257a40dc32cd22f8be026b4b8320"
+    },
+    {
+      "path": "en/docs/play3d.md",
+      "sha256": "80ceb849fae0b9fb101e29d98ad09964298716f15d462b7a898ea3854fc69ca5"
+    },
+    {
+      "path": "en/docs/pointer-hover.md",
+      "sha256": "3dc7308454f07a1d94447ffb985bc7a8cd47ba29bcee82bd3f045b250e5db93e"
+    },
+    {
+      "path": "en/docs/prepared-display-subtree.md",
+      "sha256": "4a5489338845852915bc8f706ec2e76e304a3ae0a02e11b176d9cfa788589c4e"
+    },
+    {
+      "path": "en/docs/prepared-resource-groups-evidence.md",
+      "sha256": "51f92b0d9d3eb1a24b7f8a920beb40bc13fded5c21d694d87cc6ded1caeb7e81"
+    },
+    {
+      "path": "en/docs/prepared-resource-groups-spec.md",
+      "sha256": "9e76f3d907757e4b0f7ed8adc394b275599bedfb8285fb4eabe287589aa09c00"
     },
     {
       "path": "en/docs/primary-mouse-input-contract.md",
-      "sha256": "eb0f15edfaf7f2ada46e9556ec5eaa5d8ef62729b3eb85359d73a9094c91c472"
+      "sha256": "168efb92e99bae3ff7d04916cc05ac8fe329db33f819cd658fd3815990b4023b"
     },
     {
       "path": "en/docs/product-components.md",
-      "sha256": "0c874fb6bcb09cfb27e00117aea7362de1b4b9defbdd6fffbdc548804cad75a0"
+      "sha256": "90180b18bd1cefea29b9cca7976d3dd9043f2b5420c57c942a0cdb5f22b0de6c"
     },
     {
       "path": "en/docs/product-requirements.md",
-      "sha256": "7e3a40f328c16c1ac0355ab250a9b43529975b63a49f8bb54358f4c4deb227d4"
+      "sha256": "b4fd09bdc4bf3b9b0c54fcbff38ca825ca12a8777d66dc42ce862878550b6d90"
     },
     {
       "path": "en/docs/project-transaction-core-contract.md",
@@ -911,87 +2327,367 @@
     },
     {
       "path": "en/docs/project-transaction-core-evidence.md",
-      "sha256": "23e2b3bb4f8f5e060bcbcd9321859750f12bb5c2dfaa7867f499eb0c784e2daa"
+      "sha256": "c09bc4e1cf9cf5fa42c4733ef5b64af91fb588d2d022248ffd95eb1b4b714ad3"
     },
     {
       "path": "en/docs/public-api-design-and-naming.md",
-      "sha256": "3b7e2b6be2626bbf8a37348c4064129e3f1c65d8f79c86d9ff2823833d87f0f3"
+      "sha256": "1d4db221b5f5d90d451d4bee778931416665c7a2d702238be20323f8705f0f47"
     },
     {
       "path": "en/docs/public-scene3d-contract.md",
-      "sha256": "b23a57bfc54ccf5148a20d0d4113907a1589022d6ad10e8f04bf279bf2853806"
+      "sha256": "858c48296e690503046a11f400268a354e88bc5af9d229189fcf03c5b5b491cb"
+    },
+    {
+      "path": "en/docs/readonly-paragraph-sdk.md",
+      "sha256": "7fd00fa150b9bbaa31ddffa127bd6d07b8085763e7640bbec3e14caf646055c8"
+    },
+    {
+      "path": "en/docs/release-archives.md",
+      "sha256": "036baa4c931f81802f98a504cb64946afab5ce2534323fd992df75b4fd23bd8b"
     },
     {
       "path": "en/docs/rendering-engine-and-runtime.md",
-      "sha256": "ee4281ae98099f72724e1498b35ef68d89668662b6daef3204239940712b4b84"
+      "sha256": "bf66b1e22e003c6d6641dc2075479555390cb3ec6f004a3b6404b3833228bcd3"
     },
     {
       "path": "en/docs/repository-hygiene-evidence.md",
-      "sha256": "eaa0757a357e4655bc3117eb555064d5834a90c4d672abe0a5eac2c5b67c46a0"
+      "sha256": "8186fec17a075db43a40a16b12965dc3a38d9b2ec98af9ebb84f71ee324b6155"
     },
     {
       "path": "en/docs/repository-identity-and-line-endings.md",
-      "sha256": "cf730981f506695f32cfd4966a9ee91ae51f3f64e19da75c5d3386b650e594f5"
+      "sha256": "b11a523786dd2901fd0cff7f3e64d8f58d0e64498ded830647c04aa2600a02de"
     },
     {
       "path": "en/docs/resource-acquisition-groups.md",
-      "sha256": "57ba4b556649533ae513acd24faa94750edca2c6006acc601965c6bfa11b7603"
+      "sha256": "10bb85a4007034a18358ecabb100bf4acc9192e9f193e53fb8a5bff299c0cfb7"
+    },
+    {
+      "path": "en/docs/resource-browser-workflow.md",
+      "sha256": "5511203d27d44737d562bfd326aa90fb4b73c3d77ee7333382f7b25dc9522912"
     },
     {
       "path": "en/docs/resource-core-contract.md",
-      "sha256": "6ddc4a261fa86ebad865c015bc3b015d0fca868e971989395f4d78747cedfe66"
+      "sha256": "65a85eaf60eae5e799644baec30bfdbe4e1ad3de65b5ab3130dbc3ace1016708"
     },
     {
       "path": "en/docs/resource-core-implementation-record.md",
-      "sha256": "80f7bc083e5a49af0b0049fc03ea6964be36be1a898675901c768b36ca2b7d43"
+      "sha256": "7db3942415606182933407900177fd2be3391ec93e7e78a6b9edcee2bd34107d"
+    },
+    {
+      "path": "en/docs/resource-recovery-contract.md",
+      "sha256": "8a5075ba5874d43b5c45940c9bbecb21286cf35a9ce4aaa20c076e9e5040e148"
+    },
+    {
+      "path": "en/docs/resource-recovery-evidence.md",
+      "sha256": "24c52e470e7b01ff621604bbc728b71b0bcdd463b0396bdf5e3dd32f9a79b283"
+    },
+    {
+      "path": "en/docs/resource-scene-integration.md",
+      "sha256": "efaf4599cacfbbe3741d9496903d34125eb90160bc7855da1e114f381170ecf8"
+    },
+    {
+      "path": "en/docs/rsdk-developer-preview.md",
+      "sha256": "dc66c28fd7878cc742adec195b5d24571517d37c9814a14fd2c86b19d67aaef7"
+    },
+    {
+      "path": "en/docs/rsdk-ios-astc.md",
+      "sha256": "4b3077949236f72a12194b32f288e542ea5f19000b255f77a173cd2a2bd3b63e"
+    },
+    {
+      "path": "en/docs/rsdk-native-adaptive-rendering.md",
+      "sha256": "10513c6c649041510291f1743bd29d9221c7bc19c15aeffbd3995f8b4e25b6a3"
+    },
+    {
+      "path": "en/docs/rsdk-native-advanced-transparency.md",
+      "sha256": "0638416d9838503002c490a5ba411c40a03e6974c82e66ad7f80385b497613df"
+    },
+    {
+      "path": "en/docs/rsdk-native-affine-clip.md",
+      "sha256": "6a5690897f639c3fde82c5c6c5f6565f7eaaf9b90b53455cf4cc55da8d61f227"
+    },
+    {
+      "path": "en/docs/rsdk-native-alpha-mask.md",
+      "sha256": "1cbefc5c04c98f890a98793fadfb479905eb0d942463f09836354030fcf4e6f6"
+    },
+    {
+      "path": "en/docs/rsdk-native-coded-ui.md",
+      "sha256": "fe858f1fe37b7ab5a3dc20f066b53cc6cdfa19a7f00c9a69dc3b6a8dd5f411f8"
+    },
+    {
+      "path": "en/docs/rsdk-native-composable-ibl.md",
+      "sha256": "bd42785cc8aeec5c7b8a08f27cafce10e65a3a533a55ff50616ab9854d5d74c1"
+    },
+    {
+      "path": "en/docs/rsdk-native-composable-lighting.md",
+      "sha256": "00083f0a8ae553a5b936070a52acd558574d6273355d179e6158edc62e8c8653"
+    },
+    {
+      "path": "en/docs/rsdk-native-composable-particles.md",
+      "sha256": "2bb6f273b74ee5a525087a6940f7e11353c8051879b59ca321aef65bc3c66c4f"
+    },
+    {
+      "path": "en/docs/rsdk-native-composable-reflection.md",
+      "sha256": "29ac7a93e30efd26d88fe81d658ba324c3779bc26ef9d547869c92627df5cc79"
+    },
+    {
+      "path": "en/docs/rsdk-native-composable-samplers.md",
+      "sha256": "30996e75aa089bde7bf20884ddf45ca2e400bcdc3dfbd22d073f323ad47a162d"
+    },
+    {
+      "path": "en/docs/rsdk-native-composable-tiled-lights.md",
+      "sha256": "1a4e56d5bcdace2586d0a1affcf5282a1958d1ef32110408437554bf304f5d39"
+    },
+    {
+      "path": "en/docs/rsdk-native-composable-water.md",
+      "sha256": "045e4edc8f0bf7305f69d1f18264675ab506d0de426e2449c0b829c26cf7eac9"
+    },
+    {
+      "path": "en/docs/rsdk-native-compressed-etc2.md",
+      "sha256": "09c4ea64a4414a884c0781fea20b38d7ed3f1f91b0264dea6d4f36840a2cc559"
+    },
+    {
+      "path": "en/docs/rsdk-native-custom-shaders.md",
+      "sha256": "9aced45d56448ba0aaf7d89f16477aaf07ac902ae09dcb22e73ecb58ba9de8d8"
+    },
+    {
+      "path": "en/docs/rsdk-native-declarative-views.md",
+      "sha256": "85be76eba1682cc9253d75280b09e9e19640682e582df6c0bccbd84d08c811a9"
+    },
+    {
+      "path": "en/docs/rsdk-native-depth-post.md",
+      "sha256": "4a9f7e7049da3232180081b3e0ef10b2145c6870f66cd2e5887df233a27f2afe"
+    },
+    {
+      "path": "en/docs/rsdk-native-fog-sky.md",
+      "sha256": "915eccd3328e95e14e3d2f850cbd6cde9d5e8920bf0ad70c0e7353f7e98c6496"
+    },
+    {
+      "path": "en/docs/rsdk-native-full-runtime.md",
+      "sha256": "ed741449ccaab9840ae862c21ab71407a28bad2ddeabe6a7364447899c2b21a6"
+    },
+    {
+      "path": "en/docs/rsdk-native-glsl-hooks.md",
+      "sha256": "d18c491847c49867ca6db122e604304844dbe7077c3ecd4b55114c0c8f16242c"
+    },
+    {
+      "path": "en/docs/rsdk-native-instancing.md",
+      "sha256": "b40c356beff056fcca913190260ab284274726b1b56733f9e9d3109de42ca958"
+    },
+    {
+      "path": "en/docs/rsdk-native-large-instances.md",
+      "sha256": "f1e58d828568fa926a3481a064be83afa10b0775bb28c49ee0ee0a910244ec6c"
+    },
+    {
+      "path": "en/docs/rsdk-native-metal-hooks.md",
+      "sha256": "8cb00b477274dd3b8614d42b0f9d8fcaedcd64b5e9bec3eb31d4a71d990da4a9"
+    },
+    {
+      "path": "en/docs/rsdk-native-mixed-materials.md",
+      "sha256": "e09eecebeb99d659c8fda1028cb7c2370a4bc2194ddfe42a8c8952c2d24c257a"
+    },
+    {
+      "path": "en/docs/rsdk-native-offscreen-canvas.md",
+      "sha256": "642e0de9922de8afa6440fa127bd9c8da059778d81bca63d9bcb085aa014f67a"
+    },
+    {
+      "path": "en/docs/rsdk-native-paragraphs.md",
+      "sha256": "1d60dca3d469a24c422a1d797d744d3e4cb5dd604306f77b0f3a2e10beacacb9"
+    },
+    {
+      "path": "en/docs/rsdk-native-performance-baseline.md",
+      "sha256": "849a08268ed0e8fa47a3f8ef80c31de7ebdeacc13af3dc0217bd858f622f8599"
+    },
+    {
+      "path": "en/docs/rsdk-native-segmented-geometry.md",
+      "sha256": "a4d4dc79d0f2db2cdf77956caace05aaeda0e1d80202fee4aed5cd932aa53456"
+    },
+    {
+      "path": "en/docs/rsdk-native-shadow-atlas-contract.md",
+      "sha256": "3fe53f599f3b5b51d5a52df42bf4abf39ccabcc806a7a175c7c7f9d4b33d724a"
+    },
+    {
+      "path": "en/docs/rsdk-native-spine-tint.md",
+      "sha256": "ff7ddf2d06e6e11ff1dff1beeab7c6d5c0583278b5ee4a49bf9ea2ca2057e14d"
+    },
+    {
+      "path": "en/docs/rsdk-native-static-layers.md",
+      "sha256": "273408ce5c13a09562ca4ea06e94dcd725096456482ef53b61d92de3f7cfbcb6"
+    },
+    {
+      "path": "en/docs/rsdk-native-thin-transmission.md",
+      "sha256": "6ddae35f4e00283c0e007958f69fdc621df26a6de3959edc67fd333c523e948d"
+    },
+    {
+      "path": "en/docs/rsdk-native-ui-host.md",
+      "sha256": "a7db96fcbff50b7d303ab1c7f90c95006c0d5c1add9a79750a973a239ceed76c"
+    },
+    {
+      "path": "en/docs/rsdk-native-uv-billboard-contract.md",
+      "sha256": "93f88984310c1e3e61e53430229d8e095030897e035c42f49daa0f77abcac6d7"
+    },
+    {
+      "path": "en/docs/rsdk-shared-game-entry.md",
+      "sha256": "d0ef935b12d2af75ddfaa0d55bd4e1749cd17cd8e967f9010f1a66d60a73b535"
+    },
+    {
+      "path": "en/docs/rsdk-trimmed-unicode.md",
+      "sha256": "e00b326ac263581e2d90d79aaf3ff530f2437356afde12ed9057c53c47be42fd"
+    },
+    {
+      "path": "en/docs/runtime-sdk-android-parity.md",
+      "sha256": "9539d8eac2bc87a1338b1f67c1478a5c81f2958c900d9caae2f13e54d7cd038f"
+    },
+    {
+      "path": "en/docs/runtime-sdk-android-portable-audio.md",
+      "sha256": "83ad653d18389655925228f8b5cc6d94fa44771391d7817c4f2ee49439fee065"
+    },
+    {
+      "path": "en/docs/runtime-sdk-fold7.md",
+      "sha256": "6e836cd5067d9055f758c604593d66f8b871325d263dbe76f8a2d4f0397fbee5"
+    },
+    {
+      "path": "en/docs/runtime-sdk-harmony-audio.md",
+      "sha256": "0369eb84bd372c46358f04895fe22d960e542e8abbf782432a04b6f4e6e334dd"
+    },
+    {
+      "path": "en/docs/runtime-sdk-harmony-lantern-audio.md",
+      "sha256": "1bd081acb612aecb02ee9acdfba857ee0b11fba78a3a86482252330ba3ef44cd"
+    },
+    {
+      "path": "en/docs/runtime-sdk-harmonyos.md",
+      "sha256": "203def00f8a2197764dc313f0dea30e746267ef9d1c8a4909aed55f06fa8a5fc"
+    },
+    {
+      "path": "en/docs/runtime-sdk-native-custom-fragment.md",
+      "sha256": "c21b69c284322d1be3100cdae1f0ac1dd9e8dd730b7aad30b480976bc6753a5e"
+    },
+    {
+      "path": "en/docs/runtime-sdk-native-planar-reflection.md",
+      "sha256": "d49dfe2a49a720c01bcbb6e3772c1b7b15feb925013359651cabe7dc2d734835"
+    },
+    {
+      "path": "en/docs/runtime-sdk-v8-fold7.md",
+      "sha256": "116234352398236250f0e4f2838838095a01c9f979c2abd8210bf645cc14a55f"
+    },
+    {
+      "path": "en/docs/runtime-sdk.md",
+      "sha256": "9a0f7aa9fe4ec215536378e35f687745680640453a8d74a387c40f0872b938cc"
     },
     {
       "path": "en/docs/scalar-tween-contract.md",
-      "sha256": "4278990c94f9220880ebb0c1ca00e0062292c69f829b797bd7d74e81ef0ed0ab"
+      "sha256": "715aeaf78f64907b3bc4a0e99c21f49a63c90499194945ba9065188d8e6795da"
     },
     {
       "path": "en/docs/scalar-tween-evidence.md",
-      "sha256": "d9d7a66cec0c9a576bfc3e1b73902ceced6bfa7a5f52725d66e4195f92dc4dd6"
+      "sha256": "6d745ddd9270fcaf6ba2a89db5c95da1bc197887c9e314ca855cd189720a2986"
     },
     {
       "path": "en/docs/scope-private-ownership.md",
-      "sha256": "6f9d5a9985db76cf1e969e1cbb7f742c69747c0d999943a0a49875dde33a9978"
+      "sha256": "5c553ae24f239d0657873a500f01d2474b216fc60669a5d6636e92925e3b9051"
+    },
+    {
+      "path": "en/docs/screen-fit.md",
+      "sha256": "5d60547cf7b3406e5e0f653b2d400a329226a6fb4798b4c2b3e5ed7b4c555545"
     },
     {
       "path": "en/docs/sequence-clip-contract.md",
-      "sha256": "eab09f99c0f680dd1e11fadf25a4287e12dbf836d08151c80815402eb089b7e6"
+      "sha256": "e95c319f419935ad673db1de1c614681ee9f20f1eae88d48ae2eba64935c2fe1"
     },
     {
       "path": "en/docs/sequence-clip-evidence.md",
-      "sha256": "5a54a213a55c6ebd2dea86744567e8a02ba6ce69d3ada89594ce114ede7abe19"
+      "sha256": "149aa8c6b13aee7eccfb14a99408b1c8c471e7b686ad71968928927a0dad51f8"
+    },
+    {
+      "path": "en/docs/sequence-controls.md",
+      "sha256": "0570d78a1e8cff20da92527773c5c7359e45cce6f77376f58f234217c6fb7628"
     },
     {
       "path": "en/docs/sequence-playback-contract.md",
-      "sha256": "b7360a13a2e7b653d4dbf718311d4b846c7369574983ecd9f34521cd83c4e9cd"
+      "sha256": "0bfb0833daf603e25bb3dcd51ba112915d840a4908314a8dc65b107e114d3501"
     },
     {
       "path": "en/docs/sequence-playback-evidence.md",
-      "sha256": "b3871dcf8dd4eb76165ab68bbbf767a1027b5f3671f8ee257c2dc2ad60761cc2"
+      "sha256": "f32ea95339f7032aa73ed78af8d31ad6c58078523b926e1dd02205b55fd27861"
     },
     {
       "path": "en/docs/sequence-player-contract.md",
-      "sha256": "c72e33c31d0dc02d680112c9ab19a61b4147aaa1f79718dadc3944e4d9f8961d"
+      "sha256": "70fae7a3fca1db7a5c6d5672dd8c684dc943e38cefec1c1f9385f4151815ab46"
+    },
+    {
+      "path": "en/docs/sequence-reset.md",
+      "sha256": "a86879fa3a1fbefe8275f65824e238b72c8800e735820362b38480338899b484"
+    },
+    {
+      "path": "en/docs/shader-effects-2d.md",
+      "sha256": "8767138a45b5c8b92c8a888f7b6b8d6cbda01f2bd4452211442e11bddacd7e1e"
+    },
+    {
+      "path": "en/docs/shader-language-2d.md",
+      "sha256": "d28902a56b1adcf8d3a08c514f2be18636f97345e2e6ddae757a4c9a26c0cff8"
+    },
+    {
+      "path": "en/docs/shader-variant-census.md",
+      "sha256": "4b061ccac31c8b743fd859e76de6588fa3e5d23354d0c0c75e59770580fc021a"
     },
     {
       "path": "en/docs/shaders-and-playground-lessons.md",
-      "sha256": "85867a1cc475a1f97c28e7d23a59aa58f2d05ebf8570871a2d74bba43ebe7e9b"
+      "sha256": "89b6de21ad2de4bbbc300a54831b4cd72d48c7a7c2d98e9c462fc8bed7e94c3f"
+    },
+    {
+      "path": "en/docs/shared-2d-hardware-results.md",
+      "sha256": "05c0b84d386e4f1f53e790832188dd574b2a67ee5df87d8201c5d0666fd69b5f"
+    },
+    {
+      "path": "en/docs/shared-render-profile-contract.md",
+      "sha256": "0abd5683e5a81a72c164c20d66bdd3f9195a9a4e5976bacedd81453a39d1e163"
+    },
+    {
+      "path": "en/docs/shared-rendering-evidence.md",
+      "sha256": "a1aa67a76906fa086a311e0d0a82ad83454f383b6f6598c63184dc202da9237b"
+    },
+    {
+      "path": "en/docs/shared-ui-effects.md",
+      "sha256": "65cc0d750cc036876b9f76532291a31fec1406aa039d7def511163545828c563"
+    },
+    {
+      "path": "en/docs/shared-webgl2-lifetime.md",
+      "sha256": "3dafbe2f1a359505435cbe06b6dfbe40616766bc917bcc07652fba07d7fddff8"
+    },
+    {
+      "path": "en/docs/single-file.md",
+      "sha256": "2c1ce4d4158d168529cc003f6c4dba3d30334f0f951c7fff129e5ae3a83ef9e6"
+    },
+    {
+      "path": "en/docs/skin-ui.md",
+      "sha256": "905ad4347f48a21d63225c525732e97f59f9ba579c81bf3ef5b8cdc37a848ca0"
     },
     {
       "path": "en/docs/spine-animation-support-and-acceptance.md",
-      "sha256": "2c7b9302e8e23d0ba67c5b05a8a403ecb455ea48cc4d8849bec14655b72413bb"
+      "sha256": "b43aeacb8aaafc989842b581ca08e422289feec10625c3317308c6ff8cbb8ae2"
+    },
+    {
+      "path": "en/docs/spine-content-ingress.md",
+      "sha256": "050da9a1219650c942987539f74110c00f446455c61fb1e25ae1534f8ff65601"
+    },
+    {
+      "path": "en/docs/spine-core-manual-bridge-evidence.md",
+      "sha256": "366115f015e9f0685619c8c05ceaa84bc7ec05a9fb514faaceb7e5855e01ff43"
+    },
+    {
+      "path": "en/docs/spine-core-manual-bridge.md",
+      "sha256": "4a6fda9f1c7aa312fd46185f407b98466b3223c48f75bc6a8c4ad58c8f235260"
+    },
+    {
+      "path": "en/docs/spine-follow-and-cull.md",
+      "sha256": "b19a13c5655a8b7629d372e7a1533ecd5e85481a3379379857ee2a2aed6e9e79"
     },
     {
       "path": "en/docs/spine-import-plan-contract.md",
-      "sha256": "8251e6747c8126d32190717cf6a8f9150616e7309ed6c430ecb11fbbb5f45a3a"
+      "sha256": "e8fa7ae496de79820e3afc5184cf260069051652944fc4a65231233deeccf66a"
     },
     {
       "path": "en/docs/spine-import-plan-evidence.md",
-      "sha256": "6e222d81382ea7dc74af1fa39888fabeb425bdbcc20c369ef4a3428149bf9e9f"
+      "sha256": "00124c254ed48901e5aa9b5e1c2f22a9e9ba145c5e557a2d88c41007ee53c9c7"
     },
     {
       "path": "en/docs/spine-linear-profile-contract.md",
@@ -1007,23 +2703,39 @@
     },
     {
       "path": "en/docs/spine-mesh-source-plan-evidence.md",
-      "sha256": "7a4f4dea64fff8643d9a80a93e4a66d78a81700ab50e2d7a0c2fee2095207523"
+      "sha256": "66f6a5e8150e92daf2c15a3df5405cfd7417094f0c960f32fbdaebc6147d0957"
+    },
+    {
+      "path": "en/docs/spine-recovery-integration.md",
+      "sha256": "2ed541a5637e8abfee605e5b5567fd028af486b9e4096d44b8c64c2583668b2c"
+    },
+    {
+      "path": "en/docs/spine-reset-slot.md",
+      "sha256": "07b7882dd358f078c05de156863454813b9f391c9ac79f87d88c85611280baab"
+    },
+    {
+      "path": "en/docs/spine-seek.md",
+      "sha256": "836d7265e52f33e56d2ffc4037fb36db4a4544e1d9ff2d37798daac448ccbe9c"
     },
     {
       "path": "en/docs/spritesheet-contract.md",
-      "sha256": "19f8189f5b83fff18194887392e8aa85ac968287d35abe42bf18546da42e23e3"
+      "sha256": "95e0612d020f6b34449526e2129d12a8110aa7482eecde20cece69e74d40b926"
     },
     {
       "path": "en/docs/spritesheet-evidence.md",
-      "sha256": "3a8913703338d4a2982e7d9fe287ff84665705e2d33b9c3d9bcc189c7a40e93d"
+      "sha256": "20711f241e5157adcdb3138705eb972d17614f1fafa6e3460f30b1eaa5f4f32f"
+    },
+    {
+      "path": "en/docs/starter-graphics-hardware.md",
+      "sha256": "cab6416ef126f1d6d1cc66808983bde2b47348611fc260a437c7b69159c3501d"
     },
     {
       "path": "en/docs/technical-architecture.md",
-      "sha256": "4f49587b51175f194c28c122866fd2c0f75715d1f6f1556ba168184ec478d2f6"
+      "sha256": "ed2237dde1b22a3f2e0abccb9e703957f8550ed414ed7ba579ab8a8787b25966"
     },
     {
       "path": "en/docs/technical-white-paper.md",
-      "sha256": "156e16bd8e2f335a95712b57b60f83919ca5544325c84aa772ebfb8014ff5eaf"
+      "sha256": "9673dc6525874e354ef1452d909fc588b811d412229f5b5f888de6e79421fb8e"
     },
     {
       "path": "en/docs/text-field-tf1-contract.md",
@@ -1031,23 +2743,35 @@
     },
     {
       "path": "en/docs/text-field-tf1-evidence.md",
-      "sha256": "1505749f59079bf4ac7c6064adb2084ca30f5ea83771df6fcca8046b89ddd4fd"
+      "sha256": "73eb1faffc4c04a0bb3031a064d9b15ccd883aa312ca6383be9ce186ec3c8f7c"
+    },
+    {
+      "path": "en/docs/text-input.md",
+      "sha256": "00308b0a4238c8730fc7631d187edb78da472c14925054c24d72dd896b7483ad"
     },
     {
       "path": "en/docs/text-raster-t1-contract.md",
-      "sha256": "3c24eba249c3c7b8d14d45d8efe9fef19c8af914794a7d1817d2830abb5bb1c7"
+      "sha256": "bb32a28c2c3f9af96833175f7cb26e007f064e4a722b894db45be5d1fadcc3f5"
     },
     {
       "path": "en/docs/text-raster-t1-evidence.md",
       "sha256": "fcce324e37cf8cf70622bc84fb9b4c9e65418f5477b45f7081d6229b89a70500"
     },
     {
+      "path": "en/docs/texture-a1-evidence.md",
+      "sha256": "9bf6c9024076a1167d99774329b1d21ab98005601216ea3eaa79b9cec7bf70b7"
+    },
+    {
+      "path": "en/docs/texture-a1.md",
+      "sha256": "698becce109d6c1c6bffdde09b948f81e5c2cdda674631c9d67d9da817bf19ac"
+    },
+    {
       "path": "en/docs/texture-first-four-evidence.md",
-      "sha256": "d37d978ce4c84b5bb131728a447817d7a5f6595cc51a123d3dedacc7735bfc7e"
+      "sha256": "ef912ca355ed6c428fe3728b3a3ea47e79de0149776ee93f59a4c14294e6ae1d"
     },
     {
       "path": "en/docs/textured-geometry-and-mesh2d-contract.md",
-      "sha256": "b66504e5d527f9ea7d68ef1ab1671dfc54455f811fba4af09b33e1ab7df1b2ff"
+      "sha256": "f2ebb6c5cdc2b02f00fb9df65b1432479bcdc758bc56418a3327a3be5923b68d"
     },
     {
       "path": "en/docs/textured-geometry-and-mesh2d-evidence.md",
@@ -1055,23 +2779,131 @@
     },
     {
       "path": "en/docs/textured-profile-cpu-evidence.md",
-      "sha256": "9718817fc9139d1e084ee39f57830833585c360c9e282760f5aad8b2d64e70b7"
+      "sha256": "24f28dac49f18c1204788257669dcaa23c6c909cab3bc5cc9209423ed10b50e3"
     },
     {
       "path": "en/docs/textured-scene-host-contract.md",
-      "sha256": "83d4308af07228f2ab941fa0c4cbb06cbfcce6695aa57dd1ff6abd39857e6ece"
+      "sha256": "18e02b2dff55995bdb64ab174070f58628a9a7c1fce5c97c858180ac6085a880"
+    },
+    {
+      "path": "en/docs/tilemap.md",
+      "sha256": "1e93b30f566bb9000267b9a883af2e5071f1f0a5b63e6f67ce5df180cec917d4"
+    },
+    {
+      "path": "en/docs/ui-controls.md",
+      "sha256": "47e9b97b1a204917a468dcc8f9663a6d3163effa73e7d25d4b4cb42db5b5d514"
+    },
+    {
+      "path": "en/docs/ui-data-panel.md",
+      "sha256": "061e637472619434816e5fec029603748c7fbe2b84e5a741a97fac7002a571f8"
+    },
+    {
+      "path": "en/docs/ui-examples.md",
+      "sha256": "f8c51f41b51ed132493a9752a9663608235e908f304e4396523b4bae89619a76"
+    },
+    {
+      "path": "en/docs/ui-layers.md",
+      "sha256": "e93664691a58043d22f51ec56ec99f49eff6c2213ca034d029bf5039e8dc394a"
+    },
+    {
+      "path": "en/docs/ui-screen-stack.md",
+      "sha256": "14c73881f6284ed2ac40ce423bbc3722a6f2f4fdf6b34b976e5d0d2d444f9a90"
+    },
+    {
+      "path": "en/docs/ui-semantics.md",
+      "sha256": "1f1791a690f61cb10a015ce0f795dba64dc13a79a2063e987e3ea9fd35fe349c"
+    },
+    {
+      "path": "en/docs/ui-testing.md",
+      "sha256": "6881938d937377917ba9d89cbbe67eadfa08769abb5ad7b75ccfa65a99022129"
+    },
+    {
+      "path": "en/docs/ui-theme-generations.md",
+      "sha256": "5ccf9d1592312473aa8d53e7f0c07c94b630dd2e671199e676317e902a361222"
+    },
+    {
+      "path": "en/docs/ui-views.md",
+      "sha256": "bf0037826ac4c5bdd3985526c822a7d0615c6d569ad9499a56b4340691f020ab"
+    },
+    {
+      "path": "en/docs/version-and-deprecation-policy.md",
+      "sha256": "0fed3abf936172b3d7a1ab04822e675886b8838be3aceb66ad78e0abf7f0b57b"
+    },
+    {
+      "path": "en/docs/video.md",
+      "sha256": "d296ddbb13a0fa330b7288925cd38e521beeaf14100770c428c518eef061eee9"
+    },
+    {
+      "path": "en/docs/warm-submission-contract.md",
+      "sha256": "7dac1e8a1ae65388de4b3009b713451b20beb0add0fe9224ba7f2576ef692c25"
+    },
+    {
+      "path": "en/docs/warm-submission-evidence.md",
+      "sha256": "8d4e0dd997fba935e249cfd0f5cd7810b4b1c76b9792646ec43001021bada781"
+    },
+    {
+      "path": "en/docs/webgl2-executor-contract.md",
+      "sha256": "2b38e31d5a172d42297e26dce596a5e4894f2b8f187b6da5f209b06cd6ea2cae"
+    },
+    {
+      "path": "en/docs/webgl2-executor-evidence.md",
+      "sha256": "d2403c76cbbc7c528ab8c507c3829f1cd18b29314377642994f68b280a4f01f9"
     },
     {
       "path": "en/docs/webgpu-rectangle-execution-contract.md",
-      "sha256": "6a1fcb59d27b3d461d978469f2139845f12e906e199ecf6e2cbe218ff9855e88"
+      "sha256": "9d6ff1d1801cd43427524e09852d850608f1ab7343843a14cc3c9baafa3aee4a"
     },
     {
       "path": "en/docs/webgpu-rectangle-implementation-evidence.md",
-      "sha256": "039dfa9e7053d2ef316826378a865fca476bae7ec26ae96b106524b511c61d8f"
+      "sha256": "379ae2727de3c2b7b6f5f1ca15e84fd91892f772b91cbff9bfaf351c54cb0fff"
     },
     {
       "path": "en/docs/webgpu-rectangle-implementation-plan.md",
-      "sha256": "93f81ee36c787fe2759b2bd7a21e274de15f9490b0326e39eef32d192c388519"
+      "sha256": "a4a90de6f506a3745e5fdf7c8de21355af7361a7cb838c2aaf37c279573e2a6d"
+    },
+    {
+      "path": "en/docs/wechat-minigame.md",
+      "sha256": "6be82da2ffd930c552ad92a49b67c33f612afee14cc0fc418a2a9f30b8b40aa5"
+    },
+    {
+      "path": "en/docs/windows-ci-governance.md",
+      "sha256": "32af5069625960a7de95d6595bdb75acd76cae3cab15e310cc017f0bd77e143b"
+    },
+    {
+      "path": "en/docs/wing-mobile-builds.md",
+      "sha256": "ab14a6d4c13edb2011aa05171c3601cb67f11cbd15c466adb8389a9bbd4c8da7"
+    },
+    {
+      "path": "en/docs/world3d-app.md",
+      "sha256": "6a766dd6e09f6694e8ef4596e97436786a8789a9c28d1413893ac507b2ba4dff"
+    },
+    {
+      "path": "en/docs/world3d-character-shapes.md",
+      "sha256": "be20620ddc0a0c07a7d53ed87290900995de0db2453c2bc15c7f86ed41d5746a"
+    },
+    {
+      "path": "en/docs/world3d-offline-lod.md",
+      "sha256": "555618fec4775dacff7068d8c316c7d10b81802cdcbf8ab14da7877b84308dc2"
+    },
+    {
+      "path": "en/docs/world3d-residency.md",
+      "sha256": "82816ad2191ea1951f81b1e72563a0dc0ca3977c8d59b4848246a6d96190774b"
+    },
+    {
+      "path": "en/docs/world3d-webgpu-memory.md",
+      "sha256": "82488f9e69748381d20d2f2438dad8a5c021dcae83c64dcada7087dc3b36e59f"
+    },
+    {
+      "path": "en/docs/world3d-webgpu-pipeline-warmup.md",
+      "sha256": "c2d7cc34680d66af8b2a14f6a9c9c51c2a25bf39433b4c4c6023626b14f3e953"
+    },
+    {
+      "path": "en/docs/world3d-webgpu-timing.md",
+      "sha256": "a5ac5763d2d1c7e5988b049be7bd44e9d81bd8064c86379aeaa6b6748311e539"
+    },
+    {
+      "path": "en/docs/world3d.md",
+      "sha256": "d375636840227931d6fef4f7234d1a00f6ffb632b2cb4654678d547dc8d7a438"
     },
     {
       "path": "en/evidence/asset-reference-initial-code-review.md",
@@ -1084,14 +2916,6 @@
     {
       "path": "en/evidence/asset-reference-red-provenance.md",
       "sha256": "55d5dab2cbfb1c38090ec7c7923876d9c19cbde9752a2112b59d6c599c25ee24"
-    },
-    {
-      "path": "en/experiments/asset-reference-probe/README.md",
-      "sha256": "3e40cc882209eb1e17f98182957d61af1a4a1d9d5715f5b5e2342816ee059eb0"
-    },
-    {
-      "path": "en/experiments/asset-reference-probe/THIRD_PARTY_NOTICES.md",
-      "sha256": "807768890c5750fdadb715c5e83b7d245f2d83b30579f3832be70192e4ccf9fa"
     },
     {
       "path": "en/experiments/asset-reference-probe/assets/RiggedSimple/LICENSE.md",
@@ -1142,6 +2966,14 @@
       "sha256": "c433a91de0e8332a2fc75aaa1c32a9f5271a15d43f4b0ffb08f71d38626ab381"
     },
     {
+      "path": "en/experiments/asset-reference-probe/README.md",
+      "sha256": "8da0e3cc54e9492ac4a22aff2e382785e8cbb10906d7172df13754812064939b"
+    },
+    {
+      "path": "en/experiments/asset-reference-probe/THIRD_PARTY_NOTICES.md",
+      "sha256": "807768890c5750fdadb715c5e83b7d245f2d83b30579f3832be70192e4ccf9fa"
+    },
+    {
       "path": "en/experiments/async-resource-probe/README.md",
       "sha256": "7b2a8f7e0d5510715f47cb80f48ce5c5d85cc2ca2ef4234ea3126bc3ead9e0fe"
     },
@@ -1150,12 +2982,12 @@
       "sha256": "7a0f3fb3007728dfcf784ff1baedb81382e38507fafb1aa6d69534702111c1e9"
     },
     {
-      "path": "en/experiments/browser-probe/README.md",
-      "sha256": "b0b1434a50e9f26e3a93991a13392d23165fe7fd3e7cad65d1dc5a14a6383b5a"
-    },
-    {
       "path": "en/experiments/browser-probe/history/attempt-1/README.md",
       "sha256": "689c32f07601c85c57b10caae78f96f14bcc3274c754c82ea56500770cb545cf"
+    },
+    {
+      "path": "en/experiments/browser-probe/README.md",
+      "sha256": "b0b1434a50e9f26e3a93991a13392d23165fe7fd3e7cad65d1dc5a14a6383b5a"
     },
     {
       "path": "en/experiments/contract-probe/README.md",
@@ -1175,15 +3007,23 @@
     },
     {
       "path": "en/experiments/spine-f1/README.md",
-      "sha256": "028d7ed99a88d3a5373ab2be456b017f762aa7238ada31161a5ed19fb3f47b40"
+      "sha256": "715bf97d3a6d54438d73f6b7108bd13486e31bb563d54247a43ab9643be97192"
     },
     {
       "path": "en/experiments/spine-f2/README.md",
-      "sha256": "e92797a47821729359f40b9a56be6949a11c56960c7518d36c226e3acbd9ab93"
+      "sha256": "ac8f4d57e2b7a77e5fbebaed2298ecfba083b53a31ec2f4e1a4f9fe32a2baef7"
+    },
+    {
+      "path": "en/experiments/spine-f2-core/README.md",
+      "sha256": "6a17ff225f46b2466688e0c6551311d07a65d0b3400108226691199c116595f2"
     },
     {
       "path": "en/proposals/README.md",
       "sha256": "496798afbdd03d5968e3c947fc146f9f360990e0dd799765b72e731408fa3020"
+    },
+    {
+      "path": "en/README.md",
+      "sha256": "723d8763e6dbfb7aaa38cc57792e5a6ccb130c2adb5899cc93f35e8909761086"
     },
     {
       "path": "en/registry/decisions.json",
@@ -1191,7 +3031,7 @@
     },
     {
       "path": "en/registry/deliverables.json",
-      "sha256": "0641e218b23677b54584d3d7762c89e70910351820b3f7e39e6d733cd50536d6"
+      "sha256": "a36975f970c7383435754e19c938abf7238910b9c99f6522d3af1365f168a96a"
     },
     {
       "path": "en/registry/hypotheses.json",
@@ -1199,11 +3039,11 @@
     },
     {
       "path": "en/registry/requirements.json",
-      "sha256": "af6441fe2029059948817cb99a764e2543957025f52e378ae0dd343568e69693"
+      "sha256": "a0df6a823fa2e81669caad82ed58f637745e46c4e6aa7d3ff946d7ddc48aaf12"
     },
     {
       "path": "en/registry/sources.json",
-      "sha256": "49ee3e0c2fdba8e06fe975722c3b9fd60b5b6f3c066963a646af28449e96d387"
+      "sha256": "f1c5c5fa38c6d87ee9505ce4bb35161750d065bd154a00dab0688c735c7771c1"
     },
     {
       "path": "en/templates/adr-decision-record.md",
@@ -1219,11 +3059,15 @@
     },
     {
       "path": "en/templates/rfc-proposal.md",
-      "sha256": "14612dcef048c6482b0137662e3743655cc6564fd18545fb37e21648b1e138bf"
+      "sha256": "9c6da0fece11c5a37920733383d4375b6b9b8d92dcb0b19e098ad046181f0987"
     },
     {
       "path": "evidence/3d-cpu-source-verification.json",
       "sha256": "b34934905d462e47bee3abe556323f66ee3aaf8e017c2e6be3cbe116ba5e0435"
+    },
+    {
+      "path": "evidence/anchored-atlas-playback-verification.json",
+      "sha256": "5e4824ba8c42c5da4fda98eeb27382132bb7d90577692afbd2d56457d8e788b5"
     },
     {
       "path": "evidence/api-lifecycle-challenge-final.json",
@@ -1662,6 +3506,10 @@
       "sha256": "9c3b65602966b98d407bb00daf6cc7152d65b138ecd475cf01f8072d4798716d"
     },
     {
+      "path": "evidence/bitmap-button-verification.json",
+      "sha256": "9ec841317f511730e8dcbd94e7a02f48278d68d8e004124b4b820eedf0c63d3d"
+    },
+    {
       "path": "evidence/bitmap-region-cpu.json",
       "sha256": "922652d76b1296bbbb8d0666cd56282e62784a57a287f414d7a2562f62ef7e0e"
     },
@@ -1708,6 +3556,10 @@
     {
       "path": "evidence/code-origin-research-audit.json",
       "sha256": "29616a16bc8377da2178f724ee2cbba3b89b783cd8b1a0add3656d6bd1467f1b"
+    },
+    {
+      "path": "evidence/container-add-child-at-verification.json",
+      "sha256": "d7e6b051b00a1cb012fd5b2bb5bb36d2807519074223cfd10de3f5ec70b9e920"
     },
     {
       "path": "evidence/content-bounds-verification.json",
@@ -1788,6 +3640,10 @@
     {
       "path": "evidence/design-audit-phase2-2026-10-08.json",
       "sha256": "76b897cc4da013fbdc080f53049e5e729a9cf5fb8466eccddbd36e9c49fb50b9"
+    },
+    {
+      "path": "evidence/display-anchor-offsets-verification.json",
+      "sha256": "799486d40a2bfacc1dd222ed39498cf9fd8b7ee9bd43c2f098b10f823bb49477"
     },
     {
       "path": "evidence/display-frame-review.json",
@@ -2070,6 +3926,14 @@
       "sha256": "69294661135c10d12e1c1ecd8c148b85797df0bf65970b4396cb43ae48e094cf"
     },
     {
+      "path": "evidence/textured-scene-host/CHN01.rgba",
+      "sha256": "3b574bfecd5cb364e5aed4f2cf7ee44676af5dc82416c451f7b69b1068ec3a04"
+    },
+    {
+      "path": "evidence/textured-scene-host/CHN02.rgba",
+      "sha256": "2c3f1bd9cf0b03387638b0211ac7f13607cc54e14dba3d1e3ca20224b9527ada"
+    },
+    {
       "path": "evidence/textured-scene-host-verification.json",
       "sha256": "a46ef0dfeb6530f615d1db47b81ab674c08f783959f1cfc1f8cb13d9d99f91f6"
     },
@@ -2094,54 +3958,6 @@
       "sha256": "f4b94f7f07d8558b3e41f53de6e1755b629c941d19d403492384041cc60dd9fa"
     },
     {
-      "path": "evidence/textured-scene-host/CHN01.rgba",
-      "sha256": "3b574bfecd5cb364e5aed4f2cf7ee44676af5dc82416c451f7b69b1068ec3a04"
-    },
-    {
-      "path": "evidence/textured-scene-host/CHN02.rgba",
-      "sha256": "2c3f1bd9cf0b03387638b0211ac7f13607cc54e14dba3d1e3ca20224b9527ada"
-    },
-    {
-      "path": "experiments/asset-reference-probe/demo-controller.mjs",
-      "sha256": "1c3cbd57fa1aae7b91c7937bd18ff883934cf0b1073e4eef4e8e77057779ccb3"
-    },
-    {
-      "path": "experiments/asset-reference-probe/index.html",
-      "sha256": "6d4e4b854eaaefb22534832754a2c2d9ef3077acbaa4c44af39b8d0e380ba818"
-    },
-    {
-      "path": "experiments/asset-reference-probe/integration-tests.mjs",
-      "sha256": "8526b1201f88609dd94688b12e850fe1392e10a4923161b75c411ee9ab0bb840"
-    },
-    {
-      "path": "experiments/asset-reference-probe/lifecycle-tests.mjs",
-      "sha256": "ec2332950e4111af14da5c8769d14a9cad3a32a84ab80dc3a7397f04b6f571ae"
-    },
-    {
-      "path": "experiments/asset-reference-probe/probe.js",
-      "sha256": "087a61a099dabf89be77091140f16be9d589bda7b2e2091c524c34f377fa9f18"
-    },
-    {
-      "path": "experiments/asset-reference-probe/reference-chain.mjs",
-      "sha256": "0916f7a2fbaca068cec883655704acf2af4e705b409bfa66fd26982f429492a2"
-    },
-    {
-      "path": "experiments/asset-reference-probe/run-headless.cjs",
-      "sha256": "c6cf2e2d422939cb03492529a08589cd74ff12492a40453251d1913c5a4ec930"
-    },
-    {
-      "path": "experiments/asset-reference-probe/server.mjs",
-      "sha256": "00217aef9148ffc630131ed66b2bd2be9d9b1037c62df43dd6ed94c5d4e80a07"
-    },
-    {
-      "path": "experiments/asset-reference-probe/sources.json",
-      "sha256": "3eeec51b8536e99103464b5848b975c105d980261be072b52db3669767f88997"
-    },
-    {
-      "path": "experiments/asset-reference-probe/ui-pass.mjs",
-      "sha256": "be7e284b84437b2a0530615474e79a63c14563a09277e9e3f5e06e5476ecfcdb"
-    },
-    {
       "path": "experiments/asset-reference-probe/assets/RiggedSimple/LICENSE.md",
       "sha256": "4343fbd97e5ecfc4c872a85cb1d755a3006f8848e15135fd6c4534839909bdbb"
     },
@@ -2152,6 +3968,10 @@
     {
       "path": "experiments/asset-reference-probe/assets/RiggedSimple/RiggedSimple.gltf",
       "sha256": "dad924deb693a8d00e566ccc495042183cbc8c927c56d976ae760077321bca39"
+    },
+    {
+      "path": "experiments/asset-reference-probe/demo-controller.mjs",
+      "sha256": "1c3cbd57fa1aae7b91c7937bd18ff883934cf0b1073e4eef4e8e77057779ccb3"
     },
     {
       "path": "experiments/asset-reference-probe/history/cleanup-green-final/index.html",
@@ -2834,8 +4654,40 @@
       "sha256": "be7e284b84437b2a0530615474e79a63c14563a09277e9e3f5e06e5476ecfcdb"
     },
     {
-      "path": "experiments/asset-reference-probe/vendor/three/r186/LICENSE",
-      "sha256": "8b378ebe60e2fe500158cb0ac71cb5e8b7d92953c2abcc63a0eb90499653b5bc"
+      "path": "experiments/asset-reference-probe/index.html",
+      "sha256": "6d4e4b854eaaefb22534832754a2c2d9ef3077acbaa4c44af39b8d0e380ba818"
+    },
+    {
+      "path": "experiments/asset-reference-probe/integration-tests.mjs",
+      "sha256": "8526b1201f88609dd94688b12e850fe1392e10a4923161b75c411ee9ab0bb840"
+    },
+    {
+      "path": "experiments/asset-reference-probe/lifecycle-tests.mjs",
+      "sha256": "ec2332950e4111af14da5c8769d14a9cad3a32a84ab80dc3a7397f04b6f571ae"
+    },
+    {
+      "path": "experiments/asset-reference-probe/probe.js",
+      "sha256": "087a61a099dabf89be77091140f16be9d589bda7b2e2091c524c34f377fa9f18"
+    },
+    {
+      "path": "experiments/asset-reference-probe/reference-chain.mjs",
+      "sha256": "0916f7a2fbaca068cec883655704acf2af4e705b409bfa66fd26982f429492a2"
+    },
+    {
+      "path": "experiments/asset-reference-probe/run-headless.cjs",
+      "sha256": "c6cf2e2d422939cb03492529a08589cd74ff12492a40453251d1913c5a4ec930"
+    },
+    {
+      "path": "experiments/asset-reference-probe/server.mjs",
+      "sha256": "00217aef9148ffc630131ed66b2bd2be9d9b1037c62df43dd6ed94c5d4e80a07"
+    },
+    {
+      "path": "experiments/asset-reference-probe/sources.json",
+      "sha256": "3eeec51b8536e99103464b5848b975c105d980261be072b52db3669767f88997"
+    },
+    {
+      "path": "experiments/asset-reference-probe/ui-pass.mjs",
+      "sha256": "be7e284b84437b2a0530615474e79a63c14563a09277e9e3f5e06e5476ecfcdb"
     },
     {
       "path": "experiments/asset-reference-probe/vendor/three/r186/build/three.core.js",
@@ -2858,12 +4710,8 @@
       "sha256": "b1632a703206c3d830de9fcbe515696770d04b71a15ee6b50afa6d2c3298c86f"
     },
     {
-      "path": "experiments/async-resource-probe/model.mjs",
-      "sha256": "6c8f978e68f342441a1d0355dbf8a4e564d7022338d50751ed6dc64b474fe932"
-    },
-    {
-      "path": "experiments/async-resource-probe/run.mjs",
-      "sha256": "30ef9fcfeefd03188a1203d2ff1c066408efc5a2115bfd4687eda210acd1ef80"
+      "path": "experiments/asset-reference-probe/vendor/three/r186/LICENSE",
+      "sha256": "8b378ebe60e2fe500158cb0ac71cb5e8b7d92953c2abcc63a0eb90499653b5bc"
     },
     {
       "path": "experiments/async-resource-probe/history/fence-audit-red/model.mjs",
@@ -2882,12 +4730,12 @@
       "sha256": "05af4be8544af05834913dacdc76f8a893a151e897713691ea0196f91d20b430"
     },
     {
-      "path": "experiments/batch-state-probe/model.mjs",
-      "sha256": "a51a8457d628bce403454c6aa34b5338b05ae60966743f877583d7644bc7127a"
+      "path": "experiments/async-resource-probe/model.mjs",
+      "sha256": "6c8f978e68f342441a1d0355dbf8a4e564d7022338d50751ed6dc64b474fe932"
     },
     {
-      "path": "experiments/batch-state-probe/run.mjs",
-      "sha256": "7ee38e8dbdbde0ba87b08d85054de69ed4959c3757ba972b4268de0655282c2d"
+      "path": "experiments/async-resource-probe/run.mjs",
+      "sha256": "30ef9fcfeefd03188a1203d2ff1c066408efc5a2115bfd4687eda210acd1ef80"
     },
     {
       "path": "experiments/batch-state-probe/history/audit-red/model.mjs",
@@ -2914,20 +4762,12 @@
       "sha256": "fded4a468c3df5b9ebe1e6cc46dcae902e04e2b8eb019feedd038cb2ccd886ef"
     },
     {
-      "path": "experiments/browser-probe/index.html",
-      "sha256": "5d007e36abcab014d06f3a9206cb7ea8d573dcae8eae0779cd2e0a413469ba13"
+      "path": "experiments/batch-state-probe/model.mjs",
+      "sha256": "a51a8457d628bce403454c6aa34b5338b05ae60966743f877583d7644bc7127a"
     },
     {
-      "path": "experiments/browser-probe/probe.js",
-      "sha256": "13a8463cc3852b95eefb2a9351d2b9be225894b9215359f9295d560f0a9bdbc8"
-    },
-    {
-      "path": "experiments/browser-probe/run-headless.cjs",
-      "sha256": "760393373aeab4ca8e893726cfc566a0f0b92e5f1aa09d06ace8dffc7f033973"
-    },
-    {
-      "path": "experiments/browser-probe/server.mjs",
-      "sha256": "1b6134c4c2a0980db76c30db536ebdde002d2b3edb492167176e6812534d2c56"
+      "path": "experiments/batch-state-probe/run.mjs",
+      "sha256": "7ee38e8dbdbde0ba87b08d85054de69ed4959c3757ba972b4268de0655282c2d"
     },
     {
       "path": "experiments/browser-probe/history/attempt-1/index.html",
@@ -2946,12 +4786,20 @@
       "sha256": "1b6134c4c2a0980db76c30db536ebdde002d2b3edb492167176e6812534d2c56"
     },
     {
-      "path": "experiments/contract-probe/model.mjs",
-      "sha256": "941b13b6cd13949af8f661817e5ad587017d9181f484ac4d0ad3be99307c6b7b"
+      "path": "experiments/browser-probe/index.html",
+      "sha256": "5d007e36abcab014d06f3a9206cb7ea8d573dcae8eae0779cd2e0a413469ba13"
     },
     {
-      "path": "experiments/contract-probe/run.mjs",
-      "sha256": "82dcfceb8a91f814f44ff11f80a30e491e69e4e9cd979df9397a5a841146925d"
+      "path": "experiments/browser-probe/probe.js",
+      "sha256": "13a8463cc3852b95eefb2a9351d2b9be225894b9215359f9295d560f0a9bdbc8"
+    },
+    {
+      "path": "experiments/browser-probe/run-headless.cjs",
+      "sha256": "760393373aeab4ca8e893726cfc566a0f0b92e5f1aa09d06ace8dffc7f033973"
+    },
+    {
+      "path": "experiments/browser-probe/server.mjs",
+      "sha256": "1b6134c4c2a0980db76c30db536ebdde002d2b3edb492167176e6812534d2c56"
     },
     {
       "path": "experiments/contract-probe/history/audit-green-1/model.mjs",
@@ -2986,24 +4834,12 @@
       "sha256": "7f1b40ebe1956638650163d084f3d7183f40db1a467696362a17b6f3db3d3e00"
     },
     {
-      "path": "experiments/mixed-scene-probe/index.html",
-      "sha256": "90284db8016857d7dc7bcb47aa95622d137d7c95df581431f9dfb61dff211524"
+      "path": "experiments/contract-probe/model.mjs",
+      "sha256": "941b13b6cd13949af8f661817e5ad587017d9181f484ac4d0ad3be99307c6b7b"
     },
     {
-      "path": "experiments/mixed-scene-probe/probe.js",
-      "sha256": "0062eb55d6b41d2b3797fbca440a982af991fca9e403e75a8d72c3d782805861"
-    },
-    {
-      "path": "experiments/mixed-scene-probe/renderer.mjs",
-      "sha256": "119725bb1bcfe6d82b1b41dc9e60fbbcdd842456bebdcdf4adc988918ccb9413"
-    },
-    {
-      "path": "experiments/mixed-scene-probe/run-headless.cjs",
-      "sha256": "6767b6eabc1c2ae3266c31810f53d85d3c74806684511c6d156f7d807566ea6f"
-    },
-    {
-      "path": "experiments/mixed-scene-probe/server.mjs",
-      "sha256": "dab09427142c6ad6e0866f37df0c85eb8540f2912b4184093ff9e5d328f29b7f"
+      "path": "experiments/contract-probe/run.mjs",
+      "sha256": "82dcfceb8a91f814f44ff11f80a30e491e69e4e9cd979df9397a5a841146925d"
     },
     {
       "path": "experiments/mixed-scene-probe/history/batch-state-probe/model.mjs",
@@ -3078,20 +4914,32 @@
       "sha256": "dab09427142c6ad6e0866f37df0c85eb8540f2912b4184093ff9e5d328f29b7f"
     },
     {
+      "path": "experiments/mixed-scene-probe/index.html",
+      "sha256": "90284db8016857d7dc7bcb47aa95622d137d7c95df581431f9dfb61dff211524"
+    },
+    {
+      "path": "experiments/mixed-scene-probe/probe.js",
+      "sha256": "0062eb55d6b41d2b3797fbca440a982af991fca9e403e75a8d72c3d782805861"
+    },
+    {
+      "path": "experiments/mixed-scene-probe/renderer.mjs",
+      "sha256": "119725bb1bcfe6d82b1b41dc9e60fbbcdd842456bebdcdf4adc988918ccb9413"
+    },
+    {
+      "path": "experiments/mixed-scene-probe/run-headless.cjs",
+      "sha256": "6767b6eabc1c2ae3266c31810f53d85d3c74806684511c6d156f7d807566ea6f"
+    },
+    {
+      "path": "experiments/mixed-scene-probe/server.mjs",
+      "sha256": "dab09427142c6ad6e0866f37df0c85eb8540f2912b4184093ff9e5d328f29b7f"
+    },
+    {
       "path": "experiments/nested-ui-probe/model.mjs",
       "sha256": "7c2d61a0bb03eebdc8ea5a8c08fcb38056625780a8e3641463ff6a9195aab9dd"
     },
     {
       "path": "experiments/nested-ui-probe/run.mjs",
       "sha256": "3f0c19dfdb325c4a06191aebe3a5b06c6e50ec798b35980e0b848be4882234e4"
-    },
-    {
-      "path": "experiments/reliable-event-probe/model.mjs",
-      "sha256": "0dfb7788bce8493c7079f7e27decc966d8d0349c66459758f634dbba59bcdc17"
-    },
-    {
-      "path": "experiments/reliable-event-probe/run.mjs",
-      "sha256": "d60b5d7b9ff18b8982babd7495135cb64733b8d0d3c0b4f377a7201ad1b04e89"
     },
     {
       "path": "experiments/reliable-event-probe/history/pre-metadata/model.mjs",
@@ -3102,16 +4950,16 @@
       "sha256": "c728fdda0afb3934f26a77513394a8228b165863bd53ae0b4883a5d26cce16f8"
     },
     {
+      "path": "experiments/reliable-event-probe/model.mjs",
+      "sha256": "0dfb7788bce8493c7079f7e27decc966d8d0349c66459758f634dbba59bcdc17"
+    },
+    {
+      "path": "experiments/reliable-event-probe/run.mjs",
+      "sha256": "d60b5d7b9ff18b8982babd7495135cb64733b8d0d3c0b4f377a7201ad1b04e89"
+    },
+    {
       "path": "experiments/spine-f1/clock-acceptance-contract.json",
       "sha256": "d3bb3e36b64d1b9ad19e128b836480cf33091487de59478ec76e21cd9537a4f2"
-    },
-    {
-      "path": "experiments/spine-f1/manifest.json",
-      "sha256": "a8822d67d77a004e577a180ae9034a1e65456a5b9d25284b55a519717209dde4"
-    },
-    {
-      "path": "experiments/spine-f1/run.mjs",
-      "sha256": "d99dba983e93dccf0faf196fe81c03f2381fc3a431d1d8369730a1ae416c2550"
     },
     {
       "path": "experiments/spine-f1/fixtures/egret-original-page.rgba",
@@ -3128,6 +4976,14 @@
     {
       "path": "experiments/spine-f1/fixtures/f1-oracle.json",
       "sha256": "79244829b2460589599ba70b4eff21e43e104bfe5e063e69ba5cd47c3fa17c97"
+    },
+    {
+      "path": "experiments/spine-f1/manifest.json",
+      "sha256": "a8822d67d77a004e577a180ae9034a1e65456a5b9d25284b55a519717209dde4"
+    },
+    {
+      "path": "experiments/spine-f1/run.mjs",
+      "sha256": "d99dba983e93dccf0faf196fe81c03f2381fc3a431d1d8369730a1ae416c2550"
     },
     {
       "path": "experiments/spine-f1/src/canonical-baseline.ts",
@@ -3160,10 +5016,6 @@
     {
       "path": "experiments/spine-f1/webgpu/run.mjs",
       "sha256": "e8ad9acf65396c28c4cdc8021bbc4614e349c0ebab258a331636e8acbd8e772f"
-    },
-    {
-      "path": "experiments/spine-f2/tsconfig.json",
-      "sha256": "6e10b9e4bf7a2accf247114744865ef956df882cd4647c6a49b3bb10c651e1a0"
     },
     {
       "path": "experiments/spine-f2/assets/egret-f2-page-rgba.json",
@@ -3246,6 +5098,10 @@
       "sha256": "6dea6775061e99fd79943b062bed62088f16c82b96f16a32aba7a0b7cd406fd8"
     },
     {
+      "path": "experiments/spine-f2/tsconfig.json",
+      "sha256": "6e10b9e4bf7a2accf247114744865ef956df882cd4647c6a49b3bb10c651e1a0"
+    },
+    {
       "path": "experiments/spine-f2/type-tests/negative-expectations.json",
       "sha256": "36b7e09bf71e229037442bd04d32d260a3ea580fa5ab762e7dd46de6e0ee8528"
     },
@@ -3286,8 +5142,200 @@
       "sha256": "06111346e235990cd4cc19989cd7a9f21b8bfe9308543facd18835fc8d45bdd6"
     },
     {
+      "path": "experiments/spine-f2-core/assets/literal-oracle.json",
+      "sha256": "fb675e3a4ddc72ea16fe57da81ba9cb580ca501f971a18fae8b92bf8e4bc37d5"
+    },
+    {
+      "path": "experiments/spine-f2-core/assets/origin.json",
+      "sha256": "da995db682a2e63600b5d316d4a8eca7fae3c52a48aa9765bfe12e806a1f94d3"
+    },
+    {
+      "path": "experiments/spine-f2-core/assets/original-f2c-page.png",
+      "sha256": "e0237a15e76d51f238a872cd6156a888b620d4ff4b5fe971454994c591114c44"
+    },
+    {
+      "path": "experiments/spine-f2-core/assets/original-f2c-page.rgba",
+      "sha256": "1acb16d4c63ea3ad31d8fae1cd3e421a1cd81c34df3e1bf79d5d20af9ae65d08"
+    },
+    {
+      "path": "experiments/spine-f2-core/assets/original-f2c.atlas",
+      "sha256": "9e7b440d416de7aee7fb66976aecc76c0e02deaa4ea3d9c908f8fec9eb1312db"
+    },
+    {
+      "path": "experiments/spine-f2-core/assets/original-f2c.spine.json",
+      "sha256": "101f26ae5caeabd2de0b2967ce9ee4d1e138ffb09acb621663f1be13c8b54d61"
+    },
+    {
+      "path": "experiments/spine-f2-core/case-ledger.json",
+      "sha256": "022f2b4d307034d57f8f43d7bd43fdd5549381745f67441a2ef5a5884b90c256"
+    },
+    {
+      "path": "experiments/spine-f2-core/controls/baseline.mjs",
+      "sha256": "ecbb7cd51855a80b3c0e4c02ebbb88e97e12938bf06b7a1cb0f97dc376e045c3"
+    },
+    {
+      "path": "experiments/spine-f2-core/controls/fault.mjs",
+      "sha256": "4e6ef3f48370b0d934adbc83f8a1668de4bbe064d3958f9214e43dc44e784ad7"
+    },
+    {
+      "path": "experiments/spine-f2-core/controls/run.mjs",
+      "sha256": "898357db6b31af2ff1e8cfeee839234cd2d40e93b940c78a29d73e246532e0a6"
+    },
+    {
+      "path": "experiments/spine-f2-core/manifest.json",
+      "sha256": "b260fe1632d4793b8abee3df90d442c59fe117b61f9a4504b9b9262a42d3bbc1"
+    },
+    {
+      "path": "experiments/spine-f2-core/native/fixture.mjs",
+      "sha256": "36dd59695121aaabf699ca0d3b71bba40b4f9db1977a7f25d9de989bae1fcf20"
+    },
+    {
+      "path": "experiments/spine-f2-core/native/graph.mjs",
+      "sha256": "4f2b28d3574509bc8308eb3222566bfddc8b6e0bf1794fd3fe00afed930bded2"
+    },
+    {
+      "path": "experiments/spine-f2-core/native/oracle.mjs",
+      "sha256": "87d64e46f4c13204f1c837f16bc52e633ad3a72603c201682dce8aef673bb0a2"
+    },
+    {
+      "path": "experiments/spine-f2-core/native/verify.mjs",
+      "sha256": "7e0c14f96371d7ad7e0685a5e98dbebbb0093d847bdb5fa451d29fef94fa954f"
+    },
+    {
+      "path": "experiments/spine-f2-core/run.mjs",
+      "sha256": "38aa86b14efe8a10d1a848550ba6b8eb3188384461f943cdd7d60d7e90c92dae"
+    },
+    {
+      "path": "experiments/spine-f2-core/src/geometry.ts",
+      "sha256": "fc37d10f9944637d50a8efb28f8d547950c133a98bd54a7b3ca8b392c6ec03f2"
+    },
+    {
+      "path": "experiments/spine-f2-core/src/index.ts",
+      "sha256": "7c2befa6e161ac7d65da0dd77dfc4d06b161a1e7347bbaa90771c6d7c18b7da9"
+    },
+    {
+      "path": "experiments/spine-f2-core/src/instance.ts",
+      "sha256": "4e0fd1059128acfcc54a8ecabc1677410b18221888f0ad20902086ea912faa96"
+    },
+    {
+      "path": "experiments/spine-f2-core/src/resources.ts",
+      "sha256": "59d825be3787478a29b42567cbc6f512f1be8d3c1fc3b86c7be1aa1e7e04ba40"
+    },
+    {
+      "path": "experiments/spine-f2-core/src/types.ts",
+      "sha256": "3178ceb8fd3629a8076801bffdd0304c4da9306b5b882d54754b4ed1739d8cbc"
+    },
+    {
+      "path": "experiments/spine-f2-core/tests/cold-child.mjs",
+      "sha256": "96feb3c377ff7fcc6284c1a52939e9897ba5b83823d68e11e94a1045a66ea0a2"
+    },
+    {
+      "path": "experiments/spine-f2-core/tests/cpu.mjs",
+      "sha256": "453fb9496028dc2c9ab9acab3fbfcf6b0db0eef50893acd8a153d538fd4fd424"
+    },
+    {
+      "path": "experiments/spine-f2-core/tests/fixture.mjs",
+      "sha256": "b8ae94cf4a14039f4c7966672c2e772c71d7c7974a2fe7cdc84af54254db5538"
+    },
+    {
+      "path": "experiments/spine-f2-core/tests/namespace.mjs",
+      "sha256": "248f4b2cc954ada2a75e90e937a630ada86ababdaedb1a0bd5bd05fa9b57ddf6"
+    },
+    {
+      "path": "experiments/spine-f2-core/tests/policy-cold.mjs",
+      "sha256": "758696c0b554a18364e46995013823c8634fc658e4f106323426a4669071a136"
+    },
+    {
+      "path": "experiments/spine-f2-core/tests/resources-transaction.mjs",
+      "sha256": "43a0438a81d3ef5b07508289b056214a9bb6571e8db4a442c7750246df43d3ee"
+    },
+    {
+      "path": "experiments/spine-f2-core/tests/sample-reentry.mjs",
+      "sha256": "a4da2fa559670d8d839950b328d612c77f92ce17000565f0bc67595dc1587e47"
+    },
+    {
+      "path": "experiments/spine-f2-core/tsconfig.json",
+      "sha256": "5f7c5dc14be3c75a41b680a7f32b0b7f3901283747fd9c519a700ba3b748dfa7"
+    },
+    {
+      "path": "experiments/spine-f2-core/type-tests/check-lane.mjs",
+      "sha256": "25500932fc3545b5b710c6ec55cdaf6bf06afdd9386ae1ac31bad57428c94a7b"
+    },
+    {
+      "path": "experiments/spine-f2-core/type-tests/negative-erased-types.ts",
+      "sha256": "0435100b53287f85871e39e72f2ff4a4556a7b8ffed3a41f8b0af384d1e6b94b"
+    },
+    {
+      "path": "experiments/spine-f2-core/type-tests/negative-extra-option.ts",
+      "sha256": "1369e363cd3aaedbb72c36cb693f794970d4b86ce34bf01b94e73f22e913574c"
+    },
+    {
+      "path": "experiments/spine-f2-core/type-tests/negative-fake-ref.ts",
+      "sha256": "c80c98ce575d7a8d4f4c267c1fdbf2849b697ea25cd3d1cde541f6652a18e1aa"
+    },
+    {
+      "path": "experiments/spine-f2-core/type-tests/negative-fake-texture.ts",
+      "sha256": "8fb1f613b9cdfdfa69be6abb9a136732d1af78619e4311021c2c23a2ca8498d5"
+    },
+    {
+      "path": "experiments/spine-f2-core/type-tests/negative-forbidden-clock-export.ts",
+      "sha256": "3f45471847d4fe78a9966a8ebe08d10e3b5ee4ced49de8e9cf663545c2d3021e"
+    },
+    {
+      "path": "experiments/spine-f2-core/type-tests/negative-forbidden-core-export.ts",
+      "sha256": "3e91c07788d38d27b12082c7e63f52eb24bbe450c5ad040ca669693983df7676"
+    },
+    {
+      "path": "experiments/spine-f2-core/type-tests/negative-forbidden-instance-core.ts",
+      "sha256": "34d32bae22145b0a7812e10bc0cc516cc4030c744ccf10048b694ed5ed664133"
+    },
+    {
+      "path": "experiments/spine-f2-core/type-tests/negative-lanes.json",
+      "sha256": "14c7a44d5a6e4c0aa8d9863922a081ef0273d130b4fe328949572ff125bfab3c"
+    },
+    {
+      "path": "experiments/spine-f2-core/type-tests/negative-readonly-properties.ts",
+      "sha256": "2c773de7f3afc7ab84771b9aaa024ee1e54862256a6065df73ac4dcf3cbe040d"
+    },
+    {
+      "path": "experiments/spine-f2-core/type-tests/negative-wrong-engine.ts",
+      "sha256": "bea17bb101c1156411476c30b90850fc29333f68e5406fdd1b893d6ae03ef497"
+    },
+    {
+      "path": "experiments/spine-f2-core/type-tests/negative-wrong-name.ts",
+      "sha256": "b799be8edd10b75a02fe9921623ac3fbd877ebd5fd8bac15f85eadbc2e7e9bf7"
+    },
+    {
+      "path": "experiments/spine-f2-core/type-tests/negative-wrong-page-value.ts",
+      "sha256": "a782410594ee97fd58367ad04d339fbc6debab2830405850701d6bfa234a6f22"
+    },
+    {
+      "path": "experiments/spine-f2-core/type-tests/negative-wrong-scope.ts",
+      "sha256": "330dc73f8b001e1c2940ce61b37d4de6e0c96b6731ac0f2987db570b4a7bcbe6"
+    },
+    {
+      "path": "experiments/spine-f2-core/type-tests/negative-wrong-time.ts",
+      "sha256": "5b8630a560e9a6ee028e20182d00cbd614478766a8bad484b86787ec2791186f"
+    },
+    {
+      "path": "experiments/spine-f2-core/type-tests/positive.ts",
+      "sha256": "78ff088bae5eb2b060febdbe8d36839e705070a962b1d6609f9895759683d5de"
+    },
+    {
+      "path": "experiments/spine-f2-core/type-tests/tsconfig.positive.json",
+      "sha256": "8d169f9c05741fde90b888536ab912571b8e8841714877ba6801f711cbc67fec"
+    },
+    {
+      "path": "README.md",
+      "sha256": "bd1d8a8092f2fd66834b6f3ac7cbc91577539b6b673283eee20f9edd24e2e22a"
+    },
+    {
+      "path": "README.zh-CN.md",
+      "sha256": "6972be0914d9b5f8ccd37a9969fbbf4931c34fec99f909ffaa507498ff1c89a5"
+    },
+    {
       "path": "tools/Validate-KnowledgeBase.ps1",
-      "sha256": "1e8b1ba6bac62ca3eecaec7bad4d6a73a12387d5c0440eb25468e319715b491c"
+      "sha256": "af0628a87de613592f47336300f0468acc781de883b39ea3b6464fdc021bb71f"
     },
     {
       "path": "tools/Write-CanonicalText.ps1",

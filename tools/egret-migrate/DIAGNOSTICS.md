@@ -19,13 +19,33 @@ Look up `code` on this page. `message` and `details` name the file, line or valu
 - For a 5.3 project, `convert` collects its open points in `details.reasons` and `details.diagnostics` of `MIGRATE_REVIEW_REQUIRED`.
 - A game made with `convert` throws errors with a `LEGACY_` code while it runs. Read `code` on the error in the browser console or in the rejected Promise. A game made with `port` runs on its own Egret 5 modules and does not throw these.
 
-A code without the prefix `STUDY_`, `REWRITE_`, `REVIEW_`, `PORT_`, `COMPARE_`, `MIGRATE_` or `LEGACY_` comes from Node.js. `ERR_PARSE_ARGS_UNKNOWN_OPTION` is an option that the command does not have, `ENOENT` is a file or folder that does not exist, and `EEXIST` is an output folder that exists already.
+A code without the prefix `AUTO_`, `GUARD_`, `STUDY_`, `REWRITE_`, `REVIEW_`, `PORT_`, `COMPARE_`, `MIGRATE_` or `LEGACY_` comes from Node.js. `ERR_PARSE_ARGS_UNKNOWN_OPTION` is an option that the command does not have, `ENOENT` is a file or folder that does not exist, and `EEXIST` is an output folder that exists already.
 
 There are three routes to Egret 7. `rewrite` begins a new Egret 7 project, in which the behaviour of the game is written anew. `port` keeps the project as it is and lets Egret 7 draw it. `convert` rewrites the project for Egret 7 display objects and takes only the forms it knows. Where a row below says "use `port`", run this command. The project needs no change for it:
 
 ```sh
 egret-migrate port --source <project or published web build> --out <new directory>
 ```
+
+## auto and guard
+
+These two run the commands below and may end with their codes too: `message` then begins with the name of the command. After you have settled the cause, the same `auto` command goes on where it was.
+
+| Code | What the tool found | What to do |
+| --- | --- | --- |
+| `AUTO_ARGUMENTS` | `--source` is missing, or the folder has no `egretProperties.json`. | Pass the project folder of the Egret 5 game. To go on with a migration, `--out` alone is enough. |
+| `AUTO_OUTPUT` | The new project is to go into a folder that already holds something else. | Name a new folder with `--out`. |
+| `AUTO_RUNNING` | Another process works on this migration. `message` names it. | Look at its page with `--show`, or stop it with Ctrl+C first. |
+| `AUTO_STATE` | The folder of the migration was written by a version that keeps its notes in another form. | Go on with the version that began it, or begin in a new folder. |
+| `AUTO_GIT` | Git is missing, or it refused a step in the new project. | Install [Git](https://git-scm.com). Otherwise read what Git says in `message`, for instance of a file that another program holds open. |
+| `AUTO_INSTALL` | npm could not install a tool, or it cannot be used afterwards. | Check the network and the free space. You can install the package yourself and name it with `--typescript`, `--playwright`, `--engine` or `--wing`. |
+| `AUTO_WING` | Egret Wing was not found under `--wing`, did not start, or refused a request. | Read `wing/wing.log` in the folder of the migration. |
+| `AUTO_ENGINE` | Wing could not fetch the engine that the project needs. | Check the network and run the command again. |
+| `AUTO_AGENT` | There is no agent to write the game, or `--agent` names something else. | Install Claude Code or Codex, sign in, and run the command again. `--agent` takes `claude`, `codex` or a module that exports a function. |
+| `AUTO_ORIGINAL` | The original does not run, so there is nothing to compare with. | `message` names the cause, and [port: what stops it](#port-what-stops-it) says what to do. With `--old` it plays a build that runs. |
+| `AUTO_STEP` | One of the commands that `auto` runs ended without a report. | `message` has its last words. Run `auto` again: it goes on with this step. |
+| `AUTO_EXPORT` | The pages that Wing exported cannot be unpacked. | Run the command again. If it stays, report it with the version of Wing. |
+| `GUARD_INPUT` | The project is not one of Wing or not in Git, `--from` names no version of it, or `design/steps` has no steps. | Correct what `message` names. |
 
 ## study, rewrite and review
 
