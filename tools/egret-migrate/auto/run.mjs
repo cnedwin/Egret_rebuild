@@ -162,7 +162,9 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
   // What is given now counts from now on. The source, the project and the language stay as they were.
   const { source: _source, out: _out, run: _run, language: _language, ...now } = options;
   Object.assign(run.options, Object.fromEntries(Object.entries(now).filter(([, value]) => value !== undefined)));
-  Object.assign(run, { ...{ status: 'running', paused: false, leaving: false }, failure: undefined, ended: undefined });
+  // Whatever version began it, this one goes on, and the project will name it.
+  Object.assign(run, { ...{ tool: MIGRATE_VERSION, status: 'running', paused: false, leaving: false } });
+  Object.assign(run, { failure: undefined, ended: undefined });
   for (const job of run.jobs)
     if (!['waiting', 'done'].includes(job.status)) {
       // What was set aside gets another chance, with what the user said since.

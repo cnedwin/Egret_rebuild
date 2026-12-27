@@ -178,7 +178,9 @@ function call() {
   // The first thing that waits is enough. It goes on without an answer, so there is no hurry with the others.
   if (!ended && !(document.hidden && !before.waits && waits)) return;
   const note = new Notification(run.title ?? 'Egret Migrate', {
-    body: ended ? headline() : say('Something for you to look at. It goes on meanwhile.', '有一处想请你看一眼，其余的照样在做。'),
+    body: ended
+      ? headline()
+      : say('Something for you to look at. It goes on meanwhile.', '有一处想请你看一眼，其余的照样在做。'),
     tag: 'egret-migrate'
   });
   note.onclick = () => {
