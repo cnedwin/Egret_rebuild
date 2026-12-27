@@ -135,6 +135,7 @@ const SITES = [
     'temporary',
     'the address of the page of this run, which is written anew at once'
   ],
+  ['tools/egret-migrate/auto/git.mjs', 'rm(place);', 'temporary', 'a mkdtemp folder with an index of Git'],
   ['tools/egret-migrate/auto/guard.mjs', 'rm(work);', 'temporary', 'a mkdtemp folder'],
   [
     'tools/egret-migrate/auto/jobs.mjs',

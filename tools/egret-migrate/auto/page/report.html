@@ -53,6 +53,14 @@ dt { color: var(--soft); }
 .pair img { display: block; height: 170px; max-width: 100%; border-radius: 6px; background: #0c2227; }
 .pair figcaption { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; font-size: 13px; color: var(--soft); text-align: center; }
 .pair figcaption b { grid-column: 1 / -1; font-weight: 400; width: 0; min-width: 100%; }
+.alone, .alone figcaption { grid-template-columns: auto; }
+.calls .alone img { height: 230px; }
+.near { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 14px; font-size: 13px; color: var(--soft); }
+.near div { display: grid; gap: 4px; max-width: 100%; text-align: center; }
+.near a { display: block; position: relative; overflow: hidden; max-width: 100%; border-radius: 6px; background: #0c2227; }
+.near img { position: absolute; max-width: none; }
+.near i { position: absolute; border: 2px solid var(--call); border-radius: 6px; box-shadow: 0 0 0 1px #fff; }
+.near figcaption { width: 100%; }
 details { margin-top: 12px; }
 summary { cursor: pointer; color: var(--soft); width: max-content; max-width: 100%; }
 summary:hover { color: var(--ink); }

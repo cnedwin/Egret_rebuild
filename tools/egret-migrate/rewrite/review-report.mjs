@@ -16,8 +16,42 @@ const WORDS = {
   different: ['different', '不同'],
   explained: ['different on purpose', '有意不同'],
   missing: ['missing', '缺画面'],
+  incomplete: ['not finished', '没有查完'],
   'not compared': ['not compared', '没有对照']
 };
+
+/**
+ * What the original and the new game are called where both are versions of one game, before a change and after it, in
+ * English and in Chinese.
+ */
+const VERSIONS = [
+  [
+    [/^Original\b/, 'Before'],
+    [/^Written anew\b/, 'Now'],
+    [/\bOriginal: /, 'Before: '],
+    [/\bNew: /, 'Now: '],
+    [/\bThe original\b/g, 'The earlier version'],
+    [/\bthe original\b/g, 'the earlier version'],
+    [/\bThe new game\b/g, 'The present one'],
+    [/\bthe new game\b/g, 'the present one']
+  ],
+  [
+    [/原[版作]里停下了/, '改动前的版本里停下了'],
+    [/重写版里停下了/, '现在的版本里停下了'],
+    [/原[版作](?=的第?[二两]遍|跑了|自己)/g, '改动前的版本'],
+    [/原[版作]里?/g, '改动前'],
+    [/重写版(?=报告|一行|在这里报错|用)|新游戏/g, '现在的游戏'],
+    [/重写版里?/g, '现在']
+  ]
+];
+/** A sentence about two versions of one game. What the game itself says stands in quotes, and stays. */
+export const asChange = said =>
+  said.map((text, n) =>
+    text
+      .split(/(“[^”]*”|"(?:[^"\\]|\\.)*")/)
+      .map((part, i) => (i % 2 ? part : VERSIONS[n].reduce((all, [from, to]) => all.replace(from, to), part)))
+      .join('')
+  );
 
 export function wordNote({ kind, words, at, object, now, ...told }) {
   const text = quoted(words),
@@ -44,6 +78,11 @@ export function wordNote({ kind, words, at, object, now, ...told }) {
           `原版在这里放的是自己拍成的一张图，图里可能就有这些文字：${text}，在 ${place}`
         ]
       : [`words that the original does not show: ${text} at ${place}`, `原版没有的文字：${text}，在 ${place}`];
+  if (kind === 'replaced')
+    return [
+      `words that say something else: ${text} at ${place}, new ${quoted(now)} (${object.split(' ')[0]})`,
+      `换成了别的文字：${text}，在 ${place}，重写版是 ${quoted(now)}（${object.split(' ')[0]}）`
+    ];
   if (kind === 'late')
     return [
       `words that come later than in the original: ${text} at ${place}`,
@@ -261,14 +300,41 @@ const unansweredNotes = ({ old, new: next }) => {
   ];
 };
 
+/** Where the steps stopped, side by side. Two versions of one game may stop at the same place, which is told once. */
+function stopLines({ failures, stops }) {
+  const lines = [];
+  for (const { name, both } of stops ?? [])
+    for (const line of both)
+      lines.push([
+        `The steps stop at the same place in both versions, and nobody has seen what comes after it: ${name}: ${line}`,
+        `两个版本都停在同一处，后面的没有查到：${name}: ${line}`
+      ]);
+  for (const [side, en, zh] of [
+    ['old', 'original', '原版里停下了'],
+    ['new', 'new game', '重写版里停下了'],
+    [
+      'again',
+      'second run of the original, and chance is not told apart after that',
+      '原版的第二遍里停下了，之后没有区分随机'
+    ]
+  ]) {
+    const own = stops && side !== 'again' ? stops.flatMap(one => one[side].map(line => `${one.name}: ${line}`)) : null;
+    for (const line of own ?? failures[side] ?? [])
+      lines.push([`The steps stopped in the ${en}: ${line}`, `步骤在${zh}：${line}`]);
+  }
+  return lines;
+}
+
 function heads({ status, view, backend, fineness, starts = [], unanswered, change, ...rest }) {
-  const { screens, sounds, states, failures, errors, stale } = rest;
+  const { screens, sounds, states, failures, errors, stale, stops, renamed = [] } = rest;
   const lines = [];
   if (change)
     lines.push([
-      `The game as it is now is held against an earlier version of itself: ${change.from[0]}. Below, "the original" means that version, and "the new game" the game as it is now.`,
-      `这次是拿游戏现在的样子，和它以前的一个版本对照：${change.from[1]}。下面说的“原版”都指那个版本，“重写版”都指现在的样子。`
+      `The game as it is now is held against an earlier version of itself: ${change.from[0]}.`,
+      `这次是拿游戏现在的样子，和它以前的一个版本对照：${change.from[1]}。`
     ]);
+  // A game that stops halfway is not heard to the end.
+  const isFewer = sounds.status === 'same' && sounds.old.length !== sounds.new.length;
   if (!view && status === 'different')
     lines.push([
       'The shader comparison failed. No game steps were supplied.',
@@ -283,8 +349,8 @@ function heads({ status, view, backend, fineness, starts = [], unanswered, chang
         `结果：${WORDS[status][1]}。${screens.same} 幅画面一致，${screens.close} 幅接近，${screens.explained ? `${screens.explained} 幅有意不同，` : ''}${screens.different} 幅不同，${screens.missing} 幅只有一边有。视口 ${view}${backend ? `，重写版用 ${backend} 画` : ''}。`
       ],
       [
-        `Sounds: ${sounds.status}. The original played ${sounds.old.length}, the new game ${sounds.new.length}.`,
-        `声音：${WORDS[sounds.status][1]}。原版放了 ${sounds.old.length} 次，重写版放了 ${sounds.new.length} 次。`
+        `Sounds: ${sounds.status}${isFewer ? ' where both games got to' : ''}. The original played ${sounds.old.length}, the new game ${sounds.new.length}.`,
+        `声音：${isFewer ? '两边都走到的地方' : ''}${WORDS[sounds.status][1]}。原版放了 ${sounds.old.length} 次，重写版放了 ${sounds.new.length} 次。`
       ],
       ...(starts.length
         ? [
@@ -306,22 +372,18 @@ function heads({ status, view, backend, fineness, starts = [], unanswered, chang
       `The new game draws ${Math.round(fineness * 100)}% of the pixels that the screen has in a line, so words and pictures look blurred. With \`pixelRatio: 'screen'\` in \`wingPlay\` it draws them all, or a little less on a very large screen.`,
       `重写版一行只画了屏幕像素的 ${Math.round(fineness * 100)}%，字和图会发虚。在 \`wingPlay\` 里写上 \`pixelRatio: 'screen'\`，就按屏幕的像素来画，特别大的屏幕会略少一些。`
     ]);
-  if (/^(?:\d*[13579]x|\d+x\d*[13579]@)/.test(view ?? ''))
+  if (!change && /^(?:\d*[13579]x|\d+x\d*[13579]@)/.test(view ?? ''))
     lines.push([
       'The window has an odd width or height. On the web Egret 5 makes its canvas even, one pixel larger than such a window, so what stands at the right or lower edge may differ for that alone. Give `--view` two even numbers.',
       '窗口的宽或高是单数。白鹭 5 在网页上把画布凑成双数，比这样的窗口大 1 像素，所以靠右边和下边的东西可能只因为这个就不同。请给 `--view` 两个双数。'
     ]);
-  for (const [side, en, zh] of [
-    ['old', 'original', '原版里停下了'],
-    ['new', 'new game', '重写版里停下了'],
-    [
-      'again',
-      'second run of the original, and chance is not told apart after that',
-      '原版的第二遍里停下了，之后没有区分随机'
-    ]
-  ])
-    for (const line of failures[side] ?? [])
-      lines.push([`The steps stopped in the ${en}: ${line}`, `步骤在${zh}：${line}`]);
+  const asked = new Map(renamed.map(one => [JSON.stringify([one.what, one.now]), one]));
+  for (const { what, now } of asked.values())
+    lines.push([
+      `The steps look for ${JSON.stringify(what)}, which is ${JSON.stringify(now)} by now. They went on with that.`,
+      `步骤里找的 ${JSON.stringify(what)} 现在是 ${JSON.stringify(now)}，已经照新的接着走了。`
+    ]);
+  lines.push(...stopLines({ failures, stops }));
   for (const line of errors.new) lines.push([`The new game reports: ${line}`, `重写版报告：${line}`]);
   for (const one of states)
     if (one.status !== 'same')
@@ -356,9 +418,13 @@ function whereOf([x, y, width = 0, height = 0], [wide, high]) {
   const third = (at, all) => Math.min(2, Math.max(0, Math.floor((3 * at) / all)));
   return WHERE[third(y + height / 2, high)][third(x + width / 2, wide)];
 }
-const plainWord = ({ kind, words, at, sometimes, off, width, height }, view) => {
+const plainWord = ({ kind, words, at, sometimes, off, width, height, now }, view) => {
   const [where, wo] = whereOf(at, view),
     text = cut(String(words), 20);
+  if (kind === 'replaced') {
+    const other = cut(String(now), 20);
+    return [`“${text}” ${where} says “${other}” now`, `${wo}的“${text}”变成了“${other}”`];
+  }
   if (kind === 'missing' && !sometimes) return [`“${text}” is missing ${where}`, `${wo}少了文字“${text}”`];
   if (kind === 'extra')
     return [`“${text}” stands ${where}, and the original does not say it`, `${wo}多了文字“${text}”`];
@@ -371,6 +437,19 @@ const plainWord = ({ kind, words, at, sometimes, off, width, height }, view) => 
     ];
   return [`The words ${where} look otherwise`, `${wo}的文字不一样`];
 };
+/** Words that came or went together, such as those of a whole window. */
+function plainTexts(kind, list, at, view) {
+  const [where, wo] = whereOf(at, view),
+    some = list.slice(0, 3).map(({ words }) => `“${cut(String(words), 16)}”`),
+    more = list.length - some.length,
+    [en, zh] = [
+      `${some.join(', ')}${more ? ` and ${more} more` : ''}`,
+      `${some.join('、')}${more ? `等 ${list.length} 处文字` : ''}`
+    ];
+  return kind === 'missing'
+    ? [`${en} are missing ${where}`, `${wo}少了${zh}`]
+    : [`${en} stand ${where}, and the original does not say them`, `${wo}多了${zh}`];
+}
 const plainPlace = ({ kind, at, alone }, view) => {
   const [where, wo] = whereOf(at, view);
   if (kind === 'moved') return [`Something ${where} stands a little aside`, `${wo}有东西偏了一点`];
@@ -383,40 +462,69 @@ const plainPlace = ({ kind, at, alone }, view) => {
 /** Whether a place on the screen has a point in it, or right beside it. */
 const covers = ([x, y, width, height], [left, top]) =>
   left >= x - 8 && left <= x + width + 8 && top >= y - 8 && top <= y + height + 8;
-/** What differs on a screen, for somebody who plays the game: a few short sentences without any names of the code. */
-export function plainNotes(
-  { status, on, words = [], regions = [], slower, errors = [], purpose },
-  view = '',
-  most = 4
+/** How large the screens of a review were, in pixels of the page. */
+export const sizeOf = view => /^(\d+)x(\d+)/.exec(view)?.slice(1).map(Number) ?? [1, 1];
+/**
+ * What differs on a screen, for somebody who plays the game: what is said of it, in short sentences without any names of
+ * the code, and `at`, the place on the screen where it is one. What is `minor` makes no difference on its own, and
+ * `looks` tells how a place differs of which nothing more is known.
+ */
+export function plainFindings(
+  { status, on, words = [], regions = [], sizes, slower, errors = [], purpose },
+  view = ''
 ) {
+  const alone = (en, zh) => ({ said: [en, zh] });
   if (status === 'missing')
     return [
       on === 'old'
-        ? ['The new game did not get as far as this screen', '新游戏没有走到这一幅']
-        : ['The original does not show this screen', '原作里没有这一幅']
+        ? alone('The new game did not get as far as this screen', '新游戏没有走到这一幅')
+        : alone('The original does not show this screen', '原作里没有这一幅')
     ];
-  if (purpose) return [[cut(purpose, 200), cut(purpose, 200)]];
+  if (purpose) return [alone(cut(purpose, 200), cut(purpose, 200))];
   if (!['different', 'explained'].includes(status)) return [];
-  const size = /^(\d+)x(\d+)/.exec(view)?.slice(1).map(Number) ?? [1, 1],
+  const size = sizeOf(view),
     isOut = one => one.status === 'different',
-    wrong = words.filter(isOut),
     places = regions.filter(isOut),
+    // Of words only the corner is known. The place that differs around them says better where they stand.
+    wrong = words.filter(isOut).map(one => {
+      const place = places.find(({ at }) => covers(at, one.at));
+      return { ...one, corner: one.at, place, at: place?.at ?? one.at };
+    }),
+    together = [
+      ...Map.groupBy(
+        wrong.filter(({ kind, place, sometimes }) => place && !sometimes && ['missing', 'extra'].includes(kind)),
+        ({ kind, place }) => `${kind} ${places.indexOf(place)}`
+      ).values()
+    ].filter(list => list.length > 2),
     all = [
-      ...(errors.length ? [['The new game reports an error here', '新游戏在这里报了错']] : []),
-      // Of words only the corner is known. The place that differs around them says better where they stand.
-      ...wrong.map(one => plainWord({ ...one, at: places.find(({ at }) => covers(at, one.at))?.at ?? one.at }, size)),
-      ...places.filter(({ at }) => !wrong.some(one => covers(at, one.at))).map(one => plainPlace(one, size)),
-      // This alone makes no difference that counts.
+      ...(errors.length ? [alone('The new game reports an error here', '新游戏在这里报了错')] : []),
+      ...(sizes ? [alone('The whole picture has another size', '整幅画面的大小不一样')] : []),
+      ...together.map(list => ({ said: plainTexts(list[0].kind, list, list[0].at, size), at: list[0].at })),
+      ...wrong
+        .filter(one => !together.some(list => list.includes(one)))
+        .map(one => ({ said: plainWord(one, size), at: one.at })),
+      ...places
+        .filter(({ at }) => !wrong.some(one => covers(at, one.corner)))
+        .map(one => ({ said: plainPlace(one, size), at: one.at, looks: one.kind ?? 'other' })),
       ...(slower
         ? [
-            [
-              `It comes ${Math.abs(slower)} s ${slower > 0 ? 'later' : 'sooner'} than in the original`,
-              `比原作${slower > 0 ? '晚' : '早'} ${Math.abs(slower)} 秒出现`
-            ]
+            {
+              ...alone(
+                `It comes ${Math.abs(slower)} s ${slower > 0 ? 'later' : 'sooner'} than in the original`,
+                `比原作${slower > 0 ? '晚' : '早'} ${Math.abs(slower)} 秒出现`
+              ),
+              minor: true
+            }
           ]
         : [])
     ],
-    told = [...new Map(all.map(one => [one[0], one])).values()];
+    told = new Map();
+  for (const one of all) if (!told.has(one.said[0])) told.set(one.said[0], one);
+  return [...told.values()];
+}
+/** The same in a few sentences, each as `[English, Chinese]`. */
+export function plainNotes(screen, view, most = 4) {
+  const told = plainFindings(screen, view).map(({ said }) => said);
   return told.length <= most
     ? told
     : [...told.slice(0, most), [`and ${told.length - most} more`, `另外还有 ${told.length - most} 处`]];
@@ -528,9 +636,10 @@ const shaderTitle = ({ name, way }) => [
 
 export function reviewText(result) {
   const { screens, sounds, ledger } = result,
-    lines = [...heads(result), ...(result.change ? [] : [ledgerHead(ledger)])].map(([en]) => en);
+    inEnglish = row => (result.change ? asChange(row) : row)[0],
+    lines = [...heads(result), ...(result.change ? [] : [ledgerHead(ledger)])].map(inEnglish);
   const section = (title, rows) => {
-    if (rows.length) lines.push('', `# ${title}`, ...rows.map(([en]) => `- ${en}`));
+    if (rows.length) lines.push('', `# ${title}`, ...rows.map(row => `- ${inEnglish(row)}`));
   };
   section('Sounds', sounds.notes.map(heard));
   for (const one of result.shaders ?? []) section(`${shaderTitle(one)[0]}: ${WORDS[one.status][0]}`, shaderLines(one));
@@ -542,7 +651,7 @@ export function reviewText(result) {
     );
     if (!one.on) lines.push(`old-${one.file}.png new-${one.file}.png${one.mark ? ` ${one.mark}` : ''}`);
     const notes = screenNotes(one);
-    lines.push(...notes.slice(0, 16).map(([en]) => `- ${en}`));
+    lines.push(...notes.slice(0, 16).map(row => `- ${inEnglish(row)}`));
     if (notes.length > 16) lines.push(`- … and ${notes.length - 16} more in review.json`);
   }
   const same = screens.list.filter(one => one.status === 'same').map(one => one.name);
@@ -574,10 +683,12 @@ export function reviewPage(result) {
     title = result.change
       ? ['The game before and after a change', '改动前后的对照']
       : ['The original and the game written anew', '原版与重写版的对照'],
-    both = ([en, zh]) =>
-      zh === undefined || en === zh
+    both = said => {
+      const [en, zh] = result.change ? asChange(said) : said;
+      return zh === undefined || en === zh
         ? escape(en)
-        : `<span lang="en">${escape(en)}</span><span lang="zh">${escape(zh)}</span>`,
+        : `<span lang="en">${escape(en)}</span><span lang="zh">${escape(zh)}</span>`;
+    },
     list = rows => `<ul>${rows.map(row => `<li>${both(row)}</li>`).join('')}</ul>`,
     folded = (title, rows, open) =>
       rows.length ? `<details${open ? ' open' : ''}><summary>${both(title)}</summary>${list(rows)}</details>` : '';
@@ -670,6 +781,9 @@ export function reviewSummary({
   status,
   view,
   stale,
+  change,
+  stops,
+  renamed,
   out,
   seconds
 }) {
@@ -682,7 +796,10 @@ export function reviewSummary({
       ...screens,
       look: list.filter(one => one.status === 'different' || one.status === 'missing').map(one => one.name)
     },
-    sounds: { status: sounds.status, notes: sounds.notes.map(note => heard(note)[0]) },
+    sounds: {
+      status: sounds.status,
+      notes: sounds.notes.map(note => (change ? asChange(heard(note)) : heard(note))[0])
+    },
     ...(shaders.length && {
       shaders: shaders.map(({ name, status, way, backend, requestedBackend, renderer, software, reasons }) => ({
         ...{ name, status, way, backend, requestedBackend, renderer },
@@ -692,6 +809,8 @@ export function reviewSummary({
     }),
     states: states.filter(one => one.status !== 'same').map(one => one.name),
     failures,
+    ...(stops?.length && { stops }),
+    ...(renamed && { renamed }),
     errors: errors.new,
     ledger: {
       ...{

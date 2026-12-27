@@ -21,6 +21,7 @@ import {
   tally,
   toGo,
   whyAside,
+  withoutStop,
   wordsOf
 } from './words.mjs';
 
@@ -830,9 +831,7 @@ const wishesDone = () =>
     .reverse();
 const wishLine = ({ asked, met: isMet, screen }) =>
   put('p', 'wish', [
-    isMet
-      ? say(`“${asked}” is done. `, `“${asked}”改好了。`)
-      : say(`“${asked}” needed no change. `, `“${asked}”看过了，不用改。`),
+    `“${withoutStop(asked)}”${isMet ? say(' is done. ', '改好了。') : say(' needed no change. ', '看过了，不用改。')}`,
     ...(run.screens?.[screen] ? [button(say('Look at it', '看一眼'), () => openViewer(screen), 'quiet')] : [])
   ]);
 const lastEntry = () =>

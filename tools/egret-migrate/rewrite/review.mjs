@@ -9,12 +9,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { isFile, isFolder } from '../classic-project.mjs';
-import { createFileNames, openBrowser, openSide, playerOf, serve, viewOf } from '../compare.mjs';
+import { createFileNames, createTrail, openBrowser, openSide, playerOf, serve, viewOf } from '../compare.mjs';
 import { rm } from '../files.mjs';
 import { hash, json, refuse } from '../inspect.mjs';
 import { compareShaders, engineOf, gatherLooks } from '../shaders/bench.mjs';
 import { wornShaders } from '../shaders/bench-page.mjs';
 import { watchShaders } from '../shaders/evidence-page.mjs';
+import { askedAnew } from './find.mjs';
 import { awaitDevice, gameState, printsOf, printSounds, turnChance } from './game-page.mjs';
 import { createLive } from './live.mjs';
 import { keysUnder } from './resources.mjs';
@@ -39,6 +40,13 @@ const hideWebGpu = () =>
   Object.defineProperty(Navigator.prototype, 'gpu', { configurable: true, get: () => undefined });
 /** So many frames later than in the original anyone notices that something takes longer. */
 const SLOW = 18;
+/** The second run of the original begins so many frames later, each as long as a screen shows it. */
+const LATE_START = 7,
+  FRAME_MS = 1000 / 60;
+/** A time of day that nobody noted is a full multiple of this. */
+const ROUND_MS = 10_000;
+/** What a project keeps of how it was played: the times of day, and the names that things got since. */
+export const PLAY = 'design/play.json';
 const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
 
 /**
@@ -375,20 +383,36 @@ async function openPlayer(browser, name, shared) {
 }
 
 /**
- * Where the new game hears the time of day of the original. They meet once for every time that their pages were loaded.
- * After `over` nobody waits any longer.
+ * Where the games agree on the time of day, once for every time that their pages were loaded: a game may take its chance
+ * from it. The new one goes by that of the original, whose own clock counts by the day and has to run on. Two versions of
+ * one game have no original beside them, so both go by the times at which it was played before, which `noted` holds. For
+ * one that nobody noted a full ten seconds will do, as a page never takes quite as long to load. After `over` nobody waits
+ * any longer.
  */
-function createMeetings() {
-  const days = [];
+export function createMeetings(noted) {
+  const days = [],
+    told = [];
   let isOver = false;
   const at = nth => {
     const day = (days[nth] ??= Promise.withResolvers());
     if (isOver) day.resolve();
-    return day;
+    return day.promise;
   };
   return {
-    tell: (nth, day) => at(nth).resolve(day),
-    heard: nth => at(nth).promise,
+    told,
+    /** The time that `name` has to go on from, or nothing where its own is right. */
+    async dayOf(name, { nth, day }) {
+      if (name === 'old') {
+        const right = noted ? (noted[nth - 1] ?? Math.ceil(day / ROUND_MS) * ROUND_MS) : day;
+        at(nth);
+        days[nth].resolve(right);
+        told[nth - 1] = right;
+        return noted && right;
+      }
+      if (name === 'new') return at(nth);
+      const heard = noted && (await at(nth));
+      return heard && heard + LATE_START * FRAME_MS;
+    },
     over() {
       isOver = true;
       days.forEach(day => day.resolve());
@@ -396,31 +420,39 @@ function createMeetings() {
   };
 }
 
-/** Plays one steps file on every side at once. Each side is a player who comes for the first time. */
-export async function playSides(browser, plans, { run, storage }, { control, ...shared }, milliseconds) {
-  const meetings = createMeetings();
+/**
+ * Plays one steps file on every side at once. Each side is a player who comes for the first time. `change` is there when
+ * all of them are versions of one game: `days` holds the times at which it was played before.
+ */
+export async function playSides(browser, plans, { run, storage }, { control, change, ...shared }, milliseconds) {
+  const meetings = createMeetings(change?.days),
+    trail = change && createTrail();
   // All of them open before any plays: a game that already runs takes the time in which another one has to start.
   const sides = await Promise.all(
     plans.map(({ name, ...plan }) =>
-      openPlayer(browser, name, { ...shared, meetings, milliseconds, control: control(storage), ...plan })
+      openPlayer(browser, name, { ...shared, meetings, trail, milliseconds, control: control(storage), ...plan })
     )
   );
   await Promise.all(
     sides.map(async (side, n) => {
       if (!side.failures.length) await playSide(side, () => run(playerOf(side)), milliseconds);
       // The new game waits no longer for one that never came so far.
-      if (plans[n].name === 'old') meetings.over();
+      if (plans[n].name === 'old') {
+        meetings.over();
+        trail?.over();
+      }
       // Where the original shows nothing, two games are alike whatever the new one does. Nobody knows whether the stage
       // of a game of Egret 7 is empty.
-      const shows = [...side.screens.keys()].some(label => !plans[n].classic || !side.blank.has(label));
-      if (plans[n].name === 'old' && !shows && !side.states.size && !side.failures.length)
+      const shows = [...side.screens.keys()].some(label => !plans[n].classic || !side.blank.has(label)),
+        isAsked = plans[n].name === 'old' || (change && plans[n].name === 'new');
+      if (isAsked && !shows && !side.states.size && !side.failures.length)
         side.failures.push(
           side.screens.size ? 'The stage was empty in every picture.' : 'They took no picture. Is an `await` missing?'
         );
     })
   );
   await Promise.all(sides.map(side => side.close()));
-  return sides;
+  return Object.assign(sides, { days: meetings.told });
 }
 
 /**
@@ -446,7 +478,8 @@ export function judgeScreen(old, next, out, { again, ...chance } = {}) {
   const { seen, apart, ...looks } = compareScreens(old, next, { again, ...chance, out }),
     words = compareWords(old, next, { seen, again: apart ? undefined : again, ...chance }),
     slower = next.took - old.took,
-    { errors = [] } = next;
+    // What an earlier version of the game reported as well is not new.
+    errors = (next.errors ?? []).filter(one => !old.errors?.includes(one));
   return {
     ...looks,
     status: errors.length
@@ -463,6 +496,14 @@ export function judgeScreen(old, next, out, { again, ...chance } = {}) {
 const THROWN = /^(?:(?:logged )?exception|error(?=: \w*Error\b.*\| +at )): (?:\w*Error: )?(.*?)(?: \| |$)/,
   /** The engine logs its own findings too, such as a picture that it was not given. They stop nothing. */
   FOUND = /^error: (?:Aggregate)?Error\b[^|]*\| +at [^|]*\/vendor\//;
+/** What a game threw, each message once, and the files that it lacks. */
+export const troublesOf = list => [
+  ...new Set(
+    list
+      .filter(one => !FOUND.test(one))
+      .flatMap(one => THROWN.exec(one)?.[1] ?? (one.startsWith('missing file') ? one : []))
+  )
+];
 /** Whether the new game has trouble that the original has not: something else was thrown, or more files are missing. */
 export function breaks({ old, new: next }) {
   const lacks = list => list.filter(one => one.startsWith('missing file')).length,
@@ -524,7 +565,8 @@ async function printOriginals(browser, root, files) {
  * time decides, and the new game is not held to it.
  */
 async function playAll(options, steps, { ledger, study, before, web, project, out }) {
-  const view = viewOf(options.view, ledger.page),
+  const { days = {}, names = [] } = notesOf(project),
+    view = viewOf(options.view, ledger.page),
     density = options.density ?? 1,
     milliseconds = (options.seconds ?? 300) * 1000,
     oldRoot = before ?? (options.old ? path.resolve(options.old) : path.join(study, 'original', 'web')),
@@ -552,7 +594,11 @@ async function playAll(options, steps, { ledger, study, before, web, project, ou
     fileOf = createFileNames(),
     browser = await openBrowser(options, 'gpu');
   const rewrite = {
-      ...{ classic: false, ready: begin },
+      ...{
+        classic: false,
+        ready: begin,
+        names: Object.fromEntries(names.map(([what, now]) => [JSON.stringify(what), now]))
+      },
       async before(page) {
         if (options.backend === 'webgl2') await page.addInitScript(hideWebGpu);
         await page.addInitScript(awaitDevice);
@@ -564,14 +610,14 @@ async function playAll(options, steps, { ledger, study, before, web, project, ou
     { ...first, name: 'old', root: oldRoot },
     { ...rewrite, name: 'new', root: web },
     {
-      ...{ name: 'again', root: oldRoot, classic: first.classic, out: path.join(out, 'again') },
+      ...{ name: 'again', root: oldRoot, classic: first.classic, names: first.names, out: path.join(out, 'again') },
       async before(page) {
         if (before) await rewrite.before(page);
         await page.addInitScript(turnChance);
       },
       async ready(page) {
         await first.ready?.(page);
-        await page.evaluate(() => window.__compare.step(7));
+        await page.evaluate(frames => window.__compare.step(frames), LATE_START);
       }
     }
   ];
@@ -590,6 +636,7 @@ async function playAll(options, steps, { ledger, study, before, web, project, ou
           live: live?.way(index, steps.length, one.frames),
           ...{ view, density, language: options.language ?? 'zh-CN', query: queryOf(options, one.query) },
           ...{ out, servers, known, keys, control: storage => controlOf(options, storage) },
+          ...(before && { change: { days: days[one.name] ?? [] } }),
           // `level` may have a picture `2-start`, and `level-2` one called `start`.
           fileOf: label => fileOf(several ? `${one.name}: ${label}` : label)
         };
@@ -629,7 +676,7 @@ async function playAll(options, steps, { ledger, study, before, web, project, ou
       // Every steps file has a page, and counts its objects from the beginning.
       looks.push(...next.looks.map(list => list.map(look => ({ ...look, id: `${one.name} ${look.id}` }))));
       for (const source of old.drew) drew.add(source);
-      played.push({ name: one.name, old, new: next, again });
+      played.push({ name: one.name, old, new: next, again, days: one.sides.days });
     }
     const strange = played.flatMap(part => part.new.heard).some(one => !known.includes(one.sha256));
     if (strange && originals.length) {
@@ -708,11 +755,18 @@ async function playAll(options, steps, { ledger, study, before, web, project, ou
     }),
     steps: played.map(part => part.name),
     // Parameters by their names alone: one may be a key that opens an account.
-    starts: steps.map(({ name, storage, query }) => ({
+    starts: steps.map(({ name, storage, query }, n) => ({
       name,
       saved: Object.keys(controlOf(options, storage).storage ?? {}).length,
-      parameters: [...new Set(new URLSearchParams(queryOf(options, query)).keys())]
+      parameters: [...new Set(new URLSearchParams(queryOf(options, query)).keys())],
+      ...(played[n].days.length && { days: played[n].days })
     })),
+    renamed: played.flatMap(part =>
+      [...part.new.renamed.values()].map(({ what, before: was, now }) => {
+        const anew = askedAnew(what, was, now);
+        return { steps: part.name, what, now: anew.what, names: anew.names };
+      })
+    ),
     screens,
     states,
     shaders: { seen: gatherLooks(looks), wasWorn: [...drew] },
@@ -742,6 +796,12 @@ export const reviewChange = ({ before, game, page, project, ...options }) =>
       change: options.change ?? { from: ['', ''] }
     });
   });
+
+/** What a project holds of how it was played before. Its owner may have made it without this tool. */
+export function notesOf(project) {
+  const file = project && path.join(project, PLAY);
+  return file && isFile(file) ? readJson(file) : {};
+}
 
 /** The pictures of a project by the names of their slots. */
 function picturesOf(project) {
@@ -799,6 +859,28 @@ async function reviewInto(out, options) {
   });
 }
 
+/**
+ * Where the steps stopped, way by way: in `both` versions at the same place, in the one before a change alone, or in the
+ * one after it. Each line of `failures` begins with the way when there are several of them.
+ */
+export function stopsOf({ steps = [], failures }) {
+  const linesOf = (side, name) =>
+    failures[side]
+      .filter(line => steps.length < 2 || line.startsWith(`${name}: `))
+      .map(line => (steps.length < 2 ? line : line.slice(name.length + 2)));
+  return steps
+    .map(name => {
+      const [before, after] = ['old', 'new'].map(side => linesOf(side, name));
+      return {
+        name,
+        both: before.filter(line => after.includes(line)),
+        old: before.filter(line => !after.includes(line)),
+        new: after.filter(line => !before.includes(line))
+      };
+    })
+    .filter(({ both, old, new: now }) => both.length + old.length + now.length > 0);
+}
+
 /** Writes the report of what was seen, and what it comes to. */
 function finish(out, { seen, shaders, account, idle, web, project, began, change }) {
   const count = status => seen?.screens.filter(one => one.status === status).length ?? 0;
@@ -810,20 +892,31 @@ function finish(out, { seen, shaders, account, idle, web, project, began, change
       starts = [],
       unanswered,
       states = [],
+      steps = [],
+      renamed: others = [],
       sounds = { status: 'same', notes: [], old: [], new: [] }
     } = seen ?? {},
     { errors, failures } = seen ?? { errors: { old: [], new: [] }, failures: { old: [], new: [], again: [] } };
-  const broken = failures.old.length > 0 || failures.new.length > 0 || breaks(errors),
+  const stops = change ? stopsOf({ steps, failures }) : [],
+    broken = change
+      ? stops.some(one => one.old.length + one.new.length > 0) || others.length > 0 || breaks(errors)
+      : failures.old.length > 0 || failures.new.length > 0 || breaks(errors),
+    found =
+      seen &&
+      worstOf([
+        ...shaders.map(one => mildly(one.status)),
+        ...screens.map(one => mildly(one.status)),
+        sounds.status,
+        ...states.map(one => mildly(one.status)),
+        broken ? 'different' : 'same'
+      ]),
     result = {
       schemaVersion: 1,
       status: seen
-        ? worstOf([
-            ...shaders.map(one => mildly(one.status)),
-            ...screens.map(one => mildly(one.status)),
-            sounds.status,
-            ...states.map(one => mildly(one.status)),
-            broken ? 'different' : 'same'
-          ])
+        ? // Where both versions stop at the same place, the change is not to blame, and nobody has seen the rest.
+          stops.length && found !== 'different'
+          ? 'incomplete'
+          : found
         : shaders.some(one => mildly(one.status) === 'different')
           ? 'different'
           : 'not compared',
@@ -834,7 +927,8 @@ function finish(out, { seen, shaders, account, idle, web, project, began, change
       ...(starts.length && { starts }),
       ...(unanswered && { unanswered }),
       ledger: { ...account, ...(idle?.length && { idle }) },
-      ...(change && { change }),
+      ...(change && { change, steps, stops }),
+      ...(others.length && { renamed: others }),
       screens: {
         same: count('same'),
         close: count('close'),

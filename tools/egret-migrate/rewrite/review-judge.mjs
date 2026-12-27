@@ -995,7 +995,8 @@ export function compareWords(old, next, { seen = () => 'differs', again, fickle,
     twins = pairWords(before, twin),
     left = new Set(after),
     lost = [],
-    notes = [];
+    notes = [],
+    boxes = new Map();
   // Other words in one place are other words, however few dots tell a 3 from an 8. Two numbers may have changed places.
   const back = new Map([...found].map(([one, other]) => [other, one])),
     alone = (nodes, pairs) => nodes.filter(node => !pairs.has(node) || !overlaps(node.box, pairs.get(node).box));
@@ -1006,8 +1007,11 @@ export function compareWords(old, next, { seen = () => 'differs', again, fickle,
       if (!parted && overlaps(one.box, other.box) && legible(one, old) && legible(other, next))
         plainly.add(one).add(other);
     }
-  const say = (kind, node, rest = {}) =>
-    notes.push({ kind, words: node.text, at: node.box.slice(0, 2).map(Math.round), object: nameOf(node), ...rest });
+  const say = (kind, node, rest = {}) => {
+    const note = { kind, words: node.text, at: node.box.slice(0, 2).map(Math.round), object: nameOf(node), ...rest };
+    boxes.set(note, node.box);
+    notes.push(note);
+  };
   const match = (one, other) => {
     let changes = changesOf(one, other);
     if (hidden(one, other))
@@ -1090,6 +1094,14 @@ export function compareWords(old, next, { seen = () => 'differs', again, fickle,
     if (went.has(node) || hidden(node)) continue;
     const inPicture = seen(node.box) !== 'differs' && painted.some(box => shared(box, node.box) > 0.9 * area(node.box));
     say('extra', node, { status: inPicture ? 'close' : 'different', ...(inPicture && { inPicture }) });
+  }
+  // Words that are missing where others are too many were replaced by them.
+  const grave = wanted => notes.filter(({ kind, status }) => kind === wanted && status === 'different');
+  for (const one of grave('missing')) {
+    const other = grave('extra').find(note => overlaps(boxes.get(one), boxes.get(note)));
+    if (!other) continue;
+    Object.assign(one, { kind: 'replaced', now: other.words });
+    notes.splice(notes.indexOf(other), 1);
   }
   return notes;
 }

@@ -67,6 +67,15 @@ export function nameWays(ways) {
   return ways;
 }
 
+/** What a step looks for, by its text. An agent may have written more there than one thing: the first one counts. */
+function lookedFor(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return /(['"`])(.*?)\1/.exec(text)?.[2];
+  }
+}
+
 /**
  * What was pressed last before each picture of a way that this tool found by itself, which is one plain list of steps:
  * '' before anything was pressed, and null where no words name it.
@@ -77,7 +86,7 @@ export function pressedIn(text) {
   if (!text.startsWith('// Found by `egret-migrate study')) return pressed;
   for (const [, act, what] of text.matchAll(/^ {2}await player\.(tapOn|dragOn|shot)\((.*)\);$/gm))
     if (act === 'shot') pressed[what.slice(1, -1)] = last;
-    else last = (act === 'tapOn' && wordsSeen(JSON.parse(what))) || null;
+    else last = (act === 'tapOn' && wordsSeen(lookedFor(what))) || null;
   return pressed;
 }
 

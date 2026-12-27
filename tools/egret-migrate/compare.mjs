@@ -10,7 +10,7 @@ import { reportPage } from './compare-report.mjs';
 import { combineDiagnostics } from './compat/render-diagnostics.mjs';
 import { discoverPlaywright } from './doctor.mjs';
 import { hash, json, refuse } from './inspect.mjs';
-import { findOnStage, inPage, middleOf } from './rewrite/find.mjs';
+import { findOnStage, inPage, middleOf, standIn } from './rewrite/find.mjs';
 import { describeGame, whatCovers } from './rewrite/game-page.mjs';
 import { describeStage } from './rewrite/scene-page.mjs';
 
@@ -199,6 +199,51 @@ function numbered(taken, name) {
 /** So often a page that loads itself anew is followed. A game without its server may do so again and again. */
 const FOLLOWS = 3;
 
+/**
+ * What the earlier of two versions of a game showed whenever its steps looked for something. The later one asks for it
+ * when it finds nothing: a change may have given the thing another name. `key` says which look it is, and `frames` how
+ * long it has been going on, so that both are at the same moment. After `over` nobody waits any longer.
+ */
+export function createTrail() {
+  const looks = new Map(),
+    done = new Set();
+  let isOver = false;
+  const at = key => looks.get(key) ?? looks.set(key, { seen: new Map(), waiting: [] }).get(key),
+    isKnown = ({ seen, last }, frames) => isOver || last !== undefined || seen.has(frames);
+  const wake = look => {
+    const ready = look.waiting.filter(one => isKnown(look, one.frames));
+    look.waiting = look.waiting.filter(one => !ready.includes(one));
+    for (const { resolve } of ready) resolve();
+  };
+  return {
+    tell(key, frames, found) {
+      if (done.has(key)) return;
+      at(key).seen.set(frames, found);
+      wake(at(key));
+    },
+    /** The look has ended after so many frames. */
+    end(key, frames) {
+      if (done.has(key)) return;
+      at(key).last = frames;
+      wake(at(key));
+    },
+    async seen(key, frames) {
+      const look = at(key);
+      if (!isKnown(look, frames)) await new Promise(resolve => look.waiting.push({ frames, resolve }));
+      return look.seen.get(look.seen.has(frames) ? frames : look.last);
+    },
+    /** Nobody asks for this one again. */
+    drop(key) {
+      looks.delete(key);
+      done.add(key);
+    },
+    over() {
+      isOver = true;
+      looks.forEach(wake);
+    }
+  };
+}
+
 /** One side of a comparison: a page with the game, and what a script or the tour does with it. */
 export async function openSide(browser, name, shared) {
   const { root, classic, view, density, language, query, control, out, servers, fileOf, milliseconds } = shared;
@@ -212,7 +257,7 @@ export async function openSide(browser, name, shared) {
       ...{ name: classic ? 'old' : 'new', page, frames: 0, failures: [], sounds: [] },
       ...{ egret: null, device: null, renderer: null },
       ...{ errors: new Map(), states: new Map(), pictures: new Map(), covered: new Set(), blank: new Set() },
-      unanswered: new Set()
+      ...{ unanswered: new Set(), renamed: new Map() }
     };
   const note = (kind, given) => {
     const text = String(given).replaceAll(server.url, '/'),
@@ -289,6 +334,40 @@ export async function openSide(browser, name, shared) {
   } catch (error) {
     side.failures.push(error.message.split('\nCall log:')[0]);
   }
+  /** How often the steps have looked for each thing. */
+  const asked = new Map(),
+    { names = {}, trail } = shared;
+  /**
+   * Looks for `what` as long as `look` wants, which gets the stage, what was found there and the frames that went by.
+   * Steps that are older than a change ask for a thing by the name that it had: `names` holds the one it has now, and
+   * without it the earlier version of the game, which plays beside this one, shows where to look.
+   */
+  const lookFor = async (act, what, look) => {
+    const call = `${act} ${JSON.stringify(what)}`,
+      nth = (asked.get(call) ?? 0) + 1,
+      key = `${call} ${nth}`,
+      other = names[JSON.stringify(what)];
+    asked.set(call, nth);
+    let frames = 0;
+    try {
+      for (; ; frames += 2) {
+        const told = await side.scene();
+        let found = told && (findOnStage(told, what) ?? (other === undefined ? null : findOnStage(told, other)));
+        if (name === 'old') trail?.tell(key, frames, found ? { told, node: found } : undefined);
+        if (name === 'new' && told && !found && trail) {
+          const before = await trail.seen(key, frames);
+          found = before && standIn(told, before);
+          if (found) side.renamed.set(JSON.stringify(what), { what, before, now: { told, node: found } });
+        }
+        const answer = await look({ told, found, frames });
+        if (answer !== undefined) return answer;
+        await side.step(2);
+      }
+    } finally {
+      if (name === 'old') trail?.end(key, frames);
+      if (name === 'new') trail?.drop(key);
+    }
+  };
   let followed = 0;
   /** Goes where the game sent its page. Another site is not there for a comparison. */
   const follow = async to => {
@@ -391,48 +470,36 @@ export async function openSide(browser, name, shared) {
     /** What the stage shows, object by object. */
     scene: () => page.evaluate(classic ? describeStage : describeGame, shared.keys ?? []),
     /** Whether the stage shows these words, or `{ picture }`, `{ id }` and the like, now. */
-    async shows(what) {
-      const told = await side.scene();
-      return Boolean(told && findOnStage(told, what));
-    },
+    shows: what => lookFor('shows', what, ({ found }) => Boolean(found)),
     /** Takes steps until the stage shows it, and says how many. */
     async until(what, { within = 600 } = {}) {
-      for (let frames = 0; ; frames += 2) {
-        if (await side.shows(what)) {
-          const met = await page.evaluate(() => window.__compare.meet());
-          if (!met) return frames;
-          shared.live?.met(name, side.frames);
-          // A game may take its chance from the time of day. So the new one goes by that of the original, whose own
-          // clock counts by the day and has to run on.
-          if (name === 'old') shared.meetings?.tell(met.nth, met.day);
-          if (name === 'new') {
-            const told = await shared.meetings?.heard(met.nth);
-            if (told !== undefined) await page.evaluate(at => window.__compare.setDay(at), told);
-          }
-          return frames;
-        }
-        if (frames >= within) throw new Error(`Nothing on the stage shows ${JSON.stringify(what)}.`);
-        await side.step(2);
-      }
+      const frames = await lookFor('until', what, look => {
+        if (look.found) return look.frames;
+        if (look.frames >= within) throw new Error(`Nothing on the stage shows ${JSON.stringify(what)}.`);
+        return undefined;
+      });
+      const met = await page.evaluate(() => window.__compare.meet());
+      if (!met) return frames;
+      shared.live?.met(name, side.frames);
+      const day = await shared.meetings?.dayOf(name, met);
+      if (day !== undefined) await page.evaluate(at => window.__compare.setDay(at), day);
+      return frames;
     },
     /** Takes steps until the stage no longer shows it. */
-    async gone(what, { within = 600 } = {}) {
-      for (let frames = 0; ; frames += 2) {
-        if (!(await side.shows(what))) return frames;
+    gone: (what, { within = 600 } = {}) =>
+      lookFor('gone', what, ({ found, frames }) => {
+        if (!found) return frames;
         if (frames >= within) throw new Error(`The stage still shows ${JSON.stringify(what)}.`);
-        await side.step(2);
-      }
-    },
+        return undefined;
+      }),
     /**
      * Where a press reaches it, in the page. Waits until it is there and nothing lies over it. Egret 5 may lay out what
      * is new on the stage some frames later, so only its place at the third look counts. This takes the same frames in
      * both games: one that asks for the time of day at a press gets the same answer.
      */
-    async find(what, { off = [0, 0], within = 300 } = {}) {
+    find(what, { off = [0, 0], within = 300 } = {}) {
       let looks = 0;
-      for (let frames = 0; ; frames += 2) {
-        const told = await side.scene(),
-          found = told && findOnStage(told, what);
+      return lookFor('find', what, async ({ told, found, frames }) => {
         let why = `Nothing on the stage shows ${JSON.stringify(what)}.`;
         if (found) {
           const [x, y] = middleOf(found),
@@ -443,8 +510,8 @@ export async function openSide(browser, name, shared) {
             return { place: inPage(told, place), away: (byX, byY) => inPage(told, [place[0] + byX, place[1] + byY]) };
         }
         if (frames >= within) throw new Error(why);
-        await side.step(2);
-      }
+        return undefined;
+      });
     },
     /** Presses what shows these words or this picture. `off` moves the finger away from the middle, in stage units. */
     async tapOn(what, { frames, ...where } = {}) {

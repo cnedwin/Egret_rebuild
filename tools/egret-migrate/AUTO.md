@@ -70,7 +70,7 @@ Nothing here has to be pressed. If you want to have a say, these are there:
 | **Leave it as it is** | You take the difference as meant. The report and the ledger of the project keep it |
 | **Change it so** | Write what you would like, also for a screen that agrees already. An agent gets the screen with your words, and the way is played again |
 | **For you to look at** | Questions of the agents and pieces that were set aside. While there are any, an orange button at the top leads to them. It goes on without your answer |
-| The line at the bottom | Tells all agents something. Those that write do it from their next turn on, and an agent goes back to what is written already |
+| The line at the bottom | Tells all agents something. Those that write do it from their next turn on, and an agent goes back to what is written already. You can go on asking there when all is done, such as for another name of the game |
 | **Notify me** | Your browser shows a message once the run has ended, or when something first waits for you while the page is out of sight. It rings instead where the browser shows none. Leave the page open for it. The terminal rings at the end as well |
 | **Pause**, **Stop** | Pause lets every agent end its turn first. Stop takes two clicks and ends the run, and the same command goes on |
 
@@ -126,7 +126,14 @@ After a change, run `guard` in the folder of the new project. It shows what a pl
 npx --yes @egret/migrate@1.7.0 guard
 ```
 
-It exports the game as it is and as it was in the last commit, plays both along the steps in `design/steps`, and compares pictures, sounds and values. It ends with an error when something differs. Where the report goes is told at the beginning, and `--out` names another place. `--from main` takes another version. The old game is not needed for this. What you meant to change is listed as well: look at it, commit it, and the next `guard` begins there.
+It exports the game as it is and as it was kept last, plays both along the steps in `design/steps`, and compares pictures, sounds and values. The address, the save and the time of day are those of the migration, so you need not name them, and the old game is not needed any more. When nothing changed, it simply ends. Otherwise it ends with an error and opens a report with pictures: first whether something is broken, then what is different, each change once.
+
+- **All of it is what you want.** Run `guard --keep`. It writes the game as it is and the reasons for the changes into the project, commits them with Git, and compares with that from then on. After a commit of your own the next look begins there as well, only without the reasons.
+- **Some of it is not.** Mend it yourself, or tell the agents with the `auto --note` that the report gives you, and look again.
+- **A button has other words or another picture.** The ways still go through: the tool finds the new one where the old one stood. After `--keep` it asks for the new name at once.
+- **Not looked at to the end.** Some ways stop at the same place in both versions. This change did not break them, and the report lists them apart.
+
+`--from main` compares with another version, `--out` says where the report goes, and `--no-open` does not open it.
 
 ## What is safe to know
 

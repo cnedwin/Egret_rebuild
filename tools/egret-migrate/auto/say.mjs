@@ -143,7 +143,15 @@ const OPTIONS = {
         '和 Git 里的哪个版本比，不写就是上次记下的'
       ],
       ['--out <folder>', 'where the report goes', '报告放在哪里'],
+      ['--no-open', 'do not open the report in the browser', '不自动打开报告'],
       ['--steps <file>', 'only this way through the game', '只走这一条走法'],
+      [
+        '--query <a=b>',
+        'a parameter in its address. Unnamed, this and the next two are those of the migration',
+        '网址后面带的参数，不写就和迁移时一样。下面两个也是'
+      ],
+      ['--storage <json>', 'a save to begin with', '一开始就有的存档'],
+      ['--seed <7>', 'the seed of the random numbers', '随机数的种子'],
       ['--view <720x1280>', 'the window', '窗口大小'],
       ['--density <1>', 'pixels of the screen for each one of the window', '屏幕的像素密度'],
       ['--seconds <900>', 'the time for each game', '每一边最多玩多少秒'],
@@ -254,42 +262,94 @@ function endOfAuto({ status, project, run, pieces, questions = [], aside = [] },
   return list.map(both => both[chinese ? 1 : 0]).join('\n');
 }
 
-/** What `guard` found, in a few lines. */
-function endOfGuard({ status, report, screens, sounds, states, failures, errors, isNew }, chinese) {
-  const say = (en, zh) => (chinese ? zh : en);
+/** So many lines about one thing. The report has all of them. */
+const LINES = 8;
+
+/** What `guard` found, in a few lines: what is broken, what has changed, and what nobody has seen. */
+function endOfGuard({ status, report, isNew, ...told }, chinese) {
+  const { changes = [], after = [], stopped = [], unseen = [], errors = [] } = told,
+    say = (en, zh) => (chinese ? zh : en),
+    some = (list, line) => [
+      ...list.slice(0, LINES).map(one => `  ${line(one)}`),
+      ...(list.length > LINES ? [say(`  … and ${list.length - LINES} more`, `  ……还有 ${list.length - LINES} 处`)] : [])
+    ],
+    all = list => list.reduce((sum, { ways }) => sum + ways.length, 0),
+    // Two changes at one corner read alike. The report tells them apart.
+    counts = Map.groupBy(changes, one => one.text),
+    noticed = some([...counts], ([text, list]) => {
+      const { size } = new Set(list.flatMap(one => one.screens));
+      return size > 1 ? `${text}${say(` (${size} screens)`, `（${size} 幅画面）`)}` : text;
+    }),
+    halts = some(stopped, ({ why, ways }) => {
+      const names = ways.slice(0, 2).map(one => `“${one}”`),
+        more = ways.length - names.length;
+      return `${why}${say(': ', '：')}${names.join(say(', ', '、'))}${more ? say(` and ${more} more`, `等 ${ways.length} 条`) : ''}`;
+    });
   if (status === 'kept')
     return isNew
-      ? say('Kept. The next look counts from the game as it is now.', '记下了。下一次就和现在的样子比。')
+      ? [
+          say('Kept. The next look counts from the game as it is now.', '记下了，下一次就和现在的样子比。'),
+          ...(changes.length ? [say('What has changed for a player:', '玩家会注意到的变化：'), ...noticed] : []),
+          ...(stopped.length
+            ? [
+                say(
+                  'The game does not get to the end of some ways now. If the game itself is right, have your AI bring their steps in design/steps up to date:',
+                  '有的走法现在走不完。如果游戏本身没有错，就让你的 AI 把 design/steps 里的步骤跟着改一下：'
+                ),
+                ...halts
+              ]
+            : [])
+        ].join('\n')
       : say('Nothing has changed since it was kept last.', '和上次记下的一样，没有新的改动。');
-  const { look = [] } = screens,
-    more = look.length - 10;
   if (['same', 'close'].includes(status))
     return [
       say('A player would notice no change.', '玩家不会注意到任何变化。'),
       say(`The report: ${report}`, `报告：${report}`)
     ].join('\n');
+  const isBroken = stopped.length || errors.length;
   return [
-    ...(look.length
+    ...(errors.length ? [say(`The game reports an error now: ${errors[0]}`, `现在的游戏会报错：${errors[0]}`)] : []),
+    ...(stopped.length
       ? [
-          say(
-            `${look.length} ${look.length === 1 ? 'screen is' : 'screens are'} different:`,
-            `有 ${look.length} 幅画面不一样：`
-          ),
-          ...look.slice(0, 10).map(name => `  ${name}`),
-          ...(more > 0 ? [say(`  … and ${more} more`, `  ……还有 ${more} 幅`)] : [])
+          say(`On ${all(stopped)} ways it stops halfway now:`, `有 ${all(stopped)} 条走法，现在走到一半就停下了：`),
+          ...halts
         ]
       : []),
-    ...(sounds?.status === 'different' ? [say('Some sounds are different.', '声音有不一样的地方。')] : []),
-    ...(states?.length ? [say('Some of the saved numbers are different.', '有些数值不一样。')] : []),
-    ...(failures?.new?.length
-      ? [say(`The game now stops on the way: ${failures.new[0]}`, `现在的游戏走到一半就停了：${failures.new[0]}`)]
+    ...(changes.length
+      ? [say('A player would notice this:', '玩家会注意到这些变化：'), ...noticed]
+      : status === 'incomplete'
+        ? [say('What was seen is as before.', '看到的地方都和改动前一样。')]
+        : []),
+    ...(after.length
+      ? [
+          say(
+            `The ways that stop halfway show ${after.length} more differences, which mostly come from the same mistake.`,
+            `停下的走法上还有 ${after.length} 处不同，多半是同一个毛病引起的。`
+          )
+        ]
       : []),
-    ...(errors?.length ? [say(`It reports errors: ${errors[0]}`, `游戏报了错：${errors[0]}`)] : []),
-    say(`The pictures of both are in the report: ${report}`, `两边的图都在报告里：${report}`),
-    say(
-      `If this is what you wanted, keep it: ${calledAs()} guard --keep. The next look counts from there. A commit of your own does the same.`,
-      `如果这正是你想要的，就记下来：${calledAs()} guard --keep，下一次从这里比起。会用 Git 的话，自己提交一次也一样。`
-    )
+    ...(unseen.length
+      ? [
+          say(
+            `${all(unseen)} ways end early, before the change and after it, so nobody has seen the rest of them: ${unseen[0].why}`,
+            `有 ${all(unseen)} 条走法没有查完，改动前后都停在同一处：${unseen[0].why}`
+          )
+        ]
+      : []),
+    say(`The report, with pictures: ${report}`, `带图的报告：${report}`),
+    ...(status === 'incomplete'
+      ? []
+      : [
+          isBroken
+            ? say(
+                `Mend it and look again. Only if it is meant to be so: ${calledAs()} guard --keep`,
+                `先修好，再查一遍。如果本来就要这样，就记下来：${calledAs()} guard --keep`
+              )
+            : say(
+                `If this is what you wanted, keep it: ${calledAs()} guard --keep. The next look counts from there.`,
+                `这正是你想要的，就记下来：${calledAs()} guard --keep，下一次从这里比起。`
+              )
+        ])
   ].join('\n');
 }
 

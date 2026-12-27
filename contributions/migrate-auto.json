@@ -236,6 +236,16 @@
       "path": "tests/cli/egret-migrate-auto-report.test.mjs",
       "originRole": "First-party tests of the report at the end of a migration. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/auto/change.mjs",
+      "originRole": "First-party report of what a change does to a game: tells the owner each change once, with the screens that show it, and why a way ends early. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-auto-guard.test.mjs",
+      "originRole": "First-party tests of `guard`: two versions of a game that are played alike, what their owner reads of it and what is kept. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
     }
   ],
   "documents": [

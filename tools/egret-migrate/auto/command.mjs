@@ -2,12 +2,13 @@
 /** The commands `auto` and `guard` as the terminal has them: their options, their signals, and what they print. */
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { isFile } from '../classic-project.mjs';
 import { rm } from '../files.mjs';
 import { reviewSummary } from '../rewrite/review-report.mjs';
 import { readJson } from './gates.mjs';
 import { doAct } from './acts.mjs';
-import { guardProject, keepProject } from './guard.mjs';
+import { guardProject, keepProject, languageOf } from './guard.mjs';
 import { autoMigrate } from './run.mjs';
 import { endOf, refuseIn, speaksChinese } from './say.mjs';
 import { serveRun, showPage } from './server.mjs';
@@ -363,8 +364,9 @@ export async function runAuto(given, { command } = {}) {
 }
 
 export async function runGuard(given) {
-  const values = fromHere({ project: '.', ...given }),
-    chinese = speaksChinese(values.language),
+  const { 'no-open': noOpen, ...values } = fromHere({ project: '.', ...given }),
+    chinese = speaksChinese(languageOf(values)),
+    say = (en, zh) => tell(chinese && zh ? zh : en),
     stopping = new AbortController();
   if (values.backend !== undefined && !['webgpu', 'webgl2'].includes(values.backend))
     refuseIn('MIGRATE_ARGUMENTS', '--backend is webgpu or webgl2.', '--backend 要写 webgpu 或 webgl2。');
@@ -373,7 +375,8 @@ export async function runGuard(given) {
   const options = {
       ...values,
       density: numberIn(values, 'density', 0.5, 4),
-      seconds: numberIn(values, 'seconds', 5, 3600)
+      seconds: numberIn(values, 'seconds', 5, 3600),
+      seed: wholeNumber(values, 'seed', 0, 4294967295)
     },
     done = onEnds(() => {
       if (stopping.signal.aborted) process.exit(130);
@@ -381,14 +384,24 @@ export async function runGuard(given) {
     });
   try {
     if (values.keep) {
-      const kept = await keepProject(options);
+      const kept = await keepProject(options, { signal: stopping.signal, tell: say });
       lastLines('guard', kept, { chinese }).forEach(tell);
       return kept;
     }
-    const report = reviewSummary(
-      await guardProject(options, { signal: stopping.signal, tell: (en, zh) => tell(chinese && zh ? zh : en) })
-    );
+    const {
+        review,
+        page,
+        renamed: _renamed,
+        ...told
+      } = await guardProject(options, {
+        ...{ signal: stopping.signal, tell: say }
+      }),
+      { report: details, ...summary } = reviewSummary(review),
+      report = { ...summary, report: page, details, ...told };
     lastLines('guard', report, { chinese }).forEach(tell);
+    // Somebody at a terminal sees what has changed right away. Where nothing has, there is nothing to see.
+    if (!noOpen && process.stdout.isTTY && process.stderr.isTTY && !['same', 'close'].includes(report.status))
+      showPage(pathToFileURL(page).href);
     return report;
   } catch (error) {
     if (!stopping.signal.aborted) throw error;

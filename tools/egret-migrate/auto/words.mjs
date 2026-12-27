@@ -103,10 +103,16 @@ export function nameOfWay({ name = '', about, taps, marks, nth }, chinese) {
   return number ? (chinese ? `第 ${number} 条走法` : `Way ${number}`) : name;
 }
 
+/** What somebody said, without the stop at its end, for a sentence that goes on behind it. */
+export const withoutStop = text =>
+  String(text)
+    .trim()
+    .replace(/[\s.。．;；,，]+$/, '');
+
 /** What people call a job: the files that are written, what a way is about, or the window of a comparison. */
 export function nameOfJob(job, chinese, most = 4) {
   const say = (en, zh) => (chinese ? zh : en);
-  if (job.asked) return job.asked;
+  if (job.asked) return withoutStop(job.asked);
   if (isPiece(job)) {
     const some = job.names.slice(0, most).join(say(', ', '、')),
       all = job.names.length,
@@ -154,6 +160,48 @@ export function outcomeOf({ screens = {}, jobs, account }) {
   };
 }
 
+/** What steps looked for, as a player would call it. They write it as JSON: words, or what a thing is known by. */
+function lookedFor(what) {
+  let asked = what;
+  try {
+    asked = JSON.parse(what);
+  } catch {}
+  const { text = asked, has = text, picture, name, id } = typeof asked === 'object' && asked ? asked : {},
+    words = typeof has === 'string' ? has : typeof text === 'string' ? text : undefined;
+  if (words === undefined && picture !== undefined) return [`the picture ${picture}`, `图片 ${picture}`];
+  const said = `“${words ?? name ?? id ?? what}”`;
+  return [said, said];
+}
+/** Why steps came no further, by what the tool noted of it. */
+const STOPS = [
+  [
+    /Nothing on the stage shows (.+?)\.(?= \||$)/,
+    what => [`${lookedFor(what)[0]} is nowhere on the screen`, `画面上找不到${lookedFor(what)[1]}`]
+  ],
+  [
+    /([{"].*) lies behind /,
+    what => [`something lies over ${lookedFor(what)[0]}`, `${lookedFor(what)[1]}被别的东西挡住，点不到`]
+  ],
+  [
+    /The stage still shows (.+?)\.(?= \||$)/,
+    what => [`${lookedFor(what)[0]} does not go away`, `${lookedFor(what)[1]}一直没有消失`]
+  ],
+  [/The time ran out/, () => ['the time ran out first', '时间用完了，还没有走完']],
+  [/The page no longer answered/, () => ['the game hangs', '游戏卡住不动了']],
+  [/The game did not start: (.+?)(?= \||$)/, why => [`the game does not start: ${why}`, `游戏没有启动起来：${why}`]],
+  [/page\.goto: /, () => ['the page does not open', '网页没有打开']],
+  [/They took no picture/, () => ['its steps take no picture', '步骤里没有拍下任何画面']]
+];
+/** Why a way through the game ended early, in both languages. `line` is what the comparison says of it. */
+export function whyStopped(line) {
+  for (const [pattern, words] of STOPS) {
+    const found = pattern.exec(line);
+    if (found) return words(found[1]);
+  }
+  const [first] = line.replace(/^(?:\w*Error: )?/, '').split(' | ');
+  return [`something went wrong: ${first}`, `中途出错：${first}`];
+}
+
 /** What a job lacks that waits for another one. */
 export const LACKS = /^It needs (\S+),/;
 /** Why something was set aside, from what the tool noted of it. */
@@ -163,7 +211,13 @@ const REASONS = [
     screen => [`${screen(0)}: it does not look like the original yet`, `${screen(1)}，画面和原作还对不上`]
   ],
   [/^missing: (.+)$/, screen => [`${screen(0)}: the new game did not get there`, `${screen(1)}，新游戏没能走到`]],
-  [/^stopped: /, () => ['The new game stops halfway', '新游戏走到一半停住了']],
+  [
+    /^stopped: (.+)$/,
+    (_, line) => {
+      const [en, zh] = whyStopped(line);
+      return [`The new game stops halfway: ${en}`, `新游戏走到一半停住了：${zh}`];
+    }
+  ],
   [/^error: /, () => ['The new game reports an error', '新游戏运行时报错']],
   [/^sound: (\S+)/, (_, one) => [`The sound “${one}” is not as in the original`, `声音「${one}」和原作不一样`]],
   [/steps stop in the original/i, () => ['These steps no longer work in the original', '这条走法在原作里也走不通了']],

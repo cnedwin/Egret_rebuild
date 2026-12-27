@@ -1,0 +1,438 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * What a change to the game changes for its players, as the owner of the game reads it: each thing once, with the
+ * screens that show it, where the game stops now, and what nobody has seen. `review.json` beside the page holds what the
+ * comparison itself found.
+ */
+import fs from 'node:fs';
+import { troublesOf } from '../rewrite/review.mjs';
+import { asChange, plainFindings, sizeOf, soundNote } from '../rewrite/review-report.mjs';
+import { addressOf, html, listOf, pageWith, pairOf, sectionOf } from './report.mjs';
+import { calledAs } from './say.mjs';
+import { nameWays, plainName, pressedIn, wayIn } from './ways.mjs';
+import { nameOfScreen, nameOfWay, whyStopped } from './words.mjs';
+
+/** So many changes have pictures. The others are named. */
+const MOST = 12,
+  /** The part of a screen around a change that is shown in its natural size: at least, at most, and beyond the change. */
+  AROUND = { width: [260, 420, 140], height: [130, 300, 90] };
+
+/** How much of two places on the screen is the same place. */
+function shareOf([x, y, width, height], [left, top, wide, high]) {
+  const across = Math.max(0, Math.min(x + width, left + wide) - Math.max(x, left)),
+    down = Math.max(0, Math.min(y + height, top + high) - Math.max(y, top));
+  return (across * down) / Math.max(1, width * height, wide * high);
+}
+
+/** Ways by the reason that ended them: one mistake may stop many of them, and needs to be told once. */
+function byReason(stops, side) {
+  const reasons = new Map();
+  for (const one of stops) {
+    // What goes wrong later on the same way mostly comes from this.
+    const [first] = one[side];
+    if (!first) continue;
+    const why = whyStopped(first),
+      known = reasons.get(why[0]) ?? { why, ways: [] };
+    reasons.set(why[0], known);
+    known.ways.push(one.name);
+  }
+  return [...reasons.values()].sort((a, b) => b.ways.length - a.ways.length);
+}
+
+/**
+ * What a player would notice. `review` is what `reviewChange` found, and `files` are the steps that were played.
+ *
+ * `things` are the changes, each with what is `said` of it in both languages and the `keys` of the screens that show it,
+ * and `after` are those that were seen on ways that end early now, and nowhere else. `stopped` names the reasons why the
+ * game no longer gets to the end of some ways, and `unseen` those that ended ways before the change as well.
+ */
+export function changesIn(review, files) {
+  const texts = new Map(files.map(file => [plainName(file).replace(/\.mjs$/, ''), fs.readFileSync(file, 'utf8')])),
+    ways = nameWays(Object.fromEntries([...texts].map(([name, text]) => [name, { ...wayIn(text), name }]))),
+    screens = {},
+    found = [],
+    stops = review.stops ?? [],
+    halted = new Set(stops.filter(one => one.new.length).map(one => one.name));
+  const add = (said, { key, at, looks, way, name } = {}) => {
+    // Its words tell one change from another. Where nothing but the place is known, the place does.
+    let thing = found.find(one =>
+      looks ? one.looks === looks && shareOf(at, one.at[one.keys[0]]) > 0.6 : one.said[0] === said[0]
+    );
+    if (!thing) found.push((thing = { said, looks, keys: [], at: {}, names: [], isSure: false }));
+    if (name) thing.names.push(name);
+    if (key && !thing.keys.includes(key)) thing.keys.push(key);
+    if (at) thing.at[key] = at;
+    // What is seen on a way that ends early may come from that. Nobody knows on which way a sound was missing.
+    if (way ? !halted.has(way) : !halted.size) thing.isSure = true;
+  };
+  for (const one of review.screens.list) {
+    const label = one.name.startsWith(`${one.steps}: `) ? one.name.slice(one.steps.length + 2) : one.name,
+      key = `${one.steps}: ${label}`,
+      place = { key, way: one.steps };
+    screens[key] = {
+      ...{ way: one.steps, name: one.name, after: pressedIn(texts.get(one.steps) ?? '')[label], status: one.status },
+      ...(one.on !== 'new' && { old: `old-${one.file}.png` }),
+      ...(one.on !== 'old' && { new: `new-${one.file}.png` })
+    };
+    if (one.status !== 'missing') {
+      const notes = plainFindings(one, review.view).filter(({ minor }) => !minor);
+      for (const { said, at, looks } of notes) add(asChange(said), { ...place, at, looks });
+      if (one.status === 'different' && !notes.length)
+        add(['This screen looks different', '这幅画面看起来不一样'], place);
+      continue;
+    }
+    // Where the steps ended early, one sentence says so for all the screens that never came.
+    const way = stops.find(({ name }) => name === one.steps);
+    if (!way?.[one.on === 'old' ? 'new' : 'old'].length)
+      add(
+        one.on === 'old'
+          ? ['The game no longer shows this screen', '有的画面现在没有了']
+          : ['There is a screen that was not there before', '多了改动前没有的画面'],
+        place
+      );
+  }
+  for (const note of review.sounds.notes)
+    if (note.status === 'different')
+      add(asChange(soundNote(note)), { name: note.sound ?? [...note.new, ...note.old][0] });
+  for (const one of review.states)
+    if (one.status === 'different')
+      add(
+        [
+          `The value ${one.name} is ${JSON.stringify(one.new)} now, and was ${JSON.stringify(one.old)}`,
+          `数值 ${one.name} 现在是 ${JSON.stringify(one.new)}，改动前是 ${JSON.stringify(one.old)}`
+        ],
+        { way: one.steps, name: one.name }
+      );
+  // The steps found it under another name, and no picture was taken where it stands.
+  for (const { steps, names } of review.renamed ?? [])
+    for (const [was, is] of names)
+      if (!found.some(({ said }) => said[1].includes(`“${was}”`) && said[1].includes(`“${is}”`)))
+        add([`“${was}” is “${is}” now`, `“${was}”现在是“${is}”`], { way: steps });
+  for (const { name, old, new: now } of stops)
+    if (old.length && !now.length) {
+      const way = ways[name] ?? { name },
+        [en, zh] = whyStopped(old[0]);
+      add(
+        [
+          `The game gets through “${nameOfWay(way, false)}” now. Before the change it did not: ${en}`,
+          `“${nameOfWay(way, true)}”现在走得完了，改动前走不完：${zh}`
+        ],
+        { way: name }
+      );
+    }
+  // What most screens show comes first.
+  const all = found.toSorted((a, b) => b.keys.length - a.keys.length),
+    known = troublesOf(review.errors.old);
+  return {
+    ...{ ways, screens },
+    things: all.filter(one => one.isSure),
+    after: all.filter(one => !one.isSure),
+    stopped: byReason(stops, 'new').map(one => ({
+      ...one,
+      // The first screen that a player no longer gets to see.
+      lost: Object.keys(screens).find(key => one.ways.includes(screens[key].way) && !screens[key].new)
+    })),
+    unseen: byReason(stops, 'both'),
+    errors: troublesOf(review.errors.new).filter(one => !known.includes(one))
+  };
+}
+
+/** The changes in a form that a program reads, too: each as a sentence, with the names of its screens. */
+export function toldOf({ ways, screens, things, after, stopped, unseen, errors }, chinese) {
+  const n = chinese ? 1 : 0,
+    listed = list =>
+      list.map(({ said, keys, names }) => ({
+        ...{ text: said[n], screens: keys.map(key => screens[key].name) },
+        ...(names.length && { values: names })
+      })),
+    ended = list =>
+      list.map(one => ({
+        ...{ why: one.why[n], ways: one.ways.map(way => nameOfWay(ways[way] ?? { name: way }, chinese)) },
+        steps: one.ways
+      }));
+  return {
+    changes: listed(things),
+    ...(after.length && { after: listed(after) }),
+    ...{ stopped: ended(stopped), unseen: ended(unseen), errors }
+  };
+}
+
+/** How many ways a list of reasons has ended. */
+const endedBy = list => list.reduce((sum, one) => sum + one.ways.length, 0);
+
+/** In a few words how the game stands after the change. */
+export function headOf({ status, screens, steps }, { things, stopped, unseen, errors }, chinese) {
+  const say = (en, zh) => (chinese ? zh : en),
+    all = steps.length,
+    halted = endedBy(stopped);
+  if (halted)
+    return say(
+      `On ${halted} of ${all} ways the game now stops before the end.`,
+      `一共 ${all} 条走法，现在的游戏有 ${halted} 条走到一半就停下了。`
+    );
+  if (errors.length)
+    return say('The game reports errors that it did not report before.', '现在的游戏会报错，改动前不会。');
+  if (things.length)
+    return say(
+      `A player would notice ${things.length} ${things.length === 1 ? 'change' : 'changes'}.`,
+      `玩家会注意到 ${things.length} 处变化。`
+    );
+  return status === 'incomplete'
+    ? say(
+        `What was seen is as before. Not all of it was seen: ${endedBy(unseen)} of ${all} ways end early, before the change and after it.`,
+        `看到的地方都和改动前一样，不过没有全部查完：${all} 条走法里有 ${endedBy(unseen)} 条，改动前后都走不到底。`
+      )
+    : say(
+        `A player would notice no change. ${screens.list.length} screens were compared.`,
+        `玩家不会注意到任何变化。一共比了 ${screens.list.length} 幅画面。`
+      );
+}
+
+const within = (value, least, most) => Math.max(least, Math.min(most, value));
+
+/** The part of both pictures around a change, in its natural size: on a whole screen a small one cannot be seen. */
+function closeUp(places, [x, y, width = 0, height = 0], [wide, high], titles, name) {
+  const [w, h] = [
+      [width, wide, AROUND.width],
+      [height, high, AROUND.height]
+    ].map(([size, all, [least, most, beyond]]) => Math.round(Math.min(all, within(size + beyond, least, most)))),
+    [left, top] = [
+      [x + width / 2, w, wide],
+      [y + height / 2, h, high]
+    ].map(([middle, size, all]) => Math.round(within(middle - size / 2, 0, all - size))),
+    box = `left:${x - left - 5}px;top:${y - top - 5}px;width:${width + 10}px;height:${height + 10}px`;
+  return html`<figure class="near">${places.map(
+    (one, n) =>
+      html`<div><a href="${addressOf(one)}" style="width:${w}px;height:${h}px"><img loading="lazy" src="${addressOf(one)}" alt="${titles[n]}" style="width:${wide}px;left:${-left}px;top:${-top}px">${
+        width && height ? html`<i style="${box}"></i>` : ''
+      }</a><span>${titles[n]}</span></div>`
+  )}<figcaption>${name}</figcaption></figure>`;
+}
+
+/** The page for the owner of the game. `canAsk` says whether the migration is there still, so that `auto` can go on. */
+export function changePage(review, changes, { title, project, canAsk, chinese }) {
+  const say = (en, zh) => (chinese ? zh : en),
+    of = pair => pair[chinese ? 1 : 0],
+    { ways, screens, things, after, stopped, unseen, errors } = changes,
+    size = sizeOf(review.view),
+    titles = [say('Before', '改动前'), say('Now', '现在')],
+    wayName = way => nameOfWay(ways[way] ?? { name: way }, chinese),
+    wayNames = list => list.map(way => say(`“${wayName(way)}”`, `“${wayName(way)}”`)).join(say(', ', '、')),
+    screenName = key => `${wayName(screens[key].way)}${say(': ', '：')}${nameOfScreen(screens, key, chinese)}`,
+    pair = key => {
+      const shown = [screens[key].old, screens[key].new].map((one, n) => [one, titles[n]]).filter(([one]) => one);
+      return pairOf(
+        shown.map(([one]) => one),
+        shown.map(([, words]) => words),
+        screenName(key)
+      );
+    },
+    pairs = keys => (keys.length ? html`<div class="pairs">${keys.map(pair)}</div>` : ''),
+    row = (name, words) => html`<dt>${name}</dt><dd>${words}</dd>`,
+    halted = endedBy(stopped) + endedBy(unseen),
+    shown = Object.values(screens),
+    count = test => shown.filter(test).length,
+    [changed, gone, fresh] = [count(one => one.status === 'different'), count(one => !one.new), count(one => !one.old)];
+
+  const calls =
+    stopped.length || errors.length
+      ? sectionOf(
+          say('Look at this first', '先看这里'),
+          html`<ol class="things">${
+            errors.length
+              ? html`<li><h3>${say('The game reports errors that it did not report before', '现在的游戏会报错，改动前不会')}</h3>${errors.slice(0, 5).map(one => html`<blockquote>${one.slice(0, 300)}</blockquote>`)}</li>`
+              : ''
+          }${stopped.map(
+            one =>
+              html`<li><h3>${say(
+                `The game stops halfway now: ${of(one.why)}`,
+                `现在走到一半就停下了：${of(one.why)}`
+              )}</h3><p>${say(
+                `On ${one.ways.length === 1 ? 'this way' : `these ${one.ways.length} ways`}: `,
+                `${one.ways.length === 1 ? '停在这条走法上' : `停在这 ${one.ways.length} 条走法上`}：`
+              )}${wayNames(one.ways)}</p>${
+                one.lost
+                  ? html`<p>${say('A player no longer gets to this screen:', '改动前能走到这一幅，现在走不到了：')}</p>${pairs([one.lost])}`
+                  : ''
+              }</li>`
+          )}</ol>`,
+          'calls'
+        )
+      : '';
+
+  /** The change as one screen shows it, and all the screens on which it is seen. */
+  const shownOf = ({ keys, at }) => {
+    const [first] = keys,
+      place = at[first];
+    if (!first) return '';
+    // What covers much of a screen is seen on the whole of it.
+    const isSmall = place && place[2] * place[3] < 0.35 * size[0] * size[1];
+    return [
+      isSmall
+        ? closeUp([screens[first].old, screens[first].new], place, size, titles, screenName(first))
+        : pairs([first]),
+      keys.length > 1 || isSmall
+        ? html`<details><summary>${say(
+            keys.length === 1 ? 'The whole screen' : `All ${keys.length} screens that show it`,
+            keys.length === 1 ? '看整幅画面' : `看得到这一处的画面共 ${keys.length} 幅，都列出来`
+          )}</summary>${pairs(keys)}</details>`
+        : ''
+    ];
+  };
+  const noticed = sectionOf(
+    say('What has changed', '变了什么'),
+    things.length
+      ? [
+          html`<ol class="things">${things.slice(0, MOST).map(one => html`<li><p>${of(one.said)}</p>${shownOf(one)}</li>`)}</ol>`,
+          listOf(
+            say('And these', '另外还有'),
+            things.slice(MOST).map(one => of(one.said))
+          )
+        ]
+      : html`<p>${
+          after.length || stopped.length
+            ? say(
+                'Nothing on the ways that the game still gets through.',
+                '还走得完的那些走法上，没有玩家会注意到的变化。'
+              )
+            : say('Nothing that a player would notice.', '没有玩家会注意到的变化。')
+        }</p>`
+  );
+  const later = after.length
+    ? html`<section><details><summary>${say(
+        `Seen only on the ways that end early now: ${after.length} more`,
+        `只在停下的走法上看到的，另有 ${after.length} 处`
+      )}</summary><p>${say(
+        'They mostly come from the same mistake. Mend that first, then look again.',
+        '它们多半是同一个毛病引起的。先把停下的地方修好，再查一遍。'
+      )}</p><ul class="plain">${after.map(one => html`<li>${of(one.said)}</li>`)}</ul></details></section>`
+    : '';
+
+  const stand = html`<section><dl>${[
+    row(
+      say('Compared', '比的是'),
+      say(`The game as it is now, and ${review.change.from[0]}`, `现在的游戏，和${review.change.from[1]}`)
+    ),
+    row(
+      say('Screens', '画面'),
+      say(
+        `Both versions played the same steps, with ${shown.length} screens on the way: ${[
+          `${shown.length - changed - gone - fresh} look the same`,
+          ...(changed ? [`${changed} have changed`] : []),
+          ...(gone ? [`${gone} are no longer reached`] : []),
+          ...(fresh ? [`${fresh} were not there before`] : [])
+        ].join(', ')}.`,
+        `两个版本照同样的步骤各玩一遍，一共 ${shown.length} 幅画面：${[
+          `${shown.length - changed - gone - fresh} 幅一样`,
+          ...(changed ? [`${changed} 幅有变化`] : []),
+          ...(gone ? [`${gone} 幅现在走不到`] : []),
+          ...(fresh ? [`${fresh} 幅是改动前没有的`] : [])
+        ].join('，')}。`
+      )
+    ),
+    row(
+      say('Ways', '走法'),
+      say(
+        `${review.steps.length} ways through the game${halted ? `, and ${halted} of them end early` : ', each to its end'}.`,
+        `走了 ${review.steps.length} 条走法，${halted ? `其中 ${halted} 条没有走到底` : '都走到了底'}。`
+      )
+    ),
+    ...(review.sounds.old.length
+      ? [
+          row(
+            say('Sounds', '声音'),
+            review.sounds.status === 'different'
+              ? say('Some are different. See below.', '有不一样的，见下面。')
+              : say('No difference where both could be heard.', '两边都放到的地方，没有不同。')
+          )
+        ]
+      : [])
+  ]}</dl></section>\n`;
+
+  const dark = unseen.length
+    ? sectionOf(
+        say('What nobody has seen', '没有查到的'),
+        html`<p>${say(
+          'These ways end at the same place before the change and after it, so the change is not to blame. Nobody knows about what comes later on them.',
+          '下面这些走法，改动前后都停在同一处，所以不是这次改动弄坏的。但是它们后面的内容，这次没有查到。'
+        )}</p><ul class="plain">${unseen.map(
+          one => html`<li>${of(one.why)}${say(': ', '：')}${wayNames(one.ways)}</li>`
+        )}</ul>`
+      )
+    : '';
+
+  const enter = `cd "${project}"`,
+    run = rest => html`<pre><code>${enter}\n${calledAs()} ${rest}</code></pre>`,
+    isBroken = stopped.length || errors.length,
+    // Words that changed make an example of what to write.
+    [, was, is] = things.map(({ said }) => /“([^”]+)”(?:.* says |变成了)“([^”]+)”/.exec(of(said))).find(Boolean) ?? [],
+    wish = isBroken
+      ? errors.length
+        ? say(
+            `The game reports “${errors[0].slice(0, 80)}”. Mend it`,
+            `游戏会报错“${errors[0].slice(0, 80)}”，把它修好`
+          )
+        : say(
+            `${of(stopped[0].why)}, and the game does not go on. Mend it`,
+            `${of(stopped[0].why)}，玩不下去了，把它修好`
+          )
+      : is
+        ? say(`Change “${is}” back to “${was}”`, `把“${is}”改回“${was}”`)
+        : say('What should be as it was', '哪里要改回原来的样子，写在这里'),
+    mend =
+      canAsk && (isBroken || things.length)
+        ? html`<li>${
+            isBroken
+              ? say(
+                  'Have the AI mend it, or do it yourself. Then look again:',
+                  '让 AI 修好，或者自己修，然后再查一遍：'
+                )
+              : say(
+                  'If something of it should not be so, have the AI change it back:',
+                  '有哪里不是你想要的，让 AI 改回去：'
+                )
+          }${run(`auto --note "${wish.replaceAll('"', "'")}"`)}</li>`
+        : '',
+    // The steps are the other place where a mistake may be.
+    steps =
+      stopped.length || unseen.length
+        ? html`<li>${say(
+            'A way also ends early when its steps look for something that is elsewhere or has another name by now. Where the game itself is right, have your AI bring the steps in design/steps up to date.',
+            '步骤要找的东西挪了地方、换了样子，走法也会停下。如果游戏本身没有错，就让你的 AI 把 design/steps 里的步骤照现在的游戏改一改。'
+          )}</li>`
+        : '',
+    keep =
+      things.length || isBroken || unseen.length
+        ? html`<li>${say(
+            'When all of it is as you want it, keep the game as it is now. The next look counts from there:',
+            '都是你想要的样子了，就把现在的游戏记下来，下一次从这里比起：'
+          )}${run('guard --keep')}</li>`
+        : '',
+    next = sectionOf(
+      say('How to go on', '接下来'),
+      html`<ol class="steps">${isBroken ? [mend, steps, keep] : [keep, mend, steps]}${
+        isBroken || unseen.length
+          ? ''
+          : html`<li>${say('Go on with the game in Egret Wing, and look again after the next change.', '在 Egret Wing 里接着做，下次改完再查一遍。')}</li>`
+      }</ol>`
+    );
+
+  const raw = [
+      ...(review.failures.new ?? []).map(one => `${titles[1]}: ${one}`),
+      ...(review.failures.old ?? []).map(one => `${titles[0]}: ${one}`)
+    ],
+    names = new Map((review.renamed ?? []).flatMap(one => one.names).map(one => [JSON.stringify(one), one])),
+    programmers = html`<section class="code"><details><summary>${say('For programmers', '给懂代码的人')}</summary><p>${say(
+      html`Screen by screen, with the places marked: <a href="index.html">index.html</a>. As text: <a href="review.txt">review.txt</a>. For programs: review.json.`,
+      html`逐幅对照，标出了不同的位置：<a href="index.html">index.html</a>。文字版：<a href="review.txt">review.txt</a>。给程序读的：review.json。`
+    )}</p>${listOf(
+      say('The steps went on under other names', '步骤里换了名字接着走的'),
+      [...names.values()].map(one => one.join(' → '))
+    )}${listOf(say('Where steps ended', '步骤停下时的原话'), raw)}</details></section>`;
+
+  return pageWith({
+    ...{ chinese, lead: headOf(review, changes, chinese) },
+    title: say(`${title}: what the change does`, `${title}：改动检查`),
+    main: [calls, stand, noticed, later, dark, next, programmers]
+  });
+}

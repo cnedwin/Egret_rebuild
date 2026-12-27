@@ -469,9 +469,14 @@ export async function workThrough(state, kit) {
    * Takes what the owner has accepted out of a report, and puts its pictures into the album: each screen of the original
    * beside what became of it.
    */
-  function settle(job, { screens, out }, late) {
+  function settle(job, { screens, out, starts = [] }, late) {
     const folder = path.relative(state.folder, out).split(path.sep).join('/'),
       accepted = (run.accepted ??= {});
+    // A game may take its chance from the time of day. `guard` has no original to ask for it.
+    if (!job.view)
+      state.change(() => {
+        for (const { name, days } of starts) if (days) (run.days ??= {})[name] = days;
+      });
     for (const one of screens.list) {
       // What was cut off by the clock says nothing. The next time shows it.
       if (one.status === 'missing' && late.includes(`${one.steps}.mjs`)) continue;

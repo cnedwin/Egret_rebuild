@@ -9,7 +9,7 @@ import path from 'node:path';
 import { json } from '../inspect.mjs';
 import { filesAt, readJson, textIn } from './gates.mjs';
 import { isPiece, partsText } from './jobs.mjs';
-import { checkLedger } from '../rewrite/review.mjs';
+import { checkLedger, notesOf, PLAY } from '../rewrite/review.mjs';
 import { COMMON_GUIDE } from './prompts.mjs';
 import { gather, mainReason, reportPage, reportText } from './report.mjs';
 import { outcomeOf } from './words.mjs';
@@ -157,8 +157,8 @@ ${[
 ${say('### After a change', '### 改动以后')}
 
 ${say(
-  'Check the types and run the tests. Then `guard` plays the game along the steps in `design/steps`, as it is now and as it was in the last commit, and shows what a player would notice. It says where its report is:',
-  '先检查类型，再跑测试。然后 `guard` 照 `design/steps` 里的步骤，把现在的游戏和上次提交的游戏各玩一遍，列出玩家会注意到的变化，并说出报告在哪里：'
+  'Check the types and run the tests. Then `guard` plays the game along the steps in `design/steps`, as it is now and as it was in the last commit, and shows what a player would notice, with pictures. It says where its report is:',
+  '先检查类型，再跑测试。然后 `guard` 照 `design/steps` 里的步骤，把现在的游戏和上次提交的游戏各玩一遍，列出玩家会注意到的变化，配上改动前后的图，并说出报告在哪里：'
 )}
 
 \`\`\`sh
@@ -166,6 +166,7 @@ npx --yes --package typescript@5.9.3 tsc -p .
 node --test "tests/*.test.ts"
 npx --yes @egret/migrate@${run.tool} guard --project .
 npx --yes @egret/migrate@${run.tool} guard --project . --from main   ${say('# against another version', '# 和别的版本对照')}
+npx --yes @egret/migrate@${run.tool} guard --project . --keep        ${say('# all of it is as it should be: keep it', '# 变化都是想要的：记下来')}
 \`\`\`
 
 ${say(
@@ -174,8 +175,13 @@ ${say(
 )}
 
 ${say(
-  'What is meant to change shows up there too. Look at it, commit it, and the next `guard` starts from there. A new screen gets steps of its own.',
-  '有意的改动也会列出来。看过没问题就提交，下一次 `guard` 从那里算起。新的画面要有自己的步骤脚本。'
+  'What is meant to change shows up there too. When all of it is as it should be, `guard --keep` commits it, and the next look starts from there. It also writes down what a later `auto` has to know: under which name the steps find a thing by now (`design/play.json`), and which screens differ from the original on purpose (`differences` in `design/ledger.json`). A plain commit does neither.',
+  '有意的改动也会列出来。都没有问题，就用 `guard --keep` 提交，下一次从那里比起。它还会写下以后 `auto` 要知道的事：步骤里找的东西现在叫什么（`design/play.json`），哪些画面是有意和原作不同的（`design/ledger.json` 的 `differences`）。自己直接提交就没有这些。'
+)}
+
+${say(
+  'The steps have to keep up with the game. When a way ends early because something was moved, taken out or added on purpose, change its file in `design/steps`, or write a new one: a function that plays the game with `player.until`, `player.tapOn` and `player.shot`. The first line, a comment, says for people what the way is about.',
+  '步骤要跟着游戏走。因为有意挪走、去掉或加上了什么，某条走法走到一半停下时，就改它在 `design/steps` 里的脚本，或者另写一份：一个函数，用 `player.until`、`player.tapOn`、`player.shot` 把游戏玩过去。第一行注释用一句人话说明这条走法是做什么的。'
 )}
 
 ${say(
@@ -214,6 +220,42 @@ function nameProject(project, title) {
   }
 }
 
+/** What may stand in the address of a game without telling anybody a secret: a short number, or a yes or no. */
+const isPlain = one =>
+  /^[\w-]+=(?:-?\d{1,6}|true|false|on|off|yes|no)$/i.test(one) &&
+  !/key|token|pass|secret|auth|sign|session|user|uid|account|phone|code/i.test(one.split('=')[0]);
+
+/**
+ * Notes how the game was played, for a later `guard`: what stood in its address, its language and window, and the time
+ * of day on each way. The project may be shown to anybody, so it names what is not kept, and no more.
+ */
+function notePlay({ run, folder }, project) {
+  const { query, storage, seed, language, view, density, backend } = run.options ?? {},
+    asked = [query ?? []].flat().flatMap(one => one.split('&')),
+    plain = asked.filter(isPlain),
+    lacks = [
+      ...asked.filter(one => !plain.includes(one)).map(one => one.split('=')[0]),
+      ...(storage ? ['storage'] : [])
+    ],
+    given = Object.entries({ ...(plain.length && { query: plain }), seed, language, view, density, backend }).filter(
+      ([, value]) => value !== undefined
+    ),
+    migration = path.relative(project, folder),
+    { names } = notesOf(project);
+  fs.mkdirSync(path.dirname(path.join(project, PLAY)), { recursive: true });
+  fs.writeFileSync(
+    path.join(project, PLAY),
+    json({
+      schemaVersion: 1,
+      ...(!path.isAbsolute(migration) && { migration: migration.split(path.sep).join('/') }),
+      ...(given.length && { with: Object.fromEntries(given) }),
+      ...(lacks.length && { lacks }),
+      ...(run.days && { days: run.days }),
+      ...(names?.length && { names })
+    })
+  );
+}
+
 /** Writes all of it into the project and the folder of the run. */
 export async function handOver(state, { project, blank, language }) {
   const chinese = !language || /^zh/i.test(language),
@@ -222,6 +264,7 @@ export async function handOver(state, { project, blank, language }) {
   const account = accountOf(state, { project, blank }),
     { run } = state;
   if (run.renamed) nameProject(project, run.renamed);
+  notePlay(state, project);
   fs.mkdirSync(path.join(project, 'docs'), { recursive: true });
   fs.writeFileSync(path.join(project, 'docs/map.md'), mapText(state, { project, blank, filled: account.filled }, say));
   putInto(path.join(project, 'AGENTS.md'), guideText(state, say, project), `# ${run.title}\n`);

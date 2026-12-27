@@ -7,7 +7,16 @@
 import fs from 'node:fs';
 import { ledgerNote } from '../rewrite/review-report.mjs';
 import { calledAs, pageOf } from './say.mjs';
-import { broughtOver, exceptions, isPiece, nameOfJob, nameOfScreen, outcomeOf, whyAside } from './words.mjs';
+import {
+  broughtOver,
+  exceptions,
+  isPiece,
+  nameOfJob,
+  nameOfScreen,
+  outcomeOf,
+  whyAside,
+  withoutStop
+} from './words.mjs';
 
 const /** How much two texts about the same thing have in common: two that a player reads, and any others. */
   TWICE = 0.75,
@@ -125,7 +134,38 @@ const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&
       ? value.map(markupOf).join('')
       : (value?.markup ?? String(value ?? '').replace(/[&<>"']/g, one => ESCAPES[one]));
 /** Markup. Whatever is put into it is text, unless it is markup itself. */
-const html = (parts, ...values) => ({ markup: parts.reduce((all, part, n) => all + markupOf(values[n - 1]) + part) });
+export const html = (parts, ...values) => ({
+  markup: parts.reduce((all, part, n) => all + markupOf(values[n - 1]) + part)
+});
+/** The address of a file beside the report. */
+export const addressOf = name => name.split('/').map(encodeURIComponent).join('/');
+
+/**
+ * The pictures of a screen side by side, or the only one that there is, and what is said below them: a title for each,
+ * and the name of the screen. Each opens in its full size.
+ */
+export const pairOf = (places, titles, name) =>
+  html`<figure class="pair${places.length > 1 ? '' : ' alone'}">${places.map(
+    (one, n) => html`<a href="${addressOf(one)}"><img loading="lazy" src="${addressOf(one)}" alt="${titles[n]}"></a>`
+  )}<figcaption>${titles.map(one => html`<span>${one}</span>`)}<b>${name}</b></figcaption></figure>`;
+
+export const sectionOf = (title, body, kind = '') =>
+  html`<section class="${kind}"><h2>${title}</h2>${body}</section>\n`;
+export const listOf = (title, lines) =>
+  lines.length ? html`<h3>${title}</h3><ul class="plain">${lines.map(one => html`<li>${one}</li>`)}</ul>` : '';
+
+/** A report as a page: its title, the sentence below it, and the sections. */
+export function pageWith({ chinese, title, lead, main }) {
+  const parts = {
+    lang: chinese ? 'zh-CN' : 'en',
+    title: markupOf(title),
+    lead: markupOf(lead),
+    main: markupOf(main)
+  };
+  return fs
+    .readFileSync(pageOf('page/report.html'), 'utf8')
+    .replace(/\{(lang|title|lead|main)\}/g, (_, name) => parts[name]);
+}
 
 export function reportPage({ run }, account, things, { project, chinese }) {
   const say = (en, zh) => (chinese ? zh : en),
@@ -142,28 +182,23 @@ export function reportPage({ run }, account, things, { project, chinese }) {
     number = new Intl.NumberFormat(say('en', 'zh-CN'), { notation: 'compact', maximumSignificantDigits: 3 }),
     time = new Intl.DateTimeFormat(say('en', 'zh-CN'), {
       ...{ month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }
-    }),
-    at = name => name.split('/').map(encodeURIComponent).join('/');
+    });
 
-  /** The old and the new picture of a screen, side by side. Each opens in its full size. */
-  const pair = key => {
-    const { old, new: next } = screens[key];
-    return html`<figure class="pair">${[old, next].map(
-      (one, n) =>
-        html`<a href="${at(one)}"><img loading="lazy" src="${at(one)}" alt="${n ? say('New', '新作') : say('Original', '原作')}"></a>`
-    )}<figcaption><span>${say('Original', '原作')}</span><span>${say('New', '新作')}</span><b>${nameOfScreen(screens, key, chinese)}</b></figcaption></figure>`;
-  };
+  /** The old and the new picture of a screen, side by side. */
+  const pair = key =>
+    pairOf(
+      [screens[key].old, screens[key].new],
+      [say('Original', '原作'), say('New', '新作')],
+      nameOfScreen(screens, key, chinese)
+    );
   const pairs = keys => (keys.length ? html`<div class="pairs">${keys.map(pair)}</div>` : ''),
     paired = Object.keys(screens).filter(key => screens[key].old && screens[key].new),
     ofThem = keys => paired.filter(key => keys.includes(key)),
-    section = (title, body, kind = '') => html`<section class="${kind}"><h2>${title}</h2>${body}</section>\n`,
-    row = (name, words) => html`<dt>${name}</dt><dd>${words}</dd>`,
-    list = (title, lines) =>
-      lines.length ? html`<h3>${title}</h3><ul class="plain">${lines.map(one => html`<li>${one}</li>`)}</ul>` : '';
+    row = (name, words) => html`<dt>${name}</dt><dd>${words}</dd>`;
 
   const waiting =
     asks.length || account.aside.length
-      ? section(
+      ? sectionOf(
           say('For you to look at', '想请你看一眼'),
           html`<ol class="things">${asks.map(one => html`<li><p>${one.text}</p></li>`)}${account.aside.map(job => {
             const wrong = ofThem(
@@ -242,7 +277,7 @@ export function reportPage({ run }, account, things, { project, chinese }) {
       : ''
   ]}</dl></section>\n`;
 
-  const different = section(
+  const different = sectionOf(
     say('Different from the original', '和原作不同的地方'),
     shown.length
       ? html`<ol class="things">${shown.map(({ text, screens: keys }) => {
@@ -267,17 +302,17 @@ export function reportPage({ run }, account, things, { project, chinese }) {
             : say('not begun', '还没做'),
     told = [
       ...run.notes.filter(({ text }) => !asked.some(one => one.asked === text)).map(one => one.text),
-      ...asked.filter(one => !one.question).map(one => `${one.asked}${say(' — ', '——')}${states(one)}`)
+      ...asked.filter(one => !one.question).map(one => `${withoutStop(one.asked)}${say(' — ', '——')}${states(one)}`)
     ],
     said = told.length
-      ? section(
+      ? sectionOf(
           say('What you asked for', '你说过的'),
           html`<ul class="plain">${told.map(one => html`<li>${one}</li>`)}</ul>`
         )
       : '';
 
   const enter = `cd "${project}"`,
-    next = section(
+    next = sectionOf(
       say('How to go on', '接下来'),
       html`<ol class="steps"><li>${say(
         'Go on with the game in Egret Wing. Open the folder of the new project there:',
@@ -292,13 +327,13 @@ export function reportPage({ run }, account, things, { project, chinese }) {
     );
 
   const details = [
-    list(say('Not compared', '没有对照过的'), account.unchecked.map(of)),
-    list(say('Different in the code only', '只有代码里不同的'), code),
-    list(
+    listOf(say('Not compared', '没有对照过的'), account.unchecked.map(of)),
+    listOf(say('Different in the code only', '只有代码里不同的'), code),
+    listOf(
       say('Written, but never seen at work', '写好了，但试玩时没有走到过'),
       account.unseen.slice(0, MOST).map(one => `${one.file}:${one.id} ${String(one.what).slice(0, 160)}`)
     ),
-    list(say('Nobody can get there while playing', '玩的时候走不到的'), run.unreachable)
+    listOf(say('Nobody can get there while playing', '玩的时候走不到的'), run.unreachable)
   ].filter(Boolean);
   const album =
     paired.length > 1
@@ -315,13 +350,8 @@ export function reportPage({ run }, account, things, { project, chinese }) {
         `This is a game of Egret ${run.engine} now, and you can go on with it.`,
         `已经是白鹭 ${run.engine} 的游戏了，可以接着往下做。`
       );
-  const parts = {
-    lang: say('en', 'zh-CN'),
-    title: markupOf(run.title),
-    lead: markupOf(lead),
-    main: markupOf([waiting, stand, album, different, said, next, programmers])
-  };
-  return fs
-    .readFileSync(pageOf('page/report.html'), 'utf8')
-    .replace(/\{(lang|title|lead|main)\}/g, (_, name) => parts[name]);
+  return pageWith({
+    ...{ chinese, title: run.title, lead },
+    main: [waiting, stand, album, different, said, next, programmers]
+  });
 }

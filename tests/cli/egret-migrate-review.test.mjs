@@ -258,6 +258,14 @@ test('words are held to what they say, where they stand and how they look', () =
   );
   assert.deepEqual(judge(old[0], old[1]), [['missing', 'Tap to begin', 'different']]);
   assert.deepEqual(judge(...old, label('more', 'Beta', 20, 300)), [['extra', 'Beta', 'different']]);
+  // Other words in the same place took the place of the first ones. Those elsewhere are more words.
+  assert.deepEqual(judge(old[0], old[1], label('hint', 'Play now', 210, 600)), [
+    ['replaced', 'Tap to begin', 'different']
+  ]);
+  assert.deepEqual(judge(old[0], old[1], label('hint', 'Play now', 200, 300)), [
+    ['missing', 'Tap to begin', 'different'],
+    ['extra', 'Play now', 'different']
+  ]);
   assert.deepEqual(judge(old[0], old[1], label('hint', 'Tap to begin', 200, 608)), [
     ['changed', 'Tap to begin', 'close']
   ]);
@@ -312,11 +320,7 @@ test('other words are told however few dots they move, and so are letters that a
     version = (text, more) => label('version', text, 100, 100, { n: 3, ...more }),
     three = version('v1.0.3'),
     eight = version('v1.0.8');
-  assert.deepEqual(judge(side([], three), side([200], eight)), [
-    'same',
-    'missing v1.0.3 different',
-    'extra v1.0.8 different'
-  ]);
+  assert.deepEqual(judge(side([], three), side([200], eight)), ['same', 'replaced v1.0.3 different']);
   // Two numbers have changed places.
   const other = one => ({ ...one, id: 'other', at: [400, 100, 120, 24], ink: [400, 100, 120, 24] });
   assert.deepEqual(judge(side([500], three, other(eight)), side([200], eight, other(three))), [
@@ -418,10 +422,7 @@ test('where the original says something else each time, any of its own words wil
     ).map(one => [one.kind, one.status]);
   assert.deepEqual(judge('Hiss'), []);
   assert.deepEqual(judge('Woof'), [['other', 'close']]);
-  assert.deepEqual(judge('Woof', { again: undefined, fickle: undefined }), [
-    ['missing', 'different'],
-    ['extra', 'different']
-  ]);
+  assert.deepEqual(judge('Woof', { again: undefined, fickle: undefined }), [['replaced', 'different']]);
   // A number that rolls is no chance, and neither are words that came a little sooner.
   assert.equal(ficklePaths([[cat('Score 10'), cat('Score 25')]]).size, 0);
   assert.equal(ficklePaths([[cat('Meow'), stageWith(label('title', 'Shop', 20, 20))]]).size, 0);
@@ -878,7 +879,7 @@ test('every finding is told in English and in Chinese', () => {
     ...['missing', 'extra', 'late', 'other'].map(kind => wordNote({ ...word, kind })),
     wordNote({ ...word, kind: 'missing', sometimes: true }),
     wordNote({ ...word, kind: 'extra', inPicture: true }),
-    wordNote({ ...word, kind: 'running', now: 'Sho' }),
+    ...['running', 'replaced'].map(kind => wordNote({ ...word, kind, now: 'Sho' })),
     wordNote({
       ...word,
       kind: 'changed',
@@ -944,6 +945,7 @@ test('somebody who only plays the game reads what differs without any names of t
   );
   const all = [
     ...['missing', 'extra', 'late', 'running', 'other'].map(kind => ({ words: [{ ...word, kind }] })),
+    { words: [{ ...word, kind: 'replaced', now: 'Store' }] },
     ...[{ off: [4, 0] }, { width: [80, 100] }, { height: [24, 40] }, { color: ['#fff', '#f00'] }].map(more => ({
       words: [{ ...word, kind: 'changed', ...more }]
     })),

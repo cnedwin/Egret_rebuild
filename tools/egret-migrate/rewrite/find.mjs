@@ -82,7 +82,16 @@ export function middleOf({ at: [x, y, width, height], scale = [1, 1], turned = 0
   ];
 }
 
-const plain = text => String(text).replace(/\s+/g, ' ').trim();
+const plain = text => String(text).replace(/\s+/g, ' ').trim(),
+  wordsOf = node => plain(node.text ?? node.label ?? '');
+
+/** Whether a finger could reach the middle of it, or at least some of it is in its window. */
+function isOnScreen(told, node) {
+  const [x, y] = middleOf(node),
+    [width, height] = told.stage,
+    [left, top, right, bottom] = overlap(boxOf(node), node.within);
+  return x >= 0 && y >= 0 && x <= width && y <= height && left <= right && top <= bottom;
+}
 
 /**
  * `what` is the words of a text, or `{ text, has, picture, name, class, near, nth }`. `has` is a piece of the words.
@@ -93,14 +102,11 @@ export function findOnStage(told, what) {
   const asked = typeof what === 'string' ? { text: what } : what,
     name = asked.name ?? asked.id;
   const found = drawn(told).filter(node => {
-    if (asked.text !== undefined && plain(node.text ?? node.label ?? '') !== plain(asked.text)) return false;
-    if (asked.has !== undefined && !plain(node.text ?? node.label ?? '').includes(plain(asked.has))) return false;
+    if (asked.text !== undefined && wordsOf(node) !== plain(asked.text)) return false;
+    if (asked.has !== undefined && !wordsOf(node).includes(plain(asked.has))) return false;
     for (const key of ['picture', 'class']) if (asked[key] !== undefined && node[key] !== asked[key]) return false;
     if (name !== undefined && node.id !== name && node.name !== name) return false;
-    const [x, y] = middleOf(node),
-      [width, height] = told.stage,
-      [left, top, right, bottom] = overlap(boxOf(node), node.within);
-    return x >= 0 && y >= 0 && x <= width && y <= height && left <= right && top <= bottom;
+    return isOnScreen(told, node);
   });
   if (!found.length) return null;
   if (asked.near !== undefined) {
@@ -111,6 +117,81 @@ export function findOnStage(told, what) {
     return found.reduce((best, node) => (far(node) < far(best) ? node : best));
   }
   return found.at(asked.nth ?? -1) ?? null;
+}
+
+/** Whether a player sees words in it, a picture, or something else. */
+const kindOf = node => (wordsOf(node) ? 'text' : node.picture !== undefined ? 'picture' : 'other'),
+  /** The words or the picture that a player sees in it. */
+  lookOf = node => (kindOf(node) === 'text' ? wordsOf(node) : (node.picture ?? node.class));
+
+/** How far apart two objects stand. Words of another length may still begin, end or have their middle at one place. */
+function gapOf(one, other) {
+  const [a, b] = [one, other].map(node => {
+    const [left, top, right, bottom] = boxOf(node);
+    return { across: [left, (left + right) / 2, right], down: [top, (top + bottom) / 2, bottom] };
+  });
+  return Math.max(...['across', 'down'].map(way => Math.min(...a[way].map((place, n) => Math.abs(place - b[way][n])))));
+}
+/** Two objects of one size stand at the same place when they are no further apart than this. */
+function reachOf(node) {
+  const [left, top, right, bottom] = boxOf(node);
+  return Math.max(6, Math.min(24, 0.4 * Math.min(right - left, bottom - top)));
+}
+const seenOn = told => drawn(told).filter(node => kindOf(node) !== 'other' && isOnScreen(told, node));
+
+/**
+ * What stands now where `node` stood on the stage `earlier`, before a change gave it other words or another picture.
+ * Both have to show the same screen otherwise. What an earlier version showed there as well is something else.
+ */
+export function standIn(told, { told: earlier, node }) {
+  if (kindOf(node) === 'other') return null;
+  const [before, now] = [earlier, told].map(seenOn),
+    isAt = (one, place) => gapOf(one, place) <= reachOf(place),
+    kept = before.filter(one => now.some(other => kindOf(other) === kindOf(one) && isAt(other, one)));
+  if (kept.length < 0.6 * before.length) return null;
+  const isNew = one => !before.some(other => lookOf(other) === lookOf(one) && isAt(other, one)),
+    there = now.filter(one => kindOf(one) === kindOf(node) && isAt(one, node)),
+    // Where the same thing is still there, the steps asked for it by something else, such as what stands beside it.
+    those = there.some(one => lookOf(one) === lookOf(node))
+      ? there.filter(one => lookOf(one) === lookOf(node))
+      : there.filter(isNew);
+  return those.reduce((best, one) => (best && gapOf(best, node) < gapOf(one, node) ? best : one), null);
+}
+
+/**
+ * How steps have to ask for a thing from now on: `what`, with the words or the picture that stand there now, and `names`,
+ * those that changed, each as it was and as it is. `before` and `now` are the stage and the object on it, in the earlier
+ * version and in this one.
+ */
+export function askedAnew(what, before, now) {
+  const asked = typeof what === 'string' ? { text: what } : { ...what },
+    names = [];
+  if (asked.near !== undefined && !findOnStage(now.told, asked.near)) {
+    const node = findOnStage(before.told, asked.near),
+      other = node && standIn(now.told, { told: before.told, node });
+    if (other) {
+      const beside = askedAnew(asked.near, { ...before, node }, { ...now, node: other });
+      asked.near = beside.what;
+      names.push(...beside.names);
+    }
+  }
+  const [was, is] = [before.node, now.node].map(lookOf);
+  if (was !== is) names.push([was, is]);
+  if (asked.text !== undefined) asked.text = is;
+  if (asked.picture !== undefined) asked.picture = now.node.picture;
+  if (asked.has !== undefined && !is.includes(plain(asked.has))) {
+    // The rest of the words, such as a number, may change from time to time.
+    const from = was.indexOf(plain(asked.has)),
+      [ahead, rest] = [was.slice(0, from), was.slice(from + plain(asked.has).length)],
+      fits = is.length > ahead.length + rest.length && is.startsWith(ahead) && is.endsWith(rest);
+    asked.has = fits ? is.slice(ahead.length, is.length - rest.length) : is;
+  }
+  for (const key of ['name', 'id'])
+    if (asked[key] !== undefined && ![now.node.id, now.node.name].includes(asked[key])) {
+      delete asked[key];
+      Object.assign(asked, now.node.id ? { name: now.node.id } : { [kindOf(now.node)]: is });
+    }
+  return { what: Object.keys(asked).join() === 'text' ? asked.text : asked, names };
 }
 
 /** A place on the stage as a place in the page. */

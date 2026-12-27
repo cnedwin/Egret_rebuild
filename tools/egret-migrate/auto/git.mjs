@@ -5,6 +5,7 @@
  */
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { isFile } from '../classic-project.mjs';
 import { rm } from '../files.mjs';
@@ -41,13 +42,14 @@ function pointBack(folder) {
  * Runs Git in `folder`. The settings of whoever uses this computer neither sign nor rewrite what is kept here, unless
  * it is their `own` version.
  */
-export const git = (folder, args, { quiet = false, own = false } = {}) =>
+export const git = (folder, args, { quiet = false, own = false, index } = {}) =>
   new Promise((resolve, reject) => {
     if (pointers.has(folder) && fs.existsSync(folder)) pointBack(folder);
+    const env = { ...process.env, GIT_EDITOR: 'true', ...(index && { GIT_INDEX_FILE: index }) };
     execFile(
       'git',
       [...(own ? [] : SETTINGS.flatMap(one => ['-c', one])), ...args],
-      { cwd: folder, maxBuffer: 256 * 1024 * 1024, windowsHide: true, env: { ...process.env, GIT_EDITOR: 'true' } },
+      { cwd: folder, maxBuffer: 256 * 1024 * 1024, windowsHide: true, env },
       (error, stdout, stderr) => {
         if (!error || quiet) return resolve(error ? undefined : stdout);
         const why = error.code === 'ENOENT' ? 'Install Git: every step of a migration is a version.' : stderr.trim();
@@ -78,6 +80,20 @@ export async function keep(folder, message) {
   if (!changed && !merging) return false;
   await git(folder, [...(await whoKeeps(folder)), 'commit', '-q', '--no-verify', '-m', message]);
   return true;
+}
+
+/** What Git calls everything that a project holds now. Two states of the same name are the same. */
+export async function treeOf(project) {
+  const place = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-migrate-index-')),
+    // The own index of the project stays as it is.
+    options = { own: true, index: path.join(place, 'index') };
+  try {
+    await git(project, ['read-tree', 'HEAD'], options);
+    await git(project, ['add', '-A', '--', '.'], options);
+    return (await git(project, ['write-tree'], options)).trim();
+  } finally {
+    rm(place);
+  }
 }
 
 /** Makes the changes that somebody made in their own project a version of it, and says whether there were any. */

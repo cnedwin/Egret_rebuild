@@ -290,17 +290,37 @@ test('the end tells where everything is, and what to do next', () => {
   assert.match(told('stopped'), /已经做好的都在 \/games\/boats-egret7-migration/);
 
   const guard = (more, chinese = true) =>
-    lastLines(
-      'guard',
-      { status: 'different', report: '/r/index.html', screens: { look: [] }, failures: {}, ...more },
-      { chinese, isPerson: true }
-    ).join('\n');
-  assert.equal(guard({ status: 'same' }), '玩家不会注意到任何变化。\n报告：/r/index.html');
-  const many = guard({ screens: { look: Array.from({ length: 12 }, (_, n) => `way: ${n}`) } });
-  assert.match(many, /^有 12 幅画面不一样：\n {2}way: 0\n[^]*……还有 2 幅\n/);
+    lastLines('guard', { status: 'different', report: '/r/report.html', ...more }, { chinese, isPerson: true }).join(
+      '\n'
+    );
+  assert.equal(guard({ status: 'same' }), '玩家不会注意到任何变化。\n报告：/r/report.html');
+  const changes = Array.from({ length: 12 }, (_, n) => ({
+    text: `第 ${n} 处`,
+    screens: ['a', 'b'].slice(0, 1 + (n % 2))
+  }));
   assert.match(
-    guard({ sounds: { status: 'different' }, states: ['gold'], failures: { new: ['No "Buy"'] }, errors: ['x is 1'] }),
-    /^声音.*\n有些数值.*\n现在的游戏走到一半就停了：No "Buy"\n游戏报了错：x is 1\n/
+    guard({ changes }),
+    /^玩家会注意到这些变化：\n {2}第 0 处\n {2}第 1 处（2 幅画面）\n[^]*……还有 4 处\n带图的报告/
   );
-  assert.equal(isChinese(guard({ screens: { look: ['a'] } }, false)), false);
+  assert.match(guard({ changes }), /这正是你想要的，就记下来：egret-migrate guard --keep/);
+  const unseen = [{ why: '画面上找不到“Gold”', ways: ['a', 'b'] }];
+  assert.equal(
+    guard({ status: 'incomplete', unseen }),
+    '看到的地方都和改动前一样。\n有 2 条走法没有查完，改动前后都停在同一处：画面上找不到“Gold”\n带图的报告：/r/report.html'
+  );
+  assert.equal(guard({ status: 'kept', isNew: false }), '和上次记下的一样，没有新的改动。');
+  assert.match(
+    guard({ status: 'kept', isNew: true, changes: changes.slice(0, 1), stopped: unseen }),
+    /^记下了[^]*\n {2}第 0 处\n有的走法现在走不完[^]*\n {2}画面上找不到“Gold”：“a”、“b”$/
+  );
+  const english = {
+    stopped: [{ why: 'x', ways: ['a', 'b', 'c'] }],
+    errors: ['y'],
+    changes: [{ text: 'z', screens: [] }]
+  };
+  assert.equal(isChinese(guard({ ...english, unseen: english.stopped, after: english.changes }, false)), false);
+  assert.match(
+    guard(english, false),
+    /^The game reports an error now: y\nOn 3 ways it stops[^]*: “a”, “b” and 1 more\n/
+  );
 });
