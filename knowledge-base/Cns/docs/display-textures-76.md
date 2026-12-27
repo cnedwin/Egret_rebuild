@@ -2,7 +2,7 @@
 
 [English](../../en/docs/display-textures-76.md) | 简体中文
 
-在 7.6 开发分支，换装预览可以保存某一刻的外观。商店面板可以随原树更新。两种做法都通过 `@egret/engine/display` 启用，使用同一引擎的作用域和浏览器 WebGL2 或 WebGPU 宿主。旧宿主调用显式合图会收到 `RENDER_TARGET_UNSUPPORTED`，缓存控制器报告 `unsupported` 并继续直绘。
+在 7.6 中，换装预览可以保存某一刻的外观。商店面板可以随原树更新。两种做法都通过 `@egret/engine/display` 启用，使用同一引擎的作用域和浏览器 WebGL2 或 WebGPU 宿主。旧宿主调用显式合图会收到 `RENDER_TARGET_UNSUPPORTED`，缓存控制器报告 `unsupported` 并继续直绘。
 
 Android、iOS、鸿蒙和桌面端的 RSDK 打包器会为 `@egret/engine/display` 选择与宿主无关的引擎实现。`observeDisplay`、`setZIndex` 和 `enablePixelHit` 仍从同一入口导入。当前原生播放器没有合图所需的渲染目标，`createRenderTexture2D` 会在读回像素前报错，`cacheAsBitmap` 则保持直绘。移动端的严格打包检查仍会拒绝导入浏览器宿主。
 
@@ -29,6 +29,8 @@ const rgba = await preview.readPixels()
 
 预览窗口关闭时调用 `preview.dispose()`。如果还要展示合图，读取像素后保留目标。
 
+- 指定矩形时也要传入有效的根节点。根节点缺失会报 `FRAME_STAGE_INVALID`，并保留上一次成功的快照版本。
+- 借给 WebGPU 宿主的设备要等引擎成功关闭后再复用。关闭时会等待读回操作清理映射并解除纹理占用。清理失败时无法确认设备可安全归还。
 - `rect` 以根节点的局部坐标为准。负原点有效，右边和下边不包含在内。根在父级中的位移、缩放和锚点不参与。根自身的透明度、裁剪、可见性和子节点变换参与。可以捕获在场或离场的同引擎节点。无需换父、推进游戏时钟或另建舞台。
 - 普通内容省略矩形时使用本地内容范围。带分组效果、滤镜或外扩时请给足矩形空间。局部遮罩也要放在同一棵被捕获的子树内。等文字和局部着色器准备好再画。依赖屏幕或时间的着色器无法保存为这类快照。合图显示节点需保留默认材质。显式指定或从祖先继承共享材质、设置非默认混合模式或直接绑定自定义着色器，都会收到 `RENDER_TARGET_SHADER_UNSUPPORTED`。
 - 宽高乘 `scale` 后向上取整，单边最多 2048 像素。屏幕像素比不会重复乘入。示例生成 256 × 320 像素，按一半尺寸展示。`display` 是借用的显示对象，可以变换、排序、参与另一张合图。普通展示没有 CPU 图像往返。需要可穿透的按钮时，参看[像素命中](display-picking-76.md)，更新后须重新绑定对应掩码。
@@ -59,7 +61,7 @@ const cache = cacheAsBitmap(game.engine, game.scope, shopPanel, { stableFrames: 
 | `hit`、`ready` | 已使用合图，或新图已就绪 |
 | `changed`、`updating` | 依赖发生变化，或正在等待新结果 |
 | `transform`、`subpixel` | 缩放、旋转、非整数定位、透明度或祖先效果可能改变混合结果 |
-| `budget` | 当前帧内容密集或子树超过 4095 个绘制单元，使用直绘 |
+| `budget` | 当前帧内容密集、子树超过 4095 个绘制单元，或计入缓存绘制和隔离命令后整帧将超过宿主命令上限时，使用直绘，不增加命中数 |
 | `dependency`、`nested` | 裁剪、遮罩、复杂路径、网格、自定义着色器、其他合图等情况保留直绘。内层已选择缓存时，外层让出 |
 | `pressure`、`session`、宿主错误码 | 回收、设备变化或分配失败。可用时从当前树重建 |
 

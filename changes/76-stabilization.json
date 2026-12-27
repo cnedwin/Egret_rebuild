@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-27",
+  "en": {
+    "title": "Keep 7.6 snapshots, cached panels and Wing exports consistent",
+    "body": "WebGPU waits for pending snapshot cleanup before returning a borrowed device. A missing root leaves the last picture intact. Panels draw directly when cached commands would exceed the frame limit. Wing checks selected engine exports, tracks imported read-only modules across revisions and validates entry links and tuning bounds. Atlas checks reject incomplete calibration inputs."
+  },
+  "zh": {
+    "title": "修复 7.6 快照、面板缓存和 Wing 工程一致性问题",
+    "body": "WebGPU 等待快照读回清理后再归还设备。根节点缺失时保留上次的快照。缓存命令将超限时面板回退直绘。Wing 依据所选引擎检查导出名称，将引用的只读模块纳入版本与历史，并校验启动入口和参数范围。图集测试拒绝不完整的校准输入。"
+  },
+  "guide": [
+    "bitmap-cache",
+    "render-texture-2d"
+  ]
+}

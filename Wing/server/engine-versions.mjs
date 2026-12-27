@@ -449,7 +449,14 @@ function readJson(file) {
  * releases address, or null to read nothing from the network. `onChange` is told of every step of a download.
  */
 export class EngineVersions {
-  constructor({ root, sources = null, fetchImpl = globalThis.fetch, onChange = () => {}, wingDir = WING_DIR }) {
+  constructor({
+    root,
+    sources = null,
+    fetchImpl = globalThis.fetch,
+    onChange = () => {},
+    wingDir = WING_DIR,
+    maintain = true
+  }) {
     this.root = path.resolve(root);
     this.sources = sources;
     this.fetchImpl = fetchImpl;
@@ -459,6 +466,7 @@ export class EngineVersions {
     this.failures = new Map();
     this.listing = null;
     this.listError = '';
+    if (!maintain) return;
     fs.mkdirSync(this.root, { recursive: true });
     // Work a Wing closed during is not kept: a version is kept only once it is whole. Work of the last hour may be
     // another Wing's on the same home, still under way.
@@ -977,11 +985,17 @@ export function useEngineVersions(engines) {
   active = engines;
 }
 
+const enginesRoot = () => path.join(process.env.EGRET_WING_HOME || path.join(os.homedir(), '.egret-wing'), 'engines');
+
+/** Resolve an offline check without creating a home, cleaning downloads or changing the running server. */
+export function inspectEngine(meta) {
+  const engines = active ?? new EngineVersions({ root: enginesRoot(), maintain: false });
+  return engines.resolveChoice(engineChoiceOf(meta));
+}
+
 /** The versions the running Wing uses; before a server starts, those of the default home, read from no source. */
 export function engineVersions() {
-  active ??= new EngineVersions({
-    root: path.join(process.env.EGRET_WING_HOME || path.join(os.homedir(), '.egret-wing'), 'engines')
-  });
+  active ??= new EngineVersions({ root: enginesRoot() });
   return active;
 }
 

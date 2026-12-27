@@ -673,6 +673,8 @@ class WebGPUHostImplementation {
   private lastSerial = 0;
   private pendingUploadBytes = 0;
   private pendingReadbackBytes = 0;
+  // A target export can still own mapped bytes and a pinned texture after the queue has drained.
+  private targetReads?: Set<Promise<void>>;
   private pendingTextureBytes = 0;
   private pendingGeometryBytes = 0;
   private pendingColorBytes = 0;
@@ -817,21 +819,41 @@ class WebGPUHostImplementation {
           create: () => this.createLayer(true),
           coded: SHARED_OPTIONS.get(this)!.blendSpace === 'srgb',
           ratio: () => SHARED_OPTIONS.get(this)!.pixelRatio,
-          read: (surface, width, height) =>
-            targetReaders.read!(
-              surface,
-              width,
-              height,
-              this.layers,
-              this.busy,
-              this.options.maxReadbackBytes,
-              () => this.pendingReadbackBytes,
-              delta => {
-                this.pendingReadbackBytes += delta;
-              },
-              () => this.sampleResourcePending(),
-              () => this.sweepLayers()
-            )
+          maxCommands: SHARED_OPTIONS.get(this)!.maxCommands,
+          read: async (surface, width, height) => {
+            let done: ReturnType<typeof deferred<void>> | undefined;
+            try {
+              const bytes = await targetReaders.read!(
+                surface,
+                width,
+                height,
+                this.layers,
+                this.busy,
+                this.options.maxReadbackBytes,
+                () => this.pendingReadbackBytes,
+                delta => {
+                  this.pendingReadbackBytes += delta;
+                },
+                () => {
+                  // Register accepted work before loading the reader. Refused requests have no idle barrier.
+                  done = deferred<void>();
+                  this.targetReads ??= new Set();
+                  this.targetReads.add(done.promise);
+                  this.sampleResourcePending();
+                },
+                () => this.sweepLayers(),
+                (cause, phase) => this.fail('WEBGPU_READBACK_FAILED', cause, phase, null, true)
+              );
+              done?.resolve();
+              return bytes;
+            } catch (cause) {
+              if (cause instanceof EgretError && cause.code === 'RENDER_TARGET_CANCELLED') done?.resolve();
+              else done?.reject(cause);
+              throw cause;
+            } finally {
+              if (done) this.targetReads?.delete(done.promise);
+            }
+          }
         })
     );
     const admittedSpace = SHARED_OPTIONS.get(this)!.blendSpace;
@@ -1579,7 +1601,7 @@ class WebGPUHostImplementation {
         (async () => {
           try {
             if (this.startingPending && this.starting) await Promise.allSettled([this.starting]);
-            await Promise.allSettled([...this.ledger].map(record => record.outcome));
+            await this.drainSubmissions();
             gate();
             await this.releaseGeneration();
             gate();
@@ -4826,13 +4848,19 @@ class WebGPUHostImplementation {
       return observed(Promise.reject(cause));
     }
   }
+  private drainSubmissions(): Promise<PromiseSettledResult<void>[]> {
+    const pending = [...this.ledger].map(record => record.outcome);
+    if (this.targetReads) pending.push(...this.targetReads);
+    return Promise.allSettled(pending);
+  }
   public whenIdle(): Promise<void> {
     if (this.cleanupOutcome === 'unsafe')
       return observed(Promise.reject(error('WEBGPU_CLOSE_UNSAFE', this.unsafeCause)));
     const shared = SHARED_OPTIONS.has(this),
       recovery = SHARED_OPTIONS.get(this)?.recovery;
+    const pending = [...this.ledger].map(record => record.completion);
+    if (this.targetReads) pending.push(...this.targetReads);
     if (shared && (recovery || [...this.ledger].some(record => record.stage))) {
-      const pending = [...this.ledger].map(record => record.completion);
       const capturedFailure = this.state === 'lost' || this.state === 'failed' ? this.generationFailure : null;
       if (this.startingPending && this.starting) pending.push(this.starting);
       const attempt = this.recoveryAttempt;
@@ -4847,8 +4875,7 @@ class WebGPUHostImplementation {
     }
     if (this.firstFailure) return observed(Promise.reject(error(this.firstFailure.code, this.firstFailure.cause)));
     if (this.state === 'closed') return Promise.resolve();
-    const serial = this.lastSerial,
-      pending = [...this.ledger].map(record => record.completion);
+    const serial = this.lastSerial;
     if (this.starting) pending.push(this.starting);
     return observed(
       Promise.allSettled(pending).then(results => {
@@ -4884,7 +4911,7 @@ class WebGPUHostImplementation {
     if (this.starting) await Promise.allSettled([this.starting]);
     if (this.recoveryAttempt) await Promise.allSettled([this.recoveryAttempt.actual]);
     if (this.busy) await this.cpu.promise;
-    await Promise.allSettled([...this.ledger].map(record => record.outcome));
+    await this.drainSubmissions();
     if (this.fence && !this.unsafe && !this.owner?.invalidated) {
       try {
         await observed(this.fence());

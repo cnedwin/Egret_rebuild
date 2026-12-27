@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/display-textures-76.md)
 
-On the 7.6 development branch, an outfit preview can keep the appearance you chose. A shop panel can follow the live tree. Import either feature from `@egret/engine/display` with a scope and a WebGL2 or WebGPU browser host of the same engine. A host without this capability refuses explicit snapshots with `RENDER_TARGET_UNSUPPORTED`. The cache reports `unsupported` and keeps drawing the live panel.
+In 7.6, an outfit preview can keep the appearance you chose. A shop panel can follow the live tree. Import either feature from `@egret/engine/display` with a scope and a WebGL2 or WebGPU browser host of the same engine. A host without this capability refuses explicit snapshots with `RENDER_TARGET_UNSUPPORTED`. The cache reports `unsupported` and keeps drawing the live panel.
 
 RSDK resolves `@egret/engine/display` to the host-neutral engine code on Android, iOS, HarmonyOS and desktop. Use `observeDisplay`, `setZIndex` and `enablePixelHit` through this same entry. The native players have no snapshot target, so `createRenderTexture2D` fails before readback and `cacheAsBitmap` keeps drawing live. Importing a browser host still fails strict mobile packaging.
 
@@ -29,6 +29,8 @@ const rgba = await preview.readPixels()
 
 Call `preview.dispose()` when the preview closes. Keep the target alive after reading pixels if the picture stays on screen.
 
+- Pass a live root even with an explicit rectangle. A missing root fails with `FRAME_STAGE_INVALID` and preserves the last successful revision.
+- When lending a WebGPU device, wait for successful engine disposal before reusing it. Closing waits for the cleanup of pending snapshot reads, including any mappings and pinned textures. A failed cleanup cannot confirm safe return.
 - The rectangle is local to the root. Its origin may be negative. Its right and bottom edges are excluded. The root's placement, scale and pivot in its parent are ignored. Its opacity, visibility, clipping and children's transforms still apply. The node can be on or off the stage. Capturing it leaves its parent, stage and game clock alone.
 - For plain content the default is its local bounds. Give a rectangle large enough for group effects, filters and their spread. Keep a local mask inside the subtree. Wait for text and local shaders to be ready. Screen and clock dependencies cannot be baked. Keep the borrowed display on the default material. An explicit or inherited shared material, a non-default blend mode or a direct custom shader gives `RENDER_TARGET_SHADER_UNSUPPORTED`.
 - Multiply each extent by `scale` and round up, up to 2048 pixels per side. The screen pixel ratio is not applied a second time. The example displays a 256 × 320 picture at half size. The borrowed `display` can be transformed, sorted and drawn into another target. Displaying it needs no CPU copy. To make a button that lets pointer input through its holes, see [pixel picking](display-picking-76.md). Bind the matching mask again after a new draw.
@@ -59,7 +61,7 @@ If an icon moves every frame, expect direct draws while it moves. Watch `cache.r
 | `hit`, `ready` | The frame used a picture, or a new one is ready |
 | `changed`, `updating` | An input changed or work is pending |
 | `transform`, `subpixel` | Scale, rotation, fractional placement, opacity or a parent effect could change blending |
-| `budget` | Use live drawing for dense frames or a subtree over 4095 drawing units |
+| `budget` | Draw directly for dense frames, a subtree over 4095 drawing units or a frame whose cached draws and barriers would exceed the host command limit. This bypass does not count as a hit. |
 | `dependency`, `nested` | Draw clips, masks, complex paths, meshes, shaders and other snapshots live. An inner cache takes precedence over an outer one |
 | `pressure`, `session`, a host error code | Reclamation, session change or allocation failure. Rebuild from the current tree when possible |
 

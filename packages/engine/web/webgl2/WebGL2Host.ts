@@ -574,6 +574,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
           retained: () => this.layerBytes,
           create: () => this.createSharedLayer2D(),
           coded: this.options.blendSpace === 'srgb',
+          maxCommands: this.options.maxCommands,
           ratio: () => this.options.pixelRatio,
           read: (surface, width, height) =>
             targetReaders.read!(

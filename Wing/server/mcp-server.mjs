@@ -532,9 +532,11 @@ export function createMcpDispatcher({
     if (name === 'wing_check_project') {
       const folder = gameFolder(args);
       const { guide, egret } = await engineGuide();
+      const { inspectEngine } = await import('./engine-versions.mjs');
       const checked = await egret.main(
         ['check', folder, '--json', ...(args.strict === true ? ['--strict'] : [])],
-        guide.loadCards()
+        guide.loadCards(),
+        { inspectEngine }
       );
       return JSON.parse(checked.text);
     }

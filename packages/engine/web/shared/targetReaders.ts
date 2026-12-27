@@ -40,7 +40,8 @@ export const targetReaders: {
     pending: () => number,
     account: (delta: number) => void,
     sample: () => void,
-    sweep: () => void
+    sweep: () => void,
+    unsafe?: (cause: unknown, phase: 'readback' | 'cleanup') => void
   ) => Promise<Uint8Array>;
 } = {};
 

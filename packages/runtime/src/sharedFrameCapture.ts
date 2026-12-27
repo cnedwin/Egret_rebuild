@@ -918,6 +918,7 @@ function captureSharedContent(
     openEffects = 0,
     samples = false,
     cached: (() => void)[] | undefined,
+    cacheLimit: number | undefined,
     refused = false,
     refusal: unknown;
 
@@ -1836,6 +1837,7 @@ function captureSharedContent(
       );
       if (view) {
         (cached ??= []).push(view.accept);
+        cacheLimit = view.maxCommands;
         samples = true;
         const explicit = open('explicit-enter');
         budget.emission(undefined, false);
@@ -1961,7 +1963,10 @@ function captureSharedContent(
   }
   // The whole tree is admitted. This is where the visible pass used to begin.
   engine.assertOpen();
-  if (cached && (refused || budget.dense(regions.length))) return captureSharedContent(stage, bitmapCaptureState);
+  // A cached quad and its two barriers share the stage's host budget with all later siblings.
+  // Decide once the entire frame is known, before counting a hit or submitting any commands.
+  if (cached && (refused || budget.dense(regions.length) || (cacheLimit !== undefined && commands.length > cacheLimit)))
+    return captureSharedContent(stage, bitmapCaptureState);
   if (refused) throw refusal;
   cached?.forEach(accept => accept());
   engine.assertOpen();

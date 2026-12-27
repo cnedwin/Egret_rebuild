@@ -588,3 +588,178 @@ test('EC17 a standalone quote in JSX or unfinished code and attribute examples c
     ]
   );
 });
+
+test('EC18 only complete literal imports count, and an erased module type needs no page mapping', t => {
+  const { root, folder } = game({
+    'index.html': [
+      '<script type="importmap">{"imports":{}}</script>',
+      '<script type="module" SRC="main.js">import { Missing } from "@egret/engine"</script>',
+      '<script src="main.js" type=module>localStorage.setItem("x", 1)</script>',
+      '<pre>localStorage.setItem("x", 1)</pre>'
+    ].join('\n'),
+    'main.js': '// localStorage.setItem("x", 1)',
+    'src/main.ts': [
+      "const lazy = import('@egret/engine/' /* suffix */ + entry);",
+      "type D = typeof import('@egret/engine/display');",
+      "const tutorial = 'localStorage.setItem(1, 2); update() { game.text() }';",
+      "void import('@egret/engine', { with: {} }).then(use);",
+      "localStorage.setItem('real', '1');"
+    ].join('\n')
+  });
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const result = checkGame(folder, ROOT);
+  assert.deepEqual(
+    result.findings.map(item => [item.rule, item.file, item.line]),
+    [
+      ['entry-not-in-page', 'src/main.ts', 4],
+      ['bare-storage', 'src/main.ts', 5]
+    ]
+  );
+  assert.equal(result.engineImports, 2);
+  assert.equal(importsOf("const runtime = typeof import('@egret/engine');", true)[0].typeOnly, false);
+});
+
+test('EC19 local module suffixes cannot hide a missing or excluded source', t => {
+  const { root, folder } = game({
+    'src/main.ts': [
+      "import './missing.ts?rev=5';",
+      "import './missing.ts#v1';",
+      "import './build/score';",
+      "import './missing';",
+      "import './score?rev=1#v2';",
+      "import './nested';",
+      "import './nested/';",
+      "import './score.ts?rev=1#v2';",
+      "import './missing.mjs#v1';"
+    ].join('\n'),
+    'src/build/score.ts': "import { Missing } from '@egret/engine';",
+    'src/nested/index.js': '',
+    'src/score.ts': ''
+  });
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const result = checkGame(folder, ROOT);
+  assert.equal(result.coverage.complete, false);
+  assert.deepEqual(
+    by(result.findings, 'incomplete-check').map(item => item.line),
+    [1, 2, 3, 4, 9]
+  );
+});
+
+test('EC20 the Wing bundle must export each value, while standalone entry checks stay independent', t => {
+  const { root, folder } = game({
+    'src/main.ts': [
+      "import { Sprite } from '@egret/engine';",
+      "import { setZIndex } from '@egret/engine/display';",
+      "export { Object3D } from '@egret/engine/world3d';",
+      "import { play, type PlayGame } from '@egret/engine/play';",
+      "import type { PlayGame as Game } from '@egret/engine/play';",
+      'console.log(Sprite, setZIndex, play);'
+    ].join('\n')
+  });
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  assert.deepEqual(checkGame(folder, ROOT).findings, []);
+  for (const mode of ['2d', '3d']) {
+    fs.writeFileSync(path.join(folder, 'wing.project.json'), JSON.stringify({ mode, engine: 'builtin' }));
+    const result = checkGame(folder, ROOT);
+    assert.deepEqual(
+      result.findings.map(item => [item.rule, item.line]),
+      mode === '2d'
+        ? [
+            ['entry-not-in-copy', 2],
+            ['entry-not-in-copy', 3]
+          ]
+        : [['entry-not-in-copy', 2]]
+    );
+    assert.match(result.findings[0].message, /setZIndex.*@egret\/engine\/display.*builtin/);
+    if (mode === '2d') {
+      fs.writeFileSync(path.join(folder, 'src/alias.ts'), "export { Object3D } from '@egret/3d';");
+      const alias = checkGame(folder, ROOT).findings.find(item => item.file === 'src/alias.ts');
+      assert.match(alias?.message ?? '', /Object3D.*egret2d\.mjs/);
+    }
+  }
+});
+
+test('EC21 a declared type cannot be used as a runtime export of the Wing bundle', t => {
+  const { root, folder } = game({
+    'src/main.ts': [
+      "import { PlayGame as Active } from '@egret/2d';",
+      "export { type PlayGame, play } from '@egret/2d';",
+      'console.log(Active);'
+    ].join('\n')
+  });
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const result = checkGame(folder, ROOT);
+  assert.deepEqual(
+    result.findings.map(item => [item.rule, item.line]),
+    [['entry-not-in-copy', 1]]
+  );
+  assert.match(result.findings[0].message, /PlayGame.*egret2d\.mjs/);
+});
+
+test('EC22 a property initializer and a conditional arm evaluate typeof import at runtime', t => {
+  const { root, folder } = game({
+    'index.html': '<script type="importmap">{"imports":{}}</script>',
+    'src/main.ts': [
+      "const flags = { loaded: typeof import('@egret/engine/display') };",
+      "const state = ready ? 'ok' : typeof import('@egret/engine/play');",
+      "type Shape = typeof import('@egret/engine');",
+      "declare const values: typeof import('@egret/engine');",
+      "const state2 = { first: 0, second: typeof import('@egret/engine') };",
+      "function load(x: number, api: typeof import('@egret/engine')) { return api; }",
+      "interface Context { api: typeof import('@egret/engine'); }",
+      "type Options = { api: typeof import('@egret/engine') };"
+    ].join('\n')
+  });
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const result = checkGame(folder, ROOT);
+  assert.deepEqual(
+    result.findings.map(item => [item.rule, item.line]),
+    [
+      ['entry-not-in-page', 1],
+      ['entry-not-in-page', 2],
+      ['entry-not-in-page', 5]
+    ]
+  );
+});
+
+test('EC23 Wing resolves a literal .js path without the TypeScript substitution of a standalone build', t => {
+  const { root, folder } = game({
+    'src/main.ts': "import './score.js?v=1';\nimport './score';\nimport './score.ts';",
+    'src/score.ts': 'export const score = 1;'
+  });
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  assert.equal(checkReport(folder, ROOT, { strict: true }).code, 0);
+  fs.writeFileSync(path.join(folder, 'wing.project.json'), '{"engine":"builtin"}');
+  const result = checkGame(folder, ROOT);
+  assert.deepEqual(
+    result.findings.map(item => [item.rule, item.line]),
+    [['incomplete-check', 1]]
+  );
+  assert.equal(result.coverage.complete, false);
+  assert.equal(checkReport(folder, ROOT, { strict: true }).code, 1);
+  fs.writeFileSync(path.join(folder, 'src/score.js'), 'export const score = 2;');
+  assert.equal(checkReport(folder, ROOT, { strict: true }).code, 0);
+});
+
+test('EC24 Wing scans authored modules under src even when their names resemble output directories', t => {
+  const { root, folder } = game({
+    'wing.project.json': '{"engine":"builtin"}',
+    'src/main.ts': "import './build/score';\nimport './dist/league.ts';\nimport './out/log';",
+    'src/build/score.ts': "import { Unknown } from '@egret/engine';",
+    'src/dist/league.ts': 'export const league = 2;',
+    'src/out/log/index.js': 'export const log = true;',
+    'src/build/vendor/runtime.ts': "import { Vendor } from '@egret/engine';",
+    'src/dist/node_modules/pkg/main.js': "import { ThirdParty } from '@egret/engine';",
+    'src/build/nested/wing.project.json': '{}',
+    'src/build/nested/main.ts': "import { Nested } from '@egret/engine';",
+    'build/score.ts': "import { Generated } from '@egret/engine';"
+  });
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const result = checkGame(folder, ROOT);
+  assert.equal(result.coverage.complete, true);
+  assert.deepEqual(result.sources, ['src/build/score.ts', 'src/dist/league.ts', 'src/main.ts', 'src/out/log/index.js']);
+  assert.deepEqual(
+    result.findings.map(item => [item.rule, item.file]),
+    [['unknown-name', 'src/build/score.ts']]
+  );
+});

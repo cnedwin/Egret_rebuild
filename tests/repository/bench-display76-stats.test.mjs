@@ -21,12 +21,12 @@ function fixture(t, mode, rightSamples = Array(frames).fill(frame), leftSamples 
     channel: 'msedge',
     isolatedPairs: true,
     headless: true,
-    worker: 'worker',
+    worker: 'c'.repeat(64),
     pairs: mode === 'aa' ? 5 : 7,
     frames,
     warmup: 300,
     backends: ['webgl2'],
-    build: { a: { sha256: 'same-build' } },
+    build: { a: { sha256: 'd'.repeat(64) } },
     ...protocol
   };
   save(dir, 'manifest', manifest);
@@ -42,7 +42,7 @@ function fixture(t, mode, rightSamples = Array(frames).fill(frame), leftSamples 
         crossOriginIsolated: true,
         counterFrames: 16,
         counters: { draws: 16, passes: 16, uploadBytes: 0, readyBytes: 0 },
-        samples: index ? rightSamples : leftSamples,
+        samples: index ? (typeof rightSamples === 'function' ? rightSamples(pair) : rightSamples) : leftSamples,
         timer: true,
         gpuMs: Array(frames).fill(1)
       });
@@ -118,6 +118,100 @@ test('atlas keeps 0.25 pp A/A and 0.5 pp A/B limits and refuses a noisy calibrat
   assert.throws(() => requireAtlasCalibration(aa.manifest, failed, ['webgl2']), /Missing or unstable/);
   save(noisy.dir, 'summary', failed);
   assert.equal(budget(compareBrowser(ab.dir, noisy.dir)).status, 'uncalibrated');
+});
+
+test('an empty, duplicated or incomplete backend cannot certify an atlas run', t => {
+  const aa = fixture(t, 'aa');
+  const report = compareBrowser(aa.dir);
+  const [record] = report.records;
+  const check = (records, backends = ['webgl2']) =>
+    requireAtlasCalibration(aa.manifest, { ...report, records }, backends);
+  for (const backends of [[], ['webgl2', 'webgl2'], ['unknown']]) {
+    save(aa.dir, 'manifest', { ...aa.manifest, backends });
+    assert.throws(() => compareBrowser(aa.dir), /backend/);
+    assert.throws(() => check([record], backends), /backend/);
+  }
+  assert.throws(() => check([record, record]), /Missing or unstable/);
+  const scored = record.metrics.filter(m => m.status === 'pass');
+  assert.equal(scored.length, 8);
+  for (const m of scored) {
+    const without = record.metrics.filter(metric => metric !== m);
+    for (const metrics of [without, [...record.metrics, m], [...without, { ...m, rows: m.rows.slice(1) }]]) {
+      assert.throws(() => check([{ ...record, metrics }]), /Missing or unstable/);
+    }
+  }
+  check([record]);
+});
+
+test('atlas verifies each A/A pair and its actual half-tolerance before relying on a pass label', t => {
+  const aa = fixture(t, 'aa', misses(5));
+  const ab = fixture(t, 'ab');
+  const noisy = compareBrowser(aa.dir);
+  const forged = structuredClone(noisy);
+  budget(forged).status = 'pass';
+  forged.verdict = 'pass';
+  const refuse = report => assert.throws(() => requireAtlasCalibration(aa.manifest, report, ['webgl2']));
+  refuse(forged);
+  save(aa.dir, 'summary', forged);
+  assert.equal(compareBrowser(ab.dir, aa.dir).verdict, 'incomplete');
+  // Neither an inflated margin nor a copied zero delta repairs the original overrun.
+  for (const replacement of [{ allowed: 99 }, { observed: 0 }, { a: undefined }, { b: -1 }]) {
+    const changed = structuredClone(forged);
+    for (const row of budget(changed).rows) Object.assign(row, replacement);
+    budget(changed).successes = 5;
+    refuse(changed);
+  }
+  const valid = compareBrowser(fixture(t, 'aa', misses(21), misses(17)).dir);
+  requireAtlasCalibration(aa.manifest, valid, ['webgl2']);
+  for (const metric of valid.records[0].metrics.filter(m => m.status === 'pass')) {
+    const changed = structuredClone(valid);
+    changed.records[0].metrics.find(m => m.key === metric.key).rows[0].allowed += 1;
+    refuse(changed);
+  }
+  for (const fields of [
+    { build: undefined },
+    { worker: '' },
+    { worker: 'c'.repeat(63) },
+    { build: { a: { sha256: 'd'.repeat(65) } } },
+    { pairs: 4 },
+    { frames: 40 },
+    { warmup: 20 },
+    { probe: true },
+    { backends: ['webgl2', 'webgl2'] }
+  ]) {
+    const changed = { ...valid, manifest: { ...valid.manifest, ...fields } };
+    refuse(changed);
+    save(aa.dir, 'summary', changed);
+    assert.throws(() => compareBrowser(ab.dir, aa.dir));
+  }
+  const missingDevice = structuredClone(valid);
+  delete missingDevice.records[0].device;
+  refuse(missingDevice);
+  missingDevice.records[0].device = {};
+  refuse(missingDevice);
+  const inconsistent = structuredClone(valid);
+  budget(inconsistent).successes = 3;
+  refuse(inconsistent);
+});
+
+test('atlas accepts the median of five paired excesses and preserves both percentage protocols', t => {
+  const aa = fixture(t, 'aa', pair => misses(pair <= 3 ? 21 : 22), misses(17));
+  const ab = fixture(t, 'ab');
+  for (const fields of [
+    {},
+    { driver: undefined, schedule: undefined, channel: 'offline-html', headless: false, isolatedPairs: false }
+  ]) {
+    const manifest = { ...aa.manifest, ...fields };
+    save(aa.dir, 'manifest', manifest);
+    save(ab.dir, 'manifest', { ...ab.manifest, ...fields });
+    const report = compareBrowser(aa.dir);
+    const m = budget(report);
+    assert.equal(m.successes, 3);
+    assert.equal(m.rows[0].observed, manifest.schedule ? 400 / frames : 2100 / frames - 1700 / frames);
+    requireAtlasCalibration(manifest, report, ['webgl2']);
+    save(aa.dir, 'summary', report);
+    assert.equal(compareBrowser(ab.dir, aa.dir).verdict, 'pass');
+  }
 });
 
 test('atlas binds the driver and block order in both directions while retaining historical and offline comparisons', t => {

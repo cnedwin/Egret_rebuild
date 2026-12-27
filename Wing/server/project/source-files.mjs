@@ -3,7 +3,7 @@
 // the code browser's additional formats out of bundles, exports and AI requests.
 import fs from 'node:fs';
 import path from 'node:path';
-import { projectFile, validSegment } from '../project-modules.mjs';
+import { moduleExtension, projectFile, validSegment } from '../project-modules.mjs';
 
 export const moduleLimit = 4 * 1024 * 1024;
 export const historicalFormat = /\.(?:ts|tsx|mts|mjs|js|json)$/i;
@@ -23,6 +23,15 @@ const outputRoot = /^(?:types\/egret|dist|build|out|outputs?|target|exports?|cov
 const visible = (file, includeLocal = false) =>
   !outputRoot.test(file) &&
   file.split('/').every(part => validSegment(part) && !excluded.test(part) && (includeLocal || !dependency.test(part)));
+// Extra modules are inputs to the revision, never targets of a rollback.
+export const snapshotDependency = file =>
+  typeof file === 'string' &&
+  (!file.startsWith('src/') || localDependency(file) || /\.cjs$/i.test(file)) &&
+  moduleExtension.test(file) &&
+  !/\.d\.ts$/i.test(file) &&
+  file !== 'game.mjs' &&
+  visible(file, localDependency(file));
+
 const stat = file => fs.lstatSync(file, { throwIfNoEntry: false });
 const nested = dir => !!stat(path.join(dir, 'wing.project.json'));
 

@@ -46,13 +46,25 @@ export function importedSpecifiers(code) {
   return inspectSpecifiers(code);
 }
 
-export function inspectSpecifiers(code, note) {
-  let program;
+function moduleProgram(code) {
   try {
-    program = parse(code, { ecmaVersion: 'latest', sourceType: 'module', allowHashBang: true });
+    return parse(code, { ecmaVersion: 'latest', sourceType: 'module', allowHashBang: true });
   } catch {
-    return [];
+    return null;
   }
+}
+
+// Only a direct static import links the bridge unconditionally. A literal in
+// import() or require() may live in a dead branch or a function never called.
+export function staticImports(code) {
+  return (moduleProgram(code)?.body ?? [])
+    .filter(node => node.type === 'ImportDeclaration' && !node.attributes?.length)
+    .map(node => node.source.value);
+}
+
+export function inspectSpecifiers(code, note) {
+  const program = moduleProgram(code);
+  if (!program) return [];
   const names = [];
   const literal = node =>
     node?.type === 'Literal' && typeof node.value === 'string'

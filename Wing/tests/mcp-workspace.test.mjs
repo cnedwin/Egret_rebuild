@@ -8,6 +8,9 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import WebSocket from 'ws';
+import { MemoryEngine } from '../server/memory-engine.mjs';
+import { startPreview } from '../server/play-preview.mjs';
+import { restoreHistory } from '../server/project/history.mjs';
 import { WorkspaceManager } from '../server/workspace-manager.mjs';
 import { createMcpDispatcher } from '../server/mcp-server.mjs';
 import { createWingServer, ROOT_DIR } from '../server/index.mjs';
@@ -476,3 +479,160 @@ for (const transport of ['HTTP', 'stdio']) {
     assert.deepEqual(tree(dir), original);
   });
 }
+
+function modularFixture(t, template = false) {
+  const { root, workspace } = workspaceFixture(t);
+  const projectId = 'five-lanterns';
+  const dir = path.join(template ? workspace.templatesRoot : workspace.getUserWorkspaceRoot(), projectId);
+  seedProject(dir, projectId);
+  fs.mkdirSync(path.join(dir, 'src'));
+  const put = (name, text) => fs.writeFileSync(path.join(dir, name), text);
+  put('game.mjs', "import './src/main.ts';");
+  put('src/main.ts', 'console.log(1);');
+  const memory = new MemoryEngine(workspace.templatesRoot, id => workspace.resolveProjectDir(id));
+  const dispatcher = createMcpDispatcher({
+    workspace,
+    memory,
+    ensureWritableTarget: (id, options) => workspace.writableProject(id, undefined, options)
+  });
+  const invoke = async (name, args) => {
+    const { result, error } = await dispatcher.handleRpc({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name, arguments: { projectId, ...args } }
+    });
+    return error ? { error: error.data?.code ?? error.message } : JSON.parse(result.content[0].text);
+  };
+  const read = paths => invoke('wing_get_project', { paths });
+  const write = (baseVersion, content, tuning) =>
+    invoke('wing_write_game', { baseVersion, sourceFiles: { 'src/main.ts': content }, tuning });
+  return { root, workspace, memory, dir, projectId, put, read, write };
+}
+
+test('MCP versions and historical preview follow reachable read-only modules across src', async t => {
+  const { root, workspace, memory, dir, projectId, put, read, write } = modularFixture(t);
+  const main = "import { points } from '../score'; console.log(points);";
+  const score = "import { value } from './src/score.cjs'; export const points: number = value;";
+  put('src/main.ts', main);
+  put('score.ts', score);
+  put('src/score.cjs', 'export const value = 2;');
+  const first = await read();
+  assert.deepEqual(first.editableFiles, ['src/main.ts']);
+  put('unused.ts', 'export const unused = 10;');
+  put('src/unused.cjs', 'export const unused = 11;');
+  assert.equal((await read()).baseVersion, first.baseVersion);
+  put('score.ts', score + '\n');
+  const second = await read();
+  assert.notEqual(second.baseVersion, first.baseVersion);
+  assert.equal((await write(first.baseVersion, main + ' console.log(2);')).error, 'PROJECT_CONFLICT');
+  put('src/score.cjs', 'export const value = 49;');
+  const third = await read();
+  assert.notEqual(third.baseVersion, second.baseVersion);
+  assert.equal((await write(second.baseVersion, main + ' console.log(2);')).error, 'PROJECT_CONFLICT');
+  for (const name of ['score.ts', 'src/score.cjs']) assert.equal((await read([name])).error, 'MODULE_PATH_INVALID');
+  const saved = await write(third.baseVersion, main + ' console.log(2);');
+  assert.equal(saved.revision, 2, JSON.stringify(saved));
+  const snap = memory.getRevisions(projectId).at(-1);
+  assert.deepEqual(Object.keys(snap.sourceFiles).sort(), ['score.ts', 'src/main.ts', 'src/score.cjs']);
+  assert.match(snap.code, /const value = 49/);
+  assert.match(snap.code, /const points\s*= value/);
+  const { exportProjectSourceZip } = await import('../server/exporter.mjs');
+  const archive = unzipSync(
+    await exportProjectSourceZip({
+      projectDir: dir,
+      vendorDir: path.join(ROOT_DIR, 'vendor'),
+      sdkPath: path.join(ROOT_DIR, 'public/runtime/wing-sdk.mjs')
+    })
+  );
+  for (const name of ['score.ts', 'src/score.cjs'])
+    assert.equal(Buffer.from(archive[name]).toString(), snap.sourceFiles[name]);
+  assert.equal(archive['unused.ts'], undefined);
+  assert.equal(archive['src/unused.cjs'], undefined);
+  const restore = () => restoreHistory(workspace, memory, projectId, undefined, { revision: 2, preview: true });
+  const scope = await restore();
+  for (const name of ['score.ts', 'src/score.cjs']) assert.ok(!scope.restored.includes(name));
+  put('src/score.cjs', 'export const value = 71;');
+  await assert.rejects(restore(), { code: 'REVISION_INVALID' });
+  assert.equal((await write((await read()).baseVersion, main + ' console.log(3);')).revision, 3);
+  const preview = await startPreview({
+    hosts: ['127.0.0.1'],
+    originFile: path.join(root, 'origins', 'test.json'),
+    workbenchPort: 0,
+    publicDir: path.join(ROOT_DIR, 'public'),
+    resolveProject: id => workspace.resolveProjectDir(id),
+    withHistory: true
+  });
+  t.after(() => preview.close());
+  const load = async name => {
+    const res = await fetch(preview.url + '/games-live/' + projectId + '/' + name);
+    assert.equal(res.status, 200, name);
+    return res.text();
+  };
+  assert.match(await load('src/main.ts?rev=2'), /\.\.\/score\.ts\?rev=2/);
+  assert.match(await load('score.ts?rev=2'), /\.\/src\/score\.cjs\?rev=2/);
+  assert.match(await load('src/score.cjs?rev=2'), /value = 49/);
+  assert.match(await load('src/score.cjs'), /value = 71/);
+});
+
+test('MCP checks dependencies introduced by the edit before making a copy and at commit', async t => {
+  const { root, workspace, dir, put, read, write } = modularFixture(t, true);
+  const outside = path.join(root, 'other.ts');
+  fs.writeFileSync(outside, 'export const points = 7;');
+  fs.linkSync(outside, path.join(dir, 'score.ts'));
+  const main = "import { points } from '../score.ts'; console.log(points);";
+  const { baseVersion } = await read();
+  assert.match((await write(baseVersion, main)).error, /score\.ts/);
+  assert.deepEqual(fs.readdirSync(workspace.getUserWorkspaceRoot()), []);
+  fs.unlinkSync(path.join(dir, 'score.ts'));
+  put('score.ts', 'export const points = 8;');
+  const copy = workspace.writableProject.bind(workspace);
+  let fork;
+  workspace.writableProject = async (...args) => {
+    const target = await copy(...args);
+    fork = target.dir;
+    fs.writeFileSync(path.join(fork, 'score.ts'), 'export const points = 9;');
+    return target;
+  };
+  assert.equal((await write(baseVersion, main)).error, 'PROJECT_CONFLICT');
+  assert.equal(fs.readFileSync(path.join(fork, 'src/main.ts'), 'utf8'), 'console.log(1);');
+  assert.equal(fs.readFileSync(path.join(fork, 'score.ts'), 'utf8'), 'export const points = 9;');
+});
+
+test('MCP refuses conditional or deferred bridges before copying a template', async t => {
+  const { workspace, dir, put, read, write } = modularFixture(t, true);
+  for (const bridge of [
+    "if (false) import('./src/main.ts'); console.log(7);",
+    "function start() { return require('./src/main.ts'); }",
+    "import('./src/main.ts');",
+    "import './src/main.ts' with { type: 'json' };"
+  ]) {
+    put('game.mjs', bridge);
+    const before = tree(dir);
+    assert.equal((await write((await read()).baseVersion, 'console.log(4);')).error, 'MODULE_BRIDGE_INVALID');
+    assert.deepEqual(tree(dir), before);
+    assert.deepEqual(fs.readdirSync(workspace.getUserWorkspaceRoot()), []);
+  }
+});
+
+test('MCP checks changed limits even for the same value and keeps untouched historical ratios', async t => {
+  const { workspace, dir, put, read, write } = modularFixture(t, true);
+  const speed = { key: 'speed', min: 1, max: 4, step: 0.5, value: 2 };
+  const ratio = { key: 'ratio', min: 1, max: 4, step: 0.1, value: 13 / 7 };
+  put('tuning.json', JSON.stringify({ parameters: [speed, ratio] }));
+  const { baseVersion } = await read();
+  const change = patch => write(baseVersion, 'console.log(1);', { parameters: [{ ...speed, ...patch }, ratio] });
+  for (const patch of [{ min: 3 }, { max: 1 }, { step: 0.75 }, { step: 0 }, { min: 'invalid' }])
+    assert.equal((await change(patch)).error, 'TUNING_INVALID');
+  assert.equal((await change({})).unchanged, true);
+  assert.deepEqual(fs.readdirSync(workspace.getUserWorkspaceRoot()), []);
+  fs.mkdirSync(path.join(dir, '.wing'), { recursive: true });
+  put('.wing/pins.json', JSON.stringify({ pins: [{ key: 'speed', value: 2 }] }));
+  const pinned = await write((await read()).baseVersion, 'console.log(1);', {
+    parameters: [{ ...speed, value: 3, min: 3 }, ratio]
+  });
+  assert.equal(pinned.error, 'TUNING_INVALID');
+  assert.deepEqual(fs.readdirSync(workspace.getUserWorkspaceRoot()), []);
+  fs.unlinkSync(path.join(dir, '.wing/pins.json'));
+  assert.equal((await change({ max: 5 })).ok, true);
+});

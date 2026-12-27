@@ -97,7 +97,7 @@ export function cacheAsBitmap(
       if (picture && rect) {
         // Only the accepted capture counts. Dense frames may still fall back to a direct traversal.
         reason = 'budget';
-        return { rect, token: picture.token, accept };
+        return { rect, token: picture.token, accept, maxCommands: host.maxCommands };
       }
       if (queued) return;
       if (stable++ === 0 && host.warmSampler) {

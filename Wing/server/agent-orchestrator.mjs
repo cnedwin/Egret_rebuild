@@ -10,6 +10,9 @@
 import crypto from 'node:crypto';
 import { parse } from 'acorn';
 import os from 'node:os';
+import { isDeepStrictEqual } from 'node:util';
+import { candidateCode } from './retro-sources.mjs';
+import { snapshotDependency } from './project/source-files.mjs';
 import { bibleNow, bibleWith, collectModularSrcFiles } from './memory-engine.mjs';
 import { projectKey, writeJsonAtomic } from './workspace-manager.mjs';
 import { readJsonOr, writeFileDurable } from './durable-file.mjs';
@@ -2459,6 +2462,7 @@ export class AgentOrchestrator {
 
     this.reportProgress(projectId, 'memory', '🧠 正在看这个游戏定下的内容、最近的修改和你锁定的手感…');
     const identity = projectKey({ id: projectId, dir });
+    let verifyPatch;
     const verify = () => {
       if (projectKey({ id: projectId, dir: this.resolveDir(projectId) }) !== identity)
         throw Object.assign(new Error('工作区已切换，未提交候选。'), { code: 'PROJECT_CONFLICT', status: 409 });
@@ -2468,6 +2472,7 @@ export class AgentOrchestrator {
           code: 'PROJECT_CONFLICT',
           status: 409
         });
+      verifyPatch?.();
     };
     const initial = readProject(dir, () => ({
       meta: projectBytes(dir, 'wing.project.json'),
@@ -2647,7 +2652,8 @@ export class AgentOrchestrator {
       // Repair attempts can run for minutes. Never write candidate patches into the running game.
       using trial = fs.mkdtempDisposableSync(path.join(os.tmpdir(), 'wing-patch-'));
       const sandbox = trial.path;
-      const before = readProject(dir, () => collectModularSrcFiles(dir));
+      const imports = new Map();
+      const before = readProject(dir, () => collectModularSrcFiles(dir, {}, imports));
       if (!before) throw Object.assign(new Error('脚本入口已更改。'), { status: 409, code: 'PROJECT_CONFLICT' });
       for (const [name, content] of Object.entries({
         ...before,
@@ -2715,13 +2721,15 @@ export class AgentOrchestrator {
                 ' Answer with ONLY one ```json block: { "patches": [ { "file": "src/…", "search": "exact existing text of that file", "replace": "the corrected text" } ] }.' +
                 knowledge,
               `PROBLEMS:\n${describeEngineProblems(problems)}`,
-              ...[...new Set(problems.map(found => found.file))].map(file => {
-                let content = '';
-                try {
-                  content = fs.readFileSync(path.join(sandbox, file), 'utf8');
-                } catch {}
-                return `### ${file}\n\`\`\`ts\n${content}\n\`\`\``;
-              })
+              ...[...new Set(problems.map(found => found.file))]
+                .filter(file => !snapshotDependency(file))
+                .map(file => {
+                  let content = '';
+                  try {
+                    content = fs.readFileSync(path.join(sandbox, file), 'utf8');
+                  } catch {}
+                  return `### ${file}\n\`\`\`ts\n${content}\n\`\`\``;
+                })
             ].join('\n\n'),
           apply: (fix, parsed) => {
             if (!fix?.patches?.length) return null;
@@ -2748,7 +2756,6 @@ export class AgentOrchestrator {
           ].join('\n\n'),
           revisionSummary: written.parsed.summary,
           tuning: written.parsed.tuning || currentTuning,
-          gameMjs: bundleModularTsProject(sandbox),
           keepBridge: true
         };
         engineUsed = `${written.engineUsed} (局部 Diff 补丁)`;
@@ -2786,14 +2793,26 @@ export class AgentOrchestrator {
           offline: true
         };
       }
-      stagedSources = { ...before };
+      const files = Object.create(null);
       for (const { file } of patchedFiles) {
-        if (!Object.hasOwn(before, file))
+        if (!Object.hasOwn(before, file) || snapshotDependency(file))
           throw Object.assign(new Error('补丁文件不在模块清单内。'), { status: 409, code: 'PROJECT_CONFLICT' });
         const after = projectBytes(sandbox, file);
         staged[file] = { before: before[file], after };
-        stagedSources[file] = after.toString('utf8');
+        files[file] = after.toString('utf8');
       }
+      // The sandbox holds the old dependencies. Resolve the patched imports against
+      // the project and use that same candidate for both the bundle and history.
+      const collect = () => collectModularSrcFiles(dir, files, imports);
+      stagedSources = readProject(dir, collect);
+      verifyPatch = () => {
+        if (!stagedSources || !isDeepStrictEqual(stagedSources, collect()))
+          throw Object.assign(new Error('制作期间工程源码或依赖已变更，未提交候选。'), {
+            status: 409,
+            code: 'PROJECT_CONFLICT'
+          });
+      };
+      if (stagedSources) result.gameMjs = candidateCode(dir, stagedSources, files);
     } else {
       // === LEGACY SINGLE-FILE `game.mjs` PIPELINE ===
       const editPrompt = [

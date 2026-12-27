@@ -295,3 +295,45 @@ test('MG05 a packaged Wing answers from the guide it carries, with no checkout a
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('MG08 strict checks follow the selected release without running its code or maintaining the cache', async t => {
+  const root = games();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const project = path.join(root, 'lantern');
+  const version = '7.99.0';
+  const engines = path.join(process.env.EGRET_WING_HOME, 'engines');
+  const release = path.join(engines, version);
+  const stale = path.join(engines, '.work-check');
+  fs.mkdirSync(stale, { recursive: true });
+  fs.utimesSync(stale, 1, 1);
+  const pkg = path.join(release, 'egret2d');
+  fs.mkdirSync(pkg, { recursive: true });
+  fs.writeFileSync(path.join(release, 'engine.json'), JSON.stringify({ version, verified: true }));
+  fs.writeFileSync(path.join(pkg, 'egret2d.d.ts'), "export { setZIndex, Sprite } from 'engine';");
+  const module = path.join(pkg, 'egret2d.mjs');
+  fs.writeFileSync(module, 'throw Error("never run"); const a = 1; export { a as setZIndex };');
+  fs.writeFileSync(
+    path.join(project, 'game.mjs'),
+    "import { setZIndex } from '@egret/engine/display'; console.log(setZIndex);"
+  );
+  const mcp = dispatcher(root);
+  async function check(engine) {
+    fs.writeFileSync(path.join(project, 'wing.project.json'), JSON.stringify({ id: 'lantern', engine, mode: '2d' }));
+    return JSON.parse(textOf(await call(mcp, 'wing_check_project', { projectId: 'lantern', strict: true })));
+  }
+  const builtin = await check('builtin');
+  assert.equal(builtin.ok, false);
+  assert.match(builtin.diagnostics[0].message, /setZIndex.*builtin/);
+  assert.equal((await check(version)).ok, true);
+  assert.equal((await check('default')).ok, true);
+  fs.writeFileSync(module, 'const b = 2; export { b as Sprite };');
+  const mismatch = await check(version);
+  assert.equal(mismatch.ok, false);
+  assert.match(mismatch.diagnostics[0].message, /setZIndex.*7\.99\.0/);
+  fs.unlinkSync(module);
+  assert.equal((await check(version)).coverage.complete, false);
+  fs.writeFileSync(module, 'const a = 1; export { a as setZIndex };');
+  fs.unlinkSync(path.join(pkg, 'egret2d.d.ts'));
+  assert.equal((await check(version)).coverage.complete, false);
+  assert.ok(fs.existsSync(stale));
+});

@@ -19,6 +19,7 @@ import {
 export { importedSpecifiers, publicModule, validSegment };
 import { ICON_SLOT, readRelease } from './release-kit.mjs';
 import { maxModelBytes } from './model-lod.mjs';
+import { snapshotDependency } from './project/source-files.mjs';
 import { previewReader } from './preview-identity.mjs';
 import { gameTextureBytes } from './studio-texture.mjs';
 import { slotLevels } from './slot-lod.mjs';
@@ -69,8 +70,8 @@ export function acceptsAuthority(req, hosts, ports = [req.socket.localPort]) {
 }
 
 // Other project directories expose only runtime modules reachable from the entry.
-function importsModule(dir, requested, files) {
-  const pending = ['game.mjs'];
+function importsModule(dir, requested, files, snapshot = false) {
+  const pending = [snapshot ? 'src/main.ts' : 'game.mjs'];
   const visited = new Set();
   while (pending.length) {
     const file = pending.pop();
@@ -78,12 +79,12 @@ function importsModule(dir, requested, files) {
     visited.add(file);
     // Follow the exact module graph of this player, including newly created draft modules.
     const virtual = files && Object.hasOwn(files, file);
-    const target = virtual ? null : publicModule(dir, file);
+    const target = virtual || snapshot ? null : publicModule(dir, file);
     if (virtual ? typeof files[file] !== 'string' : !target) continue;
     if (file === requested) return true;
     const source = virtual ? files[file] : fs.readFileSync(target, 'utf8');
     for (const name of runtimeImports(file, source)) {
-      const match = resolveModule(dir, file, name, files);
+      const match = resolveModule(dir, file, name, files, snapshot);
       if (match) pending.push(match.file);
     }
   }
@@ -502,7 +503,7 @@ class HistoryError extends Error {}
 
 function snapshotModule(file) {
   return (
-    file.startsWith('src/') &&
+    (file.startsWith('src/') || snapshotDependency(file)) &&
     moduleExtension.test(file) &&
     !/\.d\.ts$/i.test(file) &&
     file.split('/').every(p => validSegment(p) && !/^(?:private|node_modules|backups|assets)$/i.test(p))
@@ -568,7 +569,11 @@ function snapshotCode(dir, file, revision) {
       code = `globalThis.Egret ??= await import('${url}');\n` + code;
     }
   } else {
-    if (!snapshotModule(file) || typeof files?.[file] !== 'string')
+    if (
+      !snapshotModule(file) ||
+      typeof files?.[file] !== 'string' ||
+      (!file.startsWith('src/') && !importsModule(dir, file, files, true))
+    )
       throw new HistoryError('历史版本未保存此模块，已停止对照。');
     code = transpileModuleTextForLiveStage(files[file], path.join(dir, file), dir, files, String(tag));
   }

@@ -107,39 +107,81 @@ export async function readTargetGPU(
   owner: { readonly device: GPUDevice; readonly invalidated: boolean },
   texture: GPUTexture,
   width: number,
-  height: number
+  height: number,
+  unsafe: (cause: unknown, phase: 'readback' | 'cleanup') => void
 ): Promise<Uint8Array> {
-  if (surface.state !== 'ready' || owner.invalidated) throw new EgretError('RENDER_TARGET_STALE');
   const { device } = owner;
   const stride = width * 4,
     pitch = Math.ceil(stride / 256) * 256;
+  const cancelled = {};
+  const check = () => {
+    if (owner.invalidated) throw new EgretError('WEBGPU_DEVICE_LOST');
+    if (surface.state !== 'ready') throw cancelled;
+  };
+  const proof = async <T>(request: () => Promise<T>): Promise<T> => {
+    try {
+      return await request();
+    } catch (cause) {
+      if (!owner.invalidated) unsafe(cause, 'readback');
+      throw cause;
+    }
+  };
   let buffer: GPUBuffer | undefined,
-    mapped = false;
+    mapped = false,
+    bytes: Uint8Array | undefined;
+  const failures: unknown[] = [];
   try {
+    check();
     device.pushErrorScope('validation');
     try {
+      check();
       buffer = device.createBuffer({ size: pitch * height, usage: 9 }); // MAP_READ | COPY_DST
+      check();
       const encoder = device.createCommandEncoder();
+      check();
       encoder.copyTextureToBuffer({ texture }, { buffer, bytesPerRow: pitch }, { width, height });
-      device.queue.submit([encoder.finish()]);
-    } finally {
-      // Pop synchronously so no other submission enters this scope while the result is pending.
-      const validation = await device.popErrorScope();
-      if (validation) throw validation;
+      check();
+      const commands = encoder.finish();
+      check();
+      device.queue.submit([commands]);
+    } catch (cause) {
+      failures.push(cause);
     }
-    await buffer.mapAsync(1);
-    mapped = true;
-    const rows = new Uint8Array(buffer.getMappedRange()),
+    // A returned validation error refuses only this request. A missing scope result breaks the device proof.
+    const validation = await proof(() => device.popErrorScope());
+    if (validation) throw validation;
+    if (!failures.length && buffer) {
+      check();
+      const readable = buffer;
+      await proof(() => readable.mapAsync(1));
+      mapped = true;
+      check();
+      const rows = new Uint8Array(readable.getMappedRange());
       bytes = new Uint8Array(stride * height);
-    for (let y = 0; y < height; y++) bytes.set(rows.subarray(y * pitch, y * pitch + stride), y * stride);
-    return bytes;
+      for (let y = 0; y < height; y++) bytes.set(rows.subarray(y * pitch, y * pitch + stride), y * stride);
+    }
   } catch (cause) {
-    throw new EgretError('WEBGPU_READBACK_FAILED', { cause });
-  } finally {
+    failures.push(cause);
+  }
+  // Both operations are owed even if the first fails. Preserve the original cause for the caller.
+  if (buffer && !owner.invalidated) {
     try {
-      if (mapped) buffer!.unmap();
-    } finally {
-      buffer?.destroy();
+      if (mapped) buffer.unmap();
+    } catch (cause) {
+      failures.push(cause);
+      unsafe(cause, 'cleanup');
+    }
+    try {
+      buffer.destroy();
+    } catch (cause) {
+      failures.push(cause);
+      unsafe(cause, 'cleanup');
     }
   }
+  if (!failures.length && bytes) return bytes;
+  if (failures[0] === cancelled) {
+    if (failures.length === 1) throw new EgretError('RENDER_TARGET_CANCELLED');
+    failures.shift();
+  }
+  throw new EgretError('WEBGPU_READBACK_FAILED', { cause: failures[0], cleanupErrors: failures.slice(1) });
 }

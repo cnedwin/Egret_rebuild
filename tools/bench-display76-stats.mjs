@@ -124,19 +124,87 @@ export function checkAtlasProtocol(manifest, reference) {
   }
 }
 
+function checkBackends(backends) {
+  assert.ok(
+    Array.isArray(backends) &&
+      backends.length > 0 &&
+      new Set(backends).size === backends.length &&
+      backends.every(b => b === 'webgl2' || b === 'webgpu'),
+    'Expected distinct, supported browser backends'
+  );
+}
+
+const intervalAllowance = () => 0.5;
+const atlasGates = [
+  'cpu.p50',
+  'cpu.p95',
+  'cpu.p99',
+  'gpu.p50',
+  'gpu.p95',
+  'gpu.p99',
+  'intervalOver60HzPct',
+  'intervalOver120HzPct'
+];
+
+function checkAtlasReference(manifest) {
+  checkBackends(manifest.backends);
+  assert.ok(!manifest.probe && manifest.frames === 1800 && manifest.warmup === 300);
+  assert.equal(manifest.scene ?? 'atlas', 'atlas');
+  assert.equal(manifest.mode, 'aa');
+  assert.equal(manifest.pairs, 5);
+  for (const identity of [manifest.worker, manifest.build?.a?.sha256])
+    assert.match(identity, /^[0-9a-f]{64}$/, 'Invalid atlas calibration identity');
+}
+
+// A summary is an input, not proof of a pass. Reconstruct each allowed margin
+// and absolute change from the two arms, using the original protocol's units.
+function completeAtlasRecord(record, manifest) {
+  const { device, issues, metrics } = record;
+  if (!device || !Array.isArray(issues) || !Array.isArray(metrics)) return false;
+  if (record.backend === 'webgl2' ? typeof device.renderer !== 'string' : typeof device.vendor !== 'string')
+    return false;
+  return atlasGates.every(key => {
+    const matches = metrics.filter(m => m.key === key);
+    if (matches.length !== 1) return false;
+    const { rows, status, successes } = matches[0];
+    if (!Array.isArray(rows) || rows.length !== manifest.pairs) return false;
+    const intervals = key.startsWith('intervalOver');
+    const excess = [];
+    for (const { a, b, observed, allowed } of rows) {
+      if (!Number.isFinite(a) || a < 0 || !Number.isFinite(b) || b < 0) return false;
+      const tolerance = intervals ? intervalAllowance() : margin('total', Number(key.slice(-2)), a, 'aa');
+      let delta = b - a;
+      if (intervals) {
+        const count = pct => Math.round((pct * manifest.frames) / 100);
+        const pct = frames => (frames * 100) / manifest.frames;
+        if (a > 100 || b > 100 || pct(count(a)) !== a || pct(count(b)) !== b) return false;
+        // Crossover subtracts counts before conversion. Earlier reports subtract percentages.
+        if (manifest.schedule) delta = pct(count(b) - count(a));
+      }
+      if (allowed !== tolerance / 2 || observed !== Math.abs(delta)) return false;
+      excess.push(observed - allowed);
+    }
+    return (
+      successes === excess.filter(value => value <= 0).length && status === (median(excess) <= 0 ? 'pass' : 'noisy')
+    );
+  });
+}
+
 // Validate the selected backends before opening a browser. A failed A/A is
 // evidence about repeatability and cannot support a version comparison.
 export function requireAtlasCalibration(protocol, reference, backends) {
+  checkBackends(backends);
+  checkAtlasReference(reference.manifest);
   checkAtlasProtocol(protocol, reference.manifest);
-  assert.equal(reference.manifest.mode, 'aa');
-  assert.equal(reference.manifest.pairs, 5);
   for (const backend of backends) {
-    const result = reference.records.find(r => r.backend === backend);
+    const matches = reference.records.filter(r => r.backend === backend);
+    const [result] = matches;
     assert.ok(
-      result?.metrics.length &&
+      reference.manifest.backends.includes(backend) &&
+        matches.length === 1 &&
         !result.issues.length &&
-        result.metrics.every(m => m.status === 'pass' || m.status === 'report') &&
-        result.metrics.some(m => m.key === 'intervalOver120HzPct' && m.status === 'pass'),
+        completeAtlasRecord(result, reference.manifest) &&
+        result.metrics.every(m => (atlasGates.includes(m.key) ? m.status === 'pass' : m.status === 'report')),
       'Missing or unstable atlas calibration for ' + backend
     );
   }
@@ -205,6 +273,9 @@ export function compareBrowser(directory, calibration) {
   const manifest = read(directory, 'manifest');
   const reference = calibration && read(calibration, 'summary');
   const { mode, pairs, frames, backends, scene = 'atlas' } = manifest;
+  checkBackends(backends);
+  assert.ok(['atlas', 'shop', 'dynamic', 'target'].includes(scene));
+  assert.ok(mode === 'aa' || mode === (scene === 'atlas' ? 'ab' : 'bc'));
   const target = scene === 'target';
   const shop = scene === 'shop';
   const atlas = scene === 'atlas';
@@ -213,6 +284,7 @@ export function compareBrowser(directory, calibration) {
   assert.equal(pairs, mode === 'aa' ? 5 : 7);
   if (reference) {
     const ref = reference.manifest;
+    if (atlas) checkAtlasReference(ref);
     assert.equal(ref.mode, 'aa');
     assert.equal(ref.build.a.sha256, manifest.build[mode[0]].sha256);
     for (const key of ['worker', 'channel', 'browser', 'headless', 'bundler', 'scene', 'playwright', 'isolatedPairs'])
@@ -235,7 +307,9 @@ export function compareBrowser(directory, calibration) {
       })
     );
     const first = data[0][0];
-    const calibrated = reference?.records.find(r => r.backend === backend);
+    const matched = reference?.records.filter(r => r.backend === backend);
+    const calibrated = matched?.length === 1 && reference.manifest.backends.includes(backend) ? matched[0] : undefined;
+    const complete = !atlas || (calibrated && completeAtlasRecord(calibrated, reference.manifest));
     if (calibrated) assert.deepEqual(calibrated.device, first.device);
     const issues = new Set();
     if (first.device.fallback || /swiftshader|llvmpipe|software/i.test(first.device.renderer)) issues.add('software');
@@ -318,7 +392,7 @@ export function compareBrowser(directory, calibration) {
       });
       const successes = rows.filter(r => r.allowed !== null && r.observed <= r.allowed).length;
       const excess = marginFor ? median(rows.map(r => r.observed - r.allowed)) : null;
-      const quiet = calibrated?.metrics.find(m => m.key === key)?.status === 'pass';
+      const quiet = complete && calibrated?.metrics.find(m => m.key === key)?.status === 'pass';
       let status = 'report';
       if (marginFor) {
         if (mode === 'aa') status = excess <= 0 ? 'pass' : 'noisy';
@@ -416,8 +490,8 @@ export function compareBrowser(directory, calibration) {
         const key = 'intervalOver' + rate + 'HzPct';
         // Desktop crossover runs subtract integer counts before conversion. No
         // epsilon or rounding of the frame interval. Preserve historical reports.
-        if (atlas && manifest.schedule) add(key, over, () => 0.5, undefined, pct);
-        else add(key, arm => pct(over(arm)), atlas ? () => 0.5 : undefined);
+        if (atlas && manifest.schedule) add(key, over, intervalAllowance, undefined, pct);
+        else add(key, arm => pct(over(arm)), atlas ? intervalAllowance : undefined);
         add('cpuOver' + rate + 'HzPct', arm => (arm.samples.filter(s => s.total > 1000 / rate).length * 100) / frames);
       }
     const composition =

@@ -818,6 +818,48 @@ test('GL private target allocation and attachment failures never draw or publish
   }
 });
 
+test('a cached quad must fit the host command budget with its barriers and later siblings', async () => {
+  for (const maxCommands of [1, 2, 3, 4]) {
+    const f = glPorts();
+    const host = createSharedWebGL2Host({ canvas: f.canvas, maxCommands });
+    const engine = await egret.createEngineForProfile({ host }, egret.SHARED_FRAME_PROFILE_2D);
+    try {
+      const scope = engine.createScope();
+      const panel = engine.stage.addChild(scope.use(new egret.Sprite()));
+      panel.graphics.beginFill(0xff0000).drawRect(0, 0, 4, 4).endFill();
+      const cache = cacheAsBitmap(engine, scope, panel, { stableFrames: 1 });
+      const draw = () => engine.renderSharedFrame({ width: 8, height: 8 }).commands.map(c => c.kind);
+      assert.deepEqual(draw(), ['rect']);
+      await until(() => cache.state === 'ready');
+      const sibling = engine.stage.addChild(scope.use(new egret.Sprite()));
+      if (maxCommands > 1) sibling.graphics.beginFill(0x00ff00).drawRect(5, 0, 2, 2).endFill();
+      const direct = maxCommands === 1 ? ['rect'] : ['rect', 'rect'];
+      for (let n = 1; n <= 2; n++) {
+        assert.deepEqual(draw(), maxCommands === 4 ? ['barrier', 'rect', 'barrier', 'rect'] : direct);
+        assert.equal(cache.hits, maxCommands === 4 ? n : 0);
+        assert.equal(cache.reason, maxCommands === 4 ? 'hit' : 'budget');
+        assert.equal(cache.rebuilds, 1);
+        await host.whenIdle();
+      }
+      if (maxCommands === 3) {
+        sibling.visible = false;
+        assert.deepEqual(draw(), ['barrier', 'rect', 'barrier']);
+        assert.equal(cache.hits, 1);
+        assert.equal(cache.rebuilds, 1);
+        await host.whenIdle();
+      }
+      if (maxCommands === 1) {
+        sibling.graphics.beginFill(0x00ff00).drawRect(5, 0, 2, 2).endFill();
+        assert.throws(draw, e => e.cause?.code === 'WEBGL2_FRAME_BUDGET');
+        assert.equal(cache.hits, 0);
+      }
+    } finally {
+      await engine.dispose();
+    }
+    assert.equal(f.live().length, 0);
+  }
+});
+
 test('GL cached draws keep the current clear, viewport, readback ticket and target lifetime', async () => {
   const f = glPorts();
   const h = createSharedWebGL2Host({ canvas: f.canvas, enableReadback: true });

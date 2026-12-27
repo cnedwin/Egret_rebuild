@@ -43,7 +43,8 @@ const readPicture: NonNullable<typeof targetReaders.read> = async (
   pending,
   account,
   sample,
-  sweep
+  sweep,
+  unsafe
 ) => {
   const revision = layers.slots.get(surface)?.ready;
   if (!revision || surface.state !== 'ready' || busy) throw new EgretError('RENDER_TARGET_STALE');
@@ -55,7 +56,7 @@ const readPicture: NonNullable<typeof targetReaders.read> = async (
     const { readTargetGL, readTargetGPU } = await import('./shared/targetReadback2D.js');
     if ('native' in revision)
       return await readTargetGL(surface, revision.native, revision.owner.value as WebGLTexture, width, height);
-    return await readTargetGPU(surface, revision.owner, revision.resource.texture, width, height);
+    return await readTargetGPU(surface, revision.owner, revision.resource.texture, width, height, unsafe!);
   } finally {
     account(-bytes);
     layers.unpin(revision);
