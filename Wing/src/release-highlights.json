@@ -1,5 +1,26 @@
 [
   {
+    "version": "1.9.0",
+    "points": [
+      {
+        "en": "All 12 offline templates use Engine 7.6.0. Existing projects keep their selected engine version.",
+        "zh": "12 款离线模板均使用引擎 7.6.0，已有项目保留原先选择的引擎版本。"
+      },
+      {
+        "en": "The full Windows installer includes EGS 0.8.4. An in-app update keeps the existing host. Finish the match before updating the managed server.",
+        "zh": "Windows 完整安装包内置 EGS 0.8.4。应用内更新会保留已有服务端，可在对局结束后单独更新受管服务。"
+      },
+      {
+        "en": "The retro UI editor previews layer order and shows when the selected engine lacks optional display features.",
+        "zh": "复古 UI 编辑器可预览图层顺序，并在所选引擎缺少可选显示功能时给出提示。"
+      },
+      {
+        "en": "Wing checks the exported 3D model and skips unused four-view renders during refinement. Visual reviews still get the first draft from four angles.",
+        "zh": "精修 3D 模型时仍会检查导出的模型文件，同时省去多余的四视图绘制。首稿视觉复审保留四个角度。"
+      }
+    ]
+  },
+  {
     "version": "1.8.1",
     "points": [
       {
@@ -88,23 +109,6 @@
       {
         "en": "Try the PC export prototype with a matching full engine checkout. Build an unsigned game folder or app for the computer running Wing.",
         "zh": "使用配套的完整引擎源码，在「发布与测试 → PC 版」试用打包原型，为当前电脑生成未签名的游戏文件夹或应用包。"
-      }
-    ]
-  },
-  {
-    "version": "1.5.1",
-    "points": [
-      {
-        "en": "The full Windows installer now includes EGS 0.7.0. Open More → Multiplayer service to try the two-player quiz offline.",
-        "zh": "Windows 完整安装包内置 EGS 0.7.0。打开「更多 → 联机服务」，离线试玩双人抢答。"
-      },
-      {
-        "en": "Wing can install EGS 0.7.0 from npm and checks the CLI archive against its pinned SHA-512 digest before building.",
-        "zh": "Wing 可从 npm 自动安装 EGS 0.7.0，构建前会用预先记录的 SHA-512 校验 CLI 归档。"
-      },
-      {
-        "en": "Keep using EGS 0.6.x, including the copy bundled with Wing 1.5.0. Finish your game before confirming a managed update.",
-        "zh": "可继续使用 EGS 0.6.x，包括 Wing 1.5.0 随附的版本。请在对局结束后再确认更新。"
       }
     ]
   }

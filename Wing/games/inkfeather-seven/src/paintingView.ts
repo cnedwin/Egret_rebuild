@@ -36,16 +36,42 @@ export async function hangPainting(g: Game, w: Wing, island: Island, painting: P
   const canvas = document.createElement('canvas');
   canvas.width = width*density;
   canvas.height = height*density;
-  const ctx = canvas.getContext('2d')!;
-  ctx.scale(density,density);
   const signal = w.scenes.scope.signal;
-  const atlas = await wetBrushes(g,w).catch(() => null);
-  if (signal.aborted) return;
   // Same axes as the survey pins in the expedition chart. Away from the shore
   // the paper has a margin, so kills on the boundary still retain their splashes.
   const sx = width * .47 / island.halfWidth, sy = height * .475 / island.halfDepth;
   const px = (v: number) => width/2 + v*sx;
   const py = (v: number) => height/2 + v*sy;
+  const route = painting.route;
+  const end = painting.finalPoint;
+
+  // Keep the survey and its pins readable even when the host cannot make a bitmap.
+  function sketch(error: unknown) {
+    if (signal.aborted || mount.isDisposed) return;
+    console.warn('[Inkfeather Seven] Using a sketch for the route', error);
+    const pen = mount.graphics;
+    if (route.length) {
+      pen.lineStyle(1.4,0x246d6b,.8).moveTo(px(route[0].x),py(route[0].z));
+      const stride = Math.ceil(route.length/512);
+      for (let i=stride; i<route.length; i+=stride) pen.lineTo(px(route[i].x),py(route[i].z));
+      pen.lineTo(px(end.x),py(end.z));
+    }
+    pen.lineStyle(3,0x2a958f,.6);
+    for (const {from,to} of painting.dashes) {
+      pen.moveTo(px(from.x),py(from.z)).lineTo(px(to.x),py(to.z));
+    }
+    pen.lineStyle(2,0xffffff).beginFill(0x101820);
+    for (const boss of painting.bossFalls) {
+      const x=px(boss.x), y=py(boss.z);
+      pen.moveTo(x,y-7).lineTo(x+7,y).lineTo(x,y+7).lineTo(x-7,y).lineTo(x,y-7);
+    }
+    pen.endFill().beginFill(0x007f82).drawCircle(px(end.x),py(end.z),7).endFill();
+  }
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return sketch(new Error('No 2D canvas context'));
+  ctx.scale(density,density);
+  const atlas = await wetBrushes(g,w).catch(() => null);
+  if (signal.aborted) return;
 
   function stroke(index: number, atX: number, atY: number, angle: number, breadth: number, depth: number) {
     ctx.save();
@@ -63,8 +89,6 @@ export async function hangPainting(g: Game, w: Wing, island: Island, painting: P
     }
     ctx.restore();
   }
-  const route = painting.route;
-  const end = painting.finalPoint;
   ctx.lineCap = ctx.lineJoin = 'round';
   for (const [i,dash] of painting.dashes.entries()) {
     const ax=px(dash.from.x), ay=py(dash.from.z), bx=px(dash.to.x), by=py(dash.to.z);
@@ -146,7 +170,12 @@ export async function hangPainting(g: Game, w: Wing, island: Island, painting: P
   }
   for (const boss of painting.bossFalls) pin(boss,false);
   pin(end,true);
-  const texture = await g.browser.textureFromCanvas(canvas);
+  let texture: Awaited<ReturnType<Game['browser']['textureFromCanvas']>>;
+  try {
+    texture = await g.browser.textureFromCanvas(canvas);
+  } catch (error) {
+    return sketch(error);
+  }
   if (signal.aborted || mount.isDisposed) { texture.release(); return; }
   const bitmap = new Bitmap(texture);
   bitmap.scaleX = bitmap.scaleY = 1/density;

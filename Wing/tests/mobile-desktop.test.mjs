@@ -20,7 +20,7 @@ const packs = {
 };
 
 // The real workbench sees a private game, an offline engine and no usable signing profile.
-async function workbench(t, desktop, inputs = {}, missingKit = false) {
+async function workbench(t, desktop, inputs = {}, { missingKit = false, template, legacy = false } = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-mobile-desktop-'));
   const gamesRoot = path.join(home, 'games');
   const previous = new Map();
@@ -34,9 +34,11 @@ async function workbench(t, desktop, inputs = {}, missingKit = false) {
     process.env[key] = value;
   }
   let app;
+  let verifyMeta;
   t.after(async () => {
     try {
       await app?.close();
+      verifyMeta?.();
     } finally {
       for (const [key, value] of previous) {
         if (value === undefined) delete process.env[key];
@@ -45,9 +47,18 @@ async function workbench(t, desktop, inputs = {}, missingKit = false) {
       fs.rmSync(home, { recursive: true, force: true, maxRetries: 3 });
     }
   });
-  fs.cpSync(path.join(ROOT_DIR, 'tests/fixtures/games', id), path.join(gamesRoot, id), { recursive: true });
+  const source = template ? path.join(ROOT_DIR, 'games', template) : path.join(ROOT_DIR, 'tests/fixtures/games', id);
+  fs.cpSync(source, path.join(gamesRoot, template || id), { recursive: true });
+  if (legacy) {
+    const file = path.join(gamesRoot, template || id, 'wing.project.json');
+    const meta = JSON.parse(fs.readFileSync(file, 'utf8'));
+    delete meta.mode;
+    const original = JSON.stringify(meta);
+    fs.writeFileSync(file, original);
+    verifyMeta = () => assert.equal(fs.readFileSync(file, 'utf8'), original);
+  }
   for (const [filename, bytes] of Object.entries(inputs)) {
-    const folder = path.join(gamesRoot, id, 'native', 'ios');
+    const folder = path.join(gamesRoot, template || id, 'native', 'ios');
     fs.mkdirSync(folder, { recursive: true });
     fs.writeFileSync(path.join(folder, filename), bytes);
   }
@@ -140,7 +151,7 @@ test('the review returns configuration presence without disclosure or a signing 
 });
 
 test('a missing RSDK blocks native export in the project summary, without affecting H5', async t => {
-  const url = await workbench(t, true, {}, true);
+  const url = await workbench(t, true, {}, { missingKit: true });
   const get = async target => (await fetch(url + exportRoute + 'mobile' + target)).json();
   for (const target of ['ios', 'android', 'harmonyos']) {
     assert.match((await get('?target=' + target + '&runtime=native')).exportIssue, /RSDK/);
@@ -163,8 +174,44 @@ test('only the native iOS mobile summary reports the CDN without disclosing the 
 });
 
 const skip = !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to test the built workbench';
+for (const desktop of [false, true]) {
+  const surface = desktop ? 'desktop app' : 'browser';
+  test('PC export describes the unsigned prototype and World3D limits in the ' + surface, { skip }, async t => {
+    const url = await workbench(t, desktop, {}, { template: 'kitewake', missingKit: true, legacy: desktop });
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ headless: true, executablePath: process.env.WING_TEST_BROWSER_EXE });
+    try {
+      const page = await browser.newPage({ viewport: { width: 960, height: 720 } });
+      const calls = [];
+      page.on('request', req => {
+        if (new URL(req.url()).pathname.endsWith('/pc/folder')) calls.push(req.method());
+      });
+      await page.goto(url);
+      await page.getByTestId('open-publish-modal').click();
+      const panel = page.getByTestId('pc-export');
+      await panel.getByText(/World3D.*E3DB/).waitFor();
+      if (desktop) await panel.locator('.mobile-prereq').waitFor();
+      const copy = await panel.innerText();
+      assert.match(copy, /原型/);
+      assert.match(copy, /未签名/);
+      assert.match(copy, /可组合.*World3D.*E3DB/);
+      assert.match(copy, /Steam.*本地暂存/);
+      assert.doesNotMatch(copy, /可上传 Steam|GL 兼容档/);
+      assert.equal(await panel.getByTestId('btn-build-pc').count(), Number(desktop));
+      if (desktop) {
+        assert.match(copy, /Direct3D 12|Vulkan|Metal/);
+        assert.ok(calls.length > 0 && calls.every(method => method === 'GET'));
+      } else {
+        assert.deepEqual(calls, []);
+      }
+    } finally {
+      await browser.close();
+    }
+  });
+}
+
 test('native export explains a missing kit without promising a project or switching runtime', { skip }, async t => {
-  const url = await workbench(t, true, {}, true);
+  const url = await workbench(t, true, {}, { missingKit: true });
   const { chromium } = await import('playwright-core');
   const browser = await chromium.launch({ headless: true, executablePath: process.env.WING_TEST_BROWSER_EXE });
   try {
@@ -172,6 +219,14 @@ test('native export explains a missing kit without promising a project or switch
     await page.goto(url);
     await page.frameLocator('[data-testid="main-stage-iframe"]').locator('canvas').first().waitFor();
     await page.getByTestId('open-publish-modal').click();
+    const pc = page.getByTestId('pc-export');
+    await pc.locator('.mobile-prereq').waitFor();
+    assert.ok(await pc.getByTestId('btn-build-pc').isDisabled());
+    const copy = await pc.innerText();
+    assert.match(copy, /未签名/);
+    assert.match(copy, /Steam.*本地暂存/);
+    assert.doesNotMatch(copy, /World3D|可上传 Steam/);
+    assert.equal(copy.includes('GL 兼容档'), process.platform !== 'darwin');
     const panel = page.getByTestId('mobile-export');
     const button = name => panel.getByRole('button', { name, exact: true });
     await button('iOS').click();

@@ -7663,6 +7663,7 @@ export default function App() {
               desktop={desktopStatus?.isDesktopShell === true}
             />
             <PcExport
+              projectIs3d={projectIs3d}
               key={'pc-' + (editorKey ?? activeId)}
               projectKey={editorKey}
               revision={releaseSaved}

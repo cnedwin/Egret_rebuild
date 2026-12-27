@@ -6,7 +6,8 @@ import { callLine, entranceCaption, music, stageSounds } from '../audio.ts';
 import { bestStarsTotal } from '../ratings.ts';
 import { actOf, content, enemyOf, heroOf } from '../data.ts';
 import { DT, step, type FrameEvent } from '../rules.ts';
-import { currentLevel, startRun, state } from '../state.ts';
+import { LeftStage, MissingStageTexture } from './curtain-art.ts';
+import { currentLevel, snapshot, startRun, state } from '../state.ts';
 import { makePuppet } from './puppets.ts';
 import { saveGame, setupPause } from './screens.ts';
 import { lampLight, notice, page } from './chrome.ts';
@@ -319,7 +320,35 @@ export function registerLevel(w:WingContext) {
       frame=undefined;
       if(!state.heroId || !state.levelId || state.outcome!=='playing')
         startRun(state.heroId || content.heroes[0].id,state,currentLevel().id);
-      frame=await openLevel(game,wing);
+      const { signal } = wing.scenes.scope;
+      const current = () => !signal.aborted && wing.scenes.current === 'level';
+      try {
+        const next = await openLevel(game,wing);
+        if (current()) frame = next;
+      } catch (error) {
+        if (error instanceof LeftStage && !current()) return;
+        if (!(error instanceof MissingStageTexture) &&
+            !(error instanceof Error && 'code' in error && error.code === 'ASSET_LOAD_FAILED')) throw error;
+        if (!current()) return;
+        console.warn('[Stitch of Light] Stage artwork unavailable', error);
+        // A restart during setup would join this same attempt. Return on the first step
+        // so Continue can reopen the saved scene without starting or counting a new run.
+        game.after(0, () => {
+          if (!current()) return;
+          const returning = wing.scenes.goto('title');
+          const title = wing.scenes.scope;
+          void returning.then(() => {
+            if (title.signal.aborted || wing.scenes.current !== 'title') return;
+            const saved = wing.autoplay ? null : wing.progress.load<ReturnType<typeof snapshot>>('auto')?.run;
+            const retry = saved?.outcome === 'playing' && saved.heroId === state.heroId &&
+              saved.levelId === state.levelId && saved.attempt === state.attempt;
+            if (retry) wing.ui.toast(wing.language === 'en'
+              ? 'Stage unavailable. Choose Continue to retry.' : '舞台加载失败，请选「续演」重试。');
+            else wing.ui.toast(wing.language === 'en'
+              ? 'Stage unavailable. Try again from the title.' : '舞台加载失败，请从标题页重试。');
+          });
+        });
+      }
     },
     update(seconds) {frame?.(seconds);}
   });

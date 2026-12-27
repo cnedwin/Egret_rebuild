@@ -14,7 +14,7 @@ async function builtInPortrait(source: string, signal: AbortSignal) {
 }
 
 export function lampwright(game: PlayGame, wing: WingContext, layer: Sprite, original: Sprite) {
-  const source = wing.asset('hero-cen'), scope = game.scope;
+  const source = wing.asset('hero-cen'), scope = wing.scenes.scope;
   const request = new AbortController();
   scope.use({dispose:() => request.abort()});
   const ink = 0x091622, boot = 0x432322, coat = 0xf2941b, sun = 0xffda58, brass = 0xef9b43;

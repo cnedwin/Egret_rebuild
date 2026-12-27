@@ -236,7 +236,6 @@ export function makeFieldHud(game: PlayGame, wing: WingContext, initial: Run, ar
       rim.scaleX = rim.scaleY = data.input.stickRadius / 48;
     }
   }
-  update(initial);
-  void art.ready.then(()=>{ if(base.parent){ for(const { node } of slots.values())game.remove(node);slots.clear();gearVersion='';update(initial);} });
+  // The field's first paint runs after all the gear is ready, even on a resumed voyage.
   return { update, cover(covered:boolean){base.visible=!covered;if(covered){hints?.dispose();hints=null;}}, dim(ink:number){base.alpha=1-.83*ink;}, close() { hints?.dispose(); hints = null; } };
 }

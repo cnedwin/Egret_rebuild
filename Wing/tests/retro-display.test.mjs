@@ -46,7 +46,7 @@ const widgets = [
   }
 ];
 
-async function bridge(t, bundle) {
+async function bridge(t, bundle, setup = '') {
   const browser = await chromium.launch({ executablePath: browserPath, headless: true });
   t.after(() => browser.close());
   const page = await browser.newPage();
@@ -73,6 +73,7 @@ async function bridge(t, bundle) {
       window.__WING_RETRO_STAGE__ = true;
       window.kit = engineKit;
       window.events = [];
+      ${setup}
       window.game = await wingPlay({
         width:640, height:360, pixelRatio:1, pauseButton:false, renderMode:'continuous',
         setup(g, wing) {
@@ -247,8 +248,13 @@ test('Wing applies 7.6 display features to its own siblings and reads back actua
       reads: kit.getDisplayTextureStats(game.engine).readbacks,
       pending: kit.getDisplayTextureStats(game.engine).pendingWrites
     }));
+  // The background bitmap cache also contributes to pendingWrites. It can still be baking after all three
+  // inspector readbacks finish. Check both counters on the same frame after the first actual cache hit.
+  await frame.waitForFunction(() => {
+    const stats = kit.getDisplayTextureStats(game.engine);
+    return stats.cacheHits > 0 && stats.pendingWrites === 0;
+  });
   assert.deepEqual(await stats(), { rootSorted: false, active: 1, reads: 3, pending: 0 });
-  await frame.waitForFunction(() => kit.getDisplayTextureStats(game.engine).cacheHits > 0);
   const refreshed = await apply(widgets, true);
   assert.ok(refreshed.back.cacheAsBitmap.hits > 0);
   assert.ok(refreshed.back.cacheAsBitmap.rebuilds > 0);
@@ -275,6 +281,38 @@ test('Wing applies 7.6 display features to its own siblings and reads back actua
   assert.deepEqual(after, {});
   assert.equal((await stats()).active, 0);
   assert.equal(await frame.evaluate(() => game.ui.numChildren), base);
+  assert.deepEqual(errors, []);
+});
+
+test('a busy snapshot waits for the submitted frames before drawing and reads the pixels just once', {
+  skip: displaySkip
+}, async t => {
+  // Keep the real host and render target. Model a queue that cannot admit another draw until its current
+  // submissions finish even if the browser continues delivering animation frames.
+  const { frame, apply, errors } = await bridge(
+    t,
+    displayBundle,
+    `
+    window.__WING_STANDALONE_EGRET__ = true;
+    window.drained = false;
+    window.Egret = { ...engineKit, createRenderTexture2D(...args) {
+      const target = engineKit.createRenderTexture2D(...args);
+      const host = game.browser.host;
+      const status = host.getStatus.bind(host), idle = host.whenIdle.bind(host);
+      host.getStatus = () => window.drained ? status() : { ...status(), pendingFrames: 2 };
+      host.whenIdle = async () => { await idle(); window.drained = true; };
+      return Object.create(target, { draw: { value: (...options) => {
+        if (!window.drained) throw Object.assign(Error('busy'), {code: 'WEBGL2_BACKPRESSURE'});
+        return target.draw(...options);
+      }}});
+    }};
+  `
+  );
+  const { panel } = await apply([
+    { id: 'panel', kind: 'panel', x: 150, y: 110, width: 50, height: 40, renderTexture: true }
+  ]);
+  assert.equal(panel.renderTexture.state, 'ready', panel.renderTexture.reason);
+  assert.equal(await frame.evaluate(() => kit.getDisplayTextureStats(game.engine).readbacks), 1);
   assert.deepEqual(errors, []);
 });
 

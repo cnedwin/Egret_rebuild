@@ -1,10 +1,10 @@
 import {createTexturedGeometry2D,Mesh2D,type AssetLease,type PlayGame,type Sprite,type Texture} from '@egret/2d';
-import {effectTexture} from './effectTexture.ts';
+import { effectTexture, keepTexture } from './effectTexture.ts';
 
 // All branches in one cast share a strip of ink with a bright core and soft teal edges.
 // Their real endpoints arrive over several ticks. Upload the accumulated line mesh once per changed frame.
-export function dischargeTrace(game:PlayGame,layer:Sprite,capacity:number) {
-  const scope=game.scope,xy=new Float32Array(capacity*8),uv=new Float32Array(capacity*8);
+export function dischargeTrace(game:PlayGame,layer:Sprite,capacity:number,scope:PlayGame['scope']) {
+  const xy=new Float32Array(capacity*8),uv=new Float32Array(capacity*8);
   const colors=new Float32Array(capacity*16).fill(1);
   const indices=new Uint16Array(capacity*6);
   for(let i=0;i<capacity;i++){
@@ -20,8 +20,7 @@ export function dischargeTrace(game:PlayGame,layer:Sprite,capacity:number) {
     }
     brush.fillStyle=tint;brush.fillRect(0,0,4,32);
   }).then(lease=>{
-    if(!lease)return;
-    if(scope.state==='open')skin=scope.use(lease);else lease.release();
+    if(keepTexture(scope,lease))skin=lease;
   });
   // One piece of a line. `ax`…`by` are its ends, and the two normals tell how far its sides are from them.
   function piece(ax:number,ay:number,bx:number,by:number,nax:number,nay:number,nbx:number,nby:number,strength:number){

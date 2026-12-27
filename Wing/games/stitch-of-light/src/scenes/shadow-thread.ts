@@ -1,3 +1,4 @@
+import { stageTexture } from './curtain-art.ts';
 import { Bitmap, type PlayGame, type Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { peony } from './paper-stage.ts';
@@ -24,7 +25,7 @@ export async function hangThread(game:PlayGame, w:WingContext, world:Sprite, fla
   const hero=heroOf(state.heroId);
   const cut=rows<Cut>(w,'shadowParts').find(r=>r.id===hero.slot);
   if (cut) {
-    const lease=game.scope.use(await game.browser.loadTexture(w.asset('shadow-atlas')));
+    const lease=await stageTexture(game,w,w.asset('shadow-atlas'));
     const plate=new Bitmap(lease);
     plate.sourceRect={x:cut.x,y:cut.y,width:cut.width,height:cut.height};
     const width=hero.id==='anvil'?152:133, height=156;

@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/server/project-mode.mjs",
+      "originRole": "First-party Egret Wing project mode detection for live previews, drafts, type declarations and exports. Adapted from Wing's playable bundle logic with AI assistance using the pinned Acorn and esbuild APIs. Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

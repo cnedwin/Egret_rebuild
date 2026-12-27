@@ -13,11 +13,13 @@ import {
   bundleModularTsProject,
   ensureTsToolingFiles,
   transpileModuleForLiveStage,
+  transpileModuleTextForLiveStage,
   validateTypeScriptSyntax
 } from '../server/ts-modular.mjs';
 import { createWingServer } from '../server/index.mjs';
 import { packRgbaSpritesToAtlas } from '../server/atlas-baker.mjs';
-import { importedSpecifiers } from '../server/play-preview.mjs';
+import { importedSpecifiers, startPreview } from '../server/play-preview.mjs';
+import { createDraft } from '../server/retro-sources.mjs';
 import { isolateWingHome } from './wing-home.mjs';
 
 // The commit records and engine versions these tests write go to a Wing home of their own, removed at the end.
@@ -108,18 +110,20 @@ test('the bundle holds every module however its imports are laid out', () => {
   }
 });
 
-test("the whole engine is a game's: any entry is served from the one engine of its mode, typed, and bound in exports", () => {
+test("supported entries share the engine of the game's mode, types and export bindings", () => {
   const files = mode => ({
     'wing.project.json': JSON.stringify({ id: 'whole', mode }),
     'src/main.ts': [
-      "import { wingPlay } from '@egret/wing/runtime';",
+      mode === '3d'
+        ? "import { wingPlay3d } from '@egret/wing/runtime';"
+        : "import { wingPlay } from '@egret/wing/runtime';",
       "import { planLinearLayout } from '@egret/engine/layout';",
       "import { createCamera2D as camera } from '@egret/2d';",
       "import * as Engine from '@egret/engine';",
       "import type { PlayGame } from '@egret/2d';",
       "import { rows } from './rows.ts';",
       'const plan = planLinearLayout({ axis: "vertical", items: rows });',
-      'await wingPlay({ setup(game: PlayGame) { camera; Engine; plan; } });',
+      `await ${mode === '3d' ? 'wingPlay3d' : 'wingPlay'}({ setup(game: PlayGame) { camera; Engine; plan; } });`,
       ''
     ].join('\n'),
     'src/rows.ts':
@@ -134,12 +138,19 @@ test("the whole engine is a game's: any entry is served from the one engine of i
     assert.match(live2d, /import \* as Engine from '\/vendor\/egret\/egret2d\.mjs';/);
     const live3d = transpileModuleForLiveStage(path.join(deep, 'src', 'main.ts'), deep);
     assert.match(live3d, /import \{ planLinearLayout \} from '\/vendor\/egret\/egret3d\.mjs';/);
+    assert.match(live3d, /import \{ createCamera2D as camera \} from '\/vendor\/egret\/egret3d\.mjs';/);
+    assert.doesNotMatch(live3d, /egret2d\.mjs/);
+    assert.match(live3d, /from '\/runtime\/wing-sdk\.mjs'/);
+    assert.match(live2d, /import \{ createCamera2D as camera \} from '\/vendor\/egret\/egret2d\.mjs';/);
     // In an export, the engine is loaded as `Egret`: each name is bound from it once.
     const bundle = bundleModularTsProject(flat);
     assert.match(bundle, /^const \{ planLinearLayout, createCamera2D: camera \} = globalThis\.Egret;$/m);
     assert.match(bundle, /^const Engine = globalThis\.Egret;$/m);
     assert.equal((bundle.match(/planLinearLayout } = globalThis/g) || []).length, 0);
     assert.equal((bundle.match(/globalThis\.Egret/g) || []).length, 2);
+    const deepBundle = bundleModularTsProject(deep);
+    assert.match(deepBundle, /await wingPlay3d\(/);
+    assert.equal(deepBundle.replaceAll('wingPlay3d', 'wingPlay'), bundle);
     // The types follow: `@egret/engine` and its entries read the declarations of the mode's file.
     ensureTsToolingFiles(flat);
     ensureTsToolingFiles(deep);
@@ -147,9 +158,148 @@ test("the whole engine is a game's: any entry is served from the one engine of i
     assert.deepEqual(paths(flat)['@egret/engine/*'], ['./types/egret/egret2d.d.ts']);
     assert.deepEqual(paths(deep)['@egret/engine/*'], ['./types/egret/egret3d.d.ts']);
     assert.deepEqual(paths(deep)['@egret/engine'], ['./types/egret/egret3d.d.ts']);
+    assert.deepEqual(paths(flat)['@egret/2d'], paths(flat)['@egret/engine']);
+    assert.deepEqual(paths(deep)['@egret/2d'], paths(deep)['@egret/3d']);
+    const config = path.join(deep, 'tsconfig.json');
+    const old = JSON.parse(fs.readFileSync(config, 'utf8'));
+    old.compilerOptions.paths['@egret/2d'] = paths(flat)['@egret/2d'];
+    fs.writeFileSync(config, JSON.stringify(old));
+    ensureTsToolingFiles(deep);
+    assert.deepEqual(paths(deep)['@egret/2d'], paths(deep)['@egret/3d']);
+    old.compilerOptions.strict = true;
+    fs.writeFileSync(config, JSON.stringify(old));
+    ensureTsToolingFiles(deep);
+    assert.deepEqual(JSON.parse(fs.readFileSync(config, 'utf8')), old);
   } finally {
     fs.rmSync(flat, { recursive: true, force: true });
     fs.rmSync(deep, { recursive: true, force: true });
+  }
+});
+
+test('a draft respects its 3D bridge and shares one engine across the preview', async t => {
+  const main = "import './hud?wingMode=left'; import './hud?wingMode=right'; export function setup() {}";
+  const root = project({
+    'wing.project.json': JSON.stringify({ id: 'legacy', title: 'Legacy' }),
+    'game.mjs':
+      "import { wingPlay3d } from '@egret/wing/runtime'; import { setup } from './src/main'; wingPlay3d({setup});",
+    'src/main.ts': main,
+    'src/hud.ts': "export { Sprite } from '@egret/2d';"
+  });
+  const drafts = new Map();
+  const alias = createDraft(
+    drafts,
+    { id: 'legacy', dir: root },
+    { filePath: 'src/main.ts', content: main + ' // edit' }
+  );
+  const preview = await startPreview({
+    hosts: ['127.0.0.1'],
+    workbenchPort: 0,
+    originFile: path.join(root, 'origins', 'legacy.json'),
+    publicDir: path.resolve(import.meta.dirname, '../public'),
+    resolveProject: id => (id === alias ? root : null),
+    resolveEdit: id => drafts.get(id)
+  });
+  t.after(async () => {
+    await preview.close();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  const entry = preview.url + '/games-live/' + alias + '/game.mjs';
+  const source = async url => {
+    const response = await fetch(url);
+    assert.equal(response.status, 200);
+    return response.text();
+  };
+  const follow = async url =>
+    new URL(
+      importedSpecifiers(await source(url)).find(p => p.startsWith('./')),
+      url
+    );
+  const hud = async () => follow(await follow(entry));
+  assert.match(await source(await hud()), /egret3d\.mjs/);
+  // A new request for the entry must pick up the edit without changing an already loaded module graph.
+  const first = await hud();
+  const instances = importedSpecifiers(await source(await follow(entry))).map(p => new URL(p, entry));
+  assert.deepEqual(
+    instances.map(url => url.searchParams.get('wingMode')),
+    ['left', 'right']
+  );
+  assert.notEqual(instances[0].href, instances[1].href);
+  fs.writeFileSync(path.join(root, 'game.mjs'), "import './src/main.ts';");
+  assert.match(await source(first), /egret3d\.mjs/);
+  assert.match(await source(await hud()), /egret2d\.mjs/);
+});
+
+test('a directory alias resolves disk, edited and unsaved preview imports under the same project root', async t => {
+  const root = project({
+    'wing.project.json': JSON.stringify({ id: 'live', title: 'Live' }),
+    'game.mjs': "import './src/main';",
+    'src/main.ts': "import './hud';",
+    'src/hud.ts': "export const name = 'hud';"
+  });
+  const links = project({});
+  const dir = path.join(links, 'workspace');
+  let preview;
+  t.after(async () => {
+    await preview?.close();
+    if (fs.existsSync(dir)) fs.unlinkSync(dir);
+    fs.rmdirSync(links);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  fs.symlinkSync(root, dir, 'junction');
+  const drafts = new Map();
+  const draft = createDraft(
+    drafts,
+    { id: 'live', dir },
+    {
+      filePath: 'src/main.ts',
+      content: "import './extra';",
+      files: [{ filePath: 'src/extra.ts', content: "import './hud';" }]
+    }
+  );
+  preview = await startPreview({
+    hosts: ['127.0.0.1'],
+    workbenchPort: 0,
+    originFile: path.join(root, 'origins', 'live.json'),
+    publicDir: path.resolve(import.meta.dirname, '../public'),
+    resolveProject: id => (id === draft || id === 'live' ? dir : null),
+    resolveEdit: id => drafts.get(id)
+  });
+  for (const id of ['live', draft]) {
+    const base = preview.url + '/games-live/' + id + '/';
+    let url = new URL('game.mjs', base);
+    const modules = id === draft ? ['main.ts', 'extra.ts', 'hud.ts'] : ['main.ts', 'hud.ts'];
+    for (const file of modules) {
+      const response = await fetch(url);
+      assert.equal(response.status, 200, url.href);
+      const [spec] = importedSpecifiers(await response.text());
+      url = new URL(spec, url);
+      assert.equal(url.pathname, new URL('src/' + file, base).pathname);
+    }
+    const hud = await fetch(url);
+    assert.equal(hud.status, 200);
+    assert.match(await hud.text(), /export const name = 'hud'/);
+  }
+  assert.equal(fs.existsSync(path.join(root, 'src/extra.ts')), false);
+});
+
+test('an older game infers its mode from the reachable modules in the requested revision only', () => {
+  const hud = "export { Sprite } from '@egret/2d';";
+  const entry = "import './start'; import './hud';";
+  const start = "import { wingPlay3d as play } from '@egret/wing/runtime'; play({});";
+  const files = { 'src/main.ts': entry, 'src/start.ts': start, 'src/hud.ts': hud };
+  const root = project(files);
+  const file = path.join(root, 'src', 'hud.ts');
+  try {
+    const revision = snapshot => transpileModuleTextForLiveStage(hud, file, root, snapshot, '1');
+    assert.match(revision(files), /egret3d\.mjs/);
+    const old = { ...files, 'src/main.ts': "import './hud'; // wingPlay3d" };
+    assert.match(revision(old), /egret2d\.mjs/);
+    assert.match(revision({ 'src/main.ts': entry, 'src/hud.ts': hud }), /egret2d\.mjs/);
+    assert.match(transpileModuleForLiveStage(file, root), /egret3d\.mjs/);
+    fs.writeFileSync(path.join(root, 'src/start.ts'), "import './main';");
+    assert.match(transpileModuleForLiveStage(file, root), /egret2d\.mjs/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });
 

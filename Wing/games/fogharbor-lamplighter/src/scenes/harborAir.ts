@@ -1,13 +1,13 @@
 import { Bitmap, type PlayGame, type Sprite } from '@egret/2d';
-import { effectTexture } from './effectTexture.ts';
+import { effectTexture, keepTexture } from './effectTexture.ts';
 import type { Run } from '../state.ts';
 import type { BeaconLight } from './beaconView.ts';
 import { data } from '../data.ts';
 
 /** Projected light, wind and wakes use different spaces. None is collidable.
  * Only atmosphere at the edge of the view may cross the silhouettes of enemies. */
-export function harborAir(game:PlayGame, ground:Sprite, overhead:Sprite) {
-  const scope = game.scope, dock=data.map.id==='dock';
+export function harborAir(game:PlayGame, ground:Sprite, overhead:Sprite, scope:PlayGame['scope']) {
+  const dock=data.map.id==='dock';
   const depth=game.sprite(undefined,ground);
   const wakes=game.sprite(undefined,ground);
   const shadow=game.sprite(g=>g.beginFill(0x010b12,.34).drawEllipse(-18,-4,36,12).endFill(),ground);
@@ -28,9 +28,7 @@ export function harborAir(game:PlayGame, ground:Sprite, overhead:Sprite) {
       ctx.fillStyle=falloff;ctx.fillRect(x-r,y-r,2*r,2*r);
     }
   }).then(lease=>{
-    if(!lease)return;
-    if(scope.state!=='open'){lease.release();return;}
-    scope.use(lease);
+    if(!keepTexture(scope,lease))return;
     for(let i=0;i<5;i++){
       const field=game.sprite(undefined,i<3?depth:fringe);
       const bank=field.addChild(scope.use(new Bitmap(lease)));
