@@ -44,12 +44,20 @@ const CAUSES = {
   sandbox: ['cannot start its sandbox', '的沙箱启动不了'],
   disk: ['has no room left on the disk', '没有磁盘空间了']
 };
+/** So many minutes, in words. A short wait has no more than seconds. */
+const minuteWords = (minutes, n) => {
+  const seconds = Math.max(1, Math.round(minutes * 60)),
+    whole = Math.round(minutes);
+  if (seconds < 60) return n ? `${seconds} 秒` : many(seconds, 'second');
+  if (whole < 90) return n ? `${whole} 分钟` : many(whole, 'minute');
+  return n ? `${Math.round(minutes / 6) / 10} 小时` : `${Math.round(minutes / 6) / 10} hours`;
+};
 const causeWords = (cause, n) => (CAUSES[cause] ?? ['cannot work at the moment', '暂时不能工作'])[n];
 
 /** What hinders an agent, and what it said of that itself, such as the time from which it can go on. */
 const hindrance = ({ agent, cause, why }, n) => {
   const said = why && (cause === 'quota' || !CAUSES[cause]) ? (n ? `（${why}）` : ` (${why})`) : '';
-  return `${agent}${n ? '' : ' '}${n && /^[a-z]/i.test(causeWords(cause, n)) ? ' ' : ''}${causeWords(cause, n)}${said}`;
+  return `${agent} ${causeWords(cause, n)}${said}`;
 };
 
 const left = event =>
@@ -61,8 +69,45 @@ const left = event =>
     ['ledger', 'open entry', 'open entries', '件事没有着落']
   ].filter(([name]) => event[name] > 0);
 
+/** The screens that do not simply agree with the original, in both languages. */
+export function exceptions({ explained, unseen }) {
+  const list = [
+    explained && [
+      `${many(explained, 'screen')} ${explained === 1 ? 'differs' : 'differ'} on purpose`,
+      `${explained} 幅画面有意和原作不同`
+    ],
+    unseen && [
+      `${many(unseen, 'screen')} ${unseen === 1 ? 'was' : 'were'} never compared`,
+      `${unseen} 幅画面没有对照过`
+    ]
+  ].filter(Boolean);
+  return [list.map(([en]) => en), list.map(([, zh]) => zh)];
+}
+/** How much of the game is done when some of it was set aside: `aside` of `all`. */
+export function broughtOver({ aside, all }) {
+  if (!aside) return ['Something is left for you to look at.', '还有几处需要你看一下。'];
+  if (aside >= all)
+    return [
+      `This did not work out: all ${all} parts were set aside. The page and report.md say why.`,
+      `这次没有做成：${all} 处全都放下了。原因写在网页和 report.md 里。`
+    ];
+  if (aside > all / 3)
+    return [
+      `Part of it is done: ${all - aside} of ${all}. The other ${aside} need you to look at them.`,
+      `做成了一部分：${all} 处里完成了 ${all - aside} 处，另外 ${aside} 处需要你看一下。`
+    ];
+  return [
+    `${many(aside, 'part')} could not be finished without you. The rest is done.`,
+    `有 ${aside} 处需要你看一下，其余都做完了。`
+  ];
+}
+
 const EVENTS = {
   stage: ({ stage }) => [STAGE_WORDS[stage][0], STAGE_WORDS[stage][1]],
+  restored: () => [
+    'What was known last could not be read, as after a power cut. It goes on from the copy of a minute before.',
+    '最后一次记录读不出来了，可能是断过电。现在用大约一分钟前的备份接着做。'
+  ],
   installing: ({ what }) => [`Installing ${what}`, `正在安装 ${what}`],
   'no-agent': ({ name, why, version }) =>
     why === 'old'
@@ -112,6 +157,32 @@ const EVENTS = {
           `另一个 Agent 对照原代码，提出 ${findings} 处，其中 ${grave} 处要紧`
         ]
       : ['Another agent compared it with the original and found nothing', '另一个 Agent 对照了原代码，没有发现问题'],
+  'steps-added': ({ names }) => [
+    `New ways through the game, to be compared too: ${names.join(', ')}`,
+    `新加的走法，也会参加对照：${names.join('、')}`
+  ],
+  'looks-again': () => [
+    'The game changed after the last look at all of it, so every way is played once more.',
+    '游戏在最后一遍对照之后又改过，所以全部走法再走一遍'
+  ],
+  'wing-again': () => ['Egret Wing had ended, and was started again.', 'Egret Wing 中途退出了，已经重新启动'],
+  'not-judged': () => [
+    'No other agent gave an answer when it was to be compared with the original. The games will show it.',
+    '另一个 Agent 没有给出核对结果，留到新旧对照时再看'
+  ],
+  unchanged: ({ turn }) => [`turn ${turn}: nothing was changed`, `第 ${turn} 轮：没有改动`],
+  'left-out': ({ ways }) => [
+    `${many(ways, 'way')} cannot be played to the end in this window, not even in the original, and ${ways === 1 ? 'is' : 'are'} left out`,
+    `有 ${ways} 条走法在这个窗口里连原作也走不完，跳过`
+  ],
+  'ways-dropped': ({ count }) => [
+    `It found more ways than can be compared, and left out the ${count === 1 ? 'one' : count} that showed the least.`,
+    `找到的走法太多，去掉了内容最少的 ${count} 条。`
+  ],
+  'stops-early': ({ names }) => [
+    `These ways stop in the original itself, and are left out: ${names.join(', ')}`,
+    `这些走法在原作里自己就走不完，已经去掉：${names.join('、')}`
+  ],
   collides: () => ['collides with what others wrote, and is settled now', '和别处的改动撞上了，正在理顺'],
   written: ({ turns }) => [`is part of the game after ${many(turns, 'turn')}`, `用了 ${turns} 轮，已经并入游戏`],
   played: ({ open, same, different, missing }) =>
@@ -141,8 +212,8 @@ const EVENTS = {
             `${event.agent} 的沙箱在这台电脑上启动不了。请先停下，再加上 ${event.remedy} 运行同一条命令，会从这里接着做。`
           ]
         : [
-            `${hindrance(event, 0)}. It goes on by itself in ${many(event.minutes, 'minute')}.`,
-            `${hindrance(event, 1)}，${event.minutes} 分钟后自动继续。`
+            `${hindrance(event, 0)}. It goes on by itself in ${minuteWords(event.minutes, 0)}.`,
+            `${hindrance(event, 1)}，${minuteWords(event.minutes, 1)}后自动继续。`
           ],
   'by-hand': () => ['Changes that you made in the project were taken in', '已收下你在工程里做的改动'],
   question: ({ text }) => [`Asks you: ${text}`, `想问你：${text}`],
@@ -154,11 +225,24 @@ const EVENTS = {
   continued: () => ['Goes on', '继续'],
   stopped: () => ['Stopped. The same command goes on from here.', '已停下。再运行同一条命令就从这里继续。'],
   failed: ({ message }) => [`Failed: ${message}`, `出错了：${message}`],
-  finished: () => ['Finished. Every way through the game agrees with the original.', '完成。每条走法都和原作一致。'],
-  'needs-you': ({ aside }) => [
-    `${many(aside, 'piece')} could not be finished without you. The rest is done.`,
-    `有 ${aside} 处需要你看一下，其余都做完了。`
-  ]
+  finished: event => {
+    const but = exceptions(event);
+    return but[0].length
+      ? [
+          `Finished. The new game was compared with the original: ${but[0].join(', ')}, and all the others agree.`,
+          `完成，新旧两边对照过了：${but[1].join('，')}，其余都和原作一致。`
+        ]
+      : ['Finished. All that was compared agrees with the original.', '完成。对照过的画面都和原作一致。'];
+  },
+  'needs-you': event => {
+    const { aside, all } = event,
+      [en, zh] = broughtOver(event),
+      { unseen } = event;
+    return [
+      `${en}${unseen && aside < all ? ` ${many(unseen, 'screen')} ${unseen === 1 ? 'was' : 'were'} never compared.` : ''}`,
+      `${zh}${unseen && aside < all ? `另有 ${unseen} 幅画面没有对照过。` : ''}`
+    ];
+  }
 };
 
 /** One event as a sentence. */

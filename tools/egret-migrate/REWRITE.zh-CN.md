@@ -78,7 +78,7 @@ npx egret-migrate study --source ./old-game --out ./study --steps ./steps/start.
 | 步骤 | 作用 |
 | --- | --- |
 | `until(what)`、`gone(what)` | 一直往前走，直到画面上出现它，或者它消失 |
-| `tapOn(what)`、`dragOn(what, [0, -260])` | 等到没有东西挡着它，再点它或拖它 |
+| `tapOn(what)`、`dragOn(what, [0, -260])` | 等到它排好了位置、没有东西挡着，再点它或拖它 |
 | `step(60)`、`wait(1000)` | 往前走多少帧，或多少毫秒 |
 | `shot('shop')` | 拍一张图，再往前走 42 帧，也就是 0.7 秒，看哪些东西自己在动 |
 

@@ -78,7 +78,7 @@ Each file plays in a page of its own and begins like a new player. It finds thin
 | Step | What it does |
 | --- | --- |
 | `until(what)`, `gone(what)` | Goes on until the stage shows it, or no longer does |
-| `tapOn(what)`, `dragOn(what, [0, -260])` | Presses or drags it, once nothing lies over it |
+| `tapOn(what)`, `dragOn(what, [0, -260])` | Presses or drags it, once it has its place and nothing lies over it |
 | `step(60)`, `wait(1000)` | Goes on by frames, or by milliseconds |
 | `shot('shop')` | Takes a picture, and goes on for 42 frames, which is 0.7 seconds, to see what moves by itself |
 

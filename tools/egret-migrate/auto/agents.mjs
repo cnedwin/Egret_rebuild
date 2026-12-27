@@ -361,7 +361,9 @@ export function readEvent(kind, event, folder = '') {
     return {
       ...session,
       over: true,
-      ...(failed ? { failure, cause: causeOf(failure) ?? causeOfKind(kind) } : { answer: event.result ?? '', done: true }),
+      ...(failed
+        ? { failure, cause: causeOf(failure) ?? causeOfKind(kind) }
+        : { answer: event.result ?? '', done: true }),
       usage: {
         input: (input_tokens ?? 0) + (cache_creation_input_tokens ?? 0),
         cached: cache_read_input_tokens ?? 0,

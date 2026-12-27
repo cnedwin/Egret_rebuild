@@ -12,13 +12,18 @@ export const overlap = (one, other) => [
   Math.min(one[3], other[3])
 ];
 
+/** What was worked out of a described stage. A name for one thing asks for it again and again. */
+const known = new WeakMap();
+
 /**
  * Every object of a described stage in the order it is drawn, with the alpha that its parents leave it and the part of
  * the stage that the windows around it leave it, as those of a list do. `path` says what it is by what holds it, and is
  * the same in every row of a list. Words in a text that a player can press stand on their own as well.
  */
 export function drawn(told) {
+  if (known.has(told)) return known.get(told);
   const all = [];
+  known.set(told, all);
   (function walk(node, alpha, window, holder, nth) {
     const own = alpha * (node.alpha ?? 1);
     if (own <= 0.02) return;

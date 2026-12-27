@@ -3,6 +3,7 @@
  * What the owner of a game can do on the page of a migration while it goes on: hold it, talk to the agents, answer a
  * question, take a difference as it is, or have something changed. None of it is ever waited for.
  */
+import { afresh, isOver, isPiece } from './jobs.mjs';
 
 /** Words that somebody typed: one line of a sensible length, or nothing. */
 const wordsIn = text =>
@@ -26,6 +27,27 @@ export function doAct(state, what, body, { wake, stop }) {
     note = (words, job) => {
       state.change(() => run.notes.push({ at: new Date().toISOString(), text: words, ...(job && { job }) }));
       state.note('note', { text: words, ...(job && { job }) });
+    },
+    jobOf = id => run.jobs.find(one => one.id === id),
+    retry = job => {
+      state.change(() => Object.assign(job, afresh(job)));
+      state.note('begins', { job: job.id });
+    },
+    /** What the owner wants becomes a piece of work of its own. It has to do with `job`, or with any of them. */
+    want = (asked, job, more = {}) => {
+      const number = run.jobs.filter(one => one.asked).length + 1,
+        isWay = job && !isPiece(job);
+      state.change(() =>
+        run.jobs.push({
+          ...{ id: `wish-${number}`, kind: 'walk', title: asked.slice(0, 80), asked },
+          ...{ names: isWay ? job.names.slice(0, 1) : [], taps: isWay ? job.taps : [], units: job?.units ?? [] },
+          ...{ needs: isWay ? job.needs : job ? [job.id] : [], places: [], skins: [], files: [], free: true },
+          // One way through what was changed shows whether it still works. The last look at everything follows.
+          steps: isWay ? job.steps.slice(0, 1) : (job?.steps ?? []).slice(0, 1).map(one => `${one}.mjs`),
+          ...{ status: 'waiting', turns: 0, ...more }
+        })
+      );
+      state.note('wish', { text: asked });
     };
   const acts = {
     stop,
@@ -41,60 +63,52 @@ export function doAct(state, what, body, { wake, stop }) {
     leave: () => state.change(() => (run.leaving = true)),
     note() {
       if (!text) throw new Error('There is nothing to tell.');
-      note(text, run.jobs.some(one => one.id === body.job) ? body.job : undefined);
+      const job = jobOf(body.job),
+        isIdle = run.jobs.length > 0 && run.jobs.every(isOver);
+      // Whoever still works hears it. Once nobody does, it takes somebody to do it.
+      if (isIdle || job?.status === 'done') want(text, job, { maybe: true });
+      else note(text, job?.id);
     },
     answer() {
-      const question = run.questions[body.question];
+      const question = run.questions[body.question],
+        job = jobOf(question?.job);
       if (!question || !text) throw new Error('This question does not exist.');
       state.change(() => (question.answer = text));
       note(`${question.text} — ${text}`);
+      if (job?.status === 'done') want(text, job, { question: question.text, maybe: true });
+      else if (job?.status === 'aside') retry(job);
     },
     /** Something that was set aside gets another try, with everything that was said since. */
     again() {
-      const job = run.jobs.find(one => one.id === body.job && one.status === 'aside');
-      if (!job) throw new Error('This was not set aside.');
+      const job = jobOf(body.job);
+      if (job?.status !== 'aside') throw new Error('This was not set aside.');
       if (text) note(text, job.id);
-      state.change(() =>
-        Object.assign(job, {
-          ...{ status: 'waiting', why: undefined, idle: 0, best: undefined, looks: 0 },
-          ...{ now: undefined, agreed: undefined },
-          ...{ next: undefined, session: undefined, again: true }
-        })
-      );
-      state.note('begins', { job: job.id });
+      retry(job);
     },
     /** A difference is meant, or does not matter. */
     accept() {
       const screen = screenOf(),
-        job = wayOf(run, screen);
+        job = wayOf(run, screen),
+        held = new Set([job, jobOf(screen.job), jobOf(screen.elsewhere?.job)]);
       state.change(() => {
         (run.accepted ??= {})[body.screen] = text || 'The owner of the game looked at it and is content.';
         Object.assign(screen, { status: 'explained', elsewhere: undefined });
       });
       state.note('accepted', { text: body.screen, ...(job && { job: job.id }) });
-      // What held a way up may be settled by this.
-      if (job?.status === 'aside') acts.again();
+      // What held them up may be settled by this.
+      for (const one of held) if (one?.status === 'aside') retry(one);
     },
     /** Something is to be another way. It becomes a piece of work of its own. */
     change() {
       const screen = screenOf(),
         way = wayOf(run, screen);
       if (!text || !way) throw new Error('Say what is to be changed.');
-      const number = run.jobs.filter(one => one.asked).length + 1;
-      state.change(() => {
-        run.jobs.push({
-          ...{ id: `wish-${number}`, kind: 'walk', names: [way.names[0]], title: text.slice(0, 80), asked: text },
-          ...{ screen: body.screen, taps: way.taps, needs: way.needs, units: way.units, steps: way.steps },
-          ...{ places: [], skins: [], files: [], free: true, status: 'waiting', turns: 0 }
-        });
-        // It is not to be like the original any more.
-        (run.accepted ??= {})[body.screen] = text;
-      });
-      state.note('wish', { text });
+      // It is not to be like the original any more.
+      state.change(() => ((run.accepted ??= {})[body.screen] = text));
+      want(text, way, { screen: body.screen });
     }
   };
   if (!Object.hasOwn(acts, what)) throw new Error('This page asks for something that does not exist.');
-  if (what === 'accept' && body.job === undefined) body.job = wayOf(run, screenOf())?.id;
   acts[what]();
   if (what !== 'stop') wake();
 }

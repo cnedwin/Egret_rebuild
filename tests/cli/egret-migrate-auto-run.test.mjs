@@ -1,0 +1,283 @@
+// SPDX-License-Identifier: Apache-2.0
+// `egret-migrate auto` from its first stage to its last. The commands that study the old game, begin the new project and
+// compare both games are stand-ins, and so are Egret Wing, the browser and the agent. What is real is the course of it:
+// what is kept, how it goes on after a stop, and what is looked at again.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { doAct } from '../../tools/egret-migrate/auto/acts.mjs';
+import { runAuto } from '../../tools/egret-migrate/auto/command.mjs';
+import { autoMigrate } from '../../tools/egret-migrate/auto/run.mjs';
+
+const file = (name, { kinds = ['view'], things = 4, uses = [], steps = [] } = {}) => ({
+    ...{ source: `src/${name}.ts`, original: `design/original/src/${name}.ts`, place: `src/${name}.ts` },
+    ...{ kinds, classes: [path.basename(name)], units: [`src/${name}.ts`], lines: 800, things, extends: [] },
+    ...{ uses: uses.map(one => `src/${one}.ts`), skins: kinds[0] === 'view' ? [`src/skins/${name}.ts`] : [], steps }
+  }),
+  /** One way of the exploration stops in the original, and nobody has found the way into two of the screens. */
+  WORLD = {
+    plan: {
+      files: [
+        file('Main', { kinds: ['entry'], things: 1, uses: ['a/A', 'b/B', 'c/C'], steps: ['01'] }),
+        file('a/A', { things: 1, steps: ['01'] }),
+        file('b/B', { steps: ['x-shop'] }),
+        file('c/C', { steps: ['x-more'] })
+      ]
+    },
+    ways: ['01', '02'],
+    stops: ['02'],
+    explored: { left: ['home: tap Boat at 10,20, without words or a picture'], dropped: 3 },
+    reaches: {
+      'src/Main.ts': ['01', '02'],
+      'src/a/A.ts': ['01'],
+      'src/b/B.ts': ['02', 'x-shop'],
+      'src/c/C.ts': ['x-more']
+    }
+  },
+  STEPS = 'export default async game => game.step(1);\n',
+  pause = milliseconds => new Promise(done => setTimeout(done, milliseconds));
+
+/** A folder with an old game, the tools that move it, and an agent that does its work. */
+async function begin(t) {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'egret5-auto-run-'))),
+    at = (...names) => path.join(dir, ...names),
+    put = files => {
+      for (const [name, content] of Object.entries(files)) {
+        fs.mkdirSync(path.dirname(at(name)), { recursive: true });
+        fs.writeFileSync(at(name), typeof content === 'string' ? content : JSON.stringify(content));
+      }
+    },
+    /** What the stand-ins were called for: the folder that each call wrote. */
+    calls = name =>
+      fs.existsSync(at('calls.jsonl'))
+        ? fs
+            .readFileSync(at('calls.jsonl'), 'utf8')
+            .trim()
+            .split('\n')
+            .map(line => JSON.parse(line))
+            .filter(one => one.name === name)
+        : [];
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
+  for (const name of ['command', 'wing', 'agent', 'playwright'])
+    fs.copyFileSync(new URL(`../fixtures/migrate-auto/${name}.mjs`, import.meta.url), at(`${name}.mjs`));
+  put({
+    ...{ 'old/egretProperties.json': '{}', 'old/src/Main.ts': '', 'engine.mjs': '', 'esbuild.js': '' },
+    ...{ 'ts/package.json': { name: 'typescript', version: '5.9.3' }, 'ts/typescript.js': '', 'ts/tsc.js': '' },
+    'world.json': WORLD
+  });
+  const { agent } = await import(pathToFileURL(at('agent.mjs')).href),
+    held = { asked: [] },
+    events = [];
+  let number = 0;
+  agent.run = ({ folder, prompt }) => {
+    const id = path.basename(folder),
+      job = held.state.run.jobs.find(one => one.id === id),
+      write = (name, text) => {
+        fs.mkdirSync(path.dirname(path.join(folder, name)), { recursive: true });
+        fs.writeFileSync(path.join(folder, name), text);
+      };
+    if (id === 'scout') {
+      held.asked.push(prompt);
+      const next = ['x-shop', 'x-more'].find(one => !fs.existsSync(path.join(folder, `steps/${one}.mjs`)));
+      if (next) write(`steps/${next}.mjs`, STEPS);
+    } else if (job.kind === 'walk') write('src/a/A.ts', `export const done = ${++number};\n`);
+    else {
+      for (const place of job.places) write(place, 'export const done = 0;\n');
+      const ledger = JSON.parse(fs.readFileSync(path.join(folder, 'design/work/ledger.json'), 'utf8'));
+      for (const [unit, entry] of Object.entries(ledger.units)) {
+        Object.assign(entry, { at: unit, status: 'done' });
+        for (const one of Object.values(entry.does)) Object.assign(one, { at: unit, status: 'done' });
+      }
+      write('design/work/ledger.json', JSON.stringify(ledger));
+    }
+    return { text: '' };
+  };
+  const options = {
+      ...{ source: at('old'), language: 'en', agent: [at('agent.mjs')] },
+      ...{ typescript: at('ts/typescript.js'), engine: at('engine.mjs'), esbuild: at('esbuild.js') },
+      ...{ playwright: at('playwright.mjs'), wing: at('wing.mjs') }
+    },
+    run = (more = {}, given = {}) =>
+      autoMigrate(
+        { ...options, out: at('game'), judge: false, ...more },
+        {
+          command: at('command.mjs'),
+          begun(state, wake) {
+            Object.assign(held, { state, wake });
+            state.listen(({ event }) => event && events.push(event.code));
+          },
+          ...given
+        }
+      ),
+    /** Runs until the command that writes the folder `name` is at work, and stops it there. */
+    stopIn = async name => {
+      put({ 'world.json': { ...WORLD, hang: name } });
+      const stopping = new AbortController(),
+        count = () => ['study', 'rewrite', 'review'].flatMap(calls).filter(one => one.out === name).length,
+        before = count(),
+        ended = run({}, { signal: stopping.signal });
+      let answer;
+      ended.then(
+        one => (answer = one),
+        error => (answer = error)
+      );
+      while (count() === before && !answer) await pause(20);
+      stopping.abort(new Error('stopped'));
+      assert.equal((await ended).status, 'stopped', `it was at work on ${name}`);
+      put({ 'world.json': WORLD });
+    };
+  return { dir, at, put, calls, run, stopIn, held, events, agent, options };
+}
+
+test('a migration goes on from wherever it was stopped, and keeps what it knows until there is better', async t => {
+  const { at, put, calls, run, stopIn, held, events } = await begin(t);
+  await stopIn('study');
+  await stopIn('study-2');
+  // Whoever looks for more ways knows what went wrong with those that were found, and what they went past.
+  for (const known of ['02: Error: No "Buy"', 'home: tap Boat at 10,20']) assert.ok(held.asked[0].includes(known));
+  assert.ok(events.includes('ways-dropped'));
+  // One way stops in the original, so it is no way to compare, and what it alone showed is not known.
+  assert.ok(events.includes('stops-early'));
+  assert.deepEqual([held.state.run.study.ran, Object.keys(held.state.run.screens)], [2, ['01: home']]);
+  await stopIn('study-3');
+  assert.deepEqual([held.state.run.study.place, held.state.run.study.ran], ['study-2', 6]);
+  // The project that is half written there is begun anew. That of anybody else stays.
+  put({ 'game/mine.txt': 'mine' });
+  await assert.rejects(run(), { code: 'AUTO_OUTPUT' });
+  assert.equal(fs.readFileSync(at('game/mine.txt'), 'utf8'), 'mine');
+  fs.rmSync(at('game'), { recursive: true });
+  await stopIn('game');
+  assert.ok(fs.existsSync(at('game/half.txt')));
+  const planned = await run({ until: 'plan' });
+  assert.deepEqual([planned.status, planned.pieces.all, planned.ways.all], ['planned', 4, 6]);
+  assert.deepEqual(
+    calls('study').map(one => one.out),
+    ['study', 'study', 'study-2', 'study-2', 'study-3', 'study-3'],
+    'none is written over while it counts'
+  );
+
+  // It names another project, which has to stay as it is.
+  put({ 'other/design/plan.json': '{}' });
+  await assert.rejects(run({ out: at('other'), run: at('game-migration') }), { code: 'AUTO_ARGUMENTS' });
+  assert.ok(fs.existsSync(at('other/design/plan.json')));
+
+  const done = await run();
+  assert.deepEqual([done.status, done.pieces.done, done.ways.done], ['finished', 4, 6]);
+});
+
+test('steps that an agent wrote badly are told to it, and end nothing', async t => {
+  const { run, held, agent } = await begin(t),
+    work = agent.run;
+  agent.run = task => {
+    if (path.basename(task.folder) === 'scout' && !held.asked.length) {
+      fs.writeFileSync(path.join(task.folder, 'far.mjs'), '');
+      fs.writeFileSync(path.join(task.folder, 'steps/x-far.mjs'), `import '../far.mjs';\n${STEPS}`);
+    }
+    return work(task);
+  };
+  assert.equal((await run({ until: 'plan' })).status, 'planned');
+  assert.match(held.asked[1], /x-far: .* Steps can only read the folder they lie in/);
+});
+
+test('a pause holds before the next step from the very beginning', async t => {
+  const { calls, run, held } = await begin(t),
+    act = name => doAct(held.state, name, {}, { wake: held.wake, stop() {} }),
+    ended = run(
+      { until: 'plan' },
+      {
+        begun(state, wake) {
+          Object.assign(held, { state, wake });
+          act('pause');
+        }
+      }
+    );
+  await pause(400);
+  assert.deepEqual(calls('study'), []);
+  act('continue');
+  assert.equal((await ended).status, 'planned');
+});
+
+test('steps that come before the last look are a part of it', async t => {
+  const { at, put, calls, run, agent } = await begin(t),
+    work = agent.run;
+  await run({ until: 'plan' });
+  put({ 'late.mjs': STEPS, 'world.json': { ...WORLD, differs: { late: [0, 1] } } });
+  // Mending what they show takes longer than all else that the last look waits for.
+  agent.run = async task => {
+    if (path.basename(task.folder) === 'way-late') await pause(2000);
+    return work(task);
+  };
+  assert.equal((await run({ steps: [at('late.mjs')] })).status, 'finished');
+  const ways = calls('review').map(one => one.ways);
+  assert.deepEqual([ways.length, ways.at(-1)], [8, ['01', 'x-more', 'x-shop', 'late']]);
+});
+
+test('what goes wrong on the way is made good, and what is wanted later is done and looked at', async t => {
+  const { at, put, calls, run, held, events, agent, options } = await begin(t),
+    work = agent.run,
+    lost = [];
+  let mends = 0;
+  agent.run = async task => {
+    const id = path.basename(task.folder),
+      { run: now, folder } = held.state;
+    // Egret Wing ends while a piece is written.
+    if (id === 'common') process.kill(Number(fs.readFileSync(at('game-migration/wing/pid'), 'utf8')));
+    // The first report is long gone, but for what the album shows of it.
+    if (id === 'window-last' && ++mends === 4)
+      lost.push(
+        ...Object.values(now.screens)
+          .flatMap(one => [one.old, one.new])
+          .filter(one => one && !fs.existsSync(path.join(folder, one)))
+      );
+    return work(task);
+  };
+  // Alone and in two other windows it is right. In the last look at everything it takes four turns to mend.
+  put({ 'world.json': { ...WORLD, differs: { 'x-more': [3, 4] } } });
+  assert.equal((await run()).status, 'finished');
+  assert.ok(events.includes('wing-again'));
+  assert.deepEqual([mends, lost], [4, []]);
+
+  // Steps that come late are played like the others, and in the last look at everything.
+  const played = calls('review').length;
+  put({ 'late.mjs': STEPS });
+  assert.equal((await run({ steps: [at('late.mjs')] })).ways.done, 7);
+  assert.deepEqual(
+    calls('review')
+      .slice(played)
+      .map(one => one.ways),
+    [['late'], ['01', 'x-more', 'x-shop', 'late']]
+  );
+
+  // Whoever still looks through it wants something. Then nobody does, and it is over.
+  const stopping = new AbortController(),
+    ended = run({}, { signal: stopping.signal, stay: true }),
+    isOver = async () => {
+      while (held.state.run.status !== 'finished') await pause(20);
+    };
+  await pause(100);
+  await isOver();
+  doAct(held.state, 'note', { text: 'Make the boat blue.' }, { wake: held.wake, stop() {} });
+  await pause(100);
+  await isOver();
+  const wish = held.state.run.jobs.at(-1);
+  assert.deepEqual([wish.asked, wish.status, wish.met], ['Make the boat blue.', 'done', true]);
+  assert.deepEqual(calls('review').at(-1).ways, ['01', 'x-more', 'x-shop', 'late'], 'it may have broken something');
+  stopping.abort(new Error('stopped'));
+  assert.equal((await ended).status, 'finished');
+
+  // What the terminal is told is done as well.
+  agent.run = ({ folder }) => {
+    fs.writeFileSync(path.join(folder, 'src/a/A.ts'), 'export const done = "red";\n');
+    return { text: '' };
+  };
+  const said = await runAuto(
+    { ...options, out: at('game'), note: ['And the sail red.'], 'no-open': true },
+    { command: at('command.mjs') }
+  );
+  assert.equal(said.status, 'finished');
+  const red = JSON.parse(fs.readFileSync(at('game-migration/run.json'), 'utf8')).jobs.at(-1);
+  assert.deepEqual([red.asked, red.status], ['And the sail red.', 'done']);
+});

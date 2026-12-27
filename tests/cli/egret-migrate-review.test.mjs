@@ -30,14 +30,17 @@ import {
   wordNote
 } from '../../tools/egret-migrate/rewrite/review-report.mjs';
 import {
+  agrees,
   breaks,
   checkLedger,
   explain,
   judgeScreen,
+  reviewChange,
   reviewRewrite,
   soundRecords,
   wordsUnder
 } from '../../tools/egret-migrate/rewrite/review.mjs';
+import { createLive } from '../../tools/egret-migrate/rewrite/live.mjs';
 import { blankLedger } from '../../tools/egret-migrate/rewrite/study.mjs';
 
 const command = fileURLToPath(new URL('../../tools/egret-migrate/bin.mjs', import.meta.url));
@@ -473,6 +476,24 @@ test('a frame of the new game waits for its device and its loads, and the first 
   assert.equal(frames, at + 1);
 });
 
+test('a new game that loads its page anew says so, as the original does', async t => {
+  const ports = [];
+  let frames = 0;
+  class Channel extends MessageChannel {
+    constructor() {
+      super();
+      ports.push(this.port1);
+    }
+  }
+  t.after(() => ports.forEach(port => port.close()));
+  const step = async () => (++frames === 3 ? { to: 'http://127.0.0.1:1/', left: 0 } : undefined),
+    page = vm.createContext({ MessageChannel: Channel, fetch() {}, __compare: { step, real: { performance } } });
+  page.window = page;
+  vm.runInContext(`(${awaitDevice})()`, page);
+  assert.deepEqual({ ...(await page.__compare.step(10)) }, { to: 'http://127.0.0.1:1/', left: 7 });
+  assert.deepEqual([await page.__compare.step(7), frames], [undefined, 10]);
+});
+
 test('a sound is known by its bytes, by the record of the project, or by how it sounds', () => {
   // Encoded anew, a sound is a little softer, begins a moment later and is not quite the same.
   const again = {
@@ -896,7 +917,8 @@ test('an error that only the new game has makes it different, also one that its 
 /**
  * A browser as far as a review needs one. The page of a game holds what it answers, by the name of the function that asks
  * it, `reports`, what it says to the browser, and `lost`, the addresses that gave it nothing with the error of the
- * browser. `saved` is what else it answers a player who has been there before.
+ * browser. `saved` is what else it answers a player who has been there before, `again` what it answers in the second run
+ * of the original, and `closed` why the page does not open.
  */
 const standInBrowser = () => {
   const png = new PNG({ width: 40, height: 40 });
@@ -915,7 +937,8 @@ const open = () => {
     },
     async goto(url) {
       const { saved: more, ...rest } = await (await fetch(url)).json();
-      says = { ...rest, ...(saved && more) };
+      says = { ...rest, ...(saved && more), ...(page.again && rest.again) };
+      if (says.closed) throw new Error(says.closed);
       for (const error of says.reports ?? []) tell.pageerror(error);
       for (const [address, errorText] of says.lost ?? [])
         if (address.startsWith('ws')) tell.websocket({ url: () => address, on: (name, run) => run() });
@@ -988,6 +1011,91 @@ test('a game that does not start and steps that stop are told, and what else was
   assert.match(text, /stopped in the new game: back: The game did not start/);
   assert.match(text, /stopped in the second run of the original, .*: cards: Error: No card/);
   assert.match(reviewPage(result), /原版的第二遍/);
+});
+
+test('a page that does not open costs its own steps, and none of the others', async t => {
+  const { failures, screens } = await playedWith(
+    t,
+    { shop: shots('goods'), back: `export const storage = { save: 'old' };\n${shots('home')}`, map: shots('way') },
+    { next: { saved: { closed: 'page.goto: Timeout 300000ms exceeded.\nCall log:\n  - navigating to "/"' } } }
+  );
+  assert.deepEqual(failures, { old: [], new: ['back: page.goto: Timeout 300000ms exceeded.'], again: [] });
+  assert.deepEqual(
+    screens.list.map(one => [one.name, one.status]),
+    [
+      ['shop: goods', 'same'],
+      ['back: home', 'missing'],
+      ['map: way', 'same']
+    ]
+  );
+});
+
+test('a version of the rewrite is the same as itself, and still needs a picture', async t => {
+  // A page of Egret 7 has no classic player, and `stageState` finds no stage in it.
+  const page = { gameState: { ready: true }, stageState: 'none' },
+    dir = folder(t, {
+      ...{ 'playwright.mjs': standInBrowser(), 'earlier/index.html': page, 'now/index.html': page },
+      ...{ 'home.mjs': shots('home', 'shop'), 'none.mjs': 'export default async () => {};\n' }
+    }),
+    [playwright, before, game, project] = ['playwright.mjs', 'earlier', 'now', '.'].map(name => path.join(dir, name)),
+    guard = steps =>
+      reviewChange({
+        ...{ playwright, before, game, project, steps: [path.join(dir, `${steps}.mjs`)], view: '40x40', page: {} },
+        out: path.join(dir, `out-${steps}`)
+      });
+  const same = await guard('home');
+  assert.deepEqual([same.status, same.failures.old, same.screens.same], ['same', [], 2]);
+  assert.match((await guard('none')).failures.old.join(), /They took no picture/);
+});
+
+test('what changes from run to run in a value of the original says nothing about the rest of it', async t => {
+  const save = { coins: 100, time: 1, bag: ['oar', 'rope'], orders: { a7: 1, first: 2 }, won: [3, 4] },
+    later = { ...save, time: 2, orders: { b8: 1, first: 2 }, won: [3] },
+    read = async next => {
+      const steps = { home: "export default player => player.state('save', function save() {});\n" },
+        { states } = await playedWith(t, steps, { old: { save, again: { save: later } }, next: { save: next } });
+      return states[0].status;
+    };
+  assert.equal(await read(save), 'same');
+  assert.equal(await read({ ...save, time: 9, orders: { c9: 1, first: 2 }, won: [] }), 'close');
+  for (const wrong of [{ coins: 5 }, { bag: ['oar'] }, { orders: { a7: 1 } }, { extra: 1 }, { won: 3 }])
+    assert.equal(await read({ ...save, time: 9, ...wrong }), 'different', JSON.stringify(wrong));
+  // What chance picks for a list may be alike in one place.
+  assert.equal(agrees([[2, 5, 1]], [[4, 5, 3]], [[1, 1, 6]]), true);
+  assert.equal(agrees([{ id: 7, qty: 2 }], [{ id: 8, qty: 2 }], [{ id: 9, qty: 3 }]), false);
+  // A save is often kept as text, and the order of its names means nothing.
+  assert.equal(agrees('{"a":1,"b":2}', '{"a":1,"b":2}', '{"b":2,"a":1}'), true);
+  const [one, other] = [save, later].map(value => JSON.stringify(value));
+  assert.equal(agrees(one, other, JSON.stringify({ ...save, time: 9 })), true);
+  assert.equal(agrees(one, other, JSON.stringify({ ...save, time: 9, coins: 5 })), false);
+});
+
+test('whoever watches is not kept waiting when the pages were loaded anew', async t => {
+  const way = createLive(folder(t)).way(0, 1, 100),
+    devtools = { send: async () => ({ data: '' }) },
+    moved = (name, done) => way.moved(name, done, devtools, { width: 40, height: 40 }, 1);
+  for (const name of ['old', 'new']) {
+    way.met(name, 10);
+    await moved(name, 600);
+  }
+  way.met('old', 620);
+  const began = performance.now();
+  await moved('new', 610);
+  assert.ok(performance.now() - began < 1000);
+});
+
+test('whoever watches sees a new screen right away, and all else a moment later', async t => {
+  let taken = 0;
+  const live = createLive(folder(t)),
+    way = live.way(0, 1),
+    devtools = { send: async () => ({ data: String(++taken) }) },
+    moved = done => way.moved('old', done, devtools, { width: 40, height: 40 }, 1);
+  await moved(1);
+  await moved(2);
+  assert.equal(taken, 1);
+  live.found();
+  await moved(3);
+  assert.equal(taken, 2);
 });
 
 test('how the new game drew is told, and so is each steps file when it begins', async t => {

@@ -11,7 +11,7 @@ interface Clock {
   /** What the page's clock is ahead of the game's, so that whole milliseconds begin where those of the page do. */
   readonly ahead: number;
   at: number;
-  /** All the time that has passed so far, with what was made up for. */
+  /** All the time since the page was opened, with what was made up for. */
   sum: number;
   time: number;
   /** Whether everything stands still, and when that began by the page's clock, until a frame has made up for it. */
@@ -43,8 +43,9 @@ const clocks = new WeakMap<PlayGame, Clock>(),
 function clockOf(game: PlayGame): Clock {
   const known = clocks.get(game),
     ahead = known?.ahead ?? performance.now() - played(game),
+    at = whole(played(game) + ahead),
     clock: Clock = known ?? {
-      ...{ moves: new Map(), others: new Set(), ahead, at: whole(played(game) + ahead), sum: 0, time: game.time },
+      ...{ moves: new Map(), others: new Set(), ahead, at, sum: at, time: game.time },
       ...{ held: false, since: undefined }
     },
     renew = (): void => {

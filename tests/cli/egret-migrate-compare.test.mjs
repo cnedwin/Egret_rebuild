@@ -31,6 +31,7 @@ import {
   playerOf,
   serve
 } from '../../tools/egret-migrate/compare.mjs';
+import { playSides } from '../../tools/egret-migrate/rewrite/review.mjs';
 
 function folder(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'egret5-compare-'));
@@ -729,6 +730,144 @@ test('a page that is loaded anew goes on at the same time of day, and keeps what
   // The next one starts from the beginning again.
   const fresh = openPage({ session, storage: { lives: '3' } });
   assert.deepEqual([now(fresh), fresh.saved], [0, { lives: '3' }]);
+});
+
+test('a page that takes over the time of day of another one never loses a millisecond of it', async () => {
+  const [old, next] = [openPage(), openPage()],
+    day = page => vm.runInContext('[Date.now(), new Date().getTime()]', page).join();
+  await old.step(14);
+  await next.step(31);
+  next.page.__compare.setDay(old.page.__compare.meet().day);
+  for (let frame = 0; frame < 12; frame++) {
+    await old.step(1);
+    await next.step(1);
+    assert.equal(day(next.page), day(old.page), `frame ${frame}`);
+  }
+});
+
+/** A page of a game that shows `Home` some frames after it was loaded and draws random numbers in every one of them. */
+function loadingPage({ loads, draws }) {
+  const session = new Map();
+  let game, frames;
+  const open = () => {
+    game = openPage({ session });
+    frames = 0;
+  };
+  return {
+    ...{ on() {}, url: () => 'http://127.0.0.1:1/', mouse: {} },
+    addInitScript() {},
+    goto: open,
+    reload: open,
+    async evaluate(run, given) {
+      if (/^describe/.test(run.name)) {
+        const home = { class: 'Label', n: 1, at: [0, 0, 9, 9], text: 'Home' };
+        return {
+          stage: [40, 40],
+          view: [0, 0, 40, 40],
+          tree: { n: 0, at: [0, 0, 40, 40], children: frames < loads ? [] : [home] }
+        };
+      }
+      if (run.name) return run.name === 'gameState' ? { ready: true } : null;
+      if (String(run).includes('__heard')) return 0;
+      if (String(run).includes('.step(')) {
+        for (let i = 0; i < given * draws; i++) vm.runInContext('Math.random()', game.page);
+        frames += given;
+      }
+      return vm.runInContext(`(${run})(${JSON.stringify(given)})`, game.page);
+    }
+  };
+}
+
+/** Plays the same steps on the pages of an original and of a new game. */
+async function playPages(t, pages, run) {
+  const contexts = pages.map(page => ({
+      newPage: async () => page,
+      newCDPSession: async () => ({ send: async () => ({}) }),
+      close: async () => {}
+    })),
+    servers = [];
+  t.after(async () => (await Promise.all(servers)).forEach(server => server.close()));
+  return playSides(
+    { newContext: async () => contexts.shift() },
+    [
+      { name: 'old', classic: true },
+      { name: 'new', classic: false }
+    ],
+    { run },
+    {
+      ...{ root: folder(t), servers, view: { width: 40, height: 40 }, density: 1, query: '' },
+      control: () => ({})
+    },
+    5000
+  );
+}
+
+test('both games go by the same time and chance again each time their page was loaded anew', async t => {
+  const seen = { old: [], new: [] },
+    pages = [loadingPage({ loads: 14, draws: 3 }), loadingPage({ loads: 32, draws: 5 })];
+  const sides = await playPages(t, pages, async player => {
+    for (let visit = 0; visit < 3; visit++) {
+      await player.until('Home');
+      seen[player.name].push(await player.evaluate(() => [Date.now(), Math.random()].join()));
+      await player.step(60);
+      await player.reload();
+    }
+  });
+  assert.match(sides[0].failures.join(), /They took no picture/);
+  assert.deepEqual(sides[1].failures, []);
+  assert.equal(new Set(seen.old).size, 3);
+  assert.deepEqual(seen.new, seen.old);
+});
+
+test('the new game does not wait for an original that stopped on its way', async t => {
+  const pages = [loadingPage({ loads: Infinity, draws: 0 }), loadingPage({ loads: 2, draws: 0 })],
+    [old, next] = await playPages(t, pages, async player => {
+      await player.until('Home');
+      await player.reload();
+      await player.until('Home');
+    });
+  assert.match(old.failures.join(), /Nothing on the stage shows "Home"/);
+  assert.deepEqual(next.failures, []);
+});
+
+/** A side whose stage shows one button, at a place that depends on how many frames went by. */
+async function sideWith(t, placeAt) {
+  const servers = [],
+    downs = [];
+  let frames = 0;
+  const page = {
+      ...{ on() {}, addInitScript() {}, goto() {} },
+      mouse: { move: (x, y) => void (page.at = [x, y]), down: () => void downs.push([...page.at, frames]), up() {} },
+      async evaluate(run, given) {
+        if (String(run).includes('.step(')) frames += given;
+        if (run.name !== 'describeStage') return null;
+        const button = { class: 'Button', n: 1, at: [...placeAt(frames), 20, 10], text: 'Buy' };
+        return { stage: [400, 400], view: [0, 0, 400, 400], tree: { n: 0, at: [0, 0, 400, 400], children: [button] } };
+      }
+    },
+    browser = { newContext: async () => ({ newPage: async () => page, newCDPSession: async () => ({ send() {} }) }) };
+  t.after(async () => (await servers[0]).close());
+  const view = { width: 400, height: 400 },
+    side = await openSide(browser, 'old', { root: folder(t), servers, classic: true, view, density: 1 });
+  return { side, downs };
+}
+
+test('a press waits until what it presses has its place on the stage', async t => {
+  const fresh = await sideWith(t, frames => (frames < 1 ? [0, 0] : [300, 80]));
+  await fresh.side.tapOn('Buy');
+  assert.deepEqual(fresh.downs, [[310, 85, 4]]);
+  // What was there all along is pressed in the same frame, or the two games would tell another time of day.
+  const known = await sideWith(t, () => [300, 80]);
+  await known.side.tapOn('Buy');
+  assert.deepEqual(known.downs, fresh.downs);
+  // What never rests is pressed on its way, and what is asked for at once is not waited for.
+  const flying = await sideWith(t, frames => [frames * 10, 0]);
+  await flying.side.tapOn('Buy');
+  await flying.side.tapOn('Buy', { within: 0 });
+  assert.deepEqual(flying.downs, [
+    [50, 5, 4],
+    [100, 5, 9]
+  ]);
 });
 
 // Break caught: a page whose clock ran past the time that Egret 7 waits for a busy device, so the classic renderer took

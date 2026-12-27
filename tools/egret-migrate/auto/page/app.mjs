@@ -3,7 +3,7 @@
  * The workbench of a migration, in the browser. It shows the two games and not the machinery: what is played or written
  * at this moment, every screen of the game as it comes over, and the few things that wait for a person.
  */
-import { RUN_WORDS, STAGE_WORDS, STATUS_WORDS, wordsOf } from './words.mjs';
+import { broughtOver, exceptions, RUN_WORDS, STAGE_WORDS, STATUS_WORDS, wordsOf } from './words.mjs';
 
 const $ = id => document.getElementById(id),
   remember = (name, value) => {
@@ -22,6 +22,11 @@ const $ = id => document.getElementById(id),
 let run,
   events = [],
   gone = false,
+  /** Whether this page only shows a migration that nothing works on now. */
+  look = false,
+  /** What was pressed here and is still under way, or was the last thing. */
+  stopping = false,
+  left = false,
   whole = false,
   tab = 'all',
   chinese = (remember('migrate-language') ?? navigator.language).startsWith('zh');
@@ -46,7 +51,22 @@ const act = (what, more = {}) =>
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ act: what, ...more })
+  }).catch(() => ({ ok: false }));
+/**
+ * Fills `box` with an element for each of `items`. One that is there already is not touched: taken out and put back it
+ * would lose the focus, what is being typed into it, and every movement that it is in.
+ */
+function fill(box, items) {
+  const keys = new Set(items.map(one => one.key)),
+    known = new Map([...box.children].map(one => [one.dataset.key, one]));
+  for (const one of [...box.children]) if (!keys.has(one.dataset.key)) one.remove();
+  items.forEach(({ key, make, update }, at) => {
+    const one = known.get(key) ?? make();
+    one.dataset.key = key;
+    if (box.children[at] !== one) box.insertBefore(one, box.children[at] ?? null);
+    update?.(one);
   });
+}
 
 /* Time */
 
@@ -69,19 +89,33 @@ const guess = (spent, expected) => {
 function partOf(job) {
   const live = now.get(job.id);
   if (job.status === 'playing' && live?.part !== undefined) return live.part;
-  const byTime = guess(Date.now() - (job.since ?? Date.now()), job.expect ?? 60_000);
+  // Where nobody works, time brings nothing further.
+  const byTime = isIdle() ? 0 : guess(Date.now() - (job.since ?? Date.now()), job.expect ?? 60_000);
   if (job.status !== 'writing') return byTime;
   return Math.max(byTime * 0.9, Math.min(0.94, (0.9 * (job.written ?? 0)) / Math.max(40, job.lines)));
 }
+function setPart(bar, part) {
+  bar.style.setProperty('--part', part.toFixed(4));
+  bar.setAttribute('aria-valuenow', Math.round(part * 100));
+}
 const meter = (part, kind = '') => {
-  const fill = put('span', `meter ${kind}`, put('i'), { role: 'progressbar' });
-  fill.style.setProperty('--part', part.toFixed(4));
-  return fill;
+  const bar = put('span', `meter ${kind}`, put('i'), { role: 'progressbar' });
+  setPart(bar, part);
+  return bar;
 };
 
 /* What is going on */
 
-const activeJobs = () => run.jobs.filter(job => ACTIVE.includes(job.status)),
+const /** Whether somebody works on it now, and hears what is said here. */
+  isLive = () => run.status === 'running' && !gone && !look && !stopping,
+  /** Whether nobody works on it, whatever its pieces say of themselves. */
+  isIdle = () => run.status !== 'running' || gone || look,
+  /** Whether somebody has closed the work for today. A page that only shows it finds that of an earlier day. */
+  isLeft = () => left || (run.leaving && !look),
+  canAct = () => !gone && !look && !stopping && !isLeft() && ['running', 'finished', 'needs you'].includes(run.status),
+  /** What stands there as running although nobody works on it was cut off. */
+  statusNow = () => (run.status === 'running' && (look || (stopping && gone)) ? 'stopped' : run.status),
+  activeJobs = () => run.jobs.filter(job => ACTIVE.includes(job.status)),
   stageNow = () => run.stages.find(one => one.status === 'running'),
   screensOf = way => Object.entries(run.screens ?? {}).filter(([, one]) => one.way === way),
   isRight = one => GOOD.includes(one.status) && !one.elsewhere,
@@ -99,50 +133,90 @@ function writtenPart() {
     );
   return all ? done / all : 0;
 }
+/** What people call a job: the files that are written, what is pressed on a way, or the window of a comparison. */
+function nameOfJob(job, most = 4) {
+  if (job.asked) return job.asked;
+  if (isPiece(job)) {
+    const some = comma(job.names.slice(0, most)),
+      all = job.names.length;
+    return all > most ? say(`${some} and ${all - most} more`, `${some} 等 ${all} 个`) : some;
+  }
+  if (job.view) return say(`The window ${job.view.replace('x', '×')}`, `${job.view.replace('x', '×')} 的窗口`);
+  if (job.whole) return say('All ways once more', '全部走法再走一遍');
+  const taps = job.taps?.length ? job.taps : job.names;
+  return `${taps.slice(0, most).join(' → ')}${taps.length > most ? ' …' : ''}`;
+}
 /** Words with room before letters of another script: “正在重写 HomeScene”. */
 const joined = (words, more) =>
   /^[\w“「]/.test(more) && /[\u4e00-\u9fff]$/.test(words) ? `${words} ${more}` : `${words}${more}`;
 
-/** Where the bird is, from 0 to 1. */
+/** Where the bird is, from 0 to 1. What was set aside keeps it from the other bank. */
 function course() {
+  const all = run.jobs.reduce((sum, job) => sum + weight(job), 0),
+    aside = run.jobs.reduce((sum, job) => sum + (job.status === 'aside' ? weight(job) : 0), 0);
   let sum = 0;
   for (const { id, status, began } of run.stages) {
-    if (status === 'done' || status === 'skipped') sum += COURSE[id];
+    const isLacking = id === 'write' && aside && status === 'done';
+    if (isLacking) sum += COURSE[id] * (1 - aside / all);
+    else if (status === 'done' || status === 'skipped') sum += COURSE[id];
     else if (status === 'running')
       sum += COURSE[id] * (id === 'write' ? writtenPart() : (now.get(id)?.part ?? guess(Date.now() - began, 120_000)));
-    if (status === 'running' || status === 'failed') break;
+    if (isLacking || status === 'running' || status === 'failed') break;
   }
   return Math.min(1, sum / 100);
 }
 function timeLeft() {
-  const part = writtenPart(),
-    first = Math.min(...run.jobs.filter(job => job.began).map(job => job.began));
-  if (stageNow()?.id !== 'write' || part < 0.06 || !Number.isFinite(first)) return '';
-  const left = ((Date.now() - first) * (1 - part)) / part;
-  return say(` About ${span(left)} to go.`, `大约还要 ${span(left)}。`);
+  const part = writtenPart();
+  if (stageNow()?.id !== 'write' || part < 0.06 || !(run.worked > 60_000)) return '';
+  return say(
+    ` About ${span((run.worked * (1 - part)) / part)} to go.`,
+    `大约还要 ${span((run.worked * (1 - part)) / part)}。`
+  );
+}
+
+/** What became of the screens and the work, for the end of a run. */
+function outcome() {
+  const screens = Object.values(run.screens ?? {}),
+    explained = screens.filter(one => one.status === 'explained' && !one.elsewhere).length,
+    unseen = screens.filter(one => one.status === 'old').length,
+    aside = run.jobs.filter(one => one.status === 'aside').length;
+  return { explained, unseen, aside, all: run.jobs.length, same: screens.filter(isRight).length - explained };
 }
 
 function headline() {
-  const { status, waiting, paused, failure } = run,
-    screens = Object.values(run.screens ?? {}),
-    right = screens.filter(isRight).length;
+  const { waiting, paused } = run,
+    status = statusNow();
   if (gone && status === 'running')
     return say(
       'The migration has stopped answering. Run the same command to go on.',
       '和迁移程序断开了。再运行同一条命令就能接着走。'
     );
-  if (status === 'failed')
-    return say(`It stopped here: ${failure?.message ?? ''}`, `停在这里了：${failure?.message ?? ''}`);
+  if (status === 'failed') {
+    const stage = run.stages.find(one => one.status === 'failed');
+    return stage
+      ? say(`It stopped at “${STAGE_WORDS[stage.id][0]}”.`, `停在「${STAGE_WORDS[stage.id][1]}」这一步了。`)
+      : say('It stopped here.', '停在这里了。');
+  }
   if (status === 'stopped')
     return say('Stopped. The same command goes on from here.', '已经停下。再运行同一条命令，就从这里接着走。');
   if (status === 'planned') return say('The plan is made. Nothing is written yet.', '计划排好了，还没有动笔。');
-  if (status === 'finished')
-    return say(`It is across. All ${right} screens agree with the original.`, `到了。${right} 幅画面都和原作一致。`);
-  if (status === 'needs you')
-    return say('Most of it is across. A few things wait for you.', '大部分已经过来了，还有几处等你看一眼。');
+  if (status === 'finished') {
+    const { same, ...rest } = outcome(),
+      [en, zh] = exceptions(rest);
+    return say(
+      `It is across. ${[`${same} screens agree with the original`, ...en].join(', ')}.`,
+      `到了。${[`${same} 幅画面和原作一致`, ...zh].join('，')}。`
+    );
+  }
+  if (status === 'needs you') return of(broughtOver(outcome()));
+  if (stopping) return say('Stopping. What is there is put away first.', '正在停下，先把做好的收起来。');
   if (paused)
     return say('Resting, because you asked. What runs now still ends.', '按你的意思歇着。手上这一步做完就停。');
-  if (waiting) return wordsOf({ code: 'waits', ...waiting }, chinese);
+  if (waiting) {
+    // The words are those of the beginning, but the time is what is left of it.
+    const minutes = waiting.minutes - (Date.now() - waiting.since) / 60_000;
+    return wordsOf({ code: 'waits', ...waiting, minutes: Math.max(0.02, minutes) }, chinese);
+  }
   const stage = stageNow()?.id;
   if (stage === 'tools') return say('Getting the tools ready.', '正在准备要用的工具。');
   if (stage === 'study')
@@ -192,20 +266,22 @@ function call() {
 /* The river */
 
 function drawRiver() {
-  const going = run.status === 'running' && !run.paused && !run.waiting && !gone;
+  const going = isLive() && !run.paused && !run.waiting,
+    at = course();
   text($('title'), run.title ?? say('Egret 5 to Egret 7', '白鹭 5 到白鹭 7'));
   text($('headline'), headline());
-  document.title = `${run.title ?? 'Egret Migrate'} · ${of(RUN_WORDS[run.status])}`;
+  document.title = `${run.title ?? 'Egret Migrate'} · ${of(RUN_WORDS[statusNow()])}`;
   document.body.classList.toggle('going', going);
   $('bird').classList.toggle('still', !going);
-  $('bird').style.left = `${course() * 100}%`;
-  $('pause').hidden = $('stop').hidden = run.status !== 'running' || gone;
+  $('bird').classList.toggle('far', at > 0.5);
+  $('bird').style.left = `${at * 100}%`;
+  $('pause').hidden = $('stop').hidden = !isLive();
   text($('pause'), run.paused ? say('Go on', '继续') : say('Pause', '歇一下'));
   text($('stop'), say('Stop', '停下'));
   text($('language'), say('中文', 'English'));
-  $('call').hidden = !canCall() || run.status !== 'running' || gone;
-  text($('call'), isToCall() ? say('You will be told', '到时会叫你') : say('Tell me when it is done', '做完叫我'));
-  $('wait').hidden = !run.waiting;
+  $('call').hidden = !canCall() || !isLive();
+  text($('call'), isToCall() ? say('You will be told', '到时会叫你') : say('Notify me', '做完叫我'));
+  $('wait').hidden = !run.waiting || !isLive();
   if (run.waiting) {
     const left = run.waiting.since + run.waiting.minutes * 60_000 - Date.now();
     text($('wait'), say(`goes on in ${span(left)}`, `${span(left)}后继续`));
@@ -243,12 +319,19 @@ function show(img, address) {
   };
   next.src = address;
 }
-const caption = (figure, title, words = '') =>
-  figure.querySelector('figcaption').replaceChildren(put('b', '', title), words ? ` ${words}` : '');
+function caption(figure, title, words = '') {
+  const box = figure.querySelector('figcaption'),
+    [name, more] = box.children.length ? box.children : [put('b'), put('span')];
+  if (!name.parentNode) box.append(name, ' ', more);
+  text(name, title);
+  text(more, words);
+}
+/** What was pressed last, in both games. */
 function press(words) {
   const chip = $('press');
-  if (chip.textContent === words) return;
-  chip.textContent = words;
+  if (chip.dataset.words === words) return;
+  chip.dataset.words = words;
+  chip.replaceChildren(...(words ? [put('small', '', say('Pressed', '按下')), words] : []));
   chip.classList.remove('fresh');
   void chip.offsetWidth;
   chip.classList.add('fresh');
@@ -263,39 +346,46 @@ function touch(figure, at) {
   figure.querySelector('.glass').append(spot);
   setTimeout(() => spot.remove(), 900);
 }
-const count = (title, value) => put('li', '', [title, put('strong', '', String(value))]);
+/** What stands between both games. Its parts stay, so that the bar moves on instead of jumping. */
+function middle({ title = '', part, done = false, from = '', to = '', counts = [] } = {}) {
+  const box = $('act');
+  if (!box.children.length) box.append(put('b'), meter(0), put('div', 'under', [put('span'), put('span')]), put('ul'));
+  const [name, bar, under, list] = box.children;
+  text(name, title);
+  bar.hidden = part === undefined;
+  bar.classList.toggle('done', done);
+  setPart(bar, part ?? 0);
+  under.hidden = !from && !to;
+  text(under.children[0], from);
+  text(under.children[1], to);
+  fill(
+    list,
+    counts.map(([words, value]) => ({
+      key: words,
+      make: () => put('li', '', [words, put('strong')]),
+      update: one => text(one.querySelector('strong'), String(value))
+    }))
+  );
+}
+const percent = part => `${Math.round(part * 100)}%`;
 
 let turn = 0;
 function drawTheatre() {
   const [left, right] = [$('left'), $('right')],
     oldGame = say('Egret 5, the original', '白鹭 5 原作'),
     newGame = say(`Egret ${run.engine}, written anew`, `白鹭 ${run.engine} 新作`),
-    middle = parts => $('act').replaceChildren(...[parts].flat().filter(Boolean)),
     stage = stageNow(),
-    playing = run.jobs.find(job => job.status === 'playing' && now.get(job.id)?.old),
-    writing = run.jobs.filter(job => ['writing', 'checking', 'judged'].includes(job.status) && job.screens?.length);
+    isStill = isIdle(),
+    playing = !isStill && run.jobs.find(job => job.status === 'playing' && now.get(job.id)?.old),
+    writing = isStill
+      ? []
+      : run.jobs.filter(job => isPiece(job) && ['writing', 'checking', 'judged'].includes(job.status)),
+    screens = Object.values(run.screens ?? {});
   right.classList.remove('drawing', 'empty');
   $('theatre').hidden = !stage && !Object.keys(run.screens ?? {}).length;
 
-  if (run.waiting) {
-    const whole = run.waiting.minutes * 60_000,
-      spent = Date.now() - run.waiting.since,
-      one = Object.values(run.screens ?? {})[0];
-    if (one?.old && !left.querySelector('img').src) show(left.querySelector('img'), file(one.old));
-    press('');
-    middle([
-      put('b', '', say('Resting for a while', '先歇一会儿')),
-      meter(Math.min(1, spent / whole)),
-      put('div', 'under', [say('It goes on by itself', '到点自动继续'), put('span', '', span(whole - spent))])
-    ]);
-    caption(left, oldGame);
-    caption(right, newGame);
-    if (!right.querySelector('.drawn').src) right.classList.add('empty');
-    return;
-  }
-  if (playing) {
-    const live = now.get(playing.id),
-      way = playing.taps?.length ? playing.taps : playing.names;
+  if (playing && !run.waiting) {
+    const live = now.get(playing.id);
     show(left.querySelector('img'), `${file('live/old.jpg')}?${live.old}`);
     if (live.new) show(right.querySelector('.drawn'), `${file('live/new.jpg')}?${live.new}`);
     else right.classList.add('empty');
@@ -304,78 +394,90 @@ function drawTheatre() {
     caption(left, oldGame);
     caption(right, newGame);
     press(live.did ?? '');
-    middle([
-      put('b', '', say('Both get the same presses', '两边按下同一个地方')),
-      meter(partOf(playing)),
-      put('div', 'under', [comma(way.slice(0, 4)), put('span', '', `${Math.round(partOf(playing) * 100)}%`)])
-    ]);
-    return;
+    middle({
+      title: say('Both get the same presses', '两边按下同一个地方'),
+      part: partOf(playing),
+      from: nameOfJob(playing, 3),
+      to: percent(partOf(playing))
+    });
+    return undefined;
   }
-  if (stage && ['study', 'scout'].includes(stage.id)) {
+  if (!isStill && stage && ['study', 'scout'].includes(stage.id) && !run.waiting) {
     const live = now.get('study') ?? {};
     if (live.old) show(left.querySelector('img'), `${file('live/old.jpg')}?${live.old}`);
+    else if (screens.length) show(left.querySelector('img'), file(screens[turn % screens.length].old));
     right.classList.add('empty');
     touch(left, live.touchOld);
     caption(left, oldGame);
     caption(right, newGame, say('waits for its turn', '等看完原作再动笔'));
     press(live.did ?? '');
-    middle([
-      put(
-        'b',
-        '',
+    middle({
+      title:
         stage.id === 'study'
           ? say('Pressing whatever can be pressed', '能按的都按一遍')
-          : say('Trying the new ways', '试走新找到的路')
-      ),
-      meter(live.part ?? guess(Date.now() - stage.began, 300_000)),
-      put('ul', '', [
-        ...(live.seen ? [count(say('Screens so far', '已经看到的画面'), live.seen)] : []),
-        ...(run.study ? [count(say('Things that ran', '走到的事'), `${run.study.ran} / ${run.study.does}`)] : [])
-      ])
-    ]);
-    return;
+          : say('Looking for what was not reached', '找还没走到的地方'),
+      part: live.part ?? guess(Date.now() - stage.began, 300_000),
+      counts: [
+        ...(live.seen ? [[say('Screens so far', '已经看到的画面'), live.seen]] : []),
+        ...(run.study ? [[say('Things that ran', '已经走到的事'), `${run.study.ran} / ${run.study.does}`]] : [])
+      ]
+    });
+    return undefined;
   }
   press('');
-  if (writing.length) {
+  if (writing.length && !run.waiting) {
     const job = writing[turn % writing.length],
-      screen = run.screens[job.screens[turn % job.screens.length]],
-      part = partOf(job);
+      own = job.screens ?? [],
+      // What every screen uses is none of its own, so it colours none.
+      screen = run.screens?.[own[turn % own.length]] ?? screens[turn % Math.max(1, screens.length)],
+      part = partOf(job),
+      drawn = own.length ? (job.status === 'writing' ? part * 0.9 : 0.9 + part * 0.1) : 0;
     if (screen) {
       const old = file(screen.old);
       show(left.querySelector('img'), old);
       show(right.querySelector('.plan'), old);
       show(right.querySelector('.drawn'), old);
       right.classList.add('drawing');
-      right.style.setProperty(
-        '--drawn',
-        `${Math.round((job.status === 'writing' ? part * 0.9 : 0.9 + part * 0.1) * 100)}%`
-      );
+      right.style.setProperty('--drawn', percent(drawn));
     }
     caption(left, oldGame);
-    caption(right, newGame, say('being drawn after it', '照着它重做中'));
-    middle([
-      put(
-        'b',
-        '',
-        job.names.slice(0, 4).map(name => put('span', 'line', name))
-      ),
-      put('div', 'under', [of(STATUS_WORDS[job.status]), put('span', '', `${Math.round(part * 100)}%`)])
-    ]);
-    return;
+    caption(
+      right,
+      newGame,
+      own.length
+        ? say('being drawn after it', '照着它重做中')
+        : say('first what all screens share', '先写各处都要用的部分')
+    );
+    middle({ title: nameOfJob(job), part, from: of(STATUS_WORDS[job.status]), to: percent(part) });
+    return undefined;
   }
   // Nothing moves, so the screens that are across go by one after another.
-  const across = Object.values(run.screens ?? {}).filter(one => one.new && isRight(one)),
-    all = across.length ? across : Object.values(run.screens ?? {}),
+  const across = screens.filter(one => one.new && isRight(one)),
+    all = across.length ? across : screens,
     one = all[turn % Math.max(1, all.length)];
   if (one?.old) show(left.querySelector('img'), file(one.old));
   if (one?.new) show(right.querySelector('.drawn'), file(one.new));
   else right.classList.add('empty');
   caption(left, oldGame);
-  caption(right, newGame, one?.new ? '' : say('not begun', '还没有开始'));
-  middle(
+  caption(right, newGame, one?.new ? '' : say('not here yet', '还没做到这里'));
+  if (run.waiting && isLive()) {
+    const all = run.waiting.minutes * 60_000,
+      spent = Math.min(all, Date.now() - run.waiting.since);
+    return middle({
+      title: say('Resting for a while', '先歇一会儿'),
+      part: spent / all,
+      from: say('It goes on by itself', '到点自动继续'),
+      to: span(all - spent)
+    });
+  }
+  return middle(
     across.length
-      ? [put('b', '', say(`${across.length} screens are across`, `${across.length} 幅画面已经过来`)), meter(1, 'done')]
-      : []
+      ? {
+          title: say(`${across.length} screens are across`, `${across.length} 幅画面已经过来`),
+          part: across.length / screens.length,
+          done: true
+        }
+      : {}
   );
 }
 
@@ -390,51 +492,64 @@ const ACTS = {
   thinks: ['thinking', '在想']
 };
 const nameOf = place => (/^[\w@./\\-]+\.\w+$/.test(place ?? '') ? place.split(/[\\/]/).at(-1) : place);
+/** Whoever has the job in hand. The code is looked at by another one than the one who wrote it. */
+const agentOf = job => {
+  const all = run.agents.length,
+    number = (job.agent ?? 0) + (job.status === 'judged' && all > 1 ? 1 : 0);
+  return ['queued', 'playing', 'joining', 'checking'].includes(job.status)
+    ? ''
+    : (run.agents[number % all]?.name ?? '');
+};
+function dressDesk(desk, job) {
+  const live = now.get(job.id),
+    spent = Date.now() - (job.since ?? Date.now()),
+    expected = job.expect ?? 60_000,
+    doing =
+      live && live.act !== 'plays' ? [of(ACTS[live.act]), nameOf(live.what)].filter(Boolean).join(' ') : live?.did,
+    [from, to] = desk.querySelectorAll('.under span');
+  text(desk.querySelector('h3'), nameOfJob(job));
+  text(desk.querySelector('em'), of(STATUS_WORDS[job.status]));
+  text(desk.querySelector('p span'), run.waiting ? say('rests until then', '先歇着') : (doing ?? ''));
+  desk.querySelector('.meter').hidden = desk.querySelector('.under').hidden = job.status === 'queued';
+  setPart(desk.querySelector('.meter'), partOf(job));
+  text(
+    from,
+    [
+      agentOf(job),
+      job.status === 'writing' && job.written ? say(`${job.written} lines so far`, `已有 ${job.written} 行`) : ''
+    ]
+      .filter(Boolean)
+      .join(say(', ', '，'))
+  );
+  text(
+    to,
+    spent > expected * 1.3
+      ? say(`${span(spent)}, longer than usual`, `已经 ${span(spent)}，比平常久`)
+      : say(`${span(spent)} of about ${span(expected)}`, `已经 ${span(spent)}，一般 ${span(expected)}`)
+  );
+}
 function drawDesks() {
-  const jobs = activeJobs(),
-    known = new Map([...$('desks').children].map(one => [one.dataset.job, one]));
+  const jobs = isIdle() ? [] : activeJobs();
   $('desks').hidden = !jobs.length;
-  $('desks').replaceChildren(
-    ...jobs.map(job => {
-      let desk = known.get(job.id);
-      if (!desk) {
-        desk = put('div', 'desk', [put('h3'), put('p'), meter(0), put('div', 'under', [put('span'), put('span')])]);
-        desk.dataset.job = job.id;
-      }
-      const live = now.get(job.id),
-        spent = Date.now() - (job.since ?? Date.now()),
-        about = isPiece(job)
-          ? comma(job.names.slice(0, 4))
-          : (job.asked ?? comma((job.taps?.length ? job.taps : job.names).slice(0, 5))),
-        doing =
-          live && live.act !== 'plays'
-            ? [of(ACTS[live.act]), nameOf(live.what)].filter(Boolean).join(' ')
-            : (live?.did ?? '');
-      text(desk.querySelector('h3'), `${of(STATUS_WORDS[job.status])} ${about}`);
-      text(desk.querySelector('p'), doing);
-      desk.querySelector('.meter').hidden = desk.querySelector('.under').hidden = job.status === 'queued';
-      desk.querySelector('.meter').style.setProperty('--part', partOf(job).toFixed(4));
-      const [from, to] = desk.querySelectorAll('.under span');
-      text(
-        from,
-        job.status === 'writing' && job.written
-          ? say(`${job.written} lines`, `已有 ${job.written} 行`)
-          : (run.agents[(job.agent ?? 0) % Math.max(1, run.agents.length)]?.name ?? '')
-      );
-      text(
-        to,
-        say(
-          `${span(spent)} of about ${span(job.expect ?? 60_000)}`,
-          `已 ${span(spent)}，一般 ${span(job.expect ?? 60_000)}`
-        )
-      );
-      return desk;
-    })
+  fill(
+    $('desks'),
+    jobs.map(job => ({
+      key: job.id,
+      make: () =>
+        put('div', 'desk', [
+          put('h3'),
+          put('p', '', [put('em'), ' ', put('span')]),
+          meter(0),
+          put('div', 'under', [put('span'), put('span')])
+        ]),
+      update: desk => dressDesk(desk, job)
+    }))
   );
 }
 
 /* What waits for a person */
 
+const LACKS = /^It needs (\S+),/;
 /** Why something was set aside, in words for somebody who does not program. */
 const REASONS = [
   [/^different: (?:.*: )?(.+)$/, one => [`“${one}” does not look like the original yet`, `「${one}」和原作还对不上`]],
@@ -446,123 +561,339 @@ const REASONS = [
   [/^Type errors/, () => ['There are still type errors in it', '代码里还有类型错误没有改好']],
   [/^Tests that fail/, () => ['Some of its tests still fail', '还有测试没有通过']],
   [/^Open in /, () => ['Some things of the original have no place yet', '原作里还有几件事没有着落']],
-  [/^It needs (\S+),/, one => [`It waits for ${one}`, `要等 ${one} 先写好`]]
+  [
+    LACKS,
+    id => {
+      const lacking = run.jobs.find(one => one.id === id),
+        name = lacking ? nameOfJob(lacking, 2) : id;
+      return [`It waits for ${name}`, `要等 ${name} 先写好`];
+    }
+  ]
 ];
-const reasonOf = job => {
-  const [first = ''] = (job.why ?? '').split('\n').filter(Boolean);
-  for (const [pattern, words] of REASONS) {
-    const found = pattern.exec(first);
-    if (found) return of(words(found[1]));
-  }
+function reasonOf(job) {
+  const lines = (job.why ?? '').split('\n').filter(line => line && !job.reasons?.includes(line));
+  for (const line of lines)
+    for (const [pattern, words] of REASONS) {
+      const found = pattern.exec(line);
+      if (found) return of(words(found[1]));
+    }
+  if (!lines.length && job.reasons?.length)
+    return say('The agents see no way to make it the same', 'Agent 试过了，说没办法做得一样');
+  const [first = ''] = lines;
   return first.length > 160 ? `${first.slice(0, 160)}…` : first;
+}
+/** What the agents say of a job in their own words. */
+const quoteOf = job =>
+  job?.reasons?.length
+    ? [put('blockquote', '', [put('small', '', say('The agent says', 'Agent 的原话')), job.reasons[0]])]
+    : [];
+
+/** Why a run could not go on, by its code. The message itself is shown with it. */
+const FAILURES = {
+  AUTO_ORIGINAL: [
+    'The old game hardly runs by itself, so there is nothing to compare with. It may wait for a server, a saved game or a parameter.',
+    '原作自己几乎跑不起来，没有东西可以对照。它可能在等服务器、存档或网址参数。'
+  ],
+  AUTO_AGENT: [
+    'No agent on this computer can write the game.',
+    '这台电脑上没有能写游戏的 Agent。装好 Claude Code、Codex 或 WorkBuddy 的命令行就行。'
+  ],
+  AUTO_INSTALL: ['A tool could not be installed.', '有个工具没装上，多半是网络或磁盘空间的问题。'],
+  AUTO_ENGINE: ['The engine could not be fetched.', '新引擎没有下载下来，多半是网络的问题。'],
+  AUTO_WING: ['Egret Wing did not start or refused something.', 'Egret Wing 没有启动，或者拒绝了请求。'],
+  AUTO_GIT: ['Git could not do its part.', 'Git 没能完成这一步。']
 };
-function drawInbox() {
-  const aside = run.jobs.filter(job => job.status === 'aside'),
-    questions = run.questions.map((one, index) => ({ ...one, index })).filter(one => !one.answer),
-    over = ['finished', 'needs you'].includes(run.status) && !run.leaving && !gone,
-    key = JSON.stringify([aside.map(job => [job.id, job.why]), questions, over, chinese]);
-  if ($('inbox').dataset.key === key) return;
-  $('inbox').dataset.key = key;
-  $('inbox').hidden = !aside.length && !questions.length && !over;
-  const field = (words, title, send) => {
-    const input = put('input', '', [], { placeholder: words, 'aria-label': words });
-    return put('div', 'do', [
-      input,
-      put('button', '', title, {
-        type: 'button',
-        async onclick() {
-          const { ok } = await send(input.value);
-          if (ok) this.closest('li').remove();
-        }
-      })
-    ]);
+
+/** What somebody typed and did not send yet, by what it is about: a field may be made anew while they write. */
+const drafts = new Map(),
+  typing = (tag, about, words) =>
+    put(tag, '', [], {
+      ...{ placeholder: words, 'aria-label': words, value: drafts.get(about) ?? '' },
+      oninput() {
+        drafts.set(about, this.value);
+      }
+    });
+/** A field and its button. What is typed goes away with the entry once it has arrived. */
+function field(about, words, title, send) {
+  const input = typing('input', about, words);
+  input.onkeydown = event => {
+    // Enter also ends a word of an input method.
+    if (event.key === 'Enter' && !event.isComposing) input.parentNode.querySelector('button').click();
   };
-  $('inbox').replaceChildren(
-    put(
-      'h2',
-      '',
-      aside.length || questions.length ? say('For you to look at', '想请你看一眼') : say('All across', '都过来了')
-    ),
-    put('ol', '', [
-      ...aside.map(job => {
-        const wrong = screensOf(job.names[0]).find(([, one]) => isWrong(one));
-        return put('li', '', [
-          put('b', '', isPiece(job) ? comma(job.names) : comma((job.taps?.length ? job.taps : job.names).slice(0, 5))),
-          put('p', '', reasonOf(job)),
-          ...(wrong
-            ? [
-                put('button', 'quiet', say('Look at the pictures', '看画面'), {
-                  type: 'button',
-                  onclick: () => openViewer(wrong[0])
-                })
-              ]
-            : []),
+  return put('div', 'do', [
+    input,
+    put('button', '', title, {
+      type: 'button',
+      async onclick() {
+        const { ok } = await send(input.value);
+        if (ok) {
+          drafts.delete(about);
+          return this.closest('li').remove();
+        }
+        input.focus();
+        return undefined;
+      }
+    })
+  ]);
+}
+const button = (words, onclick, kind = '') => put('button', kind, words, { type: 'button', onclick });
+
+const askedEntry = one =>
+  put('li', '', [
+    put('p', '', one.text),
+    ...(canAct()
+      ? [
+          field(`question ${one.index}`, say('Your answer', '你的回答'), say('Answer', '回答'), words =>
+            act('answer', { question: one.index, text: words })
+          )
+        ]
+      : [])
+  ]);
+function asideEntry(job) {
+  const wrong = screensOf(job.names[0]).find(([, one]) => isWrong(one));
+  return put('li', '', [
+    put('b', '', nameOfJob(job)),
+    put('p', '', reasonOf(job)),
+    ...quoteOf(job),
+    ...(wrong ? [button(say('Look at the pictures', '看画面'), () => openViewer(wrong[0]), 'quiet')] : []),
+    ...(canAct()
+      ? [
           field(
-            say('What should the agent do? May stay empty', '告诉 Agent 怎么办，不写也行'),
+            job.id,
+            say('What to do (optional)', '告诉 Agent 怎么办，不写也行'),
             say('Try again', '再试一次'),
             words => act('again', { job: job.id, text: words })
           )
-        ]);
-      }),
-      ...questions.map(one =>
-        put('li', '', [
-          put('p', '', one.text),
-          field(say('Your answer', '你的回答'), say('Answer', '回答'), words =>
-            act('answer', { question: one.index, text: words })
-          )
+        ]
+      : [])
+  ]);
+}
+const failedEntry = ({ code, message = '' }) =>
+  put('li', '', [
+    ...(FAILURES[code] ? [put('p', '', of(FAILURES[code]))] : []),
+    put('p', FAILURES[code] ? 'message' : '', message),
+    put(
+      'p',
+      '',
+      say(
+        'Once that is settled, run the same command again. It goes on from here.',
+        '解决以后再运行同一条命令，会从这里接着做。'
+      )
+    )
+  ]);
+/** What there is to do at the end, in the last entry. */
+function lastWords() {
+  if (isLeft())
+    return look
+      ? say('This page may be closed.', '这个网页可以关掉了。')
+      : say(
+          'This page may be closed. To change something later, run the same command again.',
+          '这个网页可以关掉了。以后想接着改，再运行同一条命令。'
+        );
+  if (gone)
+    return say(
+      `The program in the terminal does not answer any more. To go on, run the same command again${look ? ' without --show' : ''}.`,
+      `和终端里的程序断开了，这里不会再变。想接着做，再运行同一条命令${look ? '，不带 --show' : ''}。`
+    );
+  if (look)
+    return say(
+      'This page only shows it. To go on or to change something, run the same command without --show.',
+      '这里只能看。想接着做，或者想改什么，在终端里运行同一条命令，不带 --show。'
+    );
+  return Object.values(run.screens ?? {}).some(one => isRight(one) || isWrong(one))
+    ? say(
+        'Look through the screens below. Whatever should be another way, say so there.',
+        '可以在下面逐幅看看，哪里想改就在那里说。'
+      )
+    : say(
+        'Nothing could be compared yet, so there is nothing to look through.',
+        '还没有画面能对照，暂时没什么可看的。'
+      );
+}
+const lastEntry = () =>
+  put('li', '', [
+    put('p', '', lastWords()),
+    ...(gone || isLeft()
+      ? []
+      : [
+          put('div', 'do', [
+            ...(run.report
+              ? [button(say('Read the report', '看结果'), () => open(file(run.report), '_blank', 'noopener'))]
+              : []),
+            button(say('That is all', '收工'), async () => {
+              const { ok } = await act('leave');
+              if (ok) left = true;
+              draw();
+            })
+          ])
         ])
-      ),
-      ...(over
-        ? [
-            put('li', '', [
+  ]);
+
+/** So many things that wait are shown at first. What was shown once stays: somebody may be typing there. */
+const FEW = 3,
+  met = new Set();
+let every = false;
+function drawInbox() {
+  const aside = isLeft() ? [] : run.jobs.filter(job => job.status === 'aside'),
+    // What only waits for another one that was set aside gets no entry of its own.
+    waits = aside.filter(job => aside.some(one => one.id === LACKS.exec(job.why ?? '')?.[1])),
+    things = [
+      ...run.questions
+        .map((one, index) => ({ ...one, index }))
+        .filter(one => !one.answer && !isLeft())
+        .map(one => ({ id: `question ${one.index}`, make: () => askedEntry(one) })),
+      ...aside
+        .filter(job => !waits.includes(job))
+        .map(job => ({ id: job.id, more: [job.why, job.reasons], make: () => asideEntry(job) }))
+    ],
+    hasLast = look || isLeft() || ['finished', 'needs you'].includes(run.status),
+    hasFailed = run.status === 'failed' && run.failure;
+  for (const id of met) if (!things.some(one => one.id === id)) met.delete(id);
+  for (const { id } of things) if (met.size < FEW || every) met.add(id);
+  const some = things.filter(({ id }) => met.has(id)),
+    entry = (key, make) => ({ key: JSON.stringify([key, chinese, canAct()]), make }),
+    left = things.length - some.length;
+  $('inbox').hidden = !things.length && !hasLast && !hasFailed;
+  $('inbox').classList.toggle('calm', !things.length && !hasFailed);
+  text(
+    $('inbox').querySelector('h2'),
+    hasFailed
+      ? say('It cannot go on', '做不下去了')
+      : things.length
+        ? say('For you to look at', '想请你看一眼')
+        : isLeft()
+          ? say('That is all', '收工了')
+          : run.status === 'finished'
+            ? say('All of it is written', '都写好了')
+            : look
+              ? say('Only to look at', '只看不动')
+              : of(RUN_WORDS[run.status])
+  );
+  fill($('inbox').querySelector('ol'), [
+    ...(hasFailed ? [entry(['failed', run.failure.message], () => failedEntry(run.failure))] : []),
+    ...some.map(({ id, more, make }) => entry([id, more], make)),
+    ...(left
+      ? [
+          entry(['more', left], () =>
+            put(
+              'li',
+              '',
+              button(
+                say(`Show ${left} more`, `还有 ${left} 处，都列出来`),
+                () => {
+                  every = true;
+                  drawInbox();
+                },
+                'quiet'
+              )
+            )
+          )
+        ]
+      : []),
+    ...(waits.length
+      ? [
+          entry(['waits', waits.length], () =>
+            put(
+              'li',
+              '',
               put(
                 'p',
                 '',
                 say(
-                  'Look through the screens below. Whatever should be another way, say so there.',
-                  '可以在下面逐幅看看，哪里想改就在那里说。'
+                  `${waits.length} more can only begin once these are written.`,
+                  `另外有 ${waits.length} 处，要等上面的写好才能开始。`
                 )
-              ),
-              put('div', 'do', [
-                ...(run.report
-                  ? [
-                      put('button', '', say('Read the report', '看结果'), {
-                        type: 'button',
-                        onclick: () => open(file(run.report), '_blank', 'noopener')
-                      })
-                    ]
-                  : []),
-                put('button', '', say('That is all', '收工'), { type: 'button', onclick: () => act('leave') })
-              ])
-            ])
+              )
+            )
+          )
+        ]
+      : []),
+    ...(hasLast ? [entry(['last', run.report, lastWords()], lastEntry)] : [])
+  ]);
+}
+
+/* What was not compared as it should have been */
+
+function drawKnown() {
+  const nameOfWay = one => {
+      const name = one.replace(/\.mjs$/, ''),
+        way = run.jobs.find(job => job.kind === 'walk' && !job.view && job.names[0] === name);
+      return way ? nameOfJob(way, 3) : name;
+    },
+    // While a piece is still being read by another agent, nothing is said of it.
+    unread = run.jobs.filter(job => job.unread && job.status === 'done' && isPiece(job)),
+    shadersOf = status => (run.shaders ?? []).filter(one => one.status === status).map(one => one.name),
+    some = list => {
+      const names = comma(list.slice(0, 3));
+      return list.length > 3 ? say(`${names} and ${list.length - 3} more`, `${names} 等 ${list.length} 个`) : names;
+    },
+    [wrong, unseen] = [shadersOf('different'), shadersOf('not compared')],
+    told = [
+      ...(unread.length
+        ? [
+            say(
+              `Nobody else read the code of ${some(unread.flatMap(job => job.names))}. Only the comparison of the games speaks for it.`,
+              `没有别的 Agent 核对过这些代码，对不对只看新旧两边的对照：${some(unread.flatMap(job => job.names))}`
+            )
+          ]
+        : []),
+      ...run.jobs
+        .filter(job => job.leftOut?.length)
+        .map(job =>
+          say(
+            `${nameOfJob(job)}: not even the original gets through ${job.leftOut.length === 1 ? 'this way' : `these ${job.leftOut.length} ways`}, so they were skipped: ${job.leftOut.slice(0, 2).map(nameOfWay).join('; ')}`,
+            `${nameOfJob(job)}里，有 ${job.leftOut.length} 条走法连原作也走不完，就跳过了：${job.leftOut.slice(0, 2).map(nameOfWay).join('；')}${job.leftOut.length > 2 ? '……' : ''}`
+          )
+        ),
+      ...(wrong.length
+        ? [say(`The effect ${some(wrong)} is drawn differently.`, `画面特效 ${some(wrong)} 画出来和原作不一样。`)]
+        : []),
+      ...(unseen.length
+        ? [say(`The effect ${some(unseen)} could not be compared.`, `画面特效 ${some(unseen)} 没能对照。`)]
+        : []),
+      ...(run.shaders?.length && !wrong.length && !unseen.length
+        ? [
+            say(
+              `Every effect was compared by itself (${run.shaders.length}), and is drawn alike.`,
+              `${run.shaders.length} 个画面特效单独对照过，画得和原作一样。`
+            )
           ]
         : [])
-    ])
+    ];
+  $('known').hidden = !told.length;
+  text($('known').querySelector('h2'), say('Good to know', '有几点先说明'));
+  fill(
+    $('known').querySelector('ul'),
+    told.map(words => ({ key: words, make: () => put('li', '', words) }))
   );
 }
 
 function drawStory() {
-  const few = events
+  // Beside what waits for a person the past is of less interest.
+  const few = $('inbox').hidden || $('inbox').classList.contains('calm') ? 7 : 4,
+    last = events
       .filter(one => one.code !== 'begins')
-      .slice(whole ? -200 : -7)
-      .reverse(),
-    key = `${few[0]?.n} ${few.length} ${chinese}`;
-  if ($('story').dataset.key === key) return;
-  $('story').dataset.key = key;
+      .slice(whole ? -200 : -few)
+      .reverse();
   text($('story-title'), say('So far', '一路上'));
   text($('more'), whole ? say('Show less', '收起') : say('Show all', '看全部'));
-  $('more').hidden = events.length <= 7;
-  $('story').replaceChildren(
-    ...few.map(event => {
-      const job = run.jobs.find(one => one.id === event.job),
-        about =
-          job &&
-          (isPiece(job) ? comma(job.names.slice(0, 2)) : comma((job.taps?.length ? job.taps : job.names).slice(0, 3)));
-      return put('li', '', [
-        put('time', '', new Date(event.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })),
-        put('span', '', [about ? `${about}${say(': ', '：')}` : '', wordsOf(event, chinese)])
-      ]);
-    })
+  $('more').hidden = events.length <= few;
+  fill(
+    $('story'),
+    last.map(event => ({
+      key: `${event.n} ${chinese}`,
+      make() {
+        const job = run.jobs.find(one => one.id === event.job);
+        return put('li', '', [
+          put(
+            'time',
+            '',
+            new Date(event.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+          ),
+          put('span', '', [job ? `${nameOfJob(job, 2)}${say(': ', '：')}` : '', wordsOf(event, chinese)])
+        ]);
+      }
+    }))
   );
 }
 
@@ -572,27 +903,39 @@ const wayWords = job => {
   if (!job) return say('waits', '等着');
   if (job.status === 'done') return say('agrees with the original', '和原作一致');
   if (job.status === 'aside') return say('waits for you', '等你看');
-  if (ACTIVE.includes(job.status)) return of(STATUS_WORDS[job.status]);
+  if (!isIdle() && ACTIVE.includes(job.status)) return of(STATUS_WORDS[job.status]);
   return say('not compared yet', '还没对照');
 };
-function frame(key, one) {
+const frame = key =>
+  put(
+    'button',
+    'frame',
+    [
+      put('img', '', [], { loading: 'lazy', decoding: 'async', alt: '' }),
+      put('span', 'mark', '', { 'aria-hidden': 'true' })
+    ],
+    { type: 'button', onclick: () => openViewer(key) }
+  );
+/** Shows how a screen stands now. The element stays, so that the grey picture is seen to turn into a coloured one. */
+function dressFrame(node, key, one) {
   const kind = isWrong(one) ? 'wrong' : isRight(one) ? 'right' : '',
     picture = kind === '' ? one.old : (one.elsewhere?.new ?? one.new ?? one.old),
+    img = node.querySelector('img'),
     label = key.slice(one.way.length + 2);
-  return put(
-    'button',
-    `frame ${kind}`,
-    [
-      picture && put('img', '', [], { src: file(picture), alt: label, loading: 'lazy' }),
-      put('span', 'mark', kind === 'wrong' ? '!' : '✓', { 'aria-hidden': 'true' })
-    ],
-    { type: 'button', title: label, onclick: () => openViewer(key) }
-  );
+  if (node.className !== `frame ${kind}`) node.className = `frame ${kind}`;
+  if (picture && img.dataset.of !== picture) {
+    img.dataset.of = picture;
+    img.src = file(picture);
+  }
+  img.hidden = !picture;
+  img.alt = node.title = label;
+  text(node.querySelector('.mark'), kind === 'wrong' ? '!' : '✓');
 }
 function drawAlbum() {
   const all = Object.entries(run.screens ?? {}),
     right = all.filter(([, one]) => isRight(one)).length,
     wrong = all.filter(([, one]) => isWrong(one)).length,
+    left = all.length - right - wrong,
     ways = [...new Set(all.map(([, one]) => one.way))];
   const found = !all.length && (now.get('study')?.seen ?? 0);
   document.querySelector('.album').hidden = !all.length && !run.jobs.length && !found;
@@ -601,13 +944,14 @@ function drawAlbum() {
   text(
     $('album-count'),
     say(
-      `${right} of ${all.length} are across${wrong ? `, ${wrong} differ` : ''}. In grey: the original, still to come.`,
-      `${all.length} 幅里 ${right} 幅已经过来${wrong ? `，${wrong} 幅还不一样` : ''}。灰的是原作，还没轮到。`
+      `${right} of ${all.length} are across${wrong ? `, ${wrong} differ` : ''}.${left ? ' In grey: the original, not compared yet.' : ''}`,
+      `${all.length} 幅里 ${right} 幅已经过来${wrong ? `，${wrong} 幅还不一样` : ''}。${left ? '灰的是原作，还没对照。' : ''}`
     )
   );
+  if (!wrong && tab === 'wrong') tab = 'all';
   const tabs = [
     ['all', say('All', '全部')],
-    ['wrong', say(`Differ ${wrong}`, `不一样 ${wrong}`)],
+    ...(wrong ? [['wrong', say(`Differ ${wrong}`, `不一样 ${wrong}`)]] : []),
     ['code', say('Code', '代码')]
   ];
   const tabKey = JSON.stringify([tabs, tab]);
@@ -628,28 +972,34 @@ function drawAlbum() {
   $('pieces').hidden = tab !== 'code';
   $('strips').hidden = tab === 'code';
   if (tab === 'code') return drawPieces();
-  const known = new Map([...$('strips').children].map(one => [one.dataset.way, one]));
-  $('strips').replaceChildren(
-    ...ways.flatMap(way => {
+  fill(
+    $('strips'),
+    ways.flatMap(way => {
       const job = run.jobs.find(one => one.kind === 'walk' && !one.view && one.names[0] === way),
-        screens = screensOf(way).filter(([, one]) => tab !== 'wrong' || isWrong(one)),
-        key = JSON.stringify([screens, job?.status, job?.taps, chinese]);
+        screens = screensOf(way).filter(([, one]) => tab !== 'wrong' || isWrong(one));
       if (!screens.length) return [];
-      const old = known.get(way);
-      if (old?.dataset.key === key) return [old];
-      const strip = put('div', `strip ${job && ACTIVE.includes(job.status) ? 'now' : ''}`, [
-        put('h3', '', [
-          ...(job?.taps?.length ? job.taps : [way]).slice(0, 8).map(one => put('span', '', one)),
-          put('em', '', wayWords(job))
-        ]),
-        put(
-          'div',
-          'frames',
-          screens.map(([name, one]) => frame(name, one))
-        )
-      ]);
-      Object.assign(strip.dataset, { way, key });
-      return [strip];
+      return {
+        key: way,
+        make: () => put('div', '', [put('h3'), put('div', 'frames')]),
+        update(strip) {
+          const [title, frames] = strip.children,
+            taps = job?.taps?.length ? job.taps : [way],
+            words = JSON.stringify([taps, wayWords(job), chinese]);
+          strip.className = `strip ${job && !isIdle() && ACTIVE.includes(job.status) ? 'now' : ''}`;
+          if (title.dataset.words !== words) {
+            title.dataset.words = words;
+            title.replaceChildren(
+              ...taps.slice(0, 8).map(one => put('span', '', one)),
+              ...(taps.length > 8 ? ['…'] : []),
+              put('em', '', wayWords(job))
+            );
+          }
+          fill(
+            frames,
+            screens.map(([key, one]) => ({ key, make: () => frame(key), update: node => dressFrame(node, key, one) }))
+          );
+        }
+      };
     })
   );
   return undefined;
@@ -662,35 +1012,54 @@ function drawFound(many) {
   $('tabs').dataset.key = '';
   $('pieces').hidden = true;
   $('strips').hidden = false;
-  let row = $('strips').querySelector('.found');
-  if (!row) $('strips').replaceChildren((row = put('div', 'frames found')));
-  for (let number = row.children.length + 1; number <= many; number++)
-    row.append(put('span', 'frame right', put('img', '', [], { src: file(`live/seen-${number}.jpg`), alt: '' })));
+  fill($('strips'), [
+    {
+      key: 'found so far',
+      make: () => put('div', 'frames found'),
+      update: row =>
+        fill(
+          row,
+          Array.from({ length: many }, (_, n) => ({
+            key: `${n + 1}`,
+            make: () => put('span', 'frame right', put('img', '', [], { src: file(`live/seen-${n + 1}.jpg`), alt: '' }))
+          }))
+        )
+    }
+  ]);
 }
 function drawPieces() {
-  $('pieces').replaceChildren(
-    ...run.jobs
-      .filter(isPiece)
-      .map(job =>
-        put('div', 'piece', [
-          put('h3', '', comma(job.names)),
-          put(
-            'p',
-            '',
-            `${of(STATUS_WORDS[job.status])}${say(', ', '，')}${say(`${job.files.length} old files, ${job.lines} lines`, `${job.files.length} 个旧文件，${job.lines} 行`)}${job.turns ? say(`, ${job.turns} turns`, `，用了 ${job.turns} 轮`) : ''}`
-          ),
-          meter(
-            job.status === 'done' ? 1 : job.status === 'waiting' ? 0 : partOf(job),
-            job.status === 'done' ? 'done' : ''
-          )
-        ])
-      )
+  fill(
+    $('pieces'),
+    run.jobs.filter(isPiece).map(job => ({
+      key: job.id,
+      make: () => put('div', 'piece', [put('h3'), put('p'), meter(0)]),
+      update(card) {
+        const [name, about, bar] = card.children;
+        text(name, comma(job.names));
+        text(
+          about,
+          [
+            isIdle() && ACTIVE.includes(job.status) ? say('Begun', '写了一部分') : of(STATUS_WORDS[job.status]),
+            say(`${job.files.length} old files, ${job.lines} lines`, `${job.files.length} 个旧文件，${job.lines} 行`),
+            job.turns ? say(`${job.turns} turns`, `用了 ${job.turns} 轮`) : ''
+          ]
+            .filter(Boolean)
+            .join(say(', ', '，'))
+        );
+        bar.classList.toggle('done', job.status === 'done');
+        setPart(bar, job.status === 'done' ? 1 : !ACTIVE.includes(job.status) ? 0 : partOf(job));
+      }
+    }))
   );
 }
 
 /* One screen, looked at closely */
 
 let looked,
+  /** How that screen stood when it was drawn. */
+  stood,
+  /** What was answered about each screen since this was opened. */
+  said = new Map(),
   mode = 'wipe',
   shown = [];
 const MODES = [
@@ -704,6 +1073,7 @@ function openViewer(key) {
     .filter(([, one]) => tab !== 'wrong' || isWrong(one))
     .map(([name]) => name);
   looked = key;
+  said = new Map();
   if (!$('viewer').open) $('viewer').showModal();
   drawViewer();
 }
@@ -715,8 +1085,11 @@ async function drawViewer() {
     [one, two] = ['.one', '.two'].map(name => box.querySelector(name)),
     modes = MODES.filter(([id]) => (id === 'mark' ? pictures.mark : pictures.new));
   if (!modes.some(([id]) => id === mode)) mode = 'wipe';
+  stood = JSON.stringify(screen);
   text(box.querySelector('h2'), looked.slice(screen.way.length + 2));
   box.querySelector('.close').textContent = say('Close', '关上');
+  text(box.querySelector('.tag.old'), say('Original', '原作'));
+  text(box.querySelector('.tag.new'), mode === 'mark' ? say('Differences', '不同的地方') : say('New', '新作'));
   box.querySelector('.back').textContent = '‹';
   box.querySelector('.on').textContent = '›';
   box.querySelector('.back').ariaLabel = say('The one before', '上一幅');
@@ -740,18 +1113,25 @@ async function drawViewer() {
 
   const right = isRight(screen),
     wrong = isWrong(screen),
-    area = put('textarea', '', [], {
-      placeholder: say('For example: the button should be larger', '比如：按钮再大一点，位置往下挪')
-    }),
-    answer = put('p'),
+    about = looked,
+    isTyping = document.activeElement?.tagName === 'TEXTAREA',
+    area = typing('textarea', about, say('For example: the button should be larger', '比如：按钮再大一点，位置往下挪')),
+    answer = put('p', '', said.get(about)),
     send = async (what, words) => {
-      const { ok } = await act(what, { screen: looked, text: area.value });
+      const { ok } = await act(what, { screen: about, text: area.value });
+      if (ok) {
+        drafts.delete(about);
+        said.set(about, words);
+      }
       answer.textContent = ok
         ? words
-        : say('That did not arrive. Is anything written there?', '没有送到。是不是还没写内容？');
+        : area.value.trim() || what === 'accept'
+          ? say('That did not arrive. Is the migration still running?', '没有送到。看看迁移程序还在不在运行。')
+          : say('Write down first what you want.', '先写下想要什么样子。');
       if (ok) area.value = '';
     },
-    canAct = run.status === 'running' || (['finished', 'needs you'].includes(run.status) && !gone);
+    // Who worked on it may have said why it stays as it is.
+    worker = run.jobs.find(job => job.id === pictures.job);
   const panel = box.querySelector('.panel');
   panel.replaceChildren(
     put(
@@ -763,15 +1143,22 @@ async function drawViewer() {
           ? say('Like the original', '和原作一致')
           : wrong
             ? say('Not like the original yet', '和原作还不一样')
-            : say('The original. The new one is still to come', '这是原作，新的还没做到这里')
+            : say('The original. The new one was not compared here yet', '这是原作，新的这里还没有对照')
     ),
+    ...(wrong ? quoteOf(worker) : []),
     ...(screen.elsewhere
-      ? [put('p', '', say(`In a window of ${screen.elsewhere.view}`, `在 ${screen.elsewhere.view} 的窗口里`))]
+      ? [
+          put(
+            'p',
+            '',
+            say(`In a window of ${screen.elsewhere.view}`, `在 ${screen.elsewhere.view.replace('x', '×')} 的窗口里`)
+          )
+        ]
       : []),
     put('details', '', [put('summary', '', say('Details, for programmers', '细节，给懂代码的人看')), put('ul')], {
       hidden: true
     }),
-    ...(canAct && (right || wrong)
+    ...(canAct() && (right || wrong)
       ? [
           put('h3', '', say('Should it be another way?', '想让它变个样？')),
           area,
@@ -800,13 +1187,13 @@ async function drawViewer() {
         ]
       : [])
   );
+  if (isTyping) area.focus();
   if (!pictures.report) return;
-  const asked = looked,
-    notes = await fetch(`/notes?screen=${encodeURIComponent(looked)}`).then(
-      response => (response.ok ? response.json() : []),
-      () => []
-    );
-  if (asked !== looked || !notes.length) return;
+  const notes = await fetch(`/notes?screen=${encodeURIComponent(looked)}`).then(
+    response => (response.ok ? response.json() : []),
+    () => []
+  );
+  if (about !== looked || !notes.length) return;
   panel.querySelector('details').hidden = false;
   panel.querySelector('ul').replaceChildren(...notes.slice(0, 14).map(note => put('li', '', of(note))));
 }
@@ -858,10 +1245,9 @@ addEventListener('resize', () => $('viewer').open && placeHandle());
 function drawTalk() {
   const { text: input } = $('talk').elements;
   input.placeholder ||= '';
-  if (!input.dataset.told)
-    input.placeholder = say('Anything the agents should know? Say it here', '有什么想跟 Agent 说的，写在这里就行');
+  if (!input.dataset.told) input.placeholder = say('Tell the agents something', '有话跟 Agent 说，写在这里');
   text($('talk').querySelector('button'), say('Send', '告诉它们'));
-  $('talk').hidden = run.status !== 'running' || gone;
+  $('talk').hidden = !isLive();
 }
 function draw() {
   if (!run) return;
@@ -870,9 +1256,13 @@ function draw() {
   drawTheatre();
   drawDesks();
   drawInbox();
+  drawKnown();
   drawStory();
   drawAlbum();
   drawTalk();
+  if ($('viewer').open && stood !== JSON.stringify(run.screens?.[looked]))
+    if (run.screens?.[looked]) drawViewer();
+    else $('viewer').close();
   call();
 }
 let soon;
@@ -883,7 +1273,10 @@ const drawSoon = () =>
   }, 120));
 
 $('pause').onclick = () => act(run.paused ? 'continue' : 'pause');
-$('stop').onclick = () => act('stop');
+$('stop').onclick = async () => {
+  stopping = (await act('stop')).ok;
+  draw();
+};
 $('call').onclick = async () => {
   const wanted = !isToCall();
   if (wanted && (await Notification.requestPermission()) !== 'granted') return draw();
@@ -892,7 +1285,6 @@ $('call').onclick = async () => {
 };
 $('more').onclick = () => {
   whole = !whole;
-  $('story').dataset.key = '';
   draw();
 };
 $('language').onclick = () => {
@@ -917,6 +1309,7 @@ live.onmessage = ({ data }) => {
   const message = JSON.parse(data);
   gone = false;
   if (message.run) run = message.run;
+  if (message.look !== undefined) look = message.look;
   if (message.events) events = message.events;
   if (message.event) events.push(message.event);
   for (const one of [...(message.now ?? []), ...(message.live ? [message.live] : [])])
@@ -927,8 +1320,8 @@ live.onerror = () => {
   gone = true;
   drawSoon();
 };
-setInterval(() => run && (drawRiver(), drawDesks(), run.status === 'running' && drawTheatre()), 1000);
+setInterval(() => run && (drawRiver(), drawDesks(), isLive() && drawTheatre()), 1000);
 setInterval(() => {
   turn++;
-  if (run && run.status !== 'running') drawTheatre();
+  if (run && !isLive()) drawTheatre();
 }, 5000);

@@ -18,13 +18,15 @@ export function controlPage({ seed, epoch, storage, online }) {
     };
   let now = 0,
     lastId = 1000000,
-    random = seed >>> 0;
+    random = seed >>> 0,
+    /** How often a page of this game has met the other one. */
+    meetings = 0;
   // What `leave` wrote before this page was loaded anew. What the game saved until then is not replaced.
   try {
     const before = JSON.parse(sessionStorage.getItem('__compare'));
     sessionStorage.removeItem('__compare');
     if (before) {
-      ({ epoch, random } = before);
+      ({ epoch, random, meetings } = before);
       storage = null;
     }
   } catch {
@@ -32,9 +34,7 @@ export function controlPage({ seed, epoch, storage, online }) {
   }
   const timers = new Map(),
     frames = new Map(),
-    sounds = [],
-    /** The random numbers from the moment on that both games show the same. */
-    shared = (random ^ 0x9e3779b9) >>> 0;
+    sounds = [];
   let met = false;
 
   Math.random = () => {
@@ -59,14 +59,16 @@ export function controlPage({ seed, epoch, storage, online }) {
   };
   window.cancelAnimationFrame = id => void frames.delete(id);
   performance.now = () => now;
-  const RealDate = Date;
+  const RealDate = Date,
+    // A number this large is off by up to 0.0002 milliseconds, and a whole one would lose a millisecond.
+    today = () => Math.floor(epoch + now + 0.001);
   function PageDate(...args) {
-    if (!new.target) return new RealDate(epoch + now).toString();
-    return Reflect.construct(RealDate, args.length ? args : [epoch + now], new.target);
+    if (!new.target) return new RealDate(today()).toString();
+    return Reflect.construct(RealDate, args.length ? args : [today()], new.target);
   }
   PageDate.prototype = RealDate.prototype;
   PageDate.prototype.constructor = PageDate;
-  PageDate.now = () => Math.floor(epoch + now);
+  PageDate.now = today;
   PageDate.parse = RealDate.parse;
   PageDate.UTC = RealDate.UTC;
   window.Date = PageDate;
@@ -557,13 +559,14 @@ export function controlPage({ seed, epoch, storage, online }) {
     },
     /**
      * The game shows what the steps waited for, for the first time since it was loaded. However many random numbers it
-     * drew until then, both games draw the same ones now. Tells the time of day, and nothing when it was asked before.
+     * drew until then, both games draw the same ones now. Tells the time of day and which meeting this is, and nothing
+     * when it was asked before.
      */
     meet() {
       if (met) return undefined;
       met = true;
-      random = shared;
-      return epoch + now;
+      random = (seed ^ Math.imul(++meetings, 0x9e3779b9)) >>> 0;
+      return { day: epoch + now, nth: meetings };
     },
     /** Sets the time of day, and nothing that runs: a game that loads longer begins no later than the other one. */
     setDay(at) {
@@ -571,7 +574,7 @@ export function controlPage({ seed, epoch, storage, online }) {
     },
     /** Before the page is loaded anew: the time of day and the random numbers go on from here. */
     leave() {
-      sessionStorage.setItem('__compare', JSON.stringify({ epoch: epoch + now, random }));
+      sessionStorage.setItem('__compare', JSON.stringify({ epoch: epoch + now, random, meetings }));
     },
     /** Before the window gets another size: `resized` settles once the page has heard of it. */
     expectResize() {

@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isFile, isFolder } from '../classic-project.mjs';
+import { createFileNames } from '../compare.mjs';
 import { refuse } from '../inspect.mjs';
 
 const PLAYS = /(?:^|[;}])\s*export\s*(?:default\b|\{[^}]*\bdefault\b[^}]*\})/m,
@@ -22,6 +23,9 @@ export const waysIn = folder =>
         .filter(file => PLAYS.test(fs.readFileSync(file, 'utf8')))
     : [];
 
+/** What the copy of a way is called. The commands name it so too, in front of whatever they say of it. */
+export const plainName = file => `${createFileNames()(path.basename(file).replace(/\.\w+$/, ''))}.mjs`;
+
 /**
  * Copies steps files into one folder, with everything that they import from beside them. A steps file can read the
  * folder it lies in and nothing else, so what lies elsewhere is refused before anything is played.
@@ -34,8 +38,9 @@ export function copyWays(files, folder) {
       waiting = [file];
     // It grows while it is gone through: what is imported may import more.
     for (const one of waiting) {
-      const name = path.relative(beside, one);
-      if (name.startsWith('..') || path.isAbsolute(name))
+      const lies = path.relative(beside, one),
+        name = one === file ? plainName(file) : lies;
+      if (lies.startsWith('..') || path.isAbsolute(lies))
         refuse('AUTO_ARGUMENTS', `${file} imports ${one}. Steps can only read the folder they lie in: move it there.`);
       const content = fs.readFileSync(one),
         known = taken.get(name);

@@ -7,15 +7,19 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { json } from '../inspect.mjs';
 import { ledgerNote } from '../rewrite/review-report.mjs';
 import { checkLedger } from '../rewrite/review.mjs';
-import { addedLines, baseOf, changedFiles, DESK, git, putBack, withMarks } from './git.mjs';
+import { addedLines, baseOf, changedFiles, DESK, git, putBack, unsettled, withMarks, writtenSince } from './git.mjs';
 
 const TYPES_MS = 5 * 60_000,
   TESTS_MS = 3 * 60_000,
   /** An agent reads this much of one kind of trouble. The rest shows once that is mended. */
   MOST_TOLD = 40;
+
+/** The loading screen of the template, which stands at the place of the old one. */
+export const LOADING = 'src/scenes/loading.ts';
 
 /** What only the tool writes. An agent adds steps, and nothing else in `design`. */
 const PROTECTED =
@@ -23,11 +27,17 @@ const PROTECTED =
 
 /** The ledger of the piece that is written in a folder. */
 export const LEDGER = `${DESK}/ledger.json`;
+/** The same as it was before anyone wrote in it. */
+const BEGUN = `${DESK}/ledger.begun.json`;
 export const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
 
-/** Runs a program of Node and gives its answer. It never throws because the program found something. */
+/**
+ * Runs a program of Node and gives its answer. It never throws because the program found something, but does when
+ * `signal` has ended all work. `by` is the signal that ended a program which did not end by itself.
+ */
 export const runNode = (args, { cwd, milliseconds, signal, env = process.env }) =>
   new Promise(resolve => {
+    signal?.throwIfAborted();
     const child = spawn(process.execPath, args, { cwd, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let text = '',
       late = false;
@@ -41,24 +51,25 @@ export const runNode = (args, { cwd, milliseconds, signal, env = process.env }) 
     child.stdout.setEncoding('utf8').on('data', add);
     child.stderr.setEncoding('utf8').on('data', add);
     child.on('error', error => add(error.message));
-    child.on('close', code => {
+    child.on('close', (code, by) => {
       clearTimeout(timer);
       signal?.removeEventListener('abort', end);
-      resolve({ code, text, late });
+      resolve({ code, by, text, late });
     });
   });
 
 /** The type errors of the project in `folder`, as `file(line,column): error …`. */
 export async function checkTypes(folder, { typescript, signal }) {
   const compiler = path.join(path.dirname(typescript), 'tsc.js'),
-    { code, text, late } = await runNode([compiler, '-p', '.', '--noEmit', '--pretty', 'false'], {
+    { code, by, text, late } = await runNode([compiler, '-p', '.', '--noEmit', '--pretty', 'false'], {
       cwd: folder,
       milliseconds: TYPES_MS,
       signal
     });
   if (late) return ['The type check did not end within five minutes.'];
   const found = text.split(/\r?\n/).filter(line => /error TS\d+:/.test(line));
-  return code && !found.length ? [text.trim().slice(-600) || `The type check ended with ${code}.`] : found;
+  if (code === 0 || found.length) return found;
+  return [[`The type check ended with ${by ?? code}.`, text.trim().slice(-600)].filter(Boolean).join(' ')];
 }
 
 /** The tests of the project that fail, each with its first lines. They may read the project and nothing else. */
@@ -69,7 +80,7 @@ export async function runTests(folder, { signal }) {
     : [];
   if (!files.length) return [];
   const own = fs.realpathSync.native(folder),
-    { code, text, late } = await runNode(
+    { code, by, text, late } = await runNode(
       [
         ...['--permission', `--allow-fs-read=${own}`, '--test', '--test-isolation=none', '--test-reporter=tap'],
         // By their full names they are not found: that would take a look at the folders above.
@@ -90,7 +101,8 @@ export async function runTests(folder, { signal }) {
       .filter(Boolean);
     failures.push(`${name}: ${told.join('; ')}`.replaceAll(own + path.sep, '').slice(0, 700));
   });
-  return failures.length ? failures : [text.trim().slice(-900)];
+  if (failures.length) return failures;
+  return [[`The tests ended with ${by ?? code}.`, text.trim().slice(-900)].filter(Boolean).join(' ')];
 }
 
 /** Writes the ledger of one piece: its units, as the project has them now. One that was begun stays. */
@@ -99,26 +111,41 @@ export function writePart(project, folder, { units }) {
   if (fs.existsSync(file)) return file;
   const whole = readJson(path.join(project, 'design/ledger.json'));
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(
-    file,
-    json({
-      about: whole.about,
-      differences: {},
-      units: Object.fromEntries(units.filter(one => whole.units[one]).map(one => [one, whole.units[one]]))
-    })
-  );
+  const text = json({
+    about: whole.about,
+    differences: {},
+    units: Object.fromEntries(units.filter(one => whole.units[one]).map(one => [one, whole.units[one]]))
+  });
+  fs.writeFileSync(path.join(folder, BEGUN), text);
+  fs.writeFileSync(file, text);
   return file;
 }
 
-/** Puts the ledger of a piece into the whole one that `folder` holds. */
+/** An object with what `mine` has otherwise than `begun`, and all else as it is in `whole`. An agent may leave out any. */
+const withOwn = (whole = {}, mine = {}, begun = {}) => ({
+  ...whole,
+  ...Object.fromEntries(Object.entries(mine ?? {}).filter(([name, value]) => !isDeepStrictEqual(value, begun?.[name])))
+});
+
+/**
+ * Puts the ledger of a piece into the whole one that `folder` holds. Several may have begun with the same entries, so
+ * only what this one wrote goes in, and what others wrote meanwhile stays.
+ */
 export function joinPart(folder) {
   const file = path.join(folder, LEDGER);
   if (!fs.existsSync(file)) return;
   const own = path.join(folder, 'design/ledger.json'),
+    begun = path.join(folder, BEGUN),
     whole = readJson(own),
-    part = readJson(file);
-  for (const [unit, entry] of Object.entries(part.units ?? {})) if (whole.units[unit]) whole.units[unit] = entry;
-  whole.differences = { ...whole.differences, ...part.differences };
+    part = readJson(file),
+    before = fs.existsSync(begun) ? readJson(begun) : {};
+  for (const [unit, entry] of Object.entries(part.units ?? {})) {
+    const known = whole.units[unit],
+      first = before.units?.[unit];
+    if (known)
+      whole.units[unit] = { ...withOwn(known, entry, first), does: withOwn(known.does, entry?.does, first?.does) };
+  }
+  whole.differences = withOwn(whole.differences, part.differences, before.differences);
   fs.writeFileSync(own, json(whole));
 }
 
@@ -132,8 +159,49 @@ export const textIn = folder => file => {
   }
 };
 
-/** What the ledger of a piece still lacks, and what it says was changed or left out on purpose. */
-export function lookAtPart(folder, { units }, blank) {
+/** The files that an entry of the ledger names. */
+export const filesAt = at =>
+  [at ?? []]
+    .flat()
+    .flatMap(one => String(one).split(/[,，、]/))
+    .map(one =>
+      one
+        .trim()
+        .replace(/^\.\//, '')
+        .replace(/[#:].*$/, '')
+    );
+
+/**
+ * Entries that say something is there, and name nothing but files that hold none of it: what the tool made and nobody
+ * wrote in since, or a file without any code. `made` tells whether the tool made a file. With `true` it also counts the
+ * controls that it began: one that is like that is there, but nothing of what it does is.
+ */
+function hollow(folder, units, part, made) {
+  const isEmpty = file => {
+      const text = textIn(folder)(file);
+      return /\.[mc]?ts$/.test(file) && text !== undefined && !bareText(text).replace(/export\s*\{\s*\}|[\s;]/g, '');
+    },
+    isHollow = ({ at, status }, isThing) => {
+      if (status !== 'done' && status !== 'changed') return false;
+      const files = filesAt(at).filter(file => textIn(folder)(file) !== undefined);
+      return files.length > 0 && files.every(file => made(file, isThing) || isEmpty(file));
+    };
+  return units.flatMap(({ id, does }) => {
+    const entry = part.units?.[id];
+    if (!entry || entry.status === 'dropped') return [];
+    return [[id, entry, false], ...does.map(one => [`${id} > ${one.id}`, entry.does?.[one.id], true])]
+      .filter(([, one, isThing]) => isHollow(one ?? {}, isThing))
+      .map(
+        ([name, { at }]) => `${name}: nothing was written in ${[at].flat().join(', ')} yet. Name the code that does it.`
+      );
+  });
+}
+
+/**
+ * What the ledger of a piece still lacks, and what it says was changed or left out on purpose. `made` tells whether a
+ * file is still as the tool made it.
+ */
+export function lookAtPart(folder, { units }, blank, made = () => false) {
   let part;
   try {
     part = readJson(path.join(folder, LEDGER));
@@ -143,34 +211,82 @@ export function lookAtPart(folder, { units }, blank) {
   const own = blank.units.filter(unit => units.includes(unit.id)),
     account = checkLedger(own, part, textIn(folder));
   return {
-    open: account.unfinished.map(one => ledgerNote(one)[0]),
+    open: [...account.unfinished.map(one => ledgerNote(one)[0]), ...hollow(folder, own, part, made)],
     done: account.done + account.changed + account.dropped,
     does: account.units + account.does,
     reasons: account.reasons
   };
 }
 
-/** Text without its comments and strings, so that a word in either is no use of anything. */
-const bare = text =>
-  text
-    .replace(/(['"`])(?:\\.|(?!\1)[^\\\n])*\1/g, '""')
-    .replace(/\/\/.*$/, '')
-    .replace(/\/\*.*?\*\//g, '');
+/** One comment, string, piece of a template, or pattern at the place where a text is read. */
+const COMMENT = /\/\/[^\n]*|\/\*[^]*?(?:\*\/|$)/y,
+  STRING = /'(?:\\[^]|[^'\\\n])*'?|"(?:\\[^]|[^"\\\n])*"?/y,
+  TEMPLATE = /(?:\\[^]|\$(?!\{)|[^\\`$])*(?:`|\$\{|$)/y,
+  PATTERN = /\/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\[\n])+\/[a-z]*/y,
+  /** After these a slash begins a pattern. After anything else it divides. */
+  BEFORE_PATTERN = /(?:^|[=(,:;&|?{}[+*%<>~^-]|(?<![\w$)\]])!|\b(?:return|typeof|case|of|in|void))\s*$/;
+
+/**
+ * Code without its comments and strings, so that a word in either is no use of anything. Lines and columns stay where
+ * they are, and so does the code inside of a template.
+ */
+export function bareText(text) {
+  let bare = '',
+    at = 0;
+  // How many brackets are open in each template that the place lies in.
+  const open = [],
+    take = pattern => {
+      pattern.lastIndex = at;
+      const [found] = pattern.exec(text) ?? [''];
+      // Quotes stay: a slash after a string divides.
+      bare += found.replace(pattern === COMMENT || pattern === PATTERN ? /[^\n]/g : /[^\n'"`]/g, ' ');
+      at += found.length;
+      return found;
+    },
+    template = () => {
+      if (!take(TEMPLATE).endsWith('${')) return;
+      bare = `${bare.slice(0, -1)}{`;
+      open.push(0);
+    };
+  while (at < text.length) {
+    const one = text[at];
+    if (one === '/' && (take(COMMENT) || (BEFORE_PATTERN.test(bare.slice(-40)) && take(PATTERN)))) continue;
+    if ((one === "'" || one === '"') && take(STRING)) continue;
+    bare += one;
+    at++;
+    if (one === '`') template();
+    else if (one === '{' && open.length) open[open.length - 1]++;
+    else if (one === '}' && open.length && open[open.length - 1]-- === 0) {
+      open.pop();
+      template();
+    }
+  }
+  return bare;
+}
 
 const HABITS = [
-  [/^\s*(?:\/\/|\/\*)\s*@ts-(?:nocheck|ignore|expect-error)/, 'switches the type check off'],
-  [/(?<![\w.$])(?:egret|eui|RES|dragonBones)\.[A-Za-z_$]/, 'uses or imitates Egret 5', true],
-  [/\bas\s+any\b|:\s*any\b(?!\w)|<any>/, 'takes `any` where the type is known or can be written', true],
+  [/(?:\/\/|\/\*)\s*@ts-(?:nocheck|ignore|expect-error)/, 'switches the type check off'],
+  [
+    /(?:(?<![\w.$])(?:(?:window|globalThis|self)\.)?|\)\.)(?:egret|eui|RES|dragonBones)\.[A-Za-z_$]/,
+    ...['uses or imitates Egret 5', true]
+  ],
+  [
+    /(?:[:<|&=[(]|=>|\b(?:as|is|extends|readonly)\b)\s*any\b(?!\s*[(.:])|,\s*any\s*(?:\[\]\s*)*[>,\]]/,
+    ...['takes `any` where the type is known or can be written', true]
+  ],
   [/\bfrom\s+['"][^'"]*design\//, 'imports from `design`, which is there to be read alone']
 ];
 
 /** Lines that a piece added in a way that the guide rules out. */
 async function findHabits(folder, base, files) {
   const found = [];
-  for (const file of files.filter(one => /^(?:src|tests)\/.*\.[mc]?ts$/.test(one)))
+  for (const file of files.filter(one => /^(?:src|tests)\/.*\.[mc]?ts$/.test(one))) {
+    const bare = bareText(textIn(folder)(file) ?? '').split('\n');
     for (const { line, text } of await addedLines(folder, base, file))
       for (const [pattern, why, code] of HABITS)
-        if (pattern.test(code ? bare(text) : text)) found.push(`${file}:${line} ${why}: ${text.trim().slice(0, 120)}`);
+        if (pattern.test(code ? bare[line - 1] : text))
+          found.push(`${file}:${line} ${why}: ${text.trim().slice(0, 120)}`);
+  }
   return found;
 }
 
@@ -202,19 +318,36 @@ async function shortened(folder, base, files) {
 
 /** Goes through everything, and says how much is left. `lines` is told to the agent that writes the piece. */
 export async function checkPiece({ project, folder, piece, pieces, blank, typescript, signal }) {
-  const changed = await changedFiles(project, folder),
+  // Before anything else, as the next line makes Git forget them.
+  const collided = await unsettled(folder),
+    changed = await changedFiles(project, folder),
     base = await baseOf(project, folder),
     foreign = [...notOwn(changed, piece, pieces), ...(await shortened(folder, base, changed))];
   if (foreign.length) await putBack(folder, base, foreign);
   const own = changed.filter(file => !foreign.includes(file)),
     marks = withMarks(folder, own),
+    // Pictures, and files that one deleted while another wrote in them, hold no marks.
+    unmarked = collided.filter(file => !marks.includes(file) && !foreign.includes(file)),
+    written = new Set(await writtenSince(folder)),
+    places = new Set(pieces.flatMap(one => one.places)),
+    // The loading screen of the template runs as it is. All else that the tool made waits for someone to go on with it.
+    // Whoever mends what a comparison found did not promise to write any of them.
+    made = (file, isThing) =>
+      !piece.free &&
+      !written.has(file) &&
+      (/^src\/(?:parts|skins)\//.test(file) || (isThing && places.has(file) && file !== LOADING)),
     [types, tests] = marks.length
       ? [[], []]
       : [await checkTypes(folder, { typescript, signal }), await runTests(folder, { signal })],
     habits = await findHabits(folder, base, own),
-    ledger = lookAtPart(folder, piece, blank);
+    ledger = lookAtPart(folder, piece, blank, made);
+  signal?.throwIfAborted();
   const troubles = [
     ['These files still hold both versions of the same lines. Settle them:', marks],
+    [
+      'Someone else changed or deleted these files at the same time. What lies there now is one version of the two. Make sure that it is the right one:',
+      unmarked
+    ],
     ['Type errors:', types],
     ['Tests that fail:', tests],
     ['Against the rules of the guide:', habits],
@@ -226,8 +359,9 @@ export async function checkPiece({ project, folder, piece, pieces, blank, typesc
   ];
   return {
     changed: own,
+    // With `marks` nobody knows how many types and tests fail, as files with both versions in them hide it.
     counts: {
-      marks: marks.length,
+      marks: marks.length + unmarked.length,
       types: types.length,
       tests: tests.length,
       habits: habits.length,
@@ -235,7 +369,7 @@ export async function checkPiece({ project, folder, piece, pieces, blank, typesc
     },
     ledger: { done: ledger.done, does: ledger.does, reasons: ledger.reasons },
     // What was put back is told, and is no work left to do.
-    open: marks.length + types.length + tests.length + habits.length + ledger.open.length,
+    open: marks.length + unmarked.length + types.length + tests.length + habits.length + ledger.open.length,
     lines: troubles.flatMap(([title, list]) =>
       list.length
         ? [

@@ -6,7 +6,7 @@
 
 | 命令 | 得到什么 |
 | --- | --- |
-| `auto` | 一条命令重写整个游戏：由您电脑上的 Claude Code 或 Codex 来写，并和原作逐屏对照，过程中可以在网页上看着新旧两边 |
+| `auto` | 一条命令重写整个游戏：由您电脑上的 Claude Code、Codex 或 WorkBuddy 来写，并和原作逐屏对照，过程中可以在网页上看着新旧两边 |
 | `study`、`rewrite`、`review` | 真正的白鹭 7 游戏：一个可以继续开发的 [Egret Wing](https://github.com/cnedwin/Egret_rebuild#play-a-template-in-egret-wing) 工程。图片、声音、数据、界面、骨骼（龙骨 2 到 5.6）、粒子和 Tiled 地图按规则转换，微信好友排行沿用原来的排行程序，游戏的行为由您或 Agent 对着原作重新写 |
 | `port`、`compare` | 原样运行的老游戏，仍带着自己的白鹭 5 模块，由白鹭 7 画出舞台。它还是白鹭 5 工程：要改就改旧源码，再移植一次 |
 | `inspect`、`convert`、`verify` | 只用到受支持接口的工程，按规则改用白鹭 7 的显示对象 |
@@ -15,7 +15,7 @@ Migrate 1.7.0 默认使用引擎 7.6.0。运行 `egret-migrate doctor` 核对本
 
 ## 重写一款游戏
 
-电脑上有登录好的 Claude Code 或 Codex 时，一条命令就够了：
+电脑上有 Claude Code、Codex 或 WorkBuddy 时，一条命令就够了：
 
 ```sh
 npx --yes @egret/migrate@1.7.0 auto --source ./old-game --out ./new-game

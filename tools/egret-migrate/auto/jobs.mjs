@@ -8,9 +8,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { json } from '../inspect.mjs';
-import { checkPiece, joinPart, LEDGER, partPlace, writePart } from './gates.mjs';
-import { changedByHand, closeFolder, DESK, giveBack, keep, openFolder, takeOver } from './git.mjs';
-import { againText, findingsText, jsonIn, judgeText, linesOf, pieceText, walkText } from './prompts.mjs';
+import { checkLedger } from '../rewrite/review.mjs';
+import { checkPiece, joinPart, LEDGER, lookAtPart, partPlace, readJson, textIn, writePart } from './gates.mjs';
+import { changedByHand, changedFiles, closeFolder, DESK, git, giveBack, keep, openFolder, takeOver } from './git.mjs';
+import { againText, findingsText, jsonIn, judgeText, linesOf, pieceText, secondText, walkText } from './prompts.mjs';
 import { createTurns } from './turns.mjs';
 
 /** So many turns without any progress: then the agent begins anew, another one tries, and the piece is set aside. */
@@ -18,6 +19,8 @@ const FRESH = 2,
   OTHER = 3,
   ASIDE = 5,
   MOST_TURNS = 30,
+  /** What counts as progress: a picture that comes closer is worth something before it is right. */
+  STEP = 0.05,
   /** How often one may try to bring what it mended into the project. */
   MENDS = 5,
   /** How often another agent looks at one piece. */
@@ -26,10 +29,12 @@ const FRESH = 2,
   MOST_WORDS = 12_000,
   MOST_PICTURES = 6,
   /** What a page says that the computer kept from working, and not the game. */
-  HICCUP = /did not start within|Timeout \d+ms exceeded|Target (?:page|closed)|browser has been closed/,
+  HICCUP = /did not start within|Timeout \d+ms exceeded|Target (?:page|closed)|browser has been closed|crashed/,
   /** What says that a computer draws slowly, or has much else to do. The ways get so many times as long, at most. */
   LATE = /The time ran out/,
-  PATIENCE = 9;
+  PATIENCE = 9,
+  /** What the project showed before there was a game, each used by the one before it alone. */
+  GALLERY = ['src/scenes/gallery.ts', 'src/skins/all.ts'];
 
 /** Lets one at a time do something: change the project, or have the browser. */
 function createLock() {
@@ -42,39 +47,88 @@ function createLock() {
 }
 
 export const isPiece = job => job.kind !== 'walk';
-const isOver = job => job.status === 'done' || job.status === 'aside',
-  isIn = job => job.status === 'done' || job.joined === true;
+/** Whether a job plays the ways of others once more, in another window or last of all. */
+export const isWindow = job => Boolean(job.view || job.whole);
+export const isOver = job => job.status === 'done' || job.status === 'aside';
+const isIn = job => job.status === 'done' || job.joined === true,
+  /** What a window lacks when no way through the game agrees. */
+  ANY_WAY = '*',
+  /** What makes a difference to a player, among the files of a project. */
+  isOfGame = file => !/^(?:docs|tests|design(?!\/steps\/))\/|^[^/]+\.md$/.test(file);
 
-/** What of a comparison an agent has to mend, each in a few words. An entry of the ledger counts only for the last one. */
+/** What a job begins anew with once it was set aside. The turns that it took stay counted. */
+export const afresh = job => ({
+  ...{ status: 'waiting', again: true, why: undefined, idle: 0, best: undefined, looks: 0 },
+  ...{ now: undefined, agreed: undefined, next: undefined, session: undefined, reasons: undefined },
+  isSecond: undefined,
+  ...{ lost: undefined, tried: undefined, unchecked: undefined, lacks: undefined },
+  most: (job.turns ?? 0) + MOST_TURNS
+});
+
+/** How a job goes on that stood somewhere when its run ended. */
+export function takeUp(job) {
+  if (job.status === 'waiting' || job.status === 'done') return {};
+  // What was set aside gets another chance, with what the owner said since.
+  if (job.status === 'aside') return afresh(job);
+  return {
+    ...{ status: 'waiting', again: true, idle: 0 },
+    // A turn that had ended is not taken again. Only what follows it is still to be done.
+    ...(['checking', 'judged', 'joining'].includes(job.status) && { unchecked: true }),
+    // Without its session the agent needs the whole task. That of a comparison is whole already.
+    ...(isPiece(job) && !job.session && { next: undefined })
+  };
+}
+
+/**
+ * What of a comparison an agent has to mend, each in a few words. What takes more than one way to judge, the ledger and
+ * the shaders, counts only for the last look at the whole game.
+ */
 export function troublesOf(report, { whole = false } = {}) {
-  const { screens, sounds, states = [], failures, errors, ledger } = report;
+  const { screens, sounds, states = [], shaders = [], failures, errors, ledger } = report;
   return [
     ...failures.new.map(one => `stopped: ${one}`),
-    ...errors.new.filter(one => !/^(?:logged )?warning: /.test(one)).map(one => `error: ${one}`),
+    ...errors.new
+      .filter(one => !/^(?:logged )?warning: /.test(one) && !errors.old?.includes(one))
+      .map(one => `error: ${one}`),
     ...screens.list
       .filter(one => one.status === 'different' || one.status === 'missing')
       .map(one => `${one.status}: ${one.name}`),
     ...(sounds.status === 'different' ? sounds.notes.map(one => `sound: ${one.sound} ${one.kind}`) : []),
     ...states.filter(one => one.status === 'different' || one.status === 'missing').map(one => `value: ${one.name}`),
-    ...(whole ? (ledger.unfinished ?? []).map(one => `ledger: ${one.unit}${one.thing ? ` > ${one.thing}` : ''}`) : [])
+    ...(whole
+      ? [
+          ...shaders.filter(one => one.status === 'different').map(one => `shader: ${one.name}`),
+          ...(ledger.unfinished ?? []).map(openEntry)
+        ]
+      : [])
   ];
 }
+/** What the owner wants of a job, until an agent did it, or found that nothing is to be done. */
+const wishOf = ({ asked, met, heard }) => (asked && !met && !heard ? [`the owner asks: ${asked}`] : []),
+  openEntry = ({ unit, thing }) => `ledger: ${unit}${thing ? ` > ${thing}` : ''}`,
+  isOfLedger = trouble => trouble.startsWith('ledger: ');
 
-/** The report of a comparison as an agent reads it: without the ledger, which each piece has seen to. */
-const wordsOf = text => {
-  const told = text.split(/^# Open entries of the ledger/m)[0].replace(/^The ledger .*\n/m, '');
+const LEDGER_PART =
+  /^# (?:Open entries of the ledger|Changed or dropped|Entries that the original does not know|Reasons for a difference)/;
+
+/** The report of a comparison as an agent reads it: without the ledger, and without the screens that are `settled`. */
+const wordsOf = (text, settled = []) => {
+  const told = text
+    .replace(/^The ledger .*\n/m, '')
+    .split(/\n(?=# )/)
+    .filter(part => !LEDGER_PART.test(part) && !settled.some(name => part.startsWith(`# ${name}: `)))
+    .join('\n');
   return told.length > MOST_WORDS ? `${told.slice(0, MOST_WORDS)}\n… and more of the same kind.` : told.trim();
 };
 
-/** The steps files that the clock cut off, by what a comparison says of them. With one file it names none. */
-export const lateWays = (steps, failures) => {
-  const told = Object.values(failures)
-    .flat()
-    .filter(one => LATE.test(one));
-  return steps.filter(one =>
-    told.some(text => steps.length === 1 || text.startsWith(`${one.replace(/\.mjs$/, '')}: `))
-  );
-};
+export const isLate = failure => LATE.test(failure);
+/** Whether the computer kept a page from working. It says nothing of the game, and may go well the next time. */
+export const isHiccup = failure => HICCUP.test(failure);
+/** The steps files that something is told of, by what a comparison says. With one file it names none. */
+export const waysTold = (steps, told) =>
+  steps.filter(one => told.some(text => steps.length === 1 || text.startsWith(`${one.replace(/\.mjs$/, '')}: `)));
+/** Those that the clock cut off. */
+export const lateWays = (steps, failures) => waysTold(steps, Object.values(failures).flat().filter(isLate));
 /** The ways of a job that agree with the original so far, with those that were just played, but for some. */
 const agreedWith = (job, steps, but = []) => [
   ...new Set([...(job.agreed ?? []), ...steps.filter(one => !but.includes(one))])
@@ -115,7 +169,17 @@ export async function workThrough(state, kit) {
           Object.assign(job, { since: Date.now(), expect: usually(run, job, more.status) });
         Object.assign(job, more);
       }),
-    notesFor = job => run.notes.filter(one => !one.job || one.job === job.id).map(one => one.text),
+    notesFor = job => [
+      ...run.notes.filter(one => !one.job || one.job === job.id).map(one => one.text),
+      ...run.jobs
+        .filter(one => one.met && one.id !== job.id)
+        .map(one => `This was changed on my wish, and stays so although the original has it otherwise: ${one.asked}`),
+      ...(run.byHand?.length
+        ? [
+            `I changed these files myself. What I changed in them stays, whatever the original does: ${run.byHand.join(', ')}`
+          ]
+        : [])
+    ],
     folderOf = job => path.join(work, job.id),
     pieces = run.jobs.filter(isPiece);
 
@@ -158,18 +222,27 @@ export async function workThrough(state, kit) {
 
   /**
    * Takes in how much is left after a turn. True as long as it is worth going on. `job.next` is what the agent hears.
-   * A new session knows nothing, so it begins with the whole task.
+   * A new session knows nothing, so it begins with the whole task. Without `open` something hid how much is left.
    */
   function goOn(job, open, next, whole) {
-    const better = job.best === undefined || open < job.best,
+    const known = job.best !== undefined,
+      better = open !== undefined && (!known || open <= job.best - STEP),
       idle = better ? 0 : (job.idle ?? 0) + 1;
-    set(job, { best: better ? open : job.best, idle });
-    if (idle >= ASIDE || job.turns >= MOST_TURNS) return false;
+    set(job, { best: better || open === undefined ? open : job.best, idle });
+    if (idle >= ASIDE || job.turns >= (job.most ?? MOST_TURNS)) return false;
     const fresh = idle === FRESH || idle === OTHER;
     if (fresh) set(job, { session: undefined, ...(idle === OTHER && { agent: (job.agent ?? 0) + 1 }) });
-    set(job, { next: job.session ? next : `${whole()}\n\n${next}` });
+    const told =
+      known && idle ? `${next}\nAs much was left before your last turn. Take another way now, a simpler one.\n` : next;
+    set(job, { next: job.session ? told : `${whole()}\n\n${told}`.trim() });
     if (fresh) state.note('anew', { job: job.id });
     return true;
+  }
+
+  /** The files of the game itself that are otherwise than in an earlier version. Without that version nothing is known. */
+  async function gameFilesSince(version) {
+    const told = version && (await git(project, ['diff', '--name-only', '-z', version, 'HEAD'], { quiet: true }));
+    return (told ?? '').split('\0').filter(one => one && isOfGame(one));
   }
 
   const check = job =>
@@ -179,10 +252,21 @@ export async function workThrough(state, kit) {
   const join = (job, message) =>
     inProject(async () => {
       const folder = folderOf(job);
-      if ((await changedByHand(project)) && (await keep(project, 'Changes made by hand'))) state.note('by-hand');
+      if ((await changedByHand(project)) && (await keep(project, 'Changes made by hand'))) {
+        const files = await gameFilesSince('HEAD~1');
+        state.change(() => (run.byHand = [...new Set([...(run.byHand ?? []), ...files])]));
+        state.note('by-hand');
+      }
       const { moved, conflicts } = await takeOver(project, folder);
       if (conflicts.length || moved) {
         const again = await check(job);
+        // Some hold no marks: one side deleted the file, or it is no text.
+        if (conflicts.length)
+          again.lines.unshift(
+            'What you wrote and what others finished in the meantime collide in these files. Settle it so that both hold:',
+            ...conflicts.map(one => `- ${one}`),
+            ''
+          );
         if (conflicts.length || again.counts.types || again.counts.tests) return again;
       }
       joinPart(folder);
@@ -191,9 +275,64 @@ export async function workThrough(state, kit) {
       return undefined;
     });
 
-  async function setAside(job, why) {
-    set(job, { status: 'aside', why, ended: Date.now() });
+  async function setAside(job, why, lacks) {
+    set(job, { status: 'aside', why, lacks, ended: Date.now() });
     state.note('aside', { job: job.id, why });
+  }
+
+  /** What could not begin without a piece begins once that is there after all. */
+  function callBack(id) {
+    for (const job of run.jobs)
+      if (job.status === 'aside' && (job.lacks === id || job.lacks === ANY_WAY)) set(job, afresh(job));
+  }
+
+  /** The ways that a window shows: those that agree in the first one, and can be played in this one. */
+  function waysOf({ steps, all = steps, leftOut = [] }) {
+    const held = run.jobs
+      .filter(one => one.status === 'aside' && !isPiece(one) && !isWindow(one) && !one.asked)
+      .flatMap(one => one.steps);
+    return all.filter(one => !held.includes(one) && !leftOut.includes(one));
+  }
+
+  /** What was changed after the last look at the whole game has to show that it broke nothing. */
+  async function looksAgain() {
+    const last = run.jobs.find(one => one.whole);
+    if (last?.status !== 'done') return false;
+    const isNew = waysOf(last).some(one => !last.steps.includes(one));
+    if (!isNew && !(await gameFilesSince(last.playedAt)).length) return false;
+    set(last, afresh(last));
+    state.note('looks-again', { job: last.id });
+    return true;
+  }
+
+  /** What another agent finds when it compares a piece with the original. Nothing when it gives no answer to go by. */
+  async function lookedAt(job) {
+    for (let tries = 0; tries < 2; tries++) {
+      const { text, failure } = await turn(job, judgeText(job, { language }), {
+          readOnly: true,
+          agent: agents.length > 1 ? (job.agent ?? 0) + 1 : undefined
+        }),
+        findings = failure ? undefined : jsonIn(text)?.findings;
+      if (Array.isArray(findings)) return findings.filter(one => one?.what);
+    }
+    return undefined;
+  }
+
+  /** Takes the gallery out once the game no longer opens it. Not every agent can delete a file. */
+  function dropGallery(folder) {
+    const code = fs
+      .readdirSync(path.join(folder, 'src'), { recursive: true })
+      .map(one => `src/${one.split(path.sep).join('/')}`)
+      .filter(one => /\.ts$/.test(one));
+    for (const file of GALLERY) {
+      const isUsed = code.some(
+        one =>
+          !GALLERY.includes(one) &&
+          fs.readFileSync(path.join(folder, one), 'utf8').includes(`/${path.posix.basename(file, '.ts')}.ts'`)
+      );
+      if (isUsed) return;
+      fs.rmSync(path.join(folder, file), { force: true });
+    }
   }
 
   async function writePiece(job) {
@@ -203,32 +342,37 @@ export async function workThrough(state, kit) {
       pieceText(job, { language, begun, screens: kit.screensOf(job), notes: notesFor(job), mend: job.mend });
     if (!job.next) set(job, { next: whole(job.turns > 0 || job.again) });
     for (;;) {
-      set(job, { status: 'writing' });
-      const answer = await turn(job, job.next, { whole: () => `${whole(true)}\n\n${job.next}` });
-      hear(job, answer.text);
-      set(job, { turns: job.turns + 1, status: 'checking' });
+      let answer = {};
+      // A turn that had ended when the run was stopped has only to be checked.
+      if (job.unchecked) set(job, { unchecked: undefined, status: 'checking' });
+      else {
+        set(job, { status: 'writing' });
+        answer = await turn(job, job.next, { whole: () => `${whole(true)}\n\n${job.next}` });
+        hear(job, answer.text);
+        set(job, { turns: job.turns + 1, status: 'checking' });
+      }
       await keep(folder, `${job.names.slice(0, 4).join(', ')}: turn ${job.turns}`);
       const found = await check(job);
       set(job, { left: found.counts, done: found.ledger.done, does: found.ledger.does });
       state.note('checked', { job: job.id, open: found.open, ...found.counts, turn: job.turns });
       if (found.open) {
-        const lines = answer.failure ? [`Your turn ended early: ${answer.failure}`, '', ...found.lines] : found.lines;
-        if (goOn(job, found.open, againText(lines, { notes: notesFor(job) }), () => whole(true))) continue;
+        const lines = answer.failure ? [`Your turn ended early: ${answer.failure}`, '', ...found.lines] : found.lines,
+          // Where two versions collide nothing else was looked at yet.
+          open = found.counts.marks ? undefined : found.open;
+        if (goOn(job, open, againText(lines, { notes: notesFor(job) }), () => whole(true))) continue;
         // What stands is worth having as soon as the rest of the game works with it.
-        if (!found.counts.marks && !found.counts.types && !found.counts.tests)
+        if (found.ledger.done && !found.counts.marks && !found.counts.types && !found.counts.tests)
           await join(job, `${job.names[0]}, in part`);
         return setAside(job, found.lines.slice(0, 12).join('\n'));
       }
 
       if (job.looks < LOOKS && kit.judge) {
-        set(job, { status: 'judged', looks: job.looks + 1 });
-        const { text } = await turn(job, judgeText(job, { language }), {
-            readOnly: true,
-            agent: agents.length > 1 ? (job.agent ?? 0) + 1 : undefined
-          }),
-          findings = (jsonIn(text)?.findings ?? []).filter(one => one?.what),
-          grave = findings.filter(one => one.grave !== false);
-        state.note('judged', { job: job.id, grave: grave.length, findings: findings.length });
+        set(job, { status: 'judged' });
+        const findings = await lookedAt(job),
+          grave = findings?.filter(one => one.grave !== false) ?? [];
+        set(job, { looks: job.looks + 1, unread: job.unread !== false && !findings });
+        if (findings) state.note('judged', { job: job.id, grave: grave.length, findings: findings.length });
+        else state.note('not-judged', { job: job.id });
         if (grave.length) {
           const next = findingsText(findings, { notes: notesFor(job) });
           set(job, { best: undefined, idle: 0, next: job.session ? next : `${whole(true)}\n\n${next}` });
@@ -237,23 +381,34 @@ export async function workThrough(state, kit) {
       }
 
       set(job, { status: 'joining' });
+      if (job.id === pieces[0].id) dropGallery(folder);
       const kept = await join(job, `Write ${job.names.join(', ')} anew`);
       if (!kept) break;
       state.note('collides', { job: job.id });
-      if (!goOn(job, kept.open + 1, againText(kept.lines, { notes: notesFor(job) }), () => whole(true)))
+      if (!goOn(job, undefined, againText(kept.lines, { notes: notesFor(job) }), () => whole(true)))
         return setAside(job, kept.lines.slice(0, 12).join('\n'));
     }
     set(job, { status: 'done', ended: Date.now(), next: undefined, best: undefined });
     state.note('written', { job: job.id, turns: job.turns });
+    callBack(job.id);
     await inProject(() => closeFolder(project, folder, job.id));
   }
 
   /** Lays the report of a comparison on the desk of the one who mends it. */
-  function layOut(folder, report) {
+  function layOut(folder, report, troubles) {
     const desk = path.join(folder, DESK, 'review');
     fs.rmSync(desk, { recursive: true, force: true });
     fs.mkdirSync(desk, { recursive: true });
-    const text = wordsOf(fs.readFileSync(path.join(report.out, 'review.txt'), 'utf8')),
+    // What is close enough, or right as the owner has it, would only invite changes.
+    const settled = report.screens.list.filter(one => one.status === 'close' || one.status === 'explained'),
+      open = troubles.filter(isOfLedger).map(one => one.slice('ledger: '.length)),
+      text = [
+        wordsOf(
+          fs.readFileSync(path.join(report.out, 'review.txt'), 'utf8'),
+          settled.map(one => one.name)
+        ),
+        ...(open.length ? [`# Entries of \`${LEDGER}\` that are not settled`, ...open.map(one => `- ${one}`)] : [])
+      ].join('\n'),
       pictures = [];
     fs.writeFileSync(path.join(desk, 'review.txt'), text);
     for (const one of report.screens.list.filter(({ status }) => status === 'different').slice(0, MOST_PICTURES))
@@ -279,8 +434,6 @@ export async function workThrough(state, kit) {
       if (one.status === 'missing' && late.includes(`${one.steps}.mjs`)) continue;
       const key = screenKey(one),
         differs = one.status === 'different' || one.status === 'missing';
-      // What the owner asked for is no longer like the original, and is right.
-      if (differs && job.asked && job.turns && one.status === 'different') accepted[key] ??= job.asked;
       if (differs && accepted[key]) {
         screens[one.status]--;
         screens.explained++;
@@ -309,22 +462,27 @@ export async function workThrough(state, kit) {
   async function compare(job, taking) {
     for (;;) {
       set(job, { status: 'queued' });
-      const steps = job.now ?? job.steps.filter(one => !job.agreed?.includes(one)),
-        report = await inBrowser(async () => {
-          await turns.whenGoing();
-          set(job, { status: 'playing' });
-          const began = Date.now(),
-            answer = await kit.play(job, steps, inProject);
-          set(job, { playTook: Math.round((Date.now() - began) / steps.length) });
-          took('playing', job.playTook);
-          return answer;
-        });
+      const steps = job.now ?? job.steps.filter(one => !job.agreed?.includes(one));
+      if (!steps.length) {
+        // Every way agrees, or a wish belongs to none. What is left takes no playing.
+        const left = [...wishOf(job), ...openEntries(job)];
+        return left.length ? giveOut(job, taking, [], left) : true;
+      }
+      const report = await playBoth(job, steps);
+      if (report.broken) {
+        // What hinders the tool is no work for an agent, so it gets another try first.
+        if (job.tried) return giveOut(job, taking, steps, [`stopped: ${report.broken}`], { broken: report.broken });
+        set(job, { tried: true });
+        continue;
+      }
+      // What agreed in another version of the game has to show it again.
+      if (job.playedAt !== report.version) set(job, { agreed: undefined, playedAt: report.version });
+      if (job.whole && report.shaders)
+        state.change(() => (run.shaders = report.shaders.map(({ name, status }) => ({ name, status }))));
       const late = lateWays(steps, report.failures);
       settle(job, report, late);
-      const troubles = [
-          ...(job.asked && !job.turns ? [`the owner asks: ${job.asked}`] : []),
-          ...troublesOf(report, { whole: job.whole })
-        ],
+      report.ledger.unfinished = report.ledger.unfinished?.filter(isOurs);
+      const troubles = [...wishOf(job), ...troublesOf(report, { whole: job.whole })],
         { same, close, different, missing, explained, list } = report.screens;
       set(job, {
         found: { same, close, different, missing, explained },
@@ -332,12 +490,37 @@ export async function workThrough(state, kit) {
         plays: (job.plays ?? 0) + 1
       });
       const bad = new Set(list.filter(one => /different|missing/.test(one.status)).map(one => one.steps)),
-        less = steps.filter(one => bad.has(one.replace(/\.mjs$/, '')) || late.includes(one));
+        // Steps may press a place in the page, and in another window something else lies there.
+        lost = job.view
+          ? waysTold(
+              steps,
+              report.failures.old.filter(one => !isLate(one) && (job.tried || !isHiccup(one)))
+            )
+          : [],
+        less = steps.filter(one => bad.has(one.replace(/\.mjs$/, '')) || late.includes(one)),
+        // The others count when nothing speaks against them. Sounds and values are told of all ways together.
+        clear = !troubles.some(one => !/^(?:stopped|different|missing): /.test(one));
+      if (lost.length) {
+        state.note('left-out', { job: job.id, ways: lost.length });
+        const now = less.filter(one => !lost.includes(one));
+        set(job, {
+          ...{ steps: job.steps.filter(one => !lost.includes(one)), leftOut: [...(job.leftOut ?? []), ...lost] },
+          ...(clear ? { now: now.length ? now : undefined } : { now: undefined }),
+          agreed: clear ? agreedWith(job, steps, [...less, ...lost]) : undefined
+        });
+        if (!job.steps.length) {
+          await setAside(
+            job,
+            `In this window the original itself does not get to the end of any way: ${report.failures.old[0]}`
+          );
+          return false;
+        }
+        if (job.steps.every(one => job.agreed?.includes(one))) return true;
+        continue;
+      }
       if (late.length && (run.patience ?? 1) < PATIENCE) {
         state.change(() => (run.patience = (run.patience ?? 1) * 3));
         state.note('slow', { job: job.id, ways: late.length });
-        // The others count when nothing speaks against them. Sounds and values are told of all ways together.
-        const clear = !troubles.some(one => !/^(?:stopped|different|missing): /.test(one));
         set(job, clear ? { now: less, agreed: agreedWith(job, steps, less) } : { now: undefined, agreed: undefined });
         continue;
       }
@@ -345,7 +528,7 @@ export async function workThrough(state, kit) {
       // A busy computer can keep a page from opening in time. Before an agent looks for a reason, it gets another try.
       if (
         !job.tried &&
-        report.failures.new.some(one => HICCUP.test(one)) &&
+        [report.failures.new, report.failures.old].flat().some(isHiccup) &&
         !troubles.some(one => /^error/.test(one))
       ) {
         set(job, { tried: true });
@@ -365,47 +548,143 @@ export async function workThrough(state, kit) {
         if (job.steps.every(one => job.agreed.includes(one))) return true;
         continue;
       }
-      if (less.length && less.length < steps.length && !report.failures.new.length) set(job, { now: less });
-
-      const folder = await inProject(() => openFolder(project, folderOf(job), job.id));
-      await takeOver(project, folder);
-      fs.rmSync(path.join(folder, LEDGER), { force: true });
-      writePart(project, folder, job);
-      const { text, pictures } = layOut(folder, report),
-        whole = walkText(
-          {
-            ...{ pieces: taking, lines: text, pictures, view: job.view, asked: job.asked },
-            steps: steps.map(one => `design/steps/${one}`)
-          },
-          { language, notes: notesFor(job), begun: job.turns > 0 }
-        );
-      if (!goOn(job, troubles.length, whole, () => whole)) {
-        await setAside(job, troubles.slice(0, 12).join('\n'));
-        return false;
-      }
-      // The whole report is news, so nothing else has to be told.
-      set(job, { next: whole, task: whole });
-      return undefined;
+      if (troubles.every(isOfLedger)) set(job, { now: undefined, agreed: agreedWith(job, steps) });
+      else if (less.length && less.length < steps.length && !report.failures.new.length) set(job, { now: less });
+      return giveOut(job, taking, steps, troubles, { report });
     }
   }
 
-  /** Has an agent mend what a comparison found, and brings it into the project. False when nobody could. */
+  /** Nobody can settle in a comparison what belongs to a piece that was set aside. */
+  const isOurs = ({ unit }) => !pieces.some(one => one.status === 'aside' && one.units.includes(unit));
+  /** The entries of the ledger that the last look at the whole game still finds open. */
+  const openEntries = job =>
+    job.whole
+      ? checkLedger(blank.units, readJson(path.join(project, 'design/ledger.json')), textIn(project))
+          .unfinished.filter(isOurs)
+          .map(openEntry)
+      : [];
+
+  /** Plays the ways of a job in both games. `broken` says why the tool could not. */
+  const playBoth = (job, steps) =>
+    inBrowser(async () => {
+      await turns.whenGoing();
+      set(job, { status: 'playing' });
+      const began = Date.now();
+      try {
+        const report = await kit.play(job, steps, inProject);
+        set(job, { playTook: Math.round((Date.now() - began) / steps.length) });
+        took('playing', job.playTook);
+        return report;
+      } catch (error) {
+        signal?.throwIfAborted();
+        return { broken: error.message };
+      }
+    });
+
+  /** Lays what went wrong on the desk of an agent. False when that was done often enough. */
+  async function giveOut(job, taking, steps, troubles, { report, broken } = {}) {
+    const folder = await inProject(() => openFolder(project, folderOf(job), job.id));
+    await takeOver(project, folder);
+    fs.rmSync(path.join(folder, LEDGER), { force: true });
+    writePart(project, folder, job);
+    // What the ledger lacks from here on was brought about by whoever mends this.
+    set(job, { tried: undefined, gaps: lookAtPart(folder, job, blank).open.length });
+    const { text, pictures } = report
+        ? layOut(folder, report, troubles)
+        : {
+            text: broken
+              ? `The games could not be played: ${broken}`
+              : troubles
+                  .filter(isOfLedger)
+                  .map(one => `- Not settled in \`${LEDGER}\`: ${one.slice('ledger: '.length)}`)
+                  .join('\n'),
+            pictures: []
+          },
+      whole = walkText(
+        {
+          ...{ pieces: taking, lines: text, pictures, view: job.view },
+          ...{ asked: job.asked, question: job.question, maybe: job.maybe },
+          steps: steps.map(one => `design/steps/${one}`)
+        },
+        { language, notes: notesFor(job), begun: job.turns > 0 }
+      ),
+      far =
+        report?.screens.list.reduce((sum, one) => sum + (one.status === 'different' ? (one.share ?? 0) : 0), 0) ?? 0;
+    if (!goOn(job, troubles.length + far, whole, () => '')) {
+      await setAside(job, [...(job.reasons ?? []), ...troubles.slice(0, 12)].join('\n'));
+      return false;
+    }
+    // Whoever begins anew needs no more than this, as the report tells everything.
+    set(job, { task: whole });
+    return undefined;
+  }
+
+  /**
+   * Has an agent mend what a comparison found, and brings it into the project. False when nobody could, or when two
+   * agents say why it cannot be done.
+   */
   async function mend(job) {
-    for (let tries = 1; ; tries++) {
-      set(job, { status: 'mending' });
-      const answer = await turn(job, job.next, { whole: () => `${job.task ?? ''}\n\n${job.next}`.trim() });
-      hear(job, answer.text);
-      set(job, { turns: job.turns + 1, status: 'checking' });
-      await keep(folderOf(job), `${job.id}: turn ${job.turns}`);
+    const ledgerOf = one => fs.readFileSync(path.join(folderOf(one), LEDGER), 'utf8');
+    for (let tries = 1, still = 0; ; tries++) {
+      const before = ledgerOf(job),
+        taken = Object.keys(run.accepted ?? {}).length,
+        wasEnded = job.unchecked;
+      let answer = {};
+      if (wasEnded) set(job, { unchecked: undefined, status: 'checking' });
+      else {
+        set(job, { status: 'mending' });
+        answer = await turn(job, job.next, { whole: () => `${job.task ?? ''}\n\n${job.next}`.trim() });
+        hear(job, answer.text);
+        set(job, { turns: job.turns + 1, status: 'checking' });
+      }
+      const kept = await keep(folderOf(job), `${job.id}: turn ${job.turns}`),
+        changed = kept || wasEnded || ledgerOf(job) !== before,
+        reasons = linesOf('UNFIXABLE', answer.text),
+        // The next one to look at it is another one, and hears the task from its beginning.
+        askAnother = text =>
+          set(job, {
+            ...{ session: undefined, agent: (job.agent ?? 0) + 1 },
+            next: `${job.task ?? ''}\n\n${text}`.trim()
+          });
+      if (!changed) {
+        // The owner may have taken what differs as it is in the meantime. Otherwise both games would show the same again.
+        if (Object.keys(run.accepted ?? {}).length !== taken) {
+          set(job, { next: undefined });
+          return true;
+        }
+        // Not everything that the owner says asks for a change.
+        if (job.maybe && !job.heard && !answer.failure) {
+          set(job, { next: undefined, heard: true });
+          return true;
+        }
+        state.note('unchanged', { job: job.id, turn: job.turns });
+        if ((reasons.length && job.isSecond) || ++still === OTHER || job.turns >= (job.most ?? MOST_TURNS)) {
+          await setAside(
+            job,
+            [...(reasons.length ? reasons : (job.reasons ?? ['No turn changed anything.']))].join('\n')
+          );
+          return false;
+        }
+        askAnother(answer.failure ? '' : secondText(reasons));
+        // Whoever comes next hears the reasons. When it gives some as well, that is a second opinion.
+        if (reasons.length) set(job, { reasons, isSecond: true });
+        continue;
+      }
+      still = 0;
+      if (reasons.length) set(job, { reasons });
+      if (job.asked && !answer.failure && (await changedFiles(project, folderOf(job))).some(isOfGame))
+        set(job, { met: true });
       let found = await check(job);
-      // The ledger of a piece that was set aside may have open entries. They are no reason to keep this out.
-      const { marks, types, tests, habits } = found.counts;
-      if (!marks && !types && !tests && !habits) {
+      // The ledger may have had open entries before. They are no reason to keep this out.
+      const { marks, types, tests, habits, ledger } = found.counts;
+      if (!marks && !types && !tests && !habits && ledger <= (job.gaps ?? 0)) {
+        const seen = job.playedAt;
         set(job, { status: 'joining' });
         found = await join(job, `Mend what differs in ${job.title ?? job.id}`);
         if (!found) {
-          // The game is another one now, so nothing that agreed before counts.
-          set(job, { next: undefined, agreed: undefined });
+          // What agreed counts no longer once the game is another one. The ledger alone changes nothing in it.
+          const isSame = seen && !(await gameFilesSince(seen)).length;
+          set(job, { next: undefined, ...(isSame ? { playedAt: job.commit } : { agreed: undefined }) });
           return true;
         }
       }
@@ -423,6 +702,10 @@ export async function workThrough(state, kit) {
   async function walk(job) {
     const involved = job.needs.map(jobOf).filter(isPiece),
       taking = involved.length ? involved : pieces;
+    if (isWindow(job)) {
+      set(job, { all: job.all ?? job.steps, steps: waysOf(job) });
+      if (!job.steps.length) return setAside(job, 'No way through the game agrees with the original yet.', ANY_WAY);
+    }
     // A run that was stopped while something was mended goes on there.
     let begun = Boolean(job.next) && fs.existsSync(path.join(folderOf(job), LEDGER));
     for (;;) {
@@ -437,6 +720,7 @@ export async function workThrough(state, kit) {
     }
     set(job, { status: 'done', ended: Date.now(), next: undefined, best: undefined, agreed: undefined });
     state.note('agrees', { job: job.id });
+    if (!isWindow(job)) callBack(job.id);
     await inProject(() => closeFolder(project, folderOf(job), job.id));
   }
 
@@ -457,6 +741,10 @@ export async function workThrough(state, kit) {
   const telling = setInterval(tellWritten, 4000);
   telling.unref();
 
+  /** Whether all that a job needs is there, or for a window over. */
+  const canBegin = job =>
+    job.needs.map(jobOf).every(isPiece(job) ? isIn : one => (isPiece(one) ? isIn(one) : isOver(one)));
+
   const active = new Map();
   try {
     await goThrough();
@@ -473,10 +761,10 @@ export async function workThrough(state, kit) {
         // What needs a piece that is not there and will not come cannot begin.
         const lacking = needs.find(one => isOver(one) && !isIn(one) && isPiece(one));
         if (lacking) {
-          await setAside(job, `It needs ${lacking.id}, which is not written.`);
+          await setAside(job, `It needs ${lacking.id}, which is not written.`, lacking.id);
           continue;
         }
-        if (!needs.every(isPiece(job) ? isIn : one => (isPiece(one) ? isIn(one) : isOver(one)))) continue;
+        if (!canBegin(job)) continue;
         if (active.size >= workers || run.paused) break;
         set(job, {
           status: isPiece(job) ? 'writing' : 'queued',
@@ -495,8 +783,9 @@ export async function workThrough(state, kit) {
         );
       }
       if (!active.size) {
-        if (!run.paused) break;
-        await kit.rest(0.02);
+        if (run.paused) await kit.rest(0.02);
+        // Something may have been called back, or asked for, since the list was gone through.
+        else if (!run.jobs.some(one => one.status === 'waiting' && canBegin(one)) && !(await looksAgain())) break;
         continue;
       }
       // A piece that is done may let others begin. Someone may also have paused or gone on in the meantime.

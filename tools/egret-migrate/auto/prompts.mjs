@@ -18,7 +18,7 @@ const rules = ({ language }) => `
 
 - You cannot run anything here, and need not. When you end your turn, the tool checks the types, runs the tests, reads the ledger, and later plays the old game and the new one with the same steps. It then comes back to you with what it found.
 - Do the whole of it in this turn. Do not stop to ask whether to go on, and do not leave parts for later.
-- Nobody answers questions while you work. Decide as the original does. Where only the owner of the game can decide, take the way that is closest to the original, and end your answer with a line \`QUESTION: …\`. Whatever a player will notice as different on purpose gets a line \`DECISION: …\`. Write these lines in ${language}, in words that someone who does not program understands.
+- Nobody answers questions while you work. Decide as the original does. Where only the owner of the game can decide, take the way that is closest to the original, and end your answer with a line \`QUESTION: …\`. Whatever a player will notice as different on purpose gets a line \`DECISION: …\`. What an earlier answer of yours says stays known, so say nothing twice. Write these lines in ${language}, in words that someone who does not program understands.
 - \`design/original\`, \`design/how.md\`, \`design.md\`, \`types\` and the project's settings are there to be read. The tool puts back any change to them, and any change to the files of another piece.
 - What the common layer lacks you may add there. Keep what is there working, as other pieces stand on it.
 - People go on working on this game for years. Keep the names of the original, give each module a short comment that says what it is for, write small functions, and leave no traces of the old engine, no copies of code and nothing that is not used.`;
@@ -51,17 +51,35 @@ const seenIn = screens =>
 /** The first text for a piece. */
 export function pieceText(piece, { language, screens, notes, mend = [], begun = false }) {
   const isCommon = piece.kind === 'common',
-    first = isCommon && !piece.needs.length;
+    first = isCommon && !piece.needs.length,
+    named = files => files.map(one => `\`${one}\``).join(', ');
   const task = isCommon
-    ? `You write a part of the common layer of a game that moves from Egret 5 to Egret 7: ${piece.names.join(', ')}. Every other part of the game will stand on it, and other agents write those at the same time as soon as you are done.`
+    ? `You write ${first ? 'the first part' : 'a part'} of the common layer of a game that moves from Egret 5 to Egret 7: ${piece.names.join(', ')}. ${first ? 'Every other part of the game will stand on it' : 'What was written before is there already, and other parts will stand on yours'}. Other agents write those at the same time as soon as you are done.`
     : `You write one part of a game that moves from Egret 5 to Egret 7: ${piece.names.join(', ')}. The common layer is there already, and other agents write the other parts.`;
   const own = [
     `\`${LEDGER}\` lists every thing that the old files do. Go through them from the first line to the last, and give each thing its place: \`at\`, \`status\` and, where it is not \`done\`, \`note\`. Its \`about\` says how.`,
-    first
-      ? `\`src/main.ts\` starts the game as the original starts. It no longer shows the gallery, so delete \`src/scenes/gallery.ts\` and what only it uses. Once the common layer is ready, and before the first screen, it calls \`registerParts()\` of \`src/parts/index.ts\`, which the tool writes. It calls \`register()\` of every other part.`
-      : `\`${partPlace(piece)}\` is yours. Its \`register()\` tells the common layer of your screens and windows by name, so that other parts open them without importing them. Leave it empty if there is nothing to tell.`,
+    ...(first
+      ? [
+          `\`src/main.ts\` starts the game as the original starts. It no longer shows the gallery, \`src/scenes/gallery.ts\`, and the tool then takes that file out. Once the common layer is ready, and before the first screen, it calls \`registerParts()\` of \`src/parts/index.ts\`, which the tool writes. It calls \`register()\` of every other part.`
+        ]
+      : []),
+    ...(isCommon
+      ? []
+      : [
+          `\`${partPlace(piece)}\` is yours. Its \`register()\` tells the common layer of your screens and windows by name, so that other parts open them without importing them. Leave it empty if there is nothing to tell.`
+        ]),
+    ...(piece.later?.length
+      ? [
+          `Your files use these, which later parts write: ${named(piece.later)}. Do not write them, and import none of them. Leave a small place in your code at which they add themselves, such as a list of functions to call or of values to save, and say in \`${COMMON_GUIDE}\` how they do that.`
+        ]
+      : []),
+    ...(piece.earlier?.length
+      ? [
+          `These files were written before yours, and use yours in the original: ${named(piece.earlier)}. Add what you write at the place that they left for it, or put it in where the original has it, so that they work as in the original.`
+        ]
+      : []),
     isCommon
-      ? `\`${COMMON_GUIDE}\` tells the others what the common layer offers: each function with its parameters and what it gives, how a screen, a window and a row are made and opened by name, how values are saved, and one short example of each. They read this and not your code, so it has to be complete and exact. ${first ? 'Write it' : 'Add your part to it'} in ${language}.`
+      ? `\`${COMMON_GUIDE}\` tells the others what the common layer offers: each function with its parameters and what it gives, how a screen, a window and a row are made and opened by name, how values are saved, and one short example of each. They read this and not your code, so it has to be complete and exact. ${first ? `Write it in ${language}.` : `It has the parts that were written before. Add a chapter for yours in ${language}, and leave the others as they are.`}`
       : `Open the screens and windows of other parts by the name of their old class, whether they are written yet or not.`,
     `Rules, prices, chances and saved values get tests in \`tests/<name>.test.ts\`, with the numbers that the old code gives. They run with \`node --test\`, so they import only modules that need no engine.`,
     ...(piece.skins.length
@@ -79,7 +97,7 @@ export function pieceText(piece, { language, screens, notes, mend = [], begun = 
   return `${task}
 ${begun ? '\nAn earlier session began this part. What it wrote is in the files. Look at it first, then go on from there.\n' : ''}
 ${guide(first ? [] : [`\`${COMMON_GUIDE}\`: what the common layer offers. Use it, and do not write any of it again.`])}
-${section('The files', table(piece))}${section('How it looks', isCommon ? '' : seenIn(screens))}${section('What belongs to it', list(own))}${rules({ language })}
+${section('The files', table(piece))}${section('How it looks', isCommon && !(piece.skins.length && screens?.length) ? '' : seenIn(screens))}${section('What belongs to it', list(own))}${rules({ language })}
 ${NOTES(notes)}`;
 }
 
@@ -104,7 +122,12 @@ ${list([
   `\`${LEDGER}\` says where each thing of the old code went. Look at each place.`,
   `\`${COMMON_GUIDE}\` says what the common layer offers, and \`design/how.md\` what each part of Egret 5 becomes in Egret 7.`,
   'Look for: conditions that were turned around or left out, numbers, times and easings that differ, order of drawing, what happens when a window closes during an animation, listeners and timers that are never ended, values that are not saved or are saved under another name, sounds that are missing, texts that differ, and rows that keep what the row before them showed.',
-  'A difference in how the code is written is no finding. Neither is anything that you cannot point to in both files.'
+  'A difference in how the code is written is no finding. Neither is anything that you cannot point to in both files.',
+  ...(piece.later?.length
+    ? [
+        `Later parts write these files, so what the old code does with them is not here yet: ${piece.later.map(one => `\`${one}\``).join(', ')}. That is no finding as long as this part left a place at which they add themselves.`
+      ]
+    : [])
 ])}
 
 Answer with JSON alone:
@@ -124,16 +147,22 @@ Check each against the old code. Mend what is right, and leave what is not, with
 ${NOTES(notes)}`;
 
 /** For the differences that the two games showed when both were played. */
-export function walkText({ pieces, lines, pictures, steps, view, asked }, { language, notes, begun = false }) {
-  const files = pieces.flatMap(piece => piece.files.map((_, n) => [piece.originals[n], piece.places[n], piece.id]));
+export function walkText(
+  { pieces, lines, pictures, steps, view, asked, question, maybe = false },
+  { language, notes, begun = false }
+) {
+  const files = pieces.flatMap(piece => piece.files.map((_, n) => [piece.originals[n], piece.places[n], piece.id])),
+    said = question
+      ? `Whoever wrote the new game asked its owner: “${question}” The answer: “${asked}”`
+      : `Its owner looked at the new game and says: “${asked}”`,
+    wanted = maybe
+      ? 'Change what this asks for. When the game is like that already, or nothing is asked for, change nothing.'
+      : 'Change the new game so.';
   const task = asked
-    ? `A game moved from Egret 5 to Egret 7. Its owner looked at the new game and says: “${asked.replace(/\s+/g, ' ')}” Change the new game so. Where the owner wants something else than the original has, the owner is right.`
+    ? `A game moved from Egret 5 to Egret 7. ${said} ${wanted} Where the owner wants something else than the original has, the owner is right.`
     : `A game moved from Egret 5 to Egret 7. The tool played both with the same steps${view ? `, in a window of ${view}` : ''}, and they differ. Find out why, and mend the new game.`;
   return `${task}
-${begun ? '\nEarlier turns mended some of it already.\n' : ''}
-## What the tool found
-
-${lines}
+${begun ? '\nEarlier turns mended some of it already.\n' : ''}${section('What the tool found', lines)}
 ${section(
   'Look at these',
   list([
@@ -155,14 +184,27 @@ Look for the cause, not for a number that makes the pictures equal. When the new
 
 Where chance or the hour decides what both show, two right games differ as well. Then, and when the steps stop in the original, change the steps in \`design/steps\` and not the game: give both the same start with \`export const query = 'seed=7'\`, if the original reads such a parameter, or with \`export const storage\`. The pictures that the steps take have to stay.
 
-Only what is meant to differ goes into \`differences\` of \`${LEDGER}\`, under the name that the report gives it, with the reason in ${language}: a fault of the original that was mended, or a service that no longer exists. A difference that you cannot mend is not one of these. Say so in your answer instead.
+Only what is meant to differ goes into \`differences\` of \`${LEDGER}\`, under the name that the report gives it, with the reason in ${language}: a fault of the original that was mended, or a service that no longer exists. A difference that you cannot mend is not one of these: end your answer with a line \`UNFIXABLE: <its name in the report> <why, in ${language}>\` for it, and change nothing for its sake.
 ${rules({ language })}
 ${NOTES(notes)}`;
 }
 
+/** For the next agent, after one that changed nothing. */
+export const secondText = reasons =>
+  reasons.length
+    ? `Another agent looked at this, changed nothing and gives these reasons:
+
+${list(reasons)}
+
+See for yourself whether they hold. If they do, give them again in the same form. If not, mend it.
+`
+    : `Another agent looked at this and changed nothing. Mend it, or say with \`UNFIXABLE\` why nobody can.
+`;
+
 /** For an agent that writes steps for what the exploration did not reach. */
 export const scoutText = ({
   missing,
+  left = [],
   failures = [],
   language
 }) => `A tool played an Egret 5 game by itself to find out what is in it, and did not get everywhere. Write steps that reach the rest. The same steps later play the new version of the game, so that both can be compared.
@@ -177,7 +219,12 @@ ${list([
 ## What never ran
 
 ${missing}
-${section('What went wrong with your last steps', failures.length ? list(failures) : '')}
+${section(
+  'What the tool saw and did not press',
+  left.length
+    ? `The screen comes first. What nothing names is found by its class, \`{ class, nth }\`.\n\n${list(left)}`
+    : ''
+)}${section('What went wrong with the last steps', failures.length ? list(failures) : '')}
 ## What to write
 
 - One file for each way through the game, short, with a name that says what it is about: a lost round, a full bag, a return after a day.

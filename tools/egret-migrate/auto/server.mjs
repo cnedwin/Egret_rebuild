@@ -8,6 +8,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { screenNotes } from '../rewrite/review-report.mjs';
 import { screenKey } from './jobs.mjs';
@@ -36,8 +37,11 @@ function notesOf({ run, folder }, key) {
   return one ? screenNotes(one) : [];
 }
 
-/** Serves the page of `state`. `act(what, body)` does what is asked for on it. */
-export async function serveRun(state, { port = 0, act }) {
+/**
+ * Serves the page of `state`. `act(what, body)` does what is asked for on it. With `look` nothing works on this
+ * migration now, and the page says so. When another program has `port`, the page gets a free one and `moved` tells it.
+ */
+export async function serveRun(state, { port = 0, act, look = false }) {
   const key = crypto.randomBytes(18).toString('base64url'),
     open = new Set();
   let address;
@@ -76,10 +80,18 @@ export async function serveRun(state, { port = 0, act }) {
         );
       if (url.pathname === '/live') {
         response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
-        const send = message => response.write(`data: ${JSON.stringify(message)}\n\n`);
-        send({ run: state.run, events: state.recent(), now: state.now() });
+        const write = message => response.write(`data: ${JSON.stringify(message)}\n\n`),
+          writeAll = () => write({ run: state.run, events: state.recent(), now: state.now(), look });
+        // A page that sleeps reads nothing. What it misses is not kept for it: it gets all of it anew once it reads on.
+        let missed = false;
+        const send = message => (response.writableNeedDrain ? (missed = true) : write(message));
+        response.on('drain', () => {
+          if (missed) writeAll();
+          missed = false;
+        });
+        writeAll();
         const leave = state.listen(send),
-          alive = setInterval(() => response.write(': \n\n'), 20_000);
+          alive = setInterval(() => response.writableNeedDrain || response.write(': \n\n'), 20_000);
         open.add(response);
         request.on('close', () => {
           clearInterval(alive);
@@ -101,7 +113,8 @@ export async function serveRun(state, { port = 0, act }) {
             within.startsWith('live/') || !kind.startsWith('image/') ? 'no-store' : 'private, max-age=3600',
           'x-content-type-options': 'nosniff'
         });
-        return void fs.createReadStream(wanted).pipe(response);
+        // A new comparison may clear the picture away at this moment, or the page may want it no more. Both end here.
+        return void pipeline(fs.createReadStream(wanted), response, () => {});
       }
       if (url.pathname === '/do' && request.method === 'POST') {
         if (origin && new URL(origin).host !== host) return answer(response, 403, 'text/plain', '');
@@ -118,16 +131,31 @@ export async function serveRun(state, { port = 0, act }) {
       return undefined;
     }
   });
-  await new Promise((resolve, reject) => {
-    server.on('error', reject);
-    server.listen(port, HOST, resolve);
-  });
+  const listen = wanted =>
+    new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(wanted, HOST, () => {
+        server.off('error', reject);
+        resolve();
+      });
+    });
+  let moved = false;
+  try {
+    await listen(port);
+  } catch (error) {
+    if (!port || !['EADDRINUSE', 'EACCES'].includes(error.code)) throw error;
+    moved = true;
+    await listen(0);
+  }
   address = `${HOST}:${server.address().port}`;
   return {
     url: `http://${address}/?key=${key}`,
+    moved,
     close() {
       for (const one of open) one.end();
       server.close();
+      // A browser keeps its connections for a while, and the process would wait for them.
+      setTimeout(() => server.closeAllConnections(), 300);
     }
   };
 }

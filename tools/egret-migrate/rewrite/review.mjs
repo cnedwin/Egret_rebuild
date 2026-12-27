@@ -373,23 +373,45 @@ async function openPlayer(browser, name, shared) {
   return side;
 }
 
+/**
+ * Where the new game hears the time of day of the original. They meet once for every time that their pages were loaded.
+ * After `over` nobody waits any longer.
+ */
+function createMeetings() {
+  const days = [];
+  let isOver = false;
+  const at = nth => {
+    const day = (days[nth] ??= Promise.withResolvers());
+    if (isOver) day.resolve();
+    return day;
+  };
+  return {
+    tell: (nth, day) => at(nth).resolve(day),
+    heard: nth => at(nth).promise,
+    over() {
+      isOver = true;
+      days.forEach(day => day.resolve());
+    }
+  };
+}
+
 /** Plays one steps file on every side at once. Each side is a player who comes for the first time. */
 export async function playSides(browser, plans, { run, storage }, { control, ...shared }, milliseconds) {
-  const meeting = {};
-  meeting.heard = new Promise(resolve => (meeting.tell = resolve));
+  const meetings = createMeetings();
   // All of them open before any plays: a game that already runs takes the time in which another one has to start.
   const sides = await Promise.all(
     plans.map(({ name, ...plan }) =>
-      openPlayer(browser, name, { ...shared, meeting, milliseconds, control: control(storage), ...plan })
+      openPlayer(browser, name, { ...shared, meetings, milliseconds, control: control(storage), ...plan })
     )
   );
   await Promise.all(
     sides.map(async (side, n) => {
       if (!side.failures.length) await playSide(side, () => run(playerOf(side)), milliseconds);
       // The new game waits no longer for one that never came so far.
-      if (plans[n].name === 'old') meeting.tell(undefined);
-      // Where the original shows nothing, two games are alike whatever the new one does.
-      const shows = [...side.screens.keys()].some(label => !side.blank.has(label));
+      if (plans[n].name === 'old') meetings.over();
+      // Where the original shows nothing, two games are alike whatever the new one does. Nobody knows whether the stage
+      // of a game of Egret 7 is empty.
+      const shows = [...side.screens.keys()].some(label => !plans[n].classic || !side.blank.has(label));
       if (plans[n].name === 'old' && !shows && !side.states.size && !side.failures.length)
         side.failures.push(
           side.screens.size ? 'The stage was empty in every picture.' : 'They took no picture. Is an `await` missing?'
@@ -447,6 +469,37 @@ export function breaks({ old, new: next }) {
       list.filter(one => !FOUND.test(one)).flatMap(one => THROWN.exec(one)?.[1] ?? [])
     );
   return lacks(next) > lacks(old) || after.some(one => !before.includes(one));
+}
+
+/** A save that is still text holds what is written in it. */
+function readValue(value) {
+  if (typeof value !== 'string' || !/^\s*[[{]/.test(value)) return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+}
+/**
+ * Whether a value of the new game is that of the original wherever two runs of the original agree. Only what differs
+ * between those two, such as a time in a save, is left to chance.
+ */
+export function agrees(old, again, next) {
+  const [one, other, own] = [old, again, next].map(readValue),
+    holds = value => value !== null && typeof value === 'object',
+    names = value => Object.keys(value).sort();
+  if (isDeepStrictEqual(one, other)) return isDeepStrictEqual(one, own);
+  if (!holds(one) || !holds(other)) return true;
+  if (!holds(own) || Array.isArray(one) !== Array.isArray(own)) return false;
+  // How long a list is may be chance as well, and so may be a name, such as the number of an order. Where chance picks
+  // the entries of a list, some of them are alike by chance.
+  const isFixed = isDeepStrictEqual(names(one), names(other)),
+    isPicked = () => one.some((value, n) => !holds(value) && value !== other[n]);
+  if (Array.isArray(one) && (!isFixed || isPicked())) return true;
+  if (isFixed && !isDeepStrictEqual(names(one), names(own))) return false;
+  return names(one).every(
+    name => !Object.hasOwn(other, name) || (Object.hasOwn(own, name) && agrees(one[name], other[name], own[name]))
+  );
 }
 
 /** Says how the sounds of the original sound, for those of the new game that no file and no record explains. */
@@ -551,12 +604,12 @@ async function playAll(options, steps, { ledger, study, before, web, project, ou
       for (const name of old.states.keys())
         if (next.states.has(name)) {
           const values = { old: old.states.get(name), new: next.states.get(name) },
-            steady = !again.states.has(name) || isDeepStrictEqual(values.old, again.states.get(name));
+            holds = again.states.has(name) && agrees(values.old, again.states.get(name), values.new);
           states.push({
             name: within(name),
             steps: one.name,
             ...values,
-            status: isDeepStrictEqual(values.old, values.new) ? 'same' : steady ? 'different' : 'close'
+            status: isDeepStrictEqual(values.old, values.new) ? 'same' : holds ? 'close' : 'different'
           });
         }
       for (const [name, side] of Object.entries({ old, new: next })) {

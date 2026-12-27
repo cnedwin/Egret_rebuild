@@ -35,13 +35,13 @@ These two run the commands below and may end with their codes too: `message` the
 | --- | --- | --- |
 | `AUTO_ARGUMENTS` | `--source` is missing, or the folder has no `egretProperties.json`. | Pass the project folder of the Egret 5 game. To go on with a migration, `--out` alone is enough. |
 | `AUTO_OUTPUT` | The new project or the folder of the migration already holds something else, or lies in the old project. | Name a new folder outside with `--out` or `--run`, as `message` says. |
-| `AUTO_RUNNING` | Another process works on this migration. `message` names it. | Look at its page with `--show`, or stop it with Ctrl+C first. |
+| `AUTO_RUNNING` | Another process works on this migration. `message` names it, and the address of its page. | Look at that page, or stop the process with Ctrl+C first. If that process is something else, delete `running.json` in the folder of the migration. |
 | `AUTO_STATE` | The folder of the migration was written by a version that keeps its notes in another form. | Go on with the version that began it, or begin in a new folder. |
 | `AUTO_GIT` | Git is missing, or it refused a step in the new project. | Install [Git](https://git-scm.com). Otherwise read what Git says in `message`, for instance of a file that another program holds open. |
 | `AUTO_INSTALL` | npm could not install a tool, or it cannot be used afterwards. | Check the network and the free space. You can install the package yourself and name it with `--typescript`, `--playwright`, `--engine` or `--wing`. |
 | `AUTO_WING` | Egret Wing was not found under `--wing`, did not start, or refused a request. | Read `wing/wing.log` in the folder of the migration. |
 | `AUTO_ENGINE` | Wing could not fetch the engine that the project needs. | Check the network and run the command again. |
-| `AUTO_AGENT` | There is no agent to write the game, or `--agent` names something else. | Install Claude Code or Codex, sign in, and run the command again. `--agent` takes `claude`, `codex` or a module that exports a function. |
+| `AUTO_AGENT` | There is no agent on this computer to write the game, or `--agent` names something else. | Install the command line of Claude Code, Codex or WorkBuddy, and run the command again. `--agent` takes `claude`, `codex`, `workbuddy` or a module that exports a function. |
 | `AUTO_ORIGINAL` | The original does not run, so there is nothing to compare with. | `message` names the cause, and [port: what stops it](#port-what-stops-it) says what to do. With `--old` it plays a build that runs. |
 | `AUTO_STEP` | One of the commands that `auto` runs ended without a report. | `message` has its last words. Run `auto` again: it goes on with this step. |
 | `AUTO_EXPORT` | The pages that Wing exported cannot be unpacked. | Run the command again. If it stays, report it with the version of Wing. |
@@ -65,7 +65,7 @@ What keeps the original from running does not stop `study`. The `README.md` that
 | `REWRITE_OUTPUT` | The output folder exists already, or lies inside the old project. | Name a new folder outside the project. |
 | `REVIEW_INPUT` | `--study` is not a folder that `study` wrote, `--game` or `--project` is not a folder, `--game` holds neither web pages nor a project, or a file given with `--steps` does not fit. | Correct the option that `message` names. Export the web pages of the game in Wing, pass their folder with `--game` and the project with `--project`. |
 | `REVIEW_LEDGER` | `design/ledger.json` of the project is not valid JSON. | Correct the syntax. |
-| `REVIEW_OUTPUT` | The output folder exists already. | Name a new folder. |
+| `REVIEW_OUTPUT` | The output folder of `review` or `guard` exists already. | Name a new folder. |
 
 ## Shaders
 

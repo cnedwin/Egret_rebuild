@@ -77,12 +77,12 @@ export default async player => {
 | Step | What it does |
 | --- | --- |
 | `until(what)`, `gone(what)` | Goes on until the stage shows it, or no longer does |
-| `tapOn(what)`, `dragOn(what, [0, -260])` | Presses or drags it, once nothing lies over it |
+| `tapOn(what)`, `dragOn(what, [0, -260])` | Presses or drags it, once it has its place and nothing lies over it |
 | `step(60)`, `wait(1000)` | Goes on by frames, or by milliseconds |
 | `shot('home')` | Takes a picture in both games, and goes on for 42 frames to see what moves. For two moments of one movement, do the movement twice |
-| `state('coins', read)` | Compares what a function reads in the page. In the new game nothing is global. What it gives `wing.state` is read as in the code after this table; put anything else on `window`, in one small file. Do not compare what changes in every frame |
+| `state('coins', read)` | Compares what a function reads in the page. In the new game nothing is global. What it gives `wing.state` is read as in the code after this table; put anything else on `window`, in one small file. Fields that differ between two plays of the original, such as a time, do not count, and all others have to be alike. In a list of numbers or words one such place leaves out the whole list, so give the numbers that count a name. Do not compare what changes in every frame |
 | `part('shop', run)` | Steps that may fail without stopping those after them |
-| `reload()`, `resize(390, 844)` | Closes the game and opens it again with its save; gives the window another size. What `evaluate` put into the page is gone after `reload`. `await player.page.addInitScript(run)` before it puts it in at every start |
+| `reload()`, `resize(390, 844)` | Closes the game and opens it again with its save; gives the window another size. What `evaluate` put into the page is gone after `reload`. `await player.page.addInitScript(run)` before it puts it in at every start. Go on with `until` after it: from there both games have the same time and chance again |
 | `tap(x, y)`, `down(x, y)`, `move(x, y)`, `up()` | A finger at a place in the page |
 | `shows(what)`, `find(what)`, `evaluate(run)` | Asks whether something is there, where it is, or anything else |
 

@@ -18,7 +18,7 @@ Migrate 1.7.0 targets Engine 7.6.0 by default. Run `egret-migrate doctor` to che
 | Changing the game later | Edit the new project, in Wing or in its code | Edit the old project and port it again. Wing and the exports to mini-games, native apps and the desktop do not take a port | Edit the new project |
 | Guide | [Rewrite an Egret 5 game](REWRITE.md) | [Port an Egret 5 game](PORT.md) | [The convert route](#the-convert-route) |
 
-With Claude Code or Codex on your computer, one command does the whole rewrite, and you watch both games on a page meanwhile. [Have a whole game rewritten](AUTO.md) says how:
+With Claude Code, Codex or WorkBuddy on your computer, one command does the whole rewrite, and you watch both games on a page meanwhile. [Have a whole game rewritten](AUTO.md) says how:
 
 ```sh
 npx --yes @egret/migrate@1.7.0 auto --source ./old-game --out ./new-game

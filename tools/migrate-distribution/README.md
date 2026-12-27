@@ -6,7 +6,7 @@ English | [简体中文](README.zh-CN.md)
 
 | Commands | What you get |
 | --- | --- |
-| `auto` | The whole rewrite in one command, written by Claude Code or Codex on your computer and compared with the original screen by screen. You watch both games on a page meanwhile |
+| `auto` | The whole rewrite in one command, written by Claude Code, Codex or WorkBuddy on your computer and compared with the original screen by screen. You watch both games on a page meanwhile |
 | `study`, `rewrite`, `review` | A genuine Egret 7 game: a project of [Egret Wing](https://github.com/cnedwin/Egret_rebuild#play-a-template-in-egret-wing) that you go on developing. Pictures, sounds, data, interfaces, skeletons of DragonBones 2 to 5.6, particles and Tiled maps come over by rule, and the ranking of friends in WeChat keeps the program that draws it. What the game does, you or an agent write anew, with the original beside it |
 | `port`, `compare` | The old game as it is, with its own Egret 5 modules, while Egret 7 draws the stage. It stays an Egret 5 project: to change it, edit the old sources and port them again |
 | `inspect`, `convert`, `verify` | A project that uses supported APIs only, moved by rule onto Egret 7 display objects |
@@ -15,7 +15,7 @@ Migrate 1.7.0 targets Engine 7.6.0 by default. Run `egret-migrate doctor` to che
 
 ## Rewrite a game
 
-In one command, with Claude Code or Codex signed in on your computer:
+In one command, with Claude Code, Codex or WorkBuddy on your computer:
 
 ```sh
 npx --yes @egret/migrate@1.7.0 auto --source ./old-game --out ./new-game

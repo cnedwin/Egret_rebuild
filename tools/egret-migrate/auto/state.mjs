@@ -4,18 +4,22 @@
  * and `events.jsonl` what happened, a line each. The page that shows the migration reads both.
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { refuse } from '../inspect.mjs';
 
 const SCHEMA = 1,
   /** How many events a page gets when it opens. All of them stay in the file. */
-  RECENT = 400;
+  RECENT = 400,
+  /** How often the state is laid aside as a second copy. */
+  SPARE_MS = 60_000;
 
 /** Writes a file so that a reader, or a process that ends in the middle, finds the old text or the new one. */
 export function writeWhole(file, text) {
   const beside = `${file}.${process.pid}.tmp`;
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(beside, text);
+  // Without the flush a power cut can leave the new name with nothing in it.
+  fs.writeFileSync(beside, text, { flush: true });
   for (let turn = 0; ; turn++)
     try {
       return fs.renameSync(beside, file);
@@ -35,21 +39,49 @@ function isAlive(pid) {
   }
 }
 
+/** What a file holds. Nothing when it is not there or was cut off. Any other trouble is told, as the file may be good. */
+const read = file => {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (error) {
+    if (error instanceof SyntaxError || error.code === 'ENOENT') return undefined;
+    throw error;
+  }
+};
+
+const spareOf = folder => path.join(folder, 'run.before.json');
+/** How the migration in `folder` stands, for whoever only looks. After a power cut it may be the copy of a moment before. */
+export const readRun = folder => read(path.join(folder, 'run.json')) ?? read(spareOf(folder));
+
+/** The process that works on a migration. After a restart of the computer its number belongs to someone else. */
+function holderOf(lock) {
+  const pid = Number(read(lock)?.pid),
+    begun = Date.now() - os.uptime() * 1000;
+  return pid && pid !== process.pid && fs.statSync(lock).mtimeMs >= begun && isAlive(pid) ? pid : undefined;
+}
+
 /** Opens the state of the migration in `folder`, or begins one with `first`. */
 export function openState(folder, first) {
   const file = path.join(folder, 'run.json'),
     log = path.join(folder, 'events.jsonl'),
+    spare = spareOf(folder),
     lock = path.join(folder, 'running.json'),
     listeners = new Set();
   fs.mkdirSync(folder, { recursive: true });
-  const holder = fs.existsSync(lock) && Number(JSON.parse(fs.readFileSync(lock, 'utf8')).pid);
-  if (holder && holder !== process.pid && isAlive(holder))
-    refuse('AUTO_RUNNING', `This migration is running already, as process ${holder}. Its folder is ${folder}.`);
+  const holder = holderOf(lock);
+  if (holder)
+    refuse(
+      'AUTO_RUNNING',
+      `This migration is running already, as process ${holder}. Its folder is ${folder}. If that process is something else, delete ${lock}.`
+    );
   writeWhole(lock, JSON.stringify({ pid: process.pid }));
 
-  let run;
+  let run,
+    restored = false;
   if (fs.existsSync(file)) {
-    run = JSON.parse(fs.readFileSync(file, 'utf8'));
+    run = readRun(folder);
+    restored = !read(file);
+    if (!run) refuse('AUTO_STATE', `${file} cannot be read, and neither can ${spare}. Begin in a new folder.`);
     if (run.schemaVersion !== SCHEMA)
       refuse('AUTO_STATE', `${file} was written by another version of Egret Migrate. Begin in a new folder.`);
   } else run = { schemaVersion: SCHEMA, began: new Date().toISOString(), ...first };
@@ -70,6 +102,7 @@ export function openState(folder, first) {
     : [];
   const now = new Map();
   let number = recent.at(-1)?.n ?? 0,
+    spared = 0,
     late;
   const tell = message => {
       for (const listener of listeners) listener(message);
@@ -77,12 +110,20 @@ export function openState(folder, first) {
     save = () => {
       clearTimeout(late);
       late = undefined;
+      // What lies there was written whole, but for the first time after it could not be read.
+      if (!restored && Date.now() - spared > SPARE_MS && fs.existsSync(file)) {
+        fs.copyFileSync(file, spare);
+        spared = Date.now();
+      }
+      restored = false;
       writeWhole(file, `${JSON.stringify(run, null, 1)}\n`);
       tell({ run });
     };
 
   return {
     ...{ folder, run },
+    /** Whether `run.json` could not be read, so that this goes on from the copy of a moment before. */
+    restored,
     recent: () => recent,
     /** Changes the state. Many changes in one moment are written once. */
     change(edit) {

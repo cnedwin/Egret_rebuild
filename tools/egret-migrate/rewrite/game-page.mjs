@@ -231,9 +231,14 @@ export function awaitDevice() {
         while (answers[0]?.at <= frame) answers.shift().tell();
         await rest();
       }
-      await step(1);
+      const leaves = await step(1);
+      if (leaves) {
+        await rest();
+        return { to: leaves.to, left: count - i - 1 };
+      }
     }
     await rest();
+    return undefined;
   };
 }
 

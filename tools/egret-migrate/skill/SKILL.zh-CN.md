@@ -11,7 +11,7 @@ description: 使用本地 Egret Migrate CLI 把经典白鹭 5 网页游戏变成
 - **`port`** 保留旧代码和白鹭 5 模块，只让白鹭 7 在浏览器里画出舞台。结果仍是白鹭 5 工程：要改就改旧源码，Wing，以及小游戏、原生应用和桌面版的导出都不能用在它上面。游戏要尽快再跑起来、以后几乎不改，或者只剩下发布版时用它。
 - **`convert`** 把旧源码改写到白鹭 7 的显示对象上，支持的接口有限。只有用户要求，或者要继续处理已有 `conversion.json` 的工程时才用。步骤见 [convert 路线](#convert-路线)。
 
-- **`auto`** 自己完成整个重写，由 Claude Code 或 Codex 来写，用户在网页上看着。用户想要的是把游戏做完，而不是和你一起一步步做时，提出这个办法。它会消耗 Agent 的额度，要跑好几个小时，所以由用户决定，并请用户在自己的终端里启动：`npx --yes @egret/migrate@1.7.0 auto --source ./old-game --out ./new-game`。说明在包里的 `AUTO.zh-CN.md`。它以 `needs you` 结束时，从迁移目录里的 `report.md` 出发，按下面的步骤接着手工做完。
+- **`auto`** 自己完成整个重写，由 Claude Code、Codex 或 WorkBuddy 来写，用户在网页上看着。用户想要的是把游戏做完，而不是和你一起一步步做时，提出这个办法。它会消耗 Agent 的额度，要跑好几个小时，所以由用户决定，并请用户在自己的终端里启动：`npx --yes @egret/migrate@1.7.0 auto --source ./old-game --out ./new-game`。说明在包里的 `AUTO.zh-CN.md`。它以 `needs you` 结束时，从迁移目录里的 `report.md` 出发，按下面的步骤接着手工做完。
 
 动手之前，先告诉用户这条路线会得到什么、要花多少功夫。重写是编程工作：`study` 会数出有多少文件、做了多少事。如果用户只想看到旧游戏跑起来，就提出 `port`，由用户选择。
 

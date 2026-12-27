@@ -66,20 +66,33 @@ export async function startWing({ bin, home, signal }) {
     throw Object.assign(new Error(String(told).slice(0, 600)), { code: 'AUTO_WING', status: response.status });
   }
 
-  for (const until = Date.now() + START_MS; ; await pause(200)) {
-    if (ended || Date.now() > until)
-      refuse('AUTO_WING', `Egret Wing did not start. Its last words are in ${path.join(home, 'wing.log')}.`);
-    signal?.throwIfAborted();
-    try {
-      await ask('/health', undefined, 2000);
-      break;
-    } catch (error) {
-      if (signal?.aborted) throw error;
+  async function begin() {
+    for (const until = Date.now() + START_MS; ; await pause(200)) {
+      if (ended || Date.now() > until)
+        refuse('AUTO_WING', `Egret Wing did not start. Its last words are in ${path.join(home, 'wing.log')}.`);
+      signal?.throwIfAborted();
+      try {
+        return await ask('/health', undefined, 2000);
+      } catch (error) {
+        if (signal?.aborted) throw error;
+      }
     }
+  }
+  try {
+    await begin();
+  } catch (error) {
+    // Nobody else knows of this one, and another may be started in its place.
+    process.off('exit', end);
+    end();
+    throw error;
   }
 
   return {
     port,
+    /** Whether this Wing is gone, so that another one has to be started. */
+    get ended() {
+      return ended;
+    },
     /** Opens the project in `folder` and has it use `engine`. Then its `types` are there. */
     async open(folder, engine) {
       const { id } = JSON.parse(fs.readFileSync(path.join(folder, 'wing.project.json'), 'utf8'));

@@ -172,6 +172,17 @@ test('RK02 what a game adds up from frame to frame comes out as with egret.getTi
   });
 });
 
+test('RK02 the time counts from when the page was opened, whenever it is first asked for', async t => {
+  t.after(() => (page.now = 0));
+  page.now = 1250.4;
+  await play(async ({ game, frame }) => {
+    assert.equal(timer(game), 1250);
+    page.now += 1000 / 60;
+    frame();
+    assert.equal(timer(game), 1267);
+  });
+});
+
 test('RK03 a timer counts its calls, goes on for ever without a number, and ends with what it belongs to', async () => {
   await play(async ({ game, frame }) => {
     const heard = { three: [], ever: [], none: [], owned: [], stopped: [] },

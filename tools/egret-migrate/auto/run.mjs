@@ -13,16 +13,16 @@ import { MIGRATE_VERSION, TARGET_ENGINE_VERSION } from '../compat/versions.mjs';
 import { refuse } from '../inspect.mjs';
 import { framesIn } from '../rewrite/live.mjs';
 import { findAgents } from './agents.mjs';
-import { readJson } from './gates.mjs';
+import { readJson, textIn } from './gates.mjs';
 import { beginVersions, closeFolder, keep, standStill } from './git.mjs';
 import { handOver } from './handover.mjs';
-import { isPiece, workThrough, writeParts } from './jobs.mjs';
+import { afresh, isHiccup, isLate, isPiece, takeUp, waysTold, workThrough, writeParts } from './jobs.mjs';
 import { planWork } from './plan.mjs';
 import { linesOf, scoutText } from './prompts.mjs';
 import { openState } from './state.mjs';
 import { COMMAND, gatherTools } from './tools.mjs';
 import { createTurns } from './turns.mjs';
-import { copyWays, waysIn } from './ways.mjs';
+import { copyWays, plainName, waysIn } from './ways.mjs';
 import { startWing } from './wing.mjs';
 
 /** The stages, in their order. */
@@ -44,9 +44,9 @@ const EXPLORE_SECONDS = 900,
 const posix = file => file.split(path.sep).join('/');
 
 /** One command of this tool as a process of its own, which ends with the migration. It answers with what it prints. */
-export function runCommand(args, { signal, tell = () => {}, live }) {
+export function runCommand(args, { signal, tell = () => {}, live, command = COMMAND }) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [COMMAND, ...args], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [command, ...args], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '',
       told = '',
       last = '';
@@ -116,6 +116,18 @@ function windowsFor([width, height]) {
   ];
 }
 
+const nameOf = file => path.basename(file, '.mjs'),
+  isSame = (one, other) => fs.readFileSync(one).equals(fs.readFileSync(other));
+/** The ways that the original plays to their end. One that stops halfway can tell nothing about the new game. */
+export function thatEnd(files, failures = []) {
+  const name = file => path.basename(file),
+    stopped = waysTold(
+      files.map(name),
+      failures.filter(one => !isLate(one) && !isHiccup(one))
+    );
+  return files.filter(file => !stopped.includes(name(file)));
+}
+
 /** Whether the original did anything at all while it was played. */
 function whyNotPlayed(summary, ledger) {
   if (summary.stops?.length) return summary.stops.map(one => one.message ?? one.code ?? one).join('\n');
@@ -143,9 +155,10 @@ export function optionsNow({ until: _until, ...before }, given) {
 
 /**
  * Runs a migration to its end, or on from where it stopped. `begun(state, wake)` is called once its folder is open, and
- * `wake` ends whatever it waits for. With `stay` the run waits at its end for what is asked on its page.
+ * `wake` ends whatever it waits for. With `stay` the run waits at its end for what is asked on its page. `command` is
+ * the file of this tool that studies, begins and compares.
  */
-export async function autoMigrate(options, { signal, stay = false, begun = () => {} } = {}) {
+export async function autoMigrate(options, { signal, stay = false, begun = () => {}, command } = {}) {
   const out = path.resolve(options.out),
     folder = path.resolve(options.run ?? `${out}-migration`),
     known = isFile(path.join(folder, 'run.json'));
@@ -172,19 +185,20 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
     ...{ notes: [], questions: [], decisions: [], unreachable: [] }
   });
   const { run } = state;
+  // Its stages may clear the project they write, so that has to be their own.
+  if (run.options.out !== out) {
+    state.close();
+    refuse(
+      'AUTO_ARGUMENTS',
+      `${folder} is the migration to ${run.options.out}. Name that with --out, or another --run.`
+    );
+  }
   run.options = optionsNow(run.options, options);
   // Whatever version began it, this one goes on, and the project will name it.
   Object.assign(run, { ...{ tool: MIGRATE_VERSION, status: 'running', paused: false, leaving: false } });
   Object.assign(run, { failure: undefined, ended: undefined });
-  for (const job of run.jobs)
-    if (!['waiting', 'done'].includes(job.status)) {
-      // What was set aside gets another chance, with what the user said since.
-      const rested = job.status === 'aside';
-      Object.assign(job, { status: 'waiting', idle: 0, again: true, why: undefined, agreed: undefined });
-      if (rested) Object.assign(job, { best: undefined, session: undefined, looks: 0 });
-      // Someone who begins anew needs the whole task. That of a comparison is whole already.
-      if (rested || (!job.session && isPiece(job))) job.next = undefined;
-    }
+  delete run.waiting;
+  for (const job of run.jobs) Object.assign(job, takeUp(job));
 
   /** Whatever rests now, by what ends it. */
   const resting = new Set();
@@ -209,13 +223,13 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
   async function stage(id, work, { always = false } = {}) {
     const one = stageOf(id);
     if (!always && (one.status === 'done' || one.status === 'skipped')) return;
+    while (run.paused) await rest(0.02);
     signal?.throwIfAborted();
-    const again = one.status === 'running' || one.status === 'failed';
     state.change(() => Object.assign(one, { status: 'running', began: Date.now(), ended: undefined }));
     state.save();
     state.note('stage', { stage: id });
     try {
-      const worked = await work(again);
+      const worked = await work();
       state.change(() => Object.assign(one, { status: worked === false ? 'skipped' : 'done', ended: Date.now() }));
     } catch (error) {
       state.change(() => Object.assign(one, { status: signal?.aborted ? 'waiting' : 'failed', ended: Date.now() }));
@@ -244,6 +258,14 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
     return { folder: place, tell: now => state.live({ ...detail, ...now }) };
   };
 
+  /** What none of these ways reaches in the original. One that was taken out may have been the only one that did. */
+  const lostIn = (place, ways) =>
+    readJson(path.join(own(place), 'ledger.json')).units.flatMap(unit =>
+      unit.does
+        .filter(one => one.ran === false || (one.by && !one.by.some(way => ways.includes(way))))
+        .map(one => `- \`${unit.file}:${one.id}\` ${one.what}`)
+    );
+
   /** Studies the original into a new folder below the run, with these steps. */
   async function study(name, more) {
     const place = own(name),
@@ -256,32 +278,60 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
         ...common(),
         ...more
       ],
-      { signal, live: show }
+      { signal, command, live: show }
     );
     return { place: name, summary };
   }
   const takeStudy = ({ place, summary }) => {
-    const { units, does, ran = 0, skins, skinsSeen = 0 } = summary,
+    const { units, does, skins, skinsSeen = 0 } = summary,
       seen = readJson(path.join(own(place), 'ledger.json')).play?.scenes ?? [],
-      ways = waysIn(own('steps')).map(file => path.basename(file, '.mjs'));
+      ways = waysIn(own('steps')).map(nameOf),
+      ran = does - lostIn(place, ways).length;
     state.change(() => {
       run.study = { place, units, does, ran, skins, skinsSeen };
       // The album: every screen that was seen of the original. What becomes of it is put beside it.
       run.screens = Object.fromEntries(
         seen
           .filter(one => one.picture)
-          .map(({ name, picture }) => {
-            const way = ways.find(one => name.startsWith(`${one}: `)) ?? ways[0] ?? '',
-              key = name.startsWith(`${way}: `) ? name : `${way}: ${name}`;
-            return [key, { way, name: key, old: `${place}/${picture}`, status: 'old' }];
+          .flatMap(({ name, picture }) => {
+            // A single way does not name itself. A way that was taken out is never compared, so nothing comes of it.
+            const way = ways.find(one => name.startsWith(`${one}: `)) ?? (name.includes(': ') ? undefined : ways[0]);
+            if (!way) return [];
+            const key = name.startsWith(`${way}: `) ? name : `${way}: ${name}`;
+            return [[key, { way, name: key, old: `${place}/${picture}`, status: 'old' }]];
           })
       );
     });
     state.note('studied', { does, ran, skins, skinsSeen });
   };
 
+  /** Takes in steps that were given once the original was studied, or were changed since: they are compared too. */
+  async function takeWays(files) {
+    if (!files.length) return;
+    for (const place of ['given', 'steps']) copyWays(files, own(place));
+    const added = files.map(file => path.join(own('steps'), plainName(file)));
+    state.note('steps-added', { names: added.map(nameOf) });
+    if (!run.jobs.length) return;
+    copyWays(files, path.join(out, 'design/steps'));
+    await keep(out, 'More ways through the game');
+    const pieces = run.jobs.filter(isPiece),
+      last = run.jobs.find(one => one.whole);
+    state.change(() => {
+      for (const file of added) {
+        const job = walkFor(file, pieces),
+          known = run.jobs.find(one => one.id === job.id);
+        if (known) Object.assign(known, afresh(known), { taps: job.taps });
+        else run.jobs.splice(last ? run.jobs.indexOf(last) : run.jobs.length, 0, job);
+        if (!last) continue;
+        last.all = [...new Set([...(last.all ?? last.steps), ...job.steps])];
+        last.needs = [...new Set([...last.needs, job.id])];
+      }
+    });
+  }
+
   async function openWing() {
-    if (wing) return wing;
+    if (wing && !wing.ended) return wing;
+    if (wing) state.note('wing-again');
     wing = await startWing({ bin: tools.wing, home: own('wing'), signal });
     wing.project = await wing.open(out, TARGET_ENGINE_VERSION);
     return wing;
@@ -289,6 +339,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
 
   try {
     await begun(state, wake);
+    if (state.restored) state.note('restored');
     await stage(
       'tools',
       async () => {
@@ -317,84 +368,110 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
       { always: true }
     );
 
+    const named = [given.steps ?? []].flat(),
+      copyOf = file => path.join(own('given'), plainName(file)),
+      copies = named.map(copyOf);
+    for (const file of named) if (!isFile(file)) refuse('AUTO_ARGUMENTS', `There is no steps file ${file}.`);
     await stage('study', async () => {
       // Copies of the steps that the user gave, with what they import: what is wrong with them is told right away.
-      const named = [given.steps ?? []].flat();
       fs.rmSync(own('given'), { recursive: true, force: true });
-      for (const file of named) if (!isFile(file)) refuse('AUTO_ARGUMENTS', `There is no steps file ${file}.`);
       copyWays(named, own('given'));
       const found = await study('study', [
-        ...named.flatMap(one => ['--steps', one]),
+        ...copies.flatMap(one => ['--steps', one]),
         ...['--explore', String(given.explore ?? EXPLORE_SECONDS), '--confined']
       ]);
       const why = whyNotPlayed(found.summary, readJson(path.join(own('study'), 'ledger.json')));
       if (why) refuse('AUTO_ORIGINAL', why);
       fs.rmSync(own('steps'), { recursive: true, force: true });
-      copyWays([...waysIn(path.join(own('study'), 'steps')), ...named], own('steps'));
+      const all = [...waysIn(path.join(own('study'), 'steps')), ...copies],
+        good = thatEnd(all, found.summary.failures),
+        dropped = found.summary.explored?.dropped;
+      if (dropped) state.note('ways-dropped', { count: dropped });
+      if (good.length < all.length)
+        state.note('stops-early', { names: all.filter(one => !good.includes(one)).map(nameOf) });
+      copyWays(good, own('steps'));
       takeStudy(found);
     });
+    await takeWays(named.filter(file => !isFile(copyOf(file)) || !isSame(file, copyOf(file))));
 
     await stage('scout', async () => {
-      const lost = place =>
-        readJson(path.join(own(place), 'ledger.json')).units.flatMap(unit =>
-          unit.does.filter(one => one.ran === false).map(one => `- \`${unit.file}:${one.id}\` ${one.what}`)
-        );
-      if (given.scout === false || run.study.does - run.study.ran <= Math.max(2, run.study.does * FEW)) return false;
+      const lost = () => lostIn(run.study.place, waysIn(own('steps')).map(nameOf));
+      if (given.scout === false || lost().length <= Math.max(2, run.study.does * FEW)) return false;
       const place = own('scout');
       fs.rmSync(place, { recursive: true, force: true });
       layOutScout(place, { source, study: own(run.study.place), steps: own('steps') });
       const { turn } = createTurns(state, { agents, rest, signal, effort: given.effort });
+      const { play, explored } = readJson(path.join(own(run.study.place), 'ledger.json')),
+        // What was seen and not pressed: once is enough, whatever becomes of it.
+        left = (explored?.left ?? []).slice(0, 80);
       let agent,
         session,
-        failures = [];
+        failures = play?.failures ?? [];
       for (let round = 1; round <= SCOUT_ROUNDS; round++) {
-        const missing = lost(run.study.place);
-        const answer = await turn({
-          ...{ folder: place, agent, session },
-          prompt: scoutText({ missing: missing.slice(0, 300).join('\n'), failures, language: languageOf(given) }),
-          tell: detail => state.live({ stage: 'scout', ...detail })
-        });
+        const missing = lost(),
+          answer = await turn({
+            ...{ folder: place, agent, session },
+            prompt: scoutText({
+              ...{ missing: missing.slice(0, 300).join('\n'), failures, language: languageOf(given) },
+              ...(round === 1 && { left })
+            }),
+            tell: detail => state.live({ stage: 'scout', ...detail })
+          });
         ({ agent, session } = answer);
         state.change(() => {
           for (const line of linesOf('UNREACHABLE', answer.text))
             if (!run.unreachable.includes(line)) run.unreachable.push(line);
         });
-        const all = waysIn(path.join(place, 'steps'));
-        if (all.length === waysIn(own('steps')).length) break;
-        const next = await study(`study-${round + 1}`, [...all.flatMap(one => ['--steps', one]), '--confined']);
-        failures = next.summary.failures ?? [];
-        const gained = (next.summary.ran ?? 0) - run.study.ran;
+        // By the names that the commands give them. One that cannot be copied is for the agent to mend.
+        const plain = own('scouted'),
+          wrong = [];
+        fs.rmSync(plain, { recursive: true, force: true });
+        for (const way of waysIn(path.join(place, 'steps')))
+          try {
+            copyWays([way], plain);
+          } catch ({ message }) {
+            wrong.push(`${nameOf(way)}: ${message}`);
+          }
+        const all = waysIn(plain);
+        if (all.length === waysIn(own('steps')).length) {
+          if (!wrong.length) break;
+          failures = wrong;
+          continue;
+        }
+        // Never in the place of the one that counts so far: this may be stopped halfway.
+        const number = Number(/-(\d+)$/.exec(run.study.place)?.[1] ?? 1) + 1,
+          next = await study(`study-${number}`, [...all.flatMap(one => ['--steps', one]), '--confined']);
+        failures = [...wrong, ...(next.summary.failures ?? [])];
+        const good = thatEnd(all, failures),
+          gained = next.summary.does - lostIn(next.place, good.map(nameOf)).length - run.study.ran;
         state.note('scouted', { gained, failures: failures.length });
         if (gained <= 0 && !failures.length) break;
         if (gained > 0) {
-          // A way that stops halfway in the original can tell nothing about the new game.
-          const bad = new Set(failures.map(one => /^([\w-]+): /.exec(one)?.[1]));
           fs.rmSync(own('steps'), { recursive: true, force: true });
-          copyWays(
-            all.filter(file => !bad.has(path.basename(file, '.mjs'))),
-            own('steps')
-          );
+          copyWays(good, own('steps'));
           takeStudy(next);
         }
-        if (!failures.length && round === 1 && lost(run.study.place).length <= run.unreachable.length) break;
+        if (!failures.length && round === 1 && lost().length <= run.unreachable.length) break;
       }
       return undefined;
     });
 
-    await stage('rewrite', async again => {
-      // Only a project that this run began itself is begun again.
-      if (again && isThere(out)) {
-        if (!isFile(path.join(out, 'design/plan.json')))
-          refuse('AUTO_OUTPUT', `${out} holds something else than the project of this migration. Move it away.`);
+    await stage('rewrite', async () => {
+      if (isThere(out)) {
+        if (!run.making)
+          refuse('AUTO_OUTPUT', `${out} holds something that this migration did not make. Move it away.`);
         fs.rmSync(out, { recursive: true, force: true });
       }
+      // From here to the end of this stage the folder holds what this run wrote, and may be begun again.
+      state.change(() => (run.making = true));
+      state.save();
       const begunWith = await runCommand(
         [
           ...['rewrite', '--source', source, '--study', own(run.study.place), '--out', out],
           ...flags(given, ['id', 'title', 'language', 'open-data-context']),
           ...toolFlags(['engine', 'esbuild', 'online'])
         ],
-        { signal, tell: live('rewrite') }
+        { signal, command, tell: live('rewrite') }
       );
       const project = readJson(path.join(out, 'wing.project.json'));
       state.change(() => (run.title = project.name ?? project.title ?? begunWith.id));
@@ -403,7 +480,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
       const plan = readJson(path.join(out, 'design/plan.json')),
         ledger = readJson(path.join(own(run.study.place), 'ledger.json')),
         { page } = ledger,
-        pieces = planWork(plan, given.size ?? {});
+        pieces = planWork(plan, { ...given.size, textOf: textIn(out) });
       // The modules of rules that were kept, but whose types have to be mended.
       const loose = plan.kept.filter(file =>
         /^\s*\/\/ @ts-nocheck/.test(fs.readFileSync(path.join(out, file), 'utf8'))
@@ -413,6 +490,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
       await beginVersions(out, `Begin ${run.title} in Egret ${TARGET_ENGINE_VERSION}`);
       const view = readView(given.view) ?? [page['content-width'] ?? 720, page['content-height'] ?? 1280].map(Number);
       state.change(() => {
+        run.making = undefined;
         run.jobs = [
           ...pieces.map(piece => freshJob(piece, albumOf(piece, ledger, run.screens))),
           ...walksFor(waysIn(own('steps')), pieces, view, ledger)
@@ -440,14 +518,19 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
           // The game is exported anew when anything of it changed.
           if (pages === head) return;
           fs.rmSync(place, { recursive: true, force: true });
+          await openWing();
           await wing.pages(wing.project, place);
           pages = head;
         });
         const show = liveOf({ job: job.id, act: 'plays' }),
           report = own(`reviews/${job.id}-${(job.plays ?? 0) + 1}`);
         fs.rmSync(report, { recursive: true, force: true });
-        // The last ones are enough to see what changed.
-        fs.rmSync(own(`reviews/${job.id}-${(job.plays ?? 0) - 2}`), { recursive: true, force: true });
+        // The last ones are enough to see what changed, with those whose pictures the album still shows.
+        const earlier = `reviews/${job.id}-${(job.plays ?? 0) - 2}`,
+          isShown = Object.values(run.screens ?? {}).some(
+            one => one.report === earlier || one.elsewhere?.report === earlier
+          );
+        if (!isShown) fs.rmSync(own(earlier), { recursive: true, force: true });
         await runCommand(
           [
             ...['review', '--study', own(run.study.place), '--game', place, '--project', still, '--out', report],
@@ -457,9 +540,9 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
             ...toolFlags(['typescript', 'esbuild']),
             ...['--seconds', String(PLAY_SECONDS * (run.patience ?? 1)), '--confined', '--live', show.folder]
           ],
-          { signal, live: show }
+          { signal, command, live: show }
         );
-        return { ...readJson(path.join(report, 'review.json')), out: report };
+        return { ...readJson(path.join(report, 'review.json')), out: report, version: pages };
       }
     };
     for (;;) {
@@ -479,12 +562,17 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
         },
         { always: true }
       );
-      const aside = run.jobs.filter(one => one.status === 'aside').length;
+      const aside = run.jobs.filter(one => one.status === 'aside').length,
+        screens = Object.values(run.screens ?? {}).map(one => one.status);
       Object.assign(run, { status: aside ? 'needs you' : 'finished', ended: new Date().toISOString() });
-      state.note(aside ? 'needs-you' : 'finished', { aside });
+      state.note(aside ? 'needs-you' : 'finished', {
+        ...{ aside, all: run.jobs.length, explained: screens.filter(one => one === 'explained').length },
+        unseen: screens.filter(one => one === 'old').length
+      });
       state.save();
-      // Whoever watches may look through everything and ask for changes. The run ends when they are done.
-      while (stay && !run.leaving && !run.jobs.some(one => one.status === 'waiting')) await rest(0.05);
+      // Whoever watches may look through everything and ask for changes. The run ends when they are done, or end it.
+      while (stay && !run.leaving && !run.jobs.some(one => one.status === 'waiting'))
+        await rest(0.05).catch(() => (run.leaving = true));
       if (!run.jobs.some(one => one.status === 'waiting') || run.leaving) break;
       state.change(() => Object.assign(run, { status: 'running', ended: undefined }));
     }
@@ -549,19 +637,23 @@ export function waysToSeeAll(ways, { units, skins }, frames = () => 1) {
   return ways.filter(way => taken.includes(way));
 }
 
-/** The jobs that play the ways through the game. Each waits for the pieces whose code runs on it. */
+/** The job that plays one way in both games. It waits for the pieces whose code runs on it, or else for all. */
+function walkFor(file, pieces) {
+  const name = nameOf(file),
+    known = pieces.filter(one => one.steps.includes(name)),
+    taking = known.length ? known : pieces;
+  return {
+    ...{ id: `way-${name}`, kind: 'walk', names: [name], title: name, taps: tapsIn(fs.readFileSync(file, 'utf8')) },
+    ...{ needs: taking.map(one => one.id), units: taking.flatMap(one => one.units), steps: [path.basename(file)] },
+    ...{ places: [], skins: [], files: [], free: true, status: 'waiting', turns: 0 }
+  };
+}
+
+/** The jobs that play the ways through the game, one by one, and then once more in other windows. */
 function walksFor(steps, pieces, view, ledger) {
-  const walks = steps.map(file => {
-    const name = path.basename(file, '.mjs'),
-      taking = pieces.filter(one => one.steps.includes(name));
-    return {
-      ...{ id: `way-${name}`, kind: 'walk', names: [name], title: name, taps: tapsIn(fs.readFileSync(file, 'utf8')) },
-      ...{ needs: taking.map(one => one.id), units: taking.flatMap(one => one.units), steps: [path.basename(file)] },
-      ...{ places: [], skins: [], files: [], free: true, status: 'waiting', turns: 0 }
-    };
-  });
+  const walks = steps.map(file => walkFor(file, pieces));
   let before = walks.length ? walks.map(one => one.id) : pieces.map(one => one.id);
-  const names = steps.map(file => path.basename(file, '.mjs')),
+  const names = steps.map(nameOf),
     lengths = new Map(names.map((name, n) => [name, framesIn(fs.readFileSync(steps[n], 'utf8'))])),
     fewest = waysToSeeAll(names, ledger, name => lengths.get(name)).map(name => `${name}.mjs`);
   const windows = windowsFor(view).map(one => {

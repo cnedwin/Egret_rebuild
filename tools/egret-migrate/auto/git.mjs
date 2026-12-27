@@ -14,7 +14,16 @@ export const DESK = 'design/work';
 /** A folder with more than this in `assets` does not get a copy of them for each piece. */
 const HEAVY_BYTES = 300 * 1024 * 1024;
 
-const SETTINGS = ['core.autocrlf=false', 'commit.gpgsign=false', 'core.quotepath=false', 'core.hooksPath=/dev/null'];
+const SETTINGS = [
+  ...['core.autocrlf=false', 'commit.gpgsign=false', 'core.quotepath=false', 'core.hooksPath=/dev/null'],
+  ...['merge.ff=true', 'merge.verifySignatures=false']
+];
+/** What Git is told of every project that is written here, in files of its own. */
+const INFO = {
+  exclude: [`/${DESK}/`, '.DS_Store'],
+  // Several parts add a chapter to it at the same time. All of them stay.
+  attributes: ['/docs/common.md merge=union']
+};
 /** What the file `.git` of each folder says. An agent that writes there could lead Git elsewhere. */
 const pointers = new Map();
 
@@ -61,11 +70,13 @@ export async function keep(folder, message) {
 /** Gives the project versions, when it has none yet, and returns the name of its branch. */
 export async function beginVersions(project, message) {
   if (!fs.existsSync(path.join(project, '.git'))) await git(project, ['init', '-q', '-b', 'main']);
-  const exclude = path.join(project, '.git', 'info', 'exclude'),
-    text = fs.existsSync(exclude) ? fs.readFileSync(exclude, 'utf8') : '';
-  if (!text.includes(`/${DESK}/`)) {
-    fs.mkdirSync(path.dirname(exclude), { recursive: true });
-    fs.writeFileSync(exclude, `${text}${text && !text.endsWith('\n') ? '\n' : ''}/${DESK}/\n`);
+  for (const [name, lines] of Object.entries(INFO)) {
+    const file = path.join(project, '.git', 'info', name),
+      text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '',
+      lacking = lines.filter(line => !text.split(/\r?\n/).includes(line));
+    if (!lacking.length) continue;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, `${text}${text && !text.endsWith('\n') ? '\n' : ''}${lacking.join('\n')}\n`);
   }
   await keep(project, message);
   return (await git(project, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
@@ -82,9 +93,13 @@ function isHeavy(folder) {
   return false;
 }
 
+/** Whether a folder got all its files. Git lists them once the last one is there, so one that was cut off lists none. */
+const isFilled = async folder =>
+  fs.existsSync(path.join(folder, '.git')) && (await git(folder, ['ls-files'], { quiet: true })) !== '';
+
 /** The folder in which a piece is written, with what the project holds now. One that is there already stays as it is. */
 export async function openFolder(project, folder, id) {
-  if (!fs.existsSync(path.join(folder, '.git'))) {
+  if (!(await isFilled(folder))) {
     fs.rmSync(folder, { recursive: true, force: true });
     await git(project, ['worktree', 'prune']);
     const branch = branchOf(id),
@@ -126,6 +141,16 @@ export async function closeFolder(project, folder, id, { drop = false } = {}) {
   if (drop) await git(project, ['branch', '-q', '-D', branchOf(id)], { quiet: true });
 }
 
+/** The files in which two versions were not put together yet. Git forgets it once they are added. */
+export const unsettled = async folder =>
+  names(await git(folder, ['diff', '--name-only', '--no-ext-diff', '--diff-filter=U', '-z']));
+
+/** The files that anyone wrote since the project began, so that they are no longer as the tool made them. */
+export async function writtenSince(folder) {
+  const first = (await git(folder, ['rev-list', '--max-parents=0', 'HEAD'])).trim().split('\n').at(-1);
+  return names(await git(folder, ['diff', '--cached', '--name-only', '--no-ext-diff', '--no-renames', '-z', first]));
+}
+
 /** The files that differ from what the project held when this folder last took it over, with those not yet kept. */
 export async function changedFiles(project, folder) {
   await git(folder, ['add', '-A']);
@@ -143,7 +168,8 @@ export async function baseOf(project, folder) {
 
 /** The lines that a folder added to a file. */
 export async function addedLines(folder, base, file) {
-  const text = await git(folder, ['diff', '--cached', '--no-color', '--no-renames', '-U0', base, '--', file]);
+  const plain = ['--no-color', '--no-renames', '--no-ext-diff', '--no-textconv', '--inter-hunk-context=0'],
+    text = await git(folder, ['diff', '--cached', ...plain, '-U0', base, '--', file]);
   const lines = [];
   let line = 0,
     begun = false;
@@ -174,6 +200,8 @@ export async function putBack(folder, base, files) {
  * both versions then, and the next version of the folder settles it.
  */
 export async function takeOver(project, folder) {
+  // Git merges nothing into a folder with an unfinished merge, or over files that are not kept.
+  await keep(folder, 'What was there before');
   const head = (await git(project, ['rev-parse', 'HEAD'])).trim();
   if ((await git(folder, ['merge-base', '--is-ancestor', head, 'HEAD'], { quiet: true })) !== undefined)
     return { moved: false, conflicts: [] };
@@ -181,7 +209,7 @@ export async function takeOver(project, folder) {
     who = named ? [] : ['-c', 'user.name=Egret Migrate', '-c', 'user.email=migrate@localhost'],
     merged = await git(folder, [...who, 'merge', '-q', '-m', 'Take over what others finished', head], { quiet: true });
   if (merged !== undefined) return { moved: true, conflicts: [] };
-  const conflicts = names(await git(folder, ['diff', '--name-only', '--diff-filter=U', '-z']));
+  const conflicts = await unsettled(folder);
   if (!conflicts.length) refuse('AUTO_GIT', `The work in ${folder} cannot take over what the project holds.`);
   return { moved: true, conflicts };
 }

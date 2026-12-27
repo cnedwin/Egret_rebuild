@@ -265,9 +265,13 @@ export async function openSide(browser, name, shared) {
     side.renderer = addUp(side.renderer, told.renderer);
   };
   const loaded = { waitUntil: 'load', timeout: milliseconds };
-  await page.goto(server.url + query, loaded);
-  // A game that does not start is a finding as well. What else is played still counts.
-  await shared.ready?.(page).catch(error => side.failures.push(error.message));
+  // A page that does not open and a game that does not start are findings as well. What else is played still counts.
+  try {
+    await page.goto(server.url + query, loaded);
+    await shared.ready?.(page);
+  } catch (error) {
+    side.failures.push(error.message.split('\nCall log:')[0]);
+  }
   let followed = 0;
   /** Goes where the game sent its page. Another site is not there for a comparison. */
   const follow = async to => {
@@ -378,13 +382,14 @@ export async function openSide(browser, name, shared) {
     async until(what, { within = 600 } = {}) {
       for (let frames = 0; ; frames += 2) {
         if (await side.shows(what)) {
-          const day = await page.evaluate(() => window.__compare.meet());
-          if (day !== undefined) shared.live?.met(name, side.frames);
+          const met = await page.evaluate(() => window.__compare.meet());
+          if (!met) return frames;
+          shared.live?.met(name, side.frames);
           // A game may take its chance from the time of day. So the new one goes by that of the original, whose own
           // clock counts by the day and has to run on.
-          if (day !== undefined && name === 'old') shared.meeting?.tell(day);
-          if (day !== undefined && name === 'new') {
-            const told = await shared.meeting?.heard;
+          if (name === 'old') shared.meetings?.tell(met.nth, met.day);
+          if (name === 'new') {
+            const told = await shared.meetings?.heard(met.nth);
             if (told !== undefined) await page.evaluate(at => window.__compare.setDay(at), told);
           }
           return frames;
@@ -401,8 +406,13 @@ export async function openSide(browser, name, shared) {
         await side.step(2);
       }
     },
-    /** Where a press reaches it, in the page. Waits until it is there and nothing lies over it. */
+    /**
+     * Where a press reaches it, in the page. Waits until it is there and nothing lies over it. Egret 5 may lay out what
+     * is new on the stage some frames later, so only its place at the third look counts. This takes the same frames in
+     * both games: one that asks for the time of day at a press gets the same answer.
+     */
     async find(what, { off = [0, 0], within = 300 } = {}) {
+      let looks = 0;
       for (let frames = 0; ; frames += 2) {
         const told = await side.scene(),
           found = told && findOnStage(told, what);
@@ -411,9 +421,9 @@ export async function openSide(browser, name, shared) {
           const [x, y] = middleOf(found),
             place = [x + off[0], y + off[1]],
             over = await page.evaluate(whatCovers, { n: found.n, x: place[0], y: place[1] });
-          if (!over)
+          if (over) why = `${JSON.stringify(what)} lies behind ${over}.`;
+          else if (++looks === 3 || frames >= within)
             return { place: inPage(told, place), away: (byX, byY) => inPage(told, [place[0] + byX, place[1] + byY]) };
-          why = `${JSON.stringify(what)} lies behind ${over}.`;
         }
         if (frames >= within) throw new Error(why);
         await side.step(2);
@@ -659,7 +669,9 @@ export async function comparePort(options) {
     const until = Date.now() + milliseconds,
       sides = await Promise.all(plans.map(([name, plan]) => openSide(browser, name, { ...shared, ...plan }))),
       done = actions ?? [],
-      turns = options.turns ?? 24;
+      turns = options.turns ?? 24,
+      closed = sides.find(side => side.failures.length);
+    if (closed) throw new Error(closed.failures[0]);
     let alarm,
       late = false;
     // A script or a game may stop answering. What was seen until then is still compared.

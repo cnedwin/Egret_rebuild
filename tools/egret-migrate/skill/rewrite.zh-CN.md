@@ -77,12 +77,12 @@ export default async player => {
 | 步骤 | 作用 |
 | --- | --- |
 | `until(what)`、`gone(what)` | 一直往前走，直到画面上出现它，或者它消失 |
-| `tapOn(what)`、`dragOn(what, [0, -260])` | 等到没有东西挡着它，再点它或拖它 |
+| `tapOn(what)`、`dragOn(what, [0, -260])` | 等到它排好了位置、没有东西挡着，再点它或拖它 |
 | `step(60)`、`wait(1000)` | 往前走多少帧，或多少毫秒 |
 | `shot('home')` | 在两边各拍一张，再往前走 42 帧，看哪些东西在动。同一个动作要拍两个时刻，就把动作做两遍 |
-| `state('coins', read)` | 比较一个函数在页面里读到的值。新游戏里没有全局的东西：交给 `wing.state` 的，照表后面的代码读；别的放到 `window` 上，写在一个小文件里。每帧都在变的数不要比 |
+| `state('coins', read)` | 比较一个函数在页面里读到的值。新游戏里没有全局的东西：交给 `wing.state` 的，照表后面的代码读；别的放到 `window` 上，写在一个小文件里。原作玩两遍就不同的字段（比如时间）不算，其余的必须一样。一列数字或文字里只要有一处两遍不同，整列都不算，所以要核对的数请各起一个名字。每帧都在变的数不要比 |
 | `part('shop', run)` | 这里面失败了，后面的步骤照常走 |
-| `reload()`、`resize(390, 844)` | 关掉游戏再打开，存档还在；改变窗口大小。`reload` 以后，用 `evaluate` 放进页面的东西就没有了；先写 `await player.page.addInitScript(run)`，每次打开都会放进去 |
+| `reload()`、`resize(390, 844)` | 关掉游戏再打开，存档还在；改变窗口大小。`reload` 以后，用 `evaluate` 放进页面的东西就没有了；先写 `await player.page.addInitScript(run)`，每次打开都会放进去。之后先写 `until`：从那一刻起，两边的时刻和随机数又一样 |
 | `tap(x, y)`、`down(x, y)`、`move(x, y)`、`up()` | 手指落在页面上的某个位置 |
 | `shows(what)`、`find(what)`、`evaluate(run)` | 问一样东西在不在、在哪里，或者问别的 |
 

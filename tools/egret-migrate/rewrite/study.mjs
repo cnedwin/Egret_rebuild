@@ -17,7 +17,7 @@ import { countsOf, createRunCheck } from './coverage.mjs';
 import { createLive, framesIn } from './live.mjs';
 import { drawnPictures, namesToAsk } from './drawn.mjs';
 import { exploreGame } from './explore.mjs';
-import { hearSounds, playedSounds, printSounds, stampEvents } from './game-page.mjs';
+import { hearSounds, playedSounds, printSounds, stampEvents, turnChance } from './game-page.mjs';
 import { keysUnder, readResources } from './resources.mjs';
 import { describeStage, outline } from './scene-page.mjs';
 import { readSkin } from './skins.mjs';
@@ -479,9 +479,25 @@ export function blankLedger(units) {
   };
 }
 
+const textsOf = owner =>
+  keysUnder(owner).filter(key => /\.(?:ts|exml|json|xml|txt)$/.test(key) && !NOT_SKINS.test(key));
+
+/** Tells whether the project itself holds some words, and neither chance nor a player has put them together. */
+function holdsWords(owner) {
+  const all = textsOf(owner)
+      .map(key => fs.readFileSync(path.join(owner, key), 'utf8'))
+      .join('\n')
+      .replace(/\\n|\s+/g, ' '),
+    known = new Map();
+  return text => {
+    if (!known.has(text)) known.set(text, all.includes(text));
+    return known.get(text);
+  };
+}
+
 /** Words of the project that may name a picture that no list holds. Those of the sources and skins come first. */
 function wordsOf(owner, known) {
-  const files = keysUnder(owner).filter(key => /\.(?:ts|exml|json|xml|txt)$/.test(key) && !NOT_SKINS.test(key)),
+  const files = textsOf(owner),
     isData = key => Number(!/\.(?:ts|exml)$/.test(key));
   return namesToAsk(
     files.sort((one, other) => isData(one) - isData(other)).map(key => fs.readFileSync(path.join(owner, key), 'utf8')),
@@ -513,20 +529,38 @@ export function settingsOf(written, ran = {}) {
   );
 }
 
+/** Opens the original. Where its page does not open there is nothing to play. */
+async function openOriginal(browser, shared) {
+  const side = await openSide(browser, 'old', { ...shared, classic: true });
+  if (!side.failures.length) return side;
+  await side.close();
+  throw new Error(side.failures[0]);
+}
+
 /** Plays the original once and keeps pictures of what it shows, what it plays and which of its code ran. */
-async function playOnce(browser, { run, name, storage }, { options, several, out, start, keys, words, ...shared }) {
+async function playOnce(
+  browser,
+  { run, name, storage, isFound },
+  { options, several, out, start, keys, words, ...shared }
+) {
   const milliseconds = (options.seconds ?? 300) * 1000,
     counted = [],
     scenes = [],
     shaders = [];
   const count = page => page.coverage.startJSCoverage({ resetOnNavigation: false });
-  const side = await openSide(browser, 'old', {
-    ...{ ...shared, classic: true, view: viewOf(options.view, start), density: options.density ?? 1 },
+  const side = await openOriginal(browser, {
+    ...{ ...shared, view: viewOf(options.view, start), density: options.density ?? 1 },
     ...{ language: options.language ?? 'zh-CN', control: controlOf(options, storage), milliseconds, keys },
     ...{ out: path.join(out, 'pictures'), prefix: '' },
     // `level` may have a picture `2-start`, and `level-2` one called `start`.
     fileOf: label => shared.fileOf(several ? `${name}: ${label}` : label),
-    before: async page => (await preparePage(page), await page.addInitScript(watchShaders), await count(page))
+    async before(page) {
+      await preparePage(page);
+      await page.addInitScript(watchShaders);
+      // A way that only holds with the luck of the exploration would not hold in the new game either.
+      if (isFound) await page.addInitScript(turnChance);
+      await count(page);
+    }
   });
   const sounds = listenTo(side),
     { shot, reload } = side;
@@ -658,7 +692,7 @@ async function play(options, steps, shared) {
  * Has the tool find its own ways through the original, writes them into `steps/` and gives them as steps to play. The
  * folder is not there when it found none.
  */
-async function explore(options, { out, root, start, keys }) {
+async function explore(options, { out, root, start, keys, holds }) {
   const servers = [],
     milliseconds = (options.explore ?? 180) * 1000,
     live = options.live && createLive(options.live),
@@ -666,12 +700,12 @@ async function explore(options, { out, root, start, keys }) {
   let found;
   try {
     found = await exploreGame({
-      ...{ milliseconds, live },
+      ...{ milliseconds, live, holds, pause: LATER.reduce((sum, frames) => sum + frames) },
       tell: line => options.tell?.(`Exploring: ${line}`),
       open: () =>
-        openSide(browser, 'old', {
+        openOriginal(browser, {
           live: live?.way(0, 1, 0),
-          ...{ root, classic: true, out, servers, keys, milliseconds, fileOf: createFileNames() },
+          ...{ root, out, servers, keys, milliseconds, fileOf: createFileNames() },
           ...{ view: viewOf(options.view, start), density: options.density ?? 1 },
           ...{ language: options.language ?? 'zh-CN', control: controlOf(options), query: queryOf(options) },
           before: preparePage
@@ -687,9 +721,9 @@ async function explore(options, { out, root, start, keys }) {
     fs.writeFileSync(file, text);
     return file;
   });
-  const { screens, left, trouble } = found;
+  const { screens, left, trouble, dropped } = found;
   return {
-    steps: await loadSteps(files, 'STUDY_INPUT'),
+    steps: (await loadSteps(files, 'STUDY_INPUT')).map(one => ({ ...one, isFound: true })),
     told: {
       screens: screens.map(one => ({
         name: one.title,
@@ -698,7 +732,7 @@ async function explore(options, { out, root, start, keys }) {
         deep: one.path.length
       })),
       ...{ files: found.files.map(({ name, screens: shows }) => ({ file: `steps/${name}.mjs`, screens: shows })) },
-      ...{ left, trouble }
+      ...{ left, trouble, dropped }
     }
   };
 }
@@ -777,15 +811,17 @@ async function studyInto(out, options) {
       : { units: [], outside: [], uses: new Map(), problems: [], shaders: [] };
   const { themes, problems: unread } = readThemes(owner);
   linkSkins(found.units, skins, themes);
-  const pictures = [...items.values()].filter(one => one.type === 'image').map(one => one.name),
+  const named = type => [...items.values()].filter(one => one.type === type).map(one => one.name),
+    pictures = named('image'),
+    fonts = [...items.values()].filter(one => one.type === 'font' || one.holds === 'font').map(one => one.name),
     web = old ?? path.join(out, 'original', 'web');
   let seen = null,
     explored;
   if (old || !built.stops.length)
     try {
-      const keys = [...pictures, ...parts.keys()].filter(name => !name.includes('.'));
+      const keys = [...pictures, ...fonts, ...parts.keys()].filter(name => !name.includes('.'));
       if (options.explore) {
-        explored = await explore(options, { out, root: web, start: page, keys });
+        explored = await explore(options, { out, root: web, start: page, keys, holds: holdsWords(owner) });
         steps.push(...explored.steps);
       }
       seen = await play(options, steps, {
@@ -869,6 +905,7 @@ async function studyInto(out, options) {
       })),
       ...{ errors: seen.errors, failures: seen.failures, unanswered: seen.unanswered }
     },
+    ...(explored && { explored: explored.told }),
     ...{ notes: built.notes, problems: [...problems, ...broken, ...unread, ...found.problems] }
   };
   const write = (name, text) => {

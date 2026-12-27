@@ -1,0 +1,810 @@
+// SPDX-License-Identifier: Apache-2.0
+// The page of a migration, and the commands around it: what the page says of a run, what it lets somebody do, what the
+// terminal does when a port is taken or its window goes, and `guard`, which leaves the project as it was. The page runs
+// on a few elements of our own here, and Egret Wing and the browser are stand-ins.
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { keepClock, linesOf, runGuard } from '../../tools/egret-migrate/auto/command.mjs';
+import { guardProject } from '../../tools/egret-migrate/auto/guard.mjs';
+import { serveRun } from '../../tools/egret-migrate/auto/server.mjs';
+import { startWing } from '../../tools/egret-migrate/auto/wing.mjs';
+import { wordsOf } from '../../tools/egret-migrate/auto/words.mjs';
+
+const AUTO = new URL('../../tools/egret-migrate/auto/', import.meta.url),
+  BIN = fileURLToPath(new URL('../bin.mjs', AUTO)),
+  posix = process.platform !== 'win32',
+  pause = milliseconds => new Promise(done => setTimeout(done, milliseconds));
+
+function put(dir, files) {
+  for (const [name, content] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    fs.writeFileSync(path.join(dir, name), typeof content === 'string' ? content : JSON.stringify(content));
+  }
+}
+function folder(t, files = {}) {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'egret5-page-')));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
+  put(dir, files);
+  return dir;
+}
+
+/* The page */
+
+/** As much of an element as the page uses. It counts how often it was taken out, which costs it focus and typing. */
+class Element {
+  childNodes = [];
+  dataset = {};
+  className = '';
+  taken = 0;
+  style = { setProperty() {} };
+  classList = {
+    toggle: (name, on) => {
+      const all = new Set(this.className.split(' ').filter(Boolean));
+      if (on ?? !all.has(name)) all.add(name);
+      else all.delete(name);
+      this.className = [...all].join(' ');
+    },
+    add: name => this.classList.toggle(name, true),
+    remove: name => this.classList.toggle(name, false),
+    contains: name => this.className.split(' ').includes(name)
+  };
+  constructor(tagName) {
+    this.tagName = tagName.toUpperCase();
+  }
+  get textContent() {
+    return this.childNodes.map(one => one.textContent ?? one).join('');
+  }
+  set textContent(text) {
+    this.replaceChildren(text);
+  }
+  get children() {
+    return this.childNodes.filter(one => one instanceof Element);
+  }
+  append(...all) {
+    for (const one of all) this.insertBefore(one, null);
+  }
+  insertBefore(one, before) {
+    if (one instanceof Element) {
+      one.remove();
+      one.parentNode = this;
+    }
+    const at = before ? this.childNodes.indexOf(before) : this.childNodes.length;
+    this.childNodes.splice(at, 0, one instanceof Element ? one : String(one));
+  }
+  replaceChildren(...all) {
+    for (const one of this.children) one.remove();
+    this.childNodes = [];
+    this.append(...all);
+  }
+  remove() {
+    if (!this.parentNode) return;
+    this.taken++;
+    this.parentNode.childNodes.splice(this.parentNode.childNodes.indexOf(this), 1);
+    this.parentNode = undefined;
+  }
+  showModal() {
+    this.open = true;
+  }
+  close() {
+    this.open = false;
+  }
+  focus() {}
+  setAttribute(name, value) {
+    this[name] = value;
+  }
+  *[Symbol.iterator]() {
+    for (const one of this.children) {
+      yield one;
+      yield* one;
+    }
+  }
+  querySelectorAll(selector) {
+    const [last, ...before] = selector.split(' ').reverse(),
+      fits = (one, name) =>
+        name.startsWith('.')
+          ? name
+              .slice(1)
+              .split('.')
+              .every(part => one.classList.contains(part))
+          : one.tagName === name.toUpperCase();
+    return [...this].filter(one => {
+      if (!fits(one, last)) return false;
+      return before.every(name => {
+        for (let up = one.parentNode; up; up = up.parentNode) if (fits(up, name)) return true;
+        return false;
+      });
+    });
+  }
+  querySelector(selector) {
+    return this.querySelectorAll(selector)[0] ?? null;
+  }
+}
+
+function documentOf(html) {
+  const root = new Element('html'),
+    byId = new Map();
+  let at = root;
+  for (const [, end, tag, attributes, closed] of html
+    .replace(/<svg[\s\S]*?<\/svg>/g, '')
+    .matchAll(/<(\/?)([a-z][a-z0-9]*)([^>]*?)(\/?)>/g)) {
+    if (end) {
+      while (at !== root && at.tagName !== tag.toUpperCase()) at = at.parentNode;
+      at = at.parentNode ?? root;
+      continue;
+    }
+    if (['html', 'meta', 'link', 'script', 'title'].includes(tag)) continue;
+    const one = new Element(tag),
+      named = name => new RegExp(`\\b${name}="([^"]*)"`).exec(attributes)?.[1];
+    one.className = named('class') ?? '';
+    one.hidden = /\bhidden\b/.test(attributes);
+    if (named('id')) byId.set(named('id'), one);
+    if (named('name')) at.elements = { [named('name')]: one };
+    at.append(one);
+    if (!closed && !['img', 'input'].includes(tag)) at = one;
+  }
+  return {
+    documentElement: root,
+    body: new Element('body'),
+    createElement: tag => new Element(tag),
+    getElementById: id => byId.get(id),
+    querySelector: selector => root.querySelector(selector)
+  };
+}
+
+/** Opens the page as a browser would, and gives what it shows after each message. */
+async function openPage(t, language = 'zh-CN') {
+  const dir = folder(t);
+  for (const [from, to] of [
+    ['page/app.mjs', 'app.mjs'],
+    ['words.mjs', 'words.mjs']
+  ])
+    fs.copyFileSync(new URL(from, AUTO), path.join(dir, to));
+  const document = documentOf(fs.readFileSync(new URL('page/index.html', AUTO), 'utf8')),
+    asked = [];
+  let stream;
+  const own = {
+      document,
+      navigator: { language },
+      window: {},
+      localStorage: { getItem: () => null, setItem() {} },
+      addEventListener() {},
+      setInterval() {},
+      requestAnimationFrame() {},
+      Image: class {},
+      EventSource: class {
+        constructor() {
+          stream = this;
+        }
+      },
+      async fetch(_address, { body } = {}) {
+        if (body) asked.push(JSON.parse(body));
+        return { ok: true, json: async () => [] };
+      }
+    },
+    before = Object.fromEntries(
+      Object.keys(own).map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)])
+    );
+  for (const [name, value] of Object.entries(own))
+    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+  t.after(() => {
+    for (const [name, descriptor] of Object.entries(before))
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else delete globalThis[name];
+  });
+  await import(pathToFileURL(path.join(dir, 'app.mjs')).href);
+  return {
+    asked,
+    of: id => document.getElementById(id),
+    async show(message) {
+      stream.onmessage({ data: JSON.stringify(message) });
+      await pause(160);
+    },
+    /** The program behind the page answers no more. */
+    async lose() {
+      stream.onerror();
+      await pause(160);
+    }
+  };
+}
+/** The button with these words. */
+const button = (box, words) => box.querySelectorAll('button').find(one => one.textContent === words);
+
+const HOUR = 3_600_000,
+  piece = (id, status, more = {}) => ({
+    ...{ id, kind: 'feature', names: [id], files: [], lines: 400, screens: [], status, turns: 1, ...more }
+  }),
+  runOf = (status, jobs, more = {}) => ({
+    ...{ title: 'Game', engine: '7.6.0', status, jobs, agents: [{ name: 'One' }], questions: [], screens: {} },
+    stages: ['tools', 'study', 'scout', 'rewrite', 'write', 'hand-over'].map(id => ({
+      id,
+      status:
+        status !== 'running' || !['write', 'hand-over'].includes(id) ? 'done' : id === 'write' ? 'running' : 'waiting'
+    })),
+    ...more
+  });
+
+test('the page reckons what is left from the time that was worked', async t => {
+  const page = await openPage(t),
+    yesterday = Date.now() - 24 * HOUR,
+    jobs = [piece('a', 'done', { began: yesterday, ended: yesterday + HOUR }), piece('b', 'waiting')];
+  const events = [{ n: 1, at: '2026-01-01T13:05:00', code: 'continued' }];
+  await page.show({ run: runOf('running', jobs, { worked: HOUR }), events });
+  assert.equal(page.of('story').querySelector('time').textContent, '13:05', 'short enough for its column');
+  assert.match(page.of('headline').textContent, /大约还要 1 小时 0 分/);
+  page.of('language').onclick();
+  assert.match(page.of('headline').textContent, / About 1 h 0 min to go\.$/);
+  page.of('language').onclick();
+  await page.show({ run: runOf('running', jobs) });
+  assert.doesNotMatch(page.of('headline').textContent, /大约/);
+});
+
+test('the page says at the end what agrees, what is meant and what nobody compared', async t => {
+  const page = await openPage(t),
+    screens = Object.fromEntries(
+      ['same', 'same', 'close', 'explained', 'old'].map((status, n) => [`w: ${n}`, { way: 'w', status, old: 'x.png' }])
+    ),
+    say = () => page.of('headline').textContent;
+  await page.show({ run: runOf('finished', [piece('a', 'done')], { screens }), events: [] });
+  assert.equal(say(), '到了。3 幅画面和原作一致，1 幅画面有意和原作不同，1 幅画面没有对照过。');
+  const aside = n => piece(`p${n}`, 'aside', { why: 'Type errors (3):' });
+  await page.show({ run: runOf('needs you', [aside(1), aside(2)]) });
+  assert.match(say(), /^这次没有做成：2 处全都放下了/);
+  await page.show({ run: runOf('needs you', [aside(1), piece('a', 'done'), piece('b', 'done'), piece('c', 'done')]) });
+  assert.equal(say(), '有 1 处需要你看一下，其余都做完了。');
+});
+
+test('what somebody types stays while other things turn up, and one cause is told once', async t => {
+  const page = await openPage(t),
+    question = text => ({ text, job: 'a' }),
+    first = [question('Keep the daily reward?')],
+    jobs = [piece('common', 'waiting'), piece('a', 'waiting')];
+  await page.show({ run: runOf('running', jobs, { questions: first }), events: [] });
+  const [input] = page.of('inbox').querySelectorAll('input');
+  input.value = 'Yes, at mid';
+  const { taken } = input.parentNode.parentNode,
+    aside = [
+      piece('common', 'aside', { why: 'Type errors (3):', reasons: ['The old filter has no counterpart.'] }),
+      piece('a', 'aside', { why: 'It needs common, which is not written.' })
+    ];
+  await page.show({ run: runOf('running', aside, { questions: [...first, question('And the shop?')] }) });
+  const fields = page.of('inbox').querySelectorAll('input');
+  assert.equal(fields[0], input);
+  assert.equal(input.parentNode.parentNode.taken, taken, 'the field was never taken out');
+  assert.equal(fields.length, 3, 'two questions and the piece that others wait for');
+  assert.match(page.of('inbox').textContent, /代码里还有类型错误.*Agent 的原话The old filter has no counterpart\./);
+  assert.match(page.of('inbox').textContent, /另外有 1 处，要等上面的写好才能开始/);
+  await page
+    .of('inbox')
+    .querySelector('button')
+    .onclick.call(input.parentNode.querySelector('button'))
+    .catch(() => {});
+  assert.deepEqual(page.asked, [{ act: 'answer', question: 0, text: 'Yes, at mid' }]);
+});
+
+test('what was typed is still there after the connection broke', async t => {
+  const page = await openPage(t),
+    run = runOf('running', [piece('a', 'waiting')], { questions: [{ text: 'Keep it?', job: 'a' }] }),
+    input = () => page.of('inbox').querySelector('input');
+  await page.show({ run, events: [] });
+  input().value = 'At mid';
+  input().oninput();
+  await page.lose();
+  assert.equal(input(), null);
+  await page.show({ run });
+  assert.equal(input().value, 'At mid');
+  let sent = 0;
+  input().parentNode.querySelector('button').click = () => sent++;
+  input().onkeydown({ key: 'Enter', isComposing: true });
+  assert.equal(sent, 0, 'an input method takes this one');
+  input().onkeydown({ key: 'Enter' });
+  assert.equal(sent, 1);
+});
+
+test('a wish for a screen outlives another look at the pictures, and what is meant is shown as meant', async t => {
+  const page = await openPage(t),
+    screen = { way: 'w', status: 'different', old: 'o.png', new: 'n.png' },
+    run = runOf('needs you', [piece('a', 'done')], { screens: { 'w: shop': screen, 'w: home': { ...screen } } }),
+    viewer = page.of('viewer'),
+    area = () => viewer.querySelector('textarea');
+  await page.show({ run, events: [] });
+  page.of('strips').querySelector('button').onclick();
+  area().value = 'Larger stars';
+  area().oninput();
+  button(viewer, '来回闪').onclick();
+  assert.equal(area().value, 'Larger stars');
+  viewer.querySelector('.on').onclick();
+  assert.equal(area().value, '');
+  viewer.querySelector('.back').onclick();
+  assert.equal(area().value, 'Larger stars');
+  await button(viewer, '就这样，不用改').onclick();
+  assert.deepEqual(page.asked, [{ act: 'accept', screen: 'w: shop', text: 'Larger stars' }]);
+  run.screens['w: shop'].status = 'explained';
+  await page.show({ run });
+  assert.match(viewer.querySelector('.panel').textContent, /^有意和原作不同.*记下了，算有意的。$/);
+  assert.equal(button(viewer, '就这样，不用改'), undefined);
+  assert.equal(area().value, '');
+});
+
+test('whoever ends the work on the page is told that it has ended', async t => {
+  const page = await openPage(t),
+    run = runOf('needs you', [piece('a', 'aside', { why: 'Type errors (3):' })]),
+    inbox = page.of('inbox');
+  await page.show({ run, events: [] });
+  // Nothing was compared, so nobody is sent to look at the screens.
+  assert.match(inbox.textContent, /还没有画面能对照/);
+  await page.lose();
+  assert.match(inbox.textContent, /代码里还有类型错误.*和终端里的程序断开了.*再运行同一条命令。$/);
+  await page.show({ run });
+  await button(inbox, '收工').onclick();
+  for (const next of [() => page.show({ run: { ...run, leaving: true } }), page.lose]) {
+    assert.match(inbox.textContent, /^收工了这个网页可以关掉了。/);
+    await next();
+  }
+  assert.match(inbox.textContent, /^收工了/);
+});
+
+test('a page that was told to stop says so, and shows nobody at work once it has', async t => {
+  const page = await openPage(t),
+    jobs = [piece('a', 'writing', { since: 1 })],
+    way = { kind: 'walk', names: ['w'], taps: ['Shop'], status: 'playing', id: 'way-w', lines: 0, turns: 0, since: 1 },
+    run = runOf('running', [...jobs, way], { screens: { 'w: 1': { way: 'w', status: 'old', old: 'o.png' } } });
+  await page.show({ run, events: [] });
+  await page.of('stop').onclick();
+  assert.match(page.of('headline').textContent, /^正在停下/);
+  assert.ok(page.of('stop').hidden && page.of('pause').hidden && !page.of('desks').hidden);
+  await page.show({ run: { ...run, status: 'stopped' } });
+  assert.match(page.of('headline').textContent, /^已经停下/);
+  assert.equal(page.of('desks').hidden, true);
+  assert.match(page.of('strips').textContent, /还没对照/);
+  button(page.of('tabs'), '代码').onclick();
+  assert.match(page.of('pieces').textContent, /写了一部分/);
+  assert.equal(page.of('pieces').querySelector('.meter')['aria-valuenow'], 0, 'time alone writes nothing');
+});
+
+test('a page that only shows a migration offers nothing that nobody would do', async t => {
+  const page = await openPage(t),
+    run = runOf('needs you', [piece('a', 'aside', { why: 'Type errors (3):' })], { report: 'report.md' }),
+    buttons = () =>
+      page
+        .of('inbox')
+        .querySelectorAll('button')
+        .map(one => one.textContent);
+  await page.show({ run, events: [], look: false });
+  assert.deepEqual(buttons(), ['再试一次', '看结果', '收工']);
+  await page.show({ run, look: true });
+  assert.deepEqual(buttons(), ['看结果', '收工']);
+  assert.match(page.of('inbox').textContent, /这里只能看。.*不带 --show/);
+  // A run that was cut off still stands there as running.
+  await page.show({ run: runOf('running', [piece('a', 'writing')]), look: true });
+  assert.ok(page.of('pause').hidden && page.of('stop').hidden && page.of('talk').hidden && page.of('desks').hidden);
+  assert.match(page.of('headline').textContent, /已经停下/);
+});
+
+test('the page tells in plain words what was not compared as it should have been', async t => {
+  const page = await openPage(t),
+    way = { kind: 'walk', names: ['02-shop'], taps: ['Shop', 'Buy'], status: 'done', id: 'way-02', lines: 0, turns: 0 },
+    phone = { ...way, id: 'window-phone', names: ['390x844'], view: '390x844', leftOut: ['02-shop.mjs'] },
+    shaders = [
+      { name: 'glow', status: 'different' },
+      { name: 'fog', status: 'not compared' }
+    ],
+    told = () =>
+      page
+        .of('known')
+        .querySelectorAll('li')
+        .map(one => one.textContent);
+  await page.show({
+    run: runOf(
+      'running',
+      [piece('Home', 'done', { unread: true }), piece('Shop', 'judged', { unread: true }), way, phone],
+      { shaders }
+    ),
+    events: []
+  });
+  assert.deepEqual(told(), [
+    '没有别的 Agent 核对过这些代码，对不对只看新旧两边的对照：Home',
+    '390×844 的窗口里，有 1 条走法连原作也走不完，就跳过了：Shop → Buy',
+    '画面特效 glow 画出来和原作不一样。',
+    '画面特效 fog 没能对照。'
+  ]);
+  await page.show({ run: runOf('running', [way]) });
+  assert.equal(page.of('known').hidden, true);
+});
+
+/* What the terminal says and counts */
+
+test('the end is told as it is, with or without the numbers', () => {
+  const both = event => [wordsOf(event), wordsOf(event, true)];
+  for (const event of [{ code: 'finished' }, { code: 'needs-you' }, { code: 'needs-you', aside: 2 }])
+    for (const words of both(event)) assert.doesNotMatch(words, /undefined|NaN/);
+  assert.match(both({ code: 'finished', explained: 2, unseen: 3 })[1], /2 幅画面有意和原作不同，3 幅画面没有对照过/);
+  assert.match(both({ code: 'needs-you', aside: 18, all: 18, unseen: 9 })[1], /^这次没有做成/);
+  assert.match(both({ code: 'needs-you', aside: 9, all: 18 })[1], /完成了 9 处，另外 9 处/);
+  const waits = { code: 'waits', agent: 'Codex', cause: 'network' };
+  assert.deepEqual(both({ ...waits, minutes: 0.5 }), [
+    'Codex cannot reach its service. It goes on by itself in 30 seconds.',
+    'Codex 连不上它的服务，30 秒后自动继续。'
+  ]);
+  // The page stays open after the end, and somebody has to know how to leave.
+  assert.equal(linesOf({ code: 'finished' }, { chinese: true, stay: false }).length, 1);
+  assert.match(linesOf({ code: 'finished' }, { chinese: true, stay: true })[1], /网页还开着。按 Ctrl\+C，.*收工/);
+  const left = chinese => linesOf({ code: 'needs-you', aside: 2, all: 2 }, { chinese, stay: true }).join(' ');
+  assert.match(left(false), /still open\. Press Ctrl\+C/);
+  assert.doesNotMatch(left(true), /做完/, 'nothing was');
+});
+
+test('only the time counts in which pieces were worked on', t => {
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'] });
+  const run = runOf('running', [piece('a', 'writing')]),
+    stop = keepClock({ run, change: edit => edit(run) }, 1000),
+    pass = seconds => Array.from({ length: seconds }, () => t.mock.timers.tick(1000));
+  pass(3);
+  assert.equal(run.worked, 3000);
+  run.waiting = { minutes: 60 };
+  pass(5);
+  delete run.waiting;
+  // The computer slept for a night.
+  t.mock.timers.setTime(Date.now() + 9 * HOUR);
+  pass(1);
+  assert.ok(run.worked <= 5000, `${run.worked}`);
+  stop();
+  const old = runOf('running', [piece('a', 'done', { ended: 1 }), piece('b', 'writing')]);
+  keepClock({ run: old, change: edit => edit(old) }, 1000);
+  pass(3);
+  assert.equal(old.worked, undefined, 'nobody counted before');
+});
+
+/* The server */
+
+function stateOf(dir, run = { jobs: [] }) {
+  const listeners = new Set();
+  return {
+    ...{ folder: dir, run, recent: () => [], now: () => [] },
+    listen(one) {
+      listeners.add(one);
+      return () => listeners.delete(one);
+    },
+    tell: message => listeners.forEach(one => one(message))
+  };
+}
+/** Asks the server like the browser that has the key. */
+async function visit(url) {
+  const { origin } = new URL(url),
+    page = await fetch(url),
+    headers = { cookie: page.headers.get('set-cookie').split(';')[0] };
+  return {
+    headers,
+    get: address => fetch(origin + address, { headers }),
+    act: (act, more = {}) => fetch(`${origin}/do`, { method: 'POST', headers, body: JSON.stringify({ act, ...more }) })
+  };
+}
+
+test('a picture that cannot be read ends its answer and nothing else', async t => {
+  const dir = folder(t, { 'reviews/a.png/x': '', 'reviews/b.png': 'picture' }),
+    server = await serveRun(stateOf(dir), { act() {} });
+  t.after(() => server.close());
+  const { get } = await visit(server.url);
+  // A folder is there, but it cannot be read as a file.
+  await assert.rejects(get('/files/reviews/a.png').then(one => one.text()));
+  assert.equal(await (await get('/files/reviews/b.png')).text(), 'picture');
+});
+
+test('a picture that the page wants no more is closed', async t => {
+  const dir = folder(t, { 'reviews/large.png': 'x'.repeat(20_000_000) }),
+    server = await serveRun(stateOf(dir), { act() {} }),
+    { createReadStream } = fs,
+    opened = [];
+  t.after(() => server.close());
+  t.mock.method(fs, 'createReadStream', (...all) => {
+    opened.push(createReadStream(...all));
+    return opened.at(-1);
+  });
+  const { headers } = await visit(server.url),
+    request = http.get(`${new URL(server.url).origin}/files/reviews/large.png`, { headers });
+  await once(request, 'response');
+  request.on('error', () => {}).destroy();
+  for (let turn = 0; turn < 100 && !opened[0].closed; turn++) await pause(20);
+  assert.equal(opened[0].closed, true);
+});
+
+test('a port that is taken moves the page to another one', async t => {
+  const other = http.createServer().listen(0, '127.0.0.1');
+  await once(other, 'listening');
+  t.after(() => other.close());
+  const { port } = other.address(),
+    server = await serveRun(stateOf(folder(t)), { port, act() {} });
+  t.after(() => server.close());
+  assert.equal(server.moved, true);
+  assert.notEqual(Number(new URL(server.url).port), port);
+  await visit(server.url);
+});
+
+test('a page that reads nothing gets the last state later, and not all of them', async t => {
+  let written = 0;
+  const run = {
+      jobs: [],
+      number: 0,
+      text: 'x'.repeat(2_000_000),
+      toJSON: () => (written++, { ...run, toJSON: undefined })
+    },
+    state = stateOf(folder(t), run),
+    server = await serveRun(state, { act() {} });
+  t.after(() => server.close());
+  const { headers } = await visit(server.url),
+    request = http.get(`${new URL(server.url).origin}/live`, { headers }),
+    [response] = await once(request, 'response');
+  t.after(() => request.destroy());
+  for (; run.number < 100; run.number++) state.tell({ run });
+  assert.ok(written < 5, `${written} of 100 were laid up`);
+  let text = '';
+  for await (const part of response) if ((text += part).includes('"number":100')) break;
+  assert.ok(text.length < 10_000_000);
+});
+
+/* `--show`, and a window that goes away */
+
+const SHOWN = { schemaVersion: 1, ...runOf('finished', [piece('a', 'done')]), options: { language: 'en', out: 'x' } };
+/** Starts `auto --show` and gives the address that it tells. */
+async function showRun(t, dir) {
+  const child = spawn(process.execPath, [BIN, 'auto', '--show', '--no-open', '--run', dir], { stdio: 'pipe' }),
+    ended = once(child, 'exit');
+  t.after(() => child.kill('SIGKILL'));
+  let told = '';
+  child.stderr.setEncoding('utf8').on('data', part => (told += part));
+  for (let turn = 0; turn < 200 && !/Ctrl\+C|Its page is/.test(told); turn++) await pause(50);
+  return { child, ended, told: () => told, url: /http:\S+/.exec(told)?.[0] };
+}
+
+test('--show changes nothing, says so, and ends on the page', async t => {
+  const run = { ...SHOWN, status: 'needs you', jobs: [piece('a', 'aside', { why: 'x' })] },
+    dir = folder(t, { 'run.json': run }),
+    { ended, told, url } = await showRun(t, dir),
+    { act } = await visit(url);
+  assert.match(told(), /only shows it.*without --show/);
+  // The same command may go on with it in the meantime.
+  assert.equal(fs.existsSync(path.join(dir, 'running.json')), false);
+  assert.equal((await act('again', { job: 'a' })).status, 400);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'run.json'), 'utf8')).jobs[0].status, 'aside');
+  assert.equal((await act('leave')).status, 200);
+  await ended;
+});
+
+test('--show of a migration that runs names the page that it has', async t => {
+  const dir = folder(t, {
+      'run.json': { ...SHOWN, status: 'running' },
+      'page.json': { url: 'http://127.0.0.1:1/?key=k' }
+    }),
+    code = `const { openState } = await import(${JSON.stringify(new URL('state.mjs', AUTO).href)});
+      openState(${JSON.stringify(dir)}); console.log('open'); setInterval(() => {}, 1000);`,
+    holder = spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: ['ignore', 'pipe', 'inherit'] });
+  t.after(() => holder.kill('SIGKILL'));
+  await once(holder.stdout, 'data');
+  const { ended, url } = await showRun(t, dir);
+  assert.equal(url, 'http://127.0.0.1:1/?key=k');
+  await ended;
+});
+
+test('a terminal whose window goes away takes the command with it', { skip: !posix }, async t => {
+  const { child, ended } = await showRun(t, folder(t, { 'run.json': SHOWN }));
+  child.stdout.destroy();
+  child.stderr.destroy();
+  child.kill('SIGHUP');
+  assert.deepEqual(await ended, [0, null]);
+});
+
+test('words that nobody can read any more end no command', { skip: !posix }, async t => {
+  for (const name of ['stdout', 'stderr']) {
+    const code = `const { onEnds } = await import(${JSON.stringify(new URL('command.mjs', AUTO).href)});
+        onEnds(() => { process.${name}.write('stopped'); setTimeout(() => process.exit(7), 200); });
+        console.log('ready'); setInterval(() => {}, 1000);`,
+      child = spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: 'pipe' }),
+      ended = once(child, 'exit');
+    t.after(() => child.kill('SIGKILL'));
+    await once(child.stdout, 'data');
+    child[name].destroy();
+    child.kill('SIGHUP');
+    assert.deepEqual(await ended, [7, null], name);
+  }
+});
+
+test('a window that closes and says so twice does not cut short what is put in order', { skip: !posix }, async t => {
+  const heard = async signal => {
+    const code = `const { onEnds } = await import(${JSON.stringify(new URL('command.mjs', AUTO).href)});
+        let times = 0;
+        onEnds(() => { times++; setTimeout(() => process.exit(times), 400); });
+        console.log('ready'); setInterval(() => {}, 1000);`,
+      child = spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: ['ignore', 'pipe', 'ignore'] }),
+      ended = once(child, 'exit');
+    t.after(() => child.kill('SIGKILL'));
+    await once(child.stdout, 'data');
+    child.kill(signal);
+    await pause(100);
+    child.kill(signal);
+    return (await ended)[0];
+  };
+  assert.deepEqual(await Promise.all(['SIGHUP', 'SIGINT'].map(heard)), [1, 2]);
+});
+
+/* Egret Wing and `guard` */
+
+/** A Wing that writes into the manifest of a project what the real one does. `hang` is what it never answers. */
+const WING = `import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+const home = process.env.EGRET_WING_HOME,
+  port = Number(process.argv.find(one => one.startsWith('--port=')).slice(7));
+fs.writeFileSync(path.join(home, 'pid'), String(process.pid));
+let folder;
+// One empty page, index.html.
+const name = Buffer.from('index.html'), ZIP = Buffer.alloc(30 + 10 + 46 + 10 + 22);
+ZIP.writeUInt32LE(0x04034b50, 0); ZIP.writeUInt16LE(10, 26); name.copy(ZIP, 30);
+ZIP.writeUInt32LE(0x02014b50, 40); ZIP.writeUInt16LE(10, 68); name.copy(ZIP, 86);
+ZIP.writeUInt32LE(0x06054b50, 96); ZIP.writeUInt16LE(1, 104); ZIP.writeUInt16LE(1, 106);
+ZIP.writeUInt32LE(56, 108); ZIP.writeUInt32LE(40, 112);
+http.createServer(async (request, response) => {
+  let body = '';
+  for await (const part of request) body += part;
+  if (request.url.endsWith('/quit')) process.exit(0);
+  if (request.url.endsWith('/source.zip')) {
+    fs.appendFileSync(path.join(home, 'exports'), folder + '\\n');
+    if (process.env.WING_HANGS) return;
+    return response.end(ZIP);
+  }
+  const { folderPath, engine } = body ? JSON.parse(body) : {};
+  folder = folderPath ?? folder;
+  if (engine) {
+    const file = path.join(folder, 'wing.project.json');
+    fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file)), engine, updatedAt: 'now' }));
+    fs.writeFileSync(path.join(folder, 'tsconfig.json'), '{ "compilerOptions": {} }');
+  }
+  response.end(JSON.stringify({ state: 'ready', engine: { choice: engine } }));
+}).listen(port, '127.0.0.1');
+`;
+/** A Playwright whose browser starts, and which writes down how it is asked for a window before it gives up. */
+const PLAYWRIGHT = `import fs from 'node:fs';
+export const chromium = { launch: async () => ({
+  version: () => '1', close: async () => {}, on() {}, contexts: () => [],
+  async newContext(options) {
+    fs.writeFileSync(new URL('window.json', import.meta.url), JSON.stringify(options));
+    throw new Error('No window here.');
+  }
+}) };
+`;
+const MANIFEST = '{ "id": "game",\n  "engineVersion": "7.6.0" }';
+
+function guarded(t) {
+  const dir = folder(t, {
+      ...{ 'wing.mjs': WING, 'playwright.mjs': PLAYWRIGHT, 'engine.mjs': '', 'esbuild.js': '' },
+      ...{ 'ts/package.json': { name: 'typescript', version: '5.9.3' }, 'ts/typescript.js': '' },
+      ...{
+        'game/wing.project.json': MANIFEST,
+        'game/tsconfig.json': '{}',
+        'game/design/steps/01.mjs': 'export default async game => game.step(1);\n'
+      },
+      'tmp/keep': ''
+    }),
+    at = name => path.join(dir, name),
+    git = (...args) => execFileSync('git', args, { cwd: at('game'), encoding: 'utf8' });
+  git('init', '-q');
+  git('add', '-A');
+  git('-c', 'user.name=x', '-c', 'user.email=x@localhost', 'commit', '-qm', 'Begin');
+  return {
+    ...{ at, git },
+    options: {
+      ...{ project: at('game'), wing: at('wing.mjs'), playwright: at('playwright.mjs'), engine: at('engine.mjs') },
+      ...{ esbuild: at('esbuild.js'), typescript: at('ts/typescript.js') }
+    },
+    /** That nothing of the check is left, and the project is as it was. */
+    isClean() {
+      assert.equal(fs.readFileSync(at('game/wing.project.json'), 'utf8'), MANIFEST);
+      assert.equal(git('status', '--porcelain'), '');
+      assert.equal(git('worktree', 'list').trim().split('\n').length, 1);
+    }
+  };
+}
+
+test('a Wing that is gone says so', { skip: !posix }, async t => {
+  const dir = folder(t, { 'wing.mjs': WING }),
+    wing = await startWing({ bin: path.join(dir, 'wing.mjs'), home: path.join(dir, 'home') });
+  t.after(() => wing.stop());
+  assert.equal(wing.ended, false);
+  await fetch(`http://127.0.0.1:${wing.port}/quit`).catch(() => {});
+  for (let turn = 0; turn < 100 && !wing.ended; turn++) await pause(20);
+  assert.equal(wing.ended, true);
+});
+
+test('a Wing that does not come up is not left running', async t => {
+  const dir = folder(t, {
+      'wing.mjs': `import fs from 'node:fs'; fs.writeFileSync('pid', String(process.pid)); setInterval(() => {}, 1000);`
+    }),
+    home = path.join(dir, 'home'),
+    stopping = new AbortController(),
+    begun = startWing({ bin: path.join(dir, 'wing.mjs'), home, signal: stopping.signal });
+  begun.catch(() => {});
+  let pid;
+  for (let turn = 0; turn < 200 && !pid; turn++) {
+    await pause(20);
+    pid = fs.existsSync(path.join(home, 'pid')) && Number(fs.readFileSync(path.join(home, 'pid'), 'utf8'));
+  }
+  t.after(() => {
+    try {
+      process.kill(pid);
+    } catch {
+      // It is gone, as it should be.
+    }
+  });
+  stopping.abort(new Error('stopped'));
+  await assert.rejects(begun, /stopped/);
+  const isThere = () => {
+    try {
+      return process.kill(pid, 0);
+    } catch {
+      return false;
+    }
+  };
+  for (let turn = 0; turn < 100 && isThere(); turn++) await pause(20);
+  assert.equal(isThere(), false);
+});
+
+test('guard looks at its options before it plays anything', async t => {
+  const { at, options } = guarded(t);
+  for (const [name, value] of Object.entries({ density: '9', seconds: 'abc', backend: 'canvas', view: 'large' }))
+    await assert.rejects(runGuard({ ...options, [name]: value }), { code: 'MIGRATE_ARGUMENTS' }, name);
+  fs.mkdirSync(at('report'));
+  const told = [];
+  await assert.rejects(guardProject({ ...options, out: at('report') }, { tell: line => told.push(line) }), {
+    code: 'REVIEW_OUTPUT'
+  });
+  assert.deepEqual(told, []);
+});
+
+test('guard leaves the project as it was, and names its report', async t => {
+  const { at, options, isClean } = guarded(t),
+    told = [],
+    before = process.env.EGRET_MIGRATE_HOME;
+  process.env.EGRET_MIGRATE_HOME = at('home');
+  t.after(() =>
+    before === undefined ? delete process.env.EGRET_MIGRATE_HOME : (process.env.EGRET_MIGRATE_HOME = before)
+  );
+  await guardProject({ ...options, density: 2 }, { tell: line => told.push(line) }).catch(() => {});
+  assert.equal(fs.readFileSync(at('home/wing/exports'), 'utf8').trim().split('\n').length, 2, told.join('\n'));
+  assert.match(told[0], /^The report goes to .*egret-guard-\d+$/);
+  isClean();
+  // Whoever changes the project while both games play keeps what they changed. And the browser takes no text for a
+  // number.
+  const changed = `${MANIFEST}\n`,
+    write = `fs.writeFileSync(${JSON.stringify(at('game/wing.project.json'))}, ${JSON.stringify(changed)});`;
+  put(at('.'), { 'changes.mjs': PLAYWRIGHT.replace('throw', `${write} throw`) });
+  await runGuard({ ...options, playwright: at('changes.mjs'), density: '2' }).catch(() => {});
+  assert.equal(JSON.parse(fs.readFileSync(at('window.json'), 'utf8')).deviceScaleFactor, 2);
+  assert.equal(fs.readFileSync(at('game/wing.project.json'), 'utf8'), changed);
+});
+
+test('guard that is stopped halfway leaves nothing behind', { skip: !posix }, async t => {
+  const { at, options, isClean } = guarded(t),
+    code = `const { runGuard } = await import(${JSON.stringify(new URL('command.mjs', AUTO).href)});
+      await runGuard(${JSON.stringify({ ...options, density: '2' })});`,
+    child = spawn(process.execPath, ['--input-type=module', '-e', code], {
+      env: { ...process.env, EGRET_MIGRATE_HOME: at('home'), TMPDIR: at('tmp'), WING_HANGS: '1' },
+      stdio: 'ignore'
+    }),
+    ended = once(child, 'exit');
+  t.after(() => child.kill('SIGKILL'));
+  for (let turn = 0; turn < 400 && !fs.existsSync(at('home/wing/exports')); turn++) await pause(50);
+  child.kill('SIGINT');
+  assert.deepEqual(await ended, [130, null]);
+  isClean();
+  assert.deepEqual(
+    fs.readdirSync(at('tmp')).filter(one => /egret/.test(one)),
+    []
+  );
+  const pid = Number(fs.readFileSync(at('home/wing/pid'), 'utf8'));
+  assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+});

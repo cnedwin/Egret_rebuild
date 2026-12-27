@@ -148,6 +148,41 @@
       "path": "tests/cli/egret-migrate-auto.test.mjs",
       "originRole": "First-party checks of `auto`: division into pieces, agents, gates, comparison and mending, resumption, the page, the search for ways and confined steps, with stand-ins for agents and games. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-auto-project.test.mjs",
+      "originRole": "First-party checks of how `auto` works on the new project: pieces of a sensible size, Git versions, ledgers that join, checks that cannot be deceived and a state that outlives a power cut. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-auto-page.test.mjs",
+      "originRole": "First-party checks of the workbench, the terminal and `guard`: what a person reads, presses and types, how they end, and that they leave nothing behind. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-auto-run.test.mjs",
+      "originRole": "First-party checks of `auto` from its first stage to its last with stand-ins for its commands: how it goes on after a stop, a pause, later steps and later wishes. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/fixtures/migrate-auto/command.mjs",
+      "originRole": "First-party test stand-in for the commands that study, begin and compare a game. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/fixtures/migrate-auto/wing.mjs",
+      "originRole": "First-party test stand-in for Egret Wing: opens a project and exports an empty page. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/fixtures/migrate-auto/agent.mjs",
+      "originRole": "First-party test stand-in for a programming agent, whose work each test provides. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/fixtures/migrate-auto/playwright.mjs",
+      "originRole": "First-party test stand-in that only tells which version of Playwright it would be. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
     }
   ],
   "documents": [

@@ -18,7 +18,7 @@ Migrate 1.7.0 默认使用引擎 7.6.0。运行 `egret-migrate doctor` 核对本
 | 以后怎样修改游戏 | 在 Wing 里或在代码里修改新工程 | 改原来的工程，再移植一次。Wing，以及小游戏、原生应用和桌面版的导出，都不能用在移植结果上 | 直接修改新工程 |
 | 指南 | [重写白鹭 5 游戏](REWRITE.zh-CN.md) | [移植白鹭 5 游戏](PORT.zh-CN.md) | [convert 路线](#convert-路线) |
 
-电脑上有 Claude Code 或 Codex 时，一条命令就能重写整个游戏，过程中可以在网页上看着新旧两边。做法见[自动重写整个游戏](AUTO.zh-CN.md)：
+电脑上有 Claude Code、Codex 或 WorkBuddy 时，一条命令就能重写整个游戏，过程中可以在网页上看着新旧两边。做法见[自动重写整个游戏](AUTO.zh-CN.md)：
 
 ```sh
 npx --yes @egret/migrate@1.7.0 auto --source ./old-game --out ./new-game

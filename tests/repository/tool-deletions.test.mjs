@@ -135,8 +135,15 @@ const SITES = [
     'a file that an agent put into the worktree of its piece where it may not write'
   ],
   [
+    'tools/egret-migrate/auto/command.mjs',
+    'fs.rmSync(placeOfPage(folder), { force: true });',
+    'temporary',
+    'the address of the page of this run, once the page is gone',
+    2
+  ],
+  [
     'tools/egret-migrate/auto/guard.mjs',
-    'fs.rmSync(work, { recursive: true, force: true });',
+    'fs.rmSync(work, { recursive: true, force: true, maxRetries: 5 });',
     'temporary',
     'a mkdtemp folder'
   ],
@@ -153,11 +160,23 @@ const SITES = [
     'the ledger on the desk of a worktree, which is written anew'
   ],
   [
+    'tools/egret-migrate/auto/jobs.mjs',
+    'fs.rmSync(path.join(folder, file), { force: true });',
+    'new-output',
+    'the two gallery files that rewrite wrote into the new project, in a worktree of it, once nothing imports them'
+  ],
+  [
     'tools/egret-migrate/auto/run.mjs',
     'fs.rmSync(place, { recursive: true, force: true });',
     'new-output',
     'a folder in the run folder, which must be new when the migration begins',
     4
+  ],
+  [
+    'tools/egret-migrate/auto/run.mjs',
+    'fs.rmSync(plain, { recursive: true, force: true });',
+    'new-output',
+    'copies of the steps that an agent wrote, in the run folder, before the next ones are laid there'
   ],
   [
     'tools/egret-migrate/auto/run.mjs',
@@ -176,7 +195,7 @@ const SITES = [
     'tools/egret-migrate/auto/run.mjs',
     'fs.rmSync(out, { recursive: true, force: true });',
     'new-output',
-    'the project this run began, when that stage was interrupted; it must be new and hold design/plan.json'
+    'the project that this run was making when it was interrupted; the folder must be new or empty before'
   ],
   [
     'tools/egret-migrate/auto/run.mjs',
@@ -186,9 +205,9 @@ const SITES = [
   ],
   [
     'tools/egret-migrate/auto/run.mjs',
-    'fs.rmSync(own(`reviews/${job.id}-${(job.plays ?? 0) - 2}`), { recursive: true, force: true });',
+    'if (!isShown) fs.rmSync(own(earlier), { recursive: true, force: true });',
     'new-output',
-    'an old report of a comparison, in the run folder'
+    'an old report of a comparison, in the run folder, unless the album shows a picture of it'
   ],
   [
     'tools/egret-migrate/auto/state.mjs',

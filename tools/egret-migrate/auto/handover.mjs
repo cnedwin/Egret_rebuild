@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { json } from '../inspect.mjs';
 import { ledgerNote } from '../rewrite/review-report.mjs';
-import { readJson, textIn } from './gates.mjs';
+import { filesAt, readJson, textIn } from './gates.mjs';
 import { isPiece, partsText } from './jobs.mjs';
 import { checkLedger } from '../rewrite/review.mjs';
 import { COMMON_GUIDE } from './prompts.mjs';
@@ -34,35 +34,73 @@ function putInto(file, text, head = '') {
 
 const cell = text => String(text).replaceAll('|', '\\|').replace(/\s+/g, ' ');
 
+/** Whether an entry of the ledger says that the new game does it. */
+const isThere = entry => entry?.status === 'done' || entry?.status === 'changed';
+
 /** Everything that the ledger, the comparisons and the agents say about how the new game stands. */
 export function accountOf({ run }, { project, blank }) {
   const filled = readJson(path.join(project, 'design/ledger.json')),
     ledger = checkLedger(blank.units, filled, textIn(project)),
-    things = blank.units.flatMap(unit => unit.does.map(one => ({ ...one, file: unit.file }))),
+    things = blank.units.flatMap(unit => unit.does.map(one => ({ ...one, file: unit.file, unit: unit.id }))),
+    isWritten = one => [filled.units[one.unit], filled.units[one.unit]?.does?.[one.id]].every(isThere),
     walks = run.jobs.filter(one => !isPiece(one)),
+    // What was not held against the original as it should have been, and why.
+    unchecked = [
+      ...run.jobs
+        .filter(one => one.unread)
+        .map(one => [
+          `${one.id}: no other agent compared its code with the original`,
+          `${one.id}：没有别的 Agent 拿它的代码和原作核对过`
+        ]),
+      ...walks
+        .filter(one => one.leftOut?.length)
+        .map(one => [
+          `${one.title}: in this window the original itself does not get to the end of ${one.leftOut.join(', ')}`,
+          `${one.title}：在这个窗口里原作自己也走不完 ${one.leftOut.join('、')}`
+        ]),
+      ...(run.shaders ?? [])
+        .filter(one => one.status === 'not compared')
+        .map(one => [`${one.name}: this shader was not compared`, `${one.name}：这个着色器没有对照过`])
+    ],
     // Nobody has seen these at work, in the old game or the new one.
     unseen = things.filter(one => one.ran === false);
   return {
-    ledger,
+    ...{ ledger, filled },
     differences: Object.entries(filled.differences ?? {}).map(([name, why]) => ({ name, why })),
     seen: things.length - unseen.length,
     things: things.length,
-    unseen,
+    unseen: unseen.filter(isWritten),
+    unchecked,
     walks,
     agreed: walks.filter(one => one.status === 'done').length,
     aside: run.jobs.filter(one => one.status === 'aside')
   };
 }
 
-function mapText({ run }, say) {
+/** What does the work of an old file now: the modules that its entries name, or why there are none. */
+function placeOf(file, planned, { project, blank, filled }, say) {
+  const units = blank.units.filter(one => one.file === file).map(one => filled.units[one.id] ?? {}),
+    isFile = one => one && fs.existsSync(path.join(project, one)),
+    named = units
+      .flatMap(one => [one, ...Object.values(one.does ?? {})])
+      .filter(isThere)
+      .flatMap(one => filesAt(one.at)),
+    modules = [...new Set([...named, ...(units.some(isThere) ? [planned] : [])])].filter(isFile);
+  if (modules.length)
+    return modules
+      .slice(0, 4)
+      .map(one => `\`${one}\``)
+      .join(', ');
+  const dropped = units.length && units.every(one => one.status === 'dropped') && units[0].note;
+  return dropped ? `${say('left out', '不要了')}: ${cell(dropped)}` : say('not written yet', '还没有写');
+}
+
+function mapText({ run }, known, say) {
   const rows = run.jobs.filter(isPiece).flatMap(piece =>
-    piece.files.map(
-      (file, n) =>
-        `| \`${piece.places[n]}\` | \`${file}\` | ${piece.id} | ${piece.steps
-          .slice(0, 4)
-          .map(one => `\`${one}\``)
-          .join(', ')} |`
-    )
+    piece.files.map((file, n) => {
+      const steps = piece.steps.slice(0, 4).map(one => `\`${one}\``);
+      return `| ${placeOf(file, piece.places[n], known, say)} | \`${file}\` | ${piece.id} | ${steps.join(', ')} |`;
+    })
   );
   return `# ${say('Where everything is', '什么在哪里')}
 
@@ -93,10 +131,14 @@ ${[
     '`docs/map.md` says where the work of each old file is done now.',
     '`docs/map.md` 写着每个旧文件做的事现在在哪里。'
   ),
-  say(
-    `\`${COMMON_GUIDE}\` says what the common layer offers: screens, windows, rows, saved values, sounds. Use it, and do not write any of it again.`,
-    `\`${COMMON_GUIDE}\` 写着公共层提供什么：画面、窗口、列表行、存档、声音。直接用它，不要再写一份。`
-  ),
+  ...(fs.existsSync(path.join(project, COMMON_GUIDE))
+    ? [
+        say(
+          `\`${COMMON_GUIDE}\` says what the common layer offers: screens, windows, rows, saved values, sounds. Use it, and do not write any of it again.`,
+          `\`${COMMON_GUIDE}\` 写着公共层提供什么：画面、窗口、列表行、存档、声音。直接用它，不要再写一份。`
+        )
+      ]
+    : []),
   say(
     '`src/parts` lists the parts of the game. A new screen or window is a module of its own, and `register()` of its part tells the common layer of it by name.',
     '`src/parts` 列着游戏的各个部分。新的画面或窗口是单独的模块，由它那一部分的 `register()` 按名字登记到公共层。'
@@ -116,16 +158,21 @@ ${[
 ${say('### After a change', '### 改动以后')}
 
 ${say(
-  'Check the types and run the tests. Then `guard` plays the game along the steps in `design/steps`, as it is now and as it was in the last commit, and shows what a player would notice:',
-  '先检查类型，再跑测试。然后 `guard` 照 `design/steps` 里的步骤，把现在的游戏和上次提交的游戏各玩一遍，列出玩家会注意到的变化：'
+  'Check the types and run the tests. Then `guard` plays the game along the steps in `design/steps`, as it is now and as it was in the last commit, and shows what a player would notice. It says where its report is:',
+  '先检查类型，再跑测试。然后 `guard` 照 `design/steps` 里的步骤，把现在的游戏和上次提交的游戏各玩一遍，列出玩家会注意到的变化，并说出报告在哪里：'
 )}
 
 \`\`\`sh
 npx --yes --package typescript@5.9.3 tsc -p .
 node --test "tests/*.test.ts"
-npx --yes @egret/migrate@${run.tool} guard --project . --out ../guard
-npx --yes @egret/migrate@${run.tool} guard --project . --out ../guard-main --from main   ${say('# against another version', '# 和别的版本对照')}
+npx --yes @egret/migrate@${run.tool} guard --project .
+npx --yes @egret/migrate@${run.tool} guard --project . --from main   ${say('# against another version', '# 和别的版本对照')}
 \`\`\`
+
+${say(
+  'A fresh clone has no `types/`, as Git does not keep it. Open the project once in Egret Wing first: that writes it, and without it every file has type errors.',
+  '刚克隆下来的工程里没有 `types/`，Git 不保存它。先用 Egret Wing 打开一次工程，它会写出来；没有它，每个文件都会报类型错误。'
+)}
 
 ${say(
   'What is meant to change shows up there too. Look at it, commit it, and the next `guard` starts from there. A new screen gets steps of its own.',
@@ -145,7 +192,7 @@ ${
 
 function reportText(state, account, say) {
   const { run } = state,
-    { ledger, differences, unseen, walks, aside } = account,
+    { ledger, differences, unseen, unchecked, walks, aside } = account,
     list = (title, lines) => (lines.length ? `\n## ${title}\n\n${lines.map(one => `- ${one}`).join('\n')}\n` : ''),
     some = lines =>
       lines.length > MOST
@@ -175,6 +222,9 @@ ${list(
     ...differences.map(one => `${one.name}: ${one.why}`)
   ])
 )}${list(
+  say('Not compared', '没有对照过的'),
+  unchecked.map(one => one[chinese])
+)}${list(
   say('Written, but never seen at work in either game', '写好了，但两边都没有实际走到过'),
   some(unseen.map(one => `\`${one.file}:${one.id}\` ${cell(one.what).slice(0, 160)}`))
 )}${list(say('Cannot be reached, says the agent that looked', '找过的 Agent 说走不到的'), run.unreachable)}`;
@@ -197,7 +247,7 @@ export async function handOver(state, { project, blank, language }) {
   const account = accountOf(state, { project, blank }),
     { run } = state;
   fs.mkdirSync(path.join(project, 'docs'), { recursive: true });
-  fs.writeFileSync(path.join(project, 'docs/map.md'), mapText(state, say));
+  fs.writeFileSync(path.join(project, 'docs/map.md'), mapText(state, { project, blank, filled: account.filled }, say));
   putInto(path.join(project, 'AGENTS.md'), guideText(state, say, project), `# ${run.title}\n`);
   fs.writeFileSync(path.join(project, 'src/parts/index.ts'), partsText(run.jobs.filter(isPiece)));
   const design = path.join(project, 'design.md'),

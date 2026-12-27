@@ -74,10 +74,10 @@ export function createLive(folder) {
       fresh = true;
     },
     way(index, count, frames) {
-      /** How far each game is since both showed the same for the first time. */
+      /** How far each game is since both showed the same, for the first time or after the page was loaded anew. */
       const since = new Map();
       return {
-        met: (name, at) => void since.set(name, { from: at, at: 0 }),
+        met: (name, at) => void since.set(name, { from: at, at: 0, times: (since.get(name)?.times ?? 0) + 1 }),
         /** What was pressed, by the words that a player sees. The name of a picture says nothing to anybody. */
         did(name, what) {
           const words = wordsOf(what);
@@ -100,10 +100,13 @@ export function createLive(folder) {
             was = other?.at;
           if (own) own.at = done - own.from;
           // The one that is ahead waits a moment for the other. It gives up soon, as the other may have stopped.
-          const tooFar = () => shown === index && name !== 'again' && own && other && own.at - other.at > AHEAD;
+          const tooFar = () =>
+            shown === index && name !== 'again' && own?.times === other?.times && own?.at - other?.at > AHEAD;
           for (let waited = 0; tooFar() && waited < 2000; waited += 25) await new Promise(go => setTimeout(go, 25));
           if (tooFar() && other.at === was) since.delete(beside);
-          if (name === 'again' || shown !== index || Date.now() - (looked.get(name) ?? 0) < EVERY) return;
+          if (name === 'again' || shown !== index) return;
+          // A new screen is taken right away. A moment later it may be gone.
+          if (!fresh && Date.now() - (looked.get(name) ?? 0) < EVERY) return;
           looked.set(name, Date.now());
           if (frames && (name === 'new' || !looked.has('new')))
             say({ part: Math.max(now.part ?? 0, (whole() + Math.min(0.97, done / Math.max(1, frames))) / count) });
@@ -124,6 +127,8 @@ export function createLive(folder) {
         },
         over(name) {
           since.delete(name);
+          // What was found last and is gone by now has no picture. The next page would give it one of its own.
+          fresh = false;
           ended.set(index, (ended.get(index) ?? new Set()).add(name));
           if (shown === index && name !== 'again' && isOver(index)) shown = undefined;
         }
