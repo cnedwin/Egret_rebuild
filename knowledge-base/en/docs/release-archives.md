@@ -25,6 +25,8 @@ On November 22, 2026, GitHub returned 404 for the tags and release downloads of 
 
 ## What's new in 7.6.0
 
+Migrate 1.6.0 targets Engine 7.6.0 for new projects. Use `doctor` to check whether the selected build includes the optional `display` module. `rebuild` keeps the recorded engine version. Run `upgrade` in a new directory and check saved progress on the same origin.
+
 Import the features you need from `@egret/engine/display`. Existing projects keep their display order and geometric hit tests by default. When building a single file, pass `--with display` or `--with studio,display` to `tools/pack-single-file.mjs` and use that same engine for all imports.
 
 - [Snapshots and caches](display-textures-76.md) · Use `createRenderTexture2D` to capture a subtree at a particular moment. Apply `cacheAsBitmap` to a static panel. The original objects still handle input, and the panel draws directly when caching is unavailable.

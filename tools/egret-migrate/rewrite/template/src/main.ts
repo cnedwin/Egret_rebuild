@@ -17,7 +17,7 @@ await wingPlay({
   async setup(game, wing) {
     // Told in words: on an error Wing 1.7.0 would begin to mend the project.
     if (!engineIsReady) {
-      game.text('Egret 7.5.0 …', { x: STAGE.width / 2, y: STAGE.height / 2, align: 'center', size: 32 });
+      game.text('Egret 7.5+ · createSkinUi …', { x: STAGE.width / 2, y: STAGE.height / 2, align: 'center', size: 32 });
       return;
     }
     // Every change of screen runs this again. What is loaded once is kept in the modules of src/app.

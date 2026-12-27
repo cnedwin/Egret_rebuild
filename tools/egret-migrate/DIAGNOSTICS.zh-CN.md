@@ -110,7 +110,7 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 | `PORT_SOURCE_MODULE` | `path` 指出的源码里有 `import` 或 `export` 语句，它因此成了模块，白鹭 5 的页面加载不了。 | 改用全局名称或 `namespace`。如果工程用自己的构建来打包模块，先用那个构建发布，再移植发布出来的目录。 |
 | `PORT_SOURCE_SYNTAX` | `path` 指出的源码有语法错误，生成的脚本无法运行。这个诊断码也可能出现在 `notes` 里，并带有行号，那表示脚本已经写出，但内容可能不对。 | 改正源码，重新移植。 |
 | `PORT_SOURCE_CYCLE` | `files` 列出的源码互相继承对方的类，没有可用的加载顺序。 | 把父类移到单独的文件里。 |
-| `PORT_ENGINE` | 没有找到白鹭 7 浏览器文件；或者 `--engine` 指定的文件没有标明 7.x 版本，或缺少 `port` 需要的内容。 | 运行 `npm install --save-exact @egret/2d@7.5.0`，或用 `--engine <egret2d.mjs>` 指定这个包里的 `egret2d.mjs`。 |
+| `PORT_ENGINE` | 找不到带版本号和移植所需接口的引擎文件。 | 用 `--engine ./egret2d.mjs` 指定本地构建，或安装 `@egret/2d@7.6.0`。 |
 | `PORT_ESBUILD` | 工具是从源码仓库运行的，需要先构建渲染脚本，却没有找到 esbuild。npm 包不需要这一步。 | 安装 esbuild，或用 `--esbuild <模块>` 指定。 |
 | `PORT_OUTPUT` | 输出目录已经存在，或者在工程里面。 | 换一个工程外的新目录。 |
 
@@ -138,6 +138,7 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 
 以下三个引擎警告计入 `renderer.diagnostics.warnings`。
 
+- `BACKEND_FALLBACK` 自动选择后端时发生回退。请按实际后端记录结果。
 - `TEXTURE_MEMORY_SHORT` 设备没有足够的纹理空间。 核对 `peakMissing` 和 `peakHalved`，减少同时可见的图页或缩小图片。
 - `FRAME_SHADER_BUDGET` 单帧着色器用量超过预算。 检查同时使用的材质、纹理组合和离屏绘制次数。
 - `SHADER2D_COMPILE_FAILED` 指定后端没有编译成功。 在同一后端单独检查着色器源码和参数。
@@ -275,20 +276,21 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 | `LEGACY_RESOURCE_RETIRED` | 资源还在加载时，就被 `RES.destroyRes` 释放，或者它所在的组被替换。这次加载的 Promise 会被拒绝。 | 游戏不再需要它时，不用处理。否则在释放之后重新加载。 |
 | `LEGACY_SOUND_UNAVAILABLE` | 启动游戏的页面或应用没有声音加载器。工具自带的宿主都有，所以只会出现在你自己写的宿主里。 | 在宿主创建绑定的地方提供 `loadSound`。 |
 | `LEGACY_WEB_TEXTURE_UNSUPPORTED` | `Bitmap` 得到的不是这个游戏的纹理，`fillMode` 不是 `scale`、`clip` 或 `repeat`，或者九宫格与图片不符。 | 使用 `RES` 给出的纹理，并改正 `scale9Grid`。列在 `--movie-atlases` 里的图片不能用九宫格，请把九宫格图单独存成文件。 |
-| `LEGACY_TEXTURE_SOURCE_UNSUPPORTED` | 运行时创建的纹理不合要求：单边超过 4096 像素或总数超过 1,048,576 像素，传给 `BitmapData.create` 的数据不是 64 KiB 以内的 PNG，纹理还没有准备好或属于另一个游戏，或者宿主读不到它的像素。 | 把大图写进 `*.res.json`，用 `RES` 加载。等纹理加载完，再从中切小图。 |
+| `LEGACY_TEXTURE_SOURCE_UNSUPPORTED` | 运行时的 `BitmapData` 单边超过 4096 像素或总数超过 1,048,576 像素，或传给 `BitmapData.create` 的数据不是 64 KiB 以内的 PNG。也请检查纹理是否准备好、属于本局且可读。异步快照需要显示模块，单边最多 2048 像素。 | 把大图写进 `*.res.json`，用 `RES` 加载。等纹理加载完，再从中切小图。异步快照 `drawToTextureAsync` 还需 Web 宿主和引擎 7.6 的 `display` 入口。 |
 | `LEGACY_TEXT_ATLAS_UNSUPPORTED` | `RenderTexture.drawToTexture` 得到的内容，这个宿主无法画成纹理。安卓播放器只能画普通文字和容器，不能有旋转、缩放、遮罩或滤镜，裁剪范围必须是每边不超过 2048 的整数。 | 只画这样的文字并传入裁剪范围，或者把内容直接放到舞台上。浏览器也能画其他内容；在浏览器里出现这个诊断码，说明切出的小图超出了文字图集，或者带有裁掉的边。 |
 | `LEGACY_WEB_TEXT_UNSUPPORTED` | 文本框的 `textAlign` 不是 `left`、`center` 或 `right`。 | 改用这三者之一。 |
 | `LEGACY_RICH_TEXT_UNSUPPORTED` | `textFlow` 或 `HtmlTextParser` 得到了转换后的游戏没有的标签或样式。它认识 `font`、`a`、`b`、`i` 和 `u` 标签，以及以 `event:` 开头的链接，最多 256 段、16,384 个字符。 | 只用这些标签，并把每个标签都闭合。更长的文字拆成几个文本框。 |
 | `LEGACY_TEXT_INPUT_UNSUPPORTED` | 文本框获得了焦点，但浏览器文件没有文本输入功能；或者 `inputType` 或 `restrict` 的值不认识。 | 在引擎仓库里用 `tools/pack-single-file.mjs --with migrate-full` 构建一个文件，再用 `upgrade --engine <egret2d.mjs>` 换上。如果是值的问题，改正它。 |
 | `LEGACY_BITMAP_FONT_PROFILE_REQUIRED` | 游戏用到位图字体，而浏览器文件没有位图字体功能。 | 在引擎仓库里用 `tools/pack-single-file.mjs --with migrate-full` 构建一个文件，再用 `upgrade --engine <egret2d.mjs>` 换上。 |
 | `LEGACY_BITMAP_FONT_INVALID` | 位图字体的图片不是本地 PNG，或者图片数量与字体文件不符。 | 重新导出字体，把 PNG 放在 `.fnt` 文件旁边，再重新转换。 |
-| `LEGACY_EUI_UNSUPPORTED` | 某个 EUI 属性得到了不接受的值，`message` 会指出是哪一个。例如在代码里写 `width = "50%"`，设置 `pixelHitTest = true`，或使用不存在的状态或皮肤。 | 改正这个值，百分比请用 `percentWidth` 和 `percentHeight`。如果缺少皮肤，把它加进主题后重新转换。也可以改用 `port`，它保留工程自己的 EUI。 |
+| `LEGACY_EUI_UNSUPPORTED` | 某个 EUI 属性得到了不接受的值，`message` 会指出是哪一个。例如在代码里写 `width = "50%"`，或使用不存在的状态或皮肤。 | 改正这个值，百分比请用 `percentWidth` 和 `percentHeight`。如果缺少皮肤，把它加进主题后重新转换。也可以改用 `port`，它保留工程自己的 EUI。 |
 | `LEGACY_THEME_FACTORY` | `compile-theme` 做出的皮肤与游戏不符：主题脚本没有先加载，某个皮肤缺失或重复，或者用到了这里的 EUI 没有的内容。 | 在游戏之前加载主题脚本。对当前工程重新运行 `compile-theme`，或修改 `message` 指出的皮肤。 |
 | `LEGACY_TWEEN_UNSUPPORTED` | `egret.Tween` 得到了不接受的内容：目标不是对象，选项不认识，带有插件数据，或者时间不是数字。 | 选项只用 `loop`、`paused`、`override`、`onChange`、`onChangeObj`、`ignoreGlobalPause` 和 `useTicks`，并检查各个值。 |
 | `LEGACY_BONES_UNSUPPORTED` | 龙骨工厂得到了没有转换过的数据，例如游戏自己下载的骨架。也可能是要用的骨架、皮肤或动画不存在。 | 使用转换时由 `--auto-bones` 或 `--bones <json>` 处理过的骨架，并先添加图集，再创建骨架对象。也可以改用 `port`。 |
 | `LEGACY_WEB_EVENT_UNSUPPORTED` | 事件不被接受：名字为空或过长，不同的名字超过 1024 个，监听器不是函数，触摸事件不是 `TouchEvent`，游戏自己派发了 `addedToStage` 或 `removedFromStage`，或者这个事件还在派发当中。 | 使用固定的名字，每次都新建事件对象。触摸事件用 `egret.TouchEvent.dispatchTouchEvent` 派发。 |
 | `LEGACY_WEB_EVENT_POOL` | 传给 `egret.Event.create` 的类不是事件类；或者事件被释放了两次，在派发途中被释放，或释放之后又被使用。 | 每个事件派发完再释放，只释放一次，之后不要再保留它。 |
 | `LEGACY_FILTER_UNSUPPORTED` | `filters` 里有一个对象，不是这个游戏的 `ColorMatrixFilter`、`BlurFilter`、`GlowFilter`、`DropShadowFilter` 或 `CustomFilter`。 | 使用这五种之一，或改用 `port`。 |
+| `LEGACY_WEB_PIXEL_HIT_UNAVAILABLE` | 点击回退到几何范围。 | 核对显示模块、可读 RGBA 图片和本地尺寸。 |
 | `LEGACY_SHADER_UNSUPPORTED` | 游戏创建了 `CustomFilter`，而运行它的播放器没有这个功能。 | 浏览器里：用白鹭 7.5.0 或更新的版本重新转换。安卓上：转换后游戏用的播放器不运行着色器，请在那里去掉滤镜。 |
 | `LEGACY_FILTER_CHAIN_UNSUPPORTED` | `filters` 不是数组，或者其中有两个同类滤镜。一个对象可以有一个 `ColorMatrixFilter`、一个 `BlurFilter`，以及一个 `GlowFilter` 或 `DropShadowFilter`；或者只放 `CustomFilter`。 | 把几个颜色矩阵合并成一个，或把第二个滤镜放到父容器上。也可以改用 `port`。 |
 | `LEGACY_FILTER_RADIUS_UNSUPPORTED` | 滤镜的数值超出范围。`BlurFilter` 的模糊是 0 到 8，发光和投影的模糊是 0 到 16，投影最多偏移 256。 | 减小数值，或改用 `port`。 |

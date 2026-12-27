@@ -92,3 +92,58 @@ test('frame broadcasts include detached displays and lifecycle changes share one
     await engine.dispose();
   }
 });
+
+test('display observers release frame clocks on final disposal, including disposal by the owner', async t => {
+  const { observeDisplay } = await import('@egret/engine/display');
+  const { createFrameEvents } = await import('../../tools/egret-migrate/compat/frame-events.mjs');
+  const controller = new AbortController();
+  let clocks = 0,
+    active = 0;
+  const frames = createFrameEvents(
+    {
+      scope: { signal: controller.signal },
+      engine: {
+        clock: {
+          onTick() {
+            clocks++;
+            return {
+              dispose() {
+                clocks--;
+              }
+            };
+          }
+        }
+      }
+    },
+    () => {},
+    assert.fail,
+    (node, handlers) => {
+      active++;
+      const stop = observeDisplay(node, handlers);
+      return () => {
+        active--;
+        stop();
+      };
+    }
+  );
+  const parent = new sdk.Sprite(),
+    node = new sdk.Sprite();
+  t.after(() => controller.abort());
+  parent.addChild(node);
+  frames.track(node, 'enterFrame');
+  frames.track(node, 'render');
+  parent.removeChild(node);
+  assert.deepEqual([active, clocks], [1, 1]);
+  parent.addChild(node);
+  frames.untrack(node, 'render');
+  assert.equal(active, 1);
+  node.dispose();
+  assert.deepEqual([active, clocks], [0, 0]);
+  frames.track(parent, 'render');
+  frames.untrack(parent, 'render');
+  assert.equal(active, 0);
+  frames.track(parent, 'enterFrame');
+  controller.abort();
+  assert.deepEqual([active, clocks], [0, 0]);
+  parent.dispose();
+});

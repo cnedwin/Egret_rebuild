@@ -526,7 +526,7 @@ test('a download that is not what the registry records is refused, and without a
   served.state.tamper.add(`${MIGRATE_PACKAGE}@${MIGRATE_VERSION}`);
   const failed = await settled((await begin({ source })).id);
   assert.deepEqual([failed.state, failed.step, failed.error.code], ['failed', 'tools', 'MIGRATE_DOWNLOAD']);
-  assert.match(failed.says, /@egret\/migrate 1\.5\.0/);
+  assert.match(failed.says, /@egret\/migrate 1\.6\.0/);
   served.state.tamper.clear();
   await ask(`/api/egret5/imports/${failed.id}/resume`, {});
   assert.equal((await settled(failed.id)).state, 'made');

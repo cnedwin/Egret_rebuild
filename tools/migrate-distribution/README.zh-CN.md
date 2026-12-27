@@ -10,16 +10,18 @@
 | `port`、`compare` | 原样运行的老游戏，仍带着自己的白鹭 5 模块，由白鹭 7 画出舞台。它还是白鹭 5 工程：要改就改旧源码，再移植一次 |
 | `inspect`、`convert`、`verify` | 只用到受支持接口的工程，按规则改用白鹭 7 的显示对象 |
 
+Migrate 1.6.0 默认使用引擎 7.6.0。运行 `egret-migrate doctor` 核对本机找到的引擎。要指定其他构建，可给 `doctor`、`inspect`、`convert`、`port`、`study` 或 `review` 加上 `--engine ./egret2d.mjs`。`rewrite` 不接受这个参数。
+
 ## 重写一款游戏
 
 ```sh
-npm install --save-dev @egret/migrate@1.5.0 @egret/2d@7.5.0 typescript@5.9.3 playwright-core
+npm install --save-dev --save-exact @egret/migrate@1.6.0 @egret/2d@7.6.0 typescript@5.9.3 playwright-core
 npx egret-migrate doctor
 npx egret-migrate study --source ./old-game --out ./study
 npx egret-migrate rewrite --source ./old-game --study ./study --out ./new-game
 ```
 
-`study` 读完源码，在浏览器里实际玩一遍原作，列出游戏做的每一件事。`rewrite` 建出新工程，一打开就能看到老游戏的全部界面，工程里的 `design.md` 写着还有什么要重写。每写好一部分，就用 `review` 让新旧两版执行相同的步骤，指出哪张画面、哪句文字、哪个声音不同。每一步的做法见[重写白鹭 5 游戏](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.5.0/tools/egret-migrate/REWRITE.zh-CN.md)。
+`study` 读完源码，在浏览器里实际玩一遍原作，列出游戏做的每一件事。`rewrite` 建出新工程，一打开就能看到老游戏的全部界面，工程里的 `design.md` 写着还有什么要重写。每写好一部分，就用 `review` 让新旧两版执行相同的步骤，指出哪张画面、哪句文字、哪个声音不同。每一步的做法见[重写白鹭 5 游戏](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.6.0/tools/egret-migrate/REWRITE.zh-CN.md)。
 
 ## 让老游戏继续运行
 
@@ -28,26 +30,26 @@ npx egret-migrate port --source ./old-game --out ./ported
 npx egret-migrate compare --ported ./ported --old ./old-game --out ./compared
 ```
 
-`./ported/web` 就是移植好的网页游戏，`./compared/index.html` 并排显示两边的画面。支持白鹭 5.1.0 到 5.4.1 的工程和已发布的网页版。选项、步骤脚本和限制见[移植白鹭 5 游戏](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.5.0/tools/egret-migrate/PORT.zh-CN.md)。
+`./ported/web` 就是移植好的网页游戏，`./compared/index.html` 并排显示两边的画面。支持白鹭 5.1.0 到 5.4.1 的工程和已发布的网页版。选项、步骤脚本和限制见[移植白鹭 5 游戏](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.6.0/tools/egret-migrate/PORT.zh-CN.md)。
 
-全部报错代码见[诊断码说明](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.5.0/tools/egret-migrate/DIAGNOSTICS.zh-CN.md)。
+全部报错代码见[诊断码说明](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.6.0/tools/egret-migrate/DIAGNOSTICS.zh-CN.md)。
 
 ## 面向 AI 编码 Agent（Codex / Claude Code / WorkBuddy）快速上手
 
 只有成功转换到龙骨 7 的工程才会复制命令行包内的三个龙骨 7.1.2 播放模块。这三个文件与 7.1.0 和 7.1.1 逐字节一致。技能 ZIP 仅含指引。
 
-经典工程声明了 dragonBones 时，在 `inspect` 和 `convert` 中都传入 `--auto-bones`，检查 `conversion.json` 的 `original.bones[].playback`。名称有歧义时通过 `--bones` 提供核对后的 RES 三元组映射。在单组映射中添加 `"compatibilityOnly": true` 可保留原有播放器。详见[转换规则和浏览器验证](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.5.0/tools/egret-migrate/README.zh-CN.md)。
+经典工程声明了 dragonBones 时，在 `inspect` 和 `convert` 中都传入 `--auto-bones`，检查 `conversion.json` 的 `original.bones[].playback`。名称有歧义时通过 `--bones` 提供核对后的 RES 三元组映射。在单组映射中添加 `"compatibilityOnly": true` 可保留原有播放器。详见[转换规则和浏览器验证](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.6.0/tools/egret-migrate/README.zh-CN.md)。
 
-Migrate 1.5.0 默认将新工程迁移到白鹭 7.5.0。[GitHub 发行页](https://github.com/cnedwin/Egret_rebuild/releases)列出 `migrate-v1.5.0` 后，可下载 CLI 归档和便携技能 ZIP。对应注册表列出该版本后，也可按以下命令安装。
+从 [Migrate 1.6.0 发行页](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.6.0) 下载 CLI 归档和便携技能 ZIP。要通过公共 npm 安装 CLI，请运行下面的命令。
 
 ```sh
-npm install --save-exact @egret/migrate@1.5.0
+npm install --save-exact @egret/migrate@1.6.0
 ```
 
 使用 GitHub Packages 时，在项目的 `.npmrc` 中加入 `@cnedwin:registry=https://npm.pkg.github.com`，并用有读取权限的账号登录 GitHub Packages。让 `@egret` 继续使用公共 npm，以便安装引擎。
 
 ```sh
-npm install --save-exact @cnedwin/egret-migrate@1.5.0
+npm install --save-exact @cnedwin/egret-migrate@1.6.0
 ```
 
 一键将内置 Agent 技能导出到 Agent 的 `skills/` 目录（例如 `~/.codex/skills`、`./.claude/skills` 或 WorkBuddy 技能目录）：
@@ -58,19 +60,21 @@ npx --no-install egret-migrate skill --out ./.claude/skills
 
 导出后，AI Agent 即可读取 `egret-migrate/SKILL.md`（或中文版 `SKILL.zh-CN.md`）。技能默认重写游戏，做法写在旁边的 `rewrite.zh-CN.md` 里；老游戏只需要重新跑起来时，使用 `port` 和 `compare`；需要转换后的工程时，再使用 `inspect`、`convert`、`rebuild` 和 `verify`。
 
-## 核查 7.5.0 迁移
+## 核查 7.6.0 迁移
+
+检查 `doctor` 的 `engine.features.display` 和 `inspect` 的 `routes.targetHost.display`。用 `--with migrate-full,display` 构建带显示模块的引擎。对照重叠控件的排序与点击目标、透明像素、缓存失效和离场重入。7.5 或精简构建的点击可能回退到几何范围。保留同步 `drawToTexture`。只有在能等待结果的 Web 代码中才显式用 `drawToTextureAsync` 读取已绑定本局引擎的对象。即使开启 `--strict-api`，可选显示功能的提示也不会阻止转换。请逐项核对 `engineReview.hosts.web.pending`。
 
 使用 `inspect --source ./old-game --target-host web --engine ./egret2d.mjs` 核对实际引擎的 `CustomFilter` 支持和图片尺寸。查看 `routes.targetHost`。检查旧 Android 适配器时，改用 `--target-host legacy-android` 并去掉 `--engine`。该适配器的页数和像素限制只适用于它本身。
 
 `review` 分开检查直接和离屏绘制。指定 WebGPU 后回落到 WebGL2 会导致检查失败。`compare` 报告缺图、半尺寸绘制、着色器预算警告和重复上传。`rewrite` 生成的加载画面只预热已加载的首屏图片，最多四页。预热失败时仍可在绘制时上传。
 
-自动发现仅选择本地版本为 7.5.0 的 `egret2d.mjs` 或 `@egret/2d`。要指定其他构建，可用 `--engine` 或 `EGRET_MIGRATE_ENGINE`。用 `egret-migrate doctor --engine ./egret2d.mjs` 核对引擎版本和 SHA-256。`rebuild` 沿用原工程锁定的引擎。要升级到 7.5.0，运行 `egret-migrate upgrade --source ./converted --engine ./egret2d.mjs --engine-version 7.5.0 --out ./upgraded`。核对 `conversion.json` 中的 `previousTarget` 和 `target`，在新目录复测同一场景和存档，并单独保留旧版结果。
+自动发现仅选择本地版本为 7.6.0 的 `egret2d.mjs` 或 `@egret/2d`。要指定其他构建，可用 `--engine` 或 `EGRET_MIGRATE_ENGINE`。用 `egret-migrate doctor --engine ./egret2d.mjs` 核对引擎版本和 SHA-256。`rebuild` 沿用原工程锁定的引擎。要升级到 7.6.0，运行 `egret-migrate upgrade --source ./converted --engine ./egret2d.mjs --engine-version 7.6.0 --out ./upgraded`。核对 `conversion.json` 中的 `previousTarget` 和 `target`，在新目录复测同一场景和存档，并单独保留旧版结果。
 
-已有工程锁定 7.3.2 或 7.4.0 时，重建仍支持符合要求的独立 RES KTX2 图片。升级到 7.5.0 时，请保留原目录，核对工程 ID，并在同一浏览器、协议、主机和端口下先存档，再用升级版读档。
+已有工程锁定 7.3.2、7.4.0 或 7.5.0 时，重建仍支持符合要求的独立 RES KTX2 图片。升级到 7.6.0 时，请保留原目录，核对工程 ID，并在同一浏览器、协议、主机和端口下先存档，再用升级版读档。
 
 ### 在 Web 中使用独立 KTX2 图片
 
-选用支持 KTX2 的白鹭 7.5.0 浏览器包。在 RES 中将已有文件声明为 `image`，扩展名用小写 `.ktx2`。每个文件仅含一张 2D sRGB UASTC 4×4 图片，且只有一个 mip 级别。带透明通道时，须将颜色分量乘以 Alpha 并设置预乘标记。Migrate 保留原始字节，不会自动把 PNG 压缩成 KTX2。查看 `gap-report` 和 `convert` 对无效文件、扩展名与内容不符和用作图集页等情况的提示。图集、位图字体、需要逐像素读取的图片和原生项目请保留 PNG。
+选用支持 KTX2 的白鹭 7.6.0 浏览器包。在 RES 中将已有文件声明为 `image`，扩展名用小写 `.ktx2`。每个文件仅含一张 2D sRGB UASTC 4×4 图片，且只有一个 mip 级别。带透明通道时，须将颜色分量乘以 Alpha 并设置预乘标记。Migrate 保留原始字节，不会自动把 PNG 压缩成 KTX2。查看 `gap-report` 和 `convert` 对无效文件、扩展名与内容不符和用作图集页等情况的提示。图集、位图字体、需要逐像素读取的图片和原生项目请保留 PNG。
 
 仅当工程含有这类图片时，Migrate 才会将校验过的 Basis Universal 2.50 转码器复制到 `web/basis/`。核对 `conversion.json` 的 `ktx2` 中列出的图片和运行时文件。一并保留 JS、WASM、`LICENSE.txt` 和 `NOTICE.txt`。通过 HTTP 或 HTTPS 提供游戏，在内容安全策略（CSP）中允许 `blob:` Worker。容器检查通过后，还须在目标浏览器中实测解码和显示。
 
@@ -82,7 +86,7 @@ Migrate 1.3.0 按白鹭 5 的经典变换换算插槽颜色。闪白在所有纹
 
 ### 资源与可选模块
 
-目标为 7.2.6、7.2.7、7.3.0、7.3.1、7.3.2、7.4.0 或 7.5.0 时，如果非交错的 8 位 RGB 或 RGBA PNG 满足浏览器纹理限制，且首个 IDAT 前仅有一个非空 caBX 块，可以保留原始字节。每个块都须通过 CRC 校验。加载不会验证凭证真伪。如果工程锁定的引擎早于 7.2.6，或图片需要重新编码，请保留原图，另用兼容的运行时副本。
+目标为 7.2.6、7.2.7、7.3.0、7.3.1、7.3.2、7.4.0、7.5.0 或 7.6.0 时，如果非交错的 8 位 RGB 或 RGBA PNG 满足浏览器纹理限制，且首个 IDAT 前仅有一个非空 caBX 块，可以保留原始字节。每个块都须通过 CRC 校验。加载不会验证凭证真伪。如果工程锁定的引擎早于 7.2.6，或图片需要重新编码，请保留原图，另用兼容的运行时副本。
 
 参照 `egret-migrate compatibility --source-version 5.2.7 --symbol eui.TextInput` 查询游戏所用版本、接口及其要求。查看 `gap-report` 的 `adapters`，核对自定义模块和重复的宿主调用，再用 `inspect` 检查选中的脚本。使用 `convert --strict-api`，让报告中的接口和引擎功能缺口阻止转换。
 
@@ -92,10 +96,10 @@ Migrate 1.3.0 按白鹭 5 的经典变换换算插槽颜色。闪白在所有纹
 
 `rebuild` 和 `upgrade` 沿用已记录的严格检查、自动排序和旧版 sRGB 配置授权。经过语义分析的工程须再次传入 `--typescript`。
 
-请核对实际使用的浏览器引擎文件。默认的 `@egret/2d@7.5.0` 不含位图字体和文本编辑能力。严格转换返回 `MIGRATE_ENGINE_FEATURES` 时，选择含所需模块的同版本引擎。例如，先在本地构建 [v7.5.0 引擎源码](https://github.com/cnedwin/Egret_rebuild/tree/v7.5.0)，将 `ESBUILD` 指向已安装的 esbuild 模块，再从仓库根目录运行以下命令，输出到新目录。
+请核对实际使用的浏览器引擎文件。默认的 `@egret/2d@7.6.0` 不含位图字体和文本编辑能力。严格转换返回 `MIGRATE_ENGINE_FEATURES` 时，选择含所需模块的同版本引擎。例如，先在本地构建 [v7.6.0 引擎源码](https://github.com/cnedwin/Egret_rebuild/tree/v7.6.0)，将 `ESBUILD` 指向已安装的 esbuild 模块，再从仓库根目录运行以下命令，输出到新目录。
 
 ```sh
-node tools/pack-single-file.mjs --esbuild "$ESBUILD" --version 7.5.0 --with migrate-full --out ./migrate-engine
+node tools/pack-single-file.mjs --esbuild "$ESBUILD" --version 7.6.0 --with migrate-full,display --out ./migrate-engine
 egret-migrate doctor --engine ./migrate-engine/egret2d.mjs
 ```
 
@@ -121,4 +125,4 @@ egret-migrate upgrade --source <白鹭7新工程> --out <体验升级工程> --p
 
 通过 `convert` 生成的白鹭 7 工程已自动内置所需兼容桥接模块，无需额外安装其他兼容包即可独立运行。高阶手工组装场景也可按需从本包直接导入 `@egret/migrate/web`、`@egret/migrate/protocol`、`@egret/migrate/theme-factories`、`@egret/migrate/android` 或 `@egret/migrate/scene`。
 
-完整命令参数与适用边界详见：[Egret Migrate 中文说明](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.5.0/tools/egret-migrate/README.zh-CN.md)。
+完整命令参数与适用边界详见：[Egret Migrate 中文说明](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.6.0/tools/egret-migrate/README.zh-CN.md)。
