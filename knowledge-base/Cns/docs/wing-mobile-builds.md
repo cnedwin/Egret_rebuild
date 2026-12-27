@@ -2,7 +2,9 @@
 
 [English](../../en/docs/wing-mobile-builds.md) | 简体中文
 
-本页介绍 Wing 1.8.1 源码。内置引擎 7.5.0 打包原生移动应用需要 RSDK 1.3.0。请在[发行列表](https://github.com/cnedwin/Egret_rebuild/releases)核对 Wing 和套件是否都已发布。若 Wing 1.8.1 暂未发布，可使用 [Wing 1.8.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.8.0)，引擎和 RSDK 版本相同。已锁定引擎 7.4.0 的项目请保留 [RSDK 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.1)，锁定 7.3.2 的保留 [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0)，锁定 7.3.1 的保留 [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1)。打包前核对 `kit.json` 中的 `engineVersion` 是否与项目一致。同机有多个套件时，将 `EGRET_RSDK_ROOT` 指向对应平台解压后含 `kit.json` 的目录。
+本页介绍 Wing 1.9.0 源码。内置引擎 7.6.0 打包原生移动应用需要 [RSDK 1.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.1)。请在[发行列表](https://github.com/cnedwin/Egret_rebuild/releases)核对 Wing 和套件是否都已发布。若 Wing 1.9.0 暂未发布，可使用 [Wing 1.8.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.8.1)，保留引擎 7.5.0 和 [RSDK 1.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.0)。
+
+已锁定引擎 7.4.0 的项目请保留 [RSDK 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.1)，锁定 7.3.2 的保留 [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0)，锁定 7.3.1 的保留 [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1)。打包前核对 `kit.json` 中的 `engineVersion` 是否与项目一致。同机有多个套件时，将 `EGRET_RSDK_ROOT` 指向对应平台解压后含 `kit.json` 的目录。
 
 在 **发布与测试 → 移动应用** 选择已保存且可信的游戏。面板和 CLI 默认使用 **原生发行**。Wing 将入口、模块、布局、素材、调参值和数据表打进可移植的 RSDK 工程。iOS 使用 JavaScriptCore 和 Metal，Android 使用 V8 和 OpenGL ES，鸿蒙使用 JSVM 和 OpenGL ES。原生构建失败时会报错停止，不会自动切换到网页容器。
 
@@ -49,7 +51,11 @@ npm install --prefix work/bundler --ignore-scripts --no-save esbuild@0.28.2
 
 ## PC 包（原型）
 
-**发布与测试** 里移动应用下方的 **PC 版** 是 Wing 1.8.1 的原型功能。将 `EGRET_RSDK_ROOT` 指向包含 `runtime-sdk/desktop` 的完整配套引擎源码目录，按上文步骤完成构建。移动套件不含桌面工具。使用桌面宿主 0.2.0 时，请核对源码摘要与 `desktop-host.json` 一致，或在 `desktop-host-v0.2.0` 标签发布后使用该标签对应的完整源码。与旧版摘要匹配的项目请继续使用 [桌面宿主 0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1)。**本机构建** 为 Wing 所在的系统打包已保存的游戏：一个文件夹，里面是游戏的可执行文件、场景和宿主的第三方许可声明，macOS 上则是应用包。`runtime-sdk/desktop/steam.mjs` 把这个文件夹（也可以连同其他系统的包）暂存到本地，供后续通过 SteamCMD 单独上传，并打印 Steamworks 需要的 depot、启动选项和自动云设置。命令行也能完成与 **本机构建** 同样的事：
+在 Wing 1.9.0 桌面版的 **发布与测试 → PC 版** 中，可以用 **本机构建** 为当前系统打包已保存的游戏。这是未签名的原型。请将 `EGRET_RSDK_ROOT` 指向包含 `runtime-sdk/desktop` 的完整配套引擎源码目录，按上文步骤构建。移动套件不含桌面工具。使用引擎 7.6.0 的 Studio 版本时，请选 [白鹭桌面播放器 0.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.1)，核对宿主源码摘要与 `desktop-host.json` 一致。Wing 1.8.x 配套 [0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0)，Wing 1.7.0 配套 [0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1)。
+
+桌面 3D 仅支持可组合的 World3D 数据包（`E3DB`）。请从 Wing 工程重新打包。移动版 `game.mjs` 可能采用其他格式，直接交给桌面播放器会导致启动失败。GL 兼容模式仅支持 2D。
+
+输出目录包含游戏可执行文件、场景和宿主第三方许可声明，macOS 上输出应用包。`runtime-sdk/desktop/steam.mjs` 仅在本地暂存一个或多个系统的包，列出 Steamworks 所需的 depot、启动选项和自动云设置。上传需另用 SteamCMD。也可在命令行检查环境并打包。
 
 ```sh
 egret-wing mobile doctor pc --format folder
@@ -58,7 +64,7 @@ egret-wing mobile build pc "./game" --format folder --out "./pc-42"
 
 PC 包会让亮处发光、压暗四角、加深颜色。想和网页版一样，就在「发布」面板取消勾选“PC 版画面增强”，也就是在工程的 `release.json` 里写 `"pc": {"post": false}`。Egret Migrate 从白鹭 5 重写出来的工程一开始就是这样写的。要调成自己的效果，修改 `desktop-scene.json` 里 `post` 的各项数值，见 `runtime-sdk/desktop/README.zh-CN.md`。
 
-可执行文件取上架信息里的英文名，存档放在以应用标识命名的目录里，窗口标题显示游戏名称。游戏手绘的图标（至少 64 像素宽的正方形 PNG）会成为可执行文件、窗口和 macOS 应用包的图标；用不了时 `wing-build.json` 的 `iconSkipped` 写明原因，没有手绘图标的游戏沿用系统默认图标。Windows 上游戏启动时不再弹出控制台窗口。如果引擎 GitHub 发布页 `desktop-host-v<版本>` 里的宿主由套件自己的宿主源码构建，Wing 就下载本系统的宿主，按 SHA-256 核对后保存在 `<Wing 目录>/desktop-hosts/`，供之后的构建使用。离线或没有这样的发布时，Wing 用 Rust 从 `runtime-sdk/desktop/host` 构建宿主，并在 `wing-build.json` 的 `hostReleaseSkipped` 写明原因；这样的第一次构建要下载依赖包和 V8 静态库，需要几分钟。把 `EGRET_DESKTOP_HOST` 设为已构建宿主的绝对路径，两者都可跳过。在 Windows 上，`EGRET_DESKTOP_DXC_DIR` 和 `EGRET_DESKTOP_ANGLE_DIR` 从附有许可文件的目录加入 DXC 和 ANGLE。包没有签名。所有第三方许可声明，包括 V8 静态库以及 DXC、ANGLE 的许可文本，都在同一个文件 `licenses/egret-desktop-third-party.txt` 里。和原生手机目标一样，使用 EGS 联机服务的工程会被拒绝。包的结构和检查见 `runtime-sdk/desktop/README.zh-CN.md`。
+可执行文件取上架信息里的英文名，存档放在以应用标识命名的目录里，窗口标题显示游戏名称。游戏手绘的图标（至少 64 像素宽的正方形 PNG）会成为可执行文件、窗口和 macOS 应用包的图标。用不了时 `wing-build.json` 的 `iconSkipped` 写明原因，没有手绘图标的游戏沿用系统默认图标。Windows 上游戏启动时不再弹出控制台窗口。如果引擎 GitHub 发布页 `desktop-host-v<版本>` 里的宿主由套件自己的宿主源码构建，Wing 就下载本系统的宿主，按 SHA-256 核对后保存在 `<Wing 目录>/desktop-hosts/`，供之后的构建使用。离线时可复用校验通过的缓存。若没有可用的预构建宿主，Wing 会尝试用 Rust 从 `runtime-sdk/desktop/host` 构建，并在 `wing-build.json` 的 `hostReleaseSkipped` 写明原因。首次编译需要下载依赖包和 V8 静态库，可能耗时几分钟。把 `EGRET_DESKTOP_HOST` 设为已构建宿主的绝对路径，两者都可跳过。在 Windows 上，`EGRET_DESKTOP_DXC_DIR` 和 `EGRET_DESKTOP_ANGLE_DIR` 从附有许可文件的目录加入 DXC 和 ANGLE。包没有签名。所有第三方许可声明，包括 V8 静态库以及 DXC、ANGLE 的许可文本，都在同一个文件 `licenses/egret-desktop-third-party.txt` 里。和原生手机目标一样，使用 EGS 联机服务的工程会被拒绝。包的结构和检查见 `runtime-sdk/desktop/README.zh-CN.md`。
 
 ## 从开发工具调用 Wing
 

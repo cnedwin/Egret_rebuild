@@ -48,7 +48,7 @@ await wingPlay({
   fs.writeFileSync(file, JSON.stringify(catalog));
 }
 
-async function open(t, { template = false, prepare } = {}) {
+async function open(t, { template = false, prepare, fileTimings = false } = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-shader-'));
   const dir = path.join(home, 'games', 'five-lanterns');
   let server, browser;
@@ -63,6 +63,7 @@ async function open(t, { template = false, prepare } = {}) {
     home,
     gamesRoot: path.join(home, 'games'),
     slotFixtures: true,
+    fileTimings,
     protectTemplates: template
   });
   const { chromium } = await import('playwright-core');
@@ -135,19 +136,40 @@ async function open(t, { template = false, prepare } = {}) {
 // The library can load while the frame is still navigating. Wait for the game itself, and for a hit
 // at the intended drop point when dragging. A body from the preceding navigation can disappear here.
 async function stageReady(page, { pick = false, frame = 'main-stage-iframe', reload } = {}) {
-  const body = page.frameLocator(`[data-testid="${frame}"]`).locator('body');
   const iframe = page.getByTestId(frame);
-  const until = Date.now() + 60000;
-  let last, navigationError;
+  const started = Date.now();
+  const until = started + 60000;
+  const timeout = () => Math.max(1, Math.min(2000, until - Date.now()));
+  let last, navigationError, observedMs;
+  let attempts = 0;
   while (Date.now() < until) {
+    attempts++;
+    let owner, target, result;
+    let moved = false;
+    const navigating = one => {
+      if (one === target) moved = true;
+    };
     try {
-      last = await body.evaluate(
-        (body, pick) => {
+      // A busy renderer may submit frames while the repeated nested body locator times out.
+      // Probe the actual content frame and verify its owner again before trusting the result.
+      owner = await iframe.elementHandle({ timeout: timeout() });
+      target = await owner.contentFrame();
+      if (!target) {
+        await page.waitForTimeout(100);
+        continue;
+      }
+      page.on('framenavigated', navigating);
+      result = await target.waitForFunction(
+        pick => {
+          const body = document.body;
+          if (!body) return false;
           const controller = window.__wingController;
           const runtime = controller?.runtime;
           const game = runtime?.rawGame;
           const loop = game?.browser?.loop;
           const snapshot = loop?.snapshot();
+          const timing = game?.browser?.getStartupTiming?.();
+          const assets = performance.getEntriesByType('resource').filter(one => one.name.includes('/assets/'));
           return {
             url: location.href,
             document: performance.timeOrigin,
@@ -165,23 +187,38 @@ async function stageReady(page, { pick = false, frame = 'main-stage-iframe', rel
             },
             updates: runtime?.frameCount ?? 0,
             frames: snapshot?.frames ?? 0,
-            firstSubmitMs: game?.browser?.getStartupTiming?.().firstSubmitMs,
+            ageMs: Math.round(performance.now()),
+            scene: controller?.wing?.scenes?.current,
+            setupDone: Boolean(runtime?.stepOne),
+            assets: assets.length,
+            lastAsset: assets.at(-1)?.name.split('/').at(-1)?.split('?')[0],
+            engineOpenMs: timing?.engineOpenMs,
+            firstSubmitMs: timing?.firstSubmitMs,
             lastSerial: game?.browser?.host?.getStatus().lastSerial,
             hit:
               !pick || Boolean(game && runtime.frameCount && controller.pickEntity(innerWidth / 2, innerHeight * 0.87))
           };
         },
         pick,
-        { timeout: 2000 }
+        { timeout: timeout() }
       );
-      last.expected = await iframe.evaluate(el => el.src, undefined, { timeout: 2000 });
+      last = await result.jsonValue();
+      observedMs = Date.now() - started;
+      last.expected = await iframe.evaluate((el, original) => (el === original ? el.src : null), owner, {
+        timeout: timeout()
+      });
     } catch (error) {
       // The old body can disappear between resolving the iframe and checking the document.
       if (!/TimeoutError|execution context was destroyed|detached|navigation/i.test(String(error))) throw error;
       navigationError = error.message.split('\n')[0];
       await page.waitForTimeout(100);
       continue;
+    } finally {
+      await Promise.all([result?.dispose(), owner?.dispose()]);
+      page.off('framenavigated', navigating);
     }
+    if (Date.now() >= until) break;
+    if (moved || target.isDetached() || target.url() !== last.url) continue;
     const current =
       last.connected && last.url === last.expected && new URL(last.url).searchParams.get('project') === 'five-lanterns';
     if (current && last.error) assert.fail(last.error);
@@ -189,11 +226,11 @@ async function stageReady(page, { pick = false, frame = 'main-stage-iframe', rel
     const reloaded =
       !reload || (last.document !== reload.document && last.url === reload.url && last.navigation === 'reload');
     if (current && reloaded && last.updates > 0 && last.frames > 0 && Number.isFinite(last.firstSubmitMs) && last.hit)
-      return last;
+      return { ...last, observedMs, attempts };
     await page.waitForTimeout(100);
   }
   const problem = pick ? 'no object at the shader drop point' : 'five-lanterns did not draw a frame';
-  assert.fail(problem + ' ' + JSON.stringify({ frame, reload, last, navigationError }));
+  assert.fail(problem + ' ' + JSON.stringify({ frame, reload, last, observedMs, attempts, navigationError }));
 }
 
 /** Opens the panel and adds one effect. Report a failed save at its source instead of waiting for the editor. */
@@ -280,7 +317,8 @@ test('a preview that draws slowly rests while the panel waits, and the editor op
   await id('dock-tab-shader').click();
   await page.locator('[data-effect=dissolve]').waitFor();
   // The library can appear before the iframe has even navigated to stage.html.
-  await stageReady(page);
+  const first = await stageReady(page);
+  t.diagnostic('Five Lanterns ' + JSON.stringify(first));
   const stage = await (await id('main-stage-iframe').elementHandle()).contentFrame();
   assert.ok(stage, 'the live stage is attached');
   await stage.waitForFunction(() => window.__wingController?.runtime.frameCount > 1);
@@ -317,6 +355,17 @@ test('a preview that draws slowly rests while the panel waits, and the editor op
   );
   await until('the command is shown', async () => (await loop()) === 'running');
   await until('the preview rests again', async () => (await loop()) === 'idle');
+  const heldAt = Date.now();
+  const held = await stage.evaluate(() => {
+    const token = new URLSearchParams(location.search).get('wingStage');
+    window.__renewals = 0;
+    window.addEventListener('message', event => {
+      const message = event.data;
+      if (event.source === parent && message?.type === 'template-write-active' && message.stage === token)
+        window.__renewals++;
+    });
+    return window.__wingController.runtime.frameCount;
+  });
 
   await hold('shaders', listed);
   // The sample of the shader is a second picture, and as slow as the preview.
@@ -336,9 +385,29 @@ test('a preview that draws slowly rests while the panel waits, and the editor op
   await page.locator('[data-param=progress] input[type=number]').fill('0.4');
   await id('shader-save').waitFor();
   assert.equal(await loop(), 'idle');
+  // The editor is alive but the list is still held. Cross the 20 s disconnect guard
+  // with the real clock, counting work already done since the loop yielded.
+  await page.waitForTimeout(Math.max(0, heldAt + 21000 - Date.now()));
+  assert.ok(await stage.evaluate(() => window.__renewals > 0), 'the current workbench confirmed its wait');
+  assert.equal(await loop(), 'idle');
+  assert.equal(await stage.evaluate(() => window.__wingController.runtime.frameCount), held);
   listed.resolve();
   await until('the preview goes on', async () => (await loop()) === 'running');
   await until('the sample goes on', async () => (await sample.getAttribute('data-rests')) === null);
+  // A confirmation already in flight cannot put the resumed, still slow game back to sleep.
+  const resumed = await stage.evaluate(() => window.__wingController.runtime.frameCount);
+  await id('main-stage-iframe').evaluate(frame => {
+    const stage = new URL(frame.src).searchParams.get('wingStage');
+    frame.contentWindow.postMessage(
+      { target: 'egret-wing-stage', type: 'template-write-active', stage },
+      new URL(frame.src).origin
+    );
+  });
+  await page.waitForTimeout(1000);
+  assert.equal(await loop(), 'running');
+  await until('a real update after the late confirmation', () =>
+    stage.evaluate(before => window.__wingController.runtime.frameCount > before, resumed)
+  );
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   assert.deepEqual([asked, errors], [[], []]);
 });
@@ -728,7 +797,7 @@ test('a dropped shader keeps the pictures chosen for its object, and follows its
 });
 
 test('two windows of one game see each other, and neither loses a draft', { skip, timeout: 180_000 }, async t => {
-  const all = await open(t, { prepare: singleObject });
+  const all = await open(t, { prepare: singleObject, fileTimings: true });
   const { browser, page, id, errors, asked, read, until } = all;
   await withEffect(all, 'dissolve');
   const second = await (await browser.newContext({ locale: 'zh-CN' })).newPage();
@@ -754,11 +823,14 @@ test('two windows of one game see each other, and neither loses a draft', { skip
   // A click alone says nothing about which edit was sent or whether the server accepted it.
   async function save(owner, label, baseContent, content) {
     const endpoint = '/api/projects/five-lanterns/files';
+    const snapshots = () => fs.globSync('.wing/backups/snapshot-*.zip', { cwd: all.dir });
+    const before = new Set(snapshots());
     const started = Date.now();
     const timing = [];
+    const mark = phase => timing.push({ phase, ms: Date.now() - started });
     const matches = request => request.method() === 'POST' && new URL(request.url()).pathname === endpoint;
     const sent = request => {
-      if (matches(request)) timing.push({ phase: 'sent', ms: Date.now() - started });
+      if (matches(request)) mark('sent');
     };
     owner.on('request', sent);
     const unsubscribe = all.onTiming(({ endpoint: path, id, phase, at, status }) => {
@@ -769,13 +841,18 @@ test('two windows of one game see each other, and neither loses a draft', { skip
         owner
           .waitForResponse(r => matches(r.request()))
           .then(async reply => {
+            mark('response');
             if (!reply.ok()) assert.fail(`${label} HTTP ${reply.status()} ${(await reply.text()).slice(0, 300)}`);
             return reply;
           }),
         owner
           .getByTestId('shader-save')
           .click()
-          .then(() => until(label, () => read(file) === content))
+          .then(() => {
+            mark('clicked');
+            return until(label, () => read(file) === content);
+          })
+          .then(() => mark('on disk'))
       ]);
       const edit = response.request().postDataJSON();
       assert.equal(edit.filePath, file, label);
@@ -785,6 +862,19 @@ test('two windows of one game see each other, and neither loses a draft', { skip
     } finally {
       owner.off('request', sent);
       unsubscribe();
+      // A slow body, a backup before the commit and a slow reply after it call for different fixes.
+      // Preserve the original failure even if a file cannot be read during shutdown.
+      try {
+        const disk = read(file);
+        mark(disk === content ? 'saved' : disk === baseContent ? 'unchanged' : 'other content');
+        for (const name of snapshots()) {
+          if (before.has(name)) continue;
+          const info = fs.statSync(path.join(all.dir, name));
+          timing.push({ phase: 'snapshot mtime', ms: Math.round(info.mtimeMs - started), bytes: info.size });
+        }
+      } catch (error) {
+        mark('disk observation failed: ' + error.code);
+      }
       t.diagnostic(`${label} after ${Date.now() - started} ms ${JSON.stringify(timing)}`);
     }
   }

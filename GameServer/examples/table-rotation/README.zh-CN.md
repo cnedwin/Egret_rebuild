@@ -20,7 +20,7 @@ $env:EGS_BIN = (Resolve-Path ./target/debug/egs.exe).Path
 node GameServer/examples/table-rotation/demo.mjs
 ```
 
-默认使用本目录上两级的 `GameServer`。如果只有子目录副本，设置 `$env:EGS_PROJECT` 指向完整源码树中的 `GameServer` 绝对路径，其同级需有 `Wing/vendor/egret2d/egret2d.mjs`。进程只读这些项目资源。示例用独立随机密钥启动本机内存节点，绑定回环地址的临时端口，退出时只关闭该子进程。
+默认使用本目录上两级的 `GameServer`。如果只有子目录副本，设置 `$env:EGS_PROJECT` 指向完整源码树中的 `GameServer` 绝对路径，目录中需有 `vendor/egret2d.mjs`。进程只读这些项目资源。示例用独立随机密钥启动本机内存节点，绑定回环地址的临时端口，退出时只关闭该子进程。
 
 成功时逐局输出三行 JSON，包含 p2 人选、胜席、序号、命令预算和耗时。任何断言失败都以非零状态退出。第 1 局检查短时断线重连，再让 p2 离线至 EGS 接管并完成一次行动，随后由原玩家恢复。后两局在发新授权前分别验证旧代次签发请求、旧 grant 兑换和未使用的旧 ticket 入场均被拒绝。
 

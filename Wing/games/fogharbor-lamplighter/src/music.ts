@@ -81,5 +81,5 @@ export function playScore(game:PlayGame,theme:string):void{
     if(typeof document!=='undefined')document.removeEventListener('visibilitychange',sync);
     if(active?.stop===stop)active=undefined;
   }
-  active={game,theme,stop};game.scope.use({dispose:stop});sync();
+  active={game,theme,stop};w.scenes.scope.use({dispose:stop});sync();
 }

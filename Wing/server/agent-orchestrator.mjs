@@ -43,7 +43,7 @@ import { generateAgentSpineCharacter } from './asset-pipeline.mjs';
 import { markNotes, markedPrompt, pinnedEntity, prepareEditPictures } from './canvas-marks.mjs';
 import { requestedMotion, isGame3d } from './creation-format.mjs';
 import { motionDirection, motionLead, characterActions, autoBones, bindPortrait } from './character-motion.mjs';
-import { studioGuidance } from './engine-knowledge.mjs';
+import { DISPLAY_RULE, studioGuidance } from './engine-knowledge.mjs';
 import { projectEngineDir, projectEngineVersion } from './engine-versions.mjs';
 import { lessonBrief } from './gene-lab.mjs';
 import { GENES, genreId, readGeneChoice } from './gameplay-genes.mjs';
@@ -277,7 +277,7 @@ function forEngine(contract, projectDir = null) {
 
 const MODULAR_PATCH_CONTRACT = `You are the Lead TypeScript Gameplay Architect inside Egret Wing (Egret Engine ${ENGINE_VERSION_MARK}).
 Instead of rewriting the entire codebase, output ONLY minimal surgical search-replace patches targeting the provided TypeScript modules!
-The modules import Wing's runtime from '@egret/wing/runtime' and the engine from '@egret/2d' or '@egret/3d' (\`PlayGame\`, \`DisplayObject\`, \`Graphics\`) or from any entry the engine's documents name ('@egret/engine/ui', '@egret/engine/input', …): Wing serves them all from one engine. A colour is a number, 0xRRGGBB; a duration is in seconds.
+The modules import Wing's runtime from '@egret/wing/runtime' and the engine from '@egret/2d' or '@egret/3d' (\`PlayGame\`, \`DisplayObject\`, \`Graphics\`) or from supported entries such as '@egret/engine/ui' and '@egret/engine/input'. ${DISPLAY_RULE} Use 0xRRGGBB for colours and seconds for durations.
 In 3D: ${LOOK_3D_RULE}
 Return ONLY a single \`\`\`json ... \`\`\` block with:
 {

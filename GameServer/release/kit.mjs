@@ -10,8 +10,8 @@ import { fingerprintFile, logicalPath, ownerRelativePath, samePhysicalPath } fro
 
 const required = [
   '.cargo/config.toml', 'LICENSE', 'NOTICE', 'third-party/robust-predicates-3.0.3.LICENSE',
-  'third-party/jsonc-parser-3.3.1.LICENSE', 'Wing/vendor/egret2d/egret2d.mjs',
-  'Wing/vendor/egret2d/README.md', 'Wing/vendor/egret2d/README.zh-CN.md', 'tools/lib/file-identity.mjs'
+  'third-party/jsonc-parser-3.3.1.LICENSE', 'GameServer/vendor/egret2d.mjs',
+  'GameServer/vendor/package.json', 'GameServer/vendor/studio-engine.json', 'tools/lib/file-identity.mjs'
 ];
 const data = new Set([
   'GameServer/.gitignore', 'GameServer/deploy/Dockerfile', 'GameServer/deploy/Dockerfile.dockerignore',

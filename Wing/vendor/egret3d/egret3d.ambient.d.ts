@@ -959,6 +959,12 @@ export type { RenderEffect2D, RenderGlow2D, RenderOutline2D } from "__egret_type
 export { readShaderPicture2D, registerShaderPort2D } from "__egret_types_egret3d__/packages/runtime/dist/displayShader.d.ts";
 export { recordShaderChange } from "__egret_types_egret3d__/packages/runtime/dist/displayVisualState.d.ts";
 export type { ObjectFilter2D, ObjectMaterial2D, ShaderPort2D, ShaderValue2D } from "__egret_types_egret3d__/packages/runtime/dist/displayShader.d.ts";
+export { attachBitmapCache } from "__egret_types_egret3d__/packages/runtime/dist/bitmapCache.d.ts";
+export { observeDisplay, getDisplayLifecycleStats } from "__egret_types_egret3d__/packages/runtime/dist/displayLifecycle.d.ts";
+export type { DisplayLifecycleEvent, DisplayLifecycleHandlers, DisplayLifecycleOptions, DisplayLifecycleKind, DisplayLifecycleReason, DisplayLifecycleStats } from "__egret_types_egret3d__/packages/runtime/dist/displayLifecycle.d.ts";
+export { setSortableChildren, setZIndex, getZIndex, getDrawOrder, getDrawOrderStatus, getPixelHitStats, enablePixelHit, createPixelHitMask } from "__egret_types_egret3d__/packages/runtime/dist/displayPicking.d.ts";
+export type { DrawOrderStatus, PixelHitStats, PixelHitOptions, PixelHitMask, PixelHitMaskInput, PixelHitController } from "__egret_types_egret3d__/packages/runtime/dist/displayPicking.d.ts";
+export { runDisplayBatch } from "__egret_types_egret3d__/packages/runtime/dist/displayObserverPort.d.ts";
 }
 declare module '__egret_types_egret3d__/packages/runtime/dist/CancellationController.d.ts' {
 import type { CancellationSignal, DiagnosticHandler } from "__egret_types_egret3d__/packages/contracts/dist/index.d.ts";
@@ -1478,6 +1484,8 @@ export interface SharedDrawState2D {
 }
 /** A draw command that fills a rectangle with one color. */
 export interface SharedRectangleCommand2D extends SharedDrawState2D {
+    /** A session-owned GPU sample. Only a Host that negotiated target sampling can draw this command. */
+    readonly target2D?: object;
     readonly kind: 'rect';
     readonly rect: Rectangle2D;
     readonly fillColor: number;
@@ -1538,6 +1546,8 @@ const sharedRenderFrame2DBrand: unique symbol;
 export interface SharedRenderFrame2D {
     readonly [sharedRenderFrame2DBrand]: true;
     readonly profile: SharedFrameProfile2D;
+    /** Only a negotiated Host can sample the session-bound target references of this extension. */
+    readonly targetProfile?: 'egret.target2d/1';
     readonly colorRecipe: 'egret.linear-srgb-pma/1' | 'egret.srgb-pma/1';
     readonly targetRepresentation: 'egret.srgb-pma8-target/1' | 'egret.encoded-srgb-pma8-target/1';
     readonly outputRepresentation: 'egret.srgb-premultiplied-unorm8/1' | 'egret.srgb-opaque-unorm8/1';
@@ -1757,6 +1767,8 @@ export function getErrorLanguage(): ErrorLanguage;
  * language given, or the one set by `setErrorLanguage`. A code this SDK does not know gives an empty string.
  */
 export function describeErrorCode(code: string, inLanguage?: ErrorLanguage): string;
+/** The currently selected language for a newly constructed error. */
+export function currentErrorHelp(code: string): string;
 }
 declare module '__egret_types_egret3d__/packages/runtime/dist/Scope.d.ts' {
 import type { CancellationSignal, ScopeValue } from "__egret_types_egret3d__/packages/contracts/dist/index.d.ts";
@@ -1807,6 +1819,7 @@ export class Scope {
 }
 }
 declare module '__egret_types_egret3d__/packages/runtime/dist/ownership.d.ts' {
+import type { Matrix2D, Rectangle2D } from '__egret_types_egret3d__/packages/contracts/dist/index.d.ts';
 import type { AssetLease } from '__egret_types_egret3d__/packages/runtime/dist/AssetLease.d.ts';
 import type { Texture } from '__egret_types_egret3d__/packages/runtime/dist/Texture.d.ts';
 import type { Bitmap } from '__egret_types_egret3d__/packages/runtime/dist/Bitmap.d.ts';
@@ -1819,6 +1832,7 @@ import type { DisplayObjectContainer } from '__egret_types_egret3d__/packages/ru
 import type { Scope } from '__egret_types_egret3d__/packages/runtime/dist/Scope.d.ts';
 import type { DisplayObject } from '__egret_types_egret3d__/packages/runtime/dist/DisplayObject.d.ts';
 import type { AssetGroupOperations } from '__egret_types_egret3d__/packages/runtime/dist/assetManagerOwnerState.d.ts';
+import type { RenderViewState } from '__egret_types_egret3d__/packages/runtime/dist/renderViewState.d.ts';
 /** Internal instance port; runtime never imports the Engine implementation. */
 export interface EngineContext {
     /** @internal Optional stage-owned visual observation for a host that skips clean frames. */
@@ -1829,6 +1843,10 @@ export interface EngineContext {
     /** @internal Registered once by the genuine Stage; never a caller scene callback. */
     readonly registerPreparedDisplayOperations?: (operations: Readonly<{
         captureDetached(root: DisplayObject): CapturedSharedContent2D;
+        renderContent?(): CapturedSharedContent2D;
+        guardLocal?(root: DisplayObject): () => void;
+        captureLocal?(root: DisplayObject, transform: Matrix2D, crop?: Rectangle2D): CapturedSharedContent2D;
+        publishView?(node: DisplayObject, view: RenderViewState): void;
         prepare(target: DisplayObjectContainer, candidate: DisplayObject): object;
         validate(token: object): void;
         capture(token: object): CapturedSharedContent2D;
@@ -2439,6 +2457,7 @@ import { DisplayObject } from "__egret_types_egret3d__/packages/runtime/dist/Dis
 import { OWNERSHIP_CHILDREN } from "__egret_types_egret3d__/packages/runtime/dist/ownership.d.ts";
 /** Ordered display children with atomic reparenting and ownership-aware cleanup. */
 export class DisplayObjectContainer extends DisplayObject {
+    #private;
     constructor();
     /** Suppressed descendants never implicitly retarget to this container. */
     get touchChildren(): boolean;
@@ -2530,12 +2549,13 @@ export function containsOwnPaint(node: DisplayObject, point: Point2D): boolean;
 export function queryDisplayHit(receiver: unknown, x: unknown, y: unknown, options: unknown): DisplayObject | undefined;
 }
 declare module '__egret_types_egret3d__/packages/runtime/dist/sharedFrameCapture.d.ts' {
-import type { SharedGeometry2D, SharedMaterial2D, SharedPage2D, SharedRegion2D, SharedRenderCommand2D, SharedShader2D, SharedShaderUse2D, TexturedGeometry2D } from '__egret_types_egret3d__/packages/contracts/dist/index.d.ts';
+import type { Matrix2D, Rectangle2D, SharedGeometry2D, SharedMaterial2D, SharedPage2D, SharedRegion2D, SharedRenderCommand2D, SharedShader2D, SharedShaderUse2D, TexturedGeometry2D } from '__egret_types_egret3d__/packages/contracts/dist/index.d.ts';
 import type { Stage } from '__egret_types_egret3d__/packages/runtime/dist/Stage.d.ts';
 import type { DisplayObject } from '__egret_types_egret3d__/packages/runtime/dist/DisplayObject.d.ts';
 import type { DisplayObjectContainer } from '__egret_types_egret3d__/packages/runtime/dist/DisplayObjectContainer.d.ts';
 import type { BitmapCaptureView } from '__egret_types_egret3d__/packages/runtime/dist/bitmapDisplayState.d.ts';
 export interface CapturedSharedContent2D {
+    readonly targetProfile?: 'egret.target2d/1';
     readonly commands: readonly SharedRenderCommand2D[];
     readonly pages: readonly SharedPage2D[];
     readonly regions: readonly SharedRegion2D[];
@@ -2552,7 +2572,10 @@ export interface CapturedSharedContent2D {
  * derived records.
  */
 export function collectSharedFrameContent(stage: Stage): CapturedSharedContent2D;
+/** Only a real draw may schedule and sample a disposable bitmap cache. */
+export function collectStageContent(stage: Stage, render: boolean): CapturedSharedContent2D;
 /** Runtime-private Stage-owned detached capture; never forwarded from the runtime root. */
+export function collectLocalSharedFrameContent(stage: Stage, root: DisplayObject, transform: Matrix2D, crop?: Rectangle2D): CapturedSharedContent2D;
 export function collectDetachedSharedFrameContent(stage: Stage, root: DisplayObject): CapturedSharedContent2D;
 /** The same capture with nothing kept read or written: every record is derived anew. Never forwarded by a package root. */
 export function collectFreshSharedFrameContent(stage: Stage): CapturedSharedContent2D;
@@ -2840,6 +2863,19 @@ export interface Entry {
     cleanupAttempted: boolean;
     value: unknown;
 }
+}
+declare module '__egret_types_egret3d__/packages/runtime/dist/renderViewState.d.ts' {
+import type { DisplayObject } from '__egret_types_egret3d__/packages/runtime/dist/DisplayObject.d.ts';
+/** A render view borrows an opaque revision. No CPU image, coordinates or GPU handles can be supplied by a node. */
+export interface RenderViewState {
+    readonly width: number;
+    readonly height: number;
+    readonly revision: number;
+    readonly ready: boolean;
+    readonly token: object;
+}
+export function readRenderView(node: DisplayObject): RenderViewState | undefined;
+export function publishRenderView(node: DisplayObject, view: RenderViewState): void;
 }
 declare module '__egret_types_egret3d__/packages/runtime/dist/diagnostics.d.ts' {
 import type { Diagnostic, DiagnosticHandler } from "__egret_types_egret3d__/packages/contracts/dist/index.d.ts";
@@ -3587,6 +3623,8 @@ export function createSpriteSheet(atlasLease: AssetLease<Texture>, frames: reado
 export {};
 }
 declare module '__egret_types_egret3d__/packages/runtime/dist/displayVisualState.d.ts' {
+import type { CacheReader } from "__egret_types_egret3d__/packages/runtime/dist/bitmapCache.d.ts";
+import type { RenderViewState } from "__egret_types_egret3d__/packages/runtime/dist/renderViewState.d.ts";
 import type { Rectangle2D, SharedMaterial2D } from "__egret_types_egret3d__/packages/contracts/dist/index.d.ts";
 import type { DisplayObject } from "__egret_types_egret3d__/packages/runtime/dist/DisplayObject.d.ts";
 import type { RenderEffect2D } from "__egret_types_egret3d__/packages/runtime/dist/renderEffect.d.ts";
@@ -3598,6 +3636,9 @@ export interface Primitive {
     readonly alpha: number;
 }
 export interface VisualState {
+    /** Only nodes showing an offscreen picture have this field. */
+    renderView?: RenderViewState;
+    bitmapCache?: CacheReader;
     structureRevision: number;
     transformRevision: number;
     appearanceRevision: number;
@@ -3656,6 +3697,9 @@ export const VISUAL_TRANSFORM = 2;
 export const VISUAL_APPEARANCE = 4;
 export const VISUAL_CONTENT = 8;
 export const VISUAL_BINDING = 16;
+export let visualEditCount: number;
+export let bitmapCacheOwners: WeakMap<object, number> | undefined;
+export function trackBitmapCache(context: object, delta: 1 | -1): void;
 /**
  * Publish after the original authoritative write. No lifecycle check, callback or
  * explicit allocation may enter tree/ticket commits or terminal cleanup here.
@@ -3690,6 +3734,177 @@ export function color(value: unknown): value is number;
 export function alphaOf(value: unknown): number | undefined;
 export function unit(value: unknown): value is number;
 export function copyRect(value: Rectangle2D, code: string): Rectangle2D;
+export {};
+}
+declare module '__egret_types_egret3d__/packages/runtime/dist/bitmapCache.d.ts' {
+import type { ClipRectangle2D, Matrix2D, Rectangle2D, SharedRectangleCommand2D } from '__egret_types_egret3d__/packages/contracts/dist/index.d.ts';
+import type { DisplayObject } from '__egret_types_egret3d__/packages/runtime/dist/DisplayObject.d.ts';
+import type { TextureImage2D } from '__egret_types_egret3d__/packages/runtime/dist/Texture.d.ts';
+interface Cost {
+    node(): void;
+    authoring(n: number): void;
+    source(source: TextureImage2D): void;
+    draws(n: number, clips: undefined): boolean;
+}
+type View = {
+    readonly rect: Rectangle2D;
+    readonly token: object;
+    readonly accept: () => void;
+    readonly maxCommands?: number;
+};
+export interface CacheReader {
+    read(matrix: Matrix2D, inherited: boolean, budget: Cost, capture: number): View | undefined;
+    command(view: View, ordinal: number, occurrenceId: number, materialIndex: number, matrix: Matrix2D, clips: readonly ClipRectangle2D[]): SharedRectangleCommand2D;
+}
+/** The genuine Engine owns the capability. Only an opted-in root holds a dependency list. */
+export function attachBitmapCache(context: object, root: DisplayObject, sample: (matrix: Matrix2D, reason: string | undefined, current: () => boolean, measure: () => Rectangle2D) => View | undefined, supported?: boolean): () => void;
+export {};
+}
+declare module '__egret_types_egret3d__/packages/runtime/dist/displayLifecycle.d.ts' {
+import type { CancellationSignal } from '__egret_types_egret3d__/packages/contracts/dist/index.d.ts';
+import type { DisplayObject } from '__egret_types_egret3d__/packages/runtime/dist/DisplayObject.d.ts';
+import type { DisplayObjectContainer } from '__egret_types_egret3d__/packages/runtime/dist/DisplayObjectContainer.d.ts';
+import type { Stage } from '__egret_types_egret3d__/packages/runtime/dist/Stage.d.ts';
+/** Direct parent edges, stage membership and terminal lifetime are distinct changes. */
+export type DisplayLifecycleKind = 'attached' | 'detached' | 'addedToStage' | 'removedFromStage' | 'disposed';
+/** The mutation behind one committed change. A move to a new parent is one add. */
+export type DisplayLifecycleReason = 'add' | 'remove' | 'removeChildren' | 'prepared' | 'ui' | 'dispose' | 'paragraph';
+/** The references as they were at commit, even when a newer mutation has already happened. */
+export interface DisplayLifecycleEvent {
+    readonly kind: DisplayLifecycleKind;
+    readonly node: DisplayObject;
+    readonly oldParent: DisplayObjectContainer | undefined;
+    readonly newParent: DisplayObjectContainer | undefined;
+    readonly oldStage: Stage | undefined;
+    readonly newStage: Stage | undefined;
+    readonly reason: DisplayLifecycleReason;
+    /** Shared by all observed changes in a single tree publication, increasing in commit order. */
+    readonly commit: number;
+}
+type Handler = (event: DisplayLifecycleEvent) => void;
+/** Synchronous, node-local observers. A change is reported only to the node concerned. */
+export interface DisplayLifecycleHandlers {
+    readonly attached?: Handler;
+    readonly detached?: Handler;
+    readonly addedToStage?: Handler;
+    readonly removedFromStage?: Handler;
+    readonly disposed?: Handler;
+}
+/** Abort to stop listening, including notifications that are waiting for this observer. */
+export interface DisplayLifecycleOptions {
+    readonly signal?: CancellationSignal;
+}
+/** Counts for this runtime instance. The queue counts node events, not observers. */
+export interface DisplayLifecycleStats {
+    readonly notifications: number;
+    readonly errors: number;
+    readonly queuePeak: number;
+    readonly pending: number;
+}
+/** Read counters without retaining observed nodes or observer closures. */
+export function getDisplayLifecycleStats(): DisplayLifecycleStats;
+/**
+ * Watch future changes to this node. A listener added during a notification never sees
+ * earlier commits. The returned function and cancellation both stop observation immediately.
+ */
+export function observeDisplay(node: DisplayObject, handlers: DisplayLifecycleHandlers, options?: DisplayLifecycleOptions): () => void;
+export {};
+}
+declare module '__egret_types_egret3d__/packages/runtime/dist/displayPicking.d.ts' {
+import type { Stage } from '__egret_types_egret3d__/packages/runtime/dist/Stage.d.ts';
+import type { DisplayObject } from '__egret_types_egret3d__/packages/runtime/dist/DisplayObject.d.ts';
+import type { DisplayObjectContainer } from '__egret_types_egret3d__/packages/runtime/dist/DisplayObjectContainer.d.ts';
+/** Work performed while sorting has been enabled on this container. Reading the counters does not sort. */
+export interface DrawOrderStatus {
+    readonly enabled: boolean;
+    readonly sorts: number;
+    readonly sortedChildren: number;
+}
+/** Enable a stable drawing order for this parent's direct children. Logical indices never change. */
+export function setSortableChildren(parent: DisplayObjectContainer, enabled: boolean): void;
+/** Set a finite depth. The parent must opt into sorting for this depth to affect drawing and picking. */
+export function setZIndex(node: DisplayObject, value: number): void;
+/** The assigned depth. A node with no explicit depth is at zero. */
+export function getZIndex(node: DisplayObject): number;
+/** A frozen, back-to-front snapshot. Queries for child indices still use structural order. */
+export function getDrawOrder(parent: DisplayObjectContainer): readonly DisplayObject[];
+/** Cumulative sorts and entries actually sorted since enabling. An already ordered list needs no sort. */
+export function getDrawOrderStatus(parent: DisplayObjectContainer): DrawOrderStatus;
+/** One bit per pixel, row-major from the top left, low bit first. Rows are not padded. */
+export interface PixelHitMaskInput {
+    readonly width: number;
+    readonly height: number;
+    readonly bits: Uint8Array;
+    /** Alpha values at or above this cutoff were marked. Defaults to 1. */
+    readonly threshold?: number;
+}
+const maskBrand: unique symbol;
+/** An immutable hit map. Many views of one atlas can share the same map. */
+export interface PixelHitMask {
+    readonly [maskBrand]: true;
+    readonly width: number;
+    readonly height: number;
+    readonly byteLength: number;
+    readonly threshold: number;
+}
+/** Choose a source alpha threshold or a prepared one-bit mask for a display node. */
+export interface PixelHitOptions {
+    /** Source alpha from 1 to 255, inclusive. Defaults to the map's cutoff or 1. */
+    readonly threshold?: number;
+    /** A full source page, or a local map starting at (0, 0) for a container. */
+    readonly mask?: PixelHitMask;
+}
+/** One binding. Replacing it retires this controller. Disposing a retired binding leaves the new one alone. */
+export interface PixelHitController {
+    readonly state: 'ready' | 'unavailable' | 'disposed';
+    /** The reason an enabled binding is unavailable, or undefined. */
+    readonly reason: 'missing-source' | 'invalid-lease' | 'mask-required' | 'stale-mask' | 'mask-size' | undefined;
+    dispose(): void;
+}
+/** Live bindings on nodes already owned by a scope when enabled, including detached nodes. */
+export interface PixelHitStats {
+    /** Managed bindings, including those temporarily unavailable. */
+    readonly active: number;
+    /** Bytes of distinct one-bit maps held by these bindings in this engine. */
+    readonly bytes: number;
+    /** Observed transitions from ready to unavailable since engine creation. */
+    readonly invalidations: number;
+}
+/** Read this stage's engine totals without scanning its scene or probing any sources. */
+export function getPixelHitStats(stage: Stage): PixelHitStats;
+/** Copy a tightly packed one-bit map at load time. No caller-owned storage is read by an input callback. */
+export function createPixelHitMask(input: PixelHitMaskInput): PixelHitMask;
+/**
+ * Test a bitmap's source alpha, or a precomputed mask for a compressed page,
+ * render view or local shape. An explicit hitArea still wins. An unavailable
+ * source is a miss, never a silent fallback to a solid rectangle.
+ */
+export function enablePixelHit(node: DisplayObject, options?: PixelHitOptions): PixelHitController;
+export {};
+}
+declare module '__egret_types_egret3d__/packages/runtime/dist/displayObserverPort.d.ts' {
+import type { DisplayObject } from '__egret_types_egret3d__/packages/runtime/dist/DisplayObject.d.ts';
+import type { DisplayObjectContainer } from '__egret_types_egret3d__/packages/runtime/dist/DisplayObjectContainer.d.ts';
+import type { UiTreeReplacement } from '__egret_types_egret3d__/packages/runtime/dist/displayTreeState.d.ts';
+/** Prepared from the last validated tree, published after the authoritative mutation. */
+export interface DisplayNotice {
+    publish(): void;
+}
+/** No listeners or storage on a display node. The observer module connects only on demand. */
+interface ObserverPort {
+    edge(node: DisplayObject, parent: DisplayObjectContainer | undefined, reason: 'add' | 'remove' | 'ui' | 'dispose' | 'paragraph'): DisplayNotice | undefined;
+    clear(parent: DisplayObjectContainer): DisplayNotice | undefined;
+    replace(rows: readonly UiTreeReplacement[], reason: 'ui' | 'prepared'): DisplayNotice | undefined;
+    terminal(node: DisplayObject): DisplayNotice | undefined;
+    flush(): void;
+}
+export let displayObservers: ObserverPort | undefined;
+export function setDisplayObservers(port: ObserverPort | undefined): void;
+export function beginDisplayBatch(): void;
+export function endDisplayBatch(): void;
+export function displayBatchOpen(): boolean;
+/** @internal Delay notifications until a synchronous owner releases its commit lock. */
+export function runDisplayBatch<T>(operation: () => T): T;
 export {};
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/assets/bitmapResourceSlot.d.ts' {
@@ -5523,7 +5738,7 @@ export interface BrowserGameOptions {
     /** The size of the stage, in the game's own units, whatever the size of the canvas on the page. */
     readonly width: number;
     readonly height: number;
-    /** "auto", unless given: WebGPU where the browser gives an adapter, WebGL2 otherwise. */
+    /** "auto", unless given: WebGPU when the probe device meets the 2D limits, WebGL2 otherwise. */
     readonly backend?: 'auto' | BrowserGameBackend;
     /**
      * Canvas pixels for each unit of the canvas's own width. The device's ratio unless given, and then never more than 2;
@@ -8284,6 +8499,8 @@ export class SharedPreparationRetention2D {
     observe(): () => Readonly<ReturnType<typeof startMeasurement>> | undefined;
     /** `maxBytes` may only lower the limit on what is kept. */
     constructor(maxBytes?: number);
+    /** Identity of this set of retained rows. Observations require a full preparation for fresh counters. */
+    get layoutKey(): object | undefined;
     /** The logical bytes and the draws kept now. */
     get bytes(): number;
     /** The batches kept now. */

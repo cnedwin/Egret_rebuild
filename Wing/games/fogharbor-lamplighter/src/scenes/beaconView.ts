@@ -60,25 +60,26 @@ export function makeBeaconView(game:PlayGame,wing:WingContext,ground:Sprite){
     },root);
     return {root,pool,turn,beams,cage,cold,lit,glint};
   });
+  const scope=wing.scenes.scope;
   const ready=Promise.all([
-    print(game,lights.map(v=>v.cage),152,176,beacon,-76,-96,node=>{
+    print(game,scope,lights.map(v=>v.cage),152,176,beacon,-76,-96,node=>{
       node.graphics.lineStyle(2,amber).beginFill(0x062134).drawRect(-11,-43,22,40).endFill()
         .drawEllipse(-21,-6,42,12).endFill().drawCircle(0,-31,7).endFill();
     }),
-    print(game,lights.map(v=>v.cold),152,176,invitation,-76,-96,node=>{
+    print(game,scope,lights.map(v=>v.cold),152,176,invitation,-76,-96,node=>{
       node.graphics.lineStyle(2,seaGlass,.8).drawCircle(0,0,borrowRadius).endFill();
     }),
-    print(game,lights.map(v=>v.lit),152,176,firelight,-76,-96,node=>{
+    print(game,scope,lights.map(v=>v.lit),152,176,firelight,-76,-96,node=>{
       node.graphics.beginFill(amber).drawCircle(0,-31,12).endFill();
     }),
-    print(game,[boat],248,188,ferry,-141,-126,node=>{
+    print(game,scope,[boat],248,188,ferry,-141,-126,node=>{
       const g=node.graphics;
       g.beginFill(0x371912).moveTo(-94,-24).lineTo(86,-24).lineTo(63,1).lineTo(-63,1).lineTo(-94,-24).endFill();
       g.lineStyle(2,amber).moveTo(-4,-20).lineTo(-4,-110);
       g.beginFill(0xa14720).moveTo(-10,-108).lineTo(-10,-32).lineTo(-78,-32).lineTo(-10,-108).endFill();
       for(let i=-4;i<=4;i++)g.beginFill(amber).drawRect(i*13,-18,8,9).endFill();
     }),
-    print(game,[whale],680,216,bellwhale,-340,-108,node=>{
+    print(game,scope,[whale],680,216,bellwhale,-340,-108,node=>{
       const g=node.graphics;
       g.lineStyle(2,seaGlass,.6).beginFill(0x032236,.85).drawEllipse(-283,-67,465,129).endFill();
       g.beginFill(0x032236).moveTo(162,-6).lineTo(289,-71).lineTo(257,0).lineTo(294,50).lineTo(162,8).endFill();

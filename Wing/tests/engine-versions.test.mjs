@@ -66,7 +66,7 @@ async function waitFor(check, what, timeoutMs = 60_000) {
 
 test('the official games, offline previews, exports and types use the same Studio build', () => {
   const { version, label } = builtinEngine();
-  assert.equal(version, '7.5.0');
+  assert.equal(version, '7.6.0');
   verifyDesktopEngine(wingDir, version);
   assert.ok(label.includes(version));
   for (const base of ['egret2d', 'egret3d']) {
@@ -100,7 +100,25 @@ test('both Studio bundles expose the Engine 7.3.2 compressed image API', async (
   }
 });
 
-test('the bundled Engine 7.5.0 World3D models and checks a swept part and a custom field', async () => {
+test('both standard Studio bundles leave the optional 7.6 display APIs out of the runtime and declarations', async () => {
+  for (const base of ['egret2d', 'egret3d']) {
+    const dir = path.join(wingDir, 'vendor', base);
+    const engine = await import(pathToFileURL(path.join(dir, base + '.mjs')).href);
+    const types = fs.readFileSync(path.join(dir, base + '.d.ts'), 'utf8');
+    for (const name of [
+      'createRenderTexture2D',
+      'cacheAsBitmap',
+      'setSortableChildren',
+      'enablePixelHit',
+      'observeDisplay'
+    ]) {
+      assert.equal(Object.hasOwn(engine, name), false, base + ' exports ' + name);
+      assert.doesNotMatch(types, new RegExp('\\b' + name + '\\b'), base);
+    }
+  }
+});
+
+test('the bundled World3D models and checks a swept part and a custom field', async () => {
   const { sdfSweep, sdfField, checkSdfGeometry3D } = await import('../vendor/egret3d/egret3d.mjs');
   const rod = sdfSweep(
     [

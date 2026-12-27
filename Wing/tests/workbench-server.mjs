@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const script = fileURLToPath(import.meta.url);
 const clock = () => performance.timeOrigin + performance.now();
 
-function observeRequests(app) {
+function observeRequests(app, fileTimings) {
   const requests = new AsyncLocalStorage();
   let id = 0;
   app.server.prependListener('request', (req, res) => {
@@ -31,10 +31,33 @@ function observeRequests(app) {
     };
     requests.enterWith(mark);
     mark('request');
+    if (fileTimings && endpoint.endsWith('/files')) {
+      req.once('end', () => mark('body'));
+      res.once('close', () => {
+        if (!res.writableFinished) mark('closed early');
+      });
+    }
     res.once('finish', () => mark('finish', res.statusCode));
   });
   // Only this test instance is wrapped. Keep the real generator, arguments,
   // return value and exceptions, and attribute concurrent jobs by HTTP request.
+  // In a source save the revision is planned before the backup and commit. Only after
+  // both have succeeded does the server read the pins for the returned project bundle.
+  if (fileTimings) {
+    const plan = app.memory.planRevisionSnapshot;
+    app.memory.planRevisionSnapshot = function (...args) {
+      const mark = requests.getStore();
+      mark?.('planning revision');
+      const result = plan.apply(this, args);
+      mark?.('revision planned');
+      return result;
+    };
+    const pins = app.memory.getPins;
+    app.memory.getPins = function (...args) {
+      requests.getStore()?.('reading pins');
+      return pins.apply(this, args);
+    };
+  }
   // A first save can fork and verify a whole template before it reaches the ordinary text writer.
   const saveBible = app.memory?.saveBible;
   if (saveBible)
@@ -67,7 +90,7 @@ async function serve() {
   });
   const delay = monitorEventLoopDelay({ resolution: 20 });
   delay.enable();
-  observeRequests(app);
+  observeRequests(app, process.argv[6] === 'file-timings');
   const settings = process.argv[4] === 'fixtures' ? app.byok.loadRawConfig() : null;
   if (settings)
     app.byok.loadRawConfig = () => ({ ...settings, preferred3dProvider: 'agent', preferredBrain: 'builtin-synth' });
@@ -105,6 +128,7 @@ export async function startWorkbenchServer({
   gamesRoot,
   home,
   slotFixtures = false,
+  fileTimings = false,
   protectTemplates = true,
   startupTimeoutMs = 60_000
 }) {
@@ -116,7 +140,8 @@ export async function startWorkbenchServer({
       '--wing-workbench-server',
       path.resolve(gamesRoot),
       slotFixtures ? 'fixtures' : '',
-      protectTemplates ? 'templates' : 'project'
+      protectTemplates ? 'templates' : 'project',
+      fileTimings ? 'file-timings' : ''
     ],
     {
       cwd: wingRoot,

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import fs from 'node:fs';
 import path from 'node:path';
-import { parse, tokenizer } from 'acorn';
+import { parse } from 'acorn';
 import { build, transformSync } from 'esbuild';
 import { shippedAssets } from './art-weight.mjs';
-import { importedSpecifiers, publicModule, resolveModule } from './project-modules.mjs';
+import { publicModule, resolveModule } from './project-modules.mjs';
+import { projectLoader } from './project-mode.mjs';
+export { playableProjectIs3d } from './project-mode.mjs';
 import { playableEntry } from './project/source-files.mjs';
 import { SPINE_CORE_FILE, SPINE_RUNTIME_VERSION, projectUsesSpine } from './spine-runtime.mjs';
 import { buildShaderModule, wornShaders } from './shader-check.mjs';
@@ -62,53 +64,6 @@ function engineBindings(engineModulePath, externalEngineUrl) {
 function resolveProjectModule(projectDir, importer, specifier) {
   const match = resolveModule(projectDir, importer, specifier);
   return match && { path: match.file, namespace: 'wing-project', suffix: match.suffix };
-}
-
-function projectLoader(ownerPath) {
-  const extension = path.extname(ownerPath).toLowerCase();
-  return extension === '.ts' || extension === '.tsx' ? extension.slice(1) : 'js';
-}
-
-function namesWingPlay3d(code) {
-  try {
-    for (const token of tokenizer(code, { ecmaVersion: 'latest', sourceType: 'module', allowHashBang: true })) {
-      if (token.type.label === 'name' && token.value === 'wingPlay3d') return true;
-    }
-  } catch {
-    // The actual export build reports syntax errors.
-  }
-  return false;
-}
-
-/** Older modular projects may omit the mode and start Wing's 3D runtime from an imported module. */
-export function playableProjectIs3d(projectDir, mode) {
-  if (mode === '2d' || mode === '3d') return mode === '3d';
-  const pending = [playableEntry(projectDir)];
-  const visited = new Set();
-  while (pending.length) {
-    const ownerPath = pending.pop();
-    if (visited.has(ownerPath)) continue;
-    visited.add(ownerPath);
-    const file = publicModule(projectDir, ownerPath);
-    if (!file) continue;
-
-    let code = fs.readFileSync(file, 'utf8');
-    const loader = projectLoader(ownerPath);
-    if (loader !== 'js') {
-      try {
-        code = transformSync(code, { loader, sourcefile: ownerPath }).code;
-      } catch {
-        // The actual export build reports syntax errors.
-        continue;
-      }
-    }
-    if (namesWingPlay3d(code)) return true;
-    for (const specifier of importedSpecifiers(code)) {
-      const relative = resolveProjectModule(projectDir, ownerPath, specifier);
-      if (relative) pending.push(relative.path);
-    }
-  }
-  return false;
 }
 
 /**

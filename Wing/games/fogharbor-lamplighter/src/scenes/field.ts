@@ -15,11 +15,12 @@ import { finishGame, goto, pendingDraftSave, saveGame, takeDraftCard } from '../
 import { cameraCenter } from '../tides.ts';
 import { damageFigures } from './damageFigures.ts';
 import { dischargeTrace } from './dischargeTrace.ts';
+import { keepTexture } from './effectTexture.ts';
 import { makeReadings } from './readings.ts';
 import { inSight, sightOf } from './sight.ts';
 import { lamplight, nightfall, softSpot } from './softLight.ts';
 import { backdrop, onStage } from './view.ts';
-import { cream, gold, mist } from './paper.ts';
+import { button, cream, gold, ink, mist, navigation, type } from './paper.ts';
 import { H, W } from '../stage.ts';
 import { state, type Run, type Point } from '../state.ts';
 import { makeEvolutionView } from './evolutionView.ts';
@@ -89,25 +90,26 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
   requireSavedReceipt(run);
   frameCamera(game, run);
   game.world.x=-game.view.x;game.world.y=-game.view.y;
+  const fieldScope=wing.scenes.scope;
   const lens=game.sprite();
   // The browser keeps submitting frames while setup awaits the artwork. Keep the
   // unfinished sea and HUD out of those frames without pausing the held pointer.
   lens.visible=false;
   const layer=()=>game.sprite(undefined,lens);
   const terrain=layer(),dusk=layer(),groundLight=layer(),gemsLayer=layer(),omenFloor=layer(),foeLayer=layer();
-  const river=starRiver(game,gemsLayer,data.rules.gemCap);
+  const river=starRiver(game,gemsLayer,data.rules.gemCap,fieldScope);
   const champions=layer(),plate=layer(),heroLayer=layer(),lightning=layer(),zone=layer();
-  const numbers=damageFigures(game,layer()),readings=makeReadings(game);
+  const numbers=damageFigures(game,layer(),fieldScope),readings=makeReadings(game,fieldScope);
   // The readings and signals of a voyage. They go together when a choice is laid over the field.
   const chrome=game.sprite(undefined,game.ui);
   chrome.visible=false;
   plate.visible=false;
   const shore=makeShore(game,wing,terrain);
-  const air=harborAir(game,groundLight,layer());
+  const air=harborAir(game,groundLight,layer(),fieldScope);
   const beaconView=makeBeaconView(game,wing,groundLight);
   const cardArt=loadGearArt(game,wing);
   const drawWeapons=makeWeaponEffects(game,lightning,cardArt,omenFloor);
-  const swarm=makeSwarm(game,wing,foeLayer);
+  const swarm=makeSwarm(game,wing,foeLayer,fieldScope);
   const signals=makeTideSignals(game,wing,zone,chrome);
   const artLoads:Promise<unknown>[]=[numbers.ready,readings.ready,air.ready,beaconView.ready,cardArt.ready,shore.ready,swarm.ready,signals.ready,river.ready];
   void loadLampShaders(game);
@@ -117,14 +119,13 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
   if(joints)artLoads.push(joints.ready);
   const marks=contactInk(game,zone);
   const encounters=makeEncounterView(game,wing,omenFloor,champions,chrome,readings);
-  const fieldScope=game.scope;
   const pickupSizes=new Map(data.pickups.map(row=>[row.id,row.size]));
   const dropBatches=new Map<string,ReturnType<typeof spriteSheetBatch>>();
   for(const drop of data.pickups.filter(d=>d.kind==='xp' || d.id==='coin')){
     const url=artSlot(wing,drop.slot);
     if(url)artLoads.push(game.browser.loadTexture(url).then(lease=>{
-      if(fieldScope.state!=='open'){lease.release();return;}
-      dropBatches.set(drop.id,spriteSheetBatch(game,gemsLayer,fieldScope.use(lease),data.rules.gemCap));
+      if(!keepTexture(fieldScope,lease))return;
+      dropBatches.set(drop.id,spriteSheetBatch(fieldScope,gemsLayer,lease,data.rules.gemCap));
     }));
   }
 
@@ -134,7 +135,7 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
   const glow=game.sprite(undefined,groundLight);
   softSpot(game,glow,lamplight,236,180,{strength:.6});
   const footing=softSpot(game,groundLight,0x040c12,27,11,{strength:.9,light:false});
-  const arcs=dischargeTrace(game,game.sprite(undefined,lightning),390);
+  const arcs=dischargeTrace(game,game.sprite(undefined,lightning),390,fieldScope);
   artLoads.push(arcs.ready);
   const guardHalo=game.sprite(g=>{
     g.lineStyle(3.2,0x96e7cf,.43).drawCircle(0,0,29).endFill()
@@ -675,6 +676,44 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
   return { advance, loaded, reveal };
 }
 
+// Register this screen only after a failure. A normal scene change retires every
+// pending image, screen listener and control of the failed visit before showing it.
+function registerDepartureError(wing: WingContext) {
+  let keys: ReturnType<typeof navigation> | undefined;
+  wing.scenes.register('departure-error', {
+    label: wing.language === 'zh' ? '海图加载失败' : 'Could not load the harbor',
+    pause: false,
+    setup(game, w) {
+      const scene = w.scenes.scope;
+      const zh = w.language === 'zh';
+      const title = zh ? '海图加载失败' : 'Could not load the harbor';
+      const help = zh ? '本次航程已保留。请检查网络或游戏文件后重试。'
+        : 'Your voyage is on hold. Check your connection or game files and retry.';
+      const panel = game.sprite(g => {
+        g.lineStyle(1.5, gold, .74).beginFill(ink).drawRoundRect(94, 124, 772, 294, 18).endFill();
+        g.lineStyle(1, gold, .45).moveTo(322, 157).lineTo(638, 157).endFill();
+      }, game.ui);
+      type(game, title, W / 2, 201, 32, cream, true, panel, 'center');
+      type(game, help, W / 2, 253, 20, mist, false, panel, 'center');
+      const go = (id: 'field' | 'title') => {
+        if (scene.state !== 'open' || w.scenes.current !== 'departure-error') return;
+        // Retry this run in memory, including any draft or rescue still pending.
+        void goto(game, w, id);
+      };
+      const retry = button(game, w, zh ? '重试' : 'Retry', 608, 348, 224, () => go('field'), true, panel);
+      const back = button(game, w, zh ? '返回标题' : 'Back to title', 352, 348, 224, () => go('title'), false, panel);
+      w.tag(retry.node, { id: 'departure-retry', label: retry.caption.text, kind: 'button', role: 'button' });
+      w.tag(back.node, { id: 'departure-title', label: back.caption.text, kind: 'button', role: 'button' });
+      keys = navigation(game, [retry, back]);
+      scene.use({ dispose() { keys = undefined; } });
+    },
+    update(_dt, game, w) {
+      if (game.keys.pressed('escape', 'pad:b')) void goto(game, w, 'title');
+      else keys?.();
+    }
+  });
+}
+
 export function registerField(wing: WingContext): void {
   let field: ReturnType<typeof makeField> | null = null;
   let version = 0;
@@ -698,7 +737,15 @@ export function registerField(wing: WingContext): void {
         await visit.loaded;
       } catch (error) {
         if (!current()) return;
-        throw error;
+        console.warn('[Fogharbor] Failed to load the field', error);
+        // Restarting from inside setup joins this same setup. Change screens on
+        // its first step instead, after the original departure has settled.
+        game.after(0, () => {
+          if (!current()) return;
+          registerDepartureError(w);
+          void goto(game, w, 'departure-error');
+        });
+        return;
       }
       if (!current()) return;
       visit.reveal();

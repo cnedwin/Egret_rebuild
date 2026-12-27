@@ -101,7 +101,11 @@ export function setupAudio(game: PlayGame, wing: WingContext): void {
     cutLine();
     return;
   }
-  previous?.dispose();
+  if (previous) {
+    // A custom disposer stays in the game scope until explicitly forgotten.
+    scope.forget(previous);
+    previous.dispose();
+  }
   const pit: Pit = { wing, songs, sounds: new Map(), line:0, dispose() {} };
   pits.set(scope, pit);
   voicePits.set(wing,pit);
@@ -137,7 +141,7 @@ export function setupAudio(game: PlayGame, wing: WingContext): void {
     if (voicePits.get(wing)===pit) voicePits.delete(wing);
     if (pits.get(scope) === pit) pits.delete(scope);
   };
-  scope.use({ dispose: pit.dispose });
+  scope.use(pit);
 }
 
 export function music(game: PlayGame, id: string): void {

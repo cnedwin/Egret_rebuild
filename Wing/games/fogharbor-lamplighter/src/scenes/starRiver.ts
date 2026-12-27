@@ -1,11 +1,11 @@
 import {createTexturedGeometry2D,Mesh2D,type AssetLease,type PlayGame,type Sprite,type Texture} from '@egret/2d';
 import type {Gem,Run} from '../state.ts';
-import {effectTexture} from './effectTexture.ts';
+import { effectTexture, keepTexture } from './effectTexture.ts';
 
 // The upper atlas strip is a soft-edged ribbon. The lower half is a round light.
 // One mesh carries every flying light and the selected trails behind the original gem skins.
-export function starRiver(game:PlayGame,layer:Sprite,gemCap:number){
-  const scope=game.scope,root=game.sprite(undefined,layer),capacity=gemCap+160;
+export function starRiver(game:PlayGame,layer:Sprite,gemCap:number,scope:PlayGame['scope']){
+  const root=game.sprite(undefined,layer),capacity=gemCap+160;
   const xy=new Float32Array(capacity*8),uv=new Float32Array(capacity*8),color=new Float32Array(capacity*16);
   const indices=new Uint16Array(capacity*6);
   for(let i=0;i<capacity;i++){const j=i*4;indices.set([j,j+1,j+2,j,j+2,j+3],i*6);}
@@ -20,7 +20,7 @@ export function starRiver(game:PlayGame,layer:Sprite,gemCap:number){
     glow.addColorStop(0,'#fff');glow.addColorStop(.17,'#ffffffed');
     glow.addColorStop(.34,'#ffffff7a');glow.addColorStop(.66,'#ffffff22');glow.addColorStop(1,'#ffffff00');
     brush.fillStyle=glow;brush.fillRect(0,32,32,32);
-  }).then(lease=>{if(!lease)return;if(scope.state==='open')skin=scope.use(lease);else lease.release();});
+  }).then(lease=>{if(keepTexture(scope,lease))skin=lease;});
   function quad(ax:number,ay:number,bx:number,by:number,nx:number,ny:number,wa:number,wb:number,warm:boolean,light:boolean,a:number,b:number){
     if(count>=capacity)return;
     const i=count*8,j=count*16,k=light?.51:.01,q=light?.99:.49;

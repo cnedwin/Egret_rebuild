@@ -22,6 +22,22 @@ export function printUrl(wing: WingContext, id: string) {
 }
 
 type Lease = Awaited<ReturnType<PlayGame['browser']['loadTexture']>>;
+export class LeftStage extends Error {}
+export class MissingStageTexture extends Error {}
+
+/** A texture used by one level. The browser owns the lease, so the scene only releases it. */
+export async function stageTexture(game: PlayGame, wing: WingContext, url: string | null) {
+  if (url === null || url === '') throw new MissingStageTexture('舞台所需的素材槽未绑定文件');
+  const scene = wing.scenes.scope;
+  const lease = await game.browser.loadTexture(url);
+  if (scene.signal.aborted || wing.scenes.current !== 'level') {
+    lease.release();
+    throw new LeftStage();
+  }
+  scene.use({ dispose: () => lease.release() });
+  return lease;
+}
+
 interface Print { ready: Promise<void>; lease?: Lease; scenery: boolean }
 const images = new Map<string, Print>();
 

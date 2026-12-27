@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { encodeRgbaToPng } from '../server/atlas-baker.mjs';
+import { bundledEgs } from '../server/egs-install.mjs';
 import { createWingServer } from '../server/index.mjs';
 import { recordBuild } from '../server/game-health.mjs';
 
@@ -1062,7 +1063,7 @@ test('EGS discards invitations after a restart in another window, even across an
         EGS_LOCAL_PORT: '',
         EGS_PROJECT: process.env.EGS_PROJECT || path.resolve(wingDir, '../GameServer')
       },
-      lookup: async () => ({ version: '0.8.3' })
+      lookup: async () => bundledEgs
     }
   });
   const control = async action => {
@@ -1124,7 +1125,7 @@ test('multiplayer creation starts EGS and refuses public delivery until the endp
         EGS_LOCAL_PORT: '',
         EGS_PROJECT: process.env.EGS_PROJECT || path.resolve(wingDir, '../GameServer')
       },
-      lookup: async () => ({ version: '0.8.3' })
+      lookup: async () => bundledEgs
     }
   });
   const by = id => page.getByTestId(id);

@@ -75,7 +75,7 @@ await wingPlay({
     fitShellViews(game,wing.scenes.scope);
     prepareAudio(game);
     bindMusic(wing);
-    warmHarbor(game,wing);
+    if (wing.scenes.current !== 'departure-error') warmHarbor(game,wing);
     // The shell stops simulation updates while its pause panel owns input.
     let paused=wing.pause.paused;
     const shellSound=setInterval(()=>{

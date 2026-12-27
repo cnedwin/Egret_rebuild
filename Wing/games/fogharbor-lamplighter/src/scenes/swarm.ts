@@ -1,4 +1,4 @@
-import { effectTexture } from './effectTexture.ts';
+import { effectTexture, keepTexture } from './effectTexture.ts';
 import { actorArt } from '../actorArt.ts';
 import { Bitmap, createSharedMaterial2D, createTexturedGeometry2D, Mesh2D, type AssetLease, type PlayGame, type Sprite, type SharedMaterial2D, type Texture } from '@egret/2d';
 import type { ObjectMaterial2D } from '@egret/engine/shader2d';
@@ -11,7 +11,7 @@ import type { Run } from '../state.ts';
 import type { BeaconLight } from './beaconView.ts';
 
 // Shared vertex storage for one species. Egret takes an immutable copy only on a new animation frame.
-export function spriteSheetBatch(game:PlayGame, layer:Sprite, lease:AssetLease<Texture>, capacity:number,material?:SharedMaterial2D,reuseUnchanged=false, winged=false) {
+export function spriteSheetBatch(scope:PlayGame['scope'], layer:Sprite, lease:AssetLease<Texture>, capacity:number,material?:SharedMaterial2D,reuseUnchanged=false, winged=false) {
   // A moth has two independently projected wings and a rigid centre strip.
   // All three use the same atlas, tint and draw. No per-enemy sprites or leases.
   const strips = winged ? 3 : 1;
@@ -98,7 +98,7 @@ export function spriteSheetBatch(game:PlayGame, layer:Sprite, lease:AssetLease<T
       const geometry=createTexturedGeometry2D({positions:xy.subarray(0,n*8),uvs:uv.subarray(0,n*8),
         lightColors:colors.subarray(0,n*16),indices:indices.subarray(0,n*6)});
       if(mesh) mesh.setContent(lease,geometry);
-      else {mesh=layer.addChild(game.scope.use(new Mesh2D(lease,geometry)));if(material)mesh.sharedMaterial=material;}
+      else {mesh=layer.addChild(scope.use(new Mesh2D(lease,geometry)));if(material)mesh.sharedMaterial=material;}
       mesh.visible=true;
       renderedCount=n;
     }
@@ -115,8 +115,7 @@ export function profileSwarm():SwarmProfile {
 
 // Each slot supplies both detailed actors and the shared skin for its distant swarm.
 // Nearby contacts keep individual actor actions. All on-screen enemies retain their real position and pose.
-export function makeSwarm(game:PlayGame,wing:WingContext,layer:Sprite) {
-  const scope=game.scope;
+export function makeSwarm(game:PlayGame,wing:WingContext,layer:Sprite,scope=game.scope) {
   type Batch=ReturnType<typeof spriteSheetBatch>;
   type Skin={lease:AssetLease<Texture>;batch:Batch;flash:Batch;actors:Sprite[];used:number;w:number;h:number;actorHeight:number;
     original:boolean;animate:boolean;useActors:boolean};
@@ -140,9 +139,8 @@ export function makeSwarm(game:PlayGame,wing:WingContext,layer:Sprite) {
     c.strokeStyle='#ff9371';c.lineWidth=2.6;
     c.beginPath();c.ellipse(0,8,18,10,0,.32,Math.PI-.32);c.stroke();
   }).then(lease=>{
-    if(!lease)return;
-    if(scope.state!=='open'){lease.release();return;}
-    wakes=spriteSheetBatch(game,shoal,scope.use(lease),48);
+    if(!keepTexture(scope,lease))return;
+    wakes=spriteSheetBatch(scope,shoal,lease,48);
   });
   // Poll once per species, never per foe. Keep the two meshes and the three
   // Wing slot actors across edits. Only their shared texture changes hands.
@@ -181,8 +179,8 @@ export function makeSwarm(game:PlayGame,wing:WingContext,layer:Sprite) {
           const actor=actorArt(wing,enemy.slot,{layer,width:w,height:h,label:enemy[wing.language],role:'enemy',fallbackDraw:()=>{}});
           actor.visible=false;actors.push(actor);
         }
-        const batch=spriteSheetBatch(game,layer,lease,data.rules.foeCap,undefined,false,canSplit);
-        const flash=spriteSheetBatch(game,layer,lease,data.rules.foeCap,hitLight,false,canSplit);
+        const batch=spriteSheetBatch(scope,layer,lease,data.rules.foeCap,undefined,false,canSplit);
+        const flash=spriteSheetBatch(scope,layer,lease,data.rules.foeCap,hitLight,false,canSplit);
         skin={lease,batch,flash,actors,used:0,w,h,actorHeight:h,original,animate:false,useActors:true};
         classes.set(enemy.id,skin);
       }else{

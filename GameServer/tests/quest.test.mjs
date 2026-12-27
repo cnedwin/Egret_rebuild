@@ -8,6 +8,8 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { binary, connect, request, server, startService } from './support.mjs';
 
+const installTiles = join(import.meta.dirname, '../examples/tiles/install.mjs');
+
 const design = {
   "title": "海岛邮差",
   "targetScore": 7,
@@ -222,7 +224,7 @@ test('a versioned player action changes the public contract without enabling arb
 test('external placement rules keep cells private, reject illegal moves and replay the same game', async t => {
   const dir = await fresh(t);
   const seed = join(dir, 'seed'), board = join(dir, 'board'), trace = join(dir, 'record.egs');
-  const install = () => execFileSync(process.execPath, ['examples/tiles/install.mjs', seed, board], { stdio: 'pipe' });
+  const install = () => execFileSync(process.execPath, [installTiles, seed, board], { stdio: 'pipe' });
   run('new', seed, '--template', 'quest', '--players', '8', '--min-players', '8');
   const previous = run('--project', seed, 'inspect');
   install();
@@ -309,7 +311,7 @@ test('a declared game cannot claim empty seats on invalid start or strand a turn
   const dir = await fresh(t);
   const seed = join(dir, 'seed'), board = join(dir, 'board');
   run('new', seed, '--template', 'quest', '--players', '8', '--min-players', '8');
-  execFileSync(process.execPath, ['examples/tiles/install.mjs', seed, board], { stdio: 'pipe' });
+  execFileSync(process.execPath, [installTiles, seed, board], { stdio: 'pipe' });
   const path = join(board, 'rules/quest.ts');
   const source = await readFile(path, 'utf8');
   // Simulate a faulty rule that agrees across projections but names no real player.

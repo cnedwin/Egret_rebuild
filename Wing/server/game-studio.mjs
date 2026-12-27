@@ -23,7 +23,7 @@ import { encodeRgbaToPng } from './atlas-baker.mjs';
 import { firstLook } from './first-look.mjs';
 import { bonesGuide, describeBones } from './bones-guide.mjs';
 import { readRetroMotionSource } from './retro-project.mjs';
-import { recipesFor, SHADER_RULE, studioGuidance, writeEngineKnowledge } from './engine-knowledge.mjs';
+import { DISPLAY_RULE, recipesFor, SHADER_RULE, studioGuidance, writeEngineKnowledge } from './engine-knowledge.mjs';
 import { projectEngine, projectEngineDir, STUDIO_EDIT_ENGINE_FILE } from './engine-versions.mjs';
 import {
   designProblems,
@@ -1235,9 +1235,9 @@ skeleton, those count.
 - \`src/main.ts\` is the entry. Split the game into modules under \`src/\`, as rules, data and view; import other
   modules with relative paths ending in \`.ts\`. Import \`${mode === '3d' ? 'wingPlay3d' : 'wingPlay'}\` from
   \`'@egret/wing/runtime'\`.
-- **The whole engine is the game's.** Import from \`'${mode === '3d' ? '@egret/3d' : '@egret/2d'}'\`, or from any entry the engine's documents
+- **Use the game's selected engine.** Import from \`'${mode === '3d' ? '@egret/3d' : '@egret/2d'}'\`, or use supported entries the engine's documents
   name, as they name it (\`@egret/engine/ui\`, \`@egret/engine/input\`, \`@egret/engine/bitmapfont\`, \`@egret/engine/video\`${mode === '3d' ? ', \`@egret/engine/world3d\`' : ', \`@egret/engine/physics2d\`'}, …):
-  Wing serves every entry from the one engine of the game, and types them. \`${mode === '3d' ? 'wingPlay3d' : 'wingPlay'}\` and its \`game\` are where a game
+  ${DISPLAY_RULE} \`${mode === '3d' ? 'wingPlay3d' : 'wingPlay'}\` and its \`game\` are where a game
   starts, not a limit: build its screens with the UI entries, its controls with the input and gamepad entries, its
   world with the engine's own systems, as a commercial game of its kind would. Nothing caps the game's size: as many
   modules, tables, screens, levels and pictures as it calls for.

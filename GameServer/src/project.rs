@@ -43,10 +43,7 @@ pub fn assets(root: &Path) -> Result<Files> {
     for name in PUBLIC {
         let bytes =
             if name == "client/engine.mjs" && source == root && !root.join("LICENSE").exists() {
-                read(
-                    root.parent().context("Missing Wing")?,
-                    "Wing/vendor/egret2d/egret2d.mjs",
-                )?
+                read(root, "vendor/egret2d.mjs")?
             } else {
                 read(&source, name)?
             };

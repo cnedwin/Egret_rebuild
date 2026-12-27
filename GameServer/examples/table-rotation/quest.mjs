@@ -8,7 +8,7 @@ import { resolve } from 'node:path';
 
 async function loadClient(project) {
   // Use the same bundled Egret module as EGS preview, without an npm installation.
-  const engine = pathToFileURL(resolve(project, '../Wing/vendor/egret2d/egret2d.mjs')).href;
+  const engine = pathToFileURL(resolve(project, 'vendor/egret2d.mjs')).href;
   const hooks = registerHooks({ resolve(name, context, next) {
     return name === '@egret/engine' ? { url: engine, shortCircuit: true } : next(name, context);
   } });

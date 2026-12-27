@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parse } from 'acorn';
 import { inspectSpecifiers, resolveModule } from './project-modules.mjs';
+import { playableProjectIs3d } from './project-mode.mjs';
 import {
   playableEntry,
   readSource,
@@ -124,9 +125,8 @@ const SERVED_MODULES = {
 };
 
 /**
- * The tsconfig Wing writes for a project, 2D or 3D. The whole engine is the game's: `@egret/engine` and each of its
- * entries (`@egret/engine/ui`, `@egret/engine/world3d`, …) read the declarations of the one file the game's mode is
- * served, which holds every entry a browser game may import (`tools/pack-single-file.mjs --with studio`).
+ * Keep the declarations for a 3D game's 2D overlay and its world in the same module, as in the browser.
+ * The selected engine file determines which optional APIs are available.
  */
 export function tsconfigFor(is3d = false) {
   const engine = is3d ? './types/egret/egret3d.d.ts' : './types/egret/egret2d.d.ts';
@@ -142,7 +142,7 @@ export function tsconfigFor(is3d = false) {
       types: [],
       paths: {
         '@egret/wing/runtime': ['./types/egret7-wing.d.ts'],
-        '@egret/2d': ['./types/egret/egret2d.d.ts'],
+        '@egret/2d': [engine],
         '@egret/3d': ['./types/egret/egret3d.d.ts'],
         '@egret/engine': [engine],
         '@egret/engine/*': [engine]
@@ -177,15 +177,22 @@ WRITTEN_TSCONFIGS.add(
 );
 WRITTEN_TSCONFIGS.add(JSON.stringify(tsconfigFor(false)));
 WRITTEN_TSCONFIGS.add(JSON.stringify(tsconfigFor(true)));
+// Recognize the old Wing-generated 3D config without overwriting a project's own additions.
+const previous3d = tsconfigFor(true);
+previous3d.compilerOptions.paths['@egret/2d'] = ['./types/egret/egret2d.d.ts'];
+WRITTEN_TSCONFIGS.add(JSON.stringify(previous3d));
 
-/** Whether a project is a 3D game: as its record says, or as its entry calls `wingPlay3d`. */
-export function projectIs3d(projectDir) {
+function declaredMode(projectDir) {
   try {
-    const meta = JSON.parse(fs.readFileSync(path.join(projectDir, 'wing.project.json'), 'utf8'));
-    if (meta?.mode === '3d' || meta?.mode === '2d') return meta.mode === '3d';
+    const mode = JSON.parse(fs.readFileSync(path.join(projectDir, 'wing.project.json'), 'utf8'))?.mode;
+    if (mode === '2d' || mode === '3d') return mode;
   } catch {}
+}
+
+/** Prefer the recorded mode. Older games may start Wing in another module, as in a browser export. */
+export function projectIs3d(projectDir, files, snapshot = false) {
   try {
-    return fs.readFileSync(path.join(projectDir, 'src', 'main.ts'), 'utf8').includes('wingPlay3d');
+    return playableProjectIs3d(projectDir, declaredMode(projectDir), files, snapshot);
   } catch {
     return false;
   }
@@ -564,9 +571,19 @@ function transpileOrReport(sourceText, filePath, projectRootDir) {
   }
 }
 
-function stageImports(code, filePath, dir, files, revTag) {
+// Carry a legacy entry's choice with its module URLs. A new entry request rechecks the graph, so drafts,
+// edits to other files and concurrent previews cannot share or invalidate one another's inferred mode.
+export function legacyStageMode(dir, file, files, hint) {
+  if (file !== 'game.mjs' && hint !== '2d' && hint !== '3d') return;
+  if (declaredMode(dir)) return;
+  if (file !== 'game.mjs') return hint;
+  return projectIs3d(dir, files) ? '3d' : '2d';
+}
+
+function stageImports(code, filePath, dir, files, revTag, legacyMode) {
   const importer = path.relative(dir, filePath).split(path.sep).join('/');
   const changes = [];
+  let modeEngine;
   if (mentionsShaders(code))
     code = stageShaderModule({
       dir,
@@ -577,8 +594,14 @@ function stageImports(code, filePath, dir, files, revTag) {
     });
   inspectSpecifiers(code, ({ start, end }, name) => {
     let value;
-    if (isEngineSpecifier(name) || name === '@egret/wing/runtime') {
-      value = SERVED_MODULES[name] ?? SERVED_MODULES[projectIs3d(dir) ? '@egret/3d' : '@egret/2d'];
+    if (name === '@egret/wing/runtime') {
+      value = SERVED_MODULES[name];
+    } else if (isEngineSpecifier(name)) {
+      // World3D includes the 2D API. Its HUD and game must share constructors, just as in an export.
+      modeEngine ??= legacyMode
+        ? SERVED_MODULES['@egret/' + legacyMode]
+        : SERVED_MODULES[projectIs3d(dir, files, Boolean(revTag)) ? '@egret/3d' : '@egret/2d'];
+      value = name === '@egret/3d' ? SERVED_MODULES[name] : modeEngine;
     } else {
       const match = resolveModule(dir, importer, name, files, Boolean(revTag));
       if (!match) return;
@@ -596,6 +619,7 @@ function stageImports(code, filePath, dir, files, revTag) {
         if (times[0] !== undefined)
           url.searchParams.set('t', String(Math.floor(Math.max(...times.map(time => time ?? 0)))));
       }
+      if (legacyMode) url.searchParams.append('__wingStageMode', legacyMode);
       value = (relative.startsWith('../') ? relative : './' + relative) + url.search + url.hash;
     }
     const text = code[start] === "'" ? "'" + value.replaceAll("'", "\\'") + "'" : JSON.stringify(value);
@@ -644,13 +668,21 @@ export function transpileModuleTextForLiveStage(
   projectRootDir,
   virtualFiles = null,
   revTag = '',
-  breakpoints
+  breakpoints,
+  legacyMode
 ) {
   const code = /\.tsx?$/.test(filePath) ? transpileOrReport(rawSource, filePath, projectRootDir) : rawSource;
-  return stageImports(pauseBeforeStatements(code, breakpoints), filePath, projectRootDir, virtualFiles, revTag);
+  return stageImports(
+    pauseBeforeStatements(code, breakpoints),
+    filePath,
+    projectRootDir,
+    virtualFiles,
+    revTag,
+    legacyMode
+  );
 }
 
-export function transpileModuleForLiveStage(filePath, projectRootDir, virtualFiles = null) {
+export function transpileModuleForLiveStage(filePath, projectRootDir, virtualFiles = null, legacyMode) {
   const source = fs.readFileSync(filePath, 'utf8');
   let code = source;
   if (/\.tsx?$/.test(filePath)) {
@@ -662,7 +694,7 @@ export function transpileModuleForLiveStage(filePath, projectRootDir, virtualFil
       transpileCache.set(filePath, { source, code });
     }
   }
-  return stageImports(code, filePath, projectRootDir, virtualFiles, '');
+  return stageImports(code, filePath, projectRootDir, virtualFiles, '', legacyMode);
 }
 
 export function runtimeImports(file, source) {

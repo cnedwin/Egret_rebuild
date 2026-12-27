@@ -82,6 +82,118 @@ test('Egret scene draws the first projection and subsequent changes, including a
   assert.deepEqual(updates, [10, 20, 30]);
 });
 
+test('a join rejects when the first socket closes before the scene can draw', async t => {
+  const { scene, scope, options, sockets, updates } = await fixture(t);
+  const before = scope.size;
+  const joining = joinGameRoom(scene, options);
+  sockets[0].view(0, 10);
+  sockets[0].onclose({});
+  await assert.rejects(joining, hasCode('ROOM_DISCONNECTED'));
+  assert.deepEqual(updates, []);
+  assert.equal(scope.size, before);
+  assert.equal(sockets[0].closed, 1);
+});
+
+test('a queued loss between joining and the scene handoff prevents the first paint', async t => {
+  const { scene, scope, options, sockets, updates } = await fixture(t);
+  const before = scope.size;
+  const joining = joinGameRoom(scene, options);
+  sockets[0].view(0, 10);
+  queueMicrotask(() => sockets[0].onclose({}));
+  await assert.rejects(joining, hasCode('ROOM_DISCONNECTED'));
+  assert.deepEqual(updates, []);
+  assert.equal(scope.size, before);
+  assert.equal(sockets[0].closed, 1);
+});
+
+for (const [action, code] of [['disconnect', 'ROOM_DISCONNECTED'], ['pause', 'ROOM_PAUSED']]) {
+  test('the first paint cannot return a room after ' + action, async t => {
+    const { scene, scope, options, sockets } = await fixture(t);
+    const before = scope.size;
+    const joining = joinGameRoom(scene, { ...options, draw(view, room) { room[action](); } });
+    sockets[0].view(0, 10);
+    await assert.rejects(joining, hasCode(code));
+    assert.equal(scope.size, before);
+    assert.equal(sockets[0].closed, 1);
+  });
+}
+
+test('resume rejects when the first redraw fails and releases the room', async t => {
+  const { scene, scope, options, sockets } = await fixture(t);
+  const before = scope.size;
+  const joining = joinGameRoom(scene, options);
+  sockets[0].view(0, 10);
+  const room = await joining;
+  const errors = [];
+  room.on(RoomEvent.ERROR, event => { errors.push(event.payload.code); });
+  scene.invalidate = () => { throw new Error('redraw failed'); };
+  room.pause();
+  const resumed = room.resume();
+  assert.equal(room.resume(), resumed);
+  sockets[1].view(1, 20);
+  await assert.rejects(resumed, hasCode('ROOM_DISPOSED'));
+  assert.deepEqual(errors, ['ROOM_DRAW_FAILED']);
+  assert.equal(scope.size, before);
+  assert.deepEqual(sockets.map(socket => socket.closed), [1, 1]);
+});
+
+test('a reconnect rejects when the ready listener pauses before redraw', async t => {
+  const { scene, options, sockets, updates } = await fixture(t);
+  const joining = joinGameRoom(scene, options);
+  sockets[0].view(0, 10);
+  const room = await joining;
+  room.on(RoomEvent.STATE_CHANGE, event => {
+    if (event.payload === 'ready') room.pause();
+  });
+  room.disconnect();
+  const restored = room.reconnect();
+  sockets[1].view(1, 20);
+  await assert.rejects(restored, hasCode('ROOM_PAUSED'));
+  assert.equal(room.state, 'paused');
+  assert.deepEqual(updates, [10]);
+});
+
+test('a ready listener can replace a socket without dispatching the retired view', async t => {
+  const { scene, options, sockets } = await fixture(t);
+  const draws = [], changes = [];
+  const joining = joinGameRoom(scene, { ...options, draw(view) { draws.push(view.tick); } });
+  sockets[0].view(0, 10);
+  const room = await joining;
+  let replacement;
+  room.on(RoomEvent.CHANGE, event => changes.push(event.payload.view.tick));
+  room.on(RoomEvent.STATE_CHANGE, event => {
+    if (event.payload !== 'ready' || room.snapshot.view.tick !== 1) return;
+    room.disconnect();
+    replacement = room.reconnect();
+    sockets[2].view(2, 30);
+  });
+  room.disconnect();
+  const first = room.reconnect();
+  sockets[1].view(1, 20);
+  await assert.rejects(first, hasCode('ROOM_DISCONNECTED'));
+  await replacement;
+  assert.deepEqual(draws, [0, 2]);
+  assert.deepEqual(changes, [2]);
+});
+
+test('a reconnect cannot report success from a replacement socket in the same turn', async t => {
+  const { scene, options, sockets } = await fixture(t);
+  const joining = joinGameRoom(scene, options);
+  sockets[0].view(0, 10);
+  const room = await joining;
+  room.disconnect();
+  const first = room.reconnect();
+  sockets[1].view(1, 20);
+  room.disconnect();
+  const replacement = room.reconnect();
+  sockets[2].view(2, 30);
+  await assert.rejects(first, hasCode('ROOM_DISCONNECTED'));
+  await replacement;
+  assert.equal(room.state, 'ready');
+  assert.equal(room.snapshot.view.tick, 2);
+  assert.deepEqual(sockets.map(socket => socket.closed), [1, 1, 0]);
+});
+
 test('a plain scene can dispose one binding without stopping the other', async t => {
   const { scope, options, sockets } = await fixture(t);
   const values = [];

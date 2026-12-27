@@ -29,6 +29,7 @@ export function useStageDelivery({
 }: Options) {
   const reportRef = useRef(report);
   reportRef.current = report;
+  const waitingStage = useRef<string | undefined>(undefined);
   const everyWrite = useRef(writes);
   everyWrite.current = writes;
   const active = useMemo(() => {
@@ -50,11 +51,13 @@ export function useStageDelivery({
 
   useEffect(() => {
     if (!enabled || !view || !project || !origin) return;
-    const tell = (waiting: boolean) =>
+    const tell = (waiting: boolean) => {
+      waitingStage.current = waiting ? active.stage : undefined;
       iframe.current?.contentWindow?.postMessage(
         { target: 'egret-wing-stage', type: 'template-write', stage: active.stage, active: waiting },
         origin
       );
+    };
     return observeWaits(project, view, () => everyWrite.current, tell);
   }, [active, enabled, view, project, origin, iframe]);
 
@@ -65,6 +68,13 @@ export function useStageDelivery({
     if (!enabled || !project) return;
     active.subscribe();
     const retry = setInterval(() => {
+      // A slow save can outlast the disconnected-parent safeguard. Confirm only the
+      // current wait without starting another one or asking an active game to stop.
+      if (waitingStage.current === active.stage && origin)
+        iframe.current?.contentWindow?.postMessage(
+          { target: 'egret-wing-stage', type: 'template-write-active', stage: active.stage },
+          origin
+        );
       if (active.inbox.retry()) reportRef.current('预览尚未确认素材更新，正在核对项目状态。');
     }, 4000);
     window.addEventListener('pageshow', active.subscribe);
@@ -74,6 +84,6 @@ export function useStageDelivery({
       window.removeEventListener('pageshow', active.subscribe);
       window.removeEventListener('online', active.subscribe);
     };
-  }, [active, project, enabled]);
+  }, [active, project, enabled, iframe, origin]);
   return live;
 }

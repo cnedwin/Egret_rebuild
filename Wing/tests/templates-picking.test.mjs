@@ -383,4 +383,443 @@ test('Each official template keeps its opening action on the painted key when th
     await checkFrame(false);
     assert.deepEqual(errors, []);
   });
+
+  await t.test('Fogharbor retries failed equipment on the same voyage, including after Continue', async sub => {
+    const viewport = { width: 960, height: 540 };
+    const page = await browser.newPage({ viewport, hasTouch: true });
+    const { errors, watchVoyage } = watchPage(page, sub);
+    const timeout = { timeout: 90_000 };
+    await page.goto(previewOrigin + '/stage.html?project=fogharbor-lamplighter');
+    const [x, y] = openings['fogharbor-lamplighter'];
+    await page.waitForFunction(
+      ({ x, y }) => {
+        if (window.__stageBootError) throw Error(window.__stageBootError);
+        const runtime = window.__wingController?.runtime;
+        return runtime?.latestState?.scene === 'title' && document.elementFromPoint(x, y) === runtime.rawGame.canvas;
+      },
+      { x, y },
+      timeout
+    );
+    await watchVoyage();
+    const warnings = [];
+    page.on('console', message => {
+      if (message.type() === 'warning' && message.text().includes('[Fogharbor]')) warnings.push(message.text());
+    });
+    const log = await page.evaluateHandle(() => {
+      const events = { starts: 0, rejections: [] };
+      window.addEventListener('unhandledrejection', e => events.rejections.push(String(e.reason)));
+      window.addEventListener('wing-stage-event', ({ detail }) => {
+        if (detail.type === 'funnel-event' && detail.event === 'level_start') events.starts++;
+      });
+      return events;
+    });
+    const [gear, post, wick] = await page.evaluate(() =>
+      ['gear-wire', 'mark-post', 'gear-wick'].map(
+        id => new URL(window.__wingController.wing.asset(id), location.href).pathname
+      )
+    );
+    const matches = path => url => url.origin === previewOrigin && url.pathname === path;
+    const requested = path => page.waitForRequest(r => matches(path)(new URL(r.url())), timeout);
+    const scene = (name, afterFrame = -1) =>
+      page.waitForFunction(
+        ({ name, log, x, y, afterFrame }) => {
+          const { wing, runtime } = window.__wingController;
+          if (runtime.errors.length || log.rejections.length)
+            throw Error([...runtime.errors, ...log.rejections].join());
+          const state = runtime.latestState;
+          if (runtime.frameCount <= afterFrame || wing.scenes.current !== name || state?.scene !== name) return false;
+          if (name === 'title') {
+            return runtime.rawGame.browser.stage.hitTest(x, y)?.label?.text === wing.text('resume');
+          }
+          if (name === 'departure-error') {
+            return window.__wingController.getEntityScreenBoxes().some(box => box.id === 'departure-retry');
+          }
+          return name !== 'field' || state.time > 0;
+        },
+        { name, log, x, y, afterFrame },
+        timeout
+      );
+    const checkpoint = () =>
+      page.evaluate(() => {
+        const { run, career } = window.__wingController.wing.progress.load('auto');
+        return { id: run.id, seed: run.seed, voyages: career.voyages, runs: career.runs, coins: career.coins };
+      });
+    const zh = await page.evaluate(() => window.__wingController.wing.language === 'zh');
+    const retry = () => page.touchscreen.tap(608, 348);
+
+    // Let a landmark and another piece of equipment finish after their field has closed.
+    // The latter uses loadTexture directly. Its late lease must be released so a later visit loads it anew.
+    const late = Promise.withResolvers();
+    let wickRequests = 0;
+    await page.route(matches(wick), async route => {
+      wickRequests++;
+      await late.promise;
+      if (!page.isClosed()) await route.continue();
+    });
+    await page.route(matches(post), async route => {
+      await late.promise;
+      if (!page.isClosed()) await route.continue();
+    });
+    sub.after(() => late.resolve());
+    let voyage;
+    for (const action of ['start', 'retry', 'leave', 'resume']) {
+      if (action === 'leave') {
+        await page.touchscreen.tap(352, 348);
+        await scene('title');
+      }
+      const fail = Promise.withResolvers();
+      await page.route(
+        matches(gear),
+        async route => {
+          await fail.promise;
+          if (!page.isClosed()) await route.abort('failed');
+        },
+        { times: 1 }
+      );
+      let field, beforeExit;
+      try {
+        await Promise.all([
+          requested(gear),
+          action === 'start' && requested(post),
+          action === 'start' && requested(wick),
+          action === 'retry' ? retry() : page.touchscreen.tap(x, y)
+        ]);
+        field = await page.evaluateHandle(() => window.__wingController.wing.scenes.scope);
+        const loading = await field.evaluate(scope => {
+          const c = window.__wingController;
+          return (
+            scope.state === 'open' &&
+            c.wing.scenes.current === 'field' &&
+            c.getEntityScreenBoxes().some(box => box.id === 'departure-light')
+          );
+        });
+        assert.ok(loading, action);
+        voyage ??= await checkpoint();
+        assert.ok(voyage.id && voyage.voyages === 1);
+        if (action === 'leave') {
+          // The editor switches back while setup is still pending. Resolve the blocked request only afterwards.
+          beforeExit = await page.evaluate(() => {
+            const { wing, runtime } = window.__wingController;
+            void wing.scenes.goto('title');
+            return runtime.frameCount;
+          });
+        }
+      } finally {
+        fail.resolve();
+      }
+      await scene(action === 'leave' ? 'title' : 'departure-error', beforeExit);
+      assert.ok(await field.evaluate(scope => scope.state === 'closed' && scope.signal.aborted));
+      if (action === 'leave') {
+        assert.deepEqual(await checkpoint(), voyage);
+        assert.equal(warnings.length, 2);
+        continue;
+      }
+      assert.match(warnings.at(-1) ?? '', /ASSET_LOAD_FAILED/);
+      if (action === 'start') {
+        const responses = [post, wick].map(asset =>
+          page.waitForResponse(r => matches(asset)(new URL(r.url())), timeout)
+        );
+        late.resolve();
+        for (const response of await Promise.all(responses)) {
+          assert.equal(response.status(), 200);
+          assert.equal(await response.finished(), null);
+        }
+        await page.setViewportSize({ width: 1180, height: 570 });
+        await page.waitForFunction(() => window.__wingController.runtime.rawGame.screen.width > 960, null, timeout);
+        await page.setViewportSize(viewport);
+        await page.waitForFunction(() => window.__wingController.runtime.rawGame.screen.width === 960, null, timeout);
+      }
+      const { words, buttons, ids, time } = await page.evaluate(() => {
+        const c = window.__wingController;
+        return {
+          words: c.getShownWords(),
+          buttons: [608, 352].map(x => c.runtime.rawGame.browser.stage.hitTest(x, 348)?.label?.text),
+          ids: c.getEntityScreenBoxes().map(box => box.id),
+          time: c.runtime.latestState.time
+        };
+      });
+      assert.ok(words.includes(zh ? '海图加载失败' : 'Could not load the harbor'), JSON.stringify(words));
+      assert.deepEqual(buttons, zh ? ['重试', '返回标题'] : ['Retry', 'Back to title']);
+      assert.equal(time, 0);
+      assert.ok(!ids.includes('departure-light') && !ids.includes('mark-post'));
+      assert.deepEqual(await checkpoint(), voyage);
+    }
+    const [loaded] = await Promise.all([page.waitForResponse(r => matches(gear)(new URL(r.url())), timeout), retry()]);
+    assert.equal(loaded.status(), 200);
+    await scene('field');
+    assert.deepEqual(await checkpoint(), voyage);
+    const ids = await page.evaluate(() => window.__wingController.getEntityScreenBoxes().map(box => box.id));
+    assert.ok(ids.includes('mark-post') && !ids.some(id => id.startsWith('departure-')));
+    assert.equal(warnings.length, 3);
+    assert.ok(wickRequests > 1, 'the failed field retained the late equipment texture');
+    assert.deepEqual(await log.jsonValue(), { starts: 1, rejections: [] });
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('a failed stage texture or painting readback leaves the template playable', {
+  skip: !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to play the templates in Chromium'
+}, async t => {
+  const { chromium } = await import('playwright-core');
+  const app = await createWingServer({ port: 0, engineSources: null });
+  t.after(() => app.close());
+  const { previewOrigin } = await (await fetch(app.url + '/api/bootstrap')).json();
+  const browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
+  t.after(() => browser.close());
+  async function open(sub, id, setup) {
+    const page = await browser.newPage({ viewport: { width: 960, height: 540 }, hasTouch: true });
+    const { errors } = watchPage(page, sub);
+    await page.addInitScript(() => {
+      window.failures = [];
+      window.starts = 0;
+      addEventListener('unhandledrejection', e => window.failures.push(String(e.reason)));
+      addEventListener('wing-stage-event', ({ detail }) => {
+        if (detail.type === 'funnel-event' && detail.event === 'level_start') window.starts++;
+      });
+    });
+    await setup?.(page);
+    await page.goto(previewOrigin + '/stage.html?project=' + id);
+    const wait = (name, phase, round = 0) =>
+      page.waitForFunction(
+        ({ name, phase, round }) => {
+          const c = window.__wingController;
+          const errors = c?.runtime.errors ?? [];
+          if (window.__stageBootError || window.failures.length || errors.length)
+            throw Error(window.__stageBootError || [...window.failures, ...errors].join());
+          const state = c?.runtime.latestState;
+          return (
+            c?.wing.scenes.current === name &&
+            state?.scene === name &&
+            c.runtime.round >= round &&
+            (!phase || state.phase === phase) &&
+            (name !== 'level' || state.elapsed > 0.2)
+          );
+        },
+        { name, phase, round },
+        { timeout: 90_000 }
+      );
+    await wait('title');
+    return { page, wait, errors };
+  }
+
+  await t.test(
+    'Stitch of Light continues the saved attempt after missing files and an unbound slot are restored',
+    async sub => {
+      const missing = new Set(['tiles-alley', 'confetti']);
+      const refused = new Set();
+      const { page, wait, errors } = await open(sub, 'stitch-of-light', async page => {
+        for (const asset of missing) {
+          await page.route('**/assets/' + asset + '.png*', route => {
+            if (!missing.has(asset)) return route.continue();
+            refused.add(asset);
+            return route.fulfill({ status: 404, body: 'missing ' + asset });
+          });
+        }
+      });
+      // Reuse an isolated game scope across scene changes. A missing audio device must be
+      // retried, but it must not leave a cleanup or settings listener behind on each attempt.
+      const audio = await page.evaluate(async () => {
+        const { setupAudio } = await import('/games-live/stitch-of-light/src/audio.ts');
+        const scope = window.__wingController.runtime.rawGame.engine.createScope();
+        const game = { scope, sfx: { define() {} } };
+        let listeners = 0,
+          attempts = 0;
+        const wing = {
+          table: () => [],
+          settings: {
+            values: { music: 0, voice: 0 },
+            onChange() {
+              listeners++;
+              return () => {
+                listeners--;
+              };
+            }
+          }
+        };
+        const Device = window.AudioContext;
+        const samples = [];
+        try {
+          window.AudioContext = class extends Device {
+            constructor(...args) {
+              if (++attempts <= 2) throw Error('Device unavailable');
+              super(...args);
+            }
+          };
+          for (let n = 0; n < 4; n++) {
+            setupAudio(game, wing);
+            samples.push([scope.size, listeners]);
+          }
+        } finally {
+          window.AudioContext = Device;
+          scope.dispose();
+        }
+        return { samples, attempts, listeners };
+      });
+      assert.deepEqual(audio.samples, [
+        [1, 1],
+        [1, 1],
+        [1, 1],
+        [1, 1]
+      ]);
+      assert.equal(audio.attempts, 3, 'the recovered device should be reused');
+      assert.equal(audio.listeners, 0);
+      const original = await page.evaluate(() => window.__wingController.runtime.round);
+      const save = () =>
+        page.evaluate(() => {
+          const { levelId, heroId, attempt } = window.__wingController.wing.progress.load('auto').run;
+          return { levelId, heroId, attempt };
+        });
+      const [x, y] = openings['stitch-of-light'];
+      await page.touchscreen.tap(x, y);
+      await wait('title', 'title', original + 2);
+      assert.ok(refused.has('tiles-alley'));
+      const failed = await save();
+      assert.equal(failed.attempt, 1);
+      missing.delete('tiles-alley');
+      // The game scope also owns other levels' background loads and the fading retry message.
+      // Observe this attempt's public registrations instead, without retaining or releasing any assets ourselves.
+      const observeLevel = () =>
+        page.evaluateHandle(() => {
+          const { wing, runtime } = window.__wingController;
+          const scopes = Object.getPrototypeOf(wing.scenes.scope);
+          const assets = Object.getPrototypeOf(runtime.rawGame.engine.assets);
+          const { use } = scopes;
+          const { acquire } = assets;
+          const objects = [];
+          const textures = [];
+          scopes.use = function (item) {
+            const result = use.call(this, item);
+            if (wing.scenes.current === 'level') {
+              const kind = item.worldToScreen ? 'camera' : item.tileAt ? 'map' : item.burst ? 'emitter' : null;
+              if (kind) objects.push({ kind, item, owner: this, level: wing.scenes.scope });
+            }
+            return result;
+          };
+          assets.acquire = function (ref, ...args) {
+            const result = acquire.call(this, ref, ...args);
+            if (wing.scenes.current === 'level' && typeof ref.id === 'string') {
+              const name = ref.id.startsWith('data:image/png;')
+                ? 'chip'
+                : /\/(tiles-alley|shadow-atlas|spark)\.png(?:\?|$)/.exec(ref.id)?.[1];
+              if (name)
+                result.then(
+                  lease => textures.push({ name, lease }),
+                  () => {}
+                );
+            }
+            return result;
+          };
+          return () => {
+            scopes.use = use;
+            assets.acquire = acquire;
+            const retained = [];
+            for (const { kind, item, owner, level } of objects) {
+              if (
+                owner !== level ||
+                level.state !== 'closed' ||
+                level.size !== 0 ||
+                item.state !== 'closed' ||
+                (item.display && !item.display.isDisposed)
+              )
+                retained.push(kind);
+            }
+            for (const { name, lease } of textures) {
+              try {
+                void lease.value;
+                retained.push(name);
+              } catch (error) {
+                if (error.code !== 'ASSET_LEASE_RELEASED') throw error;
+              }
+            }
+            return { retained, objects: objects.map(o => o.kind).sort(), textures: textures.map(t => t.name).sort() };
+          };
+        });
+      // Failing later, after the map and emitters were created, used to retain them on every retry.
+      for (let n = 0; n < 2; n++) {
+        refused.clear();
+        const observer = await observeLevel();
+        let check;
+        try {
+          const round = await page.evaluate(() => window.__wingController.runtime.round);
+          await page.touchscreen.tap(x, y);
+          await wait('title', 'title', round + 2);
+          assert.ok(refused.has('confetti'));
+          assert.deepEqual(await save(), failed);
+          const start = await page.evaluate(() => window.__wingController.runtime.frameCount);
+          await page.waitForFunction(start => window.__wingController.runtime.frameCount >= start + 20, start);
+        } finally {
+          try {
+            check = await observer.evaluate(finish => finish());
+          } finally {
+            await observer.dispose();
+          }
+        }
+        assert.deepEqual(check.objects, ['camera', 'emitter', 'emitter', 'map']);
+        assert.deepEqual(check.textures, ['chip', 'shadow-atlas', 'spark', 'tiles-alley']);
+        assert.deepEqual(check.retained, [], 'a failed attempt retained level resources: ' + check.retained.join(', '));
+      }
+      missing.clear();
+      // An empty slot has no URL to request, so a missing-file response cannot cover this path.
+      const { url, round } = await page.evaluate(async () => {
+        const c = window.__wingController;
+        const url = c.wing.asset('spark');
+        await c.setSlot('spark', null);
+        return { url, round: c.runtime.round };
+      });
+      assert.ok(url);
+      assert.equal(await page.evaluate(() => window.__wingController.wing.asset('spark')), null);
+      await page.touchscreen.tap(x, y);
+      await wait('title', 'title', round + 2);
+      assert.deepEqual(await save(), failed);
+      await page.evaluate(url => window.__wingController.setSlot('spark', url), url);
+      await page.touchscreen.tap(x, y);
+      await wait('level');
+      assert.deepEqual(await save(), failed);
+      assert.equal(await page.evaluate(() => window.starts), 1);
+      assert.deepEqual(errors, []);
+    }
+  );
+
+  await t.test('Inkfeather can open and close the scroll when its painting cannot be read back', async sub => {
+    const { page, wait, errors } = await open(sub, 'inkfeather-seven');
+    await page.evaluate(() => {
+      // Fail only the detached report canvas (574 by 314 at double density). Leave the stage and the atlas intact.
+      const read = CanvasRenderingContext2D.prototype.getImageData;
+      window.blocked = 0;
+      CanvasRenderingContext2D.prototype.getImageData = function (...args) {
+        if (this.canvas.width === 1148 && this.canvas.height === 628) {
+          window.blocked++;
+          throw new DOMException('Readback unavailable', 'SecurityError');
+        }
+        return read.apply(this, args);
+      };
+      return window.__wingController.wing.scenes.goto('end');
+    });
+    const drawn = () =>
+      page.evaluate(() => {
+        // The route and destination are painted on a sprite above the island chart. A blank mount is a failed fallback.
+        const pending = [window.__wingController.runtime.rawGame.ui];
+        while (pending.length) {
+          const node = pending.pop();
+          if (node.x === 27 && node.y === 61 && node.graphics && !node.numChildren) {
+            const { width, height } = node.getBounds();
+            if (width >= 14 && height >= 14) return true;
+          }
+          for (let i = 0; i < node.numChildren; i++) pending.push(node.getChildAt(i));
+        }
+        return false;
+      });
+    await wait('end', 'results');
+    assert.ok(await page.evaluate(() => window.blocked > 0));
+    assert.ok(await drawn(), 'a route is drawn on the report');
+    await page.touchscreen.tap(448, 498);
+    await wait('scroll', 'results');
+    assert.ok(await page.evaluate(() => window.blocked > 1));
+    assert.ok(await drawn(), 'the route is also available on the scroll');
+    await page.touchscreen.tap(480, 270);
+    await wait('end', 'results');
+    await page.touchscreen.tap(91, 498);
+    await wait('title');
+    assert.deepEqual(errors, []);
+  });
 });

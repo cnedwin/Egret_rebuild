@@ -7,7 +7,7 @@ import type { Point, Run } from '../state.ts';
 import type { GearArt } from './gearArt.ts';
 import { art, cream, gold, ink, type } from './paper.ts';
 import { dischargeTrace } from './dischargeTrace.ts';
-import { effectTexture } from './effectTexture.ts';
+import { effectTexture, keepTexture } from './effectTexture.ts';
 import { spriteSheetBatch } from './swarm.ts';
 import { backdrop, pictureLayer } from './view.ts';
 
@@ -38,20 +38,18 @@ export function makeEvolutionView(game:PlayGame,w:WingContext,assets:GearArt,len
   const pair=type(game,'',0,25,19,gold,false,banner,'center',3);
   const spoken=type(game,'',480,348,20,cream,true,overlay,'center',3);
   const halo=game.sprite(undefined,light),network=game.sprite(undefined,light);
-  const trace=dischargeTrace(game,network,5*(data.rules.foeCap+data.encounters.length));
-  const marksLayer=game.sprite(undefined,light),scope=game.scope;
+  const scope=w.scenes.scope;
+  const trace=dischargeTrace(game,network,5*(data.rules.foeCap+data.encounters.length),scope);
+  const marksLayer=game.sprite(undefined,light);
   let targetMarks:ReturnType<typeof spriteSheetBatch>|undefined;
   const marksReady=effectTexture(game,16,12,brush=>{
     brush.strokeStyle='#ecc982';brush.lineWidth=2;brush.lineJoin='round';
     brush.beginPath();brush.moveTo(2,10);brush.lineTo(8,2);brush.lineTo(14,10);brush.stroke();
   }).then(lease=>{
-    if(!lease)return;
-    if(scope.state!=='open'){lease.release();return;}
-    targetMarks=spriteSheetBatch(game,marksLayer,scope.use(lease),32);
+    if(!keepTexture(scope,lease))return;
+    targetMarks=spriteSheetBatch(scope,marksLayer,lease,32);
   });
   const loaded=Promise.all([paper,trace.ready,marksReady]);
-  let gearReady=false;
-  void assets.ready.then(()=>{gearReady=true;});
   let inkKey='',drawn=0,serial=-1,lastHit=-5,now=0,lastPulseMode:'chain'|'wave'='chain';
   let lastCenter:Point={x:0,y:0};
   const printed=new Map<string,{weapon:Sprite;passive:Sprite;seal:Sprite}>();
@@ -89,7 +87,7 @@ export function makeEvolutionView(game:PlayGame,w:WingContext,assets:GearArt,len
   }
   function prepare(run:Run) {
     const scene=run.evolutionScene;
-    if(!scene || !gearReady)return;
+    if(!scene)return;
     const row=data.evolutions.find(e=>e.id===scene.evolution);
     if(!row)return;
     if(inkKey===row.id)return;

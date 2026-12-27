@@ -5,24 +5,32 @@ export const lamplight=0xffb95f;
 // needed. A gradient shape suits what stands alone, such as a card or a title. It has hundreds of corners, though, and
 // an installed player takes only so many of them in a frame, while a picture has four at any size.
 const across=96;
-const made=new WeakMap<object,Map<string,Promise<AssetLease<Texture>>>>();
+type LightPicture=Promise<AssetLease<Texture>|undefined>;
+const made=new WeakMap<object,Map<string,LightPicture>>();
 /** A picture in one colour. `opacity` tells how much of it there is at a point from -1 to 1 across and down. */
 function shade(game:PlayGame,name:string,color:number,opacity:(u:number,v:number)=>number) {
-  let pictures=made.get(game.browser);
-  if(!pictures)made.set(game.browser,pictures=new Map());
-  let picture=pictures.get(name+color);
+  // Wing wraps the browser anew for each scene. These shared lights live for the game.
+  let pictures=made.get(game.scope);
+  if(!pictures)made.set(game.scope,pictures=new Map());
+  const key=name+color;
+  let picture=pictures.get(key);
   if(!picture){
     const pixels=new Uint8Array(across*across*4),at=(i:number)=>(2*i+1)/across-1;
     for(let i=0;i<across*across;i++)
       pixels.set([color>>16,color>>8&255,color&255,Math.round(255*opacity(at(i%across),at(Math.floor(i/across))))],i*4);
-    pictures.set(name+color,picture=game.browser.textureFromPixels(across,across,pixels));
+    picture=game.browser.textureFromPixels(across,across,pixels).catch(()=>{
+      // Leave out this optional light. The next visit can try the same colour again.
+      if(pictures.get(key)===picture)pictures.delete(key);
+      return undefined;
+    });
+    pictures.set(key,picture);
   }
   return picture;
 }
-function show(game:PlayGame,layer:Sprite,picture:Promise<AssetLease<Texture>>,rx:number,ry:number) {
+function show(game:PlayGame,layer:Sprite,picture:LightPicture,rx:number,ry:number) {
   const scope=game.scope,root=game.sprite(undefined,layer);
   void picture.then(lease=>{
-    if(scope.state!=='open')return;
+    if(!lease || scope.state!=='open' || root.isDisposed)return;
     const image=root.addChild(scope.use(new Bitmap(lease)));
     image.x=-rx;image.y=-ry;
     image.scaleX=2*rx/across;image.scaleY=2*ry/across;
