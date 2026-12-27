@@ -242,7 +242,7 @@ export class GameClient {
     this.#rooms.add(room);
     try {
       await room.reconnect();
-      room.assertUsable();
+      assertRoomReady(room);
       return room;
     } catch (error) {
       room.dispose();
@@ -262,6 +262,12 @@ export class GameClient {
     try { scope?.forget?.(this); } catch (cause) { errors.push(cause); }
     if (errors.length) throw new EgretError('ROOM_CLEANUP_FAILED', { cause: errors[0], cleanupErrors: errors.slice(1) });
   }
+}
+
+export function assertRoomReady(room) {
+  room.assertUsable();
+  if (room.state === 'paused') throw new EgretError('ROOM_PAUSED');
+  if (room.state !== 'ready') throw new EgretError('ROOM_DISCONNECTED');
 }
 
 export class GameRoom extends EventDispatcher {
@@ -334,6 +340,14 @@ export class GameRoom extends EventDispatcher {
 
   #begin(retry) {
     const connection = deferred();
+    // joinRoom checks the initial handoff. On reconnect, ready listeners and the
+    // scene redraw can retire this socket before callers resume on the shared promise.
+    if (this.#snapshot) {
+      connection.promise = connection.promise.then(() => {
+        assertRoomReady(this);
+        if (this.#socket !== connection.socket) throw new EgretError('ROOM_DISCONNECTED');
+      });
+    }
     this.#connection = connection;
     this.#delay = 200;
     connection.failedRoutes = { ticket: 0, socket: 0 };
@@ -473,10 +487,12 @@ export class GameRoom extends EventDispatcher {
     }
     this.#snapshot = frame;
     if (this.#connection) {
+      this.#connection.socket = this.#socket;
       this.#endConnection();
       this.#report(this.#setState('ready'));
     }
-    if (this.#state === 'ready') {
+    // A ready listener can synchronously replace the connection and deliver a newer view.
+    if (this.#state === 'ready' && this.#snapshot === frame) {
       this.#report(this.#dispatch(RoomEvent.CHANGE, frame, 'ROOM_CHANGE_LISTENER_FAILED'));
     }
   }

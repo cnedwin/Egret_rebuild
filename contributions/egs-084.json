@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "GameServer/release/verify-studio.mjs",
+      "originRole": "First-party Egret Game Server offline comparison of the Studio module with verified engine release assets. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/vendor/egret2d.mjs",
+      "originRole": "Egret Engine 7.6.0 Studio distribution built from the v7.6.0 source tag with tools/pack-single-file.mjs --with studio. Apache-2.0 with robust-predicates notices."
+    },
+    {
+      "path": "GameServer/vendor/package.json",
+      "originRole": "First-party metadata for the Egret Game Server copy of the Egret Studio 2D module. Authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/vendor/studio-engine.json",
+      "originRole": "First-party record of the Egret release inputs and Studio module SHA-256 verified for Egret Game Server. Prepared with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

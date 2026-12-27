@@ -1,7 +1,7 @@
 name: Egret Game Server
 on:
   pull_request:
-    paths: ['GameServer/**', '.github/workflows/game-server.yml', 'Wing/vendor/egret2d/egret2d.mjs', 'Wing/public/stage.html', 'Wing/public/runtime/wing-shaders.mjs', 'Wing/server/play-preview.mjs', 'Wing/server/game-health.mjs', 'Wing/server/mcp-server.mjs', 'Wing/bin/egret-wing-mcp.mjs', 'runtime-sdk/project/**', 'runtime-sdk/ios/prepare.mjs', 'runtime-sdk/android/player/export-project.mjs']
+    paths: ['GameServer/**', '.github/workflows/game-server.yml', 'Wing/vendor/egret2d/egret2d.mjs', 'Wing/public/stage.html', 'Wing/public/runtime/wing-shaders.mjs', 'Wing/server/egs-install.mjs', 'Wing/server/egs-local.mjs', 'Wing/server/egs-release.mjs', 'Wing/tests/egs-local.test.mjs', 'Wing/tests/workbench-ui.test.mjs', 'Wing/server/play-preview.mjs', 'Wing/server/game-health.mjs', 'Wing/server/mcp-server.mjs', 'Wing/bin/egret-wing-mcp.mjs', 'runtime-sdk/project/**', 'runtime-sdk/ios/prepare.mjs', 'runtime-sdk/android/player/export-project.mjs']
   push:
     branches: [main]
     paths: ['GameServer/**', '.github/workflows/game-server.yml']
@@ -78,6 +78,15 @@ jobs:
           )
           node --test --test-concurrency=1 tests/browser.mjs wing/tests/browser.mjs client/tests/scene-browser.mjs
           EGS_TEST_LOBBY=1 EGRET_PLAYER_ESBUILD="$PWD/../integrations/node_modules/esbuild" node --test native/native.test.mjs
+      - name: Play and reconnect in Wing using the built host
+        env:
+          WING_TEST_BROWSER_EXE: /usr/bin/google-chrome
+        run: |
+          export WING_TEST_EGS_BIN="$PWD/work/cargo-target/debug/egs" EGS_PROJECT="$PWD/GameServer"
+          test -x "$WING_TEST_EGS_BIN"
+          node --test Wing/tests/egs-local.test.mjs
+          npm run build --prefix Wing
+          node --test --test-name-pattern='EGS discards invitations|multiplayer creation starts EGS' Wing/tests/workbench-ui.test.mjs
       - name: Compare TypeScript and Rust WASM
         working-directory: GameServer/compute
         run: |

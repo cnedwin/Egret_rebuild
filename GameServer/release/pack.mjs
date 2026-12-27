@@ -37,19 +37,26 @@ function checkRevision(version) {
     assert.deepEqual(versions, ['version = "' + version + '"'], name + ' version mismatch');
   }
   // The stock game and both client packages must resolve the same committed Egret release.
-  const engine = JSON.parse(blob('Wing/vendor/egret2d/package.json'));
+  const engine = JSON.parse(blob('GameServer/vendor/package.json'));
   assert.equal(engine.name, '@egret/2d', 'Wrong engine package');
   assert.match(engine.version, /^7\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/, 'Expected a stable Egret 7 engine package');
   // Read the same commit as the source kit. A development snapshot can reuse a release version.
-  const studio = JSON.parse(blob('Wing/vendor/studio-engine.json'));
+  const studio = JSON.parse(blob('GameServer/vendor/studio-engine.json'));
   assert.equal(studio.profile, 'studio', 'Unexpected Studio receipt profile');
   assert.equal(studio.version, engine.version, 'Studio receipt version mismatch');
   assert.match(studio.sourceCommit, /^[0-9a-f]{40}$/, 'Invalid Studio receipt source commit');
-  const module = blob('Wing/vendor/egret2d/egret2d.mjs');
+  for (const digest of [studio.releaseJsonSha256, studio.browserZipSha256,
+    ...['contracts', 'runtime', 'engine'].map(name => studio.packages?.['@egret/' + name])]) {
+    assert.match(digest ?? '', /^[0-9a-f]{64}$/, 'Incomplete Studio receipt for the engine release');
+  }
+  const module = blob('GameServer/vendor/egret2d.mjs');
   assert.equal(hash(module), studio.sha256?.['egret2d.mjs'], 'Studio module digest mismatch');
   assert.ok(module.toString('utf8', 0, 80).startsWith('/*! Egret engine ' + engine.version + ','),
     'Studio module version mismatch');
-  return { sourceCommit: commit, engine: engine.version };
+  return {
+    sourceCommit: commit,
+    engine: { version: engine.version, sourceCommit: studio.sourceCommit, moduleSha256: hash(module) }
+  };
 }
 
 function inventory(dir) {
@@ -146,10 +153,10 @@ export function packRelease({ version, out }) {
     const packages = [];
     for (const registry of ['npm', 'github']) {
       for (const client of [false, true]) {
-        packages.push(packRegistry(work, source, product, version, sourceCommit, registry, client, engine));
+        packages.push(packRegistry(work, source, product, version, sourceCommit, registry, client, engine.version));
       }
     }
-    const record = { schemaVersion: 1, version, sourceCommit, source: { file, bytes: kit.bytes, sha256: kit.sha256 }, packages };
+    const record = { schemaVersion: 1, version, sourceCommit, engine, source: { file, bytes: kit.bytes, sha256: kit.sha256 }, packages };
     write(join(product, 'egs-release.json'), json(record));
     write(join(product, 'SHA256SUMS'), inventory(product).map(row => row.sha256 + '  ' + row.path + '\n').join(''));
     mkdirSync(target);

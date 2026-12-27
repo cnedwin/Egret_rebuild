@@ -9,16 +9,17 @@ import { fileURLToPath } from 'node:url';
 import { acceptsSource, createSourceKit } from '../release/kit.mjs';
 
 const repository = realpathSync(execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: fileURLToPath(new URL('../../', import.meta.url)), encoding: 'utf8' }).trim());
-test('the image and the source kit include the embedded world schema and stateless runner', () => {
+test('the image and the source kit include the embedded world schema, stateless runner and Studio module', () => {
   const rules = readFileSync(join(repository, 'GameServer/deploy/Dockerfile.dockerignore'), 'utf8').split(/\r?\n/);
-  for (const source of ['GameServer/src/gateway/world/world.sql', 'GameServer/src/runtime/stateless.mjs']) {
+  for (const source of ['GameServer/src/gateway/world/world.sql', 'GameServer/src/runtime/stateless.mjs',
+    'GameServer/vendor/egret2d.mjs']) {
     assert.ok(rules.includes('!' + source), source);
     assert.ok(acceptsSource(source), source);
   }
 });
 
 test('private study reports and unexpected data cannot enter a kit', () => {
-  for (const file of ['examples/tiles/session.egs', 'examples/tiles/private.mjs', 'release/study.json', 'deploy/secret.yaml', 'release/people.md', 'generation/manifest.json',
+  for (const file of ['examples/tiles/session.egs', 'examples/tiles/private.mjs', 'release/study.json', 'deploy/secret.yaml', 'release/people.md', 'vendor/unreviewed.mjs', 'generation/manifest.json',
     'release/generation/3/rules/index.ts', 'tests/.env.mjs', 'dist/play.mjs', 'src/target/file.rs']) {
     assert.equal(acceptsSource('GameServer/' + file), false);
   }
@@ -64,7 +65,7 @@ test('the CLI source kit carries exact committed sources and does not replace ar
     'GameServer/src/services.rs', 'GameServer/src/layout.rs', 'GameServer/src/seats.rs', 'GameServer/src/gateway/layouts.rs',
     'GameServer/src/main.rs', 'GameServer/release/kit.mjs', 'GameServer/release/study.mjs',
     'GameServer/rules/agents/firefly.ts', 'GameServer/storage/schema.sql', 'GameServer/src/gateway/world/world.sql', 'GameServer/deploy/compose.yaml',
-    'LICENSE', 'NOTICE', 'Wing/vendor/egret2d/egret2d.mjs', 'third-party/robust-predicates-3.0.3.LICENSE']) {
+    'LICENSE', 'NOTICE', 'GameServer/vendor/egret2d.mjs', 'third-party/robust-predicates-3.0.3.LICENSE']) {
     assert.ok(names.includes(name), name);
     const bytes = execFileSync('tar', ['-xOzf', output, name], { maxBuffer: 4 * 1024 * 1024 });
     assert.deepEqual(bytes, execFileSync('git', ['show', result.commit + ':' + name],
