@@ -201,9 +201,15 @@ const SITES = [
   ],
   [
     'tools/egret-migrate/auto/run.mjs',
-    'if (!isShown) rm(own(earlier));',
+    'if (!shownReports().has(earlier)) rm(own(earlier));',
     'new-output',
     'an old report of a comparison, in the run folder, unless the album shows a picture of it'
+  ],
+  [
+    'tools/egret-migrate/auto/run.mjs',
+    'for (let n = 1; n <= plays; n++) if (!shown.has(`reviews/${id}-${n}`)) rm(own(`reviews/${id}-${n}`));',
+    'new-output',
+    'the reports of comparisons, in the run folder, that the album does not show once everything is done'
   ],
   ['tools/egret-migrate/auto/state.mjs', 'rm(lock);', 'temporary', 'its own lock file, when the run ends'],
   [
@@ -260,6 +266,12 @@ const SITES = [
     "rm(path.join(out, 'again'));",
     'new-output',
     'the pictures of the second run of the old game, once they have been compared'
+  ],
+  [
+    'tools/egret-migrate/rewrite/review.mjs',
+    'for (const { moments = [] } of [old, next]) for (const [, later] of moments.slice(1)) rm(later);',
+    'new-output',
+    'the pictures that came some frames later, once they have been compared and show no difference'
   ],
   [
     'tools/egret-migrate/rewrite/study.mjs',

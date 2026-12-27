@@ -701,11 +701,8 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
           report = own(`reviews/${job.id}-${(job.plays ?? 0) + 1}`);
         rm(report);
         // The last ones are enough to see what changed, with those whose pictures the album still shows.
-        const earlier = `reviews/${job.id}-${(job.plays ?? 0) - 2}`,
-          isShown = Object.values(run.screens ?? {}).some(
-            one => one.report === earlier || one.elsewhere?.report === earlier
-          );
-        if (!isShown) rm(own(earlier));
+        const earlier = `reviews/${job.id}-${(job.plays ?? 0) - 2}`;
+        if (!shownReports().has(earlier)) rm(own(earlier));
         await runCommand(
           [
             ...['review', '--study', own(run.study.place), '--game', place, '--project', still, '--out', report],
@@ -720,6 +717,15 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
         );
         return { ...readJson(path.join(report, 'review.json')), out: report, version: pages };
       }
+    };
+    /** The comparisons whose pictures the album shows. */
+    const shownReports = () =>
+      new Set(Object.values(run.screens ?? {}).flatMap(one => [one.report, one.elsewhere?.report]));
+    /** Once all is done nobody looks at any other, and those of a large game take many gigabytes. */
+    const tidyReports = () => {
+      const shown = shownReports();
+      for (const { id, plays = 0 } of run.jobs)
+        for (let n = 1; n <= plays; n++) if (!shown.has(`reviews/${id}-${n}`)) rm(own(`reviews/${id}-${n}`));
     };
     /** The folder for a web server, beside the new project. A migration is no less done without it. */
     const forServers = async () => {
@@ -785,9 +791,11 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
       if (!run.jobs.some(one => one.status === 'waiting') || run.leaving) break;
       state.change(() => Object.assign(run, { status: 'running', ended: undefined }));
     }
-    if (run.status === 'finished')
+    if (run.status === 'finished') {
       for (const { id } of [...run.jobs, { id: 'shown' }])
         await closeFolder(out, id === 'shown' ? own(id) : path.join(own('work'), id), { drop: id });
+      tidyReports();
+    }
     return answerOf(state);
   } catch (error) {
     if (signal?.aborted) {

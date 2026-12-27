@@ -365,6 +365,28 @@ test('the present version goes the noted course beside the earlier one, however 
   }
 });
 
+// Break caught: every screen left four pictures or more that nobody looks at, and a large game ten gigabytes of them.
+test('what was pictured for the judge alone goes away, unless somebody may want to see why two screens differ', async t => {
+  const game = shade => ({ ...pageOf(...home('Shop')), picture: tint(shade) }),
+    dir = folder(t, {
+      ...{ 'playwright.mjs': standInBrowser(), 'home.mjs': 'export default player => player.shot("home");\n' },
+      'earlier/index.html': game(200)
+    });
+  for (const [shade, status, more] of [
+    [200, 'same', 0],
+    [60, 'different', 4]
+  ]) {
+    put(dir, { 'now/index.html': game(shade) });
+    const out = path.join(dir, status),
+      { screens } = await played(dir, ['home'], { out }),
+      names = fs.readdirSync(out);
+    assert.equal(screens.list[0].status, status);
+    for (const name of ['old-home.png', 'new-home.png', 'old-home.json', 'new-home.json'])
+      assert.ok(names.includes(name));
+    assert.equal(names.filter(name => /^(?:old|new)-home_\d+\.png$/.test(name)).length, more, status);
+  }
+});
+
 // Break caught: it had another name in the present version and stayed for longer there, but the steps went on as soon as
 // the one in the earlier version was gone.
 test('steps wait until a thing is gone, also when it has another name and stays for longer now', async t => {

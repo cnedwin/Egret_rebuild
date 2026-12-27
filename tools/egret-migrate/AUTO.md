@@ -141,7 +141,7 @@ It exports the game as it is and as it was kept last, plays both along the steps
 
 `--from main` compares with another version, `--out` says where the report goes, and `--no-open` does not open it.
 
-The folder of the migration, `boats-egret7-migration`, holds its progress, its pictures and the report, which can be some hundreds of MB. Delete it once you want nothing more from `auto` and need the report no longer. The game, `guard` and `web` do without it.
+The folder of the migration, `boats-egret7-migration`, holds its progress, its pictures and the report: about 100 MB for a small game, about 1 GB for one of more than a hundred files, and several times as much while it goes on. Delete it once you want nothing more from `auto` and need the report no longer. The game, `guard` and `web` do without it.
 
 ## Put it on your web site
 

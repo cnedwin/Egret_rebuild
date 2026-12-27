@@ -871,6 +871,9 @@ async function playAll(options, steps, { ledger, study, before, web, project, ea
       file,
       ...(isFile(path.join(out, mark)) && { mark })
     });
+    // What came some frames later was for the judge alone. Where they differ somebody may still want to see why.
+    if (screens.at(-1).status !== 'different')
+      for (const { moments = [] } of [old, next]) for (const [, later] of moments.slice(1)) rm(later);
     for (const [side, { told }] of Object.entries({ old, new: next }))
       fs.writeFileSync(path.join(out, `${side}-${file}.json`), JSON.stringify(told));
   }

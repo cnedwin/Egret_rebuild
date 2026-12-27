@@ -141,7 +141,7 @@ npx --yes @egret/migrate@1.7.0 guard
 
 用 `--from main` 可以和别的版本比，用 `--out` 指定报告放在哪里，加上 `--no-open` 就不自动打开。
 
-迁移目录 `boats-egret7-migration` 里是进度、截图和结果报告，可能有几百 MB。不再用 `auto` 提要求、也不再看那份报告时，就可以删掉它。游戏、`guard` 和 `web` 都用不到它。
+迁移目录 `boats-egret7-migration` 里是进度、截图和结果报告：小游戏约 100 MB，上百个文件的大游戏约 1 GB，做的过程中还会多几倍。不再用 `auto` 提要求、也不再看那份报告时，就可以删掉它。游戏、`guard` 和 `web` 都用不到它。
 
 ## 放到网上
 

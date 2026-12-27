@@ -521,6 +521,9 @@ test('the whole game is compared again after a wish, also where its versions wer
     const [last, ...more] = looks().slice(before);
     assert.deepEqual([last?.ways, last?.out.replace(/\d+$/, ''), more], [['01'], 'window-last-', []]);
     assert.ok(held.events.some(one => one.code === 'looks-again'));
+    // Those that nobody looks at any more are gone. A large game would leave ten gigabytes of pictures.
+    const shown = Object.values(held.run.screens).map(one => path.basename(one.report));
+    assert.deepEqual(fs.readdirSync(at('game-migration/reviews')).sort(), [...new Set(shown)].sort());
   }
 });
 
