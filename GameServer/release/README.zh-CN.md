@@ -28,7 +28,7 @@ EGS 0.8.4 的 npm 和 GitHub Packages 客户端都固定依赖 `@egret/engine@7.
 
 运行 `npm ls @egret/engine` 应只看到 7.6.0。升级到 0.8.4 客户端时，删除上面为旧客户端添加的覆盖项，保留其他依赖设置。
 
-目标配套为 Wing 1.9.0。移动端请等支持引擎 7.6.0 的 RSDK 套件发布后再升级。RSDK 1.3.0 只接受 7.5.0。请以各产品的发行页和实际安装版本为准。
+目标配套为 Wing 1.9.0。移动端请选用明确支持引擎 7.6.0 的 RSDK 套件。RSDK 1.3.0 只接受 7.5.0。请以各产品的发行页和实际安装版本为准。
 
 Wing 1.8.1 的 Windows 完整安装包内置 EGS 0.8.3。应用内更新保留原有宿主。要在 Wing 中测试 0.8.4，请把 `EGS_BIN` 设为 0.8.4 可执行文件的绝对路径，把 `EGS_PROJECT` 设为含 `game.json` 的同版工程目录的绝对路径。Wing 1.5.1 用户请在独立终端运行 CLI。
 
@@ -80,7 +80,7 @@ cargo build --locked --manifest-path GameServer/Cargo.toml --features apple-serv
 
 重新构建会保留工程的 `client/` 文件。要更新内置客户端，请用 0.8.4 在新目录创建同模板工程，对照两个目录并保留本地修改。一起更新 `GameClient.mjs`、`scene.mjs` 和 `scene.d.mts`，新版场景脚本需要新版客户端提供的函数。升级到引擎 7.6.0 时一并更新 `engine.mjs`。
 
-退出房间、加入失败或绘制出错时，场景会释放该房间的专用客户端。首帧处理期间关闭房间，入房或重连会以 `ROOM_DISPOSED` 结束。若重连时暂停房间，`resume()` 会报告 `ROOM_PAUSED`。若连接在交给游戏前断开或被替换，请处理 `ROOM_DISCONNECTED`。
+退出房间、加入失败或绘制出错时，场景会释放该房间的专用客户端。首帧处理期间关闭房间，入房或重连会以 `ROOM_DISPOSED` 结束。若重连时暂停房间，`resume()` 会报告 `ROOM_PAUSED`。若交接时房间没有就绪的连接，或重连尝试被另一条连接取代，请处理 `ROOM_DISCONNECTED`。
 
 如果游戏直接依赖 `@egret/engine`，请同时升级游戏引擎和客户端。运行 `npm ls @egret/engine @egret/runtime @egret/contracts`，确认游戏和客户端共用 7.6.0。混用 7.5.0 和 7.6.0 时，向 `joinGameRoom` 传入场景或 `Scope` 可能报 `TS2345` 或 `TS2322`，事件的 `instanceof` 检查也可能失败。
 
@@ -118,7 +118,7 @@ node GameServer/release/pack.mjs --version 0.8.4 --out "$out"
 node tools/publish-registry.mjs --product egs --release "$out" --dry-run
 ~~~
 
-1. 在完整仓库中安装 Wing 的锁定依赖。下载正式引擎的 `release.json`、`egret-browser.zip` 和 `egret-contracts`、`egret-runtime`、`egret-engine` 三个版本对应的 GitHub 归档。运行 `node GameServer/release/verify-studio.mjs <下载目录>`，从这五个附件重建并核对 `GameServer/vendor/egret2d.mjs`。打包工具会核对模块版本和摘要，标签工作流还会核对引擎源提交与正式发行附件并再次重建模块。PR 和主线检查通过后，给审查过的主线提交打上 `egs-v0.8.4` 标签。[发布工作流](../../.github/workflows/egs-release.yml)从已提交的文件构建，在新目录分别测试两套包并验证源码构建。只有标签能触发 GitHub 附件和 GitHub Packages 发布。后者会核对包名、版本、所属仓库和完整性，另需确认可见性。
+1. 在完整仓库中安装 Wing 的锁定依赖。下载正式引擎的 `release.json`、`egret-browser.zip` 和 `egret-contracts`、`egret-runtime`、`egret-engine` 三个同版 GitHub 归档。运行 `node GameServer/release/verify-studio.mjs <下载目录>`，验证五个附件，再用其中三个包重建 Studio 模块，与 `GameServer/vendor/egret2d.mjs` 逐字节比对。打包工具会核对模块版本和摘要，标签工作流还会核对引擎源提交与正式发行附件并再次重建模块。PR 和主线检查通过后，给审查过的主线提交打上 `egs-v0.8.4` 标签。[发布工作流](../../.github/workflows/egs-release.yml)从已提交的文件构建，在新目录分别测试两套包并验证源码构建。只有标签能触发 GitHub 附件和 GitHub Packages 发布。后者会核对包名、版本、所属仓库和完整性，另需确认可见性。
 2. 下载发行版并校验全部七个附件。核对两个包各自的 npm 可信发布者配置，仓库为 `cnedwin/Egret_rebuild`，工作流为 `npm-publish.yml`，环境为 `npm`，允许发布与管理 dist-tag。
 3. 从 main 运行 [npm 工作流](../../.github/workflows/npm-publish.yml)，传入 `tag`、完整的 `source_commit` 和 GitHub 附件 `egs-release.json` 摘要的 64 个十六进制字符 `manifest_sha256`。新版本保持 `tags_only=false`，由 GitHub Actions 使用 OIDC 发布。仅在两包均已发布且字节匹配时选择 `tags_only=true`。工作流核验归档，按包名安装并运行示例，再同步 `next`。运行 `node tools/check-npm-next.mjs --plan egs-v0.8.4` 核对两个包。完成全新安装后，执行 `npm audit signatures` 并核对两包的来源证明、工作流运行编号和归档摘要。
 4. 中断后逐项对比已发布的摘要，按原标签重跑失败任务，保留内容一致的包。若字节不同、发行附件不全或已有更新的正式版，请停止并调查，再决定是否递增补丁版本。已发布的标签不得移动。私下归档提交、附件摘要、注册表完整性和测试结果。
