@@ -80,6 +80,9 @@ const commands = {
       count = status => list.filter(one => one.status === status).length;
     for (const { file } of list) for (const side of ['old', 'new']) write(`${side}-${file}.png`, side);
     write('review.txt', 'Result.\n');
+    // One course for each way, and one more that tells which comparison this was.
+    const course = { steps: path.basename(out), places: [] };
+    write('courses.json', Object.fromEntries([...ways, path.basename(out)].map(way => [way, course])));
     write('review.json', {
       screens: { same: count('same'), close: 0, different: count('different'), missing: 0, explained: 0, list },
       ...{ sounds: { status: 'same', notes: [] }, states: [], shaders: [], ledger: { unfinished: [] } },

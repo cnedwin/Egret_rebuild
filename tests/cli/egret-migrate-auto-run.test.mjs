@@ -329,6 +329,10 @@ test('what goes wrong on the way is made good, and what is wanted later is done 
   assert.deepEqual(fs.readdirSync(at('game-web')), ['photo.txt']);
   rm(at('game-web'));
   assert.deepEqual([mends, lost], [4, []]);
+  // The project keeps the course of every way in the usual window, as the last look found it.
+  const courses = JSON.parse(fs.readFileSync(at('game/design/courses.json'), 'utf8'));
+  for (const way of ['01', 'x-more', 'x-shop']) assert.match(courses[way].steps, /^window-last-\d$/);
+  assert.deepEqual([courses['way-01-1']?.steps, courses['window-long-1']], ['way-01-1', undefined]);
 
   // Steps that come late are played like the others, and in the last look at everything.
   const played = calls('review').length;

@@ -33,6 +33,7 @@ import {
 } from '../../tools/egret-migrate/compare.mjs';
 import { whatCovers, wholeUnits } from '../../tools/egret-migrate/rewrite/game-page.mjs';
 import {
+  createCourse,
   createMeetingPoint,
   keepAges,
   keepPace,
@@ -1245,9 +1246,10 @@ function ageOf() {}
  * Plays the same steps in an original that loads its shop in nine frames, in a new game that takes four, and once more in
  * the original.
  */
-async function playShops(t, run, { veiled, before } = {}) {
+async function playShops(t, run, { veiled, before, change } = {}) {
   const data = PNG.sync.write(new PNG({ width: 40, height: 40 })).toString('base64'),
-    pages = [shopPage(true, 9, veiled), shopPage(false, 4), shopPage(true, 9, veiled)],
+    // With a `change` all three are the new game, which has no original beside it any more.
+    pages = [shopPage(!change, change ? 4 : 9, veiled), shopPage(false, 4), shopPage(!change, change ? 4 : 9, veiled)],
     servers = [],
     contexts = pages.map(({ stand, picture }) => ({
       newPage: async () => stand,
@@ -1263,16 +1265,19 @@ async function playShops(t, run, { veiled, before } = {}) {
   before?.(...pages.map(one => one.page));
   const sides = await playSides(
     { newContext: async () => contexts.shift() },
-    ['old', 'new', 'again'].map(name => ({ name, classic: name !== 'new' })),
+    ['old', 'new', 'again'].map(name => ({ name, classic: !change && name !== 'new' })),
     { run: player => run(player, pages.find(one => one.stand === player.page).seen) },
     {
       ...{ root: folder(t), servers, view: { width: 40, height: 40 }, density: 1, query: '' },
-      ...{ out: folder(t), fileOf: createFileNames(), control: () => ({}) }
+      ...{ out: folder(t), fileOf: createFileNames(), control: () => ({}), ...(change && { change }) }
     },
     5000
   );
-  assert.deepEqual(pages[2].seen, pages[0].seen, 'both runs of the original are alike');
-  return { sides: sides.slice(0, 2), seen: pages.map(one => one.seen), pages: pages.map(one => one.page) };
+  if (!change) assert.deepEqual(pages[2].seen, pages[0].seen, 'both runs of the original are alike');
+  return {
+    ...{ sides: sides.slice(0, 2), days: sides.days, places: sides.places },
+    ...{ seen: pages.map(one => one.seen), pages: pages.map(one => one.page) }
+  };
 }
 
 test('two games that load a scene in different times are pictured and pressed at the same moments of it', async t => {
@@ -1364,6 +1369,79 @@ test('the new game goes on by the chance and the time of day of the original, wh
   // All of them show the same moments after the picture. The new game sees one more, where the original is ahead.
   assert.deepEqual(own, [now, luck]);
   assert.deepEqual([twin[0] - now, twin[1]], [9000, luck]);
+});
+
+test('a later version goes the course that the game took beside the original', async t => {
+  const steps = async player => {
+      await player.tapOn('Play');
+      await player.step(20);
+      await player.shot('shop');
+      await player.tapOn('Buy');
+      await player.step(30);
+      await player.shot('bought');
+    },
+    luck = page => [...vm.runInContext('[Date.now(), Math.random()]', page)],
+    {
+      days,
+      places,
+      seen: [, own],
+      pages: [, page]
+    } = await playShops(t, steps),
+    course = { places, isSame: true };
+  assert.deepEqual(
+    places.map(([at]) => at),
+    ['find "Play" 1', 'shot shop 1', 'find "Buy" 1', 'shot bought 1']
+  );
+  const now = luck(page),
+    later = await playShops(t, steps, { change: { days, course } });
+  for (const side of [0, 1]) {
+    assert.deepEqual(later.sides[side].failures, []);
+    // The finger goes by the units of the stage that is there now, which may round another way.
+    const whens = ({ presses }) => presses.map(one => one.slice(0, 2));
+    assert.deepEqual(whens(later.seen[side]), whens(own));
+    assert.equal(later.seen[side].pictures[0], own.pictures[0]);
+    assert.deepEqual(luck(later.pages[side]), now);
+  }
+  // Where the course had more frames than the steps say, it makes up for them.
+  const slower = places.map(([at, frames, ...rest]) => [at, frames + (at === 'shot shop 1' ? 6 : 0), ...rest]),
+    { seen: late } = await playShops(t, steps, { change: { days, course: { places: slower, isSame: true } } });
+  assert.deepEqual([late[0].pictures[0], late[1].pictures[0]], Array(2).fill(own.pictures[0] + 6));
+  // Without the course it goes on for as long as the steps say, and is further in its scene by what the original loaded.
+  const alone = await playShops(t, steps, { change: { days } });
+  assert.equal(alone.seen[0].pictures[0], own.pictures[0] + 5);
+  // Steps that were changed since keep to the time and the chance of it, and their own frames count.
+  const changed = await playShops(t, steps, { change: { days, course: { places, isSame: false } } }),
+    clocks = list => list.map(([, , at, random]) => [Math.round(at), random]);
+  assert.equal(changed.seen[0].pictures[0], alone.seen[0].pictures[0]);
+  assert.deepEqual(clocks(changed.places), clocks(places));
+});
+
+test('a course knows how far it is to its next place, and leaves out those to which the steps do not come', () => {
+  const places = [
+      ['find "Play" 1', 10, 1000.5, 7],
+      ['shot shop 1', 20, 1400, 8],
+      ['find "Buy" 1', 5, 1500, 9]
+    ],
+    course = createCourse({ places });
+  assert.equal(course.left(4), 6);
+  assert.equal(course.comes('find "Play" 1', 7), 3);
+  assert.deepEqual(course.goesOn('find "Play" 1'), { rest: undefined, day: 1000.5, random: 7 });
+  assert.equal(course.left(12), 18);
+  // The steps are longer than then: they do not go on at a place that the course did not have.
+  assert.equal(course.comes('find "Sell" 1', 30), 0);
+  assert.equal(course.goesOn('find "Sell" 1'), undefined);
+  assert.equal(course.left(40), 0);
+  // One that is left out says nothing of how far it is to the next.
+  assert.equal(course.comes('find "Buy" 1', 50), 0);
+  assert.equal(course.left(50), Infinity);
+  // Back at an earlier place.
+  assert.equal(course.comes('shot shop 1', 60), 0);
+  const other = createCourse({ places, isSame: false });
+  assert.deepEqual(
+    [other.left(0), other.comes('find "Play" 1', 1), other.goesOn('find "Buy" 1').random],
+    [Infinity, 0, 9]
+  );
+  assert.equal(createCourse().left(3), Infinity);
 });
 
 test('a game that is further than the original goes less from there on', async t => {

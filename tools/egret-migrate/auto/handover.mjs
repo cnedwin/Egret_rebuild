@@ -9,7 +9,7 @@ import path from 'node:path';
 import { json } from '../inspect.mjs';
 import { filesAt, readJson, textIn } from './gates.mjs';
 import { isPiece, partsText } from './jobs.mjs';
-import { checkLedger, notesOf, PLAY } from '../rewrite/review.mjs';
+import { checkLedger, COURSES, coursesIn, keepCourses, notesOf, PLAY } from '../rewrite/review.mjs';
 import { COMMON_GUIDE } from './prompts.mjs';
 import { gather, mainReason, reportPage, reportText } from './report.mjs';
 import { speaksChinese } from './say.mjs';
@@ -234,7 +234,7 @@ const isPlain = one =>
 
 /**
  * Notes how the game was played, for a later `guard`: what stood in its address, its language and window, and the time
- * of day on each way. The project may be shown to anybody, so it names what is not kept, and no more.
+ * of day and its course on each way. The project may be shown to anybody, so it names what is not kept, and no more.
  */
 function notePlay({ run, folder }, project) {
   const { query, storage, seed, language, view, density, backend } = run.options ?? {},
@@ -261,6 +261,7 @@ function notePlay({ run, folder }, project) {
       ...(names?.length && { names })
     })
   );
+  keepCourses(path.join(project, COURSES), coursesIn(path.join(folder, path.basename(COURSES))));
 }
 
 /** Writes all of it into the project and the folder of the run. */

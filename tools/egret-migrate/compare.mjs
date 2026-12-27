@@ -505,7 +505,8 @@ export async function openSide(browser, name, shared) {
      */
     async find(what, { off = [0, 0], within = 300 } = {}) {
       const meeting = await side.comes?.(`find ${JSON.stringify(what)}`);
-      let looks = 0;
+      let looks = 0,
+        isClear = false;
       const placeOf = node => middleOf(node).map((at, n) => at + off[n]),
         placeIn = (told, place) => inPage(side.aim ?? told, place),
         spotOf = (told, place) => ({
@@ -524,13 +525,15 @@ export async function openSide(browser, name, shared) {
           if (found) {
             const place = placeOf(found),
               over = await page.evaluate(whatCovers, { n: found.n, x: place[0], y: place[1] });
+            isClear = !over;
             if (over) why = `${JSON.stringify(what)} lies behind ${over}.`;
             else if (++looks === 3 || frames >= within) return spotOf(told, place);
           }
           if (frames >= within) throw new Error(why);
           return undefined;
         },
-        async () => (looks ? await side.stride?.() : undefined) ?? 2
+        // Whatever hides it goes away in its own time.
+        async () => (isClear ? await side.stride?.() : undefined) ?? 2
       );
       if (!(await side.align?.(meeting))?.wait) return spot;
       // It may have moved on while this game waited for the other one.

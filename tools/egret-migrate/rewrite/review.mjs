@@ -18,7 +18,7 @@ import { watchShaders } from '../shaders/evidence-page.mjs';
 import { askedAnew } from './find.mjs';
 import { awaitDevice, gameState, printsOf, printSounds, turnChance } from './game-page.mjs';
 import { createLive } from './live.mjs';
-import { createMeetingPoint, FRAME_MS, keepAges, keepPace, momentOf } from './moments.mjs';
+import { createCourse, createMeetingPoint, FRAME_MS, keepAges, keepPace, momentOf } from './moments.mjs';
 import { keysUnder } from './resources.mjs';
 import { compareScreens, compareSounds, compareWords, createEar, ficklePaths, worstOf } from './review-judge.mjs';
 import { reviewPage, reviewText } from './review-report.mjs';
@@ -49,7 +49,18 @@ const STRIDE = 60;
 const ROUND_MS = 10_000;
 /** What a project keeps of how it was played: the times of day, and the names that things got since. */
 export const PLAY = 'design/play.json';
+/** The course that the game took on every way, beside the original. */
+export const COURSES = 'design/courses.json';
 const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
+export const coursesIn = file => (file && isFile(file) ? readJson(file) : {});
+
+/** Adds courses to those of a file. They are long, so each has one line. */
+export function keepCourses(file, courses) {
+  const lines = Object.entries({ ...coursesIn(file), ...courses }).map(one =>
+    one.map(part => JSON.stringify(part)).join(': ')
+  );
+  if (lines.length) fs.writeFileSync(file, `{\n${lines.join(',\n')}\n}\n`);
+}
 
 /**
  * What the ledger of a rewrite still lacks. `textOf` gives what a file of the project holds, or nothing for a file
@@ -308,12 +319,19 @@ async function openPlayer(browser, name, shared) {
   };
   const { point } = shared,
     { step, shot, down, tapOn, dragOn, press } = side,
+    course = shared.course && createCourse(shared.course),
+    isFirst = name === 'old',
     calls = new Map(),
-    ages = async () => (await side.evaluate(momentOf))?.ages ?? [];
+    ages = async () => (await side.evaluate(momentOf))?.ages ?? [],
+    /** How many frames this game may go on: the first one as its course says, and the others beside it. */
+    way = isThere =>
+      isFirst ? (course?.left(side.frames) ?? Infinity) : point.wayOf(name, side.frames, ages, isThere);
   /** By how many frames this game is further in its scene than the original was where they met, and what it left out. */
   let early = 0,
-    skipped = 0;
-  if (name === 'old')
+    skipped = 0,
+    last = 0;
+  side.places = [];
+  if (isFirst)
     side.step = async (frames = 1) => {
       for (let rest = frames; rest > 0; rest -= STRIDE) {
         await step(Math.min(rest, STRIDE));
@@ -326,7 +344,7 @@ async function openPlayer(browser, name, shared) {
       at = `${call} ${nth}`;
     calls.set(call, nth);
     // What was left out on the way was meant for another place, to which only the original comes.
-    if (skipped && !point.isAt(at)) await side.step(skipped);
+    if (skipped && !isFirst && !point.isAt(at)) await side.step(skipped);
     skipped = 0;
     return { at, from: side.frames };
   };
@@ -335,30 +353,38 @@ async function openPlayer(browser, name, shared) {
    * long that was, and by how many frames the clock of each game is ahead of its own now.
    */
   side.align = async ({ at, from }) => {
+    const lacks = (isFirst && course?.comes(at, side.frames)) || 0;
+    if (lacks) await side.step(lacks);
     const moment = (await side.evaluate(momentOf)) ?? { ages: [], now: 0, rest: 0 },
       met = await point.meet(name, { at, ...moment, taken: side.frames - from, frames: side.frames });
     if (met.wait) await side.step(met.wait);
     if (met.lag !== undefined) early = Math.max(0, met.lag);
-    // The second run of the original has a time of its own, so that it shows what goes by that.
-    await side.evaluate(keepPace, name === 'new' ? met : { ...met, day: undefined });
+    if (met.day !== undefined) {
+      side.places.push([at, side.frames - last, Number(met.day.toFixed(4)), met.random]);
+      last = side.frames;
+    }
+    const noted = course?.goesOn(at),
+      // The second run of the original has a time of its own, so that it shows what goes by that.
+      isTimed = name === 'new' || (isFirst && noted);
+    await side.evaluate(keepPace, { ...met, ...noted, ...(!isTimed && { rest: met.rest, day: undefined }) });
     side.aim = met.frame;
-    return met;
+    return { ...met, wait: met.wait + lacks };
   };
-  if (name !== 'old')
+  if (!isFirst || course)
     side.stride = async () => {
-      const way = await point.wayOf(name, side.frames, ages, true);
-      if (way !== Infinity) return Math.min(2, way);
+      const left = await way(true);
+      if (left !== Infinity) return Math.min(2, left);
       const spared = Math.min(2, early);
       early -= spared;
       return 2 - spared;
     };
   /** So many frames as the steps say, but no more than until this game is as far as the original at its next place. */
   const go = async (frames = 1) => {
-    if (name === 'old') return side.step(frames);
+    if (isFirst && !course) return side.step(frames);
     const spared = Math.min(frames, early);
     early -= spared;
     for (let rest = frames - spared; rest > 0; ) {
-      const part = Math.min(rest, STRIDE, await point.wayOf(name, side.frames, ages));
+      const part = Math.min(rest, STRIDE, await way());
       if (part === 0) {
         skipped += rest;
         return;
@@ -512,7 +538,8 @@ export function createMeetings(noted) {
 
 /**
  * Plays one steps file on every side at once. Each side is a player who comes for the first time. `change` is there when
- * all of them are versions of one game: `days` holds the times at which it was played before.
+ * all of them are versions of one game: `days` holds the times at which it was played before, and `course` the way that it
+ * went then. Answers with both as they were now.
  */
 export async function playSides(browser, plans, { run, storage }, { control, change, ...shared }, milliseconds) {
   const meetings = createMeetings(change?.days),
@@ -521,7 +548,10 @@ export async function playSides(browser, plans, { run, storage }, { control, cha
   // All of them open before any plays: a game that already runs takes the time in which another one has to start.
   const sides = await Promise.all(
     plans.map(({ name, ...plan }) =>
-      openPlayer(browser, name, { ...shared, meetings, trail, point, milliseconds, control: control(storage), ...plan })
+      openPlayer(browser, name, {
+        ...{ ...shared, meetings, trail, point, milliseconds, course: change?.course },
+        ...{ control: control(storage), ...plan }
+      })
     )
   );
   await Promise.all(
@@ -544,7 +574,7 @@ export async function playSides(browser, plans, { run, storage }, { control, cha
     })
   );
   await Promise.all(sides.map(side => side.close()));
-  return Object.assign(sides, { days: meetings.told });
+  return Object.assign(sides, { days: meetings.told, places: sides[1]?.places ?? [] });
 }
 
 /**
@@ -658,6 +688,7 @@ async function printOriginals(browser, root, files) {
  */
 async function playAll(options, steps, { ledger, study, before, web, project, out }) {
   const { days = {}, names = [] } = notesOf(project),
+    courses = coursesIn(project && path.join(project, COURSES)),
     view = viewOf(options.view, ledger.page),
     density = options.density ?? 1,
     milliseconds = (options.seconds ?? 300) * 1000,
@@ -729,7 +760,14 @@ async function playAll(options, steps, { ledger, study, before, web, project, ou
           live: live?.way(index, steps.length, one.frames),
           ...{ view, density, language: options.language ?? 'zh-CN', query: queryOf(options, one.query) },
           ...{ out, servers, known, keys, control: storage => controlOf(options, storage) },
-          ...(before && { change: { days: days[one.name] ?? [] } }),
+          ...(before && {
+            change: {
+              days: days[one.name] ?? [],
+              ...(courses[one.name] && {
+                course: { places: courses[one.name].places, isSame: courses[one.name].steps === one.print }
+              })
+            }
+          }),
           // `level` may have a picture `2-start`, and `level-2` one called `start`.
           fileOf: label => fileOf(several ? `${one.name}: ${label}` : label)
         };
@@ -771,6 +809,16 @@ async function playAll(options, steps, { ledger, study, before, web, project, ou
       for (const source of old.drew) drew.add(source);
       played.push({ name: one.name, old, new: next, again, days: one.sides.days });
     }
+    // A version that is held against an earlier one goes the course of the migration, which had the original beside it.
+    if (!before)
+      keepCourses(
+        path.join(out, path.basename(COURSES)),
+        Object.fromEntries(
+          runs
+            .filter(one => one.sides.places.length)
+            .map(one => [one.name, { steps: one.print, places: one.sides.places }])
+        )
+      );
     const strange = played.flatMap(part => part.new.heard).some(one => !known.includes(one.sha256));
     if (strange && originals.length) {
       const prints = await printOriginals(

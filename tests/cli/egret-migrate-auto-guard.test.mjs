@@ -147,7 +147,8 @@ const open = () => {
     goto: async url => void (says = await (await fetch(url)).json()),
     evaluate: async (run, given) => {
       if (/compare\\.meet/.test(run)) return says.met ? undefined : ((says.met = true), { nth: 1, day: says.day ?? 12345 });
-      if (/setDay/.test(run) && typeof given === 'number') says.describeGame.tree.children[0].text = 'at ' + given;
+      const day = given?.day ?? given;
+      if (/setDay/.test(run) && typeof day === 'number') says.describeGame.tree.children[0].text = 'at ' + day;
       return says[run.name] ?? null;
     }
   };
@@ -201,8 +202,20 @@ test('steps go on with other words, and with the ones that were noted', async t 
   assert.equal(second.renamed, undefined);
   // Both were given the time that was noted.
   assert.deepEqual(second.starts[0].days, [777]);
-  for (const side of ['old', 'new'])
-    assert.equal(read(path.join(dir, 'two', `${side}-home.json`)).tree.children[0].text, 'at 777');
+  const clocks = out =>
+    ['old', 'new'].map(side => read(path.join(dir, out, `${side}-home.json`)).tree.children[0].text);
+  assert.deepEqual(clocks('two'), ['at 777', 'at 777']);
+  // The migration also noted how late it was at each place of the steps, for both of them.
+  const moment = { momentOf: { ages: [], now: 0, rest: 0, random: 1, day: 5 } };
+  put(dir, {
+    'design/courses.json': { shop: { steps: 'other steps', places: [['shot home 1', 3, 900, 5]] } },
+    'earlier/index.html': { ...pageOf(...home('Shop')), ...moment },
+    'now/index.html': { ...pageOf(...home('Store')), ...moment }
+  });
+  await played(dir, ['shop'], { out: path.join(dir, 'three') });
+  assert.deepEqual(clocks('three'), ['at 900', 'at 900']);
+  // It is for those that come later, and this look at two versions does not change it.
+  assert.equal(fs.existsSync(path.join(dir, 'three/courses.json')), false);
 });
 
 test('steps that end at the same place in both versions are not the fault of the change', async t => {
@@ -580,8 +593,9 @@ test('how the game was played is noted without its secrets, and what is missing 
         ...{ language: 'zh-CN', seed: 5 }
       }
     },
-    folderOfRun = path.join(dir, 'game-migration');
-  put(folderOfRun, { 'run.json': run });
+    folderOfRun = path.join(dir, 'game-migration'),
+    courses = { '01-shop': { steps: 'abc', places: [['find "Buy" 1', 12, 99.5, 7]] } };
+  put(folderOfRun, { 'run.json': run, 'courses.json': courses });
   const state = { run, folder: folderOfRun, change: act => act(), note() {}, save() {} };
   fs.mkdirSync(path.join(project, 'src/parts'));
   await handOver(state, { project, blank: { units: [] }, language: 'zh-CN' });
@@ -590,6 +604,9 @@ test('how the game was played is noted without its secrets, and what is missing 
     ...{ schemaVersion: 1, migration: '../game-migration', with: { query: ['seed=7'], seed: 5, language: 'zh-CN' } },
     ...{ lacks: ['openKey', 'token', 'room', 'storage'], days: { '01-shop': [123.5] }, names: [['Go', '走']] }
   });
+  // The way that the game went beside the original, each on a line of its own.
+  assert.deepEqual(read(path.join(project, 'design/courses.json')), courses);
+  assert.equal(fs.readFileSync(path.join(project, 'design/courses.json'), 'utf8').split('\n').length, 4);
   // With the migration gone, whoever looks hears what they would have to give.
   fs.rmSync(folderOfRun, { recursive: true });
   const told = [],

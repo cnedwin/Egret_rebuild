@@ -98,7 +98,7 @@ export function momentOf() {
 export function keepPace({ rest, random, day }) {
   const clock = window.__compare;
   if (day !== undefined) clock.setDay(day);
-  clock.rest = rest;
+  if (rest !== undefined) clock.rest = rest;
   if (random !== undefined) clock.random = random;
 }
 
@@ -146,6 +146,38 @@ export function wayTo(first, other) {
       .map(([words, age]) => (its.has(words) && isFresh(other, words, its.get(words)) ? age - its.get(words) : age))
       .sort((one, two) => one - two);
   return ways.length < LEAST ? Infinity : Math.max(1, ways[(ways.length - 1) >> 1]);
+}
+
+/**
+ * The course of a game along a way: how many frames it went from each place of the steps to the next one, and by which
+ * time of day and which chance it went on there. A comparison leads the new game beside the original. A later version of
+ * it has no original beside it, and goes the noted course once more: otherwise chance would bring something else to where
+ * the steps press. Steps that are not `isSame` as then may ask for more frames than the course had. They keep to its time
+ * and chance alone.
+ */
+export function createCourse({ places = [], isSame = true } = {}) {
+  const known = new Map(places.map((one, n) => [one[0], n]));
+  let next = 0,
+    from = 0;
+  const wayTo = (n, frames) => (isSame && places[n] ? Math.max(0, from + places[n][1] - frames) : undefined);
+  return {
+    /** How many frames there are to go until the next place for one that has gone `frames` in all. */
+    left: frames => wayTo(next, frames) ?? Infinity,
+    /** Comes to a place after `frames` in all. Answers with the frames that it still has to go there. */
+    comes(at, frames) {
+      const n = known.get(at) ?? -1;
+      if (n < next) return 0;
+      const lacks = (n === next && wayTo(n, frames)) || 0;
+      next = n + 1;
+      from = frames + lacks;
+      return lacks;
+    },
+    /** What a game goes on with at a place, or nothing where the course does not know it. */
+    goesOn(at) {
+      const [, , day, random] = places[known.get(at)] ?? [];
+      return day === undefined ? undefined : { rest: undefined, day, random };
+    }
+  };
 }
 
 /** Nobody waits longer than so many milliseconds for the others, whatever became of them. */

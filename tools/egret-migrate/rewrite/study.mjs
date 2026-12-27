@@ -100,12 +100,10 @@ export async function loadSteps(files, code, confined = false) {
     if (typeof run !== 'function')
       refuse(code, `${file} is no steps file: it exports no default function that takes a player.`);
     // Two files of one name lie in two folders.
-    const name = path.basename(file).replace(/\.\w+$/, '');
+    const name = path.basename(file).replace(/\.\w+$/, ''),
+      text = fs.readFileSync(file, 'utf8');
     loaded.push({
-      run,
-      storage,
-      query,
-      frames: framesIn(fs.readFileSync(file, 'utf8')),
+      ...{ run, storage, query, frames: framesIn(text), print: hash(text).slice(0, 16) },
       name: names(loaded.some(one => one.name === name) ? `${name}-${index + 1}` : name)
     });
   }

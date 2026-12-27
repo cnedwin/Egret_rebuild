@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { rm } from '../files.mjs';
 import { json } from '../inspect.mjs';
-import { checkLedger } from '../rewrite/review.mjs';
+import { checkLedger, COURSES, coursesIn, keepCourses } from '../rewrite/review.mjs';
 import { checkPiece, joinPart, LEDGER, lookAtPart, partPlace, readJson, textIn, writePart } from './gates.mjs';
 import { changedByHand, changedFiles, closeFolder, DESK, git, giveBack, keep, openFolder, takeOver } from './git.mjs';
 import { remember, usually } from './pace.mjs';
@@ -468,10 +468,13 @@ export async function workThrough(state, kit) {
     const folder = path.relative(state.folder, out).split(path.sep).join('/'),
       accepted = (run.accepted ??= {});
     // A game may take its chance from the time of day. `guard` has no original to ask for it.
-    if (!job.view)
+    if (!job.view) {
       state.change(() => {
         for (const { name, days } of starts) if (days) (run.days ??= {})[name] = days;
       });
+      const courses = path.basename(COURSES);
+      keepCourses(path.join(state.folder, courses), coursesIn(path.join(out, courses)));
+    }
     for (const one of screens.list) {
       // What was cut off by the clock says nothing. The next time shows it.
       if (one.status === 'missing' && late.includes(`${one.steps}.mjs`)) continue;
