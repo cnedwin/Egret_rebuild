@@ -27,7 +27,9 @@
 ## 2. 一步一步来
 
 1. **先看。** 把 `design.md` 读完，把 `design/original/screens` 里的图都看一遍。原作本身在 `study` 写出的 `original/web` 目录里，用任何一个本机网页服务器都能运行。这样打开时，画面由白鹭 7 来画；截图和 `review` 用的是原作自己的渲染器。两者不一样时，以截图为准。复制一份，把里面的 `js/egret7-classic.js` 清空，在你的浏览器里也由它自己来画。
-2. **把工程目录交给 Git，让 Wing 先取回引擎 7.5.0，然后才在它的窗口里打开工程。** 下面的命令会取回引擎，并写出类型检查要用的 `types/`。第一屏是图廊：用方向键翻，每份界面都和它的截图比一比。
+先核对工程记录的引擎版本和 Wing 实际载入的版本。Wing 1.8.0 和 1.8.1 自带引擎 7.5.0。要验证 7.6.0，先在 Wing 中准备匹配的引擎和类型文件。下面的版本切换步骤需要在 Wing 能取到该版本后执行。
+
+2. **把工程目录交给 Git，让 Wing 先取回引擎 7.6.0，然后才在它的窗口里打开工程。** 下面的命令会取回引擎，并写出类型检查要用的 `types/`。第一屏是图廊：用方向键翻，每份界面都和它的截图比一比。
 3. **写步骤脚本。** 步骤脚本像玩家一样玩游戏，同一份脚本既玩原作，也玩新游戏。它按画面上显示的内容找东西。游戏里能走的每条路都写一份：第一次进入、每个窗口、赢一局、输一局、切到别的应用再回来、带着旧存档回来。
 4. **写公共层**，其余代码都靠它：文字、事件、存档、声音、切换画面、窗口、飘字提示、加载画面、`src/main.ts`。第 3 节有一份小的。
 5. **按 `design.md` 的顺序写各个文件。** 同时打开三样东西：旧文件、它在 `design/ledger.json` 里的条目、截图。从头到尾把旧文件过一遍。
@@ -40,7 +42,7 @@ WING=http://127.0.0.1:4777/api
 JSON='content-type: application/json'
 curl -s -o /dev/null -H "$JSON" -d "{\"folderPath\":\"$PWD\"}" $WING/projects/open-external
 curl -s -o /dev/null "$WING/engines?project=sample-game"   # fetches the engine
-curl -s -H "$JSON" -d '{"engine":"7.5.0"}' $WING/projects/sample-game/engine   # writes types/. Repeat it until the state is "ready"
+curl -s -H "$JSON" -d '{"engine":"7.6.0"}' $WING/projects/sample-game/engine   # writes types/. Repeat it until the state is "ready"
 
 npx --yes --package typescript@5.9.3 tsc -p .
 node --test "tests/*.test.ts"
@@ -126,7 +128,7 @@ import { registerHome } from './home/HomeScene.ts';
 import { registerLoading } from './scenes/loading.ts';
 import { STAGE } from './stage.ts';
 
-// These lines of the template stay: the page as the original had it, and a word until Wing has fetched Egret 7.5.0.
+// Keep the page setup and the message shown until the selected engine exposes createSkinUi.
 dressPage();
 await wingPlay({
   ...STAGE,
@@ -135,7 +137,7 @@ await wingPlay({
   // A game with the ranking of friends of WeChat keeps this line of the template too: onFrameTiming: drawSharedCanvas,
   async setup(game, wing) {
     if (!engineIsReady) {
-      game.text('Egret 7.5.0 …', { x: STAGE.width / 2, y: STAGE.height / 2, align: 'center', size: 32 });
+      game.text('Egret 7.5+ · createSkinUi …', { x: STAGE.width / 2, y: STAGE.height / 2, align: 'center', size: 32 });
       return;
     }
     // Every change of screen comes through here again; what is made once stays.

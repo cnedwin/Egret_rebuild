@@ -10,10 +10,12 @@
 
 老游戏要照原样重新运行、以后很少改，或者只剩下发布出来的网页版时，使用 `port`。三条路线的比较见 [README](README.zh-CN.md#选择路线)。报错代码见[诊断码说明](DIAGNOSTICS.zh-CN.md)。
 
+Migrate 1.6.0 默认使用引擎 7.6.0。运行 `egret-migrate doctor` 核对本机找到的引擎。要指定其他构建，可给 `doctor`、`inspect`、`convert`、`port`、`study` 或 `review` 加上 `--engine ./egret2d.mjs`。`rewrite` 不接受这个参数。
+
 ## 快速开始
 
 ```sh
-npm install --save-dev @egret/migrate @egret/2d@7.5.0 typescript@5.9.3 playwright-core
+npm install --save-dev --save-exact @egret/migrate@1.6.0 @egret/2d@7.6.0 typescript@5.9.3 playwright-core
 npx egret-migrate doctor
 npx egret-migrate port --source ./old-game --out ./ported
 npx egret-migrate compare --ported ./ported --old ./old-game --out ./compared
@@ -28,7 +30,7 @@ npx egret-migrate compare --ported ./ported --old ./old-game --out ./compared
 | 项目 | 来源 |
 | --- | --- |
 | Node.js 26 或更新版本 | [nodejs.org](https://nodejs.org) |
-| 白鹭 7.5.0 浏览器文件 | `@egret/2d@7.5.0`，或用 `--engine <egret2d.mjs>` 指定 |
+| 白鹭 7.6.0 浏览器文件 | `@egret/2d@7.6.0`，或用 `--engine <egret2d.mjs>` 指定 |
 | 白鹭 5 模块，5.1.0 到 5.4.1 | 工程里的 `libs/modules`。没有这个目录时，先运行一次 `egret build -e`，或用 `--classic-modules <白鹭 5 引擎目录>` 指定 |
 | TypeScript 5 | `typescript@5.9.3`，或用 `--typescript <模块>` 指定。没有编译器时，使用上次编译留在 `bin-debug` 里的脚本，报告会注明 |
 | esbuild | 可选，发布版用它压缩游戏脚本 |
@@ -195,6 +197,7 @@ export default async player => {
 
 - 移植结果是网页游戏。白鹭 7 的原生播放器、桌面宿主和小游戏包里没有网页环境，无法运行它。没有网页版的微信小游戏工程无法移植。
 - 白鹭 5 模块的体积仍然保留，另外再加上白鹭 7。`port.json` 列出两者的大小。
+- 使用 `auto` 时，WebGPU 的设备限制可能导致 7.6 在启动时改用 WebGL2。出现 `BACKEND_FALLBACK` 时核对实测后端，单独记录 WebGPU 的验收结果。
 - 移植版仍会占用页面内存和显存。白鹭 7.5.0 会回收不再使用的纹理页。设备内存未知时，待用页的自动预算从 128 MiB 起步，有内存信息时可能更低或更高，运行中也会调整。当前画面正在使用的纹理可以超过这个数。请用目标设备验证。
 - 5.0 的工程需要换用 5.1 到 5.4 的模块。不支持 4.x 及更早版本。
 - 图形边缘正好落在像素行正中时，WebGPU 的取舍方式不同，个别像素可能与原版不一样。WebGL 2 没有这个差别。

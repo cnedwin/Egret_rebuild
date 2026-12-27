@@ -25,6 +25,8 @@ GitHub 在 2026 年 11 月 22 日核对时对两个更早版本的标签和发�
 
 ## 7.6.0 更新内容
 
+Migrate 1.6.0 的新工程默认使用引擎 7.6.0。用 `doctor` 检查所选引擎包是否包含可选的 `display` 模块。`rebuild` 保留工程锁定的引擎版本。升级时请用 `upgrade` 输出到新目录，并在同一来源下核对存档。
+
 从 `@egret/engine/display` 按需导入。旧项目默认沿用原有的显示顺序和几何命中规则。自行构建单文件时，给 `tools/pack-single-file.mjs` 传入 `--with display` 或 `--with studio,display`，所有模块都从同一份引擎导入。
 
 - [快照与缓存](display-textures-76.md) · 用 `createRenderTexture2D` 截取子树的当前画面。对静态面板使用 `cacheAsBitmap`，输入仍由原来的对象处理。无法缓存时，面板继续直接绘制。
