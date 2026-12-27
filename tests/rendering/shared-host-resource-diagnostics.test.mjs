@@ -180,6 +180,40 @@ for (const backend of ['GPU', 'GL']) {
     })
   );
 
+  for (const reverse of [false, true])
+    test(`${backend} overlapping cold uploads respect the READY limit in ${reverse ? 'reverse' : 'staging'} order`, async () =>
+      withBackend(
+        backend,
+        async p => {
+          const [first] = await p.images(1);
+          const one = p.stage(p.capture());
+          await p.ready(one);
+          first.visible = false;
+          await p.images(1);
+          const two = p.stage(p.capture());
+          await p.ready(two);
+
+          // Both pages finish uploading before either frame can fill the READY budget.
+          const staged = resources(p.h);
+          assert.equal(staged.current.pending.frames, 2);
+          assert.equal(staged.totals.pageWriteBytes, 2 * MiB);
+          assert.equal(staged.current.images.readyBytes, 0);
+
+          await p.finish(reverse ? two : one);
+          assert.equal(resources(p.h).current.images.readyBytes, MiB);
+          await p.finish(reverse ? one : two);
+          await p.idle();
+          const settled = resources(p.h);
+          assert.equal(settled.totals.pageWriteBytes, 2 * MiB);
+          assert.equal(settled.highWater.images.readyBytes, MiB);
+          assert.equal(settled.current.images.readyBytes, MiB);
+          assert.equal(settled.current.images.readyEntries, 1);
+          assert.equal(settled.current.images.pinnedReadyBytes, 0);
+          assert.equal(settled.current.images.allocatedLogicalBytes, MiB);
+        },
+        { maxReadyPageBytes: MiB }
+      ));
+
   test(backend + ' forty one-MiB pages all stay READY under the default 128 MiB residence', async () =>
     withBackend(backend, async p => {
       resources(p.h);
