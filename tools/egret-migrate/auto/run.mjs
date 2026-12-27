@@ -26,6 +26,10 @@ import { startWing } from './wing.mjs';
 /** The stages, in their order. */
 export const STAGES = ['tools', 'study', 'scout', 'rewrite', 'write', 'hand-over'];
 const EXPLORE_SECONDS = 900,
+  /** So long one way may take when both games are played. A slow computer gets more once it needs that. */
+  PLAY_SECONDS = 300,
+  /** The original is studied once, so its ways get as long as they may need on any computer. */
+  STUDY_SECONDS = 1800,
   WORKERS = 2,
   /** An agent writes steps for what the exploration did not reach, so many times at most. */
   SCOUT_ROUNDS = 2,
@@ -163,7 +167,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
     if (!['waiting', 'done'].includes(job.status)) {
       // What was set aside gets another chance, with what the user said since.
       const rested = job.status === 'aside';
-      Object.assign(job, { status: 'waiting', idle: 0, again: true, why: undefined });
+      Object.assign(job, { status: 'waiting', idle: 0, again: true, why: undefined, agreed: undefined });
       if (rested) Object.assign(job, { best: undefined, session: undefined, looks: 0 });
       // Someone who begins anew needs the whole task. That of a comparison is whole already.
       if (rested || (!job.session && isPiece(job))) job.next = undefined;
@@ -239,7 +243,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
     fs.rmSync(place, { recursive: true, force: true });
     const summary = await runCommand(
       [
-        ...['study', '--source', source, '--out', place, '--live', show.folder],
+        ...['study', '--source', source, '--out', place, '--live', show.folder, '--seconds', String(STUDY_SECONDS)],
         ...flags(given, FOR_STUDY),
         ...common(),
         ...more
@@ -434,7 +438,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
             ...flags({ ...given, ...(job.density && { density: job.density }) }, FOR_REVIEW),
             ...flags({ view: job.view ?? given.view }, ['view']),
             ...toolFlags(['typescript', 'esbuild']),
-            ...['--confined', '--live', show.folder]
+            ...['--seconds', String(PLAY_SECONDS * (run.patience ?? 1)), '--confined', '--live', show.folder]
           ],
           { signal, live: show }
         );

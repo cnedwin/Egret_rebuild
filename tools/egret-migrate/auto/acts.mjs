@@ -57,6 +57,7 @@ export function doAct(state, what, body, { wake, stop }) {
       state.change(() =>
         Object.assign(job, {
           ...{ status: 'waiting', why: undefined, idle: 0, best: undefined, looks: 0 },
+          ...{ now: undefined, agreed: undefined },
           ...{ next: undefined, session: undefined, again: true }
         })
       );

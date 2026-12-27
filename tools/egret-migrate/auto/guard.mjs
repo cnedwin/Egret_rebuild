@@ -66,7 +66,7 @@ export async function guardProject(options, { signal, tell = () => {} } = {}) {
     return await reviewChange({
       ...{ before, game, project, out, steps, tell, confined: true, change: { from: about } },
       ...{ view: options.view, density: options.density, language: options.language, backend: options.backend },
-      ...{ seconds: options.seconds, executable: options.executable, playwright: tools.playwright },
+      ...{ seconds: options.seconds ?? 900, executable: options.executable, playwright: tools.playwright },
       page: { 'content-width': String(width ?? 720), 'content-height': String(height ?? 1280) }
     });
   } finally {

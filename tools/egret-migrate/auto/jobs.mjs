@@ -25,6 +25,9 @@ const FRESH = 2,
   MOST_PICTURES = 6,
   /** What a page says that the computer kept from working, and not the game. */
   HICCUP = /did not start within|Timeout \d+ms exceeded|Target (?:page|closed)|browser has been closed/,
+  /** What says that a computer draws slowly, or has much else to do. The ways get so many times as long, at most. */
+  LATE = /The time ran out/,
+  PATIENCE = 9,
   /** Minutes to wait when an agent cannot work, longer each time. */
   WAITS = { network: [0.5, 1, 2, 5, 10], busy: [1, 3, 5, 10, 15], other: [5, 10, 20, 30, 60] };
 
@@ -62,6 +65,20 @@ const wordsOf = text => {
   const told = text.split(/^# Open entries of the ledger/m)[0].replace(/^The ledger .*\n/m, '');
   return told.length > MOST_WORDS ? `${told.slice(0, MOST_WORDS)}\n… and more of the same kind.` : told.trim();
 };
+
+/** The steps files that the clock cut off, by what a comparison says of them. With one file it names none. */
+export const lateWays = (steps, failures) => {
+  const told = Object.values(failures)
+    .flat()
+    .filter(one => LATE.test(one));
+  return steps.filter(one =>
+    told.some(text => steps.length === 1 || text.startsWith(`${one.replace(/\.mjs$/, '')}: `))
+  );
+};
+/** The ways of a job that agree with the original so far, with those that were just played, but for some. */
+const agreedWith = (job, steps, but = []) => [
+  ...new Set([...(job.agreed ?? []), ...steps.filter(one => !but.includes(one))])
+];
 
 const median = list => list.toSorted((one, other) => one - other)[Math.floor(list.length / 2)];
 
@@ -288,10 +305,12 @@ export async function workThrough(state, kit) {
    * Takes what the owner has accepted out of a report, and puts its pictures into the album: each screen of the original
    * beside what became of it.
    */
-  function settle(job, { screens, out }) {
+  function settle(job, { screens, out }, late) {
     const folder = path.relative(state.folder, out).split(path.sep).join('/'),
       accepted = (run.accepted ??= {});
     for (const one of screens.list) {
+      // What was cut off by the clock says nothing. The next time shows it.
+      if (one.status === 'missing' && late.includes(`${one.steps}.mjs`)) continue;
       const key = screenKey(one),
         differs = one.status === 'different' || one.status === 'missing';
       // What the owner asked for is no longer like the original, and is right.
@@ -324,7 +343,7 @@ export async function workThrough(state, kit) {
   async function compare(job, taking) {
     for (;;) {
       set(job, { status: 'queued' });
-      const steps = job.now ?? job.steps,
+      const steps = job.now ?? job.steps.filter(one => !job.agreed?.includes(one)),
         report = await inBrowser(async () => {
           await whenGoing();
           set(job, { status: 'playing' });
@@ -334,7 +353,8 @@ export async function workThrough(state, kit) {
           took('playing', job.playTook);
           return answer;
         });
-      settle(job, report);
+      const late = lateWays(steps, report.failures);
+      settle(job, report, late);
       const troubles = [
           ...(job.asked && !job.turns ? [`the owner asks: ${job.asked}`] : []),
           ...troublesOf(report, { whole: job.whole })
@@ -345,6 +365,16 @@ export async function workThrough(state, kit) {
         report: path.relative(state.folder, report.out).split(path.sep).join('/'),
         plays: (job.plays ?? 0) + 1
       });
+      const bad = new Set(list.filter(one => /different|missing/.test(one.status)).map(one => one.steps)),
+        less = steps.filter(one => bad.has(one.replace(/\.mjs$/, '')) || late.includes(one));
+      if (late.length && (run.patience ?? 1) < PATIENCE) {
+        state.change(() => (run.patience = (run.patience ?? 1) * 3));
+        state.note('slow', { job: job.id, ways: late.length });
+        // The others count when nothing speaks against them. Sounds and values are told of all ways together.
+        const clear = !troubles.some(one => !/^(?:stopped|different|missing): /.test(one));
+        set(job, clear ? { now: less, agreed: agreedWith(job, steps, less) } : { now: undefined, agreed: undefined });
+        continue;
+      }
       state.note('played', { job: job.id, same: same + close, open: troubles.length, different, missing });
       // A busy computer can keep a page from opening in time. Before an agent looks for a reason, it gets another try.
       if (
@@ -364,13 +394,11 @@ export async function workThrough(state, kit) {
       }
       troubles.unshift(...report.failures.old.map(one => `steps: ${one}`));
       if (!troubles.length) {
-        if (steps.length >= job.steps.length) return true;
-        // Only those that failed were played again. All of them once more, as what mended one may have broken another.
-        set(job, { now: undefined, best: undefined, idle: 0 });
+        // Those that failed were played first. What mended one may have broken another, so the rest follows.
+        set(job, { now: undefined, agreed: agreedWith(job, steps), best: undefined, idle: 0 });
+        if (job.steps.every(one => job.agreed.includes(one))) return true;
         continue;
       }
-      const bad = new Set(list.filter(one => /different|missing/.test(one.status)).map(one => one.steps)),
-        less = steps.filter(one => bad.has(one.replace(/\.mjs$/, '')));
       if (less.length && less.length < steps.length && !report.failures.new.length) set(job, { now: less });
 
       const folder = await inProject(() => openFolder(project, folderOf(job), job.id));
@@ -410,7 +438,8 @@ export async function workThrough(state, kit) {
         set(job, { status: 'joining' });
         found = await join(job, `Mend what differs in ${job.title ?? job.id}`);
         if (!found) {
-          set(job, { next: undefined });
+          // The game is another one now, so nothing that agreed before counts.
+          set(job, { next: undefined, agreed: undefined });
           return true;
         }
       }
@@ -439,7 +468,7 @@ export async function workThrough(state, kit) {
       begun = false;
       if (!(await mend(job))) return;
     }
-    set(job, { status: 'done', ended: Date.now(), next: undefined, best: undefined });
+    set(job, { status: 'done', ended: Date.now(), next: undefined, best: undefined, agreed: undefined });
     state.note('agrees', { job: job.id });
     await inProject(() => closeFolder(project, folderOf(job), job.id));
   }

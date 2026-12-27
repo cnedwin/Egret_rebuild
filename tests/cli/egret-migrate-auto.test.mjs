@@ -14,7 +14,7 @@ import { causeOf, readEvent, takeTurn } from '../../tools/egret-migrate/auto/age
 import { checkPiece, notOwn, writePart } from '../../tools/egret-migrate/auto/gates.mjs';
 import { beginVersions, keep, openFolder, takeOver } from '../../tools/egret-migrate/auto/git.mjs';
 import { handOver } from '../../tools/egret-migrate/auto/handover.mjs';
-import { troublesOf, workThrough, writeParts } from '../../tools/egret-migrate/auto/jobs.mjs';
+import { lateWays, troublesOf, workThrough, writeParts } from '../../tools/egret-migrate/auto/jobs.mjs';
 import { doAct } from '../../tools/egret-migrate/auto/acts.mjs';
 import { inLayers, planWork } from '../../tools/egret-migrate/auto/plan.mjs';
 import { jsonIn, linesOf } from '../../tools/egret-migrate/auto/prompts.mjs';
@@ -458,6 +458,69 @@ test('pieces become one game, its ways are played, and what differs is mended', 
   await handOver(state, { project: game.project, blank: game.blank, language: 'en' });
   const guide = read(game.project, 'AGENTS.md');
   assert.deepEqual([guide.split('Going on with this game').length, /\nMine\.\n/.test(guide)], [2, true]);
+});
+
+test('a slow computer gets more time, and what agreed is played again only after a change', async t => {
+  const game = await begunGame(t),
+    { run } = game.state,
+    played = [],
+    screen = (steps, name, status) => ({ steps, name: `${steps}: ${name}`, file: `${steps}-${name}`, status });
+  run.jobs.push({
+    ...{ id: 'window', kind: 'walk', names: ['window'], needs: ['way-01'], steps: ['01.mjs', '02.mjs', '03.mjs'] },
+    ...{ units: [], places: [], files: [], skins: [], free: true, view: '720x1560', status: 'waiting', turns: 0 }
+  });
+  await workThrough(
+    game.state,
+    kitOf(
+      game,
+      ({ folder: work }) => {
+        const piece = run.jobs.find(one => one.id === path.basename(work));
+        if (piece.kind === 'walk') put(work, { 'src/a/A.ts': 'export const done = 3;\n' });
+        else writeAll(work, piece);
+        return { text: '', session: 's' };
+      },
+      {
+        async play(job, steps) {
+          const out = path.join(game.dir, 'run/reviews', `${job.id}-${job.plays ?? 0}-${played.length}`),
+            found = more => ({ ...same, ...rest, out, ...more });
+          put(out, { 'review.txt': 'Result.' });
+          if (job.id !== 'window') return found();
+          played.push([run.patience ?? 1, ...steps.map(one => one.slice(0, 2))].join(' '));
+          if (played.length === 1)
+            return found({
+              failures: { old: [], new: ['02: Error: The time ran out. Pass --seconds for more.'] },
+              screens: {
+                ...same.screens,
+                missing: 1,
+                list: [screen('01', 'home', 'same'), screen('02', 'shop', 'missing')]
+              }
+            });
+          if (played.length === 2)
+            return found({ screens: { ...same.screens, different: 1, list: [screen('02', 'shop', 'different')] } });
+          return found({
+            screens: { ...same.screens, list: [screen('01', 'home', 'same'), screen('02', 'shop', 'same')] }
+          });
+        }
+      }
+    )
+  );
+  assert.deepEqual(played, ['1 01 02 03', '3 02', '3 02', '3 01 03']);
+  assert.deepEqual(
+    run.jobs.filter(one => one.id === 'window').map(one => [one.status, one.turns]),
+    [['done', 1]]
+  );
+  // The clock had cut that screen off. Nobody is told that it is missing.
+  assert.equal(run.screens['01: home']?.elsewhere, undefined);
+  assert.equal(run.screens['02: shop']?.elsewhere, undefined);
+});
+
+test('the clock is told apart from the game', () => {
+  const late = 'Error: The time ran out. Pass --seconds for more. | at x';
+  assert.deepEqual(lateWays(['01.mjs'], { old: [], new: [late] }), ['01.mjs']);
+  assert.deepEqual(lateWays(['01.mjs', '02.mjs'], { old: [], new: ['01: Error: No "Buy"'], again: [`02: ${late}`] }), [
+    '02.mjs'
+  ]);
+  assert.deepEqual(lateWays(['01.mjs'], { old: [], new: ['Error: No "Buy"'] }), []);
 });
 
 test('a piece that nobody brings further is set aside with the reason, and the rest goes on', async t => {
