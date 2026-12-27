@@ -595,10 +595,10 @@ part.on(pointer.events.move, ({ payload }) => {
 | `Tween.removeTweens(node)`, `pauseTweens` | `stopMoves(game, node)`, `move(game, node, []).paused = true` |
 | `new Timer(1000, 3)` | `repeat(game, { seconds: 1, times: 3, owner: box, call: count => {} })` |
 | `egret.setTimeout` | `repeat(game, { seconds: 0.5, times: 1, owner: box, call: draw })` |
-| `setInterval`, `setTimeout` of the browser | not `repeat`, which calls once a frame at most: an interval of 35 ms becomes 50. Steps of `Math.floor(ms)` milliseconds in `update`, as in the code after this table |
+| `setInterval`, `setTimeout` of the browser | not `repeat`, which goes by the pictures of the screen, 60 a second: an interval of 35 ms becomes 50. Steps of `Math.floor(ms)` milliseconds in `update`, as in the code after this table |
 | `ENTER_FRAME`, `startTick`, `callLater` | `update(seconds)` of the screen, and its end |
-| `stage.frameRate`, `data-frame-rate` | `frameRate` in `src/stage.ts`, and `game.frameRate = 30` at any time. It says how often the game is drawn at most, and changes no speed. What the old game counted in frames is done in steps as long as its frames; the code after this table shows how |
-| `egret.getTimer()` | `timer(game)` of `src/kit/motion.ts`, in whole milliseconds as before. `game.time * 1000` has parts of a millisecond, and what the old code added up from frame to frame then happens a frame later now and then |
+| `stage.frameRate`, `data-frame-rate` | `frameRate` in `src/stage.ts`, and `game.frameRate = 30` at any time. It says how often the game is drawn at most, and changes no speed: `move`, `repeat` and `clip` still go 60 times a second. What the old game counted in frames is done in steps as long as its frames; the code after this table shows how |
+| `egret.getTimer()` | `timer(game)` of `src/kit/motion.ts`, in whole milliseconds as before; when a finger comes between two frames it tells that moment. `game.time * 1000` has parts of a millisecond, and what the old code added up from frame to frame then happens a frame later now and then |
 | `MovieClip`, `gotoAndPlay('burst', 1)` | `clip(game, { file: CLIPS.mc_fog_json, name: 'fog', art, layer: box, onEnd: done }).play('burst', 1)` |
 | `FRAME_LABEL`, `LOOP_COMPLETE`, `gotoAndStop(3)`, `frameRate` | `onLabel: name => {}`, `onLap: draw`, `mc.stop(3)`, `mc.rate = 10`. `mc.frame` and `mc.frames` tell where it is |
 | `particle.GravityParticleSystem`, `tiled.TMXTilemap` | the next part, “Particles and maps of Tiled” |
@@ -689,7 +689,7 @@ The skins and `src/kit` already do what Egret 5 did. Know it all the same, for c
 | Matter | What Egret 5 does |
 | --- | --- |
 | Time | Tweens count whole milliseconds and begin to move in the next frame. A loop shows its end, then its first values. Of two tweens on one number, the older has the last word |
-| Timers | One call a frame at most, counted from the last: 36 ms are three frames at 60 a second |
+| Timers and tweens | They go by the pictures of the screen, 60 a second, also in a game that is drawn 30 times, so twice in one of its frames. A timer counts from its last call: 36 ms are three pictures, or 50 ms |
 | Order in a frame, in the new game | `move`, then `repeat` and `clip`, then `game.after`, then `update`, then the drawing |
 | Lines of words | A line is as high as its largest letters. A centred line starts at a whole number. Where a height is given, a line whose middle lies outside is left out. From 5.4 on no line begins with a digit. Before, it may: for such a game `src/app/ui.ts` gives `neverFirst` |
 | Pressing | Down and up on the same thing is a tap, wherever the finger was between. The look stays pressed until the finger is lifted, also when it has slid away. A row and the button in it both hear the tap: `onButton` tells them apart |

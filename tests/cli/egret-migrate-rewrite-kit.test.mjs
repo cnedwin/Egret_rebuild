@@ -59,10 +59,11 @@ const { haloed, setEffect, prepareEffects, GRAY, tinted, filled } = await import
 const { move, stopMoves, repeat, clip, holdTime, timer } = await import(
     pathToFileURL(path.join(project, 'motion.ts')).href
   ),
-  { uncaught, page } = await import(pathToFileURL(path.join(project, 'page-clock.mjs')).href);
+  { uncaught, page, performance: clock } = await import(pathToFileURL(path.join(project, 'page-clock.mjs')).href);
 
-/** A game as far as motions need one: a genuine engine, its scope and a layer, stepped at 60 frames a second. */
-async function play(run) {
+/** A game as far as motions need one: a genuine engine, its scope and a layer. Its page was opened `at` milliseconds before. */
+async function play(run, { at = 0, frameRate } = {}) {
+  page.now = at;
   const engine = await egret.createEngine({ host: host().adapter }),
     scope = engine.createScope(),
     ui = scope.use(new egret.Sprite());
@@ -74,12 +75,17 @@ async function play(run) {
     engine,
     scope,
     ui,
+    ...(frameRate && { frameRate }),
     get time() {
       return engine.clock.elapsedSeconds - begun;
     }
   };
-  /** Goes on by a frame, as the page does. */
-  const frame = () => engine.advanceTime(++count / 60);
+  /** Goes on by a frame, as the page and its clock do. */
+  const frame = () => {
+    count++;
+    page.now = Math.max(page.now, at + (count * 1000) / (frameRate ?? 60));
+    engine.advanceTime(count / (frameRate ?? 60));
+  };
   const texture = egret.createTexture(
       egret.createImageData2D({ width: 24, height: 8, pixels: new Uint8Array(24 * 8 * 4) })
     ),
@@ -173,13 +179,127 @@ test('RK02 what a game adds up from frame to frame comes out as with egret.getTi
 });
 
 test('RK02 the time counts from when the page was opened, whenever it is first asked for', async t => {
-  t.after(() => (page.now = 0));
-  page.now = 1250.4;
+  await play(
+    async ({ game, frame }) => {
+      assert.equal(timer(game), 1250);
+      frame();
+      assert.equal(timer(game), 1267);
+    },
+    { at: 1250.4 }
+  );
+  // Its milliseconds are those of `Date.now()`, which begin where the page was opened.
+  t.after(() => delete clock.timeOrigin);
+  clock.timeOrigin = 1.7e12 + 0.7;
+  await play(
+    async ({ game, frame }) => {
+      assert.equal(timer(game), 1251);
+      frame();
+      assert.equal(timer(game), 1267);
+    },
+    { at: 1250.4 }
+  );
+});
+
+// Break caught: a game of 30 frames a second, as most of Egret 5 are, whose timers of 50 milliseconds rang every 67, and
+// in which what a finger began between two frames ran ahead by half a frame.
+for (const { after, began, frames, timers, x, clip: shown, inner } of measured.thirty.begun)
+  test(`RK02 a game of 30 frames a second goes by the pictures of the screen, begun ${after ? 'between two frames' : 'at a frame'}`, async () => {
+    await play(
+      async ({ game, frame, art }) => {
+        // Something has moved before, as in any game.
+        move(game, { x: 0 }, [{ to: { x: 1 }, seconds: 9 }]);
+        frame();
+        // Once the frame is over, its microtasks run, and the finger may come.
+        await null;
+        page.now += (after * 1000) / 60;
+        const start = timer(game),
+          rang = timers.map(([milliseconds]) => {
+            const times = [];
+            repeat(game, { seconds: milliseconds / 1000, times: 4, call: () => times.push(timer(game) - start) });
+            return times;
+          }),
+          thing = { x: 0 },
+          later = { x: 0 },
+          laterRang = [],
+          film = clip(game, { file: measured.clip, name: 'made', art });
+        assert.equal(start, began);
+        move(game, thing, [{ to: { x: 500 }, seconds: 0.5 }]);
+        film.play(1, 2);
+        repeat(game, {
+          ...{ seconds: 0.05, times: 1 },
+          call: () => {
+            move(game, later, [{ to: { x: 200 }, seconds: 0.2 }]);
+            repeat(game, { seconds: 0.05, times: 3, call: () => laterRang.push(timer(game) - start) });
+          }
+        });
+        const upTo = (rings, picture) => rings.filter(([one]) => one <= picture).map(([, time]) => time);
+        for (const picture of frames) {
+          frame();
+          const what = `picture ${picture}`;
+          timers.forEach(([milliseconds, rings], n) =>
+            assert.deepEqual(rang[n], upTo(rings, picture), `${what}, a timer of ${milliseconds}`)
+          );
+          assert.deepEqual(
+            [thing.x, film.frame, later.x],
+            [x[picture - 1], shown[picture - 1], inner.x[picture - 1]],
+            what
+          );
+          assert.deepEqual(laterRang, upTo(inner.timer, picture), what);
+        }
+      },
+      { at: 1900 / 3, frameRate: 30 }
+    );
+  });
+
+// Break caught: what the first press of a game begins running ahead by the part of the frame that was over.
+test('RK02 a clock that is first asked for between two frames does not count the whole of the next one', async () => {
+  await play(
+    async ({ game, frame }) => {
+      frame();
+      await null;
+      page.now += 1000 / 60;
+      const thing = { x: 0 },
+        start = timer(game);
+      move(game, thing, [{ to: { x: 500 }, seconds: 0.5 }]);
+      for (const passed of [17, 50, 83, 117]) {
+        frame();
+        assert.deepEqual([thing.x, timer(game) - start], [passed, passed]);
+      }
+    },
+    { at: 1900 / 3, frameRate: 30 }
+  );
+});
+
+// Break caught: a time that goes back in the frame after a press, or stands still for as long as the game was paused.
+test('RK02 the time never goes back, and a game that stands still has none', async () => {
   await play(async ({ game, frame }) => {
-    assert.equal(timer(game), 1250);
-    page.now += 1000 / 60;
+    const { engine } = game;
+    timer(game);
     frame();
-    assert.equal(timer(game), 1267);
+    // However long the game works at a frame, all of it happens at one time.
+    page.now += 5;
+    assert.equal(timer(game), 16);
+    await null;
+    assert.equal(timer(game), 21);
+    page.now += 4;
+    assert.equal(timer(game), 25);
+    // The time of a frame is that of the picture before it, which may be earlier than the press.
+    engine.advanceTime(1 / 60 + 0.005);
+    assert.equal(timer(game), 25);
+    page.now = 2000 / 60;
+    engine.advanceTime(2 / 60);
+    assert.equal(timer(game), 33);
+    // `game.pause` for ten seconds, with a press in the menu.
+    await null;
+    page.now += 10000;
+    assert.equal(timer(game), 50);
+    for (const [frames, time] of [
+      [3, 50],
+      [4, 66]
+    ]) {
+      engine.advanceTime(frames / 60);
+      assert.equal(timer(game), time);
+    }
   });
 });
 

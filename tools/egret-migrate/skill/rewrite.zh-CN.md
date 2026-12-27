@@ -595,10 +595,10 @@ part.on(pointer.events.move, ({ payload }) => {
 | `Tween.removeTweens(node)`、`pauseTweens` | `stopMoves(game, node)`、`move(game, node, []).paused = true` |
 | `new Timer(1000, 3)` | `repeat(game, { seconds: 1, times: 3, owner: box, call: count => {} })` |
 | `egret.setTimeout` | `repeat(game, { seconds: 0.5, times: 1, owner: box, call: draw })` |
-| 浏览器的 `setInterval`、`setTimeout` | 不能换成 `repeat`：它一帧最多叫一次，35 毫秒会变成 50 毫秒。在 `update` 里按 `Math.floor(ms)` 毫秒一步来走，写法见这张表后面的代码 |
+| 浏览器的 `setInterval`、`setTimeout` | 不能换成 `repeat`：它跟着屏幕的画面走，每秒 60 次，35 毫秒会变成 50 毫秒。在 `update` 里按 `Math.floor(ms)` 毫秒一步来走，写法见这张表后面的代码 |
 | `ENTER_FRAME`、`startTick`、`callLater` | 画面的 `update(seconds)`，以及它的末尾 |
-| `stage.frameRate`、`data-frame-rate` | `src/stage.ts` 里的 `frameRate`，随时可以写 `game.frameRate = 30`。它只管每秒最多画几次，不改快慢。旧游戏按帧数算的事，按它一帧的长度分步做，写法在这张表后面 |
-| `egret.getTimer()` | `src/kit/motion.ts` 的 `timer(game)`，和原来一样是整毫秒。`game.time * 1000` 带小数，旧代码逐帧累加的时间会因此时不时晚一帧 |
+| `stage.frameRate`、`data-frame-rate` | `src/stage.ts` 里的 `frameRate`，随时可以写 `game.frameRate = 30`。它只管每秒最多画几次，不改快慢，`move`、`repeat` 和 `clip` 照旧每秒走 60 次。旧游戏按帧数算的事，按它一帧的长度分步做，写法在这张表后面 |
+| `egret.getTimer()` | `src/kit/motion.ts` 的 `timer(game)`，和原来一样是整毫秒；手指在两帧之间点下来，读到的就是那一刻。`game.time * 1000` 带小数，旧代码逐帧累加的时间会因此时不时晚一帧 |
 | `MovieClip`、`gotoAndPlay('burst', 1)` | `clip(game, { file: CLIPS.mc_fog_json, name: 'fog', art, layer: box, onEnd: done }).play('burst', 1)` |
 | `FRAME_LABEL`、`LOOP_COMPLETE`、`gotoAndStop(3)`、`frameRate` | `onLabel: name => {}`、`onLap: draw`、`mc.stop(3)`、`mc.rate = 10`。`mc.frame`、`mc.frames` 是现在第几幅、一共几幅 |
 | `particle.GravityParticleSystem`、`tiled.TMXTilemap` | 见下一小节“粒子和 Tiled 地图” |
@@ -689,7 +689,7 @@ const doors = cave.layer('marks').objects.filter(one => one.type === 'door');
 | 方面 | 白鹭 5 怎样做 |
 | --- | --- |
 | 时间 | 缓动按整毫秒算，下一帧才开始动。循环时先显示终点，再回到起点。两段缓动改同一个数时，先建的那段说了算 |
-| 定时器 | 一帧最多叫一次，从上一次叫的时候算起：每秒 60 帧时，36 毫秒就是每三帧一次 |
+| 定时器和缓动 | 跟着屏幕的画面走，每秒 60 次，每秒只画 30 次的游戏也一样，所以一帧里可能走两次。定时器从上一次叫的时候算起：36 毫秒就是每三次画面叫一次，也就是 50 毫秒 |
 | 新游戏一帧里的顺序 | 先 `move`，再 `repeat` 和 `clip`，再 `game.after`，再 `update`，最后画出来 |
 | 文字的行 | 行高等于这一行里最大的字。居中的行从整数位置开始。给了高度时，中线落在外面的行不画。5.4 起数字不站在行首。更早的版本可以，这样的游戏在 `src/app/ui.ts` 里写着 `neverFirst` |
 | 按 | 在同一样东西上按下又抬起就是点中，中间手指去过哪里都算。按下的样子一直留到抬手，手指滑到旁边也一样。列表的行和行里的按钮都会收到点击，用 `onButton` 分辨 |

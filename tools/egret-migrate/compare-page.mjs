@@ -59,6 +59,8 @@ export function controlPage({ seed, epoch, storage, online }) {
   };
   window.cancelAnimationFrame = id => void frames.delete(id);
   performance.now = () => now;
+  // Both count from here, so that their milliseconds end at the same moments.
+  Object.defineProperty(performance, 'timeOrigin', { get: () => epoch, configurable: true });
   const RealDate = Date,
     // A number this large is off by up to 0.0002 milliseconds, and a whole one would lose a millisecond.
     today = () => Math.floor(epoch + now + 0.001);

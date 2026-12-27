@@ -8,15 +8,13 @@ interface Clock {
   /** What each move changes and belongs to; the newest is run first, so that of two on one thing the older has the last word. */
   readonly moves: Map<Run, readonly unknown[]>;
   readonly others: Set<Run>;
-  /** What the page's clock is ahead of the game's, so that whole milliseconds begin where those of the page do. */
-  readonly ahead: number;
-  at: number;
-  /** All the time since the page was opened, with what was made up for. */
-  sum: number;
-  time: number;
-  /** Whether everything stands still, and when that began by the page's clock, until a frame has made up for it. */
-  held: boolean;
-  since: number | undefined;
+  /** The time in whole milliseconds: that of the frame while one is made, and that of the page between two frames. */
+  readonly now: () => number;
+  /** Lets something count from now on, and not from the last frame. */
+  readonly begin: (run: Run) => Run;
+  readonly hold: (away: boolean) => void;
+  /** `game.restart` sets the time back, and calls everything off. */
+  readonly renew: () => void;
 }
 
 /**
@@ -38,56 +36,99 @@ function safely(call: () => void): void {
 }
 
 const clocks = new WeakMap<PlayGame, Clock>(),
-  played = (game: PlayGame): number => game.engine.clock.elapsedSeconds * 1000,
-  whole = (milliseconds: number): number => Math.floor(milliseconds + 0.001);
+  /** Whole milliseconds end where those of `Date.now()` do, by which Egret 5 counts. */
+  whole = (milliseconds: number): number => Math.floor(milliseconds + (performance.timeOrigin % 1 || 0) + 0.001);
 function clockOf(game: PlayGame): Clock {
-  const known = clocks.get(game),
-    ahead = known?.ahead ?? performance.now() - played(game),
-    at = whole(played(game) + ahead),
-    clock: Clock = known ?? {
-      ...{ moves: new Map(), others: new Set(), ahead, at, sum: at, time: game.time },
-      ...{ held: false, since: undefined }
+  const known = clocks.get(game);
+  if (known !== undefined) {
+    known.renew();
+    return known;
+  }
+  const moves: Clock['moves'] = new Map(),
+    others: Clock['others'] = new Set(),
+    /** How much of the frame was over when something began in the middle of it. */
+    missed = new WeakMap<Run, number>(),
+    played = (): number => game.engine.clock.elapsedSeconds * 1000;
+  let { time } = game,
+    // By the clock of the page: the time of the last step, when its frame was made, and what it is ahead of the engine.
+    at = performance.now(),
+    seen = at,
+    ahead = at - played(),
+    // In whole milliseconds: the time of the last step, and the latest that the game has heard of.
+    sum = whole(at),
+    told = sum,
+    isNew = true,
+    isHeld = false,
+    isFrame = false;
+  const clock: Clock = {
+    ...{ moves, others },
+    now() {
+      // While the game stands still no more than a frame goes by.
+      const since = isFrame ? 0 : Math.min(performance.now() - seen, 1000 / (game.frameRate ?? 60));
+      return (told = Math.max(told, sum + whole(at + since) - whole(at)));
     },
-    renew = (): void => {
-      // `game.restart` sets the time back, and calls everything off.
-      if (game.time < clock.time) [clock.moves, clock.others].forEach(runs => runs.clear());
-      clock.time = game.time;
-    };
-  renew();
-  if (known !== undefined) return known;
+    begin(run) {
+      missed.set(run, clock.now() - sum);
+      return run;
+    },
+    hold(away) {
+      isHeld = away;
+      // The next frame goes by the clock of the page, so it makes up for all that the engine leaves out.
+      if (away) [ahead, isNew] = [Infinity, true];
+    },
+    renew() {
+      if (game.time < time) [moves, others].forEach(runs => runs.clear());
+      ({ time } = game);
+    }
+  };
+  function goOn(to: number): void {
+    clock.renew();
+    if (isHeld) return;
+    const passed = whole(to) - whole(at),
+      go = (run: Run): void => {
+        const before = Math.min(missed.get(run) ?? 0, passed);
+        if (before > 0) missed.set(run, missed.get(run)! - before);
+        if (before === 0 || before < passed) safely(() => run(passed - before));
+      };
+    at = to;
+    sum += passed;
+    // What is begun in here is moved from the next step on, and what is stopped in here moves no more.
+    const rest = [...others];
+    for (const run of [...moves.keys()].reverse()) if (moves.has(run)) go(run);
+    for (const run of rest) if (others.has(run)) go(run);
+  }
   clocks.set(game, clock);
   game.engine.clock.onTick(game.scope, () => {
-    renew();
-    if (clock.held) return;
-    const at = whole(played(game) + ahead),
-      // The engine leaves out most of the time in which a page had no frames, so this counts by the page's clock.
-      passed = clock.since === undefined ? at - clock.at : whole(performance.now()) - clock.since;
-    clock.at = at;
-    clock.sum += passed;
-    clock.since = undefined;
-    // What is begun in here is moved from the next frame on, and what is stopped in here moves no more.
-    const others = [...clock.others];
-    for (const run of [...clock.moves.keys()].reverse()) if (clock.moves.has(run)) safely(() => run(passed));
-    for (const run of others) if (clock.others.has(run)) safely(() => run(passed));
+    clock.renew();
+    if (isHeld) return;
+    seen = performance.now();
+    // A clock that was made between two frames has not seen the whole of its first one.
+    if (isNew) ahead = Math.min(ahead, seen - played());
+    [isNew, isFrame] = [false, true];
+    void Promise.resolve().then(() => (isFrame = false));
+    // Egret 5 moves things with every picture of the screen, also in a game that shows only 30 a second. So one frame of
+    // such a game is two steps here, and a timer of 50 milliseconds rings as often as it did. A stall is a single step.
+    const from = at,
+      length = Math.max(0, played() + ahead - from),
+      count = Math.round((length * 60) / 1000),
+      steps = count > 1 && count <= Math.round(60 / (game.frameRate ?? 60)) ? count : 1;
+    for (let i = 1; i <= steps; i++) goOn(from + (length * i) / steps);
   });
   return clock;
 }
 
 /**
- * The time in whole milliseconds, as `egret.getTimer()` tells it. A rule that adds up the time between two frames comes
- * out as in Egret 5 only with these: with parts of a millisecond, 700 of them take a frame longer now and then.
+ * The time in whole milliseconds, as `egret.getTimer()` tells it: in a frame the time of the frame, and when a finger
+ * comes between two frames, the time it comes. A rule that adds up the time from frame to frame comes out as in Egret 5
+ * only with these: with parts of a millisecond, 700 of them take a frame longer now and then.
  */
-export const timer = (game: PlayGame): number => clockOf(game).sum;
+export const timer = (game: PlayGame): number => clockOf(game).now();
 
 /**
  * Holds every move, timer and clip while the player is away, and lets them go on when they are back. The next frame then
  * makes up for all of that time at once, as in Egret 5: what was moving stands where it would be by now.
  */
-export function holdTime(game: PlayGame, away: boolean): void {
-  const clock = clockOf(game);
-  clock.held = away;
-  if (away) clock.since ??= whole(performance.now());
-}
+export const holdTime = (game: PlayGame, away: boolean): void => clockOf(game).hold(away);
 
 type Curve = 'quad' | 'cubic' | 'quart' | 'quint' | 'sine' | 'circ' | 'back' | 'bounce' | 'elastic';
 /**
@@ -170,7 +211,7 @@ export function move<Target extends object>(
 ): Move {
   type Numbers = Record<string, number>;
   const { loop = false, replace = false, owner, onChange } = options,
-    { moves } = clockOf(game);
+    { moves, begin } = clockOf(game);
   if (replace) for (const [run, [moved]] of moves) if (moved === target) moves.delete(run);
   const told = steps.map(step => ('to' in step ? step.to : 'set' in step ? step.set : {})) as Numbers[],
     names = [...new Set(told.flatMap(Object.keys))].filter(name => typeof (target as Numbers)[name] === 'number'),
@@ -228,7 +269,7 @@ export function move<Target extends object>(
       }
       tell();
     };
-  moves.set(run, [target, owner]);
+  moves.set(begin(run), [target, owner]);
   return {
     get moving() {
       return moves.has(run);
@@ -256,12 +297,12 @@ export interface RepeatOptions extends Owned {
   readonly call: (count: number) => void;
 }
 /**
- * Calls again and again, once a frame at most and never sooner than `seconds` after the last call, as the Timer of
- * Egret 5: 0.036 comes to 0.05 at 60 frames a second. Call what it returns to stop.
+ * Calls again and again, once a picture of the screen at most and never sooner than `seconds` after the last call, as
+ * the Timer of Egret 5: 0.036 comes to 0.05, at 60 pictures a second. Call what it returns to stop.
  */
 export function repeat(game: PlayGame, { seconds, times = 0, owner, call }: RepeatOptions): () => void {
-  const { others } = clockOf(game);
-  const interval = Math.round(seconds * 1000);
+  const { others, begin } = clockOf(game),
+    interval = Math.round(seconds * 1000);
   let since = 0,
     count = 0;
   const run: Run = passed => {
@@ -273,7 +314,7 @@ export function repeat(game: PlayGame, { seconds, times = 0, owner, call }: Repe
     if (times > 0 && count >= times) others.delete(run);
     safely(() => call(count));
   };
-  others.add(run);
+  others.add(begin(run));
   return () => void others.delete(run);
 }
 
@@ -328,7 +369,7 @@ export function clip(game: PlayGame, given: ClipOptions): Clip {
   const { file, name, art, x = 0, y = 0, layer = game.ui, onLabel, onLap, onEnd, ...looks } = given,
     { frameRate = 24, labels = [], events = [], frames } = file.mc[name]!,
     list = frames.flatMap(frame => Array.from({ length: frame.duration ?? 1 }, () => frame)),
-    { others } = clockOf(game),
+    { others, begin } = clockOf(game),
     view = layer.addChild(new Sprite()),
     picture = new Bitmap(art),
     // Where the sheet lies on its page, if it shares one.
@@ -400,7 +441,7 @@ export function clip(game: PlayGame, given: ClipOptions): Clip {
     },
     play(from, times = 0) {
       left = times || left || 1;
-      others.add(run);
+      if (!others.has(run)) others.add(begin(run));
       go(from);
     },
     stop(to) {

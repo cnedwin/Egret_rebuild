@@ -742,6 +742,12 @@ test('a page that takes over the time of day of another one never loses a millis
     await old.step(1);
     await next.step(1);
     assert.equal(day(next.page), day(old.page), `frame ${frame}`);
+    // What counts by `performance` ends its milliseconds at the same moments.
+    for (const { page } of [old, next])
+      assert.equal(
+        vm.runInContext('Math.floor(performance.timeOrigin + performance.now() + 0.001) - Date.now()', page),
+        0
+      );
   }
 });
 

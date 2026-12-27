@@ -46,8 +46,10 @@ function folder(files = {}) {
 }
 const paint = (width, height) => PNG.sync.write(new PNG({ width, height, fill: true }));
 
-// The kit stands in a project in small, with the entries that `@egret/2d` is made of under that name.
+// The kit stands in a project in small, with the entries that `@egret/2d` is made of under that name. It reads the page
+// clock of this file, and no global is changed.
 const kit = folder({
+  'page-clock.mjs': 'export const page = { now: 0 };\nexport const performance = { now: () => page.now };\n',
   'package.json': { type: 'module' },
   'node_modules/@egret/2d/package.json': { name: '@egret/2d', type: 'module', exports: './index.mjs' },
   'node_modules/@egret/2d/index.mjs': ['@egret/engine', '@egret/engine/bitmapfont']
@@ -56,20 +58,22 @@ const kit = folder({
   ...Object.fromEntries(
     ['motion.ts', 'picture.ts', 'particles.ts', 'tilemap.ts'].map(name => [
       name,
-      fs.readFileSync(path.join(root, 'tools/egret-migrate/rewrite/kit', name), 'utf8')
+      `import { performance } from './page-clock.mjs';\n${fs.readFileSync(path.join(root, 'tools/egret-migrate/rewrite/kit', name), 'utf8')}`
     ])
   )
 });
-const { particles } = await import(pathToFileURL(path.join(kit, 'particles.ts')).href),
+const { page } = await import(pathToFileURL(path.join(kit, 'page-clock.mjs')).href),
+  { particles } = await import(pathToFileURL(path.join(kit, 'particles.ts')).href),
   { loadTiles, tilemap } = await import(pathToFileURL(path.join(kit, 'tilemap.ts')).href);
 
 /** A game as far as these need one: a genuine engine, its scope and a layer, and pictures of any size. */
-async function play(run) {
+async function play(run, more) {
   const engine = await egret.createEngine({ host: host().adapter }),
     scope = engine.createScope(),
     ui = scope.use(new egret.Sprite()),
     type = egret.createAssetType('kit-picture', egret.isTexture);
   engine.stage.addChild(ui);
+  page.now = 0;
   engine.advanceTime(0);
   engine.assets.register(type, {
     load: async ({ id }) => {
@@ -86,9 +90,15 @@ async function play(run) {
       ui,
       screen: { x: 0, y: 0, width: 640, height: 480 },
       toStage: (x, y) => ({ x, y }),
+      ...more,
       begun: 0,
       get time() {
         return engine.clock.elapsedSeconds - this.begun;
+      },
+      /** Goes on to a time, as the page and its clock do. */
+      advance(seconds) {
+        page.now = seconds * 1000;
+        engine.advanceTime(seconds);
       }
     },
     artOf = async (name, [width, height]) =>
@@ -135,9 +145,10 @@ const drawn = seed => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 const { systems } = measured('egret5-particles.json');
-for (const [name, system] of Object.entries(systems))
-  test(`particles: every one of \`${name}\` is where Egret 5 had it, as large, as turned and as clear`, () =>
-    play(async (game, artOf) => {
+/** Plays a system and looks at every one of its particles, in a game that shows so many of the pictures of the screen. */
+const follow = (system, frameRate = 60) =>
+  play(
+    async (game, artOf) => {
       const { file, does, counts, shown } = system,
         ended = [],
         arts = { first: await artOf('dot', system.picture) };
@@ -149,12 +160,7 @@ for (const [name, system] of Object.entries(systems))
           ...{ file, art: arts.first, random: drawn(system.seed) },
           onEnd: () => ended.push(frame + 1)
         }),
-        lengths = Array.isArray(system.frames)
-          ? system.frames
-          : Array.from(
-              { length: system.frames },
-              (_, i) => Math.floor(((i + 1) * 1000) / 60) - Math.floor((i * 1000) / 60)
-            );
+        lengths = Array.isArray(system.frames) ? system.frames : Array.from({ length: system.frames }, () => 1000 / 60);
       for (const length of lengths) {
         const [what, ...given] = does[frame] ?? [];
         if (what === 'start') all.start(...given.map(one => one / 1000));
@@ -162,7 +168,11 @@ for (const [name, system] of Object.entries(systems))
         if (what === 'move') [all.emitterX, all.emitterY] = given;
         if (what === 'picture') all.art = arts[frame];
         time += length;
-        game.engine.advanceTime(time / 1000);
+        if ((frame + 1) % (60 / frameRate) > 0) {
+          frame++;
+          continue;
+        }
+        game.advance(time / 1000);
         const quads = quadsIn(all.view);
         assert.deepEqual([all.count, quads.length], [counts[frame], counts[frame]], `frame ${frame}`);
         (shown[frame] ?? []).forEach(([x, y, scale, rotation, alpha], i) => {
@@ -180,7 +190,15 @@ for (const [name, system] of Object.entries(systems))
         frame++;
       }
       assert.deepEqual(ended, system.ended);
-    }));
+    },
+    { frameRate }
+  );
+for (const [name, system] of Object.entries(systems))
+  test(`particles: every one of \`${name}\` is where Egret 5 had it, as large, as turned and as clear`, () =>
+    follow(system));
+// Break caught: particles that flew other ways in a game of 30 frames a second, moved by two of its steps at once.
+test('particles: they are where Egret 5 had them in a game of 30 frames a second, too', () =>
+  follow(systems.swirl, 30));
 
 test('particles: they stand still while the game does, stop with their layer, and are cut off at their box', () =>
   play(async (game, artOf) => {
@@ -196,16 +214,16 @@ test('particles: they stand still while the game does, stop with their layer, an
       });
     assert.deepEqual([all.view.x, all.view.y, all.emissionRate, all.maxParticles], [7, 9, 50, 10]);
     all.start(0.2);
-    for (let i = 1; i <= 6; i++) game.engine.advanceTime(i / 60);
+    for (let i = 1; i <= 6; i++) game.advance(i / 60);
     assert.ok(all.count > 0);
     assert.deepEqual({ ...all.view.clipRect }, { x: 25, y: 34, width: 10, height: 12 });
     assert.equal(all.view.sharedMaterial.blend, 'screen');
     // Time does not go on in a game that is held, and nothing else moves them.
     const before = JSON.stringify(quadsIn(all.view).map(one => one.corners));
-    game.engine.advanceTime(6 / 60);
+    game.advance(6 / 60);
     assert.equal(JSON.stringify(quadsIn(all.view).map(one => one.corners)), before);
     layer.dispose();
-    for (let i = 7; i <= 60; i++) game.engine.advanceTime(i / 60);
+    for (let i = 7; i <= 60; i++) game.advance(i / 60);
     assert.deepEqual(ended, []);
   }));
 
@@ -218,7 +236,7 @@ test('particles: they begin again after the game has, and a box that is asked fo
       all = particles(game, { file, art: await artOf('dot', [8, 8]) });
     let frame = 0;
     const frames = count => {
-      for (let i = 0; i < count; i++) game.engine.advanceTime(++frame / 60);
+      for (let i = 0; i < count; i++) game.advance(++frame / 60);
       return all.count;
     };
     all.start();
@@ -248,12 +266,12 @@ test('particles: one whose picture had lost its empty borders in a sheet is as f
         ...{ x: 200, y: 150 }
       });
       all.start();
-      game.engine.advanceTime(game.engine.clock.elapsedSeconds + 0.02);
+      game.advance(game.engine.clock.elapsedSeconds + 0.02);
       const [{ corners }] = quadsIn(all.view);
       seen.push(['x', 'y'].map(axis => all.view[axis] + (corners[0][axis] + corners[2][axis]) / 2));
       // A picture that the game gives later on is a whole one.
       all.art = await artOf('other', [40, 40]);
-      game.engine.advanceTime(game.engine.clock.elapsedSeconds + 0.02);
+      game.advance(game.engine.clock.elapsedSeconds + 0.02);
       assert.equal((quadsIn(all.view)[0].corners[0].x + quadsIn(all.view)[0].corners[2].x) / 2, 0);
       all.view.dispose();
     }
@@ -339,7 +357,7 @@ test('maps: tiles that move show each picture as long as Egret 5 did, over those
     // Egret 5 drew the first of these frames when it had made the map.
     const frames = [seen()];
     for (let frame = 1; frame < maps.moving.frames.length; frame++) {
-      game.engine.advanceTime(frame / 60);
+      game.advance(frame / 60);
       frames.push(seen());
     }
     assert.deepEqual(
@@ -369,7 +387,7 @@ test('maps: cells are read and changed, places and cells answer each other, and 
     over.set(1, 0, 17);
     over.set(0, 0, 0);
     over.set(9, 9, 1);
-    game.engine.advanceTime(1 / 60);
+    game.advance(1 / 60);
     const quads = quadsIn(over.view);
     assert.equal(quads.length, before);
     assert.equal(quads[0].art, tiles.art.box_png);
@@ -471,7 +489,7 @@ test('maps: of a large one only what is near the screen is drawn, wherever the m
       [-3200 + 640, -3200 + 480]
     ]) {
       Object.assign(map.view, { x, y });
-      game.engine.advanceTime(++frame / 60);
+      game.advance(++frame / 60);
       assert.ok(look() < 6000);
       // Nor does what was left behind stay on the stage unseen: a frame holds 65,536 triangles, hidden ones too.
       assert.ok(heldIn(map.view) < 6000);
@@ -479,7 +497,7 @@ test('maps: of a large one only what is near the screen is drawn, wherever the m
     // A cell that nobody saw is as it was made when it comes into sight.
     map.layer('floor').set(0, 0, 3);
     Object.assign(map.view, { x: 0, y: 0 });
-    game.engine.advanceTime(++frame / 60);
+    game.advance(++frame / 60);
     const corner = quadsIn(map.view).find(({ corners }) => corners.every(one => one.x <= 16 && one.y <= 16));
     assert.equal(Math.min(...corner.corners.map(one => one.u)), 32);
   }));
@@ -496,15 +514,15 @@ test('maps: an empty one that the game fills, and one in a window that opens, dr
       floor = map.layer('floor');
     for (let row = 0; row < height; row++)
       for (let column = 0; column < width; column++) floor.set(column, row, 1 + (column % 8));
-    game.engine.advanceTime(1 / 60);
+    game.advance(1 / 60);
     assert.equal(quadsIn(map.view).length, 0);
     Object.assign(around, { scaleX: 1, scaleY: 1 });
-    game.engine.advanceTime(2 / 60);
+    game.advance(2 / 60);
     const near = quadsIn(map.view).length;
     assert.ok(near >= 40 * 30 && near < 6000, String(near));
     // Taken out again, they leave nothing behind.
     for (let cell = 0; cell < width * height; cell++) floor.set(cell % width, Math.floor(cell / width), 0);
-    game.engine.advanceTime(3 / 60);
+    game.advance(3 / 60);
     assert.equal(quadsIn(map.view).length, 0);
   }));
 
@@ -552,7 +570,7 @@ test('maps: a layer with too many or too few cells is still a layer', () =>
       [more, fewer] = [map.layer('more'), map.layer('fewer')];
     assert.deepEqual([quadsIn(more.view).length, quadsIn(fewer.view).length], [4, 1]);
     fewer.set(1, 1, 8);
-    game.engine.advanceTime(1 / 60);
+    game.advance(1 / 60);
     assert.deepEqual([fewer.at(1, 1), quadsIn(fewer.view).length], [8, 2]);
   }));
 

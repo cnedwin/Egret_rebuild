@@ -1284,9 +1284,17 @@ const kit = () =>
       }),
       load = file => import(pathToFileURL(path.join(dir, file)).href);
     fs.cpSync(path.join(root, 'tools/egret-migrate/rewrite/kit'), path.join(dir, 'kit'), { recursive: true });
+    // Motion reads a page clock of this file's own. It goes on with the frames, as the clock of a real page does.
+    const motion = path.join(dir, 'kit/motion.ts');
+    fs.writeFileSync(
+      path.join(dir, 'kit/page-clock.mjs'),
+      'export const page = { now: 0 };\nexport const performance = { now: () => page.now };\n'
+    );
+    fs.writeFileSync(motion, `import { performance } from './page-clock.mjs';\n${fs.readFileSync(motion, 'utf8')}`);
     const [egret, ...files] = await Promise.all(
       [
         'node_modules/@egret/2d/index.js',
+        'kit/page-clock.mjs',
         ...['motion', 'picture', 'effects', 'shared-canvas'].map(name => `kit/${name}.ts`)
       ].map(load)
     );
@@ -1296,7 +1304,7 @@ const kit = () =>
   })());
 /** A game that has a stage and a clock and little else: `frames(10)` lets half a second pass. */
 async function kitGame(t) {
-  const { egret } = await kit(),
+  const { egret, page } = await kit(),
     engine = await egret.createEngine({ host: host().adapter }),
     scope = engine.createScope(),
     { assets, stage } = engine,
@@ -1317,7 +1325,10 @@ async function kitGame(t) {
   assets.register(images, { load: async () => egret.createTexture(paper()), dispose: texture => texture.dispose() });
   let at = 0;
   const frames = count => {
-    for (let i = 0; i < count; i++) engine.advanceTime((at += 1 / 20));
+    for (let i = 0; i < count; i++) {
+      page.now += 1000 / 20;
+      engine.advanceTime((at += 1 / 20));
+    }
   };
   engine.advanceTime(0);
   return { egret, game, stage, frames, add };
