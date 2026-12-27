@@ -602,65 +602,68 @@ test('a failed stage texture or painting readback leaves the template playable',
     return { page, wait, errors };
   }
 
-  await t.test('Stitch of Light continues the saved attempt after missing files and an unbound slot are restored', async sub => {
-    const missing = new Set(['tiles-alley', 'confetti']);
-    const refused = new Set();
-    const { page, wait, errors } = await open(sub, 'stitch-of-light', async page => {
-      for (const asset of missing) {
-        await page.route('**/assets/' + asset + '.png*', route => {
-          if (!missing.has(asset)) return route.continue();
-          refused.add(asset);
-          return route.fulfill({ status: 404, body: 'missing ' + asset });
-        });
-      }
-    });
-    const original = await page.evaluate(() => window.__wingController.runtime.round);
-    const save = () =>
-      page.evaluate(() => {
-        const { levelId, heroId, attempt } = window.__wingController.wing.progress.load('auto').run;
-        return { levelId, heroId, attempt };
+  await t.test(
+    'Stitch of Light continues the saved attempt after missing files and an unbound slot are restored',
+    async sub => {
+      const missing = new Set(['tiles-alley', 'confetti']);
+      const refused = new Set();
+      const { page, wait, errors } = await open(sub, 'stitch-of-light', async page => {
+        for (const asset of missing) {
+          await page.route('**/assets/' + asset + '.png*', route => {
+            if (!missing.has(asset)) return route.continue();
+            refused.add(asset);
+            return route.fulfill({ status: 404, body: 'missing ' + asset });
+          });
+        }
       });
-    const [x, y] = openings['stitch-of-light'];
-    await page.touchscreen.tap(x, y);
-    await wait('title', 'title', original + 2);
-    assert.ok(refused.has('tiles-alley'));
-    const failed = await save();
-    assert.equal(failed.attempt, 1);
-    missing.delete('tiles-alley');
-    // Failing later, after the map and emitters were created, used to retain them on every retry.
-    const retained = [];
-    for (let n = 0; n < 2; n++) {
-      refused.clear();
-      const round = await page.evaluate(() => window.__wingController.runtime.round);
+      const original = await page.evaluate(() => window.__wingController.runtime.round);
+      const save = () =>
+        page.evaluate(() => {
+          const { levelId, heroId, attempt } = window.__wingController.wing.progress.load('auto').run;
+          return { levelId, heroId, attempt };
+        });
+      const [x, y] = openings['stitch-of-light'];
+      await page.touchscreen.tap(x, y);
+      await wait('title', 'title', original + 2);
+      assert.ok(refused.has('tiles-alley'));
+      const failed = await save();
+      assert.equal(failed.attempt, 1);
+      missing.delete('tiles-alley');
+      // Failing later, after the map and emitters were created, used to retain them on every retry.
+      const retained = [];
+      for (let n = 0; n < 2; n++) {
+        refused.clear();
+        const round = await page.evaluate(() => window.__wingController.runtime.round);
+        await page.touchscreen.tap(x, y);
+        await wait('title', 'title', round + 2);
+        assert.ok(refused.has('confetti'));
+        assert.deepEqual(await save(), failed);
+        const start = await page.evaluate(() => window.__wingController.runtime.frameCount);
+        await page.waitForFunction(start => window.__wingController.runtime.frameCount >= start + 20, start);
+        retained.push(await page.evaluate(() => window.__wingController.runtime.rawGame.scope.size));
+      }
+      assert.ok(retained[1] <= retained[0], 'a repeated failure retained level resources: ' + retained.join(', '));
+      missing.clear();
+      // An empty slot has no URL to request, so a missing-file response cannot cover this path.
+      const { url, round } = await page.evaluate(async () => {
+        const c = window.__wingController;
+        const url = c.wing.asset('spark');
+        await c.setSlot('spark', null);
+        return { url, round: c.runtime.round };
+      });
+      assert.ok(url);
+      assert.equal(await page.evaluate(() => window.__wingController.wing.asset('spark')), null);
       await page.touchscreen.tap(x, y);
       await wait('title', 'title', round + 2);
-      assert.ok(refused.has('confetti'));
       assert.deepEqual(await save(), failed);
-      const start = await page.evaluate(() => window.__wingController.runtime.frameCount);
-      await page.waitForFunction(start => window.__wingController.runtime.frameCount >= start + 20, start);
-      retained.push(await page.evaluate(() => window.__wingController.runtime.rawGame.scope.size));
+      await page.evaluate(url => window.__wingController.setSlot('spark', url), url);
+      await page.touchscreen.tap(x, y);
+      await wait('level');
+      assert.deepEqual(await save(), failed);
+      assert.equal(await page.evaluate(() => window.starts), 1);
+      assert.deepEqual(errors, []);
     }
-    assert.ok(retained[1] <= retained[0], 'a repeated failure retained level resources: ' + retained.join(', '));
-    missing.clear();
-    // An empty slot has no URL to request, so a missing-file response cannot cover this path.
-    const { url, round } = await page.evaluate(async () => {
-      const c = window.__wingController;
-      const url = c.wing.asset('spark');
-      await c.setSlot('spark', null);
-      return { url, round: c.runtime.round };
-    });
-    assert.ok(url);
-    assert.equal(await page.evaluate(() => window.__wingController.wing.asset('spark')), null);
-    await page.touchscreen.tap(x, y);
-    await wait('title', 'title', round + 2);
-    assert.deepEqual(await save(), failed);
-    await page.evaluate(url => window.__wingController.setSlot('spark', url), url);
-    await page.touchscreen.tap(x, y);
-    await wait('level');
-    assert.deepEqual(await save(), failed);
-    assert.equal(await page.evaluate(() => window.starts), 1);
-    assert.deepEqual(errors, []);
-  });
+  );
 
   await t.test('Inkfeather can open and close the scroll when its painting cannot be read back', async sub => {
     const { page, wait, errors } = await open(sub, 'inkfeather-seven');

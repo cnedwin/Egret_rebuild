@@ -672,7 +672,14 @@ export function transpileModuleTextForLiveStage(
   legacyMode
 ) {
   const code = /\.tsx?$/.test(filePath) ? transpileOrReport(rawSource, filePath, projectRootDir) : rawSource;
-  return stageImports(pauseBeforeStatements(code, breakpoints), filePath, projectRootDir, virtualFiles, revTag, legacyMode);
+  return stageImports(
+    pauseBeforeStatements(code, breakpoints),
+    filePath,
+    projectRootDir,
+    virtualFiles,
+    revTag,
+    legacyMode
+  );
 }
 
 export function transpileModuleForLiveStage(filePath, projectRootDir, virtualFiles = null, legacyMode) {

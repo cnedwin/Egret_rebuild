@@ -180,18 +180,23 @@ test('a draft respects its 3D bridge and shares one engine across the preview', 
   const main = "import './hud?wingMode=left'; import './hud?wingMode=right'; export function setup() {}";
   const root = project({
     'wing.project.json': JSON.stringify({ id: 'legacy', title: 'Legacy' }),
-    'game.mjs': "import { wingPlay3d } from '@egret/wing/runtime'; import { setup } from './src/main'; wingPlay3d({setup});",
+    'game.mjs':
+      "import { wingPlay3d } from '@egret/wing/runtime'; import { setup } from './src/main'; wingPlay3d({setup});",
     'src/main.ts': main,
     'src/hud.ts': "export { Sprite } from '@egret/2d';"
   });
   const drafts = new Map();
-  const alias = createDraft(drafts, { id: 'legacy', dir: root }, { filePath: 'src/main.ts', content: main + ' // edit' });
+  const alias = createDraft(
+    drafts,
+    { id: 'legacy', dir: root },
+    { filePath: 'src/main.ts', content: main + ' // edit' }
+  );
   const preview = await startPreview({
     hosts: ['127.0.0.1'],
     workbenchPort: 0,
     originFile: path.join(root, 'origins', 'legacy.json'),
     publicDir: path.resolve(import.meta.dirname, '../public'),
-    resolveProject: id => id === alias ? root : null,
+    resolveProject: id => (id === alias ? root : null),
     resolveEdit: id => drafts.get(id)
   });
   t.after(async () => {
@@ -204,13 +209,20 @@ test('a draft respects its 3D bridge and shares one engine across the preview', 
     assert.equal(response.status, 200);
     return response.text();
   };
-  const follow = async url => new URL(importedSpecifiers(await source(url)).find(p => p.startsWith('./')), url);
+  const follow = async url =>
+    new URL(
+      importedSpecifiers(await source(url)).find(p => p.startsWith('./')),
+      url
+    );
   const hud = async () => follow(await follow(entry));
   assert.match(await source(await hud()), /egret3d\.mjs/);
   // A new request for the entry must pick up the edit without changing an already loaded module graph.
   const first = await hud();
   const instances = importedSpecifiers(await source(await follow(entry))).map(p => new URL(p, entry));
-  assert.deepEqual(instances.map(url => url.searchParams.get('wingMode')), ['left', 'right']);
+  assert.deepEqual(
+    instances.map(url => url.searchParams.get('wingMode')),
+    ['left', 'right']
+  );
   assert.notEqual(instances[0].href, instances[1].href);
   fs.writeFileSync(path.join(root, 'game.mjs'), "import './src/main.ts';");
   assert.match(await source(first), /egret3d\.mjs/);

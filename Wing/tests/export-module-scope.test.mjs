@@ -170,16 +170,23 @@ test('a game whose entry exports something is packed for a mini-game, which has 
   }
 });
 
-for (const [start, mode] of [['wingPlay', '2d'], ['wingPlay3d', '3d']]) {
+for (const [start, mode] of [
+  ['wingPlay', '2d'],
+  ['wingPlay3d', '3d']
+]) {
   test('upgrading an older ' + mode + ' game without a mode keeps its engine', t => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-upgrade-mode-'));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
     fs.writeFileSync(path.join(dir, 'wing.project.json'), JSON.stringify({ id: 'old-game', title: 'Old game' }));
     fs.writeFileSync(
       path.join(dir, 'game.mjs'),
-      "import { " + start + " } from '@egret/wing/runtime';\n" +
+      'import { ' +
+        start +
+        " } from '@egret/wing/runtime';\n" +
         "import { Sprite } from '@egret/2d';\n" +
-        'await ' + start + '({ width: 960, height: 540, setup() { return new Sprite(); } });\n'
+        'await ' +
+        start +
+        '({ width: 960, height: 540, setup() { return new Sprite(); } });\n'
     );
     assert.equal(projectIs3d(dir), mode === '3d');
     upgradeProjectToModularTs(dir);
