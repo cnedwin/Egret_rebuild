@@ -34,7 +34,7 @@ These two run the commands below and may end with their codes too: `message` the
 | Code | What the tool found | What to do |
 | --- | --- | --- |
 | `AUTO_ARGUMENTS` | `--source` is missing, or the folder has no `egretProperties.json`. | Pass the project folder of the Egret 5 game. To go on with a migration, `--out` alone is enough. |
-| `AUTO_OUTPUT` | The new project is to go into a folder that already holds something else. | Name a new folder with `--out`. |
+| `AUTO_OUTPUT` | The new project or the folder of the migration already holds something else, or lies in the old project. | Name a new folder outside with `--out` or `--run`, as `message` says. |
 | `AUTO_RUNNING` | Another process works on this migration. `message` names it. | Look at its page with `--show`, or stop it with Ctrl+C first. |
 | `AUTO_STATE` | The folder of the migration was written by a version that keeps its notes in another form. | Go on with the version that began it, or begin in a new folder. |
 | `AUTO_GIT` | Git is missing, or it refused a step in the new project. | Install [Git](https://git-scm.com). Otherwise read what Git says in `message`, for instance of a file that another program holds open. |

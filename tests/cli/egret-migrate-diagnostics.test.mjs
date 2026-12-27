@@ -17,13 +17,17 @@ const codes = new Set(
     .readdirSync(root, { recursive: true })
     .filter(name => name.endsWith('.mjs') && !name.split(path.sep).includes('node_modules'))
     .flatMap(name =>
-      found(read(name), /['"`]((?:MIGRATE|PORT|COMPARE|LEGACY|STUDY|REWRITE|REVIEW|SHADER)_[A-Z0-9_]+)['"`]/g)
+      found(
+        read(name),
+        /['"`]((?:AUTO|GUARD|MIGRATE|PORT|COMPARE|LEGACY|STUDY|REWRITE|REVIEW|SHADER)_[A-Z0-9_]+)['"`]/g
+      )
     )
 );
 /** The codes in the first column of the tables of a page, from top to bottom. */
 const rows = page => found(read(page), /^\|\s*`([A-Z][A-Z0-9_]*)`\s*\|/gm);
 /** The codes that a page names anywhere, in a table or in a sentence. */
-const named = page => found(read(page), /`((?:MIGRATE|PORT|COMPARE|LEGACY|STUDY|REWRITE|REVIEW|SHADER)_[A-Z0-9_]+)`/g);
+const named = page =>
+  found(read(page), /`((?:AUTO|GUARD|MIGRATE|PORT|COMPARE|LEGACY|STUDY|REWRITE|REVIEW|SHADER)_[A-Z0-9_]+)`/g);
 
 for (const page of pages) {
   test(`${page} has one row for each code in the sources`, () => {

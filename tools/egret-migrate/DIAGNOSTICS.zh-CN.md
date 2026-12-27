@@ -34,7 +34,7 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 | 诊断码 | 工具发现了什么 | 怎么办 |
 | --- | --- | --- |
 | `AUTO_ARGUMENTS` | 没有写 `--source`，或者那个目录里没有 `egretProperties.json`。 | 传入白鹭 5 游戏的工程目录。接着做一次迁移时，只写 `--out` 就行。 |
-| `AUTO_OUTPUT` | 新工程要写进的目录里已经有别的东西。 | 用 `--out` 指定一个新目录。 |
+| `AUTO_OUTPUT` | 新工程的目录或迁移目录里已经有别的东西，或者放在了旧工程里面。 | 按 `message` 说的，用 `--out` 或 `--run` 指定旧工程以外的新目录。 |
 | `AUTO_RUNNING` | 另一个进程正在做这次迁移，`message` 写着是哪个。 | 用 `--show` 看它的网页，或者先用 Ctrl+C 让它停下。 |
 | `AUTO_STATE` | 迁移目录是别的版本写的，记录格式不一样。 | 用开始时的那个版本继续，或者换一个新目录重新开始。 |
 | `AUTO_GIT` | 没有装 Git，或者 Git 拒绝了新工程里的某一步。 | 安装 [Git](https://git-scm.com)。如果已经装了，看 `message` 里 Git 的原话，例如某个文件正被别的程序占用。 |

@@ -18,7 +18,7 @@ import { troublesOf, workThrough, writeParts } from '../../tools/egret-migrate/a
 import { doAct } from '../../tools/egret-migrate/auto/acts.mjs';
 import { inLayers, planWork } from '../../tools/egret-migrate/auto/plan.mjs';
 import { jsonIn, linesOf } from '../../tools/egret-migrate/auto/prompts.mjs';
-import { tapsIn, waysToSeeAll } from '../../tools/egret-migrate/auto/run.mjs';
+import { autoMigrate, tapsIn, waysToSeeAll } from '../../tools/egret-migrate/auto/run.mjs';
 import { serveRun } from '../../tools/egret-migrate/auto/server.mjs';
 import { openState } from '../../tools/egret-migrate/auto/state.mjs';
 import { unzipInto } from '../../tools/egret-migrate/auto/unzip.mjs';
@@ -547,6 +547,26 @@ test('a run keeps its state, and only one process works on it', t => {
   assert.throws(() => openState(path.join(dir, 'run')), { code: 'AUTO_RUNNING' });
   put(dir, { 'run/running.json': { pid: 2 ** 22 + 1 } });
   openState(path.join(dir, 'run')).close();
+});
+
+test('a migration begins in new folders alone, and never in those of the old project', async t => {
+  const root = folder(t, {
+      'old/egretProperties.json': '{}',
+      'mine/steps/notes.txt': 'my own notes',
+      'mine/study/plan.txt': 'my own plan'
+    }),
+    at = (...names) => path.join(root, ...names),
+    refused = async (options, code) =>
+      assert.rejects(autoMigrate({ source: at('old'), ...options }), error => error.code === code);
+  await refused({ out: at('mine') }, 'AUTO_OUTPUT');
+  await refused({ out: at('new'), run: at('mine') }, 'AUTO_OUTPUT');
+  await refused({ out: at('new'), run: at('new', 'run') }, 'AUTO_OUTPUT');
+  await refused({ out: at('old', 'new') }, 'AUTO_OUTPUT');
+  await refused({ out: at('new'), run: at('old', 'run') }, 'AUTO_OUTPUT');
+  await refused({ source: at('mine'), out: at('new') }, 'AUTO_ARGUMENTS');
+  assert.equal(fs.readFileSync(at('mine/steps/notes.txt'), 'utf8'), 'my own notes');
+  assert.deepEqual(fs.readdirSync(root).sort(), ['mine', 'old']);
+  assert.deepEqual(fs.readdirSync(at('old')), ['egretProperties.json']);
 });
 
 test('every event has words in both languages', () => {

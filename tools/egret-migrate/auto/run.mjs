@@ -119,6 +119,13 @@ function whyNotPlayed(summary, ledger) {
   return undefined;
 }
 
+/** Whether a folder is there and holds anything. */
+const isThere = folder => fs.existsSync(folder) && (!isFolder(folder) || fs.readdirSync(folder).length > 0),
+  isWithin = (folder, place) => {
+    const way = path.relative(folder, place);
+    return !way || (!way.startsWith('..') && !path.isAbsolute(way));
+  };
+
 /** Runs a migration to its end, or on from where it stopped. `begun(state, wake)` is called once its folder is
  * open, and `wake` ends whatever it waits for. With `stay` the run waits at its end for what is asked on its page. */
 export async function autoMigrate(options, { signal, stay = false, begun = () => {} } = {}) {
@@ -129,8 +136,16 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
     if (!options.source) refuse('AUTO_ARGUMENTS', 'Name the Egret 5 project with --source.');
     if (!isFile(path.join(options.source, 'egretProperties.json')))
       refuse('AUTO_ARGUMENTS', `There is no egretProperties.json in ${options.source}, so it is no Egret 5 project.`);
-    if (fs.existsSync(out) && fs.readdirSync(out).length)
-      refuse('AUTO_OUTPUT', `${out} is there already. Name a new folder with --out.`);
+    // Both are folders of this run alone, which may clear them. The old project is only read.
+    for (const [place, option] of [
+      [out, '--out'],
+      [folder, '--run']
+    ]) {
+      if (isThere(place)) refuse('AUTO_OUTPUT', `${place} is there already. Name a new folder with ${option}.`);
+      if (isWithin(path.resolve(options.source), place))
+        refuse('AUTO_OUTPUT', `${place} lies in the old project. Name a folder outside with ${option}.`);
+    }
+    if (isWithin(out, folder)) refuse('AUTO_OUTPUT', `${folder} lies in the new project. Name another one with --run.`);
   }
   const state = openState(folder, {
     ...{ tool: MIGRATE_VERSION, engine: TARGET_ENGINE_VERSION, status: 'running', paused: false },
@@ -347,7 +362,11 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
 
     await stage('rewrite', async again => {
       // Only a project that this run began itself is begun again.
-      if (again) fs.rmSync(out, { recursive: true, force: true });
+      if (again && isThere(out)) {
+        if (!isFile(path.join(out, 'design/plan.json')))
+          refuse('AUTO_OUTPUT', `${out} holds something else than the project of this migration. Move it away.`);
+        fs.rmSync(out, { recursive: true, force: true });
+      }
       const begunWith = await runCommand(
         [
           ...['rewrite', '--source', source, '--study', own(run.study.place), '--out', out],

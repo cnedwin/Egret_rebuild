@@ -110,6 +110,87 @@ const SITES = [
   ],
   ['tools/content/store.mjs', 'rmdirSync(named.absolute)', 'temporary', 'its own staging folder, only when empty'],
   [
+    'tools/egret-migrate/auto/agents.mjs',
+    'fs.rmSync(kept, { recursive: true, force: true });',
+    'temporary',
+    'a mkdtemp folder for the answer of one turn'
+  ],
+  [
+    'tools/egret-migrate/auto/git.mjs',
+    'fs.rmSync(file, { recursive: true, force: true });',
+    'temporary',
+    'the pointer of a worktree this run added, written again in the next line'
+  ],
+  [
+    'tools/egret-migrate/auto/git.mjs',
+    'fs.rmSync(folder, { recursive: true, force: true });',
+    'temporary',
+    'the worktree of a piece, a folder in the run folder of this migration',
+    3
+  ],
+  [
+    'tools/egret-migrate/auto/git.mjs',
+    'fs.rmSync(path.join(folder, file), { force: true });',
+    'temporary',
+    'a file that an agent put into the worktree of its piece where it may not write'
+  ],
+  [
+    'tools/egret-migrate/auto/guard.mjs',
+    'fs.rmSync(work, { recursive: true, force: true });',
+    'temporary',
+    'a mkdtemp folder'
+  ],
+  [
+    'tools/egret-migrate/auto/jobs.mjs',
+    'fs.rmSync(desk, { recursive: true, force: true });',
+    'temporary',
+    'the last report on the desk of a worktree, before the next one is laid there'
+  ],
+  [
+    'tools/egret-migrate/auto/jobs.mjs',
+    'fs.rmSync(path.join(folder, LEDGER), { force: true });',
+    'temporary',
+    'the ledger on the desk of a worktree, which is written anew'
+  ],
+  [
+    'tools/egret-migrate/auto/run.mjs',
+    'fs.rmSync(place, { recursive: true, force: true });',
+    'new-output',
+    'a folder in the run folder, which must be new when the migration begins',
+    4
+  ],
+  [
+    'tools/egret-migrate/auto/run.mjs',
+    "fs.rmSync(own('steps'), { recursive: true, force: true });",
+    'new-output',
+    'the steps in the run folder, before the ones of a better study take their place',
+    2
+  ],
+  [
+    'tools/egret-migrate/auto/run.mjs',
+    'fs.rmSync(out, { recursive: true, force: true });',
+    'new-output',
+    'the project this run began, when that stage was interrupted; it must be new and hold design/plan.json'
+  ],
+  [
+    'tools/egret-migrate/auto/run.mjs',
+    'fs.rmSync(report, { recursive: true, force: true });',
+    'new-output',
+    'the report of a comparison that was interrupted, in the run folder'
+  ],
+  [
+    'tools/egret-migrate/auto/run.mjs',
+    'fs.rmSync(own(`reviews/${job.id}-${(job.plays ?? 0) - 2}`), { recursive: true, force: true });',
+    'new-output',
+    'an old report of a comparison, in the run folder'
+  ],
+  [
+    'tools/egret-migrate/auto/state.mjs',
+    'fs.rmSync(lock, { force: true });',
+    'temporary',
+    'its own lock file, when the run ends'
+  ],
+  [
     'tools/egret-migrate/compile-classic.mjs',
     'fs.rmSync(temp, { recursive: true, force: true });',
     'temporary',

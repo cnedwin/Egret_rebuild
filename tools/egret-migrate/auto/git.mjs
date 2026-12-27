@@ -6,6 +6,7 @@
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { isFile } from '../classic-project.mjs';
 import { refuse } from '../inspect.mjs';
 
 /** What the tool hands to the agent of a piece, and the ledger of the piece. None of it becomes part of a version. */
@@ -17,11 +18,19 @@ const SETTINGS = ['core.autocrlf=false', 'commit.gpgsign=false', 'core.quotepath
 /** What the file `.git` of each folder says. An agent that writes there could lead Git elsewhere. */
 const pointers = new Map();
 
+function pointBack(folder) {
+  const file = path.join(folder, '.git'),
+    right = pointers.get(folder);
+  if (isFile(file) && fs.readFileSync(file, 'utf8') === right) return;
+  // Git hides this file on Windows, where a hidden file cannot be written over.
+  fs.rmSync(file, { recursive: true, force: true });
+  fs.writeFileSync(file, right);
+}
+
 /** Runs Git in `folder`. The settings of whoever uses this computer neither sign nor rewrite what is kept here. */
 export const git = (folder, args, { quiet = false } = {}) =>
   new Promise((resolve, reject) => {
-    const pointer = pointers.get(folder);
-    if (pointer && fs.existsSync(folder)) fs.writeFileSync(path.join(folder, '.git'), pointer);
+    if (pointers.has(folder) && fs.existsSync(folder)) pointBack(folder);
     execFile(
       'git',
       [...SETTINGS.flatMap(one => ['-c', one]), ...args],
