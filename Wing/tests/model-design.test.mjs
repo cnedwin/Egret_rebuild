@@ -499,8 +499,8 @@ function stubModules({ browser = true, starts = true } = {}) {
   return {
     run,
     canRun: () => browser,
-    async modelOfModule(source, { budget }) {
-      run.push({ source, budget });
+    async modelOfModule(source, { budget, picture = true }) {
+      run.push({ source, budget, picture });
       if (!starts) throw Object.assign(new Error('No browser'), { code: 'MODEL_CODE_NO_BROWSER' });
       if (source.includes('broken'))
         throw Object.assign(new Error('invalid'), { code: 'MODEL_PLAN_INVALID', reason: 'E.broken is not a function' });
@@ -510,7 +510,7 @@ function stubModules({ browser = true, starts = true } = {}) {
         modelStats: { parts: 2, triangles: 900 },
         clips: source.includes('moving') ? ['spin'] : [],
         report: 'measured: ' + source,
-        views: Buffer.alloc(1000 * 720 * 4, 200).toString('base64')
+        views: picture ? Buffer.alloc(1000 * 720 * 4, 200).toString('base64') : undefined
       };
     }
   };
@@ -602,7 +602,7 @@ test('with a browser a model is asked for as code, and its author looks once at 
   assert.equal(kept.canRefine, true);
   assert.deepEqual(kept.modelStats, { parts: 2, triangles: 900 });
   assert.match(modelOf(kept).toString(), /E\.first/);
-  assert.deepEqual(modules.run, [{ source: moduleText('first'), budget: 18000 }]);
+  assert.deepEqual(modules.run, [{ source: moduleText('first'), budget: 18000, picture: true }]);
   const [asked, look] = requests.splice(0);
   assert.equal(requests.length, 0);
   assert.match(asked.systemPrompt, /export default function \(E\)/);
@@ -636,6 +636,32 @@ test('with a browser a model is asked for as code, and its author looks once at 
     assert.equal(draft.route, 'code');
     assert.equal(requests.splice(0).length, 2);
   }
+});
+
+test('only the draft going back for visual review needs four views, even after a correction', async t => {
+  const modules = stubModules();
+  const { answers, requests, run } = planning(t, [inBlock('broken'), inBlock('mended'), inBlock('better')], modules);
+  const draft = await run('preview', { prompt: '青铜飞鱼' });
+  assert.equal(draft.corrected, true);
+  assert.equal(requests.length, 3);
+  assert.equal(requests[2].attachments.length, 1);
+  assert.equal(JSON.parse(requests[2].userPrompt).report, 'measured: ' + moduleText('mended'));
+  assert.equal(modelOf(draft).toString(), 'glTF ' + moduleText('better'));
+  assert.deepEqual(
+    modules.run.map(call => call.picture),
+    [true, true, false]
+  );
+
+  answers.push(inBlock('broken'), inBlock('moving'));
+  const changed = await run('refine', { token: draft.token, prompt: '让它游起来' });
+  assert.equal(requests.length, 5);
+  assert.equal(changed.corrected, true);
+  assert.deepEqual(
+    modules.run.slice(3).map(call => call.picture),
+    [false, false]
+  );
+  assert.equal(modelOf(changed).toString(), 'glTF ' + moduleText('moving'));
+  assert.deepEqual(changed.clips, ['spin']);
 });
 
 test('a code preview cannot send the description to a newly selected service when falling back to parts', async t => {
@@ -724,6 +750,7 @@ test('a change to a model made from code changes its module, before and after th
     answers.push(answer);
     const next = await run('refine', { token, prompt });
     assert.equal(requests.length, 1, 'the creator sees the change at once');
+    assert.equal(modules.run.at(-1).picture, false);
     return { next, sent: JSON.parse(requests[0].userPrompt) };
   };
   const one = await refine(first.token, '鳍加长', inBlock('longer'));
