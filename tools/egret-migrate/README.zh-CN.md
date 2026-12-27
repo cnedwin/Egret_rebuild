@@ -4,19 +4,19 @@
 
 Egret Migrate 是本地命令行工具和 Agent 技能，用来把经典白鹭 5 网页游戏变成白鹭 7 游戏。请把旧工程和它能在浏览器里运行的构建与新工程一起保留。
 
-Migrate 1.7.0 默认使用引擎 7.6.0。运行 `egret-migrate doctor` 核对本机找到的引擎。要指定其他构建，可给 `doctor`、`inspect`、`convert`、`port`、`study` 或 `review` 加上 `--engine ./egret2d.mjs`。`rewrite` 不接受这个参数。
-
 ## 用一条命令重写整个游戏
 
-电脑上装好 [Node.js](https://nodejs.org) 26 或更新的版本、[Git](https://git-scm.com)，以及 Claude Code、Codex 或 WorkBuddy 的命令行，然后在旧工程的文件夹里运行：
+电脑上装好 [Node.js](https://nodejs.org) 26 或更新的版本、[Git](https://git-scm.com)，以及一个编程 Agent：Claude Code、Codex 或 WorkBuddy。装着 ChatGPT 或 Claude 的桌面应用也行，里面就带着 Codex 或 Claude Code。然后在旧工程的文件夹里运行：
 
 ```sh
 npx --yes @egret/migrate@1.7.0 auto
 ```
 
-它先自己玩一遍原作，再让你电脑上的 Agent 把游戏重写成一个白鹭 7 的 Wing 工程，最后让新旧两个游戏照同样的步骤玩，直到两边一致。过程可以在浏览器里看着，做完就能在那里试玩。新工程放在旧工程旁边，旧工程不会改动。[自动重写整个游戏](AUTO.zh-CN.md)讲了过程、工作台和选项。
+它先自己玩一遍原作，再让你电脑上的 Agent 把游戏重写成一个白鹭 7 的 Wing 工程，最后让新旧两个游戏照同样的步骤玩，直到两边一致。过程可以在浏览器里看着，做完就能在那里试玩。新工程放在旧工程旁边，旧工程不会改动。小游戏约一小时，大游戏要好几个小时，用的是你自己的 Agent 额度。只想重写一款游戏，看到这里就够了；[自动重写整个游戏](AUTO.zh-CN.md)讲了过程、工作台和选项。
 
 ## 选择路线
+
+Migrate 1.7.0 默认使用引擎 7.6.0。除 `auto` 以外的命令要自己备好引擎：运行 `egret-migrate doctor` 核对本机找到的是哪一个。要指定其他构建，可给 `doctor`、`inspect`、`convert`、`port`、`study` 或 `review` 加上 `--engine ./egret2d.mjs`。`rewrite` 不接受这个参数。
 
 想一步一步自己做，或者只想让老游戏重新跑起来，有三条路线：
 

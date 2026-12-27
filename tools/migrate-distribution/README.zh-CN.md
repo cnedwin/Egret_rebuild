@@ -1,27 +1,39 @@
-# Egret Migrate 迁移 CLI 与 AI Agent 技能包
+# Egret Migrate：把白鹭 5 游戏变成白鹭 7 游戏
 
 [English](README.md) | 简体中文
 
-`egret-migrate` 把经典白鹭 5 网页游戏变成**白鹭引擎 7** 的游戏。它既是命令行工具，也是供 Codex、Claude Code、WorkBuddy 等 AI 编码 Agent 使用的技能。
-
-| 命令 | 得到什么 |
-| --- | --- |
-| `auto` | 一条命令重写整个游戏：由您电脑上的 Claude Code、Codex 或 WorkBuddy 来写，并和原作逐屏对照，过程中可以在网页上看着新旧两边 |
-| `study`、`rewrite`、`review` | 真正的白鹭 7 游戏：一个可以继续开发的 [Egret Wing](https://github.com/cnedwin/Egret_rebuild#play-a-template-in-egret-wing) 工程。图片、声音、数据、界面、骨骼（龙骨 2 到 5.6）、粒子和 Tiled 地图按规则转换，微信好友排行沿用原来的排行程序，游戏的行为由您或 Agent 对着原作重新写 |
-| `port`、`compare` | 原样运行的老游戏，仍带着自己的白鹭 5 模块，由白鹭 7 画出舞台。它还是白鹭 5 工程：要改就改旧源码，再移植一次 |
-| `inspect`、`convert`、`verify` | 只用到受支持接口的工程，按规则改用白鹭 7 的显示对象 |
-
-Migrate 1.7.0 默认使用引擎 7.6.0。运行 `egret-migrate doctor` 核对本机找到的引擎。要指定其他构建，可给 `doctor`、`inspect`、`convert`、`port`、`study` 或 `review` 加上 `--engine ./egret2d.mjs`。`rewrite` 不接受这个参数。
+`egret-migrate` 把经典白鹭 5 网页游戏变成**白鹭引擎 7** 的游戏：画面和玩法照原样，代码换成白鹭 7 的，以后可以继续开发。它是在终端里运行的命令，也是供 Codex、Claude Code、WorkBuddy 等编程 Agent 使用的技能。
 
 ## 重写一款游戏
 
-电脑上装好 [Node.js](https://nodejs.org) 26 或更新的版本、[Git](https://git-scm.com)，以及 Claude Code、Codex 或 WorkBuddy，一条命令就够了。在旧工程的文件夹里运行，也就是有 `egretProperties.json` 的那个文件夹：
+电脑上要有这三样：
+
+- [Node.js](https://nodejs.org) 26 或更新的版本。运行 `node --version` 能看到现在是几，比 26 小就到官网下载安装包装上；
+- [Git](https://git-scm.com)；
+- 一个编程 Agent，也就是会自己写代码的 AI：Claude Code、Codex 或 WorkBuddy。装着 ChatGPT 或 Claude 的桌面应用也行，里面就带着 Codex 或 Claude Code。
+
+然后一条命令就够了。在旧工程的文件夹里运行，也就是有 `egretProperties.json` 的那个文件夹：
 
 ```sh
 npx --yes @egret/migrate@1.7.0 auto
 ```
 
-新工程放在旧工程旁边，旧工程不会改动。过程可以在浏览器里看着，做完就能在那里试玩新旧两个游戏。它会做什么、哪里可以由您参与，见[自动重写整个游戏](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.7.0/tools/egret-migrate/AUTO.zh-CN.md)。想一步一步来：
+它自己玩一遍原作，再让 Agent 照着重写，直到新旧两个游戏玩起来一样。小游戏约一小时，大游戏要好几个小时，用的是您自己的 Agent 额度。新工程放在旧工程旁边，旧工程不会改动。过程可以在浏览器里看着，做完就能在那里试玩新旧两个游戏。
+
+**只想重写一款游戏，看到这里就够了。** 它会做什么、哪里可以由您参与，见[自动重写整个游戏](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.7.0/tools/egret-migrate/AUTO.zh-CN.md)。
+
+## 还能做什么
+
+| 命令 | 得到什么 |
+| --- | --- |
+| `auto` | 上面说的：一条命令重写整个游戏，并和原作逐屏对照 |
+| `study`、`rewrite`、`review` | 同样的白鹭 7 游戏，由您一步一步来做：一个可以继续开发的 [Egret Wing](https://github.com/cnedwin/Egret_rebuild#play-a-template-in-egret-wing) 工程。图片、声音、数据、界面、骨骼（龙骨 2 到 5.6）、粒子和 Tiled 地图按规则转换，微信好友排行沿用原来的排行程序，游戏的行为由您或 Agent 对着原作重新写 |
+| `port`、`compare` | 原样运行的老游戏，仍带着自己的白鹭 5 模块，由白鹭 7 画出舞台。它还是白鹭 5 工程：要改就改旧源码，再移植一次 |
+| `inspect`、`convert`、`verify` | 只用到受支持接口的工程，按规则改用白鹭 7 的显示对象 |
+
+Migrate 1.7.0 默认使用引擎 7.6.0。除 `auto` 以外的命令要自己备好引擎：运行 `egret-migrate doctor` 核对本机找到的是哪一个。要指定其他构建，可给 `doctor`、`inspect`、`convert`、`port`、`study` 或 `review` 加上 `--engine ./egret2d.mjs`。`rewrite` 不接受这个参数。
+
+一步一步重写时这样开始：
 
 ```sh
 npm install --save-dev --save-exact @egret/migrate@1.7.0 @egret/2d@7.6.0 typescript@5.9.3 playwright-core

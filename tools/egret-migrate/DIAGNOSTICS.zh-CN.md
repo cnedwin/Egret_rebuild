@@ -38,7 +38,7 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 | `AUTO_RUNNING` | 另一个进程正在做这次迁移，`message` 写着是哪个，还有它的网页地址。 | 打开那个网页看，或者先用 Ctrl+C 让它停下。如果那个进程其实是别的程序，就删掉迁移目录里的 `running.json`。 |
 | `AUTO_STATE` | 迁移目录是别的版本写的，记录格式不一样。 | 用开始时的那个版本继续，或者换一个新目录重新开始。 |
 | `AUTO_GIT` | 没有装 Git，或者 Git 拒绝了新工程里的某一步。 | 安装 [Git](https://git-scm.com)。如果已经装了，看 `message` 里 Git 的原话，例如某个文件正被别的程序占用。 |
-| `AUTO_INSTALL` | npm 没能装好某个工具，或者装好了却不能用。 | 检查网络和磁盘空间。也可以自己装好这个包，再用 `--typescript`、`--playwright`、`--engine` 或 `--wing` 指定。 |
+| `AUTO_INSTALL` | npm 没能装好某个工具，或者装好了却不能用。`message` 里写着是哪一种原因：连不上网、磁盘满了、没有写入的权限，或者网上暂时没有这个文件。断网和刚发布的文件会先自己再试几次。 | 按 `message` 说的做，再点**再试一次**，或者重新运行 `auto`，已经下好的不用再下。也可以自己装好这个包，再用 `--typescript`、`--playwright`、`--engine` 或 `--wing` 指定它的位置。 |
 | `AUTO_WING` | `--wing` 指定的地方没有 Egret Wing，或者它没有启动，或者拒绝了请求。 | 看迁移目录里的 `wing/wing.log`。 |
 | `AUTO_ENGINE` | Wing 没能取回工程需要的引擎。 | 检查网络，再运行一次。 |
 | `AUTO_AGENT` | 这台电脑上没有能写游戏的 Agent，或者 `--agent` 写的是别的东西。 | 装好 Claude Code、Codex 或 WorkBuddy 的命令行，再运行一次。`--agent` 可以写 `claude`、`codex`、`workbuddy`，或一个导出函数的模块。 |

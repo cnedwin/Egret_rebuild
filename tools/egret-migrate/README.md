@@ -4,19 +4,19 @@ English | [简体中文](README.zh-CN.md)
 
 Egret Migrate is a local command-line tool and agent skill that turns classic Egret 5 web games into Egret 7 games. Keep the old project and its runnable browser build alongside the new one.
 
-Migrate 1.7.0 targets Engine 7.6.0 by default. Run `egret-migrate doctor` to check which local build it found. To select a different build, pass `--engine ./egret2d.mjs` to `doctor`, `inspect`, `convert`, `port`, `study` or `review`. Omit this option on `rewrite`.
-
 ## Have a whole game rewritten with one command
 
-Install [Node.js](https://nodejs.org) 26 or newer, [Git](https://git-scm.com) and the command line of Claude Code, Codex or WorkBuddy. Then run this in the folder of the old project:
+Install [Node.js](https://nodejs.org) 26 or newer, [Git](https://git-scm.com) and one coding agent: Claude Code, Codex or WorkBuddy. The desktop app of ChatGPT or Claude is enough as well, because it brings Codex or Claude Code along. Then run this in the folder of the old project:
 
 ```sh
 npx --yes @egret/migrate@1.7.0 auto
 ```
 
-It plays the original by itself, has the agents of your computer write the game anew as a project of Egret 7 for Wing, and then plays the same steps in both games until they agree. You can watch in the browser, and play both games there at the end. The new project goes beside the old one, which is not changed. [Have a whole game rewritten](AUTO.md) tells what happens on the way, what the page shows, and the options.
+It plays the original by itself, has the agents of your computer write the game anew as a project of Egret 7 for Wing, and then plays the same steps in both games until they agree. You can watch in the browser, and play both games there at the end. The new project goes beside the old one, which is not changed. A small game takes about an hour and a large one several hours, on the allowance of your own agent. If you only want to rewrite a game, you need not read any further. [Have a whole game rewritten](AUTO.md) tells what happens on the way, what the page shows, and the options.
 
 ## Choose a route
+
+Migrate 1.7.0 targets Engine 7.6.0 by default. Every command but `auto` takes the engine that you provide: `egret-migrate doctor` tells which local build it found. To select a different build, pass `--engine ./egret2d.mjs` to `doctor`, `inspect`, `convert`, `port`, `study` or `review`. Omit this option on `rewrite`.
 
 To go step by step yourself, or only to have the old game run again, there are three routes:
 

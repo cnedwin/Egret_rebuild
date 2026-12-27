@@ -2,13 +2,18 @@
 
 English | [简体中文](AUTO.zh-CN.md)
 
-`egret-migrate auto` takes an Egret 5 game from its old project to a project of Egret 7 in one command. It plays the original to learn what is in it, begins the new project, has your coding agents write it piece by piece, and holds both games side by side until they agree. You can watch both games in the browser while it works, and it asks you nothing on the way.
+`egret-migrate auto` takes an Egret 5 game from its old project to a project of Egret 7 in one command: it looks and plays as before, and its code is that of Egret 7. It plays the original to learn what is in it, begins the new project, has coding agents write it piece by piece, and holds both games side by side until they agree. A coding agent is an AI that writes code by itself, such as Codex or Claude Code. You can watch both games in the browser while it works, and it asks you nothing on the way.
 
 It does by itself what [the rewrite guide](REWRITE.md) has you do step by step. The result is the same: an ordinary project of Egret Wing without anything of the old engine in it.
 
 ## Begin
 
-You need [Node.js](https://nodejs.org) 26 or newer, [Git](https://git-scm.com), the sources of the game, and a coding agent that works on this computer: [Claude Code](https://claude.com/claude-code) 2.1.314 or newer, [Codex](https://openai.com/codex), or WorkBuddy with its command line [CodeBuddy Code](https://www.workbuddy.ai/docs/cli/). The tool finds the ones that you have and calls them itself, so there is no model to set up and no key to enter. They work on your account and use up its allowance.
+You need these:
+
+- [Node.js](https://nodejs.org) 26 or newer. `node --version` in a terminal tells which one you have. If it is older than 26, install a new one from their page.
+- [Git](https://git-scm.com).
+- One coding agent: [Claude Code](https://claude.com/claude-code) 2.1.314 or newer, [Codex](https://openai.com/codex), or the command line of WorkBuddy, [CodeBuddy Code](https://www.workbuddy.ai/docs/cli/). The desktop app of ChatGPT or Claude is enough as well, because it brings Codex or Claude Code along. The tool finds the ones that you have and calls them itself, so there is no model to set up and no key to enter.
+- The sources of the game.
 
 Say the folder of the old project is called `boats` and holds `egretProperties.json`. Open a terminal in that folder and run:
 
@@ -16,41 +21,44 @@ Say the folder of the old project is called `boats` and holds `egretProperties.j
 npx --yes @egret/migrate@1.7.0 auto
 ```
 
-The new project goes beside it, as `boats-egret7`. The old one is only read. TypeScript, Playwright, Egret 7.6.0 and Egret Wing are installed into `~/.egret-migrate` where they are missing: about 300 MB the first time, with a bar on the page, and never again after that.
+The new project goes beside it, as `boats-egret7`. The old one is only read. The [workbench](#the-workbench) opens in your browser. You can close it and come back at any time. The terminal shows its address. At the end you can play both games from there.
 
-The [workbench](#the-workbench) opens in your browser. You can close it and come back at any time. The terminal shows its address. At the end you can play both games from there.
+**How long it takes, and what it uses.** The first time it fetches tools of about 300 MB (TypeScript, Playwright, Egret 7.6.0 and Egret Wing) into `~/.egret-migrate`, and never again after that. A computer without Edge or Chrome gets a browser of about 260 MB as well. The rest depends on the game: a small one of 20 classes took about an hour when it was measured, and one of more than a hundred classes takes several hours. The page and the terminal always say about how long it takes yet. The agents work on your account, and use about as much of its allowance as if they wrote code for that long.
 
-Everything the run knows stands in `boats-egret7-migration`. After a restart or a stop with Ctrl+C, run the same command again: it goes on where it was. A used-up allowance or a lost connection stops nothing: another agent takes over, or the run waits and tries again by itself.
+**It may be cut off.** Everything the run knows stands in `boats-egret7-migration`. After a restart or a stop with Ctrl+C, run the same command again: it goes on where it was, and a page that is still open finds its way back. Without a connection it tries again by itself. When an allowance is used up, another agent takes over, or the run waits and tries again. If something is in the way that it cannot settle, the page and the terminal say what it is and what helps, and **Try again** goes on from there.
+
+Where downloads are slow, take a mirror, for example `npx --yes --registry=https://registry.npmmirror.com @egret/migrate@1.7.0 auto`. The tools come from there as well.
 
 ## What happens
 
 | Stage | What it does |
 | --- | --- |
 | Tools | Finds or installs what is needed, and the agents |
-| Study | Compiles the old game and plays it by itself. It presses everything it finds on every screen, plays along where something moves, and writes down each way as a steps file. In the end it knows what the game does, and which of it ran |
-| Look for the rest | An agent reads the code that never ran and writes steps that lead there: a lost round, a full bag, a save from yesterday |
+| Study | Compiles the old game and plays it by itself. It presses everything it finds on every screen, and plays along where something moves. What is done one after another from the opening of the game is a way through it, and each way is kept as a steps file. In the end it knows what the game does, and which of it ran |
+| Look for the rest | An agent reads the code that never ran and writes steps that lead there: a lost round, a full bag, a save from yesterday. It is left out when little is missing |
 | Begin the project | `rewrite` brings over pictures, sounds, data, interfaces and skeletons |
-| Write and compare | The files are sorted into pieces: the common layer first, in several pieces if it is large, then each screen or window with what only it uses. Several agents write at the same time, each in a folder and on a branch of its own |
+| Write and compare | The files are sorted into pieces: first what is needed everywhere, in several pieces if it is large, then each screen or window with what only it uses. Several agents write at the same time, each in a folder of its own and out of the way of the others |
 | Hand over | Writes `docs/map.md`, `AGENTS.md` and the report |
 
 A piece becomes part of the game when all of this holds:
 
-- there are no type errors, and all tests pass;
-- every thing that the old files do has its place in the ledger;
+- the type check finds nothing, and all tests pass;
+- for every thing that the old files do it is written down which place of the new code does it. This table is `design/ledger.json` in the project;
 - no line uses or imitates `egret.*`, `eui.*` or `RES.*`, switches the type check off, or takes `any`;
 - no file of another piece was touched;
 - a second agent, which did not write it, compared it with the old code and found nothing grave.
 
 Once all pieces on a way through the game are there, both games play it with the same steps, and what looks, sounds or counts differently goes back to an agent with the pictures. Then every interface is looked at again in a longer window and on the sharp screen of a phone, and in the end all ways are played once more. A way that the original itself does not play to its end in another window is left out there, and the report names it.
 
-An agent that brings nothing further begins afresh, then the other agent tries, and then the piece is set aside with the reason while the rest goes on. A difference that two agents in a row call beyond mending is set aside with their reasons too. Pieces set aside are the only ones that wait for you.
+An agent that brings nothing further thinks it through anew, then the other agent tries, and then the piece is set aside with the reason while the rest goes on. A difference that two agents in a row call beyond mending is set aside with their reasons too. Pieces set aside are the only ones that wait for you.
 
 ## The workbench
 
-The page shows the game change sides: the egret at the top flies as far as the work has come.
+The page shows the game change sides: the egret at the top flies as far as the work has come. Under the name of the game stands how many pieces are written, how much was compared, and about how long it takes yet.
 
-- **Both games, live.** While they are played side by side you see them run, the original on the left and the new one on the right, with every touch. While an agent writes, a screen of the game goes from outline to colour as its things are done.
-- **Who does what.** Each piece under way has a desk with the agent, what it does at the moment, and a bar for how much of the piece is written. While something is waited for, such as an allowance that was used up, the page says what it is and counts down to the next try.
+- **Both games, live.** While they are played side by side you see them run, the original on the left and the new one on the right, with every touch. While an agent writes, a screen of the new game appears from the top as its things are done, and what is pale has yet to come.
+- **Who does what.** Each piece under way has a desk with the agent, what it does at the moment and at which line it is, and a bar for how much of the piece is written. While something is waited for, such as an allowance that was used up, the page says what it is and counts down to the next try.
+- **Decided for you.** Where an agent decided to do something not quite as in the original, it stands here. **As in the original, please** takes it back.
 - **The album.** Every screen that was compared, one strip for each way through the game. A screen is grey while only the original has it, and turns to colour with a tick once both agree.
 - **Play them yourself.** Once the original was studied, “Play the original” stands under it, and “Play the new game” under the new one once everything is written. Play one of them, or both side by side.
 
@@ -61,16 +69,16 @@ Nothing here has to be pressed. If you want to have a say, these are there:
 | Click a screen | Opens both pictures: slide one over the other, blink between them, put them side by side, or mark what differs |
 | **Leave it as it is** | You take the difference as meant. The report and the ledger of the project keep it |
 | **Change it so** | Write what you would like, also for a screen that agrees already. An agent gets the screen with your words, and the way is played again |
-| **For you to look at** | Questions of the agents and pieces that were set aside. It goes on without your answer |
-| The line at the bottom | Tells all agents something, from their next turn on |
-| **Notify me** | Your browser shows a message once the run has ended, or when something first waits for you while the page is out of sight. Leave the page open for it |
-| **Pause**, **Stop** | Pause lets every agent end its turn first. Stop ends the run, and the same command goes on |
+| **For you to look at** | Questions of the agents and pieces that were set aside. While there are any, an orange button at the top leads to them. It goes on without your answer |
+| The line at the bottom | Tells all agents something. Those that write do it from their next turn on, and an agent goes back to what is written already |
+| **Notify me** | Your browser shows a message once the run has ended, or when something first waits for you while the page is out of sight. It rings instead where the browser shows none. Leave the page open for it. The terminal rings at the end as well |
+| **Pause**, **Stop** | Pause lets every agent end its turn first. Stop takes two clicks and ends the run, and the same command goes on |
 
 The page follows the language and the light or dark look of your browser, and works on a small window too.
 
 ## What you decide
 
-Agents decide as the original does. What only you can know they write down as a question, and go on. Questions, decisions and pieces set aside stand on the page and in `boats-egret7-migration/report.md`. Answer on the page, or with the next run. A part that is written already is changed to fit your answer:
+Agents decide as the original does, and add nothing that it does not have. What only you can know they write down as a question, and go on. Questions, decisions and pieces set aside stand on the page and in `boats-egret7-migration/report.md`. Answer on the page, or with the next run. A part that is written already is changed to fit your answer:
 
 ```sh
 npx --yes @egret/migrate@1.7.0 auto --note "The daily bonus no longer needs the server. Give it at midnight."
@@ -103,8 +111,10 @@ Run it in the folder of the old project or of the new one. At the end the termin
 | `--stay` | Leaves the page open when the run has ended. In a terminal that is the default |
 | `--show` | Only shows the page of a migration and changes nothing. To go on, run it again without this |
 | `--run <folder>` | Another folder for what the run knows |
+| `--title <name>`, `--id <short name>` | The name of the new project, and its short one in Latin letters. Without them it takes those of the original |
+| `--wing <folder>`, `--engine <file>`, `--typescript <module>`, `--playwright <module>` | An Egret Wing, engine or module of your own in place of the one that would be fetched |
 
-`--view`, `--density`, `--storage`, `--query`, `--seed`, `--page`, `--old`, `--classic-modules`, `--online` and `--executable` mean the same as for [`study` and `review`](REWRITE.md).
+`--view`, `--density`, `--storage`, `--query`, `--seed`, `--page`, `--old`, `--classic-modules`, `--online` and `--executable` mean the same as for [`study` and `review`](REWRITE.md). `auto --help` lists all of them.
 
 ## Go on with the game
 
@@ -123,6 +133,6 @@ It exports the game as it is and as it was in the last commit, plays both along 
 - The agents have no shell in Claude Code and CodeBuddy, and stay in the folder of their piece. Codex works in its own sandbox: it writes to that folder alone and has no network, but can read other files of this computer. Your plugins, hooks and MCP servers are off while they work here.
 - Steps that an agent wrote run in a process that can read their folder and nothing more. Tests can read the project, and neither write nor reach the network.
 - The games play without the network, unless you pass `--online`.
-- The page and the games that you can play answer on this computer alone, to whoever has the key in the address. While it runs, the address also stands in `page.json` in the folder of the migration. Give it to nobody.
+- The page and the games that you can play answer on this computer alone, to whoever has the key in the address. The key also stands in `page.json` in the folder of the migration, and the next run takes it again. Give it to nobody.
 
 Error codes that begin with `AUTO_` are in [Diagnostics](DIAGNOSTICS.md).
