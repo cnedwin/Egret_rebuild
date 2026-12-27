@@ -70,7 +70,7 @@ test('upgrade changes the engine deliberately and retains authored edits, settin
   const next = out + '-new';
   const edited = 'class Main extends egret.Sprite { lives = 4; }';
   fs.writeFileSync(path.join(out, 'src/Main.ts'), edited);
-  write('new.mjs', '/*! Egret engine 7.5.0 */\nexport {};');
+  write('new.mjs', '/*! Egret engine 7.6.0 */\nexport {};');
   const args = { source: out, out: next, engine, esbuild };
   await assert.rejects(upgradeConvertedProject({ ...args, engineVersion: '7.2.3' }), {
     code: 'MIGRATE_TARGET_VERSION'
@@ -81,7 +81,7 @@ test('upgrade changes the engine deliberately and retains authored edits, settin
   assert.equal(fs.existsSync(next), false);
   const changed = await upgradeConvertedProject(args);
   assert.deepEqual(changed.previousTarget, original.target);
-  assert.equal(changed.target.version, '7.5.0');
+  assert.equal(changed.target.version, '7.6.0');
   assert.notEqual(changed.target.sha256, original.target.sha256);
   assert.equal(changed.projectId, original.projectId);
   assert.deepEqual(changed.upgradeApplied, upgrade);
@@ -89,7 +89,7 @@ test('upgrade changes the engine deliberately and retains authored edits, settin
   assert.equal(fs.readFileSync(path.join(next, 'src/Main.ts'), 'utf8'), edited);
   const web = path.join(next, 'web');
   assert.deepEqual(fs.readFileSync(path.join(web, 'egret2d.mjs')), fs.readFileSync(engine));
-  assert.equal(JSON.parse(fs.readFileSync(path.join(web, 'project.json'))).versions.engineVersion, '7.5.0');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(web, 'project.json'))).versions.engineVersion, '7.6.0');
   assert.match(fs.readFileSync(path.join(web, 'game.mjs'), 'utf8'), /engineVersion: project\.versions\.engineVersion/);
   const rebuilt = await rebuildProject({ source: next, out: next + '-rebuild', esbuild });
   assert.deepEqual(rebuilt.target, changed.target);
@@ -104,16 +104,16 @@ test('doctor skips stale local bundles for the matching import-only package with
   const { root, write } = fixture(t);
   write('egret2d.mjs', '/*! Egret engine 7.2.7 */\nthrow new Error("stale bundle");');
   write('dist/egret2d.mjs', 'export {};');
-  write('web/egret2d.mjs', '/*! Egret engine 7.5.0-beta.1 */\nexport {};');
+  write('web/egret2d.mjs', '/*! Egret engine 7.6.0-beta.1 */\nexport {};');
   write('node_modules/@egret/2d/package.json', {
     name: '@egret/2d',
-    version: '7.5.0',
+    version: '7.6.0',
     type: 'module',
     exports: { '.': { import: './egret2d.mjs' }, './package.json': './package.json' }
   });
-  write('node_modules/@egret/2d/egret2d.mjs', '/*! Egret engine 7.5.0 */\nthrow new Error("do not run");');
+  write('node_modules/@egret/2d/egret2d.mjs', '/*! Egret engine 7.6.0 */\nthrow new Error("do not run");');
   const pkg = discoverEngineBundle(undefined, root);
-  assert.equal(pkg?.version, '7.5.0');
+  assert.equal(pkg?.version, '7.6.0');
   write('dist/egret2d.mjs', '/*! Egret engine 7.3.2 */\nexport {};');
   assert.deepEqual(discoverEngineBundle(undefined, root), pkg);
   assert.equal(discoverEngineBundle('dist/egret2d.mjs', root).version, '7.3.2');
@@ -126,7 +126,14 @@ test('doctor skips stale local bundles for the matching import-only package with
   // One version may have been packed twice, and only one of the bundles draws the interfaces of a rewrite.
   const wantsSkins = report => report.recommendations.some(text => text.includes('`createSkinUi`'));
   assert.equal(wantsSkins(ready), true);
-  write('node_modules/@egret/2d/egret2d.mjs', '/*! Egret engine 7.5.0 */\nexport { a as createSkinUi };');
+  const plain = '/*! Egret engine 7.6.0 */\nfunction createSkinUi() {}\n// export {createSkinUi};\nexport {};';
+  write('node_modules/@egret/2d/egret2d.mjs', plain);
+  const stripped = await runDoctor({ cwd: root });
+  assert.equal(stripped.engine.features.skinUi, false);
+  assert.equal(wantsSkins(stripped), true);
+  assert.ok(stripped.recommendations.some(s => s.includes('migrate-full,display,skin')));
+  assert.ok(!stripped.recommendations.some(s => s.includes('a rewrite work with the plain bundle')));
+  write('node_modules/@egret/2d/egret2d.mjs', '/*! Egret engine 7.6.0 */\nexport { a as createSkinUi };');
   assert.equal(wantsSkins(await runDoctor({ cwd: root })), false);
   assert.equal(discoverEngineBundle('egret2d.mjs', root).version, '7.2.7');
   write('unknown.mjs', 'export {};');
@@ -138,19 +145,25 @@ test('doctor skips stale local bundles for the matching import-only package with
 test('automatic conversion requires a local target bundle and gives offline and exact install instructions', async t => {
   const { root, write, out } = fixture(t);
   write('egret2d.mjs', '/*! Egret engine 7.2.7 */\nexport {};');
-  write('node_modules/@egret/2d/package.json', { name: '@egret/2d', main: 'egret2d.mjs', version: '7.5.0' });
+  write('node_modules/@egret/2d/package.json', { name: '@egret/2d', main: 'egret2d.mjs', version: '7.6.0' });
   write('node_modules/@egret/2d/egret2d.mjs', '/*! Egret engine 7.2.7 */\nexport {};');
   const report = await runDoctor({ cwd: root });
   assert.equal(report.status, 'incomplete');
   assert.equal(report.engine.found, false);
-  const instructions = /--save-exact @egret\/2d@7\.5\.0/;
-  assert.ok(report.recommendations.some(text => instructions.test(text) && text.includes('egret2d.mjs')));
+  const instructions = /--save-exact @egret\/2d@7\.6\.0/;
+  const hint = report.recommendations.find(text => instructions.test(text));
+  assert.ok(hint?.includes('egret2d.mjs') && hint.includes('--engine'));
+  assert.doesNotMatch(hint, /candidate|once published/i);
+  const explicit = await runDoctor({ cwd: root, engine: 'missing.mjs' });
+  assert.equal(explicit.engine.found, false);
+  assert.ok(explicit.recommendations.some(text => text.includes('--engine') && text.includes('EGRET_MIGRATE_ENGINE')));
+  assert.ok(!explicit.recommendations.some(text => instructions.test(text)));
   await assert.rejects(runCli(['convert', '--source', root, '--out', out]), {
     code: 'MIGRATE_ARGUMENTS',
     message: instructions
   });
   assert.equal(fs.existsSync(out), false);
-  write('dist/egret2d.mjs', '/*! Egret engine 7.5.0 */\nexport {};');
+  write('dist/egret2d.mjs', '/*! Egret engine 7.6.0 */\nexport {};');
   assert.equal(discoverEngineBundle(undefined, root).path, path.join(root, 'dist/egret2d.mjs'));
 });
 

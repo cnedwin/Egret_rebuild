@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tools/egret-migrate/compat/legacy-order.mjs",
+      "originRole": "Maps classic child ordering to display sorting where available and preserves classic indices on older engines. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/compat/legacy-pixel.mjs",
+      "originRole": "Shares alpha masks across atlas frames and uses a local mask for converted bitmap picking. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-cache76.test.mjs",
+      "originRole": "Synthetic cache lifecycle and compatibility tests for converted display trees. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tests/cli/egret-migrate-order76.test.mjs",
+      "originRole": "Synthetic overlap, stable ordering, reparenting and index tests across display and fallback paths. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tests/cli/egret-migrate-pixel76.test.mjs",
+      "originRole": "Synthetic transparent bitmap, crop, transform and unreadable texture picking tests. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

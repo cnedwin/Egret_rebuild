@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Shared display bindings for admitted legacy 2D projects and the browser host entry.
 import { createClassicFilters, engineShaders } from './compat/filters.mjs';
+import { createLegacyOrder } from './compat/legacy-order.mjs';
 import { createRenderDiagnostics } from './compat/render-diagnostics.mjs';
 import { createClassicEditor, browserClassicEditor, TextFieldInputType, TextFieldType } from './compat/text-input.mjs';
 import { bitmapFontResources, classicBitmapTextClass } from './compat/bitmap-label.mjs';
@@ -20,6 +21,7 @@ import { createLegacyMovieClips, createPagedBitmap } from './compat/movieclip.mj
 import { browserAtlasRaster } from './compat/text-atlas.mjs';
 import { classicImageLoader } from './compat/image-loader.mjs';
 import { createChunkedSpriteSheet, createLegacyTextures } from './compat/legacy-textures.mjs';
+import { createLegacyPixelHit } from './compat/legacy-pixel.mjs';
 import { createFrameEvents } from './compat/frame-events.mjs';
 import { installProjectMethods, readProjectMethod } from './compat/project-methods.mjs';
 import { extendProjectBindings } from './compat/project-bindings.mjs';
@@ -698,12 +700,14 @@ export function createLegacyBindings(sdk, game, options, ports) {
   const frameEvents = createFrameEvents(
     game,
     () => stage,
-    error => report(error)
+    error => report(error),
+    sdk.observeDisplay
   );
   const textures = new WeakMap();
   const bitmapFonts = bitmapFontResources(sdk, identity.HashObject);
   const atlasFields = new WeakMap();
   const graphicsLogs = new WeakMap();
+  const order = createLegacyOrder(sdk, game, ports.onBeforeLegacyDraw);
   const textureTypes = createLegacyTextures(
     sdk,
     game,
@@ -712,7 +716,8 @@ export function createLegacyBindings(sdk, game, options, ports) {
     ports,
     observe,
     node => atlasFields.get(node)?.(),
-    node => node instanceof Container && !(node instanceof Bitmap) && !(node instanceof TextField)
+    node => node instanceof Container && !(node instanceof Bitmap) && !(node instanceof TextField),
+    order.flush
   );
   const staged = sdk.createEventType(added);
   const unstaged = sdk.createEventType(removed);
@@ -938,6 +943,27 @@ export function createLegacyBindings(sdk, game, options, ports) {
     return nodes;
   }
 
+  // A detached classic node may not belong to an Engine yet. Keep only its request until
+  // it enters the stage. The controller observes visual edits and chooses when to draw directly.
+  const bitmapCaches = typeof sdk.cacheAsBitmap === 'function' ? new WeakMap() : undefined;
+  function enterCache(node) {
+    if (!bitmapCaches?.has(node) || bitmapCaches.get(node) || game.scope.signal.aborted) return;
+    try {
+      bitmapCaches.set(node, sdk.cacheAsBitmap(game.engine, game.scope, node));
+    } catch (error) {
+      // A refused optimization must leave the live subtree in place. A later request may retry.
+      if (!['DISPLAY_OBSERVER_LIMIT', 'RENDER_TARGET_PENDING', 'RENDER_TARGET_UNSUPPORTED'].includes(error?.code))
+        throw error;
+    }
+  }
+  function leaveCache(node) {
+    const cache = bitmapCaches?.get(node);
+    if (cache) {
+      cache.dispose();
+      bitmapCaches.set(node, undefined);
+    }
+  }
+
   // The engine admits and commits a transfer atomically. Expose the old edge
   // only for synchronous departure signals, never before a failed insertion.
   let departure;
@@ -983,6 +1009,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
           if (child.isDisposed || stageOf(child) !== current) continue;
           // On a same-stage move preserve the EUI bindings and texture leases.
           if (!current) {
+            leaveCache(child);
             ui?.leave?.(child);
             labels.get(child)?.leave();
           }
@@ -1002,6 +1029,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
       for (const child of subtree(node)) {
         if (child.isDisposed || stageOf(child) !== current) continue;
         if (!previous) {
+          enterCache(child);
           child.syncLegacyMask?.();
           ui?.enter(child);
           labels.get(child)?.enter();
@@ -1372,10 +1400,18 @@ export function createLegacyBindings(sdk, game, options, ports) {
         classicFilters.apply(this, value);
       }
       get cacheAsBitmap() {
-        return this.renderBoundary === 'isolate';
+        return bitmapCaches ? bitmapCaches.has(this) : this.renderBoundary === 'isolate';
       }
       set cacheAsBitmap(value) {
-        this.renderBoundary = value ? 'isolate' : 'none';
+        // An explicit isolation boundary would itself disqualify this subtree from the 7.6 cache.
+        if (!bitmapCaches) this.renderBoundary = value ? 'isolate' : 'none';
+        else if (value) {
+          if (!bitmapCaches.has(this)) bitmapCaches.set(this, undefined);
+          if (committedEdit(() => stageOf(this))) enterCache(this);
+        } else {
+          leaveCache(this);
+          bitmapCaches.delete(this);
+        }
       }
       get scrollRect() {
         return this.#scrollRect;
@@ -1703,16 +1739,40 @@ export function createLegacyBindings(sdk, game, options, ports) {
         for (let at = child; at != null; at = at.parent) if (at === this) return true;
         return false;
       }
+      get zIndex() {
+        return order.depth(this);
+      }
+      set zIndex(value) {
+        order.setDepth(this, value);
+      }
+      get sortableChildren() {
+        return order.enabled(this);
+      }
+      set sortableChildren(value) {
+        order.enable(this, value);
+      }
+      sortChildren() {
+        order.sort(this);
+      }
       getChildByName(name) {
+        const rows = order.list(this);
+        if (rows && typeof name === 'string') return rows.find(node => node.name === name) ?? null;
         return super.getChildByName(name) ?? null;
+      }
+      getChildAt(index) {
+        const child = super.getChildAt(index);
+        return order.list(this)?.[index] ?? child;
       }
       getChildIndex(child) {
         if (!child || child.parent !== this) return -1;
-        return super.getChildIndex(child);
+        return order.list(this)?.indexOf(child) ?? super.getChildIndex(child);
       }
       setChildIndex(child, index) {
         const at = Number(index) | 0;
-        super.setChildIndex(child, at < 0 || at >= this.numChildren ? this.numChildren - 1 : at);
+        const target = at < 0 || at >= this.numChildren ? this.numChildren - 1 : at;
+        order.list(this);
+        super.setChildIndex(child, target);
+        order.insert(this, child, this, target);
       }
       swapChildren(child1, child2) {
         const i1 = super.getChildIndex(child1);
@@ -1721,6 +1781,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
         const [lo, hi, first, second] = i1 < i2 ? [i1, i2, child1, child2] : [i2, i1, child2, child1];
         super.setChildIndex(second, lo);
         super.setChildIndex(first, hi);
+        order.swap(this, first, second);
       }
       swapChildrenAt(index1, index2) {
         const c1 = this.getChildAt(index1);
@@ -1730,6 +1791,8 @@ export function createLegacyBindings(sdk, game, options, ports) {
       dispose() {
         this.#clearBitmapMask(true);
         classicFilters.release(this);
+        leaveCache(this);
+        bitmapCaches?.delete(this);
         super.dispose();
         frameEvents.untrack(this, LegacyEvent.RENDER);
         frameEvents.untrack(this, LegacyEvent.ENTER_FRAME);
@@ -1737,12 +1800,15 @@ export function createLegacyBindings(sdk, game, options, ports) {
       get parent() {
         return departure?.node === this ? departure.parent : super.parent;
       }
-      #insert(child, insert) {
+      #insert(child, insert, index) {
         return committedEdit(() => {
           const before = stageOf(child);
           const oldParent = child?.parent;
           const finishReparent = ui?.prepareReparent(child);
+          order.list(this);
+          if (oldParent && oldParent !== this) order.list(oldParent);
           const inserted = insert();
+          order.insert(this, inserted, oldParent, index);
           moveOnStage(inserted, before, oldParent, this, finishReparent);
           return inserted;
         });
@@ -1752,13 +1818,15 @@ export function createLegacyBindings(sdk, game, options, ports) {
       }
 
       addChildAt(child, index) {
-        return this.#insert(child, () => super.addChildAt(child, index));
+        return this.#insert(child, () => super.addChildAt(child, index), index);
       }
 
       removeChild(child) {
         return committedEdit(() => {
           const before = stageOf(child);
+          order.list(this);
           const removed = super.removeChild(child);
+          order.remove(this, removed);
           moveOnStage(removed, before, this, undefined);
           return removed;
         });
@@ -1769,6 +1837,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
           const before = stageOf(this);
           const removed = Array.from({ length: this.numChildren }, (_, i) => this.getChildAt(i));
           super.removeChildren();
+          order.clear(this);
           for (const child of removed.reverse()) moveOnStage(child, before, this, undefined);
         });
       }
@@ -1839,6 +1908,8 @@ export function createLegacyBindings(sdk, game, options, ports) {
     return game.engine.assets.acquire(sdk.createAssetRef(repeatViews.type, id), { signal: game.scope.signal });
   }
 
+  let pixels;
+  const pixelPicker = () => (pixels ??= createLegacyPixelHit(sdk, ports.onDisplayWarning));
   class Bitmap extends Container {
     #texture;
     #stopWatching;
@@ -1853,6 +1924,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
     #tilesDrawn;
     #tilesArgs;
     #textureArea;
+    #pixelHitTest = false;
     #sheet;
     #paged;
     #width;
@@ -1864,6 +1936,42 @@ export function createLegacyBindings(sdk, game, options, ports) {
     constructor(texture) {
       super();
       if (texture !== undefined) this.texture = texture;
+    }
+
+    get pixelHitTest() {
+      return this.#pixelHitTest;
+    }
+    set pixelHitTest(value) {
+      if (this.#pixelHitTest === Boolean(value)) return;
+      this.#pixelHitTest = Boolean(value);
+      this.#updateHitArea();
+    }
+    #imageMode() {
+      // The panel key records its actual left, top, right and bottom insets after trimming.
+      return this.#panelKey ?? (this.#tilesArgs ? 'repeat' : this.#bitmap?.clipRect ? 'clip' : 'scale');
+    }
+    #updateHitArea() {
+      this.setLegacyImageHitArea(
+        this.width > 0 && this.height > 0 ? { x: 0, y: 0, width: this.width, height: this.height } : undefined
+      );
+    }
+    setLegacyImageHitArea(area) {
+      // Never overwrite a hit area authored by the game. In 7.6 it takes precedence over the pixel binding.
+      if (!this.#pixelHitTest) pixels?.clear(this);
+      const precise = this.#pixelHitTest && pixelPicker().bind(this, this.#sourceEntry, this.#imageMode());
+      if (this.hitArea !== this.#textureArea) return;
+      this.hitArea = precise || (this.#pixelHitTest && !this.#sourceEntry) ? undefined : area;
+      this.#textureArea = this.hitArea;
+    }
+    hitTestPoint(x, y, shapeFlag = false) {
+      try {
+        if (!super.hitTestPoint(x, y)) return false;
+        if (!shapeFlag || this.hitArea !== this.#textureArea) return true;
+        return pixelPicker().test(this, this.#sourceEntry, this.#imageMode(), this.globalToLocal(x, y));
+      } catch (error) {
+        if (error?.code === 'COORDINATE_TRANSFORM_SINGULAR') return false;
+        throw error;
+      }
     }
 
     get legacyMaskBitmap() {
@@ -1910,23 +2018,20 @@ export function createLegacyBindings(sdk, game, options, ports) {
     #resize() {
       const grid = this.#scale9Grid ?? this.#texture?.scale9Grid;
       if (this.#bitmap && this.#texture?.textureWidth > 0 && this.#texture?.textureHeight > 0) {
-        if ((grid || this.#fillMode === 'repeat') && (this.#width !== undefined || this.#height !== undefined)) {
-          this.drawLegacyImage(this.width, this.height, grid, this.#fillMode);
+        if ((grid || this.#fillMode !== 'scale') && (this.#width !== undefined || this.#height !== undefined)) {
+          this.#drawImage(this.width, this.height, grid, this.#fillMode);
         } else {
           this.#panel?.dispose();
           this.#panel = this.#panelKey = undefined;
           if (this.#tiles) this.#tiles.visible = false;
           this.#tilesArgs = undefined;
           this.#bitmap.visible = true;
+          if (this.#bitmap.clipRect) this.#bitmap.clipRect = undefined;
           this.#bitmap.scaleX = this.width / this.#texture.textureWidth;
           this.#bitmap.scaleY = this.height / this.#texture.textureHeight;
         }
       }
-      if (this.hitArea === this.#textureArea) {
-        this.hitArea =
-          this.width > 0 && this.height > 0 ? { x: 0, y: 0, width: this.width, height: this.height } : undefined;
-        this.#textureArea = this.hitArea;
-      }
+      this.#updateHitArea();
     }
     get texture() {
       return this.#texture;
@@ -2009,6 +2114,12 @@ export function createLegacyBindings(sdk, game, options, ports) {
     }
 
     drawLegacyImage(width, height, grid, fillMode) {
+      this.#drawImage(width, height, grid, fillMode);
+      // EUI can change its grid or fill mode without assigning a new texture or requesting another layout.
+      if (this.#pixelHitTest) this.#updateHitArea();
+    }
+
+    #drawImage(width, height, grid, fillMode) {
       const bitmap = this.#bitmap;
       if (!bitmap || !this.#texture || !textures.has(this.#texture)) return;
       const entry = textures.get(this.#texture);
@@ -2135,6 +2246,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
       this.#resize();
     }
     dispose() {
+      pixels?.clear(this);
       this.#stopWatching?.();
       this.#dropTiles();
       super.dispose();
@@ -3172,20 +3284,36 @@ function browserSurfaceRasterizer(doc, game, graphicsLogs, maxPixels = 4194304) 
       ctx.restore();
     }
     drawNode(display, true);
-    let cachedPixels;
-    return {
-      width: w,
-      height: h,
-      upload: () => game.textureFromCanvas(canvas),
-      toDataURL: (type = 'image/png', encoderOptions) => canvas.toDataURL(type, encoderOptions),
-      getPixel32(x, y) {
-        if (x < 0 || y < 0 || x >= w || y >= h) return [0, 0, 0, 0];
-        cachedPixels ??= ctx.getImageData(0, 0, w, h).data;
-        const idx = (y * w + x) * 4;
-        return [cachedPixels[idx], cachedPixels[idx + 1], cachedPixels[idx + 2], cachedPixels[idx + 3]];
-      }
-    };
+    return canvasSnapshot(canvas, ctx, game);
   };
+}
+
+function canvasSnapshot(canvas, ctx, game, cachedPixels) {
+  const { width: w, height: h } = canvas;
+  return {
+    width: w,
+    height: h,
+    upload: () => game.textureFromCanvas(canvas),
+    toDataURL: (type = 'image/png', encoderOptions) => canvas.toDataURL(type, encoderOptions),
+    getPixel32(x, y) {
+      if (x < 0 || y < 0 || x >= w || y >= h) return [0, 0, 0, 0];
+      cachedPixels ??= ctx.getImageData(0, 0, w, h).data;
+      const idx = (y * w + x) * 4;
+      return [cachedPixels[idx], cachedPixels[idx + 1], cachedPixels[idx + 2], cachedPixels[idx + 3]];
+    }
+  };
+}
+
+function pixelSnapshot(doc, game, width, height, pixels) {
+  const canvas = doc.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Cannot export the render texture without a canvas context.');
+  const image = context.createImageData(width, height);
+  image.data.set(pixels);
+  context.putImageData(image, 0, 0);
+  return canvasSnapshot(canvas, context, game, pixels);
 }
 
 // Reproduce the page composite after transparent draws. An opaque clear would
@@ -3240,6 +3368,7 @@ export async function launchLegacyWeb(sdk, options) {
   const backdrop = classicBackdrop(options);
   const record = createRenderDiagnostics({ everyFrame: upgrade.stats });
   const clearAlpha = backdrop ? 0 : options.clearAlpha;
+  let prepareOrder;
   const game = await sdk.createBrowserGame({
     canvas: options.canvas,
     ...(options.ktx2 ? { ktx2: options.ktx2 } : {}),
@@ -3260,6 +3389,7 @@ export async function launchLegacyWeb(sdk, options) {
     ...(upgrade.stats !== undefined ? { stats: upgrade.stats } : {}),
     onError: options.onError,
     onWarning: record.warning,
+    beforeRender: () => prepareOrder?.(),
     afterFrame: () => record.frame(game),
     autoStart: false
   });
@@ -3276,6 +3406,10 @@ export async function launchLegacyWeb(sdk, options) {
     let boundGraphicsLogs;
     const { api, mount, graphicsLogs } = createLegacyBindings(sdk, game, options, {
       sharedEffects: true,
+      onDisplayWarning: record.warning,
+      onBeforeLegacyDraw(callback) {
+        prepareOrder = callback;
+      },
       boneCodeFilter: true,
       bonePageSampling: true,
       loadSound: browserClassicMusic(view, controller.signal),
@@ -3293,6 +3427,7 @@ export async function launchLegacyWeb(sdk, options) {
           throw new Error('Set ImageLoader.crossOrigin to anonymous for a CORS-enabled image origin.');
       },
       atlasRaster: (width, height, runs) => browserAtlasRaster(doc, game, width, height, runs),
+      pixelSurface: (width, height, pixels) => pixelSnapshot(doc, game, width, height, pixels),
       surfaceRaster: (display, clip, scale) =>
         boundGraphicsLogs
           ? browserSurfaceRasterizer(

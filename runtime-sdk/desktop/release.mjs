@@ -4,15 +4,15 @@
 // desktop-host-v<version>, the version in the host's Cargo.toml. The
 // release's desktop-host.json names the digest of the sources the hosts were
 // built from: the Cargo files, sources and headers of the host and of the
-// native runtime it links. Wing takes a prebuilt host only when that digest is
-// the one of its own kit's sources, so a host is never paired with a scene
-// prepared by other sources, and builds the host with Cargo otherwise.
+// native runtime it links, plus the embedded replay script. Wing uses a
+// prebuilt host only if its source digest matches the kit. Otherwise Wing
+// builds the host with Cargo.
 //
 //   node release.mjs source
 //   node release.mjs stage --host <built host> --notices <notices file> --target <target> --out <folder>
 //   node release.mjs merge --dir <folder of the staged targets> --version <version>
 import {createHash} from 'node:crypto';
-import {copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync} from 'node:fs';
+import {copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
@@ -81,7 +81,11 @@ function filesUnder(dir, prefix, into) {
  * system.
  */
 export function hostSource(root = ROOT) {
-  const files = [];
+  // main.rs embeds this file with include_str! from outside the two crate trees.
+  const clock = 'runtime-sdk/desktop/fixed-step.js';
+  if (!lstatSync(path.join(root, clock), {throwIfNoEntry: false})?.isFile())
+    throw Error(`The host requires a regular file at ${clock}`);
+  const files = [clock];
   for (const crate of HOST_CRATES) {
     for (const file of CRATE_FILES)
       if (statSync(path.join(root, crate, file), {throwIfNoEntry: false})?.isFile()) files.push(`${crate}/${file}`);

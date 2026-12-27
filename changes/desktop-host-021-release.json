@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-27",
+  "en": {
+    "title": "Desktop Player 0.2.1 checks the embedded replay script",
+    "body": "The source digest in `desktop-host.json` now covers `fixed-step.js`. A PC build through Wing can no longer reuse a prebuilt host after this script changes. For Engine 7.6.0, use a kit with 7.6.0 Studio and matching host sources. Windows x64, Linux x64 and Apple silicon builds remain unsigned prototypes."
+  },
+  "zh": {
+    "title": "桌面播放器 0.2.1 增加回放脚本校验",
+    "body": "`desktop-host.json` 的源码摘要已包含 `fixed-step.js`。修改这一脚本后，Wing 打包 PC 游戏时不会再复用旧的预构建宿主。使用引擎 7.6.0 时请选择包含 7.6.0 Studio 且宿主源码匹配的完整套件。Windows x64、Linux x64 和 Apple 芯片 Mac 版本仍为未签名原型。"
+  }
+}

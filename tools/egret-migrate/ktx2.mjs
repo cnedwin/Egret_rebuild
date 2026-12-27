@@ -66,7 +66,7 @@ export function inspectLegacyKtx2(bytes, { file, imageFile, nonImageFile, sheetP
   if (!supportsLegacyKtx2(engineVersion))
     unsupported(
       'This engine target has no verified KTX2 bridge.',
-      'Use a 7.6.0 Web bundle with KTX2 support, or keep a PNG for the pinned target.'
+      'Use a supported Web bundle with KTX2 support, or keep a PNG for the pinned target.'
     );
   let info;
   try {

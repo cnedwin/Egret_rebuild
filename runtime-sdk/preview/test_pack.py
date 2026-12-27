@@ -13,7 +13,7 @@ import unittest
 import zipfile
 
 ENTRY = Path(__file__).with_name("pack.py").resolve()
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 # How a script names another file, and how a Rust source takes one in.
 REFERENCES = {
     ".mjs": re.compile(r"""(?:from|import)\s*\(?\s*['"](\.{1,2}/[^'"]+)['"]|new URL\(\s*['"](\.{1,2}/[^'"]+)['"]"""),
@@ -158,6 +158,10 @@ class PreviewKitTest(unittest.TestCase):
                     self.assertIn("runtime-sdk/examples/shanhai/prepare.mjs", members)
                     self.assertIn("runtime-sdk/examples/shanhai/materials.mjs", members)
                     self.assertIn("packages/engine/web/ktx2.ts", members)
+                    for file in ("packages/engine/src/display.ts", "packages/engine/web/display.ts",
+                                 "runtime-sdk/project/web-renderers.mjs", "runtime-sdk/project/no-web-renderer.mjs"):
+                        self.assertIn(file, members)
+                    self.assertEqual("runtime-sdk/android/v8-dependencies.mjs" in members, target == "android")
                     for module in ("EncodedImages3D", "GlbMaterials3D", "GlbWriter3D", "Png3D", "SdfCheck3D",
                                    "SdfField3D", "SdfSweep3D", "tangentSide3D", "turn3D", "winding3D"):
                         self.assertIn(f"packages/engine/rendering/world3d/{module}.ts", members)
@@ -175,7 +179,8 @@ class PreviewKitTest(unittest.TestCase):
                         self.assertEqual("runtime-sdk/android/player/" + file in members, target == "android")
                     self.assertEqual("runtime-sdk/project/trimmed-unicode-regex.mjs" in members, target == "android")
                     for file in ("package.json", "legacy-web.mjs", "legacy-eui.mjs", "legacy-bones.mjs",
-                                 "compat/versions.mjs"):
+                                 "compat/versions.mjs", "compat/android.mjs", "compat/legacy-textures.mjs",
+                                 "compat/legacy-order.mjs", "compat/legacy-pixel.mjs"):
                         self.assertEqual("tools/egret-migrate/" + file in members, target == "android", file)
                     for language in ("en", "Cns"):
                         for file in ("rsdk-trimmed-unicode.md", "android-migration-build-kit.md"):
@@ -201,7 +206,7 @@ class PreviewKitTest(unittest.TestCase):
                     archive.extractall(kit)
                 self.assertEqual(missing_sources(kit, committed), [])
                 manifest = json.loads((kit / "kit.json").read_bytes())
-                self.assertEqual(manifest["engineVersion"], "7.5.0")
+                self.assertEqual(manifest["engineVersion"], "7.6.0")
                 self.assertEqual((manifest["platform"], manifest["version"], manifest["sourceCommit"]),
                                  (target, VERSION, commit))
                 for language in ("en", "Cns"):
@@ -219,6 +224,14 @@ class PreviewKitTest(unittest.TestCase):
                 subprocess.run(["node", "--input-type=module", "--eval",
                                 "await import('./runtime-sdk/examples/shanhai/prepare.mjs');"
                                 "await import('./runtime-sdk/examples/shared-game/browser-bundle.mjs')"], cwd=kit, check=True)
+                if target == "android":
+                    subprocess.run(["node", "--input-type=module", "--eval",
+                                    "import assert from 'node:assert/strict';"
+                                    "import { createLegacyBindings } from './tools/egret-migrate/legacy-web.mjs';"
+                                    "import { TARGET_ENGINE_VERSION } from './tools/egret-migrate/compat/versions.mjs';"
+                                    "assert.equal(typeof createLegacyBindings, 'function');"
+                                    "assert.equal(TARGET_ENGINE_VERSION, process.argv[1]);",
+                                    manifest["engineVersion"]], cwd=kit, check=True)
                 manifest_file = kit / "kit.json"
                 recorded_manifest = manifest_file.read_bytes()
                 for field in ("sourceCommit", "engineVersion"):

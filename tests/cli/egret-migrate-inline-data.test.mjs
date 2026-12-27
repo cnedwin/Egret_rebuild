@@ -337,7 +337,17 @@ test('the authored skin state wins over declaration order and touchThrough keeps
   assert.throws(() => parse(doc.replace('currentState="opened"', 'currentState="missing"')), {
     code: 'MIGRATE_EXML_UNSUPPORTED'
   });
-  assert.throws(() => parse(doc.replace('pixelHitTest="false"', 'pixelHitTest="true"')), {
+  const hit = parse(
+    doc
+      .replace('pixelHitTest="false"', 'pixelHitTest="true" cacheAsBitmap="true" zIndex="-2"')
+      .replace('id="panel"', 'id="panel" sortableChildren="true"')
+  );
+  assert.equal(hit.root.children[1].properties.sortableChildren, true);
+  const icon = hit.root.children[1].children[1].properties;
+  assert.equal(icon.pixelHitTest, true);
+  assert.equal(icon.cacheAsBitmap, true);
+  assert.equal(icon.zIndex, -2);
+  assert.throws(() => parse(doc.replace('pixelHitTest="false"', 'pixelHitTest="maybe"')), {
     code: 'MIGRATE_EXML_UNSUPPORTED'
   });
 });

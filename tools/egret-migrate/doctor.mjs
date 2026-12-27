@@ -142,10 +142,8 @@ export function inspectEngineBundle(enginePath) {
 // A source filter needs the public class, the display setter and a compiler in this very file.
 // Read tokens only. A banner, a private class or a list of names in a comment is not an export.
 // A custom build with an unfamiliar compiler is unconfirmed, never a positive capability check.
-function customFilterSupport(text) {
-  if (!text.includes('CustomFilter')) return false;
-  const names = new Map(),
-    classes = new Map();
+function customFilterSupport(text, names) {
+  const classes = new Map();
   let previous,
     before,
     exports = false,
@@ -158,14 +156,15 @@ function customFilterSupport(text) {
     call = false,
     needsCompiler = false;
   for (const { text: word } of sourceTokens(text)) {
-    if (previous === 'export' && word === '{') exports = true;
+    if (!depth && previous === 'export' && word === '{') exports = true;
     if (exports && word === 'as') local = previous;
     if (exports && (word === ',' || word === '}')) {
       names.set(previous, local ?? previous);
       local = undefined;
       if (word === '}') exports = false;
     }
-    if (before === 'export' && ['class', 'function', 'const', 'var', 'let'].includes(previous)) names.set(word, word);
+    if (!depth && before === 'export' && ['class', 'function', 'const', 'var', 'let'].includes(previous))
+      names.set(word, word);
     // The single-file packer emits "Name=class extends Base". Keep the actual exported class
     // identity so a setter on an unrelated class cannot make a stripped Sprite appear usable.
     if (word === 'class' && previous !== '.') head = { name: previous === '=' ? before : undefined };
@@ -211,15 +210,27 @@ function customFilterSupport(text) {
 // Static export hints only. Do not import a game's browser bundle in the CLI.
 export function engineFeatures(bytes) {
   const text = bytes.toString('utf8');
+  const names = new Map();
+  const customFilter = customFilterSupport(text, names);
+  // The display entry is optional even in 7.6. Check each group independently. A standard
+  // or Studio-only build may contain the internal implementation without exporting it.
+  const has = (...keys) => keys.every(key => names.has(key));
   return {
-    customFilter: customFilterSupport(text),
+    customFilter,
+    display: {
+      order: has('setSortableChildren', 'setZIndex', 'getZIndex', 'getDrawOrder'),
+      pixelHit: has('enablePixelHit', 'createPixelHitMask', 'copyImageData2DPixels'),
+      cache: has('cacheAsBitmap'),
+      lifecycle: has('observeDisplay'),
+      snapshot: has('createRenderTexture2D')
+    },
     ktx2: /\bKTX2_TRANSCODER_REQUIRED\b/.test(text) && /\btranscoderUrl\b/.test(text) && /\bwasmUrl\b/.test(text),
     bitmapfont: /\bparseBitmapFont\b/.test(text) && /\bcreateBitmapText\b/.test(text),
     textInput: /\bcreateBrowserTextInput\b/.test(text),
     particles: /\bcreateParticleEmitter\b/.test(text),
     gestures: /\bcreateGestures\b/.test(text),
     semantics: /\bcreateUiSemantics\b/.test(text) && /\bcreateBrowserSemantics\b/.test(text),
-    skinUi: /\bcreateSkinUi\b/.test(text)
+    skinUi: has('createSkinUi')
   };
 }
 
@@ -357,15 +368,19 @@ export async function runDoctor({ cwd = process.cwd(), engine } = {}) {
     );
   else if (!engineInfo.features.bitmapfont || !engineInfo.features.textInput)
     recommendations.push(
-      'Only `convert` and `rebuild` need an `egret2d.mjs` built with `--with migrate-full`, if your game uses BitmapLabel/BitmapText or EditableText/TextInput. `port` and a rewrite work with the plain bundle.'
+      'Only `convert` and `rebuild` need an `egret2d.mjs` built with `--with migrate-full`, if your game uses BitmapLabel/BitmapText or EditableText/TextInput. `port` can use the plain bundle.'
     );
   if (!lacks.engine && !engineInfo.features.skinUi)
     recommendations.push(
-      'A rewrite draws its interfaces with `createSkinUi`, which this `egret2d.mjs` does not have. Egret 7.5.0 and newer have it: install `@egret/2d@7.5.0` anew. In Wing, the project needs that version too.'
+      'A rewrite draws its interfaces with `createSkinUi`, which this `egret2d.mjs` does not have. Use a 7.5 or newer bundle with the skin export and match it in Wing. For both conversion and rewritten interfaces on 7.6, build with --with migrate-full,display,skin.'
     );
   if (!lacks.engine && !engineInfo.features.customFilter)
     recommendations.push(
       'For egret.CustomFilter, choose a complete @egret/2d bundle with the shader compiler and check it with inspect --target-host web --engine <file>. Games without custom filters can keep a pinned bundle.'
+    );
+  if (!lacks.engine && Object.values(engineInfo.features.display).includes(false))
+    recommendations.push(
+      'Check engine.features.display before converting a game that uses pixel picking, child sorting, panel caching or GPU snapshots. For these optional exports build Egret 7.6 with --with migrate-full,display. Keep the original engine for a pinned rebuild.'
     );
   if (lacks.playwright)
     recommendations.push(

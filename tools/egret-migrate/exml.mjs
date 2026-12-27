@@ -67,9 +67,9 @@ const skinHostControls = new Set([
 ]);
 const fields = source => new Set(source.split(' '));
 const commonNumbers = fields(
-  'x y width height minWidth minHeight maxWidth maxHeight left right top bottom horizontalCenter verticalCenter percentWidth percentHeight anchorOffsetX anchorOffsetY scaleX scaleY rotation skewX skewY alpha'
+  'x y width height minWidth minHeight maxWidth maxHeight left right top bottom horizontalCenter verticalCenter percentWidth percentHeight anchorOffsetX anchorOffsetY scaleX scaleY rotation skewX skewY alpha zIndex'
 );
-const commonBooleans = fields('visible touchEnabled touchChildren includeInLayout');
+const commonBooleans = fields('visible touchEnabled touchChildren includeInLayout cacheAsBitmap sortableChildren');
 const commonStrings = fields('id name');
 const skinNumbers = fields('width height minWidth minHeight maxWidth maxHeight');
 const nonnegativeNumbers = fields(
@@ -115,7 +115,7 @@ const controlBooleans = {
   ViewStack: fields('enabled'),
   Panel: fields('enabled'),
   Rect: fields('enabled'),
-  Image: fields('smoothing'),
+  Image: fields('smoothing pixelHitTest'),
   BitmapLabel: fields('smoothing')
 };
 const controlStrings = {
@@ -441,7 +441,6 @@ function readProperties(node, path, ids, layout = false) {
       properties.set(key, value);
       continue;
     }
-    if (type === 'Image' && key === 'pixelHitTest' && value === 'false') continue;
     if (
       (type === 'Image' || (!layout && node.namespace !== euiNamespace && !value.includes('{'))) &&
       key === 'scale9Grid'

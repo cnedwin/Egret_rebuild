@@ -1,9 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 /** Each game owns its frame listeners, including those on displays temporarily off stage. */
-export function createFrameEvents(game, stageOfGame, report) {
+export function createFrameEvents(game, stageOfGame, report, observeDisplay) {
   const displays = new Set();
   const renderers = new Set();
   let invalidated = false;
+  // A frame listener survives removal from the stage. A scope or an ancestor can also
+  // dispose a node without calling the classic wrapper's own dispose method.
+  const observers = new Map();
+  function forget(display) {
+    observers.get(display)?.();
+    observers.delete(display);
+  }
+  function watch(display) {
+    if (!observeDisplay || observers.has(display)) return;
+    try {
+      observers.set(
+        display,
+        observeDisplay(display, {
+          disposed() {
+            displays.delete(display);
+            renderers.delete(display);
+            forget(display);
+            syncClock();
+          }
+        })
+      );
+    } catch (error) {
+      // At the observer limit keep the classic check in broadcast.
+      if (error?.code !== 'DISPLAY_OBSERVER_LIMIT') throw error;
+    }
+  }
   const receivers = type => (type === 'render' ? renderers : displays);
   const updates = new Map();
   let clock;
@@ -13,8 +39,11 @@ export function createFrameEvents(game, stageOfGame, report) {
     // New listeners cannot grow the broadcast in progress.
     for (const display of [...targets]) {
       if (signal.aborted) return;
-      if (display.isDisposed) targets.delete(display);
-      else if (targets.has(display)) display.dispatchEventWith(type);
+      if (display.isDisposed) {
+        displays.delete(display);
+        renderers.delete(display);
+        forget(display);
+      } else if (targets.has(display)) display.dispatchEventWith(type);
     }
   }
   function syncClock() {
@@ -89,6 +118,8 @@ export function createFrameEvents(game, stageOfGame, report) {
     'abort',
     () => {
       invalidated = false;
+      for (const stop of observers.values()) stop();
+      observers.clear();
       displays.clear();
       renderers.clear();
       updates.clear();
@@ -105,13 +136,15 @@ export function createFrameEvents(game, stageOfGame, report) {
       syncClock();
     },
     track(display, type) {
-      if (!signal.aborted) {
+      if (!signal.aborted && !display.isDisposed) {
+        watch(display);
         receivers(type).add(display);
         syncClock();
       }
     },
     untrack(display, type) {
       receivers(type).delete(display);
+      if (!displays.has(display) && !renderers.has(display)) forget(display);
       syncClock();
     }
   };

@@ -137,6 +137,33 @@ test('the calls the request names make a model, which is measured and drawn from
     assert.match(lost.report, /Not in the file: colour textures.*glow.*flat faces/);
 });
 
+test('without four views Wing still reopens and checks the exported GLB', options, async () => {
+  const made = await modelOfModule(
+    `export default function (E) {
+  const mesh = new E.Mesh3D(E.createBoxGeometry3D(), E.createStandardMaterial3D());
+  mesh.setPosition(0, 2, 0);
+  return mesh;
+}`,
+    { picture: false, budget: 10, pageMs }
+  );
+  assert.ok(made.views === undefined, 'no review sheet requested');
+  assert.equal(made.model.toString('latin1', 0, 4), 'glTF');
+  assert.deepEqual(made.modelStats, { parts: 1, triangles: 12 });
+  assert.match(made.report, /12 triangles, 1 draw/);
+  assert.match(made.report, /lowest point is 1\.5 above the floor/);
+  assert.match(made.report, /over its advisory budget of 10/);
+
+  // The file contains a mesh, but its scene is empty. Only opening it reveals that there is nothing to show.
+  const empty = triangleFile({ scenes: [{ nodes: [] }] });
+  await assert.rejects(
+    modelOfModule(before(`window.__wingLook.exportGlb = () => ({ base64: btoa(${empty}), triangles: 1, lost: [] });`), {
+      picture: false,
+      pageMs
+    }),
+    { ...INVALID, reason: /cannot be opened/ }
+  );
+});
+
 /** A module that does `work` before it returns a sound model. */
 const before = work => `export default async function (E) {
   ${work}
@@ -305,7 +332,7 @@ test('a module that never ends or grows without end is stopped, while Wing goes 
       [answers(exported("'glTF' + 'x'.repeat(2e7)")), /20000004 bytes, more than the 4194304/],
       [answers(exported("'glTF' + 'x'.repeat(2e8)")), /too large/],
       [answers(exported("'glTF' + 'x'.repeat(2000)")), /no whole \.glb/],
-      [`${linkedGlb} ${answers(exported('linked'))}`, /no whole \.glb/]
+      [answers(exported(triangleFile({ images: [{ uri: 'http://127.0.0.1/x.png' }] }))), /no whole \.glb/]
     ])
       await assert.rejects(modelOfModule(before(work), { pageMs: ms }), { ...INVALID, reason }, work);
   } finally {
@@ -322,19 +349,19 @@ test('a module that never ends or grows without end is stopped, while Wing goes 
   assert.ok(Date.now() - started < 15_000);
 });
 
-/** A whole .glb of one triangle whose picture is an address of the network, as the text \`linked\`. */
-const linkedGlb = `const linked = (() => {
+/** Code for a one-triangle .glb with the given changes to its document. */
+const triangleFile = changes => `(() => {
   const json = JSON.stringify({
     asset: { version: '2.0' }, buffers: [{ byteLength: 36 }], bufferViews: [{ buffer: 0, byteLength: 36 }],
     accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }],
     meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }], nodes: [{ mesh: 0 }], scenes: [{ nodes: [0] }],
-    images: [{ uri: 'http://127.0.0.1/x.png' }]
+    ...${JSON.stringify(changes)}
   });
   const text = json.padEnd(Math.ceil(json.length / 4) * 4);
   const word = value => String.fromCharCode(value & 255, (value >> 8) & 255, (value >> 16) & 255, value >>> 24);
   const parts = [word(text.length), 'JSON', text, word(36), 'BIN\\0', '\\0'.repeat(36)].join('');
   return 'glTF' + word(2) + word(12 + parts.length) + parts;
-})();`;
+})()`;
 
 test('the code of an applied model stays with the project and out of the game', options, async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-model-code-app-'));

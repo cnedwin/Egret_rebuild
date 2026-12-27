@@ -160,16 +160,18 @@ steamcmd +login <账号> +run_app_build "$PWD/work/kite-steam/scripts/app_build_
 
 ## 预构建宿主
 
+[白鹭桌面播放器 0.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.1) 的源码摘要包含编入程序的 `fixed-step.js`。固定步长回放时，这个脚本让 `Date` 和 `Math.random()` 的结果可复现。只改这个脚本，Wing 也会拒绝复用基于旧脚本构建的预构建宿主。
+
 [桌面宿主 0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0) 能运行用 `createSkinUi` 做界面的 Wing 游戏。游戏写明后就占满窗口，并跟着窗口改变大小。游戏能收到整只鼠标的操作，玩家可以用系统的输入法输入中文、日文和韩文，也能复制和粘贴。声音的音高、速度和左右在播放中可以改，大段文字不再消失。
 
-使用 `desktop-host-v0.2.0` 标签对应的完整源码，或宿主构建输入与该标签一致的完整源码。在根目录运行 `node runtime-sdk/desktop/release.mjs source`，将版本和摘要与 `desktop-host.json` 核对。若源码摘要与[桌面宿主 0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1) 匹配，请继续使用旧版。两个版本均为未签名原型。
+用引擎 7.6.0 打包 PC 游戏时，请让 Wing 和完整套件使用配套的 7.6.0 Studio，并核对宿主源码与 `desktop-host-v0.2.1` 一致。这个标签用于核对宿主，其中的 Wing 仍内置 7.5.0，直接把该目录用作 7.6.0 的套件会导致版本检查失败。在根目录运行 `node runtime-sdk/desktop/release.mjs source`，将版本和摘要与 `desktop-host.json` 核对。若源码摘要与[桌面宿主 0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1) 匹配，请继续使用旧版。这些版本均为未签名原型。
 
 玩家的包需要为其系统构建的宿主，而构建宿主需要 Rust，第一次还要几分钟。[`desktop-host-release.yml`](../../.github/workflows/desktop-host-release.yml) 为 Windows x64、Linux x64 和 Apple 芯片的 macOS 构建宿主。遇到标签 `desktop-host-v<版本>`（版本即宿主 `Cargo.toml` 里的版本）时，它把这些宿主发布到该标签的 GitHub 发布页：
 
 - `egret-desktop-<目标>`（Windows 上带 `.exe`）和 `egret-desktop-third-party-<目标>.txt`，即宿主和它完整的许可声明；
 - `desktop-host.json`，写明版本、提交、构建宿主所用源码的摘要以及每个文件的大小和 SHA-256；还有 `SHA256SUMS`。
 
-`release.mjs source` 打印版本和源码摘要，摘要按路径和 SHA-256 计算 `runtime-sdk/desktop/host` 与 `runtime-sdk/native` 的 Cargo 文件、源码和头文件。`release.mjs stage` 把构建好的宿主和许可声明按发布时的文件名放好，系统或处理器不符的宿主以及不完整的许可声明会被拒绝。`release.mjs merge` 把各目标合成 `desktop-host.json` 和 `SHA256SUMS`，版本不同或源码不同的目标会被拒绝。修改这个工作流的拉取请求只构建宿主、不发布；桌面 Runtime SDK 工作流也用同样的方式暂存它构建的宿主。Linux 宿主在托管运行器里最旧的 Ubuntu 22.04 上构建，这样对玩家系统 glibc 的要求最低。
+`release.mjs source` 打印版本和源码摘要，摘要按路径和 SHA-256 计算 `runtime-sdk/desktop/host` 与 `runtime-sdk/native` 的 Cargo 文件、源码和头文件，以及 `runtime-sdk/desktop/fixed-step.js`。`release.mjs stage` 把构建好的宿主和许可声明按发布时的文件名放好，系统或处理器不符的宿主以及不完整的许可声明会被拒绝。`release.mjs merge` 把各目标合成 `desktop-host.json` 和 `SHA256SUMS`，版本不同或源码不同的目标会被拒绝。修改这个工作流的拉取请求只构建宿主、不发布；桌面 Runtime SDK 工作流也用同样的方式暂存它构建的宿主。Linux 宿主在托管运行器里最旧的 Ubuntu 22.04 上构建，这样对玩家系统 glibc 的要求最低。
 
 没有指定宿主时，Wing 的 PC 构建会从套件宿主版本对应的发布页取本系统的宿主，但只在发布记录里的源码摘要与套件自己的源码一致时才取，这样宿主永远不会去运行由其他源码准备的场景。Wing 按 `desktop-host.json` 记录的、以及 GitHub 给出的 SHA-256 逐个核对文件，并把宿主保存在 `<Wing 目录>/desktop-hosts/<版本>/<目标>/`，之后同一版本套件上的构建不联网也能找到它；各版本并存。离线（`EGRET_WING_ENGINE_OFFLINE=1`）、没有对应的发布，或套件早于预构建宿主时，Wing 照旧用 Cargo 构建宿主，`wing-build.json` 的 `hostReleaseSkipped` 写明原因。用了发布宿主的构建，在 `hostRelease` 里记录其版本、目标、标签、源码摘要和提交。`EGRET_WING_ENGINE_RELEASES` 可指定其他发布地址，与引擎相同。
 

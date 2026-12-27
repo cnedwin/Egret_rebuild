@@ -85,6 +85,10 @@ test('a comparison keeps texture peaks and shader warnings across reloads, and r
   const before = record.snapshot();
   assert.equal(judge(before).status, 'same');
   assert.match(judge(before).notes.join(' '), /300 frames/);
+  record.warning({ code: 'BACKEND_FALLBACK', message: 'WebGPU limits' });
+  const fallback = judge(record.snapshot());
+  assert.equal(fallback.status, 'same');
+  assert.match(fallback.notes.join(' '), /BACKEND_FALLBACK/);
   for (const field of ['peakMissing', 'peakHalved']) {
     const result = judge({ ...before, [field]: 1 });
     assert.equal(result.status, 'incomplete');

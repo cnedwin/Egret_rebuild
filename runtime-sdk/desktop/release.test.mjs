@@ -63,6 +63,7 @@ function sources(root) {
   const host = path.join(root, 'runtime-sdk/desktop/host'), native = path.join(root, 'runtime-sdk/native');
   for (const dir of [path.join(host, 'src/shaders'), path.join(host, '.cargo'), path.join(native, 'src'), path.join(native, 'include')])
     mkdirSync(dir, {recursive: true});
+  writeFileSync(path.join(host, '../fixed-step.js'), '// simulation clock\n');
   writeFileSync(path.join(host, 'Cargo.toml'), '[package]\nname = "egret-desktop-host"\nversion = "0.4.2"\nedition = "2021"\n\n[dependencies]\nv8 = "=158.1.0"\n');
   writeFileSync(path.join(host, 'Cargo.lock'), '# lock\n');
   writeFileSync(path.join(host, 'build.rs'), 'fn main() {}\n');
@@ -95,11 +96,11 @@ function stageAll(root, out, targets = Object.keys(HOSTS), commit = 'a'.repeat(4
   });
 }
 
-test('the digest of the host sources covers the Cargo files, sources and headers of both crates, and nothing else', () =>
+test('the digest of the host sources covers both crates and the embedded fixed-step script', () =>
   withRoot(root => {
     sources(root);
     const first = hostSource(root);
-    assert.equal(first.files, 9);
+    assert.equal(first.files, 10);
     assert.match(first.digest, /^[0-9a-f]{64}$/);
     assert.deepEqual(hostRelease(root), {version: '0.4.2', source: first.digest});
     // Build output, notes and the files file managers leave change nothing.
@@ -110,7 +111,7 @@ test('the digest of the host sources covers the Cargo files, sources and headers
     writeFileSync(path.join(root, 'runtime-sdk/desktop/README.md'), 'readme');
     assert.deepEqual(hostSource(root), first);
     // A changed source, header or lock file changes it.
-    for (const file of ['runtime-sdk/desktop/host/src/shaders/quad.wgsl', 'runtime-sdk/native/include/egret_runtime.h',
+    for (const file of ['runtime-sdk/desktop/fixed-step.js', 'runtime-sdk/desktop/host/src/shaders/quad.wgsl', 'runtime-sdk/native/include/egret_runtime.h',
       'runtime-sdk/desktop/host/Cargo.lock', 'runtime-sdk/desktop/host/.cargo/config.toml']) {
       const before = readFileSync(path.join(root, file));
       writeFileSync(path.join(root, file), Buffer.concat([before, Buffer.from(' ')]));
@@ -125,6 +126,16 @@ test('the digest of the host sources covers the Cargo files, sources and headers
     }
     writeFileSync(path.join(root, 'runtime-sdk/desktop/host/Cargo.toml'), '[package]\nname = "x"\nversion = "0.4"\n');
     assert.throws(() => hostVersion(root), /names no version of three numbers/);
+  }));
+
+test('a kit without the embedded clock cannot match a prebuilt host', () =>
+  withRoot(root => {
+    sources(root);
+    const clock = path.join(root, 'runtime-sdk/desktop/fixed-step.js');
+    rmSync(clock);
+    assert.throws(() => hostRelease(root), /fixed-step[.]js/);
+    mkdirSync(clock);
+    assert.throws(() => hostRelease(root), /fixed-step[.]js/);
   }));
 
 test('the repository names its host version and sources', () => {

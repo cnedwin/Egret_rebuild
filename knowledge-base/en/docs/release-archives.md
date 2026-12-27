@@ -23,7 +23,11 @@ On November 22, 2026, GitHub returned 404 for the tags and release downloads of 
 
 **Before upgrading a native project**, check the [release list](https://github.com/cnedwin/Egret_rebuild/releases) for matching tools. Keep Engine 7.4.0 when packaging with Wing 1.7.0 and RSDK 1.2.1. Keep Engine 7.5.0 when packaging with Wing 1.8.1 and RSDK 1.3.0.
 
+For native mobile builds with Engine 7.6.0, use [RSDK 1.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.1) and verify that `engineVersion` in the platform kit’s `kit.json` is `7.6.0`.
+
 ## What's new in 7.6.0
+
+Migrate 1.6.0 targets Engine 7.6.0 for new projects. Use `doctor` to check whether the selected build includes the optional `display` module. `rebuild` keeps the recorded engine version. Run `upgrade` in a new directory and check saved progress on the same origin.
 
 Import the features you need from `@egret/engine/display`. Existing projects keep their display order and geometric hit tests by default. When building a single file, pass `--with display` or `--with studio,display` to `tools/pack-single-file.mjs` and use that same engine for all imports.
 
