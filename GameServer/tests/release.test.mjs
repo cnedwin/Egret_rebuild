@@ -29,12 +29,14 @@ function fixture(t) {
   // Match the source repository's byte policy when this fixture archives committed files on Windows.
   const source = run('git', ['archive', 'HEAD', 'GameServer', '.gitattributes', '.cargo/config.toml', 'LICENSE', 'NOTICE',
     'third-party/robust-predicates-3.0.3.LICENSE', 'third-party/jsonc-parser-3.3.1.LICENSE',
-    'Wing/vendor/egret2d', 'Wing/vendor/studio-engine.json', 'tools/lib/file-identity.mjs'], root, { encoding: null });
+    'tools/lib/file-identity.mjs'], root, { encoding: null });
   run('tar', ['-xf', '-'], repo, { input: source, stdio: ['pipe', 'pipe', 'pipe'] });
-  for (const file of ['GameServer/client/GameClient.mjs', 'GameServer/client/scene.mjs', 'GameServer/client/scene.d.mts',
+  mkdirSync(join(repo, 'GameServer/vendor'), { recursive: true });
+  for (const file of ['GameServer/release/kit.mjs', 'GameServer/src/project.rs',
+    'GameServer/client/GameClient.mjs', 'GameServer/client/scene.mjs', 'GameServer/client/scene.d.mts',
     producer, 'GameServer/release/launcher.mjs', 'GameServer/release/README.md',
     'GameServer/release/README.zh-CN.md', 'GameServer/Cargo.toml', 'GameServer/Cargo.lock',
-    'Wing/vendor/egret2d/package.json', 'Wing/vendor/egret2d/egret2d.mjs', 'Wing/vendor/studio-engine.json']) {
+    'GameServer/vendor/package.json', 'GameServer/vendor/egret2d.mjs', 'GameServer/vendor/studio-engine.json']) {
     copyFileSync(join(root, file), join(repo, file));
   }
   const git = (...args) => run('git', args, repo).trim();
@@ -60,7 +62,7 @@ test('the EGS release refuses mismatched versions, an altered producer and an ex
   mkdirSync(join(dir, 'existing'));
   assert.throws(() => pack('existing'), /exist/i);
   assert.deepEqual(readdirSync(join(dir, 'existing')), []);
-  const engineFile = 'Wing/vendor/egret2d/package.json';
+  const engineFile = 'GameServer/vendor/package.json';
   const original = read(repo, engineFile);
   const engine = json(repo, engineFile);
   for (const change of [{ name: '@egret/3d' }, { version: 'latest' }, { version: '^' + engine.version }]) {
@@ -82,11 +84,14 @@ test('the EGS release refuses mismatched versions, an altered producer and an ex
 
 test('the EGS packer rejects a mismatched Studio receipt and changed 2D bytes under the same version', t => {
   const { dir, repo, pack, snapshot } = fixture(t);
-  const receipt = 'Wing/vendor/studio-engine.json';
+  const receipt = 'GameServer/vendor/studio-engine.json';
   const studio = json(repo, receipt);
-  const module = 'Wing/vendor/egret2d/egret2d.mjs';
+  const module = 'GameServer/vendor/egret2d.mjs';
   const original = read(repo, module);
-  for (const change of [{ version: '7.999.999' }, { profile: 'other' }, { sourceCommit: 'unknown' }]) {
+  for (const change of [
+    { version: '7.999.999' }, { profile: 'other' }, { sourceCommit: 'unknown' },
+    { releaseJsonSha256: undefined }, { browserZipSha256: 'invalid' }, { packages: {} }
+  ]) {
     writeFileSync(join(repo, receipt), JSON.stringify({ ...studio, ...change }));
     snapshot();
     assert.throws(() => pack('mismatch'), /Studio receipt/);
@@ -125,10 +130,16 @@ test('the EGS kit and both registry pairs are reproducible from the same Git obj
   assert.equal(record.source.file, 'egret-egs-' + version + '-source.tar.gz');
   assert.deepEqual(record.packages.map(p => [p.registry, p.name]), expected);
   // The stock game and both clients must share an engine version, even if the package metadata alone looks valid.
-  const engineFile = 'Wing/vendor/egret2d/egret2d.mjs';
-  const engineVersion = json(repo, 'Wing/vendor/egret2d/package.json').version;
+  const engineFile = 'GameServer/vendor/egret2d.mjs';
+  const engineVersion = json(repo, 'GameServer/vendor/package.json').version;
   const stock = run('tar', ['-xOzf', record.source.file, engineFile], release, { encoding: null });
   assert.equal(hash(stock), hash(read(repo, engineFile)));
+  assert.ok(!run('tar', ['-tzf', record.source.file], release).split(/\r?\n/).some(path => path.startsWith('Wing/')));
+  assert.deepEqual(record.engine, {
+    version: engineVersion,
+    sourceCommit: json(repo, 'GameServer/vendor/studio-engine.json').sourceCommit,
+    moduleSha256: hash(stock)
+  });
   assert.ok(stock.toString('utf8', 0, 80).startsWith('/*! Egret engine ' + engineVersion + ','), 'Stock 2D version mismatch');
   const files = [record.source.file, 'egs-release.json', 'SHA256SUMS'];
   for (const row of [record.source, ...record.packages]) {

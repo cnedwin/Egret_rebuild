@@ -7,8 +7,10 @@ on:
       - '.github/workflows/egs-release.yml'
       - '.github/workflows/npm-publish.yml'
       - 'GameServer/**'
-      - 'Wing/vendor/egret2d/**'
-      - 'Wing/vendor/studio-engine.json'
+      - 'Wing/package.json'
+      - 'Wing/package-lock.json'
+      - 'Wing/server/engine-packer.mjs'
+      - 'Wing/server/engine-versions.mjs'
       - 'Wing/scripts/verify-desktop-engine.mjs'
       - 'tools/publish-registry.mjs'
       - 'tools/check-npm-next.mjs'
@@ -37,11 +39,33 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version-file: .node-version
+      - name: Identify the EGS engine tag
+        id: engine
+        run: |
+          engine=$(jq -er 'select(.name=="@egret/2d") | .version' GameServer/vendor/package.json)
+          if git show-ref --verify --quiet "refs/tags/v$engine"; then
+            echo 'tagged=true' >> "$GITHUB_OUTPUT"
+          fi
       - name: Verify the tagged engine and its release assets before distributing the Studio module
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' || steps.engine.outputs.tagged == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node --input-type=module -e 'import { verifyEngineRelease } from "./Wing/scripts/verify-desktop-engine.mjs"; await verifyEngineRelease()'
+        run: |
+          set -euo pipefail
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            import { verifyEngineRelease } from "./Wing/scripts/verify-desktop-engine.mjs";
+            await verifyEngineRelease(JSON.parse(readFileSync("GameServer/vendor/studio-engine.json")));
+          '
+          engine=$(jq -er '.version' GameServer/vendor/studio-engine.json)
+          gh release download "v$engine" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/studio-input" \
+            -p release.json -p egret-browser.zip -p "egret-contracts-$engine.tgz" \
+            -p "egret-runtime-$engine.tgz" -p "egret-engine-$engine.tgz"
+      - name: Rebuild the EGS Studio module from the verified engine packages
+        if: github.event_name == 'push' || steps.engine.outputs.tagged == 'true'
+        run: |
+          npm ci --prefix Wing --ignore-scripts --no-audit --no-fund
+          node GameServer/release/verify-studio.mjs "$RUNNER_TEMP/studio-input"
       - name: Verify packaging contract and immutable source identities
         id: pack
         run: |
@@ -59,7 +83,10 @@ jobs:
           node GameServer/release/pack.mjs --version "$version" --out "$RUNNER_TEMP/release"
           cd "$RUNNER_TEMP/release"
           sha256sum -c --strict SHA256SUMS
-          jq -e --arg v "$version" --arg c "$commit" '.version==$v and .sourceCommit==$c' egs-release.json
+          jq -e --arg v "$version" --arg c "$commit" --slurpfile studio "$GITHUB_WORKSPACE/GameServer/vendor/studio-engine.json" '
+            .version==$v and .sourceCommit==$c and .engine=={
+              version: $studio[0].version, sourceCommit: $studio[0].sourceCommit, moduleSha256: $studio[0].sha256["egret2d.mjs"]
+            }' egs-release.json
           printf 'manifest=%s\n' "$(sha256sum egs-release.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - name: Build from the source archive and run two games with each CLI outside the checkout
         env:
@@ -68,7 +95,7 @@ jobs:
         run: |
           set -euo pipefail
           # A PR may carry the next engine. Only an untagged, explicitly missing npm version can use local archives.
-          engine=$(jq -er 'select(.name=="@egret/2d") | .version' Wing/vendor/egret2d/package.json)
+          engine=$(jq -er 'select(.name=="@egret/2d") | .version' GameServer/vendor/package.json)
           typescript=$(jq -er '.devDependencies.typescript' package.json)
           game_engine=("@egret/engine@$engine")
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
@@ -177,8 +204,11 @@ jobs:
           sha256sum -c --strict SHA256SUMS
           jq -e --arg v "$VERSION" --arg c "$SOURCE_COMMIT" '.version==$v and .sourceCommit==$c' egs-release.json
           jq -r '(.source,.packages[]) | "\(.sha256)  \(.file)"' egs-release.json | sha256sum -c --strict
+          engine=$(jq -er '.engine.version' egs-release.json)
           cat > "$RUNNER_TEMP/notes.md" <<EOF
           **Egret Game Server $VERSION** · [Install and upgrade](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/GameServer/release/README.md)
+
+          Both client packages and new projects use Engine $engine. A room now reports a failed connection if the session ends while handling its first frame. Protocol 1 and the database schema are unchanged.
 
           Keep a table number across matches, reject stale grants and let a server referee rule without occupying a seat. Fleet can place new rooms across hosts and show capacity in the operator console. Clients can retry through configured backup endpoints. The four-seat turn profile is opt-in. Its limits are admission controls. Sustained capacity on dedicated hardware remains unverified.
 
@@ -186,7 +216,9 @@ jobs:
 
           **白鹭游戏服务器 $VERSION** · [安装与升级](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/GameServer/release/README.zh-CN.md)
 
-          同一桌号可连续开局，旧场次授权失效，服务端裁判无需占用玩家席位。节点池可跨主机分配新房间，运维控制台可查看集群余量，客户端可通过预设的备用入口重连。 四席回合制模式需显式启用。准入上限仅用于保护服务，独立服务器上的持续容量仍待验收。
+          两个客户端包和新工程均使用引擎 $engine。入房或重连时，若会话在处理首帧期间结束，客户端会报告连接失败。协议 1 和数据库结构不变。
+
+          同一桌号可连续开局，旧场次授权失效，服务端裁判无需占用玩家席位。节点池可跨主机分配新房间，运维控制台可查看集群余量，客户端可通过预设的备用入口重连。四席回合制模式需显式启用。准入上限仅用于保护服务，独立服务器上的持续容量仍待验收。
 
           请安装同版 CLI 和客户端，或下载源码套件。首次构建服务端需要 Node.js 26.7.0、Rust 1.100.0、Cargo 和链接器。请备份 PostgreSQL，重新构建到新目录，等待旧服对局结束。跨主机调度需专用数据库及加密私网。用 SHA256SUMS 和 egs-release.json 核对归档。
 

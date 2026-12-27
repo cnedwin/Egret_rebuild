@@ -22,7 +22,7 @@ test('independent editable game, reproducible private package and public allowli
   // New projects inherit the matching engine and client. Rebuilding keeps local edits to all three.
   const customized = new Map();
   for (const name of ['engine.mjs', 'GameClient.mjs', 'scene.mjs']) {
-    const source = name === 'engine.mjs' ? '../../Wing/vendor/egret2d/egret2d.mjs' : '../client/' + name;
+    const source = name === 'engine.mjs' ? '../vendor/egret2d.mjs' : '../client/' + name;
     const stock = await readFile(new URL(source, import.meta.url));
     const file = join(project, 'client', name);
     assert.deepEqual(await readFile(file), stock);

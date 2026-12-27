@@ -20,7 +20,7 @@ $env:EGS_BIN = (Resolve-Path ./target/debug/egs.exe).Path
 node GameServer/examples/table-rotation/demo.mjs
 ```
 
-By default the demo uses the enclosing `GameServer` folder. For a partial checkout set `$env:EGS_PROJECT` to the absolute path of `GameServer` in a full source tree with `Wing/vendor/egret2d/egret2d.mjs` alongside it. The demo reads these project files, starts its own in-memory host with fresh keys on an ephemeral loopback port, and shuts down only that child.
+By default the demo uses the enclosing `GameServer` folder. For a partial checkout set `$env:EGS_PROJECT` to the absolute path of `GameServer` in a full source tree containing `vendor/egret2d.mjs`. The demo reads these project files, starts its own in-memory host with fresh keys on an ephemeral loopback port, and shuts down only that child.
 
 Expect three JSON lines with the p2 player, winner, sequence, command budget and elapsed time. Failed checks exit nonzero. Game 1 exercises a quick reconnect, then lets EGS take over p2 and make a move before the player returns. Before handing out fresh grants in games 2 and 3, the demo checks rejection of an old generation grant request, an old grant exchange and an unused old socket ticket.
 
