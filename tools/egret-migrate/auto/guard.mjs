@@ -54,7 +54,11 @@ export async function guardProject(options, { signal, tell = () => {} } = {}) {
       .filter(isFile)
       .map(file => ({ file, content: fs.readFileSync(file) })),
     { engine, engineVersion, width, height } = JSON.parse(written[0].content),
-    about = `${from === 'HEAD' ? 'the last version' : from} (${commit.slice(0, 7)})`;
+    short = commit.slice(0, 7),
+    about =
+      from === 'HEAD'
+        ? [`the last version (${short})`, `上次提交的版本（${short}）`]
+        : [`${from} (${short})`, `${from}（${short}）`];
   // What changes in them once Wing is gone was changed by somebody who works on the game, so this is done only once.
   let isBack = false;
   const giveBack = () => {

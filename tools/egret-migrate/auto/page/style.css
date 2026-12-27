@@ -36,6 +36,8 @@ h2 { font-size: 16px; font-weight: 600; }
 .land { position: absolute; inset: 0; width: 100%; height: 100%; }
 .hill.far { fill: #1f525b; }
 .hill.near { fill: #133840; }
+/* One through the stones and one below their names, however high the head is. */
+.ripples { position: absolute; left: 0; bottom: 0; width: 100%; height: 42px; }
 .ripple { stroke: #3a727b; stroke-width: 1; fill: none; stroke-dasharray: 60 130 24 90; }
 .head { position: relative; display: flex; gap: 24px; align-items: start; padding: 20px 32px 10px; }
 .names { flex: 1; min-width: 0; }
@@ -72,7 +74,7 @@ h1 { font: 600 30px/1.25 'Songti SC', 'STSong', 'Noto Serif CJK SC', 'SimSun', G
 
 /* The two games */
 main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 28px 32px; padding: 28px 32px; max-width: 1560px; margin: 0 auto; }
-.theatre { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, 220px) minmax(0, 1fr); gap: 20px; align-items: center; align-self: start; justify-items: center; position: sticky; top: 28px; }
+.theatre { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, 220px) minmax(0, 1fr); gap: 20px; align-items: center; justify-items: center; position: sticky; top: 28px; }
 .phone { width: 100%; max-width: 330px; }
 .glass { position: relative; background: #0c2227; border: 9px solid light-dark(#0c2227, #2d4a52); border-radius: 26px; overflow: hidden; box-sizing: content-box; aspect-ratio: var(--shape, 9 / 16); width: min(100% - 18px, calc(56vh * (var(--shape, 9 / 16)))); margin: 0 auto; }
 .glass img { width: 100%; height: 100%; object-fit: contain; }
@@ -109,7 +111,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 28px 32p
 .under { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--soft); margin-top: 5px; font-variant-numeric: tabular-nums; }
 
 /* Who works on what */
-aside { display: grid; gap: 24px; align-content: start; }
+aside { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-content: start; }
 .desk { padding: 14px 0; border-top: 1px solid var(--line); }
 .desk:first-of-type { border-top: 0; padding-top: 0; }
 .desk h3 { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
@@ -239,6 +241,7 @@ blockquote small { display: block; font-size: 12px; }
   #stones li { font-size: 0; }
   #stones li.running { font-size: 13px; }
   .course { height: 106px; }
+  .ripples { height: 34px; }
   .bird { width: 72px; margin-left: -36px; top: 18px; }
   .bird .standing { width: 38px; margin: 2px 17px; }
   .wait { left: 64px; }

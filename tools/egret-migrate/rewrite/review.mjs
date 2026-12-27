@@ -733,7 +733,10 @@ export const reviewChange = ({ before, game, page, project, ...options }) =>
         ...{ ledger: { page, resources: picturesOf(project), units: [] }, before, web: game, project, out }
       }),
       account = { ...checkLedger([], {}, () => undefined) };
-    return finish(out, { ...{ seen, shaders: [], account, web: game, project, began }, change: options.change ?? {} });
+    return finish(out, {
+      ...{ seen, shaders: [], account, web: game, project, began },
+      change: options.change ?? { from: ['', ''] }
+    });
   });
 
 /** The pictures of a project by the names of their slots. */

@@ -172,6 +172,18 @@ test('what an agent says is read alike from both of them', () => {
   assert.deepEqual([codex[1].act, codex[1].what], ['writes', 'src/b.ts']);
   assert.equal(codex[2].answer, 'Done');
   assert.deepEqual(codex[3].usage, { input: 10, cached: 80, output: 4 });
+  const typed = command =>
+    readEvent('codex', { type: 'item.started', item: { type: 'command_execution', command } }, '/work').what;
+  for (const [told, seen] of [
+    [`/bin/zsh -lc 'pwd -P; git status'`, 'pwd -P; git status'],
+    [`/bin/bash -lc "sed -n 1,9p src/a.ts"`, 'sed -n 1,9p src/a.ts'],
+    [`bash -c 'echo '\\''hi'\\'''`, "echo 'hi'"],
+    [`/bin/zsh -lc ls`, 'ls'],
+    [`"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -NoProfile -Command 'Get-Content a.ts'`, 'Get-Content a.ts'],
+    [`git push -c core.x=1`, 'git push -c core.x=1'],
+    [undefined, '']
+  ])
+    assert.equal(typed(told), seen);
   assert.equal(causeOf('You have hit your usage limit'), 'quota');
   assert.equal(causeOf("Claude Code isn't signed in"), 'signed-out');
   assert.equal(causeOf('The type Foo has no member bar'), undefined);
@@ -1018,12 +1030,16 @@ test('a wish is met by a change of the game, and an answer may need none', async
     plays: [() => ({})]
   });
   assert.deepEqual([wished.way.status, wished.way.met, wished.told.length], ['done', true, 2]);
+  assert.deepEqual([wished.events.includes('met'), wished.events.includes('agrees')], [true, false]);
+  const history = execFileSync('git', ['log', '--format=%s'], { cwd: wished.game.project, encoding: 'utf8' });
+  assert.match(history, /^As asked: Make the boat blue\.$/m);
   const answered = await walkedGame(t, {
     walk: { asked: 'Yes.', question: 'Keep the ranking?', maybe: true },
     plays: [() => ({})]
   });
   assert.deepEqual([answered.way.status, answered.way.met, answered.told.length], ['done', undefined, 1]);
   assert.match(answered.told[0].prompt, /asked its owner: “Keep the ranking\?” The answer: “Yes\.”/);
+  assert.ok(answered.events.includes('as-it-is'));
 });
 
 test('a page that the computer kept from opening is tried again, in the old game as in the new one', async t => {
@@ -1121,6 +1137,43 @@ test('the last look at the whole game brings up the ledger and the shaders', asy
   assert.deepEqual(run.shaders, [{ name: 'dissolve', status: 'not compared' }]);
   const report = await handOver(game.state, { ...game, language: 'en' });
   assert.match(fs.readFileSync(report, 'utf8'), /dissolve: this shader was not compared/);
+});
+
+test('what changes after the last look at the whole game is looked at once more', async t => {
+  const game = await begunGame(t, { steps: ['01'] }),
+    { run } = game.state,
+    played = [],
+    last = { id: 'window-last', kind: 'walk', whole: true, names: [], steps: ['01.mjs'], needs: ['way-01'] };
+  run.jobs.push({
+    ...{ ...last, units: [], places: [], skins: [], files: [], free: true },
+    ...{ status: 'waiting', turns: 0 }
+  });
+  const kit = kitOf(
+      game,
+      ({ folder: place }) => {
+        const job = run.jobs.find(one => one.id === path.basename(place));
+        if (job.asked) put(place, { 'src/a/A.ts': 'export const colour = 0x0000ff;\n' });
+        else writeAll(place, job);
+        return { text: '' };
+      },
+      {
+        async play(job) {
+          played.push(job.id);
+          const out = path.join(game.dir, 'run/reviews', `${job.id}-${played.length}`),
+            version = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: game.project, encoding: 'utf8' }).trim();
+          put(out, { 'review.txt': 'Result.\n' });
+          return { ...same, ...rest, out, version };
+        }
+      }
+    ),
+    playsOf = async () => (await workThrough(game.state, kit), played.splice(0));
+  assert.deepEqual(await playsOf(), ['way-01', 'window-last']);
+  assert.deepEqual(await playsOf(), []);
+  doAct(game.state, 'note', { text: 'Make the boat blue.' }, { wake() {}, stop() {} });
+  assert.deepEqual(await playsOf(), ['window-last']);
+  // A run of an earlier tool does not say which version it looked at.
+  delete run.jobs.find(one => one.id === 'window-last').playedAt;
+  assert.deepEqual([await playsOf(), await playsOf()], [['window-last'], []]);
 });
 
 test('an agent hears only of what is left to mend', async t => {
@@ -1564,6 +1617,12 @@ export default async player => {
   await assert.rejects(playConfined(path.join(dir, 'steps/starts.mjs'), player), /access|permission/i);
   const failed = await playConfined(path.join(dir, 'steps/fails.mjs'), player).catch(error => error);
   assert.match(failed.stack, /gone[^]*fails\.mjs:2/);
+  // A review plays many at a time. Node warns the user where each of them listens for itself how the command ends.
+  const before = process.listenerCount('exit'),
+    many = Array.from({ length: 12 }, () => playConfined(path.join(dir, 'steps/way.mjs'), player));
+  assert.ok(process.listenerCount('exit') <= before + 1);
+  await Promise.all(many);
+  while (process.listenerCount('exit') > before) await new Promise(resolve => setTimeout(resolve, 10));
 });
 
 test('the exploration names things as a player sees them, and writes its ways as steps', () => {

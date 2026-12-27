@@ -1041,10 +1041,12 @@ test('a version of the rewrite is the same as itself, and still needs a picture'
     guard = steps =>
       reviewChange({
         ...{ playwright, before, game, project, steps: [path.join(dir, `${steps}.mjs`)], view: '40x40', page: {} },
-        out: path.join(dir, `out-${steps}`)
+        ...{ out: path.join(dir, `out-${steps}`), change: { from: ['the last version', '上次提交的版本'] } }
       });
-  const same = await guard('home');
+  const same = await guard('home'),
+    page7 = fs.readFileSync(path.join(dir, 'out-home/index.html'), 'utf8');
   assert.deepEqual([same.status, same.failures.old, same.screens.same], ['same', [], 2]);
+  assert.match(page7, /<title>The game before and after a change: same<[^]*改动前后的对照[^]*上次提交的版本。/);
   assert.match((await guard('none')).failures.old.join(), /They took no picture/);
 });
 

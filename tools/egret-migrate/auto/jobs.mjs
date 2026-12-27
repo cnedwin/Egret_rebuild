@@ -56,6 +56,14 @@ const isIn = job => job.status === 'done' || job.joined === true,
   /** What makes a difference to a player, among the files of a project. */
   isOfGame = file => !/^(?:docs|tests|design(?!\/steps\/))\/|^[^/]+\.md$/.test(file);
 
+/** What the history of the project says of a turn that mended something. */
+const mendedIn = ({ asked, whole, view, title, id }) =>
+  asked
+    ? `As asked: ${asked.slice(0, 100)}`
+    : whole
+      ? 'Settle what the last look at the whole game showed'
+      : `Mend what differs in ${view ? `a window of ${view}` : (title ?? id)}`;
+
 /** What a job begins anew with once it was set aside. The turns that it took stay counted. */
 export const afresh = job => ({
   ...{ status: 'waiting', again: true, why: undefined, idle: 0, best: undefined, looks: 0 },
@@ -298,8 +306,10 @@ export async function workThrough(state, kit) {
   async function looksAgain() {
     const last = run.jobs.find(one => one.whole);
     if (last?.status !== 'done') return false;
-    const isNew = waysOf(last).some(one => !last.steps.includes(one));
-    if (!isNew && !(await gameFilesSince(last.playedAt)).length) return false;
+    const isNew = waysOf(last).some(one => !last.steps.includes(one)),
+      seen = last.playedAt;
+    // Nobody knows which version a run of an earlier tool looked at.
+    if (!isNew && seen && !(await gameFilesSince(seen)).length) return false;
     set(last, afresh(last));
     state.note('looks-again', { job: last.id });
     return true;
@@ -680,7 +690,7 @@ export async function workThrough(state, kit) {
       if (!marks && !types && !tests && !habits && ledger <= (job.gaps ?? 0)) {
         const seen = job.playedAt;
         set(job, { status: 'joining' });
-        found = await join(job, `Mend what differs in ${job.title ?? job.id}`);
+        found = await join(job, mendedIn(job));
         if (!found) {
           // What agreed counts no longer once the game is another one. The ledger alone changes nothing in it.
           const isSame = seen && !(await gameFilesSince(seen)).length;
@@ -719,7 +729,8 @@ export async function workThrough(state, kit) {
       if (!(await mend(job))) return;
     }
     set(job, { status: 'done', ended: Date.now(), next: undefined, best: undefined, agreed: undefined });
-    state.note('agrees', { job: job.id });
+    // What the owner wanted otherwise does not look like the original any more.
+    state.note(job.met ? 'met' : job.asked ? 'as-it-is' : 'agrees', { job: job.id });
     if (!isWindow(job)) callBack(job.id);
     await inProject(() => closeFolder(project, folderOf(job), job.id));
   }

@@ -266,8 +266,8 @@ function heads({ status, view, backend, fineness, starts = [], unanswered, chang
   const lines = [];
   if (change)
     lines.push([
-      `The game is held against an earlier version of itself: ${change.from}. Below, "the original" means that version.`,
-      `这次是和游戏自己的前一个版本对照：${change.from}。下面说的“原版”都指那个版本。`
+      `The game as it is now is held against an earlier version of itself: ${change.from[0]}. Below, "the original" means that version, and "the new game" the game as it is now.`,
+      `这次是拿游戏现在的样子，和它以前的一个版本对照：${change.from[1]}。下面说的“原版”都指那个版本，“重写版”都指现在的样子。`
     ]);
   if (!view && status === 'different')
     lines.push([
@@ -482,6 +482,9 @@ li, p { overflow-wrap: anywhere } details { margin-top: 8px } button { float: ri
 
 export function reviewPage(result) {
   const { status, screens, sounds, ledger } = result,
+    title = result.change
+      ? ['The game before and after a change', '改动前后的对照']
+      : ['The original and the game written anew', '原版与重写版的对照'],
     both = ([en, zh]) =>
       zh === undefined || en === zh
         ? escape(en)
@@ -544,7 +547,7 @@ ${folded(
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<title>The original and the game written anew: ${status}</title>
+<title>${title[0]}: ${status}</title>
 <style>
 ${style}
 </style>
@@ -553,7 +556,7 @@ const speak = name => (document.documentElement.lang = name);
 speak(/^zh/.test(navigator.language) ? 'zh' : 'en');
 </script>
 <button onclick="speak(document.documentElement.lang === 'zh' ? 'en' : 'zh')"><span lang="en">中文</span><span lang="zh">English</span></button>
-<h1>${both(['The original and the game written anew', '原版与重写版的对照'])}</h1>
+<h1>${both(title)}</h1>
 <div class="head ${status === 'not compared' ? '' : status}"><p>${both(first)}</p>${list(rest)}</div>
 ${settled}
 ${!result.view ? '' : `<section class="${sounds.status}"><h2>${both(['Sounds', '声音'])} <small>${both(WORDS[sounds.status])}</small></h2>${list(sounds.notes.map(heard))}</section>`}

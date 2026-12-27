@@ -197,6 +197,8 @@ const EVENTS = {
     `这台电脑画得有点慢，有 ${ways} 条走法没玩完，多留些时间再走一遍`
   ],
   agrees: () => ['looks and sounds like the original', '看起来、听起来都和原作一致'],
+  met: () => ['is now as you asked', '已照你说的改好'],
+  'as-it-is': () => ['needed no change', '看过了，不用改'],
   aside: () => ['is set aside. The others go on.', '先放下，其余的继续。'],
   anew: () => ['An agent begins on it afresh', '换一个新的会话重新来'],
   'other-agent': ({ agent, was, cause }) => [

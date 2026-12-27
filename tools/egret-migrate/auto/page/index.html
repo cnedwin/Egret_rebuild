@@ -9,8 +9,8 @@
   <svg id="land" class="land" viewBox="0 0 1200 150" preserveAspectRatio="none" aria-hidden="true">
     <path class="hill far" d="M0 74C90 40 160 62 250 58s150-34 250-20 170 34 280 22 190-40 270-26 110 18 150 10v106H0z"/>
     <path class="hill near" d="M0 96c60-22 120-26 190-10s90 30 160 30h480c70 0 100-18 170-32s150-12 200 6v60H0z"/>
-    <path class="ripple" d="M0 122h1200M0 134h1200"/>
   </svg>
+  <svg class="ripples" viewBox="0 0 1200 42" preserveAspectRatio="none" aria-hidden="true"><path class="ripple" d="M0 4h1200M0 38h1200"/></svg>
   <div class="head">
     <div class="names"><h1 id="title">Egret Migrate</h1><p id="headline" aria-live="polite"></p></div>
     <div class="controls"><button id="call" hidden></button><button id="pause"></button><button id="stop"></button><button id="language"></button></div>
@@ -39,11 +39,11 @@
   </div>
 </header>
 <main>
-  <section class="theatre" id="theatre">
+  <div id="theatre"><section class="theatre">
     <figure class="phone" id="left"><div class="glass"><img alt=""></div><figcaption></figcaption></figure>
     <div class="between"><p id="press" class="press"></p><div id="act"></div></div>
     <figure class="phone" id="right"><div class="glass"><img class="plan" alt=""><img class="drawn" alt=""><i class="edge"></i></div><figcaption></figcaption></figure>
-  </section>
+  </section></div>
   <aside>
     <section id="inbox" class="inbox" hidden><h2></h2><ol></ol></section>
     <section id="desks" class="desks"></section>

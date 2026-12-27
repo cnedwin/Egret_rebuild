@@ -30,6 +30,12 @@ const BESIDE = path.dirname(fileURLToPath(import.meta.url)),
 
 const firstLine = error => String(error?.message ?? error).split('\n')[0];
 
+/** The processes that run now. They end with this one, and share what sees to it, since many may run at a time. */
+const alive = new Set(),
+  endAlive = () => {
+    for (const child of alive) child.kill('SIGKILL');
+  };
+
 function start(file) {
   // The permission names files as the system knows them, such as below /private on a Mac.
   const [own, child] = [file, CHILD].map(one => fs.realpathSync.native(one)),
@@ -48,9 +54,12 @@ function start(file) {
       windowsHide: true
     }
   );
-  const end = () => running.kill('SIGKILL');
-  process.on('exit', end);
-  running.on('exit', () => process.off('exit', end));
+  if (!alive.size) process.on('exit', endAlive);
+  alive.add(running);
+  running.on('close', () => {
+    alive.delete(running);
+    if (!alive.size) process.off('exit', endAlive);
+  });
   return running;
 }
 

@@ -314,6 +314,17 @@ const short = (text, most = 160) => {
   return line.length > most ? `${line.slice(0, most - 1)}…` : line;
 };
 
+/** A command as somebody would type it. Codex tells of the shell around it as well, which says nothing to a reader. */
+function typed(command) {
+  const text = String(command ?? '').trim(),
+    shell =
+      /^(?:"[^"]*[\\/])?[^\s"]*(?:sh|powershell)(?:\.exe)?"?(?:\s+-(?!l?c\b|command\b)\w+)*\s+-(?:l?c|command)\s+/i,
+    inner = text.replace(shell, '');
+  if (inner === text) return text;
+  const [, , bare = inner] = /^(['"])([^]*)\1$/.exec(inner) ?? [];
+  return bare.replaceAll(`'\\''`, "'").replaceAll(`'"'"'`, "'");
+}
+
 /** What one event of an agent says of its work: the session, what it does now, its answer, its cost, why it stopped. */
 export function readEvent(kind, event, folder = '') {
   const inFolder = file => {
@@ -330,7 +341,8 @@ export function readEvent(kind, event, folder = '') {
       const { input_tokens: input = 0, cached_input_tokens: cached = 0, output_tokens: output = 0 } = event.usage ?? {};
       return { usage: { input: input - cached, cached, output }, done: true, over: true };
     }
-    if (type === 'item.started' && item.type === 'command_execution') return { act: 'runs', what: short(item.command) };
+    if (type === 'item.started' && item.type === 'command_execution')
+      return { act: 'runs', what: short(typed(item.command)) };
     if (type !== 'item.completed') return {};
     if (item.type === 'agent_message') return { act: 'says', what: short(item.text), answer: item.text };
     if (item.type === 'reasoning') return { act: 'thinks', what: short(item.text) };
