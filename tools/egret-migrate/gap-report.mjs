@@ -248,10 +248,42 @@ function* namespaceUses(source) {
   }
 }
 
+// Display writes on instances are hints. Static scanning cannot know the receiver of an
+// arbitrary assignment, so they must never add a hard engine requirement by themselves.
+function collectDisplayHints(text, uses) {
+  if (!/pixelHitTest|cacheAsBitmap|sortableChildren|sortChildren|drawToTexture/.test(text)) return;
+  let owner, previous, property, bracket;
+  for (const { text: word } of sourceTokens(text)) {
+    if (property && word !== '=' && word !== 'false') uses.add(property);
+    property = undefined;
+    const member = owner === '.' || owner === '?.' ? previous : bracket;
+    if (word === '=' && ['pixelHitTest', 'cacheAsBitmap', 'sortableChildren'].includes(member)) property = member;
+    if (word === '(' && ['sortChildren', 'drawToTexture', 'drawToTextureAsync'].includes(member)) uses.add(member);
+    bracket = owner === '[' && word === ']' ? literalKey(previous) : undefined;
+    owner = previous;
+    previous = word;
+  }
+}
+
+function collectSkinHints(node, uses) {
+  for (const fields of [node.properties, ...Object.values(node.overrides ?? {})])
+    for (const name of ['pixelHitTest', 'cacheAsBitmap', 'sortableChildren']) if (fields?.[name]) uses.add(name);
+  if (node.inlineSkin) collectSkinHints(node.inlineSkin, uses);
+  if (node.itemRendererSkin) collectSkinHints(node.itemRendererSkin, uses);
+  node.children.forEach(child => collectSkinHints(child, uses));
+}
+
 /** Review the supplied scripts in order. The default path remains streaming and compiler-free. */
 export function reviewSelectedApis(sources, read, { typescript, selection } = {}) {
   const issues = [];
   const supported = new Set();
+  const display = new Set();
+  for (const skin of selection?.theme?.exmls ?? []) collectSkinHints(skin.root, display);
+  const sourceText = item => {
+    const text = read(item).toString('utf8');
+    collectDisplayHints(text, display);
+    return text;
+  };
   let diagnostics = [];
   let analysis = { mode: 'lexical' };
   const visit = use => {
@@ -264,14 +296,14 @@ export function reviewSelectedApis(sources, read, { typescript, selection } = {}
     const ts = loadTypeScript(typescript);
     const result = collectSemanticUses(
       ts,
-      sources.map(item => ({ path: item.path, text: read(item).toString('utf8') }))
+      sources.map(item => ({ path: item.path, text: sourceText(item) }))
     );
     analysis = { mode: 'semantic', version: ts.version, sha256: compilerDigest };
     diagnostics = result.diagnostics;
     result.uses.forEach(visit);
   } else {
     for (const item of sources) {
-      for (const use of namespaceUses(read(item).toString('utf8'))) visit({ ...use, file: item.path });
+      for (const use of namespaceUses(sourceText(item))) visit({ ...use, file: item.path });
     }
   }
   return {
@@ -279,6 +311,7 @@ export function reviewSelectedApis(sources, read, { typescript, selection } = {}
     analysis,
     diagnostics,
     supportedApisUsed: [...supported].sort(),
+    ...(display.size && { displayHints: [...display].sort() }),
     unsupported: issues.filter(item => item.severity === 'unsupported').length,
     adapterNeeded: issues.filter(item => item.severity === 'adapter-needed').length,
     issues

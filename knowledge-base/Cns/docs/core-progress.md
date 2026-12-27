@@ -14,7 +14,7 @@
 | [白鹭桌面播放器 0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0) | Windows x64、Linux x64 和 Apple 芯片 Mac 的未签名原型。游戏可随窗口缩放，支持鼠标按键、滚轮、输入法和文本复制粘贴。Wing 打包 PC 版需要宿主源码匹配的完整工程。 |
 | [白鹭游戏服务器（EGS）0.8.3](https://github.com/cnedwin/Egret_rebuild/blob/egs-v0.8.3/GameServer/README.zh-CN.md) | 固定桌号可连续开局，裁判不占座。支持跨主机调度、备用入口重连和集群监控。客户端和新工程使用引擎 7.5.0。引擎 7.4.0 项目请保留客户端 0.8.2。 |
 | [龙骨 7.1.2](https://github.com/cnedwin/Egret_rebuild/blob/bones-v7.1.2/Bones/README.zh-CN.md) | 可独立播放骨骼动画，也可通过 Mesh2D 挂载。安装指南已更新为搭配白鹭引擎 7.4.0。 |
-| [Egret Migrate 1.5.0](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.5.0/tools/egret-migrate/README.zh-CN.md) | 把白鹭 5 游戏重写成白鹭 7 工程。`study` 读懂原作并实际跑一遍，`rewrite` 把美术、数据、界面、骨骼和第三方脚本库带进能在 Wing 里打开的新工程，`review` 逐屏对照两边。`port` 让原作原样运行。 |
+| [Egret Migrate 1.6.0](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.6.0/tools/egret-migrate/README.zh-CN.md) | 把白鹭 5 游戏重写成白鹭 7 工程。`study` 读懂原作并实际跑一遍，`rewrite` 把美术、数据、界面、骨骼和第三方脚本库带进能在 Wing 里打开的新工程，`review` 逐屏对照两边。`port` 让原作原样运行。 |
 
 选择目标平台时，以下三项仍需留意。
 

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-27",
+  "en": {
+    "title": "Egret Migrate converts display behavior for Engine 7.6",
+    "body": "Use `doctor` and `inspect` to check the selected Web bundle before converting. With the optional `display` module, converted games can sort overlapping children, pick opaque pixels and reuse stable panels. The reports flag fallbacks that need a play check.\n\n`drawToTexture` stays synchronous. Adapted Web code can call `drawToTextureAsync` for a GPU snapshot. New conversions target 7.6.0. `rebuild` keeps the recorded engine, including 7.5.0. Use `upgrade` in a separate directory to check the same saves on the new engine."
+  },
+  "zh": {
+    "title": "Egret Migrate 支持引擎 7.6 的显示功能",
+    "body": "转换前用 `doctor` 和 `inspect` 核对实际 Web 引擎包。带 `display` 模块时，转换后的游戏可以对重叠子项排序、按不透明像素判定点击，并复用稳定面板的绘制结果。报告会提示需要在游戏里核对的回退行为。\n\n`drawToTexture` 保持同步。在已适配的 Web 代码里可以调用 `drawToTextureAsync` 获取 GPU 快照。新转换默认面向 7.6.0。`rebuild` 仍使用工程锁定的 7.5.0 等版本。可用 `upgrade` 在独立目录里复测同一份存档。"
+  }
+}

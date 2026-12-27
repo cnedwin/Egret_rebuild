@@ -20,6 +20,27 @@ export function selectedPages(uses, read, movie) {
   return pages;
 }
 
+// These are optional execution paths. Older pinned engines keep the existing conversion
+// path. A host export cannot prove that a texture is readable or that a cache can be built.
+function displayPlan(hints, features, pending, android, pages) {
+  const uses = new Set(hints);
+  const plan = {};
+  if (uses.has('sortableChildren') || uses.has('sortChildren'))
+    plan.order = features?.order ? 'display' : 'child-index';
+  if (uses.has('cacheAsBitmap')) plan.cache = features?.cache ? 'eligible-panels' : 'isolate';
+  if (uses.has('pixelHitTest')) {
+    plan.pixelHit = features?.pixelHit ? 'readable-pixels' : 'geometry';
+    if (!features?.pixelHit) pending.push({ reason: 'pixel-hit-needs-display' });
+    else if (pages?.some(page => page.ktx2)) pending.push({ reason: 'check-readable-hit-texture' });
+  }
+  if (uses.has('drawToTexture')) plan.drawToTexture = 'synchronous-raster';
+  if (uses.has('drawToTextureAsync')) {
+    plan.drawToTextureAsync = features?.snapshot ? 'gpu-readback' : 'unavailable';
+    if (!features?.snapshot) pending.push({ reason: android ? 'snapshot-needs-web-host' : 'snapshot-needs-display' });
+  }
+  return plan;
+}
+
 export function checkHost(host, pages, apiReview, bundle) {
   const android = host === 'legacy-android',
     version = bundle?.version,
@@ -46,6 +67,9 @@ export function checkHost(host, pages, apiReview, bundle) {
   if (!android && pages?.length > limits.maxImagesPerFrame)
     pending.push({ reason: 'check-simultaneous-pages', count: pages.length });
 
+  const display =
+    apiReview?.displayHints &&
+    displayPlan(apiReview.displayHints, android ? undefined : bundle?.features.display, pending, android, pages);
   let largest;
   for (const { path, width, height, png, ktx2 } of pages ?? []) {
     if (
@@ -68,6 +92,7 @@ export function checkHost(host, pages, apiReview, bundle) {
     status: blocked.length ? 'blocked' : pending.length ? 'review-required' : 'within-limits',
     ...(bundle && !android && { engine: { version, sha256: bundle.sha256 } }),
     customFilter: { required, available },
+    ...(display && { display }),
     limits,
     pages: pages?.length ?? null,
     ...(largest && { largest }),

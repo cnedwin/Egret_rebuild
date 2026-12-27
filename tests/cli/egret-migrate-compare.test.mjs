@@ -274,7 +274,7 @@ test('a call that begins before the last one has ended is refused, and says why'
 test('the report shows each picture that was taken, and the values', () => {
   const picture = { name: 'a <b>', file: 'a_b', status: 'same', largest: 0 },
     html = reportPage({
-      ...{ status: 'different', against: 'port', classicEngine: '5.4.1', engine: '7.5.0', view: '80x80@1' },
+      ...{ status: 'different', against: 'port', classicEngine: '5.4.1', engine: '7.6.0', view: '80x80@1' },
       pictures: { list: [picture, { ...picture, name: 'alert', file: 'alert', status: 'different', missing: 'old' }] },
       states: { different: [{ name: 'coins', old: 1, new: 2 }], values: { coins: 1, lives: 3 } },
       ...{ sounds: { difference: null }, errors: { new: ['error: x'] }, notes: [], failures: { old: [], new: [] } }

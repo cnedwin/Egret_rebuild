@@ -61,7 +61,7 @@ npx --no-install egret-wing --no-open
 | 开一局多人游戏 | [白鹭游戏服务器](GameServer/README.zh-CN.md) 用 Rust 宿主运行 TypeScript 玩法规则。打开两个玩家窗口和一个观战窗口，再试试断线重连。 |
 | 导出小游戏 | 在 Wing 检查资源和分包，再用[微信](Wing/README.zh-CN.md#5-调试微信小游戏)或[抖音](Wing/README.zh-CN.md#51-调试抖音小游戏)官方开发者工具预览。 |
 | 打包手机应用 | 为 Android、iOS 或 HarmonyOS [选择 Wing 或 RSDK](#移动应用打包)。 |
-| 迁移白鹭 5 游戏 | 用 [Egret Migrate](tools/egret-migrate/README.zh-CN.md#安装和运行) 检查 Web 2D 工程，核对尚未支持的 API，再对照原版试玩迁移后的游戏。 [Agent 技能包 ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/migrate-v1.5.0/egret-migrate-skill-1.5.0.zip) |
+| 迁移白鹭 5 游戏 | 用 [Egret Migrate](tools/egret-migrate/README.zh-CN.md#安装和运行) 检查 Web 2D 工程，核对尚未支持的 API，再对照原版试玩迁移后的游戏。 [Agent 技能包 ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/migrate-v1.6.0/egret-migrate-skill-1.6.0.zip) |
 
 ## 移动应用打包
 
@@ -94,7 +94,7 @@ RSDK 1.3.0 配套 [Engine 7.5.0](https://github.com/cnedwin/Egret_rebuild/releas
 | [RSDK 1.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.0) | [`@egret/rsdk`](https://www.npmjs.com/package/@egret/rsdk/v/1.3.0) · [`@egret/rsdk-build-tools`](https://www.npmjs.com/package/@egret/rsdk-build-tools/v/1.3.0) | 配套引擎 7.5.0，提供 Android、iOS 和 HarmonyOS 源码套件，支持皮肤界面和安全区适配。 |
 | [白鹭桌面播放器 0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0) | — | Windows x64、Linux x64 和 Apple 芯片 Mac 的未签名原型。支持皮肤界面、系统输入法和文本复制粘贴。Wing 1.8.1 打包 PC 游戏需要[完整源码](https://github.com/cnedwin/Egret_rebuild/tree/wing-v1.8.1)。Wing 1.7.0 请保留[旧版完整源码](https://github.com/cnedwin/Egret_rebuild/tree/wing-v1.7.0)和 [0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1)。 |
 | [白鹭游戏服务器（EGS）0.8.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.3) | [`@egret/egs`](https://www.npmjs.com/package/@egret/egs/v/0.8.3) · [`@egret/egs-client`](https://www.npmjs.com/package/@egret/egs-client/v/0.8.3) | 固定桌号可连续开局，裁判不占座。支持跨主机调度、备用入口重连和集群监控。客户端和新工程使用引擎 7.5.0。引擎 7.4.0 项目请保留客户端 0.8.2。[安装与升级](https://github.com/cnedwin/Egret_rebuild/blob/egs-v0.8.3/GameServer/release/README.zh-CN.md) |
-| [Egret Migrate 1.5.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.5.0) | [`@egret/migrate`](https://www.npmjs.com/package/@egret/migrate/v/1.5.0) | 新工程默认使用引擎 7.5.0。用 `rewrite` 重写白鹭 5 工程，或用 `port` 保留原有逻辑。 |
+| [Egret Migrate 1.6.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.6.0) | [`@egret/migrate`](https://www.npmjs.com/package/@egret/migrate/v/1.6.0) | 新工程默认使用引擎 7.6.0。用 `doctor` 核对显示功能，用 `port` 保留原作逻辑，或用 `rewrite` 重写游戏。 |
 
 [全部发行版](https://github.com/cnedwin/Egret_rebuild/releases) · [下载与校验](knowledge-base/Cns/docs/release-archives.md) · [npm](https://www.npmjs.com/package/@egret/engine) · [GitHub Packages](https://github.com/cnedwin?tab=packages&repo_name=Egret_rebuild)
 

@@ -228,3 +228,86 @@ test('rewrite checks the retained output size, including restored borders, befor
   assert.ok(result.problems.some(line => line.includes('sheet.json#invalid') && line.includes('4097x1')));
   assert.ok(result.problems.some(line => line.includes('image.png') && line.includes('4097x1')));
 });
+
+test('display preflight checks the exported functions and keeps stripped builds usable', async t => {
+  const { put, args, inspect } = fixture(t);
+  const candidate =
+    web.replace('7.5.0', '7.6.0') +
+    '\n// export { enablePixelHit, cacheAsBitmap }\nconst message="export {createRenderTexture2D}";';
+  put('engine.mjs', candidate);
+  put(
+    'src/Main.ts',
+    original +
+      '\nicon.pixelHitTest = true; menu.cacheAsBitmap = true; menu.sortChildren(); tex.drawToTexture(menu); tex.drawToTextureAsync(menu);'
+  );
+  const small = await inspect('--engine', args.engine);
+  assert.deepEqual(small.display, {
+    order: 'child-index',
+    cache: 'isolate',
+    pixelHit: 'geometry',
+    drawToTexture: 'synchronous-raster',
+    drawToTextureAsync: 'unavailable'
+  });
+  assert.deepEqual(
+    small.pending.map(row => row.reason),
+    ['pixel-hit-needs-display', 'snapshot-needs-display']
+  );
+  const android = await inspect('--target-host', 'legacy-android');
+  assert.equal(android.status, 'review-required');
+  assert.equal(android.display.drawToTextureAsync, 'unavailable');
+  assert.equal(android.display.pixelHit, 'geometry');
+  assert.ok(android.pending.some(x => x.reason === 'snapshot-needs-web-host'));
+  put(
+    'src/Main.ts',
+    original +
+      "\nicon['pixelHitTest'] = true; menu['cacheAsBitmap'] = true; menu['sortChildren'](); tex.drawToTexture(menu); tex.drawToTextureAsync(menu);"
+  );
+  assert.deepEqual((await inspect('--engine', args.engine)).display, small.display);
+  const full =
+    candidate +
+    '\nexport function observeDisplay(){}\nexport { a as enablePixelHit, b as copyImageData2DPixels, c as createPixelHitMask, d as createRenderTexture2D, e as cacheAsBitmap, f as setZIndex, g as getZIndex, h as getDrawOrder, i as setSortableChildren };';
+  put('engine.mjs', full);
+  const complete = await inspect('--engine', args.engine);
+  assert.equal(complete.status, 'within-limits');
+  assert.deepEqual(complete.display, {
+    order: 'display',
+    cache: 'eligible-panels',
+    pixelHit: 'readable-pixels',
+    drawToTexture: 'synchronous-raster',
+    drawToTextureAsync: 'gpu-readback'
+  });
+  const converted = await convertProject({ ...args, engineVersion: '7.6.0' });
+  assert.deepEqual(converted.engineReview.hosts.web, complete);
+  assert.equal(converted.engineReview.features.display.lifecycle, true);
+  const compressed = checkHost('web', [{ width: 8, height: 8, ktx2: true, path: 'a.ktx2' }], converted.apiReview, {
+    version: '7.6.0',
+    features: { ...converted.engineReview.features, ktx2: true }
+  });
+  assert.ok(compressed.pending.some(x => x.reason === 'check-readable-hit-texture'));
+  put(
+    'src/Main.ts',
+    original +
+      '\n// a.pixelHitTest = true;\nconst msg="b.sortChildren()"; a.pixelHitTest = false; const isSet = a.cacheAsBitmap === true;'
+  );
+  assert.equal((await inspect('--engine', args.engine)).display, undefined);
+});
+
+test('EXML alone requests optional display support and strict conversion keeps the 7.5 path', async t => {
+  const { put, args, inspect } = fixture(t);
+  put('egretProperties.json', {
+    engineVersion: '5.2.29',
+    compilerVersion: '5.2.29',
+    modules: [{ name: 'egret' }, { name: 'eui' }]
+  });
+  put('resource/default.thm.json', { skins: { Main: 'PanelSkin' }, exmls: ['resource/PanelSkin.exml'] });
+  put(
+    'resource/PanelSkin.exml',
+    '<e:Skin xmlns:e="http://ns.egret.com/eui" class="PanelSkin"><e:Group sortableChildren="true" cacheAsBitmap="true"><e:Image source="image" zIndex="-1" pixelHitTest="true"/></e:Group></e:Skin>'
+  );
+  const plan = await inspect('--engine', args.engine);
+  assert.deepEqual(plan.display, { order: 'child-index', cache: 'isolate', pixelHit: 'geometry' });
+  assert.ok(plan.pending.some(entry => entry.reason === 'pixel-hit-needs-display'));
+  const result = await convertProject({ ...args, strictApi: true });
+  assert.deepEqual(result.engineReview.hosts.web.display, plan.display);
+  assert.equal(result.target.version, '7.5.0');
+});

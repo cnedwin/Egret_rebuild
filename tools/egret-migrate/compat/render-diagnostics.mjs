@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // The browser can draw a frame with pages missing or smaller, or leave an earlier one on screen. Keep the evidence
 // even when the next frame looks right. No frame, image, shader source or error object belongs in this summary.
-const warnings = ['TEXTURE_MEMORY_SHORT', 'FRAME_SHADER_BUDGET', 'SHADER2D_COMPILE_FAILED'];
+const warnings = [
+  'LEGACY_WEB_PIXEL_HIT_UNAVAILABLE',
+  'BACKEND_FALLBACK',
+  'TEXTURE_MEMORY_SHORT',
+  'FRAME_SHADER_BUDGET',
+  'SHADER2D_COMPILE_FAILED'
+];
 
 /** A Host counts returns for its lifetime. Missing and half-size pages and uploaded bytes describe one frame. */
 export function createRenderDiagnostics({ everyFrame = false, warn = message => console.warn(message) } = {}) {

@@ -319,6 +319,10 @@ export function conclude(found) {
       open = true;
       notes.push(`${code} (${warnings[code]}). ${advice}`);
     }
+    if (warnings.BACKEND_FALLBACK)
+      notes.push(
+        `BACKEND_FALLBACK (${warnings.BACKEND_FALLBACK}). The browser selected a fallback. Compare the recorded backend before relying on these results.`
+      );
     if (returns)
       notes.push(`Texture uploads within 300 frames of eviction: ${returns}. Check images shared by adjoining scenes.`);
   }
