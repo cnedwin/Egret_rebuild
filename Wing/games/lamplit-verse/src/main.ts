@@ -37,7 +37,9 @@ await wingPlay({
       prepare(game, wing);
       fitShellSheets(game,wing);
       // The calligraphy face of a text set later (a live score or form name) follows the language.
-      wing.settings.onChange(() => setLetteringLanguage(wing.language));
+      game.scope.use({dispose:wing.settings.onChange(() => setLetteringLanguage(wing.language))});
+      // A key pressed on the previous screen can be released on the new one.
+      game.scope.use(routeButtonKeys());
       loaded = true;
     }
     setLetteringLanguage(wing.language);
@@ -51,7 +53,6 @@ await wingPlay({
       height: { primary: 68, secondary: 56, text: 56 }
     });
     prepareSceneMusic(game,wing);
-    game.scope.use(routeButtonKeys());
     registerScreens(wing);
     registerTable(wing);
     wing.pause.items([{ text: wing.text('saveExit'), leave: true, tap: () => {

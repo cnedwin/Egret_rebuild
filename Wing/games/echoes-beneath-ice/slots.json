@@ -332,6 +332,7 @@
     },
     {
       "id": "theme-bgm",
+      "playback": "game",
       "label": "六声·渡口",
       "kind": "audio_bgm",
       "url": null,
@@ -339,6 +340,7 @@
     },
     {
       "id": "duel-bgm",
+      "playback": "game",
       "label": "对桨",
       "kind": "audio_bgm",
       "url": null,
@@ -346,6 +348,7 @@
     },
     {
       "id": "fall-bgm",
+      "playback": "game",
       "label": "沉冰",
       "kind": "audio_bgm",
       "url": null,
@@ -353,6 +356,7 @@
     },
     {
       "id": "return-bgm",
+      "playback": "game",
       "label": "第一声",
       "kind": "audio_bgm",
       "url": null,
@@ -509,6 +513,7 @@
     },
     {
       "id": "flood-bgm",
+      "playback": "game",
       "label": "逐浪",
       "kind": "audio_bgm",
       "url": null,

@@ -43,6 +43,8 @@ Lanterns of the Five (五行照夜) is a portrait card battle fought over a shar
 
 ## Play and clone
 
+On your first visit the four beads under the lantern come from the first gate’s board. Tap *Begin* or press Enter or Space to take both swaps into battle. Slide the fire bead up instead and you enter with the first swap made and one left.
+
 | Action | Mouse or touch | Keyboard | Gamepad |
 | --- | --- | --- | --- |
 | Swap | drag a bead 23 units toward a neighbour, or tap two neighbours | arrows move the focus, Enter picks | d-pad, A |
@@ -53,7 +55,7 @@ Lanterns of the Five (五行照夜) is a portrait card battle fought over a shar
 | Move focus (board, hand, buttons) | | Tab | RB |
 | Pause (not on the title) | the button at the top right | Esc | Start |
 
-The battle's primary button also leads a new player: it makes the suggested swap, picks a payable card, then casts it (see *Interface*). On the first turn of the first gate, the title board included, a hint line at the bottom names the swap control for the device in use (Enter, A, or the touch words) and stays until the first swap; it steps aside while a card is selected. The title already lays out the first gate's real board: the first swap there starts the run and counts, and *Begin*, Enter or Space also enter. With a saved journey the title's primary button is *Continue*, and *New run* asks before it discards the journey; *Settings* and *Credits* sit in the title's header. The reward screen takes a tap on a card and then *Take this card*, or arrows/Tab and Enter; *Run deck*, D or Y on a gamepad opens the whole deck, arrows go through it, Enter or Esc puts it away; the end screen offers *Play again* (or *Continue*) and *Title*.
+The battle's primary button also leads a new player: it makes the suggested swap, picks a payable card, then casts it (see *Interface*). On the first turn of the first gate, a hint line at the bottom names the swap control for the device in use (Enter, A, or the touch words) and stays until the first swap; it steps aside while a card is selected. With a saved journey the title's primary button is *Continue*, and *New run* asks before it discards the journey; *Settings* and *Credits* sit below the main button. The reward screen takes a tap on a card and then *Take this card*, or arrows/Tab and Enter; *Run deck*, D or Y on a gamepad opens the whole deck, arrows go through it, Enter or Esc puts it away; the end screen offers *Play again* (or *Continue*) and *Title*.
 
 In Egret Wing's project hub the template's card offers 试玩母版 (play the original), 导读 (this guide) and 克隆为我的项目 (clone as my project). Cloning makes a project of your own; the template stays as it is. Because `wing.project.json` sets `"exampleOf": "cardbattle"`, Wing also hands its agent this template's `src/`, `tests/`, `design.md`, `plan.json`, `tables.json`, `release.json` and this guide as the worked example when a new game starts from the card-battle skeleton.
 
@@ -67,7 +69,7 @@ The actor export includes the shared atlas page, which also contains other figur
 
 | Module | What it holds |
 | --- | --- |
-| `src/main.ts` | Entry: `wingPlay` on 450×800, `loadData(wing)`, saves at version 4 with migrations, `wing.ui.theme`, screens, *Save & return* in the pause menu, each stage's music and entrance line, the title header buttons (`fitShell`), `wing.state` every frame |
+| `src/main.ts` | Entry: `wingPlay` on 450×800, `loadData(wing)`, saves at version 4 with migrations, `wing.ui.theme`, screens, *Save & return* in the pause menu, each stage's music and entrance line, the title footer controls (`fitShell`), `wing.state` every frame |
 | `src/stage.ts` | `W`, `H`; the save slot `journeySlot`; `savedJourney` |
 | `src/data.ts` | The `Card` type, `loadData`, the loaded `cards`, `elementRules`, `bondRules`, `starter`, `tuning`, and lookups (`stageAt`, `stageCount`, `isFinalStage`, `foeAt`, `rewardAt`, `actorAt`, `actorAffinity`, `cardOf`) |
 | `src/bundled-defaults.ts` | `bundledTables` and `bundledParameters`: a copy of `tables.json` and of the parameters of `tuning.json` |
@@ -104,7 +106,7 @@ The actor export includes the shared atlas page, which also contains other figur
 
 `game.mjs` only imports `src/main.ts`. Below, modules are named by file name.
 
-**Screens.** `title`, `reward` and `end` are registered in `screens.ts`, `battle` in `battle.ts`. The title is the first battle's board (`setupArena` with `title` true), registered with `front` and without pause. `currentScene()` reads the state: `end` once the outcome is decided, `reward` while reward options wait, otherwise `battle`; the arena goes there when its animations and the finale end. A full run is title → battle → reward → battle → reward → battle → end, one battle per `stages` row, and a loss at any gate goes to end. *Play again* starts a new run, *Title* and *Save & return* go back to the title, *Continue* restores the save and goes to `currentScene()`.
+**Screens.** `title`, `reward` and `end` are registered in `screens.ts`, `battle` in `battle.ts`. The title prepares the first board (`setupArena` with `title` true) and shows four of its beads on the opening painting (`night-watch.ts`). It uses `front` with pause disabled. `currentScene()` reads the state: `end` once the outcome is decided, `reward` while reward options wait, otherwise `battle`; the arena goes there when its animations and the finale end. A full run is title → battle → reward → battle → reward → battle → end, one battle per `stages` row, and a loss at any gate goes to end. *Play again* starts a new run, *Title* and *Save & return* go back to the title, *Continue* restores the save and goes to `currentScene()`.
 
 **State.** All match data lives in `state`, one `GameState`: the board, both fighters (HP, ward, energy, piles, temporary cards, reserve, drop pips, statuses, last element, bond flags, allowances), turn, intent, stage, legacies, record and the three random streams. `snapshot()` is the save; `restore()` checks a save before taking it.
 
@@ -186,6 +188,8 @@ Elements are numbered 0 fire, 1 earth, 2 metal, 3 water, 4 wood in `elem`, `gene
 **Two languages.** `wing.text(id, params)` returns the `strings` row's `zh` or `en` for the current language, filling placeholders such as `{n}`; an unknown id shows as itself. Content names and descriptions sit on their own rows (`zh`/`en`, `descZh`/`descEn`, `markZh`/`markEn`, `shapeZh`/`shapeEn`, `hintZh`/`hintEn`), bond names included, chosen by `wing.language`. English names use Georgia, amounts and Chinese the face the player's device has (`lettering` in `interface.ts`), and long lines are scaled to fit. `release.json` carries the store text in both languages.
 
 ## How to
+
+**Add a pause shortcut.** Follow `onEscape` in `src/main.ts` and remove the key listener through `wing.scenes.scope`. In battle, choose *Save & return*, then *Continue*. With the board clear of pop-ups, press Esc once to open the menu and once more to close it.
 
 ### Add a card
 
@@ -289,7 +293,7 @@ It also prints 218 temporary cards for the player and 130 points of overflow.
 | Item | In the game |
 | --- | --- |
 | Two languages | `strings` (82 rows), `zh`/`en` on content rows, `release.json`; the language in Wing's settings |
-| Title | *Begin* or *Continue* as the primary button, *New run* behind a confirmation, *Settings* and *Credits* in the header |
+| Title | *Begin* or *Continue* as the primary button, *New run* behind a confirmation, *Settings* and *Credits* below the main button |
 | Pause | `pauseButton` in `wingPlay`, Esc and Start in battle, reward and end, *Save & return* through `wing.pause.items` |
 | Saves | `wing.progress.configure` at version 4, migrations from 1–3, a save after every settled swap, cast, turn and pick |
 | Interface | `lanternTheme` through `wing.ui.theme`, one primary `wing.ui.button` per screen, disabled buttons that say why |
@@ -357,7 +361,7 @@ With `game.reducedMotion` on, these lights, flights and bounces are left out or 
 | `game.reducedMotion`, `game.timeScale` | calm play, fast demo | scenes, `autoplay.ts`, `battle.ts` |
 | `game.keys`, `game.pointer`, `game.hints` | input; the first-turn swap hint | `battle.ts`, `screens.ts` |
 | `game.sfx`, `game.music` | effects and music settings | `sound.ts` |
-| `game.random`, `game.scope.use` | seeds, cleanup | `screens.ts`, `battle.ts`, `main.ts`, `interface.ts`, `sound.ts`, `five-lights.ts` |
+| `game.random`, `game.scope.use`, `wing.scenes.scope.use` | seeds, game and scene cleanup | `screens.ts`, `battle.ts`, `main.ts`, `interface.ts`, `sound.ts`, `five-lights.ts` |
 
 ## How it was made
 

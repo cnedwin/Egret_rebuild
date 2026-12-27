@@ -548,18 +548,28 @@ test('the portal sample loads project textures on the isolated stage origin', {
   async function checkPicture(whileLoading) {
     await id('shader-texture-beyond').selectOption('sample');
     await whileLoading?.();
-    await page.waitForFunction(
-      expected => {
-        const canvas = document.querySelector('[data-testid="shader-sample"] canvas');
-        if (!canvas) return false;
-        const context = new OffscreenCanvas(1, 1).getContext('2d');
-        context.drawImage(canvas, canvas.width >> 1, canvas.height >> 1, 1, 1, 0, 0, 1, 1);
-        const actual = context.getImageData(0, 0, 1, 1).data;
-        return expected.every((n, i) => Math.abs(n - actual[i]) < 25);
-      },
-      pixel,
-      { timeout: 30000 }
-    );
+    await page
+      .waitForFunction(
+        expected => {
+          const canvas = document.querySelector('[data-testid="shader-sample"] canvas');
+          if (!canvas || canvas.hasAttribute('data-rests')) return false;
+          const context = new OffscreenCanvas(1, 1).getContext('2d');
+          context.drawImage(canvas, canvas.width >> 1, canvas.height >> 1, 1, 1, 0, 0, 1, 1);
+          const actual = context.getImageData(0, 0, 1, 1).data;
+          return expected.every((n, i) => Math.abs(n - actual[i]) < 25);
+        },
+        pixel,
+        { timeout: 30000 }
+      )
+      .catch(async error => {
+        const status = await page.locator('[data-testid=shader-sample]').evaluate(sample => ({
+          state: sample.dataset.state,
+          resting: sample.querySelector('canvas')?.hasAttribute('data-rests'),
+          message: sample.querySelector('[role=status]')?.textContent
+        }));
+        error.message += ' ' + JSON.stringify({ status, stages: all.stages(), failed, errors });
+        throw error;
+      });
     assert.deepEqual(failed, []);
   }
   // A stage can restart after receiving the request, before it has returned any pixels.
@@ -578,7 +588,10 @@ test('the portal sample loads project textures on the isolated stage origin', {
       );
     });
   const restarted = all.stages();
-  await checkPicture();
+  await checkPicture(async () => {
+    await all.until('the requested stage reload', () => all.stages() > restarted);
+    await stageReady(page);
+  });
   assert.ok(all.stages() > restarted);
   await id('mode-retro').click();
   await id('retro-tab-shader').click();

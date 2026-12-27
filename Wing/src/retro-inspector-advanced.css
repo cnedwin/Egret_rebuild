@@ -1,0 +1,88 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+.rw-properties fieldset > h4 {
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-main);
+  margin-top: 5px;
+  padding: 10px 0 2px;
+  font-weight: 600;
+}
+.rw-properties .rw-widget-only {
+  display: block;
+  margin: 0 14px 10px;
+}
+.rw-properties label.rw-list-items {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+.rw-properties label.rw-list-items textarea:not([type]) {
+  flex: auto;
+  line-height: 1.6;
+  min-height: 60px;
+}
+.rw-properties .rw-shadow {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 105px), 1fr));
+}
+.rw-properties .rw-shadow label {
+  gap: 4px;
+}
+.rw-properties input[aria-invalid='true'] {
+  border-color: var(--rose-alert);
+}
+.rw-properties .rw-input-error,
+.rw-display-status [data-state='error'] {
+  color: var(--rose-alert);
+}
+.rw-properties .rw-display-note {
+  background: var(--bg-elevated);
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+.rw-display-option {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 3px 6px;
+}
+.rw-display-option > small {
+  grid-column: 1 / -1;
+}
+.rw-display-option label {
+  min-height: 24px;
+  cursor: pointer;
+}
+.rw-display-option input {
+  margin: 0;
+}
+.rw-display-status {
+  display: flex;
+  flex-direction: column;
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+}
+.rw-display-option .rw-display-status {
+  display: contents;
+}
+.rw-display-option .rw-display-status > :first-child {
+  line-height: 24px;
+}
+.rw-display-option .rw-display-status > :not(:first-child) {
+  grid-column: 1 / -1;
+}
+.rw-display-status :is([data-state='ready'], [data-state='active']) {
+  color: var(--accent-text);
+}
+.rw-display-status img {
+  background: var(--bg-obsidian);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  max-width: 100%;
+  justify-self: center;
+  max-height: 145px;
+  object-fit: contain;
+}

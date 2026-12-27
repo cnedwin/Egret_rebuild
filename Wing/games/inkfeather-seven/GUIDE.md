@@ -55,6 +55,8 @@ The three layers are the same size as the complete mark (1600 × 1444) and line 
 
 ## Play and clone
 
+On your first visit, tap *Enter the island* on the ink stroke. At Bamboo Ink Lake, steer with your left thumb and hold Glide with your right. Release Glide alone. Moyu should land and keep moving.
+
 **Cast study.** Check the trailing jade ties, wing rings and red ant eyes in the opening rear view. The head leads a turn and the ties follow. Look for clear space beside the mask when the Abyss raises both hands. Keep the camera, speed and collision fixed.
 
 The models in `src/moyu.ts` and `src/ink-beasts.ts` use `src/ink-surface.ts` and a local extension to `src/kit/model3d.ts`. Keep the two files together. The hero and boss share a generated 256×128 brush texture. Touch play retains the full boss and batches simplified ants. On dense displays extra sampling is capped at 1.5× and 700,000 pixels. If six or more of 36 active frame intervals exceed the quality drop threshold, this arena drops the extra sampling. The cap only applies to the extra samples.
@@ -267,6 +269,8 @@ The feel is made of short, readable reactions to real events of the rules, all o
 - **Reduced motion.** With *Reduce shaking and flashes* or the system preference there is no shake and every hit stop is 0.008 s (`combatFeel.ts:6`); the killing blow slows to no less than 0.94× for at most 0.1 s and the card choice to no less than 0.95× (`arena.ts:268`, `:276–279`); there is no flash at the end; ink flowers use at most five petals at 0.64 scale (`inkFlowers.ts:39`, `:57–59`); the arts use the lowest budget of afterimages (`brushRules.ts:8–10`); trails are fainter (`wingMotionView.ts:101`); boss entrances keep the name and a lighter ink without moving the camera (`bossEntrance.ts:26–31`); cards appear in place (`choiceView.ts:168–172`); HUD pulses are left out (`arenaHud.ts:84`, `:119`); and the title's illustration stands still (`screens.ts:151`).
 
 ## How to
+
+**Reletter the opening stroke.** `brushAction` in `src/frontispiece.ts` reserves 90 units of the primary button’s width for the brushwork. Try a longer English caption. Check that it clears the three slashes on the right and that tapping a slash still enters the island.
 
 ### Add a weapon
 

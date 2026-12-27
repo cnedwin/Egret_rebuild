@@ -41,6 +41,8 @@ The brief in `wing.project.json` names the moment and asks for it to be seen in 
 
 ## Play and clone
 
+Tap the stub of the *Begin shift* ticket. Your first shift starts with nine minutes on the clock. Follow the arrow to a drawer and wait for the lower-right key to read *Search* before tapping it.
+
 | Action | Touch | Keyboard and mouse | Gamepad |
 | --- | --- | --- | --- |
 | Move | left stick | WASD or arrow keys | left stick |
@@ -174,6 +176,8 @@ Each system names a value of `wing.state` that Wing watches in its playtests: `r
 | `mistRefill` | 0.8 s | `sim/mist.ts` |
 
 ## How to
+
+**Move the search key.** Adjust its position in the `hudButton` call in `src/scenes/mission.ts`. The same rectangle takes taps and keeps the stick out. On a wide touch screen, tap *Search* at the new position. Watch for the search percentage and check that the right stick stays centred.
 
 ### Add a district or map
 

@@ -38,11 +38,12 @@ export function registerArena(w: Wing) {
                 closeCutClock();
                 if(!wallClock)return;
                 let frame = 0;
+                const signal = w.scenes.scope.signal;
                 const sample = () => cutClock.sample(performance.now(), !document.hidden && !w.pause.paused && !g.paused);
                 const stop = () => {
                     cancelAnimationFrame(frame);
                     document.removeEventListener('visibilitychange',sample);
-                    g.scope.signal.removeEventListener('abort',stop);
+                    signal.removeEventListener('abort',stop);
                     if(closeCutClock===stop)closeCutClock=()=>{};
                 };
                 const watch = () => {
@@ -53,7 +54,7 @@ export function registerArena(w: Wing) {
                 // Wing holds scene updates while paused. RAF still observes pause;
                 // visibilitychange covers mobile suspension when RAF itself stops.
                 document.addEventListener('visibilitychange',sample);
-                g.scope.signal.addEventListener('abort',stop);
+                signal.addEventListener('abort',stop);
                 cutClock.consume();
                 cutClock.sample(performance.now(),false);
                 sample();

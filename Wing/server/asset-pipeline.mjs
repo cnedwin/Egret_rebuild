@@ -5,16 +5,17 @@
  *  2. Agent-Native Spine 4.x Character Rig Synthesizer (`generateAgentSpineCharacter`) — generates standard `.spine.json` + `.atlas` + `.png` articulated multi-bone rigs (`idle`, `move`, `attack`, `hit`)!
  *  3. Local Drag-and-Drop Multi-Format Asset Importer (`.png`, `.webp`, numbered frame sequences, TexturePacker JSON+PNG atlases, `.mp3`/`.wav`/`.ogg` audio)
  */
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { encodeRgbaToPng, decodePngToRgba, cropRgba } from './atlas-baker.mjs';
 import { writeJsonDurable } from './durable-file.mjs';
+import { AttachmentError } from './canvas-marks.mjs';
 import { referenceGuard } from './design-folder.mjs';
 
 function sanitizeFileStem(name) {
   return (
     String(name || 'asset')
-      .replace(/\.[^.]+$/, '')
       .replace(/[^a-zA-Z0-9_-]+/g, '-')
       .replace(/^-+|-+$/g, '')
       .slice(0, 36) || 'asset'
@@ -125,6 +126,112 @@ function decodeIncomingFileBuffer(fileObj) {
   return Buffer.from(b64, 'base64');
 }
 
+const baseName = name => path.win32.basename(String(name));
+const displayName = name => baseName(name).replace(/\.[^.]+$/, '');
+
+/** Pair bundles before looking for runs. Never turn a numbered atlas page into a frame of another animation. */
+function groupDroppedFiles(files, groupSequences) {
+  const groups = [];
+  const images = [];
+  const atlases = [];
+  const manifests = [];
+  const audio = [];
+  for (const file of files) {
+    const name = file?.name;
+    if (/\.(png|webp|jpg|jpeg|svg)$/i.test(name)) images.push(file);
+    else if (/\.(mp3|wav|ogg|m4a)$/i.test(name)) audio.push(file);
+    else if (/\.atlas$/i.test(name)) atlases.push(file);
+    else if (/\.json$/i.test(name)) {
+      try {
+        const doc = JSON.parse(decodeIncomingFileBuffer(file).toString('utf8'));
+        manifests.push({ name, doc });
+      } catch {
+        throw new AttachmentError('无法解析图集或骨骼文件「' + name + '」。');
+      }
+    } else throw new AttachmentError('无法导入「' + name + '」，请移除后再试。');
+  }
+
+  // Match the authored spelling first. A differently cased or renamed single page is unambiguous only on its own.
+  function take(list, wanted, owner, allowRenamed = false) {
+    const named = list.filter(item => baseName(item.name) === wanted);
+    const matches = named.length
+      ? named
+      : list.filter(item => baseName(item.name).toLowerCase() === wanted.toLowerCase());
+    if (matches.length === 1) return list.splice(list.indexOf(matches[0]), 1)[0];
+    if (!matches.length && allowRenamed && list.length === 1) return list.pop();
+    throw new AttachmentError('「' + owner + '」需要唯一的配套文件「' + wanted + '」，请核对文件名。');
+  }
+
+  for (const atlas of atlases) {
+    const text = decodeIncomingFileBuffer(atlas).toString('utf8');
+    const parsed = parseSpineAtlasText(text);
+    const stem = displayName(atlas.name);
+    const spine = manifests.filter(item => !item.doc?.frames);
+    const wanted = spine.some(item => baseName(item.name) === stem + '.spine.json')
+      ? stem + '.spine.json'
+      : stem + '.json';
+    const manifest = take(spine, wanted, atlas.name, atlases.length === 1);
+    manifests.splice(manifests.indexOf(manifest), 1);
+    const pages = parsed.pages.length ? parsed.pages : [stem + '.png'];
+    const allowRenamed = pages.length === 1 && atlases.length === 1 && !manifests.length;
+    const textures = pages.map(page => take(images, baseName(page), atlas.name, allowRenamed));
+    groups.push({ type: 'spine', manifest, text, parsed, pages, textures });
+  }
+  for (const manifest of manifests) {
+    const { doc, name } = manifest;
+    if (!doc?.frames || typeof doc.frames !== 'object' || !Object.keys(doc.frames).length)
+      throw new AttachmentError('「' + name + '」缺少图集帧数据。');
+    const declared = doc.meta?.image || doc.file;
+    const wanted = declared ? baseName(declared) : displayName(name) + '.png';
+    const image = take(images, wanted, name, !declared && manifests.length === 1 && !atlases.length);
+    groups.push({ type: 'atlas-sheet', manifest, image });
+  }
+
+  const numbered = new Map();
+  for (const image of images) {
+    const match = groupSequences && /^(.*?)(\d+)\.(png|webp|svg)$/i.exec(baseName(image.name));
+    if (!match || !Number.isSafeInteger(Number(match[2]))) {
+      groups.push({ type: 'image', image });
+      continue;
+    }
+    const key = match[1] + '.' + match[3].toLowerCase();
+    if (!numbered.has(key)) numbered.set(key, []);
+    numbered.get(key).push({ image, index: Number(match[2]) });
+  }
+  for (const run of numbered.values()) {
+    run.sort((a, b) => a.index - b.index);
+    const ambiguous = run.some((item, i) => item.index === run[i - 1]?.index);
+    for (let start = 0; start < run.length; ) {
+      let end = start + 1;
+      while (!ambiguous && end < run.length && run[end].index === run[end - 1].index + 1) end++;
+      if (end === start + 1) groups.push({ type: 'image', image: run[start].image });
+      else groups.push({ type: 'sequence', frames: run.slice(start, end).map(item => item.image) });
+      start = end;
+    }
+  }
+  for (const file of audio) groups.push({ type: 'audio', file });
+  return groups;
+}
+
+function unpackAtlas({ manifest, image }, write) {
+  const decoded = decodePngToRgba(decodeIncomingFileBuffer(image));
+  return Object.values(manifest.doc.frames)
+    .slice(0, 256)
+    .map((f, idx) => {
+      const rect = f.frame || f;
+      const fw = Math.max(1, Number(rect.w || rect.width || 64));
+      const fh = Math.max(1, Number(rect.h || rect.height || 64));
+      const fx = Number(rect.x || 0);
+      const fy = Number(rect.y || 0);
+      const isRotated = f.rotated === true || f.rotated === 90 || rect.rotated === true || rect.rotated === 90;
+      const packedW = isRotated ? fh : fw;
+      const packedH = isRotated ? fw : fh;
+      const rawSub = cropRgba(decoded.rgba, decoded.width, decoded.height, fx, fy, packedW, packedH);
+      const subRgba = isRotated ? unrotateCw90Rgba(rawSub, packedW, packedH) : rawSub;
+      return write(idx, encodeRgbaToPng(fw, fh, subRgba));
+    });
+}
+
 /**
  * Multi-format Local Drag-and-Drop Asset Importer:
  * Handles Spine (`*.json` + `*.atlas` + `*.png`), TexturePacker (`*.json` + `*.png`),
@@ -134,265 +241,139 @@ export function importLocalDroppedAssets({
   projectId,
   projectDir,
   files = [],
+  groupSequences = true,
   targetSlotId = '',
   dropStagePos = null
 }) {
-  if (!Array.isArray(files) || !files.length) {
-    throw new Error('未检测到拖入的本地文件');
-  }
+  if (!Array.isArray(files) || !files.length) throw new AttachmentError('未检测到拖入的本地文件');
+  const groups = groupDroppedFiles(files, groupSequences);
+  if (targetSlotId && groups.length !== 1) throw new AttachmentError('一次只能用一项素材替换指定槽位，请分开导入。');
 
   const assetsDir = path.join(projectDir, 'assets');
-  fs.mkdirSync(assetsDir, { recursive: true });
   const slotsPath = path.join(projectDir, 'slots.json');
   const slotsDoc = fs.existsSync(slotsPath) ? JSON.parse(fs.readFileSync(slotsPath, 'utf8')) : { slots: [] };
-
-  const stamp = Date.now().toString(36);
-  const byExt = {
-    atlas: files.filter(f => /\.atlas$/i.test(f.name)),
-    json: files.filter(f => /\.json$/i.test(f.name)),
-    images: files.filter(f => /\.(png|webp|jpg|jpeg|svg)$/i.test(f.name)),
-    audio: files.filter(f => /\.(mp3|wav|ogg|m4a)$/i.test(f.name))
-  };
-
+  const slots = (slotsDoc.slots ??= []);
+  const ids = new Set(slots.map(slot => slot.id));
+  const target = targetSlotId && slots.find(slot => slot.id === targetSlotId);
   const importedItems = [];
   const guard = referenceGuard(projectDir);
-  function importImage(file, item) {
-    const bytes = decodeIncomingFileBuffer(item);
-    fs.writeFileSync(path.join(assetsDir, file), bytes);
-    guard.approve(bytes);
-  }
+  const layoutPath = path.join(projectDir, 'layout.json');
+  let layout;
+  fs.mkdirSync(assetsDir, { recursive: true });
 
-  function upsertSlot({ id, label, kind, url, previewUrl = null, spineMeta = null, animated = false }) {
-    const existingIdx = (slotsDoc.slots || []).findIndex(s => s.id === id);
-    const prev = existingIdx >= 0 ? slotsDoc.slots[existingIdx] : null;
-    const nextSlot = {
-      ...(prev ? prev : { id, label, kind, prompt: `本地导入资产: ${label}` }),
-      ...(kind ? { kind } : {}),
+  function save(file, bytes, picture = false) {
+    fs.writeFileSync(path.join(assetsDir, file), bytes, { flag: 'wx' });
+    if (picture) guard.approve(bytes);
+    return `/games-live/${projectId}/assets/${file}`;
+  }
+  const saveJson = (name, doc) => save(name, JSON.stringify(doc, null, 2) + '\n');
+  function addSlot({ id, label, kind, url, previewUrl, spineMeta }) {
+    const base = id;
+    for (let i = 2; !targetSlotId && ids.has(id); i++)
+      id = kind === 'audio_bgm' ? base.slice(0, -4) + '-' + i + '-bgm' : base + '-' + i;
+    if (targetSlotId) id = targetSlotId;
+    ids.add(id);
+    const slot = {
+      ...(target || { id, label, prompt: '本地导入资产: ' + label }),
+      kind,
       url,
-      previewUrl: previewUrl || url,
-      animated: Boolean(animated),
-      spineMeta: spineMeta || null,
+      animated: Boolean(previewUrl),
       provider: '📂 本地文件直拖导入',
       updatedAt: new Date().toISOString()
     };
-    if (existingIdx >= 0) {
-      slotsDoc.slots[existingIdx] = nextSlot;
-    } else {
-      slotsDoc.slots.push(nextSlot);
-    }
-    return nextSlot;
+    for (const key of ['file', 'glbUrl', 'lastProvider', 'cutout', 'previewUrl', 'spineMeta']) delete slot[key];
+    if (previewUrl) slot.previewUrl = previewUrl;
+    if (spineMeta) slot.spineMeta = spineMeta;
+    if (target) slots[slots.indexOf(target)] = slot;
+    else slots.push(slot);
+    return slot;
   }
 
-  // CASE 1: Spine Skeletal Bundle (`*.atlas` + `*.json` + `*.png` [single or multi-page])
-  if (byExt.atlas.length > 0 && byExt.json.length > 0 && byExt.images.length > 0) {
-    const atlasFileObj = byExt.atlas[0];
-    const jsonFileObj = byExt.json[0];
-    const stem = sanitizeFileStem(jsonFileObj.name.replace(/\.spine\.json$/i, ''));
+  for (const group of groups) {
+    const { type } = group;
+    const first = group.manifest || group.image || group.file || group.frames[0];
+    let name = displayName(first.name);
+    if (type === 'sequence') name = name.replace(/[_-]?\d+$/, '') || name;
+    if (type === 'spine') name = name.replace(/\.spine$/i, '');
+    const stem = sanitizeFileStem(name);
+    const stamp = randomBytes(8).toString('hex');
+    const prefix = `${stem}-${stamp}`;
 
-    const savedAtlasName = `${stem}-${stamp}.atlas`;
-    const savedSpineName = `${stem}-${stamp}.spine.json`;
-
-    const atlasText = decodeIncomingFileBuffer(atlasFileObj).toString('utf8');
-    const rawSpineJson = JSON.parse(decodeIncomingFileBuffer(jsonFileObj).toString('utf8'));
-    const parsedAtlas = parseSpineAtlasText(atlasText);
-
-    const declaredPages = parsedAtlas.pages?.length ? parsedAtlas.pages : [byExt.images[0].name];
-    const unusedImages = [...byExt.images];
-    const pageUrls = {};
-    let primaryTexUrl = '';
-
-    declaredPages.forEach((rawPageName, pageIdx) => {
-      const wantBase = path.basename(String(rawPageName)).toLowerCase();
-      let matchIdx = unusedImages.findIndex(img => path.basename(img.name).toLowerCase() === wantBase);
-      if (matchIdx < 0 && unusedImages.length > 0) matchIdx = 0;
-      const imgObj = matchIdx >= 0 ? unusedImages.splice(matchIdx, 1)[0] : byExt.images[0];
-      const ext = path.extname(imgObj.name).toLowerCase() || '.png';
-      const savedPageName =
-        declaredPages.length === 1 && ext === '.png' ? `${stem}-${stamp}.png` : `${stem}-p${pageIdx}-${stamp}${ext}`;
-      importImage(savedPageName, imgObj);
-      const pageUrl = `/games-live/${projectId}/assets/${savedPageName}`;
-      if (!primaryTexUrl) primaryTexUrl = pageUrl;
-      pageUrls[rawPageName] = pageUrl;
-      pageUrls[path.basename(String(rawPageName))] = pageUrl;
-    });
-
-    // Save any extra images dropped alongside the atlas so nothing is lost.
-    unusedImages.forEach((imgObj, extraIdx) => {
-      const ext = path.extname(imgObj.name).toLowerCase() || '.png';
-      const savedExtraName = `${stem}-extra${extraIdx}-${stamp}${ext}`;
-      importImage(savedExtraName, imgObj);
-      const extraUrl = `/games-live/${projectId}/assets/${savedExtraName}`;
-      pageUrls[imgObj.name] = extraUrl;
-      pageUrls[path.basename(imgObj.name)] = extraUrl;
-    });
-
-    fs.writeFileSync(path.join(assetsDir, savedAtlasName), atlasText, 'utf8');
-
-    const texUrl = primaryTexUrl;
-    const atlasUrl = `/games-live/${projectId}/assets/${savedAtlasName}`;
-    const spineUrl = `/games-live/${projectId}/assets/${savedSpineName}`;
-
-    rawSpineJson._wingSpineMeta = {
-      textureUrl: texUrl,
-      pageUrls,
-      atlasUrl,
-      previewUrl: texUrl,
-      regions: parsedAtlas.regions
-    };
-    fs.writeFileSync(path.join(assetsDir, savedSpineName), JSON.stringify(rawSpineJson, null, 2) + '\n', 'utf8');
-
-    const slotId =
-      targetSlotId ||
-      (slotsDoc.slots || []).find(s => s.kind === 'sprite2d' || s.kind === 'spine2d')?.id ||
-      `spine-${stem}`;
-    const animNames = Object.keys(rawSpineJson.animations || {});
-    const slot = upsertSlot({
-      id: slotId,
-      label: `🦴 Spine 骨骼 · ${stem}`,
-      kind: 'spine2d',
-      url: spineUrl,
-      previewUrl: texUrl,
-      animated: true,
-      spineMeta: { animations: animNames, boneCount: (rawSpineJson.bones || []).length }
-    });
-    importedItems.push({ type: 'spine', slot, animations: animNames });
-  }
-  // CASE 2: TexturePacker / Egret SpriteSheet Atlas (`*.json` + `*.png` without `.atlas`)
-  else if (byExt.json.length > 0 && byExt.images.length > 0) {
-    const jsonObj = JSON.parse(decodeIncomingFileBuffer(byExt.json[0]).toString('utf8'));
-    const imgBuf = decodeIncomingFileBuffer(byExt.images[0]);
-    const stem = sanitizeFileStem(byExt.json[0].name);
-    const framesDict = jsonObj.frames;
-    if (framesDict && typeof framesDict === 'object') {
-      const decoded = decodePngToRgba(imgBuf);
-      const frameUrls = [];
-      const entries = Array.isArray(framesDict)
-        ? framesDict.map((f, idx) => [`f${idx}`, f])
-        : Object.entries(framesDict);
-      entries.slice(0, 256).forEach(([_k, f], idx) => {
-        const rect = f.frame || f;
-        const fw = Math.max(1, Number(rect.w || rect.width || 64));
-        const fh = Math.max(1, Number(rect.h || rect.height || 64));
-        const fx = Number(rect.x || 0);
-        const fy = Number(rect.y || 0);
-        const isRotated = f.rotated === true || f.rotated === 90 || rect.rotated === true || rect.rotated === 90;
-        const packedW = isRotated ? fh : fw;
-        const packedH = isRotated ? fw : fh;
-        const rawSub = cropRgba(decoded.rgba, decoded.width, decoded.height, fx, fy, packedW, packedH);
-        const subRgba = isRotated ? unrotateCw90Rgba(rawSub, packedW, packedH) : rawSub;
-        const subName = `${stem}-f${idx}-${stamp}.png`;
-        fs.writeFileSync(path.join(assetsDir, subName), encodeRgbaToPng(fw, fh, subRgba));
-        frameUrls.push(`/games-live/${projectId}/assets/${subName}`);
+    if (type === 'spine') {
+      const { manifest, text, parsed, pages, textures } = group;
+      const pageUrls = {};
+      let textureUrl;
+      pages.forEach((page, index) => {
+        const image = textures[index];
+        const ext = path.extname(image.name).toLowerCase();
+        const file = pages.length === 1 ? prefix + ext : `${prefix}-p${index}${ext}`;
+        const url = save(file, decodeIncomingFileBuffer(image), true);
+        textureUrl ??= url;
+        pageUrls[page] = url;
+        pageUrls[baseName(page)] = url;
       });
-      const sheetName = `${stem}-${stamp}.sheet.json`;
-      fs.writeFileSync(
-        path.join(assetsDir, sheetName),
-        JSON.stringify({ fps: 10, frames: frameUrls }, null, 2) + '\n',
-        'utf8'
-      );
-      const slotId = targetSlotId || (slotsDoc.slots || []).find(s => s.kind === 'sprite2d')?.id || `atlas-${stem}`;
-      const slot = upsertSlot({
-        id: slotId,
-        label: `🎞️ 图集动画 · ${stem}`,
-        kind: 'sprite2d',
-        url: `/games-live/${projectId}/assets/${sheetName}`,
-        previewUrl: frameUrls[0],
-        animated: true
+      const atlasUrl = save(prefix + '.atlas', text);
+      const doc = manifest.doc;
+      doc._wingSpineMeta = { textureUrl, pageUrls, atlasUrl, previewUrl: textureUrl, regions: parsed.regions };
+      const animations = Object.keys(doc.animations || {});
+      const slot = addSlot({
+        id: 'spine-' + stem,
+        label: '🦴 Spine 骨骼 · ' + name,
+        kind: 'spine2d',
+        url: saveJson(prefix + '.spine.json', doc),
+        previewUrl: textureUrl,
+        spineMeta: { animations, boneCount: (doc.bones || []).length }
       });
-      importedItems.push({ type: 'atlas-sheet', slot, frameCount: frameUrls.length });
-    }
-  }
-  // CASE 3: Multi-PNG Frame Sequence (`run_01.png`, `run_02.png`...) vs Single Sprite Images
-  else if (byExt.images.length >= 2 && byExt.images.every(f => /\d+\.(png|webp|svg)$/i.test(f.name))) {
-    const sorted = [...byExt.images].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-    const stem = sanitizeFileStem(sorted[0].name.replace(/[_-]?\d+\.[^.]+$/, ''));
-    const frameUrls = [];
-    sorted.forEach((f, idx) => {
-      const ext = path.extname(f.name).toLowerCase() || '.png';
-      const fname = `${stem}-seq${idx}-${stamp}${ext}`;
-      importImage(fname, f);
-      frameUrls.push(`/games-live/${projectId}/assets/${fname}`);
-    });
-    const sheetName = `${stem}-${stamp}.sheet.json`;
-    fs.writeFileSync(
-      path.join(assetsDir, sheetName),
-      JSON.stringify({ fps: 10, frames: frameUrls }, null, 2) + '\n',
-      'utf8'
-    );
-    const slotId = targetSlotId || (slotsDoc.slots || []).find(s => s.kind === 'sprite2d')?.id || `seq-${stem}`;
-    const slot = upsertSlot({
-      id: slotId,
-      label: `🎞️ 序列帧 · ${stem}`,
-      kind: 'sprite2d',
-      url: `/games-live/${projectId}/assets/${sheetName}`,
-      previewUrl: frameUrls[0],
-      animated: true
-    });
-    importedItems.push({ type: 'sequence', slot, frameCount: frameUrls.length });
-  } else if (byExt.images.length > 0) {
-    for (const imgFile of byExt.images) {
-      const ext = path.extname(imgFile.name).toLowerCase() || '.png';
-      const stem = sanitizeFileStem(imgFile.name);
-      const fname = `${stem}-${stamp}${ext}`;
-      importImage(fname, imgFile);
-      const assetUrl = `/games-live/${projectId}/assets/${fname}`;
-      const fallbackHeroSlot = !dropStagePos
-        ? (slotsDoc.slots || []).find(s => s.kind === 'sprite2d' && !s.url)?.id
-        : null;
-      const slotId = targetSlotId || fallbackHeroSlot || `sprite-${stem}-${stamp.slice(-3)}`;
-      const slot = upsertSlot({
-        id: slotId,
-        label: `🖼️ 贴图 · ${stem}`,
-        kind: 'sprite2d',
-        url: assetUrl,
-        previewUrl: assetUrl
+      importedItems.push({ type, slot, animations });
+    } else if (type === 'audio') {
+      const bytes = decodeIncomingFileBuffer(first);
+      const audioKind = target?.kind?.startsWith('audio_') && target.kind;
+      const isBgm = audioKind
+        ? audioKind === 'audio_bgm'
+        : /bgm|music|loop|theme|ost/i.test(name) || bytes.length > 180 * 1024;
+      const slot = addSlot({
+        id: isBgm ? stem + '-bgm' : 'sfx-' + stem,
+        label: (isBgm ? '🎵 背景音乐' : '🔊 音效') + ' · ' + name,
+        kind: audioKind || (isBgm ? 'audio_bgm' : 'audio_sfx'),
+        url: save(prefix + path.extname(first.name).toLowerCase(), bytes)
       });
-      importedItems.push({ type: 'image', slot });
-
-      // If dragged directly onto the stage canvas `(x, y)`, also spawn it immediately into `layout.json`!
-      if (dropStagePos && typeof dropStagePos.x === 'number' && typeof dropStagePos.y === 'number') {
-        const layoutPath = path.join(projectDir, 'layout.json');
-        const layoutDoc = fs.existsSync(layoutPath)
-          ? JSON.parse(fs.readFileSync(layoutPath, 'utf8'))
-          : { overrides: {}, props: [] };
-        layoutDoc.props = layoutDoc.props || [];
-        layoutDoc.props.push({
-          id: `custom-${stem}-${Date.now().toString(36)}`,
+      importedItems.push({ type, slot });
+    } else if (type === 'image') {
+      const url = save(prefix + path.extname(first.name).toLowerCase(), decodeIncomingFileBuffer(first), true);
+      const slot = addSlot({ id: 'sprite-' + stem, label: '🖼️ 贴图 · ' + name, kind: 'sprite2d', url });
+      importedItems.push({ type, slot });
+      if (Number.isFinite(dropStagePos?.x) && Number.isFinite(dropStagePos?.y)) {
+        layout ??= fs.existsSync(layoutPath) ? JSON.parse(fs.readFileSync(layoutPath, 'utf8')) : { overrides: {} };
+        (layout.props ??= []).push({
+          id: 'custom-' + prefix,
           kind: 'custom-sprite',
-          label: stem,
-          imageUrl: assetUrl,
+          label: name,
+          imageUrl: url,
           x: Math.round(dropStagePos.x),
           y: Math.round(dropStagePos.y),
           scale: 1
         });
-        writeJsonDurable(layoutPath, layoutDoc, { keepPrevious: false });
       }
+    } else {
+      const atlas = type === 'atlas-sheet';
+      const frames = atlas
+        ? unpackAtlas(group, (index, bytes) => save(`${prefix}-f${index}.png`, bytes))
+        : group.frames.map((frame, index) => {
+            const ext = path.extname(frame.name).toLowerCase();
+            return save(`${prefix}-seq${index}${ext}`, decodeIncomingFileBuffer(frame), true);
+          });
+      const slot = addSlot({
+        id: (atlas ? 'atlas-' : 'seq-') + stem,
+        label: (atlas ? '🎞️ 图集动画' : '🎞️ 序列帧') + ' · ' + name,
+        kind: 'sprite2d',
+        url: saveJson(prefix + '.sheet.json', { fps: 10, frames }),
+        previewUrl: frames[0]
+      });
+      importedItems.push({ type, slot, frameCount: frames.length });
     }
   }
 
-  // CASE 4: Audio files (`.mp3`, `.wav`, `.ogg`, `.m4a`)
-  for (const audFile of byExt.audio) {
-    const ext = path.extname(audFile.name).toLowerCase() || '.mp3';
-    const stem = sanitizeFileStem(audFile.name);
-    const fname = `${stem}-${stamp}${ext}`;
-    const buf = decodeIncomingFileBuffer(audFile);
-    fs.writeFileSync(path.join(assetsDir, fname), buf);
-    const isBgm = /bgm|music|loop|theme|ost/i.test(audFile.name) || buf.length > 180 * 1024;
-    const slotId = targetSlotId || (isBgm ? `${stem}-bgm` : `sfx-${stem}`);
-    const slot = upsertSlot({
-      id: slotId,
-      label: `${isBgm ? '🎵 背景音乐' : '🔊 音效'} · ${stem}`,
-      kind: isBgm ? 'audio_bgm' : 'audio_sfx',
-      url: `/games-live/${projectId}/assets/${fname}`
-    });
-    importedItems.push({ type: 'audio', slot });
-  }
-
+  if (layout) writeJsonDurable(layoutPath, layout, { keepPrevious: false });
   writeJsonDurable(slotsPath, slotsDoc, { keepPrevious: false });
-  return {
-    ok: true,
-    importedCount: importedItems.length,
-    importedItems,
-    slots: slotsDoc.slots
-  };
+  return { ok: true, importedCount: importedItems.length, importedItems, slots };
 }

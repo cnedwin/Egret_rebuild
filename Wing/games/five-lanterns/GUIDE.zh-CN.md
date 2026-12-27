@@ -43,6 +43,8 @@
 
 ## 试玩与克隆
 
+初次起行，灯下四颗珠子取自第一关的棋盘。点「起行」或按回车、空格进场，两次换珠机会都在。直接上推火珠进场，第一手已走完，还能再换一次。
+
 | 操作 | 鼠标或触屏 | 键盘 | 手柄 |
 | --- | --- | --- | --- |
 | 换珠 | 把珠子朝相邻格拖动 23 单位，或依次点两颗相邻珠 | 方向键移动焦点，回车选中 | 方向键、A |
@@ -53,7 +55,7 @@
 | 切换焦点（棋盘、手牌、按钮） | | Tab | RB |
 | 暂停（标题除外） | 右上角按钮 | Esc | Start |
 
-战斗中的主按钮也在带新手走：它会执行建议的换珠，选出一张付得起的牌，再把它打出（见「界面」）。第一关第一回合（包括标题棋盘），屏幕底部有一行提示，按玩家所用的设备写出换珠的操作（回车、A 键或触屏说法），一直保留到第一次换珠；选中手牌时暂时让开。标题画面已经铺好第一关的真实棋盘：在这里走的第一手就会开局并计入战局；「起行」、回车或空格也能进场。有存档时，标题的主按钮变为「继续」，「重新起行」会先确认才放弃当前行程；「设置」和「制作名单」位于标题顶栏。奖励页先点选一张牌，再按「带走此牌」，也可以用方向键或 Tab 加回车；点「本局牌组」或按 D（手柄 Y）翻看整副牌，方向键逐张移动，回车或 Esc 收起；结局页提供「再走一次」（或「继续」）和「返回标题」。
+战斗中的主按钮也在带新手走：它会执行建议的换珠，选出一张付得起的牌，再把它打出（见「界面」）。第一关第一回合，屏幕底部有一行提示，按玩家所用的设备写出换珠的操作（回车、A 键或触屏说法），一直保留到第一次换珠；选中手牌时暂时让开。有存档时，标题的主按钮变为「继续」，「重新起行」会先确认才放弃当前行程；「设置」和「制作名单」位于主按钮下方。奖励页先点选一张牌，再按「带走此牌」，也可以用方向键或 Tab 加回车；点「本局牌组」或按 D（手柄 Y）翻看整副牌，方向键逐张移动，回车或 Esc 收起；结局页提供「再走一次」（或「继续」）和「返回标题」。
 
 在 Egret Wing 的项目中心，这个模板的卡片上有「试玩母版」「导读」（即本文）和「克隆为我的项目」。克隆会生成一个属于你自己的项目，模板本身保持原样。由于 `wing.project.json` 写明了 `"exampleOf": "cardbattle"`，从卡牌对战骨架新建游戏时，Wing 还会把本模板的 `src/`、`tests/`、`design.md`、`plan.json`、`tables.json`、`release.json` 和本导读交给智能体作为范例。
 
@@ -67,7 +69,7 @@
 
 | 模块 | 内容 |
 | --- | --- |
-| `src/main.ts` | 入口：以 450×800 启动 `wingPlay`，调用 `loadData(wing)`，配置第 4 版存档及迁移，调用 `wing.ui.theme`，注册场景，在暂停菜单加入「保存并返回」，按关卡行选配乐和登场台词，布置标题顶栏按钮（`fitShell`），每帧上报 `wing.state` |
+| `src/main.ts` | 入口：以 450×800 启动 `wingPlay`，调用 `loadData(wing)`，配置第 4 版存档及迁移，调用 `wing.ui.theme`，注册场景，在暂停菜单加入「保存并返回」，按关卡行选配乐和登场台词，整理标题底部按钮（`fitShell`），每帧上报 `wing.state` |
 | `src/stage.ts` | `W`、`H`；存档槽 `journeySlot`；`savedJourney` |
 | `src/data.ts` | `Card` 类型、`loadData`，载入后的 `cards`、`elementRules`、`bondRules`、`starter`、`tuning`，以及查询函数 `stageAt`、`stageCount`、`isFinalStage`、`foeAt`、`rewardAt`、`actorAt`、`actorAffinity`、`cardOf` |
 | `src/bundled-defaults.ts` | `bundledTables` 与 `bundledParameters`：`tables.json` 和 `tuning.json` 参数的副本 |
@@ -104,7 +106,7 @@
 
 `game.mjs` 只负责导入 `src/main.ts`。下文提到模块时只写文件名。
 
-**场景流转。** `screens.ts` 注册 `title`、`reward`、`end`，`battle.ts` 注册 `battle`。标题就是第一关的棋盘（`setupArena` 传入的 `title` 为 true），以 `front` 注册且不可暂停。`currentScene()` 依据状态判断玩家该在哪里：胜负已定为 `end`，有待选奖励为 `reward`，否则为 `battle`；战斗场景在动画和末关演出播完后切换过去。完整一局的路线是 标题 → 战斗 → 奖励 → 战斗 → 奖励 → 战斗 → 结局，`stages` 每行一场战斗，任一关落败直接进入结局。「再走一次」开新局，「返回标题」和「保存并返回」回到标题，「继续」读取存档后转到 `currentScene()`。
+**场景流转。** `screens.ts` 注册 `title`、`reward`、`end`，`battle.ts` 注册 `battle`。标题页备好第一关的棋盘（`setupArena` 传入的 `title` 为 true），在开场画上展示其中四颗珠子（`night-watch.ts`），以 `front` 注册且不可暂停。`currentScene()` 依据状态判断玩家该在哪里：胜负已定为 `end`，有待选奖励为 `reward`，否则为 `battle`；战斗场景在动画和末关演出播完后切换过去。完整一局的路线是 标题 → 战斗 → 奖励 → 战斗 → 奖励 → 战斗 → 结局，`stages` 每行一场战斗，任一关落败直接进入结局。「再走一次」开新局，「返回标题」和「保存并返回」回到标题，「继续」读取存档后转到 `currentScene()`。
 
 **状态。** 所有战局数据都在 `state` 这一个 `GameState` 里：棋盘、双方（生命、护盾、能量、各牌堆、临牌标记、待领队列、落印、状态值、上一元素、羁绊标志、行动额度）、回合、敌方意图、关卡、传承、战绩和三条随机流。`snapshot()` 就是存档；`restore()` 在采用存档前会完整校验。
 
@@ -186,6 +188,8 @@
 **双语。** `wing.text(id, params)` 按当前语言返回 `strings` 中该行的 `zh` 或 `en`，并填入 `{n}` 之类的占位符；找不到的 id 原样显示。内容的名称和描述放在各自的数据行上（`zh`/`en`、`descZh`/`descEn`、`markZh`/`markEn`、`shapeZh`/`shapeEn`、`hintZh`/`hintEn`），羁绊名称也是如此，由场景按 `wing.language` 选用。英文名称用 Georgia，数字和中文用玩家设备自带的字体（`interface.ts` 的 `lettering`），过长的行会缩放到合适宽度。`release.json` 中的商店文案同样有中英两份。
 
 ## 改造指南
+
+**加一个暂停快捷键。** 参照 `src/main.ts` 的 `onEscape`，通过 `wing.scenes.scope` 在离场时移除按键监听。战斗中选「保存并返回」，再点「继续」。棋盘上没有弹窗时，按一次 Esc 应打开菜单，再按一次才收起。
 
 ### 新增一张牌
 
@@ -289,7 +293,7 @@
 | 项目 | 游戏中的实现 |
 | --- | --- |
 | 双语 | `strings`（83 行）、内容行上的 `zh`/`en`、`release.json`；语言在 Wing 设置中切换 |
-| 标题 | 主按钮为「起行」或「继续」，「重新起行」须先确认，「设置」和「制作名单」在顶栏 |
+| 标题 | 主按钮为「起行」或「继续」，「重新起行」须先确认，「设置」和「制作名单」在主按钮下方 |
 | 暂停 | `wingPlay` 的 `pauseButton`，战斗、奖励和结局中可用 Esc 和 Start，经 `wing.pause.items` 加入「保存并返回」 |
 | 存档 | `wing.progress.configure` 第 4 版，可从第 1–3 版迁移；每次换珠、出牌、交权、领奖落定后自动保存 |
 | 界面 | `lanternTheme` 经 `wing.ui.theme` 生效，每个画面一个 `wing.ui.button` 主按钮，不可用的按钮说明原因 |
@@ -357,7 +361,7 @@
 | `game.reducedMotion`、`game.timeScale` | 减少动态、快速演示 | 各场景、`autoplay.ts`、`battle.ts` |
 | `game.keys`、`game.pointer`、`game.hints` | 输入；第一回合的换珠提示 | `battle.ts`、`screens.ts` |
 | `game.sfx`、`game.music` | 音效和配乐设置 | `sound.ts` |
-| `game.random`、`game.scope.use` | 种子、资源清理 | `screens.ts`、`battle.ts`、`main.ts`、`interface.ts`、`sound.ts`、`five-lights.ts` |
+| `game.random`、`game.scope.use`、`wing.scenes.scope.use` | 种子、游戏与场景的资源清理 | `screens.ts`、`battle.ts`、`main.ts`、`interface.ts`、`sound.ts`、`five-lights.ts` |
 
 ## 制作过程
 

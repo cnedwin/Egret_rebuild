@@ -45,6 +45,8 @@ The brief in `wing.project.json` names three moments and asks for all of them to
 
 ## Play and clone
 
+At White Reed Wharf, drag across the open ice to turn the view. Tap *Step onto the ice* once. When the stick appears at the lower left, use it to close the gap with the Pole Mantle.
+
 | Action | Keyboard and mouse | Gamepad | Touch |
 | --- | --- | --- | --- |
 | Walk, circle the keeper | WASD or the arrow keys | left stick | the stick at the bottom left (radius 39, dead zone 0.1) |
@@ -237,6 +239,8 @@ How the rows connect: a keeper's `arenaId` and an arena's `bossId` name each oth
 **Two languages.** `wing.text(id, params)` returns the `strings` row's `zh` or `en`, filling placeholders such as `{n}`, `{name}`, `{place}` and `{button}`. Names and lines sit on their content rows as pairs (`nameZh`/`nameEn`, `noteZh`/`noteEn`, `descZh`/`descEn`, `cueZh`/`cueEn`, `instrumentZh`/`instrumentEn`, and the credits' `roleZh`/`roleEn` and `nameZh`/`nameEn`), chosen by `wing.language`; a language change reloads the current screen (`update` in `main.ts`). `release.json` carries the store text in both languages.
 
 ## How to
+
+**Give the duel its own cue.** Put a distinctive loop in `duel-bgm` and keep `"playback": "game"` on the music slots in `slots.json`. Start a fresh journey. The wharf uses `theme-bgm`, the opening exchange uses your loop and the second phase switches to `flood-bgm`.
 
 ### Add a boss and its two phases
 

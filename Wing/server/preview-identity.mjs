@@ -22,7 +22,7 @@ function unchanged(stamps) {
   return true;
 }
 
-function scan(dir, cache) {
+function scan(dir, cache, changes = {}) {
   try {
     if (!inspect(dir)?.isDirectory()) return null;
     const root = fs.realpathSync.native(dir);
@@ -37,6 +37,16 @@ function scan(dir, cache) {
       const info = inspect(file);
       const stamp = describe(info);
       stamps.set(file, stamp);
+      // A file save records this revision before installing its bytes. Hash the
+      // exact replacement with the same framing as a fresh read after commit.
+      if (depth === 0 && relative !== 'assets' && Object.hasOwn(changes, relative)) {
+        const { after } = changes[relative];
+        if (after === null) return;
+        const bytes = Buffer.from(after);
+        if ((remaining -= bytes.length) < 0) throw new Error('Invalid input');
+        hash.update(JSON.stringify([relative, bytes.length]) + '\n').update(bytes);
+        return;
+      }
       if (!info && depth === 0) return;
       if (!info || depth > maxDepth || info.isSymbolicLink() || fs.realpathSync.native(file) !== file)
         throw new Error('Unsafe path');
@@ -82,8 +92,8 @@ function scan(dir, cache) {
   }
 }
 
-export function previewIdentity(dir) {
-  return scan(dir);
+export function previewIdentity(dir, changes) {
+  return scan(dir, undefined, changes);
 }
 
 /** Per preview server, retain one project's observations only. A fresh revision save always reads the bytes. */

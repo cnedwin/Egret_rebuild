@@ -22,7 +22,21 @@ All 12 templates target Engine 7.5.0, the same version that Migrate 1.5.0 target
 
 ## Edit a game directly in Retro
 
-Choose **复古** to the right of **简洁** and **专业**. All three editors work without a model account. The first save of a built-in template opens a personal copy. Wing prompts before leaving unsaved work when switching projects, modes or editors. Playtests use isolated temporary saves.
+Choose **复古** to the right of **简洁** and **专业**. The four tabs cover UI layout, skeletal animation, source code and shaders. All work without a model account. The first save of a built-in template opens a personal copy. Wing prompts before leaving unsaved work when switching projects, modes or editors. Playtests use isolated temporary saves.
+
+The palette has nine widgets including popups, buttons, labels, panels, progress bars, currency bars, Skin containers, scroll containers and lists. The bundled Engine 7.5.0 supports editing their hierarchy and adding text outlines and shadows. Moving an exposed Skin part from game code keeps its anchors. Use the shader tab for 2D materials and filters.
+
+### Build a scrolling quest card
+
+1. In **UI 布局**, add a Skin container. Select it under **添加到** and add a list. Enter one item per line, choose a row height and initial offset, then drag the list in **试玩**. With **发送 UI 事件**, tapping a row reports its zero-based index and text. For mixed controls, add a scroll container, set its content height and add children to it.
+2. Drag a layer onto a panel, Skin container or scroll container in the same scene. Use **父容器** to return it to the root. Nest up to eight levels. A child's coordinates are relative to its parent's centre. Popups stay at the root. Duplicating a container copies its children. Layer groups only organise the editor.
+3. Shift-, Ctrl- or ⌘-click siblings or turn on **多选**. Move, align or copy the selection together. Select at least three siblings for equal spacing. **吸附** snaps drags to an eight-pixel grid. Ctrl/⌘+Z undoes a gesture and Ctrl/⌘+Shift+Z redoes it. Save and reopen to verify the hierarchy, scroll range and text effects.
+
+### Check the 7.6 display features
+
+Select a widget you created and inspect **显示与层级**. The standard 7.6 Studio preset omits the optional `@egret/engine/display` entry. The bundled 7.5.0 and other builds without it keep your preferences and use depth to order drawing. A higher depth draws in front. Move up and down to reorder siblings with the same depth.
+
+With the display module, inspect the offscreen snapshot, bitmap cache hits and rebuilds, display events and actual ordering. The render texture shows a snapshot at mount time. Complex content may draw directly. Static buttons, progress bars and currency bars can test the backing art's pixels, allowing taps through transparent corners. Check the reported status, then tap the centre and a transparent corner in play mode.
 
 ### Make an event popup that opens in the game
 
@@ -149,6 +163,10 @@ Wing writes `.wing/studio/engine/bones.guide.json` beside the selected engine do
 
 ### Work in TypeScript
 
+When you open an external folder from the project hub, Wing creates a sample only in an empty folder. It preserves an existing `game.mjs`. If the only entry is `src/main.ts`, Wing checks it and adds a startup bridge. If a folder contains files but neither entry, check that you have selected the project root.
+
+In a multi-module source ZIP, `index.html` loads the compiled `wing-web.mjs` from the time of export. Open the extracted project in Wing to run `game.mjs`, including custom startup code and imports of `src/main.ts`. Export again to include later edits in the standalone website.
+
 The Professional and Retro editors share **工程代码**. Filter by name or project-relative path. Use the refresh button after adding files outside Wing. A read-only file opens in a separate viewer. Press Escape to return to your selection and unsaved work. The viewer can copy text and cannot save it. If an earlier version kept game and test drafts together, restore the game modules and copy the read-only drafts before the seven-day recovery period expires. The Professional editor keeps project settings and documents separate from the code tree.
 
 - Edit ordinary `src/**/*.ts` modules. Test files, declarations, tool scripts outside `src/`, JavaScript helpers and shader sources are available for reference. After conversion, edit `src/main.ts` for the entry point. The generated `game.mjs` bridge is read-only. A single-file game's original `game.mjs` remains editable in Professional mode.
@@ -165,6 +183,15 @@ The Professional and Retro editors share **工程代码**. Filter by name or pro
 Run `npm run build` and `npm run verify:retro` from Wing to check template copies, cross-file edits, failure recovery and draft restoration. The check uses a temporary workspace and simulated AI replies. Set `WING_TEST_BROWSER_EXE` to select a Chromium browser.
 
 ---
+
+### Try a level change in a copy
+
+Copy a template from the project hub and check the stage title and destination folder. Two folders can contain projects with the same name. Check the scene and assets after switching. If an older window reports a workspace change, keep your draft and reopen the intended project.
+
+1. Change one enemy's health in the table editor and keep its row ID. Reopen the level and count the hits it takes to defeat the enemy. Other tables defined only in code continue to use their code defaults.
+2. Open **美术与音效**. Wing groups `walk01.png` and `walk02.png` into a looping animation by default. Clear **将同名前缀且编号连续的图片合并为动画** to keep them separate. To replace an existing character, use **本地上传** on its slot.
+3. In Retro, keep a button's artwork, label and focus ring under the same button. Resize the window, switch languages and tap the old position before trying the new one. Leave and return twice. One key press should still trigger just one action.
+4. Open the single HTML file offline and check the animation, props and music after changing scenes. Keep a source ZIP for future editing. If two publishing windows change the same field, keep the unsaved text and reload the current values before choosing what to keep.
 
 ## Import an Egret 5 project
 

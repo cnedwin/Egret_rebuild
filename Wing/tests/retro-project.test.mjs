@@ -277,6 +277,25 @@ test('an editor keeps lazy dependencies on its playing alias across failed repla
   assert.equal((await stage(keepAlive, filePath)).status, 404);
 });
 
+test('a move cannot break startup imports in a read-only bridge or its helpers', async t => {
+  const { request, dir, read } = await fixture(t);
+  const filePath = 'src/ui/index.ts';
+  const to = 'src/moved.ts';
+  const startup = "import './src/ui/index.ts';";
+  for (const caller of ['game.mjs', 'setup.mjs']) {
+    fs.writeFileSync(
+      path.join(dir, 'game.mjs'),
+      (caller === 'game.mjs' ? startup : "import './setup.mjs';") + "import './src/main.ts';"
+    );
+    if (caller !== 'game.mjs') fs.writeFileSync(path.join(dir, caller), startup);
+    const result = await request('/ts-files', { renames: [{ filePath, to, baseContent: label }] }, 400);
+    assert.equal(result.code, 'MODULE_IMPORT');
+    assert.equal(result.filePath, caller);
+    assert.equal(read(filePath), label);
+    assert.ok(!fs.existsSync(path.join(dir, to)));
+  }
+});
+
 test('a move cannot silently retarget an untouched caller to a different file with the same stem', async t => {
   const { request, dir, read } = await fixture(t);
   fs.writeFileSync(path.join(dir, entry), "import './ui';");

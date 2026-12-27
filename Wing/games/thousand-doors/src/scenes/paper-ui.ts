@@ -46,6 +46,9 @@ export function mainButton(game: PlayGame, w: WingContext, words: string,
     else tap();
   });
   const holder = control.sprite as Sprite & { label?: PlayText }, { label } = holder;
+  // Firing and striking the drum use the same plate, excluding its halo.
+  holder.hitArea = { x, y, width, height };
+  holder.touchChildren = false;
   // The first child is the glow that Wing lays around the button; it fades in and out by itself.
   const glow = holder.getChildAt(0);
   if (label && glow !== label) {

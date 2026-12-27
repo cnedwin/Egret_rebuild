@@ -10,7 +10,6 @@ import { TemplateGallery } from './TemplateGallery';
 
 /** A project as the hub lists it. */
 export interface HubProject extends TemplateCard {
-  projectKey?: string;
   diskPath?: string;
   isModularTs?: boolean;
   backupCount?: number;
@@ -86,7 +85,7 @@ export function ProjectHub({
   onClose: (() => void) | null;
   onNewGame: () => void;
   onOpenProject: (id: string) => void;
-  onFork: (id: string, title?: string) => void;
+  onFork: (project: HubProject, title?: string) => void;
   onRename: (id: string, title: string, projectKey?: string) => Promise<boolean>;
   onReveal: (diskPath?: string) => void;
   onDelete: (project: HubProject) => void;
@@ -281,7 +280,7 @@ export function ProjectHub({
                       >
                         重命名
                       </button>
-                      <button type="button" onClick={() => onFork(project.id, `${project.title} · 副本`)}>
+                      <button type="button" onClick={() => onFork(project, `${project.title} · 副本`)}>
                         复制
                       </button>
                       <button
@@ -293,7 +292,7 @@ export function ProjectHub({
                         文件夹
                       </button>
                       <a
-                        href={`/api/projects/${encodeURIComponent(project.id)}/export/backup.zip`}
+                        href={`/api/projects/${encodeURIComponent(project.id)}/export/backup.zip${project.projectKey ? '?projectKey=' + project.projectKey : ''}`}
                         download={`${project.id}-backup.zip`}
                       >
                         备份
@@ -350,7 +349,7 @@ export function ProjectHub({
           <TemplateGallery
             templates={catalog.templates}
             activeId={activeId}
-            onFork={id => onFork(id)}
+            onFork={onFork}
             onPlay={id => onOpenProject(id)}
           />
         </section>

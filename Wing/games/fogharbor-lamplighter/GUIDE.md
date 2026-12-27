@@ -47,6 +47,8 @@ In the balance test, seed 1 evolves at 122.66 s, the first surge shows 200 or mo
 
 ## Play and clone
 
+On a wide screen, tap *Set sail* on the right. Once you reach the seabed, drag from the far left edge and lift your thumb to stop Cen. Steer again and try pausing with your other thumb.
+
 | Action | Touch or mouse | Keyboard | Gamepad |
 | --- | --- | --- | --- |
 | Walk | put a finger down on the left half and drag (a floating stick, radius 48, dead zone 12%); a mouse drags the same way | WASD or arrows | left stick or d-pad |
@@ -56,7 +58,7 @@ In the balance test, seed 1 evolves at 122.66 s, the first surge shows 200 or mo
 | Menus | tap | arrows, WASD or Tab move the focus; Enter or Space | d-pad, A; B goes back in the shed and offices |
 | Pause | the button at the top right | Esc | Start |
 
-The title stands the keeper on the pier. With no save, the first move of the keys or stick, or a drag that starts on the left above the buttons, sets sail at once, and the same finger keeps steering on the seabed. Otherwise the wide button reads *Set sail* or *Continue*, with *Lamp shed*, *New voyage* (when a voyage or save exists), and Wing's *Settings* and *Credits* along the bottom. A second finger can pause while the first holds the stick.
+The title stands the keeper on the pier. With no save, the first move of the keys or stick, or a drag that starts on the left above the buttons, sets sail at once, and the same finger keeps steering on the seabed. With a voyage or save waiting, *Continue* takes the place of *Set sail*. The bottom row includes *Lamp shed*, *Settings* and *Credits*. *New voyage* appears when there is a run to replace and no unpaid receipt.
 
 In Egret Wing's project hub a template's card offers 试玩母版 (play the original), 导读 (this guide) and 克隆为我的项目 (clone as my project). Cloning makes a project of your own; the template stays as it is. Because `wing.project.json` sets `"exampleOf": "survivors"`, Wing gives its agent this template's `src/`, `tests/`, `design.md`, `plan.json`, `tables.json`, `release.json` and this guide as the worked example when a new game starts from the `survivors` skeleton.
 
@@ -218,6 +220,8 @@ How the rows connect: a keeper's `starter` names a weapon; a weapon's ranks are 
 **Two languages.** `wing.text(id, params)` returns the `strings` row's `zh` or `en`, filling placeholders such as `{n}`; `tests/release.test.ts` checks that both columns carry the same placeholders. Names, descriptions, talents, routes, hints and fall lines live on their content rows, chosen by `wing.language`; `release.json` carries the store text in both languages.
 
 ## How to
+
+**Use one tune for the whole voyage.** Put a loop in `theme-bgm` and keep `"playback": "game"` in `slots.json`. Sail from the pier to Survey Bank. Only the new tune should play. Clear the slot and listen for the change from `bgm-berth` to `bgm-bank`.
 
 ### Add a weapon and its five ranks
 

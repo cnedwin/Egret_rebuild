@@ -90,5 +90,7 @@ export function voyageKey(key: WingUiButton, width: number) {
                     .moveTo(-w+38,-h+8).lineTo(w-38,-h+8).lineTo(0,-h+13).endFill();
         }
     }
+    // A compass, caption or halo on the key must never take a drag from the harbour.
+    s.touchChildren = false;
     s.hitArea = {x:-w,y:-h,width,height:h*2};
 }

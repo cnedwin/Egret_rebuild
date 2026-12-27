@@ -69,7 +69,7 @@ type Result = {
 };
 type Action = 'verify' | 'build' | 'open' | 'doctor' | 'preview';
 type Platform = 'wechat' | 'douyin';
-type PanelProps = { project: string; origin: string; portrait: boolean };
+type PanelProps = { project: string; projectKey?: string; origin: string; portrait: boolean };
 const labels = { wechat: '微信', douyin: '抖音' } as const;
 const tools = { wechat: '微信开发者工具', douyin: '抖音 IDE' } as const;
 const phones = [
@@ -509,7 +509,7 @@ export function WechatTestPanel(props: PanelProps) {
   );
 }
 
-function PlatformPanel({ project, origin, portrait, platform }: PanelProps & { platform: Platform }) {
+function PlatformPanel({ project, projectKey, origin, portrait, platform }: PanelProps & { platform: Platform }) {
   const [busy, setBusy] = useState<Action | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [cli, setCli] = useState('');
@@ -564,7 +564,10 @@ function PlatformPanel({ project, origin, portrait, platform }: PanelProps & { p
       const response = await fetch(url, {
         method: 'POST',
         signal: request.signal,
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(!doctor && projectKey ? { 'X-Wing-Project-Key': projectKey } : {})
+        },
         body: JSON.stringify(body)
       });
       const data = await response.json();
@@ -624,7 +627,7 @@ function PlatformPanel({ project, origin, portrait, platform }: PanelProps & { p
         <a
           data-testid={`btn-export-${platform}`}
           download={`${project}-${platform}-minigame.zip`}
-          href={`${endpoint}/export/${platform}-minigame.zip`}
+          href={projectKey ? `${endpoint}/export/${platform}-minigame.zip?projectKey=${projectKey}` : undefined}
         >
           下载 ZIP
         </a>

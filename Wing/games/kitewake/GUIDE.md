@@ -46,6 +46,8 @@ The brief in `wing.project.json` names three moments and asks for all of them in
 
 ## Play and clone
 
+Tap *Start round 1* on the gold ribbon. Wait for the signal, steer into the first bend with one thumb and hold Drift with the other. Release Drift when the sparks change colour.
+
 Find your kart by the pale paper panel and dark stamp on its folded kite. At the start the music softens for the countdown and returns to your chosen level after the signal. If you shorten the chase distance or narrow the field of view, the camera adjusts its pitch to keep the rear wheels clear of the control hints. The lake and finish shots keep their own framing.
 
 | Action | Keyboard | Gamepad | Touch |
@@ -60,7 +62,7 @@ Find your kart by the pale paper panel and dark stamp on its folded kite. At the
 
 The touch regions are set in `down` (`src/controls.ts`) in the units of the 960×540 design. The keys stand in the corners of the screen, so `shiftOf` (`src/screen.ts`) first turns the place of a finger back into the design. The touch keys appear on touch hardware or a small landscape window until a driving key is pressed, and come back at a touch. Automatic throttle is saved as `touch-auto` and switched from the pause menu, which also offers saving and leaving the race (`menu` in `scenes/road.ts`). An idle paired gamepad leaves the touch layout in charge until it is actually used (`DrivingSource` in `src/touch-driving.ts`). Menus move with the arrow keys or the d-pad between buttons in rows (`nextMenuTarget`, `src/menu-navigation.ts`).
 
-The title is the starting shed. From it the player starts or continues the selected cup, or opens the garage, the course atlas (where any track can also be raced alone) or the ribbon book. A saved race makes the title continue from the same stage and lap.
+The title is the starting shed. From it the player starts or continues the selected cup, or opens the garage, the course atlas (where any track can also be raced alone) or the ribbon book. For a cup in progress, *Resume round {n}* takes you back to the saved round and lap. After a finish the same ribbon opens the results or the podium.
 
 In Egret Wing's project hub a template's card offers 试玩母版 (play the original), 导读 (this guide) and 克隆为我的项目 (clone as my project). Cloning makes a project of your own; the template stays as it is. The game was built on the `driving3d` skeleton (`skeleton` in `wing.project.json`), and its `wing.project.json` carries `"exampleOf": "driving3d"`. Wing chooses the skeleton of a new 3D game from the leading kind it reads in the brief: `SKELETON_OF_3D` in Wing's `server/game-studio.mjs` sends a game whose first kind is driving to `driving3d`. `copyTemplateExample` then gives the agent the template that is the example of that skeleton: its `src/`, `tests/`, both editions of this guide and of the design, `plan.json`, `tables.json` and `release.json`, but not its art. Kitewake is the first template of `driving3d`, so every new 3D game whose leading kind is driving reads it; when another template of the same skeleton is added, Wing will choose between them by how far down the new brief's kinds each template's own kinds come (`templateFit`).
 
@@ -218,6 +220,8 @@ How the rows connect: a track's `cupId` names a cup and its place among that cup
 **Two languages.** `wing.text(id, params)` returns a `strings` row's `zh` or `en`. Names sit on their content rows as `zh`/`en` pairs (drivers, frames, parts, difficulties, tracks and their shortcuts, items, cups, ribbons), chosen by `wing.language`. `release.json` carries the store text in both languages.
 
 ## How to
+
+**Lengthen a race caption.** In `src/scenes/screens.ts`, `ribbon` fits the words inside the slanted ends. Change `cup.startRound` in `tables.json`, then widen the preview. Tap along the ribbon’s horizontal centre line, four units past either end, then tap the words. Only the second tap should start the countdown.
 
 ### Add a track
 

@@ -37,14 +37,15 @@ function testFiles(dir) {
 }
 
 /** What a revision of the game in `dir` keeps, each file's text by its name; null for more, or other, than it can. */
-export function filesNow(dir) {
+export function filesNow(dir, changes = {}) {
   try {
     const tests = testFiles(dir);
     if (!tests) return null;
     const files = {};
     let left = MOST_BYTES;
     for (const name of [...OF_THE_GAME, SLOTS_FILE, ...OF_THE_CREATOR, ...tests]) {
-      const bytes = projectBytes(dir, name);
+      const pending = changes[name];
+      const bytes = pending ? (pending.after === null ? null : Buffer.from(pending.after)) : projectBytes(dir, name);
       if (bytes === null) continue;
       const text = bytes.toString('utf8');
       left -= bytes.length;

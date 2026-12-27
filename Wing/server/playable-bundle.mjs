@@ -5,6 +5,7 @@ import { parse, tokenizer } from 'acorn';
 import { build, transformSync } from 'esbuild';
 import { shippedAssets } from './art-weight.mjs';
 import { importedSpecifiers, publicModule, resolveModule } from './project-modules.mjs';
+import { playableEntry } from './project/source-files.mjs';
 import { SPINE_CORE_FILE, SPINE_RUNTIME_VERSION, projectUsesSpine } from './spine-runtime.mjs';
 import { buildShaderModule, wornShaders } from './shader-check.mjs';
 import { isEngineSpecifier } from './ts-modular.mjs';
@@ -27,7 +28,6 @@ export function projectUsesBones(projectDir) {
   return false;
 }
 
-const entryModule = 'src/main.ts';
 const runtimeImports = new Set(['@egret/wing/runtime', '/runtime/wing-sdk.mjs']);
 const engineImports = new Set(['/vendor/egret/egret2d.mjs', '/vendor/egret/egret3d.mjs']);
 const sourceEngineUrls = new Set([...engineImports].map(specifier => '.' + specifier));
@@ -83,7 +83,7 @@ function namesWingPlay3d(code) {
 /** Older modular projects may omit the mode and start Wing's 3D runtime from an imported module. */
 export function playableProjectIs3d(projectDir, mode) {
   if (mode === '2d' || mode === '3d') return mode === '3d';
-  const pending = [publicModule(projectDir, entryModule) ? entryModule : 'game.mjs'];
+  const pending = [playableEntry(projectDir)];
   const visited = new Set();
   while (pending.length) {
     const ownerPath = pending.pop();
@@ -136,7 +136,7 @@ export async function bundlePlayableProject({
   // Only a game with a Spine 4.3 character carries the official Spine runtime, and says so at the head of its bundle.
   const spine = projectUsesSpine(projectDir);
   const bones = projectUsesBones(projectDir);
-  const entry = native && !publicModule(projectDir, entryModule) ? 'game.mjs' : entryModule;
+  const entry = playableEntry(projectDir);
   // Shaders put on objects by hand are named by layout.json only: the game's own modules may import none of them.
   const worn = await wornShaders(projectDir);
   const result = await build({

@@ -52,7 +52,18 @@ function noticesText(notices: Notices) {
 }
 
 /** The PC package: a folder players run, built on this machine for its own system. */
-export function PcExport({ project, desktop, revision }: { project: string; desktop: boolean; revision: number }) {
+export function PcExport({
+  project,
+  projectKey,
+  desktop,
+  revision
+}: {
+  project: string;
+  projectKey?: string;
+  desktop: boolean;
+  revision: number;
+}) {
+  const headers: Record<string, string> = projectKey ? { 'X-Wing-Project-Key': projectKey } : {};
   const [status, setStatus] = useState<Status>();
   const [problem, setProblem] = useState('');
   const [retry, refresh] = useState(0);
@@ -65,7 +76,7 @@ export function PcExport({ project, desktop, revision }: { project: string; desk
     setProblem('');
     async function read() {
       try {
-        const response = await fetch(task, { cache: 'no-store' });
+        const response = await fetch(task, { cache: 'no-store', headers });
         const data = await response.json();
         if (!active) return;
         if (!response.ok) throw new Error(data.error);
@@ -80,7 +91,7 @@ export function PcExport({ project, desktop, revision }: { project: string; desk
       active = false;
       window.clearTimeout(timer);
     };
-  }, [task, retry, desktop, revision]);
+  }, [task, retry, desktop, revision, projectKey]);
   async function act(kind: 'build' | 'show') {
     setPending(true);
     setProblem('');
@@ -92,7 +103,7 @@ export function PcExport({ project, desktop, revision }: { project: string; desk
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ targetPath: status?.job?.result?.out })
             })
-          : await fetch(task, { method: 'POST', headers: { 'X-Wing-Mobile': 'build' } });
+          : await fetch(task, { method: 'POST', headers: { ...headers, 'X-Wing-Mobile': 'build' } });
       if (!res.ok) throw new Error((await res.json()).error || '操作未完成，请重试');
       if (kind === 'build') refresh(n => n + 1);
     } catch (err) {

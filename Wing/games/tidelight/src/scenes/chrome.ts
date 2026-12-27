@@ -208,6 +208,8 @@ export function button(game:PlayGame,layer:Sprite,text:string,x:number,y:number,
   const height=theme.height.secondary;
   const node=game.button(text,{x,y,width,height,size:theme.font.caption,layer,
     color:theme.palette.secondary,textColor:cream},()=>{sound(game,'tap');fn();});
+  node.touchChildren=false;
+  node.hitArea={x:-width/2,y:-height/2,width,height};
   Object.assign(node.label,{bold:true,stroke:2.25,strokeColor:night});
   let shown:boolean|undefined;
   function waits(on:boolean) {
@@ -225,6 +227,9 @@ export function pageButton(wing:WingContext,words:string,options:WingUiButtonOpt
   const role=options.role??'secondary',face=wing.ui.button(words,options,run);
   const node=face.sprite as PlayButton,width=options.width;
   const height=options.height??theme.height[role==='primary'||role==='danger'?'primary':role==='text'?'text':'secondary'];
+  // A quick turn and a held preview must agree on the same bounds.
+  node.hitArea={x:-width/2,y:-height/2,width,height};
+  node.touchChildren=false;
   const {disable,enable}=face;
   const paint=(waits:boolean)=>{
     if(role==='text') {Object.assign(node.label,{bold:true,stroke:2.5,strokeColor:night});return;}

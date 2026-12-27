@@ -21,7 +21,12 @@ export type Cell = {
   description: string;
   locked: boolean;
 };
-export type Draft = { base: Tables; source: Tables; edits: Record<string, string>; additions: string[] };
+export type Draft = {
+  base: Tables;
+  source: Tables;
+  edits: Record<string, string>;
+  additions: { table: string; label: string }[];
+};
 const labels: Record<string, string> = {
   elem: '元素',
   hits: '命中次数',

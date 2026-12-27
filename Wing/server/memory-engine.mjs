@@ -153,8 +153,9 @@ export const revisionCoverage = snap =>
  * A game's roadmap as a revision keeps it: `file`, its `plan.json` as it lies in `dir`, and `plan`, what the project's
  * record says of it. Null for a game without one.
  */
-function roadmapOf(dir, { plan }) {
-  const file = projectBytes(dir, 'plan.json');
+function roadmapOf(dir, { plan }, changes) {
+  const pending = changes['plan.json'];
+  const file = pending ? pending.after : projectBytes(dir, 'plan.json');
   return file === null && !plan ? null : { file: file === null ? null : file.toString('utf8'), plan: plan ?? null };
 }
 
@@ -618,7 +619,11 @@ export class MemoryEngine {
    * code what belongs to it: the roadmap, for a milestone taken out of the game had stayed done, the tests, the tables
    * and the slots (`filesNow`), and what the record and the bible say of how the game was made.
    */
-  planRevisionSnapshot(projectId, { revision, summary, code, tuning, sourceFiles, project, bible }, candidate) {
+  planRevisionSnapshot(
+    projectId,
+    { revision, summary, code, tuning, sourceFiles, project, bible, changes = {} },
+    candidate
+  ) {
     // Regeneration captures the assembled game while extending the live project's history in the same commit.
     const live = this.resolveBaseProjectDir(projectId);
     const dir = candidate ?? live;
@@ -628,11 +633,11 @@ export class MemoryEngine {
     let capturedFiles = sourceFiles && typeof sourceFiles === 'object' ? sourceFiles : null;
     if (!capturedFiles && projectId && fs.existsSync(dir)) capturedFiles = collectModularSrcFiles(dir);
     const record = project ?? readJsonOr(path.join(dir, 'wing.project.json'), {});
-    const roadmap = roadmapOf(dir, record);
+    const roadmap = roadmapOf(dir, record, changes);
     const facts = (bible ?? projectBytes(dir, '.wing/bible.md') ?? '').toString().split('\n').filter(madeFact);
     const snap = {
       revision,
-      previewIdentity: previewIdentity(dir),
+      previewIdentity: previewIdentity(dir, changes),
       summary: summary || `修订 r${revision}`,
       code,
       ...(capturedFiles ? { sourceFiles: capturedFiles } : {}),
@@ -643,7 +648,7 @@ export class MemoryEngine {
       savedAt: new Date().toISOString()
     };
     doc.revisions = [...doc.revisions.filter(r => r.revision !== revision).slice(-19), snap];
-    keepFiles(doc, snap, filesNow(dir));
+    keepFiles(doc, snap, filesNow(dir, changes));
     snap.coverage = revisionCoverage(snap);
     return { before, after: projectJson(doc), snap };
   }

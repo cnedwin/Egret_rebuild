@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-27",
+  "en": {
+    "title": "Wing adds nested Retro UI editing and protects project copies and exports",
+    "body": "Build a scrolling interface with Skin containers and lists, move or align siblings together and preview text effects. The inspector reports which display features the selected engine supports. Older builds keep the settings and draw widgets in depth order. Wing checks project identity before saving or exporting and keeps editable source separate from the playable snapshot. All twelve templates received input and scene updates."
+  },
+  "zh": {
+    "title": "Wing 支持嵌套界面编辑，加强工程副本和导出保护",
+    "body": "复古模式可用皮肤容器和列表制作滚动界面，批量移动、对齐同级组件并预览文字效果。属性面板显示当前引擎支持的显示功能。旧构建保留设置并按深度绘制。保存和导出前核对工程身份，源码包分别保留可编辑入口和可玩快照。12 款模板同步调整了输入与场景处理。"
+  }
+}

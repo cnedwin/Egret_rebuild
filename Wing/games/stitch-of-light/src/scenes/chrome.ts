@@ -208,6 +208,9 @@ export function button(game: PlayGame, wing: WingContext, text: string, x: numbe
     x, y, width, height, role: primary ? 'primary' : 'secondary',
     size: primary ? theme.font.body : theme.font.caption, layer: page(game)
   }, () => { game.sfx.play('click'); action(); });
+  // The eight rings of light extend past the playable edge of the key.
+  b.sprite.hitArea = { x: -width / 2, y: -height / 2, width, height };
+  b.sprite.touchChildren = false;
   const color = primary ? ink : gold;
   const words = (b.sprite as typeof b.sprite & { label?: PlayText }).label;
   if (words && !primary) { words.stroke = 2; words.strokeColor = edge; }

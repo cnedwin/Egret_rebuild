@@ -64,6 +64,12 @@ function parse(bytes) {
   return data;
 }
 
+function checkRange(entry, key, min, max, label) {
+  const value = entry[key];
+  if (Object.hasOwn(entry, key) && (!Number.isFinite(value) || value < min || value > max))
+    invalid(`${label}需要在 ${min} 到 ${max} 之间。`);
+}
+
 function checkStyles(entry) {
   if (!record(entry)) invalid('请检查组件数据。');
   for (const key of ['x', 'y', 'width', 'height', 'scale', 'scaleX', 'scaleY', 'fontSize']) {
@@ -74,7 +80,11 @@ function checkStyles(entry) {
   if (entry.radius !== undefined && (!Number.isFinite(entry.radius) || entry.radius < 0 || entry.radius > 64))
     invalid('圆角需要在 0 到 64 之间。');
   if (entry.fontSize > 256) invalid('字号不能大于 256。');
-  for (const key of ['color', 'backgroundColor', 'accentColor']) {
+  checkRange(entry, 'strokeWidth', 0, 16, '描边宽度');
+  checkRange(entry, 'shadowBlur', 0, 64, '阴影模糊半径');
+  checkRange(entry, 'shadowX', -128, 128, '阴影水平偏移');
+  checkRange(entry, 'shadowY', -128, 128, '阴影垂直偏移');
+  for (const key of ['color', 'backgroundColor', 'accentColor', 'strokeColor', 'shadowColor']) {
     if (Object.hasOwn(entry, key) && (typeof entry[key] !== 'string' || !/^#[a-f\d]{6}$/i.test(entry[key])))
       invalid('颜色必须使用 #RRGGBB 格式。');
   }
@@ -85,6 +95,44 @@ function checkStyles(entry) {
     invalid('请检查组件初始显示状态。');
   if (Object.hasOwn(entry, 'signature') && (typeof entry.signature !== 'string' || entry.signature.length > 300))
     invalid('请检查组件标识。');
+}
+
+function checkWidgetOptions(widget) {
+  for (const key of ['cacheAsBitmap', 'pixelHit', 'observeDisplay', 'renderTexture']) {
+    if (Object.hasOwn(widget, key) && typeof widget[key] !== 'boolean') invalid('请检查控件显示选项。');
+  }
+  if (Object.hasOwn(widget, 'zIndex') && (!Number.isInteger(widget.zIndex) || Math.abs(widget.zIndex) > 99999))
+    invalid('显示深度需要是 -99999 到 99999 之间的整数。');
+  if (widget.kind === 'scroll' || widget.kind === 'list') checkRange(widget, 'scrollY', 0, 100000, '滚动偏移');
+  if (widget.kind === 'scroll') checkRange(widget, 'contentHeight', 1, 100000, '内容高度');
+  if (widget.kind === 'list') {
+    checkRange(widget, 'rowHeight', 12, 256, '行高');
+    if (
+      Object.hasOwn(widget, 'items') &&
+      (!Array.isArray(widget.items) ||
+        widget.items.length > 200 ||
+        widget.items.some(item => typeof item !== 'string' || item.length > 120 || /[\r\n]/.test(item)))
+    )
+      invalid('列表最多 200 行，每行最多 120 个字符。');
+    if (widget.action && !['none', 'emit-event'].includes(widget.action)) invalid('列表点击仅支持发送 UI 事件。');
+  }
+}
+
+function checkWidgetParent(widget, byId) {
+  if (widget.parentId === undefined) return;
+  if (widget.kind === 'popup-panel') invalid('弹窗只能放在根层。');
+  if (widget.anchor !== undefined && widget.anchor !== 'free') invalid('容器内的控件只能使用自由定位。');
+  const scene = widget.sceneId ?? null;
+  if (scene !== null && (typeof scene !== 'string' || !scene.trim())) invalid('请检查控件所属场景。');
+  // Resolve after indexing all widgets. The depth bound also stops cycles in malformed documents.
+  let current = widget;
+  for (let depth = 1; current.parentId !== undefined; depth++) {
+    const parent = byId.get(current.parentId);
+    if (!parent || !['skin', 'panel', 'scroll'].includes(parent.kind)) invalid('请选择有效的父容器。');
+    if ((parent.sceneId ?? null) !== scene) invalid('控件与父容器必须属于同一场景。');
+    if (parent === widget || depth >= 8) invalid('控件不能循环嵌套，层级最多为 8 层。');
+    current = parent;
+  }
 }
 
 export function prepareLayout(dir, body) {
@@ -109,13 +157,13 @@ export function prepareLayout(dir, body) {
   if (!record(overrides) || !Array.isArray(props) || !Array.isArray(uiWidgets))
     invalid('请检查布局中的组件和场景元素。');
   for (const value of Object.values(overrides)) checkStyles(value);
-  const ids = new Set();
+  const byId = new Map();
   for (const widget of uiWidgets) {
     checkStyles(widget);
     if (
       typeof widget.id !== 'string' ||
       !widget.id.trim() ||
-      ids.has(widget.id) ||
+      byId.has(widget.id) ||
       typeof widget.kind !== 'string' ||
       !widget.kind.trim()
     )
@@ -129,18 +177,13 @@ export function prepareLayout(dir, body) {
         invalid('控件绑定无效。');
     }
     if (widget.dataSource && !['save', 'state', 'tuning'].includes(widget.dataSource)) invalid('请检查数据源。');
-    ids.add(widget.id);
+    checkWidgetOptions(widget);
+    byId.set(widget.id, widget);
   }
   for (const widget of uiWidgets) {
-    if (
-      widget.popupId &&
-      !uiWidgets.some(
-        other =>
-          other.id === widget.popupId &&
-          other.kind === 'popup-panel' &&
-          (!other.sceneId || other.sceneId === widget.sceneId)
-      )
-    )
+    checkWidgetParent(widget, byId);
+    const popup = byId.get(widget.popupId);
+    if (widget.popupId && (popup?.kind !== 'popup-panel' || (popup.sceneId && popup.sceneId !== widget.sceneId)))
       invalid('目标弹窗已移除或不在当前场景，请重新选择。');
     if (widget.action === 'goto-scene' && !widget.sceneTarget?.trim()) invalid('请选择目标场景。');
     if (widget.action === 'emit-event' && !widget.eventName?.trim()) invalid('请填写事件名称。');

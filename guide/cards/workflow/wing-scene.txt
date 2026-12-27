@@ -13,4 +13,12 @@ engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 
 Read the project's engine selection, template metadata, tuning and scene setup. A screen can be set up again after a language change, restart or transition. Bind a screen's subscriptions and delayed work to `wing.scenes.scope`. Check the captured scope's signal before applying a late result. Keep shared state at game lifetime and avoid wrapping a method again on every visit.
 
-Revisit the same scene twice. Change language while a picture is loading and invoke one action after returning. Expect one response, no overlay from the previous scene and no stale picture. Force a refused save before leaving a reward screen. Keep the player there with a retry path until the write succeeds.
+Keep a custom button's painted face, label and focus ring on the same control. Set its hit area in local coordinates to match the painted face. Make decorative children ignore input. Test with a long translation, then resize and move the control. A tap on the old location or a glow outside the face must do nothing.
+
+Revisit the same scene twice. Change language while a picture is loading and invoke one action after returning. Expect one response, no overlay from the previous scene and no stale picture. Listen for duplicate music as you leave and return. Force a refused save before leaving a reward screen. Keep the player there with a retry path until the write succeeds.
+
+把按钮底图、文字和焦点框放在同一控件里，用局部坐标限定点击区域。改成长文案、移动按钮、改变窗口尺寸，再试原位置和光晕边缘。往返场景两次，按一次只触发一次，配乐只听到一层。
+
+In Retro, add a list to a Skin container or place mixed widgets inside a scroll container. Shift-click siblings to align them or distribute at least three. Scroll during play, tap a visible item and check that a clipped item cannot react. Save, reopen and verify both the parent and the initial offset.
+
+在复古模式中把列表放进皮肤容器，或用滚动容器组合不同控件。按 Shift 选择同级组件对齐，至少三项可等距分布。试玩时滚动并点击一行，确认裁剪区域外的控件没有响应。保存重开后核对父容器和初始偏移。

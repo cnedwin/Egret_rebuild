@@ -90,11 +90,25 @@ const roleKind = file => /\.(spine|bones)\.json$/i.exec(file)?.[1].toLowerCase()
 /** Resolve a slot to an owned asset, preferring the file currently used on the stage. */
 function browserSlotFile(slot, files) {
   const url = slotStageUrl(slot);
-  const stageFile = typeof url === 'string' ? /^\.?\/(?:games-live\/[^/]+\/)?(assets\/[^?#]+)$/.exec(url)?.[1] : null;
+  const stageFile =
+    typeof url === 'string' ? /^(?:\/games-live\/[^/]+\/|\.?\/)?(assets\/[^?#]+)(?:[?#].*)?$/.exec(url)?.[1] : null;
   return [stageFile, slot.file].find(
     file =>
       typeof file === 'string' && file.startsWith('assets/') && file.split('/').every(validSegment) && files.has(file)
   );
+}
+
+// Dropping a picture on the canvas records its URL on the prop, separately from the slot.
+function browserLayout(layout, files, publish) {
+  if (!Array.isArray(layout?.props)) return layout;
+  return {
+    ...layout,
+    props: layout.props.map(prop => {
+      if (prop?.kind !== 'custom-sprite') return prop;
+      const file = browserSlotFile({ url: prop.imageUrl }, files);
+      return file ? { ...prop, imageUrl: publish(file) } : prop;
+    })
+  };
 }
 
 // Resolve only complete project-local PNG literals in the built game. Scanning tokens keeps
@@ -176,13 +190,13 @@ export async function exportPlayableHtml({ projectDir, vendorDir, sdkPath, offli
     const file = browserSlotFile(slot, assetFiles);
     if (!file) continue;
     const kind = roleKind(file);
-    if (kind || file.endsWith('.sheet.json')) {
+    if (kind || /\.sheet\.json$/i.test(file)) {
       try {
         const rawJson = fs.readFileSync(path.join(projectDir, file), 'utf8');
         const hydrated = inlineStageAssetRefs(rawJson);
         inlineSlots[slot.id] =
           `data:application/json;base64,${Buffer.from(hydrated, 'utf8').toString('base64')}` +
-          (kind ? `#role.${kind}.json` : '');
+          (kind ? `#role.${kind}.json` : '#sprite.sheet.json');
       } catch (error) {
         if (error?.code === 'REFERENCE_COPY') throw error;
       }
@@ -257,7 +271,7 @@ export async function exportPlayableHtml({ projectDir, vendorDir, sdkPath, offli
     gameMusic: gamePlaysMusic(projectDir),
     sounds: slotSoundMap(slotsDoc.slots),
     tables: tablesDoc,
-    layout: layoutDoc,
+    layout: browserLayout(layoutDoc, assetFiles, fileDataUrl),
     ...bootMeta(projectDir, slotsDoc.slots),
     ...(offlineApp ? { version: release.version } : releaseBoot(release))
   };
@@ -1599,12 +1613,26 @@ export async function exportProjectSourceZip({ projectDir, vendorDir, sdkPath })
   files['tuning.json'] = strToU8(JSON.stringify(tuningDoc, null, 2));
   files['tables.json'] = strToU8(JSON.stringify(tablesDoc, null, 2));
   files['layout.json'] = strToU8(JSON.stringify(layoutDoc, null, 2));
-  files['game.mjs'] = strToU8(gameCode);
+  // The browser consumes a compiled snapshot. Wing must keep following
+  // src/main.ts after the archive is unpacked and its sources are edited.
+  const webEntry = modular ? 'wing-web.mjs' : 'game.mjs';
+  const dependencies = [];
   for (const sf of listProjectSourceFiles(projectDir, Infinity, true)) {
-    if (sf.dependency || sf.path.startsWith('src/') || sf.path.startsWith('types/') || sf.path === 'tsconfig.json') {
+    if (sf.dependency) {
+      dependencies.push(sf);
+      continue;
+    }
+    if (
+      (modular && sf.path === 'game.mjs') ||
+      sf.path.startsWith('src/') ||
+      sf.path.startsWith('types/') ||
+      sf.path === 'tsconfig.json'
+    ) {
       files[sf.path] = strToU8(sf.content);
     }
   }
+  if (modular) files['game.mjs'] ??= strToU8("import './src/main.ts';\n");
+  files[webEntry] = strToU8(gameCode);
   // The game's rule tests, its design, its plan, its slots and its release travel with its source.
   for (const name of filesBelow(projectDir, 'tests')) files[name] = fs.readFileSync(path.join(projectDir, name));
   for (const name of openDataNames(projectDir).map(name => `${OPEN_DATA_SOURCE}/${name}`))
@@ -1673,7 +1701,7 @@ export async function exportProjectSourceZip({ projectDir, vendorDir, sdkPath })
 
   files['AGENTS.md'] = strToU8(
     `# ${project.title} (Egret Engine 7)\n\n` +
-      `- Entry: \`game.mjs\`, built from the modules of \`src/\`; rule tests in \`tests/\`\n` +
+      `- Entry: \`${modular ? 'src/main.ts' : 'game.mjs'}\`. Web build: \`${webEntry}\`. Rule tests: \`tests/\`\n` +
       `- Design: \`design.md\`; plan: \`plan.json\`${files['BIBLE.md'] ? '; what the creator settled: \`BIBLE.md\`' : ''}\n` +
       `- Data tables: \`tables.json\`; feel parameters: \`tuning.json\`; level layout: \`layout.json\`\n` +
       `- Art and sound: \`assets/\`, each named by a slot of \`slots.json\`\n` +
@@ -1744,7 +1772,7 @@ export async function exportProjectSourceZip({ projectDir, vendorDir, sdkPath })
     gameMusic: gamePlaysMusic(projectDir),
     sounds: slotSoundMap(slotsDoc.slots),
     tables: tablesDoc,
-    layout: layoutDoc,
+    layout: browserLayout(layoutDoc, assetFiles, file => './' + file.split('/').map(encodeURIComponent).join('/')),
     ...boot,
     ...releaseBoot(release)
   };
@@ -1765,10 +1793,23 @@ ${icon.mime === 'image/svg+xml' ? '' : `<link rel="apple-touch-icon" href="./${i
   window.__WING_STANDALONE_EGRET__ = true;
   window.__WING_INLINE_BOOT__ = ${JSON.stringify(pageBoot).replaceAll('<', '\\u003c')};
 </script>
-<script type="module" src="./game.mjs"></script>
+<script type="module" src="./${webEntry}"></script>
 </body>
 </html>\n`);
 
+  // A custom startup module can have the same name as a generated runtime file.
+  // Check after assembling the whole site, including on case-insensitive filesystems.
+  const portable = name => name.normalize('NFC').toLowerCase();
+  const occupied = new Map(Object.keys(files).map(name => [portable(name), name]));
+  for (const { path: name, content } of dependencies) {
+    const key = portable(name);
+    const existing = occupied.get(key);
+    const bytes = Buffer.from(content);
+    if (existing && (existing !== name || !bytes.equals(files[existing])))
+      throw Error('Conflicting source archive entry ' + name + '，请重命名项目依赖并更新导入后再导出。');
+    files[name] = bytes;
+    occupied.set(key, name);
+  }
   const guard = referenceGuard(projectDir);
   for (const [file, bytes] of Object.entries(files)) guard.check(file, bytes);
   return Buffer.from(zipSync(files, { level: 6 }));

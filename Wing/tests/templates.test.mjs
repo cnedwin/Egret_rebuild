@@ -14,7 +14,7 @@ import { checkProjectEngineUse } from '../server/engine-check.mjs';
 import { DESIGN_CHINESE_FILE, DESIGN_SECTIONS, designSummary } from '../server/game-design.mjs';
 import { runGameTests } from '../server/game-tests.mjs';
 import { createWingServer } from '../server/index.mjs';
-import { reconcileSlots } from '../server/play-preview.mjs';
+import { projectBoot, reconcileSlots } from '../server/play-preview.mjs';
 import { gameIcon, readRelease } from '../server/release-kit.mjs';
 import { FEATURED_TEMPLATE_IDS, templateCover, templateCovers, templateGuide } from '../server/workspace-manager.mjs';
 import { isolateWingHome } from './wing-home.mjs';
@@ -208,6 +208,60 @@ test('an installed Wing takes an update that holds the templates, and a picture 
   assert.equal(templateCovers().length, FEATURED_TEMPLATE_IDS.length);
 });
 
+test('every template can open outside the gallery with its own pictures, audio and layout', async t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-template-entry-'));
+  const app = await createWingServer({ port: 0, gamesRoot: path.join(home, 'games'), homeDir: home });
+  t.after(async () => {
+    await app.close();
+    fs.rmSync(home, { recursive: true, force: true, maxRetries: 3 });
+  });
+  const { previewOrigin } = await (await fetch(app.url + '/api/bootstrap')).json();
+  for (const id of FEATURED_TEMPLATE_IDS) {
+    const dir = path.join(home, 'extracted', id);
+    const release = readJson(path.join(games, id, 'release.json'));
+    assert.deepEqual(readRelease(path.join(games, id)).summary, release.summary, id + ': store copy was truncated');
+    fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+    for (const file of ['wing.project.json', 'slots.json', 'game.mjs', 'src/main.ts']) {
+      fs.copyFileSync(path.join(games, id, file), path.join(dir, file));
+    }
+    const slots = readJson(path.join(dir, 'slots.json')).slots;
+    const files = slots.filter(slot => slot.kind.startsWith('audio_') && !slot.url && slot.file);
+    for (const slot of files) {
+      fs.mkdirSync(path.dirname(path.join(dir, slot.file)), { recursive: true });
+      fs.writeFileSync(path.join(dir, slot.file), 'sound');
+    }
+    const imageUrl = '/games-live/' + id + '/assets/picture.png';
+    fs.writeFileSync(path.join(dir, 'layout.json'), JSON.stringify({ props: [{ imageUrl }] }));
+    const response = await fetch(app.url + '/api/projects/open-external', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ folderPath: dir, upgradeModular: 'if-empty' })
+    });
+    assert.equal(response.status, 200, id);
+    const { project } = await response.json();
+    assert.notEqual(project.id, id);
+    const boot = projectBoot(dir, project.id);
+    const prefix = '/games-live/' + project.id + '/';
+    assert.equal(boot.layout.props[0].imageUrl, prefix + 'assets/picture.png');
+    for (const slot of files) assert.equal(boot.slots[slot.id], prefix + slot.file, id + ':' + slot.id);
+    for (const url of Object.values(boot.slots)) {
+      if (url.startsWith('/games-live/')) assert.ok(url.startsWith(prefix), id + ': ' + url);
+    }
+    if (id === 'five-lanterns') {
+      const role = 'assets/actor-keeper.bones.json';
+      const atlas = 'assets/keeper.atlas';
+      const exported = fs.readFileSync(path.join(games, id, role), 'utf8').replaceAll('/games-live/' + id + '/', './');
+      fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
+      fs.writeFileSync(path.join(dir, role), exported);
+      fs.copyFileSync(path.join(games, id, atlas), path.join(dir, atlas));
+      const loaded = await (await fetch(previewOrigin + prefix + role)).json();
+      assert.equal(loaded._wingBonesMeta.atlasUrl, prefix + atlas);
+      assert.equal((await fetch(previewOrigin + loaded._wingBonesMeta.atlasUrl)).status, 200);
+      assert.equal(fs.readFileSync(path.join(dir, role), 'utf8'), exported);
+    }
+  }
+});
+
 test('the hub lists the official templates, each with a guide and a cover', async t => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-templates-'));
   const previousHome = process.env.EGRET_WING_HOME;
@@ -249,6 +303,21 @@ test('the hub lists the official templates, each with a guide and a cover', asyn
     fs.readFileSync(path.join(games, first, 'design.zh-CN.md'), 'utf8')
   );
   assert.ok(!fs.existsSync(path.join(copy, 'design.zh-CN.md')));
+  // A direct edit is based on the very edition shown in the professional editor.
+  const baseContent = fs.readFileSync(path.join(games, first, 'design.md'), 'utf8');
+  const detail = await (await fetch(app.url + '/api/projects/' + first)).json();
+  const saved = await fetch(app.url + '/api/projects/' + first + '/files', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-wing-project-key': detail.project.projectKey },
+    body: JSON.stringify({ filePath: 'design.md', baseContent, content: baseContent + '\nNew design\n', legacy: true })
+  });
+  assert.equal(saved.status, 200, saved.ok ? undefined : await saved.text());
+  const own = path.join(home, 'projects', (await saved.json()).projectId);
+  assert.equal(fs.readFileSync(path.join(own, 'design.md'), 'utf8'), baseContent + '\nNew design\n');
+  assert.equal(
+    fs.readFileSync(path.join(own, 'design.zh-CN.md'), 'utf8'),
+    fs.readFileSync(path.join(games, first, 'design.zh-CN.md'), 'utf8')
+  );
 });
 
 test('Cloudlight Watch answers a press on each button of its title, and a drag on the harbour under them', {

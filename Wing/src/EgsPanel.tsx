@@ -25,6 +25,7 @@ type Status = {
   error?: string;
   warning?: string;
   canPlay?: boolean;
+  instance?: string;
 };
 
 type Links = { p1: string; p2: string; spectator: string };
@@ -69,9 +70,12 @@ export function useEgs(notify: Notify) {
       const reply = await request(kind);
       if (seq.current !== id) return;
       if (kind === 'play') {
-        setLinks(reply.links);
+        setState(reply.status);
+        setLinks(reply.status.phase === 'ready' && reply.status.canPlay ? reply.links : undefined);
         return;
       }
+      if (!reply.canPlay || reply.phase !== 'ready' || reply.instance !== state.instance || reply.port !== state.port)
+        setLinks(undefined);
       setState(reply);
       if (kind === 'inspect' && reply.version && !reply.checked) void action('check');
       if (announce.current && !busy(reply)) {
@@ -88,13 +92,19 @@ export function useEgs(notify: Notify) {
     } catch (e) {
       if (seq.current !== id) return;
       const error = e instanceof Error ? e.message : '工作台连接中断';
+      setLinks(undefined);
       if (kind !== 'play') setState({ phase: 'error', error });
+      else void action('inspect');
       notify(error, 6500);
     }
   }
   useEffect(() => {
-    if (!busy(state) && !(opened && state.phase === 'ready')) return;
-    const t = window.setTimeout(() => void action(busy(state) ? 'status' : 'inspect'), busy(state) ? 750 : 15000);
+    // The room can stop and start in another window between polls, including while we see it idle.
+    if (!busy(state) && !opened) return;
+    const t = window.setTimeout(
+      () => void action(state.phase === 'ready' ? 'inspect' : 'status'),
+      busy(state) ? 750 : 15000
+    );
     return () => window.clearTimeout(t);
   }, [state, opened]);
   return {
@@ -120,6 +130,7 @@ export function EgsPanel({ service }: { service: ReturnType<typeof useEgs> }) {
   const { state, action, links } = service;
   const dialog = useRef<HTMLDialogElement>(null);
   const [confirm, setConfirm] = useState(false);
+  useEffect(() => setConfirm(false), [state.instance, state.port]);
   useEffect(() => {
     const el = dialog.current!;
     el.showModal();

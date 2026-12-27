@@ -54,6 +54,8 @@ function lacquer(control: WingUiButton, width: number, primary = false) {
       }
     }
   }
+  // Keep the brass and animated light out of the input route.
+  button.touchChildren = false;
   button.hitArea = { x: -w, y: -h, width, height: h * 2 };
 }
 

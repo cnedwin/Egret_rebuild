@@ -162,7 +162,10 @@ export function TableEditor({
       source: next,
       additions: [
         ...state.additions,
-        tableName(name, source[name]) + ' / ' + rowName(rowsOf(next[name])[rows.length], rows.length)
+        {
+          table: name,
+          label: tableName(name, source[name]) + ' / ' + rowName(rowsOf(next[name])[rows.length], rows.length)
+        }
       ]
     });
     choose(name, rows.length);
@@ -251,12 +254,17 @@ export function TableEditor({
     setConflict(false);
     setWaiting(true);
     try {
+      // The stage also reports defaults that only live in the game's code. Saving a different
+      // sheet must not pin them to disk. Keep the complete disk baseline for conflict checks.
+      const touched = new Set(state.additions.map(row => row.table));
+      for (const change of preview.changes) touched.add(JSON.parse(change.key)[0]);
+      const patch = Object.fromEntries([...touched].map(name => [name, preview.tables[name]]));
       // Only value edits have a reversible cell diff. Never remove a newly referenced row or table.
       const inverse =
-        !state.additions.length && Object.keys(preview.tables).every(name => Object.hasOwn(state.base, name))
+        !state.additions.length && [...touched].every(name => Object.hasOwn(state.base, name))
           ? Object.fromEntries(preview.changes.map(change => [change.key, String(change.before)]))
           : undefined;
-      await save(preview.tables, state.base, inverse);
+      await save(patch, state.base, inverse);
       setReason('');
       setPrompt('');
     } catch (e) {
@@ -624,7 +632,7 @@ export function TableEditor({
           <strong>{changes} 项改动待确认</strong>
           <div className="balance-diff">
             {state.additions.map((added, i) => (
-              <div key={i}>新增 · {added}</div>
+              <div key={i}>新增 · {added.label}</div>
             ))}
             {preview.changes.map(c => (
               <div key={c.key}>
