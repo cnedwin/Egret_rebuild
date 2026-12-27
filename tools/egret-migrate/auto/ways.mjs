@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isFile, isFolder } from '../classic-project.mjs';
 import { createFileNames } from '../compare.mjs';
-import { refuse } from '../inspect.mjs';
+import { refuseIn } from './say.mjs';
 
 const PLAYS = /(?:^|[;}])\s*export\s*(?:default\b|\{[^}]*\bdefault\b[^}]*\})/m,
   IMPORTS = /\b(?:from|import)\s*\(?\s*(['"])(\.{1,2}\/[^'"\n]+)\1/g;
@@ -41,11 +41,20 @@ export function copyWays(files, folder) {
       const lies = path.relative(beside, one),
         name = one === file ? plainName(file) : lies;
       if (lies.startsWith('..') || path.isAbsolute(lies))
-        refuse('AUTO_ARGUMENTS', `${file} imports ${one}. Steps can only read the folder they lie in: move it there.`);
+        refuseIn(
+          'AUTO_ARGUMENTS',
+          `${file} imports ${one}. Steps can only read the folder they lie in: move it there.`,
+          `${file} 引用了 ${one}。步骤脚本只能读它自己所在的文件夹，请把那个文件也放进去。`
+        );
       const content = fs.readFileSync(one),
         known = taken.get(name);
       if (known?.equals(content)) continue;
-      if (known) refuse('AUTO_ARGUMENTS', `Two of the steps files are called ${name}. Give one of them another name.`);
+      if (known)
+        refuseIn(
+          'AUTO_ARGUMENTS',
+          `Two of the steps files are called ${name}. Give one of them another name.`,
+          `有两个步骤脚本都叫 ${name}。请给其中一个改名。`
+        );
       taken.set(name, content);
       fs.mkdirSync(path.dirname(path.join(folder, name)), { recursive: true });
       fs.writeFileSync(path.join(folder, name), content);

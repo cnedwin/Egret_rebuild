@@ -7,7 +7,7 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isFile } from '../classic-project.mjs';
-import { refuse } from '../inspect.mjs';
+import { refuseIn } from './say.mjs';
 
 /** What the tool hands to the agent of a piece, and the ledger of the piece. None of it becomes part of a version. */
 export const DESK = 'design/work';
@@ -47,7 +47,12 @@ export const git = (folder, args, { quiet = false } = {}) =>
       (error, stdout, stderr) => {
         if (!error || quiet) return resolve(error ? undefined : stdout);
         const why = error.code === 'ENOENT' ? 'Install Git: every step of a migration is a version.' : stderr.trim();
-        reject(Object.assign(new Error(`git ${args[0]}: ${why}`), { code: 'AUTO_GIT' }));
+        reject(
+          Object.assign(new Error(`git ${args[0]}: ${why}`), {
+            code: 'AUTO_GIT',
+            chinese: `Git 没能完成 ${args[0]} 这一步：${stderr.trim() || '没有找到 Git，请先安装。'}`
+          })
+        );
       }
     );
   });
@@ -210,7 +215,12 @@ export async function takeOver(project, folder) {
     merged = await git(folder, [...who, 'merge', '-q', '-m', 'Take over what others finished', head], { quiet: true });
   if (merged !== undefined) return { moved: true, conflicts: [] };
   const conflicts = await unsettled(folder);
-  if (!conflicts.length) refuse('AUTO_GIT', `The work in ${folder} cannot take over what the project holds.`);
+  if (!conflicts.length)
+    refuseIn(
+      'AUTO_GIT',
+      `The work in ${folder} cannot take over what the project holds.`,
+      `${folder} 里的改动接不上工程现在的内容。`
+    );
   return { moved: true, conflicts };
 }
 

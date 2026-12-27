@@ -9,24 +9,35 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { isFile } from '../classic-project.mjs';
-import { json, refuse } from '../inspect.mjs';
+import { json } from '../inspect.mjs';
 import { reviewChange } from '../rewrite/review.mjs';
 import { readJson } from './gates.mjs';
 import { git } from './git.mjs';
 import { gatherTools, toolFolder } from './tools.mjs';
 import { waysIn } from './ways.mjs';
 import { startWing } from './wing.mjs';
+import { refuseIn } from './say.mjs';
 
 /** Holds the project in `options.project` against its version `options.from`. */
 export async function guardProject(options, { signal, tell = () => {} } = {}) {
   const project = path.resolve(options.project ?? '.'),
     from = options.from ?? 'HEAD',
     manifest = path.join(project, 'wing.project.json');
-  if (!isFile(manifest)) refuse('GUARD_INPUT', `There is no project of Egret Wing in ${project}.`);
+  if (!isFile(manifest))
+    refuseIn(
+      'GUARD_INPUT',
+      `There is no project of Egret Wing in ${project}. Run this in the folder of the new project, or name it with --project.`,
+      `${project} 里没有 Egret Wing 的工程。请在新工程的文件夹里运行，或者用 --project 指出它。`
+    );
   const top = await git(project, ['rev-parse', '--show-toplevel'], { quiet: true }),
     commit = top && (await git(project, ['rev-parse', '-q', '--verify', `${from}^{commit}`], { quiet: true }))?.trim();
-  if (!top) refuse('GUARD_INPUT', `${project} has no versions to go back to. Keep it in Git.`);
-  if (!commit) refuse('GUARD_INPUT', `The project has no version ${from}.`);
+  if (!top)
+    refuseIn(
+      'GUARD_INPUT',
+      `${project} has no versions to go back to. Keep it in Git.`,
+      `${project} 没有用 Git 保存过版本，没有东西可以对照。`
+    );
+  if (!commit) refuseIn('GUARD_INPUT', `The project has no version ${from}.`, `工程里没有 ${from} 这个版本。`);
   const root = fs.realpathSync.native(top.trim()),
     within = path.relative(root, fs.realpathSync.native(project)),
     steps = options.steps
@@ -35,17 +46,26 @@ export async function guardProject(options, { signal, tell = () => {} } = {}) {
           .map(file => path.resolve(file))
           .sort()
       : waysIn(path.join(project, 'design/steps'));
-  if (!steps.length) refuse('GUARD_INPUT', 'The project has no steps in design/steps. Name some with --steps.');
+  if (!steps.length)
+    refuseIn(
+      'GUARD_INPUT',
+      'The project has no steps in design/steps. Name some with --steps.',
+      '工程的 design/steps 里没有步骤脚本。可以用 --steps 指定。'
+    );
 
   // Both games take minutes to export, so this is said before.
   const out = path.resolve(options.out ?? path.join(os.tmpdir(), `egret-guard-${Date.now()}`));
   if (fs.existsSync(out))
-    refuse('REVIEW_OUTPUT', `${out} is there already. Name a new folder with --out, or leave it out.`);
-  tell(`The report goes to ${out}`);
+    refuseIn(
+      'REVIEW_OUTPUT',
+      `${out} is there already. Name a new folder with --out, or leave it out.`,
+      `${out} 已经有东西了。用 --out 换一个新文件夹，或者不写 --out。`
+    );
+  tell(`The report goes to ${out}`, `报告会放在 ${out}`);
 
   const tools = await gatherTools(
       { ...options, source: project },
-      { signal, tell: (code, { what }) => tell(`${code}: ${what}`) }
+      { signal, tell: (_, { what }) => tell(`Installing ${what}`, `正在安装 ${what}`) }
     ),
     work = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-migrate-guard-')),
     earlier = path.join(work, 'earlier'),
@@ -81,12 +101,20 @@ export async function guardProject(options, { signal, tell = () => {} } = {}) {
     const place = path.join(earlier, within),
       own = path.join(place, 'wing.project.json');
     await git(project, ['worktree', 'add', '-q', '--detach', earlier, commit]);
-    if (!isFile(own)) refuse('GUARD_INPUT', `The version ${from} has no project in this folder yet.`);
+    if (!isFile(own))
+      refuseIn(
+        'GUARD_INPUT',
+        `The version ${from} has no project in this folder yet.`,
+        `${from} 那个版本里，这个文件夹还没有工程。`
+      );
     // Wing knows a project by its id, and this is another one for as long as both are compared.
     fs.writeFileSync(own, json({ ...readJson(own), id: `${readJson(own).id}-earlier` }));
     const wing = await startWing({ bin: tools.wing, home: path.join(toolFolder(), '..', 'wing'), signal }),
       pagesOf = async (folder, name) => {
-        tell(`Exporting ${name}`);
+        tell(
+          `Exporting the game as it ${name === 'now' ? 'is now' : 'was'}`,
+          name === 'now' ? '导出现在的游戏' : '导出之前的版本'
+        );
         const mine = readJson(path.join(folder, 'wing.project.json')),
           id = await wing.open(folder, mine.engine ?? engine ?? engineVersion);
         return wing.pages(id, path.join(work, `${name}-pages`));

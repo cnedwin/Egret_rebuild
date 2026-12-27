@@ -12,8 +12,9 @@ import { fileURLToPath } from 'node:url';
 import { TARGET_ENGINE_VERSION } from '../compat/versions.mjs';
 import { launchBrowser } from '../compare.mjs';
 import { discoverEngineBundle, discoverModulePath, inspectEngineBundle } from '../doctor.mjs';
-import { json, refuse } from '../inspect.mjs';
+import { json } from '../inspect.mjs';
 import { git } from './git.mjs';
+import { refuseIn } from './say.mjs';
 
 const TYPESCRIPT = '5.9.3',
   PLAYWRIGHT = '1',
@@ -70,7 +71,11 @@ async function install(folder, packages, { signal }) {
     else await run('npm', args, { cwd: folder, signal });
   } catch (error) {
     signal?.throwIfAborted();
-    refuse('AUTO_INSTALL', `npm could not install ${packages.join(', ')}. ${error.message}`);
+    refuseIn(
+      'AUTO_INSTALL',
+      `npm could not install ${packages.join(', ')}. ${error.message}`,
+      `npm 没能装好 ${packages.join('、')}，多半是网络或磁盘空间的问题。它说：${error.message}`
+    );
   }
 }
 
@@ -92,7 +97,8 @@ function findWing(given, folder) {
   if (named) {
     const full = path.resolve(named),
       file = fs.existsSync(full) && fs.statSync(full).isDirectory() ? path.join(full, 'bin/egret-wing.mjs') : full;
-    if (!fs.existsSync(file)) refuse('AUTO_WING', `There is no Egret Wing at ${named}.`);
+    if (!fs.existsSync(file))
+      refuseIn('AUTO_WING', `There is no Egret Wing at ${named}.`, `${named} 里没有 Egret Wing。`);
     return file;
   }
   const own = path.resolve(home, '../../Wing');
@@ -135,7 +141,11 @@ export function findTools(options, folder) {
 /** Finds everything, installs what is missing, and says what is used. `tell(code, detail)` hears of each step. */
 export async function gatherTools(options, { tell = () => {}, signal } = {}) {
   if ((await git(os.tmpdir(), ['--version'], { quiet: true })) === undefined)
-    refuse('AUTO_GIT', 'Install Git (https://git-scm.com). Every step of a migration is a version of the project.');
+    refuseIn(
+      'AUTO_GIT',
+      'Install Git (https://git-scm.com). Every step of a migration is a version of the project.',
+      '请先安装 Git（https://git-scm.com），再运行同一条命令。迁移的每一步都会存成新工程的一个版本。'
+    );
   const folder = toolFolder(),
     find = () => findTools(options, folder);
   let tools = find();
@@ -157,7 +167,11 @@ export async function gatherTools(options, { tell = () => {}, signal } = {}) {
     tools = find();
     const still = missing.filter(name => !tools[name]);
     if (still.length)
-      refuse('AUTO_INSTALL', `${still.map(name => packages[name]).join(', ')} cannot be used from ${folder}.`);
+      refuseIn(
+        'AUTO_INSTALL',
+        `${still.map(name => packages[name]).join(', ')} cannot be used from ${folder}.`,
+        `${still.map(name => packages[name]).join('、')} 装在 ${folder} 里了，但用不起来。删掉这个文件夹再试一次。`
+      );
   }
   if (tools.esbuild === 'not needed') tools.esbuild = undefined;
   const open = async () => {

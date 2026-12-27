@@ -10,7 +10,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isFile, isFolder } from '../classic-project.mjs';
 import { MIGRATE_VERSION, TARGET_ENGINE_VERSION } from '../compat/versions.mjs';
-import { refuse } from '../inspect.mjs';
 import { framesIn } from '../rewrite/live.mjs';
 import { findAgents } from './agents.mjs';
 import { readJson, textIn } from './gates.mjs';
@@ -24,6 +23,7 @@ import { COMMAND, gatherTools } from './tools.mjs';
 import { createTurns } from './turns.mjs';
 import { copyWays, plainName, waysIn } from './ways.mjs';
 import { startWing } from './wing.mjs';
+import { refuseIn } from './say.mjs';
 
 /** The stages, in their order. */
 export const STAGES = ['tools', 'study', 'scout', 'rewrite', 'write', 'hand-over'];
@@ -130,10 +130,16 @@ export function thatEnd(files, failures = []) {
 
 /** Whether the original did anything at all while it was played. */
 function whyNotPlayed(summary, ledger) {
-  if (summary.stops?.length) return summary.stops.map(one => one.message ?? one.code ?? one).join('\n');
+  if (summary.stops?.length) {
+    const told = summary.stops.map(one => one.message ?? one.code ?? one).join('\n');
+    return [told, `原作没有跑起来：${told}`];
+  }
   const thrown = (ledger.play?.errors ?? []).filter(one => /exception: /.test(one));
   if (summary.does > 10 && summary.ran / summary.does < 0.04)
-    return `Hardly anything of the original ran while it was played. ${thrown[0] ?? 'Give it what it waits for: `--query`, `--storage`, or `--steps`.'}`;
+    return [
+      `Hardly anything of the original ran while it was played. ${thrown[0] ?? 'Give it what it waits for: `--query`, `--storage`, or `--steps`.'}`,
+      `原作几乎没有运行起来。${thrown[0] ?? '它可能在等网址参数、存档或特别的操作，可以用 --query、--storage 或 --steps 给它。'}`
+    ];
   return undefined;
 }
 
@@ -158,24 +164,43 @@ export function optionsNow({ until: _until, ...before }, given) {
  * `wake` ends whatever it waits for. With `stay` the run waits at its end for what is asked on its page. `command` is
  * the file of this tool that studies, begins and compares.
  */
-export async function autoMigrate(options, { signal, stay = false, begun = () => {}, command } = {}) {
+export async function autoMigrate(options, { signal, stay = false, begun = () => {}, ended = () => {}, command } = {}) {
   const out = path.resolve(options.out),
     folder = path.resolve(options.run ?? `${out}-migration`),
     known = isFile(path.join(folder, 'run.json'));
   if (!known) {
-    if (!options.source) refuse('AUTO_ARGUMENTS', 'Name the Egret 5 project with --source.');
+    if (!options.source)
+      refuseIn('AUTO_ARGUMENTS', 'Name the Egret 5 project with --source.', '用 --source 指出白鹭 5 的旧工程。');
     if (!isFile(path.join(options.source, 'egretProperties.json')))
-      refuse('AUTO_ARGUMENTS', `There is no egretProperties.json in ${options.source}, so it is no Egret 5 project.`);
+      refuseIn(
+        'AUTO_ARGUMENTS',
+        `There is no egretProperties.json in ${options.source}, so it is no Egret 5 project.`,
+        `${options.source} 里没有 egretProperties.json，它不是白鹭 5 的工程。`
+      );
     // Both are folders of this run alone, which may clear them. The old project is only read.
     for (const [place, option] of [
       [out, '--out'],
       [folder, '--run']
     ]) {
-      if (isThere(place)) refuse('AUTO_OUTPUT', `${place} is there already. Name a new folder with ${option}.`);
+      if (isThere(place))
+        refuseIn(
+          'AUTO_OUTPUT',
+          `${place} is there already. Name a new folder with ${option}.`,
+          `${place} 已经有东西了。用 ${option} 换一个新文件夹。`
+        );
       if (isWithin(path.resolve(options.source), place))
-        refuse('AUTO_OUTPUT', `${place} lies in the old project. Name a folder outside with ${option}.`);
+        refuseIn(
+          'AUTO_OUTPUT',
+          `${place} lies in the old project. Name a folder outside with ${option}.`,
+          `${place} 在旧工程里面。用 ${option} 换到旧工程外面。`
+        );
     }
-    if (isWithin(out, folder)) refuse('AUTO_OUTPUT', `${folder} lies in the new project. Name another one with --run.`);
+    if (isWithin(out, folder))
+      refuseIn(
+        'AUTO_OUTPUT',
+        `${folder} lies in the new project. Name another one with --run.`,
+        `${folder} 在新工程里面。用 --run 换一个地方。`
+      );
   }
   const state = openState(folder, {
     ...{ tool: MIGRATE_VERSION, engine: TARGET_ENGINE_VERSION, status: 'running', paused: false },
@@ -188,9 +213,10 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
   // Its stages may clear the project they write, so that has to be their own.
   if (run.options.out !== out) {
     state.close();
-    refuse(
+    refuseIn(
       'AUTO_ARGUMENTS',
-      `${folder} is the migration to ${run.options.out}. Name that with --out, or another --run.`
+      `${folder} is the migration to ${run.options.out}. Name that with --out, or another --run.`,
+      `${folder} 里是迁移到 ${run.options.out} 的进度。用 --out 写那个文件夹，或者用 --run 换一个目录。`
     );
   }
   run.options = optionsNow(run.options, options);
@@ -220,14 +246,14 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
     stageOf = id => run.stages.find(one => one.id === id);
 
   /** Runs one stage, unless it is done. `false` from it says that there was nothing to do. */
-  async function stage(id, work, { always = false } = {}) {
+  async function stage(id, work, { always = false, minutes } = {}) {
     const one = stageOf(id);
     if (!always && (one.status === 'done' || one.status === 'skipped')) return;
     while (run.paused) await rest(0.02);
     signal?.throwIfAborted();
     state.change(() => Object.assign(one, { status: 'running', began: Date.now(), ended: undefined }));
     state.save();
-    state.note('stage', { stage: id });
+    state.note('stage', { stage: id, minutes });
     try {
       const worked = await work();
       state.change(() => Object.assign(one, { status: worked === false ? 'skipped' : 'done', ended: Date.now() }));
@@ -284,11 +310,13 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
   }
   const takeStudy = ({ place, summary }) => {
     const { units, does, skins, skinsSeen = 0 } = summary,
-      seen = readJson(path.join(own(place), 'ledger.json')).play?.scenes ?? [],
+      { page, play } = readJson(path.join(own(place), 'ledger.json')),
+      seen = play?.scenes ?? [],
+      view = windowOf(given, page),
       ways = waysIn(own('steps')).map(nameOf),
       ran = does - lostIn(place, ways).length;
     state.change(() => {
-      run.study = { place, units, does, ran, skins, skinsSeen };
+      run.study = { place, units, does, ran, skins, skinsSeen, view };
       // The album: every screen that was seen of the original. What becomes of it is put beside it.
       run.screens = Object.fromEntries(
         seen
@@ -357,12 +385,18 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
           }));
         });
         for (const one of missing) if (found.length === 0 || given.agent?.length) state.note('no-agent', one);
+        if (ready.length)
+          state.note('writers', {
+            agents: ready.map(one => one.name),
+            own: ready.every(one => one.kind !== 'module')
+          });
         for (const { name, remedies } of found.filter(one => one.signedOut))
           state.note('signed-out', { agent: name, remedy: remedies['signed-out'], others: ready.map(one => one.name) });
         if (!found.length)
-          refuse(
+          refuseIn(
             'AUTO_AGENT',
-            'No agent is here to write the game. Install Claude Code, Codex or CodeBuddy, or name a module with --agent.'
+            'No agent on this computer can write the game. Install the command line of Claude Code, Codex or WorkBuddy, and run the same command again.',
+            '这台电脑上没有能写代码的 Agent。装好 Claude Code、Codex 或 WorkBuddy 的命令行，有一个就行，然后再运行同一条命令。'
           );
       },
       { always: true }
@@ -371,27 +405,32 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
     const named = [given.steps ?? []].flat(),
       copyOf = file => path.join(own('given'), plainName(file)),
       copies = named.map(copyOf);
-    for (const file of named) if (!isFile(file)) refuse('AUTO_ARGUMENTS', `There is no steps file ${file}.`);
-    await stage('study', async () => {
-      // Copies of the steps that the user gave, with what they import: what is wrong with them is told right away.
-      fs.rmSync(own('given'), { recursive: true, force: true });
-      copyWays(named, own('given'));
-      const found = await study('study', [
-        ...copies.flatMap(one => ['--steps', one]),
-        ...['--explore', String(given.explore ?? EXPLORE_SECONDS), '--confined']
-      ]);
-      const why = whyNotPlayed(found.summary, readJson(path.join(own('study'), 'ledger.json')));
-      if (why) refuse('AUTO_ORIGINAL', why);
-      fs.rmSync(own('steps'), { recursive: true, force: true });
-      const all = [...waysIn(path.join(own('study'), 'steps')), ...copies],
-        good = thatEnd(all, found.summary.failures),
-        dropped = found.summary.explored?.dropped;
-      if (dropped) state.note('ways-dropped', { count: dropped });
-      if (good.length < all.length)
-        state.note('stops-early', { names: all.filter(one => !good.includes(one)).map(nameOf) });
-      copyWays(good, own('steps'));
-      takeStudy(found);
-    });
+    for (const file of named)
+      if (!isFile(file)) refuseIn('AUTO_ARGUMENTS', `There is no steps file ${file}.`, `找不到步骤脚本 ${file}。`);
+    await stage(
+      'study',
+      async () => {
+        // Copies of the steps that the user gave, with what they import: what is wrong with them is told right away.
+        fs.rmSync(own('given'), { recursive: true, force: true });
+        copyWays(named, own('given'));
+        const found = await study('study', [
+          ...copies.flatMap(one => ['--steps', one]),
+          ...['--explore', String(given.explore ?? EXPLORE_SECONDS), '--confined']
+        ]);
+        const why = whyNotPlayed(found.summary, readJson(path.join(own('study'), 'ledger.json')));
+        if (why) refuseIn('AUTO_ORIGINAL', ...why);
+        fs.rmSync(own('steps'), { recursive: true, force: true });
+        const all = [...waysIn(path.join(own('study'), 'steps')), ...copies],
+          good = thatEnd(all, found.summary.failures),
+          dropped = found.summary.explored?.dropped;
+        if (dropped) state.note('ways-dropped', { count: dropped });
+        if (good.length < all.length)
+          state.note('stops-early', { names: all.filter(one => !good.includes(one)).map(nameOf) });
+        copyWays(good, own('steps'));
+        takeStudy(found);
+      },
+      { minutes: Math.ceil((given.explore ?? EXPLORE_SECONDS) / 60) }
+    );
     await takeWays(named.filter(file => !isFile(copyOf(file)) || !isSame(file, copyOf(file))));
 
     await stage('scout', async () => {
@@ -459,7 +498,11 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
     await stage('rewrite', async () => {
       if (isThere(out)) {
         if (!run.making)
-          refuse('AUTO_OUTPUT', `${out} holds something that this migration did not make. Move it away.`);
+          refuseIn(
+            'AUTO_OUTPUT',
+            `${out} holds something that this migration did not make. Move it away.`,
+            `${out} 里有不是这次迁移写的东西。请先把它移走。`
+          );
         fs.rmSync(out, { recursive: true, force: true });
       }
       // From here to the end of this stage the folder holds what this run wrote, and may be begun again.
@@ -479,7 +522,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
       await openWing();
       const plan = readJson(path.join(out, 'design/plan.json')),
         ledger = readJson(path.join(own(run.study.place), 'ledger.json')),
-        { page } = ledger,
+        view = windowOf(given, ledger.page),
         pieces = planWork(plan, { ...given.size, textOf: textIn(out) });
       // The modules of rules that were kept, but whose types have to be mended.
       const loose = plan.kept.filter(file =>
@@ -488,7 +531,6 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
       if (loose.length && pieces[0]) pieces[0].mend = loose;
       writeParts(out, pieces);
       await beginVersions(out, `Begin ${run.title} in Egret ${TARGET_ENGINE_VERSION}`);
-      const view = readView(given.view) ?? [page['content-width'] ?? 720, page['content-height'] ?? 1280].map(Number);
       state.change(() => {
         run.making = undefined;
         run.jobs = [
@@ -500,6 +542,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
     });
     if (given.until === 'plan') {
       Object.assign(run, { status: 'planned' });
+      ended(answerOf(state));
       return answerOf(state);
     }
 
@@ -570,6 +613,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
         unseen: screens.filter(one => one === 'old').length
       });
       state.save();
+      ended(answerOf(state));
       // Whoever watches may look through everything and ask for changes. The run ends when they are done, or end it.
       while (stay && !run.leaving && !run.jobs.some(one => one.status === 'waiting'))
         await rest(0.05).catch(() => (run.leaving = true));
@@ -584,11 +628,14 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
     if (signal?.aborted) {
       Object.assign(run, { status: 'stopped' });
       state.note('stopped');
+      ended(answerOf(state));
       return answerOf(state);
     }
-    Object.assign(run, { status: 'failed', failure: { code: error.code, message: error.message } });
-    state.note('failed', { message: error.message });
-    throw error;
+    const { code, message, chinese } = error;
+    Object.assign(run, { status: 'failed', failure: { code, message, chinese } });
+    state.note('failed', { message, chinese });
+    // Whoever listened knows it by now.
+    throw Object.assign(error, { told: true });
   } finally {
     await wing?.stop();
     state.close();
@@ -601,6 +648,9 @@ const readView = view =>
     .exec(view ?? '')
     ?.slice(1)
     .map(Number);
+/** The window that was asked for, or else the one that the original was made for. */
+const windowOf = ({ view }, { 'content-width': width = 720, 'content-height': height = 1280 } = {}) =>
+  readView(view) ?? [Number(width), Number(height)];
 const freshJob = (piece, screens) => ({ ...piece, screens, status: 'waiting', turns: 0, looks: 0, does: 0, done: 0 });
 /** The screens of the album on which the interfaces of a piece were seen. */
 function albumOf(piece, ledger, screens) {

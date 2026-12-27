@@ -10,6 +10,8 @@ import http from 'node:http';
 import path from 'node:path';
 import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+import { isFile } from '../classic-project.mjs';
+import { serve } from '../compare.mjs';
 import { screenNotes } from '../rewrite/review-report.mjs';
 import { screenKey } from './jobs.mjs';
 
@@ -21,7 +23,9 @@ const beside = path.dirname(fileURLToPath(import.meta.url)),
     '/': ['page/index.html', 'text/html'],
     '/style.css': ['page/style.css', 'text/css'],
     '/app.mjs': ['page/app.mjs', 'text/javascript'],
-    '/words.mjs': ['words.mjs', 'text/javascript']
+    '/words.mjs': ['words.mjs', 'text/javascript'],
+    '/play': ['page/play.html', 'text/html'],
+    '/play.mjs': ['page/play.mjs', 'text/javascript']
   },
   TYPES = { png: 'image/png', jpg: 'image/jpeg', html: 'text/html', json: 'application/json', md: 'text/plain' },
   /** What of the folder of a run the page may show. */
@@ -38,13 +42,39 @@ function notesOf({ run, folder }, key) {
 }
 
 /**
+ * The folder of a game that can be played by hand: the original once it was studied, and the new one once every piece of
+ * it is there.
+ */
+function gameIn({ run, folder }, name) {
+  const root =
+    name === 'old'
+      ? (run.options?.old ?? (run.study && path.join(folder, run.study.place, 'original/web')))
+      : name === 'new' && ['finished', 'needs you'].includes(run.status) && path.join(folder, 'pages');
+  return root && isFile(path.join(root, 'index.html')) ? root : undefined;
+}
+
+/**
  * Serves the page of `state`. `act(what, body)` does what is asked for on it. With `look` nothing works on this
  * migration now, and the page says so. When another program has `port`, the page gets a free one and `moved` tells it.
  */
 export async function serveRun(state, { port = 0, act, look = false }) {
   const key = crypto.randomBytes(18).toString('base64url'),
-    open = new Set();
+    open = new Set(),
+    /** The games that somebody opened, by folder. Each has an address of its own, so that its code cannot use this page. */
+    games = new Map();
   let address;
+
+  /** Where the game `name` can be played, for a page at `host`. It is as cut off as while both were compared. */
+  async function playAt(name, host) {
+    const root = gameIn(state, name);
+    if (!root) return undefined;
+    const { online, query } = state.run.options ?? {},
+      asked = new URLSearchParams([query ?? []].flat().join('&'));
+    asked.set('play-key', key);
+    if (!games.has(root)) games.set(root, serve(root, name === 'old', { key, alone: !online }));
+    // The browser keeps the keys of `localhost` and of its number apart.
+    return `${(await games.get(root)).url.replace(HOST, host.split(':')[0])}?${asked}`;
+  }
 
   const answer = (response, status, type, body) =>
     response
@@ -100,6 +130,21 @@ export async function serveRun(state, { port = 0, act, look = false }) {
         });
         return undefined;
       }
+      if (url.pathname === '/play/about') {
+        const { title = 'Egret Migrate', engine, study } = state.run,
+          about = { title, engine, view: study?.view ?? [720, 1280] };
+        return answer(
+          response,
+          200,
+          'application/json',
+          JSON.stringify({ ...about, games: ['old', 'new'].filter(name => gameIn(state, name)) })
+        );
+      }
+      if (url.pathname.startsWith('/play/')) {
+        const location = await playAt(url.pathname.slice(6), host);
+        if (location) return response.writeHead(302, { location, 'referrer-policy': 'no-referrer' }).end();
+        return answer(response, 404, 'text/plain', 'This game is not here any more. 这个游戏的网页版已经不在了。');
+      }
       if (url.pathname.startsWith('/files/')) {
         const wanted = path.resolve(state.folder, decodeURIComponent(url.pathname.slice(7))),
           kind = TYPES[path.extname(wanted).slice(1)],
@@ -153,6 +198,7 @@ export async function serveRun(state, { port = 0, act, look = false }) {
     moved,
     close() {
       for (const one of open) one.end();
+      for (const game of games.values()) game.then(one => one.close());
       server.close();
       // A browser keeps its connections for a while, and the process would wait for them.
       setTimeout(() => server.closeAllConnections(), 300);

@@ -45,10 +45,27 @@ const inRealTime = text =>
   'const __real = globalThis.__compare?.real ?? globalThis, { setTimeout, clearTimeout, performance } = __real;' +
   text.replace(/\bglobalThis\.(setTimeout|clearTimeout|performance)\b/g, '__real.$1');
 
-/** Serves a folder on this computer. The classic side gets an empty renderer script and is otherwise the same. */
-export async function serve(root, classic) {
+/** A page may load what it came with, make things itself, and reach nothing else. */
+const ALONE = "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:";
+
+/**
+ * Serves a folder on this computer. The classic side gets an empty renderer script and is otherwise the same. A game
+ * that somebody plays stays open for long, so it answers only a browser that came with the `key`, and `alone` keeps it
+ * off the network.
+ */
+export async function serve(root, classic, { key: secret, alone = false } = {}) {
   const server = http.createServer((request, response) => {
     let asked = withoutQuery(request.url);
+    if (secret) {
+      const pass = `play-${server.address().port}=${secret}`;
+      if (new URLSearchParams(request.url.split('?')[1]).get('play-key') === secret)
+        response.setHeader('set-cookie', `${pass}; HttpOnly; SameSite=Strict; Path=/`);
+      // A browser asks for the manifest of a page without its cookies, and complains when it gets none.
+      else if (!(request.headers.cookie ?? '').split(/; */).includes(pass) && !asked.endsWith('.webmanifest'))
+        return response.writeHead(403).end();
+      response.setHeader('referrer-policy', 'no-referrer');
+    }
+    if (alone) response.setHeader('content-security-policy', ALONE);
     try {
       asked = decodeURIComponent(asked);
     } catch {

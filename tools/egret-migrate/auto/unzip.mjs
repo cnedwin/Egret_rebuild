@@ -3,14 +3,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { refuse } from '../inspect.mjs';
+import { refuseIn } from './say.mjs';
 
 const END = 0x06054b50,
   ENTRY = 0x02014b50;
 
 /** Writes everything in the ZIP `bytes` into `out`. A name that leads out of it is refused. */
 export function unzipInto(bytes, out) {
-  const bad = why => refuse('AUTO_EXPORT', `The exported game cannot be unpacked: ${why}.`);
+  const bad = why =>
+    refuseIn(
+      'AUTO_EXPORT',
+      `The exported game cannot be unpacked: ${why}.`,
+      `导出的游戏解不开（${why}）。再运行一次试试。`
+    );
   let end = bytes.length - 22;
   while (end >= 0 && bytes.readUInt32LE(end) !== END) end--;
   if (end < 0) bad('it is no ZIP file');

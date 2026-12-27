@@ -481,6 +481,20 @@ function drawTheatre() {
   );
 }
 
+/** Under each phone, a way to play that game by hand, once it is there. It opens in a tab of its own. */
+function drawPlay() {
+  for (const [id, name, isThere, words] of [
+    ['left', 'old', Boolean(run.study), say('Play the original', '玩一玩原作')],
+    ['right', 'new', ['finished', 'needs you'].includes(run.status), say('Play the new game', '玩一玩新游戏')]
+  ]) {
+    let link = $(id).querySelector('.play');
+    if (!link)
+      $(id).append((link = put('a', 'play', [], { href: `/play#${name}`, target: '_blank', rel: 'noopener' })));
+    link.hidden = !isThere || gone;
+    text(link, words);
+  }
+}
+
 /* Who works on what */
 
 const ACTS = {
@@ -668,10 +682,10 @@ function asideEntry(job) {
       : [])
   ]);
 }
-const failedEntry = ({ code, message = '' }) =>
+const failedEntry = ({ code, message = '', chinese: zh }) =>
   put('li', '', [
-    ...(FAILURES[code] ? [put('p', '', of(FAILURES[code]))] : []),
-    put('p', FAILURES[code] ? 'message' : '', message),
+    ...(FAILURES[code] && !(chinese && zh) ? [put('p', '', of(FAILURES[code]))] : []),
+    put('p', FAILURES[code] && !(chinese && zh) ? 'message' : '', (chinese && zh) || message),
     put(
       'p',
       '',
@@ -1254,6 +1268,7 @@ function draw() {
   document.documentElement.lang = chinese ? 'zh-CN' : 'en';
   drawRiver();
   drawTheatre();
+  drawPlay();
   drawDesks();
   drawInbox();
   drawKnown();

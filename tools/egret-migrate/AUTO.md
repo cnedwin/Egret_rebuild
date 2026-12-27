@@ -8,17 +8,19 @@ It does by itself what [the rewrite guide](REWRITE.md) has you do step by step. 
 
 ## Begin
 
-You need Node.js 26, Git, the sources of the game, and a coding agent that works on this computer: [Claude Code](https://claude.com/claude-code) 2.1.314 or newer, [Codex](https://openai.com/codex), or WorkBuddy with its command line [CodeBuddy Code](https://www.workbuddy.ai/docs/cli/). The tool finds the ones that you have and calls them itself, so there is no model to set up and no key to enter. They work on your account and use up its allowance.
+You need [Node.js](https://nodejs.org) 26 or newer, [Git](https://git-scm.com), the sources of the game, and a coding agent that works on this computer: [Claude Code](https://claude.com/claude-code) 2.1.314 or newer, [Codex](https://openai.com/codex), or WorkBuddy with its command line [CodeBuddy Code](https://www.workbuddy.ai/docs/cli/). The tool finds the ones that you have and calls them itself, so there is no model to set up and no key to enter. They work on your account and use up its allowance.
+
+Say the folder of the old project is called `boats` and holds `egretProperties.json`. Open a terminal in that folder and run:
 
 ```sh
-npx --yes @egret/migrate@1.7.0 auto --source ./old-game --out ./new-game
+npx --yes @egret/migrate@1.7.0 auto
 ```
 
-TypeScript, Playwright, Egret 7.6.0 and Egret Wing are installed into `~/.egret-migrate` where they are missing. The old project is only read.
+The new project goes beside it, as `boats-egret7`. The old one is only read. TypeScript, Playwright, Egret 7.6.0 and Egret Wing are installed into `~/.egret-migrate` where they are missing.
 
-The [workbench](#the-workbench) opens in your browser. You can close it and come back at any time. The terminal shows its address.
+The [workbench](#the-workbench) opens in your browser. You can close it and come back at any time. The terminal shows its address. At the end you can play both games from there.
 
-Everything the run knows stands in `new-game-migration`. After a restart or a stop with Ctrl+C, run the same command again: it goes on where it was. A used-up allowance or a lost connection stops nothing: another agent takes over, or the run waits and tries again by itself.
+Everything the run knows stands in `boats-egret7-migration`. After a restart or a stop with Ctrl+C, run the same command again: it goes on where it was. A used-up allowance or a lost connection stops nothing: another agent takes over, or the run waits and tries again by itself.
 
 ## What happens
 
@@ -50,6 +52,7 @@ The page shows the game change sides: the egret at the top flies as far as the w
 - **Both games, live.** While they are played side by side you see them run, the original on the left and the new one on the right, with every touch. While an agent writes, a screen of the game goes from outline to colour as its things are done.
 - **Who does what.** Each piece under way has a desk with the agent, what it does at the moment, and a bar for how much of the piece is written. While something is waited for, such as an allowance that was used up, the page says what it is and counts down to the next try.
 - **The album.** Every screen that was compared, one strip for each way through the game. A screen is grey while only the original has it, and turns to colour with a tick once both agree.
+- **Play them yourself.** Once the original was studied, “Play the original” stands under it, and “Play the new game” under the new one once everything is written. Play one of them, or both side by side.
 
 Nothing here has to be pressed. If you want to have a say, these are there:
 
@@ -67,13 +70,13 @@ The page follows the language and the light or dark look of your browser, and wo
 
 ## What you decide
 
-Agents decide as the original does. What only you can know they write down as a question, and go on. Questions, decisions and pieces set aside stand on the page and in `new-game-migration/report.md`. Answer on the page, or with the next run. A part that is written already is changed to fit your answer:
+Agents decide as the original does. What only you can know they write down as a question, and go on. Questions, decisions and pieces set aside stand on the page and in `boats-egret7-migration/report.md`. Answer on the page, or with the next run. A part that is written already is changed to fit your answer:
 
 ```sh
-npx --yes @egret/migrate@1.7.0 auto --out ./new-game --note "The daily bonus no longer needs the server. Give it at midnight."
+npx --yes @egret/migrate@1.7.0 auto --note "The daily bonus no longer needs the server. Give it at midnight."
 ```
 
-The run ends with one of these:
+Run it in the folder of the old project or of the new one. At the end the terminal tells where the new project is and what to do next. A program that calls the command reads a JSON report on standard output instead, whose `status` is one of these:
 
 | `status` | Meaning |
 | --- | --- |
@@ -88,6 +91,7 @@ The run ends with one of these:
 
 | Option | Effect |
 | --- | --- |
+| `--source <old project>`, `--out <new project>` | Names the old project when you are in another folder, or puts the new one elsewhere |
 | `--agent claude`, `--agent codex`, `--agent workbuddy` | Takes only these, in this order. Otherwise it takes all that work on this computer: one writes, the next one checks, and one stands in for another. A module of your own that exports a function can stand in for them |
 | `--model claude=opus`, `--effort high` | The model and the effort of the agents. Without them their own settings count |
 | `--workers 3` | So many pieces at the same time. The default is 2 |
@@ -106,10 +110,10 @@ The run ends with one of these:
 
 Open the project in Wing, or have an agent work on it. `AGENTS.md` says how the game is put together, and `docs/map.md` where the work of each old file is done now.
 
-After a change, `guard` shows what a player would notice:
+After a change, run `guard` in the folder of the new project. It shows what a player would notice:
 
 ```sh
-npx --yes @egret/migrate@1.7.0 guard --project ./new-game
+npx --yes @egret/migrate@1.7.0 guard
 ```
 
 It exports the game as it is and as it was in the last commit, plays both along the steps in `design/steps`, and compares pictures, sounds and values. It ends with an error when something differs. Where the report goes is told at the beginning, and `--out` names another place. `--from main` takes another version. The old game is not needed for this. What you meant to change is listed as well: look at it, commit it, and the next `guard` begins there.
@@ -119,6 +123,6 @@ It exports the game as it is and as it was in the last commit, plays both along 
 - The agents have no shell in Claude Code and CodeBuddy, and stay in the folder of their piece. Codex works in its own sandbox: it writes to that folder alone and has no network, but can read other files of this computer. Your plugins, hooks and MCP servers are off while they work here.
 - Steps that an agent wrote run in a process that can read their folder and nothing more. Tests can read the project, and neither write nor reach the network.
 - The games play without the network, unless you pass `--online`.
-- The page answers on this computer alone, to whoever has the key in its address. While it runs, the address also stands in `page.json` in the folder of the migration. Give it to nobody.
+- The page and the games that you can play answer on this computer alone, to whoever has the key in the address. While it runs, the address also stands in `page.json` in the folder of the migration. Give it to nobody.
 
 Error codes that begin with `AUTO_` are in [Diagnostics](DIAGNOSTICS.md).

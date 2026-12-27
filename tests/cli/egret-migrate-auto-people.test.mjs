@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: Apache-2.0
+// What `auto` and `guard` are to somebody who has never used them: which folders they mean when none is named, what the
+// help says, and what the terminal says when something is missing, wrong or done. A program that calls them reads JSON.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { lastLines, placeOf } from '../../tools/egret-migrate/auto/command.mjs';
+import { helpOf } from '../../tools/egret-migrate/auto/say.mjs';
+import { wordsOf } from '../../tools/egret-migrate/auto/words.mjs';
+
+const AUTO = new URL('../../tools/egret-migrate/auto/', import.meta.url),
+  BIN = fileURLToPath(new URL('../bin.mjs', AUTO)),
+  isChinese = text => /\p{Script=Han}/u.test(text);
+
+function folder(t, files = {}) {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'egret5-people-')));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
+  for (const [name, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    fs.writeFileSync(path.join(dir, name), text);
+  }
+  return dir;
+}
+
+/** Runs the command. `node` is the version that it finds, and a `terminal` in a language is one somebody sits at. */
+function run(args, { cwd, node, terminal, language = terminal }) {
+  const before = [
+    ...(node
+      ? [`Object.defineProperty(process, 'versions', { value: { ...process.versions, node: '${node}' } });`]
+      : []),
+    ...(terminal ? ['process.stderr.isTTY = process.stdout.isTTY = true;'] : []),
+    ...(language
+      ? [
+          `const { resolvedOptions } = Intl.DateTimeFormat.prototype;
+          Intl.DateTimeFormat.prototype.resolvedOptions = function () {
+            return { ...resolvedOptions.call(this), locale: '${language}' };
+          };`
+        ]
+      : [])
+  ].join('\n');
+  return spawnSync(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(before)}`, BIN, ...args], {
+    cwd,
+    encoding: 'utf8'
+  });
+}
+
+test('whoever names no folder means the one they are in', t => {
+  const dir = folder(t, {
+      'boats/egretProperties.json': '{}',
+      'boats/src/Main.ts': '',
+      'other/egretProperties.json': '{}',
+      'new-migration/run.json': '{}',
+      'new/wing.project.json': '{}'
+    }),
+    at = name => path.join(dir, name);
+  assert.deepEqual(placeOf({}, at('boats')), { source: at('boats'), out: at('boats-egret7') });
+  assert.deepEqual(placeOf({ out: at('elsewhere') }, at('boats')), { source: at('boats'), out: at('elsewhere') });
+  assert.deepEqual(placeOf({ source: at('boats') }, dir), { source: at('boats'), out: at('boats-egret7') });
+  // In the new project it is the migration that made it.
+  assert.deepEqual(placeOf({}, at('new')), { out: at('new') });
+  // One that was begun knows its old project, whatever folder somebody is in now.
+  assert.deepEqual(placeOf({ out: at('new') }, at('other')), {});
+  assert.deepEqual(placeOf({ run: at('x') }, dir), {});
+  assert.deepEqual(placeOf({ source: at('boats'), out: at('x') }, dir), {});
+  for (const [given, here, about] of [
+    [{}, dir, /--source/],
+    [{ source: at('new') }, at('boats'), /new/],
+    [{}, at('boats/src'), /--source/]
+  ])
+    assert.throws(
+      () => placeOf(given, here),
+      error => error.code === 'MIGRATE_ARGUMENTS' && about.test(error.message) && isChinese(error.chinese)
+    );
+});
+
+test('the help names every option, and each one that it names is there', t => {
+  const cwd = folder(t),
+    optionsIn = text => new Set(text.match(/--[a-z][a-z-]*/g)),
+    all = run(['--help'], { cwd }).stdout;
+  // What most people need stands before the list of all commands.
+  assert.match(all.split('\negret-migrate ')[0], /egret-migrate auto/);
+  for (const command of ['auto', 'guard'])
+    for (const chinese of [false, true]) {
+      const known = optionsIn(all.split('\n').find(one => one.startsWith(`egret-migrate ${command} `))),
+        text = helpOf(command, chinese, 'AUTO.md');
+      assert.deepEqual([...optionsIn(text)].sort(), [...known].sort(), `${command}, ${chinese}`);
+      for (const line of text.split('\n')) assert.ok(line.length <= 120, line);
+      assert.equal(isChinese(text), chinese);
+    }
+  const { stdout } = run(['auto', '--help'], { cwd, language: 'zh-CN' });
+  assert.match(stdout, /在旧工程的文件夹里运行：\n {2}egret-migrate auto\n/);
+  assert.ok(fs.existsSync(/全部说明：(.*)/.exec(stdout)[1]));
+});
+
+test('somebody at a terminal is told in words what is wrong, and a program in JSON', t => {
+  const cwd = folder(t);
+  for (const [args, code, zh, en] of [
+    [['auto'], 'MIGRATE_ARGUMENTS', /这个文件夹里没有白鹭 5 的工程/, /holds no Egret 5 project/],
+    [['auto', '--sorce', 'x'], 'ERR_PARSE_ARGS_UNKNOWN_OPTION', /^--sorce 写得不对.*--help/, /--sorce/],
+    [['guard'], 'GUARD_INPUT', /没有 Egret Wing 的工程/, /no project of Egret Wing/]
+  ]) {
+    const [chinese, english, program] = [
+      run(args, { cwd, terminal: 'zh-CN' }),
+      run(args, { cwd, terminal: 'en-US' }),
+      run(args, { cwd, language: 'zh-CN' })
+    ];
+    for (const { status, stdout } of [chinese, english, program]) assert.deepEqual([status, stdout], [1, '']);
+    assert.match(chinese.stderr, zh);
+    assert.match(chinese.stderr, new RegExp(`\n（错误码 ${code}）\n$`));
+    assert.match(english.stderr, en);
+    assert.equal(isChinese(english.stderr), false);
+    const { status, diagnostic } = JSON.parse(program.stderr);
+    assert.deepEqual([status, diagnostic.code], ['failed', code]);
+    assert.match(diagnostic.message, en);
+  }
+});
+
+test('a Node that is too old is named before anything else is', t => {
+  const cwd = folder(t, { 'egretProperties.json': '{}' }),
+    old = { cwd, node: '24.1.0' };
+  const { status, stderr } = run(['auto'], { ...old, terminal: 'zh-CN' });
+  assert.equal(status, 1);
+  assert.match(stderr, /需要 Node\.js 26 或更新的版本，这台电脑上现在用的是 24\.1\.0。.*https:\/\/nodejs\.org/);
+  assert.match(
+    run(['guard'], { ...old, terminal: 'en-US' }).stderr,
+    /needs Node\.js 26 or newer, and this is 24\.1\.0/
+  );
+  assert.equal(JSON.parse(run(['auto'], old).stderr).diagnostic.code, 'MIGRATE_NODE');
+  assert.deepEqual(fs.readdirSync(cwd), ['egretProperties.json']);
+  // The other commands go on for as long as they can.
+  assert.match(run(['--version'], old).stdout, /^\d+\.\d+\.\d+\n$/);
+});
+
+test('every reason that ends a run is there in both languages', () => {
+  let count = 0;
+  for (const name of fs.readdirSync(AUTO).filter(one => /\.mjs$/.test(one) && one !== 'say.mjs')) {
+    const text = fs.readFileSync(new URL(name, AUTO), 'utf8');
+    assert.doesNotMatch(text, /\brefuse\(/, `${name} refuses in one language`);
+    for (const { index } of text.matchAll(/\brefuseIn\(/g)) {
+      // Its call ends where the line ends that stands as far left as the one it begins on.
+      const from = text.lastIndexOf('\n', index) + 1,
+        [, left] = /^(\s*)/.exec(text.slice(from)),
+        one = text.slice(index, index + 1 + text.slice(index).search(new RegExp(`\\);\n|\n${left}\\);`)));
+      // What is given as two together was put into both languages before.
+      assert.ok(isChinese(one) || /\.\.\.\w+/.test(one), `${name}: ${one}`);
+      count++;
+    }
+  }
+  assert.ok(count > 30, `${count}`);
+});
+
+test('whoever begins hears who writes, on whose account, and how another one can join', () => {
+  const both = event => [wordsOf(event), wordsOf(event, true)];
+  assert.deepEqual(both({ code: 'writers', agents: ['Codex'], own: true }), [
+    'Codex writes the game, on your own account.',
+    '由 Codex 来写，用你自己的额度。'
+  ]);
+  assert.equal(
+    both({ code: 'writers', agents: ['Claude Code', 'Codex'], own: true })[1],
+    '由 Claude Code 和 Codex 来写，用你自己的额度。'
+  );
+  assert.equal(both({ code: 'writers', agents: ['mine'], own: false })[0], 'mine writes the game.');
+  const [, joins] = both({ code: 'signed-out', agent: 'Claude Code', remedy: 'claude auth login', others: ['Codex'] }),
+    [, waits] = both({ code: 'signed-out', agent: 'Claude Code', remedy: 'claude auth login' });
+  assert.match(joins, /也可以一起来写.*下次就会用上：claude auth login$/);
+  assert.match(waits, /还不能开始.*这里会自动接着做：claude auth login$/);
+});
+
+test('the end tells where everything is, and what to do next', () => {
+  const report = {
+      ...{ project: '/games/boats-egret7', run: '/games/boats-egret7-migration', pieces: { all: 5 } },
+      ...{ questions: [], aside: [] }
+    },
+    told = (status, more = {}, chinese = true) =>
+      lastLines('auto', { ...report, status, ...more }, { chinese, stay: false, isPerson: true }).join('\n');
+  for (const status of ['finished', 'needs you', 'stopped', 'planned'])
+    for (const chinese of [false, true]) {
+      const text = told(status, {}, chinese);
+      assert.doesNotMatch(text, /undefined|\[object/, status);
+      assert.equal(isChinese(text), chinese);
+    }
+  assert.match(told('finished'), /新工程：\/games\/boats-egret7\n结果报告：.*report\.md\n[^\n]*npx @egret\/wing/);
+  assert.doesNotMatch(told('finished'), /想请你看一眼/);
+  assert.match(told('needs you', { questions: ['?'], aside: [{ id: 'a' }] }), /2 处想请你看一眼.*--note/);
+  assert.match(told('needs you', { questions: ['?'] }, false), /1 thing waits for your word/);
+  assert.match(told('planned'), /分成 5 块/);
+  assert.match(told('stopped'), /已经做好的都在 \/games\/boats-egret7-migration/);
+
+  const guard = (more, chinese = true) =>
+    lastLines(
+      'guard',
+      { status: 'different', report: '/r/index.html', screens: { look: [] }, failures: {}, ...more },
+      { chinese, isPerson: true }
+    ).join('\n');
+  assert.equal(guard({ status: 'same' }), '玩家不会注意到任何变化。\n报告：/r/index.html');
+  const many = guard({ screens: { look: Array.from({ length: 12 }, (_, n) => `way: ${n}`) } });
+  assert.match(many, /^有 12 幅画面不一样：\n {2}way: 0\n[^]*……还有 2 幅\n/);
+  assert.match(
+    guard({ sounds: { status: 'different' }, states: ['gold'], failures: { new: ['No "Buy"'] }, errors: ['x is 1'] }),
+    /^声音.*\n有些数值.*\n现在的游戏走到一半就停了：No "Buy"\n游戏报了错：x is 1\n/
+  );
+  assert.equal(isChinese(guard({ screens: { look: ['a'] } }, false)), false);
+});

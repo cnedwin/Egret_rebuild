@@ -1,0 +1,228 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * What `auto` and `guard` say to somebody who sits at a terminal: how they are used, how a run ended, and why one was
+ * refused, in the language of that person. A program that calls them reads JSON instead.
+ */
+
+/** Whether to speak Chinese: the language of the game counts, or else that of the computer. */
+export const speaksChinese = language => /^zh/i.test(language ?? Intl.DateTimeFormat().resolvedOptions().locale);
+
+/** Refuses in both languages. `message` is what a program reads, and `chinese` what a person in China sees. */
+export function refuseIn(code, message, chinese) {
+  throw Object.assign(new Error(message), { code, chinese });
+}
+
+/** How the user called this command, so that what it tells them to run next works as it stands. */
+export const calledAs = () => (process.env.npm_command === 'exec' ? 'npx @egret/migrate' : 'egret-migrate');
+
+/** Each option with its value, and what it does. */
+const OPTIONS = {
+  auto: [
+    [
+      ['Often used', '常用'],
+      ['--source <folder>', 'the Egret 5 project, if it is not the folder you are in', '旧工程，不写就是当前文件夹'],
+      ['--out <folder>', 'where the new project goes', '新工程放在哪里，不写就放在旧工程旁边'],
+      ['--show', 'only look at the page of a migration, and change nothing', '只看这次迁移的网页，什么也不改'],
+      ['--note <text>', 'a word for the agents, or something you want otherwise', '给 Agent 留话，或者提新的要求'],
+      [
+        '--agent <name>',
+        'use only this one: claude, codex or workbuddy. Repeat it for more',
+        '只用这一种：claude、codex 或 workbuddy。可以写几次'
+      ],
+      ['--workers <2>', 'how many pieces are written at the same time', '同时写几块'],
+      ['--steps <file>', 'a way through the game that you wrote yourself', '你自己写的一条走法'],
+      ['--until plan', 'begin the project and stop before anything is written', '建好工程就停下，先不写'],
+      ['--no-open', 'do not open the page in the browser', '不自动打开网页']
+    ],
+    [
+      ['What the original needs to run', '原作要这些才能运行时'],
+      ['--query <a=b>', 'a parameter in its address', '网址参数'],
+      ['--storage <json>', 'a saved game', '一份存档'],
+      ['--page <index.html>', 'another page to begin with', '换一个启动页'],
+      ['--old <folder>', 'a build that runs, instead of compiling the sources', '一份能运行的旧版，不再编译源码'],
+      ['--classic-modules <folder>', 'a release of Egret 5 for modules it lacks', '缺少引擎模块时，从这份白鹭 5 里取'],
+      ['--open-data-context <folder>', 'the ranking of friends of a WeChat game', '微信好友排行榜的目录'],
+      ['--online', 'let both games reach the network', '让两个游戏能联网']
+    ],
+    [
+      ['How it works', '怎样做'],
+      ['--explore <900>', 'seconds in which it plays the original by itself', '自己玩原作的秒数'],
+      ['--model <agent=model>', 'the model of an agent', '某个 Agent 用的模型'],
+      ['--effort <level>', 'how hard the agents think', 'Agent 的思考深度'],
+      ['--no-judge, --judge', 'without or with a second agent that compares', '要不要第二个 Agent 核对'],
+      ['--no-scout, --scout', 'without or with an agent that looks for the rest', '要不要 Agent 补探没走到的'],
+      ['--turns <24>', 'the presses of the first way through the original', '第一条走法按多少下'],
+      ['--view <720x1280>', 'the window', '窗口大小'],
+      ['--density <1>', 'pixels of the screen for each one of the window', '屏幕的像素密度'],
+      ['--seed <7>', 'another run of chance', '换一组随机数'],
+      ['--backend <name>', 'webgpu or webgl2 for the new game', '新游戏用 webgpu 或 webgl2'],
+      [
+        '--codex-sandbox <kind>',
+        'unelevated or elevated, on Windows',
+        'Windows 上 Codex 沙箱的方式：unelevated 或 elevated'
+      ]
+    ],
+    [
+      ['The new project', '新工程'],
+      ['--title <name>', 'its name', '名字'],
+      ['--id <name>', 'its short name, in Latin letters', '英文短名'],
+      ['--language <zh-CN>', 'its language, and that of this command', '语言，也是这条命令说的语言']
+    ],
+    [
+      ['Places and tools', '位置和工具'],
+      ['--run <folder>', 'where the state of the migration goes', '进度放在哪里'],
+      ['--port <number>', 'the port of the page', '网页的端口'],
+      ['--stay', 'keep the page open at the end', '做完以后网页仍然开着'],
+      ['--executable <file>', 'the browser to use', '用哪个浏览器'],
+      ['--wing <folder>', 'an Egret Wing of your own', '用你自己的 Egret Wing'],
+      ['--engine <file>', 'the engine, `egret2d.mjs`', '引擎文件 egret2d.mjs'],
+      ['--typescript, --esbuild, --playwright <module>', 'modules of your own', '用你自己的模块']
+    ]
+  ],
+  guard: [
+    [
+      ['Options', '选项'],
+      ['--project <folder>', 'the project, if it is not the folder you are in', '工程，不写就是当前文件夹'],
+      [
+        '--from <version>',
+        'compare with this version, and not with the last commit',
+        '和哪个版本比，不写就是上次提交的'
+      ],
+      ['--out <folder>', 'where the report goes', '报告放在哪里'],
+      ['--steps <file>', 'only this way through the game', '只走这一条走法'],
+      ['--view <720x1280>', 'the window', '窗口大小'],
+      ['--density <1>', 'pixels of the screen for each one of the window', '屏幕的像素密度'],
+      ['--seconds <900>', 'the time for each game', '每一边最多玩多少秒'],
+      ['--language <zh-CN>', 'the language of the game', '游戏的语言'],
+      ['--backend <name>', 'webgpu or webgl2', 'webgpu 或 webgl2'],
+      ['--executable <file>', 'the browser to use', '用哪个浏览器'],
+      ['--wing <folder>', 'an Egret Wing of your own', '用你自己的 Egret Wing'],
+      ['--playwright <module>', 'a module of your own', '用你自己的模块']
+    ]
+  ]
+};
+const ABOUT = {
+  auto: me => [
+    `Rewrites an Egret 5 game as a project of Egret 7, from the first look to the last comparison.
+
+Run it in the folder of the old project:
+  ${me} auto
+
+The new project goes beside it, as <old project>-egret7. The old one is only read. You can watch in the browser, and
+nothing waits for you. After a stop, the same command goes on from there.`,
+    `把白鹭 5 的旧工程重写成白鹭 7 的新工程，从研究原作一直做到新旧对照。
+
+在旧工程的文件夹里运行：
+  ${me} auto
+
+新工程放在它旁边，名字是 <旧工程>-egret7。旧工程只读，不会改动。进度在浏览器里看，中途不用回答什么。
+停下以后，再运行同一条命令就从原来的地方继续。`
+  ],
+  guard: me => [
+    `Plays the game as it is now against the version you committed last, and shows what a player would notice.
+
+Run it in the folder of the new project:
+  ${me} guard`,
+    `让现在的游戏和上次提交的版本照同样的步骤各玩一遍，指出玩家会注意到什么。
+
+在新工程的文件夹里运行：
+  ${me} guard`
+  ]
+};
+
+/** What stands for a value, in Chinese. The others are examples. */
+const VALUES = {
+  ...{ folder: '文件夹', file: '文件', name: '名字', text: '话', number: '数字', version: '版本' },
+  ...{ module: '模块', level: '程度', kind: '方式', agent: '名字', model: '模型' }
+};
+const inTheirWords = option => option.replace(/<[a-z=]+>/g, all => all.replace(/[a-z]+/g, one => VALUES[one] ?? one)),
+  /** How many columns of a terminal a text takes. */
+  columns = text => [...text].reduce((sum, one) => sum + (/[\u2e80-\uffef]/.test(one) ? 2 : 1), 0);
+
+/** How `command` is used. `guide` is the file that tells the rest. */
+export function helpOf(command, chinese, guide) {
+  const n = chinese ? 1 : 0,
+    lines = [ABOUT[command](calledAs())[n]];
+  for (const [title, ...options] of OPTIONS[command]) {
+    const list = options.map(([name, ...words]) => [chinese ? inTheirWords(name) : name, words[n]]),
+      width = Math.min(30, Math.max(...list.map(([name]) => columns(name))) + 2);
+    lines.push('', `${title[n]}${chinese ? '：' : ':'}`);
+    for (const [name, words] of list) {
+      const room = width - columns(name);
+      lines.push(room > 0 ? `  ${name}${' '.repeat(room)}${words}` : `  ${name}\n  ${' '.repeat(width)}${words}`);
+    }
+  }
+  return [...lines, '', chinese ? `全部说明：${guide}` : `The guide: ${guide}`].join('\n');
+}
+
+/** Where everything is after `auto`, and what to do next. How it ended was told before. */
+function endOfAuto({ status, project, run, pieces, questions = [], aside = [] }, chinese) {
+  if (!project) return '';
+  const me = calledAs(),
+    asks = questions.length + aside.length,
+    list = {
+      planned: [
+        [`${pieces?.all} pieces are planned in ${project}.`, `工程建好了，分成 ${pieces?.all} 块：${project}`],
+        ['Run the same command without `--until plan` to have them written.', '去掉 --until plan 再运行，就开始写。']
+      ],
+      stopped: [[`What was done so far is in ${run}`, `已经做好的都在 ${run}`]]
+    }[status] ?? [
+      [`The new project: ${project}`, `新工程：${project}`],
+      [`The report: ${run}/report.md`, `结果报告：${run}/report.md`],
+      ...(asks
+        ? [
+            [
+              `${asks} ${asks === 1 ? 'thing waits' : 'things wait'} for your word there. Answer with: ${me} auto --out "${project}" --note "…"`,
+              `报告里有 ${asks} 处想请你看一眼。可以这样回答：${me} auto --out "${project}" --note "……"`
+            ]
+          ]
+        : []),
+      [
+        'To go on with the game: run `npx @egret/wing`, and open the folder of the new project there.',
+        '接着做这款游戏：运行 npx @egret/wing，在「打开电脑上已有的游戏文件夹」里选新工程。'
+      ],
+      [
+        `After a change, run \`${me} guard\` in the new project. It shows what a player would notice.`,
+        `改动以后，在新工程的文件夹里运行 ${me} guard，看看玩家会注意到什么。`
+      ]
+    ];
+  return list.map(both => both[chinese ? 1 : 0]).join('\n');
+}
+
+/** What `guard` found, in a few lines. */
+function endOfGuard({ status, report, screens, sounds, states, failures, errors }, chinese) {
+  const say = (en, zh) => (chinese ? zh : en),
+    { look = [] } = screens,
+    more = look.length - 10;
+  if (['same', 'close'].includes(status))
+    return [
+      say('A player would notice no change.', '玩家不会注意到任何变化。'),
+      say(`The report: ${report}`, `报告：${report}`)
+    ].join('\n');
+  return [
+    ...(look.length
+      ? [
+          say(
+            `${look.length} ${look.length === 1 ? 'screen is' : 'screens are'} different:`,
+            `有 ${look.length} 幅画面不一样：`
+          ),
+          ...look.slice(0, 10).map(name => `  ${name}`),
+          ...(more > 0 ? [say(`  … and ${more} more`, `  ……还有 ${more} 幅`)] : [])
+        ]
+      : []),
+    ...(sounds?.status === 'different' ? [say('Some sounds are different.', '声音有不一样的地方。')] : []),
+    ...(states?.length ? [say('Some of the saved numbers are different.', '有些数值不一样。')] : []),
+    ...(failures?.new?.length
+      ? [say(`The game now stops on the way: ${failures.new[0]}`, `现在的游戏走到一半就停了：${failures.new[0]}`)]
+      : []),
+    ...(errors?.length ? [say(`It reports errors: ${errors[0]}`, `游戏报了错：${errors[0]}`)] : []),
+    say(`The pictures of both are in the report: ${report}`, `两边的图都在报告里：${report}`),
+    say(
+      'If this is what you wanted, commit it. The next `guard` counts from there.',
+      '如果这正是你想要的，就提交一次，下一次 guard 从那里算起。'
+    )
+  ].join('\n');
+}
+
+/** What the terminal says at the end of a command, after what it told on the way. */
+export const endOf = (command, report, chinese) => (command === 'guard' ? endOfGuard : endOfAuto)(report, chinese);

@@ -6,7 +6,7 @@ Egret Migrate 停下来或需要提醒时，会给出一个诊断码。本页逐
 
 ## 诊断码出现在哪里
 
-命令失败时，退出码为 1，并在标准错误里写一行 JSON：
+命令失败时，退出码为 1，并在标准错误里写一行 JSON。直接在终端里运行 `auto` 和 `guard` 时，它们用文字说明原因，最后写上诊断码。JSON 是这样的：
 
 ```json
 {"status":"failed","diagnostic":{"code":"…","message":"…","details":{}},"next":"…"}
@@ -33,7 +33,7 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 
 | 诊断码 | 工具发现了什么 | 怎么办 |
 | --- | --- | --- |
-| `AUTO_ARGUMENTS` | 没有写 `--source`，或者那个目录里没有 `egretProperties.json`。 | 传入白鹭 5 游戏的工程目录。接着做一次迁移时，只写 `--out` 就行。 |
+| `AUTO_ARGUMENTS` | 某个参数用不了：`--source` 的目录里没有 `egretProperties.json`，`--run` 的目录是另一次迁移的，或者 `--steps` 的文件不存在、和别的重名、引用了它文件夹以外的文件。 | 按 `message` 改正。在旧工程的文件夹里运行时，不需要写 `--source` 和 `--out`。 |
 | `AUTO_OUTPUT` | 新工程的目录或迁移目录里已经有别的东西，或者放在了旧工程里面。 | 按 `message` 说的，用 `--out` 或 `--run` 指定旧工程以外的新目录。 |
 | `AUTO_RUNNING` | 另一个进程正在做这次迁移，`message` 写着是哪个，还有它的网页地址。 | 打开那个网页看，或者先用 Ctrl+C 让它停下。如果那个进程其实是别的程序，就删掉迁移目录里的 `running.json`。 |
 | `AUTO_STATE` | 迁移目录是别的版本写的，记录格式不一样。 | 用开始时的那个版本继续，或者换一个新目录重新开始。 |
@@ -175,6 +175,7 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 | 诊断码 | 工具发现了什么 | 怎么办 |
 | --- | --- | --- |
 | `MIGRATE_ARGUMENTS` | 缺少必填参数，没有这个命令，取值超出范围，或者两个参数不能同时使用。也可能是命令需要 esbuild、Playwright 或白鹭 7 浏览器文件，却没有找到。 | 按 `message` 处理：它会写明缺了什么或哪里拼错了，并给出这条命令的参数。`egret-migrate doctor` 会列出缺少的工具。 |
+| `MIGRATE_NODE` | 这台电脑上的 Node.js 太旧。`auto` 和 `guard` 一开始就检查，其他命令在用到它没有的功能时才会停下。 | 从 [nodejs.org](https://nodejs.org) 安装 Node.js 26 或更新的版本，重新打开终端，再运行同一条命令。 |
 | `MIGRATE_FAILED` | 错误本身没有诊断码。例如参数指定的文件里 JSON 损坏，或者 `--steps` 文件有语法错误。 | 看 `message`，它是原始错误的文字。 |
 
 ## convert、inspect 与 gap-report

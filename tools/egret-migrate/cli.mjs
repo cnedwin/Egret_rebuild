@@ -19,6 +19,7 @@ import { comparePort, openBrowser } from './compare.mjs';
 import { inspectRoutes } from './inspect-routes.mjs';
 import { portProject } from './port.mjs';
 import { runAuto, runGuard } from './auto/command.mjs';
+import { calledAs, helpOf, speaksChinese } from './auto/say.mjs';
 import { beginRewrite } from './rewrite/project.mjs';
 import { reviewRewrite } from './rewrite/review.mjs';
 import { reviewSummary } from './rewrite/review-report.mjs';
@@ -37,8 +38,8 @@ import { buildUpgradeProfile, upgradeConvertedProject } from './upgrade.mjs';
 export { MIGRATE_CLI_VERSION };
 const skillSourceDir = fileURLToPath(new URL('./skill', import.meta.url));
 const requiredChecks = ['first-action', 'round-finished', 'restart', 'first-action-after-restart', 'save-restored'];
-const usage = `egret-migrate auto --source <Egret 5 project> --out <new project> [--run <folder of the migration>] [--agent claude|codex|codebuddy|<trusted mjs>]... [--model <agent>=<model>]... [--effort <level>] [--codex-sandbox unelevated|elevated] [--workers <2>] [--explore <900>] [--steps <mjs>]... [--note <text>]... [--until plan] [--show] [--stay] [--no-judge | --judge] [--no-scout | --scout] [--no-open] [--port <number>] [--id <project-id>] [--title <name>] [--language zh-CN] [--view 720x1280] [--density 1] [--storage <json>] [--query <a=b>] [--seed 7] [--turns <24>] [--page <index.html>] [--old <folder of a running build>] [--backend webgpu|webgl2] [--open-data-context <folder of the ranking of friends>] [--classic-modules <folder of an Egret 5 release>] [--engine <egret2d.mjs>] [--wing <folder of Egret Wing>] [--typescript <5.x module>] [--esbuild <module>] [--playwright <module>] [--executable <browser>] [--online]
-egret-migrate guard --project <project of the rewrite> [--from <version in Git>] [--out <new directory>] [--steps <mjs>]... [--view 720x1280] [--density 1] [--language zh-CN] [--backend webgpu|webgl2] [--seconds 300] [--wing <folder of Egret Wing>] [--playwright <module>] [--executable <browser>]
+const usage = `egret-migrate auto [--source <Egret 5 project>] [--out <new project>] [--run <folder of the migration>] [--agent claude|codex|codebuddy|<trusted mjs>]... [--model <agent>=<model>]... [--effort <level>] [--codex-sandbox unelevated|elevated] [--workers <2>] [--explore <900>] [--steps <mjs>]... [--note <text>]... [--until plan] [--show] [--stay] [--no-judge | --judge] [--no-scout | --scout] [--no-open] [--port <number>] [--id <project-id>] [--title <name>] [--language zh-CN] [--view 720x1280] [--density 1] [--storage <json>] [--query <a=b>] [--seed 7] [--turns <24>] [--page <index.html>] [--old <folder of a running build>] [--backend webgpu|webgl2] [--open-data-context <folder of the ranking of friends>] [--classic-modules <folder of an Egret 5 release>] [--engine <egret2d.mjs>] [--wing <folder of Egret Wing>] [--typescript <5.x module>] [--esbuild <module>] [--playwright <module>] [--executable <browser>] [--online]
+egret-migrate guard [--project <project of the rewrite>] [--from <version in Git>] [--out <new directory>] [--steps <mjs>]... [--view 720x1280] [--density 1] [--language zh-CN] [--backend webgpu|webgl2] [--seconds 300] [--wing <folder of Egret Wing>] [--playwright <module>] [--executable <browser>]
 egret-migrate study --source <Egret 5 project> --out <new directory> [--steps <trusted mjs>]... [--explore <seconds>] [--turns <24>] [--old <folder of a running build>] [--view 720x1280] [--density 1] [--language zh-CN] [--storage <json>] [--query <a=b>] [--seed 7] [--seconds 300] [--page <index.html>] [--classic-modules <folder of an Egret 5 release>] [--engine <egret2d.mjs>] [--typescript <5.x module>] [--esbuild <module>] [--playwright <module>] [--executable <browser>] [--headed] [--online] [--confined] [--live <directory>]
 egret-migrate rewrite --source <Egret 5 project> --study <directory of study> --out <new directory> [--id <project-id>] [--title <name>] [--language zh-CN] [--open-data-context <folder of the ranking of friends>] [--typescript <5.x module>] [--playwright <module>] [--executable <browser>]
 egret-migrate review --study <directory of study> --game <web pages of the rewrite, or its project> --out <new directory> [--steps <trusted mjs>]... [--project <project of the rewrite>] [--engine <egret2d.mjs>] [--old <folder of a running build>] [--view 720x1280] [--density 1] [--backend webgpu|webgl2] [--language zh-CN] [--storage <json>] [--query <a=b>] [--seed 7] [--seconds 300] [--playwright <module>] [--executable <browser>] [--headed] [--online] [--confined] [--live <directory>]
@@ -495,9 +496,9 @@ const commands = {
     booleans: ['show', 'stay', 'no-judge', 'judge', 'no-scout', 'scout', 'no-open', 'online']
   },
   guard: {
-    need: ['project'],
+    need: [],
     extra: [
-      ...['from', 'out', 'steps', 'view', 'density', 'language', 'backend', 'seconds', 'wing', 'playwright'],
+      ...['project', 'from', 'out', 'steps', 'view', 'density', 'language', 'backend', 'seconds', 'wing', 'playwright'],
       'executable'
     ],
     several: ['steps']
@@ -634,11 +635,28 @@ const commands = {
 };
 
 /** The line of the usage text that gives the options of one command. */
+/** What most people need, before the list of all commands. */
+const inShort = chinese =>
+  chinese
+    ? `把白鹭 5 的游戏带到白鹭 7。
+
+多数游戏只要一条命令。在旧工程的文件夹里运行：
+  ${calledAs()} auto
+
+它的选项用 \`${calledAs()} auto --help\` 查看。下面是全部命令：
+`
+    : `Brings Egret 5 games to Egret 7.
+
+Most games need one command, run in the folder of the old project:
+  ${calledAs()} auto
+
+\`${calledAs()} auto --help\` tells its options. These are all the commands:
+`;
 const usageOf = command => usage.split('\n').find(one => one.startsWith(`egret-migrate ${command} `));
 
 export async function runCli([command, ...args]) {
   if (!command || command === '--help' || command === '-h') {
-    console.log(usage);
+    console.log(`${inShort(speaksChinese())}\n${usage}`);
     return;
   }
   if (command === '--version' || command === '-v') {
@@ -652,8 +670,16 @@ export async function runCli([command, ...args]) {
       'MIGRATE_ARGUMENTS',
       `There is no command ${JSON.stringify(command)}. The commands are ${Object.keys(commands).join(', ')}. \`egret-migrate <command> --help\` gives the options of one.`
     );
+  const forPeople = ['auto', 'guard'].includes(command);
+  if (forPeople && (args.includes('--help') || args.includes('-h'))) {
+    const chinese = speaksChinese();
+    console.log(
+      helpOf(command, chinese, fileURLToPath(new URL(chinese ? './AUTO.zh-CN.md' : './AUTO.md', import.meta.url)))
+    );
+    return;
+  }
   if (args.includes('--help') || args.includes('-h')) {
-    const guide = ['auto', 'guard', 'study', 'rewrite', 'review'].includes(command)
+    const guide = ['study', 'rewrite', 'review'].includes(command)
       ? './REWRITE.md'
       : ['port', 'compare'].includes(command)
         ? './PORT.md'
@@ -661,16 +687,25 @@ export async function runCli([command, ...args]) {
     console.log(`${usageOf(command)}\n\nThe guide explains it: ${fileURLToPath(new URL(guide, import.meta.url))}`);
     return;
   }
-  const { values } = parseArgs({
-    args,
-    options: Object.fromEntries([
+  const parse = options => {
+    try {
+      return parseArgs({ args, options }).values;
+    } catch (error) {
+      const [option] = /--?[\w-]+/.exec(error.message) ?? [];
+      if (error.code?.startsWith('ERR_PARSE_ARGS'))
+        error.chinese = `${option ? `${option} 写得不对，或者没有这个选项` : '参数写得不对'}。用 --help 查看全部选项。`;
+      throw error;
+    }
+  };
+  const values = parse(
+    Object.fromEntries([
       ...[...syntax.need, ...syntax.extra].map(name => [
         name,
         { type: 'string', multiple: syntax.several?.includes(name) === true }
       ]),
       ...(syntax.booleans ?? []).map(name => [name, { type: 'boolean' }])
     ])
-  });
+  );
   const missing = syntax.need.filter(key => !values[key]).map(key => `--${key}`);
   if (missing.length)
     refuse('MIGRATE_ARGUMENTS', `\`${command}\` also needs ${missing.join(' and ')}. Usage: ${usageOf(command)}`);
@@ -722,10 +757,11 @@ export async function runCli([command, ...args]) {
     // `convert` turns the code itself into code of Egret 7, and so takes only what it knows. The other two ways read
     // every project: one makes a project of Egret 7 of it, and the other keeps it as it is.
     if (['convert', 'inspect', 'gap-report'].includes(command) && error.code !== 'MIGRATE_ARGUMENTS')
-      error.next = `Run \`egret-migrate study --source ${values.source} --out <new-folder>\` to begin a rewrite: the game becomes a project of Egret 7 that Wing opens and edits. To have the game run on Egret 7 with its own code, skins, resources and modules, run \`egret-migrate port --source ${values.source} --out <new-folder>\`.`;
+      error.next = `Run \`egret-migrate auto --source ${values.source} --out <new-folder>\` to have the game rewritten: it becomes a project of Egret 7 that Wing opens and edits. To have the game run on Egret 7 with its own code, skins, resources and modules, run \`egret-migrate port --source ${values.source} --out <new-folder>\`.`;
     throw error;
   }
-  console.log(json(report));
+  // Somebody at a terminal was told in words.
+  if (!(forPeople && process.stdout.isTTY && process.stderr.isTTY)) console.log(json(report));
   // A migration ends with an error while something of it is left. A comparison ends with an error unless both sides look the same, a review also while the ledger is not filled in,
   // and a study if the original could not be played.
   const passes = {

@@ -40,7 +40,7 @@ const CAUSES = {
   quota: ['has used up its allowance', '的额度用完了'],
   busy: ['is asked too often', '请求太频繁，被限流了'],
   network: ['cannot reach its service', '连不上它的服务'],
-  'signed-out': ['is not signed in', '还没有登录'],
+  'signed-out': ['works only after somebody has signed in', '要先登录一次才能用'],
   sandbox: ['cannot start its sandbox', '的沙箱启动不了'],
   disk: ['has no room left on the disk', '没有磁盘空间了']
 };
@@ -103,7 +103,13 @@ export function broughtOver({ aside, all }) {
 }
 
 const EVENTS = {
-  stage: ({ stage }) => [STAGE_WORDS[stage][0], STAGE_WORDS[stage][1]],
+  stage: ({ stage, minutes }) =>
+    minutes
+      ? [
+          `${STAGE_WORDS[stage][0]}: it plays the game by itself, for ${many(minutes, 'minute')} at most`,
+          `${STAGE_WORDS[stage][1]}：先自己玩一遍，最多 ${minutes} 分钟`
+        ]
+      : STAGE_WORDS[stage],
   restored: () => [
     'What was known last could not be read, as after a power cut. It goes on from the copy of a minute before.',
     '最后一次记录读不出来了，可能是断过电。现在用大约一分钟前的备份接着做。'
@@ -116,15 +122,19 @@ const EVENTS = {
           `${name} ${version} 太旧，不能把它限制在文件夹里工作，请更新。`
         ]
       : [`${name} is not on this computer.`, `这台电脑上没有 ${name}。`],
+  writers: ({ agents, own }) => [
+    `${agents.join(' and ')} ${agents.length === 1 ? 'writes' : 'write'} the game${own ? ', on your own account' : ''}.`,
+    `由 ${agents.join(' 和 ')} 来写${own ? '，用你自己的额度' : ''}。`
+  ],
   'signed-out': ({ agent, remedy, others = [] }) =>
     others.length
       ? [
-          `${others.join(' and ')} ${others.length === 1 ? 'writes' : 'write'} the game. ${agent} takes no part: nobody is signed in to its command line.`,
-          `由 ${others.join('、')} 来写。${agent} 这次不参加，因为它的命令行还没有登录。`
+          `${agent} can join in from the next run on. Run this once in a terminal and do what it asks: ${remedy}`,
+          `${agent} 也可以一起来写：在终端里运行一次下面的命令，照它说的做完，下次就会用上：${remedy}`
         ]
       : [
-          `Nobody is signed in to the command line of ${agent}. Run this once in a terminal, and the work goes on by itself: ${remedy}`,
-          `${agent} 的命令行还没有登录。在终端运行一次下面的命令，登录后会自动接着做：${remedy}`
+          `${agent} cannot begin yet. Run this once in another terminal and do what it asks. The work here goes on by itself: ${remedy}`,
+          `${agent} 还不能开始。另开一个终端，运行一次下面的命令，照它说的做完，这里会自动接着做：${remedy}`
         ],
   studied: ({ does, ran, skins, skinsSeen }) => [
     `The original does ${does} things. ${ran} of them ran while it was played, and ${skinsSeen} of ${skins} interfaces were seen.`,
@@ -226,7 +236,7 @@ const EVENTS = {
   paused: () => ['Paused. What runs now ends first.', '已暂停，正在进行的这一步做完就停。'],
   continued: () => ['Goes on', '继续'],
   stopped: () => ['Stopped. The same command goes on from here.', '已停下。再运行同一条命令就从这里继续。'],
-  failed: ({ message }) => [`Failed: ${message}`, `出错了：${message}`],
+  failed: ({ message, chinese }) => [`Failed: ${message}`, `出错了：${chinese ?? message}`],
   finished: event => {
     const but = exceptions(event);
     return but[0].length

@@ -297,19 +297,16 @@ function checkAuto(dir, bin) {
   const home = path.dirname(bin),
     source = path.join(dir, 'no-game');
   fs.mkdirSync(source);
-  for (const file of ['index.html', 'style.css', 'app.mjs'])
+  for (const file of ['index.html', 'style.css', 'app.mjs', 'play.html', 'play.mjs'])
     assert.ok(fs.statSync(path.join(home, 'auto/page', file)).size, file);
   // The page takes its words from the same file as the command.
   for (const file of ['auto/words.mjs', 'rewrite/steps-child.mjs', 'AUTO.md', 'AUTO.zh-CN.md'])
     assert.ok(fs.statSync(path.join(home, file)).size, file);
-  const run = spawnSync(
-    process.execPath,
-    [bin, 'auto', '--source', source, '--out', path.join(dir, 'x'), '--no-open'],
-    {
-      cwd: dir,
-      encoding: 'utf8'
-    }
-  );
+  const call = (...args) => spawnSync(process.execPath, [bin, ...args], { cwd: dir, encoding: 'utf8' }),
+    help = call('auto', '--help').stdout;
+  assert.match(help, /egret-migrate auto\n/);
+  assert.ok(fs.existsSync(/(?:The guide: |全部说明：)(.*)/.exec(help)[1]), 'the guide that the help names is there');
+  const run = call('auto', '--source', source, '--out', path.join(dir, 'x'), '--no-open');
   assert.equal(run.status, 1);
   assert.equal(JSON.parse(run.stderr.trim().split('\n').at(-1)).diagnostic.code, 'AUTO_ARGUMENTS', run.stderr);
 }

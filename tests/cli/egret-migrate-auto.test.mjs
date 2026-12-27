@@ -1430,7 +1430,10 @@ test('every event has words in both languages', () => {
     ),
     codes = [...sources.join('\n').matchAll(/state\.note\('([\w-]+)'/g)].map(([, code]) => code);
   assert.ok(codes.length > 20);
-  const event = { text: 'x', cause: 'quota', stage: 'write', agent: 'One', was: 'Two', minutes: 5, names: ['01'] };
+  const event = {
+    ...{ text: 'x', cause: 'quota', stage: 'write', agent: 'One', was: 'Two', minutes: 5, names: ['01'] },
+    agents: ['One', 'Two']
+  };
   for (const code of codes) assert.notEqual(wordsOf({ code, ...event }, true), code);
   assert.equal(
     wordsOf({ code: 'checked', open: 3, types: 2, ledger: 1, turn: 1 }),

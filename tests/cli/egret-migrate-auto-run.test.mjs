@@ -69,7 +69,7 @@ async function begin(t) {
     'world.json': WORLD
   });
   const { agent } = await import(pathToFileURL(at('agent.mjs')).href),
-    held = { asked: [] },
+    held = { asked: [], ends: [] },
     events = [];
   let number = 0;
   agent.run = ({ folder, prompt }) => {
@@ -109,6 +109,7 @@ async function begin(t) {
             Object.assign(held, { state, wake });
             state.listen(({ event }) => event && events.push(event.code));
           },
+          ended: report => held.ends.push(report.status),
           ...given
         }
       ),
@@ -257,6 +258,7 @@ test('what goes wrong on the way is made good, and what is wanted later is done 
     isOver = async () => {
       while (held.state.run.status !== 'finished') await pause(20);
     };
+  held.ends = [];
   await pause(100);
   await isOver();
   doAct(held.state, 'note', { text: 'Make the boat blue.' }, { wake: held.wake, stop() {} });
@@ -265,6 +267,8 @@ test('what goes wrong on the way is made good, and what is wanted later is done 
   const wish = held.state.run.jobs.at(-1);
   assert.deepEqual([wish.asked, wish.status, wish.met], ['Make the boat blue.', 'done', true]);
   assert.deepEqual(calls('review').at(-1).ways, ['01', 'x-more', 'x-shop', 'late'], 'it may have broken something');
+  // Whoever sits at the terminal hears each time how it ended, and not only once they close the page.
+  assert.deepEqual(held.ends, ['finished', 'finished']);
   stopping.abort(new Error('stopped'));
   assert.equal((await ended).status, 'finished');
 

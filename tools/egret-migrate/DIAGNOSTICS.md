@@ -6,7 +6,7 @@ Egret Migrate gives a code whenever it stops or has something to point out. For 
 
 ## Where a code appears
 
-A command that fails ends with exit code 1 and writes one line of JSON to standard error:
+A command that fails ends with exit code 1 and writes one line of JSON to standard error. At a terminal, `auto` and `guard` say the reason in words and put the code after it. The JSON looks like this:
 
 ```json
 {"status":"failed","diagnostic":{"code":"…","message":"…","details":{}},"next":"…"}
@@ -33,7 +33,7 @@ These two run the commands below and may end with their codes too: `message` the
 
 | Code | What the tool found | What to do |
 | --- | --- | --- |
-| `AUTO_ARGUMENTS` | `--source` is missing, or the folder has no `egretProperties.json`. | Pass the project folder of the Egret 5 game. To go on with a migration, `--out` alone is enough. |
+| `AUTO_ARGUMENTS` | An option cannot be used: the folder of `--source` has no `egretProperties.json`, that of `--run` belongs to another migration, or a file of `--steps` is missing, has the name of another one or imports something outside its folder. | Correct what `message` names. In the folder of the old project, neither `--source` nor `--out` is needed. |
 | `AUTO_OUTPUT` | The new project or the folder of the migration already holds something else, or lies in the old project. | Name a new folder outside with `--out` or `--run`, as `message` says. |
 | `AUTO_RUNNING` | Another process works on this migration. `message` names it, and the address of its page. | Look at that page, or stop the process with Ctrl+C first. If that process is something else, delete `running.json` in the folder of the migration. |
 | `AUTO_STATE` | The folder of the migration was written by a version that keeps its notes in another form. | Go on with the version that began it, or begin in a new folder. |
@@ -175,6 +175,7 @@ The renderer counts these engine warnings in `renderer.diagnostics.warnings`.
 | Code | What the tool found | What to do |
 | --- | --- | --- |
 | `MIGRATE_ARGUMENTS` | A required option is missing, the command does not exist, a value is out of range, or two options exclude each other. Or the command needs esbuild, Playwright or an Egret 7 browser bundle and did not find it. | Follow `message`: it names what is missing or misspelled and gives the options of the command. `egret-migrate doctor` shows which tools are missing. |
+| `MIGRATE_NODE` | The Node.js of this computer is too old. `auto` and `guard` look first, and the other commands stop once they need something that it does not have. | Install Node.js 26 or newer from [nodejs.org](https://nodejs.org), open the terminal anew, and run the same command again. |
 | `MIGRATE_FAILED` | An error that has no code of its own. Examples are damaged JSON in a file given as an option, and a `--steps` file with a syntax error. | Read `message`, which is the text of the original error. |
 
 ## convert, inspect and gap-report

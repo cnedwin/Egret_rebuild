@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { refuse } from '../inspect.mjs';
+import { refuseIn } from './say.mjs';
 
 const TURN_MS = 60 * 60_000,
   /** An agent that says nothing for so long has stopped. */
@@ -224,12 +224,18 @@ export async function findAgents({ agents = [], models = {}, sandbox } = {}) {
   for (const word of agents.length ? agents : Object.keys(PROGRAMS)) {
     if (/\.m?js$/.test(word)) {
       const module = await import(pathToFileURL(path.resolve(word)).href);
-      if (typeof module.default !== 'function') refuse('AUTO_AGENT', `${word} exports no agent by default.`);
+      if (typeof module.default !== 'function')
+        refuseIn('AUTO_AGENT', `${word} exports no agent by default.`, `${word} 没有默认导出一个 Agent 函数。`);
       found.push({ kind: 'module', name: module.name ?? path.basename(word, path.extname(word)), run: module.default });
       continue;
     }
     const kind = kindOf(word);
-    if (!Object.hasOwn(PROGRAMS, kind)) refuse('AUTO_AGENT', `${word} is no agent. Give claude, codex or codebuddy.`);
+    if (!Object.hasOwn(PROGRAMS, kind))
+      refuseIn(
+        'AUTO_AGENT',
+        `${word} is no agent. Give claude, codex or workbuddy.`,
+        `没有叫 ${word} 的 Agent。可以写 claude、codex 或 workbuddy。`
+      );
     const { name, least, status, nobody, signIn } = PROGRAMS[kind],
       file = process.env[`EGRET_MIGRATE_${kind.toUpperCase()}`] || findCommand(kind),
       answer = file && (await ask(file, ['--version'])),

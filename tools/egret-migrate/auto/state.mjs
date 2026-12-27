@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { refuse } from '../inspect.mjs';
+import { refuseIn } from './say.mjs';
 
 const SCHEMA = 1,
   /** How many events a page gets when it opens. All of them stay in the file. */
@@ -70,9 +70,10 @@ export function openState(folder, first) {
   fs.mkdirSync(folder, { recursive: true });
   const holder = holderOf(lock);
   if (holder)
-    refuse(
+    refuseIn(
       'AUTO_RUNNING',
-      `This migration is running already, as process ${holder}. Its folder is ${folder}. If that process is something else, delete ${lock}.`
+      `This migration is running already, as process ${holder}. Its folder is ${folder}. If that process is something else, delete ${lock}.`,
+      `这次迁移已经在进行了（进程 ${holder}），进度在 ${folder}。如果那个进程其实是别的程序，删掉 ${lock} 就行。`
     );
   writeWhole(lock, JSON.stringify({ pid: process.pid }));
 
@@ -81,9 +82,18 @@ export function openState(folder, first) {
   if (fs.existsSync(file)) {
     run = readRun(folder);
     restored = !read(file);
-    if (!run) refuse('AUTO_STATE', `${file} cannot be read, and neither can ${spare}. Begin in a new folder.`);
+    if (!run)
+      refuseIn(
+        'AUTO_STATE',
+        `${file} cannot be read, and neither can ${spare}. Begin in a new folder.`,
+        `${file} 和它的备份 ${spare} 都读不出来了。请换一个新文件夹重新开始。`
+      );
     if (run.schemaVersion !== SCHEMA)
-      refuse('AUTO_STATE', `${file} was written by another version of Egret Migrate. Begin in a new folder.`);
+      refuseIn(
+        'AUTO_STATE',
+        `${file} was written by another version of Egret Migrate. Begin in a new folder.`,
+        `${file} 是别的版本的 Egret Migrate 写的。请用那个版本接着做，或者换一个新文件夹重新开始。`
+      );
   } else run = { schemaVersion: SCHEMA, began: new Date().toISOString(), ...first };
 
   const recent = fs.existsSync(log)

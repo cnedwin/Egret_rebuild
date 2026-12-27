@@ -8,8 +8,8 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { refuse } from '../inspect.mjs';
 import { unzipInto } from './unzip.mjs';
+import { refuseIn } from './say.mjs';
 
 const HOST = '127.0.0.1',
   /** Fetching an engine takes as long as the network does. */
@@ -69,7 +69,11 @@ export async function startWing({ bin, home, signal }) {
   async function begin() {
     for (const until = Date.now() + START_MS; ; await pause(200)) {
       if (ended || Date.now() > until)
-        refuse('AUTO_WING', `Egret Wing did not start. Its last words are in ${path.join(home, 'wing.log')}.`);
+        refuseIn(
+          'AUTO_WING',
+          `Egret Wing did not start. Its last words are in ${path.join(home, 'wing.log')}.`,
+          `Egret Wing 没有启动起来，原因写在 ${path.join(home, 'wing.log')} 的最后。`
+        );
       signal?.throwIfAborted();
       try {
         return await ask('/health', undefined, 2000);
@@ -102,7 +106,11 @@ export async function startWing({ bin, home, signal }) {
         const now = await (await ask(`/projects/${id}/engine`, { engine }, ENGINE_MS)).json();
         if (now.state === 'ready' && now.engine?.choice === engine) break;
         if (Date.now() > until)
-          refuse('AUTO_ENGINE', `Egret Wing could not fetch Egret ${engine}. ${now.message ?? now.error ?? ''}`.trim());
+          refuseIn(
+            'AUTO_ENGINE',
+            `Egret Wing could not fetch Egret ${engine}. ${now.message ?? now.error ?? ''}`.trim(),
+            `白鹭 ${engine} 没有下载下来，多半是网络的问题。${now.message ?? now.error ?? ''}`.trim()
+          );
       }
       return id;
     },

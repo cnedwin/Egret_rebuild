@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { keepClock, linesOf, runGuard } from '../../tools/egret-migrate/auto/command.mjs';
+import { keepClock, lastLines, runGuard } from '../../tools/egret-migrate/auto/command.mjs';
 import { guardProject } from '../../tools/egret-migrate/auto/guard.mjs';
 import { serveRun } from '../../tools/egret-migrate/auto/server.mjs';
 import { startWing } from '../../tools/egret-migrate/auto/wing.mjs';
@@ -69,6 +69,9 @@ class Element {
   }
   append(...all) {
     for (const one of all) this.insertBefore(one, null);
+  }
+  prepend(one) {
+    this.insertBefore(one, this.childNodes[0]);
   }
   insertBefore(one, before) {
     if (one instanceof Element) {
@@ -158,23 +161,26 @@ function documentOf(html) {
   };
 }
 
-/** Opens the page as a browser would, and gives what it shows after each message. */
-async function openPage(t, language = 'zh-CN') {
+/** Opens the page as a browser would, and gives what it shows after each message. `answer` is what the server tells it. */
+async function openPage(t, language = 'zh-CN', { page = 'index.html', code = 'app.mjs', answer = [] } = {}) {
   const dir = folder(t);
   for (const [from, to] of [
-    ['page/app.mjs', 'app.mjs'],
+    [`page/${code}`, code],
     ['words.mjs', 'words.mjs']
   ])
     fs.copyFileSync(new URL(from, AUTO), path.join(dir, to));
-  const document = documentOf(fs.readFileSync(new URL('page/index.html', AUTO), 'utf8')),
-    asked = [];
+  const document = documentOf(fs.readFileSync(new URL(`page/${page}`, AUTO), 'utf8')),
+    asked = [],
+    heard = {},
+    place = { hash: '' };
   let stream;
   const own = {
       document,
       navigator: { language },
       window: {},
       localStorage: { getItem: () => null, setItem() {} },
-      addEventListener() {},
+      location: place,
+      addEventListener: (name, act) => (heard[name] = act),
       setInterval() {},
       requestAnimationFrame() {},
       Image: class {},
@@ -185,7 +191,7 @@ async function openPage(t, language = 'zh-CN') {
       },
       async fetch(_address, { body } = {}) {
         if (body) asked.push(JSON.parse(body));
-        return { ok: true, json: async () => [] };
+        return { ok: true, json: async () => answer };
       }
     },
     before = Object.fromEntries(
@@ -198,9 +204,15 @@ async function openPage(t, language = 'zh-CN') {
       if (descriptor) Object.defineProperty(globalThis, name, descriptor);
       else delete globalThis[name];
   });
-  await import(pathToFileURL(path.join(dir, 'app.mjs')).href);
+  await import(pathToFileURL(path.join(dir, code)).href);
   return {
     asked,
+    document,
+    /** Follows a link within the page. */
+    goTo(hash) {
+      place.hash = hash;
+      heard.hashchange();
+    },
     of: id => document.getElementById(id),
     async show(message) {
       stream.onmessage({ data: JSON.stringify(message) });
@@ -433,11 +445,12 @@ test('the end is told as it is, with or without the numbers', () => {
     'Codex 连不上它的服务，30 秒后自动继续。'
   ]);
   // The page stays open after the end, and somebody has to know how to leave.
-  assert.equal(linesOf({ code: 'finished' }, { chinese: true, stay: false }).length, 1);
-  assert.match(linesOf({ code: 'finished' }, { chinese: true, stay: true })[1], /网页还开着。按 Ctrl\+C，.*收工/);
-  const left = chinese => linesOf({ code: 'needs-you', aside: 2, all: 2 }, { chinese, stay: true }).join(' ');
-  assert.match(left(false), /still open\. Press Ctrl\+C/);
-  assert.doesNotMatch(left(true), /做完/, 'nothing was');
+  const last = (status, chinese, stay) => lastLines('auto', { status }, { chinese, stay, isPerson: false });
+  assert.deepEqual(last('finished', true, false), []);
+  assert.match(last('finished', true, true)[0], /网页还开着。按 Ctrl\+C，.*收工/);
+  assert.match(last('needs you', false, true)[0], /still open\. Press Ctrl\+C/);
+  assert.doesNotMatch(last('needs you', true, true)[0], /做完/, 'nothing was');
+  assert.deepEqual(last('stopped', true, true), [], 'its page goes with it');
 });
 
 test('only the time counts in which pieces were worked on', t => {
@@ -482,6 +495,10 @@ async function visit(url) {
   return {
     headers,
     get: address => fetch(origin + address, { headers }),
+    /** Where a game can be played. The browser would go there by itself. */
+    async placeOf(name) {
+      return (await fetch(`${origin}/play/${name}`, { headers, redirect: 'manual' })).headers.get('location');
+    },
     act: (act, more = {}) => fetch(`${origin}/do`, { method: 'POST', headers, body: JSON.stringify({ act, ...more }) })
   };
 }
@@ -546,6 +563,103 @@ test('a page that reads nothing gets the last state later, and not all of them',
   let text = '';
   for await (const part of response) if ((text += part).includes('"number":100')) break;
   assert.ok(text.length < 10_000_000);
+});
+
+/* Both games in the hands of somebody */
+
+test('a game is played by hand once it is there, and only by whoever has the page', async t => {
+  const dir = folder(t, {
+      'study/original/web/index.html': 'old',
+      'study/original/web/egret.web.js': 'renderer',
+      'pages/index.html': 'new',
+      'pages/manifest.webmanifest': '{}'
+    }),
+    run = { ...runOf('running', []), title: 'Boats', study: { place: 'study', view: [640, 960] } };
+  run.options = { query: ['seed=7'] };
+  const server = await serveRun(stateOf(dir, run), { act() {} });
+  t.after(() => server.close());
+  const { get, placeOf } = await visit(server.url),
+    about = async () => (await get('/play/about')).json();
+  assert.equal((await get('/play')).status, 200);
+  assert.deepEqual(await about(), { title: 'Boats', engine: '7.6.0', view: [640, 960], games: ['old'] });
+  // The new game is not there before all of it is.
+  assert.equal((await get('/play/new')).status, 404);
+  assert.equal((await get('/play/other')).status, 404);
+  run.status = 'finished';
+  assert.deepEqual((await about()).games, ['old', 'new']);
+  const [old, now] = [await placeOf('old'), await placeOf('new')];
+  assert.equal(await placeOf('old'), old, 'the same one is not served twice');
+  // Each has an address of its own: its code cannot reach the page, and neither can see what the other one saved.
+  assert.equal(new Set([server.url, old, now].map(one => new URL(one).origin)).size, 3);
+  assert.equal(new URL(now).searchParams.get('seed'), '7');
+  const first = await fetch(now, { redirect: 'manual' }),
+    cookie = first.headers.get('set-cookie');
+  assert.equal(await first.text(), 'new');
+  assert.match(cookie, /HttpOnly; SameSite=Strict/);
+  // It is as cut off from the network as while both were compared.
+  assert.match(first.headers.get('content-security-policy'), /^default-src 'self'/);
+  const bare = place => fetch(new URL(place, now));
+  assert.equal((await bare('/')).status, 403);
+  assert.equal((await bare('/?play-key=wrong')).status, 403);
+  assert.equal((await bare('/manifest.webmanifest')).status, 200, 'a browser asks for it without a cookie');
+  assert.equal((await fetch(new URL('/', now), { headers: { cookie: cookie.split(';')[0] } })).status, 200);
+  server.close();
+  await assert.rejects(pause(50).then(() => fetch(now)));
+});
+
+test('a game that may reach the network does so in the hands of somebody too', async t => {
+  const dir = folder(t, { 'web/index.html': 'old' }),
+    run = { ...runOf('stopped', []), options: { old: path.join(dir, 'web'), online: true } },
+    server = await serveRun(stateOf(dir, run), { act() {} });
+  t.after(() => server.close());
+  const game = await fetch(await (await visit(server.url)).placeOf('old'));
+  assert.equal(await game.text(), 'old');
+  assert.equal(game.headers.get('content-security-policy'), null);
+});
+
+test('the page leads to a game as soon as it can be played', async t => {
+  const page = await openPage(t),
+    link = id => page.of(id).querySelector('.play');
+  await page.show({ run: runOf('running', [piece('a', 'writing')]), events: [] });
+  assert.deepEqual([link('left').hidden, link('right').hidden], [true, true]);
+  await page.show({ run: runOf('running', [piece('a', 'writing')], { study: { place: 'study' } }) });
+  assert.deepEqual([link('left').hidden, link('right').hidden], [false, true]);
+  await page.show({ run: runOf('finished', [piece('a', 'done')], { study: { place: 'study' } }) });
+  assert.deepEqual(
+    [link('right').hidden, link('right').textContent, link('right').href],
+    [...[false, '玩一玩新游戏'], '/play#new']
+  );
+  await page.lose();
+  assert.equal(link('right').hidden, true, 'nobody serves it any more');
+});
+
+test('one game or both are on the page, and one that is played goes on when the other comes', async t => {
+  const answer = { title: 'Boats', engine: '7.6.0', view: [640, 960], games: ['old', 'new'] },
+    page = await openPage(t, 'zh-CN', { ...{ page: 'play.html', code: 'play.mjs' }, answer }),
+    shown = () => page.of('games').children.map(one => one.id),
+    frame = id =>
+      page
+        .of('games')
+        .children.find(one => one.id === id)
+        .querySelector('iframe');
+  assert.deepEqual(shown(), ['new']);
+  assert.equal(page.of('hint').hidden, true);
+  const played = frame('new');
+  assert.equal(played.src, '/play/new');
+  page.goTo('#both');
+  assert.deepEqual(shown(), ['old', 'new']);
+  assert.equal(page.of('hint').hidden, false);
+  assert.deepEqual([frame('new') === played, played.parentNode.taken], [true, 0], 'it was not opened anew');
+  page.goTo('#old');
+  assert.deepEqual(shown(), ['old']);
+  assert.deepEqual(
+    page.of('tabs').children.map(one => [one.textContent, one.ariaSelected]),
+    [
+      ['白鹭 5 原作', 'true'],
+      ['白鹭 7.6.0 新作', 'false'],
+      ['并排', 'false']
+    ]
+  );
 });
 
 /* `--show`, and a window that goes away */

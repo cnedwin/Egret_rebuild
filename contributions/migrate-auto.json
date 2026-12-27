@@ -183,6 +183,24 @@
       "path": "tests/fixtures/migrate-auto/playwright.mjs",
       "originRole": "First-party test stand-in that only tells which version of Playwright it would be. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/auto/say.mjs",
+      "originRole": "First-party words of `auto` and `guard` for somebody at a terminal, in English and Chinese: the help, the reasons that end a run, and what to do next at its end. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/auto/page/play.html",
+      "originRole": "First-party page on which somebody plays the original and the new game, one of them or both side by side. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tools/egret-migrate/auto/page/play.mjs",
+      "originRole": "First-party script of the page on which both games are played by hand: it shows the game that the address asks for, or both. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-auto-people.test.mjs",
+      "originRole": "First-party regression checks of what `auto` and `guard` say to somebody who has never used them: the folders they take, the help, the reasons and the end. Independently authored with AI assistance. Apache-2.0."
     }
   ],
   "documents": [

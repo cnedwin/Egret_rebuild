@@ -3,12 +3,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isFile } from '../classic-project.mjs';
-import { refuse } from '../inspect.mjs';
 import { reviewSummary } from '../rewrite/review-report.mjs';
 import { readJson } from './gates.mjs';
 import { doAct } from './acts.mjs';
 import { guardProject } from './guard.mjs';
 import { autoMigrate } from './run.mjs';
+import { endOf, refuseIn, speaksChinese } from './say.mjs';
 import { serveRun, showPage } from './server.mjs';
 import { openState } from './state.mjs';
 import { wordsOf } from './words.mjs';
@@ -17,7 +17,11 @@ const numberIn = (values, name, least, most, whole = false) => {
     if (values[name] === undefined) return undefined;
     const number = Number(values[name]);
     if (!(number >= least && number <= most) || (whole && !Number.isInteger(number)))
-      refuse('MIGRATE_ARGUMENTS', `--${name} is a ${whole ? 'whole ' : ''}number from ${least} to ${most}.`);
+      refuseIn(
+        'MIGRATE_ARGUMENTS',
+        `--${name} is a ${whole ? 'whole ' : ''}number from ${least} to ${most}.`,
+        `--${name} 要写 ${least} 到 ${most} 之间的${whole ? '整数' : '数'}。`
+      );
     return number;
   },
   wholeNumber = (values, name, least, most) => numberIn(values, name, least, most, true);
@@ -85,10 +89,17 @@ const STAYS = [
   '这次运行结束了，网页还开着。按 Ctrl+C，或在网页上点“收工”，就退出。'
 ];
 
-/** One event as the terminal tells it. With `stay` the page is open after the end, and that needs a word too. */
-export function linesOf(event, { chinese, stay }) {
-  const line = `${event.job ? `${event.job}: ` : ''}${wordsOf(event, chinese)}`;
-  return stay && ['finished', 'needs-you'].includes(event.code) ? [line, STAYS[chinese ? 1 : 0]] : [line];
+/** One event as the terminal tells it. */
+const lineOf = (event, chinese) => `${event.job ? `${event.job}: ` : ''}${wordsOf(event, chinese)}`;
+
+/**
+ * The last words of a command: for somebody at the terminal where everything is, and with `stay` that the page is open
+ * still. A program reads the report instead.
+ */
+export function lastLines(command, report, { chinese, stay, isPerson = process.stderr.isTTY }) {
+  const more = isPerson ? endOf(command, report, chinese) : '',
+    isOver = ['finished', 'needs you'].includes(report.status);
+  return [...(more ? [more] : []), ...(stay && isOver ? [STAYS[chinese ? 1 : 0]] : [])];
 }
 
 const tell = line => process.stderr.write(`${line}\n`);
@@ -112,7 +123,32 @@ export function onEnds(end) {
 }
 
 /** The words follow the language of the game, or that of the computer. */
-const speaksChinese = ({ options }) => /^zh/i.test(options.language ?? Intl.DateTimeFormat().resolvedOptions().locale);
+const inChinese = run => speaksChinese(run.options.language);
+
+/** Whether a migration was begun to `out`. */
+const isBegun = out => isFile(path.join(`${out}-migration`, 'run.json'));
+
+/**
+ * The migration that somebody means who names no folder: they are in the old project, whose new one goes beside it, or
+ * in the new one.
+ */
+export function placeOf({ source, out, run }, here = process.cwd()) {
+  // A migration that was begun knows its old project.
+  if (run || (out && (source || isBegun(out)))) return {};
+  const old = source ?? here,
+    isOld = isFile(path.join(old, 'egretProperties.json'));
+  if (isOld) return { source: old, out: out ?? `${old}-egret7` };
+  if (!source && !out && isBegun(here)) return { out: here };
+  return refuseIn(
+    'MIGRATE_ARGUMENTS',
+    source
+      ? `There is no egretProperties.json in ${source}, so it is no Egret 5 project.`
+      : 'This folder holds no Egret 5 project: there is no egretProperties.json. Run this in the folder of the old project, or name it with --source.',
+    source
+      ? `${source} 里没有 egretProperties.json，它不是白鹭 5 的工程。`
+      : '这个文件夹里没有白鹭 5 的工程（没有 egretProperties.json）。请在旧工程的文件夹里运行，或者用 --source 指出它。'
+  );
+}
 
 /**
  * Adds up in `run.worked` how long pieces were really worked on, so that the page can tell how much longer it takes. A
@@ -157,7 +193,7 @@ async function showOnly(folder, { serve, open, stop, stopping }) {
     const url = error.code === 'AUTO_RUNNING' && addressOf(folder);
     if (!url) throw error;
     const run = readJson(path.join(folder, 'run.json'));
-    tell(speaksChinese(run) ? `这次迁移正在进行，它的网页在：${url}` : `This migration is running. Its page is ${url}`);
+    tell(inChinese(run) ? `这次迁移正在进行，它的网页在：${url}` : `This migration is running. Its page is ${url}`);
     open(url);
     return { status: run.status, run: folder, page: url };
   }
@@ -171,7 +207,7 @@ async function showOnly(folder, { serve, open, stop, stopping }) {
     }
   });
   tell(
-    speaksChinese(state.run)
+    inChinese(state.run)
       ? '这里只能看。要接着做，运行同一条命令，不带 --show。看完了按 Ctrl+C，或在网页上点“收工”。'
       : 'This only shows it. To go on, run the same command without --show. Ctrl+C ends this, or “That is all” on the page.'
   );
@@ -182,17 +218,21 @@ async function showOnly(folder, { serve, open, stop, stopping }) {
 
 export async function runAuto(given, { command } = {}) {
   const values = fromHere(given);
-  if (!values.run && !values.out)
-    refuse('MIGRATE_ARGUMENTS', 'Name the new project with --out, or a migration that was begun with --run.');
-  if (values.until !== undefined && values.until !== 'plan') refuse('MIGRATE_ARGUMENTS', '--until is plan.');
+  if (values.until !== undefined && values.until !== 'plan')
+    refuseIn('MIGRATE_ARGUMENTS', '--until is plan.', '--until 只能写 plan。');
   if (values['codex-sandbox'] !== undefined && !/^(?:un)?elevated$/.test(values['codex-sandbox']))
-    refuse('MIGRATE_ARGUMENTS', '--codex-sandbox is unelevated or elevated.');
+    refuseIn(
+      'MIGRATE_ARGUMENTS',
+      '--codex-sandbox is unelevated or elevated.',
+      '--codex-sandbox 要写 unelevated 或 elevated。'
+    );
+  Object.assign(values, placeOf(values));
   const options = optionsOf(values),
     port = wholeNumber(values, 'port', 1024, 65_535),
     folder = path.resolve(values.run ?? `${path.resolve(values.out)}-migration`),
     known = path.join(folder, 'run.json');
   if ((values.show || !values.out) && !isFile(known))
-    refuse('MIGRATE_ARGUMENTS', `No migration was begun in ${folder}.`);
+    refuseIn('MIGRATE_ARGUMENTS', `No migration was begun in ${folder}.`, `${folder} 里没有做过迁移。`);
   // The folder of a run knows its project.
   options.out ??= readJson(known).options.out;
   const stopping = new AbortController(),
@@ -212,25 +252,27 @@ export async function runAuto(given, { command } = {}) {
       const one = await serveRun(state, { port, ...more });
       if (one.moved)
         tell(
-          speaksChinese(state.run)
+          inChinese(state.run)
             ? `端口 ${port} 被别的程序占用了，网页换到了另一个端口：`
             : `Another program has port ${port}, so the page is at another one:`
         );
-      tell(one.url);
+      tell(`${inChinese(state.run) ? '工作台，在浏览器里看：' : 'The workbench, to watch in a browser: '}${one.url}`);
       open(one.url);
       return one;
     };
 
   try {
     if (values.show) return await showOnly(folder, { serve, open, stop, stopping: stopping.signal });
+    let chinese;
     return await autoMigrate(options, {
       ...{ signal: stopping.signal, stay, command },
+      ended: report => lastLines('auto', report, { chinese, stay }).forEach(tell),
       async begun(state, wakeUp) {
         wake = wakeUp;
-        const chinese = speaksChinese(state.run),
-          act = (what, body) => doAct(state, what, body, { wake: () => wake(), stop });
+        chinese = inChinese(state.run);
+        const act = (what, body) => doAct(state, what, body, { wake: () => wake(), stop });
         state.listen(({ event }) => {
-          if (event) linesOf(event, { chinese, stay }).forEach(tell);
+          if (event) tell(lineOf(event, chinese));
         });
         // As if it were said on the page: once nobody works any more, it takes somebody to do it.
         for (const text of values.note ?? []) if (text.trim()) act('note', { text });
@@ -241,7 +283,10 @@ export async function runAuto(given, { command } = {}) {
     });
   } catch (error) {
     const url = error.code === 'AUTO_RUNNING' && addressOf(folder);
-    if (url) error.message += ` Its page is ${url}`;
+    if (url) {
+      error.message += ` Its page is ${url}`;
+      error.chinese += `它的网页在 ${url}`;
+    }
     throw error;
   } finally {
     stopClock();
@@ -252,12 +297,13 @@ export async function runAuto(given, { command } = {}) {
 }
 
 export async function runGuard(given) {
-  const values = fromHere(given),
+  const values = fromHere({ project: '.', ...given }),
+    chinese = speaksChinese(values.language),
     stopping = new AbortController();
   if (values.backend !== undefined && !['webgpu', 'webgl2'].includes(values.backend))
-    refuse('MIGRATE_ARGUMENTS', '--backend is webgpu or webgl2.');
+    refuseIn('MIGRATE_ARGUMENTS', '--backend is webgpu or webgl2.', '--backend 要写 webgpu 或 webgl2。');
   if (values.view !== undefined && !/^\d+x\d+$/.test(values.view))
-    refuse('MIGRATE_ARGUMENTS', '--view is a size like 720x1280.');
+    refuseIn('MIGRATE_ARGUMENTS', '--view is a size like 720x1280.', '--view 要写成 720x1280 这样。');
   const options = {
       ...values,
       density: numberIn(values, 'density', 0.5, 4),
@@ -268,10 +314,14 @@ export async function runGuard(given) {
       stopping.abort(new Error('stopped'));
     });
   try {
-    return reviewSummary(await guardProject(options, { signal: stopping.signal, tell }));
+    const report = reviewSummary(
+      await guardProject(options, { signal: stopping.signal, tell: (en, zh) => tell(chinese && zh ? zh : en) })
+    );
+    lastLines('guard', report, { chinese }).forEach(tell);
+    return report;
   } catch (error) {
     if (!stopping.signal.aborted) throw error;
-    tell('Stopped. The project is as it was.');
+    tell(chinese ? '已停下，工程和原来一样。' : 'Stopped. The project is as it was.');
     return process.exit(130);
   } finally {
     done();

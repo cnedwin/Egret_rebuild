@@ -8,17 +8,19 @@
 
 ## 开始
 
-需要 Node.js 26、Git、游戏的源码，以及这台电脑上能用的一个编程 Agent：[Claude Code](https://claude.com/claude-code)（2.1.314 或更新）、[Codex](https://openai.com/codex)，或者 WorkBuddy（用它的命令行 [CodeBuddy Code](https://www.workbuddy.ai/docs/cli/)）。工具会自己找到你装好的，直接调用，不用另外配置模型，也不用填 API key。用的是你自己的账户和额度。
+需要 [Node.js](https://nodejs.org) 26 或更新的版本、[Git](https://git-scm.com)、游戏的源码，以及这台电脑上能用的一个编程 Agent：[Claude Code](https://claude.com/claude-code)（2.1.314 或更新）、[Codex](https://openai.com/codex)，或者 WorkBuddy（用它的命令行 [CodeBuddy Code](https://www.workbuddy.ai/docs/cli/)）。工具会自己找到你装好的，直接调用，不用另外配置模型，也不用填 API key。用的是你自己的账户和额度。
+
+假设旧工程的文件夹叫 `boats`，里面有 `egretProperties.json`。在这个文件夹里打开终端，运行：
 
 ```sh
-npx --yes @egret/migrate@1.7.0 auto --source ./old-game --out ./new-game
+npx --yes @egret/migrate@1.7.0 auto
 ```
 
-缺少 TypeScript、Playwright、白鹭 7.6.0 或 Egret Wing 时，会自动装到 `~/.egret-migrate`。旧工程只读，不会改动。
+新工程会放在它旁边，名叫 `boats-egret7`。旧工程只读，不会改动。缺少 TypeScript、Playwright、白鹭 7.6.0 或 Egret Wing 时，会自动装到 `~/.egret-migrate`。
 
-[工作台](#工作台)会在浏览器里打开，随时可以关掉再回来，网址显示在终端里。
+[工作台](#工作台)会在浏览器里打开，随时可以关掉再回来，网址显示在终端里。做完以后，在那里点一下就能玩原作和新游戏。
 
-这次迁移的全部进度都在 `new-game-migration` 里。电脑重启了，或者用 Ctrl+C 停下了，再运行同一条命令，就从原来的地方继续。额度用完或断网时不用管它：会换另一个 Agent 接着做，或者自己等一会儿再试。
+这次迁移的全部进度都在 `boats-egret7-migration` 里。电脑重启了，或者用 Ctrl+C 停下了，再运行同一条命令，就从原来的地方继续。额度用完或断网时不用管它：会换另一个 Agent 接着做，或者自己等一会儿再试。
 
 ## 过程
 
@@ -50,6 +52,7 @@ npx --yes @egret/migrate@1.7.0 auto --source ./old-game --out ./new-game
 - **两个游戏都是活的。** 并排玩的时候，左边是原作，右边是新游戏，两边同时在动，每一次点按都看得见。Agent 写代码的时候，游戏的一个画面会随着写好的部分，从线稿慢慢变成彩色。
 - **谁在做什么。** 正在写的每一块都有一张桌子，写着是哪个 Agent、此刻在做什么，进度条显示这一块写了多少。需要等的时候，比如额度用完了，网页会写明在等什么，并倒计时到下一次再试。
 - **画册。** 对照过的每个画面都在这里，一条走法一卷胶片。只有原作的画面是灰的，两边一致以后变成彩色，并打上勾。
+- **自己玩一玩。** 研究完原作，它的下面就有“玩一玩原作”；全部写好以后，新游戏的下面有“玩一玩新游戏”。可以只玩一个，也可以两个并排玩。
 
 这里没有非按不可的东西。想参与时可以这样做：
 
@@ -67,13 +70,13 @@ npx --yes @egret/migrate@1.7.0 auto --source ./old-game --out ./new-game
 
 ## 由你决定的
 
-Agent 拿不准时照原作的做法来。只有你才知道答案的，它们写成问题，然后继续往下做。问题、决定和先放下的部分，都在网页上，也在 `new-game-migration/report.md` 里。可以在网页上回答，也可以在下一次运行时回答。已经写好的部分，会照你的回答改：
+Agent 拿不准时照原作的做法来。只有你才知道答案的，它们写成问题，然后继续往下做。问题、决定和先放下的部分，都在网页上，也在 `boats-egret7-migration/report.md` 里。可以在网页上回答，也可以在下一次运行时回答。已经写好的部分，会照你的回答改：
 
 ```sh
-npx --yes @egret/migrate@1.7.0 auto --out ./new-game --note "每日奖励不再需要服务器，零点发放。"
+npx --yes @egret/migrate@1.7.0 auto --note "每日奖励不再需要服务器，零点发放。"
 ```
 
-运行结束时是下面几种状态之一：
+在旧工程或新工程的文件夹里运行都行。结束时，终端会写明新工程在哪里、接下来做什么。由程序调用时，标准输出是一份 JSON 报告，`status` 是下面几种之一：
 
 | `status` | 含义 |
 | --- | --- |
@@ -88,6 +91,7 @@ npx --yes @egret/migrate@1.7.0 auto --out ./new-game --note "每日奖励不再�
 
 | 选项 | 作用 |
 | --- | --- |
+| `--source <旧工程>`、`--out <新工程>` | 在别的文件夹里运行时指出旧工程，或者把新工程放到别处 |
 | `--agent claude`、`--agent codex`、`--agent workbuddy` | 只用这些，并按这个顺序。不写时，这台电脑上能用的都用：一个写，下一个核对，谁做不了就由别的顶上。也可以给一个导出函数的模块，由它来代替 |
 | `--model claude=opus`、`--effort high` | Agent 用的模型和思考深度。不写就按它们自己的设置 |
 | `--workers 3` | 同时写几块，默认 2 |
@@ -106,10 +110,10 @@ npx --yes @egret/migrate@1.7.0 auto --out ./new-game --note "每日奖励不再�
 
 在 Wing 里打开工程，或者让 Agent 接着做。`AGENTS.md` 写着游戏是怎样组织的，`docs/map.md` 写着每个旧文件做的事现在在哪里。
 
-改动以后，用 `guard` 看看玩家会注意到什么：
+改动以后，在新工程的文件夹里运行 `guard`，看看玩家会注意到什么：
 
 ```sh
-npx --yes @egret/migrate@1.7.0 guard --project ./new-game
+npx --yes @egret/migrate@1.7.0 guard
 ```
 
 它把现在的游戏和上次提交的游戏都导出来，照 `design/steps` 里的步骤各玩一遍，对照画面、声音和数值，有不同就以错误结束。报告放在哪里，一开始就会告诉你；也可以用 `--out` 指定。用 `--from main` 可以换成别的版本。这时已经用不到旧游戏了。有意的改动也会列出来：看过没问题就提交，下一次 `guard` 从那里算起。
@@ -119,6 +123,6 @@ npx --yes @egret/migrate@1.7.0 guard --project ./new-game
 - Claude Code 和 CodeBuddy 在这里没有命令行，只能待在自己那一块的文件夹里。Codex 在它自己的沙箱里工作：只能写这个文件夹，不能联网，但读得到这台电脑上的其他文件。它们在这里工作时，你装的插件、钩子和 MCP 服务器都是关着的。
 - Agent 写的步骤脚本在单独的进程里运行，只能读它所在的文件夹。测试只能读工程，不能写文件，也不能联网。
 - 除非加上 `--online`，两个游戏都在断网的情况下运行。
-- 网页只在本机应答，并且要有网址里的钥匙才能打开。运行期间，这个网址也写在迁移目录的 `page.json` 里，不要发给别人。
+- 网页和能玩的两个游戏只在本机应答，并且要有网址里的钥匙才能打开。运行期间，这个网址也写在迁移目录的 `page.json` 里，不要发给别人。
 
 以 `AUTO_` 开头的错误码见[诊断说明](DIAGNOSTICS.zh-CN.md)。
