@@ -39,6 +39,8 @@ const FRESH = 2,
   /** So much of an answer to what was found is told to whoever looks next, and so many findings to whoever watches. */
   MOST_REPLY = 4000,
   MOST_SEEN = 12,
+  /** So long may the sentence be that tells what was mended. */
+  MOST_DID = 200,
   /** How often another agent looks at one piece. */
   LOOKS = 2,
   /** What is left when only the owner has said something. */
@@ -225,8 +227,10 @@ export async function workThrough(state, kit) {
     return answer;
   }
 
-  /** Notes what an agent asks of the owner or decided, once for each. */
+  /** Notes what an agent asks of the owner or decided, once for each, and the name that the game is to have. */
   function hear(job, text) {
+    const title = linesOf('TITLE', text).at(-1);
+    if (title) state.change(() => (run.title = run.renamed = title.slice(0, 80)));
     for (const [word, name] of [
       ['QUESTION', 'questions'],
       ['DECISION', 'decisions']
@@ -253,7 +257,10 @@ export async function workThrough(state, kit) {
     const told =
       known && idle ? `${next}\nAs much was left before your last turn. Take another way now, a simpler one.\n` : next;
     set(job, { next: job.session ? told : `${whole()}\n\n${told}`.trim() });
-    if (fresh) state.note('anew', { job: job.id });
+    if (fresh) {
+      const isOther = idle === OTHER && agents.length > 1;
+      state.note('anew', { job: job.id, ...(isOther && { agent: agents[job.agent % agents.length].name }) });
+    }
     return true;
   }
 
@@ -707,6 +714,8 @@ export async function workThrough(state, kit) {
       }
       still = 0;
       if (reasons.length) set(job, { reasons });
+      const did = linesOf('MENDED', answer.text).at(-1);
+      if (did) set(job, { did: did.slice(0, MOST_DID) });
       if (job.asked && !answer.failure && (await changedFiles(project, folderOf(job))).some(isOfGame))
         set(job, { met: true });
       let found = await check(job);
@@ -719,7 +728,8 @@ export async function workThrough(state, kit) {
         if (!found) {
           // What agreed counts no longer once the game is another one. The ledger alone changes nothing in it.
           const isSame = seen && !(await gameFilesSince(seen)).length;
-          set(job, { next: undefined, ...(isSame ? { playedAt: job.commit } : { agreed: undefined }) });
+          state.note('mended', { job: job.id, text: job.did });
+          set(job, { next: undefined, did: undefined, ...(isSame ? { playedAt: job.commit } : { agreed: undefined }) });
           return true;
         }
       }
@@ -755,7 +765,10 @@ export async function workThrough(state, kit) {
     }
     set(job, { status: 'done', ended: Date.now(), next: undefined, best: undefined, agreed: undefined });
     // What the owner wanted otherwise does not look like the original any more.
-    state.note(job.met ? 'met' : job.asked ? 'as-it-is' : 'agrees', { job: job.id });
+    const ways = waysOf(job).map(one => one.replace(/\.mjs$/, '')),
+      seen = Object.values(run.screens ?? {}).filter(one => ways.includes(one.way)),
+      meant = seen.filter(one => one.status === 'explained').length;
+    state.note(job.met ? 'met' : job.asked ? 'as-it-is' : 'agrees', { job: job.id, same: seen.length - meant, meant });
     if (!isWindow(job)) callBack(job.id);
     await inProject(() => closeFolder(project, folderOf(job)));
   }

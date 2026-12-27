@@ -105,7 +105,11 @@ export function doAct(state, what, body, { wake, stop }) {
         job = wayOf(run, screen),
         held = new Set([job, jobOf(screen.job), jobOf(screen.elsewhere?.job)]);
       state.change(() => {
-        (run.accepted ??= {})[body.screen] = text || 'The owner of the game looked at it and is content.';
+        (run.accepted ??= {})[body.screen] =
+          text ||
+          (speaksChinese(run.options?.language)
+            ? '游戏的主人看过，说这样就行。'
+            : 'The owner of the game looked at it and is content.');
         Object.assign(screen, { status: 'explained', elsewhere: undefined });
       });
       state.note('accepted', { text: body.screen, ...(job && { job: job.id }) });

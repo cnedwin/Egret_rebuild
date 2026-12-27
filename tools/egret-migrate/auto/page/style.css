@@ -244,6 +244,8 @@ blockquote small { display: block; font-size: 12px; }
 .pair.blink .tag.new { right: auto; left: 8px; animation: blink 1.4s steps(1) infinite; }
 .pair.mark .tag.old, .pair:not(.wipe, .blink, .beside, .mark) .tag.new { display: none; }
 .panel { padding: 18px 20px; overflow-y: auto; }
+.panel .plain { margin: 6px 0 0; padding-left: 18px; overflow-wrap: anywhere; }
+.panel .plain li { padding: 2px 0; }
 .panel summary { cursor: pointer; color: var(--soft); margin-top: 10px; }
 .panel h3 { font-size: 15px; margin: 18px 0 6px; }
 .panel ul { padding-left: 18px; margin: 8px 0; color: var(--soft); overflow-wrap: anywhere; }

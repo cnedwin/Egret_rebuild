@@ -95,9 +95,10 @@ const lookedAgain = (findings, still) => {
 export const isPiece = job => job.kind !== 'walk';
 
 /** What people call a way through the game: what its author says of it, what is pressed on it, or its number. */
-export function nameOfWay({ name = '', about, taps }, chinese, most = 4) {
+export function nameOfWay({ name = '', about, taps, marks, nth }, chinese) {
   if (about) return about;
-  if (taps?.length) return `${taps.slice(0, most).join(' → ')}${taps.length > most ? ' …' : ''}`;
+  if (marks?.length) return `${marks.join(' → ')}${nth ? (chinese ? `（第 ${nth} 条）` : ` (${nth})`) : ''}`;
+  if (taps?.length) return `${taps.slice(0, 4).join(' → ')}${taps.length > 4 ? ' …' : ''}`;
   const number = Number(/^(\d+)-/.exec(name)?.[1]);
   return number ? (chinese ? `第 ${number} 条走法` : `Way ${number}`) : name;
 }
@@ -112,10 +113,85 @@ export function nameOfJob(job, chinese, most = 4) {
       names = all > most ? say(`${some} and ${all - most} more`, `${some} 等 ${all} 个`) : some;
     return job.kind === 'common' ? say(`What all screens share (${names})`, `各处都要用的部分（${names}）`) : names;
   }
-  if (job.view) return say(`The window ${job.view.replace('x', '×')}`, `${job.view.replace('x', '×')} 的窗口`);
+  if (job.view) {
+    const size = job.view.replace('x', '×');
+    return job.density > 1
+      ? say(`On the screen of a phone (${size})`, `换成手机屏幕（${size}）`)
+      : say(`In a longer window (${size})`, `换成更长的屏幕（${size}）`);
+  }
   if (job.whole) return say('All ways once more', '全部走法再走一遍');
-  return nameOfWay({ ...job, name: job.names[0] }, chinese, most);
+  return nameOfWay({ ...job, name: job.names[0] }, chinese);
 }
+
+/**
+ * What people call a screen: what was pressed to come to it, or the name that somebody gave its picture. Those that the
+ * tool found by itself are counted.
+ */
+export function nameOfScreen(screens = {}, key, chinese) {
+  const say = (en, zh) => (chinese ? zh : en),
+    { way = '', after } = screens[key] ?? {};
+  if (after) return say(`After “${after}”`, `按下“${after}”以后`);
+  if (after === '') return say('As the game opens', '刚打开的样子');
+  if (after === undefined || !way) return key.replace(`${way}: `, '').replace(/^.*: /, '');
+  const nth = Object.keys(screens)
+    .filter(one => screens[one].way === way)
+    .indexOf(key);
+  return say(`Screen ${nth + 1} of this way`, `这条走法的第 ${nth + 1} 幅`);
+}
+
+/** Whether a screen of the album is as it should be, in every window that it was seen in. */
+export const isRight = one => ['same', 'close', 'explained'].includes(one.status) && !one.elsewhere;
+
+/** What became of the screens and the work, for the end of a run. */
+export function outcomeOf({ screens = {}, jobs, account }) {
+  const seen = Object.values(screens),
+    explained = seen.filter(one => one.status === 'explained' && !one.elsewhere).length,
+    unseen = seen.filter(one => one.status === 'old').length,
+    aside = jobs.filter(one => one.status === 'aside').length;
+  return {
+    ...{ explained, unseen, aside, all: jobs.length, same: seen.filter(isRight).length - explained },
+    because: account?.because
+  };
+}
+
+/** What a job lacks that waits for another one. */
+export const LACKS = /^It needs (\S+),/;
+/** Why something was set aside, from what the tool noted of it. */
+const REASONS = [
+  [
+    /^different: (.+)$/,
+    screen => [`${screen(0)}: it does not look like the original yet`, `${screen(1)}，画面和原作还对不上`]
+  ],
+  [/^missing: (.+)$/, screen => [`${screen(0)}: the new game did not get there`, `${screen(1)}，新游戏没能走到`]],
+  [/^stopped: /, () => ['The new game stops halfway', '新游戏走到一半停住了']],
+  [/^error: /, () => ['The new game reports an error', '新游戏运行时报错']],
+  [/^sound: (\S+)/, (_, one) => [`The sound “${one}” is not as in the original`, `声音「${one}」和原作不一样`]],
+  [/steps stop in the original/i, () => ['These steps no longer work in the original', '这条走法在原作里也走不通了']],
+  [/^Type errors/, () => ['There are still mistakes in its code', '代码里还有写错的地方没改好']],
+  [/^Tests that fail/, () => ['Some of its tests still fail', '还有测试没有通过']],
+  [/^Open in /, () => ['Some things of the original are not done yet', '原作里还有几个功能点没做完']],
+  [LACKS, (_, id, job) => [`It waits for ${job(id, 0)}`, `要等 ${job(id, 1)} 先写好`]]
+];
+export function whyAside({ why = '', reasons }, { screens, jobs }, chinese) {
+  const lines = why.split('\n').filter(line => line && !reasons?.includes(line)),
+    jobName = (id, n) => {
+      const lacking = jobs.find(one => one.id === id);
+      return lacking ? nameOfJob(lacking, n === 1, 2) : id;
+    };
+  for (const line of lines)
+    for (const [pattern, words] of REASONS) {
+      const found = pattern.exec(line);
+      if (found) return words(n => nameOfScreen(screens, found[1], n === 1), found[1], jobName)[chinese ? 1 : 0];
+    }
+  if (!lines.length && reasons?.length)
+    return chinese ? 'Agent 试过了，说没办法做得一样' : 'The agents see no way to make it the same';
+  const [first = ''] = lines;
+  return first.length > 160 ? `${first.slice(0, 160)}…` : first;
+}
+
+/** Whether an event is worth a line. What agrees is told once, and that a way is played stands above both games. */
+export const isNews = ({ code, open, job = '' }) =>
+  !(code === 'played' && !open) && !(code === 'begins' && /^(?:way|window)-/.test(job));
 
 /** How long something takes, as people say it: nobody needs the minute of what takes hours. */
 export function roughly(seconds, chinese) {
@@ -204,12 +280,12 @@ const left = event =>
     ['ledger', 'thing of the original not done yet', 'things of the original not done yet', '个原作的功能点还没做']
   ].filter(([name]) => event[name] > 0);
 
-/** The screens that do not simply agree with the original, in both languages. */
-export function exceptions({ explained, unseen }) {
+/** The screens that do not simply agree with the original, in both languages: `because` says what most of them show. */
+export function exceptions({ explained, unseen, because }) {
   const list = [
     explained && [
-      `${many(explained, 'screen')} ${explained === 1 ? 'differs' : 'differ'} on purpose`,
-      `${explained} 幅画面有意和原作不同`
+      `${many(explained, 'screen')} ${explained === 1 ? 'differs' : 'differ'} on purpose${because ? ` (${because})` : ''}`,
+      `${explained} 幅画面有意和原作不同${because ? `（${because}）` : ''}`
     ],
     unseen && [
       `${many(unseen, 'screen')} ${unseen === 1 ? 'was' : 'were'} never compared`,
@@ -223,8 +299,8 @@ export function broughtOver({ aside, all }) {
   if (!aside) return ['Something is left for you to look at.', '还有几处需要你看一下。'];
   if (aside >= all)
     return [
-      `This did not work out: all ${all} parts were set aside. The page and report.md say why.`,
-      `这次没有做成：${all} 处全都放下了。原因写在网页和 report.md 里。`
+      `This did not work out: all ${all} parts were set aside. The page and the report say why.`,
+      `这次没有做成：${all} 处全都放下了。原因写在网页和结果报告里。`
     ];
   if (aside > all / 3)
     return [
@@ -348,16 +424,31 @@ const EVENTS = {
           `both games played: ${same} screens agree, ${different} differ, ${missing} were not reached`,
           `新旧各玩一遍：${same} 幅画面一致，${different} 幅不同，${missing} 幅没走到`
         ]
-      : [`both games played: all ${same} screens agree`, `新旧各玩一遍：${same} 幅画面全部一致`],
+      : ['both games played, and nothing differs', '新旧各玩一遍，没有发现不同'],
   slow: ({ ways }) => [
     `This computer draws slowly. ${ways} ${ways === 1 ? 'way gets' : 'ways get'} more time.`,
     `这台电脑画得有点慢，有 ${ways} 条走法没玩完，多留些时间再走一遍`
   ],
-  agrees: () => ['looks and sounds like the original', '看起来、听起来都和原作一致'],
+  mended: ({ text }) =>
+    text
+      ? [`mended: ${text}`, `改好了：${text}`]
+      : ['mended. Both games are played once more', '改好了，两边再玩一遍看看'],
+  agrees: ({ same, meant }) => {
+    const but = meant ? [`, and ${meant} differ on purpose`, `，另有 ${meant} 幅有意不同`] : ['', ''];
+    return same
+      ? [
+          `${many(same, 'screen')} and all sounds are like the original${but[0]}`,
+          `${same} 幅画面和声音都和原作一致${but[1]}`
+        ]
+      : [`is like the original${but[0]}`, `和原作一致${but[1]}`];
+  },
   met: () => ['is now as you asked', '已照你说的改好'],
   'as-it-is': () => ['needed no change', '看过了，不用改'],
   aside: () => ['is set aside. The others go on.', '先放下，其余的继续。'],
-  anew: () => ['An agent begins on it afresh', '换一个新的会话重新来'],
+  anew: ({ agent }) =>
+    agent
+      ? [`Nothing came of it so far, so ${agent} tries another way`, `前几次没改出来，换 ${agent} 用别的办法再试`]
+      : ['Nothing came of it so far. It tries another way', '前几次没改出来，换个办法再试'],
   'other-agent': ({ agent, was, cause }) => [
     `${agent} takes over: ${hindrance({ agent: was, cause }, 0)}`,
     `由 ${agent} 接手：${hindrance({ agent: was, cause }, 1)}`

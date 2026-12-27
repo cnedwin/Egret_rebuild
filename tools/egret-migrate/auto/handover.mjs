@@ -7,15 +7,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { json } from '../inspect.mjs';
-import { ledgerNote } from '../rewrite/review-report.mjs';
 import { filesAt, readJson, textIn } from './gates.mjs';
 import { isPiece, partsText } from './jobs.mjs';
 import { checkLedger } from '../rewrite/review.mjs';
 import { COMMON_GUIDE } from './prompts.mjs';
+import { gather, mainReason, reportPage, reportText } from './report.mjs';
+import { outcomeOf } from './words.mjs';
 
-const MARK = ['<!-- written by egret-migrate auto -->', '<!-- /egret-migrate auto -->'],
-  /** So many of a kind are named one by one. */
-  MOST = 60;
+const MARK = ['<!-- written by egret-migrate auto -->', '<!-- /egret-migrate auto -->'];
 
 /** Puts text between two marks in a file, in the place of what stood there. What people wrote around it stays. */
 function putInto(file, text, head = '') {
@@ -115,9 +114,6 @@ ${rows.join('\n')}
 `;
 }
 
-/** What the agents decided, but for what the owner had taken back. */
-const decisionsOf = run => run.decisions.filter(one => !one.undone).map(one => one.text);
-
 function guideText({ run, folder }, say, project) {
   const relative = path.relative(project, folder).split(path.sep).join('/'),
     study = `${relative}/${run.study.place}`,
@@ -193,46 +189,6 @@ ${
 }`;
 }
 
-function reportText(state, account, say) {
-  const { run } = state,
-    { ledger, differences, unseen, unchecked, walks, aside } = account,
-    list = (title, lines) => (lines.length ? `\n## ${title}\n\n${lines.map(one => `- ${one}`).join('\n')}\n` : ''),
-    some = lines =>
-      lines.length > MOST
-        ? [...lines.slice(0, MOST), say(`… and ${lines.length - MOST} more`, `……还有 ${lines.length - MOST} 条`)]
-        : lines;
-  const chinese = say(0, 1);
-  return `# ${say(`${run.title}: how the migration went`, `${run.title}：迁移结果`)}
-
-| | |
-| --- | --- |
-| ${say('Parts of the game that are written', '写好的部分')} | ${run.jobs.filter(one => isPiece(one) && one.status === 'done').length} / ${run.jobs.filter(isPiece).length} |
-| ${say('Things of the original that have their place', '原作做的事，已有着落')} | ${ledger.done + ledger.changed + ledger.dropped} / ${ledger.units + ledger.does} |
-| ${say('Ways through the game that look and sound the same', '新旧两边一致的走法')} | ${account.agreed} / ${walks.length} |
-| ${say('Things of the original that were seen at work', '原作做的事，实际运行过')} | ${account.seen} / ${account.things} |
-| ${say('Turns of agents', 'Agent 轮数')} | ${run.usage.turns} |
-${list(
-  say('Set aside: these need you', '先放下的，需要你来看'),
-  aside.map(one => `**${one.id}** ${cell(one.why ?? '').slice(0, 600)}`)
-)}${list(
-  say('Questions for you', '要你决定的'),
-  run.questions.map(one => `${one.text}${one.answer ? ` — ${one.answer}` : ''}`)
-)}${list(
-  say('Decided, and different from the original', '已经决定、和原作不同的'),
-  some([
-    ...decisionsOf(run),
-    ...ledger.reasons.map(one => ledgerNote(one)[chinese]),
-    ...differences.map(one => `${one.name}: ${one.why}`)
-  ])
-)}${list(
-  say('Not compared', '没有对照过的'),
-  unchecked.map(one => one[chinese])
-)}${list(
-  say('Written, but never seen at work in either game', '写好了，但两边都没有实际走到过'),
-  some(unseen.map(one => `\`${one.file}:${one.id}\` ${cell(one.what).slice(0, 160)}`))
-)}${list(say('Cannot be reached, says the agent that looked', '找过的 Agent 说走不到的'), run.unreachable)}`;
-}
-
 /** What the owner accepted on the page stands in the ledger from then on, so that no later comparison brings it up. */
 function noteAccepted({ run }, project) {
   if (!Object.keys(run.accepted ?? {}).length) return;
@@ -242,6 +198,22 @@ function noteAccepted({ run }, project) {
   fs.writeFileSync(file, json(ledger));
 }
 
+/** Gives the project the name that the game has by now, wherever it and its packages hold one. */
+function nameProject(project, title) {
+  for (const [name, change] of [
+    ['wing.project.json', one => (one.title = title)],
+    ['wing.game.json', one => (one.title = title)],
+    ['release.json', one => (one.name = { zh: title, en: title })]
+  ]) {
+    const file = path.join(project, name);
+    if (!fs.existsSync(file)) continue;
+    const held = readJson(file),
+      before = json(held);
+    change(held);
+    if (json(held) !== before) fs.writeFileSync(file, json(held));
+  }
+}
+
 /** Writes all of it into the project and the folder of the run. */
 export async function handOver(state, { project, blank, language }) {
   const chinese = !language || /^zh/i.test(language),
@@ -249,29 +221,29 @@ export async function handOver(state, { project, blank, language }) {
   noteAccepted(state, project);
   const account = accountOf(state, { project, blank }),
     { run } = state;
+  if (run.renamed) nameProject(project, run.renamed);
   fs.mkdirSync(path.join(project, 'docs'), { recursive: true });
   fs.writeFileSync(path.join(project, 'docs/map.md'), mapText(state, { project, blank, filled: account.filled }, say));
   putInto(path.join(project, 'AGENTS.md'), guideText(state, say, project), `# ${run.title}\n`);
   fs.writeFileSync(path.join(project, 'src/parts/index.ts'), partsText(run.jobs.filter(isPiece)));
   const design = path.join(project, 'design.md'),
-    reasons = [
-      ...account.ledger.reasons.map(one => ledgerNote(one)[say(0, 1)]),
-      ...account.differences.map(one => `${one.name}: ${one.why}`),
-      ...decisionsOf(run)
-    ];
-  if (reasons.length && fs.existsSync(design))
+    things = gather(run, account);
+  if (things.length && fs.existsSync(design))
     putInto(
       design,
-      `## ${say('Different from the original on purpose, as it stands now', '有意和原作不同的地方（现在）')}\n\n${reasons.map(one => `- ${one}`).join('\n')}`
+      `## ${say('Different from the original on purpose, as it stands now', '有意和原作不同的地方（现在）')}\n\n${say('Every single reason is in `design/ledger.json`.', '逐条的理由在 `design/ledger.json` 里。')}\n\n${things.map(one => `- ${one.text}`).join('\n')}`
     );
-  const report = path.join(state.folder, 'report.md');
-  fs.writeFileSync(report, reportText(state, account, say));
   state.change(() => {
-    run.report = 'report.md';
+    delete run.renamed;
+    run.report = 'report.html';
     run.account = {
       ...{ settled: account.ledger.done + account.ledger.changed + account.ledger.dropped },
-      ...{ entries: account.ledger.units + account.ledger.does, seen: account.seen, things: account.things }
+      ...{ entries: account.ledger.units + account.ledger.does, seen: account.seen, things: account.things },
+      because: mainReason(things, outcomeOf(run).explained)
     };
   });
+  const report = path.join(state.folder, run.report);
+  fs.writeFileSync(path.join(state.folder, 'report.md'), reportText(state, account, things, chinese));
+  fs.writeFileSync(report, reportPage(state, account, things, { project, chinese }));
   return report;
 }

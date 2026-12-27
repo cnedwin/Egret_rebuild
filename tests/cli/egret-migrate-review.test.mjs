@@ -24,6 +24,7 @@ import {
 import {
   ledgerNote,
   placeNote,
+  plainNotes,
   reviewPage,
   reviewText,
   soundNote,
@@ -121,6 +122,27 @@ test('screens are the same up to edges, close with small trouble, and different 
     }).sizes,
     [size, size, 2, 2]
   );
+});
+
+test('the picture of the marks still shows the screen below them', t => {
+  const screen = painter(t),
+    out = path.join(screen.dir, 'marks.png'),
+    /** The colours of the button and of the floor beside it. */
+    marked = (old, next) => {
+      compareScreens(old, next, { out });
+      const { data } = PNG.sync.read(fs.readFileSync(out)),
+        at = (x, y) => [...data.subarray((y * size + x) * 4, (y * size + x) * 4 + 3)];
+      return [at(360, 530), at(100, 100)];
+    },
+    apart = (one, other) => one.reduce((sum, value, c) => sum + Math.abs(value - other[c]), 0),
+    cast = shade => [button, [0, 0, size, size, shade]];
+  // The whole screen changes by itself, and both games are alike in all three moments together.
+  const [moving, floor] = marked(screen(cast(0), cast(40), cast(80)), screen(cast(40), cast(80), cast(0)));
+  assert.ok(floor[2] > floor[0] + 20, `blue lies over it: ${floor}`);
+  assert.ok(apart(moving, floor) > 100, `the button stands out: ${moving} on ${floor}`);
+  const [wrong, right] = marked(screen([button]), screen([]));
+  assert.ok(wrong[0] > 200 && wrong[2] < 80, `red: ${wrong}`);
+  assert.ok(apart(right, [0, 0, 0]) > 60 && right[0] <= right[2], `the rest is dark, and can be seen: ${right}`);
 });
 
 test('what moves by itself is held to how much it moves, and not to where it is', t => {
@@ -891,6 +913,66 @@ test('every finding is told in English and in Chinese', () => {
     assert.doesNotMatch(zh, /undefined|NaN/);
   }
   assert.equal(new Set(notes.map(([en]) => en)).size, notes.length);
+});
+
+test('somebody who only plays the game reads what differs without any names of the code', () => {
+  const view = '640x1136@1',
+    word = { status: 'different', words: 'Shop', at: [300, 40], object: '#title "Shop"' },
+    place = { status: 'different', old: ['#title "Shop"'], new: [], pixels: 12 },
+    different = more => plainNotes({ status: 'different', ...more }, view).map(([en, zh]) => `${en} | ${zh}`);
+  assert.deepEqual(
+    different({
+      words: [
+        { ...word, kind: 'missing' },
+        { ...word, kind: 'extra', words: 'Store' },
+        { ...word, kind: 'late', status: 'close' }
+      ],
+      regions: [
+        // The words above stand in this place, so it is told already.
+        { ...place, kind: 'looks', at: [290, 30, 80, 40] },
+        { ...place, kind: 'looks', at: [0, 900, 60, 60] },
+        { ...place, kind: 'chance', at: [0, 0, 60, 60], status: 'close' }
+      ],
+      slower: 0.5
+    }),
+    [
+      '“Shop” is missing at the top | 上方少了文字“Shop”',
+      '“Store” stands at the top, and the original does not say it | 上方多了文字“Store”',
+      'It looks different at the bottom left | 左下角看上去不一样',
+      'It comes 0.5 s later than in the original | 比原作晚 0.5 秒出现'
+    ]
+  );
+  const all = [
+    ...['missing', 'extra', 'late', 'running', 'other'].map(kind => ({ words: [{ ...word, kind }] })),
+    ...[{ off: [4, 0] }, { width: [80, 100] }, { height: [24, 40] }, { color: ['#fff', '#f00'] }].map(more => ({
+      words: [{ ...word, kind: 'changed', ...more }]
+    })),
+    ...['looks', 'moved', 'shade', 'late', 'moves', 'scattered'].map(kind => ({
+      regions: [{ ...place, kind, at: [600, 500, 30, 30] }]
+    })),
+    ...['old', 'new'].map(alone => ({ regions: [{ ...place, kind: 'moves', alone, at: [10, 500, 30, 30] }] })),
+    { regions: [{ ...place, kind: 'looks', at: [0, 0, 640, 1000] }] },
+    { errors: ['TypeError: x is undefined'] },
+    { slower: -0.4 }
+  ].flatMap(more => plainNotes({ status: 'different', ...more }, view));
+  for (const [en, zh] of all) {
+    assert.match(zh, /\p{Script=Han}/u);
+    assert.doesNotMatch(en, /\p{Script=Han}|undefined|NaN|#|TypeError/u);
+    assert.doesNotMatch(zh, /undefined|NaN|#|TypeError/);
+  }
+  // Whoever reads this wants no list without an end.
+  const many = Array.from({ length: 9 }, (_, n) => ({ ...word, kind: 'missing', words: `Word ${n}` }));
+  assert.deepEqual(
+    [different({ words: many }).length, different({ words: many }).at(-1)],
+    [5, 'and 5 more | 另外还有 5 处']
+  );
+  // What is meant has its reason, and what agrees needs no words.
+  assert.deepEqual(plainNotes({ status: 'explained', purpose: 'You asked for it.', words: [word] }, view), [
+    ['You asked for it.', 'You asked for it.']
+  ]);
+  assert.deepEqual(plainNotes({ status: 'same', slower: 0.5 }, view), []);
+  assert.match(plainNotes({ status: 'missing', on: 'old' }, view)[0][1], /新游戏没有走到/);
+  assert.match(plainNotes({ status: 'missing', on: 'new' }, view)[0][1], /原作里没有/);
 });
 
 test('an error that only the new game has makes it different, also one that its engine caught', () => {

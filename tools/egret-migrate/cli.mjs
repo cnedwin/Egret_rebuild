@@ -39,7 +39,7 @@ export { MIGRATE_CLI_VERSION };
 const skillSourceDir = fileURLToPath(new URL('./skill', import.meta.url));
 const requiredChecks = ['first-action', 'round-finished', 'restart', 'first-action-after-restart', 'save-restored'];
 const usage = `egret-migrate auto [--source <Egret 5 project>] [--out <new project>] [--run <folder of the migration>] [--agent claude|codex|codebuddy|<trusted mjs>]... [--model <agent>=<model>]... [--effort <level>] [--codex-sandbox unelevated|elevated] [--workers <2>] [--explore <900>] [--steps <mjs>]... [--note <text>]... [--until plan] [--show] [--stay] [--no-judge | --judge] [--no-scout | --scout] [--no-open] [--port <number>] [--id <project-id>] [--title <name>] [--language zh-CN] [--view 720x1280] [--density 1] [--storage <json>] [--query <a=b>] [--seed 7] [--turns <24>] [--page <index.html>] [--old <folder of a running build>] [--backend webgpu|webgl2] [--open-data-context <folder of the ranking of friends>] [--classic-modules <folder of an Egret 5 release>] [--engine <egret2d.mjs>] [--wing <folder of Egret Wing>] [--typescript <5.x module>] [--esbuild <module>] [--playwright <module>] [--executable <browser>] [--online]
-egret-migrate guard [--project <project of the rewrite>] [--from <version in Git>] [--out <new directory>] [--steps <mjs>]... [--view 720x1280] [--density 1] [--language zh-CN] [--backend webgpu|webgl2] [--seconds 300] [--wing <folder of Egret Wing>] [--playwright <module>] [--executable <browser>]
+egret-migrate guard [--project <project of the rewrite>] [--keep] [--from <version in Git>] [--out <new directory>] [--steps <mjs>]... [--view 720x1280] [--density 1] [--language zh-CN] [--backend webgpu|webgl2] [--seconds 300] [--wing <folder of Egret Wing>] [--playwright <module>] [--executable <browser>]
 egret-migrate study --source <Egret 5 project> --out <new directory> [--steps <trusted mjs>]... [--explore <seconds>] [--turns <24>] [--old <folder of a running build>] [--view 720x1280] [--density 1] [--language zh-CN] [--storage <json>] [--query <a=b>] [--seed 7] [--seconds 300] [--page <index.html>] [--classic-modules <folder of an Egret 5 release>] [--engine <egret2d.mjs>] [--typescript <5.x module>] [--esbuild <module>] [--playwright <module>] [--executable <browser>] [--headed] [--online] [--confined] [--live <directory>]
 egret-migrate rewrite --source <Egret 5 project> --study <directory of study> --out <new directory> [--id <project-id>] [--title <name>] [--language zh-CN] [--open-data-context <folder of the ranking of friends>] [--typescript <5.x module>] [--playwright <module>] [--executable <browser>]
 egret-migrate review --study <directory of study> --game <web pages of the rewrite, or its project> --out <new directory> [--steps <trusted mjs>]... [--project <project of the rewrite>] [--engine <egret2d.mjs>] [--old <folder of a running build>] [--view 720x1280] [--density 1] [--backend webgpu|webgl2] [--language zh-CN] [--storage <json>] [--query <a=b>] [--seed 7] [--seconds 300] [--playwright <module>] [--executable <browser>] [--headed] [--online] [--confined] [--live <directory>]
@@ -501,7 +501,8 @@ const commands = {
       ...['project', 'from', 'out', 'steps', 'view', 'density', 'language', 'backend', 'seconds', 'wing', 'playwright'],
       'executable'
     ],
-    several: ['steps']
+    several: ['steps'],
+    booleans: ['keep']
   },
   compare: {
     need: ['ported', 'out'],
@@ -775,7 +776,7 @@ export async function runCli([command, ...args]) {
     study: () => report.status === 'studied',
     // Whoever only looks at a migration is no less done when there is work left in it.
     auto: () => values.show || ['finished', 'planned'].includes(report.status),
-    guard: () => ['same', 'close'].includes(report.status)
+    guard: () => ['same', 'close', 'kept'].includes(report.status)
   };
   if (!(passes[command]?.() ?? report.status !== 'failed')) process.exitCode = 1;
 }

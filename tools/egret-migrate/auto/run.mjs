@@ -23,9 +23,10 @@ import { linesOf, scoutText } from './prompts.mjs';
 import { openState } from './state.mjs';
 import { COMMAND, gatherTools } from './tools.mjs';
 import { createTurns } from './turns.mjs';
-import { copyWays, plainName, pressedIn, wayIn, waysIn } from './ways.mjs';
+import { copyWays, nameWays, plainName, pressedIn, wayIn, waysIn } from './ways.mjs';
 import { startWing } from './wing.mjs';
 import { refuseIn, withHelp } from './say.mjs';
+import { outcomeOf } from './words.mjs';
 
 /** The stages, in their order. */
 export const STAGES = ['tools', 'study', 'scout', 'rewrite', 'write', 'hand-over'];
@@ -332,7 +333,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
       ran = does - lostIn(place, ways).length;
     state.change(() => {
       run.study = { place, units, does, ran, skins, skinsSeen, view, frames: play?.frames ?? 0 };
-      run.ways = Object.fromEntries([...texts].map(([way, text]) => [way, wayIn(text)]));
+      run.ways = nameWays(Object.fromEntries([...texts].map(([way, text]) => [way, wayIn(text)])));
       // The album: every screen that was seen of the original. What becomes of it is put beside it.
       run.screens = Object.fromEntries(
         seen
@@ -364,15 +365,15 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
     state.change(() => {
       for (const file of added) {
         const job = walkFor(file, pieces),
-          known = run.jobs.find(one => one.id === job.id),
-          { about, taps } = job;
-        (run.ways ??= {})[nameOf(file)] = { about, taps };
-        if (known) Object.assign(known, afresh(known), { about, taps });
+          known = run.jobs.find(one => one.id === job.id);
+        (run.ways ??= {})[nameOf(file)] = wayIn(fs.readFileSync(file, 'utf8'));
+        if (known) Object.assign(known, afresh(known));
         else run.jobs.splice(last ? run.jobs.indexOf(last) : run.jobs.length, 0, job);
         if (!last) continue;
         last.all = [...new Set([...(last.all ?? last.steps), ...job.steps])];
         last.needs = [...new Set([...last.needs, job.id])];
       }
+      nameWalks(run);
     });
   }
 
@@ -566,6 +567,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
           ...pieces.map(piece => freshJob(piece, albumOf(piece, ledger, run.screens))),
           ...walksFor(waysIn(own('steps')), pieces, view, ledger)
         ];
+        nameWalks(run);
       });
       state.note('planned', {
         ...{ pieces: pieces.length, walks: run.jobs.length - pieces.length },
@@ -645,13 +647,10 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
         },
         { always: true }
       );
-      const aside = run.jobs.filter(one => one.status === 'aside').length,
-        screens = Object.values(run.screens ?? {}).map(one => one.status);
+      const outcome = outcomeOf(run),
+        { aside } = outcome;
       Object.assign(run, { status: aside ? 'needs you' : 'finished', ended: new Date().toISOString() });
-      state.note(aside ? 'needs-you' : 'finished', {
-        ...{ aside, all: run.jobs.length, explained: screens.filter(one => one === 'explained').length },
-        unseen: screens.filter(one => one === 'old').length
-      });
+      state.note(aside ? 'needs-you' : 'finished', outcome);
       state.save();
       ended(answerOf(state));
       // Whoever watches may look through everything and ask for changes. The run ends when they are done, or end it.
@@ -725,13 +724,22 @@ export function waysToSeeAll(ways, { units, skins }, frames = () => 1) {
   return ways.filter(way => taken.includes(way));
 }
 
+/** Every job that plays one way goes by the name of it. */
+function nameWalks(run) {
+  nameWays(run.ways ?? {});
+  for (const job of run.jobs) {
+    const way = !job.asked && job.id.startsWith('way-') && run.ways?.[job.names[0]];
+    if (way) Object.assign(job, { about: way.about, taps: way.taps, marks: way.marks, nth: way.nth });
+  }
+}
+
 /** The job that plays one way in both games. It waits for the pieces whose code runs on it, or else for all. */
 function walkFor(file, pieces) {
   const name = nameOf(file),
     known = pieces.filter(one => one.steps.includes(name)),
     taking = known.length ? known : pieces;
   return {
-    ...{ id: `way-${name}`, kind: 'walk', names: [name], title: name, ...wayIn(fs.readFileSync(file, 'utf8')) },
+    ...{ id: `way-${name}`, kind: 'walk', names: [name], title: name },
     ...{ needs: taking.map(one => one.id), units: taking.flatMap(one => one.units), steps: [path.basename(file)] },
     ...{ places: [], skins: [], files: [], free: true, status: 'waiting', turns: 0 }
   };

@@ -24,8 +24,8 @@ import { openState } from '../../tools/egret-migrate/auto/state.mjs';
 import { findTools, gatherTools, secondsLeft, troubleOf } from '../../tools/egret-migrate/auto/tools.mjs';
 import { createTurns } from '../../tools/egret-migrate/auto/turns.mjs';
 import { unzipInto } from '../../tools/egret-migrate/auto/unzip.mjs';
-import { aboutIn, copyWays, pressedIn, tapsIn, waysIn } from '../../tools/egret-migrate/auto/ways.mjs';
-import { nameOfWay, wordsOf } from '../../tools/egret-migrate/auto/words.mjs';
+import { aboutIn, copyWays, nameWays, pressedIn, tapsIn, waysIn } from '../../tools/egret-migrate/auto/ways.mjs';
+import { isNews, nameOfJob, nameOfWay, wordsOf } from '../../tools/egret-migrate/auto/words.mjs';
 import { TARGET_ENGINE_VERSION } from '../../tools/egret-migrate/compat/versions.mjs';
 import { rm } from '../../tools/egret-migrate/files.mjs';
 import { exportsOf, playConfined } from '../../tools/egret-migrate/rewrite/confined.mjs';
@@ -188,6 +188,9 @@ test('what an agent says is read alike from both of them', () => {
     [`/bin/zsh -lc ls`, 'searches '],
     [`"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -NoProfile -Command 'Get-Content src/a.ts'`, 'reads src/a.ts'],
     [`git push -c core.x=1`, 'runs git push -c core.x=1'],
+    // A program of the owner may stand between, and start a shell of its own.
+    [`/bin/zsh -lc "~/tools/quiet zsh -c 'rg -n '\\''Date.now'\\'' src'"`, 'searches '],
+    [`~/tools/quiet bash -c 'npm test'`, 'runs npm test'],
     [undefined, 'runs ']
   ])
     assert.equal(typed(told), seen);
@@ -828,6 +831,11 @@ const same = {
     sounds: { status: 'same', notes: [] }
   },
   rest = { states: [], failures: { old: [], new: [] }, errors: { old: [], new: [] }, ledger: { unfinished: [] } };
+/** Hands a game over, and gives what the report says to programmers and agents. */
+async function reportOf({ state, project, blank }) {
+  await handOver(state, { project, blank, language: 'en' });
+  return read(state.folder, 'report.md');
+}
 const kitOf = (game, run, more = {}) => ({
   ...{ project: game.project, work: path.join(game.dir, 'work'), blank: game.blank, typescript: game.typescript },
   ...{ agents: [{ kind: 'module', name: 'One', run }], workers: 2, language: 'English', judge: false },
@@ -917,8 +925,10 @@ test('pieces become one game, its ways are played, and what differs is mended', 
   const game = await begunGame(t),
     { state } = game,
     { run } = state,
+    screen = label => [`01: ${label}`, { way: '01', name: `01: ${label}`, old: 'o.png', status: 'old' }],
     told = [];
   let plays = 0;
+  run.screens = Object.fromEntries([screen('home'), screen('shop'), ['02: map', { way: '02', status: 'old' }]]);
   await workThrough(
     state,
     kitOf(
@@ -929,7 +939,7 @@ test('pieces become one game, its ways are played, and what differs is mended', 
         told.push([id, prompt]);
         if (id === 'way-01') {
           put(work, { 'src/a/A.ts': 'export const done = 2;\n' });
-          return { text: 'DECISION: The river is wider.', session: 's' };
+          return { text: 'DECISION: The river is wider.\nMENDED: The river flows again.', session: 's' };
         }
         // The first turn on `b` leaves a type error behind.
         writeAll(work, piece, id === 'b' && piece.turns === 0 ? 'WRONG\n' : undefined);
@@ -944,9 +954,12 @@ test('pieces become one game, its ways are played, and what differs is mended', 
             'new-home.png': 'n'
           });
           assert.deepEqual(steps, ['01.mjs']);
-          if (plays++) return { ...same, ...rest, out };
-          const list = [{ name: 'home', file: 'home', status: 'different' }];
-          return { ...same, ...rest, out, screens: { ...same.screens, different: 1, list } };
+          const listOf = home => [
+            { name: 'home', steps: '01', file: 'home', status: home },
+            { name: 'shop', steps: '01', file: 'shop', status: 'explained' }
+          ];
+          if (plays++) return { ...same, ...rest, out, screens: { ...same.screens, list: listOf('same') } };
+          return { ...same, ...rest, out, screens: { ...same.screens, different: 1, list: listOf('different') } };
         }
       }
     )
@@ -967,6 +980,19 @@ test('pieces become one game, its ways are played, and what differs is mended', 
   assert.doesNotMatch(mend, /- all/, 'the ledger is not told again');
   assert.match(mend, /design\/work\/review\/old-home\.png/);
   assert.equal(plays, 2);
+  // Whoever reads along hears what came of the difference, and nothing that sounds larger than it is.
+  assert.deepEqual(
+    state
+      .recent()
+      .filter(one => one.job === 'way-01' && isNews(one))
+      .map(one => wordsOf(one, true)),
+    [
+      '新旧各玩一遍：2 幅画面一致，1 幅不同，0 幅没走到',
+      '已决定：The river is wider.',
+      '改好了：The river flows again.',
+      '1 幅画面和声音都和原作一致，另有 1 幅有意不同'
+    ]
+  );
 
   // All of it is in the project, in versions, and nothing of the desk is.
   assert.equal(read(game.project, 'src/a/A.ts'), 'export const done = 2;\n');
@@ -979,8 +1005,8 @@ test('pieces become one game, its ways are played, and what differs is mended', 
   assert.deepEqual([run.questions.length, run.decisions.map(one => one.text)], [1, ['The river is wider.']]);
   assert.equal(run.usage.output, 20);
 
-  const report = await handOver(state, { project: game.project, blank: game.blank, language: 'en' });
-  assert.match(fs.readFileSync(report, 'utf8'), /\| Parts of the game that are written \| 3 \/ 3 \|/);
+  assert.match(await reportOf(game), /\| Parts of the game that are written \| 3 \/ 3 \|/);
+  assert.match(read(state.folder, run.report), /<html lang="en">[^]*This is a game of Egret 7\.6\.0 now/);
   assert.match(read(game.project, 'docs/map.md'), /\| `src\/a\/A\.ts` \| `src\/a\/A\.ts` \| a \| `01` \|/);
   assert.match(read(game.project, 'AGENTS.md'), /guard --project \./);
   assert.match(read(game.project, 'design.md'), /The river is wider\./);
@@ -999,8 +1025,8 @@ test('what is handed over names nothing that is not there', async t => {
   for (const { does } of seen.units) does[0].ran = false;
   const map = async () => {
     put(game.project, { 'design/ledger.json': ledger });
-    const report = await handOver(game.state, { project: game.project, blank: seen, language: 'en' });
-    return [read(game.project, 'docs/map.md'), read(game.project, 'AGENTS.md'), fs.readFileSync(report, 'utf8')];
+    const report = await reportOf({ ...game, blank: seen });
+    return [read(game.project, 'docs/map.md'), read(game.project, 'AGENTS.md'), report];
   };
   for (const job of run.jobs) job.status = 'aside';
   const [none, guide] = await map();
@@ -1319,9 +1345,8 @@ test('ways that the original does not end in another window are left out of it',
     plays: [() => ({ failures: { old: [old], new: [old] } })]
   });
   assert.deepEqual([some.way.status, some.way.leftOut, some.way.turns], ['done', ['02.mjs'], 0]);
-  const report = await handOver(some.game.state, { ...some.game, language: 'en' });
   assert.match(
-    fs.readFileSync(report, 'utf8'),
+    await reportOf(some.game),
     /## Not compared\n\n.*the original itself does not get to the end of 02\.mjs/
   );
   // Nothing was compared in this window, and nobody may take that for an agreement.
@@ -1346,8 +1371,7 @@ test('the last look at the whole game brings up the ledger and the shaders', asy
   assert.deepEqual([way.status, way.turns], ['done', 1]);
   assert.match(told[0].prompt, /ledger\.json` that are not settled\n- src\/a\/A\.ts > 3 rule/);
   assert.deepEqual(run.shaders, [{ name: 'dissolve', status: 'not compared' }]);
-  const report = await handOver(game.state, { ...game, language: 'en' });
-  assert.match(fs.readFileSync(report, 'utf8'), /dissolve: this shader was not compared/);
+  assert.match(await reportOf(game), /dissolve: this shader was not compared/);
 });
 
 test('what changes after the last look at the whole game is looked at once more', async t => {
@@ -1469,8 +1493,7 @@ test('whoever compares the code gives an answer to go by, or it is told that nob
       ['b', 'done', false]
     ]
   );
-  const report = await handOver(game.state, { ...game, language: 'en' });
-  assert.match(fs.readFileSync(report, 'utf8'), /## Not compared\n\n- a: no other agent/);
+  assert.match(await reportOf(game), /## Not compared\n\n- a: no other agent/);
 });
 
 test('the gallery goes once the game opens without it, and nothing that is empty is joined', async t => {
@@ -1694,6 +1717,7 @@ test('the page opens with its key alone, and shows only what belongs to it', asy
   const dir = folder(t, {
       'run/reviews/a-1/index.html': '<p>',
       'run/report.md': 'R',
+      'run/report.html': '<p>R',
       'run/secret.json': '{}',
       'run/wing/wing.log': ''
     }),
@@ -1726,6 +1750,7 @@ test('the page opens with its key alone, and shows only what belongs to it', asy
   assert.equal((await ask('/words.mjs', { headers: { cookie, host: `evil.example:${port}` } })).status, 403);
   assert.equal((await ask('/files/reviews/a-1/index.html', { headers: { cookie } })).text, '<p>');
   assert.equal((await ask('/files/report.md', { headers: { cookie } })).text, 'R');
+  assert.equal((await ask('/files/report.html', { headers: { cookie } })).text, '<p>R');
   for (const place of ['secret.json', 'run.json', 'reviews/../secret.json', '..%2F..%2Fetc/passwd', 'wing/wing.log'])
     assert.equal((await ask(`/files/${place}`, { headers: { cookie } })).status, 404, place);
   const body = JSON.stringify({ act: 'note', text: 'Hello' });
@@ -1974,9 +1999,60 @@ test('a way through the game has a name that people understand', () => {
   assert.deepEqual(tapsIn(found), ['Shop']);
   const taps = ['A', 'B', 'C'];
   assert.equal(nameOfWay({ name: '02-more', about: 'A lost round', taps }), 'A lost round');
-  assert.equal(nameOfWay({ name: '02-more', taps }, true, 2), 'A → B …');
+  assert.equal(nameOfWay({ name: '02-more', taps }, true), 'A → B → C');
+  assert.equal(nameOfWay({ name: '02-more', taps: [...taps, 'D', 'E'] }, true), 'A → B → C → D …');
   assert.deepEqual([nameOfWay({ name: '02-more' }, true), nameOfWay({ name: '02-more' })], ['第 2 条走法', 'Way 2']);
   assert.equal(nameOfWay({ name: 'boss' }, true), 'boss');
+  const another = more => nameOfJob({ id: 'w', kind: 'walk', names: ['w'], view: '390x844', ...more }, true);
+  assert.deepEqual([another({ density: 3 }), another()], ['换成手机屏幕（390×844）', '换成更长的屏幕（390×844）']);
+});
+
+test('ways that begin alike go by what sets them apart', () => {
+  const begin = ['Start', 'Skip', 'Name'],
+    ways = nameWays({
+      '01-shop': { taps: [...begin, 'Shop', 'Buy', 'Shop', 'Oil'] },
+      '02-shop': { taps: [...begin, 'Shop', 'Sell', 'All'] },
+      '03-map': { taps: [...begin, 'Map'] },
+      '04-map': { taps: [...begin, 'Map'] },
+      'x-lost': { about: 'A lost round', taps: [...begin, 'Map'] },
+      '05-more': { taps: [] }
+    }),
+    name = way => nameOfWay({ name: way, ...ways[way] }, true);
+  assert.deepEqual(Object.keys(ways).map(name), [
+    'Shop → Buy → Oil',
+    'Shop → Sell → All',
+    'Skip → Name → Map',
+    'Skip → Name → Map（第 2 条）',
+    'A lost round',
+    '第 5 条走法'
+  ]);
+  assert.equal(nameOfWay({ name: '04-map', ...ways['04-map'] }), 'Skip → Name → Map (2)');
+  // Once another way comes, the same one may need other words, or no number any more.
+  delete ways['03-map'];
+  nameWays(ways);
+  assert.equal(name('04-map'), 'Skip → Name → Map');
+  // A whole letter may stand on what is pressed.
+  assert.deepEqual(tapsIn(`player.tapOn("Dear keeper,\\nthe lamp is new")`), ['Dear keeper,\\nt…']);
+});
+
+test('what agrees is one line for whoever reads along, and not three', () => {
+  const news = event => isNews({ job: 'way-01', ...event });
+  assert.deepEqual(
+    [
+      { code: 'begins' },
+      { code: 'played', open: 0 },
+      { code: 'agrees', same: 5 },
+      { code: 'played', open: 2 },
+      { code: 'begins', job: 'common' }
+    ].map(news),
+    [false, false, true, true, true]
+  );
+  assert.equal(wordsOf({ code: 'agrees', same: 5 }, true), '5 幅画面和声音都和原作一致');
+  assert.equal(wordsOf({ code: 'agrees', same: 0 }, true), '和原作一致');
+  assert.equal(wordsOf({ code: 'mended' }, true), '改好了，两边再玩一遍看看');
+  assert.equal(wordsOf({ code: 'agrees', same: 1 }), '1 screen and all sounds are like the original');
+  assert.match(wordsOf({ code: 'anew' }, true), /换个办法再试/);
+  assert.match(wordsOf({ code: 'anew', agent: 'Codex' }, true), /换 Codex 用别的办法再试/);
 });
 
 test('the owner takes a difference as it is, or has something changed, while the run goes on', async t => {
@@ -2108,8 +2184,48 @@ test('whatever the owner says while the work goes on is heard by whoever can do 
   assert.deepEqual([of('wish-2').needs, of('wish-2').back], [['a'], true]);
   assert.match(of('wish-2').asked, /照原作的来：The back key closes a window\.$/);
   assert.throws(() => act('undo', { decision: 0 }), /never decided/);
-  const report = await handOver(state, { project: game.project, blank: game.blank, language: 'en' });
-  assert.doesNotMatch(read(game.project, 'design.md') + fs.readFileSync(report, 'utf8'), /back key/);
+  const report = await reportOf(game);
+  assert.doesNotMatch(read(game.project, 'design.md') + report + read(state.folder, 'report.html'), /back key/);
+});
+
+test('the owner can go on asking after all is done, and a new name reaches whatever holds the old one', async t => {
+  const game = await begunGame(t, {
+      files: {
+        'wing.game.json': { title: 'Game', size: [720, 1280] },
+        'release.json': { name: { zh: 'Game', en: 'Game' }, version: '1.0.0' }
+      }
+    }),
+    { state } = game,
+    { run } = state,
+    told = [],
+    kit = kitOf(game, ({ folder: work, prompt }) => {
+      const piece = run.jobs.find(one => one.id === path.basename(work));
+      if (!piece.asked) return (writeAll(work, piece), { text: '' });
+      told.push(prompt);
+      return { text: 'Nothing in the code holds it.\nTITLE: Lantern Quay' };
+    }),
+    names = () =>
+      ['wing.project.json', 'wing.game.json', 'release.json'].map(name => {
+        const { title, name: named } = JSON.parse(read(game.project, name));
+        return title ?? named;
+      });
+  await workThrough(state, kit);
+  await reportOf(game);
+  assert.deepEqual(names(), [undefined, 'Game', { zh: 'Game', en: 'Game' }], 'it keeps the name that it came with');
+  assert.ok(run.jobs.every(one => one.status === 'done'));
+  doAct(state, 'note', { text: 'Call it Lantern Quay.' }, { wake() {}, stop() {} });
+  await workThrough(state, kit);
+  assert.match(told[0], /a line `TITLE: …`/);
+  assert.equal(run.jobs.at(-1).status, 'done');
+  assert.equal(run.title, 'Lantern Quay');
+  assert.match(await reportOf(game), /^# Lantern Quay: how the migration went/);
+  const both = { zh: 'Lantern Quay', en: 'Lantern Quay' };
+  assert.deepEqual(names(), ['Lantern Quay', 'Lantern Quay', both]);
+  // The other settings stay, and so does a name that somebody writes there later.
+  assert.deepEqual(JSON.parse(read(game.project, 'wing.game.json')).size, [720, 1280]);
+  put(game.project, { 'wing.game.json': { title: 'Quay' } });
+  await reportOf(game);
+  assert.equal(names()[1], 'Quay');
 });
 
 test('whoever watches sees one way at a time, and how much of all of them is played', async t => {

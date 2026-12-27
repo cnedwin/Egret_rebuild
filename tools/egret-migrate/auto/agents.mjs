@@ -323,15 +323,19 @@ const short = (text, most = 160) => {
   return line.length > most ? `${line.slice(0, most - 1)}…` : line;
 };
 
+const SHELL =
+    /^(?:"[^"]*[\\/])?[^\s"]*(?:sh|powershell)(?:\.exe)?"?(?:\s+-(?!l?c\b|command\b)\w+)*\s+-(?:l?c|command)\s+/i,
+  /** Some have every command go through a program of their own, and that one starts another shell. */
+  WRAPPED = /^[^\s'"|;&]+\s+(?=(?:[^\s'"]*[\\/])?(?:ba|z|da|k)?sh\s+-l?c\s)/;
 /** A command as somebody would type it. Codex tells of the shell around it as well, which says nothing to a reader. */
-function typed(command) {
-  const text = String(command ?? '').trim(),
-    shell =
-      /^(?:"[^"]*[\\/])?[^\s"]*(?:sh|powershell)(?:\.exe)?"?(?:\s+-(?!l?c\b|command\b)\w+)*\s+-(?:l?c|command)\s+/i,
-    inner = text.replace(shell, '');
-  if (inner === text) return text;
+function typed(command, depth = 0) {
+  const text = String(command ?? '')
+      .trim()
+      .replace(WRAPPED, ''),
+    inner = text.replace(SHELL, '');
+  if (inner === text || depth > 2) return text;
   const [, , bare = inner] = /^(['"])([^]*)\1$/.exec(inner) ?? [];
-  return bare.replaceAll(`'\\''`, "'").replaceAll(`'"'"'`, "'");
+  return typed(bare.replaceAll(`'\\''`, "'").replaceAll(`'"'"'`, "'"), depth + 1);
 }
 
 const READS = /^(?:cat|sed|head|tail|nl|less|more|awk|type|get-content|gc)$/,

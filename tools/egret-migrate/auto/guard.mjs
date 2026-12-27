@@ -13,17 +13,16 @@ import { rm } from '../files.mjs';
 import { json } from '../inspect.mjs';
 import { reviewChange } from '../rewrite/review.mjs';
 import { readJson } from './gates.mjs';
-import { git } from './git.mjs';
+import { git, keepOwn } from './git.mjs';
 import { gatherTools, toolFolder } from './tools.mjs';
 import { waysIn } from './ways.mjs';
 import { startWing } from './wing.mjs';
 import { refuseIn } from './say.mjs';
 import { wordsOf } from './words.mjs';
 
-/** Holds the project in `options.project` against its version `options.from`. */
-export async function guardProject(options, { signal, tell = () => {} } = {}) {
+/** The project that `options` name, with its file and the folder of its versions. */
+async function projectOf(options) {
   const project = path.resolve(options.project ?? '.'),
-    from = options.from ?? 'HEAD',
     manifest = path.join(project, 'wing.project.json');
   if (!isFile(manifest))
     refuseIn(
@@ -31,14 +30,27 @@ export async function guardProject(options, { signal, tell = () => {} } = {}) {
       `There is no project of Egret Wing in ${project}. Run this in the folder of the new project, or name it with --project.`,
       `${project} 里没有 Egret Wing 的工程。请在新工程的文件夹里运行，或者用 --project 指出它。`
     );
-  const top = await git(project, ['rev-parse', '--show-toplevel'], { quiet: true }),
-    commit = top && (await git(project, ['rev-parse', '-q', '--verify', `${from}^{commit}`], { quiet: true }))?.trim();
+  const top = await git(project, ['rev-parse', '--show-toplevel'], { quiet: true });
   if (!top)
     refuseIn(
       'GUARD_INPUT',
       `${project} has no versions to go back to. Keep it in Git.`,
       `${project} 没有用 Git 保存过版本，没有东西可以对照。`
     );
+  return { project, manifest, top };
+}
+
+/** Makes the project as it is now the version that it is held against from then on. */
+export async function keepProject(options) {
+  const { project } = await projectOf(options);
+  return { status: 'kept', project, isNew: await keepOwn(project, 'Keep the game as it is now') };
+}
+
+/** Holds the project in `options.project` against its version `options.from`. */
+export async function guardProject(options, { signal, tell = () => {} } = {}) {
+  const { project, manifest, top } = await projectOf(options),
+    from = options.from ?? 'HEAD',
+    commit = (await git(project, ['rev-parse', '-q', '--verify', `${from}^{commit}`], { quiet: true }))?.trim();
   if (!commit) refuseIn('GUARD_INPUT', `The project has no version ${from}.`, `工程里没有 ${from} 这个版本。`);
   const root = fs.realpathSync.native(top.trim()),
     within = path.relative(root, fs.realpathSync.native(project)),
@@ -79,7 +91,7 @@ export async function guardProject(options, { signal, tell = () => {} } = {}) {
     short = commit.slice(0, 7),
     about =
       from === 'HEAD'
-        ? [`the last version (${short})`, `上次提交的版本（${short}）`]
+        ? [`the version that was kept last (${short})`, `上次记下的样子（${short}）`]
         : [`${from} (${short})`, `${from}（${short}）`];
   // What changes in them once Wing is gone was changed by somebody who works on the game, so this is done only once.
   let isBack = false;

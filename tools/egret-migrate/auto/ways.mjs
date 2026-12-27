@@ -19,7 +19,13 @@ export function tapsIn(text) {
   const taps = [
     ...text.matchAll(/\.tapOn\(\s*(?:(['"`])(.*?)\1|\{[^}]*?\b(?:text|has|near)"?:\s*(['"`])(.*?)\3)/g)
   ].map(([, , words, , more]) => (words ?? more).trim());
-  return taps.filter((one, n) => one && one !== taps[n - 1]).slice(0, 12);
+  return (
+    taps
+      .filter((one, n) => one && one !== taps[n - 1])
+      .slice(0, 60)
+      // A whole letter may stand on what is pressed.
+      .map(one => (one.length > 16 ? `${one.slice(0, 15)}…` : one).replace(/\s+/g, ' '))
+  );
 }
 
 /** What the author of the steps says of them in the first line, up to its first colon or full stop. */
@@ -33,6 +39,33 @@ export function aboutIn(text) {
 
 /** What a way is about, for people. */
 export const wayIn = text => ({ about: aboutIn(text), taps: tapsIn(text) });
+
+/** So many presses make the name of a way. */
+const MARKS = 3;
+
+/**
+ * Gives each way that nobody described the presses that set it apart as its `marks`: nearly all of them begin with the
+ * same ones. Where even these are alike, `nth` tells one from another.
+ */
+export function nameWays(ways) {
+  const all = Object.values(ways).filter(one => !one.about && one.taps?.length),
+    often = new Map(),
+    met = new Map();
+  for (const { taps } of all) for (const tap of new Set(taps)) often.set(tap, (often.get(tap) ?? 0) + 1);
+  for (const way of all) {
+    const { taps } = way,
+      // The rarest first, and of those the later ones: they lead to what the way was kept for.
+      rare = [...new Set(taps)]
+        .sort((one, other) => often.get(one) - often.get(other) || taps.lastIndexOf(other) - taps.lastIndexOf(one))
+        .slice(0, MARKS);
+    way.marks = [...new Set(taps)].filter(one => rare.includes(one));
+    const name = JSON.stringify(way.marks),
+      count = (met.get(name) ?? 0) + 1;
+    met.set(name, count);
+    way.nth = count > 1 ? count : undefined;
+  }
+  return ways;
+}
 
 /**
  * What was pressed last before each picture of a way that this tool found by itself, which is one plain list of steps:

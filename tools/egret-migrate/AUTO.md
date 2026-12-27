@@ -78,7 +78,7 @@ The page follows the language and the light or dark look of your browser, and wo
 
 ## What you decide
 
-Agents decide as the original does, and add nothing that it does not have. What only you can know they write down as a question, and go on. Questions, decisions and pieces set aside stand on the page and in `boats-egret7-migration/report.md`. Answer on the page, or with the next run. A part that is written already is changed to fit your answer:
+Agents decide as the original does, and add nothing that it does not have. What only you can know they write down as a question, and go on. Questions, decisions and pieces set aside stand on the page and in `boats-egret7-migration/report.html`, the report, which opens in a browser. `report.md` beside it holds every detail, for programmers and agents. Answer on the page, or with the next run. A part that is written already is changed to fit your answer:
 
 ```sh
 npx --yes @egret/migrate@1.7.0 auto --note "The daily bonus no longer needs the server. Give it at midnight."

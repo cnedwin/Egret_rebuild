@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="{lang}">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file: data:; style-src 'unsafe-inline'">
+<title>{title}</title>
+<style>
+/* The frame of the report. It runs no script and asks for nothing outside its folder, so it opens from anywhere. */
+:root {
+  color-scheme: light dark;
+  --water: #17424a;
+  --mist: light-dark(#e6edeb, #0f1f23);
+  --plume: light-dark(#fff, #18303a);
+  --ink: light-dark(#14292d, #e3edea);
+  --soft: light-dark(#5a7175, #8ea7a8);
+  --line: light-dark(#c9d6d3, #2a454d);
+  --call: light-dark(#c8502b, #f08a63);
+  font: 16px/1.7 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Segoe UI', sans-serif;
+  color: var(--ink);
+  background: var(--mist);
+}
+*, ::before, ::after { box-sizing: border-box; }
+body, h1, h2, h3, p, ol, ul, dl, dd, figure { margin: 0; padding: 0; }
+h1, h2 { font-family: 'Songti SC', 'STSong', 'Noto Serif CJK SC', 'SimSun', Georgia, serif; font-weight: 600; }
+h1 { font-size: 40px; line-height: 1.2; }
+h2 { font-size: 24px; line-height: 1.3; margin-bottom: 14px; }
+h3 { font-size: 16px; margin: 18px 0 4px; }
+a { color: inherit; }
+header { position: relative; overflow: hidden; background: var(--water); color: #fff; }
+.land { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hill.far { fill: #1f525b; }
+.hill.near { fill: #133840; }
+.lead { position: relative; max-width: 980px; margin: 0 auto; padding: 48px 170px 54px 24px; }
+.lead p { margin-top: 10px; font-size: 18px; color: #dbe9e6; max-width: 36em; }
+.bird { position: absolute; right: 48px; bottom: 6px; width: 96px; }
+.bird .plume { fill: #fff; }
+.bird .neck { fill: none; stroke: #fff; stroke-width: 6.5; stroke-linecap: round; }
+.bird .legs { fill: none; stroke: #0c2227; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.bird .beak { fill: #e9a820; }
+.bird .eye { fill: #14292d; }
+main { max-width: 980px; margin: 0 auto; padding: 40px 24px 64px; display: grid; gap: 48px; }
+.calls { background: var(--plume); border-left: 5px solid var(--call); border-radius: 0 10px 10px 0; padding: 22px 26px; }
+.stand { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 36px; align-items: center; }
+.stand .pair img { height: 300px; }
+dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 22px; }
+dt { color: var(--soft); }
+.things { list-style: none; display: grid; gap: 22px; }
+.things > li { padding-top: 20px; border-top: 1px solid var(--line); }
+.things > li:first-child { padding-top: 0; border: 0; }
+.pairs { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 14px; }
+.pair { display: grid; grid-template-columns: auto auto; gap: 3px; width: max-content; max-width: 100%; }
+.pair a { display: block; }
+.pair img { display: block; height: 170px; max-width: 100%; border-radius: 6px; background: #0c2227; }
+.pair figcaption { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; font-size: 13px; color: var(--soft); text-align: center; }
+.pair figcaption b { grid-column: 1 / -1; font-weight: 400; width: 0; min-width: 100%; }
+details { margin-top: 12px; }
+summary { cursor: pointer; color: var(--soft); width: max-content; max-width: 100%; }
+summary:hover { color: var(--ink); }
+.steps { padding-left: 1.4em; display: grid; gap: 16px; }
+.plain { padding-left: 1.2em; display: grid; gap: 6px; }
+blockquote { margin: 8px 0 0; padding-left: 14px; border-left: 3px solid var(--line); color: var(--soft); }
+code { font: 13.5px/1.7 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+pre { margin: 6px 0 0; padding: 10px 14px; background: var(--plume); border-radius: 8px; white-space: pre-wrap; user-select: all; }
+.code { color: var(--soft); font-size: 14px; }
+.code h3 { color: var(--ink); }
+.code li { overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  h1 { font-size: 30px; }
+  .lead { padding: 32px 24px 96px; }
+  .stand { grid-template-columns: minmax(0, 1fr); }
+  .stand .pair { margin: 0 auto; }
+  .stand .pair img { height: 240px; }
+}
+</style>
+<header>
+  <svg class="land" viewBox="0 0 1200 150" preserveAspectRatio="none" aria-hidden="true">
+    <path class="hill far" d="M0 74C90 40 160 62 250 58s150-34 250-20 170 34 280 22 190-40 270-26 110 18 150 10v106H0z"/>
+    <path class="hill near" d="M0 96c60-22 120-26 190-10s90 30 160 30h480c70 0 100-18 170-32s150-12 200 6v60H0z"/>
+  </svg>
+  <div class="lead"><h1>{title}</h1><p>{lead}</p>
+    <svg class="bird" viewBox="-4 0 84 110" aria-hidden="true">
+      <path class="legs" d="M30 68v38M37 68l8 12-12 5"/>
+      <path class="plume" d="M12 58c8-15 30-16 40-4-4 17-24 21-38 13-7-2-12 1-18 8 3-11 10-14 16-17z"/>
+      <path class="neck" d="M45 55c12-8 8-18 0-25-7-7-3-17 6-18"/>
+      <ellipse class="plume" cx="54" cy="11" rx="6.5" ry="4.8"/>
+      <path class="beak" d="m59 9 20 4-20 2z"/><circle class="eye" cx="55.5" cy="10" r="1.1"/>
+    </svg>
+  </div>
+</header>
+<main>
+{main}
+</main>
+</html>

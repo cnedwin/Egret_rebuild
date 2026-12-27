@@ -7,14 +7,20 @@ import {
   broughtOver,
   exceptions,
   isPiece,
+  isNews,
+  isRight,
+  LACKS,
   nameOfJob,
+  nameOfScreen,
   nameOfWay,
+  outcomeOf,
   RUN_WORDS,
   STAGE_PLANS,
   STAGE_WORDS,
   STATUS_WORDS,
   tally,
   toGo,
+  whyAside,
   wordsOf
 } from './words.mjs';
 
@@ -29,7 +35,6 @@ const $ = id => document.getElementById(id),
   },
   /** How much of the river each stage takes. It tells where the bird is, and not how long a stage lasts. */
   COURSE = { tools: 5, study: 17, scout: 14, rewrite: 12, write: 42, 'hand-over': 10 },
-  GOOD = ['same', 'close', 'explained'],
   ACTIVE = ['writing', 'checking', 'judged', 'joining', 'queued', 'playing', 'mending'];
 
 let run,
@@ -137,7 +142,6 @@ const /** Whether somebody works on it now, and hears what is said here. */
   fetched = () => now.get('tools')?.all && now.get('tools'),
   stageNow = () => run.stages.find(one => one.status === 'running'),
   screensOf = way => Object.entries(run.screens ?? {}).filter(([, one]) => one.way === way),
-  isRight = one => GOOD.includes(one.status) && !one.elsewhere,
   isWrong = one => one.status === 'different' || one.status === 'missing' || Boolean(one.elsewhere);
 
 const weight = job => (isPiece(job) ? 40 + job.lines : 60);
@@ -153,20 +157,7 @@ function writtenPart() {
   return all ? done / all : 0;
 }
 const jobName = (job, most) => nameOfJob(job, chinese, most);
-/**
- * What people call a screen: what was pressed to come to it, or the name that somebody gave its picture. Those that the
- * tool found by itself are counted.
- */
-const screenName = key => {
-  const { way = '', after } = run.screens?.[key] ?? {};
-  if (after) return say(`After “${after}”`, `按下“${after}”以后`);
-  if (after === '') return say('As the game opens', '刚打开的样子');
-  if (after === undefined || !way) return key.replace(`${way}: `, '').replace(/^.*: /, '');
-  const nth = Object.keys(run.screens)
-    .filter(one => run.screens[one].way === way)
-    .indexOf(key);
-  return say(`Screen ${nth + 1} of this way`, `这条走法的第 ${nth + 1} 幅`);
-};
+const screenName = key => nameOfScreen(run.screens, key, chinese);
 /** Words with room before letters of another script: “正在重写 HomeScene”. */
 const joined = (words, more) =>
   /^[\w“「]/.test(more) && /[\u4e00-\u9fff]$/.test(words) ? `${words} ${more}` : `${words}${more}`;
@@ -193,15 +184,6 @@ function timeLeft() {
   return say(` ${words[0].toUpperCase()}${words.slice(1)}.`, `${words}。`);
 }
 
-/** What became of the screens and the work, for the end of a run. */
-function outcome() {
-  const screens = Object.values(run.screens ?? {}),
-    explained = screens.filter(one => one.status === 'explained' && !one.elsewhere).length,
-    unseen = screens.filter(one => one.status === 'old').length,
-    aside = run.jobs.filter(one => one.status === 'aside').length;
-  return { explained, unseen, aside, all: run.jobs.length, same: screens.filter(isRight).length - explained };
-}
-
 function headline() {
   const { waiting, paused } = run,
     status = statusNow();
@@ -220,14 +202,14 @@ function headline() {
     return say('Stopped. The same command goes on from here.', '已经停下。再运行同一条命令，就从这里接着走。');
   if (status === 'planned') return say('The plan is made. Nothing is written yet.', '计划排好了，还没有动笔。');
   if (status === 'finished') {
-    const { same, ...rest } = outcome(),
+    const { same, ...rest } = outcomeOf(run),
       [en, zh] = exceptions(rest);
     return say(
       `It is across. ${[`${same} screens agree with the original`, ...en].join(', ')}.`,
       `到了。${[`${same} 幅画面和原作一致`, ...zh].join('，')}。`
     );
   }
-  if (status === 'needs you') return of(broughtOver(outcome()));
+  if (status === 'needs you') return of(broughtOver(outcomeOf(run)));
   if (stopping) return say('Stopping. What is there is put away first.', '正在停下，先把做好的收起来。');
   if (paused)
     return say('Resting, because you asked. What runs now still ends.', '按你的意思歇着。手上这一步做完就停。');
@@ -615,7 +597,7 @@ const ACTS = {
   writes: ['writing', '在写'],
   searches: ['looking for', '在找'],
   seeks: ['looking through the code', '在查代码'],
-  runs: ['running', '在运行'],
+  runs: ['running a command', '在跑一条命令'],
   says: ['', ''],
   thinks: ['thinking', '在想']
 };
@@ -638,6 +620,8 @@ function doingOn(job) {
       .filter(Boolean)
       .join(say(' ', ''));
   if (act === 'searches' && !what) return of(ACTS.seeks);
+  // The command itself is for programmers, who point at it.
+  if (act === 'runs') return of(ACTS.runs);
   // An answer for the tool is not for people.
   if (act === 'says' && /^[[{`]/.test(what)) return say('writing down what it found', '在写核对的结果');
   return [of(ACTS[act]), nameOf(what), lines > 9 ? say(`line ${lines}`, `第 ${lines} 行`) : '']
@@ -652,6 +636,8 @@ function dressDesk(desk, job) {
   text(desk.querySelector('h3'), jobName(job));
   text(desk.querySelector('em'), of(STATUS_WORDS[job.status]));
   text(desk.querySelector('p span'), run.waiting ? say('rests until then', '先歇着') : doing);
+  const { act, what = '' } = now.get(job.id) ?? {};
+  desk.querySelector('p').title = act === 'runs' ? what : '';
   desk.querySelector('.meter').hidden = desk.querySelector('.under').hidden = job.status === 'queued';
   setPart(desk.querySelector('.meter'), partOf(job));
   text(
@@ -665,7 +651,8 @@ function dressDesk(desk, job) {
   );
   text(
     to,
-    spent > expected * 1.3
+    // Nobody minds some seconds.
+    spent > expected * 1.3 && spent > expected + 60_000
       ? say(`${span(spent)}, longer than usual`, `已经 ${span(spent)}，比平常久`)
       : say(`${span(spent)} of about ${span(expected)}`, `已经 ${span(spent)}，一般 ${span(expected)}`)
   );
@@ -691,45 +678,6 @@ function drawDesks() {
 
 /* What waits for a person */
 
-const LACKS = /^It needs (\S+),/;
-/** Why something was set aside, in words for somebody who does not program. */
-const REASONS = [
-  [
-    /^different: (.+)$/,
-    key => [`${screenName(key)}: it does not look like the original yet`, `${screenName(key)}，画面和原作还对不上`]
-  ],
-  [
-    /^missing: (.+)$/,
-    key => [`${screenName(key)}: the new game did not get there`, `${screenName(key)}，新游戏没能走到`]
-  ],
-  [/^stopped: /, () => ['The new game stops halfway', '新游戏走到一半停住了']],
-  [/^error: /, () => ['The new game reports an error', '新游戏运行时报错']],
-  [/^sound: (\S+)/, one => [`The sound “${one}” is not as in the original`, `声音「${one}」和原作不一样`]],
-  [/steps stop in the original/i, () => ['These steps no longer work in the original', '这条走法在原作里也走不通了']],
-  [/^Type errors/, () => ['There are still mistakes in its code', '代码里还有写错的地方没改好']],
-  [/^Tests that fail/, () => ['Some of its tests still fail', '还有测试没有通过']],
-  [/^Open in /, () => ['Some things of the original are not done yet', '原作里还有几个功能点没做完']],
-  [
-    LACKS,
-    id => {
-      const lacking = run.jobs.find(one => one.id === id),
-        name = lacking ? jobName(lacking, 2) : id;
-      return [`It waits for ${name}`, `要等 ${name} 先写好`];
-    }
-  ]
-];
-function reasonOf(job) {
-  const lines = (job.why ?? '').split('\n').filter(line => line && !job.reasons?.includes(line));
-  for (const line of lines)
-    for (const [pattern, words] of REASONS) {
-      const found = pattern.exec(line);
-      if (found) return of(words(found[1]));
-    }
-  if (!lines.length && job.reasons?.length)
-    return say('The agents see no way to make it the same', 'Agent 试过了，说没办法做得一样');
-  const [first = ''] = lines;
-  return first.length > 160 ? `${first.slice(0, 160)}…` : first;
-}
 /** What the agents say of a job in their own words. */
 const quoteOf = job =>
   job?.reasons?.length
@@ -801,7 +749,7 @@ function asideEntry(job) {
   const wrong = screensOf(job.names[0]).find(([, one]) => isWrong(one));
   return put('li', '', [
     put('b', '', jobName(job)),
-    put('p', '', reasonOf(job)),
+    put('p', '', whyAside(job, run, chinese)),
     ...quoteOf(job),
     ...(wrong ? [button(say('Look at the pictures', '看画面'), () => openViewer(wrong[0]), 'quiet')] : []),
     ...(canAct()
@@ -866,16 +814,30 @@ function lastWords() {
     );
   return Object.values(run.screens ?? {}).some(one => isRight(one) || isWrong(one))
     ? say(
-        'Look through the screens below. Whatever should be another way, say so there.',
-        '可以在下面逐幅看看，哪里想改就在那里说。'
+        'To have something changed, write it in the line at the bottom. For one screen, open it below and say it there.',
+        '还想改什么，写在网页最下面那一行；只改某一幅画面，就在下面点开它，在那里说。'
       )
     : say(
         'Nothing could be compared yet, so there is nothing to look through.',
         '还没有画面能对照，暂时没什么可看的。'
       );
 }
+/** What was asked for and is done, the last first. Not everything that somebody says asks for a change. */
+const wishesDone = () =>
+  run.jobs
+    .filter(job => job.asked && job.status === 'done' && (job.met || !job.maybe))
+    .slice(-3)
+    .reverse();
+const wishLine = ({ asked, met: isMet, screen }) =>
+  put('p', 'wish', [
+    isMet
+      ? say(`“${asked}” is done. `, `“${asked}”改好了。`)
+      : say(`“${asked}” needed no change. `, `“${asked}”看过了，不用改。`),
+    ...(run.screens?.[screen] ? [button(say('Look at it', '看一眼'), () => openViewer(screen), 'quiet')] : [])
+  ]);
 const lastEntry = () =>
   put('li', '', [
+    ...wishesDone().map(wishLine),
     put('p', '', lastWords()),
     ...(gone || isLeft()
       ? []
@@ -939,7 +901,9 @@ function drawInbox() {
         : isLeft()
           ? say('That is all', '收工了')
           : run.status === 'finished'
-            ? say('All of it is written', '都写好了')
+            ? wishesDone().some(job => job.met)
+              ? say('Done as you asked', '照你说的改好了')
+              : say('All of it is written', '都写好了')
             : look
               ? say('Only to look at', '只看不动')
               : of(RUN_WORDS[run.status])
@@ -983,7 +947,9 @@ function drawInbox() {
           )
         ]
       : []),
-    ...(hasLast ? [entry(['last', run.report, lastWords()], lastEntry)] : [])
+    ...(hasLast
+      ? [entry(['last', run.report, lastWords(), wishesDone().map(job => [job.id, job.met])], lastEntry)]
+      : [])
   ]);
 }
 
@@ -993,7 +959,7 @@ function drawKnown() {
   const wayName = one => {
       const name = one.replace(/\.mjs$/, ''),
         way = run.jobs.find(job => job.kind === 'walk' && !job.view && job.names[0] === name);
-      return way ? jobName(way, 3) : nameOfWay({ ...run.ways?.[name], name }, chinese, 3);
+      return way ? jobName(way) : nameOfWay({ ...run.ways?.[name], name }, chinese);
     },
     // While a piece is still being read by another agent, nothing is said of it.
     unread = run.jobs.filter(job => job.unread && job.status === 'done' && isPiece(job)),
@@ -1017,7 +983,7 @@ function drawKnown() {
         .map(job =>
           say(
             `${jobName(job)}: not even the original gets through ${job.leftOut.length === 1 ? 'this way' : `these ${job.leftOut.length} ways`}, so they were skipped: ${job.leftOut.slice(0, 2).map(wayName).join('; ')}`,
-            `${jobName(job)}里，有 ${job.leftOut.length} 条走法连原作也走不完，就跳过了：${job.leftOut.slice(0, 2).map(wayName).join('；')}${job.leftOut.length > 2 ? '……' : ''}`
+            `${jobName(job)}时，有 ${job.leftOut.length} 条走法连原作也走不完，就跳过了：${job.leftOut.slice(0, 2).map(wayName).join('；')}${job.leftOut.length > 2 ? '……' : ''}`
           )
         ),
       ...(wrong.length
@@ -1091,7 +1057,7 @@ function drawStory() {
   // Beside what waits for a person the past is of less interest.
   const few = $('inbox').hidden || $('inbox').classList.contains('calm') ? 7 : 4,
     last = events
-      .filter(one => one.code !== 'begins')
+      .filter(one => one.code !== 'begins' && isNews(one))
       .slice(whole ? -200 : -few)
       .reverse();
   text($('story-title'), say('So far', '一路上'));
@@ -1137,7 +1103,14 @@ function drawStory() {
 
 const wayWords = job => {
   if (!job) return say('waits', '等着');
-  if (job.status === 'done') return say('agrees with the original', '和原作一致');
+  if (job.status === 'done') {
+    const meant = Object.values(run.screens).filter(
+      one => one.way === job.names[0] && one.status === 'explained'
+    ).length;
+    return meant
+      ? say(`as it should be, ${meant} of it different on purpose`, `没问题，其中 ${meant} 幅有意和原作不同`)
+      : say('agrees with the original', '和原作一致');
+  }
   if (job.status === 'aside') return say('waits for you', '等你看');
   if (!isIdle() && ACTIVE.includes(job.status)) return of(STATUS_WORDS[job.status]);
   return say('not compared yet', '还没对照');
@@ -1219,16 +1192,18 @@ function drawAlbum() {
         update(strip) {
           const [title, frames] = strip.children,
             known = { ...(run.ways?.[way] ?? job), name: way },
-            taps = known.about || !known.taps?.length ? [nameOfWay(known, chinese)] : known.taps,
-            words = JSON.stringify([taps, wayWords(job), chinese]);
+            steps = known.about || !known.marks?.length ? [nameOfWay(known, chinese)] : known.marks,
+            words = JSON.stringify([steps, wayWords(job), chinese]);
           strip.className = `strip ${job && !isIdle() && ACTIVE.includes(job.status) ? 'now' : ''}`;
           if (title.dataset.words !== words) {
             title.dataset.words = words;
             title.replaceChildren(
-              ...taps.slice(0, 8).map(one => put('span', '', one)),
-              ...(taps.length > 8 ? ['…'] : []),
+              ...steps.map(one => put('span', '', one)),
+              ...(known.nth && !known.about ? [say(` (${known.nth})`, `（第 ${known.nth} 条）`)] : []),
               put('em', '', wayWords(job))
             );
+            // All that is pressed on it, for whoever points at the name.
+            title.title = (known.taps ?? []).join(' → ');
           }
           fill(
             frames,
@@ -1319,13 +1294,21 @@ async function drawViewer() {
     pictures = screen.elsewhere ?? screen,
     pair = box.querySelector('.pair'),
     [one, two] = ['.one', '.two'].map(name => box.querySelector(name)),
-    modes = MODES.filter(([id]) => (id === 'mark' ? pictures.mark : pictures.new));
+    // On a picture that agrees there would be nothing to mark.
+    modes = MODES.filter(([id]) =>
+      id === 'mark' ? pictures.mark && (isWrong(screen) || screen.status === 'explained') : pictures.new
+    );
   if (!modes.some(([id]) => id === mode)) mode = 'wipe';
   stood = JSON.stringify(screen);
   text(box.querySelector('h2'), screenName(looked));
   box.querySelector('.close').textContent = say('Close', '关上');
   text(box.querySelector('.tag.old'), say('Original', '原作'));
-  text(box.querySelector('.tag.new'), mode === 'mark' ? say('Differences', '不同的地方') : say('New', '新作'));
+  text(
+    box.querySelector('.tag.new'),
+    mode === 'mark'
+      ? say('Red is different. Blue only moves by itself', '红的地方不一样，蓝的只是自己会动')
+      : say('New', '新作')
+  );
   box.querySelector('.back').textContent = '‹';
   box.querySelector('.on').textContent = '›';
   box.querySelector('.back').ariaLabel = say('The one before', '上一幅');
@@ -1381,13 +1364,17 @@ async function drawViewer() {
             ? say('Not like the original yet', '和原作还不一样')
             : say('The original. The new one was not compared here yet', '这是原作，新的这里还没有对照')
     ),
+    put('ul', 'plain', [], { hidden: true }),
     ...(wrong ? quoteOf(worker) : []),
     ...(screen.elsewhere
       ? [
           put(
             'p',
             '',
-            say(`In a window of ${screen.elsewhere.view}`, `在 ${screen.elsewhere.view.replace('x', '×')} 的窗口里`)
+            say(
+              `On a screen of another size: ${screen.elsewhere.view.replace('x', '×')}`,
+              `换成 ${screen.elsewhere.view.replace('x', '×')} 的屏幕时`
+            )
           )
         ]
       : []),
@@ -1425,13 +1412,18 @@ async function drawViewer() {
   );
   if (isTyping) area.focus();
   if (!pictures.report) return;
-  const notes = await fetch(`/notes?screen=${encodeURIComponent(looked)}`).then(
-    response => (response.ok ? response.json() : []),
-    () => []
+  const { plain = [], notes = [] } = await fetch(`/notes?screen=${encodeURIComponent(looked)}`).then(
+    response => (response.ok ? response.json() : {}),
+    () => ({})
   );
-  if (about !== looked || !notes.length) return;
-  panel.querySelector('details').hidden = false;
-  panel.querySelector('ul').replaceChildren(...notes.slice(0, 14).map(note => put('li', '', of(note))));
+  if (about !== looked) return;
+  for (const [list, some] of [
+    [panel.querySelector('.plain'), plain],
+    [panel.querySelector('details ul'), notes.slice(0, 14)]
+  ]) {
+    (list.className === 'plain' ? list : panel.querySelector('details')).hidden = !some.length;
+    list.replaceChildren(...some.map(note => put('li', '', of(note))));
+  }
 }
 /** Lays the handle over the edge between both pictures. */
 function placeHandle(at) {
@@ -1468,7 +1460,10 @@ canvas.querySelector('.one').onload = () => placeHandle();
 $('viewer').querySelector('.back').onclick = () => go(-1);
 $('viewer').querySelector('.on').onclick = () => go(1);
 $('viewer').querySelector('.close').onclick = () => $('viewer').close();
-$('viewer').onclick = event => event.target === $('viewer') && $('viewer').close();
+// Whoever answers a click with `false` keeps it from doing anything else, such as opening the details.
+$('viewer').onclick = event => {
+  if (event.target === $('viewer')) $('viewer').close();
+};
 $('viewer').onkeydown = event => {
   if (event.target.tagName === 'TEXTAREA') return;
   if (event.key === 'ArrowLeft') go(-1);
@@ -1481,9 +1476,13 @@ addEventListener('resize', () => $('viewer').open && placeHandle());
 function drawTalk() {
   const { text: input } = $('talk').elements;
   input.placeholder ||= '';
-  if (!input.dataset.told) input.placeholder = say('Tell the agents something', '有话跟 Agent 说，写在这里');
+  // Whoever is done and hears of something begins at once, so there is more to see than an answer here.
+  if (!isLive()) {
+    input.placeholder = say('What else is to be changed?', '还想改什么？写在这里，马上就动手');
+    input.dataset.told = '';
+  } else if (!input.dataset.told) input.placeholder = say('Tell the agents something', '有话跟 Agent 说，写在这里');
   text($('talk').querySelector('button'), say('Send', '告诉它们'));
-  $('talk').hidden = !isLive();
+  $('talk').hidden = !canAct();
 }
 function draw() {
   if (!run) return;

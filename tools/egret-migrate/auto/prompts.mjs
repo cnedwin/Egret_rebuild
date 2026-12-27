@@ -20,7 +20,9 @@ const rules = ({ language }) => `
 - Do the whole of it in this turn. Do not stop to ask whether to go on, and do not leave parts for later.
 - Whoever knows the original has to find the same game. Add nothing that it does not do, however useful it seems, not even keys, animations or sounds that the new engine would give for nothing. An idea that would make the game better is a \`QUESTION\`, and stays out of the code until the owner says yes.
 - Nobody answers questions while you work. Decide as the original does. Where only the owner of the game can decide, take the way that is closest to the original, and end your answer with a line \`QUESTION: …\`. Whatever a player will notice as different on purpose gets a line \`DECISION: …\`. What an earlier answer of yours says stays known, so say nothing twice. Write these lines in ${language}, in words that someone who does not program understands.
+- The same people watch you work, and see each remark between two steps at once. Make it one short sentence in ${language}, about what a player sees or does, without names from the code.
 - \`design/original\`, \`design/how.md\`, \`design.md\`, \`types\` and the project's settings are there to be read. The tool puts back any change to them, and any change to the files of another piece.
+- The name of the game stands in the settings of the project. When its owner wants another one, end your answer with a line \`TITLE: …\` that holds the name alone. The tool writes it wherever players see it: on the tab of the browser, in packages and in stores.
 - What the common layer lacks you may add there. Keep what is there working, as other pieces stand on it.
 - People go on working on this game for years. Keep the names of the original, give each module a short comment that says what it is for, write small functions, and leave no traces of the old engine, no copies of code and nothing that is not used.`;
 
@@ -197,6 +199,8 @@ Look for the cause, not for a number that makes the pictures equal. When the new
 Where chance or the hour decides what both show, two right games differ as well. Then, and when the steps stop in the original, change the steps in \`design/steps\` and not the game: give both the same start with \`export const query = 'seed=7'\`, if the original reads such a parameter, or with \`export const storage\`. The pictures that the steps take have to stay.
 
 Only what is meant to differ goes into \`differences\` of \`${LEDGER}\`, under the name that the report gives it, with the reason in ${language}: what the owner of the game wants otherwise, a fault of the original that was mended, or a service that no longer exists. A difference that you cannot mend is not one of these: end your answer with a line \`UNFIXABLE: <its name in the report> <why, in ${language}>\` for it, and change nothing for its sake.
+
+Whoever watches wants to know what came of the difference. End your answer with a line \`MENDED: …\`: one short sentence in ${language}, without names from the code, about what looked, sounded or went otherwise for a player and is right now.
 ${rules({ language })}
 ${notesText(notes)}`;
 }

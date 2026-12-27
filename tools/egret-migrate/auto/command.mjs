@@ -7,13 +7,13 @@ import { rm } from '../files.mjs';
 import { reviewSummary } from '../rewrite/review-report.mjs';
 import { readJson } from './gates.mjs';
 import { doAct } from './acts.mjs';
-import { guardProject } from './guard.mjs';
+import { guardProject, keepProject } from './guard.mjs';
 import { autoMigrate } from './run.mjs';
 import { endOf, refuseIn, speaksChinese } from './say.mjs';
 import { serveRun, showPage } from './server.mjs';
 import { openState } from './state.mjs';
 import { createTerminal, nowWords } from './terminal.mjs';
-import { nameOfJob, wordsOf } from './words.mjs';
+import { isNews, nameOfJob, wordsOf } from './words.mjs';
 
 const numberIn = (values, name, least, most, whole = false) => {
     if (values[name] === undefined) return undefined;
@@ -296,7 +296,7 @@ export async function runAuto(given, { command } = {}) {
           chinese = inChinese(state.run);
           act = (what, body) => doAct(state, what, body, { wake: () => wake(), stop });
           state.listen(({ event }) => {
-            if (event) tell(lineOf(event, state.run.jobs, chinese));
+            if (event && isNews(event)) tell(lineOf(event, state.run.jobs, chinese));
           });
           // As if it were said on the page: once nobody works any more, it takes somebody to do it.
           for (const text of notes.splice(0)) act('note', { text });
@@ -380,6 +380,11 @@ export async function runGuard(given) {
       stopping.abort(new Error('stopped'));
     });
   try {
+    if (values.keep) {
+      const kept = await keepProject(options);
+      lastLines('guard', kept, { chinese }).forEach(tell);
+      return kept;
+    }
     const report = reviewSummary(
       await guardProject(options, { signal: stopping.signal, tell: (en, zh) => tell(chinese && zh ? zh : en) })
     );

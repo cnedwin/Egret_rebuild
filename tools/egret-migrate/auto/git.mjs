@@ -37,13 +37,16 @@ function pointBack(folder) {
   fs.writeFileSync(file, right);
 }
 
-/** Runs Git in `folder`. The settings of whoever uses this computer neither sign nor rewrite what is kept here. */
-export const git = (folder, args, { quiet = false } = {}) =>
+/**
+ * Runs Git in `folder`. The settings of whoever uses this computer neither sign nor rewrite what is kept here, unless
+ * it is their `own` version.
+ */
+export const git = (folder, args, { quiet = false, own = false } = {}) =>
   new Promise((resolve, reject) => {
     if (pointers.has(folder) && fs.existsSync(folder)) pointBack(folder);
     execFile(
       'git',
-      [...SETTINGS.flatMap(one => ['-c', one]), ...args],
+      [...(own ? [] : SETTINGS.flatMap(one => ['-c', one])), ...args],
       { cwd: folder, maxBuffer: 256 * 1024 * 1024, windowsHide: true, env: { ...process.env, GIT_EDITOR: 'true' } },
       (error, stdout, stderr) => {
         if (!error || quiet) return resolve(error ? undefined : stdout);
@@ -60,6 +63,12 @@ export const git = (folder, args, { quiet = false } = {}) =>
 
 const names = text => (text ?? '').split('\0').filter(Boolean);
 
+/** Git takes no version from somebody who has no name yet. */
+const whoKeeps = async folder =>
+  (await git(folder, ['config', 'user.email'], { quiet: true }))
+    ? []
+    : ['-c', 'user.name=Egret Migrate', '-c', 'user.email=migrate@localhost'];
+
 /** Makes the changes in `folder` a version, and says whether there were any. */
 export async function keep(folder, message) {
   await git(folder, ['add', '-A']);
@@ -67,9 +76,15 @@ export async function keep(folder, message) {
     // A merge is concluded even when nothing of it is left to change.
     merging = (await git(folder, ['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { quiet: true })) !== undefined;
   if (!changed && !merging) return false;
-  const named = await git(folder, ['config', 'user.email'], { quiet: true }),
-    who = named ? [] : ['-c', 'user.name=Egret Migrate', '-c', 'user.email=migrate@localhost'];
-  await git(folder, [...who, 'commit', '-q', '--no-verify', '-m', message]);
+  await git(folder, [...(await whoKeeps(folder)), 'commit', '-q', '--no-verify', '-m', message]);
+  return true;
+}
+
+/** Makes the changes that somebody made in their own project a version of it, and says whether there were any. */
+export async function keepOwn(project, message) {
+  await git(project, ['add', '-A', '--', '.'], { own: true });
+  if ((await git(project, ['diff', '--cached', '--quiet', '--', '.'], { quiet: true })) !== undefined) return false;
+  await git(project, [...(await whoKeeps(project)), 'commit', '-q', '-m', message, '--', '.'], { own: true });
   return true;
 }
 

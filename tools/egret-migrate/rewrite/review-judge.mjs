@@ -437,6 +437,8 @@ function glowOf({ width, unit, eachDot }, pictures, cells) {
     });
   return glow.map(value => value / (255 * unit * unit));
 }
+/** What lies over the original in the picture that marks the differences, and how much of it is hidden by that. */
+const MARKS = { differs: [[255, 60, 30], 0.85], moves: [[70, 150, 255], 0.3], like: [[0, 0, 0], 0.75] };
 const amount = glow => Math.hypot(...glow);
 const sumOf = glows => [0, 1, 2, 3, 4, 5].map(i => glows.reduce((sum, glow) => sum + glow[i], 0));
 /** How alike two movements are in their colours, whatever their amounts: 1 is the same. */
@@ -743,13 +745,13 @@ export function compareScreens(old, next, { again, fickle, out } = {}) {
     const marked = new PNG({ width, height });
     for (let i = 0; i < width * height; i++) {
       const at = Math.floor(Math.floor(i / width) / cell) * across + Math.floor((i % width) / cell),
-        colour =
+        [colour, share] =
           dots[i] && differs(at)
-            ? [255, 60, 30, 255]
+            ? MARKS.differs
             : first.dots[i] && first.counts[at] >= enough
-              ? [70, 150, 255, 255]
-              : [0, 1, 2].map(c => one.data[i * 4 + c] >> 2).concat(255);
-      marked.data.set(colour, i * 4);
+              ? MARKS.moves
+              : MARKS.like;
+      marked.data.set([...colour.map((value, c) => value * share + one.data[i * 4 + c] * (1 - share)), 255], i * 4);
     }
     fs.writeFileSync(out, PNG.sync.write(marked));
   }

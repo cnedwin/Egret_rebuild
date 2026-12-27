@@ -497,7 +497,7 @@ test('ways and screens go by names that people understand, before anything is wr
     ]),
     ways = {
       '05-more': { taps: [] },
-      '06-more-2': { taps: ['出发', '返回'] },
+      '06-more-2': { taps: ['开始', '出发', '返回'], marks: ['出发', '返回'] },
       'x-lost': { about: '输掉的一局', taps: ['出发'] }
     },
     run = runOf('running', [], { screens, ways, study: { does: 9, ran: 8 } }),
@@ -535,7 +535,59 @@ test('whoever watches a desk sees what is done there, and that somebody thinks w
   assert.equal(await says({ act: 'thinks', what: '**Planning**' }), '正在写 在想');
   assert.equal(await says({ act: 'reads', what: 'a.ts', at: Date.now() - 150_000 }), '正在写 在想，已经 3 分钟');
   // A command may take its time.
-  assert.equal(await says({ act: 'runs', what: 'npm test', at: Date.now() - 150_000 }), '正在写 在运行 npm test');
+  assert.equal(await says({ act: 'runs', what: 'npm test', at: Date.now() - 150_000 }), '正在写 在跑一条命令');
+  assert.equal(page.of('desks').querySelector('p').title, 'npm test', 'for whoever points at it');
+  await says({ act: 'reads', what: 'a.ts' });
+  assert.equal(page.of('desks').querySelector('p').title, '');
+  // Some seconds more than usual alarm nobody.
+  const lasts = async (seconds, expect) => {
+    const way = { ...piece('a', 'playing'), kind: 'walk', since: Date.now() - seconds * 1000, expect: expect * 1000 };
+    await page.show({ run: runOf('running', [way]) });
+    return page.of('desks').querySelectorAll('.under span')[1].textContent;
+  };
+  assert.doesNotMatch(await lasts(24, 8), /比平常久/);
+  assert.match(await lasts(300, 60), /比平常久/);
+});
+
+test('whoever opens a screen reads right away what differs on it, and programmers can read more', async t => {
+  const answer = {
+      plain: [['“Shop” is missing', '上方少了文字“Shop”']],
+      notes: [['words missing: "Shop" at 20,30', '缺文字："Shop"，在 20,30']]
+    },
+    page = await openPage(t, 'zh-CN', { answer }),
+    one = (label, status) => [
+      `w: ${label}`,
+      { way: 'w', status, old: 'o.png', new: 'n.png', mark: 'm.png', report: 'reviews/w-1', job: 'way-w' }
+    ],
+    way = { kind: 'walk', names: ['w'], marks: ['Shop'], status: 'done', id: 'way-w', lines: 0, turns: 0 },
+    run = runOf('running', [way], {
+      screens: Object.fromEntries([one('shop', 'different'), one('home', 'explained'), one('map', 'same')]),
+      ways: { w: { taps: ['Start', 'Shop'], marks: ['Shop'] } }
+    }),
+    viewer = page.of('viewer');
+  await page.show({ run, events: [] });
+  // Outside it says no more than inside: some of it is otherwise, and meant so.
+  const title = page.of('strips').querySelector('h3');
+  assert.equal(title.textContent, 'Shop没问题，其中 1 幅有意和原作不同');
+  assert.equal(title.title, 'Start → Shop');
+  page.of('strips').querySelector('button').onclick();
+  await pause(20);
+  assert.match(
+    viewer.querySelector('.panel').textContent,
+    /^和原作还不一样上方少了文字“Shop”细节，给懂代码的人看缺文字/
+  );
+  assert.deepEqual([viewer.querySelector('.plain').hidden, viewer.querySelector('details').hidden], [false, false]);
+  button(viewer, '标出不同').onclick();
+  assert.equal(viewer.querySelectorAll('.tag')[1].textContent, '红的地方不一样，蓝的只是自己会动');
+  // A click inside must open what it is meant to open. Answered with `false`, it opens nothing.
+  assert.notEqual(viewer.onclick({ target: viewer.querySelector('summary') }), false);
+  assert.equal(viewer.open, true);
+  viewer.querySelector('.on').onclick();
+  assert.ok(button(viewer, '标出不同'));
+  viewer.querySelector('.on').onclick();
+  assert.equal(button(viewer, '标出不同'), undefined, 'there is nothing to mark');
+  viewer.onclick({ target: viewer });
+  assert.equal(viewer.open, false);
 });
 
 test('what was decided for the owner stands together, and can be taken back', async t => {
@@ -618,6 +670,40 @@ test('what another agent found can be read by whoever wants to know', async t =>
   assert.equal(first.querySelector('details').textContent, '挑出了哪些The price is never red.');
 });
 
+test('whoever asks for something after all is done can say it there, and hears when it is done', async t => {
+  const page = await openPage(t),
+    [inbox, talk] = ['inbox', 'talk'].map(page.of),
+    screens = { 'w: home': { way: 'w', after: '', status: 'explained', old: 'o.png', new: 'n.png' } },
+    wish = { kind: 'walk', names: ['w'], units: [], turns: 1, lines: 0, asked: '按钮改成「出航」', screen: 'w: home' },
+    show = (jobs, status = 'finished') =>
+      page.show({ run: runOf(status, [piece('a', 'done'), ...jobs], { screens, report: 'report.html' }), events: [] });
+  await show([]);
+  assert.equal(talk.hidden, false);
+  assert.equal(talk.elements.text.placeholder, '还想改什么？写在这里，马上就动手');
+  assert.match(inbox.textContent, /^都写好了.*还想改什么，写在网页最下面那一行/);
+  talk.elements.text.value = '按钮改成「出航」';
+  await talk.onsubmit({ preventDefault() {}, target: talk });
+  assert.deepEqual(page.asked.at(-1), { act: 'note', text: '按钮改成「出航」' });
+  // It works again, and the line below is for a word in between.
+  await show([{ ...wish, id: 'wish-1', status: 'writing' }], 'running');
+  assert.match(talk.elements.text.placeholder, /^收到。/);
+  await show([
+    { ...wish, id: 'wish-1', status: 'done', met: true },
+    { ...wish, id: 'wish-2', status: 'done', asked: '字大一点？', maybe: true, screen: undefined }
+  ]);
+  assert.match(
+    inbox.textContent,
+    /^照你说的改好了“按钮改成「出航」”改好了。看一眼可以|^照你说的改好了“按钮改成「出航」”改好了。看一眼还想/
+  );
+  assert.doesNotMatch(inbox.textContent, /字大一点/, 'a word that asked for nothing is no wish');
+  button(inbox, '看一眼').onclick();
+  assert.equal(page.of('viewer').open, true);
+  await show([{ ...wish, id: 'wish-1', status: 'done' }]);
+  assert.match(inbox.textContent, /^都写好了“按钮改成「出航」”看过了，不用改。/);
+  await show([{ ...wish, id: 'wish-3', status: 'writing' }], 'running');
+  assert.match(talk.elements.text.placeholder, /^有话跟 Agent 说/);
+});
+
 test('a page that only shows a migration offers nothing that nobody would do', async t => {
   const page = await openPage(t),
     run = runOf('needs you', [piece('a', 'aside', { why: 'Type errors (3):' })], { report: 'report.md' }),
@@ -640,7 +726,7 @@ test('a page that only shows a migration offers nothing that nobody would do', a
 test('the page tells in plain words what was not compared as it should have been', async t => {
   const page = await openPage(t),
     way = { kind: 'walk', names: ['02-shop'], taps: ['Shop', 'Buy'], status: 'done', id: 'way-02', lines: 0, turns: 0 },
-    phone = { ...way, id: 'window-phone', names: ['390x844'], view: '390x844', leftOut: ['02-shop.mjs'] },
+    phone = { ...way, id: 'window-phone', names: ['390x844'], view: '390x844', density: 3, leftOut: ['02-shop.mjs'] },
     shaders = [
       { name: 'glow', status: 'different' },
       { name: 'fog', status: 'not compared' }
@@ -660,7 +746,7 @@ test('the page tells in plain words what was not compared as it should have been
   });
   assert.deepEqual(told(), [
     '没有别的 Agent 核对过这些代码，对不对只看新旧两边的对照：Home',
-    '390×844 的窗口里，有 1 条走法连原作也走不完，就跳过了：Shop → Buy',
+    '换成手机屏幕（390×844）时，有 1 条走法连原作也走不完，就跳过了：Shop → Buy',
     '画面特效 glow 画出来和原作不一样。',
     '画面特效 fog 没能对照。'
   ]);
@@ -728,6 +814,22 @@ test('a picture that cannot be read ends its answer and nothing else', async t =
   // A folder is there, but it cannot be read as a file.
   await assert.rejects(get('/files/reviews/a.png').then(one => one.text()));
   assert.equal(await (await get('/files/reviews/b.png')).text(), 'picture');
+});
+
+test('what differs on a screen is told in plain words, and to programmers in theirs', async t => {
+  const word = { kind: 'missing', words: 'Shop', at: [20, 30], object: '#title "Shop"', status: 'different' },
+    screen = { name: 'w: shop', status: 'different', words: [word], regions: [] },
+    dir = folder(t, { 'reviews/w-1/review.json': { view: '640x1136@1', screens: { list: [screen] } } }),
+    screens = { 'w: shop': { report: 'reviews/w-1' }, 'w: map': { report: 'reviews/w-1' }, 'w: end': {} },
+    server = await serveRun(stateOf(dir, { jobs: [], screens }), { act() {} });
+  t.after(() => server.close());
+  const { get } = await visit(server.url),
+    notes = async key => (await get(`/notes?screen=${encodeURIComponent(key)}`)).json();
+  assert.deepEqual(await notes('w: shop'), {
+    plain: [['“Shop” is missing at the top left', '左上角少了文字“Shop”']],
+    notes: [['words missing: "Shop" at 20,30 (#title)', '缺文字："Shop"，在 20,30（#title）']]
+  });
+  for (const key of ['w: map', 'w: end', 'w: gone']) assert.deepEqual(await notes(key), { plain: [], notes: [] });
 });
 
 test('a picture that the page wants no more is closed', async t => {

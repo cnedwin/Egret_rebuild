@@ -333,6 +333,95 @@ function heads({ status, view, backend, fineness, starts = [], unanswered, chang
 }
 
 /** Everything that is worth a line about a screen, the worst first. */
+const WHERE = [
+  [
+    ['at the top left', '左上角'],
+    ['at the top', '上方'],
+    ['at the top right', '右上角']
+  ],
+  [
+    ['on the left', '左边'],
+    ['in the middle', '中间'],
+    ['on the right', '右边']
+  ],
+  [
+    ['at the bottom left', '左下角'],
+    ['at the bottom', '下方'],
+    ['at the bottom right', '右下角']
+  ]
+];
+/** Where something stands on the screen, as people say it. */
+function whereOf([x, y, width = 0, height = 0], [wide, high]) {
+  if (width * height > 0.6 * wide * high) return ['all over the screen', '整个画面'];
+  const third = (at, all) => Math.min(2, Math.max(0, Math.floor((3 * at) / all)));
+  return WHERE[third(y + height / 2, high)][third(x + width / 2, wide)];
+}
+const plainWord = ({ kind, words, at, sometimes, off, width, height }, view) => {
+  const [where, wo] = whereOf(at, view),
+    text = cut(String(words), 20);
+  if (kind === 'missing' && !sometimes) return [`“${text}” is missing ${where}`, `${wo}少了文字“${text}”`];
+  if (kind === 'extra')
+    return [`“${text}” stands ${where}, and the original does not say it`, `${wo}多了文字“${text}”`];
+  if (kind === 'late') return [`“${text}” comes later than in the original`, `文字“${text}”出来得比原作晚`];
+  if (kind === 'running') return [`“${text}” changes in one of the games only`, `文字“${text}”只有一边会变`];
+  if (off || width || height)
+    return [
+      `“${text}” ${where} has another ${off ? 'place' : 'size'}`,
+      `${wo}的文字“${text}”${off ? '位置' : '大小'}不一样`
+    ];
+  return [`The words ${where} look otherwise`, `${wo}的文字不一样`];
+};
+const plainPlace = ({ kind, at, alone }, view) => {
+  const [where, wo] = whereOf(at, view);
+  if (kind === 'moved') return [`Something ${where} stands a little aside`, `${wo}有东西偏了一点`];
+  if (kind === 'shade') return [`The colours ${where} are lighter or darker`, `${wo}的颜色深浅不一样`];
+  if (kind === 'late') return [`It changes at another moment ${where}`, `${wo}变化的早晚不一样`];
+  if (alone === 'old') return [`What moves ${where} in the original stands still`, `${wo}原来会动的东西不动了`];
+  if (alone === 'new') return [`Something moves ${where} that stands still in the original`, `${wo}多了会自己动的东西`];
+  return [`It looks different ${where}`, `${wo}看上去不一样`];
+};
+/** Whether a place on the screen has a point in it, or right beside it. */
+const covers = ([x, y, width, height], [left, top]) =>
+  left >= x - 8 && left <= x + width + 8 && top >= y - 8 && top <= y + height + 8;
+/** What differs on a screen, for somebody who plays the game: a few short sentences without any names of the code. */
+export function plainNotes(
+  { status, on, words = [], regions = [], slower, errors = [], purpose },
+  view = '',
+  most = 4
+) {
+  if (status === 'missing')
+    return [
+      on === 'old'
+        ? ['The new game did not get as far as this screen', '新游戏没有走到这一幅']
+        : ['The original does not show this screen', '原作里没有这一幅']
+    ];
+  if (purpose) return [[cut(purpose, 200), cut(purpose, 200)]];
+  if (!['different', 'explained'].includes(status)) return [];
+  const size = /^(\d+)x(\d+)/.exec(view)?.slice(1).map(Number) ?? [1, 1],
+    isOut = one => one.status === 'different',
+    wrong = words.filter(isOut),
+    places = regions.filter(isOut),
+    all = [
+      ...(errors.length ? [['The new game reports an error here', '新游戏在这里报了错']] : []),
+      // Of words only the corner is known. The place that differs around them says better where they stand.
+      ...wrong.map(one => plainWord({ ...one, at: places.find(({ at }) => covers(at, one.at))?.at ?? one.at }, size)),
+      ...places.filter(({ at }) => !wrong.some(one => covers(at, one.at))).map(one => plainPlace(one, size)),
+      // This alone makes no difference that counts.
+      ...(slower
+        ? [
+            [
+              `It comes ${Math.abs(slower)} s ${slower > 0 ? 'later' : 'sooner'} than in the original`,
+              `比原作${slower > 0 ? '晚' : '早'} ${Math.abs(slower)} 秒出现`
+            ]
+          ]
+        : [])
+    ],
+    told = [...new Map(all.map(one => [one[0], one])).values()];
+  return told.length <= most
+    ? told
+    : [...told.slice(0, most), [`and ${told.length - most} more`, `另外还有 ${told.length - most} 处`]];
+}
+
 export function screenNotes({ words = [], regions = [], sizes, slower, apart, errors = [], purpose }) {
   const order = one => rank[one.status] ?? rank.same,
     told = regions.filter(one => one.status !== 'same'),

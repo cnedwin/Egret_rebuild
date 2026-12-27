@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { MIGRATE_VERSION } from '../compat/versions.mjs';
 
 /** Whether to speak Chinese: the language of the game counts, or else that of the computer. */
 export const speaksChinese = language => /^zh/i.test(language ?? Intl.DateTimeFormat().resolvedOptions().locale);
@@ -16,9 +17,13 @@ export function refuseIn(code, message, chinese) {
   throw Object.assign(new Error(message), { code, chinese });
 }
 
+const beside = path.dirname(fileURLToPath(import.meta.url)),
+  home = [beside, path.join(beside, 'auto')].find(folder => fs.existsSync(path.join(folder, 'page')));
+/** A file of the workbench. The commands may be packed as one file, with `auto` beside it. */
+export const pageOf = name => path.join(home, name);
+
 /** A guide of this tool. It lies beside the file that the commands are packed as, and above this one in the sources. */
 export function guideOf(name) {
-  const beside = path.dirname(fileURLToPath(import.meta.url));
   return [beside, path.dirname(beside)].map(folder => path.join(folder, name)).find(file => fs.existsSync(file));
 }
 
@@ -56,7 +61,8 @@ export function withHelp(message, code) {
 }
 
 /** How the user called this command, so that what it tells them to run next works as it stands. */
-export const calledAs = () => (process.env.npm_command === 'exec' ? 'npx @egret/migrate' : 'egret-migrate');
+export const calledAs = () =>
+  process.env.npm_command === 'exec' ? `npx --yes @egret/migrate@${MIGRATE_VERSION}` : 'egret-migrate';
 
 /** Each option with its value, and what it does. */
 const OPTIONS = {
@@ -127,9 +133,14 @@ const OPTIONS = {
       ['Options', '选项'],
       ['--project <folder>', 'the project, if it is not the folder you are in', '工程，不写就是当前文件夹'],
       [
+        '--keep',
+        'keep the game as it is now, and compare with that from then on',
+        '把游戏现在的样子记下来，以后就和它比'
+      ],
+      [
         '--from <version>',
-        'compare with this version, and not with the last commit',
-        '和哪个版本比，不写就是上次提交的'
+        'compare with this version in Git, and not with what was kept last',
+        '和 Git 里的哪个版本比，不写就是上次记下的'
       ],
       ['--out <folder>', 'where the report goes', '报告放在哪里'],
       ['--steps <file>', 'only this way through the game', '只走这一条走法'],
@@ -162,14 +173,20 @@ nothing waits for you. After a stop, the same command goes on from there.`,
 停下以后，再运行同一条命令就从原来的地方继续。`
   ],
   guard: me => [
-    `Plays the game as it is now against the version you committed last, and shows what a player would notice.
+    `Plays the game as it is now against the one that was kept last, and shows what a player would notice.
 
 Run it in the folder of the new project:
-  ${me} guard`,
-    `让现在的游戏和上次提交的版本照同样的步骤各玩一遍，指出玩家会注意到什么。
+  ${me} guard
+
+When all that it shows is as you want it, keep the game as it is now. The next look counts from there:
+  ${me} guard --keep`,
+    `让现在的游戏和上次记下的样子照同样的步骤各玩一遍，指出玩家会注意到什么。
 
 在新工程的文件夹里运行：
-  ${me} guard`
+  ${me} guard
+
+它指出的变化都是你想要的，就把现在的样子记下来，下一次从这里比起：
+  ${me} guard --keep`
   ]
 };
 
@@ -202,7 +219,7 @@ export function helpOf(command, chinese, guide) {
 function endOfAuto({ status, project, run, pieces, questions = [], aside = [] }, chinese) {
   if (!project) return '';
   const me = calledAs(),
-    asks = questions.length + aside.length,
+    asks = questions.filter(one => !one.answer).length + aside.length,
     list = {
       planned: [
         [`${pieces?.all} pieces are planned in ${project}.`, `工程建好了，分成 ${pieces?.all} 块：${project}`],
@@ -211,31 +228,40 @@ function endOfAuto({ status, project, run, pieces, questions = [], aside = [] },
       stopped: [[`What was done so far is in ${run}`, `已经做好的都在 ${run}`]]
     }[status] ?? [
       [`The new project: ${project}`, `新工程：${project}`],
-      [`The report: ${run}/report.md`, `结果报告：${run}/report.md`],
+      [`The report, for a browser: ${run}/report.html`, `结果报告，用浏览器打开：${run}/report.html`],
       ...(asks
         ? [
             [
-              `${asks} ${asks === 1 ? 'thing waits' : 'things wait'} for your word there. Answer with: ${me} auto --out "${project}" --note "…"`,
-              `报告里有 ${asks} 处想请你看一眼。可以这样回答：${me} auto --out "${project}" --note "……"`
+              `${asks} ${asks === 1 ? 'thing waits' : 'things wait'} for your word there.`,
+              `报告里有 ${asks} 处想请你看一眼。`
             ]
           ]
         : []),
       [
-        'To go on with the game: run `npx @egret/wing`, and open the folder of the new project there.',
-        '接着做这款游戏：运行 npx @egret/wing，在「打开电脑上已有的游戏文件夹」里选新工程。'
+        'To go on with the game: run `npx --yes @egret/wing`, and open the folder of the new project there.',
+        '接着做这款游戏：运行 npx --yes @egret/wing，在「打开电脑上已有的游戏文件夹」里选新工程。'
+      ],
+      ['In the folder of the new project you can also run:', '在新工程的文件夹里还可以运行：'],
+      [
+        `  ${me} auto --note "…"   has the AI change something more, or answers what it asked`,
+        `  ${me} auto --note "……"   让 AI 再改什么，或者回答它的问题`
       ],
       [
-        `After a change, run \`${me} guard\` in the new project. It shows what a player would notice.`,
-        `改动以后，在新工程的文件夹里运行 ${me} guard，看看玩家会注意到什么。`
+        `  ${me} guard   after a change of your own: shows what a player would notice`,
+        `  ${me} guard   自己改过以后，看看玩家会注意到什么`
       ]
     ];
   return list.map(both => both[chinese ? 1 : 0]).join('\n');
 }
 
 /** What `guard` found, in a few lines. */
-function endOfGuard({ status, report, screens, sounds, states, failures, errors }, chinese) {
-  const say = (en, zh) => (chinese ? zh : en),
-    { look = [] } = screens,
+function endOfGuard({ status, report, screens, sounds, states, failures, errors, isNew }, chinese) {
+  const say = (en, zh) => (chinese ? zh : en);
+  if (status === 'kept')
+    return isNew
+      ? say('Kept. The next look counts from the game as it is now.', '记下了。下一次就和现在的样子比。')
+      : say('Nothing has changed since it was kept last.', '和上次记下的一样，没有新的改动。');
+  const { look = [] } = screens,
     more = look.length - 10;
   if (['same', 'close'].includes(status))
     return [
@@ -261,8 +287,8 @@ function endOfGuard({ status, report, screens, sounds, states, failures, errors 
     ...(errors?.length ? [say(`It reports errors: ${errors[0]}`, `游戏报了错：${errors[0]}`)] : []),
     say(`The pictures of both are in the report: ${report}`, `两边的图都在报告里：${report}`),
     say(
-      'If this is what you wanted, commit it. The next `guard` counts from there.',
-      '如果这正是你想要的，就提交一次，下一次 guard 从那里算起。'
+      `If this is what you wanted, keep it: ${calledAs()} guard --keep. The next look counts from there. A commit of your own does the same.`,
+      `如果这正是你想要的，就记下来：${calledAs()} guard --keep，下一次从这里比起。会用 Git 的话，自己提交一次也一样。`
     )
   ].join('\n');
 }

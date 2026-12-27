@@ -9,16 +9,13 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { pipeline } from 'node:stream';
-import { fileURLToPath } from 'node:url';
 import { isFile } from '../classic-project.mjs';
 import { serve } from '../compare.mjs';
-import { screenNotes } from '../rewrite/review-report.mjs';
+import { plainNotes, screenNotes } from '../rewrite/review-report.mjs';
 import { screenKey } from './jobs.mjs';
+import { pageOf } from './say.mjs';
 
-const beside = path.dirname(fileURLToPath(import.meta.url)),
-  HOST = '127.0.0.1',
-  /** The files of the page: next to this module, or in `auto` beside the single file that the tool is packed as. */
-  home = [beside, path.join(beside, 'auto')].find(folder => fs.existsSync(path.join(folder, 'page'))),
+const HOST = '127.0.0.1',
   PAGE = {
     '/': ['page/index.html', 'text/html'],
     '/style.css': ['page/style.css', 'text/css'],
@@ -29,16 +26,16 @@ const beside = path.dirname(fileURLToPath(import.meta.url)),
   },
   TYPES = { png: 'image/png', jpg: 'image/jpeg', html: 'text/html', json: 'application/json', md: 'text/plain' },
   /** What of the folder of a run the page may show. */
-  SHOWN = /^(?:reviews\/|live\/(?:old|new|seen-\d+)\.jpg$|study[^/]*\/pictures\/|report\.md$)/;
+  SHOWN = /^(?:reviews\/|live\/(?:old|new|seen-\d+)\.jpg$|study[^/]*\/pictures\/|report\.(?:html|md)$)/;
 
-/** What a comparison says of one screen of the album, each in both languages. */
+/** What a comparison says of one screen of the album, each in both languages: `plain` for everybody, `notes` for programmers. */
 function notesOf({ run, folder }, key) {
   const screen = run.screens?.[key],
     { report } = screen?.elsewhere ?? screen ?? {};
-  if (!report) return [];
-  const { screens } = JSON.parse(fs.readFileSync(path.join(folder, report, 'review.json'), 'utf8')),
+  if (!report) return { plain: [], notes: [] };
+  const { screens, view } = JSON.parse(fs.readFileSync(path.join(folder, report, 'review.json'), 'utf8')),
     one = screens.list.find(other => screenKey(other) === key);
-  return one ? screenNotes(one) : [];
+  return one ? { plain: plainNotes(one, view), notes: screenNotes(one) } : { plain: [], notes: [] };
 }
 
 /**
@@ -99,7 +96,7 @@ export async function serveRun(
       // A page of another site can lead a name of its own to this computer. It cannot give the right one here.
       if (![address, address.replace(HOST, 'localhost')].includes(host)) return answer(response, 403, 'text/plain', '');
       const [file, type] = PAGE[url.pathname] ?? [],
-        page = () => answer(response, 200, type, fs.readFileSync(path.join(home, file)));
+        page = () => answer(response, 200, type, fs.readFileSync(pageOf(file)));
       if (url.pathname === '/' && url.searchParams.get('key') === key) {
         response.setHeader('set-cookie', `migrate-${server.address().port}=${key}; HttpOnly; SameSite=Strict; Path=/`);
         return page();

@@ -221,6 +221,21 @@
       "path": "tests/cli/egret-migrate-auto-pace.test.mjs",
       "originRole": "First-party tests of how long `auto` says that it takes, against a migration that was measured. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/auto/report.mjs",
+      "originRole": "First-party report at the end of a migration: joins the many reasons for one difference, and writes a page for the owner of the game and a text for programmers and agents. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/auto/page/report.html",
+      "originRole": "First-party frame of the report that the owner of a game reads, with its styles and drawings. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-auto-report.test.mjs",
+      "originRole": "First-party tests of the report at the end of a migration. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
     }
   ],
   "documents": [

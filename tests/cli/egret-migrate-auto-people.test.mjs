@@ -265,10 +265,27 @@ test('the end tells where everything is, and what to do next', () => {
       assert.doesNotMatch(text, /undefined|\[object/, status);
       assert.equal(isChinese(text), chinese);
     }
-  assert.match(told('finished'), /新工程：\/games\/boats-egret7\n结果报告：.*report\.md\n[^\n]*npx @egret\/wing/);
+  assert.match(
+    told('finished'),
+    /新工程：\/games\/boats-egret7\n结果报告，用浏览器打开：.*report\.html\n[^\n]*npx --yes @egret\/wing/
+  );
+  // What it tells to run runs as it stands: npm asks nothing in between, and fetches the same tool.
+  const known = process.env.npm_command;
+  process.env.npm_command = 'exec';
+  try {
+    assert.match(
+      told('finished'),
+      /npx --yes @egret\/migrate@\d+\.\d+\.\d+ auto --note [^]*npx --yes @egret\/migrate@\S+ guard/
+    );
+  } finally {
+    if (known === undefined) delete process.env.npm_command;
+    else process.env.npm_command = known;
+  }
   assert.doesNotMatch(told('finished'), /想请你看一眼/);
-  assert.match(told('needs you', { questions: ['?'], aside: [{ id: 'a' }] }), /2 处想请你看一眼.*--note/);
-  assert.match(told('needs you', { questions: ['?'] }, false), /1 thing waits for your word/);
+  const [open, answered] = [{ text: '?' }, { text: '?', answer: 'Yes' }];
+  assert.match(told('needs you', { questions: [open], aside: [{ id: 'a' }] }), /2 处想请你看一眼/);
+  assert.match(told('needs you', { questions: [open, answered] }, false), /1 thing waits for your word/);
+  assert.doesNotMatch(told('finished', { questions: [answered] }), /想请你看一眼/, 'nobody is asked twice');
   assert.match(told('planned'), /分成 5 块/);
   assert.match(told('stopped'), /已经做好的都在 \/games\/boats-egret7-migration/);
 
