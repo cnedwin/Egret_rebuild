@@ -20,7 +20,7 @@ COPY --from=compiler /src/GameServer/target/release/egs /usr/local/bin/egs
 FROM runtime AS package
 COPY LICENSE NOTICE ./
 COPY third-party/robust-predicates-3.0.3.LICENSE third-party/jsonc-parser-3.3.1.LICENSE third-party/
-COPY Wing/vendor/egret2d/egret2d.mjs Wing/vendor/egret2d/egret2d.mjs
+COPY GameServer/vendor/egret2d.mjs GameServer/vendor/egret2d.mjs
 COPY GameServer/game.json GameServer/worker.mjs GameServer/
 COPY GameServer/rules/ GameServer/rules/
 COPY GameServer/client/ GameServer/client/

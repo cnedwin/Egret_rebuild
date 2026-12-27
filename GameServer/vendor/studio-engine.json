@@ -1,0 +1,16 @@
+{
+  "version": "7.6.0",
+  "profile": "studio",
+  "sourceCommit": "ebe0a1984fa517f1a98365ffd75a57297c5d5c45",
+  "bundler": "esbuild 0.25.12",
+  "releaseJsonSha256": "30d572497fde3b96298a36b2112c3c87a7da1ac9894222e904f6362846617e25",
+  "browserZipSha256": "f5772b7f8351ebdf80335c6735c99cf7bbf09b644a51720d5ab531ae4c24938a",
+  "packages": {
+    "@egret/contracts": "c25c022f12f68bccd0f62ce8f53460c0f7f8960ef422dc441e9e5e684e8c76ab",
+    "@egret/runtime": "5822b9eec196aa7455c9b530fabbd26369771cf7ae3b2ab22ddad06d9e1468ed",
+    "@egret/engine": "3f60bffba5043313814769b3382e5f33c538cac4682d7fbd87954e6361abce47"
+  },
+  "sha256": {
+    "egret2d.mjs": "f658e7365247df0d66730a02cf36ece0414b7a7f8e479035c23ac617389804e2"
+  }
+}

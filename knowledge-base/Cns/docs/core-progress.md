@@ -12,7 +12,7 @@
 | [Egret Wing 1.8.1](wing-mobile-builds.md) | 12 款离线模板使用引擎 7.5.0。默认导出的原生工程需要配套的 RSDK 1.3.0 工具包。依赖浏览器接口的离线游戏可选 H5。Windows 完整安装包内置 EGS 0.8.3。 |
 | [RSDK 1.3.1](rsdk-developer-preview.md) | 适用于引擎 7.6.0。引擎 7.5.0 请用 [RSDK 1.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.0)，7.4.0 请用 [RSDK 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.1)，7.3.2 请用 [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0)，7.3.1 请用 [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1)。 |
 | [白鹭桌面播放器 0.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.1) | Windows x64、Linux x64 和 Apple 芯片 Mac 的未签名原型。Wing 选择预构建宿主时，源码摘要现在包含编入程序的 `fixed-step.js`。引擎 7.5.0 的旧工程可继续使用 [0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0)。 |
-| [白鹭游戏服务器（EGS）0.8.3](https://github.com/cnedwin/Egret_rebuild/blob/egs-v0.8.3/GameServer/README.zh-CN.md) | 固定桌号可连续开局，裁判不占座。支持跨主机调度、备用入口重连和集群监控。客户端和新工程使用引擎 7.5.0。引擎 7.4.0 项目请保留客户端 0.8.2。 |
+| [白鹭游戏服务器（EGS）0.8.4](https://github.com/cnedwin/Egret_rebuild/blob/egs-v0.8.4/GameServer/README.zh-CN.md) | 固定桌号可连续开局，裁判不占座。支持跨主机调度、备用入口重连和集群监控。客户端和新工程使用引擎 7.6.0。引擎 7.5.0 项目请保留客户端 0.8.3。 |
 | [龙骨 7.1.2](https://github.com/cnedwin/Egret_rebuild/blob/bones-v7.1.2/Bones/README.zh-CN.md) | 可独立播放骨骼动画，也可通过 Mesh2D 挂载。安装指南已更新为搭配白鹭引擎 7.4.0。 |
 | [Egret Migrate 1.6.0](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.6.0/tools/egret-migrate/README.zh-CN.md) | 把白鹭 5 游戏重写成白鹭 7 工程。`study` 读懂原作并实际跑一遍，`rewrite` 把美术、数据、界面、骨骼和第三方脚本库带进能在 Wing 里打开的新工程，`review` 逐屏对照两边。`port` 让原作原样运行。 |
 

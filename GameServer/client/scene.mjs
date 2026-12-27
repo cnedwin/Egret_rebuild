@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { EgretError, Event } from './engine.mjs';
-import { createSceneClient, RoomEvent } from './GameClient.mjs';
+import { assertRoomReady, createSceneClient, RoomEvent } from './GameClient.mjs';
 
 function synchronous(result) {
   if (typeof result?.then === 'function') {
@@ -33,6 +33,7 @@ export async function joinGameRoom(scene, options) {
   const client = createSceneClient(scope, options);
   try {
     const room = await client.joinRoom(options);
+    assertRoomReady(room);
     room.on(RoomEvent.CHANGE, () => {
       try {
         paint(scene, draw, room);
@@ -45,7 +46,7 @@ export async function joinGameRoom(scene, options) {
       }
     }, { signal: scope.signal });
     paint(scene, draw, room);
-    if (room.state === 'disposed') throw new EgretError('ROOM_DISPOSED');
+    assertRoomReady(room);
     return room;
   } catch (cause) {
     try {

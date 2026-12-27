@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-27",
+  "en": {
+    "title": "EGS 0.8.4 checks room state on reconnect and uses Engine 7.6.0",
+    "body": "Both client packages and new games use Engine 7.6.0. A join or reconnect can receive a first frame and still fail if the scene closes, pauses or loses the connection. The client now checks the room again before reporting success. The release record identifies the Studio module by engine version, source commit and SHA-256. Protocol 1, server rules and the database schema are unchanged."
+  },
+  "zh": {
+    "title": "EGS 0.8.4 修正重连状态并适配引擎 7.6.0",
+    "body": "两个客户端包和新游戏均使用引擎 7.6.0。入房或重连收到首帧后，场景仍可能关闭、暂停或断线。客户端会在报告成功前再次检查房间状态。发布清单列出 Studio 模块的引擎版本、源码提交和 SHA-256。协议 1、服务端规则和数据库结构不变。"
+  }
+}
