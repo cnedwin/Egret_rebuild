@@ -56,7 +56,9 @@ for (const name of ['effects.ts', 'shading.ts'])
 const { haloed, setEffect, prepareEffects, GRAY, tinted, filled } = await import(
   pathToFileURL(path.join(project, 'effects.ts')).href
 );
-const { move, stopMoves, repeat, clip, holdTime } = await import(pathToFileURL(path.join(project, 'motion.ts')).href),
+const { move, stopMoves, repeat, clip, holdTime, timer } = await import(
+    pathToFileURL(path.join(project, 'motion.ts')).href
+  ),
   { uncaught, page } = await import(pathToFileURL(path.join(project, 'page-clock.mjs')).href);
 
 /** A game as far as motions need one: a genuine engine, its scope and a layer, stepped at 60 frames a second. */
@@ -148,6 +150,25 @@ test('RK02 a timer rings in the frame in which the Timer of Egret 5 does', async
       [...rang].sort(([a], [b]) => a - b),
       measured.timers
     );
+  });
+});
+
+test('RK02 what a game adds up from frame to frame comes out as with egret.getTimer', async () => {
+  await play(async ({ game, frame }) => {
+    let last = timer(game),
+      wait = 700,
+      frames = 0;
+    const lengths = new Set();
+    while (wait > 0 && frames < 60) {
+      frame();
+      frames++;
+      const now = timer(game);
+      lengths.add(now - last);
+      wait -= now - last;
+      last = now;
+    }
+    // Sixty frames a second are 700 milliseconds after 42 of them, and never one later for the sake of a fraction.
+    assert.deepEqual([frames, [...lengths].sort()], [42, [16, 17]]);
   });
 });
 
@@ -363,6 +384,7 @@ test('RK09 what moves stands still while the player is away, and is where it wou
     holdTime(game, false);
     go(1);
     assert.deepEqual([Math.round(thing.x * 100) / 100, rang], [246.96, [1, 2]]);
+    assert.equal(timer(game), 4116);
     go(3);
     assert.equal(Math.round(thing.x * 100) / 100, 249.96);
     // Who comes back at once has lost nothing.

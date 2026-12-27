@@ -596,7 +596,7 @@ part.on(pointer.events.move, ({ payload }) => {
 | `setInterval`, `setTimeout` of the browser | not `repeat`, which calls once a frame at most: an interval of 35 ms becomes 50. Steps of `Math.floor(ms)` milliseconds in `update`, as in the code after this table |
 | `ENTER_FRAME`, `startTick`, `callLater` | `update(seconds)` of the screen, and its end |
 | `stage.frameRate`, `data-frame-rate` | `frameRate` in `src/stage.ts`, and `game.frameRate = 30` at any time. It says how often the game is drawn at most, and changes no speed. What the old game counted in frames is done in steps as long as its frames; the code after this table shows how |
-| `egret.getTimer()` | `game.time * 1000`, which stands still in a pause |
+| `egret.getTimer()` | `timer(game)` of `src/kit/motion.ts`, in whole milliseconds as before. `game.time * 1000` has parts of a millisecond, and what the old code added up from frame to frame then happens a frame later now and then |
 | `MovieClip`, `gotoAndPlay('burst', 1)` | `clip(game, { file: CLIPS.mc_fog_json, name: 'fog', art, layer: box, onEnd: done }).play('burst', 1)` |
 | `FRAME_LABEL`, `LOOP_COMPLETE`, `gotoAndStop(3)`, `frameRate` | `onLabel: name => {}`, `onLap: draw`, `mc.stop(3)`, `mc.rate = 10`. `mc.frame` and `mc.frames` tell where it is |
 | `particle.GravityParticleSystem`, `tiled.TMXTilemap` | the next part, “Particles and maps of Tiled” |

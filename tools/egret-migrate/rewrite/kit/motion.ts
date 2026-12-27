@@ -11,6 +11,8 @@ interface Clock {
   /** What the page's clock is ahead of the game's, so that whole milliseconds begin where those of the page do. */
   readonly ahead: number;
   at: number;
+  /** All the time that has passed so far, with what was made up for. */
+  sum: number;
   time: number;
   /** Whether everything stands still, and when that began by the page's clock, until a frame has made up for it. */
   held: boolean;
@@ -42,7 +44,7 @@ function clockOf(game: PlayGame): Clock {
   const known = clocks.get(game),
     ahead = known?.ahead ?? performance.now() - played(game),
     clock: Clock = known ?? {
-      ...{ moves: new Map(), others: new Set(), ahead, at: whole(played(game) + ahead), time: game.time },
+      ...{ moves: new Map(), others: new Set(), ahead, at: whole(played(game) + ahead), sum: 0, time: game.time },
       ...{ held: false, since: undefined }
     },
     renew = (): void => {
@@ -60,6 +62,7 @@ function clockOf(game: PlayGame): Clock {
       // The engine leaves out most of the time in which a page had no frames, so this counts by the page's clock.
       passed = clock.since === undefined ? at - clock.at : whole(performance.now()) - clock.since;
     clock.at = at;
+    clock.sum += passed;
     clock.since = undefined;
     // What is begun in here is moved from the next frame on, and what is stopped in here moves no more.
     const others = [...clock.others];
@@ -68,6 +71,12 @@ function clockOf(game: PlayGame): Clock {
   });
   return clock;
 }
+
+/**
+ * The time in whole milliseconds, as `egret.getTimer()` tells it. A rule that adds up the time between two frames comes
+ * out as in Egret 5 only with these: with parts of a millisecond, 700 of them take a frame longer now and then.
+ */
+export const timer = (game: PlayGame): number => clockOf(game).sum;
 
 /**
  * Holds every move, timer and clip while the player is away, and lets them go on when they are back. The next frame then

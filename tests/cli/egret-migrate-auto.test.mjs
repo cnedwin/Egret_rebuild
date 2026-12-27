@@ -15,14 +15,17 @@ import { checkPiece, notOwn, writePart } from '../../tools/egret-migrate/auto/ga
 import { beginVersions, keep, openFolder, takeOver } from '../../tools/egret-migrate/auto/git.mjs';
 import { handOver } from '../../tools/egret-migrate/auto/handover.mjs';
 import { troublesOf, workThrough, writeParts } from '../../tools/egret-migrate/auto/jobs.mjs';
+import { doAct } from '../../tools/egret-migrate/auto/acts.mjs';
 import { inLayers, planWork } from '../../tools/egret-migrate/auto/plan.mjs';
 import { jsonIn, linesOf } from '../../tools/egret-migrate/auto/prompts.mjs';
+import { tapsIn } from '../../tools/egret-migrate/auto/run.mjs';
 import { serveRun } from '../../tools/egret-migrate/auto/server.mjs';
 import { openState } from '../../tools/egret-migrate/auto/state.mjs';
 import { unzipInto } from '../../tools/egret-migrate/auto/unzip.mjs';
 import { wordsOf } from '../../tools/egret-migrate/auto/words.mjs';
 import { exportsOf, playConfined } from '../../tools/egret-migrate/rewrite/confined.mjs';
 import { nameOnStage, stepsOf } from '../../tools/egret-migrate/rewrite/explore.mjs';
+import { framesIn } from '../../tools/egret-migrate/rewrite/live.mjs';
 
 function folder(t, files = {}) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'egret5-auto-')));
@@ -569,7 +572,8 @@ test('the page opens with its key alone, and shows only what belongs to it', asy
   const page = await ask(`/${search}`);
   assert.deepEqual([page.status, /HttpOnly; SameSite=Strict/.test(page.cookie)], [200, true]);
   const cookie = page.cookie.split(';')[0];
-  assert.equal((await ask('/words.mjs', { headers: { cookie } })).status, 200);
+  for (const place of ['/words.mjs', '/app.mjs', '/style.css', '/'])
+    assert.equal((await ask(place, { headers: { cookie } })).status, 200);
   assert.equal((await ask('/words.mjs', { headers: { cookie, host: `evil.example:${port}` } })).status, 403);
   assert.equal((await ask('/files/reviews/a-1/index.html', { headers: { cookie } })).text, '<p>');
   assert.equal((await ask('/files/report.md', { headers: { cookie } })).text, 'R');
@@ -676,6 +680,140 @@ export default async player => {
 });
 
 test('the exploration names things as a player sees them, and writes its ways as steps', () => {
-  assert.equal(typeof nameOnStage, 'function');
-  assert.equal(typeof stepsOf, 'function');
+  const label = (n, text, at) => ({ n, class: 'eui.Label', text, at, ink: at }),
+    row = (n, name, price, y) => ({
+      ...{ n, class: 'ShopItem', at: [0, y, 700, 100] },
+      children: [
+        label(n + 1, name, [20, y + 20, 200, 30]),
+        {
+          ...{ n: n + 2, class: 'eui.Button', at: [500, y + 20, 150, 60] },
+          children: [label(n + 3, 'Buy', [540, y + 30, 60, 30]), label(n + 4, String(price), [600, y + 30, 40, 30])]
+        }
+      ]
+    }),
+    told = {
+      stage: [720, 1280],
+      view: [0, 0, 720, 1280],
+      tree: {
+        ...{ n: 0, class: 'egret.Stage', at: [0, 0, 720, 1280] },
+        children: [
+          row(10, 'Lamp oil', 40, 100),
+          row(20, 'Silk', 80, 300),
+          { n: 30, class: 'eui.Image', at: [640, 20, 60, 60], picture: 'close_png' }
+        ]
+      }
+    };
+  // A price is no name, and every row has a button that says the same.
+  assert.deepEqual(nameOnStage(told, 22), { text: 'Buy', near: 'Silk' });
+  assert.deepEqual(nameOnStage(told, 30), { picture: 'close_png' });
+  assert.equal(nameOnStage(told, 99), null);
+
+  const tap = what => ({ kind: 'tap', what }),
+    [steps] = stepsOf(
+      [
+        {
+          ...{
+            fresh: 2,
+            finds: ['home', 'shop'],
+            shots: [
+              { at: 0, name: 'home' },
+              { at: 2, name: 'shop' }
+            ]
+          },
+          path: [
+            tap('Shop'),
+            { kind: 'watch', frames: 30 },
+            { kind: 'watch', frames: 10 },
+            tap({ text: 'Buy', near: 'Silk' })
+          ]
+        },
+        { fresh: 0, finds: [], shots: [], path: [tap('Shop')] }
+      ],
+      [{ order: 0, words: ['Day 3', 'Lantern Quay'] }]
+    );
+  assert.deepEqual([steps.name, steps.screens], ['01-shop', ['home', 'shop']]);
+  assert.deepEqual(steps.text.match(/player\.\w+\(.*\)/g), [
+    'player.until("Lantern Quay", { within: 1800 })',
+    'player.step(40)',
+    'player.shot("home")',
+    'player.tapOn("Shop")',
+    'player.step(30)',
+    'player.shot("shop")',
+    'player.step(10)',
+    'player.tapOn({"text":"Buy","near":"Silk"})',
+    "player.shot('end')"
+  ]);
+  assert.deepEqual(tapsIn(steps.text), ['Shop', 'Buy']);
+  assert.equal(framesIn(steps.text), 240 + 1800 * 0 + 40 + 30 + 10 + 3 * 44 + 3 * 24);
+});
+
+test('the owner takes a difference as it is, or has something changed, while the run goes on', async t => {
+  const game = await begunGame(t),
+    { state } = game,
+    { run } = state,
+    told = [],
+    key = '01: home';
+  run.screens = { [key]: { way: '01', name: key, old: 'study/pictures/home.png', status: 'old' } };
+  const act = (what, body) => doAct(state, what, body, { wake() {}, stop() {} }),
+    differs = { screens: { ...same.screens, same: 0, different: 1 } };
+  await workThrough(
+    state,
+    kitOf(
+      game,
+      ({ folder: work, prompt }) => {
+        const id = path.basename(work);
+        told.push([id, prompt]);
+        if (id === 'way-01') act('accept', { screen: key, text: 'The moon is larger now.' });
+        else if (id === 'wish-1') put(work, { 'src/a/A.ts': 'export const done = 3;\n' });
+        else
+          writeAll(
+            work,
+            run.jobs.find(one => one.id === id)
+          );
+        return { text: '' };
+      },
+      {
+        async play(job) {
+          const out = path.join(game.dir, 'run/reviews', `${job.id}-${job.plays ?? 0}`);
+          put(out, { 'review.txt': 'Result.\n' });
+          // Both games never look the same here.
+          const list = [
+            { name: 'home', steps: '01', file: 'home', status: 'different', share: 0.2, mark: 'diff-home.png' }
+          ];
+          if (job.id === 'way-01' && job.plays === 1) act('change', { screen: key, text: 'Make the boat blue.' });
+          return { ...structuredClone({ ...same, ...rest, ...differs }), screens: { ...differs.screens, list }, out };
+        }
+      }
+    )
+  );
+  const of = id => run.jobs.find(one => one.id === id);
+  assert.deepEqual([of('way-01').status, of('way-01').turns], ['done', 1]);
+  // What the owner asked for goes to an agent in the owner's words, and is not held against the original.
+  assert.deepEqual([of('wish-1').status, of('wish-1').turns], ['done', 1]);
+  assert.match(
+    told.find(([id]) => id === 'wish-1')[1],
+    /Its owner looked at the new game and says: “Make the boat blue\.”/
+  );
+  assert.equal(read(game.project, 'src/a/A.ts'), 'export const done = 3;\n');
+  const screen = run.screens[key];
+  assert.deepEqual([screen.status, screen.mark], ['explained', 'reviews/wish-1-1/diff-home.png']);
+  await handOver(state, { project: game.project, blank: game.blank, language: 'en' });
+  const { differences } = JSON.parse(read(game.project, 'design/ledger.json'));
+  assert.deepEqual(differences, { [key]: 'Make the boat blue.' });
+
+  // Something that was set aside begins anew, with what was said.
+  Object.assign(of('b'), { status: 'aside', why: 'x', session: 's', idle: 5 });
+  act('again', { job: 'b', text: 'Leave the ranking out.' });
+  assert.deepEqual([of('b').status, of('b').session, run.notes.at(-1).job], ['waiting', undefined, 'b']);
+  run.questions.push({ job: 'a', text: 'Keep it?' });
+  act('answer', { question: 0, text: 'Yes' });
+  assert.deepEqual([run.questions[0].answer, run.notes.at(-1).text], ['Yes', 'Keep it? — Yes']);
+  act('pause', {});
+  assert.equal(run.paused, true);
+  for (const [what, body] of [
+    ['accept', { screen: 'none' }],
+    ['change', { screen: key, text: ' ' }],
+    ['constructor', {}]
+  ])
+    assert.throws(() => act(what, body), what);
 });

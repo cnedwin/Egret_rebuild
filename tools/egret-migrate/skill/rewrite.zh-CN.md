@@ -596,7 +596,7 @@ part.on(pointer.events.move, ({ payload }) => {
 | 浏览器的 `setInterval`、`setTimeout` | 不能换成 `repeat`：它一帧最多叫一次，35 毫秒会变成 50 毫秒。在 `update` 里按 `Math.floor(ms)` 毫秒一步来走，写法见这张表后面的代码 |
 | `ENTER_FRAME`、`startTick`、`callLater` | 画面的 `update(seconds)`，以及它的末尾 |
 | `stage.frameRate`、`data-frame-rate` | `src/stage.ts` 里的 `frameRate`，随时可以写 `game.frameRate = 30`。它只管每秒最多画几次，不改快慢。旧游戏按帧数算的事，按它一帧的长度分步做，写法在这张表后面 |
-| `egret.getTimer()` | `game.time * 1000`，暂停时不走 |
+| `egret.getTimer()` | `src/kit/motion.ts` 的 `timer(game)`，和原来一样是整毫秒。`game.time * 1000` 带小数，旧代码逐帧累加的时间会因此时不时晚一帧 |
 | `MovieClip`、`gotoAndPlay('burst', 1)` | `clip(game, { file: CLIPS.mc_fog_json, name: 'fog', art, layer: box, onEnd: done }).play('burst', 1)` |
 | `FRAME_LABEL`、`LOOP_COMPLETE`、`gotoAndStop(3)`、`frameRate` | `onLabel: name => {}`、`onLap: draw`、`mc.stop(3)`、`mc.rate = 10`。`mc.frame`、`mc.frames` 是现在第几幅、一共几幅 |
 | `particle.GravityParticleSystem`、`tiled.TMXTilemap` | 见下一小节“粒子和 Tiled 地图” |

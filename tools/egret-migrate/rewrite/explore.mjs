@@ -70,26 +70,33 @@ export function nameOnStage(told, n) {
   };
   const words = inside.map(wordsOf).filter(text => text && text.length <= 60),
     pictures = inside.map(one => one.picture).filter(name => typeof name === 'string' && !name.startsWith('(')),
-    // Words without a number hold on another day. A picture comes next, for a price is no name.
+    // Words without a number hold on another day, and so does a picture. A price is the last thing to go by.
     names = [
       ...words.filter(text => !/\d/.test(text)).map(text => ({ text })),
-      ...pictures.map(picture => ({ picture })),
-      ...words.filter(text => /\d/.test(text)).map(text => ({ text }))
-    ];
+      ...pictures.map(picture => ({ picture }))
+    ],
+    numbers = words.filter(text => /\d/.test(text)).map(text => ({ text }));
   const count = what =>
-    drawn(told).filter(one => (what.text ? wordsOf(one) === what.text : one.picture === what.picture));
-  const alone = names.find(what => finds(what) && count(what).every(one => own.has(one.n)));
-  if (alone) return alone.text && Object.keys(alone).length === 1 ? alone.text : alone;
+      drawn(told).filter(one => (what.text ? wordsOf(one) === what.text : one.picture === what.picture)),
+    alone = list => {
+      const what = list.find(one => finds(one) && count(one).every(other => own.has(other.n)));
+      return what?.text ?? what;
+    },
+    itself = alone(names);
+  if (itself) return itself;
   // One of several that look alike, as a button in every row: named by the nearest words that no other row has.
   for (let holder = all.get(n).holder; holder; holder = all.get(holder.n)?.holder) {
     const beside = within(holder)
       .filter(one => !own.has(one.n))
       .map(wordsOf)
       .filter(text => text && text.length <= 60 && !/\d/.test(text) && count({ text }).length === 1);
-    for (const near of beside) for (const what of names) if (finds({ ...what, near })) return { ...what, near };
+    for (const near of beside)
+      for (const what of [...names, ...numbers]) if (finds({ ...what, near })) return { ...what, near };
   }
+  const priced = alone(numbers);
+  if (priced) return priced;
   const called = node.id ?? node.name;
-  return (called && finds({ name: called }) && { name: called }) || names.find(finds) || null;
+  return (called && finds({ name: called }) && { name: called }) || [...names, ...numbers].find(finds) || null;
 }
 
 /** The parts of the game itself that make up a screen: its windows and scenes, and not what lies about on them. */

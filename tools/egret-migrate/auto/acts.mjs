@@ -86,7 +86,8 @@ export function doAct(state, what, body, { wake, stop }) {
           ...{ screen: body.screen, taps: way.taps, needs: way.needs, units: way.units, steps: way.steps },
           ...{ places: [], skins: [], files: [], free: true, status: 'waiting', turns: 0 }
         });
-        delete run.accepted?.[body.screen];
+        // It is not to be like the original any more.
+        (run.accepted ??= {})[body.screen] = text;
       });
       state.note('wish', { text });
     }
