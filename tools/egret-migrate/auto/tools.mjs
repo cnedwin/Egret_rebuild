@@ -102,36 +102,42 @@ function findWing(given, folder) {
   return fs.existsSync(installed) ? installed : undefined;
 }
 
+/**
+ * What of the tools is here: named by the user, beside the old project or this tool, or installed in `folder` before.
+ * One that does not fit hides none that does: an old project often has a TypeScript of its own.
+ */
+export function findTools(options, folder) {
+  const cwd = path.resolve(options.source ?? '.'),
+    look = (name, value, variable, fits = () => true) =>
+      [discoverModulePath(value, name, variable, cwd), discoverModulePath(undefined, name, '', folder)].find(
+        file => file && fs.existsSync(file) && fits(file)
+      );
+  return {
+    typescript: look('typescript', options.typescript, 'EGRET_MIGRATE_TYPESCRIPT', file =>
+      packageOf(file, 'typescript')?.version.startsWith('5.')
+    ),
+    playwright:
+      look('playwright-core', options.playwright, 'EGRET_MIGRATE_PLAYWRIGHT') ??
+      look('playwright', options.playwright, 'EGRET_MIGRATE_PLAYWRIGHT'),
+    // Only a checkout of the sources builds the renderer of the old game. The package carries it.
+    esbuild: fs.existsSync(path.join(home, 'classic/egret7-classic.js'))
+      ? 'not needed'
+      : look('esbuild', options.esbuild, 'EGRET_MIGRATE_ESBUILD'),
+    engine:
+      discoverEngineBundle(options.engine, cwd)?.path ??
+      [path.join(folder, 'node_modules/@egret/2d/egret2d.mjs')].find(
+        file => fs.existsSync(file) && inspectEngineBundle(file)?.version === TARGET_ENGINE_VERSION
+      ),
+    wing: findWing(options.wing, folder)
+  };
+}
+
 /** Finds everything, installs what is missing, and says what is used. `tell(code, detail)` hears of each step. */
 export async function gatherTools(options, { tell = () => {}, signal } = {}) {
   if ((await git(os.tmpdir(), ['--version'], { quiet: true })) === undefined)
     refuse('AUTO_GIT', 'Install Git (https://git-scm.com). Every step of a migration is a version of the project.');
   const folder = toolFolder(),
-    cwd = path.resolve(options.source ?? '.'),
-    look = (name, value, variable) => {
-      const file = discoverModulePath(value, name, variable, cwd) ?? discoverModulePath(undefined, name, '', folder);
-      return file && fs.existsSync(file) ? file : undefined;
-    },
-    find = () => {
-      const typescript = look('typescript', options.typescript, 'EGRET_MIGRATE_TYPESCRIPT');
-      return {
-        typescript:
-          typescript && packageOf(typescript, 'typescript')?.version.startsWith('5.') ? typescript : undefined,
-        playwright:
-          look('playwright-core', options.playwright, 'EGRET_MIGRATE_PLAYWRIGHT') ??
-          look('playwright', options.playwright, 'EGRET_MIGRATE_PLAYWRIGHT'),
-        // Only a checkout of the sources builds the renderer of the old game. The package carries it.
-        esbuild: fs.existsSync(path.join(home, 'classic/egret7-classic.js'))
-          ? 'not needed'
-          : look('esbuild', options.esbuild, 'EGRET_MIGRATE_ESBUILD'),
-        engine:
-          discoverEngineBundle(options.engine, cwd)?.path ??
-          [path.join(folder, 'node_modules/@egret/2d/egret2d.mjs')].find(
-            file => fs.existsSync(file) && inspectEngineBundle(file)?.version === TARGET_ENGINE_VERSION
-          ),
-        wing: findWing(options.wing, folder)
-      };
-    };
+    find = () => findTools(options, folder);
   let tools = find();
   const packages = {
       typescript: `typescript@${TYPESCRIPT}`,

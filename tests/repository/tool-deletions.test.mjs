@@ -161,6 +161,12 @@ const SITES = [
   ],
   [
     'tools/egret-migrate/auto/run.mjs',
+    "fs.rmSync(own('given'), { recursive: true, force: true });",
+    'new-output',
+    'the copy of the steps that its user named, in the run folder, before it is made again'
+  ],
+  [
+    'tools/egret-migrate/auto/run.mjs',
     "fs.rmSync(own('steps'), { recursive: true, force: true });",
     'new-output',
     'the steps in the run folder, before the ones of a better study take their place',

@@ -22,6 +22,16 @@
       "criticalComment": true
     },
     {
+      "path": "tools/egret-migrate/auto/ways.mjs",
+      "originRole": "First-party reader of the ways through a game: finds the steps files of a folder and copies them together with what they import. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/auto/turns.mjs",
+      "originRole": "First-party turns of the agents: waits for one that is hindered from outside, or has another one go on with the whole task. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
       "path": "tools/egret-migrate/auto/wing.mjs",
       "originRole": "First-party client of a headless Egret Wing that opens the new project, fetches its engine and exports its web pages. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true

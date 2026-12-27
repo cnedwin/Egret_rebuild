@@ -12,7 +12,7 @@ import { isFile, isFolder } from '../classic-project.mjs';
 import { MIGRATE_VERSION, TARGET_ENGINE_VERSION } from '../compat/versions.mjs';
 import { refuse } from '../inspect.mjs';
 import { framesIn } from '../rewrite/live.mjs';
-import { findAgents, takeTurn } from './agents.mjs';
+import { findAgents } from './agents.mjs';
 import { readJson } from './gates.mjs';
 import { beginVersions, closeFolder, keep, standStill } from './git.mjs';
 import { handOver } from './handover.mjs';
@@ -21,6 +21,8 @@ import { planWork } from './plan.mjs';
 import { linesOf, scoutText } from './prompts.mjs';
 import { openState } from './state.mjs';
 import { COMMAND, gatherTools } from './tools.mjs';
+import { createTurns } from './turns.mjs';
+import { copyWays, waysIn } from './ways.mjs';
 import { startWing } from './wing.mjs';
 
 /** The stages, in their order. */
@@ -130,8 +132,19 @@ const isThere = folder => fs.existsSync(folder) && (!isFolder(folder) || fs.read
     return !way || (!way.startsWith('..') && !path.isAbsolute(way));
   };
 
-/** Runs a migration to its end, or on from where it stopped. `begun(state, wake)` is called once its folder is
- * open, and `wake` ends whatever it waits for. With `stay` the run waits at its end for what is asked on its page. */
+/**
+ * The options of a migration that goes on. What is given now counts from now on. The source, the project and the
+ * language stay as they were, and how far to go is said anew each time.
+ */
+export function optionsNow({ until: _until, ...before }, given) {
+  const { source: _source, out: _out, run: _run, language: _language, ...now } = given;
+  return { ...before, ...Object.fromEntries(Object.entries(now).filter(([, value]) => value !== undefined)) };
+}
+
+/**
+ * Runs a migration to its end, or on from where it stopped. `begun(state, wake)` is called once its folder is open, and
+ * `wake` ends whatever it waits for. With `stay` the run waits at its end for what is asked on its page.
+ */
 export async function autoMigrate(options, { signal, stay = false, begun = () => {} } = {}) {
   const out = path.resolve(options.out),
     folder = path.resolve(options.run ?? `${out}-migration`),
@@ -159,9 +172,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
     ...{ notes: [], questions: [], decisions: [], unreachable: [] }
   });
   const { run } = state;
-  // What is given now counts from now on. The source, the project and the language stay as they were.
-  const { source: _source, out: _out, run: _run, language: _language, ...now } = options;
-  Object.assign(run.options, Object.fromEntries(Object.entries(now).filter(([, value]) => value !== undefined)));
+  run.options = optionsNow(run.options, options);
   // Whatever version began it, this one goes on, and the project will name it.
   Object.assign(run, { ...{ tool: MIGRATE_VERSION, status: 'running', paused: false, leaving: false } });
   Object.assign(run, { failure: undefined, ended: undefined });
@@ -175,18 +186,21 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
       if (rested || (!job.session && isPiece(job))) job.next = undefined;
     }
 
-  let wake = () => {};
-  const rest = minutes =>
+  /** Whatever rests now, by what ends it. */
+  const resting = new Set();
+  const wake = () => [...resting].forEach(end => end()),
+    rest = minutes =>
       new Promise((resolve, reject) => {
-        const timer = setTimeout(done, minutes * 60_000);
-        function done() {
+        const timer = setTimeout(end, minutes * 60_000);
+        function end() {
           clearTimeout(timer);
-          signal?.removeEventListener('abort', done);
+          resting.delete(end);
+          signal?.removeEventListener('abort', end);
           if (signal?.aborted) reject(signal.reason);
           else resolve();
         }
-        wake = done;
-        signal?.addEventListener('abort', done, { once: true });
+        resting.add(end);
+        signal?.addEventListener('abort', end, { once: true });
       }),
     own = name => path.join(folder, name),
     stageOf = id => run.stages.find(one => one.id === id);
@@ -221,15 +235,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
     toolFlags = drop => {
       const list = common();
       return list.filter((one, n) => !drop.includes(one.slice(2)) && !drop.includes(list[n - 1]?.slice(2)));
-    },
-    stepsIn = place =>
-      isFolder(place)
-        ? fs
-            .readdirSync(place)
-            .filter(file => file.endsWith('.mjs'))
-            .sort()
-            .map(file => path.join(place, file))
-        : [];
+    };
 
   /** The folder in which a command shows its games, empty at first, and who hears of it. */
   const liveOf = detail => {
@@ -257,7 +263,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
   const takeStudy = ({ place, summary }) => {
     const { units, does, ran = 0, skins, skinsSeen = 0 } = summary,
       seen = readJson(path.join(own(place), 'ledger.json')).play?.scenes ?? [],
-      ways = stepsIn(own('steps')).map(file => path.basename(file, '.mjs'));
+      ways = waysIn(own('steps')).map(file => path.basename(file, '.mjs'));
     state.change(() => {
       run.study = { place, units, does, ran, skins, skinsSeen };
       // The album: every screen that was seen of the original. What becomes of it is put beside it.
@@ -282,31 +288,41 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
   }
 
   try {
-    await begun(state, () => wake());
+    await begun(state, wake);
     await stage(
       'tools',
       async () => {
         tools = await gatherTools(given, { signal, tell: (code, detail) => state.note(code, detail) });
-        const { found, missing } = await findAgents({ agents: given.agent, models: given.models });
-        agents = found;
+        const { found, missing } = await findAgents({
+            ...{ agents: given.agent, models: given.models, sandbox: given['codex-sandbox'] }
+          }),
+          ready = found.filter(one => !one.signedOut);
+        // One that cannot work yet takes part only when there is no other: its user has time until the first piece.
+        agents = ready.length ? ready : found;
         state.change(() => {
-          run.agents = found.map(({ name, version, kind }) => ({
+          run.agents = agents.map(({ name, version, kind }) => ({
             ...{ name, version, kind },
             turns: run.agents.find(one => one.name === name)?.turns ?? 0
           }));
         });
         for (const one of missing) if (found.length === 0 || given.agent?.length) state.note('no-agent', one);
+        for (const { name, remedies } of found.filter(one => one.signedOut))
+          state.note('signed-out', { agent: name, remedy: remedies['signed-out'], others: ready.map(one => one.name) });
         if (!found.length)
           refuse(
             'AUTO_AGENT',
-            'No agent is here to write the game. Install Claude Code or Codex and sign in to it, or name a module with --agent.'
+            'No agent is here to write the game. Install Claude Code, Codex or CodeBuddy, or name a module with --agent.'
           );
       },
       { always: true }
     );
 
     await stage('study', async () => {
+      // Copies of the steps that the user gave, with what they import: what is wrong with them is told right away.
       const named = [given.steps ?? []].flat();
+      fs.rmSync(own('given'), { recursive: true, force: true });
+      for (const file of named) if (!isFile(file)) refuse('AUTO_ARGUMENTS', `There is no steps file ${file}.`);
+      copyWays(named, own('given'));
       const found = await study('study', [
         ...named.flatMap(one => ['--steps', one]),
         ...['--explore', String(given.explore ?? EXPLORE_SECONDS), '--confined']
@@ -314,9 +330,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
       const why = whyNotPlayed(found.summary, readJson(path.join(own('study'), 'ledger.json')));
       if (why) refuse('AUTO_ORIGINAL', why);
       fs.rmSync(own('steps'), { recursive: true, force: true });
-      fs.mkdirSync(own('steps'), { recursive: true });
-      for (const file of [...stepsIn(path.join(own('study'), 'steps')), ...named])
-        fs.copyFileSync(file, path.join(own('steps'), path.basename(file)));
+      copyWays([...waysIn(path.join(own('study'), 'steps')), ...named], own('steps'));
       takeStudy(found);
     });
 
@@ -329,23 +343,24 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
       const place = own('scout');
       fs.rmSync(place, { recursive: true, force: true });
       layOutScout(place, { source, study: own(run.study.place), steps: own('steps') });
-      let session,
+      const { turn } = createTurns(state, { agents, rest, signal, effort: given.effort });
+      let agent,
+        session,
         failures = [];
       for (let round = 1; round <= SCOUT_ROUNDS; round++) {
         const missing = lost(run.study.place);
-        const answer = await takeTurn(agents[0], {
-          ...{ folder: place, session, signal, effort: given.effort },
+        const answer = await turn({
+          ...{ folder: place, agent, session },
           prompt: scoutText({ missing: missing.slice(0, 300).join('\n'), failures, language: languageOf(given) }),
           tell: detail => state.live({ stage: 'scout', ...detail })
         });
-        session = answer.session;
+        ({ agent, session } = answer);
         state.change(() => {
-          run.usage.turns++;
           for (const line of linesOf('UNREACHABLE', answer.text))
             if (!run.unreachable.includes(line)) run.unreachable.push(line);
         });
-        const all = stepsIn(path.join(place, 'steps'));
-        if (all.length === stepsIn(own('steps')).length) break;
+        const all = waysIn(path.join(place, 'steps'));
+        if (all.length === waysIn(own('steps')).length) break;
         const next = await study(`study-${round + 1}`, [...all.flatMap(one => ['--steps', one]), '--confined']);
         failures = next.summary.failures ?? [];
         const gained = (next.summary.ran ?? 0) - run.study.ran;
@@ -355,10 +370,10 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
           // A way that stops halfway in the original can tell nothing about the new game.
           const bad = new Set(failures.map(one => /^([\w-]+): /.exec(one)?.[1]));
           fs.rmSync(own('steps'), { recursive: true, force: true });
-          fs.mkdirSync(own('steps'));
-          for (const file of all)
-            if (!bad.has(path.basename(file, '.mjs')))
-              fs.copyFileSync(file, path.join(own('steps'), path.basename(file)));
+          copyWays(
+            all.filter(file => !bad.has(path.basename(file, '.mjs'))),
+            own('steps')
+          );
           takeStudy(next);
         }
         if (!failures.length && round === 1 && lost(run.study.place).length <= run.unreachable.length) break;
@@ -400,7 +415,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
       state.change(() => {
         run.jobs = [
           ...pieces.map(piece => freshJob(piece, albumOf(piece, ledger, run.screens))),
-          ...walksFor(stepsIn(own('steps')), pieces, view, ledger)
+          ...walksFor(waysIn(own('steps')), pieces, view, ledger)
         ];
       });
       state.note('planned', { pieces: pieces.length, walks: run.jobs.length - pieces.length });

@@ -8,16 +8,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { json } from '../inspect.mjs';
-import { takeTurn } from './agents.mjs';
 import { checkPiece, joinPart, LEDGER, partPlace, writePart } from './gates.mjs';
 import { changedByHand, closeFolder, DESK, giveBack, keep, openFolder, takeOver } from './git.mjs';
 import { againText, findingsText, jsonIn, judgeText, linesOf, pieceText, walkText } from './prompts.mjs';
+import { createTurns } from './turns.mjs';
 
 /** So many turns without any progress: then the agent begins anew, another one tries, and the piece is set aside. */
 const FRESH = 2,
   OTHER = 3,
   ASIDE = 5,
   MOST_TURNS = 30,
+  /** How often one may try to bring what it mended into the project. */
+  MENDS = 5,
   /** How often another agent looks at one piece. */
   LOOKS = 2,
   /** What an agent is told and shown of a comparison. */
@@ -27,9 +29,7 @@ const FRESH = 2,
   HICCUP = /did not start within|Timeout \d+ms exceeded|Target (?:page|closed)|browser has been closed/,
   /** What says that a computer draws slowly, or has much else to do. The ways get so many times as long, at most. */
   LATE = /The time ran out/,
-  PATIENCE = 9,
-  /** Minutes to wait when an agent cannot work, longer each time. */
-  WAITS = { network: [0.5, 1, 2, 5, 10], busy: [1, 3, 5, 10, 15], other: [5, 10, 20, 30, 60] };
+  PATIENCE = 9;
 
 /** Lets one at a time do something: change the project, or have the browser. */
 function createLock() {
@@ -103,7 +103,8 @@ export const screenKey = ({ name, steps }) => (!steps || name.startsWith(`${step
  */
 export async function workThrough(state, kit) {
   const { run } = state,
-    { project, work, blank, agents, workers, typescript, signal, language, effort } = kit,
+    { project, work, blank, agents, workers, typescript, signal, language } = kit,
+    turns = createTurns(state, kit),
     inProject = createLock(),
     inBrowser = createLock(),
     jobOf = id => run.jobs.find(one => one.id === id),
@@ -126,55 +127,20 @@ export async function workThrough(state, kit) {
       if (list.length > 20) list.shift();
     });
 
-  /** Waits while the user has the migration paused. */
-  async function whenGoing() {
-    while (run.paused) await kit.rest(0.02);
-    signal?.throwIfAborted();
-  }
-
-  /** One turn of an agent. What hinders it from outside is waited out, and never counts against the piece. */
-  async function turn(job, prompt, { readOnly = false, agent: which } = {}) {
-    for (let hindered = 0; ; hindered++) {
-      await whenGoing();
-      const n = (which ?? job.agent ?? 0) % agents.length,
-        agent = agents[n],
-        began = Date.now();
-      const answer = await takeTurn(agent, {
-        ...{ folder: folderOf(job), prompt, readOnly, effort, signal },
-        session: readOnly ? undefined : job.session,
-        tell: ({ act, what }) => state.live({ job: job.id, act, what })
-      });
-      state.change(() => {
-        const { usage } = run;
-        usage.turns++;
-        for (const [name, count] of Object.entries(answer.usage ?? {})) usage[name] = (usage[name] ?? 0) + count;
-        run.agents[n].turns = (run.agents[n].turns ?? 0) + 1;
-        if (!readOnly) job.session = answer.session;
-      });
-      if (!answer.cause) {
-        const spent = Date.now() - began;
-        if (readOnly) took('judged', spent);
-        else if (isPiece(job)) job.turns || took('line', Math.max(0, spent - 60_000) / Math.max(80, job.lines));
-        else took('mending', spent);
-        return answer;
-      }
-      const waits = WAITS[answer.cause] ?? WAITS.other,
-        another = agents.length > 1 && ['quota', 'signed-out', 'sandbox'].includes(answer.cause) && hindered === 0;
-      if (another) {
-        // The other agent does not know this session.
-        which = n + 1;
-        set(job, readOnly ? {} : { agent: n + 1, session: undefined });
-        state.note('other-agent', { job: job.id, agent: agents[(n + 1) % agents.length].name, cause: answer.cause });
-        continue;
-      }
-      const minutes = waits[Math.min(hindered, waits.length - 1)];
-      state.note('waits', { job: job.id, agent: agent.name, cause: answer.cause, minutes });
-      state.change(
-        () => (run.waiting = { cause: answer.cause, agent: agent.name, minutes, since: Date.now(), job: job.id })
-      );
-      await kit.rest(minutes);
-      state.change(() => delete run.waiting);
+  /** One turn on a job. Whoever takes it goes on with the job, unless it only looks. */
+  async function turn(job, prompt, { whole, readOnly = false, agent = job.agent } = {}) {
+    const { spent, ...answer } = await turns.turn({
+      ...{ job: job.id, folder: folderOf(job), agent, prompt, whole, readOnly },
+      session: readOnly ? undefined : job.session,
+      tell: ({ act, what }) => state.live({ job: job.id, act, what })
+    });
+    if (readOnly) took('judged', spent);
+    else {
+      if (!isPiece(job)) took('mending', spent);
+      else if (!job.turns) took('line', Math.max(0, spent - 60_000) / Math.max(80, job.lines));
+      set(job, { agent: answer.agent, session: answer.session });
     }
+    return answer;
   }
 
   /** Notes what an agent asks of the owner or decided, once for each. */
@@ -238,7 +204,7 @@ export async function workThrough(state, kit) {
     if (!job.next) set(job, { next: whole(job.turns > 0 || job.again) });
     for (;;) {
       set(job, { status: 'writing' });
-      const answer = await turn(job, job.next);
+      const answer = await turn(job, job.next, { whole: () => `${whole(true)}\n\n${job.next}` });
       hear(job, answer.text);
       set(job, { turns: job.turns + 1, status: 'checking' });
       await keep(folder, `${job.names.slice(0, 4).join(', ')}: turn ${job.turns}`);
@@ -345,7 +311,7 @@ export async function workThrough(state, kit) {
       set(job, { status: 'queued' });
       const steps = job.now ?? job.steps.filter(one => !job.agreed?.includes(one)),
         report = await inBrowser(async () => {
-          await whenGoing();
+          await turns.whenGoing();
           set(job, { status: 'playing' });
           const began = Date.now(),
             answer = await kit.play(job, steps, inProject);
@@ -418,16 +384,16 @@ export async function workThrough(state, kit) {
         return false;
       }
       // The whole report is news, so nothing else has to be told.
-      set(job, { next: whole });
+      set(job, { next: whole, task: whole });
       return undefined;
     }
   }
 
   /** Has an agent mend what a comparison found, and brings it into the project. False when nobody could. */
   async function mend(job) {
-    for (let turns = 0; ; turns++) {
+    for (let tries = 1; ; tries++) {
       set(job, { status: 'mending' });
-      const answer = await turn(job, job.next);
+      const answer = await turn(job, job.next, { whole: () => `${job.task ?? ''}\n\n${job.next}`.trim() });
       hear(job, answer.text);
       set(job, { turns: job.turns + 1, status: 'checking' });
       await keep(folderOf(job), `${job.id}: turn ${job.turns}`);
@@ -445,11 +411,12 @@ export async function workThrough(state, kit) {
       }
       set(job, { left: found.counts });
       state.note('checked', { job: job.id, open: found.open, ...found.counts, turn: job.turns });
-      if (turns === 4) {
+      if (tries === MENDS) {
         await setAside(job, found.lines.slice(0, 12).join('\n'));
         return false;
       }
-      set(job, { next: againText(found.lines, { notes: notesFor(job) }) });
+      const next = againText(found.lines, { notes: notesFor(job) });
+      set(job, { next: job.session ? next : `${job.task ?? ''}\n\n${next}`.trim() });
     }
   }
 

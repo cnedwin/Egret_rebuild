@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import zlib from 'node:zlib';
-import { causeOf, readEvent, takeTurn } from '../../tools/egret-migrate/auto/agents.mjs';
+import { causeOf, findAgents, readEvent, takeTurn } from '../../tools/egret-migrate/auto/agents.mjs';
 import { checkPiece, notOwn, writePart } from '../../tools/egret-migrate/auto/gates.mjs';
 import { beginVersions, keep, openFolder, takeOver } from '../../tools/egret-migrate/auto/git.mjs';
 import { handOver } from '../../tools/egret-migrate/auto/handover.mjs';
@@ -18,10 +18,13 @@ import { lateWays, troublesOf, workThrough, writeParts } from '../../tools/egret
 import { doAct } from '../../tools/egret-migrate/auto/acts.mjs';
 import { inLayers, planWork } from '../../tools/egret-migrate/auto/plan.mjs';
 import { jsonIn, linesOf } from '../../tools/egret-migrate/auto/prompts.mjs';
-import { autoMigrate, tapsIn, waysToSeeAll } from '../../tools/egret-migrate/auto/run.mjs';
+import { autoMigrate, optionsNow, tapsIn, waysToSeeAll } from '../../tools/egret-migrate/auto/run.mjs';
 import { serveRun } from '../../tools/egret-migrate/auto/server.mjs';
 import { openState } from '../../tools/egret-migrate/auto/state.mjs';
+import { findTools } from '../../tools/egret-migrate/auto/tools.mjs';
+import { createTurns } from '../../tools/egret-migrate/auto/turns.mjs';
 import { unzipInto } from '../../tools/egret-migrate/auto/unzip.mjs';
+import { copyWays, waysIn } from '../../tools/egret-migrate/auto/ways.mjs';
 import { wordsOf } from '../../tools/egret-migrate/auto/words.mjs';
 import { exportsOf, playConfined } from '../../tools/egret-migrate/rewrite/confined.mjs';
 import { nameOnStage, stepsOf } from '../../tools/egret-migrate/rewrite/explore.mjs';
@@ -173,6 +176,21 @@ test('what an agent says is read alike from both of them', () => {
   assert.equal(causeOf('The type Foo has no member bar'), undefined);
 });
 
+test('what CodeBuddy says is read like Claude Code, but for what its turn took and why it failed', () => {
+  const usage = (input, output) => ({ input_tokens: input, cache_read_input_tokens: 20, output_tokens: output }),
+    ended = readEvent('codebuddy', {
+      ...{ type: 'result', subtype: 'success', is_error: false, session_id: 'c1', result: 'Done' },
+      // The first adds up the whole session, the second is this turn.
+      ...{ usage: usage(900, 90), _meta: { 'codebuddy.ai/turnUsage': { total: { usage: usage(100, 10) } } } }
+    }),
+    failed = readEvent('codebuddy', {
+      ...{ type: 'result', subtype: 'error_during_execution', is_error: true, session_id: 'c1' },
+      ...{ errors: ['14018: come back later'], errors_info: [{ code: 14018, category: 'quota' }] }
+    });
+  assert.deepEqual([ended.answer, ended.usage], ['Done', { input: 100, cached: 20, output: 10 }]);
+  assert.deepEqual([failed.failure, failed.cause], ['14018: come back later', 'quota']);
+});
+
 test('an agent that is started here gets its task, and what it says comes back', {
   skip: process.platform === 'win32'
 }, async t => {
@@ -202,6 +220,293 @@ process.stdin.on('data', part => (text += part)).on('end', () => {
   const failed = await takeTurn(agent, { folder: work, prompt: 'fail', readOnly: true });
   assert.equal(failed.cause, 'quota');
   assert.doesNotMatch(read(work, 'got.txt'), /Write,Edit/);
+});
+
+/** Programs that stand in for the agents: each writes down how it was started, and answers as `says` has it. */
+function programs(t, all) {
+  const dir = folder(t, { 'work/a.txt': '' });
+  for (const [name, says] of Object.entries(all)) {
+    put(dir, {
+      [name]: `#!${process.execPath}
+const args = process.argv.slice(2), say = one => console.log(typeof one === 'string' ? one : JSON.stringify(one));
+let text = '';
+process.stdin.on('data', part => (text += part)).on('end', () => {
+  require('fs').appendFileSync(${JSON.stringify(path.join(dir, 'started.txt'))}, JSON.stringify({ name: '${name}', args, text, env: Object.keys(process.env) }) + '\\n');
+  (${says})({ args, text, say });
+});
+`
+    });
+    fs.chmodSync(path.join(dir, name), 0o755);
+  }
+  const started = () => read(dir, 'started.txt').trim().split('\n').map(JSON.parse);
+  return { dir, work: path.join(dir, 'work'), started };
+}
+/** Sets variables of the environment for one test. */
+function within(t, values) {
+  for (const [name, value] of Object.entries(values)) {
+    const before = process.env[name];
+    t.after(() => (before === undefined ? delete process.env[name] : (process.env[name] = before)));
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+}
+
+test('the agents of this computer are found as they are, with who can work and what helps the others', {
+  skip: process.platform === 'win32'
+}, async t => {
+  const version = number => `if (args[0] === '--version') return say('${number}');`,
+    { dir, started } = programs(t, {
+      claude: `({ args, say }) => { ${version('2.1.358 (Claude Code)')} say('{ "loggedIn": false }'); process.exitCode = 1; }`,
+      codex: `({ args, say }) => {
+        ${version('codex-cli 0.180.0')}
+        if (args[0] === 'features') return ['apps stable true', 'hooks stable false', 'plugins stable true'].forEach(say);
+        if (args.includes('mcp')) return say([{ name: 'mail', enabled: true }, { name: 'files', enabled: true }]);
+        say('Logged in using ChatGPT');
+      }`,
+      codebuddy: `({ args, say }) => { ${version('2.192.0')} say('yes'); }`
+    });
+  within(t, {
+    ...{ PATH: `${dir}${path.delimiter}${process.env.PATH}`, EGRET_MIGRATE_CLAUDE: undefined },
+    ...{ EGRET_MIGRATE_CODEX: undefined, EGRET_MIGRATE_CODEBUDDY: undefined }
+  });
+  const { found, missing } = await findAgents({ models: { workbuddy: 'hunyuan' } });
+  assert.deepEqual(missing, []);
+  assert.deepEqual(
+    found.map(({ name, version, signedOut, model }) => [name, version, signedOut, model]),
+    [
+      ['Claude Code', '2.1.358', true, undefined],
+      ['Codex', '0.180.0', false, undefined],
+      ['CodeBuddy', '2.192.0', false, 'hunyuan']
+    ]
+  );
+  assert.equal(found[0].remedies['signed-out'], 'claude auth login');
+  // What Codex has of its user would lead out of the folder: only what is there and on can be switched off.
+  assert.deepEqual(found[1].without, [
+    ...['--disable', 'apps', '--disable', 'plugins'],
+    ...['-c', 'mcp_servers.mail.enabled=false', '-c', 'mcp_servers.files.enabled=false']
+  ]);
+  // Nobody types a path that is not in reach by its name alone.
+  within(t, { EGRET_MIGRATE_CLAUDE: path.join(dir, 'claude'), PATH: '/usr/bin' });
+  const [alone] = (await findAgents({ agents: ['claude'] })).found;
+  assert.equal(alone.remedies['signed-out'], `"${path.join(dir, 'claude')}" auth login`);
+  within(t, { EGRET_MIGRATE_CODEBUDDY: path.join(dir, 'codebuddy') });
+  assert.equal((await findAgents({ agents: ['workbuddy'] })).found[0].kind, 'codebuddy');
+  await assert.rejects(findAgents({ agents: ['gemini'] }), { code: 'AUTO_AGENT' });
+  // To learn whether it can work, CodeBuddy says a word. It has no tools for that and keeps no session.
+  const asked = started().find(one => one.name === 'codebuddy' && one.args[0] === '-p');
+  assert.ok(asked.args.includes('--no-session-persistence'));
+  assert.equal(asked.args[asked.args.indexOf('--tools') + 1], '');
+});
+
+test('CodeBuddy may change its folder alone, and has no command line', {
+  skip: process.platform === 'win32'
+}, async t => {
+  const { dir, work, started } = programs(t, {
+      codebuddy: `({ say }) => say({ type: 'result', session_id: 'c2', result: 'Done', usage: {} })`
+    }),
+    agent = { kind: 'codebuddy', name: 'CodeBuddy', file: path.join(dir, 'codebuddy'), model: 'hunyuan' };
+  const answer = await takeTurn(agent, { folder: work, prompt: 'Write it', session: 'c1', effort: 'high' });
+  assert.deepEqual([answer.text, answer.session], ['Done', 'c2']);
+  await takeTurn(agent, { folder: work, prompt: 'Look at it', readOnly: true });
+  const [writes, looks] = started(),
+    of = ({ args }, name) => args[args.indexOf(name) + 1],
+    rules = one => JSON.parse(of(one, '--settings'));
+  assert.equal(writes.text, 'Write it');
+  assert.deepEqual([of(writes, '--resume'), of(writes, '--model')], ['c1', 'hunyuan']);
+  assert.equal(of(writes, '--tools'), 'Read,Write,Edit,Glob,Grep');
+  assert.equal(of(looks, '--tools'), 'Read,Glob,Grep');
+  // What it does not allow is refused, and it allows its folder.
+  assert.deepEqual([of(writes, '--permission-mode'), of(looks, '--permission-mode')], ['dontAsk', 'dontAsk']);
+  assert.deepEqual(rules(writes).permissions.allow, ['Edit(./**)', 'Write(./**)']);
+  assert.deepEqual(rules(looks).permissions.allow, []);
+  assert.deepEqual([rules(writes).disableAllHooks, rules(writes).reasoningEffort], [true, 'high']);
+});
+
+test('an agent hears nothing of the session that started this tool, and keeps what its user set', {
+  skip: process.platform === 'win32'
+}, async t => {
+  const { dir, work, started } = programs(t, {
+    claude: `({ say }) => say({ type: 'result', session_id: 's1', result: 'Done' })`
+  });
+  within(t, {
+    ...{ CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: 'x', CLAUDE_EFFORT: 'low', CLAUDE_CONFIG_DIR: dir },
+    ...{ CLAUDE_CODE_USE_BEDROCK: '1', ANTHROPIC_MODEL: 'opus' }
+  });
+  const agent = { kind: 'claude', name: 'Claude Code', file: path.join(dir, 'claude') };
+  await takeTurn(agent, { folder: work, prompt: 'Write it' });
+  const { env } = started()[0];
+  for (const name of ['CLAUDECODE', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_EFFORT']) assert.ok(!env.includes(name), name);
+  for (const name of ['CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_USE_BEDROCK', 'ANTHROPIC_MODEL'])
+    assert.ok(env.includes(name), name);
+});
+
+test('what the agents really say when something hinders them is known for what it is', () => {
+  for (const [cause, texts] of Object.entries({
+    quota: [
+      "You've hit your session limit · resets 3pm (Asia/Shanghai)",
+      "You've hit your Opus limit · resets Dec 30 at 2pm. Switch to another model to continue.",
+      "You're out of extra usage · resets 3pm",
+      "You've hit your usage limit. Upgrade to Pro or try again in 3 days.",
+      'Credit balance is too low'
+    ],
+    'signed-out': [
+      'Not logged in · Please run /login',
+      'OAuth access token has been revoked',
+      'API Error: 401 {"type":"error","error":{"type":"authentication_error","message":"OAuth token has expired."}}',
+      'Your session has ended. Please log in again.'
+    ],
+    busy: [
+      'API Error: Server is temporarily limiting requests (not your usage limit) · Rate limited',
+      'API Error: 500 {"type":"error","error":{"type":"api_error","message":"Internal server error"}}',
+      'exceeded retry limit, last status: 502 Bad Gateway',
+      'The model is currently at capacity. Please try a different model.'
+    ],
+    network: [
+      'API Error: Unable to connect to API. Check your internet connection',
+      'Your computer went to sleep mid-response. Send your message again to continue.',
+      'stream disconnected before completion: error sending request for url',
+      'Failed to refresh OAuth token: another Claude Code process is refreshing it or exited mid-refresh.'
+    ]
+  }))
+    for (const text of texts) assert.equal(causeOf(text), cause, text);
+  // Its own words for a kind of failure count where the text says nothing.
+  const ended = { type: 'result', subtype: 'success', is_error: true, result: 'Something odd' };
+  assert.equal(readEvent('claude', { ...ended, api_error_status: 529 }).cause, 'busy');
+  assert.equal(readEvent('claude', { ...ended, api_error_status: 401 }).cause, 'signed-out');
+  assert.equal(readEvent('claude', { type: 'assistant', error: 'rate_limit' }).cause, 'quota');
+});
+
+test('what stopped an agent is told apart from its work', { skip: process.platform === 'win32' }, async t => {
+  const { dir, work } = programs(t, {
+      codex: `({ text, say }) => {
+        const writes = { type: 'item.completed', item: { type: 'file_change', changes: [{ path: 'a.ts' }] } },
+          lost = { type: 'error', message: 'stream disconnected before completion' },
+          failed = message => ({ type: 'turn.failed', error: { message } });
+        say({ type: 'thread.started', thread_id: 't1' });
+        if (text === 'reconnects') return [lost, writes, { type: 'turn.completed', usage: {} }].forEach(say);
+        if (text === 'breaks off') return [writes, failed('something odd')].forEach(say);
+        if (text === 'complains') {
+          console.error('A server of the user: 401 Unauthorized');
+          return [writes, failed('something odd')].forEach(say);
+        }
+        if (text === 'is ended') {
+          say(writes);
+          return setTimeout(() => process.kill(process.pid, 'SIGKILL'), 50);
+        }
+        if (text === 'says nothing') return say(writes);
+        say(failed('something odd'));
+      }`
+    }),
+    agent = { kind: 'codex', name: 'Codex', file: path.join(dir, 'codex') },
+    causeAfter = async (prompt, session) => {
+      const { failure, cause } = await takeTurn(agent, { folder: work, prompt, session });
+      return [failure, cause];
+    };
+  // It got over that by itself.
+  assert.deepEqual(await causeAfter('reconnects'), [undefined, undefined]);
+  assert.deepEqual(await causeAfter('breaks off'), ['something odd', undefined]);
+  assert.deepEqual(await causeAfter('complains'), ['something odd', undefined]);
+  // One that went without a last word has not done its work.
+  assert.deepEqual(await causeAfter('is ended'), ['It was ended by SIGKILL.', undefined]);
+  assert.deepEqual(await causeAfter('says nothing'), ['It ended with 0 before it was done.', undefined]);
+  // One that did nothing at all was kept from it, by its old session if it has one.
+  assert.deepEqual(await causeAfter('stops at once'), ['something odd', 'other']);
+  assert.deepEqual(await causeAfter('stops at once', 't0'), ['something odd', 'session']);
+  // An update of its app may put the program elsewhere.
+  within(t, { PATH: `${dir}${path.delimiter}${process.env.PATH}` });
+  agent.file = path.join(dir, 'of-yesterday/codex');
+  assert.deepEqual(await causeAfter('reconnects'), [undefined, undefined]);
+  assert.equal(agent.file, path.join(dir, 'codex'));
+});
+
+test('whoever can work takes the turn, hears all that it has to know, and none of it counts against the work', async () => {
+  const notes = [],
+    run = { usage: { turns: 0 }, agents: [{}, {}] },
+    state = {
+      run,
+      change: work => work(),
+      note: (code, more) => notes.push([code, more.agent, more.cause])
+    },
+    heard = [];
+  let troubles = {};
+  const agents = ['One', 'Two'].map(name => ({
+      ...{ kind: 'module', name },
+      async run({ prompt, session }) {
+        heard.push([name, prompt, session]);
+        const trouble = troubles[name]?.shift();
+        if (trouble) throw new Error(trouble);
+        return { text: 'Done', session: `${name} 1` };
+      }
+    })),
+    rests = [],
+    { turn } = createTurns(state, { agents, rest: async minutes => void rests.push(Math.round(minutes)) }),
+    piece = { prompt: 'two errors are left', whole: () => 'the whole task', session: 'One 0', job: 'a' };
+
+  troubles = { One: ['You have hit your usage limit'] };
+  const answer = await turn(piece);
+  assert.deepEqual([answer.agent, answer.session], [1, 'Two 1']);
+  assert.deepEqual(heard.splice(0), [
+    ['One', 'two errors are left', 'One 0'],
+    ['Two', 'the whole task', undefined]
+  ]);
+  // The next piece does not ask the first one again so soon.
+  assert.equal((await turn({ prompt: 'a new piece' })).agent, 1);
+  assert.deepEqual(heard.splice(0), [['Two', 'a new piece', undefined]]);
+  // When neither can work, it waits for the first that can, which still knows its session.
+  troubles = { Two: ['quota exceeded'] };
+  assert.equal((await turn(piece)).agent, 0);
+  assert.deepEqual(heard.splice(0), [
+    ['Two', 'the whole task', undefined],
+    ['One', 'two errors are left', 'One 0']
+  ]);
+  assert.deepEqual(rests.splice(0), [5]);
+  assert.equal(run.waiting, undefined);
+  assert.deepEqual(notes.splice(0), [
+    ['other-agent', 'Two', 'quota'],
+    ['waits', 'One', 'quota']
+  ]);
+  // A short trouble is no reason to give up a session.
+  troubles = { One: ['ECONNRESET', '429 Too Many Requests'] };
+  assert.equal((await turn(piece)).agent, 0);
+  assert.deepEqual(
+    heard.splice(0).map(([name, , session]) => [name, session]),
+    [
+      ['One', 'One 0'],
+      ['One', 'One 0'],
+      ['One', 'One 0']
+    ]
+  );
+  // One whose session is gone begins with the whole task.
+  troubles = { One: ['No conversation found with session ID: One 0'] };
+  assert.equal((await turn(piece)).agent, 0);
+  assert.deepEqual(heard.splice(0), [
+    ['One', 'two errors are left', 'One 0'],
+    ['One', 'the whole task', undefined]
+  ]);
+  assert.equal(run.usage.turns, 5);
+});
+
+test('a TypeScript of the old project that does not fit hides none that was installed for migrations', t => {
+  const compiler = version => ({
+      [`node_modules/typescript/package.json`]: { name: 'typescript', version, main: 'lib/typescript.js' },
+      [`node_modules/typescript/lib/typescript.js`]: `exports.version = '${version}';`
+    }),
+    old = folder(t, compiler('4.9.5')),
+    tools = folder(t),
+    named = process.env.EGRET_MIGRATE_TYPESCRIPT;
+  delete process.env.EGRET_MIGRATE_TYPESCRIPT;
+  t.after(() => named === undefined || (process.env.EGRET_MIGRATE_TYPESCRIPT = named));
+  assert.equal(findTools({ source: old }, tools).typescript, undefined);
+  put(tools, compiler('5.9.3'));
+  assert.equal(
+    findTools({ source: old }, tools).typescript,
+    path.join(tools, 'node_modules/typescript/lib/typescript.js')
+  );
+  put(old, compiler('5.4.5'));
+  assert.equal(
+    findTools({ source: old }, tools).typescript,
+    path.join(old, 'node_modules/typescript/lib/typescript.js')
+  );
 });
 
 test('questions, decisions and findings are found in what an agent writes', () => {
@@ -632,11 +937,22 @@ test('a migration begins in new folders alone, and never in those of the old pro
   assert.deepEqual(fs.readdirSync(at('old')), ['egretProperties.json']);
 });
 
+test('a migration that stopped at its plan goes on with the same command', () => {
+  const planned = optionsNow({ source: '/old', out: '/new', workers: 3 }, { until: 'plan', source: '/other' });
+  assert.deepEqual(planned, { source: '/old', out: '/new', workers: 3, until: 'plan' });
+  assert.deepEqual(optionsNow(planned, { workers: undefined, effort: 'high', until: undefined }), {
+    ...{ source: '/old', out: '/new', workers: 3, effort: 'high' }
+  });
+});
+
 test('every event has words in both languages', () => {
-  const source = fs.readFileSync(new URL('../../tools/egret-migrate/auto/jobs.mjs', import.meta.url), 'utf8'),
-    codes = [...source.matchAll(/state\.note\('([\w-]+)'/g)].map(([, code]) => code);
-  assert.ok(codes.length > 10);
-  for (const code of codes) assert.notEqual(wordsOf({ code, text: 'x', cause: 'quota' }, true), code);
+  const sources = ['jobs', 'run', 'turns', 'acts'].map(name =>
+      fs.readFileSync(new URL(`../../tools/egret-migrate/auto/${name}.mjs`, import.meta.url), 'utf8')
+    ),
+    codes = [...sources.join('\n').matchAll(/state\.note\('([\w-]+)'/g)].map(([, code]) => code);
+  assert.ok(codes.length > 20);
+  const event = { text: 'x', cause: 'quota', stage: 'write', agent: 'One', was: 'Two', minutes: 5 };
+  for (const code of codes) assert.notEqual(wordsOf({ code, ...event }, true), code);
   assert.equal(
     wordsOf({ code: 'checked', open: 3, types: 2, ledger: 1, turn: 1 }),
     'turn 1: 2 type errors, 1 open entry left'
@@ -727,6 +1043,41 @@ test('a ZIP is unpacked, and nothing in it leads outside', t => {
   assert.deepEqual([read(dir, 'out/src/画.txt'), read(dir, 'out/index.html')], ['Hello', '']);
   assert.throws(() => unzipInto(zip([entry('../up.txt', 'x')]), path.join(dir, 'out')), { code: 'AUTO_EXPORT' });
   assert.throws(() => unzipInto(Buffer.from('nothing of the kind, only words'), dir), { code: 'AUTO_EXPORT' });
+});
+
+test('steps go with what they import, and what they share is no way of its own', async t => {
+  const given = folder(t, {
+      'far.mjs': 'export const far = 1;\n',
+      'ways/boss.mjs': "import { enter } from './veteran.mjs';\nexport default player => enter(player);\n",
+      'ways/sort.mjs':
+        "import { enter } from './veteran.mjs';\nvar sort_default = enter;\nexport {\n  sort_default as default\n};\n",
+      'ways/veteran.mjs':
+        "// export default is what a way has, and this is none.\nimport save from './saves/old.json' with { type: 'json' };\nexport const storage = save;\nexport const enter = async player => player.shot('home');\n",
+      'ways/saves/old.json': { coins: 7 },
+      'ways/not-needed.mjs': 'export default async () => {};\n',
+      'ways/lost.mjs': "import '../far.mjs';\nexport default async () => {};\n",
+      'other/boss.mjs': 'export default async () => {};\n'
+    }),
+    at = name => path.join(given, name),
+    steps = path.join(given, 'steps'),
+    shots = [];
+  copyWays([at('ways/boss.mjs'), at('ways/sort.mjs')], steps);
+  assert.deepEqual(fs.readdirSync(steps).sort(), ['boss.mjs', 'saves', 'sort.mjs', 'veteran.mjs']);
+  assert.deepEqual(
+    waysIn(steps).map(file => path.basename(file)),
+    ['boss.mjs', 'sort.mjs']
+  );
+  await playConfined(path.join(steps, 'boss.mjs'), { name: 'boss', shot: async name => void shots.push(name) });
+  assert.deepEqual(shots, ['home']);
+  assert.throws(() => copyWays([at('ways/lost.mjs')], path.join(given, 'a')), {
+    code: 'AUTO_ARGUMENTS',
+    message: /can only read the folder they lie in/
+  });
+  assert.throws(() => copyWays([at('ways/boss.mjs'), at('other/boss.mjs')], path.join(given, 'b')), {
+    code: 'AUTO_ARGUMENTS',
+    message: /Two of the steps files are called boss\.mjs/
+  });
+  assert.deepEqual(waysIn(path.join(given, 'nowhere')), []);
 });
 
 test('steps that nobody read play through the player, and reach nothing else', async t => {

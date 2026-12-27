@@ -13,6 +13,7 @@ import { reviewChange } from '../rewrite/review.mjs';
 import { readJson } from './gates.mjs';
 import { git } from './git.mjs';
 import { gatherTools, toolFolder } from './tools.mjs';
+import { waysIn } from './ways.mjs';
 import { startWing } from './wing.mjs';
 
 /** Holds the project in `options.project` against its version `options.from`. */
@@ -27,13 +28,12 @@ export async function guardProject(options, { signal, tell = () => {} } = {}) {
   if (!commit) refuse('GUARD_INPUT', `The project has no version ${from}.`);
   const root = fs.realpathSync.native(top.trim()),
     within = path.relative(root, fs.realpathSync.native(project)),
-    folder = path.join(project, 'design/steps'),
-    steps = [
-      options.steps ?? (fs.existsSync(folder) ? fs.readdirSync(folder).filter(file => file.endsWith('.mjs')) : [])
-    ]
-      .flat()
-      .map(file => (options.steps ? path.resolve(file) : path.join(folder, file)))
-      .sort();
+    steps = options.steps
+      ? [options.steps]
+          .flat()
+          .map(file => path.resolve(file))
+          .sort()
+      : waysIn(path.join(project, 'design/steps'));
   if (!steps.length) refuse('GUARD_INPUT', 'The project has no steps in design/steps. Name some with --steps.');
 
   const tools = await gatherTools(

@@ -46,6 +46,12 @@ const CAUSES = {
 };
 const causeWords = (cause, n) => (CAUSES[cause] ?? ['cannot work at the moment', '暂时不能工作'])[n];
 
+/** What hinders an agent, and what it said of that itself, such as the time from which it can go on. */
+const hindrance = ({ agent, cause, why }, n) => {
+  const said = why && (cause === 'quota' || !CAUSES[cause]) ? (n ? `（${why}）` : ` (${why})`) : '';
+  return `${agent}${n ? '' : ' '}${n && /^[a-z]/i.test(causeWords(cause, n)) ? ' ' : ''}${causeWords(cause, n)}${said}`;
+};
+
 const left = event =>
   [
     ['marks', 'place that two versions changed', 'places that two versions changed', '处两边都改过'],
@@ -65,6 +71,16 @@ const EVENTS = {
           `${name} ${version} 太旧，不能把它限制在文件夹里工作，请更新。`
         ]
       : [`${name} is not on this computer.`, `这台电脑上没有 ${name}。`],
+  'signed-out': ({ agent, remedy, others = [] }) =>
+    others.length
+      ? [
+          `${others.join(' and ')} ${others.length === 1 ? 'writes' : 'write'} the game. ${agent} takes no part: nobody is signed in to its command line.`,
+          `由 ${others.join('、')} 来写。${agent} 这次不参加，因为它的命令行还没有登录。`
+        ]
+      : [
+          `Nobody is signed in to the command line of ${agent}. Run this once in a terminal, and the work goes on by itself: ${remedy}`,
+          `${agent} 的命令行还没有登录。在终端运行一次下面的命令，登录后会自动接着做：${remedy}`
+        ],
   studied: ({ does, ran, skins, skinsSeen }) => [
     `The original does ${does} things. ${ran} of them ran while it was played, and ${skinsSeen} of ${skins} interfaces were seen.`,
     `原作一共做 ${does} 件事，自动游玩时走到了 ${ran} 件，${skins} 份界面里看到了 ${skinsSeen} 份。`
@@ -112,14 +128,22 @@ const EVENTS = {
   agrees: () => ['looks and sounds like the original', '看起来、听起来都和原作一致'],
   aside: () => ['is set aside. The others go on.', '先放下，其余的继续。'],
   anew: () => ['An agent begins on it afresh', '换一个新的会话重新来'],
-  'other-agent': ({ agent, cause }) => [
-    `${agent} takes over: the other one ${causeWords(cause, 0)}`,
-    `由 ${agent} 接手：原来的 Agent ${causeWords(cause, 1)}`
+  'other-agent': ({ agent, was, cause }) => [
+    `${agent} takes over: ${hindrance({ agent: was, cause }, 0)}`,
+    `由 ${agent} 接手：${hindrance({ agent: was, cause }, 1)}`
   ],
-  waits: ({ agent, cause, minutes }) => [
-    `${agent} ${causeWords(cause, 0)}. It goes on by itself in ${many(minutes, 'minute')}.`,
-    `${agent} ${causeWords(cause, 1)}，${minutes} 分钟后自动继续。`
-  ],
+  waits: event =>
+    event.cause === 'signed-out' && event.remedy
+      ? EVENTS['signed-out'](event)
+      : event.cause === 'sandbox' && event.remedy
+        ? [
+            `The sandbox of ${event.agent} does not start on this computer. Stop here, and run the same command again with ${event.remedy}. It goes on from here.`,
+            `${event.agent} 的沙箱在这台电脑上启动不了。请先停下，再加上 ${event.remedy} 运行同一条命令，会从这里接着做。`
+          ]
+        : [
+            `${hindrance(event, 0)}. It goes on by itself in ${many(event.minutes, 'minute')}.`,
+            `${hindrance(event, 1)}，${event.minutes} 分钟后自动继续。`
+          ],
   'by-hand': () => ['Changes that you made in the project were taken in', '已收下你在工程里做的改动'],
   question: ({ text }) => [`Asks you: ${text}`, `想问你：${text}`],
   decision: ({ text }) => [`Decided: ${text}`, `已决定：${text}`],

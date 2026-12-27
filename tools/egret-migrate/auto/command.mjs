@@ -21,6 +21,9 @@ const wholeNumber = (values, name, least, most) => {
   return number;
 };
 
+/** What ends a migration in good order. The last one comes when somebody closes the window of the terminal. */
+const ENDS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+
 /** Options that name a file or a folder, as seen from where the command runs. */
 const PLACES = ['source', 'out', 'run', 'steps', 'storage', 'old', 'open-data-context', 'classic-modules'].concat([
   'engine',
@@ -77,6 +80,8 @@ export async function runAuto(given) {
   if (!values.run && !values.out)
     refuse('MIGRATE_ARGUMENTS', 'Name the new project with --out, or a migration that was begun with --run.');
   if (values.until !== undefined && values.until !== 'plan') refuse('MIGRATE_ARGUMENTS', '--until is plan.');
+  if (values['codex-sandbox'] !== undefined && !/^(?:un)?elevated$/.test(values['codex-sandbox']))
+    refuse('MIGRATE_ARGUMENTS', '--codex-sandbox is unelevated or elevated.');
   const options = optionsOf(values),
     folder = path.resolve(values.run ?? `${path.resolve(values.out)}-migration`),
     known = path.join(folder, 'run.json');
@@ -93,7 +98,9 @@ export async function runAuto(given) {
     stopping.abort(new Error('stopped'));
     wake();
   };
-  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, stop);
+  for (const signal of ENDS) process.on(signal, stop);
+  // A window that is gone takes no more words, which is no reason to leave anything behind.
+  process.stderr.on('error', () => {});
 
   const serve = async state => {
     server = await serveRun(state, {
@@ -131,7 +138,7 @@ export async function runAuto(given) {
     });
   } finally {
     server?.close();
-    for (const signal of ['SIGINT', 'SIGTERM']) process.off(signal, stop);
+    for (const signal of ENDS) process.off(signal, stop);
   }
 }
 

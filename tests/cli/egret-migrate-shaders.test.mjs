@@ -458,7 +458,14 @@ test('the page function hears of every draw with a shader and changes none', t =
   assert.equal(new HTMLCanvasElement().getContext('webgl'), 'a webgl context');
   const renderer = new WebGLRenderer(),
     sweep = new CustomFilter('v', 'f', { time: 0, at: { x: 1, y: 2 } }),
-    alone = { $filters: [sweep], width: 10, height: 5 },
+    asked = [],
+    // What a debug build of Egret 5 answers with a warning, which the study would take for a trouble of the game.
+    stage = Object.defineProperties(
+      {},
+      Object.fromEntries(['alpha', 'cacheAsBitmap'].map(name => [name, { get: () => void asked.push(name) }]))
+    ),
+    layer = { alpha: 0.25, cacheAsBitmap: true, parent: stage, stage },
+    alone = { $filters: [sweep], width: 10, height: 5, parent: layer, stage },
     group = { $filters: [sweep], kids: 2, numChildren: 2, width: 20, height: 5, alpha: 0.5, name: 'group' };
   let now = 0;
   page.__compare = {
@@ -480,12 +487,13 @@ test('the page function hears of every draw with a shader and changes none', t =
   );
   assert.deepEqual(told.samples[0].values.at, { x: 1, y: 2 });
   assert.deepEqual(
-    told.worn.map(one => [one.way, one.kids, one.alpha]),
+    told.worn.map(one => [one.way, one.kids, one.alpha, one.cached]),
     [
-      ['direct', 0, undefined],
-      ['offscreen', 2, 0.5]
+      ['direct', 0, 0.25, true],
+      ['offscreen', 2, 0.5, undefined]
     ]
   );
+  assert.deepEqual(asked, []);
 });
 
 /** A picture of which so many columns are bright, from a place on: what a sweep looks like at a moment. */
