@@ -1026,11 +1026,14 @@ export async function startPreview({
           return;
         }
         const virtual = edit && Object.hasOwn(edit.files, file);
+        // Resolve the root, not the draft file itself. Unsaved modules may not exist on disk,
+        // but their relative imports need the same physical base as modules served by publicModule.
+        const moduleRoot = dir && (virtual || moduleExtension.test(file)) && fs.realpathSync.native(dir);
         const modulePath =
-          dir && (virtual ? typeof edit.files[file] === 'string' && path.join(dir, file) : publicModule(dir, file));
-        // publicModule returns the physical path. Use the same root for extensionless imports
-        // when the workspace is reached through a directory alias (for example, macOS /var).
-        const moduleRoot = modulePath && fs.realpathSync.native(dir);
+          moduleRoot &&
+          (virtual
+            ? typeof edit.files[file] === 'string' && path.join(moduleRoot, file)
+            : publicModule(moduleRoot, file));
         const gameModule =
           modulePath && (file === 'game.mjs' || parts[0] === 'src' || importsModule(moduleRoot, file, edit?.files));
         const asset =

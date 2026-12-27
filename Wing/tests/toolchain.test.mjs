@@ -229,6 +229,59 @@ test('a draft respects its 3D bridge and shares one engine across the preview', 
   assert.match(await source(await hud()), /egret2d\.mjs/);
 });
 
+test('a directory alias resolves disk, edited and unsaved preview imports under the same project root', async t => {
+  const root = project({
+    'wing.project.json': JSON.stringify({ id: 'live', title: 'Live' }),
+    'game.mjs': "import './src/main';",
+    'src/main.ts': "import './hud';",
+    'src/hud.ts': "export const name = 'hud';"
+  });
+  const links = project({});
+  const dir = path.join(links, 'workspace');
+  let preview;
+  t.after(async () => {
+    await preview?.close();
+    if (fs.existsSync(dir)) fs.unlinkSync(dir);
+    fs.rmdirSync(links);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  fs.symlinkSync(root, dir, 'junction');
+  const drafts = new Map();
+  const draft = createDraft(
+    drafts,
+    { id: 'live', dir },
+    {
+      filePath: 'src/main.ts',
+      content: "import './extra';",
+      files: [{ filePath: 'src/extra.ts', content: "import './hud';" }]
+    }
+  );
+  preview = await startPreview({
+    hosts: ['127.0.0.1'],
+    workbenchPort: 0,
+    originFile: path.join(root, 'origins', 'live.json'),
+    publicDir: path.resolve(import.meta.dirname, '../public'),
+    resolveProject: id => (id === draft || id === 'live' ? dir : null),
+    resolveEdit: id => drafts.get(id)
+  });
+  for (const id of ['live', draft]) {
+    const base = preview.url + '/games-live/' + id + '/';
+    let url = new URL('game.mjs', base);
+    const modules = id === draft ? ['main.ts', 'extra.ts', 'hud.ts'] : ['main.ts', 'hud.ts'];
+    for (const file of modules) {
+      const response = await fetch(url);
+      assert.equal(response.status, 200, url.href);
+      const [spec] = importedSpecifiers(await response.text());
+      url = new URL(spec, url);
+      assert.equal(url.pathname, new URL('src/' + file, base).pathname);
+    }
+    const hud = await fetch(url);
+    assert.equal(hud.status, 200);
+    assert.match(await hud.text(), /export const name = 'hud'/);
+  }
+  assert.equal(fs.existsSync(path.join(root, 'src/extra.ts')), false);
+});
+
 test('an older game infers its mode from the reachable modules in the requested revision only', () => {
   const hud = "export { Sprite } from '@egret/2d';";
   const entry = "import './start'; import './hud';";
