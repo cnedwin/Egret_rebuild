@@ -127,6 +127,14 @@
       "criticalComment": true
     },
     {
+      "path": "tools/egret-migrate/AUTO.md",
+      "originRole": "First-party English guide to having a whole Egret 5 game rewritten with one command, its workbench and the check of later changes. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tools/egret-migrate/AUTO.zh-CN.md",
+      "originRole": "First-party Chinese guide to having a whole Egret 5 game rewritten with one command, its workbench and the check of later changes. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
       "path": "tests/cli/egret-migrate-auto.test.mjs",
       "originRole": "First-party checks of `auto`: division into pieces, agents, gates, comparison and mending, resumption, the page, the search for ways and confined steps, with stand-ins for agents and games. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true
