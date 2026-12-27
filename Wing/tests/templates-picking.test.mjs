@@ -189,7 +189,18 @@ test('Each official template keeps its opening action on the painted key when th
     };
     await drag('touchStart', 180, 220);
     await drag('touchMove', 255, 220);
-    await page.waitForFunction(() => window.__wingController.runtime.latestState.scene === 'field');
+    // The screen name changes before setup has loaded the field's textures.
+    // Hold the original pointer until the first simulation tick, then measure motion.
+    await page.waitForFunction(
+      () => {
+        const { runtime, wing } = window.__wingController;
+        if (runtime.errors.length) throw Error(runtime.errors.join(', '));
+        const state = runtime.latestState;
+        return wing.scenes.current === 'field' && state.scene === 'field' && state.time > 0;
+      },
+      null,
+      { timeout: 90_000 }
+    );
     const sailing = await travel();
     await drag('touchMove', 180, 220);
     const centred = await travel();

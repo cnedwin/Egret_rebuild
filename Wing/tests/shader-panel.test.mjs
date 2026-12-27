@@ -5,6 +5,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { checkShaderSource } from '../server/shader-check.mjs';
 import { declaredNames, glslTokens } from '../src/shader/glsl.ts';
+import { requestPicture } from '../src/shader/sample.ts';
 import {
   blankShader,
   copiesPerFrame,
@@ -26,6 +27,50 @@ import {
   shaderSaved,
   wroteShader
 } from '../src/shader/own-writes.ts';
+
+test('a reloaded stage has one fresh deadline for the replacement texture request', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const events = Object.assign(new EventTarget(), { setTimeout, clearTimeout });
+  const previous = globalThis.window;
+  globalThis.window = events;
+  t.after(() => {
+    if (previous === undefined) delete globalThis.window;
+    else globalThis.window = previous;
+  });
+  const origin = 'https://stage.test';
+  const requests = [];
+  const source = { postMessage: data => requests.push(data) };
+  const ready = () =>
+    events.dispatchEvent(
+      Object.assign(new Event('message'), {
+        source,
+        origin,
+        data: { source: 'egret-wing-stage', type: 'ready' }
+      })
+    );
+  const stage = { frame: { current: { contentWindow: source } }, origin };
+  const controller = new AbortController();
+  t.after(() => {
+    controller.abort();
+    for (const { port } of requests) port.close();
+  });
+  const load = () => requestPicture(stage, '/games-live/test/assets/sample.png', controller.signal);
+  const result = load();
+  t.mock.timers.tick(9000);
+  ready();
+  ready();
+  assert.equal(requests.length, 2);
+  t.mock.timers.tick(2000);
+  const { port, requestId } = requests[1];
+  port.postMessage({ requestId, width: 1, height: 1, pixels: new ArrayBuffer(4) });
+  assert.equal((await result).pixels.byteLength, 4);
+  const stalled = load();
+  t.mock.timers.tick(9000);
+  ready();
+  t.mock.timers.tick(10000);
+  await assert.rejects(stalled);
+  assert.equal(requests.length, 4);
+});
 
 test('a new shader gets a file name and an export that JavaScript accepts', () => {
   assert.equal(shaderName(' Fire Ring '), 'fire-ring');
