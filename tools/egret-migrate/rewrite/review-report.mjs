@@ -261,9 +261,14 @@ const unansweredNotes = ({ old, new: next }) => {
   ];
 };
 
-function heads({ status, view, backend, fineness, starts = [], unanswered, ...rest }) {
+function heads({ status, view, backend, fineness, starts = [], unanswered, change, ...rest }) {
   const { screens, sounds, states, failures, errors, stale } = rest;
   const lines = [];
+  if (change)
+    lines.push([
+      `The game is held against an earlier version of itself: ${change.from}. Below, "the original" means that version.`,
+      `这次是和游戏自己的前一个版本对照：${change.from}。下面说的“原版”都指那个版本。`
+    ]);
   if (!view && status === 'different')
     lines.push([
       'The shader comparison failed. No game steps were supplied.',
@@ -434,7 +439,7 @@ const shaderTitle = ({ name, way }) => [
 
 export function reviewText(result) {
   const { screens, sounds, ledger } = result,
-    lines = [...heads(result), ledgerHead(ledger)].map(([en]) => en);
+    lines = [...heads(result), ...(result.change ? [] : [ledgerHead(ledger)])].map(([en]) => en);
   const section = (title, rows) => {
     if (rows.length) lines.push('', `# ${title}`, ...rows.map(([en]) => `- ${en}`));
   };
@@ -518,6 +523,23 @@ export function reviewPage(result) {
     return `<section class="${kind}"><h2>${both(shaderTitle(one))} <small>${both(WORDS[one.status])}</small></h2><div>${shown.join('')}</div>${list(shaderLines(one))}</section>`;
   };
   const [first, ...rest] = heads(result);
+  // An earlier version of the game itself keeps no account of the original.
+  const settled = result.change
+    ? ''
+    : `<section class="${ledger.status === 'complete' ? 'same' : 'incomplete'}"><h2>${both(['Ledger', '台账'])}</h2><p>${both(ledgerHead(ledger))}</p>
+${folded([`${ledger.unfinished.length} open entries`, `${ledger.unfinished.length} 条没有完成`], ledger.missing ? [] : ledger.unfinished.map(ledgerNote), ledger.unfinished.length <= 20)}
+${folded([`${ledger.reasons.length} changed or dropped`, `${ledger.reasons.length} 条改动或去掉`], ledger.reasons.map(ledgerNote))}
+${folded(
+  [`${ledger.others.length} entries that the original does not know`, `${ledger.others.length} 条原版里没有的条目`],
+  ledger.others.map(one => [one])
+)}
+${folded(
+  [
+    `${ledger.idle?.length} reasons for a difference that is not there`,
+    `${ledger.idle?.length} 条差异说明现在没有对应的差异`
+  ],
+  (ledger.idle ?? []).map(one => [one])
+)}</section>`;
   return `<!DOCTYPE html>
 <html lang="en">
 <meta charset="utf-8">
@@ -533,20 +555,7 @@ speak(/^zh/.test(navigator.language) ? 'zh' : 'en');
 <button onclick="speak(document.documentElement.lang === 'zh' ? 'en' : 'zh')"><span lang="en">中文</span><span lang="zh">English</span></button>
 <h1>${both(['The original and the game written anew', '原版与重写版的对照'])}</h1>
 <div class="head ${status === 'not compared' ? '' : status}"><p>${both(first)}</p>${list(rest)}</div>
-<section class="${ledger.status === 'complete' ? 'same' : 'incomplete'}"><h2>${both(['Ledger', '台账'])}</h2><p>${both(ledgerHead(ledger))}</p>
-${folded([`${ledger.unfinished.length} open entries`, `${ledger.unfinished.length} 条没有完成`], ledger.missing ? [] : ledger.unfinished.map(ledgerNote), ledger.unfinished.length <= 20)}
-${folded([`${ledger.reasons.length} changed or dropped`, `${ledger.reasons.length} 条改动或去掉`], ledger.reasons.map(ledgerNote))}
-${folded(
-  [`${ledger.others.length} entries that the original does not know`, `${ledger.others.length} 条原版里没有的条目`],
-  ledger.others.map(one => [one])
-)}
-${folded(
-  [
-    `${ledger.idle?.length} reasons for a difference that is not there`,
-    `${ledger.idle?.length} 条差异说明现在没有对应的差异`
-  ],
-  (ledger.idle ?? []).map(one => [one])
-)}</section>
+${settled}
 ${!result.view ? '' : `<section class="${sounds.status}"><h2>${both(['Sounds', '声音'])} <small>${both(WORDS[sounds.status])}</small></h2>${list(sounds.notes.map(heard))}</section>`}
 ${(result.shaders ?? []).map(shaderRow).join('\n')}
 ${[...screens.list]

@@ -1179,9 +1179,38 @@ async function begin(options, out) {
       ? file
       : (own[0] ?? freePlace(file));
   };
-  const anew = modules
-    .filter(one => !pure.has(one.file))
-    .map(({ file, from, uses }) => ({ file, uses, source: posix(path.relative(owner, from)) }));
+  const sourceOf = new Map(modules.map(one => [one.file, posix(path.relative(owner, one.from))])),
+    unitOf = new Map(ledger.units.map(unit => [unit.class, unit.file])),
+    anew = modules
+      .filter(one => !pure.has(one.file))
+      .map(({ file, uses }) => ({ file, uses, source: sourceOf.get(file) }));
+  // The same plan for a program, which sorts the files into pieces of work (`auto/plan.mjs`).
+  write(
+    'design/plan.json',
+    json({
+      schemaVersion: 1,
+      ...{ version: project.version ?? null, engine: options.engineVersion, kept },
+      files: anew.map(({ file, uses, source }) => {
+        const units = ledger.units.filter(unit => unit.file === source);
+        return {
+          ...{ source, original: `design/original/${file}.ts`, place: `${placeOf(file, source)}.ts` },
+          kinds: [...new Set(units.map(unit => unit.kind))],
+          classes: units.map(unit => unit.class).filter(Boolean),
+          units: units.map(unit => unit.id),
+          lines: units.reduce((sum, unit) => sum + (unit.lines ?? 0), 0),
+          things: units.reduce((sum, unit) => sum + unit.does.length, 0),
+          uses: uses.filter(one => one !== file).map(one => sourceOf.get(one)),
+          extends: [...new Set(units.flatMap(unit => unit.extends).map(name => unitOf.get(name)))].filter(
+            one => one && one !== source
+          ),
+          skins: [...new Set(units.flatMap(unit => unit.skins).map(name => views.names.get(nameOf(name))?.file))]
+            .filter(Boolean)
+            .map(one => `${one}.ts`),
+          steps: [...new Set(units.flatMap(unit => unit.does.flatMap(one => one.by ?? [])))]
+        };
+      })
+    })
+  );
   write(
     'design.md',
     briefText({

@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * Egret Wing without its window. The migration needs it for two things that only it does: it fetches the engine of a
+ * project with its types, and it exports the game as web pages. It runs with a home of its own, apart from the projects
+ * and settings of whoever uses this computer.
+ */
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import net from 'node:net';
+import path from 'node:path';
+import { refuse } from '../inspect.mjs';
+import { unzipInto } from './unzip.mjs';
+
+const HOST = '127.0.0.1',
+  /** Fetching an engine takes as long as the network does. */
+  START_MS = 60_000,
+  ENGINE_MS = 10 * 60_000,
+  EXPORT_MS = 5 * 60_000;
+
+const pause = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
+
+const freePort = () =>
+  new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.on('error', reject);
+    server.listen(0, HOST, () => {
+      const { port } = server.address();
+      server.close(() => resolve(port));
+    });
+  });
+
+/** Starts the Wing whose command is `bin`, with its files in `home`. */
+export async function startWing({ bin, home, signal }) {
+  fs.mkdirSync(home, { recursive: true });
+  const port = await freePort(),
+    log = fs.openSync(path.join(home, 'wing.log'), 'a'),
+    child = spawn(process.execPath, [bin, '--no-open', `--port=${port}`], {
+      cwd: home,
+      env: { ...process.env, EGRET_WING_HOME: home, EGRET_WING_DISABLE_OTA: '1' },
+      stdio: ['ignore', log, log],
+      windowsHide: true
+    });
+  fs.closeSync(log);
+  let ended = false;
+  child.on('exit', () => (ended = true));
+  child.on('error', () => (ended = true));
+  const end = () => child.kill();
+  process.on('exit', end);
+
+  const api = `http://${HOST}:${port}/api`;
+  async function ask(address, body, milliseconds = START_MS) {
+    const late = AbortSignal.timeout(milliseconds),
+      response = await fetch(`${api}${address}`, {
+        ...(body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+        signal: signal ? AbortSignal.any([signal, late]) : late
+      });
+    if (response.ok) return response;
+    const text = await response.text();
+    let told = text;
+    try {
+      const { error, message } = JSON.parse(text);
+      told = error?.message ?? message ?? error ?? text;
+    } catch {
+      // It answered in plain words.
+    }
+    throw Object.assign(new Error(String(told).slice(0, 600)), { code: 'AUTO_WING', status: response.status });
+  }
+
+  for (const until = Date.now() + START_MS; ; await pause(200)) {
+    if (ended || Date.now() > until)
+      refuse('AUTO_WING', `Egret Wing did not start. Its last words are in ${path.join(home, 'wing.log')}.`);
+    signal?.throwIfAborted();
+    try {
+      await ask('/health', undefined, 2000);
+      break;
+    } catch (error) {
+      if (signal?.aborted) throw error;
+    }
+  }
+
+  return {
+    port,
+    /** Opens the project in `folder` and has it use `engine`. Then its `types` are there. */
+    async open(folder, engine) {
+      const { id } = JSON.parse(fs.readFileSync(path.join(folder, 'wing.project.json'), 'utf8'));
+      await ask('/projects/open-external', { folderPath: folder });
+      await ask(`/engines?project=${id}`, undefined, ENGINE_MS);
+      for (const until = Date.now() + ENGINE_MS; ; await pause(1000)) {
+        const now = await (await ask(`/projects/${id}/engine`, { engine }, ENGINE_MS)).json();
+        if (now.state === 'ready' && now.engine?.choice === engine) break;
+        if (Date.now() > until)
+          refuse('AUTO_ENGINE', `Egret Wing could not fetch Egret ${engine}. ${now.message ?? now.error ?? ''}`.trim());
+      }
+      return id;
+    },
+    /** Writes the game as web pages into the new folder `out`. */
+    async pages(id, out) {
+      const response = await ask(`/projects/${id}/export/source.zip`, undefined, EXPORT_MS);
+      unzipInto(Buffer.from(await response.arrayBuffer()), out);
+      return out;
+    },
+    async stop() {
+      process.off('exit', end);
+      if (ended) return;
+      child.kill();
+      for (let turn = 0; turn < 50 && !ended; turn++) await pause(100);
+      if (!ended) child.kill('SIGKILL');
+    }
+  };
+}

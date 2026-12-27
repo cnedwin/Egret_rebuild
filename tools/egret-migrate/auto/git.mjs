@@ -1,0 +1,178 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * The versions of a project that several agents write at once. Each piece of work has a branch in a folder of its own,
+ * takes over what the others have finished, and goes back to the project in one step, or not at all.
+ */
+import { execFile } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { refuse } from '../inspect.mjs';
+
+/** What the tool hands to the agent of a piece, and the ledger of the piece. None of it becomes part of a version. */
+export const DESK = 'design/work';
+/** A folder with more than this in `assets` does not get a copy of them for each piece. */
+const HEAVY_BYTES = 300 * 1024 * 1024;
+
+const SETTINGS = ['core.autocrlf=false', 'commit.gpgsign=false', 'core.quotepath=false', 'core.hooksPath=/dev/null'];
+/** What the file `.git` of each folder says. An agent that writes there could lead Git elsewhere. */
+const pointers = new Map();
+
+/** Runs Git in `folder`. The settings of whoever uses this computer neither sign nor rewrite what is kept here. */
+export const git = (folder, args, { quiet = false } = {}) =>
+  new Promise((resolve, reject) => {
+    const pointer = pointers.get(folder);
+    if (pointer && fs.existsSync(folder)) fs.writeFileSync(path.join(folder, '.git'), pointer);
+    execFile(
+      'git',
+      [...SETTINGS.flatMap(one => ['-c', one]), ...args],
+      { cwd: folder, maxBuffer: 256 * 1024 * 1024, windowsHide: true, env: { ...process.env, GIT_EDITOR: 'true' } },
+      (error, stdout, stderr) => {
+        if (!error || quiet) return resolve(error ? undefined : stdout);
+        const why = error.code === 'ENOENT' ? 'Install Git: every step of a migration is a version.' : stderr.trim();
+        reject(Object.assign(new Error(`git ${args[0]}: ${why}`), { code: 'AUTO_GIT' }));
+      }
+    );
+  });
+
+const names = text => (text ?? '').split('\0').filter(Boolean);
+
+/** Makes the changes in `folder` a version, and says whether there were any. */
+export async function keep(folder, message) {
+  await git(folder, ['add', '-A']);
+  const changed = (await git(folder, ['diff', '--cached', '--quiet'], { quiet: true })) === undefined,
+    // A merge is concluded even when nothing of it is left to change.
+    merging = (await git(folder, ['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { quiet: true })) !== undefined;
+  if (!changed && !merging) return false;
+  const named = await git(folder, ['config', 'user.email'], { quiet: true }),
+    who = named ? [] : ['-c', 'user.name=Egret Migrate', '-c', 'user.email=migrate@localhost'];
+  await git(folder, [...who, 'commit', '-q', '--no-verify', '-m', message]);
+  return true;
+}
+
+/** Gives the project versions, when it has none yet, and returns the name of its branch. */
+export async function beginVersions(project, message) {
+  if (!fs.existsSync(path.join(project, '.git'))) await git(project, ['init', '-q', '-b', 'main']);
+  const exclude = path.join(project, '.git', 'info', 'exclude'),
+    text = fs.existsSync(exclude) ? fs.readFileSync(exclude, 'utf8') : '';
+  if (!text.includes(`/${DESK}/`)) {
+    fs.mkdirSync(path.dirname(exclude), { recursive: true });
+    fs.writeFileSync(exclude, `${text}${text && !text.endsWith('\n') ? '\n' : ''}/${DESK}/\n`);
+  }
+  await keep(project, message);
+  return (await git(project, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
+}
+
+const branchOf = id => `migrate/${id}`;
+
+function isHeavy(folder) {
+  let bytes = 0;
+  if (fs.existsSync(folder))
+    for (const entry of fs.readdirSync(folder, { recursive: true, withFileTypes: true }))
+      if (entry.isFile() && (bytes += fs.statSync(path.join(entry.parentPath, entry.name)).size) > HEAVY_BYTES)
+        return true;
+  return false;
+}
+
+/** The folder in which a piece is written, with what the project holds now. One that is there already stays as it is. */
+export async function openFolder(project, folder, id) {
+  if (!fs.existsSync(path.join(folder, '.git'))) {
+    fs.rmSync(folder, { recursive: true, force: true });
+    await git(project, ['worktree', 'prune']);
+    const branch = branchOf(id),
+      known = (await git(project, ['rev-parse', '-q', '--verify', branch], { quiet: true })) !== undefined;
+    await git(project, [
+      ...['worktree', 'add', '-q', '--no-checkout'],
+      ...(known ? [folder, branch] : ['-b', branch, folder, 'HEAD'])
+    ]);
+    if (isHeavy(path.join(project, 'assets')))
+      await git(folder, ['sparse-checkout', 'set', '--no-cone', '/*', '!/assets/']);
+    await git(folder, ['checkout', '-q', branch]);
+  }
+  if (!pointers.has(folder)) pointers.set(folder, fs.readFileSync(path.join(folder, '.git'), 'utf8'));
+  // Wing writes the types of the engine, and they are no part of a version.
+  if (fs.existsSync(path.join(project, 'types')))
+    fs.cpSync(path.join(project, 'types'), path.join(folder, 'types'), { recursive: true });
+  return folder;
+}
+
+export async function closeFolder(project, folder, id, { drop = false } = {}) {
+  pointers.delete(folder);
+  await git(project, ['worktree', 'remove', '--force', folder], { quiet: true });
+  fs.rmSync(folder, { recursive: true, force: true });
+  await git(project, ['worktree', 'prune'], { quiet: true });
+  if (drop) await git(project, ['branch', '-q', '-D', branchOf(id)], { quiet: true });
+}
+
+/** The files that differ from what the project held when this folder last took it over, with those not yet kept. */
+export async function changedFiles(project, folder) {
+  await git(folder, ['add', '-A']);
+  const base = await baseOf(project, folder);
+  return names(await git(folder, ['diff', '--cached', '--name-only', '--no-renames', '-z', base]));
+}
+
+export async function baseOf(project, folder) {
+  // While two versions are being put together, everything of the project is in the one that comes in.
+  const coming = await git(folder, ['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { quiet: true });
+  if (coming) return coming.trim();
+  const head = (await git(project, ['rev-parse', 'HEAD'])).trim();
+  return (await git(folder, ['merge-base', head, 'HEAD'])).trim();
+}
+
+/** The lines that a folder added to a file. */
+export async function addedLines(folder, base, file) {
+  const text = await git(folder, ['diff', '--cached', '--no-color', '--no-renames', '-U0', base, '--', file]);
+  const lines = [];
+  let line = 0,
+    begun = false;
+  for (const one of text.split('\n')) {
+    const at = /^@@ -\S+ \+(\d+)/.exec(one);
+    if (at) {
+      begun = true;
+      line = Number(at[1]);
+    } else if (begun && one.startsWith('+')) lines.push({ line: line++, text: one.slice(1) });
+  }
+  return lines;
+}
+
+/** Puts files back as the project had them. A file that it did not have goes away. */
+export async function putBack(folder, base, files) {
+  for (const file of files) {
+    if ((await git(folder, ['cat-file', '-e', `${base}:${file}`], { quiet: true })) !== undefined)
+      await git(folder, ['checkout', '-q', base, '--', file]);
+    else {
+      await git(folder, ['rm', '-q', '--cached', '--ignore-unmatch', '--', file]);
+      fs.rmSync(path.join(folder, file), { force: true });
+    }
+  }
+}
+
+/**
+ * Takes what the project holds now into a folder. Returns the files in which both changed the same lines. They hold
+ * both versions then, and the next version of the folder settles it.
+ */
+export async function takeOver(project, folder) {
+  const head = (await git(project, ['rev-parse', 'HEAD'])).trim();
+  if ((await git(folder, ['merge-base', '--is-ancestor', head, 'HEAD'], { quiet: true })) !== undefined)
+    return { moved: false, conflicts: [] };
+  const named = await git(folder, ['config', 'user.email'], { quiet: true }),
+    who = named ? [] : ['-c', 'user.name=Egret Migrate', '-c', 'user.email=migrate@localhost'],
+    merged = await git(folder, [...who, 'merge', '-q', '--no-edit', head], { quiet: true });
+  if (merged !== undefined) return { moved: true, conflicts: [] };
+  const conflicts = names(await git(folder, ['diff', '--name-only', '--diff-filter=U', '-z']));
+  if (!conflicts.length) refuse('AUTO_GIT', `The work in ${folder} cannot take over what the project holds.`);
+  return { moved: true, conflicts };
+}
+
+/** Moves the project on to what a folder holds, which has taken over everything in the project before. */
+export async function giveBack(project, id) {
+  await git(project, ['merge', '-q', '--ff-only', branchOf(id)]);
+  return (await git(project, ['rev-parse', 'HEAD'])).trim();
+}
+
+/** Files that still hold the marks of two versions. */
+export function withMarks(folder, files) {
+  return files.filter(file => {
+    const full = path.join(folder, file);
+    return fs.existsSync(full) && /^(?:<{7} |>{7} )/m.test(fs.readFileSync(full, 'utf8'));
+  });
+}

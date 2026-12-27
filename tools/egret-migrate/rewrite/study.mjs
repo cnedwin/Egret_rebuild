@@ -12,8 +12,10 @@ import { isFile, isInside, readClassicProject, withoutQuery } from '../classic-p
 import { createFileNames, openBrowser, openSide, playerOf, storageOf, tour, viewOf } from '../compare.mjs';
 import { hash, json, refuse } from '../inspect.mjs';
 import { findCompiler, portProject } from '../port.mjs';
+import { exportsOf, playConfined } from './confined.mjs';
 import { countsOf, createRunCheck } from './coverage.mjs';
 import { drawnPictures, namesToAsk } from './drawn.mjs';
+import { exploreGame } from './explore.mjs';
 import { hearSounds, playedSounds, printSounds, stampEvents } from './game-page.mjs';
 import { keysUnder, readResources } from './resources.mjs';
 import { describeStage, outline } from './scene-page.mjs';
@@ -77,9 +79,10 @@ function linkSkins(units, skins, themes) {
 
 /**
  * Steps files with the names that their pictures get. A file may also export `storage`, what the browser kept for the
- * game when the player comes back to it, and `query`, what follows the address of the page, such as `guide=0`.
+ * game when the player comes back to it, and `query`, what follows the address of the page, such as `guide=0`. Files
+ * that are `confined` do not come into this process.
  */
-export async function loadSteps(files, code) {
+export async function loadSteps(files, code, confined = false) {
   const loaded = [],
     names = createFileNames();
   for (const [index, file] of [files ?? []]
@@ -87,10 +90,11 @@ export async function loadSteps(files, code) {
     .map(one => path.resolve(one))
     .entries()) {
     if (!isFile(file)) refuse(code, `There is no steps file ${file}.`);
-    const steps = await import(pathToFileURL(file).href).catch(error =>
+    const steps = await (confined ? exportsOf(file) : import(pathToFileURL(file).href)).catch(error =>
         refuse(code, `${file} cannot be read: ${error.message}`)
       ),
-      { default: run, storage, query } = steps;
+      { storage, query } = steps,
+      run = confined ? steps.plays && (player => playConfined(file, player)) : steps.default;
     if (typeof run !== 'function')
       refuse(code, `${file} is no steps file: it exports no default function that takes a player.`);
     // Two files of one name lie in two folders.
@@ -189,10 +193,17 @@ export function noteRuns(unit, checks) {
   // What nothing names may still be asked for by a name that is put together, as in `cards[name]()`.
   if (unit.methods.some(one => ran(one.probe))) delete unit.unused;
   for (const one of unit.does) {
-    let has = ran(one.probe);
+    let has = ran(one.probe),
+      by = has ? (ran.by?.(one.probe) ?? []) : [];
     // A button that waits to be pressed did nothing yet.
-    if (has && one.answer !== undefined) has = checks.get(one.answer?.[0])?.(one.answer[1]);
+    if (has && one.answer !== undefined) {
+      const answers = checks.get(one.answer?.[0]);
+      has = answers?.(one.answer[1]);
+      by = has ? (answers.by?.(one.answer[1]) ?? []) : [];
+    }
     if (has !== undefined) one.ran = has;
+    // The steps that came here, so that one part of the game can be compared by itself.
+    if (by.length) one.by = by;
     if (has) delete one.unused;
     else if (unit.unused) one.unused = true;
   }
@@ -624,7 +635,8 @@ async function play(options, steps, shared) {
   const all = name => played.flatMap(one => one[name]),
     drawn = new Map(all('drawn').map(one => [one.name, one]));
   return {
-    ...{ scenes: all('scenes'), sounds: all('sounds'), counted: all('counted'), shaders: all('shaders') },
+    ...{ scenes: all('scenes'), sounds: all('sounds'), shaders: all('shaders') },
+    counted: played.map(({ counted }, i) => ({ steps: runs[i].name, counted })),
     drawn: [...drawn.values()].map(({ name, width, height, png }) => {
       const file = `drawn/${fileOf(name)}.png`;
       fs.mkdirSync(path.join(shared.out, 'drawn'), { recursive: true });
@@ -635,6 +647,48 @@ async function play(options, steps, shared) {
     unanswered: [...new Set(all('unanswered'))],
     ...{ frames: played.reduce((sum, one) => sum + one.frames, 0), engine: played.find(one => one.engine)?.engine },
     settings: played[0]?.settings
+  };
+}
+
+/**
+ * Has the tool find its own ways through the original, writes them into `steps/` and gives them as steps to play. The
+ * folder is not there when it found none.
+ */
+async function explore(options, { out, root, start, keys }) {
+  const servers = [],
+    milliseconds = (options.explore ?? 180) * 1000,
+    browser = await openBrowser(options, 'gpu');
+  let found;
+  try {
+    found = await exploreGame({
+      milliseconds,
+      tell: line => options.tell?.(`Exploring: ${line}`),
+      open: () =>
+        openSide(browser, 'old', {
+          ...{ root, classic: true, out, servers, keys, milliseconds, fileOf: createFileNames() },
+          ...{ view: viewOf(options.view, start), density: options.density ?? 1 },
+          ...{ language: options.language ?? 'zh-CN', control: controlOf(options), query: queryOf(options) },
+          before: preparePage
+        })
+    });
+  } finally {
+    for (const server of await Promise.all(servers)) server.close();
+    await browser.close().catch(() => {});
+  }
+  const files = found.files.map(({ name, text }) => {
+    const file = path.join(out, 'steps', `${name}.mjs`);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text);
+    return file;
+  });
+  const { screens, left, trouble } = found;
+  return {
+    steps: await loadSteps(files, 'STUDY_INPUT'),
+    told: {
+      screens: screens.map(one => ({ name: one.title, parts: one.parts, presses: one.presses.size, deep: one.path.length })),
+      ...{ files: found.files.map(({ name, screens: shows }) => ({ file: `steps/${name}.mjs`, screens: shows })) },
+      ...{ left, trouble }
+    }
   };
 }
 
@@ -683,7 +737,7 @@ export const studyProject = options => inNewFolder(options.out, 'STUDY_OUTPUT', 
 
 async function studyInto(out, options) {
   const began = Date.now(),
-    steps = await loadSteps(options.steps, 'STUDY_INPUT'),
+    steps = await loadSteps(options.steps, 'STUDY_INPUT', options.confined),
     project = readClassicProject(options.source, options),
     { owner } = project;
   if (!project.kind) refuse('STUDY_SOURCE', project.problems[0].message, { problems: project.problems });
@@ -714,14 +768,20 @@ async function studyInto(out, options) {
   linkSkins(found.units, skins, themes);
   const pictures = [...items.values()].filter(one => one.type === 'image').map(one => one.name),
     web = old ?? path.join(out, 'original', 'web');
-  let seen = null;
+  let seen = null,
+    explored;
   if (old || !built.stops.length)
     try {
+      const keys = [...pictures, ...parts.keys()].filter(name => !name.includes('.'));
+      if (options.explore) {
+        explored = await explore(options, { out, root: web, start: page, keys });
+        steps.push(...explored.steps);
+      }
       seen = await play(options, steps, {
         out,
         root: web,
         start: page,
-        keys: [...pictures, ...parts.keys()].filter(name => !name.includes('.')),
+        keys,
         words: wordsOf(owner, name => items.has(name) || parts.has(name))
       });
     } catch (error) {
@@ -733,7 +793,10 @@ async function studyInto(out, options) {
   // One check for each source. A build that somebody else compiled holds other text, and then nothing is known.
   const checks = new Map();
   for (const script of seen ? built.scripts : []) {
-    const runs = script.text.trim() ? countsOf(seen.counted, script.text) : [];
+    const found = script.text.trim()
+        ? seen.counted.map(one => ({ ...one, runs: countsOf(one.counted, script.text) }))
+        : [],
+      runs = found.flatMap(one => one.runs);
     if (runs.length && script.map)
       checks.set(
         script.source,
@@ -741,6 +804,7 @@ async function studyInto(out, options) {
           ts: compiler.ts,
           script,
           runs,
+          names: found.flatMap(one => one.runs.map(() => one.steps)),
           source: fs.readFileSync(path.join(owner, script.source), 'utf8')
         })
       );
@@ -828,6 +892,7 @@ async function studyInto(out, options) {
       ...{ pictures: seen.scenes.length, drawn: drawn.length },
       failures: seen.failures
     }),
+    ...(explored && { explored: explored.told }),
     ...(shaders.length && { shaders: shaders.map(({ name, status }) => ({ name, status })) }),
     ...{ skins: skins.length, resources: resources.length, outside: found.outside.map(one => one.name) },
     ...{ problems: ledger.problems, seconds: Math.round((Date.now() - began) / 100) / 10 }

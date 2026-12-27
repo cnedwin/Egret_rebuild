@@ -95,8 +95,13 @@ const signals = { SIGHUP: 1, SIGINT: 2, SIGTERM: 15 };
 /** Ends the whole command on a signal. A browser that it opened ends with it, and removes its files. */
 const stop = signal => process.exit(128 + signals[signal]);
 
-export async function openBrowser(options, raster) {
+export function openBrowser(options, raster) {
   for (const signal of Object.keys(signals)) if (!process.listeners(signal).includes(stop)) process.once(signal, stop);
+  return launchBrowser(options, raster);
+}
+
+/** Starts Chromium, Chrome or Edge without a say in how the command ends. */
+export async function launchBrowser(options, raster) {
   const file = discoverPlaywright(options.playwright);
   if (!file || !isFile(file))
     refuse(

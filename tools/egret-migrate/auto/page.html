@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Egret Migrate</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    color-scheme: light dark;
+    --paper: light-dark(#eef1ee, #10161a);
+    --sheet: light-dark(#fff, #182126);
+    --line: light-dark(#d3dad5, #2b383f);
+    --ink: light-dark(#17211f, #e4ebe8);
+    --soft: light-dark(#5c6b66, #93a39e);
+    --go: light-dark(#0b6e63, #58c4b4);
+    --good: light-dark(#2f7d3b, #74c47f);
+    --look: light-dark(#a65a00, #efad5b);
+    --bad: light-dark(#b3261e, #f28b82);
+    font: 14px/1.5 system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    color: var(--ink);
+    background: var(--paper);
+  }
+  * { box-sizing: border-box }
+  body { margin: 0; min-height: 100vh; display: grid; grid-template-rows: auto auto 1fr }
+  h1, h2, h3, p { margin: 0 }
+  h1 { font-size: 19px; font-weight: 650; text-wrap: balance }
+  h2 { font-size: 13px; font-weight: 600; color: var(--soft) }
+  button, textarea { font: inherit; color: inherit }
+  button { background: none; border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; cursor: pointer }
+  button:hover { border-color: var(--go) }
+  button.main { background: var(--go); border-color: var(--go); color: var(--sheet) }
+  :focus-visible { outline: 2px solid var(--go); outline-offset: 2px }
+  a { color: var(--go) }
+  header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 14px 20px; background: var(--sheet); border-bottom: 1px solid var(--line) }
+  header .grow { flex: 1 1 200px }
+  .state { font-weight: 600 }
+  .state::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; background: currentColor }
+  .running { color: var(--go) } .finished, .planned { color: var(--good) } .stopped { color: var(--soft) }
+  .failed { color: var(--bad) } .needs { color: var(--look) }
+  #stages { display: flex; list-style: none; margin: 0; padding: 12px 20px; gap: 4px; overflow-x: auto }
+  #stages li { flex: 1 0 110px; border-top: 4px solid var(--line); padding-top: 6px; color: var(--soft) }
+  #stages li.done, #stages li.skipped { border-color: var(--good) } #stages li.done b { color: var(--ink) }
+  #stages li.running { border-color: var(--go) } #stages li.running b { color: var(--go) }
+  #stages li.failed { border-color: var(--bad) }
+  #stages b { display: block; font-weight: 600 } #stages small { font-variant-numeric: tabular-nums }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 16px; padding: 4px 20px 20px; align-items: start }
+  .sums { display: flex; flex-wrap: wrap; gap: 6px 28px; margin-bottom: 14px }
+  .sums div { min-width: 130px } .sums b { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums }
+  .sums small { color: var(--soft) } .sums span { display: block; color: var(--soft) }
+  .bar { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden } .bar i { display: block; height: 100%; background: var(--good) }
+  .group { margin-bottom: 16px } .group h2 { margin-bottom: 6px }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px }
+  .tile { display: block; width: 100%; text-align: left; background: var(--sheet); border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 6px; padding: 8px 10px; min-width: 0 }
+  .tile b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .tile small { display: block; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .tile .bar { margin-top: 6px }
+  .tile.active { border-left-color: var(--go) } .tile.done { border-left-color: var(--good) } .tile.aside { border-left-color: var(--look) }
+  .tile.active small.now { color: var(--go) }
+  .screens { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px } .screens img { width: 100%; display: block; border: 1px solid var(--line); border-radius: 4px }
+  .tile[aria-pressed=true] { box-shadow: 0 0 0 2px var(--go) } .tile.near { background: color-mix(in srgb, var(--go) 12%, var(--sheet)) }
+  aside > section, .notice { background: var(--sheet); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; margin-bottom: 12px }
+  aside h3 { font-size: 15px; margin-bottom: 4px; overflow-wrap: anywhere }
+  .notice { border-left: 4px solid var(--look) } .notice.bad { border-left-color: var(--bad) } .notice p { overflow-wrap: anywhere; white-space: pre-line }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 8px 0 } dt { color: var(--soft) } dd { margin: 0; overflow-wrap: anywhere }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px } .pair figure { margin: 0 } .pair img { width: 100%; background: var(--paper); border: 1px solid var(--line) }
+  figcaption { color: var(--soft); font-size: 12px }
+  textarea { width: 100%; min-height: 62px; background: var(--paper); border: 1px solid var(--line); border-radius: 6px; padding: 8px; resize: vertical }
+  form { display: grid; gap: 8px; margin-top: 10px } form div { display: flex; justify-content: space-between; gap: 8px; align-items: center }
+  #log { list-style: none; margin: 8px 0 0; padding: 0; max-height: 420px; overflow-y: auto } #log li { padding: 4px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere }
+  #log time { color: var(--soft); font-variant-numeric: tabular-nums; margin-right: 8px } #log b { font-weight: 600 }
+  .why { white-space: pre-line; overflow-wrap: anywhere; color: var(--look) }
+  [hidden] { display: none !important }
+  @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); padding: 4px 14px 14px } header, #stages { padding-left: 14px; padding-right: 14px } }
+  @media (prefers-reduced-motion: no-preference) { .running::before, .tile.active .now::before { animation: beat 1.6s ease-in-out infinite } @keyframes beat { 50% { opacity: .35 } } }
+</style>
+<header>
+  <div class="grow"><h1 id="title">Egret Migrate</h1><span id="state" class="state running"></span> <span id="time"></span></div>
+  <button id="pause"></button><button id="stop"></button><button id="language"></button>
+</header>
+<ol id="stages"></ol>
+<main>
+  <div>
+    <div id="notices"></div>
+    <div id="sums" class="sums"></div>
+    <div id="groups"></div>
+    <div id="screens" class="group"></div>
+  </div>
+  <aside>
+    <section id="detail" hidden></section>
+    <section><h2 id="tell-title"></h2>
+      <form id="tell"><textarea name="text" required></textarea><div><small id="tell-for"></small><button class="main"></button></div></form>
+    </section>
+    <section><h2 id="log-title"></h2><ol id="log"></ol></section>
+  </aside>
+</main>
+<script type="module">
+  import { RUN_WORDS, STAGE_WORDS, STATUS_WORDS, wordsOf } from './words.mjs';
+
+  const $ = id => document.getElementById(id),
+    kept = name => { try { return localStorage.getItem(name) } catch { return null } },
+    keep = (name, value) => { try { localStorage.setItem(name, value) } catch { /* A private window. */ } };
+  let run, events = [], picked, pickedByHand = false, gone = false,
+    chinese = (kept('migrate-language') ?? navigator.language).startsWith('zh');
+  const now = new Map(),
+    say = (en, zh) => (chinese ? zh : en),
+    of = pair => (pair ?? ['', ''])[chinese ? 1 : 0];
+
+  /** An element with its class, what is in it, and what else it has. Text is always text, never markup. */
+  function put(tag, kind, inside = [], more = {}) {
+    const one = document.createElement(tag);
+    if (kind) one.className = kind;
+    one.append(...[inside].flat().filter(part => part !== undefined && part !== ''));
+    for (const [name, value] of Object.entries(more)) name in one ? (one[name] = value) : one.setAttribute(name, value);
+    return one;
+  }
+  const bar = (part, all) => { const fill = put('i'); fill.style.width = `${all ? Math.min(100, (part / all) * 100) : 0}%`; return put('div', 'bar', fill); };
+  const span = milliseconds => {
+    const minutes = Math.round(milliseconds / 60000);
+    return minutes < 60 ? say(`${minutes} min`, `${minutes} 分钟`) : say(`${Math.floor(minutes / 60)} h ${minutes % 60} min`, `${Math.floor(minutes / 60)} 小时 ${minutes % 60} 分`);
+  };
+  const isPiece = job => job.kind !== 'walk',
+    kindOf = job => (['done', 'aside', 'waiting'].includes(job.status) ? job.status : 'active'),
+    file = name => `/files/${name.split('/').map(encodeURIComponent).join('/')}`;
+
+  const ACTS = {
+    reads: ['reads', '在读'], writes: ['writes', '在写'], searches: ['searches', '在找'], runs: ['runs', '在运行'],
+    says: ['says', '说'], thinks: ['thinks', '在想'], plays: ['', '']
+  };
+  const nowText = one => (one ? [of(ACTS[one.act] ?? ['', '']), one.what].filter(Boolean).join(' ') : '');
+
+  /** How long it may still take, by what was done since the writing began. Nothing is said before enough is known. */
+  function leftOf() {
+    const stage = run.stages.find(one => one.id === 'write');
+    if (run.status !== 'running' || stage.status !== 'running') return '';
+    const weight = job => (isPiece(job) ? 40 + job.lines : 60),
+      all = run.jobs.reduce((sum, job) => sum + weight(job), 0),
+      done = run.jobs.filter(job => job.status === 'done').reduce((sum, job) => sum + weight(job), 0);
+    if (done / all < 0.08) return '';
+    const spent = Date.now() - Math.min(...run.jobs.filter(job => job.began).map(job => job.began));
+    return say(`, about ${span((spent * (all - done)) / done)} to go`, `，大约还要 ${span((spent * (all - done)) / done)}`);
+  }
+
+  function drawHead() {
+    $('title').textContent = run.title ? say(`${run.title}: Egret 5 to Egret ${run.engine}`, `${run.title}：白鹭 5 → 白鹭 ${run.engine}`) : say(`Egret 5 to Egret ${run.engine}`, `白鹭 5 → 白鹭 ${run.engine}`);
+    document.title = `${run.title ?? 'Egret Migrate'} · ${of(RUN_WORDS[run.status])}`;
+    const ended = run.status !== 'running';
+    $('state').className = `state ${run.status === 'needs you' ? 'needs' : run.status}`;
+    $('state').textContent = gone && !ended ? say('No connection to the migration', '和迁移程序的连接断了') : run.paused ? say('Paused', '已暂停') : of(RUN_WORDS[run.status]);
+    $('time').textContent = `${span((run.ended ? Date.parse(run.ended) : Date.now()) - Date.parse(run.began))}${leftOf()}`;
+    $('pause').hidden = $('stop').hidden = ended || gone;
+    $('pause').textContent = run.paused ? say('Go on', '继续') : say('Pause', '暂停');
+    $('stop').textContent = say('Stop', '停下');
+    $('language').textContent = say('中文', 'English');
+    $('stages').replaceChildren(...run.stages.map(stage => {
+      const live = now.get(stage.id);
+      return put('li', stage.status, [
+        put('b', '', of(STAGE_WORDS[stage.id])),
+        put('small', '', stage.status === 'running' ? (live ? nowText(live).slice(0, 60) : say('now', '进行中')) : stage.status === 'skipped' ? say('not needed', '不需要') : stage.ended && stage.began ? span(stage.ended - stage.began) : '')
+      ], stage.status === 'running' ? { 'aria-current': 'step' } : {});
+    }));
+  }
+
+  function drawSums() {
+    const pieces = run.jobs.filter(isPiece), walks = run.jobs.filter(job => !isPiece(job)),
+      does = pieces.reduce((sum, job) => sum + (job.does || job.things + job.units.length), 0),
+      done = pieces.reduce((sum, job) => sum + (job.status === 'done' ? job.does || job.things + job.units.length : job.done ?? 0), 0);
+    const sum = (part, all, title) => put('div', '', [put('b', '', String(part)), put('small', '', ` / ${all}`), put('span', '', title), bar(part, all)]);
+    const list = [];
+    if (run.study) list.push(sum(run.study.ran, run.study.does, say('things of the original seen at work', '原作做的事，已实际走到')));
+    if (pieces.length) list.push(sum(done, does, say('things that have their place', '已在新游戏里有着落')),
+      sum(pieces.filter(job => job.status === 'done').length, pieces.length, say('pieces written', '块已写好')));
+    if (walks.length) list.push(sum(walks.filter(job => job.status === 'done').length, walks.length, say('ways that agree', '条走法新旧一致')));
+    if (run.usage.turns) list.push(put('div', '', [put('b', '', String(run.usage.turns)), put('span', '', say('turns of agents', '轮 Agent 工作') + (run.usage.dollars ? `，$${run.usage.dollars.toFixed(2)}` : ''))]));
+    $('sums').replaceChildren(...list);
+  }
+
+  const near = () => { const job = run.jobs.find(one => one.id === picked); return new Set(job ? [...job.needs, ...(job.opens ?? []), ...run.jobs.filter(one => one.needs.includes(picked)).map(one => one.id)] : []) };
+
+  function tile(job, close) {
+    const kind = kindOf(job), live = now.get(job.id),
+      line = kind === 'active' ? `${of(STATUS_WORDS[job.status])}${live ? ` · ${nowText(live)}` : ''}` : kind === 'waiting' ? of(STATUS_WORDS.waiting) : kind === 'aside' ? of(STATUS_WORDS.aside)
+        : isPiece(job) ? say(`${job.turns} turns`, `${job.turns} 轮`) : say(`${(job.found?.same ?? 0) + (job.found?.close ?? 0)} screens agree`, `${(job.found?.same ?? 0) + (job.found?.close ?? 0)} 幅画面一致`);
+    return put('button', `tile ${kind}${close.has(job.id) ? ' near' : ''}`, [
+      put('b', '', job.names.join(', ')), put('small', kind === 'active' ? 'now' : '', line),
+      ...(isPiece(job) ? [bar(job.status === 'done' ? 1 : job.done ?? 0, job.status === 'done' ? 1 : job.does)] : [])
+    ], { type: 'button', title: job.id, 'aria-pressed': String(job.id === picked), onclick() { picked = job.id; pickedByHand = true; draw(); } });
+  }
+
+  function drawGroups() {
+    const close = near(), group = (title, jobs) => jobs.length ? [put('div', 'group', [put('h2', '', title), put('div', 'tiles', jobs.map(job => tile(job, close)))])] : [];
+    $('groups').replaceChildren(
+      ...group(say('Common layer', '公共层'), run.jobs.filter(job => job.kind === 'common')),
+      ...group(say('Screens and windows', '画面和窗口'), run.jobs.filter(job => job.kind === 'feature')),
+      ...group(say('Ways through the game, old beside new', '新旧同步对照的走法'), run.jobs.filter(job => job.kind === 'walk' && !job.id.startsWith('window-'))),
+      ...group(say('All ways again, in other windows', '换窗口尺寸再走一遍'), run.jobs.filter(job => job.id.startsWith('window-')))
+    );
+  }
+
+  let shownScreens = '';
+  /** What the tool saw of the original: before there is anything to write, this is what there is to look at. */
+  function drawScreens() {
+    const stage = run.stages.find(one => one.status === 'running'), live = now.get(stage?.id), { screens = [], place } = run.study ?? {},
+      key = `${chinese} ${run.jobs.length > 0} ${screens.length} ${run.study ? '' : live?.what}`;
+    if (key === shownScreens) return;
+    shownScreens = key;
+    const parts = screens.length ? [put('h2', '', say(`Screens of the original (${screens.length})`, `原作的画面（${screens.length} 幅）`)),
+      put('div', 'screens', screens.map(({ name, picture }) => put('a', '', put('img', '', [], { src: file(`${place}/${picture}`), alt: name, title: name, loading: 'lazy' }), { href: file(`${place}/${picture}`), target: '_blank', rel: 'noopener' })))]
+      : live ? [put('h2', '', say('The original is being played', '正在自动游玩原作')), put('p', '', live.what)] : [];
+    $('screens').replaceChildren(...parts);
+  }
+
+  let shownReport, pictures = [];
+  /** The first screens of a comparison that differ, old beside new. */
+  async function findPictures(job) {
+    if (!job.report || shownReport === `${job.id} ${job.report}`) return;
+    shownReport = `${job.id} ${job.report}`;
+    pictures = [];
+    const { screens } = await (await fetch(file(`${job.report}/review.json`))).json();
+    const rank = { different: 0, close: 1, same: 2 };
+    pictures = screens.list.filter(one => one.status in rank).sort((one, other) => rank[one.status] - rank[other.status]).slice(0, 2);
+    drawDetail();
+  }
+
+  function drawDetail() {
+    const job = run.jobs.find(one => one.id === picked);
+    $('detail').hidden = !job;
+    if (!job) return;
+    const row = (title, value) => (value === undefined || value === '' || value === 0 ? [] : [put('dt', '', title), put('dd', '', value)]),
+      name = id => run.jobs.find(one => one.id === id)?.names[0] ?? id, live = now.get(job.id);
+    const parts = [
+      put('h3', '', job.names.join(', ')), put('p', '', of(STATUS_WORDS[job.status])),
+      ...(job.why ? [put('p', 'why', job.why)] : []),
+      put('dl', '', [
+        ...(kindOf(job) === 'active' ? row(say('Now', '此刻'), nowText(live)) : []),
+        ...row(say('Agent', 'Agent'), run.agents.length ? run.agents[(job.agent ?? 0) % run.agents.length].name : ''),
+        ...row(say('Turns', '轮数'), job.turns), ...row(say('Old files', '旧文件'), job.files.join(', ')),
+        ...(job.does ? row(say('Settled', '有着落'), `${job.done} / ${job.does}`) : []),
+        ...row(say('Needs', '要先有'), job.needs.map(name).slice(0, 12).join(', ')), ...row(say('Opens', '会打开'), (job.opens ?? []).map(name).join(', ')),
+        ...(job.found ? row(say('Screens', '画面'), say(`${job.found.same + job.found.close} agree, ${job.found.different} differ, ${job.found.missing} not reached`, `${job.found.same + job.found.close} 幅一致，${job.found.different} 幅不同，${job.found.missing} 幅没走到`)) : [])
+      ])
+    ];
+    if (job.report) {
+      findPictures(job).catch(() => {});
+      if (shownReport === `${job.id} ${job.report}`)
+        for (const one of pictures)
+          parts.push(put('div', 'pair', ['old', 'new'].map(side => put('figure', '', [
+            put('img', '', [], { src: file(`${job.report}/${side}-${one.file}.png`), alt: `${side} ${one.name}`, loading: 'lazy' }),
+            put('figcaption', '', `${side === 'old' ? say('Original', '原作') : say('New', '新游戏')} · ${one.name}`)
+          ]))));
+      parts.push(put('p', '', put('a', '', say('Open the whole comparison', '打开完整对照'), { href: file(`${job.report}/index.html`), target: '_blank', rel: 'noopener' })));
+    }
+    $('detail').replaceChildren(...parts);
+  }
+
+  function drawNotices() {
+    const list = [];
+    if (run.failure) list.push(put('div', 'notice bad', [put('h2', '', say('It stopped here', '停在这里')), put('p', '', run.failure.message)]));
+    if (run.waiting) list.push(put('div', 'notice', put('p', '', wordsOf({ code: 'waits', ...run.waiting }, chinese))));
+    const aside = run.jobs.filter(job => job.status === 'aside');
+    if (aside.length) list.push(put('div', 'notice', [put('h2', '', say('Set aside. Say what to do below, then run the same command again', '先放下的。在下面写上你的意见，再运行同一条命令')), ...aside.slice(0, 8).map(job => put('p', '', put('button', '', job.names[0], { type: 'button', onclick() { picked = job.id; pickedByHand = true; draw(); } })))]));
+    if (run.questions.length) list.push(put('div', 'notice', [put('h2', '', say('Questions for you. The work goes on meanwhile, as in the original', '想问你的。在你回答之前，先照原作的做法继续')), ...run.questions.slice(-6).map(one => put('p', '', one.text))]));
+    if (run.report) list.push(put('div', 'notice', put('p', '', put('a', '', say('Read the report', '看结果报告'), { href: file(run.report), target: '_blank', rel: 'noopener' }))));
+    $('notices').replaceChildren(...list);
+  }
+
+  function drawLog() {
+    $('log-title').textContent = say('What happened', '过程记录');
+    $('log').replaceChildren(...events.slice(-150).reverse().map(event => put('li', '', [
+      put('time', '', new Date(event.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })),
+      ...(event.job ? [put('b', '', run.jobs.find(job => job.id === event.job)?.names[0] ?? event.job), ' '] : []), wordsOf(event, chinese)
+    ])));
+  }
+
+  function drawTell() {
+    const job = pickedByHand && run.jobs.find(one => one.id === picked);
+    $('tell-title').textContent = say('Tell the agents something', '给 Agent 留话');
+    $('tell-for').textContent = job ? say(`For ${job.names[0]} alone`, `只给 ${job.names[0]}`) : say('For all of them, from their next turn', '给所有 Agent，下一轮就看到');
+    $('tell').querySelector('button').textContent = say('Send', '发送');
+  }
+
+  function draw() {
+    if (!run) return;
+    document.documentElement.lang = chinese ? 'zh-CN' : 'en';
+    if (!pickedByHand) picked = run.jobs.findLast(job => kindOf(job) === 'active')?.id ?? picked;
+    drawHead(); drawNotices(); drawSums(); drawGroups(); drawScreens(); drawDetail(); drawTell(); drawLog();
+  }
+  let waiting;
+  const drawSoon = () => (waiting ??= setTimeout(() => { waiting = undefined; draw(); }, 250));
+
+  const act = (what, more) => fetch('/do', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ act: what, ...more }) });
+  $('pause').onclick = () => act(run.paused ? 'continue' : 'pause');
+  $('stop').onclick = () => act('stop');
+  $('language').onclick = () => { chinese = !chinese; keep('migrate-language', chinese ? 'zh' : 'en'); draw(); };
+  $('tell').onsubmit = async event => {
+    event.preventDefault();
+    const { text } = event.target.elements;
+    const { ok } = await act('note', { text: text.value, job: pickedByHand ? picked : undefined });
+    if (ok) text.value = '';
+  };
+  const live = new EventSource('/live');
+  live.onmessage = ({ data }) => {
+    const message = JSON.parse(data);
+    gone = false;
+    if (message.run) run = message.run;
+    if (message.events) events = message.events;
+    for (const one of message.now ?? []) now.set(one.job ?? one.stage, one);
+    if (message.event) events.push(message.event);
+    if (message.live) now.set(message.live.job ?? message.live.stage, message.live);
+    drawSoon();
+  };
+  live.onerror = () => { gone = true; drawSoon(); };
+  setInterval(() => run && drawHead(), 20000);
+</script>
+</html>

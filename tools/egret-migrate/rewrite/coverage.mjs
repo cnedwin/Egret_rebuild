@@ -95,9 +95,9 @@ const smallest = (ranges, place) =>
 /**
  * `script` is one compiled source with its map, `source` the text it was compiled from, and `runs` what the browser
  * counted for it, once for each time a page was loaded. The answer takes an offset in the source and says whether that
- * place ran, or nothing when no count speaks of it.
+ * place ran, or nothing when no count speaks of it. Its `by` says in which of the runs it did, by their `names`.
  */
-export function createRunCheck({ ts, script, source, runs }) {
+export function createRunCheck({ ts, script, source, runs, names = [] }) {
   const mappings = readMappings(script.map),
     lines = starts(source),
     scriptLines = starts(script.text),
@@ -121,15 +121,20 @@ export function createRunCheck({ ts, script, source, runs }) {
     if (own || !around) return range && range.count > 0;
     return range?.count === 0 ? false : undefined;
   }
-  return offset => {
+  const answersAt = offset => {
     const line = lastOf(lines, start => start <= offset),
       column = offset - lines[line],
       mapped = mappings[lastOf(mappings, one => one[0] < line || (one[0] === line && one[1] < column)) + 1];
-    if (!mapped) return undefined;
-    const place = scriptLines[mapped[2] + shift] + mapped[3],
-      answers = runs.map(counted => ranIn(counted, place));
+    if (!mapped) return [];
+    const place = scriptLines[mapped[2] + shift] + mapped[3];
+    return runs.map(counted => ranIn(counted, place));
+  };
+  const check = offset => {
+    const answers = answersAt(offset);
     return answers.includes(true) ? true : answers.includes(false) ? false : undefined;
   };
+  check.by = offset => [...new Set(answersAt(offset).flatMap((ran, i) => (ran && names[i] ? [names[i]] : [])))];
+  return check;
 }
 
 /** What the browser counted of one script, wherever the page holds its text, with offsets in that text. */

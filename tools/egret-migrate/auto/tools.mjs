@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * What a migration needs beside itself: TypeScript, Playwright, the engine and Egret Wing. Whatever the project or this
+ * computer has is used, and the rest is installed once, in a folder for all migrations. A browser is the user's own
+ * Chrome or Edge, or one that Playwright fetches.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { TARGET_ENGINE_VERSION } from '../compat/versions.mjs';
+import { launchBrowser } from '../compare.mjs';
+import { discoverEngineBundle, discoverModulePath, inspectEngineBundle } from '../doctor.mjs';
+import { json, refuse } from '../inspect.mjs';
+import { git } from './git.mjs';
+
+const TYPESCRIPT = '5.9.3',
+  PLAYWRIGHT = '1',
+  ESBUILD = '0.25',
+  INSTALL_MS = 15 * 60_000,
+  beside = path.dirname(fileURLToPath(import.meta.url)),
+  /** The folder of the tool: the one above in a checkout of the sources, and that of the single file it is packed as. */
+  home = [path.dirname(beside), beside].find(folder => fs.existsSync(path.join(folder, 'bin.mjs')));
+
+/** The command itself, which runs each step as a process of its own. */
+export const COMMAND = path.join(home, 'bin.mjs');
+
+/** The folder for tools that every migration on this computer shares. */
+export const toolFolder = () =>
+  path.join(
+    process.env.EGRET_MIGRATE_HOME ||
+      (process.platform === 'win32' && process.env.LOCALAPPDATA
+        ? path.join(process.env.LOCALAPPDATA, 'egret-migrate')
+        : path.join(os.homedir(), '.egret-migrate')),
+    'tools'
+  );
+
+function run(file, args, { cwd, signal, verbatim }) {
+  return new Promise((resolve, reject) => {
+    execFile(
+      file,
+      args,
+      {
+        ...{ cwd, signal, timeout: INSTALL_MS, windowsHide: true, maxBuffer: 64 * 1024 * 1024 },
+        windowsVerbatimArguments: verbatim
+      },
+      (error, stdout, stderr) =>
+        error ? reject(new Error(stderr.trim().split('\n').slice(-6).join('\n') || error.message)) : resolve(stdout)
+    );
+  });
+}
+
+/** Installs packages with the npm that came with this Node. Nothing in them runs while they are installed. */
+async function install(folder, packages, { signal }) {
+  fs.mkdirSync(folder, { recursive: true });
+  const manifest = path.join(folder, 'package.json');
+  if (!fs.existsSync(manifest)) fs.writeFileSync(manifest, json({ private: true, name: 'egret-migrate-tools' }));
+  const args = ['install', '--no-audit', '--no-fund', '--ignore-scripts', '--save-exact', ...packages],
+    node = path.dirname(process.execPath),
+    npm = [
+      process.env.npm_execpath,
+      path.join(node, 'node_modules/npm/bin/npm-cli.js'),
+      path.join(node, '../lib/node_modules/npm/bin/npm-cli.js')
+    ].find(file => file && /npm-cli\.js$/.test(file) && fs.existsSync(file));
+  try {
+    if (npm) await run(process.execPath, [npm, ...args], { cwd: folder, signal });
+    else if (process.platform === 'win32')
+      await run('cmd.exe', ['/d', '/s', '/c', `npm ${args.join(' ')}`], { cwd: folder, signal });
+    else await run('npm', args, { cwd: folder, signal });
+  } catch (error) {
+    signal?.throwIfAborted();
+    refuse('AUTO_INSTALL', `npm could not install ${packages.join(', ')}. ${error.message}`);
+  }
+}
+
+/** The version of a package that a file belongs to. */
+function packageOf(file, name) {
+  for (let folder = path.dirname(file); folder !== path.dirname(folder); folder = path.dirname(folder))
+    try {
+      const { name: own, version } = JSON.parse(fs.readFileSync(path.join(folder, 'package.json'), 'utf8'));
+      if (own === name) return { folder, version };
+    } catch {
+      // Further up.
+    }
+  return undefined;
+}
+
+/** Where the command of Egret Wing lies: named by the user, in a checkout of the sources, or installed. */
+function findWing(given, folder) {
+  const named = given ?? process.env.EGRET_MIGRATE_WING;
+  if (named) {
+    const full = path.resolve(named),
+      file = fs.existsSync(full) && fs.statSync(full).isDirectory() ? path.join(full, 'bin/egret-wing.mjs') : full;
+    if (!fs.existsSync(file)) refuse('AUTO_WING', `There is no Egret Wing at ${named}.`);
+    return file;
+  }
+  const own = path.resolve(home, '../../Wing');
+  if (path.basename(home) === 'egret-migrate' && fs.existsSync(path.join(own, 'node_modules')))
+    return path.join(own, 'bin/egret-wing.mjs');
+  const installed = path.join(folder, 'node_modules/@egret/wing/bin/egret-wing.mjs');
+  return fs.existsSync(installed) ? installed : undefined;
+}
+
+/** Finds everything, installs what is missing, and says what is used. `tell(code, detail)` hears of each step. */
+export async function gatherTools(options, { tell = () => {}, signal } = {}) {
+  if ((await git(os.tmpdir(), ['--version'], { quiet: true })) === undefined)
+    refuse('AUTO_GIT', 'Install Git (https://git-scm.com). Every step of a migration is a version of the project.');
+  const folder = toolFolder(),
+    cwd = path.resolve(options.source ?? '.'),
+    look = (name, value, variable) => {
+      const file = discoverModulePath(value, name, variable, cwd) ?? discoverModulePath(undefined, name, '', folder);
+      return file && fs.existsSync(file) ? file : undefined;
+    },
+    find = () => {
+      const typescript = look('typescript', options.typescript, 'EGRET_MIGRATE_TYPESCRIPT');
+      return {
+        typescript: typescript && packageOf(typescript, 'typescript')?.version.startsWith('5.') ? typescript : undefined,
+        playwright:
+          look('playwright-core', options.playwright, 'EGRET_MIGRATE_PLAYWRIGHT') ??
+          look('playwright', options.playwright, 'EGRET_MIGRATE_PLAYWRIGHT'),
+        // Only a checkout of the sources builds the renderer of the old game. The package carries it.
+        esbuild: fs.existsSync(path.join(home, 'classic/egret7-classic.js'))
+          ? 'not needed'
+          : look('esbuild', options.esbuild, 'EGRET_MIGRATE_ESBUILD'),
+        engine:
+          discoverEngineBundle(options.engine, cwd)?.path ??
+          [path.join(folder, 'node_modules/@egret/2d/egret2d.mjs')].find(
+            file => fs.existsSync(file) && inspectEngineBundle(file)?.version === TARGET_ENGINE_VERSION
+          ),
+        wing: findWing(options.wing, folder)
+      };
+    };
+  let tools = find();
+  const packages = {
+      typescript: `typescript@${TYPESCRIPT}`,
+      playwright: `playwright-core@${PLAYWRIGHT}`,
+      esbuild: `esbuild@${ESBUILD}`,
+      engine: `@egret/2d@${TARGET_ENGINE_VERSION}`,
+      wing: '@egret/wing@latest'
+    },
+    missing = Object.keys(packages).filter(name => !tools[name]);
+  if (missing.length) {
+    tell('installing', { what: missing.map(name => packages[name]).join(', ') });
+    await install(
+      folder,
+      missing.map(name => packages[name]),
+      { signal }
+    );
+    tools = find();
+    const still = missing.filter(name => !tools[name]);
+    if (still.length) refuse('AUTO_INSTALL', `${still.map(name => packages[name]).join(', ')} cannot be used from ${folder}.`);
+  }
+  if (tools.esbuild === 'not needed') tools.esbuild = undefined;
+  const open = async () => {
+    const browser = await launchBrowser({ executable: options.executable, playwright: tools.playwright }, 'gpu'),
+      version = browser.version();
+    await browser.close();
+    return version;
+  };
+  let browser;
+  try {
+    browser = await open();
+  } catch (error) {
+    if (options.executable) throw error;
+    tell('installing', { what: 'Chromium' });
+    const command = path.join(packageOf(tools.playwright, 'playwright-core')?.folder ?? '', 'cli.js');
+    if (!fs.existsSync(command)) throw error;
+    await run(process.execPath, [command, 'install', 'chromium'], { cwd: folder, signal });
+    browser = await open();
+  }
+  return { ...tools, browser };
+}

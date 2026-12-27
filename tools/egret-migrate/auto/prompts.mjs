@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * What the agents are told. Each text stands by itself, as an agent may begin anew at any time: it says what the piece
+ * is, what to read, what to leave behind, and that the tool checks everything once the agent has ended its turn.
+ */
+import { DESK } from './git.mjs';
+import { LEDGER, partPlace } from './gates.mjs';
+
+/** Where the common layer says what it offers. It stays with the game, for whoever goes on with it. */
+export const COMMON_GUIDE = 'docs/common.md';
+
+const list = lines => lines.map(line => `- ${line}`).join('\n'),
+  section = (title, text) => (text ? `\n## ${title}\n\n${text}\n` : '');
+
+/** What holds for every agent that writes. */
+const rules = ({ language }) => `
+## How this works
+
+- You cannot run anything here, and need not. When you end your turn, the tool checks the types, runs the tests, reads the ledger, and later plays the old game and the new one with the same steps. It then comes back to you with what it found.
+- Do the whole of it in this turn. Do not stop to ask whether to go on, and do not leave parts for later.
+- Nobody answers questions while you work. Decide as the original does. Where only the owner of the game can decide, take the way that is closest to the original, and end your answer with a line \`QUESTION: …\`. Whatever a player will notice as different on purpose gets a line \`DECISION: …\`. Write these lines in ${language}, in words that someone who does not program understands.
+- \`design/original\`, \`design/how.md\`, \`design.md\`, \`types\` and the project's settings are there to be read. The tool puts back any change to them, and any change to the files of another piece.
+- What the common layer lacks you may add there. Keep what is there working, as other pieces stand on it.
+- People go on working on this game for years. Keep the names of the original, give each module a short comment that says what it is for, write small functions, and leave no traces of the old engine, no copies of code and nothing that is not used.`;
+
+const NOTES = notes =>
+  section('The owner of the game says', notes?.length ? list(notes.map(one => one.replace(/\s+/g, ' '))) : '');
+
+const guide = (files = []) =>
+  `Read these first, in this order:
+
+${list([
+  ...files,
+  '`design/how.md`: the guide. Its rules hold, and it says what each part of Egret 5 becomes in Egret 7. Read all of it.',
+  '`design.md`: what this game is made of, and what to look out for.'
+])}`;
+
+/** The table of the files of a piece: what the old one is called, and where the new one goes. */
+const table = piece =>
+  ['| Old file, to be read | New file, to be written |', '| --- | --- |']
+    .concat(piece.files.map((_, n) => `| \`${piece.originals[n]}\` | \`${piece.places[n]}\` |`))
+    .join('\n');
+
+const seenIn = screens =>
+  screens?.length
+    ? `The original shows it in these pictures. Beside each lies a text with the place and look of every part:\n\n${list(
+        screens.map(one => `\`design/original/screens/${one}.jpg\``)
+      )}`
+    : 'The original was never seen on these screens. Its code and interfaces say how they look.';
+
+/** The first text for a piece. */
+export function pieceText(piece, { language, screens, notes, mend = [], begun = false }) {
+  const isCommon = piece.kind === 'common',
+    first = isCommon && !piece.needs.length;
+  const task = isCommon
+    ? `You write a part of the common layer of a game that moves from Egret 5 to Egret 7: ${piece.names.join(', ')}. Every other part of the game will stand on it, and other agents write those at the same time as soon as you are done.`
+    : `You write one part of a game that moves from Egret 5 to Egret 7: ${piece.names.join(', ')}. The common layer is there already, and other agents write the other parts.`;
+  const own = [
+    `\`${LEDGER}\` lists every thing that the old files do. Go through them from the first line to the last, and give each thing its place: \`at\`, \`status\` and, where it is not \`done\`, \`note\`. Its \`about\` says how.`,
+    first
+      ? `\`src/main.ts\` starts the game as the original starts. It no longer shows the gallery, so delete \`src/scenes/gallery.ts\` and what only it uses. Once the common layer is ready, and before the first screen, it calls \`registerParts()\` of \`src/parts/index.ts\`, which the tool writes. It calls \`register()\` of every other part.`
+      : `\`${partPlace(piece)}\` is yours. Its \`register()\` tells the common layer of your screens and windows by name, so that other parts open them without importing them. Leave it empty if there is nothing to tell.`,
+    isCommon
+      ? `\`${COMMON_GUIDE}\` tells the others what the common layer offers: each function with its parameters and what it gives, how a screen, a window and a row are made and opened by name, how values are saved, and one short example of each. They read this and not your code, so it has to be complete and exact. ${first ? 'Write it' : 'Add your part to it'} in ${language}.`
+      : `Open the screens and windows of other parts by the name of their old class, whether they are written yet or not.`,
+    `Rules, prices, chances and saved values get tests in \`tests/<name>.test.ts\`, with the numbers that the old code gives. They run with \`node --test\`, so they import only modules that need no engine.`,
+    ...(piece.skins.length
+      ? [
+          `The interfaces of this part are made already: ${piece.skins.map(one => `\`${one}\``).join(', ')}. They are yours. Mend them where they differ from the pictures.`
+        ]
+      : []),
+    ...(mend.length
+      ? [
+          `These modules of the original were kept, and their types are switched off by a first line \`// @ts-nocheck\`. Take the line out and mend them, without changing what they do: ${mend.map(one => `\`${one}\``).join(', ')}.`
+        ]
+      : []),
+    ...(piece.opens.length ? [`Other parts that yours opens or is opened by: ${piece.opens.join(', ')}.`] : [])
+  ];
+  return `${task}
+${begun ? '\nAn earlier session began this part. What it wrote is in the files. Look at it first, then go on from there.\n' : ''}
+${guide(first ? [] : [`\`${COMMON_GUIDE}\`: what the common layer offers. Use it, and do not write any of it again.`])}
+${section('The files', table(piece))}${section('How it looks', isCommon ? '' : seenIn(screens))}${section('What belongs to it', list(own))}${rules({ language })}
+${NOTES(notes)}`;
+}
+
+/** What the tool found once a turn ended. */
+export const againText = (lines, { notes } = {}) => `The tool checked your work. This is left:
+
+${lines.join('\n')}
+Mend all of it, and look for the same mistake elsewhere in your files. An entry of the ledger is \`done\` only when the new code really does it.
+${NOTES(notes)}`;
+
+/** For an agent that did not write a piece, and only looks. */
+export const judgeText = (piece, { language }) => `You check the work of another agent. It moved a part of a game from Egret 5 to Egret 7: ${piece.names.join(', ')}. You change nothing.
+
+Compare the old code with the new one, line by line, and find what a player would notice, and what the ledger claims without being true.
+
+${table(piece)}
+
+${list([
+  `\`${LEDGER}\` says where each thing of the old code went. Look at each place.`,
+  `\`${COMMON_GUIDE}\` says what the common layer offers, and \`design/how.md\` what each part of Egret 5 becomes in Egret 7.`,
+  'Look for: conditions that were turned around or left out, numbers, times and easings that differ, order of drawing, what happens when a window closes during an animation, listeners and timers that are never ended, values that are not saved or are saved under another name, sounds that are missing, texts that differ, and rows that keep what the row before them showed.',
+  'A difference in how the code is written is no finding. Neither is anything that you cannot point to in both files.'
+])}
+
+Answer with JSON alone:
+
+{"findings":[{"old":"file:line","new":"file:line","what":"what differs, and what the new code has to do","player":"what a player notices, in ${language}","grave":true}]}
+
+\`grave\` is true when a player sees, hears, gains or loses something else than in the original, or when an entry of the ledger is not true. Without findings, answer {"findings":[]}.`;
+
+export const findingsText = (findings, { notes } = {}) => `Another agent compared your work with the original and found this:
+
+${list(findings.map(one => `${one.what} (old: ${one.old || '?'}, new: ${one.new || '?'})`))}
+
+Check each against the old code. Mend what is right, and leave what is not, with one line in your answer that says why. Mend the ledger too where it claimed something that was not so.
+${NOTES(notes)}`;
+
+/** For the differences that the two games showed when both were played. */
+export function walkText({ pieces, lines, pictures, steps, view }, { language, notes, begun = false }) {
+  const files = pieces.flatMap(piece => piece.files.map((_, n) => [piece.originals[n], piece.places[n], piece.id]));
+  return `A game moved from Egret 5 to Egret 7. The tool played both with the same steps${view ? `, in a window of ${view}` : ''}, and they differ. Find out why, and mend the new game.
+${begun ? '\nEarlier turns mended some of it already.\n' : ''}
+## What the tool found
+
+${lines}
+${section(
+  'Look at these',
+  list([
+    ...pictures.map(one => `\`${one}\``),
+    ...steps.map(one => `\`${one}\`: the steps that were played`),
+    `\`${COMMON_GUIDE}\`: what the common layer offers`,
+    '`design/how.md`: how the parts of Egret 5 behave, and what they become in Egret 7'
+  ])
+)}
+Pictures come in pairs: \`old-\` is the original, \`new-\` the new game. A number at the end is so many frames later.
+
+## The files that take part
+
+| Old file, to be read | New file |
+| --- | --- |
+${files.map(([old, next]) => `| \`${old}\` | \`${next}\` |`).join('\n')}
+
+Look for the cause, not for a number that makes the pictures equal. When the new game stopped before the end of the steps, begin with that. What was not reached is told as missing.
+
+Only what is meant to differ goes into \`differences\` of \`${LEDGER}\`, under the name that the report gives it, with the reason in ${language}: a fault of the original that was mended, or a service that no longer exists. A difference that you cannot mend is not one of these. Say so in your answer instead.
+${rules({ language })}
+${NOTES(notes)}`;
+}
+
+/** For an agent that writes steps for what the exploration did not reach. */
+export const scoutText = ({ missing, failures = [], language }) => `A tool played an Egret 5 game by itself to find out what is in it, and did not get everywhere. Write steps that reach the rest. The same steps later play the new version of the game, so that both can be compared.
+
+${list([
+  '`original/` is the source of the game: its code, its interfaces and its tables.',
+  '`screens/` holds what the game showed so far, with a text beside each picture that names everything on it.',
+  '`steps/` holds the steps that the tool found. Yours go there too, in new files `steps/x-<name>.mjs`. Leave the others alone.',
+  '`how.md` says in its second section what steps can do, and what they are for.'
+])}
+
+## What never ran
+
+${missing}
+${section('What went wrong with your last steps', failures.length ? list(failures) : '')}
+## What to write
+
+- One file for each way through the game, short, with a name that says what it is about: a lost round, a full bag, a return after a day.
+- Begin from the first screen, as a player does. To begin further on, export \`storage\` with a save such as the game writes itself. The code says what is in it.
+- Wait for what the screen shows (\`until\`, \`gone\`), not for a number of frames. Take a \`shot\` of every state that a player sees.
+- What only the code can bring about goes through \`evaluate\` in the old game alone and is worth nothing for a comparison. Leave it out.
+- Some things cannot be reached at all: dead code, services that no longer answer. Name them in your answer, one per line, as \`UNREACHABLE: <file:line> <reason in ${language}>\`.
+
+Nobody answers questions while you work, and you cannot run the steps. The tool plays them once you end your turn, and tells you what went wrong.
+`;
+
+/** The lines of an answer that begin with a word such as `QUESTION`. */
+export const linesOf = (word, text) =>
+  [...String(text ?? '').matchAll(new RegExp(`^[\\s>*-]*\\**${word}\\**\\s*[:：]\\s*(.+)$`, 'gm'))].map(([, line]) =>
+    line.replace(/\*+$/, '').trim()
+  );
+
+/** The JSON in an answer, though there may be words around it. */
+export function jsonIn(text) {
+  const said = String(text ?? ''),
+    from = said.indexOf('{'),
+    to = said.lastIndexOf('}');
+  if (from < 0 || to < from) return undefined;
+  try {
+    return JSON.parse(said.slice(from, to + 1));
+  } catch {
+    return undefined;
+  }
+}

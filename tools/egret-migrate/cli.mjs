@@ -18,6 +18,7 @@ import { hash, json, readProjectFile, refuse } from './inspect.mjs';
 import { comparePort, openBrowser } from './compare.mjs';
 import { inspectRoutes } from './inspect-routes.mjs';
 import { portProject } from './port.mjs';
+import { runAuto, runGuard } from './auto/command.mjs';
 import { beginRewrite } from './rewrite/project.mjs';
 import { reviewRewrite } from './rewrite/review.mjs';
 import { reviewSummary } from './rewrite/review-report.mjs';
@@ -36,9 +37,11 @@ import { buildUpgradeProfile, upgradeConvertedProject } from './upgrade.mjs';
 export { MIGRATE_CLI_VERSION };
 const skillSourceDir = fileURLToPath(new URL('./skill', import.meta.url));
 const requiredChecks = ['first-action', 'round-finished', 'restart', 'first-action-after-restart', 'save-restored'];
-const usage = `egret-migrate study --source <Egret 5 project> --out <new directory> [--steps <trusted mjs>]... [--turns <24>] [--old <folder of a running build>] [--view 720x1280] [--density 1] [--language zh-CN] [--storage <json>] [--query <a=b>] [--seed 7] [--seconds 300] [--page <index.html>] [--classic-modules <folder of an Egret 5 release>] [--engine <egret2d.mjs>] [--typescript <5.x module>] [--esbuild <module>] [--playwright <module>] [--executable <browser>] [--headed] [--online]
+const usage = `egret-migrate auto --source <Egret 5 project> --out <new project> [--run <folder of the migration>] [--agent claude|codex|<trusted mjs>]... [--model <claude|codex>=<model>]... [--effort <level>] [--workers <2>] [--explore <900>] [--steps <mjs>]... [--note <text>]... [--until plan] [--show] [--no-judge] [--no-scout] [--no-open] [--port <number>] [--id <project-id>] [--title <name>] [--language zh-CN] [--view 720x1280] [--density 1] [--storage <json>] [--query <a=b>] [--seed 7] [--turns <24>] [--page <index.html>] [--old <folder of a running build>] [--backend webgpu|webgl2] [--open-data-context <folder of the ranking of friends>] [--classic-modules <folder of an Egret 5 release>] [--engine <egret2d.mjs>] [--wing <folder of Egret Wing>] [--typescript <5.x module>] [--esbuild <module>] [--playwright <module>] [--executable <browser>] [--online]
+egret-migrate guard --project <project of the rewrite> [--from <version in Git>] [--out <new directory>] [--steps <mjs>]... [--view 720x1280] [--density 1] [--language zh-CN] [--backend webgpu|webgl2] [--seconds 300] [--wing <folder of Egret Wing>] [--playwright <module>] [--executable <browser>]
+egret-migrate study --source <Egret 5 project> --out <new directory> [--steps <trusted mjs>]... [--explore <seconds>] [--turns <24>] [--old <folder of a running build>] [--view 720x1280] [--density 1] [--language zh-CN] [--storage <json>] [--query <a=b>] [--seed 7] [--seconds 300] [--page <index.html>] [--classic-modules <folder of an Egret 5 release>] [--engine <egret2d.mjs>] [--typescript <5.x module>] [--esbuild <module>] [--playwright <module>] [--executable <browser>] [--headed] [--online] [--confined]
 egret-migrate rewrite --source <Egret 5 project> --study <directory of study> --out <new directory> [--id <project-id>] [--title <name>] [--language zh-CN] [--open-data-context <folder of the ranking of friends>] [--typescript <5.x module>] [--playwright <module>] [--executable <browser>]
-egret-migrate review --study <directory of study> --game <web pages of the rewrite, or its project> --out <new directory> [--steps <trusted mjs>]... [--project <project of the rewrite>] [--engine <egret2d.mjs>] [--old <folder of a running build>] [--view 720x1280] [--density 1] [--backend webgpu|webgl2] [--language zh-CN] [--storage <json>] [--query <a=b>] [--seed 7] [--seconds 300] [--playwright <module>] [--executable <browser>] [--headed] [--online]
+egret-migrate review --study <directory of study> --game <web pages of the rewrite, or its project> --out <new directory> [--steps <trusted mjs>]... [--project <project of the rewrite>] [--engine <egret2d.mjs>] [--old <folder of a running build>] [--view 720x1280] [--density 1] [--backend webgpu|webgl2] [--language zh-CN] [--storage <json>] [--query <a=b>] [--seed 7] [--seconds 300] [--playwright <module>] [--executable <browser>] [--headed] [--online] [--confined]
 egret-migrate port --source <Egret 5 project or its published web build> --out <new directory> [--release] [--page <index.html>] [--classic-modules <folder of an Egret 5 release>] [--engine <egret2d.mjs>] [--backend webgl2|webgpu|auto] [--typescript <5.x module>] [--esbuild <module>]
 egret-migrate compare --ported <directory of port> --out <new directory> [--old <folder of the running Egret 5 build>] [--steps <trusted mjs>] [--turns <24>] [--view 720x1280] [--density 1] [--language zh-CN] [--query <a=b>] [--storage <json>] [--backend webgpu|webgl2] [--seed 7] [--seconds 300] [--raster gpu|cpu] [--playwright <module>] [--executable <browser>] [--headed] [--online]
 egret-migrate doctor [--cwd <directory>] [--engine <egret2d.mjs>]
@@ -373,10 +376,12 @@ async function inspectOrConvert(command, values) {
       ...values,
       headed: Boolean(values.headed),
       online: Boolean(values.online),
+      confined: Boolean(values.confined),
       turns: number('turns', 1, 500),
       density: number('density', 0.5, 4),
       seed: number('seed', 0, 4294967295),
       seconds: number('seconds', 5, 3600),
+      explore: number('explore', 10, 3600),
       // What a command says goes to the output, how far it is does not.
       tell: line => process.stderr.write(line + '\n')
     };
@@ -385,6 +390,8 @@ async function inspectOrConvert(command, values) {
       ? comparePort(played)
       : studyProject({ ...played, classicModules: values['classic-modules'] });
   }
+  if (command === 'auto') return runAuto(values);
+  if (command === 'guard') return runGuard(values);
   if (command === 'rewrite') return rewriteProject(values);
   if (command === 'compile-theme') return compileTheme(values);
   if (command === 'compile-classic') {
@@ -475,6 +482,25 @@ async function inspectOrConvert(command, values) {
 }
 
 const commands = {
+  auto: {
+    need: [],
+    extra: [
+      ...['source', 'out', 'run', 'agent', 'model', 'effort', 'workers', 'explore', 'steps', 'note', 'until', 'port'],
+      ...['id', 'title', 'language', 'view', 'density', 'storage', 'query', 'seed', 'turns', 'page', 'old', 'backend'],
+      ...['open-data-context', 'classic-modules', 'engine', 'wing', 'typescript', 'esbuild', 'playwright'],
+      'executable'
+    ],
+    several: ['agent', 'model', 'steps', 'note', 'query'],
+    booleans: ['show', 'no-judge', 'no-scout', 'no-open', 'online']
+  },
+  guard: {
+    need: ['project'],
+    extra: [
+      ...['from', 'out', 'steps', 'view', 'density', 'language', 'backend', 'seconds', 'wing', 'playwright'],
+      'executable'
+    ],
+    several: ['steps']
+  },
   compare: {
     need: ['ported', 'out'],
     extra: [
@@ -487,11 +513,11 @@ const commands = {
   study: {
     need: ['source', 'out'],
     extra: [
-      ...['old', 'steps', 'turns', 'view', 'density', 'language', 'query', 'storage', 'seed', 'seconds', 'page'],
+      ...['old', 'steps', 'explore', 'turns', 'view', 'density', 'language', 'query', 'storage', 'seed', 'seconds', 'page'],
       ...['classic-modules', 'engine', 'typescript', 'esbuild', 'playwright', 'executable']
     ],
     several: ['query', 'steps'],
-    booleans: ['headed', 'online']
+    booleans: ['headed', 'online', 'confined']
   },
   rewrite: {
     need: ['source', 'study', 'out'],
@@ -504,7 +530,7 @@ const commands = {
       ...['engine', 'playwright', 'executable']
     ],
     several: ['query', 'steps'],
-    booleans: ['headed', 'online']
+    booleans: ['headed', 'online', 'confined']
   },
   port: {
     need: ['source', 'out'],
@@ -613,7 +639,7 @@ export async function runCli([command, ...args]) {
       `There is no command ${JSON.stringify(command)}. The commands are ${Object.keys(commands).join(', ')}. \`egret-migrate <command> --help\` gives the options of one.`
     );
   if (args.includes('--help') || args.includes('-h')) {
-    const guide = ['study', 'rewrite', 'review'].includes(command)
+    const guide = ['auto', 'guard', 'study', 'rewrite', 'review'].includes(command)
       ? './REWRITE.md'
       : ['port', 'compare'].includes(command)
         ? './PORT.md'
@@ -686,12 +712,14 @@ export async function runCli([command, ...args]) {
     throw error;
   }
   console.log(json(report));
-  // A comparison ends with an error unless both sides look the same, a review also while the ledger is not filled in,
+  // A migration ends with an error while something of it is left. A comparison ends with an error unless both sides look the same, a review also while the ledger is not filled in,
   // and a study if the original could not be played.
   const passes = {
     compare: () => ['same', 'close'].includes(report.status),
     review: () => report.status !== 'different' && report.ledger.status === 'complete',
-    study: () => report.status === 'studied'
+    study: () => report.status === 'studied',
+    auto: () => ['finished', 'planned'].includes(report.status),
+    guard: () => ['same', 'close'].includes(report.status)
   };
   if (!(passes[command]?.() ?? report.status !== 'failed')) process.exitCode = 1;
 }

@@ -460,11 +460,11 @@ async function printOriginals(browser, root, files) {
  * once more beside them with its random numbers turned over and some frames later: where it is not like itself, chance or
  * time decides, and the new game is not held to it.
  */
-async function playAll(options, steps, { ledger, study, web, project, out }) {
+async function playAll(options, steps, { ledger, study, before, web, project, out }) {
   const view = viewOf(options.view, ledger.page),
     density = options.density ?? 1,
     milliseconds = (options.seconds ?? 300) * 1000,
-    oldRoot = options.old ? path.resolve(options.old) : path.join(study, 'original', 'web'),
+    oldRoot = before ?? (options.old ? path.resolve(options.old) : path.join(study, 'original', 'web')),
     resources = ledger.resources.filter(one => one.file),
     originals = keysUnder(oldRoot)
       .filter(key => SOUND.test(key))
@@ -488,19 +488,28 @@ async function playAll(options, steps, { ledger, study, web, project, out }) {
     finenesses = [],
     fileOf = createFileNames(),
     browser = await openBrowser(options, 'gpu');
-  const plans = [
-    { name: 'old', root: oldRoot, classic: true, before: page => page.addInitScript(watchShaders) },
-    {
-      ...{ name: 'new', root: web, classic: false, ready: begin },
+  const rewrite = {
+      ...{ classic: false, ready: begin },
       async before(page) {
         if (options.backend === 'webgl2') await page.addInitScript(hideWebGpu);
         await page.addInitScript(awaitDevice);
       }
     },
+    // What it is held against: the original, or an earlier version of the rewrite.
+    first = before ? rewrite : { classic: true, before: page => page.addInitScript(watchShaders) };
+  const plans = [
+    { ...first, name: 'old', root: oldRoot },
+    { ...rewrite, name: 'new', root: web },
     {
-      ...{ name: 'again', root: oldRoot, classic: true, out: path.join(out, 'again') },
-      before: page => page.addInitScript(turnChance),
-      ready: page => page.evaluate(() => window.__compare.step(7))
+      ...{ name: 'again', root: oldRoot, classic: first.classic, out: path.join(out, 'again') },
+      async before(page) {
+        if (before) await rewrite.before(page);
+        await page.addInitScript(turnChance);
+      },
+      async ready(page) {
+        await first.ready?.(page);
+        await page.evaluate(() => window.__compare.step(7));
+      }
     }
   ];
   fs.mkdirSync(path.join(out, 'again'));
@@ -539,9 +548,9 @@ async function playAll(options, steps, { ledger, study, web, project, out }) {
             status: isDeepStrictEqual(values.old, values.new) ? 'same' : steady ? 'different' : 'close'
           });
         }
-      for (const side of [old, next]) {
-        lists.errors[side.name].push(...side.errors.values());
-        for (const address of side.unanswered) unanswered[side.name].add(address);
+      for (const [name, side] of Object.entries({ old, new: next })) {
+        lists.errors[name].push(...side.errors.values());
+        for (const address of side.unanswered) unanswered[name].add(address);
       }
       if (next.backend) backends.add(next.backend);
       if (next.fineness) finenesses.push(next.fineness);
@@ -646,6 +655,23 @@ async function playAll(options, steps, { ledger, study, web, project, out }) {
 
 export const reviewRewrite = options => inNewFolder(options.out, 'REVIEW_OUTPUT', out => reviewInto(out, options));
 
+/**
+ * Holds the web pages of a rewrite against those of an earlier version of it, with the same steps. Nothing of the
+ * original is needed for this. `page` gives the size of the stage.
+ */
+export const reviewChange = ({ before, game, page, project, ...options }) =>
+  inNewFolder(options.out, 'REVIEW_OUTPUT', async out => {
+    const began = Date.now(),
+      steps = await loadSteps(options.steps, 'REVIEW_INPUT', options.confined);
+    if (!steps.length) refuse('REVIEW_INPUT', 'There are no steps to play.');
+    fs.mkdirSync(out, { recursive: true });
+    const seen = await playAll(options, steps, {
+        ...{ ledger: { page, resources: [], units: [] }, before, web: game, project, out }
+      }),
+      account = { ...checkLedger([], {}, () => undefined) };
+    return finish(out, { ...{ seen, shaders: [], account, web: game, project, began }, change: options.change ?? {} });
+  });
+
 /** Holds the shaders against those of the original, once the pages of both games are there. */
 async function drawShaders(options, { study, web, project, out, seen }) {
   if (!isFile(path.join(study, 'shaders.json')) || !(web || seen || options.engine)) return [];
@@ -670,7 +696,7 @@ async function reviewInto(out, options) {
   if (options.backend !== undefined && !Object.hasOwn(BACKENDS, options.backend))
     refuse('REVIEW_INPUT', '--backend is webgpu or webgl2.');
   const { web, project } = findGame(options),
-    steps = await loadSteps(options.steps, 'REVIEW_INPUT'),
+    steps = await loadSteps(options.steps, 'REVIEW_INPUT', options.confined),
     ledger = readJson(path.join(study, 'ledger.json'));
   if (steps.length && !web)
     refuse(
@@ -686,8 +712,16 @@ async function reviewInto(out, options) {
       seen
         ? differences
         : Object.fromEntries(Object.entries(differences ?? {}).filter(([name]) => /^shader /.test(name)))
-    ),
-    count = status => seen?.screens.filter(one => one.status === status).length ?? 0;
+    );
+  return finish(out, {
+    ...{ seen, shaders, web, project, began, idle },
+    account: { ...account, blank: path.join(study, 'design', 'ledger.json') }
+  });
+}
+
+/** Writes the report of what was seen, and what it comes to. */
+function finish(out, { seen, shaders, account, idle, web, project, began, change }) {
+  const count = status => seen?.screens.filter(one => one.status === status).length ?? 0;
   const {
       screens = [],
       view,
@@ -719,7 +753,8 @@ async function reviewInto(out, options) {
       ...(fineness && { fineness }),
       ...(starts.length && { starts }),
       ...(unanswered && { unanswered }),
-      ledger: { ...account, blank: path.join(study, 'design', 'ledger.json'), ...(idle?.length && { idle }) },
+      ledger: { ...account, ...(idle?.length && { idle }) },
+      ...(change && { change }),
       screens: {
         same: count('same'),
         close: count('close'),
