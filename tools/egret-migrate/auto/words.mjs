@@ -20,6 +20,7 @@ export const STATUS_WORDS = {
   checking: ['Being checked', '正在检查'],
   judged: ['Read by another agent', '另一个 Agent 在核对'],
   joining: ['Joining the game', '正在并入'],
+  queued: ['Waits for its turn to be played', '排队等着对照'],
   playing: ['Both games play', '新旧同步对照中'],
   mending: ['Being mended', '正在修正'],
   done: ['Done', '完成'],
@@ -59,7 +60,10 @@ const EVENTS = {
   installing: ({ what }) => [`Installing ${what}`, `正在安装 ${what}`],
   'no-agent': ({ name, why, version }) =>
     why === 'old'
-      ? [`${name} ${version} is too old to be kept inside a folder. Update it.`, `${name} ${version} 太旧，不能把它限制在文件夹里工作，请更新。`]
+      ? [
+          `${name} ${version} is too old to be kept inside a folder. Update it.`,
+          `${name} ${version} 太旧，不能把它限制在文件夹里工作，请更新。`
+        ]
       : [`${name} is not on this computer.`, `这台电脑上没有 ${name}。`],
   studied: ({ does, ran, skins, skinsSeen }) => [
     `The original does ${does} things. ${ran} of them ran while it was played, and ${skinsSeen} of ${skins} interfaces were seen.`,
@@ -77,8 +81,12 @@ const EVENTS = {
   checked: event =>
     event.open
       ? [
-          `turn ${event.turn}: ${left(event).map(([name, one, more]) => many(event[name], one, more)).join(', ')} left`,
-          `第 ${event.turn} 轮：还有 ${left(event).map(([name, , , zh]) => `${event[name]} ${zh}`).join('，')}`
+          `turn ${event.turn}: ${left(event)
+            .map(([name, one, more]) => many(event[name], one, more))
+            .join(', ')} left`,
+          `第 ${event.turn} 轮：还有 ${left(event)
+            .map(([name, , , zh]) => `${event[name]} ${zh}`)
+            .join('，')}`
         ]
       : [`turn ${event.turn}: every check passed`, `第 ${event.turn} 轮：各项检查都通过了`],
   judged: ({ grave, findings }) =>
@@ -100,7 +108,10 @@ const EVENTS = {
   agrees: () => ['looks and sounds like the original', '看起来、听起来都和原作一致'],
   aside: () => ['is set aside. The others go on.', '先放下，其余的继续。'],
   anew: () => ['An agent begins on it afresh', '换一个新的会话重新来'],
-  'other-agent': ({ agent, cause }) => [`${agent} takes over: the other one ${causeWords(cause, 0)}`, `由 ${agent} 接手：原来的 Agent ${causeWords(cause, 1)}`],
+  'other-agent': ({ agent, cause }) => [
+    `${agent} takes over: the other one ${causeWords(cause, 0)}`,
+    `由 ${agent} 接手：原来的 Agent ${causeWords(cause, 1)}`
+  ],
   waits: ({ agent, cause, minutes }) => [
     `${agent} ${causeWords(cause, 0)}. It goes on by itself in ${many(minutes, 'minute')}.`,
     `${agent} ${causeWords(cause, 1)}，${minutes} 分钟后自动继续。`
@@ -109,6 +120,8 @@ const EVENTS = {
   question: ({ text }) => [`Asks you: ${text}`, `想问你：${text}`],
   decision: ({ text }) => [`Decided: ${text}`, `已决定：${text}`],
   note: ({ text }) => [`You: ${text}`, `你：${text}`],
+  accepted: ({ text }) => [`You took “${text}” as it is`, `你确认“${text}”就这样`],
+  wish: ({ text }) => [`You want it changed: ${text}`, `你想改：${text}`],
   paused: () => ['Paused. What runs now ends first.', '已暂停，正在进行的这一步做完就停。'],
   continued: () => ['Goes on', '继续'],
   stopped: () => ['Stopped. The same command goes on from here.', '已停下。再运行同一条命令就从这里继续。'],

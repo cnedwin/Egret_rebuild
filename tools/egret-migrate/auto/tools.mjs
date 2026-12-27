@@ -115,7 +115,8 @@ export async function gatherTools(options, { tell = () => {}, signal } = {}) {
     find = () => {
       const typescript = look('typescript', options.typescript, 'EGRET_MIGRATE_TYPESCRIPT');
       return {
-        typescript: typescript && packageOf(typescript, 'typescript')?.version.startsWith('5.') ? typescript : undefined,
+        typescript:
+          typescript && packageOf(typescript, 'typescript')?.version.startsWith('5.') ? typescript : undefined,
         playwright:
           look('playwright-core', options.playwright, 'EGRET_MIGRATE_PLAYWRIGHT') ??
           look('playwright', options.playwright, 'EGRET_MIGRATE_PLAYWRIGHT'),
@@ -149,7 +150,8 @@ export async function gatherTools(options, { tell = () => {}, signal } = {}) {
     );
     tools = find();
     const still = missing.filter(name => !tools[name]);
-    if (still.length) refuse('AUTO_INSTALL', `${still.map(name => packages[name]).join(', ')} cannot be used from ${folder}.`);
+    if (still.length)
+      refuse('AUTO_INSTALL', `${still.map(name => packages[name]).join(', ')} cannot be used from ${folder}.`);
   }
   if (tools.esbuild === 'not needed') tools.esbuild = undefined;
   const open = async () => {

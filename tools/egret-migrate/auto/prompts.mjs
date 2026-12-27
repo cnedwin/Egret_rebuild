@@ -91,7 +91,10 @@ Mend all of it, and look for the same mistake elsewhere in your files. An entry 
 ${NOTES(notes)}`;
 
 /** For an agent that did not write a piece, and only looks. */
-export const judgeText = (piece, { language }) => `You check the work of another agent. It moved a part of a game from Egret 5 to Egret 7: ${piece.names.join(', ')}. You change nothing.
+export const judgeText = (
+  piece,
+  { language }
+) => `You check the work of another agent. It moved a part of a game from Egret 5 to Egret 7: ${piece.names.join(', ')}. You change nothing.
 
 Compare the old code with the new one, line by line, and find what a player would notice, and what the ledger claims without being true.
 
@@ -110,7 +113,10 @@ Answer with JSON alone:
 
 \`grave\` is true when a player sees, hears, gains or loses something else than in the original, or when an entry of the ledger is not true. Without findings, answer {"findings":[]}.`;
 
-export const findingsText = (findings, { notes } = {}) => `Another agent compared your work with the original and found this:
+export const findingsText = (
+  findings,
+  { notes } = {}
+) => `Another agent compared your work with the original and found this:
 
 ${list(findings.map(one => `${one.what} (old: ${one.old || '?'}, new: ${one.new || '?'})`))}
 
@@ -118,9 +124,12 @@ Check each against the old code. Mend what is right, and leave what is not, with
 ${NOTES(notes)}`;
 
 /** For the differences that the two games showed when both were played. */
-export function walkText({ pieces, lines, pictures, steps, view }, { language, notes, begun = false }) {
+export function walkText({ pieces, lines, pictures, steps, view, asked }, { language, notes, begun = false }) {
   const files = pieces.flatMap(piece => piece.files.map((_, n) => [piece.originals[n], piece.places[n], piece.id]));
-  return `A game moved from Egret 5 to Egret 7. The tool played both with the same steps${view ? `, in a window of ${view}` : ''}, and they differ. Find out why, and mend the new game.
+  const task = asked
+    ? `A game moved from Egret 5 to Egret 7. Its owner looked at the new game and says: “${asked.replace(/\s+/g, ' ')}” Change the new game so. Where the owner wants something else than the original has, the owner is right.`
+    : `A game moved from Egret 5 to Egret 7. The tool played both with the same steps${view ? `, in a window of ${view}` : ''}, and they differ. Find out why, and mend the new game.`;
+  return `${task}
 ${begun ? '\nEarlier turns mended some of it already.\n' : ''}
 ## What the tool found
 
@@ -144,13 +153,19 @@ ${files.map(([old, next]) => `| \`${old}\` | \`${next}\` |`).join('\n')}
 
 Look for the cause, not for a number that makes the pictures equal. When the new game stopped before the end of the steps, begin with that. What was not reached is told as missing.
 
+Where chance or the hour decides what both show, two right games differ as well. Then, and when the steps stop in the original, change the steps in \`design/steps\` and not the game: give both the same start with \`export const query = 'seed=7'\`, if the original reads such a parameter, or with \`export const storage\`. The pictures that the steps take have to stay.
+
 Only what is meant to differ goes into \`differences\` of \`${LEDGER}\`, under the name that the report gives it, with the reason in ${language}: a fault of the original that was mended, or a service that no longer exists. A difference that you cannot mend is not one of these. Say so in your answer instead.
 ${rules({ language })}
 ${NOTES(notes)}`;
 }
 
 /** For an agent that writes steps for what the exploration did not reach. */
-export const scoutText = ({ missing, failures = [], language }) => `A tool played an Egret 5 game by itself to find out what is in it, and did not get everywhere. Write steps that reach the rest. The same steps later play the new version of the game, so that both can be compared.
+export const scoutText = ({
+  missing,
+  failures = [],
+  language
+}) => `A tool played an Egret 5 game by itself to find out what is in it, and did not get everywhere. Write steps that reach the rest. The same steps later play the new version of the game, so that both can be compared.
 
 ${list([
   '`original/` is the source of the game: its code, its interfaces and its tables.',

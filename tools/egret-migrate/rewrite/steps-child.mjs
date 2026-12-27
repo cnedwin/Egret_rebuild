@@ -69,16 +69,24 @@ function farPlayer(name) {
       const at = runs[call];
       if (at !== undefined) args = [...args.slice(0, at), inPage(args[at], args[at + 1])];
       if (call === 'press') args[0] = String(args[0]);
-      const result = ask(call, args).then(value => {
-        if (call !== 'find') return value;
-        // A way from the place is as straight in the page as on the stage, so two of its points tell all others.
-        const { place, right, down } = value;
-        return {
-          place,
-          away: (x, y) =>
-            [0, 1].map(axis => place[axis] + (right[axis] - place[axis]) * x + (down[axis] - place[axis]) * y)
-        };
-      });
+      // It knows the line of the steps, which an answer that comes later does not.
+      const trouble = new Error();
+      const result = ask(call, args).then(
+        value => {
+          if (call !== 'find') return value;
+          // A way from the place is as straight in the page as on the stage, so two of its points tell all others.
+          const { place, right, down } = value;
+          return {
+            place,
+            away: (x, y) =>
+              [0, 1].map(axis => place[axis] + (right[axis] - place[axis]) * x + (down[axis] - place[axis]) * y)
+          };
+        },
+        error => {
+          trouble.message = error.message;
+          throw trouble;
+        }
+      );
       // As in the tool: a call that nobody waits for does not end the process when it fails.
       result.catch(() => {});
       return result;

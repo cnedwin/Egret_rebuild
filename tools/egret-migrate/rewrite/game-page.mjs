@@ -2,9 +2,10 @@
 /**
  * Runs inside the page of a game of Egret 7 that Wing's runtime started, and tells what its stage shows in the same form
  * as `describeStage` does for a classic game. The name of an object and the picture that a part of the interface shows
- * say what it stands for; without them it still has its place, its words and its colour.
+ * say what it stands for; without them it still has its place, its words and its colour. `keys` are the names of the
+ * pictures of the original: one that the code put on the stage by itself is known by them as well.
  */
-export function describeGame() {
+export function describeGame(keys = []) {
   const controller = window.__wingController,
     game = controller?.runtime?.rawGame;
   if (!game?.canvas || !game.ui) return null;
@@ -60,6 +61,19 @@ export function describeGame() {
     };
   }
 
+  /** The pictures that the interface has loaded. Any part of it leads there. */
+  function findPictures(node) {
+    const { pictures } = node.ui ?? {};
+    if (typeof pictures?.art === 'function') return pictures;
+    for (const child of childrenOf(node)) {
+      const found = findPictures(child);
+      if (found) return found;
+    }
+    return undefined;
+  }
+  const pictures = (window.__studyPictures ??= findPictures(stage)),
+    pictureNames = new Map(pictures ? keys.map(key => [pictures.art(key), key]).filter(([art]) => art) : []);
+
   const nodes = (window.__studyNodes = []);
   function describe(node) {
     if (node.visible === false || node.isDisposed || nodes.length >= 6000) return null;
@@ -67,7 +81,8 @@ export function describeGame() {
       // What a part of the interface was given to show; words of the engine carry it themselves.
       look = node.look !== null && typeof node.look === 'object' ? node.look : node;
     if (node.name) told.id = node.name;
-    if (typeof look.picture === 'string') told.picture = look.picture;
+    const picture = look.picture ?? pictureNames.get(node.textureLease);
+    if (typeof picture === 'string') told.picture = picture;
     const slot = entities.get(node.__wingEntityId)?.slotId;
     if (slot) told.slot = slot;
     if (node.alpha !== undefined && node.alpha !== 1) told.alpha = round(node.alpha);

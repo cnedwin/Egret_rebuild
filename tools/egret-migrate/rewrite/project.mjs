@@ -1193,7 +1193,9 @@ async function begin(options, out) {
       files: anew.map(({ file, uses, source }) => {
         const units = ledger.units.filter(unit => unit.file === source);
         return {
-          ...{ source, original: `design/original/${file}.ts`, place: `${placeOf(file, source)}.ts` },
+          ...{ source, original: `design/original/${file}.ts` },
+          // On many disks `Main.ts` and the `main.ts` of the template are one file.
+          place: units.some(unit => unit.kind === 'entry') ? 'src/main.ts' : `${placeOf(file, source)}.ts`,
           kinds: [...new Set(units.map(unit => unit.kind))],
           classes: units.map(unit => unit.class).filter(Boolean),
           units: units.map(unit => unit.id),

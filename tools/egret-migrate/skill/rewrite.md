@@ -692,7 +692,7 @@ The skins and `src/kit` already do what Egret 5 did. Know it all the same, for c
 | Lines of words | A line is as high as its largest letters. A centred line starts at a whole number. Where a height is given, a line whose middle lies outside is left out. From 5.4 on no line begins with a digit. Before, it may: for such a game `src/app/ui.ts` gives `neverFirst` |
 | Pressing | Down and up on the same thing is a tap, wherever the finger was between. The look stays pressed until the finger is lifted, also when it has slid away. A row and the button in it both hear the tap: `onButton` tells them apart |
 | Scrolling | Begins after 5 units, goes half as fast beyond the end and springs back in 0.3 s. A press stops it, and without a movement still taps the row |
-| Bars and sliders | A bar takes 0.5 s for its whole range and stops at whole numbers; `step: 0` lets it stop anywhere. A press on the track of a slider lets the thumb glide there |
+| Bars and sliders | A bar takes 0.5 s for its whole range and stops at whole numbers; `step: 0` lets it stop anywhere. When a new value came while it still ran, it jumped to the one before first. So a bar that is set in every frame, such as one for time, simply follows: give it `seconds: 0`. A press on the track of a slider lets the thumb glide there |
 | Lists | A new `dataProvider` goes to the top, so set `scroll.scrollY = 0`; `replaceAll` stays where it was. A pressed row stays pressed wherever the finger goes, until the list scrolls. Rows are used again for other items: write everything in `onShow`, also what is usual |
 
 `game.tween`, `game.every` and `game.text` count and place otherwise. Use them for what is new, not for what is compared.

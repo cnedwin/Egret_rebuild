@@ -95,6 +95,20 @@ export async function openFolder(project, folder, id) {
   return folder;
 }
 
+/** A folder that holds the project as it is now, and stays so while others go on with the project. */
+export async function standStill(project, folder) {
+  const head = (await git(project, ['rev-parse', 'HEAD'])).trim();
+  if (!fs.existsSync(path.join(folder, '.git'))) {
+    fs.rmSync(folder, { recursive: true, force: true });
+    await git(project, ['worktree', 'prune']);
+    await git(project, ['worktree', 'add', '-q', '--detach', '--no-checkout', folder, head]);
+    if (isHeavy(path.join(project, 'assets')))
+      await git(folder, ['sparse-checkout', 'set', '--no-cone', '/*', '!/assets/']);
+  }
+  await git(folder, ['checkout', '-q', '--force', '--detach', head]);
+  return head;
+}
+
 export async function closeFolder(project, folder, id, { drop = false } = {}) {
   pointers.delete(folder);
   await git(project, ['worktree', 'remove', '--force', folder], { quiet: true });
@@ -156,17 +170,30 @@ export async function takeOver(project, folder) {
     return { moved: false, conflicts: [] };
   const named = await git(folder, ['config', 'user.email'], { quiet: true }),
     who = named ? [] : ['-c', 'user.name=Egret Migrate', '-c', 'user.email=migrate@localhost'],
-    merged = await git(folder, [...who, 'merge', '-q', '--no-edit', head], { quiet: true });
+    merged = await git(folder, [...who, 'merge', '-q', '-m', 'Take over what others finished', head], { quiet: true });
   if (merged !== undefined) return { moved: true, conflicts: [] };
   const conflicts = names(await git(folder, ['diff', '--name-only', '--diff-filter=U', '-z']));
   if (!conflicts.length) refuse('AUTO_GIT', `The work in ${folder} cannot take over what the project holds.`);
   return { moved: true, conflicts };
 }
 
-/** Moves the project on to what a folder holds, which has taken over everything in the project before. */
-export async function giveBack(project, id) {
-  await git(project, ['merge', '-q', '--ff-only', branchOf(id)]);
-  return (await git(project, ['rev-parse', 'HEAD'])).trim();
+/** Whether someone worked in the project itself. The time that Wing notes in its own file when it opens it is no work. */
+export async function changedByHand(project) {
+  const wings = 'wing.project.json';
+  await git(project, ['checkout', '-q', '--', wings], { quiet: true });
+  return (await git(project, ['status', '--porcelain'])).trim() !== '';
+}
+
+/**
+ * Moves the project on to what a folder holds, which has taken over everything in the project before. All its turns
+ * become one version there, so that the history of the project tells what was done and not how often it was tried.
+ */
+export async function giveBack(project, folder, id, message) {
+  await git(project, ['merge', '-q', '--squash', branchOf(id)]);
+  await keep(project, message);
+  const head = (await git(project, ['rev-parse', 'HEAD'])).trim();
+  await git(folder, ['reset', '-q', '--hard', head]);
+  return head;
 }
 
 /** Files that still hold the marks of two versions. */

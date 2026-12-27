@@ -287,12 +287,18 @@ export async function openSide(browser, name, shared) {
       return true;
     },
     async step(frames = 1) {
-      side.frames += frames;
-      for (let left = frames; left > 0; ) {
-        const leaves = await page.evaluate(count => window.__compare.step(count), left);
-        if (!leaves) return;
-        ({ left } = leaves);
-        await follow(leaves.to);
+      // Whoever watches sees a long way in parts, and both games at about the same place of it.
+      const most = shared.live ? 24 : frames;
+      for (let rest = frames; rest > 0; rest -= most) {
+        const part = Math.min(rest, most);
+        side.frames += part;
+        for (let left = part; left > 0; ) {
+          const leaves = await page.evaluate(count => window.__compare.step(count), left);
+          if (!leaves) break;
+          ({ left } = leaves);
+          await follow(leaves.to);
+        }
+        await shared.live?.moved(name, side.frames, devtools, screen, density);
       }
     },
     wait: milliseconds => side.step(Math.max(1, Math.round((milliseconds * 60) / 1000))),
@@ -315,6 +321,7 @@ export async function openSide(browser, name, shared) {
       return value;
     },
     async down(x, y) {
+      shared.live?.touched(name, [x / screen.width, y / screen.height]);
       await page.mouse.move(x, y);
       await page.mouse.down();
     },
@@ -370,7 +377,18 @@ export async function openSide(browser, name, shared) {
     /** Takes steps until the stage shows it, and says how many. */
     async until(what, { within = 600 } = {}) {
       for (let frames = 0; ; frames += 2) {
-        if (await side.shows(what)) return frames;
+        if (await side.shows(what)) {
+          const day = await page.evaluate(() => window.__compare.meet());
+          if (day !== undefined) shared.live?.met(name, side.frames);
+          // A game may take its chance from the time of day. So the new one goes by that of the original, whose own
+          // clock counts by the day and has to run on.
+          if (day !== undefined && name === 'old') shared.meeting?.tell(day);
+          if (day !== undefined && name === 'new') {
+            const told = await shared.meeting?.heard;
+            if (told !== undefined) await page.evaluate(at => window.__compare.setDay(at), told);
+          }
+          return frames;
+        }
         if (frames >= within) throw new Error(`Nothing on the stage shows ${JSON.stringify(what)}.`);
         await side.step(2);
       }
@@ -403,15 +421,18 @@ export async function openSide(browser, name, shared) {
     },
     /** Presses what shows these words or this picture. `off` moves the finger away from the middle, in stage units. */
     async tapOn(what, { frames, ...where } = {}) {
+      shared.live?.did(name, what);
       const { place } = await side.find(what, where);
       await side.tap(...place, frames);
     },
     /** Drags from what shows these words or this picture, by a way in stage units. */
     async dragOn(what, [byX, byY], { frames, ...where } = {}) {
+      shared.live?.did(name, what);
       const { place, away } = await side.find(what, where);
       await side.drag(...place, ...away(byX, byY), frames);
     },
     async close() {
+      shared.live?.over(name);
       await ask();
       side.device = (await within(3000, page.evaluate(deviceName))) ?? null;
       await context.close().catch(() => {});

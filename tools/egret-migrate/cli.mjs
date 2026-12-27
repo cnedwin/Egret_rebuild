@@ -37,11 +37,11 @@ import { buildUpgradeProfile, upgradeConvertedProject } from './upgrade.mjs';
 export { MIGRATE_CLI_VERSION };
 const skillSourceDir = fileURLToPath(new URL('./skill', import.meta.url));
 const requiredChecks = ['first-action', 'round-finished', 'restart', 'first-action-after-restart', 'save-restored'];
-const usage = `egret-migrate auto --source <Egret 5 project> --out <new project> [--run <folder of the migration>] [--agent claude|codex|<trusted mjs>]... [--model <claude|codex>=<model>]... [--effort <level>] [--workers <2>] [--explore <900>] [--steps <mjs>]... [--note <text>]... [--until plan] [--show] [--no-judge] [--no-scout] [--no-open] [--port <number>] [--id <project-id>] [--title <name>] [--language zh-CN] [--view 720x1280] [--density 1] [--storage <json>] [--query <a=b>] [--seed 7] [--turns <24>] [--page <index.html>] [--old <folder of a running build>] [--backend webgpu|webgl2] [--open-data-context <folder of the ranking of friends>] [--classic-modules <folder of an Egret 5 release>] [--engine <egret2d.mjs>] [--wing <folder of Egret Wing>] [--typescript <5.x module>] [--esbuild <module>] [--playwright <module>] [--executable <browser>] [--online]
+const usage = `egret-migrate auto --source <Egret 5 project> --out <new project> [--run <folder of the migration>] [--agent claude|codex|<trusted mjs>]... [--model <claude|codex>=<model>]... [--effort <level>] [--workers <2>] [--explore <900>] [--steps <mjs>]... [--note <text>]... [--until plan] [--show] [--stay] [--no-judge] [--no-scout] [--no-open] [--port <number>] [--id <project-id>] [--title <name>] [--language zh-CN] [--view 720x1280] [--density 1] [--storage <json>] [--query <a=b>] [--seed 7] [--turns <24>] [--page <index.html>] [--old <folder of a running build>] [--backend webgpu|webgl2] [--open-data-context <folder of the ranking of friends>] [--classic-modules <folder of an Egret 5 release>] [--engine <egret2d.mjs>] [--wing <folder of Egret Wing>] [--typescript <5.x module>] [--esbuild <module>] [--playwright <module>] [--executable <browser>] [--online]
 egret-migrate guard --project <project of the rewrite> [--from <version in Git>] [--out <new directory>] [--steps <mjs>]... [--view 720x1280] [--density 1] [--language zh-CN] [--backend webgpu|webgl2] [--seconds 300] [--wing <folder of Egret Wing>] [--playwright <module>] [--executable <browser>]
-egret-migrate study --source <Egret 5 project> --out <new directory> [--steps <trusted mjs>]... [--explore <seconds>] [--turns <24>] [--old <folder of a running build>] [--view 720x1280] [--density 1] [--language zh-CN] [--storage <json>] [--query <a=b>] [--seed 7] [--seconds 300] [--page <index.html>] [--classic-modules <folder of an Egret 5 release>] [--engine <egret2d.mjs>] [--typescript <5.x module>] [--esbuild <module>] [--playwright <module>] [--executable <browser>] [--headed] [--online] [--confined]
+egret-migrate study --source <Egret 5 project> --out <new directory> [--steps <trusted mjs>]... [--explore <seconds>] [--turns <24>] [--old <folder of a running build>] [--view 720x1280] [--density 1] [--language zh-CN] [--storage <json>] [--query <a=b>] [--seed 7] [--seconds 300] [--page <index.html>] [--classic-modules <folder of an Egret 5 release>] [--engine <egret2d.mjs>] [--typescript <5.x module>] [--esbuild <module>] [--playwright <module>] [--executable <browser>] [--headed] [--online] [--confined] [--live <directory>]
 egret-migrate rewrite --source <Egret 5 project> --study <directory of study> --out <new directory> [--id <project-id>] [--title <name>] [--language zh-CN] [--open-data-context <folder of the ranking of friends>] [--typescript <5.x module>] [--playwright <module>] [--executable <browser>]
-egret-migrate review --study <directory of study> --game <web pages of the rewrite, or its project> --out <new directory> [--steps <trusted mjs>]... [--project <project of the rewrite>] [--engine <egret2d.mjs>] [--old <folder of a running build>] [--view 720x1280] [--density 1] [--backend webgpu|webgl2] [--language zh-CN] [--storage <json>] [--query <a=b>] [--seed 7] [--seconds 300] [--playwright <module>] [--executable <browser>] [--headed] [--online] [--confined]
+egret-migrate review --study <directory of study> --game <web pages of the rewrite, or its project> --out <new directory> [--steps <trusted mjs>]... [--project <project of the rewrite>] [--engine <egret2d.mjs>] [--old <folder of a running build>] [--view 720x1280] [--density 1] [--backend webgpu|webgl2] [--language zh-CN] [--storage <json>] [--query <a=b>] [--seed 7] [--seconds 300] [--playwright <module>] [--executable <browser>] [--headed] [--online] [--confined] [--live <directory>]
 egret-migrate port --source <Egret 5 project or its published web build> --out <new directory> [--release] [--page <index.html>] [--classic-modules <folder of an Egret 5 release>] [--engine <egret2d.mjs>] [--backend webgl2|webgpu|auto] [--typescript <5.x module>] [--esbuild <module>]
 egret-migrate compare --ported <directory of port> --out <new directory> [--old <folder of the running Egret 5 build>] [--steps <trusted mjs>] [--turns <24>] [--view 720x1280] [--density 1] [--language zh-CN] [--query <a=b>] [--storage <json>] [--backend webgpu|webgl2] [--seed 7] [--seconds 300] [--raster gpu|cpu] [--playwright <module>] [--executable <browser>] [--headed] [--online]
 egret-migrate doctor [--cwd <directory>] [--engine <egret2d.mjs>]
@@ -491,7 +491,7 @@ const commands = {
       'executable'
     ],
     several: ['agent', 'model', 'steps', 'note', 'query'],
-    booleans: ['show', 'no-judge', 'no-scout', 'no-open', 'online']
+    booleans: ['show', 'stay', 'no-judge', 'no-scout', 'no-open', 'online']
   },
   guard: {
     need: ['project'],
@@ -513,8 +513,21 @@ const commands = {
   study: {
     need: ['source', 'out'],
     extra: [
-      ...['old', 'steps', 'explore', 'turns', 'view', 'density', 'language', 'query', 'storage', 'seed', 'seconds', 'page'],
-      ...['classic-modules', 'engine', 'typescript', 'esbuild', 'playwright', 'executable']
+      ...[
+        'old',
+        'steps',
+        'explore',
+        'turns',
+        'view',
+        'density',
+        'language',
+        'query',
+        'storage',
+        'seed',
+        'seconds',
+        'page'
+      ],
+      ...['classic-modules', 'engine', 'typescript', 'esbuild', 'playwright', 'executable', 'live']
     ],
     several: ['query', 'steps'],
     booleans: ['headed', 'online', 'confined']
@@ -527,7 +540,7 @@ const commands = {
     need: ['study', 'game', 'out'],
     extra: [
       ...['project', 'steps', 'old', 'view', 'density', 'backend', 'language', 'query', 'storage', 'seed', 'seconds'],
-      ...['engine', 'playwright', 'executable']
+      ...['engine', 'playwright', 'executable', 'live']
     ],
     several: ['query', 'steps'],
     booleans: ['headed', 'online', 'confined']

@@ -76,7 +76,8 @@ export function nameOnStage(told, n) {
       ...pictures.map(picture => ({ picture })),
       ...words.filter(text => /\d/.test(text)).map(text => ({ text }))
     ];
-  const count = what => drawn(told).filter(one => (what.text ? wordsOf(one) === what.text : one.picture === what.picture));
+  const count = what =>
+    drawn(told).filter(one => (what.text ? wordsOf(one) === what.text : one.picture === what.picture));
   const alone = names.find(what => finds(what) && count(what).every(one => own.has(one.n)));
   if (alone) return alone.text && Object.keys(alone).length === 1 ? alone.text : alone;
   // One of several that look alike, as a button in every row: named by the nearest words that no other row has.
@@ -85,8 +86,7 @@ export function nameOnStage(told, n) {
       .filter(one => !own.has(one.n))
       .map(wordsOf)
       .filter(text => text && text.length <= 60 && !/\d/.test(text) && count({ text }).length === 1);
-    for (const near of beside)
-      for (const what of names) if (finds({ ...what, near })) return { ...what, near };
+    for (const near of beside) for (const what of names) if (finds({ ...what, near })) return { ...what, near };
   }
   const called = node.id ?? node.name;
   return (called && finds({ name: called }) && { name: called }) || names.find(finds) || null;
@@ -120,7 +120,7 @@ const lineOf = one =>
  * is asked again whenever something can only be reached from the start. Ends when nothing is left to press, or after
  * `milliseconds`.
  */
-export async function exploreGame({ open, milliseconds, tell = () => {} }) {
+export async function exploreGame({ open, milliseconds, tell = () => {}, live }) {
   const until = Date.now() + milliseconds,
     screens = new Map(),
     runs = [],
@@ -158,6 +158,7 @@ export async function exploreGame({ open, milliseconds, tell = () => {} }) {
       };
       screens.set(key, screen);
       tell(`${screens.size} screens, now ${screen.title}`);
+      live?.found();
       run.finds.push(screen.title);
       run.shots.push({ at: run.path.length, name: screen.title });
     }
@@ -188,6 +189,7 @@ export async function exploreGame({ open, milliseconds, tell = () => {} }) {
   /** Does one thing. The frames that went by are noted even when it could not be done, or the way would not hold. */
   const act = async one => {
     const before = side.frames;
+    live?.say({ part: Math.min(0.99, 1 - (until - Date.now()) / milliseconds) });
     try {
       if (one.kind === 'watch') await side.step(one.frames);
       else if (one.kind === 'drag') await side.dragOn(one.what, one.by, { within: 30 });
@@ -267,7 +269,8 @@ export async function exploreGame({ open, milliseconds, tell = () => {} }) {
       await begin();
       try {
         for (const one of again) {
-          if (one.kind !== 'watch') await side[one.kind === 'drag' ? 'dragOn' : 'tapOn'](one.what, ...(one.by ? [one.by] : []));
+          if (one.kind !== 'watch')
+            await side[one.kind === 'drag' ? 'dragOn' : 'tapOn'](one.what, ...(one.by ? [one.by] : []));
           else await side.step(one.frames);
           run.path.push(one);
         }

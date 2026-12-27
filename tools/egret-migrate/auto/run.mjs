@@ -13,7 +13,7 @@ import { MIGRATE_VERSION, TARGET_ENGINE_VERSION } from '../compat/versions.mjs';
 import { refuse } from '../inspect.mjs';
 import { findAgents, takeTurn } from './agents.mjs';
 import { readJson } from './gates.mjs';
-import { beginVersions, closeFolder, git, keep } from './git.mjs';
+import { beginVersions, closeFolder, keep, standStill } from './git.mjs';
 import { handOver } from './handover.mjs';
 import { isPiece, workThrough, writeParts } from './jobs.mjs';
 import { planWork } from './plan.mjs';
@@ -37,12 +37,24 @@ const EXPLORE_SECONDS = 900,
 const posix = file => file.split(path.sep).join('/');
 
 /** One command of this tool as a process of its own, which ends with the migration. It answers with what it prints. */
-export function runCommand(args, { signal, tell = () => {} }) {
+export function runCommand(args, { signal, tell = () => {}, live }) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [COMMAND, ...args], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '',
-      told = '';
-    const end = () => child.kill();
+      told = '',
+      last = '';
+    // What the command shows of its games while it plays them.
+    const watch =
+        live &&
+        setInterval(() => {
+          try {
+            const now = fs.readFileSync(path.join(live.folder, 'now.json'), 'utf8');
+            if (now !== last) live.tell(JSON.parse((last = now)));
+          } catch {
+            // There is nothing to see yet.
+          }
+        }, 400),
+      end = () => child.kill();
     process.on('exit', end);
     signal?.addEventListener('abort', end, { once: true });
     child.stdout.setEncoding('utf8').on('data', part => (out += part));
@@ -52,6 +64,7 @@ export function runCommand(args, { signal, tell = () => {} }) {
       if (line) tell(line.trim());
     });
     const over = () => {
+      clearInterval(watch);
       process.off('exit', end);
       signal?.removeEventListener('abort', end);
     };
@@ -106,8 +119,8 @@ function whyNotPlayed(summary, ledger) {
 }
 
 /** Runs a migration to its end, or on from where it stopped. `begun(state, wake)` is called once its folder is
- * open, and `wake` ends whatever it waits for. */
-export async function autoMigrate(options, { signal, begun = () => {} } = {}) {
+ * open, and `wake` ends whatever it waits for. With `stay` the run waits at its end for what is asked on its page. */
+export async function autoMigrate(options, { signal, stay = false, begun = () => {} } = {}) {
   const out = path.resolve(options.out),
     folder = path.resolve(options.run ?? `${out}-migration`),
     known = isFile(path.join(folder, 'run.json'));
@@ -129,14 +142,15 @@ export async function autoMigrate(options, { signal, begun = () => {} } = {}) {
   // What is given now counts from now on. The source, the project and the language stay as they were.
   const { source: _source, out: _out, run: _run, language: _language, ...now } = options;
   Object.assign(run.options, Object.fromEntries(Object.entries(now).filter(([, value]) => value !== undefined)));
-  Object.assign(run, { status: 'running', paused: false, failure: undefined });
+  Object.assign(run, { ...{ status: 'running', paused: false, leaving: false }, failure: undefined, ended: undefined });
   for (const job of run.jobs)
     if (!['waiting', 'done'].includes(job.status)) {
       // What was set aside gets another chance, with what the user said since.
       const rested = job.status === 'aside';
       Object.assign(job, { status: 'waiting', idle: 0, again: true, why: undefined });
       if (rested) Object.assign(job, { best: undefined, session: undefined, looks: 0 });
-      if (rested || !job.session) job.next = undefined;
+      // Someone who begins anew needs the whole task. That of a comparison is whole already.
+      if (rested || (!job.session && isPiece(job))) job.next = undefined;
     }
 
   let wake = () => {};
@@ -195,21 +209,46 @@ export async function autoMigrate(options, { signal, begun = () => {} } = {}) {
             .map(file => path.join(place, file))
         : [];
 
+  /** The folder in which a command shows its games, empty at first, and who hears of it. */
+  const liveOf = detail => {
+    const place = own('live');
+    fs.rmSync(place, { recursive: true, force: true });
+    return { folder: place, tell: now => state.live({ ...detail, ...now }) };
+  };
+
   /** Studies the original into a new folder below the run, with these steps. */
   async function study(name, more) {
-    const place = own(name);
+    const place = own(name),
+      show = liveOf({ stage: 'study', act: 'plays' });
     fs.rmSync(place, { recursive: true, force: true });
     const summary = await runCommand(
-      ['study', '--source', source, '--out', place, ...flags(given, FOR_STUDY), ...common(), ...more],
-      { signal, tell: live('study') }
+      [
+        ...['study', '--source', source, '--out', place, '--live', show.folder],
+        ...flags(given, FOR_STUDY),
+        ...common(),
+        ...more
+      ],
+      { signal, live: show }
     );
     return { place: name, summary };
   }
   const takeStudy = ({ place, summary }) => {
     const { units, does, ran = 0, skins, skinsSeen = 0 } = summary,
       seen = readJson(path.join(own(place), 'ledger.json')).play?.scenes ?? [],
-      screens = seen.map(({ name, picture }) => ({ name, picture })).filter(one => one.picture);
-    state.change(() => (run.study = { place, units, does, ran, skins, skinsSeen, screens }));
+      ways = stepsIn(own('steps')).map(file => path.basename(file, '.mjs'));
+    state.change(() => {
+      run.study = { place, units, does, ran, skins, skinsSeen };
+      // The album: every screen that was seen of the original. What becomes of it is put beside it.
+      run.screens = Object.fromEntries(
+        seen
+          .filter(one => one.picture)
+          .map(({ name, picture }) => {
+            const way = ways.find(one => name.startsWith(`${one}: `)) ?? ways[0] ?? '',
+              key = name.startsWith(`${way}: `) ? name : `${way}: ${name}`;
+            return [key, { way, name: key, old: `${place}/${picture}`, status: 'old' }];
+          })
+      );
+    });
     state.note('studied', { does, ran, skins, skinsSeen });
   };
 
@@ -321,15 +360,23 @@ export async function autoMigrate(options, { signal, begun = () => {} } = {}) {
       fs.cpSync(own('steps'), path.join(out, 'design/steps'), { recursive: true });
       await openWing();
       const plan = readJson(path.join(out, 'design/plan.json')),
-        { page } = readJson(path.join(own(run.study.place), 'ledger.json')),
+        ledger = readJson(path.join(own(run.study.place), 'ledger.json')),
+        { page } = ledger,
         pieces = planWork(plan, given.size ?? {});
       // The modules of rules that were kept, but whose types have to be mended.
-      const loose = plan.kept.filter(file => /^\s*\/\/ @ts-nocheck/.test(fs.readFileSync(path.join(out, file), 'utf8')));
+      const loose = plan.kept.filter(file =>
+        /^\s*\/\/ @ts-nocheck/.test(fs.readFileSync(path.join(out, file), 'utf8'))
+      );
       if (loose.length && pieces[0]) pieces[0].mend = loose;
       writeParts(out, pieces);
       await beginVersions(out, `Begin ${run.title} in Egret ${TARGET_ENGINE_VERSION}`);
       const view = readView(given.view) ?? [page['content-width'] ?? 720, page['content-height'] ?? 1280].map(Number);
-      state.change(() => (run.jobs = [...pieces.map(freshJob), ...walksFor(stepsIn(own('steps')), pieces, view)]));
+      state.change(() => {
+        run.jobs = [
+          ...pieces.map(piece => freshJob(piece, albumOf(piece, ledger, run.screens))),
+          ...walksFor(stepsIn(own('steps')), pieces, view)
+        ];
+      });
       state.note('planned', { pieces: pieces.length, walks: run.jobs.length - pieces.length });
     });
     if (given.until === 'plan') {
@@ -338,61 +385,71 @@ export async function autoMigrate(options, { signal, begun = () => {} } = {}) {
     }
 
     const blank = readJson(path.join(own(run.study.place), 'ledger.json'));
-    await stage(
-      'write',
-      async () => {
-        await openWing();
-        let pages;
-        const kit = {
-          ...{ project: out, work: own('work'), blank, agents, signal, rest },
-          ...{ typescript: tools.typescript, workers: given.workers ?? WORKERS, effort: given.effort },
-          ...{ judge: given.judge !== false, language: languageOf(given) },
-          screensOf: job => screensOf(job, blank),
-          async play(job, steps) {
-            // The game is exported anew when anything of it changed.
-            const place = own('pages'),
-              head = (await git(out, ['rev-parse', 'HEAD'])).trim();
-            if (pages !== head) {
-              fs.rmSync(place, { recursive: true, force: true });
-              await wing.pages(wing.project, place);
-              pages = head;
-            }
-            const report = own(`reviews/${job.id}-${(job.plays ?? 0) + 1}`);
-            fs.rmSync(report, { recursive: true, force: true });
-            // The last ones are enough to see what changed.
-            fs.rmSync(own(`reviews/${job.id}-${(job.plays ?? 0) - 2}`), { recursive: true, force: true });
-            await runCommand(
-              [
-                ...['review', '--study', own(run.study.place), '--game', place, '--project', out, '--out', report],
-                ...steps.flatMap(one => ['--steps', path.join(out, 'design/steps', one)]),
-                ...flags({ ...given, ...(job.density && { density: job.density }) }, FOR_REVIEW),
-                ...flags({ view: job.view ?? given.view }, ['view']),
-                ...toolFlags(['typescript', 'esbuild']),
-                '--confined'
-              ],
-              { signal, tell: what => state.live({ job: job.id, act: 'plays', what }) }
-            );
-            return { ...readJson(path.join(report, 'review.json')), out: report };
-          }
-        };
-        await workThrough(state, kit);
-      },
-      { always: run.jobs.some(one => one.status !== 'done') }
-    );
-
-    await stage(
-      'hand-over',
-      async () => {
-        await handOver(state, { project: out, blank, language: given.language });
-        await keep(out, 'Say how to go on with the game');
-      },
-      { always: true }
-    );
-    const aside = run.jobs.filter(one => one.status === 'aside');
-    Object.assign(run, { status: aside.length ? 'needs you' : 'finished', ended: new Date().toISOString() });
-    state.note(aside.length ? 'needs-you' : 'finished', { aside: aside.length });
-    if (!aside.length)
-      for (const job of run.jobs) await closeFolder(out, path.join(own('work'), job.id), job.id, { drop: true });
+    let pages;
+    const kit = {
+      ...{ project: out, work: own('work'), blank, agents, signal, rest },
+      ...{ typescript: tools.typescript, workers: given.workers ?? WORKERS, effort: given.effort },
+      ...{ judge: given.judge !== false, language: languageOf(given) },
+      screensOf: job => screensOf(job, blank),
+      async play(job, steps, inProject) {
+        const place = own('pages'),
+          still = own('shown');
+        await inProject(async () => {
+          const head = await standStill(out, still);
+          // The game is exported anew when anything of it changed.
+          if (pages === head) return;
+          fs.rmSync(place, { recursive: true, force: true });
+          await wing.pages(wing.project, place);
+          pages = head;
+        });
+        const show = liveOf({ job: job.id, act: 'plays' }),
+          report = own(`reviews/${job.id}-${(job.plays ?? 0) + 1}`);
+        fs.rmSync(report, { recursive: true, force: true });
+        // The last ones are enough to see what changed.
+        fs.rmSync(own(`reviews/${job.id}-${(job.plays ?? 0) - 2}`), { recursive: true, force: true });
+        await runCommand(
+          [
+            ...['review', '--study', own(run.study.place), '--game', place, '--project', still, '--out', report],
+            ...steps.flatMap(one => ['--steps', path.join(still, 'design/steps', one)]),
+            ...flags({ ...given, ...(job.density && { density: job.density }) }, FOR_REVIEW),
+            ...flags({ view: job.view ?? given.view }, ['view']),
+            ...toolFlags(['typescript', 'esbuild']),
+            ...['--confined', '--live', show.folder]
+          ],
+          { signal, live: show }
+        );
+        return { ...readJson(path.join(report, 'review.json')), out: report };
+      }
+    };
+    for (;;) {
+      await stage(
+        'write',
+        async () => {
+          await openWing();
+          await workThrough(state, kit);
+        },
+        { always: run.jobs.some(one => one.status !== 'done') }
+      );
+      await stage(
+        'hand-over',
+        async () => {
+          await handOver(state, { project: out, blank, language: given.language });
+          await keep(out, 'Say how to go on with the game');
+        },
+        { always: true }
+      );
+      const aside = run.jobs.filter(one => one.status === 'aside').length;
+      Object.assign(run, { status: aside ? 'needs you' : 'finished', ended: new Date().toISOString() });
+      state.note(aside ? 'needs-you' : 'finished', { aside });
+      state.save();
+      // Whoever watches may look through everything and ask for changes. The run ends when they are done.
+      while (stay && !run.leaving && !run.jobs.some(one => one.status === 'waiting')) await rest(0.05);
+      if (!run.jobs.some(one => one.status === 'waiting') || run.leaving) break;
+      state.change(() => Object.assign(run, { status: 'running', ended: undefined }));
+    }
+    if (run.status === 'finished')
+      for (const { id } of [...run.jobs, { id: 'shown' }])
+        await closeFolder(out, id === 'shown' ? own(id) : path.join(own('work'), id), id, { drop: true });
     return answerOf(state);
   } catch (error) {
     if (signal?.aborted) {
@@ -410,8 +467,27 @@ export async function autoMigrate(options, { signal, begun = () => {} } = {}) {
 }
 
 const languageOf = ({ language }) => (language && !/^zh/i.test(language) ? 'English' : 'Chinese');
-const readView = view => /^(\d+)x(\d+)$/.exec(view ?? '')?.slice(1).map(Number);
-const freshJob = piece => ({ ...piece, status: 'waiting', turns: 0, looks: 0, does: 0, done: 0 });
+const readView = view =>
+  /^(\d+)x(\d+)$/
+    .exec(view ?? '')
+    ?.slice(1)
+    .map(Number);
+const freshJob = (piece, screens) => ({ ...piece, screens, status: 'waiting', turns: 0, looks: 0, does: 0, done: 0 });
+/** The screens of the album on which the interfaces of a piece were seen. */
+function albumOf(piece, ledger, screens) {
+  const pictures = new Set(screensOf(piece, ledger));
+  return Object.entries(screens ?? {})
+    .filter(([, one]) => pictures.has(path.basename(one.old, '.png')))
+    .map(([key]) => key);
+}
+
+/** What a player presses on a way, in the words of the game: they tell people what the way is about. */
+export function tapsIn(text) {
+  const taps = [...text.matchAll(/\.tapOn\(\s*(?:(['"`])(.*?)\1|\{\s*"?(?:text|has)"?:\s*(['"`])(.*?)\3)/g)].map(
+    ([, , words, , more]) => (words ?? more).trim()
+  );
+  return taps.filter((one, n) => one && one !== taps[n - 1]).slice(0, 12);
+}
 
 /** The jobs that play the ways through the game. Each waits for the pieces whose code runs on it. */
 function walksFor(steps, pieces, view) {
@@ -419,7 +495,7 @@ function walksFor(steps, pieces, view) {
     const name = path.basename(file, '.mjs'),
       taking = pieces.filter(one => one.steps.includes(name));
     return {
-      ...{ id: `way-${name}`, kind: 'walk', names: [name], title: name },
+      ...{ id: `way-${name}`, kind: 'walk', names: [name], title: name, taps: tapsIn(fs.readFileSync(file, 'utf8')) },
       ...{ needs: taking.map(one => one.id), units: taking.flatMap(one => one.units), steps: [path.basename(file)] },
       ...{ places: [], skins: [], files: [], free: true, status: 'waiting', turns: 0 }
     };
@@ -440,8 +516,12 @@ function walksFor(steps, pieces, view) {
 
 /** The pictures of the original on which the interfaces of a piece were seen. */
 function screensOf(piece, ledger) {
-  const worn = new Set(ledger.units.filter(unit => piece.units.includes(unit.id)).flatMap(unit => unit.skins ?? []));
-  return [...new Set(ledger.skins.filter(skin => worn.has(skin.file)).flatMap(skin => skin.seen))].slice(0, 24);
+  const worn = new Set(ledger.units.filter(unit => piece.units.includes(unit.id)).flatMap(unit => unit.skins ?? [])),
+    seen = new Set(ledger.skins.filter(skin => worn.has(skin.file)).flatMap(skin => skin.seen));
+  return (ledger.play?.scenes ?? [])
+    .filter(one => seen.has(one.name) && one.picture)
+    .map(one => path.basename(one.picture, '.png'))
+    .slice(0, 24);
 }
 
 /** What an agent needs to find ways through the original: its texts, what was seen of it, and the steps so far. */

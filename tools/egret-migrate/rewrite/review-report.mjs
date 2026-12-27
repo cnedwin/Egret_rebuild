@@ -333,7 +333,7 @@ function heads({ status, view, backend, fineness, starts = [], unanswered, chang
 }
 
 /** Everything that is worth a line about a screen, the worst first. */
-function screenNotes({ words = [], regions = [], sizes, slower, apart, errors = [], purpose }) {
+export function screenNotes({ words = [], regions = [], sizes, slower, apart, errors = [], purpose }) {
   const order = one => rank[one.status] ?? rank.same,
     told = regions.filter(one => one.status !== 'same'),
     alike = regions.length - told.length;

@@ -9,16 +9,32 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { screenNotes } from '../rewrite/review-report.mjs';
+import { screenKey } from './jobs.mjs';
 
 const beside = path.dirname(fileURLToPath(import.meta.url)),
   HOST = '127.0.0.1',
   /** The files of the page: next to this module, or in `auto` beside the single file that the tool is packed as. */
-  own = name =>
-    [path.join(beside, name), path.join(beside, 'auto', name)].find(file => fs.existsSync(file)) ??
-    path.join(beside, name),
+  home = [beside, path.join(beside, 'auto')].find(folder => fs.existsSync(path.join(folder, 'page'))),
+  PAGE = {
+    '/': ['page/index.html', 'text/html'],
+    '/style.css': ['page/style.css', 'text/css'],
+    '/app.mjs': ['page/app.mjs', 'text/javascript'],
+    '/words.mjs': ['words.mjs', 'text/javascript']
+  },
   TYPES = { png: 'image/png', jpg: 'image/jpeg', html: 'text/html', json: 'application/json', md: 'text/plain' },
   /** What of the folder of a run the page may show. */
-  SHOWN = /^(?:reviews\/|study[^/]*\/(?:pictures|README)|report\.md$)/;
+  SHOWN = /^(?:reviews\/|live\/(?:old|new|seen-\d+)\.jpg$|study[^/]*\/pictures\/|report\.md$)/;
+
+/** What a comparison says of one screen of the album, each in both languages. */
+function notesOf({ run, folder }, key) {
+  const screen = run.screens?.[key],
+    { report } = screen?.elsewhere ?? screen ?? {};
+  if (!report) return [];
+  const { screens } = JSON.parse(fs.readFileSync(path.join(folder, report, 'review.json'), 'utf8')),
+    one = screens.list.find(other => screenKey(other) === key);
+  return one ? screenNotes(one) : [];
+}
 
 /** Serves the page of `state`. `act(what, body)` does what is asked for on it. */
 export async function serveRun(state, { port = 0, act }) {
@@ -42,14 +58,22 @@ export async function serveRun(state, { port = 0, act }) {
         { host, cookie = '', origin } = request.headers;
       // A page of another site can lead a name of its own to this computer. It cannot give the right one here.
       if (![address, address.replace(HOST, 'localhost')].includes(host)) return answer(response, 403, 'text/plain', '');
+      const [file, type] = PAGE[url.pathname] ?? [],
+        page = () => answer(response, 200, type, fs.readFileSync(path.join(home, file)));
       if (url.pathname === '/' && url.searchParams.get('key') === key) {
         response.setHeader('set-cookie', `migrate-${server.address().port}=${key}; HttpOnly; SameSite=Strict; Path=/`);
-        return answer(response, 200, 'text/html', fs.readFileSync(own('page.html')));
+        return page();
       }
       if (!cookie.split(/; */).includes(`migrate-${server.address().port}=${key}`))
         return answer(response, 403, 'text/plain', 'Open the address that the terminal shows.');
-      if (url.pathname === '/') return answer(response, 200, 'text/html', fs.readFileSync(own('page.html')));
-      if (url.pathname === '/words.mjs') return answer(response, 200, 'text/javascript', fs.readFileSync(own('words.mjs')));
+      if (file) return page();
+      if (url.pathname === '/notes')
+        return answer(
+          response,
+          200,
+          'application/json',
+          JSON.stringify(notesOf(state, url.searchParams.get('screen')))
+        );
       if (url.pathname === '/live') {
         response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
         const send = message => response.write(`data: ${JSON.stringify(message)}\n\n`);
@@ -65,18 +89,25 @@ export async function serveRun(state, { port = 0, act }) {
         return undefined;
       }
       if (url.pathname.startsWith('/files/')) {
-        const name = decodeURIComponent(url.pathname.slice(7)),
-          file = path.resolve(state.folder, name),
-          type = TYPES[path.extname(file).slice(1)];
-        if (!file.startsWith(state.folder + path.sep) || !type || !SHOWN.test(path.relative(state.folder, file).split(path.sep).join('/')) || !fs.existsSync(file))
+        const wanted = path.resolve(state.folder, decodeURIComponent(url.pathname.slice(7))),
+          kind = TYPES[path.extname(wanted).slice(1)],
+          within = path.relative(state.folder, wanted).split(path.sep).join('/');
+        if (!wanted.startsWith(state.folder + path.sep) || !kind || !SHOWN.test(within) || !fs.existsSync(wanted))
           return answer(response, 404, 'text/plain', '');
-        response.writeHead(200, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
-        return void fs.createReadStream(file).pipe(response);
+        response.writeHead(200, {
+          'content-type': kind === 'text/plain' ? `${kind}; charset=utf-8` : kind,
+          // Pictures of a report never change. What is live does all the time.
+          'cache-control':
+            within.startsWith('live/') || !kind.startsWith('image/') ? 'no-store' : 'private, max-age=3600',
+          'x-content-type-options': 'nosniff'
+        });
+        return void fs.createReadStream(wanted).pipe(response);
       }
       if (url.pathname === '/do' && request.method === 'POST') {
         if (origin && new URL(origin).host !== host) return answer(response, 403, 'text/plain', '');
         let text = '';
-        for await (const part of request) if ((text += part).length > 20_000) return answer(response, 413, 'text/plain', '');
+        for await (const part of request)
+          if ((text += part).length > 20_000) return answer(response, 413, 'text/plain', '');
         const { act: what, ...body } = JSON.parse(text);
         await act(what, body);
         return answer(response, 200, 'application/json', '{}');

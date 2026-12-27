@@ -14,6 +14,7 @@ import { hash, json, refuse } from '../inspect.mjs';
 import { findCompiler, portProject } from '../port.mjs';
 import { exportsOf, playConfined } from './confined.mjs';
 import { countsOf, createRunCheck } from './coverage.mjs';
+import { createLive, framesIn } from './live.mjs';
 import { drawnPictures, namesToAsk } from './drawn.mjs';
 import { exploreGame } from './explore.mjs';
 import { hearSounds, playedSounds, printSounds, stampEvents } from './game-page.mjs';
@@ -103,6 +104,7 @@ export async function loadSteps(files, code, confined = false) {
       run,
       storage,
       query,
+      frames: framesIn(fs.readFileSync(file, 'utf8')),
       name: names(loaded.some(one => one.name === name) ? `${name}-${index + 1}` : name)
     });
   }
@@ -609,6 +611,7 @@ async function play(options, steps, shared) {
   const servers = [],
     runs = steps.length ? steps : [{ name: 'tour' }],
     browser = await openBrowser(options, 'gpu'),
+    live = options.live && createLive(options.live),
     fileOf = createFileNames();
   fs.mkdirSync(path.join(shared.out, 'pictures'));
   let played;
@@ -621,7 +624,8 @@ async function play(options, steps, shared) {
         servers,
         fileOf,
         several: runs.length > 1,
-        query: queryOf(options, one.query)
+        query: queryOf(options, one.query),
+        live: live?.way(index, runs.length, one.frames)
       }).catch(({ message }) => ({
         // As when a page never finishes loading. What the others saw and what was read stay.
         ...{ scenes: [], sounds: [], counted: [], drawn: [], shaders: [], errors: [], unanswered: [], frames: 0 },
@@ -657,14 +661,16 @@ async function play(options, steps, shared) {
 async function explore(options, { out, root, start, keys }) {
   const servers = [],
     milliseconds = (options.explore ?? 180) * 1000,
+    live = options.live && createLive(options.live),
     browser = await openBrowser(options, 'gpu');
   let found;
   try {
     found = await exploreGame({
-      milliseconds,
+      ...{ milliseconds, live },
       tell: line => options.tell?.(`Exploring: ${line}`),
       open: () =>
         openSide(browser, 'old', {
+          live: live?.way(0, 1, 0),
           ...{ root, classic: true, out, servers, keys, milliseconds, fileOf: createFileNames() },
           ...{ view: viewOf(options.view, start), density: options.density ?? 1 },
           ...{ language: options.language ?? 'zh-CN', control: controlOf(options), query: queryOf(options) },
@@ -685,7 +691,12 @@ async function explore(options, { out, root, start, keys }) {
   return {
     steps: await loadSteps(files, 'STUDY_INPUT'),
     told: {
-      screens: screens.map(one => ({ name: one.title, parts: one.parts, presses: one.presses.size, deep: one.path.length })),
+      screens: screens.map(one => ({
+        name: one.title,
+        parts: one.parts,
+        presses: one.presses.size,
+        deep: one.path.length
+      })),
       ...{ files: found.files.map(({ name, screens: shows }) => ({ file: `steps/${name}.mjs`, screens: shows })) },
       ...{ left, trouble }
     }

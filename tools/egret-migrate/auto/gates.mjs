@@ -10,7 +10,7 @@ import path from 'node:path';
 import { json } from '../inspect.mjs';
 import { ledgerNote } from '../rewrite/review-report.mjs';
 import { checkLedger } from '../rewrite/review.mjs';
-import { addedLines, baseOf, changedFiles, DESK, putBack, withMarks } from './git.mjs';
+import { addedLines, baseOf, changedFiles, DESK, git, putBack, withMarks } from './git.mjs';
 
 const TYPES_MS = 5 * 60_000,
   TESTS_MS = 3 * 60_000,
@@ -72,7 +72,8 @@ export async function runTests(folder, { signal }) {
     { code, text, late } = await runNode(
       [
         ...['--permission', `--allow-fs-read=${own}`, '--test', '--test-isolation=none', '--test-reporter=tap'],
-        ...files.sort().map(file => path.join(own, 'tests', file))
+        // By their full names they are not found: that would take a look at the folders above.
+        ...files.sort().map(file => `tests/${file.split(path.sep).join('/')}`)
       ],
       { cwd: own, milliseconds: TESTS_MS, signal, env: { NODE_NO_WARNINGS: '1', SystemRoot: process.env.SystemRoot } }
     );
@@ -187,11 +188,23 @@ export function notOwn(changed, piece, pieces) {
 /** The module in which a piece tells the game of its screens and windows. */
 export const partPlace = ({ id }) => `src/parts/${id}.ts`;
 
+/** The steps files that take fewer pictures than before. An agent may not get rid of a difference that way. */
+async function shortened(folder, base, files) {
+  const shots = text => new Set([...text.matchAll(/\.shot\(\s*(['"`])(.*?)\1/g)].map(([, , name]) => name)),
+    found = [];
+  for (const file of files.filter(one => /^design\/steps\/.*\.mjs$/.test(one))) {
+    const before = await git(folder, ['show', `${base}:${file}`], { quiet: true }),
+      now = textIn(folder)(file) ?? '';
+    if (before !== undefined && [...shots(before)].some(name => !shots(now).has(name))) found.push(file);
+  }
+  return found;
+}
+
 /** Goes through everything, and says how much is left. `lines` is told to the agent that writes the piece. */
 export async function checkPiece({ project, folder, piece, pieces, blank, typescript, signal }) {
   const changed = await changedFiles(project, folder),
     base = await baseOf(project, folder),
-    foreign = notOwn(changed, piece, pieces);
+    foreign = [...notOwn(changed, piece, pieces), ...(await shortened(folder, base, changed))];
   if (foreign.length) await putBack(folder, base, foreign);
   const own = changed.filter(file => !foreign.includes(file)),
     marks = withMarks(folder, own),
@@ -206,7 +219,10 @@ export async function checkPiece({ project, folder, piece, pieces, blank, typesc
     ['Tests that fail:', tests],
     ['Against the rules of the guide:', habits],
     [`Open in ${LEDGER}:`, ledger.open],
-    ['These files belong to the tool or to another piece, and were put back as they were:', foreign]
+    [
+      'These files belong to the tool or to another piece, or are steps that lost a picture. They were put back:',
+      foreign
+    ]
   ];
   return {
     changed: own,

@@ -152,7 +152,8 @@ export function planWork(plan, { lines = MOST_LINES, things = MOST_THINGS } = {}
   if (fits([...common])) chunks[0].push(...layers.flat());
   else {
     const place = new Map(),
-      weight = circle => Math.max(...circle.map(one => users(one).length)) + (circle.some(one => bases.has(one)) ? all.length : 0),
+      weight = circle =>
+        Math.max(...circle.map(one => users(one).length)) + (circle.some(one => bases.has(one)) ? all.length : 0),
       first = new Set();
     // The circles that most files use, each with everything below it, as long as they fit.
     const below = new Map();

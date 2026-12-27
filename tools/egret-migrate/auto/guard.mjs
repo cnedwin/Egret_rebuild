@@ -36,7 +36,10 @@ export async function guardProject(options, { signal, tell = () => {} } = {}) {
       .sort();
   if (!steps.length) refuse('GUARD_INPUT', 'The project has no steps in design/steps. Name some with --steps.');
 
-  const tools = await gatherTools({ ...options, source: project }, { signal, tell: (code, { what }) => tell(`${code}: ${what}`) }),
+  const tools = await gatherTools(
+      { ...options, source: project },
+      { signal, tell: (code, { what }) => tell(`${code}: ${what}`) }
+    ),
     out = path.resolve(options.out ?? path.join(os.tmpdir(), `egret-guard-${Date.now()}`)),
     work = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-migrate-guard-')),
     earlier = path.join(work, 'earlier'),
@@ -47,7 +50,10 @@ export async function guardProject(options, { signal, tell = () => {} } = {}) {
     const pagesOf = async (place, name) => {
       tell(`Exporting ${name}`);
       const own = readJson(path.join(place, 'wing.project.json'));
-      return wing.pages(await wing.open(place, own.engine ?? engine ?? engineVersion), path.join(work, `${name}-pages`));
+      return wing.pages(
+        await wing.open(place, own.engine ?? engine ?? engineVersion),
+        path.join(work, `${name}-pages`)
+      );
     };
     await git(project, ['worktree', 'add', '-q', '--detach', earlier, commit]);
     const place = path.join(earlier, within),

@@ -21,8 +21,14 @@ const TURN_MS = 60 * 60_000,
 
 /** What stops an agent that is no fault of its work, by what it says. */
 const CAUSES = [
-  ['sandbox', /setup helper exited with status|orchestrator_helper|sandbox (?:setup )?failed|failed to \S+ \S* ?sandbox/i],
-  ['signed-out', /not (?:logged|signed) in|isn't signed in|please run \/login|codex login|log ?in required|authentication error|unauthori[sz]ed|invalid api key/i],
+  [
+    'sandbox',
+    /setup helper exited with status|orchestrator_helper|sandbox (?:setup )?failed|failed to \S+ \S* ?sandbox/i
+  ],
+  [
+    'signed-out',
+    /not (?:logged|signed) in|isn't signed in|please run \/login|codex login|log ?in required|authentication error|unauthori[sz]ed|invalid api key/i
+  ],
   ['quota', /usage limit|insufficient_quota|exceeded your|quota (?:exceeded|reached)|out of credits|credit balance/i],
   ['busy', /rate.?limit|too many requests|\b429\b|overloaded|\b529\b/i],
   ['disk', /ENOSPC|no space left on device|not enough space on the disk/i],
@@ -59,9 +65,7 @@ function findCommand(name) {
 function commandLine(file, args) {
   if (process.platform !== 'win32' || /\.exe$/i.test(file)) return { file, args };
   const quote = one =>
-    /[\s"&|<>^()]|^$/.test(one)
-      ? `"${one.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`
-      : one;
+    /[\s"&|<>^()]|^$/.test(one) ? `"${one.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"` : one;
   return {
     file: process.env.ComSpec || 'cmd.exe',
     args: ['/d', '/s', '/c', `"${[file, ...args].map(quote).join(' ')}"`],
@@ -132,7 +136,13 @@ function argumentsOf(agent, { session, readOnly, effort, answer }) {
   }
   return [
     ...(session
-      ? ['exec', 'resume', '--skip-git-repo-check', '-c', `sandbox_mode="${readOnly ? 'read-only' : 'workspace-write'}"`]
+      ? [
+          'exec',
+          'resume',
+          '--skip-git-repo-check',
+          '-c',
+          `sandbox_mode="${readOnly ? 'read-only' : 'workspace-write'}"`
+        ]
       : ['exec', '--skip-git-repo-check', '--sandbox', readOnly ? 'read-only' : 'workspace-write']),
     ...['--json', '--output-last-message', answer],
     ...(agent.model ? ['-c', `model="${agent.model}"`] : []),

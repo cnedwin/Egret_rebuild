@@ -6,6 +6,7 @@ import { isFile } from '../classic-project.mjs';
 import { refuse } from '../inspect.mjs';
 import { reviewSummary } from '../rewrite/review-report.mjs';
 import { readJson } from './gates.mjs';
+import { doAct } from './acts.mjs';
 import { guardProject } from './guard.mjs';
 import { autoMigrate } from './run.mjs';
 import { serveRun, showPage } from './server.mjs';
@@ -21,9 +22,15 @@ const wholeNumber = (values, name, least, most) => {
 };
 
 /** Options that name a file or a folder, as seen from where the command runs. */
-const PLACES = ['source', 'out', 'run', 'steps', 'storage', 'old', 'open-data-context', 'classic-modules'].concat(
-  ['engine', 'wing', 'typescript', 'esbuild', 'playwright', 'executable', 'project']
-);
+const PLACES = ['source', 'out', 'run', 'steps', 'storage', 'old', 'open-data-context', 'classic-modules'].concat([
+  'engine',
+  'wing',
+  'typescript',
+  'esbuild',
+  'playwright',
+  'executable',
+  'project'
+]);
 const fromHere = values =>
   Object.fromEntries(
     Object.entries(values).map(([name, value]) => [
@@ -41,7 +48,17 @@ const fromHere = values =>
 
 /** What the terminal gives, with numbers as numbers. What was not given stays away, so that an earlier choice counts. */
 function optionsOf(values) {
-  const { 'no-judge': noJudge, 'no-scout': noScout, 'no-open': _open, port: _port, show: _show, note: _note, model, ...rest } = values,
+  const {
+      'no-judge': noJudge,
+      'no-scout': noScout,
+      'no-open': _open,
+      stay: _stay,
+      port: _port,
+      show: _show,
+      note: _note,
+      model,
+      ...rest
+    } = values,
     agent = values.agent?.map(one => (/\.m?js$/.test(one) ? path.resolve(one) : one)),
     models = Object.fromEntries((model ?? []).map(one => (one.includes('=') ? one.split('=', 2) : ['claude', one])));
   return {
@@ -67,8 +84,7 @@ export async function runAuto(given) {
     refuse('MIGRATE_ARGUMENTS', `No migration was begun in ${folder}.`);
   // The folder of a run knows its project.
   options.out ??= readJson(known).options.out;
-  const chinese = /^zh/i.test(options.language ?? Intl.DateTimeFormat().resolvedOptions().locale),
-    tell = line => process.stderr.write(`${line}\n`),
+  const tell = line => process.stderr.write(`${line}\n`),
     stopping = new AbortController();
   let server,
     wake = () => {};
@@ -80,22 +96,9 @@ export async function runAuto(given) {
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, stop);
 
   const serve = async state => {
-    const { run } = state;
     server = await serveRun(state, {
       port: wholeNumber(values, 'port', 1024, 65_535),
-      act(what, { text, job }) {
-        if (what === 'stop') return stop();
-        if (what === 'pause' || what === 'continue') {
-          state.change(() => (run.paused = what === 'pause'));
-          state.note(what === 'pause' ? 'paused' : 'continued');
-          return wake();
-        }
-        const words = String(text ?? '').trim();
-        if (what !== 'note' || !words) throw new Error('This page asks for something that does not exist.');
-        const known = run.jobs.some(one => one.id === job) ? { job } : {};
-        state.change(() => run.notes.push({ at: new Date().toISOString(), text: words, ...known }));
-        return void state.note('note', { text: words, ...known });
-      }
+      act: (what, body) => doAct(state, what, body, { wake: () => wake(), stop })
     });
     tell(server.url);
     if (!values['no-open'] && process.stderr.isTTY) showPage(server.url);
@@ -113,8 +116,12 @@ export async function runAuto(given) {
   try {
     return await autoMigrate(options, {
       signal: stopping.signal,
+      // Somebody who watches may want to look through the finished game before the page goes.
+      stay: values.stay === true || (process.stderr.isTTY === true && !values['no-open']),
       async begun(state, wakeUp) {
         wake = wakeUp;
+        // The words follow the language of the game, or that of the computer.
+        const chinese = /^zh/i.test(state.run.options.language ?? Intl.DateTimeFormat().resolvedOptions().locale);
         for (const text of values.note ?? []) state.run.notes.push({ at: new Date().toISOString(), text });
         state.listen(({ event }) => {
           if (event) tell(`${event.job ? `${event.job}: ` : ''}${wordsOf(event, chinese)}`);

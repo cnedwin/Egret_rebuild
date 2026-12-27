@@ -6,6 +6,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { json } from '../inspect.mjs';
 import { ledgerNote } from '../rewrite/review-report.mjs';
 import { readJson, textIn } from './gates.mjs';
 import { isPiece, partsText } from './jobs.mjs';
@@ -54,14 +55,15 @@ export function accountOf({ run }, { project, blank }) {
 }
 
 function mapText({ run }, say) {
-  const rows = run.jobs
-    .filter(isPiece)
-    .flatMap(piece =>
-      piece.files.map(
-        (file, n) =>
-          `| \`${piece.places[n]}\` | \`${file}\` | ${piece.id} | ${piece.steps.slice(0, 4).map(one => `\`${one}\``).join(', ')} |`
-      )
-    );
+  const rows = run.jobs.filter(isPiece).flatMap(piece =>
+    piece.files.map(
+      (file, n) =>
+        `| \`${piece.places[n]}\` | \`${file}\` | ${piece.id} | ${piece.steps
+          .slice(0, 4)
+          .map(one => `\`${one}\``)
+          .join(', ')} |`
+    )
+  );
   return `# ${say('Where everything is', '什么在哪里')}
 
 ${say(
@@ -163,26 +165,36 @@ ${list(
   say('Set aside: these need you', '先放下的，需要你来看'),
   aside.map(one => `**${one.id}** ${cell(one.why ?? '').slice(0, 600)}`)
 )}${list(
-    say('Questions for you', '要你决定的'),
-    run.questions.map(one => one.text)
-  )}${list(
-    say('Decided, and different from the original', '已经决定、和原作不同的'),
-    some([
-      ...run.decisions.map(one => one.text),
-      ...ledger.reasons.map(one => ledgerNote(one)[chinese]),
-      ...differences.map(one => `${one.name}: ${one.why}`)
-    ])
-  )}${list(
-    say('Written, but never seen at work in either game', '写好了，但两边都没有实际走到过'),
-    some(unseen.map(one => `\`${one.file}:${one.id}\` ${cell(one.what).slice(0, 160)}`))
-  )}${list(say('Cannot be reached, says the agent that looked', '找过的 Agent 说走不到的'), run.unreachable)}`;
+  say('Questions for you', '要你决定的'),
+  run.questions.map(one => `${one.text}${one.answer ? ` — ${one.answer}` : ''}`)
+)}${list(
+  say('Decided, and different from the original', '已经决定、和原作不同的'),
+  some([
+    ...run.decisions.map(one => one.text),
+    ...ledger.reasons.map(one => ledgerNote(one)[chinese]),
+    ...differences.map(one => `${one.name}: ${one.why}`)
+  ])
+)}${list(
+  say('Written, but never seen at work in either game', '写好了，但两边都没有实际走到过'),
+  some(unseen.map(one => `\`${one.file}:${one.id}\` ${cell(one.what).slice(0, 160)}`))
+)}${list(say('Cannot be reached, says the agent that looked', '找过的 Agent 说走不到的'), run.unreachable)}`;
+}
+
+/** What the owner accepted on the page stands in the ledger from then on, so that no later comparison brings it up. */
+function noteAccepted({ run }, project) {
+  if (!Object.keys(run.accepted ?? {}).length) return;
+  const file = path.join(project, 'design/ledger.json'),
+    ledger = readJson(file);
+  ledger.differences = { ...ledger.differences, ...run.accepted };
+  fs.writeFileSync(file, json(ledger));
 }
 
 /** Writes all of it into the project and the folder of the run. */
 export async function handOver(state, { project, blank, language }) {
   const chinese = !language || /^zh/i.test(language),
-    say = (en, zh) => (chinese ? zh : en),
-    account = accountOf(state, { project, blank }),
+    say = (en, zh) => (chinese ? zh : en);
+  noteAccepted(state, project);
+  const account = accountOf(state, { project, blank }),
     { run } = state;
   fs.mkdirSync(path.join(project, 'docs'), { recursive: true });
   fs.writeFileSync(path.join(project, 'docs/map.md'), mapText(state, say));

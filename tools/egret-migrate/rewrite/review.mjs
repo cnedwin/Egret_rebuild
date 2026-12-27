@@ -15,6 +15,7 @@ import { compareShaders, engineOf, gatherLooks } from '../shaders/bench.mjs';
 import { wornShaders } from '../shaders/bench-page.mjs';
 import { watchShaders } from '../shaders/evidence-page.mjs';
 import { awaitDevice, gameState, printsOf, printSounds, turnChance } from './game-page.mjs';
+import { createLive } from './live.mjs';
 import { keysUnder } from './resources.mjs';
 import { compareScreens, compareSounds, compareWords, createEar, ficklePaths, worstOf } from './review-judge.mjs';
 import { reviewPage, reviewText } from './review-report.mjs';
@@ -374,17 +375,25 @@ async function openPlayer(browser, name, shared) {
 
 /** Plays one steps file on every side at once. Each side is a player who comes for the first time. */
 export async function playSides(browser, plans, { run, storage }, { control, ...shared }, milliseconds) {
+  const meeting = {};
+  meeting.heard = new Promise(resolve => (meeting.tell = resolve));
+  // All of them open before any plays: a game that already runs takes the time in which another one has to start.
   const sides = await Promise.all(
-    plans.map(async ({ name, ...plan }) => {
-      const side = await openPlayer(browser, name, { ...shared, milliseconds, control: control(storage), ...plan });
+    plans.map(({ name, ...plan }) =>
+      openPlayer(browser, name, { ...shared, meeting, milliseconds, control: control(storage), ...plan })
+    )
+  );
+  await Promise.all(
+    sides.map(async (side, n) => {
       if (!side.failures.length) await playSide(side, () => run(playerOf(side)), milliseconds);
+      // The new game waits no longer for one that never came so far.
+      if (plans[n].name === 'old') meeting.tell(undefined);
       // Where the original shows nothing, two games are alike whatever the new one does.
       const shows = [...side.screens.keys()].some(label => !side.blank.has(label));
-      if (name === 'old' && !shows && !side.states.size && !side.failures.length)
+      if (plans[n].name === 'old' && !shows && !side.states.size && !side.failures.length)
         side.failures.push(
           side.screens.size ? 'The stage was empty in every picture.' : 'They took no picture. Is an `await` missing?'
         );
-      return side;
     })
   );
   await Promise.all(sides.map(side => side.close()));
@@ -517,9 +526,11 @@ async function playAll(options, steps, { ledger, study, before, web, project, ou
     const keys = ledger.resources.flatMap(item =>
         item.type === 'image' ? [item.name] : item.holds === 'sheet' ? (item.parts ?? []) : []
       ),
+      live = options.live && createLive(options.live),
       runs = await abreast(steps, async (one, index) => {
         options.tell?.(`Playing ${one.name} (${index + 1} of ${steps.length})`);
         const shared = {
+          live: live?.way(index, steps.length, one.frames),
           ...{ view, density, language: options.language ?? 'zh-CN', query: queryOf(options, one.query) },
           ...{ out, servers, known, keys, control: storage => controlOf(options, storage) },
           // `level` may have a picture `2-start`, and `level-2` one called `start`.
@@ -666,11 +677,20 @@ export const reviewChange = ({ before, game, page, project, ...options }) =>
     if (!steps.length) refuse('REVIEW_INPUT', 'There are no steps to play.');
     fs.mkdirSync(out, { recursive: true });
     const seen = await playAll(options, steps, {
-        ...{ ledger: { page, resources: [], units: [] }, before, web: game, project, out }
+        ...{ ledger: { page, resources: picturesOf(project), units: [] }, before, web: game, project, out }
       }),
       account = { ...checkLedger([], {}, () => undefined) };
     return finish(out, { ...{ seen, shaders: [], account, web: game, project, began }, change: options.change ?? {} });
   });
+
+/** The pictures of a project by the names of their slots. */
+function picturesOf(project) {
+  const file = path.join(project, 'slots.json'),
+    { slots = [] } = isFile(file) ? readJson(file) : {};
+  return slots
+    .filter(one => /\.(?:png|jpe?g|webp|svg)$/i.test(one.file ?? ''))
+    .map(({ id }) => ({ name: id, type: 'image' }));
+}
 
 /** Holds the shaders against those of the original, once the pages of both games are there. */
 async function drawShaders(options, { study, web, project, out, seen }) {

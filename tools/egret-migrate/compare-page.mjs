@@ -32,7 +32,10 @@ export function controlPage({ seed, epoch, storage, online }) {
   }
   const timers = new Map(),
     frames = new Map(),
-    sounds = [];
+    sounds = [],
+    /** The random numbers from the moment on that both games show the same. */
+    shared = (random ^ 0x9e3779b9) >>> 0;
+  let met = false;
 
   Math.random = () => {
     random = (random + 0x6d2b79f5) >>> 0;
@@ -551,6 +554,20 @@ export function controlPage({ seed, epoch, storage, online }) {
     sounds,
     get now() {
       return now;
+    },
+    /**
+     * The game shows what the steps waited for, for the first time since it was loaded. However many random numbers it
+     * drew until then, both games draw the same ones now. Tells the time of day, and nothing when it was asked before.
+     */
+    meet() {
+      if (met) return undefined;
+      met = true;
+      random = shared;
+      return epoch + now;
+    },
+    /** Sets the time of day, and nothing that runs: a game that loads longer begins no later than the other one. */
+    setDay(at) {
+      epoch = at - now;
     },
     /** Before the page is loaded anew: the time of day and the random numbers go on from here. */
     leave() {
