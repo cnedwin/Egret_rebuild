@@ -131,6 +131,23 @@ test('browser exports run custom startup code and retain its reachable sources i
   assertHtmlLaunch(root, await exportPlayableHtml(options), expected);
 });
 
+test('source ZIP never replaces a custom startup dependency with a generated file', async t => {
+  const { options } = makeProject(t);
+  fs.mkdirSync(path.join(options.projectDir, 'runtime'));
+  for (const file of ['runtime/wing-sdk.mjs', 'wing-web.mjs', 'Wing-Web.mjs']) {
+    const source = 'export const myBoot = 19;\n';
+    const local = path.join(options.projectDir, file);
+    fs.writeFileSync(local, source);
+    fs.writeFileSync(
+      path.join(options.projectDir, 'game.mjs'),
+      `import { myBoot } from './${file}';\nimport './src/main.ts';\nglobalThis.wingExportResult.push(myBoot);\n`
+    );
+    await assert.rejects(exportProjectSourceZip(options), error => error.message.includes(file));
+    assert.equal(fs.readFileSync(local, 'utf8'), source);
+    fs.unlinkSync(local);
+  }
+});
+
 // Such a game played in Wing and exported to the web; WeChat and Douyin alone answered 500, `Unexpected "export"`.
 test('a game whose entry exports something is packed for a mini-game, which has no modules', t => {
   const { options } = makeProject(t);

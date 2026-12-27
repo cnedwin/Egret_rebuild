@@ -1616,10 +1616,14 @@ export async function exportProjectSourceZip({ projectDir, vendorDir, sdkPath })
   // The browser consumes a compiled snapshot. Wing must keep following
   // src/main.ts after the archive is unpacked and its sources are edited.
   const webEntry = modular ? 'wing-web.mjs' : 'game.mjs';
+  const dependencies = [];
   for (const sf of listProjectSourceFiles(projectDir, Infinity, true)) {
+    if (sf.dependency) {
+      dependencies.push(sf);
+      continue;
+    }
     if (
       (modular && sf.path === 'game.mjs') ||
-      sf.dependency ||
       sf.path.startsWith('src/') ||
       sf.path.startsWith('types/') ||
       sf.path === 'tsconfig.json'
@@ -1628,7 +1632,6 @@ export async function exportProjectSourceZip({ projectDir, vendorDir, sdkPath })
     }
   }
   if (modular) files['game.mjs'] ??= strToU8("import './src/main.ts';\n");
-  if (Object.hasOwn(files, webEntry)) throw Error('Conflicting source archive entry ' + webEntry);
   files[webEntry] = strToU8(gameCode);
   // The game's rule tests, its design, its plan, its slots and its release travel with its source.
   for (const name of filesBelow(projectDir, 'tests')) files[name] = fs.readFileSync(path.join(projectDir, name));
@@ -1794,6 +1797,19 @@ ${icon.mime === 'image/svg+xml' ? '' : `<link rel="apple-touch-icon" href="./${i
 </body>
 </html>\n`);
 
+  // A custom startup module can have the same name as a generated runtime file.
+  // Check after assembling the whole site, including on case-insensitive filesystems.
+  const portable = name => name.normalize('NFC').toLowerCase();
+  const occupied = new Map(Object.keys(files).map(name => [portable(name), name]));
+  for (const { path: name, content } of dependencies) {
+    const key = portable(name);
+    const existing = occupied.get(key);
+    const bytes = Buffer.from(content);
+    if (existing && (existing !== name || !bytes.equals(files[existing])))
+      throw Error('Conflicting source archive entry ' + name + '，请重命名项目依赖并更新导入后再导出。');
+    files[name] = bytes;
+    occupied.set(key, name);
+  }
   const guard = referenceGuard(projectDir);
   for (const [file, bytes] of Object.entries(files)) guard.check(file, bytes);
   return Buffer.from(zipSync(files, { level: 6 }));

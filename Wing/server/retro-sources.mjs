@@ -13,6 +13,7 @@ import {
   codeName,
   editReason,
   editableModule,
+  playableEntry,
   sourceEntries,
   sourceKind,
   sourceLocation,
@@ -167,6 +168,14 @@ function checkImports(dir, files) {
   // A move also needs a consistent graph for callers outside the submitted patch.
   if (moves) {
     const candidate = { ...files };
+    // An authored startup bridge and its helpers are read-only callers too.
+    if (playableEntry(dir) === 'game.mjs') {
+      const bridge = sourceLocation(dir, 'game.mjs');
+      const code = bridge?.info && readSource(bridge);
+      if (typeof code !== 'string') fail(409, 'MODULE_STALE', '无法核对启动模块，请重新读取。', 'game.mjs');
+      candidate['game.mjs'] = code;
+      validate('game.mjs', code, true);
+    }
     for (const { file, absolute } of sourceEntries(dir, /\.(?:[cm]?js|tsx?)$/i, true)) {
       if (own(files, file) || /\.d\.ts$/i.test(file)) continue;
       const content = fs.readFileSync(absolute, 'utf8');
