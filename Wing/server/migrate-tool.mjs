@@ -32,7 +32,7 @@ import {
 const WING_DIR = path.resolve(import.meta.dirname, '..');
 export const MIGRATE_PACKAGE = '@egret/migrate';
 /** The release of Egret Migrate this Wing is made for. */
-export const MIGRATE_VERSION = '1.6.0';
+export const MIGRATE_VERSION = '1.7.0';
 /** The engine the projects that release makes run on. */
 export const MIGRATE_ENGINE = '7.6.0';
 export const COMPILER_VERSION = '5.9.3';
