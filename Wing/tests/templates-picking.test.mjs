@@ -616,6 +616,53 @@ test('a failed stage texture or painting readback leaves the template playable',
           });
         }
       });
+      // Reuse an isolated game scope across scene changes. A missing audio device must be
+      // retried, but it must not leave a cleanup or settings listener behind on each attempt.
+      const audio = await page.evaluate(async () => {
+        const { setupAudio } = await import('/games-live/stitch-of-light/src/audio.ts');
+        const scope = window.__wingController.runtime.rawGame.engine.createScope();
+        const game = { scope, sfx: { define() {} } };
+        let listeners = 0,
+          attempts = 0;
+        const wing = {
+          table: () => [],
+          settings: {
+            values: { music: 0, voice: 0 },
+            onChange() {
+              listeners++;
+              return () => {
+                listeners--;
+              };
+            }
+          }
+        };
+        const Device = window.AudioContext;
+        const samples = [];
+        try {
+          window.AudioContext = class extends Device {
+            constructor(...args) {
+              if (++attempts <= 2) throw Error('Device unavailable');
+              super(...args);
+            }
+          };
+          for (let n = 0; n < 4; n++) {
+            setupAudio(game, wing);
+            samples.push([scope.size, listeners]);
+          }
+        } finally {
+          window.AudioContext = Device;
+          scope.dispose();
+        }
+        return { samples, attempts, listeners };
+      });
+      assert.deepEqual(audio.samples, [
+        [1, 1],
+        [1, 1],
+        [1, 1],
+        [1, 1]
+      ]);
+      assert.equal(audio.attempts, 3, 'the recovered device should be reused');
+      assert.equal(audio.listeners, 0);
       const original = await page.evaluate(() => window.__wingController.runtime.round);
       const save = () =>
         page.evaluate(() => {
@@ -629,20 +676,88 @@ test('a failed stage texture or painting readback leaves the template playable',
       const failed = await save();
       assert.equal(failed.attempt, 1);
       missing.delete('tiles-alley');
+      // The game scope also owns other levels' background loads and the fading retry message.
+      // Observe this attempt's public registrations instead, without retaining or releasing any assets ourselves.
+      const observeLevel = () =>
+        page.evaluateHandle(() => {
+          const { wing, runtime } = window.__wingController;
+          const scopes = Object.getPrototypeOf(wing.scenes.scope);
+          const assets = Object.getPrototypeOf(runtime.rawGame.engine.assets);
+          const { use } = scopes;
+          const { acquire } = assets;
+          const objects = [];
+          const textures = [];
+          scopes.use = function (item) {
+            const result = use.call(this, item);
+            if (wing.scenes.current === 'level') {
+              const kind = item.worldToScreen ? 'camera' : item.tileAt ? 'map' : item.burst ? 'emitter' : null;
+              if (kind) objects.push({ kind, item, owner: this, level: wing.scenes.scope });
+            }
+            return result;
+          };
+          assets.acquire = function (ref, ...args) {
+            const result = acquire.call(this, ref, ...args);
+            if (wing.scenes.current === 'level' && typeof ref.id === 'string') {
+              const name = ref.id.startsWith('data:image/png;')
+                ? 'chip'
+                : /\/(tiles-alley|shadow-atlas|spark)\.png(?:\?|$)/.exec(ref.id)?.[1];
+              if (name)
+                result.then(
+                  lease => textures.push({ name, lease }),
+                  () => {}
+                );
+            }
+            return result;
+          };
+          return () => {
+            scopes.use = use;
+            assets.acquire = acquire;
+            const retained = [];
+            for (const { kind, item, owner, level } of objects) {
+              if (
+                owner !== level ||
+                level.state !== 'closed' ||
+                level.size !== 0 ||
+                item.state !== 'closed' ||
+                (item.display && !item.display.isDisposed)
+              )
+                retained.push(kind);
+            }
+            for (const { name, lease } of textures) {
+              try {
+                void lease.value;
+                retained.push(name);
+              } catch (error) {
+                if (error.code !== 'ASSET_LEASE_RELEASED') throw error;
+              }
+            }
+            return { retained, objects: objects.map(o => o.kind).sort(), textures: textures.map(t => t.name).sort() };
+          };
+        });
       // Failing later, after the map and emitters were created, used to retain them on every retry.
-      const retained = [];
       for (let n = 0; n < 2; n++) {
         refused.clear();
-        const round = await page.evaluate(() => window.__wingController.runtime.round);
-        await page.touchscreen.tap(x, y);
-        await wait('title', 'title', round + 2);
-        assert.ok(refused.has('confetti'));
-        assert.deepEqual(await save(), failed);
-        const start = await page.evaluate(() => window.__wingController.runtime.frameCount);
-        await page.waitForFunction(start => window.__wingController.runtime.frameCount >= start + 20, start);
-        retained.push(await page.evaluate(() => window.__wingController.runtime.rawGame.scope.size));
+        const observer = await observeLevel();
+        let check;
+        try {
+          const round = await page.evaluate(() => window.__wingController.runtime.round);
+          await page.touchscreen.tap(x, y);
+          await wait('title', 'title', round + 2);
+          assert.ok(refused.has('confetti'));
+          assert.deepEqual(await save(), failed);
+          const start = await page.evaluate(() => window.__wingController.runtime.frameCount);
+          await page.waitForFunction(start => window.__wingController.runtime.frameCount >= start + 20, start);
+        } finally {
+          try {
+            check = await observer.evaluate(finish => finish());
+          } finally {
+            await observer.dispose();
+          }
+        }
+        assert.deepEqual(check.objects, ['camera', 'emitter', 'emitter', 'map']);
+        assert.deepEqual(check.textures, ['chip', 'shadow-atlas', 'spark', 'tiles-alley']);
+        assert.deepEqual(check.retained, [], 'a failed attempt retained level resources: ' + check.retained.join(', '));
       }
-      assert.ok(retained[1] <= retained[0], 'a repeated failure retained level resources: ' + retained.join(', '));
       missing.clear();
       // An empty slot has no URL to request, so a missing-file response cannot cover this path.
       const { url, round } = await page.evaluate(async () => {
