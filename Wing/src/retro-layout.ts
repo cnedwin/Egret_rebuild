@@ -5,10 +5,29 @@ export type Position = { x: number; y: number };
 export type Area = Size & Partial<Position>;
 export type Rect = Size & { left: number; top: number };
 export type Style = { text?: string; fontSize?: number; color?: string; backgroundColor?: string };
+export type TextEffects = {
+  strokeWidth?: number;
+  strokeColor?: string;
+  shadowColor?: string;
+  shadowBlur?: number;
+  shadowX?: number;
+  shadowY?: number;
+};
 export type Widget = Position &
   Size &
-  Style & {
+  Style &
+  TextEffects & {
     id: string;
+    parentId?: string;
+    items?: string[];
+    rowHeight?: number;
+    contentHeight?: number;
+    scrollY?: number;
+    cacheAsBitmap?: boolean;
+    pixelHit?: boolean;
+    observeDisplay?: boolean;
+    renderTexture?: boolean;
+    zIndex?: number;
     kind: string;
     sceneId?: string | null;
     anchor?: string;
@@ -35,7 +54,29 @@ export type Override = Partial<Position> &
     room?: Size;
   };
 export type Layout = { overrides?: Record<string, Override>; props?: unknown[]; uiWidgets?: Widget[] };
+export type DisplayStatus = {
+  available: boolean;
+  state: string;
+  reason?: string;
+  hits?: number;
+  rebuilds?: number;
+  value?: number;
+  index?: number;
+  sorts?: number;
+  sortedChildren?: number;
+  count?: number;
+  last?: string;
+  events?: string[];
+  picture?: string;
+  width?: number;
+  height?: number;
+  revision?: number;
+  bytes?: number;
+};
 export type Box = Rect & {
+  uiSpec?: Partial<Widget>;
+  clip?: Rect;
+  display?: Record<'cacheAsBitmap' | 'pixelHit' | 'zIndex' | 'observeDisplay' | 'renderTexture', DisplayStatus>;
   id: string;
   label: string;
   kind: string;
@@ -47,7 +88,14 @@ export type Box = Rect & {
   shared?: boolean;
   isUiWidget?: boolean;
   isSpawnedProp?: boolean;
-  props: Position & Override & { parentScaleX?: number; parentScaleY?: number };
+  props: Position &
+    Override & {
+      parentScaleX?: number;
+      parentScaleY?: number;
+      scrollY?: number;
+      maxScrollY?: number;
+      selectedIndex?: number;
+    };
 };
 export type Frame = {
   designWidth: number;
@@ -72,7 +120,10 @@ export const components = [
   { kind: 'label', title: '文本', width: 172, height: 40, text: '标题文字', action: 'none' },
   { kind: 'panel', title: '面板', width: 260, height: 150, text: '', action: 'none' },
   { kind: 'hp-bar', title: '进度条', width: 220, height: 28, text: '能量 100%', action: 'none' },
-  { kind: 'currency-bar', title: '货币栏', width: 148, height: 38, text: '金币', action: 'none' }
+  { kind: 'currency-bar', title: '货币栏', width: 148, height: 38, text: '金币', action: 'none' },
+  { kind: 'skin', title: '皮肤容器', width: 288, height: 212, text: '', action: 'none' },
+  { kind: 'scroll', title: '滚动容器', width: 260, height: 178, text: '', action: 'none' },
+  { kind: 'list', title: '列表', width: 224, height: 152, text: '', action: 'none' }
 ];
 
 export function widgetName(kind: string) {
@@ -117,10 +168,133 @@ export function newWidget(kind: string, area: Area, sceneId?: string, point?: Po
       ...point,
       ...(kind === 'popup-panel' ? { bodyText: '每日登录，点亮一颗星', buttonText: '知道了' } : {}),
       ...(kind === 'panel' ? { backgroundColor: '#1b3345' } : {}),
+      ...(kind === 'skin' ? { backgroundColor: '#21394a', radius: 14 } : {}),
+      ...(kind === 'scroll' ? { contentHeight: 420, scrollY: 0, backgroundColor: '#122836' } : {}),
+      ...(kind === 'list'
+        ? {
+            items: ['主线任务', '每日挑战', '探索奖励', '成就记录', '活动日历'],
+            rowHeight: 40,
+            scrollY: 0,
+            fontSize: 16,
+            color: '#ffffff',
+            backgroundColor: '#183747'
+          }
+        : {}),
       ...(kind === 'label' ? { color: '#ffffff', fontSize: 24 } : {})
     },
     area
   );
+}
+
+export function containerWidget(widget: Widget) {
+  return ['skin', 'panel', 'scroll'].includes(widget.kind);
+}
+
+/** A pre-existing malformed edge must not cause recursion in the editor. */
+export function ancestors(widgets: Widget[], item: Widget) {
+  const result: Widget[] = [];
+  const seen = new Set([item.id]);
+  let id = item.parentId;
+  while (id && result.length < 8 && !seen.has(id)) {
+    const next = widgets.find(w => w.id === id);
+    if (!next) break;
+    result.push(next);
+    seen.add(id);
+    id = next.parentId;
+  }
+  return result;
+}
+
+export function branchIds(widgets: Widget[], roots: string[]) {
+  const ids = new Set(roots);
+  const children = new Map<string, string[]>();
+  for (const w of widgets) {
+    if (!w.parentId) continue;
+    if (!children.has(w.parentId)) children.set(w.parentId, []);
+    children.get(w.parentId)!.push(w.id);
+  }
+  for (const id of ids) for (const child of children.get(id) ?? []) ids.add(child);
+  return ids;
+}
+
+export function canParent(widgets: Widget[], item: Widget, parent: Widget): boolean {
+  if (
+    item.kind === 'popup-panel' ||
+    item.id === parent.id ||
+    !containerWidget(parent) ||
+    (item.sceneId ?? null) !== (parent.sceneId ?? null)
+  )
+    return false;
+  const path = ancestors(widgets, parent);
+  if (path.length >= 7 || path.at(-1)?.parentId || path.some(w => w.id === item.id)) return false;
+  let edge = new Set([item.id]);
+  for (let depth = path.length + 2; depth <= 8; depth++) {
+    edge = new Set(widgets.filter(w => w.parentId && edge.has(w.parentId)).map(w => w.id));
+    if (!edge.size) return true;
+  }
+  return false;
+}
+
+/** Older games saved only a kind. The stage resolves those dimensions before sending the frame.
+ * Keep those defaults out of unrelated edits. A palette preset is a different size from an old widget. */
+export function geometryOf(widget: Widget, box?: Box, area?: Area): Widget {
+  const narrow = (area?.width ?? 640) < 620;
+  const defaults: Record<string, [number, number]> = {
+    label: [180, 36],
+    panel: [240, 120],
+    skin: [240, 120],
+    scroll: [240, 180],
+    list: [240, 180],
+    'currency-bar': [narrow ? 148 : 176, 38],
+    'hp-bar': [220, 28],
+    'popup-panel': [344, 228]
+  };
+  const [width, height] = Object.hasOwn(defaults, widget.kind) ? defaults[widget.kind] : [narrow ? 132 : 144, 44];
+  const root = !widget.parentId;
+  const stage = box?.uiSpec;
+  // A delayed frame must not undo keyboard nudges. Apply viewport clamping only for the matching draft.
+  const current =
+    root &&
+    box &&
+    (widget.anchor !== 'free' ||
+      !stage ||
+      (stage.x === widget.x && stage.y === widget.y && stage.scale === widget.scale));
+  return {
+    ...widget,
+    width: widget.width ?? stage?.width ?? width,
+    height: widget.height ?? stage?.height ?? height,
+    x: current ? box.props.x : (widget.x ?? box?.props.x ?? (root && area ? (area.x ?? 0) + area.width / 2 : 0)),
+    y: current ? box.props.y : (widget.y ?? box?.props.y ?? (root && area ? (area.y ?? 0) + area.height / 2 : 0))
+  };
+}
+
+export function scrollOffset(widget: Widget) {
+  if (widget.height == null) widget = geometryOf(widget);
+  return widget.kind === 'scroll'
+    ? Math.max(0, Math.min(widget.scrollY ?? 0, (widget.contentHeight ?? widget.height) - widget.height))
+    : 0;
+}
+
+/** Child positions use the parent's centre at scroll offset zero. Preserve oversize children. */
+export function fitChild(item: Widget, parent: Widget) {
+  item = geometryOf(item);
+  parent = geometryOf(parent);
+  const width = Math.max(16, item.width);
+  const height = Math.max(12, item.height);
+  if (parent.kind !== 'scroll') return { ...item, width, height, anchor: 'free' };
+  const content = Math.max(parent.height, parent.contentHeight ?? 0);
+  const clamp = (n: number, span: number, limit: number) => {
+    const margin = Math.min(limit / 2, (span * (item.scale ?? 1)) / 2);
+    return Math.max(margin, Math.min(n, limit - margin));
+  };
+  return {
+    ...item,
+    width,
+    height,
+    x: clamp(item.x + parent.width / 2, width, parent.width) - parent.width / 2,
+    y: clamp(item.y + parent.height / 2, height, content) - parent.height / 2,
+    anchor: 'free'
+  };
 }
 
 export function sceneKey(scene: string | undefined, id: string) {
@@ -162,9 +336,14 @@ export function patchLayout(
   if (target) {
     if (target.sceneId && target.sceneId !== scene) return layout;
     const moves = patch.x != null || patch.y != null;
-    const next = { ...target, ...patch, ...(moves ? { anchor: 'free' } : {}) };
-    const fitted =
-      moves || patch.width != null || patch.height != null || patch.scale != null ? fitWidget(next, area) : next;
+    const changesBounds = moves || patch.width != null || patch.height != null || patch.scale != null;
+    const next = {
+      ...(changesBounds ? geometryOf(target, box, area) : target),
+      ...patch,
+      ...(moves ? { anchor: 'free' } : {})
+    };
+    const parent = next.parentId && items.find(w => w.id === next.parentId);
+    const fitted = changesBounds ? (parent ? fitChild(next, parent) : fitWidget(next, area)) : next;
     return { ...layout, uiWidgets: items.map(item => (item === target ? fitted : item)) };
   }
   if (!box?.editable || box.id !== id || box.isUiWidget || box.isSpawnedProp) return layout;
@@ -235,10 +414,11 @@ export function alignBox(box: Box, frame: Frame, edge: string) {
 export function popupTargets(widgets: Widget[], scene?: string | null) {
   return widgets.filter(w => w.kind === 'popup-panel' && (!w.sceneId || w.sceneId === scene));
 }
-export function removeWidget(widgets: Widget[], id: string) {
+export function removeWidget(widgets: Widget[], id: string | string[]) {
+  const gone = branchIds(widgets, typeof id === 'string' ? [id] : id);
   return widgets
-    .filter(w => w.id !== id)
-    .map(w => (w.popupId === id ? { ...w, popupId: undefined, action: 'none' } : w));
+    .filter(w => !gone.has(w.id))
+    .map(w => (w.popupId && gone.has(w.popupId) ? { ...w, popupId: undefined, action: 'none' } : w));
 }
 export function placeCopy(source: Widget, widgets: Widget[], area: Area, scene?: string, box?: Box) {
   const { x, y } = box?.props ?? fitWidget(source, area);
@@ -259,24 +439,30 @@ export function placeCopy(source: Widget, widgets: Widget[], area: Area, scene?:
   }
   return copy;
 }
-export type Brush = Style & { accentColor?: string; radius?: number };
+export type Brush = Style & TextEffects & { accentColor?: string; radius?: number };
 export function brushFor(item?: Widget, box?: Box): Brush {
   return {
     color: item?.color ?? box?.props.color,
     fontSize: item?.fontSize ?? box?.props.fontSize,
     backgroundColor: item?.backgroundColor,
     accentColor: item?.accentColor,
-    radius: item?.radius
+    radius: item?.radius,
+    ...(item &&
+      Object.fromEntries(
+        Object.entries(item).filter(([k]) => /^(stroke(Width|Color)|shadow(Color|Blur|X|Y))$/.test(k))
+      ))
   };
 }
 export function applyBrush(brush: Brush, item?: Widget) {
-  const { color, fontSize, backgroundColor, accentColor, radius } = brush;
+  const { color, fontSize, backgroundColor, accentColor, radius, ...effects } = brush;
   return Object.fromEntries(
     Object.entries({
       color,
       fontSize,
       ...(item && item.kind !== 'label' ? { backgroundColor } : {}),
-      ...(item && ['scale9-btn', 'popup-panel'].includes(item.kind) ? { accentColor, radius } : {})
+      ...(item ? effects : {}),
+      ...(item && ['skin', 'scroll', 'panel'].includes(item.kind) ? { radius } : {}),
+      ...(item && ['scale9-btn', 'popup-panel', 'list'].includes(item.kind) ? { accentColor, radius } : {})
     }).filter(([, v]) => v != null)
   );
 }

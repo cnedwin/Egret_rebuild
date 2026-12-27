@@ -10,6 +10,9 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { commitProjectSync, projectBytes, projectJson } from './project/commit.mjs';
 import { projectFile } from './project-modules.mjs';
 import { compareTemplates } from './template-originality.mjs';
 
@@ -211,17 +214,36 @@ export function validateMobileIdentity({ appId, versionCode }) {
   return { appId, versionCode };
 }
 
-/**
- * Writes what the creator gave in the publish panel into `release.json`, keeping what it does not name. Refuses what
- * no store takes: a version that is not three numbers, a store link that is not a web address, an id with other
- * characters than letters, digits, `-` and `_`. Returns the release as `readRelease` reads it.
- */
-export function writeRelease(dir, patch = {}) {
-  const file = path.join(dir, RELEASE_FILE);
-  const doc = readJson(file, {});
+const releaseRevision = release => createHash('sha256').update(JSON.stringify(release)).digest('hex');
+
+// A whole form returned by GET carries a revision. The panel sends only its changed fields
+// and their previous values so that an unrelated change in another window can still succeed.
+function checkRelease(current, patch, expected) {
+  const conflict = () => {
+    throw Object.assign(new Error('上架信息已在其他窗口修改，请保留草稿，重新打开后核对。'), {
+      status: 409,
+      code: 'RELEASE_CONFLICT'
+    });
+  };
+  if (patch.revision !== undefined && patch.revision !== releaseRevision(current)) conflict();
+  if (expected === undefined) return;
+  for (const [key, change] of Object.entries(patch)) {
+    if (['name', 'summary', 'description', 'keywords', 'wechat', 'douyin', 'mobile'].includes(key)) {
+      for (const field of Object.keys(change || {}))
+        if (!isDeepStrictEqual(current[key]?.[field], expected?.[key]?.[field])) conflict();
+    } else if (!isDeepStrictEqual(current[key] ?? null, expected?.[key] ?? null)) conflict();
+  }
+}
+
+/** Validate a listing without touching the template or creating a copy. */
+export function planRelease(dir, patch = {}, expected) {
+  const before = projectBytes(dir, RELEASE_FILE);
+  const doc = before === null ? {} : parseJson(before);
+  const current = readRelease(dir);
+  checkRelease(current, patch, expected);
   const next = { ...doc };
-  if ('egs' in patch) next.egs = updateOnlineSettings(patch.egs, readRelease(dir).egsRequired);
-  if ('mobile' in patch) next.mobile = validateMobileIdentity({ ...readRelease(dir).mobile, ...patch.mobile });
+  if ('egs' in patch) next.egs = updateOnlineSettings(patch.egs, current.egsRequired);
+  if ('mobile' in patch) next.mobile = validateMobileIdentity({ ...current.mobile, ...patch.mobile });
   // The richer look of a PC package is what a game has that says nothing of it.
   if ('pc' in patch) next.pc = patch.pc?.post === false ? { post: false } : undefined;
   if ('version' in patch) {
@@ -275,7 +297,13 @@ export function writeRelease(dir, patch = {}) {
     }
     next[host] = merged;
   }
-  fs.writeFileSync(file, JSON.stringify(next, null, 2) + '\n');
+  return { before, after: projectJson(next) };
+}
+
+/** Publish only if the exact file read while validating is still current. */
+export function writeRelease(dir, patch = {}, expected) {
+  const change = planRelease(dir, patch, expected);
+  commitProjectSync(dir, { kind: 'release', changes: { [RELEASE_FILE]: change } });
   return readRelease(dir);
 }
 
@@ -709,7 +737,7 @@ export function releaseState(dir, release = readRelease(dir)) {
     problems.push({ target: 'all', text: error.message });
   }
   return {
-    release,
+    release: { ...release, revision: releaseRevision(release) },
     icon: { name: icon.name, drawn: icon.drawn, src: `data:${icon.mime};base64,${icon.bytes.toString('base64')}` },
     shots: storeShots(dir).map(shot => shot.name),
     problems

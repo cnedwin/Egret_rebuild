@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, ReactNode } from 'react';
 
 type Pair = { zh: string; en: string };
@@ -31,6 +31,37 @@ type ReleaseState = {
   shots: string[];
   problems: { target: string; text: string }[];
 };
+
+// Compare each language and platform field independently. EGS endpoints form one validated configuration.
+function releaseChanges(base: ReleaseInfo, draft: ReleaseInfo) {
+  const release: Record<string, unknown> = {};
+  const expected: Record<string, unknown> = {};
+  for (const key of ['version', 'egs', 'storeUrl', 'privacyContact', 'analyticsUrl', 'servers', 'pc'] as const) {
+    if (JSON.stringify(base[key]) === JSON.stringify(draft[key])) continue;
+    release[key] = draft[key];
+    expected[key] = base[key] ?? null;
+  }
+  for (const key of ['mobile', 'name', 'summary', 'description', 'wechat', 'douyin'] as const) {
+    const before: Record<string, unknown> = base[key];
+    const changed = Object.entries(draft[key]).filter(([field, value]) => value !== before[field]);
+    if (!changed.length) continue;
+    release[key] = Object.fromEntries(changed);
+    expected[key] = Object.fromEntries(changed.map(([field]) => [field, before[field]]));
+  }
+  return { release, expected };
+}
+
+function withLaterChanges(saved: ReleaseInfo, submitted: ReleaseInfo, current: ReleaseInfo) {
+  const { release } = releaseChanges(submitted, current);
+  if (!Object.keys(release).length) return saved;
+  for (const key of ['mobile', 'name', 'summary', 'description', 'wechat', 'douyin'] as const) {
+    if (release[key]) release[key] = { ...saved[key], ...release[key] };
+  }
+  return { ...saved, ...release };
+}
+
+// A template save switches the editor to its new physical project, remounting this panel.
+let forkDraft: { key: string; state: ReleaseState; draft: ReleaseInfo } | undefined;
 
 const TARGETS: Record<string, string> = {
   all: '所有平台',
@@ -68,34 +99,47 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
  */
 export function ReleasePanel({
   projectId,
+  projectKey,
   notify,
   onOnline,
   onSaved
 }: {
   projectId: string;
+  projectKey?: string | null;
   notify: (text: string) => void;
   onOnline?: (status: 'off' | 'missing' | 'configured') => void;
   onSaved?: (data: unknown) => void;
 }) {
   const [state, setState] = useState<ReleaseState | null>(null);
   const [draft, setDraft] = useState<ReleaseInfo | null>(null);
+  const latest = useRef(draft);
+  latest.current = draft;
+  const active = useRef(false);
+  const headers: Record<string, string> = projectKey ? { 'X-Wing-Project-Key': projectKey } : {};
   const [saving, setSaving] = useState(false);
   // What players did with the game once it was out, as Wing reads their reports (`server/live-insights.mjs`).
   const [played, setPlayed] = useState<string[]>([]);
 
   useEffect(() => {
     let live = true;
+    active.current = true;
     setState(null);
     setPlayed([]);
-    fetch(`/api/projects/${encodeURIComponent(projectId)}/release`)
+    fetch(`/api/projects/${encodeURIComponent(projectId)}/release`, { headers })
       .then(response => response.json())
       .then((data: ReleaseState) => {
         if (!live || !data?.release) return;
-        setState(data);
-        setDraft(data.release);
+        if (forkDraft && forkDraft.key === projectKey) {
+          setState(forkDraft.state);
+          setDraft(forkDraft.draft);
+          forkDraft = undefined;
+        } else {
+          setState(data);
+          setDraft(data.release);
+        }
       })
       .catch(() => {});
-    fetch(`/api/projects/${encodeURIComponent(projectId)}/live`)
+    fetch(`/api/projects/${encodeURIComponent(projectId)}/live`, { headers })
       .then(response => (response.ok ? response.json() : null))
       .then(data => {
         if (live && Array.isArray(data?.lines)) setPlayed(data.lines);
@@ -103,8 +147,9 @@ export function ReleasePanel({
       .catch(() => {});
     return () => {
       live = false;
+      active.current = false;
     };
-  }, [projectId]);
+  }, [projectId, projectKey]);
 
   useEffect(() => {
     if (!state || !onOnline) return;
@@ -121,7 +166,7 @@ export function ReleasePanel({
     try {
       const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/live/import`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { ...headers, 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: await file.text() })
       });
       const data = await response.json();
@@ -145,36 +190,29 @@ export function ReleasePanel({
     text(value => ({ ...draft, [host]: { ...draft[host], [field]: value } }));
 
   async function save() {
-    if (!draft || saving) return;
+    if (!draft || !state || saving) return;
+    const changes = releaseChanges(state.release, draft);
+    if (!Object.keys(changes.release).length) {
+      notify('上架信息没有改动');
+      return;
+    }
     setSaving(true);
     try {
       const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/release`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          release: {
-            version: draft.version,
-            ...(draft.egs ? { egs: draft.egs } : {}),
-            mobile: draft.mobile,
-            name: draft.name,
-            summary: draft.summary,
-            description: draft.description,
-            storeUrl: draft.storeUrl,
-            privacyContact: draft.privacyContact,
-            analyticsUrl: draft.analyticsUrl,
-            servers: draft.servers,
-            pc: draft.pc,
-            wechat: draft.wechat,
-            douyin: draft.douyin
-          }
-        })
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify(changes)
       });
       const data = await response.json();
+      if (!active.current) return;
       if (!response.ok) throw new Error(data.error || '保存失败');
+      const next = withLaterChanges(data.release, draft, latest.current ?? draft);
+      const pending = next !== data.release;
+      if (pending && data.autoForked && data.projectKey) forkDraft = { key: data.projectKey, state: data, draft: next };
       setState(data);
-      setDraft(data.release);
+      setDraft(next);
       onSaved?.(data);
-      notify('上架信息已保存，导出时会用上');
+      notify(pending ? '上架信息已保存，保存期间的改动请再保存一次' : '上架信息已保存，导出时会用上');
     } catch (error: any) {
       notify(`${error?.message || '保存失败'}`);
     } finally {

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { useState } from 'react';
+import { ColorField, DisplayProperties, Numeric, ParentField, ScrollProperties, TextEffects } from './RetroProperties';
+import './retro-inspector-advanced.css';
 import {
   popupTargets,
   type Box,
@@ -37,47 +38,17 @@ const actions = {
 };
 type Patch = Partial<Widget> & Override;
 
-function Numeric({
-  id,
-  title,
-  value,
-  update,
-  min = -99999,
-  max = 99999,
-  step = 1
-}: {
-  id: string;
-  title: string;
-  value: number;
-  update: (value: number) => void;
-  min?: number;
-  max?: number;
-  step?: number;
-}) {
-  const [text, set] = useState<string | null>(null);
-  return (
-    <label>
-      {title}
-      <input
-        data-testid={'retro-' + id}
-        type="number"
-        min={min}
-        max={max}
-        step={step}
-        value={text ?? Number(value.toFixed(2))}
-        onChange={e => {
-          set(e.target.value);
-          const n = e.target.valueAsNumber;
-          if (Number.isFinite(n) && n >= min && n <= max) update(n);
-        }}
-        onBlur={() => set(null)}
-        onKeyDown={e => {
-          if (e.key === 'Enter') e.currentTarget.blur();
-        }}
-      />
-    </label>
-  );
-}
+const defaultLook: Record<string, { size: number; fill?: string }> = {
+  'scale9-btn': { size: 14, fill: '#007f82' },
+  'popup-panel': { size: 15, fill: '#0b141b' },
+  'currency-bar': { size: 14, fill: '#101820' },
+  'hp-bar': { size: 12, fill: '#101820' },
+  panel: { size: 24, fill: '#1e293b' },
+  skin: { size: 24, fill: '#1e293b' },
+  label: { size: 24 },
+  scroll: { size: 16, fill: '#1e293b' },
+  list: { size: 16, fill: '#1e293b' }
+};
 
 export function Inspector({
   title,
@@ -141,7 +112,7 @@ export function Inspector({
           <Icon name="cursor" />
           属性
         </h3>
-        <p>在舞台上点选文字或按钮，也可以从组件库拖入新的控件。</p>
+        <p>从组件库拖入控件。把图层拖到容器上即可嵌套。按住 Shift 点选同级组件，一起移动、对齐或等距分布。</p>
         <h4>快捷操作</h4>
         <div>
           微调位置 <kbd>↑ ↓ ← →</kbd>
@@ -164,14 +135,28 @@ export function Inspector({
   const dataKeys = item?.dataSource ? (frame?.dataKeys?.[item.dataSource] ?? []) : [];
   const kind = item?.kind ?? box?.kind;
   const popup = kind === 'popup-panel';
-  const supportsText = !!item || typeof props?.text === 'string';
-  const skin = popup || kind === 'scale9-btn';
+  const list = kind === 'list';
+  const scroll = kind === 'scroll';
+  const supportsText = item ? !scroll : typeof props?.text === 'string';
+  const textField = supportsText && !list;
+  const presets = popup || kind === 'scale9-btn';
+  const rounded = presets || kind === 'skin' || kind === 'panel' || list || scroll;
+  const accent = presets || list;
+  const radius = popup || kind === 'skin' ? 12 : presets ? 10 : 0;
+  const look = item && defaultLook[item.kind];
+  // Older panels used color as their fill. Split it only when the user actually edits a color.
+  const legacyPanel = item?.kind === 'panel' && !item.backgroundColor;
+  const paint = (changes: Patch) => {
+    if (legacyPanel && (changes.color || changes.backgroundColor))
+      patch({ color: '#ffffff', backgroundColor: item.color ?? look?.fill, ...changes });
+    else patch(changes);
+  };
   const supportsFill = !!item && kind !== 'label';
   const selection = {
     kind,
     text: item?.text ?? props?.text,
-    color: item?.color ?? props?.color,
-    backgroundColor: item?.backgroundColor,
+    color: legacyPanel ? '#ffffff' : (item?.color ?? props?.color),
+    backgroundColor: legacyPanel ? item.color : item?.backgroundColor,
     width: item?.width,
     height: item?.height,
     fontSize: item?.fontSize ?? props?.fontSize,
@@ -180,16 +165,16 @@ export function Inspector({
     accentColor: item?.accentColor,
     radius: item?.radius,
     editable: [
-      'color',
-      'fontSize',
-      'text',
+      ...(supportsText ? ['color', 'fontSize'] : []),
+      ...(textField ? ['text'] : []),
       ...(supportsFill ? ['backgroundColor'] : []),
-      ...(skin ? ['accentColor', 'radius'] : []),
+      ...(accent ? ['accentColor'] : []),
+      ...(rounded ? ['radius'] : []),
       ...(popup ? ['bodyText', 'buttonText'] : [])
     ]
   };
-  const x = item?.anchor === 'free' ? item.x : (props?.x ?? item?.x);
-  const y = item?.anchor === 'free' ? item.y : (props?.y ?? item?.y);
+  const x = item?.parentId ? (item.x ?? 0) : item?.anchor === 'free' ? item.x : (props?.x ?? item?.x);
+  const y = item?.parentId ? (item.y ?? 0) : item?.anchor === 'free' ? item.y : (props?.y ?? item?.y);
   return (
     <div className="rw-properties">
       <h3>
@@ -197,6 +182,7 @@ export function Inspector({
         {title}
       </h3>
       <code>{item?.id ?? box?.id}</code>
+      {!item && box?.display && <small className="rw-widget-only">显示设置仅适用于组件库添加的控件。</small>}
       {link && (
         <button
           type="button"
@@ -230,25 +216,30 @@ export function Inspector({
         </>
       ) : (
         <fieldset disabled={locked}>
-          {supportsText && (
-            <RetroAssistant kind="widget" context={context} selection={selection} onApply={patch} disabled={locked} />
+          {(supportsText || supportsFill) && (
+            <RetroAssistant kind="widget" context={context} selection={selection} onApply={paint} disabled={locked} />
           )}
-          <label>
-            分组
-            <input
-              aria-label="图层分组"
-              placeholder="本次编辑 · 可新建"
-              maxLength={28}
-              list="retro-groups"
-              value={group}
-              onChange={e => assignGroup(e.target.value)}
-            />
-          </label>
-          <datalist id="retro-groups">
-            {groups.map(name => (
-              <option key={name} value={name} />
-            ))}
-          </datalist>
+          {!item?.parentId && (
+            <>
+              <label>
+                分组
+                <input
+                  aria-label="图层分组"
+                  placeholder="本次编辑 · 可新建"
+                  maxLength={28}
+                  list="retro-groups"
+                  value={group}
+                  onChange={e => assignGroup(e.target.value)}
+                />
+              </label>
+              <datalist id="retro-groups">
+                {groups.map(name => (
+                  <option key={name} value={name} />
+                ))}
+              </datalist>
+            </>
+          )}
+          {item && !popup && <ParentField item={item} patch={patch} widgets={widgets} />}
           <h4>位置与尺寸</h4>
           <div className="rw-align">
             {[
@@ -262,8 +253,8 @@ export function Inspector({
               <button
                 type="button"
                 key={edge}
-                disabled={!box}
-                title={label + '对齐画布'}
+                disabled={!box && !item?.parentId}
+                title={label + (item?.parentId ? '对齐父容器' : '对齐画布')}
                 data-testid={'retro-align-' + edge}
                 onClick={() => align(edge)}
               >
@@ -319,6 +310,7 @@ export function Inspector({
               停靠
               <select
                 aria-label="停靠"
+                disabled={!!item.parentId}
                 value={item.anchor ?? 'free'}
                 onChange={e => patch(e.target.value === 'free' ? { x, y, anchor: 'free' } : { anchor: e.target.value })}
               >
@@ -341,7 +333,8 @@ export function Inspector({
               update={scale => patch({ scale })}
             />
           )}
-          {supportsText && (
+          {item && (list || scroll) && <ScrollProperties item={item} box={box} patch={patch} />}
+          {(supportsText || supportsFill) && (
             <>
               <h4>外观</h4>
               <div className="rw-row">
@@ -352,7 +345,7 @@ export function Inspector({
                   粘贴样式
                 </button>
               </div>
-              {skin && (
+              {presets && (
                 <div className="rw-row">
                   {[
                     ['青瓷', '#103249', '#a0f0dc', '#ecfcfc', 12],
@@ -381,15 +374,17 @@ export function Inspector({
                   ))}
                 </div>
               )}
-              <label>
-                {popup ? '标题' : '文字'}
-                <input
-                  data-testid="retro-text"
-                  maxLength={120}
-                  value={selection.text ?? ''}
-                  onChange={e => patch({ text: e.target.value })}
-                />
-              </label>
+              {textField && (
+                <label>
+                  {popup ? '标题' : '文字'}
+                  <input
+                    data-testid="retro-text"
+                    maxLength={120}
+                    value={selection.text ?? ''}
+                    onChange={e => patch({ text: e.target.value })}
+                  />
+                </label>
+              )}
               {popup && (
                 <>
                   <label>
@@ -413,41 +408,54 @@ export function Inspector({
                   </label>
                 </>
               )}
-              <Numeric
-                title="字号"
-                id="fontSize"
-                value={selection.fontSize ?? 18}
-                min={1}
-                max={256}
-                update={fontSize => patch({ fontSize })}
-              />
-              {skin && (
+              {supportsText && (
+                <Numeric
+                  title="字号"
+                  id="fontSize"
+                  value={selection.fontSize ?? look?.size ?? 18}
+                  min={1}
+                  max={256}
+                  update={fontSize => patch({ fontSize })}
+                />
+              )}
+              {rounded && (
                 <Numeric
                   title="圆角"
                   id="radius"
-                  value={item?.radius ?? (popup ? 12 : 10)}
+                  value={item?.radius ?? radius}
                   min={0}
                   max={64}
                   update={radius => patch({ radius })}
                 />
               )}
-              {(['color', 'backgroundColor', 'accentColor'] as const).map(field =>
-                field === 'color' || (field === 'backgroundColor' ? supportsFill : skin) ? (
-                  <label key={field}>
-                    {field === 'color' ? '字色' : field === 'accentColor' ? '强调' : '底色'}
-                    <input
-                      type="color"
-                      data-testid={'retro-' + field}
-                      value={
-                        selection[field] ??
-                        (field === 'color' ? '#ffffff' : field === 'accentColor' ? '#65dcd1' : '#16314a')
-                      }
-                      onChange={e => patch({ [field]: e.target.value })}
-                    />
-                    <small>{selection[field] ?? '默认'}</small>
-                  </label>
-                ) : null
+              {supportsText && (
+                <ColorField
+                  title="字色"
+                  id="color"
+                  value={selection.color}
+                  fallback="#ffffff"
+                  update={color => paint({ color })}
+                />
               )}
+              {supportsFill && (
+                <ColorField
+                  title="底色"
+                  id="backgroundColor"
+                  value={selection.backgroundColor}
+                  fallback={look?.fill ?? '#16314a'}
+                  update={backgroundColor => paint({ backgroundColor })}
+                />
+              )}
+              {accent && (
+                <ColorField
+                  title={list ? '选中色' : '强调'}
+                  id="accentColor"
+                  value={selection.accentColor}
+                  fallback="#65dcd1"
+                  update={accentColor => patch({ accentColor })}
+                />
+              )}
+              {item && supportsText && <TextEffects item={item} patch={patch} />}
             </>
           )}
           {item ? (
@@ -458,44 +466,48 @@ export function Inspector({
                   <input maxLength={20} value={item.badge ?? ''} onChange={e => patch({ badge: e.target.value })} />
                 </label>
               )}
-              <h4>数据绑定</h4>
-              <label>
-                来源
-                <select
-                  data-testid="retro-data-source"
-                  value={item.dataSource ?? ''}
-                  onChange={e =>
-                    patch({ dataSource: (e.target.value || undefined) as Widget['dataSource'], dataKey: undefined })
-                  }
-                >
-                  <option value="">固定文字</option>
-                  <option value="state">游戏状态 · state</option>
-                  <option value="save">存档 · save</option>
-                  <option value="tuning">调参 · tune</option>
-                </select>
-              </label>
-              {item.dataSource && (
+              {textField && (
                 <>
+                  <h4>数据绑定</h4>
                   <label>
-                    键名
-                    <input
-                      data-testid="retro-data-key"
-                      value={item.dataKey ?? ''}
-                      placeholder="选择或填入键名"
-                      maxLength={100}
-                      list="retro-data-keys"
-                      onChange={e => patch({ dataKey: e.target.value })}
-                    />
+                    来源
+                    <select
+                      data-testid="retro-data-source"
+                      value={item.dataSource ?? ''}
+                      onChange={e =>
+                        patch({ dataSource: (e.target.value || undefined) as Widget['dataSource'], dataKey: undefined })
+                      }
+                    >
+                      <option value="">固定文字</option>
+                      <option value="state">游戏状态 · state</option>
+                      <option value="save">存档 · save</option>
+                      <option value="tuning">调参 · tune</option>
+                    </select>
                   </label>
-                  <datalist id="retro-data-keys">
-                    {dataKeys.map(k => (
-                      <option value={k} key={k} />
-                    ))}
-                  </datalist>
-                  <small>可在文字中放入 {'{value}'} 指定数值位置。未就绪时显示「—」。</small>
+                  {item.dataSource && (
+                    <>
+                      <label>
+                        键名
+                        <input
+                          data-testid="retro-data-key"
+                          value={item.dataKey ?? ''}
+                          placeholder="选择或填入键名"
+                          maxLength={100}
+                          list="retro-data-keys"
+                          onChange={e => patch({ dataKey: e.target.value })}
+                        />
+                      </label>
+                      <datalist id="retro-data-keys">
+                        {dataKeys.map(k => (
+                          <option value={k} key={k} />
+                        ))}
+                      </datalist>
+                      <small>可在文字中放入 {'{value}'} 指定数值位置。未就绪时显示「—」。</small>
+                    </>
+                  )}
                 </>
               )}
-              {kind !== 'panel' && kind !== 'label' && (
+              {kind !== 'panel' && kind !== 'label' && kind !== 'skin' && !scroll && (
                 <>
                   <h4>交互</h4>
                   <label>
@@ -514,7 +526,13 @@ export function Inspector({
                       }}
                     >
                       {Object.entries(actions)
-                        .filter(([id]) => (popup ? id !== 'open-popup' : id !== 'close-popup'))
+                        .filter(([id]) =>
+                          list
+                            ? id === 'none' || id === 'emit-event'
+                            : popup
+                              ? id !== 'open-popup'
+                              : id !== 'close-popup'
+                        )
                         .map(([id, label]) => (
                           <option key={id} value={id} disabled={id === 'goto-scene' && !scenes.length}>
                             {label}
@@ -567,6 +585,7 @@ export function Inspector({
                         />
                       </label>
                       <small>保存后可在上方跳转到 TypeScript，通过 wing.onUiEvent 接收。</small>
+                      {list && <small>点击列表行时，事件包含序号 index（从 0 开始）和内容 item。</small>}
                     </>
                   )}
                   {popup && (
@@ -582,6 +601,7 @@ export function Inspector({
                   )}
                 </>
               )}
+              <DisplayProperties item={item} box={box} patch={patch} />
               <div className="rw-row">
                 <button onClick={() => reorder(1)}>上移一层</button>
                 <button onClick={() => reorder(-1)}>下移一层</button>

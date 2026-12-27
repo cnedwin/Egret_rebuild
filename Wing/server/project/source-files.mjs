@@ -93,6 +93,24 @@ export function sourceKind(dir) {
   return main?.info ? 'modular' : 'unavailable';
 }
 
+// Earlier source archives put the website's compiled snapshot at game.mjs.
+// Recognize both generated documents, never just the presence of two entries:
+// a hand-written game.mjs can legitimately run other startup code.
+export function archivedWebEntry(dir) {
+  const guide = sourceLocation(dir, 'AGENTS.md');
+  if (!guide?.info || guide.info.size > moduleLimit) return false;
+  if (!readSource(guide)?.includes('\n- Entry: `game.mjs`, built from the modules of `src/`; rule tests in `tests/`'))
+    return false;
+  const page = sourceLocation(dir, 'index.html');
+  if (!page?.info || page.info.size > 32 * 1024 * 1024 || sourceKind(dir) !== 'modular') return false;
+  const html = readSource(page);
+  return Boolean(
+    html?.includes('<meta name="generator" content="Egret Engine 7, Egret Wing" />') &&
+      html.includes('window.__WING_STANDALONE_EGRET__ = true;') &&
+      html.includes('<script type="module" src="./game.mjs"></script>')
+  );
+}
+
 export function editReason(kind, file, info) {
   if (info.size > moduleLimit) return '文件超过 4 MiB，请在外部编辑器查看。';
   if (file === 'game.mjs') return kind === 'single' ? undefined : '请编辑 TypeScript 入口 src/main.ts。';

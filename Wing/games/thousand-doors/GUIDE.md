@@ -6,7 +6,7 @@ Send the first shot along the gold guide. Chimes 16–31 turn the fire button in
 
 At the stall, tap a tube slip to see the ranks still needed with each partner after taking it. A full rack and an existing fusion get separate marks. You can inspect all three before committing.
 
-**Playing on 7.2.1**
+**Follow the first bounce**
 
 Fire once at the opening angle. Follow the first bounce and clear the wave to choose a slip. A dark backing separates paper spirits from the lanterns. A diamond marks the first projected contact. Rosettes require a real defeat or salvo. Reduced motion keeps the marker still.
 
@@ -40,6 +40,8 @@ The brief in `wing.project.json` names two moments and asks for both to be seen 
 **In the demo.** When Wing plays by itself (`wing.autoplay`), `src/autoplay.ts` uses the same controls as a player: the street's aim and fire (`battleControls`), the stall's displayed buttons and the workshop counter. It waits 1.2 s on the title, visits the workshop to buy the `opening` rows of `previewOrders` (Zhuihe, Lantern Stitch Lane and rank 1 of the Tile Measure), and fires its first shot along the gold line, so the thirty-two chimes come in the first seconds. `keeperSlip` (`src/keeper-policy.ts`) pursues the keeper's own recipe, Twin Skip with Brocade Bloom, so the binding opens after the wave-5 slip and the first Hundred-Petal Canopy lights the lanterns on wave 6. The opening salute runs at 2.2× and the first shot of a creation at 1×; ordinary volleys are stepped to their end within one frame on the same fixed-step physics, with the clock at 24×. After a lost night it buys rank 1 of Layered Gate Paper and starts again. After daybreak it buys the `dawn` rows (rank 1 of Layered Gate Paper, Wenbang, Blossom Quay, then rank 2), plays the next night at the quay banking shots off a post, and shows each blast it has not yet shown at a readable pace (`firstFlightPace` in `src/preview-flight.ts`).
 
 ## Play and clone
+
+Start a fresh night by tapping *Fire* once. Check the counter while the firecracker is in flight. Two shots remain. When the drum appears, strike the same spot to send the 32nd chime to the nearest row without spending another shot.
 
 | Action | Touch or mouse | Keyboard | Gamepad |
 | --- | --- | --- | --- |
@@ -255,6 +257,8 @@ How the rows connect: a keeper's `tube` and a recipe's `a` and `b` name `firecra
 **Two languages.** `wing.text(id, params)` returns the `strings` row's `zh` or `en`, filling placeholders such as `{n}`; counts in Chinese are written as numerals by `countWord` (三十二). A few `strings` rows carry more than `zh` and `en`: short forms for the slip cards (`zhShort`/`enShort` on six `draft…` rows), `zhMaster`/`enMaster` and `zhPaid`/`enPaid` on `shopEquipped`, the title's goal (`goalZh`/`goalEn` on `start`), the pause seal's name (`pauseZh`/`pauseEn` on `resume`), the aim arrows' and the first-night lessons' words on `hintDrag`, the workshop's short name (`shortZh`/`shortEn`) the headings of the example ledgers (`previewZh`/`previewEn` on `win` and `loss`), and the English for a count of one (`enOne` on six rows, such as *1 coin* and *1 shot left*, chosen by `countText` in `data.ts`). Names and descriptions sit on their content rows, chosen by `wing.language`; a slip's description is filled from the live run by `slipDetails`. When the language changes outside the settings dialog, `main.ts` rebuilds the current scene. `localizeCredits` sets each credits line's `role` from `roleZh` or `roleEn`, `fitWingDialogs` heads the credits card with the title in the language in play, and `release.json` carries the store text in both languages.
 
 ## How to
+
+**Resize the drum.** In `src/scenes/salute-drum.ts`, change `firePad` and the transparent pad drawn over the drum together. In a taller window, tap near the end of the *Fire* key. When the drum takes its place, the same spot should still answer.
 
 ### Add a firecracker
 

@@ -3004,7 +3004,7 @@ export class MultimodalByokHub {
    * Generates a 4-State Animated Character Sprite Sheet (`Idle A` · `Idle B` · `Move/Dash` · `Action/Skill`)
    * and outputs a `.sheet.json` manifest + 4-frame contact strip preview for instant zero-reload stage animation!
    */
-  async generateAnimatedSheet({ slotId, label, prompt, projectDir }) {
+  async generateAnimatedSheet({ slotId, label, prompt, projectDir, providerOverride = null }) {
     const assetsDir = path.join(projectDir, 'assets');
     const projectId = path.basename(projectDir);
     fs.mkdirSync(assetsDir, { recursive: true });
@@ -3013,7 +3013,9 @@ export class MultimodalByokHub {
 
     let framesSvg = null;
     let providerLabel = 'Wing 内置四态骨骼序列帧编译器 (Idle/Move/Action)';
-    const activeBrain = this.pickAvailableLlm();
+    const artist = pictureChoice(this.loadRawConfig(), providerOverride);
+    // Only automatic routing and the primary model support a single response containing four SVG poses.
+    const activeBrain = (!artist || artist === 'auto' || artist === 'primary-brain') && this.pickAvailableLlm();
     if (activeBrain) {
       try {
         const res = await this.generateMultimodalText({

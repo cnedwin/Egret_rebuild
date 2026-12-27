@@ -29,7 +29,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.rw-stack[data-hidden="true"] .rw-layer {
+.rw-stack[data-hidden='true'] .rw-layer {
   opacity: 0.52;
 }
 .rw-pane nav .rw-stack button.rw-mask {
@@ -39,7 +39,7 @@
   justify-content: center;
   color: var(--text-muted);
 }
-.rw-pane nav .rw-stack button.rw-mask[aria-pressed="true"] {
+.rw-pane nav .rw-stack button.rw-mask[aria-pressed='true'] {
   color: var(--accent-text);
 }
 .rw-properties .rw-open-source {
@@ -92,4 +92,83 @@
 .rw-library button:first-child {
   flex: 1;
   justify-content: start;
+}
+.rw-work .rw-palette {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 8px;
+}
+.rw-work .rw-palette button {
+  min-width: 0;
+  padding: 7px 0;
+  gap: 3px;
+}
+.rw-insert {
+  display: flex;
+  font-size: 12px;
+  gap: 7px;
+  align-items: center;
+  padding: 8px 9px 0;
+  color: var(--text-muted);
+}
+.rw-insert select {
+  flex: 1;
+}
+.rw-pane h3 .rw-multiple {
+  font-size: 11px;
+  min-height: 22px;
+  padding: 2px 6px;
+}
+.rw-multiple[aria-pressed='true'],
+.rw-stack[data-target='true'] {
+  color: var(--accent-text);
+  outline: 1px solid var(--accent-text);
+}
+.rw-pane nav .rw-stack button.rw-fold {
+  flex: none;
+  width: 14px;
+  padding-inline: 0;
+  justify-content: center;
+}
+.rw-pane nav .rw-stack button.rw-layer {
+  flex: 1;
+  padding-inline: 4px;
+  gap: 4px;
+}
+.rw-pane nav .rw-stack button.rw-layer span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.rw-batch p {
+  font-size: 12px;
+}
+.rw-batch .rw-align {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  margin-bottom: 12px;
+}
+.rw-batch .rw-align button {
+  grid-column: span 2;
+}
+.rw-batch .rw-align button:nth-child(n + 7) {
+  grid-column: span 3;
+}
+.rw-batch-actions {
+  display: flex;
+  gap: 5px;
+  margin: 12px;
+  flex-wrap: wrap;
+}
+.rw-batch-actions button {
+  font-size: 12px;
+  padding: 5px;
+  flex: auto;
+}
+@media (max-width: 760px) {
+  .rw-work {
+    grid-template-rows: clamp(410px, 61dvh, 660px) auto 425px;
+  }
+  .rw-work .rw-palette button {
+    flex-direction: row;
+  }
 }

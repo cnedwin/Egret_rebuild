@@ -19,6 +19,7 @@ import {
   readSource
 } from './project/source-files.mjs';
 import { checkTypeScriptEdit, RetroError } from './retro-project.mjs';
+import { validTables } from './play-preview.mjs';
 import { renameShaderFiles, SHADER_PARAMS_FILE } from './shader-check.mjs';
 import {
   bundleModularTsProject,
@@ -101,16 +102,12 @@ export async function upgradeEditorEntry(workspace, id, owner, body, busy) {
       if (before !== null) fs.writeFileSync(path.join(stage.path, name), before);
       files[name] = { before, after: before };
     }
-    const result = upgradeProjectToModularTs(stage.path);
+    const result = upgradeProjectToModularTs(stage.path, null, dir);
     const types = ENGINE_DECLARATIONS.map(file => 'types/egret/' + path.basename(file));
     for (const name of [entry, ...result.filesCreated, ...types]) {
       const before = own(files, name) ? files[name].before : projectBytes(dir, name);
       const after = projectBytes(stage.path, name);
-      if (name.startsWith('src/')) {
-        if (before !== null) conflict(name);
-        const check = validateTypeScriptSyntax(name, after.toString('utf8'));
-        if (!check.ok) fail(422, 'MODULE_SYNTAX', '拆分后无法编译 ' + name + '，请检查入口。' + check.errors[0], name);
-      }
+      if (name.startsWith('src/') && before !== null) conflict(name);
       files[name] = { before, after };
     }
     return { result, files };
@@ -125,6 +122,7 @@ export async function upgradeEditorEntry(workspace, id, owner, body, busy) {
   };
   verify();
   const { result, files } = target.autoForked ? readProject(target.dir, () => prepare(target.dir)) : plan;
+  workspace.saveSnapshotBackup(target.id, '拆分为多模块 TypeScript 前');
   commitProjectSync(target.dir, { kind: 'upgrade-modular', changes: files, verify });
   return { target, result };
 }
@@ -206,6 +204,8 @@ export function planProfessionalFile(project, body) {
     }
     if (file === 'wing.project.json' && parsed?.id !== project.id)
       fail(400, 'MODULE_CONTENT_INVALID', '不能通过文件编辑更改工程标识。', file);
+    if (file === 'tables.json' && !validTables(parsed))
+      fail(400, 'TABLES_INVALID', '请提交有效的配表，每张表需要一组数据行。大编号请用字符串。', file);
   }
   return { files: { [file]: content }, added: new Set(), bases: { [file]: baseContent } };
 }
@@ -414,6 +414,7 @@ export function commitSources(target, { files, added, bases = {}, moves }, works
       code,
       tuning,
       sourceFiles: sources,
+      changes: entries,
       project: next
     });
     entries['.wing/revisions.json'] = { before, after };

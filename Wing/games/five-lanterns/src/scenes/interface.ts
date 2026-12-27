@@ -22,7 +22,7 @@ const corner=8;
 
 // Wing supplies the menu contents, bindings and focus. Its older templates
 // specify fixed row heights, so apply the game's phone layout as the view opens.
-export function fitMenuViews(game: PlayGame) {
+export function fitMenuViews(game: PlayGame, scope: PlayGame['scope']) {
   const show=game.show;
   const confirm=game.confirm;
   let dismissQuestion: (()=>void) | undefined;
@@ -62,7 +62,7 @@ export function fitMenuViews(game: PlayGame) {
       over(question);
     });
   };
-  game.scope.use({dispose:()=>{dismissQuestion?.(); game.show=show; game.confirm=confirm;}});
+  scope.use({dispose:()=>{dismissQuestion?.(); game.show=show; game.confirm=confirm;}});
 }
 
 let questionOpen=false;

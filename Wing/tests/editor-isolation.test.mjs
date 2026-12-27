@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { startWorkbenchServer } from './workbench-server.mjs';
+import { encodePng } from '../server/native-png.mjs';
 
 const executablePath = process.env.WING_TEST_BROWSER_EXE;
 const skip = !executablePath && 'Set WING_TEST_BROWSER_EXE to test the built editor';
@@ -72,6 +73,101 @@ async function fixture(t, cards = false, prepare, template) {
   await switchTo(current);
   return { page, project, switchTo, tuning };
 }
+
+test('opening another directory with the same id changes the stage and rejects the previous export and upload', {
+  skip
+}, async t => {
+  const twins = [];
+  const { page, project } = await fixture(t, false, ({ dir }) => {
+    for (const name of ['East', 'West']) {
+      const folder = path.join(dir, '..', '..', name, 'twins');
+      twins.push(folder);
+      fs.mkdirSync(folder, { recursive: true });
+      const write = (file, value) => fs.writeFileSync(path.join(folder, file), JSON.stringify(value));
+      write('wing.project.json', { id: 'twins', title: name, mode: '2d', revision: 1 });
+      write('slots.json', { slots: [{ id: 'hero', kind: 'sprite2d', label: name }] });
+      write('tuning.json', { parameters: [] });
+      fs.writeFileSync(
+        path.join(folder, 'game.mjs'),
+        `import { wingPlay } from '/runtime/wing-sdk.mjs';\nawait wingPlay({width:640,height:360,setup(){globalThis.twin='${name}'}});\n`
+      );
+    }
+  });
+  const by = name => page.getByTestId(name);
+  const open = async (folder, name) => {
+    await by('open-project-hub').click();
+    await by('hub-folders').locator('summary').click();
+    await by('open-external-input').fill(folder);
+    const [response] = await Promise.all([
+      page.waitForResponse(r => r.url().endsWith('/open-external')),
+      by('btn-open-external-folder').click()
+    ]);
+    assert.equal(response.status(), 200);
+    const key = (await response.json()).project.projectKey;
+    await page.waitForFunction(title => document.querySelector('.stage-subbar strong')?.textContent === title, name);
+    await by('main-stage-iframe').contentFrame().locator('canvas').first().waitFor({ state: 'attached' });
+    const frame = await (await by('main-stage-iframe').elementHandle()).contentFrame();
+    await frame.waitForFunction(title => window.twin === title, name);
+    return key;
+  };
+  const east = await open(twins[0], 'East');
+  const west = await open(twins[1], 'West');
+  assert.notEqual(west, east);
+  await by('open-publish-modal').click();
+  const url = new URL(await by('btn-export-source').getAttribute('href'), project);
+  assert.equal(url.searchParams.get('projectKey'), west);
+  url.searchParams.set('projectKey', east);
+  assert.equal((await page.request.get(url.href)).status(), 409);
+  const upload = new URL('/api/projects/twins/slots/hero/upload', project);
+  const before = fs.readFileSync(path.join(twins[1], 'slots.json'));
+  const stale = await page.request.post(upload.href, {
+    headers: { 'x-wing-project-key': east },
+    data: { clear: true }
+  });
+  assert.equal(stale.status(), 409);
+  assert.deepEqual(fs.readFileSync(path.join(twins[1], 'slots.json')), before);
+  await page.getByLabel('关闭发布与测试').click();
+  await by('dock-tab-assets').click();
+  const png = name => ({
+    name,
+    mimeType: 'image/png',
+    buffer: Buffer.from(encodePng({ width: 1, height: 1, data: new Uint8Array([255, 0, 0, 255]) }))
+  });
+  const [accepted] = await Promise.all([
+    page.waitForResponse(r => r.url() === upload.href),
+    page.getByText('本地上传', { exact: true }).locator('input').setInputFiles(png('new.png'))
+  ]);
+  assert.equal(accepted.status(), 200);
+  assert.equal(accepted.request().headers()['x-wing-project-key'], west);
+  const slots = index => JSON.parse(fs.readFileSync(path.join(twins[index], 'slots.json'))).slots;
+  assert.ok(slots(1)[0].url);
+  assert.equal(slots(0)[0].url, undefined);
+  await page.getByRole('checkbox', { name: /编号连续的图片/ }).uncheck();
+  const [imported] = await Promise.all([
+    page.waitForResponse(r => r.url().endsWith('/assets/import')),
+    by('asset-file-input').setInputFiles([png('walk01.png'), png('walk02.png')])
+  ]);
+  assert.equal(imported.status(), 200);
+  assert.equal(imported.request().headers()['x-wing-project-key'], west);
+  assert.equal((await imported.json()).importedCount, 2);
+  assert.equal(slots(1).length, 3);
+  assert.equal(slots(0).length, 1);
+  assert.equal(await open(twins[0], 'East'), east);
+});
+
+test('visiting the main model page does not reset explicit specialist choices', { skip }, async t => {
+  const { page } = await fixture(t);
+  const by = name => page.getByTestId(name);
+  await by('open-more-menu').click();
+  await by('open-byok-modal').click();
+  await by('mode-specialist-matrix').click();
+  const choices = { image: 'procedural-hd', '3d': 'agent', audio: 'procedural-wav' };
+  for (const [key, value] of Object.entries(choices)) await by('route-preferred-' + key).selectOption(value);
+  await by('mode-single-primary').click();
+  await by('mode-specialist-matrix').click();
+  for (const [key, value] of Object.entries(choices))
+    assert.equal(await by('route-preferred-' + key).inputValue(), value);
+});
 
 test('a preset keeps other pending slider edits and cannot write through a project switch', { skip }, async t => {
   const { page, project, switchTo, tuning } = await fixture(t);

@@ -285,7 +285,7 @@ test('a live edit reaches cached rows before callbacks and setup recomputes on r
 });
 
 test('saving from the workbench restarts both the local game and the paired phone preview', { skip }, async t => {
-  const { workbench, id } = await project(t);
+  const { workbench, id, file } = await project(t);
   const { mobileUrl } = await (await fetch(workbench + '/api/mobile-qr?project=' + id)).json();
   const { chromium } = await import('playwright-core');
   const browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
@@ -304,12 +304,18 @@ test('saving from the workbench restarts both the local game and the paired phon
     const get = id => desk.getByTestId(id);
     await get('dock-tab-tuning').click();
     await get('subtab-tables').click();
+    await get('table-select').locator('option[value="extras"]').waitFor({ state: 'attached' });
     await get('table-select').selectOption('items');
     await get('cell-items-0-price').fill('3');
     await get('cell-items-0-bonus.rate').fill('2');
     await Promise.all([total(local, 8), total(remote, 8)]);
     const [edited, synced] = await Promise.all([stage(desk), stage(phone), get('table-save').click()]);
     await Promise.all([total(edited, 6), total(synced, 6)]);
+    const stored = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.equal(Object.hasOwn(stored, 'extras'), false);
+    assert.deepEqual(stored.strings, base.strings);
+    await get('table-undo-save').click();
+    assert.equal(await get('cell-items-0-price').inputValue(), '8');
   } finally {
     await browser.close();
   }

@@ -90,7 +90,7 @@ if (job.op === 'measure') {
       fs.statSync(path.join(engine, file), { throwIfNoEntry: false })?.isFile()
     );
   }
-  prepareCopy(job.staging, job.nextMeta, scaffold ? upgradeProjectToModularTs : null);
+  prepareCopy(job.staging, job.nextMeta, scaffold ? upgradeProjectToModularTs : null, job.localizeDesign);
   saveBackup(job.staging, job.nextMeta.id, '初始克隆基线', job.home);
   parentPort.postMessage(true);
 } else if (job.op === 'deliver') {

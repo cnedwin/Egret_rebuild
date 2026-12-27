@@ -342,6 +342,7 @@ function enterStreet(game:PlayGame,w:WingContext,front:boolean) {
     if(hints && !hintEnded){hints.dispose();hintEnded=true;}
   }
   cleanup=dispose;
+  w.scenes.scope.use({dispose});
   if(!front) w.pause.items([
     {text:w.text('save'),tap(){ if(save(w,'level')) notice(game,w,w.text('saved')); }},
     {text:w.text('workshop'),tap(){

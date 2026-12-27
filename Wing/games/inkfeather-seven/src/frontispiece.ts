@@ -143,6 +143,8 @@ export function brushAction(control: Control, width: number, language: string, p
     }
   }
   const height = primary ? 88 : 76;
+  // Only the brush stroke takes the tap, including through its animated wash.
+  button.touchChildren = false;
   button.hitArea = {x: -half, y: -height / 2, width, height};
   if (!('label' in button)) return;
   const label = button.label as ReturnType<Game['text']>;

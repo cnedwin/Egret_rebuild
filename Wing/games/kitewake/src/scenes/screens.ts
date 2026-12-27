@@ -156,6 +156,8 @@ function ribbon(button: WingUiButton, width: number, gold = false, height = gold
   g.lineStyle(2,outline,.65).moveTo(-x+6,y-4).lineTo(x-15,y-4);
   const caption=(button.sprite as WingUiButton['sprite'] & {label?: {width:number;scaleX:number}}).label;
   if (caption && caption.width > width-31) caption.scaleX=(width-31)/caption.width;
+  // A press stays on the ribbon when the caption or the glow changes.
+  button.sprite.touchChildren=false;
   button.sprite.hitArea={x:-x,y:-height/2,width,height};
 }
 

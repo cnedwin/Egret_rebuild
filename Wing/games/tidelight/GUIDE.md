@@ -6,7 +6,7 @@ Turn a mirror with a tap, or hold it for 0.3 seconds. A silver line keeps the pr
 
 The folded Egret 7 bird on the first chart is drawn in `src/scenes/paper-wake.ts`. The trial in `src/turn-preview.ts` uses the level’s own mirror rules. After editing a puzzle, compare the projected ray with the committed turn, then undo it.
 
-## Playing and editing the 7.2.1 edition
+## The first two puzzles and their artwork
 
 Tap the angled mirror on the water to send light to the crystal. The beacon follows, three stars fly to the counter and a piece of the moon joins the chart. The grid appears in the second puzzle. Turn the lower movable mirror first, then the upper mirror. Undo reverses a turn. Reopening a solved plate offers **View stars** to return to its result.
 
@@ -14,7 +14,7 @@ Paper layers form the coast. Coral mounts mark the mirrors. The first desk hides
 
 The six cues adapt the [Ode to Joy theme from Beethoven’s Ninth Symphony](https://imslp.org/wiki/Symphony_No.9%2C_Op.125_%28Beethoven%2C_Ludwig_van%29), movement IV, Schott 1826, plate 2322. There are 19 interaction effects. These are public-domain scores. No commercial recording was sampled.
 
-On 2026-12-10 the standalone file ran in headless Edge 158 on Windows and with automated touches in Chrome 158 on a Galaxy Z Fold7 running Android 17. Two puzzles yielded six stars and two tiles. Undo restored zero moves in the second puzzle. Reloading preserved the result and allowed entry to puzzle three. Of 392 intervals, the longest was 99.4 ms during the first transition to results. Foreground animation frame callbacks over about 6.8 seconds per run had a p95 of 16.7 ms. This check excludes GPU execution times, full campaigns and listening tests.
+On 2026-12-10 the standalone file for 7.2.1 ran in headless Edge 158 on Windows and with automated touches in Chrome 158 on a Galaxy Z Fold7 running Android 17. Two puzzles yielded six stars and two tiles. Undo restored zero moves in the second puzzle. Reloading preserved the result and allowed entry to puzzle three. Of 392 intervals, the longest was 99.4 ms during the first transition to results. Foreground animation frame callbacks over about 6.8 seconds per run had a p95 of 16.7 ms. This check excludes GPU execution times, full campaigns and listening tests.
 
 ## Gameplay
 
@@ -48,6 +48,8 @@ On level 19, the first gold mix, `goldExposure` in `src/demo-timing.ts` holds th
 **In the demo.** When Wing plays by itself (`wing.autoplay`), `src/autoplay.ts` drives the same cell taps a player uses, mostly along solver routes. Levels whose `demo` is `first`, `mix`, `portal` or `final` (01, 19, 46 and 60) run slowly enough to follow the light; elsewhere the game runs at 12× and `presentationSeconds` hurries the develop-and-file sequence. Level 2 shows undo and restart, level 3 the video hint (in Wing's preview, skipping once and then accepting), and level 7 a stone push taken back and redone.
 
 ## Play and clone
+
+On your first chart, hold *Turn* until the silver path appears. Slide off the key and release. The mirror should stay put. Now tap the same key once. The crystal lights on the title itself, in one move.
 
 | Action | Touch or mouse | Keyboard | Gamepad |
 | --- | --- | --- | --- |
@@ -191,6 +193,8 @@ How the rows connect: a level's `chapter` names a chapter, and the chapter's `ar
 **Two languages.** `wing.text(id, params)` returns the `strings` row's `zh` or `en`, filling placeholders such as `{n}`. Names, painting titles, verses, piece words and the level lines live on their content rows, chosen by `wing.language`; `release.json` carries the store text in both languages.
 
 ## How to
+
+**Resize the Turn key.** In `src/scenes/desk.ts`, keep the `turns.bind` bounds in step with `pageButton` in `src/scenes/chrome.ts`. Try a tall window. Hold near one end of the key to preview, slide off to cancel, then tap the same spot to commit the turn you saw.
 
 ### Add a level as a row of data
 

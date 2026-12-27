@@ -8,13 +8,13 @@ Return from the receipt. At the starting stall both possible next orders need a 
 
 When editing recipes, change the item’s `next`, its picture and its names together. The basket reads this same table. Try changing the two menus so they no longer share a parcel. With no customer waiting the hint should then stay quiet.
 
-## Opening checks on 7.2.1
+## The opening basket and its assets
 
 The 72 editable images include the new entrance, 30 dishes, 7 characters, 9 stall fronts and the ledger art. The separate reference is `assets/style.jpg`. The opening pair comes from the actual board, so reopening never supplies an extra pair.
 
 The three cues adapt the traditional Jasmine Flower melody from the [public-domain Moo-lee-wha score](https://www.gutenberg.org/files/28729/28729-h/images/i_mooleewha.png) in John Barrow, *Travels in China* (1804), p. 316. All instruments were rendered locally without sampling a recording.
 
-Headless Edge 158 on Windows covered taps, drag, keyboard, cancellation, delivery, reload and playback continuity. Automated touch on a Galaxy Z Fold7 (Android 17, Chrome 158, 411 × 813 CSS pixels) went from the opening drag to the receipt. After reload and collection the save retained one displayed dish and 8 XP. Its 50 coins comprised 48 for the order, 1 online and 1 offline. This check did not assess listening quality or sustained frame rate.
+For the 7.2.1 edition, headless Edge 158 on Windows covered taps, drag, keyboard, cancellation, delivery, reload and playback continuity. Automated touch on a Galaxy Z Fold7 (Android 17, Chrome 158, 411 × 813 CSS pixels) went from the opening drag to the receipt. After reload and collection the save retained one displayed dish and 8 XP. Its 50 coins comprised 48 for the order, 1 online and 1 offline. This check did not assess listening quality or sustained frame rate.
 
 Lantern Bay Market (灯湾夜市) is a portrait merge and idle-management game. Ruo runs a snack stall on a riverside night market. On a 7×9 board the player drags two identical dishes together to make the next tier, taps a generator (1 energy) for base ingredients, puts a dish of tier three or higher on a stall to earn coins every minute, and serves the neighbours who queue at the stalls for coins and experience. Experience lights the street lamp by lamp and opens new recipes, stalls and decorations, until the Lantern Street Feast. Counted from the files: 1 street, 7 residents (Ruo and 6 customers), 63 board cells, 3 recipe chains of 10 tiers (30 dishes), 3 generators, 3 stalls with 3 grades each (9 fronts), 8 market levels (8 lamps), 18 orders, 3 decorations, 9 daily tasks in 3 groups, 7 check-in pages, a 4-step tutorial, offline earnings for up to 8 hours with an optional double by video, 23 content tables and the 14 systems of `plan.json`. The stage is 450×800 portrait and plays with touch, mouse, keyboard and gamepad.
 
@@ -41,6 +41,8 @@ Lantern Bay Market (灯湾夜市) is a portrait merge and idle-management game. 
 **In the demo.** When Wing plays by itself, `src/autoplay.ts` shows the first tier-five merge at normal speed: the two tier-four dishes rest 0.7 s, one slides onto the other (`previewDrop`), and play waits until the fireworks end. The first repeat runs at double speed, later ones in batches.
 
 ## Play and clone
+
+For a look at the board before the first merge, tap the brass *Open stall* button on a fresh stall. Both Leaf Parcels should still be side by side in row 5. You have all 40 energy left.
 
 Select or drag a dish. A jade frame and a plus mark other dishes you can merge with it. The last tier has no merge targets. The opening pair of leaf parcels sits in row 5, columns 3 and 4. Two taps or one drag produce a tier-three cake. Each cell keeps its own hit area even when its screen reader name is longer than the tile.
 
@@ -209,6 +211,8 @@ These are feel values only; `feel` reads them live through `wing.tune`. All rule
 **Two languages.** `wing.text(id, params)` returns the `strings` row's `zh` or `en`, filling placeholders such as `{n}`; both columns carry the same placeholders. Names and descriptions live on their content rows (`zh`/`en`, `zhDetail`/`enDetail`, the feast's `copy`), chosen by `wing.language`. `release.json` carries the store text in both languages.
 
 ## How to
+
+**Move the brass sign.** Move *Open stall* in the layout editor, then try a tall preview. Press Tab until the sign has focus. Its ring and lettering should move with the brass. Tap the new position to open the stall. In `src/scenes/welcome.ts`, keep all three on `start`.
 
 ### Add a recipe chain or a tier
 

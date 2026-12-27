@@ -43,7 +43,7 @@ function makeProject(t) {
   };
 }
 
-function assertGameLaunch(root, expected, classic, bootstrap = '') {
+function assertGameLaunch(root, expected, classic, bootstrap = '', entry = 'game.mjs') {
   fs.writeFileSync(path.join(root, 'boot.js'), classic);
   const launch = spawnSync(
     process.execPath,
@@ -56,7 +56,7 @@ function assertGameLaunch(root, expected, classic, bootstrap = '') {
         'globalThis.window = globalThis;',
         "vm.runInThisContext(fs.readFileSync('boot.js', 'utf8'));",
         bootstrap,
-        "await import('./game.mjs');",
+        `await import(${JSON.stringify('./' + entry)});`,
         'console.log(JSON.stringify(globalThis.wingExportResult));'
       ].join('\n')
     ],
@@ -85,17 +85,21 @@ function assertHtmlLaunch(root, html, expected) {
 function assertZipLaunch(root, zip, mode, expected, bootstrap) {
   const entries = unzipSync(zip);
   const html = Buffer.from(entries['index.html']).toString('utf8');
-  assert.match(html, /<script type="module" src="\.\/game\.mjs"><\/script>/);
+  // Run the exact module shipped to the browser, not Wing's editable TypeScript bridge.
+  const entry = /<script type="module" src="\.\/(wing-web\.mjs|game\.mjs)"><\/script>/.exec(html)?.[1];
+  assert.equal(entry, entries['src/main.ts'] ? 'wing-web.mjs' : 'game.mjs');
+  if (entries['src/main.ts'])
+    assert.match(Buffer.from(entries['game.mjs']).toString(), /import ['"]\.\/src\/main\.ts['"]/);
   const classic = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1];
   assert.ok(classic, 'the page embeds the boot configuration');
-  for (const name of ['game.mjs', 'runtime/wing-sdk.mjs', `vendor/egret/egret${mode}.mjs`]) {
+  for (const name of [entry, 'runtime/wing-sdk.mjs', `vendor/egret/egret${mode}.mjs`]) {
     assert.ok(entries[name], name);
     const file = path.join(root, name);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, entries[name]);
   }
 
-  assertGameLaunch(root, expected, classic, bootstrap);
+  assertGameLaunch(root, expected, classic, bootstrap, entry);
 }
 
 test('standalone HTML preserves module-local bindings and runs without external script imports', async t => {

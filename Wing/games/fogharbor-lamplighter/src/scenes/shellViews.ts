@@ -84,8 +84,8 @@ function harborDialog(view:ViewDescription):ViewDescription {
       layout:'free',color:palette.surface,children}]}};
 }
 
-export function fitShellViews(game:PlayGame){
+export function fitShellViews(game:PlayGame,scope:PlayGame['scope']){
   const show=game.show;
   game.show=(view,options)=>show(harborDialog(view),options);
-  game.scope.use({dispose(){game.show=show;}});
+  scope.use({dispose(){game.show=show;}});
 }

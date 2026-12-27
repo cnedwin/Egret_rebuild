@@ -14,11 +14,11 @@ interface Pit {
   songs: Map<string, Song>;
   device?: BrowserAudio;
   sounds: Map<string, Promise<AudioSound>>;
-  requested: string;
+  requested?: { id: string; url: string };
   line: number;
   dispose(): void;
 }
-const pits = new WeakMap<PlayGame, Pit>();
+const pits = new WeakMap<PlayGame['scope'], Pit>();
 const voicePits = new WeakMap<WingContext,Pit>();
 
 function bundledUrl(url: string | null, file: string): string {
@@ -91,10 +91,19 @@ export function setupAudio(game: PlayGame, wing: WingContext): void {
     {wave:'sine',from:880,to:880,seconds:.39,volume:.30,decay:4},
     {wave:'sine',from:1323,to:1320,seconds:.28,volume:.17,decay:4}
   ]);
-  pits.get(game)?.dispose();
-  const pit: Pit = { wing, songs: new Map(rows<Song>(wing,'music').map(s => [s.id,s])),
-    sounds: new Map(), requested: '', line:0, dispose() {} };
-  pits.set(game, pit);
+  // Wing wraps the same game again for each scene. Keep one mixer and one pause listener per game scope.
+  const scope = game.scope, previous = pits.get(scope);
+  const songs = new Map(rows<Song>(wing,'music').map(s => [s.id,s]));
+  if (previous?.wing === wing && previous.device) {
+    previous.songs = songs;
+    ++previous.line;
+    previous.device.mixer.stopAll({bus:'voice'});
+    cutLine();
+    return;
+  }
+  previous?.dispose();
+  const pit: Pit = { wing, songs, sounds: new Map(), line:0, dispose() {} };
+  pits.set(scope, pit);
   voicePits.set(wing,pit);
   // Long-lived, scope-owned Egret mixer. Decoded loops share the engine's gesture unlock,
   // hidden-page suspension and music bus; a scene change crossfades without a new context.
@@ -124,27 +133,33 @@ export function setupAudio(game: PlayGame, wing: WingContext): void {
     if (disposed) return;
     disposed = true;
     clearInterval(timer); unlisten(); cutLine();
-    ++pit.line; pit.requested = ''; pit.device?.dispose(); pit.sounds.clear();
+    ++pit.line; pit.requested = undefined; pit.device?.dispose(); pit.sounds.clear();
     if (voicePits.get(wing)===pit) voicePits.delete(wing);
-    if (pits.get(game) === pit) pits.delete(game);
+    if (pits.get(scope) === pit) pits.delete(scope);
   };
-  game.scope.use({ dispose: pit.dispose });
+  scope.use({ dispose: pit.dispose });
 }
 
 export function music(game: PlayGame, id: string): void {
-  const pit = pits.get(game), song = pit?.songs.get(id);
+  const pit = pits.get(game.scope), song = pit?.songs.get(id);
   if (!pit || !song) return;
   const mixer = pit.device?.mixer;
   if (pit.wing.asset('theme-bgm')) {
-    pit.requested = '';
+    pit.requested = undefined;
     mixer?.stopMusic();
+    // Wing follows the game's music requests, including on screens with a recorded override.
+    game.music.intensity = song.intensity;
+    void game.music.play(song.play).catch(() => {});
     return;
   }
-  if (pit.requested === id) return;
-  pit.requested = id;
   const url = bundledUrl(pit.wing.asset('score-' + song.slot.slice(6)),song.slot+'.wav');
+  if (pit.requested?.id === id && pit.requested.url === url) return;
+  // A replacement may finish before the previous recording of the same scene.
+  const request = { id, url };
+  pit.requested = request;
   const fallback = () => {
-    if (pit.requested !== id) return;
+    if (pit.requested !== request) return;
+    pit.requested = undefined;
     mixer?.stopMusic({ fade: .12 });
     game.music.intensity = song.intensity;
     void game.music.play(song.play).catch(() => {});
@@ -152,9 +167,9 @@ export function music(game: PlayGame, id: string): void {
   if (!mixer || !url) { fallback(); return; }
   const decoded = loadSound(pit,url);
   void decoded.then(sound => {
-    if (pit.requested !== id) return;
+    if (pit.requested !== request) return;
     game.music.stop(.1);
     // Second form starts with a composed empty beat. Cut the first drum on that beat.
     mixer.playMusic(sound, { volume: .84, fade: id === 'boss-second' ? 0 : .20 });
-  }).catch(() => { pit.sounds.delete(url); fallback(); });
+  }).catch(fallback);
 }

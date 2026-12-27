@@ -41,11 +41,12 @@ type Score = Parameters<PlayGame['music']['play']>[0];
 type Tone = Exclude<Recipe, readonly unknown[]>;
 interface Song { id:string; play:Score; intensity:number }
 let scores = new Map<string,Song>();
-const mix = new WeakMap<PlayGame,{ song:string; intensity:number; hold:number }>();
+// Wing replaces the PlayGame wrapper on every screen. The mixer and player belong to the same game scope.
+const mix = new WeakMap<PlayGame['scope'],{ song:string; intensity:number; hold:number }>();
 
 // Keep the editable master slot and the table score as fallback paths.
 // Use one player per street session, including rapid visits to the stall.
-const records = new WeakMap<PlayGame, ReturnType<typeof streetRecord>>();
+const records = new WeakMap<PlayGame['scope'], ReturnType<typeof streetRecord>>();
 function streetRecord(game:PlayGame, wing:WingContext) {
   const record = new Audio();
   record.loop=true;
@@ -54,7 +55,7 @@ function streetRecord(game:PlayGame, wing:WingContext) {
   const options = {capture:true,signal:events.signal};
   let url='', blocked=false, fallback:(()=>void)|undefined;
   function sync() {
-    const bus=mix.get(game);
+    const bus=mix.get(game.scope);
     const level=wing.settings.values.music*(bus && bus.hold>0 ? .16:.44);
     if(record.volume!==level) record.volume=level;
     if (!url || document.hidden || game.paused || wing.pause.paused || !record.volume || game.sfx.muted) {
@@ -77,7 +78,7 @@ function streetRecord(game:PlayGame, wing:WingContext) {
   },options);
   const off=wing.settings.onChange(sync);
   game.scope.use({dispose(){
-    events.abort();off();records.delete(game);url='';
+    events.abort();off();records.delete(game.scope);url='';
     record.pause();record.removeAttribute('src');record.load();
   }});
   return {
@@ -104,13 +105,13 @@ export function setupAudio(game:PlayGame,wing:WingContext) {
     game.sfx.define(id,tail?.length?[recipe,...tail]:recipe);
   }
   scores=new Map(gameRows<Song>(wing,'music').map(row=>[row.id,row]));
-  mix.set(game,{song:'',intensity:.6,hold:0});
-  if (typeof Audio!=='undefined' && !records.has(game)) records.set(game,streetRecord(game,wing));
+  mix.set(game.scope,{song:'',intensity:.6,hold:0});
+  if (typeof Audio!=='undefined' && !records.has(game.scope)) records.set(game.scope,streetRecord(game,wing));
 }
 export function sound(game:PlayGame,id:string,pitch=1,x=W/2) {
   const pan=Math.max(-1,Math.min(1,2*x/W-1));
   game.sfx.play(id,{pitch,pan});
-  const bus=mix.get(game);
+  const bus=mix.get(game.scope);
   if(bus && (id==='salvo'||id==='weave'||id==='breach')) {
     bus.hold=.46;
     game.music.intensity=Math.min(bus.intensity,.28);
@@ -123,15 +124,15 @@ export function drumSound(game:PlayGame) {
   game.sfx.play('step',{pitch:1.24,pan:.28});
 }
 export function stepAudio(game:PlayGame,dt:number) {
-  const bus=mix.get(game);
-  records.get(game)?.sync();
+  const bus=mix.get(game.scope);
+  records.get(game.scope)?.sync();
   if(!bus || bus.hold<=0) return;
   bus.hold=Math.max(0,bus.hold-dt);
   if(bus.hold===0) game.music.intensity=bus.intensity;
 }
 export function music(game:PlayGame,id:string) {
   const song=scores.get(id);
-  const bus=mix.get(game);
+  const bus=mix.get(game.scope);
   if(!song || !bus || bus.song===id) return;
   bus.song=id;
   bus.intensity=song.intensity??.68;
@@ -139,7 +140,7 @@ export function music(game:PlayGame,id:string) {
   game.music.intensity=bus.intensity;
   // 同一摊内翻页沿用原曲。切场用引擎淡入下一支曲，音量仍归玩家的设置管理。
   const table=()=>{void game.music.play(song.play).catch(()=>{if(bus.song===id) bus.song='';});};
-  const record=records.get(game);
+  const record=records.get(game.scope);
   if(record) record.cue(id,table); else table();
 }
 

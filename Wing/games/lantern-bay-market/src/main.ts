@@ -351,12 +351,18 @@ function reopenStreet(wing:WingContext){
     hidden=false;
     showReturnBill=state.pendingBills.length>0;
 }
-function bindLifecycle(wing:WingContext):void {
+function bindLifecycle(game:PlayGame,wing:WingContext):void {
   if(visibilityBound || wing.autoplay || typeof document==='undefined') return;
   visibilityBound=true;
   const hide=()=>closeStreet(wing);
   const wake=()=>reopenStreet(wing);
-  document.addEventListener('visibilitychange',()=>{if(document.hidden) hide();else wake();});
+  const visibility=()=>{if(document.hidden) hide();else wake();};
+  document.addEventListener('visibilitychange',visibility);
+  game.scope.use({dispose(){
+    document.removeEventListener('visibilitychange',visibility);
+    if(typeof window!=='undefined') { window.removeEventListener('pagehide',hide);window.removeEventListener('pageshow',wake); }
+    visibilityBound=false;
+  }});
   if(typeof window!=='undefined') { window.addEventListener('pagehide',hide);window.addEventListener('pageshow',wake); }
 }
 
@@ -406,7 +412,7 @@ await wingPlay({
     prepareSound(game,data);
     bindScore(game,wing);
     if(wing.autoplay) game.timeScale=3;
-    bindLifecycle(wing);
+    bindLifecycle(game,wing);
     register(game,wing);
     await wing.scenes.start('title',game);
     // Warm the full counter after the first two offerings can be merged.

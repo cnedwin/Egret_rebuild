@@ -113,9 +113,10 @@ class FaceRenderer {
     try {await host.start();return host;}catch(error){await host.close();throw error;}
   }
 }
-const renderers=new WeakMap<PlayGame,FaceRenderer>();
+// Screen changes replace the PlayGame wrapper but keep the engine and its GPU host.
+const renderers=new WeakMap<PlayGame['scope'],FaceRenderer>();
 export function renderFace(game:PlayGame,source:Sprite,width:number,height:number,alive:()=>boolean,labels:readonly Sprite[]) {
-  let renderer=renderers.get(game);
-  if(!renderer){renderer=game.scope.use(new FaceRenderer(game));renderers.set(game,renderer);}
+  let renderer=renderers.get(game.scope);
+  if(!renderer){renderer=game.scope.use(new FaceRenderer(game));renderers.set(game.scope,renderer);}
   return renderer.texture(source,width,height,alive,labels);
 }

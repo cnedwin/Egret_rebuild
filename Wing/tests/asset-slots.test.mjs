@@ -1319,6 +1319,125 @@ test('a music slot of a game that writes no music plays from the start through e
   );
 });
 
+test('the declared kind wins over a legacy sound ID on startup, replacement and clear', async t => {
+  const dir = project(t, [
+    { id: 'sfx-coin-bgm', kind: 'audio_sfx', url: assets + 'chime.wav' },
+    { id: 'sfx-old', kind: 'audio_bgm', url: assets + 'chime.wav' }
+  ]);
+  const boot = projectBoot(dir, 'snow-shrine-3d');
+  const html = await exportPlayableHtml({
+    projectDir: dir,
+    vendorDir: path.join(wing, 'vendor'),
+    sdkPath: path.join(wing, 'public/runtime/wing-sdk.mjs')
+  });
+  const inline = JSON.parse(/window\.__WING_INLINE_BOOT__ = (.*);\n/.exec(html)[1]);
+  assert.deepEqual(boot.audioKinds, { 'sfx-coin-bgm': 'audio_sfx', 'sfx-old': 'audio_bgm' });
+  assert.deepEqual(inline.audioKinds, boot.audioKinds);
+  const { files, controller, game } = await soundStage(t, { ...boot, gameMusic: false }, () => {});
+  assert.equal(files.length, 1);
+  assert.equal(files[0].loop, true);
+  game.sfx.play('old');
+  assert.equal(files.length, 1, 'music must not replace an effect of the same legacy name');
+  await controller.setSlot('sfx-old', '/a/new.wav');
+  assert.equal(files[0].paused, true);
+  assert.equal(files[1].url, '/a/new.wav');
+  assert.equal(files[1].loop, true);
+  await controller.setSlot('sfx-old', null);
+  assert.equal(files[1].paused, true);
+  assert.equal(files.length, 2, 'the effect ending in -bgm stays silent');
+});
+
+test('the stage leaves template recordings and game-controlled overrides to the scene player', async t => {
+  const { FEATURED_TEMPLATE_IDS } = await import('../server/workspace-manager.mjs');
+  const owned = {
+    'echoes-beneath-ice': ['theme-bgm', 'duel-bgm', 'fall-bgm', 'return-bgm', 'flood-bgm'],
+    'fogharbor-lamplighter': ['theme-bgm'],
+    'lantern-bay-market': ['theme-bgm']
+  };
+  for (const id of FEATURED_TEMPLATE_IDS) {
+    await t.test(id, async t => {
+      const boot = projectBoot(path.join(wing, 'games', id), id);
+      // Exercise every recorded stem, even in a copy predating playback metadata.
+      const slots = {};
+      for (const [name, kind] of Object.entries(boot.audioKinds)) {
+        if (kind === 'audio_bgm' && (!name.endsWith('-bgm') || owned[id]?.includes(name))) {
+          slots[name] = '/a/' + name + '.wav';
+        }
+      }
+      const stage = await soundStage(t, { ...boot, slots }, game => {
+        if (boot.gameMusic) return game.music.play('calm');
+      });
+      assert.deepEqual(stage.files, [], 'neither startup nor the game score may loop a scene track');
+      for (const [name, url] of Object.entries(slots)) {
+        assert.equal(stage.wing.asset(name), url);
+        await stage.controller.setSlot(name, '/a/edited.wav');
+        assert.equal(stage.wing.asset(name), '/a/edited.wav');
+        await stage.controller.setSlot(name, null);
+      }
+      assert.deepEqual(stage.files, [], 'editing a scene recording must not start a second player');
+      await stage.controller.setSlot('music-new-bgm', '/a/global.wav');
+      if (owned[id]) {
+        assert.equal(stage.wing.asset('theme-bgm'), '/a/global.wav');
+        assert.equal(stage.files.length, 0, 'the game plays the override itself');
+      } else {
+        assert.deepEqual(
+          stage.files.map(file => file.url),
+          ['/a/global.wav']
+        );
+        if (boot.audioKinds['theme-bgm']) assert.equal(stage.wing.asset('theme-bgm'), '/a/global.wav');
+      }
+      await stage.controller.setSlot('music-new-bgm', null);
+      assert.ok(stage.files.every(file => file.paused));
+    });
+  }
+});
+
+test('numbered sheets loop at their own rate and only four-state characters respond to actions', async t => {
+  let actor;
+  const { controller, game, wing } = await soundStage(t, { slots: {} }, (_, context) => {
+    actor = context.slot2d('hero', {});
+  });
+  const sprites = [];
+  game.image = async () => {
+    const sprite = {};
+    sprites.push(sprite);
+    return sprite;
+  };
+  const show = async (count, fps, type) => {
+    sprites.length = 0;
+    const frames = Array.from({ length: count }, (_, i) => '/a/frame' + i + '.png');
+    const data = Buffer.from(JSON.stringify({ type, fps, frames })).toString('base64');
+    await controller.setSlot('hero', 'data:application/json;base64,' + data + '#sprite.sheet.json');
+    assert.equal(sprites.length, count);
+  };
+  const visible = index => {
+    assert.deepEqual(
+      sprites.map(sprite => sprite.visible),
+      sprites.map((_, i) => i === index)
+    );
+  };
+  for (const [count, fps] of [
+    [2, 4],
+    [3, 5],
+    [4, 8],
+    [5, 10],
+    [16, 20]
+  ]) {
+    await show(count, fps);
+    wing.act(actor, 'attack');
+    for (let frame = 0; frame < count; frame++) {
+      controller.runtime.stepOne(0.5 / fps);
+      visible(frame);
+      controller.runtime.stepOne(0.5 / fps);
+      visible((frame + 1) % count);
+    }
+  }
+  await show(4, 9, 'wing-anim-4state');
+  wing.act(actor, 'attack');
+  controller.runtime.stepOne(1 / 60);
+  visible(3);
+});
+
 // A stage tells a game that writes its music, whose music slot follows that music, from one that writes none.
 test('a stage and an exported page know whether the game writes music of its own', async t => {
   assert.equal(playsMusic("void game.music.play('calm');"), true);

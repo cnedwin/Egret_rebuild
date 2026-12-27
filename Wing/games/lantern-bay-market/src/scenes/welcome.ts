@@ -177,14 +177,22 @@ export function openBasket(game:PlayGame, wing:WingContext, state:GameState, dat
     letter(scene,wing.text('counter.guidePair',{dish:item[wing.language]}),207,529,cn?18:16,cream,cn?190:268);
   }
   const words=wing.text(saved?'counter.resume':'counter.open');
+  // The layout editor moves the button. Keep its paint, caption and focus ring in its local space.
+  const start=namedButtonArea(game,root,225,706,332,69,words,api.start);
+  start.hitArea={x:-165,y:-31,width:330,height:65};
   const door=game.sprite(g=>{
-    brass(g,225,707.5,330,65);
-    for(const x of [97,353])star(g,x,705,7,8,0xab4316);
-  },root);
-  const action=text(words,225,705,cn?27:24,0x5e210d);
+    brass(g,0,1.5,330,65);
+    for(const x of [-128,128])star(g,x,-1,7,8,0xab4316);
+  },start);
+  const action=start.label;
+  game.toFront(action);
+  action.visible=true;
+  action.size=cn?27:24;
+  action.color=0x5e210d;
+  action.y=-1;
+  action.scaleX=action.scaleY=1;
   action.scaleX=Math.min(1,209/Math.max(1,action.width));
-  namedButtonArea(game,root,225,706,332,69,words,api.start);
-  const ring=game.sprite(g=>g.lineStyle(2,0xffefaf).drawRoundRect(57,672,336,71,35).endFill(),root);
+  const ring=game.sprite(g=>g.lineStyle(2,0xffefaf).drawRoundRect(-168,-34,336,71,35).endFill(),start);
   let footer=false;
   function layoutFooter(){
     const list:PlayButton[]=[];
@@ -207,7 +215,7 @@ export function openBasket(game:PlayGame, wing:WingContext, state:GameState, dat
     footer=true;
   }
   const release=game.keys.claim('Tab',()=>wing.scenes.current==='title'&&!root.isDisposed);
-  game.scope.use({dispose:release});
+  wing.scenes.scope.use({dispose:release});
   function update(dt:number){
     if(root.isDisposed || !root.parent)return;
     if(!footer)layoutFooter();
@@ -224,7 +232,7 @@ export function openBasket(game:PlayGame, wing:WingContext, state:GameState, dat
       }
     }
     if(!calm())elapsed+=dt;
-    shine(door,!calm(),[60,675,330,65],{strength:.6,width:20});
+    shine(door,!calm(),[-165,-31,330,65],{strength:.6,width:20});
     for (const [i,plume] of steam.entries()){
       const t=(elapsed*.42+i*.61)%1;
       plume.visible=!calm()&&selected<0&&dragging<0;

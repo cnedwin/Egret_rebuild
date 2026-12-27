@@ -6,7 +6,14 @@ import { resolveModule, staticImports } from '../project-modules.mjs';
 import { candidateCode, editorProject, planSources, projectKey } from '../retro-sources.mjs';
 import { agentChange, commitAgentEdit } from './agent-undo.mjs';
 import { projectBytes, projectJson, readProject } from './commit.mjs';
-import { editableModule, localDependency, moduleLimit, readSource, sourceLocation } from './source-files.mjs';
+import {
+  archivedWebEntry,
+  editableModule,
+  localDependency,
+  moduleLimit,
+  readSource,
+  sourceLocation
+} from './source-files.mjs';
 
 const main = 'src/main.ts';
 const legacy = 'game.mjs';
@@ -167,7 +174,7 @@ function planCode(project, base, args) {
     staticImports(base.code.toString('utf8')).some(
       spec => resolveModule(project.dir, legacy, spec, base.modules, true)?.file === main
     );
-  if (!linked)
+  if (!linked && !archivedWebEntry(project.dir))
     fail(
       'MODULE_BRIDGE_INVALID',
       "Back up game.mjs and restore its import of './src/main.ts' before editing. 请备份 game.mjs 并恢复它对 ./src/main.ts 的导入。"

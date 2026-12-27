@@ -181,6 +181,7 @@ export default function App() {
   const [draggingOverStage, setDraggingOverStage] = useState<boolean>(false);
   const [draggingOverDock, setDraggingOverDock] = useState<boolean>(false);
   const [importingAssets, setImportingAssets] = useState<boolean>(false);
+  const [groupSequences, setGroupSequences] = useState(true);
   const [atlasPreview, setAtlasPreview] = useState<any>(null);
   const [bakingAtlas, setBakingAtlas] = useState<boolean>(false);
 
@@ -251,6 +252,9 @@ export default function App() {
   // Right Dock state
   const [dockTab, setDockTab] = useState<'chat' | 'health' | 'tuning' | 'memory' | 'assets' | 'shader'>('chat');
   const editorKey = bundle?.project?.id === activeId ? bundle.project.projectKey : undefined;
+  // Directory identity is captured before file reading or a request can yield to a different project.
+  const ownsEditor = () =>
+    !!editorKey && activeIdRef.current === activeId && openBundle.current?.project?.projectKey === editorKey;
   const composer = useComposer(editorKey);
   const { chatText, setChatText, chatAttachments, setChatAttachments } = composer;
   const [iterating, setIterating] = useState<boolean>(false);
@@ -473,7 +477,7 @@ export default function App() {
     setAssetCategory('all');
     setSlotProviderChoice({});
     setModelDesign(null);
-  }, [activeId]);
+  }, [activeId, editorKey]);
   // A 3D game shows 3D models in its world, pictures on its interface, and plays sounds; skeletons belong to 2D
   // games. A new slot's kind is empty until the creator picks one: it is then the game's usual kind.
   const projectIs3d = bundle?.project?.mode === '3d';
@@ -1176,11 +1180,26 @@ export default function App() {
     }
   }
 
+  const openingFolder = useRef(false);
   async function openExternalFolder(folder: string) {
+    if (openingFolder.current) return false;
+    if (retroOccupied.current || moduleEditor.current.visible) {
+      notify('请先保存或关闭当前编辑，再打开其他文件夹。');
+      return false;
+    }
+    openingFolder.current = true;
+    try {
+      return await readExternalFolder(folder);
+    } finally {
+      openingFolder.current = false;
+    }
+  }
+
+  async function readExternalFolder(folder: string) {
     const res = await workFetch('正在读取并整理外部项目', '/api/projects/open-external', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ folderPath: folder, upgradeModular: true })
+      body: JSON.stringify({ folderPath: folder, upgradeModular: 'if-empty' })
     });
     const data = await res.json();
     if (res.ok && data.project) {
@@ -1188,7 +1207,18 @@ export default function App() {
       if (data.projects) setProjects(data.projects);
       setProjectHubOpen(false);
       if (deferProjectSwitch()) return true;
-      setActiveId(data.project.id);
+      const id = data.project.id;
+      // Two copies of a game commonly have the same id. Invalidate pending reads from the old
+      // folder and consume the exact bundle returned by open-external, even on an id-preserving switch.
+      preparedProject.current = data.bundle;
+      if (id === activeIdRef.current) {
+        projectReads.current = new ProjectReads();
+        hubReads.current.clear();
+        sliderGesture.current = null;
+        setMarks(NO_MARKS);
+        setMarkNotes({});
+        if (!(await loadProject(id, true))) return false;
+      } else setActiveId(id);
       notify(`已打开《${data.project.title}》`);
       return true;
     }
@@ -1468,7 +1498,7 @@ export default function App() {
   }
 
   async function handleGenerateBonesSlot(slotId: string, prompt: string) {
-    if (bundle?.project?.id !== activeId || activeIdRef.current !== activeId) return;
+    if (!ownsEditor()) return;
     if (creature(prompt)) return startRigDesign(slotId, prompt);
     setSlotGenerating(slotId, 'spine');
     try {
@@ -1477,12 +1507,12 @@ export default function App() {
         `/api/projects/${encodeURIComponent(activeId)}/slots/${encodeURIComponent(slotId)}/generate-bones`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'x-wing-project-key': editorKey },
           body: JSON.stringify({ prompt })
         }
       );
       const data = await res.json();
-      if (activeIdRef.current !== activeId) return;
+      if (!ownsEditor()) return;
       if (!res.ok) throw new Error(data.error || '骨骼生成失败');
       if (!syncAutoFork(data)) {
         if (data.bundle) setBundle(data.bundle);
@@ -1501,7 +1531,7 @@ export default function App() {
     dropStagePos: { x: number; y: number } | null = null
   ) {
     const arr = Array.from(fileList || []);
-    if (!arr.length || importingAssets) return;
+    if (!arr.length || importingAssets || !ownsEditor()) return;
     setImportingAssets(true);
     const work = beginWork('正在读取资源文件');
     try {
@@ -1513,24 +1543,26 @@ export default function App() {
           return result;
         })
       );
-      if (activeIdRef.current !== activeId) return;
+      if (!ownsEditor()) return;
       work.update('正在导入资源并备份项目');
       const res = await fetch(`/api/projects/${encodeURIComponent(activeId)}/assets/import`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-wing-project-key': editorKey },
         body: JSON.stringify({
           files: encoded.map(e => ({ name: e.name, mimeType: e.mimeType, dataUrl: e.dataUrl })),
+          groupSequences,
           dropStagePos
         })
       });
       const data = await res.json();
+      if (!ownsEditor()) return;
       if (!res.ok) throw new Error(data.error || '导入资产失败');
       if (!syncAutoFork(data)) {
         if (data.bundle) setBundle(data.bundle);
         if (data.workspace) setWorkspaceCatalog(data.workspace);
       }
       setStageReloadToken(t => t + 1);
-      notify(`已导入 ${data.importedCount} 项资产（自动识别 Spine / 图集 / 序列帧 / 音效）并热挂载上台！`);
+      notify(`已导入 ${data.importedCount} 项素材。可在「美术与音效」中查看新槽位。`);
     } catch (err: any) {
       notify(`${err?.message || '资产导入失败'}`);
     } finally {
@@ -1540,15 +1572,16 @@ export default function App() {
   }
 
   async function handleBakeAtlas() {
-    if (bakingAtlas) return;
+    if (bakingAtlas || !ownsEditor()) return;
     setBakingAtlas(true);
     try {
       const res = await workFetch(
         '正在预处理图片并生成图集',
         `/api/projects/${encodeURIComponent(activeId)}/bake-atlas`,
-        { method: 'POST' }
+        { method: 'POST', headers: { 'x-wing-project-key': editorKey } }
       );
       const data = await res.json();
+      if (!ownsEditor()) return;
       if (!res.ok) throw new Error(data.error || '图集烘焙失败');
       syncAutoFork(data);
       setAtlasPreview(data);
@@ -2934,6 +2967,7 @@ export default function App() {
       );
       const data = await res.json();
       const current = activeIdRef.current;
+      if (current === activeId && !ownsEditor()) return;
       const inSharedCopy = pendingSlots.current.some(
         job => job.source === activeId && job.slot === slotId && job.copy === current
       );
@@ -2981,23 +3015,24 @@ export default function App() {
 
   async function handleAddSlot(e: React.FormEvent) {
     e.preventDefault();
-    if (bundle?.project?.id !== activeId || activeIdRef.current !== activeId) return;
+    if (!ownsEditor()) return;
     if (!newSlotForm.label.trim()) return;
     const res = await workFetch('正在准备项目并添加资产槽位', `/api/projects/${encodeURIComponent(activeId)}/slots`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-wing-project-key': editorKey },
       body: JSON.stringify({ ...newSlotForm, kind: slotKindFor(newSlotForm.kind, projectIs3d) })
     });
     const data = await res.json();
-    if (activeIdRef.current !== activeId) return;
+    if (!ownsEditor()) return;
     if (res.ok) {
       if (!syncAutoFork(data))
         setBundle((prev: any) => (prev?.project?.id === activeId ? { ...prev, slots: data.slots } : prev));
       setNewSlotForm({ label: '', kind: '', prompt: '' });
       setNewSlotOpen(false);
-      // A slot changes the game only once its code uses it.
       notify(
-        `已新增资产槽位「${data.slot?.label}」。游戏代码用上它之后替换才会生效，可以在导播台说「把「${data.slot?.label}」用到游戏里」。`,
+        data.slot?.kind === 'audio_bgm'
+          ? '已新增配乐槽。上传音频后，游戏播放配乐时会循环使用它。没有自带配乐的游戏会从开场播放。'
+          : `已新增资产槽位「${data.slot?.label}」。游戏代码用上它之后替换才会生效，可以在导播台说「把「${data.slot?.label}」用到游戏里」。`,
         9000
       );
     } else {
@@ -3006,19 +3041,19 @@ export default function App() {
   }
 
   async function handleUploadSlot(slotId: string, file: File | null) {
-    if (bundle?.project?.id !== activeId || activeIdRef.current !== activeId) return;
+    if (!ownsEditor()) return;
     if (!file) {
       const res = await workFetch(
         '正在处理项目资源',
         `/api/projects/${encodeURIComponent(activeId)}/slots/${encodeURIComponent(slotId)}/upload`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'x-wing-project-key': editorKey },
           body: JSON.stringify({ clear: true })
         }
       );
       const data = await res.json();
-      if (activeIdRef.current !== activeId) return;
+      if (!ownsEditor()) return;
       if (!res.ok) {
         notify(data.error || '还原失败');
         return;
@@ -3033,18 +3068,18 @@ export default function App() {
     const work = beginWork('正在预处理上传文件');
     try {
       const att = await fileToAttachment(file);
-      if (activeIdRef.current !== activeId) return;
+      if (!ownsEditor()) return;
       work.update('正在替换项目资源');
       const res = await fetch(
         `/api/projects/${encodeURIComponent(activeId)}/slots/${encodeURIComponent(slotId)}/upload`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'x-wing-project-key': editorKey },
           body: JSON.stringify({ dataUrl: att.dataUrl, fileName: file.name })
         }
       );
       const data = await res.json();
-      if (activeIdRef.current !== activeId) return;
+      if (!ownsEditor()) return;
       if (!res.ok) {
         notify(`${data.error || '上传失败'}`);
         return;
@@ -5564,7 +5599,10 @@ export default function App() {
           {/* TAB 4: BYOK Asset Slots, Spine 4.x Pipeline & PNG Atlas Baker */}
           {dockTab === 'assets' && (
             <div className="dock-body">
-              <AssetWindow key={activeId} project={bundle?.project?.id === activeId ? activeId : undefined}>
+              <AssetWindow
+                key={editorKey ?? activeId}
+                project={bundle?.project?.id === activeId ? activeId : undefined}
+              >
                 {/* Local Drag-and-Drop Importer (Spine 4.x / TexturePacker / PNG Sequence / Audio) */}
                 <label
                   data-testid="asset-dropzone"
@@ -5583,7 +5621,7 @@ export default function App() {
                   }}
                 >
                   <strong style={{ fontSize: 12.5, color: 'var(--accent-text)' }}>
-                    {importingAssets ? '正在解析并挂载资产…' : '拖入或点选本地资产即刻上台（支持批量多选）'}
+                    {importingAssets ? '正在导入素材…' : '拖入或点选本地素材，批量创建新槽位'}
                   </strong>
                   <span style={{ fontSize: 11, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
                     {projectIs3d ? (
@@ -5617,6 +5655,17 @@ export default function App() {
                     }}
                   />
                 </label>
+                {!projectIs3d && (
+                  <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12 }}>
+                    <input
+                      type="checkbox"
+                      checked={groupSequences}
+                      disabled={importingAssets}
+                      onChange={e => setGroupSequences(e.target.checked)}
+                    />
+                    将同名前缀且编号连续的图片合并为动画
+                  </label>
+                )}
 
                 <div className="section-card">
                   <div className="section-title">
@@ -5888,7 +5937,9 @@ export default function App() {
                                       ? `${slot.spineMeta.runtime} · ${slot.spineMeta.boneCount || 8} 根骨骼 · 动作: ${(slot.spineMeta.animations || []).join(' / ')}`
                                       : slot.spineMeta
                                         ? `Spine 骨骼运行中 (${slot.spineMeta.boneCount || 8} 根骨骼 · 动作: ${(slot.spineMeta.animations || ['idle', 'move', 'attack', 'hit']).join(' / ')})`
-                                        : '4态序列帧：待机A · 呼吸B · 疾行前倾 · 战技爆发（随速度与动作自动切换）'}
+                                        : /-strip\.svg(?:[?#]|$)/i.test(slot.previewUrl)
+                                          ? '4态序列帧：待机A · 呼吸B · 疾行前倾 · 战技爆发（随速度与动作自动切换）'
+                                          : '序列帧动画'}
                                   </span>
                                 </div>
                               )}
@@ -5915,12 +5966,12 @@ export default function App() {
                                   data-testid={`slot-sounds-${slot.id}`}
                                 >
                                   替换游戏里的声音：
-                                  {Array.isArray(slot.sounds) && slot.sounds.length
-                                    ? slot.sounds.join('、')
-                                    : String(slot.id).startsWith('sfx-')
-                                      ? String(slot.id).slice(4)
-                                      : String(slot.id).endsWith('-bgm')
-                                        ? '背景音乐'
+                                  {kind === 'audio_bgm'
+                                    ? '背景音乐'
+                                    : Array.isArray(slot.sounds) && slot.sounds.length
+                                      ? slot.sounds.join('、')
+                                      : String(slot.id).startsWith('sfx-')
+                                        ? String(slot.id).slice(4)
                                         : '没有指定，不会替换游戏里的声音'}
                                 </div>
                               )}
@@ -6095,7 +6146,7 @@ export default function App() {
                                                 aria-busy={slotGenerating === 'anim'}
                                                 disabled={slotWork.size > 0}
                                                 onClick={() => handleGenerateSlot(slot.id, slot.prompt, true)}
-                                                title="生成待机、呼吸、奔跑、出招四个动作的序列帧，并放上舞台"
+                                                title="生成待机、呼吸、奔跑、出招四个动作。自动模式可调用主模型，选用内置绘师或静态绘图服务时由内置绘师在本机合成。"
                                               >
                                                 {slotGenerating === 'anim' ? '合帧中…' : '四态动态帧'}
                                               </button>
@@ -6494,11 +6545,7 @@ export default function App() {
                   setByokDraft({
                     ...byokDraft,
                     byokMode: 'single-primary',
-                    preferredBrain: byokDraft.preferredBrain === 'local-cli' ? 'deepseek' : byokDraft.preferredBrain,
-                    preferredImageProvider: 'auto',
-                    preferred3dProvider: 'auto',
-                    autoFill3dModels: false,
-                    preferredAudioProvider: 'auto'
+                    preferredBrain: byokDraft.preferredBrain === 'local-cli' ? 'deepseek' : byokDraft.preferredBrain
                   })
                 }
               >
@@ -7602,13 +7649,15 @@ export default function App() {
               </div>
             )}
             <MobileExport
-              key={'mobile-' + activeId}
+              key={'mobile-' + (editorKey ?? activeId)}
+              projectKey={editorKey}
               revision={releaseSaved}
               project={activeId}
               desktop={desktopStatus?.isDesktopShell === true}
             />
             <PcExport
-              key={'pc-' + activeId}
+              key={'pc-' + (editorKey ?? activeId)}
+              projectKey={editorKey}
               revision={releaseSaved}
               project={activeId}
               desktop={desktopStatus?.isDesktopShell === true}
@@ -7618,7 +7667,11 @@ export default function App() {
               <div className="mobile-actions">
                 <a
                   data-testid="btn-export-playable"
-                  href={`/api/projects/${encodeURIComponent(activeId)}/export/playable.html`}
+                  href={
+                    editorKey
+                      ? `/api/projects/${encodeURIComponent(activeId)}/export/playable.html?projectKey=${editorKey}`
+                      : undefined
+                  }
                   download={`${activeId}-playable.html`}
                   title="单文件试玩广告，包含游戏、配表、布局和商店跳转"
                 >
@@ -7626,7 +7679,11 @@ export default function App() {
                 </a>
                 <a
                   data-testid="btn-export-source"
-                  href={`/api/projects/${encodeURIComponent(activeId)}/export/source.zip`}
+                  href={
+                    editorKey
+                      ? `/api/projects/${encodeURIComponent(activeId)}/export/source.zip?projectKey=${editorKey}`
+                      : undefined
+                  }
                   download={`${activeId}-egret7-source.zip`}
                   title="包含模块代码、项目资源、配表、布局和开发指南"
                 >
@@ -7636,7 +7693,8 @@ export default function App() {
             </div>
 
             <WechatTestPanel
-              key={JSON.stringify([activeId, releaseSaved])}
+              key={JSON.stringify([editorKey ?? activeId, releaseSaved])}
+              projectKey={editorKey}
               project={activeId}
               origin={previewOrigin}
               portrait={bundle?.project?.aspect === '9:16'}
@@ -7648,7 +7706,8 @@ export default function App() {
                 <span>导出时自动带入图标、名称与平台编号 · 点击展开编辑</span>
               </summary>
               <ReleasePanel
-                key={activeId}
+                key={editorKey ?? activeId}
+                projectKey={editorKey}
                 onOnline={setEgsRelease}
                 projectId={activeId}
                 notify={notify}
