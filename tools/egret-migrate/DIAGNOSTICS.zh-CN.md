@@ -29,16 +29,17 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 
 ## auto、guard 和 web
 
-`auto` 和 `guard` 会运行下面各条命令，也可能带着它们的诊断码结束，这时 `message` 以那条命令的名字开头。解决原因以后，再运行同一条 `auto` 命令，就从原来的地方继续。
+`auto` 会运行下面的 `study`、`rewrite` 和 `review`。它们出错时，`auto` 的诊断码是 `AUTO_STEP`，`message` 以那条命令的名字开头，后面是它的原话。`guard` 自己做对照，所以会直接带着 `REVIEW_OUTPUT`、`COMPARE_BROWSER` 这样的诊断码结束。解决原因以后，再运行同一条命令；`auto` 会从原来的地方继续。
 
 | 诊断码 | 工具发现了什么 | 怎么办 |
 | --- | --- | --- |
 | `AUTO_ARGUMENTS` | 某个参数用不了：`--source` 的目录里没有 `egretProperties.json`，`--run` 的目录是另一次迁移的，或者 `--steps` 的文件不存在、和别的重名、引用了它文件夹以外的文件。 | 按 `message` 改正。在旧工程的文件夹里运行时，不需要写 `--source` 和 `--out`。 |
-| `AUTO_OUTPUT` | 新工程的目录或迁移目录里已经有别的东西，或者放在了旧工程里面。 | 按 `message` 说的，用 `--out` 或 `--run` 指定旧工程以外的新目录。 |
+| `AUTO_OUTPUT` | 新工程的目录或迁移目录里已经有别的东西，放在了旧工程里面，或者做到一半的新工程不在原来的地方了。 | 按 `message` 说的，用 `--out` 或 `--run` 指定旧工程以外的新目录，或者把新工程搬回原处。 |
 | `AUTO_RUNNING` | 另一个进程正在做这次迁移，`message` 写着是哪个，还有它的网页地址。 | 打开那个网页看，或者先用 Ctrl+C 让它停下。如果那个进程其实是别的程序，就删掉迁移目录里的 `running.json`。 |
 | `AUTO_STATE` | 迁移目录是别的版本写的，记录格式不一样。 | 用开始时的那个版本继续，或者换一个新目录重新开始。 |
-| `AUTO_GIT` | 没有装 Git，或者 Git 拒绝了新工程里的某一步。 | 安装 [Git](https://git-scm.com)。如果已经装了，看 `message` 里 Git 的原话，例如某个文件正被别的程序占用。 |
+| `AUTO_GIT` | 没有装 Git，或者比 2.34 旧；新工程被收进了更大的 Git 仓库；或者 Git 拒绝了新工程里的某一步。 | 安装或更新 [Git](https://git-scm.com)，然后新开一个终端，再运行同一条命令。如果已经装了，照 `message` 说的做，例如关掉正在占用某个文件的程序。 |
 | `AUTO_INSTALL` | npm 没能装好某个工具，或者装好了却不能用。`message` 里写着是哪一种原因：连不上网、磁盘满了、没有写入的权限，或者网上暂时没有这个文件。断网和刚发布的文件会先自己再试几次。 | 按 `message` 说的做，再点**再试一次**，或者重新运行 `auto`，已经下好的不用再下。也可以自己装好这个包，再用 `--typescript`、`--playwright`、`--engine` 或 `--wing` 指定它的位置。 |
+| `AUTO_BROWSER` | 电脑上没有 Chrome 或 Edge，下载浏览器也没有成功。 | 检查网络，再运行同一条命令。也可以自己装一个 Chrome 或 Edge。 |
 | `AUTO_WING` | `--wing` 指定的地方没有 Egret Wing，或者它没有启动，或者拒绝了请求。 | 看迁移目录里的 `wing/wing.log`。 |
 | `AUTO_ENGINE` | Wing 没能取回工程需要的引擎。 | 检查网络，再运行一次。 |
 | `AUTO_AGENT` | 这台电脑上没有能写游戏的 Agent，或者 `--agent` 写的是别的东西。 | 装好 Claude Code、Codex 或 WorkBuddy 的命令行，再运行一次。`--agent` 可以写 `claude`、`codex`、`workbuddy`，或一个导出函数的模块。 |

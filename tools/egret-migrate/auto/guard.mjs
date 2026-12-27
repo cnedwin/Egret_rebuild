@@ -12,13 +12,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { isFile } from '../classic-project.mjs';
+import { toolFolder } from '../doctor.mjs';
 import { rm } from '../files.mjs';
-import { json } from '../inspect.mjs';
+import { hash, json } from '../inspect.mjs';
 import { notesOf, PLAY, reviewChange } from '../rewrite/review.mjs';
+import { queryOf } from '../rewrite/study.mjs';
 import { changePage, changesIn, toldOf } from './change.mjs';
 import { readJson } from './gates.mjs';
-import { git, keepOwn, treeOf } from './git.mjs';
-import { gatherTools, toolFolder } from './tools.mjs';
+import { git, keepOwn, ownEnvironment, treeOf } from './git.mjs';
+import { gatherTools } from './tools.mjs';
 import { waysIn } from './ways.mjs';
 import { lend, projectAt, startWing } from './wing.mjs';
 import { refuseIn, speaksChinese } from './say.mjs';
@@ -26,24 +28,29 @@ import { writeSite } from './site.mjs';
 import { withoutStop, wordsOf } from './words.mjs';
 
 /** How a game may be played: what stands in its address, the save that it begins with, its chance, and its window. */
-const CONDITIONS = ['query', 'storage', 'seed', 'language', 'view', 'density', 'backend'];
+const CONDITIONS = ['query', 'storage', 'seed', 'language', 'view', 'density', 'backend', 'online'];
 
+/** Where the migration of a project is, if it was not deleted since. */
+export function migrationOf(project) {
+  const { migration } = notesOf(project);
+  return migration ? path.resolve(project, migration) : `${project}-migration`;
+}
 /**
  * How the game was played when it was held against its original. The folder of the migration knows all of it, as long as
  * it is there. The project itself keeps what is nobody's secret.
  */
 function playedAs(project) {
-  const { migration, ...notes } = notesOf(project),
-    folder = migration ? path.resolve(project, migration) : `${project}-migration`,
-    file = path.join(folder, 'run.json'),
+  const notes = notesOf(project),
+    file = path.join(migrationOf(project), 'run.json'),
     canAsk = isFile(file),
     options = canAsk ? (readJson(file).options ?? {}) : (notes.with ?? {}),
     known = Object.fromEntries(
       CONDITIONS.filter(name => options[name] !== undefined).map(name => [name, options[name]])
     );
   // The file of a save may be gone by now.
-  if (known.storage && !isFile(known.storage)) delete known.storage;
-  return { canAsk, known, lacks: canAsk ? [] : (notes.lacks ?? []) };
+  const isLost = Boolean(known.storage) && !isFile(known.storage);
+  if (isLost) delete known.storage;
+  return { canAsk, known, lacks: canAsk ? (isLost ? ['storage'] : []) : (notes.lacks ?? []) };
 }
 
 /** The project that `options` name, with its file and the folder of its versions. */
@@ -72,6 +79,29 @@ async function placeOfLook(project) {
   return path.join(path.resolve(project, folder.trim()), `egret-guard${within && `-${within}`}.json`);
 }
 
+/** What a look says that `--keep` writes down. */
+const SAID = ['changes', 'after', 'stopped', 'unseen', 'errors', 'renamed'],
+  /** The look at a project as it is played without a say in how. */
+  USUAL = 'usual';
+/** Whatever any of some looks at one state of a project saw, as when one of them was in another window. */
+const together = looks =>
+  Object.fromEntries(
+    SAID.map(name => [
+      name,
+      [...new Map(looks.flatMap(one => one[name] ?? []).map(each => [JSON.stringify(each), each])).values()]
+    ])
+  );
+/** The looks at a project in this very state, by how it was played. */
+function looksAt(place, tree, head) {
+  const last = isFile(place) ? readJson(place) : {};
+  return last.tree === tree && last.head === head ? (last.looks ?? {}) : {};
+}
+/** A name for how a look has the game played. What stands in its address may be a secret, so that is not in it. */
+function howPlayed(options) {
+  const asked = CONDITIONS.filter(name => options[name] !== undefined).map(name => [name, options[name]]);
+  return asked.length ? hash(JSON.stringify(asked)) : USUAL;
+}
+
 /**
  * Makes the project as it is now the version that it is held against from then on. What its owner changed is written down
  * with it: the names under which the steps find things by now, and for every screen how it differs from the original on
@@ -89,22 +119,24 @@ export async function keepProject(options, { signal, tell } = {}) {
     await keepOwn(project, chinese ? '记下游戏现在的样子' : 'Keep the game as it is now');
     return { status: 'kept', project, isNew: true, ...nothing };
   }
-  const place = await placeOfLook(project),
-    tree = await treeOf(project),
-    last = isFile(place) ? readJson(place) : {},
-    // What was looked at a moment ago need not be looked at again.
-    {
-      changes,
-      after = [],
-      stopped,
-      unseen,
-      errors,
-      renamed
-    } = last.tree === tree && last.head === head
-      ? last
-      : await guardProject({ ...options, from: undefined, steps: undefined, out: undefined }, { signal, tell }),
+  // What was looked at a moment ago need not be looked at again.
+  const looks = looksAt(await placeOfLook(project), await treeOf(project), head);
+  looks[USUAL] ??= await guardProject(
+    { ...options, from: undefined, steps: undefined, out: undefined },
+    { signal, tell }
+  );
+  const { changes, after, stopped, unseen, errors, renamed } = together(Object.values(looks)),
     notes = notesOf(project),
-    names = new Map([...(notes.names ?? []), ...renamed].map(([what, now]) => [JSON.stringify(what), [what, now]]));
+    isSame = (one, other) => JSON.stringify(one) === JSON.stringify(other),
+    names = new Map(
+      [
+        // The name by which the earlier version was found has gone. One that stands elsewhere stays beside the new one.
+        ...(notes.names ?? []).filter(
+          ([what, now]) => !renamed.some(one => isSame(one[0], what) && isSame(one[2], now))
+        ),
+        ...renamed.map(([what, now]) => [what, now])
+      ].map(one => [JSON.stringify(one), one])
+    );
   if (renamed.length)
     fs.writeFileSync(path.join(project, PLAY), json({ schemaVersion: 1, ...notes, names: [...names.values()] }));
   const file = path.join(project, 'design/ledger.json');
@@ -163,15 +195,22 @@ export async function guardProject(options, { signal, tell = () => {} } = {}) {
       `${out} 已经有东西了。用 --out 换一个新文件夹，或者不写 --out。`
     );
   tell(`The report goes to ${out}`, `报告会放在 ${out}`);
+  if (from === 'HEAD' && !(await git(project, ['status', '--porcelain', '--', '.'])).trim())
+    tell(
+      'Nothing has changed since the game was kept last, so both sides are the same game. To look further back, add --from <version>.',
+      '和上次记下的一样，没有新的改动，所以两边是同一份游戏。想和更早的样子比，加上 --from <版本号>。'
+    );
   const { known, lacks, canAsk } = playedAs(project),
+    // What is given now joins what is known: a token that was missing takes nothing else away.
+    query = queryOf({ query: options.query }, known.query).slice(1) || undefined,
     given = Object.fromEntries(
-      CONDITIONS.map(name => [name, options[name] ?? known[name]])
+      CONDITIONS.map(name => [name, name === 'query' ? query : (options[name] ?? known[name])])
         .filter(([, value]) => value !== undefined)
         .map(([name, value]) => [name, ['seed', 'density'].includes(name) ? Number(value) : value])
     ),
     chinese = speaksChinese(given.language);
   for (const name of lacks)
-    if (name === 'storage' ? !given.storage : ![given.query ?? []].flat().some(one => one.startsWith(`${name}=`)))
+    if (name === 'storage' ? !given.storage : !new URLSearchParams(given.query).has(name))
       tell(
         name === 'storage'
           ? 'The game was once played with a save that is not here. Some ways may end early without it. Name it with --storage.'
@@ -201,10 +240,10 @@ export async function guardProject(options, { signal, tell = () => {} } = {}) {
   const tidy = () => {
     process.off('exit', tidy);
     giveBack();
-    const inProject = args => spawnSync('git', args, { cwd: project, stdio: 'ignore', windowsHide: true });
+    const inProject = args =>
+      spawnSync('git', args, { cwd: project, stdio: 'ignore', windowsHide: true, env: ownEnvironment() });
     inProject(['worktree', 'remove', '--force', earlier]);
     rm(work);
-    inProject(['worktree', 'prune']);
   };
   process.on('exit', tidy);
 
@@ -242,6 +281,7 @@ export async function guardProject(options, { signal, tell = () => {} } = {}) {
     signal?.throwIfAborted();
     const report = await reviewChange({
         ...{ ...pages, ...given, project, out, steps, tell, confined: true, change: { from: about } },
+        earlier: path.join(earlier, within),
         ...{ seconds: options.seconds ?? 900, executable: options.executable, playwright: tools.playwright },
         page: { 'content-width': String(width ?? 720), 'content-height': String(height ?? 1280) }
       }),
@@ -249,11 +289,23 @@ export async function guardProject(options, { signal, tell = () => {} } = {}) {
       told = toldOf(changes, chinese),
       // Each thing once, however many ways look for it.
       renamed = [
-        ...new Map((report.renamed ?? []).map(({ what, now }) => [JSON.stringify(what), [what, now]])).values()
+        ...new Map(
+          (report.renamed ?? []).map(({ what, now, was }) => [
+            JSON.stringify([what, now]),
+            [what, now, ...(was === undefined ? [] : [was])]
+          ])
+        ).values()
       ],
       page = path.join(out, 'report.html');
-    fs.writeFileSync(page, changePage(report, changes, { title, project, canAsk, chinese }));
-    if (isWhole) fs.writeFileSync(await placeOfLook(project), json({ tree, head: commit, ...told, renamed }));
+    fs.writeFileSync(
+      page,
+      changePage(report, changes, { title, project, migration: migrationOf(project), canAsk, chinese })
+    );
+    if (isWhole) {
+      const place = await placeOfLook(project),
+        looks = { ...looksAt(place, tree, commit), [howPlayed(options)]: { ...told, renamed } };
+      fs.writeFileSync(place, json({ tree, head: commit, looks }));
+    }
     return { review: report, page, renamed, ...told };
   } finally {
     tidy();

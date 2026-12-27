@@ -12,7 +12,8 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { TARGET_ENGINE_VERSION } from '../compat/versions.mjs';
 import { launchBrowser } from '../compare.mjs';
-import { discoverEngineBundle, discoverModulePath, inspectEngineBundle } from '../doctor.mjs';
+import { discoverEngineBundle, discoverModulePath, inspectEngineBundle, toolFolder } from '../doctor.mjs';
+import { rm, writeWhole } from '../files.mjs';
 import { json } from '../inspect.mjs';
 import { git } from './git.mjs';
 import { refuseIn } from './say.mjs';
@@ -44,16 +45,6 @@ const TYPESCRIPT = '5.9.3',
 
 /** The command itself, which runs each step as a process of its own. */
 export const COMMAND = path.join(home, 'bin.mjs');
-
-/** The folder for tools that every migration on this computer shares. */
-export const toolFolder = () =>
-  path.join(
-    process.env.EGRET_MIGRATE_HOME ||
-      (process.platform === 'win32' && process.env.LOCALAPPDATA
-        ? path.join(process.env.LOCALAPPDATA, 'egret-migrate')
-        : path.join(os.homedir(), '.egret-migrate')),
-    'tools'
-  );
 
 function run(file, args, { cwd, signal, verbatim, hear }) {
   return new Promise((resolve, reject) => {
@@ -176,7 +167,7 @@ async function install(folder, packages, { signal, tell, again, arrived }) {
 }
 
 /** Whether a version is at least another one: 1.10.0 is more than 1.9.2. */
-function isAtLeast(version, least) {
+export function isAtLeast(version, least) {
   const [one, other] = [version, least].map(text => text.split(/[.-]/).map(Number)),
     at = other.findIndex((part, n) => part !== one[n]);
   return at < 0 || one[at] > other[at];
@@ -243,18 +234,72 @@ export function findTools(options, folder) {
   };
 }
 
+/** The oldest Git that can put a file into a folder without the pictures of a heavy game. */
+const GIT = '2.34';
+async function checkGit() {
+  const told = await git(os.tmpdir(), ['--version'], { quiet: true });
+  if (told === undefined)
+    refuseIn(
+      'AUTO_GIT',
+      'Install Git (https://git-scm.com), open a new terminal, and run the same command there. Every step of a migration is a version of the project.',
+      '请先安装 Git（https://git-scm.com），装好后新开一个终端，再运行同一条命令。迁移的每一步都会存成新工程的一个版本。'
+    );
+  const [version] = /\d+\.\d+(?:\.\d+)?/.exec(told) ?? [];
+  if (version && !isAtLeast(version, GIT))
+    refuseIn(
+      'AUTO_GIT',
+      `The Git of this computer is ${version}, which is too old. Install ${GIT} or later (https://git-scm.com), open a new terminal, and run the same command there.`,
+      `这台电脑上的 Git 是 ${version}，太旧了，要 ${GIT} 或更新的。到 https://git-scm.com 下载安装，装好后新开一个终端，再运行同一条命令。`
+    );
+}
+
+/** The names of what npm was asked for and may not have brought whole. When that cannot be read, `all` may be. */
+const markOf = folder => path.join(folder, 'unfinished.json');
+function unfinishedIn(folder, all) {
+  if (!fs.existsSync(markOf(folder))) return [];
+  try {
+    return all.filter(name => JSON.parse(fs.readFileSync(markOf(folder), 'utf8')).includes(name));
+  } catch {
+    return all;
+  }
+}
+function noteUnfinished(folder, names) {
+  if (names.length) writeWhole(markOf(folder), JSON.stringify(names));
+  else rm(markOf(folder));
+}
+
+/** Has Playwright bring Chromium, and asks again after a while when the network fails. */
+async function fetchBrowser(command, folder, { tell, live, signal, again }) {
+  fs.mkdirSync(folder, { recursive: true });
+  for (let n = 0; ; n++)
+    try {
+      return await run(process.execPath, [command, 'install', 'chromium'], {
+        ...{ cwd: folder, signal },
+        hear(text) {
+          const [, share, all] = /(\d+)% of ([\d.]+) MiB\s*$/.exec(text) ?? [];
+          if (all) live({ here: Math.round((all * share) / 100), all: Math.round(all) });
+        }
+      });
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (n >= again.length)
+        refuseIn(
+          'AUTO_BROWSER',
+          `No browser could be fetched, which is mostly a matter of the network. Run the same command again once that is better, or install Chrome or Edge yourself.\nPlaywright said: ${error.message}`,
+          `浏览器没有下载下来，多半是网络的问题。网好了再运行同一条命令；也可以自己装一个 Chrome 或 Edge，再运行。\n原话：${error.message}`
+        );
+      tell('browser-again', { minutes: again[n] });
+      await pause(again[n] * 60_000, undefined, { signal });
+    }
+}
+
 /**
  * Finds everything, installs what is missing, and says what is used. `tell(code, detail)` hears of each step, and `live`
  * of how much has arrived while something is fetched. `again` holds after how many minutes npm is asked once more.
  * `needs` names those that are enough, and no browser is looked for then.
  */
 export async function gatherTools(options, { tell = () => {}, live = () => {}, signal, again = AGAIN, needs } = {}) {
-  if (!needs && (await git(os.tmpdir(), ['--version'], { quiet: true })) === undefined)
-    refuseIn(
-      'AUTO_GIT',
-      'Install Git (https://git-scm.com). Every step of a migration is a version of the project.',
-      '请先安装 Git（https://git-scm.com），再运行同一条命令。迁移的每一步都会存成新工程的一个版本。'
-    );
+  if (!needs) await checkGit();
   const folder = toolFolder(),
     find = () => findTools(options, folder);
   let tools = find();
@@ -265,8 +310,12 @@ export async function gatherTools(options, { tell = () => {}, live = () => {}, s
       engine: `@egret/2d@${TARGET_ENGINE_VERSION}`,
       wing: `@egret/wing@${WING}`
     },
-    missing = (needs ?? Object.keys(packages)).filter(name => !tools[name]);
+    unfinished = unfinishedIn(folder, Object.keys(packages)),
+    // npm unpacks one file after another, so one that was cut off may look as if it were there.
+    isWhole = name => tools[name] && !(unfinished.includes(name) && String(tools[name]).startsWith(folder + path.sep)),
+    missing = (needs ?? Object.keys(packages)).filter(name => !isWhole(name));
   if (missing.length) {
+    noteUnfinished(folder, [...new Set([...unfinished, ...missing])]);
     const size = missing.reduce((sum, name) => sum + WEIGHTS[name], 0);
     tell('installing', { what: missing.map(name => packages[name]).join(', '), size });
     await weighed(folder, size, live, arrived =>
@@ -284,6 +333,10 @@ export async function gatherTools(options, { tell = () => {}, live = () => {}, s
         `${still.map(name => packages[name]).join(', ')} cannot be used from ${folder}.`,
         `${still.map(name => packages[name]).join('、')} 装在 ${folder} 里了，但用不起来。删掉这个文件夹再试一次。`
       );
+    noteUnfinished(
+      folder,
+      unfinished.filter(name => !missing.includes(name))
+    );
   }
   if (tools.esbuild === 'not needed') tools.esbuild = undefined;
   if (needs) return tools;
@@ -301,13 +354,7 @@ export async function gatherTools(options, { tell = () => {}, live = () => {}, s
     tell('installing', { what: 'Chromium', size: WEIGHTS.chromium });
     const command = path.join(packageOf(tools.playwright, 'playwright-core')?.folder ?? '', 'cli.js');
     if (!fs.existsSync(command)) throw error;
-    await run(process.execPath, [command, 'install', 'chromium'], {
-      ...{ cwd: folder, signal },
-      hear(text) {
-        const [, share, all] = /(\d+)% of ([\d.]+) MiB\s*$/.exec(text) ?? [];
-        if (all) live({ here: Math.round((all * share) / 100), all: Math.round(all) });
-      }
-    });
+    await fetchBrowser(command, folder, { tell, live, signal, again });
     live({});
     browser = await open();
   }

@@ -3,7 +3,6 @@
  * What the agents are told. Each text stands by itself, as an agent may begin anew at any time: it says what the piece
  * is, what to read, what to leave behind, and that the tool checks everything once the agent has ended its turn.
  */
-import { DESK } from './git.mjs';
 import { LEDGER, partPlace } from './gates.mjs';
 
 /** Where the common layer says what it offers. It stays with the game, for whoever goes on with it. */
@@ -13,7 +12,7 @@ const list = lines => lines.map(line => `- ${line}`).join('\n'),
   section = (title, text) => (text ? `\n## ${title}\n\n${text}\n` : '');
 
 /** What holds for every agent that writes. */
-const rules = ({ language }) => `
+const rules = ({ language, lean }) => `
 ## How this works
 
 - You cannot run anything here, and need not. When you end your turn, the tool checks the types, runs the tests, reads the ledger, and later plays the old game and the new one with the same steps. It then comes back to you with what it found.
@@ -21,7 +20,11 @@ const rules = ({ language }) => `
 - Whoever knows the original has to find the same game. Add nothing that it does not do, however useful it seems, not even keys, animations or sounds that the new engine would give for nothing. An idea that would make the game better is a \`QUESTION\`, and stays out of the code until the owner says yes.
 - Nobody answers questions while you work. Decide as the original does. Where only the owner of the game can decide, take the way that is closest to the original, and end your answer with a line \`QUESTION: …\`. Whatever a player will notice as different on purpose gets a line \`DECISION: …\`. What an earlier answer of yours says stays known, so say nothing twice. Write these lines in ${language}, in words that someone who does not program understands.
 - The same people watch you work, and see each remark between two steps at once. Make it one short sentence in ${language}, about what a player sees or does, without names from the code.
-- \`design/original\`, \`design/how.md\`, \`design.md\`, \`types\` and the project's settings are there to be read. The tool puts back any change to them, and any change to the files of another piece.
+- \`design/original\`, \`design/how.md\`, \`design.md\`, \`types\` and the project's settings are there to be read. The tool puts back any change to them, and any change to the files of another piece.${
+  lean
+    ? '\n- The pictures and sounds of this game are too many for a copy, so `assets` is not in your folder. They are in the game all the same, as `slots.json` names them. A file that you put into `assets` joins them, or takes the place of the one of that name.'
+    : ''
+}
 - The name of the game stands in the settings of the project. When its owner wants another one, end your answer with a line \`TITLE: …\` that holds the name alone. The tool writes it wherever players see it: on the tab of the browser, in packages and in stores.
 - What the common layer lacks you may add there. Keep what is there working, as other pieces stand on it.
 - People go on working on this game for years. Keep the names of the original, give each module a short comment that says what it is for, write small functions, and leave no traces of the old engine, no copies of code and nothing that is not used.`;
@@ -53,7 +56,7 @@ const seenIn = screens =>
     : 'The original was never seen on these screens. Its code and interfaces say how they look.';
 
 /** The first text for a piece. */
-export function pieceText(piece, { language, screens, notes, mend = [], begun = false }) {
+export function pieceText(piece, { language, screens, notes, mend = [], begun = false, lean = false }) {
   const isCommon = piece.kind === 'common',
     first = isCommon && !piece.needs.length,
     named = files => files.map(one => `\`${one}\``).join(', ');
@@ -101,7 +104,7 @@ export function pieceText(piece, { language, screens, notes, mend = [], begun = 
   return `${task}
 ${begun ? '\nAn earlier session began this part. What it wrote is in the files. Look at it first, then go on from there.\n' : ''}
 ${guide(first ? [] : [`\`${COMMON_GUIDE}\`: what the common layer offers. Use it, and do not write any of it again.`])}
-${section('The files', table(piece))}${section('How it looks', isCommon && !(piece.skins.length && screens?.length) ? '' : seenIn(screens))}${section('What belongs to it', list(own))}${rules({ language })}
+${section('The files', table(piece))}${section('How it looks', isCommon && !(piece.skins.length && screens?.length) ? '' : seenIn(screens))}${section('What belongs to it', list(own))}${rules({ language, lean })}
 ${notesText(notes)}`;
 }
 
@@ -163,8 +166,8 @@ ${notesText(notes)}`;
 
 /** For the differences that the two games showed when both were played. */
 export function walkText(
-  { pieces, lines, pictures, steps, view, asked, question, maybe = false },
-  { language, notes, begun = false }
+  { pieces, lines, pictures, steps, view, asked, question, maybe = false, open = [] },
+  { language, notes, begun = false, lean = false }
 ) {
   const files = pieces.flatMap(piece => piece.files.map((_, n) => [piece.originals[n], piece.places[n], piece.id])),
     said = question
@@ -174,10 +177,17 @@ export function walkText(
       ? 'Change what this asks for. When the game is like that already, or nothing is asked for, change nothing.'
       : 'Change the new game so.';
   const task = asked
-    ? `A game moved from Egret 5 to Egret 7. ${said} ${wanted} Where the owner wants something else than the original has, the owner is right.`
+    ? `A game moved from Egret 5 to Egret 7. ${said} ${wanted} Where the owner wants something else than the original has, the owner is right. A new screen or window is told to the common layer in \`register()\` of its part. A part of its own is one more module in \`src/parts\` with a \`register()\`, and here you may name it in \`src/parts/index.ts\`. What only the settings of the project can bring about, such as the size of its window, the owner changes in Egret Wing: say so with \`UNFIXABLE\`.`
     : `A game moved from Egret 5 to Egret 7. The tool played both with the same steps${view ? `, in a window of ${view}` : ''}, and they differ. Find out why, and mend the new game.`;
+  const waiting = open.length
+    ? `The owner was asked this and did not answer yet:
+
+${list(open.map(({ number, text }) => `${number}: ${text}`))}
+
+When the words above answer one of these, end your answer with a line \`ANSWERED: <its number>\`, whether or not anything had to be changed for it.`
+    : '';
   return `${task}
-${begun ? '\nEarlier turns mended some of it already.\n' : ''}${section('What the tool found', lines)}
+${begun ? '\nEarlier turns mended some of it already.\n' : ''}${section('Questions', waiting)}${section('What the tool found', lines)}
 ${section(
   'Look at these',
   list([
@@ -204,7 +214,7 @@ Where chance or the hour decides what both show, two right games differ as well.
 Only what is meant to differ goes into \`differences\` of \`${LEDGER}\`, under the name that the report gives it, with the reason in ${language}: what the owner of the game wants otherwise, a fault of the original that was mended, or a service that no longer exists. A difference that you cannot mend is not one of these: end your answer with a line \`UNFIXABLE: <its name in the report> <why, in ${language}>\` for it, and change nothing for its sake.
 
 Whoever watches wants to know what came of the difference. End your answer with a line \`MENDED: …\`: one short sentence in ${language}, without names from the code, about what looked, sounded or went otherwise for a player and is right now.
-${rules({ language })}
+${rules({ language, lean })}
 ${notesText(notes)}`;
 }
 
@@ -258,8 +268,12 @@ Nobody answers questions while you work, and you cannot run the steps. The tool 
 
 /** The lines of an answer that begin with a word such as `QUESTION`. */
 export const linesOf = (word, text) =>
-  [...String(text ?? '').matchAll(new RegExp(`^[\\s>*-]*\\**${word}\\**\\s*[:：]\\s*(.+)$`, 'gm'))].map(([, line]) =>
-    line.replace(/\*+$/, '').trim()
+  [...String(text ?? '').matchAll(new RegExp(`^[\\s>*\`-]*${word}[*\`]*\\s*[:：][*\`]*\\s*(.+)$`, 'gm'))].map(
+    ([, line]) => {
+      const bare = line.replace(/\*+$/, '').trim();
+      // A whole line may be shown as code. Then its end is still there.
+      return bare.split('`').length % 2 ? bare : bare.replace(/`$/, '');
+    }
   );
 
 /** The JSON in an answer, though there may be words around it. */

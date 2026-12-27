@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { json } from '../inspect.mjs';
 import { filesAt, readJson, textIn } from './gates.mjs';
-import { isPiece, partsText } from './jobs.mjs';
+import { isPiece } from './jobs.mjs';
 import { checkLedger, COURSES, coursesIn, keepCourses, notesOf, PLAY } from '../rewrite/review.mjs';
 import { COMMON_GUIDE } from './prompts.mjs';
 import { gather, mainReason, reportPage, reportText } from './report.mjs';
@@ -52,6 +52,20 @@ export function accountOf({ run }, { project, blank }) {
           `${one.id}: no other agent compared its code with the original`,
           `${one.id}：没有别的 Agent 拿它的代码和原作核对过`
         ]),
+      ...run.jobs
+        .filter(one => one.doubts?.length)
+        .map(one => [
+          `${one.id}: another agent still found this when it looked the second time, and nobody looked again after that: ${one.doubts.join(' ')}`,
+          `${one.id}：第二次核对还挑出这些，之后改没改好没有人再核对过：${one.doubts.join(' ')}`
+        ]),
+      ...(walks.some(one => !one.asked)
+        ? []
+        : [
+            [
+              'No way through the game was compared: none plays to its end in the original',
+              '一条走法都没有对照过：在原作里没有一条能走完'
+            ]
+          ]),
       ...walks
         .filter(one => one.leftOut?.length)
         .map(one => [
@@ -141,7 +155,7 @@ ${[
     : []),
   say(
     '`src/parts` lists the parts of the game. A new screen or window is a module of its own, and `register()` of its part tells the common layer of it by name.',
-    '`src/parts` 列着游戏的各个部分。新的画面或窗口是单独的模块，由它那一部分的 `register()` 按名字登记到公共层。'
+    '`src/parts` 列着游戏的各个部分。新的画面或窗口是单独的模块，由它那一部分的 `register()` 按名字登记到公共层；加了新的部分，就在 `src/parts/index.ts` 里也写上它。'
   ),
   say(
     '`src/skins` holds the interfaces, `tables.json` the tables and `slots.json` the pictures and sounds. All three can be edited in Wing.',
@@ -166,9 +180,14 @@ ${say(
 npx --yes --package typescript@5.9.3 tsc -p .
 node --test "tests/*.test.ts"
 npx --yes @egret/migrate@${run.tool} guard --project .
-npx --yes @egret/migrate@${run.tool} guard --project . --from main   ${say('# against another version', '# 和别的版本对照')}
-npx --yes @egret/migrate@${run.tool} guard --project . --keep        ${say('# all of it is as it should be: keep it', '# 变化都是想要的：记下来')}
-npx --yes @egret/migrate@${run.tool} web --project .                 ${say('# the folder for a web server, beside the project', '# 在工程旁边做出能放到网上的文件夹')}
+\`\`\`
+
+${say('`guard --from main` holds it against another version.', '`guard --from main` 是和别的版本对照。')}
+
+${say('This makes the folder for a web server, beside the project:', '这一条在工程旁边做出能放到网上的文件夹：')}
+
+\`\`\`sh
+npx --yes @egret/migrate@${run.tool} web --project .
 \`\`\`
 
 ${say(
@@ -177,8 +196,8 @@ ${say(
 )}
 
 ${say(
-  'What is meant to change shows up there too. When all of it is as it should be, `guard --keep` commits it, and the next look starts from there. It also writes down what a later `auto` has to know: under which name the steps find a thing by now (`design/play.json`), and which screens differ from the original on purpose (`differences` in `design/ledger.json`). A plain commit does neither.',
-  '有意的改动也会列出来。都没有问题，就用 `guard --keep` 提交，下一次从那里比起。它还会写下以后 `auto` 要知道的事：步骤里找的东西现在叫什么（`design/play.json`），哪些画面是有意和原作不同的（`design/ledger.json` 的 `differences`）。自己直接提交就没有这些。'
+  'What is meant to change shows up there too. When all of it is as it should be, have `guard --keep` commit it, and not `git commit`: the next look starts from there, and it also writes down what a later `auto` has to know. That is under which name the steps find a thing by now (`design/play.json`), and which screens differ from the original on purpose (`differences` in `design/ledger.json`).',
+  '有意的改动也会列出来。都没有问题，就让 `guard --keep` 来提交，不要自己 `git commit`：下一次从那里比起，它还会写下以后 `auto` 要知道的事，就是步骤里找的东西现在叫什么（`design/play.json`），哪些画面是有意和原作不同的（`design/ledger.json` 的 `differences`）。'
 )}
 
 ${say(
@@ -192,8 +211,8 @@ ${say(
 )}
 
 ${say(
-  `To hold it against the original once more: \`egret-migrate review --study ${study} --game <web pages> --project . --steps design/steps/<name>.mjs --out <new folder>\`. What the game does otherwise on purpose goes into \`differences\` of \`design/ledger.json\`.`,
-  `要再和原作对照：\`egret-migrate review --study ${study} --game <网页目录> --project . --steps design/steps/<名字>.mjs --out <新目录>\`。有意和原作不同的地方写进 \`design/ledger.json\` 的 \`differences\`。`
+  `As long as the folder of the migration is there, this holds it against the original once more. The web pages are those that \`web\` makes: \`npx --yes @egret/migrate@${run.tool} review --study "${study}" --game "<web pages>" --project . --steps design/steps/<name>.mjs --out "<new folder>"\`. What the game does otherwise on purpose goes into \`differences\` of \`design/ledger.json\`.`,
+  `迁移目录还在的时候，可以再和原作对照，网页目录就是 \`web\` 做出来的那个文件夹：\`npx --yes @egret/migrate@${run.tool} review --study "${study}" --game "<网页目录>" --project . --steps design/steps/<名字>.mjs --out "<新目录>"\`。有意和原作不同的地方写进 \`design/ledger.json\` 的 \`differences\`。`
 )}
 ${
   aside.length
@@ -237,16 +256,22 @@ const isPlain = one =>
  * of day and its course on each way. The project may be shown to anybody, so it names what is not kept, and no more.
  */
 function notePlay({ run, folder }, project) {
-  const { query, storage, seed, language, view, density, backend } = run.options ?? {},
+  const { query, storage, seed, language, view, density, backend, online } = run.options ?? {},
     asked = [query ?? []].flat().flatMap(one => one.split('&')),
     plain = asked.filter(isPlain),
     lacks = [
       ...asked.filter(one => !plain.includes(one)).map(one => one.split('=')[0]),
       ...(storage ? ['storage'] : [])
     ],
-    given = Object.entries({ ...(plain.length && { query: plain }), seed, language, view, density, backend }).filter(
-      ([, value]) => value !== undefined
-    ),
+    given = Object.entries({
+      ...(plain.length && { query: plain }),
+      seed,
+      language,
+      view,
+      density,
+      backend,
+      online
+    }).filter(([, value]) => value !== undefined),
     migration = path.relative(project, folder),
     { names } = notesOf(project);
   fs.mkdirSync(path.dirname(path.join(project, PLAY)), { recursive: true });
@@ -274,9 +299,8 @@ export async function handOver(state, { project, blank, language, web }) {
   if (run.renamed) nameProject(project, run.renamed);
   notePlay(state, project);
   fs.mkdirSync(path.join(project, 'docs'), { recursive: true });
-  fs.writeFileSync(path.join(project, 'docs/map.md'), mapText(state, { project, blank, filled: account.filled }, say));
+  putInto(path.join(project, 'docs/map.md'), mapText(state, { project, blank, filled: account.filled }, say));
   putInto(path.join(project, 'AGENTS.md'), guideText(state, say, project), `# ${run.title}\n`);
-  fs.writeFileSync(path.join(project, 'src/parts/index.ts'), partsText(run.jobs.filter(isPiece)));
   const design = path.join(project, 'design.md'),
     things = gather(run, account);
   if (things.length && fs.existsSync(design))

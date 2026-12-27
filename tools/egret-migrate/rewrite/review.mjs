@@ -40,7 +40,9 @@ const BACKENDS = { webgpu: 'WebGPU', webgl2: 'WebGL 2' };
 const hideWebGpu = () =>
   Object.defineProperty(Navigator.prototype, 'gpu', { configurable: true, get: () => undefined });
 /** So many frames later than in the original anyone notices that something takes longer. */
-const SLOW = 18;
+const SLOW = 18,
+  /** A second later is no small thing. */
+  VERY_SLOW = 60;
 /** The second run of the original begins so many frames later. */
 const LATE_START = 7;
 /** A long way is gone in parts of so many frames, so that each game hears how far the original is. */
@@ -474,20 +476,20 @@ async function openPlayer(browser, name, shared) {
         later: [],
         on: await side.hear()
       };
-    // An island that floats goes by the clock of the page, and not by when its scene came. Where that of the other game
-    // is ahead, this one gets there some frames later, and is seen there as well.
-    const own = Math.max(...ahead),
+    // An island that floats and a light that runs over a title go by the clock of the page, and not by when their scene
+    // came. So this game is seen as well when its clock tells what that of the other game tells in one of its pictures.
+    const own = ahead[isFirst ? 1 : 0] ?? 0,
       ends = LATER.map((_, n) => LATER.slice(0, n + 1).reduce((sum, more) => sum + more)),
-      moments = new Set([...ends, ...(own > 0 && own < ends.at(-1) ? [own] : [])].sort((one, two) => one - two));
-    let frames = 0;
-    for (const at of moments) {
-      await side.step(at - frames);
-      frames = at;
+      alike = [0, ...ends].map(at => at + own).filter(at => at > 0 && at < ends.at(-1));
+    screen.ahead = own;
+    screen.moments = [[0, picture]];
+    for (const at of [...new Set([...ends, ...alike])].sort((one, two) => one - two)) {
+      await side.step(at - screen.moments.at(-1)[0]);
       await shot(`${label} +${at}`);
       const [later, file] = [...side.pictures].at(-1);
       side.pictures.delete(later);
+      screen.moments.push([at, file]);
       if (ends.includes(at)) screen.later.push(file);
-      else screen.beside = file;
     }
     screen.late = await side.scene();
     const errors = await caught();
@@ -600,13 +602,19 @@ export function judgeScreen(old, next, out, { again, ...chance } = {}) {
   const { seen, apart, ...looks } = compareScreens(old, next, { again, ...chance, out }),
     words = compareWords(old, next, { seen, again: apart ? undefined : again, ...chance }),
     slower = next.took - old.took,
+    // Where the original itself takes longer one time than the other, chance decides.
+    isLuck = Math.abs((again?.took ?? old.took) - old.took) > SLOW,
     // What an earlier version of the game reported as well is not new.
     errors = (next.errors ?? []).filter(one => !old.errors?.includes(one));
   return {
     ...looks,
     status: errors.length
       ? 'different'
-      : worstOf([looks.status, ...words.map(note => note.status), slower > SLOW ? 'close' : 'same']),
+      : worstOf([
+          looks.status,
+          ...words.map(note => note.status),
+          slower > VERY_SLOW && !isLuck ? 'different' : slower > SLOW ? 'close' : 'same'
+        ]),
     words,
     ...(errors.length && { errors }),
     ...(apart && { apart }),
@@ -686,8 +694,8 @@ async function printOriginals(browser, root, files) {
  * once more beside them with its random numbers turned over and some frames later: where it is not like itself, chance or
  * time decides, and the new game is not held to it.
  */
-async function playAll(options, steps, { ledger, study, before, web, project, out }) {
-  const { days = {}, names = [] } = notesOf(project),
+async function playAll(options, steps, { ledger, study, before, web, project, earlier, out }) {
+  const { days = {} } = notesOf(project),
     courses = coursesIn(project && path.join(project, COURSES)),
     view = viewOf(options.view, ledger.page),
     density = options.density ?? 1,
@@ -720,7 +728,7 @@ async function playAll(options, steps, { ledger, study, before, web, project, ou
       ...{
         classic: false,
         ready: begin,
-        names: Object.fromEntries(names.map(([what, now]) => [JSON.stringify(what), now]))
+        names: namesIn(project)
       },
       async before(page) {
         if (options.backend === 'webgl2') await page.addInitScript(hideWebGpu);
@@ -729,7 +737,9 @@ async function playAll(options, steps, { ledger, study, before, web, project, ou
       }
     },
     // What it is held against: the original, or an earlier version of the rewrite.
-    first = before ? rewrite : { classic: true, before: page => page.addInitScript(watchShaders) };
+    first = before
+      ? { ...rewrite, names: namesIn(earlier ?? project) }
+      : { classic: true, before: page => page.addInitScript(watchShaders) };
   const plans = [
     { ...first, name: 'old', root: oldRoot },
     { ...rewrite, name: 'new', root: web },
@@ -837,7 +847,8 @@ async function playAll(options, steps, { ledger, study, before, web, project, ou
     fickle: ficklePaths(
       shown.map(({ sides: [old, , again] }) => [old?.told, again?.told]).filter(pair => pair.every(Boolean))
     ),
-    holds: wordsUnder(oldRoot)
+    holds: wordsUnder(oldRoot),
+    isChange: Boolean(before)
   };
   for (const { name, steps, file, sides } of shown) {
     const [old, next, again] = sides;
@@ -905,7 +916,13 @@ async function playAll(options, steps, { ledger, study, before, web, project, ou
     renamed: played.flatMap(part =>
       [...part.new.renamed.values()].map(({ what, before: was, now }) => {
         const anew = askedAnew(what, was, now);
-        return { steps: part.name, what, now: anew.what, names: anew.names };
+        return {
+          steps: part.name,
+          what,
+          now: anew.what,
+          names: anew.names,
+          ...(was.by !== undefined && { was: was.by })
+        };
       })
     ),
     screens,
@@ -922,14 +939,14 @@ export const reviewRewrite = options => inNewFolder(options.out, 'REVIEW_OUTPUT'
  * Holds the web pages of a rewrite against those of an earlier version of it, with the same steps. Nothing of the
  * original is needed for this. `page` gives the size of the stage.
  */
-export const reviewChange = ({ before, game, page, project, ...options }) =>
+export const reviewChange = ({ before, game, page, project, earlier, ...options }) =>
   inNewFolder(options.out, 'REVIEW_OUTPUT', async out => {
     const began = Date.now(),
       steps = await loadSteps(options.steps, 'REVIEW_INPUT', options.confined);
     if (!steps.length) refuse('REVIEW_INPUT', 'There are no steps to play.');
     fs.mkdirSync(out, { recursive: true });
     const seen = await playAll(options, steps, {
-        ...{ ledger: { page, resources: picturesOf(project), units: [] }, before, web: game, project, out }
+        ...{ ledger: { page, resources: picturesOf(project), units: [] }, before, web: game, project, earlier, out }
       }),
       account = { ...checkLedger([], {}, () => undefined) };
     return finish(out, {
@@ -943,6 +960,15 @@ export function notesOf(project) {
   const file = project && path.join(project, PLAY);
   return file && isFile(file) ? readJson(file) : {};
 }
+
+/** Under which names the steps of a project find each thing by now. One that stands in several places may have several. */
+const namesIn = project =>
+  Object.fromEntries(
+    [...Map.groupBy(notesOf(project).names ?? [], ([what]) => JSON.stringify(what))].map(([what, list]) => [
+      what,
+      list.map(([, now]) => now)
+    ])
+  );
 
 /** The pictures of a project by the names of their slots. */
 function picturesOf(project) {
@@ -1039,8 +1065,11 @@ function finish(out, { seen, shaders, account, idle, web, project, began, change
     } = seen ?? {},
     { errors, failures } = seen ?? { errors: { old: [], new: [] }, failures: { old: [], new: [], again: [] } };
   const stops = change ? stopsOf({ steps, failures }) : [],
+    // Two versions of one game call a file the same, so that another one that is missing is new trouble.
+    [known, now] = [errors.old, errors.new].map(troublesOf),
+    fresh = now.filter(one => !known.includes(one)),
     broken = change
-      ? stops.some(one => one.old.length + one.new.length > 0) || others.length > 0 || breaks(errors)
+      ? stops.some(one => one.old.length + one.new.length > 0) || others.length > 0 || fresh.length > 0
       : failures.old.length > 0 || failures.new.length > 0 || breaks(errors),
     found =
       seen &&

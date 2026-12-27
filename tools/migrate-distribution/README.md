@@ -9,7 +9,7 @@ English | [简体中文](README.zh-CN.md)
 You need three things on your computer:
 
 - [Node.js](https://nodejs.org) 26 or newer. `node --version` tells which one you have. If it is older than 26, install a new one from their page;
-- [Git](https://git-scm.com);
+- [Git](https://git-scm.com) 2.34 or newer. `git --version` tells which one you have;
 - a coding agent, which is an AI that writes code by itself: Claude Code, Codex or WorkBuddy. The desktop app of ChatGPT or Claude is enough as well, because it brings Codex or Claude Code along.
 
 Then one command does it. Run it in the folder of the old project, the one with `egretProperties.json`:
@@ -17,6 +17,8 @@ Then one command does it. Run it in the folder of the old project, the one with 
 ```sh
 npx --yes @egret/migrate@1.7.0 auto
 ```
+
+If Windows says that running scripts is disabled, write `npx.cmd` in place of `npx`, or use the Command Prompt.
 
 It plays the original by itself and has the agent write it anew, until both games play the same. That takes about an hour for a small game and several hours for a large one, on the allowance of your own agent. The new project goes beside the old one, which is not changed. You can watch in the browser, and play both games there at the end. You also get a folder that goes on your web site as it is.
 

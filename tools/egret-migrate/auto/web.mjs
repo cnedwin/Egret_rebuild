@@ -4,9 +4,10 @@
  * such a folder, and this makes a new one after a change.
  */
 import path from 'node:path';
+import { toolFolder } from '../doctor.mjs';
 import { readJson } from './gates.mjs';
 import { checkPlace, renewSite } from './site.mjs';
-import { gatherTools, toolFolder } from './tools.mjs';
+import { gatherTools } from './tools.mjs';
 import { lend, projectAt, startWing } from './wing.mjs';
 import { wordsOf } from './words.mjs';
 

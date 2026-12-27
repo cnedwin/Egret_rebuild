@@ -137,6 +137,10 @@ function reachOf(node) {
   const [left, top, right, bottom] = boxOf(node);
   return Math.max(6, Math.min(24, 0.4 * Math.min(right - left, bottom - top)));
 }
+function lengthOf(node) {
+  const [left, top, right, bottom] = boxOf(node);
+  return Math.max(right - left, bottom - top);
+}
 const seenOn = told => drawn(told).filter(node => kindOf(node) !== 'other' && isOnScreen(told, node));
 
 /**
@@ -149,13 +153,37 @@ export function standIn(told, { told: earlier, node }) {
     isAt = (one, place) => gapOf(one, place) <= reachOf(place),
     kept = before.filter(one => now.some(other => kindOf(other) === kindOf(one) && isAt(other, one)));
   if (kept.length < 0.6 * before.length) return null;
-  const isNew = one => !before.some(other => lookOf(other) === lookOf(one) && isAt(other, one)),
+  const stays = other => now.some(one => lookOf(one) === lookOf(other) && isAt(one, other)),
+    // What stood elsewhere and is gone from there has moved here. It is no new name.
+    isNew = one => !before.some(other => lookOf(other) === lookOf(one) && (isAt(other, one) || !stays(other))),
     there = now.filter(one => kindOf(one) === kindOf(node) && isAt(one, node)),
     // Where the same thing is still there, the steps asked for it by something else, such as what stands beside it.
     those = there.some(one => lookOf(one) === lookOf(node))
       ? there.filter(one => lookOf(one) === lookOf(node))
-      : there.filter(isNew);
-  return those.reduce((best, one) => (best && gapOf(best, node) < gapOf(one, node) ? best : one), null);
+      : there.filter(isNew),
+    // It may have moved a little as well. Then the same thing still holds it.
+    moved = one => kindOf(one) === kindOf(node) && one.path === node.path && gapOf(one, node) <= lengthOf(node);
+  return (those.length ? those : now.filter(one => moved(one) && isNew(one))).reduce(
+    (best, one) => (best && gapOf(best, node) < gapOf(one, node) ? best : one),
+    null
+  );
+}
+
+/** Notes in `known` what words and pictures a stage shows, and where. */
+export function noteSeen(known, told) {
+  for (const node of seenOn(told)) {
+    const look = lookOf(node),
+      places = known.get(look) ?? known.set(look, []).get(look);
+    if (!places.some(one => gapOf(one, node) <= 1))
+      places.push({ at: node.at, scale: node.scale, turned: node.turned, leans: node.leans });
+  }
+}
+/** Whether two objects show the same words or picture. */
+export const isAlike = (one, other) => lookOf(one) === lookOf(other);
+/** Whether the same words or picture were there before: at the place of `node`, or anywhere if that has moved from `next`. */
+export function wasSeen(known, node, next) {
+  const places = known.get(lookOf(node)) ?? [];
+  return places.some(one => gapOf(one, node) <= reachOf(node) || gapOf(node, next) > reachOf(next));
 }
 
 /**

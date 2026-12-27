@@ -13,7 +13,7 @@ import { isFile } from '../classic-project.mjs';
 import { serve } from '../compare.mjs';
 import { plainNotes, screenNotes } from '../rewrite/review-report.mjs';
 import { screenKey } from './jobs.mjs';
-import { calledAs, pageOf } from './say.mjs';
+import { calledAs, pageOf, quotedPlace } from './say.mjs';
 
 const HOST = '127.0.0.1',
   PAGE = {
@@ -29,7 +29,7 @@ const HOST = '127.0.0.1',
   SHOWN = /^(?:reviews\/|live\/(?:old|new|seen-\d+)\.jpg$|study[^/]*\/pictures\/|report\.(?:html|md)$)/;
 
 /** What goes on with a migration from anywhere, once nothing works on it any more. */
-const againIn = ({ folder }) => `cd "${folder}"\n${calledAs()} auto`;
+const againIn = ({ folder }) => `${calledAs()} auto --run ${quotedPlace(folder)}`;
 
 /** What a comparison says of one screen of the album, each in both languages: `plain` for everybody, `notes` for programmers. */
 function notesOf({ run, folder }, key) {

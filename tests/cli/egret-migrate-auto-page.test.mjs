@@ -235,7 +235,7 @@ async function openPage(
   };
 }
 /** What the page gets to go on with a migration. */
-const AGAIN = 'cd "/games/boats-migration"\negret-migrate auto';
+const AGAIN = "egret-migrate auto --run '/games/boats-migration'";
 /** The button with these words. */
 const button = (box, words) => box.querySelectorAll('button').find(one => one.textContent === words);
 
@@ -365,7 +365,7 @@ test('the page says at the end what agrees, what is meant and what nobody compar
     ),
     say = () => page.of('headline').textContent;
   await page.show({ run: runOf('finished', [piece('a', 'done')], { screens }), events: [] });
-  assert.equal(say(), '到了。3 幅画面和原作一致，1 幅画面有意和原作不同，1 幅画面没有对照过。');
+  assert.equal(say(), '到了。2 幅画面和原作一致，1 幅画面有很小的不同，1 幅画面有意和原作不同，1 幅画面没有对照过。');
   const aside = n => piece(`p${n}`, 'aside', { why: 'Type errors (3):' });
   await page.show({ run: runOf('needs you', [aside(1), aside(2)]) });
   assert.match(say(), /^这次没有做成：2 处全都放下了/);
@@ -453,12 +453,15 @@ test('whoever ends the work on the page is told that it has ended', async t => {
   // Nothing was compared, so nobody is sent to look at the screens.
   assert.match(inbox.textContent, /还没有画面能对照/);
   await page.lose();
-  assert.match(inbox.textContent, /代码里还有写错的地方.*和终端里的程序断开了.*这个网页会自己接上：cd /);
+  assert.match(
+    inbox.textContent,
+    /代码里还有写错的地方.*和终端里的程序断开了.*这个网页会自己接上：egret-migrate auto --run /
+  );
   assert.equal(inbox.querySelector('pre').textContent, AGAIN);
   await page.show({ run });
   await button(inbox, '收工').onclick();
   for (const next of [() => page.show({ run: { ...run, leaving: true } }), page.lose]) {
-    assert.match(inbox.textContent, /^收工了这个网页可以关掉了。以后想接着改，在终端里运行：cd /);
+    assert.match(inbox.textContent, /^收工了这个网页可以关掉了。以后想接着改，在终端里运行：egret-migrate auto --run /);
     await next();
   }
   assert.match(inbox.textContent, /^收工了/);
@@ -484,7 +487,10 @@ test('a page that was told to stop says so, and shows nobody at work once it has
   assert.match(page.of('headline').textContent, /^已经停下/);
   // Nobody has to look for the command in the terminal.
   for (const next of [page.lose, () => {}]) {
-    assert.match(page.of('inbox').textContent, /^已停下做好的都留着。想接着做，在终端里运行下面的命令.*：cd /);
+    assert.match(
+      page.of('inbox').textContent,
+      /^已停下做好的都留着。想接着做，在终端里运行下面的命令.*：egret-migrate auto --run /
+    );
     await next();
   }
   assert.equal(button(page.of('inbox'), '收工'), undefined);
@@ -733,7 +739,10 @@ test('a page that only shows a migration offers nothing that nobody would do', a
   assert.deepEqual(buttons(), ['再试一次', '看结果', '收工']);
   await page.show({ run, look: true, again: AGAIN });
   assert.deepEqual(buttons(), ['复制', '看结果', '收工']);
-  assert.match(page.of('inbox').textContent, /这里只能看。想接着做，或者想改什么，在终端里运行：cd /);
+  assert.match(
+    page.of('inbox').textContent,
+    /这里只能看。想接着做，或者想改什么，在终端里运行：egret-migrate auto --run /
+  );
   // A run that was cut off still stands there as running.
   await page.show({ run: runOf('running', [piece('a', 'writing')]), look: true });
   assert.ok(page.of('pause').hidden && page.of('stop').hidden && page.of('talk').hidden && page.of('desks').hidden);

@@ -10,13 +10,26 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isFile, isFolder, titleIn } from '../classic-project.mjs';
 import { MIGRATE_VERSION, TARGET_ENGINE_VERSION } from '../compat/versions.mjs';
-import { rm } from '../files.mjs';
+import { freeName, move, rm } from '../files.mjs';
 import { framesIn } from '../rewrite/live.mjs';
 import { findAgents } from './agents.mjs';
 import { readJson, textIn } from './gates.mjs';
-import { beginVersions, closeFolder, keep, standStill } from './git.mjs';
+import { beginVersions, closeFolder, dropLocks, git, keep, readyGit, standStill } from './git.mjs';
 import { handOver } from './handover.mjs';
-import { afresh, isHiccup, isLate, isPiece, mindsShaders, takeUp, waysTold, workThrough, writeParts } from './jobs.mjs';
+import {
+  afresh,
+  gameFilesSince,
+  isHiccup,
+  isLate,
+  isPiece,
+  mindsShaders,
+  noteKept,
+  takeByHand,
+  takeUp,
+  waysTold,
+  workThrough,
+  writeParts
+} from './jobs.mjs';
 import { createClock, timeToGo, workToDo } from './pace.mjs';
 import { planWork } from './plan.mjs';
 import { linesOf, scoutText } from './prompts.mjs';
@@ -224,7 +237,20 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
     ...{ jobs: [], agents: [], usage: { turns: 0 } },
     ...{ notes: [], questions: [], decisions: [], unreachable: [] }
   });
-  const { run } = state;
+  const { run } = state,
+    isProject = place => isFile(path.join(place, 'wing.project.json'));
+  // Somebody may have moved the folders since, or have given them another name.
+  if (run.options.out !== out && run.jobs.length && !fs.existsSync(run.options.out) && isProject(out)) {
+    const work = path.join(folder, 'work'),
+      folders = [
+        path.join(folder, 'shown'),
+        ...(isFolder(work) ? fs.readdirSync(work).map(one => path.join(work, one)) : [])
+      ];
+    // Git finds its folders by their full names.
+    await git(out, ['worktree', 'repair', ...folders.filter(isFolder)], { quiet: true });
+    run.options.out = out;
+    if (options.source) run.options.source = path.resolve(options.source);
+  }
   // Its stages may clear the project they write, so that has to be their own.
   if (run.options.out !== out) {
     state.close();
@@ -234,7 +260,32 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
       `${folder} 里是迁移到 ${run.options.out} 的进度。用 --out 写那个文件夹，或者用 --run 换一个目录。`
     );
   }
+  // What is written is written into the project, which nobody can begin anew from here.
+  if (run.jobs.length && !isProject(out)) {
+    state.close();
+    refuseIn(
+      'AUTO_OUTPUT',
+      `The new project is not in ${out} any more. If you moved it, move it back and run the same command. To begin the whole migration anew, delete ${folder} as well: it holds what was done so far.`,
+      `新工程不在 ${out} 了。如果是搬走或改了名，就搬回原处，再运行同一条命令。如果想从头迁移一遍，就把 ${folder} 也删掉，里面是这次迁移的进度。`
+    );
+  }
+  // Every step is a version of this folder alone. In a larger repository it would take in all that is open there.
+  if (run.jobs.length && (await git(out, ['rev-parse', '--show-prefix'], { quiet: true }))?.trim()) {
+    const whole = (await git(out, ['rev-parse', '--show-toplevel'])).trim();
+    state.close();
+    refuseIn(
+      'AUTO_GIT',
+      `${out} belongs to the repository ${whole} by now. auto keeps each step as a version of the new project alone, and would take in everything else that is open there. Nothing was changed. Copy the project to a folder outside of that repository, run \`git init\` in it, and go on there; or have your own agent change the game. \`guard\` and \`web\` work where it is.`,
+      `${out} 现在归上层的 Git 仓库 ${whole} 管。auto 每做一步都用 Git 记一个版本，在这里会把那个仓库里别的没写完的东西也一起提交，所以没有开始，什么都没改。要接着用 auto，就把新工程单独放在一个自己的 Git 仓库里；guard 和 web 在这里照样能用。`
+    );
+  }
+  // What was cut off in the middle, as by a power cut, says so by this.
+  const wasCut = run.jobs.length > 0 && run.status === 'running',
+    // Whoever had left the scout out may want it after all, and the game may get another name.
+    wantsScout = run.options.scout === false && options.scout,
+    isRenamed = run.jobs.length > 0 && options.title && options.title !== run.options.title;
   run.options = optionsNow(run.options, options);
+  if (isRenamed) run.title = run.renamed = options.title;
   // Whatever version began it, this one goes on, and the project will name it.
   Object.assign(run, { ...{ tool: MIGRATE_VERSION, status: 'running', paused: false, leaving: false } });
   Object.assign(run, { failure: undefined, ended: undefined });
@@ -365,8 +416,10 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
     const added = files.map(file => path.join(own('steps'), plainName(file)));
     state.note('steps-added', { names: added.map(nameOf) });
     if (!run.jobs.length) return;
+    await takeByHand(state, out, speaksChinese(given.language));
     copyWays(files, path.join(out, 'design/steps'));
     await keep(out, versionOf('ways', speaksChinese(given.language)));
+    await noteKept(state, out);
     const pieces = run.jobs.filter(isPiece),
       last = run.jobs.find(one => one.whole);
     state.change(() => {
@@ -388,7 +441,8 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
     if (wing && !wing.ended) return wing;
     if (wing) state.note('wing-again');
     wing = await startWing({ bin: tools.wing, home: own('wing'), signal });
-    wing.project = await wing.open(out, TARGET_ENGINE_VERSION);
+    // Its owner may have chosen another engine in Wing since. Without a name it is the one that Wing takes by itself.
+    wing.project = await wing.open(out, readJson(path.join(out, 'wing.project.json')).engine ?? 'default');
     return wing;
   }
 
@@ -441,11 +495,26 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
       { always: true }
     );
 
+    if (run.jobs.length) {
+      if (wasCut) await dropLocks(out, rest);
+      // Its owner may have begun the versions anew, or have cloned it.
+      if (await readyGit(out)) await keep(out, versionOf('by-hand', speaksChinese(given.language)));
+    }
+
+    // The save that the game begins with may be gone by the next run.
+    if (given.storage) {
+      const copy = own('storage.json');
+      if (isFile(given.storage) && given.storage !== copy) fs.copyFileSync(given.storage, copy);
+      if (isFile(copy)) given.storage = copy;
+    }
     const named = [given.steps ?? []].flat(),
       copyOf = file => path.join(own('given'), plainName(file)),
       copies = named.map(copyOf);
+    // One that was taken in already may be gone by now: its copy counts.
+    const isTaken = file => stageOf('study').status === 'done' && isFile(copyOf(file));
     for (const file of named)
-      if (!isFile(file)) refuseIn('AUTO_ARGUMENTS', `There is no steps file ${file}.`, `找不到步骤脚本 ${file}。`);
+      if (!isFile(file) && !isTaken(file))
+        refuseIn('AUTO_ARGUMENTS', `There is no steps file ${file}.`, `找不到步骤脚本 ${file}。`);
     await stage(
       'study',
       async () => {
@@ -475,8 +544,12 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
       },
       { minutes: Math.ceil((given.explore ?? EXPLORE_SECONDS) / 60) }
     );
-    await takeWays(named.filter(file => !isFile(copyOf(file)) || !isSame(file, copyOf(file))));
+    await takeWays(named.filter(file => isFile(file) && (!isFile(copyOf(file)) || !isSame(file, copyOf(file)))));
 
+    if (wantsScout) {
+      if (run.jobs.length) state.note('scout-late');
+      else stageOf('scout').status = 'waiting';
+    }
     await stage('scout', async () => {
       const lost = () => lostIn(run.study.place, waysIn(own('steps')).map(nameOf));
       if (given.scout === false || lost().length <= Math.max(2, run.study.does * FEW)) return false;
@@ -547,8 +620,13 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
             `${out} holds something that this migration did not make. Move it away.`,
             `${out} 里有不是这次迁移写的东西。请先把它移走。`
           );
-        rm(out);
+        // Its owner may have put something there by now, so nothing of it is deleted.
+        const aside = freeName(`${out}-unfinished`);
+        move(out, aside);
+        state.note('moved-aside', { folder: aside });
       }
+      // An empty one is as good as none, and `rewrite` makes its own.
+      else if (isFolder(out)) fs.rmdirSync(out);
       // From here to the end of this stage the folder holds what this run wrote, and may be begun again.
       state.change(() => (run.making = true));
       state.save();
@@ -578,6 +656,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
         out,
         versionOf('begun', speaksChinese(given.language), { title: run.title, engine: TARGET_ENGINE_VERSION })
       );
+      await noteKept(state, out);
       state.change(() => {
         run.making = undefined;
         run.jobs = [
@@ -679,15 +758,25 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
       await stage(
         'hand-over',
         async () => {
+          await takeByHand(state, out, speaksChinese(given.language));
           await handOver(state, { project: out, blank, language: given.language, web: forServers });
           await keep(out, versionOf('hand-over', speaksChinese(given.language)));
+          await noteKept(state, out);
+          // Whoever asked for something may want to see what else is otherwise than when all of it was done last.
+          const changed = await gameFilesSince(out, run.over);
+          Object.assign(run, { since: changed.length ? run.over : undefined, over: run.keptAt });
         },
         { always: true }
       );
       const outcome = outcomeOf(run),
-        { aside } = outcome;
-      Object.assign(run, { status: aside ? 'needs you' : 'finished', ended: new Date().toISOString() });
-      state.note(aside ? 'needs-you' : 'finished', outcome);
+        { aside, blind } = outcome,
+        isLeft = aside > 0 || blind;
+      // Who asks for the same from now on wants more of it.
+      Object.assign(run, {
+        ...{ status: isLeft ? 'needs you' : 'finished', ended: new Date().toISOString() },
+        given: undefined
+      });
+      state.note(isLeft ? 'needs-you' : 'finished', outcome);
       state.save();
       ended(answerOf(state));
       // Whoever watches may look through everything and ask for changes. The run ends when they are done, or end it.
@@ -839,7 +928,8 @@ function answerOf({ run, folder }) {
     count = (jobs, status) => jobs.filter(one => one.status === status).length;
   return {
     ...{ status: run.status, project: run.options.out, run: folder, engine: run.engine },
-    ...(run.web && { web: run.web.folder }),
+    ...(run.web && { web: run.web.folder, ...(run.web.overwritten && { overwritten: run.web.overwritten }) }),
+    ...(run.since && { since: run.since }),
     ...(run.study && { study: run.study }),
     pieces: { all: pieces.length, done: count(pieces, 'done'), aside: count(pieces, 'aside') },
     ways: { all: walks.length, done: count(walks, 'done'), aside: count(walks, 'aside') },

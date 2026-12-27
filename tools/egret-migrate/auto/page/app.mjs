@@ -8,6 +8,7 @@ import {
   exceptions,
   isPiece,
   isNews,
+  isOnWayOf,
   isRight,
   LACKS,
   nameOfJob,
@@ -69,12 +70,29 @@ function put(tag, kind, inside = [], more = {}) {
   return one;
 }
 const text = (node, words) => node.textContent !== words && (node.textContent = words);
-const act = (what, more = {}) =>
-  fetch('/do', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ act: what, ...more })
-  }).catch(() => ({ ok: false }));
+const act = async (what, more = {}) => {
+  const answer = await fetch('/do', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ act: what, ...more })
+    }).catch(() => ({ ok: false })),
+    unsent = $('unsent');
+  // Whatever was pressed, one line says that nothing came of it. A picture that is open lies above everything else.
+  unsent.hidden = answer.ok;
+  if (!answer.ok) {
+    text(
+      unsent,
+      answer.status === 413
+        ? say('This is too long and was not sent. Say it in several parts.', '太长了，没有送出去。请分几次说。')
+        : say(
+            'It did not arrive. See whether the migration still runs, and try again.',
+            '没有送到。看看迁移程序还在不在运行，再试一次。'
+          )
+    );
+    ($('viewer').open ? $('viewer') : document.body).append(unsent);
+  }
+  return answer;
+};
 /**
  * Fills `box` with an element for each of `items`. One that is there already is not touched: taken out and put back it
  * would lose the focus, what is being typed into it, and every movement that it is in.
@@ -442,6 +460,8 @@ function drawAhead() {
       '不用守着。电脑别关，运行命令的那个窗口也别关；这个网页关掉没关系。'
     )
   );
+  // The steps stand there all the same. Who does them says so only while somebody does.
+  title.hidden = words.hidden = !isLive();
   fill(
     list,
     run.stages.map(({ id }) => ({
@@ -645,7 +665,7 @@ function dressDesk(desk, job) {
     [from, to] = desk.querySelectorAll('.under span');
   text(desk.querySelector('h3'), jobName(job));
   text(desk.querySelector('em'), of(STATUS_WORDS[job.status]));
-  text(desk.querySelector('p span'), run.waiting ? say('rests until then', '先歇着') : doing);
+  text(desk.querySelector('p span'), run.waiting?.jobs?.includes(job.id) ? say('rests until then', '先歇着') : doing);
   const { act, what = '' } = now.get(job.id) ?? {};
   desk.querySelector('p').title = act === 'runs' ? what : '';
   desk.querySelector('.meter').hidden = desk.querySelector('.under').hidden = job.status === 'queued';
@@ -756,7 +776,7 @@ const askedEntry = one =>
       : [])
   ]);
 function asideEntry(job) {
-  const wrong = screensOf(job.names[0]).find(([, one]) => isWrong(one));
+  const wrong = Object.entries(run.screens ?? {}).find(([, one]) => isWrong(one) && isOnWayOf(job, one));
   return put('li', '', [
     put('b', '', jobName(job)),
     put('p', '', whyAside(job, run, chinese)),
@@ -1064,7 +1084,7 @@ function drawDecided() {
     box.querySelector('p'),
     say(
       'What will not be quite as in the original, and why.',
-      '这些地方会和原作不太一样。不想要的，点一下就照原作的来。'
+      `这些地方会和原作不太一样。${canAct() ? '不想要的，点一下就照原作的来。' : ''}`
     )
   );
   fill(
@@ -1147,6 +1167,11 @@ function drawStory() {
 const wayWords = job => {
   if (!job) return say('waits', '等着');
   if (job.status === 'done') {
+    // It agreed here, and another look at the same screen did not.
+    const wrong = screensOf(job.names[0]).filter(
+      ([, one]) => isWrong(one) && (one.elsewhere || one.job !== job.id)
+    ).length;
+    if (wrong) return say(`${wrong} of it not right yet`, `有 ${wrong} 幅还不一样`);
     const meant = Object.values(run.screens).filter(
       one => one.way === job.names[0] && one.status === 'explained'
     ).length;

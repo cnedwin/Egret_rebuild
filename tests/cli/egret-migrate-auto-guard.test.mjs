@@ -333,6 +333,7 @@ function looked(t, list, more = {}) {
       changePage(review, changes, {
         title: 'Quay <7>',
         project: '/games/quay',
+        migration: '/games/quay-migration',
         canAsk: true,
         chinese: true,
         ...options
@@ -359,11 +360,16 @@ test('a change is told once, however many screens show it', t => {
   assert.match(html, /按下“Shop”以后/, 'a screen is called by what was pressed to come to it');
   assert.match(html, /带着旧存档回来的老玩家/);
   assert.match(html, /new-01-shop_home\.png/);
-  assert.match(html, /auto --note &quot;把“商店”改回“Shop”&quot;/);
-  assert.match(html, /cd &quot;\/games\/quay&quot;\n\S+.* guard --keep/);
+  assert.match(
+    html,
+    process.platform === 'win32'
+      ? /auto --run &quot;\/games\/quay-migration&quot; --note &quot;把「商店」改回「Shop」&quot;/
+      : /auto --run &#39;\/games\/quay-migration&#39; --note &#39;把“商店”改回“Shop”&#39;/
+  );
+  assert.match(html, /guard --project &(?:quot|#39);\/games\/quay&(?:quot|#39); --keep/);
   assert.doesNotMatch(html, /原[作版]|重写版|undefined|\[object|<script/);
   // Without its migration nobody can ask the tool for more.
-  assert.doesNotMatch(page({ canAsk: false }), /auto --note/);
+  assert.doesNotMatch(page({ canAsk: false }), / auto --/);
   const english = page({ chinese: false });
   assert.doesNotMatch(
     english.replace(/“[^”]*”/g, '').replace(/>[^<]*带着[^<]*</g, '><'),
@@ -436,7 +442,8 @@ test('one mistake that ends many ways is told once, before all else', t => {
   ]);
   const html = page();
   assert.ok(html.indexOf('先看这里') < html.indexOf('变了什么'));
-  assert.ok(html.indexOf('auto --note') < html.indexOf('guard --keep'), 'to mend it comes before to keep it');
+  const [mend, keep] = ['--note', '--keep'].map(one => html.indexOf(one));
+  assert.ok(mend > 0 && mend < keep, 'to mend it comes before to keep it');
   assert.match(html, /游戏会报错“no quest”，把它修好/);
   assert.match(html, /old-01-shop_bought\.png/, 'the first screen that nobody gets to any more');
   const lines = lastLines(
@@ -514,13 +521,18 @@ async function kept(t, look = {}) {
   git('init', '-q');
   git('add', '-A');
   git('-c', 'user.name=x', '-c', 'user.email=x@localhost', 'commit', '-qm', 'Begin');
-  const seen = async () =>
-    put(path.join(project, '.git'), {
-      'egret-guard.json': {
-        ...{ tree: await treeOf(project), head: git('rev-parse', 'HEAD'), changes: [], stopped: [], unseen: [] },
-        ...{ errors: [], renamed: [], ...look }
-      }
-    });
+  const nothing = { changes: [], stopped: [], unseen: [], errors: [], renamed: [] },
+    // It may have been looked at more than once, with another save or in another window.
+    seen = async (more = {}) =>
+      put(path.join(project, '.git'), {
+        'egret-guard.json': {
+          ...{ tree: await treeOf(project), head: git('rev-parse', 'HEAD') },
+          looks: {
+            usual: { ...nothing, ...look },
+            ...Object.fromEntries(Object.entries(more).map(([key, one]) => [key, { ...nothing, ...one }]))
+          }
+        }
+      });
   return { dir, project, git, seen };
 }
 
@@ -530,7 +542,8 @@ test('what is kept comes with its reasons, so that nobody changes it back', asyn
     after: [{ text: '少了声音', screens: [], values: ['coin_mp3'] }],
     renamed: [
       ['Shop', '商店'],
-      ['Go', '出航']
+      // The earlier version was found by the name of the first change.
+      ['Go', '出航', '走']
     ]
   });
   assert.deepEqual(await keepProject({ project }), {
@@ -551,8 +564,8 @@ test('what is kept comes with its reasons, so that nobody changes it back', asyn
   assert.deepEqual(read(path.join(project, 'design/play.json')), {
     ...{ schemaVersion: 1, migration: '../moved', days: { '01-shop': [7] } },
     names: [
-      ['Go', '出航'],
-      ['Shop', '商店']
+      ['Shop', '商店'],
+      ['Go', '出航']
     ]
   });
 });

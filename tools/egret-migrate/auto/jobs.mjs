@@ -11,7 +11,19 @@ import { rm } from '../files.mjs';
 import { json } from '../inspect.mjs';
 import { checkLedger, COURSES, coursesIn, keepCourses } from '../rewrite/review.mjs';
 import { checkPiece, joinPart, LEDGER, lookAtPart, partPlace, readJson, textIn, writePart } from './gates.mjs';
-import { changedByHand, changedFiles, closeFolder, DESK, git, giveBack, keep, openFolder, takeOver } from './git.mjs';
+import {
+  changedByHand,
+  changedFiles,
+  closeFolder,
+  DESK,
+  git,
+  giveBack,
+  headOf,
+  isLean,
+  keep,
+  openFolder,
+  takeOver
+} from './git.mjs';
 import { remember, usually } from './pace.mjs';
 import {
   againText,
@@ -76,6 +88,32 @@ const isIn = job => job.status === 'done' || job.joined === true,
   ANY_WAY = '*',
   /** What makes a difference to a player, among the files of a project. */
   isOfGame = file => !/^(?:docs|tests|design(?!\/steps\/))\/|^[^/]+\.md$/.test(file);
+
+/** The files of the game itself that are otherwise than in an earlier version. Without that version nothing is known. */
+export async function gameFilesSince(project, version) {
+  const told = version && (await git(project, ['diff', '--name-only', '-z', version, 'HEAD'], { quiet: true }));
+  return (told ?? '').split('\0').filter(one => one && isOfGame(one));
+}
+
+/**
+ * Takes in what the owner changed in the project since the tool wrote there last, committed or not, so that nobody takes
+ * it for a mistake later. It comes before everything that the tool itself does to the project.
+ */
+export async function takeByHand(state, project, chinese) {
+  const { run } = state,
+    isLoose = (await changedByHand(project)) && (await keep(project, versionOf('by-hand', chinese))),
+    files = await gameFilesSince(project, run.keptAt ?? (isLoose ? 'HEAD~1' : undefined));
+  await noteKept(state, project);
+  if (!isLoose && !files.length) return;
+  state.change(() => (run.byHand = [...new Set([...(run.byHand ?? []), ...files])]));
+  state.note('by-hand');
+}
+
+/** Remembers how the tool left the project. What is otherwise later was changed by somebody else. */
+export async function noteKept(state, project) {
+  const head = await headOf(project);
+  state.change(() => (state.run.keptAt = head));
+}
 
 /** What a job begins anew with once it was set aside. The turns that it took stay counted. */
 export const afresh = job => ({
@@ -183,7 +221,12 @@ export async function workThrough(state, kit) {
       ...run.notes.filter(one => !one.job || one.job === job.id).map(one => one.text),
       ...run.jobs
         .filter(one => one.met && !one.back && one.id !== job.id)
-        .map(one => `This was changed on my wish, and stays so although the original has it otherwise: ${one.asked}`),
+        .map(one => {
+          const back = run.decisions
+            .filter(({ job: from, undone }) => undone && from === one.id)
+            .map(({ text }) => text);
+          return `This was changed on my wish, and stays so although the original has it otherwise: ${one.asked}${back.length ? ` But this part of it is to be as in the original again: ${back.join(' ')}` : ''}`;
+        }),
       ...(run.byHand?.length
         ? [
             `I changed these files myself. What I changed in them stays, whatever the original does: ${run.byHand.join(', ')}`
@@ -235,6 +278,10 @@ export async function workThrough(state, kit) {
           state.change(() => run[name].push({ job: job.id, text: line }));
           state.note(name === 'questions' ? 'question' : 'decision', { job: job.id, text: line });
         }
+    for (const line of job.maybe ? linesOf('ANSWERED', text) : []) {
+      const question = run.questions[Number.parseInt(line, 10) - 1];
+      if (question && !question.answer) state.change(() => (question.answer = job.asked));
+    }
   }
 
   /**
@@ -259,12 +306,6 @@ export async function workThrough(state, kit) {
     return true;
   }
 
-  /** The files of the game itself that are otherwise than in an earlier version. Without that version nothing is known. */
-  async function gameFilesSince(version) {
-    const told = version && (await git(project, ['diff', '--name-only', '-z', version, 'HEAD'], { quiet: true }));
-    return (told ?? '').split('\0').filter(one => one && isOfGame(one));
-  }
-
   const check = job =>
     checkPiece({ ...{ project, folder: folderOf(job), piece: job, pieces, blank, typescript, signal } });
 
@@ -272,11 +313,7 @@ export async function workThrough(state, kit) {
   const join = (job, message) =>
     inProject(async () => {
       const folder = folderOf(job);
-      if ((await changedByHand(project)) && (await keep(project, versionOf('by-hand', chinese)))) {
-        const files = await gameFilesSince('HEAD~1');
-        state.change(() => (run.byHand = [...new Set([...(run.byHand ?? []), ...files])]));
-        state.note('by-hand');
-      }
+      await takeByHand(state, project, chinese);
       const { moved, conflicts } = await takeOver(project, folder);
       if (conflicts.length || moved) {
         const again = await check(job);
@@ -292,6 +329,7 @@ export async function workThrough(state, kit) {
       joinPart(folder);
       await keep(folder, message);
       set(job, { commit: await giveBack(project, folder, job.id, message), joined: true });
+      await noteKept(state, project);
       return undefined;
     });
 
@@ -321,7 +359,7 @@ export async function workThrough(state, kit) {
     const isNew = waysOf(last).some(one => !last.steps.includes(one)),
       seen = last.playedAt;
     // Nobody knows which version a run of an earlier tool looked at.
-    if (!isNew && seen && !(await gameFilesSince(seen)).length) return false;
+    if (!isNew && seen && !(await gameFilesSince(project, seen)).length) return false;
     set(last, afresh(last));
     state.note('looks-again', { job: last.id });
     return true;
@@ -360,8 +398,9 @@ export async function workThrough(state, kit) {
   async function writePiece(job) {
     const folder = await inProject(() => openFolder(project, folderOf(job), job.id));
     writePart(project, folder, job);
-    const whole = begun =>
-      pieceText(job, { language, begun, screens: kit.screensOf(job), notes: notesFor(job), mend: job.mend });
+    const lean = await isLean(folder),
+      whole = begun =>
+        pieceText(job, { language, begun, lean, screens: kit.screensOf(job), notes: notesFor(job), mend: job.mend });
     if (!job.next) set(job, { next: whole(job.turns > 0 || job.again) });
     for (;;) {
       let answer = {};
@@ -395,7 +434,14 @@ export async function workThrough(state, kit) {
         const findings = await lookedAt(job),
           grave = findings?.filter(one => one.grave !== false) ?? [],
           before = job.found;
-        set(job, { looks: job.looks + 1, unread: job.unread !== false && !findings });
+        set(job, {
+          ...{ looks: job.looks + 1, unread: job.unread !== false && !findings },
+          // Nobody looks at what becomes of the last findings.
+          doubts:
+            grave.length && job.looks + 1 === LOOKS
+              ? grave.slice(0, MOST_SEEN).map(one => String(one.player || one.what).slice(0, 300))
+              : undefined
+        });
         if (findings) {
           set(job, { found: findings.map(one => String(one.what)), reply: undefined });
           state.note('judged', {
@@ -418,7 +464,11 @@ export async function workThrough(state, kit) {
       set(job, { status: 'joining' });
       if (job.id === pieces[0].id) dropGallery(folder);
       const kept = await join(job, versionOf('written', chinese, job));
-      if (!kept) break;
+      if (!kept && !unheard(job).length) break;
+      if (!kept) {
+        set(job, { next: againText([ONLY_SAID], { notes: notesFor(job) }) });
+        continue;
+      }
       state.note('collides', { job: job.id });
       if (!goOn(job, undefined, againText(kept.lines, { notes: notesFor(job) }), () => whole(true)))
         return setAside(job, kept.lines.slice(0, 12).join('\n'));
@@ -649,9 +699,14 @@ export async function workThrough(state, kit) {
         {
           ...{ pieces: taking, lines: text, pictures, view: job.view },
           ...{ asked: job.asked, question: job.question, maybe: job.maybe },
+          // What the owner says of their own accord may answer what somebody asked before.
+          ...(job.maybe &&
+            !job.question && {
+              open: run.questions.map((one, n) => ({ ...one, number: n + 1 })).filter(one => !one.answer)
+            }),
           steps: steps.map(one => `design/steps/${one}`)
         },
-        { language, notes: notesFor(job), begun: job.turns > 0 }
+        { language, notes: notesFor(job), begun: job.turns > 0, lean: await isLean(folder) }
       ),
       far =
         report?.screens.list.reduce((sum, one) => sum + (one.status === 'different' ? (one.share ?? 0) : 0), 0) ?? 0;
@@ -660,7 +715,10 @@ export async function workThrough(state, kit) {
       return false;
     }
     // Whoever begins anew needs no more than this, as the report tells everything.
-    set(job, { task: whole });
+    set(job, {
+      task: whole,
+      shown: report?.screens.list.filter(one => /different|missing/.test(one.status)).map(screenKey)
+    });
     return undefined;
   }
 
@@ -682,6 +740,12 @@ export async function workThrough(state, kit) {
         hear(job, answer.text);
         set(job, { turns: job.turns + 1, status: 'checking' });
       }
+      // The owner took as it is what this was to mend. So it stays as it was, and the rest is seen in the next comparison.
+      if (job.shown?.some(key => run.accepted?.[key])) {
+        await inProject(() => closeFolder(project, folderOf(job), { drop: job.id }));
+        set(job, { next: undefined, session: undefined, shown: undefined });
+        return true;
+      }
       const kept = await keep(folderOf(job), `${job.id}: turn ${job.turns}`),
         changed = kept || wasEnded || ledgerOf(job) !== before,
         reasons = linesOf('UNFIXABLE', answer.text),
@@ -697,8 +761,9 @@ export async function workThrough(state, kit) {
           set(job, { next: undefined });
           return true;
         }
-        // Not everything that the owner says asks for a change.
-        if (job.maybe && !job.heard && !answer.failure) {
+        // Not everything that the owner says asks for a change. What was begun for it, and what was put back, says that this does.
+        const isBegun = !job.met && (job.vain || (await changedFiles(project, folderOf(job))).length > 0);
+        if (job.maybe && !job.heard && !answer.failure && !reasons.length && !isBegun) {
           set(job, { next: undefined, heard: true });
           return true;
         }
@@ -719,18 +784,25 @@ export async function workThrough(state, kit) {
       if (reasons.length) set(job, { reasons });
       const did = linesOf('MENDED', answer.text).at(-1);
       if (did) set(job, { did: did.slice(0, MOST_DID) });
-      if (job.asked && !answer.failure && (await changedFiles(project, folderOf(job))).some(isOfGame))
-        set(job, { met: true });
       let found = await check(job);
       // The ledger may have had open entries before. They are no reason to keep this out.
-      const { marks, types, tests, habits, ledger } = found.counts;
+      const { marks, types, tests, habits, ledger } = found.counts,
+        { changed: own, back, lines } = found;
       if (!marks && !types && !tests && !habits && ledger <= (job.gaps ?? 0)) {
         const seen = job.playedAt;
         set(job, { status: 'joining' });
         found = await join(job, mendedOf(job, chinese));
         if (!found) {
+          // What was put back is not in the game, whatever the agent says of it.
+          if (job.asked && !answer.failure && own.some(isOfGame)) set(job, { met: true });
+          if (job.asked && back.length && !job.vain) {
+            // Whoever changed it does not know that it is gone, and hears so once.
+            const next = againText(lines, { notes: notesFor(job) });
+            set(job, { vain: true, next: job.session ? next : `${job.task ?? ''}\n\n${next}`.trim() });
+            continue;
+          }
           // What agreed counts no longer once the game is another one. The ledger alone changes nothing in it.
-          const isSame = seen && !(await gameFilesSince(seen)).length;
+          const isSame = seen && !(await gameFilesSince(project, seen)).length;
           state.note('mended', { job: job.id, text: job.did });
           set(job, { next: undefined, did: undefined, ...(isSame ? { playedAt: job.commit } : { agreed: undefined }) });
           return true;
@@ -799,6 +871,7 @@ export async function workThrough(state, kit) {
 
   const active = new Map();
   try {
+    await inProject(() => takeByHand(state, project, chinese));
     await goThrough();
   } finally {
     clearInterval(telling);
@@ -849,13 +922,14 @@ export async function workThrough(state, kit) {
 /** The module that calls `register()` of every part of the game. The tool writes it, so that no two agents have to. */
 export function partsText(pieces) {
   const parts = pieces.filter(one => one.kind === 'feature'),
-    nameOf = ({ id }) => id.replace(/-+(\w)/g, (_, letter) => letter.toUpperCase()).replace(/^(?=\d)/, '_');
+    // An old file may be called `Package` or `Register`, which mean something else here.
+    nameOf = ({ id }) => `part_${id.replaceAll('-', '_')}`;
   return [
     '/** Every part of the game tells the common layer of its screens and windows here, before the first one opens. */',
     ...parts.map(one => `import { register as ${nameOf(one)} } from './${one.id}.ts';`),
     '',
     'export function registerParts(): void {',
-    `  for (const register of [${parts.map(nameOf).join(', ')}]) register();`,
+    `  for (const tell of [${parts.map(nameOf).join(', ')}]) tell();`,
     '}',
     ''
   ].join('\n');

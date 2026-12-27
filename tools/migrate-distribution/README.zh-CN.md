@@ -9,7 +9,7 @@
 电脑上要有这三样：
 
 - [Node.js](https://nodejs.org) 26 或更新的版本。运行 `node --version` 能看到现在是几，比 26 小就到官网下载安装包装上；
-- [Git](https://git-scm.com)；
+- [Git](https://git-scm.com) 2.34 或更新的版本。运行 `git --version` 能看到现在是几；
 - 一个编程 Agent，也就是会自己写代码的 AI：Claude Code、Codex 或 WorkBuddy。装着 ChatGPT 或 Claude 的桌面应用也行，里面就带着 Codex 或 Claude Code。
 
 然后一条命令就够了。在旧工程的文件夹里运行，也就是有 `egretProperties.json` 的那个文件夹：
@@ -17,6 +17,8 @@
 ```sh
 npx --yes @egret/migrate@1.7.0 auto
 ```
+
+Windows 上如果提示“禁止运行脚本”，把 `npx` 换成 `npx.cmd`，或者改用“命令提示符”。
 
 它自己玩一遍原作，再让 Agent 照着重写，直到新旧两个游戏玩起来一样。小游戏约一小时，大游戏要好几个小时，用的是您自己的 Agent 额度。新工程放在旧工程旁边，旧工程不会改动。过程可以在浏览器里看着，做完就能在那里试玩新旧两个游戏，还会有一个可以直接放到网站上的文件夹。
 

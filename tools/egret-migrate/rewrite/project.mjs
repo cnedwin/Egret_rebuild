@@ -708,7 +708,7 @@ async function begin(options, out) {
       write(name, withFriends(name, ofItsTime(name, fs.readFileSync(file, 'utf8'))));
     }
   // Wing writes these anew whenever it opens and checks the project.
-  write('.gitignore', 'types/\n.wing/health.json');
+  write('.gitignore', '/types/\n/.wing/health.json\n/node_modules/');
   // These parts of the kit are for games that have such things, or whose code asks for them.
   const asksFor = name => own.some(file => new RegExp(`\\b${name}\\.[A-Z]`).test(readText(file))),
     unused = [

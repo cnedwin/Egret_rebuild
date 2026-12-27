@@ -182,12 +182,37 @@ test('what goes by the clock of a page is seen where the clock of the other page
     /** An island that floats, slowly enough to be at rest in the pictures of one screen. */
     at = x => screen(...Array(3).fill([button, [x, 200, 40, 40, light]])),
     [old, behind] = [at(100), at(80)],
-    beside = at(100).picture;
+    seen = ({ picture }) => ({ ...behind, moments: [[20, picture]] });
   assert.equal(compareScreens(old, behind).status, 'different');
-  assert.equal(compareScreens(old, { ...behind, beside }).status, 'same');
-  assert.equal(compareScreens({ ...behind, beside }, old).status, 'same');
+  assert.equal(compareScreens(old, seen(at(100))).status, 'same');
+  assert.equal(compareScreens(seen(at(100)), old).status, 'same');
   // Something else in that one more picture excuses nothing.
-  assert.equal(compareScreens(old, { ...behind, beside: at(300).picture }).status, 'different');
+  assert.equal(compareScreens(old, seen(at(300))).status, 'different');
+});
+
+test('a light that runs by the clock of its page is held to that, and not to when the page was opened', t => {
+  const screen = painter(t),
+    /** A wide light that runs over the title again and again. `spot` is something else. */
+    paint = (clock, ...spot) => screen([button, [10 + 10 * (clock % 50), 150, 200, 160, light], ...spot]).picture,
+    /** A page whose clock began at `clock`, seen at some more frames than the usual three. */
+    page = (clock, more, { ahead, draw = now => paint(now) } = {}) => {
+      const moments = [0, 9, 42, ...more].map(at => [at, draw(clock + at, at)]);
+      return { picture: moments[0][1], later: [moments[1][1], moments[2][1]], moments, ahead };
+    },
+    [old, again] = [page(20, [32]), page(22, [])],
+    judge = next => {
+      const { status, regions } = compareScreens(old, next, { again });
+      return [status, ...regions.map(one => [one.kind, one.alone].filter(Boolean).join(' '))];
+    };
+  // The new page was opened ten frames later. Without more pictures nobody could tell.
+  assert.equal(judge(page(10, []))[0], 'different');
+  assert.deepEqual(judge(page(10, [10, 19], { ahead: 10 })), ['close', 'late']);
+  // A light that runs by another clock, or does not run at all, is still seen.
+  assert.equal(judge(page(4, [10, 19], { ahead: 10 }))[0], 'different');
+  assert.equal(judge(page(10, [10, 19], { ahead: 10, draw: () => paint(0) }))[0], 'different');
+  // So is something else that only one of them shows, although the clock of the other one was never there.
+  const flash = (clock, at) => paint(clock, ...(at === 9 ? [[400, 560, 200, 120, [255, 60, 60]]] : []));
+  assert.equal(judge(page(10, [10, 19], { ahead: 10, draw: flash }))[0], 'different');
 });
 
 test('where the original does not look like itself, chance decides and the new game is free', t => {

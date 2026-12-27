@@ -1273,7 +1273,16 @@ async function playShops(t, run, { veiled, before, change } = {}) {
     },
     5000
   );
-  if (!change) assert.deepEqual(pages[2].seen, pages[0].seen, 'both runs of the original are alike');
+  if (!change) {
+    const [first, , second] = pages.map(one => one.seen);
+    assert.deepEqual(second.presses, first.presses, 'both runs of the original are alike');
+    // The first one is also seen where its clock tells what that of the new game tells in one of its pictures.
+    for (const what of ['pictures', 'looks'])
+      assert.deepEqual(
+        second[what].filter(one => !first[what].includes(one)),
+        []
+      );
+  }
   return {
     ...{ sides: sides.slice(0, 2), days: sides.days, places: sides.places },
     ...{ seen: pages.map(one => one.seen), pages: pages.map(one => one.page) }
@@ -1294,16 +1303,28 @@ test('two games that load a scene in different times are pictured and pressed at
   assert.deepEqual([old.failures, next.failures], [[], []]);
   // The original goes as many frames as the steps say. It was pressed for five of them, and loaded for nine.
   const first = 5 + 20 - 9;
-  assert.deepEqual(seen.pictures.slice(0, 3), [first, first + 9, first + 42]);
-  // The new game went five frames less, so the clock of the original is as far ahead. It shows what it looks like then, too.
-  assert.deepEqual(own.pictures.slice(0, 4), [first, first + 5, first + 9, first + 42]);
+  const usual = [first, first + 9, first + 42];
+  // The new game went five frames less, so the clock of the original is as far ahead. Both show what they look like where
+  // their clocks tell the same, too.
+  assert.deepEqual(seen.pictures.slice(0, 5), [first, first + 4, first + 9, first + 37, first + 42]);
+  assert.deepEqual(own.pictures.slice(0, 5), [first, first + 5, first + 9, first + 14, first + 42]);
   const shown = [old, next].map(side => side.screens.get('shop'));
-  assert.deepEqual([shown[0].beside, ...shown.map(one => one.later.length)], [undefined, 2, 2]);
-  assert.match(path.basename(shown[1].beside), /shop/);
+  assert.deepEqual(
+    shown.map(one => [one.ahead, one.later.length, one.moments.map(([at]) => at)]),
+    [
+      [-5, 2, [0, 4, 9, 37, 42]],
+      [5, 2, [0, 5, 9, 14, 42]]
+    ]
+  );
+  assert.ok(shown.flatMap(one => one.moments).every(([, file]) => /shop/.test(path.basename(file))));
   // They stay together. The finger is on the same whole unit, although the stage of the new game is no whole number high.
   assert.equal(seen.presses.length, 1);
   assert.deepEqual(own.presses, seen.presses);
-  assert.deepEqual(own.pictures.slice(4), [seen.pictures[3], seen.pictures[3] + 5, ...seen.pictures.slice(4)]);
+  const [again, next2] = [seen, own].map(one => one.pictures.slice(5));
+  assert.deepEqual(
+    next2.filter(one => again.includes(one)),
+    usual.map(one => one - first + again[0])
+  );
 });
 
 test('whatever steps do to a game or ask of it comes at the same moment of the scene', async t => {
@@ -1463,7 +1484,9 @@ test('a game that is further than the original goes less from there on', async t
   );
   assert.deepEqual([seen.pictures[0], own.pictures[0]], [0, 1]);
   assert.deepEqual([seen.presses[0][0], own.presses[0][0]], [46, 46]);
-  assert.ok(own.pictures.includes(seen.pictures[3]));
+  // The first picture of the second screen shows both in the same moment.
+  const [bought, its] = sides.map((side, n) => [seen, own][n].pictures[side.screens.get('come').moments.length]);
+  assert.equal(its, bought);
 });
 
 test('what moved on while a game waited is pressed where it is by then', async t => {

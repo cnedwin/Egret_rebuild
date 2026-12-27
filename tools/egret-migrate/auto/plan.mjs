@@ -313,7 +313,8 @@ export function planWork(plan, { lines = MOST_LINES, things = MOST_THINGS, textO
     else features.push([...group]);
   }
 
-  const taken = new Set(),
+  // `src/parts/index.ts` is the list of all parts.
+  const taken = new Set(['index']),
     named = source => {
       const slug = slugOf(source);
       let id = slug;

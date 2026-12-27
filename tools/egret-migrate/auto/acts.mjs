@@ -5,13 +5,13 @@
  */
 import { afresh, isOver, isPiece } from './jobs.mjs';
 import { speaksChinese } from './say.mjs';
+import { isOnWayOf } from './words.mjs';
 
-/** Words that somebody typed: one line of a sensible length, or nothing. */
+/** Words that somebody typed, in one line, or nothing. All of them: nobody hears of what is cut off. */
 const wordsIn = text =>
   String(text ?? '')
     .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 2000);
+    .trim();
 
 /** The way on which a screen of the album is seen. */
 const wayOf = (run, screen) => run.jobs.find(one => one.kind === 'walk' && !one.view && one.names[0] === screen.way);
@@ -50,6 +50,8 @@ export function doAct(state, what, body, { wake, stop }) {
       );
       if (!run.notes.some(one => one.text === asked)) state.note('wish', { text: asked });
     };
+  /** Whether somebody still takes a turn on a job for certain. A comparison that agrees ends without one. */
+  const isWritten = job => isPiece(job) && !isOver(job);
   const acts = {
     stop,
     pause() {
@@ -64,6 +66,11 @@ export function doAct(state, what, body, { wake, stop }) {
     leave: () => state.change(() => (run.leaving = true)),
     note() {
       if (!text) throw new Error('There is nothing to tell.');
+      // The same command goes on with a run that was stopped, and brings the same words along.
+      if (body.given) {
+        if (run.given?.includes(text) || run.jobs.some(one => one.asked === text && one.status !== 'done')) return;
+        state.change(() => (run.given = [...(run.given ?? []), text]));
+      }
       const job = jobOf(body.job),
         isIdle = run.jobs.length > 0 && run.jobs.every(isOver);
       if (isIdle || job?.status === 'done') return want(text, job, { maybe: true });
@@ -80,8 +87,9 @@ export function doAct(state, what, body, { wake, stop }) {
       const asked = speaksChinese(run.options?.language)
         ? `这一处不要自己改，照原作的来：${decision.text}`
         : `Not so. Do here as the original does: ${decision.text}`;
-      if (job?.status === 'done') want(asked, job, { back: true });
-      else note(asked, job?.id);
+      if (job && !isWritten(job) && !(isPiece(job) && job.status === 'aside')) return want(asked, job, { back: true });
+      note(asked, job?.id);
+      if (job?.status === 'aside') retry(job);
     },
     answer() {
       const question = run.questions[body.question],
@@ -89,8 +97,8 @@ export function doAct(state, what, body, { wake, stop }) {
       if (!question || !text) throw new Error('This question does not exist.');
       state.change(() => (question.answer = text));
       note(`${question.text} — ${text}`);
-      if (job?.status === 'done') want(text, job, { question: question.text, maybe: true });
-      else if (job?.status === 'aside') retry(job);
+      if (job?.status === 'aside') retry(job);
+      else if (job && !isWritten(job)) want(text, job, { question: question.text, maybe: true });
     },
     /** Something that was set aside gets another try, with everything that was said since. */
     again() {
@@ -114,7 +122,8 @@ export function doAct(state, what, body, { wake, stop }) {
       });
       state.note('accepted', { text: body.screen, ...(job && { job: job.id }) });
       // What held them up may be settled by this.
-      for (const one of held) if (one?.status === 'aside') retry(one);
+      for (const one of run.jobs)
+        if (one.status === 'aside' && (held.has(one) || (!isPiece(one) && isOnWayOf(one, screen)))) retry(one);
     },
     /** Something is to be another way. It becomes a piece of work of its own. */
     change() {

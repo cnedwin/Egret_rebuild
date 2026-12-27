@@ -58,8 +58,9 @@ export function createTurns(state, { agents, rest, signal, effort }) {
       const about = { job, agent: name, cause, minutes, remedy: remedies?.[cause], why };
       // One that nobody is signed in to is asked every minute, and that is told once.
       if (cause !== 'signed-out' || one.times === 1) state.note('waits', about);
-      state.change(() => (run.waiting = { ...about, since }));
+      state.change(() => (run.waiting = { ...about, since, jobs: [] }));
     }
+    state.change(() => run.waiting?.jobs.push(job));
     try {
       await one.over;
     } finally {

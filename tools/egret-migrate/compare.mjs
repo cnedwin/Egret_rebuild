@@ -2,15 +2,26 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import { pipeline } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { external, inputHashes, isFile, isFolder, readPage, withoutQuery } from './classic-project.mjs';
 import { conclude, consoleTrouble, errorKey, judgePictures, markUnsteady } from './compare-judge.mjs';
 import { centerOf, controlPage, findTargets, stageState } from './compare-page.mjs';
 import { reportPage } from './compare-report.mjs';
 import { combineDiagnostics } from './compat/render-diagnostics.mjs';
-import { discoverPlaywright } from './doctor.mjs';
+import { discoverModulePath, discoverPlaywright, toolFolder } from './doctor.mjs';
 import { hash, json, refuse } from './inspect.mjs';
-import { findOnStage, inPage, middleOf, standIn } from './rewrite/find.mjs';
+import {
+  askedAnew,
+  drawn,
+  findOnStage,
+  inPage,
+  isAlike,
+  middleOf,
+  noteSeen,
+  standIn,
+  wasSeen
+} from './rewrite/find.mjs';
 import { describeGame, whatCovers, wholeUnits } from './rewrite/game-page.mjs';
 import { describeStage } from './rewrite/scene-page.mjs';
 
@@ -74,7 +85,13 @@ export async function serve(root, classic, { key: secret, alone = false } = {}) 
     const key = asked.replace(/^\/+/, '').replace(/(^|\/)$/, '$1index.html'),
       file = path.resolve(root, key);
     const inside = path.relative(root, file);
-    if (inside.startsWith('..') || path.isAbsolute(inside) || !isFile(file)) {
+    let isThere = false;
+    try {
+      isThere = isFile(file);
+    } catch {
+      // No file can have this name, such as a picture that a game asks for by its content. It is missing like any other.
+    }
+    if (inside.startsWith('..') || path.isAbsolute(inside) || !isThere) {
       response.writeHead(key === 'favicon.ico' ? 204 : 404);
       return response.end();
     }
@@ -96,7 +113,7 @@ export async function serve(root, classic, { key: secret, alone = false } = {}) 
     if (range) headers['content-range'] = `bytes ${start}-${end}/${size}`;
     response.writeHead(range ? 206 : 200, headers);
     if (size === 0) return response.end();
-    fs.createReadStream(file, { start, end }).pipe(response);
+    pipeline(fs.createReadStream(file, { start, end }), response, () => {});
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   return {
@@ -119,7 +136,9 @@ export function openBrowser(options, raster) {
 
 /** Starts Chromium, Chrome or Edge without a say in how the command ends. */
 export async function launchBrowser(options, raster) {
-  const file = discoverPlaywright(options.playwright);
+  // `auto` and `guard` install one that does for every command.
+  const file =
+    discoverPlaywright(options.playwright) ?? discoverModulePath(undefined, 'playwright-core', undefined, toolFolder());
   if (!file || !isFile(file))
     refuse(
       'COMPARE_BROWSER',
@@ -206,7 +225,9 @@ const FOLLOWS = 3;
  */
 export function createTrail() {
   const looks = new Map(),
-    done = new Set();
+    done = new Set(),
+    /** Every look and place that the earlier version has shown on this way so far. */
+    shown = new Map();
   let isOver = false;
   const at = key => looks.get(key) ?? looks.set(key, { seen: new Map(), waiting: [] }).get(key),
     isKnown = ({ seen, last }, frames) => isOver || last !== undefined || seen.has(frames);
@@ -216,6 +237,12 @@ export function createTrail() {
     for (const { resolve } of ready) resolve();
   };
   return {
+    showed: told => noteSeen(shown, told),
+    /**
+     * Whether the earlier version showed `node` there before it showed `next`. Then it is no new name: it has only not
+     * changed yet.
+     */
+    knew: (node, next) => !isAlike(node, next) && wasSeen(shown, node, next),
     tell(key, frames, found) {
       if (done.has(key)) return;
       at(key).seen.set(frames, found);
@@ -347,18 +374,36 @@ export async function openSide(browser, name, shared) {
     const call = `${act} ${JSON.stringify(what)}`,
       nth = (asked.get(call) ?? 0) + 1,
       key = `${call} ${nth}`,
-      other = names[JSON.stringify(what)];
+      others = names[JSON.stringify(what)] ?? [];
     asked.set(call, nth);
     let frames = 0;
     try {
       for (;;) {
-        const told = await side.scene();
-        let found = told && (findOnStage(told, what) ?? (other === undefined ? null : findOnStage(told, other)));
-        if (name === 'old') trail?.tell(key, frames, found ? { told, node: found } : undefined);
-        if (name === 'new' && told && !found && trail) {
+        const told = await side.scene(),
+          own = told && findOnStage(told, what),
+          // One name may have become several, each in its own place. The one that lies on top counts.
+          [by] =
+            own || !told
+              ? []
+              : others
+                  .map(other => ({ other, node: findOnStage(told, other) }))
+                  .filter(({ node }) => node)
+                  .sort((one, next) => drawn(told).indexOf(next.node) - drawn(told).indexOf(one.node));
+        let found = own ?? by?.node ?? null;
+        if (name === 'old') {
+          if (told) trail?.showed(told);
+          trail?.tell(key, frames, found ? { told, node: found, by: by?.other } : undefined);
+        }
+        const isKnown = [...side.renamed.values()].some(one => JSON.stringify(one.what) === JSON.stringify(what));
+        // What is gone has no other name, unless it was found under one before.
+        if (name === 'new' && told && !found && trail && (isKnown || act !== 'gone')) {
           const before = await trail.seen(key, frames);
           found = before && standIn(told, before);
-          if (found) side.renamed.set(JSON.stringify(what), { what, before, now: { told, node: found } });
+          if (found && !isKnown && trail.knew(found, before.node)) found = null;
+          if (found) {
+            const now = { told, node: found };
+            side.renamed.set(JSON.stringify([what, askedAnew(what, before, now).what]), { what, before, now });
+          }
         }
         const answer = await look({ told, found, frames });
         if (answer !== undefined) return answer;
@@ -391,7 +436,7 @@ export async function openSide(browser, name, shared) {
     },
     async step(frames = 1) {
       // Whoever watches sees a long way in parts, and both games at about the same place of it.
-      const most = shared.live ? 24 : frames;
+      const most = shared.live ? 24 : name === 'old' && trail ? 12 : frames;
       for (let rest = frames; rest > 0; rest -= most) {
         const part = Math.min(rest, most);
         side.frames += part;
@@ -402,6 +447,11 @@ export async function openSide(browser, name, shared) {
           await follow(leaves.to);
         }
         await shared.live?.moved(name, side.frames, devtools, screen, density);
+        // What stands there while the steps only wait is no new name either.
+        if (name === 'old' && trail && frames > 2) {
+          const told = await side.scene();
+          if (told) trail.showed(told);
+        }
       }
     },
     wait: milliseconds => side.step(Math.max(1, Math.round((milliseconds * 60) / 1000))),
@@ -466,6 +516,9 @@ export async function openSide(browser, name, shared) {
      * another address of the game, if it asked for one.
      */
     async reload(to = page.url()) {
+      // Steps may be written by an agent. The browser reads more than they may.
+      if (to !== page.url() && !String(to).startsWith(server.url))
+        throw new Error(`Only an address of the game can be loaded, not ${to}.`);
       await ask();
       await page.evaluate(() => window.__compare.leave());
       await (to === page.url() ? page.reload(loaded) : page.goto(to, loaded));

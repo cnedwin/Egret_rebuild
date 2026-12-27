@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import { troublesOf } from '../rewrite/review.mjs';
 import { asChange, plainFindings, sizeOf, soundNote } from '../rewrite/review-report.mjs';
 import { addressOf, html, listOf, pageWith, pairOf, sectionOf } from './report.mjs';
-import { calledAs } from './say.mjs';
+import { calledAs, quoted, quotedPlace } from './say.mjs';
 import { nameWays, plainName, pressedIn, wayIn } from './ways.mjs';
 import { nameOfScreen, nameOfWay, whyStopped } from './words.mjs';
 
@@ -52,6 +52,7 @@ export function changesIn(review, files) {
     screens = {},
     found = [],
     stops = review.stops ?? [],
+    small = [],
     halted = new Set(stops.filter(one => one.new.length).map(one => one.name));
   const add = (said, { key, at, looks, way, name } = {}) => {
     // Its words tell one change from another. Where nothing but the place is known, the place does.
@@ -74,6 +75,13 @@ export function changesIn(review, files) {
       ...(one.on !== 'new' && { old: `old-${one.file}.png` }),
       ...(one.on !== 'old' && { new: `new-${one.file}.png` })
     };
+    // What takes a second look is no reason to stop, and is told all the same.
+    if (one.status !== 'missing')
+      for (const { said, at } of plainFindings({ ...one, errors: [], sizes: undefined }, review.view, 'close')) {
+        const known = small.find(other => other.said[0] === asChange(said)[0]);
+        if (known) known.keys.push(key);
+        else small.push({ said: asChange(said), keys: [key], at: { [key]: at }, names: [] });
+      }
     if (one.status !== 'missing') {
       const notes = plainFindings(one, review.view).filter(({ minor }) => !minor);
       for (const { said, at, looks } of notes) add(asChange(said), { ...place, at, looks });
@@ -94,6 +102,8 @@ export function changesIn(review, files) {
   for (const note of review.sounds.notes)
     if (note.status === 'different')
       add(asChange(soundNote(note)), { name: note.sound ?? [...note.new, ...note.old][0] });
+    else if (note.status === 'close')
+      small.push({ said: asChange(soundNote(note)), keys: [], at: {}, names: [note.sound] });
   for (const one of review.states)
     if (one.status === 'different')
       add(
@@ -125,6 +135,15 @@ export function changesIn(review, files) {
     known = troublesOf(review.errors.old);
   return {
     ...{ ways, screens },
+    small: small.filter(one => !found.some(({ said }) => said[0] === one.said[0])),
+    // Nobody sees another name in the code, and the steps need it all the same.
+    inner: [
+      ...new Map(
+        (review.renamed ?? [])
+          .filter(one => !one.names.length)
+          .map(({ what, now }) => [JSON.stringify([what, now]), [what, now].map(calledOf)])
+      ).values()
+    ],
     things: all.filter(one => one.isSure),
     after: all.filter(one => !one.isSure),
     stopped: byReason(stops, 'new').map(one => ({
@@ -137,8 +156,11 @@ export function changesIn(review, files) {
   };
 }
 
+/** What the steps ask for a thing by, in one word. */
+const calledOf = what => (typeof what === 'string' ? what : String(Object.values(what)[0]));
+
 /** The changes in a form that a program reads, too: each as a sentence, with the names of its screens. */
-export function toldOf({ ways, screens, things, after, stopped, unseen, errors }, chinese) {
+export function toldOf({ ways, screens, things, small = [], inner = [], after, stopped, unseen, errors }, chinese) {
   const n = chinese ? 1 : 0,
     listed = list =>
       list.map(({ said, keys, names }) => ({
@@ -152,6 +174,8 @@ export function toldOf({ ways, screens, things, after, stopped, unseen, errors }
       }));
   return {
     changes: listed(things),
+    ...(small.length && { small: listed(small) }),
+    ...(inner.length && { inner }),
     ...(after.length && { after: listed(after) }),
     ...{ stopped: ended(stopped), unseen: ended(unseen), errors }
   };
@@ -161,7 +185,7 @@ export function toldOf({ ways, screens, things, after, stopped, unseen, errors }
 const endedBy = list => list.reduce((sum, one) => sum + one.ways.length, 0);
 
 /** In a few words how the game stands after the change. */
-export function headOf({ status, screens, steps }, { things, stopped, unseen, errors }, chinese) {
+export function headOf({ status, screens, steps }, { things, small = [], stopped, unseen, errors }, chinese) {
   const say = (en, zh) => (chinese ? zh : en),
     all = steps.length,
     halted = endedBy(stopped);
@@ -176,6 +200,11 @@ export function headOf({ status, screens, steps }, { things, stopped, unseen, er
     return say(
       `A player would notice ${things.length} ${things.length === 1 ? 'change' : 'changes'}.`,
       `玩家会注意到 ${things.length} 处变化。`
+    );
+  if (small.length && status !== 'incomplete')
+    return say(
+      `No large change. ${small.length} small ${small.length === 1 ? 'difference' : 'differences'} to look at.`,
+      `没有大的变化。有 ${small.length} 处小的不同，请看一眼。`
     );
   return status === 'incomplete'
     ? say(
@@ -210,10 +239,10 @@ function closeUp(places, [x, y, width = 0, height = 0], [wide, high], titles, na
 }
 
 /** The page for the owner of the game. `canAsk` says whether the migration is there still, so that `auto` can go on. */
-export function changePage(review, changes, { title, project, canAsk, chinese }) {
+export function changePage(review, changes, { title, project, migration, canAsk, chinese }) {
   const say = (en, zh) => (chinese ? zh : en),
     of = pair => pair[chinese ? 1 : 0],
-    { ways, screens, things, after, stopped, unseen, errors } = changes,
+    { ways, screens, things, small, inner, after, stopped, unseen, errors } = changes,
     size = sizeOf(review.view),
     titles = [say('Before', '改动前'), say('Now', '现在')],
     wayName = way => nameOfWay(ways[way] ?? { name: way }, chinese),
@@ -298,6 +327,23 @@ export function changePage(review, changes, { title, project, canAsk, chinese })
             : say('Nothing that a player would notice.', '没有玩家会注意到的变化。')
         }</p>`
   );
+  const lesser = [
+    small.length
+      ? sectionOf(
+          say('Small differences: please have a look', '小的不同，请看一眼'),
+          html`<ol class="things">${small.slice(0, MOST).map(one => html`<li><p>${of(one.said)}</p>${shownOf(one)}</li>`)}</ol>${listOf(
+            say('And these', '另外还有'),
+            small.slice(MOST).map(one => of(one.said))
+          )}`
+        )
+      : '',
+    inner.length
+      ? html`<section><p>${say(
+          'The steps found these under another name. The screen is as it was:',
+          '步骤里要找的东西换了内部名字，画面没有变：'
+        )}</p><ul class="plain">${inner.map(one => html`<li>${one.join(' → ')}</li>`)}</ul></section>`
+      : ''
+  ];
   const later = after.length
     ? html`<section><details><summary>${say(
         `Seen only on the ways that end early now: ${after.length} more`,
@@ -343,7 +389,9 @@ export function changePage(review, changes, { title, project, canAsk, chinese })
             say('Sounds', '声音'),
             review.sounds.status === 'different'
               ? say('Some are different. See below.', '有不一样的，见下面。')
-              : say('No difference where both could be heard.', '两边都放到的地方，没有不同。')
+              : review.sounds.status === 'close'
+                ? say('Small differences. See below.', '有小的不同，见下面。')
+                : say('No difference where both could be heard.', '两边都放到的地方，没有不同。')
           )
         ]
       : [])
@@ -361,8 +409,7 @@ export function changePage(review, changes, { title, project, canAsk, chinese })
       )
     : '';
 
-  const enter = `cd "${project}"`,
-    run = rest => html`<pre><code>${enter}\n${calledAs()} ${rest}</code></pre>`,
+  const run = rest => html`<pre><code>${calledAs()} ${rest}</code></pre>`,
     isBroken = stopped.length || errors.length,
     // Words that changed make an example of what to write.
     [, was, is] = things.map(({ said }) => /“([^”]+)”(?:.* says |变成了)“([^”]+)”/.exec(of(said))).find(Boolean) ?? [],
@@ -391,7 +438,7 @@ export function changePage(review, changes, { title, project, canAsk, chinese })
                   'If something of it should not be so, have the AI change it back:',
                   '有哪里不是你想要的，让 AI 改回去：'
                 )
-          }${run(`auto --note "${wish.replaceAll('"', "'")}"`)}</li>`
+          }${run(`auto --run ${quotedPlace(migration)} --note ${quoted(wish.replace(/\s+/g, ' '))}`)}</li>`
         : '',
     // The steps are the other place where a mistake may be.
     steps =
@@ -402,11 +449,11 @@ export function changePage(review, changes, { title, project, canAsk, chinese })
           )}</li>`
         : '',
     keep =
-      things.length || isBroken || unseen.length
+      things.length || small.length || inner.length || isBroken || unseen.length
         ? html`<li>${say(
             'When all of it is as you want it, keep the game as it is now. The next look counts from there:',
             '都是你想要的样子了，就把现在的游戏记下来，下一次从这里比起：'
-          )}${run('guard --keep')}</li>`
+          )}${run(`guard --project ${quotedPlace(project)} --keep`)}</li>`
         : '',
     next = sectionOf(
       say('How to go on', '接下来'),
@@ -433,6 +480,6 @@ export function changePage(review, changes, { title, project, canAsk, chinese })
   return pageWith({
     ...{ chinese, lead: headOf(review, changes, chinese) },
     title: say(`${title}: what the change does`, `${title}：改动检查`),
-    main: [calls, stand, noticed, later, dark, next, programmers]
+    main: [calls, stand, noticed, lesser, later, dark, next, programmers]
   });
 }

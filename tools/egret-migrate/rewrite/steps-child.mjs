@@ -4,6 +4,7 @@
  * player on to the command that started it. Functions for the page go over as their text and run there. This file is
  * started by itself and imports nothing of the tool.
  */
+import { syncBuiltinESMExports } from 'node:module';
 import { pathToFileURL } from 'node:url';
 
 const file = process.argv[2],
@@ -24,6 +25,9 @@ const file = process.argv[2],
 let last = 0;
 
 process.on('disconnect', () => process.exit());
+// The permission leaves signals alone. Steps have no process that they might send one to.
+for (const name of ['kill', '_kill', '_debugProcess']) delete process[name];
+syncBuiltinESMExports();
 const loading = import(pathToFileURL(file).href);
 // Whoever awaits it hears of a failure.
 loading.catch(() => {});

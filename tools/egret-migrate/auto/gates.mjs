@@ -25,6 +25,9 @@ export const LOADING = 'src/scenes/loading.ts';
 const PROTECTED =
   /^(?:design\/(?!steps\/)|design\.md$|src\/parts\/index\.ts$|types\/|wing\.(?:project|game)\.json$|tsconfig\.json$|\.git|AGENTS\.md$)/;
 
+/** The list of all parts. The tool writes it once, and what the owner asks for may add a part. */
+const PARTS = 'src/parts/index.ts';
+
 /** The ledger of the piece that is written in a folder. */
 export const LEDGER = `${DESK}/ledger.json`;
 /** The same as it was before anyone wrote in it. */
@@ -298,7 +301,10 @@ export function notOwn(changed, piece, pieces) {
       .filter(one => one.id !== piece.id && one.kind === 'feature')
       .flatMap(one => [...one.places, ...one.skins, partPlace(one)].map(file => [file, one.id]))
   );
-  return changed.filter(file => PROTECTED.test(file) || (!piece.free && others.has(file) && !own.has(file)));
+  return changed.filter(
+    file =>
+      (PROTECTED.test(file) && !(piece.asked && file === PARTS)) || (!piece.free && others.has(file) && !own.has(file))
+  );
 }
 
 /** The module in which a piece tells the game of its screens and windows. */
@@ -359,6 +365,7 @@ export async function checkPiece({ project, folder, piece, pieces, blank, typesc
   ];
   return {
     changed: own,
+    back: foreign,
     // With `marks` nobody knows how many types and tests fail, as files with both versions in them hide it.
     counts: {
       marks: marks.length + unmarked.length,

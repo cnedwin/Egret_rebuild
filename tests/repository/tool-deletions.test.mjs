@@ -136,6 +136,12 @@ const SITES = [
     'the address of the page of this run, which is written anew at once'
   ],
   ['tools/egret-migrate/auto/git.mjs', 'rm(place);', 'temporary', 'a mkdtemp folder with an index of Git'],
+  [
+    'tools/egret-migrate/auto/git.mjs',
+    'else rm(lock);',
+    'temporary',
+    'the lock of a Git that was cut off with the run before, at least a minute old, in the project of the migration'
+  ],
   ['tools/egret-migrate/auto/guard.mjs', 'rm(work);', 'temporary', 'a mkdtemp folder'],
   [
     'tools/egret-migrate/auto/jobs.mjs',
@@ -189,9 +195,9 @@ const SITES = [
   ],
   [
     'tools/egret-migrate/auto/run.mjs',
-    'rm(out);',
+    'else if (isFolder(out)) fs.rmdirSync(out);',
     'new-output',
-    'the project that this run was making when it was interrupted; the folder must be new or empty before'
+    'the empty folder where the new project goes; rmdir refuses one that holds anything'
   ],
   [
     'tools/egret-migrate/auto/run.mjs',
@@ -206,6 +212,12 @@ const SITES = [
     'an old report of a comparison, in the run folder, unless the album shows a picture of it'
   ],
   ['tools/egret-migrate/auto/state.mjs', 'rm(lock);', 'temporary', 'its own lock file, when the run ends'],
+  [
+    'tools/egret-migrate/auto/tools.mjs',
+    'else rm(markOf(folder));',
+    'temporary',
+    'its own note of the tools that are not all installed yet, once they are'
+  ],
   [
     'tools/egret-migrate/files.mjs',
     'patiently(() => fs.rmSync(place, { recursive: true, force: true }))',

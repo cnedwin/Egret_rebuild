@@ -7,7 +7,9 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { isFile } from '../classic-project.mjs';
+import { setTimeout as pause } from 'node:timers/promises';
+import { isDeepStrictEqual } from 'node:util';
+import { isFile, isFolder } from '../classic-project.mjs';
 import { rm } from '../files.mjs';
 import { refuseIn } from './say.mjs';
 
@@ -17,12 +19,18 @@ export const DESK = 'design/work';
 const HEAVY_BYTES = 300 * 1024 * 1024;
 
 const SETTINGS = [
-  ...['core.autocrlf=false', 'commit.gpgsign=false', 'core.quotepath=false', 'core.hooksPath=/dev/null'],
+  ...[
+    'core.autocrlf=false',
+    'commit.gpgsign=false',
+    'core.quotepath=false',
+    'core.hooksPath=/dev/null',
+    'core.excludesFile='
+  ],
   ...['merge.ff=true', 'merge.verifySignatures=false']
 ];
 /** What Git is told of every project that is written here, in files of its own. */
 const INFO = {
-  exclude: [`/${DESK}/`, '.DS_Store'],
+  exclude: [`/${DESK}/`, '/node_modules/', '.DS_Store', 'Thumbs.db', '.idea/'],
   // Several parts add a chapter to it at the same time. All of them stay.
   attributes: ['/docs/common.md merge=union']
 };
@@ -38,30 +46,61 @@ function pointBack(folder) {
   fs.writeFileSync(file, right);
 }
 
-/**
- * Runs Git in `folder`. The settings of whoever uses this computer neither sign nor rewrite what is kept here, unless
- * it is their `own` version.
- */
-export const git = (folder, args, { quiet = false, own = false, index } = {}) =>
-  new Promise((resolve, reject) => {
+/** So long another Git may hold a project, such as that of an editor that looks at it, until somebody is told. */
+const HELD_MS = 10_000;
+
+const ask = (folder, args, { own, index }) =>
+  new Promise(resolve => {
     if (pointers.has(folder) && fs.existsSync(folder)) pointBack(folder);
-    const env = { ...process.env, GIT_EDITOR: 'true', ...(index && { GIT_INDEX_FILE: index }) };
+    const env = { ...ownEnvironment(), GIT_EDITOR: 'true', ...(index && { GIT_INDEX_FILE: index }) };
     execFile(
       'git',
       [...(own ? [] : SETTINGS.flatMap(one => ['-c', one])), ...args],
       { cwd: folder, maxBuffer: 256 * 1024 * 1024, windowsHide: true, env },
-      (error, stdout, stderr) => {
-        if (!error || quiet) return resolve(error ? undefined : stdout);
-        const why = error.code === 'ENOENT' ? 'Install Git: every step of a migration is a version.' : stderr.trim();
-        reject(
-          Object.assign(new Error(`git ${args[0]}: ${why}`), {
-            code: 'AUTO_GIT',
-            chinese: `Git 没能完成 ${args[0]} 这一步：${stderr.trim() || '没有找到 Git，请先安装。'}`
-          })
-        );
-      }
+      (error, stdout, stderr) => resolve({ error, stdout, stderr })
     );
   });
+
+/**
+ * Runs Git in `folder`. The settings of whoever uses this computer neither sign nor rewrite what is kept here, unless
+ * it is their `own` version.
+ */
+export async function git(folder, args, { quiet = false, own = false, index } = {}) {
+  for (const until = Date.now() + HELD_MS; ; await pause(200)) {
+    const { error, stdout, stderr } = await ask(folder, args, { own, index });
+    if (!error) return stdout;
+    const [, lock] = /'([^'\n]+\.lock)'/.exec(stderr) ?? [];
+    if (lock && Date.now() < until) continue;
+    if (quiet) return undefined;
+    if (lock)
+      refuseIn(
+        'AUTO_GIT',
+        `Another Git is at work in ${folder}, or was cut off there. Close what may be using it. When nothing does, delete ${lock} and run the same command again.`,
+        `有别的程序正在用 ${folder} 里的 Git，也可能是上次断电留下的。先关掉可能在用它的程序；都没有的话，就删掉 ${lock}，再运行同一条命令。`
+      );
+    const why = error.code === 'ENOENT' ? 'Install Git: every step of a migration is a version.' : stderr.trim();
+    refuseIn(
+      'AUTO_GIT',
+      `git ${args[0]}: ${why}`,
+      `Git 没能完成 ${args[0]} 这一步：${stderr.trim() || '没有找到 Git，请先安装。'}`
+    );
+  }
+}
+
+/** What a hook of Git tells about the commit it belongs to leads another command astray. */
+export function ownEnvironment() {
+  const env = { ...process.env };
+  for (const name of [
+    'GIT_DIR',
+    'GIT_WORK_TREE',
+    'GIT_INDEX_FILE',
+    'GIT_PREFIX',
+    'GIT_COMMON_DIR',
+    'GIT_OBJECT_DIRECTORY'
+  ])
+    delete env[name];
+  return env;
+}
 
 const names = text => (text ?? '').split('\0').filter(Boolean);
 
@@ -71,9 +110,16 @@ const whoKeeps = async folder =>
     ? []
     : ['-c', 'user.name=Egret Migrate', '-c', 'user.email=migrate@localhost'];
 
+/** Whether a folder goes without the `assets` of a heavy game. */
+export const isLean = async folder =>
+  (await git(folder, ['config', '--type=bool', 'core.sparseCheckout'], { quiet: true }))?.trim() === 'true';
+
+/** What is written to `assets` in such a folder is kept only when Git is told so. */
+const addAll = async folder => git(folder, ['add', '-A', ...((await isLean(folder)) ? ['--sparse'] : [])]);
+
 /** Makes the changes in `folder` a version, and says whether there were any. */
 export async function keep(folder, message) {
-  await git(folder, ['add', '-A']);
+  await addAll(folder);
   const changed = (await git(folder, ['diff', '--cached', '--quiet'], { quiet: true })) === undefined,
     // A merge is concluded even when nothing of it is left to change.
     merging = (await git(folder, ['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { quiet: true })) !== undefined;
@@ -104,17 +150,43 @@ export async function keepOwn(project, message) {
   return true;
 }
 
-/** Gives the project versions, when it has none yet, and returns the name of its branch. */
-export async function beginVersions(project, message) {
-  if (!fs.existsSync(path.join(project, '.git'))) await git(project, ['init', '-q', '-b', 'main']);
+/** Tells Git what is no part of a version of the project, as no clone brings that along. Says whether it had none yet. */
+export async function readyGit(project) {
+  const isNew = !fs.existsSync(path.join(project, '.git'));
+  if (isNew) await git(project, ['init', '-q', '-b', 'main']);
   for (const [name, lines] of Object.entries(INFO)) {
-    const file = path.join(project, '.git', 'info', name),
+    const place = await git(project, ['rev-parse', '--git-path', `info/${name}`]),
+      file = path.resolve(project, place.trim()),
       text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '',
       lacking = lines.filter(line => !text.split(/\r?\n/).includes(line));
     if (!lacking.length) continue;
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, `${text}${text && !text.endsWith('\n') ? '\n' : ''}${lacking.join('\n')}\n`);
   }
+  return isNew;
+}
+
+/** So long after it was made a lock belongs to a Git that is no more. */
+const LOCK_MS = 60_000;
+/** Takes away what a Git left behind that was cut off with the run before this one. `rest` waits some minutes. */
+export async function dropLocks(project, rest) {
+  const locksIn = folder =>
+      fs.readdirSync(folder, { withFileTypes: true }).flatMap(one => {
+        const place = path.join(folder, one.name);
+        // Git tidies up there by itself now and then, and may be at it for long.
+        if (one.isDirectory()) return one.name === 'objects' ? [] : locksIn(place);
+        return one.name.endsWith('.lock') ? [place] : [];
+      }),
+    own = path.join(project, '.git');
+  for (const lock of isFolder(own) ? locksIn(own) : [])
+    for (let made; (made = fs.statSync(lock, { throwIfNoEntry: false })?.mtimeMs); )
+      if (Date.now() - made < LOCK_MS) await rest(0.02);
+      else rm(lock);
+}
+
+/** Makes what the project holds its first version, and returns the name of its branch. */
+export async function beginVersions(project, message) {
+  await readyGit(project);
   await keep(project, message);
   return (await git(project, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
 }
@@ -128,6 +200,13 @@ function isHeavy(folder) {
       if (entry.isFile() && (bytes += fs.statSync(path.join(entry.parentPath, entry.name)).size) > HEAVY_BYTES)
         return true;
   return false;
+}
+
+/** Has a new folder go without the `assets` of a heavy game. Before 2.35 Git has no `--no-cone`, and means it by itself. */
+async function leaveOutAssets(folder) {
+  const all = ['/*', '!/assets/'];
+  if ((await git(folder, ['sparse-checkout', 'set', '--no-cone', ...all], { quiet: true })) === undefined)
+    await git(folder, ['sparse-checkout', 'set', ...all]);
 }
 
 /** Whether a folder got all its files. Git lists them once the last one is there, so one that was cut off lists none. */
@@ -145,8 +224,7 @@ export async function openFolder(project, folder, id) {
       ...['worktree', 'add', '-q', '--no-checkout'],
       ...(known ? [folder, branch] : ['-b', branch, folder, 'HEAD'])
     ]);
-    if (isHeavy(path.join(project, 'assets')))
-      await git(folder, ['sparse-checkout', 'set', '--no-cone', '/*', '!/assets/']);
+    if (isHeavy(path.join(project, 'assets'))) await leaveOutAssets(folder);
     await git(folder, ['checkout', '-q', branch]);
   }
   if (!pointers.has(folder)) pointers.set(folder, fs.readFileSync(path.join(folder, '.git'), 'utf8'));
@@ -159,12 +237,11 @@ export async function openFolder(project, folder, id) {
 /** A folder that holds the project as it is now, and stays so while others go on with the project. */
 export async function standStill(project, folder) {
   const head = (await git(project, ['rev-parse', 'HEAD'])).trim();
-  if (!fs.existsSync(path.join(folder, '.git'))) {
+  if (!(await isFilled(folder))) {
     rm(folder);
     await git(project, ['worktree', 'prune']);
     await git(project, ['worktree', 'add', '-q', '--detach', '--no-checkout', folder, head]);
-    if (isHeavy(path.join(project, 'assets')))
-      await git(folder, ['sparse-checkout', 'set', '--no-cone', '/*', '!/assets/']);
+    if (isHeavy(path.join(project, 'assets'))) await leaveOutAssets(folder);
   }
   await git(folder, ['checkout', '-q', '--force', '--detach', head]);
   return head;
@@ -195,7 +272,7 @@ export async function writtenSince(folder) {
 
 /** The files that differ from what the project held when this folder last took it over, with those not yet kept. */
 export async function changedFiles(project, folder) {
-  await git(folder, ['add', '-A']);
+  await addAll(folder);
   const base = await baseOf(project, folder);
   return names(await git(folder, ['diff', '--cached', '--name-only', '--no-renames', '-z', base]));
 }
@@ -247,9 +324,8 @@ export async function takeOver(project, folder) {
   const head = (await git(project, ['rev-parse', 'HEAD'])).trim();
   if ((await git(folder, ['merge-base', '--is-ancestor', head, 'HEAD'], { quiet: true })) !== undefined)
     return { moved: false, conflicts: [] };
-  const named = await git(folder, ['config', 'user.email'], { quiet: true }),
-    who = named ? [] : ['-c', 'user.name=Egret Migrate', '-c', 'user.email=migrate@localhost'],
-    merged = await git(folder, [...who, 'merge', '-q', '-m', 'Take over what others finished', head], { quiet: true });
+  const merge = [...(await whoKeeps(folder)), 'merge', '-q', '-m', 'Take over what others finished', head],
+    merged = await git(folder, merge, { quiet: true });
   if (merged !== undefined) return { moved: true, conflicts: [] };
   const conflicts = await unsettled(folder);
   if (!conflicts.length)
@@ -261,10 +337,21 @@ export async function takeOver(project, folder) {
   return { moved: true, conflicts };
 }
 
+/** The version that a folder holds now. */
+export const headOf = async folder => (await git(folder, ['rev-parse', 'HEAD'])).trim();
+
 /** Whether someone worked in the project itself. The time that Wing notes in its own file when it opens it is no work. */
 export async function changedByHand(project) {
-  const wings = 'wing.project.json';
-  await git(project, ['checkout', '-q', '--', wings], { quiet: true });
+  const wings = 'wing.project.json',
+    kept = await git(project, ['show', `HEAD:./${wings}`], { quiet: true }),
+    plain = text => ({ ...JSON.parse(text), updatedAt: undefined });
+  try {
+    // Its name, its engine and its plan are the owner's.
+    if (isDeepStrictEqual(plain(kept), plain(fs.readFileSync(path.join(project, wings), 'utf8'))))
+      await git(project, ['checkout', '-q', '--', wings], { quiet: true });
+  } catch {
+    // It is no JSON, so somebody works on it.
+  }
   return (await git(project, ['status', '--porcelain'])).trim() !== '';
 }
 

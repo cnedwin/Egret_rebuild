@@ -452,6 +452,8 @@ function plainTexts(kind, list, at, view) {
 }
 const plainPlace = ({ kind, at, alone }, view) => {
   const [where, wo] = whereOf(at, view);
+  if (kind === 'chance')
+    return [`What chance decides ${where} looks different this time`, `${wo}由随机决定的东西，这次不一样`];
   if (kind === 'moved') return [`Something ${where} stands a little aside`, `${wo}有东西偏了一点`];
   if (kind === 'shade') return [`The colours ${where} are lighter or darker`, `${wo}的颜色深浅不一样`];
   if (kind === 'late') return [`It changes at another moment ${where}`, `${wo}变化的早晚不一样`];
@@ -471,7 +473,8 @@ export const sizeOf = view => /^(\d+)x(\d+)/.exec(view)?.slice(1).map(Number) ??
  */
 export function plainFindings(
   { status, on, words = [], regions = [], sizes, slower, errors = [], purpose },
-  view = ''
+  view = '',
+  rank = 'different'
 ) {
   const alone = (en, zh) => ({ said: [en, zh] });
   if (status === 'missing')
@@ -481,9 +484,10 @@ export function plainFindings(
         : alone('The original does not show this screen', '原作里没有这一幅')
     ];
   if (purpose) return [alone(cut(purpose, 200), cut(purpose, 200))];
-  if (!['different', 'explained'].includes(status)) return [];
+  if (![rank, 'different', 'explained'].includes(status)) return [];
   const size = sizeOf(view),
-    isOut = one => one.status === 'different',
+    // Where so much moves that nobody can tell, nothing was found.
+    isOut = one => one.status === rank && !(one.kind === 'moves' && one.large),
     places = regions.filter(isOut),
     // Of words only the corner is known. The place that differs around them says better where they stand.
     wrong = words.filter(isOut).map(one => {
@@ -505,20 +509,18 @@ export function plainFindings(
         .map(one => ({ said: plainWord(one, size), at: one.at })),
       ...places
         .filter(({ at }) => !wrong.some(one => covers(at, one.corner)))
-        .map(one => ({ said: plainPlace(one, size), at: one.at, looks: one.kind ?? 'other' })),
-      ...(slower
-        ? [
-            {
-              ...alone(
-                `It comes ${Math.abs(slower)} s ${slower > 0 ? 'later' : 'sooner'} than in the original`,
-                `比原作${slower > 0 ? '晚' : '早'} ${Math.abs(slower)} 秒出现`
-              ),
-              minor: true
-            }
-          ]
-        : [])
+        .map(one => ({ said: plainPlace(one, size), at: one.at, looks: one.kind ?? 'other' }))
     ],
     told = new Map();
+  if (slower)
+    all.push({
+      ...alone(
+        `It comes ${Math.abs(slower)} s ${slower > 0 ? 'later' : 'sooner'} than in the original`,
+        `比原作${slower > 0 ? '晚' : '早'} ${Math.abs(slower)} 秒出现`
+      ),
+      // It counts by itself where nothing else is the matter, and is long enough.
+      minor: all.length > 0 || Math.abs(slower) <= 1
+    });
   for (const one of all) if (!told.has(one.said[0])) told.set(one.said[0], one);
   return [...told.values()];
 }

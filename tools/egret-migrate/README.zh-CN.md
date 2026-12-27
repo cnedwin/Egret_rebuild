@@ -6,11 +6,13 @@ Egret Migrate 是本地命令行工具和 Agent 技能，用来把经典白鹭 5
 
 ## 用一条命令重写整个游戏
 
-电脑上装好 [Node.js](https://nodejs.org) 26 或更新的版本、[Git](https://git-scm.com)，以及一个编程 Agent：Claude Code、Codex 或 WorkBuddy。装着 ChatGPT 或 Claude 的桌面应用也行，里面就带着 Codex 或 Claude Code。然后在旧工程的文件夹里运行：
+电脑上装好 [Node.js](https://nodejs.org) 26 或更新的版本、[Git](https://git-scm.com) 2.34 或更新的版本，以及一个编程 Agent：Claude Code、Codex 或 WorkBuddy。装着 ChatGPT 或 Claude 的桌面应用也行，里面就带着 Codex 或 Claude Code。然后在旧工程的文件夹里运行：
 
 ```sh
 npx --yes @egret/migrate@1.7.0 auto
 ```
+
+Windows 上如果提示“禁止运行脚本”，把 `npx` 换成 `npx.cmd`，或者改用“命令提示符”。
 
 它先自己玩一遍原作，再让你电脑上的 Agent 把游戏重写成一个白鹭 7 的 Wing 工程，最后让新旧两个游戏照同样的步骤玩，直到两边一致。过程可以在浏览器里看着，做完就能在那里试玩。新工程放在旧工程旁边，旧工程不会改动。小游戏约一小时，大游戏要好几个小时，用的是你自己的 Agent 额度。只想重写一款游戏，看到这里就够了；[自动重写整个游戏](AUTO.zh-CN.md)讲了过程、工作台和选项。
 

@@ -26,11 +26,21 @@ function patiently(act) {
  */
 export const rm = place => patiently(() => fs.rmSync(place, { recursive: true, force: true }));
 
+/** Gives a file or a folder another name. */
+export const move = (from, to) => patiently(() => fs.renameSync(from, to));
+
+/** `place` with a number behind it, the first of which nothing is there. */
+export function freeName(place) {
+  let n = 1;
+  while (fs.existsSync(`${place}-${n}`)) n++;
+  return `${place}-${n}`;
+}
+
 /** Writes a file so that a reader, or a process that ends in the middle, finds the old text or the new one. */
 export function writeWhole(file, text) {
   const beside = `${file}.${process.pid}.tmp`;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   // Without the flush a power cut can leave the new name with nothing in it.
   fs.writeFileSync(beside, text, { flush: true });
-  patiently(() => fs.renameSync(beside, file));
+  move(beside, file);
 }

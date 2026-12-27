@@ -191,7 +191,7 @@ const ask = (file, words, seconds = 20) =>
         ...{ cwd: os.tmpdir(), env: environment(), timeout: seconds * 1000 },
         ...{ windowsHide: true, windowsVerbatimArguments: verbatim }
       },
-      (error, stdout, stderr) => resolve({ ok: !error, said: `${stdout}\n${stderr}` })
+      (error, stdout, stderr) => resolve({ ok: !error, out: stdout, said: `${stdout}\n${stderr}` })
     );
     child.stdin?.on('error', () => {}).end();
   });
@@ -203,12 +203,15 @@ async function withoutWaysOut(file) {
       '--disable',
       name
     ]);
-  let servers = [];
+  const { ok, out } = await ask(file, [...off, 'mcp', 'list', '--json'], 60);
+  let servers;
   try {
-    servers = JSON.parse((await ask(file, [...off, 'mcp', 'list', '--json'])).said);
+    servers = ok && JSON.parse(out);
   } catch {
-    // It has none, or is too old to tell.
+    // What it says is no list.
   }
+  // Without the list nobody can say that its servers are off.
+  if (!Array.isArray(servers)) return undefined;
   return [...off, ...servers.flatMap(({ name }) => ['-c', `mcp_servers.${name}.enabled=false`])];
 }
 
@@ -244,11 +247,16 @@ export async function findAgents({ agents = [], models = {}, sandbox } = {}) {
     if (!version) missing.push({ name, why: 'missing' });
     else if (least && isOlder(version, least)) missing.push({ name, why: 'old', version });
     else {
+      const without = kind === 'codex' ? await withoutWaysOut(file) : [];
+      if (!without) {
+        missing.push({ name, why: 'servers', version });
+        continue;
+      }
       const isInPath = (process.env.PATH ?? '').split(path.delimiter).includes(path.dirname(file));
       found.push({
         ...{ kind, name, version, file, model: modelOf(kind), sandbox },
         signedOut: nobody.test((await ask(file, status, 60)).said),
-        ...(kind === 'codex' && { without: await withoutWaysOut(file) }),
+        ...(kind === 'codex' && { without }),
         // What its user can do about it.
         remedies: {
           'signed-out': `${isInPath ? kind : `"${file}"`}${signIn}`,

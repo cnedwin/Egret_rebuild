@@ -145,17 +145,30 @@ export function nameOfScreen(screens = {}, key, chinese) {
   return say(`Screen ${nth + 1} of this way`, `这条走法的第 ${nth + 1} 幅`);
 }
 
+/** Whether a screen lies on a way that this comparison goes. One in another window has the size of it for a name. */
+export const isOnWayOf = (job, { way }) =>
+  job.view || job.whole ? [...(job.steps ?? []), ...(job.all ?? [])].includes(`${way}.mjs`) : way === job.names?.[0];
 /** Whether a screen of the album is as it should be, in every window that it was seen in. */
 export const isRight = one => ['same', 'close', 'explained'].includes(one.status) && !one.elsewhere;
 
 /** What became of the screens and the work, for the end of a run. */
-export function outcomeOf({ screens = {}, jobs, account }) {
+export function outcomeOf({ screens = {}, jobs, account, questions = [] }) {
   const seen = Object.values(screens),
     explained = seen.filter(one => one.status === 'explained' && !one.elsewhere).length,
     unseen = seen.filter(one => one.status === 'old').length,
-    aside = jobs.filter(one => one.status === 'aside').length;
+    // Right enough to go on from, and still for the owner to look at.
+    close = seen.filter(one => one.status === 'close' && !one.elsewhere).length,
+    wrong = seen.length - unseen - seen.filter(isRight).length,
+    open = jobs.filter(one => one.status === 'aside'),
+    aside = open.length,
+    // What only waits for another one that was set aside begins by itself once that is settled.
+    waits = open.filter(job => open.some(one => one.id === LACKS.exec(job.why ?? '')?.[1])).length,
+    asks = aside - waits + questions.filter(one => !one.answer).length;
   return {
-    ...{ explained, unseen, aside, all: jobs.length, same: seen.filter(isRight).length - explained },
+    ...{ asks, waits, explained, close, wrong, unseen, aside, all: jobs.length },
+    same: seen.filter(isRight).length - explained - close,
+    // What an owner asked for later is no way that was compared.
+    blind: jobs.length > 0 && !jobs.some(one => one.kind === 'walk' && !one.asked),
     because: account?.because
   };
 }
@@ -224,7 +237,28 @@ const REASONS = [
   [/^Type errors/, () => ['There are still mistakes in its code', '代码里还有写错的地方没改好']],
   [/^Tests that fail/, () => ['Some of its tests still fail', '还有测试没有通过']],
   [/^Open in /, () => ['Some things of the original are not done yet', '原作里还有几个功能点没做完']],
-  [LACKS, (_, id, job) => [`It waits for ${job(id, 0)}`, `要等 ${job(id, 1)} 先写好`]]
+  [LACKS, (_, id, job) => [`It waits for ${job(id, 0)}`, `要等 ${job(id, 1)} 先写好`]],
+  [/^the owner asks: (.+)$/, (_, asked) => [`Not done as you asked yet: ${asked}`, `你要的还没有改成：${asked}`]],
+  [/^No turn changed anything/, () => ['The agents changed nothing', 'Agent 试了几次，都没有动手改']],
+  [
+    /^In this window the original itself/,
+    () => [
+      'The original itself cannot be played to its end in this window',
+      '在这个窗口里原作自己也走不完，没有东西可以对照'
+    ]
+  ],
+  [
+    /^No way through the game agrees/,
+    () => ['No way agrees with the original yet', '还没有一条走法和原作一致，这一步没法开始']
+  ],
+  [/^Against the rules/, () => ['Its code does not keep to the rules yet', '代码里还有不合规矩的写法没改好']],
+  [
+    /^(?:These files still hold both|What you wrote and what others|Someone else changed or deleted)/,
+    () => ['It still collides with what others wrote', '和别处的改动撞在一起，还没有理顺']
+  ],
+  [/^ledger: /, () => ['Some things of the original are not done yet', '原作里还有几个功能点没做完']],
+  [/^value: (.+)$/, (_, name) => [`The value “${name}” is not as in the original`, `数值「${name}」和原作不一样`]],
+  [/^shader: (.+)$/, (_, name) => [`The effect “${name}” is not drawn alike`, `特效「${name}」和原作画得不一样`]]
 ];
 export function whyAside({ why = '', reasons }, { screens, jobs }, chinese) {
   const lines = why.split('\n').filter(line => line && !reasons?.includes(line)),
@@ -240,7 +274,8 @@ export function whyAside({ why = '', reasons }, { screens, jobs }, chinese) {
   if (!lines.length && reasons?.length)
     return chinese ? 'Agent 试过了，说没办法做得一样' : 'The agents see no way to make it the same';
   const [first = ''] = lines;
-  return first.length > 160 ? `${first.slice(0, 160)}…` : first;
+  const words = first.length > 160 ? `${first.slice(0, 160)}…` : first;
+  return chinese && words && !/[\u4e00-\u9fff]/.test(words) ? `没有改好。工具记下的原话：${words}` : words;
 }
 
 /** Whether an event is worth a line. What agrees is told once, and that a way is played stands above both games. */
@@ -355,11 +390,19 @@ export const mendedOf = (job, chinese) =>
   });
 
 /** The screens that do not simply agree with the original, in both languages: `because` says what most of them show. */
-export function exceptions({ explained, unseen, because }) {
+export function exceptions({ explained, close, wrong, unseen, because }) {
   const list = [
+    close && [
+      `${many(close, 'screen')} ${close === 1 ? 'shows' : 'show'} a small difference`,
+      `${close} 幅画面有很小的不同`
+    ],
     explained && [
       `${many(explained, 'screen')} ${explained === 1 ? 'differs' : 'differ'} on purpose${because ? ` (${because})` : ''}`,
       `${explained} 幅画面有意和原作不同${because ? `（${because}）` : ''}`
+    ],
+    wrong && [
+      `${many(wrong, 'screen')} ${wrong === 1 ? 'does' : 'do'} not look like the original yet`,
+      `${wrong} 幅还和原作不一样`
     ],
     unseen && [
       `${many(unseen, 'screen')} ${unseen === 1 ? 'was' : 'were'} never compared`,
@@ -369,7 +412,12 @@ export function exceptions({ explained, unseen, because }) {
   return [list.map(([en]) => en), list.map(([, zh]) => zh)];
 }
 /** How much of the game is done when some of it was set aside: `aside` of `all`. */
-export function broughtOver({ aside, all }) {
+export function broughtOver({ aside, all, blind, asks = aside, waits = 0 }) {
+  if (blind && !aside)
+    return [
+      'All of it is written, but nothing was compared: no way through the game plays to its end in the original. Write one, and give it with --steps.',
+      '都写好了，但新旧两边一幅画面都没有对照过：在原作里没有一条走法能走完。请写一条，用 --steps 给它。'
+    ];
   if (!aside) return ['Something is left for you to look at.', '还有几处需要你看一下。'];
   if (aside >= all)
     return [
@@ -379,11 +427,11 @@ export function broughtOver({ aside, all }) {
   if (aside > all / 3)
     return [
       `Part of it is done: ${all - aside} of ${all}. The other ${aside} need you to look at them.`,
-      `做成了一部分：${all} 处里完成了 ${all - aside} 处，另外 ${aside} 处需要你看一下。`
+      `做成了一部分：${all} 处里完成了 ${all - aside} 处，另外 ${asks} 处需要你看一下${waits ? `，还有 ${waits} 处要等它们` : ''}。`
     ];
   return [
     `${many(aside, 'part')} could not be finished without you. The rest is done.`,
-    `有 ${aside} 处需要你看一下，其余都做完了。`
+    `有 ${asks} 处需要你看一下${waits ? `，还有 ${waits} 处要等它们` : ''}，其余都做完了。`
   ];
 }
 
@@ -416,7 +464,12 @@ const EVENTS = {
           `${name} ${version} is too old to be kept inside a folder. Update it.`,
           `${name} ${version} 太旧，不能把它限制在文件夹里工作，请更新。`
         ]
-      : [`${name} is not on this computer.`, `这台电脑上没有 ${name}。`],
+      : why === 'servers'
+        ? [
+            `${name} ${version} does not say which of your MCP servers it starts, so they cannot be kept off. It does not take part this time.`,
+            `读不出 ${name} ${version} 会启动你的哪些 MCP 服务器，没法把它们关掉，所以这次不用它。`
+          ]
+        : [`${name} is not on this computer.`, `这台电脑上没有 ${name}。`],
   writers: ({ agents, own, kinds = [] }) => [
     `${agents.join(' and ')} ${agents.length === 1 ? 'writes' : 'write'} the game${own ? ', on your own account' : ''}.${kinds.length ? ` To have only one of them, stop with Ctrl+C and add --agent ${kinds.join(' or --agent ')} to the command.` : ''}`,
     `由 ${agents.join(' 和 ')} 来写${own ? '，用你自己的额度' : ''}。${kinds.length ? `只想用其中一个，就按 Ctrl+C 停下，在命令后面加上 --agent ${kinds.join(' 或 --agent ')} 再运行。` : ''}`
@@ -434,6 +487,10 @@ const EVENTS = {
   studied: ({ does, ran, skins, skinsSeen }) => [
     `The code of the original holds ${does} things that it does. ${ran} of them ran while it was played, and ${skinsSeen} of ${skins} interfaces were seen.`,
     `原作的代码里数出 ${does} 个功能点，玩的时候碰到了 ${ran} 个；${skins} 份界面看到了 ${skinsSeen} 份。`
+  ],
+  'scout-late': () => [
+    'The work is divided already, so nobody looks for more ways now. Write one yourself and add it with --steps.',
+    '活已经分好了，现在不再去找漏掉的地方。可以自己写一条走法，用 --steps 加进来。'
   ],
   scouted: ({ gained, failures }) => [
     `${gained > 0 ? `New ways reached ${many(gained, 'more thing')}` : 'New ways reached nothing more'}${failures ? `, and ${failures} of them stopped halfway` : ''}.`,
@@ -539,6 +596,14 @@ const EVENTS = {
             `${hindrance(event, 0)}. It goes on by itself in ${minuteWords(event.minutes, 0)}.`,
             `${hindrance(event, 1)}，${minuteWords(event.minutes, 1)}后自动继续。`
           ],
+  'moved-aside': ({ folder }) => [
+    `The new project was not finished last time and is made again. What was there is in ${folder} now. Delete it when there is nothing of yours in it.`,
+    `上次新工程只建到一半，这次重新建。原来那份挪到了 ${folder}，里面没有你的东西就可以删掉。`
+  ],
+  'browser-again': event => [
+    `The browser could not be fetched. It tries again by itself in ${minuteWords(event.minutes, 0)}.`,
+    `浏览器没有下载下来。${minuteWords(event.minutes, 1)}后自动再试。`
+  ],
   'no-web': ({ message, chinese }) => [
     `The folder for a web server could not be made: ${message}`,
     `能放到网上的文件夹没有做出来：${chinese ?? message}`

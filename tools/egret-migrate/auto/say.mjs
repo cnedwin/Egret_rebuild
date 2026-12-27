@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MIGRATE_VERSION } from '../compat/versions.mjs';
+import { LACKS } from './words.mjs';
 
 /** Whether to speak Chinese: the language of the game counts, or else that of the computer. */
 export const speaksChinese = language => /^zh/i.test(language ?? Intl.DateTimeFormat().resolvedOptions().locale);
@@ -63,6 +64,20 @@ export function withHelp(message, code) {
 /** How the user called this command, so that what it tells them to run next works as it stands. */
 export const calledAs = () =>
   process.env.npm_command === 'exec' ? `npx --yes @egret/migrate@${MIGRATE_VERSION}` : 'egret-migrate';
+
+/** Words for a command that somebody copies into a terminal of this computer, which reads nothing of its own into them. */
+export const quoted = (text, system = process.platform) =>
+  system === 'win32'
+    ? `"${text
+        .replace(/“([^“”]*)”/g, '「$1」')
+        .replace(/["“”„]/g, "'")
+        .replace(/[$`%]/g, one => ({ $: '＄', '`': '｀', '%': '％' })[one])
+        .replace(/\\+$/, '＼')}"`
+    : `'${text.replaceAll("'", "'\\''")}'`;
+
+/** The same for a file or a folder. On Windows none has a quotation mark in its name. */
+export const quotedPlace = (place, system = process.platform) =>
+  system === 'win32' ? `"${place}"` : quoted(place, system);
 
 /** Each option with its value, and what it does. */
 const OPTIONS = {
@@ -157,6 +172,7 @@ const OPTIONS = {
       ['--seconds <900>', 'the time for each game', '每一边最多玩多少秒'],
       ['--language <zh-CN>', 'the language of the game', '游戏的语言'],
       ['--backend <name>', 'webgpu or webgl2', 'webgpu 或 webgl2'],
+      ['--online', 'let both versions reach the network', '让两个版本能联网'],
       ['--executable <file>', 'the browser to use', '用哪个浏览器'],
       ['--wing <folder>', 'an Egret Wing of your own', '用你自己的 Egret Wing'],
       ['--playwright <module>', 'a module of your own', '用你自己的模块']
@@ -245,11 +261,20 @@ export function helpOf(command, chinese, guide) {
   return [...lines, '', chinese ? `全部说明：${guide}` : `The guide: ${guide}`].join('\n');
 }
 
+/** That files in the folder for a web site were changed by its owner, and are written anew now. */
+export const overwrittenWords = names => [
+  `You had changed these files there, and they are new now. Put your changes in again: ${names.join(', ')}`,
+  `这些文件你在里面改过，现在换成了新的，你的改动要再加一次：${names.join('、')}`
+];
+
 /** Where everything is after `auto`, and what to do next. How it ended was told before. */
-function endOfAuto({ status, project, run, web, pieces, questions = [], aside = [] }, chinese) {
+function endOfAuto({ status, project, run, web, overwritten, since, pieces, questions = [], aside = [] }, chinese) {
   if (!project) return '';
   const me = calledAs(),
-    asks = questions.filter(one => !one.answer).length + aside.length,
+    // What only waits for another one of them is no matter of its own. The page counts alike.
+    asks =
+      questions.filter(one => !one.answer).length +
+      aside.filter(one => !aside.some(({ id }) => id === LACKS.exec(one.why ?? '')?.[1])).length,
     list = {
       planned: [
         [`${pieces?.all} pieces are planned in ${project}.`, `工程建好了，分成 ${pieces?.all} 块：${project}`],
@@ -272,7 +297,8 @@ function endOfAuto({ status, project, run, web, pieces, questions = [], aside = 
             [
               `To put the game on your web site, take all files in ${web}`,
               `想放到网上：把 ${web} 里的全部文件传到你的网站`
-            ]
+            ],
+            ...(overwritten ? [overwrittenWords(overwritten)] : [])
           ]
         : []),
       [
@@ -288,6 +314,14 @@ function endOfAuto({ status, project, run, web, pieces, questions = [], aside = 
         `  ${me} guard   after a change of your own: shows what a player would notice`,
         `  ${me} guard   自己改过以后，看看玩家会注意到什么`
       ],
+      ...(since
+        ? [
+            [
+              `  ${me} guard --from ${since.slice(0, 7)}   shows what is otherwise than when all was done last`,
+              `  ${me} guard --from ${since.slice(0, 7)}   看看和上一次做完时比，变了什么`
+            ]
+          ]
+        : []),
       [`  ${me} web   makes the folder for your web site anew`, `  ${me} web   改过以后，重新做一份能放到网上的文件夹`]
     ];
   return list.map(both => both[chinese ? 1 : 0]).join('\n');
@@ -298,7 +332,7 @@ const LINES = 8;
 
 /** What `guard` found, in a few lines: what is broken, what has changed, and what nobody has seen. */
 function endOfGuard({ status, report, isNew, ...told }, chinese) {
-  const { changes = [], after = [], stopped = [], unseen = [], errors = [] } = told,
+  const { changes = [], small = [], inner = [], after = [], stopped = [], unseen = [], errors = [] } = told,
     say = (en, zh) => (chinese ? zh : en),
     some = (list, line) => [
       ...list.slice(0, LINES).map(one => `  ${line(one)}`),
@@ -332,6 +366,15 @@ function endOfGuard({ status, report, isNew, ...told }, chinese) {
             : [])
         ].join('\n')
       : say('Nothing has changed since it was kept last.', '和上次记下的一样，没有新的改动。');
+  if (['same', 'close'].includes(status) && small.length)
+    return [
+      say(
+        `No large change. ${small.length} small ${small.length === 1 ? 'difference' : 'differences'} to look at:`,
+        `没有大的变化。有 ${small.length} 处小的不同，请看一眼：`
+      ),
+      ...some(small, ({ text }) => text),
+      say(`The report, with pictures: ${report}`, `带图的报告：${report}`)
+    ].join('\n');
   if (['same', 'close'].includes(status))
     return [
       say('A player would notice no change.', '玩家不会注意到任何变化。'),
@@ -339,6 +382,14 @@ function endOfGuard({ status, report, isNew, ...told }, chinese) {
     ].join('\n');
   const isBroken = stopped.length || errors.length;
   return [
+    ...(inner.length && !changes.length && !isBroken
+      ? [
+          say(
+            `The screen is as it was. The steps found this under another name: ${inner.map(one => one.join(' → ')).join(', ')}`,
+            `画面没有变，只是步骤里要找的东西换了内部名字：${inner.map(one => one.join(' → ')).join('、')}`
+          )
+        ]
+      : []),
     ...(errors.length ? [say(`The game reports an error now: ${errors[0]}`, `现在的游戏会报错：${errors[0]}`)] : []),
     ...(stopped.length
       ? [
@@ -406,14 +457,7 @@ const endOfWeb = ({ web, files, bytes, overwritten }, chinese) =>
       `The folder for your web site: ${web} (${files} files, ${megabytes(bytes)} MB)`,
       `能放到网上的文件夹：${web}（${files} 个文件，${megabytes(bytes)} MB）`
     ],
-    ...(overwritten
-      ? [
-          [
-            `You had changed these files there, and they are new now. Put your changes in again: ${overwritten.join(', ')}`,
-            `这些文件你在里面改过，现在换成了新的，你的改动要再加一次：${overwritten.join('、')}`
-          ]
-        ]
-      : []),
+    ...(overwritten ? [overwrittenWords(overwritten)] : []),
     ...ONLINE
   ]
     .map(both => both[chinese ? 1 : 0])

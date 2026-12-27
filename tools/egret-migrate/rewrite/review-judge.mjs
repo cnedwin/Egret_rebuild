@@ -410,6 +410,38 @@ function standsIn(told, place) {
     .map(({ node }) => nameOf(node));
 }
 
+/**
+ * Where both runs of the original show a picture in one place, another one each time, and the new game shows none. Chance
+ * picks which picture it is, and not whether there is one.
+ */
+function barePlaces(old, again, next) {
+  const [before, twin, now] = [old, again, next].map(told =>
+      drawn(told)
+        .filter(node => paints(node) && node.text === undefined)
+        .map(node => ({ node, box: inkBox(node) }))
+    ),
+    isAtOnePlace = (one, other) =>
+      [0, 1].every(i =>
+        [one[i] - other[i], one[i] + one[i + 2] - other[i] - other[i + 2], one[i + 2] - other[i + 2]].some(
+          gap => Math.abs(gap) <= 2
+        )
+      );
+  return before
+    .filter(
+      ({ node, box }) =>
+        node.picture !== undefined &&
+        area(box) >= SMALL.units &&
+        twin.some(
+          other =>
+            other.node.path === node.path &&
+            ![undefined, node.picture].includes(other.node.picture) &&
+            isAtOnePlace(other.box, box)
+        ) &&
+        !now.some(other => shared(other.box, box) > 0.3 * Math.max(area(other.box), area(box)))
+    )
+    .map(({ box }) => box);
+}
+
 const RANK = ['same', 'close', 'different'];
 /** The worst of some verdicts. */
 export const worstOf = verdicts => RANK[Math.max(0, ...verdicts.map(one => RANK.indexOf(one)))];
@@ -453,21 +485,26 @@ const moreOf = (one, other) => (likeness(one, other) >= 0.85 ? timesOf(amount(on
 
 /**
  * Compares two screens. Each side gives `picture`, a file, `later`, files of two pictures some frames later, and `told`,
- * its described stage. `beside` is one more picture, of the moment at which its clock tells what that of the other side
- * told at first. `again` is the original once more, with other random numbers: where it is not like itself, the
- * new game need not be like it either. `fickle` are the paths that `ficklePaths` found, and `out` names a picture that
- * marks the differences on the original.
+ * its described stage. `moments` are these and some more, each with its frame counted from the first, and `ahead` tells by
+ * how many frames the clock of the page on the other side was ahead then. `again` is the original once more, with other
+ * random numbers: where it is not like itself, the new game need not be like it either. `fickle` are the paths that
+ * `ficklePaths` found, and `out` names a picture that marks the differences on the original.
  *
  * What a side shows at a place is everything that it shows there in its three pictures. So a thing that moves by itself
  * is held to how it looks and to how much it moves, and not to where it stands. `seen` tells what the pictures say of a
  * box on the stage: `same`, `nearly` where too few dots differ for a square, `moves` where something moves by itself, or
  * `differs`.
  */
-export function compareScreens(old, next, { again, fickle, out } = {}) {
-  const [olds, news, others] = [old, next, again].map(side =>
-      side ? [side.picture, ...(side.later ?? [])].map(readPicture) : []
-    ),
-    besideOf = side => (side?.beside ? [readPicture(side.beside)] : []),
+export function compareScreens(old, next, { again, fickle, out, isChange } = {}) {
+  const read = new Map(),
+    pictureOf = file => read.get(file) ?? read.set(file, readPicture(file)).get(file),
+    filesOf = side => (side ? [side.picture, ...(side.later ?? [])] : []),
+    [olds, news, others] = [old, next, again].map(side => filesOf(side).map(pictureOf)),
+    besideOf = side =>
+      (side?.moments ?? [])
+        .map(([, file]) => file)
+        .filter(file => !filesOf(side).includes(file))
+        .map(pictureOf),
     [one] = olds,
     [other] = news,
     { width, height } = one;
@@ -625,6 +662,29 @@ export function compareScreens(old, next, { again, fickle, out } = {}) {
       apart || !again
         ? [oldMoves, oldMoves]
         : [oldMoves.map((value, at) => value && otherMoves[at]), oldMoves.map((value, at) => value | otherMoves[at])];
+  const seenAt = new Map(next.moments),
+    /** The pictures of both sides in which the clocks of their pages tell the same. */
+    pairs = next.ahead
+      ? (old.moments ?? [])
+          .filter(([at]) => seenAt.has(at + next.ahead))
+          .map(([at, file]) => [file, seenAt.get(at + next.ahead)].map(pictureOf))
+      : [],
+    /**
+     * Whether a place goes by the clock of the page, which is further in the game that was opened first: `yes` where it is
+     * alike and moves whenever both clocks tell the same, and `maybe` where it only rests then.
+     */
+    goesByClock = cells => {
+      const only = new Uint8Array(all),
+        hold = (share, holds) => cells.filter(holds).length >= share * cells.length;
+      for (const at of cells) only[at] = 1;
+      const isAlike = ([mine, its]) => {
+        const { counts: apart } = compareDots(lens, rangeOf([mine]), rangeOf([its]), only);
+        return hold(0.9, at => apart[at] < enough);
+      };
+      if (pairs.length < 2 || !pairs.every(isAlike)) return undefined;
+      const [mine, its] = [0, 1].map(side => changing(pairs.map(pair => pair[side])));
+      return hold(0.5, at => mine[at] && its[at]) ? 'yes' : 'maybe';
+    };
   for (const [side, pictures, moves, others] of [
     ['old', olds, always, newMoves],
     ['new', news, newMoves, ever]
@@ -657,6 +717,13 @@ export function compareScreens(old, next, { again, fickle, out } = {}) {
     );
     if (moreOf(left, reached) <= 3) for (const one of alone[side]) one.when = undefined;
   }
+  const clocked = [...alone.old, ...alone.new].filter(one => !one.when).map(one => [one, goesByClock(one.cells)]),
+    running = clocked.filter(([, goes]) => goes === 'yes').map(([one]) => one),
+    light = sumOf(running.map(one => one.glow));
+  for (const side of ['old', 'new']) alone[side] = alone[side].filter(one => !running.includes(one));
+  // Of what goes by the clock some was seen where the clock of the other page never was. Its colours tell it.
+  for (const [one, goes] of clocked)
+    if (goes === 'maybe' && likeness(one.glow, light) >= 0.85) one.when = next.ahead > 0 ? 'later' : 'sooner';
 
   // What both sides do in one place. Three pictures tell how much and in which colours.
   for (const group of groupsOf(across, at => loose[at], all)) {
@@ -672,7 +739,7 @@ export function compareScreens(old, next, { again, fickle, out } = {}) {
       turn = likeness(usual, its),
       // Chance alone turns the colours of the original by so much.
       own = twin ? likeness(mine, twin) : 1;
-    if (timesOf(times, 1) > 3 || turn < Math.min(0.85, own - 0.05))
+    if ((timesOf(times, 1) > 3 || turn < Math.min(0.85, own - 0.05)) && goesByClock(cells) !== 'yes')
       regions.push(
         describe(cells, {
           kind: 'moves',
@@ -779,6 +846,20 @@ export function compareScreens(old, next, { again, fickle, out } = {}) {
       if (squares.some(at => marks[at])) return 'differs';
       return squares.some(changes) ? 'moves' : squares.some(nearly) ? 'nearly' : 'same';
     };
+  const told = new Uint8Array(all),
+    // Chance says nothing against what is there at this moment.
+    tellPicked = (cells, kind, status) => {
+      const count = cells.reduce((sum, at) => sum + picked.counts[at], 0);
+      if (count < SMALL.speck * unit * unit) return;
+      for (const at of cells) told[at] = 1;
+      regions.push(describe(cells, { kind, status, pixels: count }));
+    },
+    isPicked = at => chance[at] && !told[at] && picked.counts[at] >= enough;
+  if (again?.told && old.told && next.told && !apart)
+    for (const box of barePlaces(old.told, again.told, next.told))
+      tellPicked(squaresOf(box).filter(isPicked), 'looks', 'different');
+  // Two versions of one game throw the same dice in the same order, so that even what chance decides is alike.
+  if (isChange) for (const cells of groupsOf(across, isPicked, all)) tellPicked(cells, 'chance', 'close');
   const pixels = places.reduce((sum, region) => sum + region.pixels, 0);
   return {
     status: worstOf(regions.map(region => region.status)),
@@ -1295,7 +1376,8 @@ export function compareSounds(parts) {
       const [before, after, at] = first;
       notes.push({
         kind: 'volume',
-        status: 'close',
+        // A quarter as loud, or four times: nobody takes that for the same.
+        status: Math.abs(20 * Math.log10(after / before)) >= 12 ? 'different' : 'close',
         sound: name,
         old: before,
         new: after,
@@ -1310,7 +1392,11 @@ export function compareSounds(parts) {
         times => Math.abs(times - now.length) > Math.max(2, 0.3 * times, Math.abs(plays.length - twins))
       )
     )
-      notes.push({ kind: 'times', status: 'close', sound: name, old: plays.length, new: now.length });
+      notes.push({
+        kind: 'times',
+        status: [plays.length, twins].every(times => timesOf(times, now.length) > 2) ? 'different' : 'close',
+        ...{ sound: name, old: plays.length, new: now.length }
+      });
   }
   for (const [name, plays] of counts[1]) {
     const [{ asLong, replaced, seconds }] = plays;

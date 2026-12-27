@@ -11,7 +11,7 @@ It does by itself what [the rewrite guide](REWRITE.md) has you do step by step. 
 You need these:
 
 - [Node.js](https://nodejs.org) 26 or newer. `node --version` in a terminal tells which one you have. If it is older than 26, install a new one from their page.
-- [Git](https://git-scm.com).
+- [Git](https://git-scm.com) 2.34 or newer. `git --version` tells which one you have.
 - One coding agent: [Claude Code](https://claude.com/claude-code) 2.1.314 or newer, [Codex](https://openai.com/codex), or the command line of WorkBuddy, [CodeBuddy Code](https://www.workbuddy.ai/docs/cli/). The desktop app of ChatGPT or Claude is enough as well, because it brings Codex or Claude Code along. The tool finds the ones that you have and calls them itself, so there is no model to set up and no key to enter.
 - The sources of the game.
 
@@ -20,6 +20,8 @@ Say the folder of the old project is called `boats` and holds `egretProperties.j
 ```sh
 npx --yes @egret/migrate@1.7.0 auto
 ```
+
+If Windows says that running scripts is disabled, write `npx.cmd` in place of `npx`, or use the Command Prompt.
 
 The new project goes beside it, as `boats-egret7`. The old one is only read. The [workbench](#the-workbench) opens in your browser. You can close it and come back at any time. The terminal shows its address. At the end you can play both games from there, and a folder beside the project, `boats-egret7-web`, is ready to go [on your web site](#put-it-on-your-web-site).
 
@@ -46,11 +48,11 @@ A piece becomes part of the game when all of this holds:
 - for every thing that the old files do it is written down which place of the new code does it. This table is `design/ledger.json` in the project;
 - no line uses or imitates `egret.*`, `eui.*` or `RES.*`, switches the type check off, or takes `any`;
 - no file of another piece was touched;
-- a second agent, which did not write it, compared it with the old code and found nothing grave.
+- a second agent, which did not write it, compared it with the old code, and whatever grave it found was given back to be mended. It looks twice at most. What it still finds the second time stands in the report, as nobody looks again once that is mended.
 
 Once all pieces on a way through the game are there, both games play it with the same steps, and what looks, sounds or counts differently goes back to an agent with the pictures. Then every interface is looked at again in a longer window and on the sharp screen of a phone, and in the end all ways are played once more. A way that the original itself does not play to its end in another window is left out there, and the report names it.
 
-An agent that brings nothing further thinks it through anew, then the other agent tries, and then the piece is set aside with the reason while the rest goes on. A difference that two agents in a row call beyond mending is set aside with their reasons too. Pieces set aside are the only ones that wait for you.
+An agent that brings nothing further thinks it through anew, then the other agent tries, and then the piece is set aside with the reason while the rest goes on. A difference that two agents in a row call beyond mending is set aside with their reasons too. Pieces set aside are the only ones that wait for you. If such a piece passes the type check and the tests, what is written of it joins the game all the same, so that the rest can go on.
 
 ## The workbench
 
@@ -90,8 +92,10 @@ Run it in the folder of the old project or of the new one. At the end the termin
 | --- | --- |
 | `finished` | Every piece is written and every way agrees with the original |
 | `needs you` | Some pieces or ways were set aside. All else is done |
+| `planned` | With `--until plan`: the project is begun and divided into pieces, and nothing is written yet |
 | `stopped` | You stopped it. The same command goes on |
-| `failed` | It could not go on. The message says why, and the same command tries again |
+
+The exit code is 0 for `finished` and `planned`, and 1 for the others. When it cannot go on, standard output is empty, and the last line of standard error is JSON with the code and the reason. The same command tries again.
 
 `finished` speaks of what was compared. The report also lists what was written and never seen at work in either game, such as a purchase or a season that is over. Try these yourself.
 
@@ -106,12 +110,12 @@ Run it in the folder of the old project or of the new one. At the end the termin
 | `--explore 1800` | So many seconds the tool plays the original by itself. The default is 900 |
 | `--steps ways/boss.mjs` | A way through the game that you wrote, compared like the others. It may also be added after the migration began |
 | `--until plan` | Stops once the project is begun and the pieces are laid out, before an agent writes anything |
-| `--no-judge`, `--no-scout` | Leaves out the second agent, or the agent that looks for the rest. `--judge` and `--scout` bring them back in a later run |
+| `--no-judge`, `--no-scout` | Leaves out the second agent, or the agent that looks for the rest. `--judge` and `--scout` bring them back in a later run. Once the new project is begun it is too late for `--scout`: add a way of your own with `--steps` |
 | `--no-open`, `--port 4900` | Does not open the page, or gives it this port. A port that is taken is replaced by another |
 | `--stay` | Leaves the page open when the run has ended. In a terminal that is the default |
 | `--show` | Only shows the page of a migration and changes nothing. To go on, run it again without this |
 | `--run <folder>` | Another folder for what the run knows |
-| `--title <name>`, `--id <short name>` | The name of the new project, and its short one in Latin letters. Without them it takes those of the original |
+| `--title <name>`, `--id <short name>` | The name of the new project, and its short one in Latin letters. Without them it takes those of the original. A later run may change the name |
 | `--wing <folder>`, `--engine <file>`, `--typescript <module>`, `--playwright <module>` | An Egret Wing, engine or module of your own in place of the one that would be fetched |
 
 `--view`, `--density`, `--storage`, `--query`, `--seed`, `--page`, `--old`, `--classic-modules`, `--online` and `--executable` mean the same as for [`study` and `review`](REWRITE.md). `auto --help` lists all of them.
@@ -120,16 +124,18 @@ Run it in the folder of the old project or of the new one. At the end the termin
 
 Open the project in Wing, or have an agent work on it. `AGENTS.md` says how the game is put together, and `docs/map.md` where the work of each old file is done now.
 
+The new project is a Git repository of its own, in which `auto` keeps every step as a version. Within a larger repository `guard` and `web` work as before, while `auto` stops and changes nothing: it would commit whatever else is open there.
+
 After a change, run `guard` in the folder of the new project. It shows what a player would notice:
 
 ```sh
 npx --yes @egret/migrate@1.7.0 guard
 ```
 
-It exports the game as it is and as it was kept last, plays both along the steps in `design/steps`, and compares pictures, sounds and values. The address, the save and the time of day are those of the migration, so you need not name them, and the old game is not needed any more. When nothing changed, it simply ends. Otherwise it ends with an error and opens a report with pictures: first whether something is broken, then what is different, each change once.
+It exports the game as it is and as it was kept last, plays both along the steps in `design/steps`, and compares pictures, sounds and values. The address, the save and the time of day are those of the migration, so you need not name them, and the old game is not needed any more. When nothing changed, it simply ends. When something did, or a way was not played to its end, it ends with an error (exit code 1) and opens a report with pictures: first whether something is broken, then what is different, each change once.
 
-- **All of it is what you want.** Run `guard --keep`. It writes the game as it is and the reasons for the changes into the project, commits them with Git, and compares with that from then on. After a commit of your own the next look begins there as well, only without the reasons.
-- **Some of it is not.** Mend it yourself, or tell the agents with the `auto --note` that the report gives you, and look again.
+- **All of it is what you want.** Run `guard --keep`. It writes the game as it is and the reasons for the changes into the project, commits them with Git, and compares with that from then on. Let it make the commit, and not `git commit`: `auto` leaves what you committed yourself as it is too, but no reason is written down, and it takes more work to find out.
+- **Some of it is not.** Mend it yourself, and look again. Or tell the agents with the `auto --note` that the report gives you. That commits your changes along with theirs, so look afterwards with the `guard --from` that the terminal gives you.
 - **A button has other words or another picture.** The ways still go through: the tool finds the new one where the old one stood. After `--keep` it asks for the new name at once.
 - **Not looked at to the end.** Some ways stop at the same place in both versions. This change did not break them, and the report lists them apart.
 

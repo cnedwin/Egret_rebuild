@@ -29,16 +29,17 @@ egret-migrate port --source <project or published web build> --out <new director
 
 ## auto, guard and web
 
-`auto` and `guard` run the commands below and may end with their codes too: `message` then begins with the name of the command. After you have settled the cause, the same `auto` command goes on where it was.
+`auto` runs `study`, `rewrite` and `review` below. When one of them fails, the code of `auto` is `AUTO_STEP`, and `message` begins with the name of that command and gives its words. `guard` compares by itself, so it ends with codes such as `REVIEW_OUTPUT` or `COMPARE_BROWSER`. After you have settled the cause, run the same command again. `auto` goes on where it was.
 
 | Code | What the tool found | What to do |
 | --- | --- | --- |
 | `AUTO_ARGUMENTS` | An option cannot be used: the folder of `--source` has no `egretProperties.json`, that of `--run` belongs to another migration, or a file of `--steps` is missing, has the name of another one or imports something outside its folder. | Correct what `message` names. In the folder of the old project, neither `--source` nor `--out` is needed. |
-| `AUTO_OUTPUT` | The new project or the folder of the migration already holds something else, or lies in the old project. | Name a new folder outside with `--out` or `--run`, as `message` says. |
+| `AUTO_OUTPUT` | The new project or the folder of the migration already holds something else, or lies in the old project. Or a new project that was begun is no longer in its place. | Name a new folder outside with `--out` or `--run`, or move the new project back, as `message` says. |
 | `AUTO_RUNNING` | Another process works on this migration. `message` names it, and the address of its page. | Look at that page, or stop the process with Ctrl+C first. If that process is something else, delete `running.json` in the folder of the migration. |
 | `AUTO_STATE` | The folder of the migration was written by a version that keeps its notes in another form. | Go on with the version that began it, or begin in a new folder. |
-| `AUTO_GIT` | Git is missing, or it refused a step in the new project. | Install [Git](https://git-scm.com). Otherwise read what Git says in `message`, for instance of a file that another program holds open. |
+| `AUTO_GIT` | Git is missing or older than 2.34, the new project belongs to a larger repository by now, or Git refused a step in it. | Install or update [Git](https://git-scm.com), open a new terminal, and run the same command there. Otherwise do what `message` says, for instance close a program that holds a file open. |
 | `AUTO_INSTALL` | npm could not install a tool, or it cannot be used afterwards. `message` says why: no connection, a full disk, a folder that may not be written to, or a file that is not on the network yet. It tries again by itself for a while when the connection was lost or a file was released just now. | Do what `message` says and press **Try again**, or run `auto` again. What was fetched is kept. You can also install the package yourself and say where it is with `--typescript`, `--playwright`, `--engine` or `--wing`. |
+| `AUTO_BROWSER` | This computer has no Chrome or Edge, and a browser could not be fetched. | Check the network and run the same command again, or install Chrome or Edge yourself. |
 | `AUTO_WING` | Egret Wing was not found under `--wing`, did not start, or refused a request. | Read `wing/wing.log` in the folder of the migration. |
 | `AUTO_ENGINE` | Wing could not fetch the engine that the project needs. | Check the network and run the command again. |
 | `AUTO_AGENT` | There is no agent on this computer to write the game, or `--agent` names something else. | Install the command line of Claude Code, Codex or WorkBuddy, and run the command again. `--agent` takes `claude`, `codex`, `workbuddy` or a module that exports a function. |

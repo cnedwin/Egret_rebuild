@@ -86,7 +86,9 @@ function clockOf(game: PlayGame): Clock {
     isKnown = false,
     frame = 0,
     // The last step of a frame has the number of its pictures, also when a stall leaves the others out.
-    step = 0;
+    step = 0,
+    // What the clock went by before the player left.
+    kept: [number, boolean] = [ahead, isNew];
   const pace: Pace = {
     now() {
       if (isFrame) return { frame, step };
@@ -114,9 +116,12 @@ function clockOf(game: PlayGame): Clock {
       return run;
     },
     hold(away) {
+      if (away && !isHeld) kept = [ahead, isNew];
       isHeld = away;
-      // The next frame goes by the clock of the page, so it makes up for all that the engine leaves out.
-      if (away) [ahead, isNew] = [Infinity, true];
+      // The next frame goes by the clock of the page, so it makes up for all that the engine leaves out. A game that is
+      // paused stands still, and goes on from there.
+      if (!away && game.paused) [ahead, isNew] = kept;
+      else if (away) [ahead, isNew] = [Infinity, true];
     },
     renew() {
       if (game.time < time) [moves, others].forEach(runs => runs.clear());

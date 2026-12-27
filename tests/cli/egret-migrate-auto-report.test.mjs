@@ -56,7 +56,7 @@ function ended(more = {}) {
       ...{ title: 'Boats <7>', engine: '7.6.0', screens, decisions, unreachable: ['The end of the last level'] },
       jobs: [
         ...[job('Home'), job('Shop'), way('01'), way('02')],
-        { ...way('phone'), id: 'window-phone', names: ['390x844'], view: '390x844', density: 3 },
+        { ...way('phone'), id: 'window-phone', names: ['390x844'], view: '390x844', density: 3, steps: ['01.mjs'] },
         way('w1', { asked: '「Set sail」改成「出航」', met: true }),
         way('w2', { asked: '背景再亮一点？', maybe: true })
       ],
@@ -94,7 +94,7 @@ test('the page of the report speaks to the owner of the game, and runs nothing',
   assert.match(page, /<title>Boats &lt;7&gt;/);
   assert.match(told, /已经是白鹭 7\.6\.0 的游戏了，可以接着往下做。/);
   assert.match(told, /比了 4 幅画面：1 幅一致，3 幅画面有意和原作不同/);
-  assert.match(told, /走了 2 条走法.*；还换成 390×844 的屏幕各走了一遍。/);
+  assert.match(told, /走了 2 条走法，每一条都是从打开游戏开始的一串点击；换成 390×844 的屏幕，又走了其中 1 条。/);
   assert.match(told, /数出 4 个功能点，新作里都有了着落；试玩时见过其中 3 个运行。/);
   // Whoever was never asked to do anything did nothing.
   assert.match(told, /Claude Code 干了 8 次活，Codex 干了 1 次活。/);
@@ -107,14 +107,17 @@ test('the page of the report speaks to the owner of the game, and runs nothing',
   assert.equal(told.match(/背景再亮一点/g).length, 1, 'a word that became a job is told once');
   assert.match(told, /别加新的声音/);
   assert.doesNotMatch(told, /存档坏了/, 'what was taken back is no difference');
-  const enter = 'cd &quot;/games/boats 7&quot; egret-migrate';
-  assert.ok(told.includes(`${enter} auto --note "`) && told.includes(`${enter} guard `));
+  // Each command says which game it is about, so that it can be copied into any folder.
+  const mark = process.platform === 'win32' ? '&quot;' : '&#39;',
+    isTold = words => told.includes(` egret-migrate ${words.replaceAll("'", mark)} `);
+  assert.ok(isTold("auto --run '/games/boats 7-migration' --note '想改什么，写在这里'"));
+  assert.ok(isTold("guard --project '/games/boats 7'"));
   assert.match(told, /放到网上 运行下面的命令，会做出一个能放到网上的文件夹：/);
-  assert.ok(told.includes(`${enter} web `));
+  assert.ok(isTold("web --project '/games/boats 7'"));
   const web = { folder: '/games/boats 7-web', files: 35, bytes: 2_297_815 };
   assert.match(
     plain(ended({ web }).page(true)),
-    /一共 35 个文件，2\.3 MB： \/games\/boats 7-web 把里面的全部文件传到你的网站上.*老玩家的存档.*以后改了游戏，重新做一份： cd .*egret-migrate web /
+    /一共 35 个文件，2\.3 MB： \/games\/boats 7-web 把里面的全部文件传到你的网站上.*老玩家的存档.*以后改了游戏，重新做一份： egret-migrate web --project /
   );
   assert.match(told, /全部截图和工作进度都在下面这个文件夹里.*就可以删掉它，不影响游戏。 \/games\/boats 7-migration /);
   // Pictures lie beside the page, under whatever name.

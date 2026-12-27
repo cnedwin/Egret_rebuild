@@ -5,6 +5,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isFile } from '../classic-project.mjs';
 import { rm } from '../files.mjs';
+import { notesOf } from '../rewrite/review.mjs';
 import { reviewSummary } from '../rewrite/review-report.mjs';
 import { readJson } from './gates.mjs';
 import { doAct } from './acts.mjs';
@@ -98,8 +99,8 @@ const STAYS = [
 /** What the terminal says once somebody has ended it there or on the page. */
 const OVER = {
   auto: [
-    'That is all. To change something later, run the same command again.',
-    '收工了。以后想接着改，再运行同一条命令。'
+    'That is all. To change something later, run it again with --note "What you want".',
+    '收工了。以后想接着改，加上 --note "想改什么" 再运行一次。'
   ],
   show: ['The page is closed.', '网页已经关上了。']
 };
@@ -153,17 +154,63 @@ const inChinese = run => speaksChinese(run.options.language);
 /** Whether a migration was begun to `out`. */
 const isBegun = out => isFile(path.join(`${out}-migration`, 'run.json'));
 
+/** Where the migration of a new project lies, as the project itself says. */
+function runOf(project) {
+  const { migration } = notesOf(project),
+    run = migration && path.resolve(project, migration);
+  return run && isFile(path.join(run, 'run.json')) ? run : undefined;
+}
+
+/** The migrations of an old project that were begun to other folders beside it. */
+function begunFrom(old) {
+  const beside = path.dirname(old);
+  return fs
+    .readdirSync(beside, { withFileTypes: true })
+    .filter(one => one.isDirectory() && isFile(path.join(beside, one.name, 'run.json')))
+    .flatMap(one => {
+      try {
+        const run = path.join(beside, one.name),
+          { options } = readJson(path.join(run, 'run.json'));
+        return options?.source && path.resolve(options.source) === path.resolve(old) ? [{ out: options.out, run }] : [];
+      } catch {
+        return [];
+      }
+    });
+}
+
 /**
  * The migration that somebody means who names no folder: they are in the old project, whose new one goes beside it, or
  * in the new one.
  */
-export function placeOf({ source, out, run, show }, here = process.cwd()) {
+export function placeOf({ source, out, run, show, note }, here = process.cwd()) {
   // A migration that was begun knows its old project, and to look at one takes none.
   if (run || (out && (source || show || isBegun(out)))) return {};
   const old = source ?? here,
     isOld = isFile(path.join(old, 'egretProperties.json'));
-  if (isOld) return { source: old, out: out ?? `${old}-egret7` };
+  if (isOld) {
+    if (out || isBegun(`${old}-egret7`)) return { source: old, out: out ?? `${old}-egret7` };
+    const known = [
+      ...begunFrom(old),
+      ...(runOf(`${old}-egret7`) ? [{ out: `${old}-egret7`, run: runOf(`${old}-egret7`) }] : [])
+    ];
+    if (known.length > 1)
+      refuseIn(
+        'MIGRATE_ARGUMENTS',
+        `Several migrations of this project were begun. Say which one to go on with: ${known.map(one => `--out ${one.out}`).join(', or ')}`,
+        `这个工程做过几次迁移。请说明接着做哪一次：${known.map(one => `--out ${one.out}`).join('，或者 ')}`
+      );
+    // Whoever says something to a migration means one that was begun. A new one would take hours.
+    if (!known.length && note?.length)
+      refuseIn(
+        'MIGRATE_ARGUMENTS',
+        `No migration of this project was begun beside it. If its new project is elsewhere, run this in the folder of that one. To begin one now with these words, add --out "${old}-egret7".`,
+        `这个旧工程旁边还没有做过迁移。如果新工程放在别处，就到那个新工程的文件夹里运行这条命令。想现在从头做一次，并带上这句话，就加上 --out "${old}-egret7"。`
+      );
+    return known.length ? { source: old, ...known[0] } : { source: old, out: `${old}-egret7` };
+  }
   if (!source && !out && isBegun(here)) return { out: here };
+  // The project knows where its migration lies, also when `--run` had it elsewhere.
+  if (!source && !out && runOf(here)) return { out: here, run: runOf(here) };
   if (!source && !out && isFile(path.join(here, 'run.json'))) return { run: here };
   // Somebody may be one folder above it.
   const near = fs
@@ -311,7 +358,7 @@ export async function runAuto(given, { command } = {}) {
             if (event && isNews(event)) tell(lineOf(event, state.run.jobs, chinese));
           });
           // As if it were said on the page: once nobody works any more, it takes somebody to do it.
-          for (const text of notes.splice(0)) act('note', { text });
+          for (const text of notes.splice(0)) act('note', { text, given: true });
           if (server) server.follow(state);
           else {
             server = await serve(state, { act: (what, body) => act(what, body) });
@@ -414,7 +461,12 @@ export async function runGuard(given) {
       report = { ...summary, report: page, details, ...told };
     lastLines('guard', report, { chinese }).forEach(tell);
     // Somebody at a terminal sees what has changed right away. Where nothing has, there is nothing to see.
-    if (!noOpen && process.stdout.isTTY && process.stderr.isTTY && !['same', 'close'].includes(report.status))
+    if (
+      !noOpen &&
+      process.stdout.isTTY &&
+      process.stderr.isTTY &&
+      (!['same', 'close'].includes(report.status) || told.small)
+    )
       showPage(pathToFileURL(page).href);
     return report;
   } catch (error) {
