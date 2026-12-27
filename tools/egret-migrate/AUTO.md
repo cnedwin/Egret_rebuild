@@ -60,6 +60,7 @@ Nothing here has to be pressed. If you want to have a say, these are there:
 | **Change it so** | Write what you would like, also for a screen that agrees already. An agent gets the screen with your words, and the way is played again |
 | **For you to look at** | Questions of the agents and pieces that were set aside. It goes on without your answer |
 | The line at the bottom | Tells all agents something, from their next turn on |
+| **Tell me when it is done** | Your browser shows a message once the run has ended, or when something first waits for you while the page is out of sight. Leave the page open for it |
 | **Pause**, **Stop** | Pause lets every agent end its turn first. Stop ends the run, and the same command goes on |
 
 The page follows the language and the light or dark look of your browser, and works on a small window too.

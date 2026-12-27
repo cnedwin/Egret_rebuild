@@ -163,6 +163,30 @@ function headline() {
   return of(RUN_WORDS[status]) + timeLeft();
 }
 
+/* Somebody who does something else meanwhile */
+
+const canCall = () => 'Notification' in window && Notification.permission !== 'denied',
+  isToCall = () => canCall() && Notification.permission === 'granted' && remember('migrate-call') === 'yes';
+/** What is worth calling somebody for, as it was when the page looked last. */
+let toldOf;
+function call() {
+  const waits = run.jobs.filter(job => job.status === 'aside').length + run.questions.filter(one => !one.answer).length,
+    before = toldOf;
+  toldOf = { status: run.status, waits };
+  if (!before || !isToCall()) return;
+  const ended = before.status === 'running' && !['running', 'stopped'].includes(run.status);
+  // The first thing that waits is enough. It goes on without an answer, so there is no hurry with the others.
+  if (!ended && !(document.hidden && !before.waits && waits)) return;
+  const note = new Notification(run.title ?? 'Egret Migrate', {
+    body: ended ? headline() : say('Something for you to look at. It goes on meanwhile.', '有一处想请你看一眼，其余的照样在做。'),
+    tag: 'egret-migrate'
+  });
+  note.onclick = () => {
+    window.focus();
+    note.close();
+  };
+}
+
 /* The river */
 
 function drawRiver() {
@@ -177,6 +201,8 @@ function drawRiver() {
   text($('pause'), run.paused ? say('Go on', '继续') : say('Pause', '歇一下'));
   text($('stop'), say('Stop', '停下'));
   text($('language'), say('中文', 'English'));
+  $('call').hidden = !canCall() || run.status !== 'running' || gone;
+  text($('call'), isToCall() ? say('You will be told', '到时会叫你') : say('Tell me when it is done', '做完叫我'));
   $('wait').hidden = !run.waiting;
   if (run.waiting) {
     const left = run.waiting.since + run.waiting.minutes * 60_000 - Date.now();
@@ -845,6 +871,7 @@ function draw() {
   drawStory();
   drawAlbum();
   drawTalk();
+  call();
 }
 let soon;
 const drawSoon = () =>
@@ -855,6 +882,12 @@ const drawSoon = () =>
 
 $('pause').onclick = () => act(run.paused ? 'continue' : 'pause');
 $('stop').onclick = () => act('stop');
+$('call').onclick = async () => {
+  const wanted = !isToCall();
+  if (wanted && (await Notification.requestPermission()) !== 'granted') return draw();
+  remember('migrate-call', wanted ? 'yes' : 'no');
+  draw();
+};
 $('more').onclick = () => {
   whole = !whole;
   $('story').dataset.key = '';
