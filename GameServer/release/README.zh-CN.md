@@ -10,6 +10,8 @@
 
 EGS 0.8.4 的 npm 和 GitHub Packages 客户端都固定依赖 `@egret/engine@7.6.0`。新工程使用同版 2D 模块。游戏和客户端共用一份 7.6.0 引擎，无需为 EGS 设置 `overrides`。请先核对[发行版本](https://github.com/cnedwin/Egret_rebuild/releases)和所选渠道中的包。安装客户端需要访问公共 npm。
 
+新工程随附的 `client/engine.mjs` 使用 Studio 预设，不含可选的 `@egret/engine/display`。需要该入口的 npm 工程应从游戏和客户端共用的 `@egret/engine@7.6.0` 导入，避免再加载一份独立引擎。
+
 引擎 7.5.0 工程请保留 [EGS 0.8.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.3) 和 RSDK 1.3.0。引擎 7.4.0 工程请保留 [EGS 0.8.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.2) 和 RSDK 1.2.1。引擎 7.3.2 配套 [EGS 0.8.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.1) 和 RSDK 1.2.0。引擎 7.3.1 配套 [EGS 0.8.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.0)。
 
 **暂时保留 0.8.3 客户端时。** 已发布的 0.8.3 客户端依赖引擎 7.5.0。如果游戏已升级到 7.6.0，请在安装前将以下设置写入工程的 `package.json`。使用 GitHub Packages 时，把两处包名改为 `@cnedwin/egret-egs-client`。
@@ -28,7 +30,7 @@ EGS 0.8.4 的 npm 和 GitHub Packages 客户端都固定依赖 `@egret/engine@7.
 
 运行 `npm ls @egret/engine` 应只看到 7.6.0。升级到 0.8.4 客户端时，删除上面为旧客户端添加的覆盖项，保留其他依赖设置。
 
-目标配套为 Wing 1.9.0。移动端请选用明确支持引擎 7.6.0 的 RSDK 套件。RSDK 1.3.0 只接受 7.5.0。请以各产品的发行页和实际安装版本为准。
+目标配套为 Wing 1.9.0。引擎 7.6.0 的移动端工程配套 [RSDK 1.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.1)。RSDK 1.3.0 只接受 7.5.0。请以各产品的发行页和实际安装版本为准。
 
 Wing 1.8.1 的 Windows 完整安装包内置 EGS 0.8.3。应用内更新保留原有宿主。要在 Wing 中测试 0.8.4，请把 `EGS_BIN` 设为 0.8.4 可执行文件的绝对路径，把 `EGS_PROJECT` 设为含 `game.json` 的同版工程目录的绝对路径。Wing 1.5.1 用户请在独立终端运行 CLI。
 

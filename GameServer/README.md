@@ -6,7 +6,7 @@ English | [简体中文](README.zh-CN.md)
 
 Keep a table number across matches, reject stale grants and let a server referee rule without occupying a seat. Fleet can place new rooms across hosts and show capacity in the operator console. Clients can retry through configured backup endpoints. [Match lifecycle](docs/table-generations.md) · [Deployment and recovery](deploy/README.md) · [Capacity criteria](docs/density.md)
 
-Both EGS 0.8.4 clients pin `@egret/engine@7.6.0`. New projects use the matching 2D module. The scene and `joinGameRoom` must share one engine. Keep [EGS 0.8.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.3) and RSDK 1.3.0 for Engine 7.5.0. A client-only upgrade can keep the 0.8.3 host. See [upgrade and rollback](release/README.md).
+Both EGS 0.8.4 clients pin `@egret/engine@7.6.0`. New projects use the matching 2D module. Use RSDK 1.3.1 for mobile builds. The scene and `joinGameRoom` must share one engine. Keep [EGS 0.8.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.3) and RSDK 1.3.0 for Engine 7.5.0. A client-only upgrade can keep the 0.8.3 host. See [upgrade and rollback](release/README.md).
 
 Try [Starspan](docs/agent-workflow.md), a four-by-four board for eight players. The active player places one piece. The server scores each move and keeps the legal choices private. Wing can fill unoccupied seats for a solo preview or leave them open with `--no-hold` to test a real shortage.
 

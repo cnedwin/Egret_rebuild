@@ -10,6 +10,8 @@ Keep a table number across matches, reject stale grants and let a server referee
 
 Both EGS 0.8.4 clients pin `@egret/engine@7.6.0`. New projects use the matching 2D module. A game on 7.6.0 shares one engine with the client without an EGS `overrides` entry. Check the [release list](https://github.com/cnedwin/Egret_rebuild/releases) and your chosen registry before installing. Client installation requires access to public npm.
 
+A new project’s `client/engine.mjs` uses the Studio preset, which omits the optional `@egret/engine/display` entry. If an npm project needs this entry, import it from the same `@egret/engine@7.6.0` installation the game and client share. Avoid loading a second standalone engine.
+
 Keep [EGS 0.8.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.3) and RSDK 1.3.0 for Engine 7.5.0. Keep [EGS 0.8.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.2) and RSDK 1.2.1 for Engine 7.4.0. Use [EGS 0.8.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.1) and RSDK 1.2.0 for Engine 7.3.2, and [EGS 0.8.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.0) for Engine 7.3.1.
 
 **If you need to keep the 0.8.3 client.** The published client depends on Engine 7.5.0. If the game already uses 7.6.0, add the following to the project’s `package.json` before installing. With GitHub Packages, write `@cnedwin/egret-egs-client` in both places.
@@ -28,7 +30,7 @@ Keep [EGS 0.8.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.
 
 Check that `npm ls @egret/engine` lists only 7.6.0. When upgrading to the 0.8.4 client, remove the override for the old client and keep any unrelated overrides.
 
-EGS 0.8.4 targets Wing 1.9.0. For mobile builds, use an RSDK kit that explicitly supports Engine 7.6.0. RSDK 1.3.0 requires 7.5.0. Check each product’s release page and the versions you have installed.
+EGS 0.8.4 targets Wing 1.9.0. Use [RSDK 1.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.1) for mobile builds with Engine 7.6.0. RSDK 1.3.0 requires 7.5.0. Check each product’s release page and the versions you have installed.
 
 The full Wing 1.8.1 Windows installer includes the EGS 0.8.3 host. In-app updates keep the original host. To test 0.8.4 in Wing, set `EGS_BIN` to the absolute path of the 0.8.4 executable and `EGS_PROJECT` to the absolute path of the matching project directory containing `game.json`. With Wing 1.5.1, run the CLI in a separate terminal.
 
