@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-27",
+  "en": {
+    "title": "Wing shows a lantern while Fogharbor Lamplighter prepares the voyage",
+    "body": "The template waits for the field artwork before drawing the sea and the combat display together at the current window size. Players can keep the same finger down to steer after leaving the title. Browser checks now follow the first action through loading and play, and distinguish preview frames, saved edits in two windows, model activation and Retro layout saves."
+  },
+  "zh": {
+    "title": "Wing《雾港借火人》出航时先亮起引航灯",
+    "body": "模板等战场素材就绪后，按窗口的最新尺寸一起绘制海面和战斗界面。从标题页拖动出航时，可以一直按住同一根手指继续走位。浏览器测试跟踪首次操作、加载和进入对局的过程，并分别核对预览帧、双窗口编辑落盘、模型启用和复古编辑器布局保存。"
+  }
+}

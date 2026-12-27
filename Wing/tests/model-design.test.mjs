@@ -1220,19 +1220,38 @@ test('the panel tells which way a model was made, and opens one made from code a
   await modal.getByRole('button', { name: '生成预览' }).click();
   await ready.waitFor();
   assert.match(await route.innerText(), /^写出的代码没能做成模型，这一稿改用部件参数拼装/);
-  const beforeRegeneration = requests.length;
-  // The code worker alone can take 135 seconds. Check the generation result before waiting for its label.
-  const [response] = await Promise.all([
-    page.waitForResponse(r => r.url().endsWith('/model-design') && r.request().postDataJSON()?.action === 'preview', {
-      timeout: 180_000
-    }),
-    modal.getByRole('button', { name: '重新生成' }).click()
-  ]);
-  const preview = await response.json();
-  const regeneration = requests.slice(beforeRegeneration);
-  assert.equal(response.status(), 200, previewFailure(regeneration, preview.error));
-  assert.equal(preview.route, 'code', previewFailure(regeneration, preview.instead));
-  await route.getByText('这一稿由代码建成').waitFor();
+  // Regeneration keeps its worker allowance. Refinement shares its original application deadline across all phases.
+  async function codeDraft(action, name) {
+    const before = requests.length;
+    const started = Date.now();
+    const remaining = () => ({ timeout: Math.max(1, 120_000 - (Date.now() - started)) });
+    const wait = action === 'refine' ? remaining : () => ({});
+    const [response] = await Promise.all([
+      page.waitForResponse(
+        r =>
+          r.url().endsWith('/slots/lantern-bearer-3d/model-design') &&
+          r.request().method() === 'POST' &&
+          r.request().postDataJSON()?.action === action,
+        action === 'preview' ? { timeout: 180_000 } : remaining()
+      ),
+      modal.getByRole('button', { name, exact: true }).click()
+    ]);
+    const received = Date.now();
+    t.diagnostic(`${action} HTTP ${response.status()} in ${received - started} ms`);
+    const draft = await response.json();
+    const problem = previewFailure(requests.slice(before), draft.error || draft.instead);
+    const reason = problem ? `${action} — ${problem.slice(0, 600)}` : action;
+    assert.equal(response.status(), 200, reason);
+    assert.equal(draft.route, 'code', reason);
+    await route.getByText('这一稿由代码建成').waitFor(wait());
+    await modal.locator('canvas').waitFor(wait());
+    const alert = modal.getByRole('alert').first();
+    await ready.or(alert).first().waitFor(wait());
+    if (await alert.isVisible()) assert.fail(`${action} — ${(await alert.innerText()).slice(0, 300)}`);
+    t.diagnostic(`${action} ready to apply ${Date.now() - received} ms after reply`);
+    return wait;
+  }
+  await codeDraft('preview', '重新生成');
   await modal.getByText(/1 件 · 1,024 个三角形/).waitFor();
   assert.equal(await modal.getByText(/件曲面/).count(), 0);
   await ready.click();
@@ -1253,8 +1272,8 @@ test('the panel tells which way a model was made, and opens one made from code a
   requests.length = 0;
   answers.push(ball('0xcc8833'));
   await modal.getByLabel('精修要求').fill('换成琥珀色');
-  await modal.getByRole('button', { name: '局部精修' }).click();
-  await ready.click();
+  const remaining = await codeDraft('refine', '局部精修');
+  await ready.click(remaining());
   await modal.waitFor({ state: 'detached' });
   assert.equal(requests.length, 1);
   assert.equal(JSON.parse(requests[0].userPrompt).source, ball('0x3366aa'));

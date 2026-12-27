@@ -121,6 +121,7 @@ async function open(t, { template = false, prepare } = {}) {
     page,
     home,
     dir,
+    onTiming: server.onTiming,
     id: name => page.getByTestId(name),
     errors,
     asked,
@@ -133,28 +134,66 @@ async function open(t, { template = false, prepare } = {}) {
 }
 // The library can load while the frame is still navigating. Wait for the game itself, and for a hit
 // at the intended drop point when dragging. A body from the preceding navigation can disappear here.
-async function stageReady(page, pick = false, frame = 'main-stage-iframe') {
+async function stageReady(page, { pick = false, frame = 'main-stage-iframe', reload } = {}) {
   const body = page.frameLocator(`[data-testid="${frame}"]`).locator('body');
+  const iframe = page.getByTestId(frame);
   const until = Date.now() + 60000;
+  let last, navigationError;
   while (Date.now() < until) {
-    const status = await body
-      .evaluate(
-        (_, pick) => {
-          if (new URLSearchParams(location.search).get('project') !== 'five-lanterns') return false;
-          if (window.__stageBootError) return String(window.__stageBootError);
-          const game = window.__wingController;
-          if (!game?.runtime.rawGame || !game.runtime.frameCount) return false;
-          return !pick || Boolean(game.pickEntity(innerWidth / 2, innerHeight * 0.87));
+    try {
+      last = await body.evaluate(
+        (body, pick) => {
+          const controller = window.__wingController;
+          const runtime = controller?.runtime;
+          const game = runtime?.rawGame;
+          const loop = game?.browser?.loop;
+          const snapshot = loop?.snapshot();
+          return {
+            url: location.href,
+            document: performance.timeOrigin,
+            navigation: performance.getEntriesByType('navigation')[0]?.type,
+            connected: body.isConnected && body.ownerDocument === document,
+            error: window.__stageBootError,
+            loop: loop?.state,
+            paused: {
+              studio: runtime?.pausedByStudio,
+              hub: runtime?.hubVisible,
+              preview: runtime?.previewPaused,
+              modal: runtime?.modalPaused,
+              shell: runtime?.shellPaused,
+              game: game?.paused
+            },
+            updates: runtime?.frameCount ?? 0,
+            frames: snapshot?.frames ?? 0,
+            firstSubmitMs: game?.browser?.getStartupTiming?.().firstSubmitMs,
+            lastSerial: game?.browser?.host?.getStatus().lastSerial,
+            hit:
+              !pick || Boolean(game && runtime.frameCount && controller.pickEntity(innerWidth / 2, innerHeight * 0.87))
+          };
         },
         pick,
         { timeout: 2000 }
-      )
-      .catch(() => false);
-    if (typeof status === 'string') assert.fail(status);
-    if (status) return;
+      );
+      last.expected = await iframe.evaluate(el => el.src, undefined, { timeout: 2000 });
+    } catch (error) {
+      // The old body can disappear between resolving the iframe and checking the document.
+      if (!/TimeoutError|execution context was destroyed|detached|navigation/i.test(String(error))) throw error;
+      navigationError = error.message.split('\n')[0];
+      await page.waitForTimeout(100);
+      continue;
+    }
+    const current =
+      last.connected && last.url === last.expected && new URL(last.url).searchParams.get('project') === 'five-lanterns';
+    if (current && last.error) assert.fail(last.error);
+    // location.reload() keeps both the URL and the frame. A sibling or the old document cannot satisfy this wait.
+    const reloaded =
+      !reload || (last.document !== reload.document && last.url === reload.url && last.navigation === 'reload');
+    if (current && reloaded && last.updates > 0 && last.frames > 0 && Number.isFinite(last.firstSubmitMs) && last.hit)
+      return last;
     await page.waitForTimeout(100);
   }
-  assert.fail(pick ? 'no object at the shader drop point' : 'five-lanterns did not draw a frame');
+  const problem = pick ? 'no object at the shader drop point' : 'five-lanterns did not draw a frame';
+  assert.fail(problem + ' ' + JSON.stringify({ frame, reload, last, navigationError }));
 }
 
 /** Opens the panel and adds one effect. Report a failed save at its source instead of waiting for the editor. */
@@ -482,7 +521,7 @@ test('a saved change to a bound uniform restarts the stage once, whichever reply
   const all = await open(t, { prepare: singleObject });
   const { page, id, stages, until, errors, asked } = all;
   await withEffect(all, 'dissolve');
-  await stageReady(page, true);
+  await stageReady(page, { pick: true });
   await putOn(all);
   const editor = id('shader-editor');
   const frame = id('main-stage-iframe');
@@ -520,7 +559,7 @@ test('a saved change to a bound uniform restarts the stage once, whichever reply
       }
     }
     await until('a new stage', () => stages() > loaded);
-    await stageReady(page, true);
+    await stageReady(page, { pick: true });
     const revision = url => Number(new URL(url).searchParams.get('t'));
     assert.equal(revision(await frame.getAttribute('src')), revision(src) + 1);
     assert.equal(stages(), loaded + 1);
@@ -573,7 +612,7 @@ test('the portal sample loads project textures on the isolated stage origin', {
     assert.deepEqual(failed, []);
   }
   // A stage can restart after receiving the request, before it has returned any pixels.
-  await page
+  const reload = await page
     .frameLocator('[data-testid="main-stage-iframe"]')
     .locator('body')
     .evaluate(() => {
@@ -586,16 +625,18 @@ test('the portal sample loads project textures on the isolated stage origin', {
         },
         true
       );
+      return { document: performance.timeOrigin, url: location.href };
     });
   const restarted = all.stages();
   await checkPicture(async () => {
     await all.until('the requested stage reload', () => all.stages() > restarted);
-    await stageReady(page);
+    const next = await stageReady(page, { reload });
+    t.diagnostic(JSON.stringify({ reload, next }));
   });
   assert.ok(all.stages() > restarted);
   await id('mode-retro').click();
   await id('retro-tab-shader').click();
-  await stageReady(page, false, 'shader-stage');
+  await stageReady(page, { frame: 'shader-stage' });
   // The new material must open as far as the last slider edit, even if its picture was still loading.
   const opening = page.locator('[data-param=open] input[type=number]');
   await opening.fill('0');
@@ -628,7 +669,7 @@ test('a dropped shader keeps the pictures chosen for its object, and follows its
   await withEffect(all, 'portal');
   await id('shader-back').click();
   const worn = () => Object.values(JSON.parse(read('layout.json')).overrides ?? {}).find(one => one?.shader);
-  await stageReady(page, true);
+  await stageReady(page, { pick: true });
   // A cold shader can finish after the fallback for stages that cannot pick an object.
   await page
     .frameLocator('[data-testid="main-stage-iframe"]')
@@ -706,17 +747,55 @@ test('two windows of one game see each other, and neither loses a draft', { skip
     async () => (await second.locator('[data-param=progress] input[type=number]').inputValue()) === '0.4'
   );
 
-  const text = read('src/shaders/dissolve.ts');
-  await theirs.fill(text + '// theirs\n');
-  await id('shader-editor').fill(text + '// ours\n');
-  await id('shader-save').click();
-  await until('our file', () => read('src/shaders/dissolve.ts').endsWith('// ours\n'));
+  const file = 'src/shaders/dissolve.ts';
+  const text = read(file);
+  const ours = text + '// ours\n';
+  const other = text + '// theirs\n';
+  // A click alone says nothing about which edit was sent or whether the server accepted it.
+  async function save(owner, label, baseContent, content) {
+    const endpoint = '/api/projects/five-lanterns/files';
+    const started = Date.now();
+    const timing = [];
+    const matches = request => request.method() === 'POST' && new URL(request.url()).pathname === endpoint;
+    const sent = request => {
+      if (matches(request)) timing.push({ phase: 'sent', ms: Date.now() - started });
+    };
+    owner.on('request', sent);
+    const unsubscribe = all.onTiming(({ endpoint: path, id, phase, at, status }) => {
+      if (path === endpoint) timing.push({ id, phase, ms: Math.round(at - started), status });
+    });
+    try {
+      const [response] = await Promise.all([
+        owner
+          .waitForResponse(r => matches(r.request()))
+          .then(async reply => {
+            if (!reply.ok()) assert.fail(`${label} HTTP ${reply.status()} ${(await reply.text()).slice(0, 300)}`);
+            return reply;
+          }),
+        owner
+          .getByTestId('shader-save')
+          .click()
+          .then(() => until(label, () => read(file) === content))
+      ]);
+      const edit = response.request().postDataJSON();
+      assert.equal(edit.filePath, file, label);
+      assert.equal(edit.content, content, label);
+      assert.equal(edit.baseContent, baseContent, label);
+      assert.equal(read(file), content, label + ' on disk');
+    } finally {
+      owner.off('request', sent);
+      unsubscribe();
+      t.diagnostic(`${label} after ${Date.now() - started} ms ${JSON.stringify(timing)}`);
+    }
+  }
+  await theirs.fill(other);
+  await id('shader-editor').fill(ours);
+  await save(page, 'our file', text, ours);
   await second.getByTestId('shader-conflict').waitFor();
-  assert.equal(await theirs.inputValue(), text + '// theirs\n');
+  assert.equal(await theirs.inputValue(), other);
   await second.getByTestId('shader-keep-mine').click();
-  await second.getByTestId('shader-save').click();
-  await until('their file', () => read('src/shaders/dissolve.ts').endsWith('// theirs\n'));
-  await until('their text here', async () => (await id('shader-editor').inputValue()).endsWith('// theirs\n'));
+  await save(second, 'their file', ours, other);
+  await until('their text here', async () => (await id('shader-editor').inputValue()) === other);
   assert.deepEqual([asked, errors], [[], []]);
 });
 

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright-core';
 import { createWingServer, ROOT_DIR } from '../server/index.mjs';
 import { isolateWingHome } from './wing-home.mjs';
@@ -172,12 +173,83 @@ test('Retro keeps nested widgets, multi-selection edits and optional display set
     await page.locator('.rw-overlay').waitFor({ state: 'detached' });
     await by('play').click();
     await by('box-' + button).waitFor();
-    const [response] = await Promise.all([
-      page.waitForResponse(r => r.url().endsWith('/layout') && r.request().method() === 'POST'),
-      by('save').click()
-    ]);
-    assert.equal(response.status(), 200, (await response.text()).slice(0, 300));
-    const saved = JSON.parse(fs.readFileSync(path.join(dir, 'layout.json'), 'utf8')).uiWidgets;
+    // A visible box can still belong to the last play frame. Finish leaving play mode before timing the write.
+    const save = by('save');
+    const endpoint = '/api/projects/' + id + '/layout';
+    const file = path.join(dir, 'layout.json');
+    const started = Date.now();
+    const events = [];
+    const mark = phase => events.push([Date.now() - started, phase]);
+    const matches = r => r.method() === 'POST' && new URL(r.url()).pathname === endpoint;
+    const sent = r => {
+      if (matches(r)) mark('request observed by Playwright');
+    };
+    const failed = r => {
+      if (matches(r)) mark('request failed: ' + r.failure()?.errorText);
+    };
+    const received = (req, res) => {
+      if (req.method !== 'POST' || req.url !== endpoint) return;
+      mark('server request');
+      res.once('finish', () => mark('server ' + res.statusCode));
+    };
+    page.on('request', sent);
+    page.on('requestfailed', failed);
+    app.server.prependListener('request', received);
+    let saved, click, observed;
+    const readClick = ms => Promise.race([click.jsonValue().catch(() => null), delay(ms, null, { ref: false })]);
+    try {
+      await page.locator('[data-testid=retro-play][aria-pressed=false]:enabled').waitFor();
+      await by('tab-layout').locator('[aria-label="尚未保存"]').waitFor({ state: 'attached' });
+      await save.click({ trial: true });
+      mark('actionable');
+      click = await save.evaluateHandle(el => {
+        const event = {};
+        el.addEventListener('click', e => Object.assign(event, { trusted: e.isTrusted, at: Date.now() }), {
+          once: true,
+          capture: true
+        });
+        return event;
+      });
+      const [response] = await Promise.all([
+        page.waitForResponse(r => matches(r.request())),
+        save.click().then(() => mark('click completed'))
+      ]);
+      mark('browser ' + response.status());
+      if (response.status() !== 200)
+        assert.fail(`Layout HTTP ${response.status()} ${(await response.text()).slice(0, 300)}`);
+      observed = await readClick(12000);
+      assert.ok(observed?.trusted, 'the save button received the click');
+      const sentLayout = response.request().postDataJSON();
+      assert.ok(Object.hasOwn(sentLayout, 'baseLayout'));
+      assert.ok(sentLayout.layout.uiWidgets.some(w => w.id === button));
+      const result = await response.json();
+      assert.equal(result.projectId, id);
+      assert.equal(result.autoForked, false);
+      const layout = JSON.parse(fs.readFileSync(file, 'utf8'));
+      assert.deepEqual(layout, result.layout);
+      saved = layout.uiWidgets;
+      mark('verified on disk');
+      // While saving, Save is disabled too. The workspace must also be unlocked and clean before reload.
+      await page.locator('[data-testid=retro-discuss]:enabled').waitFor();
+      assert.ok(await save.isDisabled());
+      assert.equal(await page.locator('.rw-inspector [role=alert]').count(), 0);
+      mark('editor clean');
+    } catch (error) {
+      // A missing acknowledgement must not be mistaken for a failed write or retried over the draft.
+      try {
+        const widgets = JSON.parse(fs.readFileSync(file, 'utf8')).uiWidgets;
+        mark(widgets?.some(w => w.id === button) ? 'new button on disk' : 'new button absent');
+      } catch (readError) {
+        mark('disk check: ' + readError.name);
+      }
+      throw error;
+    } finally {
+      app.server.off('request', received);
+      page.off('request', sent);
+      page.off('requestfailed', failed);
+      if (click && !observed) observed = await readClick(1000);
+      t.diagnostic('Layout save ' + JSON.stringify({ clickMs: observed?.at && observed.at - started, events, errors }));
+    }
     assert.equal(saved.find(w => w.id === list).parentId, scroll);
     assert.equal(saved.find(w => w.id === scroll).parentId, skin);
     assert.equal(saved.find(w => w.id === button).pixelHit, true);
