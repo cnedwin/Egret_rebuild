@@ -112,6 +112,25 @@ test('source ZIP preserves module-local bindings and launches from its packaged 
   assertZipLaunch(root, await exportProjectSourceZip(options), '2d', [3, 7, 'function', 'function']);
 });
 
+test('browser exports run custom startup code and retain its reachable sources in the ZIP', async t => {
+  const { root, options } = makeProject(t);
+  const sources = {
+    'game.mjs':
+      "import './setup.mjs';\nimport './src/main.ts';\nglobalThis.wingExportResult.push(globalThis.setup + 1);\n",
+    'setup.mjs': "import { value } from './seed.mjs';\nglobalThis.setup = value;\n",
+    'seed.mjs': 'export const value = 18;\n'
+  };
+  for (const [file, code] of Object.entries(sources)) fs.writeFileSync(path.join(options.projectDir, file), code);
+  fs.writeFileSync(path.join(options.projectDir, 'unused.mjs'), 'throw Error();');
+  const zip = await exportProjectSourceZip(options);
+  const entries = unzipSync(zip);
+  for (const [file, code] of Object.entries(sources)) assert.equal(Buffer.from(entries[file]).toString(), code, file);
+  assert.equal(entries['unused.mjs'], undefined);
+  const expected = [3, 7, 'function', 'function', 19];
+  assertZipLaunch(root, zip, '2d', expected);
+  assertHtmlLaunch(root, await exportPlayableHtml(options), expected);
+});
+
 // Such a game played in Wing and exported to the web; WeChat and Douyin alone answered 500, `Unexpected "export"`.
 test('a game whose entry exports something is packed for a mini-game, which has no modules', t => {
   const { options } = makeProject(t);

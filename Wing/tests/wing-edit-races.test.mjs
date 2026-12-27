@@ -175,6 +175,51 @@ test('an explicit local artist or local default never asks the primary model to 
   assert.equal(calls, 1);
 });
 
+test('external drawings, including the sheet and each frame, follow the registered id after a folder rename', async t => {
+  const { app, send, dir } = await studio(t);
+  const folderPath = path.join(home, 'Renamed game');
+  fs.cpSync(dir, folderPath, { recursive: true });
+  fs.writeFileSync(path.join(folderPath, 'game.mjs'), 'export {};\n');
+  const opened = await fetch(app.url + '/api/projects/open-external', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ folderPath, upgradeModular: 'if-empty' })
+  });
+  assert.equal(opened.status, 200);
+  const { project } = await opened.json();
+  assert.equal(project.id, 'voices');
+  const preview = url => fetch(app.orchestrator.previewOrigin + url);
+  const asset = async url => {
+    assert.ok(url.startsWith('/games-live/voices/assets/'), url);
+    const result = await preview(url);
+    assert.equal(result.status, 200, url);
+    const bytes = Buffer.from(await result.arrayBuffer());
+    const stored = fs.readFileSync(path.join(folderPath, 'assets', path.basename(url)));
+    if (url.endsWith('.json')) assert.deepEqual(JSON.parse(bytes), JSON.parse(stored));
+    else assert.deepEqual(bytes, stored);
+    return bytes;
+  };
+  for (const animate of [false, true]) {
+    const response = await send(
+      '/slots/hero/generate',
+      { provider: 'procedural-hd', animate },
+      { 'x-wing-project-key': project.projectKey }
+    );
+    assert.equal(response.status, 200);
+    const picture = await response.json();
+    const boot = await (await preview('/games-live/voices/boot.json')).json();
+    assert.equal(boot.slots.hero, picture.url);
+    const bytes = await asset(picture.url);
+    if (!animate) continue;
+    const sheet = JSON.parse(bytes);
+    assert.equal(sheet.previewUrl, picture.previewUrl);
+    assert.equal(sheet.frames.length, 4);
+    assert.deepEqual(sheet.frames, picture.frames);
+    for (const url of [sheet.previewUrl, ...sheet.frames]) await asset(url);
+  }
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'assets')), []);
+});
+
 test('offline 3D stages use the chosen orientation in both metadata and game code', () => {
   for (const [orientation, width, height] of [
     ['portrait', 450, 800],

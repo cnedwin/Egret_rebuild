@@ -111,6 +111,16 @@ export function archivedWebEntry(dir) {
   );
 }
 
+// An authored bridge can initialize the game before or after importing main.
+// Generated sites from older Wing versions instead carry an obsolete bundle.
+export function playableEntry(dir) {
+  if (sourceKind(dir) !== 'modular') return 'game.mjs';
+  const bridge = sourceLocation(dir, 'game.mjs');
+  if (bridge?.missing || archivedWebEntry(dir)) return 'src/main.ts';
+  if (!bridge?.info) throw Error('无法安全读取工程入口 game.mjs。');
+  return 'game.mjs';
+}
+
 export function editReason(kind, file, info) {
   if (info.size > moduleLimit) return '文件超过 4 MiB，请在外部编辑器查看。';
   if (file === 'game.mjs') return kind === 'single' ? undefined : '请编辑 TypeScript 入口 src/main.ts。';

@@ -3004,9 +3004,17 @@ export class MultimodalByokHub {
    * Generates a 4-State Animated Character Sprite Sheet (`Idle A` · `Idle B` · `Move/Dash` · `Action/Skill`)
    * and outputs a `.sheet.json` manifest + 4-frame contact strip preview for instant zero-reload stage animation!
    */
-  async generateAnimatedSheet({ slotId, label, prompt, projectDir, providerOverride = null }) {
+  async generateAnimatedSheet({
+    slotId,
+    label,
+    prompt,
+    projectDir,
+    projectId = path.basename(projectDir),
+    providerOverride = null
+  }) {
     const assetsDir = path.join(projectDir, 'assets');
-    const projectId = path.basename(projectDir);
+    // The sheet itself names the frames, so they must use the registered game from the start.
+    const assetBase = '/games-live/' + encodeURIComponent(projectId) + '/assets/';
     fs.mkdirSync(assetsDir, { recursive: true });
     const effectivePrompt = prompt || label || slotId;
     const ts = Date.now();
@@ -3046,13 +3054,13 @@ export class MultimodalByokHub {
     framesSvg.forEach((svgStr, idx) => {
       const fname = `${slotId}-anim-${ts}-f${idx}.svg`;
       fs.writeFileSync(path.join(assetsDir, fname), svgStr, 'utf8');
-      frameUrls.push(`/games-live/${projectId}/assets/${fname}`);
+      frameUrls.push(assetBase + fname);
     });
 
     const stripSvg = build4FrameContactStripSvg(framesSvg);
     const stripFile = `${slotId}-anim-${ts}-strip.svg`;
     fs.writeFileSync(path.join(assetsDir, stripFile), stripSvg, 'utf8');
-    const previewUrl = `/games-live/${projectId}/assets/${stripFile}`;
+    const previewUrl = assetBase + stripFile;
 
     const sheetFile = `${slotId}-anim-${ts}.sheet.json`;
     const sheetDoc = {
@@ -3067,7 +3075,7 @@ export class MultimodalByokHub {
     return {
       provider: providerLabel,
       animated: true,
-      url: `/games-live/${projectId}/assets/${sheetFile}`,
+      url: assetBase + sheetFile,
       previewUrl,
       frames: frameUrls
     };

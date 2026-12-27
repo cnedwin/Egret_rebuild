@@ -11,7 +11,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parse } from 'acorn';
 import { inspectSpecifiers, resolveModule } from './project-modules.mjs';
-import { readSource, sourceLocation, sourceEntries, snapshotDependency } from './project/source-files.mjs';
+import {
+  playableEntry,
+  readSource,
+  sourceLocation,
+  sourceEntries,
+  snapshotDependency
+} from './project/source-files.mjs';
 import { transform } from 'sucrase';
 import { projectEngineDir } from './engine-versions.mjs';
 import { SHADER_DIR, SHADER_PARAMS_FILE, stageShaderModule } from './shader-check.mjs';
@@ -830,7 +836,7 @@ export function bundleModularTsProject(projectDir, includedFiles = null) {
 // Follow runtime edges of the candidate, including unsaved changes. Capture
 // only reachable dependencies outside the regular source inventory.
 export function runtimeDependencies(dir, files, imports) {
-  const pending = [Object.hasOwn(files, 'src/main.ts') ? 'src/main.ts' : 'game.mjs'];
+  const pending = ['src/main.ts', 'game.mjs'].filter(file => Object.hasOwn(files, file));
   const seen = new Set();
   const extra = new Map();
   const names = new Map();
@@ -865,6 +871,7 @@ export function runtimeDependencies(dir, files, imports) {
 export function listProjectSourceFiles(projectDir, maxCodeBytes = Infinity, archive = false) {
   const results = [];
   const libraries = archive ? { declarations: true } : null;
+  const entry = archive && playableEntry(projectDir);
   const add = (file, content, dependency = false) => {
     results.push({
       path: file,
@@ -875,6 +882,7 @@ export function listProjectSourceFiles(projectDir, maxCodeBytes = Infinity, arch
     });
   };
   for (const { file, absolute, info } of sourceEntries(projectDir, /\.(?:ts|mjs|js|json|md)$/i, false, libraries)) {
+    if (archive && file === 'game.mjs' && entry !== file) continue;
     if (archive && !file.startsWith('types/') && snapshotDependency(file)) continue;
     if (info.size > maxCodeBytes && !/\.(?:json|md)$/i.test(file)) continue;
     add(file, fs.readFileSync(absolute, 'utf8'));

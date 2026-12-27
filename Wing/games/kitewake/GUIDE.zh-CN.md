@@ -224,7 +224,7 @@
 
 ## 改造指南
 
-**加长发车文案。** `src/scenes/screens.ts` 的 `ribbon` 会把文字收进绶带两端的斜边。改一改 `tables.json` 里的 `cup.startRound`，再拉宽预览。先点绶带外侧，再点文字，第二下才应开始倒计时。
+**加长发车文案。** `src/scenes/screens.ts` 的 `ribbon` 会把文字收进绶带两端的斜边。改一改 `tables.json` 里的 `cup.startRound`，再拉宽预览。沿绶带水平中线，在左端或右端外 4 个单位处点一下，再点文字，第二下才应开始倒计时。
 
 ### 新增赛道
 

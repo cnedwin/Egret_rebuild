@@ -195,7 +195,7 @@ How the rows connect: an island's routes, sites and waves name it in `level`; a 
 
 ## How to
 
-**Redraw the compass.** In `src/harbourArt.ts`, keep the ornaments inside `voyageKey` and leave `touchChildren` off. Widen the window and try the lettering and the compass on separate starts. Both should take you to the same island. A tap just beyond the brass edge should leave you in port.
+**Redraw the compass.** In `src/harbourArt.ts`, keep the ornaments inside `voyageKey` and leave `touchChildren` off. Widen the window and try the lettering and the compass on separate starts. Both should take you to the same island. Tap along the button’s horizontal centre line, four units past either end. You should stay in port.
 
 ### Add a tower, its ranks and its crowns
 

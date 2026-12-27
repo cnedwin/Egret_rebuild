@@ -155,6 +155,63 @@ test('opening another directory with the same id changes the stage and rejects t
   assert.equal(await open(twins[0], 'East'), east);
 });
 
+test('hub copy and delete keep the card directory when another window opens a project with the same id', {
+  skip
+}, async t => {
+  const folders = {};
+  const { page, project } = await fixture(t, false, ({ dir }) => {
+    for (const title of ['East', 'West']) {
+      const folder = (folders[title] = path.join(dir, '..', '..', title, 'twins'));
+      fs.cpSync(dir, folder, { recursive: true });
+      const file = path.join(folder, 'wing.project.json');
+      fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file)), id: 'twins', title }));
+    }
+  });
+  const card = page.getByTestId('user-proj-card-twins');
+  const open = async title => {
+    const response = await page.request.post(new URL('/api/projects/open-external', project).href, {
+      data: { folderPath: folders[title] }
+    });
+    assert.equal(response.status(), 200);
+    await card.getByText(title, { exact: true }).waitFor();
+    return (await response.json()).project.projectKey;
+  };
+  const endpoint = action => new URL('/api/projects/twins/' + action, project).href;
+  await page.getByTestId('open-project-hub').click();
+  const east = await open('East');
+  await page.getByTestId('btn-delete-proj-twins').click();
+  await page
+    .getByTestId('confirm-dialog')
+    .getByText(/删除《East》/)
+    .waitFor();
+  const west = await open('West');
+  assert.notEqual(west, east);
+  const [deletion] = await Promise.all([
+    page.waitForResponse(endpoint('delete')),
+    page.getByTestId('confirm-ok').click()
+  ]);
+  assert.equal(deletion.request().headers()['x-wing-project-key'], east);
+  assert.equal(deletion.status(), 409);
+  assert.equal((await deletion.json()).code, 'PROJECT_CHANGED');
+
+  // The click was on West, but the server will resolve the same id to East by the time it gets the request.
+  await page.route(endpoint('fork'), async route => {
+    await open('East');
+    await route.continue();
+  });
+  const [copy] = await Promise.all([
+    page.waitForResponse(endpoint('fork')),
+    card.getByRole('button', { name: '复制', exact: true }).click()
+  ]);
+  assert.equal(copy.request().headers()['x-wing-project-key'], west);
+  assert.equal(copy.status(), 409);
+  assert.equal((await copy.json()).code, 'PROJECT_CHANGED');
+  const catalog = await (await page.request.get(new URL('/api/workspace', project).href)).json();
+  assert.equal(catalog.userProjects.find(p => p.id === 'twins').projectKey, east);
+  assert.ok(!catalog.userProjects.some(p => p.forkedFrom === 'twins'));
+  assert.deepEqual((await (await page.request.get(new URL('/api/trash', project).href)).json()).items, []);
+});
+
 test('visiting the main model page does not reset explicit specialist choices', { skip }, async t => {
   const { page } = await fixture(t);
   const by = name => page.getByTestId(name);

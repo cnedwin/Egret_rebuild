@@ -1144,11 +1144,12 @@ export default function App() {
   }
 
   const updateWork = useRef<ReturnType<typeof beginWork> | null>(null);
-  async function handleForkProject(sourceId: string, customTitle = '') {
+  async function handleForkProject({ id, projectKey }: HubProject, customTitle = '') {
+    if (!projectKey) return notify('无法确认项目所在的文件夹，请重新打开项目后再复制。');
     try {
-      const res = await workFetch('正在复制项目并创建初始备份', `/api/projects/${encodeURIComponent(sourceId)}/fork`, {
+      const res = await workFetch('正在复制项目并创建初始备份', `/api/projects/${encodeURIComponent(id)}/fork`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-wing-project-key': projectKey },
         body: JSON.stringify({ title: customTitle })
       });
       const data = await res.json();
@@ -1305,7 +1306,10 @@ export default function App() {
   }
 
   /** Asks before a project goes to the recycle bin, where it waits for 30 days. */
-  function confirmDeleteProject(project: { id: string; title: string; storageSource?: string }) {
+  function confirmDeleteProject(project: HubProject) {
+    // Another window can replace a card with the same id while this dialog is open.
+    const { projectKey } = project;
+    if (!projectKey) return notify('无法确认项目所在的文件夹，请重新打开项目后再删除。');
     setConfirmRequest({
       title: `删除《${project.title}》？`,
       body:
@@ -1315,7 +1319,10 @@ export default function App() {
       confirmLabel: '删除',
       danger: true,
       onConfirm: async () => {
-        const res = await fetch(`/api/projects/${encodeURIComponent(project.id)}/delete`, { method: 'POST' });
+        const res = await fetch(`/api/projects/${encodeURIComponent(project.id)}/delete`, {
+          method: 'POST',
+          headers: { 'x-wing-project-key': projectKey }
+        });
         const data = await res.json();
         if (!res.ok) {
           notify(data.error || '没能删除');
@@ -4001,7 +4008,7 @@ export default function App() {
                   data-testid="btn-fork-current-template"
                   className="btn-outline"
                   style={{ padding: '2px 9px', fontSize: 11 }}
-                  onClick={() => void handleForkProject(activeId)}
+                  onClick={() => void handleForkProject(bundle.project)}
                   title="官方模板是只读的。克隆后得到一份你自己的项目；直接修改时也会自动克隆"
                 >
                   只读模板 · 克隆为我的项目
@@ -7846,7 +7853,7 @@ export default function App() {
           }
           onNewGame={() => newGame.show()}
           onOpenProject={openProjectFromPanel}
-          onFork={(id, title) => void handleForkProject(id, title)}
+          onFork={handleForkProject}
           onRename={renameProject}
           onReveal={diskPath => void handleRevealInExplorer(diskPath)}
           onDelete={confirmDeleteProject}

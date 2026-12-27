@@ -221,7 +221,7 @@ How the rows connect: a track's `cupId` names a cup and its place among that cup
 
 ## How to
 
-**Lengthen a race caption.** In `src/scenes/screens.ts`, `ribbon` fits the words inside the slanted ends. Change `cup.startRound` in `tables.json`, then widen the preview. Tap just outside the ribbon first, then on the words. Only the second tap should start the countdown.
+**Lengthen a race caption.** In `src/scenes/screens.ts`, `ribbon` fits the words inside the slanted ends. Change `cup.startRound` in `tables.json`, then widen the preview. Tap along the ribbon’s horizontal centre line, four units past either end, then tap the words. Only the second tap should start the countdown.
 
 ### Add a track
 

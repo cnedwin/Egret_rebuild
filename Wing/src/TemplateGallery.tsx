@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 /** A template as the project hub lists it (see `decorateMeta` in `server/workspace-manager.mjs`). */
 export type TemplateCard = {
   id: string;
+  projectKey?: string;
   title: string;
   subtitle?: string;
   brief?: string;
@@ -99,7 +100,7 @@ export function TemplateGallery({
 }: {
   templates: TemplateCard[];
   activeId: string;
-  onFork: (id: string) => void;
+  onFork: (project: TemplateCard) => void;
   onPlay: (id: string) => void;
 }) {
   const [guide, setGuide] = useState<{ title: string; zh: string; en: string; lang: 'zh' | 'en' } | null>(null);
@@ -118,7 +119,7 @@ export function TemplateGallery({
         data-testid={`btn-fork-${tpl.id}`}
         className="btn-outline"
         style={{ flex: 1, justifyContent: 'center', padding: '5px 10px', fontSize: 11.5 }}
-        onClick={() => onFork(tpl.id)}
+        onClick={() => onFork(tpl)}
       >
         克隆为我的项目
       </button>

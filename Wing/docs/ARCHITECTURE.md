@@ -206,7 +206,7 @@ When opening an external folder the workbench sends `upgradeModular: "if-empty"`
 
 The project ID locates an entry in the current workspace. A second folder can have the same ID. Capture the directory's `projectKey` with the document or file selection, send it in `X-Wing-Project-Key` and discard late replies after a switch. A native download carries the same key in its query. On a 409 response keep the draft and reload the destination. Release edits carry the original values of the fields being changed so two windows can safely edit different fields.
 
-A modular source ZIP contains a generated startup bridge in `game.mjs`, editable TypeScript in `src/` and a web build in `wing-web.mjs`. The browser runs the module named in `index.html`. The Wing preview follows the bridge to `src/main.ts` and resolves nested atlas and frame paths under the copy's own asset directory. Opening an older Wing archive checks its generated page and guide together before treating a compiled entry as a snapshot.
+A modular source ZIP contains the project's startup code in `game.mjs` (including any custom imports), editable TypeScript in `src/` and a web build in `wing-web.mjs`. Wing generates a bridge for projects without one and for older archives whose entry is a compiled snapshot. The browser runs the module named in `index.html`. The Wing preview follows the bridge to `src/main.ts` and resolves nested atlas and frame paths under the copy's own asset directory. Opening an older Wing archive checks its generated page and guide together before treating a compiled entry as a snapshot.
 
 A modular project imports Wing's runtime and the engine's types by name:
 

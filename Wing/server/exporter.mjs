@@ -1616,12 +1616,18 @@ export async function exportProjectSourceZip({ projectDir, vendorDir, sdkPath })
   // The browser consumes a compiled snapshot. Wing must keep following
   // src/main.ts after the archive is unpacked and its sources are edited.
   const webEntry = modular ? 'wing-web.mjs' : 'game.mjs';
-  if (modular) files['game.mjs'] = strToU8("import './src/main.ts';\n");
   for (const sf of listProjectSourceFiles(projectDir, Infinity, true)) {
-    if (sf.dependency || sf.path.startsWith('src/') || sf.path.startsWith('types/') || sf.path === 'tsconfig.json') {
+    if (
+      (modular && sf.path === 'game.mjs') ||
+      sf.dependency ||
+      sf.path.startsWith('src/') ||
+      sf.path.startsWith('types/') ||
+      sf.path === 'tsconfig.json'
+    ) {
       files[sf.path] = strToU8(sf.content);
     }
   }
+  if (modular) files['game.mjs'] ??= strToU8("import './src/main.ts';\n");
   if (Object.hasOwn(files, webEntry)) throw Error('Conflicting source archive entry ' + webEntry);
   files[webEntry] = strToU8(gameCode);
   // The game's rule tests, its design, its plan, its slots and its release travel with its source.

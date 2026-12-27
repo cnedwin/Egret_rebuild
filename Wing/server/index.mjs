@@ -2607,6 +2607,7 @@ export async function createWingServer(options = {}) {
                 label: slot.label,
                 prompt,
                 projectDir: dir,
+                projectId,
                 providerOverride: body.provider || null
               })
             : await byok.generateSlotAsset({
@@ -2674,12 +2675,15 @@ export async function createWingServer(options = {}) {
             if (gen.placeholder) slot.placeholder = true;
           }
         }
-        // Rewrite the files' addresses if autoForked changed projectId
-        if (target.autoForked) {
+        // Generators that only know the destination folder use its basename. External folders
+        // can be renamed independently of the game's id. Only remap this folder's own assets.
+        const folderAssets = '/games-live/' + path.basename(dir) + '/assets/';
+        const gameAssets = '/games-live/' + encodeURIComponent(projectId) + '/assets/';
+        if (folderAssets !== gameAssets) {
           for (const key of ['url', 'glbUrl', 'previewUrl']) {
-            if (typeof gen[key] === 'string') {
-              gen[key] = gen[key].replace(`/games-live/${path.basename(dir)}/`, `/games-live/${projectId}/`);
-            }
+            const url = gen[key];
+            if (typeof url === 'string' && url.startsWith(folderAssets))
+              gen[key] = gameAssets + url.slice(folderAssets.length);
           }
         }
         slot.prompt = prompt;

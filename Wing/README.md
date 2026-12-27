@@ -165,7 +165,7 @@ Wing writes `.wing/studio/engine/bones.guide.json` beside the selected engine do
 
 When you open an external folder from the project hub, Wing creates a sample only in an empty folder. It preserves an existing `game.mjs`. If the only entry is `src/main.ts`, Wing checks it and adds a startup bridge. If a folder contains files but neither entry, check that you have selected the project root.
 
-In a multi-module source ZIP, `index.html` loads the compiled `wing-web.mjs` from the time of export. Open the extracted project in Wing to play from `src/main.ts` and its imports. Export again to include later edits in the standalone website.
+In a multi-module source ZIP, `index.html` loads the compiled `wing-web.mjs` from the time of export. Open the extracted project in Wing to run `game.mjs`, including custom startup code and imports of `src/main.ts`. Export again to include later edits in the standalone website.
 
 The Professional and Retro editors share **工程代码**. Filter by name or project-relative path. Use the refresh button after adding files outside Wing. A read-only file opens in a separate viewer. Press Escape to return to your selection and unsaved work. The viewer can copy text and cannot save it. If an earlier version kept game and test drafts together, restore the game modules and copy the read-only drafts before the seven-day recovery period expires. The Professional editor keeps project settings and documents separate from the code tree.
 
