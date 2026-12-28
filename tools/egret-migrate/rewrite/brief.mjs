@@ -42,7 +42,8 @@ function inOrder(modules, units) {
  * `from` names the original in both languages. What holds for its engine alone comes with it: `touch` tells who keeps a
  * finger from what lies below, `places` where the code goes that has no file of its own, and `drawings` are the ways to make
  * a picture in code, each as a pattern, and what becomes of it in both languages. `more` is what else came over: what it is,
- * how many there are, and where. `sounding` tells the sounds that nobody plays, since they begin with what holds them.
+ * how many there are, and where. `figure` is the file that shows a character with bones. `sounding` tells the sounds that
+ * nobody plays, since they begin with what holds them.
  */
 export function briefText({
   title,
@@ -65,6 +66,7 @@ export function briefText({
   places,
   drawings = [],
   more = [],
+  figure = 'src/kit/actor.ts',
   sounding = [],
   skinFile,
   textOf = () => '',
@@ -133,9 +135,7 @@ export function briefText({
     `| ${say('Interfaces', '界面')} | ${ledger.skins.length} | \`src/skins/\` |`,
     `| ${say('Tables that Wing edits', '能在 Wing 里改的数据表')} | ${Object.keys(tables).length} | \`tables.json\`, \`${config}\` |`,
     ...(actors.length
-      ? [
-          `| ${say('Characters with bones', '骨骼角色')} | ${actors.length} | \`src/data/actors.ts\`, \`src/kit/actor.ts\` |`
-        ]
+      ? [`| ${say('Characters with bones', '骨骼角色')} | ${actors.length} | \`src/data/actors.ts\`, \`${figure}\` |`]
       : []),
     ...(systems.length
       ? [

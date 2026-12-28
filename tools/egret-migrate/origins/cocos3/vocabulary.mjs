@@ -106,7 +106,7 @@ export const COCOS3_WORDS = {
     [/^cc\.AudioSource\.(?:play|playOneShot|pause|stop)$/, 'sound'],
     [/^cc\.VideoPlayer\.(?:play|pause|resume|stop)$/, 'video'],
     [/^cc\.sp\.Skeleton\.(?:set|add|clear)\w+$/, 'bones'],
-    [/^cc\.dragonBones\.ArmatureDisplay\.(?:playAnimation|addEventListener)$/, 'bones'],
+    [/^cc\.dragonBones\.(?:ArmatureDisplay\.playAnimation|Animation\.(?:play|stop|fadeIn|goto\w+))$/, 'bones'],
     [/^cc\.ParticleSystem\.(?:play|stop)$|^cc\.ParticleSystem2D\.(?:reset|stop)System$/, 'particles'],
     [/^cc\.Tiled(?:Map|Layer)\./, 'map'],
     [/^cc\.Component\.schedule(?:Once)?$|^cc\.Scheduler\.schedule$/, 'timer'],
@@ -150,7 +150,7 @@ export const COCOS3_WORDS = {
   setIn: [
     [/^cc\.AudioSource\.(?:clip|loop|volume|currentTime)$/, 'sound'],
     [/^cc\.AnimationState\.(?:speed|time|wrapMode|repeatCount|delay)$/, 'motion'],
-    [/^cc\.sp\.Skeleton\.(?:animation|loop|timeScale|paused)$|^cc\.dragonBones\.ArmatureDisplay\.\w+$/, 'bones'],
+    [/^cc\.sp\.Skeleton\.(?:animation|loop|timeScale|paused)$|^cc\.dragonBones\.\w+\.\w+$/, 'bones'],
     [/^cc\.(?:UI|Mesh)Renderer\.(?:customMaterial|material)$/, 'shader'],
     [/^cc\.Sprite\.grayscale$/, 'filter'],
     [/^cc\.Mask\./, 'mask'],

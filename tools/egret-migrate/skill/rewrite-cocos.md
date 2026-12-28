@@ -189,7 +189,7 @@ export async function goTo(name: string): Promise<void> {
 }
 ```
 
-The groups of a game with font files name those as `faces`. Then `loadGroup` also waits for `loadFaces(faces, one => GM.wing.asset(one))` of `src/kit/faces.ts`, as the loading screen does: words are drawn once, and not again when their font comes late.
+The groups of a game with font files name those as `faces`. Then `loadGroup` also waits for `loadFaces(faces, one => GM.wing.asset(one))` of `src/kit/faces.ts`, as the loading screen does: words are drawn once, and not again when their font comes late. Those of a game with characters name them as `actors`, for `await loadRigs(GM.game, GM.wing, actors)` of `src/app/actors.ts`. A skin that shows one that is not loaded throws an error.
 
 ```ts
 // src/core/events.ts
@@ -570,9 +570,26 @@ The scenes and prefabs are converted. This is for the code that works with their
 | `Collider2D`, `BEGIN_CONTACT`, where only touching counts | compare circles or rectangles in `lateUpdate`, with an `order` above all others: the original does so after every `lateUpdate`. `BEGIN_CONTACT` comes once, as two begin to touch, so remember which do already. Two groups meet if each has the `layer` of the other in its `mask`: `GROUPS_2D` of `src/data/physics.ts`. In a project with Box2D two `Static` bodies never meet, nor do two that are `Animated`, and a collider hears nothing unless its own body has `enabledContactListener`: see the constants above the skin. Several that are met in one frame come in no fixed order there: where that matters choose one, and say so in the ledger |
 | `RigidBody2D` that falls, bounces and is pushed | `createPhysicsWorld({ gravity: GRAVITY })` and `world.addBody({ ...GROUPS_2D.enemy, … })`, both of `src/data/physics.ts`: circles, boxes, polygons without a dent, sensors, and distance and rope joints. 32 units of Cocos are one metre, for a speed that a script gives. Bodies do not turn by themselves there. Where a box has to topple, say so in the ledger |
 | `TiledMap` | `createTileMap` with `importTiledMap`, from the JSON form of Tiled |
-| `sp.Skeleton`, `dragonBones.ArmatureDisplay` | not brought over: `design.md` names the files. Spine needs an export of its version 4.3, or a figure of the bones of Wing |
 | `WebView` | Nothing in Egret 7. In a game that only runs in browsers, lay an `iframe` over the canvas. Elsewhere leave it out, and say so in the ledger |
 | `VideoPlayer` | `const film = game.scope.use(createBrowserVideo({ assets: game.engine.assets, src: wing.asset('intro')! }))`, `box.addChild(film.display)`, `void film.play()`, and in `update`: `void film.update()`. A mini game and a native package have no video |
+
+### Characters with bones
+
+Those of `dragonBones.ArmatureDisplay` came over with their clips. `ACTORS` in `src/data/actors.ts` says what each can play. A skin has `const hero = armature(ui, cast, { in: box, rig: rigOf('actor-hero'), clip: 'idle' })` of `src/kit/armature.ts`: a box as large as the node was, and `hero.actor` is the figure in it. All of them move after every `update` and before the timers, as they did, and rest while they are hidden.
+
+| Cocos Creator 3.8 | Egret 7 |
+| --- | --- |
+| `playAnimation('walk', 0)`, `playAnimation('hurt', 1)`, `playAnimation('walk')` | `hero.actor.play('walk', { times: 0 })`, `hero.actor.play('hurt', { times: 1 })`, `hero.actor.play('walk')`: that goes on as often as the skeleton says. With `{ times: 1, then: 'walk' }` another clip follows by itself |
+| `animationName = 'walk'` | nothing: it plays none, in the original either |
+| `timeScale = 2` | `hero.actor.speed = 2`, or `cast.speed = 2` for all of them |
+| `on(dragonBones.EventObject.COMPLETE, f, this)`, `LOOP_COMPLETE`, `FRAME_EVENT` | `hero.actor.onEnd(clip => {})`, `hero.actor.onLoop(clip => {})`, `hero.actor.onEvent(({ name }) => {})`. Each gives back what ends it |
+| `sockets`: nodes that go with a bone | `hero.socket('hand')`, a box that goes with it. The skin has put in there what hung on it |
+| `armature().animation.fadeIn('walk', 0.2)`, `gotoAndStopByProgress('hurt', 0.5)` | `hero.actor.play('walk', { fade: 0.2 })`, `hero.actor.hold('hurt', 0.5)` |
+| `armature().getSlot('hat').displayIndex = 1`, `= -1` | `hero.actor.show('hat', 1, { lasts: false })`, `hero.actor.show('hat', null, { lasts: false })`: until a clip turns the slot to another picture |
+| `armature().getBone('head').offset.rotation = r`, `invalidUpdate()` | `hero.actor.nudge('head', { rotation: (-r * 180) / Math.PI })`. The original counts in radians and against the clock, and `y` upwards. `hero.actor.bone('head')` tells where the bone is |
+| `color` | `hero.actor.paint(0xff8080)` |
+| `armatureName = 'boss'`, `dragonAsset = asset` | another `armature(ui, cast, { … })` in its place, with `rigOf('actor-boss')`, once `loadRigs` has that |
+| `sp.Skeleton` | not brought over: `design.md` names the files. Spine needs an export of its version 4.3, or a figure of the bones of Wing |
 
 ### Time, motion, touch
 

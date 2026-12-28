@@ -12,6 +12,13 @@ function readSkeleton(file) {
   const bytes = fs.readFileSync(file);
   return isPacked(bytes) ? unpack(bytes) : readJson(file);
 }
+/** The colours of a skeleton as Cocos Creator takes them: it multiplies with them, and adds none. */
+const withoutLight = value => {
+  if (Array.isArray(value)) return value.map(withoutLight);
+  if (!value || typeof value !== 'object') return value;
+  const kept = Object.entries(value).filter(([key]) => !/^[argb]O$/.test(key));
+  return Object.fromEntries(kept.map(([key, one]) => [key, withoutLight(one)]));
+};
 const stemOf = file => path.posix.basename(file).replace(/(?:_ske)?\.(?:json|dbbin|bin)$/i, '');
 /** What two files of one skeleton have in common, whichever form each is in. */
 const contentOf = ske =>
@@ -55,14 +62,16 @@ function gatherAtlases(pool, asked) {
   return { found, lacking };
 }
 /**
- * Which atlases belong to a skeleton: those with its name, or the only one beside it, or else those that hold what it
- * shows. Pictures that its own ones lack are looked for beside them, in atlases that carry no other skeleton's name.
+ * Which atlases belong to a skeleton: those that the game gives it, if that is known, or those with its name, or the only
+ * one beside it, or else those that hold what it shows. Pictures that its own ones lack are looked for beside them, in
+ * atlases that carry no other skeleton's name.
  */
 function atlasesOf(one, ske, atlases, stems) {
   const isNear = other => folderOf(other.file) === folderOf(one.file),
     near = atlases.filter(isNear),
     free = atlases.filter(other => !stems.has(`${folderOf(other.file)}/${other.stem}`)),
-    named = near.filter(other => other.stem === stemOf(one.file)),
+    given = atlases.filter(other => one.atlases?.includes(other.file)),
+    named = given.length ? given : near.filter(other => other.stem === stemOf(one.file)),
     said = named.length ? named : near.filter(other => other.tex.name === ske.name),
     own = said.length ? said : near.length === 1 ? near : [],
     asked = picturesOf(ske);
@@ -93,12 +102,13 @@ function ranBefore57(owner, engine) {
 
 /**
  * Converts every armature. Files go beside the other assets; `assets` is what `takeAssets` made, whose slots are added
- * to. `engine` is the version of Egret that the game ran on. Gives back the actors: the slot of each, its clips with
- * their length in seconds, and what differs from before.
+ * to. `engine` is the version of Egret that the game ran on. A game `ofCocos` has DragonBones 5.6 in its engine, and no
+ * list of its resources: whoever asks for its skeletons knows what stays behind. Gives back the actors: the slot of each,
+ * its clips with their length in seconds, and what differs from before.
  */
-export function takeSkeletons({ owner, resources, assets, projectId, say, problems, engine = null }) {
+export function takeSkeletons({ owner, resources, assets, projectId, say, problems, engine = null, ofCocos = false }) {
   words.say = say;
-  const runtime56 = ranBefore57(owner, engine),
+  const runtime56 = ofCocos || ranBefore57(owner, engine),
     actors = [],
     ids = new Set(assets.slots.map(one => one.id)),
     taken = new Set(),
@@ -112,11 +122,12 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
     let ske;
     try {
       ske = readSkeleton(path.join(owner, one.file));
+      if (ofCocos) ske = withoutLight(ske);
     } catch (error) {
       problems.push(`${one.file}: ${error.message}`);
       continue;
     }
-    const print = [folderOf(one.file), stemOf(one.file), contentOf(ske)].join();
+    const print = [folderOf(one.file), stemOf(one.file), contentOf(ske), one.atlases].join();
     if (!isJson(one) && known.has(print)) {
       assets.carried.add(one.file);
       continue;
@@ -146,7 +157,7 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
           ske,
           sheets.map(({ tex }) => tex),
           pictures,
-          { name, project: projectId, prefix, folder, say, runtime56 }
+          { name, project: projectId, prefix, folder, say, runtime56, ofCocos, shown: one.shown }
         );
     let made;
     try {
@@ -174,7 +185,7 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
     for (const [at, text] of made.remarks) problems.push(`${sheets[at].picture}: ${text}`);
     redrawn.push(...made.redrawn.map(({ at, ...bytes }) => ({ ...bytes, picture: sheets[at].picture })));
     for (const actor of made.actors) {
-      const { animations, _wingBonesMeta } = JSON.parse(made.files.get(actor.file)),
+      const { animations, bones, _wingBonesMeta } = JSON.parse(made.files.get(actor.file)),
         { clips, displays, cues = {} } = _wingBonesMeta.dragonBones,
         shows = Object.entries(displays).filter(([, list]) => list.length > 1),
         marks = Object.entries(animations)
@@ -186,6 +197,7 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
         sounds = [...new Set(Object.values(cues).flatMap(({ sound }) => sound ?? []))];
       actors.push({
         ...{ id: actor.id, armature: actor.armature, from: one.file, resource: one.name, height: actor.height },
+        ...{ atlases: one.atlases, bones: bones.map(bone => bone.name) },
         sums: {
           ...{
             slot: actor.id,
@@ -213,7 +225,7 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
       )
     );
   }
-  const spare = [...resources.items.values()]
+  const spare = [...(ofCocos ? [] : resources.items.values())]
     .filter(one => one.holds === 'bones-atlas' && !taken.has(one.file))
     .map(one => one.file);
   if (spare.length) {

@@ -189,7 +189,7 @@ export async function goTo(name: string): Promise<void> {
 }
 ```
 
-游戏带字体文件时，每一组里还有 `faces`。这时 `loadGroup` 也要等 `src/kit/faces.ts` 的 `loadFaces(faces, one => GM.wing.asset(one))`，和加载画面一样：字只画一次，字体来晚了不会重画。
+游戏带字体文件时，每一组里还有 `faces`。这时 `loadGroup` 也要等 `src/kit/faces.ts` 的 `loadFaces(faces, one => GM.wing.asset(one))`，和加载画面一样：字只画一次，字体来晚了不会重画。有骨骼角色的游戏，每一组里还有 `actors`：同样先等 `src/app/actors.ts` 的 `await loadRigs(GM.game, GM.wing, actors)`，没装好就去造带角色的界面会抛出错误。
 
 ```ts
 // src/core/events.ts
@@ -570,9 +570,26 @@ Cocos Creator 的位置从父节点的中心算起，`y` 向上，角度逆时�
 | `Collider2D`、`BEGIN_CONTACT`，只关心有没有碰到 | 在 `lateUpdate` 里比圆或矩形，`order` 写得比别的都大：原作在所有 `lateUpdate` 之后才比。`BEGIN_CONTACT` 只在刚碰上时来一次，所以要记住哪些已经碰着。两组东西要互相在对方的 `mask` 里有自己的 `layer` 才算碰到：`src/data/physics.ts` 的 `GROUPS_2D`。用 Box2D 的工程里，两个都是 `Static` 或两个都是 `Animated` 的碰不到，自己的刚体没勾 `enabledContactListener` 的听不到，看皮肤上面的常量。一帧里碰到好几个时，原作没有固定的先后：先后要紧的就自己定一个，写进台账 |
 | 会下落、会弹、会被推开的 `RigidBody2D` | `createPhysicsWorld({ gravity: GRAVITY })` 和 `world.addBody({ ...GROUPS_2D.enemy, … })`，两样都在 `src/data/physics.ts` 里：圆、矩形、没有凹角的多边形、感应区，距离和绳子两种关节。脚本给的速度以米计时，Cocos 的 32 个单位是一米。这里的刚体不会自己转：要翻倒的箱子做不到，在台账里写明 |
 | `TiledMap` | `createTileMap` 配 `importTiledMap`，读 Tiled 的 JSON 格式 |
-| `sp.Skeleton`、`dragonBones.ArmatureDisplay` | 没有带来，`design.md` 里点了文件名。Spine 要用它的 4.3 版重新导出，或者用 Wing 的骨骼重做 |
 | `WebView` | 白鹭 7 没有。只在浏览器里玩的游戏，在画布上叠一个 `iframe`；别的地方去掉它，在台账里写明 |
 | `VideoPlayer` | `const film = game.scope.use(createBrowserVideo({ assets: game.engine.assets, src: wing.asset('intro')! }))`、`box.addChild(film.display)`、`void film.play()`，在 `update` 里写 `void film.update()`。小游戏和安装包里没有视频 |
+
+### 骨骼角色
+
+`dragonBones.ArmatureDisplay` 的角色连同动画都带来了，每个能放哪些动画，写在 `src/data/actors.ts` 的 `ACTORS` 里。皮肤里是这样一句：`const hero = armature(ui, cast, { in: box, rig: rigOf('actor-hero'), clip: 'idle' })`，`armature` 从 `src/kit/armature.ts` 来。它是一个和原来节点一样大的盒子，里面的角色是 `hero.actor`。所有角色都在每个 `update` 之后、定时器之前往前走，藏起来就停住，和原作一样。
+
+| Cocos Creator 3.8 | 白鹭 7 |
+| --- | --- |
+| `playAnimation('walk', 0)`、`playAnimation('hurt', 1)`、`playAnimation('walk')` | `hero.actor.play('walk', { times: 0 })`、`hero.actor.play('hurt', { times: 1 })`、`hero.actor.play('walk')`：最后一种照骨架里写的次数放。写 `{ times: 1, then: 'walk' }`，放完自己接着放另一段 |
+| `animationName = 'walk'` | 不用写：原作里单写这一句也不会放动画 |
+| `timeScale = 2` | `hero.actor.speed = 2`，所有角色一起就写 `cast.speed = 2` |
+| `on(dragonBones.EventObject.COMPLETE, f, this)`、`LOOP_COMPLETE`、`FRAME_EVENT` | `hero.actor.onEnd(clip => {})`、`hero.actor.onLoop(clip => {})`、`hero.actor.onEvent(({ name }) => {})`。它们交回的函数用来停止 |
+| `sockets`：跟着骨头走的节点 | `hero.socket('hand')`，一个跟着那根骨头走的盒子。原来挂在上面的东西，皮肤已经放进去了 |
+| `armature().animation.fadeIn('walk', 0.2)`、`gotoAndStopByProgress('hurt', 0.5)` | `hero.actor.play('walk', { fade: 0.2 })`、`hero.actor.hold('hurt', 0.5)` |
+| `armature().getSlot('hat').displayIndex = 1`、`= -1` | `hero.actor.show('hat', 1, { lasts: false })`、`hero.actor.show('hat', null, { lasts: false })`：直到有动画把这个插槽换成另一张图 |
+| `armature().getBone('head').offset.rotation = r`、`invalidUpdate()` | `hero.actor.nudge('head', { rotation: (-r * 180) / Math.PI })`。原作用弧度，逆时针为正，`y` 向上。`hero.actor.bone('head')` 说出骨头现在在哪里 |
+| `color` | `hero.actor.paint(0xff8080)` |
+| `armatureName = 'boss'`、`dragonAsset = asset` | 在原处换一个 `armature(ui, cast, { … })`，写 `rigOf('actor-boss')`，之前先用 `loadRigs` 装好 |
+| `sp.Skeleton` | 没有带来，`design.md` 里点了文件名。Spine 要用它的 4.3 版重新导出，或者用 Wing 的骨骼重做 |
 
 ### 时间、动画、触摸
 

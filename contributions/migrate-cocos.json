@@ -7,6 +7,11 @@
       "criticalComment": true
     },
     {
+      "path": "tests/cli/egret-migrate-cocos-bones.test.mjs",
+      "originRole": "First-party checks of the characters with bones of a rewritten Cocos Creator game against values that were measured in its engine. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
       "path": "tests/cli/egret-migrate-cocos-clips.test.mjs",
       "originRole": "First-party checks of Cocos Creator animation clips against values that were measured in its engine. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true
@@ -72,6 +77,10 @@
       "criticalComment": true
     },
     {
+      "path": "tests/fixtures/migrate-cocos/bones.json",
+      "originRole": "First-party skeletons made for the checks, with what was measured of them in the engine of Cocos Creator 3.8. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
       "path": "tests/fixtures/migrate-cocos/clips.json",
       "originRole": "First-party measurements: what clips written for these tests do in the engine of Cocos Creator 3.8.8, frame by frame. Independently authored with AI assistance. Apache-2.0."
     },
@@ -87,6 +96,11 @@
     {
       "path": "tests/fixtures/migrate-cocos/parts.json",
       "originRole": "First-party measurements: what masks, particles and tones written for these tests do in the engine of Cocos Creator 3.8.8 and in a browser. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tests/fixtures/migrate-cocos/project.mjs",
+      "originRole": "First-party helper of the checks: whole small Cocos Creator projects, and what is made of them. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
     },
     {
       "path": "tests/fixtures/migrate-cocos/time.json",
@@ -192,6 +206,11 @@
     {
       "path": "tools/egret-migrate/origins/looks.mjs",
       "originRole": "First-party table of what is asked of a page, for each engine that a game may come from. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/kit-cocos/armature.ts",
+      "originRole": "First-party part of a rewritten game: characters with bones that go on in a frame, and carry what hangs on them, as in Cocos Creator 3.8. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true
     },
     {

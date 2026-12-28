@@ -615,17 +615,79 @@ declare module 'cc' {
     class SkeletonData extends Asset {}
   }
   export namespace dragonBones {
-    class ArmatureDisplay extends Component {
+    class ArmatureDisplay extends UIRenderer {
+      dragonAsset: DragonBonesAsset | null;
       armatureName: string;
       animationName: string;
       timeScale: number;
       playTimes: number;
+      _armature: Armature;
       playAnimation(name: string, times?: number): any;
-      armature(): any;
+      armature(): Armature;
+      on(type: any, answer: Answer, target?: any): void;
+      once(type: any, answer: Answer, target?: any): void;
+      off(type: any, answer?: Answer, target?: any): void;
       addEventListener(type: any, answer: Answer, target?: any): void;
       removeEventListener(type: any, answer: Answer, target?: any): void;
     }
-    const EventObject: any;
+    class DragonBonesAsset extends Asset {}
+    class DragonBonesAtlasAsset extends Asset {}
+    class Armature {
+      animation: Animation;
+      getBone(name: string): Bone;
+      getSlot(name: string): Slot;
+      [name: string]: any;
+    }
+    class Animation {
+      timeScale: number;
+      play(name?: string, times?: number): any;
+      stop(name?: string): void;
+      fadeIn(name: string, ...more: any[]): any;
+      gotoAndPlayByTime(name: string, ...more: any[]): any;
+      gotoAndPlayByFrame(name: string, ...more: any[]): any;
+      gotoAndPlayByProgress(name: string, ...more: any[]): any;
+      gotoAndStopByTime(name: string, time?: number): any;
+      gotoAndStopByFrame(name: string, frame?: number): any;
+      gotoAndStopByProgress(name: string, progress?: number): any;
+      [name: string]: any;
+    }
+    class Bone {
+      offset: Transform;
+      global: Transform;
+      visible: boolean;
+      invalidUpdate(): void;
+      [name: string]: any;
+    }
+    class Slot {
+      displayIndex: number;
+      displayController: string | null;
+      display: any;
+      visible: boolean;
+      invalidUpdate(): void;
+      [name: string]: any;
+    }
+    class Transform {
+      x: number;
+      y: number;
+      rotation: number;
+      skew: number;
+      scaleX: number;
+      scaleY: number;
+    }
+    class EventObject {
+      static readonly START: string;
+      static readonly LOOP_COMPLETE: string;
+      static readonly COMPLETE: string;
+      static readonly FADE_IN: string;
+      static readonly FADE_IN_COMPLETE: string;
+      static readonly FADE_OUT: string;
+      static readonly FADE_OUT_COMPLETE: string;
+      static readonly FRAME_EVENT: string;
+      static readonly SOUND_EVENT: string;
+      type: string;
+      name: string;
+      [name: string]: any;
+    }
   }
   export class TiledMap extends Component {
     tmxAsset: any;

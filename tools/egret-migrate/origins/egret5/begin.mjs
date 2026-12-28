@@ -34,6 +34,7 @@ import {
   checkStudy,
   letPass,
   openProject,
+  writeActors,
   writeDesign,
   writeFonts,
   writePictures,
@@ -633,26 +634,7 @@ export async function beginEgret5({ options, out, study, ledger }) {
   const first = groups.find(one => /^(?:preload|first|main)$/i.test(one.name)) ?? groups[0];
   places.add('src/data/pictures.ts');
   writeFonts(made, Object.fromEntries(Object.entries(assets.fonts).map(([name, one]) => [idOf(name), one])));
-  // The editor calls the first armature of every file the same.
-  const namesakes = Map.groupBy(actors, one => one.armature),
-    actorName = ({ armature, id }) => (namesakes.get(armature).length > 1 ? id.replace(/^actor-/, '') : armature);
-  if (actors.length)
-    write(
-      'src/data/actors.ts',
-      [
-        '/**',
-        ' * The characters with bones, each by the name of its armature, or of its slot where several have one name: its slot,',
-        ' * its clips with how often each plays, 0 for ever, what a part of it can show instead of what it shows at first, and',
-        ...(actors.some(one => one.sums.sounds)
-          ? [
-              ' * the marks that stand in its clips. `sounds` are the sounds that stand there: a scene plays them when they are due',
-              ' * with `cast.onSound(({ name }) => playSound(name))`, where the name becomes that of the slot.'
-            ]
-          : [' * the marks that stand in its clips.']),
-        ' */',
-        `export const ACTORS = ${valueText(Object.fromEntries(actors.map(one => [actorName(one), one.sums])))} as const;`
-      ].join('\n')
-    );
+  writeActors(made, actors);
   if (Object.keys(assets.clips).length)
     write(
       'src/data/clips.ts',

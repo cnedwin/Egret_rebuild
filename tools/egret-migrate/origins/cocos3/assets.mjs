@@ -11,6 +11,7 @@ import { borderNote, readPicture, takeAssets } from '../../rewrite/assets.mjs';
 import { checkPicture } from '../../rewrite/pictures.mjs';
 import { cutPicture, encodePng } from '../../rewrite/png.mjs';
 import { pictureKind, pictureSize } from '../../rewrite/resources.mjs';
+import { takeSkeletons } from '../../rewrite/skeletons.mjs';
 import { readClip } from './clips.mjs';
 import { withoutComments } from './metas.mjs';
 import { readJson } from './project.mjs';
@@ -21,7 +22,8 @@ const isPicture = one => /^(?:picture|frame)$/.test(one.kind),
   isLetters = one => /^(?:bitmapFont|labelAtlas)$/.test(one.kind) && !isBuiltIn(one),
   /** A list of small pictures: those of one large picture, or those that a build puts together from a folder. */
   isSheet = one => one.kind === 'other' && /\.(?:plist|pac)$/.test(one.file),
-  isSprite = one => 'isTrimmedMode' in one.props;
+  isSprite = one => 'isTrimmedMode' in one.props,
+  isArmature = one => one.type === 'dragonBones.ArmatureDisplay';
 
 /**
  * How a sprite shows its picture: with its blank sides, or without them. One that is stretched or repeated between its
@@ -402,6 +404,43 @@ export async function takeCocosAssets({ ts, owner, web, assets, trees, out, proj
     };
   for (const one of plain) addAddress(one, slotOf.get(one.file) ?? one.name);
 
+  /**
+   * The skeletons: each with the atlas that a node shows it with, and the armatures of it that are shown so. For one that
+   * only code asks for, the atlas is found by the names.
+   */
+  const bones = [...used].filter(one => one.kind === 'bones' && !isBuiltIn(one)),
+    fileOf = one => assets.at(one?.asset ?? '')?.file,
+    worn = Map.groupBy(
+      trees.flatMap(({ root }) => nodesOf(root).flatMap(node => node.parts.filter(isArmature))),
+      ({ props }) => [fileOf(props.dragonAsset), fileOf(props.dragonAtlasAsset)].join('\n')
+    ),
+    carried = new Set(),
+    actors = takeSkeletons({
+      ...{ owner, projectId, say, problems, ofCocos: true },
+      resources: {
+        items: new Map(
+          assets.all
+            .filter(one => one.kind === 'bonesAtlas' && !isBuiltIn(one))
+            .map(one => [one.id, { file: one.file, holds: 'bones-atlas' }])
+        )
+      },
+      assets: {
+        ...{ slots, origins, folder, names, homeOf, carried },
+        armatures: bones.flatMap(({ file, name }) => {
+          const all = [...worn]
+            .map(([key, parts]) => ({ files: key.split('\n'), shown: parts.map(one => one.props.armatureName) }))
+            .filter(({ files }) => files[0] === file && files[1]);
+          return all.length
+            ? all.map(({ files, shown }) => ({ file, name, atlases: [files[1]], shown }))
+            : [{ file, name }];
+        })
+      }
+    });
+  for (const one of bones) {
+    const actor = actors.find(({ from }) => from === one.file);
+    if (actor) addAddress(one, actor.id);
+  }
+
   /** Where the build for the web keeps what the editor brings. A font lies in a folder of its own there. */
   const builtIn = id => {
     const at = `assets/*/native/${id.slice(0, 2)}/${id}*`,
@@ -552,10 +591,14 @@ export async function takeCocosAssets({ ts, owner, web, assets, trees, out, proj
   }
 
   const isGameFile = one => !/^(?:script|scene|prefab|clip)$/.test(one.kind) && !one.file.endsWith('.pac'),
-    taken = new Set([...used, ...shown.keys()].flatMap(one => [one.file, assets.at(one.frame?.picture ?? '')?.file])),
+    taken = new Set([
+      ...carried,
+      ...[...used, ...shown.keys()].flatMap(one => [one.file, assets.at(one.frame?.picture ?? '')?.file])
+    ]),
     strange = [...used].filter(
       one =>
         /^(?:map|spine|bones|bonesAtlas|material|effect|model|other)$/.test(one.kind) &&
+        !carried.has(one.file) &&
         !isBuiltIn(one) &&
         !isSheet(one)
     ),
@@ -585,7 +628,8 @@ export async function takeCocosAssets({ ts, owner, web, assets, trees, out, proj
       pictures,
       hard: [...new Set(hard)].sort(),
       fonts,
-      faces
+      faces,
+      actors
     },
     sounds: new Map(slotsOf('sound').map(([one, id]) => [one.id, id])),
     // What the file of a particle system is called in `texts`, and the id of its picture.

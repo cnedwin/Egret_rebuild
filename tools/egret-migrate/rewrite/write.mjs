@@ -77,7 +77,7 @@ export function openProject({ out, options, from, title: own, words, sources }) 
 
 /**
  * Puts in what every project begins with. `templates` and `kits` are folders beside this file, `unused` the files in the
- * kits that this game does without, such as `kit/actor.ts`, and `fit(name, text)` changes one of the template for it.
+ * kits that this game does without, such as `kit/actor.ts`, and `fit(name, text)` changes one of them all for it.
  */
 export function writeTemplate({ write }, { templates, kits, unused, fit = (_, text) => text }) {
   for (const folder of templates)
@@ -87,9 +87,34 @@ export function writeTemplate({ write }, { templates, kits, unused, fit = (_, te
     }
   // Wing writes these anew whenever it opens and checks the project.
   write('.gitignore', '/types/\n/.wing/health.json\n/node_modules/');
-  for (const file of kits.flatMap(folder => filesUnder(path.join(HERE, folder))))
-    if (!unused.includes(posix(path.relative(HERE, file))))
-      write(`src/kit/${path.basename(file)}`, fs.readFileSync(file, 'utf8'));
+  for (const file of kits.flatMap(folder => filesUnder(path.join(HERE, folder)))) {
+    const name = `src/kit/${path.basename(file)}`;
+    if (!unused.includes(posix(path.relative(HERE, file)))) write(name, fit(name, fs.readFileSync(file, 'utf8')));
+  }
+}
+
+/** What code asks the characters with bones for by name, from what `takeSkeletons` gives. */
+export function writeActors({ write }, actors) {
+  // The editor calls the first armature of every file the same.
+  const namesakes = Map.groupBy(actors, one => one.armature),
+    nameOf = ({ armature, id }) => (namesakes.get(armature).length > 1 ? id.replace(/^actor-/, '') : armature);
+  if (actors.length)
+    write(
+      'src/data/actors.ts',
+      [
+        '/**',
+        ' * The characters with bones, each by the name of its armature, or of its slot where several have one name: its slot,',
+        ' * its clips with how often each plays, 0 for ever, what a part of it can show instead of what it shows at first, and',
+        ...(actors.some(one => one.sums.sounds)
+          ? [
+              ' * the marks that stand in its clips. `sounds` are the sounds that stand there: a scene plays them when they are due',
+              ' * with `cast.onSound(({ name }) => playSound(name))`, where the name becomes that of the slot.'
+            ]
+          : [' * the marks that stand in its clips.']),
+        ' */',
+        `export const ACTORS = ${valueText(Object.fromEntries(actors.map(one => [nameOf(one), one.sums])))} as const;`
+      ].join('\n')
+    );
 }
 
 /** The shaders of the original that the study found, each in a file of its own. */

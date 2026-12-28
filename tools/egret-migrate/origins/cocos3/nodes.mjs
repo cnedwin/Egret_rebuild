@@ -260,7 +260,9 @@ export function readTree(file, { root }, assets) {
     const isFilledIn = ([name, value]) =>
         !name.startsWith('__') && !(parts.has(one) && COMMON.has(name)) && value?.__type__ !== 'cc.CompPrefabInfo',
       fields = new Map(Object.entries(one).filter(isFilledIn));
-    // Where there are both `_x` and `x`, the second is left over from an older version.
+    // An armature is played as often as `playTimes` says, whatever the engine keeps beside it.
+    if (one.__type__ === 'dragonBones.ArmatureDisplay' && fields.has('playTimes')) fields.delete('_playTimes');
+    // Of others that have both `_x` and `x`, the second is left over from an older version.
     return Object.fromEntries(
       [...fields.keys()]
         .filter(name => !fields.has(`_${name}`))

@@ -22,6 +22,8 @@ import { below } from './nodes.mjs';
  *   label(ui, { …place, text, size, lineHeight, color, bold, …, stroke, shadow, align, verticalAlign, overflow, wrap })
  *   rich(ui, { …place, text, size, lineHeight, color, align, verticalAlign })    where `text` has the marks of a `RichText`
  *   particles(ui, frame, { …place, picture, blend, …what is filled in for a `ParticleSystem2D`, under its names })
+ *   armature(ui, cast, { …place, rig, clip, times, speed, tint, origin })     for an `ArmatureDisplay`: `.socket(bone)` holds
+ *                                                                             what hangs on a bone
  *   scroll(ui, frame, { …place, horizontal, vertical, inertia, brake, bounce, bounceSeconds, takes })     has `.content` to fill
  *   pages(ui, frame, { …place, vertical, seconds, threshold, flick, brake, bounce, bounceSeconds, takes })     for a `PageView`
  *
@@ -35,7 +37,8 @@ import { below } from './nodes.mjs';
  *   playClip(clips, clip, parts, options)
  */
 const TOOLS = Object.entries({
-  ...{ 'app/frame': 'clips frame', 'kit/clip': 'playClip ClipOptions', 'kit/label': 'label rich', 'kit/mask': 'mask' },
+  ...{ 'app/actors': 'rigOf', 'app/frame': 'cast clips frame', 'kit/armature': 'armature' },
+  ...{ 'kit/clip': 'playClip ClipOptions', 'kit/label': 'label rich', 'kit/mask': 'mask' },
   ...{ 'kit/particles': 'fromPlist particles', 'kit/picture': 'picture', 'kit/scroll': 'scroll pages scrollBar' },
   ...{ 'kit/touch': 'face meetTouches press', 'data/texts': 'TEXTS' }
 }).flatMap(([file, names]) => names.split(' ').map(name => [name, `src/${file}`]));
@@ -61,10 +64,11 @@ const engineTypeOf = ({ type, script, props }) =>
 /** What the skins read, by itself or along with something else. */
 const READ =
   /^cc\.(?:UITransform|UIOpacity|UISkew|Widget|Layout|Canvas|BlockInputEvents|Label(?:Outline|Shadow)?|PrefabLink|UIMeshRenderer|Animation|Mask|Graphics|Toggle(?:Container)?|Button|Slider|EditBox|ProgressBar|ScrollView|ScrollBar|PageView|Sprite|RichText|ParticleSystem2D)$/;
-/** What nothing here does yet. */
+const ARMATURE = 'dragonBones.ArmatureDisplay';
+/** What nothing here does yet. An armature is in it for those whose files could not be taken over. */
 const MISSING = {
   'sp.Skeleton': ['A Spine animation', '一段 Spine 动画'],
-  'dragonBones.ArmatureDisplay': ['An animation of DragonBones', '一段龙骨动画'],
+  [ARMATURE]: ['An animation of DragonBones', '一段龙骨动画'],
   'cc.TiledMap': ['A tiled map', '一张瓦片地图'],
   'cc.VideoPlayer': ['A video', '一段视频'],
   'cc.WebView': ['A web page', '一个网页'],
@@ -745,13 +749,14 @@ function changesBetween(then, now) {
 }
 
 /**
- * `trees` are what `readTree` gives, each with the name of its asset. `pictures`, `fonts`, `faces` and `sounds` are what
- * became of the assets, and `clips` the animations by their ids, with the file that each went to. `names` tells for the
+ * `trees` are what `readTree` gives, each with the name of its asset. `pictures`, `fonts`, `faces`, `sounds` and `actors` are
+ * what became of the assets, and `clips` the animations by their ids, with the file that each went to. `names` tells for the
  * file of a scene or a prefab which function shows it, and where that is. With `trace` a skin tells of every part that it
  * makes, by the path of its node, and writes none of them as a loop.
  */
 export function createCocosViews(options) {
-  const { assets, pictures, fonts, faces, sounds, particles, clips, say, freePlace, trace = false } = options,
+  const { assets, pictures, fonts, faces, sounds, particles, actors = [] } = options,
+    { clips, say, freePlace, trace = false } = options,
     /** Keeps what has no counterpart here, with the nodes that it is about. */
     teller = told => (node, en, zh) => {
       const text = say(en, zh);
@@ -871,13 +876,26 @@ export function createCocosViews(options) {
     }
   }
 
-  /** An asset as code has it. `shown` keeps which pictures a skin names. */
+  /** The character that a node shows, or nothing if its files could not be taken over. */
+  const actorOf = ({ dragonAsset, dragonAtlasAsset, armatureName }) => {
+      const [from, atlas] = [dragonAsset, dragonAtlasAsset].map(one => assets.at(one?.asset ?? '')?.file);
+      return actors.find(
+        one => atlas && one.from === from && one.armature === armatureName && one.atlases.includes(atlas)
+      );
+    },
+    /** What a part shows that nothing here makes, in both languages. */
+    missingIn = ({ type, props }) => (type === ARMATURE && actorOf(props) ? undefined : MISSING[type]);
+
+  /** An asset as code has it. `shown` keeps which pictures and characters a skin names. */
   function assetIn(id, shown) {
     const one = assets.at(id),
-      found = pictures.get(id);
+      found = pictures.get(id),
+      actor = actors.find(({ from }) => from === one?.file);
     if (found) shown?.pictures.add(found.id);
+    if (actor) shown?.actors.add(actor.id);
     if (clipWords.has(id)) return use(clipWords.get(id));
-    return names.has(one?.file) ? use(names.get(one.file).name) : quote(found?.id ?? sounds.get(id) ?? one?.name ?? id);
+    if (names.has(one?.file)) return use(names.get(one.file).name);
+    return quote((found ?? actor)?.id ?? sounds.get(id) ?? one?.name ?? id);
   }
   /** Something that was filled in, as code, or nothing if nothing was. `keyOf` has the part that a node is in a skin. */
   function valueOf(value, { keyOf, shown } = {}) {
@@ -930,7 +948,7 @@ export function createCocosViews(options) {
       ways = new Set([...asked.get(tree.file)].map(one => one.replace(/\|[^|]*$/, ''))),
       refs = [...nodes.values()].flatMap(scriptsOf).flatMap(one => refsIn(one.props)),
       given = new Set(refs.map(one => one.node)),
-      shown = { pictures: new Set(), fonts: new Set() },
+      shown = { pictures: new Set(), fonts: new Set(), actors: new Set() },
       told = new Map(tree.told),
       tell = teller(told),
       /** The keys of what shows a node and is not the part that the node is, and those of its looks by its path. */
@@ -970,6 +988,24 @@ export function createCocosViews(options) {
         content.path,
         engineTypeOf(part) === 'cc.PageView' ? [!direction, !!direction] : [horizontal, vertical]
       );
+    }
+    /** The bones on which something hangs, by the paths of these nodes. */
+    const sockets = new Map();
+    for (const node of nodes.values()) {
+      const { props } = partOf(node, ARMATURE) ?? {},
+        actor = props && actorOf(props);
+      for (const { path: way, target } of actor ? (props.sockets ?? []) : []) {
+        const bone = way.split('/').at(-1),
+          hung = nodes.get(target?.node);
+        if (!hung) continue;
+        if (above.get(hung) === node && actor.bones.includes(bone)) sockets.set(hung.path, bone);
+        else
+          tell(
+            hung,
+            `It goes with the bone \`${bone}\` of \`${node.path}\` in the original, and code has to put it there`,
+            `在原作里它跟着 \`${node.path}\` 的骨头 \`${bone}\` 走，这里要用代码把它放过去`
+          );
+      }
     }
     /** The tracks that clips have for the nodes, by the paths of these. */
     const moves = new Map(),
@@ -1210,9 +1246,43 @@ export function createCocosViews(options) {
         })
       };
     }
+    function armatureLook(node, { props }) {
+      const actor = actorOf(props),
+        { animationName: clip, playTimes, timeScale, color: tint, premultipliedAlpha } = props,
+        hasClip = clip && clip in (actor?.sums.clips ?? {});
+      if (!actor) return undefined;
+      shown.actors.add(actor.id);
+      if (clip && !hasClip)
+        tell(
+          node,
+          `Its skeleton has no clip \`${clip}\`, so it stands still`,
+          `它的骨架里没有动画 \`${clip}\`，所以不动`
+        );
+      if (premultipliedAlpha)
+        tell(
+          node,
+          'Its pictures are marked as multiplied by their alpha already. Here they are drawn as any other, so look at their edges',
+          '它的贴图标成“已经预乘过透明度”，这里按普通图片来画，请看一下边缘对不对'
+        );
+      return {
+        ...{ make: `${use('armature')}(ui, ${use('cast')}, `, tint, size: node.size, grows: [false, false] },
+        options: said(
+          {
+            rig: `${use('rigOf')}(${quote(actor.id)})`,
+            ...(hasClip && { clip: quote(clip), times: number(playTimes) }),
+            speed: number(timeScale),
+            tint: color(tint),
+            origin: isMiddle(node)
+              ? undefined
+              : `[${[node.anchor[0], 1 - node.anchor[1]].map(one => number(one)).join(', ')}]`
+          },
+          { times: '-1', speed: '1', tint: '0xffffff' }
+        )
+      };
+    }
     const LOOKS = {
       ...{ 'cc.Sprite': spriteLook, 'cc.Label': labelLook, 'cc.RichText': richLook },
-      'cc.ParticleSystem2D': particleLook
+      ...{ 'cc.ParticleSystem2D': particleLook, [ARMATURE]: armatureLook }
     };
     function lookOf(node) {
       const part = node.parts.find(one => LOOKS[engineTypeOf(one)]),
@@ -1767,6 +1837,22 @@ export function createCocosViews(options) {
         }
       );
     }
+    /** What the nodes in another one are here. `key` is that of what shows the other, on whose bones some may hang. */
+    const itemsIn = (kids, box, key) =>
+      kids.map(node => {
+        const bone = sockets.get(node.path);
+        if (bone === undefined) return itemOf(node, box);
+        // It stands at the point of the bone, whatever it says itself.
+        const inner = {
+          ...{ ...node, pos: [0, 0, 0], scale: [1, 1, 1], euler: [0, 0, 0] },
+          parts: node.parts.filter(part => part.type !== 'cc.Widget')
+        };
+        above.set(inner, above.get(node));
+        return {
+          ...itemOf(inner, { size: [0, 0], anchor: [0.5, 0.5], isElastic: [false, false] }),
+          under: `${at(key)}.socket(${quote(bone)})`
+        };
+      });
     /** What a node is here, with all that stands in it. */
     function itemOf(node, box) {
       if (needsCell(node, box)) return cellOf(node, box);
@@ -1795,7 +1881,11 @@ export function createCocosViews(options) {
           child.path === slider?.props.handle?.node
             ? { ...child, parts: child.parts.filter(one => engineTypeOf(one) !== 'cc.Button') }
             : child,
-        children = node.children.filter(child => !gone.includes(child.path)).map(child => itemOf(plain(child), inner)),
+        children = itemsIn(
+          node.children.filter(child => !gone.includes(child.path)).map(plain),
+          inner,
+          isBox && look ? `${node.path}|${look.type}` : node.path
+        ),
         boxLook = isSplit
           ? { size: look.size, grows: look.grows }
           : { size: button && look?.isWords ? look.size : inner.size, grows: flow?.grows ?? [false, false] };
@@ -1814,7 +1904,7 @@ export function createCocosViews(options) {
       if (field) children.unshift(fieldOf(node, field));
 
       const shape = isBox ? boxLook : look,
-        missing = MISSING[node.parts.find(part => part.enabled && MISSING[part.type])?.type],
+        [missing] = node.parts.flatMap(part => (part.enabled && missingIn(part) ? [missingIn(part)] : [])),
         {
           make: start,
           options,
@@ -1913,9 +2003,10 @@ export function createCocosViews(options) {
           change = mode === 2 ? `fillRange = ${reverse ? '-' : ''}${long}` : `set({ ${SIDES[mode].length}: ${long} })`;
         special.set(`${node.path}|cc.ProgressBar`, `(share: number) => void (${at(barSprite.node)}.${change})`);
       }
-      for (const { type, script, enabled } of node.parts) {
-        const [en, zh] = MISSING[type] ?? [];
-        if (!enabled || script || READ.test(type) || FOR_SCRIPTS.test(type)) continue;
+      for (const part of node.parts) {
+        const { type, script, enabled } = part,
+          [en, zh] = missingIn(part) ?? [];
+        if (!enabled || script || READ.test(type) || FOR_SCRIPTS.test(type) || (type === ARMATURE && !en)) continue;
         if (en)
           tell(
             node,
@@ -1947,7 +2038,7 @@ export function createCocosViews(options) {
         };
       if (!changes || changes.some(one => !partAt(one.key))) return undefined;
       views.set(node.path, source);
-      for (const kind of ['pictures', 'fonts'])
+      for (const kind of ['pictures', 'fonts', 'actors'])
         for (const one of now.shown[kind].difference(then.shown[kind])) shown[kind].add(one);
       for (const [text, all] of now.told)
         if (!then.told.has(text))
@@ -2018,7 +2109,11 @@ export function createCocosViews(options) {
       }
     } else {
       const own = { key: top.path, options: {}, after: [] },
-        children = top.children.filter(child => !beside.includes(child)).map(child => itemOf(child, box));
+        children = itemsIn(
+          top.children.filter(child => !beside.includes(child)),
+          box,
+          `${top.path}|${look?.type}`
+        );
       items.push(...(look ? holding(layerOf(top, look, box.flow), look, children) : children));
       noteRest(top);
       cut(top, own, true);
@@ -2133,8 +2228,9 @@ export function createCocosViews(options) {
       ...here.flatMap(node =>
         node.parts
           .filter(
-            ({ type }) =>
-              FOR_SCRIPTS.test(type) || (type in MISSING && !type.startsWith('cc.')) || type === 'cc.TiledMap'
+            part =>
+              FOR_SCRIPTS.test(part.type) ||
+              (missingIn(part) && (!part.type.startsWith('cc.') || part.type === 'cc.TiledMap'))
           )
           .map(part => ({ node, part, props: Object.entries(part.props) }))
       )
@@ -2176,7 +2272,9 @@ export function createCocosViews(options) {
         });
     for (const node of here) {
       const control = node.parts.find(part => part.enabled && CONTROL.test(engineTypeOf(part))),
-        key = control ? keyOf({ node: node.path, part: control.type }) : node.path;
+        key = control ? keyOf({ node: node.path, part: control.type }) : node.path,
+        figure = partOf(node, ARMATURE);
+      if (figure && actorOf(figure.props)) give(keyOf({ node: node.path, part: ARMATURE }));
       // The box itself is known to who asks for it.
       if (key === top.path || within.has(key)) continue;
       if (control || node.parts.some(part => part.script) || (partOf(node, 'cc.Graphics') && !partOf(node, 'cc.Mask')))
@@ -2328,7 +2426,7 @@ export function createCocosViews(options) {
     return {
       ...{ returned, isGiving: entries.size > 0 },
       ...{ path: `${own.file}.ts`, name: own.name, skin: tree.file },
-      ...{ pictures: [...shown.pictures], fonts: [...shown.fonts] },
+      ...{ pictures: [...shown.pictures], fonts: [...shown.fonts], actors: [...shown.actors] },
       text: [
         `// ${say(`Made from ${tree.file}.`, `由 ${tree.file} 生成。`)}`,
         "import type { SkinBox, SkinUi } from '@egret/2d';",
