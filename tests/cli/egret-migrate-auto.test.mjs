@@ -535,17 +535,27 @@ test('whoever can work takes the turn, hears all that it has to know, and none o
   ]);
   assert.equal(run.usage.turns, 5);
 
-  // Where nobody is worth waiting for that long, the turn fails with what keeps them.
-  const late = async minutes => {
-      rests.push(Math.round(minutes));
-      await new Promise(done => setTimeout(done, 5));
+  // Where nobody is worth waiting for that long, the turn fails with what keeps them, also after a wait of no time.
+  const given = {
+      ...{ agents: agents.slice(0, 1), most: 10 },
+      rest: async minutes => void rests.push(Math.round(minutes))
     },
-    short = createTurns(state, { agents: agents.slice(0, 1), rest: late, most: 10 });
+    short = createTurns(state, given);
   [rests.length, notes.length] = [0, 0];
   troubles = { One: ['quota exceeded', 'quota exceeded'] };
   await assert.rejects(short.turn(piece), /quota exceeded/);
   assert.deepEqual([rests, run.waiting, run.usage.turns], [[5], undefined, 5]);
   assert.equal(notes.filter(([code]) => code === 'waits').length, 1, 'nobody hears of a wait that does not come');
+
+  // Two pieces that meet the same trouble at once wait for it together, and only once.
+  const both = createTurns(state, given);
+  rests.length = 0;
+  troubles = { One: ['quota exceeded', 'quota exceeded'] };
+  assert.deepEqual(
+    (await Promise.all([both.turn(piece), both.turn({ prompt: 'another piece' })])).map(one => one.text),
+    ['Done', 'Done']
+  );
+  assert.deepEqual(rests, [5]);
 });
 
 test('a TypeScript of the old project that does not fit hides none that was installed for migrations', t => {

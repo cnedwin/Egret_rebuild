@@ -18,7 +18,9 @@ const WAITS = { network: [0.5, 1, 2, 5, 10], busy: [1, 3, 5, 10, 15], 'signed-ou
  * migration is paused.
  */
 export function createTurns(state, { agents, rest, signal, effort, most = Number.POSITIVE_INFINITY }) {
-  let waited = 0;
+  let waited = 0,
+    /** Counts what begins and what hinders: two of these may share a millisecond. */
+    count = 0;
   const { run } = state,
     /** What hinders an agent, by its number: the cause, since when, until when, and how often in a row. */
     held = new Map(),
@@ -74,15 +76,15 @@ export function createTurns(state, { agents, rest, signal, effort, most = Number
     }
   }
 
-  function hold(n, { cause, failure }, began) {
+  function hold(n, { cause, failure }, order) {
     const before = held.get(n);
     // Two pieces that ran into the same thing at once met it once.
-    if (before && before.since >= began) return;
+    if (before?.order > order) return;
     const times = (before?.times ?? 0) + 1,
       waits = WAITS[cause] ?? WAITS.other,
       minutes = waits[Math.min(times, waits.length) - 1],
       since = Date.now();
-    held.set(n, { cause, times, minutes, since, until: since + minutes * 60_000, why: failure });
+    held.set(n, { cause, times, minutes, since, order: ++count, until: since + minutes * 60_000, why: failure });
   }
 
   /**
@@ -97,6 +99,7 @@ export function createTurns(state, { agents, rest, signal, effort, most = Number
       const n = await pick(first, job),
         knows = n === first && !isNew,
         began = Date.now(),
+        order = ++count,
         answer = await takeTurn(agents[n], {
           ...task,
           ...{ readOnly, effort, signal, session: knows ? known : undefined },
@@ -121,7 +124,7 @@ export function createTurns(state, { agents, rest, signal, effort, most = Number
       }
       // What it began before it was stopped is worth going on with.
       if (n === first && acted && answer.session) [known, isNew] = [answer.session, false];
-      hold(n, answer, began);
+      hold(n, answer, order);
       const next = isLong(n) ? from(first).find(other => !isHeld(other)) : undefined;
       if (next !== undefined) state.note('other-agent', { job, agent: agents[next].name, was: agents[n].name, cause });
     }
